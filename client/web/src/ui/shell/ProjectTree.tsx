@@ -18,15 +18,15 @@ import { useChats, useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { useProjectBadges } from "../../core/notify";
 import { findProject, NO_BADGE, projectKeyOf, projects, starredProjects, useProjects, workspaceTree, type ProjectBadge } from "../../core/projects";
-import { usePointMenu, type MenuItem } from "../kit/PointMenu";
+import { useKitMenu, type KitMenuItem } from "../kit/KitMenu";
 import { creatableWorkspaces, pendingProjects } from "../project/admin-model";
 import { createWorkspace } from "../project/api";
 import { NewProject } from "../project/NewProject";
-import { NameDialog } from "../project/parts";
 import { JOIN_PROJECT_TITLE, JoinProjectDialog } from "../project/ProjectInvite";
 import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
 import { projectActivity, TOP_PROJECTS, treeSections } from "./project-tree";
 import { PlaceIconPicker, ProjectFace, projectTarget, WorkspaceFace, workspaceTarget, type PlaceTarget } from "./PlaceFace";
+import { KitNameDialog } from "../kit";
 
 // 侧栏项目树: 工作区 → 项目平铺在左栏, 点一下就进入; 每个工作区只露星标 + 当前 + 最近活跃的几个, "更多" 展开全部。
 // 右键行或点 ⋯ 出同一份菜单 (星标, 项目设置 / 工作区设置); 收成图标栏时整组藏起, 由消息列表页头的切换弹层兜底
@@ -59,7 +59,7 @@ export function ProjectTree() {
   const { last, version, chats: metas } = useChats();
   const badges = useProjectBadges();
   const owner = useUser()?.role === "owner";
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const [shut, setShut] = useState(() => loadSet(SHUT_KEY));
   const [more, setMore] = useState(() => loadSet(MORE_KEY));
   const [creating, setCreating] = useState<string | undefined | null>(null);
@@ -72,7 +72,7 @@ export function ProjectTree() {
   const dm = findProject(view, DM_PROJECT_ID);
   const canCreate = creatableWorkspaces(view).length > 0;
 
-  const projectMenu = (p: ProjectView): MenuItem[] => [
+  const projectMenu = (p: ProjectView): KitMenuItem[] => [
     { title: p.name },
     { label: "进入", icon: ChevronRight, onSelect: () => enter(p.id) },
     stars.has(p.id)
@@ -81,13 +81,13 @@ export function ProjectTree() {
     { label: "换图标", icon: Palette, onSelect: () => setFaceOf(projectTarget(p)), hidden: !p.manage },
     { label: "项目设置", icon: Settings, onSelect: () => openProjectSettings(p.id), hidden: !p.manage },
   ];
-  const wsMenu = (w: WorkspaceView): MenuItem[] => [
+  const wsMenu = (w: WorkspaceView): KitMenuItem[] => [
     { title: w.name },
     { label: "在这里新建项目", icon: Plus, onSelect: () => setCreating(w.id), hidden: w.create === "no" },
     { label: "换图标", icon: Palette, onSelect: () => setFaceOf(workspaceTarget(w)), hidden: !w.manage },
     { label: "工作区设置", icon: Settings, onSelect: () => openWorkspaceSettings(w.id), hidden: !w.manage },
   ];
-  const addMenu = (): MenuItem[] => [
+  const addMenu = (): KitMenuItem[] => [
     { label: "新建项目", icon: Plus, onSelect: () => setCreating(undefined), hidden: !canCreate },
     { label: "新建工作区", icon: Building2, onSelect: () => setAddingWs(true), hidden: !owner },
   ];
@@ -153,9 +153,9 @@ export function ProjectTree() {
       )}
       <JoinProjectDialog open={joining} onOpenChange={setJoining} />
       <NewProject open={creating !== null} onOpenChange={(o) => !o && setCreating(null)} workspace={creating ?? undefined} />
-      <NameDialog
+      <KitNameDialog
         open={addingWs}
-        onOpenChange={setAddingWs}
+        onClose={() => setAddingWs(false)}
         title="新建工作区"
         description="你是新工作区的管理员, 之后可以加人, 设谁能新建项目"
         placeholder="工作区名称, 如 HX-OA"

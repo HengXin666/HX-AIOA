@@ -1,10 +1,5 @@
 import type { DriveNode } from "@hx-aioa/protocol";
 import {
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-} from "@hx/ui/ui/context-menu";
-import {
   CheckSquare,
   Copy,
   Download,
@@ -24,12 +19,12 @@ import {
 import { useRef, type MouseEvent } from "react";
 import { toast } from "sonner";
 import * as drive from "../../core/drive";
-import { PointContext } from "../kit/PointMenu";
+import { copyText, KitMenu, KitMenuItems, type KitMenuItem } from "../kit/KitMenu";
 import { err } from "./DriveDialogs";
 import { download, type Dialog } from "./DriveMenu";
 
 // 网盘右键菜单 (#167): 点在一项上给这一项的操作, 点在已勾选的多项上给批量操作, 点空白给目录操作。
-// 用 HX-UI ContextMenu (2.12.0), 经 PointContext 在指针处打开
+// 菜单项是数据, 经 KitMenu 在指针处打开 (#535)
 export const NODE_ATTR = "data-node-id";
 export type Ctx = { x: number; y: number; node?: DriveNode } | null;
 
@@ -43,11 +38,6 @@ export function contextOf(e: MouseEvent, rows: DriveNode[]): Ctx {
     node: id ? rows.find((r) => r.id === id) : undefined,
   };
 }
-
-const copy = (text: string, what: string) =>
-  void navigator.clipboard
-    .writeText(text)
-    .then(() => toast.success(`已复制${what}`), err);
 
 export function DriveContext({
   ctx,
@@ -80,6 +70,42 @@ export function DriveContext({
   const n = ctx?.node;
   const many =
     n !== undefined && picked.length > 1 && picked.some((p) => p.id === n.id);
+  const manyItems = (): KitMenuItem[] => [
+    { title: `已选 ${picked.length} 项` },
+    { label: "下载其中的文件", icon: Download, onSelect: () => picked.filter((p) => p.kind === "file").forEach(download) },
+    { label: "移动到", icon: FolderInput, onSelect: () => setDialog({ kind: "moveMany", ids: picked.map((p) => p.id) }) },
+    { label: "取消选择", icon: X, onSelect: onClear },
+    "sep",
+    { label: `删除 ${picked.length} 项`, icon: Trash2, danger: true, onSelect: onRemoveMany },
+  ];
+  const nodeItems = (n: DriveNode): KitMenuItem[] => {
+    const isFile = n.kind !== "dir";
+    const full = (n as DriveNode & { path?: string }).path ?? `${path.replace(/\/$/, "")}/${n.name}`;
+    return [
+      { title: n.name },
+      { label: "打开", icon: FolderOpen, hidden: isFile, onSelect: () => onOpen(n) },
+      { label: "预览", icon: Eye, hidden: !isFile, onSelect: () => onPreview(n) },
+      { label: "下载", icon: Download, hidden: !isFile, onSelect: () => download(n) },
+      { label: "发到群", icon: Send, hidden: !isFile, onSelect: () => setDialog({ kind: "send", node: n }) },
+      { label: "分享", icon: Share2, onSelect: () => setDialog({ kind: "share", node: n }) },
+      "sep",
+      { label: "改名", icon: PencilLine, onSelect: () => setDialog({ kind: "rename", node: n }) },
+      { label: "移动到", icon: FolderInput, onSelect: () => setDialog({ kind: "move", node: n }) },
+      { label: "复制名字", icon: Copy, onSelect: () => copyText(n.name, "名字") },
+      { label: "复制路径", icon: Link2, onSelect: () => copyText(full, "路径") },
+      "sep",
+      { label: "删除", icon: Trash2, danger: true, onSelect: () => void drive.remove(n.id).then(() => toast.success("已移到回收站"), err) },
+    ];
+  };
+  const dirItems = (): KitMenuItem[] => [
+    { label: "新建文件夹", icon: FolderPlus, onSelect: () => setDialog({ kind: "mkdir" }) },
+    { label: "上传文件", icon: Upload, onSelect: () => file.current?.click() },
+    { label: "刷新", icon: RefreshCw, onSelect: onRefresh },
+    { label: "全选", icon: CheckSquare, onSelect: onSelectAll },
+    "sep",
+    { label: "我的分享", icon: Share2, onSelect: () => setDialog({ kind: "shares" }) },
+    { label: "回收站", icon: Trash2, onSelect: () => setDialog({ kind: "trash" }) },
+  ];
   return (
     <>
       <input
@@ -92,144 +118,9 @@ export function DriveContext({
           e.target.value = "";
         }}
       />
-      <PointContext at={ctx} onClose={onClose} className="min-w-48">
-        {many ? (
-          <>
-            <ContextMenuLabel className="text-xs text-muted-foreground">
-              已选 {picked.length} 项
-            </ContextMenuLabel>
-            <ContextMenuItem
-              onSelect={() =>
-                picked.filter((p) => p.kind === "file").forEach(download)
-              }
-            >
-              <Download />
-              下载其中的文件
-            </ContextMenuItem>
-            <ContextMenuItem
-              onSelect={() =>
-                setDialog({ kind: "moveMany", ids: picked.map((p) => p.id) })
-              }
-            >
-              <FolderInput />
-              移动到
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={onClear}>
-              <X />
-              取消选择
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem variant="destructive" onSelect={onRemoveMany}>
-              <Trash2 />
-              删除 {picked.length} 项
-            </ContextMenuItem>
-          </>
-        ) : n ? (
-          <>
-            <ContextMenuLabel className="max-w-64 truncate text-xs text-muted-foreground">
-              {n.name}
-            </ContextMenuLabel>
-            {n.kind === "dir" ? (
-              <ContextMenuItem onSelect={() => onOpen(n)}>
-                <FolderOpen />
-                打开
-              </ContextMenuItem>
-            ) : (
-              <>
-                <ContextMenuItem onSelect={() => onPreview(n)}>
-                  <Eye />
-                  预览
-                </ContextMenuItem>
-                <ContextMenuItem onSelect={() => download(n)}>
-                  <Download />
-                  下载
-                </ContextMenuItem>
-                <ContextMenuItem
-                  onSelect={() => setDialog({ kind: "send", node: n })}
-                >
-                  <Send />
-                  发到群
-                </ContextMenuItem>
-              </>
-            )}
-            <ContextMenuItem
-              onSelect={() => setDialog({ kind: "share", node: n })}
-            >
-              <Share2 />
-              分享
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem
-              onSelect={() => setDialog({ kind: "rename", node: n })}
-            >
-              <PencilLine />
-              改名
-            </ContextMenuItem>
-            <ContextMenuItem
-              onSelect={() => setDialog({ kind: "move", node: n })}
-            >
-              <FolderInput />
-              移动到
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => copy(n.name, "名字")}>
-              <Copy />
-              复制名字
-            </ContextMenuItem>
-            <ContextMenuItem
-              onSelect={() =>
-                copy(
-                  (n as DriveNode & { path?: string }).path ??
-                    `${path.replace(/\/$/, "")}/${n.name}`,
-                  "路径",
-                )
-              }
-            >
-              <Link2 />
-              复制路径
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem
-              variant="destructive"
-              onSelect={() =>
-                void drive
-                  .remove(n.id)
-                  .then(() => toast.success("已移到回收站"), err)
-              }
-            >
-              <Trash2 />
-              删除
-            </ContextMenuItem>
-          </>
-        ) : (
-          <>
-            <ContextMenuItem onSelect={() => setDialog({ kind: "mkdir" })}>
-              <FolderPlus />
-              新建文件夹
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => file.current?.click()}>
-              <Upload />
-              上传文件
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={onRefresh}>
-              <RefreshCw />
-              刷新
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={onSelectAll}>
-              <CheckSquare />
-              全选
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem onSelect={() => setDialog({ kind: "shares" })}>
-              <Share2 />
-              我的分享
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => setDialog({ kind: "trash" })}>
-              <Trash2 />
-              回收站
-            </ContextMenuItem>
-          </>
-        )}
-      </PointContext>
+      <KitMenu at={ctx} onClose={onClose} className="min-w-48">
+        <KitMenuItems items={many ? manyItems() : n ? nodeItems(n) : dirItems()} />
+      </KitMenu>
     </>
   );
 }

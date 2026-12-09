@@ -2,7 +2,6 @@ import { checkPrompt, promptPreview, PROMPT_VERSION_RULE, type PromptItem, type 
 import { countDiff, diffLines } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { CodeEditor } from "@hx/ui/ui/code-editor";
 import { Field } from "@hx/ui/ui/field";
 import { useState } from "react";
@@ -10,7 +9,7 @@ import { toast } from "sonner";
 import { link } from "../../app/router";
 import { LOCALE } from "../../core/constants";
 import { prompts, useAssembled } from "../../core/prompts";
-import { KitActions, KitBlock, KitError, KitFacts, KitFold, KitLoading, KitNotice, KitQuiet, KitSection, KitTable } from "../kit";
+import { KitActions, KitBlock, KitError, KitFacts, KitFold, KitLoading, KitNotice, KitQuiet, KitSection, KitTable, KitConfirm } from "../kit";
 import { errText } from "./parts";
 import { FULL_SEG } from "./PromptMap";
 import { PROMPT_DECOR, PROMPT_LANG, PromptText } from "./PromptText";
@@ -120,7 +119,7 @@ export function PromptEditor({ item }: { item: PromptItem }) {
               撤销修改
             </Button>
           )}
-          <ConfirmDialog
+          <KitConfirm
             trigger={
               <Button size="sm" variant="outline" disabled={!item.override}>
                 恢复默认
@@ -128,8 +127,8 @@ export function PromptEditor({ item }: { item: PromptItem }) {
             }
             title="恢复默认?"
             description="这份提示词回到仓库里的默认正文, 你的改写不再保留。"
-            confirmLabel="恢复默认"
-            tone="destructive"
+            action="恢复默认"
+            danger
             onConfirm={() => prompts.reset(def.id).catch((e) => toast.error(errText(e)))}
           />
         </KitActions>

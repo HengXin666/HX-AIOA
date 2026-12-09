@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.MetaRow
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.BrandAvatar
@@ -129,20 +130,12 @@ fun IntegrationsPage(onBack: () -> Unit) {
         }
     }
     confirm?.let { item ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text("作废 ${item.name}?") },
-            text = { Text("这把 key (${item.prefix}...) 立即失效, 已发的消息保留。之后要用得重新接入。") },
-            confirmButton = {
-                TextButton({
-                    confirm = null
-                    scope.launch {
-                        error = withContext(Dispatchers.IO) { revoke(context, item) }
-                        refresh()
-                    }
-                }) { Text(REVOKE, color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = { TextButton({ confirm = null }) { Text("取消") } },
+        KitConfirm(
+            true, "$REVOKE ${item.name}?", {
+                withContext(Dispatchers.IO) { revoke(context, item) }?.let { throw IllegalStateException(it) }
+                refresh()
+            }, { confirm = null },
+            action = REVOKE, description = "这把 key (${item.prefix}...) 立即失效, 已发的消息保留。之后要用得重新接入。", danger = true,
         )
     }
 }

@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitMenuBox
+import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.AnimatedItems
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -109,13 +111,13 @@ private fun RepoRow(repo: GhRepo, unmerged: Int, open: () -> Unit) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val url = "$GITHUB_WEB/${repo.repo}"
     // 长按 (#167): 与 Web 仓库右键一致
-    LongMenuBox({
+    KitMenuBox({
         listOf(
-            LongItem("查看仓库", onClick = open),
-            LongItem("在 GitHub 打开") { openUrl(context, url) },
-            LongItem("复制仓库名") { copyTo(context, clip, repo.repo, "仓库名") },
-            LongItem("复制 GitHub 链接") { copyTo(context, clip, url, "链接") },
-            LongItem("复制 clone 命令") { copyTo(context, clip, "git clone $url.git", " clone 命令") },
+            KitMenuItem("查看仓库", onClick = open),
+            KitMenuItem("在 GitHub 打开") { openUrl(context, url) },
+            KitMenuItem("复制仓库名") { copyTo(context, clip, repo.repo, "仓库名") },
+            KitMenuItem("复制 GitHub 链接") { copyTo(context, clip, url, "链接") },
+            KitMenuItem("复制 clone 命令") { copyTo(context, clip, "git clone $url.git", " clone 命令") },
         )
     }) { long ->
         GhRow(

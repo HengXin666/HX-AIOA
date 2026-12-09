@@ -1,6 +1,5 @@
 import type { CtxFilter, CtxGrant } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Field } from "@hx/ui/ui/field";
@@ -11,7 +10,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { chats } from "../../../core/chats";
 import { ctx, useCtxFilters } from "../../../core/ctx";
-import { KitBlock, KitLoading } from "../../kit";
+import { KitBlock, KitLoading, KitConfirm } from "../../kit";
 import { errText } from "../parts";
 import { useNameOf } from "./CtxMention";
 import { CtxPreview } from "./CtxPreview";
@@ -161,13 +160,13 @@ export function CtxFilters({ grants }: { grants: readonly CtxGrant[] }) {
         </ItemGroup>
       )}
       <FilterEdit filter={editing} onClose={() => setEditing(null)} />
-      <ConfirmDialog
+      <KitConfirm
         open={dropping !== null}
         onOpenChange={(o) => !o && setDropping(null)}
         title={`删除过滤器 ${dropping?.name ?? ""}?`}
         description="还有令牌在用时删不掉, 先吊销在用的令牌。"
-        confirmLabel="删除"
-        tone="destructive"
+        action="删除"
+        danger
         onConfirm={() => (dropping ? drop(dropping) : undefined)}
       />
     </KitBlock>

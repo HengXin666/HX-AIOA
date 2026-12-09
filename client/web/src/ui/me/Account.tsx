@@ -1,6 +1,5 @@
 import type { Me } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Camera, LogOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -12,7 +11,7 @@ import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
-import { KitLoading } from "../kit";
+import { KitLoading, KitConfirm } from "../kit";
 
 const MIN_PASSWORD = 8;
 
@@ -40,12 +39,12 @@ export default function Account() {
               </p>
             </div>
             {!d.current && (
-              <ConfirmDialog
+              <KitConfirm
                 trigger={<Button size="sm" variant="ghost">下线</Button>}
                 title={`让 ${d.name || d.platform} 下线?`}
                 description="这台设备需要重新登录。"
-                confirmLabel="下线"
-                tone="destructive"
+                action="下线"
+                danger
                 onConfirm={() => dropDevice(d.id).then(reload)}
               />
             )}

@@ -10,8 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
@@ -58,9 +57,9 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
         }
     }
     ending?.let { b ->
-        ConfirmDialog(true, "结束 ${b.name}?", {
+        KitConfirm(true, "结束 ${b.name}?", {
             api.revoke(b.id.removePrefix(Ctx.MENTION_PREFIX)).getOrThrow()
             ended++
-        }, { ending = null }, description = "它马上读不到这个群, 也发不了消息", confirmLabel = "结束", tone = ConfirmTone.Destructive)
+        }, { ending = null }, description = "它马上读不到这个群, 也发不了消息", action = "结束", danger = true)
     }
 }

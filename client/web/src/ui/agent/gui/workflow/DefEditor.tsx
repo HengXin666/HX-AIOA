@@ -1,7 +1,6 @@
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CodeEditor } from "@hx/ui/ui/code-editor";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { ArrowLeft, CircleCheck, FilePen, FileWarning, GitCompare, LoaderCircle, Save, Trash2 } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
@@ -10,7 +9,7 @@ import { toast } from "sonner";
 import { addStep, addTrigger, CHECK_DEBOUNCE_MS, editable, newDefText, type WfCheck, type WfSave, type WfSource } from "../../../../agentgui/workflow-edit";
 import { DefPreview } from "./DefPreview";
 import { WF_DIR_HINT } from "./WorkflowParts";
-import { KitError } from "../../../kit";
+import { KitError, KitConfirm } from "../../../kit";
 
 type Call = <T>(m: string, p?: object) => Promise<T>;
 const EDITOR_MIN_LINES = 18;
@@ -108,17 +107,17 @@ export function DefEditor({ file, call, onSaved, onDeleted, onClose }: { file?: 
           </Button>
         )}
         {!isNew && (
-          <ConfirmDialog
+          <KitConfirm
             trigger={
               <Button size="xs" variant="ghost" className="text-destructive hover:text-destructive">
                 <Trash2 />
                 删除
               </Button>
             }
-            tone="destructive"
+            danger
             title={`删除 ${path}?`}
             description="只删项目里的这个定义文件, 跑过的运行记录还在。"
-            confirmLabel="删除"
+            action="删除"
             onConfirm={remove}
           />
         )}

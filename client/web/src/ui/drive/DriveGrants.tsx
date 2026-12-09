@@ -2,13 +2,12 @@ import type { DriveMode, UserPublic } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { listUsers } from "../../core/account";
 import { dropGrant, listGrants, putGrant, type GrantRow } from "../../core/drive";
-import { KitLoading } from "../kit";
+import { KitLoading, KitSegment } from "../kit";
 
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 
@@ -50,10 +49,7 @@ export function DriveGrants({ here, onClose }: { here: string; onClose: () => vo
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Input size="sm" className="min-w-40 flex-1" value={r.path} onChange={(e) => set(u.id, { path: e.target.value })} placeholder="/share" />
-                  <ToggleGroup type="single" variant="outline" size="sm" value={r.mode} onValueChange={(v) => v && set(u.id, { mode: v as DriveMode })}>
-                    <ToggleGroupItem value="read">只读</ToggleGroupItem>
-                    <ToggleGroupItem value="write">可写</ToggleGroupItem>
-                  </ToggleGroup>
+                  <KitSegment label="权限" value={r.mode} onChange={(mode) => set(u.id, { mode })} options={[{ value: "read", label: "只读" }, { value: "write", label: "可写" }]} />
                   <Button
                     size="sm"
                     onClick={() =>

@@ -28,8 +28,7 @@ import com.hengxin.aioa.kit.AnimatedItems
 import com.hengxin.aioa.kit.ButtonStyle
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.TaskCard
@@ -114,12 +113,12 @@ private fun rank(state: String): Int = when (state) {
 fun rememberAnswer(chat: ChatModel): (TaskSnapshot, TaskOption) -> Unit {
     var asking by remember { mutableStateOf<Pair<TaskSnapshot, TaskOption>?>(null) }
     val ask = asking
-    ConfirmDialog(
+    KitConfirm(
         open = ask != null,
         title = "确认执行?",
         description = ask?.let { (task, option) -> "${task.title}: ${option.label}。这会触发真实操作。" }.orEmpty(),
-        confirmLabel = ask?.second?.label.orEmpty(),
-        tone = ConfirmTone.Destructive,
+        action = ask?.second?.label.orEmpty(),
+        danger = true,
         onConfirm = { ask?.let { (task, option) -> chat.answer(task, option, confirm = true) } },
         onDismiss = { asking = null },
     )

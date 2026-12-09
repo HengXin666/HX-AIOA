@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.MetaRow
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,6 @@ const val NOTICE_MAX = 500
 private const val CANCEL = "取消"
 
 sealed interface GsDialog {
-    data object Rename : GsDialog
     data class Notice(val edit: Boolean) : GsDialog
     data object Digest : GsDialog
     data object View : GsDialog
@@ -49,7 +49,6 @@ sealed interface GsDialog {
 internal fun GsDialogs(g: ChatGroups, group: String, meta: ChatMeta?, dialog: GsDialog?, close: () -> Unit, onClear: () -> Unit, onLeave: () -> Unit) {
     val dir = g.directory
     when (dialog) {
-        GsDialog.Rename -> RenameDialog(if (meta?.isDm == true) "备注名" else "群名称", meta?.title ?: group, close) { dir.rename(group, it) }
         is GsDialog.Notice -> NoticeDialog(meta?.notice.orEmpty(), dialog.edit, close) { text ->
             val v = text.trim().take(NOTICE_MAX).ifEmpty { null }
             dir.patch(group, JSONObject().put("notice", v ?: JSONObject.NULL)) { it.copy(notice = v) }
@@ -74,13 +73,7 @@ internal fun GsDialogs(g: ChatGroups, group: String, meta: ChatMeta?, dialog: Gs
 
 @Composable
 private fun Confirm(title: String, text: String, ok: String, close: () -> Unit, run: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton({ close(); run() }) { Text(ok, color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(close) { Text(CANCEL) } },
-    )
+    KitConfirm(true, title, { run() }, close, action = ok, description = text, danger = true)
 }
 
 /** 单选列表: 当前项打勾, 点一项即保存并关闭。 */
@@ -126,32 +119,16 @@ private fun NoticeDialog(initial: String, edit: Boolean, close: () -> Unit, save
     )
 }
 
-@Composable
-private fun RenameDialog(title: String, initial: String, close: () -> Unit, save: (String) -> Unit) {
-    var name by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text(title) },
-        text = { Field(name, { name = it }) },
-        confirmButton = { TextButton({ save(name.trim()); close() }, enabled = name.isNotBlank()) { Text("确定") } },
-        dismissButton = { TextButton(close) { Text(CANCEL) } },
-    )
-}
-
 private const val NOTICE_LINES = 4
 
 @Composable
 private fun DeleteDialog(g: ChatGroups, group: String, close: () -> Unit) {
-    var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) close() },
-        title = { Text("解散群聊 \"${g.directory.title(group)}\"?") },
-        text = { Text("聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。") },
-        confirmButton = {
-            TextButton({ busy = true; g.deleteGroup(group) { close() } }, enabled = !busy) {
-                Text(if (busy) "正在解散..." else "解散", color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton(close, enabled = !busy) { Text(CANCEL) } },
+    KitConfirm(
+        true, "解散群聊 \"${g.directory.title(group)}\"?", {
+        val err = kotlinx.coroutines.CompletableDeferred<String?>()
+        g.deleteGroup(group) { err.complete(it) }
+        err.await()?.let { throw IllegalStateException(it) }
+        }, close,
+        action = "解散", description = "聊天记录, 文件, 接入的 Agent (密钥作废), 插件与待办, 群成员都会删掉, 所有设备同步, 不能恢复。之后再有推送进这个群, 它会重新出现。", danger = true,
     )
 }

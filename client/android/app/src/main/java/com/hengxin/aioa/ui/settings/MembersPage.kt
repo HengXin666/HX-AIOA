@@ -22,7 +22,7 @@ import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.META_LEAD
@@ -167,9 +167,9 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
                 }
             })
         }
-        ConfirmDialog(
+        KitConfirm(
             code.isNotEmpty(), "邀请码", { clipboard.setText(AnnotatedString(code)); message = "邀请码已复制, 发给同学即可" }, { code = "" },
-            description = "$code\n\n${ttlLabel(hours)}内有效, 只能用一次; 码只显示这一次。", confirmLabel = "复制",
+            description = "$code\n\n${ttlLabel(hours)}内有效, 只能用一次; 码只显示这一次。", action = "复制",
         )
         if (invites.isNotEmpty()) {
             SettingsGroup("未使用的邀请", "撤销后邀请码立即失效。") {

@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitMenu
+import com.hengxin.aioa.kit.KitMenuItem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,12 +16,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.GlassMenu
-import com.hengxin.aioa.kit.GlassMenuDivider
-import com.hengxin.aioa.kit.GlassMenuItem
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitQuiet
@@ -27,7 +25,6 @@ import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.MetaRow
-import com.hengxin.aioa.kit.TextDialog
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.WsFace
 import com.hengxin.aioa.net.ApiReply
@@ -51,6 +48,10 @@ import com.hengxin.aioa.ui.bus.orThrow
 import com.hengxin.aioa.ui.bus.rememberUsers
 import com.hengxin.aioa.ui.chat.PersonFace
 import kotlinx.coroutines.launch
+import com.hengxin.aioa.kit.KitInlineEdit
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 
 const val WORKSPACE_SETTINGS_TITLE = "工作区设置"
 private val FACE = 40.dp
@@ -88,7 +89,8 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
         SettingsGroup("基本") {
             // 图标 (#399): 能管理就能换, 点开换图标弹层
             MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, FACE, com.hengxin.aioa.kit.PlaceKind.WORKSPACE) }, end = if (w.manage) ({ MetaChevron() }) else null, onClick = if (w.manage) ({ picking = true }) else null)
-            MetaRow("名称", status = w.name, end = if (owner && editable) ({ MetaChevron() }) else null, onClick = if (owner && editable) ({ renaming = true }) else null)
+            if (renaming) KitInlineEdit(w.name, { name -> ProjectApi.renameWorkspace(context, id, name).orThrow(); chat.projects.refresh() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { renaming = it }, label = "名称", placeholder = "例如 HX-AIOA")
+            else MetaRow("名称", status = w.name, end = if (owner && editable) ({ MetaChevron() }) else null, onClick = if (owner && editable) ({ renaming = true }) else null)
             val cur = w.createProject ?: CreateProjectMode.NONE
             MenuRow(CREATE_TITLE, createModeLabel(cur), enabled = w.createEditable()) { close ->
                 CREATE_CHOICES.forEach { m -> CheckItem(createModeLabel(m), m == cur, { close(); if (m != cur) act { ProjectApi.setCreateMode(context, id, m) } }) }
@@ -106,16 +108,11 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
                         end = if (editable) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                         onClick = if (editable) ({ menu = true }) else null,
                     )
-                    GlassMenu(menu, { menu = false }, alignEnd = true) {
-                        WS_ROLES.forEach { r ->
-                            CheckItem(if (r == WorkspaceRole.ADMIN) "设为工作区管理员" else "设为成员", r == m.role, {
-                                menu = false
-                                if (r != m.role) act { ProjectApi.putWsMember(context, id, m.uid, r) }
-                            })
+                    KitMenu(menu, { menu = false }, WS_ROLES.map { r ->
+                        KitMenuItem(if (r == WorkspaceRole.ADMIN) "设为工作区管理员" else "设为成员", checked = r == m.role) {
+                            if (r != m.role) act { ProjectApi.putWsMember(context, id, m.uid, r) }
                         }
-                        GlassMenuDivider()
-                        GlassMenuItem("移出工作区", { menu = false; removing = m.uid }, danger = true)
-                    }
+                    } + KitMenuItem.Sep + KitMenuItem("移出工作区", danger = true) { removing = m.uid }, alignEnd = true)
                 }
             }
         }
@@ -129,28 +126,27 @@ fun WorkspaceSettingsPage(chat: ChatModel, id: String, owner: Boolean, back: () 
                         p.name, "${nameOf(p.createdBy)} 发起 · ${accessLabel(p.access)}", status = PENDING_LABEL, statusColor = Aioa.colors.warning,
                         lead = { GlassGlyph("layers") }, end = { Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }, onClick = { menu = true },
                     )
-                    GlassMenu(menu, { menu = false }, alignEnd = true) {
-                        GlassMenuItem("通过", { menu = false; act { ProjectApi.approve(context, p.id, true) } }, icon = "check")
-                        GlassMenuItem("驳回", { menu = false; rejecting = p }, icon = "x", danger = true)
-                    }
+                    KitMenu(menu, { menu = false }, listOf(
+                        KitMenuItem("通过", "check") { act { ProjectApi.approve(context, p.id, true) } },
+                        KitMenuItem("驳回", "x", danger = true) { rejecting = p },
+                    ), alignEnd = true)
                 }
             }
         }
         if (owner && editable) SettingsGroup {
             MetaRow("删除工作区", titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { dropping = true })
         }
-        TextDialog(renaming, "工作区名称", w.name, { name -> ProjectApi.renameWorkspace(context, id, name).orThrow(); chat.projects.refresh() }, { renaming = false }, placeholder = "例如 HX-AIOA")
-        ConfirmDialog(
+        KitConfirm(
             removing != null, "把 ${removing?.let(nameOf)} 移出工作区?", { removing?.let { ProjectApi.removeWsMember(context, id, it).orThrow() }; done() }, { removing = null },
-            description = "对方会看不到这个工作区里只对工作区可见的项目。", confirmLabel = "移出", tone = ConfirmTone.Destructive,
+            description = "对方会看不到这个工作区里只对工作区可见的项目。", action = "移出", danger = true,
         )
-        ConfirmDialog(
+        KitConfirm(
             rejecting != null, "驳回 ${rejecting?.name}?", { rejecting?.let { ProjectApi.approve(context, it.id, false).orThrow() }; chat.projects.refresh() }, { rejecting = null },
-            description = "驳回会删掉这个申请, 发起人需要重新申请。", confirmLabel = "驳回", tone = ConfirmTone.Destructive,
+            description = "驳回会删掉这个申请, 发起人需要重新申请。", action = "驳回", danger = true,
         )
-        ConfirmDialog(
+        KitConfirm(
             dropping, "删除 ${w.name}?", { ProjectApi.deleteWorkspace(context, id).orThrow(); chat.projects.refresh(); back() }, { dropping = false },
-            description = "里面还有项目时删不掉, 先把项目删掉或移走。不能撤销。", confirmLabel = "删除", tone = ConfirmTone.Destructive,
+            description = "里面还有项目时删不掉, 先把项目删掉或移走。不能撤销。", action = "删除", danger = true,
         )
         if (picking) WorkspaceIconSheet(chat, id) { picking = false }
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), WS_ROLES, ::wsRoleLabel, { picked, role ->

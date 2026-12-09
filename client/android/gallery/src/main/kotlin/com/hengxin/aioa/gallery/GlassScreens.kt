@@ -34,7 +34,7 @@ import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSize
 import com.hengxin.aioa.kit.IslandSpec
-import com.hengxin.aioa.kit.LiuliSeg
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.LiuliWeight
 import com.hengxin.aioa.kit.MetaGroup
 import com.hengxin.aioa.kit.MetaRow
@@ -182,7 +182,7 @@ private fun BoxScope.TasksScreen(g: GlassBackdrop) {
                 horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically,
             ) { Icon("search", c.text, 20.dp); Icon("plus", c.text, 22.dp) }
         }
-        LiuliSeg(listOf("全部 5", "运行中 2", "已完成 3"), seg, { it }, { seg = it }, Modifier.padding(EDGE))
+        KitSegment(listOf("全部 5", "运行中 2", "已完成 3"), seg, { it }, { seg = it }, Modifier.padding(EDGE))
         Spacer(Modifier.height(120.dp))
         MetaGroup(Modifier.padding(horizontal = EDGE)) {
             JOBS.forEach { j ->

@@ -2,7 +2,6 @@ import { Label } from "@hx/ui/ui/label";
 import type { InviteInfo, UserPublic } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
 import { ChevronDown, Copy, Ellipsis, Plus, Trash2 } from "lucide-react";
@@ -16,7 +15,7 @@ import { useProjects } from "../../core/projects";
 import { inviteWorkspaces, workspaceName } from "../project/admin-model";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { errText, Group } from "./parts";
-import { KitLoading } from "../kit";
+import { KitLoading, KitConfirm } from "../kit";
 
 const ROLE = { owner: "主人", admin: "管理员", member: "成员" } as const;
 const STATUS = { active: "", pending: "待审批", disabled: "已停用" } as const;
@@ -127,7 +126,7 @@ export default function Members() {
               {i.workspaces?.length ? ` · ${i.workspaces.map((w) => workspaceName(view, w)).join(", ")}` : ""}
             </span>
             <span className="text-xs text-muted-foreground">{new Date(i.expires).toLocaleString(LOCALE)} 过期</span>
-            <ConfirmDialog trigger={<Button size="icon-xs" variant="ghost" aria-label="作废"><Trash2 /></Button>} title="作废这个邀请?" confirmLabel="作废" tone="destructive" onConfirm={() => dropInvite(i.id).then(reload)} />
+            <KitConfirm trigger={<Button size="icon-xs" variant="ghost" aria-label="作废"><Trash2 /></Button>} title="作废这个邀请?" action="作废" danger onConfirm={() => dropInvite(i.id).then(reload)} />
           </div>
         ))}
         <p className="flex items-center gap-1 text-xs text-muted-foreground [&_svg]:size-3">

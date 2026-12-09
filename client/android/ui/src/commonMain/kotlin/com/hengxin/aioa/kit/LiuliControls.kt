@@ -1,4 +1,4 @@
-// HX-UI: SegmentedControl / DropdownMenuItem / Badge / Collapsible 的琉璃画法。排法照 qqnt-liuli-theme (panel.css .liuli-seg, layout.css .q-context-menu-item, details.css .q-badge-num, pin-groups.css 标题), 尺寸照仓库规范 (Controls.kt Chip 32 / 13, Spec.kt 触控 48, HomeShell.kt CountChip 18 / 11)。
+// HX-UI: DropdownMenuItem / Badge / Collapsible 的琉璃画法。排法照 qqnt-liuli-theme (layout.css .q-context-menu-item, details.css .q-badge-num, pin-groups.css 标题), 尺寸照仓库规范 (Controls.kt Chip 32 / 13, Spec.kt 触控 48, HomeShell.kt CountChip 18 / 11)。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.animateColorAsState
@@ -36,14 +36,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private val SEG_PAD = 3.dp
-private val SEG_GAP = 2.dp
-private val SEG_RADIUS = 12.dp
-private val SEG_ITEM_RADIUS = 9.dp
-private val SEG_ITEM_H = 32.dp
-private val SEG_ITEM_PAD = 12.dp
-private const val SEG_SP = 13
-private const val SEG_TRACK = 0.08f
 private val MENU_H = 48.dp
 private val MENU_ICON = 18.dp
 private const val MENU_SP = 15
@@ -77,27 +69,6 @@ fun Modifier.pressState(onPress: (Boolean) -> Unit, onClick: () -> Unit, onLong:
         onTap = { onClick() },
         onLongPress = onLong?.let { l -> { _: Offset -> l() } },
     )
-}
-
-/** 分段按钮 (panel.css .liuli-seg): 底板 onGlass 8%, 选中项 primaryContainer + onPrimaryContainer, 切换 140ms。 */
-@Composable
-fun <T> LiuliSeg(items: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit, modifier: Modifier = Modifier) {
-    val c = Aioa.colors
-    Row(
-        modifier.clip(RoundedCornerShape(SEG_RADIUS)).background(c.text.copy(alpha = SEG_TRACK)).padding(SEG_PAD),
-        horizontalArrangement = Arrangement.spacedBy(SEG_GAP),
-    ) {
-        items.forEach { item ->
-            val on = item == selected
-            val spec = liuliSpec(tween<Color>(LiuliMotion.FAST_MS, easing = LiuliMotion.cssEase))
-            val bg by animateColorAsState(if (on) c.primaryContainer else c.primaryContainer.copy(alpha = 0f), spec, label = "seg")
-            val fg by animateColorAsState(if (on) c.onPrimaryContainer else c.textSecondary, spec, label = "segText")
-            Box(
-                Modifier.height(SEG_ITEM_H).clip(RoundedCornerShape(SEG_ITEM_RADIUS)).background(bg).liuliPress { onPick(item) }.padding(horizontal = SEG_ITEM_PAD),
-                contentAlignment = Alignment.Center,
-            ) { Text(label(item), fg, SEG_SP, weight = if (on) FontWeight.Medium else FontWeight.Normal) }
-        }
-    }
 }
 
 /** 菜单项 (layout.css .q-context-menu-item): 圆角 8, 图标 + 名字, 按下铺 brand 14%。 */

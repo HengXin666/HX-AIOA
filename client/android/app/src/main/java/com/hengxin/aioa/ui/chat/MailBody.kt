@@ -32,8 +32,8 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.LiuliSeg
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text as KitText
 import kotlinx.coroutines.launch
@@ -93,7 +93,7 @@ fun MailBody(m: MailItem, s: MailState, tr: MailTr, onLink: (String) -> Unit) {
         }
     }
     Card {
-        LiuliSeg(STYLE_LABEL.keys.toList(), style, { STYLE_LABEL[it].orEmpty() }, { k -> if (k != style) setPref(s.prefs.pref(m.from).copy(style = k.takeIf { it != STYLE_CLEAN })) })
+        KitSegment(STYLE_LABEL.keys.toList(), style, { STYLE_LABEL[it].orEmpty() }, { k -> setPref(s.prefs.pref(m.from).copy(style = k.takeIf { it != STYLE_CLEAN })) })
         if (style == STYLE_TEXT || style == STYLE_CLEAN) {
             val src = if (tr.showing) tr.bare ?: page else page
             // 精简: 去掉隐藏文字, 引用历史, 签名与页脚 (#146); 纯文本: 原文整篇转文字

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.drive
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,12 +78,9 @@ internal fun DriveDialogs(d: DriveDialog, api: DriveApi, chat: ChatModel, path: 
         is DriveDialog.Rename -> InputDialog("改名", d.n.name, "不能含 /", close, { DrivePaths.validName(it) && it != d.n.name }) { name ->
             act(DriveEdit("改名", { DriveEdits.rename(it, d.n.id, name) }) { api.rename(d.n.id, name) })
         }
-        is DriveDialog.Delete -> AlertDialog(
-            onDismissRequest = close,
-            title = { DialogTitle("删除 ${d.n.name}?") },
-            text = { DialogBody("移到回收站, 可以在回收站恢复。") },
-            confirmButton = { DialogAction("删除", danger = true) { act(DriveEdit("删除", { DriveEdits.remove(it, d.n.id) }) { api.delete(d.n.id) }) } },
-            dismissButton = { DialogAction("取消", onClick = close) },
+        is DriveDialog.Delete -> KitConfirm(
+            true, "删除 ${d.n.name}?", { act(DriveEdit("删除", { DriveEdits.remove(it, d.n.id) }) { api.delete(d.n.id) }) }, close,
+            action = "删除", description = "移到回收站, 可以在回收站恢复。", danger = true,
         )
         is DriveDialog.Move -> MovePicker(api, DrivePaths.parent(d.n.path.ifEmpty { DrivePaths.join(path, d.n.name) }), d.n, close) { to ->
             act(DriveEdit("移动", { DriveEdits.move(it, d.n.id, path, to) }) { api.move(d.n.id, to) })

@@ -1,13 +1,12 @@
 import { CLOUD_AGENT_MAIN_KIND, type CloudAgentProject } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { ChevronDown, FolderKanban, Loader2, MessageCircle, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TXT_CA_MAIN } from "./constants";
 import { StatusPill } from "./Status";
 import { when } from "./util";
-import { KitLoading, KitQuiet } from "../kit";
+import { KitLoading, KitQuiet, KitConfirm } from "../kit";
 
 // 会话切换 (#187): 下拉里的内联列表, 框内滚动, 一次只渲染一页, 滚到底再接着加;
 // 聊天对话固定在最上, 其余按最近更新排序; 可筛 "工作中", 每行可删
@@ -49,7 +48,7 @@ function Row({ p, active, liveText, onPick, onDelete }: { p: CloudAgentProject; 
         ) : null}
       </button>
       {onDelete && (
-        <ConfirmDialog
+        <KitConfirm
           trigger={
             <Button
               size="icon-xs"
@@ -60,10 +59,10 @@ function Row({ p, active, liveText, onPick, onDelete }: { p: CloudAgentProject; 
               <Trash2 />
             </Button>
           }
-          tone="destructive"
+          danger
           title={`删除 "${titleOf(p)}"?`}
           description="会从云端删除这个对话, 不能恢复。"
-          confirmLabel="删除"
+          action="删除"
           onConfirm={onDelete}
         />
       )}

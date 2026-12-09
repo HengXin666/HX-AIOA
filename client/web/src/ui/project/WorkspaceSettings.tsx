@@ -1,14 +1,13 @@
 import type { CreateProjectMode, ProjectView, WorkspaceView } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Building2, ClipboardCheck, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useUser } from "../../app/hooks";
 import { useProjects } from "../../core/projects";
-import { KitLoading, KitNotice, KitQuiet } from "../kit";
+import { KitLoading, KitNotice, KitQuiet, KitConfirm, KitInlineEdit } from "../kit";
 import { ACCESS_CHOICES, CREATE_MODE_MENU, createModeEditable, createModeLabel, labelOf, pendingProjects, WORKSPACE_ROLES } from "./admin-model";
 import { approveProject, deleteWorkspace, patchWorkspace, putWorkspaceMember, rejectProject, removeWorkspaceMember, workspaceMembers } from "./api";
 import { usePeopleIndex } from "./names";
-import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
+import { errText, MenuRow, MoreMenu, PageError, SettingRow, SettingsGroup } from "./parts";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { closeSettings } from "./routes";
 
@@ -26,7 +25,6 @@ export default function WorkspaceSettings({ id }: { id: string }) {
 
 function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; pending: ProjectView[] }) {
   const [err, setErr] = useState("");
-  const [renaming, setRenaming] = useState(false);
   const [rejecting, setRejecting] = useState<ProjectView | null>(null);
   const [dropping, setDropping] = useState(false);
   const { personOf } = usePeopleIndex(useMemo(() => pending.map((p) => p.createdBy), [pending]));
@@ -51,7 +49,7 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
     <>
       <PageError text={err} />
       <SettingsGroup title={ws.name} icon={<Building2 />} hint={ws.builtin ? "内置工作区, 所有账号都在" : undefined}>
-        <SettingRow title="名称" value={<span className="text-sm text-muted-foreground">{ws.name}</span>} onOpen={owner && !ws.builtin ? () => setRenaming(true) : undefined} />
+        <SettingRow title="名称" value={<KitInlineEdit label="工作区名称" value={ws.name} disabled={!owner || ws.builtin} onSave={(name) => patchWorkspace(ws.id, { name })} className="text-sm text-muted-foreground" />} />
         <MenuRow<CreateProjectMode> title="谁能新建项目" value={ws.createProject ?? "none"} choices={modeChoices} disabled={!editable} note={ws.builtin ? NOVICE_NOTE : undefined} onPick={(createProject) => run(patchWorkspace(ws.id, { createProject }))} />
       </SettingsGroup>
       <MemberGroup title="成员" roles={WORKSPACE_ROLES} api={memberApi} removable={!ws.builtin} pickerTitle={`添加成员到 ${ws.name}`} removeNote="移出后看不到只对本工作区可见的项目。" onError={setErr} />
@@ -79,24 +77,23 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
         </SettingsGroup>
       )}
 
-      <NameDialog open={renaming} onOpenChange={setRenaming} title="工作区名称" initial={ws.name} confirm="保存" onSubmit={(name) => patchWorkspace(ws.id, { name })} />
-      <ConfirmDialog
+      <KitConfirm
         open={rejecting !== null}
         onOpenChange={(o) => !o && setRejecting(null)}
         title={`驳回 ${rejecting?.name ?? ""}?`}
         description="驳回等于删掉这个待审批项目, 发起人会看到它消失。"
-        confirmLabel="驳回"
-        tone="destructive"
+        action="驳回"
+        danger
         onConfirm={() => (rejecting ? rejectProject(rejecting.id) : undefined)}
       />
-      <ConfirmDialog
+      <KitConfirm
         open={dropping}
         onOpenChange={setDropping}
         title={`删除工作区 ${ws.name}?`}
         description="只能删空的工作区; 成员关系一起删, 不能恢复。输入工作区名确认。"
         confirmText={ws.name}
-        confirmLabel="删除工作区"
-        tone="destructive"
+        action="删除工作区"
+        danger
         onConfirm={async () => {
           await deleteWorkspace(ws.id);
           closeSettings();

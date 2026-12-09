@@ -108,6 +108,66 @@
               },
               {
                 "t": "section",
+                "title": "KitEntityHead",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (账号, 群, 成员, Agent 资料卡与资料页的头)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "实体资料页头 (账号, 工作区, 项目, 群, 发送者 / 成员, Agent): 头像 + 名字 + 次行 (+ 标签, 右侧动作); 资料卡顶部与资料页顶部同一个件 (#535)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面里自己拼头像加粗名字; 同一种对象在不同页面画成不同的头",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitMenu",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (长按 / 右键 / ⋯ 打开的对象菜单)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "对象菜单: 安卓长按, Web 右键与行尾 ⋯ 打开同一份, 菜单项是数据 (一种对象一份), 贴着对象弹出 (docs/design/ui-spec/patterns/context-menu.md)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面自己挂 ContextMenu / DropdownMenu 指针锚点 / GlassMenu; 长按与 ⋯ 两份菜单; 同一种对象各页条目不同",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitBrandMark",
                 "nodes": [
                   {
@@ -1226,6 +1286,35 @@
               },
               {
                 "t": "section",
+                "title": "KitConfirm",
+                "nodes": [
+                  {
+                    "t": "empty",
+                    "text": "KitConfirm 还没有样例",
+                    "tone": "danger"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "二次确认与危险操作 (删除, 退出, 移出, 吊销, 清空): 标题 \"动词 对象?\", 说明只写后果, 取消在左, 同一个动词在右, danger 时变红"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "window.confirm, 直接用 HX-UI ConfirmDialog 或 AlertDialog 自拼确认框, 确认键写 \"确定\"; 可撤销的操作弹确认",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitForm",
                 "nodes": [
                   {
@@ -1301,6 +1390,96 @@
                       {
                         "label": "节点",
                         "value": "插件里写 { t: \"form\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitSegment",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (分段: 时间范围, 状态, 身份)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "分段: 2 到 5 个互斥选项, 总有一个选中, 切换视图或一个值 (时间范围, 状态, 身份)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "一排按钮换颜色假装分段; 页内标签页 (用 KitTabs) 拿来选值; 选项多于 5 个或要 \"全部\" (用 KitChips)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitChips",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (筛选标签: 全部 / 类别, 可多选)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "一排筛选标签: 单选可再点回到 \"全部\", 或多选, 可带计数; 放不下横向滚动"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "手写一排按钮 / 标签拼筛选; 互斥且总有一个选中的切换 (用 KitSegment)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitPeoplePicker",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (找人: 搜索, 多选, 选身份)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "找人: 按名字或用户名搜全部成员, 真头像, 多选, 选完给身份"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面自己拼搜索框 + 勾选列表; 让人手输用户名或 id",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
                       }
                     ]
                   }
@@ -1438,9 +1617,69 @@
                     ]
                   }
                 ]
+              },
+              {
+                "t": "section",
+                "title": "KitInlineEdit",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (点名字原地改名)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "改名与改单个字段: 点名字原地变输入框, Enter / 失焦保存, Esc 取消, 失败留在框里报原因 (#535)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "弹对话框改名; 绕去设置页改; 自写输入框加保存键",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
+                "title": "KitNameDialog",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (新建时取名)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "新建时取名 (还没有名字可点): 一个输入框一个主键, 与 KitInlineEdit 同一套提交规则"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "拿它改已有的名字 (用 KitInlineEdit)",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
               }
             ],
-            "badge": "23"
+            "badge": "31"
           },
           {
             "id": "slots",

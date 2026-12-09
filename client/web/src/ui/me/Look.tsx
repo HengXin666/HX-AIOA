@@ -1,10 +1,10 @@
 import { Button } from "@hx/ui/ui/button";
 import { THEME_ACCENTS, useTheme, type ThemeAccent, type ThemeMode } from "@hx/ui/theme";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import type { ReactNode } from "react";
 import { appearance, useAppearance } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
+import { KitSegment } from "../kit";
 
 const MODES: { value: ThemeMode; label: string }[] = [
   { value: "light", label: "浅色" },
@@ -16,13 +16,7 @@ const DEFAULT = "default";
 
 function Choice({ value, set, items }: { value: string; set: (v: string) => void; items: { value: string; label: ReactNode }[] }) {
   return (
-    <ToggleGroup type="single" variant="outline" value={value} onValueChange={(v) => v && set(v)} className="flex-wrap">
-      {items.map((i) => (
-        <ToggleGroupItem key={i.value} value={i.value} className="gap-2">
-          {i.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+    <KitSegment label="外观" value={value} onChange={set} options={items} className="flex-wrap" />
   );
 }
 

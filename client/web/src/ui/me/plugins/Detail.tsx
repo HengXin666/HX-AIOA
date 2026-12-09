@@ -1,6 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Switch } from "@hx/ui/ui/switch";
@@ -27,6 +26,7 @@ import { Trust } from "./Trust";
 import { DefaultOn } from "./DefaultOn";
 import { Act, Note } from "./detail-parts";
 import { Facets, Gallery, ShowHead } from "./Showcase";
+import { KitConfirm } from "../../kit";
 
 const GH_ID = "hengxin666.gh";
 
@@ -171,7 +171,7 @@ export function Detail({
                 </Act>
               )}
               {allowed && (
-                <ConfirmDialog
+                <KitConfirm
                   trigger={
                     <Button size="sm" variant="outline" disabled={busy}>
                       <ShieldOff />
@@ -180,8 +180,8 @@ export function Detail({
                   }
                   title={`撤销放行 ${e.name}?`}
                   description="所有账号一起停用, 已装的一并卸掉, 数据保留。"
-                  tone="destructive"
-                  confirmLabel="撤销"
+                  danger
+                  action="撤销"
                   onConfirm={() => perform(() => plugins.revoke(id))}
                 />
               )}
@@ -262,7 +262,7 @@ export function Detail({
                 打开群
               </Act>
             )}
-            <ConfirmDialog
+            <KitConfirm
               trigger={
                 <Button
                   size="sm"
@@ -276,8 +276,8 @@ export function Detail({
               }
               title={`卸载 ${e.name}?`}
               description="会作废它的 Agent 密钥并移除工作台面板。群里的消息和待办保留, 重新安装能接上。"
-              tone="destructive"
-              confirmLabel="卸载"
+              danger
+              action="卸载"
               onConfirm={() =>
                 perform(() =>
                   plugins.uninstall(id).then(() => setHandoff(null)),
@@ -307,13 +307,13 @@ export function Detail({
       </Card>
       </div>
       {risky && (
-        <ConfirmDialog
+        <KitConfirm
           open
           onOpenChange={(o) => !o && setRisky(null)}
           title={`${risky === "allow" ? "放行" : "启用"} ${e.name}?`}
           description={`它要这些高危权限: ${d.risky.join(", ")}。确认你信任它。`}
-          tone="destructive"
-          confirmLabel={risky === "allow" ? "放行" : "启用"}
+          danger
+          action={risky === "allow" ? "放行" : "启用"}
           onConfirm={() =>
             perform(() =>
               risky === "allow"

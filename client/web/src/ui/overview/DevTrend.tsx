@@ -1,7 +1,6 @@
 import { GTrend } from "./glyphs";
 import type { GithubTrendPoint, GithubTrendResult } from "@hx-aioa/protocol";
 import { Skeleton } from "@hx/ui/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { useState } from "react";
 import { MixChart, StatTile, type MixSeries } from "@hx/ui/data";
 import {
@@ -11,7 +10,7 @@ import {
   MessageSquare,
   type LucideIcon,
 } from "lucide-react";
-import { KitBlock, TONE } from "../kit";
+import { KitBlock, KitSegment, TONE } from "../kit";
 
 type Span = "days" | "weeks";
 type Mode = "one" | "split";
@@ -138,26 +137,8 @@ export function Trend({
       className={className}
       action={
         <div className="flex gap-2">
-          <ToggleGroup
-            type="single"
-            size="sm"
-            variant="outline"
-            value={mode}
-            onValueChange={(v) => v && setMode(v as Mode)}
-          >
-            <ToggleGroupItem value="one">合一</ToggleGroupItem>
-            <ToggleGroupItem value="split">拆分</ToggleGroupItem>
-          </ToggleGroup>
-          <ToggleGroup
-            type="single"
-            size="sm"
-            variant="outline"
-            value={span}
-            onValueChange={(v) => v && setSpan(v as Span)}
-          >
-            <ToggleGroupItem value="days">14 天</ToggleGroupItem>
-            <ToggleGroupItem value="weeks">12 周</ToggleGroupItem>
-          </ToggleGroup>
+          <KitSegment label="合一或拆分" value={mode} onChange={setMode} options={[{ value: "one", label: "合一" }, { value: "split", label: "拆分" }]} />
+          <KitSegment label="时间范围" value={span} onChange={setSpan} options={[{ value: "days", label: "14 天" }, { value: "weeks", label: "12 周" }]} />
         </div>
       }
     >

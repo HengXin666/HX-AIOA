@@ -13,8 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CodeBlock
-import com.hengxin.aioa.kit.ConfirmDialogPreview
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirmPreview
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTab
@@ -66,6 +65,6 @@ fun DockerDemo() {
             }
         }
         Tabs(PANES, pane, { pane = it }, Modifier.fillMaxWidth())
-        ConfirmDialogPreview("停止 site-web-1?", "容器里正在跑的进程会被结束; 设了重启策略的容器停止后可能会被 Docker 拉起。", "停止", ConfirmTone.Destructive)
+        KitConfirmPreview("停止 site-web-1?", "容器里正在跑的进程会被结束; 设了重启策略的容器停止后可能会被 Docker 拉起。", "停止", true)
     }
 }

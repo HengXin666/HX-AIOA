@@ -6,7 +6,6 @@ import type {
 } from "@hx-aioa/protocol";
 import { Gauge, Sparkline } from "@hx/ui/data";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { ExternalLink } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
@@ -15,7 +14,7 @@ import { pressButton } from "../../core/spaces";
 import { TodoCompact } from "../todo/TodoCompact";
 import { TODO_BOARD } from "./TodoSpace";
 import { ChatItem, TaskItems } from "./tasks";
-import { KitLoading, TONE } from "../kit";
+import { KitLoading, TONE, KitConfirm } from "../kit";
 
 const PluginView = lazy(() => import("../pview/PluginView").then((m) => ({ default: m.PluginView })));
 
@@ -288,13 +287,13 @@ function Press({ space, item }: { space: SpaceWithState; item: Item }) {
         {label}
       </Button>
       {ask && (
-        <ConfirmDialog
+        <KitConfirm
           open
           onOpenChange={setAsk}
           title={`确认执行 ${label}`}
           description={`${a.agent} 会执行 ${a.command}`}
-          confirmLabel="执行"
-          tone="destructive"
+          action="执行"
+          danger
           onConfirm={() => send(true)}
         />
       )}

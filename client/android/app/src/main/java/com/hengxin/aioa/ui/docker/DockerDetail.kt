@@ -20,8 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaGroup
@@ -97,12 +96,12 @@ fun DockerDetail(dk: TermDocker, ct: DkContainer, live: Boolean, onExec: () -> U
         }
     }
     val pending = ask
-    ConfirmDialog(
+    KitConfirm(
         open = pending != null,
         title = pending?.let { "${it.label} ${ct.name}?" }.orEmpty(),
         description = if (pending == DkAction.START) START_HINT else STOP_HINT,
-        confirmLabel = pending?.label.orEmpty(),
-        tone = if (pending == DkAction.START) ConfirmTone.Default else ConfirmTone.Destructive,
+        action = pending?.label.orEmpty(),
+        danger = pending != DkAction.START,
         onConfirm = {
             try {
                 pending?.let { dk.action(ct.id, it) }

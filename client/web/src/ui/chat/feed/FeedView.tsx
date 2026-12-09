@@ -13,7 +13,7 @@ import { EXTERNAL, LOCALE, TXT_LOAD_MORE } from "../../../core/constants";
 import { feedEntries, feedMarks, labelOf, MARK_DEAD, MARK_STAR, MARK_USED, TAG_OTHER, type FeedEntry } from "../../../core/feed-items";
 import { shortTime } from "../../ChatList";
 import { PageHeader } from "../../kit/Panes";
-import { KitLoading } from "../../kit";
+import { KitLoading, KitChips } from "../../kit";
 
 const TABS = ["今天", "全部", "收藏", "用过"] as const;
 type Tab = (typeof TABS)[number];
@@ -62,17 +62,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
         </TabsList>
       </Tabs>
       <div className="flex gap-1 overflow-x-auto px-3 py-2">
-        <Button size="xs" variant={kind === null ? "secondary" : "ghost"} onClick={() => setKind(null)}>
-          全部 {inTab.length}
-        </Button>
-        {kinds.map((k) => {
-          const n = inTab.filter((e) => e.kind === k).length;
-          return n > 0 ? (
-            <Button key={k} size="xs" variant={kind === k ? "secondary" : "ghost"} onClick={() => setKind(kind === k ? null : k)}>
-              {labelOf(tags, k)} {n}
-            </Button>
-          ) : null;
-        })}
+        <KitChips label="类别" all allCount={inTab.length} value={kind} onChange={setKind} options={kinds.flatMap((k) => { const n = inTab.filter((e) => e.kind === k).length; return n > 0 ? [{ value: k, label: labelOf(tags, k), count: n }] : []; })} />
         {all.some((e) => e.status) && (
           <Button size="xs" variant={live ? "secondary" : "ghost"} onClick={() => setLive(!live)}>
             <Check />

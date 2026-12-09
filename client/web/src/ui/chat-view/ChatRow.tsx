@@ -1,11 +1,11 @@
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Ellipsis } from "lucide-react";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { KitMenu, KitMenuItems, type Point } from "../kit/KitMenu";
 
 // 一条消息行的一个操作: 悬停快捷条与右键 / ⋯ 菜单共用
-export type RowAction = { id: string; label: string; icon: ReactNode; run: () => void; destructive?: boolean };
+export type RowAction = { id: string; label: string; icon: ReactElement; run: () => void; destructive?: boolean };
 
 type Props = {
   // DOM id, 引用跳转用 (群聊 m-<seq>)
@@ -48,35 +48,24 @@ const HOVER_REVEAL = "pointer-events-none opacity-0 group-hover:pointer-events-a
  * 悬停快捷条, 右键与 ⋯ 同一个菜单, 多选勾选框。群聊 (MessageItem) 与云 Agent 对话 (cloudagent/Messages) 共用, 各自只给内容与操作。
  */
 export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, plain = true, bare, badge, after, quick, menu, selecting, selected, onToggle }: Props) {
-  // 菜单从 ⋯ 打开时贴着按钮, 右键打开时出在鼠标处 (仿 QQ)
-  const [open, setOpen] = useState<"btn" | { x: number; y: number } | null>(null);
+  // 右键在鼠标处, ⋯ 贴着按钮, 同一份菜单 (KitMenu, #535); 从 ⋯ 打开时快捷条保持显示
+  const [open, setOpen] = useState<(Point & { btn: boolean }) | null>(null);
   // 右键等同安卓长按: 打开同一个菜单; 多选中右键与点击都只切换选中
   const onContext = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest("a")) return;
     e.preventDefault();
     if (selecting) return onToggle();
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setOpen({ x: e.clientX - box.left, y: e.clientY - box.top });
+    setOpen({ x: e.clientX, y: e.clientY, btn: false });
   };
-  const items = (
-    <DropdownMenuContent align={mine ? "end" : "start"}>
-      {menu.map((a) => (
-        <DropdownMenuItem key={a.id} variant={a.destructive ? "destructive" : undefined} onSelect={a.run}>
-          {a.icon}
-          {a.label}
-        </DropdownMenuItem>
-      ))}
-    </DropdownMenuContent>
-  );
-  const at = open && open !== "btn" ? open : null;
+  const fromBtn = (e: MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setOpen({ x: mine ? r.right : r.left, y: r.bottom, btn: true });
+  };
   const body = (
     <div id={id} onContextMenu={onContext} className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2.5 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-3" : "mt-0.5"}`}>
-      <DropdownMenu open={at !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <DropdownMenuTrigger asChild>
-          <span aria-hidden className="pointer-events-none absolute size-px" style={{ left: at?.x ?? 0, top: at?.y ?? 0 }} />
-        </DropdownMenuTrigger>
-        {at && items}
-      </DropdownMenu>
+      <KitMenu at={open} onClose={() => setOpen(null)}>
+        <KitMenuItems items={menu.map((a) => ({ label: a.label, icon: a.icon, danger: a.destructive, onSelect: a.run }))} />
+      </KitMenu>
       <div className="aioa-msg-av flex w-9 shrink-0 items-start justify-center self-start">{head && avatar}</div>
       <div className={`flex min-w-0 flex-1 flex-col ${mine ? "items-end" : "items-start"}`}>
         {head && <span className="aioa-msg-meta mb-1 flex items-center gap-1 px-0.5 text-xs text-muted-foreground">{meta}</span>}
@@ -93,21 +82,16 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
           {badge}
           {/* 悬停快捷条 (仿飞书电脑版): 浮在气泡上沿远离头像的一角, 不占气泡的宽, 不盖名字 */}
           <div
-            className={`absolute top-0 z-10 flex -translate-y-[70%] items-center gap-0.5 rounded-full border border-border/60 bg-popover/95 p-0.5 shadow-sm backdrop-blur transition-opacity ${mine ? "left-2 flex-row-reverse" : "right-2"} ${selecting ? "invisible" : open === "btn" ? "opacity-100" : HOVER_REVEAL}`}
+            className={`absolute top-0 z-10 flex -translate-y-[70%] items-center gap-0.5 rounded-full border border-border/60 bg-popover/95 p-0.5 shadow-sm backdrop-blur transition-opacity ${mine ? "left-2 flex-row-reverse" : "right-2"} ${selecting ? "invisible" : open?.btn ? "opacity-100" : HOVER_REVEAL}`}
           >
             {quick.map((a) => (
               <Button key={a.id} size="icon-xs" variant="ghost" aria-label={a.label} title={a.label} onClick={a.run} className="rounded-full transition-transform active:scale-90">
                 {a.icon}
               </Button>
             ))}
-            <DropdownMenu open={open === "btn"} onOpenChange={(o) => setOpen(o ? "btn" : null)}>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多" className="rounded-full">
-                  <Ellipsis />
-                </Button>
-              </DropdownMenuTrigger>
-              {open === "btn" && items}
-            </DropdownMenu>
+            <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多" className="rounded-full" onClick={fromBtn}>
+              <Ellipsis />
+            </Button>
           </div>
         </div>
         {after}
