@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.KitSegment
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -60,9 +60,7 @@ fun TodoExtSection(channel: String) {
         RowDivider(false)
         SwitchRow("允许修改", write, "关掉只能读; 打开可加待办, 改状态。") { write = it }
         RowDivider(false)
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TTLS.forEach { (h, label) -> Chip(label, hours == h) { hours = h } }
-        }
+        KitSegment(TTLS.map { it.first }, hours, { h -> TTLS.first { it.first == h }.second }, { hours = it }, Modifier.padding(vertical = 10.dp))
         RowDivider(indent = false)
         ActionRow("新建接入密钥", "key-round") {
             scope.launch { api.createExt(channel, name.ifBlank { "外部接入" }, write, hours).onSuccess { made = it; reload() }.onFailure { error = it.message } }

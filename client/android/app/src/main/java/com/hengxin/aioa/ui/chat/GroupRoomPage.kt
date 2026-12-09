@@ -327,11 +327,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     removing?.let { m ->
         val admin = meta?.canManage == true
         // 管理员删全员, 其他人只删本机 (#139, 规范 message-pages §8; 服务端也只放行管理员的全员删除)
-        com.hengxin.aioa.kit.ConfirmDialog(
+        com.hengxin.aioa.kit.KitConfirm(
             true, "删除这条消息?", onConfirm = { g.remove(m, if (admin) MessageDb.DELETE_MODE else MessageDb.LOCAL_MODE); removing = null },
             onDismiss = { removing = null },
             description = if (admin) "群里所有人都看不到了, 不能恢复。" else "只从本机删除, 群里其他人仍能看到。",
-            confirmLabel = "删除", tone = com.hengxin.aioa.kit.ConfirmTone.Destructive,
+            action = "删除", danger = true,
         )
     }
 }

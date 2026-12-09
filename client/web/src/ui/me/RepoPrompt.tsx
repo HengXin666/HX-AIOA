@@ -2,8 +2,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
-import { TXT_LOADING } from "../../core/constants";
-import { KitBlock, KitFacts, KitNotice, KitQuiet } from "../kit";
+import { KitBlock, KitError, KitFacts, KitLoading, KitNotice, KitQuiet } from "../kit";
 import { errText } from "./parts";
 import { PromptText } from "./PromptText";
 import { REPO_HOW, repoFile, repoUrl, type RepoFile } from "./repo-prompts";
@@ -67,7 +66,7 @@ export function RepoPrompt({ path }: { path: string }) {
       >
         {`${file.group.how}。这里显示的是当前部署打包时的内容。`}
       </KitNotice>
-      {text !== undefined ? <PromptText text={text} label={path} maxLines={MAX_LINES} /> : error ? <KitNotice tone="danger">{error}</KitNotice> : <KitQuiet>{TXT_LOADING}</KitQuiet>}
+      {text !== undefined ? <PromptText text={text} label={path} maxLines={MAX_LINES} /> : error ? <KitError reason={error} /> : <KitLoading />}
     </KitBlock>
   );
 }

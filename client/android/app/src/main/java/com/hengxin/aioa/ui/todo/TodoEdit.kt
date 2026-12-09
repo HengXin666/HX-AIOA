@@ -3,6 +3,7 @@
 package com.hengxin.aioa.ui.todo
 
 import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.HxButtonSize
@@ -10,8 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.DatePickerDefaults
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HomeRow
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.HxButton
 import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.Text as KText
@@ -66,6 +67,7 @@ import java.util.Calendar
 import java.util.TimeZone
 import androidx.compose.material3.Text as M3Text
 
+private val PRIO_CHOICES = listOf(1 to "P1 紧急", 2 to "P2 普通", 3 to "P3 以后")
 private val CHIP = CircleShape
 private val REMINDS = listOf(null to "不提醒", 0 to "到点", 5 to "5 分钟", 15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 1440 to "1 天")
 private const val DEFAULT_REMIND = 15
@@ -101,9 +103,7 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
                 Field(text, { customArea = it.take(AREA_MAX); r = r.copy(area = it.trim().take(AREA_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), placeholder = "分区名, 如 家里 / 健身")
             }
             Label("优先级")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1 to "P1 紧急", 2 to "P2 普通", 3 to "P3 以后").forEach { (p, l) -> Chip(l, r.prio == p) { r = r.copy(prio = p) } }
-            }
+            KitSegment(PRIO_CHOICES.map { it.first }, r.prio, { p -> PRIO_CHOICES.first { it.first == p }.second }, { r = r.copy(prio = it) })
             Label("截止")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val evening = at(0, EVENING)
@@ -261,5 +261,5 @@ private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Mod
 @Composable
 private fun Toggle(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
     val c = Aioa.colors
-    ListGroup { HomeRow(title, hint, subLines = 2, end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) }) }
+    KitRowGroup { KitRow(title, hint, subLines = 2, end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) }) }
 }

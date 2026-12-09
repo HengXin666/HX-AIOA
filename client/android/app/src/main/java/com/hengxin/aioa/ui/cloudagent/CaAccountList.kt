@@ -2,8 +2,8 @@ package com.hengxin.aioa.ui.cloudagent
 
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.SectionTitle
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -111,7 +111,7 @@ private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onTo
     }
 }
 
-/** 一个账号: MetaRow (头像 + 名字 / 实时动态或会话 + 右侧剩余额度 / 时间), 下面一条细额度刻度条, 行间不画线; 长按出账号菜单。 */
+/** 一个账号: KitRow (头像 + 名字 / 实时动态或会话 + 右侧剩余额度 / 时间), 下面一条细额度刻度条, 行间不画线; 长按出账号菜单。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
@@ -156,10 +156,10 @@ internal fun RecentRuns(runs: List<CaRun>, list: CaAccountList, onOpen: (CaRun) 
     if (show.isEmpty()) return
     val live = show.count { it.status == RUN_RUNNING }
     SectionTitle("最近的回复", count = live)
-    MetaGroup {
+    KitRowGroup {
         show.forEach { r ->
             val who = list.accounts.firstOrNull { it.id == r.accountId }?.label ?: r.accountId ?: "云端"
-            MetaRow(
+            KitRow(
                 who, r.text,
                 lead = { r.accountId?.let { AccountAvatar(it, ROW_AVATAR.dp, runMood(r.status)) } ?: KitAvatar(who, ROW_AVATAR.dp, com.hengxin.aioa.kit.Face.Other()) },
                 end = { SoftTag(RUN_TEXT[r.status] ?: r.status, runColor(r.status)) },

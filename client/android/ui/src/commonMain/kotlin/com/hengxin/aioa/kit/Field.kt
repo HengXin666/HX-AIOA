@@ -55,6 +55,7 @@ fun Field(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     lead: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
+    inputModifier: Modifier = Modifier,
 ) {
     val c = Aioa.colors
     var focused by remember { mutableStateOf(false) }
@@ -79,7 +80,7 @@ fun Field(
                 BasicTextField(
                     value,
                     onChange,
-                    Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+                    inputModifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
                     enabled = enabled,
                     singleLine = singleLine,
                     minLines = minLines,

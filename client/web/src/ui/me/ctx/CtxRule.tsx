@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ChevronDown, Trash2, X } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { chats, titleOf } from "../../../core/chats";
-import { PeoplePicker, usePeople } from "../../people/PeoplePicker";
+import { KitPeoplePicker } from "../../kit";
+import { usePeople } from "../../people/use-people";
 import { useNameOf } from "./CtxMention";
 import { ACTION_LABEL, KIND_LABEL, roomTitle, ruleError, withAction } from "./ctx-model";
 
@@ -136,7 +137,7 @@ export function CtxRuleEdit({ rule, index, onChange, onRemove }: { rule: CtxRule
       )}
       {rule.do === "drop" && <p className="text-xs text-muted-foreground">命中的消息对令牌像没发过, 以它为锚点也是 404。</p>}
       {problem && <p className="text-xs text-destructive">{problem}</p>}
-      <PeoplePicker
+      <KitPeoplePicker
         open={picking}
         onOpenChange={setPicking}
         title="来自这些人"

@@ -1,8 +1,6 @@
 import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, type AgentJoinedFrame, type AgentKind, type CloudMode, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Chip, ChipGroup } from "@hx/ui/ui/chip-group";
 import { CopyField } from "@hx/ui/ui/copy-field";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Spin } from "@hx/ui/ui/spin";
 import { CircleCheck, Cloud, Laptop, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -10,10 +8,9 @@ import { api, fill } from "../../../core/auth";
 import { ctx } from "../../../core/ctx";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
-import { KitNotice } from "../../kit";
+import { KitNotice, KitOverlay, KitSegment } from "../../kit";
 import { FAMILIES, credOf, kindOf, pollBody, tokenRequest, unused, type Cred, type Family } from "./connect-model";
 
-const keep = (e: Event) => e.preventDefault();
 const ICON: Record<Family, LucideIcon> = { cloud: Cloud, local: Laptop };
 type Step = "pick" | "line" | "done";
 export type ConnectStart = { family: Family; mode?: CloudMode };
@@ -78,12 +75,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const title = step === "pick" ? "接入 Agent" : step === "line" ? "把这句话发给它" : "接入成功";
 
   return (
-    <Dialog open onOpenChange={(v) => !v && close()}>
-      <DialogContent onInteractOutside={keep} onPointerDownOutside={keep} onEscapeKeyDown={keep} className="flex min-h-[420px] flex-col gap-5 sm:max-w-xl" data-agent-connect={step}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">群里接入 Agent</DialogDescription>
-        </DialogHeader>
+    <KitOverlay open onClose={close} title={title} xOnly bodyClass="min-h-[420px] gap-5">
+      <div className="flex flex-1 flex-col gap-5" data-agent-connect={step}>
         {step === "pick" && (
           <>
             <div className="flex flex-col gap-3" role="radiogroup" aria-label="Agent 类型">
@@ -98,23 +91,17 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
                 );
               })}
             </div>
-            <DialogFooter className="mt-auto">
+            <div className="mt-auto flex justify-end">
               <Button onClick={() => setStep("line")} data-connect-next="">
                 确定
               </Button>
-            </DialogFooter>
+            </div>
           </>
         )}
         {step === "line" && (
           <div className="flex flex-1 flex-col gap-4">
             {family === "cloud" && canPoll && (
-              <ChipGroup aria-label="云 Agent 怎么干活" value={mode} onValueChange={(v) => v && setMode(v as CloudMode)}>
-                {CLOUD_MODES.map((m) => (
-                  <Chip key={m} value={m} data-mode={m}>
-                    {CLOUD_MODE_TAB[m]}
-                  </Chip>
-                ))}
-              </ChipGroup>
+              <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />
             )}
             {family === "cloud" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
             {cred ? (
@@ -138,12 +125,12 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
               <CircleCheck className="size-12 text-success" />
               {joined} 已接入
             </div>
-            <DialogFooter>
+            <div className="flex justify-end">
               <Button onClick={close}>完成</Button>
-            </DialogFooter>
+            </div>
           </>
         )}
-      </DialogContent>
-    </Dialog>
+      </div>
+    </KitOverlay>
   );
 }

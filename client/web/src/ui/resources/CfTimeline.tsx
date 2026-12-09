@@ -1,12 +1,11 @@
 import { CF_BUCKET_DEFAULT, CF_BUCKET_QUERY, CF_PRODUCT_LABEL, CF_PRODUCTS, type CfBucket, type CfProduct, type CfSeries, type CfTimeline, type CfUsage, PATH_CF_USAGE } from "@hx-aioa/protocol";
 import { formatCompact } from "@hx/ui/data";
 import { Skeleton } from "@hx/ui/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { ChartColumn } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
-import { KitBlock, KitCombo, KitComboLegend, type KitComboSeries, KitFold, KitQuiet, KitSection, KitStats, type KitCell } from "../kit";
+import { KitBlock, type KitCell, KitCombo, KitComboLegend, type KitComboSeries, KitFold, KitQuiet, KitSection, KitSegment, KitStats } from "../kit";
 import { sizeText } from "../MessageParts";
 import { useOnce } from "./useOnce";
 
@@ -147,10 +146,7 @@ export function CfTimelinePanel() {
       icon={<ChartColumn />}
       hint={tl ? `统计日按 UTC, 下次重置 ${hm(tl.resetAt)} · 数据 ${hm(tl.at)}` : "今天各项额度随时间的变化"}
       action={
-        <ToggleGroup type="single" size="sm" variant="outline" value={bucket} onValueChange={(v) => v && setBucket(v as CfBucket)}>
-          <ToggleGroupItem value="1h">1 小时</ToggleGroupItem>
-          <ToggleGroupItem value="30m">30 分钟</ToggleGroupItem>
-        </ToggleGroup>
+        <KitSegment label="粒度" value={bucket} onChange={setBucket} options={[{ value: "1h", label: "1 小时" }, { value: "30m", label: "30 分钟" }]} />
       }
     >
       {r.busy && <Skeleton className="h-40 w-full" />}

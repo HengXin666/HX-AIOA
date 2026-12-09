@@ -1,0 +1,46 @@
+import { Chip, ChipGroup } from "@hx/ui/ui/chip-group";
+import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
+import type { ReactNode } from "react";
+
+// 选择器 (#535, docs/design/ui-spec/patterns/picker.md): 与安卓 kit 同名。
+// KitSegment = 2 到 5 个互斥选项, 总有一个选中 (切换视图或一个值); KitChips = 筛选标签 (单选可回到 "全部", 或多选, 带计数)。
+export type KitChoice<V extends string = string> = { value: V; label: ReactNode; icon?: ReactNode; count?: number; disabled?: boolean };
+
+const COUNT_MAX = 99;
+
+export function KitSegment<V extends string>({ label, options, value, onChange, fill, className }: { label: string; options: readonly KitChoice<V>[]; value: V | null; onChange: (v: V) => void; fill?: boolean; className?: string }) {
+  return (
+    <ToggleGroup type="single" variant="outline" size="sm" aria-label={label} value={value ?? ""} onValueChange={(v) => v && v !== value && onChange(v as V)} className={[fill ? "w-full" : "", className ?? ""].join(" ").trim() || undefined}>
+      {options.map((o) => (
+        <ToggleGroupItem key={o.value} value={o.value} disabled={o.disabled} className={fill ? "flex-1 gap-1.5" : "gap-1.5"}>
+          {o.icon}
+          {o.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+type ChipsBase<V extends string> = { label: string; options: readonly KitChoice<V>[]; all?: string | true; allCount?: number; className?: string };
+type ChipsOne<V extends string> = ChipsBase<V> & { multiple?: false; value: V | null; onChange: (v: V | null) => void };
+type ChipsMany<V extends string> = ChipsBase<V> & { multiple: true; value: readonly V[]; onChange: (v: V[]) => void };
+
+/** 筛选标签一排: 单选时有 all 就能再点一次回到 "全部" (value = null); multiple 时可多选。 */
+export function KitChips<V extends string>(p: ChipsOne<V> | ChipsMany<V>) {
+  const items = p.options.map((o) => (
+    <Chip key={o.value} value={o.value} icon={o.icon} count={o.count} disabled={o.disabled}>
+      {o.label}
+    </Chip>
+  ));
+  if (p.multiple)
+    return (
+      <ChipGroup aria-label={p.label} type="multiple" size="sm" variant="soft" countMax={COUNT_MAX} all={p.all} allCount={p.allCount} value={[...p.value]} onValueChange={(v) => p.onChange(v as V[])} className={p.className}>
+        {items}
+      </ChipGroup>
+    );
+  return (
+    <ChipGroup aria-label={p.label} type="single" size="sm" variant="soft" countMax={COUNT_MAX} all={p.all} allCount={p.allCount} deselectable={Boolean(p.all)} value={p.value} onValueChange={(v, d) => (d.all || v === "" ? p.all && p.onChange(null) : p.onChange(v as V))} className={p.className}>
+      {items}
+    </ChipGroup>
+  );
+}

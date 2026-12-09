@@ -33,8 +33,8 @@ import com.hengxin.aioa.proto.hostLabel
 import com.hengxin.aioa.ui.FIELD_CPU
 import com.hengxin.aioa.ui.FIELD_DISK
 import com.hengxin.aioa.ui.KEY_CPU
-import com.hengxin.aioa.ui.LongItem
-import com.hengxin.aioa.ui.LongMenuBox
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
 import com.hengxin.aioa.ui.MetricsState
 import com.hengxin.aioa.ui.ago
 import kotlin.math.roundToInt
@@ -71,7 +71,7 @@ private fun <T> Grid(items: List<T>, minCell: Dp, tile: @Composable (T, Modifier
 internal fun PinnedRow(tools: List<PinTool>, onOpen: (PinTool) -> Unit, onUnpin: (PinTool) -> Unit) {
     val c = Aioa.colors
     Grid(tools, PIN_MIN) { t, m ->
-        LongMenuBox({ listOf(LongItem("取消钉住") { onUnpin(t) }) }) { hold ->
+        KitMenuBox({ listOf(KitMenuItem("取消钉住") { onUnpin(t) }) }) { hold ->
             Panel(m.height(PIN_H).alpha(if (t.live) 1f else OFF_ALPHA).combinedClickable(onLongClick = hold) { if (t.live) onOpen(t) }) {
                 Row(Modifier.padding(horizontal = 12.dp).weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(t.icon, c.text, 20.dp)
@@ -88,11 +88,11 @@ internal fun PinnedRow(tools: List<PinTool>, onOpen: (PinTool) -> Unit, onUnpin:
 /** 主机砖 (S12): 手机上半宽 (平板按宽度多排), 至少 120 高, 编号头 "01 NAS" + 探针旧版小标 + 在线点, 每个指标一行: 名 + 5 段表 + 等宽值, 超阈值是 warning。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCard) -> List<LongItem>, open: (String) -> Unit) {
+internal fun HostTiles(state: MetricsState, hosts: List<HostCard>, menu: (HostCard) -> List<KitMenuItem>, open: (String) -> Unit) {
     val c = Aioa.colors
     Grid(hosts.withIndex().toList(), HOST_MIN) { (i, h), m ->
         val v = hostValues(state, h)
-        LongMenuBox({ menu(h) }) { hold ->
+        KitMenuBox({ menu(h) }) { hold ->
             Panel(m.heightIn(min = HOST_H).alpha(if (h.online) 1f else OFF_ALPHA).pressable().combinedClickable(onLongClick = hold) { open(h.subject) }) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

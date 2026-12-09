@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import androidx.compose.ui.text.font.FontWeight
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
@@ -65,7 +66,7 @@ fun CfStorageSection() {
     val b = body
     when {
         error.isNotEmpty() -> SettingsGroup("R2 / KV / D1") { NoteRow(error, c.danger) }
-        b == null -> SettingsGroup("R2 / KV / D1") { NoteRow("加载中...") }
+        b == null -> SettingsGroup("R2 / KV / D1") { KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) }
         !b.optBoolean("configured") -> Unit
         else -> {
             val quotas = b.optJSONArray("quotas").objs()
@@ -111,7 +112,7 @@ private fun QuotaRow(q: JSONObject, colorOf: (String) -> Color) {
     }
 }
 
-/** 一个桶 / 库 (布局 v2 MetaRow): 玻璃图标块按种类, 名字, 绑定的 worker 与对象数, 右侧大小与种类。 */
+/** 一个桶 / 库 (布局 v2 KitRow): 玻璃图标块按种类, 名字, 绑定的 worker 与对象数, 右侧大小与种类。 */
 @Composable
 private fun StoreRow(s: JSONObject) {
     val kindKey = s.optString("kind")
@@ -121,5 +122,5 @@ private fun StoreRow(s: JSONObject) {
         if (s.has("objects")) add("${s.optLong("objects")} 个对象")
         add("近期 ${s.optLong("ops")} 次操作")
     }.joinToString(" · ")
-    MetaRow(s.optString("name"), detail, value = bytesText(s.optLong("bytes")), status = kind, lead = { GlassGlyph(KIND_ICON[kindKey] ?: "hard-drive") })
+    KitRow(s.optString("name"), detail, value = bytesText(s.optLong("bytes")), status = kind, lead = { GlassGlyph(KIND_ICON[kindKey] ?: "hard-drive") })
 }

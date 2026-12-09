@@ -127,7 +127,7 @@ fun ChatApprovalCard(
         }
     }
     val ask = asking
-    ConfirmDialog(
+    KitConfirm(
         open = ask != null,
         title = "${ask?.label.orEmpty()}?",
         description = listOfNotNull(
@@ -135,8 +135,8 @@ fun ChatApprovalCard(
             a.target.ifEmpty { null }?.let { "目标: $it" },
             "范围: ${ask?.label.orEmpty()}",
         ).joinToString("\n"),
-        confirmLabel = ask?.label.orEmpty(),
-        tone = ConfirmTone.Destructive,
+        action = ask?.label.orEmpty(),
+        danger = true,
         onConfirm = { ask?.let(onPick) },
         onDismiss = { asking = null },
     )

@@ -1,8 +1,9 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.GlassMenuItem
-import com.hengxin.aioa.kit.GlassMenu
+import com.hengxin.aioa.kit.KitMenu
+import com.hengxin.aioa.kit.KitMenuItem
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -176,16 +177,13 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
                         KitText(e.name, c.text, 13, Modifier.weight(1f))
                         if (!e.dir) KitText(size(e.size), c.textSecondary, 11)
                     }
-                    GlassMenu(menu == e, { menu = null }) {
-                        if (e.dir) {
-                            GlassMenuItem("在终端里 cd 到这里", { menu = null; onCd(joinPath(path, e.name)) })
-                            GlassMenuItem("打包下载 (tar.gz)", { menu = null; download(e, true) }, enabled = xfer == null)
-                        } else {
-                            GlassMenuItem("下载", { menu = null; download(e, false) }, enabled = xfer == null)
-                        }
-                        GlassMenuItem("改名", { menu = null; ask = Ask.Rename(e) })
-                        GlassMenuItem("删除", { menu = null; ask = Ask.Remove(e) }, danger = true)
-                    }
+                    KitMenu(menu == e, { menu = null }, listOf(
+                        KitMenuItem("在终端里 cd 到这里", hidden = !e.dir) { onCd(joinPath(path, e.name)) },
+                        KitMenuItem("打包下载 (tar.gz)", hidden = !e.dir, enabled = xfer == null) { download(e, true) },
+                        KitMenuItem("下载", hidden = e.dir, enabled = xfer == null) { download(e, false) },
+                        KitMenuItem("改名") { ask = Ask.Rename(e) },
+                        KitMenuItem("删除", danger = true) { ask = Ask.Remove(e) },
+                    ))
                 }
             }
         }
@@ -213,6 +211,13 @@ fun TermFiles(fs: TermFs, live: Boolean, onCd: (String) -> Unit, onClose: (() ->
 
 @Composable
 private fun AskDialog(a: Ask, onClose: () -> Unit, onOk: (String) -> Unit) {
+    if (a is Ask.Remove) {
+        KitConfirm(
+            true, "删除 ${a.e.name}?", { onOk("") }, onClose,
+            action = "删除", description = if (a.e.dir) "整个文件夹连同里面的文件都会删掉, 不能恢复。" else "删掉后不能恢复。", danger = true,
+        )
+        return
+    }
     var text by remember { mutableStateOf(if (a is Ask.Rename) a.e.name else "") }
     val title = when (a) {
         is Ask.Mkdir -> "新建文件夹"

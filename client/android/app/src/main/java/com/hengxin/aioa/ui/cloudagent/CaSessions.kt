@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitSegment
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,13 +37,12 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
@@ -86,8 +87,7 @@ internal fun SessionSheet(
         Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SearchBox(q, "搜索 ${projects.size} 个会话", { q = it })
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Chip("全部 ${projects.size}", !onlyWorking) { onlyWorking = false }
-                Chip("工作中 $working", onlyWorking) { onlyWorking = true }
+                KitSegment(listOf(false, true), onlyWorking, { if (it) "工作中 $working" else "全部 ${projects.size}" }, { onlyWorking = it })
                 Box(Modifier.weight(1f))
                 HxButton("新建项目", { onClose(); onNew() }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "plus")
             }
@@ -112,9 +112,9 @@ private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick:
         p.activityAt > 0 -> "${when0(p.activityAt)} 更新"
         else -> "项目对话"
     }
-    MetaRow(
+    KitRow(
         p.titleText(), sub,
-        metaColor = if (p.working()) workingTint else c.textSecondary,
+        subColor = if (p.working()) workingTint else c.textSecondary,
         selected = active,
         lead = { GlassGlyph(if (p.kind == MAIN_KIND) "message-circle" else "folder", if (p.working()) workingTint else c.textSecondary) },
         end = {
@@ -132,25 +132,7 @@ private fun SessionRow(p: CaProject, active: Boolean, liveText: String?, onPick:
 
 @Composable
 private fun DeleteAsk(p: CaProject, onDismiss: () -> Unit, onConfirm: suspend () -> Unit) {
-    val c = Aioa.colors
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    var busy by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("删除 \"${p.titleText()}\"?", c.text, 17) },
-        text = { Text("会从云端删除这个对话, 不能恢复。", c.textSecondary, 13, maxLines = 3) },
-        confirmButton = {
-            TextButton({
-                busy = true
-                scope.launch {
-                    runCatching { onConfirm() }.onSuccess { onDismiss() }.onFailure { toastOf(context, it.message) }
-                    busy = false
-                }
-            }, enabled = !busy) { Text(if (busy) "删除中" else "删除", c.danger, 14) }
-        },
-        dismissButton = { TextButton(onDismiss, enabled = !busy) { Text("取消", c.textSecondary, 14) } },
-    )
+    KitConfirm(true, "删除 \"${p.titleText()}\"?", onConfirm, onDismiss, action = "删除", description = "会从云端删除这个对话, 不能恢复。", danger = true)
 }
 
 /** Hark 403 的提示: 直接给换 IP 与重试。 */

@@ -1,7 +1,6 @@
 import type { FsEntry } from "@hx-aioa/protocol";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Tree, type TreeNode } from "@hx/ui/ui/tree";
 import { ArrowUp, Crosshair, FolderOpen, FolderPlus, House, RefreshCw, Unplug, Upload } from "lucide-react";
@@ -13,9 +12,10 @@ import type { Tab } from "../../term/tabs";
 import { readTree, saveTree } from "../../term/tree-state";
 import { transfers } from "../../term/transfers";
 import { pickedFromDrop, pickedFromInput, topNames, uploadPicked, type Picked } from "../../term/upload";
-import { KitQuiet } from "../kit";
+import { KitConfirm, KitQuiet } from "../kit";
 import { useSession } from "./hooks";
-import { FileMenu, type FileAction } from "./FileMenu";
+import { fileNameError, FileMenu, type FileAction } from "./FileMenu";
+import { KitInlineEdit } from "../kit";
 import { TipButton } from "./TipButton";
 
 type Node = { path: string; e: FsEntry };
@@ -27,6 +27,7 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
   const s = useSession(tab.session);
   const icons = useIconMap();
   const [root, setRoot] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [home, setHome] = useState("");
   const [kids, setKids] = useState<Map<string, FsEntry[]>>(new Map());
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -107,8 +108,8 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
         id: path,
         textValue: e.n,
         label: (
-          <span {...{ [PATH_ATTR]: path }} className={`truncate ${e.l ? "italic" : ""}`}>
-            {e.n}
+          <span {...{ [PATH_ATTR]: path }} className={`flex min-w-0 truncate ${e.l ? "italic" : ""}`}>
+            <KitInlineEdit open="none" label="新名字" value={e.n} editing={renaming === path} onEditingChange={(on) => setRenaming(on ? path : null)} validate={fileNameError} onSave={(v) => tab.fs.rename(path, joinPath(dir, v)).then(() => load(dir))} className="font-mono" />
           </span>
         ),
         icon: icons ? <img alt="" src={iconFor(icons, e.n, !!e.d)} className="size-4 shrink-0" /> : <span className="size-4" />,
@@ -153,7 +154,6 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
     const dir = n ? (n.e.d ? n.path : parentOf(n.path)) : root;
     try {
       if (a.kind === "mkdir") await tab.fs.mkdir(joinPath(dir, a.name)).then(() => load(dir));
-      else if (a.kind === "rename" && n) await tab.fs.rename(n.path, joinPath(parentOf(n.path), a.name)).then(() => load(parentOf(n.path)));
       else if (a.kind === "rm" && n) await tab.fs.rm(n.path).then(() => load(parentOf(n.path)));
       else if (a.kind === "cd") onCd(dir);
       else if (a.kind === "open" && n?.e.d) await go(n.path);
@@ -246,7 +246,7 @@ export function FileTree({ tab, onCd }: { tab: Tab; onCd: (dir: string) => void 
         {...{ webkitdirectory: "" }}
         onChange={(e) => e.target.files && void startUpload(root, pickedFromInput(e.target.files)).finally(() => (e.target.value = ""))}
       />
-      <FileMenu at={menu} tab={tab} onClose={() => setMenu(null)} onAct={(a, n) => void act(a, n)} />
+      <FileMenu at={menu} tab={tab} onClose={() => setMenu(null)} onAct={(a, n) => void act(a, n)} onRename={(n) => setRenaming(n.path)} />
       <OverwriteAsk ask={ask} onClose={() => setAsk(null)} onYes={(a) => void startUpload(a.dir, a.picked, true)} />
     </div>
   );
@@ -256,13 +256,13 @@ export const tabDownload = (tab: Tab, path: string, name: string, tar = false) =
 
 function OverwriteAsk({ ask, onClose, onYes }: { ask: { dir: string; picked: Picked; names: string[] } | null; onClose: () => void; onYes: (a: NonNullable<typeof ask>) => void }) {
   return (
-    <ConfirmDialog
+    <KitConfirm
       open={!!ask}
       onOpenChange={(v) => !v && onClose()}
       title="覆盖同名文件?"
       description={ask ? `目标目录里已有: ${ask.names.slice(0, 5).join(", ")}${ask.names.length > 5 ? ` 等 ${ask.names.length} 个` : ""}。上传会覆盖它们。` : ""}
-      confirmLabel="覆盖"
-      tone="destructive"
+      action="覆盖"
+      danger
       onConfirm={() => {
         if (ask) onYes(ask);
         onClose();

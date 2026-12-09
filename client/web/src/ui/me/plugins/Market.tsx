@@ -2,13 +2,13 @@ import { CLIENT_KINDS, CLIENT_LABELS, PLUGIN_CATEGORIES } from "@hx-aioa/protoco
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
-import { Chip, ChipGroup } from "@hx/ui/ui/chip-group";
 import { Input } from "@hx/ui/ui/input";
 import { Search } from "lucide-react";
 import { useMemo, useState, type MouseEvent } from "react";
 import type { PluginItem } from "../../../core/plugins";
 import { ADMIN_STATES, EMPTY_FILTER, FEATS, STATES, categoryCounts, facetsOf, filterPlugins, type Feat, type MarketFilter, type MarketState } from "./filter";
 import { FitBadge, PluginIcon, facetBits, stateOf } from "./parts";
+import { KitChips } from "../../kit";
 
 const MAX_CARD_TAGS = 3;
 
@@ -29,35 +29,11 @@ export function MarketGrid({ items, admin, owner, onOpen, onMenu }: { items: Plu
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input className="pl-9" placeholder="搜索名字, 简介, 标签" value={f.q} onChange={(e) => set({ q: e.target.value })} />
       </div>
-      <ChipGroup aria-label="分类" size="sm" variant="soft" all="全部分类" allCount={filterPlugins(items, { ...f, cat: null }).length} value={f.cat} onValueChange={(v, d) => set({ cat: d.all ? null : v })}>
-        {PLUGIN_CATEGORIES.map((c) => (
-          <Chip key={c} value={c} count={counts[c]}>
-            {c}
-          </Chip>
-        ))}
-      </ChipGroup>
+      <KitChips label="分类" all="全部分类" allCount={filterPlugins(items, { ...f, cat: null }).length} value={f.cat} onChange={(cat) => set({ cat })} options={PLUGIN_CATEGORIES.map((c) => ({ value: c, label: c, count: counts[c] }))} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ChipGroup aria-label="平台" type="multiple" size="sm" variant="outline" all="全部平台" value={f.plats} onValueChange={(v) => set({ plats: v })}>
-          {CLIENT_KINDS.map((k) => (
-            <Chip key={k} value={k}>
-              {CLIENT_LABELS[k]}
-            </Chip>
-          ))}
-        </ChipGroup>
-        <ChipGroup aria-label="特性" type="multiple" size="sm" variant="outline" value={f.feats} onValueChange={(v) => set({ feats: v as Feat[] })}>
-          {(Object.keys(FEATS) as Feat[]).map((k) => (
-            <Chip key={k} value={k}>
-              {FEATS[k]}
-            </Chip>
-          ))}
-        </ChipGroup>
-        <ChipGroup aria-label="状态" size="sm" variant="outline" all="全部状态" value={f.state} onValueChange={(v, d) => set({ state: d.all ? null : (v as MarketState) })}>
-          {states.map((s) => (
-            <Chip key={s} value={s}>
-              {s === "mine" && owner ? "已安装 / 启用" : STATES[s]}
-            </Chip>
-          ))}
-        </ChipGroup>
+        <KitChips label="平台" multiple all="全部平台" value={f.plats} onChange={(plats) => set({ plats })} options={CLIENT_KINDS.map((k) => ({ value: k, label: CLIENT_LABELS[k] }))} />
+        <KitChips label="特性" multiple value={f.feats} onChange={(feats) => set({ feats })} options={(Object.keys(FEATS) as Feat[]).map((k) => ({ value: k, label: FEATS[k] }))} />
+        <KitChips label="状态" all="全部状态" value={f.state} onChange={(state) => set({ state })} options={states.map((s) => ({ value: s, label: s === "mine" && owner ? "已安装 / 启用" : STATES[s] }))} />
       </div>
       {!shown.length && (
         <Card className="flex flex-col items-center gap-2 p-6 text-sm text-muted-foreground">

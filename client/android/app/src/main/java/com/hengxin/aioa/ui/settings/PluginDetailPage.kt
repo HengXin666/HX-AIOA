@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,7 +88,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
     SettingsPageFrame(d?.entry?.name ?: "插件", onBack) {
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         if (d == null) {
-            if (error == null) Paragraph("加载中...", c.textSecondary, BODY_SP)
+            if (error == null) KitLoading()
             return@SettingsPageFrame
         }
         val e = d.entry
@@ -194,24 +196,15 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
             perform { if (act == ACT_ALLOW) api.allow(id, d?.digest) else api.setEnabled(id, true) }
         }
     }
-    if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { androidx.compose.material3.Text("卸载 ${d?.entry?.name.orEmpty()}?") },
-            text = { androidx.compose.material3.Text("会作废它的 Agent 密钥并移除工作台面板。群里的消息和待办保留, 重新安装能接上。") },
-            confirmButton = {
-                TextButton({
-                    confirm = false
-                    busy = true
-                    scope.launch {
-                        api.uninstall(id).onSuccess { line = null; onChanged(); reload() }.onFailure { error = it.message }
-                        busy = false
-                    }
-                }) { androidx.compose.material3.Text("卸载", color = c.danger) }
-            },
-            dismissButton = { TextButton({ confirm = false }) { androidx.compose.material3.Text("取消") } },
-        )
-    }
+    KitConfirm(
+        confirm, "卸载 ${d?.entry?.name.orEmpty()}?", {
+            api.uninstall(id).getOrThrow()
+            line = null
+            onChanged()
+            reload()
+        }, { confirm = false },
+        action = "卸载", description = "会作废它的 Agent 密钥并移除工作台面板。群里的消息和待办保留, 重新安装能接上。", danger = true,
+    )
 }
 
 private const val ACT_ALLOW = "allow"

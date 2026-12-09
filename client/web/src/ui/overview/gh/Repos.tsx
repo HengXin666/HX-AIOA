@@ -14,7 +14,7 @@ import {
 import { useState } from "react";
 import { href } from "../../../app/router";
 import { Picker } from "./Picker";
-import { usePointMenu } from "../../kit/PointMenu";
+import { useKitMenu } from "../../kit/KitMenu";
 import { repoMenu } from "../../kit/linkMenu";
 import { shortTime } from "../../ChatList";
 import { RepoIcon, selfOwner } from "./RepoIcon";
@@ -34,7 +34,7 @@ export function Repos({
   className?: string;
 }) {
   const [pick, setPick] = useState(false);
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const rs = [...(data?.repos ?? [])].sort(
     (a, b) => (b.lastPush?.at ?? 0) - (a.lastPush?.at ?? 0),
   );

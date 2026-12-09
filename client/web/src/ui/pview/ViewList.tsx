@@ -82,8 +82,8 @@ export function ViewRowItem({ r }: { r: ViewRow }) {
       title={r.title}
       sub={r.note ?? r.subtitle}
       facts={r.facts ? cellsOf(r.facts) : undefined}
-      value={r.value}
-      tone={r.tone}
+      value={r.value ?? "-"}
+      tone={r.tone ?? "default"}
       badges={r.badges}
       dim={r.dim}
       open={rowOpenable(r) ? <Open r={r} /> : undefined}

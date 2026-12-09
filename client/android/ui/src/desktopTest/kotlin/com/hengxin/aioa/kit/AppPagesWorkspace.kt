@@ -84,7 +84,7 @@ fun WorkspacesShot() {
         AdminGroup {
             ADMIN_VIEW.managed().forEach { w ->
                 val pend = ADMIN_VIEW.pending(w.id).size
-                MetaRow(
+                KitRow(
                     w.name, "${ADMIN_VIEW.projectCount(w.id)} 个项目", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD, PlaceKind.WORKSPACE) },
                     status = if (pend > 0) "$pend 个待审批" else "", statusColor = Aioa.colors.warning, end = { MetaChevron() },
                 )
@@ -106,17 +106,17 @@ fun WorkspaceSettingsShot() {
     val w = ADMIN_VIEW.workspaces.first { it.id == ADMIN_WS }
     ShotFaces { AdminFrame("工作区设置") {
         AdminGroup("基本") {
-            MetaRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD, PlaceKind.WORKSPACE) }, end = { MetaChevron() })
-            MetaRow("名称", status = w.name, end = { MetaChevron() })
+            KitRow("图标", status = if (w.icon == null) "默认" else "自选", lead = { WsFace(w.icon.orEmpty(), w.name, META_LEAD, PlaceKind.WORKSPACE) }, end = { MetaChevron() })
+            KitRow("名称", status = w.name, end = { MetaChevron() })
             MenuRow("谁能新建项目", createModeLabel(w.createProject ?: CreateProjectMode.NONE), enabled = w.createEditable()) {}
         }
         AdminGroup("成员 ${WS_MEMBERS.size}", action = { TopBarSquare("plus", {}) }) {
-            WS_MEMBERS.forEach { m -> MetaRow(NAMES[m.uid]!!.name, NAMES[m.uid]!!.handle, status = wsRoleLabel(m.role), lead = { AdminFace(m.uid) }, end = { Ellipsis() }) }
+            WS_MEMBERS.forEach { m -> KitRow(NAMES[m.uid]!!.name, NAMES[m.uid]!!.handle, status = wsRoleLabel(m.role), lead = { AdminFace(m.uid) }, end = { Ellipsis() }) }
         }
         val pend = ADMIN_VIEW.pending(w.id)
         AdminGroup("待审批项目 ${pend.size}") {
             pend.forEach { p ->
-                MetaRow(
+                KitRow(
                     p.name, "${NAMES[p.createdBy]?.name ?: p.createdBy} 发起 · ${accessLabel(p.access)}", status = PENDING_LABEL, statusColor = Aioa.colors.warning,
                     lead = { GlassGlyph("layers") }, end = { Ellipsis() },
                 )

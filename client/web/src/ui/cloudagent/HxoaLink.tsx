@@ -3,7 +3,6 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CopyField } from "@hx/ui/ui/copy-field";
 import { Input } from "@hx/ui/ui/input";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Copy, ExternalLink, FolderGit2, Loader2, Plus, Trash2 } from "lucide-react";
@@ -11,7 +10,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { link } from "../../app/router";
 import * as hx from "../../core/hxoa";
-import { KitRow, KitRowGroup, KitSection, type KitBadge } from "../kit";
+import { type KitBadge, KitLoading, KitRow, KitRowGroup, KitSection } from "../kit";
 import { HxoaHomePick, hxoaHomeNote } from "./HxoaHome";
 import { err } from "./util";
 
@@ -112,7 +111,7 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
         )}
         <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={LABEL_MAX} placeholder="新令牌的身份名" className="h-8 min-w-0 flex-1 text-sm" />
       </div>
-      {!state && <p className="text-xs text-muted-foreground">加载中</p>}
+      {!state && <KitLoading />}
       {ctx && split && (
         <>
           <KitRowGroup empty="没有项目工作区">{split.projects.map((w) => <WsRow key={w.id} w={w} ctx={ctx} />)}</KitRowGroup>
@@ -160,11 +159,11 @@ function WsRow({ w, ctx }: { w: HxoaWorkspace; ctx: Ctx }) {
       open={
         <div className="flex flex-col gap-2 pb-2">
           {note && <p className="text-xs text-muted-foreground">{note}</p>}
-          <ItemGroup>
+          <KitRowGroup empty={false} inset={false}>
             {w.tokens.map((t) => (
               <TokenRow key={t.id} t={t} ctx={ctx} />
             ))}
-          </ItemGroup>
+          </KitRowGroup>
           {!hxoaIsHomeLib(w, all) && <HxoaHomePick conn={ctx.conn} w={w} state={ctx.state} onChanged={() => void ctx.reload()} compact />}
           <div className="flex justify-end">
             <Button size="xs" variant="secondary" disabled={!LABEL_RE.test(ctx.label) || ctx.busy === `new.${w.id}`} onClick={() => void make()}>
@@ -196,27 +195,23 @@ function TokenRow({ t, ctx }: { t: HxoaToken; ctx: Ctx }) {
       await ctx.reload();
     });
   return (
-    <Item size="sm">
-      <ItemContent>
-        <ItemTitle>
-          <Badge variant="outline" dot={t.online ? "success" : "muted"}>
-            {t.label}
-          </Badge>
-        </ItemTitle>
-        <ItemDescription>
-          {t.online ? "在线" : t.lastSeen ? `上次 ${t.lastSeen}` : "未连过"}
-          {t.home ? " · 带 home 库" : ""}
-          {t.auto ? " · 自动配对" : ""}
-        </ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        <Button size="icon-xs" variant="ghost" aria-label="复制连接提示" title="复制连接提示" disabled={ctx.busy === t.id} onClick={() => void copy()}>
-          {ctx.busy === t.id ? <Loader2 className="animate-spin" /> : <Copy />}
-        </Button>
-        <Button size="icon-xs" variant="ghost" aria-label="删除令牌" title="删除令牌" disabled={ctx.busy === `drop.${t.id}`} onClick={() => void drop()}>
-          <Trash2 />
-        </Button>
-      </ItemActions>
-    </Item>
+    <KitRow
+      size="sm"
+      title={t.label}
+      badges={[{ text: t.online ? "在线" : "离线", tone: t.online ? "success" : "muted" }]}
+      sub={`${t.online ? "在线" : t.lastSeen ? `上次 ${t.lastSeen}` : "未连过"}${t.home ? " · 带 home 库" : ""}${t.auto ? " · 自动配对" : ""}`}
+      lines={1}
+      reveal="hover"
+      actions={
+        <>
+          <Button size="icon-xs" variant="ghost" aria-label="复制连接提示" title="复制连接提示" disabled={ctx.busy === t.id} onClick={() => void copy()}>
+            {ctx.busy === t.id ? <Loader2 className="animate-spin" /> : <Copy />}
+          </Button>
+          <Button size="icon-xs" variant="ghost" aria-label="删除令牌" title="删除令牌" disabled={ctx.busy === `drop.${t.id}`} onClick={() => void drop()}>
+            <Trash2 />
+          </Button>
+        </>
+      }
+    />
   );
 }

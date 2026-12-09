@@ -26,20 +26,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-// AIOA Kit 第一批件 (#214), 名字与 protocol/src/v1/ui-kit.ts 一致; 只拼 ListGroup / HomeRow / StatTile 等现有件与令牌
+// AIOA Kit 第一批件 (#214), 名字与 protocol/src/v1/ui-kit.ts 一致; 只拼 ListGroup / KitRow / StatTile 等现有件与令牌; KitRow 在 KitRow.kt
 internal const val KIT_ICON_OPEN = "chevron-up"
 internal const val KIT_ICON_CLOSED = "chevron-down"
-private const val DIM_ALPHA = 0.55f
 private const val FACT_SP = 12
 private const val BODY_SP = 13
-private val CHEVRON = 14.dp
-private val INDENT = 16.dp
 private val STAT_MIN = 96.dp
 // 卡内左右内边距与 HomeRow 的行内边距同为 16: 块标题, 折叠内容与列表行的字落在同一条竖线上
 private val INSET = 16.dp
-
-@Composable
-private fun Chevron(open: Boolean) = Icon(if (open) KIT_ICON_OPEN else KIT_ICON_CLOSED, Aioa.colors.textSecondary, CHEVRON)
 
 /** 区域卡片: 标题行 (图标, 标题, 计数, 右上动作) + 内容; 没标题时只有内容。 */
 @Composable
@@ -81,7 +75,7 @@ fun KitBlock(
 fun KitFold(title: String, summary: String? = null, modifier: Modifier = Modifier, initiallyOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable(title) { mutableStateOf(initiallyOpen) }
     ListGroup(modifier) {
-        HomeRow(title, if (open) "" else summary.orEmpty(), onClick = { open = !open }, end = { Chevron(open) })
+        KitRow(title, if (open) "" else summary.orEmpty(), open = open, onClick = { open = !open })
         if (open) Column(
             Modifier.fillMaxWidth().padding(start = INSET, end = INSET, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -137,63 +131,20 @@ fun KitFacts(items: List<KitFact>, modifier: Modifier = Modifier) {
     }
 }
 
-/** 列表行的容器 (圆角描边与行间分隔由 KitRow 的 divider 给)。 */
-@Composable
-fun KitRowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = ListGroup(modifier, content)
-
-/**
- * 列表行: 名称, 次行, facts (次行下的横排小字), 右侧当前值与标签; open 非空表示可点开 (画箭头), detail 是点开后的内容。
- * 走势, 链接, 开关, 操作都放 detail 里, 不常驻。
- */
-@Composable
-fun KitRow(
-    title: String,
-    sub: String = "",
-    modifier: Modifier = Modifier,
-    divider: Boolean = false,
-    indent: Int = 0,
-    dim: Boolean = false,
-    value: String? = null,
-    valueTone: KitTone = KitTone.Default,
-    tags: List<KitTag> = emptyList(),
-    facts: List<KitFact> = emptyList(),
-    lead: (@Composable () -> Unit)? = null,
-    open: Boolean? = null,
-    onClick: (() -> Unit)? = null,
-    subLines: Int = 2,
-    detail: (@Composable ColumnScope.() -> Unit)? = null,
-) {
-    val c = Aioa.colors
-    Box(modifier.padding(start = INDENT * indent).alpha(if (dim) DIM_ALPHA else 1f)) {
-        HomeRow(
-            title, sub, divider = divider, lead = lead, onClick = onClick, subLines = subLines,
-            end = {
-                if (value != null || open != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    value?.let { Text(it, valueTone.color(), 15, weight = FontWeight.SemiBold) }
-                    open?.let { Chevron(it) }
-                }
-                if (tags.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { tags.forEach { t -> KitTagChip(t, t.tone.color(c.textSecondary)) } }
-            },
-            subContent = if (facts.isNotEmpty()) ({ KitFacts(facts) }) else null,
-            extra = if (open == true && detail != null) detail else null,
-        )
-    }
-}
-
 /** 分组树: 每个顶层组一张卡, 组头是一行 (汇总在次行), 子组与叶子缩进接在同一张卡里; 展开状态由调用方记。 */
 @Composable
 fun KitTree(nodes: List<KitNode>, open: Set<String>, onToggle: (String) -> Unit, modifier: Modifier = Modifier, leaf: @Composable (String, Int) -> Unit) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
-        nodes.forEach { g -> KitRowGroup { TreeGroup(g, 0, true, open, onToggle, leaf) } }
+        nodes.forEach { g -> KitRowGroup { TreeGroup(g, 0, open, onToggle, leaf) } }
     }
 }
 
 @Composable
-private fun TreeGroup(g: KitNode, indent: Int, first: Boolean, open: Set<String>, flip: (String) -> Unit, leaf: @Composable (String, Int) -> Unit) {
+private fun TreeGroup(g: KitNode, indent: Int, open: Set<String>, flip: (String) -> Unit, leaf: @Composable (String, Int) -> Unit) {
     val on = g.id in open
-    KitRow(g.title, divider = !first, indent = indent, tags = g.tags, facts = g.facts, open = on, onClick = { flip(g.id) })
+    KitRow(g.title, indent = indent, tags = g.tags, facts = g.facts, open = on, onClick = { flip(g.id) })
     if (!on) return
-    g.children.forEach { TreeGroup(it, indent + 1, false, open, flip, leaf) }
+    g.children.forEach { TreeGroup(it, indent + 1, open, flip, leaf) }
     g.leaves.forEach { leaf(it, indent + 1) }
 }
 
@@ -216,16 +167,6 @@ fun KitNotice(text: String, tone: KitTone, modifier: Modifier = Modifier, title:
                 action?.invoke()
             }
         }
-    }
-}
-
-/** 卡片内空态: 一个图标加一句话。 */
-@Composable
-fun KitQuiet(text: String, modifier: Modifier = Modifier, icon: String = "inbox", tone: KitTone = KitTone.Muted) {
-    val color = tone.color(Aioa.colors.textSecondary)
-    Row(modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(icon, Aioa.colors.textSecondary, 16.dp)
-        Paragraph(text, color, BODY_SP)
     }
 }
 

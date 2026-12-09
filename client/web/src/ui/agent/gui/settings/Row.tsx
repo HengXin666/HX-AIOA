@@ -19,22 +19,16 @@ export function Section({ title, children, sub, action }: { title: string; sub?:
   );
 }
 
-// 一行设置 (同 t3code SettingsRow): 左边标题与说明, 右边控件; 改过默认值时多一个 恢复默认
-export function SettingRow({ title, desc, control, onReset }: { title: string; desc?: ReactNode; control: ReactNode; onReset?: () => void }) {
+// 行尾控件 (行本身是 KitRow, #535): 改过默认值时控件前多一个 恢复默认
+export function ResetCtl({ title, onReset, children }: { title: string; onReset?: () => void; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-      <div className="min-w-0 flex-1">
-        <div className="text-sm text-foreground">{title}</div>
-        {desc && <div className="text-xs text-muted-foreground">{desc}</div>}
-      </div>
+    <span className="flex shrink-0 items-center gap-1">
       {onReset && (
         <Button size="icon-sm" variant="ghost" aria-label={`${title}: 恢复默认`} title="恢复默认" onClick={onReset}>
           <RotateCcw />
         </Button>
       )}
-      <div className="shrink-0">{control}</div>
-    </div>
+      {children}
+    </span>
   );
 }
-
-export const Rows = ({ children }: { children: ReactNode }) => <div className="flex flex-col divide-y">{children}</div>;

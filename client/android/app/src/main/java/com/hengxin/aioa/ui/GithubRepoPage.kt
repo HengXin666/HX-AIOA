@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.text.font.FontWeight
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
 import com.hengxin.aioa.kit.Paragraph
@@ -70,7 +70,7 @@ fun GithubRepoPage(state: GithubState, repo: String, onBack: () -> Unit) {
                     error != null -> CardState.Error(error)
                     else -> CardState.Loading
                 }
-                if (shown == CardState.Ready && detail != null) MetaGroup { TabBody(detail, tab, open) { openUrl(context, it) } }
+                if (shown == CardState.Ready && detail != null) KitRowGroup { TabBody(detail, tab, open) { openUrl(context, it) } }
                 else Card { StateBody(shown, emptyText(tab, open != null), { state.loadDetail(repo) }, emptyIcon = tabIcon(tab)) {} }
             }
         }

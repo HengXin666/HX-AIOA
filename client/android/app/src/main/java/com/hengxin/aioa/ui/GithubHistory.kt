@@ -20,7 +20,8 @@ import com.hengxin.aioa.kit.AnimatedItems
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.Text
@@ -119,9 +120,7 @@ fun HistoryTab(h: GithubHistory, repo: String, open: (String?) -> Unit) {
     LaunchedEffect(repo, kind) { if (h.of(repo, kind).items.isEmpty()) h.load(repo, kind) }
     val list = h.of(repo, kind)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HistKind.entries.forEach { k -> Chip(k.label, k == kind) { kind = k } }
-        }
+        KitSegment(HistKind.entries, kind, { it.label }, { kind = it })
         val shown = when {
             list.items.isNotEmpty() -> CardState.Ready
             list.error != null -> CardState.Error(list.error)
@@ -130,7 +129,7 @@ fun HistoryTab(h: GithubHistory, repo: String, open: (String?) -> Unit) {
         }
         if (shown != CardState.Ready) Card { StateBody(shown, "没有${kind.label}", { h.load(repo, kind) }, emptyIcon = kind.icon) {} }
         else {
-            MetaGroup { AnimatedItems(list.items, { it.id }) { i -> GhRow(kind.icon, i.title, histMeta(kind, i)) { open(i.url) } } }
+            KitRowGroup { AnimatedItems(list.items, { it.id }) { i -> GhRow(kind.icon, i.title, histMeta(kind, i)) { open(i.url) } } }
             when {
                 list.loading -> Text("加载中...", c.textSecondary, GH_META_SP)
                 list.error != null -> Chip("重试", false) { h.load(repo, kind, more = true) }

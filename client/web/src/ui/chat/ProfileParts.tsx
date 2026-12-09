@@ -1,10 +1,7 @@
 import { CTX_MENTION_PREFIX, type CtxChatBot } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
 import { toast } from "sonner";
-import { KitAvatar } from "../kit";
+import { KitAvatar, KitRow, KitRowGroup, KitConfirm } from "../kit";
 import type { ComponentType, ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { ctx, useChatBots } from "../../core/ctx";
@@ -31,7 +28,7 @@ export function usePlaceLine(channel: string): string {
 function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
   const end = () => ctx.dropBot(channel, bot.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void toast.error(e instanceof Error ? e.message : String(e)));
   return (
-    <ConfirmDialog
+    <KitConfirm
       trigger={
         <Button size="xs" variant="ghost" data-end-bot={bot.id}>
           结束
@@ -39,8 +36,8 @@ function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
       }
       title={`结束 ${bot.name}?`}
       description="它马上读不到这个群, 也发不了消息"
-      confirmLabel="结束"
-      tone="destructive"
+      action="结束"
+      danger
       onConfirm={end}
     />
   );
@@ -64,31 +61,20 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
     );
   return (
     <Frame title={`${BOTS_TITLE} (${bots.length})`}>
-      <ItemGroup className="-mx-2">
+      <KitRowGroup empty={false}>
         {bots.map((b) => (
-          <Item key={b.id} size="sm">
-            <ItemMedia>
-              <KitAvatar face={{ kind: "agent", brand: b.name }} name={b.name} size="sm" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{b.name}</ItemTitle>
-              <ItemDescription>
-                {botLabel(b)} · {b.issuer.name} 接入
-              </ItemDescription>
-            </ItemContent>
-            <ItemMeta>
-              <Badge variant="outline" dot={b.canMention ? "success" : undefined}>
-                {b.canMention ? "可 @" : "只读"}
-              </Badge>
-            </ItemMeta>
-            {b.issuer.id === me?.id && (
-              <ItemActions>
-                <EndBot channel={channel} bot={b} />
-              </ItemActions>
-            )}
-          </Item>
+          <KitRow
+            key={b.id}
+            size="sm"
+            title={b.name}
+            media={<KitAvatar face={{ kind: "agent", brand: b.name }} name={b.name} size="sm" />}
+            sub={`${botLabel(b)} · ${b.issuer.name} 接入`}
+            badges={[{ text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined }]}
+            reveal="hover"
+            actions={b.issuer.id === me?.id && <EndBot channel={channel} bot={b} />}
+          />
         ))}
-      </ItemGroup>
+      </KitRowGroup>
     </Frame>
   );
 }

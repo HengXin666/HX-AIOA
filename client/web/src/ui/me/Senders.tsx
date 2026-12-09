@@ -1,12 +1,11 @@
 import type { SenderMeta } from "@hx-aioa/protocol";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
-import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useFaces } from "../../app/hooks";
 import { faces } from "../../core/faces";
 import { ago } from "../chat/agent-status";
 import { hasFace, SenderEditDialog, SenderFace, senderName } from "../chat/SenderEdit";
 import { Group } from "./parts";
+import { KitRow, KitRowGroup } from "../kit";
 
 const FACE_PX = 32;
 
@@ -42,26 +41,19 @@ function Rows({ list, open }: { list: SenderMeta[]; open: (sid: string) => void 
   // 没设头像的行留同宽空位, 名字仍对齐; 整组都没有就不留
   const lead = list.some(hasFace);
   return (
-    <ItemGroup className="-mx-2">
+    <KitRowGroup empty={false}>
       {list.map((s) => (
-        <Item key={s.sid} size="sm">
-          {lead && (
-            <ItemMedia className="w-8">
-              <SenderFace s={s} size={FACE_PX} />
-            </ItemMedia>
-          )}
-          <ItemContent>
-            <ItemTitle>
-              <ItemTrigger onClick={() => open(s.sid)}>{senderName(s)}</ItemTrigger>
-            </ItemTitle>
-            <ItemDescription lines={1}>{s.alias ? `默认名 ${s.name} · ${s.sid}` : s.sid}</ItemDescription>
-          </ItemContent>
-          <ItemMeta className="flex-row items-center gap-1">
-            {s.last > 0 && <span className="text-xs text-muted-foreground">{ago(s.last)}</span>}
-            <ChevronRight className="size-3.5 text-muted-foreground" />
-          </ItemMeta>
-        </Item>
+        <KitRow
+          key={s.sid}
+          size="sm"
+          title={senderName(s)}
+          media={lead && <SenderFace s={s} size={FACE_PX} />}
+          sub={s.alias ? `默认名 ${s.name} · ${s.sid}` : s.sid}
+          lines={1}
+          value={s.last > 0 ? ago(s.last) : undefined}
+          onOpen={() => open(s.sid)}
+        />
       ))}
-    </ItemGroup>
+    </KitRowGroup>
   );
 }

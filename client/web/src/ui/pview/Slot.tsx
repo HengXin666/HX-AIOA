@@ -2,7 +2,7 @@ import { SLOTS, type SlotId, type SlotItem } from "@hx-aioa/protocol";
 import { Puzzle } from "lucide-react";
 import { nav } from "../../app/router";
 import { slotReady, useMounts, useSlot } from "../../core/slots";
-import { KitBlock, KitFold, KitNotice, KitPage, KitQuiet } from "../kit";
+import { KitBlock, KitFold, KitLoading, KitNotice, KitPage, KitQuiet } from "../kit";
 import { NavIcon } from "../shell/NavIcon";
 import { PluginView } from "./PluginView";
 
@@ -49,7 +49,7 @@ export function PluginSlot({ slot, ctx, only, plugin, className }: { slot: SlotI
 export function PluginPage({ path }: { path: string[] }) {
   const mounts = useMounts("app.page");
   const m = mounts.find((x) => x.id === path[0]);
-  if (!m) return <KitQuiet>{mounts.length ? "这个页面不存在, 或插件已停用" : "加载中"}</KitQuiet>;
+  if (!m) return mounts.length ? <KitQuiet>这个页面不存在, 或插件已停用</KitQuiet> : <KitLoading />;
   const sub = path.slice(1).join("/");
   return (
     <KitPage title={m.title} sub={m.summary} icon={<NavIcon icon={m.icon} fallback={Puzzle} />} back={() => nav("plugins")}>

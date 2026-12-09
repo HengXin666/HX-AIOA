@@ -15,8 +15,8 @@ import com.hengxin.aioa.kit.BigNumber
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
@@ -45,7 +45,7 @@ private fun freshLabel(f: Freshness): String = when (f) {
 
 /**
  * 全局: 所有关注仓库里还没合入默认分支的分支 (布局 v2 活动卡排法): 大数字 + 按新鲜度分色的刻度条与图例,
- * 下面一组 MetaRow 每个仓库一行 (条数, 最新的那条), 点进仓库的 "未合入"。
+ * 下面一组 KitRow 每个仓库一行 (条数, 最新的那条), 点进仓库的 "未合入"。
  */
 @Composable
 fun BranchBoard(b: GithubBranches, openRepo: (String) -> Unit) {
@@ -71,11 +71,11 @@ fun BranchBoard(b: GithubBranches, openRepo: (String) -> Unit) {
         }
     }
     if (withAny.isEmpty()) return
-    MetaGroup {
+    KitRowGroup {
         withAny.take(MAX_REPOS).forEach { r ->
             val head = r.branches.maxByOrNull { it.at }
             val fresh = head?.let { freshnessOf(it.at) } ?: Freshness.STALE
-            MetaRow(
+            KitRow(
                 r.repo.substringAfter('/'), head?.let { metaOf(it.name, ago(it.at)) }.orEmpty(),
                 value = "${r.branches.size}", status = freshLabel(fresh), statusColor = freshColor(fresh),
                 lead = { GlassGlyph("git-branch", freshColor(fresh)) }, end = { MetaChevron() }, onClick = { openRepo(r.repo) },

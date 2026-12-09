@@ -1,4 +1,4 @@
-// 设置页的行内选择 (#310 返工): 菜单行, 打勾菜单项, 单字段对话框, 找人选择器; 只拼 MetaRow / GlassMenu / GlassDialog / Field / SheetHeader
+// 设置页的行内选择 (#310 返工): 菜单行, 打勾菜单项, 单字段对话框, 找人选择器; 只拼 KitRow / GlassMenu / GlassDialog / Field / SheetHeader
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Arrangement
@@ -49,8 +49,8 @@ fun MenuRow(
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier.fillMaxWidth()) {
-        MetaRow(
-            title, meta, status = value, lead = lead, metaLines = 2,
+        KitRow(
+            title, meta, status = value, lead = lead, subLines = 2,
             end = if (enabled) ({ Icon(MENU_MARK, Aioa.colors.textSecondary, MARK) }) else null,
             onClick = if (enabled) ({ open = true }) else null,
         )
@@ -122,7 +122,7 @@ internal fun TextDialogBody(
     busy: Boolean = false,
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
-    // 附加行多是 MetaRow (自带 16 边距), 只再缩 4 与输入框左缘对齐; 附加的非行内容自己补 16
+    // 附加行多是 KitRow (自带 16 边距), 只再缩 4 与输入框左缘对齐; 附加的非行内容自己补 16
     val edge = Modifier.padding(horizontal = DIALOG_PAD)
     Column(Modifier.fillMaxWidth().padding(vertical = DIALOG_PAD), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, Aioa.colors.text, 17, edge, weight = FontWeight.SemiBold)
@@ -147,11 +147,11 @@ fun filterPeople(people: List<PickPerson>, query: String): List<PickPerson> {
 }
 
 /**
- * 找人选择器 (弹层内容): 标题 (选了几个写在右边), 搜索框边打边筛, 可多选的人行 (头像由调用方画, 右侧勾选, 整行可点, 行高 56),
+ * 找人选择器 (弹层内容, 与 Web KitPeoplePicker 同名, #535): 标题 (选了几个写在右边), 搜索框边打边筛, 可多选的人行 (头像由调用方画, 右侧勾选, 整行可点, 行高 56),
  * 列表超高就在框内滚; footer 放身份与确认。只排版, 不取数。
  */
 @Composable
-fun PeoplePicker(
+fun KitPeoplePicker(
     title: String,
     people: List<PickPerson>,
     query: String,
@@ -171,7 +171,7 @@ fun PeoplePicker(
         Field(query, onQuery, Modifier.padding(horizontal = SHEET_PAD), placeholder = hint, lead = { Icon("search", c.textSecondary, 18.dp) })
         Column(Modifier.fillMaxWidth().heightIn(max = PICK_LIST_MAX).verticalScroll(rememberScrollState())) {
             if (shown.isEmpty()) KitQuiet(empty, Modifier.padding(horizontal = SHEET_PAD), icon = "search")
-            shown.forEach { p -> MetaRow(p.name, p.handle, lead = { face(p) }, end = { CheckBox(p.id in picked) }, onClick = { onToggle(p.id) }) }
+            shown.forEach { p -> KitRow(p.name, p.handle, lead = { face(p) }, end = { CheckBox(p.id in picked) }, onClick = { onToggle(p.id) }) }
         }
         footer()
     }

@@ -25,10 +25,11 @@ import com.hengxin.aioa.kit.color
 import com.hengxin.aioa.kit.dataToneOf
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.Readout
@@ -90,10 +91,10 @@ internal fun ResHostPage(chat: ChatModel, h: HostCard, act: ResActions, pins: Re
         HostTrends(chat.metrics, h)
         // 更新探针与自动更新只有主账号能做 (服务端接口只认主人)
         val auto = act.probeUpdate != null && h.pv != null
-        ListGroup {
-            if (auto) HomeRow("自动更新", "服务端有新版探针时, 这台一上线就自动更新; 自检不过留旧版, 6 小时后再试。", subLines = 2, lead = { Glyph("refresh-cw") }, end = { FlatSwitch(h.auto) { on -> act.setAuto(h.subject, on) } })
-            if (h.online && h.shell) HomeRow(TXT_DOCKER, "按 compose 项目看容器, 日志与配置文件", divider = auto, lead = { Glyph("container") }, end = { Go() }, onClick = act.openDocker)
-            HomeRow("删除主机", "探针要在主机上另外卸载", divider = auto || (h.online && h.shell), lead = { Glyph("trash-2", Aioa.colors.danger) }, onClick = { act.deleteHost(h.subject) })
+        KitRowGroup {
+            if (auto) KitRow("自动更新", "服务端有新版探针时, 这台一上线就自动更新; 自检不过留旧版, 6 小时后再试。", subLines = 2, lead = { GlassGlyph("refresh-cw") }, end = { FlatSwitch(h.auto) { on -> act.setAuto(h.subject, on) } })
+            if (h.online && h.shell) KitRow(TXT_DOCKER, "按 compose 项目看容器, 日志与配置文件", lead = { GlassGlyph("container") }, end = { Go() }, onClick = act.openDocker)
+            KitRow("删除主机", "探针要在主机上另外卸载", lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = { act.deleteHost(h.subject) })
         }
     }
 }

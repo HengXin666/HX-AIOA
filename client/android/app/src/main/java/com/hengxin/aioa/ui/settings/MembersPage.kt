@@ -1,5 +1,9 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,13 +22,13 @@ import com.hengxin.aioa.ui.RowAction
 import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
-import com.hengxin.aioa.kit.ConfirmDialog
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.MenuRow
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.proto.INVITE_TTL_DEFAULT
 import com.hengxin.aioa.proto.INVITE_TTL_HOURS
 import com.hengxin.aioa.proto.WorkspaceView
@@ -121,13 +125,13 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
     SettingsPageFrame(SettingsPage.MEMBERS.title, onBack) {
         val list = members
         SettingsGroup("成员", list?.let { "共 ${it.size} 人, 待审批 ${it.count { m -> m.status == STATUS_PENDING }} 人。点右侧操作审批或停用。" }) {
-            if (list == null) NoteRow("加载中...", c.textSecondary)
+            if (list == null) KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             list?.forEachIndexed { i, m ->
                 if (i > 0) RowDivider()
                 // 一行一条 (#138 #387): 真实圆形头像 (按 uid 取, 没设画中性人形), 名字, 次行账号与身份, 最右操作
                 val meta = "${m.name} · ${roleText(m.role)}"
                 val path = listOf(Constants.USERS_PATH, m.id)
-                MetaRow(m.display.ifEmpty { m.name }, meta, lead = { PersonFace(m.id, m.display.ifEmpty { m.name }, META_LEAD, avatar = m.avatar) }, end = {
+                KitRow(m.display.ifEmpty { m.name }, meta, lead = { PersonFace(m.id, m.display.ifEmpty { m.name }, META_LEAD, avatar = m.avatar) }, end = {
                     when {
                         m.role == ROLE_OWNER -> Text(statusText(m.status), c.textSecondary, 12)
                         m.status == STATUS_PENDING -> RowAction("通过审批") { act(path + "approve", POST, null, "已通过 ${m.name}") }
@@ -142,14 +146,14 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
             if (isOwner) MenuRow("身份", roleText(if (asAdmin) ROLE_ADMIN else ROLE_MEMBER), lead = { GlassGlyph("shield-check") }) { shut ->
                 listOf(false, true).forEach { a -> CheckItem(roleText(if (a) ROLE_ADMIN else ROLE_MEMBER), asAdmin == a, { asAdmin = a; shut() }) }
             }
-            MetaRow("注册后需要我审批", lead = { GlassGlyph("circle-check") }, end = { FlatSwitch(approval) { approval = it } }, onClick = { approval = !approval })
+            KitRow("注册后需要我审批", lead = { GlassGlyph("circle-check") }, end = { FlatSwitch(approval) { approval = it } }, onClick = { approval = !approval })
             MenuRow("有效期", ttlLabel(hours), lead = { GlassGlyph("clock") }) { shut ->
                 INVITE_TTL_HOURS.forEach { h -> CheckItem(ttlLabel(h), h == hours, { hours = h; shut() }) }
             }
             if (workspaces.isNotEmpty()) MenuRow("加入工作区", inviteSummary(wsPicked, workspaces), lead = { GlassGlyph("layers") }) { _ ->
                 workspaces.forEach { w -> CheckItem(w.name, w.id in wsPicked, { wsPicked = if (w.id in wsPicked) wsPicked - w.id else wsPicked + w.id }) }
             }
-            MetaRow("生成邀请码", if (busy) "正在生成..." else "生成后复制发给同学", lead = { GlassGlyph("key-round") }, end = { MetaChevron() }, onClick = {
+            KitRow("生成邀请码", if (busy) "正在生成..." else "生成后复制发给同学", lead = { GlassGlyph("key-round") }, end = { MetaChevron() }, onClick = {
                 if (!busy) {
                     busy = true
                     val body = JSONObject().put("role", if (asAdmin) ROLE_ADMIN else ROLE_MEMBER).put("ttlHours", hours).put("needsApproval", approval)
@@ -163,9 +167,9 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
                 }
             })
         }
-        ConfirmDialog(
+        KitConfirm(
             code.isNotEmpty(), "邀请码", { clipboard.setText(AnnotatedString(code)); message = "邀请码已复制, 发给同学即可" }, { code = "" },
-            description = "$code\n\n${ttlLabel(hours)}内有效, 只能用一次; 码只显示这一次。", confirmLabel = "复制",
+            description = "$code\n\n${ttlLabel(hours)}内有效, 只能用一次; 码只显示这一次。", action = "复制",
         )
         if (invites.isNotEmpty()) {
             SettingsGroup("未使用的邀请", "撤销后邀请码立即失效。") {

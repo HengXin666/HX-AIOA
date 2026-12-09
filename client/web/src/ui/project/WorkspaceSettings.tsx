@@ -1,14 +1,13 @@
 import type { CreateProjectMode, ProjectView, WorkspaceView } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Building2, ClipboardCheck, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useUser } from "../../app/hooks";
 import { useProjects } from "../../core/projects";
-import { KitNotice, KitQuiet } from "../kit";
+import { KitNotice, KitQuiet, KitRow, KitLoading, KitConfirm, KitInlineEdit } from "../kit";
 import { ACCESS_CHOICES, CREATE_MODE_MENU, createModeEditable, createModeLabel, labelOf, pendingProjects, WORKSPACE_ROLES } from "./admin-model";
 import { approveProject, deleteWorkspace, patchWorkspace, putWorkspaceMember, rejectProject, removeWorkspaceMember, workspaceMembers } from "./api";
 import { usePeopleIndex } from "./names";
-import { errText, MenuRow, MoreMenu, NameDialog, PageError, SettingRow, SettingsGroup } from "./parts";
+import { errText, MenuRow, MoreMenu, PageError, SettingsGroup } from "./parts";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { closeSettings } from "./routes";
 import { WorkspaceFaceEdit } from "../shell/PlaceFace";
@@ -20,14 +19,13 @@ export default function WorkspaceSettings({ id }: { id: string }) {
   const { view, loaded } = useProjects();
   const owner = useUser()?.role === "owner";
   const ws = view.workspaces.find((w) => w.id === id);
-  if (!ws) return <KitQuiet icon={<Building2 />}>{loaded ? "工作区不存在" : "加载中"}</KitQuiet>;
+  if (!ws) return loaded ? <KitQuiet icon={<Building2 />}>工作区不存在</KitQuiet> : <KitLoading />;
   if (!ws.manage) return <KitNotice tone="muted">只有工作区管理员能改设置</KitNotice>;
   return <Settings key={ws.id} ws={ws} owner={owner} pending={pendingProjects(view, ws.id)} />;
 }
 
 function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; pending: ProjectView[] }) {
   const [err, setErr] = useState("");
-  const [renaming, setRenaming] = useState(false);
   const [rejecting, setRejecting] = useState<ProjectView | null>(null);
   const [dropping, setDropping] = useState(false);
   const { personOf } = usePeopleIndex(useMemo(() => pending.map((p) => p.createdBy), [pending]));
@@ -52,15 +50,15 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
     <>
       <PageError text={err} />
       <SettingsGroup title={ws.name} icon={<Building2 />} hint={ws.builtin ? "内置工作区, 所有账号都在" : undefined}>
-        <SettingRow title="名称" value={<span className="text-sm text-muted-foreground">{ws.name}</span>} onOpen={owner && !ws.builtin ? () => setRenaming(true) : undefined} />
-        <SettingRow title="头像" sub={ws.icon ? "点开看大图, 长按更换" : "还没设, 点头像设置"} value={<WorkspaceFaceEdit ws={ws} size="lg" />} />
+        <KitRow size="sm" lines={1} title="名称" value={<KitInlineEdit label="工作区名称" value={ws.name} disabled={!owner || ws.builtin} onSave={(name) => patchWorkspace(ws.id, { name })} className="text-sm text-muted-foreground" />} />
+        <KitRow size="sm" lines={1} title="头像" sub={ws.icon ? "点开看大图, 长按更换" : "还没设, 点头像设置"} value={<WorkspaceFaceEdit ws={ws} size="lg" />} />
         <MenuRow<CreateProjectMode> title="谁能新建项目" value={ws.createProject ?? "none"} choices={modeChoices} disabled={!editable} note={ws.builtin ? NOVICE_NOTE : undefined} onPick={(createProject) => run(patchWorkspace(ws.id, { createProject }))} />
       </SettingsGroup>
       <MemberGroup title="成员" roles={WORKSPACE_ROLES} api={memberApi} removable={!ws.builtin} pickerTitle={`添加成员到 ${ws.name}`} removeNote="移出后看不到只对本工作区可见的项目。" onError={setErr} />
       <SettingsGroup title="待审批项目" icon={<ClipboardCheck />} count={pending.length}>
-        {!pending.length && <SettingRow title="没有待审批的项目" dim />}
+        {!pending.length && <KitRow size="sm" lines={1} title="没有待审批的项目" dim />}
         {pending.map((p) => (
-          <SettingRow
+          <KitRow size="sm" lines={1}
             key={p.id}
             title={p.name}
             sub={`${personOf(p.createdBy).name} 发起 · ${labelOf(ACCESS_CHOICES, p.access)}`}
@@ -77,28 +75,27 @@ function Settings({ ws, owner, pending }: { ws: WorkspaceView; owner: boolean; p
       </SettingsGroup>
       {owner && !ws.builtin && (
         <SettingsGroup title="危险操作" icon={<TriangleAlert />}>
-          <SettingRow title="删除工作区" sub="里面还有项目时不能删" danger onOpen={() => setDropping(true)} />
+          <KitRow size="sm" lines={1} title="删除工作区" sub="里面还有项目时不能删" danger onOpen={() => setDropping(true)} />
         </SettingsGroup>
       )}
 
-      <NameDialog open={renaming} onOpenChange={setRenaming} title="工作区名称" initial={ws.name} confirm="保存" onSubmit={(name) => patchWorkspace(ws.id, { name })} />
-      <ConfirmDialog
+      <KitConfirm
         open={rejecting !== null}
         onOpenChange={(o) => !o && setRejecting(null)}
         title={`驳回 ${rejecting?.name ?? ""}?`}
         description="驳回等于删掉这个待审批项目, 发起人会看到它消失。"
-        confirmLabel="驳回"
-        tone="destructive"
+        action="驳回"
+        danger
         onConfirm={() => (rejecting ? rejectProject(rejecting.id) : undefined)}
       />
-      <ConfirmDialog
+      <KitConfirm
         open={dropping}
         onOpenChange={setDropping}
         title={`删除工作区 ${ws.name}?`}
         description="只能删空的工作区; 成员关系一起删, 不能恢复。输入工作区名确认。"
         confirmText={ws.name}
-        confirmLabel="删除工作区"
-        tone="destructive"
+        action="删除工作区"
+        danger
         onConfirm={async () => {
           await deleteWorkspace(ws.id);
           closeSettings();

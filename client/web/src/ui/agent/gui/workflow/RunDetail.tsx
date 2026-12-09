@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { isLive, ms, progress, resultText, STEP_ZH, stepRows, took, TRIGGER_ZH, type WfRow, type WfRun, type WfStepKind } from "../../../../agentgui/workflow";
 import { ago, basename, sessionLink } from "../parts";
 import { ProgressRing, RunPill, StepNode, STEP_STATE_ZH, type StepState } from "./WfGlyph";
-import { WfError } from "./WorkflowParts";
+import { KitError } from "../../../kit";
 
 const KIND_ICON: Record<WfStepKind, ReactNode> = { command: <SquareTerminal />, agent: <Bot />, ask: <MessageCircleQuestion />, sleep: <Hourglass />, wait: <Hourglass /> };
 const RESULT_PREVIEW = 4000;
@@ -18,7 +18,7 @@ type Act = (m: string, p?: object) => Promise<WfRun>;
 /** 运行详情: 头部 (状态, 进度环, 触发来源), 等回答的问题卡, 竖向步骤轨 (节点 + 连线, 走过的连线着色), 继续 / 取消 */
 export function RunDetail({ host, run, err, onRetry, act, onBack }: { host: string; run: WfRun | null; err: string; onRetry: () => void; act: Act; onBack?: () => void }) {
   const [busy, setBusy] = useState("");
-  if (err) return <WfError title="读不到这次运行" err={err} onRetry={onRetry} />;
+  if (err) return <KitError size="page" title="读不到这次运行" reason={err} onRetry={onRetry} />;
   if (!run) return <DetailSkeleton />;
   const { done, total } = progress(run);
   const rows = stepRows(run);

@@ -20,7 +20,7 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.SourceFig
 import com.hengxin.aioa.kit.SourceLine
 import com.hengxin.aioa.kit.RankBars
@@ -78,7 +78,7 @@ fun DataCardsDemo() {
 /** 来源小看板 (铃铛数据道 #431): 有告警的置顶, 推断的告警标 "推断", 没数据的写未上报。 */
 @Composable
 private fun SourceLinesDemo() {
-    MetaGroup {
+    KitRowGroup {
         SourceLine("vps", "40 分钟前", "server", DataTone.Critical, listOf(SourceFig("4%", "CPU"), SourceFig("41%", "内存")), alerts = 1, critical = true, note = "离线", onClick = {})
         SourceLine("服务器", "20 分钟前", "layout-dashboard", DataTone.Warn, listOf(SourceFig("34%", "CPU"), SourceFig("88%", "磁盘", DataTone.Warn)), spark = listOf(20f, 28f, 25f, 31f, 34f), note = "20 分钟没更新", derived = true, onClick = {})
         SourceLine("地铁", "2 分钟前", "clock", DataTone.Ok, listOf(SourceFig("4 分钟", "下一班", delta = "准点", deltaTone = DataTone.Ok), SourceFig("中", "拥挤")), onClick = {})

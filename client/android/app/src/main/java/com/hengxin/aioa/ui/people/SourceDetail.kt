@@ -14,16 +14,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassBox
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SectionTitle
@@ -58,15 +57,15 @@ fun SourceDetail(state: SourcesState, s: SourceItem, onBack: () -> Unit) {
         }
         Column {
             SectionTitle("写入")
-            MetaGroup {
-                MetaRow("主体", "事件不写 subject 时用它", value = s.subject ?: UNKNOWN, lead = { GlassGlyph("tag") })
-                MetaRow("来源 id", s.id, lead = { GlassGlyph("circle-dot") })
+            KitRowGroup {
+                KitRow("主体", "事件不写 subject 时用它", value = s.subject ?: UNKNOWN, lead = { GlassGlyph("tag") })
+                KitRow("来源 id", s.id, lead = { GlassGlyph("circle-dot") })
             }
         }
         Column {
             SectionTitle("接入 key")
-            MetaGroup {
-                MetaRow(
+            KitRowGroup {
+                KitRow(
                     if (s.keyId != null) "已绑定 key" else "没有绑定 key", "key 只在创建时显示一次; 丢了就删掉重建",
                     value = s.keyId ?: UNKNOWN, lead = { GlassGlyph("key-round") },
                 )
@@ -75,11 +74,11 @@ fun SourceDetail(state: SourcesState, s: SourceItem, onBack: () -> Unit) {
         kind?.setup?.let { Paragraph(it, c.textSecondary, NOTE_SP) }
         HxButton("删除来源", { confirm = true }, Modifier.fillMaxWidth(), HxButtonVariant.Destructive, HxButtonSize.Lg, icon = "trash-2")
     }
-    ConfirmDialog(
+    KitConfirm(
         confirm, "删除 ${s.name}?",
         onConfirm = { state.delete(s) { onBack() }; confirm = false },
         onDismiss = { confirm = false },
         description = "删除后它的 key 立即失效, 外部系统再推送会被拒绝。",
-        confirmLabel = "删除", tone = ConfirmTone.Destructive,
+        action = "删除", danger = true,
     )
 }

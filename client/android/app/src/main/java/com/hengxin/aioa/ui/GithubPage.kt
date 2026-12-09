@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui
 
 import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitMenuBox
+import com.hengxin.aioa.kit.KitMenuItem
 import com.hengxin.aioa.kit.AnimatedItems
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
@@ -61,7 +63,7 @@ fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Uni
             when {
                 !state.loaded -> Card { StateBody(CardState.Loading) {} }
                 state.repos.isEmpty() && state.error == null -> EmptyRepos(state.synced, onPick, onAddSource)
-                state.repos.isNotEmpty() -> MetaGroup {
+                state.repos.isNotEmpty() -> KitRowGroup {
                     AnimatedItems(state.repos, { it.repo }) { r -> RepoRow(r, state.branches.of(r.repo)?.branches?.size ?: 0) { openRepo(r.repo) } }
                 }
             }
@@ -87,7 +89,7 @@ private fun EmptyRepos(synced: Boolean, onPick: () -> Unit, onAddSource: () -> U
 }
 
 /**
- * 一个仓库 (#138 #139, 布局 v2 MetaRow): 玻璃图标块, 仓库名, 灰元信息 (fork / 自建, 星数, PR, Issue, 未合入; CI 失败时换成失败详情),
+ * 一个仓库 (#138 #139, 布局 v2 KitRow): 玻璃图标块, 仓库名, 灰元信息 (fork / 自建, 星数, PR, Issue, 未合入; CI 失败时换成失败详情),
  * 右侧数值是 CI 结果 (语义色), 状态是最近推送多久前。
  */
 private const val GITHUB_WEB = "https://github.com"
@@ -109,13 +111,13 @@ private fun RepoRow(repo: GhRepo, unmerged: Int, open: () -> Unit) {
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val url = "$GITHUB_WEB/${repo.repo}"
     // 长按 (#167): 与 Web 仓库右键一致
-    LongMenuBox({
+    KitMenuBox({
         listOf(
-            LongItem("查看仓库", onClick = open),
-            LongItem("在 GitHub 打开") { openUrl(context, url) },
-            LongItem("复制仓库名") { copyTo(context, clip, repo.repo, "仓库名") },
-            LongItem("复制 GitHub 链接") { copyTo(context, clip, url, "链接") },
-            LongItem("复制 clone 命令") { copyTo(context, clip, "git clone $url.git", " clone 命令") },
+            KitMenuItem("查看仓库", onClick = open),
+            KitMenuItem("在 GitHub 打开") { openUrl(context, url) },
+            KitMenuItem("复制仓库名") { copyTo(context, clip, repo.repo, "仓库名") },
+            KitMenuItem("复制 GitHub 链接") { copyTo(context, clip, url, "链接") },
+            KitMenuItem("复制 clone 命令") { copyTo(context, clip, "git clone $url.git", " clone 命令") },
         )
     }) { long ->
         GhRow(

@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.MetaRow
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -70,7 +70,7 @@ fun SpaceManageSheet(s: SpacesState, unread: Int, close: () -> Unit) {
                 "顶部标签放 $pinnedCount/$MAX_PINNED 个, 你置顶的优先, 空位自动补; 其余在侧栏 \"更多空间\", 插件空间可以先藏起来; 点图标可换",
                 c.textSecondary, 12, Modifier.padding(start = 4.dp, bottom = 10.dp), maxLines = 2,
             )
-            MetaGroup { all.forEachIndexed { i, t -> ManageRow(t, i, all.size, pinState(t, i == 0, pins), s, move, { iconFor = t }) { pin(t, i) } } }
+            KitRowGroup { all.forEachIndexed { i, t -> ManageRow(t, i, all.size, pinState(t, i == 0, pins), s, move, { iconFor = t }) { pin(t, i) } } }
             if (s.tabOrder.isNotEmpty() || pins.isNotEmpty()) {
                 HxButton("恢复默认 (顺序与置顶)", { s.resetTabs() }, Modifier.padding(top = 8.dp), variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
             }
@@ -96,9 +96,9 @@ private fun ManageRow(t: HomeSpace, i: Int, n: Int, state: PinState, s: SpacesSt
         else -> "$kind · 更多空间"
     }
     // Kit 列表行: 点图标块换图标, 右边 置顶 / 隐藏 / 上移 / 下移
-    MetaRow(
+    KitRow(
         t.title, meta, dim = hidden,
-        metaColor = if (state == PinState.AUTO && !hidden) c.accent else c.textSecondary,
+        subColor = if (state == PinState.AUTO && !hidden) c.accent else c.textSecondary,
         lead = { androidx.compose.foundation.layout.Box(Modifier.clip(RoundedCornerShape(AioaShape.control)).pointerTap(onIcon)) { GlassGlyph(t.icon) } },
         end = {
             Row(verticalAlignment = Alignment.CenterVertically) {

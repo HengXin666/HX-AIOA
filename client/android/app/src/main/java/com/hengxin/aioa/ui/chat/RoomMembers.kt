@@ -1,9 +1,10 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.GlassMenuItem
-import com.hengxin.aioa.kit.GlassMenu
+import com.hengxin.aioa.kit.KitMenu
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.GlassGlyph
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.PAGE_MARGIN
 import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.kit.page
@@ -149,7 +150,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
             }
             if (manage && !dm) item {
                 GiSection("邀请") {
-                    MetaRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { GlassGlyph("user-plus") }, onClick = doInvite,
+                    KitRow("邀请链接", "生成一条链接发给对方, 注册或登录后进群", lead = { GlassGlyph("user-plus") }, onClick = doInvite,
                         end = { Icon("link", Aioa.colors.textSecondary, 16.dp) })
                 }
             }
@@ -161,13 +162,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
 /** 移出群确认 (#139): 说清楚移出后的后果。 */
 @Composable
 fun KickDialog(name: String, close: () -> Unit, run: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = close,
-        title = { Text("把 $name 移出群?") },
-        text = { Text("对方收不到这个群的消息, 要重新邀请才能回来; 已发的消息保留。") },
-        confirmButton = { TextButton({ close(); run() }) { Text("移出", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(close) { Text("取消") } },
-    )
+    KitConfirm(true, "移出 $name?", { run() }, close, action = "移出", description = "对方收不到这个群的消息, 要重新邀请才能回来; 已发的消息保留。", danger = true)
 }
 
 @Composable
@@ -192,7 +187,7 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
     // 在线的头像带绿点, 不在线的行尾写最近在线 (#130); 在线只看 online 帧 (#139)
     val online = isMe || live
     Box {
-        MetaRow(
+        KitRow(
             // 副标题带入群日期 (#130), 群主没有
             if (isMe) "${m.display} (我)" else m.display, "@${m.name}" + (joinedDay(m.joined)?.let { " · $it 入群" } ?: ""),
             status = if (online) "" else seen.orEmpty(),
@@ -205,13 +200,11 @@ private fun MemberRow(m: RoomMember, myRole: String, divider: Boolean, live: Boo
             end = { if (m.role != ROLE_MEMBER) SoftTag(roleLabel(m.role), if (m.role == ROLE_OWNER) c.warning else pal.chart2) },
             onClick = { if (canRole || canKick) menu = true },
         )
-        GlassMenu(menu, { menu = false }, alignEnd = true) {
-            if (canRole) {
-                val next = if (m.role == ROLE_ADMIN) ROLE_MEMBER else ROLE_ADMIN
-                GlassMenuItem(if (next == ROLE_ADMIN) "设为管理员" else "取消管理员", { menu = false; onRole(next) })
-            }
-            if (canKick) GlassMenuItem("移出群", { menu = false; kick = true }, danger = true)
-        }
+        val next = if (m.role == ROLE_ADMIN) ROLE_MEMBER else ROLE_ADMIN
+        KitMenu(menu, { menu = false }, listOf(
+            KitMenuItem(if (next == ROLE_ADMIN) "设为管理员" else "取消管理员", hidden = !canRole) { onRole(next) },
+            KitMenuItem("移出群", danger = true, hidden = !canKick) { kick = true },
+        ), alignEnd = true)
     }
     if (kick) KickDialog(m.display, { kick = false }, onKick)
 }

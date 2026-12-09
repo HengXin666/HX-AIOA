@@ -59,7 +59,7 @@ fun PromptsListShot() = AdminFrame("提示词", PageAction("刷新", "refresh-cw
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AdminGroup(g.name + (if (g.changed > 0) " · 已改 ${g.changed}" else "")) {
                 g.items.forEach { p ->
-                    MetaRow(p.def.title, p.def.reader, status = if (p.override != null) "已改" else "", statusColor = Aioa.colors.warning, lead = { GlassGlyph("file-text") }, end = { MetaChevron() })
+                    KitRow(p.def.title, p.def.reader, status = if (p.override != null) "已改" else "", statusColor = Aioa.colors.warning, lead = { GlassGlyph("file-text") }, end = { MetaChevron() })
                 }
             }
             if (i == groups.lastIndex) Paragraph("这里只能看; 改写与恢复默认在 Web 端 我 → 提示词。", Aioa.colors.textSecondary, 12, modifier = Modifier.padding(horizontal = 16.dp))

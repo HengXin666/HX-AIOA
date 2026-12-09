@@ -1,12 +1,9 @@
 import { DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Switch } from "@hx/ui/ui/switch";
-import { Textarea } from "@hx/ui/ui/textarea";
-import { Check, Link2, Pencil, ShieldCheck, UserPlus } from "lucide-react";
+import { Link2, ShieldCheck, UserPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../../app/hooks";
@@ -15,27 +12,19 @@ import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
 import { projectKeyOf, useProjects } from "../../../core/projects";
 import { UNSORTED_PROJECT } from "../../../core/projects-const";
-import { KitBlock } from "../../kit";
+import { KitBlock, KitRow, KitRowGroup, KitConfirm, KitInlineEdit } from "../../kit";
 import { LOCAL_AGENT } from "../agent-kinds";
-import { MenuRow } from "../MenuRow";
 import { canEditProfile, settingItems, settingsTitle, type DangerItem, type InfoWho, type SettingItem } from "./model";
 
 // 群信息页的子页 (#412): 群资料, 群管理, 邀请成员, 以及页底的危险操作; 权限只看 model.ts 的可见性函数
 const err = (e: unknown) => toast.error(e instanceof Error ? e.message : String(e));
 const patch = (channel: string, p: ChatPatch) => chats.patch(channel, p).catch(err);
 const UNSET = "未设置";
+const NOTICE_MAX = 2000;
 
 function ToggleRow({ title, sub, on, set }: { title: string; sub?: string; on: boolean; set: (v: boolean) => void }) {
   return (
-    <Item size="sm">
-      <ItemContent>
-        <ItemTitle>{title}</ItemTitle>
-        {sub && <ItemDescription lines={2}>{sub}</ItemDescription>}
-      </ItemContent>
-      <ItemActions reveal="always">
-        <Switch size="sm" aria-label={title} checked={on} onCheckedChange={set} />
-      </ItemActions>
-    </Item>
+    <KitRow size="sm" title={title} sub={sub} actions={<Switch size="sm" aria-label={title} checked={on} onCheckedChange={set} />} />
   );
 }
 
@@ -51,15 +40,24 @@ const isDigest = (v: string): v is (typeof DIGEST_KINDS)[number] => (DIGEST_KIND
 function DigestRow({ meta }: { meta: ChatMeta }) {
   const cur = meta.digest ?? "";
   return (
-    <MenuRow title="群类型" sub={`标成日报 / 周报后, 别的群的消息菜单里 "精选" 可以收录到这里`} value={DIGEST_LABEL[cur]} inset={false} mark="digest">
-      <DropdownMenuRadioGroup value={cur} onValueChange={(v) => void patch(meta.channel, { digest: isDigest(v) ? v : null })}>
-        {(["", ...DIGEST_KINDS] as const).map((k) => (
-          <DropdownMenuRadioItem key={k} value={k}>
-            {DIGEST_LABEL[k]}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    </MenuRow>
+    <KitRow
+      size="sm"
+      title="群类型"
+      sub={`标成日报 / 周报后, 别的群的消息菜单里 "精选" 可以收录到这里`}
+      value={DIGEST_LABEL[cur]}
+      mark="digest"
+      menu={
+        <>
+          <DropdownMenuRadioGroup value={cur} onValueChange={(v) => void patch(meta.channel, { digest: isDigest(v) ? v : null })}>
+            {(["", ...DIGEST_KINDS] as const).map((k) => (
+              <DropdownMenuRadioItem key={k} value={k}>
+                {DIGEST_LABEL[k]}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </>
+      }
+    />
   );
 }
 
@@ -75,47 +73,17 @@ export function SettingsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   };
   return (
     <KitBlock title={settingsTitle(who)} icon={<ShieldCheck />} hint={who.dm ? undefined : "群主与管理员可改, 对所有成员生效"}>
-      <ItemGroup className="-mx-2">{settingItems(who).map((s) => rows[s])}</ItemGroup>
+      <KitRowGroup empty={false}>{settingItems(who).map((s) => rows[s])}</KitRowGroup>
     </KitBlock>
   );
 }
 
+// 群名与群公告就地改 (#535): 点值就变成输入框, 规则同 KitInlineEdit
 function Field({ label, value, multiline, edit, onSave }: { label: string; value: string; multiline?: boolean; edit: boolean; onSave: (v: string) => Promise<unknown> }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const save = async () => {
-    if (draft === null) return;
-    await onSave(draft.trim());
-    setDraft(null);
-  };
-  if (draft === null) {
-    return (
-      <div className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-xs text-muted-foreground">{label}</p>
-          <p className="text-sm break-words whitespace-pre-wrap text-foreground">{value || <span className="text-muted-foreground">{UNSET}</span>}</p>
-        </div>
-        {edit && (
-          <Button size="icon-sm" variant="ghost" aria-label={`改${label}`} title={`改${label}`} onClick={() => setDraft(value)}>
-            <Pencil />
-          </Button>
-        )}
-      </div>
-    );
-  }
-  const field = multiline ? <Textarea autoFocus rows={6} value={draft} onChange={(e) => setDraft(e.target.value)} /> : <Input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void save()} />;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-1">
       <p className="text-xs text-muted-foreground">{label}</p>
-      {field}
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
-          取消
-        </Button>
-        <Button size="sm" onClick={() => void save()}>
-          <Check />
-          保存
-        </Button>
-      </div>
+      <KitInlineEdit label={label} value={value} placeholder={UNSET} multiline={multiline} allowEmpty={multiline} maxLength={multiline ? NOTICE_MAX : undefined} disabled={!edit} onSave={onSave} className="text-sm text-foreground" />
     </div>
   );
 }
@@ -170,14 +138,23 @@ export function InvitePage({ channel }: { channel: string }) {
   return (
     <KitBlock title="邀请成员" icon={<UserPlus />} hint="生成一条邀请链接, 发给要加入的人">
       {spaces.length > 0 && (
-        <MenuRow title="新账号加入工作区" sub="用这个码注册的新账号进哪些工作区" value={chosen.length ? chosen.map((w) => w.name).join(", ") : "只进新手村"} mark="invite-spaces">
-          <DropdownMenuLabel>加入工作区 (可多选)</DropdownMenuLabel>
-          {spaces.map((w) => (
-            <DropdownMenuCheckboxItem key={w.id} checked={picked.has(w.id)} onCheckedChange={(v) => flip(w.id, v === true)} onSelect={(e) => e.preventDefault()}>
-              {w.name}
-            </DropdownMenuCheckboxItem>
-          ))}
-        </MenuRow>
+        <KitRow
+          size="sm"
+          title="新账号加入工作区"
+          sub="用这个码注册的新账号进哪些工作区"
+          value={chosen.length ? chosen.map((w) => w.name).join(", ") : "只进新手村"}
+          mark="invite-spaces"
+          menu={
+            <>
+              <DropdownMenuLabel>加入工作区 (可多选)</DropdownMenuLabel>
+              {spaces.map((w) => (
+                <DropdownMenuCheckboxItem key={w.id} checked={picked.has(w.id)} onCheckedChange={(v) => flip(w.id, v === true)} onSelect={(e) => e.preventDefault()}>
+                  {w.name}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </>
+          }
+        />
       )}
       <Button className="self-start" size="sm" disabled={busy} onClick={() => void make()}>
         <Link2 />
@@ -194,7 +171,7 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
   if (!items.length) return null;
   const all: Record<DangerItem, ReactNode> = {
     clear: (
-      <ConfirmDialog
+      <KitConfirm
         key="clear"
         trigger={
           <Button variant="outline" className="w-full text-destructive">
@@ -203,13 +180,13 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
         }
         title="清空聊天记录?"
         description="服务端存档一起删, 所有人的设备上都会清掉, 不能恢复。"
-        confirmLabel="清空"
-        tone="destructive"
+        action="清空"
+        danger
         onConfirm={() => api(fill(PATH_CHAT_MESSAGES, ch), { method: "DELETE" }).then(() => toast.success("已清空"))}
       />
     ),
     delete: (
-      <ConfirmDialog
+      <KitConfirm
         key="delete"
         trigger={
           <Button variant="destructive" className="w-full">
@@ -219,13 +196,13 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
         title={`解散 ${titleOf(meta)}?`}
         description="消息, 文件, 接入的 Agent, 成员与邀请一并删掉。"
         confirmText={titleOf(meta)}
-        confirmLabel="解散"
-        tone="destructive"
+        action="解散"
+        danger
         onConfirm={() => api(fill(PATH_CHAT, ch), { method: "DELETE" }).then(() => nav("chat"))}
       />
     ),
     leave: (
-      <ConfirmDialog
+      <KitConfirm
         key="leave"
         trigger={
           <Button variant="destructive" className="w-full">
@@ -234,8 +211,8 @@ export function DangerZone({ meta, items }: { meta: ChatMeta; items: readonly Da
         }
         title={`退出 ${titleOf(meta)}?`}
         description="退出后看不到这个群的消息, 需要重新邀请才能回来。"
-        confirmLabel="退出"
-        tone="destructive"
+        action="退出"
+        danger
         onConfirm={() => (uid ? api(fill(PATH_CHAT_MEMBER, ch, uid), { method: "DELETE" }).then(() => nav("chat")) : Promise.resolve())}
       />
     ),

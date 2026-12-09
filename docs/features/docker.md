@@ -42,10 +42,10 @@ docker compose 起的容器带这些标签, 探针在 `dk_list` 里读出来:
 
 - Web `client/web/src/ui/docker/`, 路由 `#/res/docker/<主机>/<容器 id>` (侧栏 资源 → Docker, 只给主人)。电脑宽度左列表右详情 (`kit/Panes` 的 `TwoPane`), 窄屏列表点进去推入详情 (返回回列表); 窄屏也开放 (与终端页同为 `App.tsx` 的例外, 手机下载页有入口)。主机用 `Select` 切换, 记在本机 (`aioa.docker.host`); 连着时每 10 秒刷新列表。
 - 列表 (`DockerList`): 每个项目一组, 组头是项目名, "运行数 / 总数 运行中", 工作目录; 行是 `Item` (服务名, 镜像, 对外端口, 状态 `Badge`); 独立容器一组在最后。
-- 详情 (`DockerDetail`): 名字, 状态, "进入终端" 与 启动 / 重启 / 停止 (都先 `ConfirmDialog`, 失败留在框里); `KitTabs` 分页: 概览 (状态, 镜像, 命令, 启动时刻, 重启策略, 健康, 网络, compose 项目与服务), 端口 (`KitTable`), 挂载, 环境变量 (值默认遮住, 开关才显示), 日志 (大的跟随视图, 最近 500 行后跟随, 离开这一页就 `dk_cancel`), Compose (只在 compose 容器上)。
+- 详情 (`DockerDetail`): 名字, 状态, "进入终端" 与 启动 / 重启 / 停止 (都先 `KitConfirm`, 失败留在框里); `KitTabs` 分页: 概览 (状态, 镜像, 命令, 启动时刻, 重启策略, 健康, 网络, compose 项目与服务), 端口 (`KitTable`), 挂载, 环境变量 (值默认遮住, 开关才显示), 日志 (大的跟随视图, 最近 500 行后跟随, 离开这一页就 `dk_cancel`), Compose (只在 compose 容器上)。
 - `ComposeView`: 工作目录 + 每个文件的路径和只读代码块 (Web 用 HX-UI `CodeBlock`, yaml 高亮, 可复制下载; 安卓用组件库 `CodeBlock`, 对齐 HX-UI CodeBlock); 读不到的文件是 `KitNotice` 写原因。
 - "进入终端": 跳到终端页 `#/res/term/<主机>/exec/<容器名>`, 新标签 (标题 "主机 · 容器名") 接上后跑 `execCommand` (`docker exec -it <名> sh -c 'command -v bash >/dev/null && exec bash || exec sh'`)。
-- 安卓 `app/.../ui/docker/`: 资源页 "Docker" 一行进入 (只在有开了终端的在线主机时显示), 用状态切整页, 返回关页面 (`MetricsPage` 的 `BackHandler`); 手机列表 → 推入详情 (`DockerPage` 的 `BackHandler` 退回列表), 840dp 起两栏。只用组件库: `KitPage` `SectionTitle` `ListGroup` `HomeRow` `SoftTag` `KitTabs` `KitTable` `KitNotice` `KitQuiet` `StateBody` `HxButton` `ConfirmDialog` `FlatSwitch` `CodeBlock`。"进入终端" 在资源页开终端标签 (`TermTab.init`)。
+- 安卓 `app/.../ui/docker/`: 资源页 "Docker" 一行进入 (只在有开了终端的在线主机时显示), 用状态切整页, 返回关页面 (`MetricsPage` 的 `BackHandler`); 手机列表 → 推入详情 (`DockerPage` 的 `BackHandler` 退回列表), 840dp 起两栏。只用组件库: `KitPage` `SectionTitle` `ListGroup` `HomeRow` `SoftTag` `KitTabs` `KitTable` `KitNotice` `KitQuiet` `StateBody` `HxButton` `KitConfirm` `FlatSwitch` `CodeBlock`。"进入终端" 在资源页开终端标签 (`TermTab.init`)。
 - 截图自检: Web `pnpm -C client/web dev` 后开 `/?dkmock#/res/docker/nas/a1` (假容器, compose 文件与读不到的文件, 日志); 安卓画廊 "Docker" 页, 截图测试 `KitScreenshotTest.codeBlock`。
 
 ## 测试

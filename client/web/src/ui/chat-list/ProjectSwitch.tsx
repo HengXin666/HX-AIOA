@@ -14,11 +14,10 @@ import { useUser } from "../../app/hooks";
 import { creatableWorkspaces, pendingProjects } from "../project/admin-model";
 import { createWorkspace } from "../project/api";
 import { NewProject } from "../project/NewProject";
-import { NameDialog } from "../project/parts";
 import { JOIN_PROJECT_TITLE, JoinProjectDialog } from "../project/ProjectInvite";
 import { openProjectSettings, openWorkspaceSettings } from "../project/routes";
-import { FilterChips } from "./filter-chips";
 import { ProjectFace, ProjectFaceEdit } from "../shell/PlaceFace";
+import { KitChips, KitNameDialog } from "../kit";
 
 // 项目切换 (#347, 对照安卓 D3 #309): 只列两层 工作区 → 项目, 点项目 = 进入; 弹层里不展开域和群, 星标只打在项目上, 工作区只做分组。
 // 项目与工作区的设置从这里打开 (#393): 项目行 ⋯ → 项目设置, 工作区头 ⋯ → 工作区设置 (头上标待审批数), 主人底部 "新建工作区"
@@ -99,9 +98,9 @@ export function ProjectSwitch({ defaultOpen = false }: { defaultOpen?: boolean }
       </span>
       <NewProject open={creating} onOpenChange={setCreating} workspace={cur?.workspace} />
       <JoinProjectDialog open={joining} onOpenChange={setJoining} />
-      <NameDialog
+      <KitNameDialog
         open={addingWs}
-        onOpenChange={setAddingWs}
+        onClose={() => setAddingWs(false)}
         title="新建工作区"
         description="你是新工作区的管理员, 之后可以加人, 设谁能新建项目"
         placeholder="工作区名称, 如 HX-OA"
@@ -136,7 +135,7 @@ function SwitchBody({ enter, leave, create, newWorkspace, join }: { enter: (id: 
   const dm = findProject(view, DM_PROJECT_ID);
   return (
     <div className="flex max-h-[70vh] flex-col gap-1 overflow-y-auto">
-      <FilterChips label="筛选项目" value={filter} onChange={setFilter} chips={[{ value: STARRED, label: "星标", icon: <Star />, count: stars.size }]} />
+      <KitChips all label="筛选项目" value={filter} onChange={setFilter} options={[{ value: STARRED, label: "星标", icon: <Star />, count: stars.size }]} />
       {!starOnly && dm && <ItemGroup size="sm">{[row(dm)]}</ItemGroup>}
       {groups.map((n) => (
         <Collapsible key={n.workspace.id} open={!shut.has(n.workspace.id)} onOpenChange={() => flip(n.workspace.id)}>

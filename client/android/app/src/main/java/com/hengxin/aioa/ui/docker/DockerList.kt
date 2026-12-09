@@ -11,8 +11,8 @@ import com.hengxin.aioa.kit.BigReadout
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Readout
 import com.hengxin.aioa.kit.Readouts
 import com.hengxin.aioa.kit.SectionTitle
@@ -28,9 +28,9 @@ private const val MAX_TICKS = 48
 private const val TICKS_PER = 4
 
 /**
- * Docker 页的容器列表 (#206, 与 Web ui/docker/DockerList.tsx 同名同排法; 布局 v2 活动卡 + MetaRow): 按 compose 项目分组,
+ * Docker 页的容器列表 (#206, 与 Web ui/docker/DockerList.tsx 同名同排法; 布局 v2 活动卡 + KitRow): 按 compose 项目分组,
  * 顶上活动卡 (运行数大读数, 运行 / 停止分色的刻度条, 读数行); 组头是小标题 (项目名, 容器数), 组内第一行是 "运行数 / 总数" 与工作目录,
- * 行是 MetaRow (服务名, 镜像与对外端口, 右侧状态); 独立容器一组在最后。
+ * 行是 KitRow (服务名, 镜像与对外端口, 右侧状态); 独立容器一组在最后。
  */
 @Composable
 fun DockerList(list: List<DkContainer>, onOpen: (DkContainer) -> Unit, modifier: Modifier = Modifier) {
@@ -55,10 +55,10 @@ fun DockerList(list: List<DkContainer>, onOpen: (DkContainer) -> Unit, modifier:
         }
         groups.forEach { g ->
             SectionTitle(g.project.ifEmpty { NO_PROJECT_TEXT }, count = g.list.size)
-            MetaGroup {
+            KitRowGroup {
                 // 组头一行: 运行数 / 总数 与工作目录, 和下面的容器行同一套左缘
                 val all = g.running == g.list.size
-                MetaRow(
+                KitRow(
                     "${g.running} / ${g.list.size} 运行中", g.workdir.orEmpty(),
                     status = if (all) "全部运行" else if (g.running == 0) "全部停止" else "部分运行",
                     statusColor = if (g.running > 0) c.success else c.textSecondary,
@@ -66,7 +66,7 @@ fun DockerList(list: List<DkContainer>, onOpen: (DkContainer) -> Unit, modifier:
                 )
                 g.list.forEach { ct ->
                     val ports = ct.ports.mapNotNull { it.pub }.distinct().take(PORTS_SHOWN).joinToString(" ") { ":$it" }
-                    MetaRow(
+                    KitRow(
                         ct.service ?: ct.name, listOf(ct.image, ports).filter { it.isNotEmpty() }.joinToString(" · "),
                         status = stateText(ct.state), statusColor = stateTone(ct.state),
                         lead = { GlassGlyph("container", stateTone(ct.state)) }, end = { MetaChevron() }, onClick = { onOpen(ct) },

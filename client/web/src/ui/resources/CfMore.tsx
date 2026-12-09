@@ -2,14 +2,13 @@ import { PATH_CF_STORAGE, PATH_CF_ZONES } from "@hx-aioa/protocol";
 import { AreaTrend, Donut } from "@hx/ui/data";
 import { Badge } from "@hx/ui/ui/badge";
 import { Skeleton } from "@hx/ui/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Database, Globe } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { sizeText } from "../MessageParts";
 import { GStorage, GTraffic } from "../overview/glyphs";
-import { KitBlock, KitQuiet, TONE } from "../kit";
+import { KitBlock, KitQuiet, KitSegment, TONE } from "../kit";
 import { useOnce } from "./useOnce";
 
 // CF 额度页下半: R2 / KV / D1 存储与站点流量 (#167 从总览 "服务器" 挪来, 总览只留一眼能看的摘要)
@@ -127,16 +126,7 @@ export function CfZonesPanel() {
           : undefined
       }
       action={
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
-          value={range}
-          onValueChange={(v) => v && setRange(v as "1d" | "7d")}
-        >
-          <ToggleGroupItem value="1d">24 小时</ToggleGroupItem>
-          <ToggleGroupItem value="7d">7 天</ToggleGroupItem>
-        </ToggleGroup>
+        <KitSegment label="时间范围" value={range} onChange={setRange} options={[{ value: "1d", label: "24 小时" }, { value: "7d", label: "7 天" }]} />
       }
     >
       {!r.data && !r.error && <Skeleton className="h-48 w-full" />}

@@ -41,7 +41,7 @@ class ThemePluginShotTest {
                             KitStats(listOf(KitStat("5 项", "监控"), KitStat("2 项", "降价", KitTone.Success)))
                             KitRowGroup {
                                 KitRow("显卡 5090", "京东 · 自营", value = "¥19,999", valueTone = KitTone.Success, onClick = {})
-                                KitRow("固态 2TB", "天猫 · 旗舰店", divider = true, value = "¥899")
+                                KitRow("固态 2TB", "天猫 · 旗舰店", value = "¥899")
                             }
                             KitActions(listOf(KitButton("刷新", KitTone.Primary) { it() }))
                         }

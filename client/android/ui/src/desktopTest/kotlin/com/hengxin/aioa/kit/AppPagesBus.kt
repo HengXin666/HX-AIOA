@@ -16,9 +16,9 @@ fun MeRootPage() {
     // 同 App MeHost: 琉璃页根
     LiuliPage {
     PageFrame("我", {}, gap = 24.dp) {
-        // 同 App AccountCard: kit MetaRow + 账号头像 (SelfAvatar, 这里用吉祥物图代替), 在线状态在右侧状态位 (语义色)
+        // 同 App AccountCard: kit KitRow + 账号头像 (SelfAvatar, 这里用吉祥物图代替), 在线状态在右侧状态位 (语义色)
         ListGroup {
-            MetaRow(
+            KitRow(
                 "恒心 · 主人", "aioa.example.com", status = "在线", statusColor = c.success,
                 lead = { KitAvatar("恒", 48.dp, Face.Person(samplePhoto(0))) },
                 end = { TopBarRound("chevrons-up-down", false) {} },
@@ -34,9 +34,9 @@ fun MeRootPage() {
 
 @Composable
 private fun MeGroup(title: String, rows: List<Pair<String, Pair<String, String>>>) {
-    // 同 App SettingsGroup: 小标题 13 次要色在外, 琉璃停靠卡里行 = NavRow (MetaRow 状态位放当前值)
+    // 同 App SettingsGroup: 小标题 13 次要色在外, 琉璃停靠卡里行 = NavRow (KitRow 状态位放当前值)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.padding(start = 16.dp)) { Text(title, Aioa.colors.textSecondary, 13, weight = FontWeight.Medium) }
-        ListGroup { rows.forEach { (icon, tv) -> MetaRow(tv.first, status = tv.second, lead = { GlassGlyph(icon) }, end = { MetaChevron() }) } }
+        ListGroup { rows.forEach { (icon, tv) -> KitRow(tv.first, status = tv.second, lead = { GlassGlyph(icon) }, end = { MetaChevron() }) } }
     }
 }

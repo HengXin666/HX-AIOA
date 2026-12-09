@@ -24,7 +24,7 @@ import com.hengxin.aioa.config.ConfigStore
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.TopBarRound
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.chat.SelfAvatar
 import com.hengxin.aioa.ui.people.roleName
@@ -127,13 +127,13 @@ private fun PageRow(page: SettingsPage, value: String, selected: SettingsPage?, 
     NavRow(page.icon, page.title, value, selected == page) { open(page) }
 }
 
-/** 账号卡: kit MetaRow (选中底由 kit 给) + 头像 + 名 · 角色 / 服务器, 右侧在线状态; ⇄ (44) 是身份 sheet, 卡身点进账号页。 */
+/** 账号卡: kit KitRow (选中底由 kit 给) + 头像 + 名 · 角色 / 服务器, 右侧在线状态; ⇄ (44) 是身份 sheet, 卡身点进账号页。 */
 @Composable
 private fun AccountCard(who: String?, role: String, host: String, online: Boolean, selected: Boolean, onClick: () -> Unit, onIdentity: () -> Unit) {
     val c = Aioa.colors
     val state = stringResource(if (online) R.string.status_online else R.string.status_offline)
     ListGroup {
-        MetaRow(
+        KitRow(
             "${who ?: Me.name ?: stringResource(R.string.app_name)}$DOT$role",
             host,
             status = state,

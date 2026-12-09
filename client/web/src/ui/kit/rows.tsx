@@ -1,13 +1,16 @@
 import { Badge } from "@hx/ui/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
-import { useState, type ReactNode } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { Children, useState, type ReactNode } from "react";
 import { KitChevron } from "./block";
 import { KitFacts, type KitCell } from "./data";
 import { KIT_BADGE, KIT_TEXT, type KitTone } from "./tone";
 
-// 列表件 (#214): 一组行, 一行, 分组树; 总览 "需要我", 设置, 插件界面同一种排法 (收起只给关键信息, 其余点开)
+// 列表件 (#214 #535): 一组行, 一行, 分组树; 总览 "需要我", 设置, 群信息, 插件界面同一种排法 (收起只给关键信息, 其余点开)
 const MUTED = "text-xs text-sem-text-muted";
+const ARROW = "size-3.5 shrink-0 text-sem-text-muted";
 // 次行是拿来比较的一行 (史低 / 目标), 两行内不截断
 const SUB_LINES = 2;
 
@@ -21,13 +24,18 @@ function Badges({ items }: { items?: KitBadge[] }) {
   ));
 }
 
-/** 一组行: 贴着卡片内边; 没有行时给一句空态。 */
-export function KitRowGroup({ empty, inset = true, children }: { empty?: ReactNode; inset?: boolean; children?: ReactNode[] }) {
-  if (!children?.length) return <p className={`py-3 ${MUTED}`}>{empty ?? "暂无"}</p>;
+/** 一组行: 贴着卡片内边; 没有行时给一句空态 (empty 为 false 时什么都不画, 空态由调用方管)。 */
+export function KitRowGroup({ empty, inset = true, children }: { empty?: ReactNode; inset?: boolean; children?: ReactNode }) {
+  if (!Children.toArray(children).length) return empty === false ? null : <p className={`py-3 ${MUTED}`}>{empty ?? "暂无"}</p>;
   return <ItemGroup className={inset ? "-mx-2" : undefined}>{children}</ItemGroup>;
 }
 
-/** 一行: 名称, 次行 (或一排小事实), 右侧当前值与标签; open 给了就能点开看详情。 */
+export type KitRowSize = "default" | "sm";
+
+/**
+ * 列表行 / 设置项 (唯一一种行, #535, 规范 docs/design/ui-spec/patterns/list-row.md): 行首 media (图标或头像), 名称, 次行 (或一排小事实),
+ * 右侧当前值与标签, 再接 actions (开关, ⋯)。一行只有一种点法: open 就地展开, onOpen 进下一层 (箭头 ›), menu 弹菜单改值 (箭头 ⌄)。
+ */
 export function KitRow({
   title,
   sub,
@@ -36,7 +44,19 @@ export function KitRow({
   tone,
   badges,
   dim,
+  danger,
+  active,
+  media,
+  icon,
+  actions,
+  reveal = "always",
+  size = "default",
+  lines = SUB_LINES,
+  mark,
+  attrs,
   open,
+  onOpen,
+  menu,
 }: {
   title: string;
   sub?: ReactNode;
@@ -45,39 +65,82 @@ export function KitRow({
   tone?: KitTone;
   badges?: KitBadge[];
   dim?: boolean;
+  danger?: boolean;
+  active?: boolean;
+  media?: ReactNode;
+  // media 是一个线条图标 (画成图标块), 不是头像
+  icon?: boolean;
+  actions?: ReactNode;
+  reveal?: "always" | "hover";
+  size?: KitRowSize;
+  lines?: 1 | 2 | 3;
+  // 截图与自测用的 data-* 标记: mark 打在主操作上 (值是标题), attrs 打在整行上
+  mark?: string;
+  attrs?: Record<`data-${string}`, string>;
   open?: ReactNode;
+  onOpen?: () => void;
+  menu?: ReactNode;
 }) {
   const [on, setOn] = useState(false);
   const can = open !== undefined && open !== null && open !== false;
-  return (
-    <Collapsible open={on} onOpenChange={setOn} className={`min-w-0 ${dim ? "opacity-60" : ""}`}>
-      <Item className="items-start">
-        <ItemContent>
-          <ItemTitle title={title}>
-            {can ? (
-              <CollapsibleTrigger asChild>
-                <ItemTrigger>{title}</ItemTrigger>
-              </CollapsibleTrigger>
-            ) : (
-              title
-            )}
-          </ItemTitle>
-          {sub && <ItemDescription lines={SUB_LINES}>{sub}</ItemDescription>}
-          {!!facts?.length && (
-            <ItemDescription lines={SUB_LINES}>
-              <KitFacts items={facts} inline />
-            </ItemDescription>
-          )}
-        </ItemContent>
+  const marks = mark ? { [`data-${mark}`]: title } : {};
+  const head = can ? (
+    <CollapsibleTrigger asChild>
+      <ItemTrigger {...marks}>{title}</ItemTrigger>
+    </CollapsibleTrigger>
+  ) : menu ? (
+    <DropdownMenuTrigger asChild>
+      <ItemTrigger {...marks}>{title}</ItemTrigger>
+    </DropdownMenuTrigger>
+  ) : onOpen ? (
+    <ItemTrigger onClick={onOpen} {...marks}>
+      {title}
+    </ItemTrigger>
+  ) : (
+    title
+  );
+  const valued = value !== undefined && value !== null && value !== "";
+  const mark2 = can ? <KitChevron open={on} /> : menu ? <ChevronDown aria-hidden className={ARROW} /> : onOpen && !danger ? <ChevronRight aria-hidden className={ARROW} /> : null;
+  const row = (
+    <Item {...attrs} size={size} active={active} className={`${can || facts?.length ? "items-start" : ""} ${dim ? "opacity-60" : ""}`}>
+      {media && <ItemMedia variant={icon ? "icon" : "default"}>{media}</ItemMedia>}
+      <ItemContent>
+        <ItemTitle title={title} className={danger ? "text-sem-danger" : undefined}>
+          {head}
+        </ItemTitle>
+        {sub && <ItemDescription lines={lines}>{sub}</ItemDescription>}
+        {!!facts?.length && (
+          <ItemDescription lines={lines}>
+            <KitFacts items={facts} inline />
+          </ItemDescription>
+        )}
+      </ItemContent>
+      {(valued || mark2 || !!badges?.length) && (
         <ItemMeta>
           <span className="flex items-center gap-1">
-            <span className={`font-mono text-sm font-semibold tabular-nums ${value !== undefined ? KIT_TEXT[tone ?? "default"] || "text-sem-text" : ""}`}>{value ?? "-"}</span>
-            {can && <KitChevron open={on} />}
+            {valued && <span className={`text-sm tabular-nums ${tone ? `font-mono font-semibold ${KIT_TEXT[tone] || "text-sem-text"}` : "text-sem-text-muted"}`}>{value}</span>}
+            {mark2}
           </span>
           <Badges items={badges} />
         </ItemMeta>
-      </Item>
-      {can && <CollapsibleContent>{open}</CollapsibleContent>}
+      )}
+      {actions && <ItemActions reveal={reveal}>{actions}</ItemActions>}
+    </Item>
+  );
+  if (menu)
+    return (
+      <DropdownMenu>
+        {row}
+        <DropdownMenuContent align="end" className="w-64">
+          {menu}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  if (!can) return row;
+  return (
+    <Collapsible open={on} onOpenChange={setOn} className="min-w-0">
+      {row}
+      <CollapsibleContent>{open}</CollapsibleContent>
     </Collapsible>
   );
 }

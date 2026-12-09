@@ -1,8 +1,8 @@
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { ImageCropper, type ImageCropperHandle } from "@hx/ui/ui/image-cropper";
 import { Crop, X } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { KitOverlay } from "./overlay";
 import { allowMultiple, aspectOf, CROP_SPEC, fitWithin, isPickable, outputType, type KitCrop, type KitPicked, type KitPickOptions } from "./image-pick-model";
 
 export type { KitCrop, KitPicked, KitPickOptions } from "./image-pick-model";
@@ -146,23 +146,9 @@ function CropDialog({ ask, close }: { ask: CropAsk; close: () => void }) {
     finish(blob ?? null);
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && !busy && finish(null)}>
-      <DialogContent className="sm:max-w-md" data-kit="image-cropper">
-        <DialogHeader>
-          <DialogTitle>{TITLE[ask.crop]}</DialogTitle>
-          <DialogDescription>{HINT[ask.crop]}</DialogDescription>
-        </DialogHeader>
-        <ImageCropper ref={cropper} src={ask.src} aspect={ask.aspect} cropShape={spec.round ? "round" : "rect"} className="h-72" />
-        <DialogFooter>
-          <Button variant="ghost" disabled={busy} onClick={() => finish(null)}>
-            取消
-          </Button>
-          <Button disabled={busy} onClick={() => void ok()}>
-            {busy ? "处理中…" : "确定"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <KitOverlay open onClose={() => !busy && finish(null)} title={TITLE[ask.crop]} description={HINT[ask.crop]} action={{ label: busy ? "处理中…" : "确定", disabled: busy, onClick: () => void ok() }} testId="image-cropper">
+      <ImageCropper ref={cropper} src={ask.src} aspect={ask.aspect} cropShape={spec.round ? "round" : "rect"} className="h-72" />
+    </KitOverlay>
   );
 }
 
@@ -187,36 +173,22 @@ function ReviewDialog({ review, cropOne, close }: { review: Review; cropOne: (b:
     setItems((xs) => xs.filter((_, j) => j !== i));
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && finish([])}>
-      <DialogContent className="sm:max-w-lg" data-kit="image-review">
-        <DialogHeader>
-          <DialogTitle>发送 {items.length} 张图片</DialogTitle>
-          <DialogDescription>默认原样发送, 需要时点 "裁剪"。</DialogDescription>
-        </DialogHeader>
-        <div className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto">
-          {items.map((it, i) => (
-            <div key={it.preview} className="group relative overflow-hidden rounded-lg border border-sem-border">
-              <img src={it.preview} alt={it.name} className="aspect-square w-full object-cover" />
-              <div className="absolute inset-x-1 bottom-1 flex justify-between">
-                <Button size="icon-sm" variant="secondary" aria-label="裁剪" title="裁剪" onClick={() => void recrop(i)}>
-                  <Crop />
-                </Button>
-                <Button size="icon-sm" variant="secondary" aria-label="去掉" title="去掉" onClick={() => drop(i)}>
-                  <X />
-                </Button>
-              </div>
+    <KitOverlay open onClose={() => finish([])} title={`发送 ${items.length} 张图片`} description={'默认原样发送, 需要时点 "裁剪"。'} action={{ label: "发送", disabled: !items.length, onClick: () => finish(items) }} testId="image-review">
+      <div className="grid max-h-80 grid-cols-3 gap-2 overflow-y-auto">
+        {items.map((it, i) => (
+          <div key={it.preview} className="group relative overflow-hidden rounded-lg border border-sem-border">
+            <img src={it.preview} alt={it.name} className="aspect-square w-full object-cover" />
+            <div className="absolute inset-x-1 bottom-1 flex justify-between">
+              <Button size="icon-sm" variant="secondary" aria-label="裁剪" title="裁剪" onClick={() => void recrop(i)}>
+                <Crop />
+              </Button>
+              <Button size="icon-sm" variant="secondary" aria-label="去掉" title="去掉" onClick={() => drop(i)}>
+                <X />
+              </Button>
             </div>
-          ))}
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => finish([])}>
-            取消
-          </Button>
-          <Button disabled={!items.length} onClick={() => finish(items)}>
-            发送
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </div>
+        ))}
+      </div>
+    </KitOverlay>
   );
 }

@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -33,7 +33,7 @@ import com.hengxin.aioa.kit.KitFold
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitSteps
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.kit.Spinner
@@ -70,12 +70,12 @@ fun SourceResult(state: SourcesState) {
 @Composable
 private fun Waiting(connected: String?, github: Boolean) {
     val c = Aioa.colors
-    MetaGroup {
+    KitRowGroup {
         if (connected != null) {
-            MetaRow("收到: $connected", "已接入, 消息会进总线", lead = { GlassGlyph("check", c.success) }, value = "已连接", valueColor = c.success)
+            KitRow("收到: $connected", "已接入, 消息会进总线", lead = { GlassGlyph("check", c.success) }, value = "已连接", valueColor = c.success)
         } else {
             val hint = if (github) "在 GitHub 保存 Webhook 后会立即发一次 ping" else "跑一下上面那行, 或按其他接法配置好"
-            MetaRow("等待第一条消息…", hint, lead = { GlassBox { Spinner(SPIN) } })
+            KitRow("等待第一条消息…", hint, lead = { GlassBox { Spinner(SPIN) } })
         }
     }
 }
@@ -113,7 +113,7 @@ private fun GithubSteps(setup: SourceSetup) {
     val payload = if (noSecret) withKey(setup.hookUrl.orEmpty(), setup.key) else setup.hookUrl.orEmpty()
     Column {
         SectionTitle("在 GitHub 添加 Webhook")
-        MetaGroup {
+        KitRowGroup {
             Step(1, "打开 Settings → Webhooks → Add webhook", repo ?: "没填 owner/repo, 在浏览器里打开你的仓库") {
                 Chip(if (repo != null) "打开" else "GitHub", false) { Browser.open(context, if (repo != null) "$GITHUB_WEB$repo/settings/hooks/new" else GITHUB_WEB) }
             }
@@ -129,13 +129,13 @@ private fun GithubSteps(setup: SourceSetup) {
 
 @Composable
 private fun Step(n: Int, title: String, meta: String, end: (@Composable () -> Unit)? = null) {
-    MetaRow(title, meta, lead = { GlassBox { Text("$n", Aioa.colors.text, 15, weight = FontWeight.SemiBold) } }, end = end)
+    KitRow(title, meta, lead = { GlassBox { Text("$n", Aioa.colors.text, 15, weight = FontWeight.SemiBold) } }, end = end)
 }
 
 @Composable
 private fun CopyRow(title: String, value: String) {
     val context = LocalContext.current
-    MetaRow(title, value.ifEmpty { "(空)" }, end = { Chip(COPY, false) { copy(context, value) } })
+    KitRow(title, value.ifEmpty { "(空)" }, end = { Chip(COPY, false) { copy(context, value) } })
 }
 
 private fun withKey(url: String, key: String): String =

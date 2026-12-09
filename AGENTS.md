@@ -51,6 +51,7 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 - 合入 (当前协作模式, 严格执行): 需求完成并验证后, 直接合入 main, 推到远程并部署; 推到远程的改动都必须合入主线。只有用户明确说不合入时例外。
 - 派子 agent 与验收 (#336): 任务说明原样引用用户原话与需求里的例子, 并单列 "不能做"; 验收清单从需求逐条抄出, 合入前对着产物 (界面看截图) 逐条勾, 不以 CI 绿代替。派生文档 (如 `navigation.md`) 与需求或用户原话冲突时以后者为准。PR 的 Tradeoffs 里有与需求冲突的 "保留 X", 先问用户, 不合。界面 PR 合入前的盲审见 `client/android/AGENTS.md` "界面改动"。
 - 交互门禁 (#502, 强制): 每个 PR 正文写 `Closes #N` / `Refs #N`, 该 issue 上先发首行为 `## 功能阐述` 的评论; 改了两端界面的 PR 还要有首行为 `## 交互评审`, 末行 `结论: 通过` 的评论。CI `ixd-gate` (`tools/ixd-gate.mjs`) 是 main 的必需检查, 不过不准合; 格式与评审做法见 skill `.agents/skills/hx-aioa-ixd-review/SKILL.md`。
+- issue 冷读格式 (强制): 开或改 issue 前读 skill `.agents/skills/hx-aioa-issue/SKILL.md`; 正文按 `> 状态` `## 现状` `## 为什么要改` `## 方案` `## 不做` `## 验收` `## 关联` 写, 让没有上下文的人读完就能开工, 结论回写正文; CI `issue-lint` 检查, 不过打 `需补上下文` 标签。
 - 提交标题写 `type(scope): 描述`, 不超过 72 字, 细节放正文, 类型见 `.github/commit-convention.yml`; PR 标题同样, 合并按 squash。
 
 ## 4. 代码规范 (硬性)

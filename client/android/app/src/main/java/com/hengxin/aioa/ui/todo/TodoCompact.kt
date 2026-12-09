@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Chip
 import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.page
@@ -47,7 +48,7 @@ private const val ALL = "全部"
 @Composable
 fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit) {
     val c = Aioa.colors
-    val rows = spaces.allTodos() ?: return KitText("加载中...", c.textSecondary, 13)
+    val rows = spaces.allTodos() ?: return KitLoading(rows = 2)
     var area by rememberSaveable { mutableStateOf(ALL) }
     var closed by rememberSaveable { mutableStateOf(setOf<String>()) }
     var board by rememberSaveable { mutableStateOf(false) }

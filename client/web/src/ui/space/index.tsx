@@ -6,7 +6,7 @@ import { lazy, Suspense } from "react";
 import { useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
 import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
-import { EmptyState, PageHeader } from "../kit/Panes";
+import { PageHeader } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { NavIcon } from "../shell/NavIcon";
 import { PAGE_SEG, PluginPage } from "../pview/Slot";
@@ -14,6 +14,7 @@ import { SpaceBoard } from "./SpaceBoard";
 import { TODO_BOARD, TodoSpace } from "./TodoSpace";
 import { isPluginId } from "../../core/nav";
 import { PluginRoute } from "./PluginRoute";
+import { KitLoading, KitQuiet } from "../kit";
 
 const Market = lazy(() => import("../me/Plugins"));
 
@@ -31,9 +32,7 @@ export default function PluginsArea({ loc }: AreaProps) {
     if (space) return <SpaceBoard space={space} />;
     // #/plugins/<插件 id>/...: 跳转目标 (core/nav.ts) 按插件找页面或空间
     if (isPluginId(id)) return <PluginRoute plugin={id} rest={loc.path.slice(1)} list={list} ready={ready} />;
-    return (
-      <EmptyState>{ready ? "这个空间不存在或已被移除" : "加载中"}</EmptyState>
-    );
+    return ready ? <KitQuiet>这个空间不存在或已被移除</KitQuiet> : <KitLoading />;
   }
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
@@ -45,11 +44,7 @@ export default function PluginsArea({ loc }: AreaProps) {
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">空间</h3>
               {list.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {ready
-                    ? "还没有插件空间。装了带空间的插件, 或由 Agent 下发后会出现在这里和侧栏。"
-                    : "加载中"}
-                </p>
+                ready ? <KitQuiet>还没有插件空间。装了带空间的插件, 或由 Agent 下发后会出现在这里和侧栏。</KitQuiet> : <KitLoading />
               ) : (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {list.map((s) => (

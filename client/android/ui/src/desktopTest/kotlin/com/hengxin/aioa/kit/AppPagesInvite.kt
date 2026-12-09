@@ -20,7 +20,7 @@ fun ProjectInviteShot() = Box(Modifier.fillMaxSize()) {
     ProjectSettingsShot()
     Box(Modifier.fillMaxSize().background(MatColor.shade.copy(alpha = Liuli.DIALOG_SCRIM)))
     val text = projectInviteText("开发组", SHOT_INVITE)
-    Box(Modifier.align(Alignment.Center).padding(horizontal = 24.dp)) { ConfirmDialogPreview("项目邀请码", "$text\n\n12-08 15:20 前有效, 最多 50 人使用。码只显示这一次; 对方在 切换项目 → 右上钥匙 粘贴整段即可加入。", "复制", ConfirmTone.Default) }
+    Box(Modifier.align(Alignment.Center).padding(horizontal = 24.dp)) { KitConfirmPreview("项目邀请码", "$text\n\n12-08 15:20 前有效, 最多 50 人使用。码只显示这一次; 对方在 切换项目 → 右上钥匙 粘贴整段即可加入。", "复制", false) }
 }
 
 /** 同 App NewChatDialog: 一个名称输入 + "放进" 菜单行 (从域菜单进来预选该域)。 */

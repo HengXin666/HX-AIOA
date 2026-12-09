@@ -21,11 +21,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
 
@@ -78,8 +78,8 @@ fun GuideSheet(name: String, text: String, close: () -> Unit) {
             // 每段一张分组卡片: 标题行点开 / 收起, 正文可选中复制
             sections.forEachIndexed { i, s ->
                 val shown = i in open
-                ListGroup {
-                    HomeRow(s.title, end = { Text(if (shown) "收起" else "展开", c.accent, 12) }, onClick = { open = if (shown) open - i else open + i })
+                KitRowGroup {
+                    KitRow(s.title, end = { Text(if (shown) "收起" else "展开", c.accent, 12) }, onClick = { open = if (shown) open - i else open + i })
                     AnimatedVisibility(shown) {
                         SelectionContainer { Paragraph(s.body, c.text, BODY_SP, modifier = Modifier.padding(start = SHEET_PAD, end = SHEET_PAD, bottom = SHEET_PAD)) }
                     }

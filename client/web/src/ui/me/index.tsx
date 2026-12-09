@@ -3,10 +3,11 @@ import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { useLinkState, useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
-import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
+import { PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { KeyRound } from "lucide-react";
 import { PersonAvatar } from "../people/PersonAvatar";
+import { KitQuiet } from "../kit";
 
 // hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
 type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
@@ -90,7 +91,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
       </div>
     </div>
   ) : (
-    <EmptyState>选一项</EmptyState>
+    <KitQuiet>选一项</KitQuiet>
   );
   return <TwoPane layout={layout} showDetail={Boolean(loc.path[0])} list={list} detail={detail} listWidth={NAV_WIDTH} />;
 }

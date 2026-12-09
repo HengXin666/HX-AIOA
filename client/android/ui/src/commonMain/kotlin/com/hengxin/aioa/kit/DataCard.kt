@@ -89,7 +89,7 @@ fun DataCard(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(VALUE_SHARE), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when {
-                    loading -> Skeleton()
+                    loading -> KitLoading(rows = 1)
                     empty.isNotEmpty() -> Text(empty, c.textSecondary, 13, maxLines = 2)
                     else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BigNumber(value, unit, DATA_VALUE_SP, color = tone.color(), weight = FontWeight.Normal)

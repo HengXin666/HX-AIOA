@@ -33,11 +33,11 @@ import com.hengxin.aioa.kit.Island
 import com.hengxin.aioa.kit.IslandDock
 import com.hengxin.aioa.kit.IslandSpec
 import com.hengxin.aioa.kit.Liuli
-import com.hengxin.aioa.kit.LiuliSeg
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.LiuliWeight
 import com.hengxin.aioa.kit.MetaChevron
-import com.hengxin.aioa.kit.MetaGroup
-import com.hengxin.aioa.kit.MetaRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.StatTile
 import com.hengxin.aioa.kit.Text
@@ -87,7 +87,7 @@ private fun Swatch(label: String, modifier: Modifier) {
     Box(modifier.height(SWATCH_H), contentAlignment = Alignment.Center) { Text(label, Aioa.colors.text, AppleType.CAPTION1) }
 }
 
-/** LocalLiuli 下的 Kit 件: Card, HomeSection (ListGroup + HomeRow, 行间 Hairline), MetaGroup + MetaRow, StatTile, LiuliSeg。 */
+/** LocalLiuli 下的 Kit 件: Card, HomeSection (ListGroup + HomeRow, 行间 Hairline), KitRowGroup + KitRow, StatTile, KitSegment。 */
 @Composable
 private fun Parts() {
     val c = Aioa.colors
@@ -96,16 +96,16 @@ private fun Parts() {
         CardHeader("cpu", "Card", "liuliWash")
         Text("琉璃首页与岛弹层里的卡是薄涂, 圆角 10", c.textSecondary, AppleType.FOOTNOTE)
     }
-    LiuliSeg(listOf("全部", "运行中", "已完成"), seg, { it }, { seg = it })
+    KitSegment(listOf("全部", "运行中", "已完成"), seg, { it }, { seg = it })
     Column {
         HomeSection("HomeSection", action = "全部") {
             HomeRow("nas-01", "在线 · 18 天", "12:41", lead = { GlassGlyph("server", c.success) })
             HomeRow("备份", "6 小时前", "成功", divider = true, lead = { GlassGlyph("shield-check", c.warning) })
         }
     }
-    MetaGroup {
-        MetaRow("PR 审查 #231", "codex · 20:32 开始", value = "62%", status = "运行中", lead = { GlassGlyph("git-pull-request", c.accent) })
-        MetaRow("同步收件箱", "邮件 · 09:40", value = "32 封", lead = { GlassGlyph("inbox") }, end = { MetaChevron() })
+    KitRowGroup {
+        KitRow("PR 审查 #231", "codex · 20:32 开始", value = "62%", status = "运行中", lead = { GlassGlyph("git-pull-request", c.accent) })
+        KitRow("同步收件箱", "邮件 · 09:40", value = "32 封", lead = { GlassGlyph("inbox") }, end = { MetaChevron() })
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         StatTile("check", "14", "任务完成", Modifier.weight(1f), dot = c.success)
@@ -121,8 +121,8 @@ private fun Floating() {
     var open by remember { mutableStateOf<Island?>(null) }
     LiuliPhone(Modifier.fillMaxWidth().height(DOCK_PHONE_H)) { g ->
         Column(Modifier.fillMaxSize().glassBackdrop(g, CONTENT_LAYER).padding(top = 64.dp, start = 12.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetaGroup {
-                listOf("container" to "重建 gallery 镜像", "download" to "备份 nas-01", "tag" to "降价提醒").forEach { (ic, t) -> MetaRow(t, "nas-01", lead = { GlassGlyph(ic) }) }
+            KitRowGroup {
+                listOf("container" to "重建 gallery 镜像", "download" to "备份 nas-01", "tag" to "降价提醒").forEach { (ic, t) -> KitRow(t, "nas-01", lead = { GlassGlyph(ic) }) }
             }
         }
         Row(

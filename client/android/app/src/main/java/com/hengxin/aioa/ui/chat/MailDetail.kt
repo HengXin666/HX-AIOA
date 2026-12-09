@@ -36,7 +36,7 @@ import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.ListGroup
-import com.hengxin.aioa.kit.MetaGroup
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.PageBar
 import com.hengxin.aioa.kit.Paragraph
@@ -178,7 +178,7 @@ private fun ActionBar(m: MailItem, s: MailState, forward: (Boolean) -> Unit, del
     val c = Aioa.colors
     @Suppress("UNUSED_VARIABLE") val v = s.seen.version
     val unread = s.seen.unread(m)
-    MetaGroup(Modifier.padding(horizontal = MAIL_PAD.dp, vertical = 8.dp)) {
+    KitRowGroup(Modifier.padding(horizontal = MAIL_PAD.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             Action(if (unread) "mail-open" else "mail", if (unread) "标为已读" else "标为未读") { s.seen.set(listOf(m), unread) }
             Action("send", "转进群") { forward(false) }
