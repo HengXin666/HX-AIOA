@@ -1,7 +1,5 @@
 import type { OverviewItem, Priority, TaskSnapshot } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { AnimatePresence, m } from "motion/react";
 import { AlertTriangle, Bell, BellRing, BookOpen, CheckCheck, ChevronDown, ChevronRight, Copy, Mail, Radio, Sun, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -15,7 +13,7 @@ import { useAnswer } from "../agent/useAnswer";
 import { shortTime } from "../ChatList";
 import { EventSheet } from "./EventSheet";
 import { rowOf, type Row } from "./items";
-import { KitBlock, KitQuiet, tint, type Tone, TONE } from "../kit";
+import { KitBlock, KitQuiet, KitRow, KitRowGroup, tint, type Tone, TONE } from "../kit";
 
 // 三层 (对照安卓 OverviewPage.Layer): 点开看过或点 x 划掉的不再占位置, 新来的照常出现; 验证码可直接复制
 type LayerSpec = { title: string; hint: string; empty: string; icon: ReactNode; tone: Tone; shown: number };
@@ -118,7 +116,7 @@ function Rows({ rows, shown, empty }: { rows: Row[]; shown: number; empty: React
   const list = more ? rows : rows.slice(0, shown);
   return (
     <>
-      <ItemGroup size="default" highlight="slide" roving className="-mx-2">
+      <KitRowGroup empty={false}>
         <AnimatePresence initial={false}>
           {list.map((r) => (
             <m.div key={r.id} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24, height: 0 }} transition={{ type: "spring", stiffness: 380, damping: 34 }}>
@@ -126,7 +124,7 @@ function Rows({ rows, shown, empty }: { rows: Row[]; shown: number; empty: React
             </m.div>
           ))}
         </AnimatePresence>
-      </ItemGroup>
+      </KitRowGroup>
       {rows.length > shown && (
         <Button size="sm" variant="ghost" className="self-start text-muted-foreground" onClick={() => setMore(!more)}>
           <ChevronDown className={more ? "rotate-180 transition-transform" : "transition-transform"} />
@@ -142,44 +140,47 @@ function LayerRow({ r, onOpen }: { r: Row; onOpen: () => void }) {
   const color = TONE[r.tone];
   const copy = () => r.code && void kitCopy(r.code, `已复制验证码 ${r.code}`);
   return (
-    <Item className="items-start">
-      <ItemMedia variant="icon" className="mt-0.5 rounded-lg [&_svg]:size-4" style={{ background: tint(color), color }}>
-        {KIND_ICON[r.kind]}
-      </ItemMedia>
-      <ItemContent>
-        <ItemTitle>
-          <ItemTrigger
-            onClick={() => {
-              seen.mark(r.ids);
-              onOpen();
-            }}
-          >
-            {r.title}
-          </ItemTrigger>
-          {r.count > 1 && <Badge variant="secondary">同类 {r.count} 条</Badge>}
-        </ItemTitle>
-        {r.code ? (
-          <span className="flex items-baseline gap-2">
-            <span className={`font-mono text-lg font-semibold tracking-[0.2em] ${r.codeExpired ? "text-muted-foreground line-through" : "text-foreground"}`}>{r.code}</span>
-            {r.codeNote && <span className={`text-xs ${r.codeExpired ? "text-muted-foreground" : "text-warning"}`}>{r.codeNote}</span>}
-          </span>
-        ) : (
-          r.summary && <ItemDescription lines={2}>{r.summary}</ItemDescription>
-        )}
-        <span className="text-xs text-muted-foreground">
-          {r.source} · {shortTime(r.ts)}
+    <KitRow
+      title={r.title}
+      media={
+        <span className="flex size-8 items-center justify-center rounded-lg [&_svg]:size-4" style={{ background: tint(color), color }}>
+          {KIND_ICON[r.kind]}
         </span>
-      </ItemContent>
-      <ItemActions reveal="hover">
-        {r.code && !r.codeExpired && (
-          <Button size="icon-xs" variant="ghost" aria-label="复制验证码" onClick={copy}>
-            <Copy />
+      }
+      badges={r.count > 1 ? [{ text: `同类 ${r.count} 条` }] : undefined}
+      lines={3}
+      sub={
+        <>
+          {r.code ? (
+            <span className="flex items-baseline gap-2">
+              <span className={`font-mono text-lg font-semibold tracking-[0.2em] ${r.codeExpired ? "text-muted-foreground line-through" : "text-foreground"}`}>{r.code}</span>
+              {r.codeNote && <span className={`text-xs ${r.codeExpired ? "text-muted-foreground" : "text-warning"}`}>{r.codeNote}</span>}
+            </span>
+          ) : (
+            r.summary && <span className="block">{r.summary}</span>
+          )}
+          <span className="block">
+            {r.source} · {shortTime(r.ts)}
+          </span>
+        </>
+      }
+      onOpen={() => {
+        seen.mark(r.ids);
+        onOpen();
+      }}
+      reveal="hover"
+      actions={
+        <>
+          {r.code && !r.codeExpired && (
+            <Button size="icon-xs" variant="ghost" aria-label="复制验证码" onClick={copy}>
+              <Copy />
+            </Button>
+          )}
+          <Button size="icon-xs" variant="ghost" aria-label="划掉" onClick={() => seen.mark(r.ids)}>
+            <X />
           </Button>
-        )}
-        <Button size="icon-xs" variant="ghost" aria-label="划掉" onClick={() => seen.mark(r.ids)}>
-          <X />
-        </Button>
-      </ItemActions>
-    </Item>
+        </>
+      }
+    />
   );
 }

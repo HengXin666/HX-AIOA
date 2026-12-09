@@ -1,13 +1,11 @@
 import { PROMPT_GROUPS, type PromptItem, type PromptStale } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle } from "@hx/ui/ui/item";
 import { ArrowLeft, FolderGit2, Workflow } from "lucide-react";
 import type { ReactNode } from "react";
 import { kitToast } from "../kit/feedback";
 import { link, useLoc } from "../../app/router";
 import { prompts, usePrompts } from "../../core/prompts";
-import { KitBlock, KitLoading, KitNotice, KitQuiet, KitTree, type KitTreeGroup } from "../kit";
+import { KitBlock, KitLoading, KitNotice, KitQuiet, KitRow, KitRowGroup, KitTree, type KitTreeGroup } from "../kit";
 import { errText } from "./parts";
 import { PromptEditor } from "./PromptEditor";
 import { fullSel, PromptFull } from "./PromptFull";
@@ -107,21 +105,15 @@ function Frame({ items, sel, children }: { items: PromptItem[]; sel: string; chi
 
 function NavRow({ href, title, active, mark, sub }: { href: string; title: string; active: boolean; mark?: string; sub?: string }) {
   return (
-    <Item asChild size="sm" active={active}>
-      <a href={href}>
-        <ItemContent>
-          <ItemTitle>{title}</ItemTitle>
-          {sub && <ItemDescription className="font-mono text-xs">{sub}</ItemDescription>}
-        </ItemContent>
-        {mark && (
-          <ItemMeta>
-            <Badge variant="outline" dot={mark === TXT_CHANGED ? "warning" : "muted"}>
-              {mark}
-            </Badge>
-          </ItemMeta>
-        )}
-      </a>
-    </Item>
+    <KitRow
+      size="sm"
+      title={title}
+      href={href}
+      active={active}
+      sub={sub && <span className="font-mono">{sub}</span>}
+      lines={1}
+      badges={mark ? [{ text: mark, tone: mark === TXT_CHANGED ? "warning" : "muted" }] : undefined}
+    />
   );
 }
 
@@ -134,12 +126,12 @@ function PromptNav({ items, sel }: { items: PromptItem[]; sel?: string }) {
       summary: [{ label: "共", value: list.length }],
       badges: changedBadge(list.filter((i) => i.override).length),
       rows: (
-        <ItemGroup>
+        <KitRowGroup inset={false} empty={false}>
           {list.map((i) => (
             <NavRow key={i.def.id} href={link("me", "prompts", i.def.id)} title={i.def.title} active={i.def.id === sel} mark={i.override ? TXT_CHANGED : undefined} />
           ))}
           {gi === 0 && <NavRow href={link("me", "prompts", FULL_SEG)} title="拼好的全文" active={sel === FULL_SEG} />}
-        </ItemGroup>
+        </KitRowGroup>
       ),
     };
   });
@@ -157,11 +149,11 @@ function RepoNav({ sel, wide }: { sel: string; wide?: boolean }) {
       summary: [{ label: "共", value: list.length }],
       open: wide || list.some((f) => at(f.path)),
       rows: (
-        <ItemGroup>
+        <KitRowGroup inset={false} empty={false}>
           {list.map((f) => (
             <NavRow key={f.path} href={link("me", "prompts", REPO_SEG, ...f.path.split("/"))} title={repoName(f)} sub={wide ? f.path : undefined} mark={wide ? REPO_HOW : undefined} active={at(f.path)} />
           ))}
-        </ItemGroup>
+        </KitRowGroup>
       ),
     };
   });
