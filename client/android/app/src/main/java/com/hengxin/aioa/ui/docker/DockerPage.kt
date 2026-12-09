@@ -1,7 +1,7 @@
 package com.hengxin.aioa.ui.docker
 
+import com.hengxin.aioa.kit.KitChips
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.CardState
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -102,9 +100,7 @@ fun DockerPage(hub: TermHub, hosts: List<HostCard>, ticketFor: (String) -> Strin
             HxButton(icon = "refresh-cw", onClick = { scope.launch { load() } }, variant = HxButtonVariant.Ghost, size = HxButtonSize.IconSm, enabled = live)
         }) {
             if (usable.size > 1) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    usable.forEach { h -> Chip(h.hostname ?: h.subject, h.subject == subject) { subject = h.subject } }
-                }
+                KitChips(usable, { it.subject == subject }, { it.hostname ?: it.subject }, { subject = it.subject }, Modifier.fillMaxWidth())
             }
             Gate(host, old, conn, ::connect) {
                 val state = when {

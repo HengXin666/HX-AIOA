@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.page
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -37,7 +38,6 @@ import com.hengxin.aioa.kit.KitPickOptions
 import com.hengxin.aioa.kit.rememberKitImagePicker
 import com.hengxin.aioa.kit.liuliDefaultWallpaper
 import androidx.compose.runtime.remember
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Group
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.SquircleShape
@@ -144,8 +144,8 @@ fun WallpaperSection(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit
             }
         }
         if (prefs.wallpaper != Wallpapers.NONE) {
-            Group("压暗") { DIM_STEPS.forEach { d -> Chip("$d%", prefs.wallDim == d) { setPrefs(prefs.copy(wallDim = d)) } } }
-            Group("模糊") { BLUR_STEPS.forEach { (label, r) -> Chip(label, prefs.wallBlur == r) { setPrefs(prefs.copy(wallBlur = r)) } } }
+            Group("压暗") { KitSegment(DIM_STEPS, prefs.wallDim, { "$it%" }, { setPrefs(prefs.copy(wallDim = it)) }) }
+            Group("模糊") { KitSegment(BLUR_STEPS, BLUR_STEPS.firstOrNull { it.second == prefs.wallBlur }, { it.first }, { setPrefs(prefs.copy(wallBlur = it.second)) }) }
         }
     }
 }

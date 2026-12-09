@@ -79,18 +79,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       <div className="flex flex-1 flex-col gap-5" data-agent-connect={step}>
         {step === "pick" && (
           <>
-            <div className="flex flex-col gap-3" role="radiogroup" aria-label="Agent 类型">
-              {FAMILIES.map((f) => {
-                const Icon = ICON[f];
-                const on = family === f;
-                return (
-                  <Button key={f} role="radio" aria-checked={on} variant={on ? "secondary" : "outline"} className={`h-14 justify-start gap-3 text-base ${on ? "ring-2 ring-primary" : ""}`} onClick={() => setFamily(f)} data-family={f}>
-                    <Icon className="size-5" />
-                    {AGENT_FAMILY_LABEL[f]}
-                  </Button>
-                );
-              })}
-            </div>
+            <KitSegment label="Agent 类型" fill value={family} onChange={setFamily} options={FAMILIES.map((f) => { const Icon = ICON[f]; return { value: f, label: AGENT_FAMILY_LABEL[f], icon: <Icon /> }; })} />
             <div className="mt-auto flex justify-end">
               <Button onClick={() => setStep("line")} data-connect-next="">
                 确定
