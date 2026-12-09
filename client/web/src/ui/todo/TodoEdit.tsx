@@ -1,7 +1,6 @@
 import { Label } from "@hx/ui/ui/label";
 import type { TodoPriority, TodoState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
@@ -11,7 +10,7 @@ import { useState } from "react";
 import { chats, titleOf } from "../../core/chats";
 import { storeOf, type TodoDraft } from "../../core/todos";
 import { DEFAULT_REMIND, EVERY_UNITS, localTz, PRIO_LABEL, PRIOS, REMIND_OPTIONS, remindText, STATE_LABEL, STATES } from "./model";
-import { KitChips, KitSegment } from "../kit";
+import { KitChips, KitSegment, KitOverlay } from "../kit";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 // <input type="datetime-local"> 用本地时间字符串
@@ -54,103 +53,99 @@ export function TodoEdit({ draft, fresh, areas, onClose }: { draft: TodoDraft; f
   const group = chats.meta(d.channel);
   const parent = d.parent ? storeOf(d).find(d.channel, d.parent) : undefined;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{fresh ? (parent ? "新建子项" : "新建待办") : "编辑待办"}</DialogTitle>
-          <DialogDescription>
-            在 {group ? titleOf(group) : d.channel}
-            {parent ? `, ${parent.title} 下面` : ""}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-          <Field label="标题">
-            <Input autoFocus value={d.title} onChange={(e) => set("title", e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && d.title.trim() && save()} />
-          </Field>
-          <Field label="说明">
-            <Textarea rows={3} value={d.note ?? ""} onChange={(e) => set("note", e.target.value)} />
-          </Field>
-          <Field label="状态">
-            <KitSegment label="状态" value={d.state === "dropped" ? "done" : d.state} onChange={(v) => set("state", v)} options={STATES.map((s) => ({ value: s, label: STATE_LABEL[s] }))} />
-          </Field>
-          <Field label="优先级">
-            <KitSegment label="优先级" value={String(d.prio)} onChange={(v) => set("prio", Number(v) as TodoPriority)} options={PRIOS.map((p) => ({ value: String(p), label: PRIO_LABEL[p] }))} />
-          </Field>
-          <Field label="分区">
-            <div className="flex flex-wrap gap-1">
-              <KitChips label="分区" all="不分区" value={d.area && areas.includes(d.area) ? d.area : null} onChange={(v) => set("area", v ?? undefined)} options={areas.map((a) => ({ value: a, label: a }))} />
-              <Input size="sm" className="w-28" placeholder="自定义" value={d.area && !areas.includes(d.area) ? d.area : ""} onChange={(e) => set("area", e.target.value || undefined)} />
-            </div>
-          </Field>
-          <Field label="截止">
-            <div className="flex flex-wrap items-center gap-1">
-              {QUICK.map(([k, label]) => (
-                <Button key={k} size="xs" variant="ghost" onClick={() => setDue(quickDue(k))}>
-                  {label}
+    <KitOverlay
+      open
+      onClose={onClose}
+      title={fresh ? (parent ? "新建子项" : "新建待办") : "编辑待办"}
+      description={<>在 {group ? titleOf(group) : d.channel} {parent ? `, ${parent.title} 下面` : ""}</>}
+    >
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+        <Field label="标题">
+          <Input autoFocus value={d.title} onChange={(e) => set("title", e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && d.title.trim() && save()} />
+        </Field>
+        <Field label="说明">
+          <Textarea rows={3} value={d.note ?? ""} onChange={(e) => set("note", e.target.value)} />
+        </Field>
+        <Field label="状态">
+          <KitSegment label="状态" value={d.state === "dropped" ? "done" : d.state} onChange={(v) => set("state", v)} options={STATES.map((s) => ({ value: s, label: STATE_LABEL[s] }))} />
+        </Field>
+        <Field label="优先级">
+          <KitSegment label="优先级" value={String(d.prio)} onChange={(v) => set("prio", Number(v) as TodoPriority)} options={PRIOS.map((p) => ({ value: String(p), label: PRIO_LABEL[p] }))} />
+        </Field>
+        <Field label="分区">
+          <div className="flex flex-wrap gap-1">
+            <KitChips label="分区" all="不分区" value={d.area && areas.includes(d.area) ? d.area : null} onChange={(v) => set("area", v ?? undefined)} options={areas.map((a) => ({ value: a, label: a }))} />
+            <Input size="sm" className="w-28" placeholder="自定义" value={d.area && !areas.includes(d.area) ? d.area : ""} onChange={(e) => set("area", e.target.value || undefined)} />
+          </div>
+        </Field>
+        <Field label="截止">
+          <div className="flex flex-wrap items-center gap-1">
+            {QUICK.map(([k, label]) => (
+              <Button key={k} size="xs" variant="ghost" onClick={() => setDue(quickDue(k))}>
+                {label}
+              </Button>
+            ))}
+            <Input type="datetime-local" size="sm" className="w-52" value={toLocal(d.due)} onChange={(e) => setDue(e.target.value ? new Date(e.target.value).getTime() : undefined)} />
+            {d.due !== undefined && (
+              <Button size="icon-xs" variant="ghost" aria-label="去掉截止" onClick={() => setDue(undefined)}>
+                <X />
+              </Button>
+            )}
+          </div>
+        </Field>
+        {d.due !== undefined && (
+          <>
+            <Field label="提醒" description="到点在群里发一条提醒, 浏览器开了通知也会弹">
+              <KitSegment label="提醒" value={d.remind === undefined ? "off" : String(d.remind)} onChange={(v) => set("remind", v === "off" ? undefined : Number(v))} options={[{ value: "off", label: "不提醒" }, ...REMIND_OPTIONS.map((m) => ({ value: String(m), label: remindText(m).replace("提醒", "") }))]} />
+            </Field>
+            {d.remind !== undefined && (
+              <Label className="flex items-center justify-between text-sm text-foreground">
+                手机响铃 (安卓上按闹钟响)
+                <Switch size="sm" checked={Boolean(d.alarm)} onCheckedChange={(v) => set("alarm", v || undefined)} />
+              </Label>
+            )}
+            <Field label="周期" description="完成后自动排到下一期">
+              <div className="flex flex-wrap items-center gap-1">
+                <Button size="xs" variant={d.every ? "ghost" : "secondary"} onClick={() => set("every", undefined)}>
+                  不重复
                 </Button>
-              ))}
-              <Input type="datetime-local" size="sm" className="w-52" value={toLocal(d.due)} onChange={(e) => setDue(e.target.value ? new Date(e.target.value).getTime() : undefined)} />
-              {d.due !== undefined && (
-                <Button size="icon-xs" variant="ghost" aria-label="去掉截止" onClick={() => setDue(undefined)}>
-                  <X />
-                </Button>
-              )}
-            </div>
-          </Field>
-          {d.due !== undefined && (
-            <>
-              <Field label="提醒" description="到点在群里发一条提醒, 浏览器开了通知也会弹">
-                <KitSegment label="提醒" value={d.remind === undefined ? "off" : String(d.remind)} onChange={(v) => set("remind", v === "off" ? undefined : Number(v))} options={[{ value: "off", label: "不提醒" }, ...REMIND_OPTIONS.map((m) => ({ value: String(m), label: remindText(m).replace("提醒", "") }))]} />
-              </Field>
-              {d.remind !== undefined && (
-                <Label className="flex items-center justify-between text-sm text-foreground">
-                  手机响铃 (安卓上按闹钟响)
-                  <Switch size="sm" checked={Boolean(d.alarm)} onCheckedChange={(v) => set("alarm", v || undefined)} />
-                </Label>
-              )}
-              <Field label="周期" description="完成后自动排到下一期">
-                <div className="flex flex-wrap items-center gap-1">
-                  <Button size="xs" variant={d.every ? "ghost" : "secondary"} onClick={() => set("every", undefined)}>
-                    不重复
-                  </Button>
-                  <span className="text-sm text-muted-foreground">每</span>
-                  <Input
-                    type="number"
-                    size="sm"
-                    min={1}
-                    max={MAX_EVERY}
-                    className="w-16"
-                    value={d.every?.n ?? ""}
-                    placeholder="1"
-                    onChange={(e) => {
-                      const n = Math.min(MAX_EVERY, Math.max(1, Number(e.target.value) || 1));
-                      set("every", { unit: d.every?.unit ?? "day", n, tz: localTz() });
-                    }}
-                  />
-                  <KitSegment
-                    label="周期单位"
-                    value={d.every?.unit ?? null}
-                    options={EVERY_UNITS.map(([u, label]) => ({ value: u, label }))}
-                    onChange={(u) => set("every", { unit: u, n: d.every?.n ?? 1, tz: localTz(), ...(d.every?.day && (u === "month" || u === "year") ? { day: d.every.day } : {}) })}
-                  />
-                </div>
-              </Field>
-            </>
-          )}
-          <Label className="flex items-center justify-between text-sm text-foreground">
-            重点 (上总览)
-            <Switch size="sm" checked={Boolean(d.star)} onCheckedChange={(v) => set("star", v || undefined)} />
-          </Label>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            取消
-          </Button>
-          <Button className="ml-auto" disabled={!d.title.trim()} onClick={save}>
-            保存
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+                <span className="text-sm text-muted-foreground">每</span>
+                <Input
+                  type="number"
+                  size="sm"
+                  min={1}
+                  max={MAX_EVERY}
+                  className="w-16"
+                  value={d.every?.n ?? ""}
+                  placeholder="1"
+                  onChange={(e) => {
+                    const n = Math.min(MAX_EVERY, Math.max(1, Number(e.target.value) || 1));
+                    set("every", { unit: d.every?.unit ?? "day", n, tz: localTz() });
+                  }}
+                />
+                <KitSegment
+                  label="周期单位"
+                  value={d.every?.unit ?? null}
+                  options={EVERY_UNITS.map(([u, label]) => ({ value: u, label }))}
+                  onChange={(u) => set("every", { unit: u, n: d.every?.n ?? 1, tz: localTz(), ...(d.every?.day && (u === "month" || u === "year") ? { day: d.every.day } : {}) })}
+                />
+              </div>
+            </Field>
+          </>
+        )}
+        <Label className="flex items-center justify-between text-sm text-foreground">
+          重点 (上总览)
+          <Switch size="sm" checked={Boolean(d.star)} onCheckedChange={(v) => set("star", v || undefined)} />
+        </Label>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" onClick={onClose}>
+          取消
+        </Button>
+        <Button className="ml-auto" disabled={!d.title.trim()} onClick={save}>
+          保存
+        </Button>
+      </div>
+    </KitOverlay>
   );
 }

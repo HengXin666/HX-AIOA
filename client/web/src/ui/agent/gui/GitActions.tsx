@@ -1,7 +1,6 @@
 import type { AgGitBranches, AgGitCommitResult, AgGitPr, AgGitPrInfo, AgGitPrResult, AgGitPushResult, AgGitStatus } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -12,7 +11,7 @@ import { GIT_NET_TIMEOUT_MS, TXT_NEED_GIT_WRITE, TXT_NO_REMOTE } from "../../../
 import { prDraft } from "../../../agentgui/changes";
 import { useConn } from "../../../agentgui/hooks";
 import { useGui } from "./ctx";
-import { KitLoading } from "../../kit";
+import { KitLoading, KitOverlay } from "../../kit";
 
 type Props = { host: string; sid: string; branch?: string; adds?: number; dels?: number; narrow: boolean; terminal: boolean; onTerminal: () => void };
 type Dlg = null | "commit" | "pr" | "branch";
@@ -214,31 +213,32 @@ function CommitDialog({ files, canPush, onClose, onCommit }: { files: number; ca
   const [then, setThen] = useState<"" | "push" | "pr">("");
   const s = useSubmit(() => onCommit(msg.trim(), then), onClose);
   return (
-    <Dialog open onOpenChange={(o) => !o && !s.busy && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>提交</DialogTitle>
-          <DialogDescription>全部 {files} 个改动 (含未跟踪文件) 一起提交。</DialogDescription>
-        </DialogHeader>
-        <Textarea autoFocus value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="提交说明" aria-label="提交说明" rows={4} onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === "Enter" && msg.trim() && s.go()} />
-        <div className="flex flex-col gap-2 text-sm">
-          {(["push", "pr"] as const).map((k) => (
-            <label key={k} className="flex items-center gap-2">
-              <Checkbox checked={then === k} disabled={!canPush} onCheckedChange={(v) => setThen(v ? k : "")} />
-              {k === "push" ? "提交后推送" : "提交后推送并创建 PR"}
-            </label>
-          ))}
-        </div>
-        <DialogFooter>
+    <KitOverlay
+      open
+      onClose={() => !s.busy && onClose()}
+      title="提交"
+      description={<>全部 {files} 个改动 (含未跟踪文件) 一起提交。</>}
+      footer={
+        <>
           <Button variant="ghost" onClick={onClose} disabled={s.busy}>
             取消
           </Button>
           <Button onClick={s.go} disabled={s.busy || !msg.trim()}>
             {s.busy ? "提交中" : then === "push" ? "提交并推送" : then === "pr" ? "提交, 推送并建 PR" : "提交"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Textarea autoFocus value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="提交说明" aria-label="提交说明" rows={4} onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === "Enter" && msg.trim() && s.go()} />
+      <div className="flex flex-col gap-2 text-sm">
+        {(["push", "pr"] as const).map((k) => (
+          <label key={k} className="flex items-center gap-2">
+            <Checkbox checked={then === k} disabled={!canPush} onCheckedChange={(v) => setThen(v ? k : "")} />
+            {k === "push" ? "提交后推送" : "提交后推送并创建 PR"}
+          </label>
+        ))}
+      </div>
+    </KitOverlay>
   );
 }
 
@@ -252,33 +252,32 @@ function PrDialog({ info, title: sessionTitle, onClose, onCreate }: { info: AgGi
   const s = useSubmit(() => onCreate({ title: title.trim(), body, base: base.trim(), draft }), onClose);
   const n = info?.commits.length ?? 0;
   return (
-    <Dialog open onOpenChange={(o) => !o && !s.busy && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>创建 PR</DialogTitle>
-          <DialogDescription>
-            {info ? `从 ${info.branch} 合到 ${base || "默认分支"}, ${n ? `共 ${n} 个提交` : "还没有新提交"}。` : ""}用主机上的 gh 创建; 标题留空就按提交自动填, 没推送的会先推送。
-          </DialogDescription>
-        </DialogHeader>
-        <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="标题 (可留空)" aria-label="PR 标题" />
-        <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="说明 (可留空)" aria-label="PR 说明" rows={6} disabled={!title.trim()} />
-        <div className="flex items-center gap-3 text-sm">
-          <Input value={base} onChange={(e) => setBase(e.target.value)} placeholder="基分支 (留空用仓库默认)" aria-label="基分支" className="h-8 flex-1" />
-          <label className="flex shrink-0 items-center gap-2">
-            <Checkbox checked={draft} onCheckedChange={(v) => setDraft(Boolean(v))} />
-            草稿
-          </label>
-        </div>
-        <DialogFooter>
+    <KitOverlay
+      open
+      onClose={() => !s.busy && onClose()}
+      title="创建 PR"
+      description={<>{info ? `从 ${info.branch} 合到 ${base || "默认分支"}, ${n ? `共 ${n} 个提交` : "还没有新提交"}。` : ""}用主机上的 gh 创建; 标题留空就按提交自动填, 没推送的会先推送。</>}
+      footer={
+        <>
           <Button variant="ghost" onClick={onClose} disabled={s.busy}>
             取消
           </Button>
           <Button onClick={s.go} disabled={s.busy}>
             {s.busy ? "创建中" : draft ? "创建草稿 PR" : "创建 PR"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="标题 (可留空)" aria-label="PR 标题" />
+      <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="说明 (可留空)" aria-label="PR 说明" rows={6} disabled={!title.trim()} />
+      <div className="flex items-center gap-3 text-sm">
+        <Input value={base} onChange={(e) => setBase(e.target.value)} placeholder="基分支 (留空用仓库默认)" aria-label="基分支" className="h-8 flex-1" />
+        <label className="flex shrink-0 items-center gap-2">
+          <Checkbox checked={draft} onCheckedChange={(v) => setDraft(Boolean(v))} />
+          草稿
+        </label>
+      </div>
+    </KitOverlay>
   );
 }
 
@@ -286,22 +285,23 @@ function BranchDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (n
   const [name, setName] = useState("");
   const s = useSubmit(() => onCreate(name.trim()), onClose);
   return (
-    <Dialog open onOpenChange={(o) => !o && !s.busy && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>新建分支</DialogTitle>
-          <DialogDescription>从当前提交新建并切过去, 未提交的改动跟着带过去。</DialogDescription>
-        </DialogHeader>
-        <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && name.trim() && s.go()} placeholder="分支名, 如 feat/tree" aria-label="分支名" />
-        <DialogFooter>
+    <KitOverlay
+      open
+      onClose={() => !s.busy && onClose()}
+      title="新建分支"
+      description="从当前提交新建并切过去, 未提交的改动跟着带过去。"
+      footer={
+        <>
           <Button variant="ghost" onClick={onClose} disabled={s.busy}>
             取消
           </Button>
           <Button onClick={s.go} disabled={s.busy || !name.trim()}>
             {s.busy ? "创建中" : "新建并切换"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && name.trim() && s.go()} placeholder="分支名, 如 feat/tree" aria-label="分支名" />
+    </KitOverlay>
   );
 }

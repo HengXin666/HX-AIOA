@@ -1,6 +1,5 @@
 import type { CtxFilter, CtxGrant } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -9,7 +8,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { kitToast } from "../../kit/feedback";
 import { chats } from "../../../core/chats";
 import { ctx, useCtxFilters } from "../../../core/ctx";
-import { KitBlock, KitRow, KitRowGroup, KitLoading, KitConfirm } from "../../kit";
+import { KitBlock, KitRow, KitRowGroup, KitLoading, KitConfirm, KitOverlay } from "../../kit";
 import { errText } from "../parts";
 import { useNameOf } from "./CtxMention";
 import { CtxPreview } from "./CtxPreview";
@@ -47,38 +46,40 @@ function FilterEdit({ filter, onClose }: { filter: CtxFilterDraft | null; onClos
     }
   };
   return (
-    <Dialog open={filter !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>{d.name.trim() || "新过滤器"}</DialogTitle>
-          <DialogDescription>规则按顺序执行: 丢弃与屏蔽命中即停, 打码与换名字可以叠加。引用摘要, 合并转发, 搜索与触发包都过同一遍。</DialogDescription>
-        </DialogHeader>
-        <div className="grid max-h-[65vh] min-h-0 grid-cols-2 gap-4">
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
-            <Field label="名称">
-              <Input value={d.name} placeholder="如 不给外人看的" onChange={(e) => setD((x) => ({ ...x, name: e.target.value }))} />
-            </Field>
-            {d.rules.map((r, i) => (
-              <CtxRuleEdit key={i} rule={r} index={i} onChange={(nr) => setRule(i, nr)} onRemove={() => setRule(i, null)} />
-            ))}
-            <Button variant="outline" size="sm" className="self-start" onClick={() => setD((x) => ({ ...x, rules: [...x.rules, NEW_RULE] }))}>
-              <Plus />
-              加一条规则
-            </Button>
-          </div>
-          <CtxPreview filter={readyFilter(d)} />
-        </div>
-        {err && <p className="text-xs text-destructive">{err}</p>}
-        <DialogFooter>
+    <KitOverlay
+      open={filter !== null}
+      onClose={onClose}
+      title={d.name.trim() || "新过滤器"}
+      description="规则按顺序执行: 丢弃与屏蔽命中即停, 打码与换名字可以叠加。引用摘要, 合并转发, 搜索与触发包都过同一遍。"
+      size="lg"
+      footer={
+        <>
           <Button variant="ghost" onClick={onClose}>
             取消
           </Button>
           <Button disabled={busy || !!unready} onClick={() => void save()}>
             保存
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="grid max-h-[65vh] min-h-0 grid-cols-2 gap-4">
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto pr-1">
+          <Field label="名称">
+            <Input value={d.name} placeholder="如 不给外人看的" onChange={(e) => setD((x) => ({ ...x, name: e.target.value }))} />
+          </Field>
+          {d.rules.map((r, i) => (
+            <CtxRuleEdit key={i} rule={r} index={i} onChange={(nr) => setRule(i, nr)} onRemove={() => setRule(i, null)} />
+          ))}
+          <Button variant="outline" size="sm" className="self-start" onClick={() => setD((x) => ({ ...x, rules: [...x.rules, NEW_RULE] }))}>
+            <Plus />
+            加一条规则
+          </Button>
+        </div>
+        <CtxPreview filter={readyFilter(d)} />
+      </div>
+      {err && <p className="text-xs text-destructive">{err}</p>}
+    </KitOverlay>
   );
 }
 

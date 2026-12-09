@@ -117,7 +117,7 @@ export function ChatList({ active }: { active: string | null }) {
       </header>
       {fav && (
         <Suspense fallback={null}>
-          <Favorites side="right" onClose={() => setFav(false)} />
+          <Favorites onClose={() => setFav(false)} />
         </Suspense>
       )}
       <div className="px-3 pb-2">

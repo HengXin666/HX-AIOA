@@ -1,7 +1,6 @@
 import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { Bot, Plus, RefreshCw, Settings2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { caEvents } from "./liveSync";
@@ -14,7 +13,7 @@ import { PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 import { AccountInfo } from "./AccountInfo";
 import { type AccountActions, AccountList, type Live, RunList, sidebarOrder } from "./AccountList";
-import { KitNameDialog } from "../kit";
+import { KitNameDialog, KitOverlay } from "../kit";
 import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
 import { useGated } from "./gate";
@@ -326,14 +325,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       <div className="flex min-h-0 flex-1">{body}</div>
       {manage && <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />}
       {!wide && (
-        <Sheet open={info && Boolean(account)} onOpenChange={setInfo}>
-          <SheetContent side="right" className="w-[min(22rem,90vw)] p-0">
-            <SheetHeader className="px-4 pt-4">
-              <SheetTitle>账号信息</SheetTitle>
-            </SheetHeader>
-            {infoPane}
-          </SheetContent>
-        </Sheet>
+        <KitOverlay open={info && Boolean(account)} onClose={() => setInfo(false)} kind="drawer" size="sm" title="账号信息" bodyClass="-mx-4">
+          {infoPane}
+        </KitOverlay>
       )}
       <KitNameDialog open={ask?.kind === "group"} title="新建分组" maxLength={CA_LABEL_MAX} onSubmit={(v) => write(ca.caAddGroup(gw, v))} onClose={() => setAsk(null)} />
       {ask?.kind === "drop" && (

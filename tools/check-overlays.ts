@@ -9,7 +9,6 @@ const ANDROID_SCOPE = "client/android/app/src";
 export const OVERLAY_FILES = ["client/web/src/ui/kit/overlay.tsx", "client/web/src/ui/kit/image-viewer.tsx"];
 // 迁移中 #535: 迁到 KitOverlay 后删掉对应行; 只许删行或调小, 新文件不收
 export const LEGACY: Record<string, number> = {
-  "client/android/app/src/main/java/com/hengxin/aioa/ui/agents/AgentAccessUi.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Bundle.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/HtmlCard.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/MailPeek.kt": 1,
@@ -22,38 +21,8 @@ export const LEGACY: Record<string, number> = {
   "client/android/app/src/main/java/com/hengxin/aioa/ui/settings/PluginShowcase.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/term/TerminalDialog.kt": 1,
   "client/android/app/src/main/java/com/hengxin/aioa/ui/todo/TodoCompact.kt": 1,
-  "client/web/src/ui/agent/gui/DirPicker.tsx": 1,
   "client/web/src/ui/agent/gui/FileFinder.tsx": 1,
-  "client/web/src/ui/agent/gui/GitActions.tsx": 1,
-  "client/web/src/ui/agent/gui/issue/IssuesPage.tsx": 1,
-  "client/web/src/ui/agent/gui/ScriptEditor.tsx": 1,
-  "client/web/src/ui/agent/gui/settings/ClientGuide.tsx": 1,
-  "client/web/src/ui/chat/AgentPage.tsx": 1,
-  "client/web/src/ui/chat/Favorites.tsx": 1,
-  "client/web/src/ui/chat-list/dialogs.tsx": 1,
-  "client/web/src/ui/chat/SenderEdit.tsx": 1,
-  "client/web/src/ui/cloudagent/CloudAgentSpace.tsx": 1,
-  "client/web/src/ui/cloudagent/Gateways.tsx": 1,
-  "client/web/src/ui/drive/DriveDialogs.tsx": 1,
-  "client/web/src/ui/drive/DriveGrants.tsx": 1,
-  "client/web/src/ui/drive/Preview.tsx": 1,
-  "client/web/src/ui/Inspector.tsx": 1,
-  "client/web/src/ui/me/ctx/CtxFilters.tsx": 1,
-  "client/web/src/ui/me/ctx/CtxMention.tsx": 1,
-  "client/web/src/ui/me/plugins/AddSource.tsx": 1,
-  "client/web/src/ui/me/plugins/Showcase.tsx": 1,
-  "client/web/src/ui/MessageParts.tsx": 1,
-  "client/web/src/ui/overview/EventSheet.tsx": 1,
-  "client/web/src/ui/overview/gh/Picker.tsx": 1,
-  "client/web/src/ui/project/MoveChats.tsx": 1,
-  "client/web/src/ui/project/NewProject.tsx": 1,
-  "client/web/src/ui/resources/ProbeDialogs.tsx": 1,
-  "client/web/src/ui/share/ShareSheet.tsx": 1,
-  "client/web/src/ui/shell/IconPicker.tsx": 1,
   "client/web/src/ui/term/TermPage.tsx": 1,
-  "client/web/src/ui/todo/TodoEdit.tsx": 1,
-  "client/web/src/ui/todo/TodoSheet.tsx": 1,
-
 };
 
 type Rule = [RegExp, string];

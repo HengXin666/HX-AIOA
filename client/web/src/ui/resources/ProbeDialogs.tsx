@@ -1,6 +1,5 @@
 import type { HostCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
@@ -11,6 +10,7 @@ import { TXT_SCOPE_DENIED } from "../../agentgui/constants";
 import type { AgentDenied } from "../../agentgui/types";
 import { useResources } from "../../app/hooks";
 import { addProbeScope, createProbe, installCommand, installCommandWin, SCOPE_AGENT } from "../../core/probes";
+import { KitOverlay } from "../kit";
 
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const copy = (t: string, ok: string) => void kitCopy(t, ok);
@@ -81,40 +81,34 @@ export function AddHostDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     }
   };
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>添加主机</DialogTitle>
-          <DialogDescription>在要接入的电脑上运行生成的命令; key 只显示这一次。</DialogDescription>
-        </DialogHeader>
-        {command ? (
-          <InstallCommands unix={command} windows={windows} note={agent ? "已带 Agent 开关: 探针会开启 Agent GUI, 装好后到 Agent > 编程 里配对这台主机。" : undefined} />
-        ) : (
-          <div className="flex flex-col gap-3">
-            <Field label="名字" description="小写字母, 数字和 -, 最长 32 位">
-              <Input value={name} onChange={(e) => setName(e.target.value.toLowerCase())} onKeyDown={(e) => e.key === "Enter" && void submit()} placeholder="pc" autoFocus />
-            </Field>
-            <label className="flex items-center justify-between gap-3 text-sm text-foreground">
-              <span>
-                Agent
-                <span className="block text-xs text-muted-foreground">在这台电脑上驱动编程 Agent (Agent GUI), key 带 probe:agent</span>
-              </span>
-              <Switch checked={agent} onCheckedChange={setAgent} aria-label="Agent" />
-            </label>
-            <label className="flex items-center justify-between gap-3 text-sm text-foreground">
-              <span>
-                终端
-                <span className="block text-xs text-muted-foreground">允许从这里打开这台电脑的终端, key 带 probe:shell</span>
-              </span>
-              <Switch checked={shell} onCheckedChange={setShell} aria-label="终端" />
-            </label>
-            <Button className="self-end" onClick={() => void submit()} disabled={!valid || busy}>
-              {busy ? "生成中" : "生成安装命令"}
-            </Button>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+    <KitOverlay open={open} onClose={() => close(false)} title="添加主机" description="在要接入的电脑上运行生成的命令; key 只显示这一次。" size="lg">
+      {command ? (
+        <InstallCommands unix={command} windows={windows} note={agent ? "已带 Agent 开关: 探针会开启 Agent GUI, 装好后到 Agent > 编程 里配对这台主机。" : undefined} />
+      ) : (
+        <div className="flex flex-col gap-3">
+          <Field label="名字" description="小写字母, 数字和 -, 最长 32 位">
+            <Input value={name} onChange={(e) => setName(e.target.value.toLowerCase())} onKeyDown={(e) => e.key === "Enter" && void submit()} placeholder="pc" autoFocus />
+          </Field>
+          <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+            <span>
+              Agent
+              <span className="block text-xs text-muted-foreground">在这台电脑上驱动编程 Agent (Agent GUI), key 带 probe:agent</span>
+            </span>
+            <Switch checked={agent} onCheckedChange={setAgent} aria-label="Agent" />
+          </label>
+          <label className="flex items-center justify-between gap-3 text-sm text-foreground">
+            <span>
+              终端
+              <span className="block text-xs text-muted-foreground">允许从这里打开这台电脑的终端, key 带 probe:shell</span>
+            </span>
+            <Switch checked={shell} onCheckedChange={setShell} aria-label="终端" />
+          </label>
+          <Button className="self-end" onClick={() => void submit()} disabled={!valid || busy}>
+            {busy ? "生成中" : "生成安装命令"}
+          </Button>
+        </div>
+      )}
+    </KitOverlay>
   );
 }
 
@@ -146,15 +140,15 @@ export function ScopeFix({ subject, shell, compact }: { subject: string; shell?:
       <Button size="sm" variant="outline" onClick={() => void fix()} disabled={busy}>
         {busy ? "处理中" : "补上权限"}
       </Button>
-      <Dialog open={Boolean(command)} onOpenChange={(o) => !o && setCommand("")}>
-        <DialogContent className="sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>用新 key 重装 {subject} 的探针</DialogTitle>
-            <DialogDescription>新 key 只显示这一次, 旧 key 已停用。</DialogDescription>
-          </DialogHeader>
-          <InstallCommands unix={command} windows={windows} note="在那台电脑上运行, 会覆盖原来的安装。" />
-        </DialogContent>
-      </Dialog>
+      <KitOverlay
+        open={Boolean(command)}
+        onClose={() => setCommand("")}
+        title={<>用新 key 重装 {subject} 的探针</>}
+        description="新 key 只显示这一次, 旧 key 已停用。"
+        size="lg"
+      >
+        <InstallCommands unix={command} windows={windows} note="在那台电脑上运行, 会覆盖原来的安装。" />
+      </KitOverlay>
     </div>
   );
 }

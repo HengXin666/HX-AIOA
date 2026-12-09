@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
 import { ChevronRight, Ellipsis, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useChats } from "../app/hooks";
@@ -9,7 +8,7 @@ import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
 import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { openInfo, useInfoWho } from "./chat/info/who";
-import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_FACE } from "./kit";
+import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_FACE, KitOverlay } from "./kit";
 
 // 右栏 (#412, 对标企业微信): 只放成员用得到的群信息 (成员, 群公告, 群文件), 设置都在页头 "更多" 进的群信息页; 段落按 model.ts 的 railSlots 登记
 const railTitle = (who: InfoWho | null) => (who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE);
@@ -42,22 +41,16 @@ export function InspectorPane({ channel, onClose }: { channel: string; onClose: 
   );
 }
 
-// 中屏右抽屉 (HX-UI sheet), Esc 与点遮罩关闭
-export function InspectorSheet({ channel, open, side, onClose }: { channel: string; open: boolean; side: "right" | "bottom"; onClose: () => void }) {
+// 中屏右抽屉 (KitOverlay drawer), X, Esc 与点遮罩关闭
+export function InspectorSheet({ channel, open, onClose }: { channel: string; open: boolean; onClose: () => void }) {
   const who = useInfoWho(channel);
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side={side} className={side === "bottom" ? "max-h-[85vh]" : "w-[320px] sm:max-w-[320px]"}>
-        <SheetHeader>
-          <SheetTitle>{railTitle(who)}</SheetTitle>
-          <SheetDescription className="sr-only">成员, 群公告与群文件; 设置在 "更多" 里</SheetDescription>
-        </SheetHeader>
-        <div className="flex justify-end px-2">
-          <More channel={channel} />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">{open && <Rail channel={channel} />}</div>
-      </SheetContent>
-    </Sheet>
+    <KitOverlay open={open} onClose={onClose} kind="drawer" size="sm" title={railTitle(who)} bodyClass="-mx-4">
+      <div className="flex justify-end px-2">
+        <More channel={channel} />
+      </div>
+      {open && <Rail channel={channel} />}
+    </KitOverlay>
   );
 }
 

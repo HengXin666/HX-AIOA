@@ -8,13 +8,6 @@ import {
   CommandItem,
   CommandList,
 } from "@hx/ui/ui/command";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@hx/ui/ui/dialog";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Table, TableBody, TableCell, TableRow } from "@hx/ui/ui/table";
@@ -26,7 +19,7 @@ import { FILE_TEXT_PREFIX, LOCALE } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
-import { KitAvatar, KitLoading, KitConfirm, KitInlineEdit, KitSegment } from "../kit";
+import { KitAvatar, KitLoading, KitConfirm, KitInlineEdit, KitSegment, KitOverlay } from "../kit";
 
 export const err = (e: unknown) =>
   kitToast.error(e instanceof Error ? e.message : String(e));
@@ -48,64 +41,56 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
   const load = () => void drive.trash().then(setItems, err);
   useEffect(load, []);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>回收站</DialogTitle>
-          <DialogDescription>
-            {items ? `${items.length} 项` : <KitLoading inline label="正在读取回收站" />}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <Table>
-            <TableBody>
-              {items?.map((n) => (
-                <TableRow key={n.id}>
-                  <TableCell className="max-w-0 truncate">{n.name}</TableCell>
-                  <TableCell className="w-28 text-muted-foreground">
-                    {new Date(n.deletedAt).toLocaleDateString(LOCALE)}
-                  </TableCell>
-                  <TableCell className="w-24 text-right">
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="恢复"
-                      onClick={() => void drive.restore(n.id).then(load, err)}
-                    >
-                      <Undo2 />
-                    </Button>
-                    <KitConfirm
-                      trigger={
-                        <Button size="icon-xs" variant="ghost" aria-label="彻底删除">
-                          <Trash2 />
-                        </Button>
-                      }
-                      title={`彻底删除 ${n.name}?`}
-                      description="不能恢复。"
-                      action="删除"
-                      danger
-                      onConfirm={() => drive.purge(n.id).then(load)}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-        <KitConfirm
-          trigger={
-            <Button variant="outline" disabled={!items?.length}>
-              清空回收站
-            </Button>
-          }
-          title="清空回收站?"
-          description="里面的文件会被彻底删除, 不能恢复。"
-          action="清空"
-          danger
-          onConfirm={() => drive.emptyTrash().then(load)}
-        />
-      </DialogContent>
-    </Dialog>
+    <KitOverlay open onClose={onClose} title="回收站" description={<>{items ? `${items.length} 项` : <KitLoading inline label="正在读取回收站" />}</>} size="lg">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Table>
+          <TableBody>
+            {items?.map((n) => (
+              <TableRow key={n.id}>
+                <TableCell className="max-w-0 truncate">{n.name}</TableCell>
+                <TableCell className="w-28 text-muted-foreground">
+                  {new Date(n.deletedAt).toLocaleDateString(LOCALE)}
+                </TableCell>
+                <TableCell className="w-24 text-right">
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="恢复"
+                    onClick={() => void drive.restore(n.id).then(load, err)}
+                  >
+                    <Undo2 />
+                  </Button>
+                  <KitConfirm
+                    trigger={
+                      <Button size="icon-xs" variant="ghost" aria-label="彻底删除">
+                        <Trash2 />
+                      </Button>
+                    }
+                    title={`彻底删除 ${n.name}?`}
+                    description="不能恢复。"
+                    action="删除"
+                    danger
+                    onConfirm={() => drive.purge(n.id).then(load)}
+                  />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <KitConfirm
+        trigger={
+          <Button variant="outline" disabled={!items?.length}>
+            清空回收站
+          </Button>
+        }
+        title="清空回收站?"
+        description="里面的文件会被彻底删除, 不能恢复。"
+        action="清空"
+        danger
+        onConfirm={() => drive.emptyTrash().then(load)}
+      />
+    </KitOverlay>
   );
 }
 
@@ -115,51 +100,43 @@ export function SharesDialog({ onClose }: { onClose: () => void }) {
   const load = () => void drive.shares().then(setItems, err);
   useEffect(load, []);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>我的分享</DialogTitle>
-          <DialogDescription>
-            {items ? `${items.length} 个` : <KitLoading inline label="正在读取分享" />}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <Table>
-            <TableBody>
-              {items?.map((s) => (
-                <TableRow key={s.id}>
-                  <TableCell className="max-w-0 truncate">{s.name}</TableCell>
-                  <TableCell className="w-32 text-xs text-muted-foreground">
-                    {s.expiresAt
-                      ? `${new Date(s.expiresAt).toLocaleDateString(LOCALE)} 到期`
-                      : "永久"}
-                    {s.hasPassword ? " · 有密码" : ""}
-                  </TableCell>
-                  <TableCell className="w-24 text-right">
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="复制链接"
-                      onClick={() => copy(s.url, "链接已复制")}
-                    >
-                      <Copy />
-                    </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="撤销"
-                      onClick={() => void drive.unshare(s.id).then(load, err)}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <KitOverlay open onClose={onClose} title="我的分享" description={<>{items ? `${items.length} 个` : <KitLoading inline label="正在读取分享" />}</>} size="lg">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Table>
+          <TableBody>
+            {items?.map((s) => (
+              <TableRow key={s.id}>
+                <TableCell className="max-w-0 truncate">{s.name}</TableCell>
+                <TableCell className="w-32 text-xs text-muted-foreground">
+                  {s.expiresAt
+                    ? `${new Date(s.expiresAt).toLocaleDateString(LOCALE)} 到期`
+                    : "永久"}
+                  {s.hasPassword ? " · 有密码" : ""}
+                </TableCell>
+                <TableCell className="w-24 text-right">
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="复制链接"
+                    onClick={() => copy(s.url, "链接已复制")}
+                  >
+                    <Copy />
+                  </Button>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="撤销"
+                    onClick={() => void drive.unshare(s.id).then(load, err)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </KitOverlay>
   );
 }
 
@@ -190,41 +167,33 @@ export function ShareDialog({
     }
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>分享 {node.name}</DialogTitle>
-          <DialogDescription>
-            打开链接的人不用登录; 设了密码要先输入。
-          </DialogDescription>
-        </DialogHeader>
-        <Field label="有效期">
-          <KitSegment label="有效期" value={ttl} onChange={setTtl} options={TTLS.map((t) => ({ value: t.v, label: t.label }))} />
-        </Field>
-        <Field label="密码 (可选)">
-          <Input
-            value={pwd}
-            onChange={(e) => setPwd(e.target.value)}
-            maxLength={64}
-          />
-        </Field>
-        {url ? (
-          <div className="flex gap-2">
-            <Input readOnly value={url} />
-            <Button variant="outline" onClick={() => copy(url, "链接已复制")}>
-              复制链接
+    <KitOverlay open onClose={onClose} title={<>分享 {node.name}</>} description="打开链接的人不用登录; 设了密码要先输入。">
+      <Field label="有效期">
+        <KitSegment label="有效期" value={ttl} onChange={setTtl} options={TTLS.map((t) => ({ value: t.v, label: t.label }))} />
+      </Field>
+      <Field label="密码 (可选)">
+        <Input
+          value={pwd}
+          onChange={(e) => setPwd(e.target.value)}
+          maxLength={64}
+        />
+      </Field>
+      {url ? (
+        <div className="flex gap-2">
+          <Input readOnly value={url} />
+          <Button variant="outline" onClick={() => copy(url, "链接已复制")}>
+            复制链接
+          </Button>
+          {pwd && (
+            <Button variant="outline" onClick={() => copy(pwd, "密码已复制")}>
+              复制密码
             </Button>
-            {pwd && (
-              <Button variant="outline" onClick={() => copy(pwd, "密码已复制")}>
-                复制密码
-              </Button>
-            )}
-          </div>
-        ) : (
-          <Button onClick={() => void create()}>生成链接</Button>
-        )}
-      </DialogContent>
-    </Dialog>
+          )}
+        </div>
+      ) : (
+        <Button onClick={() => void create()}>生成链接</Button>
+      )}
+    </KitOverlay>
   );
 }
 
@@ -248,47 +217,41 @@ export function PickDir({
   }, [path]);
   const up = path === "/" ? null : path.slice(0, path.lastIndexOf("/")) || "/";
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[85vh] flex-col">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="break-all">{path}</DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {up && (
-            <Button
-              variant="ghost"
-              className="justify-start"
-              onClick={() => setPath(up)}
-            >
-              ..
-            </Button>
-          )}
-          {!dirs && (
-            <KitLoading />
-          )}
-          {dirs?.map((d) => (
-            <Button
-              key={d.id}
-              variant="ghost"
-              className="justify-start"
-              onClick={() => setPath(joinPath(path, d.name))}
-            >
-              <Folder />
-              {d.name}
-            </Button>
-          ))}
-        </div>
-        <Button
-          onClick={() => {
-            onPick(path);
-            onClose();
-          }}
-        >
-          移到这里
-        </Button>
-      </DialogContent>
-    </Dialog>
+    <KitOverlay open onClose={onClose} title={title} description={<span className="break-all">{path}</span>}>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {up && (
+          <Button
+            variant="ghost"
+            className="justify-start"
+            onClick={() => setPath(up)}
+          >
+            ..
+          </Button>
+        )}
+        {!dirs && (
+          <KitLoading />
+        )}
+        {dirs?.map((d) => (
+          <Button
+            key={d.id}
+            variant="ghost"
+            className="justify-start"
+            onClick={() => setPath(joinPath(path, d.name))}
+          >
+            <Folder />
+            {d.name}
+          </Button>
+        ))}
+      </div>
+      <Button
+        onClick={() => {
+          onPick(path);
+          onClose();
+        }}
+      >
+        移到这里
+      </Button>
+    </KitOverlay>
   );
 }
 

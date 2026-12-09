@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Plus, Tag, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -9,7 +8,7 @@ import { nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { addTag, createGroup, deleteGroup, dropTag, joinGroup, leaveGroup, renameTag, useChatOrg } from "../../core/chat-org";
 import { findProject, projects } from "../../core/projects";
-import { KitConfirm, KitInlineEdit, KitNameDialog } from "../kit";
+import { KitConfirm, KitInlineEdit, KitNameDialog, KitOverlay } from "../kit";
 
 // 消息列表上弹出的对话框 (对照安卓 ChatListSheets.kt): 新建群 (建在当前项目, 可带域) / 标签, 加入群, 重命名, 删除群, 退出群, 管理标签; 域在项目设置里管
 export type ListDialog =
@@ -115,24 +114,25 @@ function JoinDialog({ close }: { close: () => void }) {
     }
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && close()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>加入群</DialogTitle>
-          <DialogDescription>粘贴别人发来的邀请链接或邀请码, 历史消息由云端补。</DialogDescription>
-        </DialogHeader>
-        <Input autoFocus value={text} placeholder="https://.../join/hxr_... 或 hxr_..." onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
-        {error && <p className="text-xs text-destructive">{error}</p>}
-        <DialogFooter>
+    <KitOverlay
+      open
+      onClose={close}
+      title="加入群"
+      description="粘贴别人发来的邀请链接或邀请码, 历史消息由云端补。"
+      footer={
+        <>
           <Button variant="ghost" onClick={close}>
             取消
           </Button>
           <Button disabled={busy || !text.trim()} onClick={() => void submit()}>
             {busy ? "加入中..." : "加入"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Input autoFocus value={text} placeholder="https://.../join/hxr_... 或 hxr_..." onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </KitOverlay>
   );
 }
 
@@ -142,33 +142,35 @@ function TagManager({ close }: { close: () => void }) {
   const [adding, setAdding] = useState(false);
   if (adding) return <KitNameDialog open title="新建标签" placeholder="例如 工作" onClose={() => setAdding(false)} onSubmit={(n) => must(addTag(n))} />;
   return (
-    <Dialog open onOpenChange={(o) => !o && close()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>管理标签</DialogTitle>
-          <DialogDescription>右键会话可以打标签; 列表顶部按标签筛选, 只筛当前项目。</DialogDescription>
-        </DialogHeader>
-        <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-          {Object.entries(tags).map(([t, cs]) => (
-            <li key={t} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
-              <Tag className="size-4 text-muted-foreground" />
-              <KitInlineEdit label="标签名" value={t} onSave={(n) => must(renameTag(t, n))} className="flex-1 truncate" />
-              <span className="text-xs text-muted-foreground">{cs.length} 个会话</span>
-              <Button size="icon-xs" variant="ghost" aria-label={`删除 ${t}`} onClick={() => dropTag(t)}>
-                <Trash2 />
-              </Button>
-            </li>
-          ))}
-          {!Object.keys(tags).length && <li className="p-3 text-center text-sm text-muted-foreground">还没有标签</li>}
-        </ul>
-        <DialogFooter>
+    <KitOverlay
+      open
+      onClose={close}
+      title="管理标签"
+      description="右键会话可以打标签; 列表顶部按标签筛选, 只筛当前项目。"
+      size="sm"
+      footer={
+        <>
           <Button variant="outline" onClick={() => setAdding(true)}>
             <Plus />
             新建标签
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+        {Object.entries(tags).map(([t, cs]) => (
+          <li key={t} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
+            <Tag className="size-4 text-muted-foreground" />
+            <KitInlineEdit label="标签名" value={t} onSave={(n) => must(renameTag(t, n))} className="flex-1 truncate" />
+            <span className="text-xs text-muted-foreground">{cs.length} 个会话</span>
+            <Button size="icon-xs" variant="ghost" aria-label={`删除 ${t}`} onClick={() => dropTag(t)}>
+              <Trash2 />
+            </Button>
+          </li>
+        ))}
+        {!Object.keys(tags).length && <li className="p-3 text-center text-sm text-muted-foreground">还没有标签</li>}
+      </ul>
+    </KitOverlay>
   );
 }
 

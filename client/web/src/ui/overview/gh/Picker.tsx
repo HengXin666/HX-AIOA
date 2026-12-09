@@ -7,19 +7,11 @@ import {
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@hx/ui/ui/dialog";
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { api } from "../../../core/auth";
 import { LOCALE } from "../../../core/constants";
-import { KitLoading } from "../../kit";
+import { KitLoading, KitOverlay } from "../../kit";
 
 const JSON_HEAD = { "content-type": "application/json" };
 
@@ -82,57 +74,56 @@ export function Picker({
     }
   };
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>选择仓库</DialogTitle>
-          <DialogDescription>
-            {data ? `${data.login} 的仓库, 按最近推送排序` : "读取账号下的仓库"}
-          </DialogDescription>
-        </DialogHeader>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-        {!data && !error && <KitLoading height={256} />}
-        {data && !data.repos.length && (
-          <p className="text-sm text-muted-foreground">
-            没有读到仓库, 检查服务端的 GITHUB_TOKEN 能否访问你的仓库。
-          </p>
-        )}
-        <div className="-mx-2 flex max-h-[60vh] flex-col overflow-y-auto">
-          {data?.repos.map((r) => (
-            <label
-              key={r.repo}
-              className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60"
-            >
-              <Checkbox
-                checked={chosen.has(r.repo)}
-                onCheckedChange={() => flip(r.repo)}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">
-                  {r.repo}
-                  {r.private ? " (私有)" : ""}
-                </span>
-                {r.description && (
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {r.description}
-                  </span>
-                )}
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {new Date(r.pushedAt).toLocaleDateString(LOCALE)}
-              </span>
-            </label>
-          ))}
-        </div>
-        <DialogFooter>
+    <KitOverlay
+      open={open}
+      onClose={onClose}
+      title="选择仓库"
+      description={<>{data ? `${data.login} 的仓库, 按最近推送排序` : "读取账号下的仓库"}</>}
+      footer={
+        <>
           <Button variant="ghost" onClick={onClose}>
             取消
           </Button>
           <Button disabled={busy || !data} onClick={() => void save()}>
             {busy ? "保存中" : `保存 (${chosen.size})`}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      {!data && !error && <KitLoading height={256} />}
+      {data && !data.repos.length && (
+        <p className="text-sm text-muted-foreground">
+          没有读到仓库, 检查服务端的 GITHUB_TOKEN 能否访问你的仓库。
+        </p>
+      )}
+      <div className="-mx-2 flex max-h-[60vh] flex-col overflow-y-auto">
+        {data?.repos.map((r) => (
+          <label
+            key={r.repo}
+            className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60"
+          >
+            <Checkbox
+              checked={chosen.has(r.repo)}
+              onCheckedChange={() => flip(r.repo)}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm">
+                {r.repo}
+                {r.private ? " (私有)" : ""}
+              </span>
+              {r.description && (
+                <span className="block truncate text-xs text-muted-foreground">
+                  {r.description}
+                </span>
+              )}
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {new Date(r.pushedAt).toLocaleDateString(LOCALE)}
+            </span>
+          </label>
+        ))}
+      </div>
+    </KitOverlay>
   );
 }

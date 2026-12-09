@@ -97,7 +97,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
       <TwoPane layout={layout} showDetail={Boolean(channel || settings)} list={<ChatList active={channel} />} detail={detail} aside={aside} resize={LIST_RESIZE} />
       <Suspense fallback={null}>
         {agent && <AgentPage key={agent.sourceId} channel={agent.channel} sourceId={agent.sourceId} tab={agent.tab} onClose={closeAgent} />}
-        {channel && layout !== "wide" && drawer && <InspectorSheet channel={channel} open={drawer} side={layout === "mid" ? "right" : "bottom"} onClose={() => setDrawer(false)} />}
+        {channel && layout !== "wide" && drawer && <InspectorSheet channel={channel} open={drawer} onClose={() => setDrawer(false)} />}
       </Suspense>
     </>
   );
