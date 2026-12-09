@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
 import { go, nav } from "../app/router";
 import { chats, titleOf, type Message } from "../core/chats";
-import { HARNESS, TXT_LOADING } from "../core/constants";
+import { HARNESS } from "../core/constants";
 import { faces } from "../core/faces";
 import { seenOf } from "../core/unread";
 import { Composer } from "./Composer";
@@ -26,6 +26,7 @@ import { ChatScroll, ChatStatusLine, JumpPill, startsRun, UNREAD_MAX_PAGES, Unre
 import { readersLine, typingLine } from "./chat/bot-presence";
 import { agentTag } from "./chat/agent-kinds";
 import { useChatBots } from "../core/ctx";
+import { KitLoading } from "./kit";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 type Fwd = { items: Message[]; mode: ForwardMode };
@@ -162,7 +163,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
       <ChatScroll
         box={box}
         onScroll={onScroll}
-        lead={!thread && <p className="text-center text-sm text-muted-foreground">{TXT_LOADING}</p>}
+        lead={!thread && <KitLoading />}
         float={
           <>
             {jump.above && <JumpPill up {...jump.above} />}

@@ -1,5 +1,9 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -121,7 +125,7 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
     SettingsPageFrame(SettingsPage.MEMBERS.title, onBack) {
         val list = members
         SettingsGroup("成员", list?.let { "共 ${it.size} 人, 待审批 ${it.count { m -> m.status == STATUS_PENDING }} 人。点右侧操作审批或停用。" }) {
-            if (list == null) NoteRow("加载中...", c.textSecondary)
+            if (list == null) KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
             list?.forEachIndexed { i, m ->
                 if (i > 0) RowDivider()
                 // 一行一条 (#138 #387): 真实圆形头像 (按 uid 取, 没设画中性人形), 名字, 次行账号与身份, 最右操作

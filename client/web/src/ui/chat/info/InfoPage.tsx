@@ -4,9 +4,9 @@ import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from 
 import { useEffect, type ReactNode } from "react";
 import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
-import { CLOUD_AGENT_LABEL, TXT_LOADING } from "../../../core/constants";
+import { CLOUD_AGENT_LABEL } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
-import { KitAvatar, KitBlock, KitEntityHead, KIT_ENTITY_FACE } from "../../kit";
+import { KitAvatar, KitBlock, KitLoading, KitEntityHead, KIT_ENTITY_FACE } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { PageHeader } from "../../kit/Panes";
 import { SettingRow, SettingsGroup } from "../../project/parts";
@@ -62,7 +62,7 @@ function MemberGrid({ channel, count, who }: { channel: string; count: number; w
           </div>
         ))}
       </div>
-      {ms.busy && !ms.items.length && <p className="text-xs text-muted-foreground">{TXT_LOADING}</p>}
+      {ms.busy && !ms.items.length && <KitLoading />}
     </KitBlock>
   );
 }
@@ -154,7 +154,7 @@ export default function InfoPage({ channel, page }: { channel: string; page: Pag
       <PageHeader title={title} sub={meta ? titleOf(meta) : undefined} back={() => nav("chat", ...infoBack(channel, cur))} actions={close} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 pb-8">
-          {!meta || !who ? <p className="text-sm text-muted-foreground">{TXT_LOADING}</p> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} />}
+          {!meta || !who ? <KitLoading /> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} />}
         </div>
       </div>
     </div>

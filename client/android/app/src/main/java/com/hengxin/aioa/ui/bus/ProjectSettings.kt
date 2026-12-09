@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.bus
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitMenu
 import com.hengxin.aioa.kit.KitMenuItem
 import androidx.compose.foundation.layout.Box
@@ -94,7 +95,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
         ProjectDomainsGroup(chat, p, done)
         val list = members
         SettingsGroup("成员 ${list?.size ?: ""}".trim(), action = if (p.manage) ({ TopBarSquare("plus", { adding = true }, label = "加成员") }) else null) {
-            if (list == null) KitQuiet("加载中")
+            if (list == null) KitLoading()
             list?.forEach { m ->
                 var menu by remember(m.uid) { mutableStateOf(false) }
                 val u = users[m.uid]

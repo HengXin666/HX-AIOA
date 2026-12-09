@@ -6,7 +6,7 @@ import { Switch } from "@hx/ui/ui/switch";
 import { Play, RotateCw, Square, SquareTerminal } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { KitActions, KitConfirm, KitQuiet, type KitTab, KitTable, KitTabs } from "../kit";
+import { KitActions, KitLoading, KitQuiet, type KitTab, KitTable, KitTabs, KitConfirm } from "../kit";
 import { KIT_BADGE } from "../kit/tone";
 import { ACTION_TEXT, portText, RUNNING, stateText, stateTone, STOP_HINT } from "../../term/docker";
 import { ComposeView } from "./ComposeView";
@@ -151,7 +151,7 @@ function Mounts({ c }: { c: DkContainer }) {
 // 值默认遮住 (常有密钥), 打开开关才显示
 function Env({ env }: { env?: string[] }) {
   const [show, setShow] = useState(false);
-  if (!env) return <KitQuiet>读取中</KitQuiet>;
+  if (!env) return <KitLoading />;
   if (!env.length) return <KitQuiet>没有环境变量</KitQuiet>;
   const pairs = env.map((e) => {
     const i = e.indexOf("=");

@@ -8,9 +8,9 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useUser } from "../../../app/hooks";
 import { api, fill } from "../../../core/auth";
-import { TXT_LOAD_MORE, TXT_LOADING } from "../../../core/constants";
+import { TXT_LOAD_MORE } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
-import { KitBlock, KitConfirm } from "../../kit";
+import { KitBlock, KitLoading, KitConfirm } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { openDm } from "../SenderCard";
 import { memberActs, type InfoWho } from "./model";
@@ -147,7 +147,7 @@ export function MemberList({ ms, detail, manage }: { ms: Members; detail?: boole
           <MemberRow key={m.id} m={m} ms={ms} detail={detail} manage={manage} />
         ))}
       </ItemGroup>
-      {ms.busy && <p className="px-1 text-xs text-muted-foreground">{TXT_LOADING}</p>}
+      {ms.busy && <KitLoading />}
       {ms.next && !ms.busy && (
         <Button size="sm" variant="ghost" className="w-full" onClick={ms.more}>
           {TXT_LOAD_MORE}

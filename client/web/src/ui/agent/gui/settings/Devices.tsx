@@ -12,6 +12,7 @@ import type { Device } from "../../../../agentgui/types";
 import { KitConfirm } from "../../../kit";
 import { ago } from "../parts";
 import { Section } from "./Row";
+import { KitLoading } from "../../../kit";
 
 // 设备与配对: 经 Hub 配对这台浏览器, 以及主机上已配对的设备 (存主机)
 function Bare({ children }: { title: string; sub?: string; children: ReactNode }) {
@@ -92,7 +93,7 @@ export function Devices({ host }: { host: string }) {
       .catch((e: Error) => toast.error(e.message));
   return (
     <Section title="已配对设备" sub="删掉后那台设备不能再直连这台主机">
-      {list === null && <p className="text-sm text-muted-foreground">加载中</p>}
+      {list === null && <KitLoading />}
       {list?.map((d) => (
         <div key={d.id} className="flex items-center gap-2 text-sm">
           <span className="min-w-0 flex-1">

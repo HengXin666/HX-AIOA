@@ -1,15 +1,13 @@
 import { Button } from "@hx/ui/ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
-import { Skeleton } from "@hx/ui/ui/skeleton";
-import { CalendarClock, CircleDot, FilePen, FileWarning, GitPullRequest, Hand, Play, Plus, RefreshCw, TriangleAlert, Workflow } from "lucide-react";
+import { CalendarClock, CircleDot, FilePen, FileWarning, GitPullRequest, Hand, Play, Plus, Workflow } from "lucide-react";
 import { m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import type { ReactNode } from "react";
 import { progress, STATUS_ZH, TRIGGER_ZH, type WfDef, type WfProblem, type WfRun } from "../../../../agentgui/workflow";
+import { KitQuiet } from "../../../kit";
 import { ago } from "../parts";
 import { RunGlyph, StepTicks } from "./WfGlyph";
 
-const SKELETON_ROWS = 4;
 export const WF_DIR_HINT = ".hxoa/workflows/*.json";
 
 /** 触发器图标: 按说明文字的开头认 (探针给的是中文说明) */
@@ -114,23 +112,6 @@ export function RunItem({ run, active, onOpen }: { run: WfRun; active: boolean; 
   );
 }
 
-/** 加载中: 与真实行同形的骨架 */
-export function WfSkeleton({ rows = SKELETON_ROWS }: { rows?: number }) {
-  return (
-    <ul aria-label="正在读取" className="flex flex-col">
-      {Array.from({ length: rows }, (_, i) => (
-        <li key={i} className="flex items-start gap-2.5 border-b px-3 py-2.5" style={{ opacity: 1 - i * 0.18 }}>
-          <Skeleton className="mt-0.5 size-4 rounded-full" />
-          <div className="flex flex-1 flex-col gap-1.5">
-            <Skeleton className="h-4" style={{ width: `${70 - (i % 3) * 15}%` }} />
-            <Skeleton className="h-3 w-1/3" />
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 const EXAMPLE = `{
   "name": "nightly",
   "title": "每晚跑测试",
@@ -166,40 +147,18 @@ export function DefsEmpty({ onNew }: { onNew?: () => void }) {
 /** 没有运行: 区分 "筛选下没有" 和 "一次都没跑过" */
 export function RunsEmpty({ filtered, onReset }: { filtered: boolean; onReset: () => void }) {
   return (
-    <Empty size="compact" animate="pop">
-      <EmptyMedia variant="icon" tone="muted">
-        <Workflow />
-      </EmptyMedia>
-      <EmptyTitle>{filtered ? "这个筛选下没有运行" : "还没跑过"}</EmptyTitle>
-      <EmptyDescription>{filtered ? "换成 全部 看看。" : "点上面工作流的 运行, 或等定时 / 新 issue 触发。"}</EmptyDescription>
-      {filtered && (
-        <EmptyContent>
+    <KitQuiet
+      icon={<Workflow />}
+      hint={filtered ? "换成 全部 看看。" : "点上面工作流的 运行, 或等定时 / 新 issue 触发。"}
+      action={
+        filtered && (
           <Button size="sm" variant="outline" onClick={onReset}>
             看全部
           </Button>
-        </EmptyContent>
-      )}
-    </Empty>
-  );
-}
-
-/** 读取失败: 原因原样, 带重试 */
-export function WfError({ title = "读不到工作流", err, onRetry }: { title?: string; err: string; onRetry: () => void }) {
-  return (
-    <Empty size="page" animate="rise">
-      <EmptyMedia variant="icon" tone="destructive">
-        <TriangleAlert />
-      </EmptyMedia>
-      <EmptyTitle>{title}</EmptyTitle>
-      <EmptyDescription>
-        <span className="block break-all font-mono text-xs">{err}</span>
-      </EmptyDescription>
-      <EmptyContent>
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          <RefreshCw />
-          重试
-        </Button>
-      </EmptyContent>
-    </Empty>
+        )
+      }
+    >
+      {filtered ? "这个筛选下没有运行" : "还没跑过"}
+    </KitQuiet>
   );
 }

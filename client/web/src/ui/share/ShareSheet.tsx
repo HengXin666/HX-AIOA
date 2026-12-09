@@ -6,10 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { TXT_LOADING } from "../../core/constants";
 import { shares, type ShareTarget } from "../../core/shares";
 import { PersonAvatar } from "../people/PersonAvatar";
-import { KitSegment } from "../kit";
+import { KitLoading, KitSegment } from "../kit";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -67,7 +66,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
           <DialogTitle>共享{sheet ? sheet.label : ""}</DialogTitle>
           <DialogDescription>数据仍归你, 只给你选的人看或改; 随时可以撤销。</DialogDescription>
         </DialogHeader>
-        {!sheet && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
+        {!sheet && <KitLoading />}
         {sheet && !sheet.resources.length && <p className="text-sm text-muted-foreground">还没有可共享的{sheet.label}</p>}
         {sheet && sheet.resources.length > 0 && (
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">

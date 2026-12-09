@@ -15,10 +15,11 @@ import { BP_MID } from "../../../../core/constants";
 import { useWide } from "../layout";
 import { basename, guiLink, ISSUES } from "../parts";
 import { IssueDetailView } from "./IssueDetail";
-import { IssueEmpty, IssueError, IssueItem, IssueSkeleton } from "./IssueParts";
+import { IssueEmpty, IssueItem, issueHint } from "./IssueParts";
 import { LabelChip } from "./IssueGlyph";
 import { NamePicker } from "./NamePicker";
 import { SavedViews } from "./SavedViews";
+import { KitError, KitLoading, KitQuiet } from "../../../kit";
 
 const SEARCH_MS = 400;
 
@@ -84,7 +85,7 @@ export function IssuesPage({ host, focus }: { host: string; focus?: string }) {
   const shown = list?.filter((i) => matches(i, q.search)) ?? null;
 
   if (!on) return <p className="p-6 text-sm text-muted-foreground">{c.state === "ready" ? "探针版本旧, 在主机页重装或更新探针后可看 issue" : "正在连接主机"}</p>;
-  if (!here) return <IssueError err="这台主机上还没有项目目录, 先开一个会话" onRetry={() => (location.hash = guiLink())} />;
+  if (!here) return <KitQuiet size="page" action={<Button size="sm" variant="outline" onClick={() => (location.hash = guiLink())}>开一个会话</Button>}>这台主机上还没有项目目录, 先开一个会话</KitQuiet>;
 
   const detail = open !== null && <IssueDetailView key={`${here}/${open}`} host={host} cwd={here} repo={repo?.repo ?? here} number={open} call={call} labels={labels} onBack={wide ? undefined : () => go(null)} onChanged={load} />;
   const listPane = (
@@ -139,9 +140,11 @@ export function IssuesPage({ host, focus }: { host: string; focus?: string }) {
         <SavedViews cwd={here} query={q} onApply={setQ} />
       </div>
       {err ? (
-        <IssueError err={err} onRetry={load} />
+        <KitError size="page" title="读不到 issue" reason={err} onRetry={load}>
+          {issueHint(err)}
+        </KitError>
       ) : !shown ? (
-        <IssueSkeleton />
+        <KitLoading divided rows={6} />
       ) : shown.length === 0 ? (
         <IssueEmpty filtered={filtered} onReset={() => setQ(DEFAULT_QUERY)} onCreate={() => setCreating(true)} />
       ) : (

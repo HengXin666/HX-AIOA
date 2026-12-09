@@ -3,7 +3,8 @@
 export { KitBackdrop, KitBrandMark } from "./brand";
 export { KitPage } from "./page";
 export { KitBlock, KitChevron, KitFold, KitSection, KitTabs, type KitTab } from "./block";
-export { KitFacts, KitLink, KitMedia, KitNotice, KitQuiet, KitStat, KitStats, KitSteps, KitTable, KitText, type KitCell } from "./data";
+export { KitFacts, KitLink, KitMedia, KitNotice, KitStat, KitStats, KitSteps, KitTable, KitText, type KitCell } from "./data";
+export { KitError, KitLoading, KitQuiet } from "./states";
 export { KitRow, KitRowGroup, KitTree, type KitBadge, type KitTreeGroup } from "./rows";
 export { KitActions, KitForm } from "./actions";
 export { KitEntityHead, KIT_ENTITY_FACE, type KitEntitySize } from "./entity";

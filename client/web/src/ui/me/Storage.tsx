@@ -5,10 +5,9 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "../../core/auth";
 import { clearCache } from "../../core/cache";
-import { TXT_LOADING } from "../../core/constants";
 import { sizeText } from "../MessageParts";
 import { errText, Group, Row } from "./parts";
-import { KitConfirm, KitSegment } from "../kit";
+import { KitLoading, KitConfirm, KitSegment } from "../kit";
 
 const STORE: Record<FileStoreKind, string> = { r2: "R2", cfd: "Drive" };
 const MB = 1024 * 1024;
@@ -39,7 +38,7 @@ function Usage() {
     void api<{ job: MigrateJob | null }>(PATH_FILES_MIGRATE).then((r) => setJob(r.job), () => undefined);
   };
   useEffect(reload, []);
-  if (!u) return <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>;
+  if (!u) return <KitLoading />;
   const s = u.storage;
   const save = (next: Partial<StorageSettings>) =>
     void api(PATH_SETTINGS, { method: "PATCH", body: JSON.stringify({ [SETTING_STORAGE]: { ...s, ...next } }) }).then(reload, (e) => toast.error(errText(e)));

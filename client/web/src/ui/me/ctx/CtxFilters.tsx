@@ -9,9 +9,8 @@ import { Ellipsis, Filter, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { chats } from "../../../core/chats";
-import { TXT_LOADING } from "../../../core/constants";
 import { ctx, useCtxFilters } from "../../../core/ctx";
-import { KitBlock, KitConfirm } from "../../kit";
+import { KitBlock, KitLoading, KitConfirm } from "../../kit";
 import { errText } from "../parts";
 import { useNameOf } from "./CtxMention";
 import { CtxPreview } from "./CtxPreview";
@@ -118,7 +117,7 @@ export function CtxFilters({ grants }: { grants: readonly CtxGrant[] }) {
       }
     >
       {!filters ? (
-        <p className="py-3 text-xs text-muted-foreground">{TXT_LOADING}</p>
+        <KitLoading />
       ) : !filters.length ? (
         <p className="py-3 text-xs text-muted-foreground">还没有过滤器。</p>
       ) : (

@@ -10,7 +10,7 @@ import { ApiError } from "../../core/auth";
 import * as ca from "../../core/cloud-agent";
 import { onNavPath } from "../../core/nav";
 import { spaceIcon } from "../../core/spaces";
-import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
+import { PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 import { AccountInfo } from "./AccountInfo";
 import { type AccountActions, AccountList, type Live, RunList, sidebarOrder } from "./AccountList";
@@ -23,7 +23,7 @@ import { useQuotaQueue } from "./quotaQueue";
 import { useCloudStream } from "./stream";
 import { toast } from "sonner";
 import { err } from "./util";
-import { KitConfirm } from "../kit";
+import { KitLoading, KitQuiet, KitConfirm } from "../kit";
 
 type Ask = { kind: "group" } | { kind: "drop"; group: CloudAgentGroup };
 const ASIDE_WIDTH = 300;
@@ -217,7 +217,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const openRun = (r: CloudRun) => r.accountId && pick(r.accountId, r.projectId ?? "");
 
   const current = gws?.find((g) => g.id === gw);
-  if (off) return <EmptyState>云 Agent 网关插件还没启用, 在 "我的 · 插件" 里启用后再来。</EmptyState>;
+  if (off) return <KitQuiet>云 Agent 网关插件还没启用, 在 "我的 · 插件" 里启用后再来。</KitQuiet>;
   const title = (
     <span className="flex items-center gap-2">
       <NavIcon icon={spaceIcon(space)} fallback={Bot} />
@@ -252,7 +252,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         </Select>
       )}
       {list && <RunList runs={runs} list={list} onOpen={openRun} />}
-      {list ? <AccountList gateway={gw} list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
+      {list ? <AccountList gateway={gw} list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} /> : <KitLoading />}
     </div>
   );
   const infoPane = account && (
@@ -270,15 +270,18 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const wide = layout === "wide";
   const body =
     gws === null ? (
-      <EmptyState>加载中</EmptyState>
+      <KitLoading />
     ) : gws.length === 0 ? (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
+      <KitQuiet
+        action={
+          <Button size="sm" onClick={() => setManage("add")}>
+            <Plus />
+            {TXT_CA_ADD}
+          </Button>
+        }
+      >
         {TXT_CA_EMPTY}
-        <Button size="sm" onClick={() => setManage("add")}>
-          <Plus />
-          {TXT_CA_ADD}
-        </Button>
-      </div>
+      </KitQuiet>
     ) : (
       <TwoPane
         layout={layout}
@@ -311,7 +314,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
               onRotate={() => rotateIp(account)}
             />
           ) : (
-            <EmptyState>{TXT_CA_PICK}</EmptyState>
+            <KitQuiet>{TXT_CA_PICK}</KitQuiet>
           )
         }
       />

@@ -7,9 +7,9 @@ import { Field } from "@hx/ui/ui/field";
 import { useState } from "react";
 import { toast } from "sonner";
 import { link } from "../../app/router";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
 import { prompts, useAssembled } from "../../core/prompts";
-import { KitActions, KitBlock, KitConfirm, KitFacts, KitFold, KitNotice, KitQuiet, KitSection, KitTable } from "../kit";
+import { KitActions, KitBlock, KitError, KitFacts, KitFold, KitLoading, KitNotice, KitQuiet, KitSection, KitTable, KitConfirm } from "../kit";
 import { errText } from "./parts";
 import { FULL_SEG } from "./PromptMap";
 import { PROMPT_DECOR, PROMPT_LANG, PromptText } from "./PromptText";
@@ -58,7 +58,7 @@ function Assembled() {
   const { data, error } = useAssembled(null);
   return (
     <KitFold title="拼好的专属指令 (示例群, 按已保存的正文)" summary={<a href={link("me", "prompts", FULL_SEG)}>换真实的群或插件看</a>}>
-      {data ? <PromptText text={data.guide} label="拼好的专属指令" /> : <KitQuiet>{error || TXT_LOADING}</KitQuiet>}
+      {data ? <PromptText text={data.guide} label="拼好的专属指令" /> : error ? <KitError reason={error} /> : <KitLoading />}
     </KitFold>
   );
 }

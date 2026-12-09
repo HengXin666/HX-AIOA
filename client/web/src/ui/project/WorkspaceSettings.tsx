@@ -3,7 +3,7 @@ import { Building2, ClipboardCheck, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useUser } from "../../app/hooks";
 import { useProjects } from "../../core/projects";
-import { KitConfirm, KitInlineEdit, KitNotice, KitQuiet } from "../kit";
+import { KitLoading, KitNotice, KitQuiet, KitConfirm, KitInlineEdit } from "../kit";
 import { ACCESS_CHOICES, CREATE_MODE_MENU, createModeEditable, createModeLabel, labelOf, pendingProjects, WORKSPACE_ROLES } from "./admin-model";
 import { approveProject, deleteWorkspace, patchWorkspace, putWorkspaceMember, rejectProject, removeWorkspaceMember, workspaceMembers } from "./api";
 import { usePeopleIndex } from "./names";
@@ -18,7 +18,7 @@ export default function WorkspaceSettings({ id }: { id: string }) {
   const { view, loaded } = useProjects();
   const owner = useUser()?.role === "owner";
   const ws = view.workspaces.find((w) => w.id === id);
-  if (!ws) return <KitQuiet icon={<Building2 />}>{loaded ? "工作区不存在" : "加载中"}</KitQuiet>;
+  if (!ws) return loaded ? <KitQuiet icon={<Building2 />}>工作区不存在</KitQuiet> : <KitLoading />;
   if (!ws.manage) return <KitNotice tone="muted">只有工作区管理员能改设置</KitNotice>;
   return <Settings key={ws.id} ws={ws} owner={owner} pending={pendingProjects(view, ws.id)} />;
 }

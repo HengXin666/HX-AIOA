@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.people
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -140,7 +141,7 @@ fun ParticipantsPage(
 
 @Composable
 private fun ColumnScope.People(list: List<PersonEntry>, open: (String) -> Unit, invite: () -> Unit) {
-    if (list.isEmpty()) return Empty("还没有单聊的人", "邀请人", invite)
+    if (list.isEmpty()) return KitQuiet("还没有单聊的人", PAGE_EMPTY) { HxButton("邀请人", invite, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm) }
     MetaGroup {
         list.forEach { p ->
             MetaRow(p.name, "单聊$SEP${ago(p.updated)}", lead = { p.peer?.let { PersonFace(it, p.name, META_LEAD, avatar = p.avatar) } ?: GroupAvatar(p.channel, null, META_LEAD) }, end = { MetaChevron() }, onClick = { open(p.channel) })
@@ -150,7 +151,7 @@ private fun ColumnScope.People(list: List<PersonEntry>, open: (String) -> Unit, 
 
 @Composable
 private fun ColumnScope.Agents(list: List<AgentEntry>, open: (String) -> Unit) {
-    if (list.isEmpty()) return Empty("还没有接入 Agent, 在群信息里点群成员的 + 接入", null) {}
+    if (list.isEmpty()) return KitQuiet("还没有接入 Agent, 在群信息里点群成员的 + 接入", PAGE_EMPTY)
     MetaGroup {
         list.forEach { e ->
             val (state, tone) = agentState(e.agent)
@@ -176,7 +177,7 @@ private fun AgentEntries(chat: ChatModel, onTasks: (() -> Unit)?, onCloud: (() -
 
 @Composable
 private fun ColumnScope.Sources(list: List<SourceItem>, loaded: Boolean, typeName: (SourceItem) -> String?, open: (String) -> Unit, add: () -> Unit) {
-    if (list.isEmpty()) return Empty(if (loaded) "总线还没有来源" else "加载中", if (loaded) "接入第一个来源" else null, add)
+    if (list.isEmpty()) return if (loaded) KitQuiet("总线还没有来源", PAGE_EMPTY) { HxButton("接入第一个来源", add, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm) } else KitLoading(PAGE_EMPTY)
     MetaGroup {
         list.forEach { s ->
             MetaRow(s.name, sourceMeta(s, typeName(s)), lead = { GlassGlyph(s.icon ?: s.type) }, end = { MetaChevron() }, onClick = { open(s.id) })
@@ -184,14 +185,8 @@ private fun ColumnScope.Sources(list: List<SourceItem>, loaded: Boolean, typeNam
     }
 }
 
-/** 空: 一句话 + 一个动作, 不画插图 (S16)。 */
-@Composable
-private fun Empty(text: String, action: String?, run: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        KitQuiet(text)
-        action?.let { HxButton(it, run, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm) }
-    }
-}
+// 页面级空态 / 加载的边距 (S16: 一句话 + 一个动作, 不画插图)
+private val PAGE_EMPTY = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)
 
 /** Agent 头像: 认得出品牌画品牌, 否则中性人形 (#256 #462, KitAvatar)。 */
 @Composable

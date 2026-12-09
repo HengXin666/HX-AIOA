@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.share
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Sheet
@@ -68,7 +69,7 @@ fun ShareSheet(target: ShareTarget, onClose: () -> Unit) {
             val d = data
             Text("共享${d?.label.orEmpty()}", c.text, 17, Modifier.padding(horizontal = 16.dp))
             NoteRow("数据仍归你, 只给你选的人看或改; 随时可以撤销。", c.textSecondary)
-            if (d == null) NoteRow(message.ifEmpty { "加载中..." }, c.textSecondary)
+            if (d == null) { if (message.isEmpty()) KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) else NoteRow(message, c.textSecondary) }
             else if (d.resources.isEmpty()) NoteRow("还没有可共享的${d.label}", c.textSecondary)
             else {
                 KitChips(d.resources, { it.first == rid }, { it.second }, { rid = it.first }, Modifier.padding(horizontal = 16.dp))

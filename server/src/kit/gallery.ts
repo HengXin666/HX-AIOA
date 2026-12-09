@@ -40,6 +40,8 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitPage: () => [ui.text(HOST_ONLY, { tone: "muted", size: "s" })],
   KitBackdrop: () => [ui.text(`${HOST_ONLY} (页头的点阵)`, { tone: "muted", size: "s" })],
   KitAvatar: () => [ui.text(`${HOST_ONLY} (人, 群, Agent 的头像; 没图是吉祥物)`, { tone: "muted", size: "s" })],
+  KitLoading: () => [ui.text(`${HOST_ONLY} (读取中的骨架行, 宿主在取界面时画)`, { tone: "muted", size: "s" })],
+  KitError: () => [ui.text(`${HOST_ONLY} (界面没取到时的原因与重试)`, { tone: "muted", size: "s" })],
   KitBrandMark: () => [ui.text(`${HOST_ONLY} (页头与空页的 HX 字标)`, { tone: "muted", size: "s" })],
   KitInlineEdit: () => [ui.text(`${HOST_ONLY} (点名字原地改名)`, { tone: "muted", size: "s" })],
   KitNameDialog: () => [ui.text(`${HOST_ONLY} (新建时取名)`, { tone: "muted", size: "s" })],

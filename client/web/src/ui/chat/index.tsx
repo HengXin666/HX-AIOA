@@ -6,11 +6,12 @@ import { agentBus } from "../../core/agent-bus";
 import { CHAT_LIST_CSS, STORAGE_CHAT_LIST_W, TXT_PICK_CHAT } from "../../core/constants";
 import { ChatList } from "../ChatList";
 import { Conversation } from "../Conversation";
-import { EmptyState, TwoPane, type PaneResize } from "../kit/Panes";
+import { TwoPane, type PaneResize } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import type { AgentTab } from "./AgentPage";
 import { SETTINGS_SEGS } from "../project/routes";
 import { parseInfo } from "./info/model";
+import { KitQuiet } from "../kit";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
@@ -84,7 +85,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
       <SettingsPane key={settings.id} seg={settings.seg} id={settings.id} />
     </Suspense>
   );
-  const detail = settingsView ? settingsView : infoView ? infoView : todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <EmptyState>{TXT_PICK_CHAT}</EmptyState>;
+  const detail = settingsView ? settingsView : infoView ? infoView : todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <KitQuiet>{TXT_PICK_CHAT}</KitQuiet>;
   const aside =
     channel && !info && layout === "wide" && pane ? (
       <Suspense fallback={null}>

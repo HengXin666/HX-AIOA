@@ -258,13 +258,3 @@ fun OfflineStrip(text: String, onRetry: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
-/** 空状态的点阵大字 (总线 "0", 需要我 "0"): 一句话 + 可选的一个动作 (S16)。 */
-@Composable
-fun BusEmpty(big: String, text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    val c = Aioa.colors
-    Column(modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(big, c.textSecondary, AppleType.LARGE_TITLE, weight = FontWeight.Light)
-        Text(text, c.textSecondary, ROW_SP)
-        action?.invoke()
-    }
-}

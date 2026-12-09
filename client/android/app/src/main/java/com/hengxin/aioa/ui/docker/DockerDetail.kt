@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.docker
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
@@ -133,7 +134,7 @@ private fun Overview(ct: DkContainer, info: DkInspect?) {
 private fun Env(env: List<String>?) {
     var show by remember { mutableStateOf(false) }
     when {
-        env == null -> KitQuiet("读取中")
+        env == null -> KitLoading(rows = 1)
         env.isEmpty() -> KitQuiet("没有环境变量")
         else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MetaGroup { MetaRow("显示值", "值常含密钥, 默认遮住", lead = { GlassGlyph(if (show) "eye" else "eye-off") }, end = { FlatSwitch(show, onChange = { show = it }) }) }

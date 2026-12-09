@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +88,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
     SettingsPageFrame(d?.entry?.name ?: "插件", onBack) {
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         if (d == null) {
-            if (error == null) Paragraph("加载中...", c.textSecondary, BODY_SP)
+            if (error == null) KitLoading()
             return@SettingsPageFrame
         }
         val e = d.entry

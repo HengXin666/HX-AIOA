@@ -3,9 +3,8 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { link, nav } from "../../app/router";
-import { TXT_LOADING } from "../../core/constants";
 import { useAssembled, type AssembleSel } from "../../core/prompts";
-import { KitBlock, KitFold, KitNotice, KitQuiet, KitSection, KitTabs } from "../kit";
+import { KitBlock, KitError, KitFold, KitLoading, KitNotice, KitQuiet, KitSection, KitTabs } from "../kit";
 import { FULL_SEG } from "./PromptMap";
 import { PromptText } from "./PromptText";
 
@@ -72,7 +71,7 @@ function Parts({ data }: { data: AssembledPrompt }) {
 
 export function PromptFull({ sel }: { sel: AssembleSel }) {
   const { data, error } = useAssembled(sel);
-  if (!data) return <KitBlock title="拼好的全文">{error ? <KitNotice tone="danger">{error}</KitNotice> : <KitQuiet>{TXT_LOADING}</KitQuiet>}</KitBlock>;
+  if (!data) return <KitBlock title="拼好的全文">{error ? <KitError reason={error} /> : <KitLoading />}</KitBlock>;
   const target = sel && !("plugin" in sel) ? data.targets.find((t) => t.channel === sel.channel && t.key === sel.key) : undefined;
   return (
     <KitBlock title="拼好的全文" hint="按已保存的正文现拼, 与 Agent 收到的一字不差" action={<Picker data={data} sel={sel} />}>

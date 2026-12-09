@@ -99,7 +99,7 @@
 
 ## 界面只用这些组件 (硬性)
 
-先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 空态 `KitQuiet`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`, 实体资料头 `KitEntityHead` (账号, 群, 成员, Agent 资料卡与资料页顶部, `docs/design/ui-spec/patterns/entity-card.md`)) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`pnpm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
+先用 AIOA Kit (`src/ui/kit`, #214): 与安卓 kit 包同名的品牌件, 目录与用途在 `protocol/src/v1/ui-kit.ts` (生成的说明见 `docs/api/plugin-ui.md`)。页面级与区块级的东西 (整页页头与特色背景 `KitPage`, 区块卡片 `KitBlock`, 折叠段 `KitFold`, 标签页 `KitTabs`, 数字格 `KitStats`, 小事实 `KitFacts`, 列表行 `KitRow` / `KitRowGroup`, 分组树 `KitTree`, 提示条 `KitNotice`, 三态 `KitQuiet` / `KitLoading` / `KitError`, 进度 `KitSteps`, 按钮排 `KitActions`, 表单排法 `KitForm`, 实体资料头 `KitEntityHead` (账号, 群, 成员, Agent 资料卡与资料页顶部, `docs/design/ui-spec/patterns/entity-card.md`)) 一律用它; 原子控件 (按钮, 输入框, 徽标, 弹层) 仍按下表直接用 HX-UI。旧名字 `Section` `Panel` `Quiet` `Feat` 已删; 配色 `TONE` `SERIES` `tint` 也从 `src/ui/kit` 引, `overview/parts.tsx` 只剩总览专用的 `Ring` `Meter` 等。`pnpm run check:kit` 核对两端齐全, 页面里的原生控件与写死颜色按 `design/ui-debt.json` 只减不增。
 
 | 用途 | 组件 | 引入 |
 | --- | --- | --- |
@@ -113,7 +113,7 @@
 | 选择器 (#535, `docs/design/ui-spec/patterns/picker.md`) | 分段 `KitSegment`, 筛选标签 `KitChips`, 找人 `KitPeoplePicker`, 长列表单选 HX-UI `Select`; 页面不直接用 `ToggleGroup` / `ChipGroup`, 不用一排按钮换颜色当选择 (`pnpm run check:kit` 守) | `src/ui/kit`, `@hx/ui/ui/select` |
 | 标签与状态 | `Badge` (dot / live), `Kbd`, `Tooltip` | `@hx/ui/ui/badge`, `@hx/ui/ui/chip-group` 等 |
 | 数字与指标 | `KitStat` / `KitStats` (数字在上说明在下), `KitFacts` (横排小事实); 总览专用 `Ring`, `Meter`; 走势 `Sparkline` 及 `@hx/ui/data` 图表; 柱 + 线 + 额度线且要改写悬停读数时用 `KitCombo` (`src/ui/kit/chart.tsx`, 对齐安卓 `ComboChart` 的 `limit` / `ticks` / `tipValue`, #215: 线与额度线在左主轴, 柱在右次轴, 两轴各 4 格网格对齐, 刻度在格子边上, `axisWidth` 固定轴宽让多列图对齐; 一组图用 `legend={false}` 加一份 `KitComboLegend`) | `src/ui/kit`, `src/ui/overview/parts.tsx`, `@hx/ui/data` |
-| 提示与空态 | 区块里的提示条 `KitNotice`, 卡片内空态 `KitQuiet`, 第 i / n 项进度 `KitSteps`; 原子件 `Alert` `Empty`, 加载 `Skeleton` / `Spin`, 进度条 `Progress`, 消息 `toast` (sonner) | `src/ui/kit`, `@hx/ui/ui/<名字>` |
+| 提示与三态 | 区块里的提示条 `KitNotice`; 空 / 加载 / 出错只用 `KitQuiet` / `KitLoading` / `KitError` (`docs/design/ui-spec/patterns/states.md`, 页面不写 "加载中" 也不直接用 `Empty` / `Skeleton`, `tools/check-states.ts` 守); 第 i / n 项进度 `KitSteps`; 原子件 `Alert`, 按钮与行内转圈 `Spin`, 进度条 `Progress`, 消息 `toast` (sonner) | `src/ui/kit`, `@hx/ui/ui/<名字>` |
 | 弹层 | `Dialog` `Sheet` `Popover` `DropdownMenu` (按钮下拉) `HoverCard` `Command`; 右键 / 对象菜单用 `KitMenu` | `@hx/ui/ui/<名字>` |
 | 代码 / 模板文字的编辑框 (高亮, 行号, `{{变量}}` 装饰, 与原文对比, 只读) | `CodeEditor` (`language` `decorations={TEMPLATE_DECORATIONS}` `wrap` `minLines` `maxLines` `readOnly` `original` `diff`), 如提示词页正文 | `@hx/ui/ui/code-editor` |
 | 代码块 (只读, 带高亮与复制) | `CodeBlock` (`language` `title` `filename` `theme="auto"` `maxHeight`), 如 Docker 页的 compose 文件 | `@hx/ui/agent` |

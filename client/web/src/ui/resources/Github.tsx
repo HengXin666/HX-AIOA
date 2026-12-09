@@ -29,9 +29,9 @@ import { go, href } from "../../app/router";
 import { useKitMenu } from "../kit/KitMenu";
 import { linkMenu } from "../kit/linkMenu";
 import { api, fill } from "../../core/auth";
-import { EXTERNAL, TXT_LOAD_MORE, TXT_LOADING } from "../../core/constants";
+import { EXTERNAL, TXT_LOAD_MORE } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { KitBlock, KitSegment, type Tone, TONE } from "../kit";
+import { KitBlock, KitLoading, type Tone, TONE, KitSegment } from "../kit";
 import { useOnce } from "./useOnce";
 import { DevBoard } from "../overview/Dev";
 import { Trend } from "../overview/DevTrend";
@@ -117,7 +117,7 @@ function RepoDetail({ repo }: { repo: string }) {
           </Button>
         )}
       </header>
-      {d.busy && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
+      {d.busy && <KitLoading />}
       {d.error && <p className="text-sm text-destructive">{d.error}</p>}
       {r && (
         <KitBlock
@@ -340,7 +340,7 @@ function History({ owner, name }: { owner: string; name: string }) {
         ))}
       </ul>
       {menu.node}
-      {busy && <p className="text-xs text-muted-foreground">{TXT_LOADING}</p>}
+      {busy && <KitLoading />}
       {!busy && next && (
         <Button size="sm" variant="ghost" onClick={() => void load(kind, next)}>
           {TXT_LOAD_MORE}

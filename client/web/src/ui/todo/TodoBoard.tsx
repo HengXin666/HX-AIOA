@@ -5,14 +5,13 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@hx/ui/ui
 import { TODO_PLUGIN, TODO_SHARE_AREA, todoAreaOf, type ShareView } from "@hx-aioa/protocol";
 import { ListFilter, Plus, RefreshCw, Share2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { TXT_LOADING } from "../../core/constants";
 import { shares, useShares } from "../../core/shares";
 import { DEFAULT_TODO_GROUP, sharedTodos, todos, type Todo } from "../../core/todos";
 import { useTodoDetail, useTodos } from "./actions";
 import { areaOf, areasOf, AXES, filtered, homeGroup, keep, NO_FILTER, NO_REPO, PRIO_LABEL, PRIOS, repoName, sections, type Axis, type Section, type TodoFilter } from "./model";
 import { TodoTreeRows, useNow } from "./TodoLine";
 import { uid } from "./tree";
-import { KitChips, KitSegment } from "../kit";
+import { KitLoading, KitChips, KitSegment } from "../kit";
 
 export { useTodos } from "./actions";
 
@@ -100,7 +99,7 @@ export function TodoBoard({ channel, onJump }: { channel?: string; onJump?: (cha
         </span>
       </div>
       {store.error && <p className="px-3 text-sm text-destructive">{store.error}</p>}
-      {!store.loaded && <p className="px-3 text-sm text-muted-foreground">{TXT_LOADING}</p>}
+      {!store.loaded && <KitLoading />}
       {store.loaded && !rows.length && <p className="p-10 text-center text-sm text-muted-foreground">{mine.length ? "筛选后没有待办" : "还没有待办, 点新建, 或在群里丢个想法"}</p>}
       {rows.length > 0 && (
         <div className={`min-h-0 flex-1 overflow-auto px-3 pb-6 ${kanban ? "flex items-start gap-3" : "flex flex-col gap-3"}`}>

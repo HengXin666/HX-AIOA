@@ -6,9 +6,9 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { AtSign, Ellipsis, KeyRound, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { LOCALE, TXT_LOADING } from "../../../core/constants";
+import { LOCALE } from "../../../core/constants";
 import { ctx, useCtxGrants } from "../../../core/ctx";
-import { KitBlock, type KitCell, KitConfirm, KitFacts, KitQuiet } from "../../kit";
+import { KitBlock, type KitCell, KitFacts, KitLoading, KitQuiet, KitConfirm } from "../../kit";
 import { CtxFilters } from "./CtxFilters";
 import { CtxInstance, useInstance } from "./CtxInstance";
 import { MentionDialog, useNameOf } from "./CtxMention";
@@ -92,7 +92,7 @@ export default function CtxPage({ owner }: { owner: boolean; arg?: string }) {
         hint="本地 Agent 与用户触发的云 Agent 拿的令牌; 接入在群成员的 + 里"
       >
         {!list ? (
-          <p className="py-3 text-xs text-muted-foreground">{TXT_LOADING}</p>
+          <KitLoading />
         ) : list.length ? (
           <ItemGroup className="-mx-2">
             {list.map((g) => (
