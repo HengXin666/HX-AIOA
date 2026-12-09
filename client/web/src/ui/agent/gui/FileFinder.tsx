@@ -9,6 +9,7 @@ import { formatKey } from "../../../agentgui/keybindings";
 import { matchIndices, rankFiles, type AgFsFiles } from "../../../agentgui/search";
 import { useGui } from "./ctx";
 import { basename } from "./parts";
+import { KitLoading } from "../../kit";
 
 // 一次最多列这么多条, 与 t3code 的 PROJECT_FILE_PICKER_RESULT_LIMIT 同量级
 const LIMIT = 80;
@@ -131,7 +132,7 @@ export function FileFinder({ open, onOpenChange }: { open: boolean; onOpenChange
               <Kbd>{formatKey(INSERT_KEY).join(" ")}</Kbd> 插入引用
             </span>
             <span className="ml-auto">
-              {list.data ? `${total} 个文件${list.data.truncated ? " (太多, 只列了一部分)" : ""}${list.data.source === "git" ? " · 已跳过 .gitignore 忽略的" : ""}` : "读取中"}
+              {list.data ? `${total} 个文件${list.data.truncated ? " (太多, 只列了一部分)" : ""}${list.data.source === "git" ? " · 已跳过 .gitignore 忽略的" : ""}` : <KitLoading inline label="正在读取文件" />}
             </span>
           </div>
         </Command>

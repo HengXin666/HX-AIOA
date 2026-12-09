@@ -15,7 +15,8 @@ import org.json.JSONObject
 import java.io.File
 
 /** 周报 "我配置了多少" 的一格: value 为 null 表示本机还没有这项的缓存 (没打开过对应页面)。 */
-data class ConfigCount(val label: String, val value: Int?, val note: String)
+/** note 为 null: 还在读, 画行内骨架。 */
+data class ConfigCount(val label: String, val value: Int?, val note: String?)
 
 private const val CACHE_DIR = "api-cache"
 private const val CACHE_INTEGRATIONS = "integrations"
@@ -39,7 +40,7 @@ fun rememberConfigCounts(chat: ChatModel, since: Long): List<ConfigCount> {
     val senders = Senders.list()
     return listOf(
         ConfigCount("空间", chat.spaces.spaces.size, "工作台与插件空间"),
-        ConfigCount("插件", plugins?.first, plugins?.let { "启用 ${it.second}" } ?: "读取中"),
+        ConfigCount("插件", plugins?.first, plugins?.let { "启用 ${it.second}" }),
         ConfigCount("Agent", agents.size, "本周新加 ${agents.count { it.created >= since }}"),
         ConfigCount("待办", todos.size, "未完成 ${todos.count { !it.finished }}"),
         ConfigCount("探针", hosts.size, "在线 ${hosts.count { it.online }}"),

@@ -22,7 +22,7 @@ import { Copy, Folder, Trash2, Undo2 } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { chats, titleOf } from "../../core/chats";
-import { FILE_TEXT_PREFIX, LOCALE, TXT_LOADING } from "../../core/constants";
+import { FILE_TEXT_PREFIX, LOCALE } from "../../core/constants";
 import * as drive from "../../core/drive";
 import { link } from "../../core/link";
 import { sizeText } from "../MessageParts";
@@ -53,7 +53,7 @@ export function TrashDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>回收站</DialogTitle>
           <DialogDescription>
-            {items ? `${items.length} 项` : TXT_LOADING}
+            {items ? `${items.length} 项` : <KitLoading inline label="正在读取回收站" />}
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -120,7 +120,7 @@ export function SharesDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>我的分享</DialogTitle>
           <DialogDescription>
-            {items ? `${items.length} 个` : TXT_LOADING}
+            {items ? `${items.length} 个` : <KitLoading inline label="正在读取分享" />}
           </DialogDescription>
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">

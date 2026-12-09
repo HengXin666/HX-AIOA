@@ -19,7 +19,7 @@ export function KitQuiet({ icon, children, hint, action, tone = "muted", size = 
       <EmptyMedia variant="icon" tone={tone}>
         {icon}
       </EmptyMedia>
-      <EmptyTitle as="p" className="text-sm font-normal text-sem-text-muted">
+      <EmptyTitle as="p" className={size === "page" ? undefined : "text-sm font-normal text-sem-text-muted"}>
         {children}
       </EmptyTitle>
       {hint && <EmptyDescription>{hint}</EmptyDescription>}
@@ -28,8 +28,18 @@ export function KitQuiet({ icon, children, hint, action, tone = "muted", size = 
   );
 }
 
-/** 加载: 与列表行同形的骨架, 依次变淡, 不留白也不跳版; divided 时行间画线 (列表里用)。 */
-export function KitLoading({ rows = LOADING_ROWS, divided = false, label = "正在读取" }: { rows?: number; divided?: boolean; label?: string }) {
+/**
+ * 加载: 与列表行同形的骨架, 依次变淡, 不留白也不跳版; divided 时行间画线 (列表里用)。
+ * height: 与内容同形的一整块 (图表, 热力格, 编辑器), 占住内容的高度; inline: 行内一小段, 替一个还没到的值 (计数, 状态, 额度)。
+ */
+export function KitLoading({ rows = LOADING_ROWS, divided = false, label = "正在读取", height, inline = false }: { rows?: number; divided?: boolean; label?: string; height?: number; inline?: boolean }) {
+  if (inline) return <span role="status" aria-busy="true" aria-label={label} className="inline-block h-3 w-16 animate-pulse rounded-md bg-sem-muted align-middle motion-reduce:animate-none" />;
+  if (height)
+    return (
+      <div role="status" aria-busy="true" aria-label={label} className="w-full">
+        <Skeleton className="w-full rounded-lg" style={{ height }} />
+      </div>
+    );
   return (
     <ul aria-busy="true" aria-label={label} className="flex w-full flex-col">
       {Array.from({ length: rows }, (_, i) => (

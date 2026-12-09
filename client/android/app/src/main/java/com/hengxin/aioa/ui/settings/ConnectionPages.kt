@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.link.DebugForward
 import androidx.compose.foundation.clickable
@@ -84,7 +85,7 @@ fun ProxyPage(model: SettingsModel, onSaved: () -> Unit, onBack: (() -> Unit)?) 
     SettingsPageFrame(SettingsPage.PROXY.title, guardedBack(model, onBack)) {
         ProxyFields(model, onSaved)
         SettingsGroup(TEXT_STATUS) {
-            NoteRow(view.summary.ifEmpty { "读取中..." })
+            if (view.summary.isEmpty()) KitLoading(Modifier.padding(horizontal = 16.dp), rows = 1) else NoteRow(view.summary)
             if (view.subStatus.isNotEmpty()) {
                 RowDivider(false)
                 NoteRow(view.subStatus, c.textSecondary)

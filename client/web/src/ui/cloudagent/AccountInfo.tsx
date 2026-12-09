@@ -8,6 +8,7 @@ import { AVATARS, AvatarImage, setAvatarIndex, useAvatarIndex } from "./Avatar";
 import { AccountQuota } from "./Quota";
 import { RunStatus, StatusPill } from "./Status";
 import { statusTone, when } from "./util";
+import { KitLoading } from "../kit";
 import { KitCopy } from "../kit/feedback";
 import { KIT_AVATAR_PX, KitEntityHead, KIT_ENTITY_FACE } from "../kit";
 
@@ -114,7 +115,7 @@ export function AccountInfo({
         <AccountQuota q={quota} />
       </Section>
       <Section title="出口 IP">
-        <p className="text-xs text-foreground">{proxy === undefined ? "加载中" : proxy === null ? "取不到当前代理" : proxyText(proxy)}</p>
+        <p className="text-xs text-foreground">{proxy === undefined ? <KitLoading inline label="正在读取出口 IP" /> : proxy === null ? "取不到当前代理" : proxyText(proxy)}</p>
         <Button size="sm" variant="outline" disabled={rotating} onClick={() => void rotate()}>
           <Shuffle />
           {rotating ? "探测可用节点中" : "随机换一个可用 IP"}

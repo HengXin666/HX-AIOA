@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "@hx/ui/ui/empty";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup, type ResizablePanelHandle } from "@hx/ui/ui/resizable";
 import { Sheet, SheetContent, SheetTitle } from "@hx/ui/ui/sheet";
@@ -162,23 +161,25 @@ export default function TermPage({ narrow = false, openSubject, openExec }: { na
 
 function Welcome({ hosts, onPick }: { hosts: HostOpt[]; onPick: (h: HostOpt) => void }) {
   return (
-    <Empty className="h-full border-0">
-      <EmptyMedia variant="icon">
-        <SquareTerminal />
-      </EmptyMedia>
-      <EmptyTitle>终端</EmptyTitle>
-      <EmptyDescription>{hosts.length ? "选一台主机开始。断网或刷新页面后会自动接回, 会话在主机上保留 30 分钟。" : TXT_NO_HOST}</EmptyDescription>
-      {hosts.length > 0 && (
-        <EmptyContent className="flex-row flex-wrap justify-center">
-          {hosts.map((h) => (
-            <Button key={h.subject} variant="outline" onClick={() => onPick(h)}>
-              <SquareTerminal />
-              {h.name}
-            </Button>
-          ))}
-        </EmptyContent>
-      )}
-    </Empty>
+    <div className="flex h-full items-center justify-center">
+      <KitQuiet
+        icon={<SquareTerminal />}
+        action={
+          hosts.length > 0 && (
+            <div className="flex flex-row flex-wrap justify-center gap-2">
+              {hosts.map((h) => (
+                <Button key={h.subject} variant="outline" onClick={() => onPick(h)}>
+                  <SquareTerminal />
+                  {h.name}
+                </Button>
+              ))}
+            </div>
+          )
+        }
+      >
+        {hosts.length ? "选一台主机开始。断网或刷新页面后会自动接回, 会话在主机上保留 30 分钟。" : TXT_NO_HOST}
+      </KitQuiet>
+    </div>
   );
 }
 

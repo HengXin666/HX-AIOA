@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.report
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.heatTint
 import androidx.compose.foundation.shape.CircleShape
@@ -256,7 +257,7 @@ private fun Configs(counts: List<ConfigCount>, modifier: Modifier) {
                                 Dot(tone)
                                 Text(item.label, c.text, 13)
                             }
-                            Text(item.note, c.textSecondary, 11)
+                            item.note?.let { Text(it, c.textSecondary, 11) } ?: KitLoading(inline = true)
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.docker
 
+import com.hengxin.aioa.kit.KitLoading
 import android.annotation.SuppressLint
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -48,7 +49,7 @@ private const val READ_ONLY = "term.options.convertEol=true;term.options.disable
 fun DockerLogs(dk: TermDocker, ct: DkContainer, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var note by remember { mutableStateOf("加载中") }
+    var note by remember { mutableStateOf<String?>(null) }
     var follow by remember { mutableStateOf<LogFollow?>(null) }
     var gone by remember { mutableStateOf(false) }
     val web = remember {
@@ -104,7 +105,7 @@ fun DockerLogs(dk: TermDocker, ct: DkContainer, modifier: Modifier = Modifier) {
     val c = Aioa.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SoftTag(note, if (note == FOLLOWING) c.success else c.textSecondary)
+            note?.let { SoftTag(it, if (it == FOLLOWING) c.success else c.textSecondary) } ?: KitLoading(inline = true)
             Text("最近 $DK_LOG_TAIL 行", c.textSecondary, 12)
         }
         AndroidView({ web }, Modifier.fillMaxWidth().height(LOG_HEIGHT))

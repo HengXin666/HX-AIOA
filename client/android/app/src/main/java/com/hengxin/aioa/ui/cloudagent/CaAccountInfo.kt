@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.KitEntityHead
 import com.hengxin.aioa.kit.KitEntitySize
@@ -110,7 +111,7 @@ internal fun AccountInfoSheet(
                 TopBarRound("refresh-cw", false, "刷新额度", onRefreshQuota)
             }) { AccountQuota(quota != null, quota?.q) }
             InfoCard("出口 IP") {
-                Text(proxy?.let(::proxyText) ?: if (proxyErr) "取不到当前代理" else "加载中", c.text, 13)
+                if (proxy == null && !proxyErr) KitLoading(inline = true) else Text(proxy?.let(::proxyText) ?: "取不到当前代理", c.text, 13)
                 HxButton(if (rotating) "探测可用节点中" else "随机换一个可用 IP", {
                     rotating = true
                     scope.launch {
