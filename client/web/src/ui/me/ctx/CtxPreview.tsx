@@ -1,14 +1,12 @@
 import { PATH_CHAT_MESSAGES, QUERY_BEFORE, QUERY_LIMIT, ctxFromEnvelope, type CtxFilter, type CtxMsg, type Envelope } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Field } from "@hx/ui/ui/field";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@hx/ui/ui/item";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Eye } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
 import { LOCALE } from "../../../core/constants";
-import { KitLoading, KitQuiet } from "../../kit";
+import { KitLoading, KitQuiet, KitRow, KitRowGroup, type KitBadge } from "../../kit";
 import { errText } from "../parts";
 import { previewRows, roomTitle, type PreviewRow } from "./ctx-model";
 
@@ -21,33 +19,17 @@ type Load = { channel: string; msgs: CtxMsg[] | null; err: string };
 function Row({ r }: { r: PreviewRow }) {
   const a = r.after;
   const changed = a && !a.masked && (a.name !== r.before.name || bodyOf(a) !== bodyOf(r.before));
+  const badges: KitBadge[] = [...(!a ? [{ text: "丢弃", tone: "danger" as const }] : []), ...(a?.masked ? [{ text: "已屏蔽", tone: "warning" as const }] : []), ...(changed ? [{ text: "已改", tone: "primary" as const }] : [])];
+  // 丢弃的一行整行变淡, 正文划掉; 留下的正文用正文色
   return (
-    <Item size="sm" className="items-start">
-      <ItemContent>
-        <ItemTitle className="gap-2 text-xs">
-          <span className={a ? "" : "text-muted-foreground line-through"}>{a?.name ?? r.before.name}</span>
-          <span className="ml-2 font-normal text-muted-foreground">{new Date(r.before.ts).toLocaleTimeString(LOCALE, TIME)}</span>
-          {!a && (
-            <Badge variant="outline" dot="destructive" className="ml-2">
-              丢弃
-            </Badge>
-          )}
-          {a?.masked && (
-            <Badge variant="outline" dot="warning" className="ml-2">
-              已屏蔽
-            </Badge>
-          )}
-          {changed && (
-            <Badge variant="outline" dot="info" className="ml-2">
-              已改
-            </Badge>
-          )}
-        </ItemTitle>
-        <ItemDescription lines={2} className={a ? "text-foreground" : "line-through"}>
-          {bodyOf(a ?? r.before)}
-        </ItemDescription>
-      </ItemContent>
-    </Item>
+    <KitRow
+      size="sm"
+      title={a?.name ?? r.before.name}
+      dim={!a}
+      value={new Date(r.before.ts).toLocaleTimeString(LOCALE, TIME)}
+      badges={badges}
+      sub={<span className={a ? "text-sem-text" : "line-through"}>{bodyOf(a ?? r.before)}</span>}
+    />
   );
 }
 
@@ -103,11 +85,13 @@ export function CtxPreview({ filter }: { filter: CtxFilter | null }) {
       ) : !load.msgs ? (
         <KitLoading />
       ) : rows.length ? (
-        <ItemGroup className="-mx-2 min-h-0 overflow-y-auto">
-          {rows.map((r) => (
-            <Row key={r.before.seq} r={r} />
-          ))}
-        </ItemGroup>
+        <div className="min-h-0 overflow-y-auto">
+          <KitRowGroup empty={false}>
+            {rows.map((r) => (
+              <Row key={r.before.seq} r={r} />
+            ))}
+          </KitRowGroup>
+        </div>
       ) : (
         <KitQuiet icon={<Eye />}>这个群还没有消息</KitQuiet>
       )}
