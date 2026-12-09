@@ -74,7 +74,7 @@ function slotRow(id: string, d: SlotDef): string {
 }
 
 export function render(): string {
-  const kit = UI_KIT.map((k) => `| \`${k.name}\` | ${k.nodes.length ? k.nodes.map((n) => `\`${n}\``).join(" ") : "宿主外框"} | ${k.use} | ${k.avoid} |`);
+  const kit = UI_KIT.map((k) => `| \`${k.name}\` | ${k.nodes.length ? k.nodes.map((n) => `\`${n}\``).join(" ") : "宿主外框"}${k.planned ? ` (待实现 ${k.planned})` : ""} | ${k.use} | ${k.avoid} |`);
   const ex = Object.entries(EXAMPLE).map(([n, code]) => `- \`${n}\`: \`${code}\`。`);
   return [
     "# 插件界面: 组件目录, 插槽与写法",
