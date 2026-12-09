@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.KitRowGroup
@@ -142,29 +144,24 @@ private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit
     val activity = live?.text ?: a.activity ?: if (working) "正在工作中…" else ""
     val session = live?.sessionTitle ?: a.sessionTitle
     val qErr = entry?.q?.error != null
-    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(a) }, onClick = { onPick(a) })) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (a.pinned) Icon("pin", c.textSecondary, 12.dp)
-                    Text(a.label, c.text, 15, Modifier.weight(1f), weight = FontWeight.Medium)
-                    if (q != null && q.remaining < LOW_PCT) SoftTag(if (q.band == QuotaBand.Unavailable) "不可用" else "${q.remaining}%", if (q.band == QuotaBand.Unavailable) c.textSecondary else c.danger)
-                    if (qErr) SoftTag("额度出错", c.danger)
-                    if (!working && a.lastActivityAt > 0) Text(when0(a.lastActivityAt), c.textSecondary, 11)
-                }
-                if (working) Text(activity, c.accent, 13, weight = FontWeight.Medium)
-                else {
-                    val sub = listOfNotNull(session, a.email.takeIf { it.isNotEmpty() && it != a.label }).joinToString(" · ")
-                    Text(sub.ifEmpty { if (a.status == "offline") "离线" else "空闲" }, c.textSecondary, 13)
-                }
-                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BandBar(q, Modifier.weight(1f))
-                    if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 11)
-                }
-            }
-        }
+    val idle = listOfNotNull(session, a.email.takeIf { it.isNotEmpty() && it != a.label }).joinToString(" · ").ifEmpty { if (a.status == "offline") "离线" else "空闲" }
+    val tags = buildList {
+        if (a.pinned) add(KitTag("置顶"))
+        if (q != null && q.remaining < LOW_PCT) add(KitTag(if (q.band == QuotaBand.Unavailable) "不可用" else "${q.remaining}%", if (q.band == QuotaBand.Unavailable) KitTone.Muted else KitTone.Danger))
+        if (qErr) add(KitTag("额度出错", KitTone.Danger))
     }
+    KitRow(
+        a.label, if (working) activity else idle, subColor = if (working) c.accent else null,
+        status = if (!working && a.lastActivityAt > 0) when0(a.lastActivityAt) else "", tags = tags,
+        lead = { AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr)) },
+        onClick = { onPick(a) }, onLong = { onMenu(a) },
+        below = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BandBar(q, Modifier.weight(1f))
+                if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 11)
+            }
+        },
+    )
 }
 
 /** 各账号正在回复与最近落定的: 实时看完成情况, 点一下跳到那个会话。 */

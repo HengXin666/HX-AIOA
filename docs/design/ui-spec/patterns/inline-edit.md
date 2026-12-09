@@ -57,7 +57,7 @@ Web:
 - [x] 云 Agent 账号名, 分组名, 接入名; 新建分组 / 项目对话 -> `KitNameDialog`, 删掉 `cloudagent/TextDialog`
 - [x] 网盘改名 (表格与格子); 新建目录 -> `KitNameDialog`, 删掉 `drive` 的 `NameDialog`
 - [x] Issue 存视图取名 (`SavedViews`)
-- [ ] 发送者 名字 + 头像 编辑表 (`chat/SenderEdit.tsx`), Agent 接入表单的名字 (`chat/access/AgentBasics.tsx`)
+- [x] 发送者 名字 + 头像 编辑表 (`chat/SenderEdit.tsx`, 名字在资料头上就地改), Agent 接入表单的名字 (`chat/access/AgentBasics.tsx`, 删掉自写的停手自动保存输入框)
 
 安卓:
 
@@ -65,4 +65,4 @@ Web:
 - [x] 群名 / 备注名 (群资料 `GiEdit`); 长按 "重命名" 直达群资料, 删掉 `GsDialogs.RenameDialog` 与 `ChatGroupList.NameDialog`; 新建群 / 标签 -> `KitNameDialog`
 - [x] 云 Agent 账号 / 分组改名: 长按菜单 "改名" 让列表那一行就地改 (`CaAccountList` 的 `CaRename`); 网关改名: 管理接入里点名字或铅笔就地改 (`CloudAgentManage`); 新建分组 / 项目对话 -> `KitNameDialog`, 删掉 `CloudAgentParts.TextAsk`
 - [x] 网盘改名 (列表行与格子就地改, `drive/DriveParts` 的 `NodeRename`), 终端文件改名 (`term/TermFiles` 行内); 新建文件夹 / 新建 home 库 -> `KitNameDialog` (带说明与默认名), 删掉 `hxoa/HxoaWorkspace.InputDialog`
-- [ ] 群公告 (`GsDialogs.NoticeDialog`), 发送者改名 (`chat/Senders`), 外接令牌过滤器名 (`ctx/CtxFilters`)
+- [x] 群公告 (全文在行的次行, 群主 / 管理员点了多行就地改, 删掉 `GsDialogs.NoticeDialog`), 发送者改名 (`chat/Senders` 名字行), 外接令牌过滤器名 (`ctx/CtxFilters` 名称行, 改的是草稿, 页头保存)

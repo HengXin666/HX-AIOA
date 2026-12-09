@@ -174,7 +174,7 @@ fun MembersPage(workspaces: List<WorkspaceView>, onBack: (() -> Unit)?) {
             SettingsGroup("未使用的邀请", "撤销后邀请码立即失效。") {
                 invites.forEachIndexed { i, inv ->
                     if (i > 0) RowDivider()
-                    OneRow("key-round", roleText(inv.role) + if (inv.needsApproval) " · 需审批" else "", "${clock(inv.expires)} 过期", pad = 16) {
+                    OneRow("key-round", roleText(inv.role) + if (inv.needsApproval) " · 需审批" else "", "${clock(inv.expires)} 过期") {
                         RowAction("撤销", danger = true) { act(listOf(Constants.INVITES_PATH, inv.id), DELETE, null, "邀请已撤销") }
                     }
                 }
