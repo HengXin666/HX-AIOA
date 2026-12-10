@@ -478,7 +478,7 @@ export function Conversation({
           )}
         </ChatScroll>
       )}
-      <ChatStatusLine>{status}</ChatStatusLine>
+      <ChatStatusLine live={busyHere && !stopping}>{status}</ChatStatusLine>
       {selected ? (
         <SelectionBar count={picked.length} bundle={false} onForward={(_mode: ForwardMode) => setFwd(picked)} onDone={() => setSelected(null)}>
           <Button size="sm" variant="outline" disabled={!picked.length} onClick={copyPicked}>

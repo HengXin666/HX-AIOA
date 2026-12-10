@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -84,9 +86,23 @@ class GlowShotTest {
             }
             val frames = (0L..2200L step FRAME_MS).map { s.png(it) }
             frames.forEachIndexed { i, f -> save("always-$mode-%02d".format(i), f) }
-            save("always-$mode", s.png(MID_MS + 2200))
+            // 中途一张取扫到一半的那帧 (GIF 第 9 帧), 不另外渲染: 另渲染的时刻可能落在两次扫光之间
+            save("always-$mode", frames[(MID_MS / FRAME_MS).toInt()])
             // 光真的在动: 中途与停顿时 (光已离开) 的画面不同
             assertNotEquals(frames[(MID_MS / FRAME_MS).toInt()].toList(), frames.last().toList())
+            s.close()
+        }
+    }
+
+    // 思考中 (#579 盲审): Agent 气泡的状态行用同一个 KitGlow 常驻扫光, 不再自带 ShimmerText; 亮暗各出逐帧图
+    @Test fun 思考中状态行() {
+        for (dark in listOf(false, true)) {
+            val mode = if (dark) "dark" else "light"
+            val who = Who("ca", "主力号", WhoKind.Agent, Color(0xFF5B8DEF))
+            val s = scene(dark, GlowClip()) { ChatMessage(ChatMsg("m1", who, "", "21:28", streaming = true), status = remember { AgentStatus(AgentPhase.Thinking) }) }
+            val frames = (0L..2200L step FRAME_MS).map { s.png(it) }
+            frames.forEachIndexed { i, f -> save("thinking-$mode-%02d".format(i), f) }
+            assertNotEquals(frames[0].toList(), frames[(MID_MS / FRAME_MS).toInt()].toList())
             s.close()
         }
     }

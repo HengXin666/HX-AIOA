@@ -1,10 +1,11 @@
 import { type CloudMedia, type CloudMessageBlock, cloudMediaIsImage, isCloudMediaHubUrl } from "@hx-aioa/protocol";
-import { Markdown, StatusPill, ToolCall, WorkingIndicator } from "@hx/ui/agent";
+import { Markdown, StatusPill, ToolCall } from "@hx/ui/agent";
 import type { ToolStatus } from "@hx/ui/agent";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
 import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
 import { type MouseEvent, memo, useState } from "react";
+import { KitGlow } from "../kit";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
@@ -24,8 +25,13 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
     case "tool":
       return <ToolCall call={{ id, name: b.name, status: TOOL_STATUS[b.status], ...(b.summary ? { output: b.summary } : {}) }} />;
     case "status":
-      // 正在工作中的实时动态 (思考 / 搜索 / 写作), 跟着云端变
-      if (b.state === "working") return <WorkingIndicator label={b.text} />;
+      // 正在工作中的实时动态 (思考 / 搜索 / 写作), 跟着云端变; 常驻流光与列表下方的状态行同件 (KitGlow)
+      if (b.state === "working")
+        return (
+          <KitGlow trigger="always" look="ink" className="w-fit text-[13px] font-medium text-muted-foreground">
+            {b.text}
+          </KitGlow>
+        );
       return <StatusPill tone="muted">{b.text ? `${b.state} · ${b.text}` : b.state}</StatusPill>;
     case "error":
       return (
