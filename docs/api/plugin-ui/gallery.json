@@ -1829,6 +1829,36 @@
               },
               {
                 "t": "section",
+                "title": "KitGlow",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (流光着色: 复制成功扫一次, Agent \"思考中\" 常驻文字高光)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "流光着色 (#577): 一道柔和的渐变光扫过一块内容, 浅色主题深色内容, 深色主题浅色内容染上令牌色, 底色不变; 常驻 / 悬停 (安卓按住) / 一次性 (play 变大扫一次); 混合着色 (blend) 或文字高光 (ink, 只染字, 放在任何底上, 如 Agent 的 思考中); 系统减弱动效时不出光 (docs/design/ui-spec/patterns/glow.md)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "页面或别的件直接写混合模式 / 自造扫光 (渐变字加动画, keyframes 动 background-position, 动画渐变画笔写字) / 用 HX-UI 的 WorkingIndicator 与 shimmer; 为某一处单独调颜色或速度; 一屏多于一处装饰性常驻",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitNameDialog",
                 "nodes": [
                   {
@@ -1858,7 +1888,7 @@
                 ]
               }
             ],
-            "badge": "37"
+            "badge": "38"
           },
           {
             "id": "slots",

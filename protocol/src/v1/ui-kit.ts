@@ -51,6 +51,7 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "KitInlineEdit", use: "改名与改单个字段: 点名字原地变输入框, Enter / 失焦保存, Esc 取消, 失败留在框里报原因 (#535)", avoid: "弹对话框改名; 绕去设置页改; 自写输入框加保存键", nodes: [] },
   { name: "kitToast", use: "操作结果的轻量提示: 底部居中, 2 秒自动消失, 一句话 (\"已保存\" \"已复制\"); 失败写原因并带 \"重试\" (retry), 可撤销的操作带 \"撤销\" (undo) (#549, docs/design/ui-spec/patterns/feedback.md)", avoid: "页面直接引 sonner / Capsule / 系统 Toast; 按钮旁写一行字当反馈; 表单字段错误弹 toast (写在字段下方)", nodes: [] },
   { name: "KitCopy", use: "唯一复制按钮: 图标 + 可选文字, 点了图标变对勾 1.5 秒并 toast \"已复制\"; field 是只读等宽框 + 右侧复制 (命令, 链接, 邀请码); 菜单项里的复制用同文件的 kitCopy (#549)", avoid: "页面直接调 navigator.clipboard / ClipboardManager; 复制了没反馈或各写各的文案与图标", nodes: [] },
+  { name: "KitGlow", use: "流光着色 (#577): 一道柔和的渐变光扫过一块内容, 浅色主题深色内容, 深色主题浅色内容染上令牌色, 底色不变; 常驻 / 悬停 (安卓按住) / 一次性 (play 变大扫一次); 混合着色 (blend) 或文字高光 (ink, 只染字, 放在任何底上, 如 Agent 的 思考中); 系统减弱动效时不出光 (docs/design/ui-spec/patterns/glow.md)", avoid: "页面或别的件直接写混合模式 / 自造扫光 (渐变字加动画, keyframes 动 background-position, 动画渐变画笔写字) / 用 HX-UI 的 WorkingIndicator 与 shimmer; 为某一处单独调颜色或速度; 一屏多于一处装饰性常驻", nodes: [] },
   { name: "KitNameDialog", use: "新建时取名 (还没有名字可点): 一个输入框一个主键, 与 KitInlineEdit 同一套提交规则", avoid: "拿它改已有的名字 (用 KitInlineEdit)", nodes: [] },
 ];
 

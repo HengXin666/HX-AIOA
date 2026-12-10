@@ -51,6 +51,7 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitEntityHead: () => [ui.text(`${HOST_ONLY} (账号, 群, 成员, Agent 资料卡与资料页的头)`, { tone: "muted", size: "s" })],
   kitToast: () => [ui.text(`${HOST_ONLY} (底部轻提示: "已保存", 失败带重试; 插件动作回 toast 时宿主用它显示)`, { tone: "muted", size: "s" })],
   KitCopy: () => [ui.text(`${HOST_ONLY} (复制按钮与长文本复制框; 插件动作回 copy 时宿主用它复制并提示)`, { tone: "muted", size: "s" })],
+  KitGlow: () => [ui.text(`${HOST_ONLY} (流光着色: 复制成功扫一次, Agent "思考中" 常驻文字高光)`, { tone: "muted", size: "s" })],
   KitMenu: () => [ui.text(`${HOST_ONLY} (长按 / 右键 / ⋯ 打开的对象菜单)`, { tone: "muted", size: "s" })],
   KitAvatarEdit: () => [ui.text(`${HOST_ONLY} (头像: 点开看大图, 长按更换)`, { tone: "muted", size: "s" })],
   KitImagePicker: () => [ui.text(`${HOST_ONLY} (选图, 裁剪, 压缩)`, { tone: "muted", size: "s" })],

@@ -23,7 +23,7 @@ import { splitQuote, toRows, withQuote, type CaQuote, type CaRow } from "./chatR
 import * as ca from "../../core/cloud-agent";
 import { PageHeader } from "../kit/Panes";
 import { KitNameDialog } from "../kit";
-import { CA_HISTORY, CA_LABEL_MAX, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING } from "./constants";
+import { CA_HISTORY, CA_LABEL_MAX, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING, TXT_CA_WORKING } from "./constants";
 import { ForbiddenNotice, friendly, isForbidden, isMissing, msgOf } from "./errors";
 import { isWorking, pickDefault, SessionPicker } from "./SessionPicker";
 import { CaMessageRow, type CaRowActions } from "./Messages";
@@ -418,7 +418,7 @@ export function Conversation({
       selected={Boolean(selected?.has(r.id))}
     />
   );
-  const status = stopping ? TXT_CA_STOPPING : busyHere ? `${account.name} ${liveText || "正在工作中…"}` : "";
+  const status = stopping ? TXT_CA_STOPPING : busyHere ? `${account.name} ${liveText || TXT_CA_WORKING}` : "";
   const empty = convoEmpty({ session, projects, projErr, loaded: list !== null, loadErr, count, busy: busyHere, retry: () => void load() });
 
   return (
@@ -478,7 +478,7 @@ export function Conversation({
           )}
         </ChatScroll>
       )}
-      <ChatStatusLine>{status}</ChatStatusLine>
+      <ChatStatusLine live={busyHere && !stopping}>{status}</ChatStatusLine>
       {selected ? (
         <SelectionBar count={picked.length} bundle={false} onForward={(_mode: ForwardMode) => setFwd(picked)} onDone={() => setSelected(null)}>
           <Button size="sm" variant="outline" disabled={!picked.length} onClick={copyPicked}>

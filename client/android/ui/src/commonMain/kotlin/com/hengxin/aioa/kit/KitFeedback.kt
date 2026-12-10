@@ -123,7 +123,7 @@ fun rememberKitCopy(): KitCopier {
 }
 
 /**
- * 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾 1.5 秒并 toast "已复制"; field 时是只读等宽框 + 右侧复制 (命令, 链接, 邀请码)。
+ * 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾 1.5 秒并 toast "已复制"; field 时是只读等宽框 + 右侧复制 (命令, 链接, 邀请码), 复制成功时流光扫过一次。
  * write 给了就用它写剪贴板 (如标为敏感内容), 反馈不变。
  */
 @Composable
@@ -139,17 +139,20 @@ fun KitCopy(
 ) {
     val copier = rememberKitCopy()
     var done by remember { mutableStateOf(false) }
+    // 复制框复制成功时流光扫一次 (#577)
+    var glows by remember { mutableStateOf(0) }
     LaunchedEffect(done) { if (done) { delay(KIT_COPIED_MS); done = false } }
     val click = {
         if (write != null) { write(value); kitToast(ok) } else copier(value, ok)
         done = true
+        glows++
         onCopied()
     }
     val button: @Composable (Modifier) -> Unit = { m ->
         HxButton(if (done && label.isNotEmpty()) KIT_COPIED else label, click, m, variant = HxButtonVariant.Ghost, size = if (label.isEmpty()) HxButtonSize.IconSm else HxButtonSize.Sm, icon = if (done) "check" else "copy")
     }
     if (!field) return button(modifier)
-    Row(modifier, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(modifier.kitGlow(KitGlowTrigger.Once, glows), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CodeBlock(value, Modifier.weight(1f), lineNumbers = false, wrap = multiline)
         button(Modifier)
     }
