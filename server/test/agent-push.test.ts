@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SETUP_TASK_MARK, type ChatAgent } from "@hx-aioa/protocol";
+import { SETUP_TASK_MARK, productName, type ChatAgent } from "@hx-aioa/protocol";
 import { agentSetup, setupFor, type SetupOpts } from "../src/agent-prompt";
 
 const agentPush = (base: string, o: SetupOpts) => setupFor(base, { ...o, mode: "push" });
@@ -29,7 +29,7 @@ test("仅推送接入语: 同样的开头与任务段, 必须装命令行与 ski
   assert.match(p, /hxaioa skill install --setup 1/);
   assert.match(p, /按 hx-aioa skill 的仅推送接法处理群 "福利羊毛" 一轮。每轮任务: 整理最新帖子/);
   assert.doesNotMatch(p, /hxaioa read --new|少推或不推/, "每轮细则在 skill 的仅推送接法一节");
-  assert.match(p, /只有 hxaioa 输出 "可用更新" 时/);
+  assert.match(p, /hxaioa 输出 "可用更新" 时运行 hxaioa update/);
   assert.doesNotMatch(p, /curl -fsS -X POST|Bearer|不装任何东西|不读也不回/, "不再手写 curl, 密钥不出现在请求里");
   assert.ok(p.includes(DOC));
 });
@@ -94,7 +94,7 @@ test("新建: mode 存进群 Agent 资料, 接入语按接法生成; 不写为�
   assert.equal(push.body.agent.mode, "push");
   assert.equal(chats.chat(CH)?.agents?.[0]?.mode, "push");
   // #534: 只回一句话接入, 网页指引按密钥现算, 接入时写的任务存在 Agent 资料里
-  assert.equal(push.body.prompt, `严格按照 ${BASE}/agent-setup/${push.body.key} 把我配置`);
+  assert.equal(push.body.prompt, `帮我按照 ${BASE}/agent-setup/${push.body.key} 严格操作`);
   const text = setupText(core, BASE, CH, push.body.agent, push.body.key);
   assert.ok(text.includes(`hxaioa login ${BASE} ${push.body.key}`) && text.includes("仅推送接法处理群") && text.includes("每轮任务: 看帖"));
   const full = await create(core, { name: "整理员", reads: [CH] });
@@ -102,6 +102,15 @@ test("新建: mode 存进群 Agent 资料, 接入语按接法生成; 不写为�
   assert.match(setupText(core, BASE, CH, full.body.agent, full.body.key), /hxaioa login/);
   assert.equal((await create(core, { name: "x", mode: "pull" })).status, 400);
   assert.equal((await create(core, { reads: [CH] })).body.agent.name, "云 Agent", "不填名字用种类名 (#534)");
+});
+
+test("定时巡群选产品 (#571): 按 CLOUD_PRODUCTS 收并存进群 Agent 资料, 网页指引标题带产品名; 本地才有的产品拒收", async () => {
+  const { core, chats } = setup();
+  const r = await create(core, { reads: [CH], mode: "full", task: "看帖", product: "hark" });
+  assert.equal(r.status, 200);
+  assert.equal(chats.chat(CH)?.agents?.[0]?.product, "hark");
+  assert.equal(productName("cloud-poll", r.body.agent.product), "Hark");
+  assert.equal((await create(core, { reads: [CH], product: "codex" })).status, 400);
 });
 
 test("仅推送的 Agent 第一次推送成功就算已接入, 群里说一次 \"已接入\" 并推帧; 完整接入的不受影响", async () => {

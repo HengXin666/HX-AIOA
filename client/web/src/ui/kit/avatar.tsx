@@ -100,7 +100,7 @@ function BrandFace({ id, px }: { id: BrandId; px: number }) {
     <span data-avatar="brand" data-brand={id} className="grid size-full place-items-center rounded-full" style={{ background: bg }}>
       <svg viewBox="0 0 24 24" aria-hidden width={px * BRAND_RATIO} height={px * BRAND_RATIO} fill={ink}>
         <title>{b.title}</title>
-        <path d={b.d} />
+        <path d={b.d} fillRule={"evenodd" in b ? "evenodd" : undefined} />
       </svg>
     </span>
   );

@@ -15,6 +15,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -24,6 +28,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 // 反馈与复制 (#549): 复制 Agent 接入命令 (对勾 + "已复制"), 改群名失败 (回滚 + 原因 + 重试); 出图参数同 AppShotsCtxTest
 private const val W = 412
@@ -34,6 +39,11 @@ private const val OUT = "build/outputs/roborazzi/app"
 private const val WALL_DIM = 0.35f
 // 点复制钮: 框右上角往里一点 (按钮在行尾, 顶部对齐)
 private const val HIT_DP = 20f
+// AgentConnectView 复制钮的字
+private const val COPY_LABEL = "复制"
+// 点了以后看 "已复制" 的时刻, 与按钮复原后的时刻 (KIT_COPIED_MS 是 1.5 秒)
+private const val COPIED_PEEK_MS = 300L
+private const val RESTORE_MS = 3000L
 
 private class FakeClip : ClipboardManager {
     var copied: AnnotatedString? = null
@@ -41,6 +51,7 @@ private class FakeClip : ClipboardManager {
     override fun setText(annotatedString: AnnotatedString) { copied = annotatedString }
 }
 
+@OptIn(ExperimentalTestApi::class)
 class FeedbackShotTest {
     @AfterTest fun clear() { KitToastState.current = null }
 
@@ -73,7 +84,22 @@ class FeedbackShotTest {
         s.save("47-agent-copy", t)
         s.close()
         assertEquals(AGENT_LINE, clip.copied?.text)
-        assertEquals(KIT_COPIED, KitToastState.current?.text)
+        // KitCopy 只在按钮上给反馈 ("已复制", 框扫一次光), 不另弹 toast (#572)
+        assertNull(KitToastState.current)
+    }
+
+    @Test fun 复制后按钮变已复制() = runDesktopComposeUiTest(W, H) {
+        val clip = FakeClip()
+        setContent { CompositionLocalProvider(LocalClipboardManager provides clip) { AioaTheme(Appearance(dark = true)) { AgentConnectCopyShot(Modifier) } } }
+        // 复制框的 KitGlow once 是 1600ms 动画, 自动推进时钟会一直等到它放完, 越过 "已复制" 的 1.5 秒; 手动推进
+        mainClock.autoAdvance = false
+        onNodeWithText(COPY_LABEL).performClick()
+        mainClock.advanceTimeBy(COPIED_PEEK_MS)
+        onNodeWithText(KIT_COPIED).assertExists()
+        assertEquals(AGENT_LINE, clip.copied?.text)
+        assertNull(KitToastState.current)
+        mainClock.advanceTimeBy(RESTORE_MS)
+        onNodeWithText(COPY_LABEL).assertExists()
     }
 
     @Test fun 改群名失败回滚() {

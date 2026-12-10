@@ -48,6 +48,7 @@ const CTX_VARS = [
   v("send", "令牌有 send 权限时为 1, 否则为空", "1"),
   v("read", "令牌有 read 权限时为 1, 否则为空", "1"),
   v("scope", "令牌范围的中文说明", "项目 \"产品组\""),
+  v("product", "主人选的产品名, 只给通用接入语用; 选 \"其他 Agent\" 时为空", "Gemini CLI"),
 ];
 
 export const PROMPT_DEFS = [
@@ -106,7 +107,7 @@ export const PROMPT_DEFS = [
     vars: [],
     sections: [sec("instructions", "说明", `${R_MCP}, initialize 时`), sec("list", "list_todos", R_MCP), sec("add", "add_todo", R_MCP), sec("update", "update_todo", R_MCP)],
   },
-  { id: "ctx-grant", title: "其他 Agent 接入语", group: BOT, reader: `${R_CTX}; 选 "其他 Agent" 或旧客户端不传产品时`, vars: CTX_VARS },
+  { id: "ctx-grant", title: "通用接入语", group: BOT, reader: `${R_CTX}; 选没有专用写法的产品 (正文带产品名), "其他 Agent" 或旧令牌没存产品时`, vars: CTX_VARS },
   { id: "ctx-connect-claude", title: "Claude Code 接入语", group: BOT, reader: `${R_CTX}; 选 Claude Code 时`, vars: CTX_VARS },
   { id: "ctx-connect-codex", title: "Codex 接入语", group: BOT, reader: `${R_CTX}; 选 Codex 时`, vars: CTX_VARS },
   { id: "ctx-connect-dsh", title: "DSH 接入语", group: BOT, reader: `${R_CTX}; 选 DSH 时`, vars: CTX_VARS },

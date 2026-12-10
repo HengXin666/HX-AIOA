@@ -24,10 +24,10 @@ function check(name, ok, detail = "") {
   if (!ok) failed += 1;
 }
 
-// 一句话接入 (#534): 从 "严格按照 <url> 把我配置" 取出网页指引, 像 Agent 一样读正文
+// 一句话接入 (#534): 从 "帮我按照 <url> 严格操作" 取出网页指引, 像 Agent 一样读正文
 const unhtml = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 async function guideOf(line) {
-  const url = /^严格按照 (\S+) 把我配置$/.exec(line ?? "")?.[1];
+  const url = /^帮我按照 (\S+) 严格操作$/.exec(line ?? "")?.[1];
   const r = url ? await fetch(url) : null;
   return { url, status: r?.status, text: r ? unhtml(await r.text()) : "" };
 }

@@ -26,6 +26,9 @@ import {
   UNREAD_COUNT_MAX,
   globMatch,
   AGENT_MODES,
+  CLOUD_PRODUCTS,
+  isFamilyProduct,
+  type CloudProduct,
   type AgentJob,
   agentSetupLine,
   agentSetupUrl,
@@ -126,7 +129,7 @@ async function clearChat(c: ReqCtx): Promise<Response> {
   return json({ deleted, cleared } satisfies ChatCleared);
 }
 
-type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; mode?: AgentMode };
+type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; mode?: AgentMode; product?: CloudProduct };
 const SEND_SCOPE: Scope = "messages:send";
 const MARKDOWN = "text/markdown; charset=utf-8";
 
@@ -147,6 +150,11 @@ function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | strin
   if (raw.mode !== undefined) {
     if (!AGENT_MODES.includes(raw.mode as AgentMode)) return `mode 只能是 ${AGENT_MODES.join(" / ")}`;
     out.mode = raw.mode as AgentMode;
+  }
+  // 定时巡群是哪个云 Agent 产品 (#571), 只在新建时定
+  if (raw.product !== undefined) {
+    if (!isFamilyProduct("cloud", raw.product)) return `product 只能是 ${CLOUD_PRODUCTS.join(" / ")}`;
+    out.product = raw.product as CloudProduct;
   }
   return out;
 }
@@ -178,13 +186,13 @@ function titleOf(core: Core, channel: string): string {
 }
 
 // 新建接入: 来源 + key + 群资料里的一项; 插件安装也走这里
-export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string): Promise<{ agent: ChatAgent; key: string }> {
+export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string, product?: CloudProduct): Promise<{ agent: ChatAgent; key: string }> {
   const src = core.registry.createSource({ name, type: "agent", channel });
   const draft = { name, sourceId: src.id, reads };
   const { info, key } = await issueKey(core, channel, draft);
   src.keyId = info.id;
   core.registry.saveSource(src);
-  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}), ...(task ? { task } : {}) };
+  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}), ...(task ? { task } : {}), ...(product ? { product } : {}) };
   saveAgents(core, channel, [...(core.chats.chat(channel)?.agents ?? []), agent]);
   return { agent, key };
 }
@@ -206,7 +214,7 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
   // 接入弹窗不问名字 (#534): 没给就用种类名, 本群重名加序号
   const name = p.name ?? defaultAgentName("cloud-poll", (c.core.chats.chat(channel)?.agents ?? []).map((a) => a.name));
-  const { agent, key } = await createAgent(c.core, channel, name, p.reads ?? [], undefined, p.mode, p.job?.task);
+  const { agent, key } = await createAgent(c.core, channel, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
   return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
 }
 
@@ -237,7 +245,7 @@ async function patchAgent(c: ReqCtx): Promise<Response> {
   const p = parseAgent(await readJson(c.req), true);
   if (typeof p === "string") return fail(400, p);
   const base = baseOf(c.url);
-  const { job: _j, mode: _m, ...picked } = p;
+  const { job: _j, mode: _m, product: _p, ...picked } = p;
   const agent: ChatAgent = { ...old, ...picked };
   // 大更新自动执行开关作为数据随 X-Aioa-Want 下发, 拨动不改接入版本, 不用重发接入语 (#166)
   // 指令内容变了, 等它下次拉取后重新报到

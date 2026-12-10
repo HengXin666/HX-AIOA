@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { CopyField, copyToClipboard } from "@hx/ui/ui/copy-field";
+import { CopyField as HxCopyField, copyToClipboard, type CopyFieldProps } from "@hx/ui/ui/copy-field";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -63,13 +63,14 @@ export async function kitShare(data: { title?: string; text?: string; url?: stri
   return kitCopy([data.text, data.url].filter(Boolean).join(" "), ok);
 }
 
+// 复制框里中文词不从中间断 (#572, 同安卓 CodeBlock 的 keepCjkWords): keep-all 只在空格, 标点处换行, 放不下的长网址照 break-words 任意处断
+const CopyField = ({ valueClassName, ...p }: CopyFieldProps) => <HxCopyField valueClassName={`[word-break:keep-all] ${valueClassName ?? ""}`} {...p} />;
+
 type CopyProps = {
   /** 要复制的值; 给函数时点了才取 (如先向服务端要链接) */
   value: string | (() => string | Promise<string>);
-  /** 按钮文字, 不给只有图标 */
+  /** 按钮文字, 不给只有图标; 复制后 1.5 秒变 "已复制" */
   label?: string;
-  /** 成功提示, 默认 "已复制" */
-  ok?: string;
   /** 只读等宽框 + 右侧复制按钮 (命令, 链接, 邀请码); value 必须是字符串 */
   field?: boolean;
   /** field 时: 框上方的标签, 多行, 遮罩 */
@@ -86,8 +87,8 @@ type CopyProps = {
   onCopied?: () => void;
 } & { [data: `data-${string}`]: string | undefined };
 
-/** 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾 1.5 秒并 toast "已复制"; field 时是只读等宽框 + 右侧复制, 复制成功时流光扫过一次 */
-export function KitCopy({ value, label, ok = COPIED, field, title, multiline, masked, maskPeek, maxHeight, clickToCopy, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
+/** 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 "已复制" 1.5 秒, 不另弹 toast, 失败才 toast 原因; field 时是只读等宽框 + 右侧复制, 复制成功时流光扫过一次, 不变边色 */
+export function KitCopy({ value, label, field, title, multiline, masked, maskPeek, maxHeight, clickToCopy, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
   const [done, setDone] = useState(false);
   // 复制框复制成功时流光扫一次 (#577)
   const [glows, setGlows] = useState(0);
@@ -109,7 +110,8 @@ export function KitCopy({ value, label, ok = COPIED, field, title, multiline, ma
           size={size}
           copiedDuration={COPIED_MS}
           className={className}
-          onCopy={() => (kitToast.success(ok), setGlows((n) => n + 1), onCopied?.())}
+          copiedLabel={COPIED}
+          onCopy={() => (setGlows((n) => n + 1), onCopied?.())}
           onCopyError={() => kitToast.error(COPY_FAILED)}
           {...rest}
         />
@@ -117,7 +119,7 @@ export function KitCopy({ value, label, ok = COPIED, field, title, multiline, ma
     );
   const click = async () => {
     const text = typeof value === "function" ? await value() : value;
-    if (!(await kitCopy(text, ok))) return;
+    if (!(await copyToClipboard(text).then(() => true, () => false))) return void kitToast.error(COPY_FAILED);
     setDone(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setDone(false), COPIED_MS);
@@ -127,7 +129,7 @@ export function KitCopy({ value, label, ok = COPIED, field, title, multiline, ma
   return (
     <Button type="button" variant={variant} size={label ? size : size === "lg" ? "icon" : "icon-sm"} aria-label={label ?? "复制"} title={label ? undefined : "复制"} data-copied={done || undefined} className={className} onClick={() => void click().catch((e) => kitToast.error(e instanceof Error ? e.message : COPY_FAILED))} {...rest}>
       <Icon className={done ? "text-sem-success" : undefined} />
-      {label}
+      {label && (done ? COPIED : label)}
     </Button>
   );
 }

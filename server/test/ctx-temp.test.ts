@@ -73,12 +73,10 @@ test("自行结束: DELETE /ctx/me 吊销自己, 之后令牌与网页指引都�
   assert.equal(await setupGuide(t.core, BASE, r.token, null), null);
 });
 
-test("本地 Agent 不选产品: 网页指引先让它认领产品, ?p= 给对应写法", async () => {
+test("网页指引不让 Agent 自己挑产品 (#571): 按主人选的产品出写法, 没存产品的旧令牌走通用写法", async () => {
   const t = setup();
-  const r = await t.issue({ kind: "local" });
-  const page = new URL(`${BASE}/agent-setup/${r.token}`);
-  const router = await setupGuide(t.core, BASE, r.token, null, page);
-  assert.ok(router?.text.includes(`${page.href}?p=claude`) && router.text.includes("?p=codex"));
-  const claude = await setupGuide(t.core, BASE, r.token, null, new URL(`${page.href}?p=claude`));
+  const old = await setupGuide(t.core, BASE, (await t.issue({ kind: "local" })).token, null);
+  assert.ok(old && !old.text.includes("?p=") && old.text.startsWith("你是外接机器人"));
+  const claude = await setupGuide(t.core, BASE, (await t.issue({ kind: "local", product: "claude" })).token, null);
   assert.ok(claude?.text.includes("CLAUDE.md"));
 });

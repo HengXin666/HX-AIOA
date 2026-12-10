@@ -2,9 +2,6 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -83,75 +80,6 @@ fun AgentAddMenuShot() {
                 GlassMenuItem("接入 Agent", {}, icon = "agent")
             }
         }
-    }
-}
-
-// 接入 Agent 页 (#534, 同 App groupinfo/AgentConnect.kt): 只有右上的关闭, 三步在同一页里换
-const val AGENT_LINE = "严格按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 把我配置"
-private const val LINE = AGENT_LINE
-
-@Composable
-private fun ConnectPage(title: String, content: @Composable ColumnScope.() -> Unit) =
-    KitPage(title, actions = { HxButton(onClick = {}, variant = HxButtonVariant.Ghost, icon = "x") }, content = content)
-
-/** 第一步: 云 Agent / 本地 Agent 两行 (图标 + 名字 + 一句说明), 点即进下一步 (#569)。 */
-@Composable
-fun AgentConnectPickShot() {
-    ConnectPage("接入 Agent") {
-        KitRowGroup {
-            listOf(Triple("云 Agent", "云端容器里的个人助理, 发消息指挥它", "cloud"), Triple("本地 Agent", "你电脑上的 Claude Code, Codex 等", "laptop")).forEach { (t, sub, icon) ->
-                KitRow(t, sub, lead = { GlassGlyph(icon) }, end = { MetaChevron() }, onClick = {})
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LineStep(cloud: Boolean, wait: Boolean, copy: Modifier = Modifier) {
-    val c = Aioa.colors
-    ConnectPage("把这句话发给它") {
-        if (cloud) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("用户触发", true) {}
-                Chip("定时巡群", false) {}
-            }
-            KitText("临时帮你干一件事, 用完就失效", color = c.textSecondary)
-        }
-        KitCopy(LINE, copy, label = "复制", field = true, multiline = true)
-        if (wait) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            Spinner()
-            Text("正在等待接入", c.textSecondary, 14)
-        }
-    }
-}
-
-/** 第二步 (云 Agent): 用户触发 | 定时巡群, 一行说明, 那一句话与复制。 */
-@Composable
-fun AgentConnectCloudShot() = LineStep(cloud = true, wait = false)
-
-/** 第二步 (本地 Agent): 只有那一句话与复制, 不选产品不填名字。 */
-@Composable
-fun AgentConnectLocalShot() = LineStep(cloud = false, wait = false)
-
-/** 点复制 (#549): copy 拿到复制框的位置, 截图测试点它。 */
-@Composable
-fun AgentConnectCopyShot(copy: Modifier) = LineStep(cloud = true, wait = false, copy = copy)
-
-/** 复制之后: 正在等待接入。 */
-@Composable
-fun AgentConnectWaitShot() = LineStep(cloud = true, wait = true)
-
-/** 收到 agent_joined: 已接入, 完成。 */
-@Composable
-fun AgentConnectDoneShot() {
-    val c = Aioa.colors
-    ConnectPage("接入成功") {
-        Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon("circle-check", c.success, 48.dp)
-            Text("恒心的云 Agent 已接入", c.text, 16)
-        }
-        KitActions(listOf(KitButton("完成", KitTone.Primary) { it() }))
     }
 }
 

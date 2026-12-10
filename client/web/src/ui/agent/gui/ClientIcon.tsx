@@ -15,7 +15,7 @@ export function ClientIcon({ of, className = "" }: { of: ClientLike | string | u
   return (
     <svg viewBox="0 0 24 24" aria-hidden data-brand={id} className={`shrink-0 ${className}`} fill={"color" in b ? b.color : "currentColor"}>
       <title>{b.title}</title>
-      <path d={b.d} />
+      <path d={b.d} fillRule={"evenodd" in b ? "evenodd" : undefined} />
     </svg>
   );
 }

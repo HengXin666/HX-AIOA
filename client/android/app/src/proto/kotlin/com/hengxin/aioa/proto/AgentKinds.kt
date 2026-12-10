@@ -29,18 +29,76 @@ enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudM
     }
 }
 
-/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 接入窗口不再选, 网页指引让 Agent 自己按 ?p= 认领; 留着给协议核对与旧数据。 */
-enum class CtxProduct(val wire: String, val title: String, val hint: String) {
-    CLAUDE("claude", "Claude Code", "Anthropic 的命令行编程 Agent"),
-    CODEX("codex", "Codex", "OpenAI 的命令行编程 Agent"),
-    DSH("dsh", "DSH", "DeepSeek Harness"),
-    OMP("omp", "OMP", "oh-my-pi, pi 的分支"),
-    OTHER("other", "其他 Agent", "能跑命令行的任意 Agent");
+/** 接入窗口里 "你用的是哪个" 的一项 (协议 AgentProduct): 本地 Agent 是 CtxProduct, 云 Agent 是 CloudProduct (#571)。 */
+interface AgentProduct {
+    val wire: String
+    val title: String
+}
+
+/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 接入窗口里主人点选 (#571), 网页指引按它出写法; 顺序与名字照协议 CTX_PRODUCT_TITLE。 */
+enum class CtxProduct(override val wire: String, override val title: String) : AgentProduct {
+    CLAUDE("claude", "Claude Code"),
+    CODEX("codex", "Codex"),
+    GEMINI("gemini", "Gemini CLI"),
+    ANTIGRAVITY("antigravity", "Antigravity CLI"),
+    COPILOT("copilot", "Copilot CLI"),
+    GROK("grok", "Grok Build (原 Cursor CLI)"),
+    OPENCODE("opencode", "OpenCode"),
+    PI("pi", "Pi"),
+    OPENCLAW("openclaw", "OpenClaw"),
+    QWEN("qwen", "Qwen Code"),
+    KIMI("kimi", "Kimi Code"),
+    DSH("dsh", "DSH"),
+    MISTRAL("mistral", "Mistral Vibe"),
+    OMP("omp", "OMP"),
+    KIRO("kiro", "Kiro CLI"),
+    AMP("amp", "Amp"),
+    DROID("droid", "Factory Droid"),
+    WARP("warp", "Warp"),
+    JUNIE("junie", "Junie CLI"),
+    MUSE("muse", "Muse Code"),
+    DEVIN("devin", "Devin CLI"),
+    GOOSE("goose", "Goose"),
+    CRUSH("crush", "Crush"),
+    AIDER("aider", "Aider"),
+    CLINE("cline", "Cline CLI"),
+    KILO("kilo", "Kilo CLI"),
+    HERMES("hermes", "Hermes Agent"),
+    AUGGIE("auggie", "Auggie"),
+    OPENHANDS("openhands", "OpenHands"),
+    IFLOW("iflow", "iFlow CLI"),
+    CODEBUDDY("codebuddy", "CodeBuddy Code"),
+    QODER("qoder", "Qoder CLI"),
+    TRAE("trae", "TRAE Agent"),
+    OTHER("other", "其他 Agent");
 
     companion object {
         val DEFAULT = OTHER
     }
 }
+
+/** 云 Agent 是哪个产品 (协议 CloudProduct): 接入窗口里主人点选 (#571), 网页指引写上产品名; 顺序与名字照协议 CLOUD_PRODUCT_TITLE。 */
+enum class CloudProduct(override val wire: String, override val title: String) : AgentProduct {
+    HARK("hark", "Hark"),
+    MANUS("manus", "Manus"),
+    CHATGPT("chatgpt", "ChatGPT"),
+    CLAUDE("claude", "Claude"),
+    GEMINI("gemini", "Gemini"),
+    DEVIN("devin", "Devin"),
+    GENSPARK("genspark", "Genspark"),
+    COZE("coze", "扣子"),
+    OPENCLAW("openclaw", "OpenClaw"),
+    KIMI("kimi", "Kimi"),
+    MINIMAX("minimax", "MiniMax Agent"),
+    GROK("grok", "Grok Bot"),
+    MUSE("muse", "Meta Muse"),
+    PERPLEXITY("perplexity", "Perplexity Computer"),
+    HERMES("hermes", "Hermes Agent"),
+    OTHER("other", "其他云 Agent"),
+}
+
+/** 这一类 Agent 可点的产品 (协议 FAMILY_PRODUCTS)。 */
+val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) CtxProduct.entries else CloudProduct.entries
 
 /**
  * 两种叫法 (#399 #534, 与 Web ui/chat/agent-kinds.ts 同词): 本地 Agent 是成员电脑上的 Codex, Claude Code 等; 云 Agent 是云端的个人助理,
@@ -51,6 +109,8 @@ object AgentKinds {
     const val LOCAL = "本地 Agent"
     const val MEMBERS = "成员"
     const val CLOUD_NOTE = "群主接入"
+    // 群成员 + 菜单与接入页的标题
+    const val CONNECT = "接入 Agent"
     // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段, 同 Web BOTS_TITLE / BOTS_EMPTY
     const val BOTS_TITLE = "读这个群的 Agent"
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"

@@ -126,7 +126,6 @@ export function Detail({
           <KitCopy field
             value={handoff.prompt}
             multiline
-            ok="已复制"
             data-plugin-line=""
           />
         </Group>

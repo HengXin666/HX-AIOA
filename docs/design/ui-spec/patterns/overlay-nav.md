@@ -11,7 +11,7 @@
 | | Web `KitOverlay` (`client/web/src/ui/kit/overlay.tsx`) | 安卓 `KitOverlay` (`kit/KitOverlay.kt`) |
 | --- | --- | --- |
 | 打开 / 关 | `open`, `onClose` | 调用处 `if (open)`, `onClose` (先放退场动画) |
-| 形态 | `kind`: `dialog` 居中 (默认) / `drawer` 右侧抽屉 | `kind`: `Dialog` 居中琉璃卡 / `Sheet` 底部弹层 (手机上的抽屉) |
+| 形态 | `kind`: `dialog` 居中 (默认; 打开后顶边不动, 内容变高只往下长, 放不下才往上让, #572) / `drawer` 右侧抽屉 | `kind`: `Dialog` 居中琉璃卡 / `Sheet` 底部弹层 (手机上的抽屉) |
 | 宽度 | `size`: `sm` 单字段 / `md` 默认 / `lg` 编辑器, 列表 / `full` 看图, 预览 | 跟屏宽, 不给 |
 | 头 | `title` 必填, `description` 可选 (一句后果或说明) | 内容自排 (`SheetHeader` / `Text`) |
 | 底 | `action` = 取消 (ghost, 左) + 主按钮 (右, `danger` 变红); 有 `onSubmit` 时整块是表单, 回车提交; 特殊底部才给 `footer` | 内容里放 `HxButton` |

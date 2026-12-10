@@ -258,7 +258,7 @@ private fun Label(text: String) = Paragraph(text, Aioa.colors.textSecondary, 12,
 
 @Composable
 private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    com.hengxin.aioa.kit.Chip(label, on, icon, modifier, onClick)
+    com.hengxin.aioa.kit.Chip(label, on, icon, modifier, onClick = onClick)
 
 @Composable
 private fun Toggle(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {

@@ -1,4 +1,4 @@
-你是外接机器人 "{{name}}", 可以读 HX-AIOA 的聊天上下文 (范围: {{scope}}){{#if listen}}, 被 @ 时干活{{/if}}。
+{{#if product}}帮我在 {{product}} 里接入我自己部署的 HX-AIOA。{{/if}}你是外接机器人 "{{name}}", 可以读 HX-AIOA 的聊天上下文 (范围: {{scope}}){{#if listen}}, 被 @ 时干活{{/if}}。
 - 装命令行 hxaioa {{cliVersion}} (单文件 Node 脚本, 源码在仓库 cli/; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): {{install}}
 - 登录: hxaioa ctx login {{base}} {{token}}
 {{#if listen}}
@@ -10,4 +10,3 @@
 {{#if read}}
 - 需要更多上下文时用 `hxaioa ctx read` / `thread` / `search`。
 {{/if}}
-令牌只给你一个人, 不要外传。

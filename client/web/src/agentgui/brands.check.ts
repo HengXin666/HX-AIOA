@@ -16,5 +16,7 @@ ok(brandOf({ id: "omp", kind: "omp", name: "OMP", cmd: "omp", args: ["acp"] }) =
 ok(brandOf("Hark") === "hark" && brandOf("shark") === null, "Hark 只认整词 (#413)");
 ok(brandOf("Claude Code") === "claude" && brandOf("Codex") === "codex", "只给会话里的 Agent 名也认得");
 ok(brandOf({ kind: "custom", name: "我的脚本", cmd: "./agent.sh" }) === null && brandOf(undefined) === null, "认不出 -> 通用图标");
-ok(Object.values(BRANDS).every((b) => /^[Mm]/.test(b.d) && b.d.length > 50), "路径都在");
+ok(brandOf({ kind: "custom", name: "Cursor", cmd: "agent" }) === "cursor" && brandOf("kiro-cli") === "kiro" && brandOf("amp") === "amp" && brandOf("example") === null, "新增的品牌: 命令名也认得, amp 只认整词");
+ok(brandOf("decline") === null && brandOf("Cline CLI") === "cline", "cline 只认整词");
+ok(Object.values(BRANDS).every((b) => /^[Mm]/.test(b.d) && b.d.length > 24), "路径都在 (OpenCode 的标就是两个方框, 路径最短)");
 console.log(`客户端品牌自测通过 ${n} 项`);

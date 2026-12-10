@@ -36,6 +36,20 @@ private const val YAML = "yaml"
 private val KEY_RE = Regex("""^(\s*(?:-\s+)?)([^\s#:"'][^#:]*?|"[^"]*"|'[^']*')(:)(?=\s|$)""")
 private val DASH_RE = Regex("""^\s*-\s+""")
 private val SCALAR_RE = Regex("""^(?:-?\d+(?:\.\d+)?|true|false|null|yes|no|on|off|~)$""", RegexOption.IGNORE_CASE)
+private const val WORD_JOINER = '\u2060'
+
+private fun isCjk(ch: Char) = ch in '\u3400'..'\u9FFF' || ch in '\uF900'..'\uFAFF' || ch in '\u3040'..'\u30FF' || ch in '\uAC00'..'\uD7AF'
+
+/**
+ * 自动换行时中文词不从中间断 (#572, 同 Web KitCopy 的 keep-all): 相邻两个汉字 (假名, 谚文) 之间插不可见的词连接符 U+2060,
+ * 只在空格, 标点和放不下的长网址里断行; 只改显示, 复制的仍是原文。
+ */
+fun keepCjkWords(s: String): String = buildString(s.length + s.length / 2) {
+    s.forEachIndexed { i, ch ->
+        if (i > 0 && isCjk(ch) && isCjk(s[i - 1])) append(WORD_JOINER)
+        append(ch)
+    }
+}
 
 /** 高亮用到的四种颜色, 取自令牌 (亮暗主题各自的语义色)。 */
 data class CodeColors(val key: Color, val string: Color, val scalar: Color, val comment: Color)
@@ -83,7 +97,7 @@ private fun commentAt(s: String): Int {
 
 /**
  * 只读代码块: 上面一条标题栏 (标题, 右侧语言名), 下面左行号右代码, 不自动换行 (长行横滑)。
- * language 为 yaml 时着色, 其余原样; 放进可纵向滚动的页面里时整块随页面滚。wrap 为 true 时长行自动换行 (接入语这类长句), 不横滑。
+ * language 为 yaml 时着色, 其余原样; 放进可纵向滚动的页面里时整块随页面滚。wrap 为 true 时长行自动换行 (接入语这类长句), 不横滑, 中文词不拆开 ([keepCjkWords])。
  */
 @Composable
 fun CodeBlock(code: String, modifier: Modifier = Modifier, title: String? = null, language: String? = null, lineNumbers: Boolean = true, wrap: Boolean = false) {
@@ -91,8 +105,8 @@ fun CodeBlock(code: String, modifier: Modifier = Modifier, title: String? = null
     val shape = RoundedCornerShape(HxUi.Radius.md)
     val colors = CodeColors(c.accent, c.success, c.warning, c.textSecondary)
     val lines = remember(code) { code.trimEnd('\n').split('\n') }
-    val body = remember(code, colors, language) {
-        if (language?.lowercase() != YAML) AnnotatedString(lines.joinToString("\n"))
+    val body = remember(code, colors, language, wrap) {
+        if (language?.lowercase() != YAML) AnnotatedString(lines.joinToString("\n").let { if (wrap) keepCjkWords(it) else it })
         else buildAnnotatedString { lines.forEachIndexed { i, l -> if (i > 0) append('\n'); append(highlightYaml(l, colors)) } }
     }
     val style = TextStyle(color = c.text, fontSize = CODE_SP.sp, fontFamily = FontFamily.Monospace, lineHeight = (CODE_SP * LINE_HEIGHT).sp)

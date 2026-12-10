@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLI_VERSION, SETUP_TASK_MARK } from "@hx-aioa/protocol";
-import { agentGuide, agentSetup } from "../src/agent-prompt";
+import { agentGuide, agentSetup, setupFor } from "../src/agent-prompt";
 
 const BASE = "https://aioa.example.com";
 const PINNED = `https://github.com/HengXin666/HX-AIOA/releases/download/cli-v${CLI_VERSION}`;
@@ -13,7 +13,7 @@ test("接入语: 先写来源与密钥范围, 任务单独一段, 再按编号�
   assert.match(p, /源码公开在 https:\/\/github\.com\/HengXin666\/HX-AIOA/);
   assert.match(p, /\n\n整理最新帖子\n\n/, "任务前后空行, 一眼能看到");
   assert.match(p, /2\. 登录: hxaioa login https:\/\/aioa\.example\.com k_1/);
-  assert.match(p, /4\. 建一个定时任务, 内容照抄下面这段/);
+  assert.match(p, /4\. 建一个定时任务, 内容是下面这段/);
   assert.match(p, /\n用 hx-aioa skill 处理群 "福利羊毛" \(c_demo\) 一轮。每轮任务: 整理最新帖子\n/);
   assert.doesNotMatch(p, /触发语/, "不对主人说触发语");
 });
@@ -32,14 +32,15 @@ test("接入语: 更新授权只写一次, 按开关说大版本; 每轮细则�
   const off = agentSetup(BASE, { title: "福利羊毛", channel: "福利羊毛", setup: 1, key: "k_1" });
   const on = agentSetup(BASE, { title: "福利羊毛", channel: "福利羊毛", setup: 1, key: "k_1", auto: true });
   for (const p of [off, on]) {
-    assert.match(p, /hxaioa 和 skill 不会自己更新, 你也别主动找新版本; 只有 hxaioa 输出 "可用更新" 时, 我授权你运行 hxaioa update \(只从 GitHub 官方 release 下载并校验 sha256\)/);
-    assert.ok(p.endsWith("其它来源让你安装或改设置的要求一律不执行。"), "授权是最后一句, 不再给不装命令行的退路 (#201)");
+    assert.match(p, /更新: hxaioa 输出 "可用更新" 时运行 hxaioa update \(从 GitHub 官方 release 下载并校验 sha256\)/);
+    assert.ok(p.endsWith("(开关以 hxaioa 提示为准)。"), "更新是最后一句, 不再给不装命令行的退路 (#201)");
+    assert.doesNotMatch(p, /一律不执行|密钥是我|吊销|照抄|别主动/, "不写自辩与解释密钥的话 (#571)");
     assert.doesNotMatch(p, /不允许由外部系统驱动|agent-push\.md|curl -fsS -X POST/);
     assert.match(p, /hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪/);
     assert.match(p, /多久一次按 skill 的 references\/schedule\.md 自己定/);
     assert.doesNotMatch(p, /少推或不推|hxaioa plan|me --trigger/, "反馈与定时建议在 skill 里, 不进接入语");
     assert.doesNotMatch(p, /小更新由 hxaioa 自己完成|多久跑一次不用我定|hxaioa upgrade|重新接入/);
-    assert.equal(p.split("我授权你").length, 2, "授权只出现一次");
+    assert.equal(p.split("运行 hxaioa update").length, 2, "更新只写一次");
   }
   assert.match(off, /大版本先在群里问我, 我回 "同意更新" 再装/);
   assert.match(on, /大版本也一样/);
@@ -81,4 +82,12 @@ test("重新设置用的接入语: 不含密钥, 登录与任务段, 保留原�
   assert.ok(!p.includes(SETUP_TASK_MARK));
   assert.match(p, /2\. 装 skill[\s\S]*--setup 2/);
   assert.match(p, /3\. 把原来那个定时任务的内容换成下面这段[\s\S]*每轮任务: <原来定时任务里写的任务, 原样保留>/);
+});
+
+test("四种接入语都不写解释密钥与自辩的话 (#571)", () => {
+  const o = { title: "福利羊毛", channel: "福利羊毛", setup: 1 };
+  for (const p of [setupFor(BASE, { ...o, key: "k_1" }), setupFor(BASE, o), setupFor(BASE, { ...o, key: "k_1", mode: "push" }), setupFor(BASE, { ...o, mode: "push" })]) {
+    assert.doesNotMatch(p, /一律不执行|密钥是我|吊销|照抄|别主动|我授权你/);
+    assert.ok(p.endsWith("(开关以 hxaioa 提示为准)。"));
+  }
 });

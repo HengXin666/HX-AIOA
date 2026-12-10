@@ -3,7 +3,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/c
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { ChevronDown } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 
 // 区块件 (#214): 区块卡片, 折叠段, 标签页; 总览, 资源页, 插件界面与插槽外框共用
 
@@ -90,7 +90,10 @@ export function KitSection({ title, summary, children }: { title?: ReactNode; su
 
 export type KitTab = { id: string; title: ReactNode; badge?: ReactNode; content: ReactNode };
 
-/** 页内标签页 (页内导航只用它); 选中哪页默认记在本组件, 给了 value 由调用方管 (如记进 URL)。 */
+// Radix 在按下鼠标时用脚本 focus() 标签, 浏览器会当成键盘焦点画框; 先按不显示焦点框聚焦, 它再 focus() 时已在焦点上不变; 焦点框只在键盘切换时出现
+const pointerFocus = (e: MouseEvent<HTMLButtonElement>) => e.button === 0 && !e.ctrlKey && e.currentTarget.focus({ focusVisible: false, preventScroll: true } as FocusOptions);
+
+/** 页内标签页 (页内导航只用它); 选中哪页默认记在本组件, 给了 value 由调用方管 (如记进 URL); 面板不进 Tab 序, 从标签按 Tab 直接到面板里第一个控件。 */
 export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: string; onChange?: (id: string) => void }) {
   const [own, setOwn] = useState(items[0]?.id ?? "");
   const cur = value ?? own;
@@ -99,14 +102,14 @@ export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: s
     <Tabs value={on} onValueChange={onChange ?? setOwn} className="min-w-0">
       <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
         {items.map((t) => (
-          <TabsTrigger key={t.id} value={t.id} className="gap-1.5">
+          <TabsTrigger key={t.id} value={t.id} className="gap-1.5" onMouseDown={pointerFocus}>
             {t.title}
             {t.badge !== undefined && <span className="text-xs text-sem-text-muted tabular-nums">{t.badge}</span>}
           </TabsTrigger>
         ))}
       </TabsList>
       {items.map((t) => (
-        <TabsContent key={t.id} value={t.id} className="pt-3">
+        <TabsContent key={t.id} value={t.id} tabIndex={-1} className="pt-3">
           {t.content}
         </TabsContent>
       ))}

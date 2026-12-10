@@ -12,4 +12,4 @@
 {{#if read}}
 - 要更多上下文: `hxaioa ctx read` / `thread` / `search`, 先看 `hxaioa ctx` 的用法。
 {{/if}}
-- 把上面的用法 (不含令牌) 记进项目的 AGENTS.md, 以后的会话照做。令牌已存在 hxaioa 的本地配置里, 只给你一个人, 不要写进文件或外传。
+- 把上面的用法 (不含令牌) 记进项目的 AGENTS.md, 以后的会话照做。

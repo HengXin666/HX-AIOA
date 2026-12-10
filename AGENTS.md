@@ -102,7 +102,7 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
 
 - Web 端只做电脑宽度: 手机宽度访问由 `client/web/src/ui/AppGate.tsx` 直接给安卓下载页, 所以不写手机 / 窄屏布局 (底部弹层, `narrow` 分支), 也不为它截图验收。例外只有终端页 (`#/res/term`) 与 Docker 页 (`#/res/docker`, #206): AppGate 给 "网页终端" 与 "Docker" 入口, 终端窄屏单栏 + 文件树抽屉 + 快捷键行, Docker 窄屏列表与详情上下切换, 改它们要截窄屏图。手机上的其它需求只在原生安卓 (`client/android/`) 做; 任务没点名安卓就不动安卓。
 - Agent GUI (`client/web/src/agentgui`, `client/web/src/ui/agent/gui`) 目前只有 Web 端。
-- 群里的 Agent 分三种 (#534): 本地 Agent, 云 Agent · 用户触发, 云 Agent · 定时巡群 (原 "群 Agent"), 真源 `protocol/src/v1/agent-kinds.ts`, 设计 `docs/design/agent-kinds.md`。两端入口是会话输入卡的 + (更多) → 接入 Agent, 群成员的 + 进同一个窗口 (#565), 只给 Agent 一句 `严格按照 <url> 把我配置`; 不再用 "群 Agent" 一词。
+- 群里的 Agent 分三种 (#534): 本地 Agent, 云 Agent · 用户触发, 云 Agent · 定时巡群 (原 "群 Agent"), 真源 `protocol/src/v1/agent-kinds.ts`, 设计 `docs/design/agent-kinds.md`。两端入口是会话输入卡的 + (更多) → 接入 Agent, 群成员的 + 进同一个窗口 (#565): 顶部 云 Agent | 本地 Agent, 两边都先点 "你用的是哪个" (换行单选的品牌 tag, 本地按协议 `CTX_PRODUCTS`, 云按 `CLOUD_PRODUCTS`, 其他只在最后兜底, 图标两端同一套 `brands.ts` / `AgentBrand.kt`), 本地与用户触发点了就给那句话, 只有定时巡群写每轮任务 (#571); 只给 Agent 一句 `帮我按照 <url> 严格操作`; 不再用 "群 Agent" 一词。
 - 本文件和子目录的 `AGENTS.md` 是活文档: 改动了目录归属, 端的范围, 验证命令, 协作流程或某个目录的约定, 同一个提交更新根 `AGENTS.md` 和受影响目录的 `AGENTS.md`。发现文件里的说法和代码对不上, 以代码为准当场改掉。每个 issue 收尾前过一遍相关的 `AGENTS.md` 是否仍然准确。
 - 子目录规范 (新建时在这里登记一行):
   - `client/web/AGENTS.md`: Web 端 (含 Agent GUI; 组件库白名单与禁用写法, 缺组件怎么加, 插件界面排法, 验证命令)。

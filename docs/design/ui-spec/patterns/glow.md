@@ -17,7 +17,7 @@
 3. 颜色只取令牌 `info` -> `chart4` -> `chart3` (tone 的 primary / accent / amber), 主题插件 (`core.theme.base`) 改这三个令牌就换光的颜色; 页面不传颜色。
 4. 时长同 [presence.md](../presence.md) 的 `R.sheen`: 扫 1600ms, 循环时停 600ms; 缓动两端同一条 `cubic-bezier(0.42, 0, 0.58, 1)` (屏上移动用 ease-in-out, 见 [motion.md](../motion.md); 安卓 `CubicBezierEasing(0.42f, 0f, 0.58f, 1f)`); 页面不传速度与缓动。
 5. 只开触发方式与 `look`: `always` 常驻循环, `hover` 指针停留 (安卓是按住) 时循环, Web 只在有悬停的设备上生效 (`@media (hover: hover)`, 触屏点过不会一直亮), `once` 每当 `play` 变大扫一次 (0 不扫)。
-6. 系统减弱动态效果 (Web `prefers-reduced-motion`, 安卓 `LocalReduceMotion`) 时不出光, 内容照常显示; 光效从不承载信息, 反馈仍靠文字与图标 (如复制的对勾与 toast)。
+6. 系统减弱动态效果 (Web `prefers-reduced-motion`, 安卓 `LocalReduceMotion`) 时不出光, 内容照常显示; 光效从不承载信息, 反馈仍靠文字与图标 (如复制按钮的对勾与 "已复制")。
 7. 常驻 (always) 计入 [presence.md](../presence.md) 1.2 的驻扎预算 (一屏最多 2 个非静止驻扎, 超出按 焦点处 > 线程内 > 列表行 > 装饰 降为静止): Agent 正在工作的状态行 ("思考中", "正在看消息") 是线程内当前回复, 每个在工作的 Agent 一处, 它停下光就停; 装饰性常驻一屏最多一处; once 与 hover 不计。
 8. `blend` 与件下面已经画好的东西混合: 放在不透明的底上 (卡片, 页面, 胶囊); 圆角内容由调用方给圆角 (Web `className="rounded-full"`, 安卓先 `clip(shape)` 再 `kitGlow`)。Web 外层是 `div`, 光带只在内层裁, 不裁里面元素的焦点环。
 

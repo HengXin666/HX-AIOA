@@ -1,6 +1,7 @@
 import { API_V1 } from "./constants";
 import type { AgentPlanState } from "./agent-plan";
 import type { AgentTrigger, SkillReport } from "./agent-skill";
+import type { CloudProduct } from "./ctx";
 import type { Envelope } from "./event";
 import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
@@ -92,6 +93,8 @@ export type ChatAgent = {
   mode?: AgentMode;
   // 接入时主人写的每轮任务, 网页指引按它现算 (#534)
   task?: string;
+  // 接入时主人点的云 Agent 产品 (#571), 网页指引写上产品名
+  product?: CloudProduct;
 };
 export type AgentMode = "full" | "push";
 export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
