@@ -100,7 +100,7 @@ export const PATH_AGENT_SETUP = "/agent-setup/{secret}";
 export const agentSetupUrl = (base: string, secret: string): string => `${base}${PATH_AGENT_SETUP.replace("{secret}", encodeURIComponent(secret))}`;
 export const agentSetupLine = (url: string): string => `帮我按照 ${url} 严格操作`;
 
-// 接入完成 (#534): 凭据第一次被用上时服务端在群里发一句 "<名字> 已接入", 并给颁发人推这一帧, 接入弹窗据此从 "正在等待接入" 变成完成
+// 接入完成 (#534 #585): 凭据第一次被用上时, 群里那句 "<名字> 已接入" 以 Agent 自己的身份发 (来源同它平时发消息), 并给颁发人推这一帧, 接入弹窗据此从 "正在等待接入" 变成完成
 // ref: 外接令牌的 id (ctx_), 定时巡群是群密钥的 keyId
 export type AgentJoinedFrame = { t: "agent_joined"; channel: string; ref: string; name: string };
 export const agentJoinedText = (name: string): string => `${name} 已接入`;
