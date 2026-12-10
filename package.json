@@ -8,6 +8,7 @@
     "check:theme": "node tools/gen-theme.mjs --self-test && node tools/gen-theme.mjs --check",
     "test": "pnpm -C server test",
     "check:plugins": "node --import tsx tools/check-plugins.ts --all",
+    "check:aop": "node tools/check-aop.mjs --self-test && node tools/check-aop.mjs",
     "build:index": "node --import tsx tools/build-index.ts",
     "gen:ui-docs": "node --import tsx tools/gen-ui-docs.ts",
     "gen:prompts": "node --import tsx tools/gen-prompts.ts",

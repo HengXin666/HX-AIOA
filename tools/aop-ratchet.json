@@ -1,0 +1,78 @@
+{
+  "说明": "处处可切面的棘轮 (#578): calls 是默认实现在定义文件以外被直接引用的次数, 只减不增; files 是已有的行为文件; 新增行为文件写进 registered, 值是切点 id 或 \"写死: 理由\", 由评审放行。规则见 tools/check-aop.mjs 与 docs/design/aop.md 第 7 节",
+  "calls": {
+    "AGENT_KINDS": {
+      "client/web/src/ui/chat/agent-kinds.ts": 2,
+      "client/web/src/ui/chat/connect/AgentConnect.tsx": 1,
+      "client/web/src/ui/chat/connect/connect-model.ts": 1,
+      "server/src/agent-setup-page.ts": 1
+    },
+    "notifyOf": {
+      "client/web/src/core/notify-model.ts": 2,
+      "client/web/src/core/page-alert-model.ts": 2,
+      "server/src/pipeline.ts": 1,
+      "server/src/projects/push.ts": 1
+    },
+    "notifies": {
+      "server/src/pipeline.ts": 3,
+      "server/src/projects/wire.ts": 1
+    },
+    "fires": {
+      "server/src/ctx/listen.ts": 1
+    },
+    "implicitMentionsAllowed": {
+      "server/src/ctx/send.ts": 1
+    },
+    "CLOUD_AGENT_ROUTE": {
+      "server/src/cloud-agent/watch.ts": 1,
+      "server/src/cloud-agent/webhook.ts": 2
+    },
+    "PUSH_TITLE": {
+      "server/src/notify.ts": 1,
+      "server/src/pipeline.ts": 1,
+      "server/src/webpush/service.ts": 2
+    },
+    "sendFallback": {
+      "server/src/pipeline.ts": 1
+    },
+    "BUILTIN_RULES": {
+      "server/src/api-config.ts": 2,
+      "server/src/rules/engine.ts": 3
+    },
+    "runAdapter": {
+      "server/src/hooks.ts": 1
+    },
+    "feedGuard": {
+      "server/src/api-events.ts": 1
+    },
+    "RECALL_WINDOW_MS": {
+      "client/web/src/ui/chat/msg-perms.ts": 3
+    }
+  },
+  "files": {
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentKinds.kt ClientPrompts.kt CtxInstance.kt DataStrip.kt DataStripDerive.kt DataStripLine.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt SendAck.kt ServerUrl.kt Unread.kt",
+    "client/web/src/core": "account.ts agent-bus.ts appearance-model.ts appearance.ts attention.ts auth.ts avatars.ts bell-model.ts blobcache.ts cache.ts chat-org.ts chats.ts client-prompts.ts cloud-agent.ts compose-bus.ts constants.ts ctx.ts data-strip-derive.ts data-strip-model.ts data-strip.ts drive.ts emitter.ts face-save.ts faces.ts feed-items.ts feed.ts files.ts home-tabs.ts hubmedia.ts hxoa.ts link-hub.ts link-proto.ts link-worker.ts link.ts mail-prefs.ts mail-translate.ts mail.ts msg-actions.ts msg-search.ts nav.ts notify-model.ts notify.ts onboard-cache.ts outbox.ts page-alert-model.ts page-alert.ts plugin-ext.ts plugin-sources.ts plugins.ts presence.ts probe-updates.ts probes.ts project-invite.ts projects-const.ts projects-model.ts projects.ts prompts.ts pulse.ts push.ts pview-fmt.ts pview.ts resources.ts seen.ts shares.ts slots.ts spaces.ts task-channel.ts title.ts todos.ts topbar.ts unread.ts version.ts",
+    "protocol/src/v1": "agent-access.ts agent-gui.ts agent-kinds.ts agent-plan.ts agent-skill.ts agent-tree.ts api.ts cf-usage.ts chat-ext.ts chat.ts client-caps.ts compat.ts constants.ts ctx-filter.ts ctx-msg.ts ctx-render.ts ctx.ts drive.ts event.ts feed-tags.ts feed.ts files.ts frames.ts gh.ts github.ts home-tabs.ts lane.ts live.ts mail-clean.ts mail-extract.ts mail-otp.ts mail-rules.ts mail.ts manifest-check.ts metric-fields.ts nav.ts paths.ts plugin-api.ts plugin-check.ts plugin-clients.ts plugin-cloud-agent-account.ts plugin-cloud-agent-media.ts plugin-cloud-agent.ts plugin-hxoa-activity.ts plugin-hxoa.ts plugin-kit.ts plugin-l2a.ts plugin-market.ts plugin-metro.ts plugin-page-dedupe.ts plugin-share.ts plugin-show.ts plugin-tenancy.ts plugin-todo.ts plugin-trust.ts plugin-v2.ts plugin-view-lint.ts plugin-view.ts plugin.ts presence.ts probe-update.ts projects.ts prompt-defs.ts prompts.ts room.ts rule.ts semver.ts sense.ts source.ts space-layout.ts space.ts task.ts term-docker.ts term-fs.ts term.ts theme.ts translate.ts trigger.ts ui-kit.ts ui-slots.ts webpush.ts",
+    "server/src/accounts": "api.ts constants.ts crypto.ts directory.ts legacy-avatar.ts routes-admin.ts routes-public.ts rules.ts service.ts throttle.ts trusted.ts",
+    "server/src/adapters": "github.ts index.ts metrics.ts monitors.ts types.ts",
+    "server/src": "agent-cursor.ts agent-gui-store.ts agent-gui.ts agent-joined.ts agent-name.ts agent-prompt.ts agent-setup-page.ts agent-sync.ts agent-want.ts agents.ts api-agent-gui.ts api-agent-memory.ts api-agent-next.ts api-agent-plan.ts api-agent.ts api-bundle.ts api-cf-storage.ts api-cf-timeline.ts api-cf-zones.ts api-cf.ts api-chat-delete.ts api-chat-meta.ts api-chats.ts api-config.ts api-events.ts api-feed-tags.ts api-integrations.ts api-members.ts api-presence.ts api-probes.ts api-relay.ts api-rooms.ts api-senders.ts api-spaces.ts api.ts auth.ts bots.ts cf-budget.ts cf-cache.ts cf-owners.ts cf-timeline.ts chat-ids-migrate.ts chat-ids.ts chat-read.ts chat-send.ts chat-store.ts chat-sync.ts chat.ts cid.ts compat.ts config.ts constants.ts core.ts cron.ts env.ts feed-guard.ts group.ts hooks.ts http.ts hub.ts index.ts join-page.ts legacy.ts mail-cleanup.ts member.ts metrics.ts notify.ts online.ts pipeline.ts presence.ts probe-auto.ts probe-frames.ts profile.ts recall.ts registry.ts room-access.ts rooms.ts senders.ts sockets.ts space-data.ts spaces.ts sql-meter.ts store.ts system-notice.ts taskstore.ts term-audit.ts terminal.ts timer-jobs.ts timers.ts",
+    "server/src/cloud-agent": "account-ops.ts accounts.ts api.ts media.ts notify.ts plugin.ts quota.ts render.ts service.ts watch.ts webhook.ts workspace.ts",
+    "server/src/ctx": "access.ts constants.ts grants-api.ts listen.ts mention.ts read.ts route.ts search.ts send.ts service.ts store.ts view.ts wire.ts working.ts",
+    "server/src/drive": "api.ts cache.ts client.ts migrate.ts ops.ts pass.ts relay.ts worker.ts",
+    "server/src/files": "api.ts data.ts drive.ts migrate.ts storage.ts store.ts ticket.ts",
+    "server/src/gh": "api.ts client.ts crypto.ts expiry.ts gate.ts hub.ts net.ts plugin.ts service.ts store.ts todo-sync.ts",
+    "server/src/github": "account.ts acct.ts activity.ts api.ts apply.ts backfill.ts branches.ts calendar.ts daily.ts gate.ts heatmap.ts history.ts map.ts me-api.ts net.ts ns.ts plugin.ts profile-fetch.ts rest.ts secrets.ts service.ts store.ts sync.ts trend-fetch.ts trend.ts",
+    "server/src/hxoa": "activity-view.ts api.ts net.ts plugin.ts service.ts view-act.ts view.ts watch.ts",
+    "server/src/kit": "gallery.ts plugin.ts",
+    "server/src/mail": "api.ts email.ts icon.ts ingest.ts rules.ts store.ts",
+    "server/src/metro": "arrivals.ts constants.ts coord.ts locate.ts network.ts plugin.ts router.ts service.ts store.ts trips.ts view.ts",
+    "server/src/plugins": "allow-apply.ts allow-common.ts allow-store.ts api-allow.ts api-asset.ts api-command.ts api-dev.ts api-pdata.ts api-settings.ts api-shares.ts api-slot.ts api-sources.ts api-todos.ts api-trust.ts api-view.ts api.ts builtins.ts client.ts default-on.ts ext.ts forget.ts import-store.ts kernel.ts l2a.ts market-import.ts market-store.ts market.ts mcp.ts notify.ts pdata.ts private.ts registry.ts relocate.ts seed.ts sense-store.ts sense.ts settings.ts share-notice.ts share-store.ts share-svc.ts show.ts store.ts todo-guide.ts todo-md.ts todo-migrate.ts todo-notice.ts todo-plan.ts todo-plugin.ts todo-remind.ts todo-share.ts todo-svc.ts todos.ts trust-store.ts trust.ts update.ts view-diag.ts who.ts widgets.ts",
+    "server/src/plugins/sdk": "attach.ts exports.ts fetcher.ts gate.ts host.ts net.ts notify.ts pipeline-ext.ts recipes.ts types.ts view.ts",
+    "server/src/projects": "access.ts api-members.ts api-notify.ts api-places.ts api-projects.ts api-workspaces.ts approval-notice.ts constants.ts feed.ts home.ts invite-ws.ts migrate.ts places.ts push.ts routes.ts schema.ts store.ts sync.ts view.ts wire.ts",
+    "server/src/prompts": "api.ts assemble.ts book.ts defaults.ts store.ts",
+    "server/src/rules": "builtin.ts engine.ts window.ts",
+    "server/src/translate": "api.ts azure.ts google.ts store.ts",
+    "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
+  },
+  "registered": {}
+}
