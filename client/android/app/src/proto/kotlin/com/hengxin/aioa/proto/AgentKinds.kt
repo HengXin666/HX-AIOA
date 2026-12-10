@@ -44,6 +44,8 @@ enum class CtxProduct(override val wire: String, override val title: String) : A
     COPILOT("copilot", "Copilot CLI"),
     CURSOR("cursor", "Cursor CLI"),
     OPENCODE("opencode", "OpenCode"),
+    PI("pi", "Pi"),
+    OPENCLAW("openclaw", "OpenClaw"),
     QWEN("qwen", "Qwen Code"),
     KIMI("kimi", "Kimi Code"),
     DSH("dsh", "DSH"),
@@ -52,6 +54,11 @@ enum class CtxProduct(override val wire: String, override val title: String) : A
     KIRO("kiro", "Kiro CLI"),
     AMP("amp", "Amp"),
     DROID("droid", "Factory Droid"),
+    WARP("warp", "Warp"),
+    JUNIE("junie", "Junie CLI"),
+    GROK("grok", "Grok Build"),
+    MUSE("muse", "Muse Code"),
+    DEVIN("devin", "Devin CLI"),
     GOOSE("goose", "Goose"),
     CRUSH("crush", "Crush"),
     AIDER("aider", "Aider"),
@@ -103,6 +110,8 @@ object AgentKinds {
     const val LOCAL = "本地 Agent"
     const val MEMBERS = "成员"
     const val CLOUD_NOTE = "群主接入"
+    // 群成员 + 菜单与接入页的标题
+    const val CONNECT = "接入 Agent"
     // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段, 同 Web BOTS_TITLE / BOTS_EMPTY
     const val BOTS_TITLE = "读这个群的 Agent"
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
