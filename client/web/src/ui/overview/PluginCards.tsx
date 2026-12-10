@@ -29,7 +29,7 @@ export function PluginCards() {
   };
   const shown = pinned.filter((id) => mounts.some((m) => m.id === id));
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-3 @container">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-medium text-muted-foreground">插件卡片</h3>
         <DropdownMenu>
@@ -49,7 +49,7 @@ export function PluginCards() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {shown.length > 0 && <PluginSlot slot={SLOT} only={shown} className="grid grid-cols-1 gap-4 xl:grid-cols-3" />}
+      {shown.length > 0 && <PluginSlot slot={SLOT} only={shown} className="grid grid-cols-1 gap-4 @4xl:grid-cols-3" />}
     </section>
   );
 }

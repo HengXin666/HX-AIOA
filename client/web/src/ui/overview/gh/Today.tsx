@@ -57,36 +57,38 @@ export function Today({
         </Button>
       }
     >
-      <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
-        <StatTile
-          label="今天提交"
-          value={day.at(-1)?.commits ?? 0}
-          icon={<GitCommitHorizontal />}
-          color={TONE.primary}
-          values={day.map((d) => d.commits)}
-          extra="近 14 天"
-        />
-        <StatTile
-          label="开放 PR"
-          value={daily?.openPrs ?? rs.reduce((n, r) => n + r.openPrs, 0)}
-          icon={<GitPullRequest />}
-          color={TONE.accent}
-          values={day.map((d) => d.prOpened)}
-        />
-        <StatTile
-          label="天连续提交"
-          value={daily?.streak ?? "-"}
-          icon={<Flame />}
-          color={TONE.amber}
-          values={day.map((d) => (d.commits ? 1 : 0))}
-        />
-        <StatTile
-          label="CI 失败"
-          value={ciFail}
-          icon={<CircleX />}
-          color={ciFail ? TONE.danger : TONE.muted}
-          extra={`${rs.length} 个仓库`}
-        />
+      <div className="@container">
+        <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+          <StatTile
+            label="今天提交"
+            value={day.at(-1)?.commits ?? 0}
+            icon={<GitCommitHorizontal />}
+            color={TONE.primary}
+            values={day.map((d) => d.commits)}
+            extra="近 14 天"
+          />
+          <StatTile
+            label="开放 PR"
+            value={daily?.openPrs ?? rs.reduce((n, r) => n + r.openPrs, 0)}
+            icon={<GitPullRequest />}
+            color={TONE.accent}
+            values={day.map((d) => d.prOpened)}
+          />
+          <StatTile
+            label="天连续提交"
+            value={daily?.streak ?? "-"}
+            icon={<Flame />}
+            color={TONE.amber}
+            values={day.map((d) => (d.commits ? 1 : 0))}
+          />
+          <StatTile
+            label="CI 失败"
+            value={ciFail}
+            icon={<CircleX />}
+            color={ciFail ? TONE.danger : TONE.muted}
+            extra={`${rs.length} 个仓库`}
+          />
+        </div>
       </div>
       <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <span

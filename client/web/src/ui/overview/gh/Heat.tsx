@@ -71,40 +71,42 @@ export function Heat({
         )
       }
     >
-      <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
-        <StatTile
-          label="天连续提交"
-          value={streak}
-          icon={<Flame />}
-          color={TONE.amber}
-          values={days.slice(-30).map((d) => (d.commits ? 1 : 0))}
-        />
-        <StatTile
-          label={
-            best
-              ? `最高一天 ${Number(best.date.slice(5, 7))}月${Number(best.date.slice(8))}日`
-              : "最高一天"
-          }
-          value={best ? best.commits : 0}
-          icon={<Trophy />}
-          color={TONE.green}
-          values={days.slice(-30).map((d) => d.commits)}
-        />
-        <StatTile
-          label={year === RECENT ? "近 140 天亮了几天" : "这一年亮了几天"}
-          value={active}
-          icon={<CalendarDays />}
-          color={TONE.teal}
-          extra={`/ ${days.length}`}
-        />
-        <StatTile
-          label="次提交"
-          value={total}
-          icon={<GitCommitHorizontal />}
-          color={TONE.primary}
-          values={weeks}
-          extra="按周"
-        />
+      <div className="@container">
+        <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+          <StatTile
+            label="天连续提交"
+            value={streak}
+            icon={<Flame />}
+            color={TONE.amber}
+            values={days.slice(-30).map((d) => (d.commits ? 1 : 0))}
+          />
+          <StatTile
+            label={
+              best
+                ? `最高一天 ${Number(best.date.slice(5, 7))}月${Number(best.date.slice(8))}日`
+                : "最高一天"
+            }
+            value={best ? best.commits : 0}
+            icon={<Trophy />}
+            color={TONE.green}
+            values={days.slice(-30).map((d) => d.commits)}
+          />
+          <StatTile
+            label={year === RECENT ? "近 140 天亮了几天" : "这一年亮了几天"}
+            value={active}
+            icon={<CalendarDays />}
+            color={TONE.teal}
+            extra={`/ ${days.length}`}
+          />
+          <StatTile
+            label="次提交"
+            value={total}
+            icon={<GitCommitHorizontal />}
+            color={TONE.primary}
+            values={weeks}
+            extra="按周"
+          />
+        </div>
       </div>
       {!h ? (
         <KitLoading height={144} />
