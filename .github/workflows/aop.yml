@@ -1,12 +1,13 @@
 name: 切面棘轮
 
-# 处处可切面 (#578): 默认实现在定义文件以外的直接调用只减不增, 新行为文件要登记切点或写死理由; 守卫先自测再扫全仓
+# 处处可切面 (#578): 默认实现的直调与固定路由不超过 base 分支, 新行为文件要登记切点或写死理由; 守卫先自测再扫全仓
+# 上限取 base 分支的 tools/aop-ratchet.json, 不取 PR 自己带的 (PR 改高棘轮也拦); 提高与新登记打成告警给评审
 on:
   pull_request:
-    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "tools/check-aop.mjs", "tools/aop-ratchet.json", ".github/workflows/aop.yml"]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/aop-ratchet.json", ".github/workflows/aop.yml"]
   push:
     branches: [main]
-    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "tools/check-aop.mjs", "tools/aop-ratchet.json", ".github/workflows/aop.yml"]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/aop-ratchet.json", ".github/workflows/aop.yml"]
 
 permissions:
   contents: read
@@ -16,8 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - run: node tools/check-aop.mjs --self-test
-      - run: node tools/check-aop.mjs
+      - name: 对照 base 分支
+        env:
+          AOP_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: node tools/check-aop.mjs

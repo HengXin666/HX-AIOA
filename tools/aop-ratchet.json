@@ -2,56 +2,194 @@
   "说明": "处处可切面的棘轮 (#578): calls 是默认实现在定义文件以外被直接引用的次数, 只减不增; files 是已有的行为文件; 新增行为文件写进 registered, 值是切点 id 或 \"写死: 理由\", 由评审放行。规则见 tools/check-aop.mjs 与 docs/design/aop.md 第 7 节",
   "calls": {
     "AGENT_KINDS": {
-      "client/web/src/ui/chat/agent-kinds.ts": 2,
-      "client/web/src/ui/chat/connect/AgentConnect.tsx": 1,
-      "client/web/src/ui/chat/connect/connect-model.ts": 1,
-      "server/src/agent-setup-page.ts": 1
+      "client/web/src/ui/chat/agent-kinds.ts": 1,
+      "client/web/src/ui/chat/connect/AgentConnect.tsx": 1
+    },
+    "TOKEN_AGENT_KINDS": {},
+    "isTokenKind": {
+      "server/src/ctx/grants-api.ts": 1
+    },
+    "agentSetupLine": {
+      "server/src/api-chats.ts": 1,
+      "server/src/ctx/grants-api.ts": 1,
+      "server/src/plugins/api.ts": 1
+    },
+    "agentJoinedText": {
+      "server/src/agent-joined.ts": 1
+    },
+    "tokenPrompt": {
+      "server/src/ctx/grants-api.ts": 1
     },
     "notifyOf": {
-      "client/web/src/core/notify-model.ts": 3,
-      "client/web/src/core/page-alert-model.ts": 1,
-      "server/src/pipeline.ts": 1,
-      "server/src/projects/push.ts": 2
+      "client/web/src/core/notify-model.ts": 1,
+      "server/src/projects/push.ts": 1
     },
-    "notifies": {
-      "server/src/pipeline.ts": 3,
-      "server/src/projects/wire.ts": 1
-    },
+    "PUSH_BY_MODE": {},
+    "notifies": {},
     "fires": {
       "server/src/ctx/listen.ts": 1
     },
-    "implicitMentionsAllowed": {
-      "server/src/ctx/send.ts": 1
+    "packetOf": {
+      "server/src/ctx/listen.ts": 2
     },
+    "CTX_HOP_MAX": {
+      "server/src/ctx/service.ts": 1
+    },
+    "CTX_CONTEXT_COUNT": {
+      "server/src/ctx/service.ts": 1
+    },
+    "CTX_TZ_OFFSET_MIN": {},
+    "CTX_BOT_MARK": {},
     "CLOUD_AGENT_ROUTE": {
       "server/src/cloud-agent/watch.ts": 1,
       "server/src/cloud-agent/webhook.ts": 2
     },
+    "CLOUD_AGENT_QUIET_ROUTE": {
+      "server/src/cloud-agent/watch.ts": 2
+    },
+    "notifyPluginGroup": {
+      "server/src/cloud-agent/watch.ts": 3,
+      "server/src/cloud-agent/webhook.ts": 2
+    },
+    "PLUGIN_NOTICE_ROUTE": {},
+    "WATCH_EVERY_MS": {
+      "server/src/hxoa/plugin.ts": 2
+    },
+    "ownerSees": {
+      "server/src/api-chat-meta.ts": 1,
+      "server/src/api-chats.ts": 2,
+      "server/src/api-members.ts": 2,
+      "server/src/api-presence.ts": 1,
+      "server/src/chat-sync.ts": 1,
+      "server/src/ctx/access.ts": 1,
+      "server/src/ctx/mention.ts": 1,
+      "server/src/gh/todo-sync.ts": 1,
+      "server/src/hub.ts": 2,
+      "server/src/mail/rules.ts": 1,
+      "server/src/projects/push.ts": 1,
+      "server/src/projects/view.ts": 1
+    },
+    "authorOf": {
+      "server/src/api-chats.ts": 2,
+      "server/src/ctx/mention.ts": 1,
+      "server/src/drive/api.ts": 1,
+      "server/src/files/api.ts": 1,
+      "server/src/hub.ts": 1,
+      "server/src/recall.ts": 1
+    },
+    "ctxSees": {
+      "server/src/ctx/mention.ts": 1,
+      "server/src/ctx/view.ts": 1
+    },
+    "permsAllowed": {
+      "server/src/ctx/grants-api.ts": 1
+    },
+    "pushOf": {},
     "PUSH_TITLE": {
       "server/src/notify.ts": 1,
       "server/src/pipeline.ts": 1,
       "server/src/webpush/service.ts": 2
     },
+    "FALLBACK_DELAY_MS": {
+      "server/src/pipeline.ts": 1
+    },
+    "FALLBACK": {},
     "sendFallback": {
       "server/src/pipeline.ts": 1
     },
-    "BUILTIN_RULES": {
-      "server/src/api-config.ts": 2,
-      "server/src/rules/engine.ts": 3
+    "aggregateWindowSec": {
+      "server/src/pipeline.ts": 1
+    },
+    "forwardText": {
+      "client/web/src/ui/cloudagent/Conversation.tsx": 1
+    },
+    "RECALL_WINDOW_MS": {},
+    "mayRecall": {},
+    "mayAdmin": {},
+    "TEXT_RECALLED": {},
+    "feedGuard": {
+      "server/src/api-events.ts": 1
+    },
+    "implicitMentionsAllowed": {
+      "server/src/ctx/send.ts": 1
+    },
+    "hopAfter": {
+      "server/src/api-events.ts": 1,
+      "server/src/ctx/send.ts": 1
+    },
+    "CORE_SKILL": {
+      "cli/src/skill.mjs": 5,
+      "cli/src/updates.mjs": 2,
+      "server/src/agent-prompt.ts": 1,
+      "server/src/agent-want.ts": 4
+    },
+    "runTimer": {
+      "server/src/hub.ts": 1
     },
     "runAdapter": {
       "server/src/hooks.ts": 1
     },
-    "feedGuard": {
-      "server/src/api-events.ts": 1
+    "isHookAdapter": {
+      "server/src/hooks.ts": 1
     },
-    "RECALL_WINDOW_MS": {
-      "client/web/src/ui/chat/msg-perms.ts": 3
+    "BUILTIN_RULES": {
+      "server/src/rules/engine.ts": 2
+    },
+    "固定路由": {
+      "server/src/adapters/index.ts": 1,
+      "server/src/agent-joined.ts": 1,
+      "server/src/agent-sync.ts": 1,
+      "server/src/chat-send.ts": 2,
+      "server/src/cloud-agent/notify.ts": 2,
+      "server/src/ctx/send.ts": 2,
+      "server/src/gh/todo-sync.ts": 1,
+      "server/src/mail/rules.ts": 1,
+      "server/src/pipeline.ts": 2,
+      "server/src/plugins/sdk/notify.ts": 1,
+      "server/src/plugins/sdk/pipeline-ext.ts": 1,
+      "server/src/plugins/share-notice.ts": 1,
+      "server/src/projects/approval-notice.ts": 2,
+      "server/src/recall.ts": 1,
+      "server/src/rules/builtin.ts": 3,
+      "server/src/rules/engine.ts": 1,
+      "server/src/term-audit.ts": 1
     }
   },
   "files": {
+    "cli/src": "brief.mjs config.mjs ctx-listen.mjs ctx.mjs format.mjs history.mjs http.mjs main.mjs next.mjs plan.mjs proto.mjs release.mjs skill.mjs todo.mjs update.mjs updates.mjs watch.mjs ws-socket.mjs",
+    "client/android/app/src/main/java/com/hengxin/aioa": "AioaApp.kt Constants.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/browser": "Browser.kt BrowserActivity.kt BrowserDark.kt BrowserProxy.kt BrowserRules.kt BrowserScreen.kt BrowserSites.kt BrowserSitesScreen.kt BrowserTheme.kt BrowserWeb.kt SiteRules.kt SiteSession.kt SiteStore.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/config": "AppearanceStore.kt Auth.kt ConfigStore.kt SetupImport.kt TgBots.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/data": "AppPower.kt AvatarFiles.kt AvatarIndex.kt CrashLog.kt LinkFiles.kt LocalTally.kt Me.kt MessageDb.kt MessageWeek.kt PowerModel.kt UsageEvents.kt UsageLog.kt UserFaces.kt WeekReport.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/link": "AgentActionReceiver.kt BatteryLog.kt BootReceiver.kt Channels.kt Conversations.kt DebugForward.kt DebugReport.kt Diag.kt EventNotifier.kt LinkLog.kt LinkPolicy.kt LinkService.kt LinkSocket.kt LinkStats.kt LinkStatsHistory.kt LinkWatchdog.kt LiveNotifier.kt Maintenance.kt MessageActions.kt NavRouter.kt NavTarget.kt NoticeActionReceiver.kt NoticeAlarms.kt NoticeCard.kt Notifier.kt NotifyFaces.kt NotifyKit.kt Sense.kt SenseReceiver.kt TodoAlarmReceiver.kt TodoAlarms.kt TodoNotify.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/net": "Api.kt ApiCache.kt ApiError.kt CountingBody.kt Net.kt NodeChoice.kt NodeOptimizer.kt NodePicker.kt ProxyController.kt ProxyCore.kt ProxyDemand.kt RangeInput.kt Subscription.kt TransferService.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/proto": "Ctx.kt CtxFilter.kt CtxJson.kt Frames.kt NotifyText.kt PlainText.kt V1Decode.kt V1Models.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/update": "AutoUpdate.kt BsPatch.kt InstallPermission.kt InstallReceiver.kt Installer.kt ReleaseCheck.kt ReleaseNotes.kt UpdatePolicy.kt UpdatePrefs.kt Updater.kt",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentKinds.kt ClientPrompts.kt CtxInstance.kt DataStrip.kt DataStripDerive.kt DataStripLine.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt SendAck.kt ServerUrl.kt Unread.kt",
     "client/web/src/core": "account.ts agent-bus.ts appearance-model.ts appearance.ts attention.ts auth.ts avatars.ts bell-model.ts blobcache.ts cache.ts chat-org.ts chats.ts client-prompts.ts cloud-agent.ts compose-bus.ts constants.ts ctx.ts data-strip-derive.ts data-strip-model.ts data-strip.ts drive.ts emitter.ts face-save.ts faces.ts feed-items.ts feed.ts files.ts home-tabs.ts hubmedia.ts hxoa.ts link-hub.ts link-proto.ts link-worker.ts link.ts mail-prefs.ts mail-translate.ts mail.ts msg-actions.ts msg-search.ts nav.ts notify-model.ts notify.ts onboard-cache.ts outbox.ts page-alert-model.ts page-alert.ts plugin-ext.ts plugin-sources.ts plugins.ts presence.ts probe-updates.ts probes.ts project-invite.ts projects-const.ts projects-model.ts projects.ts prompts.ts pulse.ts push.ts pview-fmt.ts pview.ts resources.ts seen.ts shares.ts slots.ts spaces.ts task-channel.ts title.ts todos.ts topbar.ts unread.ts version.ts",
+    "client/web/src/ui/agent/gui": "ctx.ts perm-hooks.ts",
+    "client/web/src/ui/agent/gui/settings": "hooks.ts",
+    "client/web/src/ui/agent": "onboard-text.ts task-opts.ts",
+    "client/web/src/ui/bell": "use-bell.ts use-data-strip.ts",
+    "client/web/src/ui/chat-list": "layout.ts",
+    "client/web/src/ui/chat-view": "index.ts model.ts unread.ts useUnreadJump.ts",
+    "client/web/src/ui/chat": "agent-kinds.ts agent-stats.ts agent-status.ts bot-presence.ts chat-tasks.ts mention-groups.ts msg-perms.ts notify-labels.ts quote-mention.ts sender-facts.ts",
+    "client/web/src/ui/chat/connect": "connect-model.ts",
+    "client/web/src/ui/chat/info": "model.ts who.ts",
+    "client/web/src/ui/chat/mail": "mail-ui.ts",
+    "client/web/src/ui/cloudagent": "chatRows.ts constants.ts convo.ts gate.ts history.ts liveSync.ts quotaQueue.ts runs.ts stream.ts util.ts",
+    "client/web/src/ui/docker": "hooks.ts",
+    "client/web/src/ui/kit": "agent-icon.ts feedback-const.ts image-pick-model.ts index.ts inline-edit-model.ts linkMenu.ts tone.ts zoom.ts",
+    "client/web/src/ui/me/ctx": "ctx-model.ts",
+    "client/web/src/ui/me/plugins": "filter.ts",
+    "client/web/src/ui/me": "prompt-map.ts repo-prompts.ts",
+    "client/web/src/ui/overview": "items.ts use3d.ts",
+    "client/web/src/ui/people": "use-people.ts",
+    "client/web/src/ui/project": "admin-model.ts api.ts names.ts routes.ts",
+    "client/web/src/ui/resources": "host-model.ts hostMenu.ts useOnce.ts",
+    "client/web/src/ui/shell": "activity.ts change-face.ts project-tree.ts",
+    "client/web/src/ui/term": "hooks.ts",
+    "client/web/src/ui/todo": "model.ts tree.ts",
     "protocol/src/v1": "agent-access.ts agent-gui.ts agent-kinds.ts agent-plan.ts agent-skill.ts agent-tree.ts api.ts cf-usage.ts chat-ext.ts chat.ts client-caps.ts compat.ts constants.ts ctx-filter.ts ctx-msg.ts ctx-render.ts ctx.ts drive.ts event.ts feed-tags.ts feed.ts files.ts frames.ts gh.ts github.ts home-tabs.ts lane.ts live.ts mail-clean.ts mail-extract.ts mail-otp.ts mail-rules.ts mail.ts manifest-check.ts metric-fields.ts nav.ts paths.ts plugin-api.ts plugin-check.ts plugin-clients.ts plugin-cloud-agent-account.ts plugin-cloud-agent-media.ts plugin-cloud-agent.ts plugin-hxoa-activity.ts plugin-hxoa.ts plugin-kit.ts plugin-l2a.ts plugin-market.ts plugin-metro.ts plugin-page-dedupe.ts plugin-share.ts plugin-show.ts plugin-tenancy.ts plugin-todo.ts plugin-trust.ts plugin-v2.ts plugin-view-lint.ts plugin-view.ts plugin.ts presence.ts probe-update.ts projects.ts prompt-defs.ts prompts.ts room.ts rule.ts semver.ts sense.ts source.ts space-layout.ts space.ts task.ts term-docker.ts term-fs.ts term.ts theme.ts translate.ts trigger.ts ui-kit.ts ui-slots.ts webpush.ts",
     "server/src/accounts": "api.ts constants.ts crypto.ts directory.ts legacy-avatar.ts routes-admin.ts routes-public.ts rules.ts service.ts throttle.ts trusted.ts",
     "server/src/adapters": "github.ts index.ts metrics.ts monitors.ts types.ts",
