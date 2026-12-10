@@ -2,16 +2,15 @@ package com.hengxin.aioa.ui.groupinfo
 
 import com.hengxin.aioa.ui.clipWrite
 import com.hengxin.aioa.kit.KitCopy
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -25,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
@@ -34,19 +32,24 @@ import com.hengxin.aioa.kit.KitButton
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitSegment
+import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.kit.KitTab
+import com.hengxin.aioa.kit.KitTabs
+import com.hengxin.aioa.kit.AgentBrand
+import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.KitRowGroup
-import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
+import com.hengxin.aioa.proto.AgentProduct
+import com.hengxin.aioa.proto.CloudProduct
 import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxPerm
 import com.hengxin.aioa.proto.CtxProduct
+import com.hengxin.aioa.proto.products
 import com.hengxin.aioa.proto.CtxScope
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.ChatModel
@@ -68,97 +71,96 @@ object AgentJoins {
     }
 }
 
-private enum class Step(val title: String) { PICK(com.hengxin.aioa.Constants.CONNECT_AGENT), LINE("把这句话发给它"), DONE("接入成功") }
-private val FAMILIES = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL)
-private val FAMILY_ICON = mapOf(AgentFamily.CLOUD to "cloud", AgentFamily.LOCAL to "laptop")
-// 同 Web connect-model TASK_HINT
-private val TASK_HINT = mapOf(
-    AgentKind.LOCAL to "比如: 被 @ 时按群里说的改这个仓库的代码, 改完开 PR",
-    AgentKind.CLOUD_USER to "比如: 把本群今天的讨论整理成纪要发回来",
-    AgentKind.CLOUD_POLL to "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声",
-)
+// 同 Web connect-model: 两个 tab 都先点用的是哪个产品; 只教 Agent 怎么接进群, 要它做什么由群里的人 @ 它说; 只有定时巡群写每轮任务 (#571)
+private const val PRODUCT_PICK = "你用的是哪个"
+private const val USER_NOTE = "接入后在群里 @ 它下指令"
+private const val POLL_TASK = "每轮做什么"
+private const val POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声"
+private val TAG_ICON = 18.dp
+private val FAMILY_TABS = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL).map { KitTab(it.wire, it.label) }
 
-// 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与 agent_joined 帧对上; 没复制过的关页时收回
-private class Cred(val kind: AgentKind, val ref: String, val line: String) {
+// 一格一句话: 每种 Agent 按产品各一格 ("<种类>:<产品>"); 换格时没复制的那句收回
+private fun slotOf(kind: AgentKind, product: AgentProduct?): String? = product?.let { "${kind.wire}:${it.wire}" }
+private fun kindOf(slot: String): AgentKind = AgentKind.of(slot.substringBefore(':')) ?: AgentKind.CLOUD_USER
+private fun productOf(slot: String): AgentProduct? = kindOf(slot).family.products.firstOrNull { it.wire == slot.substringAfter(':') }
+
+// 产品与品牌标不同名的 (同 Web BRAND_OF): DSH 用 DeepSeek 的标, ChatGPT 用 OpenAI 的标 (同 Codex), Meta Muse 用 Meta 的标
+private val BRAND_OF: Map<AgentProduct, AgentBrand> = mapOf(CtxProduct.DSH to AgentBrand.DEEPSEEK, CloudProduct.CHATGPT to AgentBrand.CODEX, CloudProduct.MUSE to AgentBrand.META)
+
+/** tag 上的品牌图标; 兜底的 其他 没有 (画终端图标)。 */
+private fun productBrand(p: AgentProduct): AgentBrand? = BRAND_OF[p] ?: AgentBrand.entries.firstOrNull { it.name.equals(p.wire, ignoreCase = true) }
+
+// 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与 agent_joined 帧对上; 没复制过的关页或换格时收回
+private class Cred(val slot: String, val ref: String, val line: String) {
     var copied by mutableStateOf(false)
 }
 
 /**
- * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565, 同 Web AgentConnect; 主人: "只能点击关闭才能关闭, 需小心误触"; "UI 要非常简洁"): 选云 / 本地 → 一句话与复制 → 正在等待接入 → 已接入。
- * 返回键不关 (GsStack.back), 只有右上的关闭; 第二步主人写任务 (本地再选产品, #571) 后点 生成一句话 才颁发; 不问名字。canPoll: 只有群主能接定时巡群。
+ * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565 #571, 同 Web AgentConnect; 主人: "本地 Agent 只需要进行接入, 不需要说什么让他做什么"):
+ * 顶部 云 Agent | 本地 Agent; 两边都先点用的是哪个, 本地与用户触发点了就给那句话, 定时巡群写了每轮任务才颁发。返回键不关 (GsStack.back), 只有右上的关闭。canPoll: 只有群主能接定时巡群。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
     val api = remember { CtxApi(context.applicationContext) }
     val c = Aioa.colors
-    var step by remember { mutableStateOf(Step.PICK) }
     var family by remember { mutableStateOf(AgentFamily.CLOUD) }
     var mode by remember { mutableStateOf(CloudMode.USER) }
-    val creds = remember { mutableStateMapOf<AgentKind, Cred>() }
-    var err by remember { mutableStateOf<String?>(null) }
+    // 两个 tab 各记各点的产品, 换 tab 回来还在
+    val picked = remember { mutableStateMapOf<AgentFamily, AgentProduct>() }
     var task by remember { mutableStateOf("") }
-    var product by remember { mutableStateOf(CtxProduct.CLAUDE) }
-    var busy by remember { mutableStateOf(false) }
+    val creds = remember { mutableStateMapOf<String, Cred>() }
+    val pending = remember { mutableSetOf<String>() }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
     var joined by remember { mutableStateOf("") }
     val kind = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
-    val close = {
-        val unused = creds.values.filter { !it.copied }
-        model.viewModelScope.launch {
-            unused.forEach { u -> if (u.kind.token) api.revoke(u.ref) else model.groups.directory.removeAgent(group, u.ref) }
+    val product = picked[family]
+    val slot = slotOf(kind, product)
+    val current by rememberUpdatedState(slot)
+    val cred = slot?.let { creds[it] }
+    val drop = { d: Cred -> model.viewModelScope.launch { if (kindOf(d.slot).token) api.revoke(d.ref) else model.groups.directory.removeAgent(group, d.ref) } }
+    // 颁发放在 viewModelScope: 换格不取消正在发的请求, 回来时已不在这一格就收回
+    val make = { s: String ->
+        if (pending.add(s)) {
+            err = null
+            busy = s
+            val t = task
+            model.viewModelScope.launch {
+                issue(model, api, group, s, t).onSuccess { if (current == s) creds[s] = it else drop(it) }.onFailure { if (current == s) err = it.message }
+                pending.remove(s)
+                if (busy == s) busy = null
+            }
         }
+    }
+    val forget = { s: String -> creds[s]?.takeIf { !it.copied }?.let { creds.remove(s); drop(it) } }
+    val close = {
+        creds.values.filter { !it.copied }.forEach { drop(it) }
         onClose()
     }
-    // 颁发放在 viewModelScope: 换种类不取消正在发的请求
-    val generate = {
-        err = null
-        busy = true
-        val k = kind
-        model.viewModelScope.launch {
-            issue(model, api, group, k, task, product).onSuccess { creds[k] = it }.onFailure { err = it.message }
-            busy = false
-        }
-    }
-    // 没复制前改了内容: 收回旧的, 重新生成
-    val edit = { fn: () -> Unit ->
-        val old = creds[kind]
-        if (old?.copied != true) {
-            if (old != null) {
-                creds.remove(kind)
-                model.viewModelScope.launch { if (old.kind.token) api.revoke(old.ref) else model.groups.directory.removeAgent(group, old.ref) }
-            }
-            fn()
-        }
+    // 到了一格就颁发 (定时巡群除外), 离开时收回没复制的那句
+    DisposableEffect(slot) {
+        if (slot != null && kindOf(slot) != AgentKind.CLOUD_POLL && creds[slot] == null) make(slot)
+        onDispose { slot?.let { forget(it) } }
     }
     LaunchedEffect(AgentJoins.version) {
         val f = AgentJoins.last ?: return@LaunchedEffect
-        if (creds.values.any { it.ref == f.ref }) {
-            joined = f.name
-            step = Step.DONE
-        }
+        if (creds.values.any { it.ref == f.ref }) joined = f.name
     }
-    KitPage(if (step == Step.LINE && creds[kind] == null) "交代任务" else step.title, actions = { HxButton(onClick = close, variant = HxButtonVariant.Ghost, icon = "x") }) {
-        when (step) {
-            Step.PICK -> {
-                // 两行各带一句说明, 点即进下一步 (#569: 原来只有两个名字和 "确定", 看着像没加载出来)
-                KitRowGroup {
-                    FAMILIES.forEach { f ->
-                        KitRow(f.label, f.line, lead = { GlassGlyph(FAMILY_ICON.getValue(f)) }, end = { MetaChevron() }, onClick = { family = f; step = Step.LINE })
-                    }
-                }
+    KitPage(if (joined.isEmpty()) com.hengxin.aioa.Constants.CONNECT_AGENT else "接入成功", actions = { HxButton(onClick = close, variant = HxButtonVariant.Ghost, icon = "x") }) {
+        if (joined.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon("circle-check", c.success, 48.dp)
+                Text("$joined 已接入", c.text, 16)
             }
-            Step.LINE -> {
-                if (family == AgentFamily.CLOUD && canPoll) KitSegment(CloudMode.entries, mode, { it.tab }, { m -> edit { mode = m } })
-                if (family == AgentFamily.LOCAL) KitSegment(CtxProduct.entries, product, { it.title }, { p -> edit { product = p } })
-                KitText(kind.line, color = c.textSecondary)
-                val cred = creds[kind]
-                Field(task, { v -> edit { task = v } }, Modifier.fillMaxWidth(), label = if (kind == AgentKind.CLOUD_POLL) "每轮做什么" else "让它做什么", placeholder = TASK_HINT.getValue(kind), singleLine = false, minLines = 3, maxLines = 6, enabled = cred?.copied != true)
-                if (cred != null) {
-                    KitCopy(cred.line, field = true, multiline = true, label = "复制", write = { clipWrite(context, it, sensitive = true) }, onCopied = { cred.copied = true })
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        HxButton("生成一句话", onClick = { generate() }, enabled = task.isNotBlank() && !busy, loading = busy)
+            KitActions(listOf(KitButton("完成", KitTone.Primary) { done -> close(); done() }))
+        } else {
+            val line: @Composable () -> Unit = {
+                when {
+                    cred != null -> KitCopy(cred.line, field = true, multiline = true, label = "复制", write = { clipWrite(context, it, sensitive = true) }, onCopied = { cred.copied = true })
+                    slot != null && busy == slot -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Spinner()
+                        Text("正在生成", c.textSecondary, 13)
                     }
                 }
                 err?.let { KitNotice(it, KitTone.Danger) }
@@ -167,29 +169,52 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
                     Text("正在等待接入", c.textSecondary, 14)
                 }
             }
-            Step.DONE -> {
-                Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon("circle-check", c.success, 48.dp)
-                    Text("$joined 已接入", c.text, 16)
+            KitTabs(FAMILY_TABS, family.wire, { id -> family = AgentFamily.entries.first { it.wire == id } }) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val pick: @Composable () -> Unit = {
+                        KitText(PRODUCT_PICK, color = c.textSecondary)
+                        KitChips(
+                            family.products, { it == product }, { it.title }, { picked[family] = it }, wrap = true,
+                            icon = { if (productBrand(it) == null) "square-terminal" else null },
+                            lead = { p -> productBrand(p)?.let { b -> @Composable { BrandAvatar(b, TAG_ICON) } } },
+                        )
+                    }
+                    if (family == AgentFamily.CLOUD) {
+                        if (canPoll) KitSegment(CloudMode.entries, mode, { it.tab }, { mode = it })
+                        KitText(kind.line, color = c.textSecondary)
+                        pick()
+                        if (product != null && kind == AgentKind.CLOUD_POLL) {
+                            Field(task, { v -> if (cred?.copied != true) { slot?.let { forget(it) }; task = v } }, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = cred?.copied != true && busy != slot)
+                            if (cred == null && busy != slot) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                HxButton("生成一句话", onClick = { slot?.let { make(it) } }, enabled = task.isNotBlank())
+                            }
+                            line()
+                        } else if (product != null) {
+                            line()
+                            Text(USER_NOTE, c.textSecondary, 12)
+                        }
+                    } else {
+                        pick()
+                        if (product != null) line()
+                    }
                 }
-                KitActions(listOf(KitButton("完成", KitTone.Primary) { done -> close(); done() }))
             }
         }
     }
 }
 
-// 本地 Agent 与用户触发拿外接令牌 (名字服务端给), 定时巡群拿群密钥 (可读本群, 完整接入)
-private suspend fun issue(model: ChatModel, api: CtxApi, group: String, kind: AgentKind, task: String, product: CtxProduct): Result<Cred> =
-    if (kind.token) {
-        val p = if (kind == AgentKind.LOCAL) product else null
-        api.issue(CtxGrantCreate(null, CtxScope.Room(group), kind.perms.mapNotNull { CtxPerm.of(it) }, kind = kind, product = p, task = task.trim())).map { r ->
+// 本地 Agent 与用户触发拿外接令牌 (名字服务端给), 定时巡群拿群密钥 (可读本群, 完整接入, 每轮任务是主人写的); 都带主人点的产品
+private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: String, task: String): Result<Cred> {
+    val kind = kindOf(slot)
+    return if (kind.token) {
+        api.issue(CtxGrantCreate(null, CtxScope.Room(group), kind.perms.mapNotNull { CtxPerm.of(it) }, kind = kind, product = productOf(slot))).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
-            Cred(kind, r.grant.id, r.prompt)
+            Cred(slot, r.grant.id, r.prompt)
         }
     } else {
-        model.groups.directory.addAgent(group, null, listOf(group), task = task).map { r ->
+        model.groups.directory.addAgent(group, null, listOf(group), task = task.trim(), product = productOf(slot)?.wire).map { r ->
             OneTimePrompts.put(r)
-            Cred(kind, r.agent.keyId, r.prompt)
+            Cred(slot, r.agent.keyId, r.prompt)
         }
     }
-
+}

@@ -29,18 +29,70 @@ enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudM
     }
 }
 
-/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 接入窗口里主人选 (#571), 网页指引按它出写法。 */
-enum class CtxProduct(val wire: String, val title: String, val hint: String) {
-    CLAUDE("claude", "Claude Code", "Anthropic 的命令行编程 Agent"),
-    CODEX("codex", "Codex", "OpenAI 的命令行编程 Agent"),
-    DSH("dsh", "DSH", "DeepSeek Harness"),
-    OMP("omp", "OMP", "oh-my-pi, pi 的分支"),
-    OTHER("other", "其他 Agent", "能跑命令行的任意 Agent");
+/** 接入窗口里 "你用的是哪个" 的一项 (协议 AgentProduct): 本地 Agent 是 CtxProduct, 云 Agent 是 CloudProduct (#571)。 */
+interface AgentProduct {
+    val wire: String
+    val title: String
+}
+
+/** 本地 Agent 接的哪个产品 (协议 CtxProduct): 接入窗口里主人点选 (#571), 网页指引按它出写法; 顺序与名字照协议 CTX_PRODUCT_TITLE。 */
+enum class CtxProduct(override val wire: String, override val title: String) : AgentProduct {
+    CLAUDE("claude", "Claude Code"),
+    CODEX("codex", "Codex"),
+    GEMINI("gemini", "Gemini CLI"),
+    ANTIGRAVITY("antigravity", "Antigravity CLI"),
+    COPILOT("copilot", "Copilot CLI"),
+    CURSOR("cursor", "Cursor CLI"),
+    OPENCODE("opencode", "OpenCode"),
+    QWEN("qwen", "Qwen Code"),
+    KIMI("kimi", "Kimi Code"),
+    DSH("dsh", "DSH"),
+    MISTRAL("mistral", "Mistral Vibe"),
+    OMP("omp", "OMP"),
+    KIRO("kiro", "Kiro CLI"),
+    AMP("amp", "Amp"),
+    DROID("droid", "Factory Droid"),
+    GOOSE("goose", "Goose"),
+    CRUSH("crush", "Crush"),
+    AIDER("aider", "Aider"),
+    CLINE("cline", "Cline CLI"),
+    KILO("kilo", "Kilo CLI"),
+    HERMES("hermes", "Hermes Agent"),
+    AUGGIE("auggie", "Auggie"),
+    OPENHANDS("openhands", "OpenHands"),
+    IFLOW("iflow", "iFlow CLI"),
+    CODEBUDDY("codebuddy", "CodeBuddy Code"),
+    QODER("qoder", "Qoder CLI"),
+    TRAE("trae", "TRAE Agent"),
+    OTHER("other", "其他 Agent");
 
     companion object {
         val DEFAULT = OTHER
     }
 }
+
+/** 云 Agent 是哪个产品 (协议 CloudProduct): 接入窗口里主人点选 (#571), 网页指引写上产品名; 顺序与名字照协议 CLOUD_PRODUCT_TITLE。 */
+enum class CloudProduct(override val wire: String, override val title: String) : AgentProduct {
+    HARK("hark", "Hark"),
+    MANUS("manus", "Manus"),
+    CHATGPT("chatgpt", "ChatGPT"),
+    CLAUDE("claude", "Claude"),
+    GEMINI("gemini", "Gemini"),
+    DEVIN("devin", "Devin"),
+    GENSPARK("genspark", "Genspark"),
+    COZE("coze", "扣子"),
+    OPENCLAW("openclaw", "OpenClaw"),
+    KIMI("kimi", "Kimi"),
+    MINIMAX("minimax", "MiniMax Agent"),
+    GROK("grok", "Grok Bot"),
+    MUSE("muse", "Meta Muse"),
+    PERPLEXITY("perplexity", "Perplexity Computer"),
+    HERMES("hermes", "Hermes Agent"),
+    OTHER("other", "其他云 Agent"),
+}
+
+/** 这一类 Agent 可点的产品 (协议 FAMILY_PRODUCTS)。 */
+val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) CtxProduct.entries else CloudProduct.entries
 
 /**
  * 两种叫法 (#399 #534, 与 Web ui/chat/agent-kinds.ts 同词): 本地 Agent 是成员电脑上的 Codex, Claude Code 等; 云 Agent 是云端的个人助理,

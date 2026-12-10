@@ -60,7 +60,7 @@ fun <T> KitSegment(items: List<T>, selected: T?, label: (T) -> String, onPick: (
 
 /**
  * 一排筛选标签 (对齐 HX-UI ChipGroup), 放不下横向滚动; wrap 时换行 (表单里的单选, 选项要一眼看全)。单选 / 多选由调用方的 isOn 与 onPick 决定;
- * all 不为空时最前面是 "全部" (默认在一个都没选时亮, 点了 onAll); count 有值时跟在字后面。
+ * all 不为空时最前面是 "全部" (默认在一个都没选时亮, 点了 onAll); count 有值时跟在字后面; lead 给字前自带颜色的小件 (品牌头像)。
  */
 @Composable
 fun <T> KitChips(
@@ -75,10 +75,11 @@ fun <T> KitChips(
     count: (T) -> Int? = { null },
     icon: (T) -> String? = { null },
     wrap: Boolean = false,
+    lead: (T) -> (@Composable () -> Unit)? = { null },
 ) {
     val chips: @Composable () -> Unit = {
         if (all != null) Chip(all, allOn, onAll)
-        items.forEach { item -> Chip(count(item)?.let { "${label(item)} $it" } ?: label(item), isOn(item), icon(item)) { onPick(item) } }
+        items.forEach { item -> Chip(count(item)?.let { "${label(item)} $it" } ?: label(item), isOn(item), icon(item), lead = lead(item)) { onPick(item) } }
     }
     if (wrap) FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalArrangement = Arrangement.spacedBy(CHIP_GAP)) { chips() }
     else Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(CHIP_GAP), verticalAlignment = Alignment.CenterVertically) { chips() }

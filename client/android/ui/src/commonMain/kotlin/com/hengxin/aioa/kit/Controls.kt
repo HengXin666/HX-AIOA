@@ -42,9 +42,9 @@ fun Group(title: String, content: @Composable () -> Unit) {
 @Composable
 fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = Chip(label, selected, null, onClick = onClick)
 
-/** 带图标的筛选 / 选择 (图标在字前, 与字同色); icon 为 null 时同上。 */
+/** 带图标的筛选 / 选择 (图标在字前, 与字同色); icon 为 null 时同上; lead 是字前自带颜色的小件 (如品牌头像), 给了就不画 icon。 */
 @Composable
-fun Chip(label: String, selected: Boolean, icon: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean, icon: String?, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val c = Aioa.colors
     // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
     val skin = when {
@@ -58,7 +58,7 @@ fun Chip(label: String, selected: Boolean, icon: String?, modifier: Modifier = M
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        icon?.let { Icon(it, fg, 14.dp) }
+        if (lead != null) lead() else icon?.let { Icon(it, fg, 14.dp) }
         Text(label, fg, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }

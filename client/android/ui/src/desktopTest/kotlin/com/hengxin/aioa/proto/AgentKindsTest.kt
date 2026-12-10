@@ -75,7 +75,13 @@ class AgentKindsTest {
         }
         assertEquals(listOf("本地 Agent", "云 Agent · 用户触发", "云 Agent · 定时巡群"), AgentKind.entries.map { it.title })
         val products = CtxProduct.entries.joinToString(", ") { "\"${it.wire}\"" }
-        assertTrue("CTX_PRODUCTS: readonly CtxProduct[] = [$products]" in protocol("ctx.ts"), "CtxProduct 与协议不一致")
+        assertTrue("CTX_PRODUCTS = [$products] as const" in protocol("ctx.ts"), "CtxProduct 与协议不一致")
+        CtxProduct.entries.forEach { p -> assertTrue("  ${p.wire}: \"${p.title}\"," in protocol("ctx.ts"), "CTX_PRODUCT_TITLE.${p.wire} 与协议不一致") }
         assertTrue("CTX_PRODUCT_DEFAULT: CtxProduct = \"${CtxProduct.DEFAULT.wire}\"" in protocol("ctx.ts"))
+        // 云 Agent 产品 (#571): 清单与名字照协议 CLOUD_PRODUCTS / CLOUD_PRODUCT_TITLE, 兜底在最后
+        val cloud = CloudProduct.entries.joinToString(", ") { "\"${it.wire}\"" }
+        assertTrue("CLOUD_PRODUCTS = [$cloud] as const" in protocol("ctx.ts"), "CloudProduct 与协议不一致")
+        CloudProduct.entries.forEach { p -> assertTrue("  ${p.wire}: \"${p.title}\"," in protocol("ctx.ts"), "CLOUD_PRODUCT_TITLE.${p.wire} 与协议不一致") }
+        assertEquals("other", CloudProduct.entries.last().wire)
     }
 }

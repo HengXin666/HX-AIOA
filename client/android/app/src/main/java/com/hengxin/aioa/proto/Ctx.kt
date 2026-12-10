@@ -205,10 +205,8 @@ data class CtxGrantCreate(
     val ttlDays: Int? = null,
     val mention: CtxMention? = null,
     val kind: AgentKind = AgentKind.LOCAL,
-    /** 只有本地 Agent 带: 网页指引按产品出写法。 */
-    val product: CtxProduct? = null,
-    /** 接入窗口里主人写的职责 (#571)。 */
-    val task: String? = null,
+    /** 主人点的产品 (#571): 本地 Agent 是 CtxProduct, 用户触发的云 Agent 是 CloudProduct; 网页指引按它出写法与产品名。 */
+    val product: AgentProduct? = null,
 )
 
 data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: String)

@@ -86,61 +86,94 @@ fun AgentAddMenuShot() {
     }
 }
 
-// 接入 Agent 页 (#534, 同 App groupinfo/AgentConnect.kt): 只有右上的关闭, 三步在同一页里换
-const val AGENT_LINE = "严格按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 把我配置"
+// 接入 Agent 页 (#534 #571, 同 App groupinfo/AgentConnect.kt): 顶部 云 Agent | 本地 Agent, 只有右上的关闭; 两边都先点用的是哪个; 只有定时巡群写每轮任务
+const val AGENT_LINE = "帮我按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 严格操作"
 private const val LINE = AGENT_LINE
+private val CONNECT_TABS = listOf(KitTab("cloud", "云 Agent"), KitTab("local", "本地 Agent"))
+// 与协议 CTX_PRODUCT_TITLE 同序 (App 用 proto CtxProduct, 这里没有 App 模块); 品牌按名字认, DSH 是 DeepSeek
+private val PRODUCTS = listOf(
+    "Claude Code", "Codex", "Gemini CLI", "Antigravity CLI", "Copilot CLI", "Cursor CLI", "OpenCode", "Qwen Code", "Kimi Code", "DSH", "Mistral Vibe", "OMP", "Kiro CLI", "Amp",
+    "Factory Droid", "Goose", "Crush", "Aider", "Cline CLI", "Kilo CLI", "Hermes Agent", "Auggie", "OpenHands", "iFlow CLI", "CodeBuddy Code", "Qoder CLI", "TRAE Agent", "其他 Agent",
+)
+// 与协议 CLOUD_PRODUCT_TITLE 同序; 品牌按名字认 (ChatGPT 是 OpenAI 的标, Meta Muse 是 Meta 的标)
+private val CLOUD_PRODUCTS = listOf(
+    "Hark", "Manus", "ChatGPT", "Claude", "Gemini", "Devin", "Genspark", "扣子", "OpenClaw", "Kimi", "MiniMax Agent", "Grok Bot", "Meta Muse", "Perplexity Computer", "Hermes Agent", "其他云 Agent",
+)
+
+/** "你用的是哪个" 一排可换行的品牌 tag (图标 + 名字), 两个 tab 同一个件。 */
+@Composable
+private fun ProductPick(items: List<String>, on: String) {
+    KitText("你用的是哪个", color = Aioa.colors.textSecondary)
+    KitChips(
+        items, { it == on }, { it }, {}, wrap = true,
+        icon = { if (brandOf(it.replace("DSH", "DeepSeek")) == null) "square-terminal" else null },
+        lead = { p -> brandOf(p.replace("DSH", "DeepSeek"))?.let { b -> @Composable { BrandAvatar(b, 18.dp) } } },
+    )
+}
 
 @Composable
 private fun ConnectPage(title: String, content: @Composable ColumnScope.() -> Unit) =
     KitPage(title, actions = { HxButton(onClick = {}, variant = HxButtonVariant.Ghost, icon = "x") }, content = content)
 
-/** 第一步: 云 Agent / 本地 Agent 两行 (图标 + 名字 + 一句说明), 点即进下一步 (#569)。 */
 @Composable
-fun AgentConnectPickShot() {
-    ConnectPage("接入 Agent") {
-        KitRowGroup {
-            listOf(Triple("云 Agent", "云端容器里的个人助理, 发消息指挥它", "cloud"), Triple("本地 Agent", "你电脑上的 Claude Code, Codex 等", "laptop")).forEach { (t, sub, icon) ->
-                KitRow(t, sub, lead = { GlassGlyph(icon) }, end = { MetaChevron() }, onClick = {})
-            }
-        }
-    }
+private fun Waiting(c: AioaColors) = Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+    Spinner()
+    Text("正在等待接入", c.textSecondary, 14)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 云 Agent: 先点用的是哪个; 用户触发点了就给那句话 (下面一行灰字), 定时巡群写了每轮任务才有 生成一句话。 */
 @Composable
-private fun LineStep(cloud: Boolean, wait: Boolean, copy: Modifier = Modifier) {
+private fun CloudStep(poll: Boolean, wait: Boolean, copy: Modifier = Modifier) {
     val c = Aioa.colors
-    ConnectPage("把这句话发给它") {
-        if (cloud) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("用户触发", true) {}
-                Chip("定时巡群", false) {}
+    ConnectPage("接入 Agent") {
+        KitTabs(CONNECT_TABS, "cloud", {}) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                KitSegment(listOf("用户触发", "定时巡群"), if (poll) "定时巡群" else "用户触发", { it }, {})
+                if (poll) {
+                    KitText("长期定时看群, 自己接活处理", color = c.textSecondary)
+                    ProductPick(CLOUD_PRODUCTS, "Hark")
+                    Field("看 linux.do 最新帖子, 挑出福利和开源项目发到本群; 没有新的就不出声", {}, Modifier.fillMaxWidth(), label = "每轮做什么", singleLine = false, minLines = 3, maxLines = 6)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { HxButton("生成一句话", onClick = {}) }
+                } else {
+                    KitText("临时帮你干一件事, 用完就失效", color = c.textSecondary)
+                    ProductPick(CLOUD_PRODUCTS, "Hark")
+                    KitCopy(LINE, copy, label = "复制", field = true, multiline = true)
+                    if (wait) Waiting(c)
+                    Text("接入后在群里 @ 它下指令", c.textSecondary, 12)
+                }
             }
-            KitText("临时帮你干一件事, 用完就失效", color = c.textSecondary)
-        }
-        KitCopy(LINE, copy, label = "复制", field = true, multiline = true)
-        if (wait) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            Spinner()
-            Text("正在等待接入", c.textSecondary, 14)
         }
     }
 }
 
-/** 第二步 (云 Agent): 用户触发 | 定时巡群, 一行说明, 那一句话与复制。 */
+/** 云 Agent · 用户触发: 一行说明, 点产品, 那一句话与复制, 灰字 "接入后在群里 @ 它下指令"。 */
 @Composable
-fun AgentConnectCloudShot() = LineStep(cloud = true, wait = false)
+fun AgentConnectCloudShot() = CloudStep(poll = false, wait = false)
 
-/** 第二步 (本地 Agent): 只有那一句话与复制, 不选产品不填名字。 */
+/** 云 Agent · 定时巡群 (只有群主看得到): 点产品, 唯一要写 "每轮做什么" 的地方。 */
 @Composable
-fun AgentConnectLocalShot() = LineStep(cloud = false, wait = false)
+fun AgentConnectPollShot() = CloudStep(poll = true, wait = false)
+
+/** 本地 Agent: "你用的是哪个" 一排可换行的品牌 tag (图标 + 名字), 点了就给那句话。 */
+@Composable
+fun AgentConnectLocalShot() {
+    ConnectPage("接入 Agent") {
+        KitTabs(CONNECT_TABS, "local", {}) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ProductPick(PRODUCTS, "Claude Code")
+                KitCopy(LINE, label = "复制", field = true, multiline = true)
+            }
+        }
+    }
+}
 
 /** 点复制 (#549): copy 拿到复制框的位置, 截图测试点它。 */
 @Composable
-fun AgentConnectCopyShot(copy: Modifier) = LineStep(cloud = true, wait = false, copy = copy)
+fun AgentConnectCopyShot(copy: Modifier) = CloudStep(poll = false, wait = false, copy = copy)
 
 /** 复制之后: 正在等待接入。 */
 @Composable
-fun AgentConnectWaitShot() = LineStep(cloud = true, wait = true)
+fun AgentConnectWaitShot() = CloudStep(poll = false, wait = true)
 
 /** 收到 agent_joined: 已接入, 完成。 */
 @Composable
