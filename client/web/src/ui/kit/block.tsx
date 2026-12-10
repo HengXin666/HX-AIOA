@@ -93,7 +93,7 @@ export type KitTab = { id: string; title: ReactNode; badge?: ReactNode; content:
 // Radix 在按下鼠标时用脚本 focus() 标签, 浏览器会当成键盘焦点画框; 先按不显示焦点框聚焦, 它再 focus() 时已在焦点上不变; 焦点框只在键盘切换时出现
 const pointerFocus = (e: MouseEvent<HTMLButtonElement>) => e.button === 0 && !e.ctrlKey && e.currentTarget.focus({ focusVisible: false, preventScroll: true } as FocusOptions);
 
-/** 页内标签页 (页内导航只用它); 选中哪页默认记在本组件, 给了 value 由调用方管 (如记进 URL)。 */
+/** 页内标签页 (页内导航只用它); 选中哪页默认记在本组件, 给了 value 由调用方管 (如记进 URL); 面板不进 Tab 序, 从标签按 Tab 直接到面板里第一个控件。 */
 export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: string; onChange?: (id: string) => void }) {
   const [own, setOwn] = useState(items[0]?.id ?? "");
   const cur = value ?? own;
@@ -109,7 +109,7 @@ export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: s
         ))}
       </TabsList>
       {items.map((t) => (
-        <TabsContent key={t.id} value={t.id} className="pt-3">
+        <TabsContent key={t.id} value={t.id} tabIndex={-1} className="pt-3">
           {t.content}
         </TabsContent>
       ))}
