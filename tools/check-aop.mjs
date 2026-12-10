@@ -78,7 +78,7 @@ export function compare(base, cur, present) {
     const now = cur.calls[name];
     for (const [f, n] of Object.entries(now)) {
       const m = was[f] ?? 0;
-      if (n > m) errors.push(`${f} 直接用了 ${name} ${n} 次 (棘轮 ${m}): 默认实现只经切点调用, 见 docs/design/aop.md 第 3.4 节`);
+      if (n > m) errors.push(`${f} 直接用了 ${name} ${n} 次 (棘轮 ${m}): 默认实现只经切点调用, 见 docs/design/aop.md 第 3.7 节`);
       else if (n < m) notes.push(`${f} 的 ${name} 从 ${m} 降到 ${n}`);
     }
     for (const f of Object.keys(was)) if (!now[f]) notes.push(`${f} 不再直接用 ${name}`);

@@ -8,10 +8,10 @@
       "server/src/agent-setup-page.ts": 1
     },
     "notifyOf": {
-      "client/web/src/core/notify-model.ts": 2,
-      "client/web/src/core/page-alert-model.ts": 2,
+      "client/web/src/core/notify-model.ts": 3,
+      "client/web/src/core/page-alert-model.ts": 1,
       "server/src/pipeline.ts": 1,
-      "server/src/projects/push.ts": 1
+      "server/src/projects/push.ts": 2
     },
     "notifies": {
       "server/src/pipeline.ts": 3,
