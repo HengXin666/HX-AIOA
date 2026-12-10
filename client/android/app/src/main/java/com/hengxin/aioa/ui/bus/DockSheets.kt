@@ -30,18 +30,7 @@ import com.hengxin.aioa.kit.QuickMenu
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.kit.liuliCascade
-import com.hengxin.aioa.proto.Fetched
-import com.hengxin.aioa.proto.StripInput
-import com.hengxin.aioa.proto.StripMount
-import com.hengxin.aioa.proto.StripPage
-import com.hengxin.aioa.proto.StripSpace
 import com.hengxin.aioa.proto.TaskSnapshot
-import com.hengxin.aioa.proto.assemble
-import com.hengxin.aioa.proto.dataGroups
-import com.hengxin.aioa.proto.stripBadge
-import com.hengxin.aioa.proto.stripRows
-import com.hengxin.aioa.ui.pview.SLOT_APP_PAGE
-import com.hengxin.aioa.ui.pview.rememberMounts
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.rememberAnswer
 
@@ -68,30 +57,19 @@ internal fun NewSheet(items: List<Quick>, onPick: (Quick) -> Unit) {
 
 /**
  * 🔔 铃铛两道 (#270), 顶部 KitTabs 协作 | 数据。协作: 需要我的卡 (审批, @我, 成员的事件) 一张张排开, 底下是系统会话, 右上 "全部逐条";
- * 数据 (#431): 每个数据来源一行的小看板, 再是未处理事件; sources 为真时 (不属于任何项目) 列出全部来源, 否则只按本项目的事件成行。
+ * 数据 (#574): 总览, 未处理告警在上, 再是设备, GitHub, CF, 插件卡片; sources 为假时 (在项目里) 只列本项目的告警。
  */
 @Composable
 fun BellSheet(chat: ChatModel, needs: List<Need>, data: List<BellData>, sources: Boolean, system: List<SystemItem>, open: (BusPage) -> Unit) {
     val answer = rememberAnswer(chat)
     var tab by rememberSaveable { mutableStateOf(TAB_COLLAB) }
-    val src by rememberStripSources(sources && tab == TAB_DATA, chat.spaces.spaces)
-    val mounts = rememberMounts(SLOT_APP_PAGE)
-    val groups = dataGroups(data)
-    val rows = if (!sources) assemble(emptyList(), data) else stripRows(
-        StripInput(
-            chat.metrics.hosts.map { it.strip() }, src.metrics, src.cf, src.github,
-            chat.spaces.spaces.filter { !it.layout.hidden }.map { StripSpace(it, src.spaces[it.id] ?: Fetched.busy()) },
-            src.pages ?: mounts.map { StripPage(StripMount(it.id, it.plugin, it.view, it.title, it.icon), Fetched.busy()) },
-            data,
-        ),
-    )
-    val tabs = listOf(KitTab(TAB_COLLAB, "协作", needs.size.takeIf { it > 0 }?.toString()), KitTab(TAB_DATA, "数据", stripBadge(rows).takeIf { it > 0 }?.toString()))
+    val tabs = listOf(KitTab(TAB_COLLAB, "协作", needs.size.takeIf { it > 0 }?.toString()), KitTab(TAB_DATA, "数据", bellDataBadge(data).takeIf { it > 0 }?.toString()))
     SheetBody {
         SheetHeader(BELL_TITLE) {
             if (tab == TAB_COLLAB && needs.isNotEmpty()) HxButton("全部逐条", { open(BusPage(BusPage.Kind.TRAY)) }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
         }
         KitTabs(tabs, tab, { tab = it }, Modifier.padding(horizontal = 12.dp)) { cur ->
-            if (cur == TAB_DATA) DataLane(chat, rows, groups, open) else CollabLane(chat, needs, system, answer, open)
+            if (cur == TAB_DATA) DataLane(chat, data, sources, open) else CollabLane(chat, needs, system, answer, open)
         }
     }
 }

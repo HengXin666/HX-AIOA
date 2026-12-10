@@ -193,12 +193,12 @@ private fun ColumnScope.NewSheetBody() {
     Box(Modifier.padding(bottom = 16.dp))
 }
 
-/** 同 App BellSheet (#270, #431): KitTabs 协作 | 数据; 协作是需要我的卡 (审批卡, @我) 与系统会话, 数据是来源小看板 + 未处理事件。 */
+/** 同 App BellSheet (#270, #431): KitTabs 协作 | 数据; 协作是需要我的卡 (审批卡, @我) 与系统会话, 数据是总览 (未处理告警, 设备, GitHub, CF, #574)。 */
 @Composable
 private fun ColumnScope.BellSheetBody(tab: String) {
     val c = Aioa.colors
     SheetHeader("需要我") { if (tab == BELL_COLLAB) HxButton("全部逐条", {}, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }
-    KitTabs(listOf(KitTab(BELL_COLLAB, "协作", "2"), KitTab(BELL_DATA, "数据", com.hengxin.aioa.proto.stripBadge(bellRows(false)).toString())), tab, {}, Modifier.padding(horizontal = 12.dp)) { cur ->
+    KitTabs(listOf(KitTab(BELL_COLLAB, "协作", "2"), KitTab(BELL_DATA, "数据", bellDataBadge(false))), tab, {}, Modifier.padding(horizontal = 12.dp)) { cur ->
         if (cur == BELL_DATA) { BellDataLane(false); return@KitTabs }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.liuliCascade(0)) { ChatApprovalCard(DEPLOY, {}) }

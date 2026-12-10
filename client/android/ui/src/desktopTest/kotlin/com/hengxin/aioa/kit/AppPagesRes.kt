@@ -83,7 +83,7 @@ fun CfPageShot() {
 }
 
 @Composable
-private fun DeviceTileShot(name: String, temp: String, vals: List<Float>, modifier: Modifier) {
+internal fun DeviceTileShot(name: String, temp: String, vals: List<Float>, modifier: Modifier) {
     val c = Aioa.colors
     Panel(modifier) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
