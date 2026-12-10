@@ -360,7 +360,7 @@ class MessageDb private constructor(private val app: Context) :
 
         // 引用与转发的快照存成一列 JSON, 没有就是 null
         private fun extraOf(m: ServerFrame.Msg): String? {
-            if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null) return null
+            if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null && m.agentKind == null) return null
             val o = JSONObject()
             m.reply?.let { o.put(X_REPLY, JSONObject().put(C_SEQ, it.seq).put(C_SRC, it.src).put(C_TEXT, it.text)) }
             m.fwd?.let { o.put(X_FWD, JSONObject().put(C_SRC, it.src).put(C_TS, it.ts)) }
