@@ -5,14 +5,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.groupKey
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardHeader
-import com.hengxin.aioa.kit.DataCard
-import com.hengxin.aioa.kit.DataTone
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.color
 import com.hengxin.aioa.kit.SheetLabel
 import com.hengxin.aioa.proto.DataEntry
 import com.hengxin.aioa.proto.Lane
@@ -30,11 +38,13 @@ import com.hengxin.aioa.ui.ago
 import com.hengxin.aioa.ui.pview.OverviewPluginCards
 import com.hengxin.aioa.ui.settings.CfUsageCard
 
-// 铃铛数据道 (#270, #574): 总览; 未确认的严重 / 警告事件在最上面 (点开算确认), 下面是设备, GitHub, CF 与插件卡片, 没数据的段自己不出
+// 铃铛数据道 (#270, #574): 总览; 未确认的严重 / 警告事件是最上面的紧凑行 (点开算确认, 多了折叠), 下面是设备, GitHub, CF 与插件卡片, 没数据的段自己不出
 private const val SEVERITY_INFO = "info"
 private val LAYERS = listOf(Constants.PRIORITY_NEED_ME, Constants.PRIORITY_HAPPENING, Constants.PRIORITY_WORTH_READING)
-private val TONE = mapOf(SEVERITY_CRITICAL to DataTone.Critical, SEVERITY_WARNING to DataTone.Warn)
-private val WORD = mapOf(SEVERITY_CRITICAL to "严重", SEVERITY_WARNING to "警告")
+private val TONE = mapOf(SEVERITY_CRITICAL to KitTone.Danger, SEVERITY_WARNING to KitTone.Warning)
+// 告警行最多先列几条, 其余收进 "还有 N 条"; 右侧说明超过这么多字截断, 免得挤掉标题
+private const val ALERTS_SHOWN = 2
+private const val CAPTION_MAX = 14
 
 /** 数据道的一条推送事件或报告 (可确认)。 */
 data class BellData(
@@ -71,14 +81,10 @@ fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (Bu
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (alerts.isNotEmpty()) {
             SheetLabel("未处理告警")
-            alerts.forEach { d ->
-                DataCard(
-                    "activity", d.title, WORD[d.severity].orEmpty(), meta = "${d.group} · ${ago(d.ts)}", caption = d.caption,
-                    tone = TONE.getValue(d.severity), onClick = d.item?.let { { openEvent(chat, d) } },
-                )
-            }
+            AlertRows(chat, alerts)
         }
         if (!overview) return@Column
+        if (alerts.isNotEmpty()) SheetLabel("总览")
         val hosts = chat.metrics.hosts
         if (hosts.isNotEmpty()) Card(onClick = { open(BusPage.Resources) }) {
             CardHeader("server", "设备", "${hosts.count { it.online }}/${hosts.size} 在线")
@@ -90,6 +96,24 @@ fun DataLane(chat: ChatModel, data: List<BellData>, overview: Boolean, open: (Bu
         }
         CfUsageCard()
         OverviewPluginCards(chat.views)
+    }
+}
+
+/** 告警: 一条一行 (级别色图标 + 标题 + 来源 · 多久前 + 短说明), 超过 ALERTS_SHOWN 条折叠, 就地展开。 */
+@Composable
+private fun AlertRows(chat: ChatModel, alerts: List<BellData>) {
+    var all by remember { mutableStateOf(false) }
+    val rest = alerts.size - ALERTS_SHOWN
+    KitRowGroup {
+        (if (all) alerts else alerts.take(ALERTS_SHOWN)).forEach { d ->
+            val cap = if (d.caption.length > CAPTION_MAX) d.caption.take(CAPTION_MAX) + "…" else d.caption
+            KitRow(
+                d.title, "${d.group} · ${ago(d.ts)}", status = cap,
+                lead = { GlassGlyph("alert-triangle", TONE.getValue(d.severity).color()) },
+                end = { if (d.item != null) MetaChevron() }, onClick = d.item?.let { { openEvent(chat, d) } },
+            )
+        }
+        if (rest > 0) KitRow(if (all) "收起" else "还有 $rest 条", open = all, onClick = { all = !all })
     }
 }
 
