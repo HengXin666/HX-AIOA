@@ -1,5 +1,5 @@
 // HX-UI: Sonner (toast) + CopyField。操作反馈与复制分享 (#549, docs/design/ui-spec/patterns/feedback.md), 对齐 Web ui/kit/feedback.tsx:
-// 一个 toast (底部居中琉璃小胶囊, 2 秒, 失败带 "重试", 可撤销带 "撤销"), 一个复制按钮 (图标变对勾, 字变 "已复制" 1.5 秒, field 框是成功色边, 不另弹 toast)。页面不直接用剪贴板与 toast, tools/check-feedback.ts 守。
+// 一个 toast (底部居中琉璃小胶囊, 2 秒, 失败带 "重试", 可撤销带 "撤销"), 一个复制按钮 (图标变对勾, 字变 "已复制" 1.5 秒, field 框复制成功时扫一次光, 不另弹 toast)。页面不直接用剪贴板与 toast, tools/check-feedback.ts 守。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedVisibility
@@ -126,7 +126,7 @@ fun rememberKitCopy(): KitCopier {
 }
 
 /**
- * 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 字变 "已复制" 1.5 秒, 不另弹 toast; field 时是只读等宽框 + 右侧复制 (命令, 链接, 邀请码), 复制后框是成功色边 (同 Web)。
+ * 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 字变 "已复制" 1.5 秒, 不另弹 toast; field 时是只读等宽框 + 右侧复制 (命令, 链接, 邀请码), 复制成功时流光扫过一次, 不变边色 (同 Web)。
  * write 给了就用它写剪贴板 (如标为敏感内容), 反馈不变。
  */
 @Composable
@@ -141,18 +141,21 @@ fun KitCopy(
 ) {
     val copier = rememberKitCopy()
     var done by remember { mutableStateOf(false) }
+    // 复制框复制成功时流光扫一次 (#577)
+    var glows by remember { mutableStateOf(0) }
     LaunchedEffect(done) { if (done) { delay(KIT_COPIED_MS); done = false } }
     val click = {
         if (write != null) write(value) else copier.write(value)
         done = true
+        glows++
         onCopied()
     }
     val button: @Composable (Modifier) -> Unit = { m ->
         HxButton(if (done && label.isNotEmpty()) KIT_COPIED else label, click, m, variant = HxButtonVariant.Ghost, size = if (label.isEmpty()) HxButtonSize.IconSm else HxButtonSize.Sm, icon = if (done) "check" else "copy")
     }
     if (!field) return button(modifier)
-    Row(modifier, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CodeBlock(value, Modifier.weight(1f), lineNumbers = false, wrap = multiline, border = if (done) Aioa.colors.success else null)
+    Row(modifier.kitGlow(KitGlowTrigger.Once, glows), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CodeBlock(value, Modifier.weight(1f), lineNumbers = false, wrap = multiline)
         button(Modifier)
     }
 }

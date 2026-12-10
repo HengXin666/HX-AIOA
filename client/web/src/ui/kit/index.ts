@@ -21,5 +21,6 @@ export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from 
 export { KitMenu, KitMenuItems, useKitMenu, copyText, fullLink, type KitMenuItem } from "./KitMenu";
 export { KitInlineEdit, KitNameDialog } from "./inline-edit";
 export { KitCopy, kitCopy, kitShare, kitToast, KitToaster, type KitToastOptions } from "./feedback";
+export { KitGlow, type KitGlowLook, type KitGlowTrigger } from "./glow";
 export { inlineCommit, NAME_MAX } from "./inline-edit-model";
 export { AgentIcon } from "./agent-icon";

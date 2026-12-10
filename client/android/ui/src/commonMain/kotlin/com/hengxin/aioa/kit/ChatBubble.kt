@@ -51,7 +51,6 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -290,7 +289,7 @@ private fun AgentPhase.icon(): String = when (this) {
     else -> "sparkles"
 }
 
-/** Agent 状态一行 (气泡里): 图标 + 文字, 切换时旧的上移淡出新的自下淡入; 思考中文字上扫高光, 执行工具带小转圈。 */
+/** Agent 状态一行 (气泡里): 图标 + 文字, 切换时旧的上移淡出新的自下淡入; 思考中与看消息的文字常驻流光 (KitGlow, 与 Web 云 Agent 的状态行同件), 执行工具带小转圈。 */
 @Composable
 fun AgentStatusLine(phase: AgentPhase, batch: Int, fg: Color) {
     val c = Aioa.colors
@@ -308,23 +307,10 @@ fun AgentStatusLine(phase: AgentPhase, batch: Int, fg: Color) {
         val tone = if (p is AgentPhase.Failed) c.danger else fg.copy(alpha = .62f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(p.icon(), tone, 14.dp)
-            if ((p is AgentPhase.Thinking || p is AgentPhase.Viewing) && motion != ChatMotion.Off) ShimmerText(p.label(n), tone, fg) else Text(p.label(n), tone, 13)
+            if ((p is AgentPhase.Thinking || p is AgentPhase.Viewing) && motion != ChatMotion.Off) KitGlow(trigger = KitGlowTrigger.Always, look = KitGlowLook.Ink) { Text(p.label(n), tone, 13) } else Text(p.label(n), tone, 13)
             if (p is AgentPhase.Tool) Spinner(11.dp, tone)
         }
     }
-}
-
-/** 一道高光从左扫到右, 用文字的渐变画笔, 不另起一层。 */
-@Composable
-private fun ShimmerText(text: String, tone: Color, hi: Color) {
-    val x by rememberInfiniteTransition().animateFloat(-1f, 2f, infiniteRepeatable(tween(2200, easing = LinearEasing)))
-    BasicText(
-        text,
-        style = TextStyle(
-            fontSize = 13.sp, fontFamily = LocalFonts.current.text,
-            brush = Brush.horizontalGradient(0f to tone, (x - .25f).coerceIn(0f, 1f) to tone, x.coerceIn(0f, 1f) to hi, (x + .25f).coerceIn(0f, 1f) to tone, 1f to tone),
-        ),
-    )
 }
 
 /**

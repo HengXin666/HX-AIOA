@@ -5,6 +5,7 @@ import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast, type ExternalToast } from "sonner";
 import { COPIED, COPIED_MS, COPY_FAILED, RETRY, TOAST_ACTION_MS, TOAST_MS, UNDO } from "./feedback-const";
+import { KitGlow } from "./glow";
 
 // 操作反馈与复制分享 (#549, docs/design/ui-spec/patterns/feedback.md): 一个 toast, 一个复制按钮, 两端同名 (安卓 kit/KitFeedback.kt)。
 // 页面不直接引 sonner 与剪贴板, tools/check-feedback.ts 守。
@@ -86,31 +87,35 @@ type CopyProps = {
   onCopied?: () => void;
 } & { [data: `data-${string}`]: string | undefined };
 
-/** 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 "已复制" 1.5 秒 (field 时框是成功色边), 不另弹 toast; 失败才 toast 原因 */
+/** 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 "已复制" 1.5 秒, 不另弹 toast, 失败才 toast 原因; field 时是只读等宽框 + 右侧复制, 复制成功时流光扫过一次, 不变边色 */
 export function KitCopy({ value, label, field, title, multiline, masked, maskPeek, maxHeight, clickToCopy, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
   const [done, setDone] = useState(false);
+  // 复制框复制成功时流光扫一次 (#577)
+  const [glows, setGlows] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   if (field && typeof value === "string")
     return (
-      <CopyField
-        label={title}
-        value={value}
-        multiline={multiline}
-        masked={masked}
-        maskPeek={maskPeek}
-        maxHeight={maxHeight}
-        clickToCopy={clickToCopy}
-        showLabel={Boolean(label)}
-        copyLabel={label}
-        size={size}
-        copiedDuration={COPIED_MS}
-        className={className}
-        copiedLabel={COPIED}
-        onCopy={() => onCopied?.()}
-        onCopyError={() => kitToast.error(COPY_FAILED)}
-        {...rest}
-      />
+      <KitGlow trigger="once" play={glows} className="rounded-md">
+        <CopyField
+          label={title}
+          value={value}
+          multiline={multiline}
+          masked={masked}
+          maskPeek={maskPeek}
+          maxHeight={maxHeight}
+          clickToCopy={clickToCopy}
+          showLabel={Boolean(label)}
+          copyLabel={label}
+          size={size}
+          copiedDuration={COPIED_MS}
+          className={className}
+          copiedLabel={COPIED}
+          onCopy={() => (setGlows((n) => n + 1), onCopied?.())}
+          onCopyError={() => kitToast.error(COPY_FAILED)}
+          {...rest}
+        />
+      </KitGlow>
     );
   const click = async () => {
     const text = typeof value === "function" ? await value() : value;

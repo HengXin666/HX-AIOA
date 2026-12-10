@@ -48,13 +48,14 @@ const heat = (v: number, warn: number, hot: number) =>
 export function ServerBoard() {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <Devices />
-      <CfToday />
+      <Devices className="lg:col-span-8" />
+      <CfToday className="lg:col-span-4" />
     </div>
   );
 }
 
-function Devices() {
+/** hint 为假时不出说明行 (铃铛弹层里, #582)。 */
+export function Devices({ className, hint = true }: { className?: string; hint?: boolean }) {
   const { probes, hosts } = useResources();
   const on = new Set(probes);
   const menu = useKitMenu();
@@ -64,8 +65,8 @@ function Devices() {
       title="设备"
       icon={<GHeartbeat />}
       count={hosts.length}
-      hint="温度是 CPU 温度, 心跳条是最近一段: 绿正常, 黄延迟大, 红失联"
-      className="lg:col-span-8"
+      hint={hint ? "温度是 CPU 温度, 心跳条是最近一段: 绿正常, 黄延迟大, 红失联" : undefined}
+      className={className}
       action={<More to={href({ name: "res", tab: "hosts" })} label="主机" />}
     >
       {!hosts.length && <KitQuiet icon={<HeartPulse />}>还没有探针</KitQuiet>}
@@ -184,7 +185,7 @@ function Device({
   );
 }
 
-function CfToday() {
+export function CfToday({ className }: { className?: string }) {
   const r = useOnce("cf-usage", () => api<CfUsage>(PATH_CF_USAGE));
   const u = r.data;
   const items = [...(u?.items ?? [])]
@@ -199,7 +200,7 @@ function CfToday() {
           ? `最紧的 ${QUOTAS_SHOWN} 项 · ${shortTime(u.at)}`
           : "UTC 0 点重置"
       }
-      className="lg:col-span-4"
+      className={className}
       action={<More to={href({ name: "res", tab: "cf" })} label="详情" />}
     >
       {!u && !r.error && <KitLoading height={128} />}

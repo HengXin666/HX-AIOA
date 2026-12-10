@@ -1,10 +1,11 @@
 import { type CloudMedia, type CloudMessageBlock, cloudMediaIsImage, isCloudMediaHubUrl } from "@hx-aioa/protocol";
-import { Markdown, StatusPill, ToolCall, WorkingIndicator } from "@hx/ui/agent";
+import { Markdown, StatusPill, ToolCall } from "@hx/ui/agent";
 import type { ToolStatus } from "@hx/ui/agent";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
 import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
 import { type MouseEvent, memo, useState } from "react";
+import { KitGlow } from "../kit";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
@@ -14,7 +15,9 @@ import { MediaLink, MediaViewer, richText, sizeText } from "../MessageParts";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
+import { TXT_CA_WORKING } from "./constants";
 
+const WORKING_CLASS = "w-fit text-[13px] font-medium text-muted-foreground";
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
 function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streaming?: boolean }) {
@@ -24,8 +27,15 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
     case "tool":
       return <ToolCall call={{ id, name: b.name, status: TOOL_STATUS[b.status], ...(b.summary ? { output: b.summary } : {}) }} />;
     case "status":
-      // 正在工作中的实时动态 (思考 / 搜索 / 写作), 跟着云端变
-      if (b.state === "working") return <WorkingIndicator label={b.text} />;
+      // 正在工作中的实时动态 (思考 / 搜索 / 写作); 只有还在流式的那条常驻流光 (KitGlow), 历史与回显静止, 与安卓同
+      if (b.state === "working")
+        return streaming ? (
+          <KitGlow trigger="always" look="ink" className={WORKING_CLASS}>
+            {b.text || TXT_CA_WORKING}
+          </KitGlow>
+        ) : (
+          <div className={WORKING_CLASS}>{b.text || TXT_CA_WORKING}</div>
+        );
       return <StatusPill tone="muted">{b.text ? `${b.state} · ${b.text}` : b.state}</StatusPill>;
     case "error":
       return (

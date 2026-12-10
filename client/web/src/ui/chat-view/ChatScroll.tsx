@@ -2,6 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Separator } from "@hx/ui/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { KitGlow } from "../kit";
 import { CHAT_COLUMN, NEAR_BOTTOM_PX, TXT_NEW_BELOW, UNREAD_LINE_ID } from "./model";
 
 /**
@@ -105,11 +106,17 @@ export function UnreadLine() {
   );
 }
 
-/** 列表下方那一行: 群聊里 "某某 正在输入", 云 Agent 里忙闲与实时动态。 */
-export function ChatStatusLine({ children }: { children?: ReactNode }) {
+/** 列表下方那一行: 群聊里 "某某 正在输入", 云 Agent 里忙闲与实时动态; live = Agent 正在工作, 文字常驻流光 (KitGlow, 与安卓气泡里的 "思考中" 同件)。 */
+export function ChatStatusLine({ children, live }: { children?: ReactNode; live?: boolean }) {
   return (
-    <p className={`h-5 truncate px-5 text-xs text-muted-foreground ${CHAT_COLUMN}`} aria-live="polite">
-      {children}
-    </p>
+    <div className={`h-5 truncate px-5 text-xs text-muted-foreground ${CHAT_COLUMN}`} aria-live="polite">
+      {live ? (
+        <KitGlow trigger="always" look="ink" className="w-fit max-w-full truncate">
+          {children}
+        </KitGlow>
+      ) : (
+        children
+      )}
+    </div>
   );
 }

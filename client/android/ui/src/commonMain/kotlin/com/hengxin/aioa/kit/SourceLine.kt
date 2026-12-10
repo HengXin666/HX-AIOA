@@ -1,4 +1,4 @@
-// HX-UI: Item 的单行小看板变体, 对齐 Web 铃铛数据道的来源行 (client/web/src/ui/bell/DataStrip.tsx): 状态点, 图标, 名字, 重点数字, 走势, 告警数。
+// HX-UI: Item 的单行小看板变体: 状态点, 图标, 名字, 重点数字, 走势, 告警数。
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Arrangement

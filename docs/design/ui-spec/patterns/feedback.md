@@ -11,8 +11,8 @@
 3. 可撤销的操作 (删除消息, 移出成员): 成功 toast 带 "撤销" (`undo`), 不弹确认框 (见 [confirm.md](confirm.md))。
 4. 表单字段的错 (空名字, 文件名含 /) 写在字段下方, 不弹 toast; 确认框里的失败留在框里 (KitConfirm)。
 5. 保存类操作乐观更新: 先显示新值, 失败退回旧值并 toast 原因 + "重试"; 与头像规范 ([image.md](image.md)) 一致。
-6. 复制: 统一 `KitCopy` 按钮 (图标 + 可选文字), 点了图标变对勾, 文字变 "已复制" 1.5 秒; 反馈只这一处, 不另弹 toast (#572: 主流 IM 只给一处)。
-7. 长文本 (命令, 链接, 接入语, 密钥): 只读等宽框 + 右侧复制按钮 (`KitCopy field`), 与 Agent 接入弹窗的一行命令同一个样子; 复制后按钮变 "已复制", 框是成功色边 1.5 秒, 同样不弹 toast。
+6. 复制: 统一 `KitCopy` 按钮 (图标 + 可选文字), 点了图标变对勾, 文字变 "已复制" 1.5 秒后复原; 反馈只这一处, 不另弹 toast (#572: 主流 IM 只给一处); 复制失败仍 toast 原因。
+7. 长文本 (命令, 链接, 接入语, 密钥): 只读等宽框 + 右侧复制按钮 (`KitCopy field`), 与 Agent 接入弹窗的一行命令同一个样子; 复制后按钮变 "已复制", 框上流光扫过一次 (`KitGlow` once, 见 [glow.md](glow.md)), 边框不换成功色, 同样不弹 toast。
 8. 菜单项里的复制 (消息右键 "复制", 复制群号 / 路径): 用 `kitCopy(文本, 提示)`, 菜单一点就收起, 没有按钮可变, 所以由它 toast "已复制" (或带对象的 "邀请码已复制")。
 9. 分享: 安卓走系统分享面板, Web 优先 `navigator.share` (`kitShare`), 不支持时退回复制。
 10. 不在按钮旁写一行字当反馈, 不让复制没有反馈, 不改业务文案。
@@ -29,7 +29,7 @@
 | 分享 | `kitShare({ title, text, url })` | 系统分享 `Intent.ACTION_SEND` |
 | 乐观保存 | `KitInlineEdit optimistic` | 状态层先改本地, 失败退回 + `kitToast(.., error = true, retry)` (如 `ChatDirectory.patch`) |
 
-数字与文案两端同值: 2 秒 (`TOAST_MS` / `KIT_TOAST_MS`), 带按钮 5 秒, 对勾与成功色边 1.5 秒, "已复制" "重试" "撤销" "保存失败" (Web `feedback-const.ts`)。
+数字与文案两端同值: 2 秒 (`TOAST_MS` / `KIT_TOAST_MS`), 带按钮 5 秒, 对勾与 "已复制" 1.5 秒, "已复制" "重试" "撤销" "保存失败" (Web `feedback-const.ts`)。
 安卓的复制要标敏感 (含密钥的接入语) 时给 `KitCopy(write = { clipWrite(context, it, sensitive = true) })`, 反馈不变。
 
 不许: 页面直接调 `navigator.clipboard.writeText` / `execCommand("copy")`, 直接引 `sonner` / `@hx/ui/ui/sonner` / `@hx/ui/ui/copy-field`; 安卓直接 `setPrimaryClip` / `LocalClipboardManager.current`, 系统 `Toast`, 自己画提示胶囊。

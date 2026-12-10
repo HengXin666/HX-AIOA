@@ -97,10 +97,10 @@ private fun commentAt(s: String): Int {
 
 /**
  * 只读代码块: 上面一条标题栏 (标题, 右侧语言名), 下面左行号右代码, 不自动换行 (长行横滑)。
- * language 为 yaml 时着色, 其余原样; 放进可纵向滚动的页面里时整块随页面滚。wrap 为 true 时长行自动换行 (接入语这类长句), 不横滑, 中文词不拆开 ([keepCjkWords]); border 给了就换边色 (KitCopy 复制后的成功色边)。
+ * language 为 yaml 时着色, 其余原样; 放进可纵向滚动的页面里时整块随页面滚。wrap 为 true 时长行自动换行 (接入语这类长句), 不横滑, 中文词不拆开 ([keepCjkWords])。
  */
 @Composable
-fun CodeBlock(code: String, modifier: Modifier = Modifier, title: String? = null, language: String? = null, lineNumbers: Boolean = true, wrap: Boolean = false, border: Color? = null) {
+fun CodeBlock(code: String, modifier: Modifier = Modifier, title: String? = null, language: String? = null, lineNumbers: Boolean = true, wrap: Boolean = false) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(HxUi.Radius.md)
     val colors = CodeColors(c.accent, c.success, c.warning, c.textSecondary)
@@ -110,7 +110,7 @@ fun CodeBlock(code: String, modifier: Modifier = Modifier, title: String? = null
         else buildAnnotatedString { lines.forEachIndexed { i, l -> if (i > 0) append('\n'); append(highlightYaml(l, colors)) } }
     }
     val style = TextStyle(color = c.text, fontSize = CODE_SP.sp, fontFamily = FontFamily.Monospace, lineHeight = (CODE_SP * LINE_HEIGHT).sp)
-    Column(modifier.fillMaxWidth().clip(shape).background(c.surfaceAlt).border(1.dp, border ?: c.border, shape)) {
+    Column(modifier.fillMaxWidth().clip(shape).background(c.surfaceAlt).border(1.dp, c.border, shape)) {
         if (title != null || language != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title.orEmpty(), c.textSecondary, CODE_SP, Modifier.weight(1f))

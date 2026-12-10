@@ -142,12 +142,17 @@ body {
   background: color-mix(in oklab, var(--background) 20%, transparent);
   color: var(--background);
 }
-/* 复制框 KitCopy field: HX-UI 里面有焦点就亮边 (focus-within), 鼠标点了复制也亮; 只在键盘焦点 (:focus-visible) 时亮, 复制成功 / 失败的边色照旧 */
+/* 复制框 KitCopy field: HX-UI 里面有焦点就亮边 (focus-within), 鼠标点了复制也亮; 只在键盘焦点 (:focus-visible) 时亮。
+   复制成功不换成功色边 (反馈是按钮上的 "已复制" 与 KitGlow 扫一次, 见 patterns/feedback.md), 失败的警示边照旧 */
 [data-slot="copy-field"]:focus-within:not(:has(:focus-visible)) {
   --tw-ring-shadow: 0 0 #0000;
 }
-[data-slot="copy-field"]:focus-within:not(:has(:focus-visible)):not([data-status="copied"], [data-status="error"]) {
+[data-slot="copy-field"]:focus-within:not(:has(:focus-visible)):not([data-status="error"]),
+[data-slot="copy-field"][data-status="copied"]:not(:has(:focus-visible)) {
   border-color: var(--input);
+}
+[data-slot="copy-field"][data-status="copied"]:has(:focus-visible) {
+  border-color: var(--ring);
 }
 /* 聊天气泡与输入卡 (照安卓琉璃 LiuliChat.kt / ChatComposer.kt, #417): 圆角 16, 连发组内靠头像一角 6, 组首该角 0 接顶部尾巴 (10x17);
    对方是比底亮一档的面, 自己是主色容器色 */
@@ -248,4 +253,103 @@ body {
 }
 [data-chat-bubble="flat"] .aioa-msg-bubble::before {
   display: none;
+}
+/* 流光着色 KitGlow (#577, docs/design/ui-spec/patterns/glow.md): 光带颜色取令牌 (tone 的 primary / accent / amber), 时长同 presence.md R.sheen (扫 1600 + 停 600), 缓动 cubic-bezier(0.42, 0, 0.58, 1) 与安卓 KitGlow.kt 同一条;
+   浅色 lighten 染深色内容, 深色 darken 染浅色内容, 白底 / 黑底不变; 混合模式只写在这里 */
+.aioa-glow-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.aioa-glow-band {
+  position: absolute;
+  inset: -25% auto -25% 0;
+  width: 60%;
+  pointer-events: none;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, var(--sem-info) 30%, var(--sem-chart-4) 58%, var(--sem-chart-3) 82%, transparent);
+  filter: blur(6px);
+  mix-blend-mode: lighten;
+  opacity: 0;
+}
+.aioa-glow-band:is(.dark *) {
+  mix-blend-mode: darken;
+}
+@keyframes aioa-glow-sweep {
+  0% {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+  72.7% {
+    opacity: 1;
+    transform: translateX(170%);
+  }
+  72.8%,
+  100% {
+    opacity: 0;
+    transform: translateX(170%);
+  }
+}
+.aioa-glow[data-trigger="always"] > .aioa-glow-clip > .aioa-glow-band {
+  animation: aioa-glow-sweep 2200ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+/* 触屏点一下 :hover 会一直生效, 悬停触发只给有指针悬停的设备 */
+@media (hover: hover) {
+  .aioa-glow[data-trigger="hover"]:hover > .aioa-glow-clip > .aioa-glow-band {
+    animation: aioa-glow-sweep 2200ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
+  }
+}
+.aioa-glow[data-trigger="once"] > .aioa-glow-clip > .aioa-glow-band {
+  animation: aioa-glow-sweep 2200ms cubic-bezier(0.42, 0, 0.58, 1) 1 both;
+}
+/* ink (文字高光): 渐变裁到字上, 带外是字自己的颜色 (currentColor); 光的位置与时长同光带 */
+.aioa-glow[data-look="ink"] {
+  background-image: linear-gradient(90deg, currentColor 38%, var(--sem-info) 44%, var(--sem-chart-4) 50%, var(--sem-chart-3) 56%, currentColor 62%);
+  background-size: 250% 100%;
+  background-position: 103% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+@keyframes aioa-glow-ink-a {
+  0% {
+    background-position: 103% 0;
+  }
+  72.7%,
+  100% {
+    background-position: -3% 0;
+  }
+}
+@keyframes aioa-glow-ink-b {
+  0% {
+    background-position: 103% 0;
+  }
+  72.7%,
+  100% {
+    background-position: -3% 0;
+  }
+}
+.aioa-glow[data-look="ink"][data-trigger="always"] {
+  animation: aioa-glow-ink-a 2200ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+@media (hover: hover) {
+  .aioa-glow[data-look="ink"][data-trigger="hover"]:hover {
+    animation: aioa-glow-ink-a 2200ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
+  }
+}
+.aioa-glow[data-look="ink"][data-play="a"] {
+  animation: aioa-glow-ink-a 2200ms cubic-bezier(0.42, 0, 0.58, 1) 1;
+}
+.aioa-glow[data-look="ink"][data-play="b"] {
+  animation: aioa-glow-ink-b 2200ms cubic-bezier(0.42, 0, 0.58, 1) 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aioa-glow-band {
+    display: none;
+  }
+  .aioa-glow[data-look="ink"] {
+    animation: none !important;
+  }
 }

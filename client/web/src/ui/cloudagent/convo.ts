@@ -1,4 +1,5 @@
 import type { CloudAgentStreamEvent, CloudLiveTool, CloudMedia, CloudMessage, CloudMessageBlock } from "@hx-aioa/protocol";
+import { TXT_CA_WORKING } from "./constants";
 
 // 对话页的纯逻辑: 本地消息合并, 回复是否落定, 事件流的 message 先并进列表, 正在工作的临时气泡
 export type Streaming = { messageId: string; text: string; tools?: CloudLiveTool[]; media?: CloudMedia[] };
@@ -50,7 +51,7 @@ export function upsertEvent(list: CloudMessage[], e: Extract<CloudAgentStreamEve
 
 /** 正在工作中: 把实时动态 (思考 / 搜索等), 逐字的正文, 工具过程与附件拼成一个临时气泡 */
 export function workingBubble(liveText: string | undefined, live: Streaming | null): CloudMessage {
-  const blocks: CloudMessageBlock[] = [{ type: "status", state: "working", text: liveText || "正在工作中…" }, ...toolBlocks(live?.tools)];
+  const blocks: CloudMessageBlock[] = [{ type: "status", state: "working", text: liveText || TXT_CA_WORKING }, ...toolBlocks(live?.tools)];
   if (live?.text) blocks.push({ type: "markdown", text: live.text });
   return { id: live?.messageId ?? WORKING_ID, role: "assistant", text: live?.text ?? "", blocks, createdAt: Date.now(), ...(live?.media ? { media: live.media } : {}) };
 }
