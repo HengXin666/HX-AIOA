@@ -1,13 +1,13 @@
 # 处处可切面: 现状盘点 (#578)
 
-`docs/design/aop.md` 的附表。对照 main `3d10533e` (2026-12-10) 的代码: 哪些行为写死在核心, 插件改不了, 内部源码自己也绕开了扩展点。行号以当时为准, 动手前重新 `rg` 一遍
+`docs/design/aop.md` 的附表 (H1 到 H22)。对照 main `3d10533e` (2026-12-10) 的代码: 哪些行为写死在核心, 插件改不了, 内部源码自己也绕开了扩展点。行号以当时为准, 动手前重新 `rg` 一遍
 
 ## 1. 现有插件机制 (能切的部分)
 
 | 机制 | 真源 | 能做什么 | 缺什么 |
 | --- | --- | --- | --- |
 | 10 个扩展点 `EXT_POINTS` | `protocol/src/v1/plugin-v2.ts:38` | multiple (命令, 组件, 界面, 挂载), layered (设置), pipeline, single | 列表封闭, skill 明写 "插件不能自定义扩展点"; 插件之间没法互相切 |
-| pipeline `message.beforeSend` `push.route` | `server/src/plugins/sdk/host.ts:341` `pipeline-ext.ts` | 按 `before` / `after` 拓扑排序, 只收 `writes` 声明的字段, 返回 null 丢弃 | 只能改字段或丢弃, 拿不到 `next`, 不能包住后面的逻辑; 只按主人的启用执行 (消息归主人), 子账号的推送切不了 |
+| pipeline `message.beforeSend` `push.route` | `server/src/plugins/sdk/host.ts:341` `pipeline-ext.ts` | 按 `before` / `after` 拓扑排序, 只收 `writes` 声明的字段, 返回 null 丢弃 | 只能改字段或丢弃, 拿不到 `next`, 不能包住后面的逻辑; 只按主人的启用执行 (消息归主人), 子账号的推送切不了; 设计改成每个切点声明主体账号与 `reach` (`aop.md` 第 3.5 节) |
 | single `core.push.transport` `core.theme.base` `core.chat.renderer` | `host.ts:375` 与两端渲染 | 整个换掉 | 只能有一个生效, 不能叠加; 渲染器只有 4 个旋钮 (density, bubble, time, avatar) |
 | 事件 `listens` (`core.message` 等) | `kernel.ts` `publish` | 落库后旁听 | 只读, 改不了结果 |
 | 界面 `views` + 插槽 `mounts` | `protocol/src/v1/ui-slots.ts:52` | 往 5 个登记过的位置放内容树 | 外框由宿主画, 插件不能包住或改宿主自己的件与页面; 插件之间不能叠皮 |
@@ -19,7 +19,7 @@
 
 | # | 写死的行为 | 位置 | 现在谁能改 | 插件能改吗 |
 | --- | --- | --- | --- | --- |
-| H1 | Agent 种类预设: 三种 Agent 的名字, 一行说明, 凭据, 权限上限 | `protocol/src/v1/agent-kinds.ts:27` `AGENT_KINDS`, 安卓照抄 `proto/AgentKinds.kt`, Web `ui/chat/agent-kinds.ts` | 改源码 | 不能; 不能加一种 Agent, 不能改上限 |
+| H1 | Agent 种类预设: 三种 Agent 的名字, 一行说明, 凭据, 权限上限 | `protocol/src/v1/agent-kinds.ts:27` `AGENT_KINDS`, 安卓照抄 `proto/AgentKinds.kt`, Web `ui/chat/agent-kinds.ts` | 改源码 | 不能; 不能加一种 Agent, 不能改上限; `AgentKind` 是封闭联合类型, `TOKEN_AGENT_KINDS` `isTokenKind` 写死两种, 安卓 `enum class AgentKind` (放开见 `aop.md` 第 3.11 节) |
 | H2 | 一句话接入语, 接入完成通知文案 | `agent-kinds.ts:58` `agentSetupLine`, `:63` `agentJoinedText`, `server/src/agent-joined.ts` | 改源码 | 不能 |
 | H3 | 提示词正文与选哪一份 | `server/src/prompts/*.md`, `book.ts`, `assemble.ts`, `agent-prompt.ts`, `tokenPrompt` (`agent-kinds.ts:53`) | 主人在提示词页改正文 (#313) | 不能; 插件只有自己的 `prompt.md`, 改不了内置的, 也不能按场景换一份 |
 | H4 | 聊天推送判定: 谁被提醒 (单聊, @ 我, @全体, 自己的 Agent, 免打扰) | `protocol/src/v1/projects.ts:162` `PUSH_BY_MODE` / `notifyOf`; 服务端 `server/src/projects/push.ts:19` `notifies`; 挂法是 `pipeline.notifies` 单个函数 (`projects/wire.ts:16`) | 用户的提醒设置三态 | 不能; `push.route` 只看规则引擎给的路由, 聊天消息的判定在它之外 |
@@ -31,6 +31,18 @@
 | H10 | 权限判定 | `server/src/room-access.ts` `ownerSees` `authorOf`, `server/src/ctx/access.ts` `ctxSees`, `permsAllowed` (`agent-kinds.ts:42`), 插件门控 `plugins/sdk/gate.ts` | 改源码 | 不能收紧也不能放宽 |
 | H11 | 界面: Kit 件, 页面, 宿主外框 | `protocol/src/v1/ui-kit.ts`, Web `client/web/src/ui/kit`, 安卓 `kit` 包; 插槽外框 `SLOT_FRAMES` | 改源码 | 只能换主题令牌与 4 个渲染旋钮, 不能给任何件套一层皮, 更不能在别人的皮上再套 |
 | H12 | @ 选择器分组与备注 | Web `client/web/src/ui/chat/mention-groups.ts`, 安卓 `proto/MentionGroups.kt` | 改源码 | 不能 |
+| H13 | 绕开 `push.route` 的推送: Agent GUI 审批推送, 云 Agent 回复与超时提醒的文案与时机 | `server/src/agent-gui.ts:66` `pushOf`, `:198` 直接 `this.d.push`; `server/src/cloud-agent/watch.ts:85` `:90` `notifyPluginGroup` (回复预览, 30 分钟超时) | 改源码 | 不能; 连 `push.route` 都不经过 |
+| H14 | 推送标题, 正文与时机 | 标题 `server/src/constants.ts:87` `PUSH_TITLE`; 正文 `server/src/notify.ts:23` (`N 条新消息: ...`); 兜底通道表 `server/src/pipeline.ts:52` `FALLBACK` 与 `FALLBACK_DELAY_MS`, 聚合窗口 `rules/engine.ts:96` `aggregateWindowSec`; 安卓 `:link` 通知正文 `client/android/app/src/main/java/com/hengxin/aioa/proto/NotifyText.kt`; Web 页内提醒 `client/web/src/core/page-alert-model.ts`, 安卓 `ui/MessageBanner.kt` | 规则里的聚合窗口 | 不能; `push.route` 的结果只有路由, 没有正文与时机 |
+| H15 | 操作: 消息菜单, 会话行左滑与长按, 输入卡 + 菜单, 转发 | 安卓 `proto/RowActions.kt` `enum RowAct`, Web `client/web/src/ui/chat-view/ChatRow.tsx` (`quick` `menu`); `client/web/src/core/msg-actions.ts` `forward` `forwardText` (`转发自 ...`) `forwardBundle`; 输入卡 + (#565) Web `ui/Composer.tsx` `ui/Conversation.tsx`, 安卓 `ui/chat/GroupRoomPage.kt` | 改源码 | 不能加一项, 去一项, 改一项的行为 (需要列表型切点, `aop.md` 第 3.6 节) |
+| H16 | 撤回与删除权限, 墓碑, 信息流写入检查 | `server/src/recall.ts:72` `RECALL_WINDOW_MS` (2 分钟), `:49` `mayRecall`, `:57` `mayAdmin`, `:18` `TEXT_RECALLED`; Web 照抄时限 `client/web/src/ui/chat/msg-perms.ts`; `server/src/feed-guard.ts:16` `feedGuard` | 改源码 | 不能 |
+| H17 | @ 的细节: 引用回复算不算 @, 接力深度, 解析, 命中判定 | `server/src/bots.ts:25` `implicitMentionsAllowed`, `:22` `hopAfter`; `server/src/ctx/send.ts:31` (机器人不能 @全体); 安卓照抄 `proto/Mentions.kt:10` `hits` | 改源码 | 不能 |
+| H18 | 核心 skill (随 Git 与 CLI 下发给 Agent 的最大一份提示词) | `skills/hx-aioa/`, `protocol/src/v1/agent-skill.ts:10` `CORE_SKILL` | 改源码并发版 | 不能; H3 只覆盖 `server/src/prompts` |
+| H19 | DO 闹钟分派 | `server/src/timer-jobs.ts:6` `runTimer`: 兜底推送, 聚合, 确认超时, 迁移, 插件闹钟的 if / else | 改源码 | 插件只能认领自己的闹钟, 不能包住或改内置的 |
+| H20 | 外部来源适配器 | `server/src/adapters/index.ts:121` `runAdapter`, `server/src/hooks.ts:39` `isHookAdapter` | 改源码 | 不能新增适配器, 也不能包住 |
+| H21 | 内置规则 (就是 `core:rules` 的默认规则) | `server/src/rules/builtin.ts` `BUILTIN_RULES` | 用户规则排在它前面 | 只能经 `push.route` 改结果 |
+| H22 | 两端各算一遍的纯逻辑 (同 H5 处理) | 未读: 安卓 `proto/Unread.kt`, Web `client/web/src/core/unread.ts`; "需要我": Web `client/web/src/core/attention.ts`; 撤回时限见 H16 | 改两端源码 | 不能; 服务端改了两端会不一致 |
+
+行号以 main `3d10533e` 为准。H13 到 H22 是盲审 (#580) 补的。新增的写死点由 `tools/check-aop.mjs` 拦: 直调名单与行为文件棘轮见 `aop.md` 第 7 节
 
 ## 3. 相关 issue
 

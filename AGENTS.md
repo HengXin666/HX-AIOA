@@ -14,8 +14,9 @@
 
 - "万物皆插件" 的 "皆" 是 "草木皆兵" 的 "皆": 提示词, 操作, 权限, 后续交互, 推送, @ 处理, 定时, Agent 种类预设, UI 渲染 (件, 页面, 主题), 凡是用户能看到或能改变的行为, 都必须是登记过的具名切点, 插件与内部源码用同一套 `around(jp, next)` (等价于一个 Lambda: 拿到上下文与入参, 可改入参, 改结果, 短路, 整个替换) 叠加改写; 插件能盖住内核, 也能盖住别的插件 (皮上再盖皮)。设计与切点表见 `docs/design/aop.md`, 写死点盘点见 `docs/design/aop/inventory.md`
 - 内部默认行为也只是切点上的 `core:` 切面, 业务代码只经切点调用, 不直接调默认实现, 不为某个插件写 `if`
+- 同一切点上多个插件各自有条件短路 (`是我的 ? 自己处理 : next()`) 必须能共存, 只有 "无条件替换" 互斥; 设计 "一个位置只能接一个插件" 也是写死
 - "加一个接插件的方块" (新开一个扩展点, 在某处留一个钩子, 让插件 "接入") 不算; 写死 = 打回, 哪怕需求没提插件
-- 切点运行时 (P1) 落地前: 新功能在 PR 正文与功能阐述的 `### 切点` 段写明切点 id, 入参与结果, 默认 `core:` 实现; 新增的写死点登记进 `docs/design/aop/inventory.md`, 只减不增
+- 切点运行时 (P1) 落地前: 新功能在功能阐述的 `### 切点` 段写明切点 id, 入参与结果, 默认 `core:` 实现 (`ixd-gate` 查, 确实不挂写 `无, 理由: ...`); 盘点 `docs/design/aop/inventory.md` 里已登记的写死点只许减少, 不许新增调用; 不得已新写死, 在 PR 里说明理由并登记 (盘点加一行, `tools/aop-ratchet.json` 的 `registered` 写 `写死: <理由>`), 由评审放行; CI `check-aop` (`pnpm run check:aop`) 拦未登记的
 - 交互评审与盲审必须检查这一项 (skill `.agents/skills/hx-aioa-ixd-review` 第 7 问); 发现写死是 `[主要]`
 
 ## 1. 项目定位
@@ -93,6 +94,7 @@ pnpm -C client/web build
 pnpm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #313) 改了后重新生成 defaults.ts 与探针自带的 tools/probe-agent-prompts-default.mjs, 单测核对是否最新
 pnpm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI 经 pnpm run gen:theme 生成两端令牌; 锁版本 (design/hx-ui.lock.json) 与 Web 的 @hx/ui 一致 (#498), 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
 node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
+pnpm run check:aop          # 处处可切面棘轮 (#578): 默认实现的直调只减不增, 新行为文件要在 tools/aop-ratchet.json 登记切点或写死理由; 改小后 node tools/check-aop.mjs --write
 pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 pnpm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
@@ -125,3 +127,6 @@ node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 
   - `server/AGENTS.md`: 服务端 (服务端切点: 推送, @, 权限, 提示词, 定时, Agent 预设)。
   - `protocol/AGENTS.md`: 协议 (切点登记表与常量表的归属)。
   - `plugins/AGENTS.md`: 官方插件 (切面与插件自己的切点)。
+  - `cli/AGENTS.md`: Agent 命令行 (@ 送达的 Agent 端: 长连监听, 巡群 next, skill 安装)。
+  - `skills/AGENTS.md`: 随 CLI 下发给 Agent 的核心 skill (`skills/hx-aioa`, 提示词)。
+  - `templates/plugin-index/AGENTS.md`: 第三方插件源模板 (复制到别的仓库后的根规范)。
