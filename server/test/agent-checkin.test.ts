@@ -9,13 +9,16 @@ import {
   joinedNow,
   type ChatAgent,
   type EventInput,
+  type SourceRef,
 } from "@hx-aioa/protocol";
+import { pendingOf } from "../src/agent-cursor";
 import { LEGACY_GUIDE_ROUTES, refreshGuides } from "../src/agent-guide-legacy";
+import { agentJoined } from "../src/agent-joined";
 import { guideFor, stampGuide } from "../src/agent-sync";
 import { CHAT_ROUTES } from "../src/api-chats";
 import { EVENT_ROUTES } from "../src/api-events";
 import type { Core, Principal } from "../src/core";
-import { BASE, call, chatCore } from "./chat-core";
+import { BASE, OWNER_UID, call, chatCore, said as humanSaid } from "./chat-core";
 
 // 报到 (#585): 完整接入第一个带 skill 的成功请求, 仅推送第一次成功推消息, 旧 Agent 的 guide --ack; 三处都走 agent-checkin
 const CH = "c_demo";
@@ -24,17 +27,17 @@ const SKILL = `setup=1,hx-aioa@${CORE_SKILL_VERSION}`;
 function setup(agents: Partial<ChatAgent>[]) {
   const t = chatCore();
   t.chats.replaceChat({ channel: CH, title: "福利羊毛", updated: 1, agents: agents.map((a, i) => ({ keyId: `k${i + 1}`, sourceId: `s${i + 1}`, name: `agent${i + 1}`, reads: [CH], created: 1000, ...a })) });
-  const notes: EventInput[] = [];
+  const notes: { input: EventInput; source: SourceRef }[] = [];
   const ingest = t.core.pipeline.fromInput.bind(t.core.pipeline);
   t.core.pipeline.fromInput = (input, origin, route) => {
-    notes.push(input);
+    notes.push({ input, source: origin.source });
     return ingest(input, origin, route ?? { action: "push", channels: ["ws"], reason: "测试" });
   };
   Object.assign(t.core, { registry: { key: () => null, source: () => null, saveKey() {}, saveSource() {} } } as unknown as Core);
   const who = (i = 0): Principal => ({ owner: false, key: { id: `k${i + 1}`, name: `agent${i + 1}`, scopes: ["messages:send", "events:read"], channels: [CH] } }) as unknown as Principal;
   const me = (i = 0) => t.chats.chat(CH)!.agents![i]!;
-  const talks = (text: string) => notes.filter((n) => JSON.stringify(n).includes(text)).length;
-  return { ...t, notes, who, me, talks };
+  const said = (text: string) => notes.filter((n) => JSON.stringify(n.input).includes(text));
+  return { ...t, notes, said, who, me, talks: (text: string) => said(text).length };
 }
 
 function req(headers: Record<string, string> = {}): Request {
@@ -53,6 +56,9 @@ test("完整接入: 装 skill 的 update 请求不带这个头不算; 第一个�
   assert.equal(t.me().pending, false);
   assert.equal(t.me().client, "接口");
   assert.equal(t.talks("已接入"), 1);
+  const [joinedMsg] = t.said("已接入");
+  assert.equal(joinedMsg!.source.id, "s1", "以 Agent 自己的来源发");
+  assert.equal(joinedMsg!.source.name, "agent1");
   assert.equal(socket.frames.filter((f) => f.t === "agent_joined").length, 1);
   await stampGuide(t.core, req({ [HEADER_SKILL]: SKILL }), url, t.who(), new Response("{}", { status: 200 }));
   assert.equal(t.me().joined, joined, "已接入后不再重写");
@@ -81,6 +87,18 @@ test("仅推送: 第一次成功推消息就报到, 之后不再写", async () =
   assert.equal(again.status, 200);
   assert.equal(t.me().joined, joined);
   assert.equal(t.talks("已接入"), 1);
+  const [joinedMsg] = t.said("已接入");
+  assert.equal(joinedMsg!.source.id, "s1");
+  assert.equal(joinedMsg!.source.name, "agent1");
+});
+
+test("已接入由 Agent 自己的来源发出, 不进它的待处理", async () => {
+  const t = chatCore();
+  t.chats.replaceChat({ channel: CH, title: "福利羊毛", updated: 1, agents: [{ keyId: "k1", sourceId: "s1", name: "agent1", reads: [CH], created: 1000, handled: 0 }] });
+  await agentJoined(t.core, CH, OWNER_UID, "k1", { id: "s1", name: "agent1", type: "agent" });
+  humanSaid(t.core.store, CH, "你好");
+  const pending = pendingOf(t.core, CH, { handled: 0, handledSet: [] });
+  assert.deepEqual(pending.map((ev) => ev.source.id), ["user:张三"], "只收人的消息, 已接入不算");
 });
 
 test("重新接入: 旧 joined 保留但不等于已接入, 新密钥报到后不再重复说已接入", async () => {

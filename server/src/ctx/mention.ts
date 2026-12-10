@@ -2,17 +2,20 @@ import {
   CTX_MENTION_MODES,
   CTX_MENTION_USERS_MAX,
   CTX_SETTING_ISSUER_PREFIX,
+  CTX_SOURCE_TYPE,
   PATH_CHAT_CTX,
   PATH_CTX_GRANT,
   ctxBotName,
   ctxMention,
   ctxMentionAllows,
+  ctxSourceId,
   type CtxChatBot,
   type CtxChatBots,
   type CtxGrant,
   type CtxMention,
   type CtxMentionMode,
   type Envelope,
+  type SourceRef,
 } from "@hx-aioa/protocol";
 import { canRead } from "../api-chats";
 import { senderUid } from "../bots";
@@ -43,6 +46,11 @@ export async function botName(core: Core, g: CtxGrant): Promise<string> {
   const prefix = (await core.config.settings())[CTX_SETTING_ISSUER_PREFIX] !== false;
   const u = core.users.get(g.uid);
   return ctxBotName(u ? u.display || u.name : "", g.name, prefix);
+}
+
+/** 外接令牌的发言者: 回帖与 "已接入" 用同一个来源, 名字同 botName。 */
+export async function ctxSource(core: Core, g: CtxGrant): Promise<SourceRef> {
+  return { id: ctxSourceId(g.id), name: await botName(core, g), type: CTX_SOURCE_TYPE };
 }
 
 function readerOf(c: ReqCtx, channel: string): string {

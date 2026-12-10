@@ -1,4 +1,5 @@
 import { checksIn, needsCheckIn, type ChatAgent, type CheckInVia } from "@hx-aioa/protocol";
+import { agentOrigin } from "./agent-source";
 import { clientOf } from "./agent-sync";
 import { agentJoined } from "./agent-joined";
 import { saveAgents } from "./api-chats";
@@ -16,5 +17,5 @@ export async function checkIn(core: Core, req: Request, keyId: string, via: Chec
   const first = !hit.agent.joined;
   const agent: ChatAgent = { ...hit.agent, ...extra, joined: Date.now(), pending: false, client: clientOf(req) };
   saveAgents(core, hit.meta.channel, (hit.meta.agents ?? []).map((x) => (x.keyId === keyId ? agent : x)));
-  if (first) await agentJoined(core, hit.meta.channel, core.users.ownerId(), keyId, hit.agent.name);
+  if (first) await agentJoined(core, hit.meta.channel, core.users.ownerId(), keyId, agentOrigin(core, agent).source);
 }
