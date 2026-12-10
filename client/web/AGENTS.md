@@ -4,6 +4,10 @@
 
 界面模式 (硬性, #535): 任何任务 (哪怕与界面无关) 开头先判断是否碰到用户看得见的东西; 碰到就先读 `docs/design/ui-spec/patterns/README.md`, 再只读涉及的模式文件, 按它改当前代码 (旧副本当场迁走删掉)。
 
+万物皆插件 = 处处可切面 (硬性, #578, 全文与主人原话见根 `AGENTS.md` 第 0 节, 设计 `docs/design/aop.md`): 主人原话 "你可能以为只是在一个地方新增一个方块叫做 "接插件", 你的意图是把它 "接入", 而我的意图是 "草木皆兵" 的那个 "皆"。" "我说过的话, 你就永远不要再第二次犯。" 提示词, 操作, 权限, 后续交互, 推送, UI 渲染都必须是插件与内部源码能叠加切面改写的具名切点; "加一个接插件的方块" 不算, 写死 = 打回; 交互评审与盲审必须检查此项。
+
+在 Web 端: 界面部位 (Kit 件, 页面区块, 主题) 要能被插件的皮与内部的皮一层层包住 (P4 起用 `withPoint`), 不在组件里写死只有某种来源才有的分支; 服务端该定的判定 (推送响不响, @ 谁能触发, 权限) 新代码不在端里另算一遍, 照服务端下发的结果做; 现有的本机 `notifyOf` 在 #578 P2 迁走。
+
 ## 范围
 
 - 只做电脑宽度。手机宽度由 `src/ui/AppGate.tsx` 拦成安卓下载页, 不写手机布局, 不截手机图。例外: 终端页 (`src/term` 数据层, `src/ui/term` 界面) 与 Docker 页 (`src/ui/docker` 界面, `src/term/docker.ts` `src/term/dk-hosts.ts` 数据层, #206) 窄屏也能用 (`App.tsx` 的 `termOnly` 只渲染这两页), 改它们要截 1440 与 390 两种宽度的暗色图; 设计与帧见 `docs/features/terminal.md` 与 `docs/features/docker.md`。
@@ -159,4 +163,4 @@ cd client/web && node --import tsx src/ui/resources/host-model.check.ts  # 主�
 pnpm -C client/web build
 ```
 
-界面改动截电脑宽度暗色 (ink) 图自检, 截图贴到 PR 评论, 跑过的命令写进提交正文。合入前另一个 agent 按 skill `.agents/skills/hx-aioa-ixd-review` 只看截图做交互评审, 结果作为 `## 交互评审` 评论发在 PR 上, CI `ixd-gate` 没有它不准合 (#502)。
+界面改动截电脑宽度暗色 (ink) 图自检, 截图贴到 PR 评论, 跑过的命令写进提交正文。合入前另一个 agent 按 skill `.agents/skills/hx-aioa-ixd-review` 只看截图做交互评审 (含第 7 问: 有没有切点, #578), 结果作为 `## 交互评审` 评论发在 PR 上, CI `ixd-gate` 没有它不准合 (#502)。

@@ -103,6 +103,7 @@
 | [mockups/gh-todo.html](design/mockups/gh-todo.html) | GitHub 授权插件与待办关联 issue 手机设计稿 (#90 #98) |
 | [private-plugins.md](design/private-plugins.md) | 私有源带服务端代码: 构建时编入部署, 挂载契约与保密边界 (#207) |
 | [ui-kit.md](design/ui-kit.md) | AIOA Kit: 两端同名品牌组件, 特色背景与徽章, 插件界面插槽 (mounts), 手搓检查与盲审修订 (#214) |
+| [aop.md](design/aop.md) | 处处可切面 (AOP): 万物皆插件的 "皆", 统一切点模型 (具名切点, `around(jp, next)` 切面链, 叠加顺序, 隔离降级, 权限, 可观测), 服务端与 UI 切点 (皮), 主人的 Hark 例子与两层皮走查, 检查规则, 分期 P0-P5; 盘点 [aop/inventory.md](design/aop/inventory.md) (#578) |
 | [agent-kinds.md](design/agent-kinds.md) | 三种 Agent: 本地 Agent, 云 Agent 用户触发 / 定时巡群; 一句话接入的网页指引, 范围 x 权限, 群内入口, 迁移 (#534) |
 | [agent-skill.md](design/agent-skill.md) | 云 Agent 设计统一草案: 现状图, 重构后图, skill 从 Git 下载, 两种提示词 (#117) |
 | [ui-spec/README.md](design/ui-spec/README.md) | 安卓 UI 与交互规范 (对齐 HX-UI 2), 页面关系图 `sitemap.svg`, 可点原型 `prototype.html` (#121) |
