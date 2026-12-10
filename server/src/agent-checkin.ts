@@ -1,9 +1,17 @@
 import { checksIn, needsCheckIn, type ChatAgent, type CheckInVia } from "@hx-aioa/protocol";
 import { agentOrigin } from "./agent-source";
-import { clientOf } from "./agent-sync";
 import { agentJoined } from "./agent-joined";
 import { saveAgents } from "./api-chats";
 import type { Core } from "./core";
+
+const CLI_UA = /hxaioa-cli\/([\w.-]+)/;
+const API_CLIENT = "接口";
+
+/** UA 里认出 hxaioa 命令行及版本, 否则算直接调接口。 */
+export function clientOf(req: Request): string {
+  const m = CLI_UA.exec(req.headers.get("User-Agent") ?? "");
+  return m ? `hxaioa ${m[1]}` : API_CLIENT;
+}
 
 /**
  * 报到只有一个入口 (#585): 老 Agent 的 guide --ack, 仅推送的第一次成功发送, 完整接入带 skill 的第一个成功请求。

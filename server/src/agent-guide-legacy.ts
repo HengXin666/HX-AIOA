@@ -8,8 +8,8 @@ import {
   type GuideFrame,
   type Scope,
 } from "@hx-aioa/protocol";
-import { checkIn } from "./agent-checkin";
-import { clientOf, guideFor, notice } from "./agent-sync";
+import { checkIn, clientOf } from "./agent-checkin";
+import { guideFor, notice } from "./agent-sync";
 import { agentByKey, baseOf, saveAgents } from "./api-chats";
 import { touchAgent } from "./api-presence";
 import { GET, POST } from "./constants";

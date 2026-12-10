@@ -12,8 +12,6 @@ import { sayPart } from "./prompts/book";
 // 指令更新通知: 服务端以 "指令更新" 身份发到 Agent 所在的群, 不响铃
 const NOTICE_SOURCE = { id: "system:guide", name: "指令更新", icon: "refresh-cw" };
 const NOTICE_ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "指令更新" };
-const CLI_UA = /hxaioa-cli\/([\w.-]+)/;
-const API_CLIENT = "接口";
 const SWITCHING = 101;
 // 这些接口改的东西会进专属指令 (群资料, Agent, 插件, GitHub 授权, 提示词覆盖)
 const GUIDE_INPUTS = [`${API_V1}/chats/`, `${API_V1}/plugins`, `${API_V1}/plugin-allow`, `${API_V1}/gh/`, PATH_PROMPTS];
@@ -36,12 +34,6 @@ export function agentOfKey(core: Core, keyId: string): { meta: ChatMeta; agent: 
   return core.chats.byKey(keyId);
 }
 
-/** UA 里认出 hxaioa 命令行及版本, 否则算直接调接口。 */
-export function clientOf(req: Request): string {
-  const m = CLI_UA.exec(req.headers.get("User-Agent") ?? "");
-  return m ? `hxaioa ${m[1]}` : API_CLIENT;
-}
-
 export async function notice(core: Core, channel: string, text: string): Promise<void> {
   const input = messageInput({ text });
   if (typeof input === "string") return;
@@ -50,8 +42,7 @@ export async function notice(core: Core, channel: string, text: string): Promise
 }
 
 /**
- * Agent 的每个请求: 响应头带上当前指令版本 (hxaioa 据此提示更新)。
- * 完整接入: 带 skill 的第一个成功请求就是报到; 旧 Agent 走专属指令, 版本变了在群里通知并标待更新。
+ * Agent 的每个请求: 带 skill 的成功请求经 checkIn 报到; 不带 skill 的旧 Agent 响应头带上当前指令版本 (hxaioa 据此提示更新), 版本变了在群里通知并标待更新。
  * 主人 (或群管理) 的写请求成功后, 立刻检查全部旧 Agent 的指令。
  */
 export async function stampGuide(core: Core, req: Request, url: URL, who: Principal, res: Response): Promise<Response> {

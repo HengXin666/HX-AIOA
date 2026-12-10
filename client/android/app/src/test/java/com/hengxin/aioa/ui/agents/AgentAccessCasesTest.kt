@@ -32,10 +32,11 @@ class AgentAccessCasesTest {
             val name = c.getString("name")
             val agent = parseAgent(c.getJSONObject("agent"))
             val now = c.getLong("now")
-            val access = agentAccess(agent, now, channel = c.optString("channel"))
+            val listening = c.optBoolean("listening", false)
+            val access = agentAccess(agent, now, listening, if (c.has("channel")) c.getString("channel") else null)
             assertEquals(c.getString("steps"), access.steps.joinToString(",") { state(it.state) }, "$name: 步骤")
             assertEquals(c.getJSONArray("issues").strings(), access.issues.map { it.key }, "$name: 中间态")
-            assertEquals(c.getString("phase"), phase(patrolState(agent, now).phase), "$name: 状态")
+            assertEquals(c.getString("phase"), phase(patrolState(agent, now, listening).phase), "$name: 状态")
         }
     }
 }

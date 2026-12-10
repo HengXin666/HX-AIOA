@@ -5,7 +5,7 @@ import com.hengxin.aioa.ui.chat.ChatAgent
 import com.hengxin.aioa.ui.chat.Onboard
 
 /**
- * 接入流程与中间态 (#201 #585), 与 protocol/src/v1/agent-lifecycle.ts 同一套规则 (改一边要改另一边,
+ * 接入流程与中间态 (#201 #585), 与 protocol/src/v1/agent-lifecycle.ts (状态) 和 agent-access.ts (步骤与中间态) 同一套规则 (改一边要改另一边,
  * protocol/src/v1/agent-lifecycle.cases.json 是两端共用的准绳)。
  * 步骤: 生成密钥 -> 发给 Agent (新密钥被用过) -> 报到 -> 开始运行。ERROR 表示它现在根本跑不起来, WARNING 能跑但不可靠, INFO 只作提示。
  */
