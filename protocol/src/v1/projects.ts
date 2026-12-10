@@ -1,4 +1,5 @@
 import { MENTION_ALL, DM_PREFIX } from "./chat-ext";
+import type { Priority } from "./constants";
 
 // 项目模型 (#259): 工作区 → 项目 → 域 → 群; 权限与提醒判定只在这里写一份, 服务端与两端共用
 export const CREATE_PROJECT_MODES = ["anyone", "approval", "admin", "none"] as const;
@@ -169,6 +170,20 @@ const PUSH_BY_MODE: Record<NotifyMode, (msg: NotifyMsg, me: NotifyMe) => boolean
 export function notifyOf(msg: NotifyMsg, me: NotifyMe, prefs: NotifyPrefs): boolean {
   if (msg.by === me.uid) return false;
   return PUSH_BY_MODE[notifyModeOf(msg, prefs)](msg, me);
+}
+
+// 推送源 (告警, 数据, 邮件) 在群里的消息: 不会 @ 人, need_me 就是它的 @ 我, remind 为定时提醒 (data.remind)
+export type PushNotifyMsg = Pick<NotifyMsg, "channel" | "domain"> & { priority?: Priority; remind?: boolean };
+
+const PUSH_SOURCE_BY_MODE: Record<NotifyMode, (msg: PushNotifyMsg) => boolean> = {
+  all: () => true,
+  default: (msg) => msg.priority === "need_me" || msg.remind === true,
+  mute: (msg) => msg.remind === true,
+};
+
+/** 推送源的消息要不要推给我: 同 notifyOf 按群 > 域 > 全局的模式查表。 */
+export function pushNotifies(msg: PushNotifyMsg, prefs: NotifyPrefs): boolean {
+  return PUSH_SOURCE_BY_MODE[notifyModeOf(msg, prefs)](msg);
 }
 
 /** 群在哪个项目: 单聊归私聊项目, 没位置为 null (未归类)。 */
