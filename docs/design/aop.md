@@ -1,6 +1,6 @@
 # 处处可切面 (AOP): "万物皆插件" 的 "皆" 怎么落地
 
-> 状态: 设计定稿待主人拍板 (第 10 节), 未开始实现 · 总议题 #578 · 现状盘点见 [aop/inventory.md](aop/inventory.md)
+> 状态: 设计已定 (第 10 节五条已按主人规则 "设计取舍按最符合用户意图的最优解直接做" 落定, 2026-12-11), 未开始实现 · 总议题 #578 · 现状盘点见 [aop/inventory.md](aop/inventory.md)
 
 ## 0. 主人原话 (2026-12-10)
 
@@ -17,7 +17,7 @@
 - 服务端切点与 UI 切点同一语义; UI 的切面叫 "皮", 一层包一层; 一组操作 (菜单, 左滑) 是列表型切点, 插件能增, 删, 改其中一项 (第 3.6 节)
 - 规则: 新功能不登记切点就是写死, CI 与评审打回; 本 PR 起 `ixd-gate` 查 `### 切点`, `check-aop` 对照 base 分支的棘轮拦新增的直调, 固定路由与未登记的行为文件 (第 7 节)
 
-和现在的差别: 现在是在 10 个预先挑好的位置 "接插件" (`EXT_POINTS`), 其余写死, 内核自己也绕开扩展点直接调用。现在要求反过来, 默认处处可切, 不可切才要说理由
+和现在的差别: 现在是在 11 个预先挑好的位置 "接插件" (`EXT_POINTS`), 其余写死, 内核自己也绕开扩展点直接调用。现在要求反过来, 默认处处可切, 不可切才要说理由
 
 ## 2. 名词
 
@@ -27,38 +27,44 @@
 | 切面 (aspect) | 挂在某个切点上的一个函数或一份声明, 来源是内核, 官方插件, 私有源插件, 第三方插件或账号自己 |
 | 链 (chain) | 某次调用时按顺序排好的切面; 最里面是 `core:` 的默认实现 |
 | 皮 (skin) | UI 切点上的切面: 改属性, 包一层, 换掉或藏起 |
-| 连接点 (jp) | 一次调用的上下文: 切点 id, 主体账号, 入参 (`jp.input`, 跟主体走), 只读的环境 (消息, 群, 发起人), 当前切面自己 (`jp.self`, 跟启用这个切面的账号走: 插件 id, 启用人 `uid`, 它的服务, 启用人名下绑定给它的 Agent); 见第 3.5 节 |
+| 连接点 (jp) | 一次调用的上下文: 切点 id, 主体账号, 入参 (`jp.input`: 属于主体的跟主体走, 消息上下文所有链一样且只读), 只读的环境 (消息, 群, 发起人), 当前切面自己 (`jp.self`, 跟启用这个切面的账号走: 插件 id, 启用人 `uid`, 它的服务, 启用人名下绑定给它的 Agent); 见第 3.5 节 |
 | 主体账号 | 这次调用 "替谁做事": 推送是收件人, 发消息是发送人, @ 送达是 Agent 的颁发者; 链由主体账号与相关账号启用的切面组成 |
 
 ## 3. 统一切点模型
 
 ### 3.1 切点登记表 (唯一真源)
 
-新增 `protocol/src/v1/aop.ts` 的 `POINTS` 表, 两端与服务端都从它读。每个切点一行
+新增 `protocol/src/v1/aop.ts` 的 `POINTS` 表, 两端与服务端都从它读; 它是**内置**切点的唯一真源, 插件自定义的切点写在各自清单的 `provides.points` (同样带 `input` / `output` 契约), 宿主启用时并进同一张表。每个切点一行
 
 ```ts
-type PointDef = {
+type PointDef<I, O> = {
   run: "server" | "client" | "both";
   sync: boolean;               // 同步点只收纯内存切面 (热路径)
   shape: "value" | "list";     // list: 结果是一组带 id 的项 (操作菜单), 见第 3.6 节
   subject: Subject;            // 主体账号是谁, 见第 3.5 节
   reach: readonly Reach[];     // 除主体自己外, 还有谁启用的切面能进链
-  claim?: (input) => readonly string[]; // 入参归属哪些插件 (如被 @ 的 Agent 绑定的插件), 短路只对归属自己的入参有效
-  fields: Record<string, Field>; // 结果的每个字段怎么合并, 见第 3.3 节
+  claim?: (input: I) => readonly PluginId[]; // 入参归属哪些插件 (如被 @ 的 Agent 绑定的插件), 短路只对只归属自己的入参有效
+  input: Schema<I>;            // 入参契约: 每个字段的类型与种类 (Field), 宿主在每层 next 前校验
+  output: Schema<O>;           // 结果契约: 同上, 每层返回后校验; 第三方声明式 when / set 也只认这里的字段
+  monotone?: "deny-wins";      // perm.check 这类: 非 core 切面只能收紧, 宿主强制 (第 3.9 节)
   tiers: Record<Source, Mode>; // 各来源最多能拿到哪种模式
-  budgetMs?: number;           // 异步点的单个切面超时
+  budgetMs?: number;           // 异步点的单个切面超时, 只算它自己的时间, 不含 next 里的
 };
+type PointMap = { "push.decide": PointDef<PushIn, PushOut>; /* ... 每个内置切点一行 */ }; // aop.run 与 Advice 按 id 取 I / O, 写错切点或结果形状编不过
+type Schema<T> = { [K in keyof T]-?: { type: FieldType; kind: Field } }; // FieldType 沿用 plugin-v2 的 FIELD_TYPES
+type Field = "ctx" | "list" | "scalar" | "trail";
+// ctx: 只读的上下文, 改了宿主还原; 哪些字段算 ctx 由各切点的 input 定 (push.decide 里正文与 mentioned 是 ctx, message.beforeSave 里正文是可写的 scalar)
+// list: 通道, 操作项; scalar: ring, title, delayMs; trail: reason, 每层追加一句
 type Source = "core" | "official" | "private" | "third" | "user";
 type Mode = "observe" | "modify" | "around" | "replace"; // 能力从小到大
 type Subject = "sender" | "recipient" | "issuer" | "viewer" | "resource-owner" | "deploy";
-type Reach = "room-owner" | "deploy-owner" | "agent-issuer"; // agent-issuer 待拍板 (第 10 节第 5 问)
-type Field = "list" | "scalar" | "trail"; // list: 通道, 操作项; scalar: ring, title, delayMs; trail: reason, 每层追加一句
-type Write = { field: string; add?: readonly string[]; remove?: readonly string[]; set?: true }; // 清单里 modify 与 around 都要声明
+type Reach = "room-owner" | "deploy-owner" | "agent-issuer"; // agent-issuer 见第 10 节第 5 条
+type Write = { field: `in.${string}` | `out.${string}`; add?: readonly string[]; remove?: readonly string[]; set?: true }; // 清单里 modify 与 around 都要声明, 入参与结果同一套
 ```
 
-- `observe`: 只能看, 结果被丢弃 (现在的 `listens`)
-- `modify`: 必须调 `next`, 只能改清单 `writes` 声明的字段 (现在的 pipeline)
-- `around`: 可以调也可以不调 `next`, 能改入参; 调了 `next` 再改结果时, 宿主按它声明的 `writes` 合并 (第 3.3 节), 不整份覆盖; 这是 Lambda, **可以与任意多个 `around` 叠在同一切点**
+- `observe`: 不进链, 链跑完后拿到入参与最终结果的只读快照 (`Object.freeze` 的深拷贝), 没有 `next`, 返回值不收; 所以旁听的切面改不了入参, 也短路不了任何人 (现在的 `listens`)
+- `modify`: 必须调 `next`, 只能改清单 `writes` 声明的入参与结果字段 (现在的 pipeline)
+- `around`: 可以调也可以不调 `next`; 改入参与改结果都按它声明的 `writes` 合并 (第 3.3 节), `ctx` 字段谁也改不了, 不整份覆盖; 这是 Lambda, **可以与任意多个 `around` 叠在同一切点**; 不调 `next` 的短路受 `claim` 约束 (第 3.4 节)
 - `replace`: 无条件替换, 宿主根本不给它 `next` (类型上就没有), 它里面的切面永远不跑; 只有它互斥
 
 插件也能登记自己的切点, id 用自己的命名空间 `<插件 id>.<动作>`, 写在清单 `provides.points`; 别的插件就能切它, 这就是 "插件之间被插件联动"。现在 skill 里 "插件不能自定义扩展点" 一句随 P5 删掉
@@ -66,43 +72,45 @@ type Write = { field: string; add?: readonly string[]; remove?: readonly string[
 ### 3.2 切面的形状
 
 ```ts
-type Advice<I, O> = (jp: JoinPoint<I>, next: (input?: I) => Promise<O>) => O | Promise<O>;
-type Replace<I, O> = (jp: JoinPoint<I>) => O | Promise<O>; // replace 没有 next
+type Advice<P extends keyof PointMap> = (jp: JoinPoint<In<P>>, next: (input?: In<P>) => Promise<Out<P>>) => Out<P> | Promise<Out<P>>;
+type Replace<P extends keyof PointMap> = (jp: JoinPoint<In<P>>) => Out<P> | Promise<Out<P>>; // replace 没有 next
+type Observe<P extends keyof PointMap> = (jp: Readonly<JoinPoint<In<P>>>, result: Readonly<Out<P>>) => void; // 链跑完后旁听
 ```
 
 before / after 只是写法糖, 内部都转成 around
 
 | 想要 | 写法 | 模式 |
 | --- | --- | --- |
-| 改入参 | `next({ ...jp.input, x })` | `modify` (只改 `writes`) 或 `around` |
+| 改入参 | `next({ ...jp.input, x })`, `x` 要在 `writes` 写 `in.x` | `modify` 或 `around` |
 | 改结果 | `const r = await next(); return { ...r, y }` | 同上 |
-| 有条件短路 (过滤, 静默, 认领自己的) | `mine(jp) ? 自己处理 : next()` | `around`, 可叠 |
+| 有条件短路 (过滤, 静默, 认领自己的) | `mine(jp) ? 自己处理 : next()` | `around`, 可叠; 入参同时归属别的插件时不许短路 (第 3.4 节) |
 | 整个替换 | 不调 `next` 且对所有入参都如此 | `replace`, 互斥 |
 | 旁听 | 返回值不算数 | `observe` |
 
 服务端插件在 `defineServerPlugin` 里写 `aspects: { "<切点>": advice }`, 清单写 `aspects: [{ "point", "id", "mode", "writes"?, "before"?, "after"?, "reach"? }]` (`writes` 是 `Write[]`, `modify` 与改结果的 `around` 必填; `replace` 不许带 `reach`); 运行时只认清单声明过的, 与现在 pipeline 同规则 (#99 D 方案: 清单可信, 冲突上架前可算)
 
-第三方源不能带服务端代码 (#118), 给它声明式切面: `{ "when": <匹配>, "set": <字段>, "drop": true, "call": "<webhook 或 L3 Agent>" }`。`when` 只用登记表给出的字段做等值与包含判断, 由宿主解释执行; 带 `when` 的声明就是有条件短路, 算 `around`; `call` 只能用在异步切点。第三方能不能用 `call` 待拍板 (第 10 节)
+第三方源不能带服务端代码 (#118), 给它声明式切面: `{ "when": <匹配>, "set": <字段>, "drop": true, "call": "<webhook 或 L3 Agent>" }`。`when` 只用登记表 `input` / `output` 给出的字段做等值与包含判断, 由宿主解释执行; 带 `when` 的声明就是有条件短路, 算 `around`; `call` 只能用在异步切点, 把连接点 (按 `data:` 权限裁过) POST 给插件清单声明的 webhook 或交给 L3 Agent, 回来的结果与代码切面一样按 `writes` 合并, 超时 `budgetMs` 或出错按第 3.8 节降级 (第 10 节第 1 条)
 
 ### 3.3 叠加顺序与冲突
 
 链从外到内:
 
-1. `user`: 主体账号自己写的切面 (自定义规则, 主人改的提示词正文, 改选), 永远最外层。提醒设置 (三态, 免打扰) **不在这一层**: 它是内层 `core:notify-modes` 的输入 (第 3.7 节), 所以任何插件切面从 `next()` 拿到的 `r.ring` 都已含收件人的设置; 插件对 `ring` 只许改成不响 (`tiers`, 第 10 节第 3 问)
-2. 插件层, 按第 3.5 节的来源分三段, 从外到内: 主体账号启用的, 群主启用的 (`reach: room-owner`), 部署主人启用的 (`reach: deploy-owner`); 每段里后装的在外, 同段按清单 `before` / `after` 拓扑排序, 没声明按插件 id
+1. `user`: 主体账号自己写的切面 (自定义规则, 主人改的提示词正文, 改选), 永远最外层, 能盖过任何插件 (第 10 节第 3 条)。提醒设置 (三态, 免打扰) **不在这一层**: 它是内层 `core:notify-modes` 的输入 (第 3.7 节), 所以任何插件切面从 `next()` 拿到的 `r.ring` 都已含收件人的设置; 插件对 `ring` 默认只许改成不响 (`tiers`), 收件人在放行页对某个插件勾 "允许它让我响" 才放开, 这个勾本身也是 `user` 层的一条切面
+2. 插件层, 按第 3.5 节的来源分四段, 从外到内: 主体账号启用的, 群主启用的 (`reach: room-owner`), 被 @ 的 Agent 的颁发者启用的 (`reach: agent-issuer`), 部署主人启用的 (`reach: deploy-owner`); 每段里后装的在外, 同段按清单 `before` / `after` 拓扑排序, 没声明按插件 id
 3. `core:*`: 内核默认实现, 最里面
 
 `before` / `after` 的方向 (与 UI 的皮一致): `after: ["A"]` = 我在 A **之后**套上去, 也就是**包在 A 外面**: 我先拿到入参, 我调 `next` 才轮到 A, A 的结果先回到我手里; `before: ["A"]` = 我在 A 里面。
 
-结果字段的合并 (宿主不信切面返回的整份结果, 按登记表 `fields` 与清单 `writes` 合并):
+入参与结果字段的合并 (宿主不信切面交给 `next` 的整份入参, 也不信它返回的整份结果, 按登记表 `input` / `output` 的 `kind` 与清单 `writes` 合并; `modify` 与 `around` 同一套):
 
-| 字段类型 | 例子 | 切面要声明 | 宿主怎么合并 |
+| 种类 | 例子 | 切面要声明 | 宿主怎么合并 |
 | --- | --- | --- | --- |
-| `list` | `channels`, 操作项 | `{ field, add: [值], remove: [值] }` | 它从 `next` 拿到的 + 声明过的 `add` − 声明过的 `remove`, 去重; 返回值里没声明就加的或删掉的项, 宿主还原, 记一次出错 (第 3.8 节) |
-| `scalar` | `ring` `title` `body` `delayMs` | `{ field, set: true }` | 只收声明过的字段; 没声明的改动丢掉, 记出错 |
-| `trail` | `reason` | 不用 | 每层追加一句 `<插件 id>: <原因>`, 不覆盖; 两端 "为什么" 显示整串 |
+| `ctx` | `push.decide` 的正文, 发送人, `mentions`, `mentioned` | 不能声明 | 只读; 交给 `next` 的入参里这些字段一律换回原值, 改了记一次出错; 所以外层改不掉 "这条消息 @ 了 Foo", 内层 `y.foo` 永远看得到 |
+| `list` | `out.channels`, 操作项 | `{ field, add: [值], remove: [值] }` | 宿主拿它返回的和它从 `next` 拿到的 (入参则是和它收到的) 比: 多出来的项只收在 `add` 里的, 少掉的项只收在 `remove` 里的, 去重; 声明了但这次没动的就不动; 越界的项宿主还原, 记一次出错 (第 3.8 节) |
+| `scalar` | `out.ring` `out.title` `out.body` `out.delayMs` | `{ field, set: true }` | 只收声明过的字段; 没声明的改动丢掉, 记出错 |
+| `trail` | `out.reason` | 不用 | 每层追加一句 `<插件 id>: <原因>`, 不覆盖; 两端 "为什么" 显示整串 |
 
-所以改同一个列表字段的两个切面各加各的, 谁也抹不掉谁: 外层返回 `channels: [CHANNEL]` 这种整组覆盖, 内层 `core` 给的 `ws` 与别的插件加的通道都会被宿主还原, 并记它出错
+所以改同一个列表字段的两个切面各加各的, 谁也抹不掉谁: 外层返回 `channels: [CHANNEL]` 这种整组覆盖, 内层 `core` 给的 `ws` 与别的插件加的通道都会被宿主还原, 并记它出错; 两个 `around` 改同一个标量与两个 `modify` 一样按下面的 `order` 冲突算, 不因为能力更大就不查
 
 冲突 (沿用内核排序与冲突检测, `server/src/plugins/kernel.ts` `contributions`; `modify` 与 `around` 同一套, 按 `writes` 算):
 
@@ -138,7 +146,16 @@ before / after 只是写法糖, 内部都转成 around
 | @Hark | 不是我的, `next` | 认领, 自己送 | 不跑 |
 | @Claude (本地 Agent) | `next` | `next` | 长轮询 / WS 照旧 |
 
-两个插件同时启用, 放行不报冲突, 停掉任何一个另一个照常。登记表的 `claim` (`agent.trigger.deliver`: `(i) => [i.agent.plugin]`; `push.decide`: 本条消息 @ 到的 Agent 归属的插件) 让宿主替插件守住边界: 切面对 `claim` 里没有它的入参不调 `next` 视为出错, 按第 3.8 节降级, 所以 `y.foo` 写错了也截不走 Hark 的包; 调了 `next` 再改结果的越界由第 3.3 节的 `writes` 合并守住
+两个插件同时启用, 放行不报冲突, 停掉任何一个另一个照常。登记表的 `claim` (`agent.trigger.deliver`: `(i) => [i.agent.plugin]`; `push.decide`: 本条消息 @ 到的 Agent 归属的插件) 让宿主替插件守住边界, 短路 (不调 `next`) 只在一种情况下合法:
+
+| `claim(入参)` | 不调 `next` | 原因 |
+| --- | --- | --- |
+| 正好只有它自己 | 合法 | 这份入参只归它, 里面的切面本来就不该管 |
+| 含它也含别的插件 ("@Hark @Foo" 的 `push.decide`) | 出错, 按第 3.8 节用原入参调 `next` | 外层一短路, 里面 `y.foo` 那份就没了; 只能调 `next` 再按 `writes` 改结果 |
+| 不含它 | 出错, 同上 | `y.foo` 写错了也截不走 Hark 的包 |
+| 切点没有 `claim` (`message.beforeSave` 的丢弃) | 合法, 但放行页标出 "它短路时里面的切面不跑", 同链两个这样的切面没声明先后算 `order` 冲突 | 结果取决于顺序 |
+
+调了 `next` 再改的越界, 以及改 `ctx` 入参, 由第 3.3 节的合并守住
 
 ### 3.5 链由谁的切面组成
 
@@ -147,7 +164,7 @@ before / after 只是写法糖, 内部都转成 around
 | 切点 | 主体账号 (`subject`) | 还有谁的切面能进 (`reach`) |
 | --- | --- | --- |
 | `message.beforeSave` `agent.mention.parse` | 发送人 | 群主 |
-| `push.decide` `push.deliver` | 收件人 | 群主 (只对本群的消息), 部署主人; 待拍板: 被 @ 的 Agent 的颁发者 (`agent-issuer`, 第 10 节第 5 问) |
+| `push.decide` `push.deliver` | 收件人 | 群主 (只对本群的消息), 部署主人, 被 @ 的 Agent 的颁发者 (`agent-issuer`, 只对 `claim` 归它的消息, 群主可在群设置关, 第 10 节第 5 条) |
 | `agent.trigger.fire` `agent.trigger.deliver` `prompt.render` `agent.reply.notify` | Agent 的颁发者 | 群主 |
 | `agent.kinds` `ui.*` | 看界面的账号 | 部署主人 |
 | `perm.check` | 资源所有者 (群主, 消息作者) | 部署主人 |
@@ -155,7 +172,8 @@ before / after 只是写法糖, 内部都转成 around
 
 规则:
 
-- 主体账号自己启用的切面一定进链; 别的账号启用的切面只有清单写了对应 `reach` 才进, 且放行页单独列出 "会影响本群成员的推送" 这类条目
+- 主体账号自己启用的切面一定进链; 别的账号启用的切面只有清单写了对应 `reach` 才进, 且放行页单独列出 "会影响本群成员的推送" 这类条目; 同一个切面经几种 `reach` 都够得着 (主人既是群主又是 Hark 的颁发者) 也只排一次, 按最外的那段排
+- `reach: agent-issuer` 的切面只在 `claim` 含它的连接点进链 (这条消息 @ 了颁发者绑给它的 Agent), 别的消息宿主根本不排它
 - `reach: room-owner` 的切面只在该群的连接点进链, 拿到的 `jp` 按插件 `data:` 权限裁剪, 看不到成员的提醒设置与别的群
 
 `jp` 里三样东西各跟谁走 (第 6 节李四那一步靠这条成立):
@@ -165,7 +183,7 @@ before / after 只是写法糖, 内部都转成 around
 | `jp.input` 里属于主体的 | 主体账号, 再按切面的 `data:` 权限裁 | 收件人是谁, 收件人的未读; 提醒设置只以 `next()` 的结果出现 |
 | `jp.input` 里属于这次调用本身的 (消息上下文) | 不裁剪, 每条链看到的一样 | 正文, 发送人, 群, `mentions`, 以及 `mentioned: { id, kind, issuer, plugin? }[]` (被 @ 的 Agent, 它的颁发者与归属插件, 由 `agent.mention.parse` 给出) |
 | `jp.self` | 启用这个切面的账号 (经 `reach` 进链的就是群主或部署主人) | `jp.self.uid` 是启用人, `jp.self.agents` 是启用人名下绑给本插件的 Agent |
-- 群成员在群信息页能看到 "本群生效的插件切面"; 成员自己的 `user` 层仍在最外 (第 10 节第 3 问)
+- 群成员在群信息页能看到 "本群生效的插件切面"; 成员自己的 `user` 层仍在最外 (第 10 节第 3, 4 条)
 - 这把现在 pipeline "只按主人的启用执行, 子账号的推送切不了" (盘点第 1 节) 换成按切点声明, 并接到 `tenancy`: 数据仍按账号独享, `reach` 只决定切面挂到谁的调用上
 
 ### 3.6 列表型切点: 一组操作
@@ -185,9 +203,12 @@ before / after 只是写法糖, 内部都转成 around
 
 ### 3.8 隔离与降级
 
-- 每个切面单独 try: 抛错或超时就当它不存在, 用它收到的入参调 `next` 继续, 错误计数进可观测
-- 入参深拷贝 (现在 pipeline 已这样); `modify` 的返回值只留 `writes` 字段且类型不变 (`sameShape`)
-- `modify` 没调 `next`, 或 `around` 对 `claim` 里没有自己的入参没调 `next`, 或改了 `writes` 没声明的结果, 视为出错, 按上一条降级 (没声明的改动由宿主还原, 第 3.3 节)
+- 每个切面单独 try, 宿主给的 `next` 至多跑一次: 第二次调用拿到第一次的同一个 Promise, 不重跑里面的链, 写入与推送不会做两遍
+- 切面在调 `next` **之前**抛错或超时: 当它不存在, 宿主用它收到的入参调 `next` 继续; 它之后再调 `next` 拿到的是宿主那一次的结果, 返回值丢弃
+- 切面在调 `next` **之后**抛错或超时: 宿主不重跑里面, 直接用 `next` 已给出的结果往外交; 超时按它自己花的时间算 (`budgetMs` 不含 `next` 里的时间), 到点时 `jp.signal` (`AbortSignal`) 触发, 它出网与查库都挂在这个信号上
+- 错误计数进可观测
+- 入参深拷贝 (现在 pipeline 已这样); 每层交给 `next` 的入参与返回的结果都按登记表 `input` / `output` 契约校验字段与类型, 不只看顶层形状 (现在的 `sameShape`)
+- `modify` 没调 `next`, `around` 在不许短路的入参上没调 `next` (第 3.4 节), 改了 `ctx` 或 `writes` 没声明的字段, 结果不合契约, 都视为出错: 宿主还原越界的改动 (第 3.3 节), 没调 `next` 的按上面 "之前出错" 处理
 - 同步切点 (每条消息都过的) 只收纯内存切面: 不查库, 不出网, 不跨 DO, 预算见 `.agents/skills/hx-aioa-plugin/references/budget.md`
 - 连续出错超过阈值的切面自动跳过并在插件详情页标红, 主人可一键停用
 
@@ -195,8 +216,8 @@ before / after 只是写法糖, 内部都转成 around
 
 - 清单里声明的每个切面都要过放行, 放行页列出 "它切了哪些点, 什么模式, 影响谁 (`reach`)"
 - 登记表 `tiers` 给每个来源的上限; 敏感点 (`perm.check`, `prompt.render` 里带密钥的段, `push.deliver`) 对第三方只给 `observe` 或只许收紧
-- `push.decide` 的 `ring` 对非 `core` 切面只许从响改成不响: 收件人设成不响的, 插件弄不响它 (第 3.3 节第 1 层, 第 10 节第 3 问)
-- `perm.check` 上非 `core` 的切面只能把允许改成拒绝; 放宽只给主人私有源, 且算高危权限, 放行时单独确认
+- `push.decide` 的 `ring` 对非 `core` 切面默认只许从响改成不响: 收件人设成不响的, 插件弄不响它; 收件人对某个插件勾了 "允许它让我响" 才放开 (第 3.3 节第 1 层, 第 10 节第 3 条)
+- `perm.check` 登记 `monotone: "deny-wins"`, 由宿主强制而不是靠自觉: 非 `core` 切面每一层的结果都和它从 `next` 拿到的取与 (`allowed = inner.allowed && own.allowed`), 不调 `next` 就按拒绝算; 想放宽只能是主人私有源且在放行页单独确认的高危权限 `perm:loosen`, 宿主只对带这条权限的切面跳过取与
 - 切面拿不到它没权限读的数据: `jp` 里的消息, 群, 账号按插件 `tenancy` 与 `data:` 权限裁剪
 
 ### 3.10 可观测: 能查某个切点挂了谁
@@ -234,7 +255,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 
 ## 4. 服务端切点
 
-第一批登记这些, 覆盖盘点里的 H1 到 H23。"现在" 一列是搬成 `core:` 切面的那段代码
+第一批登记这些, 覆盖盘点里的 H1 到 H24。"现在" 一列是搬成 `core:` 切面的那段代码
 
 | 切点 | 入参 → 结果 | 同步 | 现在 | 期 |
 | --- | --- | --- | --- | --- |
@@ -244,7 +265,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `push.deliver` | 推送任务 (通道, 收件人, 标题, 正文) → 送达与否 | 否 | `core.push.transport` + 内置通道 (mipush, wxpusher, webpush, ws) | P1 |
 | `agent.trigger.fire` | (消息, Agent 凭据) → 触发与否 + 触发包 | 是 | `ctx/service.ts` `fires` `packetOf`; 触发包正文怎么排 `protocol/src/v1/ctx-render.ts` 经 `prompt.render` (H6) | P2 |
 | `agent.trigger.deliver` | (触发包, Agent 含 `plugin`) → 已送达 | 否 | 长轮询 / WS 推包, 巡群等 `next` (H7) | P2 |
-| `agent.kinds` | 账号 → `AgentKindInfo[]` | 是 | `AGENT_KINDS` (H1), 放开见第 3.11 节 | P2 |
+| `agent.kinds` | 账号 → `AgentKindInfo[]` (每种带可选的产品清单: 名字, 图标, 网页指引) | 是 | `AGENT_KINDS` (H1), 放开见第 3.11 节; 接入窗口的产品清单与品牌图标 `CTX_PRODUCTS` `CLOUD_PRODUCTS` `BRANDS` `productBrand` (H24) 成为它的默认值, 插件追加产品是对列表字段 `add` | P2 |
 | `agent.reply.notify` | (云 Agent 回复或超时, hxoa Agent 动态) → 提醒 (正文, 时机, 路由) | 否 | `cloud-agent/watch.ts` `notifyPluginGroup` 的文案与 30 分钟超时, `CLOUD_AGENT_ROUTE` (H8 H13); `hxoa/watch.ts` 的提醒标题与 `WATCH_EVERY_MS` (H13) | P3 |
 | `prompt.render` | (提示词 id, 变量) → 正文 | 是 | 提示词书与拼装, 接入语 (H2 H3); 触发包与巡群给 Agent 读的聊天记录正文 `ctx-render.ts` (`[bot]` 标记, `CTX_TZ_OFFSET_MIN`, "聊天记录", H6) 的 id 是 `ctx.render`; 核心 skill `skills/hx-aioa` 的文件也是它的 id (`skill:hx-aioa/<文件>`), CLI 装 skill 时经它取 (H18) | P3 |
 | `perm.check` | (谁, 动作, 资源) → 允许 / 拒绝 + 原因 | 是 | `ownerSees` `ctxSees` `permsAllowed` 门控 (H10); 撤回删除 `mayRecall` `mayAdmin` `RECALL_WINDOW_MS`, 信息流写入 `feedGuard` (H16) | P3 |
@@ -279,11 +300,11 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 ```json
 { "point": "ui.chat.message", "when": { "sender.kind": "cloud" },
   "props": { "tone": "accent" },
-  "wrap": { "type": "section", "title": "Hark", "children": [{ "type": "slot" }] } }
+  "wrap": { "t": "section", "title": "Hark", "nodes": [{ "t": "slot" }] } }
 ```
 
 - `props`: 改这个件登记过的属性 (现在 `core.chat.renderer` 的 4 个旋钮变成它)
-- `wrap`: 用 `plugin-view` 节点树包一层, 新增节点 `{ "type": "slot" }` 代表里面那层
+- `wrap`: 用一棵皮节点树包一层。皮节点是 `plugin-view` 的 `ViewNode` (字段 `t` / `nodes`) 加一种新节点 `{ "t": "slot" }`, 代表里面那层; 它不是现在的 `plugin-view` 契约, P4 先在 `protocol/src/v1/plugin-view.ts` 登记带版本的皮节点 (`SkinNode`, `ViewNode | { t: "slot" }`, 一棵树里正好一个 `slot`), 同一个 PR 改 `plugin-view-lint.ts` 校验与两端渲染器, 再开放
 - `replace`: 换成一棵节点树; `hide`: 不画; 带 `when` 的都只对匹配的那部分生效, 可叠
 - 主题令牌 (`core.theme.base`) 变成 `ui.theme` 上的皮
 
@@ -315,9 +336,9 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 ```json
 "aspects": [
   { "id": "x.hark.deliver", "point": "agent.trigger.deliver", "mode": "around" },
-  { "id": "x.hark.quiet", "point": "push.decide", "mode": "around", "reach": ["room-owner"],
-    "writes": [{ "field": "channels", "add": ["x.hark"], "remove": ["mipush", "wxpusher", "webpush"] }] },
-  { "id": "x.hark.push", "point": "push.deliver", "mode": "around", "reach": ["room-owner"] }
+  { "id": "x.hark.quiet", "point": "push.decide", "mode": "around", "reach": ["room-owner", "agent-issuer"],
+    "writes": [{ "field": "out.channels", "add": ["x.hark"], "remove": ["mipush", "wxpusher", "webpush"] }] },
+  { "id": "x.hark.push", "point": "push.deliver", "mode": "around", "reach": ["room-owner", "agent-issuer"] }
 ]
 ```
 
@@ -329,7 +350,7 @@ aspects: {
   "agent.trigger.deliver": (jp, next) => (jp.input.agent.plugin === jp.self.id ? hark.post(jp.input.packet) : next()),
   "push.decide": async (jp, next) => {
     const { msg, to, mentioned } = jp.input;
-    // mentioned 是消息上下文, 不按收件人裁剪; jp.self.uid 是启用本切面的人 (经 reach 进链时就是群主), 第 3.5 节
+    // mentioned 是消息上下文, 不按收件人裁剪; jp.self.uid 是启用本切面的人 (经 reach 进链时就是群主或 Hark 的颁发者), 第 3.5 节
     const atHark = mentioned.some((a) => a.plugin === jp.self.id && a.issuer === jp.self.uid);
     // 没 @ Hark, 或也 @ 了这个人 / @全体: 按内置走, 不误伤 "@Hark @张三"
     if (!atHark || msg.mentions.includes(to) || msg.mentions.includes(MENTION_ALL)) return next();
@@ -347,15 +368,15 @@ aspects: {
 1. `message.beforeSave` 链跑完, 入库; `agent.mention.parse` 给出 `mentions = [ctx:<Hark 令牌>, 张三]`
 2. `agent.trigger.fire` 的 `core:ctx-fires` 判定 Hark 被触发, 给出触发包
 3. `agent.trigger.deliver` 链 (主体 = Hark 的颁发者 = 主人) `[x.hark.deliver, core:ctx-listen]`: 令牌 `plugin` 是 `x.hark`, 切面认领, 用 Hark 的通道发出去, 不调 `next`; 内置长轮询与 WS 不动
-4. 对每个收件人跑 `push.decide`。`x.hark` 是主人启用的, 清单声明 `reach: room-owner`, 主人是群主, 所以它进本群每个成员的链: `[user, x.hark.quiet, core:notify-modes, core:rules]`。这条链的主体是收件人, 但 `x.hark.quiet` 的 `jp.self` 跟启用人走 (`jp.self.uid` = 主人), `mentioned` 是消息上下文不裁剪, 里面 Hark 那一项是 `{ issuer: 主人, plugin: "x.hark" }`, 所以每个成员的链里 `atHark` 都成立 (第 3.5 节)
+4. 对每个收件人跑 `push.decide`。`x.hark` 是主人启用的, 清单声明 `reach: room-owner` 与 `agent-issuer`, 主人既是群主又是 Hark 的颁发者 (只排一次, 第 3.5 节), 所以它进本群每个成员的链: `[user, x.hark.quiet, core:notify-modes, core:rules]`。这条链的主体是收件人, 但 `x.hark.quiet` 的 `jp.self` 跟启用人走 (`jp.self.uid` = 主人), `mentioned` 是消息上下文不裁剪, 里面 Hark 那一项是 `{ issuer: 主人, plugin: "x.hark" }`, 所以每个成员的链里 `atHark` 都成立 (第 3.5 节)
    - 张三: 被 @ 了, `x.hark.quiet` 直接 `next`, 系统推送照常响
    - 李四 (提醒设置 "全部消息"): `core:notify-modes` 给出 `ring` 与 `[ws, mipush, wxpusher, webpush]`; `x.hark.quiet` 去掉三个厂商通道, 加 `x.hark`, 宿主合并得 `[ws, x.hark]`, 原因串 "core:notify-modes: 全部消息; x.hark: Hark 自定义推送"
    - 王五 (只 @ 我时提醒): `core:notify-modes` 给出不响, `x.hark.quiet` 原样返回
 5. 李四的 `push.deliver` 链 `[x.hark.push, core:transport]`: 通道 `x.hark` 由 Hark 插件自己送达, `ws` 照常进在线的两端, 系统厂商推送不发; 判定随消息帧下发, 两端照做, 列表显示原因
-6. 发 "@Claude 看下" (没 @ Hark): 三段都走 `next`, 和今天一样。在别人当群主的群里 @ 主人的 Hark: 按现在的 `reach`, `x.hark` 只进主人自己的链, 那个群的成员仍走系统推送; 要不要让它也进 (`reach: agent-issuer`) 见第 10 节第 5 问
+6. 发 "@Claude 看下" (没 @ Hark): 三段都走 `next`, 和今天一样。在别人当群主的群里有人 @ 主人的 Hark: `x.hark.quiet` 经 `reach: agent-issuer` 进那个群成员的链, 因为这条消息的 `claim` 含 `x.hark` (Hark 的颁发者是主人); 没 @ Hark 的消息 `claim` 里没有它, 宿主根本不把它排进链。那个群的群主在群信息页看得到 "本群有人 @ 主人的 Hark 时, 推送由 x.hark 决定", 在群设置里关掉后宿主拼本群的链时不再收 `agent-issuer` 带进来的切面 (第 10 节第 5 条)
 7. 主人查 `GET /api/v1/aop/points/push.decide?uid=<李四>&room=<群>` 看到 `x.hark.quiet (around, room-owner, 调用 12, 短路 0, 出错 0)`; Hark 插件挂了 (抛错), 降级回内置, 消息照样送到, 照样提醒
 
-同时装了管 Foo 的 `y.foo` (写法同上, 通道 `y.foo`, 后装所以在外), 有人发 "@Hark @Foo 一起看下", 李四的 `push.decide` 链 `[user, y.foo.quiet, x.hark.quiet, core:notify-modes, core:rules]`:
+同时装了管 Foo 的 `y.foo` (写法同上, 通道 `y.foo`, 后装所以在外), 有人发 "@Hark @Foo 一起看下", 李四的 `push.decide` 链 `[user, y.foo.quiet, x.hark.quiet, core:notify-modes, core:rules]`; 这条消息的 `claim` 是 `[x.hark, y.foo]`, 两个都不许短路 (第 3.4 节), 上面的写法本来就先 `next()` 再改:
 
 | 层 (从里到外) | 拿到的 `channels` | 声明的 `writes` | 宿主合并后 |
 | --- | --- | --- | --- |
@@ -377,11 +398,13 @@ aspects: {
 - `ixd-gate` (`tools/ixd-gate.mjs` `pointsOk`): 功能阐述必须有 `### 切点` 段, 段里要写出至少一个切点 id (`push.decide`, `ui.msg.actions`; 文件名与域名不算), 或第一行是 `无, 理由: <非空>`; "不涉及" "暂无" "待定" "N/A", "无" 后面跟全角逗号, "无 (以后再说)" 都拦下, 自测逐条覆盖
 - `check-aop` (`tools/check-aop.mjs`, 棘轮 `tools/aop-ratchet.json`, CI `.github/workflows/aop.yml`, 本机 `pnpm run check:aop`):
   - **上限取 base 分支**: CI 用 PR 目标分支 (`origin/<base>`, push 时用上一个提交) 里的棘轮当上限, 不用 PR 自己带的; base 还没有棘轮 (引入它的本 PR) 时按 base 的代码现算。PR 把自己的棘轮改高, 一样失败
-  - 直调棘轮: 名单 `DIRECT` 是盘点 H1-H23 里每一个默认实现 (约 45 个名字, 名单写在脚本里, 每项注了盘点编号), 在定义文件以外**导入并使用**的次数按文件记, 不超过 base; 换名导入 (`import { notifyOf as decide }`) 与命名空间导入 (`p.notifyOf`) 照数, 注释与字符串里的同名词不算, 没导入的同名本地变量不算
+  - 直调棘轮: 名单 `DIRECT` 是盘点 H1-H24 里每一个默认实现 (约 50 个名字, 名单写在脚本里, 每项注了盘点编号), 在定义文件以外**导入并使用**的次数按文件记, 不超过 base; 换名导入 (`import { notifyOf as decide }`) 与命名空间导入 (`p.notifyOf`) 照数, 注释与字符串里的同名词不算, 没导入的同名本地变量不算
   - 固定路由棘轮: `server/src` 里推送路由字面量 (`{ action: "push" | "silent" ... }`, 盘点 H23) 的个数按文件记, 不超过 base
   - "行为文件" 的判定: 盘点涉及的目录 `server/src/**/*.ts`, `protocol/src/v1/**/*.ts`, `client/web/src/core/**/*.ts`, `client/web/src/ui/**/*.ts` (组件 `.tsx` 归 UI 切点), `cli/src/**`, 安卓 `app/src/proto/kotlin/**/*.kt` 与 `app/src/main/java/**/*.kt` (界面 `ui/` 下归 UI 切点) 中不是测试, 自测, mock, 生成物的文件, 还没 `git add` 的也算。base 已有的记在 `files`; 新增的必须在 `registered` 写它挂的切点 id 或 `写死: <理由>`
   - 确实要提高某个文件的次数: 在棘轮 `raise` 写 `{ "<名字>": { "<文件>": { "to": n, "理由": "..." } } }`; 新的 `raise` 与新的 `registered` 由 CI 打成告警 "需评审放行", 评审在 PR 里放行
   - `node tools/check-aop.mjs --write` 只往下收紧: 次数取 min(现在, base 上限), 不收没登记的新文件, 写不进去的列出来, 之后核对照样失败
+  - 绕法也照数: 模板字符串 `${}` 里的调用, 在定义文件以外换名再导出 (`export { notifyOf as decide } from`, 算一次), 从命名空间或动态导入解构 (`const { notifyOf: d } = p`, `await import(...)`)
+  - 跟上 main 后棘轮 `files` 里两边都已删除的旧条目只提示收掉, 不算 "混进新文件"
   - 拦不住的: 已有文件里新写的常量或分支 (不是名单上的名字, 也不是路由字面量) 只能靠评审第 7 问; 安卓的直调不数 (只数行为文件)
 - P1 登记表落地后加: 每个切点有 `core:` 默认切面和至少一个测试 (内核切面与插件切面各一); `DIRECT` 改从登记表生成; 清单 `aspects` 校验 (切点存在, 模式不超过来源上限, 顺序无冲突, `reach` 合法); 新 Kit 件没有 UI 切点 `check:kit` 失败
 
@@ -405,10 +428,12 @@ aspects: {
 - 不为了切而切: 纯展示的常量 (颜色值以外的间距, 动效时长) 归主题与 Kit, 不单独登记
 - 本 PR 不写切点运行时; 只落门禁与棘轮两个检查脚本
 
-## 10. 待主人拍板
+## 10. 已拍板 (2026-12-11)
 
-1. 第三方源 (不能带服务端代码) 能切多深: 只给声明式 (匹配, 改字段, 丢弃, 换皮), 还是异步切点允许 `call` 转给 webhook 或 L3 Agent 当真 Lambda? 推荐后者, 只限异步点
-2. 推送判定收归服务端, 结果随帧下发, 两端删掉本机 `notifyOf`: 离线时安卓 `:link` 只能照服务端说的响。推荐收归, 否则切面切不到手机
-3. 提醒设置放在内层 `core:notify-modes` (插件拿到的 `r.ring` 已含它), 插件对 `ring` 只许改成不响, 收件人设成不响的插件弄不响; 账号自己写的切面 (自定义规则, 改的提示词) 永远在最外层, 能盖过任何插件? 推荐是 (第 3.3 节)
-4. 群主启用的切面 (`reach: room-owner`) 能切本群成员的推送与 @ 送达? 推荐能: 放行页单独列出, 成员在群信息页看得到, 成员自己的设置仍在最外层; 否则第 6 节对群成员不成立
-5. 主人说的是 "用户在群里所有 @ 他的操作"。在别人当群主的群里有人 @ 主人的 Hark, 要不要也走 Hark 通道? 按现在的 `reach` 不会 (第 6 节第 6 步)。要的话给 `push.decide` `push.deliver` 加 `reach: agent-issuer`: 消息 @ 了绑给本插件的 Agent 时, 那个 Agent 的颁发者启用的切面也进链, 且只对 `claim` 归它的消息生效; 群主在群信息页看得到 "本群有人 @ 主人的 Hark 时, 推送由 x.hark 决定", 并能在群设置里关掉。推荐要, 群主可关
+主人定的规则: "把所有 PR 都合入", "设计取舍按最符合用户意图的最优解直接做"。下面五条按硬规则 (万物皆插件, 处处可切面, 插件盖插件, 写死就打回; 两端通用不特化) 取最能切的一边, 已写进上文对应小节
+
+1. **第三方源的真 Lambda: 异步切点允许 `call` 转给 webhook 或 L3 Agent** (第 3.2 节)。同步切点 (每条消息都过的) 仍只收声明式 `when` / `set` / `drop`, 守住推送 3 秒; 异步切点上 `call` 的结果与代码切面同样按 `writes` 合并, 超时出错降级, 放行页列出它会把哪些字段发给谁。只给声明式等于第三方只能 "接插件", 不是 "皆"
+2. **推送判定收归服务端, 两端删本机 `notifyOf`** (第 4 节 "推送只有一条路")。`push.decide` 的结果 (`ring` `reason` `title` `body`) 随消息帧与厂商推送载荷一起下发, Web 与安卓 `:link` 用同一份字段画通知与页内提醒, 不各算一遍; 离线时厂商推送本来就由服务端发, 载荷里已是判定后的标题正文。否则服务端切面切不到手机, 两端也会算出两种结果
+3. **账号自己的切面在最外层, 提醒设置在内层 `core:notify-modes`** (第 3.3 节第 1 层)。账号是这条链上最后一层皮, 能盖过任何插件; 插件从 `next()` 拿到的 `ring` 已含收件人设置, 默认只许改成不响, 收件人在放行页对某个插件勾 "允许它让我响" 才放开 (这个勾也是 `user` 层的一条切面, 不是写死的特例)
+4. **群主启用的切面经 `reach: room-owner` 进本群成员的链** (第 3.5 节)。放行页单独列出 "会影响本群成员的推送", 成员在群信息页看得到本群生效的切面, 成员自己的 `user` 层仍在最外; 不进的话插件只能管启用人自己, 第 6 节对群成员不成立
+5. **加 `reach: agent-issuer`** (第 3.5 节, 第 6 节第 6 步)。主人说的是 "用户在群里所有 @ 他的操作": 消息 @ 了绑给某插件的 Agent 时, 那个 Agent 的颁发者启用的切面也进链, 只对 `claim` 归它的消息生效; 群主在群信息页看得到, 可在群设置关掉

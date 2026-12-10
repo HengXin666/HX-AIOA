@@ -1,12 +1,12 @@
 # 处处可切面: 现状盘点 (#578)
 
-`docs/design/aop.md` 的附表 (H1 到 H22)。对照 main `3d10533e` (2026-12-10) 的代码: 哪些行为写死在核心, 插件改不了, 内部源码自己也绕开了扩展点。行号以当时为准, 动手前重新 `rg` 一遍
+`docs/design/aop.md` 的附表 (H1 到 H24)。对照 main `3d10533e` (2026-12-10) 的代码: 哪些行为写死在核心, 插件改不了, 内部源码自己也绕开了扩展点。行号以当时为准, 动手前重新 `rg` 一遍
 
 ## 1. 现有插件机制 (能切的部分)
 
 | 机制 | 真源 | 能做什么 | 缺什么 |
 | --- | --- | --- | --- |
-| 10 个扩展点 `EXT_POINTS` | `protocol/src/v1/plugin-v2.ts:38` | multiple (命令, 组件, 界面, 挂载), layered (设置), pipeline, single | 列表封闭, skill 明写 "插件不能自定义扩展点"; 插件之间没法互相切 |
+| 11 个扩展点 `EXT_POINTS` | `protocol/src/v1/plugin-v2.ts:38` | multiple (命令, 组件, 界面, 挂载), layered (设置), pipeline, single | 列表封闭, skill 明写 "插件不能自定义扩展点"; 插件之间没法互相切 |
 | pipeline `message.beforeSend` `push.route` | `server/src/plugins/sdk/host.ts:341` `pipeline-ext.ts` | 按 `before` / `after` 拓扑排序, 只收 `writes` 声明的字段, 返回 null 丢弃 | 只能改字段或丢弃, 拿不到 `next`, 不能包住后面的逻辑; 只按主人的启用执行 (消息归主人), 子账号的推送切不了; 设计改成每个切点声明主体账号与 `reach` (`aop.md` 第 3.5 节) |
 | single `core.push.transport` `core.theme.base` `core.chat.renderer` | `host.ts:375` 与两端渲染 | 整个换掉 | 只能有一个生效, 不能叠加; 渲染器只有 4 个旋钮 (density, bubble, time, avatar) |
 | 事件 `listens` (`core.message` 等) | `kernel.ts` `publish` | 落库后旁听 | 只读, 改不了结果 |
@@ -42,8 +42,9 @@
 | H21 | 内置规则 (就是 `core:rules` 的默认规则) | `server/src/rules/builtin.ts` `BUILTIN_RULES` | 用户规则排在它前面 | 只能经 `push.route` 改结果 |
 | H22 | 两端各算一遍的纯逻辑 (同 H5 处理) | 未读: 安卓 `proto/Unread.kt`, Web `client/web/src/core/unread.ts`; "需要我": Web `client/web/src/core/attention.ts`; 撤回时限见 H16 | 改两端源码 | 不能; 服务端改了两端会不一致 |
 | H23 | 固定路由: 调用方带了 `fixed`, 规则引擎与 `push.route` 插件整段跳过 | `server/src/pipeline.ts:130` `if (fixed) ev.route = fixed`; 带固定路由的调用方: 插件提醒 `server/src/plugins/sdk/notify.ts:21` `PLUGIN_NOTICE_ROUTE` (插件发的提醒别的插件切不到), 共享邀请 `plugins/share-notice.ts:7`, 审批 `projects/approval-notice.ts:7-8`, 邮件转发 `mail/rules.ts:34`, GitHub 同步 `gh/todo-sync.ts:14`, 指令更新 `agent-sync.ts:14`, Agent 接入 `agent-joined.ts:7`, 外接回帖 `ctx/send.ts:16-17`, 群里发消息 `chat-send.ts:14-15`, 云 Agent `cloud-agent/notify.ts:8` `:10` `CLOUD_AGENT_QUIET_ROUTE`, 终端关闭 `term-audit.ts:11`, 聚合窗口结束 `pipeline.ts:241` `:253` | 改源码 | 不能; 设计改成 `push.decide` 的入参 `hint`, 不再跳过链 (`aop.md` 第 4 节); 迁之前 `check-aop` 的 "固定路由" 棘轮拦新增 |
+| H24 | 接入 Agent 窗口 "你用的是哪个" 的产品清单, 名字与品牌图标 | `protocol/src/v1/ctx.ts` `CTX_PRODUCTS` / `CTX_PRODUCT_TITLE` (本地 35 项) 与 `CLOUD_PRODUCTS` / `CLOUD_PRODUCT_TITLE` (云 16 项); 安卓照抄 `proto/AgentKinds.kt` `enum CtxProduct` / `CloudProduct`; 图标 Web `client/web/src/agentgui/brands.ts` `BRANDS` / `brandOf`, 安卓 `kit/AgentBrand.kt` `enum AgentBrand` (单测 `AgentBrandParityTest`); 产品到图标 Web `ui/chat/connect/connect-model.ts` `productBrand`, 安卓 `ui/groupinfo/AgentConnectView.kt` `productBrand` | 改源码 | 不能加一个产品, 换图标或名字; 服务端按清单校验 `product` (别的值 400)。收口到 `agent.kinds` (设计第 4 节) |
 
-行号以 main `3d10533e` 为准 (H23 与 H6 H13 的补充以 main `ce3fee39` 为准)。H13 到 H22 是第一轮盲审 (#580) 补的, H23, `ctx-render.ts`, `hxoa/watch.ts` 是第二轮补的。新增的写死点由 `tools/check-aop.mjs` 拦: 直调名单 `DIRECT` 覆盖本表每一个默认实现 (每项注了编号), 固定路由与行为文件棘轮见 `aop.md` 第 7 节
+行号以 main `3d10533e` 为准 (H23 与 H6 H13 的补充以 main `ce3fee39` 为准)。H13 到 H22 是第一轮盲审 (#580) 补的, H23, `ctx-render.ts`, `hxoa/watch.ts` 是第二轮补的; H24 来自 #572 的盲审, 以 main `e82ba2d0` 为准。新增的写死点由 `tools/check-aop.mjs` 拦: 直调名单 `DIRECT` 覆盖本表每一个默认实现 (每项注了编号), 固定路由与行为文件棘轮见 `aop.md` 第 7 节
 
 ## 3. 相关 issue
 
