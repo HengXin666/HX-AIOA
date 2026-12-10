@@ -54,7 +54,8 @@ export function ServerBoard() {
   );
 }
 
-export function Devices({ className }: { className?: string }) {
+/** hint 为假时不出说明行 (铃铛弹层里, #582)。 */
+export function Devices({ className, hint = true }: { className?: string; hint?: boolean }) {
   const { probes, hosts } = useResources();
   const on = new Set(probes);
   const menu = useKitMenu();
@@ -64,7 +65,7 @@ export function Devices({ className }: { className?: string }) {
       title="设备"
       icon={<GHeartbeat />}
       count={hosts.length}
-      hint="温度是 CPU 温度, 心跳条是最近一段: 绿正常, 黄延迟大, 红失联"
+      hint={hint ? "温度是 CPU 温度, 心跳条是最近一段: 绿正常, 黄延迟大, 红失联" : undefined}
       className={className}
       action={<More to={href({ name: "res", tab: "hosts" })} label="主机" />}
     >

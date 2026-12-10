@@ -15,6 +15,8 @@ import { setBellTab, useBell, useBellTab } from "./use-bell";
 const TAB_TITLE: Record<BellTab, string> = { collab: "协作", data: "数据" };
 const OPEN_CHAT = "看会话";
 const FIRST: BellTab = "collab";
+// 协作道是一列短行, 保持原宽; 数据道放两台设备并排与总览卡片, 加宽 (#582)
+const WIDTH: Record<BellTab, string> = { collab: "w-[30rem]", data: "w-[38rem]" };
 
 export function Bell() {
   const tab = useBellTab();
@@ -34,7 +36,7 @@ export function BellView({ model, lane, tab, onTab }: { model: BellModel; lane: 
           {count > 0 && <CountBadge c={{ n: count, tone: "danger" }} />}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[70vh] w-[38rem] overflow-y-auto p-3">
+      <PopoverContent align="end" className={`max-h-[70vh] ${WIDTH[tab ?? FIRST]} overflow-y-auto p-3`}>
         <KitTabs
           value={tab ?? FIRST}
           onChange={(id) => onTab(id as BellTab)}

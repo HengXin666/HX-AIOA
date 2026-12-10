@@ -27,11 +27,14 @@ export function Today({
   repos,
   daily,
   act,
+  streak = true,
   className,
 }: {
   repos: GithubReposResult | null;
   daily: GithubDailyResult | null;
   act: GithubActivityResult | null;
+  /** 铃铛里连续天数只在提交热力卡给一处 (#582), 这里不出 */
+  streak?: boolean;
   className?: string;
 }) {
   const [all, setAll] = useState(false);
@@ -58,7 +61,7 @@ export function Today({
       }
     >
       <div className="@container">
-        <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
+        <div className={`grid gap-3 ${streak ? "grid-cols-2 @xl:grid-cols-4" : "grid-cols-3"}`}>
           <StatTile
             label="今天提交"
             value={day.at(-1)?.commits ?? 0}
@@ -74,13 +77,16 @@ export function Today({
             color={TONE.accent}
             values={day.map((d) => d.prOpened)}
           />
-          <StatTile
-            label="天连续提交"
-            value={daily?.streak ?? "-"}
-            icon={<Flame />}
-            color={TONE.amber}
-            values={day.map((d) => (d.commits ? 1 : 0))}
-          />
+          {streak && (
+            // 服务端 daily.streak 是推送, PR, Issue, 评审, 评论任一种都算的连续活跃天数 (近 14 天内), 不是只算提交
+            <StatTile
+              label="天连续活跃"
+              value={daily?.streak ?? "-"}
+              icon={<Flame />}
+              color={TONE.amber}
+              values={day.map((d) => (d.commits ? 1 : 0))}
+            />
+          )}
           <StatTile
             label="CI 失败"
             value={ciFail}

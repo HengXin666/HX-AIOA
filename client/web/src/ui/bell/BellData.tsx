@@ -18,7 +18,7 @@ import { api } from "../../core/auth";
 import type { DataItem, DataLane } from "../../core/bell-model";
 import { seen } from "../../core/seen";
 import { ago } from "../chat/agent-status";
-import { KIT_TEXT, KitChevron, KitQuiet, KitRow, KitRowGroup, KitSection, type KitTone } from "../kit";
+import { KIT_TEXT, KitBlock, KitChevron, KitQuiet, KitRow, KitRowGroup, KitSection, type KitTone } from "../kit";
 import { Heat } from "../overview/gh/Heat";
 import { Today } from "../overview/gh/Today";
 import { PluginCards } from "../overview/PluginCards";
@@ -47,9 +47,9 @@ export function BellData({ lane, onDone }: { lane: DataLane; onDone: () => void 
   return (
     <div className="flex flex-col gap-3">
       {alerts.length > 0 && (
-        <KitSection title="未处理告警">
+        <KitBlock title="未处理告警" icon={<AlertTriangle />} count={alerts.length} danger={lane.badge > 0}>
           <AlertRows alerts={alerts} onDone={onDone} />
-        </KitSection>
+        </KitBlock>
       )}
       {overview &&
         (alerts.length > 0 ? (
@@ -104,9 +104,9 @@ function Overview() {
   const act = useOnce(gh ? "bell-gh-act" : null, () => api<GithubActivityResult>(`${PATH_GITHUB_ACTIVITY}?since=${startOfToday()}`));
   return (
     <div className="flex flex-col gap-3">
-      {hosts.length > 0 && <Devices />}
+      {hosts.length > 0 && <Devices hint={false} />}
       {gh && <Heat first={heat.data} />}
-      {gh && <Today repos={repos.data} daily={daily.data} act={act.data} />}
+      {gh && <Today repos={repos.data} daily={daily.data} act={act.data} streak={false} />}
       {owner && <CfToday />}
       <PluginCards />
     </div>
