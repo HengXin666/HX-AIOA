@@ -123,6 +123,25 @@ body {
   color: var(--seg-on-text);
   font-weight: 500;
 }
+/* KitChips 选中态同安卓 Chip: 文字色实底 (深色白底黑字, 浅色黑底白字) + 中粗字, 不要描边; 悬停只是淡底, 与选中一眼分开 */
+[data-aioa-chips] [data-slot="chip"] {
+  font-weight: 400;
+}
+[data-aioa-chips] [data-slot="chip"][data-state="on"] {
+  color: var(--background);
+  font-weight: 600;
+}
+[data-aioa-chips] [data-slot="chip-indicator"] {
+  background: var(--foreground);
+  box-shadow: none;
+}
+[data-aioa-chips] [data-slot="chip-ring"] {
+  display: none;
+}
+[data-aioa-chips] [data-slot="chip"][data-state="on"] [data-slot="chip-count"] {
+  background: color-mix(in oklab, var(--background) 20%, transparent);
+  color: var(--background);
+}
 /* 复制框 KitCopy field: HX-UI 里面有焦点就亮边 (focus-within), 鼠标点了复制也亮; 只在键盘焦点 (:focus-visible) 时亮, 复制成功 / 失败的边色照旧 */
 [data-slot="copy-field"]:focus-within:not(:has(:focus-visible)) {
   --tw-ring-shadow: 0 0 #0000;

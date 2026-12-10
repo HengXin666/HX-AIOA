@@ -3,7 +3,7 @@ import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import type { ReactNode } from "react";
 
 // 选择器 (#535, docs/design/ui-spec/patterns/picker.md): 与安卓 kit 同名。
-// KitSegment = 2 到 5 个互斥选项, 总有一个选中 (切换视图或一个值), 观感同安卓 (index.css 的 data-aioa-seg); KitChips = 筛选标签 (单选可回到 "全部", 或多选, 带计数)。
+// KitSegment = 2 到 5 个互斥选项, 总有一个选中 (切换视图或一个值), 观感同安卓 (index.css 的 data-aioa-seg); KitChips = 筛选标签 (单选可回到 "全部", 或多选, 带计数), 选中是文字色实底 + 中粗字, 同安卓 Chip (index.css 的 data-aioa-chips)。
 export type KitChoice<V extends string = string> = { value: V; label: ReactNode; icon?: ReactNode; count?: number; disabled?: boolean };
 
 const COUNT_MAX = 99;
@@ -38,12 +38,12 @@ export function KitChips<V extends string>(p: ChipsOne<V> | ChipsMany<V>) {
   const animation = p.wrap ? "fade" : undefined;
   if (p.multiple)
     return (
-      <ChipGroup aria-label={p.label} type="multiple" size="sm" variant="soft" animation={animation} countMax={COUNT_MAX} all={p.all} allCount={p.allCount} value={[...p.value]} onValueChange={(v) => p.onChange(v as V[])} className={cls}>
+      <ChipGroup data-aioa-chips="" aria-label={p.label} type="multiple" size="sm" variant="soft" animation={animation} countMax={COUNT_MAX} all={p.all} allCount={p.allCount} value={[...p.value]} onValueChange={(v) => p.onChange(v as V[])} className={cls}>
         {items}
       </ChipGroup>
     );
   return (
-    <ChipGroup aria-label={p.label} type="single" size="sm" variant="soft" animation={animation} countMax={COUNT_MAX} all={p.all} allCount={p.allCount} deselectable={Boolean(p.all)} value={p.value} onValueChange={(v, d) => (d.all || v === "" ? p.all && p.onChange(null) : p.onChange(v as V))} className={cls}>
+    <ChipGroup data-aioa-chips="" aria-label={p.label} type="single" size="sm" variant="soft" animation={animation} countMax={COUNT_MAX} all={p.all} allCount={p.allCount} deselectable={Boolean(p.all)} value={p.value} onValueChange={(v, d) => (d.all || v === "" ? p.all && p.onChange(null) : p.onChange(v as V))} className={cls}>
       {items}
     </ChipGroup>
   );

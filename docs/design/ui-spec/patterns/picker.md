@@ -22,7 +22,7 @@
   - Web: `label` (读屏名, 必填), `options: KitChoice[]` (`value` `label` `icon?` `disabled?`), `value` (可为 null: 数据没到时一项都不亮), `onChange(v)` (点已选中的不回调), `fill?` (平分整行), `className?`。底层 HX-UI ToggleGroup (outline, sm), 观感照安卓在 `index.css` 的 `data-aioa-seg` (底板字色 8%, 选中项主色容器色 + 中粗字, 项间不描边)。
   - 安卓: `KitSegment(items, selected, label, onPick, modifier, fill = false)`, 琉璃分段 (panel.css .liuli-seg), 原 `LiuliSeg` 已删。
 - `KitChips`
-  - Web: `label`, `options` (多一个 `count?`), 单选 `value: V | null` + `onChange(v | null)`, 给 `all` (true 或文字) 才出现 "全部", 再点已选的回到 "全部"; 多选 `multiple` + `value: V[]`。底层 HX-UI ChipGroup (soft, sm, 计数 99+)。
+  - Web: `label`, `options` (多一个 `count?`), 单选 `value: V | null` + `onChange(v | null)`, 给 `all` (true 或文字) 才出现 "全部", 再点已选的回到 "全部"; 多选 `multiple` + `value: V[]`。底层 HX-UI ChipGroup (soft, sm, 计数 99+), 观感照安卓 `Chip` 在 `index.css` 的 `data-aioa-chips`: 选中是文字色实底 (深色白底黑字, 浅色黑底白字) + 中粗字, 不描边; 未选常规字重, 悬停只是淡底 (#572)。
   - 安卓: `KitChips(items, isOn, label, onPick, modifier, all = null, allOn = 一个都没选, onAll, count, icon, wrap = false)`, 横向滚动, `wrap = true` 换行 (表单里的单选, 如待办的分区与提醒, home 库选择, 选项要一眼看全); 单选 / 多选由 `isOn` 与 `onPick` 决定。不要放进另一个横向滚动的 Row 里。
 - `KitPeoplePicker`
   - Web: `open` `onOpenChange` `title` `people: Person[]` `scope` `exclude?` `initialPicked?` `roles?` `onDone(ids, role)`; 能选的人用 `ui/people/use-people.ts` 的 `usePeople()`。
@@ -31,7 +31,7 @@
 ## 对标
 
 - 分段: iOS / 微信 / Telegram 设置里的 segmented control, 选中项实底, 不画勾。
-- 筛选标签: Telegram 文件夹条, 飞书消息筛选, Slack 搜索过滤: 一排胶囊, 第一个是 "全部", 数字跟在字后面。
+- 筛选标签: Telegram 文件夹条, 飞书消息筛选, Slack 搜索过滤: 一排胶囊, 第一个是 "全部", 数字跟在字后面; 选中实底 (主色或反色), 悬停只淡一档底色, 两者一眼分开。
 - 找人: 微信 / 飞书 "添加成员": 顶部搜索, 一行一人 (头像, 名字, 用户名), 右侧勾选, 底部 "添加 n 人"。
 - 只露关键信息: 选项文字一到四个字, 说明放到点开后; 不给每个选项配图标, 除非图标就是含义。
 
