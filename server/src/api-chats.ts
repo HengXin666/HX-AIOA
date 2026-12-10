@@ -1,7 +1,9 @@
 import {
   AGENT_NAME_EMPTY,
+  AGENT_NAME_TAKEN,
   agentBaseName,
   agentNameError,
+  agentNameTaken,
   defaultAgentName,
   MAX_AGENT_READS,
   MAX_AVATAR_BYTES,
@@ -45,11 +47,12 @@ import { dropAgentAlias } from "./agent-name";
 import type { SetupPlugin } from "./agent-prompt";
 import { setupFor } from "./agent-prompt";
 import { guideFor, withGuidePending } from "./agent-sync";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
+import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { authorOf, closedRoom, ownerSees, roleIn, seenRoom } from "./room-access";
 import { notePoll } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
+import { roomNames } from "./ctx/mention";
 import { syncChat, syncFavorites } from "./chat-sync";
 import { groupOf } from "./store";
 
@@ -212,8 +215,10 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const p = parseAgent(await readJson(c.req), false);
   if (typeof p === "string") return fail(400, p);
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
-  // 接入弹窗预填名称 (#586); 没给就用产品名, 本群重名加序号
-  const name = p.name ?? defaultAgentName(agentBaseName("cloud-poll", p.product), (c.core.chats.chat(channel)?.agents ?? []).map((a) => a.name));
+  // 接入弹窗预填名称 (#586); 与群里所有 Agent (含别人接入的令牌) 重名回 AGENT_NAME_TAKEN, 没给就用产品名并避开重名
+  const room = roomNames(c.core, channel);
+  if (p.name !== undefined && agentNameTaken(p.name, room)) return fail(409, AGENT_NAME_TAKEN, CODE_CONFLICT);
+  const name = p.name ?? defaultAgentName(agentBaseName("cloud-poll", p.product), room);
   const { agent, key } = await createAgent(c.core, channel, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
   return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
 }

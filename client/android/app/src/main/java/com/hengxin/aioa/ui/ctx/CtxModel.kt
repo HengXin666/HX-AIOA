@@ -83,11 +83,10 @@ fun mentionLabel(m: CtxMention?): String {
     return if (v.mode == CtxMentionMode.LIST) "${mentionModeLabel(v.mode)} ${v.users.orEmpty().size} 人" else mentionModeLabel(v.mode)
 }
 
-/** @ 候选: 服务端说我能触发的, 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名; 用户触发的云 Agent 归云 Agent 组 (#534), 备注只写谁颁发。 */
+/** @ 候选: 服务端说我能触发的, 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名; 按种类分组 (#534), 认不出的进 Agent 组 (#586), 备注只写谁颁发。 */
 fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
     bots.filter { it.canMention }.map {
-        val kind = if (it.kind?.family == com.hengxin.aioa.proto.AgentFamily.CLOUD) com.hengxin.aioa.proto.MentionKind.Cloud else com.hengxin.aioa.proto.MentionKind.Local
-        MentionTarget(it.id, it.name, com.hengxin.aioa.proto.AgentKinds.issuedBy(it.issuer.name), kind, sid = it.id)
+        MentionTarget(it.id, it.name, com.hengxin.aioa.proto.AgentKinds.issuedBy(it.issuer.name), com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id)
     }
 
 /** 群顶的一行, 列全部, 不只我能 @ 的 (同 Web bot-presence.ts)。 */

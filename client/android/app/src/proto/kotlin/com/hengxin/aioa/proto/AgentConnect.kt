@@ -6,6 +6,7 @@ object AgentConnect {
     const val NAME_LABEL = "名称"
     const val NAME_EMPTY = "名称不能为空"
     const val NAME_LONG = "名称最多 $NAME_MAX 字"
+    const val NAME_TAKEN = "群里已有同名的 Agent"
     const val ADVANCED = "高级设置"
     const val MAKE = "生成一句话"
     const val TTL_FOLLOW = "default"
@@ -25,12 +26,18 @@ object AgentConnect {
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
 
-    /** 名称校验: 去首尾空白后非空, 按字形不超过 NAME_MAX; 通过返回空串。 */
-    fun nameError(name: String): String {
+    /** 重名比较的键 (同协议 agentNameKey): 去首尾空白, 不分大小写。 */
+    fun nameKey(name: String): String = name.trim().lowercase()
+
+    fun nameTaken(name: String, taken: Collection<String>): Boolean = nameKey(name).let { k -> taken.any { nameKey(it) == k } }
+
+    /** 名称校验: 去首尾空白后非空, 按字形不超过 NAME_MAX, 不与 taken (群里已有的 Agent) 重名; 通过返回空串。 */
+    fun nameError(name: String, taken: Collection<String> = emptyList()): String {
         val n = name.trim()
         return when {
             n.isEmpty() -> NAME_EMPTY
             n.codePointCount(0, n.length) > NAME_MAX -> NAME_LONG
+            nameTaken(n, taken) -> NAME_TAKEN
             else -> ""
         }
     }
@@ -39,16 +46,18 @@ object AgentConnect {
     fun baseName(k: AgentKind, product: AgentProduct?): String =
         product?.takeIf { it.wire != OTHER && it in k.family.products }?.title ?: k.family.label
 
-    /** 没被占用的默认名: 底名, 重名时加序号 (Hark 2); 比较忽略首尾空白。 */
+    /** 没被占用的默认名: 底名, 重名时加序号 (Hark 2); 按 nameKey 比较。 */
     fun defaultName(base: String, taken: Collection<String>): String {
-        val used = taken.map { it.trim() }.toSet()
-        if (base !in used) return base
-        return generateSequence(2) { it + 1 }.map { "$base $it" }.first { it !in used }
+        if (!nameTaken(base, taken)) return base
+        return generateSequence(2) { it + 1 }.map { "$base $it" }.first { !nameTaken(it, taken) }
     }
 
-    /** 默认名要避开的: 群里在读的令牌名, 本群定时巡群的 Agent, 我没过期的令牌 (名字, 到期时间)。 */
+    /** 群里所有 Agent 的名字 (含别人接入的, 同协议 roomAgentNames): 在读的令牌名与本群定时巡群的 Agent。 */
+    fun roomNames(botLabels: List<String>, agents: List<String>): List<String> = botLabels + agents
+
+    /** 默认名要避开的: 群里所有 Agent, 再加我没过期的令牌 (名字, 到期时间)。 */
     fun taken(botLabels: List<String>, agents: List<String>, grants: List<Pair<String, Long>>, now: Long): List<String> =
-        botLabels + agents + grants.filter { it.second > now }.map { it.first }
+        roomNames(botLabels, agents) + grants.filter { it.second > now }.map { it.first }
 
     /** 高级设置取值: 没动过的取默认, 不认识的值丢掉, 多选至少留一项。 */
     fun values(k: AgentKind, v: Map<String, List<String>> = emptyMap()): Map<String, List<String>> = options(k).associate { o ->

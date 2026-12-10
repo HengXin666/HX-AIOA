@@ -18,10 +18,10 @@ function OptionPick({ o, value, disabled, onChange }: { o: ConnectOption; value:
   );
 }
 
-/** 接入弹窗的名称与默认收起的高级设置 (#586): 项目照协议 CONNECT_OPTIONS 画, 与安卓 ConnectSettings 同一张表。 */
-export function ConnectSettings({ kind, name, values, disabled, onName, onValues }: { kind: AgentKind; name: string; values: ConnectValues; disabled: boolean; onName: (v: string) => void; onValues: (v: ConnectValues) => void }) {
+/** 接入弹窗的名称与默认收起的高级设置 (#586): 名称与群里已有的 Agent (taken) 重名时就地提示; 项目照协议 CONNECT_OPTIONS 画, 与安卓 ConnectSettings 同一张表。 */
+export function ConnectSettings({ kind, name, taken, values, disabled, onName, onValues }: { kind: AgentKind; name: string; taken: readonly string[]; values: ConnectValues; disabled: boolean; onName: (v: string) => void; onValues: (v: ConnectValues) => void }) {
   const all = connectValues(kind, values);
-  const error = agentNameError(name);
+  const error = agentNameError(name, taken);
   return (
     <div className="flex flex-col gap-3" data-connect-settings="">
       <Field label={NAME_LABEL} error={error || undefined}>

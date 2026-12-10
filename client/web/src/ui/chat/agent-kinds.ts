@@ -8,9 +8,6 @@ export const BOTS_TITLE = "读这个群的 Agent";
 /** 会话输入卡 + 菜单与群成员 + 里的同一项 (#534 #565)。 */
 export const CONNECT_AGENT = "接入 Agent";
 export const BOTS_EMPTY = "还没有, 在输入框左边的 + 里接入";
-// 群管理的外接读取开关: 管的是拿外接令牌的两种 (本地 Agent, 云 Agent · 用户触发), 不只本地 (#586)
-export const CTX_TOGGLE = "允许 Agent 读取";
-export const CTX_TOGGLE_SUB = `关掉后${LOCAL_AGENT}与用户触发的${CLOUD_AGENT}都看不到也发不了这个群; 定时巡群不受影响`;
 
 /** 外接机器人是哪种: 本地 Agent / 云 Agent (用户触发的也拿外接令牌)。 */
 export const botLabel = (b: Pick<CtxChatBot, "kind">): string => agentFamilyLabel(b.kind);

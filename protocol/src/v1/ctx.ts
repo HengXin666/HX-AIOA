@@ -249,13 +249,13 @@ export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
   codebuddy: "CodeBuddy Code",
   qoder: "Qoder CLI",
   trae: "TRAE Agent",
-  other: "其他 Agent",
+  other: "其他本地 Agent",
 };
 // 有专用写法的产品各用一份提示词, 其余走通用的 ctx-grant (正文里带上产品名)
 const CTX_GENERIC_PROMPT: PromptId = "ctx-grant";
 const CTX_OWN_PROMPT = { claude: "ctx-connect-claude", codex: "ctx-connect-codex", dsh: "ctx-connect-dsh", omp: "ctx-connect-omp" } as const satisfies Partial<Record<CtxProduct, PromptId>>;
 export const CTX_PRODUCT_PROMPT = Object.fromEntries(CTX_PRODUCTS.map((p) => [p, (CTX_OWN_PROMPT as Partial<Record<CtxProduct, PromptId>>)[p] ?? CTX_GENERIC_PROMPT])) as Record<CtxProduct, PromptId>;
-/** 通用指引里写的产品名; 兜底的 "其他 Agent" 不写。 */
+/** 通用指引里写的产品名; 兜底的 "其他本地 Agent" 不写。 */
 export const ctxProductName = (p: CtxProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CTX_PRODUCT_TITLE[p]);
 // 云 Agent 是哪个产品 (#571): 主人在接入窗口里点选, 网页指引写上产品名; 有云端电脑, 能照网页指引装命令行的云端助理都单列, other 只兜底
 export const CLOUD_PRODUCTS = ["hark", "manus", "chatgpt", "claude", "gemini", "devin", "genspark", "coze", "openclaw", "kimi", "minimax", "grok", "muse", "perplexity", "hermes", "other"] as const;

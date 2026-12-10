@@ -33,6 +33,15 @@ class AgentConnectTest {
     }
 
     @Test
+    fun 群里重名_去首尾空白不分大小写() {
+        val room = AgentConnect.roomNames(listOf("Hark"), listOf("早报"))
+        assertEquals(AgentConnect.NAME_TAKEN, AgentConnect.nameError(" hark ", room))
+        assertEquals(AgentConnect.NAME_TAKEN, AgentConnect.nameError("早报", room))
+        assertEquals("", AgentConnect.nameError("Hark 2", room))
+        assertEquals("HARK 2", AgentConnect.defaultName("HARK", room))
+    }
+
+    @Test
     fun 高级设置的默认值_摘要与请求() {
         assertEquals(listOf("perms", "mention", "ttl"), AgentConnect.options(AgentKind.LOCAL).map { it.id })
         assertEquals(listOf("mode"), AgentConnect.options(AgentKind.CLOUD_POLL).map { it.id })
@@ -63,6 +72,8 @@ class AgentConnectTest {
         val ts = protocol("agent-connect.ts")
         assertTrue("AGENT_NAME_MAX = ${AgentConnect.NAME_MAX};" in ts)
         assertTrue("AGENT_NAME_EMPTY = \"${AgentConnect.NAME_EMPTY}\"" in ts)
+        assertTrue("AGENT_NAME_TAKEN = \"${AgentConnect.NAME_TAKEN}\"" in ts)
+        assertTrue("agentNameKey = (name: string): string => name.trim().toLowerCase()" in ts, "重名规则与协议不一致")
         assertTrue("CONNECT_ADVANCED = \"${AgentConnect.ADVANCED}\"" in ts)
         assertTrue("TTL_FOLLOW = \"${AgentConnect.TTL_FOLLOW}\"" in ts)
         fun rec(m: Map<String, String>) = m.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" }
@@ -74,5 +85,46 @@ class AgentConnectTest {
         assertTrue("AGENT_UNKNOWN_LABEL = \"${AgentKinds.UNKNOWN}\"" in protocol("agent-kinds.ts"))
         assertTrue("AGENT_SOURCE_TYPE = \"${AgentKinds.SOURCE_AGENT}\"" in protocol("agent-kinds.ts"))
         assertTrue("CTX_SOURCE_TYPE = \"${AgentKinds.SOURCE_CTX}\"" in protocol("ctx.ts"))
+    }
+
+    @Test
+    fun 单独展示的产品照协议_其余归其他_分类不变() {
+        val ts = protocol("agent-kinds.ts")
+        fun q(l: List<AgentProduct>) = l.joinToString(", ") { "\"${it.wire}\"" }
+        assertTrue("  local: [${q(AgentFamily.LOCAL.featured)}]," in ts, "FEATURED_PRODUCTS.local 与协议不一致")
+        assertTrue("  cloud: [${q(AgentFamily.CLOUD.featured)}]," in ts, "FEATURED_PRODUCTS.cloud 与协议不一致")
+        assertEquals(AgentFamily.CLOUD.featured + CloudProduct.OTHER, AgentFamily.CLOUD.picks)
+        assertEquals(AgentFamily.LOCAL.featured + CtxProduct.OTHER, AgentFamily.LOCAL.picks)
+        assertEquals(CloudProduct.OTHER, AgentFamily.CLOUD.shown("manus"))
+        assertEquals(CloudProduct.HARK, AgentFamily.CLOUD.shown("hark"))
+        assertEquals(CtxProduct.OTHER, AgentFamily.LOCAL.shown(null))
+        assertEquals(AgentKind.CLOUD_USER, AgentKinds.tokenKindOf(null, "manus"), "没单独展示的产品仍按清单分云与本地")
+        assertEquals(AgentKind.LOCAL, AgentKinds.tokenKindOf(null, "kiro"))
+    }
+
+    @Test
+    fun 选项的取值_默认与各种类可用项照协议() {
+        val ts = protocol("agent-connect.ts")
+        val named = mapOf("mention" to "MENTION_OPTION", "ttl" to "TTL_OPTION", "mode" to "MODE_OPTION")
+        AgentKind.entries.forEach { k ->
+            val key = if ('-' in k.wire) "\"${k.wire}\"" else k.wire
+            val row = AgentConnect.options(k).joinToString(", ") { named[it.id] ?: "permsOption(\"${k.wire}\")" }
+            assertTrue("  $key: [$row]," in ts, "CONNECT_OPTIONS.${k.wire} 与协议不一致")
+            AgentConnect.options(k).firstOrNull { it.id == "perms" }?.let { p ->
+                assertEquals(k.perms, p.choices.map { it.first })
+                assertEquals(k.perms, p.initial)
+            }
+        }
+        assertTrue("choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: [...AGENT_KINDS[k].perms]" in ts, "权限选项与协议不一致")
+        fun quoted(l: List<String>) = l.joinToString(", ") { "\"$it\"" }
+        val opt = AgentKind.entries.flatMap { AgentConnect.options(it) }.associateBy { it.id }
+        val mention = opt.getValue("mention")
+        assertTrue("choices: ([${quoted(mention.choices.map { it.first })}] as const).map((m) => ({ value: m, label: CTX_MENTION_LABEL[m] })), initial: [${quoted(mention.initial)}]" in ts, "谁能 @ 与协议不一致")
+        val mode = opt.getValue("mode")
+        assertTrue("choices: ([${quoted(mode.choices.map { it.first })}] as const).map((m) => ({ value: m, label: AGENT_MODE_LABEL[m] })), initial: [${quoted(mode.initial)}]" in ts, "接法与协议不一致")
+        val ttl = opt.getValue("ttl")
+        assertTrue("choices: [{ value: TTL_FOLLOW, label: \"${ttl.choices.first().second}\" }, ...TTL_DAYS.map((d) => ({ value: String(d), label: `\${d} 天` }))], initial: [TTL_FOLLOW]" in ts, "有效期与协议不一致")
+        assertEquals(listOf(AgentConnect.TTL_FOLLOW), ttl.initial)
+        assertTrue(ttl.choices.drop(1).all { (v, l) -> l == "$v 天" })
     }
 }

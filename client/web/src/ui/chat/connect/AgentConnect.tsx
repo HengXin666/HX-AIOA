@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, agentBaseName, agentNameError, connectPollBody, connectTaken, connectTokenBody, defaultAgentName, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, AGENT_NAME_TAKEN, agentBaseName, agentNameError, agentNameTaken, connectPollBody, connectTaken, roomAgentNames, connectTokenBody, defaultAgentName, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -61,6 +61,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [busy, setBusy] = useState<Slot | null>(null);
   const [err, setErr] = useState("");
   const [joined, setJoined] = useState("");
+  // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
+  const [issued, setIssued] = useState<string[]>([]);
+  const [rejected, setRejected] = useState<string[]>([]);
   const bots = useChatBots(channel);
   const grants = useCtxGrants();
   const kind = kindOf(family, canPoll ? mode : "user");
@@ -69,6 +72,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const cred = slot ? creds[slot] : undefined;
   const taken = connectTaken({ bots, agents: chats.meta(channel)?.agents, grants: grants ?? [] });
   const name = slot ? (names[slot] ?? defaultAgentName(agentBaseName(kind, product ?? undefined), taken)) : "";
+  const inRoom = [...roomAgentNames({ bots, agents: chats.meta(channel)?.agents }).filter((n) => !agentNameTaken(n, issued)), ...rejected];
   const opts = values[kind] ?? {};
   const live = useRef({ creds, slot, pending: new Set<Slot>() });
   live.current.creds = creds;
@@ -83,8 +87,16 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
     setNames((m) => ({ ...m, [s]: name.trim() }));
     issue(channel, s, { name, task, values: opts }).then(
-      (c) => (live.current.slot === s ? setCreds((m) => ({ ...m, [s]: c })) : void drop(channel, c).catch(() => undefined)),
-      (e: unknown) => live.current.slot === s && setErr(e instanceof Error ? e.message : String(e)),
+      (c) => {
+        setIssued((l) => [...l, name.trim()]);
+        if (live.current.slot === s) setCreds((m) => ({ ...m, [s]: c }));
+        else void drop(channel, c).catch(() => undefined);
+      },
+      (e: unknown) => {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg === AGENT_NAME_TAKEN) setRejected((l) => [...l, name.trim()]);
+        else if (live.current.slot === s) setErr(msg);
+      },
     ).finally(() => {
       pending.delete(s);
       setBusy((b) => (b === s ? null : b));
@@ -126,7 +138,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     apply();
   };
   const locked = !!cred?.copied || busy === slot;
-  const ready = !!slot && !agentNameError(name) && (kind !== "cloud-poll" || !!task.trim());
+  const ready = !!slot && !agentNameError(name, inRoom) && (kind !== "cloud-poll" || !!task.trim());
 
   const line = (
     <>
@@ -163,7 +175,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
 
   const form = slot && (
     <>
-      <ConnectSettings kind={kind} name={name} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
+      <ConnectSettings kind={kind} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {kind === "cloud-poll" && (
         <Field label={POLL_TASK}>
           <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={POLL_HINT} data-connect-task="" />

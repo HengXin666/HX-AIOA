@@ -38,7 +38,7 @@ import com.hengxin.aioa.proto.AgentProduct
 import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.CloudProduct
 import com.hengxin.aioa.proto.CtxProduct
-import com.hengxin.aioa.proto.products
+import com.hengxin.aioa.proto.picks
 
 // 接入 Agent 页的画法 (#534 #571 #572 #586): App 的 AgentConnectPage 管状态与颁发, 这里只按 ConnectView 排版; :ui 的截图测试也编这个文件, 截的就是真页面
 // 同 Web connect-model: 两个 tab 都先点用的是哪个产品, 再给名称与默认收起的高级设置 (表在 proto/AgentConnect); 只有定时巡群写每轮任务; 都点 生成一句话 才颁发
@@ -56,7 +56,7 @@ private val BRAND_OF: Map<AgentProduct, AgentBrand> = mapOf(CtxProduct.DSH to Ag
 /** tag 上的品牌图标; 兜底的 其他 没有 (画终端图标)。 */
 fun productBrand(p: AgentProduct): AgentBrand? = BRAND_OF[p] ?: AgentBrand.entries.firstOrNull { it.name.equals(p.wire, ignoreCase = true) }
 
-/** 页面此刻的样子: product 是当前 tab 点的产品, name 与 values 是名称与高级设置, line 是生成好的那句话, busy 是正在生成, joined 非空时是 "<名字> 已接入"。 */
+/** 页面此刻的样子: product 是当前 tab 点的产品, name 与 values 是名称与高级设置, taken 是群里已有的 Agent 名 (重名就地提示), line 是生成好的那句话, busy 是正在生成, joined 非空时是 "<名字> 已接入"。 */
 data class ConnectView(
     val family: AgentFamily = AgentFamily.CLOUD,
     val mode: CloudMode = CloudMode.USER,
@@ -65,6 +65,7 @@ data class ConnectView(
     val task: String = "",
     val name: String = "",
     val values: Map<String, List<String>> = emptyMap(),
+    val taken: List<String> = emptyList(),
     // 高级设置一开始展开 (截图用), App 里默认收起
     val advanced: Boolean = false,
     val line: String? = null,
@@ -75,14 +76,14 @@ data class ConnectView(
 ) {
     val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
     val locked: Boolean get() = copied || busy
-    val ready: Boolean get() = product != null && AgentConnect.nameError(name).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank())
+    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank())
 }
 
 /** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): 项目照 AgentConnect.options 画。 */
 @Composable
-fun ConnectSettings(kind: AgentKind, name: String, values: Map<String, List<String>>, enabled: Boolean, onName: (String) -> Unit, onValues: (Map<String, List<String>>) -> Unit, open: Boolean = false) {
+fun ConnectSettings(kind: AgentKind, name: String, values: Map<String, List<String>>, enabled: Boolean, onName: (String) -> Unit, onValues: (Map<String, List<String>>) -> Unit, taken: List<String> = emptyList(), open: Boolean = false) {
     val c = Aioa.colors
-    Field(name, onName, Modifier.fillMaxWidth(), label = AgentConnect.NAME_LABEL, error = AgentConnect.nameError(name), enabled = enabled)
+    Field(name, onName, Modifier.fillMaxWidth(), label = AgentConnect.NAME_LABEL, error = AgentConnect.nameError(name, taken), enabled = enabled)
     KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values), initiallyOpen = open) {
         val all = AgentConnect.values(kind, values)
         AgentConnect.options(kind).forEach { o ->
@@ -148,7 +149,7 @@ fun AgentConnectView(
                 val pick: @Composable () -> Unit = {
                     KitText(PRODUCT_PICK, color = c.textSecondary)
                     KitChips(
-                        v.family.products, { it == v.product }, { it.title }, onPick, wrap = true,
+                        v.family.picks, { it == v.product }, { it.title }, onPick, wrap = true,
                         icon = { if (productBrand(it) == null) "square-terminal" else null },
                         lead = { p -> productBrand(p)?.let { b -> @Composable { BrandAvatar(b, TAG_ICON) } } },
                     )
@@ -156,7 +157,7 @@ fun AgentConnectView(
                 val kind = v.kind
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
-                        ConnectSettings(kind, v.name, v.values, !v.locked, onName, onValues, v.advanced)
+                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced)
                         if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
                         line()
                         if (kind == AgentKind.CLOUD_USER) Text(USER_NOTE, c.textSecondary, 12)

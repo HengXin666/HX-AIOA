@@ -18,8 +18,10 @@ import {
   agentSetupUrl,
   ctxRuleProblem,
   AGENT_NAME_EMPTY,
+  AGENT_NAME_TAKEN,
   agentBaseName,
   agentNameError,
+  agentNameTaken,
   defaultAgentName,
   isFamilyProduct,
   isTokenKind,
@@ -45,7 +47,7 @@ import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { issuerSeesScope, scopeText } from "./access";
-import { CTX_MENTION_ROUTES, mentionArg, roomLabels } from "./mention";
+import { CTX_MENTION_ROUTES, mentionArg, roomNames } from "./mention";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
@@ -113,8 +115,8 @@ async function issue(c: ReqCtx): Promise<Response> {
   const kind = kindArg(b.kind, b.product);
   const now = Date.now();
   const live = c.core.ctx.store.grants(uid).filter((g) => g.expires > now).map((g) => g.name);
-  // 接入弹窗预填名称 (#586); 没给就用产品名, 与我的令牌和范围里别人的令牌重名时加序号
-  const room = scope.kind === "room" ? roomLabels(c.core, scope.channel, now) : [];
+  // 接入弹窗预填名称 (#586); 没给就用产品名, 与我的令牌和群里所有 Agent 重名时加序号; 给了的与群里重名回 AGENT_NAME_TAKEN
+  const room = scope.kind === "room" ? roomNames(c.core, scope.channel, now) : [];
   const name = b.name === undefined ? defaultAgentName(agentBaseName(kind, isFamilyProduct(AGENT_KINDS[kind].family, b.product) ? b.product : undefined), [...live, ...room]) : nameArg(b.name);
   if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
@@ -123,7 +125,8 @@ async function issue(c: ReqCtx): Promise<Response> {
   const product = productArg(kind, b.product);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
-  if (live.includes(name)) throw conflict(ERR_CTX_NAME_TAKEN);
+  if (agentNameTaken(name, room)) throw conflict(AGENT_NAME_TAKEN);
+  if (agentNameTaken(name, live)) throw conflict(ERR_CTX_NAME_TAKEN);
   const req: CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number } = { kind, name, scope, perms: b.perms, ttlMs: await ttlOf(c, kind, b.ttlDays), ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
   const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
   return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);

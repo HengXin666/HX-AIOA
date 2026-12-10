@@ -84,4 +84,21 @@ class AgentKindsTest {
         CloudProduct.entries.forEach { p -> assertTrue("  ${p.wire}: \"${p.title}\"," in protocol("ctx.ts"), "CLOUD_PRODUCT_TITLE.${p.wire} 与协议不一致") }
         assertEquals("other", CloudProduct.entries.last().wire)
     }
+
+    @Test
+    fun 群管理开关文案照协议() {
+        val ts = protocol("agent-kinds.ts")
+        assertTrue("CTX_TOGGLE = \"${AgentKinds.CTX_TOGGLE}\";" in ts, "CTX_TOGGLE 与协议不一致")
+        val sub = AgentKinds.CTX_TOGGLE_SUB.replace(AgentKinds.LOCAL, "\${AGENT_FAMILY_LABEL.local}").replace(AgentKinds.CLOUD, "\${AGENT_FAMILY_LABEL.cloud}")
+        assertTrue("CTX_TOGGLE_SUB = `$sub`;" in ts, "CTX_TOGGLE_SUB 与协议不一致")
+    }
+
+    @Test
+    fun 认不出种类的外接机器人单独一组() {
+        assertEquals(MentionKind.Local, AgentKinds.mentionKind(AgentKind.LOCAL))
+        assertEquals(MentionKind.Cloud, AgentKinds.mentionKind(AgentKind.CLOUD_USER))
+        assertEquals(MentionKind.Agent, AgentKinds.mentionKind(null))
+        val g = groups(list + C("ctx:9", "老周的助手", MentionKind.Agent), null)
+        assertEquals(listOf("", "云 Agent", "本地 Agent", "Agent", "成员"), g.map { it.label })
+    }
 }

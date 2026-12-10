@@ -119,8 +119,8 @@ data class CtxGrant(
     val expires: Long,
     val used: Long? = null,
     val client: String? = null,
-    /** 本地 Agent 或用户触发的云 Agent (#534); 服务端开库时按产品改正过 (#586)。 */
-    val kind: AgentKind = AgentKind.LOCAL,
+    /** 本地 Agent 或用户触发的云 Agent (#534), 按协议 tokenKindOf 从数据推导; 认不出是 null, 显示 Agent (#586)。 */
+    val kind: AgentKind? = null,
 ) {
     fun expired(now: Long) = expires <= now
 }
@@ -204,7 +204,8 @@ data class CtxGrantCreate(
     val filter: String? = null,
     val ttlDays: Int? = null,
     val mention: CtxMention? = null,
-    val kind: AgentKind = AgentKind.LOCAL,
+    /** 颁发的种类由接入页按用户选的 tab 给出, 没有默认 (#586)。 */
+    val kind: AgentKind,
     /** 主人点的产品 (#571): 本地 Agent 是 CtxProduct, 用户触发的云 Agent 是 CloudProduct; 网页指引按它出写法与产品名。 */
     val product: AgentProduct? = null,
 )
@@ -213,9 +214,7 @@ data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: St
 
 /**
  * 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, label 是令牌名 (不带颁发者前缀, 默认名据此避开重名, #586),
- * kind 是本地 Agent 或用户触发的云 Agent (认不出为 null, 不冒充本地), product 是主人点的产品 (头像按它画品牌), canMention 是我能不能 @ 触发它。
+ * kind 是本地 Agent 或用户触发的云 Agent (认不出为 null, 不冒充本地), product 是主人点的产品 (头像按 AgentFamily.shown 画品牌, 没单独展示的画通用图标), canMention 是我能不能 @ 触发它。
  */
-data class CtxChatBot(val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean, val kind: AgentKind?, val label: String = name, val product: String? = null) {
-    val agentProduct: AgentProduct? get() = kind?.family?.products?.firstOrNull { it.wire == product }
-}
+data class CtxChatBot(val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean, val kind: AgentKind?, val label: String = name, val product: String? = null)
 data class CtxIssuer(val id: String, val name: String)

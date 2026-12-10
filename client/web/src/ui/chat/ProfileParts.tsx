@@ -8,7 +8,7 @@ import { ctx, useChatBots } from "../../core/ctx";
 import { useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
 import { BOTS_EMPTY, BOTS_TITLE } from "./agent-kinds";
-import { productBrand } from "./connect/connect-model";
+import { shownBrand } from "./connect/connect-model";
 
 // 页头资料键的名字 (#412): 右栏标题与它同名
 export const PROFILE_GROUP = "群信息";
@@ -68,7 +68,7 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
             key={b.id}
             size="sm"
             title={b.name}
-            media={<KitAvatar face={{ kind: "agent", brand: (b.product && productBrand(b.product)) || b.name }} name={b.name} size="sm" />}
+            media={<KitAvatar face={{ kind: "agent", brand: b.product ? (shownBrand(b.kind, b.product) ?? false) : b.name }} name={b.name} size="sm" />}
             sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入`}
             badges={[{ text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined }]}
             reveal="hover"

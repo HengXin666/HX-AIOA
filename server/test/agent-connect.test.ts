@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_NAME_MAX, CTX_SOURCE_TYPE, PATH_CHAT_AGENTS, type CtxChatBots, type Project } from "@hx-aioa/protocol";
+import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CTX_SOURCE_TYPE, PATH_CHAT_AGENTS, type CtxChatBots, type Project } from "@hx-aioa/protocol";
 import { CHAT_ROUTES } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core } from "../src/core";
@@ -89,8 +89,14 @@ test("开库时按数据改正种类: #534 补成本地的 Hark 令牌变成用�
   row("g1", { kind: "local", product: "hark" });
   row("g2", { kind: "local", product: "codex" });
   row("g3", {});
+  row("g4", { kind: "cloud-user", product: "hark" });
+  row("g5", { product: "codex" });
+  row("g6", { kind: "cloud-user", product: "other" });
   const store = new CtxStore(sql);
-  assert.deepEqual(["g1", "g2", "g3"].map((id) => store.grant(id)!.kind), ["cloud-user", "local", "local"]);
+  assert.deepEqual(["g1", "g2", "g3", "g4", "g5", "g6"].map((id) => store.grant(id)!.kind), ["cloud-user", "local", "local", "cloud-user", "local", "cloud-user"]);
+  const again = sql.exec<{ body: string }>("SELECT body FROM ctx_grant ORDER BY id").toArray().map((r) => r.body);
+  new CtxStore(sql);
+  assert.deepEqual(sql.exec<{ body: string }>("SELECT body FROM ctx_grant ORDER BY id").toArray().map((r) => r.body), again, "重跑不改");
 });
 
 function pollCore() {
@@ -104,6 +110,7 @@ function pollCore() {
     pipeline: { fromInput: async () => undefined },
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [], toUser() {} },
     registry: { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }), saveSource() {}, deleteKey() {}, source: () => null, key: () => null },
+    ctx: { store: { live: () => [] } },
   } as unknown as Core;
   const create = (body: unknown) => call(core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", "c_demo"), body);
   return { create };
@@ -115,4 +122,25 @@ test("定时巡群: 名称校验同一套, 默认名按产品避开本群重名"
   assert.equal((await create({ reads: [], product: "hark", task: "看帖" })).body.agent.name, "Hark 2");
   assert.equal((await create({ reads: [], name: " 早报 ", task: "看帖" })).body.agent.name, "早报");
   for (const name of ["", " ", "字".repeat(AGENT_NAME_MAX + 1)]) assert.equal((await create({ reads: [], name })).status, 400);
+});
+
+test("同群重名 (#586): 定时巡群与外接令牌都按群里所有 Agent (含别人的) 判, 去首尾空白不分大小写, 回 AGENT_NAME_TAKEN", async () => {
+  const t = setup();
+  let n = 0;
+  Object.assign(t.core, { registry: { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }), saveSource() {}, deleteKey() {}, source: () => null, key: () => null } });
+  const poll = (body: object) => call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", G1), { reads: [], task: "看帖", ...body });
+  const taken = async (uid: string, body: object) => call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope: { kind: "room", channel: G1 }, perms: ["read"], kind: "cloud-user", ...body }).then(
+    (r) => ({ status: r.status, error: (r.body as { error?: string }).error }),
+    (e: { status: number; message: string }) => ({ status: e.status, error: e.message }),
+  );
+  assert.equal((await t.issue(A, { kind: "cloud-user", product: "hark" })).body.grant.name, "Hark");
+  assert.deepEqual(await taken(B, { name: " hark " }), { status: 409, error: AGENT_NAME_TAKEN }, "别人的令牌同名也拦");
+  const dup = await poll({ name: "HARK" });
+  assert.equal(dup.status, 409, "定时巡群与群里的令牌同名");
+  assert.equal((dup.body as { error: string }).error, AGENT_NAME_TAKEN);
+  assert.equal((await poll({ product: "hark" })).body.agent.name, "Hark 2", "没给名字时避开群里的令牌名");
+  assert.equal((await poll({ name: "早报" })).status, 200);
+  assert.equal((await poll({ name: " 早报" })).status, 409, "定时巡群之间同名");
+  assert.deepEqual(await taken(B, { name: "早报" }), { status: 409, error: AGENT_NAME_TAKEN }, "令牌与本群定时巡群同名");
+  assert.equal((await taken(B, { name: "早报 2" })).status, 200);
 });

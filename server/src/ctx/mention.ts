@@ -9,6 +9,7 @@ import {
   ctxMention,
   ctxMentionAllows,
   ctxSourceId,
+  roomAgentNames,
   type CtxChatBot,
   type CtxChatBots,
   type CtxGrant,
@@ -62,8 +63,9 @@ function readerOf(c: ReqCtx, channel: string): string {
 }
 
 const roomGrants = (core: Core, channel: string, now: number) => core.ctx.store.live(now).filter((g) => core.users.get(g.uid) && ctxSees(core, g, channel));
-/** 这个群里在读的令牌名 (不带颁发者前缀), 接入时默认名据此避开重名 (#586)。 */
-export const roomLabels = (core: Core, channel: string, now = Date.now()): string[] => roomGrants(core, channel, now).map((g) => g.name);
+/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名 (不带颁发者前缀) 与本群定时巡群的 Agent; 接入时据此判重名, 默认名据此避开 (#586)。 */
+export const roomNames = (core: Core, channel: string, now = Date.now()): string[] =>
+  roomAgentNames({ bots: roomGrants(core, channel, now).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents });
 
 async function chatBots(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");

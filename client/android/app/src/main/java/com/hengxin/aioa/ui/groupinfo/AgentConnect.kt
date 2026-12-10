@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -76,15 +77,19 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var joined by remember { mutableStateOf("") }
+    // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
+    val issued = remember { mutableStateListOf<String>() }
+    val rejected = remember { mutableStateListOf<String>() }
     val bots by produceState<List<CtxChatBot>>(emptyList(), group) { value = api.bots(group).getOrNull().orEmpty() }
     LaunchedEffect(Unit) { CtxGrants.ensure(context.applicationContext) }
-    val kind = ConnectView(family, mode, canPoll).kind
+    val kind = ConnectView(family = family, mode = mode, canPoll = canPoll).kind
     val product = picked[family]
     val slot = slotOf(kind, product)
     val current by rememberUpdatedState(slot)
     val cred = slot?.let { creds[it] }
     val taken = AgentConnect.taken(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name }, CtxGrants.mine.orEmpty().map { it.name to it.expires }, System.currentTimeMillis())
     val name = slot?.let { names[it] ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), taken) }.orEmpty()
+    val roomNames = AgentConnect.roomNames(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name }).filterNot { AgentConnect.nameTaken(it, issued) } + rejected
     val opts = values[kind].orEmpty()
     val drop = { d: Cred -> model.viewModelScope.launch { if (kindOf(d.slot).token) api.revoke(d.ref) else model.groups.directory.removeAgent(group, d.ref) } }
     // 颁发放在 viewModelScope: 换格不取消正在发的请求, 回来时已不在这一格就收回
@@ -96,7 +101,9 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             names[s] = name.trim()
             val ask = Ask(name, task, opts)
             model.viewModelScope.launch {
-                issue(model, api, group, s, ask).onSuccess { if (current == s) creds[s] = it else drop(it) }.onFailure { if (current == s) err = it.message }
+                issue(model, api, group, s, ask).onSuccess { issued += ask.name.trim(); if (current == s) creds[s] = it else drop(it) }.onFailure {
+                    if (it.message == AgentConnect.NAME_TAKEN) rejected += ask.name.trim() else if (current == s) err = it.message
+                }
                 pending.remove(s)
                 if (busy == s) busy = null
             }
@@ -116,7 +123,10 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         if (creds.values.any { it.ref == f.ref }) joined = f.name
     }
     AgentConnectView(
-        ConnectView(family, mode, canPoll, product, task, name, opts, cred?.line, slot != null && busy == slot, cred?.copied == true, err, joined),
+        ConnectView(
+            family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames,
+            line = cred?.line, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined,
+        ),
         onFamily = { family = it },
         onMode = { mode = it },
         onPick = { picked[family] = it },

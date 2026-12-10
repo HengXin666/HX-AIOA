@@ -1,7 +1,7 @@
 package com.hengxin.aioa.proto
 
-/** 群里 @ 候选的种类; 分组顺序即声明顺序。 */
-enum class MentionKind { All, Cloud, Local, Member }
+/** 群里 @ 候选的种类; 分组顺序即声明顺序。Agent: 认不出种类的外接机器人, 单独一组, 不冒充本地 (#586)。 */
+enum class MentionKind { All, Cloud, Local, Agent, Member }
 
 // 三种 Agent (#534), 照 protocol/src/v1/agent-kinds.ts 的 AGENT_KINDS 一张表移植; 改说法或加种类只动这里, 单测逐字核对协议
 enum class AgentFamily(val wire: String, val label: String, val line: String) {
@@ -70,7 +70,7 @@ enum class CtxProduct(override val wire: String, override val title: String) : A
     CODEBUDDY("codebuddy", "CodeBuddy Code"),
     QODER("qoder", "Qoder CLI"),
     TRAE("trae", "TRAE Agent"),
-    OTHER("other", "其他 Agent");
+    OTHER("other", "其他本地 Agent");
 
     companion object {
         val DEFAULT = OTHER
@@ -97,8 +97,19 @@ enum class CloudProduct(override val wire: String, override val title: String) :
     OTHER("other", "其他云 Agent"),
 }
 
-/** 这一类 Agent 可点的产品 (协议 FAMILY_PRODUCTS)。 */
+/** 这一类 Agent 的全部产品 (协议 FAMILY_PRODUCTS): 分类推导与旧记录靠它, 不删 id。 */
 val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) CtxProduct.entries else CloudProduct.entries
+
+/** 接入弹窗单独展示的产品 (协议 FEATURED_PRODUCTS, #589), 单测逐字核对协议。 */
+val AgentFamily.featured: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) FEATURED_LOCAL else FEATURED_CLOUD
+private val FEATURED_LOCAL = listOf(CtxProduct.CLAUDE, CtxProduct.CODEX, CtxProduct.ANTIGRAVITY, CtxProduct.OPENCODE, CtxProduct.PI, CtxProduct.DSH, CtxProduct.OMP)
+private val FEATURED_CLOUD = listOf(CloudProduct.HARK, CloudProduct.GROK, CloudProduct.MUSE)
+
+/** 弹窗里这一边的 tag (同协议 pickProducts): 单独展示的产品, 最后是兜底的 其他。 */
+val AgentFamily.picks: List<AgentProduct> get() = featured + products.last()
+
+/** 显示用的产品 (同协议 shownProduct): 单独展示的原样, 其余 (含旧记录) 显示为 其他; 认不出种类的不画品牌。 */
+fun AgentFamily.shown(wire: String?): AgentProduct = featured.firstOrNull { it.wire == wire } ?: products.last()
 
 /**
  * 两种叫法 (#399 #534, 与 Web ui/chat/agent-kinds.ts 同词): 本地 Agent 是成员电脑上的 Codex, Claude Code 等; 云 Agent 是云端的个人助理,
@@ -114,8 +125,8 @@ object AgentKinds {
     // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段, 同 Web BOTS_TITLE / BOTS_EMPTY
     const val BOTS_TITLE = "读这个群的 Agent"
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
-    // 群管理的外接读取开关, 同 Web CTX_TOGGLE: 管的是拿外接令牌的两种, 不只本地 (#586)
-    const val CTX_TOGGLE = "允许 Agent 读取"
+    // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
+    const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
     const val CTX_TOGGLE_SUB = "关掉后${LOCAL}与用户触发的${CLOUD}都看不到也发不了这个群; 定时巡群不受影响"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
@@ -123,7 +134,15 @@ object AgentKinds {
         MentionKind.All -> ""
         MentionKind.Cloud -> CLOUD
         MentionKind.Local -> LOCAL
+        MentionKind.Agent -> UNKNOWN
         MentionKind.Member -> MEMBERS
+    }
+
+    /** 外接机器人在 @ 选择里的组: 按种类分云 Agent / 本地 Agent, 认不出的进 Agent 组。 */
+    fun mentionKind(kind: AgentKind?): MentionKind = when (kind?.family) {
+        AgentFamily.CLOUD -> MentionKind.Cloud
+        AgentFamily.LOCAL -> MentionKind.Local
+        null -> MentionKind.Agent
     }
 
     /** 本地 Agent 那一行的备注: 组头已写种类, 只写谁颁发。 */

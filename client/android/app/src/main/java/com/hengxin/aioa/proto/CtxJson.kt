@@ -49,11 +49,11 @@ object CtxJson {
             expires = o.optLong("expires"),
             used = o.long("used"),
             client = o.str("client"),
-            kind = tokenKind(o) ?: AgentKind.LOCAL,
+            kind = tokenKind(o),
         )
     }
 
-    // 外接令牌的种类按协议 tokenKindOf 从数据推导 (#586); 令牌列表里服务端一定给, 读不出的只剩 #534 前的本机令牌
+    // 外接令牌的种类按协议 tokenKindOf 从数据推导 (#586); 认不出是 null, 显示 Agent
     private fun tokenKind(o: JSONObject): AgentKind? = AgentKinds.tokenKindOf(o.str(K_KIND), o.str(K_PRODUCT))
 
     fun grants(body: JSONObject?): List<CtxGrant> = objects(body?.optJSONArray("grants")).mapNotNull(::grant)

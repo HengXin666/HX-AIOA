@@ -1,4 +1,4 @@
-import { DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
+import { CTX_TOGGLE, CTX_TOGGLE_SUB, DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
@@ -13,7 +13,6 @@ import { chats, titleOf } from "../../../core/chats";
 import { projectKeyOf, useProjects } from "../../../core/projects";
 import { UNSORTED_PROJECT } from "../../../core/projects-const";
 import { KitBlock, KitRow, KitRowGroup, KitConfirm, KitInlineEdit } from "../../kit";
-import { CTX_TOGGLE, CTX_TOGGLE_SUB } from "../agent-kinds";
 import { canEditProfile, settingItems, settingsTitle, type DangerItem, type InfoWho, type SettingItem } from "./model";
 
 // 群信息页的子页 (#412): 群资料, 群管理, 邀请成员, 以及页底的危险操作; 权限只看 model.ts 的可见性函数

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiReply
+import com.hengxin.aioa.proto.AgentConnect
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.CtxChatBot
@@ -33,7 +34,8 @@ class CtxApi(private val context: Context) {
 
     private fun <T> ApiReply.toResult(conflict: String? = null, read: (org.json.JSONObject) -> T): Result<T> = when {
         error == null -> runCatching { read(body ?: org.json.JSONObject()) }
-        code == HTTP_CONFLICT && conflict != null -> Result.failure(IllegalStateException(conflict))
+        // 群里重名 (#586) 照服务端原话, 接入页据此在名称框下提示
+        code == HTTP_CONFLICT && conflict != null && error != AgentConnect.NAME_TAKEN -> Result.failure(IllegalStateException(conflict))
         else -> Result.failure(IllegalStateException(error))
     }
 

@@ -9,25 +9,36 @@ export const AGENT_NAME_EMPTY = "名称不能为空";
 export const AGENT_NAME_LONG = `名称最多 ${AGENT_NAME_MAX} 字`;
 export const AGENT_NAME_TAKEN = "群里已有同名的 Agent";
 
-/** 名称校验: 去掉首尾空白后非空, 按字形不超过 AGENT_NAME_MAX; 通过返回空串。 */
-export function agentNameError(name: string): string {
+/** 重名比较的键: 去首尾空白, 不分大小写; 两端与服务端都按它判重名。 */
+export const agentNameKey = (name: string): string => name.trim().toLowerCase();
+export function agentNameTaken(name: string, taken: Iterable<string>): boolean {
+  const k = agentNameKey(name);
+  for (const t of taken) if (agentNameKey(t) === k) return true;
+  return false;
+}
+
+/** 名称校验: 去掉首尾空白后非空, 按字形不超过 AGENT_NAME_MAX, 不与 taken (群里已有的 Agent) 重名; 通过返回空串。 */
+export function agentNameError(name: string, taken: Iterable<string> = []): string {
   const n = name.trim();
   if (!n) return AGENT_NAME_EMPTY;
-  return [...n].length > AGENT_NAME_MAX ? AGENT_NAME_LONG : "";
+  if ([...n].length > AGENT_NAME_MAX) return AGENT_NAME_LONG;
+  return agentNameTaken(n, taken) ? AGENT_NAME_TAKEN : "";
 }
 
 export type ConnectTakenInput = { bots?: readonly { label: string }[]; agents?: readonly { name: string }[]; grants?: readonly { name: string; expires: number }[] };
-/** 默认名要避开的名字: 群里在读的令牌名, 本群定时巡群的 Agent, 我还没过期的令牌 (服务端按它判重名)。 */
-export const connectTaken = ({ bots = [], agents = [], grants = [] }: ConnectTakenInput, now = Date.now()): string[] => [...bots.map((b) => b.label), ...agents.map((a) => a.name), ...grants.filter((g) => g.expires > now).map((g) => g.name)];
+/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名与本群定时巡群的 Agent; 同名时服务端回 AGENT_NAME_TAKEN。 */
+export const roomAgentNames = ({ bots = [], agents = [] }: ConnectTakenInput): string[] => [...bots.map((b) => b.label), ...agents.map((a) => a.name)];
+/** 默认名要避开的名字: 群里所有 Agent, 再加我还没过期的令牌。 */
+export const connectTaken = (input: ConnectTakenInput, now = Date.now()): string[] => [...roomAgentNames(input), ...(input.grants ?? []).filter((g) => g.expires > now).map((g) => g.name)];
 
 /** 默认名的底: 点了产品用产品名 (Hark, Codex), 兜底的 其他 用种类名。 */
 export const agentBaseName = (k: AgentKind, product?: AgentProduct): string => productName(k, product) || AGENT_KINDS[k].label;
 
-/** 没被占用的默认名: 底名, 重名时加序号 (Hark 2); 比较忽略首尾空白。 */
+/** 没被占用的默认名: 底名, 重名时加序号 (Hark 2); 按 agentNameKey 比较。 */
 export function defaultAgentName(base: string, taken: Iterable<string>): string {
-  const used = new Set([...taken].map((t) => t.trim()));
-  if (!used.has(base)) return base;
-  for (let i = 2; ; i++) if (!used.has(`${base} ${i}`)) return `${base} ${i}`;
+  const used = [...taken];
+  if (!agentNameTaken(base, used)) return base;
+  for (let i = 2; ; i++) if (!agentNameTaken(`${base} ${i}`, used)) return `${base} ${i}`;
 }
 
 export const CTX_PERM_LABEL: Record<CtxPerm, string> = { read: "读消息", listen: "被 @ 时开工", send: "发消息" };

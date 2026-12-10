@@ -49,6 +49,19 @@ export const tokenPrompt = (k: TokenAgentKind, product: AgentProduct): PromptId 
 // 接入窗口里 "你用的是哪个" (#571): 本地 Agent 按命令行, 云 Agent 按云端助理, 两份清单同形, other 都在最后兜底
 export const FAMILY_PRODUCTS = { local: CTX_PRODUCTS, cloud: CLOUD_PRODUCTS } as const satisfies Record<AgentFamily, readonly AgentProduct[]>;
 export const isFamilyProduct = (f: AgentFamily, v: unknown): v is AgentProduct => (FAMILY_PRODUCTS[f] as readonly unknown[]).includes(v);
+export const OTHER_PRODUCT = "other" satisfies CtxProduct & CloudProduct;
+
+// 接入弹窗单独展示的产品 (#589, 主人在 issue 里勾的); 没列的仍留在上面的清单里 (分类推导与旧记录靠它), 弹窗里归进该边的 其他, 显示时用通用图标
+export const FEATURED_PRODUCTS: { local: readonly CtxProduct[]; cloud: readonly CloudProduct[] } = {
+  local: ["claude", "codex", "antigravity", "opencode", "pi", "dsh", "omp"],
+  cloud: ["hark", "grok", "muse"],
+};
+/** 弹窗里这一边的 tag: 单独展示的产品 (只认这边清单里的 id, featured 可由插件或实例给另一份), 最后是兜底的 其他。 */
+export function pickProducts(f: AgentFamily, featured: readonly string[] = FEATURED_PRODUCTS[f]): AgentProduct[] {
+  return [...featured.filter((p): p is AgentProduct => p !== OTHER_PRODUCT && isFamilyProduct(f, p)), OTHER_PRODUCT];
+}
+/** 显示用的产品: 单独展示的原样, 其余 (含已接入的旧记录) 显示为 其他; 云还是本地照旧按原产品推导 (tokenKindOf)。 */
+export const shownProduct = (f: AgentFamily, p: unknown, featured: readonly string[] = FEATURED_PRODUCTS[f]): AgentProduct => (isFamilyProduct(f, p) && featured.includes(p) ? p : OTHER_PRODUCT);
 /** 网页指引里写的产品名: 按这种 Agent 的清单认, 认不出或兜底的 other 返回空串。 */
 export function productName(k: AgentKind, p: AgentProduct | undefined): string {
   const f = AGENT_KINDS[k].family;
@@ -77,6 +90,10 @@ export function sourceAgentKind(src: { type?: string; kind?: string }): AgentKin
 }
 /** 身份标上的种类: 本地 Agent / 云 Agent; 认不出写 Agent。 */
 export const agentFamilyLabel = (k: AgentKind | undefined): string => (k ? AGENT_FAMILY_LABEL[AGENT_KINDS[k].family] : AGENT_UNKNOWN_LABEL);
+
+// 群管理的外接读取开关 (#586): 只管成员拿外接令牌接入的两种, 标题只说它管到的那一类, 两端照这里写
+export const CTX_TOGGLE = "允许成员接入的 Agent 读取";
+export const CTX_TOGGLE_SUB = `关掉后${AGENT_FAMILY_LABEL.local}与用户触发的${AGENT_FAMILY_LABEL.cloud}都看不到也发不了这个群; 定时巡群不受影响`;
 
 // 一句话接入 (#534): 三种 Agent 都只收这一句, 网页指引由服务端按凭据现算 (种类, 模式, 范围)
 export const PATH_AGENT_SETUP = "/agent-setup/{secret}";

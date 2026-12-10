@@ -1,10 +1,15 @@
-import { CTX_ID_PREFIX, CTX_TOKEN_PREFIX, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
+import { CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { randomId, randomSecret, sha256 } from "../auth";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 
 type BodyRow = { body: string };
 export type CtxCause = { seq: number; hop: number };
 const EXPIRES = "json_extract(body, '$.expires')";
+const KIND = "json_extract(body, '$.kind')";
+const PRODUCT = "json_extract(body, '$.product')";
+const ALL_PRODUCTS = [...new Set<string>([...CTX_PRODUCTS, ...CLOUD_PRODUCTS])];
+// #534 之前只有本机命令行颁发的令牌, 没种类也没产品的就是本地 Agent
+const LEGACY_KIND: TokenAgentKind = "local";
 
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
@@ -28,13 +33,12 @@ export class CtxStore {
     );
   }
 
-  /** 种类按数据重算 (#586): 产品定了是云的令牌 (如 #534 时补成本地的 Hark) 改成用户触发; 既没种类也没产品的是 #534 前本机命令行颁发的; 只写变了的行。 */
+  /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行。 */
   private fixKinds(): void {
-    for (const { id, body } of this.sql.exec<{ id: string; body: string }>("SELECT id, body FROM ctx_grant").toArray()) {
-      const g = JSON.parse(body) as CtxGrant;
-      const kind = tokenKindOf(g.kind, g.product) ?? "local";
-      if (kind !== g.kind) this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify({ ...g, kind }), id);
-    }
+    const arms = TOKEN_AGENT_KINDS.map((k) => [JSON.stringify(ALL_PRODUCTS.filter((p) => tokenKindOf(undefined, p) === k)), k]);
+    const want = `CASE ${arms.map(() => `WHEN ${PRODUCT} IN (SELECT value FROM json_each(?)) THEN ?`).join(" ")} WHEN ${KIND} IN (SELECT value FROM json_each(?)) THEN ${KIND} ELSE ? END`;
+    const args = [...arms.flat(), JSON.stringify(TOKEN_AGENT_KINDS), LEGACY_KIND];
+    this.sql.exec(`UPDATE ctx_grant SET body = json_set(body, '$.kind', ${want}) WHERE ${KIND} IS NOT ${want}`, ...args, ...args);
   }
 
   causeOf(gid: string, room: string): CtxCause | null {
