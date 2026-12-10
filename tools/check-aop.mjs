@@ -58,6 +58,13 @@ export const DIRECT = {
   runAdapter: "server/src/adapters/index.ts", // H20
   isHookAdapter: "protocol/src/v1/source.ts",
   BUILTIN_RULES: "server/src/rules/builtin.ts", // H21
+  CTX_PRODUCTS: "protocol/src/v1/ctx.ts", // H24
+  CTX_PRODUCT_TITLE: "protocol/src/v1/ctx.ts",
+  CLOUD_PRODUCTS: "protocol/src/v1/ctx.ts",
+  CLOUD_PRODUCT_TITLE: "protocol/src/v1/ctx.ts",
+  BRANDS: "client/web/src/agentgui/brands.ts",
+  brandOf: "client/web/src/agentgui/brands.ts",
+  productBrand: "client/web/src/ui/chat/connect/connect-model.ts",
 };
 // 写死的写法 (不是某个名字): 推送路由字面量 { action: "push" | "silent" ... } (盘点 H23)
 export const PATTERNS = {
@@ -66,7 +73,7 @@ export const PATTERNS = {
 // 直调扫描的范围: 两端与服务端的 TypeScript, 测试与自测不算
 const CODE = /^(protocol\/src|server\/src|client\/web\/src|cli\/src)\/.+\.(ts|tsx|mts|mjs)$/;
 const NOT_CODE = /(\.(test|check|harness)\.(ts|tsx|mts)$)|(\/test\/)/;
-// 行为文件: 盘点 H1-H23 涉及的目录; 生成物, 私有源挂载, 界面组件 (.tsx, 安卓 ui/ 归 UI 切点与 check:kit) 不算
+// 行为文件: 盘点 H1-H24 涉及的目录; 生成物, 私有源挂载, 界面组件 (.tsx, 安卓 ui/ 归 UI 切点与 check:kit) 不算
 const BEHAVIOR = [
   /^server\/src\/.+\.ts$/,
   /^protocol\/src\/v1\/.+\.ts$/,
@@ -79,37 +86,100 @@ const BEHAVIOR = [
 const NOT_BEHAVIOR = /(\.(test|check)\.ts$)|(-mock\.ts$)|(\.gen\.ts$)|(^server\/src\/private\/)|(plugin-l2a-private\.ts$)|(^client\/android\/app\/src\/main\/java\/.+\/ui\/.+\.kt$)/;
 const REGISTERED = /^(写死: .+|[a-z][\w-]*(\.[\w-]+)+)$/;
 const IMPORT = /^\s*import\s+(?:type\s+)?([\s\S]*?)\s+from\s*["'][^"']+["'];?/gm;
-const REEXPORT = /^\s*export\s+(?:type\s+)?[{*][^;]*?\sfrom\s*["'][^"']+["'];?/gm;
-// 注释与字符串: 先整体去掉再数, 注释里写 "fires" 不算直调
-const NOISE = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/g;
+const REEXPORT = /^\s*export\s+(?:type\s+)?([{*][^;]*?)\sfrom\s*["'][^"']+["'];?/gm;
+// 从命名空间或动态导入解构: const { notifyOf: decide } = p / = await import("...")
+const DESTRUCTURE = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+import\s*\(\s*["'][^"']+["']\s*\)|([\w$]+)\b)/g;
 
 export const isBehavior = (f) => BEHAVIOR.some((r) => r.test(f)) && !NOT_BEHAVIOR.test(f);
 const esc = (s) => s.replace(/[.$]/g, (c) => `\\${c}`);
-const stripNoise = (src) => src.replace(NOISE, (m) => (m[0] === "/" ? "" : '""'));
 
-/** 这个文件里 name 以什么名字出现: 具名导入 (含 `as` 换名) 与命名空间导入 `ns.name`; 没导入就是空的。 */
+/** 去掉注释与字符串, 模板字符串里 `${...}` 的代码保留 (那里的调用照数)。 */
+export function stripNoise(src) {
+  let out = "";
+  const quote = (i, q) => {
+    for (i++; i < src.length && src[i] !== q && src[i] !== "\n"; i += src[i] === "\\" ? 2 : 1);
+    return i + 1;
+  };
+  const tmpl = (i) => {
+    while (i < src.length && src[i] !== "`") {
+      if (src[i] === "\\") i += 2;
+      else if (src[i] === "$" && src[i + 1] === "{") {
+        out += " ";
+        i = code(i + 2, true);
+        out += " ";
+      } else i++;
+    }
+    return i + 1;
+  };
+  const code = (i, inExpr) => {
+    let depth = 0;
+    while (i < src.length) {
+      const [c, d] = [src[i], src[i + 1]];
+      if (c === "/" && (d === "/" || d === "*")) {
+        const e = d === "/" ? src.indexOf("\n", i) : src.indexOf("*/", i + 2) + 2;
+        i = e < 2 || e < i ? src.length : e;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === "`") {
+        out += '""';
+        i = c === "`" ? tmpl(i + 1) : quote(i, c);
+        continue;
+      }
+      if (inExpr && c === "{") depth++;
+      if (inExpr && c === "}" && !depth--) return i + 1;
+      out += c;
+      i++;
+    }
+    return i;
+  };
+  code(0, false);
+  return out;
+}
+const namesIn = (clause, name) =>
+  clause.split(",").flatMap((part) => {
+    const [orig, alias] = part.replace(/^\s*type\s+/, "").trim().split(/\s*(?:\s+as\s+|:)\s*/);
+    return orig === name ? [alias ?? orig] : [];
+  });
+
+/**
+ * 这个文件里 name 以什么名字出现: 具名导入 (含 `as` 换名), 命名空间导入 `ns.name`,
+ * 从命名空间或动态导入解构出来的 (含 `name: 别名`); 没导入就是空的。
+ */
 export function aliasesOf(src, name) {
   const out = new Set();
+  const spaces = new Set();
   for (const m of src.matchAll(IMPORT)) {
     const clause = m[1];
     const ns = clause.match(/\*\s*as\s+([\w$]+)/);
-    if (ns) out.add(`${ns[1]}.${name}`);
-    const named = clause.match(/\{([\s\S]*)\}/);
-    if (!named) continue;
-    for (const part of named[1].split(",")) {
-      const [orig, alias] = part.replace(/^\s*type\s+/, "").trim().split(/\s+as\s+/);
-      if (orig === name) out.add(alias ?? orig);
+    if (ns) {
+      spaces.add(ns[1]);
+      out.add(`${ns[1]}.${name}`);
     }
+    const named = clause.match(/\{([\s\S]*)\}/);
+    if (named) for (const a of namesIn(named[1], name)) out.add(a);
+  }
+  for (const m of src.matchAll(DESTRUCTURE)) {
+    if (m[2] === undefined || spaces.has(m[2])) for (const a of namesIn(m[1], name)) out.add(a);
   }
   return out;
 }
 
-/** 默认实现 name 在一段源码里被使用几次: 只数导入过的, 换名照数, import / re-export 语句, 注释与字符串不算。 */
+/**
+ * 默认实现 name 在一段源码里被使用几次: 只数导入过的, 换名照数, 模板 `${}` 里的照数;
+ * 在定义文件以外把它再导出 (`export { notifyOf as decide } from`) 算一次, 换个名字转手也是直调;
+ * import 语句与解构导入那一句, 注释与字符串不算。
+ */
 export function refs(src, name) {
-  const names = aliasesOf(src, name);
-  if (!names.size) return 0;
-  const code = stripNoise(src.replace(IMPORT, "").replace(REEXPORT, ""));
   let n = 0;
+  for (const m of src.matchAll(REEXPORT)) {
+    const named = m[1].match(/\{([\s\S]*)\}/);
+    if (named) n += namesIn(named[1], name).length;
+  }
+  const names = aliasesOf(src, name);
+  if (!names.size) return n;
+  const spaces = new Set([...src.matchAll(IMPORT)].flatMap((m) => m[1].match(/\*\s*as\s+([\w$]+)/)?.slice(1) ?? []));
+  const bare = src.replace(IMPORT, "").replace(REEXPORT, "").replace(DESTRUCTURE, (m, _, from) => (from === undefined || spaces.has(from) ? "" : m));
+  const code = stripNoise(bare);
   for (const a of names) n += code.match(new RegExp(`(?<![\\w$.])${esc(a)}(?![\\w$])`, "g"))?.length ?? 0;
   return n;
 }
@@ -198,7 +268,12 @@ export function compare(base, pr, cur, present) {
     if (!REGISTERED.test(why)) errors.push(`registered 里 ${f} 要写切点 id (如 push.decide) 或 "写死: <理由>", 现在是 "${why}"`);
     else if (base.registered?.[f] !== why) review.push(`新登记行为文件 ${f}: ${why}`);
   }
-  for (const f of listed(pr.files)) if (!known.has(f)) errors.push(`${RATCHET} 的 files 混进了 base 没有的 ${f}: 新文件只能写进 registered 由评审放行`);
+  for (const f of listed(pr.files)) {
+    if (known.has(f)) continue;
+    // base 已删掉的文件 (跟上 main 后的旧条目) 混不进新写死, 只提示收掉
+    if (present.has(f)) errors.push(`${RATCHET} 的 files 混进了 base 没有的 ${f}: 新文件只能写进 registered 由评审放行`);
+    else notes.push(`${RATCHET} 的 files 里 ${f} 在 base 与本分支都已删除`);
+  }
   for (const f of listed(cur.files)) {
     if (!known.has(f) && !(f in reg)) errors.push(`新行为文件 ${f} 没登记: 在 ${RATCHET} 的 registered 写 "${f}": "<切点 id>" 或 "写死: <理由>", 由评审放行`);
   }
@@ -309,6 +384,11 @@ function selfTest() {
     ["命名空间导入照数", uses('import * as p from "@hx-aioa/protocol";\np.notifyOf(m);').notifyOf["server/src/z.ts"] === 1],
     ["注释与字符串里的名字不算", !("server/src/z.ts" in uses('import { fires } from "./ctx/service";\n// the trigger fires when mentioned\nconst s = "fires";').fires)],
     ["没导入的同名本地变量不算", !("server/src/z.ts" in uses("const fires = 1; fires + 1;").fires)],
+    ["模板字符串 ${} 里的调用照数", uses('import { fires } from "./ctx/service";\nconst s = `a ${fires(x)} b ${"fires"}`;').fires["server/src/z.ts"] === 1],
+    ["换名再导出算一次直调", uses('export { notifyOf as decide } from "@hx-aioa/protocol";').notifyOf["server/src/z.ts"] === 1],
+    ["从命名空间解构换名照数", uses('import * as p from "@hx-aioa/protocol";\nconst { notifyOf: d } = p;\nd(m);').notifyOf["server/src/z.ts"] === 1],
+    ["从动态导入解构照数", uses('const { fires } = await import("./ctx/service");\nfires(a);').fires["server/src/z.ts"] === 1],
+    ["解构别的对象不算", !("server/src/z.ts" in uses("const { fires } = cfg;\nfires(a);").fires)],
     ["对象属性同名不算", uses('import { fires } from "./ctx/service";\nfires(a); o.fires = 1;').fires["server/src/z.ts"] === 1],
     ["直调变多拦下", fails(t2, "直接用了 fires 2 次")],
     ["新文件直调拦下", fails(tree({ "server/src/b.ts": 'import { fires } from "./ctx/service";\nfires(rd, ev)' }), "直接用了 fires")],
@@ -323,6 +403,7 @@ function selfTest() {
     ["登记切点 id 放行并列给评审", (() => { const r = check(tree({ "server/src/c.ts": "" }), { ...base, registered: { "server/src/c.ts": "push.decide" } }); return !r.errors.length && r.review.length === 1; })()],
     ["登记写死理由放行", errs(tree({ "server/src/c.ts": "" }), { ...base, registered: { "server/src/c.ts": "写死: 只是常量表" } }).length === 0],
     ["登记内容不对拦下", errs(tree({ "server/src/c.ts": "" }), { ...base, registered: { "server/src/c.ts": "以后再说" } }).length === 1],
+    ["棘轮 files 里两边都删掉的旧文件只提示", (() => { const r = check(t0, { ...base, files: { ...base.files, "server/src": `${base.files["server/src"]} gone.ts` } }); return !r.errors.length && r.notes.some((n) => n.includes("gone.ts")); })()],
     ["棘轮 files 混进新文件拦下", fails(tree({ "server/src/c.ts": "" }), "files 混进了", { ...base, files: { ...base.files, "server/src": `${base.files["server/src"]} c.ts` } })],
     ["安卓 proto 新文件算行为", errs(tree({ "client/android/app/src/proto/kotlin/p/New.kt": "" })).length === 1],
     ["安卓 main/java 新文件算行为", errs(tree({ "client/android/app/src/main/java/com/hengxin/aioa/proto/NotifyText2.kt": "" })).length === 1],
