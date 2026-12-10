@@ -16,6 +16,10 @@ export function agentNameError(name: string): string {
   return [...n].length > AGENT_NAME_MAX ? AGENT_NAME_LONG : "";
 }
 
+export type ConnectTakenInput = { bots?: readonly { label: string }[]; agents?: readonly { name: string }[]; grants?: readonly { name: string; expires: number }[] };
+/** 默认名要避开的名字: 群里在读的令牌名, 本群定时巡群的 Agent, 我还没过期的令牌 (服务端按它判重名)。 */
+export const connectTaken = ({ bots = [], agents = [], grants = [] }: ConnectTakenInput, now = Date.now()): string[] => [...bots.map((b) => b.label), ...agents.map((a) => a.name), ...grants.filter((g) => g.expires > now).map((g) => g.name)];
+
 /** 默认名的底: 点了产品用产品名 (Hark, Codex), 兜底的 其他 用种类名。 */
 export const agentBaseName = (k: AgentKind, product?: AgentProduct): string => productName(k, product) || AGENT_KINDS[k].label;
 
@@ -29,8 +33,8 @@ export function defaultAgentName(base: string, taken: Iterable<string>): string 
 export const CTX_PERM_LABEL: Record<CtxPerm, string> = { read: "读消息", listen: "被 @ 时开工", send: "发消息" };
 export const CTX_MENTION_LABEL: Record<CtxMentionMode, string> = { self: "只有我", all: "群里所有人", list: "指定成员" };
 export const AGENT_MODE_LABEL: Record<AgentMode, string> = { full: "完整接入", push: "仅推送" };
-// 有效期: 空串是跟随实例设置 ctxTtlDays
-export const TTL_FOLLOW = "";
+// 有效期: default 是跟随实例设置 ctxTtlDays
+export const TTL_FOLLOW = "default";
 const TTL_DAYS = [1, 7, 30, 90, CTX_TTL_MAX_DAYS] as const;
 
 export type ConnectOptionId = "perms" | "mention" | "ttl" | "mode";

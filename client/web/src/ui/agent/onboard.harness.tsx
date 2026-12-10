@@ -1,18 +1,21 @@
-import { FAMILY_PRODUCTS, PATH_CHAT_AGENTS, PATH_CTX_GRANTS, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
+import { FAMILY_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CTX_GRANTS, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { link } from "../../core/link";
 import { MOCK_USERS } from "../../core/projects-mock";
 import { AgentConnect, type ConnectStart } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=onboard: 接入 Agent 的窗口 (#534 #571); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS); &mode=poll 定时巡群, &task=... 预填每轮任务 (还要点 生成一句话); &joined=1 复制后 1 秒假装接入
+// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入
 const CHANNEL = "c_demo";
 const REF = "ctx_demo";
 const BASE = "https://aioa.example";
 const q = new URLSearchParams(location.search);
 const line = (secret: string) => agentSetupLine(agentSetupUrl(BASE, secret));
 
+const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true }] };
 mockApi(MOCK_USERS[0]!, (path, init) => {
+  if (path === PATH_CHAT_CTX.replace("{channel}", CHANNEL)) return BOTS;
+  if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: [] };
   if (init?.method !== "POST") return undefined;
   if (path === PATH_CTX_GRANTS) return { grant: { id: REF, name: "云 Agent", uid: "u", kind: "cloud-user", scope: { kind: "room", channel: CHANNEL }, perms: ["read", "listen", "send"], triggers: ["mention"], prefix: "hxc_demo", created: 0, expires: 0 }, token: "hxc_demo", prompt: line("hxc_demo") } satisfies CtxGrantIssued;
   if (path === PATH_CHAT_AGENTS.replace("{channel}", CHANNEL)) return { agent: { keyId: REF, sourceId: "s_demo", name: "云 Agent", reads: [CHANNEL], created: 0 }, prompt: line("hxk_demo"), key: "hxk_demo" } satisfies OnboardResult;

@@ -1,6 +1,6 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
-import { CLOUD_PRODUCTS, CTX_PRODUCTS } from "@hx-aioa/protocol";
-import { autoIssue, credOf, kindOf, kindOfSlot, pollBody, productBrand, productOfSlot, productTags, slotOf, tokenRequest, unused, type Cred } from "./connect-model";
+import { AGENT_NAME_MAX, CLOUD_PRODUCTS, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTaken, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
+import { credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, slotOf, unused, type Cred } from "./connect-model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -11,16 +11,27 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 ok(kindOf("local", "poll") === "local", "本地 Agent 不看云的模式");
 ok(kindOf("cloud", "user") === "cloud-user" && kindOf("cloud", "poll") === "cloud-poll", "云 Agent 两种模式");
-ok(same(tokenRequest("local", "1001", "codex"), { kind: "local", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], product: "codex" }), "本地 Agent: 范围本群, 权限上限, 带点的产品, 不带任务");
-ok(same(tokenRequest("cloud-user", "1001", "manus"), { kind: "cloud-user", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], product: "manus" }), "用户触发: 带点的云产品, 不带任务");
-ok(same(pollBody("1001", " 整理帖子 ", "hark"), { reads: ["1001"], mode: "full", task: "整理帖子", product: "hark" }), "定时巡群: 每轮任务是主人写的, 带点的云产品");
-ok(slotOf("local", null) === null && slotOf("cloud-user", null) === null && slotOf("local", "kiro") === "local:kiro" && slotOf("cloud-poll", "manus") === "cloud-poll:manus", "没点产品就没有那句话; 每种 Agent 按产品各一格");
-ok(productOfSlot("local:kiro") === "kiro" && kindOfSlot("local:kiro") === "local" && kindOfSlot("cloud-poll:hark") === "cloud-poll" && productOfSlot("cloud-user:chatgpt") === "chatgpt", "格子反查种类与产品");
-ok(autoIssue("local:claude") && autoIssue("cloud-user:hark") && !autoIssue("cloud-poll:hark"), "只有定时巡群要先写任务");
+
+// 名称 (#586): 默认产品名, 避开群里已有的; 校验非空与长度
+ok(agentBaseName("cloud-user", "hark") === "Hark" && agentBaseName("local", "codex") === "Codex" && agentBaseName("local", "other") === "本地 Agent", "默认名的底是产品名, 其他用种类名");
+ok(defaultAgentName("Hark", []) === "Hark" && defaultAgentName("Hark", ["Hark", "Hark 2"]) === "Hark 3" && defaultAgentName("Hark", [" Hark "]) === "Hark 2", "重名加序号, 比较忽略首尾空白");
+const taken = connectTaken({ bots: [{ label: "Hark" }], agents: [{ name: "巡群" }], grants: [{ name: "Codex", expires: 2 }, { name: "旧的", expires: 0 }] }, 1);
+ok(same(taken, ["Hark", "巡群", "Codex"]), "避开群里在读的令牌名, 本群定时巡群, 我没过期的令牌");
+ok(agentNameError("Hark") === "" && agentNameError("  ") !== "" && agentNameError("字".repeat(AGENT_NAME_MAX + 1)) !== "" && agentNameError("字".repeat(AGENT_NAME_MAX)) === "", "名称非空, 不超过上限");
+
+// 高级设置 (#586): 一张表两端画, 默认值即上限, 取值随请求提交
+ok(same(CONNECT_OPTIONS.local.map((o) => o.id), ["perms", "mention", "ttl"]) && same(CONNECT_OPTIONS["cloud-poll"].map((o) => o.id), ["mode"]), "令牌两种: 权限, 谁能 @, 有效期; 定时巡群: 接法");
+ok(same(connectValues("cloud-user", { perms: [] }).perms, ["read", "listen", "send"]) && same(connectValues("local", { mention: ["x"] }).mention, ["self"]), "权限至少一项, 认不出的值回默认");
+ok(connectSummary("local") === "权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我 · 有效期 默认", "收起时一句摘要");
+ok(same(connectTokenBody("local", "1001", " Codex ", "codex"), { kind: "local", name: "Codex", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "codex" }), "本地 Agent: 名称, 范围本群, 默认权限与 @, 有效期跟随设置");
+ok(same(connectTokenBody("cloud-user", "1001", "Hark 2", "hark", { perms: ["send", "read"], mention: ["all"], ttl: ["7"] }), { kind: "cloud-user", name: "Hark 2", scope: { kind: "room", channel: "1001" }, perms: ["read", "send"], mention: { mode: "all" }, ttlDays: 7, product: "hark" }), "用户触发: 高级设置随请求");
+ok(same(connectPollBody("1001", "早报", " 整理帖子 ", "hark", { mode: ["push"] }), { name: "早报", reads: ["1001"], mode: "push", task: "整理帖子", product: "hark" }), "定时巡群: 名称, 接法, 每轮任务");
+
+ok(slotOf("local", null) === null && slotOf("local", "kiro") === "local:kiro" && slotOf("cloud-poll", "manus") === "cloud-poll:manus", "没点产品就没有表单; 每种 Agent 按产品各一格");
+ok(productOfSlot("local:kiro") === "kiro" && kindOfSlot("cloud-poll:hark") === "cloud-poll" && productOfSlot("cloud-user:chatgpt") === "chatgpt", "格子反查种类与产品");
 ok([...CTX_PRODUCTS, ...CLOUD_PRODUCTS].filter((p) => p !== "other").every((p) => productBrand(p)), "除了 其他, 本地与云的每个产品都有品牌图标");
 ok(productTags("cloud").at(-1)?.value === "other" && productTags("local").at(-1)?.value === "other" && productTags("cloud")[0]?.label === "Hark", "两边的 其他 都只在最后兜底; 云按协议顺序");
-ok(productBrand("chatgpt") === "codex" && productBrand("muse") === "meta", "ChatGPT 用 OpenAI 的标, Meta Muse 用 Meta 的标");
-ok(productBrand("dsh") === "deepseek" && productBrand("other") === null, "DSH 用 DeepSeek 的标");
+ok(productBrand("chatgpt") === "codex" && productBrand("muse") === "meta" && productBrand("dsh") === "deepseek" && productBrand("other") === null, "不同名的品牌标");
 const a: Cred = { slot: "local:codex", ref: "ctx_a", line: "x", copied: true };
 const b: Cred = { slot: "cloud-user:hark", ref: "ctx_b", line: "y", copied: false };
 ok(same(unused([a, b, undefined]), [b]), "只收回没复制过的");

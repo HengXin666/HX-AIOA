@@ -1,4 +1,4 @@
-import { MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
+import { AGENT_KINDS, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
 import { Fragment, useEffect, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { useChatBots } from "../../core/ctx";
@@ -62,7 +62,7 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
   // 用户触发的云 Agent 也拿外接令牌, 归到云 Agent 组 (#534)
-  const mentionable = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, cloud: b.kind === "cloud-user", note: `${b.issuer.name} 颁发` }));
+  const mentionable = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, cloud: AGENT_KINDS[b.kind].family === "cloud", note: `${b.issuer.name} 颁发` }));
   const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
   const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));
   return { head: [...all, ...agents, ...cloud], bots: local, users: users ?? [], workspaces };
