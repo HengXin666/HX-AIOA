@@ -35,6 +35,8 @@ kotlin {
             // 组件库截图 (#219) 读插件界面 JSON, 用 App 同一份解析 (PvJson 只依赖 org.json 与本库的模型)
             kotlin.srcDir("../app/src/pvjson/kotlin")
             kotlin.srcDir("../app/src/proto/kotlin")
+            // App 页面的画法 (#572): 截图测试渲染真页面
+            kotlin.srcDir("../app/src/pages/kotlin")
             dependencies {
                 implementation(libs.org.json)
                 implementation(compose.desktop.currentOs)

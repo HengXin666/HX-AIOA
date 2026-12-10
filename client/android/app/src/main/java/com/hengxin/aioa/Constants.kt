@@ -176,7 +176,7 @@ object Constants {
     // 两种 Agent (#399 主人定名): 群主用群密钥接入的叫 "云 Agent"; 成员颁发外接令牌的 Codex, Claude Code 叫 "本地 Agent" (ui/ctx/CtxModel.kt 的 CTX_TAG)
     const val CLOUD_AGENT = com.hengxin.aioa.proto.AgentKinds.CLOUD
     /** 会话输入卡 + 菜单与群成员 + 里的同一项 (#534 #565)。 */
-    const val CONNECT_AGENT = "接入 Agent"
+    const val CONNECT_AGENT = com.hengxin.aioa.proto.AgentKinds.CONNECT
     const val HARNESS = "agent harness"
     const val TODO_COLL = "items"
     // 插件扩展点 (#176): 生效贡献与插件设置; 与 protocol plugin.ts / plugin-todo.ts 一致

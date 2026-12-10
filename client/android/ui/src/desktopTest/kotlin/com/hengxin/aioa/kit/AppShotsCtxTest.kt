@@ -10,6 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.AgentFamily
+import com.hengxin.aioa.proto.CloudMode
+import com.hengxin.aioa.proto.CloudProduct
+import com.hengxin.aioa.proto.CtxProduct
+import com.hengxin.aioa.ui.groupinfo.AgentConnectView
+import com.hengxin.aioa.ui.groupinfo.ConnectView
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
@@ -23,7 +29,16 @@ private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
 private const val WALL_DIM = 0.35f
 
-/** 我 → 外接令牌 (#311): 令牌列表, 过滤器编辑; 群成员 + 接入 Agent (#534 #571): 菜单, 云 Agent 用户触发 / 定时巡群, 本地 Agent 选产品, 等待, 完成; 页面在 App 的 ui/ctx 与 ui/groupinfo, 结构改了同步 AppPagesCtx.kt。 */
+// 接入 Agent (#534 #571 #572): 渲染 App 的真页面 AgentConnectView (app/src/pages), 产品与图标直接读协议表与 kit, 不另抄清单
+const val AGENT_LINE = "帮我按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 严格操作"
+private const val POLL_TASK = "看 linux.do 最新帖子, 挑出福利和开源项目发到本群; 没有新的就不出声"
+private val CLOUD_USER = ConnectView(product = CloudProduct.HARK, line = AGENT_LINE)
+
+/** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
+@Composable
+fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(CLOUD_USER, copyModifier = copy)
+
+/** 我 → 外接令牌 (#311): 令牌列表, 过滤器编辑; 群成员 + 接入 Agent (#534 #571): 菜单 (复刻在 AppPagesCtx.kt), 接入页是 App 真页面 AgentConnectView: 未选, 云 Agent 用户触发 / 定时巡群, 本地 Agent, 等待, 完成; 令牌页在 App 的 ui/ctx, 结构改了同步 AppPagesCtx.kt。 */
 class AppShotsCtxTest {
     private fun shot(name: String, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
@@ -44,11 +59,13 @@ class AppShotsCtxTest {
 
     @Test fun 外接令牌列表() = shot("40-ctx-tokens") { CtxTokensShot() }
     @Test fun 群成员加号菜单() = shot("41-agent-add-menu") { AgentAddMenuShot() }
-    @Test fun 接入云Agent用户触发() = shot("41-agent-connect-cloud") { AgentConnectCloudShot() }
-    @Test fun 接入云Agent定时巡群() = shot("41-agent-connect-poll") { AgentConnectPollShot() }
-    @Test fun 接入本地Agent选产品() = shot("41-agent-connect-local") { AgentConnectLocalShot() }
-    @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectWaitShot() }
-    @Test fun 接入完成() = shot("42-agent-connect-done") { AgentConnectDoneShot() }
+    @Test fun 接入未选云() = shot("41-agent-connect-pick") { AgentConnectView(ConnectView()) }
+    @Test fun 接入未选本地() = shot("41-agent-connect-local-pick") { AgentConnectView(ConnectView(family = AgentFamily.LOCAL)) }
+    @Test fun 接入云Agent用户触发() = shot("41-agent-connect-cloud") { AgentConnectView(CLOUD_USER) }
+    @Test fun 接入云Agent定时巡群() = shot("41-agent-connect-poll") { AgentConnectView(ConnectView(mode = CloudMode.POLL, product = CloudProduct.HARK, task = POLL_TASK)) }
+    @Test fun 接入本地Agent() = shot("41-agent-connect-local") { AgentConnectView(ConnectView(family = AgentFamily.LOCAL, product = CtxProduct.CLAUDE, line = AGENT_LINE)) }
+    @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectView(CLOUD_USER.copy(copied = true)) }
+    @Test fun 接入完成() = shot("42-agent-connect-done") { AgentConnectView(ConnectView(joined = "恒心的云 Agent")) }
     @Test fun 外接过滤器() = shot("43-ctx-filter") { CtxFilterShot() }
     @Test fun 外接过滤器规则弹层() = shot("44-ctx-rule-sheet") { CtxRuleSheetShot() }
 }

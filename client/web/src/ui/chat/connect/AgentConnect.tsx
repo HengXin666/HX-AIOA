@@ -178,7 +178,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   return (
-    <KitOverlay open onClose={close} title={joined ? "接入成功" : CONNECT_AGENT} xOnly bodyClass="gap-5">
+    <KitOverlay open onClose={close} title={joined ? "接入成功" : CONNECT_AGENT} xOnly focusBody bodyClass="gap-5">
       <div className="flex flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : family}>
         {joined ? (
           <>

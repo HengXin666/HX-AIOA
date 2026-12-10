@@ -13,6 +13,10 @@ const DIALOG_W: Record<KitOverlaySize, string> = { sm: "sm:max-w-sm", md: "sm:ma
 const DRAWER_W: Record<KitOverlaySize, string> = { sm: "w-[320px] sm:max-w-[320px]", md: "w-[28rem] sm:max-w-[28rem]", lg: "w-[44rem] sm:max-w-[44rem]", full: "w-[min(92vw,1100px)] sm:max-w-none" };
 const CANCEL = "取消";
 const block = (e: Event) => e.preventDefault();
+const focusSelf = (e: Event) => {
+  e.preventDefault();
+  (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+};
 
 export type KitOverlayProps = {
   open: boolean;
@@ -28,6 +32,8 @@ export type KitOverlayProps = {
   onSubmit?: () => void;
   /** 只能点右上 X 关 (#534): 遮罩, Esc, 取消都不关 */
   xOnly?: boolean;
+  /** 打开时焦点给弹层本身, 不落到第一个控件上 (#572): 第一个控件是 tab 或选项时, 免得一打开就带焦点框; 键盘 Tab 照常进到控件里 */
+  focusBody?: boolean;
   /** 内容区的排法 (滚动, 限高), 不放宽度 */
   bodyClass?: string;
   testId?: string;
@@ -51,10 +57,10 @@ function Foot({ action, footer, onClose, submit, xOnly, drawer }: { action?: Kit
   return drawer ? <SheetFooter className="flex-row justify-end">{body}</SheetFooter> : <DialogFooter>{body}</DialogFooter>;
 }
 
-export function KitOverlay({ open, onClose, title, description, kind = "dialog", size = "md", action, footer, onSubmit, xOnly, bodyClass = "", testId, children }: KitOverlayProps) {
+export function KitOverlay({ open, onClose, title, description, kind = "dialog", size = "md", action, footer, onSubmit, xOnly, focusBody, bodyClass = "", testId, children }: KitOverlayProps) {
   const drawer = kind === "drawer";
   const submit = !!onSubmit;
-  const keep = xOnly ? { onInteractOutside: block, onPointerDownOutside: block, onEscapeKeyDown: block } : {};
+  const keep = { ...(xOnly ? { onInteractOutside: block, onPointerDownOutside: block, onEscapeKeyDown: block } : {}), ...(focusBody ? { onOpenAutoFocus: focusSelf } : {}) };
   const desc = description ? {} : { "aria-describedby": undefined };
   const inner = (
     <>
