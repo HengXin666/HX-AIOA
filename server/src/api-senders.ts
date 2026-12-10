@@ -1,6 +1,6 @@
 import { PATH_SENDER, PATH_SENDERS, type ChatSyncFrame, type SenderMeta, type SenderPatch } from "@hx-aioa/protocol";
 import { dropAgentAlias } from "./agent-name";
-import { guideFor } from "./agent-sync";
+import { withGuidePending } from "./agent-sync";
 import { saveAgents } from "./api-chats";
 import { baseOf } from "./api-rooms";
 import { GET, PATCH, PUT } from "./constants";
@@ -66,9 +66,7 @@ function renameAgent(c: ReqCtx, sid: string, name: string): string | null {
   const meta = c.core.chats.chat(src.channel);
   const old = meta?.agents?.find((a) => a.sourceId === sid);
   if (!meta || !old) return null;
-  const agent = { ...old, name };
-  const base = baseOf(c.url);
-  if (guideFor(c.core, base, src.channel, agent).version !== guideFor(c.core, base, src.channel, old).version) agent.pending = true;
+  const agent = withGuidePending(c.core, baseOf(c.url), src.channel, old, { ...old, name });
   c.core.registry.saveSource({ ...src, name });
   const key = c.core.registry.key(old.keyId);
   if (key) c.core.registry.saveKey({ ...key, name });

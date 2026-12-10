@@ -50,7 +50,7 @@ import { ApiFail, badJson, clampInt, fail, json, readJson } from "./http";
 import { textToEventData } from "./legacy";
 import { canRead } from "./api-chats";
 import { touchAgent } from "./api-presence";
-import { notePushed } from "./agent-sync";
+import { checkIn } from "./agent-checkin";
 import { coversOf, markDone } from "./api-agent-next";
 import { feedGuard } from "./feed-guard";
 import { hopAfter, isBotSource } from "./bots";
@@ -198,7 +198,7 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   if (!c.who.owner && out.channel) c.core.presence.sent(out.channel, c.who.key.id);
   if (!c.who.owner) {
     touchAgent(c.core, c.who.key.id);
-    await notePushed(c.core, c.req, c.who.key.id);
+    await checkIn(c.core, c.req, c.who.key.id, "push");
   }
   return json(out);
 }

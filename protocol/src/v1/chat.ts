@@ -98,8 +98,8 @@ export type ChatAgent = {
 };
 export type AgentMode = "full" | "push";
 export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
-// 接入时可选带上定时与任务; 任务存进 ChatAgent.task, 定时不存
-export type AgentJob = { interval?: number; task?: string };
+// 接入时可带任务; 任务存进 ChatAgent.task, 定时由 skill 自适应, 不再存 (#585)
+export type AgentJob = { task?: string };
 // digest 给 null 是改回普通群
 export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "read" | "hideListening" | "hideTyping" | "ctx" | "view" | "feedTags" | "notice">> & { digest?: DigestKind | null };
 export type AgentRequest = { name: string; reads?: string[]; mode?: AgentMode } & AgentJob;

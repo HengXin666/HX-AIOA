@@ -8,10 +8,7 @@ import {
   PATH_AVATAR,
   PATH_AVATARS,
   PATH_CHAT_AGENT,
-  PATH_AGENT_GUIDE,
-  PATH_AGENT_GUIDE_ACK,
   PATH_CHAT_AGENT_PROMPT,
-  HEADER_GUIDE_VERSION,
   PATH_CHAT_AGENT_ROTATE,
   PATH_CHAT_AGENTS,
   PATH_CHAT_MESSAGES,
@@ -45,13 +42,11 @@ import {
 import { dropAgentAlias } from "./agent-name";
 import type { SetupPlugin } from "./agent-prompt";
 import { setupFor } from "./agent-prompt";
-import { sayPart } from "./prompts/book";
-import { acked, guideFor } from "./agent-sync";
+import { guideFor, withGuidePending } from "./agent-sync";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { authorOf, closedRoom, ownerSees, roleIn, seenRoom } from "./room-access";
-import { autoUpgrade } from "./plugins/update";
-import { notePoll, touchAgent } from "./api-presence";
+import { notePoll } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
 import { syncChat, syncFavorites } from "./chat-sync";
 import { groupOf } from "./store";
@@ -130,8 +125,8 @@ async function clearChat(c: ReqCtx): Promise<Response> {
 }
 
 type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; mode?: AgentMode; product?: CloudProduct };
-const SEND_SCOPE: Scope = "messages:send";
-const MARKDOWN = "text/markdown; charset=utf-8";
+// 只在新建时生效; 旧客户端 PATCH 时还会带, 收下但不改, 绝不 400 (#585)
+const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product"] as const;
 
 function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | string {
   if (!isObj(raw)) return "需要 JSON 对象";
@@ -141,18 +136,17 @@ function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | strin
     if (!Array.isArray(raw.reads) || raw.reads.length > MAX_AGENT_READS || !raw.reads.every((x) => typeof x === "string" && x)) return "reads 必须是群名数组";
     out.reads = [...new Set(raw.reads as string[])];
   }
-  // 接入向导第二步: 任务只进这次的接入语; interval 是旧客户端带的, 定时改由 skill 自适应 (#161), 不再写进接入语
-  const interval = typeof raw.interval === "number" && raw.interval >= 10 ? Math.round(raw.interval) : undefined;
+  // 接入向导第二步: 任务只进这次的接入语; interval 是旧客户端带的, 定时改由 skill 自适应 (#161), 不再解析 (#585)
   const task = typeof raw.task === "string" && raw.task.trim() ? raw.task.trim().slice(0, MAX_AGENT_TASK) : undefined;
-  if (interval || task) out.job = { ...(interval ? { interval } : {}), ...(task ? { task } : {}) };
+  if (task) out.job = { task };
   if (typeof raw.autoMajor === "boolean") out.autoMajor = raw.autoMajor;
-  // 接法只在新建时定 (#168), 不写为完整接入
-  if (raw.mode !== undefined) {
+  // 接法只在新建时定 (#168), 不写为完整接入; PATCH 里带的一律忽略, 不校验也不报错 (#585)
+  if (!partial && raw.mode !== undefined) {
     if (!AGENT_MODES.includes(raw.mode as AgentMode)) return `mode 只能是 ${AGENT_MODES.join(" / ")}`;
     out.mode = raw.mode as AgentMode;
   }
   // 定时巡群是哪个云 Agent 产品 (#571), 只在新建时定
-  if (raw.product !== undefined) {
+  if (!partial && raw.product !== undefined) {
     if (!isFamilyProduct("cloud", raw.product)) return `product 只能是 ${CLOUD_PRODUCTS.join(" / ")}`;
     out.product = raw.product as CloudProduct;
   }
@@ -242,14 +236,16 @@ async function patchAgent(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
   const meta = c.core.chats.chat(channel);
   const old = agentOf(meta, param(c, 1));
-  const p = parseAgent(await readJson(c.req), true);
+  const raw = await readJson(c.req);
+  const p = parseAgent(raw, true);
   if (typeof p === "string") return fail(400, p);
+  const ignored = isObj(raw) ? CREATE_ONLY_FIELDS.filter((k) => k in raw) : [];
+  if (ignored.length) console.warn(`PATCH Agent 忽略只在新建时生效的字段: ${ignored.join(", ")}`);
   const base = baseOf(c.url);
   const { job: _j, mode: _m, product: _p, ...picked } = p;
-  const agent: ChatAgent = { ...old, ...picked };
   // 大更新自动执行开关作为数据随 X-Aioa-Want 下发, 拨动不改接入版本, 不用重发接入语 (#166)
   // 指令内容变了, 等它下次拉取后重新报到
-  if (guideFor(c.core, base, channel, agent).version !== guideFor(c.core, base, channel, old).version) agent.pending = true;
+  const agent = withGuidePending(c.core, base, channel, old, { ...old, ...picked });
   // 读权限变了就改 key 的白名单与 scope, key 本身不变
   const key = c.core.registry.key(old.keyId);
   if (key && p.reads) {
@@ -301,24 +297,6 @@ export function agentByKey(c: ReqCtx): { channel: string; meta: ChatMeta; agent:
   const hit = c.who.owner ? null : c.core.chats.byKey(c.who.key.id);
   if (hit) return { channel: hit.meta.channel, meta: hit.meta, agent: hit.agent };
   throw new ApiFail(403, CODE_FORBIDDEN, "这把密钥不是群里接入的 Agent");
-}
-
-async function agentGuideOf(c: ReqCtx): Promise<Response> {
-  const { channel, agent } = agentByKey(c);
-  touchAgent(c.core, agent.keyId);
-  // 插件 Agent 拉指令时顺手做自动更新, 新版提示词当场生效
-  if (agent.plugin) await autoUpgrade(c.core, agent.plugin);
-  const g = guideFor(c.core, baseOf(c.url), channel, agent);
-  return new Response(g.text, { headers: { "Content-Type": MARKDOWN, [HEADER_GUIDE_VERSION]: g.version } });
-}
-
-async function agentAck(c: ReqCtx): Promise<Response> {
-  const { channel, meta, agent } = agentByKey(c);
-  const raw = await readJson(c.req);
-  const g = guideFor(c.core, baseOf(c.url), channel, agent);
-  if (!isObj(raw) || raw.version !== g.version) return fail(409, sayPart(c.core.prompts, "api-errors", "conflict", { version: g.version, guidePath: PATH_AGENT_GUIDE }));
-  await acked(c.core, c.req, meta, agent, g.version);
-  return json({ ok: true, version: g.version });
 }
 
 function seqParam(c: ReqCtx): number {
@@ -396,8 +374,6 @@ export const CHAT_ROUTES: Route[] = [
   route(DELETE, PATH_CHAT_AGENT, OWNER, seenRoom(removeAgent)),
   route(POST, PATH_CHAT_AGENT_ROTATE, OWNER, seenRoom(rotateAgent)),
   route(GET, PATH_CHAT_AGENT_PROMPT, OWNER, seenRoom(agentPromptOf)),
-  route(GET, PATH_AGENT_GUIDE, SEND_SCOPE, agentGuideOf),
-  route(POST, PATH_AGENT_GUIDE_ACK, SEND_SCOPE, agentAck),
   route(GET, PATH_FAVORITES, ROOM, listFavorites),
   route(PUT, PATH_FAVORITE, ROOM, putFavorite),
   route(DELETE, PATH_FAVORITE, ROOM, deleteFavorite),
