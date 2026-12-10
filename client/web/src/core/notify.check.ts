@@ -78,6 +78,8 @@ ok(!nv({ all: true }).alerts(G3, ev({ mentions: [ME] })), "看得到但不是项
   const mute = nv({ modes: { [GH]: "mute" } });
   ok(!mute.alerts(GH, push("need_me")) && mute.alerts(GH, push("happening", true)), "推送源群免打扰: 只提醒定时提醒");
   ok(nv({ modes: { [GH]: "all" } }).alerts(GH, push("worth_reading")), "推送源群全部提醒: 都提醒");
+  const b = v.badge({ channel: GH, updated: 1, read: 0 }, [push("happening"), push("need_me")]);
+  ok(b.unread === 2 && b.alerts === 1, "推送源群默认角标: 都计未读, 只有 need_me 计提醒");
 }
 {
   const v = nv({ modes: { [G1]: "mute" } });
