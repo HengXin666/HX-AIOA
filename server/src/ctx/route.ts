@@ -7,7 +7,7 @@ import { ApiFail, fail, json } from "../http";
 import { attOf } from "../sockets";
 import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
 import { listen } from "./listen";
-import { botName } from "./mention";
+import { ctxSource } from "./mention";
 import { bundle, me, messages, rooms, thread } from "./read";
 import { search } from "./search";
 import { send } from "./send";
@@ -44,9 +44,9 @@ function end(c: CtxReq): Response {
 async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   if (!core.ctx.store.join(g)) return;
   const channel = g.scope.kind === "room" ? g.scope.channel : "";
-  const name = await botName(core, g);
-  if (channel) await agentJoined(core, channel, g.uid, g.id, name);
-  else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name });
+  const source = await ctxSource(core, g);
+  if (channel) await agentJoined(core, channel, g.uid, g.id, source);
+  else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
 }
 
 const CTX_PATH_PREFIX = `${PATH_CTX}/`;

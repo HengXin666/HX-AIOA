@@ -1,16 +1,16 @@
-import { agentJoinedText, type AgentJoinedFrame, type RouteInfo } from "@hx-aioa/protocol";
+import { agentJoinedText, type AgentJoinedFrame, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
 import { messageInput } from "./api-events";
 import type { Core } from "./core";
 
 // 接入完成 (#534): 凭据第一次被用上时在群里说一句, 不响铃; 再给颁发人推一帧, 接入弹窗据此结束等待
-const SOURCE = { id: "system:agent-joined", name: "接入", icon: "plug" };
 const ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "Agent 接入" };
 
-export async function agentJoined(core: Core, channel: string, uid: string, ref: string, name: string): Promise<void> {
-  const input = messageInput({ text: agentJoinedText(name) });
+/** 这条 "已接入" 由 Agent 以自己的身份发 (#585): 来源与它平时发消息时相同, 名字取来源名。 */
+export async function agentJoined(core: Core, channel: string, uid: string, ref: string, source: SourceRef): Promise<void> {
+  const input = messageInput({ text: agentJoinedText(source.name) });
   if (typeof input !== "string") {
     input.channel = channel;
-    await core.pipeline.fromInput(input, { source: SOURCE }, ROUTE);
+    await core.pipeline.fromInput(input, { source }, ROUTE);
   }
-  core.sockets.toUser(uid, core.users.ownerId(), { t: "agent_joined", channel, ref, name } satisfies AgentJoinedFrame);
+  core.sockets.toUser(uid, core.users.ownerId(), { t: "agent_joined", channel, ref, name: source.name } satisfies AgentJoinedFrame);
 }

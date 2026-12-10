@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_KINDS, type AgentJoinedFrame, type Project } from "@hx-aioa/protocol";
+import { AGENT_KINDS, ctxSourceId, type AgentJoinedFrame, type Project } from "@hx-aioa/protocol";
+import { isHuman, pendingOf } from "../src/agent-cursor";
 import { setupGuide } from "../src/agent-setup-page";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { handleCtx } from "../src/ctx/route";
@@ -30,7 +31,8 @@ function setup() {
     return handleCtx(t.core, new Request(url, { method, headers: { Authorization: `Bearer ${token}` } }), url);
   };
   const said = () => JSON.stringify(t.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50));
-  return { ...t, ctx, frames, issue, ctxReq, said };
+  const joinedEv = () => t.core.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).find((ev) => JSON.stringify(ev.data).includes("已接入"));
+  return { ...t, ctx, frames, issue, ctxReq, said, joinedEv };
 }
 
 test("用户触发: 带 listen 也收, 有效期和本地 Agent 一样按设置天数", async () => {
@@ -60,6 +62,11 @@ test("第一次用上令牌: 群里说一次 \"已接入\", 给颁发人推 agen
   assert.deepEqual(t.frames[0], { uid: ISSUER, frame: { t: "agent_joined", channel: G1, ref: r.grant.id, name: t.frames[0]!.frame.name } });
   assert.ok(t.frames[0]!.frame.name.endsWith("云 Agent"));
   assert.equal(t.said().split("已接入").length - 1, 1);
+  const ev = t.joinedEv()!;
+  assert.equal(ev.source.id, ctxSourceId(r.grant.id), "以机器人自己的来源发");
+  assert.equal(ev.source.name, t.frames[0]!.frame.name);
+  assert.equal(isHuman(ev), false, "不是人的消息");
+  assert.ok(!pendingOf(t.core, G1, { handled: 0, handledSet: [] }).some((x) => x.id === ev.id), "不进待处理");
   await t.ctxReq(r.token, "GET", "/me");
   assert.equal(t.frames.length, 1, "只在第一次");
   assert.equal(t.said().split("已接入").length - 1, 1);

@@ -57,17 +57,17 @@
 
 ## 群里的 Agent
 
-主人只定名字和可读的群, 不写提示词。服务端给一段接入语 (文档链接, 服务地址, 群, 任务, 密钥), 主人整段发给外部 Agent, 它按文档拉取专属指令, 存进长期指令并报到。
+主人只定名字和可读的群, 不写提示词。服务端给一段接入语 (文档链接, 服务地址, 群, 任务, 密钥), 主人整段发给外部 Agent, 它装好 skill 后第一个带 `X-Aioa-Skill` 且成功的请求就算报到; 仅推送的 Agent 第一次推消息成功就算报到。只有还没装 skill 的旧 Agent 走专属指令与 `guide --ack`。
 
 - `POST /api/v1/chats/{channel}/agents` `{ name, reads: [channel], task?, product? }` → `{ agent, prompt, key }`。`task` 是主人写的一句任务, 跟在触发语后面; `product` 是主人点的云 Agent 产品 (#571, `CLOUD_PRODUCTS`, 别的值 400), 存进群 Agent 资料, 网页指引标题带产品名, 只在新建时定; 旧客户端带的 `interval` 忽略, 定时由 Agent 按核心 skill 自适应 (#161)。服务端新建一个来源 (默认频道为本群) 和一把 key (`messages:send`, `events:write`, 有 `reads` 时加 `events:read`, 白名单为本群 + reads)。`prompt` 是一句接入语, 含明文 key, 只在这一次返回。
 - `POST .../agents/{keyId}/rotate` → `{ agent, prompt, key }`: 作废旧 key 发新 key, 来源与历史不变, 需要重新报到。接入语不写定时间隔 (#161), 插件记录的 keyId 同步更新。改名不变指令版本, 不用重新报到。
-- `PATCH .../agents/{keyId}` `{ name, reads }`: key 不变; 指令内容变了就标 `pending`, 等 Agent 重新拉取报到。
+- `PATCH .../agents/{keyId}` `{ name, reads }`: key 不变; 指令内容变了就标 `pending`, 等它下次请求时确认 (带 skill 的请求或 `guide --ack`)。旧客户端带的 `task` / `interval` / `mode` / `product` 只在新建时生效, PATCH 时收下但不改, 不会 400。
 - `GET .../agents/{keyId}/prompt` → 当前下发给它的完整指令 (不含 key)。
 - `DELETE .../agents/{keyId}`: 删除来源并作废 key。
-- Agent 侧 (用它自己的 key): `GET /api/v1/chat-agent/guide` → Markdown 全文, 响应头 `X-Aioa-Guide-Version` 为版本 (内容哈希); `POST /api/v1/chat-agent/ack` `{ version }` 报到, 版本不是最新返回 409。指令要求它每天首次干活前和遇到 401 / 403 时重新拉取, 版本变了整段替换。主人改了设置后服务端当场检查所有已报到的 Agent, 版本变了就在群里发系统通知, 并给它在线的长连推 `guide` 帧 (hxaioa watch 退出码 3), 不用等 Agent 下次请求。
+- Agent 侧 (用它自己的 key, 只有未装 skill 的旧 Agent 走这条): `GET /api/v1/chat-agent/guide` → Markdown 全文, 响应头 `X-Aioa-Guide-Version` 为版本 (内容哈希); `POST /api/v1/chat-agent/ack` `{ version }` 报到, 版本不是最新返回 409。指令要求它每天首次干活前和遇到 401 / 403 时重新拉取, 版本变了整段替换。主人改了设置后服务端当场检查所有已报到的 Agent, 版本变了就在群里发系统通知, 并给它在线的长连推 `guide` 帧 (hxaioa watch 退出码 3), 不用等 Agent 下次请求。
 - 拉群消息加 `slim=1` (`GET /api/v1/chats/{c}/messages?since=..&slim=1`): `data.html` 去掉, 换成 `htmlBytes` 长度, 省流量 (`hxaioa history` 用它)。
 - Agent 长期记忆: `GET /api/v1/chat-agent/memory` → `{ text, updated }`; `PUT` `{ text }` 整段覆盖 (最多 4000 字, 空串清空)。按 Agent 来源存, 轮换密钥不丢, 只有这把 key 自己能读写 (`hxaioa memory`)。
-- `ChatAgent.joined` 为最近报到时间, `pending` 为指令变了还没重新报到。旧数据里的 `brief` 不再使用。
+- `ChatAgent.joined` 为最近报到时间 (重新接入后保留旧值, 只用来不重复发 "已接入", 新密钥之后要重新报到才算已接入), `pending` 为指令变了还没重新确认。旧数据里的 `brief` 不再使用。
 
 ## 接入总览
 

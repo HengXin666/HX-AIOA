@@ -30,6 +30,7 @@ import {
   type SourceRef,
 } from "@hx-aioa/protocol";
 import { typeInfo } from "./adapters";
+import { sourceOf } from "./agent-source";
 import {
   CODE_FORBIDDEN,
   CODE_NOT_FOUND,
@@ -50,7 +51,7 @@ import { ApiFail, badJson, clampInt, fail, json, readJson } from "./http";
 import { textToEventData } from "./legacy";
 import { canRead } from "./api-chats";
 import { touchAgent } from "./api-presence";
-import { notePushed } from "./agent-sync";
+import { checkIn } from "./agent-checkin";
 import { coversOf, markDone } from "./api-agent-next";
 import { feedGuard } from "./feed-guard";
 import { hopAfter, isBotSource } from "./bots";
@@ -64,12 +65,7 @@ const REPORT_LIST_LIMIT = 20;
 export function originOf(core: Core, who: Principal, fallbackName = SRC_API_DEFAULT): { source: SourceRef; sourceInfo: SourceInfo | null } {
   if (who.owner) return { source: { id: fallbackName, name: fallbackName }, sourceInfo: null };
   const info = who.key.sourceId ? core.registry.source(who.key.sourceId) : null;
-  if (info) {
-    const source: SourceRef = { id: info.id, name: info.name, type: info.type };
-    const icon = info.icon ?? typeInfo(info.type)?.icon;
-    if (icon) source.icon = icon;
-    return { source, sourceInfo: info };
-  }
+  if (info) return { source: sourceOf(info, info.name), sourceInfo: info };
   return { source: { id: `key:${who.key.id}`, name: who.key.name, type: "script" }, sourceInfo: null };
 }
 
@@ -198,7 +194,7 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   if (!c.who.owner && out.channel) c.core.presence.sent(out.channel, c.who.key.id);
   if (!c.who.owner) {
     touchAgent(c.core, c.who.key.id);
-    await notePushed(c.core, c.req, c.who.key.id);
+    await checkIn(c.core, c.req, c.who.key.id, "push");
   }
   return json(out);
 }

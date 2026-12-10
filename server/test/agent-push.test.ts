@@ -4,7 +4,7 @@ import { SETUP_TASK_MARK, productName, type ChatAgent } from "@hx-aioa/protocol"
 import { agentSetup, setupFor, type SetupOpts } from "../src/agent-prompt";
 
 const agentPush = (base: string, o: SetupOpts) => setupFor(base, { ...o, mode: "push" });
-import { notePushed } from "../src/agent-sync";
+import { checkIn } from "../src/agent-checkin";
 import { CHAT_ROUTES, setupText } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core, Principal } from "../src/core";
@@ -58,14 +58,14 @@ function setup() {
   const sql = memSql();
   const chats = new ChatStore(sql);
   let n = 0;
-  const said: unknown[] = [];
+  const said: { input: unknown; source: unknown }[] = [];
   const frames: unknown[] = [];
   const core = {
     chats,
     prompts: DEFAULT_BOOK,
     rooms: { members: () => [] },
     users: { ownerId: () => "owner" },
-    pipeline: { fromInput: async (input: unknown) => void said.push(input) },
+    pipeline: { fromInput: async (input: unknown, origin?: { source?: unknown }) => void said.push({ input, source: origin?.source }) },
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [], toUser: (_u: string, _o: string, f: unknown) => void frames.push(f) },
     registry: {
       createSource: (s: object) => ({ ...s, id: `s${++n}` }),
@@ -118,15 +118,16 @@ test("仅推送的 Agent 第一次推送成功就算已接入, 群里说一次 \
   const a = (keyId: string, mode?: "push"): ChatAgent => ({ keyId, sourceId: `s_${keyId}`, name: keyId, reads: [CH], created: 1, pending: true, setup: 1, ...(mode ? { mode } : {}) });
   chats.replaceChat({ channel: CH, updated: 1, agents: [a("kp", "push"), a("kf")] });
   const req = new Request(BASE, { headers: { "User-Agent": "curl/8" } });
-  await notePushed(core, req, "kp");
-  await notePushed(core, req, "kf");
+  await checkIn(core, req, "kp", "push");
+  await checkIn(core, req, "kf", "push");
   const [p, f] = chats.chat(CH)!.agents!;
   assert.ok(p!.joined && p!.pending === false && p!.client === "接口");
   assert.ok(!f!.joined && f!.pending === true);
   const joined = p!.joined;
-  await notePushed(core, req, "kp");
+  await checkIn(core, req, "kp", "push");
   assert.equal(chats.chat(CH)!.agents![0]!.joined, joined, "已接入后不再重写");
   assert.equal(said.length, 1);
   assert.ok(JSON.stringify(said[0]).includes("kp 已接入"));
+  assert.deepEqual(said[0]!.source, { id: "s_kp", name: "kp", type: "agent" });
   assert.deepEqual(frames, [{ t: "agent_joined", channel: CH, ref: "kp", name: "kp" }]);
 });

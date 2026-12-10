@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, CTX_SOURCE_TYPE, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
@@ -10,7 +10,7 @@ import { groupOf } from "../store";
 import { CTX_TEXT_MAX, ERR_CTX_CAUSE, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_REPLY, ERR_CTX_TEXT } from "./constants";
 import { bad, gone, roomDenied } from "./read";
 import type { CtxReq } from "./route";
-import { botName } from "./mention";
+import { ctxSource } from "./mention";
 import { CtxReader } from "./view";
 
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
@@ -64,7 +64,7 @@ export async function send(c: CtxReq): Promise<Response> {
   if (typeof input === "string") throw bad(input);
   input.channel = body.room;
   const core = c.core;
-  const source = { id: ctxSourceId(g.id), name: await botName(core, g), type: CTX_SOURCE_TYPE };
+  const source = await ctxSource(core, g);
   const mentions = new Set(body.mentions);
   let ref: Envelope | null = null;
   if (body.reply !== undefined) {
