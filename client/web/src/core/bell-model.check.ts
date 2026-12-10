@@ -20,11 +20,18 @@ ok(same(ids(all), ["e1", "e2", "e4"]), "数据道只列严重 / 警告, 严重�
 ok(all.overview && all.badge === 1, "私聊里接全局总览, 标签数 = 没确认的严重数");
 ok(bellTotal(m, all) === 4, "铃铛角标: 协作 3 + 未确认 critical 1");
 
-const projectOf = (ch: string) => (ch === MOCK_CI_CHANNEL ? DEV : DM_PROJECT_ID);
+const projectOf = (ch: string) => (ch === MOCK_CI_CHANNEL ? DEV : null);
 ok(same(ids(dataLane(m.events, DM_PROJECT_ID, projectOf)), ["e1", "e4"]), "私聊不列别的项目里的群的告警");
 const dev = dataLane(m.events, DEV, projectOf);
 ok(same(ids(dev), ["e2"]) && !dev.overview && dev.badge === 0, "项目里只列本项目的告警, 不接总览");
 ok(bellTotal(m, dev) === 3, "项目里铃铛角标不计别的项目的严重事件");
 const qa = dataLane(m.events, "j:qa", projectOf);
 ok(qa.alerts.length === 0 && !qa.overview, "项目里没有告警就是空的");
-console.log("bell-model 10 项通过");
+
+// 线上 channelOf 是 groupOf: 没写 channel 的事件按来源名归群; 那个群不在任何项目里 (projectOf 为 null) 时归私聊, 不能哪个视图都看不到 (#583)
+const g = bellModel({ ...MOCK_BELL, channelOf: (e) => e.channel ?? e.source.name });
+ok(same(ids(dataLane(g.events, DM_PROJECT_ID, projectOf)), ["e1", "e4"]), "来源群不在任何项目里的告警在私聊里看得到");
+ok(same(ids(dataLane(g.events, DEV, projectOf)), ["e2"]), "项目里不列不在本项目的来源群的告警");
+const probeInDev = (ch: string) => (ch === "主机探针" ? DEV : projectOf(ch));
+ok(same(ids(dataLane(g.events, DEV, probeInDev)), ["e1", "e2"]) && same(ids(dataLane(g.events, DM_PROJECT_ID, probeInDev)), ["e4"]), "来源群放进了项目就只在那个项目里");
+console.log("bell-model 13 项通过");

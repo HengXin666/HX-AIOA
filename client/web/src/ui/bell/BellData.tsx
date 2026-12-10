@@ -10,18 +10,19 @@ import {
   type GithubReposResult,
   type Severity,
 } from "@hx-aioa/protocol";
-import { AlertTriangle, CircleCheck } from "lucide-react";
+import { AlertTriangle, ChartNoAxesColumn, CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { useResources, useUser } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { api } from "../../core/auth";
 import type { DataItem, DataLane } from "../../core/bell-model";
 import { seen } from "../../core/seen";
+import { useMounts } from "../../core/slots";
 import { ago } from "../chat/agent-status";
 import { KIT_TEXT, KitBlock, KitChevron, KitQuiet, KitRow, KitRowGroup, KitSection, type KitTone } from "../kit";
 import { Heat } from "../overview/gh/Heat";
 import { Today } from "../overview/gh/Today";
-import { PluginCards } from "../overview/PluginCards";
+import { CARD_SLOT, PluginCards } from "../overview/PluginCards";
 import { CfToday, Devices } from "../overview/Server";
 import { useOnce } from "../resources/useOnce";
 
@@ -63,11 +64,11 @@ export function BellData({ lane, onDone }: { lane: DataLane; onDone: () => void 
   );
 }
 
-/** 点一行: 记已看, 有群就跳到那条消息, 关弹层。 */
+/** 点一行: 记已看, 先就地关弹层 (不留弹层开着的历史), 有群再跳到那条消息。 */
 function openAlert(d: DataItem, onDone: () => void): void {
   seen.mark(d.ids.length ? d.ids : [d.id]);
-  if (d.channel) nav("chat", ...(d.seq > 0 ? [d.channel, String(d.seq)] : [d.channel]));
   onDone();
+  if (d.channel) nav("chat", ...(d.seq > 0 ? [d.channel, String(d.seq)] : [d.channel]));
 }
 
 function AlertRows({ alerts, onDone }: { alerts: DataItem[]; onDone: () => void }) {
@@ -92,16 +93,23 @@ function AlertRows({ alerts, onDone }: { alerts: DataItem[]; onDone: () => void 
   );
 }
 
-/** 全局总览: 复用旧总览的件, 各自没数据不出。 */
+/** 全局总览: 复用旧总览的件, 各自没数据不出; 一件都没有时给空态。GitHub 几个请求与 DevBoard 一样并发, 仓库读到了才画。 */
 function Overview() {
   const owner = useUser()?.role === "owner";
   const { hosts } = useResources();
   const tz = encodeURIComponent(localTimeZone());
   const repos = useOnce("bell-gh-repos", () => api<GithubReposResult>(PATH_GITHUB_REPOS));
+  const heat = useOnce("bell-gh-heat", () => api<GithubHeatmap>(`${PATH_GITHUB_HEATMAP}?tz=${tz}`));
+  const daily = useOnce("bell-gh-daily", () => api<GithubDailyResult>(`${PATH_GITHUB_DAILY}?days=${GITHUB_DAYS}&tz=${tzMin()}`));
+  const act = useOnce("bell-gh-act", () => api<GithubActivityResult>(`${PATH_GITHUB_ACTIVITY}?since=${startOfToday()}`));
+  const cards = useMounts(CARD_SLOT).length > 0;
   const gh = repos.data !== null;
-  const heat = useOnce(gh ? "bell-gh-heat" : null, () => api<GithubHeatmap>(`${PATH_GITHUB_HEATMAP}?tz=${tz}`));
-  const daily = useOnce(gh ? "bell-gh-daily" : null, () => api<GithubDailyResult>(`${PATH_GITHUB_DAILY}?days=${GITHUB_DAYS}&tz=${tzMin()}`));
-  const act = useOnce(gh ? "bell-gh-act" : null, () => api<GithubActivityResult>(`${PATH_GITHUB_ACTIVITY}?since=${startOfToday()}`));
+  if (!hosts.length && !owner && !cards && !gh && !repos.busy)
+    return (
+      <KitQuiet icon={<ChartNoAxesColumn />}>
+        还没有可看的设备, GitHub 或插件卡片
+      </KitQuiet>
+    );
   return (
     <div className="flex flex-col gap-3">
       {hosts.length > 0 && <Devices hint={false} />}

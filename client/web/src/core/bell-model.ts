@@ -42,9 +42,10 @@ export function bellModel({ items, waiting, chats, channelOf }: BellInput): Bell
   return { collab, data: groups, events: groups.flatMap((g) => g.items) };
 }
 
-/** 数据道归哪个项目 (与安卓 ownsActivity 同): 有群的按群所在项目, 没有群的归私聊。 */
-export function dataLane(events: DataItem[], current: string, projectOf: (channel: string) => string): DataLane {
-  const alerts = events.filter((d) => ALERT_SEVERITIES.has(d.severity) && (d.channel ? projectOf(d.channel) === current : current === DM_PROJECT_ID));
+/** 数据道归哪个项目 (与安卓 ownsActivity 同): 群在项目里的归那个项目; 没有群或群不在任何项目里 (projectOf 为 null) 的归私聊, 不能哪儿都看不到。 */
+export function dataLane(events: DataItem[], current: string, projectOf: (channel: string) => string | null): DataLane {
+  const home = (d: DataItem): string => (d.channel ? projectOf(d.channel) : null) ?? DM_PROJECT_ID;
+  const alerts = events.filter((d) => ALERT_SEVERITIES.has(d.severity) && home(d) === current);
   return { alerts, overview: current === DM_PROJECT_ID, badge: alerts.filter((d) => d.severity === CRITICAL).length };
 }
 

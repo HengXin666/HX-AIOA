@@ -7,7 +7,7 @@ import { PluginSlot } from "../pview/Slot";
 
 // 总览上的插件卡片 (#214 插槽 overview.card): 插件默认不进总览, 用户在这里勾选了才显示; 勾选记在本机
 const PINNED_KEY = "aioa.overview.cards";
-const SLOT = "overview.card";
+export const CARD_SLOT = "overview.card";
 
 const readPinned = (): string[] => {
   try {
@@ -19,7 +19,7 @@ const readPinned = (): string[] => {
 };
 
 export function PluginCards() {
-  const mounts = useMounts(SLOT);
+  const mounts = useMounts(CARD_SLOT);
   const [pinned, setPinned] = useState(readPinned);
   if (!mounts.length) return null;
   const flip = (id: string, on: boolean) => {
@@ -49,7 +49,7 @@ export function PluginCards() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {shown.length > 0 && <PluginSlot slot={SLOT} only={shown} className="grid grid-cols-1 gap-4 @4xl:grid-cols-3" />}
+      {shown.length > 0 && <PluginSlot slot={CARD_SLOT} only={shown} className="grid grid-cols-1 gap-4 @4xl:grid-cols-3" />}
     </section>
   );
 }

@@ -1,10 +1,11 @@
+import { projectOfChat } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Bell as BellIcon, CheckCheck } from "lucide-react";
 import { useMemo } from "react";
 import { link } from "../../app/router";
 import { bellTotal, dataLane, type BellModel, type BellTab, type CollabItem, type DataLane } from "../../core/bell-model";
-import { projectKeyOf, useProjects } from "../../core/projects";
+import { placeIndex, useProjects } from "../../core/projects";
 import { ago } from "../chat/agent-status";
 import { KitQuiet, KitRow, KitRowGroup, KitTabs } from "../kit";
 import { CountBadge } from "../shell/nav";
@@ -22,11 +23,11 @@ export function Bell() {
   const tab = useBellTab();
   const model = useBell();
   const { view, current } = useProjects();
-  const lane = useMemo(() => dataLane(model.events, current, (ch) => projectKeyOf(view, ch)), [model.events, view, current]);
+  const lane = useMemo(() => dataLane(model.events, current, (ch) => projectOfChat(ch, placeIndex(view).get(ch))), [model.events, view, current]);
   return <BellView model={model} lane={lane} tab={tab} onTab={setBellTab} />;
 }
 
-export function BellView({ model, lane, tab, onTab }: { model: BellModel; lane: DataLane; tab: BellTab | null; onTab: (t: BellTab | null) => void }) {
+export function BellView({ model, lane, tab, onTab }: { model: BellModel; lane: DataLane; tab: BellTab | null; onTab: (t: BellTab | null, replace?: boolean) => void }) {
   const count = bellTotal(model, lane);
   return (
     <Popover open={tab !== null} onOpenChange={(o) => onTab(o ? FIRST : null)}>
@@ -42,7 +43,7 @@ export function BellView({ model, lane, tab, onTab }: { model: BellModel; lane: 
           onChange={(id) => onTab(id as BellTab)}
           items={[
             { id: FIRST, title: TAB_TITLE.collab, badge: model.collab.length || undefined, content: <Collab items={model.collab} /> },
-            { id: "data", title: TAB_TITLE.data, badge: lane.badge || undefined, content: <BellData lane={lane} onDone={() => onTab(null)} /> },
+            { id: "data", title: TAB_TITLE.data, badge: lane.badge || undefined, content: <BellData lane={lane} onDone={() => onTab(null, true)} /> },
           ]}
         />
       </PopoverContent>

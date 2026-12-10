@@ -22,11 +22,13 @@ const onUrl = (fn: () => void) => {
   };
 };
 export const useBellTab = (): BellTab | null => useSyncExternalStore(onUrl, readTab);
-export function setBellTab(tab: BellTab | null): void {
+// replace: 从弹层里跳走时就地关, 不留一条 "弹层开着" 的历史, 返回时不重新弹出
+export function setBellTab(tab: BellTab | null, replace = false): void {
   const url = new URL(location.href);
   if (tab) url.searchParams.set(BELL_PARAM, tab);
   else url.searchParams.delete(BELL_PARAM);
-  history.pushState(history.state, "", url);
+  if (replace) history.replaceState(history.state, "", url);
+  else history.pushState(history.state, "", url);
   window.dispatchEvent(new Event(URL_EVENT));
 }
 
