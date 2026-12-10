@@ -9,10 +9,11 @@ const CONTEXT = "ixd-gate";
 const SPEC_MARK = "## 功能阐述";
 const REVIEW_MARK = "## 交互评审";
 const SPEC_SECTIONS = ["### 做什么", "### 入口", "### 交互步骤", "### 对标", "### 不做", "### 切点"];
-// 切点段 (#578): 写切点 id; 确实不挂切点要写 "无, 理由: ..."
+// 切点段 (#578): 写出切点 id (`push.decide`, `ui.msg.actions`), 或整段以 "无, 理由: <非空>" 开头; "不涉及" "暂无" "N/A" 这类都不算
 const POINT_SECTION = "### 切点";
-const NO_POINT = /^[-*]?\s*无\s*([,:;。]|$)/;
-const NO_POINT_WHY = /理由\s*:\s*\S/;
+const POINT_ID = /(?<![\w./-])[a-z][\w-]*(?:\.[a-z][\w-]*)+(?![\w/.-])/g;
+const NOT_POINT = /\.(md|ts|tsx|kt|kts|js|mjs|json|ya?ml|css|html|com|org|io|dev|net|cn)$|^e\.g$/;
+const NO_POINT = /^[-*]?\s*无, 理由: \S/;
 const REVIEW_SECTIONS = ["### 对标", "### 问题"];
 const BENCH_SECTION = "### 对标";
 const ISSUE_SECTION = "### 问题";
@@ -44,6 +45,9 @@ const firstLine = (body) =>
     .find((l) => l.trim() !== "")
     ?.trim() ?? "";
 const mentionsIm = (text) => IMS.some((n) => text.toLowerCase().includes(n.toLowerCase()));
+
+/** 切点段: 第一行是 "无, 理由: ...", 或写出了至少一个切点 id (文件名, 域名不算)。 */
+export const pointsOk = (lines) => NO_POINT.test(lines[0]) || lines.some((l) => [...l.matchAll(POINT_ID)].some(([id]) => !NOT_POINT.test(id)));
 
 /** 按 ### 标题切段, 值是段内非空行。 */
 function sections(body) {
@@ -86,8 +90,8 @@ function checkSpec(issue, ui) {
   if (ui && secs.get(BENCH_SECTION)?.length && !mentionsIm(secs.get(BENCH_SECTION).join(" ")))
     errs.push(`${where} 的功能阐述 "${BENCH_SECTION}" 没写对照的主流 IM (${IMS.slice(0, 7).join(" / ")} 等)`);
   const point = secs.get(POINT_SECTION) ?? [];
-  if (point.length && NO_POINT.test(point[0]) && !NO_POINT_WHY.test(point.join(" ")))
-    errs.push(`${where} 的功能阐述 "${POINT_SECTION}" 写了无, 要写成 "无, 理由: ..." (#578)`);
+  if (point.length && !pointsOk(point))
+    errs.push(`${where} 的功能阐述 "${POINT_SECTION}" 要逐行写切点 id (如 push.decide), 确实不挂写 "无, 理由: <理由>" (#578)`);
   return errs;
 }
 
@@ -232,6 +236,11 @@ function selfTest() {
     ["切点只写无", { ...base, issues: [issue(spec(undefined, "无"))] }, false],
     ["切点写无没理由", { ...base, issues: [issue(spec(undefined, "- 无。以后再说"))] }, false],
     ["切点写的是 id", { ...base, issues: [issue(spec(undefined, "- push.decide: core:notify-modes"))] }, true],
+    ["切点 id 带反引号", { ...base, issues: [issue(spec(undefined, "- `ui.msg.actions` 加一项"))] }, true],
+    ["切点 id 写在句中", { ...base, issues: [issue(spec(undefined, "本议题定义切点本身。第一批: `message.beforeSave` `push.decide`"))] }, true],
+    ...["不涉及", "暂无", "- 待定", "N/A", "无，以后再说", "无 (以后再说)", "无, 理由:", "无，理由: 只改 CI", "见 aop.md", "- docs/aop.md", "参考 github.com", "无, e.g. 以后"].map(
+      (t) => [`切点写 "${t}" 拦下`, { ...base, issues: [issue(spec(undefined, t))] }, false],
+    ),
     ["路人写的阐述不算", { ...base, issues: [issue(spec(), "NONE")] }, false],
     ["引用的是 PR", { ...base, issues: [{ ...issue(spec()), isPR: true }] }, false],
     ["引用的 issue 不存在", { ...base, issues: [] }, false],
