@@ -21,7 +21,7 @@ test("种类注册表: 三种, 云 Agent 两种模式, 每种一句短说明, �
 test("一句话接入: 地址里只有凭据, 句子固定", () => {
   const url = agentSetupUrl("https://a.test", "hxc_x/y");
   assert.equal(url, "https://a.test/agent-setup/hxc_x%2Fy");
-  assert.equal(agentSetupLine(url), "严格按照 https://a.test/agent-setup/hxc_x%2Fy 把我配置");
+  assert.equal(agentSetupLine(url), "帮我按照 https://a.test/agent-setup/hxc_x%2Fy 严格操作");
 });
 
 test("迁移: 之前颁发的令牌没有种类, 开库时一次补成本地 Agent, 已有种类的不动", () => {

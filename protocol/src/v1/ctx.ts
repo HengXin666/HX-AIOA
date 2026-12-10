@@ -45,15 +45,13 @@ export const CTX_NAME_JOIN = "的";
 export const CTX_SETTING_ISSUER_PREFIX = "ctxIssuerPrefix";
 export const ctxBotName = (issuer: string, name: string, prefix: boolean): string => (prefix && issuer ? `${issuer}${CTX_NAME_JOIN}${name}` : name);
 
-// kind: 本地 Agent 或用户触发的云 Agent (#534); product: 本地 Agent 接的哪个产品, 网页指引按它出写法
+// kind: 本地 Agent 或用户触发的云 Agent (#534); product: 主人点的产品 (#571), 本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 网页指引按它出写法与产品名
 export type CtxGrant = {
   id: string;
   name: string;
   uid: string;
   kind: TokenAgentKind;
-  product?: CtxProduct;
-  // 接入窗口里主人写的职责 (#571), 网页指引按它现算
-  task?: string;
+  product?: AgentProduct;
   scope: CtxScope;
   perms: CtxPerm[];
   triggers: CtxTrigger[];
@@ -212,21 +210,71 @@ export type CtxWorkingRequest = { room: string; on?: boolean };
 export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
-export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: CtxProduct; task?: string };
-// 本地 Agent 接的哪个产品 (#413): 决定网页指引用哪条提示词; 不传按 other
-export type CtxProduct = "claude" | "codex" | "dsh" | "omp" | "other";
-export const CTX_PRODUCTS: readonly CtxProduct[] = ["claude", "codex", "dsh", "omp", "other"];
+export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: AgentProduct };
+// 本地 Agent 接的哪个产品 (#413 #571): 主人在接入窗口里点选, 网页指引按它出写法; 主流命令行 Agent 都单列, other 只兜底
+export const CTX_PRODUCTS = ["claude", "codex", "gemini", "antigravity", "copilot", "cursor", "opencode", "qwen", "kimi", "dsh", "mistral", "omp", "kiro", "amp", "droid", "goose", "crush", "aider", "cline", "kilo", "hermes", "auggie", "openhands", "iflow", "codebuddy", "qoder", "trae", "other"] as const;
+export type CtxProduct = (typeof CTX_PRODUCTS)[number];
 export const CTX_PRODUCT_DEFAULT: CtxProduct = "other";
-export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = { claude: "Claude Code", codex: "Codex", dsh: "DSH", omp: "OMP", other: "其他 Agent" };
-// 接入弹窗不选产品 (#534): 本地 Agent 打开网页指引时自己按 ?p=<产品> 选写法
-export const AGENT_SETUP_PRODUCT_Q = "p";
-export const CTX_PRODUCT_PROMPT = {
-  claude: "ctx-connect-claude",
-  codex: "ctx-connect-codex",
-  dsh: "ctx-connect-dsh",
-  omp: "ctx-connect-omp",
-  other: "ctx-grant",
-} as const satisfies Record<CtxProduct, PromptId>;
+export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  gemini: "Gemini CLI",
+  antigravity: "Antigravity CLI",
+  copilot: "Copilot CLI",
+  cursor: "Cursor CLI",
+  opencode: "OpenCode",
+  qwen: "Qwen Code",
+  kimi: "Kimi Code",
+  dsh: "DSH",
+  mistral: "Mistral Vibe",
+  omp: "OMP",
+  kiro: "Kiro CLI",
+  amp: "Amp",
+  droid: "Factory Droid",
+  goose: "Goose",
+  crush: "Crush",
+  aider: "Aider",
+  cline: "Cline CLI",
+  kilo: "Kilo CLI",
+  hermes: "Hermes Agent",
+  auggie: "Auggie",
+  openhands: "OpenHands",
+  iflow: "iFlow CLI",
+  codebuddy: "CodeBuddy Code",
+  qoder: "Qoder CLI",
+  trae: "TRAE Agent",
+  other: "其他 Agent",
+};
+// 有专用写法的产品各用一份提示词, 其余走通用的 ctx-grant (正文里带上产品名)
+const CTX_GENERIC_PROMPT: PromptId = "ctx-grant";
+const CTX_OWN_PROMPT = { claude: "ctx-connect-claude", codex: "ctx-connect-codex", dsh: "ctx-connect-dsh", omp: "ctx-connect-omp" } as const satisfies Partial<Record<CtxProduct, PromptId>>;
+export const CTX_PRODUCT_PROMPT = Object.fromEntries(CTX_PRODUCTS.map((p) => [p, (CTX_OWN_PROMPT as Partial<Record<CtxProduct, PromptId>>)[p] ?? CTX_GENERIC_PROMPT])) as Record<CtxProduct, PromptId>;
+/** 通用指引里写的产品名; 兜底的 "其他 Agent" 不写。 */
+export const ctxProductName = (p: CtxProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CTX_PRODUCT_TITLE[p]);
+// 云 Agent 是哪个产品 (#571): 主人在接入窗口里点选, 网页指引写上产品名; 有云端电脑, 能照网页指引装命令行的云端助理都单列, other 只兜底
+export const CLOUD_PRODUCTS = ["hark", "manus", "chatgpt", "claude", "gemini", "devin", "genspark", "coze", "openclaw", "kimi", "minimax", "grok", "muse", "perplexity", "hermes", "other"] as const;
+export type CloudProduct = (typeof CLOUD_PRODUCTS)[number];
+export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
+  hark: "Hark",
+  manus: "Manus",
+  chatgpt: "ChatGPT",
+  claude: "Claude",
+  gemini: "Gemini",
+  devin: "Devin",
+  genspark: "Genspark",
+  coze: "扣子",
+  openclaw: "OpenClaw",
+  kimi: "Kimi",
+  minimax: "MiniMax Agent",
+  grok: "Grok Bot",
+  muse: "Meta Muse",
+  perplexity: "Perplexity Computer",
+  hermes: "Hermes Agent",
+  other: "其他云 Agent",
+};
+/** 云 Agent 指引里写的产品名; 兜底的 "其他云 Agent" 不写。 */
+export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
+export type AgentProduct = CtxProduct | CloudProduct;
 // PATCH /ctx-grants/{id}: 目前只能改谁能 @
 export type CtxGrantPatch = { mention: CtxMention };
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string };

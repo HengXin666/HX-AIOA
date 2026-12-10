@@ -1,4 +1,4 @@
-import { CTX_PRODUCT_PROMPT, type CtxPerm, type CtxProduct } from "./ctx";
+import { CLOUD_PRODUCTS, CTX_PRODUCTS, CTX_PRODUCT_PROMPT, cloudProductName, ctxProductName, type AgentProduct, type CloudProduct, type CtxPerm, type CtxProduct } from "./ctx";
 import type { PromptId } from "./prompts";
 
 // 三种 Agent (#534): 本地 Agent 是本机命令行 (Claude Code, Codex 等); 云 Agent 跑在云端容器, 只能发消息指挥, 分用户触发与定时巡群两种模式
@@ -50,12 +50,22 @@ export const isTokenKind = (v: unknown): v is TokenAgentKind => (TOKEN_AGENT_KIN
 
 // 令牌接入语: 本地 Agent 按产品选 (各产品的命令行写法不同), 用户触发的云 Agent 只有一份, 由服务端提示词定义
 export const CLOUD_USER_PROMPT: PromptId = "cloud-user";
-export const tokenPrompt = (k: TokenAgentKind, product: CtxProduct): PromptId => (k === "cloud-user" ? CLOUD_USER_PROMPT : CTX_PRODUCT_PROMPT[product]);
+export const tokenPrompt = (k: TokenAgentKind, product: AgentProduct): PromptId => (k === "cloud-user" ? CLOUD_USER_PROMPT : (CTX_PRODUCT_PROMPT[product as CtxProduct] ?? CTX_PRODUCT_PROMPT.other));
+
+// 接入窗口里 "你用的是哪个" (#571): 本地 Agent 按命令行, 云 Agent 按云端助理, 两份清单同形, other 都在最后兜底
+export const FAMILY_PRODUCTS = { local: CTX_PRODUCTS, cloud: CLOUD_PRODUCTS } as const satisfies Record<AgentFamily, readonly AgentProduct[]>;
+export const isFamilyProduct = (f: AgentFamily, v: unknown): v is AgentProduct => (FAMILY_PRODUCTS[f] as readonly unknown[]).includes(v);
+/** 网页指引里写的产品名: 按这种 Agent 的清单认, 认不出或兜底的 other 返回空串。 */
+export function productName(k: AgentKind, p: AgentProduct | undefined): string {
+  const f = AGENT_KINDS[k].family;
+  if (!isFamilyProduct(f, p)) return "";
+  return f === "local" ? ctxProductName(p as CtxProduct) : cloudProductName(p as CloudProduct);
+}
 
 // 一句话接入 (#534): 三种 Agent 都只收这一句, 网页指引由服务端按凭据现算 (种类, 模式, 范围)
 export const PATH_AGENT_SETUP = "/agent-setup/{secret}";
 export const agentSetupUrl = (base: string, secret: string): string => `${base}${PATH_AGENT_SETUP.replace("{secret}", encodeURIComponent(secret))}`;
-export const agentSetupLine = (url: string): string => `严格按照 ${url} 把我配置`;
+export const agentSetupLine = (url: string): string => `帮我按照 ${url} 严格操作`;
 
 // 接入完成 (#534): 凭据第一次被用上时服务端在群里发一句 "<名字> 已接入", 并给颁发人推这一帧, 接入弹窗据此从 "正在等待接入" 变成完成
 // ref: 外接令牌的 id (ctx_), 定时巡群是群密钥的 keyId

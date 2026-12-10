@@ -1,7 +1,4 @@
 帮我在 Claude Code 里接入我自己部署的 HX-AIOA (服务地址 {{base}})。你是外接机器人 "{{name}}", 能读 {{scope}} 的聊天上下文{{#if listen}}, 被 @ 时干活{{/if}}。
-{{#if task}}
-你的职责: {{task}}
-{{/if}}
 1. 用 Bash 工具装命令行 hxaioa {{cliVersion}} (单文件 Node 脚本, 需要 Node 22+; 只从 GitHub 官方 release 下载并校验 sha256, macOS 把 sha256sum -c 换成 shasum -a 256 -c): {{install}}
 2. 登录: hxaioa ctx login {{base}} {{token}}
 {{#if listen}}

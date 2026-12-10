@@ -33,7 +33,7 @@
 | 大版本提醒 (出现时, 兼容期剩 3 天) | 定时巡群与主人 | 群里的系统消息 | `group-notices` 的 `major` (改了什么与不更新会少什么的默认是 `core-changes` `core-missing`) |
 | 兼容期已过 | 定时巡群 | `409` 报错 | `api-errors` 的 `expired` |
 | 用扩展密钥连待办 MCP | MCP 客户端 | MCP `initialize` 与 `tools/list` | `todo-mcp` |
-| 接入本地 Agent 或用户触发的云 Agent (#413 #534) | 本地 Agent, 用户触发 | 主人在群成员的 + 里生成一句 `严格按照 <url> 把我配置`, Agent 打开网页指引 `/agent-setup/<hxc_令牌>`; 产品 → 提示词的表是协议 `CTX_PRODUCT_PROMPT` | 本地 Agent 按产品用 `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp`, "其他 Agent" 与不传产品的旧客户端用 `ctx-grant`; 用户触发用 `cloud-user` |
+| 接入本地 Agent 或用户触发的云 Agent (#413 #534) | 本地 Agent, 用户触发 | 主人在群成员的 + 里生成一句 `帮我按照 <url> 严格操作`, Agent 打开网页指引 `/agent-setup/<hxc_令牌>`; 产品 → 提示词的表是协议 `CTX_PRODUCT_PROMPT` | 本地 Agent 按产品用 `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp`, "其他 Agent" 与不传产品的旧客户端用 `ctx-grant`; 用户触发用 `cloud-user` |
 | 接入时选默认任务 | 定时巡群 (经主人) | Web 定时巡群 tab 与安卓接入向导从 `GET /api/v1/client-prompts` 取, 主人点一条填进任务框, 成了接入语里的每轮任务 | `task-templates` (一节一个按钮) |
 | 从 issue 开会话 | 工作区 Agent | Agent GUI 的 issue 详情 "交给 Agent 做", 同一接口取模板, 网页代入 issue 后预填第一条消息 | `issue-session` |
 | 派子 Agent (编排 MCP `hx-orch`) | 工作区 Agent | MCP `initialize` 的说明, 子 Agent 的开场, 子 Agent 完成后交回主 Agent 的消息; 探针连上 Hub 时从 `GET /api/v1/probe-prompts` 取 | `probe-orch` |

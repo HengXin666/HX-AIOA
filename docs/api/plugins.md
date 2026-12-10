@@ -48,7 +48,7 @@
 | --- | --- | --- | --- |
 | GET | `/api/v1/plugins` | 主人, 子号 | 市场列表 + 放行 / 启用状态 + `admin`, 安装记录只给主人; 开发插件 (`dev: true`) 排在前面, 只有开发者自己看得到; 市场连不上时只返回已安装的, 带 `error` |
 | GET | `/api/v1/plugins/{id}` | 主人, 子号 | 清单 (开发插件用它的快照), 介绍原文 (`readmeType`: markdown / html), 安装状态, `task` 任务提示词 (已代入群与地址, 不含密钥; 未安装时按默认群预览; 两端界面不显示, 主人在提示词页看) |
-| POST | `/api/v1/plugins/{id}/install` | 主人 | 建群 `plugin-<id>`, 接入 Agent (专属指令带插件提示词), 下发工作台; 只给一次: `prompt` 一句话接入 `严格按照 <url> 把我配置` (#534, 装法, 密钥, 定时内容都在网页指引里; 任务取清单的 `agent.task`, 细则随插件 skill 装上), `key` 密钥另给一份 (给脚本用, 两端界面不显示) |
+| POST | `/api/v1/plugins/{id}/install` | 主人 | 建群 `plugin-<id>`, 接入 Agent (专属指令带插件提示词), 下发工作台; 只给一次: `prompt` 一句话接入 `帮我按照 <url> 严格操作` (#534, 装法, 密钥, 定时内容都在网页指引里; 任务取清单的 `agent.task`, 细则随插件 skill 装上), `key` 密钥另给一份 (给脚本用, 两端界面不显示) |
 | POST | `/api/v1/plugins/{id}/update` | 主人 | 手动更新到市场最新版 (绕过缓存, 版本相同也重拉), 群, Agent, 密钥, 待办不变; 返回 `{ install }` |
 | PATCH | `/api/v1/plugins/{id}` | 主人 | `{ "auto": bool }` 自动更新开关, 缺省开 |
 | DELETE | `/api/v1/plugins/{id}` | 主人 | 作废 Agent, 移除工作台; 群消息与待办保留 |

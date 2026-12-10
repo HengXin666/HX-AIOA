@@ -91,10 +91,10 @@ if (!CODE) {
   process.exit(1);
 }
 
-// 一句话接入 (#534): 从 "严格按照 <url> 把我配置" 取出网页指引, 像 Agent 一样读正文
+// 一句话接入 (#534): 从 "帮我按照 <url> 严格操作" 取出网页指引, 像 Agent 一样读正文
 const unhtml = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 async function guideOf(line) {
-  const url = /^严格按照 (\S+) 把我配置$/.exec(line ?? "")?.[1];
+  const url = /^帮我按照 (\S+) 严格操作$/.exec(line ?? "")?.[1];
   const r = url ? await fetch(url) : null;
   return { url, status: r?.status, text: r ? unhtml(await r.text()) : "" };
 }
@@ -197,7 +197,7 @@ try {
   check("成员给看不到的群颁发 403", r.status === 403, r);
   const create = { name: BOT, scope: { kind: "room", channel: ROOM }, perms: ["read", "listen", "send"], filter: filter.id, mention: { mode: "list", users: [bobId] }, product: "codex" };
   r = await api(POST, `${V1}/ctx-grants`, O, create);
-  check("颁发本地 Agent: 只回一句话接入", r.status === 200 && r.data?.token?.startsWith("hxc_") && r.data.grant?.id && r.data.grant.kind === "local" && /^严格按照 \S+ 把我配置$/.test(r.data.prompt ?? ""), r);
+  check("颁发本地 Agent: 只回一句话接入", r.status === 200 && r.data?.token?.startsWith("hxc_") && r.data.grant?.id && r.data.grant.kind === "local" && /^帮我按照 \S+ 严格操作$/.test(r.data.prompt ?? ""), r);
   const T = r.data.token;
   const guide = await guideOf(r.data.prompt);
   const login = /hxaioa ctx login (\S+) (hxc_\S+)/.exec(guide.text);
