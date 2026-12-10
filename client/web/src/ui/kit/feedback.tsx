@@ -68,10 +68,8 @@ const CopyField = ({ valueClassName, ...p }: CopyFieldProps) => <HxCopyField val
 type CopyProps = {
   /** 要复制的值; 给函数时点了才取 (如先向服务端要链接) */
   value: string | (() => string | Promise<string>);
-  /** 按钮文字, 不给只有图标 */
+  /** 按钮文字, 不给只有图标; 复制后 1.5 秒变 "已复制" */
   label?: string;
-  /** 成功提示, 默认 "已复制" */
-  ok?: string;
   /** 只读等宽框 + 右侧复制按钮 (命令, 链接, 邀请码); value 必须是字符串 */
   field?: boolean;
   /** field 时: 框上方的标签, 多行, 遮罩 */
@@ -88,8 +86,8 @@ type CopyProps = {
   onCopied?: () => void;
 } & { [data: `data-${string}`]: string | undefined };
 
-/** 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾 1.5 秒并 toast "已复制"; field 时是只读等宽框 + 右侧复制 */
-export function KitCopy({ value, label, ok = COPIED, field, title, multiline, masked, maskPeek, maxHeight, clickToCopy, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
+/** 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 "已复制" 1.5 秒 (field 时框是成功色边), 不另弹 toast; 失败才 toast 原因 */
+export function KitCopy({ value, label, field, title, multiline, masked, maskPeek, maxHeight, clickToCopy, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
   const [done, setDone] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -108,14 +106,15 @@ export function KitCopy({ value, label, ok = COPIED, field, title, multiline, ma
         size={size}
         copiedDuration={COPIED_MS}
         className={className}
-        onCopy={() => (kitToast.success(ok), onCopied?.())}
+        copiedLabel={COPIED}
+        onCopy={() => onCopied?.()}
         onCopyError={() => kitToast.error(COPY_FAILED)}
         {...rest}
       />
     );
   const click = async () => {
     const text = typeof value === "function" ? await value() : value;
-    if (!(await kitCopy(text, ok))) return;
+    if (!(await copyToClipboard(text).then(() => true, () => false))) return void kitToast.error(COPY_FAILED);
     setDone(true);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setDone(false), COPIED_MS);
@@ -125,7 +124,7 @@ export function KitCopy({ value, label, ok = COPIED, field, title, multiline, ma
   return (
     <Button type="button" variant={variant} size={label ? size : size === "lg" ? "icon" : "icon-sm"} aria-label={label ?? "复制"} title={label ? undefined : "复制"} data-copied={done || undefined} className={className} onClick={() => void click().catch((e) => kitToast.error(e instanceof Error ? e.message : COPY_FAILED))} {...rest}>
       <Icon className={done ? "text-sem-success" : undefined} />
-      {label}
+      {label && (done ? COPIED : label)}
     </Button>
   );
 }

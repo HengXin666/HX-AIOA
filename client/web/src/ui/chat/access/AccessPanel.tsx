@@ -100,8 +100,8 @@ export function AccessPanel({ channel, a, listening, now, onSettings }: { channe
           <>
             <p className="text-xs text-muted-foreground">新密钥只在这里显示; 本标签页内关掉弹窗或刷新都还在, Agent 用它报到后自动清掉。把整段接入语原样发给 Agent。</p>
             <TaskHint prompt={fresh.prompt} />
-            <KitCopy field title="接入语 (含密钥)" value={fresh.prompt} multiline maxHeight={PROMPT_MAX_H} ok="接入语已复制" />
-            <KitCopy field title="密钥" value={fresh.key} masked maskPeek={KEY_PEEK} ok="密钥已复制" />
+            <KitCopy field title="接入语 (含密钥)" value={fresh.prompt} multiline maxHeight={PROMPT_MAX_H} />
+            <KitCopy field title="密钥" value={fresh.key} masked maskPeek={KEY_PEEK} />
             <Button size="sm" variant="ghost" className="self-start" onClick={() => oneTime.drop(a.sourceId)}>
               已发给它, 不再显示
             </Button>
@@ -110,7 +110,7 @@ export function AccessPanel({ channel, a, listening, now, onSettings }: { channe
           <>
             <p className="text-xs text-muted-foreground">更新用接入语, 不含密钥: 给已经拿着当前密钥的 Agent。它没有密钥 (或密钥丢了) 就只能重新接入。</p>
             <TaskHint prompt={update} />
-            <KitCopy field title="接入语 (不含密钥)" value={update} multiline maxHeight={PROMPT_MAX_H} ok="接入语已复制" />
+            <KitCopy field title="接入语 (不含密钥)" value={update} multiline maxHeight={PROMPT_MAX_H} />
           </>
         ) : (
           <div className="flex flex-wrap items-center gap-2">

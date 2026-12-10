@@ -1,5 +1,5 @@
 // HX-UI: Sonner (toast) + CopyField。操作反馈与复制分享 (#549, docs/design/ui-spec/patterns/feedback.md), 对齐 Web ui/kit/feedback.tsx:
-// 一个 toast (底部居中琉璃小胶囊, 2 秒, 失败带 "重试", 可撤销带 "撤销"), 一个复制按钮 (图标变对勾 1.5 秒 + toast "已复制")。页面不直接用剪贴板与 toast, tools/check-feedback.ts 守。
+// 一个 toast (底部居中琉璃小胶囊, 2 秒, 失败带 "重试", 可撤销带 "撤销"), 一个复制按钮 (图标变对勾, 字变 "已复制" 1.5 秒, field 框是成功色边, 不另弹 toast)。页面不直接用剪贴板与 toast, tools/check-feedback.ts 守。
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.AnimatedVisibility
@@ -111,9 +111,12 @@ private fun ToastPill(n: KitToastState.Note) {
 /** 复制并 toast; 菜单项里的复制用它 (Web kitCopy), 按钮用 [KitCopy] */
 class KitCopier internal constructor(private val clip: ClipboardManager) {
     operator fun invoke(text: String, ok: String = KIT_COPIED) {
-        clip.setText(AnnotatedString(text))
+        write(text)
         kitToast(ok)
     }
+
+    /** 只写剪贴板不提示: KitCopy 自己在按钮上给反馈 */
+    internal fun write(text: String) = clip.setText(AnnotatedString(text))
 }
 
 @Composable
@@ -123,7 +126,7 @@ fun rememberKitCopy(): KitCopier {
 }
 
 /**
- * 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾 1.5 秒并 toast "已复制"; field 时是只读等宽框 + 右侧复制 (命令, 链接, 邀请码)。
+ * 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 字变 "已复制" 1.5 秒, 不另弹 toast; field 时是只读等宽框 + 右侧复制 (命令, 链接, 邀请码), 复制后框是成功色边 (同 Web)。
  * write 给了就用它写剪贴板 (如标为敏感内容), 反馈不变。
  */
 @Composable
@@ -131,7 +134,6 @@ fun KitCopy(
     value: String,
     modifier: Modifier = Modifier,
     label: String = "",
-    ok: String = KIT_COPIED,
     field: Boolean = false,
     multiline: Boolean = false,
     write: ((String) -> Unit)? = null,
@@ -141,7 +143,7 @@ fun KitCopy(
     var done by remember { mutableStateOf(false) }
     LaunchedEffect(done) { if (done) { delay(KIT_COPIED_MS); done = false } }
     val click = {
-        if (write != null) { write(value); kitToast(ok) } else copier(value, ok)
+        if (write != null) write(value) else copier.write(value)
         done = true
         onCopied()
     }
@@ -150,7 +152,7 @@ fun KitCopy(
     }
     if (!field) return button(modifier)
     Row(modifier, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CodeBlock(value, Modifier.weight(1f), lineNumbers = false, wrap = multiline)
+        CodeBlock(value, Modifier.weight(1f), lineNumbers = false, wrap = multiline, border = if (done) Aioa.colors.success else null)
         button(Modifier)
     }
 }

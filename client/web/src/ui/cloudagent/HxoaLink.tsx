@@ -123,7 +123,7 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
       )}
       {prompt && (
         <div className="flex flex-col gap-2">
-          <KitCopy field title="连接提示" value={prompt} multiline maxHeight={140} ok="已复制连接提示" />
+          <KitCopy field title="连接提示" value={prompt} multiline maxHeight={140} />
           <div className="flex justify-end">
             <Button size="xs" variant="outline" onClick={() => onPrompt(prompt)}>
               放进输入框
