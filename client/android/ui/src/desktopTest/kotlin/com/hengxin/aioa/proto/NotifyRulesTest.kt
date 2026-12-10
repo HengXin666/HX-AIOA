@@ -78,9 +78,9 @@ class NotifyRulesTest {
     }
 
     @Test
-    fun 本机库里的系统发送者照推_人说话按设置() {
+    fun 本机库里的系统发送者按推送源的普通消息算_人说话按设置() {
         val rules = NotifyRules.of(view(), emptyMap(), false, me, setOf(bot))
-        assertTrue(rules.notifiesStored(g1, "system:cf", emptyList()))
+        assertFalse(rules.notifiesStored(g1, "system:cf", emptyList()))
         assertFalse(rules.notifiesStored(g1, "user:u_a", emptyList()))
         assertTrue(rules.notifiesStored(g1, "user:u_a", listOf(me)))
         assertTrue(rules.notifiesStored(g1, bot, emptyList()))

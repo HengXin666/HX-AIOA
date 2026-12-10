@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENTION_ALL, dmChannel, domainTarget, type ChatMeta, type Envelope, type Project } from "@hx-aioa/protocol";
+import { MENTION_ALL, dmChannel, domainTarget, type ChatMeta, type Envelope, type Priority, type Project } from "@hx-aioa/protocol";
 import { Pipeline } from "../src/pipeline";
 import { migrateMuted } from "../src/projects/migrate";
 import { notifies } from "../src/projects/push";
@@ -43,7 +43,25 @@ test("默认: 只推 @ 我, 引用带的 @, @全体与自己的 Agent; 自己发
   assert.equal(push({ channel: G1, mentions: [MENTION_ALL] }), true);
   assert.equal(push({ channel: G1, agent: true }), true);
   assert.equal(push({ channel: G1, by: ME, mentions: [ME] }), false);
-  assert.equal(push({ channel: G1, system: true }), true);
+  assert.equal(push({ channel: G1, system: true }), false);
+});
+
+// 旧架构的群 (#573): 推送源没有 channel, 群是 source.name
+const pushEv = (priority: Priority, remind = false): Envelope =>
+  ({ id: "p", seq: 0, ts: 1, kind: "event", source: { id: "probe:gh", name: "GitHub", type: "github" }, priority, data: { title: "CI 失败", severity: "normal", ...(remind ? { remind: { at: 1 } } : {}) } }) as Envelope;
+
+test("推送源的群按提醒模式: 默认只推 need_me 与定时提醒, 免打扰只推定时提醒, 全部提醒都推", () => {
+  const t = setup();
+  const push = (p: Priority, remind = false) => notifies(t.core, pushEv(p, remind), ME, false);
+  assert.equal(push("happening"), false);
+  assert.equal(push("worth_reading"), false);
+  assert.equal(push("need_me"), true);
+  assert.equal(push("happening", true), true);
+  t.projects.setNotify(ME, "GitHub", "mute");
+  assert.equal(push("need_me"), false);
+  assert.equal(push("happening", true), true);
+  t.projects.setNotify(ME, "GitHub", "all");
+  assert.equal(push("worth_reading"), true);
 });
 
 test("单聊没免打扰每条都推, 免打扰只推 @ 我与 @全体, 自己发的不推", () => {

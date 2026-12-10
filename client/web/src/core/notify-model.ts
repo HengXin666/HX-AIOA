@@ -1,9 +1,9 @@
-import { CTX_SOURCE_TYPE, domainTarget, effectiveNotify, notifyOf, SOURCE_TYPE_USER, type ChatMeta, type Envelope, type NotifyMode, type ProjectsView } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, domainTarget, effectiveNotify, notifyOf, pushNotifies, SOURCE_TYPE_USER, type ChatMeta, type Envelope, type NotifyMode, type ProjectsView } from "@hx-aioa/protocol";
 import { domainOfChat, findProject, NO_BADGE, projectKeyOf, type ProjectBadge } from "./projects-model";
 
-// 提醒 (#259) 的纯逻辑: 判定只用协议的 effectiveNotify / notifyOf, 这里只把群资料与项目视图接上去; 自测 notify.check.ts
+// 提醒 (#259) 的纯逻辑: 判定只用协议的 effectiveNotify / notifyOf / pushNotifies, 这里只把群资料与项目视图接上去; 自测 notify.check.ts
 const AGENT_SOURCE_TYPE = "agent";
-// 与服务端 projects/push.ts 同: 只有人, Agent 与外接机器人在群里说的话按提醒设置判定, 其余 (告警, 数据) 照旧提醒
+// 与服务端 projects/push.ts 同: 人, Agent 与外接机器人在群里说的话按 notifyOf, 其余 (告警, 数据, 邮件) 按 pushNotifies
 const CHAT_SOURCES: ReadonlySet<string> = new Set([SOURCE_TYPE_USER, AGENT_SOURCE_TYPE, CTX_SOURCE_TYPE]);
 
 // 群里的一条消息 (同 core/chats.ts 的 Message)
@@ -42,9 +42,12 @@ export function notifyView({ view, chats: list, all, me }: NotifyInput): NotifyV
     return out;
   };
   const alerts = (channel: string, m: Message): boolean => {
-    if (!CHAT_SOURCES.has(m.source.type ?? "")) return true;
     if (!member(channel)) return false;
     const domain = domainOfChat(view, channel);
+    if (!CHAT_SOURCES.has(m.source.type ?? "")) {
+      const remind = m.kind === "event" && m.data.remind !== undefined;
+      return pushNotifies({ channel, priority: m.priority, remind, ...(domain ? { domain } : {}) }, { all, modes: modes(channel) });
+    }
     const agents = new Set(me.owner && m.source.type === AGENT_SOURCE_TYPE ? [m.source.id] : []);
     const msg = { channel, src: m.source.id, ...(domain ? { domain } : {}), ...(m.by ? { by: m.by } : {}), ...(m.mentions ? { mentions: m.mentions } : {}) };
     return notifyOf(msg, { uid: me.uid, agents }, { all, modes: modes(channel) });

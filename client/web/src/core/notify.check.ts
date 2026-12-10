@@ -1,5 +1,5 @@
 // 提醒判定自测, 与 server/test/notify.test.ts 同输入同结果: node --import tsx client/web/src/core/notify.check.ts (不进应用包)
-import { MENTION_ALL, dmChannel, type ChatMeta, type NotifyMode, type ProjectView, type ProjectsView } from "@hx-aioa/protocol";
+import { MENTION_ALL, dmChannel, type ChatMeta, type NotifyMode, type Priority, type ProjectView, type ProjectsView } from "@hx-aioa/protocol";
 import { notifyView, type Message } from "./notify-model";
 
 let n = 0;
@@ -11,6 +11,8 @@ const G1 = "1001";
 const G2 = "1002";
 const G3 = "1003";
 const ME = "owner";
+// 旧架构的群 (#573): 推送源没有 channel, 群是 source.name
+const GH = "GitHub";
 const base = { workspace: "w:t", access: "public", status: "active", createdBy: ME, created: 1, ord: 0, manage: false } as const;
 // 我是 j:p 成员: G1 G2 在域 d1; G3 在 j:q (只看得到, 不是成员)
 function view(domainMode?: NotifyMode): ProjectsView {
@@ -19,7 +21,7 @@ function view(domainMode?: NotifyMode): ProjectsView {
   return { workspaces: [], projects: [p, q], stars: [] };
 }
 const DM = dmChannel(ME, "u_a");
-const metas = (modes: Record<string, NotifyMode>): ChatMeta[] => [G1, G2, G3, DM].map((channel) => ({ channel, updated: 1, ...(modes[channel] ? { notify: modes[channel] } : {}) }));
+const metas = (modes: Record<string, NotifyMode>): ChatMeta[] => [G1, G2, G3, DM, GH].map((channel) => ({ channel, updated: 1, ...(modes[channel] ? { notify: modes[channel] } : {}) }));
 const nv = (o: { modes?: Record<string, NotifyMode>; domain?: NotifyMode; all?: boolean } = {}) => notifyView({ view: view(o.domain), chats: metas(o.modes ?? {}), all: o.all ?? false, me: { uid: ME, owner: true } });
 
 type Msg = { mentions?: string[]; agent?: boolean; ctx?: boolean; by?: string; system?: boolean };
@@ -36,7 +38,7 @@ const ev = (m: Msg = {}): Message => {
   ok(v.alerts(G1, ev({ mentions: [ME] })) && v.alerts(G1, ev({ mentions: [MENTION_ALL] })), "默认: @ 我与 @全体提醒");
   ok(v.alerts(G1, ev({ agent: true })), "默认: 自己的 Agent 提醒");
   ok(!v.alerts(G1, ev({ by: ME, mentions: [ME] })), "自己发的不提醒");
-  ok(v.alerts(G1, ev({ system: true })), "告警照旧提醒");
+  ok(!v.alerts(G1, ev({ system: true })), "推送源的普通消息按默认不提醒");
   ok(v.modeOf(G1) === "default" && v.explicitOf(G1) === undefined, "没设: 生效 default, 显式为空");
 }
 {
@@ -66,6 +68,19 @@ const ev = (m: Msg = {}): Message => {
   ok(nv({ modes: { [G1]: "all" } }).alerts(G1, ev({ ctx: true })) && !nv().alerts(G3, ev({ ctx: true, mentions: [ME] })), "外接机器人: 全部提醒都提醒, 非成员不提醒");
 }
 ok(!nv({ all: true }).alerts(G3, ev({ mentions: [ME] })), "看得到但不是项目成员不提醒, @ 了也不");
+{
+  // 与 server/test/notify.test.ts 同向量
+  const push = (priority: Priority, remind = false): Message =>
+    ({ id: `p${++seq}`, seq, ts: 1, kind: "event", source: { id: "probe:gh", name: GH, type: "github" }, priority, data: { title: "CI 失败", severity: "normal", ...(remind ? { remind: { at: 1 } } : {}) } }) as Message;
+  const v = nv();
+  ok(!v.alerts(GH, push("happening")) && !v.alerts(GH, push("worth_reading")), "推送源群默认: 普通事件不提醒");
+  ok(v.alerts(GH, push("need_me")) && v.alerts(GH, push("happening", true)), "推送源群默认: need_me 与定时提醒提醒");
+  const mute = nv({ modes: { [GH]: "mute" } });
+  ok(!mute.alerts(GH, push("need_me")) && mute.alerts(GH, push("happening", true)), "推送源群免打扰: 只提醒定时提醒");
+  ok(nv({ modes: { [GH]: "all" } }).alerts(GH, push("worth_reading")), "推送源群全部提醒: 都提醒");
+  const b = v.badge({ channel: GH, updated: 1, read: 0 }, [push("happening"), push("need_me")]);
+  ok(b.unread === 2 && b.alerts === 1, "推送源群默认角标: 都计未读, 只有 need_me 计提醒");
+}
 {
   const v = nv({ modes: { [G1]: "mute" } });
   const c: ChatMeta = { channel: G1, updated: 1, read: 0, notify: "mute" };

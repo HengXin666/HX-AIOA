@@ -96,13 +96,14 @@ data class ProjectsView(val workspaces: List<WorkspaceView>, val projects: List<
     }
 
     /**
-     * 客户端版的服务端 notifies: 非聊天来源 (告警, 数据) 照推, 不是成员不推, 其余按 notifyOf。
+     * 客户端版的服务端 notifies: 不是成员不推, 非聊天来源 (告警, 数据, 邮件) 按 pushNotifies, 其余按 notifyOf。
      * msg.domain 不用填, 从本视图取。
      */
-    fun notifies(msg: NotifyMsg, me: NotifyMe, chatModes: Map<String, NotifyMode>, all: Boolean, chatSource: Boolean = true): Boolean {
-        if (!chatSource) return true
+    fun notifies(msg: NotifyMsg, me: NotifyMe, chatModes: Map<String, NotifyMode>, all: Boolean, chatSource: Boolean = true, priority: String? = null, remind: Boolean = false): Boolean {
         if (!notifyMember(msg.channel)) return false
-        return notifyOf(msg.copy(domain = domainOf(msg.channel)), me, prefs(chatModes, all))
+        val domain = domainOf(msg.channel)
+        if (!chatSource) return pushNotifies(PushNotifyMsg(msg.channel, domain, priority, remind), prefs(chatModes, all))
+        return notifyOf(msg.copy(domain = domain), me, prefs(chatModes, all))
     }
 
     companion object {
@@ -157,6 +158,18 @@ fun notifyModeOf(msg: NotifyMsg, prefs: NotifyPrefs): NotifyMode =
     effectiveNotify(prefs.modes[msg.channel], msg.domain?.let { prefs.modes[domainTarget(it)] }, prefs.all)
 
 private fun mentionsMe(msg: NotifyMsg, uid: String) = msg.mentions.any { it == uid || it == Mentions.ALL }
+
+const val PRIORITY_NEED_ME = "need_me"
+
+/** 推送源 (告警, 数据, 邮件) 在群里的消息: 不会 @ 人, need_me 就是它的 @ 我, remind 为定时提醒。 */
+data class PushNotifyMsg(val channel: String, val domain: String? = null, val priority: String? = null, val remind: Boolean = false)
+
+/** 同协议 pushNotifies 的表: 全部提醒都推, 默认推 need_me 与定时提醒, 免打扰只推定时提醒。 */
+fun pushNotifies(msg: PushNotifyMsg, prefs: NotifyPrefs): Boolean = when (notifyModeOf(NotifyMsg(msg.channel, msg.domain), prefs)) {
+    NotifyMode.ALL -> true
+    NotifyMode.DEFAULT -> msg.priority == PRIORITY_NEED_ME || msg.remind
+    NotifyMode.MUTE -> msg.remind
+}
 
 /** 要不要提醒我; 自己发的不提醒, 单聊没免打扰时每条都提醒, 免打扰时 (含单聊) 只有 @ 我与 @全体。 */
 fun notifyOf(msg: NotifyMsg, me: NotifyMe, prefs: NotifyPrefs): Boolean {
