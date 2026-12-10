@@ -1,9 +1,9 @@
 name: plugins
 
 # 插件市场 CI: 清单校验, 命名空间, 静态冲突检测, 每日请求估算, 按端兼容 (#156); 报告与 "插件 × 端" 矩阵写进本次运行的摘要
+# PR 不按路径过滤 (#579): 插件守卫也看宿主组件库与界面, 改了这些的 PR 同样要过
 on:
   pull_request:
-    paths: ["plugins/**", "protocol/**", "tools/check-plugins.ts", "tools/plugin-index.ts", "tools/client-builds.ts", "tools/private-plugins*.ts", "tools/fixtures/private-plugins/**", "server/src/plugins/**", "client/web/src/ui/pview/**", "client/web/src/core/pview*"]
   push:
     branches: [main]
     paths: ["plugins/**", "protocol/**", "tools/check-plugins.ts", "tools/plugin-index.ts", "tools/client-builds.ts", "tools/private-plugins*.ts", "tools/fixtures/private-plugins/**", "server/src/plugins/**", "client/web/src/ui/pview/**", "client/web/src/core/pview*"]
