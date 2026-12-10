@@ -398,7 +398,7 @@ aspects: {
 - `ixd-gate` (`tools/ixd-gate.mjs` `pointsOk`): 功能阐述必须有 `### 切点` 段。过的只有两种: 第一行是 `无, 理由: <非空>`; 或第一行不以 "无" "不涉及" "暂无" "待定" "N/A" 开头, 且段里写出至少一个切点 id, 即以已知的域开头 (`message` `push` `agent` `prompt` `perm` `msg` `sched` `ingest` `ui` `chat` `room` `aop`) 或三段以上的插件切点 (`x.hark.deliver`), 文件名与域名 (`icon.svg` `example.ai`) 不算; 自测逐条覆盖。它只查 "写了切点", 入参, 结果与默认 `core:` 实现写得对不对由评审第 7 问查
 - `check-aop` (`tools/check-aop.mjs`, 棘轮 `tools/aop-ratchet.json`, CI `.github/workflows/aop.yml`, 本机 `pnpm run check:aop`):
   - **上限取 base 分支**: CI 用 PR 目标分支 (`origin/<base>`, push 时用上一个提交) 里的棘轮当上限, 不用 PR 自己带的; base 还没有棘轮 (引入它的本 PR) 时按 base 的代码现算。PR 把自己的棘轮改高, 一样失败
-  - 直调棘轮: 名单 `DIRECT` 是盘点 H1-H24 里能按名字数的默认实现 (约 60 个名字, 名单写在脚本里, 每项注了盘点编号; H11 界面部位归 `check:kit`, 安卓照抄的不数), 在定义文件以外**导入并使用**的次数按文件记, 不超过 base; 换名导入 (`import { notifyOf as decide }`) 与命名空间导入 (`p.notifyOf`) 照数, 注释与字符串里的同名词不算, 没导入的同名本地变量不算
+  - 直调棘轮: 名单 `DIRECT` 是盘点 H1-H24 里能按名字数的默认实现 (约 60 个名字, 名单写在脚本里, 按盘点编号分组, 每组第一项注了编号; H11 界面部位归 `check:kit`, 安卓照抄的不数), 在定义文件以外**导入并使用**的次数按文件记, 不超过 base; 换名导入 (`import { notifyOf as decide }`) 与命名空间导入 (`p.notifyOf`) 照数, 注释与字符串里的同名词不算, 没导入的同名本地变量不算
   - 固定路由棘轮: `server/src` 里推送路由字面量 (`{ action: "push" | "silent" ... }`, 单引号与反引号同样算, 盘点 H23) 的个数按文件记, 不超过 base
   - "行为文件" 的判定: 盘点涉及的目录 `server/src/**/*.ts`, `protocol/src/v1/**/*.ts`, `client/web/src/core/**/*.ts`, `client/web/src/ui/**/*.ts` (组件 `.tsx` 归 UI 切点), `cli/src/**`, 安卓 `app/src/proto/kotlin/**/*.kt` 与 `app/src/main/java/**/*.kt` (界面 `ui/` 下归 UI 切点) 中不是测试, 自测, mock, 生成物的文件, 还没 `git add` 的也算。base 已有的记在 `files`; 新增的必须在 `registered` 写它挂的切点 id 或 `写死: <理由>`
   - 确实要提高某个文件的次数: 在棘轮 `raise` 写 `{ "<名字>": { "<文件>": { "to": n, "理由": "..." } } }`; 新的 `raise` 与新的 `registered` 由 CI 打成告警 "需评审放行", 评审在 PR 里放行

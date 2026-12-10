@@ -97,7 +97,6 @@ const BEHAVIOR = [
 const NOT_BEHAVIOR = /(\.(test|check)\.ts$)|(-mock\.ts$)|(\.gen\.ts$)|(^server\/src\/private\/)|(plugin-l2a-private\.ts$)|(^client\/android\/app\/src\/main\/java\/.+\/ui\/.+\.kt$)/;
 const REGISTERED = /^(写死: .+|[a-z][\w-]*(\.[\w-]+)+)$/;
 const IMPORT = /^\s*import\s+(?:type\s+)?([\s\S]*?)\s+from\s*["'][^"']+["'];?/gm;
-const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//g;
 const REEXPORT = /^\s*export\s+(?:type\s+)?([{*][^;]*?)\sfrom\s*["'][^"']+["'];?/gm;
 // 从命名空间或动态导入解构: const { notifyOf: decide } = p / = await import("...")
 const DESTRUCTURE = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+import\s*\(\s*["'][^"']+["']\s*\)|([\w$]+)\b)/g;
@@ -105,8 +104,11 @@ const DESTRUCTURE = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+import\s
 export const isBehavior = (f) => BEHAVIOR.some((r) => r.test(f)) && !NOT_BEHAVIOR.test(f);
 const esc = (s) => s.replace(/[.$]/g, (c) => `\\${c}`);
 
-/** 去掉注释与字符串, 模板字符串里 `${...}` 的代码保留 (那里的调用照数)。 */
-export function stripNoise(src) {
+/**
+ * 按词法去注释: keepStrings 为假时字符串也去掉 (模板里 `${...}` 的代码保留, 那里的调用照数);
+ * 为真时字符串原样留着, 只去注释, 字符串里的 "/*" 不会被当成注释吃掉后面的代码。
+ */
+export function stripNoise(src, keepStrings = false) {
   let out = "";
   const quote = (i, q) => {
     for (i++; i < src.length && src[i] !== q && src[i] !== "\n"; i += src[i] === "\\" ? 2 : 1);
@@ -133,8 +135,9 @@ export function stripNoise(src) {
         continue;
       }
       if (c === '"' || c === "'" || c === "`") {
-        out += '""';
+        const [at, from] = [out.length, i];
         i = c === "`" ? tmpl(i + 1) : quote(i, c);
+        out = keepStrings ? out.slice(0, at) + src.slice(from, i) : `${out.slice(0, at)}""${out.slice(at)}`;
         continue;
       }
       if (inExpr && c === "{") depth++;
@@ -147,6 +150,7 @@ export function stripNoise(src) {
   code(0, false);
   return out;
 }
+const stripComments = (src) => stripNoise(src, true);
 const namesIn = (clause, name) =>
   clause.split(",").flatMap((part) => {
     const [orig, alias] = part.replace(/^\s*type\s+/, "").trim().split(/\s*(?:\s+as\s+|:)\s*/);
@@ -161,7 +165,7 @@ export function aliasesOf(src, name) {
   const out = new Set();
   const spaces = new Set();
   // 注释掉的 import 不算导入
-  for (const m of src.replace(BLOCK_COMMENT, "").matchAll(IMPORT)) {
+  for (const m of stripComments(src).matchAll(IMPORT)) {
     const clause = m[1];
     const ns = clause.match(/\*\s*as\s+([\w$]+)/);
     if (ns) {
@@ -198,7 +202,7 @@ export function refs(src, name) {
 }
 
 /** 写死的写法出现几次: 只去注释 (路由字面量本身就是字符串, 不能去), 不误伤 https:// 这类字符串。 */
-const hitsRaw = (src, re) => src.replace(/\/\*[\s\S]*?\*\/|(^|[^:"'`])\/\/[^\n]*/g, "$1").match(re)?.length ?? 0;
+const hitsRaw = (src, re) => stripComments(src).match(re)?.length ?? 0;
 
 /** 纯规则: files 是仓库里跟踪的路径, read(f) 读源码; 返回当前的直调次数与行为文件 (按目录分组)。 */
 export function scan(files, read) {
@@ -408,6 +412,8 @@ function selfTest() {
     ["盘点里的默认实现都在名单 (ownerSees)", fails(tree({ "server/src/pipeline.ts": 'import { ownerSees } from "./room-access";\nownerSees(a)' }), "直接用了 ownerSees")],
     ["单引号与反引号的固定路由也拦", fails(tree({ "server/src/c.ts": "x({ action: 'silent' }); y({ action: `push` });" }), "写了固定路由 2 次")],
     ["块注释里的 import 不算导入", !("server/src/z.ts" in uses('/* import { fires } from "./ctx/service"; */\nfires(a);').fires)],
+    ["字符串里的 /* 不吃掉后面的 import", uses('const a = "/*";\nimport { fires } from "./ctx/service";\nconst b = "*/";\nfires(x);').fires["server/src/z.ts"] === 1],
+    ["字符串里的 /* 不吃掉后面的固定路由", fails(tree({ "server/src/c.ts": 'const a = "/*";\nx({ action: "push" });\nconst b = "*/";' }), "写了固定路由")],
     ["新固定路由拦下", fails(tree({ "server/src/c.ts": 'await core.pipeline.fromInput(i, o, { action: quiet ? "silent" : "push", channels: ["ws"] });' }), "写了固定路由")],
     ["注释里的路由不算", !fails(tree({ "server/src/c.ts": '// { action: "push" }\nconst u = "https://x";' }), "写了固定路由")],
     ["直调变少只提示", errs(tree({ "server/src/a.ts": "" })).length === 0],
