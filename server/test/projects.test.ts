@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const P = await import("@hx-aioa/protocol");
-const { canSee, canCreateProject, createOption, canManageProject, effectiveNotify, notifyOf, notifyModeOf, parseNotifyPut, checkPlace, checkPlaces, checkDomain, projectOfChat, parseProjectStars, domainTarget, DM_PROJECT_ID, NOVICE_WORKSPACE_ID, MAX_PROJECT_STARS } = P;
+const { canSee, canCreateProject, createOption, canManageProject, effectiveNotify, notifyOf, notifyModeOf, pushNotifies, parseNotifyPut, checkPlace, checkPlaces, checkDomain, projectOfChat, parseProjectStars, domainTarget, DM_PROJECT_ID, NOVICE_WORKSPACE_ID, MAX_PROJECT_STARS } = P;
 
 // 项目模型 (#259): 可见性, 建项目, 提醒判定, 位置校验
 const proj = (access: "public" | "workspace" | "invite", status: "active" | "pending" = "active") => ({ access, status, createdBy: "a" });
@@ -101,6 +101,19 @@ test("notifyOf: 单聊没免打扰每条都推; 免打扰只有 @ 我与 @全体
   assert.equal(notifyOf({ channel: dm, by: "b", mentions: ["all"] }, me, muted), true);
   assert.equal(notifyOf({ channel: dm, by: "me" }, me, none), false);
   assert.equal(notifyOf({ channel: dm, by: "me" }, me, { all: true, modes: {} }), false);
+});
+
+test("pushNotifies: 推送源在群里按模式; 默认推 need_me 与定时提醒, 免打扰只推定时提醒, 全部提醒都推", () => {
+  const msg = (priority: "need_me" | "happening" | "worth_reading", remind = false) => ({ channel: "GitHub", domain: "d1", priority, remind });
+  assert.equal(pushNotifies(msg("happening"), none), false);
+  assert.equal(pushNotifies(msg("worth_reading"), none), false);
+  assert.equal(pushNotifies(msg("need_me"), none), true);
+  assert.equal(pushNotifies(msg("happening", true), none), true);
+  const muted = { modes: { [domainTarget("d1")]: "mute" as const } };
+  assert.equal(pushNotifies(msg("need_me"), muted), false);
+  assert.equal(pushNotifies(msg("happening", true), muted), true);
+  assert.equal(pushNotifies(msg("worth_reading"), { all: true, modes: {} }), true);
+  assert.equal(pushNotifies(msg("worth_reading"), { all: true, modes: { GitHub: "default" as const } }), false);
 });
 
 test("parseNotifyPut: 群或域, mode 为 null 是清除", () => {

@@ -33,7 +33,7 @@ class NotifyOfTest {
         if (agent) NotifyMsg(channel, src = bot, mentions = mentions) else NotifyMsg(channel, by = by, src = "user:$by", mentions = mentions)
 
     @Test
-    fun 默认只推at我与全体与自己的Agent_自己发的不推_告警照推() {
+    fun 默认只推at我与全体与自己的Agent_自己发的不推_推送源的普通消息不推() {
         val v = view()
         val push = { m: NotifyMsg -> v.notifies(m, self, emptyMap(), false) }
         assertFalse(push(msg(g1)))
@@ -41,7 +41,39 @@ class NotifyOfTest {
         assertTrue(push(msg(g1, listOf(Mentions.ALL))))
         assertTrue(push(msg(g1, agent = true)))
         assertFalse(push(msg(g1, listOf(me), by = me)))
-        assertTrue(v.notifies(NotifyMsg(g1, src = "system:x"), self, emptyMap(), false, chatSource = false))
+        assertFalse(v.notifies(NotifyMsg(g1, src = "system:x"), self, emptyMap(), false, chatSource = false))
+    }
+
+    // 旧架构的群 (#573), 与 server/test/notify.test.ts 同向量
+    @Test
+    fun 推送源的群按模式_默认推needMe与定时提醒_免打扰只推定时提醒_全部提醒都推() {
+        val gh = "GitHub"
+        val push = { modes: Map<String, NotifyMode>, p: String, remind: Boolean ->
+            view().notifies(NotifyMsg(gh, src = "probe:gh"), self, modes, false, chatSource = false, priority = p, remind = remind)
+        }
+        assertFalse(push(emptyMap(), "happening", false))
+        assertFalse(push(emptyMap(), "worth_reading", false))
+        assertTrue(push(emptyMap(), PRIORITY_NEED_ME, false))
+        assertTrue(push(emptyMap(), "happening", true))
+        val mute = mapOf(gh to NotifyMode.MUTE)
+        assertFalse(push(mute, PRIORITY_NEED_ME, false))
+        assertTrue(push(mute, "happening", true))
+        assertTrue(push(mapOf(gh to NotifyMode.ALL), "worth_reading", false))
+    }
+
+    @Test
+    fun pushNotifies与协议同表() {
+        val msg = { p: String, remind: Boolean -> PushNotifyMsg("GitHub", "d1", p, remind) }
+        val none = NotifyPrefs()
+        assertFalse(pushNotifies(msg("happening", false), none))
+        assertFalse(pushNotifies(msg("worth_reading", false), none))
+        assertTrue(pushNotifies(msg(PRIORITY_NEED_ME, false), none))
+        assertTrue(pushNotifies(msg("happening", true), none))
+        val muted = NotifyPrefs(false, mapOf(domainTarget("d1") to NotifyMode.MUTE))
+        assertFalse(pushNotifies(msg(PRIORITY_NEED_ME, false), muted))
+        assertTrue(pushNotifies(msg("happening", true), muted))
+        assertTrue(pushNotifies(msg("worth_reading", false), NotifyPrefs(true)))
+        assertFalse(pushNotifies(msg("worth_reading", false), NotifyPrefs(true, mapOf("GitHub" to NotifyMode.DEFAULT))))
     }
 
     @Test
