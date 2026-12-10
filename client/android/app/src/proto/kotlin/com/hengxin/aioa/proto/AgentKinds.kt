@@ -114,6 +114,9 @@ object AgentKinds {
     // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段, 同 Web BOTS_TITLE / BOTS_EMPTY
     const val BOTS_TITLE = "读这个群的 Agent"
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
+    // 群管理的外接读取开关, 同 Web CTX_TOGGLE: 管的是拿外接令牌的两种, 不只本地 (#586)
+    const val CTX_TOGGLE = "允许 Agent 读取"
+    const val CTX_TOGGLE_SUB = "关掉后${LOCAL}与用户触发的${CLOUD}都看不到也发不了这个群; 定时巡群不受影响"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {
@@ -126,13 +129,40 @@ object AgentKinds {
     /** 本地 Agent 那一行的备注: 组头已写种类, 只写谁颁发。 */
     fun issuedBy(issuer: String): String = "$issuer 颁发"
 
-    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明的" / "云 Agent · 小明的" (用户触发); 认不出颁发人时只写种类。 */
+    // 认不出种类时 (旧消息, 令牌已结束) 只写 Agent, 不冒充本地 (#586, 同协议 AGENT_UNKNOWN_LABEL)
+    const val UNKNOWN = "Agent"
+    const val SOURCE_AGENT = "agent"
+    const val SOURCE_CTX = "ctx"
+
+    /** 身份标上的种类 (同协议 agentFamilyLabel): 本地 Agent / 云 Agent; 认不出写 Agent。 */
+    fun familyLabel(kind: AgentKind?): String = kind?.family?.label ?: UNKNOWN
+
+    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明的" / "云 Agent · 小明的" (用户触发); 认不出颁发人时只写种类, 认不出种类写 Agent。 */
     fun botTag(kind: AgentKind?, owner: String?): String {
-        val label = (kind ?: AgentKind.LOCAL).family.label
+        val label = familyLabel(kind)
         return owner?.let { "$label · ${it}的" } ?: label
     }
 
     /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
-    fun readersLine(bots: List<Triple<String, AgentKind, String>>): String? =
-        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${kind.family.label}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
+    fun readersLine(bots: List<Triple<String, AgentKind?, String>>): String? =
+        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${familyLabel(kind)}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
+
+    /** 外接令牌的种类 (同协议 tokenKindOf): 产品只在一张清单里时由产品定, 否则用存的种类; 认不出是 null。 */
+    fun tokenKindOf(kind: String?, product: String?): AgentKind? {
+        val local = CtxProduct.entries.any { it.wire == product }
+        val cloud = CloudProduct.entries.any { it.wire == product }
+        val stored = AgentKind.of(kind)?.takeIf { it.token }
+        return when {
+            local && !cloud -> AgentKind.LOCAL
+            cloud && !local -> stored?.takeIf { it.family == AgentFamily.CLOUD } ?: AgentKind.CLOUD_USER
+            else -> stored
+        }
+    }
+
+    /** 消息来源是哪种 Agent (同协议 sourceAgentKind): 群密钥来源是定时巡群, 外接令牌看服务端盖的种类。 */
+    fun sourceKind(type: String?, kind: String?): AgentKind? = when (type) {
+        SOURCE_AGENT -> AgentKind.CLOUD_POLL
+        SOURCE_CTX -> AgentKind.of(kind)?.takeIf { it.token }
+        else -> null
+    }
 }

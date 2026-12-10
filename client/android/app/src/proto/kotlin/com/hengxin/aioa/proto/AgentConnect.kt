@@ -1,0 +1,77 @@
+package com.hengxin.aioa.proto
+
+// 接入弹窗的名称与高级设置 (#586), 照协议 agent-connect.ts 一张表移植; 加一项设置只动表与 tokenAsk / pollAsk, 单测 AgentConnectTest 逐字核对协议
+object AgentConnect {
+    const val NAME_MAX = 32
+    const val NAME_LABEL = "名称"
+    const val NAME_EMPTY = "名称不能为空"
+    const val NAME_LONG = "名称最多 $NAME_MAX 字"
+    const val ADVANCED = "高级设置"
+    const val MAKE = "生成一句话"
+    const val TTL_FOLLOW = "default"
+    private const val OTHER = "other"
+    private val TTL_DAYS = listOf(1, 7, 30, 90, 365)
+    val PERM_LABEL = linkedMapOf("read" to "读消息", "listen" to "被 @ 时开工", "send" to "发消息")
+    val MENTION_LABEL = linkedMapOf("self" to "只有我", "all" to "群里所有人", "list" to "指定成员")
+    val MODE_LABEL = linkedMapOf("full" to "完整接入", "push" to "仅推送")
+
+    /** multi: 多选且至少一项; 否则单选。choices 是 (值, 名字), initial 是默认取值。 */
+    data class Option(val id: String, val label: String, val multi: Boolean, val choices: List<Pair<String, String>>, val initial: List<String>)
+
+    private fun perms(k: AgentKind) = Option("perms", "权限", true, k.perms.map { it to PERM_LABEL.getValue(it) }, k.perms)
+    private val MENTION = Option("mention", "谁能 @ 它", false, listOf("self", "all").map { it to MENTION_LABEL.getValue(it) }, listOf("self"))
+    private val TTL = Option("ttl", "有效期", false, listOf(TTL_FOLLOW to "默认") + TTL_DAYS.map { "$it" to "$it 天" }, listOf(TTL_FOLLOW))
+    private val MODE = Option("mode", "接法", false, MODE_LABEL.map { (k, v) -> k to v }, listOf("full"))
+
+    fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
+
+    /** 名称校验: 去首尾空白后非空, 按字形不超过 NAME_MAX; 通过返回空串。 */
+    fun nameError(name: String): String {
+        val n = name.trim()
+        return when {
+            n.isEmpty() -> NAME_EMPTY
+            n.codePointCount(0, n.length) > NAME_MAX -> NAME_LONG
+            else -> ""
+        }
+    }
+
+    /** 默认名的底: 点了产品用产品名, 兜底的 其他 用种类名。 */
+    fun baseName(k: AgentKind, product: AgentProduct?): String =
+        product?.takeIf { it.wire != OTHER && it in k.family.products }?.title ?: k.family.label
+
+    /** 没被占用的默认名: 底名, 重名时加序号 (Hark 2); 比较忽略首尾空白。 */
+    fun defaultName(base: String, taken: Collection<String>): String {
+        val used = taken.map { it.trim() }.toSet()
+        if (base !in used) return base
+        return generateSequence(2) { it + 1 }.map { "$base $it" }.first { it !in used }
+    }
+
+    /** 默认名要避开的: 群里在读的令牌名, 本群定时巡群的 Agent, 我没过期的令牌 (名字, 到期时间)。 */
+    fun taken(botLabels: List<String>, agents: List<String>, grants: List<Pair<String, Long>>, now: Long): List<String> =
+        botLabels + agents + grants.filter { it.second > now }.map { it.first }
+
+    /** 高级设置取值: 没动过的取默认, 不认识的值丢掉, 多选至少留一项。 */
+    fun values(k: AgentKind, v: Map<String, List<String>> = emptyMap()): Map<String, List<String>> = options(k).associate { o ->
+        val ok = v[o.id].orEmpty().filter { x -> o.choices.any { it.first == x } }.distinct()
+        o.id to if (ok.isNotEmpty() && (o.multi || ok.size == 1)) ok else o.initial
+    }
+
+    /** 收起时 "高级设置" 次行的一句。 */
+    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap()): String {
+        val all = values(k, v)
+        return options(k).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).joinToString(" ") { x -> o.choices.first { it.first == x }.second } }
+    }
+
+    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置)。 */
+    data class TokenAsk(val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?)
+
+    fun tokenAsk(k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap()): TokenAsk {
+        val all = values(k, v)
+        return TokenAsk(name.trim(), PERM_LABEL.keys.filter { it in all.getValue("perms") }, all.getValue("mention").first(), all.getValue("ttl").first().toIntOrNull())
+    }
+
+    data class PollAsk(val name: String, val mode: String, val task: String)
+
+    fun pollAsk(name: String, task: String, v: Map<String, List<String>> = emptyMap()): PollAsk =
+        PollAsk(name.trim(), values(AgentKind.CLOUD_POLL, v).getValue("mode").first(), task.trim())
+}

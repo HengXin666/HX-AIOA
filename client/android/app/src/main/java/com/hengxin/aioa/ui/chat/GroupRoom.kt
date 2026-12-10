@@ -138,13 +138,13 @@ internal class GroupRoom(val room: ChatRoomState) {
         val name = Names.of(m)
         if (m.deleted != null) return ChatMsg(id, SYSTEM, "${if (m.mine) "你" else name} 撤回了一条消息", hhmm(m.ts), divider = divider, notice = true)
         val sid = m.sid ?: m.src
-        // 外接令牌的 Agent (#266 #399 #534): 来源 ctx:<id>, 名字用服务端给的 (带颁发者), 身份标按种类 "本地 Agent · 谁的" / "云 Agent · 谁的"
+        // 外接令牌的 Agent (#266 #399 #534): 来源 ctx:<id>, 名字用服务端给的 (带颁发者), 身份标按种类 "本地 Agent · 谁的" / "云 Agent · 谁的"; 种类先看消息上盖的 (#586), 再查在读列表, 认不出写 Agent
         val ext = com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid)
         val agent = ext || sid in look.agents || Names.isAgent(m.sid)
         val who = if (m.mine) me else Who(
             sid, name, if (agent) WhoKind.Agent else WhoKind.Person, look.tint(sid),
             role = when {
-                ext -> look.owners[m.sid].let { com.hengxin.aioa.proto.AgentKinds.botTag(it?.kind, it?.issuer?.name) }
+                ext -> look.owners[m.sid].let { com.hengxin.aioa.proto.AgentKinds.botTag(com.hengxin.aioa.proto.AgentKinds.sourceKind(com.hengxin.aioa.proto.AgentKinds.SOURCE_CTX, m.agentKind) ?: it?.kind, it?.issuer?.name) }
                 agent -> Constants.CLOUD_AGENT
                 else -> look.roles[m.sid]?.takeIf { it != ROLE_MEMBER_LABEL }
             },

@@ -9,15 +9,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewModelScope
+import com.hengxin.aioa.proto.AgentConnect
 import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentProduct
 import com.hengxin.aioa.proto.CloudMode
+import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxGrantCreate
+import com.hengxin.aioa.proto.CtxMention
+import com.hengxin.aioa.proto.CtxMentionMode
 import com.hengxin.aioa.proto.CtxPerm
 import com.hengxin.aioa.proto.products
 import com.hengxin.aioa.proto.CtxScope
@@ -52,7 +57,7 @@ private class Cred(val slot: String, val ref: String, val line: String) {
 }
 
 /**
- * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565 #571, 同 Web AgentConnect; 主人: "本地 Agent 只需要进行接入, 不需要说什么让他做什么"):
+ * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565 #571 #586, 同 Web AgentConnect): 点产品后给名称 (预填产品名, 避开群里重名) 与默认收起的高级设置, 点 生成一句话 才颁发;
  * 状态与颁发在这里, 画法在 AgentConnectView (截图测试同一份)。返回键不关 (GsStack.back), 只有右上的关闭。canPoll: 只有群主能接定时巡群。
  */
 @Composable
@@ -61,28 +66,37 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val api = remember { CtxApi(context.applicationContext) }
     var family by remember { mutableStateOf(AgentFamily.CLOUD) }
     var mode by remember { mutableStateOf(CloudMode.USER) }
-    // 两个 tab 各记各点的产品, 换 tab 回来还在
+    // 两个 tab 各记各点的产品, 换 tab 回来还在; 名称按格记 (没改过是默认名), 高级设置按种类记
     val picked = remember { mutableStateMapOf<AgentFamily, AgentProduct>() }
     var task by remember { mutableStateOf("") }
+    val names = remember { mutableStateMapOf<String, String>() }
+    val values = remember { mutableStateMapOf<AgentKind, Map<String, List<String>>>() }
     val creds = remember { mutableStateMapOf<String, Cred>() }
     val pending = remember { mutableSetOf<String>() }
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var joined by remember { mutableStateOf("") }
+    val bots by produceState<List<CtxChatBot>>(emptyList(), group) { value = api.bots(group).getOrNull().orEmpty() }
+    LaunchedEffect(Unit) { CtxGrants.ensure(context.applicationContext) }
     val kind = ConnectView(family, mode, canPoll).kind
     val product = picked[family]
     val slot = slotOf(kind, product)
     val current by rememberUpdatedState(slot)
     val cred = slot?.let { creds[it] }
+    val taken = AgentConnect.taken(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name }, CtxGrants.mine.orEmpty().map { it.name to it.expires }, System.currentTimeMillis())
+    val name = slot?.let { names[it] ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), taken) }.orEmpty()
+    val opts = values[kind].orEmpty()
     val drop = { d: Cred -> model.viewModelScope.launch { if (kindOf(d.slot).token) api.revoke(d.ref) else model.groups.directory.removeAgent(group, d.ref) } }
     // 颁发放在 viewModelScope: 换格不取消正在发的请求, 回来时已不在这一格就收回
     val make = { s: String ->
         if (pending.add(s)) {
             err = null
             busy = s
-            val t = task
+            // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
+            names[s] = name.trim()
+            val ask = Ask(name, task, opts)
             model.viewModelScope.launch {
-                issue(model, api, group, s, t).onSuccess { if (current == s) creds[s] = it else drop(it) }.onFailure { if (current == s) err = it.message }
+                issue(model, api, group, s, ask).onSuccess { if (current == s) creds[s] = it else drop(it) }.onFailure { if (current == s) err = it.message }
                 pending.remove(s)
                 if (busy == s) busy = null
             }
@@ -93,21 +107,22 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         creds.values.filter { !it.copied }.forEach { drop(it) }
         onClose()
     }
-    // 到了一格就颁发 (定时巡群除外), 离开时收回没复制的那句
-    DisposableEffect(slot) {
-        if (slot != null && kindOf(slot) != AgentKind.CLOUD_POLL && creds[slot] == null) make(slot)
-        onDispose { slot?.let { forget(it) } }
-    }
+    // 生成后再改名称, 设置或任务: 没复制的那句收回, 要重新生成
+    val edit = { apply: () -> Unit -> if (cred?.copied != true) { slot?.let { forget(it) }; apply() } }
+    // 离开一格时收回没复制的那句
+    DisposableEffect(slot) { onDispose { slot?.let { forget(it) } } }
     LaunchedEffect(AgentJoins.version) {
         val f = AgentJoins.last ?: return@LaunchedEffect
         if (creds.values.any { it.ref == f.ref }) joined = f.name
     }
     AgentConnectView(
-        ConnectView(family, mode, canPoll, product, task, cred?.line, slot != null && busy == slot, cred?.copied == true, err, joined),
+        ConnectView(family, mode, canPoll, product, task, name, opts, cred?.line, slot != null && busy == slot, cred?.copied == true, err, joined),
         onFamily = { family = it },
         onMode = { mode = it },
         onPick = { picked[family] = it },
-        onTask = { v -> if (cred?.copied != true) { slot?.let { forget(it) }; task = v } },
+        onTask = { v -> edit { task = v } },
+        onName = { v -> edit { slot?.let { names[it] = v } } },
+        onValues = { v -> edit { values[kind] = v } },
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,
@@ -115,16 +130,21 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     )
 }
 
-// 本地 Agent 与用户触发拿外接令牌 (名字服务端给), 定时巡群拿群密钥 (可读本群, 完整接入, 每轮任务是主人写的); 都带主人点的产品
-private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: String, task: String): Result<Cred> {
+private class Ask(val name: String, val task: String, val values: Map<String, List<String>>)
+
+// 本地 Agent 与用户触发拿外接令牌, 定时巡群拿群密钥 (可读本群, 每轮任务是主人写的); 名称与高级设置随请求, 都带主人点的产品
+private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: String, ask: Ask): Result<Cred> {
     val kind = kindOf(slot)
     return if (kind.token) {
-        api.issue(CtxGrantCreate(null, CtxScope.Room(group), kind.perms.mapNotNull { CtxPerm.of(it) }, kind = kind, product = productOf(slot))).map { r ->
+        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values)
+        val mention = CtxMentionMode.entries.firstOrNull { it.wire == t.mention }?.let { CtxMention(it, null) }
+        api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot))).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             Cred(slot, r.grant.id, r.prompt)
         }
     } else {
-        model.groups.directory.addAgent(group, null, listOf(group), task = task.trim(), product = productOf(slot)?.wire).map { r ->
+        val p = AgentConnect.pollAsk(ask.name, ask.task, ask.values)
+        model.groups.directory.addAgent(group, p.name, listOf(group), task = p.task, mode = p.mode, product = productOf(slot)?.wire).map { r ->
             OneTimePrompts.put(r)
             Cred(slot, r.agent.keyId, r.prompt)
         }

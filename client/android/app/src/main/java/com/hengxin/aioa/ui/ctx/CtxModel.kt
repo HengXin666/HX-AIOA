@@ -86,7 +86,7 @@ fun mentionLabel(m: CtxMention?): String {
 /** @ 候选: 服务端说我能触发的, 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名; 用户触发的云 Agent 归云 Agent 组 (#534), 备注只写谁颁发。 */
 fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
     bots.filter { it.canMention }.map {
-        val kind = if (it.kind.family == com.hengxin.aioa.proto.AgentFamily.CLOUD) com.hengxin.aioa.proto.MentionKind.Cloud else com.hengxin.aioa.proto.MentionKind.Local
+        val kind = if (it.kind?.family == com.hengxin.aioa.proto.AgentFamily.CLOUD) com.hengxin.aioa.proto.MentionKind.Cloud else com.hengxin.aioa.proto.MentionKind.Local
         MentionTarget(it.id, it.name, com.hengxin.aioa.proto.AgentKinds.issuedBy(it.issuer.name), kind, sid = it.id)
     }
 
