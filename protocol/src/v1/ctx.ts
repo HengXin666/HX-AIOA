@@ -211,8 +211,8 @@ export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
 export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: AgentProduct };
-// 本地 Agent 接的哪个产品 (#413 #571): 主人在接入窗口里点选, 网页指引按它出写法; 主流命令行 Agent 都单列 (2026 年主流对比里的终端 Agent, 云与本地都有的如 OpenClaw, Hermes Agent 两边都列), other 只兜底
-export const CTX_PRODUCTS = ["claude", "codex", "gemini", "antigravity", "copilot", "cursor", "opencode", "pi", "openclaw", "qwen", "kimi", "dsh", "mistral", "omp", "kiro", "amp", "droid", "warp", "junie", "grok", "muse", "devin", "goose", "crush", "aider", "cline", "kilo", "hermes", "auggie", "openhands", "iflow", "codebuddy", "qoder", "trae", "other"] as const;
+// 本地 Agent 接的哪个产品 (#413 #571): 主人在接入窗口里点选, 网页指引按它出写法; 主流命令行 Agent 都单列 (2026 年主流对比里的终端 Agent, 云与本地都有的如 OpenClaw, Hermes Agent 两边都列), other 只兜底; 合并成一个产品的只列一项 (Cursor 的 agent CLI 已并进 Grok Build CLI, 见 https://docs.grok.com/build/whats-new)
+export const CTX_PRODUCTS = ["claude", "codex", "gemini", "antigravity", "copilot", "grok", "opencode", "pi", "openclaw", "qwen", "kimi", "dsh", "mistral", "omp", "kiro", "amp", "droid", "warp", "junie", "muse", "devin", "goose", "crush", "aider", "cline", "kilo", "hermes", "auggie", "openhands", "iflow", "codebuddy", "qoder", "trae", "other"] as const;
 export type CtxProduct = (typeof CTX_PRODUCTS)[number];
 export const CTX_PRODUCT_DEFAULT: CtxProduct = "other";
 export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
@@ -221,7 +221,7 @@ export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
   gemini: "Gemini CLI",
   antigravity: "Antigravity CLI",
   copilot: "Copilot CLI",
-  cursor: "Cursor CLI",
+  grok: "Grok Build (原 Cursor CLI)",
   opencode: "OpenCode",
   pi: "Pi",
   openclaw: "OpenClaw",
@@ -235,7 +235,6 @@ export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
   droid: "Factory Droid",
   warp: "Warp",
   junie: "Junie CLI",
-  grok: "Grok Build",
   muse: "Muse Code",
   devin: "Devin CLI",
   goose: "Goose",
