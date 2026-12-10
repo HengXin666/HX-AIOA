@@ -189,3 +189,46 @@ body {
 [data-chat-bubble="flat"] .aioa-msg-bubble::before {
   display: none;
 }
+/* 流光着色 KitGlow (#577, docs/design/ui-spec/patterns/glow.md): 光带颜色取令牌 (tone 的 primary / accent / amber), 时长同 presence.md R.sheen (扫 1600 + 停 600);
+   浅色 lighten 染深色内容, 深色 darken 染浅色内容, 白底 / 黑底不变; 混合模式只写在这里 */
+.aioa-glow-band {
+  position: absolute;
+  inset: -25% auto -25% 0;
+  width: 60%;
+  pointer-events: none;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, var(--sem-info) 30%, var(--sem-chart-4) 58%, var(--sem-chart-3) 82%, transparent);
+  filter: blur(6px);
+  mix-blend-mode: lighten;
+  opacity: 0;
+}
+.dark .aioa-glow-band {
+  mix-blend-mode: darken;
+}
+@keyframes aioa-glow-sweep {
+  0% {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+  72.7% {
+    opacity: 1;
+    transform: translateX(170%);
+  }
+  72.8%,
+  100% {
+    opacity: 0;
+    transform: translateX(170%);
+  }
+}
+.aioa-glow[data-trigger="always"] > .aioa-glow-band,
+.aioa-glow[data-trigger="hover"]:hover > .aioa-glow-band {
+  animation: aioa-glow-sweep 2200ms ease-in-out infinite;
+}
+.aioa-glow[data-trigger="once"] > .aioa-glow-band {
+  animation: aioa-glow-sweep 2200ms ease-in-out 1 both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aioa-glow-band {
+    display: none;
+  }
+}
