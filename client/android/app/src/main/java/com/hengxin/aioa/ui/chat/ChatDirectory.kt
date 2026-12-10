@@ -257,11 +257,10 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         }
     }
 
-    /** 接入; interval (秒) 与 task 只写进这次的接入语; mode 为接法 (#168), null 为完整接入。 */
-    suspend fun addAgent(channel: String, name: String?, reads: List<String>, interval: Int? = null, task: String? = null, mode: String? = null, product: String? = null): Result<Onboard> =
+    /** 接入; task 只写进这次的接入语, 定时由 skill 自适应 (#585); mode 为接法 (#168), null 为完整接入。 */
+    suspend fun addAgent(channel: String, name: String?, reads: List<String>, task: String? = null, mode: String? = null, product: String? = null): Result<Onboard> =
         onboard {
             val body = agentBody(name, reads)
-            interval?.let { body.put("interval", it) }
             task?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("task", it) }
             mode?.let { body.put("mode", it) }
             product?.let { body.put("product", it) }
