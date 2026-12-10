@@ -252,6 +252,8 @@ async function patchAgent(c: ReqCtx): Promise<Response> {
   if (typeof p === "string") return fail(400, p);
   const ignored = isObj(raw) ? CREATE_ONLY_FIELDS.filter((k) => k in raw) : [];
   if (ignored.length) console.warn(`PATCH Agent 忽略只在新建时生效的字段: ${ignored.join(", ")}`);
+  // 改名同新建一样不能与群里别的 Agent 重名 (#586), 自己原来的名字不算
+  if (p.name !== undefined && agentNameTaken(p.name, roomNames(c.core, channel, Date.now(), old.keyId))) return fail(409, AGENT_NAME_TAKEN, CODE_CONFLICT);
   const base = baseOf(c.url);
   const { job: _j, mode: _m, product: _p, ...picked } = p;
   // 大更新自动执行开关作为数据随 X-Aioa-Want 下发, 拨动不改接入版本, 不用重发接入语 (#166)

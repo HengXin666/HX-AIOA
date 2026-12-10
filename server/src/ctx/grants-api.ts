@@ -105,6 +105,13 @@ async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<num
   return Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS) * DAY_MS;
 }
 
+const scopeKey = (s: CtxScope): string => (s.kind === "room" ? `r:${s.channel}` : s.id);
+/** 名字要避开谁: 群令牌是群里所有 Agent (含别人接入的), 回 AGENT_NAME_TAKEN; 其它范围是我在同一范围还没过期的令牌。 */
+function namePeers(c: ReqCtx, uid: string, scope: CtxScope, now: number): { peers: string[]; taken: string } {
+  if (scope.kind === "room") return { peers: roomNames(c.core, scope.channel, now), taken: AGENT_NAME_TAKEN };
+  return { peers: c.core.ctx.store.grants(uid).filter((g) => g.expires > now && scopeKey(g.scope) === scopeKey(scope)).map((g) => g.name), taken: ERR_CTX_NAME_TAKEN };
+}
+
 async function issue(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   // 只有 AUTH_TOKEN 没有主人账号时 uid 是占位, 令牌认证要查账号, 发了必是 401
@@ -113,11 +120,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const scope = scopeArg(b.scope);
   if (!issuerSeesScope(c.core, uid, scope)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_SCOPE);
   const kind = kindArg(b.kind, b.product);
-  const now = Date.now();
-  const live = c.core.ctx.store.grants(uid).filter((g) => g.expires > now).map((g) => g.name);
-  // 接入弹窗预填名称 (#586); 没给就用产品名, 与我的令牌和群里所有 Agent 重名时加序号; 给了的与群里重名回 AGENT_NAME_TAKEN
-  const room = scope.kind === "room" ? roomNames(c.core, scope.channel, now) : [];
-  const name = b.name === undefined ? defaultAgentName(agentBaseName(kind, isFamilyProduct(AGENT_KINDS[kind].family, b.product) ? b.product : undefined), [...live, ...room]) : nameArg(b.name);
+  const named = b.name === undefined ? undefined : nameArg(b.name);
   if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
@@ -125,9 +128,13 @@ async function issue(c: ReqCtx): Promise<Response> {
   const product = productArg(kind, b.product);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
-  if (agentNameTaken(name, room)) throw conflict(AGENT_NAME_TAKEN);
-  if (agentNameTaken(name, live)) throw conflict(ERR_CTX_NAME_TAKEN);
-  const req: CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number } = { kind, name, scope, perms: b.perms, ttlMs: await ttlOf(c, kind, b.ttlDays), ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
+  const ttlMs = await ttlOf(c, kind, b.ttlDays);
+  // 接入弹窗预填名称 (#586): 重名只看同一范围 (群令牌看群里所有 Agent, 其它范围看我在同一范围的令牌); 判重名紧挨落库, 中间不再 await, 同名请求不会同时通过
+  const now = Date.now();
+  const { peers, taken } = namePeers(c, uid, scope, now);
+  const name = named ?? defaultAgentName(agentBaseName(kind, product), peers);
+  if (agentNameTaken(name, peers)) throw conflict(taken);
+  const req: CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number } = { kind, name, scope, perms: b.perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
   const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
   return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);
 }

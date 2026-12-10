@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CTX_SOURCE_TYPE, PATH_CHAT_AGENTS, type CtxChatBots, type Project } from "@hx-aioa/protocol";
+import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CTX_SOURCE_TYPE, FEATURED_PRODUCTS, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_SETTINGS, SETTING_CONNECT_FEATURED, type ChatAgent, type CtxChatBots, type Project } from "@hx-aioa/protocol";
+import { CONFIG_ROUTES } from "../src/api-config";
+import { Config } from "../src/config";
 import { CHAT_ROUTES } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core } from "../src/core";
@@ -144,3 +146,54 @@ test("同群重名 (#586): 定时巡群与外接令牌都按群里所有 Agent (
   assert.deepEqual(await taken(B, { name: "早报" }), { status: 409, error: AGENT_NAME_TAKEN }, "令牌与本群定时巡群同名");
   assert.equal((await taken(B, { name: "早报 2" })).status, 200);
 });
+
+test("改名也按同群重名拦 (#586): 不能改成群里别的 Agent 的名字, 自己原来的名字不算", async () => {
+  const t = setup();
+  let n = 0;
+  Object.assign(t.core, { registry: { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }), saveSource() {}, deleteKey() {}, source: () => null, key: () => null } });
+  const poll = async (name: string) => (await call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", G1), { reads: [], task: "看帖", name })).body.agent as ChatAgent;
+  const rename = (a: ChatAgent, name: string) => call(t.core, CHAT_ROUTES, ownerWho, "PATCH", PATH_CHAT_AGENT.replace("{channel}", G1).replace("{keyId}", a.keyId), { name }).then(
+    (r) => ({ status: r.status, error: (r.body as { error?: string }).error, name: (r.body as { agent?: ChatAgent }).agent?.name }),
+    (e: { status: number; message: string }) => ({ status: e.status, error: e.message, name: undefined }),
+  );
+  await t.issue(A, { kind: "cloud-user", product: "hark" });
+  const early = await poll("早报");
+  const late = await poll("晚报");
+  assert.deepEqual(await rename(early, " hark "), { status: 409, error: AGENT_NAME_TAKEN, name: undefined }, "改成群里令牌的名字");
+  assert.deepEqual(await rename(early, "晚报"), { status: 409, error: AGENT_NAME_TAKEN, name: undefined }, "改成本群另一个定时巡群的名字");
+  assert.equal((await rename(early, "早报 ")).status, 200, "自己原来的名字不算重名");
+  assert.equal((await rename(late, "日报")).name, "日报");
+  assert.equal((await rename(early, "晚报")).name, "晚报", "别人改走后这个名字空出来了");
+});
+
+test("令牌名只在同一范围判重名: 我在别的群用过的名字不拦, 默认名也不加序号", async () => {
+  const t = setup();
+  const G2 = "1002";
+  t.projects.place(G2, "j:a", 1);
+  const inG2 = (body: Record<string, unknown>) => t.issue(A, { scope: { kind: "room", channel: G2 }, kind: "cloud-user", ...body });
+  assert.equal((await t.issue(A, { kind: "cloud-user", product: "hark" })).body.grant.name, "Hark");
+  assert.equal((await inG2({ product: "hark" })).body.grant.name, "Hark", "B 群的默认名不因 A 群的 Hark 变成 Hark 2");
+  assert.equal((await inG2({ name: "早报" })).status, 200);
+  assert.equal((await t.issue(A, { kind: "cloud-user", name: "早报" })).status, 200, "A 群可以再用 B 群的名字");
+  const proj = (name: string) => t.issue(A, { scope: { kind: "project", id: "j:a" }, kind: "local", name }).then((r) => r.status);
+  assert.equal(await proj("项目助手"), 200);
+  assert.equal(await proj("项目助手"), 409, "同一项目范围里我的令牌同名");
+});
+
+test("单独展示的产品 (#589): 实例设置 connectFeatured 校验后随本群在读下发, 没设用协议默认", async () => {
+  const t = setup();
+  const config = new Config(fakeStorage());
+  Object.assign(t.core, { config });
+  const patch = (body: unknown) => call(t.core, CONFIG_ROUTES, ownerWho, "PATCH", PATH_SETTINGS, body).then((r) => r.status, (e: { status: number }) => e.status);
+  assert.deepEqual((await t.bots()).featured, FEATURED_PRODUCTS);
+  for (const bad of [[], "hark", { local: ["claude"] }, { local: ["hark"], cloud: [] }, { local: [], cloud: ["other"] }, { local: ["claude"], cloud: ["nope"] }]) assert.equal(await patch({ [SETTING_CONNECT_FEATURED]: bad }), 400, `拒收 ${JSON.stringify(bad)}`);
+  assert.equal(await patch({ [SETTING_CONNECT_FEATURED]: { local: ["codex", "codex", "gemini"], cloud: ["manus"] } }), 200);
+  assert.deepEqual((await t.bots()).featured, { local: ["codex", "gemini"], cloud: ["manus"] }, "去重后原样下发, 不在默认里的产品也能单独展示");
+  assert.equal(await patch({ [SETTING_CONNECT_FEATURED]: null }), 200);
+  assert.deepEqual((await t.bots()).featured, FEATURED_PRODUCTS, "删掉设置回到默认");
+});
+
+function fakeStorage() {
+  const kv = new Map<string, unknown>();
+  return { get: async (k: string) => kv.get(k), put: async (k: string, v: unknown) => void kv.set(k, v), delete: async (k: string) => kv.delete(k) } as unknown as DurableObjectStorage;
+}

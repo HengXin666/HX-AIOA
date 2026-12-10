@@ -1,5 +1,5 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
-import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTaken, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
+import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf } from "@hx-aioa/protocol";
 import { credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
@@ -16,8 +16,7 @@ ok(kindOf("cloud", "user") === "cloud-user" && kindOf("cloud", "poll") === "clou
 // 名称 (#586): 默认产品名, 避开群里已有的; 校验非空与长度
 ok(agentBaseName("cloud-user", "hark") === "Hark" && agentBaseName("local", "codex") === "Codex" && agentBaseName("local", "other") === "本地 Agent", "默认名的底是产品名, 其他用种类名");
 ok(defaultAgentName("Hark", []) === "Hark" && defaultAgentName("Hark", ["Hark", "Hark 2"]) === "Hark 3" && defaultAgentName("Hark", [" Hark "]) === "Hark 2", "重名加序号, 比较忽略首尾空白");
-const taken = connectTaken({ bots: [{ label: "Hark" }], agents: [{ name: "巡群" }], grants: [{ name: "Codex", expires: 2 }, { name: "旧的", expires: 0 }] }, 1);
-ok(same(taken, ["Hark", "巡群", "Codex"]), "避开群里在读的令牌名, 本群定时巡群, 我没过期的令牌");
+ok(same(roomAgentNames({ bots: [{ label: "Hark" }], agents: [{ name: "巡群" }] }), ["Hark", "巡群"]), "只看本群: 在读的令牌名与本群定时巡群, 我在别的群的令牌不算");
 ok(agentNameError("Hark") === "" && agentNameError("  ") !== "" && agentNameError("字".repeat(AGENT_NAME_MAX + 1)) !== "" && agentNameError("字".repeat(AGENT_NAME_MAX)) === "", "名称非空, 不超过上限");
 const room = roomAgentNames({ bots: [{ label: "Hark" }], agents: [{ name: "早报" }] });
 ok(agentNameError(" hark ", room) === AGENT_NAME_TAKEN && agentNameError("早报", room) === AGENT_NAME_TAKEN && agentNameError("Hark 2", room) === "", "与群里已有的 Agent 重名: 去首尾空白, 不分大小写");
@@ -40,6 +39,10 @@ ok(productTags("cloud").at(-1)?.value === "other" && productTags("local").at(-1)
 ok(same(productTags("cloud").map((t) => t.value), [...FEATURED_PRODUCTS.cloud, "other"]) && same(productTags("local").map((t) => t.value), [...FEATURED_PRODUCTS.local, "other"]), "tag 只有单独展示的产品加 其他");
 ok(same(productTags("cloud").map((t) => t.label), ["Hark", "Grok Bot", "Meta Muse", "其他云 Agent"]) && productTags("local").at(-1)?.label === "其他本地 Agent", "主人在 #589 勾的云 Agent, 两边的 其他 分别叫 其他云 Agent / 其他本地 Agent");
 ok(shownBrand("cloud-user", "hark") === "hark" && shownBrand("cloud-user", "manus") === null && shownBrand("local", "gemini") === null && shownBrand(undefined, "hark") === null, "没单独展示的旧记录用通用图标");
+// 实例设置 connectFeatured 换了清单: tag 与头像都照它, 默认之外的产品也能单独展示
+const mine = { local: ["gemini"], cloud: ["manus", "hark"] } as const;
+ok(same(productTags("cloud", mine).map((t) => t.value), ["manus", "hark", "other"]) && same(productTags("local", mine).map((t) => t.value), ["gemini", "other"]), "tag 照实例设置的清单");
+ok(shownBrand("cloud-user", "manus", mine) === "manus" && shownBrand("cloud-user", "grok", mine) === null, "头像照实例设置的清单");
 ok(tokenKindOf(undefined, "manus") === "cloud-user" && tokenKindOf(undefined, "kiro") === "local", "没单独展示的产品仍按清单分云与本地");
 ok(productBrand("chatgpt") === "codex" && productBrand("muse") === "meta" && productBrand("dsh") === "deepseek" && productBrand("other") === null, "不同名的品牌标");
 const a: Cred = { slot: "local:codex", ref: "ctx_a", line: "x", copied: true };

@@ -20,7 +20,8 @@ import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentProduct
 import com.hengxin.aioa.proto.CloudMode
-import com.hengxin.aioa.proto.CtxChatBot
+import com.hengxin.aioa.proto.AgentFeatured
+import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxMention
 import com.hengxin.aioa.proto.CtxMentionMode
@@ -80,16 +81,19 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
     val issued = remember { mutableStateListOf<String>() }
     val rejected = remember { mutableStateListOf<String>() }
-    val bots by produceState<List<CtxChatBot>>(emptyList(), group) { value = api.bots(group).getOrNull().orEmpty() }
+    // 单独展示的产品随本群在读一起读 (#589); 读不到时只剩 其他
+    val room by produceState<CtxRoomBots?>(null, group) { value = api.room(group).getOrElse { CtxRoomBots(emptyList(), AgentFeatured(emptyList(), emptyList())) } }
+    val bots = room?.bots.orEmpty()
     LaunchedEffect(Unit) { CtxGrants.ensure(context.applicationContext) }
     val kind = ConnectView(family = family, mode = mode, canPoll = canPoll).kind
     val product = picked[family]
     val slot = slotOf(kind, product)
     val current by rememberUpdatedState(slot)
     val cred = slot?.let { creds[it] }
-    val taken = AgentConnect.taken(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name }, CtxGrants.mine.orEmpty().map { it.name to it.expires }, System.currentTimeMillis())
-    val name = slot?.let { names[it] ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), taken) }.orEmpty()
-    val roomNames = AgentConnect.roomNames(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name }).filterNot { AgentConnect.nameTaken(it, issued) } + rejected
+    // 名字只在本群判重名 (#586): 默认名避开群里所有 Agent, 我在别的群的令牌不算
+    val inRoom = AgentConnect.roomNames(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name })
+    val name = slot?.let { names[it] ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
+    val roomNames = inRoom.filterNot { AgentConnect.nameTaken(it, issued) } + rejected
     val opts = values[kind].orEmpty()
     val drop = { d: Cred -> model.viewModelScope.launch { if (kindOf(d.slot).token) api.revoke(d.ref) else model.groups.directory.removeAgent(group, d.ref) } }
     // 颁发放在 viewModelScope: 换格不取消正在发的请求, 回来时已不在这一格就收回
@@ -124,7 +128,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     }
     AgentConnectView(
         ConnectView(
-            family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames,
+            family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
             line = cred?.line, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined,
         ),
         onFamily = { family = it },

@@ -18,6 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.ui.ctx.CtxApi
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -201,8 +205,13 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
     var name by remember { mutableStateOf(MentionOps.agentName(agent)) }
     var reads by remember { mutableStateOf(agent.reads.toSet()) }
     var saved by remember { mutableStateOf(name to reads) }
+    // 改名同接入页: 不能与群里别的 Agent 重名 (#586), 自己不算; 不合规就不存, 框下提示
+    val context = LocalContext.current
+    val bots by produceState(emptyList<String>(), group) { value = CtxApi(context.applicationContext).bots(group).getOrNull().orEmpty().map { it.label } }
+    val others = AgentConnect.roomNames(bots, model.groups.directory.metas[group]?.agents.orEmpty().filter { it.keyId != agent.keyId }.map { it.name })
+    val nameError = if (name.trim() == saved.first.trim()) "" else AgentConnect.nameError(name, others)
     val flush = {
-        if (name.isNotBlank() && (name.trim() to reads) != saved) {
+        if (nameError.isEmpty() && name.isNotBlank() && (name.trim() to reads) != saved) {
             saved = name.trim() to reads
             save(name.trim(), reads.toList())
         }
@@ -217,7 +226,7 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
         title = { DialogTitle("编辑 ${agent.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                AgentForm(model, group, name, { name = it }, reads, { reads = it })
+                AgentForm(model, group, name, { name = it }, reads, { reads = it }, nameError)
                 Text(if ((name.trim() to reads) == saved) "已自动保存" else "正在保存...", Aioa.colors.textSecondary, 12)
             }
         },

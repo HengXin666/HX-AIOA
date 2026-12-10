@@ -21,6 +21,7 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.CtxChatBot
+import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.proto.shown
 import com.hengxin.aioa.ui.groupinfo.productBrand
 import com.hengxin.aioa.proto.Ctx
@@ -39,9 +40,11 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
     val api = remember { CtxApi(context.applicationContext) }
     var ended by remember { mutableIntStateOf(0) }
     var ending by remember { mutableStateOf<CtxChatBot?>(null) }
-    val bots by produceState<List<CtxChatBot>?>(null, group, off, key, ended, AgentJoins.version) {
-        value = if (off) emptyList() else api.bots(group).getOrNull()
+    val room by produceState<CtxRoomBots?>(null, group, off, key, ended, AgentJoins.version) {
+        value = if (off) null else api.room(group).getOrNull()
     }
+    val bots = room?.bots
+    val featured = room?.featured
     if (off) {
         GiSection(AgentKinds.BOTS_TITLE) { KitRow("群主关了外接读取", "Agent 看不到这个群", lead = { GlassGlyph(CTX_ICON) }) }
         return
@@ -53,7 +56,7 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
             val mine = b.issuer.id == Me.uid
             KitRow(
                 b.name, "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入", status = if (b.canMention) "可 @" else "只读",
-                lead = { KitAvatar(b.id, FACE, Face.Agent(if (b.product == null) brandOf(b.name, b.id) else b.kind?.let { productBrand(it.family.shown(b.product)) })) },
+                lead = { KitAvatar(b.id, FACE, Face.Agent(if (b.product == null) brandOf(b.name, b.id) else b.kind?.let { k -> featured?.let { productBrand(k.family.shown(b.product, it)) } })) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,
             )
         }

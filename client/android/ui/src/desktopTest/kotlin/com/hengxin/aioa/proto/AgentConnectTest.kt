@@ -21,7 +21,7 @@ class AgentConnectTest {
         assertEquals("Hark", AgentConnect.defaultName("Hark", emptyList()))
         assertEquals("Hark 3", AgentConnect.defaultName("Hark", listOf("Hark", "Hark 2")))
         assertEquals("Hark 2", AgentConnect.defaultName("Hark", listOf(" Hark ")))
-        assertEquals(listOf("Hark", "巡群", "Codex"), AgentConnect.taken(listOf("Hark"), listOf("巡群"), listOf("Codex" to 2L, "旧的" to 0L), 1L))
+        assertEquals(listOf("Hark", "巡群"), AgentConnect.roomNames(listOf("Hark"), listOf("巡群")), "只看本群, 我在别的群的令牌不算")
     }
 
     @Test
@@ -88,16 +88,22 @@ class AgentConnectTest {
     }
 
     @Test
-    fun 单独展示的产品照协议_其余归其他_分类不变() {
-        val ts = protocol("agent-kinds.ts")
-        fun q(l: List<AgentProduct>) = l.joinToString(", ") { "\"${it.wire}\"" }
-        assertTrue("  local: [${q(AgentFamily.LOCAL.featured)}]," in ts, "FEATURED_PRODUCTS.local 与协议不一致")
-        assertTrue("  cloud: [${q(AgentFamily.CLOUD.featured)}]," in ts, "FEATURED_PRODUCTS.cloud 与协议不一致")
-        assertEquals(AgentFamily.CLOUD.featured + CloudProduct.OTHER, AgentFamily.CLOUD.picks)
-        assertEquals(AgentFamily.LOCAL.featured + CtxProduct.OTHER, AgentFamily.LOCAL.picks)
-        assertEquals(CloudProduct.OTHER, AgentFamily.CLOUD.shown("manus"))
-        assertEquals(CloudProduct.HARK, AgentFamily.CLOUD.shown("hark"))
-        assertEquals(CtxProduct.OTHER, AgentFamily.LOCAL.shown(null))
+    fun 单独展示的产品照服务端下发_协议默认都认得_其余归其他_分类不变() {
+        // App 不存清单 (#589): 服务端没设 connectFeatured 时下发协议 FEATURED_PRODUCTS, 这里核对默认里的每个 id App 都认得
+        val def = protocolFeatured()
+        assertEquals(def.cloud.size, def.of(AgentFamily.CLOUD).size, "协议默认的云产品 App 有不认得的")
+        assertEquals(def.local.size, def.of(AgentFamily.LOCAL).size, "协议默认的本地产品 App 有不认得的")
+        assertEquals(listOf("Hark", "Grok Bot", "Meta Muse", "其他云 Agent"), AgentFamily.CLOUD.picks(def).map { it.title })
+        assertEquals(CtxProduct.OTHER, AgentFamily.LOCAL.picks(def).last())
+        assertEquals(CloudProduct.OTHER, AgentFamily.CLOUD.shown("manus", def))
+        assertEquals(CloudProduct.HARK, AgentFamily.CLOUD.shown("hark", def))
+        assertEquals(CtxProduct.OTHER, AgentFamily.LOCAL.shown(null, def))
+        // 实例换了清单: tag 与头像照它, 认不得的 id 与 other 跳过
+        val mine = AgentFeatured(listOf("gemini", "nope", "other"), listOf("manus", "hark", "manus"))
+        assertEquals(listOf(CloudProduct.MANUS, CloudProduct.HARK, CloudProduct.OTHER), AgentFamily.CLOUD.picks(mine))
+        assertEquals(listOf(CtxProduct.GEMINI, CtxProduct.OTHER), AgentFamily.LOCAL.picks(mine))
+        assertEquals(CloudProduct.MANUS, AgentFamily.CLOUD.shown("manus", mine))
+        assertEquals(CloudProduct.OTHER, AgentFamily.CLOUD.shown("grok", mine))
         assertEquals(AgentKind.CLOUD_USER, AgentKinds.tokenKindOf(null, "manus"), "没单独展示的产品仍按清单分云与本地")
         assertEquals(AgentKind.LOCAL, AgentKinds.tokenKindOf(null, "kiro"))
     }
@@ -127,4 +133,13 @@ class AgentConnectTest {
         assertEquals(listOf(AgentConnect.TTL_FOLLOW), ttl.initial)
         assertTrue(ttl.choices.drop(1).all { (v, l) -> l == "$v 天" })
     }
+}
+
+/** 协议的默认单独展示清单 (FEATURED_PRODUCTS), 服务端没设 connectFeatured 时下发它; 截图与单测拿它当服务端回的数据。 */
+fun protocolFeatured(): AgentFeatured {
+    val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "protocol/src/index.ts").exists() }
+    val ts = File(root, "protocol/src/v1/agent-kinds.ts").readText()
+    val block = ts.substringAfter("FEATURED_PRODUCTS: AgentFeatured = {").substringBefore("};")
+    fun side(k: String) = Regex("$k: \\[([^\\]]*)\\]").find(block)!!.groupValues[1].split(",").map { it.trim().trim('"') }.filter { it.isNotEmpty() }
+    return AgentFeatured(side("local"), side("cloud"))
 }

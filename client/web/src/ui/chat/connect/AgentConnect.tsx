@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, AGENT_NAME_TAKEN, agentBaseName, agentNameError, agentNameTaken, connectPollBody, connectTaken, roomAgentNames, connectTokenBody, defaultAgentName, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, AGENT_NAME_TAKEN, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -7,7 +7,7 @@ import { CircleCheck, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
-import { ctx, useChatBots, useCtxGrants } from "../../../core/ctx";
+import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
 import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from "../../kit";
@@ -39,10 +39,7 @@ const tagIcon = (p: AgentProduct, name: string): ReactNode => {
   const b = productBrand(p);
   return b ? <KitAvatar face={{ kind: "agent", brand: b }} name={name} size={TAG_PX} /> : <SquareTerminal className="size-4" />;
 };
-const TAGS: Record<Family, { value: AgentProduct; label: string; icon: ReactNode }[]> = {
-  local: productTags("local").map((t) => ({ ...t, icon: tagIcon(t.value, t.label) })),
-  cloud: productTags("cloud").map((t) => ({ ...t, icon: tagIcon(t.value, t.label) })),
-};
+const tagsOf = (f: Family, featured: AgentFeatured): { value: AgentProduct; label: string; icon: ReactNode }[] => productTags(f, featured).map((t) => ({ ...t, icon: tagIcon(t.value, t.label) }));
 
 /**
  * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565 #571 #586, 主人: "接入的时候你也没有这个名称给我选择 ... 权限的话, 你就在更多或者高级设置里面展开嘛, 也是在这个弹窗里面"):
@@ -65,14 +62,15 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [issued, setIssued] = useState<string[]>([]);
   const [rejected, setRejected] = useState<string[]>([]);
   const bots = useChatBots(channel);
-  const grants = useCtxGrants();
+  const featured = useFeatured(channel);
   const kind = kindOf(family, canPoll ? mode : "user");
   const product = picked[family] ?? null;
   const slot = slotOf(kind, product);
   const cred = slot ? creds[slot] : undefined;
-  const taken = connectTaken({ bots, agents: chats.meta(channel)?.agents, grants: grants ?? [] });
-  const name = slot ? (names[slot] ?? defaultAgentName(agentBaseName(kind, product ?? undefined), taken)) : "";
-  const inRoom = [...roomAgentNames({ bots, agents: chats.meta(channel)?.agents }).filter((n) => !agentNameTaken(n, issued)), ...rejected];
+  // 名字只在本群判重名 (#586): 默认名避开群里所有 Agent, 我在别的群的令牌不算
+  const room = roomAgentNames({ bots, agents: chats.meta(channel)?.agents });
+  const name = slot ? (names[slot] ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
+  const inRoom = [...room.filter((n) => !agentNameTaken(n, issued)), ...rejected];
   const opts = values[kind] ?? {};
   const live = useRef({ creds, slot, pending: new Set<Slot>() });
   live.current.creds = creds;
@@ -169,7 +167,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const pick = (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground">{PRODUCT_PICK}</p>
-      <KitChips label={PRODUCT_PICK} wrap options={TAGS[family]} value={product} onChange={(p) => p && setPicked((m) => ({ ...m, [family]: p }))} />
+      <KitChips label={PRODUCT_PICK} wrap options={tagsOf(family, featured)} value={product} onChange={(p) => p && setPicked((m) => ({ ...m, [family]: p }))} />
     </div>
   );
 

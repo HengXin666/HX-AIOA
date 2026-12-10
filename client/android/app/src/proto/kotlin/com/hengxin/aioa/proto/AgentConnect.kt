@@ -52,12 +52,8 @@ object AgentConnect {
         return generateSequence(2) { it + 1 }.map { "$base $it" }.first { !nameTaken(it, taken) }
     }
 
-    /** 群里所有 Agent 的名字 (含别人接入的, 同协议 roomAgentNames): 在读的令牌名与本群定时巡群的 Agent。 */
+    /** 群里所有 Agent 的名字 (含别人接入的, 同协议 roomAgentNames): 在读的令牌名与本群定时巡群的 Agent; 新建, 改名与默认名都只看本群。 */
     fun roomNames(botLabels: List<String>, agents: List<String>): List<String> = botLabels + agents
-
-    /** 默认名要避开的: 群里所有 Agent, 再加我没过期的令牌 (名字, 到期时间)。 */
-    fun taken(botLabels: List<String>, agents: List<String>, grants: List<Pair<String, Long>>, now: Long): List<String> =
-        roomNames(botLabels, agents) + grants.filter { it.second > now }.map { it.first }
 
     /** 高级设置取值: 没动过的取默认, 不认识的值丢掉, 多选至少留一项。 */
     fun values(k: AgentKind, v: Map<String, List<String>> = emptyMap()): Map<String, List<String>> = options(k).associate { o ->

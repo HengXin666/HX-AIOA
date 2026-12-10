@@ -1,4 +1,4 @@
-import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CTX_GRANTS, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CTX_GRANTS, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { link } from "../../core/link";
 import { MOCK_USERS } from "../../core/projects-mock";
@@ -13,7 +13,7 @@ const BASE = "https://aioa.example";
 const q = new URLSearchParams(location.search);
 const line = (secret: string) => agentSetupLine(agentSetupUrl(BASE, secret));
 
-const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true }] };
+const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true }], featured: FEATURED_PRODUCTS };
 mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path === PATH_CHAT_CTX.replace("{channel}", CHANNEL)) return BOTS;
   if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: [] };

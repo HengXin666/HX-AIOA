@@ -9,6 +9,8 @@ import {
   ctxMention,
   ctxMentionAllows,
   ctxSourceId,
+  featuredOf,
+  SETTING_CONNECT_FEATURED,
   roomAgentNames,
   type CtxChatBot,
   type CtxChatBots,
@@ -63,9 +65,9 @@ function readerOf(c: ReqCtx, channel: string): string {
 }
 
 const roomGrants = (core: Core, channel: string, now: number) => core.ctx.store.live(now).filter((g) => core.users.get(g.uid) && ctxSees(core, g, channel));
-/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名 (不带颁发者前缀) 与本群定时巡群的 Agent; 接入时据此判重名, 默认名据此避开 (#586)。 */
-export const roomNames = (core: Core, channel: string, now = Date.now()): string[] =>
-  roomAgentNames({ bots: roomGrants(core, channel, now).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents });
+/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名 (不带颁发者前缀) 与本群定时巡群的 Agent; 接入与改名时据此判重名, 默认名据此避开 (#586)。exceptKey: 改名时去掉它自己。 */
+export const roomNames = (core: Core, channel: string, now = Date.now(), exceptKey?: string): string[] =>
+  roomAgentNames({ bots: roomGrants(core, channel, now).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents?.filter((a) => a.keyId !== exceptKey) });
 
 async function chatBots(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
@@ -76,7 +78,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
     bots.push({ id: ctxMention(g.id), name: await botName(c.core, g), label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
   }
-  return json({ bots } satisfies CtxChatBots);
+  return json({ bots, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
 }
 
 async function patchGrant(c: ReqCtx): Promise<Response> {

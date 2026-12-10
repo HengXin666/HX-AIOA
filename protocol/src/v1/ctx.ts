@@ -1,5 +1,5 @@
 import { API_V1 } from "./constants";
-import type { TokenAgentKind } from "./agent-kinds";
+import type { AgentFeatured, TokenAgentKind } from "./agent-kinds";
 import type { PromptId } from "./prompts";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
@@ -289,4 +289,5 @@ export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean };
-export type CtxChatBots = { bots: CtxChatBot[] };
+// featured: 接入弹窗与头像单独展示的产品 (实例设置 connectFeatured, 没设是默认), 成员读不了 /settings, 随这里下发 (#589)
+export type CtxChatBots = { bots: CtxChatBot[]; featured: AgentFeatured };

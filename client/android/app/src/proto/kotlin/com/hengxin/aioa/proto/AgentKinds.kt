@@ -100,16 +100,20 @@ enum class CloudProduct(override val wire: String, override val title: String) :
 /** 这一类 Agent 的全部产品 (协议 FAMILY_PRODUCTS): 分类推导与旧记录靠它, 不删 id。 */
 val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) CtxProduct.entries else CloudProduct.entries
 
-/** 接入弹窗单独展示的产品 (协议 FEATURED_PRODUCTS, #589), 单测逐字核对协议。 */
-val AgentFamily.featured: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) FEATURED_LOCAL else FEATURED_CLOUD
-private val FEATURED_LOCAL = listOf(CtxProduct.CLAUDE, CtxProduct.CODEX, CtxProduct.ANTIGRAVITY, CtxProduct.OPENCODE, CtxProduct.PI, CtxProduct.DSH, CtxProduct.OMP)
-private val FEATURED_CLOUD = listOf(CloudProduct.HARK, CloudProduct.GROK, CloudProduct.MUSE)
+/**
+ * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发 (没设时是协议 FEATURED_PRODUCTS), App 不另存一份。
+ * 两边是产品 id; 认不出的 id 与 other 跳过。
+ */
+data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
+    fun of(f: AgentFamily): List<AgentProduct> =
+        (if (f == AgentFamily.LOCAL) local else cloud).distinct().mapNotNull { w -> f.products.dropLast(1).firstOrNull { it.wire == w } }
+}
 
 /** 弹窗里这一边的 tag (同协议 pickProducts): 单独展示的产品, 最后是兜底的 其他。 */
-val AgentFamily.picks: List<AgentProduct> get() = featured + products.last()
+fun AgentFamily.picks(featured: AgentFeatured): List<AgentProduct> = featured.of(this) + products.last()
 
 /** 显示用的产品 (同协议 shownProduct): 单独展示的原样, 其余 (含旧记录) 显示为 其他; 认不出种类的不画品牌。 */
-fun AgentFamily.shown(wire: String?): AgentProduct = featured.firstOrNull { it.wire == wire } ?: products.last()
+fun AgentFamily.shown(wire: String?, featured: AgentFeatured): AgentProduct = featured.of(this).firstOrNull { it.wire == wire } ?: products.last()
 
 /**
  * 两种叫法 (#399 #534, 与 Web ui/chat/agent-kinds.ts 同词): 本地 Agent 是成员电脑上的 Codex, Claude Code 等; 云 Agent 是云端的个人助理,
@@ -127,7 +131,7 @@ object AgentKinds {
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
     // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
     const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
-    const val CTX_TOGGLE_SUB = "关掉后${LOCAL}与用户触发的${CLOUD}都看不到也发不了这个群; 定时巡群不受影响"
+    const val CTX_TOGGLE_SUB = "关掉后$LOCAL 与用户触发的$CLOUD 都看不到也发不了这个群; 定时巡群不受影响"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {

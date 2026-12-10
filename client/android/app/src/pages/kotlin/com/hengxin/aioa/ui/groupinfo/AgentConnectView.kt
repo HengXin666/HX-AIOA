@@ -39,6 +39,7 @@ import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.CloudProduct
 import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.picks
+import com.hengxin.aioa.proto.AgentFeatured
 
 // 接入 Agent 页的画法 (#534 #571 #572 #586): App 的 AgentConnectPage 管状态与颁发, 这里只按 ConnectView 排版; :ui 的截图测试也编这个文件, 截的就是真页面
 // 同 Web connect-model: 两个 tab 都先点用的是哪个产品, 再给名称与默认收起的高级设置 (表在 proto/AgentConnect); 只有定时巡群写每轮任务; 都点 生成一句话 才颁发
@@ -66,6 +67,8 @@ data class ConnectView(
     val name: String = "",
     val values: Map<String, List<String>> = emptyMap(),
     val taken: List<String> = emptyList(),
+    // 单独展示的产品 (服务端下发的实例设置); null = 还在读, 先不画 tag
+    val featured: AgentFeatured? = null,
     // 高级设置一开始展开 (截图用), App 里默认收起
     val advanced: Boolean = false,
     val line: String? = null,
@@ -148,8 +151,8 @@ fun AgentConnectView(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val pick: @Composable () -> Unit = {
                     KitText(PRODUCT_PICK, color = c.textSecondary)
-                    KitChips(
-                        v.family.picks, { it == v.product }, { it.title }, onPick, wrap = true,
+                    if (v.featured == null) Spinner() else KitChips(
+                        v.family.picks(v.featured), { it == v.product }, { it.title }, onPick, wrap = true,
                         icon = { if (productBrand(it) == null) "square-terminal" else null },
                         lead = { p -> productBrand(p)?.let { b -> @Composable { BrandAvatar(b, TAG_ICON) } } },
                     )

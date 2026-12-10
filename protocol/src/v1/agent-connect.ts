@@ -25,11 +25,9 @@ export function agentNameError(name: string, taken: Iterable<string> = []): stri
   return agentNameTaken(n, taken) ? AGENT_NAME_TAKEN : "";
 }
 
-export type ConnectTakenInput = { bots?: readonly { label: string }[]; agents?: readonly { name: string }[]; grants?: readonly { name: string; expires: number }[] };
-/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名与本群定时巡群的 Agent; 同名时服务端回 AGENT_NAME_TAKEN。 */
-export const roomAgentNames = ({ bots = [], agents = [] }: ConnectTakenInput): string[] => [...bots.map((b) => b.label), ...agents.map((a) => a.name)];
-/** 默认名要避开的名字: 群里所有 Agent, 再加我还没过期的令牌。 */
-export const connectTaken = (input: ConnectTakenInput, now = Date.now()): string[] => [...roomAgentNames(input), ...(input.grants ?? []).filter((g) => g.expires > now).map((g) => g.name)];
+export type RoomAgentsInput = { bots?: readonly { label: string }[]; agents?: readonly { name: string }[] };
+/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名与本群定时巡群的 Agent; 新建与改名都只在本群判重名, 同名时服务端回 AGENT_NAME_TAKEN, 默认名也只避开它们。 */
+export const roomAgentNames = ({ bots = [], agents = [] }: RoomAgentsInput): string[] => [...bots.map((b) => b.label), ...agents.map((a) => a.name)];
 
 /** 默认名的底: 点了产品用产品名 (Hark, Codex), 兜底的 其他 用种类名。 */
 export const agentBaseName = (k: AgentKind, product?: AgentProduct): string => productName(k, product) || AGENT_KINDS[k].label;

@@ -29,10 +29,10 @@ internal fun FormLabel(text: String) = Text(text, Aioa.colors.textSecondary, LAB
 /** 名字 + 可读的群, Agent 设置里改它时用: kit Field, 可多选的 Chip, 下面一行说明。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AgentForm(model: ChatModel, group: String, name: String, setName: (String) -> Unit, reads: Set<String>, setReads: (Set<String>) -> Unit) {
+fun AgentForm(model: ChatModel, group: String, name: String, setName: (String) -> Unit, reads: Set<String>, setReads: (Set<String>) -> Unit, nameError: String = "") {
     val groups = remember { model.groups.rows().map { it.key }.filter { it != MessageDb.MEMO_GROUP } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field(name, { setName(it.take(NAME_MAX)) }, Modifier.fillMaxWidth(), label = "叫什么")
+        Field(name, { setName(it.take(NAME_MAX)) }, Modifier.fillMaxWidth(), label = "叫什么", error = nameError)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FormLabel("能读哪些群")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
