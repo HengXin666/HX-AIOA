@@ -72,7 +72,7 @@
           ]},
           {"id": "ch-add", "t": "dialog", "label": "群成员 + 菜单", "sub": "成员横排末尾 · 邀请成员 · 接入 Agent; 接入 Agent 的唯一入口 (#534)", "rt": "static", "kids": [
             {"id": "ch-connect", "t": "dialog", "label": "接入 Agent", "sub": "大模态, 只能点关闭 · 选 云 / 本地; 云多一排 用户触发 | 定时巡群", "rt": "near"},
-            {"id": "ch-connected", "t": "dialog", "label": "一句话接入", "sub": "复制 \"严格按照 <url> 把我配置\" → 正在等待接入 → <名字> 已接入", "rt": "live"}
+            {"id": "ch-connected", "t": "dialog", "label": "一句话接入", "sub": "复制 \"帮我按照 <url> 严格操作\" → 正在等待接入 → <名字> 已接入", "rt": "live"}
           ]},
           {"id": "ch-agentset", "t": "page", "label": "云 Agent 设置", "sub": "接入步骤与中间态在最上面 · 名字 · 可读的群 (实时保存) · 大更新自动执行 (#117 #201)", "rt": "near", "kids": [
             {"id": "ag-send", "t": "dialog", "label": "新接入语", "sub": "居中, 只能点按钮关 · 含密钥, 报到后自动清掉 (#201)", "rt": "live"},

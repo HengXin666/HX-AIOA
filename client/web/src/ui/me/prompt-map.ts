@@ -37,7 +37,7 @@ export const MAP_NODES: MapNode[] = [
   { id: "g-round", lane: "group", title: "每轮触发", via: "Agent 自己的定时", x: X[0]!, y: 310, none: ["定时内容写在接入语里", "skill 接法每轮读 skill", "服务端不另发文字"] },
   { id: "g-reject", lane: "group", title: "接口报错", via: "接口报错正文", x: X[2]!, y: 316, refs: [{ id: "api-errors", sec: "feed" }, { id: "api-errors", sec: "conflict" }, { id: "api-errors", sec: "expired" }] },
   { id: "g-mcp", lane: "group", title: "连待办 MCP", via: "扩展密钥, tools/list", x: X[4]!, y: 316, refs: [{ id: "todo-mcp" }] },
-  { id: "b-grant", lane: "bot", title: "主人选产品, 颁发令牌", via: "主人复制给它一次", x: X[0]!, y: 474, refs: CTX_PRODUCTS.map((p) => ({ id: CTX_PRODUCT_PROMPT[p] })) },
+  { id: "b-grant", lane: "bot", title: "主人选产品, 颁发令牌", via: "主人复制给它一次", x: X[0]!, y: 474, refs: [...new Set(CTX_PRODUCTS.map((p) => CTX_PRODUCT_PROMPT[p]))].map((id) => ({ id })) },
   { id: "b-at", lane: "bot", title: "被 @", via: "ctx listen 触发包", x: X[1]!, y: 474, none: ["触发包是数据", "触发, 引用链, 前文"] },
   { id: "c-chat", lane: "cloud", title: "主人打字, 一问一答", via: "网关转发", x: X[0]!, y: 702, none: ["原样转发主人的话", "不登记提示词"] },
   { id: "w-run", lane: "work", title: "不需要提示词", via: "主人直接对话", x: X[0]!, y: 820, none: ["读工作区的 AGENTS.md", "探针只加编排用的文字"] },

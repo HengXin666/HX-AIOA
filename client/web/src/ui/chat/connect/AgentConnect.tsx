@@ -1,138 +1,186 @@
-import { AGENT_FAMILY_LABEL, AGENT_FAMILY_LINE, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CTX_PRODUCT_TITLE, CTX_PRODUCTS, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, type AgentJoinedFrame, type AgentKind, type CloudMode, type CtxProduct, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, type AgentJoinedFrame, type AgentProduct, type CloudMode, type CloudProduct, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Spin } from "@hx/ui/ui/spin";
-import { CircleCheck, Cloud, Laptop, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { CircleCheck, SquareTerminal } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, fill } from "../../../core/auth";
 import { ctx } from "../../../core/ctx";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
-import { KitNotice, KitOverlay, KitRow, KitRowGroup, KitSegment } from "../../kit";
-import { FAMILIES, TASK_HINT, credOf, kindOf, pollBody, tokenRequest, unused, type Brief, type Cred, type Family } from "./connect-model";
+import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from "../../kit";
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
+import { FAMILIES, POLL_HINT, POLL_TASK, PRODUCT_PICK, USER_NOTE, autoIssue, credOf, kindOf, kindOfSlot, pollBody, productBrand, productOfSlot, productTags, slotOf, tokenRequest, unused, type Cred, type Family, type Slot } from "./connect-model";
 
-const ICON: Record<Family, LucideIcon> = { cloud: Cloud, local: Laptop };
-type Step = "pick" | "line" | "done";
-export type ConnectStart = { family: Family; mode?: CloudMode; task?: string };
+export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string };
+const TAG_PX = 18;
 
-async function issue(channel: string, kind: AgentKind, b: Brief): Promise<Cred> {
+async function issue(channel: string, slot: Slot, task: string): Promise<Cred> {
+  const kind = kindOfSlot(slot);
   if (kind === "cloud-poll") {
-    const r = await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(pollBody(channel, b.task)) });
+    const r = await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(pollBody(channel, task, productOfSlot(slot) as CloudProduct)) });
     oneTime.put(r.agent.sourceId, r);
-    return { kind, ref: r.agent.keyId, line: r.prompt, copied: false };
+    return { slot, ref: r.agent.keyId, line: r.prompt, copied: false };
   }
-  const r = await ctx.issue(tokenRequest(kind, channel, b));
-  return { kind, ref: r.grant.id, line: r.prompt, copied: false };
+  const r = await ctx.issue(tokenRequest(kind, channel, productOfSlot(slot)));
+  return { slot, ref: r.grant.id, line: r.prompt, copied: false };
 }
 
-// 生成了却没复制的凭据, 关窗时收回, 不留没人用的令牌或 Agent
-const drop = (channel: string, c: Cred) => (c.kind === "cloud-poll" ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
+// 生成了却没复制的凭据, 关窗或换格时收回, 不留没人用的令牌或 Agent
+const drop = (channel: string, c: Cred) => (kindOfSlot(c.slot) === "cloud-poll" ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
+
+const tagIcon = (p: AgentProduct, name: string): ReactNode => {
+  const b = productBrand(p);
+  return b ? <KitAvatar face={{ kind: "agent", brand: b }} name={name} size={TAG_PX} /> : <SquareTerminal className="size-4" />;
+};
+const TAGS: Record<Family, { value: AgentProduct; label: string; icon: ReactNode }[]> = {
+  local: productTags("local").map((t) => ({ ...t, icon: tagIcon(t.value, t.label) })),
+  cloud: productTags("cloud").map((t) => ({ ...t, icon: tagIcon(t.value, t.label) })),
+};
 
 /**
- * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565, 主人: "只能点击关闭才能关闭"; "UI 要非常简洁, 要让完全不懂的人都能用上"): 选云 / 本地 → 一句话与复制 → 正在等待接入 → 已接入。
- * 第二步主人写任务 (本地 Agent 再选产品, #571) 后才颁发; 服务端看到凭据第一次被用上时推 agent_joined。start: 截图入口直接停在第二步。
+ * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565 #571, 主人: "本地 Agent 只需要进行接入, 不需要说什么让他做什么。只有定时巡查的云 Agent 要写任务"):
+ * 顶部 云 Agent | 本地 Agent; 两边都先点用的是哪个 (主人: "云 AGENT 这边 ... 它不是也应该像这样子能选的吗?"), 本地与用户触发点了就给那句话, 定时巡群写了每轮任务才颁发; 复制后等接入。start: 截图入口预选。
  */
 export function AgentConnect({ channel, onClose, canPoll, start }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart }) {
   const [family, setFamily] = useState<Family>(start?.family ?? "cloud");
   const [mode, setMode] = useState<CloudMode>(start?.mode ?? "user");
-  const [step, setStep] = useState<Step>(start ? "line" : "pick");
-  const [joined, setJoined] = useState("");
-  const [creds, setCreds] = useState<Partial<Record<AgentKind, Cred>>>({});
-  const [err, setErr] = useState("");
+  // 两个 tab 各记各点的产品, 换 tab 回来还在
+  const [picked, setPicked] = useState<Partial<Record<Family, AgentProduct>>>(start?.product ? { [start.family]: start.product } : {});
   const [task, setTask] = useState(start?.task ?? "");
-  const [product, setProduct] = useState<CtxProduct>("claude");
-  const [busy, setBusy] = useState(false);
-  const all = useRef<(Cred | undefined)[]>([]);
-  all.current = Object.values(creds);
+  const [creds, setCreds] = useState<Partial<Record<Slot, Cred>>>({});
+  const [busy, setBusy] = useState<Slot | null>(null);
+  const [err, setErr] = useState("");
+  const [joined, setJoined] = useState("");
   const kind = kindOf(family, canPoll ? mode : "user");
-  const cred = creds[kind];
+  const product = picked[family] ?? null;
+  const slot = slotOf(kind, product);
+  const cred = slot ? creds[slot] : undefined;
+  const live = useRef({ creds, slot, pending: new Set<Slot>() });
+  live.current.creds = creds;
+  live.current.slot = slot;
 
-  // 主人写完任务 (本地再选产品) 才颁发; 没复制前改了内容, 收回旧的重新生成
-  const generate = () => {
+  const make = (s: Slot) => {
+    const { pending } = live.current;
+    if (pending.has(s)) return;
+    pending.add(s);
     setErr("");
-    setBusy(true);
-    issue(channel, kind, { task, product }).then(
-      (c) => setCreds((m) => ({ ...m, [kind]: c })),
-      (e: unknown) => setErr(e instanceof Error ? e.message : String(e)),
-    ).finally(() => setBusy(false));
+    setBusy(s);
+    issue(channel, s, task).then(
+      (c) => (live.current.slot === s ? setCreds((m) => ({ ...m, [s]: c })) : void drop(channel, c).catch(() => undefined)),
+      (e: unknown) => live.current.slot === s && setErr(e instanceof Error ? e.message : String(e)),
+    ).finally(() => {
+      pending.delete(s);
+      setBusy((b) => (b === s ? null : b));
+    });
   };
-  const edit = (fn: () => void) => {
-    if (cred?.copied) return;
-    if (cred) {
-      void drop(channel, cred).catch(() => undefined);
-      setCreds((m) => ({ ...m, [kind]: undefined }));
-    }
-    fn();
+  const forget = (s: Slot) => {
+    const c = live.current.creds[s];
+    if (!c || c.copied) return;
+    void drop(channel, c).catch(() => undefined);
+    setCreds((m) => ({ ...m, [s]: undefined }));
   };
+
+  // 到了一格就颁发 (定时巡群除外), 离开时收回没复制的那句
+  useEffect(() => {
+    if (!slot) return;
+    if (autoIssue(slot) && !live.current.creds[slot]) make(slot);
+    return () => forget(slot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slot]);
 
   useEffect(
     () =>
       link.frames.on((f) => {
         if (f.t !== "agent_joined") return;
         const j = f as unknown as AgentJoinedFrame;
-        if (!credOf(all.current, j.ref)) return;
-        setJoined(j.name);
-        setStep("done");
+        if (credOf(Object.values(live.current.creds), j.ref)) setJoined(j.name);
       }),
     [],
   );
 
   const close = () => {
-    for (const c of unused(all.current)) void drop(channel, c).catch(() => undefined);
+    for (const c of unused(Object.values(live.current.creds))) void drop(channel, c).catch(() => undefined);
     onClose();
   };
-  const copied = () => setCreds((m) => (cred ? { ...m, [kind]: { ...cred, copied: true } } : m));
-  const title = step === "pick" ? CONNECT_AGENT : step === "line" ? (cred ? "把这句话发给它" : "交代任务") : "接入成功";
+  const copied = () => slot && setCreds((m) => (m[slot] ? { ...m, [slot]: { ...m[slot]!, copied: true } } : m));
+  const editTask = (v: string) => {
+    if (cred?.copied) return;
+    if (slot) forget(slot);
+    setTask(v);
+  };
 
-  return (
-    <KitOverlay open onClose={close} title={title} xOnly bodyClass="gap-5">
-      <div className="flex flex-1 flex-col gap-5" data-agent-connect={step}>
-        {step === "pick" && (
+  const line = (
+    <>
+      {cred ? (
+        <KitCopy field value={cred.line} multiline label="复制" onCopied={copied} data-connect-line="" />
+      ) : busy === slot && slot ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+          <Spin size="sm" />
+          正在生成
+        </div>
+      ) : null}
+      {err && <KitNotice tone="danger">{err}</KitNotice>}
+      {cred?.copied && (
+        <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
+          <Spin size="md" />
+          正在等待接入
+        </div>
+      )}
+    </>
+  );
+
+  const pick = (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-muted-foreground">{PRODUCT_PICK}</p>
+      <KitChips label={PRODUCT_PICK} wrap options={TAGS[family]} value={product} onChange={(p) => p && setPicked((m) => ({ ...m, [family]: p }))} />
+    </div>
+  );
+
+  const cloud = (
+    <div className="flex flex-col gap-4" data-connect-pane="cloud">
+      {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
+      <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>
+      {pick}
+      {product &&
+        (kind === "cloud-poll" ? (
           <>
-            {/* 两行各带一句说明, 点即进下一步 (#569: 原来只有分段和 "确定", 下面一大片空白) */}
-            <KitRowGroup>
-              {FAMILIES.map((f) => {
-                const Icon = ICON[f];
-                const pick = () => { setFamily(f); setStep("line"); };
-                return <KitRow key={f} title={AGENT_FAMILY_LABEL[f]} sub={AGENT_FAMILY_LINE[f]} media={<Icon />} icon onOpen={pick} attrs={{ "data-connect-pick": f }} />;
-              })}
-            </KitRowGroup>
-          </>
-        )}
-        {step === "line" && (
-          <div className="flex flex-1 flex-col gap-4">
-            {family === "cloud" && canPoll && (
-              <KitSegment label="云 Agent 怎么干活" value={mode} onChange={(m) => edit(() => setMode(m))} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />
-            )}
-            {family === "local" && (
-              <KitSegment label="哪个 Agent" value={product} onChange={(p) => edit(() => setProduct(p))} options={CTX_PRODUCTS.map((p) => ({ value: p, label: CTX_PRODUCT_TITLE[p] }))} />
-            )}
-            <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>
-            <Field label={kind === "cloud-poll" ? "每轮做什么" : "让它做什么"}>
-              <Textarea rows={3} value={task} disabled={cred?.copied} onChange={(e) => { const v = e.target.value; edit(() => setTask(v)); }} placeholder={TASK_HINT[kind]} data-connect-task="" />
+            <Field label={POLL_TASK}>
+              <Textarea rows={3} value={task} disabled={cred?.copied || busy === slot} onChange={(e) => editTask(e.target.value)} placeholder={POLL_HINT} data-connect-task="" />
             </Field>
-            {cred ? (
-              <KitCopy field value={cred.line} multiline label="复制" onCopied={copied} data-connect-line="" />
-            ) : (
+            {!cred && busy !== slot && (
               <div className="flex justify-end">
-                <Button disabled={!task.trim() || busy} onClick={generate} data-connect-make="">
-                  {busy ? "正在生成" : "生成一句话"}
+                <Button disabled={!task.trim()} onClick={() => slot && make(slot)} data-connect-make="">
+                  生成一句话
                 </Button>
               </div>
             )}
-            {err && <KitNotice tone="danger">{err}</KitNotice>}
-            {cred?.copied && (
-              <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
-                <Spin size="md" />
-                正在等待接入
-              </div>
-            )}
-          </div>
-        )}
-        {step === "done" && (
+            {line}
+          </>
+        ) : (
+          <>
+            {line}
+            <p className="text-xs text-muted-foreground" data-connect-note="">
+              {USER_NOTE}
+            </p>
+          </>
+        ))}
+    </div>
+  );
+
+  const local = (
+    <div className="flex flex-col gap-4" data-connect-pane="local">
+      {pick}
+      {product && line}
+    </div>
+  );
+
+  return (
+    <KitOverlay open onClose={close} title={joined ? "接入成功" : CONNECT_AGENT} xOnly bodyClass="gap-5">
+      <div className="flex flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : family}>
+        {joined ? (
           <>
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-base" role="status" data-connect-done="">
               <CircleCheck className="size-12 text-success" />
@@ -142,6 +190,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
               <Button onClick={close}>完成</Button>
             </div>
           </>
+        ) : (
+          <KitTabs value={family} onChange={(id) => setFamily(id as Family)} items={FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local }))} />
         )}
       </div>
     </KitOverlay>
