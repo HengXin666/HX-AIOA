@@ -174,12 +174,14 @@ class LinkService : Service(), LinkSocket.Listener {
             if (!LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified)) return
             replayNotified++
         }
-        notifier.event(ev, msg, loud = ev.shouldNotify() && !quiet(msg, ev.source.type, ev.by) && !AioaApp.uiForeground(application))
+        notifier.event(ev, msg, loud = ev.shouldNotify() && !quiet(msg, ev) && !AioaApp.uiForeground(application))
     }
 
-    // 按提醒设置不响 (#259): 群 > 域 > 全局, 只有人与 Agent 说的话按设置, 告警与数据照响
-    private fun quiet(msg: ServerFrame.Msg, type: String? = Constants.SOURCE_TYPE_USER, by: String? = null): Boolean =
-        !NotifyRulesStore.get(this).notifies(msg.group, by, msg.sid, msg.mentions, type in Constants.CHAT_SOURCE_TYPES)
+    // 按提醒设置不响 (#259): 群 > 域 > 全局, 人与 Agent 说的话按 @, 推送源按优先级与定时提醒 (#573)
+    private fun quiet(msg: ServerFrame.Msg, ev: Envelope? = null): Boolean {
+        val chat = ev == null || ev.source.type in Constants.CHAT_SOURCE_TYPES
+        return !NotifyRulesStore.get(this).notifies(msg.group, ev?.by, msg.sid, msg.mentions, chat, ev?.priority, ev?.remind != null)
+    }
 
     // 入库并确认; 返回是否是别处发来的新消息
     private fun store(msg: ServerFrame.Msg): Boolean {
