@@ -217,7 +217,7 @@ before / after 只是写法糖, 内部都转成 around
 - 清单里声明的每个切面都要过放行, 放行页列出 "它切了哪些点, 什么模式, 影响谁 (`reach`)"
 - 登记表 `tiers` 给每个来源的上限; 敏感点 (`perm.check`, `prompt.render` 里带密钥的段, `push.deliver`) 对第三方只给 `observe` 或只许收紧
 - `push.decide` 的 `ring` 对非 `core` 切面默认只许从响改成不响: 收件人设成不响的, 插件弄不响它; 收件人对某个插件勾了 "允许它让我响" 才放开 (第 3.3 节第 1 层, 第 10 节第 3 条)
-- `perm.check` 登记 `monotone: "deny-wins"`, 由宿主强制而不是靠自觉: 非 `core` 切面每一层的结果都和它从 `next` 拿到的取与 (`allowed = inner.allowed && own.allowed`), 不调 `next` 就按拒绝算; 想放宽只能是主人私有源且在放行页单独确认的高危权限 `perm:loosen`, 宿主只对带这条权限的切面跳过取与
+- `perm.check` 登记 `monotone: "deny-wins"`, 由宿主强制而不是靠自觉: 非 `core` 切面每一层的结果都和它从 `next` 拿到的取与 (`allowed = inner.allowed && own.allowed`), 不调 `next` 就按拒绝算; 想放宽只能是主人私有源且在放行页单独确认的高危权限 `perm:loosen`, 宿主只对带这条权限的切面跳过取与。`monotone` 的切点入参 (谁, 动作, 资源) 全是 `ctx`, 清单校验拒带 `in.*` 的 `writes`, 所以切面也不能靠改入参 (把 "撤回" 换成 "看") 让内核判成允许
 - 切面拿不到它没权限读的数据: `jp` 里的消息, 群, 账号按插件 `tenancy` 与 `data:` 权限裁剪
 
 ### 3.10 可观测: 能查某个切点挂了谁
@@ -395,16 +395,17 @@ aspects: {
 
 本 PR 起就生效的强制:
 
-- `ixd-gate` (`tools/ixd-gate.mjs` `pointsOk`): 功能阐述必须有 `### 切点` 段, 段里要写出至少一个切点 id (`push.decide`, `ui.msg.actions`; 文件名与域名不算), 或第一行是 `无, 理由: <非空>`; "不涉及" "暂无" "待定" "N/A", "无" 后面跟全角逗号, "无 (以后再说)" 都拦下, 自测逐条覆盖
+- `ixd-gate` (`tools/ixd-gate.mjs` `pointsOk`): 功能阐述必须有 `### 切点` 段。过的只有两种: 第一行是 `无, 理由: <非空>`; 或第一行不以 "无" "不涉及" "暂无" "待定" "N/A" 开头, 且段里写出至少一个切点 id, 即以已知的域开头 (`message` `push` `agent` `prompt` `perm` `msg` `sched` `ingest` `ui` `chat` `room` `aop`) 或三段以上的插件切点 (`x.hark.deliver`), 文件名与域名 (`icon.svg` `example.ai`) 不算; 自测逐条覆盖。它只查 "写了切点", 入参, 结果与默认 `core:` 实现写得对不对由评审第 7 问查
 - `check-aop` (`tools/check-aop.mjs`, 棘轮 `tools/aop-ratchet.json`, CI `.github/workflows/aop.yml`, 本机 `pnpm run check:aop`):
   - **上限取 base 分支**: CI 用 PR 目标分支 (`origin/<base>`, push 时用上一个提交) 里的棘轮当上限, 不用 PR 自己带的; base 还没有棘轮 (引入它的本 PR) 时按 base 的代码现算。PR 把自己的棘轮改高, 一样失败
-  - 直调棘轮: 名单 `DIRECT` 是盘点 H1-H24 里每一个默认实现 (约 50 个名字, 名单写在脚本里, 每项注了盘点编号), 在定义文件以外**导入并使用**的次数按文件记, 不超过 base; 换名导入 (`import { notifyOf as decide }`) 与命名空间导入 (`p.notifyOf`) 照数, 注释与字符串里的同名词不算, 没导入的同名本地变量不算
-  - 固定路由棘轮: `server/src` 里推送路由字面量 (`{ action: "push" | "silent" ... }`, 盘点 H23) 的个数按文件记, 不超过 base
+  - 直调棘轮: 名单 `DIRECT` 是盘点 H1-H24 里能按名字数的默认实现 (约 60 个名字, 名单写在脚本里, 每项注了盘点编号; H11 界面部位归 `check:kit`, 安卓照抄的不数), 在定义文件以外**导入并使用**的次数按文件记, 不超过 base; 换名导入 (`import { notifyOf as decide }`) 与命名空间导入 (`p.notifyOf`) 照数, 注释与字符串里的同名词不算, 没导入的同名本地变量不算
+  - 固定路由棘轮: `server/src` 里推送路由字面量 (`{ action: "push" | "silent" ... }`, 单引号与反引号同样算, 盘点 H23) 的个数按文件记, 不超过 base
   - "行为文件" 的判定: 盘点涉及的目录 `server/src/**/*.ts`, `protocol/src/v1/**/*.ts`, `client/web/src/core/**/*.ts`, `client/web/src/ui/**/*.ts` (组件 `.tsx` 归 UI 切点), `cli/src/**`, 安卓 `app/src/proto/kotlin/**/*.kt` 与 `app/src/main/java/**/*.kt` (界面 `ui/` 下归 UI 切点) 中不是测试, 自测, mock, 生成物的文件, 还没 `git add` 的也算。base 已有的记在 `files`; 新增的必须在 `registered` 写它挂的切点 id 或 `写死: <理由>`
   - 确实要提高某个文件的次数: 在棘轮 `raise` 写 `{ "<名字>": { "<文件>": { "to": n, "理由": "..." } } }`; 新的 `raise` 与新的 `registered` 由 CI 打成告警 "需评审放行", 评审在 PR 里放行
   - `node tools/check-aop.mjs --write` 只往下收紧: 次数取 min(现在, base 上限), 不收没登记的新文件, 写不进去的列出来, 之后核对照样失败
   - 绕法也照数: 模板字符串 `${}` 里的调用, 在定义文件以外换名再导出 (`export { notifyOf as decide } from`, 算一次), 从命名空间或动态导入解构 (`const { notifyOf: d } = p`, `await import(...)`)
   - 跟上 main 后棘轮 `files` 里两边都已删除的旧条目只提示收掉, 不算 "混进新文件"
+  - PR 自带的脚本可能被改松: CI 再用 base 版本的 `check-aop.mjs` 核一遍, 两个都过才算过; 要从名单删名字 (默认实现迁成切点后删定义), 先在一个 PR 里迁完调用方并删名单项, 定义文件下一个 PR 再删
   - 拦不住的: 已有文件里新写的常量或分支 (不是名单上的名字, 也不是路由字面量) 只能靠评审第 7 问; 安卓的直调不数 (只数行为文件)
 - P1 登记表落地后加: 每个切点有 `core:` 默认切面和至少一个测试 (内核切面与插件切面各一); `DIRECT` 改从登记表生成; 清单 `aspects` 校验 (切点存在, 模式不超过来源上限, 顺序无冲突, `reach` 合法); 新 Kit 件没有 UI 切点 `check:kit` 失败
 

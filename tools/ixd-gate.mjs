@@ -14,6 +14,11 @@ const POINT_SECTION = "### 切点";
 const POINT_ID = /(?<![\w./-])[a-z][\w-]*(?:\.[a-z][\w-]*)+(?![\w/.-])/g;
 const NOT_POINT = /\.(md|ts|tsx|kt|kts|js|mjs|json|ya?ml|css|html|com|org|io|dev|net|cn)$|^e\.g$/;
 const NO_POINT = /^[-*]?\s*无, 理由: \S/;
+// 第一行是这些标记却不是 "无, 理由: ..." 的, 后面写了 id 也拦 (先说 "不涉及" 再列 id 自相矛盾)
+const NO_MARK = /^[-*]?\s*(无|不涉及|暂无|待定|n\/a)/i;
+// 切点 id 的域 (设计 docs/design/aop.md 第 4 到 5 节); 插件自己的切点是 <插件 id>.<动作>, 至少三段
+const POINT_DOMAINS = new Set(["message", "push", "agent", "prompt", "perm", "msg", "sched", "ingest", "ui", "chat", "room", "aop"]);
+const isPointId = (id) => !NOT_POINT.test(id) && (POINT_DOMAINS.has(id.split(".")[0]) || id.split(".").length >= 3);
 const REVIEW_SECTIONS = ["### 对标", "### 问题"];
 const BENCH_SECTION = "### 对标";
 const ISSUE_SECTION = "### 问题";
@@ -46,8 +51,9 @@ const firstLine = (body) =>
     ?.trim() ?? "";
 const mentionsIm = (text) => IMS.some((n) => text.toLowerCase().includes(n.toLowerCase()));
 
-/** 切点段: 第一行是 "无, 理由: ...", 或写出了至少一个切点 id (文件名, 域名不算)。 */
-export const pointsOk = (lines) => NO_POINT.test(lines[0]) || lines.some((l) => [...l.matchAll(POINT_ID)].some(([id]) => !NOT_POINT.test(id)));
+/** 切点段: 第一行是 "无, 理由: ...", 或第一行不是 "无" 一类标记且写出了至少一个切点 id (已知的域开头, 或三段以上的插件切点; 文件名, 域名不算)。 */
+export const pointsOk = (lines) =>
+  NO_POINT.test(lines[0]) || (!NO_MARK.test(lines[0] ?? "") && lines.some((l) => [...l.matchAll(POINT_ID)].some(([id]) => isPointId(id))));
 
 /** 按 ### 标题切段, 值是段内非空行。 */
 function sections(body) {
@@ -237,8 +243,9 @@ function selfTest() {
     ["切点写无没理由", { ...base, issues: [issue(spec(undefined, "- 无。以后再说"))] }, false],
     ["切点写的是 id", { ...base, issues: [issue(spec(undefined, "- push.decide: core:notify-modes"))] }, true],
     ["切点 id 带反引号", { ...base, issues: [issue(spec(undefined, "- `ui.msg.actions` 加一项"))] }, true],
+    ["插件自己的三段切点", { ...base, issues: [issue(spec(undefined, "- `x.hark.deliver` 认领自己的包"))] }, true],
     ["切点 id 写在句中", { ...base, issues: [issue(spec(undefined, "本议题定义切点本身。第一批: `message.beforeSave` `push.decide`"))] }, true],
-    ...["不涉及", "暂无", "- 待定", "N/A", "无，以后再说", "无 (以后再说)", "无, 理由:", "无，理由: 只改 CI", "见 aop.md", "- docs/aop.md", "参考 github.com", "无, e.g. 以后"].map(
+    ...["不涉及", "暂无", "- 待定", "N/A", "无，以后再说", "无 (以后再说)", "无, 理由:", "无，理由: 只改 CI", "见 aop.md", "- docs/aop.md", "参考 github.com", "无, e.g. 以后", "参考 example.ai", "换 icon.svg", "不涉及 push.decide", "无 (以后) ui.msg.actions"].map(
       (t) => [`切点写 "${t}" 拦下`, { ...base, issues: [issue(spec(undefined, t))] }, false],
     ),
     ["路人写的阐述不算", { ...base, issues: [issue(spec(), "NONE")] }, false],

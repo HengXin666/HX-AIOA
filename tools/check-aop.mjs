@@ -30,11 +30,19 @@ export const DIRECT = {
   CTX_CONTEXT_COUNT: "protocol/src/v1/ctx.ts",
   CTX_TZ_OFFSET_MIN: "protocol/src/v1/ctx-render.ts", // H6 触发包正文
   CTX_BOT_MARK: "protocol/src/v1/ctx-render.ts",
+  renderCtx: "protocol/src/v1/ctx-render.ts",
+  renderCtxPacket: "protocol/src/v1/ctx-render.ts",
+  ctxLine: "protocol/src/v1/ctx-render.ts",
+  findTrigger: "server/src/ctx/listen.ts", // H7
   CLOUD_AGENT_ROUTE: "server/src/cloud-agent/notify.ts", // H8 H13
   CLOUD_AGENT_QUIET_ROUTE: "server/src/cloud-agent/notify.ts",
   notifyPluginGroup: "server/src/cloud-agent/notify.ts",
   PLUGIN_NOTICE_ROUTE: "server/src/plugins/sdk/notify.ts", // H23
   WATCH_EVERY_MS: "server/src/hxoa/watch.ts", // H13
+  STUCK_MS: "server/src/hxoa/watch.ts",
+  halfHourly: "server/src/cron.ts", // H9
+  heatmapDaily: "server/src/cron.ts",
+  groupCandidates: "client/web/src/ui/chat/mention-groups.ts", // H12
   ownerSees: "server/src/room-access.ts", // H10
   authorOf: "server/src/room-access.ts",
   ctxSees: "server/src/ctx/access.ts",
@@ -58,6 +66,9 @@ export const DIRECT = {
   runAdapter: "server/src/adapters/index.ts", // H20
   isHookAdapter: "protocol/src/v1/source.ts",
   BUILTIN_RULES: "server/src/rules/builtin.ts", // H21
+  unreadState: "client/web/src/core/unread.ts", // H22
+  isUnread: "client/web/src/core/unread.ts",
+  attentionOf: "client/web/src/core/attention.ts",
   CTX_PRODUCTS: "protocol/src/v1/ctx.ts", // H24
   CTX_PRODUCT_TITLE: "protocol/src/v1/ctx.ts",
   CLOUD_PRODUCTS: "protocol/src/v1/ctx.ts",
@@ -68,7 +79,7 @@ export const DIRECT = {
 };
 // 写死的写法 (不是某个名字): 推送路由字面量 { action: "push" | "silent" ... } (盘点 H23)
 export const PATTERNS = {
-  固定路由: /\baction\s*:[^,;}\n]*"(?:push|silent|alert|aggregate|drop)"/g,
+  固定路由: /\baction\s*:[^,;}\n]*(["'`])(?:push|silent|alert|aggregate|drop)\1/g,
 };
 // 直调扫描的范围: 两端与服务端的 TypeScript, 测试与自测不算
 const CODE = /^(protocol\/src|server\/src|client\/web\/src|cli\/src)\/.+\.(ts|tsx|mts|mjs)$/;
@@ -86,6 +97,7 @@ const BEHAVIOR = [
 const NOT_BEHAVIOR = /(\.(test|check)\.ts$)|(-mock\.ts$)|(\.gen\.ts$)|(^server\/src\/private\/)|(plugin-l2a-private\.ts$)|(^client\/android\/app\/src\/main\/java\/.+\/ui\/.+\.kt$)/;
 const REGISTERED = /^(写死: .+|[a-z][\w-]*(\.[\w-]+)+)$/;
 const IMPORT = /^\s*import\s+(?:type\s+)?([\s\S]*?)\s+from\s*["'][^"']+["'];?/gm;
+const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//g;
 const REEXPORT = /^\s*export\s+(?:type\s+)?([{*][^;]*?)\sfrom\s*["'][^"']+["'];?/gm;
 // 从命名空间或动态导入解构: const { notifyOf: decide } = p / = await import("...")
 const DESTRUCTURE = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+import\s*\(\s*["'][^"']+["']\s*\)|([\w$]+)\b)/g;
@@ -148,7 +160,8 @@ const namesIn = (clause, name) =>
 export function aliasesOf(src, name) {
   const out = new Set();
   const spaces = new Set();
-  for (const m of src.matchAll(IMPORT)) {
+  // 注释掉的 import 不算导入
+  for (const m of src.replace(BLOCK_COMMENT, "").matchAll(IMPORT)) {
     const clause = m[1];
     const ns = clause.match(/\*\s*as\s+([\w$]+)/);
     if (ns) {
@@ -393,6 +406,8 @@ function selfTest() {
     ["直调变多拦下", fails(t2, "直接用了 fires 2 次")],
     ["新文件直调拦下", fails(tree({ "server/src/b.ts": 'import { fires } from "./ctx/service";\nfires(rd, ev)' }), "直接用了 fires")],
     ["盘点里的默认实现都在名单 (ownerSees)", fails(tree({ "server/src/pipeline.ts": 'import { ownerSees } from "./room-access";\nownerSees(a)' }), "直接用了 ownerSees")],
+    ["单引号与反引号的固定路由也拦", fails(tree({ "server/src/c.ts": "x({ action: 'silent' }); y({ action: `push` });" }), "写了固定路由 2 次")],
+    ["块注释里的 import 不算导入", !("server/src/z.ts" in uses('/* import { fires } from "./ctx/service"; */\nfires(a);').fires)],
     ["新固定路由拦下", fails(tree({ "server/src/c.ts": 'await core.pipeline.fromInput(i, o, { action: quiet ? "silent" : "push", channels: ["ws"] });' }), "写了固定路由")],
     ["注释里的路由不算", !fails(tree({ "server/src/c.ts": '// { action: "push" }\nconst u = "https://x";' }), "写了固定路由")],
     ["直调变少只提示", errs(tree({ "server/src/a.ts": "" })).length === 0],

@@ -42,6 +42,15 @@
     },
     "CTX_TZ_OFFSET_MIN": {},
     "CTX_BOT_MARK": {},
+    "renderCtx": {
+      "server/src/ctx/read.ts": 1,
+      "server/src/ctx/view.ts": 1
+    },
+    "renderCtxPacket": {
+      "server/src/ctx/listen.ts": 1
+    },
+    "ctxLine": {},
+    "findTrigger": {},
     "CLOUD_AGENT_ROUTE": {
       "server/src/cloud-agent/watch.ts": 1,
       "server/src/cloud-agent/webhook.ts": 2
@@ -58,6 +67,18 @@
     },
     "WATCH_EVERY_MS": {
       "server/src/hxoa/plugin.ts": 2
+    },
+    "STUCK_MS": {
+      "server/src/hxoa/activity-view.ts": 1
+    },
+    "halfHourly": {
+      "server/src/hub.ts": 2
+    },
+    "heatmapDaily": {
+      "server/src/hub.ts": 1
+    },
+    "groupCandidates": {
+      "client/web/src/ui/Composer.tsx": 1
     },
     "ownerSees": {
       "server/src/api-chat-meta.ts": 1,
@@ -138,6 +159,16 @@
     },
     "BUILTIN_RULES": {
       "server/src/rules/engine.ts": 2
+    },
+    "unreadState": {
+      "client/web/src/core/chats.ts": 1,
+      "client/web/src/ui/chat-view/useUnreadJump.ts": 1
+    },
+    "isUnread": {
+      "client/web/src/ui/chat-view/unread.ts": 1
+    },
+    "attentionOf": {
+      "client/web/src/app/hooks.ts": 1
     },
     "CTX_PRODUCTS": {
       "client/web/src/ui/me/prompt-map.ts": 1,
