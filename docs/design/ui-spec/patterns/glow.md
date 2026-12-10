@@ -6,12 +6,12 @@
 
 ## 规则
 
-1. 光效只有一个件: Web `<KitGlow>`, 安卓 `KitGlow { }` / `Modifier.kitGlow(..)`。页面与别的件不写混合模式 (安卓 `BlendMode` 只许 Porter-Duff 合成类), 不自造扫光 (不论叫什么: 渐变字加动画, keyframes 动 `background-position`, 动画渐变画笔写字), 不用 HX-UI 的 `WorkingIndicator` / `hx-shimmer-text` / shimmer 按钮; `tools/check-glow.ts` (`pnpm run check:kit`, PR CI 的 `kit.yml`) 守, 每条规则的反例都在它的 `--self-test` 里, 没有存量例外。
+1. 光效只有一个件: Web `<KitGlow>`, 安卓 `KitGlow { }` / `Modifier.kitGlow(..)`。页面与别的件不写混合模式 (安卓 `BlendMode` 只许 Porter-Duff 合成类), 不自造扫光 (不论叫什么: 同一 CSS 块或同一行里渐变加动画, keyframes 动 `background-position` / `mask-position` / `--变量`, canvas `globalCompositeOperation`, SVG `<feBlend>` / `<animate attributeName>`, 安卓同一函数里线性 / 径向渐变画笔加动画), 不用 HX-UI 的 `WorkingIndicator` / `hx-shimmer-text` / shimmer 按钮; `tools/check-glow.ts` (`pnpm run check:kit`, PR CI 的 `kit.yml`) 守, CSS 只放行 `index.css` 里选择器全以 `.aioa-glow` 开头的块与 `@keyframes aioa-glow-*`, 每条规则的反例都在它的 `--self-test` 里, 没有存量例外; 跨函数传动画值, 拼字符串类名, 渐变与动画分在两个文件, 这几种靠代码评审。
 2. 画法: 一道宽为内容 0.6 的柔边光带从左扫到右, 竖向是内容高 1.5 倍的椭圆, 边缘羽化 (Web `blur` + 50% 圆角, 安卓椭圆渐隐), 两端同形。两种 `look`:
    - `blend` (默认, 混合着色): 浅色主题用 lighten (深色的字与图标染色, 浅色底不变), 深色主题用 darken (浅色的字与图标染色, 深色底不变); 要放在和主题同明暗的不透明底上。
    - `ink` (文字高光): 光只落在内容自己的笔画上 (Web 渐变裁到字, 安卓 SrcAtop), 不看底色, 放在任何底上; 用在底色和主题明暗不一致的地方, 如 Agent 气泡里的 "思考中"。
 3. 颜色只取令牌 `info` -> `chart4` -> `chart3` (tone 的 primary / accent / amber), 主题插件 (`core.theme.base`) 改这三个令牌就换光的颜色; 页面不传颜色。
-4. 时长同 [presence.md](../presence.md) 的 `R.sheen`: 扫 1600ms, 循环时停 600ms; 页面不传速度。
+4. 时长同 [presence.md](../presence.md) 的 `R.sheen`: 扫 1600ms, 循环时停 600ms; 缓动两端同一条 `cubic-bezier(0.42, 0, 0.58, 1)` (屏上移动用 ease-in-out, 见 [motion.md](../motion.md); 安卓 `CubicBezierEasing(0.42f, 0f, 0.58f, 1f)`); 页面不传速度与缓动。
 5. 只开触发方式与 `look`: `always` 常驻循环, `hover` 指针停留 (安卓是按住) 时循环, Web 只在有悬停的设备上生效 (`@media (hover: hover)`, 触屏点过不会一直亮), `once` 每当 `play` 变大扫一次 (0 不扫)。
 6. 系统减弱动态效果 (Web `prefers-reduced-motion`, 安卓 `LocalReduceMotion`) 时不出光, 内容照常显示; 光效从不承载信息, 反馈仍靠文字与图标 (如复制的对勾与 toast)。
 7. 常驻 (always) 计入 [presence.md](../presence.md) 1.2 的驻扎预算 (一屏最多 2 个非静止驻扎, 超出按 焦点处 > 线程内 > 列表行 > 装饰 降为静止): Agent 正在工作的状态行 ("思考中", "正在看消息") 是线程内当前回复, 每个在工作的 Agent 一处, 它停下光就停; 装饰性常驻一屏最多一处; once 与 hover 不计。
@@ -29,10 +29,11 @@
 ## 用在哪
 
 - 长文本复制框 (`KitCopy field`, 见 [feedback.md](feedback.md)): 复制成功时 once 扫一次, 两端同; 接入 Agent 窗口的接入语, 终端命令, 邀请码都随它生效。
-- Agent 正在工作的状态行: 安卓气泡里的 "思考中" / "正在看消息" (`ChatBubble.kt` 的 `AgentStatusLine`), Web 云 Agent 列表下方的状态行 (`ChatStatusLine live`) 与云端发来的工作中状态块, 都是 always + ink; 两端原来各自的扫光 (安卓 ShimmerText, Web HX-UI `WorkingIndicator`) 已删。
+- Agent 正在工作的状态行: 安卓气泡里的 "思考中" / "正在看消息" (`ChatBubble.kt` 的 `AgentStatusLine`), Web 云 Agent 列表下方的状态行 (`ChatStatusLine live`) 与云端发来的工作中状态块 (只在还在流式的那条, 历史与回显静止, 同安卓 `CaMessages.kt`), 都是 always + ink; 两端原来各自的扫光 (安卓 ShimmerText, Web HX-UI `WorkingIndicator`) 已删。
 - 截图: Web `?mock=glow`, 云 Agent 状态行 `?camock` (`kit/glow.harness.tsx`, `&theme=light` 看浅色); 安卓 `GlowShotTest` 出到 `ui/build/outputs/roborazzi/kit/glow/` (常驻逐帧, 复制后 300 / 700 / 1100ms, 思考中逐帧 `thinking-*`)。
 
 ## 插件与替换
 
 - 现在能盖的一层是颜色: 主题插件改 `info` `chart4` `chart3` 就换光的颜色 (两端同一个合成顺序 `composeTheme`)。
+- HX-UI 组件内部的 "工作中" (Agent GUI 的工具行, 计划当前步, 折叠标题运行中) 还是 HX-UI 自己的 `hx-shimmer-text`, 改在 HX-UI 侧: [HengXin666/HX-UI#90](https://github.com/HengXin666/HX-UI/issues/90) 把效果收成可替换的件, 由 KitGlow 接上或注入。
 - 整件替换或叠加 (插件换一种光, 再叠一层) 走 [#578](https://github.com/HengXin666/HX-AIOA/issues/578) "万物皆插件 = 处处可切面" 的 UI 皮切点 (如 `ui.kit.glow`); [README.md](../README.md) 第 6 节的 "组件库按 插件 > 默认 取实现" 两端都还没实现; 切点落地后 KitGlow 两端各一个入口 (Web `kit/glow.tsx`, 安卓 `Modifier.kitGlow`) 接上即可, 不在本件里另造注册表。

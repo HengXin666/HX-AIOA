@@ -2,7 +2,7 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -38,6 +38,8 @@ enum class KitGlowLook { Blend, Ink }
 // 时长同 presence.md 的 R.sheen: 扫 1600, 停 600; 光带宽占内容宽的 0.6, 与 Web .aioa-glow-band 同
 private const val SWEEP_MS = 1600
 private const val GAP_MS = 600L
+// 缓动同 Web .aioa-glow 的 cubic-bezier(0.42, 0, 0.58, 1) (CSS ease-in-out), 两端同一条曲线
+private val SWEEP_EASE = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 private const val BAND = .6f
 // 光带竖向是内容高的 1.5 倍的椭圆 (Web 的 inset -25% + 50% 圆角), 椭圆半径 0.6 以外渐隐 (Web 的 blur)
 private const val TALL = 1.5f
@@ -60,7 +62,7 @@ fun Modifier.kitGlow(trigger: KitGlowTrigger = KitGlowTrigger.Hover, play: Int =
     val layer = remember { Paint() }
     val plain = remember { Paint() }
     var hovering by remember { mutableStateOf(false) }
-    val sweep = suspend { k.snapTo(0f); k.animateTo(1f, tween(SWEEP_MS, easing = FastOutSlowInEasing)); k.snapTo(IDLE) }
+    val sweep = suspend { k.snapTo(0f); k.animateTo(1f, tween(SWEEP_MS, easing = SWEEP_EASE)); k.snapTo(IDLE) }
     val looping = trigger == KitGlowTrigger.Always || (trigger == KitGlowTrigger.Hover && hovering)
     LaunchedEffect(looping) {
         if (!looping) { if (trigger != KitGlowTrigger.Once) k.snapTo(IDLE); return@LaunchedEffect }

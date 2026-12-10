@@ -189,7 +189,7 @@ body {
 [data-chat-bubble="flat"] .aioa-msg-bubble::before {
   display: none;
 }
-/* 流光着色 KitGlow (#577, docs/design/ui-spec/patterns/glow.md): 光带颜色取令牌 (tone 的 primary / accent / amber), 时长同 presence.md R.sheen (扫 1600 + 停 600);
+/* 流光着色 KitGlow (#577, docs/design/ui-spec/patterns/glow.md): 光带颜色取令牌 (tone 的 primary / accent / amber), 时长同 presence.md R.sheen (扫 1600 + 停 600), 缓动 cubic-bezier(0.42, 0, 0.58, 1) 与安卓 KitGlow.kt 同一条;
    浅色 lighten 染深色内容, 深色 darken 染浅色内容, 白底 / 黑底不变; 混合模式只写在这里 */
 .aioa-glow-clip {
   position: absolute;
@@ -209,7 +209,7 @@ body {
   mix-blend-mode: lighten;
   opacity: 0;
 }
-.dark .aioa-glow-band {
+.aioa-glow-band:is(.dark *) {
   mix-blend-mode: darken;
 }
 @keyframes aioa-glow-sweep {
@@ -228,16 +228,16 @@ body {
   }
 }
 .aioa-glow[data-trigger="always"] > .aioa-glow-clip > .aioa-glow-band {
-  animation: aioa-glow-sweep 2200ms ease-in-out infinite;
+  animation: aioa-glow-sweep 2200ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
 }
 /* 触屏点一下 :hover 会一直生效, 悬停触发只给有指针悬停的设备 */
 @media (hover: hover) {
   .aioa-glow[data-trigger="hover"]:hover > .aioa-glow-clip > .aioa-glow-band {
-    animation: aioa-glow-sweep 2200ms ease-in-out infinite;
+    animation: aioa-glow-sweep 2200ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
   }
 }
 .aioa-glow[data-trigger="once"] > .aioa-glow-clip > .aioa-glow-band {
-  animation: aioa-glow-sweep 2200ms ease-in-out 1 both;
+  animation: aioa-glow-sweep 2200ms cubic-bezier(0.42, 0, 0.58, 1) 1 both;
 }
 /* ink (文字高光): 渐变裁到字上, 带外是字自己的颜色 (currentColor); 光的位置与时长同光带 */
 .aioa-glow[data-look="ink"] {
@@ -267,18 +267,18 @@ body {
   }
 }
 .aioa-glow[data-look="ink"][data-trigger="always"] {
-  animation: aioa-glow-ink-a 2200ms ease-in-out infinite;
+  animation: aioa-glow-ink-a 2200ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
 }
 @media (hover: hover) {
   .aioa-glow[data-look="ink"][data-trigger="hover"]:hover {
-    animation: aioa-glow-ink-a 2200ms ease-in-out infinite;
+    animation: aioa-glow-ink-a 2200ms cubic-bezier(0.42, 0, 0.58, 1) infinite;
   }
 }
 .aioa-glow[data-look="ink"][data-play="a"] {
-  animation: aioa-glow-ink-a 2200ms ease-in-out 1;
+  animation: aioa-glow-ink-a 2200ms cubic-bezier(0.42, 0, 0.58, 1) 1;
 }
 .aioa-glow[data-look="ink"][data-play="b"] {
-  animation: aioa-glow-ink-b 2200ms ease-in-out 1;
+  animation: aioa-glow-ink-b 2200ms cubic-bezier(0.42, 0, 0.58, 1) 1;
 }
 @media (prefers-reduced-motion: reduce) {
   .aioa-glow-band {

@@ -16,6 +16,7 @@ import { PersonAvatar } from "../people/PersonAvatar";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
 
+const WORKING_CLASS = "w-fit text-[13px] font-medium text-muted-foreground";
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
 function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streaming?: boolean }) {
@@ -25,12 +26,14 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
     case "tool":
       return <ToolCall call={{ id, name: b.name, status: TOOL_STATUS[b.status], ...(b.summary ? { output: b.summary } : {}) }} />;
     case "status":
-      // 正在工作中的实时动态 (思考 / 搜索 / 写作), 跟着云端变; 常驻流光与列表下方的状态行同件 (KitGlow)
+      // 正在工作中的实时动态 (思考 / 搜索 / 写作); 只有还在流式的那条常驻流光 (KitGlow), 历史与回显静止, 与安卓同
       if (b.state === "working")
-        return (
-          <KitGlow trigger="always" look="ink" className="w-fit text-[13px] font-medium text-muted-foreground">
+        return streaming ? (
+          <KitGlow trigger="always" look="ink" className={WORKING_CLASS}>
             {b.text}
           </KitGlow>
+        ) : (
+          <div className={WORKING_CLASS}>{b.text}</div>
         );
       return <StatusPill tone="muted">{b.text ? `${b.state} · ${b.text}` : b.state}</StatusPill>;
     case "error":
