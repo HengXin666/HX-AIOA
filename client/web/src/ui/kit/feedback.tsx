@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { CopyField, copyToClipboard } from "@hx/ui/ui/copy-field";
+import { CopyField as HxCopyField, copyToClipboard, type CopyFieldProps } from "@hx/ui/ui/copy-field";
 import { Toaster } from "@hx/ui/ui/sonner";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -61,6 +61,9 @@ export async function kitShare(data: { title?: string; text?: string; url?: stri
   }
   return kitCopy([data.text, data.url].filter(Boolean).join(" "), ok);
 }
+
+// 复制框里中文词不从中间断 (#572, 同安卓 CodeBlock 的 keepCjkWords): keep-all 只在空格, 标点处换行, 放不下的长网址照 break-words 任意处断
+const CopyField = ({ valueClassName, ...p }: CopyFieldProps) => <HxCopyField valueClassName={`[word-break:keep-all] ${valueClassName ?? ""}`} {...p} />;
 
 type CopyProps = {
   /** 要复制的值; 给函数时点了才取 (如先向服务端要链接) */

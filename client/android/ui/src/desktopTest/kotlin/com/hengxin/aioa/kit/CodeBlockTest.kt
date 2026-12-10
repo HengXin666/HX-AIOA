@@ -24,4 +24,14 @@ class CodeBlockTest {
         assertEquals(listOf("name" to Color.Red, "true" to Color.Yellow), spans("  - name: true"))
         assertEquals(listOf("url" to Color.Red, "\"http://a#b\"" to Color.Green), spans("url: \"http://a#b\""))
     }
+
+    // 接入语换行 (#572): 汉字之间连上不拆, 空格与网址原样, 去掉连接符就是原文
+    @Test
+    fun keepCjkWordsJoinsOnlyBetweenHanzi() {
+        val line = "帮我按照 https://oa.example.com/agent-setup/hxc_7Qm2 严格操作"
+        val shown = keepCjkWords(line)
+        assertEquals(line, shown.replace("\u2060", ""))
+        assertEquals("严\u2060格\u2060操\u2060作", shown.substringAfterLast(" "))
+        assertEquals("https://oa.example.com/agent-setup/hxc_7Qm2", shown.split(" ")[1])
+    }
 }
