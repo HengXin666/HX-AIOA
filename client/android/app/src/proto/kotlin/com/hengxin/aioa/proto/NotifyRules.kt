@@ -43,15 +43,16 @@ data class NotifyRules(
     /** 域没设时跟的全局。 */
     val global: NotifyMode get() = effectiveNotify(null, null, all)
 
-    /** 同 ProjectsView.notifies: 没有群或不是人与 Agent 说的话照推, 未加入的项目里不推, 其余按 notifyOf。 */
-    fun notifies(channel: String?, by: String?, src: String?, mentions: List<String>, chatSource: Boolean = true): Boolean {
-        if (channel == null || !chatSource) return true
+    /** 同 ProjectsView.notifies: 没有群照推, 未加入的项目里不推, 推送源按 pushNotifies, 其余按 notifyOf。 */
+    fun notifies(channel: String?, by: String?, src: String?, mentions: List<String>, chatSource: Boolean = true, priority: String? = null, remind: Boolean = false): Boolean {
+        if (channel == null) return true
         if (channel in outside) return false
+        if (!chatSource) return pushNotifies(PushNotifyMsg(channel, domains[channel], priority, remind), NotifyPrefs(all, modes))
         val msg = NotifyMsg(channel, domains[channel], by, src, mentions)
         return notifyOf(msg, NotifyMe(uid.orEmpty(), agents), NotifyPrefs(all, modes))
     }
 
-    /** 本机库里的一条 (没存来源类型): 系统发送者照推, 其余当人与 Agent 说的话; 宁可少算不多响。 */
+    /** 本机库里的一条 (没存来源类型与优先级): 系统发送者当推送源的普通消息, 其余当人与 Agent 说的话; 宁可少算不多响。 */
     fun notifiesStored(channel: String, sid: String?, mentions: List<String>): Boolean =
         notifies(channel, null, sid, mentions, chatSource = sid != null && !sid.startsWith(SYSTEM_SID))
 

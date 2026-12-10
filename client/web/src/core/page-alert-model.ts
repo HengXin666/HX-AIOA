@@ -31,7 +31,7 @@ export type AlertInput = {
 /** 一条新消息怎么提醒: 前台在别的会话出横幅, 后台弹系统通知, 其余不提醒。 */
 export function alertKind(a: AlertInput): AlertKind {
   if (a.mine || a.deleted || !a.alerts) return "none";
-  // 告警与数据类来源不走 notifyOf, 免打扰的群也只放 @ 我
+  // 免打扰的群在页面上只放 @ 我
   if (a.mode === "mute" && !a.mentioned) return "none";
   if (a.now - a.ts > ALERT_FRESH_MS) return "none";
   if (a.front) return a.open === a.channel ? "none" : "banner";

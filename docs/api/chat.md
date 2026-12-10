@@ -25,7 +25,7 @@
 - `mute`: 只有 @ 我与 @全体 仍提醒, 其余 (含自己 Agent 的消息) 不提醒; 单聊同样, 免打扰的单聊只有显式 @ 我或 @全体 提醒。`all`: 群里每条都提醒。自己发的永远不提醒。
 - 设置接口 `PUT /api/v1/me/notify` `{ target, mode | null }`, 只有群成员 (域为项目成员) 能设, 见 [projects.md](projects.md) 5.6。
 - 群资料带 `notify` (我对本群的 mode, 没设不写)。`GET /chats` 的 ETag 含本人的提醒设置。
-- 判定在服务端只有一处 (`server/src/projects/push.ts`), 用协议导出的纯函数 `notifyOf` / `effectiveNotify`; 只管人, Agent 与外接机器人 (来源类型 `ctx`) 在群里发的消息, 告警与数据照规则路由; 外接机器人不算 "自己的 Agent", @ 我才按默认提醒 (以后走铃铛, #270)。只有群成员收推送: 母号看得到全部群, 但群在项目里时要是项目成员才推; 系统管理员与工作区管理员不是成员时不收推送。
+- 判定在服务端只有一处 (`server/src/projects/push.ts`), 用协议导出的纯函数 `notifyOf` / `pushNotifies` / `effectiveNotify`; 人, Agent 与外接机器人 (来源类型 `ctx`) 在群里发的消息按 `notifyOf`, 外接机器人不算 "自己的 Agent", @ 我才按默认提醒。推送源 (告警, 数据, 邮件, 含旧架构按来源名成群的那些) 的消息按 `pushNotifies` (#573): 推送源不会 @ 人, `priority: need_me` 就是它的 "@我"; `all` 都提醒, `default` 只提醒 `need_me` 与定时提醒 (`data.remind`), `mute` 只提醒定时提醒; 没有群的 (指标) 照规则路由。只有群成员收推送: 母号看得到全部群, 但群在项目里时要是项目成员才推; 系统管理员与工作区管理员不是成员时不收推送。
 - 送达: 长连接照旧把群消息发给所有在线成员, 客户端用 `notifyOf` 决定是否响铃, 列表的未读与提醒角标也由客户端在本地已收消息上算, 服务端不维护计数。离线兜底推送 (小米推送, WxPusher, Web Push) 目前只到母号的设备, 按母号的提醒设置与 `notifyAll` 判定; 子号只有长连接。
 - `notifyAll` 存在设置里, 而 `/api/v1/settings` 目前只有母号能读写, 所以全局一层现在只对母号生效。
 
