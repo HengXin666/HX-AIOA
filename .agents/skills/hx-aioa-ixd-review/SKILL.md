@@ -3,7 +3,7 @@ name: hx-aioa-ixd-review
 description: "HX-AIOA 交互评审: 默认界面是错的, 把每个入口, 菜单, 弹层, 跳转对照主流 IM (微信, QQ, 飞书, Telegram, Slack, Discord) 逐条挑错, 产出 PR 上的 \"## 交互评审\" 评论; 也给 issue 上的 \"## 功能阐述\" 评论定格式。用于审 Web (client/web) 或安卓 (client/android) 界面 PR, 写或核对功能阐述, CI ixd-gate 报错要补评论, 有人问某个选项该放哪里时。"
 metadata:
   author: HengXin666
-  version: "1.1"
+  version: "1.2"
 ---
 
 # hx-aioa-ixd-review
@@ -15,7 +15,7 @@ CI `ixd-gate` (`tools/ixd-gate.mjs`, `.github/workflows/ixd-gate.yml`) 是 main 
 | 要求 | 谁写, 写在哪 | 门禁怎么认 |
 | --- | --- | --- |
 | PR 正文有 `Closes #N` 或 `Refs #N` | 开 PR 的人 | 关键字 + `#数字`, HTML 注释里的不算; 每个都要是 issue |
-| 每个引用的 issue 有功能阐述 | 实现者, 写在 issue 评论 | 首行 `## 功能阐述`, 五段 `### 做什么` `### 入口` `### 交互步骤` `### 对标` `### 不做` 都不空; 改了界面时 `### 对标` 要点名主流 IM |
+| 每个引用的 issue 有功能阐述 | 实现者, 写在 issue 评论 | 首行 `## 功能阐述`, 六段 `### 做什么` `### 入口` `### 交互步骤` `### 对标` `### 不做` `### 切点` 都不空; `### 切点` 不挂切点要写 `无, 理由: ...` (#578); 改了界面时 `### 对标` 要点名主流 IM |
 | 改了界面的 PR 有交互评审 | 评审 agent, 写在 PR 评论或 review | 首行 `## 交互评审`, 有 `### 对标` (点名主流 IM) 与 `### 问题`, 最后一行 `结论: 通过`; 以最新一条为准; `[致命]` / `[主要]` 没标 `[已解决]` 时不能通过 |
 
 "改了界面" = 改了 `client/web/index.html`, `client/web/src/**/*.tsx|css` (不含 `.check` / `.harness` / `.test`), 安卓 `app/src/main/java/**/ui/**.kt`, `app/src/main/res/**`, `ui/src/commonMain/**`。只认仓库主人与协作者写的评论。补了评论门禁自己重跑; 本机只读核对: `GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N>`。
@@ -39,10 +39,10 @@ CI `ixd-gate` (`tools/ixd-gate.mjs`, `.github/workflows/ixd-gate.yml`) 是 main 
 ### 不做
 刻意不放的入口与选项, 以及为什么。
 ### 切点
-这次改动的行为 (提示词, 操作, 权限, 后续交互, 推送, 界面部位) 挂在哪些具名切点上, 默认 `core:` 实现是什么; 门禁暂不查这一段, 评审查 (#578)。
+这次改动的行为 (提示词, 操作, 权限, 后续交互, 推送, 界面部位, 一组操作) 挂在哪些具名切点上, 默认 `core:` 实现是什么, 多个插件同点各自短路能不能共存; 确实没有用户能看到或能改变的行为, 写 `无, 理由: ...`。门禁查这一段不空, 只写 "无" 拦下; 写得对不对由评审查 (#578)。
 ```
 
-非界面需求 (CI, 服务端) 也写这五段, `### 对标` 写参照的同类做法, `### 入口` 写使用者怎么触发。
+非界面需求 (CI, 服务端) 也写这六段, `### 对标` 写参照的同类做法, `### 入口` 写使用者怎么触发。
 
 ## 交互评审 (评审 agent)
 

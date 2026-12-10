@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 交互门禁 (#502): PR 引用的 issue 要有 "## 功能阐述" 评论, 改了界面的 PR 还要有结论为通过的 "## 交互评审"。
+// 交互门禁 (#502): PR 引用的 issue 要有 "## 功能阐述" 评论 (含 "### 切点", #578), 改了界面的 PR 还要有结论为通过的 "## 交互评审"。
 //   node tools/ixd-gate.mjs --self-test   规则自测
 //   node tools/ixd-gate.mjs --pr <N>      只读核对一个 PR, 不写状态 (要 GH_TOKEN 或 GITHUB_TOKEN)
 //   node tools/ixd-gate.mjs --event       CI 用: 按 GITHUB_EVENT_* 找到受影响的 PR, 把结论写成提交状态 ixd-gate
@@ -8,7 +8,11 @@ import { readFileSync } from "node:fs";
 const CONTEXT = "ixd-gate";
 const SPEC_MARK = "## 功能阐述";
 const REVIEW_MARK = "## 交互评审";
-const SPEC_SECTIONS = ["### 做什么", "### 入口", "### 交互步骤", "### 对标", "### 不做"];
+const SPEC_SECTIONS = ["### 做什么", "### 入口", "### 交互步骤", "### 对标", "### 不做", "### 切点"];
+// 切点段 (#578): 写切点 id; 确实不挂切点要写 "无, 理由: ..."
+const POINT_SECTION = "### 切点";
+const NO_POINT = /^[-*]?\s*无\s*([,:;。]|$)/;
+const NO_POINT_WHY = /理由\s*:\s*\S/;
 const REVIEW_SECTIONS = ["### 对标", "### 问题"];
 const BENCH_SECTION = "### 对标";
 const ISSUE_SECTION = "### 问题";
@@ -81,6 +85,9 @@ function checkSpec(issue, ui) {
   const errs = SPEC_SECTIONS.filter((s) => !secs.get(s)?.length).map((s) => `${where} 的功能阐述缺 "${s}" 或该段为空`);
   if (ui && secs.get(BENCH_SECTION)?.length && !mentionsIm(secs.get(BENCH_SECTION).join(" ")))
     errs.push(`${where} 的功能阐述 "${BENCH_SECTION}" 没写对照的主流 IM (${IMS.slice(0, 7).join(" / ")} 等)`);
+  const point = secs.get(POINT_SECTION) ?? [];
+  if (point.length && NO_POINT.test(point[0]) && !NO_POINT_WHY.test(point.join(" ")))
+    errs.push(`${where} 的功能阐述 "${POINT_SECTION}" 写了无, 要写成 "无, 理由: ..." (#578)`);
   return errs;
 }
 
@@ -190,7 +197,7 @@ async function runEvent() {
 
 function selfTest() {
   const at = (m) => `2026-12-07T00:0${m}:00Z`;
-  const spec = (bench = "对照 Telegram: 长按消息出菜单") =>
+  const spec = (bench = "对照 Telegram: 长按消息出菜单", point = "ui.msg.actions: 多选一项由 core:msg-actions 给出") =>
     [
       SPEC_MARK,
       "### 做什么",
@@ -203,6 +210,8 @@ function selfTest() {
       bench,
       "### 不做",
       "+ 菜单里不放多选",
+      "### 切点",
+      point,
     ].join("\n");
   const review = (verdict, issues = "- [次要] 图标偏小") => [REVIEW_MARK, "### 对标", "微信 / Telegram", "### 问题", issues, `结论: ${verdict}`].join("\n");
   const issue = (body, association = "OWNER") => ({ number: 7, isPR: false, comments: [{ body, association, at: at(1) }] });
@@ -217,6 +226,12 @@ function selfTest() {
     ["issue 没有阐述", { ...base, issues: [{ number: 7, isPR: false, comments: [] }] }, false],
     ["阐述首行不对", { ...base, issues: [issue(`说明\n${spec()}`)] }, false],
     ["阐述缺段", { ...base, issues: [issue(spec().replace("### 不做\n+ 菜单里不放多选", ""))] }, false],
+    ["阐述缺切点段", { ...base, issues: [issue(spec().replace(/\n### 切点[\s\S]*$/, ""))] }, false],
+    ["切点段为空", { ...base, issues: [issue(spec(undefined, ""))] }, false],
+    ["切点写无带理由", { ...base, issues: [issue(spec(undefined, "无, 理由: 只改 CI 脚本, 没有用户能看到的行为"))] }, true],
+    ["切点只写无", { ...base, issues: [issue(spec(undefined, "无"))] }, false],
+    ["切点写无没理由", { ...base, issues: [issue(spec(undefined, "- 无。以后再说"))] }, false],
+    ["切点写的是 id", { ...base, issues: [issue(spec(undefined, "- push.decide: core:notify-modes"))] }, true],
     ["路人写的阐述不算", { ...base, issues: [issue(spec(), "NONE")] }, false],
     ["引用的是 PR", { ...base, issues: [{ ...issue(spec()), isPR: true }] }, false],
     ["引用的 issue 不存在", { ...base, issues: [] }, false],
