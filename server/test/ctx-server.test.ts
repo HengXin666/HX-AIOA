@@ -32,7 +32,7 @@ function setup() {
   const say = (ch: string, uid: string, text: string, extra: Partial<Envelope> = {}) =>
     t.core.pipeline.fromInput({ kind: "event", channel: ch, data: { title: text, severity: "normal" }, ...extra } as never, { source: { id: `user:${uid}`, name: uid, type: "user" }, by: uid }, ROUTE_ROOM);
   const grant = async (uid: string, scope: CtxScope, more: Partial<CtxGrant> = {}) => {
-    const r = await ctx.store.issue(uid, { name: "Codex", scope, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, ...(more.filter ? { filter: more.filter } : {}) });
+    const r = await ctx.store.issue(uid, { kind: "local", name: "Codex", scope, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, ...(more.filter ? { filter: more.filter } : {}) });
     return { ...r, get: (path: string) => req(r.token, "GET", path), post: (path: string, body: unknown) => req(r.token, "POST", path, body) };
   };
   const req = async (token: string, method: string, path: string, body?: unknown) => {
@@ -63,7 +63,7 @@ test("范围 ∩ 颁发账号可见: 子号的项目令牌看不到邀请制项�
 
 test("颁发: 看不到的范围 403, 重名 409, 只列自己的", async () => {
   const t = setup();
-  const post = (uid: string, body: unknown) => call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", body).catch((e) => ({ status: e.status, body: {} }));
+  const post = (uid: string, body: unknown) => call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { kind: "local", ...(body as object) }).catch((e) => ({ status: e.status, body: {} }));
   assert.equal((await post("u_in", { name: "A", scope: { kind: "project", id: "j:b" }, perms: ["read"] })).status, 403);
   const ok = await post("u_in", { name: "A", scope: { kind: "project", id: "j:a" }, perms: ["read"] });
   assert.equal(ok.status, 200);
@@ -178,7 +178,7 @@ test("send: 机器人身份, 引用带 @, 自己发的不回推给自己, 发言
 test("没有主人账号的部署不发外接令牌: 发出去也是 401", async () => {
   const t = setup();
   t.core.users.ownerId = () => "owner";
-  const r = await call(t.core, CTX_GRANT_ROUTES, ownerWho, "POST", "/api/v1/ctx-grants", { name: "A", scope: { kind: "workspace", id: WS }, perms: ["read"] }).catch((e) => ({ status: e.status, body: {} }));
+  const r = await call(t.core, CTX_GRANT_ROUTES, ownerWho, "POST", "/api/v1/ctx-grants", { kind: "local", name: "A", scope: { kind: "workspace", id: WS }, perms: ["read"] }).catch((e) => ({ status: e.status, body: {} }));
   assert.equal(r.status, 409);
   assert.deepEqual(t.ctx.store.grants("owner"), []);
 });

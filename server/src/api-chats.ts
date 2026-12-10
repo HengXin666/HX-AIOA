@@ -1,10 +1,12 @@
 import {
+  AGENT_NAME_EMPTY,
+  agentBaseName,
+  agentNameError,
   defaultAgentName,
   MAX_AGENT_READS,
   MAX_AVATAR_BYTES,
   MAX_CHAT_AGENTS,
   MAX_ID_LENGTH,
-  MAX_TITLE_LENGTH,
   PATH_AVATAR,
   PATH_AVATARS,
   PATH_CHAT_AGENT,
@@ -131,7 +133,11 @@ const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product"] as const;
 function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | string {
   if (!isObj(raw)) return "需要 JSON 对象";
   const out: Partial<AgentInput> = {};
-  if (typeof raw.name === "string" && raw.name.trim()) out.name = raw.name.trim().slice(0, MAX_TITLE_LENGTH);
+  if (raw.name !== undefined) {
+    const bad = typeof raw.name === "string" ? agentNameError(raw.name) : AGENT_NAME_EMPTY;
+    if (bad) return bad;
+    out.name = (raw.name as string).trim();
+  }
   if (raw.reads !== undefined) {
     if (!Array.isArray(raw.reads) || raw.reads.length > MAX_AGENT_READS || !raw.reads.every((x) => typeof x === "string" && x)) return "reads 必须是群名数组";
     out.reads = [...new Set(raw.reads as string[])];
@@ -206,8 +212,8 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const p = parseAgent(await readJson(c.req), false);
   if (typeof p === "string") return fail(400, p);
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
-  // 接入弹窗不问名字 (#534): 没给就用种类名, 本群重名加序号
-  const name = p.name ?? defaultAgentName("cloud-poll", (c.core.chats.chat(channel)?.agents ?? []).map((a) => a.name));
+  // 接入弹窗预填名称 (#586); 没给就用产品名, 本群重名加序号
+  const name = p.name ?? defaultAgentName(agentBaseName("cloud-poll", p.product), (c.core.chats.chat(channel)?.agents ?? []).map((a) => a.name));
   const { agent, key } = await createAgent(c.core, channel, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
   return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
 }

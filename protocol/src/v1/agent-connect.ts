@@ -1,0 +1,91 @@
+import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
+import type { AgentMode } from "./chat";
+import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxMentionMode, type CtxPerm } from "./ctx";
+
+// 接入弹窗 (#586): 名称与高级设置; 两端只照这张表画, 加一项设置只动表与 connectTokenBody / connectPollBody
+
+export const AGENT_NAME_MAX = 32;
+export const AGENT_NAME_EMPTY = "名称不能为空";
+export const AGENT_NAME_LONG = `名称最多 ${AGENT_NAME_MAX} 字`;
+export const AGENT_NAME_TAKEN = "群里已有同名的 Agent";
+
+/** 名称校验: 去掉首尾空白后非空, 按字形不超过 AGENT_NAME_MAX; 通过返回空串。 */
+export function agentNameError(name: string): string {
+  const n = name.trim();
+  if (!n) return AGENT_NAME_EMPTY;
+  return [...n].length > AGENT_NAME_MAX ? AGENT_NAME_LONG : "";
+}
+
+/** 默认名的底: 点了产品用产品名 (Hark, Codex), 兜底的 其他 用种类名。 */
+export const agentBaseName = (k: AgentKind, product?: AgentProduct): string => productName(k, product) || AGENT_KINDS[k].label;
+
+/** 没被占用的默认名: 底名, 重名时加序号 (Hark 2); 比较忽略首尾空白。 */
+export function defaultAgentName(base: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map((t) => t.trim()));
+  if (!used.has(base)) return base;
+  for (let i = 2; ; i++) if (!used.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+export const CTX_PERM_LABEL: Record<CtxPerm, string> = { read: "读消息", listen: "被 @ 时开工", send: "发消息" };
+export const CTX_MENTION_LABEL: Record<CtxMentionMode, string> = { self: "只有我", all: "群里所有人", list: "指定成员" };
+export const AGENT_MODE_LABEL: Record<AgentMode, string> = { full: "完整接入", push: "仅推送" };
+// 有效期: 空串是跟随实例设置 ctxTtlDays
+export const TTL_FOLLOW = "";
+const TTL_DAYS = [1, 7, 30, 90, CTX_TTL_MAX_DAYS] as const;
+
+export type ConnectOptionId = "perms" | "mention" | "ttl" | "mode";
+export type ConnectChoice = { value: string; label: string };
+/** multi: 多选且至少一项; 否则单选。initial 是默认取值。 */
+export type ConnectOption = { id: ConnectOptionId; label: string; multi: boolean; choices: readonly ConnectChoice[]; initial: readonly string[] };
+export type ConnectValues = Partial<Record<ConnectOptionId, readonly string[]>>;
+
+const permsOption = (k: TokenAgentKind): ConnectOption => ({ id: "perms", label: "权限", multi: true, choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: [...AGENT_KINDS[k].perms] });
+const MENTION_OPTION: ConnectOption = { id: "mention", label: "谁能 @ 它", multi: false, choices: (["self", "all"] as const).map((m) => ({ value: m, label: CTX_MENTION_LABEL[m] })), initial: ["self"] };
+const TTL_OPTION: ConnectOption = { id: "ttl", label: "有效期", multi: false, choices: [{ value: TTL_FOLLOW, label: "默认" }, ...TTL_DAYS.map((d) => ({ value: String(d), label: `${d} 天` }))], initial: [TTL_FOLLOW] };
+const MODE_OPTION: ConnectOption = { id: "mode", label: "接法", multi: false, choices: (["full", "push"] as const).map((m) => ({ value: m, label: AGENT_MODE_LABEL[m] })), initial: ["full"] };
+
+export const CONNECT_OPTIONS: Record<AgentKind, readonly ConnectOption[]> = {
+  local: [permsOption("local"), MENTION_OPTION, TTL_OPTION],
+  "cloud-user": [permsOption("cloud-user"), MENTION_OPTION, TTL_OPTION],
+  "cloud-poll": [MODE_OPTION],
+};
+export const CONNECT_ADVANCED = "高级设置";
+
+/** 这种 Agent 的高级设置取值: 没动过的项取默认, 不认识的值丢掉, 多选至少留一项。 */
+export function connectValues(k: AgentKind, v: ConnectValues = {}): Record<ConnectOptionId, string[]> {
+  const out = {} as Record<ConnectOptionId, string[]>;
+  for (const o of CONNECT_OPTIONS[k]) {
+    const ok = (v[o.id] ?? []).filter((x) => o.choices.some((c) => c.value === x));
+    out[o.id] = ok.length && (o.multi || ok.length === 1) ? [...new Set(ok)] : [...o.initial];
+  }
+  return out;
+}
+
+/** 收起时 "高级设置" 次行的一句: 每项取值的名字, 用 · 隔开。 */
+export function connectSummary(k: AgentKind, v: ConnectValues = {}): string {
+  const all = connectValues(k, v);
+  return CONNECT_OPTIONS[k].map((o) => `${o.label} ${all[o.id].map((x) => o.choices.find((c) => c.value === x)!.label).join(" ")}`).join(" · ");
+}
+
+/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交。 */
+export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}): CtxGrantCreate {
+  const all = connectValues(k, v);
+  const perms = CTX_PERMS.filter((p) => all.perms.includes(p));
+  const ttl = Number(all.ttl[0]);
+  return {
+    kind: k,
+    name: name.trim(),
+    scope: { kind: "room", channel },
+    perms,
+    mention: { mode: all.mention[0] as CtxMentionMode },
+    ...(ttl > 0 ? { ttlDays: ttl } : {}),
+    ...(product ? { product } : {}),
+  };
+}
+
+export type ConnectPollBody = { name: string; reads: string[]; mode: AgentMode; task: string; product?: CloudProduct };
+/** 定时巡群的接入请求: 可读本群, 名称, 接法与主人写的每轮任务。 */
+export function connectPollBody(channel: string, name: string, task: string, product?: CloudProduct, v: ConnectValues = {}): ConnectPollBody {
+  const all = connectValues("cloud-poll", v);
+  return { name: name.trim(), reads: [channel], mode: all.mode[0] as AgentMode, task: task.trim(), ...(product ? { product } : {}) };
+}

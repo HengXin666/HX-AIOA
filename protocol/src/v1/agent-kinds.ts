@@ -1,4 +1,4 @@
-import { CLOUD_PRODUCTS, CTX_PRODUCTS, CTX_PRODUCT_PROMPT, cloudProductName, ctxProductName, type AgentProduct, type CloudProduct, type CtxPerm, type CtxProduct } from "./ctx";
+import { CLOUD_PRODUCTS, CTX_PRODUCTS, CTX_PRODUCT_PROMPT, CTX_SOURCE_TYPE, cloudProductName, ctxProductName, type AgentProduct, type CloudProduct, type CtxPerm, type CtxProduct } from "./ctx";
 import type { PromptId } from "./prompts";
 
 // 三种 Agent (#534): 本地 Agent 是本机命令行 (Claude Code, Codex 等); 云 Agent 跑在云端容器, 只能发消息指挥, 分用户触发与定时巡群两种模式
@@ -40,12 +40,6 @@ export const kindTitle = (k: AgentKind): string => {
 
 /** 权限只能是这种 Agent 上限的子集 (至少一项); 服务端颁发时据此拒收。 */
 export const permsAllowed = (k: AgentKind, perms: readonly CtxPerm[]): boolean => perms.length > 0 && perms.every((p) => AGENT_KINDS[k].perms.includes(p));
-/** 没填名字时的默认名: 种类名, 重名时加序号 (本地 Agent 2)。 */
-export function defaultAgentName(k: AgentKind, taken: readonly string[]): string {
-  const base = AGENT_KINDS[k].label;
-  if (!taken.includes(base)) return base;
-  for (let i = 2; ; i++) if (!taken.includes(`${base} ${i}`)) return `${base} ${i}`;
-}
 export const isTokenKind = (v: unknown): v is TokenAgentKind => (TOKEN_AGENT_KINDS as readonly unknown[]).includes(v);
 
 // 令牌接入语: 本地 Agent 按产品选 (各产品的命令行写法不同), 用户触发的云 Agent 只有一份, 由服务端提示词定义
@@ -61,6 +55,28 @@ export function productName(k: AgentKind, p: AgentProduct | undefined): string {
   if (!isFamilyProduct(f, p)) return "";
   return f === "local" ? ctxProductName(p as CtxProduct) : cloudProductName(p as CloudProduct);
 }
+
+// 分类只从数据推导 (#586): 群密钥来源是定时巡群; 外接令牌按产品认 (只在一张清单里的产品定了是本地还是云), 两张都有或没点产品时才看存的种类; 都认不出就是未知, 不冒充本地
+export const AGENT_SOURCE_TYPE = "agent";
+export const AGENT_UNKNOWN_LABEL = "Agent";
+const familyOfProduct = (p: unknown): AgentFamily | undefined => {
+  const local = isFamilyProduct("local", p);
+  return local === isFamilyProduct("cloud", p) ? undefined : local ? "local" : "cloud";
+};
+/** 外接令牌的种类: 产品定了云就是云 (存的若是本地改成用户触发), 定了本地就是本地, 否则用存的种类; 认不出返回 undefined。 */
+export function tokenKindOf(kind: unknown, product: unknown): TokenAgentKind | undefined {
+  const f = familyOfProduct(product);
+  if (f === "local") return "local";
+  if (f === "cloud") return isTokenKind(kind) && AGENT_KINDS[kind].family === "cloud" ? kind : "cloud-user";
+  return isTokenKind(kind) ? kind : undefined;
+}
+/** 消息来源是哪种 Agent: 服务端发外接令牌的消息时把种类盖在 source.kind 上; 人和其它来源返回 undefined。 */
+export function sourceAgentKind(src: { type?: string; kind?: string }): AgentKind | undefined {
+  if (src.type === AGENT_SOURCE_TYPE) return "cloud-poll";
+  return src.type === CTX_SOURCE_TYPE && isTokenKind(src.kind) ? src.kind : undefined;
+}
+/** 身份标上的种类: 本地 Agent / 云 Agent; 认不出写 Agent。 */
+export const agentFamilyLabel = (k: AgentKind | undefined): string => (k ? AGENT_FAMILY_LABEL[AGENT_KINDS[k].family] : AGENT_UNKNOWN_LABEL);
 
 // 一句话接入 (#534): 三种 Agent 都只收这一句, 网页指引由服务端按凭据现算 (种类, 模式, 范围)
 export const PATH_AGENT_SETUP = "/agent-setup/{secret}";

@@ -287,5 +287,6 @@ export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string };
 export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
-export type CtxChatBot = { id: string; name: string; kind: TokenAgentKind; issuer: { id: string; name: string }; canMention: boolean };
+// product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean };
 export type CtxChatBots = { bots: CtxChatBot[] };

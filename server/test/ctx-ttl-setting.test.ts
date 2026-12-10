@@ -22,7 +22,7 @@ function setup() {
   Object.assign(t.core, { ctx: new CtxService(t.sql, null, () => t.core), config });
   const patch = (body: unknown) => call(t.core, CONFIG_ROUTES, ownerWho, "PATCH", PATH_SETTINGS, body).catch((e) => ({ status: e.status as number, body: {} as Record<string, unknown> }));
   const issue = async (name: string, more: Record<string, unknown> = {}) => {
-    const r = await call(t.core, CTX_GRANT_ROUTES, ownerWho, "POST", GRANTS, { name, scope: { kind: "room", channel: "1001" }, perms: ["read"], ...more });
+    const r = await call(t.core, CTX_GRANT_ROUTES, ownerWho, "POST", GRANTS, { kind: "local", name, scope: { kind: "room", channel: "1001" }, perms: ["read"], ...more });
     const g = r.body.grant as CtxGrant;
     return (g.expires - g.created) / DAY;
   };
