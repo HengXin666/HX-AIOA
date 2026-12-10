@@ -65,7 +65,7 @@ const REPORT_LIST_LIMIT = 20;
 export function originOf(core: Core, who: Principal, fallbackName = SRC_API_DEFAULT): { source: SourceRef; sourceInfo: SourceInfo | null } {
   if (who.owner) return { source: { id: fallbackName, name: fallbackName }, sourceInfo: null };
   const info = who.key.sourceId ? core.registry.source(who.key.sourceId) : null;
-  if (info) return { source: sourceOf(info, core.chats.byKey(who.key.id)?.agent.name ?? info.name), sourceInfo: info };
+  if (info) return { source: sourceOf(info, info.name), sourceInfo: info };
   return { source: { id: `key:${who.key.id}`, name: who.key.name, type: "script" }, sourceInfo: null };
 }
 
