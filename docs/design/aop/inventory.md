@@ -24,14 +24,14 @@
 | H3 | 提示词正文与选哪一份 | `server/src/prompts/*.md`, `book.ts`, `assemble.ts`, `agent-prompt.ts`, `tokenPrompt` (`agent-kinds.ts:53`) | 主人在提示词页改正文 (#313) | 不能; 插件只有自己的 `prompt.md`, 改不了内置的, 也不能按场景换一份 |
 | H4 | 聊天推送判定: 谁被提醒 (单聊, @ 我, @全体, 自己的 Agent, 免打扰) | `protocol/src/v1/projects.ts:162` `PUSH_BY_MODE` / `notifyOf`; 服务端 `server/src/projects/push.ts:19` `notifies`; 挂法是 `pipeline.notifies` 单个函数 (`projects/wire.ts:16`) | 用户的提醒设置三态 | 不能; `push.route` 只看规则引擎给的路由, 聊天消息的判定在它之外 |
 | H5 | 推送判定在三处各算一遍 | Web `client/web/src/core/notify-model.ts:50`, 安卓 `proto/Projects.kt:162` 与 `NotifyRules.kt:51` (`:link` 进程响铃) | 同上 | 不能; 就算服务端被切, 手机照样按本机规则响 |
-| H6 | @ 触发外接 Agent 的条件与触发包 | `server/src/ctx/service.ts:18` `fires` (权限, 接力深度 `CTX_HOP_MAX`, 谁能 @), `packetOf` (前 30 条 `CTX_CONTEXT_COUNT`) | 颁发时的 `mention` 设置 | 不能 |
+| H6 | @ 触发外接 Agent 的条件与触发包; 触发包与巡群给 Agent 读的正文怎么排 (本质是提示词) | `server/src/ctx/service.ts:18` `fires` (权限, 接力深度 `CTX_HOP_MAX`, 谁能 @), `packetOf` (前 30 条 `CTX_CONTEXT_COUNT`); `protocol/src/v1/ctx-render.ts` (`CTX_BOT_MARK` `[bot]` 标记, `CTX_TZ_OFFSET_MIN = 480`, 合并转发标 "聊天记录", 单条 `#seq HH:MM 名字 [bot]` 加引用摘要与正文) | 颁发时的 `mention` 设置 | 不能; 正文排法归 `prompt.render` (`ctx.render`, `aop.md` 第 4 节) |
 | H7 | @ 送达 Agent 的方式: 长轮询 / 休眠 WS 推触发包, 定时巡群等下一轮 `next` | `server/src/ctx/listen.ts`, `server/src/api-agent-next.ts` | 改源码 | 不能换成自己的送达方式 (主人的 Hark 例子卡在这里) |
 | H8 | 云 Agent 回复的提醒路由 | `server/src/cloud-agent/notify.ts:8` `CLOUD_AGENT_ROUTE` 常量 | 改源码 | 只能经 `push.route` 改字段, 改不了文案与时机 |
 | H9 | 定时任务的内容与顺序 | `server/src/cron.ts` `halfHourly` `heatmapDaily` | 改源码 | 插件只能加自己的 `cron`, 不能跳过或改内置的 |
 | H10 | 权限判定 | `server/src/room-access.ts` `ownerSees` `authorOf`, `server/src/ctx/access.ts` `ctxSees`, `permsAllowed` (`agent-kinds.ts:42`), 插件门控 `plugins/sdk/gate.ts` | 改源码 | 不能收紧也不能放宽 |
 | H11 | 界面: Kit 件, 页面, 宿主外框 | `protocol/src/v1/ui-kit.ts`, Web `client/web/src/ui/kit`, 安卓 `kit` 包; 插槽外框 `SLOT_FRAMES` | 改源码 | 只能换主题令牌与 4 个渲染旋钮, 不能给任何件套一层皮, 更不能在别人的皮上再套 |
 | H12 | @ 选择器分组与备注 | Web `client/web/src/ui/chat/mention-groups.ts`, 安卓 `proto/MentionGroups.kt` | 改源码 | 不能 |
-| H13 | 绕开 `push.route` 的推送: Agent GUI 审批推送, 云 Agent 回复与超时提醒的文案与时机 | `server/src/agent-gui.ts:66` `pushOf`, `:198` 直接 `this.d.push`; `server/src/cloud-agent/watch.ts:85` `:90` `notifyPluginGroup` (回复预览, 30 分钟超时) | 改源码 | 不能; 连 `push.route` 都不经过 |
+| H13 | 绕开 `push.route` 的推送: Agent GUI 审批推送, 云 Agent 回复与超时提醒的文案与时机, hxoa Agent 动态提醒 | `server/src/agent-gui.ts:66` `pushOf`, `:198` 直接 `this.d.push`; `server/src/cloud-agent/watch.ts:85` `:90` `notifyPluginGroup` (回复预览, 30 分钟超时); `server/src/hxoa/watch.ts:46-56` 提醒标题 (`定了新计划` `在验证` `一条命令跑了 N 分钟`) 与 `:6` `WATCH_EVERY_MS` `:7` `STUCK_MS` | 改源码 | 不能; 连 `push.route` 都不经过 |
 | H14 | 推送标题, 正文与时机 | 标题 `server/src/constants.ts:87` `PUSH_TITLE`; 正文 `server/src/notify.ts:23` (`N 条新消息: ...`); 兜底通道表 `server/src/pipeline.ts:52` `FALLBACK` 与 `FALLBACK_DELAY_MS`, 聚合窗口 `rules/engine.ts:96` `aggregateWindowSec`; 安卓 `:link` 通知正文 `client/android/app/src/main/java/com/hengxin/aioa/proto/NotifyText.kt`; Web 页内提醒 `client/web/src/core/page-alert-model.ts`, 安卓 `ui/MessageBanner.kt` | 规则里的聚合窗口 | 不能; `push.route` 的结果只有路由, 没有正文与时机 |
 | H15 | 操作: 消息菜单, 会话行左滑与长按, 输入卡 + 菜单, 转发 | 安卓 `proto/RowActions.kt` `enum RowAct`, Web `client/web/src/ui/chat-view/ChatRow.tsx` (`quick` `menu`); `client/web/src/core/msg-actions.ts` `forward` `forwardText` (`转发自 ...`) `forwardBundle`; 输入卡 + (#565) Web `ui/Composer.tsx` `ui/Conversation.tsx`, 安卓 `ui/chat/GroupRoomPage.kt` | 改源码 | 不能加一项, 去一项, 改一项的行为 (需要列表型切点, `aop.md` 第 3.6 节) |
 | H16 | 撤回与删除权限, 墓碑, 信息流写入检查 | `server/src/recall.ts:72` `RECALL_WINDOW_MS` (2 分钟), `:49` `mayRecall`, `:57` `mayAdmin`, `:18` `TEXT_RECALLED`; Web 照抄时限 `client/web/src/ui/chat/msg-perms.ts`; `server/src/feed-guard.ts:16` `feedGuard` | 改源码 | 不能 |
@@ -41,8 +41,9 @@
 | H20 | 外部来源适配器 | `server/src/adapters/index.ts:121` `runAdapter`, `server/src/hooks.ts:39` `isHookAdapter` | 改源码 | 不能新增适配器, 也不能包住 |
 | H21 | 内置规则 (就是 `core:rules` 的默认规则) | `server/src/rules/builtin.ts` `BUILTIN_RULES` | 用户规则排在它前面 | 只能经 `push.route` 改结果 |
 | H22 | 两端各算一遍的纯逻辑 (同 H5 处理) | 未读: 安卓 `proto/Unread.kt`, Web `client/web/src/core/unread.ts`; "需要我": Web `client/web/src/core/attention.ts`; 撤回时限见 H16 | 改两端源码 | 不能; 服务端改了两端会不一致 |
+| H23 | 固定路由: 调用方带了 `fixed`, 规则引擎与 `push.route` 插件整段跳过 | `server/src/pipeline.ts:130` `if (fixed) ev.route = fixed`; 带固定路由的调用方: 插件提醒 `server/src/plugins/sdk/notify.ts:21` `PLUGIN_NOTICE_ROUTE` (插件发的提醒别的插件切不到), 共享邀请 `plugins/share-notice.ts:7`, 审批 `projects/approval-notice.ts:7-8`, 邮件转发 `mail/rules.ts:34`, GitHub 同步 `gh/todo-sync.ts:14`, 指令更新 `agent-sync.ts:14`, Agent 接入 `agent-joined.ts:7`, 外接回帖 `ctx/send.ts:16-17`, 群里发消息 `chat-send.ts:14-15`, 云 Agent `cloud-agent/notify.ts:8` `:10` `CLOUD_AGENT_QUIET_ROUTE`, 终端关闭 `term-audit.ts:11`, 聚合窗口结束 `pipeline.ts:241` `:253` | 改源码 | 不能; 设计改成 `push.decide` 的入参 `hint`, 不再跳过链 (`aop.md` 第 4 节); 迁之前 `check-aop` 的 "固定路由" 棘轮拦新增 |
 
-行号以 main `3d10533e` 为准。H13 到 H22 是盲审 (#580) 补的。新增的写死点由 `tools/check-aop.mjs` 拦: 直调名单与行为文件棘轮见 `aop.md` 第 7 节
+行号以 main `3d10533e` 为准 (H23 与 H6 H13 的补充以 main `ce3fee39` 为准)。H13 到 H22 是第一轮盲审 (#580) 补的, H23, `ctx-render.ts`, `hxoa/watch.ts` 是第二轮补的。新增的写死点由 `tools/check-aop.mjs` 拦: 直调名单 `DIRECT` 覆盖本表每一个默认实现 (每项注了编号), 固定路由与行为文件棘轮见 `aop.md` 第 7 节
 
 ## 3. 相关 issue
 
