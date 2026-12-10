@@ -77,15 +77,16 @@
   - `?mock=settings`: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 `#/me/prompts` (#393); `&hash=%23/chat/_ws/w:hxoa` 看别的页, `&open=switch` 开切换器, `&menu=<工作区 id>` 再开工作区菜单; 头像用仓库里的真头像图。设置页的导航宽 208px (与 Agent GUI 设置导航同), 内容区占满剩下的宽度, 宽页 (提示词, 插件) 不限宽; 截 1280 与 1920。
   - `?chatmock` (群内 Agent 协作, 见上一节, `&join` 看 "发言即加入")。
   - `?mock=chatshell`: 整个外壳打开一个群, 看会话列表与消息区的比例 (#417); `&pane=1` 打开右栏群资料; 截 1280 / 1440 / 1920。
-  - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270); `&quiet` 是一条告警都没有时的数据道 (#426)。
+  - `?mock=bell&bell=collab|data`: 顶栏铃铛弹层 (#270); `&quiet` 是一条告警都没有时的数据道, `&project` 是在项目里的数据道, `&cards` 勾上示例插件卡片 (#582)。总览件的假数据在 `core/overview-mock.ts`, `?mock=settings&hash=%23/res/gh` (GitHub 页) 与 `&hash=%23/overview&cards` (日常总览) 也用它。
   - `?mock=host`: 主机详情页 `#/res/hosts/<探针名>` (#416 #14, 对照安卓 `ResHostPage`: 页头在线状态与终端 / 更新, 活动卡含 24 小时在线, 主机信息, CPU / 内存走势, 实时指标, 管理, `host.detail` 插槽); `&state=offline` 最后快照, `&state=empty` 早期探针 (页头 "复制更新命令"), 在线还没有指标; 底部 `host.detail` 挂示例插件, 插槽按构建号放行 (Web 自 web-336 起), dev 下要 `GITHUB_RUN_NUMBER=999` 起 vite 才画; 读数文字与配色 `resources/host-model.ts`, 自测 `host-model.check.ts`。
   - `?mock=page-alert`: 正在看 1101 时私聊, 1102 @我, 1103 没 @ 我先后到达, 顶部横幅与标题 (2) (#416)。
 
 ## 铃铛 (#270)
 
 - 顶栏右上 `ui/bell/Bell.tsx`, 弹层 `KitTabs` 两道 协作 | 数据, 开着哪一道记在查询串 `?bell=` (`ui/bell/use-bell.ts`)。分道只调协议 `laneOf`, 分组置顶与角标只调 `dataGroups` / `bellCount`; 纯逻辑 `core/bell-model.ts`, 自测 `core/bell-model.check.ts`, 假数据 `core/bell-mock.ts`。
-- 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话; 数据: 先是 "来源" 小看板, 再是 "未处理事件" (推送源发的事件与报告, critical / warning 置顶, 点开可确认)。
-- 数据道的来源小看板 (#426, 主人: 没警告也要展示, 只做了可视化没有上报接口的也要有): 每个数据来源一行 (`ui/bell/DataStrip.tsx`), 状态点, 图标, 名字, 至多 3 个重点数字 (界面声明的 kpi 至多 4 个), 走势, 有告警才出告警数; 有告警的行置顶, 没数据的排最后写 "未上报 · 多久前看到", 点一行进它的页面。来源只用已有接口, 弹层打开时各取一次 (`ui/bell/use-data-strip.ts`): hosts 帧的主机, `metrics/latest` 里不是主机的主体 (主人), CF 用量 (主人), GitHub 每日 (没启用插件不出行), 每个没隐藏的插件空间 (`/spaces/{id}/data`), 每个 `app.page` 挂载的插件界面。重点数字: 工作台 `kpi` (组件 id) / 界面 `kpi` 优先, 否则按启发式 (工作台按面板顺序的指标组件, 界面的第一组 stats 再补带 value 的列表行); 推断的告警标 "推断": 主机在线却 5 倍间隔没新指标, 磁盘 90% 以上, CF 额度八成 / 九成五, 工作台过了组件 warn / crit 线或超过 2 倍刷新周期没新值; 来源自己说的: 主机离线, 界面里 warning / danger 的 banner, 接口取不到。推送事件按 `subject` / 来源 id 挂到所属行, 认不出的按来源单独成行。纯逻辑 `core/data-strip-model.ts` `data-strip-derive.ts` `data-strip.ts`, 自测 `core/data-strip.check.ts`, 假数据 `core/data-strip-mock.ts`。
+- 协作: 等我回答的任务, 成员发的 need_me 事件, 有人 @我 的会话。
+- 数据道是总览 (#582, 与安卓 #574 `BellData.kt` 同排法, `ui/bell/BellData.tsx`): 最上面 "未处理告警" 是没确认的 critical / warning 事件 (一张 `KitBlock` 卡里一个 `KitRowGroup`, 一条一行 `KitRow`: 级别色图标, 标题, 来源 · 多久前, 右侧短说明; 至多 2 条, 其余 "还有 N 条" 就地展开 / "收起"; 点一行算确认并跳到所在群的那条消息, 关弹层), 有告警时接小标题 "总览"; 再复用旧总览的件: 设备 (`overview/Server.tsx` 的 `Devices`, `hint={false}` 不出说明行, 没探针不出), 提交热力 (`overview/gh/Heat.tsx`, 连续提交天数与安卓 `heatStreak` 同口径, 铃铛里只这一处) 与 GitHub 今天 (`overview/gh/Today.tsx`, `streak={false}` 不出 "天连续活跃", 插件没启用不出), CF 今天 (`Server.tsx` 的 `CfToday`, 只给主人), 插件卡片 (`overview/PluginCards.tsx`)。归哪个项目与安卓 `ownsActivity` 同 (`core/bell-model.ts` 的 `dataLane`): 在私聊 (不属于任何项目) 时接全局总览, 进了项目只列本项目的告警, 没有就空态 (告警按所在群归项目; 没有群或群不在任何项目里的归私聊, 不能哪儿都看不到); 标签数 = 没确认的严重数, 铃铛角标 `bellTotal` = 协作数 + 它。info / normal 的报告不进数据道。这几张卡放在弹层里, 它们的格子按卡宽 (`@container`) 换列, 不按窗口宽 (提交热力格标签长, 卡宽到 `@3xl` 才四列)。弹层宽按道: 协作 30rem, 数据 38rem。GitHub 今天的 "天连续活跃" 是服务端 `daily.streak` (推送, PR, Issue, 评审, 评论任一种都算, 只看请求的 14 天), 不是连续提交。
+- 截图: `?mock=bell&bell=data` 有告警 (三条折成两行 + 还有 1 条, 两台主机, 热力, GitHub, CF), `&quiet` 没有告警, `&project` 在项目里的空态; 截 1440 与 1920。
 
 ## 规则 → 谁在守
 

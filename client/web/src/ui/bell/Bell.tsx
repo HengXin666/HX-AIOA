@@ -1,48 +1,49 @@
-import type { Severity } from "@hx-aioa/protocol";
+import { projectOfChat } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Bell as BellIcon, CheckCheck } from "lucide-react";
+import { useMemo } from "react";
 import { link } from "../../app/router";
-import type { BellModel, BellTab, CollabItem, DataItem } from "../../core/bell-model";
-import { stripBadge, type StripRow } from "../../core/data-strip-model";
-import { seen } from "../../core/seen";
+import { bellTotal, dataLane, type BellModel, type BellTab, type CollabItem, type DataLane } from "../../core/bell-model";
+import { placeIndex, useProjects } from "../../core/projects";
 import { ago } from "../chat/agent-status";
-import { KitQuiet, KitRow, KitRowGroup, KitSection, KitTabs, type KitBadge } from "../kit";
+import { KitQuiet, KitRow, KitRowGroup, KitTabs } from "../kit";
 import { CountBadge } from "../shell/nav";
-import { DataStrip } from "./DataStrip";
+import { BellData } from "./BellData";
 import { setBellTab, useBell, useBellTab } from "./use-bell";
-import { useDataStrip } from "./use-data-strip";
 
-// 铃铛 (#270): 顶栏右上, 弹层两道 协作 | 数据; 角标只计协作未处理与数据里没确认的 critical; 数据道先是每个来源一行的小看板 (#426), 再是未处理事件
+// 铃铛 (#270): 顶栏右上, 弹层两道 协作 | 数据; 角标只计协作未处理与数据里没确认的 critical; 数据道是总览 (#582)
 const TAB_TITLE: Record<BellTab, string> = { collab: "协作", data: "数据" };
-const SEVERITY_BADGE: Partial<Record<Severity, KitBadge>> = { critical: { text: "严重", tone: "danger" }, warning: { text: "警告", tone: "warning" } };
 const OPEN_CHAT = "看会话";
 const FIRST: BellTab = "collab";
+// 协作道是一列短行, 保持原宽; 数据道放两台设备并排与总览卡片, 加宽 (#582)
+const WIDTH: Record<BellTab, string> = { collab: "w-[30rem]", data: "w-[38rem]" };
 
 export function Bell() {
   const tab = useBellTab();
   const model = useBell();
-  const strip = useDataStrip(tab !== null, model.events);
-  return <BellView model={model} strip={strip} tab={tab} onTab={setBellTab} />;
+  const { view, current } = useProjects();
+  const lane = useMemo(() => dataLane(model.events, current, (ch) => projectOfChat(ch, placeIndex(view).get(ch))), [model.events, view, current]);
+  return <BellView model={model} lane={lane} tab={tab} onTab={setBellTab} />;
 }
 
-export function BellView({ model, strip, tab, onTab }: { model: BellModel; strip: StripRow[]; tab: BellTab | null; onTab: (t: BellTab | null) => void }) {
-  const dataCount = stripBadge(strip);
+export function BellView({ model, lane, tab, onTab }: { model: BellModel; lane: DataLane; tab: BellTab | null; onTab: (t: BellTab | null, replace?: boolean) => void }) {
+  const count = bellTotal(model, lane);
   return (
     <Popover open={tab !== null} onOpenChange={(o) => onTab(o ? FIRST : null)}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={model.count ? `铃铛, ${model.count} 条` : "铃铛"}>
+        <Button variant="ghost" size="sm" aria-label={count ? `铃铛, ${count} 条` : "铃铛"}>
           <BellIcon />
-          {model.count > 0 && <CountBadge c={{ n: model.count, tone: "danger" }} />}
+          {count > 0 && <CountBadge c={{ n: count, tone: "danger" }} />}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[70vh] w-[30rem] overflow-y-auto p-3">
+      <PopoverContent align="end" className={`max-h-[70vh] ${WIDTH[tab ?? FIRST]} overflow-y-auto p-3`}>
         <KitTabs
           value={tab ?? FIRST}
           onChange={(id) => onTab(id as BellTab)}
           items={[
             { id: FIRST, title: TAB_TITLE.collab, badge: model.collab.length || undefined, content: <Collab items={model.collab} /> },
-            { id: "data", title: TAB_TITLE.data, badge: dataCount || undefined, content: <Data strip={strip} groups={model.data} /> },
+            { id: "data", title: TAB_TITLE.data, badge: lane.badge || undefined, content: <BellData lane={lane} onDone={() => onTab(null, true)} /> },
           ]}
         />
       </PopoverContent>
@@ -66,50 +67,8 @@ function Collab({ items }: { items: CollabItem[] }) {
   return (
     <KitRowGroup>
       {items.map((it) => (
-        <KitRow
-          key={`${it.kind}:${it.id}`}
-          title={it.title}
-          sub={it.meta}
-          value={ago(it.ts)}
-          tone="muted"
-          open={it.kind === "task" ? go(link("overview")) : it.channel ? go(link("chat", it.channel)) : undefined}
-        />
+        <KitRow key={`${it.kind}:${it.id}`} title={it.title} sub={it.meta} value={ago(it.ts)} tone="muted" open={it.kind === "task" ? go(link("overview")) : it.channel ? go(link("chat", it.channel)) : undefined} />
       ))}
     </KitRowGroup>
   );
-}
-
-function Data({ strip, groups }: { strip: StripRow[]; groups: BellModel["data"] }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <KitSection title="来源">
-        <DataStrip rows={strip} />
-      </KitSection>
-      {groups.length > 0 && (
-        <KitSection title="未处理事件">
-          <KitRowGroup>
-            {groups.flatMap((g) => g.items).map((d) => (
-              <DataRow key={d.id} d={d} />
-            ))}
-          </KitRowGroup>
-        </KitSection>
-      )}
-    </div>
-  );
-}
-
-function DataRow({ d }: { d: DataItem }) {
-  const badge = SEVERITY_BADGE[d.severity];
-  const acts =
-    d.ids.length || d.channel ? (
-      <div className="flex gap-2">
-        {d.channel && go(link("chat", d.channel))}
-        {d.ids.length > 0 && (
-          <Button size="xs" variant="ghost" onClick={() => seen.mark(d.ids)}>
-            确认
-          </Button>
-        )}
-      </div>
-    ) : undefined;
-  return <KitRow title={d.title} sub={d.sub || d.group} value={ago(d.ts)} tone="muted" badges={badge ? [badge] : undefined} open={acts} />;
 }

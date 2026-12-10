@@ -27,11 +27,14 @@ export function Today({
   repos,
   daily,
   act,
+  streak = true,
   className,
 }: {
   repos: GithubReposResult | null;
   daily: GithubDailyResult | null;
   act: GithubActivityResult | null;
+  /** 铃铛里连续天数只在提交热力卡给一处 (#582), 这里不出 */
+  streak?: boolean;
   className?: string;
 }) {
   const [all, setAll] = useState(false);
@@ -57,36 +60,41 @@ export function Today({
         </Button>
       }
     >
-      <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
-        <StatTile
-          label="今天提交"
-          value={day.at(-1)?.commits ?? 0}
-          icon={<GitCommitHorizontal />}
-          color={TONE.primary}
-          values={day.map((d) => d.commits)}
-          extra="近 14 天"
-        />
-        <StatTile
-          label="开放 PR"
-          value={daily?.openPrs ?? rs.reduce((n, r) => n + r.openPrs, 0)}
-          icon={<GitPullRequest />}
-          color={TONE.accent}
-          values={day.map((d) => d.prOpened)}
-        />
-        <StatTile
-          label="天连续提交"
-          value={daily?.streak ?? "-"}
-          icon={<Flame />}
-          color={TONE.amber}
-          values={day.map((d) => (d.commits ? 1 : 0))}
-        />
-        <StatTile
-          label="CI 失败"
-          value={ciFail}
-          icon={<CircleX />}
-          color={ciFail ? TONE.danger : TONE.muted}
-          extra={`${rs.length} 个仓库`}
-        />
+      <div className="@container">
+        <div className={`grid gap-3 ${streak ? "grid-cols-2 @xl:grid-cols-4" : "grid-cols-3"}`}>
+          <StatTile
+            label="今天提交"
+            value={day.at(-1)?.commits ?? 0}
+            icon={<GitCommitHorizontal />}
+            color={TONE.primary}
+            values={day.map((d) => d.commits)}
+            extra="近 14 天"
+          />
+          <StatTile
+            label="开放 PR"
+            value={daily?.openPrs ?? rs.reduce((n, r) => n + r.openPrs, 0)}
+            icon={<GitPullRequest />}
+            color={TONE.accent}
+            values={day.map((d) => d.prOpened)}
+          />
+          {streak && (
+            // 服务端 daily.streak 是推送, PR, Issue, 评审, 评论任一种都算的连续活跃天数 (近 14 天内), 不是只算提交
+            <StatTile
+              label="天连续活跃"
+              value={daily?.streak ?? "-"}
+              icon={<Flame />}
+              color={TONE.amber}
+              values={day.map((d) => (d.commits ? 1 : 0))}
+            />
+          )}
+          <StatTile
+            label="CI 失败"
+            value={ciFail}
+            icon={<CircleX />}
+            color={ciFail ? TONE.danger : TONE.muted}
+            extra={`${rs.length} 个仓库`}
+          />
+        </div>
       </div>
       <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <span
