@@ -89,6 +89,47 @@ body {
 .aioa-current-mark {
   color: var(--aioa-accent);
 }
+/* 分段 KitSegment (照安卓 KitPicker.kt, 琉璃 panel.css .liuli-seg): 底板字色 8%, 项间不描边, 选中项是主色容器色 (同自己的气泡) + 中粗字, 切换 140ms */
+[data-aioa-seg] {
+  --seg-on: color-mix(in oklab, var(--aioa-accent) 16%, var(--background));
+  --seg-on-text: var(--foreground);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  box-shadow: none;
+}
+.dark [data-aioa-seg] {
+  --seg-on: color-mix(in oklab, var(--aioa-accent) 34%, var(--background));
+  --seg-on-text: color-mix(in oklab, var(--aioa-accent) 22%, var(--foreground));
+}
+[data-aioa-seg] > [data-slot="toggle-group-item"] {
+  height: 2rem;
+  border: 0;
+  border-radius: 9px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-weight: 400;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+[data-aioa-seg] > [data-slot="toggle-group-item"]:hover {
+  color: var(--foreground);
+}
+[data-aioa-seg] > [data-slot="toggle-group-item"][data-state="on"] {
+  background: var(--seg-on);
+  color: var(--seg-on-text);
+  font-weight: 500;
+}
+/* 复制框 KitCopy field: HX-UI 里面有焦点就亮边 (focus-within), 鼠标点了复制也亮; 只在键盘焦点 (:focus-visible) 时亮, 复制成功 / 失败的边色照旧 */
+[data-slot="copy-field"]:focus-within:not(:has(:focus-visible)) {
+  --tw-ring-shadow: 0 0 #0000;
+}
+[data-slot="copy-field"]:focus-within:not(:has(:focus-visible)):not([data-status="copied"], [data-status="error"]) {
+  border-color: var(--input);
+}
 /* 聊天气泡与输入卡 (照安卓琉璃 LiuliChat.kt / ChatComposer.kt, #417): 圆角 16, 连发组内靠头像一角 6, 组首该角 0 接顶部尾巴 (10x17);
    对方是比底亮一档的面, 自己是主色容器色 */
 :root {
