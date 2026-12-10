@@ -18,6 +18,8 @@ export const TXT_CA_PICK = "选一个账号开始";
 // 运行中输入框为空时的占位: 停止键在右侧, 打字后变回发送键 (插话)
 export const TXT_CA_WAITING = "运行中, 回车会插话给 Agent";
 export const TXT_CA_STOPPING = "正在停止…";
+// 云端在工作但没给动态时的兜底 (与安卓 CaMessages 同文案)
+export const TXT_CA_WORKING = "正在工作中…";
 // 上游 REST 不收附件: 上传键置灰, 点了这样提示 (与安卓同文案)
 export const TXT_CA_NO_UPLOAD = "云端暂不支持上传";
 export const TXT_CA_ADD = "新增接入";

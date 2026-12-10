@@ -9,9 +9,9 @@ const ANDROID = {
   roots: ["client/android/app/src/main/java", "client/android/ui/src/commonMain", "client/android/gallery/src"],
   skip: [/\/kit\/KitGlow\.kt$/, /\/build\//],
 };
-// 只有 index.css 里选择器都以 .aioa-glow 开头的块, 与 @keyframes aioa-glow-* 能写混合模式与扫光动画
-const GLOW_CSS = /(^|\/)index\.css$/;
-const GLOW_SEL = ".aioa-glow";
+// 只有 client/web/src/index.css 里选择器都以 .aioa-glow / .aioa-glow-clip / .aioa-glow-band 开头的块, 与 @keyframes aioa-glow-* 能写混合模式与扫光动画
+const GLOW_CSS = "client/web/src/index.css";
+const GLOW_SEL = /^\.aioa-glow(-clip|-band)?(?![\w-])/;
 const GLOW_KEYFRAMES = /^@keyframes\s+aioa-glow-/;
 
 type Kind = "web" | "css" | "kt";
@@ -29,8 +29,13 @@ type Rule = {
 const MIX = "直接写混合模式, 改用 KitGlow";
 const SWEEP = "自造扫光 (渐变 + 动画), 改用 KitGlow";
 const ANIM_WEB = /\banimate-|@keyframes|\banimation(-name)?\s*:|\.animate\(|\banimate=\{|\buseAnimat/;
-const ANIM_LINE = /\banimate-|\.animate\(|\banimate=\{/;
-const ANIM_KT = /\b(rememberInfiniteTransition|animateFloat|Animatable|animate\w*AsState|withInfiniteAnimationFrame\w*|withFrameNanos|withFrameMillis)\b/;
+const ANIM_LINE = /\banimate-|\.animate\(|\banimate=\{|\banimation(Name)?\s*:/;
+// 整个文件: 渐变 (conic 是旋转环, 不算, #581) 与 JS 动画或 animation 属性同在; animate- 类名不算, 静态渐变 + 别处转圈不误报
+const GRAD_FILE = /(?<!conic-)gradient\(|bg-gradient-to-|Gradient\(/;
+const ANIM_FILE = /\banimate=\{|\.animate\(|\banimation(Name)?\s*:/;
+const SMIL = /<(animate|animateTransform|animateMotion|set)\b(?![\w-])/;
+const ANIM_KT = /\b(rememberInfiniteTransition|updateTransition|animate\w*|Animatable|withInfiniteAnimationFrame\w*|withFrameNanos|withFrameMillis)\b/;
+const BRUSH_KT = /\bBrush\.(Companion\.)?(linear|horizontal|vertical|radial)Gradient\b|\b(Linear|Radial)GradientShader\b|\b(android\.graphics\.)?(Linear|Radial)Gradient\(/;
 const CLIP_TEXT = /bg-clip-text|background-clip:\s*text|backgroundClip:\s*["'`]text|WebkitBackgroundClip|-webkit-background-clip:\s*text/;
 const SWEEP_NAME = /^@keyframes\s+[\w-]*(shimmer|sheen|shine|glint|glow|sweep)/i;
 
@@ -39,9 +44,12 @@ export const WEB_RULES: Rule[] = [
   { re: /background-blend-mode|backgroundBlendMode|\bbg-blend-[a-z]/, why: MIX },
   { re: /\bglobalCompositeOperation\b/, why: `canvas 合成模式 = ${MIX}` },
   { re: /<feBlend\b/, why: `SVG feBlend = ${MIX}` },
-  { re: /<animate\s[^>]*attributeName/, why: `SVG <animate> 动渐变 = ${SWEEP}` },
+  { re: /<(animate|animateTransform|animateMotion|set)\s[^>]*attributeName/, why: `SVG <animate*> 动渐变 = ${SWEEP}` },
+  { re: SMIL, why: `SVG <animate*> 动渐变 = ${SWEEP}`, with: [/[Gg]radient/] },
   { re: /@keyframes\s+[\w-]*(shimmer|sheen|shine|glint|glow|sweep)/i, why: SWEEP },
   { re: /gradient|bg-gradient-to-/, why: SWEEP, with: [ANIM_LINE], line: true },
+  { re: GRAD_FILE, why: `同一文件里渐变加动画 = ${SWEEP}`, with: [ANIM_FILE] },
+  { re: /\baioa-glow\b|\bdata-look\b/, why: "手写 KitGlow 的类名或 data-look 绕开组件, 改用 <KitGlow>" },
   { re: CLIP_TEXT, why: `渐变字加动画 = ${SWEEP}`, with: [ANIM_WEB] },
   { re: /backgroundPosition|bg-\[position|background-position/, why: `动画里动 background-position = ${SWEEP}`, with: [/\banimate=\{|\.animate\(|\buseAnimat/] },
   { re: /variant=["']shimmer["']/, why: "HX-UI 的 shimmer 按钮是另一套扫光, 改用 KitGlow 包住按钮" },
@@ -55,7 +63,8 @@ export const ANDROID_RULES: Rule[] = [
   { re: /\b(BlendMode|PorterDuff\.Mode)\s+as\s+\w/, why: "给混合模式起别名绕过白名单, 改用 Modifier.kitGlow / KitGlow" },
   { re: /\bRuntimeShader\b|\bRuntimeEffect\b/, why: "自写着色器光效, 改用 Modifier.kitGlow / KitGlow" },
   { re: /fun\s+[\w.]*(Shimmer|Sheen|Shine|Glint)\w*\(/, why: "自造扫光件, 改用 Modifier.kitGlow / KitGlow" },
-  { re: /\bBrush\.(linear|horizontal|vertical|radial)Gradient\b/, why: `动画渐变画笔 = ${SWEEP}`, with: [ANIM_KT] },
+  { re: BRUSH_KT, why: `动画渐变画笔 = ${SWEEP}`, with: [ANIM_KT] },
+  { re: /\bPlaceholderHighlight\.shimmer\b|\.shimmer\(\)/, why: "第三方扫光 (placeholder shimmer), 改用 Modifier.kitGlow / KitGlow" },
 ];
 
 const COMMENT = /^\s*(\/\/|\*|\/\*)/;
@@ -118,13 +127,13 @@ export function parseCss(src: string): { blocks: CssBlock[]; decls: CssDecl[] } 
   return { blocks, decls };
 }
 
-/** 只有 index.css 放行: 在 @keyframes aioa-glow-* 里, 或最里层的选择器 (at-rule 往里看) 每一个都以 .aioa-glow 开头 */
+/** 只有 client/web/src/index.css 放行: 在 @keyframes aioa-glow-* 里, 或最里层的选择器 (at-rule 往里看) 每一个都以 KitGlow 的三个类之一开头 */
 export function glowOnly(stack: string[], file: string): boolean {
-  if (!GLOW_CSS.test(file)) return false;
+  if (file.replace(/\\/g, "/").replace(/^\.\//, "") !== GLOW_CSS) return false;
   const kf = stack.find((h) => h.startsWith("@keyframes"));
   if (kf) return GLOW_KEYFRAMES.test(kf);
   const sel = [...stack].reverse().find((h) => !h.startsWith("@"));
-  return !!sel && sel.split(",").every((s) => s.trim().startsWith(GLOW_SEL));
+  return !!sel && sel.split(",").every((s) => GLOW_SEL.test(s.trim()));
 }
 
 function cssHits(src: string, file: string): string[] {
@@ -135,7 +144,7 @@ function cssHits(src: string, file: string): string[] {
     if (glowOnly(d.stack, file)) continue;
     if (/^(mix-blend-mode|background-blend-mode)\s*:/.test(d.text)) out.push(`${d.line}: ${MIX}`);
     const kf = d.stack.some((h) => h.startsWith("@keyframes"));
-    if (kf && /^(background-position|-webkit-mask-position|mask-position|--[\w-]+)\s*:/.test(d.text)) out.push(`${d.line}: keyframes 里动 background-position / mask-position / 变量就是扫光, 改用 KitGlow`);
+    if (kf && /^((background-position|-webkit-mask-position|mask-position)(-[xy])?|--[\w-]+)\s*:/.test(d.text)) out.push(`${d.line}: keyframes 里动 background-position / mask-position / 变量就是扫光, 改用 KitGlow`);
   }
   for (const b of blocks) {
     if (glowOnly(b.stack, file)) continue;
@@ -184,6 +193,48 @@ if (process.argv.includes("--self-test")) {
   const KT_SKELETON = "@Composable\nfun Skeleton() {\n    val x by animateFloatAsState(if (on) 1f else 0f)\n    Box(Modifier.background(Brush.linearGradient(cs, start = Offset(x, 0f))))\n}";
   const KT_STATIC = "fun Title(t: String) {\n    BasicText(t, style = TextStyle(brush = Brush.linearGradient(cs)))\n}\n\nfun Spin() {\n    val r by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(900)))\n}";
   const KT_RING = "fun Ring() {\n    val r by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(2600)))\n    drawCircle(Brush.sweepGradient(cs))\n}";
+  const KT_SHADER = [
+    "@Composable",
+    "fun Sheen() {",
+    "    val x by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(1600)))",
+    "    Box(Modifier.background(ShaderBrush(LinearGradientShader(Offset(x * size.width, 0f), Offset(x * size.width + 80f, 0f), cs))))",
+    "}",
+  ].join("\n");
+  const KT_PAINT = [
+    "fun Band(canvas: Canvas, x: Float) {",
+    "    val t = rememberInfiniteTransition()",
+    "    paint.shader = android.graphics.LinearGradient(x, 0f, x + 80f, 0f, a, b, Shader.TileMode.CLAMP)",
+    "}",
+  ].join("\n");
+  const KT_COMPANION = "fun Glint() {\n    val x by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(1600)))\n    drawRect(Brush.Companion.linearGradient(cs, start = Offset(x, 0f)))\n}";
+  const KT_ANIMATE = [
+    "@Composable",
+    "fun Wipe() {",
+    "    var x by remember { mutableFloatStateOf(0f) }",
+    "    LaunchedEffect(Unit) { animate(0f, 1f, animationSpec = tween(1600)) { v, _ -> x = v } }",
+    "    Box(Modifier.background(Brush.linearGradient(cs, start = Offset(x, 0f))))",
+    "}",
+  ].join("\n");
+  const KT_TRANSITION = "@Composable\nfun Pass(on: Boolean) {\n    val o by updateTransition(on).animateOffset { if (it) Offset(1f, 0f) else Offset.Zero }\n    Box(Modifier.background(Brush.horizontalGradient(cs, startX = o.x)))\n}";
+  const ROUND3: [string, Kind, boolean, string?][] = [
+    ['<div style={{ background: "linear-gradient(90deg, transparent, white, transparent)", animation: "slide 1.6s infinite" }} />', "web", true],
+    ["<style>{`.sk::after{background:linear-gradient(90deg,transparent,white,transparent);animation:s 1.6s infinite}`}</style>", "web", true],
+    ['const band = {\n  backgroundImage: "linear-gradient(90deg, transparent, white, transparent)",\n  animation: "slide 1.6s infinite",\n};', "web", true],
+    ['<motion.div\n  className="absolute inset-0 bg-gradient-to-r from-transparent via-white/60 to-transparent"\n  animate={{ x: ["-100%", "100%"] }}\n  transition={{ duration: 1.6, repeat: Infinity }}\n/>', "web", true],
+    ['<linearGradient id="g"><animateTransform attributeName="gradientTransform" type="translate" from="-1 0" to="1 0" dur="1.6s" repeatCount="indefinite" /></linearGradient>', "web", true],
+    ['<linearGradient id="g">\n  <animateTransform\n    attributeName="gradientTransform"\n    type="translate"\n    dur="1.6s"\n  />\n</linearGradient>', "web", true],
+    ["@keyframes slide {\n  to { background-position-x: -200% }\n}", "css", true],
+    ["@keyframes reveal {\n  to { mask-position-x: -100%; -webkit-mask-position-y: 0 }\n}", "css", true],
+    [KT_SHADER, "kt", true],
+    [KT_PAINT, "kt", true],
+    [KT_COMPANION, "kt", true],
+    [KT_ANIMATE, "kt", true],
+    [KT_TRANSITION, "kt", true],
+    ["Box(Modifier.placeholder(visible = true, highlight = PlaceholderHighlight.shimmer()))", "kt", true],
+    [".aioa-glow-mine {\n  background: linear-gradient(90deg, transparent, white);\n  mix-blend-mode: screen;\n  animation: slide 1.6s infinite;\n}", "css", true, "client/web/src/zzblind/sub/index.css"],
+    [".aioa-glow-mine {\n  mix-blend-mode: screen;\n}", "css", true, IDX],
+    ['<span className="aioa-glow" data-look="ink" data-trigger="always">思考中</span>', "web", true],
+  ];
   // [写法, 种类, 该不该报, 文件]; 反例是两轮盲审实跑漏报的写法 (#579), 正例是不该误报的
   const cases: [string, Kind, boolean, string?][] = [
     ['<span className="bg-gradient-to-r from-sky-500 to-pink-500 bg-clip-text text-transparent animate-[sweep_1.6s_linear_infinite]">思考中</span>', "web", true],
@@ -223,6 +274,8 @@ if (process.argv.includes("--self-test")) {
     ['<filter id="f"><feBlend mode="screen" in="SourceGraphic" /></filter>', "web", true],
     ['<stop offset="0"><animate attributeName="offset" values="0;1" dur="1.6s" repeatCount="indefinite" /></stop>', "web", true],
     ["import androidx.compose.ui.graphics.BlendMode as BM\nfun X() { drawRect(b, blendMode = BM.Screen) }", "kt", true],
+    // 第三轮盲审的 8 种, 与绕开豁免的 3 种
+    ...ROUND3,
     // 正例
     ['<span className="bg-gradient-to-r from-sky-500 to-pink-500 bg-clip-text text-transparent">静态渐变字</span>', "web", false],
     ["@keyframes spin {\n  to {\n    transform: rotate(360deg);\n  }\n}", "css", false],
@@ -241,6 +294,8 @@ if (process.argv.includes("--self-test")) {
     [KT_RING, "kt", false],
     ["HxButtonVariant.Shimmer -> ButtonLook(c.accent, c.onAccent, null)", "kt", false],
     ["Row(Modifier.kitGlow(KitGlowTrigger.Once, n)) {", "kt", false],
+    ['const ring = {\n  background: "conic-gradient(from 0deg, var(--a), transparent)",\n  animation: "spin 2.6s linear infinite",\n};', "web", false],
+    ['<div className="bg-gradient-to-b from-card to-transparent" />\n<Loader className="animate-spin" style={{ transition: "opacity 200ms" }} />', "web", false],
   ];
   for (const [text, kind, bad, file] of cases) if (Boolean(hits(text, kind, file).length) !== bad) throw new Error(`自测: ${bad ? "该报的没报" : "不该报的报了"}: ${text}`);
   console.log(`流光着色守卫自测通过: ${cases.filter((c) => c[2]).length} 条反例都抓到, ${cases.filter((c) => !c[2]).length} 条正例不误报`);

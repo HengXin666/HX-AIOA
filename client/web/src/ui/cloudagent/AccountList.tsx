@@ -10,6 +10,7 @@ import { useKitMenu } from "../kit/KitMenu";
 import { type AccountActions, accountMenu, AccountPeek } from "./AccountMenu";
 import { RunStatus } from "./Status";
 import { when } from "./util";
+import { TXT_CA_WORKING } from "./constants";
 import { KitInlineEdit } from "../kit";
 
 export type { AccountActions };
@@ -46,7 +47,7 @@ function Row({
 }) {
   const q = quotaState(quota);
   const working = Boolean(live?.busy || a.busy || busy > 0);
-  const activity = live?.text || a.activity || (working ? "正在工作中…" : "");
+  const activity = live?.text || a.activity || (working ? TXT_CA_WORKING : "");
   const session = live?.sessionTitle || a.sessionTitle;
   const mood = quota?.error ? "error" : a.status === "offline" ? "offline" : working ? "working" : "idle";
   const groupName = groups.find((g) => g.id === a.groupId)?.name ?? "";

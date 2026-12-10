@@ -15,6 +15,7 @@ import { MediaLink, MediaViewer, richText, sizeText } from "../MessageParts";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
+import { TXT_CA_WORKING } from "./constants";
 
 const WORKING_CLASS = "w-fit text-[13px] font-medium text-muted-foreground";
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
@@ -30,10 +31,10 @@ function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streami
       if (b.state === "working")
         return streaming ? (
           <KitGlow trigger="always" look="ink" className={WORKING_CLASS}>
-            {b.text}
+            {b.text || TXT_CA_WORKING}
           </KitGlow>
         ) : (
-          <div className={WORKING_CLASS}>{b.text}</div>
+          <div className={WORKING_CLASS}>{b.text || TXT_CA_WORKING}</div>
         );
       return <StatusPill tone="muted">{b.text ? `${b.state} · ${b.text}` : b.state}</StatusPill>;
     case "error":
