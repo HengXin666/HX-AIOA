@@ -6,6 +6,7 @@ import { Config } from "../src/config";
 import { CHAT_ROUTES, saveAgents } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core } from "../src/core";
+import { ERR_CTX_NAME_TAKEN } from "../src/ctx/constants";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CTX_MENTION_ROUTES } from "../src/ctx/mention";
 import { handleCtx } from "../src/ctx/route";
@@ -34,6 +35,12 @@ const outcome = (p: Promise<{ status: number; body: unknown }>): Promise<Outcome
     (r) => ({ status: r.status, error: (r.body as { error?: string }).error }),
     (e: { status: number; message: string }) => ({ status: e.status, error: e.message }),
   );
+
+const ROOM_G1 = { kind: "room", channel: G1 };
+const PROJECT_A = { kind: "project", id: "j:a" };
+const grantAs = (t: ReturnType<typeof setup>, uid: string, scope: object, name: string) => outcome(call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope, perms: ["read"], kind: "local", name }));
+const pollAs = (t: ReturnType<typeof setup>, name: string, channel = G1) => outcome(call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", channel), { reads: [], task: "看帖", name }));
+const oneWins = (rs: Outcome[]) => assert.deepEqual(rs.map((r) => `${r.status} ${r.error ?? ""}`).sort(), ["200 ", `409 ${AGENT_NAME_TAKEN}`]);
 
 function setup() {
   const t = chatCore([A, B]);
@@ -208,7 +215,7 @@ test("令牌名只在同一范围判重名: 我在别的群用过的名字不拦
   assert.equal((await t.issue(A, { kind: "cloud-user", name: "早报" })).status, 200, "A 群可以再用 B 群的名字");
   const proj = (name: string) => t.issue(A, { scope: { kind: "project", id: "j:a" }, kind: "local", name }).then((r) => r.status);
   assert.equal(await proj("项目助手"), 200);
-  assert.equal(await proj("项目助手"), 409, "同一项目范围里我的令牌同名");
+  assert.deepEqual(await grantAs(t, A, PROJECT_A, "项目助手"), { status: 409, error: ERR_CTX_NAME_TAKEN }, "同一项目范围里我的令牌同名, 回原错误");
 });
 
 test("单独展示的产品 (#589): 实例设置 connectFeatured 校验后随本群在读下发, 没设用协议默认", async () => {
@@ -228,12 +235,6 @@ function fakeStorage() {
   const kv = new Map<string, unknown>();
   return { get: async (k: string) => kv.get(k), put: async (k: string, v: unknown) => void kv.set(k, v), delete: async (k: string) => kv.delete(k) } as unknown as DurableObjectStorage;
 }
-
-const ROOM_G1 = { kind: "room", channel: G1 };
-const PROJECT_A = { kind: "project", id: "j:a" };
-const grantAs = (t: ReturnType<typeof setup>, uid: string, scope: object, name: string) => outcome(call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope, perms: ["read"], kind: "local", name }));
-const pollAs = (t: ReturnType<typeof setup>, name: string, channel = G1) => outcome(call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", channel), { reads: [], task: "看帖", name }));
-const oneWins = (rs: Outcome[]) => assert.deepEqual(rs.map((r) => `${r.status} ${r.error ?? ""}`).sort(), ["200 ", `409 ${AGENT_NAME_TAKEN}`]);
 
 test("并发同名只成一个 (#592): 定时巡群两个同名请求同时发出, 另一个 409 AGENT_NAME_TAKEN", async () => {
   const t = setup();

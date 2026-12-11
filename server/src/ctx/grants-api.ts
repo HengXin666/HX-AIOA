@@ -108,10 +108,10 @@ async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<num
 }
 
 const scopeKey = (s: CtxScope): string => (s.kind === "room" ? `r:${s.channel}` : s.id);
-/** 名字要避开谁: rooms 是令牌将要读的每个群里的所有 Agent (含别人接入的, #593), 回 AGENT_NAME_TAKEN; mine 是我在同一范围还没过期的令牌 (范围里还没有群时也拦)。 */
+/** 名字要避开谁: mine 是范围令牌在同一范围我还没过期的令牌, 先判, 回 ERR_CTX_NAME_TAKEN (群令牌已在 rooms 里); rooms 是令牌将要读的每个群里的所有 Agent (含别人接入的, #593), 回 AGENT_NAME_TAKEN。 */
 function namePeers(c: ReqCtx, uid: string, scope: CtxScope, now: number): { rooms: string[]; mine: string[] } {
-  const rooms = scope.kind === "room" ? roomNames(c.core, scope.channel, now) : scopeNames(c.core, uid, scope, now);
-  return { rooms, mine: c.core.ctx.store.grants(uid).filter((g) => g.expires > now && scopeKey(g.scope) === scopeKey(scope)).map((g) => g.name) };
+  if (scope.kind === "room") return { rooms: roomNames(c.core, scope.channel, now), mine: [] };
+  return { rooms: scopeNames(c.core, uid, scope, now), mine: c.core.ctx.store.grants(uid).filter((g) => g.expires > now && scopeKey(g.scope) === scopeKey(scope)).map((g) => g.name) };
 }
 
 async function issue(c: ReqCtx): Promise<Response> {
@@ -136,8 +136,8 @@ async function issue(c: ReqCtx): Promise<Response> {
   const now = Date.now();
   const { rooms, mine } = namePeers(c, uid, scope, now);
   const name = named ?? defaultAgentName(agentBaseName(kind, product), [...rooms, ...mine]);
-  if (agentNameTaken(name, rooms)) throw conflict(AGENT_NAME_TAKEN);
   if (agentNameTaken(name, mine)) throw conflict(ERR_CTX_NAME_TAKEN);
+  if (agentNameTaken(name, rooms)) throw conflict(AGENT_NAME_TAKEN);
   const req: GrantReq = { kind, name, scope, perms: b.perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
   const { grant, token } = c.core.ctx.store.add(uid, req, minted, now);
   return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);
