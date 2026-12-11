@@ -51,10 +51,10 @@ function Open({ r }: { r: ViewRow }) {
           ))}
         </KitRowGroup>
       )}
-      {(r.toggle || !!r.actions?.length) && (
+      {(r.toggle || (!r.pin && !!r.actions?.length)) && (
         <KitActions>
           {r.toggle && <Toggle r={r} />}
-          {r.actions?.map((a, i) => (
+          {!r.pin && r.actions?.map((a, i) => (
             <ActionButton key={`${a.call}-${i}`} a={a} size="xs" />
           ))}
         </KitActions>
@@ -63,7 +63,16 @@ function Open({ r }: { r: ViewRow }) {
   );
 }
 
-/** 一行 (KitRow): 收起只有名称, 次行 (note, 没有才 subtitle), 行的 facts, 右侧当前值与标签; 其余点开看。 */
+/** 行尾常显的动作 (pin, #612): 中性小按钮, 危险的先确认。 */
+const Pinned = ({ r }: { r: ViewRow }) => (
+  <KitActions>
+    {r.actions?.map((a, i) => (
+      <ActionButton key={`${a.call}-${i}`} a={a} size="xs" quiet />
+    ))}
+  </KitActions>
+);
+
+/** 一行 (KitRow): 收起只有名称, 次行 (note, 没有才 subtitle), 行的 facts, 右侧当前值与标签; 其余点开看; pin 的动作常显在行尾。 */
 export function ViewRowItem({ r }: { r: ViewRow }) {
   return (
     <KitRow
@@ -74,6 +83,7 @@ export function ViewRowItem({ r }: { r: ViewRow }) {
       tone={r.tone ?? "default"}
       badges={r.badges}
       dim={r.dim}
+      actions={r.pin ? <Pinned r={r} /> : undefined}
       open={rowOpenable(r) ? <Open r={r} /> : undefined}
     />
   );

@@ -8,6 +8,7 @@ private const val DAY_MS = 86_400_000L
 private const val HOUR_MS = 3_600_000L
 const val PV_AGO = "ago"
 const val PV_IN = "in"
+const val PV_SPAN = "span"
 const val PV_SWITCH = "switch"
 const val PV_SELECT = "select"
 const val PV_NUMBER = "number"
@@ -28,7 +29,24 @@ object PvFmt {
     fun time(t: PvTime, now: Long, local: (Long, String) -> String): String = when (t.fmt) {
         PV_AGO -> "${span(now - t.at)}前"
         PV_IN -> if (t.at <= now) "随时" else "${span(t.at - now)}后"
+        PV_SPAN -> span(now - t.at)
         else -> local(t.at, t.fmt)
+    }
+
+    /** 卡片状态词, 与协议 VIEW_CARD_STATE 同一张表 (#612); 认不出的按 空闲。 */
+    val CARD_STATE: Map<String, Pair<String, String>> = linkedMapOf(
+        "doing" to ("在做" to "success"),
+        "waiting" to ("等待" to "warning"),
+        "idle" to ("空闲" to "muted"),
+        "done" to ("已结束" to "primary"),
+    )
+
+    fun cardState(s: String): Pair<String, String> = CARD_STATE[s] ?: CARD_STATE.getValue("idle")
+
+    /** 确认文字拆成标题与说明, 同协议 confirmParts: 问句是标题, 其余是后果; 没有问句时标题是动作名。 */
+    fun confirmParts(confirm: String, label: String): Pair<String, String> {
+        val i = confirm.indexOf('?')
+        return if (i < 0) label to confirm else confirm.substring(0, i + 1).trim() to confirm.substring(i + 1).trim()
     }
 
     /** 树初始展开的节点: 写了 open 的按它, 没写的第一层展开, 更深的收起。 */

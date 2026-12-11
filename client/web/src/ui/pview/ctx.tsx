@@ -1,4 +1,4 @@
-import type { ViewAction, ViewTime } from "@hx-aioa/protocol";
+import { confirmParts, type ViewAction, type ViewTime } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { createContext, useContext, useEffect, useState } from "react";
 import { SECOND, timeText, type FormValues } from "../../core/pview-fmt";
@@ -25,8 +25,8 @@ export function TimeText({ t }: { t: ViewTime }) {
 
 const VARIANT = { danger: "destructive", primary: "default" } as const;
 
-/** 一个动作按钮: 写了 confirm 先弹确认; 执行中禁用。form 给了就把表单值一起带上。 */
-export function ActionButton({ a, form, size = "sm", disabled }: { a: ViewAction; form?: () => FormValues; size?: "xs" | "sm"; disabled?: boolean }) {
+/** 一个动作按钮: 写了 confirm 先弹确认 (问句是标题, 其余是后果); 执行中禁用。form 给了就把表单值一起带上; quiet 是常显在行尾的中性小按钮, 红色只在确认键上 (#612)。 */
+export function ActionButton({ a, form, size = "sm", disabled, quiet }: { a: ViewAction; form?: () => FormValues; size?: "xs" | "sm"; disabled?: boolean; quiet?: boolean }) {
   const act = useContext(ActCtx);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState(false);
@@ -38,15 +38,14 @@ export function ActionButton({ a, form, size = "sm", disabled }: { a: ViewAction
       setBusy(false);
     }
   };
-  const variant = VARIANT[a.tone as keyof typeof VARIANT] ?? "outline";
+  const variant = quiet ? "outline" : (VARIANT[a.tone as keyof typeof VARIANT] ?? "outline");
+  const ask2 = a.confirm ? confirmParts(a.confirm, a.label) : null;
   return (
     <>
       <Button size={size} variant={variant} disabled={busy || disabled} onClick={() => (a.confirm ? setAsk(true) : void run())}>
         {a.label}
       </Button>
-      {a.confirm && (
-        <KitConfirm open={ask} onOpenChange={setAsk} title={a.label} description={a.confirm} action={a.label} danger={a.tone === "danger"} onConfirm={run} />
-      )}
+      {ask2 && <KitConfirm open={ask} onOpenChange={setAsk} title={ask2.title} description={ask2.description} action={a.label} danger={a.tone === "danger"} onConfirm={run} />}
     </>
   );
 }

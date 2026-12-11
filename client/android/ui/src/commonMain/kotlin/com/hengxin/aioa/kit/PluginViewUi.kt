@@ -80,6 +80,12 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Banner -> KitNotice(n.text, kitTone(n.tone), title = n.title, action = n.action?.let { a -> { KitActions(listOf(pvButton(a, host)), small = true) } })
         is PvNode.Empty -> KitQuiet(n.text, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Muted)
         is PvNode.Tabs -> PvTabs(n)
+        is PvNode.Cards -> PvCards(n)
+        is PvNode.Group -> PvGroup(n)
+        is PvNode.Rail -> PvRail(n)
+        is PvNode.Chips -> KitChipList(n.items, title = n.title, path = n.path, peek = n.peek ?: KIT_PEEK)
+        is PvNode.Attention -> PvAttention(n)
+        is PvNode.Digest -> PvDigest(n)
     }
 }
 

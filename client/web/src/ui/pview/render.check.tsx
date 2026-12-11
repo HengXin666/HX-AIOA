@@ -1,5 +1,6 @@
 // 插件界面通用渲染自测 (服务端渲染成 HTML 再查文字): node --import tsx client/web/src/ui/pview/render.check.tsx (不进应用包)
 import type { PluginView } from "@hx-aioa/protocol";
+import AGENTS from "../../../../../protocol/fixtures/plugin-view/agents.json";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NowCtx } from "./ctx";
 import { Nodes } from "./nodes";
@@ -37,4 +38,25 @@ ok(!html.includes("京东 · 自营"), "链接在收起的详情里, 点开前�
 for (const s of ["↓ ¥100", "更新于", "删除"]) ok(!html.includes(s), `次要信息 ${s} 收在行详情里`);
 ok(html.includes("隐藏账号") && html.includes("a1 在用") && !html.includes("收起的说明"), "fold 的分区只露标题与 summary");
 ok(html.includes('href="https://example.com"') && html.includes('rel="noopener noreferrer"'), "外链新标签打开");
+
+// 1.3 (#612): Agent 节点, 样例与服务端单测, 安卓 PluginViewTest 同一份
+const strip = (h: string) => h.replace(/<[^>]+>/g, "");
+const fx = strip(renderToStaticMarkup(
+  <NowCtx.Provider value={AGENTS.now}>
+    <Nodes nodes={(AGENTS.view as PluginView).nodes} />
+  </NowCtx.Provider>,
+));
+for (const s of ["需要你看", "提交检查未过", "已 12 分 0 秒", "自上次查看以来", "次失败", "来自 2 个 Agent", "全部标为已看", "HX-AIOA", "2 个 Agent", "home 库", "oa_2/", "在做", "等待", "已结束", "新 2 检查点 · 3 改动", "第 4 步", "安卓模型/JSON/Kit 件/映射", "/8", "impl", "协议节点定稿", "已跑 30 秒", "pnpm run typecheck", "已解决", "上一步", "原始操作流", "计划已全部完成", "改了", "连接提示", "合并"]) ok(fx.includes(s), `Agent 节点渲染出 ${s}`);
+ok(!fx.includes("第 6 步") && fx.includes("/5"), "计划做完时不写第几步");
+ok(!fx.includes("client/web/src/ui/kit/agent.tsx"), "时间线与文件片收在 原始操作流 里, 点开前不渲染");
+ok((fx.match(/删除/g) ?? []).length === 2, "行尾常显的删除不点开也在, 确认框没打开前不渲染");
+type Fx = { nodes: { t: string; nodes?: { t: string; items?: { detail?: PluginView["nodes"] }[] }[] }[] };
+const detail = (AGENTS.view as unknown as Fx).nodes.find((x) => x.t === "group")!.nodes![0]!.items![0]!.detail!;
+const open = strip(renderToStaticMarkup(
+  <NowCtx.Provider value={AGENTS.now}>
+    <Nodes nodes={detail} />
+  </NowCtx.Provider>,
+));
+for (const s of ["执行", "pnpm run typecheck", "运行中", "新", "还有 4 条", "改过的文件", "plugin-view.ts", "client/web/src/ui/kit/", "+4"]) ok(open.includes(s), `原始操作流里有 ${s}`);
+ok(!open.includes("docs/design/ui-spec/patterns/README.md"), "时间线默认只露前 peek 条");
 console.log(`render.check: ${n} 项通过`);
