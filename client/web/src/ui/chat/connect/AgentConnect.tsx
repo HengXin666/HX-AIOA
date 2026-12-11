@@ -170,7 +170,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       {featured ? (
         <KitChips label={PRODUCT_PICK} wrap options={tagsOf(family, featured)} value={product} onChange={(p) => p && setPicked((m) => ({ ...m, [family]: p }))} />
       ) : (
-        <Spin size="sm" className="self-start" data-connect-featured="loading" />
+        <div className="flex h-8 items-center" data-connect-featured="loading">
+          <Spin size="md" variant="ring" />
+        </div>
       )}
     </div>
   );
