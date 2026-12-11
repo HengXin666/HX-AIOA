@@ -139,7 +139,8 @@
 - 排法与安卓一致, 只给关键信息: 列表行是 `KitRow` (名称, 次行 = `note`, 没有 note 才 `subtitle`, 行的 `facts` 用 `KitFacts`, 右侧当前值与标签), 走势, 变化, 时刻, 来源, 详情, 报价链接, 开关与操作都在点开后 (`rowOpenable`); 树用 `KitTree`, 组头也是一行 (汇总在次行); `section` 是 `KitSection` (顶层是 `KitBlock`), `fold: true` 时是 `KitFold`, 默认收起只露标题与 `summary`; 数字格用 `KitStats`。
 - hxoa 管理不在 Web 里手写 (#216): 服务端 `server/src/hxoa/view.ts` 给界面, 挂 `app.page` (`#/plugins/_page/hengxin666.hxoa.page`)。云 Agent 的 "本机工作区" (`ui/cloudagent/HxoaLink.tsx`, 关联 / 新建 home 库 `ui/cloudagent/HxoaHome.tsx`) 是云 Agent 组件的一部分, 仍直接调 hxoa 接口: 工作区排成一列, 项目与 home 库分开 (hxoa 2.10.0+ 单独登记), 行上直接标 home 关系; 截图自检 `/?camock`。
 - CF 额度按时段 (#215, `src/ui/resources/CfTimeline.tsx`): 存量类 (存储) 是折叠段顶上的数字格, 不画图; 图表网格最多两列, 落单的最后一张占满一行。截图自检开 `/?cfmock` (`src/ui/resources/cf-harness.tsx`, 假数据)。
-- 截图自检: `pnpm -C client/web dev --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
+- 1.3 的 Agent 节点 (#612): `cards` `group` `rail` `chips` `attention` `digest` 画成 `ui/kit/agent.tsx` 的 `KitAgentCard` `KitGroup` `KitRail` `KitChipList` `KitAttention` `KitDigest`, 映射在 `pview/ViewAgent.tsx`; 状态词只读协议 `VIEW_CARD_STATE`; 行的 `pin` 把操作常显在行尾 (`ActionButton quiet`, 中性小按钮, 确认框按 `confirmParts` 拆标题与说明)。样例 `protocol/fixtures/plugin-view/agents.json` 与服务端单测, 安卓 `PluginViewAgentTest` 同一份。
+- 截图自检: `pnpm -C client/web dev --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); `&agents` 看 1.3 的 Agent 节点 (#612, 样例时刻平移到现在); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
 
 ## 提交
 

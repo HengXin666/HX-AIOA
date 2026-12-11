@@ -66,6 +66,36 @@ test("活动校验: 合契约的原样通过, 列表按上限截断, 缺字段�
   assert.match(parseHxoaActivity(activity([agent({ files: [1] })])) as string, /files/);
 });
 
+test("活动校验 (hxoad 2.14.5): 留下 ckpts, fails, attention, last_err 与 recent.id; 老 hxoad 不给也能解析", () => {
+  const failed = { kind: "exec_failed", at: iso(T0 - 10_000), text: "npm test" };
+  const a = parsed(
+    activity([
+      agent({
+        ckpts: 3,
+        fails: 2,
+        attention: [failed, { kind: "future_kind", at: iso(T0), text: "新版的原因" }, { kind: "stalled", at: iso(T0 - MIN), text: "界面" }],
+        last_err: { kind: "gate_failed", at: iso(T0 - 2 * MIN), text: "lint, test" },
+        recent: [{ id: 41, at: iso(T0 - 10_000), op: "exec", target: "npm test", dur: 1200, ok: false }],
+      }),
+    ]),
+  ).agents[0]!;
+  assert.equal(a.ckpts, 3);
+  assert.equal(a.fails, 2);
+  assert.deepEqual(a.attention, [failed, { kind: "stalled", at: iso(T0 - MIN), text: "界面" }], "认不出的 kind 丢掉, 不让整份作废");
+  assert.deepEqual(a.last_err, { kind: "gate_failed", at: iso(T0 - 2 * MIN), text: "lint, test" });
+  assert.equal(a.recent[0]!.id, 41);
+  const old = parsed(activity([agent()])).agents[0]!;
+  assert.deepEqual([old.ckpts, old.fails, old.attention, old.last_err, old.recent[0]!.id], [0, 0, [], undefined, undefined]);
+  assert.deepEqual(parsed(activity([agent({ attention: null, last_err: { kind: "future_kind", at: iso(T0), text: "x" } })])).agents[0]!.attention, []);
+  assert.equal(parsed(activity([agent({ last_err: { kind: "future_kind", at: iso(T0), text: "x" } })])).agents[0]!.last_err, undefined);
+  assert.match(parseHxoaActivity(activity([agent({ ckpts: -1 })])) as string, /agents\[0\]\.ckpts/);
+  assert.match(parseHxoaActivity(activity([agent({ fails: "2" })])) as string, /agents\[0\]\.fails/);
+  assert.match(parseHxoaActivity(activity([agent({ attention: "x" })])) as string, /agents\[0\]\.attention/);
+  assert.match(parseHxoaActivity(activity([agent({ attention: [{ kind: "denied", at: "昨天", text: "a.go" }] })])) as string, /attention\[0\]/);
+  assert.match(parseHxoaActivity(activity([agent({ last_err: { kind: "denied", text: "a.go" } })])) as string, /last_err/);
+  assert.match(parseHxoaActivity(activity([agent({ recent: [{ id: "a", at: iso(T0), op: "read", target: "x" }] })])) as string, /recent\[0\]/);
+});
+
 test("触发规则: 新计划, 验证与交付检查点, 命令跨过 10 分钟; 窗口外与其他阶段不提醒", () => {
   assert.equal(ckptKind("verify"), "verify");
   assert.equal(ckptKind("端到端验证"), "verify");
