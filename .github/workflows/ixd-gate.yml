@@ -1,8 +1,8 @@
 name: ixd-gate
 
 # 交互门禁 (#502) 与切面棘轮 (#578): 结论写成提交状态 ixd-gate (main 的必需检查); issue 或 PR 上补了评论会重跑
-# 一律跑 base 分支的脚本与这份 workflow: PR 事件用 pull_request_target (workflow 取 base), 检出也指定 base,
-# 所以 PR 改了 tools/ixd-gate.mjs, tools/check-aop.mjs, 棘轮或本文件, 都改不了这次核对; PR 的代码只当文件读, 不执行
+# 检出一律是 base, PR 的源码只当文件读, 不执行; pull_request_target 的 workflow 也取 base, PR 改脚本, 棘轮或本文件都改不了它
+# pull_request_review 跑的是 PR 分支上的本文件: 改了本文件或新增 workflow 的 PR 能自己写出 ixd-gate 状态, 这类 PR 由评审看
 on:
   pull_request_target:
     types: [opened, edited, synchronize, reopened, ready_for_review]
@@ -37,6 +37,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
