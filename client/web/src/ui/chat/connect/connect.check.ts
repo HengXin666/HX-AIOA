@@ -44,8 +44,11 @@ const mine = { local: ["gemini"], cloud: ["manus", "hark"] } as const;
 ok(same(productTags("cloud", mine).map((t) => t.value), ["manus", "hark", "other"]) && same(productTags("local", mine).map((t) => t.value), ["gemini", "other"]), "tag 照实例设置的清单");
 ok(shownBrand("cloud-user", "manus", mine) === "manus" && shownBrand("cloud-user", "grok", mine) === null, "头像照实例设置的清单");
 // #590: 消息与群资料的头像同一条; 查不到令牌 (已结束) 或旧令牌没产品时按名字认
-ok(botBrand("hark", "cloud-user") === "hark" && botBrand("claude", "local") === "claude" && botBrand("gemini", "local") === false && botBrand("hark", undefined) === false && botBrand(undefined, "local") === true, "有产品按单独展示清单, 画不出是通用图标, 没产品按名字");
+const def = FEATURED_PRODUCTS;
+ok(botBrand("hark", "cloud-user", def) === "hark" && botBrand("claude", "local", def) === "claude" && botBrand("gemini", "local", def) === false && botBrand("hark", undefined, def) === false && botBrand(undefined, "local", def) === true, "有产品按单独展示清单, 画不出是通用图标, 没产品按名字");
 ok(botBrand("manus", "cloud-user", mine) === "manus", "消息头像也照实例设置的清单");
+// #603: 还没读到清单时不先按协议默认画品牌, 有产品的画通用图标 (FACE_GLYPH), 没产品的仍按名字
+ok(botBrand("hark", "cloud-user", null) === false && botBrand(undefined, "local", null) === true, "清单没读到时不画默认清单的品牌");
 ok(tokenKindOf(undefined, "manus") === "cloud-user" && tokenKindOf(undefined, "kiro") === "local", "没单独展示的产品仍按清单分云与本地");
 ok(productBrand("chatgpt") === "codex" && productBrand("muse") === "meta" && productBrand("dsh") === "deepseek" && productBrand("other") === null, "不同名的品牌标");
 const a: Cred = { slot: "local:codex", ref: "ctx_a", line: "x", copied: true };

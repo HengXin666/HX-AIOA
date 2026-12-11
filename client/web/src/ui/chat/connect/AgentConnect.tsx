@@ -167,7 +167,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const pick = (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground">{PRODUCT_PICK}</p>
-      <KitChips label={PRODUCT_PICK} wrap options={tagsOf(family, featured)} value={product} onChange={(p) => p && setPicked((m) => ({ ...m, [family]: p }))} />
+      {featured ? (
+        <KitChips label={PRODUCT_PICK} wrap options={tagsOf(family, featured)} value={product} onChange={(p) => p && setPicked((m) => ({ ...m, [family]: p }))} />
+      ) : (
+        <div className="flex h-8 items-center" data-connect-featured="loading">
+          <Spin size="md" variant="ring" />
+        </div>
+      )}
     </div>
   );
 

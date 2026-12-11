@@ -90,7 +90,7 @@ class AgentConnectTest {
 
     @Test
     fun 单独展示的产品照服务端下发_协议默认都认得_其余归其他_分类不变() {
-        // App 不存清单 (#589): 服务端没设 connectFeatured 时下发协议 FEATURED_PRODUCTS, 这里核对默认里的每个 id App 都认得
+        // 服务端没设 connectFeatured 时下发协议 FEATURED_PRODUCTS (#589), 回应缺字段时 App 用同一份 DEFAULT (#603); 这里核对默认里的每个 id App 都认得
         val def = protocolFeatured()
         assertEquals(def.cloud.size, def.of(AgentFamily.CLOUD).size, "协议默认的云产品 App 有不认得的")
         assertEquals(def.local.size, def.of(AgentFamily.LOCAL).size, "协议默认的本地产品 App 有不认得的")
@@ -107,6 +107,21 @@ class AgentConnectTest {
         assertEquals(CloudProduct.OTHER, AgentFamily.CLOUD.shown("grok", mine))
         assertEquals(AgentKind.CLOUD_USER, AgentKinds.tokenKindOf(null, "manus"), "没单独展示的产品仍按清单分云与本地")
         assertEquals(AgentKind.LOCAL, AgentKinds.tokenKindOf(null, "kiro"))
+    }
+
+    @Test
+    fun 其他按wire认_不靠枚举顺序() {
+        // #603: 以后在 OTHER 后面加产品, 弹窗仍以 其他 结尾, 认不出的仍显示为 其他
+        val all = Shuffled.entries
+        assertEquals(listOf(Shuffled.CLAUDE, Shuffled.LATE, Shuffled.OTHER), all.picks(listOf("claude", "late", "other")))
+        assertEquals(Shuffled.OTHER, all.shown("nope", listOf("claude")))
+        assertEquals(Shuffled.OTHER, all.shown("late", listOf("claude")))
+        assertEquals(Shuffled.LATE, all.shown("late", listOf("late")))
+    }
+
+    @Test
+    fun 缺字段时的默认清单照协议() {
+        assertEquals(protocolFeatured(), AgentFeatured.DEFAULT)
     }
 
     @Test
@@ -147,6 +162,12 @@ class AgentConnectTest {
         assertEquals(listOf(AgentConnect.TTL_FOLLOW), ttl.initial)
         assertTrue(ttl.choices.drop(1).all { (v, l) -> l == "$v 天" })
     }
+}
+
+private enum class Shuffled(override val wire: String, override val title: String) : AgentProduct {
+    CLAUDE("claude", "Claude Code"),
+    OTHER("other", "其他"),
+    LATE("late", "排在其他后面的产品"),
 }
 
 /** 协议的默认单独展示清单 (FEATURED_PRODUCTS), 服务端没设 connectFeatured 时下发它; 截图与单测拿它当服务端回的数据。 */

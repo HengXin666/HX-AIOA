@@ -29,8 +29,8 @@ const BRAND_OF: Partial<Record<AgentProduct, BrandId>> = { dsh: "deepseek", chat
 export const productBrand = (p: AgentProduct): BrandId | null => BRAND_OF[p] ?? (p in BRANDS ? (p as BrandId) : null);
 /** 已接入的 Agent 头像上的品牌: 不单独展示的产品按 其他 显示通用图标 (#589); 种类认不出也是通用图标。 */
 export const shownBrand = (kind: AgentKind | undefined, p: AgentProduct, featured?: AgentFeatured): BrandId | null => (kind ? productBrand(shownProduct(AGENT_KINDS[kind].family, p, featured)) : null);
-/** 外接令牌 Agent 头像的 brand (#590, 消息与群资料同一条, 同安卓 botBrand): 在读列表里有产品按 shownBrand, 画不出品牌是通用图标 (false); 查不到令牌 (已结束) 或没点产品的旧令牌按名字认 (true)。 */
-export const botBrand = (product: AgentProduct | undefined, kind: AgentKind | undefined, featured?: AgentFeatured): BrandId | boolean => (product ? (shownBrand(kind, product, featured) ?? false) : true);
+/** 外接令牌 Agent 头像的 brand (#590, 消息与群资料同一条, 同安卓 botBrand): 在读列表里有产品按 shownBrand, 画不出品牌或还没读到单独展示清单 (#603) 是通用图标 (false); 查不到令牌 (已结束) 或没点产品的旧令牌按名字认 (true)。 */
+export const botBrand = (product: AgentProduct | undefined, kind: AgentKind | undefined, featured: AgentFeatured | null): BrandId | boolean => (product ? (featured && shownBrand(kind, product, featured)) ?? false : true);
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与服务端 agent_joined 帧对上; 没复制过的关窗或换格时收回
 export type Cred = { slot: Slot; ref: string; line: string; copied: boolean };

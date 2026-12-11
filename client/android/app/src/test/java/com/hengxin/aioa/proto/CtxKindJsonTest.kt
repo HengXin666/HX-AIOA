@@ -28,4 +28,11 @@ class CtxKindJsonTest {
         assertEquals(listOf(AgentKind.CLOUD_USER, AgentKind.LOCAL, null), bots.map { it.kind })
         assertEquals("Agent", AgentKinds.botTag(bots[2].kind, null), "没种类也没产品显示 Agent, 不冒充本地 (#586)")
     }
+
+    @Test
+    fun 在读回应缺featured时按协议默认() {
+        // #603: 新版 App 连旧服务端时不能只剩 其他
+        assertEquals(AgentFeatured.DEFAULT, CtxJson.featured(JSONObject("""{"bots":[]}""")))
+        assertEquals(AgentFeatured(listOf("gemini"), emptyList()), CtxJson.featured(JSONObject("""{"bots":[],"featured":{"local":["gemini"],"cloud":[]}}""")))
+    }
 }
