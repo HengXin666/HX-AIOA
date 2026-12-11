@@ -116,7 +116,7 @@ const esc = (s) => s.replace(/[.$]/g, (c) => `\\${c}`);
 /**
  * 按词法去注释: keepStrings 为假时字符串也去掉 (模板里 `${...}` 的代码保留, 那里的调用照数);
  * 为真时字符串原样留着, 只去注释, 字符串里的 "/*" 不会被当成注释吃掉后面的代码。
- * 去字符串时下标里的标识符 `x["a"]` 写成 `x.a`, 与点号一样数。
+ * 去字符串时可选链 `x?.a` 与下标里的标识符 `x["a"]` 都写成 `x.a`, 与点号一样数。
  */
 export function stripNoise(src, keepStrings = false) {
   let out = "";
@@ -150,9 +150,14 @@ export function stripNoise(src, keepStrings = false) {
         const key = src.slice(from + 1, i - 1);
         const close = !keepStrings && /^[\w$]+$/.test(key) && /\[\s*$/.test(out) ? src.slice(i).match(/^\s*\]/) : null;
         if (close) {
-          out = `${out.replace(/\s*\[\s*$/, ".")}${key}`;
+          out = `${out.replace(/\s*\.?\s*\[\s*$/, ".")}${key}`;
           i += close[0].length;
         } else out = keepStrings ? out.slice(0, at) + src.slice(from, i) : `${out.slice(0, at)}""${out.slice(at)}`;
+        continue;
+      }
+      if (!keepStrings && c === "?" && d === "." && !/\d/.test(src[i + 2] ?? "")) {
+        out += ".";
+        i += 2;
         continue;
       }
       if (inExpr && c === "{") depth++;

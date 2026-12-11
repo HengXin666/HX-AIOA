@@ -43,6 +43,7 @@ export function selfTest({ DIRECT, compare, listed, rewrite, scan }) {
     ["命名空间下标照数", uses('import * as P from "@hx-aioa/protocol";\nP["notifyOf"](m); P[\'notifyOf\'](n); P[`notifyOf`](k);').notifyOf["server/src/z.ts"] === 3],
     ["动态导入赋给的变量当命名空间", uses('const p = await import("@hx-aioa/protocol");\np.notifyOf(m); p["notifyOf"](n);').notifyOf["server/src/z.ts"] === 2],
     ["从动态导入的命名空间解构照数", uses('let p = await import("@hx-aioa/protocol");\nconst { notifyOf: d } = p;\nd(m);').notifyOf["server/src/z.ts"] === 1],
+    ["命名空间可选链照数", uses('import * as P from "@hx-aioa/protocol";\nP?.notifyOf(m); P?.["notifyOf"](n); const x = a ?.5 : 1;').notifyOf["server/src/z.ts"] === 2],
     ["没导入的对象下标与字符串里的下标不算", !("server/src/z.ts" in uses('import * as P from "@hx-aioa/protocol";\no["notifyOf"](m); const s = \'P["notifyOf"]\'; P[k](m);').notifyOf)],
     ["解构别的对象不算", !("server/src/z.ts" in uses("const { fires } = cfg;\nfires(a);").fires)],
     ["对象属性同名不算", uses('import { fires } from "./ctx/service";\nfires(a); o.fires = 1;').fires["server/src/z.ts"] === 1],
