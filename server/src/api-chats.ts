@@ -5,6 +5,7 @@ import {
   agentNameError,
   agentNameKey,
   defaultAgentName,
+  KEY_PREFIX,
   MAX_AGENT_READS,
   MAX_AVATAR_BYTES,
   MAX_CHAT_AGENTS,
@@ -44,6 +45,7 @@ import {
   type Scope,
 } from "@hx-aioa/protocol";
 import { dropAgentAlias } from "./agent-name";
+import { mintSecret, type Minted } from "./auth";
 import type { SetupPlugin } from "./agent-prompt";
 import { setupFor } from "./agent-prompt";
 import { guideFor, withGuidePending } from "./agent-sync";
@@ -178,21 +180,26 @@ export function saveAgents(core: Core, channel: string, agents: ChatAgent[]): Ch
 }
 
 // 新 key: 写本群 (来源默认 channel 就是本群), 读 reads 里的群
-async function issueKey(core: Core, channel: string, a: Pick<ChatAgent, "name" | "sourceId" | "reads">) {
+function issueKey(core: Core, channel: string, a: Pick<ChatAgent, "name" | "sourceId" | "reads">, minted: Minted) {
   const reads = a.reads.filter((r) => r !== channel);
   const scopes = reads.length || a.reads.includes(channel) ? [...AGENT_SCOPES, READ_SCOPE] : [...AGENT_SCOPES];
-  return core.registry.createKey({ name: a.name, scopes, channels: [channel, ...reads], sourceId: a.sourceId });
+  return core.registry.addKey({ name: a.name, scopes, channels: [channel, ...reads], sourceId: a.sourceId }, minted);
 }
 
 function titleOf(core: Core, channel: string): string {
   return core.chats.chat(channel)?.title || channel;
 }
 
-// 新建接入: 来源 + key + 群资料里的一项; 插件安装也走这里
-export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string, product?: CloudProduct): Promise<{ agent: ChatAgent; key: string }> {
+// 插件安装的新建接入
+export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string): Promise<{ agent: ChatAgent; key: string }> {
+  return placeAgent(core, channel, await mintSecret(KEY_PREFIX), name, reads, plugin);
+}
+
+// 新建接入: 来源 + key + 群资料里的一项; 同步落库, 调用方判完重名直接调 (#592)
+function placeAgent(core: Core, channel: string, minted: Minted, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string, product?: CloudProduct): { agent: ChatAgent; key: string } {
   const src = core.registry.createSource({ name, type: "agent", channel });
   const draft = { name, sourceId: src.id, reads };
-  const { info, key } = await issueKey(core, channel, draft);
+  const { info, key } = issueKey(core, channel, draft, minted);
   src.keyId = info.id;
   core.registry.saveSource(src);
   const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}), ...(task ? { task } : {}), ...(product ? { product } : {}) };
@@ -214,23 +221,26 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   if (closed) return fail(400, `${closed}接入 Agent`);
   const p = parseAgent(await readJson(c.req), false);
   if (typeof p === "string") return fail(400, p);
+  const minted = await mintSecret(KEY_PREFIX);
+  // 从这里到落库不能有 await, 否则同名请求并发时都能通过 (#592)
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
   // 接入弹窗预填名称 (#586); 与群里所有 Agent (含别人接入的令牌) 重名回 AGENT_NAME_TAKEN, 没给就用产品名并避开重名
   const room = roomNames(c.core, channel);
   const bad = p.name === undefined ? "" : agentNameError(p.name, room);
   if (bad) return bad === AGENT_NAME_TAKEN ? fail(409, bad, CODE_CONFLICT) : fail(400, bad);
   const name = p.name ?? defaultAgentName(agentBaseName("cloud-poll", p.product), room);
-  const { agent, key } = await createAgent(c.core, channel, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
+  const { agent, key } = placeAgent(c.core, channel, minted, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
   return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
 }
 
 // 重新接入: 作废旧 key, 发新 key, 来源与历史消息不变
 async function rotateAgent(c: ReqCtx): Promise<Response> {
+  const minted = await mintSecret(KEY_PREFIX);
   const channel = param(c, 0);
   const meta = c.core.chats.chat(channel);
   const old = agentOf(meta, param(c, 1));
   c.core.registry.deleteKey(old.keyId);
-  const { info, key } = await issueKey(c.core, channel, old);
+  const { info, key } = issueKey(c.core, channel, old, minted);
   const src = c.core.registry.source(old.sourceId);
   if (src) c.core.registry.saveSource({ ...src, keyId: info.id });
   const { brief: _b, ...rest } = old;

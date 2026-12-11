@@ -69,7 +69,7 @@ function setup() {
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [], toUser: (_u: string, _o: string, f: unknown) => void frames.push(f) },
     registry: {
       createSource: (s: object) => ({ ...s, id: `s${++n}` }),
-      createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }),
+      addKey: () => ({ info: { id: `k${++n}` }, key: `secret${n}` }),
       saveSource() {},
       deleteKey() {},
       source: () => null,

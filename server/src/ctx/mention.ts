@@ -17,6 +17,7 @@ import {
   type CtxGrant,
   type CtxMention,
   type CtxMentionMode,
+  type CtxScope,
   type Envelope,
   type SourceRef,
 } from "@hx-aioa/protocol";
@@ -27,7 +28,7 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
-import { ctxSees } from "./access";
+import { ctxRooms, ctxSees } from "./access";
 import { ERR_CTX_MENTION } from "./constants";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
@@ -64,10 +65,18 @@ function readerOf(c: ReqCtx, channel: string): string {
   return uid;
 }
 
-const roomGrants = (core: Core, channel: string, now: number) => core.ctx.store.live(now).filter((g) => core.users.get(g.uid) && ctxSees(core, g, channel));
-/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名 (不带颁发者前缀) 与本群定时巡群的 Agent; 接入与改名时据此判重名, 默认名据此避开 (#586)。exceptKey: 改名时去掉它自己。 */
-export const roomNames = (core: Core, channel: string, now = Date.now(), exceptKey?: string): string[] =>
-  roomAgentNames({ bots: roomGrants(core, channel, now).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents?.filter((a) => a.keyId !== exceptKey) });
+const liveGrants = (core: Core, now: number) => core.ctx.store.live(now).filter((g) => core.users.get(g.uid));
+const seeing = (core: Core, live: CtxGrant[], channel: string) => live.filter((g) => ctxSees(core, g, channel));
+const roomGrants = (core: Core, channel: string, now: number) => seeing(core, liveGrants(core, now), channel);
+const namesIn = (core: Core, live: CtxGrant[], channel: string, exceptKey?: string): string[] =>
+  roomAgentNames({ bots: seeing(core, live, channel).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents?.filter((a) => a.keyId !== exceptKey) });
+/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名 (不带颁发者前缀, 含覆盖本群的范围令牌) 与本群定时巡群的 Agent; 接入与改名时据此判重名, 默认名据此避开 (#586)。exceptKey: 改名时去掉它自己。 */
+export const roomNames = (core: Core, channel: string, now = Date.now(), exceptKey?: string): string[] => namesIn(core, liveGrants(core, now), channel, exceptKey);
+/** 范围令牌将要读的每个群里的 Agent 名字 (#593); 在读的令牌只取一次, 只取名字。 */
+export function scopeNames(core: Core, uid: string, scope: CtxScope, now = Date.now()): string[] {
+  const live = liveGrants(core, now);
+  return ctxRooms(core, { uid, scope }).flatMap((ch) => namesIn(core, live, ch));
+}
 
 async function chatBots(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");

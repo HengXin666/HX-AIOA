@@ -6,6 +6,7 @@ import { Config } from "../src/config";
 import { CHAT_ROUTES, saveAgents } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core } from "../src/core";
+import { ERR_CTX_NAME_TAKEN } from "../src/ctx/constants";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CTX_MENTION_ROUTES } from "../src/ctx/mention";
 import { handleCtx } from "../src/ctx/route";
@@ -21,6 +22,25 @@ const G1 = "1001";
 const A = "u_a";
 const B = "u_b";
 const proj: Project = { id: "j:a", workspace: WS, name: "产品组", access: "workspace", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 };
+
+function fakeRegistry() {
+  let n = 0;
+  const key = () => ({ info: { id: `k${++n}` }, key: `secret${n}` });
+  return { createSource: (s: object) => ({ ...s, id: `s${++n}` }), addKey: key, saveSource() {}, deleteKey() {}, source: () => null, key: () => null };
+}
+
+type Outcome = { status: number; error?: string };
+const outcome = (p: Promise<{ status: number; body: unknown }>): Promise<Outcome> =>
+  p.then(
+    (r) => ({ status: r.status, error: (r.body as { error?: string }).error }),
+    (e: { status: number; message: string }) => ({ status: e.status, error: e.message }),
+  );
+
+const ROOM_G1 = { kind: "room", channel: G1 };
+const PROJECT_A = { kind: "project", id: "j:a" };
+const grantAs = (t: ReturnType<typeof setup>, uid: string, scope: object, name: string) => outcome(call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope, perms: ["read"], kind: "local", name }));
+const pollAs = (t: ReturnType<typeof setup>, name: string, channel = G1) => outcome(call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", channel), { reads: [], task: "看帖", name }));
+const oneWins = (rs: Outcome[]) => assert.deepEqual(rs.map((r) => `${r.status} ${r.error ?? ""}`).sort(), ["200 ", `409 ${AGENT_NAME_TAKEN}`]);
 
 function setup() {
   const t = chatCore([A, B]);
@@ -103,7 +123,6 @@ test("开库时按数据改正种类: #534 补成本地的 Hark 令牌变成用�
 
 function pollCore() {
   const chats = new ChatStore(memSql());
-  let n = 0;
   const core = {
     chats,
     prompts: DEFAULT_BOOK,
@@ -111,7 +130,7 @@ function pollCore() {
     users: { ownerId: () => "owner" },
     pipeline: { fromInput: async () => undefined },
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [], toUser() {} },
-    registry: { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }), saveSource() {}, deleteKey() {}, source: () => null, key: () => null },
+    registry: fakeRegistry(),
     ctx: { store: { live: () => [] } },
   } as unknown as Core;
   const create = (body: unknown) => call(core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", "c_demo"), body);
@@ -128,8 +147,7 @@ test("定时巡群: 名称校验同一套, 默认名按产品避开本群重名"
 
 test("同群重名 (#586): 定时巡群与外接令牌都按群里所有 Agent (含别人的) 判, 去首尾空白不分大小写, 回 AGENT_NAME_TAKEN", async () => {
   const t = setup();
-  let n = 0;
-  Object.assign(t.core, { registry: { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }), saveSource() {}, deleteKey() {}, source: () => null, key: () => null } });
+  Object.assign(t.core, { registry: fakeRegistry() });
   const poll = (body: object) => call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", G1), { reads: [], task: "看帖", ...body });
   const taken = async (uid: string, body: object) => call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope: { kind: "room", channel: G1 }, perms: ["read"], kind: "cloud-user", ...body }).then(
     (r) => ({ status: r.status, error: (r.body as { error?: string }).error }),
@@ -149,8 +167,7 @@ test("同群重名 (#586): 定时巡群与外接令牌都按群里所有 Agent (
 
 test("改名也按同群重名拦 (#586): 不能改成群里别的 Agent 的名字, 自己原来的名字不算", async () => {
   const t = setup();
-  let n = 0;
-  Object.assign(t.core, { registry: { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }), saveSource() {}, deleteKey() {}, source: () => null, key: () => null } });
+  Object.assign(t.core, { registry: fakeRegistry() });
   const poll = async (name: string) => (await call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", G1), { reads: [], task: "看帖", name })).body.agent as ChatAgent;
   const rename = (a: ChatAgent, name: string) => call(t.core, CHAT_ROUTES, ownerWho, "PATCH", PATH_CHAT_AGENT.replace("{channel}", G1).replace("{keyId}", a.keyId), { name }).then(
     (r) => ({ status: r.status, error: (r.body as { error?: string }).error, name: (r.body as { agent?: ChatAgent }).agent?.name }),
@@ -168,8 +185,7 @@ test("改名也按同群重名拦 (#586): 不能改成群里别的 Agent 的名�
 
 test("旧数据同名 / 超长时只改可读群, 200 (#586): 名字没变不校验长度与重名", async () => {
   const t = setup();
-  let n = 0;
-  Object.assign(t.core, { registry: { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }), saveSource() {}, deleteKey() {}, source: () => null, key: () => null } });
+  Object.assign(t.core, { registry: fakeRegistry() });
   const poll = async (name: string) => (await call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", G1), { reads: [], task: "看帖", name })).body.agent as ChatAgent;
   const patch = (a: ChatAgent, body: object) => call(t.core, CHAT_ROUTES, ownerWho, "PATCH", PATH_CHAT_AGENT.replace("{channel}", G1).replace("{keyId}", a.keyId), body).then(
     (r) => ({ status: r.status, reads: (r.body as { agent?: ChatAgent }).agent?.reads }),
@@ -199,7 +215,7 @@ test("令牌名只在同一范围判重名: 我在别的群用过的名字不拦
   assert.equal((await t.issue(A, { kind: "cloud-user", name: "早报" })).status, 200, "A 群可以再用 B 群的名字");
   const proj = (name: string) => t.issue(A, { scope: { kind: "project", id: "j:a" }, kind: "local", name }).then((r) => r.status);
   assert.equal(await proj("项目助手"), 200);
-  assert.equal(await proj("项目助手"), 409, "同一项目范围里我的令牌同名");
+  assert.deepEqual(await grantAs(t, A, PROJECT_A, "项目助手"), { status: 409, error: ERR_CTX_NAME_TAKEN }, "同一项目范围里我的令牌同名, 回原错误");
 });
 
 test("单独展示的产品 (#589): 实例设置 connectFeatured 校验后随本群在读下发, 没设用协议默认", async () => {
@@ -219,3 +235,40 @@ function fakeStorage() {
   const kv = new Map<string, unknown>();
   return { get: async (k: string) => kv.get(k), put: async (k: string, v: unknown) => void kv.set(k, v), delete: async (k: string) => kv.delete(k) } as unknown as DurableObjectStorage;
 }
+
+test("并发同名只成一个 (#592): 定时巡群两个同名请求同时发出, 另一个 409 AGENT_NAME_TAKEN", async () => {
+  const t = setup();
+  Object.assign(t.core, { registry: fakeRegistry() });
+  oneWins(await Promise.all([pollAs(t, "早报"), pollAs(t, " 早报 ")]));
+  assert.equal(t.core.chats.chat(G1)?.agents?.length, 1);
+});
+
+test("并发同名只成一个 (#592): 两把同名外接令牌同时颁发, 另一个 409 AGENT_NAME_TAKEN", async () => {
+  const t = setup();
+  oneWins(await Promise.all([grantAs(t, A, ROOM_G1, "Hark"), grantAs(t, B, ROOM_G1, "hark")]));
+  assert.equal(t.ctx.store.live().length, 1);
+});
+
+test("范围令牌与群里的 Agent 互拦重名 (#593): 项目令牌在读的群里, 群令牌与定时巡群同名 409, 反之亦然", async () => {
+  const t = setup();
+  Object.assign(t.core, { registry: fakeRegistry() });
+  assert.equal((await grantAs(t, A, PROJECT_A, "Hark")).status, 200);
+  assert.deepEqual(await grantAs(t, B, ROOM_G1, " hark"), { status: 409, error: AGENT_NAME_TAKEN }, "项目令牌在读本群, 群令牌同名");
+  assert.deepEqual(await pollAs(t, "HARK"), { status: 409, error: AGENT_NAME_TAKEN }, "项目令牌在读本群, 定时巡群同名");
+  assert.equal((await grantAs(t, B, ROOM_G1, "Codex")).status, 200);
+  assert.deepEqual(await grantAs(t, A, PROJECT_A, "codex"), { status: 409, error: AGENT_NAME_TAKEN }, "范围内的群已有别人的同名群令牌");
+  assert.equal((await pollAs(t, "早报")).status, 200);
+  assert.deepEqual(await grantAs(t, A, PROJECT_A, "早报 "), { status: 409, error: AGENT_NAME_TAKEN }, "范围内的群已有同名定时巡群");
+});
+
+test("不覆盖本群的范围令牌同名不拦 (#593)", async () => {
+  const t = setup();
+  const G3 = "1003";
+  t.projects.ensureProject({ ...proj, id: "j:b", name: "别组" });
+  t.projects.place(G3, "j:b", 0);
+  const room3 = { kind: "room", channel: G3 };
+  assert.equal((await grantAs(t, B, room3, "Hark")).status, 200);
+  assert.equal((await grantAs(t, A, PROJECT_A, "Hark")).status, 200, "群 3 不在项目 a 里");
+  assert.equal((await grantAs(t, A, PROJECT_A, "Codex")).status, 200);
+  assert.equal((await grantAs(t, B, room3, "Codex")).status, 200, "项目 a 的令牌不读群 3");
+});
