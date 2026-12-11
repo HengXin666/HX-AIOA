@@ -114,9 +114,11 @@ data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
     }
 }
 
-/** 兜底的 其他。 */
-fun List<AgentProduct>.other(): AgentProduct = last()
-fun List<AgentProduct>.featured(wires: List<String>): List<AgentProduct> = wires.distinct().mapNotNull { w -> dropLast(1).firstOrNull { it.wire == w } }
+/** 兜底的 其他按 wire 认 (同协议 OTHER_PRODUCT), 不靠它排在枚举最后 (#603)。 */
+const val OTHER_PRODUCT = "other"
+fun List<AgentProduct>.other(): AgentProduct = first { it.wire == OTHER_PRODUCT }
+fun List<AgentProduct>.featured(wires: List<String>): List<AgentProduct> =
+    wires.distinct().filter { it != OTHER_PRODUCT }.mapNotNull { w -> firstOrNull { it.wire == w } }
 
 /** 弹窗里这一边的 tag (同协议 pickProducts): 单独展示的产品, 最后是兜底的 其他。 */
 fun List<AgentProduct>.picks(wires: List<String>): List<AgentProduct> = featured(wires) + other()

@@ -33,8 +33,8 @@ class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
   private bots = new Map<string, CtxChatBot[]>();
-  // 实例设置 connectFeatured (#589), 随本群在读下发; 还没读到时用协议默认
-  private shown: AgentFeatured = FEATURED_PRODUCTS;
+  // 实例设置 connectFeatured (#589), 随本群在读下发; null = 还没读到, 不先按协议默认画 (#603, 同安卓)
+  private shown: AgentFeatured | null = null;
   private loading = new Set<string>();
   private started = false;
 
@@ -92,7 +92,7 @@ class CtxStore {
     return have;
   }
 
-  featured(): AgentFeatured {
+  featured(): AgentFeatured | null {
     return this.shown;
   }
 
@@ -114,7 +114,8 @@ class CtxStore {
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
       this.bots.set(channel, r?.bots ?? []);
-      if (r?.featured) this.shown = r.featured;
+      // 旧服务端不带 featured 时按协议默认, 同安卓 CtxJson.featured
+      this.shown = r?.featured ?? FEATURED_PRODUCTS;
     } catch {
       this.bots.set(channel, []);
     } finally {
@@ -140,6 +141,7 @@ class CtxStore {
     });
     authChanged.on(() => {
       this.bots.clear();
+      this.shown = null;
       this.snap = { grants: null, filters: null, version: this.snap.version + 1 };
       this.changed.emit();
     });
@@ -171,8 +173,8 @@ export function useCtxFilters(): CtxFilter[] | null {
   return filters;
 }
 
-/** 接入弹窗与 Agent 头像单独展示的产品 (实例设置, 随本群在读一起读)。 */
-export function useFeatured(channel: string): AgentFeatured {
+/** 接入弹窗与 Agent 头像单独展示的产品 (实例设置, 随本群在读一起读); null = 还没读到。 */
+export function useFeatured(channel: string): AgentFeatured | null {
   useCtxSnap();
   ctx.chatBots(channel);
   return ctx.featured();

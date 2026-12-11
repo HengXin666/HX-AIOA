@@ -43,7 +43,7 @@ function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
 }
 
 /** 群里的 Agent 里外接令牌的一行 (#266 #534 #586 #591): 头像按产品画品牌, 次行写种类与谁接入, 同产品多个靠名字分; 我接入的行尾常显 "结束" (同安卓)。 */
-export function CtxBotRow({ channel, bot: b, featured }: { channel: string; bot: CtxChatBot; featured: AgentFeatured }) {
+export function CtxBotRow({ channel, bot: b, featured }: { channel: string; bot: CtxChatBot; featured: AgentFeatured | null }) {
   const me = useUser();
   return (
     <KitRow

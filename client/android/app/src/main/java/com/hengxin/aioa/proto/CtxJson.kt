@@ -94,8 +94,9 @@ object CtxJson {
         CtxChatBot(id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o), o.str("label") ?: name, o.str(K_PRODUCT))
     }
 
-    /** 单独展示的产品 (实例设置 connectFeatured, 随本群在读下发); 缺这个字段时两边都空, 弹窗只剩 其他。 */
-    fun featured(body: JSONObject?): AgentFeatured = body?.optJSONObject("featured").let { o -> AgentFeatured(strings(o?.optJSONArray("local")), strings(o?.optJSONArray("cloud"))) }
+    /** 单独展示的产品 (实例设置 connectFeatured, 随本群在读下发); 缺这个字段 (旧服务端) 时按协议默认 (#603)。 */
+    fun featured(body: JSONObject?): AgentFeatured =
+        body?.optJSONObject("featured")?.let { o -> AgentFeatured(strings(o.optJSONArray("local")), strings(o.optJSONArray("cloud"))) } ?: AgentFeatured.DEFAULT
 
     fun match(o: JSONObject?): CtxMatch = CtxMatch(
         from = o?.optJSONArray("from")?.let(::strings),

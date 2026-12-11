@@ -90,7 +90,7 @@ class AgentConnectTest {
 
     @Test
     fun 单独展示的产品照服务端下发_协议默认都认得_其余归其他_分类不变() {
-        // App 不存清单 (#589): 服务端没设 connectFeatured 时下发协议 FEATURED_PRODUCTS, 这里核对默认里的每个 id App 都认得
+        // 服务端没设 connectFeatured 时下发协议 FEATURED_PRODUCTS (#589), 回应缺字段时 App 用同一份 DEFAULT (#603); 这里核对默认里的每个 id App 都认得
         val def = protocolFeatured()
         assertEquals(def.cloud.size, def.of(AgentFamily.CLOUD).size, "协议默认的云产品 App 有不认得的")
         assertEquals(def.local.size, def.of(AgentFamily.LOCAL).size, "协议默认的本地产品 App 有不认得的")
