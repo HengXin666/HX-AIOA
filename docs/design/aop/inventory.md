@@ -66,9 +66,9 @@
 
 | 在途工作 | 缺什么 | 补法 |
 | --- | --- | --- |
-| PR #587 (引用 #586 #589) | #586 #589 的功能阐述都缺 `### 切点`; 按 #580 的 `check-aop` 核它的合并树还有: `AGENT_KINDS` / `TOKEN_AGENT_KINDS` 新直调 (`Mentions.tsx` `connect-model.ts` `agent-connect.ts` `ctx/store.ts`), 定义文件 `agent-kinds.ts` 内 `AGENT_KINDS` `isTokenKind` 多用, `connect-model.ts` 内 `productBrand` 多用, 新行为文件 `protocol/src/v1/agent-connect.ts` 与安卓 `proto/AgentConnect.kt` | 补 `### 切点` (`agent.kinds`, 产品清单归 H24 的列表型切点); 合并顺序先 #587 后 #580, #580 跟上 main 后棘轮把它们算进基线, 不用 `raise`; 若顺序反了, 就要在棘轮登记并由主人发 `## 切面放行` |
+| PR #587 (引用 #586 #589), 2026-12-11 已 squash 合入 main (`f1718d8b`) | #586 #589 已关, 功能阐述仍缺 `### 切点`; 它带来的 `AGENT_KINDS` / `TOKEN_AGENT_KINDS` 新直调 (`Mentions.tsx` `connect-model.ts` `agent-connect.ts` `ctx/store.ts`), 定义文件 `agent-kinds.ts` 内 `AGENT_KINDS` `isTokenKind` 多用, `connect-model.ts` 内 `productBrand` 多用, 新行为文件 `protocol/src/v1/agent-connect.ts` 与安卓 `proto/AgentConnect.kt` | 已按先 #587 后 #580 的顺序处理: #580 跟上 main 后用 `check-aop --write` 把这些直调计入 `tools/aop-ratchet.json` 的 `calls` 基线, 两个新文件按 base 已有计入 `files`, 没用 `raise` 或 `registered`, 不需要 `## 切面放行`; 以后只许减少。迁到 `agent.kinds` 切点 (产品清单归 H24 的列表型切点) 时, 下一个碰这块的 PR 在其 issue 补 `### 切点` |
 | #416 Web 与安卓对齐 | 功能阐述缺 `### 切点` | 下一个引用它的 PR 之前补; 对齐的行为落在 `ui.<界面>.<部位>` 与 H22 两端各算的逻辑 (随帧下发或 `run: "both"`) 上 |
 | #535 通用控件复用与统一入口 | 功能阐述缺 `### 切点` | 控件包在 UI 切点里 (`ui.<界面>.<部位>`, 如 `ui.chat.composer`, 设计第 5.1 节), 写出涉及的部位 |
 | #536 交互路径两步可达 | 功能阐述缺 `### 切点` | 入口与操作写 `ui.msg.actions` 这类列表型切点 |
 
-其余开着的 issue 没有功能阐述, 引用它们的 PR 本来就要先写全六段; 开着的 PR 只有 #587 与 #580。
+其余开着的 issue 没有功能阐述, 引用它们的 PR 本来就要先写全六段; 开着的 PR 只有 #580 (#587 已合入)。

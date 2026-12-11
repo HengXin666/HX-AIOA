@@ -2,16 +2,20 @@
   "说明": "处处可切面的棘轮 (#578): calls 是默认实现在定义文件以外被直接引用的次数, 只减不增; files 是已有的行为文件; 新增行为文件写进 registered, 值是切点 id 或 \"写死: 理由\", 由评审放行。规则见 tools/check-aop.mjs 与 docs/design/aop.md 第 7 节",
   "calls": {
     "AGENT_KINDS": {
-      "client/web/src/ui/chat/agent-kinds.ts": 1,
+      "client/web/src/ui/chat/Mentions.tsx": 1,
       "client/web/src/ui/chat/connect/AgentConnect.tsx": 1,
-      "protocol/src/v1/agent-kinds.ts": 4,
+      "client/web/src/ui/chat/connect/connect-model.ts": 1,
+      "protocol/src/v1/agent-connect.ts": 2,
+      "protocol/src/v1/agent-kinds.ts": 5,
       "server/src/agent-setup-page.ts": 1,
       "server/src/ctx/grants-api.ts": 1
     },
     "TOKEN_AGENT_KINDS": {
-      "protocol/src/v1/agent-kinds.ts": 1
+      "protocol/src/v1/agent-kinds.ts": 1,
+      "server/src/ctx/store.ts": 2
     },
     "isTokenKind": {
+      "protocol/src/v1/agent-kinds.ts": 3,
       "server/src/ctx/grants-api.ts": 1
     },
     "agentSetupLine": {
@@ -233,7 +237,8 @@
       "client/web/src/ui/kit/avatar.tsx": 2
     },
     "productBrand": {
-      "client/web/src/ui/chat/connect/AgentConnect.tsx": 1
+      "client/web/src/ui/chat/connect/AgentConnect.tsx": 1,
+      "client/web/src/ui/chat/connect/connect-model.ts": 1
     },
     "固定路由": {
       "server/src/adapters/index.ts": 1,
@@ -282,7 +287,7 @@
     "client/android/app/src/main/java/com/hengxin/aioa/net": "Api.kt ApiCache.kt ApiError.kt CountingBody.kt Net.kt NodeChoice.kt NodeOptimizer.kt NodePicker.kt ProxyController.kt ProxyCore.kt ProxyDemand.kt RangeInput.kt Subscription.kt TransferService.kt",
     "client/android/app/src/main/java/com/hengxin/aioa/proto": "Ctx.kt CtxFilter.kt CtxJson.kt Frames.kt NotifyText.kt PlainText.kt V1Decode.kt V1Models.kt",
     "client/android/app/src/main/java/com/hengxin/aioa/update": "AutoUpdate.kt BsPatch.kt InstallPermission.kt InstallReceiver.kt Installer.kt ReleaseCheck.kt ReleaseNotes.kt UpdatePolicy.kt UpdatePrefs.kt Updater.kt",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentKinds.kt ClientPrompts.kt CtxInstance.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt SendAck.kt ServerUrl.kt Unread.kt",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentConnect.kt AgentKinds.kt ClientPrompts.kt CtxInstance.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt SendAck.kt ServerUrl.kt Unread.kt",
     "client/web/src/agentgui": "attach.ts brands.ts changes-refresh.ts changes.ts ckpt.ts conn.ts connparse.ts conns.ts constants.ts dev-mock-approve.ts dev-mock-diff.ts dev-mock-issue.ts dev-mock-orch.ts dev-mock-pr.ts dev-mock-search.ts dev-mock-shell.ts dev-mock-timeline.ts dev-mock-usage.ts dev-mock-workflow-edit.ts dev-mock-workflow.ts diag.ts elicit.ts find.ts hooks.ts hub.ts issue-mention.ts issue.ts keybindings.ts keys.ts limits.ts model-current.ts model-picks.ts notify.ts options.ts opts.ts orch-hooks.ts orch.ts pairs.ts perm-text.ts pr.ts prefs.ts preview.ts queue-diff.ts queue.ts reduce-diff.ts reduce.ts resume.ts scripts.ts search.ts send-key.ts session.ts snooze.ts softbreaks.ts subthread.ts switch-mode.ts term-link.ts term-meta.ts timeline-const.ts toAgent.ts tree-model.ts tree.ts turn.ts types.ts usage-total.ts workflow-edit.ts workflow.ts",
     "client/web/src/app": "hooks.ts router.ts",
     "client/web/src/charts": "palette.ts source.ts timechart.ts",
@@ -312,7 +317,7 @@
     "client/web/src/ui/term": "hooks.ts",
     "client/web/src/ui/todo": "model.ts tree.ts",
     "protocol/src": "index.ts",
-    "protocol/src/v1": "agent-access.ts agent-gui.ts agent-kinds.ts agent-lifecycle.ts agent-plan.ts agent-skill.ts agent-tree.ts api.ts cf-usage.ts chat-ext.ts chat.ts client-caps.ts compat.ts constants.ts ctx-filter.ts ctx-msg.ts ctx-render.ts ctx.ts drive.ts event.ts feed-tags.ts feed.ts files.ts frames.ts gh.ts github.ts home-tabs.ts lane.ts live.ts mail-clean.ts mail-extract.ts mail-otp.ts mail-rules.ts mail.ts manifest-check.ts metric-fields.ts nav.ts paths.ts plugin-api.ts plugin-check.ts plugin-clients.ts plugin-cloud-agent-account.ts plugin-cloud-agent-media.ts plugin-cloud-agent.ts plugin-hxoa-activity.ts plugin-hxoa.ts plugin-kit.ts plugin-l2a.ts plugin-market.ts plugin-metro.ts plugin-page-dedupe.ts plugin-share.ts plugin-show.ts plugin-tenancy.ts plugin-todo.ts plugin-trust.ts plugin-v2.ts plugin-view-lint.ts plugin-view.ts plugin.ts presence.ts probe-update.ts projects.ts prompt-defs.ts prompts.ts room.ts rule.ts semver.ts sense.ts source.ts space-layout.ts space.ts task.ts term-docker.ts term-fs.ts term.ts theme.ts translate.ts trigger.ts ui-kit.ts ui-slots.ts webpush.ts",
+    "protocol/src/v1": "agent-access.ts agent-connect.ts agent-gui.ts agent-kinds.ts agent-lifecycle.ts agent-plan.ts agent-skill.ts agent-tree.ts api.ts cf-usage.ts chat-ext.ts chat.ts client-caps.ts compat.ts constants.ts ctx-filter.ts ctx-msg.ts ctx-render.ts ctx.ts drive.ts event.ts feed-tags.ts feed.ts files.ts frames.ts gh.ts github.ts home-tabs.ts lane.ts live.ts mail-clean.ts mail-extract.ts mail-otp.ts mail-rules.ts mail.ts manifest-check.ts metric-fields.ts nav.ts paths.ts plugin-api.ts plugin-check.ts plugin-clients.ts plugin-cloud-agent-account.ts plugin-cloud-agent-media.ts plugin-cloud-agent.ts plugin-hxoa-activity.ts plugin-hxoa.ts plugin-kit.ts plugin-l2a.ts plugin-market.ts plugin-metro.ts plugin-page-dedupe.ts plugin-share.ts plugin-show.ts plugin-tenancy.ts plugin-todo.ts plugin-trust.ts plugin-v2.ts plugin-view-lint.ts plugin-view.ts plugin.ts presence.ts probe-update.ts projects.ts prompt-defs.ts prompts.ts room.ts rule.ts semver.ts sense.ts source.ts space-layout.ts space.ts task.ts term-docker.ts term-fs.ts term.ts theme.ts translate.ts trigger.ts ui-kit.ts ui-slots.ts webpush.ts",
     "server/src/accounts": "api.ts constants.ts crypto.ts directory.ts legacy-avatar.ts routes-admin.ts routes-public.ts rules.ts service.ts throttle.ts trusted.ts",
     "server/src/adapters": "github.ts index.ts metrics.ts monitors.ts types.ts",
     "server/src": "agent-checkin.ts agent-cursor.ts agent-gui-store.ts agent-gui.ts agent-guide-legacy.ts agent-joined.ts agent-name.ts agent-prompt.ts agent-setup-page.ts agent-source.ts agent-sync.ts agent-want.ts agents.ts api-agent-gui.ts api-agent-memory.ts api-agent-next.ts api-agent-plan.ts api-agent.ts api-bundle.ts api-cf-storage.ts api-cf-timeline.ts api-cf-zones.ts api-cf.ts api-chat-delete.ts api-chat-meta.ts api-chats.ts api-config.ts api-events.ts api-feed-tags.ts api-integrations.ts api-members.ts api-presence.ts api-probes.ts api-relay.ts api-rooms.ts api-senders.ts api-spaces.ts api.ts auth.ts bots.ts cf-budget.ts cf-cache.ts cf-owners.ts cf-timeline.ts chat-ids-migrate.ts chat-ids.ts chat-read.ts chat-send.ts chat-store.ts chat-sync.ts chat.ts cid.ts compat.ts config.ts constants.ts core.ts cron.ts env.ts feed-guard.ts group.ts hooks.ts http.ts hub.ts index.ts join-page.ts legacy.ts mail-cleanup.ts member.ts metrics.ts notify.ts online.ts pipeline.ts presence.ts probe-auto.ts probe-frames.ts profile.ts recall.ts registry.ts room-access.ts rooms.ts senders.ts sockets.ts space-data.ts spaces.ts sql-meter.ts store.ts system-notice.ts taskstore.ts term-audit.ts terminal.ts timer-jobs.ts timers.ts",
