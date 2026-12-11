@@ -1,16 +1,28 @@
 import { HXOA_PLUGIN } from "@hx-aioa/protocol";
 import type { Core } from "../src/core";
-import type { GrantPoint } from "../src/ctx/grant-points";
+import type { GrantAdvices, GrantPoint } from "../src/ctx/grant-points";
 import { GRANT_ASPECTS } from "../src/hxoa/grant-link";
 import type { HxoaHub } from "../src/hxoa/plugin";
+import { SESSION_ASPECTS } from "../src/hxoa/session";
 
-/** 单测里的插件宿主: 只挂 hxoa 一个插件, 切面绑上这个 hub 与 core (同 PluginHost.aspects)。 */
-export function hxoaHost(hub: HxoaHub, core: () => Core, on = () => true) {
+type Plug = { id: string; svc: unknown; aspects: GrantAdvices<any> };
+
+/** 单测里的插件宿主: 挂给定的几个插件, 按 id 排, 切面绑上各自的服务与 core (同 PluginHost.aspects)。 */
+export function aspectHost(core: () => Core, plugs: Plug[], on = () => true) {
+  const sorted = [...plugs].sort((a, b) => (a.id < b.id ? -1 : 1));
   return {
-    get: () => hub,
-    aspects: (point: GrantPoint) => {
-      const a = GRANT_ASPECTS[point] as ((...x: unknown[]) => Promise<unknown>) | undefined;
-      return a && on() ? [{ plugin: HXOA_PLUGIN, run: (input: unknown, next: unknown) => a(hub, { point, input }, next, { core } as never) }] : [];
-    },
+    get: (id: string) => plugs.find((p) => p.id === id)?.svc,
+    aspects: (point: GrantPoint) =>
+      on()
+        ? sorted.flatMap((p) => {
+            const a = p.aspects[point] as ((...x: unknown[]) => Promise<unknown>) | undefined;
+            return a ? [{ plugin: p.id, run: (input: unknown, next: unknown) => a(p.svc, { point, input }, next, { core } as never) }] : [];
+          })
+        : [],
   };
 }
+
+export const HXOA_ASPECTS: GrantAdvices<HxoaHub> = { ...GRANT_ASPECTS, ...SESSION_ASPECTS };
+
+/** 只挂 hxoa 一个插件。 */
+export const hxoaHost = (hub: HxoaHub, core: () => Core, on = () => true) => aspectHost(core, [{ id: HXOA_PLUGIN, svc: hub, aspects: HXOA_ASPECTS }], on);

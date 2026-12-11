@@ -346,6 +346,7 @@
     "server/src/hxoa/grant-link.ts": "agent.grant.issue",
     "server/src/hxoa/mapping-status.ts": "workspace.status.read",
     "server/src/hxoa/mapping.ts": "workspace.mapping.resolve",
-    "server/src/cloud-agent/session-send.ts": "agent.session.send"
+    "server/src/cloud-agent/session-send.ts": "agent.session.send",
+    "server/src/hxoa/session.ts": "agent.session.dispatch"
   }
 }

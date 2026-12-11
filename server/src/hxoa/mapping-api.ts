@@ -1,8 +1,11 @@
 import {
+  AGENT_INIT_VERSION,
   HXOA_KIND_ADMIN,
   HXOA_PLUGIN,
   PATH_CHAT_WORKSPACE,
   PATH_CHAT_WORKSPACE_AGENT,
+  PATH_CHAT_WORKSPACE_AGENT_RESET,
+  PATH_CHAT_WORKSPACE_AGENT_SESSION,
   PATH_MAPPING,
   canManageProject,
   isHxoaId,
@@ -16,16 +19,17 @@ import {
   type MappingScope,
   type WorkspaceRevoke,
 } from "@hx-aioa/protocol";
+import { baseOf } from "../api-chats";
 import { randomId } from "../auth";
-import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, PUT } from "../constants";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, POST, PUT } from "../constants";
 import type { Core, Handler, ReqCtx } from "../core";
 import { ROOM, route } from "../core";
 import { domainOf, issuerSees, issuerSeesScope } from "../ctx/access";
-import { revokeGrant } from "../ctx/grant-points";
+import { resetAgentSession, revokeGrant } from "../ctx/grant-points";
 import { ApiFail, json, readJson } from "../http";
 import type { PluginRoute } from "../plugins/sdk/types";
 import { personOf } from "../plugins/who";
-import { readStatus } from "./mapping-status";
+import { readStatus, sessionRead } from "./mapping-status";
 import type { HxoaHub } from "./plugin";
 import { HxoaDown } from "./service";
 
@@ -36,11 +40,13 @@ const ERR_NO_WS = "这台 hxoa 上没有这个工作区";
 const ERR_NO_WORKERS = "工作区要开 workers 模式 (每个 Agent 一个工作树与分支) 才能映射";
 const ERR_NO_MAPPING = "这个群没有工作区映射";
 const ERR_BAD_TOK = "令牌 id 不对";
+const ERR_NOT_MAPPED = "这个 Agent 不是经映射接入的, 没有会话";
 const NOT_FOUND = 404;
 const MAPPING_ID_PREFIX = "map_";
 const VIEW = "mapping.view";
 const SET = "mapping.set";
 const REVOKE = "workspace.agent.revoke";
+const SESSION = "workspace.agent.session";
 
 const forbidden = () => new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
 const bad = (t: string) => new ApiFail(400, CODE_BAD_REQUEST, t);
@@ -49,7 +55,7 @@ const hubOf = (c: ReqCtx) => c.core.l2a.get(HXOA_PLUGIN) as HxoaHub;
 const arg = (c: ReqCtx, i: number) => decodeURIComponent(c.params[i] ?? "");
 
 /** 切点 perm.check 在映射上的动作 (设计第 4 节); 运行时落地前所有判断只经 mappingAllowed 一处。 */
-export type MappingAsk = { act: typeof VIEW | typeof SET; scope: MappingScope } | { act: typeof REVOKE; owner: string; issuer?: string };
+export type MappingAsk = { act: typeof VIEW | typeof SET; scope: MappingScope } | { act: typeof REVOKE | typeof SESSION; owner: string; issuer?: string };
 
 function managesProject(core: Core, uid: string, project: string | undefined): boolean {
   const p = project ? core.projects.project(project) : null;
@@ -68,7 +74,7 @@ function managesScope(core: Core, uid: string, s: MappingScope): boolean {
   }
 }
 
-/** perm.check 的 core: 实现。看 = 颁发外接令牌同一套 "看得到这个范围"; 吊销 = 映射主人或这条授权的颁发人。 */
+/** perm.check 的 core: 实现。看 = 颁发外接令牌同一套 "看得到这个范围"; 吊销, 重置会话与派活 = 映射主人或这条授权的颁发人。 */
 export function mappingAllowed(core: Core, uid: string, ask: MappingAsk): boolean {
   switch (ask.act) {
     case VIEW:
@@ -76,6 +82,7 @@ export function mappingAllowed(core: Core, uid: string, ask: MappingAsk): boolea
     case SET:
       return managesScope(core, uid, ask.scope);
     case REVOKE:
+    case SESSION:
       return uid === ask.owner || (!!ask.issuer && uid === ask.issuer);
   }
 }
@@ -184,6 +191,33 @@ async function revoke(c: ReqCtx, uid: string): Promise<Response> {
   return json({ ok: true, pending } satisfies WorkspaceRevoke);
 }
 
+/** 群工作区里经映射接入的某个 Agent 与它的外接令牌; 看得到这个群才行。 */
+function mappedAgent(c: ReqCtx, uid: string) {
+  const channel = arg(c, 0);
+  const tok = arg(c, 1);
+  if (!isHxoaId(tok)) throw bad(ERR_BAD_TOK);
+  must(c.core, uid, { act: VIEW, scope: roomScope(channel) });
+  const hub = hubOf(c);
+  const hit = hub.mappings.resolve(placeOf(c.core, roomScope(channel)));
+  if (!hit) throw missing(ERR_NO_MAPPING);
+  const link = hub.mappings.linkOf(hit.mapping.conn, tok);
+  const grant = link ? c.core.ctx.store.grant(link.grant) : null;
+  if (!grant) throw missing(ERR_NOT_MAPPED);
+  return { hub, owner: hit.mapping.owner, grant };
+}
+
+function session(c: ReqCtx, uid: string): Response {
+  const a = mappedAgent(c, uid);
+  return json(sessionRead(a.hub.mappings, a.grant, AGENT_INIT_VERSION));
+}
+
+/** 重置会话 (切点 agent.session.reset): 新开一轮并重发初始化提示, 旧对话保留。 */
+async function resetOne(c: ReqCtx, uid: string): Promise<Response> {
+  const a = mappedAgent(c, uid);
+  must(c.core, uid, { act: SESSION, owner: a.owner, issuer: a.grant.uid });
+  return json(await resetAgentSession(c.core, { grant: a.grant, by: uid, base: baseOf(c.url) }));
+}
+
 /** 删连接令牌; hxoad 离线返回 true 并记进待删, 等它在线补删。 */
 async function dropToken(hub: HxoaHub, m: Mapping, tok: string): Promise<boolean> {
   try {
@@ -205,4 +239,6 @@ export const MAPPING_ROUTES: PluginRoute[] = [
   { ...route(DELETE, PATH_MAPPING, ROOM, person(clear)), gate: "none" },
   { ...route(GET, PATH_CHAT_WORKSPACE, ROOM, person(workspace)), gate: "none" },
   { ...route(DELETE, PATH_CHAT_WORKSPACE_AGENT, ROOM, person(revoke)), gate: "none" },
+  { ...route(GET, PATH_CHAT_WORKSPACE_AGENT_SESSION, ROOM, person(session)), gate: "none" },
+  { ...route(POST, PATH_CHAT_WORKSPACE_AGENT_RESET, ROOM, person(resetOne)), gate: "none" },
 ];

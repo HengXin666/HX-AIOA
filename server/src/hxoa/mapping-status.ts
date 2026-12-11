@@ -1,4 +1,4 @@
-import type { HxoaActivity, HxoaAgentActivity, HxoaToken, MappedAgent, MappedAgentState, Mapping, MappingStatus } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, sessionState, sessionViaOf, type AgentSession, type AgentSessionRead, type CtxGrant, type HxoaActivity, type HxoaAgentActivity, type HxoaToken, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import type { MappingStore } from "./mapping";
 import type { HxoaService } from "./service";
@@ -17,8 +17,19 @@ export function agentState(a: HxoaAgentActivity | undefined): MappedAgentState {
 
 const latest = (lanes: HxoaAgentActivity[]) => lanes.reduce<HxoaAgentActivity | undefined>((a, b) => (!a || Date.parse(b.last) > Date.parse(a.last) ? b : a), undefined);
 
-/** 一个连接令牌一行: 有子 Agent 时取最近有动静的那条活动。 */
-function agentRow(t: HxoaToken, lanes: HxoaAgentActivity[], grant: string | undefined): MappedAgent {
+const PENDING = { initVersion: 0 };
+
+/** 读一个 Agent 的会话 (P12): 最新一轮的状态, 第几轮, 全部轮次 (新的在前, 旧的一律保留)。 */
+export function sessionRead(store: MappingStore, grant: CtxGrant, version: number): AgentSessionRead {
+  const history = store.sessions(grant.id);
+  const cur = history[0] ?? null;
+  return { via: cur?.via ?? sessionViaOf(grant.product), state: sessionState(cur ?? PENDING, version), gen: cur?.gen ?? 0, initVersion: cur?.initVersion ?? 0, version, ended: !!cur?.endedAt, current: cur, history };
+}
+
+const sessionCols = (s: AgentSession | null): Pick<MappedAgent, "session" | "gen"> => (s ? { session: sessionState(s, AGENT_INIT_VERSION), gen: s.gen } : { session: sessionState(PENDING, AGENT_INIT_VERSION) });
+
+/** 一个连接令牌一行: 有子 Agent 时取最近有动静的那条活动; 经映射接入的带会话状态。 */
+function agentRow(t: HxoaToken, lanes: HxoaAgentActivity[], grant: string | undefined, store: MappingStore): MappedAgent {
   const a = latest(lanes);
   const last = a ? Date.parse(a.last) : NaN;
   return {
@@ -31,6 +42,7 @@ function agentRow(t: HxoaToken, lanes: HxoaAgentActivity[], grant: string | unde
     ...(t.worker?.branch ? { branch: t.worker.branch } : {}),
     ...(Number.isFinite(last) ? { last } : {}),
     online: t.online,
+    ...(grant ? sessionCols(store.session(grant)) : {}),
   };
 }
 
@@ -60,7 +72,7 @@ export async function readStatus(svc: HxoaService, store: MappingStore, m: Mappi
   if (revoked.length) await retryRevokes(svc, store, m.conn, revoked);
   const lanes = (act?.agents ?? []).filter((a) => a.ws === m.ws);
   const grants = new Map(store.links(m.conn).map((l) => [l.tok, l.grant]));
-  const agents = ws.tokens.filter((t) => !revoked.includes(t.id)).map((t) => agentRow(t, lanes.filter((a) => a.tok === t.id), grants.get(t.id)));
+  const agents = ws.tokens.filter((t) => !revoked.includes(t.id)).map((t) => agentRow(t, lanes.filter((a) => a.tok === t.id), grants.get(t.id), store));
   return { online: true, checkedAt: now, agents };
 }
 

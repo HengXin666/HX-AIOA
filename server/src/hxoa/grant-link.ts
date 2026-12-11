@@ -56,6 +56,7 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     if (!link) return out;
     const pending = await dropLinked(hub, link);
     hub.mappings.unlink(link.grant);
+    hub.mappings.endSession(link.grant, Date.now());
     return pending ? { ...out, pending } : out;
   },
   // 密钥用外接令牌明文解; 解不开 (令牌对不上) 就不给这一段

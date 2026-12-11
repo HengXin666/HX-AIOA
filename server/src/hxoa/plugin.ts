@@ -8,6 +8,7 @@ import { MappingStore } from "./mapping";
 import { MAPPING_ROUTES } from "./mapping-api";
 import { StatusCache } from "./mapping-status";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
+import { SESSION_ASPECTS, Serial } from "./session";
 import { HXOA_MOUNT, HXOA_VIEW, renderHxoa } from "./view";
 import { actHxoa } from "./view-act";
 import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, watchedConns } from "./watch";
@@ -19,6 +20,8 @@ export class HxoaHub {
   // 工作区映射 (#612): 记录归建映射的账号, 状态按映射缓存 5 秒
   readonly mappings: MappingStore;
   readonly status = new StatusCache();
+  // 云 Agent 会话 (#612 P12): 同一把令牌的派活与重置排队
+  readonly serial = new Serial();
 
   constructor(
     private readonly env: Env,
@@ -65,8 +68,8 @@ export const hxoaPlugin = defineServerPlugin({
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
   routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES],
-  // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收
-  aspects: GRANT_ASPECTS,
+  // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置
+  aspects: { ...GRANT_ASPECTS, ...SESSION_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   boot: (hub) => void hub.arm(),
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },

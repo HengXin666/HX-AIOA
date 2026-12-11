@@ -1,4 +1,4 @@
-import { domainTarget, mappingScopeKey, parseMapping, resolveMapping, type AgentLink, type Mapping, type MappingHit, type MappingPlace, type MappingScope } from "@hx-aioa/protocol";
+import { domainTarget, mappingScopeKey, parseMapping, resolveMapping, type AgentLink, type AgentSession, type Mapping, type MappingHit, type MappingPlace, type MappingScope } from "@hx-aioa/protocol";
 
 type Body = { body: string };
 type LinkRow = { grant: string; conn: string; tok: string };
@@ -7,7 +7,8 @@ export type HxoaLogin = { base: string; sealed: string };
 
 /**
  * 工作区映射的存储 (#612 P4, 设计 docs/design/workspace-mapping.md 第 2 到 5 节), 和 hxoa 接入同一个库:
- * 一个范围一条映射, 记录归建映射的账号 (u); AgentLink 与 hxoa 登录由 P7 颁发时写; hxoad 离线时没删成的连接令牌记在 unrevoked 等补删。
+ * 一个范围一条映射, 记录归建映射的账号 (u); AgentLink 与 hxoa 登录由 P7 颁发时写; hxoad 离线时没删成的连接令牌记在 unrevoked 等补删;
+ * 云 Agent 会话 (P12) 每轮一行, 主键 (外接令牌, gen), 重置只插新行, 旧行不改不删, 记录归颁发人。
  */
 export class MappingStore {
   constructor(private readonly sql: SqlStorage) {
@@ -16,6 +17,7 @@ export class MappingStore {
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_link_tok ON hxoa_link (conn, tok)");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_login (grant TEXT PRIMARY KEY, base TEXT NOT NULL, sealed TEXT NOT NULL, u TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_unrevoked (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID");
+    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_session (grant TEXT NOT NULL, gen INTEGER NOT NULL, body TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, gen)) WITHOUT ROWID");
   }
 
   /** 这一层自己的映射; 库里的坏行当没有。 */
@@ -87,10 +89,31 @@ export class MappingStore {
     this.sql.exec("DELETE FROM hxoa_unrevoked WHERE conn = ? AND tok = ?", conn, tok);
   }
 
+  /** 这把令牌最新一轮会话 (派活只认它); 没派过活返回 null。 */
+  session(grant: string): AgentSession | null {
+    return this.sessions(grant, 1)[0] ?? null;
+  }
+
+  /** 全部轮次, 新的在前。 */
+  sessions(grant: string, limit = -1): AgentSession[] {
+    return this.sql.exec<Body>("SELECT body FROM hxoa_session WHERE grant = ? ORDER BY gen DESC LIMIT ?", grant, limit).toArray().map((r) => JSON.parse(r.body) as AgentSession);
+  }
+
+  /** 写一轮 (新开或更新同一轮), 别的轮次不动。 */
+  putSession(s: AgentSession, issuer: string): void {
+    this.sql.exec("INSERT INTO hxoa_session (grant, gen, body, u) VALUES (?, ?, ?, ?) ON CONFLICT (grant, gen) DO UPDATE SET body = excluded.body", s.grant, s.gen, JSON.stringify(s), issuer);
+  }
+
+  /** 外接令牌吊销了: 最新一轮标结束, 记录都留着。 */
+  endSession(grant: string, now: number): void {
+    const s = this.session(grant);
+    if (s && !s.endedAt) this.sql.exec("UPDATE hxoa_session SET body = ? WHERE grant = ? AND gen = ?", JSON.stringify({ ...s, endedAt: now }), grant, s.gen);
+  }
+
   /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
   purge(uid: string): number {
     let n = 0;
-    for (const t of ["hxoa_mapping", "hxoa_link", "hxoa_login", "hxoa_unrevoked"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
+    for (const t of ["hxoa_mapping", "hxoa_link", "hxoa_login", "hxoa_unrevoked", "hxoa_session"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
     return n;
   }
 
