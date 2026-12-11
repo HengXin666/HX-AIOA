@@ -37,7 +37,7 @@ export function defaultAgentName(base: string, taken: Iterable<string>): string 
   const used = [...taken];
   for (let i = 1; ; i++) {
     const tail = i === 1 ? "" : ` ${i}`;
-    const name = [...base].slice(0, AGENT_NAME_MAX - tail.length).join("").trimEnd() + tail;
+    const name = [...base.trim()].slice(0, AGENT_NAME_MAX - tail.length).join("").trimEnd() + tail;
     if (!agentNameTaken(name, used)) return name;
   }
 }

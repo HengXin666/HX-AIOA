@@ -64,3 +64,10 @@ test("清单名超过上限时截断, 加序号后也不超", async () => {
   assert.ok([...name].length <= AGENT_NAME_MAX, `超长: ${name}`);
   assert.equal(name, `${"字".repeat(AGENT_NAME_MAX - 2)} 2`);
 });
+
+test("清单名只有空白时拒收, 首尾空白去掉", async () => {
+  assert.equal(typeof parseManifest({ id: ID, name: "演示", version: "1.0.0", summary: "s", readme: "README.md", prompt: "prompt.md", group: { title: "演示" }, agent: { name: "  ", task: "看帖" } }), "string");
+  const t = setup(" 早报 ");
+  assert.equal((await t.install()).status, 200);
+  assert.equal(t.agents()[0]?.name, "早报");
+});
