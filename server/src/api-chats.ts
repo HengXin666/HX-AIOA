@@ -3,7 +3,7 @@ import {
   AGENT_NAME_TAKEN,
   agentBaseName,
   agentNameError,
-  agentNameTaken,
+  agentNameKey,
   defaultAgentName,
   MAX_AGENT_READS,
   MAX_AVATAR_BYTES,
@@ -136,10 +136,10 @@ const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product"] as const;
 function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | string {
   if (!isObj(raw)) return "需要 JSON 对象";
   const out: Partial<AgentInput> = {};
+  // 长度与重名在新建 / 真改名时才判, 旧客户端保存时带着原名 (#586)
   if (raw.name !== undefined) {
-    const bad = typeof raw.name === "string" ? agentNameError(raw.name) : AGENT_NAME_EMPTY;
-    if (bad) return bad;
-    out.name = (raw.name as string).trim();
+    if (typeof raw.name !== "string" || !raw.name.trim()) return AGENT_NAME_EMPTY;
+    out.name = raw.name.trim();
   }
   if (raw.reads !== undefined) {
     if (!Array.isArray(raw.reads) || raw.reads.length > MAX_AGENT_READS || !raw.reads.every((x) => typeof x === "string" && x)) return "reads 必须是群名数组";
@@ -217,7 +217,8 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
   // 接入弹窗预填名称 (#586); 与群里所有 Agent (含别人接入的令牌) 重名回 AGENT_NAME_TAKEN, 没给就用产品名并避开重名
   const room = roomNames(c.core, channel);
-  if (p.name !== undefined && agentNameTaken(p.name, room)) return fail(409, AGENT_NAME_TAKEN, CODE_CONFLICT);
+  const bad = p.name === undefined ? "" : agentNameError(p.name, room);
+  if (bad) return bad === AGENT_NAME_TAKEN ? fail(409, bad, CODE_CONFLICT) : fail(400, bad);
   const name = p.name ?? defaultAgentName(agentBaseName("cloud-poll", p.product), room);
   const { agent, key } = await createAgent(c.core, channel, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
   return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
@@ -252,8 +253,9 @@ async function patchAgent(c: ReqCtx): Promise<Response> {
   if (typeof p === "string") return fail(400, p);
   const ignored = isObj(raw) ? CREATE_ONLY_FIELDS.filter((k) => k in raw) : [];
   if (ignored.length) console.warn(`PATCH Agent 忽略只在新建时生效的字段: ${ignored.join(", ")}`);
-  // 改名同新建一样不能与群里别的 Agent 重名 (#586), 自己原来的名字不算
-  if (p.name !== undefined && agentNameTaken(p.name, roomNames(c.core, channel, Date.now(), old.keyId))) return fail(409, AGENT_NAME_TAKEN, CODE_CONFLICT);
+  // 名字真变了才按新规则判长度与同群重名 (#586); 原名不变放过, 旧数据里同名或超长的只改群也能存
+  const bad = p.name !== undefined && agentNameKey(p.name) !== agentNameKey(old.name) ? agentNameError(p.name, roomNames(c.core, channel, Date.now(), old.keyId)) : "";
+  if (bad) return bad === AGENT_NAME_TAKEN ? fail(409, bad, CODE_CONFLICT) : fail(400, bad);
   const base = baseOf(c.url);
   const { job: _j, mode: _m, product: _p, ...picked } = p;
   // 大更新自动执行开关作为数据随 X-Aioa-Want 下发, 拨动不改接入版本, 不用重发接入语 (#166)
