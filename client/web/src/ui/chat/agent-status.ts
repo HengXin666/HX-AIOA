@@ -33,3 +33,8 @@ export function agentStatus(a: ChatAgent, listening: boolean, now = Date.now()):
   if (now - seen < ACTIVE_MS) return { key: "active", label: "活跃", dot: "info", line: `${ago(seen, now)}活跃${where}`, ...(note ? { note } : {}) };
   return { key: "idle", label: "空闲", dot: "muted", line: `${ago(seen, now)}活跃${where}`, ...(note ? { note } : {}) };
 }
+
+/** 列表行次行里接在种类后的说明 (#600): 在听已由行尾胶囊说明, 次行不再写一遍; 胶囊放不下的 (多久前活跃, 原因, 附注) 照旧。 */
+export function rowParts(st: AgentStatus, next = ""): string[] {
+  return [st.key === "listening" ? "" : st.line, next, st.note ?? ""].filter(Boolean);
+}

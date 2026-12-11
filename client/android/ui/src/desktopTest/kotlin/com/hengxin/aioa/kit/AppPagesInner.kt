@@ -218,14 +218,14 @@ fun GroupSettingsShot(owner: Boolean = true) {
             ShotSection(AgentKinds.BOTS_TITLE, READERS.size + 1) {
                 val poll = "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}"
                 KitRow(
-                    "Codex 早报", if (owner) "$poll · 正在监听" else poll, lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) },
-                    end = { SoftTag(AgentKinds.HEARD, c.success); if (owner) MetaChevron() }, onClick = if (owner) ({}) else null,
+                    "Codex 早报", poll, lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) },
+                    end = { KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), c.success); if (owner) MetaChevron() }, onClick = if (owner) ({}) else null,
                 )
                 READERS.forEach { (name, kind, issuer, brand, at) ->
                     KitRow(
                         name, "${kind?.title ?: AgentKinds.UNKNOWN} · $issuer 接入", tags = listOf(if (at) KitTag(AgentKinds.CAN_MENTION, KitTone.Success) else KitTag(AgentKinds.READ_ONLY)),
                         lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) },
-                        end = if (issuer == me) ({ HxButton("结束", {}, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,
+                        end = if (issuer == me) ({ HxButton("结束", {}, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
                     )
                 }
             }

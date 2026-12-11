@@ -55,7 +55,7 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
             KitRow(
                 b.name, "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入", tags = listOf(if (b.canMention) KitTag(AgentKinds.CAN_MENTION, KitTone.Success) else KitTag(AgentKinds.READ_ONLY)),
                 lead = { KitAvatar(b.id, FACE, Face.Agent(featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) })) },
-                end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,
+                end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
             )
         }
     }
