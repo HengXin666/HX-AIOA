@@ -22,6 +22,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.proto.AgentConnect
 import com.hengxin.aioa.proto.AutoSave
+import com.hengxin.aioa.proto.SaveLine
 import com.hengxin.aioa.ui.ctx.CtxApi
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -218,7 +219,8 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
         if (nameError.isEmpty() && name.isNotBlank() && next != st.target) {
             val rename = next.first.takeIf { it != st.saved.first || it != st.target.first }
             st = st.send(next)
-            save(rename, next.second.toList()) { err -> st = st.done(next, err) }
+            val id = st.seq
+            save(rename, next.second.toList()) { err -> st = st.done(id, err) }
         }
     }
     LaunchedEffect(reads) { flush() }
@@ -232,11 +234,10 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AgentForm(model, group, name, { name = it }, reads, { reads = it }, nameError)
-                val now = name.trim() to reads
-                when {
-                    now == st.saved -> Text("已自动保存", Aioa.colors.textSecondary, 12)
-                    st.failed.isNotEmpty() && now != st.sending -> Paragraph("没有保存: ${st.failed}", Aioa.colors.danger, 12)
-                    else -> Text("正在保存...", Aioa.colors.textSecondary, 12)
+                when (st.line(name.trim() to reads)) {
+                    SaveLine.SAVED -> Text("已自动保存", Aioa.colors.textSecondary, 12)
+                    SaveLine.FAILED -> Paragraph("没有保存: ${st.failed}", Aioa.colors.danger, 12)
+                    SaveLine.SAVING -> Text("正在保存...", Aioa.colors.textSecondary, 12)
                 }
             }
         },
