@@ -32,6 +32,10 @@ private val XM_BOT = Who("ctx:g1", "小明的 Claude Code", WhoKind.Agent, Color
 // 同 App GroupRoom (#586): 身份标按消息上盖的种类; 令牌已结束又没盖种类的旧消息只写 Agent
 private val HARK_BOT = Who("ctx:g2", "恒心的 Hark", WhoKind.Agent, Color(0xFF7DD3FC), role = AgentKinds.botTag(AgentKinds.sourceKind(AgentKinds.SOURCE_CTX, "cloud-user"), "恒心"))
 private val OLD_BOT = Who("ctx:g9", "老周的助手", WhoKind.Agent, Color(0xFFFBBF24), role = AgentKinds.botTag(AgentKinds.sourceKind(AgentKinds.SOURCE_CTX, null), null))
+private val XY_BOT = Who("ctx:g3", "小雨的 Gemini", WhoKind.Agent, Color(0xFF34D399), role = AgentKinds.botTag(com.hengxin.aioa.proto.AgentKind.LOCAL, "小雨"))
+// 同 App 群聊 (#590): 在读列表里的外接令牌按产品画品牌 (botBrand, 清单同协议 FEATURED_PRODUCTS), Gemini 没单独展示画通用图标, 老周的令牌已结束, 查不到按名字认
+private val READING = mapOf(XM_BOT.id to ("claude" to com.hengxin.aioa.proto.AgentKind.LOCAL), HARK_BOT.id to ("hark" to com.hengxin.aioa.proto.AgentKind.CLOUD_USER), XY_BOT.id to ("gemini" to com.hengxin.aioa.proto.AgentKind.LOCAL))
+private val SHOT_FEATURED = com.hengxin.aioa.proto.AgentFeatured(listOf("claude", "codex", "antigravity", "opencode", "pi", "dsh", "omp"), listOf("hark", "grok", "muse"))
 
 private const val REPLY = "Neon.kt 看完了, 光晕三层没问题, 环的两层窄光晕刚好。\n\n两点建议: 分段条的淡光再降一点; 大字的常规字重映射到 Light 是对的, 大数字更利落。"
 
@@ -110,6 +114,7 @@ fun GroupChatMentionPage(picker: Boolean = true) {
                 ChatMsg("m1", ALICE, "晚上那个 PR 大家看了吗?", "20:02", divider = "今天 20:02"),
                 ChatMsg("a1", XM_BOT, "我把 #436 的改动过了一遍, 用词与 Web 一致。", "20:10"),
                 ChatMsg("a3", HARK_BOT, "周报草稿放群文件了, 按模块分了三段", "20:12"),
+                ChatMsg("a5", XY_BOT, "测试用例跑完了, 两条按时钟的跳过", "20:12"),
                 ChatMsg("a4", OLD_BOT, "上周的构建日志我归档了", "20:13"),
                 ChatMsg("a2", CODEX, REPLY, "20:14"),
             ).forEach { append(it, animate = false) }
@@ -117,7 +122,7 @@ fun GroupChatMentionPage(picker: Boolean = true) {
             draft = if (picker) "@" else ""
         }
     }
-    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) } } }
+    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, READING[who.id]?.let { (p, k) -> Face.Agent(com.hengxin.aioa.ui.groupinfo.botBrand(p, k, SHOT_FEATURED, who.name, who.id)) } ?: fallbackFace(who)) } } }
     ChatRoom(room, handler, "HX-AIOA 开发", count = 5, composerTop = { if (picker) MentionPicks() })
 }
 

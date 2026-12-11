@@ -34,6 +34,10 @@ import com.hengxin.aioa.ui.todo.TodoChips
 private const val MUTED = 0.65f
 private const val CODE_BG = 0.1f
 
+/** 消息头像的品牌: 本群在读里查到的外接令牌按 botBrand (产品与单独展示清单), 其余 (令牌已结束, 定时巡群, 系统来源) 按名字认。 */
+internal fun ctxBrand(who: Who, bot: com.hengxin.aioa.proto.CtxChatBot?, featured: com.hengxin.aioa.proto.AgentFeatured?): com.hengxin.aioa.kit.AgentBrand? =
+    if (bot != null && featured != null) com.hengxin.aioa.ui.groupinfo.botBrand(bot.product, bot.kind, featured, who.name, who.id) else com.hengxin.aioa.kit.brandOf(who.name, who.id)
+
 /** 能不能撤回: 自己的 2 分钟内, 管理员随时 (服务端再校验)。 */
 fun canRecall(msg: ServerFrame.Msg, admin: Boolean, now: Long = System.currentTimeMillis()): Boolean =
     msg.seq > 0 && (admin || (msg.mine && now - msg.ts <= Constants.RECALL_WINDOW_MS))
@@ -60,6 +64,7 @@ internal class GroupHandler(
     private val onMoreMenu: () -> Unit = {},
     private val mention: (() -> Unit)? = null,
     private val unreadAbove: () -> Unit = {},
+    private val agentBrand: (Who) -> com.hengxin.aioa.kit.AgentBrand? = { com.hengxin.aioa.kit.brandOf(it.name, it.id) },
 ) : ChatRoomHandler {
     override suspend fun send(msg: ChatMsg): Boolean {
         // 点 ! 重发: 认领过的待发按 cid 重发 (上传的重新上传)
@@ -106,7 +111,7 @@ internal class GroupHandler(
     // 每条都由 App 画 (#462): 自己是账号头像, 别人是主人设的图 > 成员头像 > 品牌 > 中性人形; 不落回组件库只认 id 的默认
     override fun avatar(who: Who): (@Composable (Dp) -> Unit) =
         if (who.isMe) { size: Dp -> SelfAvatar(size) }
-        else { size: Dp -> SenderFace(who.id, who.name, size, avatar = faces[who.id], agent = who.kind == com.hengxin.aioa.kit.WhoKind.Agent) }
+        else { size: Dp -> SenderFace(who.id, who.name, size, avatar = faces[who.id], agent = who.kind == com.hengxin.aioa.kit.WhoKind.Agent, brand = agentBrand(who)) }
 
     override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? {
         gr.pendingOf[msg.id]?.let { p ->

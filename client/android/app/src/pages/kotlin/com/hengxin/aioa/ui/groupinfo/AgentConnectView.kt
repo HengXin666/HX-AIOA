@@ -30,6 +30,7 @@ import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.proto.AgentConnect
 import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
@@ -39,6 +40,7 @@ import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.CloudProduct
 import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.picks
+import com.hengxin.aioa.proto.shown
 import com.hengxin.aioa.proto.AgentFeatured
 
 // 接入 Agent 页的画法 (#534 #571 #572 #586): App 的 AgentConnectPage 管状态与颁发, 这里只按 ConnectView 排版; :ui 的截图测试也编这个文件, 截的就是真页面
@@ -56,6 +58,10 @@ private val BRAND_OF: Map<AgentProduct, AgentBrand> = mapOf(CtxProduct.DSH to Ag
 
 /** tag 上的品牌图标; 兜底的 其他 没有 (画终端图标)。 */
 fun productBrand(p: AgentProduct): AgentBrand? = BRAND_OF[p] ?: AgentBrand.entries.firstOrNull { it.name.equals(p.wire, ignoreCase = true) }
+
+/** 外接令牌 Agent 的头像品牌 (#590, 消息与群资料同一条, 同 Web botBrand): 在读列表里有产品按单独展示清单画, 画不出或种类不明是通用图标; 查不到令牌 (已结束) 或没点产品的旧令牌按名字认。 */
+fun botBrand(product: String?, kind: AgentKind?, featured: AgentFeatured, name: String, id: String? = null): AgentBrand? =
+    if (product == null) brandOf(name, id) else kind?.let { productBrand(it.family.shown(product, featured)) }
 
 /** 页面此刻的样子: product 是当前 tab 点的产品, name 与 values 是名称与高级设置, taken 是群里已有的 Agent 名 (重名就地提示), line 是生成好的那句话, busy 是正在生成, joined 非空时是 "<名字> 已接入"。 */
 data class ConnectView(

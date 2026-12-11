@@ -18,12 +18,10 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxRoomBots
-import com.hengxin.aioa.proto.shown
-import com.hengxin.aioa.ui.groupinfo.productBrand
+import com.hengxin.aioa.ui.groupinfo.botBrand
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.ui.groupinfo.AgentJoins
 import com.hengxin.aioa.ui.groupinfo.GiSection
@@ -56,7 +54,7 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
             val mine = b.issuer.id == Me.uid
             KitRow(
                 b.name, "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入", status = if (b.canMention) "可 @" else "只读",
-                lead = { KitAvatar(b.id, FACE, Face.Agent(if (b.product == null) brandOf(b.name, b.id) else b.kind?.let { k -> featured?.let { productBrand(k.family.shown(b.product, it)) } })) },
+                lead = { KitAvatar(b.id, FACE, Face.Agent(featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) })) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,
             )
         }
