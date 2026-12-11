@@ -112,7 +112,20 @@ export const PROMPT_DEFS = [
   { id: "ctx-connect-codex", title: "Codex 接入语", group: BOT, reader: `${R_CTX}; 选 Codex 时`, vars: CTX_VARS },
   { id: "ctx-connect-dsh", title: "DSH 接入语", group: BOT, reader: `${R_CTX}; 选 DSH 时`, vars: CTX_VARS },
   { id: "ctx-connect-omp", title: "OMP 接入语", group: BOT, reader: `${R_CTX}; 选 OMP 时`, vars: CTX_VARS },
-  { id: "cloud-user", title: "云 Agent 用户触发: 网页指引", group: BOT, reader: "用户触发的云 Agent (Hark, Muse 等): 打开一句话接入里的网页指引读到这份; 临时令牌, 在自己的对话里轮询等活, 办完用 hxaioa ctx done 结束", vars: CTX_VARS },
+  {
+    id: "cloud-user",
+    title: "云 Agent 用户触发: 网页指引",
+    group: BOT,
+    reader: "用户触发的云 Agent (Hark, Muse 等): 打开一句话接入里的网页指引读到这份; 临时令牌, 在自己的对话里轮询等活, 办完用 hxaioa ctx done 结束; 经工作区映射接入时两把令牌都不过期, 不结束",
+    vars: [...CTX_VARS, v("workspace", "经工作区映射接入时的 hxoa 登录段 (提示词 agent-setup-hxoa 渲染好的), 否则为空", "- 代码工作区: hxoa --base https://hxoa.example.com --login hx_xxx")],
+  },
+  {
+    id: "agent-setup-hxoa",
+    title: "云 Agent 用户触发: 工作区登录段",
+    group: BOT,
+    reader: "经工作区映射接入的云 Agent: 网页指引里 ctx 登录之后的 hxoa 登录与 worker 规则 (#612), 打开时用外接令牌解出连接令牌现算",
+    vars: [NAME, v("hxoaBase", "hxoad 的地址", "https://hxoa.example.com", true), v("hxoaToken", "hxoa 连接令牌", "hx_0123456789abcdef", true)],
+  },
   {
     id: "group-notices",
     title: "群里的系统消息",

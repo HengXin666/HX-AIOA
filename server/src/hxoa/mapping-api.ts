@@ -9,6 +9,7 @@ import {
   parseMappingScopeKey,
   parseMappingSet,
   type ChatWorkspace,
+  type CtxScope,
   type Mapping,
   type MappingPlace,
   type MappingRead,
@@ -20,6 +21,7 @@ import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN
 import type { Core, Handler, ReqCtx } from "../core";
 import { ROOM, route } from "../core";
 import { domainOf, issuerSees, issuerSeesScope } from "../ctx/access";
+import { revokeGrant } from "../ctx/grant-points";
 import { ApiFail, json, readJson } from "../http";
 import type { PluginRoute } from "../plugins/sdk/types";
 import { personOf } from "../plugins/who";
@@ -77,6 +79,9 @@ export function mappingAllowed(core: Core, uid: string, ask: MappingAsk): boolea
       return uid === ask.owner || (!!ask.issuer && uid === ask.issuer);
   }
 }
+
+/** 外接令牌范围在库里的位置; 工作区 (w:) 层不挂映射, 返回 null。 */
+export const grantPlace = (core: Core, s: CtxScope): MappingPlace | null => (s.kind === "workspace" ? null : placeOf(core, s));
 
 /** 范围在库里的位置, 交给继承解析; 项目与域层没有群。 */
 function placeOf(core: Core, s: MappingScope): MappingPlace {
@@ -172,19 +177,25 @@ async function revoke(c: ReqCtx, uid: string): Promise<Response> {
   const link = hub.mappings.linkOf(m.conn, tok);
   const grant = link ? c.core.ctx.store.grant(link.grant) : null;
   must(c.core, uid, { act: REVOKE, owner: m.owner, ...(grant ? { issuer: grant.uid } : {}) });
-  let pending = false;
+  // 经映射接入的走吊销切点 (外接令牌与连接令牌一起收回, #612 P7); 主人本机直接连的只删连接令牌
+  const pending = grant ? !!(await revokeGrant(c.core, grant, "workspace")).pending : await dropToken(hub, m, tok);
+  if (link && !grant) hub.mappings.unlink(link.grant);
+  hub.status.drop(m);
+  return json({ ok: true, pending } satisfies WorkspaceRevoke);
+}
+
+/** 删连接令牌; hxoad 离线返回 true 并记进待删, 等它在线补删。 */
+async function dropToken(hub: HxoaHub, m: Mapping, tok: string): Promise<boolean> {
   try {
     await hub.of(m.owner).deleteToken(m.conn, tok);
   } catch (e) {
     if (e instanceof HxoaDown) {
       hub.mappings.markUnrevoked(m.conn, tok, m.owner);
-      pending = true;
-    } else if (!(e instanceof ApiFail && e.status === NOT_FOUND)) throw e;
+      return true;
+    }
+    if (!(e instanceof ApiFail && e.status === NOT_FOUND)) throw e;
   }
-  if (grant && c.core.ctx.store.revoke(grant.uid, grant.id)) c.core.ctx.revoked(grant.id);
-  if (link) hub.mappings.unlink(link.grant);
-  hub.status.drop(m);
-  return json({ ok: true, pending } satisfies WorkspaceRevoke);
+  return false;
 }
 
 // 只有建映射要用自己的 hxoa 接入, 走账号门控; 看, 删映射与吊销用的是建映射那个人的, 调用者不必自己启用, 由 mappingAllowed 判

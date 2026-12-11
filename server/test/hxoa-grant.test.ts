@@ -1,0 +1,205 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { MAPPING_TOKEN_EXPIRES, PATH_CTX_ME, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
+import { setupGuide } from "../src/agent-setup-page";
+import { ERR_CTX_NO_WORKSPACE } from "../src/ctx/constants";
+import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import { handleCtx } from "../src/ctx/route";
+import { CtxService } from "../src/ctx/service";
+import { ApiFail } from "../src/http";
+import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
+import { HxoaHub } from "../src/hxoa/plugin";
+import { BASE as HUB, OWNER_UID, call, chatCore, memberWho } from "./chat-core";
+import { hxoaHost } from "./hxoa-aspects";
+
+// #612 P7: 云 Agent 经工作区映射一次拿两把令牌 (外接令牌 + hxoa 连接令牌), 网页指引一起给, 吊销的三条路都一起收回
+const env = { TOKEN_SECRET: "s3cret" } as never;
+const ADMIN = "hxadm_abcdefgh12345678";
+const HXOA = "https://h.example";
+const WS = "w:team";
+const G1 = "1001";
+const WS_ID = "a1b2";
+const DAY = 86_400_000;
+
+/** 假 hxoad: 管理接口只认 ADMIN; 建连接令牌回一次密钥; 连接令牌调 /v1/hello, 删了回 401; down 时连不上。 */
+function fakeHxoad() {
+  const live = new Map<string, string>();
+  const f = { down: false, n: 0, live };
+  const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (f.down) throw new TypeError("fetch failed");
+    const u = new URL(String(input));
+    const method = init?.method ?? "GET";
+    const auth = new Headers(init?.headers).get("Authorization") ?? "";
+    if (u.pathname === "/v1/hello" && !auth.includes("hxadm_")) return [...live.values()].some((s) => auth === `Bearer ${s}`) ? Response.json({ ok: true }) : Response.json({ ok: false, error: "令牌无效" }, { status: 401 });
+    if (auth !== `Bearer ${ADMIN}`) return Response.json({ ok: false, error: "管理令牌无效" }, { status: 401 });
+    const k = `${method} ${u.pathname.replace("/v1/admin", "")}`;
+    if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: HXOA });
+    if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens: [] }] });
+    if (k === `POST /workspaces/${WS_ID}/tokens`) {
+      const id = `t${++f.n}`;
+      const secret = `hx_conn_${id}_0123456789`;
+      live.set(id, secret);
+      const label = (JSON.parse(String(init?.body)) as { label: string }).label;
+      return Response.json({ ok: true, token: { id, label, secret }, prompt: `hxoa --base ${HXOA} --login ${secret}` });
+    }
+    const del = /^DELETE \/tokens\/(\w+)$/.exec(k);
+    if (del) return live.delete(del[1]!) ? Response.json({ ok: true }) : Response.json({ ok: false, error: "没有这个令牌" }, { status: 404 });
+    return Response.json({ ok: false, error: "not found" }, { status: 404 });
+  };
+  return { f, net: net as typeof fetch };
+}
+
+const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "invite", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
+
+// 项目 j:a: u_pa 管理员 (建映射), u_in 成员 (接入云 Agent); 群 G1 在 j:a 里, 映射挂在项目层, 群继承
+async function setup(opts: { mapped?: boolean; hxoaOn?: boolean } = {}) {
+  const t = chatCore(["u_pa", "u_in"]);
+  const ctx = new CtxService(t.sql, null, () => t.core);
+  const { f, net } = fakeHxoad();
+  const hub = new HxoaHub(env, t.sql, OWNER_UID, net);
+  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: hxoaHost(hub, () => t.core, () => opts.hxoaOn ?? true) });
+  t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
+  for (const u of ["u_pa", "u_in"]) t.projects.joinWorkspace(WS, u, "member");
+  t.projects.ensureProject(proj("j:a"));
+  t.projects.joinProject("j:a", "u_pa", "admin");
+  t.projects.joinProject("j:a", "u_in", "member");
+  t.projects.place(G1, "j:a", 0);
+  t.chats.patchChat(G1, { title: "后端" });
+  const conn = (await hub.of("u_pa").add({ name: "本机", base: HXOA, token: ADMIN })).id;
+  const req = (uid: string, routes: typeof CTX_GRANT_ROUTES, method: string, path: string, body?: unknown) =>
+    call(t.core, routes, memberWho(uid), method, `/api/v1${path}`, body).catch((e: unknown) => {
+      if (e instanceof ApiFail) return { status: e.status, etag: null, body: { error: e.message } as Record<string, unknown> };
+      throw e;
+    });
+  if (opts.mapped ?? true) assert.equal((await req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { conn, ws: WS_ID })).status, 200);
+  const issue = (body: Record<string, unknown> = {}) => req("u_in", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], workspace: true, ...body });
+  // 外接令牌能不能读 (ctx me), 连接令牌能不能调 hxoa (hello)
+  const ctxMe = async (token: string, method = "GET") => (await handleCtx(t.core, new Request(new URL(HUB + PATH_CTX_ME), { method, headers: { Authorization: `Bearer ${token}` } }), new URL(HUB + PATH_CTX_ME))).status;
+  const hxoaHello = async (secret: string) => (await net(`${HXOA}/v1/hello`, { headers: { Authorization: `Bearer ${secret}` } })).status;
+  const dump = () => JSON.stringify(["ctx_grant", "hxoa_link", "hxoa_login", "hxoa_conn"].map((tb) => t.sql.exec(`SELECT * FROM ${tb}`).toArray()));
+  return { ...t, ctx, hub, f, conn, req, issue, ctxMe, hxoaHello, dump };
+}
+
+const issued = (r: { body: Record<string, unknown> }) => r.body as unknown as CtxGrantIssued;
+
+test("接入: 一次颁发外接令牌与 hxoa 连接令牌, 都不过期; 网页指引两份登录都给; 连接令牌密钥不在回应, 列表与库里的明文中", async () => {
+  const t = await setup();
+  const r = await t.issue();
+  assert.equal(r.status, 200);
+  const b = issued(r);
+  assert.equal(b.grant.expires, MAPPING_TOKEN_EXPIRES, "映射令牌不过期");
+  const tok = b.workspace?.tok;
+  assert.ok(tok);
+  const secret = t.f.live.get(tok)!;
+  assert.equal(t.hub.mappings.linkByGrant(b.grant.id)?.tok, tok);
+  assert.equal(b.prompt, `帮我按照 ${HUB}/agent-setup/${b.token} 严格操作`, "还是一句话");
+  assert.equal(JSON.stringify(r.body).includes(secret), false, "颁发回应不带连接令牌密钥");
+  const list = await t.req("u_in", CTX_GRANT_ROUTES, "GET", "/ctx-grants");
+  assert.equal(JSON.stringify(list.body).includes(secret), false, "令牌列表不带");
+  assert.equal(t.dump().includes(secret), false, "库里没有连接令牌明文");
+  const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
+  assert.ok(g);
+  assert.ok(g.text.includes(`hxaioa ctx login https://aioa.test ${b.token}`), "ctx 登录");
+  assert.ok(g.text.includes(`hxoa --base ${HXOA} --login ${secret}`), "hxoa 登录");
+  assert.match(g.text, /不要运行 `hxaioa ctx done`/);
+  assert.doesNotMatch(g.text, /事办完你就结束这把令牌/);
+  assert.equal(await t.ctxMe(b.token), 200, "ctx 能读");
+  assert.equal(await t.hxoaHello(secret), 200, "hxoa 能连");
+});
+
+test("吊销 (令牌页): 一次吊销两把都 401, 关联与登录段清掉", async () => {
+  const t = await setup();
+  const b = issued(await t.issue());
+  const secret = t.f.live.get(b.workspace!.tok)!;
+  const r = await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
+  assert.deepEqual(r.body, { ok: true });
+  assert.equal(await t.ctxMe(b.token), 401);
+  assert.equal(await t.hxoaHello(secret), 401);
+  assert.equal(t.hub.mappings.linkByGrant(b.grant.id), null);
+  assert.equal(t.hub.mappings.loginOf(b.grant.id), null);
+  assert.equal(await setupGuide(t.core, "https://aioa.test", b.token, null), null, "网页指引失效");
+  assert.equal((await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`)).status, 404, "别人的或已删的 404");
+});
+
+test("吊销 (Agent 自己 ctx done): 连接令牌一起收回", async () => {
+  const t = await setup();
+  const b = issued(await t.issue());
+  const secret = t.f.live.get(b.workspace!.tok)!;
+  assert.equal(await t.ctxMe(b.token, "DELETE"), 200);
+  assert.equal(await t.hxoaHello(secret), 401);
+  assert.equal(t.hub.mappings.linkByGrant(b.grant.id), null);
+});
+
+test("吊销 (每天清理): 过期的有期限令牌若有关联, 连接令牌一起收回; 映射令牌不会被清", async () => {
+  const t = await setup();
+  const keep = issued(await t.issue());
+  const now = Date.now();
+  const old = await t.ctx.store.issue("u_in", { kind: "cloud-user", name: "旧的", scope: { kind: "room", channel: G1 }, perms: ["read"], ttlMs: DAY }, now - 2 * DAY);
+  const tok = (await t.hub.of("u_pa").issueToken(t.conn, WS_ID, "旧的")).id;
+  t.hub.mappings.link({ grant: old.grant.id, conn: t.conn, tok }, "u_pa");
+  assert.equal(await t.ctx.prune(now), 1);
+  assert.equal(t.ctx.store.grant(old.grant.id), null);
+  assert.equal(t.f.live.has(tok), false, "过期令牌的连接令牌删了");
+  assert.ok(t.ctx.store.grant(keep.grant.id), "映射令牌还在");
+  assert.ok(t.f.live.has(keep.workspace!.tok));
+});
+
+test("hxoad 离线时吊销: 外接令牌照删, 连接令牌记待删 (pending), 群信息读到在线时补删", async () => {
+  const t = await setup();
+  const b = issued(await t.issue());
+  const tok = b.workspace!.tok;
+  t.f.down = true;
+  assert.deepEqual((await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`)).body, { ok: true, pending: true });
+  assert.equal(await t.ctxMe(b.token), 401);
+  assert.deepEqual(t.hub.mappings.unrevoked(t.conn), [tok]);
+  t.f.down = false;
+  await t.req("u_in", MAPPING_ROUTES, "GET", `/chats/${G1}/workspace`);
+  assert.equal(t.f.live.has(tok), false, "在线后补删");
+  assert.deepEqual(t.hub.mappings.unrevoked(t.conn), []);
+});
+
+test("颁发失败不留半条: hxoad 连不上 502 且外接令牌收回; 没映射 409; 本地 Agent 400; workspace 不是布尔 400", async () => {
+  const t = await setup();
+  t.f.down = true;
+  assert.equal((await t.issue()).status, 502);
+  t.f.down = false;
+  assert.deepEqual(t.ctx.store.grants("u_in"), [], "外接令牌收回了");
+  assert.equal((await t.issue({ kind: "local", product: "codex" })).status, 400);
+  assert.equal((await t.issue({ workspace: "yes" })).status, 400);
+  assert.equal((await t.issue({ scope: { kind: "workspace", id: WS } })).status, 409, "工作区层不挂映射");
+  const bare = await setup({ mapped: false });
+  assert.equal((await bare.issue()).status, 409);
+  assert.deepEqual(bare.ctx.store.grants("u_in"), []);
+  assert.equal(t.f.live.size, 0);
+});
+
+test("没有切面接上 workspace (没有账号启用 hxoa): 409 且收回刚发的外接令牌", async () => {
+  const t = await setup({ hxoaOn: false });
+  const r = await t.issue();
+  assert.deepEqual([r.status, r.body.error], [409, ERR_CTX_NO_WORKSPACE]);
+  assert.deepEqual(t.ctx.store.grants("u_in"), []);
+});
+
+test("不要工作区时照旧: 有期限, 不建 hxoa 令牌, 网页指引没有 hxoa 段, 办完 ctx done", async () => {
+  const t = await setup();
+  const b = issued(await t.issue({ workspace: undefined }));
+  assert.equal(b.workspace, undefined);
+  assert.ok(b.grant.expires < Date.now() + 365 * DAY);
+  assert.equal(t.f.live.size, 0);
+  const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
+  assert.doesNotMatch(g!.text, /hxoa --base/);
+  assert.match(g!.text, /事办完 \(或我说不用了\) 就运行 `hxaioa ctx done` 结束/);
+});
+
+test("Hark 经映射接入: 只读外接令牌, 不在群里领单; 网页指引标 只在 Hark 对话里派活, 没有监听步骤", async () => {
+  const t = await setup();
+  const b = issued(await t.issue({ product: "hark" }));
+  assert.deepEqual((b.grant as CtxGrant).perms, ["read"]);
+  const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
+  assert.equal(g!.line, "只在 Hark 对话里派活");
+  assert.doesNotMatch(g!.text, /ctx listen/);
+  assert.match(g!.text, /hxoa --base/);
+  assert.equal((await t.issue({ product: "hark", perms: ["listen"], name: "Hark 2" })).status, 400, "只剩不允许的权限时拒收");
+  const plain = issued(await t.issue({ product: "hark", workspace: false, name: "Hark 3" }));
+  assert.deepEqual(plain.grant.perms, ["read", "listen", "send"], "不经映射的接入不变");
+});

@@ -2,16 +2,19 @@ import { domainTarget, mappingScopeKey, parseMapping, resolveMapping, type Agent
 
 type Body = { body: string };
 type LinkRow = { grant: string; conn: string; tok: string };
+// 经映射接入的 hxoa 登录: 连接令牌密钥用外接令牌明文加密 (库里没有外接令牌明文, 库泄露也解不开), 只在打开网页指引时现解
+export type HxoaLogin = { base: string; sealed: string };
 
 /**
  * 工作区映射的存储 (#612 P4, 设计 docs/design/workspace-mapping.md 第 2 到 5 节), 和 hxoa 接入同一个库:
- * 一个范围一条映射, 记录归建映射的账号 (u); AgentLink 由 P7 颁发时写; hxoad 离线时没删成的连接令牌记在 unrevoked 等补删。
+ * 一个范围一条映射, 记录归建映射的账号 (u); AgentLink 与 hxoa 登录由 P7 颁发时写; hxoad 离线时没删成的连接令牌记在 unrevoked 等补删。
  */
 export class MappingStore {
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_mapping (skey TEXT PRIMARY KEY, u TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_link (grant TEXT PRIMARY KEY, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_link_tok ON hxoa_link (conn, tok)");
+    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_login (grant TEXT PRIMARY KEY, base TEXT NOT NULL, sealed TEXT NOT NULL, u TEXT NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_unrevoked (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID");
   }
 
@@ -54,8 +57,22 @@ export class MappingStore {
     return this.sql.exec<LinkRow>("SELECT grant, conn, tok FROM hxoa_link WHERE conn = ?", conn).toArray();
   }
 
+  /** 这条授权关联的连接令牌与它所在接入的主人 (删令牌要用他的管理令牌)。 */
+  linkByGrant(grant: string): (AgentLink & { owner: string }) | null {
+    return this.sql.exec<LinkRow & { owner: string }>("SELECT grant, conn, tok, u AS owner FROM hxoa_link WHERE grant = ?", grant).toArray()[0] ?? null;
+  }
+
   unlink(grant: string): void {
     this.sql.exec("DELETE FROM hxoa_link WHERE grant = ?", grant);
+    this.sql.exec("DELETE FROM hxoa_login WHERE grant = ?", grant);
+  }
+
+  saveLogin(grant: string, login: HxoaLogin, owner: string): void {
+    this.sql.exec("INSERT INTO hxoa_login (grant, base, sealed, u) VALUES (?, ?, ?, ?) ON CONFLICT (grant) DO UPDATE SET base = excluded.base, sealed = excluded.sealed, u = excluded.u", grant, login.base, login.sealed, owner);
+  }
+
+  loginOf(grant: string): HxoaLogin | null {
+    return this.sql.exec<HxoaLogin>("SELECT base, sealed FROM hxoa_login WHERE grant = ?", grant).toArray()[0] ?? null;
   }
 
   markUnrevoked(conn: string, tok: string, owner: string): void {
@@ -73,7 +90,7 @@ export class MappingStore {
   /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
   purge(uid: string): number {
     let n = 0;
-    for (const t of ["hxoa_mapping", "hxoa_link", "hxoa_unrevoked"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
+    for (const t of ["hxoa_mapping", "hxoa_link", "hxoa_login", "hxoa_unrevoked"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
     return n;
   }
 

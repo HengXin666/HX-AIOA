@@ -3,6 +3,7 @@ import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { renderActivity } from "./activity-view";
 import { HXOA_ROUTES } from "./api";
+import { GRANT_ASPECTS } from "./grant-link";
 import { MappingStore } from "./mapping";
 import { MAPPING_ROUTES } from "./mapping-api";
 import { StatusCache } from "./mapping-status";
@@ -64,6 +65,8 @@ export const hxoaPlugin = defineServerPlugin({
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
   routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES],
+  // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收
+  aspects: GRANT_ASPECTS,
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   boot: (hub) => void hub.arm(),
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },

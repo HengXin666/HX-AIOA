@@ -8,6 +8,7 @@ import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
 import { agentState, StatusCache } from "../src/hxoa/mapping-status";
 import { HxoaHub } from "../src/hxoa/plugin";
 import { call, chatCore, memberWho, OWNER_UID, ownerWho } from "./chat-core";
+import { hxoaHost } from "./hxoa-aspects";
 
 const env = { TOKEN_SECRET: "s3cret" } as never;
 const ADMIN_TOKEN = "hxadm_abcdefgh12345678";
@@ -70,7 +71,7 @@ async function setup() {
   const ctx = new CtxService(t.sql, null, () => t.core);
   const { f, net } = fakeHxoad();
   const hub = new HxoaHub(env, t.sql, OWNER_UID, net);
-  Object.assign(t.core, { ctx, l2a: { get: () => hub } });
+  Object.assign(t.core, { ctx, l2a: hxoaHost(hub, () => t.core) });
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   for (const u of ["u_pa", "u_in"]) t.projects.joinWorkspace(WS, u, "member");
   t.projects.ensureProject(proj("j:a", "invite"));
