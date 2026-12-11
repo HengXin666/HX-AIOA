@@ -23,7 +23,7 @@
 | `Mapping` | `id`, `scope` (`CtxScope` 里的 project / domain / room), `conn` (hxoa 接入 id), `ws` (hxoa 工作区 id), `owner` (建映射的账号), `created` | 建映射账号的 hxoa 插件数据 (`ctx.table`) | 一个范围最多一条; 强制 worker 模式 (每个 Agent 一个工作树与分支 `hxoa/<名字>-<令牌id>`) |
 | `MappingLevel` | `room` / `domain` / `project` | 协议常量 `MAPPING_LEVELS` | 顺序即优先级, 近的在前 |
 | `AgentLink` | `grant` (外接令牌 id `ctx_...`, 主键), `conn`, `tok` (hxoa 连接令牌 id) | 同上 | 一条授权的两半, 第 5 节 |
-| `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway?` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?` | 同上 | 云 Agent 的对话绑定, 第 7 节 |
+| `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway` `agentId` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?`, `endedAt?` | 同上, 表 `hxoa_session` 每轮一行 (主键 外接令牌 + `gen`) | 云 Agent 的对话绑定, 第 7 节 |
 | `MappingStatus` | `online`, `checkedAt`, `agents: MappedAgent[]` | 不落库, 现算 (5 秒缓存) | 群信息 "工作区" 段读它 |
 | `MappedAgent` | `tok`, `grant?`, `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `online?` (hxoa 算的 3 分钟内有请求), `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
 | `ChatWorkspace` | `{ mapping: null }` 或 `{ mapping, level, status }` | 接口回应 | `GET /chats/{channel}/workspace` |
@@ -90,7 +90,14 @@ hxoa 侧删令牌失败 (hxoad 离线) 时外接令牌照删, 把 `tok` 记进�
 | `gateway` (经云 Agent 插件的网关) | `POST /cloud-agent/gateways/{id}/agents/{agentId}/messages` 发初始化提示, 记下回来的 `accountId` `projectId` | 一律 `POST .../accounts/{accountId}/projects/{projectId}/messages`, 同一对话 | 新对话发初始化提示, 绑定新 `projectId`; 旧对话留在网关上, 不删不归档, 主人可切回去看或排查 |
 | `manual` (Hark 等只在自己对话里干活的) | 接入窗口给初始化提示, 主人自己发到 Hark 对话 | 给一行 "在原对话里发这句", 卡片注明会话已初始化 | 给 "新开一个对话, 发这段初始化提示"; 旧对话留在 Hark 那边, 不再引用 |
 
-下一次派活前补什么由纯函数 `sessionStep(session, 当前版本)` 定: 没发过或刚重置 → `init`; 版本落后 → `delta`; 否则 `reuse`。重置由 `resetSession` 算: `gen + 1`, `resetAt = now`, `initVersion` 归零, 清掉 `initAt` 与 `projectId`, 只返回新会话。
+下一次派活前补什么由纯函数 `sessionStep(session, 当前版本)` 定: 没发过或刚重置 → `init`; 版本落后 → `delta`; 否则 `reuse`。重置由 `resetSession` 算: `gen + 1`, `resetAt = now`, `initVersion` 归零, 清掉 `initAt` 与 `projectId`, 只返回新会话。当前版本是协议常量 `AGENT_INIT_VERSION`。
+
+落地 (P12): 三个切点, 定义在 `server/src/ctx/grant-points.ts`, `core:` 都回 409:
+- `agent.session.dispatch` (P11 调 `dispatchSession`): hxoa 插件接有 `AgentLink` 的令牌。没有会话开第 1 轮 (网关接入的要给 `target {gateway, agentId}`), 选了重置开新一轮; 新一轮先落库再发, 旧行不动。补的初始化或增量与活拼成一条发出 (分两条发, 第二条会排在第一条的回复之后)。同一把令牌的派活与重置排队, 并发不会发两遍初始化; 发失败不记已初始化。
+- `agent.session.reset`: 同上, 只发初始化提示。
+- `agent.session.send`: 云 Agent 插件接自己登记的网关, 网关要是颁发人的 (否则 403); 有 `projectId` 发到那个对话, 只有 `accountId` 先新开对话 (重置), 都没有发到 Agent 当前对话。hxoa 插件不点名云 Agent 插件。
+- 手动 (Hark) 不发, 回 `{line, text}`, `line` 三种: 第一次 "在同一个对话里发这段", 重置后 "新开一个对话, 发这段初始化提示", 之后 "在原对话里发这句" (`MANUAL_PASTE_LINE`)。
+- 吊销外接令牌 (`agent.grant.revoke`) 时最新一轮标 `endedAt`, 记录都留着, 之后派活与重置 409。
 
 旧会话一律保留 (主人 01:48): 重置不删也不归档任何旧对话, 网关与 `manual` 一样; 派活, 补初始化与增量说明只发到最新一轮 (`gen` 最大) 绑定的对话。
 
@@ -151,6 +158,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `GET/PUT/DELETE /api/v1/mappings/{scope}` (`PATH_MAPPING`) | P4 | 第 4 节权限; 非范围成员 403 |
 | `GET /api/v1/chats/{channel}/workspace` (`PATH_CHAT_WORKSPACE`) | P4 | `ChatWorkspace`; 聚合 hello + state + activity, 按映射工作区过滤, 5 秒缓存 |
 | `DELETE /api/v1/chats/{channel}/workspace/agents/{tok}` (`PATH_CHAT_WORKSPACE_AGENT`) | P4 | 吊销, 第 5 节 |
+| `GET /api/v1/chats/{channel}/workspace/agents/{tok}/session` (`PATH_CHAT_WORKSPACE_AGENT_SESSION`) | P12 | 读会话: 状态, 第几轮, 全部轮次, 第 7 节 |
 | `POST /api/v1/chats/{channel}/workspace/agents/{tok}/reset` (`PATH_CHAT_WORKSPACE_AGENT_RESET`) | P12 | 重置会话, 第 7 节 |
 | `POST /api/v1/hxoa/{id}/push` | P10 | hxoad 推送, HMAC |
 

@@ -204,7 +204,7 @@
 | `cron.halfHourly` / `cron.daily` | 挂在每 30 分钟与每天一次的 RPC 上, 有账号启用时才跑, 插件自己只处理启用了的账号 (`core.l2a.users(id)`); 一个插件出错不影响别的 |
 | `hooks[adapter]` | webhook 入库前调用; `owns: true` 时没有任何账号启用就整个 adapter 404 且不入库; 插件自己按账号分发 |
 | `provides` / `listens` / `pipes` / `transports` | 清单 `provides` 的服务实现 (`(svc, uid) => 实现`, 只碰用服务的账号的数据), `listens` 的事件处理, pipeline 贡献的处理函数, `core.push.transport` 的实现; 只有清单声明了的才生效 |
-| `aspects` | 外接令牌三个切点上的切面 (#612): `agent.grant.issue` / `agent.grant.revoke` / `agent.grant.login`, 形状 `(svc, { point, input }, next, ctx)`, 同 `docs/design/aop.md` 第 3.2 节的 around; 有账号启用才进链, 按插件 id 排, 账号归属由切面按数据判; 切点运行时 (#578 P1) 落地后并进 `aop.run` (`server/src/ctx/grant-points.ts`) |
+| `aspects` | 外接令牌与云 Agent 会话切点上的切面 (#612): `agent.grant.issue` / `agent.grant.revoke` / `agent.grant.login`, `agent.session.dispatch` / `agent.session.reset` / `agent.session.send`, 形状 `(svc, { point, input }, next, ctx)`, 同 `docs/design/aop.md` 第 3.2 节的 around; 有账号启用才进链, 按插件 id 排, 账号归属由切面按数据判; 切点运行时 (#578 P1) 落地后并进 `aop.run` (`server/src/ctx/grant-points.ts`) |
 | `changed` | 自己的白名单或启用变化后调用 (生命周期钩子, 不经事件总线) |
 | `purge` | 某个账号停用带 `?purge=1` 时清这个账号的数据 (`(svc, uid, ctx)`) |
 

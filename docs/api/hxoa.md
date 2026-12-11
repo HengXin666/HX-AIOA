@@ -47,4 +47,9 @@ home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的�
 | `GET /api/v1/chats/{channel}/workspace` | `ChatWorkspace`: 没有映射 `{mapping: null}`; 有则 `{mapping, level, status}`。`status` 并行读 hxoa 的 `state` 与 `activity`, 只留映射工作区的连接令牌, 每个一行 (`MappedAgent`: 身份名, 状态 在做 / 等待 / 空闲 / 已结束 (同 hxoa 本机面板), 计划第几步 / 共几步, 最近检查点, 分支, 最后活动, `online` 为 hxoa 算的 3 分钟内有请求, 经映射接入的带 `grant`); `state` 读不到或工作区没了 `online: false`; activity 读不到只少计划与检查点。同一映射 5 秒内只读一次 hxoa; 看不到这个群 403 |
 | `DELETE /api/v1/chats/{channel}/workspace/agents/{tok}` | 吊销一个 Agent → `WorkspaceRevoke {ok, pending}`; 映射主人或该授权 (`hxoa_link`) 的颁发人可调。先删 hxoa 连接令牌 (之后它调 hxoa 得 401), 再删关联的外接令牌并断开它的长连; hxoa 连不上时外接令牌照删, 连接令牌记进 `hxoa_unrevoked`, 回 `pending: true`, 下次读到在线时补删, 补删前不再列出 |
 
+| `GET /api/v1/chats/{channel}/workspace/agents/{tok}/session` | 经映射接入的云 Agent 的会话 (#612 P12) → `AgentSessionRead {via, state, gen, initVersion, version, ended, current, history}`: `state` 已初始化 / 待初始化 / 待补说明, `gen` 第几轮 (没派过活为 0), `history` 全部轮次新的在前 (旧的一律保留, 网关会话带 `accountId` `projectId` 可切回去看); 看不到这个群 403, 不是经映射接入的 404 |
+| `POST /api/v1/chats/{channel}/workspace/agents/{tok}/reset` | 重置会话 (切点 `agent.session.reset`) → `AgentSessionReset {session, manual?}`: 新开一轮 (`gen + 1`, `resetAt`), 网关接入的在同一账号下新开对话, 只发初始化提示 (提示词 `agent-init`); Hark 这类手动产品不发, 回 `manual {line: "新开一个对话, 发这段初始化提示", text}`。旧对话与旧记录不删不归档。映射主人或该授权的颁发人可调 (否则 403), 没派过活或已吊销 409 |
+
 `hxoa_link` (`AgentLink`: 外接令牌 id → 接入 + 连接令牌 id) 由一句话接入 (P7) 颁发时写; 令牌页, `ctx done` 与每日清理三条吊销路的级联也在 P7。删账号时清掉他建的映射, 关联与待删。
+
+会话 (P12, 表 `hxoa_session`, 主键 外接令牌 + `gen`, 每轮一行): 派活走服务端函数 `dispatchSession` (切点 `agent.session.dispatch`, 派活闭环 P11 调), 没有派活接口。第一次派活把初始化提示与活拼成一条: 网关接入的发到 Agent 当前对话 (要给 `target {gateway, agentId}`, 网关得是颁发人自己的), 记下回来的 `accountId` `projectId`; 之后都发到这个对话, 只带活本身; 初始化提示版本 (`AGENT_INIT_VERSION`) 升了只补一段 `agent-init-delta`。发送经切点 `agent.session.send` (云 Agent 插件接自己登记的网关)。发失败不记已初始化。吊销外接令牌时最新一轮标 `endedAt`, 记录都留着。群的工作区状态里经映射接入的 Agent 行带 `session` 与 `gen`。
