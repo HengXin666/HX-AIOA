@@ -8,7 +8,8 @@
 //   node tools/check-aop.mjs --write [--base <ref>]  只往下收紧棘轮; 超过 base 的次数与没登记的新文件不写, 照样失败
 //   node tools/check-aop.mjs --json [--base <ref>]   核对结果打成 JSON { errors, review, notes } (ixd-gate 用, 退出 0)
 //   node tools/check-aop.mjs --self-test             规则自测
-// 确实要提高某个文件的次数: 在棘轮 raise 写 { "<名字>": { "<文件>": { "to": n, "理由": "..." } } }, CI 把它列给评审
+// 确实要提高某个文件的次数: 在棘轮 raise 写 { "<名字>": { "<文件>": { "to": n, "理由": "..." } } };
+// 新的 raise 与 registered 只写理由不放行, 必需检查 ixd-gate 要主人在 PR 上发 "## 切面放行" 逐行贴出 (Agent 不得代发)
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -259,7 +260,8 @@ function group(list) {
   return Object.fromEntries(Object.entries(dirs).map(([d, names]) => [d, names.join(" ")]));
 }
 export const listed = (grouped) => new Set(Object.entries(grouped ?? {}).flatMap(([d, names]) => names.split(" ").map((n) => `${d}/${n}`)));
-const okWhy = (r) => typeof r?.理由 === "string" && r.理由.trim() !== "" && Number.isInteger(r?.to);
+// 理由只许一行: 放行评论要逐行贴出原文
+const okWhy = (r) => typeof r?.理由 === "string" && r.理由.trim() !== "" && !r.理由.includes("\n") && Number.isInteger(r?.to);
 
 /** 某个名字在某个文件的上限: base 的次数, 本 PR 在 raise 里带理由显式提高的取 to。 */
 function limitOf(base, pr, name, f) {
@@ -269,7 +271,7 @@ function limitOf(base, pr, name, f) {
 }
 
 /**
- * 对照 base: errors 拦下, review 是要评审放行的 (CI 打成告警), notes 只提示可以收紧。
+ * 对照 base: errors 拦下, review 是要主人在 PR 上放行的 (ixd-gate 核对), notes 只提示可以收紧。
  * base = base 分支的棘轮 (或按 base 代码现算), pr = 本 PR 带的棘轮, cur = 现在代码扫出来的。
  */
 export function compare(base, pr, cur, present) {
@@ -282,7 +284,7 @@ export function compare(base, pr, cur, present) {
   }
   for (const [name, per] of Object.entries(pr.raise ?? {})) {
     for (const [f, r] of Object.entries(per)) {
-      if (!okWhy(r)) errors.push(`raise 里 ${name} ${f} 要写 { "to": <次数>, "理由": "<非空>" }`);
+      if (!okWhy(r)) errors.push(`raise 里 ${name} ${f} 要写 { "to": <次数>, "理由": "<非空, 一行>" }`);
       else if (JSON.stringify(base.raise?.[name]?.[f]) !== JSON.stringify(r)) review.push(`提高 ${f} 的 ${name} 到 ${r.to} 次, 理由: ${r.理由}`);
     }
   }
@@ -292,7 +294,7 @@ export function compare(base, pr, cur, present) {
     for (const [f, n] of Object.entries(now)) {
       const what = name in PATTERNS ? `写了${name}` : f === DIRECT[name] ? `在定义文件里把 ${name} 交出去或再用 (起别名, 换名导出, 放进对象, 包一层)` : `直接用了 ${name}`;
       const m = limitOf(base, pr, name, f);
-      if (n > m) errors.push(`${f} ${what} ${n} 次 (base ${m}): 默认实现只经切点调用, 见 docs/design/aop.md 第 3.7 节; 确需提高在 ${RATCHET} 的 raise 写理由由评审放行`);
+      if (n > m) errors.push(`${f} ${what} ${n} 次 (base ${m}): 默认实现只经切点调用, 见 docs/design/aop.md 第 3.7 节; 确需提高在 ${RATCHET} 的 raise 写理由由主人放行`);
       else if (n < (was[f] ?? 0)) notes.push(`${f} 的 ${name} 从 ${was[f]} 降到 ${n}`);
     }
     for (const f of Object.keys(was)) if (!now[f]) notes.push(`${f} 不再直接用 ${name}`);
@@ -309,11 +311,11 @@ export function compare(base, pr, cur, present) {
   for (const f of listed(pr.files)) {
     if (known.has(f)) continue;
     // base 已删掉的文件 (跟上 main 后的旧条目) 混不进新写死, 只提示收掉
-    if (present.has(f)) errors.push(`${RATCHET} 的 files 混进了 base 没有的 ${f}: 新文件只能写进 registered 由评审放行`);
+    if (present.has(f)) errors.push(`${RATCHET} 的 files 混进了 base 没有的 ${f}: 新文件只能写进 registered 由主人放行`);
     else notes.push(`${RATCHET} 的 files 里 ${f} 在 base 与本分支都已删除`);
   }
   for (const f of listed(cur.files)) {
-    if (!known.has(f) && !(f in reg)) errors.push(`新行为文件 ${f} 没登记: 在 ${RATCHET} 的 registered 写 "${f}": "<切点 id>" 或 "写死: <理由>", 由评审放行`);
+    if (!known.has(f) && !(f in reg)) errors.push(`新行为文件 ${f} 没登记: 在 ${RATCHET} 的 registered 写 "${f}": "<切点 id>" 或 "写死: <理由>", 由主人放行`);
   }
   for (const f of known) if (!present.has(f)) notes.push(`${f} 已删除`);
   return { errors, review, notes };
@@ -383,7 +385,8 @@ function run(write, ref, json = false) {
   if (json) return console.log(JSON.stringify({ errors, review, notes }));
   const ci = process.env.GITHUB_ACTIONS === "true";
   for (const n of notes) console.log(`可收紧: ${n} (node tools/check-aop.mjs --write)`);
-  for (const r of review) console.log(ci ? `::warning title=check-aop 需评审放行::${r}` : `需评审放行: ${r}`);
+  // 要主人放行的: 这里只列出, ixd-gate 核对 PR 上的 "## 切面放行" 评论 (见 tools/ixd-gate.mjs)
+  for (const r of review) console.log(ci ? `::warning title=check-aop 要主人放行::${r}` : `要主人放行: ${r}`);
   for (const e of errors) console.error(ci ? `::error title=check-aop::${e}` : `失败: ${e}`);
   if (errors.length) process.exit(1);
   console.log(`check-aop 通过 (对照 base ${ref}): 直调与固定路由不超过 base, 新行为文件都已登记`);
