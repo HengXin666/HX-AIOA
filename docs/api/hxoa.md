@@ -34,3 +34,17 @@ home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的�
 管理界面 (#216): `server/src/hxoa/view.ts` 拼 plugin-view (`HXOA_VIEW`), 清单挂到 `app.page` (`HXOA_PAGE_MOUNT`), 两端用 AIOA Kit 画; 动作 `prompt` / `addToken` 回 `ViewReply.copy` 把连接提示放进剪贴板。
 
 活动页与提醒 (#438): `server/src/hxoa/activity-view.ts` 拼活动界面 (`HXOA_ACTIVITY_VIEW`), 清单挂第二个 `app.page` (`HXOA_ACTIVITY_MOUNT`), 页面可见时每 5 秒重取; 顶上一排数字是并行干活, 空闲, 静默的 Agent 数, 每台 hxoa 一段, 每个 Agent 一行 (干活中的标签圆点跳动), 点开看计划步骤, 检查点, 改过的文件与时间线。提醒器 (`server/src/hxoa/watch.ts`) 用插件闹钟约 30 秒拉一轮开着提醒的接入, 经 `ctx.notify` 推给账号本人: 新计划, 阶段含 verify / 验证 或 ship / pr 的检查点, 一条命令跑过 10 分钟 (每条一次), 连续两轮连不上 (`hxoa <名字> 连不上了`, 恢复时 `已恢复` 带断了多久)。去重靠 hxoa 时钟上的窗口与内存里发过的键; 断线开始时刻与是否提醒过记在 `hxoa_conn` 的 `down_at` / `down_sent`, 只在断开, 提醒, 恢复时写。每条接入可在活动页 "关闭提醒" (`watch` 列), 点通知直达活动页 (跳转目标 `plugin` 的第一段是挂载 id)。
+
+## 工作区映射 (#612 P4, 设计 `docs/design/workspace-mapping.md`)
+
+项目, 域或群对应哪台 hxoa 的哪个工作区; 群 > 域 > 项目, 近的覆盖远的 (`resolveMapping`)。记录存在建映射账号名下 (表 `hxoa_mapping`, 一个范围一条), 读状态用他的管理令牌, 别人只拿到只读状态, 不含接入地址与任何令牌。`{scope}` 是 `mappingScopeKey`: 项目 `j:...`, 域 `d:<域 id>`, 群 `r:<群 id>`; 工作区 (`w:`) 层不挂映射。只有账号本人 (主人或子号) 能调, Agent 的 key 返回 403。
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/mappings/{scope}` | `MappingRead`: `mapping` 是这一层自己的, `effective` 是按继承生效的 (`{mapping, level}`); 看不到这个范围 403 (看法同颁发外接令牌) |
+| `PUT /api/v1/mappings/{scope}` | `{conn, ws}` 建或替换 → `{mapping}`; 项目与域要项目管理员, 群要群管理员 (主人是群主); `conn` 必须是调用者自己的管理令牌接入 (否则 400), `ws` 必须在那台 hxoa 上 (否则 404) 且开了 workers (否则 400); 要调用者自己启用 hxoa |
+| `DELETE /api/v1/mappings/{scope}` | 删这一层的映射 → `{ok}`, 权限同 PUT, 不要求自己启用 hxoa |
+| `GET /api/v1/chats/{channel}/workspace` | `ChatWorkspace`: 没有映射 `{mapping: null}`; 有则 `{mapping, level, status}`。`status` 并行读 hxoa 的 `state` 与 `activity`, 只留映射工作区的连接令牌, 每个一行 (`MappedAgent`: 身份名, 状态 在做 / 等待 / 空闲 / 已结束 (同 hxoa 本机面板), 计划第几步 / 共几步, 最近检查点, 分支, 最后活动, `online` 为 hxoa 算的 3 分钟内有请求, 经映射接入的带 `grant`); `state` 读不到或工作区没了 `online: false`; activity 读不到只少计划与检查点。同一映射 5 秒内只读一次 hxoa; 看不到这个群 403 |
+| `DELETE /api/v1/chats/{channel}/workspace/agents/{tok}` | 吊销一个 Agent → `WorkspaceRevoke {ok, pending}`; 映射主人或该授权 (`hxoa_link`) 的颁发人可调。先删 hxoa 连接令牌 (之后它调 hxoa 得 401), 再删关联的外接令牌并断开它的长连; hxoa 连不上时外接令牌照删, 连接令牌记进 `hxoa_unrevoked`, 回 `pending: true`, 下次读到在线时补删, 补删前不再列出 |
+
+`hxoa_link` (`AgentLink`: 外接令牌 id → 接入 + 连接令牌 id) 由一句话接入 (P7) 颁发时写; 令牌页, `ctx done` 与每日清理三条吊销路的级联也在 P7。删账号时清掉他建的映射, 关联与待删。

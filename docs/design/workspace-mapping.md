@@ -25,7 +25,7 @@
 | `AgentLink` | `grant` (外接令牌 id `ctx_...`, 主键), `conn`, `tok` (hxoa 连接令牌 id) | 同上 | 一条授权的两半, 第 5 节 |
 | `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway?` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?` | 同上 | 云 Agent 的对话绑定, 第 7 节 |
 | `MappingStatus` | `online`, `checkedAt`, `agents: MappedAgent[]` | 不落库, 现算 (5 秒缓存) | 群信息 "工作区" 段读它 |
-| `MappedAgent` | `tok`, `grant?`, `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
+| `MappedAgent` | `tok`, `grant?`, `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `online?` (hxoa 算的 3 分钟内有请求), `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
 | `ChatWorkspace` | `{ mapping: null }` 或 `{ mapping, level, status }` | 接口回应 | `GET /chats/{channel}/workspace` |
 
 - 范围复用外接令牌的 `CtxScope`; 域的 id 是 `domainTarget(域 id)` (即 `d:<域 id>`), 和外接令牌与提醒设置同一种写法。工作区 (`w:`) 层不挂映射: 一个 AIOA 工作区下的项目对应不同仓库, 挂了也要每个项目覆盖。
@@ -51,7 +51,7 @@ hxoa 插件按账号存数据 (`data:"own"`): hxoa 接入, 管理令牌 `hxadm_`
 
 | 动作 | 谁能做 | 怎么做 |
 | --- | --- | --- |
-| 建 / 改 / 删映射 | 项目与域: 项目管理员; 群: 群主; 且这个人的 hxoa 插件里有这条接入 | 记录存在他的插件数据里, `owner` = 他; 只能选自己的接入与工作区 |
+| 建 / 改 / 删映射 | 项目与域: 项目管理员; 群: 群主或群管理员 (群主只有主人, 子号建的群靠管理员身份管, 同群名等设置); 建与改要这个人的 hxoa 插件里有这条接入 | 记录存在他的插件数据里, `owner` = 他; 只能选自己的接入与工作区 |
 | 看映射与状态 | 能看到这个范围的成员 (项目成员, 群成员) | 服务端用 `owner` 的管理令牌调 hxoad, 只给只读的 `MappingStatus`, 不给接入地址与任何令牌 |
 | 吊销某个 Agent | 映射的 `owner`, 或这条授权的颁发人 | 第 5 节的级联 |
 | 请求 hxoad 的额度 | 算在 `owner` 账号的插件 `budget.requestsPerDay` 里 | 5 秒缓存, 页面不开不轮询 |
