@@ -1,6 +1,6 @@
 # 扩展点契约
 
-真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这十个点, 插件不能自定义扩展点。
+真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这十一个点, 插件不能自定义扩展点; 处处可切面 (#578, `docs/design/aop.md`) 的插件自定义切点在 P5 开放, 届时本句随之改。
 
 ## 总表
 

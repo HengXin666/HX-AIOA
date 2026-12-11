@@ -1,0 +1,31 @@
+name: 切面棘轮
+
+# 处处可切面 (#578): 跑 PR 自带的 check-aop 与 ixd-gate 自测和核对, 给作者早看到问题; 不是放行依据。
+# 放行依据是必需检查 ixd-gate: 它用 base 分支的 check-aop 核 PR 合进 base 后的树 (pull_request_target),
+# PR 改松脚本, 棘轮或 workflow 都绕不过; 新的 raise 与 registered 要主人在 PR 上发 "## 切面放行" 才过
+on:
+  pull_request:
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
+  push:
+    branches: [main]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node tools/check-aop.mjs --self-test
+      - run: node tools/ixd-gate.mjs --self-test
+      - name: 对照 base 分支
+        env:
+          AOP_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: node tools/check-aop.mjs

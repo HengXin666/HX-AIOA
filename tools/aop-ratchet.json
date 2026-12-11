@@ -1,0 +1,343 @@
+{
+  "说明": "处处可切面的棘轮 (#578): calls 是默认实现在定义文件以外被直接引用的次数, 只减不增; files 是已有的行为文件; 新增行为文件写进 registered, 值是切点 id 或 \"写死: 理由\", 由评审放行。规则见 tools/check-aop.mjs 与 docs/design/aop.md 第 7 节",
+  "calls": {
+    "AGENT_KINDS": {
+      "client/web/src/ui/chat/Mentions.tsx": 1,
+      "client/web/src/ui/chat/connect/AgentConnect.tsx": 1,
+      "client/web/src/ui/chat/connect/connect-model.ts": 1,
+      "protocol/src/v1/agent-connect.ts": 2,
+      "protocol/src/v1/agent-kinds.ts": 5,
+      "server/src/agent-setup-page.ts": 1,
+      "server/src/ctx/grants-api.ts": 1
+    },
+    "TOKEN_AGENT_KINDS": {
+      "protocol/src/v1/agent-kinds.ts": 1,
+      "server/src/ctx/store.ts": 2
+    },
+    "isTokenKind": {
+      "protocol/src/v1/agent-kinds.ts": 3,
+      "server/src/ctx/grants-api.ts": 1
+    },
+    "agentSetupLine": {
+      "server/src/api-chats.ts": 1,
+      "server/src/ctx/grants-api.ts": 1,
+      "server/src/plugins/api.ts": 1
+    },
+    "agentJoinedText": {
+      "server/src/agent-joined.ts": 1
+    },
+    "tokenPrompt": {
+      "server/src/ctx/grants-api.ts": 1
+    },
+    "notifyOf": {
+      "client/web/src/core/notify-model.ts": 1,
+      "server/src/projects/push.ts": 1
+    },
+    "PUSH_BY_MODE": {
+      "protocol/src/v1/projects.ts": 1
+    },
+    "notifies": {
+      "server/src/projects/push.ts": 1
+    },
+    "fires": {
+      "server/src/ctx/listen.ts": 1,
+      "server/src/ctx/service.ts": 1
+    },
+    "packetOf": {
+      "server/src/ctx/listen.ts": 2,
+      "server/src/ctx/service.ts": 1
+    },
+    "CTX_HOP_MAX": {
+      "server/src/ctx/service.ts": 1
+    },
+    "CTX_CONTEXT_COUNT": {
+      "server/src/ctx/service.ts": 1
+    },
+    "CTX_TZ_OFFSET_MIN": {
+      "protocol/src/v1/ctx-render.ts": 2
+    },
+    "CTX_BOT_MARK": {},
+    "renderCtx": {
+      "protocol/src/v1/ctx-render.ts": 1,
+      "server/src/ctx/read.ts": 1,
+      "server/src/ctx/view.ts": 1
+    },
+    "renderCtxPacket": {
+      "server/src/ctx/listen.ts": 1
+    },
+    "ctxLine": {
+      "protocol/src/v1/ctx-render.ts": 1
+    },
+    "findTrigger": {
+      "server/src/ctx/listen.ts": 2
+    },
+    "CLOUD_AGENT_ROUTE": {
+      "server/src/cloud-agent/notify.ts": 2,
+      "server/src/cloud-agent/watch.ts": 1,
+      "server/src/cloud-agent/webhook.ts": 2
+    },
+    "CLOUD_AGENT_QUIET_ROUTE": {
+      "server/src/cloud-agent/watch.ts": 2
+    },
+    "notifyPluginGroup": {
+      "server/src/cloud-agent/notify.ts": 1,
+      "server/src/cloud-agent/watch.ts": 3,
+      "server/src/cloud-agent/webhook.ts": 2
+    },
+    "PLUGIN_NOTICE_ROUTE": {
+      "server/src/plugins/sdk/exports.ts": 1,
+      "server/src/plugins/sdk/notify.ts": 1
+    },
+    "WATCH_EVERY_MS": {
+      "server/src/hxoa/plugin.ts": 2,
+      "server/src/hxoa/watch.ts": 3
+    },
+    "STUCK_MS": {
+      "server/src/hxoa/activity-view.ts": 1,
+      "server/src/hxoa/watch.ts": 2
+    },
+    "halfHourly": {
+      "server/src/hub.ts": 2
+    },
+    "heatmapDaily": {
+      "server/src/hub.ts": 1
+    },
+    "groupCandidates": {
+      "client/web/src/ui/Composer.tsx": 1
+    },
+    "ownerSees": {
+      "server/src/api-chat-meta.ts": 1,
+      "server/src/api-chats.ts": 2,
+      "server/src/api-members.ts": 2,
+      "server/src/api-presence.ts": 1,
+      "server/src/chat-sync.ts": 1,
+      "server/src/ctx/access.ts": 1,
+      "server/src/ctx/mention.ts": 1,
+      "server/src/gh/todo-sync.ts": 1,
+      "server/src/hub.ts": 2,
+      "server/src/mail/rules.ts": 1,
+      "server/src/projects/push.ts": 1,
+      "server/src/projects/view.ts": 1,
+      "server/src/room-access.ts": 3
+    },
+    "authorOf": {
+      "server/src/api-chats.ts": 2,
+      "server/src/ctx/mention.ts": 1,
+      "server/src/drive/api.ts": 1,
+      "server/src/files/api.ts": 1,
+      "server/src/hub.ts": 1,
+      "server/src/recall.ts": 1
+    },
+    "ctxSees": {
+      "server/src/ctx/access.ts": 1,
+      "server/src/ctx/mention.ts": 1,
+      "server/src/ctx/view.ts": 1
+    },
+    "permsAllowed": {
+      "server/src/ctx/grants-api.ts": 1
+    },
+    "pushOf": {
+      "server/src/agent-gui.ts": 1
+    },
+    "PUSH_TITLE": {
+      "server/src/notify.ts": 1,
+      "server/src/pipeline.ts": 1,
+      "server/src/webpush/service.ts": 2
+    },
+    "FALLBACK_DELAY_MS": {
+      "server/src/pipeline.ts": 1
+    },
+    "FALLBACK": {
+      "server/src/pipeline.ts": 1
+    },
+    "sendFallback": {
+      "server/src/pipeline.ts": 1
+    },
+    "aggregateWindowSec": {
+      "server/src/pipeline.ts": 1
+    },
+    "forwardText": {
+      "client/web/src/ui/cloudagent/Conversation.tsx": 1
+    },
+    "RECALL_WINDOW_MS": {
+      "server/src/recall.ts": 1
+    },
+    "mayRecall": {
+      "server/src/recall.ts": 1
+    },
+    "mayAdmin": {
+      "server/src/recall.ts": 1
+    },
+    "TEXT_RECALLED": {},
+    "feedGuard": {
+      "server/src/api-events.ts": 1
+    },
+    "implicitMentionsAllowed": {
+      "server/src/ctx/send.ts": 1
+    },
+    "hopAfter": {
+      "server/src/api-events.ts": 1,
+      "server/src/ctx/send.ts": 1
+    },
+    "CORE_SKILL": {
+      "cli/src/skill.mjs": 8,
+      "cli/src/updates.mjs": 2,
+      "server/src/agent-prompt.ts": 1,
+      "server/src/agent-want.ts": 5
+    },
+    "runTimer": {
+      "server/src/hub.ts": 1
+    },
+    "runAdapter": {
+      "server/src/hooks.ts": 1
+    },
+    "isHookAdapter": {
+      "server/src/hooks.ts": 1
+    },
+    "BUILTIN_RULES": {
+      "server/src/rules/engine.ts": 2
+    },
+    "unreadState": {
+      "client/web/src/core/chats.ts": 1,
+      "client/web/src/ui/chat-view/useUnreadJump.ts": 1
+    },
+    "isUnread": {
+      "client/web/src/core/unread.ts": 1,
+      "client/web/src/ui/chat-view/unread.ts": 1
+    },
+    "attentionOf": {
+      "client/web/src/app/hooks.ts": 1
+    },
+    "CTX_PRODUCTS": {
+      "client/web/src/ui/me/prompt-map.ts": 1,
+      "protocol/src/v1/agent-kinds.ts": 1,
+      "protocol/src/v1/ctx.ts": 1
+    },
+    "CTX_PRODUCT_TITLE": {
+      "client/web/src/ui/chat/connect/connect-model.ts": 1,
+      "protocol/src/v1/ctx.ts": 1
+    },
+    "CLOUD_PRODUCTS": {
+      "protocol/src/v1/agent-kinds.ts": 1,
+      "server/src/api-chats.ts": 1
+    },
+    "CLOUD_PRODUCT_TITLE": {
+      "client/web/src/ui/chat/connect/connect-model.ts": 1,
+      "protocol/src/v1/ctx.ts": 1
+    },
+    "BRANDS": {
+      "client/web/src/ui/agent/gui/ClientIcon.tsx": 1,
+      "client/web/src/ui/chat/connect/connect-model.ts": 1,
+      "client/web/src/ui/kit/avatar.tsx": 1
+    },
+    "brandOf": {
+      "client/web/src/agentgui/limits.ts": 2,
+      "client/web/src/ui/agent/gui/ClientIcon.tsx": 1,
+      "client/web/src/ui/chat/SenderEdit.tsx": 1,
+      "client/web/src/ui/kit/avatar.tsx": 2
+    },
+    "productBrand": {
+      "client/web/src/ui/chat/connect/AgentConnect.tsx": 1,
+      "client/web/src/ui/chat/connect/connect-model.ts": 1
+    },
+    "固定路由": {
+      "server/src/adapters/index.ts": 1,
+      "server/src/agent-joined.ts": 1,
+      "server/src/agent-sync.ts": 1,
+      "server/src/chat-send.ts": 2,
+      "server/src/cloud-agent/notify.ts": 2,
+      "server/src/ctx/send.ts": 2,
+      "server/src/gh/todo-sync.ts": 1,
+      "server/src/mail/rules.ts": 1,
+      "server/src/pipeline.ts": 2,
+      "server/src/plugins/sdk/notify.ts": 1,
+      "server/src/plugins/sdk/pipeline-ext.ts": 1,
+      "server/src/plugins/share-notice.ts": 1,
+      "server/src/projects/approval-notice.ts": 2,
+      "server/src/recall.ts": 1,
+      "server/src/rules/builtin.ts": 3,
+      "server/src/rules/engine.ts": 1,
+      "server/src/term-audit.ts": 1
+    },
+    "路由常量": {
+      "protocol/src/v1/constants.ts": 1,
+      "protocol/src/v1/ctx.ts": 1,
+      "protocol/src/v1/github.ts": 2,
+      "server/src/agent-joined.ts": 1,
+      "server/src/agent-sync.ts": 1,
+      "server/src/chat-send.ts": 2,
+      "server/src/cloud-agent/notify.ts": 2,
+      "server/src/ctx/send.ts": 2,
+      "server/src/gh/todo-sync.ts": 1,
+      "server/src/mail/rules.ts": 1,
+      "server/src/pipeline.ts": 1,
+      "server/src/plugins/sdk/notify.ts": 1,
+      "server/src/plugins/share-notice.ts": 1,
+      "server/src/projects/approval-notice.ts": 2,
+      "server/src/rules/engine.ts": 2
+    }
+  },
+  "files": {
+    "cli/src": "brief.mjs config.mjs ctx-listen.mjs ctx.mjs format.mjs history.mjs http.mjs main.mjs next.mjs plan.mjs proto.mjs release.mjs skill.mjs todo.mjs update.mjs updates.mjs watch.mjs ws-socket.mjs",
+    "client/android/app/src/main/java/com/hengxin/aioa": "AioaApp.kt Constants.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/browser": "Browser.kt BrowserActivity.kt BrowserDark.kt BrowserProxy.kt BrowserRules.kt BrowserScreen.kt BrowserSites.kt BrowserSitesScreen.kt BrowserTheme.kt BrowserWeb.kt SiteRules.kt SiteSession.kt SiteStore.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/config": "AppearanceStore.kt Auth.kt ConfigStore.kt SetupImport.kt TgBots.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/data": "AppPower.kt AvatarFiles.kt AvatarIndex.kt CrashLog.kt LinkFiles.kt LocalTally.kt Me.kt MessageDb.kt MessageWeek.kt PowerModel.kt UsageEvents.kt UsageLog.kt UserFaces.kt WeekReport.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/link": "AgentActionReceiver.kt BatteryLog.kt BootReceiver.kt Channels.kt Conversations.kt DebugForward.kt DebugReport.kt Diag.kt EventNotifier.kt LinkLog.kt LinkPolicy.kt LinkService.kt LinkSocket.kt LinkStats.kt LinkStatsHistory.kt LinkWatchdog.kt LiveNotifier.kt Maintenance.kt MessageActions.kt NavRouter.kt NavTarget.kt NoticeActionReceiver.kt NoticeAlarms.kt NoticeCard.kt Notifier.kt NotifyFaces.kt NotifyKit.kt Sense.kt SenseReceiver.kt TodoAlarmReceiver.kt TodoAlarms.kt TodoNotify.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/net": "Api.kt ApiCache.kt ApiError.kt CountingBody.kt Net.kt NodeChoice.kt NodeOptimizer.kt NodePicker.kt ProxyController.kt ProxyCore.kt ProxyDemand.kt RangeInput.kt Subscription.kt TransferService.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/proto": "Ctx.kt CtxFilter.kt CtxJson.kt Frames.kt NotifyText.kt PlainText.kt V1Decode.kt V1Models.kt",
+    "client/android/app/src/main/java/com/hengxin/aioa/update": "AutoUpdate.kt BsPatch.kt InstallPermission.kt InstallReceiver.kt Installer.kt ReleaseCheck.kt ReleaseNotes.kt UpdatePolicy.kt UpdatePrefs.kt Updater.kt",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto": "AgentConnect.kt AgentKinds.kt ClientPrompts.kt CtxInstance.kt FaceAsk.kt FaceFill.kt Lane.kt MentionGroups.kt Mentions.kt NotifyRules.kt PresenceLine.kt ProbeUpdates.kt ProjectAdmin.kt ProjectInvites.kt ProjectTree.kt Projects.kt ProjectsDecode.kt Prompts.kt RowActions.kt SendAck.kt ServerUrl.kt Unread.kt",
+    "client/web/src/agentgui": "attach.ts brands.ts changes-refresh.ts changes.ts ckpt.ts conn.ts connparse.ts conns.ts constants.ts dev-mock-approve.ts dev-mock-diff.ts dev-mock-issue.ts dev-mock-orch.ts dev-mock-pr.ts dev-mock-search.ts dev-mock-shell.ts dev-mock-timeline.ts dev-mock-usage.ts dev-mock-workflow-edit.ts dev-mock-workflow.ts diag.ts elicit.ts find.ts hooks.ts hub.ts issue-mention.ts issue.ts keybindings.ts keys.ts limits.ts model-current.ts model-picks.ts notify.ts options.ts opts.ts orch-hooks.ts orch.ts pairs.ts perm-text.ts pr.ts prefs.ts preview.ts queue-diff.ts queue.ts reduce-diff.ts reduce.ts resume.ts scripts.ts search.ts send-key.ts session.ts snooze.ts softbreaks.ts subthread.ts switch-mode.ts term-link.ts term-meta.ts timeline-const.ts toAgent.ts tree-model.ts tree.ts turn.ts types.ts usage-total.ts workflow-edit.ts workflow.ts",
+    "client/web/src/app": "hooks.ts router.ts",
+    "client/web/src/charts": "palette.ts source.ts timechart.ts",
+    "client/web/src/core": "account.ts agent-bus.ts appearance-model.ts appearance.ts attention.ts auth.ts avatars.ts bell-model.ts blobcache.ts cache.ts chat-org.ts chats.ts client-prompts.ts cloud-agent.ts compose-bus.ts constants.ts ctx.ts drive.ts emitter.ts face-save.ts faces.ts feed-items.ts feed.ts files.ts home-tabs.ts hubmedia.ts hxoa.ts link-hub.ts link-proto.ts link-worker.ts link.ts mail-prefs.ts mail-translate.ts mail.ts msg-actions.ts msg-search.ts nav.ts notify-model.ts notify.ts onboard-cache.ts outbox.ts page-alert-model.ts page-alert.ts plugin-ext.ts plugin-sources.ts plugins.ts presence.ts probe-updates.ts probes.ts project-invite.ts projects-const.ts projects-model.ts projects.ts prompts.ts pulse.ts push.ts pview-fmt.ts pview.ts resources.ts seen.ts shares.ts slots.ts spaces.ts task-channel.ts title.ts todos.ts topbar.ts unread.ts version.ts",
+    "client/web/src/term": "codec.ts constants.ts dk-hosts.ts docker.ts engine.ts fs.ts icons.ts keys.ts session.ts tabs.ts transfers.ts tree-state.ts upload.ts",
+    "client/web/src/ui/agent/gui": "ctx.ts perm-hooks.ts",
+    "client/web/src/ui/agent/gui/settings": "hooks.ts",
+    "client/web/src/ui/agent": "onboard-text.ts task-opts.ts",
+    "client/web/src/ui/bell": "use-bell.ts",
+    "client/web/src/ui/chat-list": "layout.ts",
+    "client/web/src/ui/chat-view": "index.ts model.ts unread.ts useUnreadJump.ts",
+    "client/web/src/ui/chat": "agent-kinds.ts agent-stats.ts agent-status.ts bot-presence.ts chat-tasks.ts mention-groups.ts msg-perms.ts notify-labels.ts quote-mention.ts sender-facts.ts",
+    "client/web/src/ui/chat/connect": "connect-model.ts",
+    "client/web/src/ui/chat/info": "model.ts who.ts",
+    "client/web/src/ui/chat/mail": "mail-ui.ts",
+    "client/web/src/ui/cloudagent": "chatRows.ts constants.ts convo.ts gate.ts history.ts liveSync.ts quotaQueue.ts runs.ts stream.ts util.ts",
+    "client/web/src/ui/docker": "hooks.ts",
+    "client/web/src/ui/kit": "agent-icon.ts feedback-const.ts image-pick-model.ts index.ts inline-edit-model.ts linkMenu.ts tone.ts zoom.ts",
+    "client/web/src/ui/me/ctx": "ctx-model.ts",
+    "client/web/src/ui/me/plugins": "filter.ts",
+    "client/web/src/ui/me": "prompt-map.ts repo-prompts.ts",
+    "client/web/src/ui/overview": "items.ts use3d.ts",
+    "client/web/src/ui/people": "use-people.ts",
+    "client/web/src/ui/project": "admin-model.ts api.ts names.ts routes.ts",
+    "client/web/src/ui/resources": "host-model.ts hostMenu.ts useOnce.ts",
+    "client/web/src/ui/shell": "activity.ts change-face.ts project-tree.ts",
+    "client/web/src/ui/term": "hooks.ts",
+    "client/web/src/ui/todo": "model.ts tree.ts",
+    "protocol/src": "index.ts",
+    "protocol/src/v1": "agent-access.ts agent-connect.ts agent-gui.ts agent-kinds.ts agent-lifecycle.ts agent-plan.ts agent-skill.ts agent-tree.ts api.ts cf-usage.ts chat-ext.ts chat.ts client-caps.ts compat.ts constants.ts ctx-filter.ts ctx-msg.ts ctx-render.ts ctx.ts drive.ts event.ts feed-tags.ts feed.ts files.ts frames.ts gh.ts github.ts home-tabs.ts lane.ts live.ts mail-clean.ts mail-extract.ts mail-otp.ts mail-rules.ts mail.ts manifest-check.ts metric-fields.ts nav.ts paths.ts plugin-api.ts plugin-check.ts plugin-clients.ts plugin-cloud-agent-account.ts plugin-cloud-agent-media.ts plugin-cloud-agent.ts plugin-hxoa-activity.ts plugin-hxoa.ts plugin-kit.ts plugin-l2a.ts plugin-market.ts plugin-metro.ts plugin-page-dedupe.ts plugin-share.ts plugin-show.ts plugin-tenancy.ts plugin-todo.ts plugin-trust.ts plugin-v2.ts plugin-view-lint.ts plugin-view.ts plugin.ts presence.ts probe-update.ts projects.ts prompt-defs.ts prompts.ts room.ts rule.ts semver.ts sense.ts source.ts space-layout.ts space.ts task.ts term-docker.ts term-fs.ts term.ts theme.ts translate.ts trigger.ts ui-kit.ts ui-slots.ts webpush.ts",
+    "server/src/accounts": "api.ts constants.ts crypto.ts directory.ts legacy-avatar.ts routes-admin.ts routes-public.ts rules.ts service.ts throttle.ts trusted.ts",
+    "server/src/adapters": "github.ts index.ts metrics.ts monitors.ts types.ts",
+    "server/src": "agent-checkin.ts agent-cursor.ts agent-gui-store.ts agent-gui.ts agent-guide-legacy.ts agent-joined.ts agent-name.ts agent-prompt.ts agent-setup-page.ts agent-source.ts agent-sync.ts agent-want.ts agents.ts api-agent-gui.ts api-agent-memory.ts api-agent-next.ts api-agent-plan.ts api-agent.ts api-bundle.ts api-cf-storage.ts api-cf-timeline.ts api-cf-zones.ts api-cf.ts api-chat-delete.ts api-chat-meta.ts api-chats.ts api-config.ts api-events.ts api-feed-tags.ts api-integrations.ts api-members.ts api-presence.ts api-probes.ts api-relay.ts api-rooms.ts api-senders.ts api-spaces.ts api.ts auth.ts bots.ts cf-budget.ts cf-cache.ts cf-owners.ts cf-timeline.ts chat-ids-migrate.ts chat-ids.ts chat-read.ts chat-send.ts chat-store.ts chat-sync.ts chat.ts cid.ts compat.ts config.ts constants.ts core.ts cron.ts env.ts feed-guard.ts group.ts hooks.ts http.ts hub.ts index.ts join-page.ts legacy.ts mail-cleanup.ts member.ts metrics.ts notify.ts online.ts pipeline.ts presence.ts probe-auto.ts probe-frames.ts profile.ts recall.ts registry.ts room-access.ts rooms.ts senders.ts sockets.ts space-data.ts spaces.ts sql-meter.ts store.ts system-notice.ts taskstore.ts term-audit.ts terminal.ts timer-jobs.ts timers.ts",
+    "server/src/cloud-agent": "account-ops.ts accounts.ts api.ts media.ts notify.ts plugin.ts quota.ts render.ts service.ts watch.ts webhook.ts workspace.ts",
+    "server/src/ctx": "access.ts constants.ts grants-api.ts listen.ts mention.ts read.ts route.ts search.ts send.ts service.ts store.ts view.ts wire.ts working.ts",
+    "server/src/drive": "api.ts cache.ts client.ts migrate.ts ops.ts pass.ts relay.ts worker.ts",
+    "server/src/files": "api.ts data.ts drive.ts migrate.ts storage.ts store.ts ticket.ts",
+    "server/src/gh": "api.ts client.ts crypto.ts expiry.ts gate.ts hub.ts net.ts plugin.ts service.ts store.ts todo-sync.ts",
+    "server/src/github": "account.ts acct.ts activity.ts api.ts apply.ts backfill.ts branches.ts calendar.ts daily.ts gate.ts heatmap.ts history.ts map.ts me-api.ts net.ts ns.ts plugin.ts profile-fetch.ts rest.ts secrets.ts service.ts store.ts sync.ts trend-fetch.ts trend.ts",
+    "server/src/hxoa": "activity-view.ts api.ts net.ts plugin.ts service.ts view-act.ts view.ts watch.ts",
+    "server/src/kit": "gallery.ts plugin.ts",
+    "server/src/mail": "api.ts email.ts icon.ts ingest.ts rules.ts store.ts",
+    "server/src/metro": "arrivals.ts constants.ts coord.ts locate.ts network.ts plugin.ts router.ts service.ts store.ts trips.ts view.ts",
+    "server/src/plugins": "allow-apply.ts allow-common.ts allow-store.ts api-allow.ts api-asset.ts api-command.ts api-dev.ts api-pdata.ts api-settings.ts api-shares.ts api-slot.ts api-sources.ts api-todos.ts api-trust.ts api-view.ts api.ts builtins.ts client.ts default-on.ts ext.ts forget.ts import-store.ts kernel.ts l2a.ts market-import.ts market-store.ts market.ts mcp.ts notify.ts pdata.ts private.ts registry.ts relocate.ts seed.ts sense-store.ts sense.ts settings.ts share-notice.ts share-store.ts share-svc.ts show.ts store.ts todo-guide.ts todo-md.ts todo-migrate.ts todo-notice.ts todo-plan.ts todo-plugin.ts todo-remind.ts todo-share.ts todo-svc.ts todos.ts trust-store.ts trust.ts update.ts view-diag.ts who.ts widgets.ts",
+    "server/src/plugins/sdk": "attach.ts exports.ts fetcher.ts gate.ts host.ts net.ts notify.ts pipeline-ext.ts recipes.ts types.ts view.ts",
+    "server/src/projects": "access.ts api-members.ts api-notify.ts api-places.ts api-projects.ts api-workspaces.ts approval-notice.ts constants.ts feed.ts home.ts invite-ws.ts migrate.ts places.ts push.ts routes.ts schema.ts store.ts sync.ts view.ts wire.ts",
+    "server/src/prompts": "api.ts assemble.ts book.ts defaults.ts store.ts",
+    "server/src/rules": "builtin.ts engine.ts window.ts",
+    "server/src/translate": "api.ts azure.ts google.ts store.ts",
+    "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
+  },
+  "registered": {}
+}
