@@ -1,11 +1,11 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, AGENT_NAME_TAKEN, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, connectKindLine, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Spin } from "@hx/ui/ui/spin";
 import { CircleCheck, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, fill } from "../../../core/auth";
+import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
 import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
 import { link } from "../../../core/link";
@@ -13,14 +13,14 @@ import { oneTime } from "../../../core/onboard-cache";
 import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from "../../kit";
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
-import { ConnectSettings } from "./ConnectSettings";
-import { FAMILIES, MAKE, POLL_HINT, POLL_TASK, PRODUCT_PICK, USER_NOTE, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, slotOf, unused, type Cred, type Family, type Slot } from "./connect-model";
+import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
+import { FAMILIES, MAKE, POLL_HINT, POLL_TASK, PRODUCT_PICK, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, slotOf, unused, type Cred, type Family, type Slot } from "./connect-model";
 
 export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string };
 const TAG_PX = 18;
 
-type Ask = { name: string; task: string; values: ConnectValues };
-async function issue(channel: string, slot: Slot, { name, task, values }: Ask): Promise<Cred> {
+type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean };
+async function issue(channel: string, slot: Slot, { name, task, values, workspace }: Ask): Promise<Cred> {
   const kind = kindOfSlot(slot);
   const product = productOfSlot(slot);
   if (kind === "cloud-poll") {
@@ -28,12 +28,27 @@ async function issue(channel: string, slot: Slot, { name, task, values }: Ask): 
     oneTime.put(r.agent.sourceId, r);
     return { slot, ref: r.agent.keyId, line: r.prompt, copied: false };
   }
-  const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values));
+  const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace));
   return { slot, ref: r.grant.id, line: r.prompt, copied: false };
 }
 
 // 生成了却没复制的凭据, 关窗或换格时收回, 不留没人用的令牌或 Agent
 const drop = (channel: string, c: Cred) => (kindOfSlot(c.slot) === "cloud-poll" ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
+
+// 群的工作区映射 (#612 P8): 读不到 (没装 hxoa 插件, 无权) 按没有算; null 是还在读
+function useWorkspace(channel: string): [WorkspaceState | null, () => void] {
+  const [ws, setWs] = useState<WorkspaceState | null>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api<ChatWorkspace>(fill(PATH_CHAT_WORKSPACE, channel)).then(
+      (w) => live && setWs(connectWorkspaceOf(w)),
+      () => live && setWs("none"),
+    );
+    return () => void (live = false);
+  }, [channel, n]);
+  return [ws, () => setN((x) => x + 1)];
+}
 
 const tagIcon = (p: AgentProduct, name: string): ReactNode => {
   const b = productBrand(p);
@@ -61,6 +76,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
   const [issued, setIssued] = useState<string[]>([]);
   const [rejected, setRejected] = useState<string[]>([]);
+  // 同时接入工作区: 默认开, 只有用户触发的云 Agent 且群有映射时出这一行
+  const [wsOn, setWsOn] = useState(CONNECT_WORKSPACE_DEFAULT);
+  const [ws, reloadWs] = useWorkspace(channel);
   const bots = useChatBots(channel);
   const featured = useFeatured(channel);
   const kind = kindOf(family, canPoll ? mode : "user");
@@ -72,6 +90,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const name = slot ? (names[slot] ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
   const inRoom = [...room.filter((n) => !agentNameTaken(n, issued)), ...rejected];
   const opts = values[kind] ?? {};
+  const offered = offersWorkspace(kind, ws ?? "none");
+  const withWs = offered && wsOn;
   const live = useRef({ creds, slot, pending: new Set<Slot>() });
   live.current.creds = creds;
   live.current.slot = slot;
@@ -84,7 +104,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     setBusy(s);
     // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
     setNames((m) => ({ ...m, [s]: name.trim() }));
-    issue(channel, s, { name, task, values: opts }).then(
+    issue(channel, s, { name, task, values: opts, workspace: withWs }).then(
       (c) => {
         setIssued((l) => [...l, name.trim()]);
         if (live.current.slot === s) setCreds((m) => ({ ...m, [s]: c }));
@@ -92,8 +112,11 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       },
       (e: unknown) => {
         const msg = e instanceof Error ? e.message : String(e);
+        const wsErr = withWs && e instanceof ApiError ? workspaceIssueError(e.status) : null;
+        // 409 也可能是映射刚被删: 重读一次, 没了这一行就消失
+        if (wsErr && e instanceof ApiError && e.status === 409) reloadWs();
         if (msg === AGENT_NAME_TAKEN) setRejected((l) => [...l, name.trim()]);
-        else if (live.current.slot === s) setErr(msg);
+        else if (live.current.slot === s) setErr(wsErr ?? msg);
       },
     ).finally(() => {
       pending.delete(s);
@@ -177,18 +200,20 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     </div>
   );
 
+  const note = connectNoteOf(kind, product ?? undefined);
   const form = slot && (
     <>
-      <ConnectSettings kind={kind} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
+      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
+      {offered && ws && <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} />}
       {kind === "cloud-poll" && (
         <Field label={POLL_TASK}>
           <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={POLL_HINT} data-connect-task="" />
         </Field>
       )}
       {line}
-      {kind === "cloud-user" && (
+      {note && (
         <p className="text-xs text-muted-foreground" data-connect-note="">
-          {USER_NOTE}
+          {note}
         </p>
       )}
     </>
@@ -197,7 +222,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const cloud = (
     <div className="flex flex-col gap-4" data-connect-pane="cloud">
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
-      <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>
+      <p className="text-sm text-muted-foreground">{connectKindLine(kind, AGENT_KINDS[kind].line, withWs)}</p>
       {pick}
       {form}
     </div>

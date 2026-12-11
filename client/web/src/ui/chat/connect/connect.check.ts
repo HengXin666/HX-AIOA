@@ -1,7 +1,7 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
 import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf } from "@hx-aioa/protocol";
-import { CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
+import { CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, connectKindLine, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
 let n = 0;
@@ -68,6 +68,7 @@ ok(same(connectTokenBody("cloud-user", "1001", "Grok", "grok", { ttl: ["7"] }, t
 ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["send", "read"] }, true).perms, ["read"]), "Hark 接工作区只读, 同服务端");
 ok(connectTokenBody("local", "1001", "Codex", "codex", {}, true).workspace === undefined, "本地 Agent 不带 workspace");
 ok(connectNoteOf("cloud-user", "hark") === "只在 Hark 对话里派活" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "", "Hark 标只在对话里派活, 其他用户触发照旧");
+ok(connectKindLine("cloud-user", "用完就失效", true) !== "用完就失效" && connectKindLine("local", "x", true) === "x" && connectKindLine("cloud-user", "y") === "y", "接工作区时用户触发的说明不再写用完就失效");
 ok(workspaceIssueError(502)?.includes("hxoad") && workspaceIssueError(409)?.includes("映射") && workspaceIssueError(500) === null, "502 / 409 就地说明, 其他照服务端原话");
 
 console.log(`connect.check: ${n} 项通过`);

@@ -115,6 +115,10 @@ export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本
 export const CONNECT_WORKSPACE_OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉这一行";
 export const CONNECT_WORKSPACE_DEFAULT = true;
 export const CONNECT_USER_NOTE = "接入后在群里 @ 它下指令";
+// 用户触发的说明本是 "用完就失效"; 接工作区时两把都不过期, 换成这一句
+export const CONNECT_WORKSPACE_KIND_LINE = "接上工作区后一直有效, 不用时在群资料里结束";
+/** line 是种类自己的一行说明 (AGENT_KINDS[k].line, 经 agent.kinds 切点); 接工作区的用户触发换成上面这句。 */
+export const connectKindLine = (k: AgentKind, line: string, workspace = false): string => (workspace && k === "cloud-user" ? CONNECT_WORKSPACE_KIND_LINE : line);
 /** 群的工作区映射对接入窗口来说的三种样子: 没有 / 在线 / 离线; 读不到映射按没有算。 */
 export type ConnectWorkspace = "none" | "online" | "offline";
 export const connectWorkspaceOf = (w: ChatWorkspace | null | undefined): ConnectWorkspace => (!w?.mapping ? "none" : w.status.online ? "online" : "offline");
