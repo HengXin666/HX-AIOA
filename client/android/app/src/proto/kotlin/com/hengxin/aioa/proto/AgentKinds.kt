@@ -101,19 +101,30 @@ enum class CloudProduct(override val wire: String, override val title: String) :
 val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) CtxProduct.entries else CloudProduct.entries
 
 /**
- * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发 (没设时是协议 FEATURED_PRODUCTS), App 不另存一份。
+ * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发; 回应里缺这个字段时按协议默认 DEFAULT (#603)。
  * 两边是产品 id; 认不出的 id 与 other 跳过。
  */
 data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
-    fun of(f: AgentFamily): List<AgentProduct> =
-        (if (f == AgentFamily.LOCAL) local else cloud).distinct().mapNotNull { w -> f.products.dropLast(1).firstOrNull { it.wire == w } }
+    fun wires(f: AgentFamily): List<String> = if (f == AgentFamily.LOCAL) local else cloud
+    fun of(f: AgentFamily): List<AgentProduct> = f.products.featured(wires(f))
+
+    companion object {
+        /** 协议 FEATURED_PRODUCTS, AgentConnectTest 逐字核对。 */
+        val DEFAULT = AgentFeatured(listOf("claude", "codex", "antigravity", "opencode", "pi", "dsh", "omp"), listOf("hark", "grok", "muse"))
+    }
 }
 
+/** 兜底的 其他。 */
+fun List<AgentProduct>.other(): AgentProduct = last()
+fun List<AgentProduct>.featured(wires: List<String>): List<AgentProduct> = wires.distinct().mapNotNull { w -> dropLast(1).firstOrNull { it.wire == w } }
+
 /** 弹窗里这一边的 tag (同协议 pickProducts): 单独展示的产品, 最后是兜底的 其他。 */
-fun AgentFamily.picks(featured: AgentFeatured): List<AgentProduct> = featured.of(this) + products.last()
+fun List<AgentProduct>.picks(wires: List<String>): List<AgentProduct> = featured(wires) + other()
+fun AgentFamily.picks(featured: AgentFeatured): List<AgentProduct> = products.picks(featured.wires(this))
 
 /** 显示用的产品 (同协议 shownProduct): 单独展示的原样, 其余 (含旧记录) 显示为 其他; 认不出种类的不画品牌。 */
-fun AgentFamily.shown(wire: String?, featured: AgentFeatured): AgentProduct = featured.of(this).firstOrNull { it.wire == wire } ?: products.last()
+fun List<AgentProduct>.shown(wire: String?, wires: List<String>): AgentProduct = featured(wires).firstOrNull { it.wire == wire } ?: other()
+fun AgentFamily.shown(wire: String?, featured: AgentFeatured): AgentProduct = products.shown(wire, featured.wires(this))
 
 /**
  * 两种叫法 (#399 #534, 与 Web ui/chat/agent-kinds.ts 同词): 本地 Agent 是成员电脑上的 Codex, Claude Code 等; 云 Agent 是云端的个人助理,

@@ -110,6 +110,21 @@ class AgentConnectTest {
     }
 
     @Test
+    fun 其他按wire认_不靠枚举顺序() {
+        // #603: 以后在 OTHER 后面加产品, 弹窗仍以 其他 结尾, 认不出的仍显示为 其他
+        val all = Shuffled.entries
+        assertEquals(listOf(Shuffled.CLAUDE, Shuffled.LATE, Shuffled.OTHER), all.picks(listOf("claude", "late", "other")))
+        assertEquals(Shuffled.OTHER, all.shown("nope", listOf("claude")))
+        assertEquals(Shuffled.OTHER, all.shown("late", listOf("claude")))
+        assertEquals(Shuffled.LATE, all.shown("late", listOf("late")))
+    }
+
+    @Test
+    fun 缺字段时的默认清单照协议() {
+        assertEquals(protocolFeatured(), AgentFeatured.DEFAULT)
+    }
+
+    @Test
     fun 外接令牌的头像_消息与群资料同一条() {
         // 同 Web connect.check 的 botBrand (#590): 有产品按单独展示清单, 画不出是通用图标, 查不到令牌或没产品按名字认
         val def = protocolFeatured()
@@ -147,6 +162,12 @@ class AgentConnectTest {
         assertEquals(listOf(AgentConnect.TTL_FOLLOW), ttl.initial)
         assertTrue(ttl.choices.drop(1).all { (v, l) -> l == "$v 天" })
     }
+}
+
+private enum class Shuffled(override val wire: String, override val title: String) : AgentProduct {
+    CLAUDE("claude", "Claude Code"),
+    OTHER("other", "其他"),
+    LATE("late", "排在其他后面的产品"),
 }
 
 /** 协议的默认单独展示清单 (FEATURED_PRODUCTS), 服务端没设 connectFeatured 时下发它; 截图与单测拿它当服务端回的数据。 */
