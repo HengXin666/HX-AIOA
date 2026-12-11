@@ -194,7 +194,7 @@ const sh = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8", 
 
 /**
  * 用本文件旁边的 check-aop.mjs 核 PR: 在临时工作树里把 PR 头合进 base, 按 base 的棘轮数。
- * CI 检出的是 base 分支, 所以 PR 改了 check-aop.mjs, 棘轮或 workflow 都改不了这一步。
+ * CI 检出的是 base 分支, 所以 PR 改了 check-aop.mjs 或棘轮改不了这一步; 改 workflow 的见 ixd-gate.yml 顶部。
  */
 function aopOf(pr) {
   if (!existsSync(AOP_SCRIPT)) return null;

@@ -107,6 +107,8 @@ const IMPORT = /^\s*import\s+(?:type\s+)?([\s\S]*?)\s+from\s*["'][^"']+["'];?/gm
 const REEXPORT = /^\s*export\s+(?:type\s+)?([{*][^;]*?)\sfrom\s*["'][^"']+["'];?/gm;
 // 从命名空间或动态导入解构: const { notifyOf: decide } = p / = await import("...")
 const DESTRUCTURE = /\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*(?:await\s+import\s*\(\s*["'][^"']+["']\s*\)|([\w$]+)\b)/g;
+// 动态导入整个赋给变量: const p = await import("..."), p 与 import * as p 一样是命名空间
+const DYN_NS = /\b(?:const|let|var)\s+([\w$]+)\s*=\s*await\s+import\s*\(\s*["'][^"']+["']\s*\)/g;
 
 export const isBehavior = (f) => BEHAVIOR.some((r) => r.test(f)) && !NOT_BEHAVIOR.test(f);
 const esc = (s) => s.replace(/[.$]/g, (c) => `\\${c}`);
@@ -114,6 +116,7 @@ const esc = (s) => s.replace(/[.$]/g, (c) => `\\${c}`);
 /**
  * 按词法去注释: keepStrings 为假时字符串也去掉 (模板里 `${...}` 的代码保留, 那里的调用照数);
  * 为真时字符串原样留着, 只去注释, 字符串里的 "/*" 不会被当成注释吃掉后面的代码。
+ * 去字符串时下标里的标识符 `x["a"]` 写成 `x.a`, 与点号一样数。
  */
 export function stripNoise(src, keepStrings = false) {
   let out = "";
@@ -144,7 +147,12 @@ export function stripNoise(src, keepStrings = false) {
       if (c === '"' || c === "'" || c === "`") {
         const [at, from] = [out.length, i];
         i = c === "`" ? tmpl(i + 1) : quote(i, c);
-        out = keepStrings ? out.slice(0, at) + src.slice(from, i) : `${out.slice(0, at)}""${out.slice(at)}`;
+        const key = src.slice(from + 1, i - 1);
+        const close = !keepStrings && /^[\w$]+$/.test(key) && /\[\s*$/.test(out) ? src.slice(i).match(/^\s*\]/) : null;
+        if (close) {
+          out = `${out.replace(/\s*\[\s*$/, ".")}${key}`;
+          i += close[0].length;
+        } else out = keepStrings ? out.slice(0, at) + src.slice(from, i) : `${out.slice(0, at)}""${out.slice(at)}`;
         continue;
       }
       if (inExpr && c === "{") depth++;
@@ -163,23 +171,19 @@ const namesIn = (clause, name) =>
     const [orig, alias] = part.replace(/^\s*type\s+/, "").trim().split(/\s*(?:\s+as\s+|:)\s*/);
     return orig === name ? [alias ?? orig] : [];
   });
+const spacesOf = (src) => new Set([...[...src.matchAll(IMPORT)].flatMap((m) => m[1].match(/\*\s*as\s+([\w$]+)/)?.slice(1) ?? []), ...[...src.matchAll(DYN_NS)].map((m) => m[1])]);
 
 /**
- * 这个文件里 name 以什么名字出现: 具名导入 (含 `as` 换名), 命名空间导入 `ns.name`,
+ * 这个文件里 name 以什么名字出现: 具名导入 (含 `as` 换名), 命名空间 `ns.name` (`import * as ns` 或 `const ns = await import()`),
  * 从命名空间或动态导入解构出来的 (含 `name: 别名`); 没导入就是空的。
  */
 export function aliasesOf(src, name) {
-  const out = new Set();
-  const spaces = new Set();
   // 注释掉的 import 不算导入
-  for (const m of stripComments(src).matchAll(IMPORT)) {
-    const clause = m[1];
-    const ns = clause.match(/\*\s*as\s+([\w$]+)/);
-    if (ns) {
-      spaces.add(ns[1]);
-      out.add(`${ns[1]}.${name}`);
-    }
-    const named = clause.match(/\{([\s\S]*)\}/);
+  const clean = stripComments(src);
+  const spaces = spacesOf(clean);
+  const out = new Set([...spaces].map((ns) => `${ns}.${name}`));
+  for (const m of clean.matchAll(IMPORT)) {
+    const named = m[1].match(/\{([\s\S]*)\}/);
     if (named) for (const a of namesIn(named[1], name)) out.add(a);
   }
   for (const m of src.matchAll(DESTRUCTURE)) {
@@ -189,7 +193,7 @@ export function aliasesOf(src, name) {
 }
 
 /**
- * 默认实现 name 在一段源码里被使用几次: 只数导入过的, 换名照数, 模板 `${}` 里的照数;
+ * 默认实现 name 在一段源码里被使用几次: 只数导入过的, 换名照数, 模板 `${}` 里的照数, 命名空间下标 `ns["name"]` 照数;
  * 在定义文件以外把它再导出 (`export { notifyOf as decide } from`) 算一次, 换个名字转手也是直调;
  * import 语句与解构导入那一句, 注释与字符串不算。
  */
@@ -201,7 +205,7 @@ export function refs(src, name) {
   }
   const names = aliasesOf(src, name);
   if (!names.size) return n;
-  const spaces = new Set([...src.matchAll(IMPORT)].flatMap((m) => m[1].match(/\*\s*as\s+([\w$]+)/)?.slice(1) ?? []));
+  const spaces = spacesOf(src);
   const bare = src.replace(IMPORT, "").replace(REEXPORT, "").replace(DESTRUCTURE, (m, _, from) => (from === undefined || spaces.has(from) ? "" : m));
   const code = stripNoise(bare);
   for (const a of names) n += code.match(new RegExp(`(?<![\\w$.])${esc(a)}(?![\\w$])`, "g"))?.length ?? 0;
