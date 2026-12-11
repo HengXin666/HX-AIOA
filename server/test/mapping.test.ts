@@ -65,7 +65,7 @@ test("parseMappingStatus 收好的, 拒坏的", () => {
     online: true,
     checkedAt: T0,
     agents: [
-      { tok: "c3d4", grant: "ctx_1", name: "hark/impl", state: "working", planStep: 2, planTotal: 3, ckpt: { phase: "impl", decision: "协议写完", at: "2026-12-11T17:40:00Z" }, branch: "hxoa/oa_2-612-p0", last: T0, session: "ready" },
+      { tok: "c3d4", grant: "ctx_1", name: "hark/impl", state: "working", planStep: 2, planTotal: 3, ckpt: { phase: "impl", decision: "协议写完", at: "2026-12-11T17:40:00Z" }, branch: "hxoa/oa_2-612-p0", last: T0, session: "ready", gen: 2 },
       { tok: "e5f6", name: "codex", state: "ended" },
     ],
   };
@@ -77,6 +77,7 @@ test("parseMappingStatus 收好的, 拒坏的", () => {
     ["状态不认识", { ...ok, agents: [{ ...agent, state: "quiet" }] }],
     ["步数超过总数", { ...ok, agents: [{ ...agent, planStep: 4 }] }],
     ["会话状态不认识", { ...ok, agents: [{ ...agent, session: "maybe" }] }],
+    ["会话轮次不是整数", { ...ok, agents: [{ ...agent, gen: 1.5 }] }],
     ["没有名字", { ...ok, agents: [{ ...agent, name: "" }] }],
   ];
   for (const [why, raw] of bad) assert.equal(typeof parseMappingStatus(raw), "string", why);
@@ -98,9 +99,9 @@ test("会话: 第一次发初始化, 之后复用, 版本升级补增量", () =>
 });
 
 test("重置会话: gen 加一, 清初始化与网关对话; 不交出旧对话 (旧的一律保留)", () => {
-  const gw: Session = { grant: "ctx_1", via: "gateway", gateway: "gw1", accountId: "a1", projectId: "p1", gen: 0, initVersion: 2, initAt: T0 };
+  const gw: Session = { grant: "ctx_1", via: "gateway", gateway: "gw1", agentId: "bot1", accountId: "a1", projectId: "p1", gen: 0, initVersion: 2, initAt: T0 };
   const next = resetSession(gw, T0 + 5);
-  assert.deepEqual(next, { grant: "ctx_1", via: "gateway", gateway: "gw1", accountId: "a1", gen: 1, initVersion: 0, resetAt: T0 + 5 });
+  assert.deepEqual(next, { grant: "ctx_1", via: "gateway", gateway: "gw1", agentId: "bot1", accountId: "a1", gen: 1, initVersion: 0, resetAt: T0 + 5 });
   assert.equal(sessionStep(next, 2), "init");
   assert.equal(resetSession(resetSession(next, T0 + 6), T0 + 7).gen, 3);
   const manual: Session = { grant: "ctx_2", via: "manual", gen: 4, initVersion: 1, initAt: T0 };

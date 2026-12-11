@@ -22,9 +22,10 @@ export type AgentLink = { grant: string; conn: string; tok: string };
 // 云 Agent 会话: 第一次发初始化提示, 之后派活复用同一个对话; 独立的新任务可以重置, gen 每次重置加一 (主人 2026-12-12)
 export const AGENT_SESSION_VIA = ["gateway", "manual"] as const;
 export type AgentSessionVia = (typeof AGENT_SESSION_VIA)[number];
-type SessionBase = { grant: string; gen: number; initVersion: number; initAt?: number; resetAt?: number };
+// endedAt: 外接令牌吊销时标上, 记录留着; agentId: 网关上的 Agent, 第一次发到它当前的对话
+type SessionBase = { grant: string; gen: number; initVersion: number; initAt?: number; resetAt?: number; endedAt?: number };
 export type AgentSession = SessionBase &
-  ({ via: "gateway"; gateway: string; accountId?: string; projectId?: string } | { via: "manual"; gateway?: never; accountId?: never; projectId?: never });
+  ({ via: "gateway"; gateway: string; agentId: string; accountId?: string; projectId?: string } | { via: "manual"; gateway?: never; agentId?: never; accountId?: never; projectId?: never });
 // 只在自己对话里派活的产品 (#612 "Hark 的边界"): 会话固定 manual, 经映射接入时外接令牌只读, 不在群里报到与领单; 是切点 agent.kinds 的默认值
 export const MANUAL_PRODUCTS: readonly AgentProduct[] = ["hark"];
 export const MANUAL_PERMS: readonly CtxPerm[] = ["read"];
@@ -41,6 +42,20 @@ export type SessionStep = "init" | "delta" | "reuse";
 export const AGENT_SESSION_STATES = ["ready", "pending", "stale"] as const;
 export type AgentSessionState = (typeof AGENT_SESSION_STATES)[number];
 export const AGENT_SESSION_STATE_LABEL: Record<AgentSessionState, string> = { ready: "已初始化", pending: "待初始化", stale: "待补说明" };
+// 初始化提示 (提示词 agent-init) 的版本: 改了要 Agent 重新知道的内容时加一, 已初始化的会话下一次派活只补增量说明 (agent-init-delta)
+export const AGENT_INIT_VERSION = 1;
+
+// 手动产品 (Hark) 不经网关, 主人自己把 text 贴进对话; line 说贴到哪
+export type ManualPaste = { line: string; text: string };
+export const MANUAL_PASTE_LINE = { init: "在同一个对话里发这段", reset: "新开一个对话, 发这段初始化提示", reuse: "在原对话里发这句" } as const;
+// 网关接入的云 Agent 第一次派活要给: 哪条网关上的哪个 Agent
+export type SessionTarget = { gateway: string; agentId: string };
+// 派活 (P11 经切点 agent.session.dispatch 调): step 是这次补了什么, session 是派完后的当前会话
+export type AgentDispatched = { step: SessionStep; session: AgentSession; messageId?: string; manual?: ManualPaste };
+// 重置会话: 新一轮会话; Hark 返回要贴的初始化提示
+export type AgentSessionReset = { session: AgentSession; manual?: ManualPaste };
+// 读会话: current 是最新一轮 (没派过活为 null), history 是全部轮次, 新的在前, 旧的一律保留
+export type AgentSessionRead = { via: AgentSessionVia; state: AgentSessionState; gen: number; initVersion: number; version: number; ended: boolean; current: AgentSession | null; history: AgentSession[] };
 
 /** 当前初始化提示版本为 version 时, 下一次派活前要补什么; 没发过 (或刚重置) 发整段, 版本落后只补增量。 */
 export function sessionStep(s: Pick<SessionBase, "initVersion" | "initAt">, version: number): SessionStep {
@@ -55,7 +70,7 @@ export const sessionState = (s: Pick<SessionBase, "initVersion" | "initAt">, ver
 export function resetSession(s: AgentSession, now: number): AgentSession {
   const base = { grant: s.grant, gen: s.gen + 1, initVersion: 0, resetAt: now };
   if (s.via === "manual") return { ...base, via: "manual" };
-  return { ...base, via: "gateway", gateway: s.gateway, ...(s.accountId ? { accountId: s.accountId } : {}) };
+  return { ...base, via: "gateway", gateway: s.gateway, agentId: s.agentId, ...(s.accountId ? { accountId: s.accountId } : {}) };
 }
 
 // 群信息 "工作区" 段的四个状态, 与 hxoa 本机面板同词
@@ -76,6 +91,8 @@ export type MappedAgent = {
   // hxoa 算的: 连接令牌 3 分钟内有请求
   online?: boolean;
   session?: AgentSessionState;
+  // 会话第几轮 (重置一次加一); 没派过活不带
+  gen?: number;
 };
 export type MappingStatus = { online: boolean; checkedAt: number; agents: MappedAgent[] };
 // GET 群的工作区: 没有映射时 mapping 为 null
@@ -85,6 +102,7 @@ export const PATH_MAPPING = `${API_V1}/mappings/{scope}`;
 export const PATH_CHAT_WORKSPACE = `${API_V1}/chats/{channel}/workspace`;
 export const PATH_CHAT_WORKSPACE_AGENT = `${PATH_CHAT_WORKSPACE}/agents/{tok}`;
 export const PATH_CHAT_WORKSPACE_AGENT_RESET = `${PATH_CHAT_WORKSPACE_AGENT}/reset`;
+export const PATH_CHAT_WORKSPACE_AGENT_SESSION = `${PATH_CHAT_WORKSPACE_AGENT}/session`;
 
 const PROJECT_PREFIX = "j:";
 const DOMAIN_PREFIX = domainTarget("");
@@ -169,6 +187,7 @@ function agentOf(v: unknown, at: string): MappedAgent {
   need(!opt(o, "last") || isTime(o.last), `${at}.last`, "要是毫秒时间戳");
   need(!opt(o, "online") || typeof o.online === "boolean", `${at}.online`, "要是布尔");
   need(!opt(o, "session") || (AGENT_SESSION_STATES as readonly unknown[]).includes(o.session), `${at}.session`, `只能是 ${AGENT_SESSION_STATES.join(" / ")}`);
+  need(!opt(o, "gen") || isCount(o.gen), `${at}.gen`, "要是非负整数");
   const pick = <K extends keyof MappedAgent>(k: K) => (opt(o, k) ? { [k]: o[k] as MappedAgent[K] } : {});
   return {
     tok: o.tok as string,
@@ -182,6 +201,7 @@ function agentOf(v: unknown, at: string): MappedAgent {
     ...pick("last"),
     ...pick("online"),
     ...pick("session"),
+    ...pick("gen"),
   };
 }
 

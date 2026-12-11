@@ -127,6 +127,20 @@ export const PROMPT_DEFS = [
     vars: [NAME, v("hxoaBase", "hxoad 的地址", "https://hxoa.example.com", true), v("hxoaToken", "hxoa 连接令牌", "hx_0123456789abcdef", true)],
   },
   {
+    id: "agent-init",
+    title: "云 Agent 会话: 初始化提示",
+    group: BOT,
+    reader: "经工作区映射接入的云 Agent (#612 P12): 第一次派活与重置会话时, 和活拼成一条发到它的对话 (网关接入) 或交给主人贴进 Hark 对话; 之后派活复用同一个对话, 不再发",
+    vars: [NAME, BASE, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("hxoaBase", "hxoad 的地址, 没有工作区登录时为空", "https://hxoa.example.com"), v("send", "令牌有 send 权限时不为空", "send")],
+  },
+  {
+    id: "agent-init-delta",
+    title: "云 Agent 会话: 初始化增量说明",
+    group: BOT,
+    reader: "初始化提示升版本 (协议 AGENT_INIT_VERSION) 后, 已初始化的会话下一次派活前只补这一段; 升版本时在这里写清变了什么",
+    vars: [NAME, v("from", "会话已知的版本", "1"), v("to", "当前版本", "2")],
+  },
+  {
     id: "group-notices",
     title: "群里的系统消息",
     group: NOTE,
