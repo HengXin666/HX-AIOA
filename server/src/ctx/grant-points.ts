@@ -1,6 +1,9 @@
-import type { CtxGrant } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, type AgentDispatched, type AgentSessionReset, type CtxGrant, type DispatchMode, type SessionTarget } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
+import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
+import { ApiFail } from "../http";
+import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
 import type { GrantReq } from "./store";
 
@@ -14,6 +17,11 @@ export type GrantPoints = {
   "agent.grant.revoke": { in: { grant: CtxGrant; cause: GrantCause }; out: { revoked: boolean; pending?: boolean } };
   // 网页指引里 ctx 登录之后还要给的登录段 (如 hxoa), 按外接令牌明文现算, 不落库
   "agent.grant.login": { in: { grant: CtxGrant; token: string }; out: { logins: string[] } };
+  // 云 Agent 会话 (#612 P12, 设计第 7 节): 派活与重置; by 是操作人, base 是 AIOA 地址, version 是初始化提示当前版本
+  "agent.session.dispatch": { in: { grant: CtxGrant; by: string; text: string; mode: DispatchMode; target?: SessionTarget; base: string; version: number; now: number }; out: AgentDispatched };
+  "agent.session.reset": { in: { grant: CtxGrant; by: string; base: string; version: number; now: number }; out: AgentSessionReset };
+  // 发到云 Agent 网关: uid 是颁发人, 网关要是他的; 有 projectId 发到那个对话, 只有 accountId 先新开对话 (标题 title), 都没有发到 Agent 当前对话
+  "agent.session.send": { in: { uid: string; gateway: string; agentId: string; accountId?: string; projectId?: string; title: string; text: string }; out: { accountId?: string; projectId?: string; messageId?: string } };
 };
 export type GrantPoint = keyof GrantPoints;
 type In<P extends GrantPoint> = GrantPoints[P]["in"];
@@ -27,6 +35,12 @@ export type BoundAdvice<P extends GrantPoint> = { plugin: string; run: (input: I
 const ISSUE = "agent.grant.issue";
 const REVOKE = "agent.grant.revoke";
 const LOGIN = "agent.grant.login";
+const DISPATCH = "agent.session.dispatch";
+const RESET = "agent.session.reset";
+const SEND = "agent.session.send";
+const conflict = (t: string) => async (): Promise<never> => {
+  throw new ApiFail(409, CODE_CONFLICT, t);
+};
 
 function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
   const chain = core.l2a.aspects(point);
@@ -56,3 +70,16 @@ export async function pruneGrants(core: Core, now = Date.now()): Promise<number>
 }
 
 export const grantLogins = (core: Core, grant: CtxGrant, token: string) => run(core, LOGIN, { grant, token }, async () => ({ logins: [] }));
+
+type Defaulted<P extends GrantPoint, K extends keyof In<P>> = Omit<In<P>, K> & Partial<Pick<In<P>, K>>;
+
+/** 派活 (P11 调): core: 没有会话层, 409; 模式默认继续当前会话, 版本默认协议的初始化提示版本。 */
+export const dispatchSession = (core: Core, x: Defaulted<typeof DISPATCH, "mode" | "version" | "now">) =>
+  run(core, DISPATCH, { mode: DISPATCH_MODE_DEFAULT, version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
+
+/** 重置会话: core: 没有会话层, 409。 */
+export const resetAgentSession = (core: Core, x: Defaulted<typeof RESET, "version" | "now">) =>
+  run(core, RESET, { version: AGENT_INIT_VERSION, now: Date.now(), ...x }, conflict(ERR_CTX_NO_SESSION));
+
+/** 发到网关: core: 没有接上网关, 409。 */
+export const sendSession = (core: Core, x: In<typeof SEND>) => run(core, SEND, x, conflict(ERR_CTX_NO_GATEWAY));
