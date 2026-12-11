@@ -64,7 +64,7 @@ export async function send(c: CtxReq): Promise<Response> {
   if (typeof input === "string") throw bad(input);
   input.channel = body.room;
   const core = c.core;
-  const source = await ctxSource(core, g);
+  const source = await ctxSource(core, g, body.room);
   const mentions = new Set(body.mentions);
   let ref: Envelope | null = null;
   if (body.reply !== undefined) {

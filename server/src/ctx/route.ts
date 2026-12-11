@@ -44,7 +44,7 @@ function end(c: CtxReq): Response {
 async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   if (!core.ctx.store.join(g)) return;
   const channel = g.scope.kind === "room" ? g.scope.channel : "";
-  const source = await ctxSource(core, g);
+  const source = await ctxSource(core, g, channel);
   if (channel) await agentJoined(core, channel, g.uid, g.id, source);
   else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
 }
