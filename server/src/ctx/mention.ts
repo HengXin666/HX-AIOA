@@ -9,6 +9,7 @@ import {
   ctxMention,
   ctxMentionAllows,
   ctxSourceId,
+  agentNameTaken,
   featuredOf,
   SETTING_CONNECT_FEATURED,
   roomAgentNames,
@@ -45,17 +46,38 @@ export function mentionArg(core: Core, v: unknown): CtxMention {
 // 机器人发言者按机器人身份判断 (bots.ts)
 export const mentionAllowed = (core: Core, g: CtxGrant, ev: Envelope) => ctxMentionAllows(g, senderUid(core, ev));
 
-/** 机器人显示名: 默认带颁发者前缀, 系统管理员可在实例设置里关掉。 */
-export async function botName(core: Core, g: CtxGrant): Promise<string> {
-  const prefix = (await core.config.settings())[CTX_SETTING_ISSUER_PREFIX] !== false;
-  const u = core.users.get(g.uid);
-  return ctxBotName(u ? u.display || u.name : "", g.name, prefix);
+// 撞名时加序号, 写法同 defaultAgentName (Hark 2); 不截短, 带前缀的名字可能超过令牌名上限
+function numbered(base: string, taken: readonly string[]): string {
+  for (let i = 1; ; i++) {
+    const name = i === 1 ? base : `${base} ${i}`;
+    if (!agentNameTaken(name, taken)) return name;
+  }
 }
 
-/** 外接令牌的发言者: 回帖与 "已接入" 用同一个来源, 名字同 botName。 */
+/** 本群在读令牌的显示名 (#599): 默认带颁发者前缀 (系统管理员可在实例设置里关掉); 按颁发先后排, 与本群定时巡群 Agent 或更早的令牌撞名 (agentNameKey) 时加序号。 */
+async function roomBotNames(core: Core, channel: string, grants: readonly CtxGrant[]): Promise<Map<string, string>> {
+  const prefix = (await core.config.settings())[CTX_SETTING_ISSUER_PREFIX] !== false;
+  const taken = (core.chats.chat(channel)?.agents ?? []).map((a) => a.name);
+  const names = new Map<string, string>();
+  for (const g of [...grants].sort((a, b) => a.created - b.created || a.id.localeCompare(b.id))) {
+    const u = core.users.get(g.uid);
+    const name = numbered(ctxBotName(u ? u.display || u.name : "", g.name, prefix), taken);
+    taken.push(name);
+    names.set(g.id, name);
+  }
+  return names;
+}
+
+/** 机器人在某群的显示名, 与本群在读列表的 name 一致; channel 为空 (范围令牌的 "已接入") 时不消歧。 */
+export async function botName(core: Core, g: CtxGrant, channel: string): Promise<string> {
+  const grants = roomGrants(core, channel, Date.now()).filter((x) => x.id !== g.id);
+  return (await roomBotNames(core, channel, [...grants, g])).get(g.id)!;
+}
+
+/** 外接令牌在某群的发言者: 回帖与 "已接入" 用同一个来源, 名字同 botName。 */
 // 种类盖在来源上 (#586): 令牌过期或结束后旧消息仍按种类显示
-export async function ctxSource(core: Core, g: CtxGrant): Promise<SourceRef> {
-  return { id: ctxSourceId(g.id), name: await botName(core, g), type: CTX_SOURCE_TYPE, kind: g.kind };
+export async function ctxSource(core: Core, g: CtxGrant, channel: string): Promise<SourceRef> {
+  return { id: ctxSourceId(g.id), name: await botName(core, g, channel), type: CTX_SOURCE_TYPE, kind: g.kind };
 }
 
 function readerOf(c: ReqCtx, channel: string): string {
@@ -82,10 +104,12 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
   const uid = readerOf(c, channel);
   const bots: CtxChatBot[] = [];
-  for (const g of roomGrants(c.core, channel, Date.now())) {
+  const grants = roomGrants(c.core, channel, Date.now());
+  const names = await roomBotNames(c.core, channel, grants);
+  for (const g of grants) {
     const u = c.core.users.get(g.uid)!;
     const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: await botName(c.core, g), label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id)!, label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
   }
   return json({ bots, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
 }

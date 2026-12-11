@@ -82,7 +82,7 @@ export class CtxService {
   async working(g: CtxGrant, room: string, on: boolean): Promise<void> {
     const core = this.core();
     const id = ctxSourceId(g.id);
-    if (on) core.presence.typed(room, id, await botName(core, g), Date.now(), CTX_WORKING_TTL_S * SECOND_MS);
+    if (on) core.presence.typed(room, id, await botName(core, g, room), Date.now(), CTX_WORKING_TTL_S * SECOND_MS);
     else core.presence.sent(room, id);
   }
 
