@@ -1,15 +1,16 @@
-import { HXOA_PAGE_MOUNT, hxoaIsHomeLib, hxoaSplit, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
+import { HXOA_DROP_NOTE, HXOA_PAGE_MOUNT, HXOA_REACH_TEXT, hxoaDropTitle, hxoaIsHomeLib, hxoaSplit, type HxoaConn, type HxoaReach, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { Copy, ExternalLink, FolderGit2, Loader2, Plus, Trash2 } from "lucide-react";
+import { Spin } from "@hx/ui/ui/spin";
+import { CircleCheck, Copy, ExternalLink, FolderGit2, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { kitCopy, KitCopy, kitToast } from "../kit/feedback";
+import { KitCopy, kitToast } from "../kit/feedback";
 import { link } from "../../app/router";
 import * as hx from "../../core/hxoa";
-import { type KitBadge, KitLoading, KitRow, KitRowGroup, KitSection } from "../kit";
+import { type KitBadge, KitConfirm, KitLoading, KitNotice, KitRow, KitRowGroup, KitSection } from "../kit";
 import { HxoaHomePick, hxoaHomeNote } from "./HxoaHome";
 import { err } from "./util";
 
@@ -69,10 +70,19 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
   const [label, setLabel] = useState(() => labelOf(agent));
   const [busy, setBusy] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [reach, setReach] = useState<HxoaReach | null>(null);
   const reload = () => hx.hxoaState(conn).then(setState, err);
+  // 每次出连接提示都重新验公网 (同 hxoa 本机面板), 不通也能复制, 但按钮写 仍然复制
+  const show = (p: string) => {
+    setPrompt(p);
+    if (!state) return;
+    setReach({ state: "checking" });
+    void hx.hxoaReach(state).then((r) => setReach((cur) => (cur ? r : cur)));
+  };
   useEffect(() => {
     setState(null);
     setPrompt("");
+    setReach(null);
     void reload();
   }, [conn]);
   const run = async (key: string, fn: () => Promise<void>) => {
@@ -86,7 +96,7 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
     }
   };
   const split = state ? hxoaSplit(state.workspaces) : null;
-  const ctx: Ctx | null = state ? { conn, state, label, busy, run, reload, show: setPrompt } : null;
+  const ctx: Ctx | null = state ? { conn, state, label, busy, run, reload, show } : null;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
@@ -123,7 +133,8 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
       )}
       {prompt && (
         <div className="flex flex-col gap-2">
-          <KitCopy field title="连接提示" value={prompt} multiline maxHeight={140} />
+          {reach && <ReachLine r={reach} />}
+          <KitCopy field title="连接提示" value={prompt} multiline maxHeight={140} label={reach?.state === "bad" ? HXOA_REACH_TEXT.copyAnyway : HXOA_REACH_TEXT.copy} />
           <div className="flex justify-end">
             <Button size="xs" variant="outline" onClick={() => onPrompt(prompt)}>
               放进输入框
@@ -176,20 +187,40 @@ function WsRow({ w, ctx }: { w: HxoaWorkspace; ctx: Ctx }) {
   );
 }
 
-/** 一个连接令牌 (一个 Agent 会话的连接): 在线状态, 复制连接提示, 删除。 */
+/** 切点 ui.cloudagent.hxoa.prompt: 复制前的公网检查, 正在验证 / 可达 / 不通 + 原因。 */
+function ReachLine({ r }: { r: HxoaReach }) {
+  if (r.state === "checking")
+    return (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground" data-hxoa-reach="checking">
+        <Spin size="sm" />
+        {HXOA_REACH_TEXT.checking}
+      </div>
+    );
+  if (r.state === "ok")
+    return (
+      <p className="flex items-center gap-1.5 text-xs text-success" data-hxoa-reach="ok">
+        <CircleCheck className="size-3.5" />
+        {HXOA_REACH_TEXT.ok(r.ms)}
+      </p>
+    );
+  return (
+    <KitNotice tone="danger" title={HXOA_REACH_TEXT.bad}>
+      <span data-hxoa-reach="bad">
+        {r.detail}。{HXOA_REACH_TEXT.fix}
+      </span>
+    </KitNotice>
+  );
+}
+
+/** 一个连接令牌 (一个 Agent 会话的连接): 在线状态, 取连接提示 (先验公网再复制), 删除 (先确认)。 */
 function TokenRow({ t, ctx }: { t: HxoaToken; ctx: Ctx }) {
-  const copy = () =>
-    ctx.run(t.id, async () => {
-      const p = await hx.hxoaPrompt(ctx.conn, t.id);
-      ctx.show(p);
-      await kitCopy(p, `已复制 ${t.label} 的连接提示`);
-    });
-  const drop = () =>
-    ctx.run(`drop.${t.id}`, async () => {
-      await hx.hxoaDropToken(ctx.conn, t.id);
-      kitToast.success(`已删除令牌 ${t.label}`);
-      await ctx.reload();
-    });
+  const [dropping, setDropping] = useState(false);
+  const copy = () => ctx.run(t.id, async () => ctx.show(await hx.hxoaPrompt(ctx.conn, t.id)));
+  const drop = async () => {
+    await hx.hxoaDropToken(ctx.conn, t.id);
+    kitToast.success(`已删除令牌 ${t.label}`);
+    await ctx.reload();
+  };
   return (
     <KitRow
       size="sm"
@@ -197,15 +228,15 @@ function TokenRow({ t, ctx }: { t: HxoaToken; ctx: Ctx }) {
       badges={[{ text: t.online ? "在线" : "离线", tone: t.online ? "success" : "muted" }]}
       sub={`${t.online ? "在线" : t.lastSeen ? `上次 ${t.lastSeen}` : "未连过"}${t.home ? " · 带 home 库" : ""}${t.auto ? " · 自动配对" : ""}`}
       lines={1}
-      reveal="hover"
       actions={
         <>
-          <Button size="icon-xs" variant="ghost" aria-label="复制连接提示" title="复制连接提示" disabled={ctx.busy === t.id} onClick={() => void copy()}>
+          <Button size="icon-xs" variant="ghost" aria-label="连接提示" title="连接提示" disabled={ctx.busy === t.id} onClick={() => void copy()}>
             {ctx.busy === t.id ? <Loader2 className="animate-spin" /> : <Copy />}
           </Button>
-          <Button size="icon-xs" variant="ghost" aria-label="删除令牌" title="删除令牌" disabled={ctx.busy === `drop.${t.id}`} onClick={() => void drop()}>
+          <Button size="icon-xs" variant="ghost" aria-label="删除令牌" title="删除令牌" onClick={() => setDropping(true)}>
             <Trash2 />
           </Button>
+          <KitConfirm open={dropping} onOpenChange={setDropping} title={hxoaDropTitle(t.label)} description={HXOA_DROP_NOTE} action="删除" danger onConfirm={drop} />
         </>
       }
     />

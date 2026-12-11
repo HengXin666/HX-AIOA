@@ -48,7 +48,8 @@ const PROJECTS = [
 ];
 const HXOA_STATE = {
   server: "hxoad/2.9.0",
-  publicUrl: "https://fs.example.com",
+  // &reach=ok 用本页地址当公网地址 (探测能通), 默认示例域名探测不通 (#626)
+  publicUrl: new URLSearchParams(location.search).get("reach") === "ok" ? location.origin : "https://fs.example.com",
   tunnel: { mode: "cf", state: "up" },
   workspaces: [
     {
