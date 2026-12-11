@@ -2,6 +2,7 @@ import { isGroupId, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
+import { usePresence } from "../../../app/hooks";
 import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
 import { useChatBots } from "../../../core/ctx";
@@ -75,6 +76,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const ch = meta.channel;
   const rows = new Set(infoRows(who));
   const bots = useChatBots(ch);
+  const heard = usePresence(ch).listening.length;
   const { files } = useGroupFiles(ch);
   const go = (p: Page) => () => openInfo(ch, p);
   const notice = noticeSummary(meta.notice);
@@ -100,7 +102,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         rows.has("invite") && !rows.has("members") && <KitRow size="sm" lines={1} key="invite" title="邀请成员" onOpen={go("invite")} />,
       ])}
       {group("Agent", <Plug />, [
-        rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={BOTS_TITLE} sub="本地 Agent 与云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{(meta.agents?.length ?? 0) + (meta.ctx === false ? 0 : (bots?.length ?? 0))}</span>} onOpen={go("agents")} />,
+        rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={BOTS_TITLE} sub="本地 Agent 与云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{(meta.agents?.length || heard) + (meta.ctx === false ? 0 : (bots?.length ?? 0))}</span>} onOpen={go("agents")} />,
       ])}
       {group("消息", <BellRing />, [
         rows.has("notify") && <NotifyRow key="notify" channel={ch} />,

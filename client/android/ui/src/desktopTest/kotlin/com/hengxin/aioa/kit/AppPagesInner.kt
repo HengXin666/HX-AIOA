@@ -213,11 +213,20 @@ fun GroupSettingsShot(owner: Boolean = true) {
                     }
                 }
             }
-            // 同 App ui/ctx/CtxGroup.kt GroupAgentsSection (#534 #586 #591): 群里的 Agent 一段, 群主看得到的定时巡群在前, 外接令牌的在后; 同产品两个靠名字 + 品牌头像 + 种类次行区分
-            ShotSection(AgentKinds.BOTS_TITLE, READERS.size + if (owner) 1 else 0) {
-                if (owner) KitRow("Codex 早报", "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE} · 监听中", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
+            // 同 App ui/ctx/CtxGroup.kt GroupAgentsSection (#534 #586 #591): 群里的 Agent 一段, 定时巡群在前 (群主可点进, 行尾 ›; 成员按在听的列, 只看), 外接令牌的在后; 我接入的行尾 "结束" (群主是恒心, 成员视角是小红)
+            val me = if (owner) "恒心" else "小红"
+            ShotSection(AgentKinds.BOTS_TITLE, READERS.size + 1) {
+                val poll = "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}"
+                KitRow(
+                    "Codex 早报", if (owner) "$poll · 正在监听" else poll, lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) },
+                    end = { SoftTag(AgentKinds.HEARD, c.success); if (owner) MetaChevron() }, onClick = if (owner) ({}) else null,
+                )
                 READERS.forEach { (name, kind, issuer, brand, at) ->
-                    KitRow(name, "${kind?.title ?: AgentKinds.UNKNOWN} · $issuer 接入", status = if (at) "可 @" else "只读", lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) })
+                    KitRow(
+                        name, "${kind?.title ?: AgentKinds.UNKNOWN} · $issuer 接入", tags = listOf(if (at) KitTag(AgentKinds.CAN_MENTION, KitTone.Success) else KitTag(AgentKinds.READ_ONLY)),
+                        lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) },
+                        end = if (issuer == me) ({ HxButton("结束", {}, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,
+                    )
                 }
             }
             ShotSection("资料") {

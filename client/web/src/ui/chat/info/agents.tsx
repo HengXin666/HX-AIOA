@@ -3,13 +3,12 @@ import { AgentIcon } from "../../kit";
 import { usePresence } from "../../../app/hooks";
 import { agentBus } from "../../../core/agent-bus";
 import { useChatBots, useFeatured } from "../../../core/ctx";
-import { KitAvatar, KitBlock, KitQuiet, KitRow, KitRowGroup } from "../../kit";
+import { KitAvatar, KitQuiet, KitRow, KitRowGroup } from "../../kit";
 import { AgentRow } from "../AgentRow";
-import { BOTS_EMPTY, BOTS_TITLE, CTX_OFF_NOTE, POLL_BY } from "../agent-kinds";
+import { BOTS_EMPTY, CTX_OFF_NOTE, POLL_BY } from "../agent-kinds";
 import { CtxBotRow } from "../ProfileParts";
 import { canManageAgents, type InfoWho } from "./model";
 
-const HINT = "接入在输入框左边的 +";
 const POLL_KIND = `${kindTitle("cloud-poll")} · ${POLL_BY}`;
 
 /** 定时巡群的行: 群主 (母号) 点开 Agent 窗口 (接入步骤, 一句话接入, 设置, 数据), 其余人只看。 */
@@ -20,7 +19,7 @@ function PollRow({ a, ch, listening, manage, now }: { a: ChatAgent; ch: string; 
   return <AgentRow a={a} kind={POLL_KIND} listening={listening} issue={top && { title: top.title, error: top.level === "error" }} onOpen={open} />;
 }
 
-/** 子页 agents (#591): 群里的 Agent 一段, 定时巡群与外接令牌的都在里面, 每行次行写种类与谁接入; 子号拿不到云 Agent 资料时按在听的名字列。 */
+/** 子页 agents (#591): 群里的 Agent 一段, 页头已是标题, 这里只列行; 子号拿不到云 Agent 资料时按在听的名字列 (只看)。 */
 export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const ch = meta.channel;
   const pres = usePresence(ch);
@@ -35,7 +34,7 @@ export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const now = Date.now();
   const count = polls.length + heard.length + ctxs.length;
   return (
-    <KitBlock title={BOTS_TITLE} icon={<AgentIcon />} count={count} hint={HINT}>
+    <div className="flex flex-col gap-3">
       {!count && !off && <KitQuiet icon={<AgentIcon />}>{BOTS_EMPTY}</KitQuiet>}
       <KitRowGroup empty={false}>
         {polls.map((a) => (
@@ -49,6 +48,6 @@ export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         ))}
       </KitRowGroup>
       {off && <p className="text-xs text-muted-foreground">{CTX_OFF_NOTE}</p>}
-    </KitBlock>
+    </div>
   );
 }
