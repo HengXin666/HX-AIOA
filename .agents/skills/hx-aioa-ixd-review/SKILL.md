@@ -3,7 +3,7 @@ name: hx-aioa-ixd-review
 description: "HX-AIOA 交互评审: 默认界面是错的, 把每个入口, 菜单, 弹层, 跳转对照主流 IM (微信, QQ, 飞书, Telegram, Slack, Discord) 逐条挑错, 产出 PR 上的 \"## 交互评审\" 评论; 也给 issue 上的 \"## 功能阐述\" 评论定格式。用于审 Web (client/web) 或安卓 (client/android) 界面 PR, 写或核对功能阐述, CI ixd-gate 报错要补评论, 有人问某个选项该放哪里时。"
 metadata:
   author: HengXin666
-  version: "1.2"
+  version: "1.3"
 ---
 
 # hx-aioa-ixd-review
@@ -16,6 +16,7 @@ CI `ixd-gate` (`tools/ixd-gate.mjs`, `.github/workflows/ixd-gate.yml`) 是 main 
 | --- | --- | --- |
 | PR 正文有 `Closes #N` 或 `Refs #N` | 开 PR 的人 | 关键字 + `#数字`, HTML 注释里的不算; 每个都要是 issue |
 | 每个引用的 issue 有功能阐述 | 实现者, 写在 issue 评论 | 首行 `## 功能阐述`, 六段 `### 做什么` `### 入口` `### 交互步骤` `### 对标` `### 不做` `### 切点` 都不空; `### 切点` 不挂切点要写 `无, 理由: ...` (#578); 改了界面时 `### 对标` 要点名主流 IM |
+| 切面棘轮 (#578) | 实现者改代码与 `tools/aop-ratchet.json`; 新的 `raise` / `registered` 由主人在 PR 上发首行 `## 切面放行` 的评论, 逐行贴出 `check-aop` 列的每一项 (Agent 不得代发) | 用 base 分支的 `check-aop` 核 PR 合进 base 后的树, 有错或有没放行的项就红; 放行评论只认主人与协作者, 以最新一条为准, 内容一字不差 |
 | 改了界面的 PR 有交互评审 | 评审 agent, 写在 PR 评论或 review | 首行 `## 交互评审`, 有 `### 对标` (点名主流 IM) 与 `### 问题`, 最后一行 `结论: 通过`; 以最新一条为准; `[致命]` / `[主要]` 没标 `[已解决]` 时不能通过 |
 
 "改了界面" = 改了 `client/web/index.html`, `client/web/src/**/*.tsx|css` (不含 `.check` / `.harness` / `.test`), 安卓 `app/src/main/java/**/ui/**.kt`, `app/src/main/res/**`, `ui/src/commonMain/**`。只认仓库主人与协作者写的评论。补了评论门禁自己重跑; 本机只读核对: `GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N>`。

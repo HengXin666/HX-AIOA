@@ -44,7 +44,7 @@
 | H23 | 固定路由: 调用方带了 `fixed`, 规则引擎与 `push.route` 插件整段跳过 | `server/src/pipeline.ts:130` `if (fixed) ev.route = fixed`; 带固定路由的调用方: 插件提醒 `server/src/plugins/sdk/notify.ts:21` `PLUGIN_NOTICE_ROUTE` (插件发的提醒别的插件切不到), 共享邀请 `plugins/share-notice.ts:7`, 审批 `projects/approval-notice.ts:7-8`, 邮件转发 `mail/rules.ts:34`, GitHub 同步 `gh/todo-sync.ts:14`, 指令更新 `agent-sync.ts:14`, Agent 接入 `agent-joined.ts:7`, 外接回帖 `ctx/send.ts:16-17`, 群里发消息 `chat-send.ts:14-15`, 云 Agent `cloud-agent/notify.ts:8` `:10` `CLOUD_AGENT_QUIET_ROUTE`, 终端关闭 `term-audit.ts:11`, 聚合窗口结束 `pipeline.ts:241` `:253` | 改源码 | 不能; 设计改成 `push.decide` 的入参 `hint`, 不再跳过链 (`aop.md` 第 4 节); 迁之前 `check-aop` 的 "固定路由" 棘轮拦新增 |
 | H24 | 接入 Agent 窗口 "你用的是哪个" 的产品清单, 名字与品牌图标 | `protocol/src/v1/ctx.ts` `CTX_PRODUCTS` / `CTX_PRODUCT_TITLE` (本地 35 项) 与 `CLOUD_PRODUCTS` / `CLOUD_PRODUCT_TITLE` (云 16 项); 安卓照抄 `proto/AgentKinds.kt` `enum CtxProduct` / `CloudProduct`; 图标 Web `client/web/src/agentgui/brands.ts` `BRANDS` / `brandOf`, 安卓 `kit/AgentBrand.kt` `enum AgentBrand` (单测 `AgentBrandParityTest`); 产品到图标 Web `ui/chat/connect/connect-model.ts` `productBrand`, 安卓 `ui/groupinfo/AgentConnectView.kt` `productBrand` | 改源码 | 不能加一个产品, 换图标或名字; 服务端按清单校验 `product` (别的值 400)。收口到 `agent.kinds` (设计第 4 节) |
 
-行号以 main `3d10533e` 为准 (H23 与 H6 H13 的补充以 main `ce3fee39` 为准)。H13 到 H22 是第一轮盲审 (#580) 补的, H23, `ctx-render.ts`, `hxoa/watch.ts` 是第二轮补的; H24 来自 #572 的盲审, 以 main `e82ba2d0` 为准。新增的写死点由 `tools/check-aop.mjs` 拦: 直调名单 `DIRECT` 收本表里能按名字数的默认实现 (按编号分组, 每组第一项注了编号); H11 界面部位归 `check:kit`, 安卓照抄的 (H5 H12 H15 H17 H22 的安卓部分) 只按行为文件棘轮防新增, 已有文件里多用一次数不到, 靠评审第 7 问; 固定路由与行为文件棘轮见 `aop.md` 第 7 节
+行号以 main `3d10533e` 为准 (H23 与 H6 H13 的补充以 main `ce3fee39` 为准)。H13 到 H22 是第一轮盲审 (#580) 补的, H23, `ctx-render.ts`, `hxoa/watch.ts` 是第二轮补的; H24 来自 #572 的盲审, 以 main `e82ba2d0` 为准。新增的写死点由必需检查 `ixd-gate` 用 base 分支的 `tools/check-aop.mjs` 拦: 直调名单 `DIRECT` 收本表里能按名字数的默认实现 (按编号分组, 每组第一项注了编号); H11 界面部位归 `check:kit`, 安卓照抄的 (H5 H12 H15 H17 H22 的安卓部分) 只按行为文件棘轮防新增, 已有文件里多用一次数不到, 靠评审第 7 问; 固定路由, 路由常量, 定义文件里的别名, 行为文件棘轮与 `## 切面放行` 见 `aop.md` 第 7 节
 
 ## 3. 相关 issue
 
@@ -59,3 +59,16 @@
 | #259 | 开 | 项目模型与提醒设置; `notifyOf` 的来源 |
 | #313 | 关 | 提示词统一管理; 主人改正文成为 `prompt.render` 最外层 |
 | #534 | 关 | 三种 Agent; `AGENT_KINDS` 的来源, 正文 "不把细节写死成无法再改的结构" |
+
+## 4. 新门禁下的存量迁移
+
+#580 合入后, 必需检查 `ixd-gate` 要求 PR 引用的每个 issue 的 `## 功能阐述` 带 `### 切点` (写切点 id, 或第一行 `无, 理由: <理由>`), 并用 main 的 `check-aop` 核切面棘轮。2026-12-11 用 `gh` 核过全部开着的 PR 与 issue, 已有功能阐述却缺 `### 切点` 的在途工作 (各 issue 已留言告知):
+
+| 在途工作 | 缺什么 | 补法 |
+| --- | --- | --- |
+| PR #587 (引用 #586 #589) | #586 #589 的功能阐述都缺 `### 切点`; 按 #580 的 `check-aop` 核它的合并树还有: `AGENT_KINDS` / `TOKEN_AGENT_KINDS` 新直调 (`Mentions.tsx` `connect-model.ts` `agent-connect.ts` `ctx/store.ts`), 定义文件 `agent-kinds.ts` 内 `AGENT_KINDS` `isTokenKind` 多用, `connect-model.ts` 内 `productBrand` 多用, 新行为文件 `protocol/src/v1/agent-connect.ts` 与安卓 `proto/AgentConnect.kt` | 补 `### 切点` (`agent.kinds`, 产品清单归 H24 的列表型切点); 合并顺序先 #587 后 #580, #580 跟上 main 后棘轮把它们算进基线, 不用 `raise`; 若顺序反了, 就要在棘轮登记并由主人发 `## 切面放行` |
+| #416 Web 与安卓对齐 | 功能阐述缺 `### 切点` | 下一个引用它的 PR 之前补; 对齐的行为落在 `ui.<界面>.<部位>` 与 H22 两端各算的逻辑 (随帧下发或 `run: "both"`) 上 |
+| #535 通用控件复用与统一入口 | 功能阐述缺 `### 切点` | 控件包在 UI 切点里 (`ui.<界面>.<部位>`, 如 `ui.chat.composer`, 设计第 5.1 节), 写出涉及的部位 |
+| #536 交互路径两步可达 | 功能阐述缺 `### 切点` | 入口与操作写 `ui.msg.actions` 这类列表型切点 |
+
+其余开着的 issue 没有功能阐述, 引用它们的 PR 本来就要先写全六段; 开着的 PR 只有 #587 与 #580。

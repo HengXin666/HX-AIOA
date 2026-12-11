@@ -15,7 +15,7 @@
 - 多个切面按层与声明的先后叠成一条链, 外层包内层; **有条件短路的切面可以任意叠** (`mine ? 自己处理 : next()`), 只有声明了 "无条件替换" 的切面互斥 (第 3.3 节); 插件能包住内核, 也能包住别的插件 (插件覆盖插件)
 - 每个切点写明 "哪些账号启用的切面进链" (第 3.5 节), 所以群主装的插件能切到群成员的推送
 - 服务端切点与 UI 切点同一语义; UI 的切面叫 "皮", 一层包一层; 一组操作 (菜单, 左滑) 是列表型切点, 插件能增, 删, 改其中一项 (第 3.6 节)
-- 规则: 新功能不登记切点就是写死, CI 与评审打回; 本 PR 起 `ixd-gate` 查 `### 切点`, `check-aop` 对照 base 分支的棘轮拦新增的直调, 固定路由与未登记的行为文件 (第 7 节)
+- 规则: 新功能不登记切点就是写死, CI 与评审打回; 本 PR 起必需检查 `ixd-gate` 查 `### 切点`, 并用 base 分支的 `check-aop` 对照 base 的棘轮拦新增的直调, 固定路由与未登记的行为文件, 新的 `raise` / `registered` 要主人发 `## 切面放行` (第 7 节)
 
 和现在的差别: 现在是在 11 个预先挑好的位置 "接插件" (`EXT_POINTS`), 其余写死, 内核自己也绕开扩展点直接调用。现在要求反过来, 默认处处可切, 不可切才要说理由
 
@@ -396,17 +396,17 @@ aspects: {
 本 PR 起就生效的强制:
 
 - `ixd-gate` (`tools/ixd-gate.mjs` `pointsOk`): 功能阐述必须有 `### 切点` 段。过的只有两种: 第一行是 `无, 理由: <非空>`; 或第一行不以 "无" "不涉及" "暂无" "待定" "N/A" 开头, 且段里写出至少一个切点 id, 即以已知的域开头 (`message` `push` `agent` `prompt` `perm` `msg` `sched` `ingest` `ui` `chat` `room` `aop`) 或三段以上的插件切点 (`x.hark.deliver`), 文件名与域名 (`icon.svg` `example.ai`) 不算; 自测逐条覆盖。它只查 "写了切点", 入参, 结果与默认 `core:` 实现写得对不对由评审第 7 问查
-- `check-aop` (`tools/check-aop.mjs`, 棘轮 `tools/aop-ratchet.json`, CI `.github/workflows/aop.yml`, 本机 `pnpm run check:aop`):
-  - **上限取 base 分支**: CI 用 PR 目标分支 (`origin/<base>`, push 时用上一个提交) 里的棘轮当上限, 不用 PR 自己带的; base 还没有棘轮 (引入它的本 PR) 时按 base 的代码现算。PR 把自己的棘轮改高, 一样失败
-  - 直调棘轮: 名单 `DIRECT` 是盘点 H1-H24 里能按名字数的默认实现 (约 60 个名字, 名单写在脚本里, 按盘点编号分组, 每组第一项注了编号; H11 界面部位归 `check:kit`, 安卓照抄的不数), 在定义文件以外**导入并使用**的次数按文件记, 不超过 base; 换名导入 (`import { notifyOf as decide }`) 与命名空间导入 (`p.notifyOf`) 照数, 注释与字符串里的同名词不算, 没导入的同名本地变量不算
-  - 固定路由棘轮: `server/src` 里推送路由字面量 (`{ action: "push" | "silent" ... }`, 单引号与反引号同样算, 盘点 H23) 的个数按文件记, 不超过 base
-  - "行为文件" 的判定: 盘点涉及的目录 `server/src/**/*.ts`, `protocol/src/v1/**/*.ts`, `client/web/src/core/**/*.ts`, `client/web/src/ui/**/*.ts` (组件 `.tsx` 归 UI 切点), `cli/src/**`, 安卓 `app/src/proto/kotlin/**/*.kt` 与 `app/src/main/java/**/*.kt` (界面 `ui/` 下归 UI 切点) 中不是测试, 自测, mock, 生成物的文件, 还没 `git add` 的也算。base 已有的记在 `files`; 新增的必须在 `registered` 写它挂的切点 id 或 `写死: <理由>`
-  - 确实要提高某个文件的次数: 在棘轮 `raise` 写 `{ "<名字>": { "<文件>": { "to": n, "理由": "..." } } }`; 新的 `raise` 与新的 `registered` 由 CI 打成告警 "需评审放行", 评审在 PR 里放行
+- `check-aop` (`tools/check-aop.mjs`, 自测 `tools/check-aop-selftest.mjs`, 棘轮 `tools/aop-ratchet.json`, 本机 `pnpm run check:aop`):
+  - **放行依据是必需检查 `ixd-gate`**: 它跑在 `pull_request_target` 上, workflow 与脚本都取 base 分支, 在临时工作树里把 PR 头合进 base, 用 base 的 `check-aop.mjs --json` 核, 结论并进提交状态 `ixd-gate`; PR 改了 `check-aop.mjs`, 棘轮, `ixd-gate.mjs` 或两个 workflow 都改不了这一步, 删掉棘轮按 base 算。`aop.yml` 只跑 PR 自带脚本的自测与核对, 给作者早看到问题
+  - **上限取 base 分支**: 用 PR 目标分支里的棘轮当上限, 不用 PR 自己带的; base 还没有棘轮 (引入它的本 PR) 时按 base 的代码现算。PR 把自己的棘轮改高, 一样失败
+  - 直调棘轮: 名单 `DIRECT` 是盘点 H1-H24 里能按名字数的默认实现 (约 60 个名字, 按盘点编号分组, 每组第一项注了编号; H11 界面部位归 `check:kit`, 安卓照抄的不数), 在定义文件以外**导入并使用**的次数按文件记, 不超过 base; 换名导入, 命名空间导入, 模板 `${}` 里的调用, 换名再导出 (算一次), 从命名空间或动态导入解构都照数, 注释与字符串里的同名词不算, 没导入的同名本地变量不算
+  - 定义文件也数: 除了它自己的声明, 同名导出 `export { name }`, `typeof`, 对象键以外的用法都算 (`export const decide = notifyOf`, `export { notifyOf as decide }`, `export default`, 放进对象, 包一层函数, 内部再调一次), 不超过 base; 防 "在定义文件里起别名, 别处按新名字调"
+  - 路由棘轮 (盘点 H23), 在 `server/src` 与 `protocol/src` 数, 不超过 base: "固定路由" 是 `{ action: "push" | "silent" ... }` 与 `x.action = "push"` (三种引号); "路由常量" 是整个值就是路由动作的常量 (`const QUIET = "silent"`, 带类型, 三目), 防 "写成常量再传"; 比较与判断 (`=== "push"`) 不算
+  - "行为文件" 的判定: `server/src`, `protocol/src` (不只 `v1`), `client/web/src` (含 `agentgui/`), `cli/src` 下的 `.ts` `.mts` `.cts` `.js` `.mjs` `.cjs`, 安卓 `app/src/proto/kotlin/**/*.kt` 与 `app/src/main/java/**/*.kt` (界面 `ui/` 下归 UI 切点), 测试, 自测, mock, 生成物, `.d.ts` 不算, 还没 `git add` 的也算。base 已有的记在 `files`; 新增的必须在 `registered` 写它挂的切点 id 或 `写死: <理由>`
+  - **新的 `raise` 与 `registered` 要主人放行**: 只写理由不算。`ixd-gate` 核对 PR 上最新一条首行为 `## 切面放行` 的评论或 review (只认主人与协作者), 逐行写出 `check-aop` 列的每一项 (`提高 <文件> 的 <名字> 到 <n> 次, 理由: <理由>` / `新登记行为文件 <文件>: <登记>`), 一字不差; 漏一项或内容改了就红。Agent 不得代发这条评论, 只能把要放行的项列给主人
   - `node tools/check-aop.mjs --write` 只往下收紧: 次数取 min(现在, base 上限), 不收没登记的新文件, 写不进去的列出来, 之后核对照样失败
-  - 绕法也照数: 模板字符串 `${}` 里的调用, 在定义文件以外换名再导出 (`export { notifyOf as decide } from`, 算一次), 从命名空间或动态导入解构 (`const { notifyOf: d } = p`, `await import(...)`)
-  - 跟上 main 后棘轮 `files` 里两边都已删除的旧条目只提示收掉, 不算 "混进新文件"
-  - PR 自带的脚本可能被改松: CI 再用 base 版本的 `check-aop.mjs` 核一遍, 两个都过才算过; 要从名单删名字 (默认实现迁成切点后删定义), 先在一个 PR 里迁完调用方并删名单项, 定义文件下一个 PR 再删
-  - 拦不住的: 已有文件里新写的常量或分支 (不是名单上的名字, 也不是路由字面量) 只能靠评审第 7 问; 安卓的直调不数 (只数行为文件)
+  - 跟上 main 后棘轮 `files` 里两边都已删除的旧条目只提示收掉, 不算 "混进新文件"; 要从名单删名字 (默认实现迁成切点后删定义), 先在一个 PR 里迁完调用方并删名单项, 定义文件下一个 PR 再删
+  - 拦不住的, 靠评审第 7 问: 已有文件里新写的常量或分支 (不是名单上的名字, 也不是路由字面量); 路由动作藏在别的对象键里 (`{ quiet: "silent" }` 再 `action: T.quiet`); 安卓的直调 (只数行为文件)。PR 若故意改 workflow 让自己的代码也写 `ixd-gate` 状态, 门禁防不住 (同一个 GitHub Actions 身份), 改 `.github/workflows/` 的 PR 由评审看
 - P1 登记表落地后加: 每个切点有 `core:` 默认切面和至少一个测试 (内核切面与插件切面各一); `DIRECT` 改从登记表生成; 清单 `aspects` 校验 (切点存在, 模式不超过来源上限, 顺序无冲突, `reach` 合法); 新 Kit 件没有 UI 切点 `check:kit` 失败
 
 ## 8. 分期

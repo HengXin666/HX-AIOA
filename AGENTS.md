@@ -16,7 +16,7 @@
 - 内部默认行为也只是切点上的 `core:` 切面, 不为某个插件写 `if`; 切点按设计第 8 节分期迁, 迁好的业务代码只经 `aop.run` 调, 不直接调默认实现; 还没迁的按下面 "P1 落地前" 一条做
 - 同一切点上多个插件各自有条件短路 (`是我的 ? 自己处理 : next()`) 必须能共存, 只有 "无条件替换" 互斥; 设计 "一个位置只能接一个插件" 也是写死
 - "加一个接插件的方块" (新开一个扩展点, 在某处留一个钩子, 让插件 "接入") 不算; 写死 = 打回, 哪怕需求没提插件
-- 切点运行时 (P1) 落地前: 新功能在功能阐述的 `### 切点` 段写明切点 id, 入参与结果, 默认 `core:` 实现 (`ixd-gate` 只查写了切点 id, 确实不挂第一行写 `无, 理由: <理由>`, "不涉及" "暂无" "N/A" 都拦; 入参, 结果与 `core:` 实现写得对不对由评审查); 盘点 `docs/design/aop/inventory.md` 里已登记的写死点只许减少, 不许新增调用; 不得已新写死, 在 PR 里说明理由并登记 (盘点加一行; 新文件在 `tools/aop-ratchet.json` 的 `registered` 写 `写死: <理由>`, 已有文件多用一次在 `raise` 写 `to` 与 `理由`), 由评审放行; CI `check-aop` (`pnpm run check:aop`) 对照目标分支的棘轮拦: 名单上的默认实现多了一次直调 (换名导入照数), 多了一处固定推送路由, 未登记的新行为文件; `--write` 只往下收, 不收新写死。已有文件里新写的常量或分支它数不到, 靠评审第 7 问
+- 切点运行时 (P1) 落地前: 新功能在功能阐述的 `### 切点` 段写明切点 id, 入参与结果, 默认 `core:` 实现 (`ixd-gate` 只查写了切点 id, 确实不挂第一行写 `无, 理由: <理由>`, "不涉及" "暂无" "N/A" 都拦; 入参, 结果与 `core:` 实现写得对不对由评审查); 盘点 `docs/design/aop/inventory.md` 里已登记的写死点只许减少, 不许新增调用; 不得已新写死, 在 PR 里说明理由并登记 (盘点加一行; 新文件在 `tools/aop-ratchet.json` 的 `registered` 写 `写死: <理由>`, 已有文件多用一次在 `raise` 写 `to` 与一行 `理由`), 由主人放行: 主人在 PR 上发首行 `## 切面放行` 的评论逐行贴出每一项, 只写理由不过, **Agent 不得代发这条评论**, 只把要放行的项列给主人; 必需检查 `ixd-gate` 用 base 分支的 `check-aop` 核 PR 合进 base 后的树 (PR 改脚本, 棘轮或 workflow 都绕不过), 拦: 名单上的默认实现多了一次直调 (换名导入, 解构, 模板 `${}` 照数), 定义文件里起别名或再用, 多了一处固定推送路由或路由常量, 未登记的新行为文件 (`server` `protocol` `client/web` `cli` 的 `src` 下全部脚本, 含 `.mts` `.cts`), 没放行的 `raise` / `registered`; `pnpm run check:aop` 本机同样核; `--write` 只往下收, 不收新写死。已有文件里新写的常量或分支, 藏进别的对象键的路由它数不到, 靠评审第 7 问
 - 交互评审与盲审必须检查这一项 (skill `.agents/skills/hx-aioa-ixd-review` 第 7 问); 发现写死是 `[主要]`
 
 ## 1. 项目定位
@@ -66,7 +66,7 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 - 没有跑过验证命令, 不要声称 "完成" 或 "通过"。
 - 合入 (当前协作模式, 严格执行): 需求完成并验证后, 直接合入 main, 推到远程并部署; 推到远程的改动都必须合入主线。只有用户明确说不合入时例外。
 - 派子 agent 与验收 (#336): 任务说明原样引用用户原话与需求里的例子, 并单列 "不能做"; 验收清单从需求逐条抄出, 合入前对着产物 (界面看截图) 逐条勾, 不以 CI 绿代替。派生文档 (如 `navigation.md`) 与需求或用户原话冲突时以后者为准。PR 的 Tradeoffs 里有与需求冲突的 "保留 X", 先问用户, 不合。界面 PR 合入前的盲审见 `client/android/AGENTS.md` "界面改动"。
-- 交互门禁 (#502, 强制): 每个 PR 正文写 `Closes #N` / `Refs #N`, 该 issue 上先发首行为 `## 功能阐述` 的评论 (含 `### 切点`: 这次改动的行为挂在哪些切点上, 第 0 节); 改了两端界面的 PR 还要有首行为 `## 交互评审`, 末行 `结论: 通过` 的评论。CI `ixd-gate` (`tools/ixd-gate.mjs`) 是 main 的必需检查, 不过不准合; 格式与评审做法见 skill `.agents/skills/hx-aioa-ixd-review/SKILL.md`。
+- 交互门禁 (#502, 强制): 每个 PR 正文写 `Closes #N` / `Refs #N`, 该 issue 上先发首行为 `## 功能阐述` 的评论 (含 `### 切点`: 这次改动的行为挂在哪些切点上, 第 0 节); 改了两端界面的 PR 还要有首行为 `## 交互评审`, 末行 `结论: 通过` 的评论。CI `ixd-gate` (`tools/ixd-gate.mjs`, 跑 base 分支的脚本, 同时核切面棘轮与 `## 切面放行`, 第 0 节) 是 main 的必需检查, 不过不准合; 格式与评审做法见 skill `.agents/skills/hx-aioa-ixd-review/SKILL.md`。
 - issue 冷读格式 (强制): 开或改 issue 前读 skill `.agents/skills/hx-aioa-issue/SKILL.md`; 正文按 `> 状态` `## 现状` `## 为什么要改` `## 方案` `## 不做` `## 验收` `## 关联` 写, 让没有上下文的人读完就能开工, 结论回写正文; CI `issue-lint` 检查, 不过打 `需补上下文` 标签。
 - 提交标题写 `type(scope): 描述`, 不超过 72 字, 细节放正文, 类型见 `.github/commit-convention.yml`; PR 标题同样, 合并按 squash。
 
@@ -94,7 +94,7 @@ pnpm -C client/web build
 pnpm run gen:prompts        # 提示词默认正文 (server/src/prompts/*.md, #313) 改了后重新生成 defaults.ts 与探针自带的 tools/probe-agent-prompts-default.mjs, 单测核对是否最新
 pnpm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI 经 pnpm run gen:theme 生成两端令牌; 锁版本 (design/hx-ui.lock.json) 与 Web 的 @hx/ui 一致 (#498), 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖, 安卓 Tokens.kt / Liuli.kt / ChartPalette.kt 不写色值, Web Kit 只用语义令牌, 守卫先自测; check:kit 先跑它
 node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
-pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main 的棘轮 (--base 可换), 默认实现的直调与固定路由不超过 base, 新行为文件要在 tools/aop-ratchet.json 登记; 改小后 node tools/check-aop.mjs --write (只降不升)
+pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main 的棘轮 (--base 可换), 默认实现的直调与固定路由不超过 base, 新行为文件要在 tools/aop-ratchet.json 登记; 改小后 node tools/check-aop.mjs --write (只降不升); 放行依据是 ixd-gate
 pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 pnpm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
