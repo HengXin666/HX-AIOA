@@ -32,11 +32,14 @@ export const roomAgentNames = ({ bots = [], agents = [] }: RoomAgentsInput): str
 /** 默认名的底: 点了产品用产品名 (Hark, Codex), 兜底的 其他 用种类名。 */
 export const agentBaseName = (k: AgentKind, product?: AgentProduct): string => productName(k, product) || AGENT_KINDS[k].label;
 
-/** 没被占用的默认名: 底名, 重名时加序号 (Hark 2); 按 agentNameKey 比较。 */
+/** 没被占用的默认名: 底名, 重名时加序号 (Hark 2); 按 agentNameKey 比较; 底名过长就截短, 结果不超 AGENT_NAME_MAX。 */
 export function defaultAgentName(base: string, taken: Iterable<string>): string {
   const used = [...taken];
-  if (!agentNameTaken(base, used)) return base;
-  for (let i = 2; ; i++) if (!agentNameTaken(`${base} ${i}`, used)) return `${base} ${i}`;
+  for (let i = 1; ; i++) {
+    const tail = i === 1 ? "" : ` ${i}`;
+    const name = [...base.trim()].slice(0, AGENT_NAME_MAX - tail.length).join("").trimEnd() + tail;
+    if (!agentNameTaken(name, used)) return name;
+  }
 }
 
 export const CTX_PERM_LABEL: Record<CtxPerm, string> = { read: "读消息", listen: "被 @ 时开工", send: "发消息" };

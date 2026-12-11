@@ -190,9 +190,10 @@ function titleOf(core: Core, channel: string): string {
   return core.chats.chat(channel)?.title || channel;
 }
 
-// 插件安装的新建接入
-export async function createAgent(core: Core, channel: string, name: string, reads: string[], plugin?: string): Promise<{ agent: ChatAgent; key: string }> {
-  return placeAgent(core, channel, await mintSecret(KEY_PREFIX), name, reads, plugin);
+// 插件安装的新建接入: 清单名用户改不了, 与群里 Agent 重名或超长时取不撞的名字 (#598); mint 之后到落库不能有 await (#592)
+export async function createAgent(core: Core, channel: string, base: string, reads: string[], plugin?: string): Promise<{ agent: ChatAgent; key: string }> {
+  const minted = await mintSecret(KEY_PREFIX);
+  return placeAgent(core, channel, minted, defaultAgentName(base, roomNames(core, channel)), reads, plugin);
 }
 
 // 新建接入: 来源 + key + 群资料里的一项; 同步落库, 调用方判完重名直接调 (#592)
