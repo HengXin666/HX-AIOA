@@ -24,7 +24,8 @@
 | `todo-mcp` | 待办 MCP 工具说明 (分节) | 定时巡群 |
 | `ctx-grant` | 其他 Agent 接入语 (不传产品时也用它) | 本地 Agent 与用户触发 |
 | `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp` | Claude Code / Codex / DSH / OMP 接入语: 本地 Agent 按选的产品 (#413); 变量与 `ctx-grant` 同, 另有 scope (范围的中文说明) | 本地 Agent 与用户触发 |
-| `cloud-user` | 云 Agent 用户触发: 网页指引 (#534); 变量与 `ctx-grant` 同 | 本地 Agent 与用户触发 |
+| `cloud-user` | 云 Agent 用户触发: 网页指引 (#534); 变量与 `ctx-grant` 同, 另有 workspace (经工作区映射接入时的 hxoa 登录段, #612) | 本地 Agent 与用户触发 |
+| `agent-setup-hxoa` | 云 Agent 用户触发: 工作区登录段 (#612), 拼进 `cloud-user` 的 workspace; 变量 name, hxoaBase, hxoaToken | 本地 Agent 与用户触发 |
 | `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
 | `task-templates` | 接入向导: 默认任务 (分节: answer, todo, digest, watch; 节标题是按钮名) | 客户端 |

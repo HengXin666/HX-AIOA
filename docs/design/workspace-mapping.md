@@ -79,7 +79,7 @@ hxoa 侧删令牌失败 (hxoad 离线) 时外接令牌照删, 把 `tok` 记进�
 
 ## 6. 接入网页给两份登录
 
-`/agent-setup/<凭据>` (`server/src/agent-setup-page.ts`) 对带 `AgentLink` 的外接令牌多一段 hxoa 登录: `hxoa login <令牌> --base <地址>` 与 worker 模式说明, 提示词 id `agent-setup-hxoa` (提示词页可改)。正文仍是打开时现算, 吊销后 404。
+`/agent-setup/<凭据>` (`server/src/agent-setup-page.ts`) 对带 `AgentLink` 的外接令牌多一段 hxoa 登录: `hxoa --base <地址> --login <令牌>` 与 worker 模式说明, 提示词 id `agent-setup-hxoa` (提示词页可改), 由切点 `agent.grant.login` 给出。正文仍是打开时现算, 吊销后 404。连接令牌密钥只在 hxoad 建令牌的那次回应里出现, AIOA 用外接令牌明文加密后存 (库里只有外接令牌的 hash, 库泄露也解不开), 打开网页指引时用地址里的凭据现解; 任何读接口都不带它。经映射接入时网页指引不再叫 Agent 办完就 `ctx done` (那会连代码权限一起收回)。
 
 ## 7. 云 Agent 会话: 初始化一次, 之后复用, 新任务可重置
 
@@ -182,6 +182,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `workspace.status.read` | (映射, 看的人) → `MappingStatus` | 用 `owner` 管理令牌聚合 hello / state / activity, 5 秒缓存 | P4 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |
+| `agent.grant.login` | (外接令牌, 它的明文) → 网页指引里追加的登录段 | 空; hxoa 切面用明文解出连接令牌, 渲染 `agent-setup-hxoa` | P7 |
 | `prompt.render` id `agent-setup-hxoa` `agent-init` `agent-init-delta` `agent-dispatch-line` | (id, 变量) → 正文 | 提示词书默认正文 | P7 P12 |
 | `agent.kinds` | 账号 → 种类与产品表 | Hark 标 "只在 Hark 对话里派活", `via: manual` | P8 |
 | `agent.session.dispatch` | (会话, 任务, `DispatchMode`) → 发到哪个对话, 先补什么 | `sessionStep`: init / delta / reuse; gateway 发同一 `projectId`, manual 出一行 | P12 |
