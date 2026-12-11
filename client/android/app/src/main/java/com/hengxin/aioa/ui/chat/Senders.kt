@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
@@ -122,14 +123,14 @@ fun PersonFace(uid: String, name: String, size: Dp, modifier: Modifier = Modifie
  * agent 为云 Agent: 有图片用圆角方块 (只有真人照片是圆的)。
  */
 @Composable
-fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid)) {
+fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid), brand: AgentBrand? = brandOf(name, sid)) {
     val uid = sid?.takeIf { !agent && it.startsWith(MentionOps.USER_PREFIX) }?.removePrefix(MentionOps.USER_PREFIX)
     if (uid != null) PersonFace(uid, name, size, modifier, avatar)
-    else SourceFace(sid, name, size, modifier, avatar, agent)
+    else SourceFace(sid, name, size, modifier, avatar, agent, brand)
 }
 
 @Composable
-private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier, avatar: String?, agent: Boolean) {
+private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier, avatar: String?, agent: Boolean, brand: AgentBrand?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val known = Senders.avatarOf(sid) ?: avatar
     val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
@@ -138,7 +139,7 @@ private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier,
     }
     val bmp = img
     if (bmp != null && agent) androidx.compose.foundation.Image(bmp, name, modifier.size(size).clip(RoundedCornerShape(size * AGENT_RATIO)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-    else KitAvatar(sid ?: name, size, if (agent) Face.Agent(brandOf(name, sid), bmp) else Face.Other(bmp), modifier)
+    else KitAvatar(sid ?: name, size, if (agent) Face.Agent(brand, bmp) else Face.Other(bmp), modifier)
 }
 
 private const val AGENT_RATIO = 0.3f

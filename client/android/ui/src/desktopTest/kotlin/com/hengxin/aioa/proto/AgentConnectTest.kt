@@ -1,5 +1,6 @@
 package com.hengxin.aioa.proto
 
+import com.hengxin.aioa.ui.groupinfo.botBrand
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,6 +107,19 @@ class AgentConnectTest {
         assertEquals(CloudProduct.OTHER, AgentFamily.CLOUD.shown("grok", mine))
         assertEquals(AgentKind.CLOUD_USER, AgentKinds.tokenKindOf(null, "manus"), "没单独展示的产品仍按清单分云与本地")
         assertEquals(AgentKind.LOCAL, AgentKinds.tokenKindOf(null, "kiro"))
+    }
+
+    @Test
+    fun 外接令牌的头像_消息与群资料同一条() {
+        // 同 Web connect.check 的 botBrand (#590): 有产品按单独展示清单, 画不出是通用图标, 查不到令牌或没产品按名字认
+        val def = protocolFeatured()
+        assertEquals(com.hengxin.aioa.kit.AgentBrand.HARK, botBrand("hark", AgentKind.CLOUD_USER, def, "小红的助手"))
+        assertEquals(com.hengxin.aioa.kit.AgentBrand.CLAUDE, botBrand("claude", AgentKind.LOCAL, def, "小明的"))
+        assertNull(botBrand("gemini", AgentKind.LOCAL, def, "Gemini"))
+        assertNull(botBrand("hark", null, def, "Hark"))
+        assertEquals(com.hengxin.aioa.kit.AgentBrand.CLAUDE, botBrand(null, AgentKind.LOCAL, def, "小明的 Claude Code"))
+        assertNull(botBrand(null, null, def, "老周的助手"))
+        assertEquals(com.hengxin.aioa.kit.AgentBrand.MANUS, botBrand("manus", AgentKind.CLOUD_USER, AgentFeatured(emptyList(), listOf("manus")), "x"))
     }
 
     @Test

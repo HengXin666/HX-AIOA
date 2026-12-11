@@ -1,7 +1,7 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
 import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf } from "@hx-aioa/protocol";
-import { credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
+import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -43,6 +43,9 @@ ok(shownBrand("cloud-user", "hark") === "hark" && shownBrand("cloud-user", "manu
 const mine = { local: ["gemini"], cloud: ["manus", "hark"] } as const;
 ok(same(productTags("cloud", mine).map((t) => t.value), ["manus", "hark", "other"]) && same(productTags("local", mine).map((t) => t.value), ["gemini", "other"]), "tag 照实例设置的清单");
 ok(shownBrand("cloud-user", "manus", mine) === "manus" && shownBrand("cloud-user", "grok", mine) === null, "头像照实例设置的清单");
+// #590: 消息与群资料的头像同一条; 查不到令牌 (已结束) 或旧令牌没产品时按名字认
+ok(botBrand("hark", "cloud-user") === "hark" && botBrand("claude", "local") === "claude" && botBrand("gemini", "local") === false && botBrand("hark", undefined) === false && botBrand(undefined, "local") === true, "有产品按单独展示清单, 画不出是通用图标, 没产品按名字");
+ok(botBrand("manus", "cloud-user", mine) === "manus", "消息头像也照实例设置的清单");
 ok(tokenKindOf(undefined, "manus") === "cloud-user" && tokenKindOf(undefined, "kiro") === "local", "没单独展示的产品仍按清单分云与本地");
 ok(productBrand("chatgpt") === "codex" && productBrand("muse") === "meta" && productBrand("dsh") === "deepseek" && productBrand("other") === null, "不同名的品牌标");
 const a: Cred = { slot: "local:codex", ref: "ctx_a", line: "x", copied: true };

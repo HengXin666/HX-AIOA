@@ -9,7 +9,7 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "./info/InfoPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 
-// ?mock=agents (#586 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2) 与小明的本地 Agent; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent
+// ?mock=agents (#586 #590 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌
 // open=ext 右边换成 读这个群的 Agent, open=settings 换成群管理 (外接读取开关)
 const q = new URLSearchParams(location.search);
 const CH = "1101";
@@ -24,6 +24,7 @@ const BOTS: CtxChatBot[] = [
   { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: ME.id, name: "恒心" }, canMention: true },
   { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true },
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true },
+  { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false },
 ];
 const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel === CH ? { ...c, role: "owner" } : c));
 const MEMBERS: RoomMember[] = MOCK_USERS.slice(0, 6).map((u, i) => ({ id: u.id, name: u.name, display: u.display, role: i === 0 ? "owner" : "member", joined: MOCK_NOW, avatar: u.avatar }));
@@ -34,6 +35,7 @@ const MESSAGES = [
   ev(ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user"), "周报草稿放群文件了, 改动按模块分了三段", 28),
   ev(ctxSrc("ctx:ctx_hk2", "小红的 Hark 2", "cloud-user"), "我补了数据部分的图表", 20),
   ev(ctxSrc("ctx:ctx_xm01", "小明的 Claude Code", "local"), "#230 的缓存键已改成按 lockfile 算", 12),
+  ev(ctxSrc("ctx:ctx_xy01", "小雨的 Gemini", "local"), "测试用例跑完了, 两条按时钟的跳过", 10),
   ev(ctxSrc("ctx:ctx_old", "老周的助手"), "上周的构建日志我归档了 (这把令牌已结束)", 8),
 ];
 

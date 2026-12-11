@@ -117,9 +117,10 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         }
     }
     // 外接令牌 (#266): 本群在读的外接机器人 (服务端按可见, 过期与群开关筛过); 群资料变了重拉
-    val ctxBots by produceState(emptyList<com.hengxin.aioa.proto.CtxChatBot>(), open, meta?.updated, meta?.ctx) {
-        value = if (meta?.ctx == false) emptyList() else com.hengxin.aioa.ui.ctx.CtxApi(context).bots(open).getOrDefault(emptyList())
+    val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, open, meta?.updated, meta?.ctx) {
+        value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull()
     }
+    val ctxBots = ctxRoom?.bots.orEmpty()
     val candidates = remember(meta, members, ctxBots) { MentionOps.candidates(meta, members, Me.uid) + if (meta?.isDm == true) emptyList() else com.hengxin.aioa.ui.ctx.botTargets(ctxBots) }
     val atNames = remember(candidates) { MentionOps.names(candidates) }
     val roles = remember(members) { members.associate { MentionOps.USER_PREFIX + it.id to MentionOps.roleLabel(it.role) } }
@@ -203,6 +204,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         faces = faces,
         body = { m, fg -> GroupBody(model, open, m, fg, atNames, onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
         onMoreMenu = { moreOpen = true },
+        // 外接令牌的 Agent 头像按在读列表里的产品画 (#590, 同群资料与 Web)
+        agentBrand = { who -> ctxBrand(who, owners[who.id], ctxRoom?.featured) },
         mention = if (dm) null else ({ if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") }),
         unreadAbove = { reachUnread(scope, g, gr) },
         extras = listOf(
