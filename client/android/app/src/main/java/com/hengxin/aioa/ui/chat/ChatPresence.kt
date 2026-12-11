@@ -30,7 +30,10 @@ class ChatPresence {
         return frames[channel]?.typing?.firstOrNull { (it.until == 0L || it.until > now) && it.id != self }
     }
 
+    /** 这个群里正在监听的 (id 与名字), 成员在群资料里按它列定时巡群的 Agent。 */
+    fun listeners(channel: String, now: Long): List<PresenceEntry> =
+        frames[channel]?.listening?.filter { it.until == 0L || it.until > now }.orEmpty()
+
     /** 这个群里正在监听的 id (Agent 为 keyId)。 */
-    fun listening(channel: String, now: Long): Set<String> =
-        frames[channel]?.listening?.filter { it.until == 0L || it.until > now }?.map { it.id }?.toSet().orEmpty()
+    fun listening(channel: String, now: Long): Set<String> = listeners(channel, now).map { it.id }.toSet()
 }

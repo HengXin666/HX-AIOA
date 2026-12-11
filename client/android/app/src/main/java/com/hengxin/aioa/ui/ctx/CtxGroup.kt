@@ -18,6 +18,8 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxRoomBots
@@ -29,11 +31,11 @@ import com.hengxin.aioa.ui.groupinfo.GiSection
 private val FACE = 40.dp
 
 /**
- * 群资料里读这个群的 Agent (同 Web CtxBots, #399 #534): 本地 Agent 与用户触发的云 Agent 按种类写, 我接入的可以就地结束 (吊销);
- * 群主关了读取只写说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
+ * 群资料里群里的 Agent (同 Web AgentsPage, #399 #534 #591): 定时巡群的行 (polls 个, 由 pollRows 画) 在前, 外接令牌的本地 Agent 与用户触发的云 Agent 按种类写在后, 我接入的可以就地结束 (吊销);
+ * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
  */
 @Composable
-fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
+fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, pollRows: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val api = remember { CtxApi(context.applicationContext) }
     var ended by remember { mutableIntStateOf(0) }
@@ -43,17 +45,15 @@ fun CtxGroupSection(group: String, off: Boolean, key: Any?) {
     }
     val bots = room?.bots
     val featured = room?.featured
-    if (off) {
-        GiSection(AgentKinds.BOTS_TITLE) { KitRow("群主关了外接读取", "Agent 看不到这个群", lead = { GlassGlyph(CTX_ICON) }) }
-        return
-    }
-    val list = bots.orEmpty()
-    GiSection(AgentKinds.BOTS_TITLE, count = list.size) {
-        if (list.isEmpty()) KitRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
+    val list = if (off) emptyList() else bots.orEmpty()
+    GiSection(AgentKinds.BOTS_TITLE, count = polls + list.size) {
+        pollRows()
+        if (off) KitRow(AgentKinds.CTX_OFF_NOTE, lead = { GlassGlyph(CTX_ICON) })
+        else if (polls == 0 && list.isEmpty()) KitRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
         list.forEach { b ->
             val mine = b.issuer.id == Me.uid
             KitRow(
-                b.name, "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入", status = if (b.canMention) "可 @" else "只读",
+                b.name, "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入", tags = listOf(if (b.canMention) KitTag(AgentKinds.CAN_MENTION, KitTone.Success) else KitTag(AgentKinds.READ_ONLY)),
                 lead = { KitAvatar(b.id, FACE, Face.Agent(featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) })) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm) }) else null,
             )

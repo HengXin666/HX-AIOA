@@ -18,6 +18,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.proto.AgentKind
+import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.hxPalette
@@ -28,6 +32,7 @@ import com.hengxin.aioa.ui.groupinfo.AgentGlyph
 import com.hengxin.aioa.ui.groupinfo.GiNote
 
 private const val GLYPH = 28
+private const val POLL_FACE = 40
 
 /** Agent 的颜色: 按在群里的顺序轮换图表色。 */
 @Composable
@@ -36,7 +41,7 @@ fun agentTone(i: Int): Color {
     return listOf(p.chart2, p.chart3, p.chart4, p.chart5)[Math.floorMod(i, 4)]
 }
 
-/** 状态标签: 运行中 / 监听中 / 待报到 / 未接入 / 插件。 */
+/** 状态标签: 运行中 / 在听 / 待报到 / 未接入 / 插件; 在听同 Web agentStatus。 */
 @Composable
 fun AgentStateTag(a: ChatAgent, state: AgentState, broken: Boolean = false) {
     val c = Aioa.colors
@@ -45,7 +50,7 @@ fun AgentStateTag(a: ChatAgent, state: AgentState, broken: Boolean = false) {
         broken -> SoftTag("需处理", c.danger)
         state == AgentState.WAITING -> SoftTag("未报到", c.textSecondary)
         state == AgentState.PENDING -> SoftTag("待报到", c.warning)
-        state == AgentState.LISTENING -> SoftTag("监听中", c.success)
+        state == AgentState.LISTENING -> SoftTag(AgentKinds.HEARD, c.success)
         a.plugin != null -> SoftTag("插件", c.textSecondary)
         else -> SoftTag("运行中", hxPalette().chart2)
     }
@@ -59,6 +64,33 @@ fun AgentsSection(model: ChatModel, group: String, agents: List<ChatAgent>, open
     HomeSection(Constants.CLOUD_AGENT, agents.size) {
         if (agents.isEmpty()) GiNote("${Constants.CLOUD_AGENT} 是云端的个人助理, 定时巡群的它用群密钥定时看群消息, 自己接活处理。在会话输入框左边的 + 里接入, 把生成的一句话发给它就好。")
         agents.forEachIndexed { i, a -> AgentLine(group, a, a.keyId in listening, i, now) { openAgent(a.keyId) } }
+    }
+}
+
+/** 群资料 "群里的 Agent" 里定时巡群的行 (#591, 同 Web AgentRow): 与外接令牌的行同一种 KitRow, 次行写种类与谁接入再接状态, 状态标签在行尾; 群主 (openAgent 非空) 点进 Agent 设置, 行尾 ›, 其余人只看。 */
+@Composable
+fun PollAgentRows(model: ChatModel, group: String, agents: List<ChatAgent>, openAgent: ((String) -> Unit)?) {
+    val now = rememberNow()
+    val listening = model.groups.presence.listening(group, now)
+    agents.forEach { a ->
+        val on = a.keyId in listening
+        val state = stateOf(a, on)
+        val bad = agentAccess(a, now, on, group).issues.firstOrNull { it.level == AccessLevel.ERROR }
+        val name = com.hengxin.aioa.ui.chat.MentionOps.agentName(a)
+        KitRow(
+            name, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE} · ${bad?.title ?: stateLine(a, state, now)}", subColor = if (bad != null) Aioa.colors.danger else null,
+            lead = { AgentGlyph(name, POLL_FACE, a.sourceId) },
+            end = { AgentStateTag(a, state, bad != null); if (openAgent != null) MetaChevron() },
+            onClick = openAgent?.let { o -> { o(a.keyId) } },
+        )
+    }
+}
+
+/** 成员拿不到定时巡群的资料 (群主私有), 按在听的名字列, 只看 (同 Web AgentsPage 的 heard)。 */
+@Composable
+fun HeardAgentRows(names: List<String>) {
+    names.forEach { n ->
+        KitRow(n, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", lead = { AgentGlyph(n, POLL_FACE) }, end = { SoftTag(AgentKinds.HEARD, Aioa.colors.success) })
     }
 }
 

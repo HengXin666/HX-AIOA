@@ -2,9 +2,9 @@ import { isGroupId, type ChatMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
+import { usePresence } from "../../../app/hooks";
 import { nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
-import { CLOUD_AGENT_LABEL } from "../../../core/constants";
 import { useChatBots } from "../../../core/ctx";
 import { saveFace } from "../../../core/face-save";
 import { KitAvatarEdit, KitBlock, KitAvatar, KitRow, KitLoading, KitEntityHead, KIT_ENTITY_FACE, type KitEntitySize } from "../../kit";
@@ -15,7 +15,7 @@ import { BOTS_TITLE } from "../agent-kinds";
 import { NotifyRow } from "../NotifyRow";
 import { usePlaceLine } from "../ProfileParts";
 import { AddMenu } from "../connect/AddMenu";
-import { AgentsPage, ExtPage } from "./agents";
+import { AgentsPage } from "./agents";
 import { FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
@@ -76,6 +76,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const ch = meta.channel;
   const rows = new Set(infoRows(who));
   const bots = useChatBots(ch);
+  const heard = usePresence(ch).listening.length;
   const { files } = useGroupFiles(ch);
   const go = (p: Page) => () => openInfo(ch, p);
   const notice = noticeSummary(meta.notice);
@@ -101,8 +102,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         rows.has("invite") && !rows.has("members") && <KitRow size="sm" lines={1} key="invite" title="邀请成员" onOpen={go("invite")} />,
       ])}
       {group("Agent", <Plug />, [
-        rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={CLOUD_AGENT_LABEL} sub="群主用群密钥接入" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.agents?.length ?? 0}</span>} onOpen={go("agents")} />,
-        rows.has("ext") && <KitRow size="sm" lines={1} key="ext" title={BOTS_TITLE} sub="本地 Agent 与临时叫来的云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{meta.ctx === false ? "已关闭" : (bots?.length ?? 0)}</span>} onOpen={go("ext")} />,
+        rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={BOTS_TITLE} sub="本地 Agent 与云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{(meta.agents?.length || heard) + (meta.ctx === false ? 0 : (bots?.length ?? 0))}</span>} onOpen={go("agents")} />,
       ])}
       {group("消息", <BellRing />, [
         rows.has("notify") && <NotifyRow key="notify" channel={ch} />,
@@ -123,8 +123,6 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
       return <ProfilePage meta={meta} who={who} />;
     case "agents":
       return <AgentsPage meta={meta} who={who} />;
-    case "ext":
-      return <ExtPage meta={meta} />;
     case "settings":
       return <SettingsPage meta={meta} who={who} />;
     case "invite":

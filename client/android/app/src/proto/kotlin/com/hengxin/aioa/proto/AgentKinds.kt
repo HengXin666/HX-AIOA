@@ -126,9 +126,14 @@ object AgentKinds {
     const val CLOUD_NOTE = "群主接入"
     // 群成员 + 菜单与接入页的标题
     const val CONNECT = "接入 Agent"
-    // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段, 同 Web BOTS_TITLE / BOTS_EMPTY
-    const val BOTS_TITLE = "读这个群的 Agent"
+    // 群资料里群里的 Agent 一段 (#591, 定时巡群与外接令牌的合在一起), 同 Web BOTS_TITLE / BOTS_EMPTY / CTX_OFF_NOTE; 定时巡群行的接入人是 CLOUD_NOTE
+    const val BOTS_TITLE = "群里的 Agent"
+    const val CTX_OFF_NOTE = "群主关了外接读取, 成员接入的 Agent 看不到这个群"
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
+    // 行尾状态标签, 同 Web: 外接令牌能不能 @, 定时巡群在听
+    const val CAN_MENTION = "可 @"
+    const val READ_ONLY = "只读"
+    const val HEARD = "在听"
     // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
     const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
     const val CTX_TOGGLE_SUB = "关掉后$LOCAL 与用户触发的$CLOUD 都看不到也发不了这个群; 定时巡群不受影响"

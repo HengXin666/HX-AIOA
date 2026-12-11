@@ -1,13 +1,11 @@
-import { CTX_MENTION_PREFIX, kindTitle, type CtxChatBot } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, kindTitle, type AgentFeatured, type CtxChatBot } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { kitToast } from "../kit/feedback";
-import { KitAvatar, KitRow, KitRowGroup, KitConfirm } from "../kit";
-import type { ComponentType, ReactNode } from "react";
+import { KitAvatar, KitRow, KitConfirm } from "../kit";
 import { useUser } from "../../app/hooks";
-import { ctx, useChatBots, useFeatured } from "../../core/ctx";
+import { ctx } from "../../core/ctx";
 import { useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
-import { BOTS_EMPTY, BOTS_TITLE } from "./agent-kinds";
 import { botBrand } from "./connect/connect-model";
 
 // 页头资料键的名字 (#412): 右栏标题与它同名
@@ -44,39 +42,17 @@ function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
   );
 }
 
-/** 读这个群的外接 Agent (#266, #399, #534, #586): 按种类与模式标, 头像按点的产品画品牌, 同产品多个靠名字分; 我接入的可以就地结束。 */
-export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean; Frame: ComponentType<{ title: string; children: ReactNode }> }) {
-  const bots = useChatBots(channel);
-  const featured = useFeatured(channel);
+/** 群里的 Agent 里外接令牌的一行 (#266 #534 #586 #591): 头像按产品画品牌, 次行写种类与谁接入, 同产品多个靠名字分; 我接入的行尾常显 "结束" (同安卓)。 */
+export function CtxBotRow({ channel, bot: b, featured }: { channel: string; bot: CtxChatBot; featured: AgentFeatured }) {
   const me = useUser();
-  if (off)
-    return (
-      <Frame title={BOTS_TITLE}>
-        <p className="text-xs text-muted-foreground">群主关了外接读取, Agent 看不到这个群。</p>
-      </Frame>
-    );
-  if (!bots?.length)
-    return (
-      <Frame title={BOTS_TITLE}>
-        <p className="text-xs text-muted-foreground">{BOTS_EMPTY}</p>
-      </Frame>
-    );
   return (
-    <Frame title={`${BOTS_TITLE} (${bots.length})`}>
-      <KitRowGroup empty={false}>
-        {bots.map((b) => (
-          <KitRow
-            key={b.id}
-            size="sm"
-            title={b.name}
-            media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
-            sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入`}
-            badges={[{ text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined }]}
-            reveal="hover"
-            actions={b.issuer.id === me?.id && <EndBot channel={channel} bot={b} />}
-          />
-        ))}
-      </KitRowGroup>
-    </Frame>
+    <KitRow
+      size="sm"
+      title={b.name}
+      media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
+      sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入`}
+      badges={[{ text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined }]}
+      actions={b.issuer.id === me?.id && <EndBot channel={channel} bot={b} />}
+    />
   );
 }

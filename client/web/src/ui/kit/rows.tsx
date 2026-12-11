@@ -133,9 +133,10 @@ export function KitRow({
         <ItemMeta>
           <span className="flex items-center gap-1">
             {valued && <span className={`text-sm tabular-nums ${tone ? `font-mono font-semibold ${KIT_TEXT[tone] || "text-sem-text"}` : "text-sem-text-muted"}`}>{value}</span>}
+            {mark2 && <Badges items={badges} />}
             {mark2}
           </span>
-          <Badges items={badges} />
+          {!mark2 && <Badges items={badges} />}
         </ItemMeta>
       )}
       {actions && <ItemActions reveal={reveal}>{actions}</ItemActions>}
