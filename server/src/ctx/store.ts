@@ -99,6 +99,11 @@ export class CtxStore {
     return this.sql.exec<BodyRow>(`SELECT body FROM ctx_grant WHERE ${EXPIRES} > ? ORDER BY id`, now).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
   }
 
+  /** 已过期的; 每天的清理逐把走吊销切点。 */
+  expired(now = Date.now()): CtxGrant[] {
+    return this.sql.exec<BodyRow>(`SELECT body FROM ctx_grant WHERE ${EXPIRES} <= ? ORDER BY id`, now).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+  }
+
   /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
   prune(now = Date.now()): number {
     const n = this.sql.exec(`DELETE FROM ctx_grant WHERE ${EXPIRES} <= ?`, now).rowsWritten;

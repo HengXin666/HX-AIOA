@@ -52,4 +52,6 @@ export const ERR_CTX_CID = `cid 需为 1 到 ${CTX_CID_MAX} 字的字符串`;
 export const ERR_CTX_ANCHOR = "anchor 需为 newest, 消息 seq 或时间";
 export const ERR_CTX_NOT_IMPL = "暂未实现";
 export const ERR_CTX_MENTION = "mention 需为 {mode: self | all} 或 {mode: list, users: 账号 id 列表}";
+export const ERR_CTX_WORKSPACE = "workspace 只能是 true / false";
+export const ERR_CTX_NO_WORKSPACE = "这里接不了工作区: 没有可用的工作区映射, 先在项目, 域或群的设置里建一条";
 export const ERR_CTX_NO_OWNER = "还没有主人账号, 发出的外接令牌用不了。先注册主人账号再颁发";
