@@ -29,11 +29,13 @@ private val ROW_INSET = 68.dp
 @Composable
 internal fun PersonLead(name: String) = KitAvatar(name, META_LEAD, Face.Person(null))
 
-private data class Reader(val name: String, val kind: AgentKind?, val issuer: String, val brand: AgentBrand)
+private data class Reader(val name: String, val kind: AgentKind?, val issuer: String, val brand: AgentBrand?, val at: Boolean = true)
 private val READERS = listOf(
     Reader("恒心的 Hark", AgentKind.CLOUD_USER, "恒心", AgentBrand.HARK),
     Reader("小红的 Hark 2", AgentKind.CLOUD_USER, "小红", AgentBrand.HARK),
     Reader("小明的 Claude Code", AgentKind.LOCAL, "小明", AgentBrand.CLAUDE),
+    // 没单独展示的产品画通用图形 (#589 #590)
+    Reader("小雨的 Gemini", AgentKind.LOCAL, "小雨", null, at = false),
 )
 
 /** 小标题 + KitRowGroup (App 里的 GiSection / 搜索结果分组)。 */
@@ -201,9 +203,6 @@ fun GroupSettingsShot(owner: Boolean = true) {
                     GlassGlyph("plus")
                 }
             }
-            if (owner) ShotSection("云 Agent", 1) {
-                KitRow("Codex", "监听中 · 读 3 个群", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
-            }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf("search" to "查找聊天记录", "folder" to "群文件", "sparkles" to "精选").forEach { (icon, label) ->
                     ListGroup(Modifier.weight(1f)) {
@@ -214,10 +213,11 @@ fun GroupSettingsShot(owner: Boolean = true) {
                     }
                 }
             }
-            // 同 App ui/ctx/CtxGroup.kt (#534 #586): 读这个群的 Agent, 同产品两个靠名字 + 品牌头像 + 种类次行区分, 认不出种类写 Agent
-            ShotSection(AgentKinds.BOTS_TITLE, READERS.size) {
-                READERS.forEach { (name, kind, issuer, brand) ->
-                    KitRow(name, "${kind?.title ?: AgentKinds.UNKNOWN} · $issuer 接入", status = "可 @", lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) })
+            // 同 App ui/ctx/CtxGroup.kt GroupAgentsSection (#534 #586 #591): 群里的 Agent 一段, 群主看得到的定时巡群在前, 外接令牌的在后; 同产品两个靠名字 + 品牌头像 + 种类次行区分
+            ShotSection(AgentKinds.BOTS_TITLE, READERS.size + if (owner) 1 else 0) {
+                if (owner) KitRow("Codex 早报", "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE} · 监听中", lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) }, end = { SoftTag("监听中", c.success) })
+                READERS.forEach { (name, kind, issuer, brand, at) ->
+                    KitRow(name, "${kind?.title ?: AgentKinds.UNKNOWN} · $issuer 接入", status = if (at) "可 @" else "只读", lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) })
                 }
             }
             ShotSection("资料") {

@@ -1,13 +1,12 @@
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "ext", "settings", "invite", "files", "search", "mail"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "settings", "invite", "files", "search", "mail"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
   profile: "群资料",
-  agents: "云 Agent",
-  ext: "读这个群的 Agent",
+  agents: "群里的 Agent",
   settings: "群管理",
   invite: "邀请成员",
   files: "群文件",
@@ -63,7 +62,7 @@ export const canEditFace = (w: InfoWho): boolean => canEditProfile(w) && !w.memo
 /** 群主 (母号) 在这里接入与管理云 Agent; 其余人只看在听的。 */
 export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm && !w.mail;
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "agents" | "ext" | "notify" | "pinned" | "settings" | "mail";
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "agents" | "notify" | "pinned" | "settings" | "mail";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -71,8 +70,7 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   invite: (w) => (w.room || w.accountOwner) && !w.dm && !w.memo,
   search: () => true,
   files: () => true,
-  agents: (w) => canManageAgents(w) || w.hasAgents,
-  ext: (w) => !w.dm,
+  agents: (w) => !w.dm || w.hasAgents,
   notify: (w) => w.canNotify,
   pinned: () => true,
   settings: (w) => settingItems(w).length > 0,
@@ -88,7 +86,6 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   search: "search",
   files: "files",
   agents: "agents",
-  ext: "ext",
   notify: null,
   pinned: null,
   settings: "settings",
@@ -181,7 +178,7 @@ export const LEGACY: { item: string; was: (w: InfoWho) => boolean; at: Place }[]
   { item: "群公告编辑", was: (w) => admin(w) && !w.dm, at: { page: "profile", row: "notice" } },
   { item: "云 Agent 接入与管理", was: (w) => canManageAgents(w), at: { page: "agents", row: "agents" } },
   { item: "云 Agent 在听列表", was: (w) => !canManageAgents(w) && w.hasAgents, at: { page: "agents", row: "agents" } },
-  { item: "读这个群的 Agent (按种类标, 我接入的可结束, 关读取说明)", was: (w) => !w.dm, at: { page: "ext", row: "ext" } },
+  { item: "读这个群的 Agent (按种类标, 我接入的可结束, 关读取说明)", was: (w) => !w.dm, at: { page: "agents", row: "agents" } },
   { item: "置顶", was: () => true, at: { page: "root", row: "pinned" } },
   { item: "提醒", was: (w) => w.canNotify, at: { page: "root", row: "notify" } },
   { item: "显示 \"正在监听\"", was: (w) => admin(w) && w.room, at: { page: "settings", row: "settings", setting: "listening" } },

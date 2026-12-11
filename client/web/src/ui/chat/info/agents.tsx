@@ -1,73 +1,54 @@
-import { agentAccess, type ChatMeta } from "@hx-aioa/protocol";
-import { KeyRound } from "lucide-react";
+import { agentAccess, kindTitle, type ChatAgent, type ChatMeta } from "@hx-aioa/protocol";
 import { AgentIcon } from "../../kit";
-import type { ReactNode } from "react";
 import { usePresence } from "../../../app/hooks";
 import { agentBus } from "../../../core/agent-bus";
-import { CLOUD_AGENT_LABEL } from "../../../core/constants";
-import { TXT_AGENT_INTRO } from "../../agent/onboard-text";
+import { useChatBots, useFeatured } from "../../../core/ctx";
 import { KitAvatar, KitBlock, KitQuiet, KitRow, KitRowGroup } from "../../kit";
 import { AgentRow } from "../AgentRow";
-import { CtxBots } from "../ProfileParts";
+import { BOTS_EMPTY, BOTS_TITLE, CTX_OFF_NOTE, POLL_BY } from "../agent-kinds";
+import { CtxBotRow } from "../ProfileParts";
 import { canManageAgents, type InfoWho } from "./model";
 
-const CLOUD_HINT = "定时巡群: 群主用群密钥接入, 定时看群消息并回复; 接入在输入框左边的 +";
+const HINT = "接入在输入框左边的 +";
+const POLL_KIND = `${kindTitle("cloud-poll")} · ${POLL_BY}`;
 
-/** 群主 (母号) 的定时巡群云 Agent (#185 #201 #534): 点一行打开 Agent 窗口 (接入步骤, 一句话接入, 设置, 数据); 接入在输入卡 + 与群成员的 +。 */
-function Manage({ meta, listening }: { meta: ChatMeta; listening: Set<string> }) {
-  const ch = meta.channel;
-  const list = meta.agents ?? [];
-  const now = Date.now();
-  return (
-    <KitBlock title={CLOUD_AGENT_LABEL} icon={<AgentIcon />} count={list.length} hint={CLOUD_HINT}>
-      {!list.length && <KitQuiet icon={<AgentIcon />}>还没有定时巡群的云 Agent。在会话输入框左边的 + 里接入, 把一句话发给它即可。</KitQuiet>}
-      <KitRowGroup empty={false}>
-        {list.map((a) => {
-          const on = listening.has(a.keyId);
-          const top = agentAccess(a, now, on, ch).issues.find((x) => x.level !== "info");
-          const open = () => agentBus.emit({ channel: ch, keyId: a.keyId, sourceId: a.sourceId });
-          return <AgentRow key={a.sourceId} a={a} listening={on} issue={top && { title: top.title, error: top.level === "error" }} onOpen={open} />;
-        })}
-      </KitRowGroup>
-    </KitBlock>
-  );
+/** 定时巡群的行: 群主 (母号) 点开 Agent 窗口 (接入步骤, 一句话接入, 设置, 数据), 其余人只看。 */
+function PollRow({ a, ch, listening, manage, now }: { a: ChatAgent; ch: string; listening: boolean; manage: boolean; now: number }) {
+  if (!manage) return <AgentRow a={a} kind={POLL_KIND} listening={listening} />;
+  const top = agentAccess(a, now, listening, ch).issues.find((x) => x.level !== "info");
+  const open = () => agentBus.emit({ channel: ch, keyId: a.keyId, sourceId: a.sourceId });
+  return <AgentRow a={a} kind={POLL_KIND} listening={listening} issue={top && { title: top.title, error: top.level === "error" }} onOpen={open} />;
 }
 
-/** 其余人: 主人视图有完整资料时列资料, 子号只能从 presence 看到谁在听。 */
-function Listening({ meta, listening, names }: { meta: ChatMeta; listening: Set<string>; names: string[] }) {
-  const list = meta.agents ?? [];
-  return (
-    <KitBlock title={CLOUD_AGENT_LABEL} icon={<AgentIcon />} count={list.length || names.length} hint={CLOUD_HINT}>
-      {!list.length && !names.length && <KitQuiet icon={<AgentIcon />}>{TXT_AGENT_INTRO}</KitQuiet>}
-      <KitRowGroup empty={false}>
-        {list.map((a) => (
-          <AgentRow key={a.keyId} a={a} listening={listening.has(a.keyId)} />
-        ))}
-        {!list.length &&
-          names.map((n) => (
-            <KitRow key={n} size="sm" title={n} media={<KitAvatar face={{ kind: "agent", brand: true }} name={n} size="sm" />} badges={[{ text: "在听", tone: "success" }]} />
-          ))}
-      </KitRowGroup>
-    </KitBlock>
-  );
-}
-
-/** 子页 agents: 云 Agent。 */
+/** 子页 agents (#591): 群里的 Agent 一段, 定时巡群与外接令牌的都在里面, 每行次行写种类与谁接入; 子号拿不到云 Agent 资料时按在听的名字列。 */
 export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
-  const pres = usePresence(meta.channel);
+  const ch = meta.channel;
+  const pres = usePresence(ch);
   const listening = new Set(pres.listening.map((l) => l.id));
-  if (canManageAgents(who)) return <Manage meta={meta} listening={listening} />;
-  return <Listening meta={meta} listening={listening} names={pres.listening.map((l) => l.name)} />;
+  const off = meta.ctx === false;
+  const bots = useChatBots(ch);
+  const featured = useFeatured(ch);
+  const manage = canManageAgents(who);
+  const polls = meta.agents ?? [];
+  const heard = polls.length ? [] : pres.listening.map((l) => l.name);
+  const ctxs = off ? [] : (bots ?? []);
+  const now = Date.now();
+  const count = polls.length + heard.length + ctxs.length;
+  return (
+    <KitBlock title={BOTS_TITLE} icon={<AgentIcon />} count={count} hint={HINT}>
+      {!count && !off && <KitQuiet icon={<AgentIcon />}>{BOTS_EMPTY}</KitQuiet>}
+      <KitRowGroup empty={false}>
+        {polls.map((a) => (
+          <PollRow key={a.keyId} a={a} ch={ch} listening={listening.has(a.keyId)} manage={manage} now={now} />
+        ))}
+        {heard.map((n) => (
+          <KitRow key={n} size="sm" title={n} sub={POLL_KIND} media={<KitAvatar face={{ kind: "agent", brand: true }} name={n} size="sm" />} badges={[{ text: "在听", tone: "success" }]} />
+        ))}
+        {ctxs.map((b) => (
+          <CtxBotRow key={b.id} channel={ch} bot={b} featured={featured} />
+        ))}
+      </KitRowGroup>
+      {off && <p className="text-xs text-muted-foreground">{CTX_OFF_NOTE}</p>}
+    </KitBlock>
+  );
 }
-
-const ExtFrame = ({ title, children }: { title: string; children: ReactNode }) => (
-  <KitBlock title={title} icon={<KeyRound />} hint="本地 Agent 与临时叫来的云 Agent">
-    {children}
-  </KitBlock>
-);
-
-/** 子页 ext: 读这个群的 Agent (按种类标, 我接入的可结束, 群主关读取时的说明)。 */
-export function ExtPage({ meta }: { meta: ChatMeta }) {
-  return <CtxBots channel={meta.channel} off={meta.ctx === false} Frame={ExtFrame} />;
-}
-

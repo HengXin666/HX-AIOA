@@ -10,7 +10,7 @@ import InfoPage from "./info/InfoPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 
 // ?mock=agents (#586 #590 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌
-// open=ext 右边换成 读这个群的 Agent, open=settings 换成群管理 (外接读取开关)
+// open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关)
 const q = new URLSearchParams(location.search);
 const CH = "1101";
 const OPEN = q.get("open");
@@ -26,7 +26,9 @@ const BOTS: CtxChatBot[] = [
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false },
 ];
-const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel === CH ? { ...c, role: "owner" } : c));
+// 定时巡群的云 Agent (群密钥) 一个, 群资料里与外接令牌的合在一段 (#591)
+const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN };
+const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel === CH ? { ...c, role: "owner", agents: [POLL] } : c));
 const MEMBERS: RoomMember[] = MOCK_USERS.slice(0, 6).map((u, i) => ({ id: u.id, name: u.name, display: u.display, role: i === 0 ? "owner" : "member", joined: MOCK_NOW, avatar: u.avatar }));
 let seq = 200;
 const ev = (source: { type: string; id: string; name: string; kind?: string }, title: string, at: number) => ({ id: `e${++seq}`, seq, ts: MOCK_NOW - at * MIN, kind: "event", channel: CH, priority: "happening", source, ...(source.type === "user" ? { by: source.id.slice(5) } : {}), data: { title, severity: "info" } });
@@ -56,14 +58,15 @@ mockApi(ME, (path) => {
 });
 
 function Page() {
-  const page = OPEN === "ext" || OPEN === "settings" ? OPEN : null;
+  const page = OPEN === "agents" || OPEN === "settings" ? OPEN : null;
+  const info = page || OPEN === "info";
   return (
     <div className="flex h-screen">
       <div className="min-w-0 flex-1">
         <Conversation channel={CH} narrow={false} pane onPane={() => undefined} />
       </div>
-      {page ? (
-        <div className="w-[420px] border-l">
+      {info ? (
+        <div className="w-[420px] overflow-auto border-l">
           <InfoPage channel={CH} page={page} />
         </div>
       ) : (

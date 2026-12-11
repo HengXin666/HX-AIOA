@@ -33,13 +33,12 @@ ok(railSlots(solo).join() === "head,notice,files" && canEditFace(solo) && isGrou
 ok(!isGroupChat(dm) && !isGroupChat(memo) && !canEditFace(dm), "单聊与备忘没有接入 Agent, 单聊不能换群头像");
 
 // 行与子页的可见性
-ok(!infoRows(member).includes("agents"), "没有云 Agent 的群, 成员看不到云 Agent 行");
-ok(infoRows({ ...member, hasAgents: true }).includes("agents"), "有云 Agent 在听时成员能看列表");
-ok(infoRows(owner).includes("agents"), "主人总能接入云 Agent");
-ok(!infoRows(dm).includes("ext") && !infoRows(dm).includes("profile"), "单聊没有本地 Agent 与群资料");
+// #591: 群里的 Agent 合成一行一个子页, 定时巡群与外接令牌的都在里面, 成员也能看谁在读
+ok(infoRows(member).includes("agents") && infoRows(owner).includes("agents") && !infoRows(member).includes("ext" as never), "群里的 Agent 只有一行, 人人能看");
+ok(!infoRows(dm).includes("agents") && !infoRows(dm).includes("profile"), "单聊没有 Agent 与群资料");
 ok(!infoRows(memo).includes("invite"), "备忘不能邀请");
 ok(infoRows({ ...owner, mail: true }).includes("mail") && !infoRows(owner).includes("mail") && !infoRows({ ...member, mail: true }).includes("mail"), "邮件设置只在邮件会话, 只给主人");
-ok(!pageAllowed(member, "agents"), "成员直接打开 agents 子页回群信息页");
+ok(pageAllowed(member, "agents") && !pageAllowed(dm, "agents"), "成员能打开 agents 子页, 单聊打开回聊天信息");
 ok(!infoRows(member).includes("settings") && !pageAllowed(member, "settings"), "普通成员没有群管理");
 ok(infoRows(member).includes("notify") && infoRows(member).includes("pinned"), "提醒与置顶在群信息页就地改, 人人都有");
 ok(!infoRows(memo).includes("notify"), "备忘没有提醒");
