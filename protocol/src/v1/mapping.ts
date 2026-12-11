@@ -67,6 +67,8 @@ export type MappedAgent = {
   ckpt?: HxoaCkpt;
   branch?: string;
   last?: number;
+  // hxoa 算的: 连接令牌 3 分钟内有请求
+  online?: boolean;
   session?: AgentSessionState;
 };
 export type MappingStatus = { online: boolean; checkedAt: number; agents: MappedAgent[] };
@@ -159,6 +161,7 @@ function agentOf(v: unknown, at: string): MappedAgent {
   need(!opt(o, "planStep") || !opt(o, "planTotal") || (o.planStep as number) <= (o.planTotal as number), `${at}.planStep`, "不能大于 planTotal");
   need(!opt(o, "branch") || isText(o.branch), `${at}.branch`, "要是字符串");
   need(!opt(o, "last") || isTime(o.last), `${at}.last`, "要是毫秒时间戳");
+  need(!opt(o, "online") || typeof o.online === "boolean", `${at}.online`, "要是布尔");
   need(!opt(o, "session") || (AGENT_SESSION_STATES as readonly unknown[]).includes(o.session), `${at}.session`, `只能是 ${AGENT_SESSION_STATES.join(" / ")}`);
   const pick = <K extends keyof MappedAgent>(k: K) => (opt(o, k) ? { [k]: o[k] as MappedAgent[K] } : {});
   return {
@@ -171,6 +174,7 @@ function agentOf(v: unknown, at: string): MappedAgent {
     ...(opt(o, "ckpt") ? { ckpt: ckptOf(o.ckpt, `${at}.ckpt`) } : {}),
     ...pick("branch"),
     ...pick("last"),
+    ...pick("online"),
     ...pick("session"),
   };
 }
@@ -200,4 +204,21 @@ export function resolveMapping(maps: readonly Mapping[], place: MappingPlace): M
     if (hit) return { mapping: hit, level };
   }
   return null;
+}
+
+// GET 范围的映射: mapping 是这一层自己的, effective 是按继承实际生效的 (项目层两者相同)
+export type MappingRead = { mapping: Mapping | null; effective: MappingHit | null };
+// PUT 范围的映射: 选自己的一条 hxoa 接入与其中一个工作区
+export type MappingSetInput = { conn: string; ws: string };
+// 吊销某个 Agent: pending 为 true 时 hxoad 离线, 连接令牌等它在线时补删
+export type WorkspaceRevoke = { ok: true; pending: boolean };
+
+/** 校验 PUT 的请求体; 不合格时返回指明字段的错误文字。 */
+export function parseMappingSet(raw: unknown): MappingSetInput | string {
+  return parsed(() => {
+    need(isObj(raw), "body", OBJ);
+    const o = raw as Obj;
+    for (const k of ["conn", "ws"]) need(isId(o[k]), k, "要是非空字符串");
+    return { conn: o.conn as string, ws: o.ws as string };
+  });
 }
