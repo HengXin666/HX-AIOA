@@ -1,13 +1,14 @@
-import { CTX_MENTION_PREFIX, type CtxChatBot } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, kindTitle, type CtxChatBot } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { kitToast } from "../kit/feedback";
 import { KitAvatar, KitRow, KitRowGroup, KitConfirm } from "../kit";
 import type { ComponentType, ReactNode } from "react";
 import { useUser } from "../../app/hooks";
-import { ctx, useChatBots } from "../../core/ctx";
+import { ctx, useChatBots, useFeatured } from "../../core/ctx";
 import { useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
-import { BOTS_EMPTY, BOTS_TITLE, botLabel } from "./agent-kinds";
+import { BOTS_EMPTY, BOTS_TITLE } from "./agent-kinds";
+import { shownBrand } from "./connect/connect-model";
 
 // 页头资料键的名字 (#412): 右栏标题与它同名
 export const PROFILE_GROUP = "群信息";
@@ -43,9 +44,10 @@ function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
   );
 }
 
-/** 读这个群的外接 Agent (#266, #399, #534): 本地 Agent 与用户触发的云 Agent 按种类标; 我接入的可以就地结束。 */
+/** 读这个群的外接 Agent (#266, #399, #534, #586): 按种类与模式标, 头像按点的产品画品牌, 同产品多个靠名字分; 我接入的可以就地结束。 */
 export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean; Frame: ComponentType<{ title: string; children: ReactNode }> }) {
   const bots = useChatBots(channel);
+  const featured = useFeatured(channel);
   const me = useUser();
   if (off)
     return (
@@ -67,8 +69,8 @@ export function CtxBots({ channel, off, Frame }: { channel: string; off: boolean
             key={b.id}
             size="sm"
             title={b.name}
-            media={<KitAvatar face={{ kind: "agent", brand: b.name }} name={b.name} size="sm" />}
-            sub={`${botLabel(b)} · ${b.issuer.name} 接入`}
+            media={<KitAvatar face={{ kind: "agent", brand: b.product ? (shownBrand(b.kind, b.product, featured) ?? false) : b.name }} name={b.name} size="sm" />}
+            sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入`}
             badges={[{ text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined }]}
             reveal="hover"
             actions={b.issuer.id === me?.id && <EndBot channel={channel} bot={b} />}

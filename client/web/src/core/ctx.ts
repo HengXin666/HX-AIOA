@@ -1,10 +1,12 @@
 import {
   CTX_MENTION_PREFIX,
+  FEATURED_PRODUCTS,
   PATH_CHAT_CTX,
   PATH_CTX_FILTER,
   PATH_CTX_FILTERS,
   PATH_CTX_GRANT,
   PATH_CTX_GRANTS,
+  type AgentFeatured,
   type CtxChatBot,
   type CtxChatBots,
   type CtxFilter,
@@ -31,6 +33,8 @@ class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
   private bots = new Map<string, CtxChatBot[]>();
+  // 实例设置 connectFeatured (#589), 随本群在读下发; 还没读到时用协议默认
+  private shown: AgentFeatured = FEATURED_PRODUCTS;
   private loading = new Set<string>();
   private started = false;
 
@@ -88,6 +92,10 @@ class CtxStore {
     return have;
   }
 
+  featured(): AgentFeatured {
+    return this.shown;
+  }
+
   /** 假数据与测试直接塞一份。 */
   seedBots(channel: string, bots: CtxChatBot[]): void {
     this.bots.set(channel, bots);
@@ -106,6 +114,7 @@ class CtxStore {
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
       this.bots.set(channel, r?.bots ?? []);
+      if (r?.featured) this.shown = r.featured;
     } catch {
       this.bots.set(channel, []);
     } finally {
@@ -160,6 +169,13 @@ export function useCtxFilters(): CtxFilter[] | null {
     if (filters === null) void ctx.loadFilters().catch(() => undefined);
   }, [filters]);
   return filters;
+}
+
+/** 接入弹窗与 Agent 头像单独展示的产品 (实例设置, 随本群在读一起读)。 */
+export function useFeatured(channel: string): AgentFeatured {
+  useCtxSnap();
+  ctx.chatBots(channel);
+  return ctx.featured();
 }
 
 /** 本群在读的外接机器人 (在读提示列全部, @ 选择器只列 canMention)。 */

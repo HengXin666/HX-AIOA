@@ -24,7 +24,8 @@ import {
 } from "./constants";
 import type { TaskSnapshot } from "./task";
 
-export type SourceRef = { id: string; name: string; icon?: string; type?: string };
+// kind: 外接令牌发的消息由服务端盖上 Agent 种类 (#586), 读法见 agent-kinds 的 sourceAgentKind
+export type SourceRef = { id: string; name: string; icon?: string; type?: string; kind?: string };
 
 export type Threshold = { warn?: number; crit?: number };
 export type MetricData = {

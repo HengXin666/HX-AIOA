@@ -275,11 +275,11 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         r.body?.optString("prompt")?.let { Result.success(it) } ?: Result.failure(Exception(r.error))
     }
 
-    /** 改名后服务端清掉发送者别名 (#139), 本机同步清掉, 页面上马上看到新名字。 */
-    suspend fun editAgent(channel: String, keyId: String, name: String, reads: List<String>): String? = withContext(Dispatchers.IO) {
+    /** name 只在改名时给, 只改群时不带 (#586); 改名后服务端清掉发送者别名 (#139), 本机同步清掉, 页面上马上看到新名字。 */
+    suspend fun editAgent(channel: String, keyId: String, name: String?, reads: List<String>): String? = withContext(Dispatchers.IO) {
         Api.call(context, PATCH, listOf(CHATS, channel, AGENTS, keyId), agentBody(name, reads)).error
     }.also { err ->
-        if (err == null) metas[channel]?.agents?.firstOrNull { it.keyId == keyId }?.sourceId?.let { sid -> Senders.setLocal(sid) { it.copy(name = name.trim(), alias = null) } }
+        if (err == null && name != null) metas[channel]?.agents?.firstOrNull { it.keyId == keyId }?.sourceId?.let { sid -> Senders.setLocal(sid) { it.copy(name = name.trim(), alias = null) } }
         refreshChats()
     }
 

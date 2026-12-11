@@ -18,11 +18,14 @@ class CtxKindJsonTest {
     }
 
     @Test
-    fun 在读的机器人按种类解码_没写按本地() {
+    fun 在读的机器人按种类解码_按产品推导_认不出是null() {
         val body = JSONObject(
             """{"bots":[{"id":"ctx:1","name":"小明的 Hark","kind":"cloud-user","issuer":{"id":"u1","name":"小明"},"canMention":true},""" +
-                """{"id":"ctx:2","name":"小红的 Codex","issuer":{"id":"u2","name":"小红"},"canMention":false}]}""",
+                """{"id":"ctx:2","name":"小红的 Codex","product":"codex","issuer":{"id":"u2","name":"小红"},"canMention":false},""" +
+                """{"id":"ctx:3","name":"老周的助手","issuer":{"id":"u3","name":"老周"},"canMention":true}]}""",
         )
-        assertEquals(listOf(AgentKind.CLOUD_USER, AgentKind.LOCAL), CtxJson.bots(body).map { it.kind })
+        val bots = CtxJson.bots(body)
+        assertEquals(listOf(AgentKind.CLOUD_USER, AgentKind.LOCAL, null), bots.map { it.kind })
+        assertEquals("Agent", AgentKinds.botTag(bots[2].kind, null), "没种类也没产品显示 Agent, 不冒充本地 (#586)")
     }
 }

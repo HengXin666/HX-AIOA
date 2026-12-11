@@ -162,7 +162,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                     if (!dm) GiToggle("显示${Constants.CLOUD_AGENT} 正在监听", meta?.hideListening != true, true) { dir.setHideListening(group, !it) }
                 }
                 // 外接令牌 (#266): 只有群主能关, 关了所有外接令牌都读不到也发不进本群
-                if (owner && !memo) GiToggle("允许${com.hengxin.aioa.ui.ctx.CTX_TAG} 读取", meta?.ctx != false, true, "关掉后成员的${com.hengxin.aioa.ui.ctx.CTX_TAG} 看不到也发不了这个群") { dir.setCtx(group, it) }
+                if (owner && !memo) GiToggle(com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE, meta?.ctx != false, true, com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE_SUB) { dir.setCtx(group, it) }
             }
             val leave = meta?.shared == true && meta.role != ROLE_OWNER
             if (owner || leave) GiSection("") {

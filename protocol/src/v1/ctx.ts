@@ -1,5 +1,5 @@
 import { API_V1 } from "./constants";
-import type { TokenAgentKind } from "./agent-kinds";
+import type { AgentFeatured, TokenAgentKind } from "./agent-kinds";
 import type { PromptId } from "./prompts";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
@@ -249,13 +249,13 @@ export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
   codebuddy: "CodeBuddy Code",
   qoder: "Qoder CLI",
   trae: "TRAE Agent",
-  other: "其他 Agent",
+  other: "其他本地 Agent",
 };
 // 有专用写法的产品各用一份提示词, 其余走通用的 ctx-grant (正文里带上产品名)
 const CTX_GENERIC_PROMPT: PromptId = "ctx-grant";
 const CTX_OWN_PROMPT = { claude: "ctx-connect-claude", codex: "ctx-connect-codex", dsh: "ctx-connect-dsh", omp: "ctx-connect-omp" } as const satisfies Partial<Record<CtxProduct, PromptId>>;
 export const CTX_PRODUCT_PROMPT = Object.fromEntries(CTX_PRODUCTS.map((p) => [p, (CTX_OWN_PROMPT as Partial<Record<CtxProduct, PromptId>>)[p] ?? CTX_GENERIC_PROMPT])) as Record<CtxProduct, PromptId>;
-/** 通用指引里写的产品名; 兜底的 "其他 Agent" 不写。 */
+/** 通用指引里写的产品名; 兜底的 "其他本地 Agent" 不写。 */
 export const ctxProductName = (p: CtxProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CTX_PRODUCT_TITLE[p]);
 // 云 Agent 是哪个产品 (#571): 主人在接入窗口里点选, 网页指引写上产品名; 有云端电脑, 能照网页指引装命令行的云端助理都单列, other 只兜底
 export const CLOUD_PRODUCTS = ["hark", "manus", "chatgpt", "claude", "gemini", "devin", "genspark", "coze", "openclaw", "kimi", "minimax", "grok", "muse", "perplexity", "hermes", "other"] as const;
@@ -287,5 +287,7 @@ export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string };
 export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
-export type CtxChatBot = { id: string; name: string; kind: TokenAgentKind; issuer: { id: string; name: string }; canMention: boolean };
-export type CtxChatBots = { bots: CtxChatBot[] };
+// product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean };
+// featured: 接入弹窗与头像单独展示的产品 (实例设置 connectFeatured, 没设是默认), 成员读不了 /settings, 随这里下发 (#589)
+export type CtxChatBots = { bots: CtxChatBot[]; featured: AgentFeatured };

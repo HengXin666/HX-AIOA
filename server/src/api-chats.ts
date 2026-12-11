@@ -1,10 +1,14 @@
 import {
+  AGENT_NAME_EMPTY,
+  AGENT_NAME_TAKEN,
+  agentBaseName,
+  agentNameError,
+  agentNameKey,
   defaultAgentName,
   MAX_AGENT_READS,
   MAX_AVATAR_BYTES,
   MAX_CHAT_AGENTS,
   MAX_ID_LENGTH,
-  MAX_TITLE_LENGTH,
   PATH_AVATAR,
   PATH_AVATARS,
   PATH_CHAT_AGENT,
@@ -43,11 +47,12 @@ import { dropAgentAlias } from "./agent-name";
 import type { SetupPlugin } from "./agent-prompt";
 import { setupFor } from "./agent-prompt";
 import { guideFor, withGuidePending } from "./agent-sync";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
+import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT, PATCH, POST, PUT } from "./constants";
 import { type Core, OWNER, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { authorOf, closedRoom, ownerSees, roleIn, seenRoom } from "./room-access";
 import { notePoll } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
+import { roomNames } from "./ctx/mention";
 import { syncChat, syncFavorites } from "./chat-sync";
 import { groupOf } from "./store";
 
@@ -131,7 +136,11 @@ const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product"] as const;
 function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | string {
   if (!isObj(raw)) return "需要 JSON 对象";
   const out: Partial<AgentInput> = {};
-  if (typeof raw.name === "string" && raw.name.trim()) out.name = raw.name.trim().slice(0, MAX_TITLE_LENGTH);
+  // 长度与重名在新建 / 真改名时才判, 旧客户端保存时带着原名 (#586)
+  if (raw.name !== undefined) {
+    if (typeof raw.name !== "string" || !raw.name.trim()) return AGENT_NAME_EMPTY;
+    out.name = raw.name.trim();
+  }
   if (raw.reads !== undefined) {
     if (!Array.isArray(raw.reads) || raw.reads.length > MAX_AGENT_READS || !raw.reads.every((x) => typeof x === "string" && x)) return "reads 必须是群名数组";
     out.reads = [...new Set(raw.reads as string[])];
@@ -206,8 +215,11 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const p = parseAgent(await readJson(c.req), false);
   if (typeof p === "string") return fail(400, p);
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
-  // 接入弹窗不问名字 (#534): 没给就用种类名, 本群重名加序号
-  const name = p.name ?? defaultAgentName("cloud-poll", (c.core.chats.chat(channel)?.agents ?? []).map((a) => a.name));
+  // 接入弹窗预填名称 (#586); 与群里所有 Agent (含别人接入的令牌) 重名回 AGENT_NAME_TAKEN, 没给就用产品名并避开重名
+  const room = roomNames(c.core, channel);
+  const bad = p.name === undefined ? "" : agentNameError(p.name, room);
+  if (bad) return bad === AGENT_NAME_TAKEN ? fail(409, bad, CODE_CONFLICT) : fail(400, bad);
+  const name = p.name ?? defaultAgentName(agentBaseName("cloud-poll", p.product), room);
   const { agent, key } = await createAgent(c.core, channel, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
   return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
 }
@@ -241,6 +253,9 @@ async function patchAgent(c: ReqCtx): Promise<Response> {
   if (typeof p === "string") return fail(400, p);
   const ignored = isObj(raw) ? CREATE_ONLY_FIELDS.filter((k) => k in raw) : [];
   if (ignored.length) console.warn(`PATCH Agent 忽略只在新建时生效的字段: ${ignored.join(", ")}`);
+  // 名字真变了才按新规则判长度与同群重名 (#586); 原名不变放过, 旧数据里同名或超长的只改群也能存
+  const bad = p.name !== undefined && agentNameKey(p.name) !== agentNameKey(old.name) ? agentNameError(p.name, roomNames(c.core, channel, Date.now(), old.keyId)) : "";
+  if (bad) return bad === AGENT_NAME_TAKEN ? fail(409, bad, CODE_CONFLICT) : fail(400, bad);
   const base = baseOf(c.url);
   const { job: _j, mode: _m, product: _p, ...picked } = p;
   // 大更新自动执行开关作为数据随 X-Aioa-Want 下发, 拨动不改接入版本, 不用重发接入语 (#166)

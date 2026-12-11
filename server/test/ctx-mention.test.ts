@@ -43,7 +43,7 @@ function setup() {
     return { status: res.status, body: (text && (res.headers.get("Content-Type") ?? "").includes("json") ? JSON.parse(text) : null) as Record<string, any> };
   };
   const grant = async (scope: CtxScope = { kind: "project", id: "j:a" }, mention?: CtxMention) => {
-    const r = await ctx.store.issue(ISSUER, { name: BOT, scope, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, ...(mention ? { mention } : {}) });
+    const r = await ctx.store.issue(ISSUER, { kind: "local", name: BOT, scope, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, ...(mention ? { mention } : {}) });
     // 每次从 cursor 开始看有没有触发
     const fired = async (cursor: number) => (await ctxReq(r.token, "GET", `/listen?cursor=${cursor}&wait=0&format=json`)).body?.trigger !== undefined;
     return { ...r, fired, send: (b: unknown) => ctxReq(r.token, "POST", "/send", b) };
@@ -90,7 +90,7 @@ test("谁能 @: 默认只有颁发者, all 放行看得到本群的人与 Agent,
 
 test("颁发与修改 mention: 格式与账号校验, 只有颁发者能改, 改完立刻生效", async () => {
   const t = setup();
-  const issue = (mention: unknown) => t.api(memberWho(ISSUER), "POST", "/api/v1/ctx-grants", { name: "A", scope: { kind: "project", id: "j:a" }, perms: ["listen"], mention });
+  const issue = (mention: unknown) => t.api(memberWho(ISSUER), "POST", "/api/v1/ctx-grants", { kind: "local", name: "A", scope: { kind: "project", id: "j:a" }, perms: ["listen"], mention });
   assert.equal((await issue({ mode: "everyone" })).status, 400);
   assert.equal((await issue({ mode: "list", users: [] })).status, 400);
   assert.equal((await issue({ mode: "list", users: ["u_nobody"] })).status, 400);
@@ -111,7 +111,7 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   await t.grant({ kind: "room", channel: G3 });
   const mine = await t.bots(memberWho(ISSUER));
   assert.equal(mine.status, 200);
-  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: `${ISSUER}的${BOT}`, kind: "local", issuer: { id: ISSUER, name: ISSUER }, canMention: true }]);
+  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: `${ISSUER}的${BOT}`, label: BOT, kind: "local", issuer: { id: ISSUER, name: ISSUER }, canMention: true }]);
   const peer = await t.bots(memberWho(PEER));
   assert.equal(peer.bots.length, 1);
   assert.equal(peer.bots[0]!.canMention, false);

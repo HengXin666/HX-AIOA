@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.AgentKind
+import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.notifyLabel
@@ -26,6 +28,13 @@ private val ROW_INSET = 68.dp
 /** 成员头像: 同 App 的 ChatAvatar, 没图时 kit 的中性人形。 */
 @Composable
 internal fun PersonLead(name: String) = KitAvatar(name, META_LEAD, Face.Person(null))
+
+private data class Reader(val name: String, val kind: AgentKind?, val issuer: String, val brand: AgentBrand)
+private val READERS = listOf(
+    Reader("恒心的 Hark", AgentKind.CLOUD_USER, "恒心", AgentBrand.HARK),
+    Reader("小红的 Hark 2", AgentKind.CLOUD_USER, "小红", AgentBrand.HARK),
+    Reader("小明的 Claude Code", AgentKind.LOCAL, "小明", AgentBrand.CLAUDE),
+)
 
 /** 小标题 + KitRowGroup (App 里的 GiSection / 搜索结果分组)。 */
 @Composable
@@ -205,9 +214,11 @@ fun GroupSettingsShot(owner: Boolean = true) {
                     }
                 }
             }
-            // 同 App ui/ctx/CtxGroup.kt (#474 #534): 我的本地 Agent 只是说明, 下面列本群在读的
-            ShotSection("本地 Agent", 1) {
-                KitRow("我的本地 Agent", "在群成员的 + 里接入 Agent, 让 Codex, Claude Code 读这个群", subLines = 2, lead = { GlassGlyph("key-round") })
+            // 同 App ui/ctx/CtxGroup.kt (#534 #586): 读这个群的 Agent, 同产品两个靠名字 + 品牌头像 + 种类次行区分, 认不出种类写 Agent
+            ShotSection(AgentKinds.BOTS_TITLE, READERS.size) {
+                READERS.forEach { (name, kind, issuer, brand) ->
+                    KitRow(name, "${kind?.title ?: AgentKinds.UNKNOWN} · $issuer 接入", status = "可 @", lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) })
+                }
             }
             ShotSection("资料") {
                 KitRow("群名称", status = "HX-AIOA 开发", end = if (owner) ({ MetaChevron() }) else null)
@@ -224,7 +235,7 @@ fun GroupSettingsShot(owner: Boolean = true) {
                 KitRow("展示方式", status = "聊天", end = { MetaChevron() })
                 KitRow("显示 \"正在输入\"", end = { FlatSwitch(true) })
                 KitRow("显示云 Agent 正在监听", end = { FlatSwitch(true) })
-                KitRow("允许本地 Agent 读取", "关掉后成员的本地 Agent 看不到也发不了这个群", subLines = 2, end = { FlatSwitch(true) })
+                KitRow(AgentKinds.CTX_TOGGLE, AgentKinds.CTX_TOGGLE_SUB, subLines = 2, end = { FlatSwitch(true) })
             }
             ShotSection("") {
                 if (owner) {

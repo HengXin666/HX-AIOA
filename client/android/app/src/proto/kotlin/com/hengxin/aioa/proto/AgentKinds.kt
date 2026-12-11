@@ -1,7 +1,7 @@
 package com.hengxin.aioa.proto
 
-/** 群里 @ 候选的种类; 分组顺序即声明顺序。 */
-enum class MentionKind { All, Cloud, Local, Member }
+/** 群里 @ 候选的种类; 分组顺序即声明顺序。Agent: 认不出种类的外接机器人, 单独一组, 不冒充本地 (#586)。 */
+enum class MentionKind { All, Cloud, Local, Agent, Member }
 
 // 三种 Agent (#534), 照 protocol/src/v1/agent-kinds.ts 的 AGENT_KINDS 一张表移植; 改说法或加种类只动这里, 单测逐字核对协议
 enum class AgentFamily(val wire: String, val label: String, val line: String) {
@@ -70,7 +70,7 @@ enum class CtxProduct(override val wire: String, override val title: String) : A
     CODEBUDDY("codebuddy", "CodeBuddy Code"),
     QODER("qoder", "Qoder CLI"),
     TRAE("trae", "TRAE Agent"),
-    OTHER("other", "其他 Agent");
+    OTHER("other", "其他本地 Agent");
 
     companion object {
         val DEFAULT = OTHER
@@ -97,8 +97,23 @@ enum class CloudProduct(override val wire: String, override val title: String) :
     OTHER("other", "其他云 Agent"),
 }
 
-/** 这一类 Agent 可点的产品 (协议 FAMILY_PRODUCTS)。 */
+/** 这一类 Agent 的全部产品 (协议 FAMILY_PRODUCTS): 分类推导与旧记录靠它, 不删 id。 */
 val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOCAL) CtxProduct.entries else CloudProduct.entries
+
+/**
+ * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发 (没设时是协议 FEATURED_PRODUCTS), App 不另存一份。
+ * 两边是产品 id; 认不出的 id 与 other 跳过。
+ */
+data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
+    fun of(f: AgentFamily): List<AgentProduct> =
+        (if (f == AgentFamily.LOCAL) local else cloud).distinct().mapNotNull { w -> f.products.dropLast(1).firstOrNull { it.wire == w } }
+}
+
+/** 弹窗里这一边的 tag (同协议 pickProducts): 单独展示的产品, 最后是兜底的 其他。 */
+fun AgentFamily.picks(featured: AgentFeatured): List<AgentProduct> = featured.of(this) + products.last()
+
+/** 显示用的产品 (同协议 shownProduct): 单独展示的原样, 其余 (含旧记录) 显示为 其他; 认不出种类的不画品牌。 */
+fun AgentFamily.shown(wire: String?, featured: AgentFeatured): AgentProduct = featured.of(this).firstOrNull { it.wire == wire } ?: products.last()
 
 /**
  * 两种叫法 (#399 #534, 与 Web ui/chat/agent-kinds.ts 同词): 本地 Agent 是成员电脑上的 Codex, Claude Code 等; 云 Agent 是云端的个人助理,
@@ -114,25 +129,63 @@ object AgentKinds {
     // 群资料里读这个群的外接 Agent (本地 Agent 与用户触发的云 Agent) 一段, 同 Web BOTS_TITLE / BOTS_EMPTY
     const val BOTS_TITLE = "读这个群的 Agent"
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
+    // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
+    const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
+    const val CTX_TOGGLE_SUB = "关掉后$LOCAL 与用户触发的$CLOUD 都看不到也发不了这个群; 定时巡群不受影响"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {
         MentionKind.All -> ""
         MentionKind.Cloud -> CLOUD
         MentionKind.Local -> LOCAL
+        MentionKind.Agent -> UNKNOWN
         MentionKind.Member -> MEMBERS
+    }
+
+    /** 外接机器人在 @ 选择里的组: 按种类分云 Agent / 本地 Agent, 认不出的进 Agent 组。 */
+    fun mentionKind(kind: AgentKind?): MentionKind = when (kind?.family) {
+        AgentFamily.CLOUD -> MentionKind.Cloud
+        AgentFamily.LOCAL -> MentionKind.Local
+        null -> MentionKind.Agent
     }
 
     /** 本地 Agent 那一行的备注: 组头已写种类, 只写谁颁发。 */
     fun issuedBy(issuer: String): String = "$issuer 颁发"
 
-    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明的" / "云 Agent · 小明的" (用户触发); 认不出颁发人时只写种类。 */
+    // 认不出种类时 (旧消息, 令牌已结束) 只写 Agent, 不冒充本地 (#586, 同协议 AGENT_UNKNOWN_LABEL)
+    const val UNKNOWN = "Agent"
+    const val SOURCE_AGENT = "agent"
+    const val SOURCE_CTX = "ctx"
+
+    /** 身份标上的种类 (同协议 agentFamilyLabel): 本地 Agent / 云 Agent; 认不出写 Agent。 */
+    fun familyLabel(kind: AgentKind?): String = kind?.family?.label ?: UNKNOWN
+
+    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明的" / "云 Agent · 小明的" (用户触发); 认不出颁发人时只写种类, 认不出种类写 Agent。 */
     fun botTag(kind: AgentKind?, owner: String?): String {
-        val label = (kind ?: AgentKind.LOCAL).family.label
+        val label = familyLabel(kind)
         return owner?.let { "$label · ${it}的" } ?: label
     }
 
     /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
-    fun readersLine(bots: List<Triple<String, AgentKind, String>>): String? =
-        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${kind.family.label}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
+    fun readersLine(bots: List<Triple<String, AgentKind?, String>>): String? =
+        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${familyLabel(kind)}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
+
+    /** 外接令牌的种类 (同协议 tokenKindOf): 产品只在一张清单里时由产品定, 否则用存的种类; 认不出是 null。 */
+    fun tokenKindOf(kind: String?, product: String?): AgentKind? {
+        val local = CtxProduct.entries.any { it.wire == product }
+        val cloud = CloudProduct.entries.any { it.wire == product }
+        val stored = AgentKind.of(kind)?.takeIf { it.token }
+        return when {
+            local && !cloud -> AgentKind.LOCAL
+            cloud && !local -> stored?.takeIf { it.family == AgentFamily.CLOUD } ?: AgentKind.CLOUD_USER
+            else -> stored
+        }
+    }
+
+    /** 消息来源是哪种 Agent (同协议 sourceAgentKind): 群密钥来源是定时巡群, 外接令牌看服务端盖的种类。 */
+    fun sourceKind(type: String?, kind: String?): AgentKind? = when (type) {
+        SOURCE_AGENT -> AgentKind.CLOUD_POLL
+        SOURCE_CTX -> AgentKind.of(kind)?.takeIf { it.token }
+        else -> null
+    }
 }

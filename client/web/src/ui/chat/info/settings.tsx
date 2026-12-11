@@ -1,4 +1,4 @@
-import { DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
+import { CTX_TOGGLE, CTX_TOGGLE_SUB, DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
@@ -13,7 +13,6 @@ import { chats, titleOf } from "../../../core/chats";
 import { projectKeyOf, useProjects } from "../../../core/projects";
 import { UNSORTED_PROJECT } from "../../../core/projects-const";
 import { KitBlock, KitRow, KitRowGroup, KitConfirm, KitInlineEdit } from "../../kit";
-import { LOCAL_AGENT } from "../agent-kinds";
 import { canEditProfile, settingItems, settingsTitle, type DangerItem, type InfoWho, type SettingItem } from "./model";
 
 // 群信息页的子页 (#412): 群资料, 群管理, 邀请成员, 以及页底的危险操作; 权限只看 model.ts 的可见性函数
@@ -69,7 +68,7 @@ export function SettingsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
     listening: <ToggleRow key="listening" title={`显示 "正在监听"`} sub="页头显示哪些 Agent 在听本群" on={!meta.hideListening} set={(v) => patch(ch, { hideListening: !v })} />,
     typing: <ToggleRow key="typing" title={`显示 "正在输入"`} sub="输入框上方显示谁在输入" on={!meta.hideTyping} set={(v) => patch(ch, { hideTyping: !v })} />,
     feed: <ToggleRow key="feed" title="信息流展示" sub="按卡片流展示推送, 不按聊天气泡" on={meta.view === "feed"} set={(v) => patch(ch, { view: v ? "feed" : "chat" })} />,
-    ctx: <ToggleRow key="ctx" title={`允许${LOCAL_AGENT} 读取`} sub={`关掉后${LOCAL_AGENT}与临时叫来的云 Agent 都看不到也发不了这个群`} on={meta.ctx !== false} set={(v) => patch(ch, { ctx: v })} />,
+    ctx: <ToggleRow key="ctx" title={CTX_TOGGLE} sub={CTX_TOGGLE_SUB} on={meta.ctx !== false} set={(v) => patch(ch, { ctx: v })} />,
   };
   return (
     <KitBlock title={settingsTitle(who)} icon={<ShieldCheck />} hint={who.dm ? undefined : "群主与管理员可改, 对所有成员生效"}>

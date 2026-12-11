@@ -1,0 +1,145 @@
+package com.hengxin.aioa.proto
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** 接入弹窗的名称与高级设置 (#586), 与 Web connect.check.ts 同输入同结果; 表与协议 agent-connect.ts 逐字核对。 */
+class AgentConnectTest {
+    private fun protocol(file: String): String {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "protocol/src/index.ts").exists() }
+        return File(root, "protocol/src/v1/$file").readText()
+    }
+
+    @Test
+    fun 默认名是产品名_避开重名() {
+        assertEquals("Hark", AgentConnect.baseName(AgentKind.CLOUD_USER, CloudProduct.HARK))
+        assertEquals("Codex", AgentConnect.baseName(AgentKind.LOCAL, CtxProduct.CODEX))
+        assertEquals("本地 Agent", AgentConnect.baseName(AgentKind.LOCAL, CtxProduct.OTHER))
+        assertEquals("Hark", AgentConnect.defaultName("Hark", emptyList()))
+        assertEquals("Hark 3", AgentConnect.defaultName("Hark", listOf("Hark", "Hark 2")))
+        assertEquals("Hark 2", AgentConnect.defaultName("Hark", listOf(" Hark ")))
+        assertEquals(listOf("Hark", "巡群"), AgentConnect.roomNames(listOf("Hark"), listOf("巡群")), "只看本群, 我在别的群的令牌不算")
+    }
+
+    @Test
+    fun 名称非空且不超过上限() {
+        assertEquals("", AgentConnect.nameError("Hark"))
+        assertEquals(AgentConnect.NAME_EMPTY, AgentConnect.nameError("  "))
+        assertEquals(AgentConnect.NAME_LONG, AgentConnect.nameError("字".repeat(AgentConnect.NAME_MAX + 1)))
+        assertEquals("", AgentConnect.nameError("字".repeat(AgentConnect.NAME_MAX)))
+    }
+
+    @Test
+    fun 群里重名_去首尾空白不分大小写() {
+        val room = AgentConnect.roomNames(listOf("Hark"), listOf("早报"))
+        assertEquals(AgentConnect.NAME_TAKEN, AgentConnect.nameError(" hark ", room))
+        assertEquals(AgentConnect.NAME_TAKEN, AgentConnect.nameError("早报", room))
+        assertEquals("", AgentConnect.nameError("Hark 2", room))
+        assertEquals("HARK 2", AgentConnect.defaultName("HARK", room))
+    }
+
+    @Test
+    fun 高级设置的默认值_摘要与请求() {
+        assertEquals(listOf("perms", "mention", "ttl"), AgentConnect.options(AgentKind.LOCAL).map { it.id })
+        assertEquals(listOf("mode"), AgentConnect.options(AgentKind.CLOUD_POLL).map { it.id })
+        assertEquals(listOf("read", "listen", "send"), AgentConnect.values(AgentKind.CLOUD_USER, mapOf("perms" to emptyList())).getValue("perms"))
+        assertEquals(listOf("self"), AgentConnect.values(AgentKind.LOCAL, mapOf("mention" to listOf("x"))).getValue("mention"))
+        assertEquals("权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我 · 有效期 默认", AgentConnect.summary(AgentKind.LOCAL))
+        assertEquals(AgentConnect.TokenAsk("Codex", listOf("read", "listen", "send"), "self", null), AgentConnect.tokenAsk(AgentKind.LOCAL, " Codex "))
+        val ask = AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark 2", mapOf("perms" to listOf("send", "read"), "mention" to listOf("all"), "ttl" to listOf("7")))
+        assertEquals(AgentConnect.TokenAsk("Hark 2", listOf("read", "send"), "all", 7), ask)
+        assertEquals(AgentConnect.PollAsk("早报", "push", "整理帖子"), AgentConnect.pollAsk("早报", " 整理帖子 ", mapOf("mode" to listOf("push"))))
+    }
+
+    @Test
+    fun 种类从数据推导_不兜底本地() {
+        assertEquals(AgentKind.CLOUD_USER, AgentKinds.tokenKindOf("local", "hark"))
+        assertEquals(AgentKind.LOCAL, AgentKinds.tokenKindOf(null, "codex"))
+        assertEquals(AgentKind.LOCAL, AgentKinds.tokenKindOf("local", "other"))
+        assertNull(AgentKinds.tokenKindOf(null, null))
+        assertEquals(AgentKind.CLOUD_POLL, AgentKinds.sourceKind("agent", null))
+        assertEquals(AgentKind.CLOUD_USER, AgentKinds.sourceKind("ctx", "cloud-user"))
+        assertNull(AgentKinds.sourceKind("ctx", null))
+        assertEquals("Agent", AgentKinds.botTag(null, null))
+        assertEquals("云 Agent · 小明的", AgentKinds.botTag(AgentKinds.sourceKind("ctx", "cloud-user"), "小明"))
+    }
+
+    @Test
+    fun 表与协议同词() {
+        val ts = protocol("agent-connect.ts")
+        assertTrue("AGENT_NAME_MAX = ${AgentConnect.NAME_MAX};" in ts)
+        assertTrue("AGENT_NAME_EMPTY = \"${AgentConnect.NAME_EMPTY}\"" in ts)
+        assertTrue("AGENT_NAME_TAKEN = \"${AgentConnect.NAME_TAKEN}\"" in ts)
+        assertTrue("agentNameKey = (name: string): string => name.trim().toLowerCase()" in ts, "重名规则与协议不一致")
+        assertTrue("CONNECT_ADVANCED = \"${AgentConnect.ADVANCED}\"" in ts)
+        assertTrue("TTL_FOLLOW = \"${AgentConnect.TTL_FOLLOW}\"" in ts)
+        fun rec(m: Map<String, String>) = m.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" }
+        assertTrue("CTX_PERM_LABEL: Record<CtxPerm, string> = { ${rec(AgentConnect.PERM_LABEL)} }" in ts, "CTX_PERM_LABEL 与协议不一致")
+        assertTrue("CTX_MENTION_LABEL: Record<CtxMentionMode, string> = { ${rec(AgentConnect.MENTION_LABEL)} }" in ts, "CTX_MENTION_LABEL 与协议不一致")
+        assertTrue("AGENT_MODE_LABEL: Record<AgentMode, string> = { ${rec(AgentConnect.MODE_LABEL)} }" in ts, "AGENT_MODE_LABEL 与协议不一致")
+        AgentKind.entries.flatMap { AgentConnect.options(it) }.distinctBy { it.id }.forEach { o -> assertTrue("id: \"${o.id}\", label: \"${o.label}\", multi: ${o.multi}" in ts, "选项 ${o.id} 与协议不一致") }
+        assertTrue("TTL_DAYS = [1, 7, 30, 90, CTX_TTL_MAX_DAYS]" in ts && AgentConnect.options(AgentKind.LOCAL)[2].choices.last().first == "365")
+        assertTrue("AGENT_UNKNOWN_LABEL = \"${AgentKinds.UNKNOWN}\"" in protocol("agent-kinds.ts"))
+        assertTrue("AGENT_SOURCE_TYPE = \"${AgentKinds.SOURCE_AGENT}\"" in protocol("agent-kinds.ts"))
+        assertTrue("CTX_SOURCE_TYPE = \"${AgentKinds.SOURCE_CTX}\"" in protocol("ctx.ts"))
+    }
+
+    @Test
+    fun 单独展示的产品照服务端下发_协议默认都认得_其余归其他_分类不变() {
+        // App 不存清单 (#589): 服务端没设 connectFeatured 时下发协议 FEATURED_PRODUCTS, 这里核对默认里的每个 id App 都认得
+        val def = protocolFeatured()
+        assertEquals(def.cloud.size, def.of(AgentFamily.CLOUD).size, "协议默认的云产品 App 有不认得的")
+        assertEquals(def.local.size, def.of(AgentFamily.LOCAL).size, "协议默认的本地产品 App 有不认得的")
+        assertEquals(listOf("Hark", "Grok Bot", "Meta Muse", "其他云 Agent"), AgentFamily.CLOUD.picks(def).map { it.title })
+        assertEquals(CtxProduct.OTHER, AgentFamily.LOCAL.picks(def).last())
+        assertEquals(CloudProduct.OTHER, AgentFamily.CLOUD.shown("manus", def))
+        assertEquals(CloudProduct.HARK, AgentFamily.CLOUD.shown("hark", def))
+        assertEquals(CtxProduct.OTHER, AgentFamily.LOCAL.shown(null, def))
+        // 实例换了清单: tag 与头像照它, 认不得的 id 与 other 跳过
+        val mine = AgentFeatured(listOf("gemini", "nope", "other"), listOf("manus", "hark", "manus"))
+        assertEquals(listOf(CloudProduct.MANUS, CloudProduct.HARK, CloudProduct.OTHER), AgentFamily.CLOUD.picks(mine))
+        assertEquals(listOf(CtxProduct.GEMINI, CtxProduct.OTHER), AgentFamily.LOCAL.picks(mine))
+        assertEquals(CloudProduct.MANUS, AgentFamily.CLOUD.shown("manus", mine))
+        assertEquals(CloudProduct.OTHER, AgentFamily.CLOUD.shown("grok", mine))
+        assertEquals(AgentKind.CLOUD_USER, AgentKinds.tokenKindOf(null, "manus"), "没单独展示的产品仍按清单分云与本地")
+        assertEquals(AgentKind.LOCAL, AgentKinds.tokenKindOf(null, "kiro"))
+    }
+
+    @Test
+    fun 选项的取值_默认与各种类可用项照协议() {
+        val ts = protocol("agent-connect.ts")
+        val named = mapOf("mention" to "MENTION_OPTION", "ttl" to "TTL_OPTION", "mode" to "MODE_OPTION")
+        AgentKind.entries.forEach { k ->
+            val key = if ('-' in k.wire) "\"${k.wire}\"" else k.wire
+            val row = AgentConnect.options(k).joinToString(", ") { named[it.id] ?: "permsOption(\"${k.wire}\")" }
+            assertTrue("  $key: [$row]," in ts, "CONNECT_OPTIONS.${k.wire} 与协议不一致")
+            AgentConnect.options(k).firstOrNull { it.id == "perms" }?.let { p ->
+                assertEquals(k.perms, p.choices.map { it.first })
+                assertEquals(k.perms, p.initial)
+            }
+        }
+        assertTrue("choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: [...AGENT_KINDS[k].perms]" in ts, "权限选项与协议不一致")
+        fun quoted(l: List<String>) = l.joinToString(", ") { "\"$it\"" }
+        val opt = AgentKind.entries.flatMap { AgentConnect.options(it) }.associateBy { it.id }
+        val mention = opt.getValue("mention")
+        assertTrue("choices: ([${quoted(mention.choices.map { it.first })}] as const).map((m) => ({ value: m, label: CTX_MENTION_LABEL[m] })), initial: [${quoted(mention.initial)}]" in ts, "谁能 @ 与协议不一致")
+        val mode = opt.getValue("mode")
+        assertTrue("choices: ([${quoted(mode.choices.map { it.first })}] as const).map((m) => ({ value: m, label: AGENT_MODE_LABEL[m] })), initial: [${quoted(mode.initial)}]" in ts, "接法与协议不一致")
+        val ttl = opt.getValue("ttl")
+        assertTrue("choices: [{ value: TTL_FOLLOW, label: \"${ttl.choices.first().second}\" }, ...TTL_DAYS.map((d) => ({ value: String(d), label: `\${d} 天` }))], initial: [TTL_FOLLOW]" in ts, "有效期与协议不一致")
+        assertEquals(listOf(AgentConnect.TTL_FOLLOW), ttl.initial)
+        assertTrue(ttl.choices.drop(1).all { (v, l) -> l == "$v 天" })
+    }
+}
+
+/** 协议的默认单独展示清单 (FEATURED_PRODUCTS), 服务端没设 connectFeatured 时下发它; 截图与单测拿它当服务端回的数据。 */
+fun protocolFeatured(): AgentFeatured {
+    val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "protocol/src/index.ts").exists() }
+    val ts = File(root, "protocol/src/v1/agent-kinds.ts").readText()
+    val block = ts.substringAfter("FEATURED_PRODUCTS: AgentFeatured = {").substringBefore("};")
+    fun side(k: String) = Regex("$k: \\[([^\\]]*)\\]").find(block)!!.groupValues[1].split(",").map { it.trim().trim('"') }.filter { it.isNotEmpty() }
+    return AgentFeatured(side("local"), side("cloud"))
+}

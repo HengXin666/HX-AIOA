@@ -52,8 +52,8 @@ const GLASS = "grid size-full place-items-center rounded-full bg-sem-text/[0.07]
 export type Face =
   /** 本站账号的人: photo 是账号头像 id, 没设画人形 */
   | { kind: "person"; photo: string | undefined }
-  /** Agent / 外接机器人: 有图画图, 认得品牌画品牌, 否则人形 */
-  | { kind: "agent"; brand: ClientLike | string | true; photo?: string | null }
+  /** Agent / 外接机器人: 有图画图, 认得品牌画品牌, 否则人形; brand 为 false 时不认品牌 (归进 其他 的产品, 同安卓 Face.Agent(null)) */
+  | { kind: "agent"; brand: ClientLike | string | boolean; photo?: string | null }
   /** 工作区 / 项目 / 域 / 群: 有图画图 (icon 是自选图标引用, 协议 isIconRef), 没设画该类图形 */
   | { kind: "place"; place: PlaceKind; photo?: string | null; icon?: string | null }
   /** 会话: 数字群号按群, 其余 (单聊是服务端填的对方头像, 来源会话) 用会话资料上的头像, 没有画人形 */
@@ -85,7 +85,8 @@ export function useFaceSrc(who: Face): string | null {
   return useAvatar(id) ?? (who.kind === "other" ? (who.src ?? null) : null);
 }
 
-function brandFor(agent: ClientLike | string | true, name: string): BrandId | null {
+function brandFor(agent: ClientLike | string | boolean, name: string): BrandId | null {
+  if (agent === false) return null;
   return brandOf(agent === true ? name : agent) ?? (agent === true ? null : brandOf(name));
 }
 

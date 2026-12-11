@@ -11,7 +11,10 @@ const agents = [{ sourceId: "src_build" }];
 const xm = { id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, type: "ctx" };
 
 ok(agentTag(xm, agents, [], MOCK_BOTS) === "本地 Agent · 小明的", "本地 Agent 标颁发人");
-ok(agentTag({ ...xm, id: "ctx:gone" }, agents, [], MOCK_BOTS) === "本地 Agent", "令牌没了也认得出是本地 Agent");
+ok(agentTag({ ...xm, id: "ctx:gone" }, agents, [], MOCK_BOTS) === "Agent", "令牌没了又没盖种类的旧消息只写 Agent, 不冒充本地 (#586)");
+ok(agentTag({ ...xm, id: "ctx:gone", kind: "cloud-user" }, agents, [], MOCK_BOTS) === "云 Agent", "令牌结束后按消息上盖的种类认 (#586)");
+ok(agentTag({ ...xm, kind: "cloud-user" }, agents, [], MOCK_BOTS) === "云 Agent · 小明的", "盖的种类优先于在读列表 (列表还没刷新)");
+ok(agentTag({ id: "src_new", name: "新巡群", type: "agent" }, [], [], MOCK_BOTS) === "云 Agent", "群密钥来源就是定时巡群的云 Agent");
 const hark = { ...MOCK_BOTS[0]!, id: "ctx:ctx_hk01", name: "Hark", kind: "cloud-user" as const };
 ok(agentTag({ id: hark.id, name: "Hark", type: "ctx" }, agents, [], [...MOCK_BOTS, hark]) === "云 Agent · 小明的", "用户触发的云 Agent 也拿外接令牌, 标云 Agent (#534)");
 ok(agentTag({ id: "src_build", name: "构建机器人" }, agents, [], MOCK_BOTS) === "云 Agent", "云 Agent 按来源 id 认");

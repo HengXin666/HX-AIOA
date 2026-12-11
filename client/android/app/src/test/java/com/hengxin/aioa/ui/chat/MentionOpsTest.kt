@@ -24,10 +24,12 @@ class MentionOpsTest {
     }
 
     @Test
-    fun 引用候选外的Agent按记号认种类() {
-        assertEquals(MentionKind.Local, quoteTarget("ctx:g1", "小明的助手", "ctx:g1").kind)
+    fun 引用候选外的Agent按消息上盖的种类分组() {
+        assertEquals(MentionKind.Local, quoteTarget("ctx:g1", "小明的助手", "ctx:g1", "local").kind)
+        assertEquals(MentionKind.Cloud, quoteTarget("ctx:g2", "小明的 Hark", "ctx:g2", "cloud-user").kind)
+        assertEquals(MentionKind.Agent, quoteTarget("ctx:g3", "老周的助手", "ctx:g3").kind, "没盖种类进 Agent 组, 不冒充本地")
         assertEquals(MentionKind.Cloud, quoteTarget("agent:k9", "oa_9", "src9").kind)
-        assertTrue(quoteTarget("ctx:g1", "小明的助手", "ctx:g1").agent)
+        assertTrue(quoteTarget("ctx:g3", "老周的助手", "ctx:g3").agent)
     }
 
     @Test

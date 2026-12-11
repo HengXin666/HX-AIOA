@@ -56,7 +56,7 @@ export async function stampGuide(core: Core, req: Request, url: URL, who: Princi
   const { meta, agent } = hit;
   const out = new Response(res.body, res);
   out.headers.set(HEADER_SKILL_WANT, await noteSkill(core, req, meta, agent));
-  // 装 skill 本身是 update 请求, 不带这个头; 之后第一个成功请求才报到, 409 过期不算
+  // 首次安装 skill 的 update 请求还不带这个头 (之后的更新会带); 带头的成功请求才报到, 409 过期不算
   if (req.headers.has(HEADER_SKILL)) {
     if (res.ok) await checkIn(core, req, who.key.id, "skill");
     return out;

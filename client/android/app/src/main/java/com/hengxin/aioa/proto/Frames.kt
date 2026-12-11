@@ -55,6 +55,8 @@ sealed interface ServerFrame {
         val nav: String? = null,
         // 插件消息上的按钮 (#223): 带插件动作的 actions 原始 JSON, 由 link/NoticeCard 解
         val acts: String? = null,
+        // 外接令牌发的消息上服务端盖的 Agent 种类 (#586), 令牌结束后身份标仍按它
+        val agentKind: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame

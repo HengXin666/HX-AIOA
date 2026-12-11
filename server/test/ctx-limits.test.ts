@@ -43,7 +43,7 @@ function setup() {
     const text = await res.text();
     return { status: res.status, body: (text && (res.headers.get("Content-Type") ?? "").includes("json") ? JSON.parse(text) : null) as Record<string, any> };
   };
-  const grant = (perms: ("read" | "listen" | "send")[] = ["read", "listen", "send"], ttlDays = 90) => ctx.store.issue(ISSUER, { name: "Codex", scope: { kind: "project", id: "j:a" }, perms, ttlMs: ttlDays * 86_400_000 });
+  const grant = (perms: ("read" | "listen" | "send")[] = ["read", "listen", "send"], ttlDays = 90) => ctx.store.issue(ISSUER, { kind: "local", name: "Codex", scope: { kind: "project", id: "j:a" }, perms, ttlMs: ttlDays * 86_400_000 });
   return { ...t, ctx, say, req, grant, typing, sockets };
 }
 

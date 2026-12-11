@@ -29,6 +29,9 @@ private val ZHOU = Who("zhou", "老周", WhoKind.Person, Color(0xFFFBBF24))
 private val CODEX = Who("codex", "Codex", WhoKind.Agent, Color(0xFFFF6A3D), role = AgentKinds.CLOUD)
 private val CLAUDE = Who("claude", "Claude", WhoKind.Agent, Color(0xFFA78BFA), "sparkles", role = AgentKinds.CLOUD)
 private val XM_BOT = Who("ctx:g1", "小明的 Claude Code", WhoKind.Agent, Color(0xFFA78BFA), role = AgentKinds.botTag(com.hengxin.aioa.proto.AgentKind.LOCAL, "小明"))
+// 同 App GroupRoom (#586): 身份标按消息上盖的种类; 令牌已结束又没盖种类的旧消息只写 Agent
+private val HARK_BOT = Who("ctx:g2", "恒心的 Hark", WhoKind.Agent, Color(0xFF7DD3FC), role = AgentKinds.botTag(AgentKinds.sourceKind(AgentKinds.SOURCE_CTX, "cloud-user"), "恒心"))
+private val OLD_BOT = Who("ctx:g9", "老周的助手", WhoKind.Agent, Color(0xFFFBBF24), role = AgentKinds.botTag(AgentKinds.sourceKind(AgentKinds.SOURCE_CTX, null), null))
 
 private const val REPLY = "Neon.kt 看完了, 光晕三层没问题, 环的两层窄光晕刚好。\n\n两点建议: 分段条的淡光再降一点; 大字的常规字重映射到 Light 是对的, 大数字更利落。"
 
@@ -87,7 +90,9 @@ private data class Pick(val id: String, val name: String, val sub: String, val k
 private val PICKS = listOf(
     Pick("all", "全体成员", "5 人", MentionKind.All),
     Pick("agent:k1", "Codex", AgentKinds.CLOUD_NOTE, MentionKind.Cloud),
-    Pick("ctx:1", "小明的 Claude Code", AgentKinds.issuedBy("小明"), MentionKind.Local),
+    Pick("ctx:2", "恒心的 Hark", AgentKinds.issuedBy("恒心"), AgentKinds.mentionKind(com.hengxin.aioa.proto.AgentKind.CLOUD_USER)),
+    Pick("ctx:1", "小明的 Claude Code", AgentKinds.issuedBy("小明"), AgentKinds.mentionKind(com.hengxin.aioa.proto.AgentKind.LOCAL)),
+    Pick("ctx:9", "老周的助手", AgentKinds.issuedBy("老周"), AgentKinds.mentionKind(null)),
     Pick("u_alice", "Alice", "群主", MentionKind.Member),
     Pick("u_xm", "小明", "成员", MentionKind.Member),
     Pick("u_zhou", "老周", "成员", MentionKind.Member),
@@ -98,20 +103,22 @@ private val WORKSPACES = listOf(WsMembers("w:hxoa", "HX-OA", setOf("u_alice", "u
 
 /** 群聊里输入 "@": 复刻 app/.../ui/chat/MentionList, 分组 全体 (无组头) / 云 Agent / 本地 Agent / 成员按工作区 / 其他成员 (#399); 消息上本地 Agent 标 "本地 Agent · 小明的"。 */
 @Composable
-fun GroupChatMentionPage() {
+fun GroupChatMentionPage(picker: Boolean = true) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             listOf(
                 ChatMsg("m1", ALICE, "晚上那个 PR 大家看了吗?", "20:02", divider = "今天 20:02"),
                 ChatMsg("a1", XM_BOT, "我把 #436 的改动过了一遍, 用词与 Web 一致。", "20:10"),
+                ChatMsg("a3", HARK_BOT, "周报草稿放群文件了, 按模块分了三段", "20:12"),
+                ChatMsg("a4", OLD_BOT, "上周的构建日志我归档了", "20:13"),
                 ChatMsg("a2", CODEX, REPLY, "20:14"),
             ).forEach { append(it, animate = false) }
-            subtitle = "小明的 Claude Code (本地 Agent, 小明 颁发) 在读"
-            draft = "@"
+            subtitle = AgentKinds.readersLine(listOf(Triple("小明的 Claude Code", com.hengxin.aioa.proto.AgentKind.LOCAL, "小明"), Triple("恒心的 Hark", com.hengxin.aioa.proto.AgentKind.CLOUD_USER, "恒心"))).orEmpty()
+            draft = if (picker) "@" else ""
         }
     }
     val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) } } }
-    ChatRoom(room, handler, "HX-AIOA 开发", count = 5, composerTop = { MentionPicks() })
+    ChatRoom(room, handler, "HX-AIOA 开发", count = 5, composerTop = { if (picker) MentionPicks() })
 }
 
 @Composable

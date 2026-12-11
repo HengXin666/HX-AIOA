@@ -75,6 +75,7 @@ function setup() {
       source: () => null,
       key: () => null,
     },
+    ctx: { store: { live: () => [] } },
   } as unknown as Core;
   return { core, chats, said, frames };
 }

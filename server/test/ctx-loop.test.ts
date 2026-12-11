@@ -36,7 +36,7 @@ function setup() {
     return { status: res.status, body: (text && (res.headers.get("Content-Type") ?? "").includes("json") ? JSON.parse(text) : null) as Record<string, any> };
   };
   const bot = async (uid: string, name: string, mode: "all" | "self" = "all") => {
-    const r = await ctx.store.issue(uid, { name, scope: { kind: "project", id: "j:a" }, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, mention: { mode } });
+    const r = await ctx.store.issue(uid, { kind: "local", name, scope: { kind: "project", id: "j:a" }, perms: ["read", "listen", "send"], ttlMs: 90 * 86_400_000, mention: { mode } });
     const ws: Fake = { frames: [], send(s: string) { ws.frames.push(JSON.parse(s)); } };
     socks.set("ctx:" + r.grant.id, [ws]);
     const fired = async (cursor: number) => (await ctxReq(r.token, "GET", `/listen?cursor=${cursor}&wait=0&format=json`)).body?.trigger !== undefined;

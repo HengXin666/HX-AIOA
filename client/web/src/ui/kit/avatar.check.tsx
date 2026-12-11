@@ -59,6 +59,7 @@ const photo = renderToStaticMarkup(<KitAvatar face={{ kind: "other", src: "https
 ok(photo.includes('data-avatar="photo"') && srcOf(photo) === "https://example.com/a.png", "有图时画真头像");
 const brand = renderToStaticMarkup(<KitAvatar face={{ kind: "agent", brand: "codex" }} name="Codex" />);
 ok(brand.includes('data-avatar="brand"') && !brand.includes('data-avatar="face"'), "认得的 Agent 画品牌");
+ok(!renderToStaticMarkup(<KitAvatar face={{ kind: "agent", brand: false }} name="Codex" />).includes('data-avatar="brand"'), "brand 为 false 时不按名字认品牌 (归进 其他 的产品)");
 
 // 叠放 (Issue 指派人): 每个都是头像, 只有 +n 是字
 const stack = renderToStaticMarkup(<KitAvatarStack people={["甲", "乙", "丙", "丁"].map((name) => ({ name, face: PERSON }))} max={3} />);

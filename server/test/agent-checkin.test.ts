@@ -33,7 +33,7 @@ function setup(agents: Partial<ChatAgent>[]) {
     notes.push({ input, source: origin.source });
     return ingest(input, origin, route ?? { action: "push", channels: ["ws"], reason: "测试" });
   };
-  Object.assign(t.core, { registry: { key: () => null, source: () => null, saveKey() {}, saveSource() {} } } as unknown as Core);
+  Object.assign(t.core, { registry: { key: () => null, source: () => null, saveKey() {}, saveSource() {} }, ctx: { store: { live: () => [] } } } as unknown as Core);
   const who = (i = 0): Principal => ({ owner: false, key: { id: `k${i + 1}`, name: `agent${i + 1}`, scopes: ["messages:send", "events:read"], channels: [CH] } }) as unknown as Principal;
   const me = (i = 0) => t.chats.chat(CH)!.agents![i]!;
   const said = (text: string) => notes.filter((n) => JSON.stringify(n.input).includes(text));
