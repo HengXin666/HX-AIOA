@@ -1,0 +1,197 @@
+import {
+  HXOA_KIND_ADMIN,
+  HXOA_PLUGIN,
+  PATH_CHAT_WORKSPACE,
+  PATH_CHAT_WORKSPACE_AGENT,
+  PATH_MAPPING,
+  canManageProject,
+  isHxoaId,
+  parseMappingScopeKey,
+  parseMappingSet,
+  type ChatWorkspace,
+  type Mapping,
+  type MappingPlace,
+  type MappingRead,
+  type MappingScope,
+  type WorkspaceRevoke,
+} from "@hx-aioa/protocol";
+import { randomId } from "../auth";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, GET, PUT } from "../constants";
+import type { Core, Handler, ReqCtx } from "../core";
+import { ROOM, route } from "../core";
+import { domainOf, issuerSees, issuerSeesScope } from "../ctx/access";
+import { ApiFail, json, readJson } from "../http";
+import type { PluginRoute } from "../plugins/sdk/types";
+import { personOf } from "../plugins/who";
+import { readStatus } from "./mapping-status";
+import type { HxoaHub } from "./plugin";
+import { HxoaDown } from "./service";
+
+const ERR_SCOPE = "范围不对: 项目 j:..., 域 d:..., 群 r:<群 id>";
+const ERR_NO_ROOM = "没有这个群";
+const ERR_NOT_MINE = "这条 hxoa 接入不是你的, 或是旧版工作区令牌";
+const ERR_NO_WS = "这台 hxoa 上没有这个工作区";
+const ERR_NO_WORKERS = "工作区要开 workers 模式 (每个 Agent 一个工作树与分支) 才能映射";
+const ERR_NO_MAPPING = "这个群没有工作区映射";
+const ERR_BAD_TOK = "令牌 id 不对";
+const NOT_FOUND = 404;
+const MAPPING_ID_PREFIX = "map_";
+const VIEW = "mapping.view";
+const SET = "mapping.set";
+const REVOKE = "workspace.agent.revoke";
+
+const forbidden = () => new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
+const bad = (t: string) => new ApiFail(400, CODE_BAD_REQUEST, t);
+const missing = (t: string) => new ApiFail(404, CODE_NOT_FOUND, t);
+const hubOf = (c: ReqCtx) => c.core.l2a.get(HXOA_PLUGIN) as HxoaHub;
+const arg = (c: ReqCtx, i: number) => decodeURIComponent(c.params[i] ?? "");
+
+/** 切点 perm.check 在映射上的动作 (设计第 4 节); 运行时落地前所有判断只经 mappingAllowed 一处。 */
+export type MappingAsk = { act: typeof VIEW | typeof SET; scope: MappingScope } | { act: typeof REVOKE; owner: string; issuer?: string };
+
+function managesProject(core: Core, uid: string, project: string | undefined): boolean {
+  const p = project ? core.projects.project(project) : null;
+  return !!p && canManageProject(core.projects.viewer(uid, p));
+}
+
+/** 改映射: 项目与域要项目管理员; 群要群主或群管理员 (群主只有主人一个, 子号建的群靠管理员身份管, 同改群名等群设置)。 */
+function managesScope(core: Core, uid: string, s: MappingScope): boolean {
+  switch (s.kind) {
+    case "room":
+      return uid === core.users.ownerId() ? issuerSees(core, uid, s.channel) : core.rooms.member(s.channel, uid)?.role === "admin";
+    case "domain":
+      return managesProject(core, uid, core.projects.domain(domainOf(s))?.project);
+    case "project":
+      return managesProject(core, uid, s.id);
+  }
+}
+
+/** perm.check 的 core: 实现。看 = 颁发外接令牌同一套 "看得到这个范围"; 吊销 = 映射主人或这条授权的颁发人。 */
+export function mappingAllowed(core: Core, uid: string, ask: MappingAsk): boolean {
+  switch (ask.act) {
+    case VIEW:
+      return issuerSeesScope(core, uid, ask.scope);
+    case SET:
+      return managesScope(core, uid, ask.scope);
+    case REVOKE:
+      return uid === ask.owner || (!!ask.issuer && uid === ask.issuer);
+  }
+}
+
+/** 范围在库里的位置, 交给继承解析; 项目与域层没有群。 */
+function placeOf(core: Core, s: MappingScope): MappingPlace {
+  switch (s.kind) {
+    case "room": {
+      const domain = core.projects.placeOf(s.channel)?.domain;
+      return { project: core.projects.projectOf(s.channel) ?? "", ...(domain ? { domain } : {}), channel: s.channel };
+    }
+    case "domain": {
+      const d = core.projects.domain(domainOf(s));
+      return { project: d?.project ?? "", ...(d ? { domain: d.id } : {}), channel: "" };
+    }
+    case "project":
+      return { project: s.id, channel: "" };
+  }
+}
+
+const roomScope = (channel: string): MappingScope => ({ kind: "room", channel });
+
+/** 只有账号本人 (主人或子号) 能调, Agent 的 key 不行; 再按动作判范围。 */
+const person = (h: (c: ReqCtx, uid: string) => Promise<Response> | Response): Handler => (c) => {
+  const uid = personOf(c.core, c.who);
+  if (!uid) throw forbidden();
+  return h(c, uid);
+};
+
+function scopeArg(c: ReqCtx): MappingScope {
+  const s = parseMappingScopeKey(arg(c, 0));
+  if (!s) throw bad(ERR_SCOPE);
+  return s;
+}
+
+function must(core: Core, uid: string, ask: MappingAsk): void {
+  if (!mappingAllowed(core, uid, ask)) throw forbidden();
+}
+
+function read(c: ReqCtx, uid: string): Response {
+  const scope = scopeArg(c);
+  must(c.core, uid, { act: VIEW, scope });
+  const store = hubOf(c).mappings;
+  return json({ mapping: store.get(scope), effective: store.resolve(placeOf(c.core, scope)) } satisfies MappingRead);
+}
+
+async function set(c: ReqCtx, uid: string): Promise<Response> {
+  const scope = scopeArg(c);
+  must(c.core, uid, { act: SET, scope });
+  if (scope.kind === "room" && !c.core.chats.chat(scope.channel)) throw missing(ERR_NO_ROOM);
+  const input = parseMappingSet(await readJson(c.req));
+  if (typeof input === "string") throw bad(input);
+  const hub = hubOf(c);
+  const svc = hub.of(uid);
+  if (!svc.conns().some((r) => r.id === input.conn && r.kind === HXOA_KIND_ADMIN)) throw bad(ERR_NOT_MINE);
+  const ws = (await svc.state(input.conn)).workspaces.find((w) => w.id === input.ws);
+  if (!ws) throw missing(ERR_NO_WS);
+  if (!ws.workers) throw bad(ERR_NO_WORKERS);
+  const old = hub.mappings.get(scope);
+  if (old) hub.status.drop(old);
+  const mapping: Mapping = { id: randomId(MAPPING_ID_PREFIX), scope, conn: input.conn, ws: input.ws, owner: uid, created: Date.now() };
+  hub.mappings.put(mapping);
+  return json({ mapping });
+}
+
+function clear(c: ReqCtx, uid: string): Response {
+  const scope = scopeArg(c);
+  must(c.core, uid, { act: SET, scope });
+  const hub = hubOf(c);
+  const old = hub.mappings.get(scope);
+  if (old) hub.status.drop(old);
+  return json({ ok: hub.mappings.clear(scope) });
+}
+
+async function workspace(c: ReqCtx, uid: string): Promise<Response> {
+  const channel = arg(c, 0);
+  must(c.core, uid, { act: VIEW, scope: roomScope(channel) });
+  const hub = hubOf(c);
+  const hit = hub.mappings.resolve(placeOf(c.core, roomScope(channel)));
+  if (!hit) return json({ mapping: null } satisfies ChatWorkspace);
+  const m = hit.mapping;
+  const status = await hub.status.get(m, () => readStatus(hub.of(m.owner), hub.mappings, m));
+  return json({ ...hit, status } satisfies ChatWorkspace);
+}
+
+/** 吊销一个 Agent: 先删 hxoa 连接令牌 (之后它调 hxoa 得 401), 再删关联的外接令牌; hxoad 离线时外接令牌照删, 连接令牌等在线补删。 */
+async function revoke(c: ReqCtx, uid: string): Promise<Response> {
+  const channel = arg(c, 0);
+  const tok = arg(c, 1);
+  if (!isHxoaId(tok)) throw bad(ERR_BAD_TOK);
+  must(c.core, uid, { act: VIEW, scope: roomScope(channel) });
+  const hub = hubOf(c);
+  const hit = hub.mappings.resolve(placeOf(c.core, roomScope(channel)));
+  if (!hit) throw missing(ERR_NO_MAPPING);
+  const m = hit.mapping;
+  const link = hub.mappings.linkOf(m.conn, tok);
+  const grant = link ? c.core.ctx.store.grant(link.grant) : null;
+  must(c.core, uid, { act: REVOKE, owner: m.owner, ...(grant ? { issuer: grant.uid } : {}) });
+  let pending = false;
+  try {
+    await hub.of(m.owner).deleteToken(m.conn, tok);
+  } catch (e) {
+    if (e instanceof HxoaDown) {
+      hub.mappings.markUnrevoked(m.conn, tok, m.owner);
+      pending = true;
+    } else if (!(e instanceof ApiFail && e.status === NOT_FOUND)) throw e;
+  }
+  if (grant && c.core.ctx.store.revoke(grant.uid, grant.id)) c.core.ctx.revoked(grant.id);
+  if (link) hub.mappings.unlink(link.grant);
+  hub.status.drop(m);
+  return json({ ok: true, pending } satisfies WorkspaceRevoke);
+}
+
+// 只有建映射要用自己的 hxoa 接入, 走账号门控; 看, 删映射与吊销用的是建映射那个人的, 调用者不必自己启用, 由 mappingAllowed 判
+export const MAPPING_ROUTES: PluginRoute[] = [
+  { ...route(GET, PATH_MAPPING, ROOM, person(read)), gate: "none" },
+  route(PUT, PATH_MAPPING, ROOM, person(set)),
+  { ...route(DELETE, PATH_MAPPING, ROOM, person(clear)), gate: "none" },
+  { ...route(GET, PATH_CHAT_WORKSPACE, ROOM, person(workspace)), gate: "none" },
+  { ...route(DELETE, PATH_CHAT_WORKSPACE_AGENT, ROOM, person(revoke)), gate: "none" },
+];

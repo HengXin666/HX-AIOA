@@ -1,0 +1,87 @@
+import { domainTarget, mappingScopeKey, parseMapping, resolveMapping, type AgentLink, type Mapping, type MappingHit, type MappingPlace, type MappingScope } from "@hx-aioa/protocol";
+
+type Body = { body: string };
+type LinkRow = { grant: string; conn: string; tok: string };
+
+/**
+ * 工作区映射的存储 (#612 P4, 设计 docs/design/workspace-mapping.md 第 2 到 5 节), 和 hxoa 接入同一个库:
+ * 一个范围一条映射, 记录归建映射的账号 (u); AgentLink 由 P7 颁发时写; hxoad 离线时没删成的连接令牌记在 unrevoked 等补删。
+ */
+export class MappingStore {
+  constructor(private readonly sql: SqlStorage) {
+    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_mapping (skey TEXT PRIMARY KEY, u TEXT NOT NULL, body TEXT NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_link (grant TEXT PRIMARY KEY, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL)");
+    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_link_tok ON hxoa_link (conn, tok)");
+    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_unrevoked (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID");
+  }
+
+  /** 这一层自己的映射; 库里的坏行当没有。 */
+  get(scope: MappingScope): Mapping | null {
+    return this.byKeys([mappingScopeKey(scope)])[0] ?? null;
+  }
+
+  /** 群所在三层各自的映射 (最多三条), 不判继承。 */
+  candidates(place: MappingPlace): Mapping[] {
+    const keys = [mappingScopeKey({ kind: "room", channel: place.channel })];
+    if (place.domain) keys.push(domainTarget(place.domain));
+    if (place.project) keys.push(place.project);
+    return this.byKeys(keys);
+  }
+
+  /** 切点 workspace.mapping.resolve 的 core: 实现: 候选交给协议的 resolveMapping (群 > 域 > 项目)。 */
+  resolve(place: MappingPlace): MappingHit | null {
+    return resolveMapping(this.candidates(place), place);
+  }
+
+  put(m: Mapping): void {
+    this.sql.exec("INSERT INTO hxoa_mapping (skey, u, body) VALUES (?, ?, ?) ON CONFLICT (skey) DO UPDATE SET u = excluded.u, body = excluded.body", mappingScopeKey(m.scope), m.owner, JSON.stringify(m));
+  }
+
+  clear(scope: MappingScope): boolean {
+    return this.sql.exec("DELETE FROM hxoa_mapping WHERE skey = ?", mappingScopeKey(scope)).rowsWritten > 0;
+  }
+
+  link(l: AgentLink, owner: string): void {
+    this.sql.exec("INSERT INTO hxoa_link (grant, conn, tok, u) VALUES (?, ?, ?, ?) ON CONFLICT (grant) DO UPDATE SET conn = excluded.conn, tok = excluded.tok, u = excluded.u", l.grant, l.conn, l.tok, owner);
+  }
+
+  /** 这条 hxoa 接入上某个连接令牌对应的授权; 不是经映射接入的返回 null。 */
+  linkOf(conn: string, tok: string): AgentLink | null {
+    return this.sql.exec<LinkRow>("SELECT grant, conn, tok FROM hxoa_link WHERE conn = ? AND tok = ?", conn, tok).toArray()[0] ?? null;
+  }
+
+  links(conn: string): AgentLink[] {
+    return this.sql.exec<LinkRow>("SELECT grant, conn, tok FROM hxoa_link WHERE conn = ?", conn).toArray();
+  }
+
+  unlink(grant: string): void {
+    this.sql.exec("DELETE FROM hxoa_link WHERE grant = ?", grant);
+  }
+
+  markUnrevoked(conn: string, tok: string, owner: string): void {
+    this.sql.exec("INSERT INTO hxoa_unrevoked (conn, tok, u) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", conn, tok, owner);
+  }
+
+  unrevoked(conn: string): string[] {
+    return this.sql.exec<{ tok: string }>("SELECT tok FROM hxoa_unrevoked WHERE conn = ?", conn).toArray().map((r) => r.tok);
+  }
+
+  revokedNow(conn: string, tok: string): void {
+    this.sql.exec("DELETE FROM hxoa_unrevoked WHERE conn = ? AND tok = ?", conn, tok);
+  }
+
+  /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
+  purge(uid: string): number {
+    let n = 0;
+    for (const t of ["hxoa_mapping", "hxoa_link", "hxoa_unrevoked"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
+    return n;
+  }
+
+  private byKeys(keys: string[]): Mapping[] {
+    const rows = this.sql.exec<Body>(`SELECT body FROM hxoa_mapping WHERE skey IN (${keys.map(() => "?").join(", ")})`, ...keys).toArray();
+    return rows.flatMap((r) => {
+      const m = parseMapping(JSON.parse(r.body));
+      return typeof m === "string" ? [] : [m];
+    });
+  }
+}

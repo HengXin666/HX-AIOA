@@ -3,6 +3,9 @@ import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { renderActivity } from "./activity-view";
 import { HXOA_ROUTES } from "./api";
+import { MappingStore } from "./mapping";
+import { MAPPING_ROUTES } from "./mapping-api";
+import { StatusCache } from "./mapping-status";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
 import { HXOA_MOUNT, HXOA_VIEW, renderHxoa } from "./view";
 import { actHxoa } from "./view-act";
@@ -12,6 +15,9 @@ import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, watchedConns } from "./watch";
 export class HxoaHub {
   private readonly accts = new Map<string, HxoaService>();
   readonly watch: HxoaWatch;
+  // 工作区映射 (#612): 记录归建映射的账号, 状态按映射缓存 5 秒
+  readonly mappings: MappingStore;
+  readonly status = new StatusCache();
 
   constructor(
     private readonly env: Env,
@@ -21,6 +27,7 @@ export class HxoaHub {
     private readonly ctx?: PluginContext,
   ) {
     setupHxoa(sql, owner);
+    this.mappings = new MappingStore(sql);
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
       conns: () => watchedConns(sql),
@@ -56,7 +63,7 @@ export const hxoaPlugin = defineServerPlugin({
   // 清单在私有源, 不随部署打包; 代码要连账号自己配置的任意 hxoa 地址, 随代码一起声明出网权限
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
-  routes: () => HXOA_ROUTES,
+  routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES],
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   boot: (hub) => void hub.arm(),
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
@@ -79,5 +86,5 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
   },
-  purge: (hub, uid) => hub.of(uid).purge(),
+  purge: (hub, uid) => hub.of(uid).purge() + hub.mappings.purge(uid),
 });

@@ -340,6 +340,9 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
-    "protocol/src/v1/mapping.ts": "workspace.mapping.resolve"
+    "protocol/src/v1/mapping.ts": "workspace.mapping.resolve",
+    "server/src/hxoa/mapping-api.ts": "perm.check",
+    "server/src/hxoa/mapping-status.ts": "workspace.status.read",
+    "server/src/hxoa/mapping.ts": "workspace.mapping.resolve"
   }
 }
