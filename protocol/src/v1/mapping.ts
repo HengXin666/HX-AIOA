@@ -1,5 +1,5 @@
 import { API_V1 } from "./constants";
-import type { CtxScope } from "./ctx";
+import type { AgentProduct, CtxPerm, CtxScope } from "./ctx";
 import { domainTarget } from "./projects";
 import type { HxoaCkpt } from "./plugin-hxoa-activity";
 
@@ -25,6 +25,12 @@ export type AgentSessionVia = (typeof AGENT_SESSION_VIA)[number];
 type SessionBase = { grant: string; gen: number; initVersion: number; initAt?: number; resetAt?: number };
 export type AgentSession = SessionBase &
   ({ via: "gateway"; gateway: string; accountId?: string; projectId?: string } | { via: "manual"; gateway?: never; accountId?: never; projectId?: never });
+// 只在自己对话里派活的产品 (#612 "Hark 的边界"): 会话固定 manual, 经映射接入时外接令牌只读, 不在群里报到与领单; 是切点 agent.kinds 的默认值
+export const MANUAL_PRODUCTS: readonly AgentProduct[] = ["hark"];
+export const MANUAL_PERMS: readonly CtxPerm[] = ["read"];
+export const sessionViaOf = (product: AgentProduct | undefined): AgentSessionVia => (product && MANUAL_PRODUCTS.includes(product) ? "manual" : "gateway");
+/** 接入窗口与网页指引的标注, 如 "只在 Hark 对话里派活"。 */
+export const manualDispatchLine = (productName: string): string => `只在 ${productName} 对话里派活`;
 // 派活时选: 继续当前会话 (默认) 或 新任务, 重置会话
 export const DISPATCH_MODES = ["continue", "reset"] as const;
 export type DispatchMode = (typeof DISPATCH_MODES)[number];
