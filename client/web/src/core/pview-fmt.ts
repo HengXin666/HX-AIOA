@@ -28,6 +28,8 @@ export function timeText(t: ViewTime, now: number): string {
       return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
     case "date":
       return `${d.getMonth() + 1}-${d.getDate()}`;
+    case "span":
+      return span(now - t.at);
     default:
       return `${d.getMonth() + 1}-${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
@@ -76,7 +78,7 @@ export function treeOpen(nodes: ViewTreeNode[], level = 1, out = new Set<string>
 
 /** 行能不能点开: 收起只给名称, 次行与当前值, 其余 (走势, 变化, 时刻, 来源, 详情, 链接, 开关, 操作) 都在点开后。 */
 export function rowOpenable(r: ViewRow): boolean {
-  return !!(r.detail?.length || r.links?.length || (r.spark?.length ?? 0) > 1 || r.toggle || r.actions?.length || r.time || r.delta || (r.note && r.subtitle));
+  return !!(r.detail?.length || r.links?.length || (r.spark?.length ?? 0) > 1 || r.toggle || (!r.pin && r.actions?.length) || r.time || r.delta || (r.note && r.subtitle));
 }
 
 // 走势图从 0 画起时几百元的波动在两万元上看不出, 减去低于最小值一截的底再画
