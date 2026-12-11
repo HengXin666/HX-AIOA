@@ -10,6 +10,7 @@
 // 确实要提高某个文件的次数: 在棘轮 raise 写 { "<名字>": { "<文件>": { "to": n, "理由": "..." } } }, CI 把它列给评审
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 const RATCHET = "tools/aop-ratchet.json";
 const DEFAULT_BASE = "origin/main";
@@ -77,24 +78,28 @@ export const DIRECT = {
   brandOf: "client/web/src/agentgui/brands.ts",
   productBrand: "client/web/src/ui/chat/connect/connect-model.ts",
 };
-// 写死的写法 (不是某个名字): 推送路由字面量 { action: "push" | "silent" ... } (盘点 H23)
+// 写死的写法 (不是某个名字), 只在 server/src 与 protocol/src 数 (盘点 H23):
+//   固定路由: 推送路由字面量 { action: "push" | "silent" ... } 或 x.action = "push"
+//   路由常量: 整个值就是路由动作的常量 (const Q = "silent", 带类型, 三目), 防 "写成常量再传"; 比较与判断 (=== "push") 不算
+const ACTION = String.raw`(["'\`])(?:push|silent|alert|aggregate|drop)\1`;
 export const PATTERNS = {
-  固定路由: /\baction\s*:[^,;}\n]*(["'`])(?:push|silent|alert|aggregate|drop)\1/g,
+  固定路由: new RegExp(String.raw`\baction\s*(?::|=(?![=>]))[^,;}\n]*${ACTION}`, "g"),
+  路由常量: new RegExp(String.raw`\b(?:const|let|var)\s+[\w$]+\s*(?::[^=;\n]+)?=(?![=>])(?:[^;\n"'\`=!<>]|=>)*?${ACTION}`, "g"),
 };
-// 直调扫描的范围: 两端与服务端的 TypeScript, 测试与自测不算
-const CODE = /^(protocol\/src|server\/src|client\/web\/src|cli\/src)\/.+\.(ts|tsx|mts|mjs)$/;
-const NOT_CODE = /(\.(test|check|harness)\.(ts|tsx|mts)$)|(\/test\/)/;
-// 行为文件: 盘点 H1-H24 涉及的目录; 生成物, 私有源挂载, 界面组件 (.tsx, 安卓 ui/ 归 UI 切点与 check:kit) 不算
+const PATTERN_SCOPE = /^(server|protocol)\/src\//;
+// 直调扫描的范围: 两端与服务端的 TypeScript / JavaScript (含 .mts .cts .mjs .cjs), 测试与自测不算
+const EXT = String.raw`(ts|tsx|mts|cts|js|mjs|cjs)`;
+const CODE = new RegExp(String.raw`^(protocol\/src|server\/src|client\/web\/src|cli\/src)\/.+\.${EXT}$`);
+const NOT_CODE = new RegExp(String.raw`(\.(test|check|harness)\.${EXT}$)|(\/test\/)|(\.d\.ts$)`);
+// 行为文件: 盘点 H1-H24 涉及的目录 (协议, 服务端, Web 整个 src 含 agentgui, CLI, 安卓);
+// 测试, 生成物, 类型声明, 私有源挂载, 界面组件 (.tsx, 安卓 ui/ 归 UI 切点与 check:kit) 不算
+const SCRIPT = String.raw`(ts|mts|cts|js|mjs|cjs)`;
 const BEHAVIOR = [
-  /^server\/src\/.+\.ts$/,
-  /^protocol\/src\/v1\/.+\.ts$/,
-  /^client\/web\/src\/core\/.+\.ts$/,
-  /^client\/web\/src\/ui\/.+\.ts$/,
-  /^cli\/src\/.+\.(ts|mts|mjs)$/,
+  new RegExp(String.raw`^(server|protocol|client\/web|cli)\/src\/.+\.${SCRIPT}$`),
   /^client\/android\/app\/src\/proto\/kotlin\/.+\.kt$/,
   /^client\/android\/app\/src\/main\/java\/.+\.kt$/,
 ];
-const NOT_BEHAVIOR = /(\.(test|check)\.ts$)|(-mock\.ts$)|(\.gen\.ts$)|(^server\/src\/private\/)|(plugin-l2a-private\.ts$)|(^client\/android\/app\/src\/main\/java\/.+\/ui\/.+\.kt$)/;
+const NOT_BEHAVIOR = /(\.(test|check|harness)\.[cm]?[jt]s$)|(\.d\.ts$)|(-mock\.ts$)|(\.gen\.ts$)|(^server\/src\/private\/)|(plugin-l2a-private\.ts$)|(^client\/android\/app\/src\/main\/java\/.+\/ui\/.+\.kt$)/;
 const REGISTERED = /^(写死: .+|[a-z][\w-]*(\.[\w-]+)+)$/;
 const IMPORT = /^\s*import\s+(?:type\s+)?([\s\S]*?)\s+from\s*["'][^"']+["'];?/gm;
 const REEXPORT = /^\s*export\s+(?:type\s+)?([{*][^;]*?)\sfrom\s*["'][^"']+["'];?/gm;
@@ -201,6 +206,22 @@ export function refs(src, name) {
   return n;
 }
 
+/**
+ * 定义文件里 name 被用了几次: 除了它自己的声明, 同名导出 `export { name }`, `typeof name`, 对象键 `name:`,
+ * 别的都算 (起别名 `const d = name`, `export { name as d }`, `export default name`, 放进对象, 包一层函数,
+ * 内部再调一次)。定义文件不再整个跳过, 否则在那里起个别名, 别处按新名字调就绕过了直调棘轮。
+ */
+export function inDef(src, name) {
+  const n = esc(name);
+  const code = stripNoise(src)
+    .replace(new RegExp(String.raw`\b(?:function\*?|const|let|var|class|enum|interface|type)\s+${n}(?![\w$])`, "g"), " ")
+    .replace(new RegExp(String.raw`\btypeof\s+${n}(?![\w$])`, "g"), " ")
+    .replace(/\bexport\s*(?:type\s*)?\{([^}]*)\}/g, (m, clause) => (namesIn(clause, name).some((a) => a !== name) ? m.replace(new RegExp(String.raw`(?<![\w$])${n}(?=\s+as\b)`), "\u0001") : " "));
+  const at = code.match(/\u0001/g)?.length ?? 0;
+  const bare = code.match(new RegExp(String.raw`(?<![\w$.])${n}(?![\w$]|\s*:(?!:))`, "g"))?.length ?? 0;
+  return at + bare;
+}
+
 /** 写死的写法出现几次: 只去注释 (路由字面量本身就是字符串, 不能去), 不误伤 https:// 这类字符串。 */
 const hitsRaw = (src, re) => stripComments(src).match(re)?.length ?? 0;
 
@@ -212,15 +233,14 @@ export function scan(files, read) {
   for (const [name, def] of Object.entries(DIRECT)) {
     const per = {};
     for (const f of code) {
-      if (f === def) continue;
-      const n = refs(src.get(f), name);
+      const n = f === def ? inDef(src.get(f), name) : refs(src.get(f), name);
       if (n) per[f] = n;
     }
     calls[name] = per;
   }
   for (const [name, re] of Object.entries(PATTERNS)) {
     const per = {};
-    for (const f of code.filter((x) => x.startsWith("server/src/"))) {
+    for (const f of code.filter((x) => PATTERN_SCOPE.test(x))) {
       const n = hitsRaw(src.get(f), re);
       if (n) per[f] = n;
     }
@@ -237,7 +257,7 @@ function group(list) {
   }
   return Object.fromEntries(Object.entries(dirs).map(([d, names]) => [d, names.join(" ")]));
 }
-const listed = (grouped) => new Set(Object.entries(grouped ?? {}).flatMap(([d, names]) => names.split(" ").map((n) => `${d}/${n}`)));
+export const listed = (grouped) => new Set(Object.entries(grouped ?? {}).flatMap(([d, names]) => names.split(" ").map((n) => `${d}/${n}`)));
 const okWhy = (r) => typeof r?.理由 === "string" && r.理由.trim() !== "" && Number.isInteger(r?.to);
 
 /** 某个名字在某个文件的上限: base 的次数, 本 PR 在 raise 里带理由显式提高的取 to。 */
@@ -268,8 +288,8 @@ export function compare(base, pr, cur, present) {
   for (const name of names) {
     const was = base.calls?.[name] ?? {};
     const now = cur.calls[name] ?? {};
-    const what = name in PATTERNS ? `写了${name}` : `直接用了 ${name}`;
     for (const [f, n] of Object.entries(now)) {
+      const what = name in PATTERNS ? `写了${name}` : f === DIRECT[name] ? `在定义文件里把 ${name} 交出去或再用 (起别名, 换名导出, 放进对象, 包一层)` : `直接用了 ${name}`;
       const m = limitOf(base, pr, name, f);
       if (n > m) errors.push(`${f} ${what} ${n} 次 (base ${m}): 默认实现只经切点调用, 见 docs/design/aop.md 第 3.7 节; 确需提高在 ${RATCHET} 的 raise 写理由由评审放行`);
       else if (n < (was[f] ?? 0)) notes.push(`${f} 的 ${name} 从 ${was[f]} 降到 ${n}`);
@@ -366,90 +386,19 @@ function run(write, ref) {
   console.log(`check-aop 通过 (对照 base ${ref}): 直调与固定路由不超过 base, 新行为文件都已登记`);
 }
 
-function selfTest() {
-  const defs = Object.fromEntries([...new Set(Object.values(DIRECT))].map((d) => [d, ""]));
-  const src = {
-    "server/src/a.ts": 'import { AGENT_KINDS } from "@hx-aioa/protocol";\nconst k = AGENT_KINDS.local;',
-    "server/src/a.test.ts": 'import { AGENT_KINDS } from "x";\nAGENT_KINDS.local; AGENT_KINDS.cloud;',
-    "server/src/chat.ts": 'import { fires } from "./ctx/service";\nfires(rd, ev);',
-    "server/src/route.ts": 'const R: RouteInfo = { action: "silent", channels: ["ws"], reason: "x" };',
-    "client/web/src/ui/X.tsx": 'import { notifyOf } from "@hx-aioa/protocol";\nconst n = notifyOf(m);',
-  };
-  const tree = (extra = {}, drop = []) => {
-    const all = { ...defs, ...src, ...extra };
-    for (const f of drop) delete all[f];
-    return { files: Object.keys(all), read: (f) => all[f] };
-  };
-  const t0 = tree();
-  const base = { ...scan(t0.files, t0.read), registered: {} };
-  // pr 默认等于 base (本 PR 没动棘轮); 第二个参数改本 PR 带的棘轮
-  const check = (t, pr = base, b = base) => compare(b, pr, scan(t.files, t.read), new Set(t.files));
-  const errs = (t, pr, b) => check(t, pr, b).errors;
-  const fails = (t, word, pr) => errs(t, pr).some((e) => e.includes(word));
-  const uses = (code) => scan(["server/src/z.ts"], () => code).calls;
-  const raise = (to, 理由) => ({ ...base, raise: { fires: { "server/src/chat.ts": { to, 理由 } } } });
-  const t2 = tree({ "server/src/chat.ts": 'import { fires } from "./ctx/service";\nfires(a); fires(b);' });
-  const w = (t, pr = base) => rewrite(base, pr, scan(t.files, t.read), new Set(t.files));
-  const tNew = tree({ "server/src/new-rule.ts": 'import { notifyOf } from "@hx-aioa/protocol";\nnotifyOf(m);' });
-  const wNew = w(tNew);
-  return [
-    ["基线自己通过", errs(t0).length === 0],
-    ["import 行不算引用", base.calls.AGENT_KINDS["server/src/a.ts"] === 1],
-    ["测试文件不算直调", !("server/src/a.test.ts" in base.calls.AGENT_KINDS)],
-    ["界面文件里的直调也数", base.calls.notifyOf["client/web/src/ui/X.tsx"] === 1],
-    ["换名导入照数", uses('import { notifyOf as decide } from "@hx-aioa/protocol";\ndecide(m); decide(n);').notifyOf["server/src/z.ts"] === 2],
-    ["命名空间导入照数", uses('import * as p from "@hx-aioa/protocol";\np.notifyOf(m);').notifyOf["server/src/z.ts"] === 1],
-    ["注释与字符串里的名字不算", !("server/src/z.ts" in uses('import { fires } from "./ctx/service";\n// the trigger fires when mentioned\nconst s = "fires";').fires)],
-    ["没导入的同名本地变量不算", !("server/src/z.ts" in uses("const fires = 1; fires + 1;").fires)],
-    ["模板字符串 ${} 里的调用照数", uses('import { fires } from "./ctx/service";\nconst s = `a ${fires(x)} b ${"fires"}`;').fires["server/src/z.ts"] === 1],
-    ["换名再导出算一次直调", uses('export { notifyOf as decide } from "@hx-aioa/protocol";').notifyOf["server/src/z.ts"] === 1],
-    ["从命名空间解构换名照数", uses('import * as p from "@hx-aioa/protocol";\nconst { notifyOf: d } = p;\nd(m);').notifyOf["server/src/z.ts"] === 1],
-    ["从动态导入解构照数", uses('const { fires } = await import("./ctx/service");\nfires(a);').fires["server/src/z.ts"] === 1],
-    ["解构别的对象不算", !("server/src/z.ts" in uses("const { fires } = cfg;\nfires(a);").fires)],
-    ["对象属性同名不算", uses('import { fires } from "./ctx/service";\nfires(a); o.fires = 1;').fires["server/src/z.ts"] === 1],
-    ["直调变多拦下", fails(t2, "直接用了 fires 2 次")],
-    ["新文件直调拦下", fails(tree({ "server/src/b.ts": 'import { fires } from "./ctx/service";\nfires(rd, ev)' }), "直接用了 fires")],
-    ["盘点里的默认实现都在名单 (ownerSees)", fails(tree({ "server/src/pipeline.ts": 'import { ownerSees } from "./room-access";\nownerSees(a)' }), "直接用了 ownerSees")],
-    ["单引号与反引号的固定路由也拦", fails(tree({ "server/src/c.ts": "x({ action: 'silent' }); y({ action: `push` });" }), "写了固定路由 2 次")],
-    ["块注释里的 import 不算导入", !("server/src/z.ts" in uses('/* import { fires } from "./ctx/service"; */\nfires(a);').fires)],
-    ["字符串里的 /* 不吃掉后面的 import", uses('const a = "/*";\nimport { fires } from "./ctx/service";\nconst b = "*/";\nfires(x);').fires["server/src/z.ts"] === 1],
-    ["字符串里的 /* 不吃掉后面的固定路由", fails(tree({ "server/src/c.ts": 'const a = "/*";\nx({ action: "push" });\nconst b = "*/";' }), "写了固定路由")],
-    ["新固定路由拦下", fails(tree({ "server/src/c.ts": 'await core.pipeline.fromInput(i, o, { action: quiet ? "silent" : "push", channels: ["ws"] });' }), "写了固定路由")],
-    ["注释里的路由不算", !fails(tree({ "server/src/c.ts": '// { action: "push" }\nconst u = "https://x";' }), "写了固定路由")],
-    ["直调变少只提示", errs(tree({ "server/src/a.ts": "" })).length === 0],
-    ["PR 自己把棘轮调高也拦下", fails(t2, "直接用了 fires", { ...base, calls: { ...base.calls, fires: { "server/src/chat.ts": 2 } } })],
-    ["raise 带理由放行并列给评审", errs(t2, raise(2, "迁移期临时")).length === 0 && check(t2, raise(2, "迁移期临时")).review.length === 1],
-    ["raise 没理由拦下", fails(t2, "raise 里 fires", raise(2, " "))],
-    ["新行为文件没登记拦下", fails(tree({ "server/src/c.ts": "" }), "新行为文件 server/src/c.ts")],
-    ["登记切点 id 放行并列给评审", (() => { const r = check(tree({ "server/src/c.ts": "" }), { ...base, registered: { "server/src/c.ts": "push.decide" } }); return !r.errors.length && r.review.length === 1; })()],
-    ["登记写死理由放行", errs(tree({ "server/src/c.ts": "" }), { ...base, registered: { "server/src/c.ts": "写死: 只是常量表" } }).length === 0],
-    ["登记内容不对拦下", errs(tree({ "server/src/c.ts": "" }), { ...base, registered: { "server/src/c.ts": "以后再说" } }).length === 1],
-    ["棘轮 files 里两边都删掉的旧文件只提示", (() => { const r = check(t0, { ...base, files: { ...base.files, "server/src": `${base.files["server/src"]} gone.ts` } }); return !r.errors.length && r.notes.some((n) => n.includes("gone.ts")); })()],
-    ["棘轮 files 混进新文件拦下", fails(tree({ "server/src/c.ts": "" }), "files 混进了", { ...base, files: { ...base.files, "server/src": `${base.files["server/src"]} c.ts` } })],
-    ["安卓 proto 新文件算行为", errs(tree({ "client/android/app/src/proto/kotlin/p/New.kt": "" })).length === 1],
-    ["安卓 main/java 新文件算行为", errs(tree({ "client/android/app/src/main/java/com/hengxin/aioa/proto/NotifyText2.kt": "" })).length === 1],
-    ["安卓界面组件不算行为", errs(tree({ "client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Row2.kt": "" })).length === 0],
-    ["Web ui 下的 .ts 算行为", errs(tree({ "client/web/src/ui/chat/msg-perms2.ts": "" })).length === 1],
-    ["cli/src 新文件算行为", errs(tree({ "cli/src/rule.ts": "" })).length === 1],
-    ["Web 自测与 mock 不算行为", errs(tree({ "client/web/src/core/x.check.ts": "", "client/web/src/core/x-mock.ts": "" })).length === 0],
-    ["界面 .tsx 不算行为文件", errs(tree({ "client/web/src/ui/Y.tsx": "" })).length === 0],
-    ["定义文件没了拦下", errs(tree({}, [DIRECT.feedGuard])).some((e) => e.includes("feedGuard"))],
-    ["--write 不收新直调", wNew.out.calls.notifyOf["server/src/new-rule.ts"] === undefined && wNew.refused.length === 2],
-    ["--write 不收没登记的新文件", !listed(wNew.out.files).has("server/src/new-rule.ts")],
-    ["--write 之后核对照样失败", errs(tNew, wNew.out).length === 2],
-    ["--write 会往下收", w(tree({ "server/src/a.ts": "" })).out.calls.AGENT_KINDS["server/src/a.ts"] === undefined],
-  ];
-}
-
+const main = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 const args = process.argv.slice(2);
 const at = args.indexOf("--base");
 const ref = at >= 0 ? args[at + 1] : process.env.AOP_BASE || DEFAULT_BASE;
 const mode = args.filter((a, i) => a !== "--base" && args[i - 1] !== "--base");
-if (mode[0] === "--self-test") {
-  const failed = selfTest().filter(([, ok]) => !ok);
+if (!main) {
+  // 被自测或 ixd-gate 导入时不跑命令行
+} else if (mode[0] === "--self-test") {
+  const cases = (await import("./check-aop-selftest.mjs")).selfTest({ DIRECT, compare, listed, rewrite, scan });
+  const failed = cases.filter(([, ok]) => !ok);
   for (const [name] of failed) console.error(`失败: ${name}`);
   if (failed.length) process.exit(1);
-  console.log(`check-aop 自测 ${selfTest().length} 条通过`);
+  console.log(`check-aop 自测 ${cases.length} 条通过`);
 } else if (mode[0] === "--write" && mode.length === 1) run(true, ref);
 else if (!mode.length && ref) run(false, ref);
 else {
