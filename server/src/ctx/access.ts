@@ -53,7 +53,7 @@ export function ctxClosed(core: Core, channel: string): boolean {
 }
 
 /** 令牌看得到这个群 = 颁发账号看得到 ∩ 范围 ∩ 群没关外接。 */
-export function ctxSees(core: Core, g: CtxGrant, channel: string): boolean {
+export function ctxSees(core: Core, g: Pick<CtxGrant, "uid" | "scope">, channel: string): boolean {
   return !!channel && inScope(core, g.scope, channel) && !ctxClosed(core, channel) && issuerSees(core, g.uid, channel);
 }
 
@@ -73,8 +73,8 @@ function candidates(core: Core, scope: CtxScope): string[] {
   }
 }
 
-/** 令牌当前看得到的全部群。 */
-export function ctxRooms(core: Core, g: CtxGrant): string[] {
+/** 令牌 (或将要颁发的令牌) 当前看得到的全部群。 */
+export function ctxRooms(core: Core, g: Pick<CtxGrant, "uid" | "scope">): string[] {
   return candidates(core, g.scope).filter((ch) => ctxSees(core, g, ch));
 }
 

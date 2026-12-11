@@ -25,7 +25,7 @@ const proj: Project = { id: "j:a", workspace: WS, name: "产品组", access: "wo
 function fakeRegistry() {
   let n = 0;
   const key = () => ({ info: { id: `k${++n}` }, key: `secret${n}` });
-  return { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => key(), addKey: key, saveSource() {}, deleteKey() {}, source: () => null, key: () => null };
+  return { createSource: (s: object) => ({ ...s, id: `s${++n}` }), addKey: key, saveSource() {}, deleteKey() {}, source: () => null, key: () => null };
 }
 
 type Outcome = { status: number; error?: string };

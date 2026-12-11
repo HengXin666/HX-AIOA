@@ -1,9 +1,10 @@
 import { CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
-import { randomId, randomSecret, sha256 } from "../auth";
+import { mintSecret, randomId, sha256, type Minted } from "../auth";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 
 type BodyRow = { body: string };
 export type CtxCause = { seq: number; hop: number };
+export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 const EXPIRES = "json_extract(body, '$.expires')";
 const KIND = "json_extract(body, '$.kind')";
 const PRODUCT = "json_extract(body, '$.product')";
@@ -45,8 +46,11 @@ export class CtxStore {
     return this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
   }
 
-  async issue(uid: string, req: CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number }, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
-    const token = randomSecret(CTX_TOKEN_PREFIX);
+  async issue(uid: string, req: GrantReq, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
+    return this.add(uid, req, await mintSecret(CTX_TOKEN_PREFIX), now);
+  }
+
+  add(uid: string, req: GrantReq, { secret: token, hash }: Minted, now = Date.now()): { grant: CtxGrant; token: string } {
     const grant: CtxGrant = {
       id: randomId(CTX_ID_PREFIX),
       name: req.name,
@@ -62,7 +66,7 @@ export class CtxStore {
     if (req.product) grant.product = req.product;
     if (req.filter) grant.filter = req.filter;
     if (req.mention) grant.mention = req.mention;
-    this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, await sha256(token), uid, JSON.stringify(grant));
+    this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
     return { grant, token };
   }
 

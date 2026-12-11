@@ -6,6 +6,7 @@ import {
   CTX_RULE_ACTIONS,
   CTX_SCOPE_KINDS,
   CTX_SETTING_TTL,
+  CTX_TOKEN_PREFIX,
   CTX_TRIGGERS,
   CTX_TTL_DEFAULT_DAYS,
   CTX_TTL_MAX_DAYS,
@@ -30,7 +31,6 @@ import {
   productName,
   tokenPrompt,
   type CtxFilter,
-  type CtxGrantCreate,
   type CtxGrantIssued,
   type CtxPerm,
   type AgentProduct,
@@ -40,6 +40,7 @@ import {
   type TokenAgentKind,
 } from "@hx-aioa/protocol";
 import { CLI_INSTALL } from "../agent-prompt";
+import { mintSecret } from "../auth";
 import { baseOf } from "../api-chats";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
@@ -47,7 +48,8 @@ import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { issuerSeesScope, scopeText } from "./access";
-import { CTX_MENTION_ROUTES, mentionArg, roomNames } from "./mention";
+import type { GrantReq } from "./store";
+import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
@@ -106,10 +108,10 @@ async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<num
 }
 
 const scopeKey = (s: CtxScope): string => (s.kind === "room" ? `r:${s.channel}` : s.id);
-/** 名字要避开谁: 群令牌是群里所有 Agent (含别人接入的), 回 AGENT_NAME_TAKEN; 其它范围是我在同一范围还没过期的令牌。 */
-function namePeers(c: ReqCtx, uid: string, scope: CtxScope, now: number): { peers: string[]; taken: string } {
-  if (scope.kind === "room") return { peers: roomNames(c.core, scope.channel, now), taken: AGENT_NAME_TAKEN };
-  return { peers: c.core.ctx.store.grants(uid).filter((g) => g.expires > now && scopeKey(g.scope) === scopeKey(scope)).map((g) => g.name), taken: ERR_CTX_NAME_TAKEN };
+/** 名字要避开谁: rooms 是令牌将要读的每个群里的所有 Agent (含别人接入的, #593), 回 AGENT_NAME_TAKEN; mine 是我在同一范围还没过期的令牌 (范围里还没有群时也拦)。 */
+function namePeers(c: ReqCtx, uid: string, scope: CtxScope, now: number): { rooms: string[]; mine: string[] } {
+  const rooms = scope.kind === "room" ? roomNames(c.core, scope.channel, now) : scopeNames(c.core, uid, scope, now);
+  return { rooms, mine: c.core.ctx.store.grants(uid).filter((g) => g.expires > now && scopeKey(g.scope) === scopeKey(scope)).map((g) => g.name) };
 }
 
 async function issue(c: ReqCtx): Promise<Response> {
@@ -129,13 +131,15 @@ async function issue(c: ReqCtx): Promise<Response> {
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
   const ttlMs = await ttlOf(c, kind, b.ttlDays);
-  // 接入弹窗预填名称 (#586): 重名只看同一范围 (群令牌看群里所有 Agent, 其它范围看我在同一范围的令牌); 判重名在落库前, 但 store.issue 里还要 await 算 sha256, 同名请求并发时仍可能都通过
+  const minted = await mintSecret(CTX_TOKEN_PREFIX);
+  // 接入弹窗预填名称 (#586); 从判重名到落库不能有 await, 否则同名请求并发时都能通过 (#592)
   const now = Date.now();
-  const { peers, taken } = namePeers(c, uid, scope, now);
-  const name = named ?? defaultAgentName(agentBaseName(kind, product), peers);
-  if (agentNameTaken(name, peers)) throw conflict(taken);
-  const req: CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number } = { kind, name, scope, perms: b.perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
-  const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
+  const { rooms, mine } = namePeers(c, uid, scope, now);
+  const name = named ?? defaultAgentName(agentBaseName(kind, product), [...rooms, ...mine]);
+  if (agentNameTaken(name, rooms)) throw conflict(AGENT_NAME_TAKEN);
+  if (agentNameTaken(name, mine)) throw conflict(ERR_CTX_NAME_TAKEN);
+  const req: GrantReq = { kind, name, scope, perms: b.perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
+  const { grant, token } = c.core.ctx.store.add(uid, req, minted, now);
   return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);
 }
 

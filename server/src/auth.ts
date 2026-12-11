@@ -39,6 +39,14 @@ export function randomId(prefix: string, bytes = 8): string {
   return prefix + hex(crypto.getRandomValues(new Uint8Array(bytes)).buffer);
 }
 
+export type Minted = { secret: string; hash: string };
+
+/** 明文与 hash 先算好, 判重到落库那一段就不用再 await (#592)。 */
+export async function mintSecret(prefix: string): Promise<Minted> {
+  const secret = randomSecret(prefix);
+  return { secret, hash: await sha256(secret) };
+}
+
 export function randomSecret(prefix: string): string {
   const raw = crypto.getRandomValues(new Uint8Array(24));
   return prefix + btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
