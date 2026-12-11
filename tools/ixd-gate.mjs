@@ -1,9 +1,14 @@
 #!/usr/bin/env node
-// 交互门禁 (#502): PR 引用的 issue 要有 "## 功能阐述" 评论 (含 "### 切点", #578), 改了界面的 PR 还要有结论为通过的 "## 交互评审"。
+// 交互门禁 (#502): PR 引用的 issue 要有 "## 功能阐述" 评论 (含 "### 切点", #578), 改了界面的 PR 还要有结论为通过的 "## 交互评审";
+// 切面棘轮 (#578): 用本文件旁边的 check-aop.mjs (CI 里是 base 分支的) 核 PR 合进 base 后的树, 结论并进同一个状态
 //   node tools/ixd-gate.mjs --self-test   规则自测
-//   node tools/ixd-gate.mjs --pr <N>      只读核对一个 PR, 不写状态 (要 GH_TOKEN 或 GITHUB_TOKEN)
+//   node tools/ixd-gate.mjs --pr <N>      只读核对一个 PR, 不写状态 (要 GH_TOKEN 或 GITHUB_TOKEN, 在仓库里跑)
 //   node tools/ixd-gate.mjs --event       CI 用: 按 GITHUB_EVENT_* 找到受影响的 PR, 把结论写成提交状态 ixd-gate
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const CONTEXT = "ixd-gate";
 const SPEC_MARK = "## 功能阐述";
@@ -120,8 +125,14 @@ function checkReview(notes) {
   return errs;
 }
 
-/** 纯规则: 输入 PR 的正文, 改动文件, 引用的 issue 及其评论, PR 上的评论与 review。 */
-export function evaluate({ body, files, issues, prNotes }) {
+/** 切面棘轮的结论; aop 为 null 表示 base 还没有 check-aop (引入它的那个 PR), 不核。 */
+function checkAop(aop) {
+  if (!aop) return [];
+  return aop.errors.map((e) => `切面棘轮: ${e}`);
+}
+
+/** 纯规则: 输入 PR 的正文, 改动文件, 引用的 issue 及其评论, PR 上的评论与 review, base 版 check-aop 的结果。 */
+export function evaluate({ body, files, issues, prNotes, aop = null }) {
   const refs = issueRefs(body);
   const ui = files.some(isUiFile);
   const problems = [];
@@ -131,6 +142,7 @@ export function evaluate({ body, files, issues, prNotes }) {
     problems.push(...(issue ? checkSpec(issue, ui) : [`#${n} 不存在`]));
   }
   if (ui) problems.push(...checkReview(prNotes));
+  problems.push(...checkAop(aop));
   return { ok: problems.length === 0, ui, refs, problems };
 }
 
@@ -165,6 +177,38 @@ async function loadIssue(number) {
   return { number, isPR: Boolean(issue.pull_request), comments: comments.map((c) => note(c, c.updated_at)) };
 }
 
+const AOP_SCRIPT = fileURLToPath(new URL("./check-aop.mjs", import.meta.url));
+const sh = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
+
+/**
+ * 用本文件旁边的 check-aop.mjs 核 PR: 在临时工作树里把 PR 头合进 base, 按 base 的棘轮数。
+ * CI 检出的是 base 分支, 所以 PR 改了 check-aop.mjs, 棘轮或 workflow 都改不了这一步。
+ */
+function aopOf(pr) {
+  if (!existsSync(AOP_SCRIPT)) return null;
+  const base = `refs/remotes/origin/${pr.base.ref}`;
+  const head = `refs/remotes/aop/pr-${pr.number}`;
+  const dir = mkdtempSync(join(tmpdir(), "aop-"));
+  try {
+    sh("git", ["fetch", "-q", "--no-tags", "origin", `+refs/heads/${pr.base.ref}:${base}`, `+refs/pull/${pr.number}/head:${head}`]);
+    sh("git", ["worktree", "add", "-q", "--detach", dir, base]);
+    try {
+      sh("git", ["-c", "user.name=ixd-gate", "-c", "user.email=ixd-gate@localhost", "merge", "-q", "--no-edit", head], dir);
+    } catch {
+      return { errors: [`#${pr.number} 和 ${pr.base.ref} 有冲突, 跟上 ${pr.base.ref} 后再核`], review: [] };
+    }
+    return JSON.parse(sh(process.execPath, [AOP_SCRIPT, "--json", "--base", base], dir));
+  } catch (e) {
+    return { errors: [`check-aop 没跑起来: ${String(e.stderr || e.message).split("\n").find((l) => /Error|找不到/.test(l)) ?? e.message}`], review: [] };
+  } finally {
+    try {
+      sh("git", ["worktree", "remove", "--force", dir]);
+    } catch {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+}
+
 async function judge(number) {
   const pr = await gh(`/repos/${REPO}/pulls/${number}`);
   if (!pr) throw new Error(`#${number} 不是 PR`);
@@ -173,7 +217,8 @@ async function judge(number) {
   const comments = await all(`/repos/${REPO}/issues/${number}/comments`);
   const reviews = await all(`/repos/${REPO}/pulls/${number}/reviews`);
   const prNotes = [...comments.map((c) => note(c, c.updated_at)), ...reviews.map((r) => note(r, r.submitted_at))];
-  return { pr, verdict: evaluate({ body: pr.body, files, issues, prNotes }) };
+  const aop = pr.state === "open" ? aopOf(pr) : null;
+  return { pr, verdict: evaluate({ body: pr.body, files, issues, prNotes, aop }) };
 }
 
 function report(number, { ok, ui, refs, problems }) {
@@ -259,6 +304,10 @@ function selfTest() {
     ["有主要问题却写通过", { ...ui, prNotes: [pass(review("通过", "- [主要] 多选放在 + 菜单"))] }, false],
     ["主要问题已解决可通过", { ...ui, prNotes: [pass(review("通过", "- [主要] 多选放在 + 菜单 [已解决]"))] }, true],
     ["结论不是最后一行", { ...ui, prNotes: [pass(`${review("通过")}\n补充`)] }, false],
+    // 切面棘轮 (#578): 用 base 分支的 check-aop 核 PR 的合并树, 结论并进 ixd-gate
+    ["切面棘轮报错拦下", { ...base, aop: { errors: ["server/src/c.ts 写了路由常量 1 次 (base 0)"], review: [] } }, false],
+    ["base 还没有 check-aop 不核", { ...base, aop: null }, true],
+    ["切面棘轮干净放行", { ...base, aop: { errors: [], review: [] } }, true],
     ["自测文件不算界面", { ...base, files: ["client/web/src/ui/chat/collab.check.tsx", "client/web/src/core/outbox.ts"] }, true],
     ["安卓页面算界面", { ...base, files: ["client/android/app/src/main/java/com/hengxin/aioa/ui/chat/Composer.kt"] }, false],
     ["安卓长连接不算界面", { ...base, files: ["client/android/app/src/main/java/com/hengxin/aioa/link/Link.kt"] }, true],

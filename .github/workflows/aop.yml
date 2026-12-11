@@ -1,13 +1,14 @@
 name: 切面棘轮
 
-# 处处可切面 (#578): 默认实现的直调与固定路由不超过 base 分支, 新行为文件要登记切点或写死理由; 守卫先自测再扫全仓
-# 上限取 base 分支的 tools/aop-ratchet.json, 不取 PR 自己带的 (PR 改高棘轮也拦); 提高与新登记打成告警给评审
+# 处处可切面 (#578): 跑 PR 自带的 check-aop 与 ixd-gate 自测和核对, 给作者早看到问题; 不是放行依据。
+# 放行依据是必需检查 ixd-gate: 它用 base 分支的 check-aop 核 PR 合进 base 后的树 (pull_request_target),
+# PR 改松脚本, 棘轮或 workflow 都绕不过; 新的 raise 与 registered 要主人在 PR 上发 "## 切面放行" 才过
 on:
   pull_request:
-    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/aop-ratchet.json", ".github/workflows/aop.yml"]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
   push:
     branches: [main]
-    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/aop-ratchet.json", ".github/workflows/aop.yml"]
+    paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]
 
 permissions:
   contents: read
@@ -23,18 +24,8 @@ jobs:
         with:
           node-version: "22"
       - run: node tools/check-aop.mjs --self-test
+      - run: node tools/ixd-gate.mjs --self-test
       - name: 对照 base 分支
         env:
           AOP_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
         run: node tools/check-aop.mjs
-      # PR 自带的检查脚本可能被改松, 再用 base 版本的脚本核一遍; base 还没有脚本 (引入它的 PR) 时跳过
-      - name: base 版本的检查脚本再核一遍
-        env:
-          AOP_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
-        run: |
-          if git cat-file -e "$AOP_BASE:tools/check-aop.mjs" 2>/dev/null; then
-            git show "$AOP_BASE:tools/check-aop.mjs" > "$RUNNER_TEMP/check-aop-base.mjs"
-            node "$RUNNER_TEMP/check-aop-base.mjs"
-          else
-            echo "base $AOP_BASE 还没有 tools/check-aop.mjs, 跳过"
-          fi

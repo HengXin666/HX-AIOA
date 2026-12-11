@@ -1,8 +1,10 @@
 name: ixd-gate
 
-# 交互门禁 (#502): 结论写成提交状态 ixd-gate (main 的必需检查); issue 或 PR 上补了评论会重跑
+# 交互门禁 (#502) 与切面棘轮 (#578): 结论写成提交状态 ixd-gate (main 的必需检查); issue 或 PR 上补了评论会重跑
+# 一律跑 base 分支的脚本与这份 workflow: PR 事件用 pull_request_target (workflow 取 base), 检出也指定 base,
+# 所以 PR 改了 tools/ixd-gate.mjs, tools/check-aop.mjs, 棘轮或本文件, 都改不了这次核对; PR 的代码只当文件读, 不执行
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, edited, synchronize, reopened, ready_for_review]
   pull_request_review:
     types: [submitted, edited, dismissed]
@@ -30,10 +32,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # pull_request_review 默认检出 PR 的合并提交, 这里固定检出 base; 切面棘轮要合并 PR 头, 取全历史
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: 规则自测
         run: node tools/ixd-gate.mjs --self-test
-      - name: 核对功能阐述与交互评审
+      - name: 核对功能阐述, 交互评审与切面棘轮
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node tools/ixd-gate.mjs --event

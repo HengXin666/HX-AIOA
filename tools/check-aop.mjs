@@ -6,10 +6,11 @@
 // 上限永远取 base 分支 (默认 origin/main) 的棘轮, 不取本 PR 自己带的; base 还没有棘轮时按 base 的代码现算
 //   node tools/check-aop.mjs [--base <ref>]          核对 (CI 传 PR 的目标分支)
 //   node tools/check-aop.mjs --write [--base <ref>]  只往下收紧棘轮; 超过 base 的次数与没登记的新文件不写, 照样失败
+//   node tools/check-aop.mjs --json [--base <ref>]   核对结果打成 JSON { errors, review, notes } (ixd-gate 用, 退出 0)
 //   node tools/check-aop.mjs --self-test             规则自测
 // 确实要提高某个文件的次数: 在棘轮 raise 写 { "<名字>": { "<文件>": { "to": n, "理由": "..." } } }, CI 把它列给评审
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const RATCHET = "tools/aop-ratchet.json";
@@ -358,18 +359,19 @@ function baseOf(ref) {
     return JSON.parse(git(["show", `${ref}:${RATCHET}`]));
   } catch {
     const files = git(["ls-tree", "-r", "--name-only", ref]).split("\n").filter(Boolean);
-    console.log(`base ${ref} 还没有 ${RATCHET}, 按 base 的代码现算上限`);
+    console.error(`base ${ref} 还没有 ${RATCHET}, 按 base 的代码现算上限`);
     return { ...scan(files, (f) => git(["show", `${ref}:${f}`])), registered: {} };
   }
 }
 
-function run(write, ref) {
+function run(write, ref, json = false) {
   // 还没 git add 的新文件也算, 本机跑和 CI 一样拦
   const files = git(["ls-files", "--cached", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
   const present = new Set(files);
   const cur = scan(files, (f) => readFileSync(f, "utf8"));
-  const pr = JSON.parse(readFileSync(RATCHET, "utf8"));
   const base = baseOf(ref);
+  // 树里没有棘轮 (base 还没有, 或 PR 删了它) 就按 base 的算, 删掉棘轮放宽不了
+  const pr = existsSync(RATCHET) ? JSON.parse(readFileSync(RATCHET, "utf8")) : base;
   if (write) {
     const { out, refused } = rewrite(base, pr, cur, present);
     writeFileSync(RATCHET, `${JSON.stringify(out, null, 2)}\n`);
@@ -378,6 +380,7 @@ function run(write, ref) {
     return;
   }
   const { errors, review, notes } = compare(base, pr, cur, present);
+  if (json) return console.log(JSON.stringify({ errors, review, notes }));
   const ci = process.env.GITHUB_ACTIONS === "true";
   for (const n of notes) console.log(`可收紧: ${n} (node tools/check-aop.mjs --write)`);
   for (const r of review) console.log(ci ? `::warning title=check-aop 需评审放行::${r}` : `需评审放行: ${r}`);
@@ -400,8 +403,8 @@ if (!main) {
   if (failed.length) process.exit(1);
   console.log(`check-aop 自测 ${cases.length} 条通过`);
 } else if (mode[0] === "--write" && mode.length === 1) run(true, ref);
-else if (!mode.length && ref) run(false, ref);
+else if ((!mode.length || (mode[0] === "--json" && mode.length === 1)) && ref) run(false, ref, mode[0] === "--json");
 else {
-  console.error("用法: node tools/check-aop.mjs [--write] [--base <ref>] | --self-test");
+  console.error("用法: node tools/check-aop.mjs [--write | --json] [--base <ref>] | --self-test");
   process.exit(2);
 }
