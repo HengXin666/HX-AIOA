@@ -35,7 +35,6 @@ export type SessionStep = "init" | "delta" | "reuse";
 export const AGENT_SESSION_STATES = ["ready", "pending", "stale"] as const;
 export type AgentSessionState = (typeof AGENT_SESSION_STATES)[number];
 export const AGENT_SESSION_STATE_LABEL: Record<AgentSessionState, string> = { ready: "已初始化", pending: "待初始化", stale: "待补说明" };
-export type RetiredSession = { gateway: string; accountId: string; projectId: string };
 
 /** 当前初始化提示版本为 version 时, 下一次派活前要补什么; 没发过 (或刚重置) 发整段, 版本落后只补增量。 */
 export function sessionStep(s: Pick<SessionBase, "initVersion" | "initAt">, version: number): SessionStep {
@@ -46,13 +45,11 @@ export function sessionStep(s: Pick<SessionBase, "initVersion" | "initAt">, vers
 export const sessionState = (s: Pick<SessionBase, "initVersion" | "initAt">, version: number): AgentSessionState =>
   ({ init: "pending", delta: "stale", reuse: "ready" } as const)[sessionStep(s, version)];
 
-/** 重置: 新开对话 (gen + 1, 清初始化与网关对话), 旧对话交给 retired 收掉, 免得会话越堆越多。 */
-export function resetSession(s: AgentSession, now: number): { next: AgentSession; retired: RetiredSession | null } {
+/** 重置: 新开对话 (gen + 1, 清初始化与网关对话); 旧对话一律保留不删, 留给主人回看与排查, 派活只认最新一轮 (主人 2026-12-12 01:48)。 */
+export function resetSession(s: AgentSession, now: number): AgentSession {
   const base = { grant: s.grant, gen: s.gen + 1, initVersion: 0, resetAt: now };
-  if (s.via === "manual") return { next: { ...base, via: "manual" }, retired: null };
-  const next: AgentSession = { ...base, via: "gateway", gateway: s.gateway, ...(s.accountId ? { accountId: s.accountId } : {}) };
-  const retired = s.accountId && s.projectId ? { gateway: s.gateway, accountId: s.accountId, projectId: s.projectId } : null;
-  return { next, retired };
+  if (s.via === "manual") return { ...base, via: "manual" };
+  return { ...base, via: "gateway", gateway: s.gateway, ...(s.accountId ? { accountId: s.accountId } : {}) };
 }
 
 // 群信息 "工作区" 段的四个状态, 与 hxoa 本机面板同词

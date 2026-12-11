@@ -1,6 +1,6 @@
 # 工作区映射: 群里看谁在做什么, 派活与续上下文 (#612)
 
-主人 2026-12-12 定方向: 把 hxoa 服务内化为 AIOA 插件 "工作区映射", 作为一段时间的专项; 同日拍板三个待定问题, 并补了云 Agent 会话复用与重置两条。原话见下, 与本文冲突时以原话与 #612 正文为准。数据形状的真源是 `protocol/src/v1/mapping.ts`, 本文的表格是行为的真源, 改说法先改表。
+主人 2026-12-12 定方向: 把 hxoa 服务内化为 AIOA 插件 "工作区映射", 作为一段时间的专项; 同日拍板三个待定问题, 并补了云 Agent 会话复用, 重置与旧会话保留三条。原话见下, 与本文冲突时以原话与 #612 正文为准。数据形状的真源是 `protocol/src/v1/mapping.ts`, 本文的表格是行为的真源, 改说法先改表。
 
 术语: hxoa 是主人的仓库 HengXin666/hxoa, 把本机目录映射给远端 AI 读写与执行; hxoad 是它的服务进程; 外接令牌是 AIOA 的 `hxc_` 令牌 (`protocol/src/v1/ctx.ts`, #266); hxoa 插件是 `hengxin666.hxoa` (私有源, #97 #104 #438), 现在只挂在 "应用" 页。
 
@@ -10,6 +10,7 @@
 - 拍板: 全部实现 (M0 到 M4), Web 与安卓两端, hxoa 相关界面对齐 hxoa 本机面板; 映射挂项目层, 域与群可覆盖; 映射令牌不过期, 只手动吊销; Hark 标为 "只在 Hark 对话里派活"。
 - 会话复用 (01:33): "针对云 Agent 那一端, 我们首次操作时, 需要做类似于初始化提示词的工作, 告诉它要去接什么, 或者提供什么工具来实现自动化。之后我们做任何事情, 都直接复用这个对话, 而不是重新开启一个新对话"
 - 会话重置 (01:37): "如果是一个独立的新任务, 应该支持重置会话。不然的话, 很多会话一直堆在这里, 那也很烦人的。" "你也要纳入这个设计考量。"
+- 旧会话保留 (01:48): "你全部保留就行了。网关上面的旧会话你也不需要去删除, 毕竟我后续可能会切回来看, 或者作为 debug。反正我们永远只操作最新的就行"
 
 ## 1. 闭环
 
@@ -86,15 +87,17 @@ hxoa 侧删令牌失败 (hxoad 离线) 时外接令牌照删, 把 `tok` 记进�
 
 | 接法 | 第一次 | 之后派活 (继续当前会话) | 重置会话 |
 | --- | --- | --- | --- |
-| `gateway` (经云 Agent 插件的网关) | `POST /cloud-agent/gateways/{id}/agents/{agentId}/messages` 发初始化提示, 记下回来的 `accountId` `projectId` | 一律 `POST .../accounts/{accountId}/projects/{projectId}/messages`, 同一对话 | 新对话发初始化提示, 绑定新 `projectId`, 再删旧对话: 网关没有归档接口, 只有 `DELETE .../accounts/{a}/projects/{p}` (`server/src/cloud-agent/account-ops.ts` `deleteProject`), 新对话初始化成功后才删 |
-| `manual` (Hark 等只在自己对话里干活的) | 接入窗口给初始化提示, 主人自己发到 Hark 对话 | 给一行 "在原对话里发这句", 卡片注明会话已初始化 | 给 "新开一个对话, 发这段初始化提示"; 旧对话在 Hark 那边, AIOA 删不了, 只是不再引用 |
+| `gateway` (经云 Agent 插件的网关) | `POST /cloud-agent/gateways/{id}/agents/{agentId}/messages` 发初始化提示, 记下回来的 `accountId` `projectId` | 一律 `POST .../accounts/{accountId}/projects/{projectId}/messages`, 同一对话 | 新对话发初始化提示, 绑定新 `projectId`; 旧对话留在网关上, 不删不归档, 主人可切回去看或排查 |
+| `manual` (Hark 等只在自己对话里干活的) | 接入窗口给初始化提示, 主人自己发到 Hark 对话 | 给一行 "在原对话里发这句", 卡片注明会话已初始化 | 给 "新开一个对话, 发这段初始化提示"; 旧对话留在 Hark 那边, 不再引用 |
 
-下一次派活前补什么由纯函数 `sessionStep(session, 当前版本)` 定: 没发过或刚重置 → `init`; 版本落后 → `delta`; 否则 `reuse`。重置由 `resetSession` 算: `gen + 1`, `resetAt = now`, `initVersion` 归零, 清掉 `initAt` 与 `projectId`, 返回要收掉的旧对话 (`manual` 为 `null`)。
+下一次派活前补什么由纯函数 `sessionStep(session, 当前版本)` 定: 没发过或刚重置 → `init`; 版本落后 → `delta`; 否则 `reuse`。重置由 `resetSession` 算: `gen + 1`, `resetAt = now`, `initVersion` 归零, 清掉 `initAt` 与 `projectId`, 只返回新会话。
+
+旧会话一律保留 (主人 01:48): 重置不删也不归档任何旧对话, 网关与 `manual` 一样; 派活, 补初始化与增量说明只发到最新一轮 (`gen` 最大) 绑定的对话。
 
 什么时候重置:
 - 继续同一件事 (同一个 issue, 同一条讨论) 复用绑定的对话, 这是默认。
 - 独立的新任务可以重置。派活时两个选项: 继续当前会话 (默认) / 新任务, 重置会话 (`DISPATCH_MODES`)。
-- 群信息 "工作区" 段每个云 Agent 行有 "重置会话", 点了先确认 (`KitConfirm`: "会新开一个对话并重发初始化提示, 旧对话会被删除" / Hark 是 "...旧对话留在 Hark 里"), 地址 `POST /chats/{channel}/workspace/agents/{tok}/reset`。
+- 群信息 "工作区" 段每个云 Agent 行有 "重置会话", 点了先确认 (`KitConfirm`: "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活"), 地址 `POST /chats/{channel}/workspace/agents/{tok}/reset`。
 - 行上显示会话状态: 已初始化 / 待初始化 / 待补说明, 与第几轮 (`gen`)。
 
 Hark 不在群里领单 (#612 正文 "Hark 的边界"): 它的 `via` 固定 `manual`, 接入窗口里标 "只在 Hark 对话里派活"; 它用只读外接令牌读群上下文, 经映射连工作区干活, 进度靠 `hxoa ckpt` 与分支名回到群里。
@@ -182,7 +185,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `prompt.render` id `agent-setup-hxoa` `agent-init` `agent-init-delta` `agent-dispatch-line` | (id, 变量) → 正文 | 提示词书默认正文 | P7 P12 |
 | `agent.kinds` | 账号 → 种类与产品表 | Hark 标 "只在 Hark 对话里派活", `via: manual` | P8 |
 | `agent.session.dispatch` | (会话, 任务, `DispatchMode`) → 发到哪个对话, 先补什么 | `sessionStep`: init / delta / reuse; gateway 发同一 `projectId`, manual 出一行 | P12 |
-| `agent.session.reset` | (会话, 发起人) → 新会话 + 要收掉的旧对话 | `resetSession` (gen + 1); gateway 新对话初始化成功后 `DELETE` 旧 project; manual 给 "新开一个对话, 发这段初始化提示" | P12 |
+| `agent.session.reset` | (会话, 发起人) → 新会话 | `resetSession` (gen + 1), 旧对话保留; gateway 下次派活新开对话发初始化提示; manual 给 "新开一个对话, 发这段初始化提示" | P12 |
 | `ingest.adapt` 来源 `hxoa` | (hxoad 推送) → 心跳 / 令牌事件 | HMAC 校验后更新在线与进度 | P10 |
 | `workspace.presence` | (最后心跳, 现在) → 在线 / 离线 | 3 分钟没心跳离线 | P10 |
 | `workspace.card.update` | (卡片, 事件: ckpt / PR 开 / PR 合入) → 新卡片内容或收卡 | 第 8 节的表 | P11 |
@@ -205,4 +208,4 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 
 ## 14. 待主人定
 
-- 重置会话时网关那边的旧对话: 网关只有删除接口, 本文按 "新对话初始化成功后删旧的" 写, 删了就不能再从群里跳回旧对话查它做过什么。要不要改成保留最近一个旧对话, 再早的才删?
+- 暂无。已定: 重置会话时网关那边的旧对话全部保留, 不删 (主人 2026-12-12 01:48: "你全部保留就行了。网关上面的旧会话你也不需要去删除, 毕竟我后续可能会切回来看, 或者作为 debug。反正我们永远只操作最新的就行"), 写进第 7 节。

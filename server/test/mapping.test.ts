@@ -97,15 +97,14 @@ test("会话: 第一次发初始化, 之后复用, 版本升级补增量", () =>
   assert.deepEqual([sessionState(fresh, 2), sessionState(inited, 2), sessionState(inited, 3)], ["pending", "ready", "stale"]);
 });
 
-test("重置会话: gen 加一, 清初始化, 交出旧对话; 手动接入没有旧对话可收", () => {
+test("重置会话: gen 加一, 清初始化与网关对话; 不交出旧对话 (旧的一律保留)", () => {
   const gw: Session = { grant: "ctx_1", via: "gateway", gateway: "gw1", accountId: "a1", projectId: "p1", gen: 0, initVersion: 2, initAt: T0 };
-  const { next, retired } = resetSession(gw, T0 + 5);
+  const next = resetSession(gw, T0 + 5);
   assert.deepEqual(next, { grant: "ctx_1", via: "gateway", gateway: "gw1", accountId: "a1", gen: 1, initVersion: 0, resetAt: T0 + 5 });
-  assert.deepEqual(retired, { gateway: "gw1", accountId: "a1", projectId: "p1" });
   assert.equal(sessionStep(next, 2), "init");
-  assert.equal(resetSession(resetSession(next, T0 + 6).next, T0 + 7).next.gen, 3);
+  assert.equal(resetSession(resetSession(next, T0 + 6), T0 + 7).gen, 3);
   const manual: Session = { grant: "ctx_2", via: "manual", gen: 4, initVersion: 1, initAt: T0 };
-  assert.deepEqual(resetSession(manual, T0 + 5), { next: { grant: "ctx_2", via: "manual", gen: 5, initVersion: 0, resetAt: T0 + 5 }, retired: null });
+  assert.deepEqual(resetSession(manual, T0 + 5), { grant: "ctx_2", via: "manual", gen: 5, initVersion: 0, resetAt: T0 + 5 });
 });
 
 test("映射令牌不过期: 比任何现实时间都大", () => {
