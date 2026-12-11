@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CTX_SOURCE_TYPE, FEATURED_PRODUCTS, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_SETTINGS, SETTING_CONNECT_FEATURED, type ChatAgent, type CtxChatBots, type Project } from "@hx-aioa/protocol";
+import { AGENT_NAME_LONG, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CTX_SOURCE_TYPE, FEATURED_PRODUCTS, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_SETTINGS, SETTING_CONNECT_FEATURED, type ChatAgent, type CtxChatBots, type Project } from "@hx-aioa/protocol";
 import { CONFIG_ROUTES } from "../src/api-config";
 import { Config } from "../src/config";
 import { CHAT_ROUTES, saveAgents } from "../src/api-chats";
@@ -202,6 +202,23 @@ test("旧数据同名 / 超长时只改可读群, 200 (#586): 名字没变不校
   assert.deepEqual(await patch(old[1], { name: long, reads: [] }), { status: 200, reads: [] }, "超长的旧名只改群");
   assert.equal((await patch(old[1], { name: `${long}多` })).status, 400, "真改名仍按上限");
   assert.equal((await patch(old[1], { name: "云 Agent" })).status, 409, "真改名仍判重名");
+});
+
+test("超长旧名只改大小写不能绕过上限 (#602): 原样带回放过, 改大小写按上限判, 上限内改大小写照存", async () => {
+  const t = setup();
+  Object.assign(t.core, { registry: fakeRegistry() });
+  const long = "hark".repeat(10);
+  await pollAs(t, "早报");
+  await pollAs(t, "晚报 hark");
+  const [early, late] = t.core.chats.chat(G1)?.agents ?? [];
+  saveAgents(t.core, G1, [{ ...early, name: long }, late]);
+  const patch = (a: ChatAgent, body: object) => outcome(call(t.core, CHAT_ROUTES, ownerWho, "PATCH", PATH_CHAT_AGENT.replace("{channel}", G1).replace("{keyId}", a.keyId), body));
+  const names = () => (t.core.chats.chat(G1)?.agents ?? []).map((a) => a.name);
+  assert.deepEqual(await patch(early, { name: long, reads: [G1] }), { status: 200, error: undefined }, "40 字旧名原样带回");
+  assert.deepEqual(await patch(early, { name: ` ${long} `, reads: [] }), { status: 200, error: undefined }, "只差首尾空白也放过");
+  assert.deepEqual(await patch(early, { name: long.toUpperCase() }), { status: 400, error: AGENT_NAME_LONG }, "只改大小写按上限判");
+  assert.deepEqual(await patch(late, { name: "晚报 HARK" }), { status: 200, error: undefined }, "上限内只改大小写照存");
+  assert.deepEqual(names(), [long, "晚报 HARK"]);
 });
 
 test("令牌名只在同一范围判重名: 我在别的群用过的名字不拦, 默认名也不加序号", async () => {

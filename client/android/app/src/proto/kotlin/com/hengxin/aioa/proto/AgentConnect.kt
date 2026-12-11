@@ -80,3 +80,29 @@ object AgentConnect {
     fun pollAsk(name: String, task: String, v: Map<String, List<String>> = emptyMap()): PollAsk =
         PollAsk(name.trim(), values(AgentKind.CLOUD_POLL, v).getValue("mode").first(), task.trim())
 }
+
+/** 编辑框的状态行: 已存, 在存, 没存上。 */
+enum class SaveLine { SAVED, SAVING, FAILED }
+
+/**
+ * 改了就存的状态 (#201 #586): saved 是服务端认了的值, sending 是最后一次发出的值, seq 是它的序号, failed / failedAt 是最后一次的失败原因与值。
+ * 只认最后一次请求的回应 (#602): 快拨时先发的回应可能后到, 拨回原值的也是一次新请求, 按序号而不是按值认。
+ */
+data class AutoSave<T>(val saved: T, val sending: T? = null, val seq: Int = 0, val failed: String = "", val failedAt: T? = null) {
+    /** 服务端最终会是的值: 有请求在路上就是最后发的那次; 拨回已存的值时它不等于 saved, 也要发一次盖掉在路上的。 */
+    val target: T get() = sending ?: saved
+
+    fun send(next: T): AutoSave<T> = copy(sending = next, seq = seq + 1, failed = "", failedAt = null)
+
+    fun done(id: Int, err: String?): AutoSave<T> {
+        val next = sending ?: return this
+        if (id != seq) return this
+        return if (err == null) AutoSave(next, seq = seq) else copy(sending = null, failed = err, failedAt = next)
+    }
+
+    fun line(now: T): SaveLine = when {
+        failed.isNotEmpty() && now == failedAt -> SaveLine.FAILED
+        now == saved && sending == null -> SaveLine.SAVED
+        else -> SaveLine.SAVING
+    }
+}

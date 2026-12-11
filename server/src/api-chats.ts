@@ -264,8 +264,9 @@ async function patchAgent(c: ReqCtx): Promise<Response> {
   if (typeof p === "string") return fail(400, p);
   const ignored = isObj(raw) ? CREATE_ONLY_FIELDS.filter((k) => k in raw) : [];
   if (ignored.length) console.warn(`PATCH Agent 忽略只在新建时生效的字段: ${ignored.join(", ")}`);
-  // 名字真变了才按新规则判长度与同群重名 (#586); 原名不变放过, 旧数据里同名或超长的只改群也能存
-  const bad = p.name !== undefined && agentNameKey(p.name) !== agentNameKey(old.name) ? agentNameError(p.name, roomNames(c.core, channel, Date.now(), old.keyId)) : "";
+  // 原名原样带回放过, 旧数据里同名或超长的只改群也能存 (#586); 只改大小写仍判长度 (#602), 不判重名
+  const n = p.name;
+  const bad = n === undefined || n.trim() === old.name.trim() ? "" : agentNameError(n, agentNameKey(n) === agentNameKey(old.name) ? [] : roomNames(c.core, channel, Date.now(), old.keyId));
   if (bad) return bad === AGENT_NAME_TAKEN ? fail(409, bad, CODE_CONFLICT) : fail(400, bad);
   const base = baseOf(c.url);
   const { job: _j, mode: _m, product: _p, ...picked } = p;
