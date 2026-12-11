@@ -215,8 +215,8 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
     // 服务端认了才记 saved; 失败就地显示, 不先写 "已自动保存" (#586)
     val flush = {
         val next = name.trim() to reads
-        if (nameError.isEmpty() && name.isNotBlank() && next != st.saved && next != st.sending) {
-            val rename = next.first.takeIf { it != st.saved.first }
+        if (nameError.isEmpty() && name.isNotBlank() && next != st.target) {
+            val rename = next.first.takeIf { it != st.saved.first || it != st.target.first }
             st = st.send(next)
             save(rename, next.second.toList()) { err -> st = st.done(next, err) }
         }

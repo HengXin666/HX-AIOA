@@ -20,6 +20,15 @@ class AutoSaveTest {
     }
 
     @Test
+    fun switchBackToSavedWhileSendingSendsAgain() {
+        val s = start.send("A")
+        assertEquals("A", s.target)
+        val back = s.send("旧")
+        assertEquals(AutoSave("旧"), back.done("A", null).done("旧", null))
+        assertEquals(AutoSave("旧"), back.done("旧", null).done("A", null))
+    }
+
+    @Test
     fun staleResponseBeforeLatestWaitsForLatest() {
         val s = start.send("A").send("B").done("A", null)
         assertEquals(AutoSave("旧", sending = "B"), s)

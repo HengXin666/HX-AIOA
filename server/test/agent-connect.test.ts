@@ -214,7 +214,8 @@ test("超长旧名只改大小写不能绕过上限 (#602): 原样带回放过, 
   saveAgents(t.core, G1, [{ ...early, name: long }, late]);
   const patch = (a: ChatAgent, body: object) => outcome(call(t.core, CHAT_ROUTES, ownerWho, "PATCH", PATH_CHAT_AGENT.replace("{channel}", G1).replace("{keyId}", a.keyId), body));
   const names = () => (t.core.chats.chat(G1)?.agents ?? []).map((a) => a.name);
-  assert.deepEqual(await patch(early, { name: ` ${long} `, reads: [G1] }), { status: 200, error: undefined }, "40 字旧名原样带回");
+  assert.deepEqual(await patch(early, { name: long, reads: [G1] }), { status: 200, error: undefined }, "40 字旧名原样带回");
+  assert.deepEqual(await patch(early, { name: ` ${long} `, reads: [] }), { status: 200, error: undefined }, "只差首尾空白也放过");
   assert.deepEqual(await patch(early, { name: long.toUpperCase() }), { status: 400, error: AGENT_NAME_LONG }, "只改大小写按上限判");
   assert.deepEqual(await patch(late, { name: "晚报 HARK" }), { status: 200, error: undefined }, "上限内只改大小写照存");
   assert.deepEqual(names(), [long, "晚报 HARK"]);
