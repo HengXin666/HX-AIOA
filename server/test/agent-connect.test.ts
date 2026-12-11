@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CTX_SOURCE_TYPE, FEATURED_PRODUCTS, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_SETTINGS, SETTING_CONNECT_FEATURED, type ChatAgent, type CtxChatBots, type Project } from "@hx-aioa/protocol";
 import { CONFIG_ROUTES } from "../src/api-config";
 import { Config } from "../src/config";
-import { CHAT_ROUTES } from "../src/api-chats";
+import { CHAT_ROUTES, saveAgents } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
@@ -164,6 +164,28 @@ test("改名也按同群重名拦 (#586): 不能改成群里别的 Agent 的名�
   assert.equal((await rename(early, "早报 ")).status, 200, "自己原来的名字不算重名");
   assert.equal((await rename(late, "日报")).name, "日报");
   assert.equal((await rename(early, "晚报")).name, "晚报", "别人改走后这个名字空出来了");
+});
+
+test("旧数据同名 / 超长时只改可读群, 200 (#586): 名字没变不校验长度与重名", async () => {
+  const t = setup();
+  let n = 0;
+  Object.assign(t.core, { registry: { createSource: (s: object) => ({ ...s, id: `s${++n}` }), createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }), saveSource() {}, deleteKey() {}, source: () => null, key: () => null } });
+  const poll = async (name: string) => (await call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", G1), { reads: [], task: "看帖", name })).body.agent as ChatAgent;
+  const patch = (a: ChatAgent, body: object) => call(t.core, CHAT_ROUTES, ownerWho, "PATCH", PATH_CHAT_AGENT.replace("{channel}", G1).replace("{keyId}", a.keyId), body).then(
+    (r) => ({ status: r.status, reads: (r.body as { agent?: ChatAgent }).agent?.reads }),
+    (e: { status: number }) => ({ status: e.status, reads: undefined }),
+  );
+  // PR 前的默认名是种类名, 名字上限也更长: 直接写成旧数据的样子
+  await t.issue(A, { kind: "cloud-user", name: "云 Agent" });
+  const long = "字".repeat(AGENT_NAME_MAX + 8);
+  const [same, big] = [await poll("早报"), await poll("晚报")];
+  const old = [{ ...same, name: "云 Agent" }, { ...big, name: long }];
+  saveAgents(t.core, G1, old);
+  assert.deepEqual(await patch(old[0], { name: "云 Agent", reads: [G1] }), { status: 200, reads: [G1] }, "与令牌同名的旧定时巡群只改群");
+  assert.deepEqual(await patch(old[0], { name: " 云 agent ", reads: [] }), { status: 200, reads: [] }, "只差大小写空白也算没改名");
+  assert.deepEqual(await patch(old[1], { name: long, reads: [] }), { status: 200, reads: [] }, "超长的旧名只改群");
+  assert.equal((await patch(old[1], { name: `${long}多` })).status, 400, "真改名仍按上限");
+  assert.equal((await patch(old[1], { name: "云 Agent" })).status, 409, "真改名仍判重名");
 });
 
 test("令牌名只在同一范围判重名: 我在别的群用过的名字不拦, 默认名也不加序号", async () => {
