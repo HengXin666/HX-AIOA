@@ -29,7 +29,7 @@ function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
   return (
     <KitConfirm
       trigger={
-        <Button size="xs" variant="ghost" data-end-bot={bot.id}>
+        <Button size="xs" variant="destructive" data-end-bot={bot.id}>
           结束
         </Button>
       }

@@ -1,5 +1,7 @@
 package com.hengxin.aioa.kit
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -22,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,6 +39,7 @@ private const val BODY_SP = 13
 private val STAT_MIN = 96.dp
 // 卡内左右内边距与 HomeRow 的行内边距同为 16: 块标题, 折叠内容与列表行的字落在同一条竖线上
 private val INSET = 16.dp
+private val TAG_DOT = 6.dp
 
 /** 区域卡片: 标题行 (图标, 标题, 计数, 右上动作) + 内容; 没标题时只有内容。 */
 @Composable
@@ -186,12 +192,16 @@ fun KitSteps(i: Int, n: Int, modifier: Modifier = Modifier, label: String? = nul
     }
 }
 
-/** 一个标签; live 时前面一个跳动的圆点。 */
+/** 一个标签 (#600, 同 Web KitRow 的 badges, 即 HX-UI Badge 描边 + 圆点): 中性描边胶囊, 正文色字, 语义色只在圆点上; live 时圆点跳动。 */
 @Composable
 fun KitTagChip(t: KitTag, color: Color) {
-    if (!t.live) return SoftTag(t.text, color)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        LiveDot(color, 6.dp)
-        SoftTag(t.text, color)
+    val c = Aioa.colors
+    Row(
+        Modifier.border(1.dp, c.border, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (t.live) LiveDot(color, TAG_DOT) else Box(Modifier.size(TAG_DOT).clip(CircleShape).background(color))
+        Text(t.text, c.text, 12, weight = FontWeight.Medium)
     }
 }
