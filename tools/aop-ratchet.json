@@ -339,5 +339,7 @@
     "server/src/translate": "api.ts azure.ts google.ts store.ts",
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
-  "registered": {}
+  "registered": {
+    "protocol/src/v1/mapping.ts": "workspace.mapping.resolve"
+  }
 }
