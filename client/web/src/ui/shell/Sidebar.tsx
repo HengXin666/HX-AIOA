@@ -1,5 +1,5 @@
 import { ArrowRight, ExternalLink, EyeOff, Link2, Palette } from "lucide-react";
-import { copyText, fullLink, usePointMenu } from "../kit/PointMenu";
+import { copyText, fullLink, useKitMenu } from "../kit/KitMenu";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { useTheme } from "@hx/ui/theme";
 import { Button } from "@hx/ui/ui/button";
@@ -44,18 +44,20 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { useLinkState, useMyFace, useUser } from "../../app/hooks";
+import { useLinkState, useUser } from "../../app/hooks";
 import { topBar, useTopBar } from "../../core/topbar";
 import { link, useLoc, type AreaId } from "../../app/router";
 import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
-import { UserAvatar } from "../UserAvatar";
+import { PersonAvatar } from "../people/PersonAvatar";
 import { useNavIcons } from "../../core/home-tabs";
 import { IconPicker } from "./IconPicker";
 import { NavIcon } from "./NavIcon";
 import { useMounts } from "../../core/slots";
 import { PAGE_SEG } from "../pview/Slot";
+import { ProjectTree } from "./ProjectTree";
 import { Recent } from "./Recent";
 import { CountBadge, NAV, useNavCounts, useNavKeys, type NavItem } from "./nav";
+import { Bell } from "../bell/Bell";
 
 const LINK_TEXT: Record<string, string> = {
   idle: "准备连接",
@@ -119,7 +121,7 @@ export function AppSidebar({ area }: { area: AreaId }) {
   );
   const [edit, setEdit] = useState<Edit | null>(null);
   // 右键任一项 (#167): 打开, 新标签页打开, 复制链接, 换图标 (与手机共用账号设置 homeTabs.icons)
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const editOf: OnEdit = (id, title, fallback, to) =>
     menu.open(() => {
       const save: Save | undefined = id.startsWith(SPACE_PREFIX)
@@ -185,6 +187,7 @@ export function AppSidebar({ area }: { area: AreaId }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        <ProjectTree />
         <Recent />
       </SidebarContent>
       {edit && (
@@ -308,14 +311,13 @@ function Brand() {
 
 function Me() {
   const user = useUser();
-  const face = useMyFace();
   return (
     <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
       <SidebarMenu className="min-w-0 flex-1">
         <SidebarMenuItem>
           <SidebarMenuButton asChild size="lg" tooltip={user?.display}>
             <a href={link("me")}>
-              <UserAvatar id={face} name={user?.display ?? ""} size="sm" />
+              {user && <PersonAvatar uid={user.id} name={user.display} size="sm" />}
               <span className="min-w-0 leading-tight">
                 <span className="block truncate text-sm font-medium">
                   {user?.display}
@@ -391,6 +393,7 @@ export function TopBar({
       <div ref={slot} className="flex min-w-0 flex-1 items-center gap-2">
         {extra}
       </div>
+      <Bell />
       <Button
         variant="outline"
         size="sm"

@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.LiuliPage
+import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -39,14 +40,14 @@ import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaSize
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.Glyph
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
-import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Text
 
@@ -54,100 +55,57 @@ private const val ROW_SP = 15
 private const val VALUE_SP = 13
 private const val HINT_SP = 12
 private const val GROUP_SP = 13
-private const val DISABLED_ALPHA = 0.4f
-private const val CHEVRON_RIGHT = -90f
-// 行内边距与行首图标块 (36) + 间距 12 后的文字起点, 同 kit HomeRow
+// 行内边距, 同 kit KitRow
 private val EDGE = 16.dp
-private val TEXT_INSET = EDGE + 36.dp + 12.dp
 private val GROUP_GAP = 24.dp
-private val HAIRLINE = 0.5.dp
-private val VALUE_MAX = 160.dp
-private val INFO_MAX = 220.dp
+private const val HINT_LINES = 3
 
 /** 子页骨架: 统一顶栏 (返回方块 + 左对齐标题, 同首页顶栏), 下面一列分组卡片 (组距 24), 内容限宽居中。 */
 @Composable
 fun SettingsPageFrame(title: String, onBack: (() -> Unit)?, action: PageAction? = null, content: @Composable ColumnScope.() -> Unit) {
-    PageFrame(title, onBack, Modifier.imePadding(), action = action, gap = GROUP_GAP, content = content)
+    LiuliPage { PageFrame(title, onBack, Modifier.imePadding(), action = action, gap = GROUP_GAP, content = content) }
 }
 
-/** 一组设置: 可选小标题 (与行首图标块左缘对齐), 分组卡片里若干行 (行间细分隔线), 卡片下方可选说明小字。 */
+/** 一组设置: 可选小标题 (与行首图标块左缘对齐), 琉璃停靠卡里若干行, 卡片下方可选说明小字。 */
 @Composable
-fun SettingsGroup(title: String? = null, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SettingsGroup(title: String? = null, footer: String? = null, action: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        title?.let { Box(Modifier.padding(start = EDGE)) { Text(it, c.textSecondary, GROUP_SP, weight = FontWeight.Medium) } }
+    Column(verticalArrangement = Arrangement.spacedBy(if (action != null) 0.dp else 8.dp)) {
+        // 标题右边可放一个 48 触区的图标钮 (如成员的 +)
+        title?.let { Row(Modifier.padding(start = EDGE), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Text(it, c.textSecondary, GROUP_SP, weight = FontWeight.Medium) }; action?.invoke() } }
         ListGroup(content = content)
         footer?.let { Box(Modifier.padding(horizontal = EDGE)) { Paragraph(it, c.textSecondary, HINT_SP) } }
     }
 }
 
-/** 行间分隔线, 从文字起点画起 (有行首图标块时让过它), 与 HomeRow 一致。 */
+/** 布局 v2 (S14): 行间不画线, 靠行高与留白分开; 保留这个调用点只为旧页面逐页迁走时不用一次改完。 */
 @Composable
-fun RowDivider(indent: Boolean = true) {
-    Box(
-        Modifier.padding(start = if (indent) TEXT_INSET else EDGE).fillMaxWidth().height(HAIRLINE)
-            .background(Aioa.colors.border),
-    )
-}
+@Suppress("UNUSED_PARAMETER")
+fun RowDivider(indent: Boolean = true) = Unit
 
-@Composable
-private fun RowShell(onClick: (() -> Unit)?, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    val click = if (onClick != null && enabled) Modifier.pointerTap(onClick) else Modifier
-    Row(
-        Modifier.fillMaxWidth().then(click).alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .heightIn(min = AioaSize.row).padding(horizontal = EDGE, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) { content() }
-}
-
-/** 导航行: 图标块 + 标题 + 右侧当前值摘要 + 箭头。 */
+/** 导航行: 40 玻璃图标块 + 标题 + 右侧当前值 (灰) + 箭头; 平板两栏时 selected 铺浅底。迁移中 #535: 设置页的便捷写法, 只转给 KitRow。 */
 @Composable
 fun NavRow(icon: String, title: String, value: String = "", selected: Boolean = false, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Box(Modifier.background(if (selected) c.surfaceAlt else Color.Transparent)) {
-        RowShell(onClick) {
-            Glyph(icon)
-            Box(Modifier.weight(1f)) { Text(title, c.text, ROW_SP) }
-            if (value.isNotEmpty()) Box(Modifier.widthIn(max = VALUE_MAX)) { Text(value, c.textSecondary, VALUE_SP) }
-            Icon(ICON_CHEVRON, c.textSecondary, 16.dp, Modifier.rotate(CHEVRON_RIGHT))
-        }
-    }
+    KitRow(title, status = value, selected = selected, lead = { GlassGlyph(icon) }, end = { MetaChevron() }, onClick = onClick)
 }
 
-/** 动作行: 点一下执行; danger 时整行红色; 可带右侧状态小字。 */
+/** 动作行: 点一下执行; danger 时标题与图标红色; 可带右侧状态小字。迁移中 #535: 只转给 KitRow。 */
 @Composable
 fun ActionRow(title: String, icon: String? = null, value: String = "", danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val c = Aioa.colors
-    val tint = if (danger) c.danger else c.text
-    RowShell(onClick, enabled) {
-        icon?.let { Glyph(it, tint) }
-        Box(Modifier.weight(1f)) { Text(title, tint, ROW_SP, weight = FontWeight.Medium) }
-        if (value.isNotEmpty()) Text(value, c.textSecondary, VALUE_SP)
-    }
+    val tint = if (danger) Aioa.colors.danger else Aioa.colors.text
+    KitRow(title, status = value, titleColor = tint, dim = !enabled, lead = if (icon != null) ({ GlassGlyph(icon, tint) }) else null, onClick = if (enabled) onClick else null)
 }
 
-/** 开关行: 标题 + 可选说明 + 开关 (FlatSwitch), 整行可点。 */
+/** 开关行: 标题 + 可选说明 + 开关 (FlatSwitch), 整行可点。迁移中 #535: 只转给 KitRow。 */
 @Composable
 fun SwitchRow(title: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
-    val c = Aioa.colors
-    RowShell({ onChange(!checked) }) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, c.text, ROW_SP)
-            hint?.let { Paragraph(it, c.textSecondary, HINT_SP) }
-        }
-        FlatSwitch(checked, onChange = onChange)
-    }
+    KitRow(title, hint.orEmpty(), subLines = HINT_LINES, end = { FlatSwitch(checked, onChange = onChange) }, onClick = { onChange(!checked) })
 }
 
-/** 信息行: 左标题右值, 不可点; mono 用于版本号, 节点等。 */
+/** 信息行: 左标题右值, 不可点。迁移中 #535: 只转给 KitRow。 */
 @Composable
 fun InfoRow(title: String, value: String, valueColor: Color? = null) {
-    val c = Aioa.colors
-    RowShell(null) {
-        Box(Modifier.weight(1f)) { Text(title, c.text, ROW_SP) }
-        Box(Modifier.widthIn(max = INFO_MAX)) { Text(value, valueColor ?: c.textSecondary, VALUE_SP) }
-    }
+    KitRow(title, status = value, statusColor = valueColor)
 }
 
 /** 多行说明行: 放在卡片内部的状态文字, 例如代理摘要, 报错。 */

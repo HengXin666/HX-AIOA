@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 群 Agent 接入冒烟 (#201): 接入 -> 新密钥第一次被用就记活跃 -> 报到 -> 重新接入 (旧密钥立即失效, 来源不变, 活跃从新密钥重新算) -> 新密钥报到 -> 改名与可读群实时生效 -> 移出
+// 定时巡群的云 Agent 接入冒烟 (#201): 接入 -> 新密钥第一次被用就记活跃 -> 报到 -> 重新接入 (旧密钥立即失效, 来源不变, 活跃从新密钥重新算) -> 新密钥报到 -> 改名与可读群实时生效 -> 移出
 // 环境变量: AIOA_SERVER, AIOA_TOKEN
 const server = process.env.AIOA_SERVER;
 const token = process.env.AIOA_TOKEN;

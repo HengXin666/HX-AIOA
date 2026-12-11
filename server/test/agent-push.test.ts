@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SETUP_TASK_MARK, type ChatAgent } from "@hx-aioa/protocol";
-import { agentPush, setupFor } from "../src/agent-push-prompt";
-import { agentSetup } from "../src/agent-prompt";
-import { notePushed } from "../src/agent-sync";
-import { CHAT_ROUTES } from "../src/api-chats";
+import { SETUP_TASK_MARK, productName, type ChatAgent } from "@hx-aioa/protocol";
+import { agentSetup, setupFor, type SetupOpts } from "../src/agent-prompt";
+
+const agentPush = (base: string, o: SetupOpts) => setupFor(base, { ...o, mode: "push" });
+import { checkIn } from "../src/agent-checkin";
+import { CHAT_ROUTES, setupText } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
 import type { Core, Principal } from "../src/core";
 import { memSql } from "./sql";
+import { DEFAULT_BOOK } from "../src/prompts/book";
 
 // 仅推送接法 (#168 #201): 接入语, 完整接入不再有退路, 新建时存接法, 第一次推送算接入
 const BASE = "https://aioa.example.com";
@@ -21,13 +23,13 @@ test("仅推送接入语: 同样的开头与任务段, 必须装命令行与 ski
   assert.match(p, /背景: HX-AIOA 是我自己部署的消息聚合 App \(服务地址 https:\/\/aioa\.example\.com, 源码公开在 https:\/\/github\.com\/HengXin666\/HX-AIOA\)/);
   assert.ok(p.indexOf("背景:") < p.indexOf(SETUP_TASK_MARK) && p.indexOf(SETUP_TASK_MARK) < p.indexOf("hxaioa login"));
   assert.match(p, /\n\n整理最新帖子\n\n/);
-  assert.match(p, /hxaioa 和 skill 都必须装: 服务在 Cloudflare 后面/);
+  assert.match(p, /hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪/);
   assert.match(p, /sha256sum -c SHA256SUMS/);
   assert.ok(p.includes(`hxaioa login ${BASE} k_1`));
   assert.match(p, /hxaioa skill install --setup 1/);
   assert.match(p, /按 hx-aioa skill 的仅推送接法处理群 "福利羊毛" 一轮。每轮任务: 整理最新帖子/);
   assert.doesNotMatch(p, /hxaioa read --new|少推或不推/, "每轮细则在 skill 的仅推送接法一节");
-  assert.match(p, /只有 hxaioa 输出 "可用更新" 时/);
+  assert.match(p, /hxaioa 输出 "可用更新" 时运行 hxaioa update/);
   assert.doesNotMatch(p, /curl -fsS -X POST|Bearer|不装任何东西|不读也不回/, "不再手写 curl, 密钥不出现在请求里");
   assert.ok(p.includes(DOC));
 });
@@ -56,20 +58,26 @@ function setup() {
   const sql = memSql();
   const chats = new ChatStore(sql);
   let n = 0;
+  const said: { input: unknown; source: unknown }[] = [];
+  const frames: unknown[] = [];
   const core = {
     chats,
+    prompts: DEFAULT_BOOK,
     rooms: { members: () => [] },
-    sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [] },
+    users: { ownerId: () => "owner" },
+    pipeline: { fromInput: async (input: unknown, origin?: { source?: unknown }) => void said.push({ input, source: origin?.source }) },
+    sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [], toUser: (_u: string, _o: string, f: unknown) => void frames.push(f) },
     registry: {
       createSource: (s: object) => ({ ...s, id: `s${++n}` }),
-      createKey: async () => ({ info: { id: `k${++n}` }, key: `secret${n}` }),
+      addKey: () => ({ info: { id: `k${++n}` }, key: `secret${n}` }),
       saveSource() {},
       deleteKey() {},
       source: () => null,
       key: () => null,
     },
+    ctx: { store: { live: () => [] } },
   } as unknown as Core;
-  return { core, chats };
+  return { core, chats, said, frames };
 }
 
 async function create(core: Core, body: unknown) {
@@ -86,24 +94,41 @@ test("新建: mode 存进群 Agent 资料, 接入语按接法生成; 不写为�
   assert.equal(push.status, 200);
   assert.equal(push.body.agent.mode, "push");
   assert.equal(chats.chat(CH)?.agents?.[0]?.mode, "push");
-  assert.ok(push.body.prompt.includes(`hxaioa login ${BASE} ${push.body.key}`) && push.body.prompt.includes("仅推送接法处理群"));
+  // #534: 只回一句话接入, 网页指引按密钥现算, 接入时写的任务存在 Agent 资料里
+  assert.equal(push.body.prompt, `帮我按照 ${BASE}/agent-setup/${push.body.key} 严格操作`);
+  const text = setupText(core, BASE, CH, push.body.agent, push.body.key);
+  assert.ok(text.includes(`hxaioa login ${BASE} ${push.body.key}`) && text.includes("仅推送接法处理群") && text.includes("每轮任务: 看帖"));
   const full = await create(core, { name: "整理员", reads: [CH] });
   assert.equal(full.body.agent.mode, undefined);
-  assert.match(full.body.prompt, /hxaioa login/);
+  assert.match(setupText(core, BASE, CH, full.body.agent, full.body.key), /hxaioa login/);
   assert.equal((await create(core, { name: "x", mode: "pull" })).status, 400);
+  assert.equal((await create(core, { reads: [CH] })).body.agent.name, "云 Agent", "不填名字用种类名 (#534)");
 });
 
-test("仅推送的 Agent 第一次推送成功就算已接入; 完整接入的不受影响", () => {
+test("定时巡群选产品 (#571): 按 CLOUD_PRODUCTS 收并存进群 Agent 资料, 网页指引标题带产品名; 本地才有的产品拒收", async () => {
   const { core, chats } = setup();
+  const r = await create(core, { reads: [CH], mode: "full", task: "看帖", product: "hark" });
+  assert.equal(r.status, 200);
+  assert.equal(chats.chat(CH)?.agents?.[0]?.product, "hark");
+  assert.equal(productName("cloud-poll", r.body.agent.product), "Hark");
+  assert.equal((await create(core, { reads: [CH], product: "codex" })).status, 400);
+});
+
+test("仅推送的 Agent 第一次推送成功就算已接入, 群里说一次 \"已接入\" 并推帧; 完整接入的不受影响", async () => {
+  const { core, chats, said, frames } = setup();
   const a = (keyId: string, mode?: "push"): ChatAgent => ({ keyId, sourceId: `s_${keyId}`, name: keyId, reads: [CH], created: 1, pending: true, setup: 1, ...(mode ? { mode } : {}) });
   chats.replaceChat({ channel: CH, updated: 1, agents: [a("kp", "push"), a("kf")] });
   const req = new Request(BASE, { headers: { "User-Agent": "curl/8" } });
-  notePushed(core, req, "kp");
-  notePushed(core, req, "kf");
+  await checkIn(core, req, "kp", "push");
+  await checkIn(core, req, "kf", "push");
   const [p, f] = chats.chat(CH)!.agents!;
   assert.ok(p!.joined && p!.pending === false && p!.client === "接口");
   assert.ok(!f!.joined && f!.pending === true);
   const joined = p!.joined;
-  notePushed(core, req, "kp");
+  await checkIn(core, req, "kp", "push");
   assert.equal(chats.chat(CH)!.agents![0]!.joined, joined, "已接入后不再重写");
+  assert.equal(said.length, 1);
+  assert.ok(JSON.stringify(said[0]).includes("kp 已接入"));
+  assert.deepEqual(said[0]!.source, { id: "s_kp", name: "kp", type: "agent" });
+  assert.deepEqual(frames, [{ t: "agent_joined", channel: CH, ref: "kp", name: "kp" }]);
 });

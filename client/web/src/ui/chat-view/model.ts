@@ -2,6 +2,10 @@
 
 // 离底部多近算 "在底部": 新消息到达时只有在底部才跟着滚
 export const NEAR_BOTTOM_PX = 80;
+// 消息列, 状态行与输入卡同一条居中的列 (电脑宽屏不铺满, 同飞书)
+export const CHAT_COLUMN = "mx-auto w-full max-w-4xl";
+// 消息行头像 (安卓 40dp, 电脑上收一点); ChatRow 头像列 w-9 与它同宽
+export const CHAT_AVATAR_PX = 36;
 // 同一发送者这么久内连发只在第一条画头像与名字
 export const GROUP_GAP_MS = 5 * 60_000;
 
@@ -12,3 +16,10 @@ export type RunKey = { sender: string; ts: number; broken?: boolean };
 export function startsRun(prev: RunKey | undefined, cur: RunKey): boolean {
   return !prev || Boolean(prev.broken) || prev.sender !== cur.sender || cur.ts - prev.ts > GROUP_GAP_MS;
 }
+
+// 往上翻时的浮条与打开会话时的未读分隔线 (#399)
+export const TXT_TO_LATEST = "回到最新";
+export const TXT_NEW_BELOW = "以下为新消息";
+export const UNREAD_LINE_ID = "chat-unread-line";
+// 跳到第一条未读时最多往前取几页, 再多就停在能取到的最早处
+export const UNREAD_MAX_PAGES = 10;

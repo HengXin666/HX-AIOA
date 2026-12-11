@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.LiuliPage
+import androidx.compose.foundation.layout.Spacer
 import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.ui.KeepState
 import androidx.activity.compose.BackHandler
@@ -19,8 +21,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.hengxin.aioa.proto.inviteChoices
+import com.hengxin.aioa.proto.managed
+import com.hengxin.aioa.proto.toApprove
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,6 +40,7 @@ import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SettingsModel
 import com.hengxin.aioa.ui.SourcesPage
 import com.hengxin.aioa.ui.SystemActions
+import com.hengxin.aioa.ui.people.IdentitySheet
 
 private const val SLIDE_MS = 240
 private const val FADE_MS = 160
@@ -62,20 +70,28 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
     val entered = onLeave != null && initial != SettingsPage.ROOT
     val back: () -> Unit = { if (entered && page == initial) onLeave?.invoke() else page = SettingsPage.ROOT }
     val chat = deps.chat
+    val projects by chat.projects.view.collectAsState()
     val summary = MeSummary(
         online = chat.online,
         sources = chat.sources.items.size.takeIf { chat.sources.loaded },
         spaces = chat.spaces.spaces.size,
+        manages = projects.managed().size,
+        toApprove = projects.toApprove(),
     )
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // 身份 sheet (S18): 账号卡右侧 ⇄ 打开
+    var identity by remember { mutableStateOf(false) }
+    if (identity) IdentitySheet(chat) { identity = false }
+    // 设置类页面统一琉璃画法 (#281), 子页 (SubPage / SettingsPageFrame) 都在这层下面
+    LiuliPage { BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= TWO_PANE_MIN
         BackHandler(enabled = if (wide) entered && page == initial else page != SettingsPage.ROOT, onBack = back)
         if (wide) {
             // 宽屏默认展示 "关于", 不创建 SettingsModel
             val detail = if (page == SettingsPage.ROOT) SettingsPage.ABOUT else page
             Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(LIST_PANE).fillMaxHeight()) { KeepState("me:root") { MeRoot(summary, detail, { page = it }, deps.openWorkspace) } }
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Aioa.colors.border))
+                Box(Modifier.width(LIST_PANE).fillMaxHeight()) { KeepState("me:root") { MeRoot(summary, detail, { page = it }, deps.openWorkspace, onIdentity = { identity = true }) } }
+                // 两块之间留停靠间距 (layout.css --ll-dock-gap 8), 不画分隔线 (no-dividers.css)
+                Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Crossfade(detail, animationSpec = tween(FADE_MS)) { KeepState("me:${it.name}") { Detail(it, deps, if (entered && it == initial) back else null, back) } }
                 }
@@ -91,11 +107,11 @@ fun MeHost(deps: MeDeps, initial: SettingsPage = SettingsPage.ROOT, onLeave: (()
                 label = "me",
             ) { p ->
                 KeepState("me:${p.name}") {
-                    if (p == SettingsPage.ROOT) MeRoot(summary, null, { page = it }, deps.openWorkspace, onRootBack) else Detail(p, deps, back, back)
+                    if (p == SettingsPage.ROOT) MeRoot(summary, null, { page = it }, deps.openWorkspace, onRootBack) { identity = true } else Detail(p, deps, back, back)
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -108,16 +124,19 @@ private fun Detail(p: SettingsPage, deps: MeDeps, onBack: (() -> Unit)?, toRoot:
         SettingsPage.INTEGRATIONS -> IntegrationsPage(toRoot)
         SettingsPage.PLUGINS -> PluginsPage(onBack, chat::sendTo, chat.views) { chat.groups.openAt(it, 0) }
         SettingsPage.ACCOUNT -> AccountPage(deps.settings(), saved, onBack)
-        SettingsPage.MEMBERS -> MembersPage(onBack)
+        SettingsPage.MEMBERS -> MembersPage(chat.projects.view.collectAsState().value.inviteChoices(), onBack)
+        SettingsPage.WORKSPACES -> WorkspacesPage(chat, onBack)
         SettingsPage.SHARES -> com.hengxin.aioa.ui.share.SharesPage(onBack)
+        SettingsPage.CTX -> com.hengxin.aioa.ui.ctx.CtxPage(chat, onBack)
         SettingsPage.SERVER -> ServerPage(deps.settings(), chat.online, saved, onBack)
         SettingsPage.PROXY -> ProxyPage(deps.settings(), saved, onBack)
         SettingsPage.LINK_LOG -> LinkLogPage(deps.settings(), onBack)
-        SettingsPage.NOTIFY -> NotifyPage(deps.actions, onBack)
+        SettingsPage.NOTIFY -> NotifyPage(deps.actions, deps.chat.notify, onBack)
         SettingsPage.APPEARANCE -> AppearancePage(deps.prefs, deps.setPrefs, onBack)
         SettingsPage.SYSTEM -> SystemPage(deps.actions, onBack)
         SettingsPage.CF_USAGE -> CfUsagePage(onBack)
         SettingsPage.SENDERS -> SystemSendersPage(chat.groups.directory, onBack)
+        SettingsPage.PROMPTS -> PromptsPage(onBack)
         SettingsPage.STORAGE -> StoragePage(Auth.load(LocalContext.current)?.role == ROLE_OWNER, onBack)
         SettingsPage.UPDATE -> UpdatePage(deps.settings(), deps.onNotes, onBack)
         SettingsPage.ABOUT -> AboutPage(onBack)

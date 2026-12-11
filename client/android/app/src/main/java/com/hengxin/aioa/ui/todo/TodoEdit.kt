@@ -2,6 +2,22 @@
 
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitSegment
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.HxButtonSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.DatePickerDefaults
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.FlatSwitch
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.HxButton
+import androidx.compose.foundation.shape.CircleShape
+import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Sheet
 import android.Manifest
 import android.app.AlarmManager
@@ -14,7 +30,6 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,16 +38,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
@@ -45,23 +55,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.TodoRow
 import java.util.Calendar
 import java.util.TimeZone
 import androidx.compose.material3.Text as M3Text
 
-private val CHIP = RoundedCornerShape(50)
+private val PRIO_CHOICES = listOf(1 to "P1 紧急", 2 to "P2 普通", 3 to "P3 以后")
+private val CHIP = CircleShape
+private const val CUSTOM_AREA = "\u0000custom"
 private val REMINDS = listOf(null to "不提醒", 0 to "到点", 5 to "5 分钟", 15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 1440 to "1 天")
 private const val DEFAULT_REMIND = 15
 private const val MAX_EVERY = 365
@@ -80,25 +89,28 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
     var customArea by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     Sheet(close) {
-        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                M3Text(if (fresh) "新建待办" else "编辑待办", Modifier.weight(1f), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                KText(if (fresh) "新建待办" else "编辑待办", c.text, 17, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 Chip(if (r.star) "已标重点" else "标为重点", r.star, "star") { r = r.copy(star = !r.star) }
             }
-            OutlinedTextField(r.title, { r = r.copy(title = it.take(TITLE_MAX)) }, Modifier.fillMaxWidth(), label = { M3Text("要做什么") }, singleLine = true)
-            OutlinedTextField(r.note.orEmpty(), { r = r.copy(note = it.take(NOTE_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = { M3Text("说明 (可选)") }, minLines = 2, maxLines = 5)
+            Field(r.title, { r = r.copy(title = it.take(TITLE_MAX)) }, Modifier.fillMaxWidth(), label = "要做什么")
+            Field(r.note.orEmpty(), { r = r.copy(note = it.take(NOTE_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = "说明 (可选)", singleLine = false, minLines = 2, maxLines = 5)
             Label("分区")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (areas + listOfNotNull(r.area)).distinct().forEach { a -> Chip(a, r.area == a) { r = r.copy(area = if (r.area == a) null else a) } }
-                Chip("自定义", customArea != null, "plus") { customArea = customArea?.let { null } ?: "" }
-            }
+            // 分区后面跟一个 "自定义" 开关; 再点已选的分区取消
+            KitChips(
+                (areas + listOfNotNull(r.area)).distinct() + CUSTOM_AREA,
+                { if (it == CUSTOM_AREA) customArea != null else r.area == it },
+                { if (it == CUSTOM_AREA) "自定义" else it },
+                { a -> if (a == CUSTOM_AREA) customArea = customArea?.let { null } ?: "" else r = r.copy(area = if (r.area == a) null else a) },
+                icon = { if (it == CUSTOM_AREA) "plus" else null },
+                wrap = true,
+            )
             customArea?.let { text ->
-                OutlinedTextField(text, { customArea = it.take(AREA_MAX); r = r.copy(area = it.trim().take(AREA_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), label = { M3Text("分区名, 如 家里 / 健身") }, singleLine = true)
+                Field(text, { customArea = it.take(AREA_MAX); r = r.copy(area = it.trim().take(AREA_MAX).ifEmpty { null }) }, Modifier.fillMaxWidth(), placeholder = "分区名, 如 家里 / 健身")
             }
             Label("优先级")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1 to "P1 紧急", 2 to "P2 普通", 3 to "P3 以后").forEach { (p, l) -> Chip(l, r.prio == p) { r = r.copy(prio = p) } }
-            }
+            KitSegment(PRIO_CHOICES.map { it.first }, r.prio, { p -> PRIO_CHOICES.first { it.first == p }.second }, { r = r.copy(prio = it) })
             Label("截止")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val evening = at(0, EVENING)
@@ -109,34 +121,27 @@ fun TodoEdit(start: TodoRow, areas: List<String>, fresh: Boolean, close: () -> U
                 Chip(r.due?.let { dueText(it) } ?: "选日期时间", r.due != null, "calendar-days") { picking = true }
                 if (r.due != null) Chip("清除", false, "x") { r = r.copy(due = null, remind = null, alarm = false, everyUnit = null) }
             }
-            r.due?.let { due -> M3Text(countdown(due).first, color = c.textSecondary, fontSize = 12.sp) }
+            r.due?.let { due -> Paragraph(countdown(due).first, c.textSecondary, 12) }
             if (r.due != null) {
                 Label("提醒")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    REMINDS.forEach { (m, l) -> Chip(l, r.remind == m) { r = r.copy(remind = m, alarm = r.alarm && m != null) } }
-                }
+                KitChips(REMINDS, { r.remind == it.first }, { it.second }, { (m, _) -> r = r.copy(remind = m, alarm = r.alarm && m != null) }, wrap = true)
                 if (r.remind != null) {
                     Toggle("闹钟响铃", "到点像闹钟一样持续响, 直到点停止; 关掉则是普通通知", r.alarm) { r = r.copy(alarm = it) }
                     Permissions(r.alarm)
                 }
                 Label("重复")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip("不重复", r.everyUnit == null) { r = r.copy(everyUnit = null) }
-                    EVERY_UNITS.forEach { (u, l) -> Chip("按${l.removePrefix("个")}", r.everyUnit == u) { r = r.copy(everyUnit = u) } }
-                }
+                KitSegment(listOf<String?>(null) + EVERY_UNITS.map { it.first }, r.everyUnit, { u -> EVERY_UNITS.firstOrNull { it.first == u }?.let { "按${it.second.removePrefix("个")}" } ?: "不重复" }, { r = r.copy(everyUnit = it) })
                 r.everyUnit?.let {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        M3Text(everyText(it, r.everyN).orEmpty(), Modifier.weight(1f), color = c.text, fontSize = 14.sp)
+                        Paragraph(everyText(it, r.everyN).orEmpty(), c.text, 14, modifier = Modifier.weight(1f))
                         Chip("-", false) { r = r.copy(everyN = (r.everyN - 1).coerceAtLeast(1)) }
                         Chip("+", false, modifier = Modifier.padding(start = 8.dp)) { r = r.copy(everyN = (r.everyN + 1).coerceAtMost(MAX_EVERY)) }
                     }
-                    M3Text("勾完成后自动排到下一期 (如每月交电费), 不用每次新建。", color = c.textSecondary, fontSize = 12.sp)
+                    Paragraph("勾完成后自动排到下一期 (如每月交电费), 不用每次新建。", c.textSecondary, 12)
                 }
             }
             val ok = r.title.isNotBlank()
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(if (ok) c.accent else c.surfaceAlt).clickable(enabled = ok) { save(r.copy(title = r.title.trim()) to fresh); close() }.padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
-                M3Text(if (fresh) "新建" else "保存", color = if (ok) c.onAccent else c.textSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
+            HxButton(if (fresh) "新建" else "保存", { save(r.copy(title = r.title.trim()) to fresh); close() }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = ok)
         }
     }
     if (picking) DueDialog(r.due, { picking = false }) { r = withDue(r, it) }
@@ -158,9 +163,13 @@ private fun DueDialog(current: Long?, close: () -> Unit, pick: (Long) -> Unit) {
     var day by remember { mutableStateOf<Long?>(null) }
     val d = day
     if (d == null) {
-        DatePickerDialog(close, confirmButton = { TextButton({ day = date.selectedDateMillis ?: utcDay }) { M3Text("下一步") } }, dismissButton = { TextButton(close) { M3Text("取消") } }) {
-            DatePicker(date)
-        }
+        // 日期选择器本身还是 material3 件, 外面的对话框是琉璃卡 (#281), 选择器不铺底
+        AlertDialog(
+            onDismissRequest = close,
+            confirmButton = { TextButton({ day = date.selectedDateMillis ?: utcDay }) { M3Text("下一步") } },
+            dismissButton = { TextButton(close) { M3Text("取消") } },
+            text = { DatePicker(date, title = null, headline = null, showModeToggle = false, colors = DatePickerDefaults.colors(containerColor = Color.Transparent)) },
+        )
         return
     }
     val time = rememberTimePickerState(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), is24Hour = true)
@@ -198,14 +207,12 @@ private fun Permissions(alarm: Boolean) {
     }
     val missing = remember(alarm, bump) { missingPermissions(context, alarm) }
     missing.forEach { (text, open) ->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.warning.copy(alpha = CHIP_ALPHA)).clickable {
+        val fix = {
             if (open == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             else open?.let { runCatching { context.startActivity(it) } }
-        }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon("bell", c.warning, 14.dp)
-            M3Text(text, Modifier.padding(start = 6.dp).weight(1f), color = c.text, fontSize = 12.sp)
-            M3Text("去开启", color = c.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Unit
         }
+        KitNotice(text, KitTone.Warning, Modifier.clickable(onClick = fix), action = { HxButton("去开启", fix, variant = HxButtonVariant.Link, size = HxButtonSize.Sm) })
     }
 }
 
@@ -247,25 +254,14 @@ private fun nextMonday(): Long {
 }
 
 @Composable
-private fun Label(text: String) = M3Text(text, Modifier.padding(top = 6.dp), color = Aioa.colors.textSecondary, fontSize = 12.sp)
+private fun Label(text: String) = Paragraph(text, Aioa.colors.textSecondary, 12, modifier = Modifier.padding(top = 6.dp))
 
 @Composable
-private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Row(modifier.clip(CHIP).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Icon(it, if (on) c.accent else c.textSecondary, 13.dp, Modifier.padding(end = 4.dp)) }
-        M3Text(label, color = if (on) c.accent else c.text, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
-    }
-}
+private fun Chip(label: String, on: Boolean, icon: String? = null, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    com.hengxin.aioa.kit.Chip(label, on, icon, modifier, onClick = onClick)
 
 @Composable
 private fun Toggle(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            M3Text(title, color = c.text, fontSize = 15.sp)
-            M3Text(hint, color = c.textSecondary, fontSize = 12.sp)
-        }
-        Switch(on, set)
-    }
+    KitRowGroup { KitRow(title, hint, subLines = 2, end = { FlatSwitch(on, onChange = set) }, onClick = { set(!on) }) }
 }

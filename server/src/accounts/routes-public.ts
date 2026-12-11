@@ -46,20 +46,22 @@ export async function setup(a: Accounts, code: string | undefined, b: Body): Pro
   const { name, password } = checkCredentials(b);
   const user = a.dir.createUser(name, display(b, name), "owner", "active", await hashPassword(password));
   a.dir.audit(user.id, "setup", user.id);
+  await a.onSetup?.(user.id);
   return json(await a.issue(user, device(b)));
 }
 
-export async function login(a: Accounts, b: Body): Promise<Response> {
-  const name = str(b.name);
-  a.checkThrottle(name.toLowerCase());
-  const row = a.dir.withPass(name);
+/** ip 是 Worker 透传的 CF-Connecting-IP, 本地开发没有时为空串。 */
+export async function login(a: Accounts, b: Body, ip: string): Promise<Response> {
+  const name = str(b.name).toLowerCase();
+  await a.checkThrottle(name, ip);
+  const row = a.dir.withPass(str(b.name));
   if (!row || !(await verifyPassword(str(b.password), row.pass))) {
-    a.recordFail(name.toLowerCase());
+    a.recordFail(name, ip);
     throw new ApiFail(401, CODE_UNAUTHORIZED, ERR_BAD_LOGIN);
   }
   if (row.user.status === "pending") throw new ApiFail(403, CODE_FORBIDDEN, ERR_PENDING);
   if (row.user.status === "disabled") throw new ApiFail(403, CODE_FORBIDDEN, ERR_DISABLED);
-  a.clearFails(name.toLowerCase());
+  await a.loggedIn(name, ip);
   return json(await a.issue(row.user, device(b)));
 }
 
@@ -111,6 +113,7 @@ export async function join(a: Accounts, b: Body): Promise<Response> {
   }
   a.dir.audit(user.id, "join", user.id, invite.id);
   created(a, user.id);
+  a.onJoinWorkspaces?.(user.id, invite.workspaces ?? []);
   if (status === "pending") return json({ pending: true, user } satisfies JoinResult);
   return json(await a.issue(user, device(b)));
 }

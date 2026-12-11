@@ -20,8 +20,9 @@ import {
   type PluginInstall,
   type PluginInstalled,
   type PluginList,
+  agentSetupLine,
+  agentSetupUrl,
 } from "@hx-aioa/protocol";
-import { agentSetup } from "../agent-prompt";
 import { baseOf, createAgent, dropAgent } from "../api-chats";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, PATCH, POST } from "../constants";
 import { type Core, OWNER, ROOM, type ReqCtx, type Route, route } from "../core";
@@ -150,8 +151,8 @@ async function detail(c: ReqCtx): Promise<Response> {
   const task = !manifest.agent
     ? undefined
     : installed
-    ? c.core.plugins.promptFor(id, base, channel, title, c.core.l2a.grants(c.core.users.ownerId(), id, GH_SERVICE))
-    : renderTask(manifest.name, snap ? snap.prompt : await c.core.market.file(id, manifest.prompt), base, channel, title);
+    ? c.core.plugins.promptFor(id, base, channel, title, c.core.l2a.grants(c.core.users.ownerId(), id, GH_SERVICE), c.core.prompts)
+    : renderTask(manifest.name, snap ? snap.prompt : await c.core.market.file(id, manifest.prompt), base, channel, title, false, c.core.prompts);
   // 展示 (#203): 图片只在市场里正好是这个版本时给 (sha256 登记在索引里); 快照与开发插件用兜底图标
   const at = devRow ? undefined : await c.core.market.located(id).catch(() => undefined);
   const shown = at && at.entry.version === manifest.version ? { iconUrl: showFields(at).iconUrl, gallery: galleryOf(at, clientOfUrl(c.url).kind) } : {};
@@ -203,7 +204,7 @@ async function install(c: ReqCtx): Promise<Response> {
   c.core.plugins.save(rec, m.name, prompt, job);
   const uid = c.core.users.ownerId();
   if (c.core.kernel.setEnabled(uid, id, true)) pushPlugin(c.core, id, "enabled", { uid, version: m.version });
-  return json({ install: rec, prompt: agentSetup(baseOf(c.url), { title, channel: title, setup: agent.setup ?? 1, key, plugin: { name: m.name, task: m.agent.task } }), key } satisfies PluginInstalled);
+  return json({ install: rec, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), key)), key } satisfies PluginInstalled);
 }
 
 // 手动更新: 不看自动开关, 版本一样也重新拉一遍 (市场缓存最多 5 分钟)

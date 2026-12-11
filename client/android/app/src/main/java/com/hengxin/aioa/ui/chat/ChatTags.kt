@@ -34,7 +34,7 @@ object TagOps {
     fun drop(tags: Map<String, List<String>>, name: String): Map<String, List<String>> = LinkedHashMap(tags).apply { remove(name) }
 }
 
-// 标签 (#135) 存在账号设置 chatTags 里, 读写与同步照 chatFolders
+// 标签 (#135) 存在账号设置 chatTags 里, 多端同步
 class ChatTags(private val context: Context, private val scope: CoroutineScope) {
     var tags by mutableStateOf<Map<String, List<String>>>(emptyMap())
         private set

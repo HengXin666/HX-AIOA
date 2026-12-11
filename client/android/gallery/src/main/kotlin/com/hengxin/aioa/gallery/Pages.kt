@@ -38,6 +38,8 @@ private const val TICK_SECONDS = (TICK_MS / 1000).toInt()
 
 /** 画廊里的页面, 每个页面是一组用 mock 数据驱动的组件。 */
 enum class Page(val title: String, val content: @Composable () -> Unit) {
+    ISLAND("v9 项目 dock", { IslandGallery() }),
+    BUS("总线 v2", { BusGallery() }),
     GRAPHITE("石墨", { GraphiteDemo() }),
     PAGES_V3("页面布局", { PagesGallery() }),
     CHAT("聊天", { ChatDemo() }),
@@ -56,6 +58,7 @@ enum class Page(val title: String, val content: @Composable () -> Unit) {
     STATES("状态", { States() }),
     ICONS("图标", { IconGrid() }),
     DOCKER("Docker", { DockerDemo() }),
+    PEOPLE("参与者与我", { PeopleDemo() }),
 }
 
 /** 模拟定时推送: 每 2 秒来一个新数据点, 看得到刷新动画。 */
@@ -125,7 +128,7 @@ private fun TempCard(temp: List<Float>) {
 private fun States() {
     Column(verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
         Text("四种状态", Aioa.colors.text, 26)
-        StatCard("cpu", "加载中", 0f, "%", state = CardState.Loading)
+        StatCard("cpu", "加载", 0f, "%", state = CardState.Loading)
         StatCard("server", "空", 0f, "", state = CardState.Empty)
         StatCard("wifi-off", "错误", 0f, "", state = CardState.Error("GPU-01 无法连接"))
         StatCard("thermometer", "过期", 58f, "°C", state = CardState.Stale("10 分钟前"))

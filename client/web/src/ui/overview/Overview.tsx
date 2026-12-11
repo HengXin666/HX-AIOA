@@ -1,14 +1,8 @@
 import { Stagger, StaggerItem } from "@hx/ui/motion";
 import { NumberRoll } from "@hx/ui/text/number-roll";
 import { Card } from "@hx/ui/ui/card";
-import {
-  Activity,
-  BellRing,
-  Bot,
-  MessageSquare,
-  Server,
-  type LucideIcon,
-} from "lucide-react";
+import { Activity, BellRing, MessageSquare, Server, type LucideIcon } from "lucide-react";
+import { AgentIcon } from "../kit";
 import type { ReactNode } from "react";
 import {
   useAttention,
@@ -20,6 +14,7 @@ import {
 import { link } from "../../app/router";
 import { chats } from "../../core/chats";
 import { CLOUD_AGENT_LABEL, LOCALE } from "../../core/constants";
+import { useNotifyView } from "../../core/notify";
 import { Agents } from "./Agents";
 import { Hosts } from "./Hosts";
 import { Sources } from "./Insights";
@@ -33,7 +28,7 @@ import { ServerBoard } from "./Server";
 const NEED_ME = "need-me";
 const INT = { maximumFractionDigits: 0 } as const;
 
-// 总览 (对照安卓 OverviewPage + OverviewV2, #121 #138 #155 #167): 日常 / 服务器由侧栏树切换, GitHub 是资源下的独立页; 五项计数, 然后需要我放在最前, 活跃, 消息来源, 正在发生, 值得一看, 群 Agent, 资源。
+// 总览 (对照安卓 OverviewPage + OverviewV2, #121 #138 #155 #167): 日常 / 服务器由侧栏树切换, GitHub 是资源下的独立页; 五项计数, 然后需要我放在最前, 活跃, 消息来源, 正在发生, 值得一看, 云 Agent, 资源。
 // 中性底色, 颜色只表达状态; 只放所有人都有的内置内容, 插件 (待办, GitHub 等) 不进这里, 除非用户自己添加了插件的总览卡片 (#214 插槽 overview.card)。
 export default function Overview({ board }: { board: "daily" | "server" }) {
   const owner = useUser()?.role === "owner";
@@ -96,11 +91,12 @@ function Stats() {
   const snap = useFeed();
   const { hosts, probes } = useResources();
   useChats();
+  const nv = useNotifyView();
   const tasks = Object.values(snap.tasks);
   const running = tasks.filter((t) => t.state === "running").length;
   const metas = chats.ordered();
   const unread = metas.reduce(
-    (n, c) => n + (c.muted ? 0 : Math.max(0, chats.unread(c))),
+    (n, c) => n + (nv.modeOf(c.channel) === "mute" ? 0 : Math.max(0, chats.unread(c))),
     0,
   );
   const agents = metas.reduce((n, c) => n + (c.agents?.length ?? 0), 0);
@@ -153,7 +149,7 @@ function Stats() {
       />
       <Stat
         label={CLOUD_AGENT_LABEL}
-        icon={Bot}
+        icon={AgentIcon}
         tone={TONE.accent}
         value={agents}
         hint={`分布在 ${groups} 个群`}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { memSql } from "./sql";
 
-const { L2A_PLUGINS, PERM_REPLACE, isRisky, parseManifest } = await import("@hx-aioa/protocol");
+const { L2A_PLUGINS, PERM_REPLACE, checkManifest, isRisky, parseManifest } = await import("@hx-aioa/protocol");
 const { AllowStore } = await import("../src/plugins/allow-store");
 const { PluginKernel } = await import("../src/plugins/kernel");
 const { SERVER_PLUGINS } = await import("../src/plugins/registry");
@@ -85,4 +85,14 @@ test("主题插件: 只收认识的颜色令牌与 #RRGGBB", () => {
   assert.equal(typeof theme({ accent: "#3366FF", background: "#00000080" }), "object");
   assert.match(String(theme({ nope: "#000000" })), /light \/ dark/);
   assert.match(String(theme({ accent: "blue" })), /#RRGGBB/);
+});
+
+test("主题契约 1.1: 收语义令牌名, 语义色仍锁定, 旧名照常可用但提示废弃", () => {
+  const raw = (light: unknown) => ({ ...base, id: "t.x", permissions: [PERM_REPLACE], contributes: { "core.theme.base": [{ id: "t.x.t", light }] } });
+  assert.equal(typeof parseManifest(raw({ card: "#14202E", sidebar: "#0B1320", textMuted: "#A0AEC0", chart1: "#4BA3F7" })), "object");
+  for (const locked of ["success", "warning", "danger"]) assert.match(String(parseManifest(raw({ [locked]: "#000000" }))), /锁定/);
+  const old = checkManifest(raw({ surface: "#14202E", accent: "#1E6FD9" }));
+  assert.deepEqual(old.errors, []);
+  assert.ok(old.warns.some((w) => w.includes("surface 是主题契约 1.0 的旧名") && w.includes("card / popover")), old.warns.join("\n"));
+  assert.ok(!checkManifest(raw({ card: "#14202E" })).warns.some((w) => w.includes("旧名")));
 });

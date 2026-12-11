@@ -2,7 +2,7 @@
 
 服务端部署到 Cloudflare, 域名 `aioa.woa.qzz.io`。支持两种方式:
 
-- **本地手动**: 在 `server/` 下 `npm run deploy` (需要本机已 `wrangler login`)。
+- **本地手动**: 在 `server/` 下 `pnpm run deploy` (需要本机已 `wrangler login`)。
 - **GitHub Actions 手动触发**: 打开 Actions 页运行 "服务端部署", 点一下就跑一次 `wrangler deploy`, 本机无需登录 CF。
 
 ## 一次性配置
@@ -40,12 +40,12 @@ Worker 的运行时密钥 (`AUTH_TOKEN` / `MIPUSH_APP_SECRET` 等) **不是**部
 
 ## 部署后会做什么
 
-1. `npm ci` 安装依赖
-2. `npm run typecheck` 类型检查
+1. `pnpm install --frozen-lockfile` 安装依赖
+2. `pnpm run typecheck` 类型检查
 3. 校验 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` 存在
 4. `wrangler deploy` 部署 Worker 并绑定自定义域名
 
 ## 注意
 
 - 部署只发代码, 不改 DNS (自定义域名由 `wrangler.toml` 的 `[[routes]]` 声明, 首次部署时自动建)。
-- `woa.qzz.io` 开了 Bot Fight/Managed Challenge, 非浏览器 UA 会被 403; 真机客户端请确保 UA 不是裸 `node`/`okhttp` 默认值, 或在 CF 后台给该 host 关闭挑战。
+- 按 UA 拦截 (2026-12-09 在 https://aioa.woa.qzz.io 实测): curl, node, python-requests, Go-http-client, okhttp, axios 的默认 UA 都能过; 只有 Python-urllib 与 libwww-perl 在所有路径上都拿到 Cloudflare 1010 (Browser Integrity Check)。Agent 的 `hx-aioa-agent/1` 与 hxaioa 命令行自己的 UA 都能过。

@@ -1,0 +1,32 @@
+name: issue-lint
+on:
+  issues:
+    types: [opened, edited, reopened]
+permissions:
+  issues: write
+jobs:
+  lint:
+    if: github.event.issue.created_at >= '2026-12-10'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools
+      - id: lint
+        continue-on-error: true
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: node tools/issue-lint.mjs 2> lint.txt
+      - if: steps.lint.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create "需补上下文" --color D93F0B -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh issue edit ${{ github.event.issue.number }} -R "$GITHUB_REPOSITORY" --add-label "需补上下文"
+          { echo "## issue-lint"; echo; cat lint.txt; } > msg.md
+          gh issue comment ${{ github.event.issue.number }} -R "$GITHUB_REPOSITORY" -F msg.md
+          exit 1
+      - if: steps.lint.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue edit ${{ github.event.issue.number }} -R "$GITHUB_REPOSITORY" --remove-label "需补上下文" || true

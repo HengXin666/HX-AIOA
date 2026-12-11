@@ -24,14 +24,7 @@ internal val LocalPvHost = staticCompositionLocalOf<PvHost> { error("没有插�
 // 每秒走的现在: 只有显示时刻的格子读它, 其余不跟着重组
 internal val LocalPvNow = compositionLocalOf { 0L }
 
-internal fun kitTone(tone: String?): KitTone = when (tone) {
-    "muted" -> KitTone.Muted
-    "primary" -> KitTone.Primary
-    "success" -> KitTone.Success
-    "warning" -> KitTone.Warning
-    "danger" -> KitTone.Danger
-    else -> KitTone.Default
-}
+internal fun kitTone(tone: String?): KitTone = KitTone.entries.firstOrNull { it.key == tone } ?: KitTone.Default
 
 @Composable
 internal fun timeText(t: PvTime): String {

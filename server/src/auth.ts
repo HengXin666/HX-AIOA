@@ -11,10 +11,13 @@ export function safeEqual(a: string, b: string): boolean {
 }
 
 // 浏览器的 WebSocket 无法自定义请求头, 所以同时接受 query 中的 token / key
-export function credentialOf(req: Request, url: URL): string {
+export function bearerOf(req: Request): string {
   const header = req.headers.get(HEADER_AUTH) ?? "";
-  if (header.startsWith(BEARER_PREFIX)) return header.slice(BEARER_PREFIX.length);
-  return url.searchParams.get(QUERY_TOKEN) ?? url.searchParams.get(QUERY_KEY) ?? "";
+  return header.startsWith(BEARER_PREFIX) ? header.slice(BEARER_PREFIX.length) : "";
+}
+
+export function credentialOf(req: Request, url: URL): string {
+  return bearerOf(req) || (url.searchParams.get(QUERY_TOKEN) ?? url.searchParams.get(QUERY_KEY) ?? "");
 }
 
 export function isOwnerToken(cred: string, expected: string): boolean {
@@ -34,6 +37,14 @@ export async function hmac(secret: string, text: string): Promise<string> {
 
 export function randomId(prefix: string, bytes = 8): string {
   return prefix + hex(crypto.getRandomValues(new Uint8Array(bytes)).buffer);
+}
+
+export type Minted = { secret: string; hash: string };
+
+/** 明文与 hash 先算好, 判重到落库那一段就不用再 await (#592)。 */
+export async function mintSecret(prefix: string): Promise<Minted> {
+  const secret = randomSecret(prefix);
+  return { secret, hash: await sha256(secret) };
 }
 
 export function randomSecret(prefix: string): string {

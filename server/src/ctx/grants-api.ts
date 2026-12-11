@@ -1,0 +1,205 @@
+import {
+  CLI_VERSION,
+  CTX_MATCH_KINDS,
+  CTX_PERMS,
+  CTX_PRODUCT_DEFAULT,
+  CTX_RULE_ACTIONS,
+  CTX_SCOPE_KINDS,
+  CTX_SETTING_TTL,
+  CTX_TOKEN_PREFIX,
+  CTX_TRIGGERS,
+  CTX_TTL_DEFAULT_DAYS,
+  CTX_TTL_MAX_DAYS,
+  PATH_CTX_FILTER,
+  PATH_CTX_FILTERS,
+  PATH_CTX_GRANT,
+  PATH_CTX_GRANTS,
+  agentSetupLine,
+  AGENT_KINDS,
+  agentSetupUrl,
+  ctxRuleProblem,
+  AGENT_NAME_EMPTY,
+  AGENT_NAME_TAKEN,
+  agentBaseName,
+  agentNameError,
+  agentNameTaken,
+  defaultAgentName,
+  isFamilyProduct,
+  isTokenKind,
+  tokenKindOf,
+  permsAllowed,
+  productName,
+  tokenPrompt,
+  type CtxFilter,
+  type CtxGrantIssued,
+  type CtxPerm,
+  type AgentProduct,
+  type CtxRuleDraft,
+  type CtxScope,
+  type CtxTrigger,
+  type TokenAgentKind,
+} from "@hx-aioa/protocol";
+import { CLI_INSTALL } from "../agent-prompt";
+import { mintSecret } from "../auth";
+import { baseOf } from "../api-chats";
+import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT } from "../constants";
+import { ROOM, type ReqCtx, type Route, route } from "../core";
+import { ApiFail, json } from "../http";
+import { bad, body, idParam, uidOf } from "../projects/access";
+import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
+import { issuerSeesScope, scopeText } from "./access";
+import type { GrantReq } from "./store";
+import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
+import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
+
+const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
+const ID_MAX = 64;
+const conflict = (t: string) => new ApiFail(409, CODE_CONFLICT, t);
+const notFound = (t: string) => new ApiFail(404, CODE_NOT_FOUND, t);
+const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+const subset = <T extends string>(v: unknown, all: readonly T[]): v is T[] => isStrList(v) && v.length > 0 && v.every((x) => (all as readonly string[]).includes(x));
+
+function scopeArg(v: unknown): CtxScope {
+  const s = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const kind = s.kind as CtxScope["kind"];
+  if (!CTX_SCOPE_KINDS.includes(kind)) throw bad(ERR_CTX_SCOPE);
+  if (kind === "room") {
+    if (typeof s.channel !== "string" || !s.channel || s.channel.length > ID_MAX) throw bad(ERR_CTX_SCOPE);
+    return { kind, channel: s.channel };
+  }
+  if (typeof s.id !== "string" || !s.id.startsWith(SCOPE_PREFIX[kind]) || s.id.length > ID_MAX) throw bad(ERR_CTX_SCOPE);
+  return { kind, id: s.id } as CtxScope;
+}
+
+export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct };
+
+/** 网页指引正文 (#534): 用户触发的云 Agent 一份, 本地 Agent 按产品取 (#413), 没有专用写法的产品走通用的 ctx-grant; 两种都带上主人点的产品名 (#571)。 */
+export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
+  const on = (p: CtxPerm) => (perms.includes(p) ? "1" : "");
+  return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product) });
+}
+
+// 种类 (#586): 没给时由产品推导 (只在一张清单里的产品), 认不出拒收, 不兜底成本地 Agent; 给了与产品不符的由 productArg 拒收
+function kindArg(kind: unknown, product: unknown): TokenAgentKind {
+  const k = kind === undefined ? tokenKindOf(undefined, product) : isTokenKind(kind) ? kind : undefined;
+  if (!k) throw bad(ERR_CTX_KIND);
+  return k;
+}
+
+function nameArg(v: unknown): string {
+  const err = typeof v === "string" ? agentNameError(v) : AGENT_NAME_EMPTY;
+  if (err) throw bad(err);
+  return (v as string).trim();
+}
+
+// 本地 Agent 按 CTX_PRODUCTS 认, 用户触发的云 Agent 按 CLOUD_PRODUCTS 认 (#571)
+function productArg(kind: TokenAgentKind, v: unknown): AgentProduct | undefined {
+  if (v === undefined) return undefined;
+  if (!isFamilyProduct(AGENT_KINDS[kind].family, v)) throw bad(ERR_CTX_PRODUCT);
+  return v;
+}
+
+/** 有效期: 本地 Agent 与用户触发的云 Agent 统一按请求或设置 ctxTtlDays 的天数 (默认 90); 定时巡群用群密钥, 长期有效。 */
+async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<number> {
+  const setting = Number((await c.core.config.settings())[CTX_SETTING_TTL]);
+  const fallback = Number.isFinite(setting) && setting > 0 ? setting : CTX_TTL_DEFAULT_DAYS;
+  const want = typeof ask === "number" && ask > 0 ? ask : fallback;
+  return Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS) * DAY_MS;
+}
+
+const scopeKey = (s: CtxScope): string => (s.kind === "room" ? `r:${s.channel}` : s.id);
+/** 名字要避开谁: mine 是范围令牌在同一范围我还没过期的令牌, 先判, 回 ERR_CTX_NAME_TAKEN (群令牌已在 rooms 里); rooms 是令牌将要读的每个群里的所有 Agent (含别人接入的, #593), 回 AGENT_NAME_TAKEN。 */
+function namePeers(c: ReqCtx, uid: string, scope: CtxScope, now: number): { rooms: string[]; mine: string[] } {
+  if (scope.kind === "room") return { rooms: roomNames(c.core, scope.channel, now), mine: [] };
+  return { rooms: scopeNames(c.core, uid, scope, now), mine: c.core.ctx.store.grants(uid).filter((g) => g.expires > now && scopeKey(g.scope) === scopeKey(scope)).map((g) => g.name) };
+}
+
+async function issue(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  // 只有 AUTH_TOKEN 没有主人账号时 uid 是占位, 令牌认证要查账号, 发了必是 401
+  if (!c.core.users.get(uid)) throw conflict(ERR_CTX_NO_OWNER);
+  const b = await body(c);
+  const scope = scopeArg(b.scope);
+  if (!issuerSeesScope(c.core, uid, scope)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_SCOPE);
+  const kind = kindArg(b.kind, b.product);
+  const named = b.name === undefined ? undefined : nameArg(b.name);
+  if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);
+  const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
+  if (triggers === null) throw bad("triggers 只能是 mention");
+  const mention = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
+  const product = productArg(kind, b.product);
+  const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
+  if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
+  const ttlMs = await ttlOf(c, kind, b.ttlDays);
+  const minted = await mintSecret(CTX_TOKEN_PREFIX);
+  // 接入弹窗预填名称 (#586); 从判重名到落库不能有 await, 否则同名请求并发时都能通过 (#592)
+  const now = Date.now();
+  const { rooms, mine } = namePeers(c, uid, scope, now);
+  const name = named ?? defaultAgentName(agentBaseName(kind, product), [...rooms, ...mine]);
+  if (agentNameTaken(name, mine)) throw conflict(ERR_CTX_NAME_TAKEN);
+  if (agentNameTaken(name, rooms)) throw conflict(AGENT_NAME_TAKEN);
+  const req: GrantReq = { kind, name, scope, perms: b.perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
+  const { grant, token } = c.core.ctx.store.add(uid, req, minted, now);
+  return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);
+}
+
+function list(c: ReqCtx): Response {
+  return json({ grants: c.core.ctx.store.grants(uidOf(c)) });
+}
+
+function revoke(c: ReqCtx): Response {
+  const id = idParam(c);
+  if (!c.core.ctx.store.revoke(uidOf(c), id)) throw notFound("外接令牌不存在");
+  c.core.ctx.revoked(id);
+  return json({ ok: true });
+}
+
+const optStr = (v: unknown) => v === undefined || typeof v === "string";
+const optList = (v: unknown, all?: readonly string[]) => v === undefined || (isStrList(v) && (!all || v.every((x) => all.includes(x))));
+
+function ruleShaped(r: unknown): r is CtxRuleDraft {
+  if (typeof r !== "object" || r === null) return false;
+  const o = r as Record<string, unknown>;
+  const w = o.when as Record<string, unknown> | null;
+  if (typeof w !== "object" || w === null || !optList(w.from) || !optList(w.rooms) || !optList(w.kinds, CTX_MATCH_KINDS) || !optStr(w.text)) return false;
+  if (!CTX_RULE_ACTIONS.includes(o.do as CtxRuleDraft["do"]) || !optStr(o.with)) return false;
+  return (o.do !== "redact" || typeof o.pattern === "string") && (o.do !== "alias" || typeof o.as === "string");
+}
+
+// 没有命中条件的规则会改掉每一条消息, 写入时就拒绝 (#398)
+function filterArg(v: Record<string, unknown>, id: string): CtxFilter {
+  if (v.id !== id || typeof v.name !== "string" || v.v !== 1 || !Array.isArray(v.rules)) throw bad(ERR_CTX_FILTER_BAD);
+  v.rules.forEach((r: unknown, i) => {
+    if (!ruleShaped(r)) throw bad(ERR_CTX_FILTER_BAD);
+    const p = ctxRuleProblem(r);
+    if (p) throw bad(`${ERR_CTX_FILTER_BAD}: 规则 ${i + 1} ${p}`);
+  });
+  return v as unknown as CtxFilter;
+}
+
+async function putFilter(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  const id = idParam(c);
+  if (!id || id.length > ID_MAX) throw bad(ERR_CTX_FILTER_BAD);
+  const f = filterArg(await body(c), id);
+  c.core.ctx.store.saveFilter(uid, f);
+  return json({ filter: f });
+}
+
+function delFilter(c: ReqCtx): Response {
+  const uid = uidOf(c);
+  const id = idParam(c);
+  if (c.core.ctx.store.grants(uid).some((g) => g.filter === id)) throw conflict(ERR_CTX_FILTER_USED);
+  if (!c.core.ctx.store.deleteFilter(uid, id)) throw notFound(ERR_CTX_FILTER);
+  return json({ ok: true });
+}
+
+export const CTX_GRANT_ROUTES: Route[] = [
+  route(GET, PATH_CTX_GRANTS, ROOM, list),
+  route(POST, PATH_CTX_GRANTS, ROOM, issue),
+  route(DELETE, PATH_CTX_GRANT, ROOM, revoke),
+  route(GET, PATH_CTX_FILTERS, ROOM, (c) => json({ filters: c.core.ctx.store.filters(uidOf(c)) })),
+  route(PUT, PATH_CTX_FILTER, ROOM, putFilter),
+  route(DELETE, PATH_CTX_FILTER, ROOM, delFilter),
+  ...CTX_MENTION_ROUTES,
+];

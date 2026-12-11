@@ -21,7 +21,7 @@
 | `changed(svc, uid, change, ctx)` | 否 | 自己的白名单, 启用或设置变了 (allowed / updated / revoked / enabled / disabled; 改设置也发 updated) 后调用; 生命周期钩子, 不经事件总线, 可以借它失效缓存 |
 | `boot(svc, ctx)` | 否 | Hub 每次唤醒后跑一次 (会建服务), 只给启动时要排程的插件 (如待办重排到点提醒) |
 | `timer` | 否 | `{ names, fire(svc, 名字, ctx) }`; 用 `ctx.timers` 排的 Hub 闹钟, 名字在 `names` 里或以 `名字:` 开头的到点交给它 |
-| `pdata` | 否 | 自己 pdata 集合在通用 `/pdata` 接口上的附加规则: `channelOf` (按群限制: 群 Agent 的 key 只碰白名单里的群, 子号只碰看得到的群), `check` (取值校验), `fix` (写入前规范化服务端维护的字段), `touched` (主人的数据改了之后, 如通知旧客户端); 见 `server/src/plugins/todo-plugin.ts` |
+| `pdata` | 否 | 自己 pdata 集合在通用 `/pdata` 接口上的附加规则: `channelOf` (按群限制: 群 Agent 的 key 只碰白名单里的群, 子号只碰看得到的群), `check` (取值校验), `fix` (写入前规范化服务端维护的字段), `touched` (主人的数据改了之后, 如通知旧客户端), `at` (`{ v, of(coll, item) }`, 行的到点时刻, 内核写入时记进 `pdata_at`, 用 `core.pdata.due` 按时刻取, 不扫整表; 规则改了加 `v`); 见 `server/src/plugins/todo-plugin.ts` |
 | `shares` | 否 | 清单 `shares` 声明的资源的实现 (#204): `list(svc, owner, type)` 列所有者的资源 `[{ rid, title }]`, `title(svc, owner, type, rid)` 取标题, 资源没了返回 `null`; 不写就不能共享。成员经 pdata 读写所有者那份还要在 `pdata` 里给 `shareOf(body)` (行属于哪个资源) 与可选的 `shareWrite` (附加写规则), 见 `server/src/plugins/todo-plugin.ts` |
 | `purge(svc, uid, ctx)` | 否 | 某个账号停用带 `?purge=1` 时清这个账号的数据, 返回删掉的行数 |
 

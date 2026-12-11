@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ProgressBar
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
+import androidx.compose.ui.text.font.FontWeight
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +35,7 @@ private const val PATH = "api/v1/cf/storage"
 private const val UNIT_BYTES = "B"
 private const val WARN = 0.8f
 private val KIND_LABEL = mapOf("r2" to "R2", "kv" to "KV", "d1" to "D1")
+private val KIND_ICON = mapOf("r2" to "archive", "kv" to "key-round", "d1" to "hard-drive")
 
 private fun JSONArray?.objs(): List<JSONObject> = this?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
 
@@ -62,7 +66,7 @@ fun CfStorageSection() {
     val b = body
     when {
         error.isNotEmpty() -> SettingsGroup("R2 / KV / D1") { NoteRow(error, c.danger) }
-        b == null -> SettingsGroup("R2 / KV / D1") { NoteRow("加载中...") }
+        b == null -> SettingsGroup("R2 / KV / D1") { KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) }
         !b.optBoolean("configured") -> Unit
         else -> {
             val quotas = b.optJSONArray("quotas").objs()
@@ -71,7 +75,7 @@ fun CfStorageSection() {
             SettingsGroup("R2 / KV / D1 额度", footer = "R2 操作按月 (UTC) 计, KV 与 D1 按天; 存储量不重置。按绑定它的 worker 分色, 点一项看明细。") {
                 if (workers.isNotEmpty()) Legend(workers, colorOf)
                 quotas.forEachIndexed { i, q ->
-                    if (i > 0 || workers.isNotEmpty()) RowDivider()
+                    if (i > 0 || workers.isNotEmpty()) RowDivider(false)
                     QuotaRow(q, colorOf)
                 }
                 b.optJSONArray("errors").let { e -> (0 until (e?.length() ?: 0)).forEach { NoteRow(e!!.optString(it), c.danger) } }
@@ -79,7 +83,7 @@ fun CfStorageSection() {
             val stores = b.optJSONArray("stores").objs()
             if (stores.isNotEmpty()) SettingsGroup("桶与数据库") {
                 stores.forEachIndexed { i, s ->
-                    if (i > 0) RowDivider()
+                    if (i > 0) RowDivider(false)
                     StoreRow(s)
                 }
             }
@@ -96,33 +100,26 @@ private fun QuotaRow(q: JSONObject, colorOf: (String) -> Color) {
     val limit = q.optLong("limit")
     val unit = q.optString("unit")
     val ratio = if (limit > 0) used.toFloat() / limit else 0f
-    val mod = if (by.isNotEmpty()) Modifier.clickable { open = !open } else Modifier
-    Column(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(q.optString("label"), c.text, 14, Modifier.weight(1f))
-            Text(String.format(Locale.US, "%.1f%%", ratio * 100), if (ratio >= WARN) c.danger else c.textSecondary, 13)
-        }
-        if (by.isNotEmpty()) SegBar(by, limit, colorOf) else ProgressBar(ratio.coerceIn(0f, 1f))
-        Text("${periodText(q.optString("period"))} ${amount(used, unit)} / ${amount(limit, unit)}", c.textSecondary, 12)
-        if (open) PartList(by, colorOf) { amount(it, unit) }
-    }
+    val split = by.isNotEmpty()
+    // 有拆分时就地展开看各部分 (KitRow open + detail)
+    KitRow(
+        q.optString("label"), "${periodText(q.optString("period"))} ${amount(used, unit)} / ${amount(limit, unit)}",
+        value = String.format(Locale.US, "%.1f%%", ratio * 100), valueColor = if (ratio >= WARN) c.danger else null,
+        open = if (split) open else null, onClick = if (split) ({ open = !open }) else null,
+        below = { if (split) SegBar(by, limit, colorOf) else UseMeter(ratio, ratio >= WARN) },
+        detail = { PartList(by, colorOf) { amount(it, unit) } },
+    )
 }
 
+/** 一个桶 / 库 (布局 v2 KitRow): 玻璃图标块按种类, 名字, 绑定的 worker 与对象数, 右侧大小与种类。 */
 @Composable
 private fun StoreRow(s: JSONObject) {
-    val c = Aioa.colors
-    val kind = KIND_LABEL[s.optString("kind")] ?: s.optString("kind")
+    val kindKey = s.optString("kind")
+    val kind = KIND_LABEL[kindKey] ?: kindKey
     val detail = buildList {
         s.optString("worker").ifEmpty { null }?.let { add(it) }
         if (s.has("objects")) add("${s.optLong("objects")} 个对象")
         add("近期 ${s.optLong("ops")} 次操作")
     }.joinToString(" · ")
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(kind, c.accent, 12, Modifier.padding(end = 10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(s.optString("name"), c.text, 14)
-            Text(detail, c.textSecondary, 11)
-        }
-        Text(bytesText(s.optLong("bytes")), c.textSecondary, 13)
-    }
+    KitRow(s.optString("name"), detail, value = bytesText(s.optLong("bytes")), status = kind, lead = { GlassGlyph(KIND_ICON[kindKey] ?: "hard-drive") })
 }

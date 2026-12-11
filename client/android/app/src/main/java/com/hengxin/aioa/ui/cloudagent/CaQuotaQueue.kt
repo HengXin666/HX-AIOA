@@ -10,10 +10,10 @@ import kotlin.coroutines.coroutineContext
 
 // 额度按账号逐个取 (#187, 对照 Web quotaQueue.ts): 账号列表先出, 额度再按列表顺序两个两个补, 不打汇总的 /quota。
 // 云端查一次额度要经该账号的代理打上游, 一次并发几十个既慢又容易被上游拒 (403)。取到的按接入放进程内存, 回到页面先显示旧值
-internal const val CA_QUOTA_TTL_MS = 5 * 60_000L
+internal const val CA_QUOTA_TTL_MS = 15 * 60_000L
 internal const val CA_QUOTA_CONCURRENCY = 2
-// 选中的账号每分钟刷一次
-internal const val CA_QUOTA_POLL_MS = 60_000L
+// 选中的账号每 5 分钟刷一次
+internal const val CA_QUOTA_POLL_MS = 5 * 60_000L
 
 /** 一个账号的额度条目: q 为 null 是取不到。 */
 data class CaQuotaEntry(val at: Long, val q: CaQuotaAccount?)

@@ -29,7 +29,7 @@ export async function fakeServer(handler, { ws = false } = {}) {
     res.end(r.text ?? JSON.stringify(r.json ?? {}));
   });
   srv.on("upgrade", (req, socket) => {
-    reqs.push({ method: "WS", path: new URL(req.url, "http://x").pathname, query: Object.fromEntries(new URL(req.url, "http://x").searchParams) });
+    reqs.push({ method: "WS", path: new URL(req.url, "http://x").pathname, query: Object.fromEntries(new URL(req.url, "http://x").searchParams), headers: req.headers });
     if (!ws) return socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
     const accept = createHash("sha1").update(req.headers["sec-websocket-key"] + WS_GUID).digest("base64");
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);

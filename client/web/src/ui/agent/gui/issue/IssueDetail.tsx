@@ -2,18 +2,20 @@ import { Markdown } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { ArrowLeft, Bot, ChevronDown, ExternalLink, MessageSquare, Pencil, Plus, RefreshCw, Tag, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, ExternalLink, MessageSquare, Pencil, Plus, RefreshCw, Tag, Users } from "lucide-react";
+import { AgentIcon } from "../../../kit";
 import { AnimatePresence, m } from "motion/react";
 import { useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { issuePrompt, kindOf, sessionsOf, STORAGE_NEW_ISSUE, STORAGE_NEW_TEXT, type IssueDetail, type IssueLabel } from "../../../../agentgui/issue";
 import { useConn } from "../../../../agentgui/hooks";
+import { clientPrompts } from "../../../../core/client-prompts";
 import { STORAGE_NEW_CWD } from "../NewSession";
 import { ago, guiLink, sessionLink } from "../parts";
 import { IssueGlyph, IssueStatePill, LabelChip, People } from "./IssueGlyph";
 import { NamePicker } from "./NamePicker";
+import { KitLoading } from "../../../kit";
 
 type Call = <T>(m: string, p?: object) => Promise<T>;
 const openUrl = (url: string) => void window.open(url, "_blank", "noopener");
@@ -44,16 +46,23 @@ export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack,
       onChanged();
       return true;
     } catch (e) {
-      toast.error(`${label}失败: ${(e as Error).message}`);
+      kitToast.error(`${label}失败: ${(e as Error).message}`);
       return false;
     } finally {
       setBusy("");
     }
   };
-  const toAgent = () => {
+  const toAgent = async () => {
     if (!it) return;
+    let template: string;
+    try {
+      template = (await clientPrompts.load()).issue;
+    } catch (e) {
+      kitToast.error(`取会话模板失败: ${(e as Error).message}`);
+      return;
+    }
     localStorage.setItem(STORAGE_NEW_CWD, cwd);
-    localStorage.setItem(STORAGE_NEW_TEXT, issuePrompt(it));
+    localStorage.setItem(STORAGE_NEW_TEXT, issuePrompt(template, it));
     localStorage.setItem(STORAGE_NEW_ISSUE, JSON.stringify({ repo, number: it.number, title: it.title, url: it.url }));
     location.hash = guiLink();
   };
@@ -137,14 +146,14 @@ export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack,
             <span className="truncate text-muted-foreground">{it.assignees.join(", ")}</span>
             <NamePicker title="指派人" load={async () => (await call<{ people: string[] }>("issue/people")).people.map((p) => ({ value: p, label: p }))} picked={it.assignees} onToggle={toggle("Assignees")} trigger={<AddButton label="改指派" />} />
           </Meta>
-          <Meta icon={<Bot className="size-3.5" />} label="会话">
+          <Meta icon={<AgentIcon className="size-3.5" />} label="会话">
             {linked.map((s) => (
               <a key={s.id} href={sessionLink(host, s.id)} className="max-w-48 truncate rounded-md border bg-background px-1.5 py-0.5 hover:border-primary hover:text-primary">
                 {s.title}
               </a>
             ))}
-            <Button size="xs" variant={linked.length ? "ghost" : "default"} onClick={toAgent} disabled={!it.open}>
-              <Bot />
+            <Button size="xs" variant={linked.length ? "ghost" : "default"} onClick={() => void toAgent()} disabled={!it.open}>
+              <AgentIcon />
               交给 Agent 做
             </Button>
           </Meta>
@@ -255,12 +264,8 @@ function Thread({ items }: { items: IssueDetail["thread"] }) {
 
 function DetailSkeleton() {
   return (
-    <div className="flex flex-col gap-3 p-4" aria-label="正在读取 issue">
-      <Skeleton className="h-6 w-3/4" />
-      <Skeleton className="h-4 w-1/3" />
-      <Skeleton className="h-20" />
-      <Skeleton className="h-4 w-5/6" />
-      <Skeleton className="h-4 w-2/3" />
+    <div className="p-4">
+      <KitLoading rows={4} label="正在读取 issue" />
     </div>
   );
 }

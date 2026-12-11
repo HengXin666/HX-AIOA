@@ -1,5 +1,6 @@
 import {
   APP_SCHEME,
+  CHAT_SYNC_FACES,
   MAX_ID_LENGTH,
   PATH_CHAT_INVITES,
   PATH_CHAT_MEMBER,
@@ -13,6 +14,7 @@ import {
   ROOM_INVITE_MAX_TTL_HOURS,
   ROOM_INVITE_MAX_USES,
   ROOM_INVITE_TTL_HOURS,
+  type ChatSyncFrame,
   type RoomInviteCreated,
   type RoomJoined,
 } from "@hx-aioa/protocol";
@@ -21,7 +23,8 @@ import { syncChat } from "./chat-sync";
 import { CODE_CONFLICT, CODE_EXPIRED, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_BAD_CHANNEL, ERR_FORBIDDEN, GET, PATCH, POST } from "./constants";
 import { type Core, type ReqCtx, ROOM, type Route, route } from "./core";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
-import { closedRoom, memberView, mustRole, ownerView, rank } from "./room-access";
+import { closedRoom, memberView, mustRole, ownerView, rank, seenRoom } from "./room-access";
+import { roomInviteWorkspaces } from "./projects/invite-ws";
 
 const HOUR_MS = 3600_000;
 export const ERR_BAD_ROOM_INVITE = "邀请链接无效";
@@ -38,10 +41,20 @@ export function syncChats(core: Core, channel: string): void {
   syncChat(core, channel);
 }
 
-/** 有人改了昵称或头像: 他所在的群 (主人是所有多人群) 资料版本 +1, 成员列表与群列表的 ETag 随之失效。 */
+/**
+ * 有人改了昵称或头像: 他所在的群 (主人是所有多人群) 资料版本 +1 并推给在线的端 (开着的群据此重拉成员, 单聊换对方头像),
+ * 同群的人与主人另收一帧 faces 更新记下的头像 (#468)。
+ */
 export function profileChanged(core: Core, uid: string): void {
   const grps = uid === core.users.ownerId() ? core.rooms.sharedGroups() : core.rooms.roomsOf(uid).map((m) => m.grp);
-  for (const g of grps) core.chats.patchChat(g, {});
+  const peers = new Set<string>();
+  for (const g of grps) {
+    core.chats.patchChat(g, {});
+    syncChat(core, g);
+    for (const m of core.rooms.members(g)) peers.add(m.member);
+  }
+  const frame = { t: "chat_sync", topic: CHAT_SYNC_FACES, faces: { [uid]: core.users.get(uid)?.avatar ?? "" } } satisfies ChatSyncFrame;
+  core.sockets.toEach(peers, () => frame);
 }
 
 // 单聊与账号自己的通知群 (#200) 不能加人, 邀请, 设管理员, 踢人
@@ -109,12 +122,15 @@ async function createInvite(c: ReqCtx): Promise<Response> {
   const body = ((await readJson(c.req)) ?? {}) as Record<string, unknown>;
   const hours = clampInt(String(body.ttlHours ?? ""), ROOM_INVITE_TTL_HOURS, ROOM_INVITE_MAX_TTL_HOURS);
   const maxUses = clampInt(String(body.maxUses ?? ""), ROOM_INVITE_MAX_USES, ROOM_INVITE_MAX_USES);
-  const { code, expires } = await c.core.rooms.createInvite(grp, hours * HOUR_MS, maxUses);
+  const uid = c.who.owner ? c.core.users.ownerId() : (c.who.member?.user.id ?? "");
+  const workspaces = roomInviteWorkspaces(c.core, uid, grp, body.workspaces);
+  if (typeof workspaces === "string") return fail(400, workspaces);
+  const { code, expires } = await c.core.rooms.createInvite(grp, hours * HOUR_MS, maxUses, workspaces);
   c.core.chats.patchChat(grp, {});
   const base = baseOf(c.url);
   const link = base + PATH_JOIN_PAGE.replace("{code}", code);
   const appLink = `${APP_SCHEME}://join?${QUERY_SERVER}=${encodeURIComponent(base)}&${QUERY_CODE}=${code}`;
-  return json({ code, link, appLink, expires, maxUses } satisfies RoomInviteCreated);
+  return json({ code, link, appLink, expires, maxUses, ...(workspaces.length ? { workspaces } : {}) } satisfies RoomInviteCreated);
 }
 
 /** 用邀请码进群, 已有账号直接加入; 返回群资料。新账号注册时也走这里。 */
@@ -143,10 +159,10 @@ async function join(c: ReqCtx): Promise<Response> {
 
 export const ROOM_ROUTES: Route[] = [
   route(GET, PATH_CHAT_MEMBERS, ROOM, listMembers),
-  route(POST, PATH_CHAT_MEMBERS, ROOM, addMember),
-  route(PATCH, PATH_CHAT_MEMBER, ROOM, patchMember),
-  route(DELETE, PATH_CHAT_MEMBER, ROOM, removeMember),
-  route(POST, PATH_CHAT_INVITES, ROOM, createInvite),
+  route(POST, PATH_CHAT_MEMBERS, ROOM, seenRoom(addMember)),
+  route(PATCH, PATH_CHAT_MEMBER, ROOM, seenRoom(patchMember)),
+  route(DELETE, PATH_CHAT_MEMBER, ROOM, seenRoom(removeMember)),
+  route(POST, PATH_CHAT_INVITES, ROOM, seenRoom(createInvite)),
   route(POST, PATH_ROOM_JOIN, ROOM, join),
   route(GET, PATH_CHAT_PRESENCE, ROOM, chatPresence),
   route(GET, PATH_USER_ROOMS, ROOM, commonRooms),

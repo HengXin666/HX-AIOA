@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.hxoa
 
-import android.content.ClipData
-import android.content.ClipboardManager
+import com.hengxin.aioa.ui.clipWrite
 import android.content.Context
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +18,6 @@ private const val GET = "GET"
 private const val POST = "POST"
 private const val PATCH = "PATCH"
 private const val DELETE = "DELETE"
-private const val CLIP_LABEL = "hxoa"
 
 data class HxoaConn(val id: String, val name: String, val base: String, val server: String?, val publicUrl: String?, val error: String?, val legacy: Boolean) {
     val online get() = server != null
@@ -103,5 +101,5 @@ internal class HxoaApi(private val context: Context) {
 }
 
 internal fun copyText(context: Context, text: String) {
-    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
+    clipWrite(context, text)
 }

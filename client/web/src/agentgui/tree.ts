@@ -1,6 +1,6 @@
 import { emptyAgTree, parseAgTree, PATH_SETTINGS, SETTING_AG_TREE_PREFIX, type AgTree } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../ui/kit/feedback";
 import { api } from "../core/auth";
 import { Emitter } from "../core/emitter";
 import { link } from "../core/link";
@@ -70,7 +70,7 @@ function upload(host: string): void {
   timers.delete(host);
   const t = trees.get(host);
   if (!t || localOnly()) return;
-  void api(PATH_SETTINGS, { method: "PATCH", body: JSON.stringify({ [SETTING_AG_TREE_PREFIX + host]: t }) }).catch((e: Error) => toast.error(`文件夹结构没存上: ${e.message}`));
+  void api(PATH_SETTINGS, { method: "PATCH", body: JSON.stringify({ [SETTING_AG_TREE_PREFIX + host]: t }) }).catch((e: Error) => kitToast.error(`文件夹结构没存上: ${e.message}`));
 }
 
 export const agTree = {

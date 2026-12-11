@@ -55,7 +55,7 @@ function moveForwards(sql: SqlStorage, m: Map1): void {
   }
 }
 
-// 群里 Agent 的可读群, 群 Agent 密钥与外部 key 的群白名单 (通配的原样留着), 来源的默认群与来源规则
+// 群里 Agent 的可读群, 云 Agent 密钥与外部 key 的群白名单 (通配的原样留着), 来源的默认群与来源规则
 function moveRefs(core: Core, m: Map1): void {
   for (const meta of core.chats.chats()) {
     if (!meta.agents?.some((a) => a.reads.some((r) => m.has(r)))) continue;

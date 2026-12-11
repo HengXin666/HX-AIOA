@@ -14,7 +14,8 @@ test("feed-guard: 信息流群 Agent 发 HTML 被拒, 错误里带 feed 写法�
   assert.equal(r?.status, 422);
   assert.equal(r?.code, CODE_FEED_REQUIRED);
   assert.match(r?.text ?? "", /"feed"/);
-  assert.match(r?.text ?? "", /deal \(福利\)/);
+  assert.match(r?.text ?? "", /`deal` 福利/);
+  assert.match(r?.text ?? "", /## 推送格式: 信息流/, "带上与专属指令同一份推送格式");
 });
 
 test("feed-guard: 主人发 HTML 放行, 普通文字放行, feed 校验标签", () => {

@@ -1,8 +1,9 @@
-import { PATH_PLUGIN_SOURCE, PATH_PLUGIN_SOURCES, PATH_PLUGIN_SOURCES_REFRESH, type MarketSourceList } from "@hx-aioa/protocol";
+import { PATH_PLUGIN_IMPORT, PATH_PLUGIN_IMPORTS, PATH_PLUGIN_SOURCE, PATH_PLUGIN_SOURCES, PATH_PLUGIN_SOURCES_REFRESH, type MarketSourceList, type PluginImportInput } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_FORBIDDEN, ERR_NO_RESOURCE, GET, POST } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { fail, json, pathParam, readJson } from "../http";
-import { isAdmin } from "./who";
+import { dropImport, importPlugin } from "./market-import";
+import { acctOf, isAdmin } from "./who";
 
 // 市场源是整个部署的: 只有管理员能看能改, 加进来的插件照样要管理员逐个放行
 async function list(c: ReqCtx): Promise<Response> {
@@ -44,9 +45,24 @@ async function refresh(c: ReqCtx): Promise<Response> {
   return json({ sources: withTrust(c) } satisfies MarketSourceList);
 }
 
+// 导入单个插件 (#118): 存进本地导入源, 与第三方源一样要管理员逐个放行
+async function addImport(c: ReqCtx): Promise<Response> {
+  if (!isAdmin(c.who)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  const body = (await readJson(c.req)) as PluginImportInput | undefined;
+  if (!body || typeof body !== "object") return fail(400, "需要 { link } 或 { manifest, prompt?, readme? }");
+  return json(await importPlugin(c.core, acctOf(c.core, c.who) ?? c.core.users.ownerId(), body), 201);
+}
+
+function removeImport(c: ReqCtx): Response {
+  if (!isAdmin(c.who)) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+  return dropImport(c.core, pathParam(c.params, 0)) ? json({ ok: true }) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
+}
+
 export const SOURCE_ROUTES: Route[] = [
   route(GET, PATH_PLUGIN_SOURCES, ROOM, list),
   route(POST, PATH_PLUGIN_SOURCES, ROOM, add),
   route(DELETE, PATH_PLUGIN_SOURCE, ROOM, remove),
   route(POST, PATH_PLUGIN_SOURCES_REFRESH, ROOM, refresh),
+  route(POST, PATH_PLUGIN_IMPORTS, ROOM, addImport),
+  route(DELETE, PATH_PLUGIN_IMPORT, ROOM, removeImport),
 ];

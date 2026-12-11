@@ -3,12 +3,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/c
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { ChevronDown } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 
 // 区块件 (#214): 区块卡片, 折叠段, 标签页; 总览, 资源页, 插件界面与插槽外框共用
 
 /** 展开箭头: 行, 分组头, 折叠段共用。 */
-export const KitChevron = ({ open }: { open: boolean }) => <ChevronDown aria-hidden className={`size-3.5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />;
+export const KitChevron = ({ open }: { open: boolean }) => <ChevronDown aria-hidden className={`size-3.5 shrink-0 text-sem-text-muted transition-transform ${open ? "rotate-180" : ""}`} />;
 
 /** 一块区域: 标题行 (线条图标跟随文字灰, 标题, 计数) + 一行说明, 右上角动作; danger 只给需要表态的计数。 */
 export function KitBlock({
@@ -35,12 +35,12 @@ export function KitBlock({
       <CardHeader className="px-5">
         <CardTitle className="flex items-center gap-2 text-sm">
           {icon && (
-            <span aria-hidden className="grid size-4 place-items-center text-muted-foreground [&>svg]:size-4">
+            <span aria-hidden className="grid size-4 place-items-center text-sem-text-muted [&>svg]:size-4">
               {icon}
             </span>
           )}
           {title}
-          {count !== undefined && count > 0 && <span className={`text-xs font-normal tabular-nums ${danger ? "text-destructive" : "text-muted-foreground"}`}>{count}</span>}
+          {count !== undefined && count > 0 && <span className={`text-xs font-normal tabular-nums ${danger ? "text-sem-danger" : "text-sem-text-muted"}`}>{count}</span>}
         </CardTitle>
         {hint && <CardDescription className="truncate text-xs">{hint}</CardDescription>}
         {action && <CardAction>{action}</CardAction>}
@@ -82,7 +82,7 @@ export function KitSection({ title, summary, children }: { title?: ReactNode; su
   return (
     <section className="flex min-w-0 flex-col gap-2.5">
       {title && <h4 className="text-sm font-medium">{title}</h4>}
-      {summary && <p className="text-xs text-muted-foreground">{summary}</p>}
+      {summary && <p className="text-xs text-sem-text-muted">{summary}</p>}
       {children}
     </section>
   );
@@ -90,22 +90,26 @@ export function KitSection({ title, summary, children }: { title?: ReactNode; su
 
 export type KitTab = { id: string; title: ReactNode; badge?: ReactNode; content: ReactNode };
 
-/** 页内标签页 (页内导航只用它); 选中哪页记在本组件。 */
-export function KitTabs({ items }: { items: KitTab[] }) {
-  const [cur, setCur] = useState(items[0]?.id ?? "");
+// Radix 在按下鼠标时用脚本 focus() 标签, 浏览器会当成键盘焦点画框; 先按不显示焦点框聚焦, 它再 focus() 时已在焦点上不变; 焦点框只在键盘切换时出现
+const pointerFocus = (e: MouseEvent<HTMLButtonElement>) => e.button === 0 && !e.ctrlKey && e.currentTarget.focus({ focusVisible: false, preventScroll: true } as FocusOptions);
+
+/** 页内标签页 (页内导航只用它); 选中哪页默认记在本组件, 给了 value 由调用方管 (如记进 URL); 面板不进 Tab 序, 从标签按 Tab 直接到面板里第一个控件。 */
+export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: string; onChange?: (id: string) => void }) {
+  const [own, setOwn] = useState(items[0]?.id ?? "");
+  const cur = value ?? own;
   const on = items.some((t) => t.id === cur) ? cur : (items[0]?.id ?? "");
   return (
-    <Tabs value={on} onValueChange={setCur} className="min-w-0">
+    <Tabs value={on} onValueChange={onChange ?? setOwn} className="min-w-0">
       <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
         {items.map((t) => (
-          <TabsTrigger key={t.id} value={t.id} className="gap-1.5">
+          <TabsTrigger key={t.id} value={t.id} className="gap-1.5" onMouseDown={pointerFocus}>
             {t.title}
-            {t.badge !== undefined && <span className="text-xs text-muted-foreground tabular-nums">{t.badge}</span>}
+            {t.badge !== undefined && <span className="text-xs text-sem-text-muted tabular-nums">{t.badge}</span>}
           </TabsTrigger>
         ))}
       </TabsList>
       {items.map((t) => (
-        <TabsContent key={t.id} value={t.id} className="pt-3">
+        <TabsContent key={t.id} value={t.id} tabIndex={-1} className="pt-3">
           {t.content}
         </TabsContent>
       ))}

@@ -1,6 +1,4 @@
 import {
-  CLOUD_AGENT_MAX_MESSAGE_LIMIT,
-  CLOUD_AGENT_POLL_MS,
   type CloudAccount,
   type CloudAccountQuota,
   type CloudAgentProject,
@@ -10,20 +8,22 @@ import {
 } from "@hx-aioa/protocol";
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
+import { convoEmpty } from "./ConvoEmpty";
 import { Copy, Info } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
-import { mergeLocal, settled, upsertEvent, workingBubble, type Streaming, type Waiting } from "./convo";
-import { useMyFace, useUser, useVisible } from "../../app/hooks";
+import { kitCopy, kitToast } from "../kit/feedback";
+import { landed, mergeLocal, settled, upsertEvent, withLive, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
+import { useUser, useVisible } from "../../app/hooks";
 import { forwardText } from "../../core/msg-actions";
-import { ChatScroll, ChatStatusLine, PendingBubble, useChatScroll } from "../chat-view";
+import { ChatScroll, ChatStatusLine, JumpPill, PendingBubble, TXT_TO_LATEST, useChatScroll } from "../chat-view";
 import { SelectionBar } from "../chat/SelectBar";
 import type { ForwardMode } from "../chat/ForwardDialog";
 import { CaComposer } from "./CaComposer";
 import { splitQuote, toRows, withQuote, type CaQuote, type CaRow } from "./chatRows";
 import * as ca from "../../core/cloud-agent";
-import { EmptyState, PageHeader } from "../kit/Panes";
-import { CA_HISTORY, CA_NO_AGENT, TXT_CA_NO_MSG, TXT_CA_STOPPING } from "./constants";
+import { PageHeader } from "../kit/Panes";
+import { KitNameDialog } from "../kit";
+import { CA_HISTORY, CA_LABEL_MAX, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING, TXT_CA_WORKING } from "./constants";
 import { ForbiddenNotice, friendly, isForbidden, isMissing, msgOf } from "./errors";
 import { isWorking, pickDefault, SessionPicker } from "./SessionPicker";
 import { CaMessageRow, type CaRowActions } from "./Messages";
@@ -33,21 +33,21 @@ import { QuotaBadge } from "./Quota";
 import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
-import { TextDialog } from "./TextDialog";
-import { err } from "./util";
+import { NotifyToggle } from "./NotifyToggle";
+import { useGated } from "./gate";
+import { keepShown, useOlder, withOlder } from "./history";
+import { useCaEvents, useReplyPoll, useSafetyRefresh, useSettleReload, type CaEvents } from "./liveSync";
+import { err, without } from "./util";
 
 const ForwardDialog = lazy(() => import("../chat/ForwardDialog"));
 
-// 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次
-const PROJECTS_REFRESH_MS = 20_000;
-// 事件流的 message 先本地合并, 这么久内只重取一次
+// 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次; 忙闲另由事件流实时给
+const PROJECTS_REFRESH_MS = 60_000;
+// 事件流的 message 先本地合并, 这么久内只重取一次; 所有触发合起来也不超过这个频率
 const RELOAD_THROTTLE_MS = 1_500;
+// 逐字最后一帧后重取还没见到这条回复时, 隔多久再取一次
+const DONE_RETRY_MS = 3_000;
 
-type Failed = { text: string };
-// 点了停止: 云端不支持远端停止时如实说; 之后会话状态里的 "在工作" 不再挂气泡, 直到再发或又有逐字
-type Stopped = { unsupported: boolean };
-// 事件流 busy / typing 给的这个账号的忙闲 (比 20 秒一次的会话列表新), 列表重取后以列表为准
-type Acct = { busy: boolean; text?: string };
 const LOCAL = "local-";
 
 // 一个账号的对话: 聊天对话 (kind main) 与项目对话, 全部读云端实时会话。
@@ -58,7 +58,7 @@ export function Conversation({
   quota,
   runs,
   live: activity,
-  evt,
+  events,
   stream,
   session,
   onSession,
@@ -73,7 +73,7 @@ export function Conversation({
   quota?: CloudAccountQuota | null;
   runs: CloudRun[];
   live?: Live;
-  evt: CloudAgentStreamEvent | null;
+  events: CaEvents;
   stream: StreamState;
   session: string;
   onSession: (projectId: string) => void;
@@ -94,12 +94,7 @@ export function Conversation({
   const [reply, setReply] = useState<CaQuote | null>(null);
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [fwd, setFwd] = useState<CaRow[] | null>(null);
-  // 一次取多少条: 滚到顶加一页, 上游最多给 CLOUD_AGENT_MAX_MESSAGE_LIMIT 条 (没有游标, 再早的取不到)
-  const [limit, setLimit] = useState(CA_HISTORY);
-  const limitRef = useRef(limit);
-  limitRef.current = limit;
   const me = useUser();
-  const myFace = useMyFace();
   const [wait, setWait] = useState<Waiting | null>(null);
   const [live, setLive] = useState<Streaming | null>(null);
   const [failed, setFailed] = useState<Failed | null>(null);
@@ -113,7 +108,10 @@ export function Conversation({
   localRef.current = local;
   const waitRef = useRef(wait);
   waitRef.current = wait;
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const reloadAt = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const again = useRef(false);
   useEffect(() => () => clearTimeout(reloadAt.current), []);
   const target: ca.ChatTarget = {
     gateway,
@@ -123,6 +121,8 @@ export function Conversation({
   const key = `${gateway}|${account.id}|${session}`;
   const keyRef = useRef(key);
   keyRef.current = key;
+  // 往上翻的更早几页 (滚到顶按上游游标取一页)
+  const hist = useOlder(key);
 
   const loadProjects = () =>
     ca.caProjects(gateway, account.id).then(
@@ -161,14 +161,16 @@ export function Conversation({
     if (session) void ca.caWatch(gateway, account.id, session).catch(() => undefined);
   }, [gateway, account.id, session]);
 
-  const load = async (): Promise<CloudMessage[] | null> => {
+  const fetchPage = async (): Promise<CloudMessage[] | null> => {
     if (!session) return null;
     const at = key;
     try {
-      const server = await ca.caChatMessages(target, limitRef.current);
+      const page = await ca.caChatPage(target, CA_HISTORY);
+      const server = page.messages;
       if (keyRef.current !== at) return null;
       setLoadErr("");
-      setList(server);
+      setList((l) => keepShown(l, server));
+      hist.seen(page);
       setLocal((l) => l.filter((m) => !server.some((s) => s.role === "user" && s.text.trim() === m.text.trim())));
       return server;
     } catch (e) {
@@ -177,6 +179,8 @@ export function Conversation({
       return null;
     }
   };
+  // 事件, 兜底, 落定, 发送等都从这里重取: 同一会话合流, 一阵事件也只取一两次
+  const load = useGated(fetchPage, RELOAD_THROTTLE_MS, key);
 
   // 换会话: 清掉旧的; 这个会话有还在回复的 (云端回调没到) 就接着等
   useEffect(() => {
@@ -185,8 +189,7 @@ export function Conversation({
     setFailedLocal(new Set());
     setReply(null);
     setSelected(null);
-    setLimit(CA_HISTORY);
-    limitRef.current = CA_HISTORY;
+    hist.reset();
     stick.current = true;
     setLive(null);
     setFailed(null);
@@ -214,10 +217,12 @@ export function Conversation({
   }, [runs, wait]);
 
   // 一条落定后节流重取; 重取到最新发出的那条已有回复就结束等待
+  // 节流期间又来新的落定: 这一轮取完再取一次, 不漏后到的那条
   const reloadSoon = () => {
-    if (reloadAt.current) return;
+    if (reloadAt.current) return void (again.current = true);
     reloadAt.current = setTimeout(() => {
       reloadAt.current = undefined;
+      if (again.current) (again.current = false), reloadSoon();
       void load().then((l) => {
         const w = waitRef.current;
         if (w && l && settled(l, w.messageId)) void finish();
@@ -225,10 +230,27 @@ export function Conversation({
     }, RELOAD_THROTTLE_MS);
   };
 
+  // 逐字的最后一帧 (别处发起的回复没有 message 事件): 重取到这条就把临时气泡换成正式消息;
+  // 列表里还没有就稍后再取一次, 之后不管有没有都收起临时气泡 (以列表为准, 不让 "生成中" 挂着)
+  const settleLive = async (id: string) => {
+    const at = keyRef.current;
+    for (const pause of [0, DONE_RETRY_MS]) {
+      if (pause) await new Promise((r) => setTimeout(r, pause));
+      const l = await load();
+      const s = liveRef.current;
+      if (keyRef.current !== at || !s || s.messageId !== id) return;
+      if (!pause && !(l && landed(l, s))) continue;
+      setLive((x) => (x?.messageId === id ? null : x)), setList((x) => (x ? withLive(x, s) : x));
+      const w = waitRef.current;
+      if (w && l && settled(l, w.messageId)) void finish();
+      return;
+    }
+  };
+
   // 直连事件流: 属于本账号且是当前会话 (事件没给会话时按账号) 的逐字都拼进临时气泡, 别处发起的回复也看得到;
   // typing / busy 直接驱动忙闲与 "正在…" 那一行; message 先并进列表再节流重取
-  useEffect(() => {
-    if (!evt || evt.type === "activity") return;
+  useCaEvents(events, (evt: CloudAgentStreamEvent) => {
+    if (evt.type === "activity") return;
     if (evt.type === "busy") {
       if (evt.accountId === account.id && (!evt.projectId || evt.projectId === session)) setAcct({ busy: evt.busy, text: evt.text });
       return;
@@ -243,38 +265,21 @@ export function Conversation({
           ? { messageId: s.messageId, text: evt.text.startsWith(s.text) ? evt.text : s.text + evt.text, tools: evt.tools ?? s.tools, media: evt.media ?? s.media }
           : { messageId: evt.messageId, text: evt.text, tools: evt.tools, media: evt.media },
       );
+      if (evt.done) void settleLive(evt.messageId);
       return;
     }
     setList((l) => (l ? upsertEvent(l, evt) : l));
     if (evt.role !== "user") setLive((s) => (s && (s.messageId === evt.messageId || evt.text !== undefined) ? null : s));
     reloadSoon();
-  }, [evt]);
+  });
+  // 兜底: 开着就定时重取, 回到前台立即重取 (事件流断了或上游漏发也能跟上)
+  useSafetyRefresh(visible && Boolean(session), stream, key, () => void load().then((l) => {
+    const w = waitRef.current;
+    if (w && l && settled(l, w.messageId)) void finish();
+  }));
 
   // 直连不可用时的兜底: 每 3 秒按 messageId 取一次回复
-  useEffect(() => {
-    if (!wait || !visible || stream === "live") return;
-    let alive = true;
-    const t = setInterval(async () => {
-      try {
-        const r = await ca.caReply(
-          {
-            gateway,
-            agentId: CA_NO_AGENT,
-            accountId: account.id,
-            projectId: session,
-          },
-          wait.messageId,
-        );
-        if (alive && !r.pending) void finish();
-      } catch {
-        // 单次失败不打断, 回调与下一轮兜底
-      }
-    }, CLOUD_AGENT_POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-  }, [wait, visible, stream, key]);
+  useReplyPoll(wait && visible && stream !== "live" ? { gateway, agentId: CA_NO_AGENT, accountId: account.id, projectId: session } : null, wait?.messageId, () => void finish());
 
   // 发送 (群聊同款): 先显示成 "发送中" 的本地消息, 失败留在原处给重试 / 放弃; 运行中照样能发 (插话)
   // 引用回复: 上游没有引用字段, 引文作为前缀拼进正文 (chatRows.withQuote)
@@ -304,13 +309,8 @@ export function Conversation({
     setFailedLocal((f) => without(f, id));
   };
 
-  // 滚到顶: 再多取一页 (上游没有游标, 只能加大条数, 到上限为止)
-  const older = () => {
-    if (!list || list.length < limitRef.current || limitRef.current >= CLOUD_AGENT_MAX_MESSAGE_LIMIT) return undefined;
-    limitRef.current = Math.min(CLOUD_AGENT_MAX_MESSAGE_LIMIT, limitRef.current + CA_HISTORY);
-    setLimit(limitRef.current);
-    return load();
-  };
+  // 滚到顶: 按上游游标取更早一页; 旧云端没有游标就只有最新一页
+  const older = () => hist.more((before) => ca.caChatPage(target, CA_HISTORY, before));
 
   // 停止: 立即结束本地等待并去掉 "工作中" 气泡, 再请云端停 (老云端没有停止接口只停本地), 随后马上重取消息与会话状态
   const stop = async () => {
@@ -370,9 +370,10 @@ export function Conversation({
   // 别处发起的回复也算: 事件流给的忙闲最新; 否则看当前会话在工作, 或 (云端没给会话状态时) 账号在忙
   const remoteBusy = acct ? acct.busy : Boolean(cur && isWorking(cur)) || Boolean(activity?.busy && !projects?.some((p) => p.status));
   const busyHere = Boolean(wait) || Boolean(live) || (!stopped && remoteBusy);
+  useSettleReload(remoteBusy, cur?.activityAt, key, reloadSoon);
   const liveText = acct?.text || activity?.text || account.activity;
   const forbidden = isForbidden(loadErr) || isForbidden(projErr);
-  const shown = mergeLocal(list ?? [], local);
+  const shown = mergeLocal(withOlder(hist.older.items, list ?? []), local);
   // 正在工作的临时气泡: 只有逐字 / 工具过程 / 附件时才画 (群聊同款气泡 + "生成中"); 只是在忙时由下方状态行说
   const work = busyHere ? workingBubble(liveText, live) : null;
   const workBlocks = work?.blocks.filter((b) => !(b.type === "status" && b.state === "working")) ?? [];
@@ -385,7 +386,7 @@ export function Conversation({
   const count = rows.length + pendings.length + (tempRow ? 1 : 0);
   // 逐字变长也贴底 (只在本来就在底部时)
   const tick = `${live?.text.length ?? 0}|${live?.tools?.length ?? 0}`;
-  const { box, stick, onScroll } = useChatScroll(count, older, tick);
+  const { box, stick, onScroll, away, toBottom } = useChatScroll(count, older, tick);
   const myName = me?.display || me?.name || "我";
   const act = useMemo<CaRowActions>(
     () => ({
@@ -403,38 +404,22 @@ export function Conversation({
   );
   const picked = rows.filter((r) => selected?.has(r.id));
   const copyPicked = () =>
-    void navigator.clipboard.writeText(picked.map((r) => `${r.mine ? myName : account.name}: ${r.text}`).join("\n\n")).then(() => {
-      toast.success("已复制");
-      setSelected(null);
-    });
+    void kitCopy(picked.map((r) => `${r.mine ? myName : account.name}: ${r.text}`).join("\n\n")).then((ok) => ok && setSelected(null));
   const row = (r: CaRow, head = r.head) => (
     <CaMessageRow
       key={r.id}
       r={head === r.head ? r : { ...r, head }}
       agent={account.name}
       accountId={account.id}
-      myFace={myFace}
+      myId={me?.id ?? ""}
       myName={myName}
       act={act}
       selecting={selected !== null}
       selected={Boolean(selected?.has(r.id))}
     />
   );
-  const status = stopping ? TXT_CA_STOPPING : busyHere ? `${account.name} ${liveText || "正在工作中…"}` : "";
-  const empty = !session ? (
-    <EmptyState>{projects === null ? "加载会话中" : projErr ? `会话列表取不到: ${projErr}` : "这个账号还没有会话, 新建一个项目对话开始"}</EmptyState>
-  ) : list === null ? (
-    <EmptyState>加载中</EmptyState>
-  ) : loadErr && !count ? (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-sm">
-      <span className="text-destructive">消息取不到: {friendly(loadErr)}</span>
-      <Button size="sm" variant="outline" onClick={() => void load()}>
-        重试
-      </Button>
-    </div>
-  ) : !count && !busyHere ? (
-    <EmptyState>{TXT_CA_NO_MSG}</EmptyState>
-  ) : null;
+  const status = stopping ? TXT_CA_STOPPING : busyHere ? `${account.name} ${liveText || TXT_CA_WORKING}` : "";
+  const empty = convoEmpty({ session, projects, projErr, loaded: list !== null, loadErr, count, busy: busyHere, retry: () => void load() });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -457,6 +442,7 @@ export function Conversation({
         }
         actions={
           <>
+            <NotifyToggle gateway={gateway} />
             <SessionPicker projects={projects} session={session} liveText={liveText} onSession={onSession} onDelete={remove} onNew={() => setCreating(true)} />
             {onInfo && (
               <Button size="icon-sm" variant="ghost" aria-label="账号信息" onClick={onInfo}>
@@ -473,7 +459,7 @@ export function Conversation({
       ) : empty ? (
         <div className="min-h-0 flex-1 overflow-y-auto">{empty}</div>
       ) : (
-        <ChatScroll box={box} onScroll={onScroll}>
+        <ChatScroll box={box} onScroll={onScroll} float={away && <JumpPill label={TXT_TO_LATEST} onClick={toBottom} />} lead={hist.older.more === false && count > 0 ? <ChatStatusLine>{TXT_CA_NO_OLDER}</ChatStatusLine> : undefined}>
           {rows.map((r) => row(r))}
           {pendings.map((m) => {
             const q = splitQuote(m.text);
@@ -492,7 +478,7 @@ export function Conversation({
           )}
         </ChatScroll>
       )}
-      <ChatStatusLine>{status}</ChatStatusLine>
+      <ChatStatusLine live={busyHere && !stopping}>{status}</ChatStatusLine>
       {selected ? (
         <SelectionBar count={picked.length} bundle={false} onForward={(_mode: ForwardMode) => setFwd(picked)} onDone={() => setSelected(null)}>
           <Button size="sm" variant="outline" disabled={!picked.length} onClick={copyPicked}>
@@ -529,13 +515,7 @@ export function Conversation({
           />
         </Suspense>
       )}
-      {creating && <TextDialog title="新建项目对话" placeholder="项目名称" onSubmit={createProject} onClose={() => setCreating(false)} />}
+      <KitNameDialog open={creating} title="新建项目对话" placeholder="项目名称" maxLength={CA_LABEL_MAX} onSubmit={createProject} onClose={() => setCreating(false)} />
     </div>
   );
-}
-
-function without(s: Set<string>, id: string): Set<string> {
-  const next = new Set(s);
-  next.delete(id);
-  return next;
 }

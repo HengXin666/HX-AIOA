@@ -44,7 +44,7 @@ import { Accounts, type Session } from "./accounts/service";
 import { verifyPassword } from "./accounts/crypto";
 import { credentialOf } from "./auth";
 import { AgentService } from "./agents";
-import { handleHttp, principalOf } from "./api";
+import { ctxParts, handleHttp, isCtxSocket, isCtxWs, principalOf } from "./api";
 import { blocked, compatFor } from "./compat";
 import { Config } from "./config";
 import {
@@ -68,8 +68,8 @@ import {
   BG_DEVICE_PREFIX,
 } from "./constants";
 import { type Core, type Principal, allowed } from "./core";
-import { joinPage } from "./join-page";
-import { authorOf, ownerSees } from "./room-access";
+import { publicPage } from "./join-page";
+import { authorOf, ownerFeed, ownerSees } from "./room-access";
 import { chatSend } from "./chat-send";
 import type { Env } from "./env";
 import { halfHourly, heatmapDaily, majorRemind } from "./cron";
@@ -83,10 +83,11 @@ import { probeFrame } from "./probe-frames";
 import { Pipeline } from "./pipeline";
 import { Registry } from "./registry";
 import { SenderStore } from "./senders";
-import { type Attachment, Sockets, attOf, foregroundOn, sendFrame } from "./sockets";
+import { type Attachment, Sockets, aidOf, attOf, foregroundOn, sendFrame } from "./sockets";
 import { EventStore, groupOf } from "./store";
 import { RoomStore } from "./rooms";
-import { joinRoom, profileChanged } from "./api-rooms";
+import { profileChanged } from "./api-rooms";
+import { adoptSettingsAvatar } from "./accounts/legacy-avatar";
 import { chatBacklog, chatConnected, mayListen, typingFrom } from "./api-presence";
 import { Presence } from "./presence";
 import { memberKey } from "./member";
@@ -101,6 +102,9 @@ import { WebPushStore } from "./webpush/store";
 import { SqlMeter } from "./sql-meter";
 import { ensureChannel } from "./chat-ids";
 import { migrateGroupIds } from "./chat-ids-migrate";
+import { migrateProjects } from "./projects/migrate";
+import { wireHomes } from "./projects/home";
+import { projectParts, wireProjects } from "./projects/wire";
 
 // 单实例消息中枢 (多账号落地后即每用户一个), 只用休眠 API, 空闲时不计运行时长
 export class Hub extends DurableObject<Env> {
@@ -120,7 +124,7 @@ export class Hub extends DurableObject<Env> {
     const store = new EventStore(sql, (fn) => storage.transactionSync(fn));
     const config = new Config(storage);
     const metrics = new MetricRouter(all, sql);
-    const rooms = new RoomStore(sql);
+    const rooms = new RoomStore(sql, () => this.core.users.ownerId());
     const sockets = new Sockets(
       every,
       (ev) => {
@@ -133,7 +137,7 @@ export class Hub extends DurableObject<Env> {
     const files = new FileStore(sql, env.FILES, Drive.from(env));
     const pipeline = new Pipeline(env, storage, store, config, metrics, sockets, this.timers, files, new SenderStore(sql));
     const spaces = new Spaces(storage);
-    const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces);
+    const agents = new AgentService(new TaskStore(sql), sockets, pipeline, this.timers, spaces, (id) => store.get(id)?.channel);
     const registry = new Registry(sql);
     const terms = new Terminals(all, () => env.TOKEN_SECRET || env.AUTH_TOKEN, (text, loud) => termAudit(this.core, text, loud));
     const checkPassword = async (id: string, pw: string) => verifyPassword(pw, this.acct().dir.passOf(id) ?? "");
@@ -144,7 +148,7 @@ export class Hub extends DurableObject<Env> {
       ownerId: () => (this.owner ??= this.acct().dir.owner()?.id) ?? OWNER_ID,
       seen: (id: string) => this.acct().dir.lastSeen(id), list: () => this.acct().dir.users(),
     };
-    const chats = new ChatStore(sql);
+    const chats = new ChatStore(sql, () => users.ownerId());
     const presence = new Presence(sockets, chats, rooms);
     const parts = pluginParts(sql, () => users.ownerId());
     // Web Push 只发给没有前台长连接的浏览器设备
@@ -152,9 +156,10 @@ export class Hub extends DurableObject<Env> {
     pipeline.webpush = webpush;
     pipeline.channelOf = (name) => ensureChannel(chats, name);
     const agentGui = agentGuiOf(sql, all, (f) => sockets.toV1Clients(f), webpush, metrics);
-    this.core = { env, store, presence, registry, config, pipeline, agents, metrics, sockets, spaces, chats, rooms, webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
+    wireHomes(this.core);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
-    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => undefined));
+    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => this.core.prompts.load()).then(() => adoptSettingsAvatar(this.acct(), () => this.core.config.settings())));
   }
 
   // 长连接上的人: 主人或子号; 子号查不到账号时当成没有任何群的成员
@@ -186,8 +191,10 @@ export class Hub extends DurableObject<Env> {
     return (await mailIn(this.core, input, "cf")).id;
   }
 
-  // RPC (每天的清理 cron): 提交热力图累计, 大更新提醒, 删掉消息已不在的邮件索引
+  // RPC (每天的清理 cron): 提交热力图累计, 大更新提醒, 删掉过期的外接令牌与过期的登录 IP, 删掉消息已不在的邮件索引
   async mailPrune(): Promise<number> {
+    this.core.ctx.store.prune();
+    this.acct().pruneTrusted();
     await heatmapDaily(this.core, this.meter.store).catch((e) => console.error("提交热力图累计失败:", e));
     return majorRemind(this.core).catch((e) => console.error("大更新提醒失败:", e)).then(() => this.core.mail.prune());
   }
@@ -196,12 +203,12 @@ export class Hub extends DurableObject<Env> {
   private acct(): Accounts {
     if (!this.accounts) {
       this.accounts = new Accounts(this.meter.store.sql, this.env, (u, ids) => this.kickUser(u, ids));
-      this.accounts.joinRoom = (uid, code) => joinRoom(this.core, uid, code);
-      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.chats.reads.forget(uid), this.core.webpush.store.forget(uid));
+      wireProjects(this.accounts, this.core, this.meter.store.sql, (fn) => this.meter.store.transactionSync(fn));
+      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.chats.forgetFavorites(uid), this.core.webpush.store.forget(uid));
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
       this.accounts.onForget = (uid) => forgetAccount(this.core, uid);
-      this.accounts.onCreate = (uid) => applyDefaultOn(this.core, [uid]);
+      this.accounts.onCreate = (uid) => (this.core.projects.joinNovice(uid), applyDefaultOn(this.core, [uid]));
     }
     return this.accounts;
   }
@@ -259,7 +266,7 @@ export class Hub extends DurableObject<Env> {
 
   override async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    const page = await joinPage(this.core, req, url);
+    const page = await publicPage(this.core, req, url);
     if (page) return page;
     let pre: Principal | undefined;
     try {
@@ -270,7 +277,7 @@ export class Hub extends DurableObject<Env> {
       if (e instanceof ApiFail) return fail(e.status, e.message, e.code);
       throw e;
     }
-    if (req.headers.get("Upgrade") !== "websocket") return handleHttp(this.core, req, pre);
+    if (req.headers.get("Upgrade") !== "websocket" || isCtxWs(url)) return handleHttp(this.core, req, pre);
     const who = pre ?? (await principalOf(this.core, req, url));
     if (!who) return fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED);
     const v1 = url.pathname === STREAM_PATH;
@@ -312,6 +319,7 @@ export class Hub extends DurableObject<Env> {
       this.core.presence.listenerChanged(listen.reads);
     }
     if (role !== "client") return new Response(null, { status: 101, webSocket: client });
+    if (v1 && uid && !att.bg) await this.core.projectFeed.sendFull(server, uid);
     if (!att.bg) this.core.presence.snapshot((f) => sendFrame(server, f));
     // 真人在线只走长连接帧 (#139): 先给自己一帧全量, 再告诉同群的人我上线了
     if (!att.bg && uid && v1) {
@@ -356,6 +364,7 @@ export class Hub extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer): Promise<void> {
+    if (isCtxSocket(ws)) return;
     if (typeof data !== "string") return void this.err(ws, CODE_BAD_REQUEST, ERR_BAD_FRAME);
     const att = attOf(ws);
     try {
@@ -374,13 +383,7 @@ export class Hub extends DurableObject<Env> {
       if (!frame) return void this.err(ws, CODE_BAD_REQUEST, ERR_BAD_FRAME);
       await this.handleLegacy(ws, att, frame);
     } catch (e) {
-      const aid = (() => {
-        try {
-          return (JSON.parse(data) as { aid?: string }).aid;
-        } catch {
-          return undefined;
-        }
-      })();
+      const aid = aidOf(data);
       if (e instanceof ApiFail) this.err(ws, e.code, e.message, aid);
       else this.err(ws, "internal", String(e), aid);
     }
@@ -399,7 +402,7 @@ export class Hub extends DurableObject<Env> {
         return;
       }
       case "overview": {
-        const overview = buildOverview(this.core.store.recent(OVERVIEW_SCAN), agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now());
+        const overview = buildOverview(ownerFeed(this.core, this.core.store.recent(OVERVIEW_SCAN)), agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now());
         sendFrame(ws, { t: "overview", overview });
         return;
       }

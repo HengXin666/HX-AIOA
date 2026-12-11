@@ -24,6 +24,7 @@ import { fnv } from "./agent-prompt";
 import { notice } from "./agent-sync";
 import { saveAgents } from "./api-chats";
 import { DAY_MS } from "./constants";
+import { DEFAULT_BOOK, sayPart, type PromptBook } from "./prompts/book";
 import type { Core } from "./core";
 
 // 应有版本, 简报, 大更新提醒: 全部现算, 只在 Agent 资料真的变了时写一次
@@ -35,10 +36,6 @@ const TZ_MS = 8 * 3600_000;
 const END_OF_DAY = "T23:59:59+08:00";
 const WARN_NEW = ":new";
 const WARN_REMIND = ":remind";
-const CORE_CHANGE = {
-  changes: "核心 skill 大版本更新: 接入语精简, 每轮细则只在 skill 里; 插件群的接入语用插件自己的任务, 定时内容不再带每轮任务, 没有新消息时直接结束 (#201)",
-  missing: "旧版接入语里插件群留着给主人填的任务占位, 定时内容可能带着与插件规则重复的每轮任务; 兼容期过后本群停止处理",
-};
 // 第三方源的 raw 地址: 提醒里写明来源仓库与分支 (提交由命令行更新时解析)
 const RAW_REPO = /^https:\/\/raw\.githubusercontent\.com\/([\w.-]+\/[\w.-]+)\/([\w.-]+)/;
 
@@ -91,7 +88,7 @@ export function missingOf(core: Core, agent: ChatAgent, have: SkillReport | null
     const key = `${id}@${want.major}`;
     const until = ch?.until ?? dayOf(core.plugins.majorSince(key, now) + MAJOR_COMPAT_DAYS * DAY_MS);
     const source = id === CORE_SKILL ? undefined : sourceOf(pluginSkill(core, id)?.url);
-    out.push({ key, version: v, changes: ch?.changes ?? CORE_CHANGE.changes, missing: ch?.missing ?? CORE_CHANGE.missing, until, ...(source ? { source } : {}) });
+    out.push({ key, version: v, changes: ch?.changes ?? sayPart(core.prompts, "group-notices", "core-changes"), missing: ch?.missing ?? sayPart(core.prompts, "group-notices", "core-missing"), until, ...(source ? { source } : {}) });
   }
   return out;
 }
@@ -132,12 +129,9 @@ export function putAgent(core: Core, channel: string, keyId: string, fn: (a: Cha
 }
 
 // 大版本的群提醒: 开关开着时只说明它会自己更新; 关着时请主人在群里回 "同意更新", 不用回 App (#166)
-function warnText(name: string, m: Missing, auto: boolean, left?: number): string {
-  const head = left === undefined ? `${name} 有 ${m.version} 大版本可更新${m.source ? ` (来自 ${m.source})` : ""}` : `${name} 还没更新到 ${m.version} 大版本, 兼容期只剩 ${left} 天`;
-  const how = auto
-    ? `已开大更新自动执行, ${name} 下一轮会自己运行 hxaioa update`
-    : `同意就在群里回 "同意更新", ${name} 下一轮运行 hxaioa update --major; 也可以在 App 里打开大更新自动执行`;
-  return `${head}。改了什么: ${m.changes}; 不更新会少: ${m.missing}; 旧版兼容到 ${m.until}。${how} (只装 GitHub 官方 release 并校验 sha256)。`;
+export function warnText(name: string, m: Missing, auto: boolean, left?: number, book: PromptBook = DEFAULT_BOOK): string {
+  const vars = { name, version: m.version, source: m.source ?? "", left: left === undefined ? "" : String(left), changes: m.changes, missing: m.missing, until: m.until, auto: auto ? "1" : "" };
+  return sayPart(book, "group-notices", "major", vars);
 }
 
 /**
@@ -154,7 +148,7 @@ export async function noteSkill(core: Core, req: Request, meta: ChatMeta, agent:
   if (changed || fresh.length) {
     putAgent(core, meta.channel, agent.keyId, (a) => ({ ...a, skills: have, ...(fresh.length ? { warned: [...(a.warned ?? []), ...fresh.map((m) => m.key + WARN_NEW)] } : {}) }));
   }
-  for (const m of fresh) await notice(core, meta.channel, warnText(agent.name, m, !!agent.autoMajor));
+  for (const m of fresh) await notice(core, meta.channel, warnText(agent.name, m, !!agent.autoMajor, undefined, core.prompts));
   return formatSkillHeader(want);
 }
 
@@ -170,7 +164,7 @@ export async function majorRemind(core: Core, now = Date.now()): Promise<number>
       });
       if (!due.length) continue;
       putAgent(core, meta.channel, agent.keyId, (a) => ({ ...a, warned: [...(a.warned ?? []), ...due.map((m) => m.key + WARN_REMIND)] }));
-      for (const m of due) await notice(core, meta.channel, warnText(agent.name, m, !!agent.autoMajor, daysLeft(m, now)));
+      for (const m of due) await notice(core, meta.channel, warnText(agent.name, m, !!agent.autoMajor, daysLeft(m, now), core.prompts));
       sent += due.length;
     }
   }

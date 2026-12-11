@@ -1,5 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
-import { Activity, Bot, Keyboard, MessageSquareText, Palette, Settings2, Smartphone } from "lucide-react";
+import { Activity, Keyboard, MessageSquareText, Palette, Settings2, Smartphone } from "lucide-react";
+import { AgentIcon } from "../../kit";
 import type { ComponentType, ReactNode } from "react";
 import { useConn } from "../../../agentgui/hooks";
 import { Diagnostics, NotifySection } from "./Diagnostics";
@@ -23,7 +24,7 @@ export const SETTINGS_SUBS: Sub[] = [
   { id: "appearance", label: "外观", desc: "界面字号, 正文宽度", icon: Palette },
   { id: "chat", label: "对话", desc: "发送键, 工具调用显示, 过程展开", icon: MessageSquareText },
   { id: "keys", label: "键位", desc: "查看与修改快捷键", icon: Keyboard },
-  { id: "instances", label: "Agent 实例", desc: "ACP 启动命令, 参数, 环境变量", icon: Bot },
+  { id: "instances", label: "Agent 实例", desc: "ACP 启动命令, 参数, 环境变量", icon: AgentIcon },
   { id: "devices", label: "设备与配对", desc: "配对这台浏览器, 管理已配对设备", icon: Smartphone },
   { id: DIAG, label: "诊断", desc: "直连与请求耗时, 导出", icon: Activity },
 ];

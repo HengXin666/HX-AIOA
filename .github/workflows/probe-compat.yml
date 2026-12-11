@@ -34,9 +34,11 @@ jobs:
           # 旧版探针从 git 历史里取
           fetch-depth: 0
 
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: pnpm
 
       - name: 探针清单核对
         run: node tools/probe-files.mjs check

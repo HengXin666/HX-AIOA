@@ -1,0 +1,184 @@
+package com.hengxin.aioa.ui.groupinfo
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.AgentBrand
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitActions
+import com.hengxin.aioa.kit.KitButton
+import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.kit.KitCopy
+import com.hengxin.aioa.kit.KitFold
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitPage
+import com.hengxin.aioa.kit.KitSegment
+import com.hengxin.aioa.kit.KitTab
+import com.hengxin.aioa.kit.KitTabs
+import com.hengxin.aioa.kit.KitText
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.Spinner
+import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.proto.AgentFamily
+import com.hengxin.aioa.proto.AgentKind
+import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.AgentProduct
+import com.hengxin.aioa.proto.CloudMode
+import com.hengxin.aioa.proto.CloudProduct
+import com.hengxin.aioa.proto.CtxProduct
+import com.hengxin.aioa.proto.picks
+import com.hengxin.aioa.proto.shown
+import com.hengxin.aioa.proto.AgentFeatured
+
+// 接入 Agent 页的画法 (#534 #571 #572 #586): App 的 AgentConnectPage 管状态与颁发, 这里只按 ConnectView 排版; :ui 的截图测试也编这个文件, 截的就是真页面
+// 同 Web connect-model: 两个 tab 都先点用的是哪个产品, 再给名称与默认收起的高级设置 (表在 proto/AgentConnect); 只有定时巡群写每轮任务; 都点 生成一句话 才颁发
+private const val PRODUCT_PICK = "你用的是哪个"
+private const val USER_NOTE = "接入后在群里 @ 它下指令"
+private const val POLL_TASK = "每轮做什么"
+private const val POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声"
+private const val DONE_TITLE = "接入成功"
+private val TAG_ICON = 18.dp
+private val FAMILY_TABS = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL).map { KitTab(it.wire, it.label) }
+
+// 产品与品牌标不同名的 (同 Web BRAND_OF): DSH 用 DeepSeek 的标, ChatGPT 用 OpenAI 的标 (同 Codex), Meta Muse 与 Muse Code 用 Meta 的标
+private val BRAND_OF: Map<AgentProduct, AgentBrand> = mapOf(CtxProduct.DSH to AgentBrand.DEEPSEEK, CtxProduct.MUSE to AgentBrand.META, CloudProduct.CHATGPT to AgentBrand.CODEX, CloudProduct.MUSE to AgentBrand.META)
+
+/** tag 上的品牌图标; 兜底的 其他 没有 (画终端图标)。 */
+fun productBrand(p: AgentProduct): AgentBrand? = BRAND_OF[p] ?: AgentBrand.entries.firstOrNull { it.name.equals(p.wire, ignoreCase = true) }
+
+/** 外接令牌 Agent 的头像品牌 (#590, 消息与群资料同一条, 同 Web botBrand): 在读列表里有产品按单独展示清单画, 画不出或种类不明是通用图标; 查不到令牌 (已结束) 或没点产品的旧令牌按名字认。 */
+fun botBrand(product: String?, kind: AgentKind?, featured: AgentFeatured, name: String, id: String? = null): AgentBrand? =
+    if (product == null) brandOf(name, id) else kind?.let { productBrand(it.family.shown(product, featured)) }
+
+/** 页面此刻的样子: product 是当前 tab 点的产品, name 与 values 是名称与高级设置, taken 是群里已有的 Agent 名 (重名就地提示), line 是生成好的那句话, busy 是正在生成, joined 非空时是 "<名字> 已接入"。 */
+data class ConnectView(
+    val family: AgentFamily = AgentFamily.CLOUD,
+    val mode: CloudMode = CloudMode.USER,
+    val canPoll: Boolean = true,
+    val product: AgentProduct? = null,
+    val task: String = "",
+    val name: String = "",
+    val values: Map<String, List<String>> = emptyMap(),
+    val taken: List<String> = emptyList(),
+    // 单独展示的产品 (服务端下发的实例设置); null = 还在读, 先不画 tag
+    val featured: AgentFeatured? = null,
+    // 高级设置一开始展开 (截图用), App 里默认收起
+    val advanced: Boolean = false,
+    val line: String? = null,
+    val busy: Boolean = false,
+    val copied: Boolean = false,
+    val err: String? = null,
+    val joined: String = "",
+) {
+    val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
+    val locked: Boolean get() = copied || busy
+    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank())
+}
+
+/** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): 项目照 AgentConnect.options 画。 */
+@Composable
+fun ConnectSettings(kind: AgentKind, name: String, values: Map<String, List<String>>, enabled: Boolean, onName: (String) -> Unit, onValues: (Map<String, List<String>>) -> Unit, taken: List<String> = emptyList(), open: Boolean = false) {
+    val c = Aioa.colors
+    Field(name, onName, Modifier.fillMaxWidth(), label = AgentConnect.NAME_LABEL, error = AgentConnect.nameError(name, taken), enabled = enabled)
+    KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values), initiallyOpen = open) {
+        val all = AgentConnect.values(kind, values)
+        AgentConnect.options(kind).forEach { o ->
+            val on = all.getValue(o.id)
+            Text(o.label, c.textSecondary, 12)
+            if (o.multi) KitChips(o.choices, { it.first in on }, { it.second }, { ch ->
+                val next = if (ch.first in on) on - ch.first else on + ch.first
+                if (enabled && next.isNotEmpty()) onValues(values + (o.id to next))
+            }, wrap = true)
+            else KitSegment(o.choices, o.choices.first { it.first == on.first() }, { it.second }, { ch -> if (enabled) onValues(values + (o.id to listOf(ch.first))) })
+        }
+    }
+}
+
+/**
+ * 接入 Agent (主人: "接入的时候你也没有这个名称给我选择 ... 权限的话, 你就在更多或者高级设置里面展开嘛"): 顶部 云 Agent | 本地 Agent; 两边都先点用的是哪个,
+ * 再给名称与高级设置, 定时巡群多写每轮任务, 点 生成一句话 才颁发; 只有右上的关闭。write: 写剪贴板 (App 标成敏感内容), 不给用 kit 默认。
+ */
+@Composable
+fun AgentConnectView(
+    v: ConnectView,
+    onFamily: (AgentFamily) -> Unit = {},
+    onMode: (CloudMode) -> Unit = {},
+    onPick: (AgentProduct) -> Unit = {},
+    onTask: (String) -> Unit = {},
+    onName: (String) -> Unit = {},
+    onValues: (Map<String, List<String>>) -> Unit = {},
+    onMake: () -> Unit = {},
+    onCopied: () -> Unit = {},
+    onClose: () -> Unit = {},
+    write: ((String) -> Unit)? = null,
+    copyModifier: Modifier = Modifier,
+) {
+    val c = Aioa.colors
+    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else DONE_TITLE, actions = { HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x") }) {
+        if (v.joined.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon("circle-check", c.success, 48.dp)
+                Text("${v.joined} 已接入", c.text, 16)
+            }
+            KitActions(listOf(KitButton("完成", KitTone.Primary) { done -> onClose(); done() }))
+            return@KitPage
+        }
+        val line: @Composable () -> Unit = {
+            when {
+                v.line != null -> KitCopy(v.line, copyModifier, field = true, multiline = true, label = "复制", write = write, onCopied = onCopied)
+                v.busy -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Spinner()
+                    Text("正在生成", c.textSecondary, 13)
+                }
+                else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    HxButton(AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
+                }
+            }
+            v.err?.let { KitNotice(it, KitTone.Danger) }
+            if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                Spinner()
+                Text("正在等待接入", c.textSecondary, 14)
+            }
+        }
+        KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val pick: @Composable () -> Unit = {
+                    KitText(PRODUCT_PICK, color = c.textSecondary)
+                    if (v.featured == null) Spinner() else KitChips(
+                        v.family.picks(v.featured), { it == v.product }, { it.title }, onPick, wrap = true,
+                        icon = { if (productBrand(it) == null) "square-terminal" else null },
+                        lead = { p -> productBrand(p)?.let { b -> @Composable { BrandAvatar(b, TAG_ICON) } } },
+                    )
+                }
+                val kind = v.kind
+                val form: @Composable () -> Unit = {
+                    if (v.product != null) {
+                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced)
+                        if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
+                        line()
+                        if (kind == AgentKind.CLOUD_USER) Text(USER_NOTE, c.textSecondary, 12)
+                    }
+                }
+                if (v.family == AgentFamily.CLOUD) {
+                    if (v.canPoll) KitSegment(CloudMode.entries, v.mode, { it.tab }, onMode)
+                    KitText(kind.line, color = c.textSecondary)
+                }
+                pick()
+                form()
+            }
+        }
+    }
+}

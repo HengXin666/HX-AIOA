@@ -1,13 +1,11 @@
 package com.hengxin.aioa.ui.agents
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.ui.chat.ChatAgent
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +46,7 @@ fun SkillMarks(group: String, a: ChatAgent, now: Long) {
     }
     pending?.takeIf { it > 0 }?.let {
         com.hengxin.aioa.kit.Icon("inbox", c.textSecondary, 12.dp)
-        Text("$it", fontSize = 11.sp, color = c.textSecondary)
+        com.hengxin.aioa.kit.Text("$it", c.textSecondary, 11)
     }
     if (runInfo(a, now)?.late == true) com.hengxin.aioa.kit.Icon("clock", c.danger, 12.dp)
 }

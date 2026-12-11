@@ -112,6 +112,9 @@ data class Space(
     val layout: SpaceLayout = SpaceLayout(),
     /** 插件对顶部标签的提示 (#139): primary / auto (缺省) / none, 服务端已按来源把不可信的 primary 降为 auto。 */
     val tab: String? = null,
+    /** 铃铛数据道小看板取的重点组件 id (#431), 空表示按启发式挑。 */
+    val kpi: List<String> = emptyList(),
+    val updated: Long? = null,
 ) {
     fun sizeOf(panel: SpacePanel): PanelSize = layout.sizes[panel.id] ?: panel.size ?: PanelSize.M
 

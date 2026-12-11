@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.net.Net
+import com.hengxin.aioa.proto.ServerUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -100,6 +101,7 @@ object Auth {
     private const val UNAUTHORIZED = "unauthorized"
 
     private fun post(context: Context, server: String, path: String, body: JSONObject): AuthReply {
+        if (ServerUrl.normalize(server) == null) return AuthReply(null, ServerUrl.INVALID)
         val (code, json) = runCatching { call(context, server, path, body, null) }
             .getOrElse { return AuthReply(null, "网络错误: ${it.message ?: it.javaClass.simpleName}") }
         if (code == HTTP_UNAUTHORIZED && path == Constants.AUTH_REFRESH_PATH) return AuthReply(null, UNAUTHORIZED)
@@ -115,7 +117,7 @@ object Auth {
     }
 
     private fun call(context: Context, server: String, path: String, body: JSONObject, auth: String?): Pair<Int, JSONObject?> {
-        val url = server.trim().toHttpUrl().newBuilder().addPathSegments(path).build()
+        val url = (ServerUrl.normalize(server) ?: server.trim()).toHttpUrl().newBuilder().addPathSegments(path).build()
         val req = Request.Builder().url(url).post(body.toString().toRequestBody(JSON_TYPE.toMediaType()))
         if (auth != null) req.header("Authorization", auth)
         return Net.client(context).newCall(req.build()).execute().use { res ->

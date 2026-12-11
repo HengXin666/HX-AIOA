@@ -7,6 +7,7 @@ export const MAX_BINDS = 16;
 export const MIN_INTERVAL_SEC = 60;
 export const MAX_SPACE_BYTES = 32_000;
 export const MAX_QUESTION_LENGTH = 120;
+export const MAX_SPACE_KPI = 4;
 export const PANEL_SIZES = ["s", "m", "l", "full"] as const;
 export type PanelSize = (typeof PANEL_SIZES)[number];
 
@@ -70,6 +71,8 @@ export type Space = {
   origin?: string;
   tab?: SpaceTab;
   updated?: number;
+  // 铃铛数据道单行小看板的重点数字 (#426): 指标类组件的 id, 按顺序; 不写就按面板顺序取前几个指标组件
+  kpi?: string[];
   panels: Panel[];
   state?: SpaceState;
 };
@@ -165,6 +168,11 @@ export function validateSpace(raw: unknown): string[] {
       }
     });
   });
+  const kpi = raw.kpi;
+  if (kpi !== undefined) {
+    if (!Array.isArray(kpi) || !kpi.length || kpi.length > MAX_SPACE_KPI) errs.push(`kpi 是 1 到 ${MAX_SPACE_KPI} 个组件 id`);
+    else kpi.forEach((id, i) => !(typeof id === "string" && itemIds.has(id)) && errs.push(`kpi[${i}]: 不是本工作台里的组件 id`));
+  }
   return errs;
 }
 

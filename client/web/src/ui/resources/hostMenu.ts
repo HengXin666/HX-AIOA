@@ -1,10 +1,10 @@
 import type { HostCard } from "@hx-aioa/protocol";
 import { Copy, ExternalLink, Link2, PanelRightOpen, Plus } from "lucide-react";
 import { go, href } from "../../app/router";
-import { copyText, fullLink, type MenuItem } from "../kit/PointMenu";
+import { copyText, fullLink, type KitMenuItem } from "../kit/KitMenu";
 
 // 主机右键 (#167): 主机页卡片与总览设备小卡共用
-export function hostMenu(h: HostCard, add?: () => void): MenuItem[] {
+export function hostMenu(h: HostCard, add?: () => void): KitMenuItem[] {
   const to = href({ name: "res", tab: "hosts", id: h.subject });
   const name = h.info.hostname ?? h.subject;
   return [
@@ -46,7 +46,7 @@ export function hostMenu(h: HostCard, add?: () => void): MenuItem[] {
       ? ([
           "sep",
           { label: "添加主机", icon: Plus, onSelect: add },
-        ] as MenuItem[])
+        ] as KitMenuItem[])
       : []),
   ];
 }

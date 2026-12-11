@@ -40,18 +40,27 @@ fun Group(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = Chip(label, selected, null, onClick = onClick)
+
+/** 带图标的筛选 / 选择 (图标在字前, 与字同色); icon 为 null 时同上; lead 是字前自带颜色的小件 (如品牌头像), 给了就不画 icon。 */
+@Composable
+fun Chip(label: String, selected: Boolean, icon: String?, modifier: Modifier = Modifier, lead: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val c = Aioa.colors
     // 选中是文字色实心 (深色白底黑字, 浅色黑底白字), 强调色留给主动作与数据
     val skin = when {
         selected -> Modifier.clip(PILL).background(c.text)
-        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.raised, PILL).clip(PILL)
+        Aioa.tokens.dark -> Modifier.aioaSurface(AioaSurface.glass, PILL).clip(PILL)
         else -> Modifier.clip(PILL).background(c.surfaceAlt)
     }
-    Box(
-        Modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, if (selected) c.background else c.text, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal) }
+    val fg = if (selected) c.background else c.text
+    Row(
+        modifier.pressable(onClick).height(CHIP_H).then(skin).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (lead != null) lead() else icon?.let { Icon(it, fg, 14.dp) }
+        Text(label, fg, 13, weight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+    }
 }
 
 /** 设置页里的一行: 图标, 标题, 右侧说明, 可点。 */

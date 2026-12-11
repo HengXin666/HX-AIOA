@@ -1,0 +1,128 @@
+import {
+  CTX_MENTION_MODES,
+  CTX_MENTION_USERS_MAX,
+  CTX_SETTING_ISSUER_PREFIX,
+  CTX_SOURCE_TYPE,
+  PATH_CHAT_CTX,
+  PATH_CTX_GRANT,
+  ctxBotName,
+  ctxMention,
+  ctxMentionAllows,
+  ctxSourceId,
+  agentNameTaken,
+  featuredOf,
+  SETTING_CONNECT_FEATURED,
+  pollAgentView,
+  roomAgentNames,
+  type CtxChatBot,
+  type CtxChatBots,
+  type CtxGrant,
+  type CtxMention,
+  type CtxMentionMode,
+  type CtxScope,
+  type Envelope,
+  type SourceRef,
+} from "@hx-aioa/protocol";
+import { canRead } from "../api-chats";
+import { senderUid } from "../bots";
+import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
+import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
+import { ApiFail, json } from "../http";
+import { bad, body, idParam, uidOf } from "../projects/access";
+import { authorOf, ownerSees } from "../room-access";
+import { ctxRooms, ctxSees } from "./access";
+import { ERR_CTX_MENTION } from "./constants";
+
+/** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
+export function mentionArg(core: Core, v: unknown): CtxMention {
+  const m = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
+  const mode = m.mode as CtxMentionMode;
+  if (!CTX_MENTION_MODES.includes(mode)) throw bad(ERR_CTX_MENTION);
+  if (mode !== "list") return { mode };
+  const users = Array.isArray(m.users) ? [...new Set(m.users)] : [];
+  if (!users.length || users.length > CTX_MENTION_USERS_MAX || !users.every((u) => typeof u === "string" && !!core.users.get(u))) throw bad(ERR_CTX_MENTION);
+  return { mode, users: users as string[] };
+}
+
+// 机器人发言者按机器人身份判断 (bots.ts)
+export const mentionAllowed = (core: Core, g: CtxGrant, ev: Envelope) => ctxMentionAllows(g, senderUid(core, ev));
+
+// 撞名时加序号, 写法同 defaultAgentName (Hark 2); 不截短, 带前缀的名字可能超过令牌名上限
+function numbered(base: string, taken: readonly string[]): string {
+  for (let i = 1; ; i++) {
+    const name = i === 1 ? base : `${base} ${i}`;
+    if (!agentNameTaken(name, taken)) return name;
+  }
+}
+
+/** 本群在读令牌的显示名 (#599): 默认带颁发者前缀 (系统管理员可在实例设置里关掉); 按颁发先后排, 与本群定时巡群 Agent 或更早的令牌撞名 (agentNameKey) 时加序号。 */
+async function roomBotNames(core: Core, channel: string, grants: readonly CtxGrant[]): Promise<Map<string, string>> {
+  const prefix = (await core.config.settings())[CTX_SETTING_ISSUER_PREFIX] !== false;
+  const taken = (core.chats.chat(channel)?.agents ?? []).map((a) => a.name);
+  const names = new Map<string, string>();
+  for (const g of [...grants].sort((a, b) => a.created - b.created || a.id.localeCompare(b.id))) {
+    const u = core.users.get(g.uid);
+    const name = numbered(ctxBotName(u ? u.display || u.name : "", g.name, prefix), taken);
+    taken.push(name);
+    names.set(g.id, name);
+  }
+  return names;
+}
+
+/** 机器人在某群的显示名, 与本群在读列表的 name 一致; channel 为空 (范围令牌的 "已接入") 时不消歧。 */
+export async function botName(core: Core, g: CtxGrant, channel: string): Promise<string> {
+  const grants = roomGrants(core, channel, Date.now()).filter((x) => x.id !== g.id);
+  return (await roomBotNames(core, channel, [...grants, g])).get(g.id)!;
+}
+
+/** 外接令牌在某群的发言者: 回帖与 "已接入" 用同一个来源, 名字同 botName。 */
+// 种类盖在来源上 (#586): 令牌过期或结束后旧消息仍按种类显示
+export async function ctxSource(core: Core, g: CtxGrant, channel: string): Promise<SourceRef> {
+  return { id: ctxSourceId(g.id), name: await botName(core, g, channel), type: CTX_SOURCE_TYPE, kind: g.kind };
+}
+
+function readerOf(c: ReqCtx, channel: string): string {
+  const uid = authorOf(c.core, c.who);
+  const ok = c.who.owner ? ownerSees(c.core, channel) : !!c.who.member && canRead(c.core, c.who, channel);
+  if (!uid || !ok) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
+  return uid;
+}
+
+const liveGrants = (core: Core, now: number) => core.ctx.store.live(now).filter((g) => core.users.get(g.uid));
+const seeing = (core: Core, live: CtxGrant[], channel: string) => live.filter((g) => ctxSees(core, g, channel));
+const roomGrants = (core: Core, channel: string, now: number) => seeing(core, liveGrants(core, now), channel);
+const namesIn = (core: Core, live: CtxGrant[], channel: string, exceptKey?: string): string[] =>
+  roomAgentNames({ bots: seeing(core, live, channel).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents?.filter((a) => a.keyId !== exceptKey) });
+/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名 (不带颁发者前缀, 含覆盖本群的范围令牌) 与本群定时巡群的 Agent; 接入与改名时据此判重名, 默认名据此避开 (#586)。exceptKey: 改名时去掉它自己。 */
+export const roomNames = (core: Core, channel: string, now = Date.now(), exceptKey?: string): string[] => namesIn(core, liveGrants(core, now), channel, exceptKey);
+/** 范围令牌将要读的每个群里的 Agent 名字 (#593); 在读的令牌只取一次, 只取名字。 */
+export function scopeNames(core: Core, uid: string, scope: CtxScope, now = Date.now()): string[] {
+  const live = liveGrants(core, now);
+  return ctxRooms(core, { uid, scope }).flatMap((ch) => namesIn(core, live, ch));
+}
+
+async function chatBots(c: ReqCtx): Promise<Response> {
+  const channel = decodeURIComponent(c.params[0] ?? "");
+  const uid = readerOf(c, channel);
+  const bots: CtxChatBot[] = [];
+  const grants = roomGrants(c.core, channel, Date.now());
+  const names = await roomBotNames(c.core, channel, grants);
+  for (const g of grants) {
+    const u = c.core.users.get(g.uid)!;
+    const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id)!, label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
+  }
+  const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
+  return json({ bots, polls, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
+}
+
+async function patchGrant(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  const g = c.core.ctx.store.grant(idParam(c));
+  if (!g || g.uid !== uid) throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
+  const next: CtxGrant = { ...g, mention: mentionArg(c.core, (await body(c)).mention) };
+  c.core.ctx.store.update(next);
+  return json({ grant: next });
+}
+
+export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];

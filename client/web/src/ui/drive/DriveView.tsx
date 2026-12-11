@@ -1,7 +1,6 @@
 import type { DriveNode, DriveStats } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import {
   ArrowLeft,
   ChevronRight,
@@ -14,13 +13,15 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useState, type DragEvent } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import * as drive from "../../core/drive";
 import { sizeText } from "../MessageParts";
+import { KitNameDialog, KitLoading } from "../kit";
 import {
   err,
   joinPath,
-  NameDialog,
+  DriveRenaming,
+  driveNameError,
   PickDir,
   SendToChat,
   ShareDialog,
@@ -178,14 +179,16 @@ export default function DriveView({
   const clear = () => setSel(new Set());
   const removeMany = async () => {
     for (const n of picked) await drive.remove(n.id).catch(err);
-    toast.success(`已把 ${picked.length} 项移到回收站`);
+    kitToast.success(`已把 ${picked.length} 项移到回收站`);
     clear();
   };
   const menu = (n: DriveNode) => (
     <NodeMenu n={n} setDialog={setDialog} onPreview={setPreview} />
   );
 
+  const renaming = { id: dialog?.kind === "rename" ? dialog.node.id : null, set: (id: string | null) => id === null && setDialog(null) };
   return (
+    <DriveRenaming.Provider value={renaming}>
     <div className="flex h-full min-h-0 flex-col">
       <DriveContext
         ctx={ctx}
@@ -312,7 +315,7 @@ export default function DriveView({
             view={view}
             pickView={pickView}
             setDialog={setDialog}
-            onUpload={readOnly ? () => toast.error("只读授权, 不能上传") : upload}
+            onUpload={readOnly ? () => kitToast.error("只读授权, 不能上传") : upload}
             readOnly={readOnly}
             onRefresh={() => load(true)}
             onRemove={() => void removeMany()}
@@ -350,7 +353,7 @@ export default function DriveView({
             </div>
           )}
           {error && <p className="text-sm text-destructive">{error}</p>}
-          {!items && !error && <Skeleton className="h-64 w-full rounded-xl" />}
+          {!items && !error && <KitLoading height={256} />}
           {items && !rows.length && (
             <div className="grid h-40 place-items-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
               {needle || cat ? "没有匹配的文件" : "空目录, 拖文件进来或点上传"}
@@ -406,24 +409,7 @@ export default function DriveView({
       {dialog?.kind === "send" && (
         <SendToChat node={dialog.node} onClose={() => setDialog(null)} />
       )}
-      {dialog?.kind === "mkdir" && (
-        <NameDialog
-          title="新建目录"
-          initial=""
-          onSubmit={(name) => void drive.mkdir(joinPath(path, name)).catch(err)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === "rename" && (
-        <NameDialog
-          title="改名"
-          initial={dialog.node.name}
-          onSubmit={(name) =>
-            void drive.rename(dialog.node.id, name).catch(err)
-          }
-          onClose={() => setDialog(null)}
-        />
-      )}
+      <KitNameDialog open={dialog?.kind === "mkdir"} title="新建目录" validate={driveNameError} onSubmit={(name) => drive.mkdir(joinPath(path, name))} onClose={() => setDialog(null)} />
       {dialog?.kind === "move" && (
         <PickDir
           title={`移动 ${dialog.node.name}`}
@@ -444,5 +430,6 @@ export default function DriveView({
         />
       )}
     </div>
+    </DriveRenaming.Provider>
   );
 }

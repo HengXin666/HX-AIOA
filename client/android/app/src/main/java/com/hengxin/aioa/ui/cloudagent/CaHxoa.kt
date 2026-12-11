@@ -1,23 +1,27 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.Dot
+import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.liuliWash
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -73,6 +76,7 @@ private val LABEL_RE = Regex("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$")
 private const val LABEL_FALLBACK = "cloud-agent"
 private const val PROMPT_MAX_DP = 160
 private const val TOKENS_MAX_DP = 200
+private val BOX = RoundedCornerShape(AioaShape.control)
 
 private fun labelOf(name: String): String {
     val s = name.lowercase().replace(Regex("[^a-z0-9._-]+"), "-").trimStart('-', '.', '_').take(LABEL_MAX)
@@ -142,12 +146,10 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
                 Text("连接本机工作区", c.text, 16, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 state?.tunnel?.let { SoftTag("隧道 $it", if (it.contains("up") || it.contains("ok")) c.success else c.textSecondary) }
             }
-            if (conns.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                conns.forEach { h -> Chip(h.name, h.id == conn) { conn = h.id } }
-            }
+            if (conns.size > 1) KitChips(conns, { it.id == conn }, { it.name }, { conn = it.id })
             when {
-                state == null -> Text("加载中", c.textSecondary, 13)
-                state!!.workspaces.isEmpty() -> Text("这台 hxoa 还没有工作区", c.textSecondary, 13)
+                state == null -> KitLoading(rows = 2)
+                state!!.workspaces.isEmpty() -> KitQuiet("这台 hxoa 还没有工作区", icon = "folder")
                 // 工作区排成一列, 项目与 home 库分开 (同 hxoa 面板); 收起时就有 home 标签, 不用逐个点开查
                 else -> {
                     val all = state!!.workspaces
@@ -164,17 +166,17 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
                 }
             }
             if (cur != null && cur.tokens.isNotEmpty()) Column(
-                Modifier.fillMaxWidth().heightIn(max = TOKENS_MAX_DP.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).verticalScroll(rememberScrollState()).padding(4.dp),
+                Modifier.fillMaxWidth().heightIn(max = TOKENS_MAX_DP.dp).liuliWash(BOX).verticalScroll(rememberScrollState()).padding(4.dp),
             ) {
                 cur.tokens.forEach { t -> TokenRow(t, busy, { copy(t) }, { drop(t) }) }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(label, { if (it.length <= LABEL_MAX) label = it }, Modifier.weight(1f), label = { Text("身份名", c.textSecondary, 12) }, singleLine = true)
+                Field(label, { if (it.length <= LABEL_MAX) label = it }, Modifier.weight(1f), placeholder = "身份名")
                 HxButton(if (busy == "new") "生成中" else "新建令牌", ::make, size = HxButtonSize.Sm, icon = "plus", enabled = busy.isEmpty() && ws != null && LABEL_RE.matches(label))
             }
             if (prompt.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("连接提示", c.textSecondary, 12)
-                Text(prompt, c.text, 13, Modifier.fillMaxWidth().heightIn(max = PROMPT_MAX_DP.dp).clip(RoundedCornerShape(10.dp)).border(1.dp, c.border, RoundedCornerShape(10.dp)).verticalScroll(rememberScrollState()).padding(10.dp), maxLines = Int.MAX_VALUE)
+                Text(prompt, c.text, 13, Modifier.fillMaxWidth().heightIn(max = PROMPT_MAX_DP.dp).liuliWash(BOX).verticalScroll(rememberScrollState()).padding(10.dp), maxLines = Int.MAX_VALUE)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     HxButton("复制", { copyText(context, prompt); toastOf(context, "已复制连接提示") }, size = HxButtonSize.Sm, icon = "copy")
                     HxButton("放进输入框", { onPrompt(prompt) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
@@ -190,7 +192,7 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
 private fun WsRow(w: HxoaWs, all: List<HxoaWs>, selected: Boolean, divider: Boolean, onClick: () -> Unit) {
     val tag = homeTag(w, all)
     KitRow(
-        w.name.ifEmpty { w.path }, w.path, divider = divider,
+        w.name.ifEmpty { w.path }, w.path,
         value = "${w.online} 在线", valueTone = if (w.online > 0) KitTone.Success else KitTone.Muted,
         tags = listOfNotNull(tag?.let { KitTag(it, if (isHomeLib(w, all)) KitTone.Muted else KitTone.Primary) }),
         open = selected, onClick = onClick,
@@ -200,15 +202,15 @@ private fun WsRow(w: HxoaWs, all: List<HxoaWs>, selected: Boolean, divider: Bool
 @Composable
 private fun TokenRow(t: HxoaToken, busy: String, onCopy: () -> Unit, onDrop: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(if (t.online) c.success else c.textSecondary.copy(alpha = 0.4f)))
-        Text(t.label, c.text, 13, Modifier.weight(1f), weight = FontWeight.Medium)
-        if (t.auto) Text("自动配对", c.textSecondary, 11)
-        if (t.home != null) Text("带 home 库", c.textSecondary, 11)
-        Text(if (t.online) "在线" else t.lastSeen?.let { "上次 $it" } ?: "未连过", c.textSecondary, 11)
-        Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onCopy() }, contentAlignment = Alignment.Center) {
-            if (busy == t.id) Spinner(14.dp) else Icon("copy", c.textSecondary, 16.dp)
-        }
-        Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onDrop() }, contentAlignment = Alignment.Center) { Icon("trash-2", c.textSecondary, 16.dp) }
-    }
+    KitRow(
+        t.label, listOfNotNull("自动配对".takeIf { t.auto }, "带 home 库".takeIf { t.home != null }).joinToString(" · "),
+        status = if (t.online) "在线" else t.lastSeen?.let { "上次 $it" } ?: "未连过", statusColor = if (t.online) c.success else null,
+        lead = { GlassGlyph("key-round", if (t.online) c.success else c.textSecondary) },
+        end = {
+            Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onCopy() }, contentAlignment = Alignment.Center) {
+                if (busy == t.id) Spinner(14.dp) else Icon("copy", c.textSecondary, 16.dp)
+            }
+            Box(Modifier.size(36.dp).clip(CircleShape).pressable { if (busy.isEmpty()) onDrop() }, contentAlignment = Alignment.Center) { Icon("trash-2", c.textSecondary, 16.dp) }
+        },
+    )
 }

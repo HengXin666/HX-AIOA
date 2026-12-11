@@ -1,0 +1,45 @@
+import { useSyncExternalStore } from "react";
+import { APPEARANCE_DEFAULT, parseAppearance, type Appearance, type ThemePlugin } from "./appearance-model";
+import { STORAGE_APPEARANCE } from "./constants";
+import { Emitter } from "./emitter";
+
+export * from "./appearance-model";
+
+// 用户外观存本机, 同安卓 appearance.json; 明暗与皮肤由 HX-UI ThemeProvider 自己存
+function load(): Appearance {
+  try {
+    return parseAppearance(JSON.parse(localStorage.getItem(STORAGE_APPEARANCE) ?? "null"));
+  } catch {
+    return APPEARANCE_DEFAULT;
+  }
+}
+
+let user = load();
+let plugin: ThemePlugin | undefined;
+const changed = new Emitter<void>();
+const subscribe = (fn: () => void) => changed.on(fn);
+
+export const appearance = {
+  get: (): Appearance => user,
+  set(patch: Partial<Appearance>): void {
+    user = { ...user, ...patch };
+    localStorage.setItem(STORAGE_APPEARANCE, JSON.stringify(user));
+    changed.emit();
+  },
+  reset(): void {
+    user = APPEARANCE_DEFAULT;
+    localStorage.removeItem(STORAGE_APPEARANCE);
+    changed.emit();
+  },
+};
+
+// 生效的主题插件 (core.theme.base), 由 PluginExtHost 登录后放进来
+export const pluginTheme = {
+  set(next: ThemePlugin | undefined): void {
+    plugin = next;
+    changed.emit();
+  },
+};
+
+export const useAppearance = (): Appearance => useSyncExternalStore(subscribe, () => user);
+export const usePluginTheme = (): ThemePlugin | undefined => useSyncExternalStore(subscribe, () => plugin);

@@ -1,0 +1,125 @@
+import {
+  FIELD_CPU,
+  FIELD_DISK,
+  FIELD_MEM,
+  FIELD_RX,
+  FIELD_TEMP,
+  FIELD_TX,
+  MOUNTS_POINT,
+  PATH_CF_USAGE,
+  PATH_GITHUB_ACTIVITY,
+  PATH_GITHUB_BRANCHES,
+  PATH_GITHUB_DAILY,
+  PATH_GITHUB_HEATMAP,
+  PATH_GITHUB_REPOS,
+  VIEW_VERSION,
+  type HostCard,
+  type PluginView,
+  type SlotItem,
+} from "@hx-aioa/protocol";
+
+// 总览件 (设备, 提交热力, GitHub 今天, CF, 插件卡片) 的假数据: 铃铛与外壳截图 harness 共用 (#582)
+const NOW = Date.now();
+const DAY = 86_400_000;
+const GIB = 1024 ** 3;
+const WEEK_DAYS = 7;
+const HEAT_WEEKS = 20;
+const DAILY_DAYS = 14;
+// 提交热力与 GitHub 今天都是到今天为止连续 STREAK 天有动静, 前一天空着
+const STREAK = 6;
+const PINNED_KEY = "aioa.overview.cards";
+
+const host = (subject: string, cpu: number, mem: number, disk: number, temp: number): HostCard => ({
+  subject,
+  online: true,
+  seen: NOW,
+  avail: 99.6,
+  beats: "g".repeat(24),
+  info: { hostname: subject, os: "Debian 12", arch: "x64", cores: 4, memTotal: 8 * GIB, diskTotal: 512 * GIB },
+  last: { ts: NOW, values: { [FIELD_CPU]: cpu, [FIELD_MEM]: mem, [FIELD_DISK]: disk, [FIELD_TEMP]: temp, [FIELD_RX]: 420, [FIELD_TX]: 96 } },
+});
+export const MOCK_HOSTS = [host("nas-01", 36, 62, 71, 52), host("vps-1", 8, 41, 93, 41)];
+
+// 本地日期, 与 Heat 按本机时区算 "今天" 一致
+const ymd = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const heatCount = (back: number, i: number) => (back < STREAK ? 2 + (i % 5) : back === STREAK ? 0 : (i * 7) % 11 > 5 ? (i * 13) % 9 : 0);
+const heatDays = Array.from({ length: HEAT_WEEKS * WEEK_DAYS }, (_, i) => {
+  const back = HEAT_WEEKS * WEEK_DAYS - 1 - i;
+  return { date: ymd(NOW - back * DAY), commits: heatCount(back, i) };
+});
+const dailyCommits = [3, 5, 0, 8, 12, 6, 4, 0, 14, 7, 11, 5, 13, 6];
+const day = (i: number, commits: number) => ({
+  day: ymd(NOW - (DAILY_DAYS - 1 - i) * DAY),
+  start: NOW - (DAILY_DAYS - 1 - i) * DAY,
+  commits,
+  pushes: commits ? 1 : 0,
+  prOpened: i % 3,
+  prMerged: 0,
+  prClosed: 0,
+  issueOpened: 0,
+  issueClosed: 0,
+  reviews: 0,
+  comments: 0,
+});
+const repo = (name: string, prs: number) => ({
+  repo: `HengXin666/${name}`,
+  url: `https://github.com/HengXin666/${name}`,
+  stars: 3,
+  openPrs: prs,
+  openIssues: 2,
+  ci: { status: "success" as const, workflow: "ci.yml", branch: "main", url: "", at: NOW - 3_600_000 },
+});
+
+const CARD_VIEW: PluginView = {
+  v: VIEW_VERSION,
+  nodes: [
+    {
+      t: "kv",
+      items: [
+        { label: "上次备份", value: "今天 03:00" },
+        { label: "备份大小", value: "12.4 GB" },
+        { label: "硬盘 SMART", value: "正常", tone: "success" },
+      ],
+    },
+  ],
+};
+const CARD: SlotItem = { id: "demo.backup.card", slot: "overview.card", view: "card", title: "备份 (示例插件)", plugin: "demo.backup", view$: CARD_VIEW };
+
+/** 勾选示例插件卡片 (总览插件卡片的勾选记在本机)。 */
+export const pinMockCard = (): void => localStorage.setItem(PINNED_KEY, JSON.stringify([CARD.id]));
+
+/** 总览件用到的接口; 别的返回 undefined 交给调用方。 */
+export function overviewRoute(path: string): unknown {
+  if (path.endsWith(PATH_GITHUB_REPOS)) return { repos: [repo("HX-AIOA", 3), repo("HX-UI", 1), repo("HX-Home", 0)], synced: true };
+  if (path.endsWith(PATH_GITHUB_HEATMAP)) return { days: heatDays, updated: NOW, backfill: { done: true, repos: 3, pending: 0, oldest: "2021-03-02" } };
+  if (path.endsWith(PATH_GITHUB_DAILY)) return { login: "HengXin666", days: dailyCommits.map((c, i) => day(i, c)), openPrs: 4, openIssues: 9, streak: STREAK, syncedAt: NOW };
+  if (path.endsWith(PATH_GITHUB_BRANCHES)) return { at: NOW, days: 30, repos: [] };
+  if (path.endsWith(PATH_GITHUB_ACTIVITY))
+    return {
+      login: "HengXin666",
+      since: NOW - DAY,
+      until: NOW,
+      items: [
+        { id: "a1", ts: NOW - 20 * 60_000, kind: "push", repo: "HengXin666/HX-AIOA", title: "推送 3 个提交到 main", url: "" },
+        { id: "a2", ts: NOW - 90 * 60_000, kind: "pr", repo: "HengXin666/HX-UI", title: "PR #88 已合并", url: "" },
+      ],
+      stats: { pushes: 4, commits: 11, prs: 2, issues: 1, comments: 3, repos: 2 },
+    };
+  if (path.endsWith(PATH_CF_USAGE))
+    return {
+      configured: true,
+      at: NOW - 6 * 60_000,
+      items: [
+        { key: "req", label: "Workers 请求", used: 41_000, limit: 100_000, unit: "次" },
+        { key: "dow", label: "DO 写入", used: 63_000, limit: 100_000, unit: "行" },
+        { key: "kvr", label: "KV 读", used: 12_000, limit: 100_000, unit: "次" },
+      ],
+    };
+  if (path.endsWith(`/plugin-contrib/${MOUNTS_POINT}`)) return { items: [{ ...CARD, view$: undefined }] };
+  if (path.includes("/plugin-slot/overview.card")) return { slot: CARD.slot, items: [CARD] };
+  if (path.includes(`/plugin-view/${CARD.plugin}`)) return CARD_VIEW;
+  return undefined;
+}

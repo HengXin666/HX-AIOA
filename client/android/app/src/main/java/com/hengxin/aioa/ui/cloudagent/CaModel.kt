@@ -7,18 +7,11 @@ import kotlin.math.roundToInt
 
 // 按账号组织的纯逻辑 (#187), 与 Web ui/cloudagent 的 AccountList.tsx, Quota.tsx, Avatar.tsx, Conversation.tsx 同一套规则, 单测覆盖
 
-// 账号头像张数 (res/drawable-nodpi/ca_avatar_01..12), 与 Web avatars/01..12.webp 一一对应
-internal const val AVATAR_COUNT = 12
-private const val FNV_OFFSET = 0x811C9DC5.toInt()
-private const val FNV_PRIME = 16777619
-private const val U32 = 0xFFFFFFFFL
+// 账号头像张数: 组件库的吉祥物 (kit composeResources ca_avatar_01..12), 与 Web ui/kit/mascot 一一对应
+internal val AVATAR_COUNT = com.hengxin.aioa.kit.MASCOT_COUNT
 
 /** 账号默认头像序号: FNV-1a (按 UTF-16 码元) 取模, 与 Web hash(accountId) % 12 一致, 两端同一个账号同一张。 */
-internal fun avatarIndex(accountId: String, count: Int = AVATAR_COUNT): Int {
-    var h = FNV_OFFSET
-    for (ch in accountId) h = (h xor ch.code) * FNV_PRIME
-    return ((h.toLong() and U32) % count).toInt()
-}
+internal fun avatarIndex(accountId: String): Int = com.hengxin.aioa.kit.mascotIndex(accountId)
 
 /** 置顶在前, 再按最近活动倒序。 */
 internal val byPin: Comparator<CaAccount> = compareByDescending<CaAccount> { it.pinned }.thenByDescending { it.lastActivityAt }
@@ -144,6 +137,13 @@ internal fun settled(list: List<CaMessage>, messageId: String): Boolean {
 /** 逐字: 远端给的可能是全文也可能是增量。 */
 internal fun appendDelta(prev: String, next: String) = if (next.startsWith(prev)) next else prev + next
 
+/** 逐字收尾后重取的列表里有没有这条回复: 只看最后一条自己发的之后的回复, id 相同 (上游逐字 id 带 hark_ 前缀, 列表里可能不带) 或正文相同 (对照 Web convo.ts landed)。 */
+internal fun landed(list: List<CaMessage>, messageId: String, text: String): Boolean {
+    val bare = messageId.removePrefix("hark_")
+    val body = text.trim()
+    return list.drop(list.indexOfLast { it.mine } + 1).any { !it.mine && (it.id == messageId || it.id == bare || (body.isNotEmpty() && it.text.trim() == body)) }
+}
+
 /** 最近的回复: 进行中的全列, 再补落定的到总共 [n] 条。 */
 internal fun recentRuns(runs: List<CaRun>, n: Int): List<CaRun> {
     val live = runs.filter { it.status == RUN_RUNNING }
@@ -178,3 +178,17 @@ internal fun caNavOf(path: List<String>): CaNav? =
 /** 单条忙闲事件并进账号的实时动态: 空闲时清掉动态文字, 没给会话时沿用上一份的。 */
 internal fun busyLive(prev: CaLive?, e: CaEvent.Busy): CaLive =
     CaLive(e.busy, e.text ?: if (e.busy) prev?.text else null, prev?.sessionTitle, e.projectId ?: prev?.sessionId)
+
+/** 回复落定后的实时动态: 不忙, 去掉动态文字, 会话保留。 */
+internal fun idleLive(prev: CaLive): CaLive = prev.copy(busy = false, text = null)
+
+/** 这个事件是不是某账号一条回复落定 (Agent 的 message 事件, 或逐字的最后一帧); 是就给账号 id。用户自己那条落定不算。 */
+internal fun settledAccount(e: CaEvent, accounts: List<CaAccount>): String? {
+    val (accountId, agentId) = when (e) {
+        is CaEvent.Done -> if (e.role == "user") return null else e.accountId to e.agentId
+        is CaEvent.Delta -> if (!e.done) return null else e.accountId to e.agentId
+        else -> return null
+    }
+    return accountId ?: accounts.firstOrNull { it.botId != null && it.botId == agentId }?.id
+}
+

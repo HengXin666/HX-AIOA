@@ -10,6 +10,7 @@ import type { Core, Principal } from "../src/core";
 import { PluginStore } from "../src/plugins/store";
 import { EventStore } from "../src/store";
 import { memSql } from "./sql";
+import { DEFAULT_BOOK } from "../src/prompts/book";
 
 const CH = "plugin-todo";
 const KEY = "k1";
@@ -30,6 +31,7 @@ function setup(agent: Partial<ChatAgent> = {}) {
     store,
     chats,
     plugins,
+    prompts: DEFAULT_BOOK,
     kernel: { get: () => undefined },
     market: { sources: () => [] },
     sockets: { toAllClients() {}, toV1Clients() {}, toEach() {}, chatSockets: () => [] },

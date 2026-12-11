@@ -1,29 +1,31 @@
-import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudAgentStreamEvent, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, type CloudAccount, type CloudAccountList, type CloudAgentGateway, type CloudAgentGroup, type CloudRun, type SpaceWithState } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
-import { Bot, Plus, RefreshCw, Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Plus, RefreshCw, Settings2 } from "lucide-react";
+import { AgentIcon } from "../kit";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { caEvents } from "./liveSync";
 import { useLayout, useVisible } from "../../app/hooks";
 import { ApiError } from "../../core/auth";
 import * as ca from "../../core/cloud-agent";
 import { onNavPath } from "../../core/nav";
 import { spaceIcon } from "../../core/spaces";
-import { EmptyState, PageHeader, TwoPane } from "../kit/Panes";
+import { PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 import { AccountInfo } from "./AccountInfo";
 import { type AccountActions, AccountList, type Live, RunList, sidebarOrder } from "./AccountList";
-import { CA_HIDDEN_STATUS, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
+import { KitNameDialog, KitOverlay } from "../kit";
+import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
+import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
 import { useQuotaQueue } from "./quotaQueue";
 import { useCloudStream } from "./stream";
-import { TextDialog } from "./TextDialog";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { err } from "./util";
+import { KitLoading, KitQuiet, KitConfirm } from "../kit";
 
-type Ask = { kind: "rename"; account: CloudAccount } | { kind: "group"; group?: CloudAgentGroup } | { kind: "drop"; group: CloudAgentGroup };
+type Ask = { kind: "group" } | { kind: "drop"; group: CloudAgentGroup };
 const ASIDE_WIDTH = 300;
 
 // 云 Agent 插件空间整页 (#187, 组件类型 cloud_agent), 对齐云端的三栏: 左栏账号 (分组, 邮箱, 剩余额度, 进行中),
@@ -31,6 +33,7 @@ const ASIDE_WIDTH = 300;
 // 同一账号多久最多请云端盯一次, 一次最多几个
 const WATCH_EVERY_MS = 120_000;
 const WATCH_BATCH = 6;
+const RUNS_GAP_MS = 3_000;
 
 export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?: () => void }) {
   const layout = useLayout();
@@ -42,16 +45,18 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [runs, setRuns] = useState<CloudRun[]>([]);
   const [picked, setPicked] = useState(() => localStorage.getItem(STORAGE_CA_ACCOUNT) ?? "");
   const [session, setSession] = useState("");
-  const [evt, setEvt] = useState<CloudAgentStreamEvent | null>(null);
+  // 事件逐条派发给对话页 (不当状态值传, 同一刻到的几条不会互相覆盖)
+  const events = useMemo(caEvents, []);
   const [manage, setManage] = useState<"" | "list" | "add">("");
   const [info, setInfo] = useState(false);
   const [proxyRev, setProxyRev] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [live, setLive] = useState<Record<string, Live>>({});
   const prevRuns = useRef<CloudRun[]>([]);
   const liveSig = useRef("");
   const account = list?.accounts.find((a) => a.id === picked) ?? null;
-  // 账号列表先出; 额度按侧栏顺序逐个补, 缓存 5 分钟
+  // 账号列表先出; 额度按侧栏顺序逐个补, 缓存 15 分钟
   const { quotas, refresh: loadQuota } = useQuotaQueue(gw, list ? sidebarOrder(list) : [], picked, visible);
 
   const pickGw = (id: string) => {
@@ -72,7 +77,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       (e) => (e instanceof ApiError && CA_HIDDEN_STATUS.includes(e.status) ? setOff(true) : (setGws([]), err(e))),
     );
   const loadList = () => void (gw && ca.caAccounts(gw).then(setList, (e) => (setList({ groups: [], accounts: [] }), err(e))));
-  const loadRuns = () => void (gw && ca.caRuns(gw).then(setRuns, () => undefined));
+  // 一阵 message 事件只重取一两次进行中
+  const runsNow = useGated(() => (gw ? ca.caRuns(gw).then(setRuns, () => undefined) : Promise.resolve()), RUNS_GAP_MS, gw);
+  const loadRuns = () => void runsNow();
 
   // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新侧栏; 一条消息落定就重取进行中
   const stream = useCloudStream(gw, (e) => {
@@ -83,7 +90,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         if (was && was.busy === e.busy && was.text === e.text) return m;
         return { ...m, [e.accountId]: { ...was, busy: e.busy, text: e.text, ...(e.projectId ? { sessionId: e.projectId } : {}) } };
       });
-      setEvt(e);
+      events.emit(e);
       return;
     }
     if (e.type === "activity") {
@@ -107,7 +114,11 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       }
       return;
     }
-    setEvt(e);
+    // 一条回复落定 (Agent 的 message 或逐字最后一帧): 上游常不再补 "空闲", 这里收起该账号的忙, 不然一直显示工作中
+    const done = (e.type === "message" && e.role !== "user") || (e.type === "delta" && e.done);
+    const owner = done ? e.accountId || list?.accounts.find((a) => a.botId && a.botId === e.agentId)?.id : undefined;
+    if (owner) setLive((m) => (m[owner]?.busy ? { ...m, [owner]: { ...m[owner]!, busy: false, text: undefined } } : m));
+    events.emit(e);
     if (e.type === "message") loadRuns();
   });
 
@@ -178,34 +189,38 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     }
   };
   const rotateIp = async (a: CloudAccount) => {
-    const t = toast.loading(`${a.name || a.email}: 探测可用节点中`);
+    const t = kitToast.loading(`${a.name || a.email}: 探测可用节点中`);
     try {
       const r = await ca.caRotateProxy(gw, a.id);
-      toast.success(`已换到 ${r.proxy.mode === "direct" ? "直连" : `${r.proxy.host ?? ""}${r.proxy.port ? `:${r.proxy.port}` : ""}`}${r.removed ? `, 清掉 ${r.removed} 个失效节点` : ""}`, { id: t });
+      kitToast.success(`已换到 ${r.proxy.mode === "direct" ? "直连" : `${r.proxy.host ?? ""}${r.proxy.port ? `:${r.proxy.port}` : ""}`}${r.removed ? `, 清掉 ${r.removed} 个失效节点` : ""}`, { id: t });
       setProxyRev((n) => n + 1);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e), { id: t });
+      kitToast.error(e instanceof Error ? e.message : String(e), { id: t });
     }
   };
   const act: AccountActions = {
     open: (a) => pick(a.id),
-    refreshQuota: (a) => (loadQuota(a.id), toast.success(`正在刷新 ${a.name || a.email} 的额度`)),
+    refreshQuota: (a) => (loadQuota(a.id), kitToast.success(`正在刷新 ${a.name || a.email} 的额度`)),
     rotateIp: (a) => void rotateIp(a),
     collapse: (g, collapsed) => void ca.caCollapseGroup(gw, g.id, collapsed).catch(() => undefined),
-    rename: (a) => setAsk({ kind: "rename", account: a }),
+    rename: (a) => setRenaming(`a:${a.id}`),
     move: (a, groupId) => void write(ca.caPatchAccount(gw, a.id, { groupId })).catch(() => undefined),
     pin: (a, pinned) => void write(ca.caPatchAccount(gw, a.id, { pinned })).catch(() => undefined),
     addGroup: () => setAsk({ kind: "group" }),
-    renameGroup: (g) => setAsk({ kind: "group", group: g }),
+    renameGroup: (g) => setRenaming(`g:${g.id}`),
+    renaming,
+    endRename: () => setRenaming(null),
+    saveName: rename,
+    saveGroup: (g, v) => write(ca.caRenameGroup(gw, g.id, v)),
     dropGroup: (g) => setAsk({ kind: "drop", group: g }),
   };
   const openRun = (r: CloudRun) => r.accountId && pick(r.accountId, r.projectId ?? "");
 
   const current = gws?.find((g) => g.id === gw);
-  if (off) return <EmptyState>云 Agent 网关插件还没启用, 在 "我的 · 插件" 里启用后再来。</EmptyState>;
+  if (off) return <KitQuiet>云 Agent 网关插件还没启用, 在 "我的 · 插件" 里启用后再来。</KitQuiet>;
   const title = (
     <span className="flex items-center gap-2">
-      <NavIcon icon={spaceIcon(space)} fallback={Bot} />
+      <NavIcon icon={spaceIcon(space)} fallback={AgentIcon} />
       {space.title}
     </span>
   );
@@ -237,7 +252,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         </Select>
       )}
       {list && <RunList runs={runs} list={list} onOpen={openRun} />}
-      {list ? <AccountList gateway={gw} list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} /> : <p className="text-xs text-muted-foreground">加载中</p>}
+      {list ? <AccountList gateway={gw} list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} /> : <KitLoading />}
     </div>
   );
   const infoPane = account && (
@@ -255,15 +270,18 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const wide = layout === "wide";
   const body =
     gws === null ? (
-      <EmptyState>加载中</EmptyState>
+      <KitLoading />
     ) : gws.length === 0 ? (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
+      <KitQuiet
+        action={
+          <Button size="sm" onClick={() => setManage("add")}>
+            <Plus />
+            {TXT_CA_ADD}
+          </Button>
+        }
+      >
         {TXT_CA_EMPTY}
-        <Button size="sm" onClick={() => setManage("add")}>
-          <Plus />
-          {TXT_CA_ADD}
-        </Button>
-      </div>
+      </KitQuiet>
     ) : (
       <TwoPane
         layout={layout}
@@ -285,7 +303,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
               quota={quotas[account.id]}
               runs={runs}
               live={live[account.id]}
-              evt={evt}
+              events={events}
               stream={stream}
               session={session}
               onSession={setSession}
@@ -296,7 +314,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
               onRotate={() => rotateIp(account)}
             />
           ) : (
-            <EmptyState>{TXT_CA_PICK}</EmptyState>
+            <KitQuiet>{TXT_CA_PICK}</KitQuiet>
           )
         }
       />
@@ -308,32 +326,19 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
       <div className="flex min-h-0 flex-1">{body}</div>
       {manage && <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />}
       {!wide && (
-        <Sheet open={info && Boolean(account)} onOpenChange={setInfo}>
-          <SheetContent side="right" className="w-[min(22rem,90vw)] p-0">
-            <SheetHeader className="px-4 pt-4">
-              <SheetTitle>账号信息</SheetTitle>
-            </SheetHeader>
-            {infoPane}
-          </SheetContent>
-        </Sheet>
+        <KitOverlay open={info && Boolean(account)} onClose={() => setInfo(false)} kind="drawer" size="sm" title="账号信息" bodyClass="-mx-4">
+          {infoPane}
+        </KitOverlay>
       )}
-      {ask?.kind === "rename" && <TextDialog title="账号改名" initial={ask.account.name} onSubmit={(v) => rename(ask.account, v)} onClose={() => setAsk(null)} />}
-      {ask?.kind === "group" && (
-        <TextDialog
-          title={ask.group ? "分组改名" : "新建分组"}
-          initial={ask.group?.name}
-          onSubmit={(v) => write(ask.group ? ca.caRenameGroup(gw, ask.group.id, v) : ca.caAddGroup(gw, v))}
-          onClose={() => setAsk(null)}
-        />
-      )}
+      <KitNameDialog open={ask?.kind === "group"} title="新建分组" maxLength={CA_LABEL_MAX} onSubmit={(v) => write(ca.caAddGroup(gw, v))} onClose={() => setAsk(null)} />
       {ask?.kind === "drop" && (
-        <ConfirmDialog
+        <KitConfirm
           open
           onOpenChange={(o) => !o && setAsk(null)}
           title={`删除分组 ${ask.group.name}?`}
           description="只删空分组, 云端同步生效。"
-          confirmLabel="删除"
-          tone="destructive"
+          action="删除"
+          danger
           onConfirm={() => write(ca.caDropGroup(gw, ask.group.id)).then(() => setAsk(null))}
         />
       )}

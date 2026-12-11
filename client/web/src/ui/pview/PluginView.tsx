@@ -1,7 +1,5 @@
-import { Button } from "@hx/ui/ui/button";
-import { TXT_LOADING } from "../../core/constants";
 import { usePluginView, type ViewOpts } from "../../core/pview";
-import { KitNotice } from "../kit";
+import { KitError, KitLoading } from "../kit";
 import { ActCtx, NowCtx, useNowTicker } from "./ctx";
 import { Nodes } from "./nodes";
 
@@ -11,20 +9,7 @@ function Board({ plugin, view, opts, bare }: { plugin: string; view: string; opt
   const v = usePluginView(plugin, view, opts);
   const now = useNowTicker();
   if (!v.view)
-    return v.loading ? (
-      <p className={MUTED}>{TXT_LOADING}</p>
-    ) : (
-      <KitNotice
-        tone="danger"
-        action={
-          <Button size="xs" variant="outline" onClick={v.reload}>
-            重试
-          </Button>
-        }
-      >
-        {v.error ?? "界面没取到"}
-      </KitNotice>
-    );
+    return v.loading ? <KitLoading /> : <KitError title="界面没取到" reason={v.error ?? undefined} onRetry={v.reload} />;
   return (
     <ActCtx.Provider value={v.act}>
       <NowCtx.Provider value={now}>

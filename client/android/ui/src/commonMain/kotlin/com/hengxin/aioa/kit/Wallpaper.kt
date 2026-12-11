@@ -22,21 +22,20 @@ import dev.chrisbanes.haze.HazeState
 /** 当前壁纸: 图, 压暗 (0..1, 用底色盖), 模糊半径。 */
 data class Wallpaper(val image: ImageBitmap, val dim: Float, val blur: Dp)
 
+/** 玻璃取样源的类型: 页面传取样源时用它, 不直接引 Haze。 */
+typealias GlassBackdrop = HazeState
+
 /** 玻璃取样源; 为 null 表示没有壁纸, 组件回到实色。 */
 val LocalBackdrop = staticCompositionLocalOf<HazeState?> { null }
 val LocalWallpaper = staticCompositionLocalOf<Wallpaper?> { null }
 
-// 壁纸上的实色面改成半透明, 让底透出来; 浮层 (popover) 保持不透明, 保证菜单和对话框可读
-private const val SURFACE_ALPHA = 0.55f
-private const val SURFACE_ALT_ALPHA = 0.6f
-private const val SIDEBAR_ALPHA = 0.35f
 
 fun AioaTokens.overWallpaper(): AioaTokens = copy(
     colors = colors.copy(
         canvas = Color.Transparent,
-        surface = colors.surface.copy(alpha = SURFACE_ALPHA),
-        surfaceAlt = colors.surfaceAlt.copy(alpha = SURFACE_ALT_ALPHA),
-        sidebar = colors.background.copy(alpha = SIDEBAR_ALPHA),
+        surface = colors.surface.copy(alpha = Liuli.WALL_SURFACE),
+        surfaceAlt = colors.surfaceAlt.copy(alpha = Liuli.WALL_SURFACE_ALT),
+        sidebar = colors.background.copy(alpha = Liuli.WALL_SIDEBAR),
         popover = colors.popover,
     ),
 )
@@ -47,12 +46,12 @@ val AioaColors.page: Color get() = canvas ?: background
 /** App 根: 画壁纸并登记为玻璃取样源, 下面的组件自动换成半透明和玻璃。 */
 @Composable
 fun WallpaperHost(wallpaper: Wallpaper?, content: @Composable () -> Unit) {
-    if (wallpaper == null) { content(); CapsuleHost(); return }
+    if (wallpaper == null) { content(); KitToastHost(); return }
     val state = rememberGlassState()
     val t = Aioa.tokens
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().glassBackdrop(state)) { WallpaperLayer(wallpaper, t.colors.background) }
-        CompositionLocalProvider(LocalBackdrop provides state, LocalWallpaper provides wallpaper, LocalTokens provides t.overWallpaper()) { content(); CapsuleHost() }
+        CompositionLocalProvider(LocalBackdrop provides state, LocalWallpaper provides wallpaper, LocalTokens provides t.overWallpaper()) { content(); KitToastHost() }
     }
 }
 

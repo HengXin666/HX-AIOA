@@ -108,8 +108,8 @@ function scopeError(c: ReqCtx, t: Target, id: string, next?: unknown): string | 
 
 // 写之前: 新内容 (有的话) 与库里现有的行都要在范围内, 免得把别的群的待办改到本群或反过来
 function scoped(c: ReqCtx, t: Target, id: string, next?: unknown): boolean {
-  // 按群限制的集合, 子号只能写进自己看得到的群 (如待办: 到点提醒会以系统身份发进这个群)
-  if (next !== undefined && t.hooks?.channelOf && !c.who.owner && c.who.member && !canRead(c.core, c.who, channelOf(t, next) ?? "")) return false;
+  // 按群限制的集合, 主人与子号只能写进自己看得到的群 (如待办: 到点提醒会以系统身份发进这个群)
+  if (next !== undefined && t.hooks?.channelOf && (c.who.owner || c.who.member) && !canRead(c.core, c.who, channelOf(t, next) ?? "")) return false;
   if (!t.scope) return true;
   if (next !== undefined && !inScope(t, next)) return false;
   const prev = c.core.pdata.get(t.acct, t.plugin, t.coll.id, id);

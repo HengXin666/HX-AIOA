@@ -1,0 +1,146 @@
+[
+  {
+    "name": "刚生成未用",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "pending": true, "setup": 1 },
+    "now": 1790000060000,
+    "channel": "g",
+    "phase": "issued",
+    "steps": "done,current,todo,todo",
+    "issues": ["unused"]
+  },
+  {
+    "name": "已用未报到 (完整)",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "active": 1790000120000, "pending": true, "setup": 1 },
+    "now": 1790000180000,
+    "channel": "g",
+    "phase": "connected",
+    "steps": "done,done,current,todo",
+    "issues": ["noReport"]
+  },
+  {
+    "name": "完整首次报到后已接入",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000060000, "active": 1790000120000, "pending": false, "setup": 1, "skills": { "setup": 1, "skills": {} }, "trigger": { "expr": "*/30 * * * *", "at": 1790000060000 } },
+    "now": 1790000180000,
+    "channel": "g",
+    "phase": "joined",
+    "steps": "done,done,done,current",
+    "issues": []
+  },
+  {
+    "name": "运行中",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000060000, "active": 1790000120000, "pending": false, "setup": 1, "skills": { "setup": 1, "skills": {} }, "trigger": { "expr": "*/30 * * * *", "at": 1790000060000 }, "lastRun": 1790000120000 },
+    "now": 1790000180000,
+    "channel": "g",
+    "phase": "running",
+    "steps": "done,done,done,done",
+    "issues": []
+  },
+  {
+    "name": "仅推送未推",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "pending": true, "mode": "push", "setup": 1 },
+    "now": 1790000060000,
+    "channel": "g",
+    "phase": "issued",
+    "steps": "done,current,todo,todo",
+    "issues": ["unused"]
+  },
+  {
+    "name": "仅推送已推",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000060000, "active": 1790000060000, "pending": false, "mode": "push", "setup": 1 },
+    "now": 1790000120000,
+    "channel": "g",
+    "phase": "running",
+    "steps": "done,done,done,done",
+    "issues": []
+  },
+  {
+    "name": "rotate 后旧密钥",
+    "agent": { "keyId": "k2", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "rotated": 1790000600000, "joined": 1790000300000, "active": 1790000540000, "pending": true, "setup": 1, "skills": { "setup": 1, "skills": {} } },
+    "now": 1790000660000,
+    "channel": "g",
+    "phase": "issued",
+    "steps": "done,error,todo,todo",
+    "issues": ["revoked"]
+  },
+  {
+    "name": "rotate 后新密钥已用未报到",
+    "agent": { "keyId": "k2", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "rotated": 1790000600000, "joined": 1790000300000, "active": 1790000720000, "pending": true, "setup": 1 },
+    "now": 1790000780000,
+    "channel": "g",
+    "phase": "connected",
+    "steps": "done,done,current,todo",
+    "issues": ["noReport"]
+  },
+  {
+    "name": "rotate 后重新报到",
+    "agent": { "keyId": "k2", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "rotated": 1790000600000, "joined": 1790000720000, "active": 1790000720000, "pending": false, "setup": 1, "skills": { "setup": 1, "skills": {} }, "trigger": { "expr": "*/30 * * * *", "at": 1790000720000 }, "lastRun": 1790000780000 },
+    "now": 1790000840000,
+    "channel": "g",
+    "phase": "running",
+    "steps": "done,done,done,done",
+    "issues": []
+  },
+  {
+    "name": "旧 Agent (legacy)",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000060000, "active": 1790000060000, "pending": false, "setup": 1 },
+    "now": 1790000120000,
+    "channel": "g",
+    "phase": "joined",
+    "steps": "done,done,done,current",
+    "issues": ["legacy"]
+  },
+  {
+    "name": "pending",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000060000, "active": 1790000060000, "pending": true, "setup": 1, "skills": { "setup": 1, "skills": {} }, "trigger": { "expr": "*/30 * * * *", "at": 1790000060000 }, "lastRun": 1790000120000 },
+    "now": 1790000180000,
+    "channel": "g",
+    "phase": "running",
+    "steps": "done,done,done,done",
+    "issues": ["pending"]
+  },
+  {
+    "name": "noTrigger",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000060000, "active": 1790000060000, "pending": false, "setup": 1, "skills": { "setup": 1, "skills": {} } },
+    "now": 1790000120000,
+    "channel": "g",
+    "phase": "joined",
+    "steps": "done,done,done,current",
+    "issues": ["noTrigger"]
+  },
+  {
+    "name": "late",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000060000, "active": 1790000060000, "pending": false, "setup": 1, "skills": { "setup": 1, "skills": {} }, "trigger": { "expr": "every 10m", "at": 1790000060000 }, "lastRun": 1790000060000 },
+    "now": 1790001920000,
+    "channel": "g",
+    "phase": "running",
+    "steps": "done,done,done,done",
+    "issues": ["late"]
+  },
+  {
+    "name": "idle",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000000000, "active": 1790000000000, "pending": false, "setup": 1, "skills": { "setup": 1, "skills": {} }, "trigger": { "expr": "0 0 1 1 *", "at": 1790000000000 }, "lastRun": 1790000000000 },
+    "now": 1792592000000,
+    "channel": "g",
+    "phase": "running",
+    "steps": "done,done,done,done",
+    "issues": ["idle"]
+  },
+  {
+    "name": "setup 落后",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": ["g"], "created": 1790000000000, "joined": 1790000060000, "active": 1790000060000, "pending": false, "setup": 2, "skills": { "setup": 1, "skills": {} }, "trigger": { "expr": "*/30 * * * *", "at": 1790000060000 }, "lastRun": 1790000120000 },
+    "now": 1790000180000,
+    "channel": "g",
+    "phase": "running",
+    "steps": "done,done,done,done",
+    "issues": ["setup"]
+  },
+  {
+    "name": "noRead",
+    "agent": { "keyId": "k1", "sourceId": "s1", "name": "整理员", "reads": [], "created": 1790000000000, "joined": 1790000060000, "active": 1790000060000, "pending": false, "setup": 1, "skills": { "setup": 1, "skills": {} }, "trigger": { "expr": "*/30 * * * *", "at": 1790000060000 }, "lastRun": 1790000120000 },
+    "now": 1790000180000,
+    "channel": "g",
+    "phase": "running",
+    "steps": "done,done,done,done",
+    "issues": ["noRead"]
+  }
+]

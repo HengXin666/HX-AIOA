@@ -1,0 +1,229 @@
+# 外接令牌接口 (ctx, #266)
+
+以账号为颗粒度把聊天记录暴露给本地 Agent (Codex, Claude Code 等) 与用户触发的云 Agent (Hark, Muse 等, #534)。Agent 用 CLI `hxaioa ctx ...` 拿临时令牌查上下文, 回帖; 两种都能阻塞监听, 被 @ 时开工; 用户触发的办完 `DELETE /api/v1/ctx/me` 自己结束。主人在会话输入卡 + 或群成员的 + 里颁发, Agent 收到一句 `帮我按照 <url> 严格操作`, `<url>` 是 `/agent-setup/<hxc_令牌>` 的网页指引; 三种 Agent 的划分见 [agent-kinds.md](../design/agent-kinds.md)。
+
+令牌看到的 = 颁发账号能看到的 ∩ 范围 ∩ 过滤器 ∩ 群没关外接。类型, 过滤器引擎与文本渲染在 `protocol/src/v1/ctx.ts`, 服务端代码在 `server/src/ctx/`。
+
+端到端自测 (#473): `node tools/e2e-ctx.mjs` 在随机端口起本地 `wrangler dev --local` (临时数据目录, 跑完删掉), 用真 CLI 走颁发, 监听, @ 触发, 过滤器, 读 / 搜 / 回帖, 在读与处理中, 吊销; 对已有的全新服务端跑时给 `AIOA_SERVER` 与 `AIOA_SETUP_CODE`。
+
+## 1. 鉴权
+
+| 接口组 | 凭证 |
+| --- | --- |
+| `/api/v1/ctx/*` (给外部 Agent) | `Authorization: Bearer hxc_...` (外接令牌); 只有 WS 握手 (`/ctx/listen` 带 `Upgrade: websocket`) 可用 `?token=hxc_...`, 其余接口带查询串令牌一律 401 |
+| `/api/v1/ctx-grants`, `/api/v1/ctx-filters` (设置页) | 账号登录的访问令牌 `hxa_...` (主人或子号, 各管各的); 接入 key 403; 外接令牌不是登录凭证, 401 |
+
+- 令牌只存 sha256, 明文只在颁发时返回一次。前 `prefix` 位用于列表展示。
+- 过期, 吊销, 颁发账号被删: 一律 `401 {"error":"外接令牌无效或已过期","code":"unauthorized"}`。
+- 最近使用 `used` 与 `client` (请求的 `User-Agent`) 最多 10 分钟写一次库。
+
+错误统一为 `{"error": "中文说明", "code": "..."}`:
+
+| 状态 | code | 场景 |
+| --- | --- | --- |
+| 400 | `bad_request` | 参数不合法 |
+| 401 | `unauthorized` | 令牌无效, 过期, 已吊销 |
+| 403 | `forbidden` | 没有对应权限 (`listen` / `send`), 群不在范围内或看不到, 群关了外接 |
+| 404 | `not_found` | 消息不存在, 被过滤器 `drop`, 或不在可见范围 (三者不区分, 防止反推) |
+| 429 | `rate_limited` | 每个令牌每分钟最多 120 次 |
+
+## 2. 可见性
+
+- 颁发账号能看到: 主人看得到的群 (别人之间的单聊与别人的通知群除外); 子号是自己所在的群, 加上按 #259 看得到的项目里的群。每次请求实时判定, 退群或失去项目可见权限立刻生效。
+- 范围 `scope`: `workspace` (`w:` 工作区下看得到的全部项目), `project` (`j:` 项目内全部群, 含域), `domain` (`d:` 一个域), `room` (单群, 含单聊)。按 `chat_place` 实时展开, 新加的群自动在范围内。
+- 群主在群资料设 `ctx: false` (`PATCH /api/v1/chats/{channel}`, 只有群主) 后, 该群对所有令牌不可见, 不可发。
+- 过滤器 (颁发账号在设置里声明, 令牌按 id 引用) 在每个出口执行: 消息, 引用摘要, 合并转发展开, 搜索 (先过滤再匹配), 触发包。被 `drop` 的消息像没发过, 以它为锚点或目标时返回 404。
+- 每条规则要有命中条件 (#398): `drop` / `mask` / `alias` 的 `when` 至少一项非空 (`text` 能匹配空串的不算), `redact` 的 `pattern` 本身是条件, 不能为空也不能匹配空串; 正则写错也不收。`PUT /api/v1/ctx-filters/{id}` 不合格时 400, 校验与两端编辑器同一套 (`ctxRuleProblem`)。
+- 撤回 / 删除的消息不出现。
+
+## 3. 通用参数
+
+类型以 `protocol/src/v1/ctx.ts` 为准 (`CtxMsg`, `CtxPage`, `CtxTriggerPacket` 等), 查询参数名见 `CTX_Q`。
+
+| 参数 | 说明 |
+| --- | --- |
+| `format` | `text` (默认): 响应体是渲染好的纯文本 (`text/plain`), 续读游标放响应头 `X-Ctx-Cursor`; `json`: 结构化 JSON |
+| `max_chars` | 单条正文截断, 默认 500 (`CTX_DEFAULT_MAX_CHARS`), 上限 8000 |
+
+每个响应的渲染文本总长上限 24000 字 (`CTX_BUDGET_CHARS`); 超了从最早的消息开始省略, `CtxPage.cursor` (或 `X-Ctx-Cursor`) 是保留部分最早一条的 seq, 用 `anchor=<cursor>&before=N` 往前翻; `omitted` 是省略条数。
+
+`format=text` 的响应头: `X-Ctx-Cursor` (游标), `X-Ctx-Gap: 1` (积压太多, 只看了最近的), `X-Ctx-Room: <群 id>` (listen 触发包所在群)。
+
+`format=json` 时的消息 `CtxMsg` (已过滤, `name` 是显示名, `from` 是来源 id):
+
+```json
+{ "seq": 4512, "ts": 1764781320000, "room": "g_xxx", "from": "u:abc", "name": "恒心",
+  "kind": "text", "text": "@Codex 你来看看", "mentions": ["ctx:ctx_ab12"],
+  "quote": { "seq": 4510, "from": "u:def", "name": "小明", "text": "帮我看下 #230…" } }
+```
+
+`kind`: `text` `image` `file` `card` `feed` `mail` `bundle`; 附件在 `attach` (`{type, summary, handle}`), 合并转发在 `bundle` (`{count, head}`)。`masked: true` 表示正文已被 `mask`, `bot: true` 是系统 / Agent / 外接机器人。同名发送人加后缀 (`小明#2`), 一次响应内稳定。
+
+## 4. 接口 (外接令牌)
+
+### `GET /api/v1/ctx/me`
+
+`CtxMe`:
+
+```json
+{ "id": "ctx_ab12", "name": "Codex", "scope": { "kind": "project", "id": "j:xxx" },
+  "perms": ["read", "listen", "send"], "triggers": ["mention"], "expires": 1772557200000, "head": 4515 }
+```
+
+`head`: 当前全局消息 seq, 首次 `listen` 可用它当 `cursor`。`format` 对本接口无效, 总是 JSON。
+
+### `DELETE /api/v1/ctx/me`
+
+Agent 办完自行吊销本令牌, 立刻断开它的监听 → `{"ok": true}`; CLI 是 `hxaioa ctx done`。
+
+### `GET /api/v1/ctx/rooms`
+
+`CtxRooms`: `{"rooms": [{"room": "g_xxx", "name": "后端开发", "members": 5, "active": 1764781320000, "head": 4515}]}`, 按最近活跃倒序。`format=text` 时一行一个群: `g_xxx 后端开发 (5 人, 最近 2026-12-04 01:02, head 4515)`。
+
+### `GET /api/v1/ctx/messages?room=&anchor=&before=&after=&limit=`
+
+| 参数 | 说明 |
+| --- | --- |
+| `room` | 必填, 群 id (来自 `rooms`) |
+| `anchor` | `newest` (默认), 消息 `seq`, 或时间 (毫秒时间戳 / ISO 8601, 取该时刻之后的第一条) |
+| `before` / `after` | 锚点前 / 后各取几条 (不含锚点); `newest` 时只看 `before` |
+| `limit` | 没给 `before`/`after` 时: `newest` 取最新 `limit` 条, 其它锚点前后各 `limit/2`; 默认 50, 上限 200 |
+
+json: `CtxMessages` = `{room, head, messages, cursor?, omitted?}`。`anchor` 是 seq 或时间时锚点本身包含在结果里; 锚点被过滤或不存在时 404。
+
+### `GET /api/v1/ctx/thread/{seq}?around=5`
+
+`CtxThread`: `root` (这条), `chain` (引用链往上, 最多 10 层, 由近到远), `replies` (本群最近 2000 条里引用它的), `around` (前后各 `around` 条, 默认 5, 上限 30)。text 格式按时间排成一段。
+
+### `GET /api/v1/ctx/bundle/{seq}`
+
+`CtxBundle`: `{seq, count, messages, cursor?, omitted?}`, 展开合并转发卡片 (最多 100 条, 不递归; 里面的卡片再调本接口)。卡片本身要可见; 展开的每条按原消息所在群同样过滤。
+
+### `GET /api/v1/ctx/search?q=&room=&from=&has=&after=&before=&limit=`
+
+扫描最近 30 天, 不建索引: 各群按 seq 从新往旧分页读, 凑够 `limit` 条命中就停, 每次最多读 2000 行。单独限流: 每个令牌每分钟最多 10 次 (超了 429, 同时也占总额度)。条件仿 Zulip narrow, 前缀 `-` 取反, 逗号分隔多个:
+
+| 参数 | 说明 |
+| --- | --- |
+| `q` | 空格分隔的关键词, 全部命中 (不区分大小写); `-词` 表示不能含 |
+| `room` | 限定群; `-g_xxx` 排除 |
+| `from` | 来源 id 或显示名 (过滤器 `alias` 之后的名字); `-名字` 排除 |
+| `has` | `file` `image` `card` `bundle` `quote`; `-file` 排除 |
+| `after` / `before` | 时间 (毫秒 / ISO 8601) |
+| `limit` | 默认 50, 上限 200, 取最新的, 结果按时间升序 |
+
+先过滤再匹配: 被 `mask` 的正文只匹配占位文本, 被 `redact` 的部分搜不到, 被 `drop` 的消息不存在。json: `CtxSearch` = `{q?, messages, cursor?, omitted?}`。
+
+### `GET /api/v1/ctx/listen?cursor=&wait=25` (长轮询, 需 `listen` 权限)
+
+- `cursor`: 上次拿到的游标 (全局消息 seq), 首次用 `me.head`; 不给时等于当前 head (只等新的)。
+- `wait`: 最长挂起秒数, 0 到 55 (`CTX_MAX_WAIT_S`), 默认 25。
+- 先找 `cursor` 之后最早的一条触发, 有就立刻返回; 没有就挂起到有新触发或超时。
+- 有触发: `CtxTriggerPacket` = `{trigger, chain, context, cursor, gap?}`, `cursor` 等于触发消息的 seq, 下一次用它继续 (一次只给一条, 循环调用拿完积压)。`chain` 是引用链, `context` 是该群触发前 30 条 (过滤后)。
+- 超时: `CtxListenIdle` = `{idle: true, cursor}`, `cursor` 推进到当前 head。
+- `cursor` 之后的消息超过 2000 条: 只看最近 2000 条, 结果带 `gap: true`。
+- `format=text` 时触发包渲染成一段文本 (`cursor=` 行, `## 触发` / `## 引用链` / `## 前文`), 头里带 `X-Ctx-Cursor`, `X-Ctx-Room`, 断档时 `X-Ctx-Gap: 1`; 超时返回 204, 头里带 `X-Ctx-Cursor` (与 `X-Ctx-Gap`)。
+- 游标只在客户端存, 服务端不为它写库。
+
+### WS `GET /api/v1/ctx/listen?cursor=` (需 `listen` 权限)
+
+CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失败或 `--poll` 时用。CLI 的做法:
+
+- 令牌放 `Authorization` 头, 游标放 `cursor`; 每 25 秒发一次 `ping`。
+- 断线按 1 秒起翻倍 (上限 30 秒) 重连, 带本地游标; 补发的触发按 `packet.cursor` 去重 (不大于本地游标的丢掉)。首次握手失败, 或连上过后连续 3 次握手失败, 退回长轮询。
+- 帧总是 JSON; 文本模式另发一次 `GET listen?cursor=<packet.cursor-1>&wait=0&format=text` 取服务端渲染 (立刻返回, 不挂起)。
+- 关闭码 4401 退出 1。收到服务端的关闭帧就当连接已断 (0.7.5 起, #482): Node 自带 WebSocket 要等对端关 TCP 才发 `close`, CLI 见到 readyState 变 CLOSING 就拆掉底层连接, 立刻按关闭码处理 (4401 退出 1, 其它照常重连), 不等 TCP。
+
+同一路径带 `Upgrade: websocket`。服务端用休眠 API, 空闲不计时长。
+
+- 连上先补发 `cursor` 之后的触发 (最多 20 条, 超了最后一条带 `gap`), 之后实时推。
+- 触发: `CtxTriggerFrame` = `{"t":"ctx_trigger","packet":{...}}`, 总是 JSON 形状; 客户端处理完把 `packet.cursor` 记为新游标。服务端不处理客户端发来的帧 (`ping` 除外): `ctx_ack` 等帧直接忽略, 不回错误帧, 游标只在客户端存。
+- 心跳: 发文本 `ping` 回 `pong`, 不唤醒服务端。
+- 令牌吊销: 服务端关闭连接 (code 4401)。
+
+### `POST /api/v1/ctx/send` (需 `send` 权限)
+
+请求 `CtxSendRequest` = `{"room": "g_xxx", "text": "看过了, 是缓存键写错", "reply"?: 4512, "cause"?: 4512, "mentions"?: ["ctx:ctx_cd34", "u_xxx"], "cid"?: "9f0c..."}`, 正文最多 8000 字。
+
+- 以机器人身份发: 来源 `ctx:<id>`, 来源类型 `ctx`, 显示名见第 7 节 (默认 `颁发者显示名的令牌名`)。
+- `mentions` 是机器人显式写的 @ (账号 id 或 `ctx:<id>`, 去重, `all` 丢掉, @ 自己丢掉), 只有它们能触发别的机器人。CLI: `hxaioa ctx send <群> <文字> --mention ctx:<id>[,...]` (0.7.1 起)。
+- `reply` 是引用的消息 seq, 必须可见且在同一群; 被引用的是人 (消息带 `by`) 时自动补上他的 @ 用于提醒, 被引用的是机器人时不补 (隐式 @ 不交接, #321)。
+- 消息带 `hop` (机器人接力深度, #330 起按因果记录): 原因是 `cause` (这条回帖回应的触发 seq, 必须是 @ 过本令牌且看得见的消息, 可以在别的群) 或本令牌在本群最近一次送达的触发, 再与被引用消息取深的 + 1; 人发的算 0, 机器人 (外接机器人与 Agent) 老消息没有 `hop` 算 1, 规则统一在 `server/src/bots.ts`。不合格的 `cause` 当没给, 不报错; 不是正整数 400。
+- 送达记录: 触发包送到监听者 (WS 推出, 补发积压, 长轮询返回) 时 upsert 一行 `ctx_cause (gid, room) → (seq, hop)`, 补发的旧触发不回写; DO 卸载后仍在。吊销令牌时删掉它的行, 每天的清理 cron 删掉已不在的令牌的行。
+- `cid` (#332): 超时重发的去重键, 1 到 128 字 (`CTX_CID_MAX`), 别的 400。与人发聊天的 `cid` 走同一个去重 (`server/src/cid.ts`): 同一机器人 (`ctx:<id>`) 同一群 10 分钟内 (`CID_DEDUPE_MS`) 已落库的同 `cid` 不再存, 直接回原来那条的 `{seq, ts}` (200), 不再触发被 @ 的, 也不写送达记录与接力深度。DO 卸载后也认得。不带 `cid` 的照旧每次都落库。
+- CLI 0.7.3 起 `hxaioa ctx send` 每次调用自动生成一个随机 `cid`, 自身对 429 / 5xx / 连不上的重试沿用它; `--cid <键>` 显式指定, `--exec` 脚本重跑同一条回帖时传同一个键就幂等。
+- CLI 0.7.2 起 `hxaioa ctx send` 自动带 `cause`: `--cause seq` 优先, 其次 `--exec` 子进程里的 `AIOA_CTX_SEQ`, 再其次上一次 `listen` 交出的触发 (存在配置档的 `trigger`)。
+- 发到公开或工作区内公开项目的群时, 颁发账号按 #259 自动加入该项目。
+- 自己发的消息不回推给自己的监听, 不会触发自己。
+- 返回 `CtxSendResult` = `{"seq": 4516, "ts": 1764781500000}`。
+
+### `POST /api/v1/ctx/working` (需 `read` 权限, #321)
+
+"处理中" 反馈: 触发包送达监听者 (长轮询返回或 WS 推出) 时, 服务端就在该群把机器人标成处理中, 走在线状态的 "输入中" (`presence` 帧的 `typing`, `id` 为 `ctx:<id>`, 名字同回帖显示名), 群成员都看得到, 群设置 `hideTyping` 时不显示; 只在内存, 不落库。
+
+请求 `CtxWorkingRequest` = `{"room": "g_xxx", "on"?: true}`, 返回 `CtxWorkingResult` = `{"ok": true, "ttl": 120}`。
+
+- `on` 省略或 `true`: 续期, 从现在起 120 秒 (`CTX_WORKING_TTL_S`) 后自动消失; 干活超过 2 分钟时定期调用。
+- `on: false`: 立刻清除, 返回 `ttl: 0`。
+- 机器人在该群回帖 (`send`) 也会清除。
+- 群不可见 403, 没有 `read` 权限 403。
+
+### `GET /api/v1/ctx/file/{id}`
+
+预留, 未实现 (404)。
+
+## 5. 触发规则
+
+1. 消息落库后判断: `mentions` 含 `ctx:<id>` (结构化 @, 不靠正文匹配, 一条消息对一个机器人最多触发一次), 发送者不是这个令牌自己 (只排除自己; 同一颁发账号的机器人之间可以显式 @ 交接, 用户 2026-12-05, #321)。
+2. 发送者要在令牌的 `mention` 允许范围内 (`CtxMention`, 颁发时设, 可改), 不在的 @ 静默不触发:
+   - `{"mode": "self"}` (默认, 老令牌没有该字段也按它): 只有颁发账号本人。
+   - `{"mode": "all"}`: 看得到本群的所有人, 也包括别人的 Agent 与其它外接机器人。
+   - `{"mode": "list", "users": ["u_xxx"]}`: 名单里的账号 (1 到 100 个, 必须存在) 加颁发账号本人。
+   - 发送者按消息的 `by` (账号 id) 认; 外接机器人发的按它的颁发账号认 (所以默认 `self` 的机器人能被同一颁发者的其它机器人 @); 其余没有 `by` 的 (Agent, 插件) 只有 `all` 放行。
+3. 人引用机器人的消息由客户端补上 `ctx:<id>`, 算触发; 机器人引用回帖只补被引用人的 @, 不补机器人 (见 send), 机器人之间只靠显式 `mentions` 交接 (参考 multica)。`@全体` 和 @ 颁发账号本人不算。
+4. 断链: 机器人 (外接机器人与 Agent, `isBotSource`) 发的消息 `hop` 超过 4 (`CTX_HOP_MAX`) 不再触发任何机器人, A 与 B 来回互 @ 最多接力 4 次 (同一颁发者的两个机器人也一样)。定时巡群的云 Agent 只处理人发的消息 (`isHuman`), 也不能在消息里写 @, 所以现在不会被机器人触发, 也触发不了机器人; 它经 `POST /api/v1/messages` 发的消息同样带 `hop` (引用与 `covers` 里最深的 + 1, 都是人发的则为 1, #330), 以后给它 @ 的能力也不会绕过断链。
+5. 消息所在群必须对令牌可见 (同第 2 节), 且过滤器没有 `drop` 它。
+6. 只有命中的监听连接被唤醒, 其余消息不唤醒任何外接连接。
+
+## 6. 令牌管理 (设置页, 账号登录)
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
+| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{kind?, name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt}`; `kind` 是 `local` / `cloud-user`; 没给时按 `product` 推导 (只在一张清单里的产品, 协议 `tokenKindOf`), 认不出或别的值 400, 不兜底成本地 (#586); `name` 去首尾空白后 1 到 `AGENT_NAME_MAX` (32) 字, 空白或超长 400; 范围是群时只与这个群里的 Agent (在读的令牌, 含别人的与覆盖本群的项目 / 工作区 / 域令牌, 与本群定时巡群) 判重名, 409 `AGENT_NAME_TAKEN`; 其它范围与范围内它读得到的每个群里的 Agent 判重名, 同样 409 `AGENT_NAME_TAKEN` (#593), 与我在同一范围没过期的令牌重名也 409; 我在范围外的群用过的名字不算; 判重名与落库之间没有 await, 同名请求并发时只成一个 (#592); 重名按协议 `agentNameKey` (去首尾空白, 不分大小写) 判; 不给时用产品名 (点 其他 用种类名) 并避开这些名字 (加序号); `perms` 超出种类上限 (`permsAllowed`) 400; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 是主人在接入窗口里点的产品 (#413 #571): 本地 Agent 取 `CTX_PRODUCTS`, 决定网页指引用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不传按 `other` (`ctx-grant`); 用户触发的云 Agent 取 `CLOUD_PRODUCTS`, 指引都用 `cloud-user`; 两种都在指引开头与网页标题写产品名 (`other` 不写), 不在该种类清单里的值 400 |
+| `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention}` 改谁能 @, 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
+| `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true}` |
+| `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |
+| `PUT /api/v1/ctx-filters/{id}` | 整体写入一个过滤器 (`CtxFilter`, `id` 与路径一致) → `{"filter"}` |
+| `DELETE /api/v1/ctx-filters/{id}` | 删除; 还被令牌引用时 409 |
+
+- `name` 1 到 32 字, 重名规则见上表 `POST /api/v1/ctx-grants` (重名 409)。
+- `scope` 必须是颁发账号看得到的工作区 / 项目 / 域 / 群, 否则 403。
+- 颁发 `send` 时接入弹层要提示: 发到公开项目的群会让颁发账号自动加入该项目。
+- `prompt` 是一句话接入 `帮我按照 <服务地址>/agent-setup/<hxc_令牌> 严格操作` (`agentSetupLine`)。网页指引每次打开现算, 让 Agent 安装 `hxaioa`, 设好服务端地址与令牌; 本地 Agent 再后台循环 `hxaioa ctx listen`。令牌吊销或过期后指引 404。
+- `mention` 不给时是 `{"mode": "self"}`; 格式不对或名单里有不存在的账号 400。我 → 外接令牌 的列表里改 "谁能 @": 仅自己 / 所有人 / 指定成员。
+- 实例设置键 `connectFeatured` (`SETTING_CONNECT_FEATURED`, #589): 接入弹窗单独展示的产品 `{ local: CtxProduct[], cloud: CloudProduct[] }`, 两边只收该边清单里的 id (不含 `other`, 协议 `parseFeatured`, 重复去掉), 否则 400, `null` 删除恢复协议默认 `FEATURED_PRODUCTS`。走 `PATCH /api/v1/settings` (主人); 成员读不了设置, 由 `GET /chats/{channel}/ctx` 的 `featured` 下发, 两端照它画 tag 与在读头像, 其余产品归 其他。
+- 实例设置键 `ctxTtlDays` (`CTX_SETTING_TTL`): 颁发不带 `ttlDays` 时的有效期天数, 不设是 90 (`CTX_TTL_DEFAULT_DAYS`)。走 `PATCH /api/v1/settings`, 只有系统管理员 (主人) 能改, 必须是 1 到 365 的整数 (协议 `ctxTtlValid`), 否则 400, `null` 删除恢复默认; 只影响之后颁发的令牌。Web 在 我 → 外接令牌 的 "实例设置" 区块改。
+
+## 7. 群里的外接机器人 (在读提示与 @ 选择器)
+
+### `GET /api/v1/chats/{channel}/ctx`
+
+账号登录态, 看得到这个群的人都能调 (主人按主人可见规则, 子号是成员或按 #259 看得到群所在项目); 读不到的群与只有接入 key 的调用 403。
+
+`CtxChatBots` = `{"bots": CtxChatBot[], "polls": CtxPollAgent[], "featured": AgentFeatured}` (`featured` 是生效的单独展示清单, 见上面 `connectFeatured`), `bots` 列出范围覆盖本群, 没过期, 颁发账号仍看得到本群, 且群没关外接 (`ctx: false`) 的令牌:
+
+```json
+{ "bots": [{ "id": "ctx:ctx_ab12", "name": "小明的助手", "issuer": { "id": "u_abc", "name": "小明" }, "canMention": true }] }
+```
+
+- `id` 是 @ 目标, 写进消息的 `mentions`。
+- `canMention`: 调用者 @ 它会不会触发 (令牌有 `listen` 权限且调用者在 `mention` 允许内)。@ 选择器可以只列 `canMention` 的, 在读提示列全部。
+- 不返回令牌前缀, 范围, 过滤器, `mention` 名单等颁发者私有设置。
+- `polls` (#601): 本群定时巡群的云 Agent 只读名单 `CtxPollAgent` = `{"name", "sourceId", "product"?, "plugin"?}` (协议 `pollAgentView`), 成员拿不到群资料的 `agents`, 两端群资料 "群里的 Agent" 照它列成员视角的定时巡群, 在不在听另看 presence。不给 `keyId`, 可读群 `reads`, 任务 `task`, 触发器与活跃时间; 群关外接或关了 "显示云 Agent 正在监听" 也照给。名单里的字段变了 (加, 删, 改名, 换产品) 服务端给群成员推 `chat_sync` 让两端重拉, 只是报到或活跃时间变了不推给成员。
+
+### 显示名
+
+- 机器人在群里的显示名默认是 `{颁发者显示名}的{令牌名}` (连接字 `CTX_NAME_JOIN`), 如 "小明的助手", 防冒充, 一眼看出是谁的 Agent。由服务端给出: 回帖消息的来源名, 本接口的 `name`, 两端直接展示, 不自己拼。
+- 实例设置键 `ctxIssuerPrefix` (`CTX_SETTING_ISSUER_PREFIX`, 布尔, 默认 `true`): 设成 `false` 后只显示令牌名。设置走 `PATCH /api/v1/settings`, 只有系统管理员 (主人) 能改。已发出的消息保留发出时的名字。
+- 同群不重名 (#599): 范围令牌颁发后群被移进项目或域, 颁发人多看到一些群, 或群重新开放外接, 都可能让同群两把令牌显示名一样 (前缀关掉时两个颁发人的同名令牌, 或同一颁发人两把同名范围令牌)。服务端按群消歧: 本群在读的令牌按颁发先后 (`created`, 同时按 id) 排, 与本群定时巡群 Agent 或更早的令牌撞名 (`agentNameKey`) 时加序号 ("Hark 2"), 先颁发的保留原名; 本接口的 `name`, 回帖来源名与 "处理中" 名字都按它, 令牌本身的名字 (`label`) 与定时巡群 Agent 不改。@ 按 `id` 送达, 不看名字。

@@ -23,6 +23,8 @@ import com.hengxin.aioa.kit.KitNode
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitError
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.KitStat
@@ -60,10 +62,10 @@ fun KitDemo() {
                 KitLink("京东 ¥19,999", {})
                 KitActions(listOf(KitButton("编辑") { it() }, KitButton("删除", KitTone.Danger, "确定删除?") { it() }), small = true)
             }
-            KitRow("固态 2TB", "天猫 · 旗舰店", divider = true, value = "¥899", dim = true, tags = listOf(KitTag("已停用")))
+            KitRow("固态 2TB", "天猫 · 旗舰店", value = "¥899", dim = true, tags = listOf(KitTag("已停用")))
         }
         KitTree(listOf(KitNode("gpu", "显卡", listOf(KitFact("组内最低", "¥2,999"), KitFact("共", "2 项")), leaves = listOf(GPU, "显卡 5080"))), open, { id -> open = if (id in open) open - id else open + id }) { s, indent ->
-            KitRow(s, divider = true, indent = indent, value = "¥1")
+            KitRow(s, indent = indent, value = "¥1")
         }
         KitFold("慢慢买账号", "a1 在用 · 今日 12 / 100") { KitFacts(listOf(KitFact("今日", "12 / 100"), KitFact("间隔", "每项 3 小时"))) }
         KitForm(listOf(KitField("phone", "手机号", KitFieldType.Phone), KitField("every", "间隔", KitFieldType.Select, options = listOf("3" to "3 小时", "6" to "6 小时")), KitField("on", "启用", KitFieldType.Switch)), form, { k, v -> form = form + (k to v) }) {
@@ -72,5 +74,7 @@ fun KitDemo() {
         KitTable(listOf("商城", "价格", "店铺"), listOf(listOf("京东", "¥19,999", "自营"), listOf("天猫", "¥20,199", "旗舰店")))
         KitMedia("https://example.com/a.png", {}, alt = "走势图")
         KitQuiet("还没有监控项")
+        KitLoading(rows = 2)
+        KitError("连不上服务端: 超时", title = "读不到监控项", onRetry = {})
     }
 }

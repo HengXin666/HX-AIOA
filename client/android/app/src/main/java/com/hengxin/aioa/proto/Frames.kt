@@ -55,6 +55,8 @@ sealed interface ServerFrame {
         val nav: String? = null,
         // 插件消息上的按钮 (#223): 带插件动作的 actions 原始 JSON, 由 link/NoticeCard 解
         val acts: String? = null,
+        // 外接令牌发的消息上服务端盖的 Agent 种类 (#586), 令牌结束后身份标仍按它
+        val agentKind: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame
@@ -69,11 +71,15 @@ sealed interface ServerFrame {
     data class SpaceUpdate(val id: String, val deleted: Boolean, val raw: String) : ServerFrame
     data class Settings(val raw: String) : ServerFrame
     data class Agents(val agents: List<AgentStatus>) : ServerFrame
-    /** chat 为变化的那一行群资料 (#129), 旧服务端不带, 收到后照旧重拉。 */
-    data class ChatSync(val topic: String, val channel: String?, val chat: JSONObject? = null) : ServerFrame
+    /** chat 为变化的那一行群资料 (#129), 旧服务端不带, 收到后照旧重拉; faces 为换了头像的人 (#468, 发送者 id -> 头像 id, 空串是去掉)。 */
+    data class ChatSync(val topic: String, val channel: String?, val chat: JSONObject? = null, val faces: Map<String, String> = emptyMap()) : ServerFrame
+    /** 项目模型 (#259); full 为整份帧里 full 那个对象 (ProjectsView 原文), 写缓存用。 */
+    data class Projects(val frame: ProjectsFrame, val full: JSONObject? = null) : ServerFrame
     /** 本人其它设备的已读位置 (#129)。 */
     data class ChatRead(val channel: String, val read: Long) : ServerFrame
     data class AgentActive(val channel: String, val keyId: String, val active: Long) : ServerFrame
+    /** 凭据第一次被用上 (#534): ref 是外接令牌 id 或群密钥 keyId, 接入页据此从 "正在等待接入" 变成已接入。 */
+    data class AgentJoined(val channel: String, val ref: String, val name: String) : ServerFrame
     /** 插件数据有变: 按 rev 增量拉。 */
     // owner: 共享给我的所有者那份变了 (#204), 按 ?owner= 拉
     data class PDataSync(val plugin: String, val coll: String, val rev: Long, val owner: String? = null) : ServerFrame
@@ -97,6 +103,10 @@ sealed interface ServerFrame {
     data class TermClose(val sid: String, val reason: String?) : ServerFrame
     /** 插件放行, 启用, 停用, 撤销, 换版本; change 原样交给上层。 */
     data class PluginUpdate(val id: String, val change: String) : ServerFrame
+    /** 探针一键更新的阶段 (#206 #488), 只发给在看这台主机的客户端; 解码与校验在 proto/ProbeUpdates.kt。 */
+    data class ProbeUpdate(val status: ProbeStatus) : ServerFrame
+    /** 某条提示词被改或恢复默认 (#313), 只有主账号的提示词页用。 */
+    data class Prompts(val item: PromptItem) : ServerFrame
 }
 
 data class PresenceEntry(val id: String, val name: String, val until: Long)
@@ -163,9 +173,11 @@ object Frames {
             T_OVERVIEW -> o.getJSONObject(T_OVERVIEW).let { ServerFrame.OverviewFrame(V1Decode.overview(it), it.toString()) }
             "space_update" -> ServerFrame.SpaceUpdate(o.optString("id"), o.optBoolean("deleted"), o.toString())
             "settings" -> ServerFrame.Settings(o.optJSONObject("settings")?.toString() ?: "{}")
-            "chat_sync" -> ServerFrame.ChatSync(o.optString("topic"), o.optString(KEY_CHANNEL).ifEmpty { null }, o.optJSONObject("chat"))
+            "chat_sync" -> ServerFrame.ChatSync(o.optString("topic"), o.optString(KEY_CHANNEL).ifEmpty { null }, o.optJSONObject("chat"), FaceFill.changes(o))
+            "projects" -> ServerFrame.Projects(ProjectsDecode.frame(o), o.optJSONObject("full"))
             "chat_read" -> ServerFrame.ChatRead(o.optString(KEY_CHANNEL), o.optLong("read"))
             "agent_active" -> ServerFrame.AgentActive(o.optString(KEY_CHANNEL), o.optString("keyId"), o.optLong("active"))
+            "agent_joined" -> ServerFrame.AgentJoined(o.optString(KEY_CHANNEL), o.optString("ref"), o.optString("name"))
             "sense_sync" -> ServerFrame.SenseSync
             "pdata_sync" -> ServerFrame.PDataSync(o.optString("plugin"), o.optString("coll"), o.optLong("rev"), o.optString("owner").ifEmpty { null })
             "share_sync" -> ServerFrame.ShareSync
@@ -189,6 +201,8 @@ object Frames {
             "term_detach" -> ServerFrame.TermDetach(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "term_close" -> ServerFrame.TermClose(o.getString(KEY_SID), o.optString("reason").ifEmpty { null })
             "plugin_update" -> ServerFrame.PluginUpdate(o.optString("id"), o.optString("change"))
+            "probe_update_status" -> ProbeStatusDecode.decode(o)?.let { ServerFrame.ProbeUpdate(it) }
+            "prompts" -> o.optJSONObject("item")?.let(PromptsDecode::item)?.let { ServerFrame.Prompts(it) }
             // 终端文件侧栏 (#206): fs_res / fs_data / fs_ack / fs_done / fs_cancel 原样交给 TermFs; dk_* 交给 TermDocker
             else -> when {
                 !o.has(KEY_SID) -> null

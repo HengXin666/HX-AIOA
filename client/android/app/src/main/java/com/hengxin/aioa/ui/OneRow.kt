@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,31 +42,18 @@ fun OneRow(
     title: String,
     meta: String = "",
     tint: Color = Aioa.colors.textSecondary,
-    pad: Int = 0,
     onLongClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     sub: String = "",
     alert: String = "",
     end: (@Composable () -> Unit)? = null,
 ) {
-    val c = Aioa.colors
-    val click = if (onClick != null || onLongClick != null) Modifier.combinedClickable(onLongClick = onLongClick) { (onClick ?: onLongClick)?.invoke() } else Modifier
-    val two = sub.isNotEmpty() || alert.isNotEmpty()
-    Row(
-        Modifier.fillMaxWidth().then(click).padding(horizontal = pad.dp, vertical = 9.dp),
-        verticalAlignment = if (two) Alignment.Top else Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, tint, 16.dp, if (two) Modifier.padding(top = 2.dp) else Modifier)
-        if (!two) Text(title, c.text, 14, Modifier.weight(1f))
-        else Column(Modifier.weight(1f)) {
-            Text(title, c.text, 14)
-            if (alert.isNotEmpty()) Text(alert, c.danger, 12, Modifier.padding(top = 2.dp))
-            if (sub.isNotEmpty()) Text(sub, c.textSecondary, 12, Modifier.padding(top = 2.dp), maxLines = SUB_LINES)
-        }
-        if (meta.isNotEmpty()) Text(meta, c.textSecondary.copy(alpha = META_ALPHA), 11, Modifier.widthIn(max = META_MAX))
-        end?.invoke()
-    }
+    // 便捷写法, 只转给 KitRow (#535): 次行是警示 (红) 加说明, meta 是右侧小字
+    KitRow(
+        title, listOf(alert, sub).filter { it.isNotEmpty() }.joinToString(" · "),
+        status = meta, subColor = if (alert.isNotEmpty()) Aioa.colors.danger else null, subLines = SUB_LINES,
+        lead = { GlassGlyph(icon, tint) }, end = end, onClick = onClick ?: onLongClick, onLong = onLongClick,
+    )
 }
 
 /** 行尾的小文字动作 (作废, 移除): 字是小的, 热区至少 48dp (#139)。 */

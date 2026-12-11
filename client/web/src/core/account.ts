@@ -22,9 +22,6 @@ import {
 } from "@hx-aioa/protocol";
 import { accessToken, api, ApiError, fill, setCurrentUser } from "./auth";
 
-const AVATAR_SIZE = 256;
-const AVATAR_QUALITY = [0.9, 0.8, 0.7, 0.6, 0.5];
-
 // 账号与成员 (对照安卓 me-account / me-members)
 export const loadMe = (): Promise<Me> => api<Me>(PATH_ME);
 
@@ -36,23 +33,9 @@ export async function patchMe(p: MePatch): Promise<void> {
 export const changePassword = (old: string, next: string) => api(PATH_ME_PASSWORD, { method: "POST", body: JSON.stringify({ old, new: next }) });
 export const dropDevice = (id: string) => api(fill(PATH_ME_DEVICE, id), { method: "DELETE" });
 
-// 头像: 居中裁成正方形, 缩到 256, 转 JPEG 压到服务端上限以内 (服务端不收 SVG)
-async function squareJpeg(file: File): Promise<Blob> {
-  const bmp = await createImageBitmap(file);
-  const side = Math.min(bmp.width, bmp.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = AVATAR_SIZE;
-  canvas.getContext("2d")!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
-  bmp.close();
-  for (const q of AVATAR_QUALITY) {
-    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", q));
-    if (blob && blob.size <= MAX_AVATAR_BYTES) return blob;
-  }
-  throw new Error(`头像压不到 ${MAX_AVATAR_BYTES / 1024}KB 以内`);
-}
-
-export async function uploadAvatar(file: File): Promise<string> {
-  const blob = await squareJpeg(file);
+// 头像与自选图标: 收 KitImagePicker 裁好压好的图 (#535), 只管上传换 id; 服务端不收 SVG, 也不收超过上限的图
+export async function putAvatar(blob: Blob): Promise<string> {
+  if (blob.size > MAX_AVATAR_BYTES) throw new Error(`图片超过 ${MAX_AVATAR_BYTES / 1024}KB, 换一张试试`);
   const token = await accessToken();
   const res = await fetch(PATH_AVATARS, { method: "PUT", headers: { "content-type": blob.type, authorization: `Bearer ${token}` }, body: blob });
   const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };

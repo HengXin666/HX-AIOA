@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { cached } from "../../core/blobcache";
 import { LOCALE } from "../../core/constants";
 import { sizeText } from "../MessageParts";
+import { DriveName } from "./DriveDialogs";
 import { TypeIcon } from "./DriveGrid";
 
 export type Sort = "name" | "size" | "time";
@@ -87,7 +88,7 @@ export function DriveTable({
           <span className="flex min-w-0 items-center gap-2.5">
             <TypeIcon n={n} className="size-[18px]" />
             <span className="grid min-w-0">
-              <span className="truncate">{n.name}</span>
+              <DriveName n={n} className="truncate" />
               {n.path && (
                 <span className="truncate font-mono text-xs text-muted-foreground">
                   {n.path}

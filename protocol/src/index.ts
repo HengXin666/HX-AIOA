@@ -6,6 +6,7 @@ export * from "./v1/live";
 export * from "./v1/sense";
 export * from "./v1/feed";
 export * from "./v1/feed-tags";
+export * from "./v1/prompts";
 export * from "./v1/task";
 export * from "./v1/space";
 export * from "./v1/space-layout";
@@ -22,11 +23,14 @@ export * from "./v1/github";
 export * from "./v1/chat";
 export * from "./v1/chat-ext";
 export * from "./v1/room";
+export * from "./v1/projects";
+export * from "./v1/lane";
 export * from "./v1/files";
 export * from "./v1/drive";
 export * from "./v1/plugin";
 export * from "./v1/gh";
 export * from "./v1/plugin-v2";
+export * from "./v1/theme";
 export * from "./v1/plugin-check";
 export * from "./v1/client-caps";
 export * from "./v1/plugin-clients";
@@ -37,6 +41,7 @@ export * from "./v1/plugin-show";
 export * from "./v1/plugin-share";
 export * from "./v1/plugin-todo";
 export * from "./v1/plugin-hxoa";
+export * from "./v1/plugin-hxoa-activity";
 export * from "./v1/plugin-kit";
 export * from "./v1/plugin-metro";
 export * from "./v1/plugin-page-dedupe";
@@ -46,6 +51,7 @@ export * from "./v1/ui-kit";
 export * from "./v1/ui-slots";
 export * from "./v1/plugin-cloud-agent";
 export * from "./v1/plugin-cloud-agent-account";
+export * from "./v1/plugin-cloud-agent-media";
 export * from "./v1/plugin-l2a";
 export * from "./v1/plugin-tenancy";
 export * from "./v1/plugin-market";
@@ -62,13 +68,20 @@ export * from "./v1/term-fs";
 export * from "./v1/term-docker";
 export * from "./v1/presence";
 export * from "./v1/agent-skill";
+export * from "./v1/agent-lifecycle";
 export * from "./v1/agent-access";
+export * from "./v1/agent-kinds";
+export * from "./v1/agent-connect";
 export * from "./v1/trigger";
 export * from "./v1/agent-plan";
 export * from "./v1/compat";
 export * from "./v1/webpush";
 export * from "./v1/nav";
 export * from "./v1/agent-gui";
+export * from "./v1/ctx";
+export * from "./v1/ctx-filter";
+export * from "./v1/ctx-msg";
+export * from "./v1/ctx-render";
 import { parseTermFrame, type TermFrame } from "./v1/term";
 import { FS_FRAME_PREFIX, parseFsFrame, type FsFrame } from "./v1/term-fs";
 import { DK_FRAME_PREFIX, parseDkFrame, type DkFrame } from "./v1/term-docker";
@@ -96,7 +109,8 @@ export const PROBE_DEVICE_PREFIX = "probe";
 export const USER_SOURCE_PREFIX = "user:";
 export const SOURCE_TYPE_USER = "user";
 
-export const METRIC_LIVE_INTERVAL_MS = 2000;
+// 有人在看时探针推点的间隔; 每帧算一次 DO 请求
+export const METRIC_LIVE_INTERVAL_MS = 5000;
 export const MAX_SUBJECTS = 64;
 export const MAX_METRIC_POINTS = 1440;
 // 主机卡片快照间隔: 探针连上时发一次, 之后每 10 分钟一次
@@ -132,7 +146,7 @@ export type HostInfo = {
   pv?: number;
 };
 // 探针版本 (#184): tools/probe.mjs 的 PROBE_VERSION 要与它同步; 卡片上 pv 小于它就提示可更新, 没有 pv 是更早的探针 (不认远程更新, 要重装一次)
-export const PROBE_VERSION = 15;
+export const PROBE_VERSION = 18;
 // 服务端让探针自更新: 探针重新下载自己的文件后退出, 由 systemd 拉起 (没有 systemd 时自己再起一个)
 export type ProbeUpdateFrame = { t: "probe_update" };
 // beats: 心跳条, 从旧到新每格一个字符 (g 正常, y 延迟大, r 失联, n 无数据), 最后一格截至 beatsAt

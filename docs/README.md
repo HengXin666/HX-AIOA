@@ -8,11 +8,15 @@
 |---|---|
 | [v1.md](api/v1.md) | 总契约: 账号, 邀请与多人群, 接入 key, 事件模型, 规则, Agent, 工作台, 设置 |
 | [stream.md](api/stream.md) | `/api/v1/stream` WebSocket 帧 |
+| [projects.md](api/projects.md) | 工作区与项目 (#259): 层级, 身份, 可见性, 权限表, 接口, projects 帧, 迁移 |
 | [chat.md](api/chat.md) | 群资料, 群消息, 群里的 Agent, 引用转发, 收藏, HTML 卡片 |
+| [ctx.md](api/ctx.md) | 外接令牌 (#266): 外部 Agent 查聊天上下文, 监听 @ 触发, 回帖; 令牌与过滤器管理 |
+| [prompts.md](api/prompts.md) | 提示词 (#313): 注册表, 变量与校验, 仅主账号的覆盖接口, prompts 帧, 怎么生效 |
 | [hxoa.md](api/hxoa.md) | hxoa 管理接口: 内置插件 `hengxin666.hxoa`, 按账号独享 (#97, #104, #200) |
 | [connectors.md](api/connectors.md) | 各来源适配器的字段映射, 去重与分组 |
 | [spaces.md](api/spaces.md) | 工作台布局与组件 |
-| [plugin-ui.md](api/plugin-ui.md) | 插件界面: AIOA Kit 组件目录, 写法示例, 插槽与图标 (由 `npm run gen:ui-docs` 生成, #214) |
+| [plugin-ui.md](api/plugin-ui.md) | 插件界面: AIOA Kit 组件目录, 写法示例, 插槽与图标 (由 `pnpm run gen:ui-docs` 生成, #214) |
+| [theme.md](api/theme.md) | 主题令牌与主题插件契约 1.1: 语义令牌, 旧名别名, tone 表, 用户外观 (由 `pnpm run gen:theme` 生成, #230) |
 | [github.md](api/github.md) | GitHub 页面接口 |
 | [cloud-agent.md](api/cloud-agent.md) | 云 Agent 网关插件: 接入与令牌加密, 工作区与分组, 后台提醒 Webhook, 额度归一 |
 | [plugins.md](api/plugins.md) | 插件市场与安装, 白名单, 账号启用与依赖检查, 单选改选, 插件设置, 开发模式, 服务端插件 (L2a, `defineServerPlugin`), 扩展点契约与事件, 握手三档, 插件数据 pdata, 待办插件 |
@@ -37,6 +41,7 @@
 | [terminal.md](features/terminal.md) | 一行安装探针, 经探针中转的终端 |
 | [docker.md](features/docker.md) | Docker 独立页: 按 compose 项目看容器, 详情, 日志, 找到 compose 配置文件 (#206) |
 | [agent-gui.md](features/agent-gui.md) | Agent GUI 本地上手: 要装什么, 探针 --agent, 已装主机开启, 配对, 新会话, 审批 |
+| [prompts.md](features/prompts.md) | 提示词业务地图: 四类 Agent (群, 外接机器人, 云, 工作区) 为什么接, 哪个时刻经哪条路收到哪段提示词, 哪些不需要 (#313) |
 | [../plugins/README.md](../plugins/README.md) | 插件市场格式 |
 
 ## 给 Agent
@@ -47,6 +52,8 @@
 | [client/cli.md](client/cli.md) | `hxaioa` 命令行: 配置一次就能收发消息, 长连监听 |
 | [agent-push.md](agent-push.md) | 仅推送接法: Agent 用自己的定时任务跑主人的任务, 有结果才推到群里 (#168, #201) |
 | [../.agents/skills/hx-aioa-plugin/SKILL.md](../.agents/skills/hx-aioa-plugin/SKILL.md) | 插件开发 skill: 选层 (L0 / L1 / L2a / L3), 清单与扩展点契约, 服务端插件 SDK, 依赖与事件, 额度约束, 按端兼容, 验证与上架, 审查清单; 插件链路改了要同步它 (#176) |
+| [../.agents/skills/hx-aioa-ixd-review/SKILL.md](../.agents/skills/hx-aioa-ixd-review/SKILL.md) | 交互评审 skill: issue 上的 `## 功能阐述` 格式, 对照主流 IM 的 `## 交互评审`, CI `ixd-gate` 的规则 (#502) |
+| [../.agents/skills/hx-aioa-issue/SKILL.md](../.agents/skills/hx-aioa-issue/SKILL.md) | issue 写法 skill: 冷读格式, 正文骨架, CI `issue-lint` 规则 |
 
 ## 部署与运维 `deploy/`
 
@@ -64,7 +71,7 @@
 
 ## 客户端开发 `client/`
 
-按端分目录, 与代码目录 `client/<端>/` 和 issue 标签 (`安卓` / `Web`) 一一对应; `cli.md` 是群 Agent 命令行, 不属于某一端。
+按端分目录, 与代码目录 `client/<端>/` 和 issue 标签 (`安卓` / `Web`) 一一对应; `cli.md` 是 Agent 命令行, 不属于某一端。
 
 | 文档 | 内容 |
 |---|---|
@@ -96,8 +103,14 @@
 | [mockups/gh-todo.html](design/mockups/gh-todo.html) | GitHub 授权插件与待办关联 issue 手机设计稿 (#90 #98) |
 | [private-plugins.md](design/private-plugins.md) | 私有源带服务端代码: 构建时编入部署, 挂载契约与保密边界 (#207) |
 | [ui-kit.md](design/ui-kit.md) | AIOA Kit: 两端同名品牌组件, 特色背景与徽章, 插件界面插槽 (mounts), 手搓检查与盲审修订 (#214) |
+| [aop.md](design/aop.md) | 处处可切面 (AOP): 万物皆插件的 "皆", 统一切点模型 (具名切点, `around(jp, next)` 切面链, 叠加顺序, 隔离降级, 权限, 可观测), 服务端与 UI 切点 (皮), 可叠的有条件短路, 链由哪些账号的切面组成, 列表型切点 (操作), Agent 归属与种类放开, 主人的 Hark 例子与两层皮走查, `ixd-gate` 查切点与 `check-aop` 棘轮, 分期 P0-P5; 盘点 [aop/inventory.md](design/aop/inventory.md) (#578) |
+| [agent-kinds.md](design/agent-kinds.md) | 三种 Agent: 本地 Agent, 云 Agent 用户触发 / 定时巡群; 一句话接入的网页指引, 范围 x 权限, 群内入口, 迁移 (#534) |
 | [agent-skill.md](design/agent-skill.md) | 云 Agent 设计统一草案: 现状图, 重构后图, skill 从 Git 下载, 两种提示词 (#117) |
 | [ui-spec/README.md](design/ui-spec/README.md) | 安卓 UI 与交互规范 (对齐 HX-UI 2), 页面关系图 `sitemap.svg`, 可点原型 `prototype.html` (#121) |
+| [ui-spec/patterns/feedback.md](design/ui-spec/patterns/feedback.md) | 反馈与复制分享: 一个 toast (`kitToast`, 底部 2 秒, 失败带重试), 一个复制按钮 (`KitCopy`), 乐观保存失败回滚, `tools/check-feedback.ts` 守 (#549) |
+| [ui-spec/patterns/glow.md](design/ui-spec/patterns/glow.md) | 流光着色: 光效只经 `KitGlow` (两端同名, 颜色取令牌, 浅色 lighten 深色 darken, 常驻 / 悬停 / 一次性), `tools/check-glow.ts` 守 (#577) |
+| [ui-spec/patterns/README.md](design/ui-spec/patterns/README.md) | 界面模式索引: 三条原则 (一个对象一个入口一种操作, 复用 Kit 不许第二套, 改界面先查索引), 每个模式一个文件用到才读 (#535 #536) |
+| [ui-spec/liuli-audit.md](design/ui-spec/liuli-audit.md) | 琉璃审计: 材质之外拼出的玻璃 / 半透明 / 表面, 档位表与该换的 Kit 件 (#281) |
 | [ui-spec/home-spaces.md](design/ui-spec/home-spaces.md) | 新总览: ChatGPT 式侧栏, 空间切换, 插件的空间与区块怎么挂 (#121) |
 | [ui-spec/hx-ui-sync.md](design/ui-spec/hx-ui-sync.md) | 安卓端如何跟随 HX-UI: 令牌导出, 组件对照, 版本锁定 (#121) |
 | [agent-gui.md](design/agent-gui.md) | Agent GUI 方案: 全部 ACP, 探针多路代理, 直连 (本机 / 局域网 / CF Tunnel) 不占 Worker 与 DO, 审批模式, 实时统计 (#126) |
@@ -108,6 +121,7 @@
 | [ui-spec/motion.md](design/ui-spec/motion.md) | 动效与状态呈现: Apple 式弹簧 token 与 Compose 换算, 元素进出变化表, 聊天与 Agent 状态的触发, 打断, 减弱动态效果 (#230) |
 | [ui-spec/chat.md](design/ui-spec/chat.md) | 聊天页: 结构, Agent / 对方 / 投递三套状态机, 输入框左上角驻留 Agent 队列, 交互动画清单, 落地情况 (#230) |
 | [ui-spec/video-ui-concepts.md](design/ui-spec/video-ui-concepts.md) | 视频笔记: Kole Jain 的 11 个 UI/UX 概念, 每节画面从什么改成什么, 以及落到 AIOA 的做法 (暗色底不用纯黑, 字距, 间距档, 状态, 叠加层) (#230) |
+| [ui-spec/liuli.md](design/ui-spec/liuli.md) | 琉璃 (安卓): qqnt-liuli-theme 1:1 移植的材质, 投影与微光, 暗色配色, 组件数值, 没有照搬的部分, 与 #268 引擎文档的出入 (#275) |
 | [ui-spec/material.md](design/ui-spec/material.md) | 材质 (质感): 7 张参考 (AGFlow, SuperGrok, DeerFlow, 玻璃面板, 紫色玻璃, 虹彩焦点环, liquid glass) 的逐层拆解与实测取色, 合成的石墨灰阶, 表面档位与令牌, 元素对档, 发光与虹彩环规则, Compose 每层画法与成本, 与现有 kit 的差异; 待定强调色与点阵字体 (#230) |
 | [ui-spec/presence.md](design/ui-spec/presence.md) | 元素生命周期动效: 出现 / 更新 / 定位 / 消失 / 驻扎五阶段, 每类元素的预设表, 统一 Kotlin API (控制器, 懒列表, 打断, 减弱), 插件与 Agent 驱动的白名单与协议增补, 消息控件完整性 (#230) |
 | [ui-spec/layouts.md](design/ui-spec/layouts.md) | 安卓页面布局: 现有页面盘点, 共同令牌 (页边距, 间距, 圆角, 行高), 页面骨架模板, 页面到模板的迁移步骤 (#230); 外壳, 导航与根页已由 layouts-v2 取代, 令牌仍有效 |
@@ -118,9 +132,11 @@
 | [web-arch.md](design/web-arch.md) | Web 端架构: 同源 CF 静态资源部署, HX-UI 2 电脑三栏布局, 额度规则, Web Push, 图表重做, 插件按端兼容声明与 CI 校验; 桌面客户端候选 (#155) |
 | [agent-gui-impl.md](design/agent-gui-impl.md) | Agent GUI 实现契约: 探针, 服务端 + 协议, Web 三路的接口, 改契约先改它 (#126) |
 | [agent-gui-t3code-features.md](design/agent-gui-t3code-features.md) | Agent GUI 与 t3code 的功能对等表, 每项的入口与验收 (#126) |
+| [agent-clients.md](design/agent-clients.md) | Agent 客户端接入说明: t3code 每客户端一个驱动 vs 我们只走 ACP 的探针, 各客户端怎么拉起, 能力差异, 如何新增一个; 网页 Agent 设置 → Agent 实例 → 接入说明 打开 (#182) |
 | [probe-cross-platform.md](design/probe-cross-platform.md) | 探针跨平台: 对照 t3code 的平台层 (#126) |
 | [plugin-market-v2.md](design/plugin-market-v2.md) | 插件市场 v2: 信任, 展示, 标签, 共享与邀请 (#202 到 #205) |
 | [plugin-arch.md](design/plugin-arch.md) | 插件体系定稿 v1 (D 方案): 结论, 清单 v2, 运行时, 数据, 权限, 请求预算, 实施顺序 (#99) |
+| [plugin-storage.md](design/plugin-storage.md) | 插件数据在 CF 上的存储模型: 全在 Hub DO 的 SQLite, pdata 共用表与自建表, 隔离, 每种写法的读写行, 对照免费额度, 该用哪一种 (#199) |
 | [weekly-report/prototype.html](design/weekly-report/prototype.html) | 周报原型: 单文件无外链, 平台使用 (前台时长, 打开次数, 活跃时段), 消息, 人际, 配置计数, 本机记录 (传输, 终端, 请求, 电量, 通知), GitHub 一角; 模拟数据 (#140) |
 
 ## 新增文档

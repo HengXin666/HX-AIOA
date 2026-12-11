@@ -1,4 +1,5 @@
 import { APP_SCHEME, PATH_JOIN_PAGE, QUERY_CODE, QUERY_SERVER } from "@hx-aioa/protocol";
+import { agentSetupPage } from "./agent-setup-page";
 import { baseOf } from "./api-rooms";
 import { GET } from "./constants";
 import type { Core } from "./core";
@@ -34,3 +35,6 @@ export async function joinPage(core: Core, req: Request, url: URL): Promise<Resp
   const page = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>加入群</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px}code{word-break:break-all}.btn{display:inline-block;padding:10px 20px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none}@media (prefers-color-scheme:dark){body{background:#111;color:#ddd}a{color:#8ab4f8}}</style></head><body>${body}</body></html>`;
   return new Response(page, { headers: { "Content-Type": HTML, "Cache-Control": "no-store" } });
 }
+
+/** 不要登录的公开页: 邀请说明页与 Agent 网页指引 (#534)。 */
+export const publicPage = async (core: Core, req: Request, url: URL): Promise<Response | null> => (await joinPage(core, req, url)) ?? (await agentSetupPage(core, req, url));

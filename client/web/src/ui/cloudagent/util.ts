@@ -1,10 +1,10 @@
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 
 const FORBIDDEN = /hark_forbidden|Hark API error 403|Hark 拒绝了请求/i;
 // Hark 的 403 多半是出口 IP 被拦, 提示里直接说怎么办
 export const err = (e: unknown) => {
   const m = e instanceof Error ? e.message : String(e);
-  toast.error(FORBIDDEN.test(m) ? 'Hark 拒绝了请求 (403), 多半是出口 IP 被拦了, 到右栏点 "随机换一个可用 IP" 再试' : m);
+  kitToast.error(FORBIDDEN.test(m) ? 'Hark 拒绝了请求 (403), 多半是出口 IP 被拦了, 到右栏点 "随机换一个可用 IP" 再试' : m);
 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -37,4 +37,11 @@ export function statusTone(s?: string): Tone {
   if (/wait|pend|queue|等待/.test(v)) return "warning";
   if (/idle|online|ready|空闲|在线|done/.test(v)) return "success";
   return "muted";
+}
+
+/** 去掉一项, 返回新集合 (状态不原地改)。 */
+export function without(s: Set<string>, id: string): Set<string> {
+  const next = new Set(s);
+  next.delete(id);
+  return next;
 }

@@ -2,6 +2,7 @@ import type { SenseSpec, HookAdapter, PluginChange, PluginView, ShareAccess, Sha
 import type { Core, Route } from "../../core";
 import type { Env } from "../../env";
 import type { Timers } from "../../timers";
+import type { PDataAt } from "../pdata";
 import type { PluginNotice } from "./notify";
 
 /**
@@ -72,7 +73,7 @@ export type PushJob = { title: string; body: string; count: number; urgent: bool
 
 /** 插件自己的 pdata 集合在通用接口 (/pdata) 上的附加规则; 不给就是只按集合声明校验。 */
 export type PDataHooks = {
-  /** 行所在的群: 给了就按群限制 (群 Agent 的 key 只碰白名单里的群, 子号只碰自己看得到的群)。 */
+  /** 行所在的群: 给了就按群限制 (云 Agent 的 key 只碰白名单里的群, 子号只碰自己看得到的群)。 */
   channelOf?: (body: unknown) => string | undefined;
   /** 集合声明之外的取值校验。 */
   check?: (id: string, body: unknown) => string | null;
@@ -87,6 +88,8 @@ export type PDataHooks = {
   shareOf?: (body: unknown) => { type: string; rid: string } | null;
   /** 成员写所有者那份时的附加规则 (如待办: 不能改到所有者别的群); 返回错误文字, 没问题返回 null。 */
   shareWrite?: (core: Core, owner: string, prev: unknown, next: unknown) => string | null;
+  /** 行的到点时刻 (如待办提醒): 内核写入时记进 pdata_at, 插件用 core.pdata.due 按时刻取, 不扫整表。 */
+  at?: PDataAt;
 };
 
 /** 插件界面 (#209): 渲染与动作都只碰 uid 这个账号自己的数据; act 不回 view 时宿主重取 render。出错抛 ApiFail, 客户端原样提示。 */

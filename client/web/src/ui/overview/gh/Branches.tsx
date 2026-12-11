@@ -1,12 +1,11 @@
 import { GBranch } from "../glyphs";
 import type { GithubBranchesResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { GitPullRequest } from "lucide-react";
 import { href } from "../../../app/router";
 import { EXTERNAL } from "../../../core/constants";
 import { shortTime } from "../../ChatList";
-import { KitBlock, KitQuiet, TONE } from "../../kit";
+import { KitBlock, KitQuiet, TONE, KitLoading } from "../../kit";
 import { DAY_MS, nameOf } from "./parts";
 
 const FRESH = 3;
@@ -56,7 +55,7 @@ export function Branches({
       className={className}
     >
       {error && <p className="text-xs text-muted-foreground">{error}</p>}
-      {!data && !error && <Skeleton className="h-32 w-full" />}
+      {!data && !error && <KitLoading height={128} />}
       {data && !all.length && (
         <KitQuiet icon={<GitPullRequest />}>分支都合进去了</KitQuiet>
       )}

@@ -11,19 +11,19 @@ import {
 } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../kit/feedback";
 import { api } from "../../core/auth";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { errText, Group } from "./parts";
+import { KitLoading, KitConfirm, KitChips } from "../kit";
 
 const KIND = { push: "推送", interactive: "交互 Agent", probe: "探针", other: "其他" } as const;
-const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast.success("已复制"));
+const copy = (t: string) => void kitCopy(t);
 const withKey = (url: string, key: string) => `${url}${url.includes("?") ? "&" : "?"}key=${encodeURIComponent(key)}`;
 
 // 数据源与接入总览 (对照安卓 me-src / me-src-add / me-src-done / me-integ, 主人可见)
@@ -33,7 +33,7 @@ export default function Sources() {
   const [adding, setAdding] = useState(false);
   const [done, setDone] = useState<SourceCreated | null>(null);
   const reload = () => {
-    void api<{ sources: SourceInfo[] }>(PATH_SOURCES).then((r) => setSources(r.sources), (e) => toast.error(errText(e)));
+    void api<{ sources: SourceInfo[] }>(PATH_SOURCES).then((r) => setSources(r.sources), (e) => kitToast.error(errText(e)));
     void api<{ integrations: Integration[] }>(PATH_INTEGRATIONS).then((r) => setInteg(r.integrations), () => undefined);
   };
   useEffect(reload, []);
@@ -57,7 +57,7 @@ export default function Sources() {
         添加数据源
       </Button>
       <Group title={`数据源${sources ? ` (${sources.length})` : ""}`}>
-        {!sources && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
+        {!sources && <KitLoading />}
         {sources?.length === 0 && <p className="text-sm text-muted-foreground">还没有数据源</p>}
         {sources?.map((s) => (
           <div key={s.id} className="flex items-center gap-2 text-sm">
@@ -69,12 +69,12 @@ export default function Sources() {
                 {s.subject ? ` · ${s.subject}` : ""} · {new Date(s.created).toLocaleDateString(LOCALE)}
               </p>
             </div>
-            <ConfirmDialog
+            <KitConfirm
               trigger={<Button size="icon-xs" variant="ghost" aria-label="删除"><Trash2 /></Button>}
               title={`删除 ${s.name}?`}
               description="删除后这个来源推来的消息会被拒收, 已有消息保留。"
-              confirmLabel="删除"
-              tone="destructive"
+              action="删除"
+              danger
               onConfirm={() => api(`${PATH_SOURCES}/${encodeURIComponent(s.id)}`, { method: "DELETE" }).then(reload)}
             />
           </div>
@@ -91,12 +91,12 @@ export default function Sources() {
               </p>
             </div>
             <Badge variant="secondary">{KIND[i.kind]}</Badge>
-            <ConfirmDialog
+            <KitConfirm
               trigger={<Button size="icon-xs" variant="ghost" aria-label="作废 key"><Trash2 /></Button>}
               title={`作废 ${i.name} 的 key?`}
               description="用这把 key 的推送和 Agent 会立刻失去访问权。"
-              confirmLabel="作废"
-              tone="destructive"
+              action="作废"
+              danger
               onConfirm={() => api(`${PATH_KEYS}/${encodeURIComponent(i.keyId)}`, { method: "DELETE" }).then(reload)}
             />
           </div>
@@ -115,7 +115,7 @@ function Add({ onCancel, onCreated }: { onCancel: () => void; onCreated: (s: Sou
   const [channel, setChannel] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void api<{ types: SourceTypeInfo[] }>(PATH_SOURCE_TYPES).then((r) => setTypes(r.types.filter((t) => t.adapter)), (e) => toast.error(errText(e)));
+    void api<{ types: SourceTypeInfo[] }>(PATH_SOURCE_TYPES).then((r) => setTypes(r.types.filter((t) => t.adapter)), (e) => kitToast.error(errText(e)));
   }, []);
   const pick = (t: SourceTypeInfo) => {
     setType(t);
@@ -133,20 +133,23 @@ function Add({ onCancel, onCreated }: { onCancel: () => void; onCreated: (s: Sou
       if (type.rules) body.rules = type.rules;
       onCreated(await api<SourceCreated>(PATH_SOURCES, { method: "POST", body: JSON.stringify(body) }));
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }
   };
   return (
     <Group title="添加数据源">
-      <div className="flex flex-wrap gap-2">
-        {types.map((t) => (
-          <Button key={t.type} size="sm" variant={type?.type === t.type ? "secondary" : "outline"} onClick={() => pick(t)}>
-            {t.name}
-          </Button>
-        ))}
-      </div>
+      <KitChips
+        label="数据源类型"
+        options={types.map((t) => ({ value: t.type, label: t.name }))}
+        value={type?.type ?? null}
+        onChange={(v) => {
+          const t = types.find((x) => x.type === v);
+          if (t) pick(t);
+          else setType(null);
+        }}
+      />
       {type && (
         <>
           <Field label="名字">

@@ -1,12 +1,12 @@
 import { tenancyLabel, type GalleryShot } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@hx/ui/ui/dialog";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useAsset, type Detail, type PluginItem } from "../../../core/plugins";
 import { Group, Row } from "../parts";
 import { FitBadge, PluginIcon, platformLabel } from "./parts";
+import { KitOverlay } from "../../kit";
 
 // 详情页的展示部分 (#203, 对照安卓 PluginShowcase.kt): 头部, 分类与标签, 截图, 分面与适用范围
 
@@ -57,25 +57,21 @@ export function Gallery({ shots }: { shots: GalleryShot[] }) {
           </button>
         ))}
       </div>
-      <Dialog open={cur !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="flex max-h-[95vh] flex-col items-center gap-3 sm:max-w-5xl">
-          <DialogTitle className="self-start text-sm">{cur?.caption || `截图 ${(open ?? 0) + 1} / ${shots.length}`}</DialogTitle>
-          <DialogDescription className="sr-only">插件截图</DialogDescription>
-          {cur && <Shot url={cur.url} className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain" />}
-          {shots.length > 1 && (
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => step(-1)}>
-                <ChevronLeft />
-                上一张
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => step(1)}>
-                下一张
-                <ChevronRight />
-              </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <KitOverlay open={cur !== null} onClose={() => setOpen(null)} size="lg" title={cur?.caption || `截图 ${(open ?? 0) + 1} / ${shots.length}`} bodyClass="items-center">
+        {cur && <Shot url={cur.url} className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain" />}
+        {shots.length > 1 && (
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => step(-1)}>
+              <ChevronLeft />
+              上一张
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => step(1)}>
+              下一张
+              <ChevronRight />
+            </Button>
+          </div>
+        )}
+      </KitOverlay>
     </>
   );
 }

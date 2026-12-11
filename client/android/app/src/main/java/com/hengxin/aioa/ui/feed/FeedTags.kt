@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.feed
 
+import com.hengxin.aioa.kit.chartPalette
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -37,18 +39,21 @@ fun parseFeedTags(arr: JSONArray?): List<FeedTag> = (0 until (arr?.length() ?: 0
 /** 没声明过的标签 (旧消息) 显示原 id, 中性色。 */
 fun List<FeedTag>.labelOf(id: String): String = firstOrNull { it.id == id }?.label ?: id
 
+private const val PURPLE_MIX = 0.5f
+
 @Composable
 fun tagColor(name: String?): Color {
     val c = Aioa.colors
-    val dark = Aioa.tokens.dark
+    val pal = chartPalette()
     return when (name) {
         "orange" -> c.warning
         "blue" -> c.accent
         "green" -> c.success
         "red" -> c.danger
-        "purple" -> if (dark) Color(0xFFBF8CFF) else Color(0xFF8E44D9)
-        "teal" -> if (dark) Color(0xFF4FD1C5) else Color(0xFF0F9488)
-        "pink" -> if (dark) Color(0xFFFF7EB6) else Color(0xFFD6336C)
+        // 紫取品红与蓝的中间 (调色板里没有紫), 青 / 粉取调色板的青与品红
+        "purple" -> lerp(pal.accent, pal.primary, PURPLE_MIX)
+        "teal" -> pal.teal
+        "pink" -> pal.accent
         else -> c.textSecondary
     }
 }

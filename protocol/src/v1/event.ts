@@ -24,7 +24,8 @@ import {
 } from "./constants";
 import type { TaskSnapshot } from "./task";
 
-export type SourceRef = { id: string; name: string; icon?: string; type?: string };
+// kind: 外接令牌发的消息由服务端盖上 Agent 种类 (#586), 读法见 agent-kinds 的 sourceAgentKind
+export type SourceRef = { id: string; name: string; icon?: string; type?: string; kind?: string };
 
 export type Threshold = { warn?: number; crit?: number };
 export type MetricData = {
@@ -110,6 +111,8 @@ type Common = {
   by?: string;
   // 被 @ 的: 账号 id, "agent:<keyId>", "all" (#131)
   mentions?: string[];
+  // 机器人连续接力的深度 (#321): 外接机器人发的消息才有, 人发的算 0, 超过上限不再触发机器人
+  hop?: number;
 };
 export type MetricEnvelope = Common & { kind: "metric"; data: MetricData };
 export type EventEnvelope = Common & { kind: "event"; data: EventData };
@@ -134,6 +137,7 @@ export type EventInput = {
   reply?: MsgRef;
   fwd?: FwdInfo;
   mentions?: string[];
+  hop?: number;
   data: MetricData | EventData | ReportData;
 };
 

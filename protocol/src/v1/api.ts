@@ -26,11 +26,13 @@ export type JoinResult = TokenPair | { pending: true; user: UserPublic };
 
 export type Me = { user: UserPublic; groups: GroupInfo[]; devices: DeviceSession[] };
 
-export type InviteRequest = { role?: Exclude<Role, "owner">; groups?: string[]; ttlHours?: number; needsApproval?: boolean };
+export type InviteRequest = { role?: Exclude<Role, "owner">; groups?: string[]; ttlHours?: number; needsApproval?: boolean; workspaces?: string[] };
 export type InviteInfo = {
   id: string;
   role: Role;
   groups: string[];
+  // 注册后加入的工作区 (#259), 新手村总在不列
+  workspaces?: string[];
   expires: number;
   needsApproval: boolean;
   created: number;

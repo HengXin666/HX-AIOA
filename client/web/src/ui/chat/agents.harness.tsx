@@ -1,0 +1,97 @@
+import { PATH_AVATAR, PATH_CHATS, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
+import { useEffect, useState } from "react";
+import { chats } from "../../core/chats";
+import { link } from "../../core/link";
+import { presence } from "../../core/presence";
+import { PATH_PROJECTS } from "../../core/projects-const";
+import { projects } from "../../core/projects";
+import { MOCK_CHATS, MOCK_NOW, MOCK_PROJECTS, MOCK_USERS } from "../../core/projects-mock";
+import { Conversation } from "../Conversation";
+import { InspectorPane } from "../Inspector";
+import InfoPage from "./info/InfoPage";
+import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
+
+// ?mock=agents (#586 #590 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌
+// open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听
+const q = new URLSearchParams(location.search);
+const CH = "1101";
+const OPEN = q.get("open");
+const MEMBER = q.get("as") === "member";
+const IDLE = q.has("idle");
+const OWNER = MOCK_USERS[0]!;
+const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
+const MIN = 60_000;
+const AVATAR_BASE = PATH_AVATAR.replace("{id}", "");
+const CHAT_SEG = "/chats/";
+const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
+
+const BOTS: CtxChatBot[] = [
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true },
+  { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true },
+  { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true },
+  { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false },
+];
+// 定时巡群的云 Agent (群密钥) 一个, 群资料里与外接令牌的合在一段 (#591)
+const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN };
+const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel !== CH ? c : MEMBER ? { ...c, role: "member" } : { ...c, role: "owner", agents: [POLL] }));
+const MEMBERS: RoomMember[] = MOCK_USERS.slice(0, 6).map((u, i) => ({ id: u.id, name: u.name, display: u.display, role: i === 0 ? "owner" : "member", joined: MOCK_NOW, avatar: u.avatar }));
+let seq = 200;
+const ev = (source: { type: string; id: string; name: string; kind?: string }, title: string, at: number) => ({ id: `e${++seq}`, seq, ts: MOCK_NOW - at * MIN, kind: "event", channel: CH, priority: "happening", source, ...(source.type === "user" ? { by: source.id.slice(5) } : {}), data: { title, severity: "info" } });
+const MESSAGES = [
+  ev({ type: "user", id: "user:u_xh", name: "小红" }, "@恒心的 Hark 帮我把周报整理一下", 30),
+  ev(ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user"), "周报草稿放群文件了, 改动按模块分了三段", 28),
+  ev(ctxSrc("ctx:ctx_hk2", "小红的 Hark 2", "cloud-user"), "我补了数据部分的图表", 20),
+  ev(ctxSrc("ctx:ctx_xm01", "小明的 Claude Code", "local"), "#230 的缓存键已改成按 lockfile 算", 12),
+  ev(ctxSrc("ctx:ctx_xy01", "小雨的 Gemini", "local"), "测试用例跑完了, 两条按时钟的跳过", 10),
+  ev(ctxSrc("ctx:ctx_old", "老周的助手"), "上周的构建日志我归档了 (这把令牌已结束)", 8),
+];
+
+mockApi(ME, (path) => {
+  if (path === PATH_CHATS) return { chats: CHATS };
+  if (path === PATH_PROJECTS) return MOCK_PROJECTS;
+  if (path === PATH_SETTINGS) return { settings: {} };
+  if (path === PATH_FAVORITES) return { favorites: [] };
+  if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
+  const at = path.indexOf(CHAT_SEG);
+  if (at < 0) return undefined;
+  const tail = path.slice(at + CHAT_SEG.length).split("/").slice(1).join("/");
+  if (tail === "members") return { members: MEMBERS };
+  if (tail === "presence") return { online: [MOCK_USERS[1]!.id], seen: {} };
+  if (tail === "ctx") return { bots: BOTS, polls: [{ name: POLL.name, sourceId: POLL.sourceId }] };
+  if (tail === "messages") return { messages: MESSAGES, head: seq };
+  return undefined;
+});
+
+function Page() {
+  const page = OPEN === "agents" || OPEN === "settings" ? OPEN : null;
+  const info = page || OPEN === "info";
+  return (
+    <div className="flex h-screen">
+      <div className="min-w-0 flex-1">
+        <Conversation channel={CH} narrow={false} pane onPane={() => undefined} />
+      </div>
+      {info ? (
+        <div className="w-[420px] overflow-auto border-l">
+          <InfoPage channel={CH} page={page} />
+        </div>
+      ) : (
+        <InspectorPane channel={CH} onClose={() => undefined} />
+      )}
+    </div>
+  );
+}
+
+export default function AgentsHarness() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    void mockSignIn().then(async () => {
+      chats.attach();
+      projects.attach();
+      presence.attach();
+      await chats.loadChats();
+      if (!IDLE) link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: [] });
+      setReady(true);
+    });
+  }, []);
+  return <div className="h-screen w-full bg-background">{ready && <Page />}</div>;
+}

@@ -231,7 +231,7 @@ test("存到网盘: 附件在 Drive 上时用令牌根视角复制到 /drive/聊
   const calls: Call[] = [];
   const env = envOf(calls, { origin: "https://save.example" });
   const owner = { owner: true, user: { id: "u_owner", role: "owner" } };
-  const files = { row: () => ({ id: "f_1", done: true, store: "cfd", ext: "n_att", name: "a.txt" }) };
+  const files = { row: () => ({ id: "f_1", grp: "team", done: true, store: "cfd", ext: "n_att", name: "a.txt" }) };
   const save = DRIVE_ROUTES.find((r) => r.re.test("/api/v1/drive/save"))!;
   const c = { req: new Request(new URL("/api/v1/drive/save", BASE), { method: "POST", body: JSON.stringify({ file: "f_1" }) }), url: new URL("/api/v1/drive/save", BASE), params: [], who: owner, core: { env, files } } as never;
   const r = await save.handler(c);

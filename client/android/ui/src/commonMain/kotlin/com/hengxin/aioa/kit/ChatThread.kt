@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,21 +66,22 @@ import kotlinx.coroutines.launch
 
 private const val TYPING_SHOW_MS = 300L
 private const val TYPING_HOLD_MS = 1000L
-private const val TIME_GAP_MIN = 5
-// 6 x 52dp + 边距, 在 360dp 宽的手机上仍放得下一行
+// 6 x 52dp + 边距, 在 360dp 宽的手机上仍放得下一行; 多于 6 项折成两行
 private val MENU_ITEM_W = 52.dp
+private const val MENU_ROW = 6
 
 /** 长按菜单的一项。 */
 data class ChatAction(val icon: String, val label: String, val danger: Boolean = false, val run: () -> Unit)
 
 /**
  * 线程。msgs 按时间正序给, 内部倒过来放进 reverseLayout 的列表 (index 0 = 最新, 贴底)。
- * fresh: 刚发出 / 刚收到的 id, 只有它们播入场; agents: 正在回复的 Agent 消息 id -> 状态机;
- * actions: 长按某条时菜单里有哪些项; content: 某条要自定义正文时给画法, 否则 null。
+ * 入场 (index.js llAnimateEnter): 打开会话时最新的 14 条从下往上级联浮入; 之后只有 fresh (刚发出 / 刚收到) 且停在底部时播, 翻历史出现的行不播。
+ * agents: 正在回复的 Agent 消息 id -> 状态机; actions: 长按某条时菜单里有哪些项; content: 某条要自定义正文时给画法, 否则 null。
+ * me: 自己的名字 (认 @我); names = false (单聊) 时气泡里不写名字。
  */
 @Composable
 fun ChatThread(
-    msgs: List<ChatMsg>,
+    source: List<ChatMsg>,
     state: LazyListState,
     modifier: Modifier = Modifier,
     fresh: Set<String> = emptySet(),
@@ -94,8 +96,17 @@ fun ChatThread(
     onAvatar: (Who) -> Unit = {},
     onRetry: (ChatMsg) -> Unit = {},
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
+    picked: Set<String>? = null,
+    onPick: (ChatMsg) -> Unit = {},
+    onAvatarLong: ((Who) -> Unit)? = null,
+    avatar: (Who) -> @Composable (Dp) -> Unit,
+    me: String? = null,
+    names: Boolean = true,
+    unreadLine: String? = null,
 ) {
-    // 不按 msgs 记忆: 调用方常传同一个可变列表, 记忆键不变会拿到旧表
+    // 调用方常传同一个可变列表 (SnapshotStateList): 先拍一份快照, 分组 / 时间分隔 / 列表项都按它, 不然列表在组合与测量之间变了 (发出, 收到) 下标就对不上而崩溃;
+    // 同一 id 只留最后一条, LazyColumn 的 key 重复也会崩
+    val msgs = source.toList().asReversed().distinctBy { it.id }.asReversed()
     val byId = msgs.associateBy { it.id }
     val lastMine = msgs.lastOrNull()?.takeIf { it.who.isMe }
     val shownTyping = rememberTyping(typing, msgs.lastOrNull())
@@ -108,31 +119,50 @@ fun ChatThread(
     // 每条气泡最近一次的位置; 菜单打开时据此算锚点 (长按与程序打开走同一条路)
     val bubbles = remember { mutableMapOf<String, LayoutCoordinates>() }
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) onMenu(null) }
+    val dividers = chatDividers(msgs)
+    val groups = chatGroups(msgs, dividers)
+    // 打开会话 (列表从空到有) 时屏上最新的几条; 播过的不再播 (滚出去再回来的行)
+    val opened = remember(msgs.isEmpty()) { msgs.takeLast(LiuliMsgMotion.MAX).asReversed().map { it.id } }
+    val played = remember { HashSet<String>() }
+    val atTail = state.firstVisibleItemIndex <= 1
+    val freshOrder = msgs.asReversed().filter { it.id in fresh && it.id !in played }.map { it.id }
+    // 不在底部时到的新消息算播过: 之后滚回底部不补播 (源码只在到达时播)
+    SideEffect { if (!atTail) played += freshOrder }
     Box(modifier.fillMaxSize().onGloballyPositioned { host = it }) {
         LazyColumn(Modifier.fillMaxSize(), state = state, reverseLayout = true, contentPadding = contentPadding) {
             if (shownTyping != null) item(key = "typing") {
-                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping) }
+                Box(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) { TypingBubble(shownTyping, names) }
             }
-            items(msgs.asReversed(), key = { it.id }) { m ->
-                val i = msgs.indexOf(m)
-                val gap = i == 0 || minutes(m.time) - minutes(msgs[i - 1].time) >= TIME_GAP_MIN
+            val rows = msgs.indices.reversed().toList()
+            items(rows, key = { msgs[it].id }) { i ->
+                val m = msgs[i]
+                val divider = dividers.getOrNull(i)
+                val enter = (opened.indexOf(m.id).takeIf { it >= 0 } ?: freshOrder.indexOf(m.id).takeIf { it >= 0 && atTail })?.takeIf { m.id !in played }
+                SideEffect { played += m.id }
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
-                    if (gap) TimeDivider(m.time)
-                    val first = gap || i == 0 || msgs[i - 1].who.id != m.who.id
-                    ChatMessage(
-                        m, m.id in fresh, first = first,
-                        quote = m.replyTo?.let(byId::get),
-                        status = agents[m.id],
-                        flash = flash?.takeIf { it.first == m.id }?.second ?: 0,
-                        held = menuFor == m.id,
-                        onLongPress = { onMenu(m.id) },
-                        onPlaced = { bubbles[m.id] = it },
-                        onQuote = { m.replyTo?.let(byId::get)?.let(onQuote) },
-                        onAvatar = { onAvatar(m.who) },
-                        onRetry = { onRetry(m) },
-                        content = content(m),
-                    )
-                    if (m == lastMine) SendStatusLine(m.state)
+                    if (m.id == unreadLine) UnreadLine()
+                    if (!divider.isNullOrEmpty()) TimeDivider(divider)
+                    // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
+                    val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
+                    if (m.notice) NoticeLine(m.text)
+                    else PickRow(picked?.let { m.id in it }, { onPick(m) }) {
+                        ChatMessage(
+                            m, groups.getOrElse(i) { ChatGroup.Single }, enter, names, me,
+                            quote = quote,
+                            status = agents[m.id],
+                            flash = flash?.takeIf { it.first == m.id }?.second ?: 0,
+                            held = menuFor == m.id,
+                            onLongPress = { onMenu(m.id) },
+                            onPlaced = { bubbles[m.id] = it },
+                            onQuote = { quote?.let(onQuote) },
+                            onAvatar = { onAvatar(m.who) },
+                            onRetry = { onRetry(m) },
+                            content = content(m),
+                            onAvatarLong = onAvatarLong?.let { l -> { l(m.who) } },
+                            face = avatar(m.who),
+                        )
+                    }
+                    if (m == lastMine && picked == null) SendStatusLine(m.state)
                 }
             }
         }
@@ -143,7 +173,30 @@ fun ChatThread(
     }
 }
 
-private fun minutes(t: String): Int = t.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+/**
+ * 多选中的一行: 左边勾选框, 整行点按切换勾选 (盖一层接住点按, 气泡的长按菜单与引用跳转都不触发)。
+ * picked = null 不在多选, 原样画。
+ */
+@Composable
+private fun PickRow(picked: Boolean?, onPick: () -> Unit, body: @Composable () -> Unit) {
+    if (picked == null) return body()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(end = 10.dp)) { CheckBox(picked) }
+        Box(Modifier.weight(1f)) {
+            body()
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onPick() } })
+        }
+    }
+}
+
+private const val NOTICE_SP = 12
+private const val HEADER_SP = 16
+
+/** 系统提示行 (撤回...): 与时间分隔同一种胶囊 (liuli.css .gray-tip-message__inner.babble), 居中。 */
+@Composable
+private fun NoticeLine(text: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Babble(text, NOTICE_SP) }
+}
 
 /** 正在输入的去抖: 持续 300ms 才显示, 显示后至少留 1000ms; 那人的消息一到立刻换掉。 */
 @Composable
@@ -194,8 +247,8 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
     val x = (anchor.center.x - size.width / 2f).coerceIn(margin, (host.width - size.width - margin).coerceAtLeast(margin))
     val y = if (above) anchor.top - size.height - gap else anchor.bottom + gap
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
-        val shape = RoundedCornerShape(18.dp)
-        Row(
+        val shape = RoundedCornerShape(Liuli.radius)
+        Column(
             Modifier.offset { IntOffset(x.toInt(), y.toInt()) }.onSizeChanged { size = it }
                 .graphicsLayer {
                     alpha = if (size == IntSize.Zero) 0f else grow.value.coerceIn(0f, 1f)
@@ -204,88 +257,105 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
                     translationY = (1f - grow.value) * (if (above) 8.dp.toPx() else -8.dp.toPx())
                     transformOrigin = TransformOrigin(.5f, if (above) 1f else 0f)
                 }
-                .overlaySkin(shape, 24.dp).padding(horizontal = 6.dp, vertical = 6.dp),
+                .liuliShadow(shape, float = true).liuli(shape).padding(horizontal = 6.dp, vertical = 6.dp),
         ) {
-            actions.forEach { a ->
-                val tone = if (a.danger) c.danger else c.text
-                Column(
-                    Modifier.width(MENU_ITEM_W).clip(RoundedCornerShape(12.dp)).pressable { a.run(); onDismiss() }.padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(a.icon, tone, 19.dp)
-                    Text(a.label, if (a.danger) c.danger else c.textSecondary, 10)
+            actions.chunked(MENU_ROW).forEach { row ->
+                Row {
+                    row.forEach { a ->
+                        val tone = if (a.danger) c.danger else c.text
+                        Column(
+                            Modifier.width(MENU_ITEM_W).clip(RoundedCornerShape(12.dp)).pressable { a.run(); onDismiss() }.padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(a.icon, tone, 19.dp)
+                            Text(a.label, if (a.danger) c.danger else c.textSecondary, 10)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** 回到底部: 离底超过几屏时出现的圆钮; 有新消息时变成 "N 条新消息" 胶囊。 */
+const val CHAT_NEW_BELOW = "以下为新消息"
+const val CHAT_TO_LATEST = "回到最新"
+
+/** 右下浮条的字 (同 Web chat-view/unread.ts belowLabel): 有新消息报条数, 否则只是回到最新。 */
+fun jumpLabel(fresh: Int): String = if (fresh > 0) "$fresh 条新消息" else CHAT_TO_LATEST
+
+/** id 那条及之后别人发的条数 (不算自己与系统提示): 跳到未读分隔线后它们都算新消息。 */
+fun freshFrom(msgs: List<ChatMsg>, id: String): Int = msgs.dropWhile { it.id != id }.count { !it.who.isMe && !it.notice }
+
+/** 打开会话时第一条未读上方的分隔线 (Web UnreadLine): 两段细线夹一行主色小字。 */
+@Composable
+private fun UnreadLine() {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Hairline(Modifier.weight(1f))
+        Text(CHAT_NEW_BELOW, Aioa.colors.accent, NOTICE_SP, Modifier.padding(horizontal = 12.dp))
+        Hairline(Modifier.weight(1f))
+    }
+}
+
+/** 回到底部: 离底超过几屏时出现在右下, "回到最新", 有新消息时 "N 条新消息"。 */
 @Composable
 fun BoxScope.JumpToBottom(state: LazyListState, unread: Int, bottom: Dp) {
-    val c = Aioa.colors
     val scope = rememberCoroutineScope()
     val away by remember { derivedStateOf { state.firstVisibleItemIndex > 2 } }
+    JumpCapsule(away || unread > 0, Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom), "chevron-down", jumpLabel(unread)) {
+        scope.launch { state.animateScrollToItem(0) }
+    }
+}
+
+/** 右上 "n 条未读": 未读开头不在本地 (或还没滚到) 时, 点了跳到分隔线。label 为 null 不画。 */
+@Composable
+fun BoxScope.JumpToUnread(label: String?, top: Dp, onClick: () -> Unit) {
+    JumpCapsule(label != null, Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = top), "chevron-up", label.orEmpty(), onClick)
+}
+
+@Composable
+private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, label: String, onClick: () -> Unit) {
+    val c = Aioa.colors
     AnimatedVisibility(
-        away || unread > 0,
-        Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom),
+        visible, modifier,
         enter = scaleIn(Springs.snappy(), .9f) + fadeIn(tween(120)),
         exit = scaleOut(tween(85), .9f) + fadeOut(tween(85)),
     ) {
         val shape = RoundedCornerShape(percent = 50)
         Row(
-            Modifier.overlaySkin(shape, 20.dp).pressable { scope.launch { state.animateScrollToItem(0) } }
-                .padding(horizontal = if (unread > 0) 14.dp else 10.dp, vertical = 10.dp),
+            Modifier.liuliShadow(shape, float = true).liuli(shape).pressable(onClick).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon("chevron-down", c.text, 18.dp)
-            if (unread > 0) Text("$unread 条新消息", c.text, 13, weight = FontWeight.Medium)
-        }
-    }
-}
-
-/** 一次性的确认小胶囊 ("已复制"): 从下滑上来, 停一下, 淡出 (不弹系统 toast)。 */
-@Composable
-fun BoxScope.ChatToast(text: String?, bottom: Dp) {
-    val c = Aioa.colors
-    AnimatedVisibility(
-        text != null,
-        Modifier.align(Alignment.BottomCenter).padding(bottom = bottom),
-        enter = slideInVertically(Springs.snappy()) { it } + fadeIn(tween(120)),
-        exit = fadeOut(tween(180)),
-    ) {
-        val shape = RoundedCornerShape(percent = 50)
-        Row(
-            Modifier.clip(shape).background(c.text).padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(c.success), contentAlignment = Alignment.Center) { Icon("check", Color.White, 11.dp) }
-            Text(text.orEmpty(), c.background, 13, weight = FontWeight.Medium)
+            Icon(icon, c.text, 18.dp)
+            Text(label, c.text, 13, weight = FontWeight.Medium)
         }
     }
 }
 
 /**
  * 标题栏 (群聊), 与首页顶栏同一套: 56dp 高, 左边 44dp 圆角方块按钮, 标题左对齐, 右上一颗描边圆钮 ([TopBarRound])。
- * 副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。
+ * 点标题 = 会话资料 (onTitle)。副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。badge: 返回钮旁的别处未读数; back: 返回钮图标 (多选时 "x")。
  */
 @Composable
-fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}) {
+fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).pressable(onBack), contentAlignment = Alignment.Center) { Icon("chevron-left", c.text, 22.dp) }
-        Column(Modifier.weight(1f).padding(start = 2.dp)) {
+    Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(AioaShape.control)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(BAR_BUTTON), contentAlignment = Alignment.Center) { Icon(back, c.text, 22.dp) }
+            // 别处的未读数: 返回钮右边一个小计数, 提示回列表还有消息
+            if (badge > 0) CountChip(badge)
+        }
+        Column(Modifier.weight(1f).then(if (onTitle != null) Modifier.pointerTap(onTitle) else Modifier).padding(start = 2.dp)) {
+            // typography.css 166-172: 16 / 500 on-glass, 人数写成 "(N)" 跟在名字后
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, c.text, 17, weight = FontWeight.SemiBold)
-                if (count > 0) Text(" $count", c.textSecondary, 15)
+                Text(title, c.text, HEADER_SP, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
+                if (count > 0) Text("($count)", c.text, HEADER_SP, weight = FontWeight.Medium)
             }
             AnimatedContent(sub to live, transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
                 Text(s, if (l) c.accent else c.textSecondary, 11)
             }
         }
-        TopBarRound("ellipsis", false, onMore)
+        TopBarRound("ellipsis", false, "会话设置", onMore)
     }
 }

@@ -24,6 +24,8 @@ object Constants {
     const val EXTRA_OPEN = "open"
     // 人发的消息的来源类型 (与 protocol SOURCE_TYPE_USER 一致)
     const val SOURCE_TYPE_USER = "user"
+    // 按 @ 判定的来源类型 (#259, 同 server/src/projects/push.ts), 其余 (告警, 数据, 邮件) 按推送源规则
+    val CHAT_SOURCE_TYPES = setOf(SOURCE_TYPE_USER, "agent", "ctx")
     const val DEVICE_LINK = "link"
     const val DEVICE_UI = "ui"
 
@@ -100,6 +102,8 @@ object Constants {
     // 与 protocol TYPING_THROTTLE_MS 一致: 输入期间最多每 4 秒报一次 "正在输入"
     const val TYPING_THROTTLE_MS = 4000L
     const val NOTIFY_MAX_LINES = 6
+    // 通知里回复后等服务端回执的时长, 过了就在通知里写明没发出去 (#322)
+    const val NOTIFY_REPLY_WAIT_MS = 15_000L
     const val TIME_GAP_MS = 5 * 60_000L
 
     const val PROXY_PORT = 17890
@@ -144,6 +148,12 @@ object Constants {
     const val SPACES_PATH = "api/v1/spaces"
     const val TASKS_PATH = "api/v1/tasks"
     const val SOURCES_PATH = "api/v1/sources"
+    const val PROJECTS_PATH = "api/v1/projects"
+    const val CLIENT_PROMPTS_PATH = "api/v1/client-prompts"
+    const val PROMPTS_PATH = "api/v1/prompts"
+    const val WORKSPACES_PATH = "api/v1/workspaces"
+    const val STARS_PATH = "api/v1/stars"
+    const val ME_NOTIFY_PATH = "api/v1/me/notify"
     const val SOURCE_TYPES_PATH = "api/v1/source-types"
     const val EVENTS_PATH = "api/v1/events"
     const val KEYS_PATH = "api/v1/keys"
@@ -163,8 +173,10 @@ object Constants {
     const val TODO_SHARE_AREA = "area"
     const val QUERY_OWNER = "owner"
     const val TODO_PLUGIN = "hengxin666.todo"
-    // 两种 Agent (#121): 群里接入的叫 "群 Agent"; 电脑上交互式的 CLI (Codex, Claude Code) 叫 "agent harness"
-    const val CLOUD_AGENT = "群 Agent"
+    // 两种 Agent (#399 主人定名): 群主用群密钥接入的叫 "云 Agent"; 成员颁发外接令牌的 Codex, Claude Code 叫 "本地 Agent" (ui/ctx/CtxModel.kt 的 CTX_TAG)
+    const val CLOUD_AGENT = com.hengxin.aioa.proto.AgentKinds.CLOUD
+    /** 会话输入卡 + 菜单与群成员 + 里的同一项 (#534 #565)。 */
+    const val CONNECT_AGENT = com.hengxin.aioa.proto.AgentKinds.CONNECT
     const val HARNESS = "agent harness"
     const val TODO_COLL = "items"
     // 插件扩展点 (#176): 生效贡献与插件设置; 与 protocol plugin.ts / plugin-todo.ts 一致
@@ -203,9 +215,7 @@ object Constants {
     const val USERS_PATH = "api/v1/users"
     const val INVITES_PATH = "api/v1/invites"
     const val SETTINGS_PATH = "api/v1/settings"
-    // 消息分组 (群放进组) 存在账号设置里, 多端同步
-    const val SETTING_CHAT_FOLDERS = "chatFolders"
-    // 标签 (#135): { 标签: [channel] }, 同样存账号设置
+    // 标签 (#135): { 标签: [channel] }, 存账号设置, 多端同步
     const val SETTING_CHAT_TAGS = "chatTags"
     // 首页一级页面的顺序与内置页面置顶 (#139): { order: [id], pins: { id: bool } }, 同样存账号设置
     const val SETTING_HOME_TABS = "homeTabs"
@@ -233,6 +243,10 @@ object Constants {
     const val ACTION_AGENT_ACT = "com.hengxin.aioa.AGENT_ACT"
     const val ACTION_NOTICE_ACT = "com.hengxin.aioa.NOTICE_ACT"
     const val ACTION_NOTICE_ALARM = "com.hengxin.aioa.NOTICE_ALARM"
+    // 消息通知上的回复与标为已读 (#322); 回复输入框的字段名
+    const val ACTION_MSG_REPLY = "com.hengxin.aioa.MSG_REPLY"
+    const val ACTION_MSG_READ = "com.hengxin.aioa.MSG_READ"
+    const val MSG_REPLY_FIELD = "reply"
     // 手机感知 (#223): 进出围栏, 通知里不允许, 允许后重新注册; GET sense 取要求; 通知 "允许" 带插件 id 打开 App
     const val ACTION_SENSE_FENCE = "com.hengxin.aioa.SENSE_FENCE"
     const val ACTION_SENSE_DENY = "com.hengxin.aioa.SENSE_DENY"

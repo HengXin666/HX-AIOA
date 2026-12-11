@@ -27,12 +27,16 @@ kotlin {
             implementation(compose.components.resources)
             api(libs.haze)
             api(libs.haze.blur)
-            api(libs.haze.glass)
+            // 琉璃壁纸取色 (#256): Material Color Utilities 的 Kotlin 多平台版, 同 qqnt-liuli-theme 的 mcu.js
+            implementation(libs.materialkolor.mcu)
         }
         // 截图测试只跑桌面目标, 不需要安卓 SDK: ./gradlew :ui:recordRoborazziDesktop -PdesktopOnly=true
         val desktopTest by getting {
             // 组件库截图 (#219) 读插件界面 JSON, 用 App 同一份解析 (PvJson 只依赖 org.json 与本库的模型)
             kotlin.srcDir("../app/src/pvjson/kotlin")
+            kotlin.srcDir("../app/src/proto/kotlin")
+            // App 页面的画法 (#572): 截图测试渲染真页面
+            kotlin.srcDir("../app/src/pages/kotlin")
             dependencies {
                 implementation(libs.org.json)
                 implementation(compose.desktop.currentOs)

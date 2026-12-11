@@ -8,6 +8,7 @@ import { chats, textOf, type Message } from "../../../core/chats";
 import { shortTime } from "../../ChatList";
 import { agentStats, spanText, STAT_DAYS } from "../agent-stats";
 import { ago } from "../agent-status";
+import { KitLoading } from "../../kit";
 
 const clock = (t: number) => new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
@@ -129,7 +130,7 @@ export function AgentRunsTab({ channel, a, now, onLeave }: { channel: string; a:
 
       <Section title={`数据 (本群最近 ${items?.length ?? "..."} 条消息${s?.span ? `, 约 ${spanText(s.span)}` : ""})`}>
         {!s ? (
-          <p className="p-3 text-xs text-muted-foreground">加载中</p>
+          <KitLoading />
         ) : (
           <div className="flex flex-col gap-4 p-3">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

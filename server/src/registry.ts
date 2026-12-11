@@ -1,5 +1,5 @@
 import { KEY_PREFIX, type KeyInfo, type KeyRequest, type Scope, type SourceInfo, type SourceInput } from "@hx-aioa/protocol";
-import { hmac, randomId, randomSecret, sha256 } from "./auth";
+import { hmac, mintSecret, randomId, sha256, type Minted } from "./auth";
 import { DEFAULT_RATE_PER_MIN, KEY_PREFIX_SHOWN, OWNER_ID, WEBHOOK_SECRET_PREFIX } from "./constants";
 
 type KeyRow = { id: string; hash: string; body: string };
@@ -17,7 +17,10 @@ export class Registry {
   }
 
   async createKey(req: KeyRequest): Promise<{ info: KeyInfo; key: string }> {
-    const key = randomSecret(KEY_PREFIX);
+    return this.addKey(req, await mintSecret(KEY_PREFIX));
+  }
+
+  addKey(req: KeyRequest, { secret: key, hash }: Minted): { info: KeyInfo; key: string } {
     const info: KeyInfo = {
       id: randomId("k_"),
       userId: OWNER_ID,
@@ -30,7 +33,7 @@ export class Registry {
     };
     if (req.sourceId) info.sourceId = req.sourceId;
     if (req.subject) info.subject = req.subject;
-    this.sql.exec("INSERT INTO apikey (id, hash, body) VALUES (?, ?, ?)", info.id, await sha256(key), JSON.stringify(info));
+    this.sql.exec("INSERT INTO apikey (id, hash, body) VALUES (?, ?, ?)", info.id, hash, JSON.stringify(info));
     return { info, key };
   }
 

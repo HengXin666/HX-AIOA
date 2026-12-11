@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.settings
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -13,6 +13,9 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.R
 import com.hengxin.aioa.link.NotifyKit
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.PUSH_GUIDE_TITLE
+import com.hengxin.aioa.ui.notificationsOn
+import com.hengxin.aioa.ui.NotifyState
 import com.hengxin.aioa.ui.SettingsModel
 import com.hengxin.aioa.ui.SystemActions
 import com.hengxin.aioa.update.AutoDownload
@@ -25,13 +28,18 @@ private const val TEST_TEXT = "这是一条测试通知。能在顶部弹出, �
 
 /** 通知设置: 权限状态, 进入 "新消息" 渠道设置 (MIUI 悬浮与锁屏通知引导), 测试通知。 */
 @Composable
-fun NotifyPage(actions: SystemActions, onBack: (() -> Unit)?) {
+fun NotifyPage(actions: SystemActions, notify: NotifyState, onBack: (() -> Unit)?) {
     val c = Aioa.colors
     val context = LocalContext.current
     val tick = rememberResumeTick()
     val on = remember(tick) { notificationsOn(context) }
+    val owner = remember { com.hengxin.aioa.config.Auth.load(context)?.role == ROLE_OWNER }
     SettingsPageFrame(SettingsPage.NOTIFY.title, onBack) {
         SettingsGroup(TEXT_STATUS) { InfoRow("通知权限", if (on) TEXT_ON else TEXT_OFF, if (on) c.success else c.danger) }
+        // 全局一层 (#259): notifyAll 是个人设置, /settings 现在只有母号能读写, 子号不显示
+        if (owner) SettingsGroup("提醒", "默认只提醒 @我 与自己的 Agent, 单聊每条都提醒。群和域自己设的盖住这里, 长按群或域改。") {
+            SwitchRow("所有消息都提醒", notify.all, "群里每条消息都响铃") { notify.saveAll(it) }
+        }
         SettingsGroup("渠道", stringResource(R.string.notify_hint)) {
             ActionRow(stringResource(R.string.action_notify_settings), "bell", onClick = actions.notificationSettings)
         }
@@ -44,7 +52,7 @@ fun NotifyPage(actions: SystemActions, onBack: (() -> Unit)?) {
 @SuppressLint("MissingPermission")
 private fun postTest(context: Context) {
     if (!notificationsOn(context)) {
-        Capsule.show("通知权限未开启, 请先进入渠道设置打开。", long = true)
+        kitToast("通知权限未开启, 请先进入渠道设置打开。", long = true)
         return
     }
     val notification = NotifyKit.builder(context, Constants.CHANNEL_MESSAGE, R.drawable.ic_stat_message)
@@ -66,8 +74,11 @@ fun SystemPage(actions: SystemActions, onBack: (() -> Unit)?) {
     val battery = remember(tick) { batteryWhitelisted(context) }
     val install = remember(tick) { context.packageManager.canRequestPackageInstalls() }
     val located = remember(tick) { com.hengxin.aioa.link.Sense.granted(context) }
+    val notify = remember(tick) { notificationsOn(context) }
     SettingsPageFrame(SettingsPage.SYSTEM.title, onBack) {
         SettingsGroup("后台保活", "红米等系统会在后台限制应用。加入电池优化白名单 (省电策略选 \"无限制\") 并允许自启动, 消息才能及时到达。") {
+            ActionRow(PUSH_GUIDE_TITLE, "bell", if (notify && battery) "已完成" else "待设置", onClick = actions.pushGuide)
+            RowDivider()
             ActionRow(stringResource(R.string.action_battery), "shield-check", if (battery) "已加入" else "未加入", onClick = actions.battery)
             RowDivider()
             ActionRow(stringResource(R.string.action_app_settings), "settings", onClick = actions.appSettings)

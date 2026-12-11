@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.proto.MentionKind
 import com.hengxin.aioa.proto.Mentions
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,12 +13,23 @@ class MentionOpsTest {
     private val agent = ChatAgent("k1", "oa_1", emptyList(), 0, null, 1, false, sourceId = "agent:src")
     private val members = listOf(RoomMember("me", "me", "我", ROLE_OWNER), RoomMember("u2", "xm", "小明", ROLE_MEMBER))
 
-    private fun meta(kind: String? = null) = ChatMeta("c", "群", null, false, false, 0, null, listOf(agent), 0, role = ROLE_OWNER, members = 2, kind = kind)
+    private fun meta(kind: String? = null) = ChatMeta("c", "群", null, false, 0, null, listOf(agent), 0, role = ROLE_OWNER, members = 2, kind = kind)
 
     @Test
     fun 群里先全体再Agent再真人_不含自己() {
         val list = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf(Mentions.ALL, "agent:k1", "u2"), list.map { it.token })
+        assertEquals(listOf(MentionKind.All, MentionKind.Cloud, MentionKind.Member), list.map { it.kind })
+        assertEquals("群主接入", list[1].sub)
+    }
+
+    @Test
+    fun 引用候选外的Agent按消息上盖的种类分组() {
+        assertEquals(MentionKind.Local, quoteTarget("ctx:g1", "小明的助手", "ctx:g1", "local").kind)
+        assertEquals(MentionKind.Cloud, quoteTarget("ctx:g2", "小明的 Hark", "ctx:g2", "cloud-user").kind)
+        assertEquals(MentionKind.Agent, quoteTarget("ctx:g3", "老周的助手", "ctx:g3").kind, "没盖种类进 Agent 组, 不冒充本地")
+        assertEquals(MentionKind.Cloud, quoteTarget("agent:k9", "oa_9", "src9").kind)
+        assertTrue(quoteTarget("ctx:g3", "老周的助手", "ctx:g3").agent)
     }
 
     @Test

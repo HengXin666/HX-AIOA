@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../ui/kit/feedback";
 import { STEER_METHOD, STORAGE_AG_QUEUE, STEER_TIMEOUT_MS } from "./constants";
 import type { HostConn } from "./conn";
 import { isConnLost } from "./connparse";
@@ -41,7 +41,7 @@ function save(k: string, q: ContentBlock[][]): void {
   }
 }
 
-const fail = (e: Error) => toast.error(e.message);
+const fail = (e: Error) => kitToast.error(e.message);
 
 /** 这个会话的排队: 返回 [条目, 函数式更新]; 条目对象身份在探针多次下发间保持不变, 可按身份过滤 */
 /** 第三项 probeSends: 这一轮结束由探针发下一条, 网页别再发 (会话已关 / 出错时探针不发, 仍由网页恢复后发) */

@@ -3,11 +3,12 @@ import {
   PATH_EVENT_BY_SEQ,
   QUERY_MODE,
   TOMBSTONE_KEEP_MS,
-  type ChatSyncFrame,
   type DeleteMode,
   type Envelope,
 } from "@hx-aioa/protocol";
+import { canReadEv } from "./api-chats";
 import { originOf } from "./api-events";
+import { syncFavorites } from "./chat-sync";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, ERR_NO_RESOURCE } from "./constants";
 import { type Core, type Principal, ROOM, type ReqCtx, type Route, route } from "./core";
 import { authorOf, rank, roleIn } from "./room-access";
@@ -73,7 +74,8 @@ export const RECALL_WINDOW_MS = 2 * 60_000;
 /** 撤回 (#139): 真人作者 2 分钟内, 主人 / 群管理员 / Agent 自己的随时; 删除: 主人删任何消息, 群管理员删本群的, Agent 删自己所在群的。墓碑换新 seq, 断线设备补拉时也能收到。 */
 export async function removeMessage(core: Core, who: Principal, seq: number, mode: DeleteMode, now = Date.now()): Promise<Envelope> {
   const ev = core.store.bySeq(seq);
-  if (!ev) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
+  // 母号看不到的群里的消息当不存在 (#485)
+  if (!ev || (who.owner && !canReadEv(core, who, ev))) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
   if (ev.deleted?.mode === mode || ev.deleted?.mode === "delete") return ev;
   if (ev.kind === "metric" || ev.kind === "task") throw new ApiFail(400, CODE_BAD_REQUEST, "指标和任务不能撤回或删除");
   if (mode === "recall" && !ev.deleted && !mayRecall(core, who, ev, now)) throw new ApiFail(403, CODE_FORBIDDEN, "只能撤回自己 2 分钟内发的消息, 管理员不限");
@@ -81,9 +83,7 @@ export async function removeMessage(core: Core, who: Principal, seq: number, mod
   const saved = core.store.put(tombstoneOf(ev, mode, now));
   await core.files.track(ev, saved);
   core.store.pruneTombstones(now - TOMBSTONE_KEEP_MS);
-  if (core.chats.removeFavorite(saved.deleted?.seq ?? seq)) {
-    core.sockets.toV1Clients({ t: "chat_sync", topic: "favorites" } satisfies ChatSyncFrame);
-  }
+  syncFavorites(core, core.chats.dropFavorite(saved.deleted?.seq ?? seq));
   core.sockets.deliverEv(saved);
   return saved;
 }

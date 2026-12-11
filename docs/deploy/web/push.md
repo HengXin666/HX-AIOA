@@ -23,7 +23,7 @@ node tools/gen-vapid.mjs mailto:you@example.com
 两种配法 (变量总表见 [env.md](../env.md)):
 
 - **部署同步**: 仓库 variable `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT` 和 secret `VAPID_PRIVATE_KEY` 三项一起配, `服务端部署` workflow 同步到 Worker; 只配一部分部署报错。
-- **手动**: 在 `server/` 下执行脚本打印的三条 `npx wrangler secret put`。
+- **手动**: 在 `server/` 下执行脚本打印的三条 `pnpm exec wrangler secret put`。
 
 ## 3. 什么时候发
 

@@ -127,7 +127,7 @@ cause 四种: `User` (本人亲手), `Remote` (服务端推来的别人的变化
 | Agent 间消息 (A -> B) | 同对方气泡 | 同上 | `E.flash` | 同上 | still |
 | 被替代 / 被浓缩的原消息 (`ia.md` G2, G4) | 随气泡 | 原位 `U.fade` 成 "已被新版本替代" 或折叠行 (`ia.md` D6), 高度 `U.resize` | 点它 = 定位新版本 (`L.reveal` + `E.flash`) | 随气泡 | still |
 | 摘要卡 (日报 / 周报 / report) | `A.rise(12)` | 重新生成 `U.fade` | `E.ring` | `X.fade` | still |
-| 提示胶囊 (`Capsule`) | `A.overlay(capsule)` | 新替旧 `U.morph`, 不排队 | - | `X.expire` / `X.dismiss` | still |
+| 提示胶囊 (`kitToast`, #549) | `A.overlay(capsule)` | 新替旧 `U.morph`, 不排队 | - | `X.expire` / `X.dismiss` | still |
 | 横幅 (应用内通知) | `A.overlay(banner)` + `A.glass` | 同会话新消息 `U.fade`, 不重新进场 | - | `X.dismiss` / `X.expire` | still |
 | Sheet | `A.overlay(sheet)` | 档位与内容高度 `U.resize(smooth)` | 内部元素各自 | `X.overlay(sheet)` / `X.dismiss` | still |
 | 对话框 (`AlertDialog`) | `A.overlay(dialog)` (唯一中心起点) | `U.fade` + `U.resize` | - | `X.overlay(dialog)` | still |
@@ -333,8 +333,8 @@ fun LazyItemScope.presenceItem(key: PresenceKey, spec: PresenceSpec): Modifier =
 | --- | --- | --- | --- | --- |
 | `quiet` | `true` | 任何来源 (信封 `ui`, `PluginView`) | 出现 `A.none`, 不触觉, 更新 `U.instant` | 无 |
 | `flash` | 视图里的 id 列表 | 看类插件, 只在自己视图的 `ViewReply` 里 (用户刚点了它的动作) | 按元素类别取 `E.flash` 或 `E.ring` | 每次回复最多 3 个 id; 同一 id 10s 内只亮一次 (提议值) |
-| `focus` | `NavTarget` (+ `item`) | 自动化插件的 Agent, 群 Agent key, 云 Agent | §4.1 第 3 条 | 见下 |
-| 执行状态 | §4.3 e 的枚举 | 群 Agent key | Agent 状态胶囊 `U.swap` | 状态变化每 key 每群最多 1 次 / 400ms (对齐 `U.swap` 最短停留), 同状态续期最多 1 次 / `TYPING_THROTTLE_MS`, 过期 `TYPING_TTL_MS` |
+| `focus` | `NavTarget` (+ `item`) | 自动化插件的 Agent, 定时巡群的群密钥, 云 Agent | §4.1 第 3 条 | 见下 |
+| 执行状态 | §4.3 e 的枚举 | 定时巡群的群密钥 | Agent 状态胶囊 `U.swap` | 状态变化每 key 每群最多 1 次 / 400ms (对齐 `U.swap` 最短停留), 同状态续期最多 1 次 / `TYPING_THROTTLE_MS`, 过期 `TYPING_TTL_MS` |
 
 `focus` 的限制:
 - 目标只允许 `to: "chat"` 与 `to: "plugin"`; `url` 与 `agent-gui` 一律拒 (外部不能替用户打开网页或会话)。
@@ -372,9 +372,9 @@ d) 插件视图 (`plugin-view.ts`):
 - `section` 增加可选 `id` (现在行, 树节点, 标签, 表单有 id, section 没有); 没有 id 的节点刷新时只做 `U.fade` / `U.instant`, 不做出现与消失。
 - `PluginView` 增加 `quiet?: true` (整页刷新一律瞬时, 适合高频轮询)。
 - `ViewReply` 增加 `focus?: string` (动作完成后定位到新加的那行) 与 `flash?: string[]` (最多 3 个 id)。
-- 刷新对比规则 (客户端): 按 id 对比前后两版, 新 id `A.insert`, 没了的 id Remote `X.fade`, 同 id 的 `value` 数字变化 `U.roll`, 其它字段变化 `U.fade`, `tone` 变化 `U.tint`; 首次渲染不对比。`refresh.everySec` 下限本就是 `MIN_VIEW_POLL_S` (10)。
+- 刷新对比规则 (客户端): 按 id 对比前后两版, 新 id `A.insert`, 没了的 id Remote `X.fade`, 同 id 的 `value` 数字变化 `U.roll`, 其它字段变化 `U.fade`, `tone` 变化 `U.tint`; 首次渲染不对比。`refresh.everySec` 下限本就是 `MIN_VIEW_POLL_S` (5)。
 
-e) 群 Agent 执行状态 (`presence.ts`, 即 `ia.md` G7): 不另起推送帧, 在现有 `PresenceFrame` 上加一组 `working`, 让 §2.2 的状态胶囊不只服务云 Agent; 群关了 "正在输入" (`hideTyping`) 时一并不推。
+e) 群里的 Agent 执行状态 (`presence.ts`, 即 `ia.md` G7): 不另起推送帧, 在现有 `PresenceFrame` 上加一组 `working`, 让 §2.2 的状态胶囊不只服务云 Agent; 群关了 "正在输入" (`hideTyping`) 时一并不推。
 
 ```ts
 export const AGENT_STATES = ["thinking", "reading", "tool", "writing", "error"] as const;
@@ -414,24 +414,24 @@ g) 编辑 / 替代 (`ia.md` G2, D7), 群消息流式 (`ia.md` G12) 跟 `ia.md` �
 | 未读 / 跳到未读 | 有 (`ChatMeta.read`) | 计数, 回到底部计数 | 角标, 回到底部按钮行 | 缺 "从上次读到处继续" 分隔与定位 |
 | 话题 / 线程 | 缺 (`ia.md` G6) | 无 | 不做时由引用块 + 定位覆盖 | `ia.md` D4 (建议先不做) |
 | 转发 / 合并转发 | 有 (`fwd`, `bundle`) | 有 | 气泡行; 合并卡点开 = 页面 | 无 |
-| 收藏 / 精选 (收录到日报) | 有 (`PATH_FAVORITES`, `ChatMeta.digest`) | 有, 长按菜单 "收藏" "精选" | 成功 `Capsule` | 无 |
+| 收藏 / 精选 (收录到日报) | 有 (`PATH_FAVORITES`, `ChatMeta.digest`) | 有, 长按菜单 "收藏" "精选" | 成功 `kitToast` | 无 |
 | 多选 | 本地 | 有 | 选中 `U.tint`, 批量 `X.shrink` 不错峰 | 无 |
 | 附件上传 | 有 (`files.ts`) | "上传中 N%" 文字 | 气泡内进度环 `U.value` | 换环, 不闪百分比 |
-| 流式回复 | 云 Agent 有 (`CloudAgentStream.kt`); 群消息缺 (`ia.md` G12) | 云 Agent 有 live 块, 无光标 | `U.stream` + `R.cursor` | 群 Agent 流式跟 `ia.md` G12 |
+| 流式回复 | 云 Agent 有 (`CloudAgentStream.kt`); 群消息缺 (`ia.md` G12) | 云 Agent 有 live 块, 无光标 | `U.stream` + `R.cursor` | 群里的 Agent 流式跟 `ia.md` G12 |
 | 工具调用 | 云 Agent 有 (`CaBlock.Tool` 状态); Agent GUI 有 (ACP, 安卓未接) | 状态标签直接换 | 工具卡行 | 过渡与单一状态胶囊 (`motion.md` §3.7) |
-| Agent 状态 | 云 Agent 有; 群 Agent 只有 typing / listening (`ia.md` G7) | `CaAvatar` 环 + bob | 状态胶囊行 | §4.3 e; 去掉 bob |
+| Agent 状态 | 云 Agent 有; 群里的 Agent 只有 typing / listening (`ia.md` G7) | `CaAvatar` 环 + bob | 状态胶囊行 | §4.3 e; 去掉 bob |
 | 审批 | 有 (任务 `UserAction`; Agent GUI `perm_req` / `perm_done`) | 任务: kit `TaskCard` 选项 (`AgentPage.kt`, `OverviewV2.kt`); Agent GUI 审批安卓未接 | 审批卡行 | 别处已处理时原位变结果 |
 | Agent 间 | 编排有 (`AgOrchChild`, #192); 群里 `mentions: agent:` | 无专门呈现 | 同对方气泡 + "A -> B" 头 | 头部样式 (`hx-ktui.md` Orchestra 系列) |
 | 摘要 / 报告 | 有 (`kind: report`, `digest` 日 / 周) | 周报对话框, HTML 卡 | 摘要卡行 | 摘要卡件 (数据卡规范) |
 | 通知横幅 | 规则引擎决定 | `MessageBanner` | 横幅行 | 上滑关闭, 玻璃, 不重进场 |
-| 系统提示 | 插件 `ViewReply.toast` | 插件视图里显示成行内 `ErrorNote` (`pview/PvState.kt`, 成功提示也是它); 其余处 kit `Capsule` | 提示胶囊行 | `toast` 改走 `Capsule`, 出错才用行内条; 动作键 (撤销) 见 `hx-ktui.md` 待定 3 |
+| 系统提示 | 插件 `ViewReply.toast` | 插件视图里显示成行内 `ErrorNote` (`pview/PvState.kt`, 成功提示也是它); 其余处 kit `kitToast` | 提示胶囊行 | `toast` 改走 `Capsule`, 出错才用行内条; 动作键 (撤销) 见 `hx-ktui.md` 待定 3 |
 | 外部定位 | 缺 | 无 (`NavTarget` 只有会话 `seq`) | §4 | §4.3 b c d |
 
 ## 6. 落地顺序
 
 1. kit `Presence.kt` (与 `motion.md` 待定 2 的 token 归属一起定, 不另开一处): `PresenceSpec` + `Presence` 预设 + 控制器 (已见, 强调, 预算, 减弱解析), 先接 `LocalHxReduceMotion`; 画廊 "动效" 页列全部预设, 桌面单测断言减弱形。
 2. 聊天线程接入: `presenceItem` 替换 `animateItem()`, 引用跳转改 `controller.locate`, 两段删除, 打字泡, 状态行。
-3. Agent: 状态胶囊, 工具卡, 流式光标 (云 Agent 先行), 再按 §4.3 e 接群 Agent。
+3. Agent: 状态胶囊, 工具卡, 流式光标 (云 Agent 先行), 再按 §4.3 e 接群里的 Agent。
 4. 插件视图: 按 id 对比刷新, `section.id`, `ViewReply.focus/flash`, 然后 `FocusFrame` 与 `NavTarget.item`。
 5. 棘轮: `tools/check-kit.ts` 安卓规则加 "页面里直接写 `animateItem()` / `AnimatedVisibility` 默认参数" 计数, 只减不增。
 

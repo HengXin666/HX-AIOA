@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Kbd } from "@hx/ui/ui/kbd";
 import { ChevronDown, Copy, ListChecks } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy } from "../../kit/feedback";
 import { dedupeText, optionZh, planActions, planBody, planTitle, TXT_PLAN_GO, TXT_PLAN_REFINE } from "../../../agentgui/perm-text";
 import type { Card } from "../../../agentgui/types";
 import { useCardKeys, useKeepBottom } from "./perm-hooks";
@@ -30,7 +30,7 @@ export function PlanPermCard({ card, more, busy, onAnswer }: { card: Card; more:
     enter: go && card.risk !== "high" ? () => onAnswer(go.optionId) : undefined,
     esc: () => onAnswer(refine?.optionId ?? null),
   });
-  const copy = () => void navigator.clipboard.writeText(md).then(() => toast.success("已复制计划"), () => toast.error("复制失败"));
+  const copy = () => void kitCopy(md, "已复制计划");
   return (
     <div ref={box} data-slot="perm-card" data-plan="" className="mb-1.5 w-full rounded-xl border border-info/60 bg-card p-3" role="alertdialog" aria-label="计划等你确认">
       <div className="flex min-w-0 items-center gap-2">

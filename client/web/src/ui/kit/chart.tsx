@@ -17,7 +17,7 @@ const NICE_STEPS = [1, 2, 2.5, 5, 10];
 const DEFAULT_TICKS = 6;
 const DEFAULT_AXIS_WIDTH = 56;
 const BAR_OPACITY = 0.55;
-const LIMIT_COLOR = "var(--destructive)";
+const LIMIT_COLOR = "var(--sem-danger)";
 const FONT = 11;
 const HALF = 0.5;
 
@@ -29,7 +29,7 @@ export function niceTicks(max: number): number[] {
   return Array.from({ length: GRID_STEPS + 1 }, (_, i) => i * step);
 }
 
-const colored = (list: KitComboSeries[], from = 0) => list.map((s, i) => ({ ...s, color: s.color ?? `var(--chart-${((from + i) % SERIES_COLORS) + 1})` }));
+const colored = (list: KitComboSeries[], from = 0) => list.map((s, i) => ({ ...s, color: s.color ?? `var(--sem-chart-${((from + i) % SERIES_COLORS) + 1})` }));
 const keysOf = (list: KitComboSeries[]) => list.map((s) => s.key);
 const maxOf = (data: Row[], keys: string[]) => Math.max(0, ...data.flatMap((r) => keys.map((k) => Number(r[k] ?? 0) || 0)));
 
@@ -41,7 +41,7 @@ export function KitComboLegend({ bars, lines, limit }: { bars: KitComboSeries[];
     ...(limit ? [{ key: "_limit", label: limit, color: LIMIT_COLOR, dashed: true, bar: false }] : []),
   ];
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-sem-text-muted">
       {items.map((s) => (
         <span key={s.key} className="inline-flex items-center gap-1.5">
           {s.bar ? (
@@ -116,7 +116,7 @@ export function KitCombo({
   return (
     <div className={`flex w-full min-w-0 flex-col gap-1 ${className ?? ""}`}>
       {(lineAxisLabel || barAxisLabel) && (
-        <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+        <div className="flex justify-between gap-2 text-xs text-sem-text-muted">
           <span className="truncate">{lineAxisLabel}</span>
           <span className="truncate">{barAxisLabel}</span>
         </div>
@@ -137,9 +137,9 @@ export function KitCombo({
           />
           <YAxis yAxisId="l" {...axis} domain={[0, lineTicks.at(-1)!]} ticks={lineTicks} interval={0} tickFormatter={lineFormatter} />
           <YAxis yAxisId="r" orientation="right" {...axis} domain={[0, barTicks.at(-1)!]} ticks={barTicks} interval={0} tickFormatter={barFormatter} />
-          <CartesianGrid yAxisId="l" vertical={false} stroke="var(--border)" strokeOpacity={0.7} />
+          <CartesianGrid yAxisId="l" vertical={false} stroke="var(--sem-border)" strokeOpacity={0.7} />
           <ChartTooltip
-            cursor={{ stroke: "var(--muted-foreground)", strokeOpacity: 0.5 }}
+            cursor={{ stroke: "var(--sem-text-muted)", strokeOpacity: 0.5 }}
             content={
               <ChartTooltipContent
                 labelFormatter={(_, p) => {
@@ -149,8 +149,8 @@ export function KitCombo({
                 formatter={(v, name, item) => (
                   <span className="flex w-full items-center gap-2">
                     <span aria-hidden className="size-2 shrink-0 rounded-[2px]" style={{ background: item.color }} />
-                    <span className="flex-1 text-muted-foreground">{label(String(name))}</span>
-                    <span className="font-mono text-foreground tabular-nums">{tipValue ? tipValue(String(name), Number(v), item.payload as Row) : String(v)}</span>
+                    <span className="flex-1 text-sem-text-muted">{label(String(name))}</span>
+                    <span className="font-mono text-sem-text tabular-nums">{tipValue ? tipValue(String(name), Number(v), item.payload as Row) : String(v)}</span>
                   </span>
                 )}
               />
@@ -180,7 +180,7 @@ export function KitCombo({
               y={limit.value}
               stroke={LIMIT_COLOR}
               strokeDasharray={DASH}
-              label={{ value: limit.label, position: "insideTopLeft", fontSize: FONT, fill: "var(--muted-foreground)" }}
+              label={{ value: limit.label, position: "insideTopLeft", fontSize: FONT, fill: "var(--sem-text-muted)" }}
             />
           )}
         </ComposedChart>

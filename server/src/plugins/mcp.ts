@@ -2,6 +2,7 @@ import { MAX_TODOS, TODO_STATES, parseTodoInput, type TodoItem, type TodoState }
 import { CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { ReqCtx } from "../core";
 import { fail, json, readJson } from "../http";
+import { sayPart } from "../prompts/book";
 import { syncTodos } from "./api-todos";
 import { extChannel, extWritable } from "./ext";
 import { dayOf, todosMarkdown } from "./todo-md";
@@ -12,6 +13,7 @@ const PROTOCOL = "2025-06-18";
 const SERVER = { name: "hx-aioa-todo", version: "1.0.0" };
 const ACTIVE = "active";
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
+// 工具说明是提示词 (#313, todo-mcp 的一节), 列工具时取生效正文
 type Tool = { name: string; description: string; inputSchema: Record<string, unknown>; write?: boolean };
 
 const STATE_HINT = "open 待进行, hold 挂起, doing 进行中, done 已完成";
@@ -34,7 +36,7 @@ const TODO_FIELDS = {
 const TOOLS: Tool[] = [
   {
     name: "list_todos",
-    description: "列出待办 (Markdown, 按日期和仓库分组, 子待办缩进)。默认只列未完成的。",
+    description: "list",
     inputSchema: {
       type: "object",
       properties: {
@@ -44,10 +46,10 @@ const TOOLS: Tool[] = [
       },
     },
   },
-  { name: "add_todo", description: "新增一条待办, 返回它的 id。", write: true, inputSchema: { type: "object", properties: TODO_FIELDS, required: ["title"] } },
+  { name: "add_todo", description: "add", write: true, inputSchema: { type: "object", properties: TODO_FIELDS, required: ["title"] } },
   {
     name: "update_todo",
-    description: "按 id 修改待办 (状态, 标题, 关联 issue 等), 只传要改的字段。",
+    description: "update",
     write: true,
     inputSchema: { type: "object", properties: { id: { type: "string" }, ...TODO_FIELDS }, required: ["id"] },
   },
@@ -90,11 +92,11 @@ export async function mcp(c: ReqCtx): Promise<Response> {
   const writable = extWritable(c.who);
   switch (rpc.method) {
     case "initialize":
-      return ok(rpc.id, { protocolVersion: String(rpc.params?.protocolVersion ?? PROTOCOL), capabilities: { tools: {} }, serverInfo: SERVER, instructions: "用户的待办清单。先 list_todos 再回答待办相关的问题。" });
+      return ok(rpc.id, { protocolVersion: String(rpc.params?.protocolVersion ?? PROTOCOL), capabilities: { tools: {} }, serverInfo: SERVER, instructions: sayPart(c.core.prompts, "todo-mcp", "instructions") });
     case "ping":
       return ok(rpc.id, {});
     case "tools/list":
-      return ok(rpc.id, { tools: TOOLS.filter((t) => writable || !t.write).map(({ write: _w, ...t }) => t) });
+      return ok(rpc.id, { tools: TOOLS.filter((t) => writable || !t.write).map(({ write: _w, ...t }) => ({ ...t, description: sayPart(c.core.prompts, "todo-mcp", t.description) })) });
     case "tools/call": {
       const name = String(rpc.params?.name ?? "");
       const args = (rpc.params?.arguments ?? {}) as Record<string, unknown>;

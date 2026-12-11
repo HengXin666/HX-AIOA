@@ -1,11 +1,10 @@
 import { GFootprint } from "../glyphs";
 import type { GithubTrendResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { FolderGit2, GitFork, Star } from "lucide-react";
 import { useState } from "react";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
-import { KitBlock, TONE } from "../../kit";
+import { KitBlock, KitSegment, TONE } from "../../kit";
 
 const SHOWN = 8;
 
@@ -28,20 +27,7 @@ export function Footprint({
       icon={<GFootprint />}
       className={className}
       action={
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
-          value={showStars ? "star" : "new"}
-          onValueChange={(v) => v && (setStars(v === "star"), setAll(false))}
-        >
-          <ToggleGroupItem value="new">
-            新建仓库 {data.created.length}
-          </ToggleGroupItem>
-          <ToggleGroupItem value="star">
-            Star {data.starred.length}
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <KitSegment label="仓库" value={showStars ? "star" : "new"} onChange={(v) => (setStars(v === "star"), setAll(false))} options={[{ value: "new", label: `新建仓库 ${data.created.length}` }, { value: "star", label: `Star ${data.starred.length}` }]} />
       }
     >
       {!list.length && (

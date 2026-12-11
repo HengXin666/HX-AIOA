@@ -2,7 +2,7 @@ import { agentOfKey } from "../agent-sync";
 import { OWNER_ID } from "../constants";
 import type { Core, Principal } from "../core";
 
-// 同一个请求里 acctOf 与 pluginOfKey 都要按 key 找群 Agent, 只找一次
+// 同一个请求里 acctOf 与 pluginOfKey 都要按 key 找云 Agent, 只找一次
 const seen = new WeakMap<Principal, string | null>();
 function keyPlugin(core: Core, who: Principal): string | null {
   if (who.owner || who.member) return null;
@@ -21,7 +21,7 @@ export function acctOf(core: Core, who: Principal): string | null {
 }
 
 /**
- * 插件数据按哪个账号读写 (#200): 主人与子号是自己; 任何 key (群 Agent, 云 Agent, 外部接入) 用建它的账号的数据。
+ * 插件数据按哪个账号读写 (#200): 主人与子号是自己; 任何 key (定时巡群的云 Agent, 云 Agent 网关, 外部接入) 用建它的账号的数据。
  * 与 acctOf 不同: 普通 key 不能管插件, 但能按自己的权限读写所属账号的插件数据。
  */
 export function dataAcctOf(core: Core, who: Principal): string {

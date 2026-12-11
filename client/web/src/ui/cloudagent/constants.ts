@@ -1,10 +1,11 @@
 // 云 Agent 网关整页 (#187) 的常量; 接口与轮询间隔以 protocol/src/v1/plugin-cloud-agent*.ts 为准
 export const STORAGE_CA_GATEWAY = "aioa.cloudAgent.gateway";
 export const STORAGE_CA_ACCOUNT = "aioa.cloudAgent.account";
-// 页面开着时选中账号的额度刷新间隔 (打云端); 进行中列表只读 AIOA 本地, 可以勤一点
-export const CA_QUOTA_POLL_MS = 60_000;
-export const CA_RUNS_POLL_MS = 10_000;
-export const CA_QUOTA_ALL_MS = 5 * 60_000;
+// 页面开着时选中账号的额度刷新间隔 (打云端); 其它账号按 CA_QUOTA_ALL_MS 补
+export const CA_QUOTA_POLL_MS = 5 * 60_000;
+// 进行中另由事件流的落定与发送触发重取, 定时只是兜底
+export const CA_RUNS_POLL_MS = 30_000;
+export const CA_QUOTA_ALL_MS = 15 * 60_000;
 // 额度同时最多取几个账号 (每个都要经该账号的代理打上游)
 export const CA_QUOTA_CONCURRENCY = 2;
 // 会话里一次取多少条
@@ -17,6 +18,8 @@ export const TXT_CA_PICK = "选一个账号开始";
 // 运行中输入框为空时的占位: 停止键在右侧, 打字后变回发送键 (插话)
 export const TXT_CA_WAITING = "运行中, 回车会插话给 Agent";
 export const TXT_CA_STOPPING = "正在停止…";
+// 云端在工作但没给动态时的兜底 (与安卓 CaMessages 同文案)
+export const TXT_CA_WORKING = "正在工作中…";
 // 上游 REST 不收附件: 上传键置灰, 点了这样提示 (与安卓同文案)
 export const TXT_CA_NO_UPLOAD = "云端暂不支持上传";
 export const TXT_CA_ADD = "新增接入";
@@ -30,3 +33,7 @@ export const CA_HIDDEN_STATUS = [403, 404];
 export const CA_QUOTA_WARN = 30;
 export const CA_QUOTA_CRIT = 10;
 export const PERCENT_MAX = 100;
+// 往上翻到头 (上游说没有更早的了)
+export const TXT_CA_NO_OLDER = "没有更早的消息";
+// 账号, 分组, 项目对话名字的上限
+export const CA_LABEL_MAX = 80;

@@ -1,5 +1,4 @@
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -7,7 +6,7 @@ import { ArrowDownWideNarrow, ChevronDown, CircleDot, ExternalLink, FolderGit2, 
 import { AnimatePresence, LayoutGroup, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { GIT_NET_TIMEOUT_MS } from "../../../../agentgui/constants";
 import { useConn } from "../../../../agentgui/hooks";
 import { DEFAULT_QUERY, INVOLVES, ISSUE_STATES, matches, queryParams, SORTS, STORAGE_ISSUE_CWD, type IssueLabel, type IssueQuery, type IssueRepo, type IssueRow } from "../../../../agentgui/issue";
@@ -15,10 +14,11 @@ import { BP_MID } from "../../../../core/constants";
 import { useWide } from "../layout";
 import { basename, guiLink, ISSUES } from "../parts";
 import { IssueDetailView } from "./IssueDetail";
-import { IssueEmpty, IssueError, IssueItem, IssueSkeleton } from "./IssueParts";
+import { IssueEmpty, IssueItem, issueHint } from "./IssueParts";
 import { LabelChip } from "./IssueGlyph";
 import { NamePicker } from "./NamePicker";
 import { SavedViews } from "./SavedViews";
+import { KitError, KitLoading, KitQuiet, KitOverlay } from "../../../kit";
 
 const SEARCH_MS = 400;
 
@@ -84,7 +84,7 @@ export function IssuesPage({ host, focus }: { host: string; focus?: string }) {
   const shown = list?.filter((i) => matches(i, q.search)) ?? null;
 
   if (!on) return <p className="p-6 text-sm text-muted-foreground">{c.state === "ready" ? "探针版本旧, 在主机页重装或更新探针后可看 issue" : "正在连接主机"}</p>;
-  if (!here) return <IssueError err="这台主机上还没有项目目录, 先开一个会话" onRetry={() => (location.hash = guiLink())} />;
+  if (!here) return <KitQuiet size="page" action={<Button size="sm" variant="outline" onClick={() => (location.hash = guiLink())}>开一个会话</Button>}>这台主机上还没有项目目录, 先开一个会话</KitQuiet>;
 
   const detail = open !== null && <IssueDetailView key={`${here}/${open}`} host={host} cwd={here} repo={repo?.repo ?? here} number={open} call={call} labels={labels} onBack={wide ? undefined : () => go(null)} onChanged={load} />;
   const listPane = (
@@ -139,9 +139,11 @@ export function IssuesPage({ host, focus }: { host: string; focus?: string }) {
         <SavedViews cwd={here} query={q} onApply={setQ} />
       </div>
       {err ? (
-        <IssueError err={err} onRetry={load} />
+        <KitError size="page" title="读不到 issue" reason={err} onRetry={load}>
+          {issueHint(err)}
+        </KitError>
       ) : !shown ? (
-        <IssueSkeleton />
+        <KitLoading divided rows={6} />
       ) : shown.length === 0 ? (
         <IssueEmpty filtered={filtered} onReset={() => setQ(DEFAULT_QUERY)} onCreate={() => setCreating(true)} />
       ) : (
@@ -185,7 +187,7 @@ function NoPick() {
   );
 }
 
-function ProjectMenu({ projects, here, onPick }: { projects: string[]; here: string; onPick: (d: string) => void }) {
+export function ProjectMenu({ projects, here, onPick }: { projects: string[]; here: string; onPick: (d: string) => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -247,38 +249,36 @@ function CreateDialog({ open, onOpenChange, call, onMade }: { open: boolean; onO
     setBusy(true);
     try {
       const r = await call<{ number: number }>("issue/create", { title, body });
-      toast.success(`已新建 #${r.number}`);
+      kitToast.success(`已新建 #${r.number}`);
       setTitle("");
       setBody("");
       onOpenChange(false);
       onMade(r.number);
     } catch (e) {
-      toast.error(`新建失败: ${(e as Error).message}`);
+      kitToast.error(`新建失败: ${(e as Error).message}`);
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <CircleDot className="size-4 text-success" />
-            新建 issue
-          </DialogTitle>
-          <DialogDescription>建在当前项目的 GitHub 仓库里, 用主机上 gh 登录的账号。</DialogDescription>
-        </DialogHeader>
-        <Input autoFocus aria-label="标题" placeholder="标题" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
-        <Textarea aria-label="描述" placeholder="描述 (支持 Markdown)" value={body} onChange={(e) => setBody(e.target.value)} className="min-h-32" />
-        <DialogFooter>
+    <KitOverlay
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title={<span className="flex items-center gap-2"><CircleDot className="size-4 text-success" /> 新建 issue</span>}
+      description="建在当前项目的 GitHub 仓库里, 用主机上 gh 登录的账号。"
+      footer={
+        <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             取消
           </Button>
           <Button disabled={!title.trim() || busy} onClick={() => void submit()}>
             {busy ? "正在新建…" : "新建"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Input autoFocus aria-label="标题" placeholder="标题" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void submit()} />
+      <Textarea aria-label="描述" placeholder="描述 (支持 Markdown)" value={body} onChange={(e) => setBody(e.target.value)} className="min-h-32" />
+    </KitOverlay>
   );
 }

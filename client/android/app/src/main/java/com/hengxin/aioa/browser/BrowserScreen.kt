@@ -1,5 +1,9 @@
 package com.hengxin.aioa.browser
 
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
+import com.hengxin.aioa.kit.OverlayTier
+import com.hengxin.aioa.kit.liuli
 import com.hengxin.aioa.kit.page
 import android.net.Uri
 import android.view.ViewGroup
@@ -21,8 +25,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +65,6 @@ private const val ADDRESS_SP = 14
 private const val HINT_SP = 12
 private const val PROGRESS_MAX = 100f
 private const val MENU_SP = 15
-private val MENU_ICON = 18.dp
 private val BAR_ICON = 20.dp
 
 @Composable
@@ -98,7 +99,7 @@ private fun AddressBar(page: PageState, actions: BrowserActions) {
     ) {
         BarIcon("x", c.text, actions.close)
         Box(
-            Modifier.weight(1f).clip(RoundedCornerShape(Aioa.metrics.radius)).background(c.surfaceAlt).padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.weight(1f).liuli(RoundedCornerShape(Aioa.metrics.radius), OverlayTier.input).padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             BasicTextField(
                 value = if (editing) field else TextFieldValue(display(page)),
@@ -136,26 +137,14 @@ private fun BottomBar(web: WebView, page: PageState, actions: BrowserActions) {
             Icon(if (page.proxied) "globe" else "shield-off", c.textSecondary, 14.dp)
             Text(status(page), c.textSecondary, HINT_SP, Modifier.padding(start = 4.dp))
         }
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            BarIcon("ellipsis", c.text) { menu = true }
-            DropdownMenu(menu, { menu = false }) {
-                val item: @Composable (String, String, () -> Unit) -> Unit = { label, icon, run ->
-                    DropdownMenuItem({ Text(label, c.text, MENU_SP) }, { menu = false; run() }, leadingIcon = { Icon(icon, c.text, MENU_ICON) })
-                }
-                item("复制链接", "copy", actions.copy)
-                item("用其他应用打开", "external-link", actions.external)
-                if (actions.darkSupported && page.url.isNotEmpty()) {
-                    DropdownMenuItem(
-                        { Text("此站强制深色", c.text, MENU_SP) },
-                        { menu = false; actions.forceDark() },
-                        leadingIcon = { Icon("moon", c.text, MENU_ICON) },
-                        trailingIcon = { Icon(if (page.forceDark) "square-check" else "square", if (page.forceDark) c.accent else c.textSecondary, MENU_ICON) },
-                    )
-                }
-                item(SITES_TITLE, "key-round", actions.sites)
-            }
-        }
+        KitMenuBox({
+            listOf(
+                KitMenuItem("复制链接", "copy", onClick = actions.copy),
+                KitMenuItem("用其他应用打开", "external-link", onClick = actions.external),
+                KitMenuItem("此站强制深色", "moon", hidden = !(actions.darkSupported && page.url.isNotEmpty()), checked = page.forceDark, onClick = actions.forceDark),
+                KitMenuItem(SITES_TITLE, "key-round", onClick = actions.sites),
+            )
+        }, alignEnd = true) { open -> BarIcon("ellipsis", c.text, open) }
     }
 }
 

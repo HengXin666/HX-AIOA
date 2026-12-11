@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { notReady, queuePush } from "./probe-agent-queue.mjs";
 import { ST, HANDOFF } from "./probe-agent-const.mjs";
 import { ORCH_ENV_TOKEN, ORCH_ENV_URL, ORCH_OP, ORCH_PATH, ORCH_TOKEN_HEADER } from "./probe-agent-orch-mcp.mjs";
+import { say } from "./probe-agent-prompts.mjs";
 
 const MCP_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), "probe-agent-orch-mcp.mjs");
 export const ORCH_SERVER = "hx-orch";
@@ -33,18 +34,10 @@ const CUT = "…";
 export const ORCH_KID_KEY = "orchKid";
 const TXT_RESTARTED = "探针重启, 子 Agent 这一轮被中断";
 const TXT_EXITED = "子 Agent 进程意外退出";
+const P = "probe-orch";
 
 const clip = (s, n) => (typeof s === "string" && s.length > n ? s.slice(0, n) + CUT : s);
 const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
-
-const INSTRUCTIONS = [
-  `HX-AIOA 编排 (${ORCH_SERVER}): 你可以把一块独立的工作派给另一种 CLI Agent (例如 Codex 派 Claude Code, Claude Code 派 Codex), 它在同一个项目目录里开一个子会话干活, 用户在网页上能看到它。`,
-  `- 先调 ${T.list} 看有哪些 Agent 和模型; 用户点名了哪个 Agent 就用哪个, 没点名时按任务挑, 不确定就用和你不同的另一种 Agent 做交叉检查。`,
-  `- ${T.spawn} 只带 task: 子 Agent 看不到你的对话, 把目标, 相关文件, 约束和完成标准写清楚。不要在 task 里放密钥。`,
-  `- 需要它的结果才能继续时用 ${T.wait} (单次最多 ${WAIT_MAX_SEC} 秒, 没完就再等)。不急就先做别的: 子 Agent 完成时会以一条消息回到你这里。`,
-  `- 追问或补充用 ${T.send}; 不再需要就 ${T.cancel}。状态 ${K.waiting} 表示子 Agent 在等用户审批, 告诉用户去网页上处理。`,
-  `- 多个子 Agent 同时改同一个目录会互相冲突, 让它们改不同的文件。`,
-].join("\n");
 
 export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !== "0" } = {}) {
   // 子会话 id -> 子任务 { id, parent, status, result, err, delivered, turns, cancelled }
@@ -108,7 +101,7 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
   function dispatch(sid, body) {
     switch (body?.op) {
       case ORCH_OP.info:
-        return Promise.resolve({ instructions: INSTRUCTIONS });
+        return Promise.resolve({ instructions: say(P, "instructions", { waitMax: WAIT_MAX_SEC }) });
       case ORCH_OP.tools:
         return Promise.resolve(tools(sid));
       case ORCH_OP.call:
@@ -228,7 +221,7 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
     save(k);
     const s = ctx.sess(info.id);
     // 开场说明对时间线隐藏 (同交接记录的 _meta), 用户看到的是 task 原文
-    const head = `[HX-AIOA 子任务] 你是 ${parent.info.agent} 派出的子 Agent, 和它在同一个项目目录里。只做下面这件事, 自己完成, 不要再派别的 Agent; 做完用最后一条消息写清结果 (改了哪些文件, 结论), 它会原样交回给 ${parent.info.agent}。`;
+    const head = say(P, "child", { parent: parent.info.agent });
     s.send([{ type: "text", text: head, _meta: { [HANDOFF.meta]: true } }, { type: "text", text: task }]);
     if (a.wait === true) return (await wait(sid, [k.id], WAIT_DEFAULT_SEC)).children[0];
     return { ...view(k), next: `完成后会以消息回到你这里; 现在需要结果就调 ${T.wait}` };
@@ -314,7 +307,7 @@ export async function createOrch(ctx, { enabled = process.env.AIOA_AGENT_ORCH !=
       const v = view(k);
       return `- ${v.agent ?? "?"} 子会话 ${v.id} (${v.title ?? ""}) [${v.status}]${v.err ? ` 错误: ${v.err}` : ""}\n${v.result || "(没有文字结果)"}`;
     });
-    const text = `[HX-AIOA 子 Agent 完成] 你派出的子 Agent 交回了结果, 据此继续 (需要时用 ${T.send} 追问):\n\n${body.join("\n\n")}`;
+    const text = say(P, "wake", { results: body.join("\n\n") });
     p.send([{ type: "text", text, _meta: { [ORCH_META]: { children: done.map((k) => k.id) } } }]);
   }
 

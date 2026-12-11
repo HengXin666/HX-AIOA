@@ -1,6 +1,9 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
+import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -17,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -88,20 +89,10 @@ fun SitesPage(current: String?, tick: Int, onBack: () -> Unit, open: (SiteRecord
         SiteSection("已登录", groups.login, now, act)
         SiteSection("访问过", groups.visited, now, act)
     }
-    if (confirmAll) {
-        AlertDialog(
-            onDismissRequest = { confirmAll = false },
-            title = { androidx.compose.material3.Text("$LOGOUT_ALL?") },
-            text = { androidx.compose.material3.Text(ALL_TEXT) },
-            confirmButton = {
-                TextButton({
-                    confirmAll = false
-                    SiteSession.logoutAll(context.applicationContext) { rev++ }
-                }) { androidx.compose.material3.Text(LOGOUT_ALL, color = Aioa.colors.danger) }
-            },
-            dismissButton = { TextButton({ confirmAll = false }) { androidx.compose.material3.Text("取消") } },
-        )
-    }
+    KitConfirm(
+        confirmAll, "$LOGOUT_ALL?", { SiteSession.logoutAll(context.applicationContext) { rev++ } }, { confirmAll = false },
+        action = LOGOUT_ALL, description = ALL_TEXT, danger = true,
+    )
 }
 
 private class SiteRowActions(val open: (SiteRecord) -> Unit, val logout: (SiteRecord) -> Unit, val forget: (SiteRecord) -> Unit)
@@ -109,7 +100,7 @@ private class SiteRowActions(val open: (SiteRecord) -> Unit, val logout: (SiteRe
 private fun logout(context: Context, r: SiteRecord) {
     SiteSession.logout(context.applicationContext, r)
     val text = if (SiteRules.isShared(r.site)) SHARED_HINT else "已退出 ${SiteRules.display(r.site)}"
-    Capsule.show(text)
+    kitToast(text)
 }
 
 @Composable
@@ -126,7 +117,6 @@ private fun SiteSection(title: String, list: List<SiteRecord>, now: Long, act: S
 @Composable
 private fun SiteRow(r: SiteRecord, now: Long, act: SiteRowActions) {
     val c = Aioa.colors
-    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable { act.open(r) }.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -138,13 +128,10 @@ private fun SiteRow(r: SiteRecord, now: Long, act: SiteRowActions) {
             val title = r.title.takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
             Text("$title${SiteRules.ago(r.last, now)} · ${r.cookies} 个 Cookie", c.textSecondary, SUB_SP)
         }
-        Box {
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
+        // 危险项在最后 (context-menu.md 第 2 节)
+        KitMenuBox({ listOf(KitMenuItem("忘记记录", onClick = { act.forget(r) }), KitMenuItem(LOGOUT, danger = true, onClick = { act.logout(r) })) }, alignEnd = true) { open ->
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = open), contentAlignment = Alignment.Center) {
                 Icon("ellipsis", c.textSecondary, 18.dp)
-            }
-            DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text(LOGOUT, c.danger, MENU_SP) }, { menu = false; act.logout(r) })
-                DropdownMenuItem({ Text("忘记记录", c.text, MENU_SP) }, { menu = false; act.forget(r) })
             }
         }
     }

@@ -1,0 +1,19 @@
+{
+  "name": "triage-bug",
+  "title": "新 bug 分诊",
+  "triggers": [
+    { "kind": "manual" },
+    { "kind": "issues", "labels": ["bug"] }
+  ],
+  "steps": [
+    { "name": "test", "kind": "command", "run": "npm test", "timeoutSec": 900 },
+    {
+      "name": "analyze",
+      "kind": "agent",
+      "prompt": "issue #{{issue.number}} {{issue.title}}\n\n{{issue.body}}\n\n测试输出:\n{{steps.test.result}}\n\n找出原因, 给出修复方案, 先别改代码。"
+    },
+    { "name": "approve", "kind": "ask", "title": "按这个方案修吗?\n{{steps.analyze.result}}", "choices": ["修", "先不修"] },
+    { "name": "cooldown", "kind": "sleep", "sec": 5 },
+    { "name": "fix", "kind": "agent", "prompt": "用户选了: {{steps.approve.result}}。选的是 修 就按方案改代码并跑测试, 否则只在 issue 下评论方案。" }
+  ]
+}

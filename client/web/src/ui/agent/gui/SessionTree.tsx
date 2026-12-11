@@ -1,9 +1,9 @@
 import { AG_TREE_NAME_MAX } from "@hx-aioa/protocol";
-import { Input } from "@hx/ui/ui/input";
 import { Tree, type TreeNode } from "@hx/ui/ui/tree";
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { DRAG_EXPAND_MS, LONG_PRESS_MS } from "../../../agentgui/constants";
 import type { DropPos, GuiNode } from "../../../agentgui/tree-model";
+import { KitInlineEdit } from "../../kit";
 
 // 左栏的树: HX-UI Tree (展开收起, 方向键, 打字跳转) 外面包一层, 补 t3code 左栏有的右键 / 长按菜单, 就地改名, 拖放 (HX-UI Tree 还没有, 见 HX-UI issue)
 // 行与节点的对应: 每行标签里放一个 data-node, 事件从行往上冒到这一层再认是哪个节点
@@ -51,7 +51,7 @@ export function SessionTree({ className = "", label, roots, expanded, onExpanded
     return {
       id: n.id,
       textValue: n.name,
-      label: editing ? <RenameInput value={n.name} onDone={(v) => (onRename?.(n, v), requestAnimationFrame(() => rowEl(n.id)?.focus()))} /> : <span {...{ [NODE_ATTR]: n.id }} className="flex min-w-0 items-center gap-1.5">{r.label}</span>,
+      label: editing ? <KitInlineEdit editing open="none" label="新名字" value={n.name} maxLength={AG_TREE_NAME_MAX} onSave={(v) => onRename?.(n, v)} onEditingChange={() => (onRename?.(n, null), requestAnimationFrame(() => rowEl(n.id)?.focus()))} /> : <span {...{ [NODE_ATTR]: n.id }} className="flex min-w-0 items-center gap-1.5">{r.label}</span>,
       icon: r.icon,
       iconExpanded: r.iconOpen,
       trailing: editing ? undefined : r.trailing,
@@ -207,38 +207,5 @@ export function SessionTree({ className = "", label, roots, expanded, onExpanded
         />
       )}
     </div>
-  );
-}
-
-// 就地改名: Enter / 失焦保存, Esc 取消; 键盘与点击不往树上冒 (树会把字母当跳转)
-function RenameInput({ value, onDone }: { value: string; onDone: (v: string | null) => void }) {
-  const [v, setV] = useState(value);
-  const done = useRef(false);
-  const finish = (x: string | null) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(x === null || !x.trim() || x.trim() === value ? null : x.trim());
-  };
-  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
-  return (
-    <Input
-      autoFocus
-      aria-label="新名字"
-      value={v}
-      maxLength={AG_TREE_NAME_MAX}
-      onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={() => finish(v)}
-      onClick={stop}
-      onDoubleClick={stop}
-      onMouseDown={stop}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.nativeEvent.isComposing) return;
-        if (e.key === "Enter") finish(v);
-        if (e.key === "Escape") finish(null);
-      }}
-      className="h-6 px-1.5 py-0 text-sm"
-    />
   );
 }

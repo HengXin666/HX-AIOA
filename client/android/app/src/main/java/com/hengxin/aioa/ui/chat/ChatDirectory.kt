@@ -1,16 +1,19 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KIT_SAVE_FAILED
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.GroupTitles
-import com.hengxin.aioa.data.MutedGroups
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiCache
 import com.hengxin.aioa.net.ApiReply
+import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.proto.notifyPutBody
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,6 +64,8 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         when (topic) {
             TOPIC_FAVORITES -> refreshFavorites()
             Senders.TOPIC -> refreshSenders()
+            // 换头像 (#468): 记下的头像由 :link 进程改, 开着的群随同时推来的群资料重拉成员
+            com.hengxin.aioa.proto.FaceFill.TOPIC -> Unit
             else -> chat?.let(::parseChat)?.let(::applyChat) ?: refreshChats()
         }
     }
@@ -106,7 +111,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     }
 
     /**
-     * 改系统发送者的名字; null 恢复默认名。群 Agent (agent) 改的是 Agent 本身的名字 (#139),
+     * 改系统发送者的名字; null 恢复默认名。云 Agent (agent) 改的是 Agent 本身的名字 (#139),
      * 服务端同时清掉别名, 本机也照这样改, 群资料随后由 chat_sync 带来。返回错误文字, 成功为 null。
      */
     suspend fun renameSender(sid: String, alias: String?, agent: Boolean = false): String? {
@@ -151,11 +156,9 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         metas = next
         onMetas?.invoke()
         Names.agents(next.values.filter { it.deleted == 0L }.flatMap { it.agents }.mapNotNull { a -> a.sourceId?.let { it to a.name } }.toMap())
-        val muted = next.values.filter { it.muted }.map { it.channel }.toSet()
         val titles = next.values.mapNotNull { m -> m.title?.let { m.channel to it } }.toMap()
         val avatars = next.values.mapNotNull { m -> m.avatar?.let { m.channel to it } }.toMap()
         scope.launch(Dispatchers.IO) {
-            MutedGroups.write(context, muted)
             GroupTitles.write(context, titles)
             AvatarIndex.writeGroups(context, avatars)
         }
@@ -167,23 +170,25 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
 
     /** 改群资料: 本地先改 (界面立即生效), 再发服务端; 失败时提示并以服务端为准。 */
     fun patch(channel: String, body: JSONObject, local: (ChatMeta) -> ChatMeta) {
-        val cur = metas[channel] ?: ChatMeta(channel, null, null, false, false, 0, null, emptyList(), System.currentTimeMillis())
+        val cur = metas[channel] ?: ChatMeta(channel, null, null, false, 0, null, emptyList(), System.currentTimeMillis())
         applyMetas(metas + (channel to local(cur)))
         scope.launch {
             val r = withContext(Dispatchers.IO) { Api.call(context, PATCH, listOf(CHATS, channel), body) }
             if (r.error != null) {
-                error = "群资料没有保存: ${r.error}"
+                // 先改本地的乐观更新失败 (#549): 退回改前的值, toast 原因 + 重试
+                applyMetas(metas + (channel to cur))
+                kitToast("$KIT_SAVE_FAILED: ${r.error}", error = true, retry = { patch(channel, body, local) })
                 refreshChats()
             }
         }
     }
 
-    /** 新建群 (#201): 服务端分配数字群号, 名字只是群名; 与现有群重名或为空返回 false, 建好后 opened(群号)。 */
-    fun createGroup(name: String, opened: (String) -> Unit): Boolean {
+    /** 新建群 (#201): 服务端分配数字群号, 名字只是群名; project 是当前项目 (#354), 不带时服务端收进我的项目; 与现有群重名或为空返回 false, 建好后 opened(群号)。 */
+    fun createGroup(name: String, project: String?, opened: (String) -> Unit): Boolean {
         val n = name.trim()
         if (n.isEmpty() || n.length > MAX_NAME || metas.values.any { it.deleted == 0L && it.title == n }) return false
         scope.launch {
-            val r = withContext(Dispatchers.IO) { Api.call(context, POST, listOf(CHATS), JSONObject().put("title", n)) }
+            val r = withContext(Dispatchers.IO) { Api.call(context, POST, listOf(CHATS), JSONObject().put("title", n).apply { project?.let { put("project", it) } }) }
             val ch = r.body?.optJSONObject("chat")?.optString("channel")?.ifEmpty { null }
             if (ch == null) {
                 error = "群没有建好: ${r.error}"
@@ -198,11 +203,22 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     fun rename(channel: String, title: String) =
         patch(channel, JSONObject().put("title", title.trim().ifEmpty { JSONObject.NULL })) { it.copy(title = title.trim().ifEmpty { null }) }
 
-    fun setMuted(channel: String, on: Boolean) = patch(channel, JSONObject().put("muted", on)) { it.copy(muted = on) }
+    /** 本群的提醒 (#259): PUT /me/notify, null 跟上一级; 先改本地, 失败重拉。 */
+    fun setNotify(channel: String, mode: NotifyMode?) {
+        metas[channel]?.let { applyMetas(metas + (channel to it.copy(notify = mode))) }
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { Api.call(context, PUT, listOf(com.hengxin.aioa.Constants.ME_NOTIFY_PATH), notifyPutBody(channel, mode)) }
+            if (r.error != null) {
+                error = "提醒没有保存: ${r.error}"
+                refreshChats()
+            }
+        }
+    }
 
     /** 群主 / 管理员: 关掉 "正在监听" 或 "正在输入" 提示, 服务端就不再推, 省额度。 */
     fun setHideListening(channel: String, on: Boolean) = patch(channel, JSONObject().put("hideListening", on)) { it.copy(hideListening = on) }
 
+    fun setCtx(channel: String, on: Boolean) = patch(channel, JSONObject().put("ctx", on)) { it.copy(ctx = on) }
     fun setHideTyping(channel: String, on: Boolean) = patch(channel, JSONObject().put("hideTyping", on)) { it.copy(hideTyping = on) }
     fun setFeed(channel: String, on: Boolean) = (if (on) VIEW_FEED else VIEW_CHAT).let { v -> patch(channel, JSONObject().put("view", v)) { it.copy(view = v) } }
 
@@ -241,13 +257,13 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         }
     }
 
-    /** 接入; interval (秒) 与 task 只写进这次的接入语; mode 为接法 (#168), null 为完整接入。 */
-    suspend fun addAgent(channel: String, name: String, reads: List<String>, interval: Int? = null, task: String? = null, mode: String? = null): Result<Onboard> =
+    /** 接入; task 只写进这次的接入语, 定时由 skill 自适应 (#585); mode 为接法 (#168), null 为完整接入。 */
+    suspend fun addAgent(channel: String, name: String?, reads: List<String>, task: String? = null, mode: String? = null, product: String? = null): Result<Onboard> =
         onboard {
             val body = agentBody(name, reads)
-            interval?.let { body.put("interval", it) }
             task?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("task", it) }
             mode?.let { body.put("mode", it) }
+            product?.let { body.put("product", it) }
             Api.call(context, POST, listOf(CHATS, channel, AGENTS), body)
         }
 
@@ -259,11 +275,11 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         r.body?.optString("prompt")?.let { Result.success(it) } ?: Result.failure(Exception(r.error))
     }
 
-    /** 改名后服务端清掉发送者别名 (#139), 本机同步清掉, 页面上马上看到新名字。 */
-    suspend fun editAgent(channel: String, keyId: String, name: String, reads: List<String>): String? = withContext(Dispatchers.IO) {
+    /** name 只在改名时给, 只改群时不带 (#586); 改名后服务端清掉发送者别名 (#139), 本机同步清掉, 页面上马上看到新名字。 */
+    suspend fun editAgent(channel: String, keyId: String, name: String?, reads: List<String>): String? = withContext(Dispatchers.IO) {
         Api.call(context, PATCH, listOf(CHATS, channel, AGENTS, keyId), agentBody(name, reads)).error
     }.also { err ->
-        if (err == null) metas[channel]?.agents?.firstOrNull { it.keyId == keyId }?.sourceId?.let { sid -> Senders.setLocal(sid) { it.copy(name = name.trim(), alias = null) } }
+        if (err == null && name != null) metas[channel]?.agents?.firstOrNull { it.keyId == keyId }?.sourceId?.let { sid -> Senders.setLocal(sid) { it.copy(name = name.trim(), alias = null) } }
         refreshChats()
     }
 
@@ -294,8 +310,9 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         return r.error?.let { Result.failure(Exception(it)) } ?: Result.success(r.body?.optLong("cleared") ?: 0L)
     }
 
-    private fun agentBody(name: String, reads: List<String>) =
-        JSONObject().put("name", name.trim()).put("reads", JSONArray(reads))
+    // 不给名字时服务端按种类起名 (#534)
+    private fun agentBody(name: String?, reads: List<String>) =
+        JSONObject().put("reads", JSONArray(reads)).apply { name?.trim()?.takeIf { it.isNotEmpty() }?.let { put("name", it) } }
 
     private companion object {
         const val CHATS = "api/v1/chats"

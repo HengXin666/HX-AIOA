@@ -1,5 +1,10 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.kit.KitMenuBox
+import com.hengxin.aioa.kit.Hairline
+import com.hengxin.aioa.kit.LiuliPage
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,13 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -32,26 +38,36 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.PageAction
+import com.hengxin.aioa.kit.PageBar
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.HomeRow
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.kit.SectionTitle
+import com.hengxin.aioa.kit.TopBarRound
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.kit.KitInlineEdit
 
 // 群聊设置 / 成员 / Agent 设置共用的小件, 照画廊 GroupInfoDemo 搬过来
 internal const val ICON_NEXT = "chevron-right"
-internal const val LINE_ALPHA = 0.5f
 private val TILE = 52.dp
 
-/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选。 */
+/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选, 接入 Agent (#534)。 */
 sealed interface GsPage {
     data class Members(val agents: Boolean = false) : GsPage
     data class Agent(val keyId: String) : GsPage
     data object Search : GsPage
     data object Files : GsPage
     data object Picks : GsPage
+    data object Connect : GsPage
 }
 
 /** 子页栈: 返回只退一级, 退到根就交给外层 (群会话)。 */
@@ -60,114 +76,104 @@ data class GsStack(val pages: List<GsPage> = emptyList()) {
     val canBack: Boolean get() = pages.isNotEmpty()
     fun push(p: GsPage): GsStack = if (top == p) this else GsStack(pages + p)
     fun pop(): GsStack = GsStack(pages.dropLast(1))
+
+    /** 返回键: 退一级; 接入 Agent 页例外, 只有它右上的关闭能关 (#534, 主人: "只能点击关闭才能关闭, 需小心误触")。 */
+    fun back(): GsStack = if (top == GsPage.Connect) this else pop()
 }
 
-/** 子页顶栏: 返回, 居中标题与小字, 右边可选圆形菜单钮。 */
+/** 子页顶栏: Kit PageBar (返回方块 + 左对齐标题与小字, 同设置页与首页顶栏), 右边可选圆钮。 */
 @Composable
 internal fun GiBar(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}) {
-    val c = Aioa.colors
-    Column {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).pointerTap(onBack), contentAlignment = Alignment.Center) {
-                Icon("chevron-left", c.text, 24.dp)
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, c.text, 17, weight = FontWeight.SemiBold)
-                if (sub.isNotEmpty()) Text(sub, c.textSecondary, 12)
-            }
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                if (right.isNotEmpty()) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(c.surface).border(1.dp, c.border, CircleShape).pointerTap(onRight),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(right, c.text, 18.dp) }
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
-    }
+    PageBar(title, onBack, sub = sub, action = right.takeIf { it.isNotEmpty() }?.let { PageAction(it, it, onClick = onRight) })
 }
 
-/** 子页骨架: 顶栏 + 可滚动的一列。 */
+/** 子页骨架: 顶栏 + 可滚动的一列 (页边距同 PageFrame)。 */
 @Composable
 internal fun GiPage(title: String, sub: String, onBack: () -> Unit, right: String = "", onRight: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
-        GiBar(title, sub, onBack, right, onRight)
-        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-            content()
-            Spacer(Modifier.height(24.dp))
+    LiuliPage {
+        Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
+            GiBar(title, sub, onBack, right, onRight)
+            Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+                content()
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }
 
-/** 资料行: 左标题, 右当前值 + 箭头; 不能改时不画箭头。 */
+/** 一组: 小标题 (空串不画) + KitRowGroup 板, 行间不画线 (布局 v2)。 */
 @Composable
+internal fun GiSection(title: String, count: Int = 0, action: String = "", onAction: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    if (title.isNotEmpty()) SectionTitle(title, count, action = action, onAction = onAction) else Spacer(Modifier.height(16.dp))
+    KitRowGroup(content = content)
+}
+
+/** 资料行: 左标题, 右当前值 + 箭头; 不能改时不画箭头。divider 只为旧调用点保留, 行间不再画线。 */
+@Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun GiValue(label: String, value: String, divider: Boolean, onClick: (() -> Unit)?) {
-    val c = Aioa.colors
-    HomeRow(label, divider = divider, onClick = onClick, end = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (value.isNotEmpty()) Text(value, c.textSecondary, 14, Modifier.padding(start = 24.dp))
-            if (onClick != null) Icon(ICON_NEXT, c.textSecondary, 14.dp)
-        }
-    })
+    KitRow(label, status = value, end = if (onClick != null) ({ MetaChevron() }) else null, onClick = onClick)
+}
+
+/** 就地改的值行 (#535, 同 Web 群资料): 点了原地换成 KitInlineEdit; startEditing 给长按菜单 "重命名" 直达用。 */
+@Composable
+internal fun GiEdit(label: String, value: String, enabled: Boolean, startEditing: Boolean = false, onSave: suspend (String) -> Unit) {
+    var editing by remember { mutableStateOf(startEditing && enabled) }
+    if (editing) KitInlineEdit(value, onSave, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { editing = it }, label = label)
+    else GiValue(label, value, false, if (enabled) ({ editing = true }) else null)
 }
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun GiToggle(label: String, on: Boolean, divider: Boolean, sub: String = "", enabled: Boolean = true, set: (Boolean) -> Unit) {
-    HomeRow(label, sub, divider = divider, onClick = { if (enabled) set(!on) }, end = { FlatSwitch(on, enabled, set) })
+    KitRow(label, sub, subLines = 2, onClick = { if (enabled) set(!on) }, end = { FlatSwitch(on, enabled, set) })
 }
 
-/** 危险操作行: 红字, 上面一道细线 (第一行不画)。 */
+/** 危险操作行: 红字, 行间不画线。 */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun GiDanger(label: String, divider: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth().pointerTap(onClick)) {
-        if (divider) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = LINE_ALPHA)))
+        if (divider) Hairline(Modifier.padding(start = 14.dp))
         Text(label, c.danger, 15, Modifier.padding(14.dp), weight = FontWeight.Medium)
     }
 }
 
+/** 成员横排末尾的虚线框 + (#534, 主人: "在群聊里面接入 Agent, 你直接让用户去点那个加号"): 菜单 邀请成员 / 接入 Agent; 只能接 Agent 时直接打开接入页。 */
 @Composable
-internal fun GiStat(n: Int, label: String, modifier: Modifier) {
-    val c = Aioa.colors
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        CountUp(n, 22, c.text, delayMs = 200)
-        Text(label, c.textSecondary, 12)
-    }
-}
-
-/** 成员横排末尾的虚线框 "邀请"。 */
-@Composable
-internal fun InviteTile(onClick: () -> Unit) {
+internal fun AddTile(invite: Boolean, agents: Boolean, onInvite: () -> Unit, onAgent: () -> Unit) {
     val c = Aioa.colors
     val line = c.border
-    Column(Modifier.width(60.dp).pointerTap(onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-            Modifier.size(TILE).drawBehind {
-                drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
-            },
-            contentAlignment = Alignment.Center,
-        ) { Icon("user-plus", c.textSecondary, 20.dp) }
-        Text("邀请", c.textSecondary, 12)
+    val items = { listOf(KitMenuItem("邀请成员", "user-plus", hidden = !invite, onClick = onInvite), KitMenuItem(com.hengxin.aioa.Constants.CONNECT_AGENT, "agent", hidden = !agents, onClick = onAgent)) }
+    KitMenuBox(items) { open ->
+        Column(Modifier.width(60.dp).pointerTap { if (invite) open() else onAgent() }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier.size(TILE).drawBehind {
+                    drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
+                },
+                contentAlignment = Alignment.Center,
+            ) { Icon("plus", c.textSecondary, 20.dp) }
+            Text("添加", c.textSecondary, 12)
+        }
     }
 }
 
-/** Agent 的头像: 圆角方块 + bot 图标 (Agent 不用正圆); 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片, 同样圆角方块。 */
+/** Agent 的头像: 主人给这个来源 (sid) 设了图片头像 (#121) 就用图片; 否则品牌头像 (brandOf), 没有品牌时中性人形 (KitAvatar); 一律圆形, 不用通用机器人图标。 */
 @Composable
-internal fun AgentGlyph(tone: Color, size: Int = 36, sid: String? = null) {
+internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
     if (sid != null && com.hengxin.aioa.ui.chat.Senders.avatarOf(sid) != null) {
         com.hengxin.aioa.ui.chat.SenderFace(sid, "", size.dp, agent = true)
         return
     }
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.28f).dp)).background(tone.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon("bot", tone, (size / 2).dp)
-    }
+    val brand = brandOf(name, sid)
+    KitAvatar(sid ?: name, size.dp, com.hengxin.aioa.kit.Face.Agent(brand))
 }
 
 @Composable
 internal fun Quick(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
-    Panel(modifier.pointerTap(onClick)) {
+    ListGroup(modifier.pointerTap(onClick)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, c.text, 20.dp)
             Text(label, c.textSecondary, 12)
@@ -178,5 +184,5 @@ internal fun Quick(icon: String, label: String, modifier: Modifier, onClick: () 
 /** 空状态或说明的一行小字。 */
 @Composable
 internal fun GiNote(text: String, color: Color = Aioa.colors.textSecondary) {
-    Text(text, color, 13, Modifier.padding(horizontal = 14.dp, vertical = 12.dp), maxLines = 4)
+    Text(text, color, 13, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), maxLines = 4)
 }

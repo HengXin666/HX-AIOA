@@ -1,7 +1,7 @@
 import { API_V1 } from "./constants";
 import type { FileRef } from "./files";
 
-// 网盘 (#154): HX-CF-Drive 目录树的一个视图, 只主人能用, 见 docs/features/drive.md。
+// 网盘 (#154): HX-CF-Drive 目录树的一个视图, 归主人; 成员只用主人授权的文件夹 (#188), 见 docs/features/drive.md。
 // 主 Hub 只签通行证与处理 save / attach, 其余接口由 Worker 验通行证后经 Service Binding 转给 Drive, 不进 DO。
 
 export const PATH_DRIVE = `${API_V1}/drive`;

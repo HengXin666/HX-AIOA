@@ -33,7 +33,7 @@ fun parseMemberPage(b: JSONObject): MemberPage {
 }
 
 /** 邀请: link 给浏览器, appLink 由 App 直接接住。 */
-data class RoomInvite(val code: String, val link: String, val appLink: String, val expires: Long)
+data class RoomInvite(val code: String, val link: String, val appLink: String, val expires: Long, val maxUses: Int)
 
 /** 多人群的成员与邀请接口。 */
 class RoomApi(private val context: Context) {
@@ -63,7 +63,7 @@ class RoomApi(private val context: Context) {
     suspend fun invite(channel: String): Result<RoomInvite> = io {
         val r = Api.call(context, POST, listOf(Constants.CHATS_API, channel, INVITES), JSONObject())
         val b = r.body ?: error(r.error ?: FAILED)
-        RoomInvite(b.getString("code"), b.optString("link"), b.optString("appLink"), b.optLong("expires"))
+        RoomInvite(b.getString("code"), b.optString("link"), b.optString("appLink"), b.optLong("expires"), b.optInt("maxUses"))
     }
 
     suspend fun setRole(channel: String, uid: String, role: String): Result<Unit> = io {

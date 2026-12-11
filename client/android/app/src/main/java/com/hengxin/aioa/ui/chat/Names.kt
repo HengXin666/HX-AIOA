@@ -7,7 +7,7 @@ import com.hengxin.aioa.proto.ServerFrame
 /**
  * 来源的当前名字: 消息里存的是发送那一刻的名字快照, 显示时按来源 id 取最新的,
  * 这样 Agent 改名后历史消息也跟着变; 查不到 (已删除的来源) 再用快照。
- * 优先级: 主人给系统发送者起的别名 > 群资料里群 Agent 的名字 > 来源名 > 快照。
+ * 优先级: 主人给系统发送者起的别名 > 群资料里云 Agent 的名字 > 来源名 > 快照。
  */
 object Names {
     private val names = mutableStateMapOf<String, String>()
@@ -17,7 +17,7 @@ object Names {
         next.forEach { (id, name) -> if (name.isNotEmpty() && names[id] != name) names[id] = name }
     }
 
-    /** 各群资料里的群 Agent: 来源 id → 主人起的名字; 整体替换 (删掉的 Agent 不再算)。 */
+    /** 各群资料里的云 Agent: 来源 id → 主人起的名字; 整体替换 (删掉的 Agent 不再算)。 */
     fun agents(next: Map<String, String>) {
         agents.keys.filter { it !in next }.forEach { agents.remove(it) }
         next.forEach { (id, name) -> if (agents[id] != name) agents[id] = name }

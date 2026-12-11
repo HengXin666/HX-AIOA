@@ -1,6 +1,6 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
@@ -160,6 +160,6 @@ private fun download(context: Context, url: String, ua: String, disposition: Str
         .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
     CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
     runCatching { context.getSystemService(DownloadManager::class.java).enqueue(request) }
-        .onSuccess { Capsule.show("开始下载 $name") }
+        .onSuccess { kitToast("开始下载 $name") }
         .onFailure { Browser.external(context, uri) }
 }

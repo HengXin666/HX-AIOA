@@ -20,6 +20,8 @@ internal const val CA_GATEWAYS = "gateways"
 internal const val CA_POLL_MS = 3_000L
 internal const val CA_WAIT_MAX_MS = 30 * 60_000L
 internal const val CA_HISTORY = 50
+// 往前翻一页的查询参数 (协议 QUERY_CLOUD_AGENT_BEFORE)
+private const val Q_BEFORE = "before"
 // 项目对话里 kind 为 main 的那条就是账号的聊天对话 (协议 CLOUD_AGENT_MAIN_KIND)
 internal const val MAIN_KIND = "main"
 // 回复轮询不按 Agent 走, 路径里要一个合法占位 (同 Web CA_NO_AGENT)
@@ -81,7 +83,7 @@ data class CaQuotaAccount(val id: String, val name: String, val meters: List<CaM
 data class CaChat(val gateway: String, val accountId: String, val projectId: String)
 data class CaSent(val messageId: String?)
 data class CaReply(val pending: Boolean, val reply: CaMessage?)
-data class CaDirect(val events: String, val token: String)
+data class CaDirect(val events: String, val token: String, val base: String? = null)
 
 private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(f) }
@@ -107,8 +109,13 @@ internal fun parseAccounts(b: JSONObject): CaAccountList = CaAccountList(
     },
 )
 
+// 服务端已判过 kind; 这里再按类型与扩展名兜一次, 免得旧服务端把没类型的截图当文件
 internal fun parseMedia(a: JSONArray?): List<CaMedia> = a.map {
-    CaMedia(if (it.optString("kind") == "image") "image" else "file", it.s(K_NAME), it.s("url"), it.s("mime"), if (it.has("size")) it.optLong("size") else null)
+    val url = it.s("url")
+    val name = caMediaName(listOf(it.s(K_NAME)), listOfNotNull(url))
+    val mime = it.s("mime")
+    val image = caIsImage(it.optString("kind"), mime, listOfNotNull(name, url))
+    CaMedia(if (image) "image" else "file", name, url, mime, if (it.has("size")) it.optLong("size") else null)
 }
 
 internal fun parseMessage(o: JSONObject): CaMessage {
@@ -168,7 +175,7 @@ internal class CloudAgentApi(private val context: Context) {
     }
     suspend fun health(id: String): String? = call(GET, gw(id, "health")).let { if (it.optBoolean("ok")) it.optString("version").ifEmpty { "在线" } else null }
     /** 直连远端事件流用的地址与令牌 (#187), 只放内存。 */
-    suspend fun direct(id: String): CaDirect = call(GET, gw(id, "direct")).let { CaDirect(it.optString("events"), it.optString("token")) }
+    suspend fun direct(id: String): CaDirect = call(GET, gw(id, "direct")).let { CaDirect(it.optString("events"), it.optString("token"), it.optString("base").ifEmpty { null }) }
 
     suspend fun accounts(id: String) = parseAccounts(call(GET, gw(id, ACCOUNTS)))
     /** 改名 / 移分组 / 置顶, 写回云端。 */
@@ -209,8 +216,14 @@ internal class CloudAgentApi(private val context: Context) {
     }
 
     /** 一个会话的消息, 每次都读云端实时的。 */
-    suspend fun messages(t: CaChat): List<CaMessage> =
-        call(GET, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "messages"), query = mapOf("limit" to CA_HISTORY.toString())).optJSONArray("messages").map(::parseMessage)
+    suspend fun messages(t: CaChat): List<CaMessage> = page(t).messages
+
+    /** 一页会话消息; before 是上一页的 nextBefore (往前翻), 不给就是最新一页。 */
+    suspend fun page(t: CaChat, before: String? = null): CaPage {
+        val q = mapOf("limit" to CA_HISTORY.toString()) + (before?.let { mapOf(Q_BEFORE to it) } ?: emptyMap())
+        val o = call(GET, acc(t.gateway, t.accountId, PROJECTS, t.projectId, "messages"), query = q)
+        return pageOf(o, o.optJSONArray("messages").map(::parseMessage))
+    }
 
     /** 发送; 完成情况看 runs (云端回调写回), 直连不可用时调用方拿 messageId 轮询 reply。 */
     suspend fun send(t: CaChat, text: String): CaSent =

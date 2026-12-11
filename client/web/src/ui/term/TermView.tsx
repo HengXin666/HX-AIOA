@@ -2,7 +2,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/aler
 import { Button } from "@hx/ui/ui/button";
 import { RotateCw, Unplug, X } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { mods } from "../../term/keys";
 import { termTabs, type Tab } from "../../term/tabs";
 import { pickedFromDrop, uploadPicked } from "../../term/upload";
@@ -30,9 +30,9 @@ export function TermView({ tab, slot, active, fontSize, onClose, onReopen }: { t
     try {
       const cwd = await tab.fs.list();
       await uploadPicked(tab.fs, cwd.path, await picked);
-      toast.success(`上传到 ${cwd.path}`);
+      kitToast.success(`上传到 ${cwd.path}`);
     } catch (x) {
-      toast.error((x as Error).message);
+      kitToast.error((x as Error).message);
     }
   };
 

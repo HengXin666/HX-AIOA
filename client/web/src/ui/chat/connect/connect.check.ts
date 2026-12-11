@@ -1,0 +1,59 @@
+// 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
+import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
+import { FEATURED_PRODUCTS, tokenKindOf } from "@hx-aioa/protocol";
+import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
+
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+ok(kindOf("local", "poll") === "local", "本地 Agent 不看云的模式");
+ok(kindOf("cloud", "user") === "cloud-user" && kindOf("cloud", "poll") === "cloud-poll", "云 Agent 两种模式");
+
+// 名称 (#586): 默认产品名, 避开群里已有的; 校验非空与长度
+ok(agentBaseName("cloud-user", "hark") === "Hark" && agentBaseName("local", "codex") === "Codex" && agentBaseName("local", "other") === "本地 Agent", "默认名的底是产品名, 其他用种类名");
+ok(defaultAgentName("Hark", []) === "Hark" && defaultAgentName("Hark", ["Hark", "Hark 2"]) === "Hark 3" && defaultAgentName("Hark", [" Hark "]) === "Hark 2", "重名加序号, 比较忽略首尾空白");
+ok(same(roomAgentNames({ bots: [{ label: "Hark" }], agents: [{ name: "巡群" }] }), ["Hark", "巡群"]), "只看本群: 在读的令牌名与本群定时巡群, 我在别的群的令牌不算");
+ok(agentNameError("Hark") === "" && agentNameError("  ") !== "" && agentNameError("字".repeat(AGENT_NAME_MAX + 1)) !== "" && agentNameError("字".repeat(AGENT_NAME_MAX)) === "", "名称非空, 不超过上限");
+const room = roomAgentNames({ bots: [{ label: "Hark" }], agents: [{ name: "早报" }] });
+ok(agentNameError(" hark ", room) === AGENT_NAME_TAKEN && agentNameError("早报", room) === AGENT_NAME_TAKEN && agentNameError("Hark 2", room) === "", "与群里已有的 Agent 重名: 去首尾空白, 不分大小写");
+ok(defaultAgentName("HARK", room) === "HARK 2", "默认名按同一规则避开重名");
+ok(CTX_TOGGLE === "允许成员接入的 Agent 读取", "群管理开关只说它管到的那一类");
+
+// 高级设置 (#586): 一张表两端画, 默认值即上限, 取值随请求提交
+ok(same(CONNECT_OPTIONS.local.map((o) => o.id), ["perms", "mention", "ttl"]) && same(CONNECT_OPTIONS["cloud-poll"].map((o) => o.id), ["mode"]), "令牌两种: 权限, 谁能 @, 有效期; 定时巡群: 接法");
+ok(same(connectValues("cloud-user", { perms: [] }).perms, ["read", "listen", "send"]) && same(connectValues("local", { mention: ["x"] }).mention, ["self"]), "权限至少一项, 认不出的值回默认");
+ok(connectSummary("local") === "权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我 · 有效期 默认", "收起时一句摘要");
+ok(same(connectTokenBody("local", "1001", " Codex ", "codex"), { kind: "local", name: "Codex", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "codex" }), "本地 Agent: 名称, 范围本群, 默认权限与 @, 有效期跟随设置");
+ok(same(connectTokenBody("cloud-user", "1001", "Hark 2", "hark", { perms: ["send", "read"], mention: ["all"], ttl: ["7"] }), { kind: "cloud-user", name: "Hark 2", scope: { kind: "room", channel: "1001" }, perms: ["read", "send"], mention: { mode: "all" }, ttlDays: 7, product: "hark" }), "用户触发: 高级设置随请求");
+ok(same(connectPollBody("1001", "早报", " 整理帖子 ", "hark", { mode: ["push"] }), { name: "早报", reads: ["1001"], mode: "push", task: "整理帖子", product: "hark" }), "定时巡群: 名称, 接法, 每轮任务");
+
+ok(slotOf("local", null) === null && slotOf("local", "kiro") === "local:kiro" && slotOf("cloud-poll", "manus") === "cloud-poll:manus", "没点产品就没有表单; 每种 Agent 按产品各一格");
+ok(productOfSlot("local:kiro") === "kiro" && kindOfSlot("cloud-poll:hark") === "cloud-poll" && productOfSlot("cloud-user:chatgpt") === "chatgpt", "格子反查种类与产品");
+ok([...CTX_PRODUCTS, ...CLOUD_PRODUCTS].filter((p) => p !== "other").every((p) => productBrand(p)), "除了 其他, 本地与云的每个产品都有品牌图标");
+ok(productTags("cloud").at(-1)?.value === "other" && productTags("local").at(-1)?.value === "other" && productTags("cloud")[0]?.label === "Hark", "两边的 其他 都只在最后兜底; 云按协议顺序");
+// #589: 弹窗只单独展示协议 FEATURED_PRODUCTS, 其余归进 其他; 清单里的 id 不删, 分类照旧, 显示用通用图标
+ok(same(productTags("cloud").map((t) => t.value), [...FEATURED_PRODUCTS.cloud, "other"]) && same(productTags("local").map((t) => t.value), [...FEATURED_PRODUCTS.local, "other"]), "tag 只有单独展示的产品加 其他");
+ok(same(productTags("cloud").map((t) => t.label), ["Hark", "Grok Bot", "Meta Muse", "其他云 Agent"]) && productTags("local").at(-1)?.label === "其他本地 Agent", "主人在 #589 勾的云 Agent, 两边的 其他 分别叫 其他云 Agent / 其他本地 Agent");
+ok(shownBrand("cloud-user", "hark") === "hark" && shownBrand("cloud-user", "manus") === null && shownBrand("local", "gemini") === null && shownBrand(undefined, "hark") === null, "没单独展示的旧记录用通用图标");
+// 实例设置 connectFeatured 换了清单: tag 与头像都照它, 默认之外的产品也能单独展示
+const mine = { local: ["gemini"], cloud: ["manus", "hark"] } as const;
+ok(same(productTags("cloud", mine).map((t) => t.value), ["manus", "hark", "other"]) && same(productTags("local", mine).map((t) => t.value), ["gemini", "other"]), "tag 照实例设置的清单");
+ok(shownBrand("cloud-user", "manus", mine) === "manus" && shownBrand("cloud-user", "grok", mine) === null, "头像照实例设置的清单");
+// #590: 消息与群资料的头像同一条; 查不到令牌 (已结束) 或旧令牌没产品时按名字认
+const def = FEATURED_PRODUCTS;
+ok(botBrand("hark", "cloud-user", def) === "hark" && botBrand("claude", "local", def) === "claude" && botBrand("gemini", "local", def) === false && botBrand("hark", undefined, def) === false && botBrand(undefined, "local", def) === true, "有产品按单独展示清单, 画不出是通用图标, 没产品按名字");
+ok(botBrand("manus", "cloud-user", mine) === "manus", "消息头像也照实例设置的清单");
+// #603: 还没读到清单时不先按协议默认画品牌, 有产品的画通用图标 (FACE_GLYPH), 没产品的仍按名字
+ok(botBrand("hark", "cloud-user", null) === false && botBrand(undefined, "local", null) === true, "清单没读到时不画默认清单的品牌");
+ok(tokenKindOf(undefined, "manus") === "cloud-user" && tokenKindOf(undefined, "kiro") === "local", "没单独展示的产品仍按清单分云与本地");
+ok(productBrand("chatgpt") === "codex" && productBrand("muse") === "meta" && productBrand("dsh") === "deepseek" && productBrand("other") === null, "不同名的品牌标");
+const a: Cred = { slot: "local:codex", ref: "ctx_a", line: "x", copied: true };
+const b: Cred = { slot: "cloud-user:hark", ref: "ctx_b", line: "y", copied: false };
+ok(same(unused([a, b, undefined]), [b]), "只收回没复制过的");
+ok(credOf([a, b], "ctx_b") === b && !credOf([a], "k1"), "帧按 ref 对上");
+
+console.log(`connect.check: ${n} 项通过`);

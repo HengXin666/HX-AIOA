@@ -1,7 +1,7 @@
 import { agentAccess, type ChatAgent } from "@hx-aioa/protocol";
 import { shortTime } from "../ChatList";
 
-// 群 Agent 的状态 (对照安卓 agents/AgentStatus.kt): 以它实际在不在干活为准。
+// 云 Agent 的状态 (对照安卓 agents/AgentStatus.kt): 以它实际在不在干活为准。
 // joined 是最近一次报到, active 是最近一次用 key 拉消息 / 发消息 (#129); pending 只说明专属指令变了、它还没重新报到,
 // 云 Agent 下次拉指令时会自己换上, 所以只作附注, 不再盖过 "活跃" 显示成 "待报到"。
 export type AgentStatus = { key: "listening" | "active" | "idle" | "new" | "broken"; label: string; dot: "success" | "info" | "muted" | "warning" | "destructive"; line: string; note?: string };
@@ -32,4 +32,9 @@ export function agentStatus(a: ChatAgent, listening: boolean, now = Date.now()):
   if (!seen) return { key: "new", label: "未报到", dot: "warning", line: "还没报到, 把接入语发给它" };
   if (now - seen < ACTIVE_MS) return { key: "active", label: "活跃", dot: "info", line: `${ago(seen, now)}活跃${where}`, ...(note ? { note } : {}) };
   return { key: "idle", label: "空闲", dot: "muted", line: `${ago(seen, now)}活跃${where}`, ...(note ? { note } : {}) };
+}
+
+/** 列表行次行里接在种类后的说明 (#600): 在听已由行尾胶囊说明, 次行不再写一遍; 胶囊放不下的 (多久前活跃, 原因, 附注) 照旧。 */
+export function rowParts(st: AgentStatus, next = ""): string[] {
+  return [st.key === "listening" ? "" : st.line, next, st.note ?? ""].filter(Boolean);
 }

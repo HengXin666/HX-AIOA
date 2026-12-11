@@ -25,9 +25,19 @@ ICONS = [
     "image", "smile", "camera", "megaphone", "keyboard", "undo-2", "forward", "minus",
     # 终端侧栏的 Docker 页 (#206), 与 Web lucide-react 同名
     "container", "rotate-cw", "scroll-text", "square-terminal", "arrow-down",
+    # v9 工作区 dock (#256)
+    "arrow-left-right", "circle-plus",
+    # 会话行左滑与长按 (#359)
+    "log-out", "bell-ring", "pin-off",
+    # 工作区 / 项目 / 域 / 群没设头像时的中性图形 (#457, protocol ui-kit.ts PLACE_GLYPH)
+    "building-2", "hash", "messages-square",
+    # 接入 Agent 选种类: 云 Agent / 本地 Agent (#534), 与 Web lucide-react 同名
+    "cloud", "laptop",
 ]
 # Lucide 已移除品牌图标, 这些名字借用相近图标的路径
 ALIASES = {"github": "git-branch"}
+# 自绘图标 (不在 Lucide 里), 路径与协议 ui-kit.ts AGENT_GLYPH 同 (#569), check-kit 核对
+CUSTOM = {"agent": ['M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719', 'M12 7c.45 2.5 1.5 3.55 4 4-2.5.45-3.55 1.5-4 4-.45-2.5-1.5-3.55-4-4 2.5-.45 3.55-1.5 4-4Z']}
 OUT = Path(__file__).resolve().parent.parent / "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/LucideIcons.kt"
 
 
@@ -88,6 +98,8 @@ def main() -> int:
         lines.append(f'        "{name}" to listOf({body}),')
     for alias, target in ALIASES.items():
         lines.append(f'        "{alias}" to listOf({bodies[target]}),')
+    for name, paths in CUSTOM.items():
+        lines.append(f'        "{name}" to listOf(' + ", ".join('"' + p + '"' for p in paths) + "),")
     lines += ["    )", "}", ""]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines), encoding="utf-8")

@@ -101,9 +101,9 @@ class KitScreenshotTest {
     // 停止 / 重启容器前的确认 (#206, 对齐 HX-UI ConfirmDialog): 危险, 失败留在框里, 普通
     @Test
     fun confirmDialog() = shot("confirm_dialog") {
-        ConfirmCard("停止 site-web-1?", STOP_HINT, "停止", "取消", ConfirmTone.Destructive, busy = false, error = "", onCancel = {}, onConfirm = {})
-        ConfirmCard("重启 site-db-1?", STOP_HINT, "重启", "取消", ConfirmTone.Destructive, busy = false, error = "没有这个容器", onCancel = {}, onConfirm = {})
-        ConfirmCard("清空已完成的传输?", "", "确定", "取消", ConfirmTone.Default, busy = true, error = "", onCancel = {}, onConfirm = {})
+        ConfirmCard("停止 site-web-1?", STOP_HINT, "停止", true, busy = false, error = "", onCancel = {}, onConfirm = {})
+        ConfirmCard("重启 site-db-1?", STOP_HINT, "重启", true, busy = false, error = "没有这个容器", onCancel = {}, onConfirm = {})
+        ConfirmCard("清空已完成的传输?", "", "确定", false, busy = true, error = "", onCancel = {}, onConfirm = {})
     }
 
     // Docker 页的 compose 文件只读视图 (#206, 对齐 HX-UI CodeBlock): yaml 着色, 行号; 其它语言原样

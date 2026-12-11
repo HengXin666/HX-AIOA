@@ -4,17 +4,17 @@ import { Button } from "@hx/ui/ui/button";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
 import { Copy, Languages, Send, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../../kit/feedback";
 import { chats, titleOf, type Message } from "../../../core/chats";
-import { EXTERNAL, LOCALE, TXT_LOADING } from "../../../core/constants";
+import { EXTERNAL, LOCALE } from "../../../core/constants";
 import { mailBody, mailForward } from "../../../core/mail";
 import { translateHtml, trLangOf } from "../../../core/mail-translate";
 import { PageHeader } from "../../kit/Panes";
-import { UserAvatar } from "../../UserAvatar";
+import { KitAvatar, KitLoading } from "../../kit";
 import { MailAvatar } from "./MailAvatar";
 
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
-const copy = (text: string, ok: string) => void navigator.clipboard.writeText(text).then(() => toast.success(ok));
+const copy = (text: string, ok: string) => void kitCopy(text, ok);
 
 // 邮件详情 (对照安卓 ch-maildetail): 验证码, 要点, 关键链接, 正文 (沙箱, 不跑脚本), 外文给翻译条, 可转进群
 export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
@@ -42,7 +42,7 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
     try {
       setTr({ on: true, html: await translateHtml(html!) });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
+      kitToast.error(e instanceof Error ? e.message : String(e));
       setTr({ on: false });
     }
   };
@@ -110,7 +110,7 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
         {doc ? (
           <iframe title="邮件正文" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} className="min-h-[60vh] w-full flex-1 rounded-lg border border-border bg-background" />
         ) : (
-          <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>
+          <KitLoading />
         )}
         {d.url && (
           <a href={d.url} {...EXTERNAL} className="text-xs text-brand underline-offset-2 hover:underline">
@@ -121,7 +121,7 @@ export function MailDetail({ m, back }: { m: Message; back?: () => void }) {
           <Badge variant="secondary">{mail.category ?? mail.vendor}</Badge>
         </div>
       </div>
-      {fwd && <PickChat onPick={(c) => void mailForward(m.id, c).then(() => toast.success(`已转到 ${titleOf(chats.meta(c) ?? { channel: c, updated: 0 })}`)).catch((e: Error) => toast.error(e.message))} onClose={() => setFwd(false)} />}
+      {fwd && <PickChat onPick={(c) => void mailForward(m.id, c).then(() => kitToast.success(`已转到 ${titleOf(chats.meta(c) ?? { channel: c, updated: 0 })}`)).catch((e: Error) => kitToast.error(e.message))} onClose={() => setFwd(false)} />}
     </div>
   );
 }
@@ -145,7 +145,7 @@ export function PickChat({ onPick, onClose }: { onPick: (channel: string) => voi
                   onPick(c.channel);
                 }}
               >
-                <UserAvatar id={c.avatar} name={titleOf(c)} size="sm" />
+                <KitAvatar face={{ kind: "chat", channel: c.channel, photo: c.avatar }} name={titleOf(c)} size="sm" />
                 {titleOf(c)}
               </CommandItem>
             ))}

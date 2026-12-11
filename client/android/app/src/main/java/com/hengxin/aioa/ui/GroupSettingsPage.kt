@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.HomeSection
+import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,11 +21,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.net.ErrKind
+import com.hengxin.aioa.proto.placeLabel
 import com.hengxin.aioa.ui.agents.AgentSettingsPage
-import com.hengxin.aioa.ui.agents.AgentsSection
+import com.hengxin.aioa.ui.agents.MemberPollRows
+import com.hengxin.aioa.ui.agents.PollAgentRows
+import com.hengxin.aioa.ui.groupinfo.AgentConnectPage
 import com.hengxin.aioa.ui.chat.AvatarUploads
 import com.hengxin.aioa.ui.chat.InviteDialog
 import com.hengxin.aioa.ui.chat.ROLE_ADMIN
@@ -31,7 +36,6 @@ import com.hengxin.aioa.ui.chat.RoomApi
 import com.hengxin.aioa.ui.chat.RoomInvite
 import com.hengxin.aioa.ui.chat.RoomMembersPage
 import com.hengxin.aioa.ui.chat.digestLabel
-import com.hengxin.aioa.ui.chat.rememberAvatarPicker
 import com.hengxin.aioa.ui.groupinfo.GiDanger
 import com.hengxin.aioa.ui.groupinfo.GiPage
 import com.hengxin.aioa.ui.groupinfo.GiToggle
@@ -47,14 +51,16 @@ import com.hengxin.aioa.ui.groupinfo.MemberStrip
 import com.hengxin.aioa.ui.groupinfo.Quick
 import com.hengxin.aioa.ui.groupinfo.viewLabel
 import kotlinx.coroutines.launch
+import com.hengxin.aioa.ui.groupinfo.GiEdit
+import com.hengxin.aioa.ui.groupinfo.GiNotice
 
 private const val AVATAR_FAIL = "头像上传失败: "
 
-/** 群聊设置 (#137): 子页 (成员, Agent 设置, 查找, 群文件, 精选) 叠在这一页里, 返回逐级退。 */
+/** 群信息 (#137 #506): 子页 (成员, Agent 设置, 查找, 群文件, 精选, 接入 Agent) 叠在这一页里, 返回逐级退。 */
 @Composable
 fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
     var stack by remember(group) { mutableStateOf(GsStack()) }
-    BackHandler(enabled = stack.canBack) { stack = stack.pop() }
+    BackHandler(enabled = stack.canBack) { stack = stack.back() }
     val push: (GsPage) -> Unit = { stack = stack.push(it) }
     val pop: () -> Unit = { stack = stack.pop() }
     // 资料卡上的 "Agent 设置" (#136) 先记下 keyId 再打开群设置: 直接叠上 Agent 设置, 返回回群设置
@@ -65,6 +71,18 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
             model.groups.settingsAgent = null
         }
     }
+    // 从会话 + 菜单来的接入 (#565): 直接叠上接入页, 关掉回会话而不是群信息
+    var fromChat by remember(group) { mutableStateOf(false) }
+    val connectWanted = model.groups.settingsConnect
+    LaunchedEffect(connectWanted) {
+        if (connectWanted) {
+            stack = GsStack().push(GsPage.Connect)
+            fromChat = true
+            model.groups.settingsConnect = false
+        }
+    }
+    // 长按 "重命名" 直达时名字行已按 editName 进了编辑态, 这里只把标记还原
+    LaunchedEffect(group) { model.groups.editName = false }
     when (val top = stack.top) {
         null -> GroupInfoRoot(model, group, onBack, push)
         is GsPage.Members -> RoomMembersPage(model, group, top.agents, pop) { push(GsPage.Agent(it)) }
@@ -72,16 +90,21 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
         GsPage.Search -> GroupSearchPage(model, group, false, pop)
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
+        // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
+        GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), if (fromChat) ({ fromChat = false; stack = GsStack(); onBack() }) else pop)
     }
 }
+
+/** 只有自己的群没有 role, 主人就是群主。 */
+private fun isGroupOwner(meta: com.hengxin.aioa.ui.chat.ChatMeta?): Boolean = meta?.role == null || meta.role == ROLE_OWNER
 
 @Composable
 private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, push: (GsPage) -> Unit) {
     val g = model.groups
     val dir = g.directory
     val meta = dir.metas[group]
-    // 只有自己的群没有 role, 主人就是群主; 单聊 (#133) 没有 Agent, 邀请, 成员管理与群类型
-    val owner = meta?.role == null || meta.role == ROLE_OWNER
+    // 单聊 (#133) 没有 Agent, 邀请, 成员管理与群类型
+    val owner = isGroupOwner(meta)
     val manage = owner || meta?.role == ROLE_ADMIN
     val memo = group == MessageDb.MEMO_GROUP
     val dm = meta?.isDm == true
@@ -91,59 +114,74 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     var dialog by remember { mutableStateOf<GsDialog?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var invite by remember { mutableStateOf<RoomInvite?>(null) }
+    var notifyOpen by remember { mutableStateOf(false) }
+    val canNotify = canNotifyGroup(model, group)
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度; 失败留着裁好的图, 点 "重试" 不用重新选图
     val avatarKey = AvatarUploads.groupKey(group)
     val job = AvatarUploads.jobs[avatarKey]
-    val upload = { bytes: ByteArray -> AvatarUploads.start(context, avatarKey, bytes) { id -> dir.saveAvatar(group, id) } }
-    val pickAvatar = rememberAvatarPicker({ dir.error = it }) { upload(it) }
+    val saveGroup: suspend (String) -> String? = { id -> dir.saveAvatar(group, id) }
+    val upload = { bytes: ByteArray -> AvatarUploads.start(context, avatarKey, bytes, saveGroup) }
+    val onAvatar: (suspend (com.hengxin.aioa.kit.KitPicked) -> Unit)? = if (manage) ({ img -> AvatarUploads.await(context, avatarKey, img.bytes, saveGroup) }) else null
     LaunchedEffect(job?.done, meta?.avatar) { if (job?.done != null && job.done == meta?.avatar) AvatarUploads.clear(avatarKey) }
     val doInvite = { scope.launch { api.invite(group).onSuccess { invite = it }.onFailure { dir.error = it.message } }; Unit }
-    GiPage(if (dm) "聊天设置" else "群聊设置", busy.orEmpty(), onBack) {
-        // 头部计数可点 (#139): 成员 -> 成员页, Agent -> 成员页的 Agent 标签 (只有群主看得到 Agent 标签)
-        GroupHead(
-            model, group, meta, job, manage && job?.running != true, pickAvatar, Modifier.padding(top = 14.dp).enter(0),
-            onMembers = { if (!memo) push(GsPage.Members()) }, onAgents = if (owner && !memo && !dm) ({ push(GsPage.Members(agents = true)) }) else null,
-        )
+    GiPage(if (dm) "聊天信息" else "群信息", busy.orEmpty(), onBack) {
+        GroupHead(model, group, meta, job, onAvatar, Modifier.padding(top = 14.dp).enter(0))
         job?.error?.let { e ->
             ErrorNote("$AVATAR_FAIL$e", Modifier.padding(top = 8.dp), kind = job.kind ?: ErrKind.guess(e), onRetry = { upload(job.bytes) }, onDismiss = { AvatarUploads.clear(avatarKey) })
         }
         dir.error?.let { e -> ErrorNote(e, Modifier.padding(top = 8.dp), onDismiss = { dir.error = null }) }
-        if (!memo) MemberStrip(group, meta, manage && !dm, { push(GsPage.Members()) }, doInvite, Modifier.enter(1))
-        if (owner && !memo && !dm) Column(Modifier.enter(2)) { AgentsSection(model, group, meta?.agents.orEmpty()) { push(GsPage.Agent(it)) } }
+        if (!memo) MemberStrip(group, meta, manage && !dm, !dm, { push(GsPage.Members()) }, doInvite, { push(GsPage.Connect) }, Modifier.enter(1))
         Row(Modifier.padding(top = 18.dp).enter(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Quick("search", "查找记录", Modifier.weight(1f)) { push(GsPage.Search) }
+            Quick("search", "查找聊天记录", Modifier.weight(1f)) { push(GsPage.Search) }
             Quick("folder", "群文件", Modifier.weight(1f)) { push(GsPage.Files) }
-            Quick("star", "收藏", Modifier.weight(1f)) { g.favoritesOpen = true }
             Quick("sparkles", "精选", Modifier.weight(1f)) { push(GsPage.Picks) }
         }
         Column(Modifier.enter(4)) {
-            HomeSection("资料") {
-                GiValue(if (dm) "备注名" else "群名称", meta?.title ?: group, false, if (manage) { { dialog = GsDialog.Rename } } else null)
-                if (!dm && !memo) GiValue("群公告", meta?.notice?.lineSequence()?.firstOrNull().orEmpty().ifEmpty { "未设置" }, true) { dialog = GsDialog.Notice(manage) }
-                if (!memo) GiValue("所属域", g.folderOf(group) ?: "不在域里", true) { dialog = GsDialog.Folder }
-                if (owner && !dm) GiValue("群类型", digestLabel(meta?.digest) ?: "普通", true) { dialog = GsDialog.Digest }
-                val canView = owner && meta?.isMail != true && !memo && !dm
-                GiValue("展示方式", viewLabel(meta), true, if (canView) { { dialog = GsDialog.View } } else null)
-                if (owner && meta?.isFeed == true) GiValue("信息流标签", "${meta.tags.size} 个" + if (meta.feedTags.isEmpty()) " (默认)" else "", true) { dialog = GsDialog.Tags }
+            // 群里的 Agent (#474 #591, 同 Web 群资料): 群主看得到的定时巡群与外接令牌的合成一段; 接入在输入卡 + 与群成员的 + (#534 #565)
+            if (!memo && !dm) {
+                // 成员拿不到定时巡群资料 (群主私有), 按服务端给的只读名单列, 只看 (#601, 同 Web)
+                val polls = meta?.agents.orEmpty()
+                val open: ((String) -> Unit)? = if (owner) ({ push(GsPage.Agent(it)) }) else null
+                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size) { shared ->
+                    PollAgentRows(model, group, polls, open)
+                    MemberPollRows(model, group, shared)
+                }
             }
-            HomeSection("提醒") {
-                GiToggle("置顶", meta?.pinned == true, false) { dir.setPinned(group, it) }
-                GiToggle("免打扰", meta?.muted == true, true, "照常收消息, 只是不响铃不弹通知") { dir.setMuted(group, it) }
+            GiSection("资料") {
+                GiEdit(if (dm) "备注名" else "群名称", meta?.title ?: group, manage, g.editName) { dir.rename(group, it) }
+                if (!dm && !memo) GiNotice(g, group, meta?.notice.orEmpty(), manage)
+                if (!memo && !dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { GiValue("所属项目", it, true, null) }
+            }
+            // 同微信 "消息免打扰" "置顶聊天": 就地改 (#506)
+            GiSection("消息") {
+                GiToggle("置顶聊天", meta?.pinned == true, false) { dir.setPinned(group, it) }
+                // 三态 + 跟随上一级 (#259); 项目里没加入的群不显示 (服务端 403)
+                if (canNotify) GiValue("提醒", com.hengxin.aioa.proto.notifyLabel(model.notify.rules.mode(group)) + if (meta?.notify == null) " (${com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL})" else "", true) { notifyOpen = true }
+            }
+            // 同飞书 "群管理": 只给群主与管理员, 改了对所有成员生效
+            if (manage) GiSection(if (dm) "聊天管理" else "群管理") {
+                if (owner && !dm) GiValue("群类型", digestLabel(meta?.digest) ?: "普通", false) { dialog = GsDialog.Digest }
+                val canView = owner && meta?.isMail != true && !memo && !dm
+                GiValue("展示方式", viewLabel(meta), owner && !dm, if (canView) { { dialog = GsDialog.View } } else null)
+                if (owner && meta?.isFeed == true) GiValue("信息流标签", "${meta.tags.size} 个" + if (meta.feedTags.isEmpty()) " (默认)" else "", true) { dialog = GsDialog.Tags }
                 // 实时状态提示: 群主 / 管理员可关, 关了服务端不再推这类帧
                 if (!memo && (meta?.canTune ?: true)) {
                     GiToggle("显示 \"正在输入\"", meta?.hideTyping != true, true) { dir.setHideTyping(group, !it) }
                     if (!dm) GiToggle("显示${Constants.CLOUD_AGENT} 正在监听", meta?.hideListening != true, true) { dir.setHideListening(group, !it) }
                 }
+                // 外接令牌 (#266): 只有群主能关, 关了所有外接令牌都读不到也发不进本群
+                if (owner && !memo) GiToggle(com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE, meta?.ctx != false, true, com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE_SUB) { dir.setCtx(group, it) }
             }
             val leave = meta?.shared == true && meta.role != ROLE_OWNER
-            if (owner || leave) HomeSection("") {
+            if (owner || leave) GiSection("") {
                 if (owner) GiDanger("清空聊天记录", false) { dialog = GsDialog.Clear }
-                if (owner && !memo) GiDanger("删除群", true) { dialog = GsDialog.Delete }
-                if (leave) GiDanger(if (dm) "删除单聊" else "退出群", owner) { dialog = GsDialog.Leave }
+                if (owner && !memo) GiDanger("解散群聊", true) { dialog = GsDialog.Delete }
+                if (leave) GiDanger(if (dm) "删除单聊" else "退出群聊", owner) { dialog = GsDialog.Leave }
             }
         }
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
+    if (notifyOpen) GroupNotifySheet(model, group) { notifyOpen = false }
     GsDialogs(g, group, meta, dialog, { dialog = null }, onClear = {
         busy = "正在清空..."
         g.clearHistory(group) { err -> busy = null; err?.let { dir.error = "清空失败: $it" } }

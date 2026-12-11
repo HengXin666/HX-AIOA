@@ -17,24 +17,27 @@ const val ROLE_ADMIN = "admin"
 
 /** "我的" 下的页面; ROOT 是分组列表, 其余每项一个独立子页, 父页都是 ROOT (从别的栏直接跳进来的, 返回回到来源栏)。 */
 enum class SettingsPage(val title: String, val icon: String) {
-    ROOT("我的", "user"),
+    ROOT("我", "user"),
     ACCOUNT("账号", "user"),
     MEMBERS("成员与邀请", "user"),
+    WORKSPACES("工作区", "folder"),
     SOURCES("数据源", "send"),
-    INTEGRATIONS("接入总览", "bot"),
+    INTEGRATIONS("接入总览", "plug"),
     PLUGINS("插件市场", "puzzle"),
     SHARES("共享", "users"),
+    CTX(com.hengxin.aioa.ui.ctx.CTX_TITLE, com.hengxin.aioa.ui.ctx.CTX_ICON),
     SERVER("服务端", "server"),
-    PROXY("代理", "plug"),
+    PROXY("代理", "globe"),
     LINK_LOG("调试模式", "file-text"),
     NOTIFY("通知设置", "bell"),
     APPEARANCE("外观", "palette"),
     SYSTEM("系统权限", "shield-check"),
     CF_USAGE("CF 总览", "gauge"),
     SENDERS("系统发送者", "bell"),
+    PROMPTS("提示词", "scroll-text"),
     STORAGE("存储", "hard-drive"),
     UPDATE("更新", ICON_REFRESH),
-    ABOUT("关于", "bot"),
+    ABOUT("关于", "scroll-text"),
 }
 
 /** 工作台在 "资源" 页, 这里只是入口, 不是子页。 */

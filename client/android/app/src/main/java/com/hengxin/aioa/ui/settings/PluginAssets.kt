@@ -1,10 +1,10 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.GlassBox
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
@@ -81,7 +80,6 @@ fun PluginIcon(name: String, url: String? = null, size: Dp = ICON_BOX) {
         Image(img, null, Modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
         return
     }
-    Box(Modifier.size(size).clip(shape).background(c.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-        Icon(name.ifEmpty { PluginApi.DEFAULT_ICON }, c.accent, size * ICON_RATIO)
-    }
+    // 没有图片: Kit 玻璃图标块 (同设置行的 GlassGlyph 底座), 不在页面里调色块
+    GlassBox(size) { Icon(name.ifEmpty { PluginApi.DEFAULT_ICON }, c.accent, size * ICON_RATIO) }
 }

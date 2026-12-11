@@ -3,6 +3,8 @@ import {
   MAX_PLUGIN_TEXT,
   MAX_SOURCES,
   GH_SERVICE,
+  LOCAL_SOURCE,
+  LOCAL_SOURCE_NAME,
   OFFICIAL_SOURCE,
   PLUGIN_INDEX_FILE,
   PLUGIN_MANIFEST_FILE,
@@ -21,6 +23,7 @@ import {
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
+import { type ImportRow, ImportStore, importMeta } from "./import-store";
 import { IDX, MarketStore } from "./market-store";
 import { showFields } from "./show";
 
@@ -85,7 +88,7 @@ async function readCappedBytes(res: Response, max: number, name: string): Promis
   return out;
 }
 
-async function fetchText(url: string, max: number, token?: string): Promise<string> {
+export async function fetchText(url: string, max: number, token?: string): Promise<string> {
   const name = url.split("/").slice(-2).join("/");
   return readCapped(await fetchOk(url, name, token), max, name);
 }
@@ -133,9 +136,18 @@ async function sha256(text: string): Promise<string> {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** 导入的插件在索引里的条目: 内嵌清单只给展示与分面用, 放行仍读 plugin.json。 */
+function importEntry(r: ImportRow): Entry {
+  const m = JSON.parse(r.manifest) as Partial<PluginManifest>;
+  const pick = { icon: m.icon, author: m.author, tags: m.tags, clients: m.clients, engines: m.engines, tenancy: m.tenancy };
+  const extra = Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== undefined));
+  return { id: r.id, name: r.name, summary: m.summary ?? "", version: r.version, ...extra, manifest: m };
+}
+
 /** 多源市场: 只在有人打开市场, 看详情或放行时拉, 结果落库按版本复用。 */
 export class Market {
   private readonly store: MarketStore;
+  readonly imports: ImportStore;
   private readonly loaded = new Map<string, Loaded>();
   private readonly skipped = new Map<string, string[]>();
   private readonly counts = new Map<string, number>();
@@ -149,6 +161,25 @@ export class Market {
     private readonly ghToken: () => Promise<string> = () => Promise.reject(new ApiFail(409, CODE_BAD_REQUEST, "没有 GitHub 授权")),
   ) {
     this.store = new MarketStore(sql);
+    this.imports = new ImportStore(sql);
+  }
+
+  /** 本机 http 只在官方源本身指向本机时放行 (本地开发与 e2e)。 */
+  localDev(): boolean {
+    return /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(this.official().url);
+  }
+
+  /** 本地导入源 (#118): 有导入的插件才出现, 排在最后, 撞名时让给别的源。 */
+  private local(): MarketSource[] {
+    const list = this.imports.list();
+    if (!list.length) return [];
+    return [{ id: LOCAL_SOURCE, name: LOCAL_SOURCE_NAME, url: "", link: "", local: true, added: 0, imports: list.map(importMeta) }];
+  }
+
+  /** 导入或更新之后: 本地源的索引与这个插件的文件缓存作废。 */
+  importChanged(id: string): void {
+    this.loaded.delete(LOCAL_SOURCE);
+    this.store.dropPlugin(LOCAL_SOURCE, id);
   }
 
   private official(): MarketSource {
@@ -158,7 +189,7 @@ export class Market {
 
   /** 官方源在前, 其余按添加顺序; 带最近一次拉取的状态。 */
   sources(): MarketSource[] {
-    return [this.official(), ...this.store.sources()].map((s) => {
+    return [this.official(), ...this.store.sources(), ...this.local()].map((s) => {
       const l = this.loaded.get(s.id);
       const skipped = this.skipped.get(s.id);
       const count = this.counts.get(s.id) ?? l?.entries.length;
@@ -180,8 +211,21 @@ export class Market {
   }
 
   /** 读源里的文件; 私有源带上 GitHub 授权。 */
-  private async get(src: Pick<MarketSource, "url" | "private">, path: string, max: number): Promise<string> {
+  private async get(src: Pick<MarketSource, "url" | "private" | "local">, path: string, max: number): Promise<string> {
+    if (src.local) return this.localFile(path);
     return fetchText(`${src.url}/${path}`, max, src.private ? await this.ghToken() : undefined);
+  }
+
+  /** 本地源的文件: plugin.json, 清单里写的提示词与介绍; 别的一律没有。 */
+  private localFile(path: string): string {
+    const at = path.indexOf("/");
+    const row = this.imports.get(path.slice(0, at));
+    const name = path.slice(at + 1);
+    if (row && name === PLUGIN_MANIFEST_FILE) return row.manifest;
+    const m = row ? (JSON.parse(row.manifest) as Partial<PluginManifest>) : {};
+    if (row && name === m.prompt) return row.prompt;
+    if (row && name === m.readme) return row.readme;
+    throw new ApiFail(404, CODE_NOT_FOUND, `市场里没有 ${path}`);
   }
 
   /**
@@ -190,11 +234,11 @@ export class Market {
    */
   async addSource(link: string, owner = false): Promise<MarketSource> {
     // 本机 http 只在官方源本身指向本机时放行 (本地开发与 e2e)
-    const p = parseMarketLink(link, /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(this.official().url));
+    const p = parseMarketLink(link, this.localDev());
     if (typeof p === "string") throw new ApiFail(400, CODE_BAD_REQUEST, p);
     const third = this.store.sources();
     if (third.length >= MAX_SOURCES) throw new ApiFail(400, CODE_BAD_REQUEST, `第三方源最多 ${MAX_SOURCES} 个`);
-    if (p.id === OFFICIAL_SOURCE || third.some((s) => s.id === p.id)) throw new ApiFail(409, CODE_CONFLICT, "这个源已经加过了");
+    if (p.id === OFFICIAL_SOURCE || p.id === LOCAL_SOURCE || third.some((s) => s.id === p.id)) throw new ApiFail(409, CODE_CONFLICT, "这个源已经加过了");
     let last = "";
     let missing = true;
     const tries = p.candidates.map((url) => ({ url }) as { url: string; private?: true });
@@ -227,8 +271,9 @@ export class Market {
   }
 
   removeSource(id: string): boolean {
+    if (id === OFFICIAL_SOURCE || id === LOCAL_SOURCE) return false;
     for (const m of [this.loaded, this.skipped, this.counts]) m.delete(id);
-    return id !== OFFICIAL_SOURCE && this.store.dropSource(id);
+    return this.store.dropSource(id);
   }
 
   private keep(id: string, text: string, at: number, error?: string, retry?: number): Loaded {
@@ -237,9 +282,18 @@ export class Market {
     return l;
   }
 
+  private keepLocal(): Loaded {
+    const list = this.imports.list();
+    const l: Loaded = { at: Math.max(0, ...list.map((r) => r.at)), entries: list.map(importEntry) };
+    this.loaded.set(LOCAL_SOURCE, l);
+    return l;
+  }
+
   /** 一个源的索引: 内存 → 库 → 网络; 拉失败时用旧的 (时间仍是旧索引的) 并记下原因, 5 分钟后再试。 */
   private load(src: MarketSource, mode: FetchMode): Promise<Loaded> {
     const now = Date.now();
+    // 本地源只读库, 不发请求, 每次现算
+    if (src.local) return Promise.resolve(this.keepLocal());
     const mem = this.loaded.get(src.id);
     if (mem) {
       const fresh = mode === "cache" ? now - mem.at < INDEX_TTL : mode === "force" ? false : now - mem.at < FRESH_REUSE;
@@ -320,6 +374,7 @@ export class Market {
   /** 插件目录里的一张图: 只读, 不落库 (边缘缓存由调用方做); 私有源带主人令牌。 */
   async asset(src: MarketSource, id: string, path: string, max: number): Promise<Uint8Array> {
     const name = `${id}/${path}`;
+    if (src.local) throw new ApiFail(404, CODE_NOT_FOUND, `导入的插件没有图片 ${name}`);
     return readCappedBytes(await fetchOk(`${src.url}/${name}`, name, src.private ? await this.ghToken() : undefined), max, name);
   }
 

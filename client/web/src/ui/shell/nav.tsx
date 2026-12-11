@@ -1,8 +1,8 @@
 import { Activity, Cloud, Container, FolderGit2, HardDrive, LayoutDashboard, MessageSquare, Monitor, Puzzle, Server, SquareTerminal, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect } from "react";
-import { useAttention, useChats } from "../../app/hooks";
+import { useAttention } from "../../app/hooks";
 import { nav, type AreaId } from "../../app/router";
-import { chats } from "../../core/chats";
+import { useProjectBadges } from "../../core/notify";
 
 /** 子页: path 是区域下的路径段 (空数组为区域首页); owner 只给主人看 */
 /** id: 账号设置 homeTabs 里的页面 id, 与安卓一致 (#daily, CHAT, AGENT, RESOURCES, ME, #servers, #drive); 安卓没有的子页用 #hosts / #cf / #github */
@@ -77,20 +77,15 @@ export const NAV: NavItem[] = [
 // -1 表示有新内容但数不出条数, 只画圆点
 export type Counts = Partial<Record<AreaId, { n: number; tone: "danger" | "plain" }>>;
 
+// "消息" 只计全部项目的提醒数 (#345 待定 1): 别的项目有人 @ 我也不漏, 普通未读留给列表
 export function useNavCounts(): Counts {
   const att = useAttention();
-  useChats();
-  let unread = 0;
-  let dot = false;
-  for (const c of chats.ordered()) {
-    if (c.muted) continue;
-    const n = chats.unread(c);
-    if (n < 0) dot = true;
-    else unread += n;
-  }
+  const badges = useProjectBadges();
+  let alerts = 0;
+  for (const b of badges.values()) alerts += b.alerts;
   const counts: Counts = {};
   if (att.items.length) counts.overview = { n: att.items.length, tone: "danger" };
-  if (unread || dot) counts.chat = { n: unread || -1, tone: "plain" };
+  if (alerts) counts.chat = { n: alerts, tone: "plain" };
   if (att.waiting.length) counts.agent = { n: att.waiting.length, tone: "danger" };
   return counts;
 }

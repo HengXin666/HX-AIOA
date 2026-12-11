@@ -1,7 +1,6 @@
 package com.hengxin.aioa.gallery
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +17,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
@@ -73,7 +74,7 @@ private val IME = listOf(Item("候选窗跟随光标", issue = 3, kids = listOf(
 @Composable
 fun TodoTreeDemo() {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("点子待办", "16 条 · 已完成 6", right = "plus")
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("树" to true, "看板" to false, "按截止" to false).forEach { (s, on) ->
@@ -91,7 +92,7 @@ fun TodoTreeDemo() {
 @Composable
 private fun Group(name: String, n: Int, tone: Color, items: List<Item>) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface).border(1.dp, c.border.copy(alpha = 0.6f), RoundedCornerShape(16.dp))) {
+    ListGroup {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (tone == Color.Unspecified) Icon("layers", c.textSecondary, 15.dp) else Icon("github", tone, 15.dp)
             Text(name, c.text, 14, Modifier.weight(1f), weight = FontWeight.SemiBold)

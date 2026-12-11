@@ -1,10 +1,11 @@
 {
   "name": "hx-aioa",
-  "version": "8.0",
-  "cli": "0.6.0",
+  "version": "9.0",
+  "cli": "0.7.7",
   "files": [
     "SKILL.md",
     "references/cli.md",
+    "references/ctx.md",
     "references/feed.md",
     "references/github.md",
     "references/pdata.md",

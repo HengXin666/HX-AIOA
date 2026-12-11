@@ -1,0 +1,55 @@
+import { CTX_CID_MAX } from "@hx-aioa/protocol";
+// 外接令牌 (#266) 服务端常量
+export const CTX_RATE_PER_MIN = 120;
+export const CTX_USED_GAP_MS = 10 * 60_000;
+export const CTX_PREFIX_SHOWN = 8;
+export const CTX_TEXT_MAX = 8000;
+export const CTX_MAX_CHARS_CAP = 8000;
+export const CTX_CHAIN_DEPTH = 10;
+// 机器人之间的接力深度上限 (#321); 上一跳按送达记录与 cause 接上 (#330)
+export const CTX_HOP_MAX = 4;
+export const CTX_AROUND_DEFAULT = 5;
+export const CTX_AROUND_MAX = 30;
+export const CTX_REPLY_SCAN = 2000;
+export const CTX_BUNDLE_MAX = 100;
+export const CTX_SEARCH_DAYS = 30;
+// search 单独限流, 每次最多读这么多行, 各群分页从小到大
+export const CTX_SEARCH_SCAN = 2000;
+export const CTX_SEARCH_PER_MIN = 10;
+export const CTX_SEARCH_PAGE_MIN = 10;
+export const CTX_SEARCH_PAGE_MAX = 200;
+export const CTX_LISTEN_SCAN = 2000;
+export const CTX_WS_BACKLOG = 20;
+export const CTX_WS_TAG_PREFIX = "ctx:";
+export const CTX_WS_DEVICE = "ctx";
+export const CTX_REVOKED_CODE = 4401;
+export const DAY_MS = 86_400_000;
+export const HOUR_MS = 3_600_000;
+export const SECOND_MS = 1000;
+export const NEG = "-";
+export const LIST_SEP = ",";
+export const HEADER_UPGRADE = "Upgrade";
+export const UPGRADE_WS = "websocket";
+export const TEXT_PLAIN = "text/plain; charset=utf-8";
+export const NEWEST = "newest";
+
+export const ERR_CTX_TOKEN = "外接令牌无效或已过期";
+export const ERR_CTX_PERM = "外接令牌没有这个权限";
+export const ERR_CTX_ROOM = "群不在外接令牌的范围内, 或已关闭外接";
+export const ERR_CTX_GONE = "消息不存在";
+export const ERR_CTX_NAME_TAKEN = "已有同名的外接令牌";
+export const ERR_CTX_SCOPE = "范围不合法或看不到";
+export const ERR_CTX_PERMS = "权限需为 read / listen / send 的非空组合";
+export const ERR_CTX_KIND = "种类需为 local / cloud-user 之一";
+export const ERR_CTX_PRODUCT = "产品不认识, 可选值见协议 CTX_PRODUCTS (本地 Agent) 与 CLOUD_PRODUCTS (云 Agent)";
+export const ERR_CTX_FILTER = "过滤器不存在";
+export const ERR_CTX_FILTER_BAD = "过滤器格式不合法";
+export const ERR_CTX_FILTER_USED = "过滤器还被外接令牌引用";
+export const ERR_CTX_TEXT = `正文需为 1 到 ${CTX_TEXT_MAX} 字`;
+export const ERR_CTX_REPLY = "被引用的消息不存在";
+export const ERR_CTX_CAUSE = "cause 需为触发这条回帖的消息 seq";
+export const ERR_CTX_CID = `cid 需为 1 到 ${CTX_CID_MAX} 字的字符串`;
+export const ERR_CTX_ANCHOR = "anchor 需为 newest, 消息 seq 或时间";
+export const ERR_CTX_NOT_IMPL = "暂未实现";
+export const ERR_CTX_MENTION = "mention 需为 {mode: self | all} 或 {mode: list, users: 账号 id 列表}";
+export const ERR_CTX_NO_OWNER = "还没有主人账号, 发出的外接令牌用不了。先注册主人账号再颁发";

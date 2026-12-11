@@ -24,6 +24,7 @@ import { CODE_NOT_FOUND, GET, OWNER_NAME, POST, PUT } from "../constants";
 import { type Core, OWNER, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, badJson, fail, json, readJson } from "../http";
 import { removeMessage } from "../recall";
+import { ownerSees } from "../room-access";
 
 const KEY_PREFS = "prefs";
 const KEY_RULES = "rules";
@@ -52,7 +53,8 @@ async function plainOf(core: Core, ev: Envelope): Promise<string> {
  */
 export async function forwardMail(core: Core, ev: Envelope, channel: string, by?: string): Promise<Envelope> {
   if (ev.kind !== "event" || !ev.data.mail) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_MAIL);
-  if (!core.chats.chat(channel)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_CHAT);
+  // 转发与自动规则都以母号身份发, 母号看不到的群 (#487) 当不存在
+  if (!core.chats.chat(channel) || !ownerSees(core, channel)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_CHAT);
   const m = ev.data.mail;
   const body = (await plainOf(core, ev)).trim();
   const cut = body.length > MAX_FWD_TEXT ? `${body.slice(0, MAX_FWD_TEXT)}\n...(已截断, 原文见附件)` : body;

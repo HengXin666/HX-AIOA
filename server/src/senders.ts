@@ -11,7 +11,7 @@ type Row = { sid: string; name: string; icon: string | null; alias: string | nul
 
 export const isSystemSender = (sid: string): boolean => sid === SRC_SYSTEM || sid.startsWith(SYSTEM_PREFIX) || sid === TERMINAL;
 
-/** 群 Agent 等非真人来源 (#121): 来源 id 与当前名字, 主人也能给它们改名换头像。 */
+/** 云 Agent 等非真人来源 (#121): 来源 id 与当前名字, 主人也能给它们改名换头像。 */
 export type AgentSource = { id: string; name: string; created?: number };
 
 /**
@@ -65,7 +65,7 @@ export class SenderStore {
 
   /**
    * Agent 来源 (#121) 补登: 现有的 Agent 来源都登记, 默认名跟着来源走, 别名与头像不动 (#123 旧表并过来的头像也留着);
-   * 来源删掉了的行留着不删, 免得丢主人设过的头像。列表与改名前调用, 这样没发过言的群 Agent 也能先设好头像。
+   * 来源删掉了的行留着不删, 免得丢主人设过的头像。列表与改名前调用, 这样没发过言的云 Agent 也能先设好头像。
    */
   syncAgents(agents: AgentSource[], now = Date.now()): void {
     for (const a of agents) {

@@ -1,8 +1,8 @@
 import type { ViewAction, ViewTime } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { createContext, useContext, useEffect, useState } from "react";
 import { SECOND, timeText, type FormValues } from "../../core/pview-fmt";
+import { KitConfirm } from "../kit";
 
 // 插件界面 (#209) 的共享上下文: 动作交回 usePluginView, 时刻每秒走 (只有用到时刻的格子订阅它)
 export type Act = (a: ViewAction, form?: FormValues) => Promise<boolean>;
@@ -45,7 +45,7 @@ export function ActionButton({ a, form, size = "sm", disabled }: { a: ViewAction
         {a.label}
       </Button>
       {a.confirm && (
-        <ConfirmDialog open={ask} onOpenChange={setAsk} title={a.label} description={a.confirm} confirmLabel={a.label} tone={a.tone === "danger" ? "destructive" : "default"} onConfirm={run} />
+        <KitConfirm open={ask} onOpenChange={setAsk} title={a.label} description={a.confirm} action={a.label} danger={a.tone === "danger"} onConfirm={run} />
       )}
     </>
   );

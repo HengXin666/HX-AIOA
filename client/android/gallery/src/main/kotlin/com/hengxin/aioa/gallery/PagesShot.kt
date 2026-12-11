@@ -18,8 +18,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import com.hengxin.aioa.kit.AioaTheme
-import com.hengxin.aioa.kit.Appearance
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 
@@ -38,6 +36,14 @@ val PAGE_SCREENS: List<Pair<String, @Composable () -> Unit>> = listOf(
     "5-github" to { PgGithub() },
     "6-states" to { PgStates() },
     "7-plugin" to { PgPlugin() },
+    // 第三批 (#230): 页面内部布局
+    "8-source-add" to { PgSourceAdd() },
+    "9-docker" to { PgDocker() },
+    "10-drive" to { PgDrive() },
+    "11-transfers" to { PgDriveTransfers() },
+    "12-agent" to { PgAgent() },
+    "13-todo" to { PgTodoSheet() },
+    "14-report" to { PgReport() },
 )
 
 /** 画廊 "页面布局" 页: 每屏放进手机高的框里, 框内的页自己滚动, 不与画廊外层的滚动套在一起。 */
@@ -56,14 +62,14 @@ private val HAIRLINE_W = 1.dp
 
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "build/pages").apply { mkdirs() }
-    for (dark in listOf(true, false)) for ((name, page) in PAGE_SCREENS) {
+    for ((name, page) in PAGE_SCREENS) {
         val scene = ImageComposeScene((P_W * P_SCALE).toInt(), (P_H * P_SCALE).toInt(), Density(P_SCALE)) {
-            CompositionLocalProvider(LocalDensity provides Density(P_SCALE)) { AioaTheme(Appearance(dark = dark)) { page() } }
+            CompositionLocalProvider(LocalDensity provides Density(P_SCALE)) { LiuliStage { page() } }
         }
         var t = 0L
         while (t < P_SETTLE_MS) { scene.render(t * 1_000_000); t += P_FRAME_MS }
         val image = scene.render(P_SETTLE_MS * 1_000_000)
-        File(out, "$name-${if (dark) "dark" else "light"}.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        File(out, "$name-dark.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
     }
     println("输出到 ${out.path}")

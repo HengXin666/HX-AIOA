@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 
-// 图表调色板 (#142): 色值全部来自 HX-UI 令牌 (HxUi 浅 / 深) 与当前主题令牌 (AioaColors),
+// 图表调色板 (#142): 色值全部来自当前主题令牌 (AioaColors, 由 design/theme.json 生成),
 // 这里只做两件事: 按语义挑色, 按底色把对比度补到 3:1 (WCAG 非文字图形)。不写任何色值。
 
 /** 图形与底色的最低对比度。 */
@@ -52,27 +52,38 @@ data class ChartPalette(
     fun fill(c: Color, strong: Boolean = false): Color = c.copy(alpha = if (strong) 0.85f else if (dark) 0.5f else 0.4f)
 }
 
-/** 当前主题下的图表调色板。 */
+/** 当前主题下的图表调色板; 在琉璃里系列色对玻璃补到 3:1, 网格与空轨取 [chartInk]。 */
 @Composable
 fun chartPalette(): ChartPalette {
     val t = Aioa.tokens
-    return remember(t) { chartPaletteOf(t.colors, t.dark) }
+    val ink = chartInk()
+    val liuli = LocalLiuli.current
+    return remember(t, ink, liuli) { chartPaletteOf(t.colors, t.dark).let { if (liuli) it.onGlass(ink) else it } }
+}
+
+/** 琉璃上的一套: 图形色经 [ChartInk.fix], 网格 / 空轨 / 热力格底换成玻璃墨色。 */
+fun ChartPalette.onGlass(ink: ChartInk): ChartPalette {
+    val p = ink.fix(primary)
+    return copy(
+        primary = p, accent = ink.fix(accent), success = ink.fix(success), warning = ink.fix(warning), danger = ink.fix(danger),
+        neutral = ink.fix(neutral), teal = ink.fix(teal), amber = ink.fix(amber), green = ink.fix(green), series = series.map(ink::fix),
+        heat = listOf(ink.track) + (1..HEAT_STOPS.size).map { heatTint(ink.track, p, it) }, grid = ink.grid, track = ink.track,
+    )
 }
 
 /**
- * 由主题令牌算调色板: 主色 = 主题强调色 (用户选了彩色时) 否则 HX-UI info;
- * 第二系列 = HX-UI chart4; 青 / 琥珀 / 绿 = HX-UI chart2 / chart3 / chart5; 语义色取主题令牌。
+ * 由主题令牌算调色板: 主色 = 主题强调色 (用户选了彩色时) 否则 chart1;
+ * 第二系列 = chart4; 青 / 琥珀 / 绿 = chart2 / chart3 / chart5; 语义色取主题令牌。
  */
 fun chartPaletteOf(c: AioaColors, dark: Boolean): ChartPalette {
-    val hx = if (dark) HxUi.dark else HxUi.light
     // 最不利的底: 浅色取更暗的那层 (卡片底), 深色取更亮的那层
     val bgs = listOf(c.background, c.surface)
     fun fix(x: Color) = ensureContrast(x, bgs, dark)
-    val primary = fix(if (chroma(c.accent) >= CHROMA_MIN) c.accent else hx.info)
-    val accent = fix(hx.chart4)
-    val teal = fix(hx.chart2)
-    val amber = fix(hx.chart3)
-    val green = fix(hx.chart5)
+    val primary = fix(if (chroma(c.accent) >= CHROMA_MIN) c.accent else c.chart1)
+    val accent = fix(c.chart4)
+    val teal = fix(c.chart2)
+    val amber = fix(c.chart3)
+    val green = fix(c.chart5)
     val success = fix(c.success)
     val warning = fix(c.warning)
     val danger = fix(c.danger)
@@ -100,11 +111,11 @@ fun contrastOf(a: Color, b: Color): Float {
 }
 
 /** 对比度不够时往远离底色的方向 (浅色变暗, 深色变亮) 一点点混, 色相不变。 */
-fun ensureContrast(x: Color, bgs: List<Color>, dark: Boolean, min: Float = CHART_MIN_CONTRAST): Color {
+fun ensureContrast(x: Color, bgs: List<Color>, dark: Boolean, min: Float = CHART_MIN_CONTRAST, maxMix: Float = FIX_MAX): Color {
     val toward = if (dark) Color.White else Color.Black
     var k = 0f
     var out = x
-    while (bgs.minOf { contrastOf(out, it) } < min && k < FIX_MAX) {
+    while (bgs.minOf { contrastOf(out, it) } < min && k < maxMix) {
         k += FIX_STEP
         out = lerp(x, toward, k)
     }

@@ -1,20 +1,57 @@
-import { MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
-import { Bot, Users } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AGENT_KINDS, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
+import { Fragment, useEffect, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
-import { UserAvatar } from "../UserAvatar";
+import { useChatBots } from "../../core/ctx";
+import { faces } from "../../core/faces";
+import { useProjects } from "../../core/projects";
+import { PATH_WORKSPACE_MEMBERS } from "../../core/projects-const";
+import { KitAvatar } from "../kit";
+import { PersonAvatar } from "../people/PersonAvatar";
+import { flatten, type Candidate, type CandidateGroup, type CandidateInput, type WorkspaceMembers } from "./mention-groups";
 
-export type Candidate = { id: string; name: string; kind: "all" | "agent" | "user"; avatar?: string };
+export type { Candidate } from "./mention-groups";
 // 输入框里光标前的 "@词": 只在行首或空白后才算
 const AT_RE = /(?:^|\s)@([^\s@]*)$/;
-const MAX_SHOWN = 8;
+const KIND_NOTE: Record<Candidate["kind"], string> = { all: "所有人", agent: "群主接入", bot: "", user: "" };
 
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 
-// @ 候选 (对照安卓 ch-mention, #131): 全体, 群 Agent, 真人; 成员只在第一次弹出时取一页
-export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean): Candidate[] {
+type WsMembers = { members?: { member: string }[] };
+// 工作区成员按工作区缓存 (本页会话内), 只为 @ 分组用
+const wsCache = new Map<string, Promise<ReadonlySet<string>>>();
+const wsMembers = (id: string) => {
+  let p = wsCache.get(id);
+  if (!p) {
+    p = api<WsMembers>(fill(PATH_WORKSPACE_MEMBERS, id))
+      .then((r) => new Set((r?.members ?? []).map((m) => m.member)))
+      .catch(() => new Set<string>());
+    wsCache.set(id, p);
+  }
+  return p;
+};
+
+function useWorkspaces(active: boolean): WorkspaceMembers[] | null {
+  const { view } = useProjects();
+  const [got, setGot] = useState<WorkspaceMembers[] | null>(null);
+  const key = view.workspaces.map((w) => w.id).join();
+  useEffect(() => {
+    if (!active || !view.workspaces.length) return;
+    let live = true;
+    const list = [...view.workspaces].sort((a, b) => a.ord - b.ord);
+    void Promise.all(list.map((w) => wsMembers(w.id).then((members) => ({ id: w.id, name: w.name, members })))).then((r) => live && setGot(r));
+    return () => {
+      live = false;
+    };
+  }, [active, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return got;
+}
+
+// @ 候选 (对照安卓 ch-mention, #131 #351): 全体, 云 Agent, 可 @ 的本地 Agent (服务端 canMention, 组头已写种类, 备注只写谁颁发), 真人按工作区; 成员只在第一次弹出时取一页
+export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean): CandidateInput {
   const [users, setUsers] = useState<Candidate[] | null>(null);
   const room = Boolean(meta?.members);
+  const bots = useChatBots(channel);
+  const workspaces = useWorkspaces(active && room);
   useEffect(() => {
     if (!active || users || !room) return;
     const me = currentUser()?.id;
@@ -22,34 +59,51 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
       .then((r) => setUsers((r?.members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar }))))
       .catch(() => setUsers([]));
   }, [active, users, room, channel]);
-  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent" }));
-  const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all" }] : [];
-  return [...all, ...agents, ...(users ?? [])];
+  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar }));
+  const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
+  // 用户触发的云 Agent 也拿外接令牌, 归到云 Agent 组 (#534)
+  const mentionable = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, cloud: AGENT_KINDS[b.kind].family === "cloud", note: `${b.issuer.name} 颁发` }));
+  const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
+  const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));
+  return { head: [...all, ...agents, ...cloud], bots: local, users: users ?? [], workspaces };
 }
 
-export const filterCandidates = (list: Candidate[], q: string): Candidate[] => {
-  const k = q.toLowerCase();
-  return list.filter((c) => c.name.toLowerCase().includes(k)).slice(0, MAX_SHOWN);
-};
+// 人 = 其头像, 云 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)
+const icon = (c: Candidate) =>
+  c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : <KitAvatar face={c.kind === "all" ? { kind: "place", place: "group", photo: c.avatar } : { kind: "agent", brand: true, photo: c.avatar }} name={c.name} size="sm" />;
 
-export function MentionList({ items, index, onPick }: { items: Candidate[]; index: number; onPick: (c: Candidate) => void }) {
-  if (!items.length) return null;
+export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[]; index: number; onPick: (c: Candidate) => void }) {
+  const flat = flatten(groups);
+  if (!flat.length) return null;
+  const at = flat[index]?.key;
   return (
-    <ul role="listbox" aria-label="@ 选择" className="absolute bottom-full left-0 z-20 mb-2 w-64 max-w-full overflow-hidden rounded-lg border border-border bg-popover p-1 shadow-md">
-      {items.map((c, i) => (
-        <li key={c.id} role="option" aria-selected={i === index}>
-          <button
-            type="button"
-            // 不抢输入框焦点
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onPick(c)}
-            className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm [&_svg]:size-4 ${i === index ? "bg-accent" : "hover:bg-muted"}`}
-          >
-            {c.kind === "user" ? <UserAvatar id={c.avatar} name={c.name} size="sm" /> : c.kind === "agent" ? <Bot /> : <Users />}
-            <span className="min-w-0 flex-1 truncate text-foreground">{c.name}</span>
-            <span className="text-xs text-muted-foreground">{c.kind === "agent" ? "Agent" : c.kind === "all" ? "所有人" : ""}</span>
-          </button>
-        </li>
+    <ul role="listbox" aria-label="@ 选择" className="absolute bottom-full left-0 z-20 mb-2 max-h-96 w-72 max-w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
+      {groups.map((g) => (
+        <Fragment key={g.key}>
+          {g.label && (
+            <li role="presentation" className="px-2 pb-0.5 pt-2 text-xs text-muted-foreground">
+              {g.label}
+            </li>
+          )}
+          {g.items.map((c) => {
+            const key = `${g.key}/${c.id}`;
+            return (
+              <li key={key} role="option" aria-selected={key === at}>
+                <button
+                  type="button"
+                  // 不抢输入框焦点
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => onPick(c)}
+                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm [&_svg]:size-4 ${key === at ? "bg-accent" : "hover:bg-muted"}`}
+                >
+                  {icon(c)}
+                  <span className="min-w-0 flex-1 truncate text-foreground">{c.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{c.note ?? KIND_NOTE[c.kind]}</span>
+                </button>
+              </li>
+            );
+          })}
+        </Fragment>
       ))}
     </ul>
   );

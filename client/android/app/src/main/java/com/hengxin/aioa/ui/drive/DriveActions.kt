@@ -1,6 +1,6 @@
 package com.hengxin.aioa.ui.drive
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -16,7 +16,7 @@ private const val NEED_UPLOAD = "need_upload"
 private const val FILE_TEXT_PREFIX = "[文件] "
 private const val MEMO = "备忘"
 
-internal fun toast(context: Context, text: String) = Capsule.show(text)
+internal fun toast(context: Context, text: String) = kitToast(text)
 
 /** 本机文件给系统与上传用的 content:// 地址 (FileProvider 的 att, 预览缓存, 旧系统的下载目录)。 */
 internal fun shareUri(context: Context, file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)

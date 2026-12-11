@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.chartPalette
 import android.content.Context
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -32,21 +33,15 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.R
+import com.hengxin.aioa.kit.mascotPainter
 import com.hengxin.aioa.kit.Aioa
 
 // 账号头像 (#187, 对照 Web Avatar.tsx): 看板娘的 12 张 Q 版头像, 每个账号按 id 固定一张 (与 Web 同一个哈希);
 // 用户在信息页换的只记在本机 (界面偏好)。状态叠在图上: 工作中是动图 (外圈彩色光环转, 人物轻晃, 右上三点跳), 出错红点, 离线变灰
 enum class AvatarMood { Idle, Working, Error, Offline }
 
-private val AVATARS = intArrayOf(
-    R.drawable.ca_avatar_01, R.drawable.ca_avatar_02, R.drawable.ca_avatar_03, R.drawable.ca_avatar_04,
-    R.drawable.ca_avatar_05, R.drawable.ca_avatar_06, R.drawable.ca_avatar_07, R.drawable.ca_avatar_08,
-    R.drawable.ca_avatar_09, R.drawable.ca_avatar_10, R.drawable.ca_avatar_11, R.drawable.ca_avatar_12,
-)
 private const val PREFS = "cloud-agent"
 private const val KEY = "avatar."
 private const val OFFLINE_ALPHA = 0.5f
@@ -57,13 +52,16 @@ private const val DOT_MS = 550
 private const val BOB_DEG = 4f
 private const val BOB_LIFT = 0.06f
 private const val DOTS_MIN_DP = 36
-private val RING = listOf(Color(0xFF38BDF8), Color(0xFFA78BFA), Color(0xFFF472B6), Color(0xFFFBBF24), Color(0xFF38BDF8))
-// 工作中的蓝 (与 Web sky-500 一致)
-internal val WORKING_BLUE = Color(0xFF0EA5E9)
+// 工作中的颜色: 调色板主色 (主题没选彩色时是 HX-UI info 蓝), 转圈的环按调色板 蓝 / 品红 / 琥珀 / 青 渐变
+internal val workingTint: Color
+    @Composable get() = chartPalette().primary
+
+@Composable
+private fun ringColors(): List<Color> = chartPalette().let { p -> listOf(p.primary, p.accent, p.amber, p.teal, p.primary) }
 
 /** 一个转圈的小环 (工作中)。 */
 @Composable
-internal fun Spinner(size: Dp, color: Color = WORKING_BLUE) {
+internal fun Spinner(size: Dp, color: Color = workingTint) {
     val t = rememberInfiniteTransition(label = "spin")
     val deg by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "deg")
     Box(Modifier.size(size).rotate(deg).border(2.dp, Brush.sweepGradient(listOf(Color.Transparent, color)), CircleShape))
@@ -110,9 +108,9 @@ internal fun AvatarImage(index: Int, size: Dp, mood: AvatarMood = AvatarMood.Idl
     val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(RING_MS, easing = LinearEasing)), label = "ring")
     val bob by t.animateFloat(-1f, 1f, infiniteRepeatable(tween(BOB_MS), RepeatMode.Reverse), label = "bob")
     Box(Modifier.size(size)) {
-        if (working) Box(Modifier.size(size).rotate(spin).border(3.dp, Brush.sweepGradient(RING), CircleShape))
+        if (working) Box(Modifier.size(size).rotate(spin).border(3.dp, Brush.sweepGradient(ringColors()), CircleShape))
         Image(
-            painterResource(AVATARS[index.coerceIn(0, AVATARS.size - 1)]), null,
+            mascotPainter(index), null,
             Modifier.size(size).graphicsLayer {
                 if (working) {
                     rotationZ = bob * BOB_DEG
@@ -122,12 +120,12 @@ internal fun AvatarImage(index: Int, size: Dp, mood: AvatarMood = AvatarMood.Idl
             contentScale = ContentScale.Crop, colorFilter = gray,
         )
         if (working && size >= DOTS_MIN_DP.dp) Row(
-            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).clip(CircleShape).background(WORKING_BLUE).border(2.dp, c.background, CircleShape).padding(horizontal = 5.dp, vertical = 4.dp),
+            Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).clip(CircleShape).background(workingTint).border(2.dp, c.background, CircleShape).padding(horizontal = 5.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             repeat(3) { i ->
                 val y by t.animateFloat(0f, 1f, infiniteRepeatable(tween(DOT_MS, delayMillis = i * 150), RepeatMode.Reverse), label = "dot$i")
-                Box(Modifier.offset(y = (-2 * y).dp).size(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.5f + y / 2)))
+                Box(Modifier.offset(y = (-2 * y).dp).size(3.dp).alpha(0.5f + y / 2).clip(CircleShape).background(Color.White))
             }
         }
         val dot = when (mood) {

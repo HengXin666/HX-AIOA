@@ -26,12 +26,12 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { go, href } from "../../app/router";
-import { usePointMenu } from "../kit/PointMenu";
+import { useKitMenu } from "../kit/KitMenu";
 import { linkMenu } from "../kit/linkMenu";
 import { api, fill } from "../../core/auth";
-import { EXTERNAL, TXT_LOAD_MORE, TXT_LOADING } from "../../core/constants";
+import { EXTERNAL, TXT_LOAD_MORE } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { KitBlock, type Tone, TONE } from "../kit";
+import { KitBlock, KitLoading, type Tone, TONE, KitSegment } from "../kit";
 import { useOnce } from "./useOnce";
 import { DevBoard } from "../overview/Dev";
 import { Trend } from "../overview/DevTrend";
@@ -117,7 +117,7 @@ function RepoDetail({ repo }: { repo: string }) {
           </Button>
         )}
       </header>
-      {d.busy && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
+      {d.busy && <KitLoading />}
       {d.error && <p className="text-sm text-destructive">{d.error}</p>}
       {r && (
         <KitBlock
@@ -248,7 +248,7 @@ function Links({
   tone: Tone;
   items: LinkRow[];
 }) {
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   return (
     <KitBlock title={title} icon={icon} danger={tone === "danger"} count={items.length}>
       {!items.length && <p className="text-xs text-muted-foreground">暂无</p>}
@@ -276,7 +276,7 @@ function Links({
 // 仓库历史: 进页取第一页, "更早的" 由用户点了再翻
 function History({ owner, name }: { owner: string; name: string }) {
   const [kind, setKind] = useState<GithubHistoryKind>("commit");
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const [items, setItems] = useState<GithubHistoryItem[]>([]);
   const [next, setNext] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -313,18 +313,7 @@ function History({ owner, name }: { owner: string; name: string }) {
       title="历史"
       icon={<HistoryIcon />}
       action={
-        <div className="flex gap-1">
-          {GITHUB_HISTORY_KINDS.map((k) => (
-            <Button
-              key={k}
-              size="xs"
-              variant={k === kind ? "secondary" : "ghost"}
-              onClick={() => setKind(k)}
-            >
-              {KIND_TEXT[k]}
-            </Button>
-          ))}
-        </div>
+        <KitSegment label="历史类别" value={kind} onChange={setKind} options={GITHUB_HISTORY_KINDS.map((k) => ({ value: k, label: KIND_TEXT[k] }))} />
       }
     >
       {error && <p className="text-sm text-destructive">{error}</p>}
@@ -351,7 +340,7 @@ function History({ owner, name }: { owner: string; name: string }) {
         ))}
       </ul>
       {menu.node}
-      {busy && <p className="text-xs text-muted-foreground">{TXT_LOADING}</p>}
+      {busy && <KitLoading />}
       {!busy && next && (
         <Button size="sm" variant="ghost" onClick={() => void load(kind, next)}>
           {TXT_LOAD_MORE}

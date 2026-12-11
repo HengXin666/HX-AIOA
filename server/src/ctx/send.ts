@@ -1,0 +1,85 @@
+import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
+import { messageInput } from "../api-events";
+import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
+import { refOf } from "../chat";
+import { resent } from "../cid";
+import { CODE_FORBIDDEN } from "../constants";
+import { ApiFail, json, readJson } from "../http";
+import { joinOnSend } from "../projects/sync";
+import { groupOf } from "../store";
+import { CTX_TEXT_MAX, ERR_CTX_CAUSE, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_REPLY, ERR_CTX_TEXT } from "./constants";
+import { bad, gone, roomDenied } from "./read";
+import type { CtxReq } from "./route";
+import { ctxSource } from "./mention";
+import { CtxReader } from "./view";
+
+const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
+const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "外接回帖" };
+const ERR_MENTIONS = "mentions 需为账号 id 或 ctx:<id> 的列表";
+
+const seqOk = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+
+function parse(raw: unknown): CtxSendRequest {
+  const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  if (typeof b.room !== "string" || !b.room) throw bad("room 必填");
+  if (typeof b.text !== "string" || !b.text.trim() || b.text.length > CTX_TEXT_MAX) throw bad(ERR_CTX_TEXT);
+  if (b.reply !== undefined && !seqOk(b.reply)) throw bad(ERR_CTX_REPLY);
+  if (b.cause !== undefined && !seqOk(b.cause)) throw bad(ERR_CTX_CAUSE);
+  if (b.mentions !== undefined && !Array.isArray(b.mentions)) throw bad(ERR_MENTIONS);
+  if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
+  // 机器人不能 @全体
+  const mentions = parseMentions(b.mentions)?.filter((m) => m !== MENTION_ALL);
+  return { room: b.room, text: b.text, ...(seqOk(b.reply) ? { reply: b.reply } : {}), ...(seqOk(b.cause) ? { cause: b.cause } : {}), ...(mentions?.length ? { mentions } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
+}
+
+/**
+ * 这条回帖的接力深度 (#330): 原因是 cause (须是触发过本令牌, 看得见的消息) 或本令牌在本群最近一次送达的触发, 再与被引用的取深的 + 1。
+ * 不对的 cause 当没给, 不报错: --exec 里转到别的群回帖也照常发。
+ */
+function hopFor(c: CtxReq, room: string, cause: number | undefined, ref: Envelope | null): number {
+  const rd = new CtxReader(c.core, c.grant);
+  const ev = cause === undefined ? null : c.core.store.bySeq(cause);
+  if (ev && !ev.deleted && ctxTriggered(ev, c.grant.id) && rd.msg(ev)) return hopAfter(ev, ref);
+  const last = c.core.ctx.store.causeOf(c.grant.id, room);
+  return Math.max(last?.hop ?? 0, hopOf(ref)) + 1;
+}
+
+/** 引用自动补的 @: 被引用的是人就 @ 他 (提醒用); 机器人作者引用机器人不补 (#321)。 */
+function implicitOf(author: SourceRef, ref: Envelope): string | undefined {
+  if (!ref.by) return undefined;
+  return implicitMentionsAllowed(author) || !isBotSource(ref.source) ? ref.by : undefined;
+}
+
+/** 以机器人身份回帖; 显式 mentions 照发, 引用按 bots.ts 的规则补 @; 发到公开项目的群时颁发账号按 #259 自动加入。 */
+export async function send(c: CtxReq): Promise<Response> {
+  const g = c.grant;
+  if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
+  const body = parse(await readJson(c.req));
+  const rd = new CtxReader(c.core, g);
+  if (!rd.sees(body.room)) throw roomDenied();
+  // 超时重发: 原样回原来那条, 不再落库, 触发与接力深度都不动
+  const dup = body.cid ? resent(c.core, body.room, ctxSourceId(g.id), body.cid) : undefined;
+  if (dup) return json({ seq: dup.seq, ts: dup.ts } satisfies CtxSendResult);
+  const input = messageInput({ text: body.text });
+  if (typeof input === "string") throw bad(input);
+  input.channel = body.room;
+  const core = c.core;
+  const source = await ctxSource(core, g, body.room);
+  const mentions = new Set(body.mentions);
+  let ref: Envelope | null = null;
+  if (body.reply !== undefined) {
+    ref = core.store.bySeq(body.reply);
+    if (!ref || groupOf(ref) !== body.room || !rd.msg(ref)) throw gone();
+    input.reply = refOf(ref);
+    const implicit = implicitOf(source, ref);
+    if (implicit) mentions.add(implicit);
+  }
+  mentions.delete(source.id);
+  if (mentions.size) input.mentions = [...mentions];
+  input.hop = hopFor(c, body.room, body.cause, ref);
+  if (!core.rooms.member(body.room, g.uid)) joinOnSend(core, body.room, g.uid);
+  const shared = core.rooms.shared(body.room);
+  const ev = await core.pipeline.fromInput(input, { source, ...(body.cid ? { cid: body.cid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
+  core.presence.sent(body.room, source.id);
+  return json({ seq: ev.seq, ts: ev.ts } satisfies CtxSendResult);
+}

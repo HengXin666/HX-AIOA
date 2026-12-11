@@ -1,0 +1,80 @@
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.AgentFamily
+import com.hengxin.aioa.proto.AgentFeatured
+import com.hengxin.aioa.proto.CloudMode
+import com.hengxin.aioa.proto.CloudProduct
+import com.hengxin.aioa.proto.CtxProduct
+import com.hengxin.aioa.proto.protocolFeatured
+import com.hengxin.aioa.ui.groupinfo.AgentConnectView
+import com.hengxin.aioa.ui.groupinfo.ConnectView
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+
+// 与 AppShotsTest 同一套出图参数: 手机 412x915 dp, 2 倍, 只出深色, 铺内置壁纸并按壁纸取色
+private const val W = 412
+private const val H = 915
+private const val SCALE = 2f
+private const val SETTLE_MS = 1600L
+private const val FRAME_MS = 100L
+private const val OUT = "build/outputs/roborazzi/app"
+private const val WALL_DIM = 0.35f
+
+// 接入 Agent (#534 #571 #572 #586): 渲染 App 的真页面 AgentConnectView (app/src/pages), 产品与图标直接读协议表与 kit, 不另抄清单
+const val AGENT_LINE = "帮我按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 严格操作"
+private const val POLL_TASK = "看 linux.do 最新帖子, 挑出福利和开源项目发到本群; 没有新的就不出声"
+// 服务端随本群在读下发的单独展示清单, 截图用协议默认
+private val FEATURED = protocolFeatured()
+private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE)
+
+/** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
+@Composable
+fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(CLOUD_USER, copyModifier = copy)
+
+/** 我 → 外接令牌 (#311): 令牌列表, 过滤器编辑; 群成员 + 接入 Agent (#534 #571): 菜单 (复刻在 AppPagesCtx.kt), 接入页是 App 真页面 AgentConnectView: 未选, 云 Agent 用户触发 / 高级设置展开 / 名称为空 / 定时巡群, 本地 Agent, 等待, 完成; 令牌页在 App 的 ui/ctx, 结构改了同步 AppPagesCtx.kt。 */
+class AppShotsCtxTest {
+    private fun shot(name: String, page: @Composable () -> Unit) {
+        val out = File(OUT).apply { mkdirs() }
+        val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+        val palette = liuliPalette(liuliSource(wall))
+        val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+            CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+                AioaTheme(Appearance(dark = true, liuli = palette)) {
+                    WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { LiuliPage { page() } } }
+                }
+            }
+        }
+        var t = 0L
+        while (t < SETTLE_MS) { scene.render(t * 1_000_000); t += FRAME_MS }
+        File(out, "$name-dark.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        scene.close()
+    }
+
+    @Test fun 外接令牌列表() = shot("40-ctx-tokens") { CtxTokensShot() }
+    @Test fun 群成员加号菜单() = shot("41-agent-add-menu") { AgentAddMenuShot() }
+    @Test fun 接入未选云() = shot("41-agent-connect-pick") { AgentConnectView(ConnectView(featured = FEATURED)) }
+    @Test fun 接入清单未读到() = shot("41-agent-connect-featured-wait") { AgentConnectView(ConnectView(featured = null)) }
+    @Test fun 接入主人改过清单() = shot("41-agent-connect-featured-mine") { AgentConnectView(ConnectView(featured = AgentFeatured(listOf("gemini"), listOf("manus", "hark")))) }
+    @Test fun 接入未选本地() = shot("41-agent-connect-local-pick") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL)) }
+    @Test fun 接入云Agent用户触发() = shot("41-agent-connect-cloud") { AgentConnectView(CLOUD_USER) }
+    @Test fun 接入云Agent定时巡群() = shot("41-agent-connect-poll") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, advanced = true)) }
+    @Test fun 接入本地Agent() = shot("41-agent-connect-local") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL, product = CtxProduct.CLAUDE, name = "Claude Code", line = AGENT_LINE)) }
+    @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true)) }
+    @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
+    @Test fun 接入名称与群里重名() = shot("41-agent-connect-taken") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "hark ", taken = listOf("Hark", "早报"))) }
+    @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectView(CLOUD_USER.copy(copied = true)) }
+    @Test fun 接入完成() = shot("42-agent-connect-done") { AgentConnectView(ConnectView(featured = FEATURED, joined = "恒心的云 Agent")) }
+    @Test fun 外接过滤器() = shot("43-ctx-filter") { CtxFilterShot() }
+    @Test fun 外接过滤器规则弹层() = shot("44-ctx-rule-sheet") { CtxRuleSheetShot() }
+}

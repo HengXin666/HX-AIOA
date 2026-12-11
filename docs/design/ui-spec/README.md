@@ -19,9 +19,9 @@
 
 ## 2. 令牌
 
-来源: HX-UI `next/src/styles/theme.css` (OKLCH), 换算成 sRGB 写进 `design/tokens.json`, 再 `npm run gen:tokens` 生成 `GeneratedTokens.kt`。
+两端的颜色令牌现在由 `design/theme.json` 经 `pnpm run gen:theme` 生成 (#230)。下表是调研时 HX-UI `next/src/styles/theme.css` (OKLCH) 与当时安卓令牌的对照。
 
-| 令牌 | 浅色 | 深色 | 现状 (design/tokens.json) |
+| 令牌 | 浅色 | 深色 | 调研时 (旧 design/tokens.json) |
 | --- | --- | --- | --- |
 | background | #FDFDFD | #090A0C | #FFFFFF / #212121 |
 | card | #FFFFFF | #111114 | 无 (surface 兼任) |
@@ -76,7 +76,7 @@
 
 ## 6. 组件与插件替换
 
-- 页面只用 `client/android/ui` 的组件: `AppScaffold` `SubPage` `Sheet` `ConfirmDialog` `InputDialog` `ListGroup` / `ListRow` (含 Nav / Switch / Info / Input / Action 五种) `Segmented` `Chip` `Badge` `LiveDot` `StateBody` `Snackbar` `Skeleton` `Card` `StatCard` `Chart` (现有 `SettingsKit` / `PageStates` 里的同类件迁进组件库, 缺的补上, 见 issue 清单)。新组件先进组件库和画廊, 再给页面用。
+- 页面只用 `client/android/ui` 的组件: `AppScaffold` `SubPage` `Sheet` `KitConfirm` `KitNameDialog` `ListGroup` / `ListRow` (含 Nav / Switch / Info / Input / Action 五种) `Segmented` `Chip` `Badge` `LiveDot` `StateBody` `Snackbar` `Skeleton` `Card` `StatCard` `Chart` (现有 `SettingsKit` / `PageStates` 里的同类件迁进组件库, 缺的补上, 见 issue 清单)。新组件先进组件库和画廊, 再给页面用。
 - 门禁 (加进 `LayoutLintTest`): `ui/` 下页面不直接用 material3 的 `AlertDialog` `ModalBottomSheet` `DropdownMenu` `Toast`; 不写 `RoundedCornerShape(数字.dp)` `fontSize = 数字.sp` `Color(0x...)`。存量按 issue 清单分批改, 每批跑画廊截图。
 - 插件: 主题插件 (`core.theme.base`) 只换令牌。要换整个组件 (比如聊天气泡, 列表行), 插件注册到组件扩展点, 组件库按 "插件 > 默认" 取实现; 替换件必须通过同一组画廊截图与无障碍检查, 不通过就回退默认。
 
@@ -91,7 +91,7 @@
 
 本项目有两种 "Agent", 界面文案不要只写 "Agent", 按语义写全:
 
-- **群 Agent** (也叫 "云 Agent"): 接入某个群的 Agent, 在群里收发消息, 有名字, 头像, 可读的群, 触发方式; 群设置, 成员与群 Agent, 资料卡, @ 选择里的都是它。插件 (点子待办等) 装的也是群 Agent。
+- **群里的 Agent** (#534): 接入某个群的 Agent, 在群里收发消息, 有名字与头像; 群设置, 成员, 资料卡, @ 选择里的都是它。分三种, 都从会话输入卡的 + (或群成员的 +) 接入 (#565): 本地 Agent (本机命令行, 被 @ 时干活), 云 Agent · 用户触发 (4 小时临时令牌, 临时干一件事), 云 Agent · 定时巡群 (原 "群 Agent", 定时看群消息)。插件 (点子待办等) 装的是定时巡群的云 Agent。
 - **agent harness** (也叫 "agent loop"): 电脑上交互式的 CLI, 如 Codex, Claude Code (接入里 kind=interactive 的那类); 干完活推任务卡, 你在卡上回复, 批准或叫停。顶部标签与侧栏的 "agent harness" 页展示的是它的任务。
 
-一个 agent harness 可以拿着接入语去当某个群的群 Agent, 这时在群里按群 Agent 显示。
+一个 agent harness 可以拿着一句话接入去当某个群的本地 Agent, 这时在群里按本地 Agent 显示。

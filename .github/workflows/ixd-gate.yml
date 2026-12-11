@@ -1,0 +1,49 @@
+name: ixd-gate
+
+# 交互门禁 (#502) 与切面棘轮 (#578): 结论写成提交状态 ixd-gate (main 的必需检查); issue 或 PR 上补了评论会重跑
+# 检出一律是 base, PR 的源码只当文件读, 不执行; pull_request_target 的 workflow 也取 base, PR 改脚本, 棘轮或本文件都改不了它
+# pull_request_review 跑的是 PR 分支上的本文件: 改了本文件或新增 workflow 的 PR 能自己写出 ixd-gate 状态, 这类 PR 由评审看
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR 编号
+        required: true
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: ixd-gate-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  ixd-gate-eval:
+    name: 交互门禁计算
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # pull_request_review 默认检出 PR 的合并提交, 这里固定检出 base; 切面棘轮要合并 PR 头, 取全历史
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 规则自测
+        run: node tools/ixd-gate.mjs --self-test
+      - name: 核对功能阐述, 交互评审与切面棘轮
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/ixd-gate.mjs --event

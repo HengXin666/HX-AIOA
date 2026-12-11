@@ -1,4 +1,4 @@
-import { parseCloudAgentStreamEvent, type CloudAgentStreamEvent } from "@hx-aioa/protocol";
+import { parseCloudAgentStreamEvent, type CloudAgentStreamEvent, type CloudMediaAt } from "@hx-aioa/protocol";
 import { useEffect, useRef, useState } from "react";
 import { useVisible } from "../../app/hooks";
 import * as ca from "../../core/cloud-agent";
@@ -12,8 +12,8 @@ const RETRY_MAX_MS = 30_000;
 const GIVE_UP = 3;
 const SLOW_RETRY_MS = 60_000;
 
-/** 读 SSE: 记下最后一个 id: 行 (重连时带 Last-Event-ID 续传), data: 行解析成事件。 */
-async function read(res: Response, on: (e: CloudAgentStreamEvent) => void, onId: (id: string) => void, signal: AbortSignal) {
+/** 读 SSE: 记下最后一个 id: 行 (重连时带 Last-Event-ID 续传), data: 行解析成事件 (附件经 where 这条接入的 Hub 代理)。 */
+async function read(res: Response, where: CloudMediaAt, on: (e: CloudAgentStreamEvent) => void, onId: (id: string) => void, signal: AbortSignal) {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = "";
@@ -30,7 +30,7 @@ async function read(res: Response, on: (e: CloudAgentStreamEvent) => void, onId:
         continue;
       }
       if (!line.startsWith("data:")) continue;
-      const e = parseCloudAgentStreamEvent(line.slice(5).trim());
+      const e = parseCloudAgentStreamEvent(line.slice(5).trim(), where);
       if (e) on(e);
     }
   }
@@ -59,7 +59,7 @@ export function useCloudStream(gateway: string, on: (e: CloudAgentStreamEvent) =
         if (!res.ok || !res.body) throw new Error(String(res.status));
         fails = 0;
         setState("live");
-        await read(res, (e) => cb.current(e), (id) => (last.current.id = id), abort.signal);
+        await read(res, { gateway, base: d.base }, (e) => cb.current(e), (id) => (last.current.id = id), abort.signal);
       } catch {
         fails++;
       }

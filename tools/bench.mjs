@@ -18,7 +18,7 @@ const DEFAULT_INTERVAL_MS = 200;
 const DEFAULT_JITTER_MS = 0;
 const TIMEOUT_MS = 10_000;
 const BENCH_PREFIX = "bench";
-// woa.qzz.io 开了 Bot Fight/Managed Challenge, 非浏览器 UA 会被 403 拦截, 压测必须伪装成浏览器
+// 2026-12-09 实测: curl, node 等常见 UA 都能过, 只有 Python-urllib / libwww-perl 被 Cloudflare 1010 拦; 压测仍用浏览器 UA 贴近真实用户
 const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 

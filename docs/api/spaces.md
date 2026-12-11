@@ -71,6 +71,7 @@ label_replace(100 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[
 ### 刷新与限制
 
 - `refresh`: `{ "mode": "push" }` 或 `{ "mode": "interval", "everySec": >=60 }`; 超过 2 倍周期没有新数据, 客户端显示 "已过期" 与最后更新时间。
+- `kpi` (可选, #426): 铃铛 数据 道里这个工作台一行小看板显示的重点数字, 写 1 到 4 个指标类组件 (`value` `sparkline` `line` `ring`) 的 id, 按顺序; 不写就按面板顺序取前几个指标组件。过了组件的 `warn` / `crit` 线, 或超过 2 倍刷新周期没有新值, 客户端在小看板上标 "推断" 的告警。不认识这个字段的旧客户端忽略它。
 - 限制: 20 个面板, 每面板 24 个组件, 整体 32KB; `id` 只能含字母数字与 `_ . : -`; 组件 id 在整个工作台内唯一。
 - 按钮点击: 客户端以 `act` 发给 Agent, `taskId` 为 `button:<spaceId>:<itemId>`, `kind: "reply"`, `text` 为 `command`; `danger` 为真时先弹确认并带 `confirm: true`。
 

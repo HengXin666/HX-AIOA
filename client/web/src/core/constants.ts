@@ -3,6 +3,10 @@ export const STORAGE_REFRESH = "aioa.refresh";
 export const STORAGE_DEVICE = "aioa.device";
 export const STORAGE_HINT_APK = "aioa.hint.apk";
 export const STORAGE_PANE = "aioa.pane";
+export const STORAGE_CHAT_LIST_W = "aioa.chatListW";
+export const STORAGE_APPEARANCE = "aioa.appearance";
+// 会话列表没拖过时的宽: 1280 宽约 270, 1440 约 300, 1600 以上 320
+export const CHAT_LIST_CSS = "clamp(260px, calc(18vw + 40px), 320px)";
 
 // 设备 id 前缀: android 开头的走 ACK 与厂商推送, web- 开头的走 Web Push (页面开着时不发)
 export const DEVICE_PREFIX = "web-";
@@ -24,14 +28,13 @@ export const VERSION_URL = "/version.json";
 // 外链一律新标签页打开, 不带来源也不让新页面拿到 window.opener
 export const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-// 外壳内容区与侧栏同一底色: 内容区里的 background 令牌改指 sidebar, 卡片 / 输入框 / 气泡照常浮起
-export const SHELL_INSET = "[--background:var(--sidebar)] md:peer-data-[variant=inset]:border";
+// 外壳内容区与侧栏同一底色 (aioa-shell-inset 见 design/theme.json)
+export const SHELL_INSET = "aioa-shell-inset md:peer-data-[variant=inset]:border";
 
 // 断点 (px): 与 docs/design/web-arch.md 第 4 节一致
 export const BP_WIDE = 1280;
 export const BP_MID = 720;
 
-export const TXT_LOADING = "加载中";
 export const TXT_EMPTY_CHATS = "还没有会话";
 export const TXT_PICK_CHAT = "选一个会话开始";
 export const TXT_NETWORK = "连不上服务端";
@@ -47,6 +50,8 @@ export const CACHE_DB = "aioa";
 export const CACHE_KEEP = 100;
 export const CACHE_WRITE_DELAY_MS = 800;
 export const SEND_TIMEOUT_MS = 10_000;
+// 只有附件的消息的正文 (与安卓 FILE_TEXT_PREFIX 同)
+export const FILE_TEXT_PREFIX = "[文件] ";
 export const READ_DELAY_MS = 1_500;
 
 // W4: 图表与资源
@@ -69,5 +74,5 @@ export const HARNESS = "agent harness";
 export const TXT_ACT_OFFLINE = "未连接服务端, 操作没有发出";
 export const TXT_ACT_QUEUED = `${HARNESS} 离线, 已排队, 上线后送达`;
 export const TXT_ACT_FAILED = "操作失败";
-// 群里接入的 Agent 在界面上的统称 (与安卓 Constants.CLOUD_AGENT 一致)
-export const CLOUD_AGENT_LABEL = "群 Agent";
+// 群主用群密钥接入的 Agent (Agent 助理模式) 在界面上的统称 (#399 主人定名 "云 Agent"; 安卓 Constants.CLOUD_AGENT 跟进); 另一种是成员的本地 Agent (ui/chat/agent-kinds.ts)
+export const CLOUD_AGENT_LABEL = "云 Agent";

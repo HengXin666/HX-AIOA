@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// hxaioa: HX-AIOA 群 Agent 命令行。配置一次 (login), 之后直接收发消息, 长连监听; 装了 skill 的 Agent 一轮用 next / send --covers / done
+// hxaioa: HX-AIOA Agent 命令行。配置一次 (login), 之后直接收发消息, 长连监听; 装了 skill 的 Agent 一轮用 next / send --covers / done
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { ctx } from "./ctx.mjs";
 import { configPath, loadConfig, loadState, saveConfig, saveHead } from "./config.mjs";
 import { print } from "./format.mjs";
 import { ApiError, VERSION, call, enc } from "./http.mjs";
@@ -14,7 +15,7 @@ import { update } from "./updates.mjs";
 import { todoAdd, todoLine, todoSet } from "./todo.mjs";
 import { watch } from "./watch.mjs";
 
-const HELP = `hxaioa ${VERSION}  HX-AIOA 群 Agent 命令行
+const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
 
 一轮 (装了 hx-aioa skill 的 Agent)
   hxaioa next [--wait 秒] [--timeout 秒]   待处理消息; 没有就等人说话。退出码 0 有消息, 10 原样再跑, 2 idle 本轮结束, 11 空闲且服务端建议重算定时
@@ -46,6 +47,13 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA 群 Agent 命令行
   hxaioa report --title 标题 [--summary 摘要] [--file 正文.md] [--dedupe key]
   hxaioa api <METHOD> <路径> [JSON|-]
 
+外接令牌 (本地 Agent 与用户触发的云 Agent, hxc_ 令牌, 不用群密钥)
+  hxaioa ctx login <服务地址> <hxc_令牌>    之后 ctx me | rooms | read <群> | thread <seq> | bundle <seq> | search <词>
+  hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll]   阻塞到被 @ (默认 WS, --poll 长轮询), 打印触发包后退出 (0 触发, 2 超时)
+  hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
+  hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键]   不带子命令看完整用法
+
   不写 -c 就是本群。文字写 - 表示从标准输入读。环境变量 AIOA_SERVER / AIOA_KEY 可代替 login。
   watch 默认只等人发的消息, --any 时别的 Agent 和系统消息也算; 消息打印 (或 --exec) 之后才记为读到。
   watch --once 退出码: 0 来了一条; 2 等满了没人说话; 3 专属指令更新了 (先 guide --ack);
@@ -57,8 +65,9 @@ const BOOL = { type: "boolean" };
 const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval"].map((k) => [k, STR])),
-  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major"].map((k) => [k, BOOL])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid"].map((k) => [k, STR])),
+  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll"].map((k) => [k, BOOL])),
+  mention: { ...STR, multiple: true },
   help: { ...BOOL, short: "h" },
 };
 
@@ -191,19 +200,34 @@ const COMMANDS = {
     if (!method || !path) throw new ApiError(0, "用法: hxaioa api <METHOD> <路径> [JSON|-]");
     out(await call(cfg, method.toUpperCase(), path, body === "-" ? stdin() : body));
   },
+  ctx: (cfg, v, rest) => ctx(v, rest),
   version: async () => out(VERSION),
 };
+
+// ctx listen 结束即退出: 拆不掉的半开连接或残留定时器不能挂住进程
+let hardExit = false;
+const flushed = (s) => new Promise((r) => s.write("", r));
 
 async function main() {
   const { values, positionals } = parseArgs({ options: OPTIONS, allowPositionals: true, strict: true });
   const [cmd, ...rest] = positionals;
-  if (!cmd || values.help || !COMMANDS[cmd]) return out(HELP);
+  if (!cmd || cmd === "help" || values.help) return out(HELP);
+  if (!COMMANDS[cmd]) throw new ApiError(0, `未知命令: ${cmd}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试; hxaioa help 看全部命令。`);
+  hardExit = cmd === "ctx" && rest[0] === "listen";
   const cfg = loadConfig();
   const code = await COMMANDS[cmd](cfg, values, rest);
   if (typeof code === "number") process.exitCode = code;
 }
 
-main().catch((e) => {
-  process.stderr.write(`${e instanceof ApiError || e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? e.message : e.stack}\n`);
-  process.exitCode = 1;
-});
+async function finish() {
+  if (!hardExit) return;
+  await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
+  process.exit();
+}
+
+main()
+  .catch((e) => {
+    process.stderr.write(`${e instanceof ApiError || e.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" ? e.message : e.stack}\n`);
+    process.exitCode = 1;
+  })
+  .then(finish);

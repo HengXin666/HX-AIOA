@@ -12,19 +12,19 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.hengxin.aioa.AioaApp
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
-import com.hengxin.aioa.data.MutedGroups
-import com.hengxin.aioa.data.groupKey
+import com.hengxin.aioa.data.NotifyRulesStore
 import com.hengxin.aioa.net.NodePicker
 import com.hengxin.aioa.proto.Envelope
 import com.hengxin.aioa.proto.Frames
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.proto.shouldNotify
-import com.hengxin.aioa.proto.Mentions
 import com.hengxin.aioa.proto.toMsg
 import java.io.FileDescriptor
 import java.io.PrintWriter
+import java.util.UUID
 import java.util.concurrent.Executors
 
 // 运行在独立的 :link 进程, 不加载任何 UI 类: 一条长连接, 本地消息库, 按需的代理内核, 搭便车的低频维护
@@ -44,6 +44,10 @@ class LinkService : Service(), LinkSocket.Listener {
     private var replaySince = 0L
     private var replayResync = false
     private var replayNotified = 0
+
+    // 通知里发出, 还在等服务端回执的回复: cid -> 会话, 发出后已读到的序号, 原文
+    private data class PendingReply(val key: String, val seq: Long, val text: String)
+    private val replies = HashMap<String, PendingReply>()
 
     override fun onCreate() {
         super.onCreate()
@@ -73,8 +77,32 @@ class LinkService : Service(), LinkSocket.Listener {
             Constants.ACTION_RELOAD -> picker.reload(intent.getBooleanExtra(Constants.EXTRA_FRESH, false))
             Constants.ACTION_OPTIMIZE -> picker.optimizeSoon()
             Constants.ACTION_PROXY_DEMAND -> picker.demand()
+            Constants.ACTION_MSG_REPLY -> reply(intent)
         }
         return START_STICKY
+    }
+
+    // 通知里的回复 (#322): 走这条长连接发, 服务端回 sent 才算发出, 这时把会话标已读并撤掉通知;
+    // 没连上或等不到回执 (只等一次, 不轮询) 就在通知里写明没发出去
+    private fun reply(intent: Intent) {
+        val key = intent.getStringExtra(MessageActions.EXTRA_KEY) ?: return
+        val text = intent.getStringExtra(MessageActions.EXTRA_TEXT) ?: return
+        val seq = intent.getLongExtra(MessageActions.EXTRA_SEQ, 0L)
+        val cid = UUID.randomUUID().toString()
+        if (!socket.send(Frames.send(cid, text, key.takeIf { it != MessageDb.MEMO_GROUP }))) return replyFailed(key, text)
+        replies[cid] = PendingReply(key, seq, text)
+        handler.postDelayed({ replies.remove(cid)?.let { replyFailed(it.key, it.text) } }, Constants.NOTIFY_REPLY_WAIT_MS)
+    }
+
+    private fun replySent(cid: String) {
+        val r = replies.remove(cid) ?: return
+        LinkLog.add(this, "通知里回复了一条")
+        io.execute { MessageActions.markRead(this, r.key, r.seq) }
+    }
+
+    private fun replyFailed(key: String, text: String) {
+        LinkLog.add(this, "通知里的回复没发出去")
+        io.execute { notifier.replyFailed(key, text) }
     }
 
     override fun onDestroy() {
@@ -105,7 +133,8 @@ class LinkService : Service(), LinkSocket.Listener {
 
     override fun onFrame(frame: ServerFrame) {
         LinkStats.hit(LinkStats.Key.RX)
-        val used = frame is ServerFrame.Welcome || frame is ServerFrame.Msg || frame is ServerFrame.Ev || frame is ServerFrame.Task
+        val used = frame is ServerFrame.Welcome || frame is ServerFrame.Msg || frame is ServerFrame.Ev || frame is ServerFrame.Task || frame is ServerFrame.Sent ||
+            (frame is ServerFrame.ChatSync && frame.faces.isNotEmpty())
         if (!used) LinkStats.hit(LinkStats.Key.RX_UNUSED)
         if (DebugReport.enabled(this)) LinkLog.add(this, "收到 ${frame.javaClass.simpleName}${if (used) "" else " (后台用不到)"}")
         when (frame) {
@@ -120,9 +149,12 @@ class LinkService : Service(), LinkSocket.Listener {
                 Thread { Sense.sync(this) }.start()
             }
             is ServerFrame.SenseSync -> Thread { Sense.sync(this) }.start()
+            is ServerFrame.Sent -> replySent(frame.cid)
             is ServerFrame.Msg -> if (store(frame) && !AioaApp.uiForeground(application) && !quiet(frame)) notifier.message(frame)
             is ServerFrame.Ev -> if (frame.ev.kind != Constants.KIND_METRIC) onEvent(frame.ev)
             is ServerFrame.Task -> notifier.task(frame.task)
+            // 有人换了头像 (#468): 记下的成员头像跟着改, 之后的通知用新图
+            is ServerFrame.ChatSync -> if (frame.faces.isNotEmpty()) io.execute { AvatarIndex.addMembers(this, frame.faces) }
             else -> Unit
         }
     }
@@ -142,12 +174,14 @@ class LinkService : Service(), LinkSocket.Listener {
             if (!LinkPolicy.notifyReplay(replaySince, replayResync, ev.ts, System.currentTimeMillis(), replayNotified)) return
             replayNotified++
         }
-        notifier.event(ev, msg, loud = ev.shouldNotify() && !quiet(msg) && !AioaApp.uiForeground(application))
+        notifier.event(ev, msg, loud = ev.shouldNotify() && !quiet(msg, ev) && !AioaApp.uiForeground(application))
     }
 
-    // 免打扰的群不响, 但 @ 到我或 @全体 的照样提醒 (#131)
-    private fun quiet(msg: ServerFrame.Msg): Boolean =
-        MutedGroups.contains(this, msg.groupKey()) && !Mentions.hits(msg.mentions, Me.uid)
+    // 按提醒设置不响 (#259): 群 > 域 > 全局, 人与 Agent 说的话按 @, 推送源按优先级与定时提醒 (#573)
+    private fun quiet(msg: ServerFrame.Msg, ev: Envelope? = null): Boolean {
+        val chat = ev == null || ev.source.type in Constants.CHAT_SOURCE_TYPES
+        return !NotifyRulesStore.get(this).notifies(msg.group, ev?.by, msg.sid, msg.mentions, chat, ev?.priority, ev?.remind != null)
+    }
 
     // 入库并确认; 返回是否是别处发来的新消息
     private fun store(msg: ServerFrame.Msg): Boolean {

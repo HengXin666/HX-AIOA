@@ -26,6 +26,8 @@ export type Attachment = {
   // role=chat (CLI 长连): 能读的群 (通配) 与显示名
   reads?: string[];
   name?: string;
+  // 外接令牌的 WS 监听 (#266): 令牌 id
+  ctx?: string;
   // 握手时带的端与构建号 (#156), 插件界面按它过滤; 老客户端不带
   client?: ClientKind;
   cb?: number;
@@ -42,6 +44,14 @@ export function trySend(ws: WebSocket, text: string): boolean {
 
 export const sendFrame = (ws: WebSocket, frame: unknown) => trySend(ws, JSON.stringify(frame));
 export const attOf = (ws: WebSocket) => ws.deserializeAttachment() as Attachment;
+
+export function aidOf(data: string): string | undefined {
+  try {
+    return (JSON.parse(data) as { aid?: string }).aid;
+  } catch {
+    return undefined;
+  }
+}
 
 type Conn = { ws: WebSocket; a: Attachment };
 const OWNER_KEY = "";
@@ -104,6 +114,11 @@ export class Sockets {
     return out;
   }
 
+  /** 有连接的子号 (含安卓后台连接); 主人另算。 */
+  uids(): string[] {
+    return [...this.idx().byUid.keys()];
+  }
+
   /** 这个账号的前台连接最近一次断开的时间, 没记过返回 0。 */
   leftAt(uid: string, ownerId: string): number {
     return this.left.get(uid === ownerId ? OWNER_KEY : uid) ?? 0;
@@ -137,7 +152,7 @@ export class Sockets {
     });
   }
 
-  /** 某把 key 的 CLI 长连 (群 Agent 收 guide 帧, 插件 Agent 收指令更新)。 */
+  /** 某把 key 的 CLI 长连 (定时巡群的云 Agent收 guide 帧, 插件 Agent 收指令更新)。 */
   chatSockets(keyId: string): WebSocket[] {
     return this.all().filter((ws) => {
       const a = attOf(ws);

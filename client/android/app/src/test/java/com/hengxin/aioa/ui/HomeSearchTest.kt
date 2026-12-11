@@ -1,12 +1,11 @@
 package com.hengxin.aioa.ui
 
-import androidx.compose.ui.unit.Density
 import com.hengxin.aioa.proto.ServerFrame
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** 侧栏搜索与左缘手势排除 (#139)。 */
+/** 全局搜索 (#139); 侧栏与左缘手势排除随布局 v2 移除。 */
 class HomeSearchTest {
     private fun msg(seq: Long, text: String, deleted: String? = null) = ServerFrame.Msg(seq, seq, "user:a", text, null, group = "g1", deleted = deleted)
 
@@ -25,18 +24,5 @@ class HomeSearchTest {
         assertEquals(listOf(2L, 1L), m.map { it.seq })
         assertEquals(listOf("ops"), searchHome("OPS", groups, msgs).first.map { it.first })
         assertEquals(listOf("idea"), searchHome("点子", groups, msgs).first.map { it.first })
-    }
-
-    @Test
-    fun 左缘排除_宽32高200_竖直居中_矮屏不越界() {
-        val d = Density(1f)
-        val r = edgeBand(400f, 800f, d)
-        assertEquals(0f, r.left)
-        assertEquals(32f, r.right)
-        assertEquals(300f, r.top)
-        assertEquals(500f, r.bottom)
-        val short = edgeBand(400f, 120f, d)
-        assertEquals(0f, short.top)
-        assertEquals(120f, short.bottom)
     }
 }

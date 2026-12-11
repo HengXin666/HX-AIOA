@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.DialogBackdrop
 import com.hengxin.aioa.kit.page
 import android.content.Context
@@ -15,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +33,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Hairline
+import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.Bundle
@@ -53,7 +55,7 @@ fun BundleCard(b: Bundle) {
     Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("${b.from.ifEmpty { "群" }} 的聊天记录", c.text, 15, weight = FontWeight.SemiBold)
         b.head.take(HEAD_LINES).forEach { Text("${it.src}: ${plainPreview(it.text)}", c.textSecondary, 13) }
-        Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.6f)))
+        Hairline(Modifier.padding(vertical = 4.dp))
         Text("聊天记录 · ${b.count} 条", c.textSecondary, 12)
     }
 }
@@ -114,19 +116,13 @@ fun BundleView(b: Bundle, via: Long, close: () -> Unit) {
 private fun BundleLineRow(m: ServerFrame.Msg) {
     val c = Aioa.colors
     val context = LocalContext.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SenderAvatar(m, FACE)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { Text(Names.of(m), c.textSecondary, 12) }
-                Text(DateFormat.getTimeFormat(context).format(m.ts), c.textSecondary, 12)
-            }
-            val nested = m.bundle
-            Column(Modifier.clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp)) {
-                // 合并转发里套合并转发只展开一层: 里面那张只显示卡片
-                if (nested != null) BundleCard(nested)
-                else MarkdownText(m.text, MdColors(c.text, c.textSecondary, c.accent, c.text.copy(alpha = 0.1f)))
-            }
+    // 一条转发的消息: 行头 (头像, 名字, 时间) 是 KitRow, 正文在 below
+    KitRow(Names.of(m), status = DateFormat.getTimeFormat(context).format(m.ts), lead = { SenderAvatar(m, FACE) }, below = {
+        val nested = m.bundle
+        Column(Modifier.clip(RoundedCornerShape(AioaShape.control)).background(c.surface).padding(horizontal = 12.dp, vertical = 9.dp)) {
+            // 合并转发里套合并转发只展开一层: 里面那张只显示卡片
+            if (nested != null) BundleCard(nested)
+            else MarkdownText(m.text, MdColors(c.text, c.textSecondary, c.accent, c.text.copy(alpha = 0.1f)))
         }
-    }
+    })
 }

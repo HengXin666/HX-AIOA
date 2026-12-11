@@ -1,6 +1,6 @@
 package com.hengxin.aioa.browser
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,7 +25,7 @@ object Browser {
     /** 交给系统 (外部浏览器或对应 App)。 */
     fun external(context: Context, uri: Uri) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { Capsule.show("没有可以打开链接的应用") }
+            .onFailure { kitToast("没有可以打开链接的应用") }
     }
 }
 

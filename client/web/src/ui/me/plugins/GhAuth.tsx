@@ -13,17 +13,15 @@ import {
   type GhStatus,
 } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { CopyField } from "@hx/ui/ui/copy-field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { ExternalLink, Monitor, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { KitCopy, kitToast } from "../../kit/feedback";
 import { api, fill } from "../../../core/auth";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
 import { errText, Group, Row } from "../parts";
+import { KitConfirm, KitSegment } from "../../kit";
 
 const SEC = 1000;
 const TOKEN_MIN = 20;
@@ -44,7 +42,7 @@ const put = (path: string, body: unknown) =>
   });
 const time = (ms: number) => new Date(ms).toLocaleString(LOCALE);
 
-// GitHub 授权 (#167, 对照安卓 GhSection): 设备码或令牌; 授权后可收窄仓库范围, 开关能用它的群 Agent。令牌只存在服务端
+// GitHub 授权 (#167, 对照安卓 GhSection): 设备码或令牌; 授权后可收窄仓库范围, 开关能用它的云 Agent。令牌只存在服务端
 export function GhAuth() {
   const [st, setSt] = useState<GhStatus | null>(null);
   const [repos, setRepos] = useState<GhRepo[] | null>(null);
@@ -57,10 +55,10 @@ export function GhAuth() {
             `${PATH_GH_REPOS}${fresh ? "?fresh=1" : ""}`,
           ).then(
             (r) => setRepos(r.repos),
-            (e) => toast.error(errText(e)),
+            (e) => kitToast.error(errText(e)),
           );
       },
-      (e) => toast.error(errText(e)),
+      (e) => kitToast.error(errText(e)),
     );
   useEffect(() => reload(), []);
   if (!st) return null;
@@ -71,7 +69,7 @@ export function GhAuth() {
     setSt({ ...st, rules: r });
     void put(PATH_GH_RULES, r).then(
       () => reload(),
-      (e) => toast.error(errText(e)),
+      (e) => kitToast.error(errText(e)),
     );
   };
   return (
@@ -91,7 +89,7 @@ export function GhAuth() {
             value={`${time(st.auth.expires)}${st.auth.renewable ? " (自动续期)" : " (不能自动续期)"}`}
           />
         )}
-        <ConfirmDialog
+        <KitConfirm
           trigger={
             <Button
               size="sm"
@@ -104,8 +102,8 @@ export function GhAuth() {
           }
           title="撤销 GitHub 授权?"
           description="服务端删掉令牌, 依赖它的插件 Agent 不能再操作 GitHub。"
-          tone="destructive"
-          confirmLabel="撤销"
+          danger
+          action="撤销"
           onConfirm={() =>
             api(PATH_GH_TOKEN, { method: "DELETE" }).then(
               () => (setRepos(null), reload()),
@@ -117,21 +115,7 @@ export function GhAuth() {
         <p className="text-xs text-muted-foreground">
           GitHub 上授权的仓库是上限, 这里再收窄。手动开关的仓库优先于规则。
         </p>
-        <ToggleGroup
-          type="single"
-          size="sm"
-          variant="outline"
-          value={String(rules.pushedDays ?? 0)}
-          onValueChange={(v) =>
-            v && setRules({ ...rules, pushedDays: Number(v) || undefined })
-          }
-        >
-          {QUICK_DAYS.map(([v, l]) => (
-            <ToggleGroupItem key={v} value={v}>
-              {l}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <KitSegment label="按最近推送收窄" value={String(rules.pushedDays ?? 0)} onChange={(v) => setRules({ ...rules, pushedDays: Number(v) || undefined })} options={QUICK_DAYS.map(([v, l]) => ({ value: v, label: l }))} />
         <Toggle
           label="全部公开仓库"
           on={Boolean(rules.public)}
@@ -195,7 +179,7 @@ export function GhAuth() {
         </div>
       </Group>
       {st.agents.length > 0 && (
-        <Group title="能用它的群 Agent">
+        <Group title="能用它的云 Agent">
           <p className="text-xs text-muted-foreground">
             声明了依赖的插件 Agent 默认打开, 其他默认关。
           </p>
@@ -208,7 +192,7 @@ export function GhAuth() {
               set={(on) =>
                 void put(fill(PATH_GH_AGENT, a.keyId), { allowed: on }).then(
                   () => reload(),
-                  (e) => toast.error(errText(e)),
+                  (e) => kitToast.error(errText(e)),
                 )
               }
             />
@@ -275,13 +259,13 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
           setDev(null);
           if (r.status === "done") done();
           else
-            toast.error(
+            kitToast.error(
               r.status === "denied"
                 ? "你在 GitHub 上拒绝了授权"
                 : "码已过期, 重新获取",
             );
         },
-        (e) => toast.error(errText(e)),
+        (e) => kitToast.error(errText(e)),
       );
     }, dev.interval * SEC);
     return () => clearInterval(t);
@@ -303,7 +287,7 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
             onClick={() =>
               void api<GhDevice>(PATH_GH_DEVICE, { method: "POST" }).then(
                 setDev,
-                (e) => toast.error(errText(e)),
+                (e) => kitToast.error(errText(e)),
               )
             }
           >
@@ -312,7 +296,7 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
           </Button>
         ) : (
           <>
-            <CopyField label="授权码" value={dev.userCode} />
+            <KitCopy field title="授权码" value={dev.userCode} />
             <Button asChild size="sm" className="self-start">
               <a href={dev.verifyUrl} {...EXTERNAL}>
                 <ExternalLink />
@@ -344,7 +328,7 @@ function Authorize({ device, done }: { device: boolean; done: () => void }) {
             onClick={() =>
               void put(PATH_GH_TOKEN, { token }).then(
                 () => (setToken(""), done()),
-                (e) => toast.error(errText(e)),
+                (e) => kitToast.error(errText(e)),
               )
             }
           >

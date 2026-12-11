@@ -1,25 +1,26 @@
 import type { Me } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Input } from "@hx/ui/ui/input";
-import { Camera, LogOut } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import { useMyFace, useUser } from "../../app/hooks";
+import { LogOut } from "lucide-react";
+import { useEffect, useState } from "react";
+import { kitToast } from "../kit/feedback";
+import { useUser } from "../../app/hooks";
 import { logout } from "../../core/auth";
-import { changePassword, dropDevice, loadMe, patchMe, uploadAvatar } from "../../core/account";
-import { LOCALE, TXT_LOADING } from "../../core/constants";
+import { changePassword, dropDevice, loadMe, patchMe } from "../../core/account";
+import { saveFace } from "../../core/face-save";
+import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
-import { UserAvatar } from "../UserAvatar";
+import { PersonAvatarEdit } from "../people/PersonAvatar";
 import { errText, Group, Row } from "./parts";
+import { KitLoading, KitConfirm, KitEntityHead, KitInlineEdit, KIT_ENTITY_FACE } from "../kit";
 
 const MIN_PASSWORD = 8;
 
-// 账号 (对照安卓 me-account): 头像, 昵称, 改密码, 登录设备
+// 账号 (对照安卓 me-account): 资料头 (KitEntityHead, 昵称就地改, #535), 改密码, 登录设备
 export default function Account() {
   const user = useUser();
   const [me, setMe] = useState<Me | null>(null);
-  const reload = () => void loadMe().then(setMe).catch((e) => toast.error(errText(e)));
+  const reload = () => void loadMe().then(setMe).catch((e) => kitToast.error(errText(e)));
   useEffect(reload, []);
   if (!user) return null;
   return (
@@ -27,7 +28,7 @@ export default function Account() {
       <Profile />
       <Password />
       <Group title="登录设备">
-        {!me && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
+        {!me && <KitLoading />}
         {me?.devices.map((d) => (
           <div key={d.id} className="flex items-center gap-2 text-sm">
             <div className="min-w-0 flex-1">
@@ -39,12 +40,12 @@ export default function Account() {
               </p>
             </div>
             {!d.current && (
-              <ConfirmDialog
+              <KitConfirm
                 trigger={<Button size="sm" variant="ghost">下线</Button>}
                 title={`让 ${d.name || d.platform} 下线?`}
                 description="这台设备需要重新登录。"
-                confirmLabel="下线"
-                tone="destructive"
+                action="下线"
+                danger
                 onConfirm={() => dropDevice(d.id).then(reload)}
               />
             )}
@@ -61,45 +62,13 @@ export default function Account() {
 
 function Profile() {
   const user = useUser()!;
-  const face = useMyFace();
-  const [name, setName] = useState(user.display);
-  const [busy, setBusy] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
-  useEffect(() => setName(user.display), [user.display]);
-  const pick = async (f: File | undefined) => {
-    if (!f) return;
-    setBusy(true);
-    try {
-      await patchMe({ avatar: await uploadAvatar(f) });
-      toast.success("头像已更新");
-    } catch (e) {
-      toast.error(errText(e));
-    } finally {
-      setBusy(false);
-      if (file.current) file.current.value = "";
-    }
-  };
-  const save = () => void patchMe({ display: name.trim() }).then(() => toast.success("已保存"), (e) => toast.error(errText(e)));
   return (
     <Group title="资料">
-      <div className="flex items-center gap-3">
-        <button type="button" disabled={busy} onClick={() => file.current?.click()} className="group relative rounded-full" aria-label="换头像">
-          <UserAvatar id={face} name={user.display} size="lg" />
-          <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-white opacity-0 group-hover:opacity-100 [&_svg]:size-4">
-            <Camera />
-          </span>
-        </button>
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => void pick(e.target.files?.[0])} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm text-muted-foreground">@{user.name}</p>
-          <div className="mt-1 flex gap-2">
-            <Input size="sm" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} />
-            <Button size="sm" disabled={!name.trim() || name.trim() === user.display} onClick={save}>
-              保存
-            </Button>
-          </div>
-        </div>
-      </div>
+      <KitEntityHead
+        avatar={<PersonAvatarEdit uid={user.id} name={user.display} size={KIT_ENTITY_FACE.card} label="我的头像" onSave={(img) => saveFace({ kind: "account" }, img)} />}
+        name={<KitInlineEdit value={user.display} label="昵称" onSave={(v) => patchMe({ display: v })} />}
+        sub={`@${user.name}`}
+      />
       <Row label="身份" value={user.role === "owner" ? "主人" : user.role === "admin" ? "管理员" : "成员"} />
     </Group>
   );
@@ -114,11 +83,11 @@ function Password() {
     setBusy(true);
     try {
       await changePassword(old, next);
-      toast.success("密码已改, 其他设备需要重新登录");
+      kitToast.success("密码已改, 其他设备需要重新登录");
       setOld("");
       setNext("");
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }

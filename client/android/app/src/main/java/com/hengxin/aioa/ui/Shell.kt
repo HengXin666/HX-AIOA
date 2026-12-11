@@ -19,7 +19,6 @@ import com.hengxin.aioa.kit.NavItem
 import com.hengxin.aioa.ui.settings.MeDeps
 import com.hengxin.aioa.ui.settings.MeHost
 import com.hengxin.aioa.ui.settings.SettingsPage
-import kotlinx.coroutines.flow.first
 
 enum class Tab(val label: String, val icon: String) {
     OVERVIEW("总览", "gauge"),
@@ -38,9 +37,22 @@ private val COMPACT_MAX = 600.dp
 
 private val NAV = Tab.entries.map { NavItem(it.name, it.label, it.icon) }
 
-/** 主界面: 手机底部五栏, 平板左侧导航; 返回键先退子页, 再回跳过来的那一栏 (没有就回总览), 最后退出。 */
+/**
+ * 主界面: 手机是布局 v2 的总线根 + 总线台 (bus/BusShell.kt); 平板 (最短边 >= 600dp) 暂时仍是左侧导航 (S17 另做)。
+ * 平板返回键先退子页, 再回跳过来的那一栏 (没有就回总览), 最后退出。
+ */
 @Composable
 fun Shell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onNotes: () -> Unit) {
+    // 按最短边判断, 手机横屏仍是总线外壳, 转屏不换整套导航 (#139)
+    if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < COMPACT_MAX.value) {
+        com.hengxin.aioa.ui.bus.BusShell(chat, settings, actions, prefs, setPrefs, onNotes)
+        return
+    }
+    TabletShell(chat, settings, actions, prefs, setPrefs, onNotes)
+}
+
+@Composable
+private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions, prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onNotes: () -> Unit) {
     // 当前栏与跨栏跳转的返回路径, 规则见 TabNav; 改栏只走 nav.select / go / back
     var nav by rememberSaveable(stateSaver = TabNav.saver) { mutableStateOf(TabNav()) }
     val tab = nav.tab
@@ -66,23 +78,10 @@ fun Shell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions
         if (chat.spaces.board != savedBoard) chat.spaces.board = savedBoard
         androidx.compose.runtime.snapshotFlow { chat.spaces.board }.collect { savedBoard = it }
     }
-    // 从侧栏进 "收藏" 或 "最近会话" (#139, docs/client/android/navigation.md): 退出那一页就直接回来源栏, 不用再按一次
-    var sideReturn by rememberSaveable { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(sideReturn, tab) {
-        if (!sideReturn) return@LaunchedEffect
-        if (tab != Tab.CHAT) { sideReturn = false; return@LaunchedEffect }
-        androidx.compose.runtime.snapshotFlow { chat.groups.open == null && !chat.groups.favoritesOpen }.first { it }
-        sideReturn = false
-        nav = nav.back()
-    }
-    // 从别的栏经侧栏跳进消息栏的子页才记; 本来就在消息栏时, 退出回群列表就是来源
-    val fromSide: (() -> Unit) -> Unit = { open -> sideReturn = tab != Tab.CHAT; open(); nav = nav.go(Tab.CHAT) }
-    // 平板才用侧边导航; 按最短边判断, 手机横屏仍是新外壳, 转屏不换整套导航 (#139)
-    val phoneShell = prefs.newShell && androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < COMPACT_MAX.value
     val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     androidx.compose.runtime.CompositionLocalProvider(LocalPageStates provides pages) {
     Box {
-        val select: (Tab) -> Unit = { t -> github = null; meStart = SettingsPage.ROOT; meFromGithub = false; sideReturn = false; nav = nav.select(t) }
+        val select: (Tab) -> Unit = { t -> github = null; meStart = SettingsPage.ROOT; meFromGithub = false; nav = nav.select(t) }
         val page: @Composable () -> Unit = {
             val gh = github
             if (gh != null) KeepState("gh:$gh") {
@@ -113,25 +112,15 @@ fun Shell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActions
                         nav = nav.back()
                         github = ""
                     }
-                } else null, if (phoneShell) ({ nav = nav.back() }) else null)
+                } else null)
             }
             }
             }
         }
-        // 子页 (群里, 收藏, GitHub, 我的) 自带顶栏, 这时不叠外壳的顶栏与标签
-        val atRoot = github == null && tab != Tab.ME && (tab != Tab.CHAT || (chat.groups.open == null && !chat.groups.favoritesOpen))
         BoxWithConstraints(Modifier.safeDrawingPadding()) {
-            if (phoneShell) {
-                HomeFrame(
-                    tab, atRoot, chat, select, { nav = nav.go(it) }, { fromSide { chat.groups.favoritesOpen = true } },
-                    openGithub, { key -> fromSide { chat.groups.openGroup(key) } }, { key, seq -> fromSide { chat.groups.openAt(key, seq) } },
-                    page,
-                )
-            } else {
-                // 宽屏没有新外壳的看板返回: 在开发 / 服务器 / 插件看板按返回先回日常, 不直接退出 App (#139)
-                BackHandler(enabled = tab == Tab.OVERVIEW && github == null && chat.spaces.board != BOARD_DAILY) { chat.spaces.board = BOARD_DAILY }
-                AppScaffold(NAV, tab.name, { key -> select(Tab.valueOf(key)) }) { page() }
-            }
+            // 宽屏的看板返回: 在服务器 / 插件看板按返回先回日常, 不直接退出 App (#139)
+            BackHandler(enabled = tab == Tab.OVERVIEW && github == null && chat.spaces.board != BOARD_DAILY) { chat.spaces.board = BOARD_DAILY }
+            AppScaffold(NAV, tab.name, { key -> select(Tab.valueOf(key)) }) { page() }
         }
         // 内核共享面板 (#204): 任何地方请求打开都弹在这里
         com.hengxin.aioa.ui.share.ShareSheetHost()

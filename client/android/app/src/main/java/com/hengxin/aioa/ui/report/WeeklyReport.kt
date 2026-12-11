@@ -1,5 +1,12 @@
 package com.hengxin.aioa.ui.report
 
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.Dot
+import com.hengxin.aioa.kit.heatTint
+import androidx.compose.foundation.shape.CircleShape
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.ListGroup
+import com.hengxin.aioa.kit.AioaShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +40,6 @@ import com.hengxin.aioa.data.UsageState
 import com.hengxin.aioa.data.WeekReport
 import com.hengxin.aioa.data.WeekReports
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.CountUp
@@ -44,7 +50,8 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.ui.ChatModel
-import com.hengxin.aioa.ui.SubPage
+import com.hengxin.aioa.kit.PageFrame
+import com.hengxin.aioa.kit.StackBars
 import com.hengxin.aioa.ui.chat.Names
 import com.hengxin.aioa.ui.chat.Senders
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +69,9 @@ private const val MIN_MS = 60_000L
 private const val PCT = 100
 private val LAT_LABELS = listOf("<25", "50", "100", "200", "400", "800", "1.6s", "3.2s", "更慢")
 
+// 区块间距: 小节标题在卡片外, 组距 24 (同设置页)
+private val SECTION_GAP = 24.dp
+
 /** 周报: 平台使用, 消息, 人际, 配置, 本机记录, GitHub 一角; 可以翻到上一周。 */
 @Composable
 fun WeeklyReport(chat: ChatModel, onBack: () -> Unit) {
@@ -75,10 +85,10 @@ fun WeeklyReport(chat: ChatModel, onBack: () -> Unit) {
         value = withContext(Dispatchers.IO) { runCatching { WeekReports.load(context, span, first, { it in agentSids || Names.isAgent(it) }, zone) } }
     }.value
     val counts = rememberConfigCounts(chat, first.atStartOfDay(zone).toInstant().toEpochMilli())
-    SubPage("周报", onBack) {
+    PageFrame("周报", onBack, gap = SECTION_GAP) {
         Header(first, back) { back = it }
-        if (result == null) return@SubPage Card { StateBody(CardState.Loading) {} }
-        val report = result.getOrElse { e -> return@SubPage Card { StateBody(CardState.Error("周报读取失败: ${e.javaClass.simpleName} ${e.message.orEmpty()}")) {} } }
+        if (result == null) return@PageFrame ListGroup { Box(Modifier.padding(16.dp)) { StateBody(CardState.Loading) {} } }
+        val report = result.getOrElse { e -> return@PageFrame ListGroup { Box(Modifier.padding(16.dp)) { StateBody(CardState.Error("周报读取失败: ${e.javaClass.simpleName} ${e.message.orEmpty()}")) {} } } }
         val to = first.plusDays(report.days.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
         val state = report.usageState(to)
         Hero(report, state, Modifier.enter(0))
@@ -89,8 +99,8 @@ fun WeeklyReport(chat: ChatModel, onBack: () -> Unit) {
         Local(report, Modifier.enter(5))
         PowerSection(report, Modifier.enter(6))
         Github(chat, report, Modifier.enter(7))
-        if (report.failed.isNotEmpty()) Text("这几块读取失败, 其余照常: " + report.failed.joinToString("; "), Aioa.colors.warning, 12, maxLines = 6)
-        Text("数据口径: 前台时长 = 本机记录的 App 回到前台到离开前台, 合并系统记下的本 App 界面事件 (能补上装这一版之前约一周); 消息来自本机消息库, 撤回的不算, 我看过的 = 已读位置之内或单独看过; 请求, 流量, 终端, 通知, 耗电都是本机记录, 不上传, 从这一版起开始累计。", Aioa.colors.textSecondary, 12, maxLines = 8)
+        if (report.failed.isNotEmpty()) Paragraph("这几块读取失败, 其余照常: " + report.failed.joinToString("; "), Aioa.colors.warning, 12, modifier = Modifier.padding(horizontal = 16.dp))
+        Text("数据口径: 前台时长 = 本机记录的 App 回到前台到离开前台, 合并系统记下的本 App 界面事件 (能补上装这一版之前约一周); 消息来自本机消息库, 撤回的不算, 我看过的 = 已读位置之内或单独看过; 请求, 流量, 终端, 通知, 耗电都是本机记录, 不上传, 从这一版起开始累计。", Aioa.colors.textSecondary, 12, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 
@@ -182,7 +192,10 @@ private fun Messages(r: WeekReport, modifier: Modifier) {
             }
         }
         Legend(listOf("我发出 ${m.mine}" to colors[0], "Agent 发来 ${m.agent}" to colors[1], "真人发来 ${m.human}" to colors[2]))
-        StackBars(m.perDay, colors, List(r.days) { d -> viewedOf(m.perDay[d], m.viewed, incoming) }, DAYS.map { "周$it" }, c.text, Modifier.fillMaxWidth().height(150.dp))
+        StackBars(
+            m.perDay.map { d -> d.map(Int::toFloat) }, colors, current = -1, labels = DAYS.map { "周$it" },
+            line = List(r.days) { d -> viewedOf(m.perDay[d], m.viewed, incoming).toFloat() }, height = WEEK_BARS_H,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("$incoming → ${m.viewed}", "别人发来 → 我看过" + if (incoming > 0) " (${m.viewed * PCT / incoming}%)" else "", Modifier.weight(1.4f))
             Stat(if (m.total > 0) "${m.agent * PCT / m.total}%" else "-", "由 Agent 发出", Modifier.weight(1f))
@@ -217,8 +230,8 @@ private fun People(r: WeekReport, modifier: Modifier) {
                     Box(Modifier.weight(1f))
                     Text("${p.count}", c.text, 14, weight = FontWeight.SemiBold)
                 }
-                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(c.surfaceAlt)) {
-                    Box(Modifier.fillMaxWidth(p.count.toFloat() / mx).height(5.dp).clip(RoundedCornerShape(3.dp)).background(tone))
+                Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(c.surfaceAlt)) {
+                    Box(Modifier.fillMaxWidth(p.count.toFloat() / mx).height(5.dp).clip(CircleShape).background(tone))
                 }
             }
         }
@@ -236,10 +249,16 @@ private fun Configs(counts: List<ConfigCount>, modifier: Modifier) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEachIndexed { k, item ->
                     val tone = tones[(row * 2 + k) % tones.size]
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(tone.copy(alpha = 0.08f)).padding(12.dp)) {
-                        if (item.value != null) CountUp(item.value, 24, c.text, delayMs = 60 * (row * 2 + k)) else Text("-", c.textSecondary, 24)
-                        Text(item.label, c.text, 13)
-                        Text(item.note, c.textSecondary, 11)
+                    // 一格一张 Kit 分组卡, 这一格的颜色只点在说明前的圆点上
+                    ListGroup(Modifier.weight(1f)) {
+                        Column(Modifier.padding(12.dp)) {
+                            if (item.value != null) CountUp(item.value, 24, c.text, delayMs = 60 * (row * 2 + k)) else Text("-", c.textSecondary, 24)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Dot(tone)
+                                Text(item.label, c.text, 13)
+                            }
+                            item.note?.let { Text(it, c.textSecondary, 11) } ?: KitLoading(inline = true)
+                        }
                     }
                 }
                 if (pair.size == 1) Box(Modifier.weight(1f))
@@ -299,7 +318,9 @@ private fun Github(chat: ChatModel, r: WeekReport, modifier: Modifier) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             week.forEach { d ->
-                Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(8.dp)).background(pal.chart4.copy(alpha = 0.15f + 0.85f * d.commits / mx)), contentAlignment = Alignment.Center) {
+                // 热力格的实色分级 (Kit heatTint), 不叠透明度
+                val heat = if (d.commits == 0) c.surfaceAlt else heatTint(c.surfaceAlt, pal.chart4, 1 + (HEAT_LEVELS - 1) * d.commits / mx)
+                Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(AioaShape.tag)).background(heat), contentAlignment = Alignment.Center) {
                     Text("${d.commits}", c.text, 12, weight = FontWeight.SemiBold)
                 }
             }
@@ -307,19 +328,22 @@ private fun Github(chat: ChatModel, r: WeekReport, modifier: Modifier) {
     }
 }
 
+private const val HEAT_LEVELS = 4
+
 @Composable
 internal fun Section(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Panel(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, Aioa.colors.textSecondary, 13, weight = FontWeight.Medium)
-            content()
+    // 小节标题放在卡片外, 与卡片里的字同一条竖线 (16), 同设置分组 (#230)
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Aioa.colors.textSecondary, 13, Modifier.padding(start = 16.dp), weight = FontWeight.Medium)
+        Panel(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
         }
     }
 }
 
 @Composable
 private fun Kpi(n: Int, label: String, tone: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Aioa.colors.surfaceAlt.copy(alpha = 0.6f)).padding(10.dp)) {
+    Column(modifier.clip(RoundedCornerShape(AioaShape.control)).background(Aioa.colors.surfaceAlt).padding(12.dp)) {
         CountUp(n, 18, tone)
         Text(label, Aioa.colors.textSecondary, 11)
     }
@@ -338,7 +362,7 @@ internal fun Legend(items: List<Pair<String, Color>>) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items.forEach { (label, color) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(color))
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(AioaShape.tag / 3)).background(color))
                 Text(label, Aioa.colors.textSecondary, 12)
             }
         }

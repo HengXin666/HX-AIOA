@@ -2,7 +2,7 @@ import type { ViewNodeType } from "./plugin-view";
 
 // AIOA Kit 组件目录 (#214), 唯一真源: 主应用页面与插件界面用同一批件, 两端同名同义。
 // Web 从 client/web/src/ui/kit 导出, 安卓在 client/android/ui 的 kit 包里同名 @Composable;
-// tools/check-kit.ts 核对两端都有, npm run gen:ui-docs 由它生成 docs/api/plugin-ui.md 与 skill 的 references/ui.md。
+// tools/check-kit.ts 核对两端都有, pnpm run gen:ui-docs 由它生成 docs/api/plugin-ui.md 与 skill 的 references/ui.md。
 export type KitEntry = {
   // 两端导出的名字 (都带 Kit 前缀, 搜一个名字就能找到两端实现)
   name: string;
@@ -10,32 +10,59 @@ export type KitEntry = {
   avoid: string;
   // 对应的插件界面节点; 空数组表示只给宿主外框用, 插件碰不到
   nodes: readonly ViewNodeType[];
+  // 已定契约, 两端还没实现 (写明 issue); check:kit 暂不核对两端, 实现后删掉这一项
+  planned?: string;
 };
 
 export const UI_KIT: readonly KitEntry[] = [
   { name: "KitPage", use: "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框", avoid: "页面里自己写大标题和背景", nodes: [] },
   { name: "KitBackdrop", use: "特色背景: 单色点阵, 只在页头, 边缘淡出", avoid: "卡片, 列表, 弹层里用; 换成彩色或发光", nodes: [] },
+  { name: "KitAvatar", use: "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 中性图形 (人与 Agent 是 FACE_GLYPH, 群与工作区 / 项目 / 域是 PLACE_GLYPH), 画在琉璃圆里; 一律圆形", avoid: "首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像; 按哈希随机配吉祥物图", nodes: [] },
+  { name: "KitAvatarEdit", use: "账号, 工作区, 项目, 域, 群, 发送者 / 成员的头像: 点开看大图 (能改时带更换), 长按直接更换; 设置页也用它 (docs/design/ui-spec/patterns/image.md)", avoid: "只在设置页才能换; 菜单里另放一个换头像入口; 自己拼选图与裁剪", nodes: [] },
+  { name: "KitImagePicker", use: "唯一选图入口: 选图 → 本地裁剪 (头像 1:1 圆, 壁纸按屏幕, 消息图可跳过) → 压缩, 交出图片; 上传由调用方做", avoid: "自己写 input file / Dropzone accept / GetContent / PickVisualMedia; 上传原图", nodes: [] },
+  { name: "KitImageViewer", use: "看大图: 缩放, 拖动, 底部动作 (更换, 保存), 返回或点空白关闭", avoid: "每个页面自己写一个看图层", nodes: [] },
+  { name: "KitEntityHead", use: "实体资料页头 (账号, 工作区, 项目, 群, 发送者 / 成员, Agent): 头像 + 名字 + 次行 (+ 标签, 右侧动作); 资料卡顶部与资料页顶部同一个件 (#535)", avoid: "页面里自己拼头像加粗名字; 同一种对象在不同页面画成不同的头", nodes: [] },
+  { name: "KitMenu", use: "对象菜单: 安卓长按, Web 右键与行尾 ⋯ 打开同一份, 菜单项是数据 (一种对象一份), 贴着对象弹出 (docs/design/ui-spec/patterns/context-menu.md)", avoid: "页面自己挂 ContextMenu / DropdownMenu 指针锚点 / GlassMenu; 长按与 ⋯ 两份菜单; 同一种对象各页条目不同", nodes: [] },
   { name: "KitBrandMark", use: "品牌徽章 (HX 单色字标), 页头与空页", avoid: "插件界面里画自己的 logo 冒充", nodes: [] },
   { name: "KitBlock", use: "一块区域卡片: 标题, 图标, 计数, 右上动作", avoid: "div 加边框拼卡片; 卡片套卡片", nodes: ["section"] },
   { name: "KitFold", use: "次要信息折叠段: 一行标题加摘要, 点开看全部 (账号, 额度, 进度)", avoid: "次要信息常驻展开", nodes: ["section"] },
   { name: "KitTabs", use: "页内标签页 (页内导航)", avoid: "用一排按钮或文字假装导航", nodes: ["tabs"] },
   { name: "KitStats", use: "一排数字格: 数字在上说明在下, 语义色只点在圆点上", avoid: "一个界面放多排; 给数字上大色块", nodes: ["stats"] },
   { name: "KitFacts", use: "横排的小事实 (标签 值), 行内次要数据", avoid: "拼成一句 note 字符串", nodes: ["kv"] },
-  { name: "KitRowGroup", use: "列表行的容器 (分隔与圆角)", avoid: "自己画分隔线", nodes: ["list"] },
-  { name: "KitRow", use: "列表行: 名称, 次行, 右侧当前值与变化, 标签; 走势, 链接, 开关, 操作都在点开后", avoid: "行里常驻按钮与长说明", nodes: ["list"] },
+  { name: "KitRowGroup", use: "一组列表行 / 设置项的容器 (圆角板, 行间靠留白), 没有行时一句空态", avoid: "自己画分隔线; 用 div 或 ItemGroup 另拼一组", nodes: ["list"] },
+  { name: "KitRow", use: "唯一的列表行与设置项 (#535): 行首图标或头像, 名称, 次行, 右侧当前值与标签, 尾部开关或 ⋯; 标签两端同一种胶囊 (#600): HX-UI Badge 描边 (中性边框, 正文色字) + 语义色圆点 (live 时跳动), 不用语义色淡底; 一行一种点法 (进下一层 / 弹菜单改值 / 就地展开); 插件里走势, 链接, 开关, 操作都在点开后", avoid: "页面自己拼行 (Item, Row + 点击); 行里常驻一排按钮与长说明", nodes: ["list"] },
   { name: "KitTree", use: "分组树: 组头也是一行, 汇总放次行", avoid: "用 section 嵌 section 假装树", nodes: ["tree"] },
   { name: "KitNotice", use: "提示条: 出错, 需要登录, 额度用完", avoid: "红色 text 当提示", nodes: ["banner"] },
-  { name: "KitQuiet", use: "卡片内空态: 一句话加图标", avoid: "灰色 text 当空态", nodes: ["empty"] },
+  { name: "KitQuiet", use: "空态: 图标 + 一句话说清为什么空, 可带次行说明与一个动作 (三态之一, patterns/states.md)", avoid: "灰色 text 当空态; 空白; 写 暂无数据 不说为什么", nodes: ["empty"] },
+  { name: "KitLoading", use: "加载: 与内容同形的骨架行, 不留白 (#537)", avoid: "空白, 一行 加载中 文字, 整页转圈", nodes: [] },
+  { name: "KitError", use: "读取失败: 红色图标, 标题, 原因原样, 重试", avoid: "红色 text, 只弹 toast, 失败后留白或当空态显示", nodes: [] },
   { name: "KitSteps", use: "第 i / n 项的进度", avoid: "文字写百分比", nodes: ["progress"] },
   { name: "KitActions", use: "一排按钮, 主次与危险由 tone 定, 危险操作带确认", avoid: "每行都放一排按钮", nodes: ["actions"] },
+  { name: "KitConfirm", use: "二次确认与危险操作 (删除, 退出, 移出, 吊销, 清空): 标题 \"动词 对象?\", 说明只写后果, 取消在左, 同一个动词在右, danger 时变红", avoid: "window.confirm, 直接用 HX-UI ConfirmDialog 或 AlertDialog 自拼确认框, 确认键写 \"确定\"; 可撤销的操作弹确认", nodes: [] },
+  { name: "KitOverlay", use: "弹窗与抽屉唯一入口: 标题, 说明, 内容, 底部 取消 + 主按钮; X, 遮罩, Esc, 安卓返回键都关, xOnly 只给误触代价高的流程 (#534 接入 Agent) (docs/design/ui-spec/patterns/overlay-nav.md)", avoid: "页面直接拼 HX-UI Dialog / Sheet 或安卓 Dialog / GlassDialog; 自定宽度与关闭方式; 第二个只能点 X 关的弹窗", nodes: [] },
   { name: "KitForm", use: "表单: 字段包在 Field 里, 底部动作", avoid: "自己拼输入框与提交键", nodes: ["form"] },
+  { name: "KitSegment", use: "分段: 2 到 5 个互斥选项, 总有一个选中, 切换视图或一个值 (时间范围, 状态, 身份)", avoid: "一排按钮换颜色假装分段; 页内标签页 (用 KitTabs) 拿来选值; 选项多于 5 个或要 \"全部\" (用 KitChips)", nodes: [] },
+  { name: "KitChips", use: "一排筛选标签: 单选可再点回到 \"全部\", 或多选, 可带计数; 放不下横向滚动", avoid: "手写一排按钮 / 标签拼筛选; 互斥且总有一个选中的切换 (用 KitSegment)", nodes: [] },
+  { name: "KitPeoplePicker", use: "找人: 按名字或用户名搜全部成员, 真头像, 多选, 选完给身份", avoid: "页面自己拼搜索框 + 勾选列表; 让人手输用户名或 id", nodes: [] },
   { name: "KitText", use: "一段说明文字, 三档字号", avoid: "当标题, 提示, 列表或空态用", nodes: ["text"] },
   { name: "KitTable", use: "真正的二维数据 (列不超过 6)", avoid: "单列或两列的表 (用 KitRow / KitFacts)", nodes: ["table"] },
   { name: "KitMedia", use: "一张图 (https)", avoid: "图片里放文字代替界面", nodes: ["image"] },
   { name: "KitLink", use: "一个外部链接", avoid: "一串链接 (放进行的点开详情)", nodes: ["link"] },
+  { name: "KitInlineEdit", use: "改名与改单个字段: 点名字原地变输入框, Enter / 失焦保存, Esc 取消, 失败留在框里报原因 (#535)", avoid: "弹对话框改名; 绕去设置页改; 自写输入框加保存键", nodes: [] },
+  { name: "kitToast", use: "操作结果的轻量提示: 底部居中, 2 秒自动消失, 一句话 (\"已保存\" \"已复制\"); 失败写原因并带 \"重试\" (retry), 可撤销的操作带 \"撤销\" (undo) (#549, docs/design/ui-spec/patterns/feedback.md)", avoid: "页面直接引 sonner / Capsule / 系统 Toast; 按钮旁写一行字当反馈; 表单字段错误弹 toast (写在字段下方)", nodes: [] },
+  { name: "KitCopy", use: "唯一复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 \"已复制\" 1.5 秒, 不另弹 toast, 复制失败才 toast 原因; field 是只读等宽框 + 右侧复制 (命令, 链接, 邀请码), 复制成功时 KitGlow 流光扫过一次, 不变边色; 菜单项里的复制用同文件的 kitCopy, 没有按钮可变, 那里才 toast (#549 #572 #577)", avoid: "页面直接调 navigator.clipboard / ClipboardManager; 复制了没反馈或各写各的文案与图标", nodes: [] },
+  { name: "KitGlow", use: "流光着色 (#577): 一道柔和的渐变光扫过一块内容, 浅色主题深色内容, 深色主题浅色内容染上令牌色, 底色不变; 常驻 / 悬停 (安卓按住) / 一次性 (play 变大扫一次); 混合着色 (blend) 或文字高光 (ink, 只染字, 放在任何底上, 如 Agent 的 思考中); 系统减弱动效时不出光 (docs/design/ui-spec/patterns/glow.md)", avoid: "页面或别的件直接写混合模式 / 自造扫光 (渐变字加动画, keyframes 动 background-position, 动画渐变画笔写字) / 用 HX-UI 的 WorkingIndicator 与 shimmer; 为某一处单独调颜色或速度; 一屏多于一处装饰性常驻", nodes: [] },
+  { name: "KitNameDialog", use: "新建时取名 (还没有名字可点): 一个输入框一个主键, 与 KitInlineEdit 同一套提交规则", avoid: "拿它改已有的名字 (用 KitInlineEdit)", nodes: [] },
 ];
 
 export const KIT_NAMES: readonly string[] = UI_KIT.map((k) => k.name);
+
+// 群与工作区 / 项目 / 域没设头像时的中性图形 (#457): 两端同一个 lucide 名, 画在琉璃圆里; 不配图, 不写首字。安卓 KitAvatar.kt PlaceKind 同值, check:kit 核对
+export const PLACE_KINDS = ["workspace", "project", "domain", "group"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+export const PLACE_GLYPH: Record<PlaceKind, string> = { workspace: "building-2", project: "layers", domain: "hash", group: "messages-square" };
+// 人与认不出品牌的 Agent 没设头像时的唯一兜底 (#462): 琉璃圆 + 这个人形; 不按哈希配吉祥物, 两端同值 (安卓 KitAvatar.kt FACE_GLYPH)
+export const FACE_GLYPH = "user";
 
 /** 每种插件界面节点都要有对应的 Kit 件; 返回缺了的节点 (协议单测里查)。 */
 export function kitGaps(nodeTypes: readonly ViewNodeType[]): ViewNodeType[] {
@@ -54,3 +81,10 @@ export const UI_ICONS = [
 ] as const;
 export type UiIcon = (typeof UI_ICONS)[number];
 export const isUiIcon = (v: unknown): v is UiIcon => typeof v === "string" && (UI_ICONS as readonly string[]).includes(v);
+
+// Agent 的图标 (#569, 主人: "别用这个机器人 UI 当这个 Agent"): 自绘, 圆形对话气泡里一颗四角星; 24 网格, 2px 描边, 与 Lucide 同规格
+// Web 由它生成 AgentIcon (ui/kit/agent-icon.ts), 安卓 LucideIcons.kt 的 "agent" 由 tools/gen_icons.py 写入, check-kit 核对两端同路径
+export const AGENT_GLYPH: readonly string[] = [
+  "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
+  "M12 7c.45 2.5 1.5 3.55 4 4-2.5.45-3.55 1.5-4 4-.45-2.5-1.5-3.55-4-4 2.5-.45 3.55-1.5 4-4Z",
+];

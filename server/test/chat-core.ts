@@ -4,10 +4,13 @@ import { PROTO_V1 } from "../src/constants";
 import type { Core, Principal, ReqCtx, Route } from "../src/core";
 import { Pipeline } from "../src/pipeline";
 import { ownerSees } from "../src/room-access";
+import { ProjectFeed } from "../src/projects/feed";
+import { ProjectStore } from "../src/projects/store";
 import { RoomStore } from "../src/rooms";
 import { type Attachment, Sockets } from "../src/sockets";
 import { EventStore, groupOf } from "../src/store";
 import { memSql } from "./sql";
+import { DEFAULT_BOOK } from "../src/prompts/book";
 
 // 群聊相关测试的公共夹具: 真的 ChatStore / RoomStore / EventStore / Sockets, 账号与连接是假的
 export const OWNER_UID = "u_owner";
@@ -20,7 +23,10 @@ export function chatCore(ids: string[] = []) {
   const sql = memSql();
   const store = new EventStore(sql, (fn) => fn());
   const chats = new ChatStore(sql);
-  const rooms = new RoomStore(sql);
+  const rooms = new RoomStore(sql, () => OWNER_UID);
+  const projects = new ProjectStore(sql, () => OWNER_UID);
+  const kv = new Map<string, unknown>();
+  const projectFeed = new ProjectFeed(() => core, { get: async <T>(k: string) => kv.get(k) as T | undefined, put: async (k: string, v: unknown) => void kv.set(k, v) });
   const people = new Map([OWNER_UID, ...ids].map((id) => [id, user(id)]));
   const wss: FakeWs[] = [];
   const core = {} as Core;
@@ -34,9 +40,12 @@ export function chatCore(ids: string[] = []) {
     store,
     chats,
     rooms,
+    projects,
+    projectFeed,
     sockets,
     pipeline,
-    presence: { sent() {}, polled() {} },
+    prompts: DEFAULT_BOOK,
+    presence: { sent() {}, polled() {}, typed() {} },
     users: { get: (id: string) => people.get(id) ?? null, find: (id: string) => people.get(id) ?? null, ownerId: () => OWNER_UID },
   });
   const connect = (att: Partial<Attachment>): FakeWs => {
@@ -46,7 +55,7 @@ export function chatCore(ids: string[] = []) {
     sockets.reset();
     return ws;
   };
-  return { core, sql, store, chats, rooms, people, connect };
+  return { core, sql, store, chats, rooms, projects, people, connect };
 }
 
 export const ownerWho: Principal = { owner: true };

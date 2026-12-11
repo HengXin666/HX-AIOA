@@ -6,10 +6,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@hx/ui/ui/textarea";
 import { AG_INSTANCE_KINDS } from "@hx-aioa/protocol";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../../kit/feedback";
 import { conn } from "../../../../agentgui/conns";
 import type { Instance } from "../../../../agentgui/types";
+import { KitConfirm } from "../../../kit";
 import { ClientIcon } from "../ClientIcon";
+import { ClientGuide } from "./ClientGuide";
 import { Section } from "./Row";
 
 // 预设: 首次启动探针也会写入, 这里方便再加一个同类实例
@@ -36,14 +38,14 @@ export function Instances({ host, list }: { host: string; list: Instance[] }) {
         c.setInstances(l);
         setEdit(null);
       })
-      .catch((e: Error) => toast.error(e.message));
+      .catch((e: Error) => kitToast.error(e.message));
   const del = (id: string) =>
     void c
       .hx<Instance[]>("instances/delete", { id })
       .then((l) => c.setInstances(l))
-      .catch((e: Error) => toast.error(e.message));
+      .catch((e: Error) => kitToast.error(e.message));
   return (
-    <Section title="Agent 实例" sub="ACP 启动命令 + 参数 + 环境变量; 同一种 Agent 可建多个实例">
+    <Section title="Agent 实例" sub="ACP 启动命令 + 参数 + 环境变量; 同一种 Agent 可建多个实例" action={<ClientGuide />}>
       {list.map((it) => (
         <div key={it.id} className="flex items-center gap-2 text-sm">
           <ClientIcon of={it} className="size-5" />
@@ -54,9 +56,18 @@ export function Instances({ host, list }: { host: string; list: Instance[] }) {
           <Button size="sm" variant="ghost" onClick={() => setEdit(it)}>
             编辑
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => confirm(`删除实例 "${it.name}"?`) && del(it.id)}>
-            删除
-          </Button>
+          <KitConfirm
+            trigger={
+              <Button size="sm" variant="ghost">
+                删除
+              </Button>
+            }
+            title={`删除实例 "${it.name}"?`}
+            description="启动命令, 参数与环境变量一起删掉, 用它开的会话保留。"
+            action="删除"
+            danger
+            onConfirm={() => del(it.id)}
+          />
         </div>
       ))}
       {edit ? (

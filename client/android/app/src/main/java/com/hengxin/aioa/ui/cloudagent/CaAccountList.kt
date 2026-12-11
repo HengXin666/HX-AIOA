@@ -1,5 +1,14 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.aioa.kit.SectionTitle
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -15,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -27,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.ListGroup
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.Icon
@@ -35,9 +47,10 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 
 // 账号列表 (#187, 对照 Web AccountList.tsx): 搜索, 分组 (数量与工作中, 折叠存本机并写回云端), 每行头像, 名字为主邮箱为辅, 实时动态或会话标题, 额度条与刷新提示。
-// 手机上没有悬停菜单: 长按行出账号菜单, 长按分组标题出分组菜单
+// 手机上没有悬停菜单: 长按行出账号菜单, 长按分组标题出分组菜单; 菜单里的改名在这一行就地改 (CaRename)
 private const val LOW_PCT = 20
-private const val ROW_AVATAR = 44
+private const val ROW_AVATAR = 40
+private val BAR_INSET = 68.dp
 private const val RECENT_N = 3
 
 /** 列表页用到的状态, 一次传进来。 */
@@ -48,27 +61,23 @@ internal class CaListState(
     val live: Map<String, CaLive>,
 )
 
+/** 列表里正在就地改名的一行 (账号 a:<id> / 分组 g:<id>) 与保存 (抛错留在输入框)。 */
+internal class CaRename(
+    val editing: String?,
+    val end: () -> Unit,
+    val account: suspend (CaAccount, String) -> Unit,
+    val group: suspend (CaGroup, String) -> Unit,
+)
+
 @Composable
 internal fun SearchBox(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val c = Aioa.colors
-    Row(
-        modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(c.surfaceAlt).padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon("search", c.textSecondary, 16.dp)
-        Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text(hint, c.textSecondary, 14)
-            BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true, textStyle = TextStyle(color = c.text, fontSize = 14.sp), cursorBrush = SolidColor(c.accent))
-        }
-        if (value.isNotEmpty()) Box(Modifier.size(28.dp).clip(CircleShape).pressable { onChange("") }, contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 14.dp) }
-    }
+    Field(value, onChange, modifier, placeholder = hint)
 }
 
 @Composable
 internal fun AccountGroups(
     s: CaListState, gw: String, query: String, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit, onGroupMenu: (CaGroup) -> Unit,
-    onCollapse: (CaGroup, Boolean) -> Unit,
+    onCollapse: (CaGroup, Boolean) -> Unit, rename: CaRename? = null,
 ) {
     val c = Aioa.colors
     val prefs = LocalContext.current.getSharedPreferences(CA_PREFS, android.content.Context.MODE_PRIVATE)
@@ -76,22 +85,33 @@ internal fun AccountGroups(
     val shut = remember(gw) { mutableStateMapOf<String, Boolean>().apply { putAll(shutFromJson(prefs.getString(shutKey(gw), null))) } }
     if (s.list.accounts.isEmpty()) return Text("这条接入下还没有账号", c.textSecondary, 13)
     val q = query.trim()
+    // 循环体里不能 return@forEach 再接 composable lambda: 只重组本函数 (点分组头) 时槽表错位而崩溃 (#444), 跳过一律用 if, 每组按 id 记
     s.list.groups.forEach { g ->
         val all = rowsOf(s.list, g.id)
         val rows = all.filter { matches(it, q) }
-        if (all.isEmpty() && g.id == UNGROUPED) return@forEach
-        if (q.isNotEmpty() && rows.isEmpty()) return@forEach
-        val closed = q.isEmpty() && (shut[g.id] ?: g.collapsed)
-        val busy = rows.count { isWorking(it, s.live[it.id], s.runs) }
-        GroupHeader(g, all.size, busy, closed, onToggle = {
-            shut[g.id] = !closed
-            prefs.edit().putString(shutKey(gw), shutToJson(shut.toMap())).apply()
-            onCollapse(g, !closed)
-        }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
-        if (closed) return@forEach
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)) {
-            if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
-            rows.forEach { a -> AccountRow(a, s, a.id == rows.first().id, onPick, onMenu) }
+        val hidden = (all.isEmpty() && g.id == UNGROUPED) || (q.isNotEmpty() && rows.isEmpty())
+        if (!hidden) key(g.id) {
+            val closed = q.isEmpty() && (shut[g.id] ?: g.collapsed)
+            val busy = rows.count { isWorking(it, s.live[it.id], s.runs) }
+            val rg = rename?.takeIf { it.editing == groupKey(g) }
+            if (rg != null) KitInlineEdit(g.name, { v -> rg.group(g, v) }, Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                editing = true, onEditingChange = { if (!it) rg.end() }, label = "分组名称")
+            else GroupHeader(g, all.size, busy, closed, onToggle = {
+                shut[g.id] = !closed
+                prefs.edit().putString(shutKey(gw), shutToJson(shut.toMap())).apply()
+                onCollapse(g, !closed)
+            }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
+            if (!closed) ListGroup {
+                if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
+                rows.forEach { a ->
+                    key(a.id) {
+                        val ra = rename?.takeIf { it.editing == accountKey(a) }
+                        if (ra != null) KitInlineEdit(a.name, { v -> ra.account(a, v) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            editing = true, onEditingChange = { if (!it) ra.end() }, label = "账号名称", placeholder = a.label)
+                        else AccountRow(a, s, onPick, onMenu)
+                    }
+                }
+            }
         }
     }
 }
@@ -101,20 +121,21 @@ internal fun AccountGroups(
 private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
     val c = Aioa.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(if (closed) "chevron-right" else "chevron-down", c.textSecondary, 14.dp)
-        Text(g.name, c.textSecondary, 12, Modifier.weight(1f, fill = false), weight = FontWeight.SemiBold)
+        Text(g.name, c.textSecondary, 13, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
         SoftTag("$count", c.textSecondary)
         if (busy > 0) SoftTag("$busy 工作中", c.accent)
     }
 }
 
+/** 一个账号: KitRow (头像 + 名字 / 实时动态或会话 + 右侧剩余额度 / 时间), 下面一条细额度刻度条, 行间不画线; 长按出账号菜单。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
+private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit, onMenu: (CaAccount) -> Unit) {
     val c = Aioa.colors
     val entry = s.quotas[a.id]
     val q = quotaState(entry?.q)
@@ -123,30 +144,24 @@ private fun AccountRow(a: CaAccount, s: CaListState, first: Boolean, onPick: (Ca
     val activity = live?.text ?: a.activity ?: if (working) "正在工作中…" else ""
     val session = live?.sessionTitle ?: a.sessionTitle
     val qErr = entry?.q?.error != null
-    Column(Modifier.fillMaxWidth().combinedClickable(onLongClick = { onMenu(a) }, onClick = { onPick(a) })) {
-        if (!first) Box(Modifier.padding(start = (ROW_AVATAR + 26).dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (a.pinned) Icon("pin", c.textSecondary, 12.dp)
-                    Text(a.label, c.text, 15, Modifier.weight(1f), weight = FontWeight.Medium)
-                    if (q != null && q.remaining < LOW_PCT) SoftTag(if (q.band == QuotaBand.Unavailable) "不可用" else "${q.remaining}%", if (q.band == QuotaBand.Unavailable) c.textSecondary else c.danger)
-                    if (qErr) SoftTag("额度出错", c.danger)
-                    if (!working && a.lastActivityAt > 0) Text(when0(a.lastActivityAt), c.textSecondary, 11)
-                }
-                if (working) Text(activity, c.accent, 13, weight = FontWeight.Medium)
-                else {
-                    val sub = listOfNotNull(session, a.email.takeIf { it.isNotEmpty() && it != a.label }).joinToString(" · ")
-                    Text(sub.ifEmpty { if (a.status == "offline") "离线" else "空闲" }, c.textSecondary, 13)
-                }
-                Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BandBar(q, Modifier.weight(1f))
-                    if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 10)
-                }
-            }
-        }
+    val idle = listOfNotNull(session, a.email.takeIf { it.isNotEmpty() && it != a.label }).joinToString(" · ").ifEmpty { if (a.status == "offline") "离线" else "空闲" }
+    val tags = buildList {
+        if (a.pinned) add(KitTag("置顶"))
+        if (q != null && q.remaining < LOW_PCT) add(KitTag(if (q.band == QuotaBand.Unavailable) "不可用" else "${q.remaining}%", if (q.band == QuotaBand.Unavailable) KitTone.Muted else KitTone.Danger))
+        if (qErr) add(KitTag("额度出错", KitTone.Danger))
     }
+    KitRow(
+        a.label, if (working) activity else idle, subColor = if (working) c.accent else null,
+        status = if (!working && a.lastActivityAt > 0) when0(a.lastActivityAt) else "", tags = tags,
+        lead = { AccountAvatar(a.id, ROW_AVATAR.dp, moodOf(a, working, qErr)) },
+        onClick = { onPick(a) }, onLong = { onMenu(a) },
+        below = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BandBar(q, Modifier.weight(1f))
+                if (q != null && q.hint.isNotEmpty()) Text(q.hint, c.textSecondary, 11)
+            }
+        },
+    )
 }
 
 /** 各账号正在回复与最近落定的: 实时看完成情况, 点一下跳到那个会话。 */
@@ -156,12 +171,13 @@ internal fun RecentRuns(runs: List<CaRun>, list: CaAccountList, onOpen: (CaRun) 
     val show = recentRuns(runs, RECENT_N)
     if (show.isEmpty()) return
     val live = show.count { it.status == RUN_RUNNING }
-    HomeSection("最近的回复", count = live) {
-        show.forEachIndexed { i, r ->
+    SectionTitle("最近的回复", count = live)
+    KitRowGroup {
+        show.forEach { r ->
             val who = list.accounts.firstOrNull { it.id == r.accountId }?.label ?: r.accountId ?: "云端"
-            HomeRow(
-                who, r.text, divider = i > 0,
-                lead = { r.accountId?.let { AccountAvatar(it, 28.dp, runMood(r.status)) } },
+            KitRow(
+                who, r.text,
+                lead = { r.accountId?.let { AccountAvatar(it, ROW_AVATAR.dp, runMood(r.status)) } ?: KitAvatar(who, ROW_AVATAR.dp, com.hengxin.aioa.kit.Face.Other()) },
                 end = { SoftTag(RUN_TEXT[r.status] ?: r.status, runColor(r.status)) },
                 onClick = { onOpen(r) },
             )

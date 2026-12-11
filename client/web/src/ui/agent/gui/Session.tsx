@@ -5,7 +5,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { ChevronRight, CircleAlert, Folder, Gauge, MessagesSquare, PanelRight, RotateCcw, Rows3 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { PAGE_TURNS, TXT_AUTH_FAIL, TXT_NO_ROUTE, TXT_SEND_FAIL, TXT_UNPAIRED } from "../../../agentgui/constants";
 import { useAgHub, useAttach, useConn, useSession } from "../../../agentgui/hooks";
 import { agHub } from "../../../agentgui/hub";
@@ -133,7 +133,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
   const failed = running ? null : turnError(last, info);
 
   // 会话已结束 (探针重启, 进程退出) 时先恢复再发, 不再让探针拒绝
-  const push = (prompt: ContentBlock[]) => void sendPrompt(c.c, sid, info?.state, prompt, () => toast.info(TXT_RESUMING)).catch((e: Error) => toast.error(e.message));
+  const push = (prompt: ContentBlock[]) => void sendPrompt(c.c, sid, info?.state, prompt, () => kitToast.info(TXT_RESUMING)).catch((e: Error) => kitToast.error(e.message));
   const send = (prompt: ContentBlock[]) => {
     if (running) {
       setQueue((q) => [...q, prompt]);
@@ -167,7 +167,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
     push(queue[0] as ContentBlock[]);
     setQueue((q) => q.slice(1));
   }, [running, ready, c.c, sid, queue.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const stop = () => c.c.acpNotify(sid, "session/cancel", {}) || toast.error(TXT_SEND_FAIL);
+  const stop = () => c.c.acpNotify(sid, "session/cancel", {}) || kitToast.error(TXT_SEND_FAIL);
   // 插话: Agent 支持就不打断直接注入; 这一轮刚好结束就按普通消息发; 否则插到第一个 + 打断, 停下后上面的 effect 先发它
   const steer = (i: number) => {
     const item = queue[i];
@@ -178,7 +178,7 @@ export function SessionView({ right, toggleRight, draft }: Props) {
       return;
     }
     void steerInto(c.c, sid, info, item).then((r) => {
-      if (r === "retry") return void toast.error(TXT_SEND_FAIL); // 断线: 留在队列, 不打断
+      if (r === "retry") return void kitToast.error(TXT_SEND_FAIL); // 断线: 留在队列, 不打断
       if (r === "fallback") {
         setQueue((q) => [item, ...q.filter((x) => x !== item)]);
         stop();
@@ -217,14 +217,14 @@ export function SessionView({ right, toggleRight, draft }: Props) {
 
   const answer = (card: Card, option: string | null, text = "") => {
     const ok = ready && s.perms.some((p) => p.rid === card.rid) ? c.c.perm(sid, card.rid, option, text) : agHub.answer(card, option, text);
-    if (!ok) toast.error(TXT_SEND_FAIL);
+    if (!ok) kitToast.error(TXT_SEND_FAIL);
   };
   const retry = () => {
     const prev = [...turns].reverse().find((t) => t.user);
     if (prev?.user?.length) send(prev.user);
   };
   const older = () => {
-    if (start === 0 && !s.loadingOlder) conn.older(sid).catch((e: Error) => toast.error(e.message));
+    if (start === 0 && !s.loadingOlder) conn.older(sid).catch((e: Error) => kitToast.error(e.message));
     setShown((n) => n + PAGE_TURNS);
   };
   const actions = useMemo<AgentActions>(

@@ -29,7 +29,7 @@ export function checkAssets(root: string, m: PluginManifest, entry: IndexEntry |
     if (bad) errors.push(`${m.id}: ${bad}`);
     want[p] = createHash("sha256").update(bytes).digest("hex");
   }
-  if (entry && JSON.stringify(entry.assets ?? {}) !== JSON.stringify(want)) errors.push(`index.json: ${m.id} 的 assets (图片 sha256) 与插件目录不一致, 跑 npm run build:index`);
+  if (entry && JSON.stringify(entry.assets ?? {}) !== JSON.stringify(want)) errors.push(`index.json: ${m.id} 的 assets (图片 sha256) 与插件目录不一致, 跑 pnpm run build:index`);
 }
 const INDEX_FIELDS = ["name", "summary", "icon", "author"] as const;
 
@@ -47,9 +47,9 @@ export function checkIndex(entries: IndexEntry[], ms: PluginManifest[], errors: 
     }
     for (const f of INDEX_FIELDS) if (!e[f]) errors.push(`index.json: ${e.id} 缺少 ${f}`);
     // 内嵌的清单必须和目录里的一字不差, 不然服务端列表与详情会用到旧内容
-    if (e.manifest !== undefined && JSON.stringify(e.manifest) !== JSON.stringify(raw.get(e.id))) errors.push(`index.json: ${e.id} 内嵌的清单与 plugin.json 不一致, 跑 npm run build:index`);
+    if (e.manifest !== undefined && JSON.stringify(e.manifest) !== JSON.stringify(raw.get(e.id))) errors.push(`index.json: ${e.id} 内嵌的清单与 plugin.json 不一致, 跑 pnpm run build:index`);
     // 按端字段 (#156) 与清单同步, 市场列表靠它按端判断
-    for (const k of ["clients", "engines"] as const) if (JSON.stringify(e[k]) !== JSON.stringify(m[k])) errors.push(`index.json: ${e.id} 的 ${k} 与 plugin.json 不一致, 跑 npm run build:index`);
+    for (const k of ["clients", "engines"] as const) if (JSON.stringify(e[k]) !== JSON.stringify(m[k])) errors.push(`index.json: ${e.id} 的 ${k} 与 plugin.json 不一致, 跑 pnpm run build:index`);
     if (e.name && e.name !== m.name) warns.push(`index.json: ${e.id} 的名字 "${e.name}" 与清单 "${m.name}" 不一致`);
   }
 }

@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.settings
 
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -7,7 +9,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Card
-import com.hengxin.aioa.kit.CardHeader
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +28,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ProgressBar
+import com.hengxin.aioa.kit.DataCard
+import com.hengxin.aioa.kit.dataToneOf
+import com.hengxin.aioa.kit.RingMeter
+import com.hengxin.aioa.kit.TickPart
+import androidx.compose.ui.text.font.FontWeight
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.net.Api
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +44,8 @@ import java.util.Locale
 
 private const val PATH = "api/v1/cf/usage"
 private const val WARN = 0.8f
+// 用到一半算留意, 到 WARN 算严重
+private const val CF_HALF = 0.5f
 private const val PCT = 100
 
 private class Usage(val label: String, val used: Long, val limit: Long, val unit: String, val by: List<Part> = emptyList()) {
@@ -82,21 +89,23 @@ fun CfUsageCard() {
             Box(Modifier.fillMaxSize().systemBarsPadding()) { CfUsagePage { open = false } }
         }
     }
-    Card(onClick = { open = true }) {
-        CardHeader("gauge", SettingsPage.CF_USAGE.title, "Cloudflare")
-        if (!b.optBoolean("configured")) {
-            Text("还没配置只读 token, 点开看怎么配", c.textSecondary, 13)
-        } else {
-            val top = parse(b).maxByOrNull { it.ratio }
-            top?.let {
-                Row(Modifier.fillMaxWidth()) {
-                    Text("今天最高: ${it.label}", c.text, 13, Modifier.weight(1f))
-                    Text("${(it.ratio * PCT).toInt()}%", if (it.ratio >= WARN) c.danger else c.textSecondary, 13)
-                }
-                ProgressBar(it.ratio.coerceIn(0f, 1f))
-                it.by.firstOrNull()?.let { p -> Text("主要来自 ${p.name}", c.textSecondary, 12) }
-            }
-        }
+    if (!b.optBoolean("configured")) {
+        DataCard("gauge", SettingsPage.CF_USAGE.title, "-", meta = "Cloudflare", caption = "还没配置只读 token, 点开看怎么配", onClick = { open = true })
+        return
+    }
+    val top = parse(b).maxByOrNull { it.ratio } ?: return
+    val warn = top.ratio >= WARN
+    // 数据卡 (布局 v2): 今天用得最多的一项, 大数字是百分比, 右边分段环按 worker 分色
+    val colorOf = workerColors(topWorkers(listOf(top.by to top.limit)))
+    DataCard(
+        "gauge", SettingsPage.CF_USAGE.title, "${(top.ratio * PCT).toInt()}", unit = "%", meta = "今天 · 最高一项",
+        delta = if (warn) "接近额度" else null, deltaTone = c.danger,
+        caption = top.label + (top.by.firstOrNull()?.let { " · 主要来自 ${it.name}" } ?: ""), accent = if (warn) c.danger else c.warning, onClick = { open = true },
+        tone = dataToneOf(top.ratio, CF_HALF, WARN),
+    ) { accent ->
+        val total = top.limit.coerceAtLeast(1).toFloat()
+        val parts = if (top.by.isEmpty()) listOf(TickPart(top.ratio.coerceIn(0f, 1f), accent)) else top.by.map { TickPart(it.used / total, colorOf(it.name)) }
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { RingMeter(parts) { Text("${num(top.used)}", c.text, 12) } }
     }
 }
 
@@ -112,7 +121,7 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
         val b = body
         when {
             error.isNotEmpty() -> SettingsGroup { NoteRow(error, c.danger) }
-            b == null -> SettingsGroup { NoteRow("加载中...") }
+            b == null -> SettingsGroup { KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), rows = 1) }
             !b.optBoolean("configured") -> SettingsGroup("还没配置", footer = "token 只存在 Worker 的密钥里, 不会出现在 App 和聊天里。") {
                 NoteRow("1. CF 控制台 → 我的个人资料 → API 令牌 → 创建令牌 → 自定义, 权限选 账户 · Account Analytics · 读取。")
                 NoteRow("2. 存到仓库 secret: gh secret set CF_ANALYTICS_TOKEN")
@@ -128,7 +137,7 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
                 SettingsGroup("${b.optString("day")} (UTC) · 截至 $at", footer = foot) {
                     if (workers.isNotEmpty()) Legend(workers, colorOf)
                     items.forEachIndexed { i, u ->
-                        if (i > 0 || workers.isNotEmpty()) RowDivider()
+                        if (i > 0 || workers.isNotEmpty()) RowDivider(false)
                         UsageRow(u, colorOf = colorOf)
                     }
                 }
@@ -139,7 +148,7 @@ fun CfUsagePage(onBack: (() -> Unit)?) {
                             val used = s.optLong("storedBytes")
                             val limit = s.optLong("limit")
                             UsageRow(Usage("DO 存储 (整个账号)", used, limit, ""), "${bytes(used)} / ${bytes(limit)}")
-                            RowDivider()
+                            RowDivider(false)
                         }
                         if (s.has("hubBytes")) InfoRow("主数据库 (实时)", bytes(s.optLong("hubBytes")))
                     }
@@ -158,15 +167,13 @@ private fun UsageRow(u: Usage, detail: String? = null, colorOf: ((String) -> Col
     val c = Aioa.colors
     var open by remember { mutableStateOf(false) }
     val split = colorOf != null && u.by.isNotEmpty()
-    val mod = if (split) Modifier.clickable { open = !open } else Modifier
-    Column(mod.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(u.label, c.text, 14, Modifier.weight(1f))
-            Text("${(u.ratio * PCT).toInt()}%", if (u.ratio >= WARN) c.danger else c.textSecondary, 13)
-        }
-        if (split) SegBar(u.by, u.limit, colorOf!!) else ProgressBar(u.ratio.coerceIn(0f, 1f))
-        Text(detail ?: "${num(u.used)} / ${num(u.limit)} ${u.unit}", c.textSecondary, 12)
-        if (open) PartList(u.by, colorOf!!) { "${num(it)} ${u.unit}" }
-    }
+    // 有拆分时就地展开看各 worker (KitRow open + detail)
+    KitRow(
+        u.label, detail ?: "${num(u.used)} / ${num(u.limit)} ${u.unit}",
+        value = "${(u.ratio * PCT).toInt()}%", valueColor = if (u.ratio >= WARN) c.danger else null,
+        open = if (split) open else null, onClick = if (split) ({ open = !open }) else null,
+        below = { if (split) SegBar(u.by, u.limit, colorOf!!) else UseMeter(u.ratio, u.ratio >= WARN) },
+        detail = { if (split) PartList(u.by, colorOf!!) { "${num(it)} ${u.unit}" } },
+    )
 }
 

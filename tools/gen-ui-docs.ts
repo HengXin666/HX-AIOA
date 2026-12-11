@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { CLIENT_CAPS, LINT_RULES, SLOTS, UI_ICONS, UI_KIT, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, LINT_RULES, MAX_VIEW_KPI, SLOTS, UI_ICONS, UI_KIT, VIEW_FIELD_TYPES, VIEW_TIME_FMTS, VIEW_TONES, type SlotDef } from "@hx-aioa/protocol";
 
 // 由组件目录生成插件界面文档 (#214): docs/api/plugin-ui.md 给人, skill 的 impl/ui.md 给 Agent, 两份同源;
-// npm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
+// pnpm run gen:ui-docs 生成, --check 只核对 (CI 用), 不一致退出码 1。
 const OUT = ["docs/api/plugin-ui.md", ".agents/skills/hx-aioa-plugin/steps/3-implement/impl/ui.md"];
-// 两端效果截图 (#219): 由 npm run kit:shots 截, 这里生成并排的页面; 截图时记下组件库数据的哈希, 样例改了没重截 --check 报错
+// 两端效果截图 (#219): 由 pnpm run kit:shots 截, 这里生成并排的页面; 截图时记下组件库数据的哈希, 样例改了没重截 --check 报错
 const SHOTS_DIR = "docs/api/plugin-ui";
 const SHOTS_MD = `${SHOTS_DIR}/shots.md`;
 const SHOTS_STAMP = `${SHOTS_DIR}/shots.stamp`;
@@ -21,7 +21,7 @@ const ROW_FIELDS: [string, string][] = [
   ["note", "次行的一句话说明 (不要拼数字, 数字放 facts)"],
   ["facts", "次行的一排小事实 `[{ label, value, tone? }]`, 如史低, 目标价, 字数, 更新时间 (time)"],
   ["value / tone", "右侧当前值与它的语义色"],
-  ["badges", "右侧标签 `[{ text, tone? }]`, 如 置顶, 到价, 已停用"],
+  ["badges", "右侧标签 `[{ text, tone?, live? }]`, 如 置顶, 到价, 已停用; `live` 圆点跳动, 表示正在进行 (如 Agent 在干活)"],
   ["dim", "整行变淡 (停用的项)"],
   ["delta", "变化 `{ text, tone? }`, 点开后显示"],
   ["time", "时刻 `{ at, fmt, label? }`, 点开后显示"],
@@ -74,12 +74,12 @@ function slotRow(id: string, d: SlotDef): string {
 }
 
 export function render(): string {
-  const kit = UI_KIT.map((k) => `| \`${k.name}\` | ${k.nodes.length ? k.nodes.map((n) => `\`${n}\``).join(" ") : "宿主外框"} | ${k.use} | ${k.avoid} |`);
+  const kit = UI_KIT.map((k) => `| \`${k.name}\` | ${k.nodes.length ? k.nodes.map((n) => `\`${n}\``).join(" ") : "宿主外框"}${k.planned ? ` (待实现 ${k.planned})` : ""} | ${k.use} | ${k.avoid} |`);
   const ex = Object.entries(EXAMPLE).map(([n, code]) => `- \`${n}\`: \`${code}\`。`);
   return [
     "# 插件界面: 组件目录, 插槽与写法",
     "",
-    "> 本文件由 `npm run gen:ui-docs` 从 `protocol/src/v1/ui-kit.ts` 与 `ui-slots.ts` 生成, 不要手改。设计见 `docs/design/ui-kit.md` (#214)。",
+    "> 本文件由 `pnpm run gen:ui-docs` 从 `protocol/src/v1/ui-kit.ts` 与 `ui-slots.ts` 生成, 不要手改。设计见 `docs/design/ui-kit.md` (#214)。",
     "",
     "> 想先看效果: 在插件市场装 **组件库** (`hengxin666.kit`), 打开 插件页面 → 组件库, 每个件都用假数据在你的设备与主题下真画一遍 (#219)。",
     "",
@@ -111,10 +111,15 @@ export function render(): string {
     "",
     "## 取值",
     "",
-    `- 语义色 tone: ${VIEW_TONES.map((t) => `\`${t}\``).join(" ")} (没有别的颜色, 强调用 primary)。`,
+    `- 语义色 tone: ${VIEW_TONES.map((t) => `\`${t}\``).join(" ")} (没有别的颜色, 强调用 primary)。插件不能指定颜色, 只能给 tone; 每个 tone 落到哪个语义令牌见 \`docs/api/theme.md\` 的 tone 表, 两端同表。`,
     `- 时刻 fmt: ${VIEW_TIME_FMTS.map((t) => `\`${t}\``).join(" ")} (ago 多久前, in 多久后, 两端每秒走)。`,
     `- 表单字段 type: ${VIEW_FIELD_TYPES.map((t) => `\`${t}\``).join(" ")}。`,
     `- 清单 \`clients\` 写 \`["android", "web"]\`, \`engines\` 写 \`{ "aioa": "^2", "android": ">=N", "web": ">=M" }\`, N 与 M 不低于用到的插槽在能力表 (\`CLIENT_CAPS.<端>.slots\`) 登记的构建号; 目前已发布的最大构建号是 安卓 ${CLIENT_CAPS.android.known}, Web ${CLIENT_CAPS.web.known}。`,
+    "",
+    "## 重点数字 kpi (铃铛数据道)",
+    "",
+    `- 铃铛的 数据 道给每个数据来源一行小看板, 没有告警也显示。界面可以在 \`ui.view(nodes, { kpi })\` 写至多 ${MAX_VIEW_KPI} 格重点数字 \`[{ label, value | time, tone?, delta?, spark? }]\` (如 \`{ label: "最低价", value: "¥1999", delta: ui.badge("↓ ¥100", "success") }\`); 不写时客户端取第一组 stats, 再补前几行带 value 的列表行。`,
+    "- 界面里 tone 为 warning / danger 的 banner 会作为这个来源的告警显示在小看板上 (采集登录失效, 出错); 不需要另写上报接口。",
     "",
     "## 写法示例",
     "",
@@ -144,7 +149,7 @@ export function render(): string {
     "",
     "## 跳转目标 open",
     "",
-    "通知与推送点开去哪, 两端同一形状 (协议 `protocol/src/v1/nav.ts`, 从 `@hx-aioa/server/sdk` 也能引 `NavTarget` / `navHref`):",
+    "通知与推送点开去哪, 两端同一形状 (协议 `protocol/src/v1/nav.ts`, 从 `@hx-aioa/server/sdk` 也能引 `NavTarget` / `navHref`), 类型如下。",
     "",
     "```ts",
     'type NavTarget = { to: "chat"; channel: string; seq?: number } | { to: "plugin"; plugin: string; path?: string[] } | { to: "agent-gui"; host: string; session: string } | { to: "url"; url: string };',
@@ -152,6 +157,7 @@ export function render(): string {
     "",
     "- 发: 服务端插件用 `ctx.notify(uid, { text, title?, open?, route?, key?, live?, actions?, at? })` 往这个账号的本插件通知群发一条 (主人是插件群, 子号是自己的 `self:` 群), 推送走宿主。",
     '- 例: `await ctx.notify(uid, { text: "回复好了", open: { to: "plugin", plugin: ctx.id, path: [gatewayId, accountId] } })`。',
+    "- 插件挂了多个 `app.page` 时, `path` 第一段写挂载 id 就直达那一页, 余下的段交给那一页。",
     "- 宿主校验: `plugin` 目标只能是插件自己 (`ctx.id`), 否则抛错; `path` 至多 8 段, 每段至多 256 字; `url` 只收 https。",
     "- 落地: 消息写 `data.open` 与 `data.url = navHref(open)` (旧客户端只认 url); Web Push payload 带 `open` 与 `url`; 小米推送 `payload` 是 JSON `{text, open, url}`; WxPusher 只有文字。",
     "- Web 地址: chat `/#/c/<群>[/<seq>]`, plugin `/#/plugins/<插件 id>/<段...>` (各段 encodeURIComponent), agent-gui `/#/agent/gui/<主机>/<会话>`, url 原样; `parseNavHref` 反解。",
@@ -160,7 +166,7 @@ export function render(): string {
     "",
     "## 实时通知与通知按钮",
     "",
-    "持续变化的状态 (行程进度, 下载, 倒计时) 用一条原地更新的系统通知 (#223, 协议 `protocol/src/v1/live.ts`):",
+    "持续变化的状态 (行程进度, 下载, 倒计时) 用一条原地更新的系统通知 (#223, 协议 `protocol/src/v1/live.ts`), 类型如下。",
     "",
     "```ts",
     'await ctx.notify(uid, { title: "车上 · 还有 3 站", text: "...", key: `trip:${id}`, live: { ongoing: true, progress: { value: 2, max: 5 }, until: eta, silent: true }, actions: [{ call: "stop", label: "结束行程", view: "main", style: "danger" }] });',
@@ -202,7 +208,7 @@ function shots(): string {
   return [
     "# 插件界面: 两端效果截图",
     "",
-    "> 本文件由 `npm run gen:ui-docs` 生成, 图由 `npm run kit:shots` 截 (数据是 `gallery.json`, 即组件库插件的样例, 固定时刻), 不要手改。",
+    "> 本文件由 `pnpm run gen:ui-docs` 生成, 图由 `pnpm run kit:shots` 截 (数据是 `gallery.json`, 即组件库插件的样例, 固定时刻), 不要手改。",
     "> 亮色主题, 手机宽度 400; 用法与写法见 [plugin-ui.md](../plugin-ui.md)。",
     "> 两端排版本来就不全一样 (如表单字段的排法), 以截图为准; 安卓截图在电脑上画, 不联网, `KitMedia` 那张只显示图片的占位与 alt。",
     "",
@@ -219,8 +225,8 @@ function shotProblems(): string[] {
   const errs = miss.length ? [`缺截图: ${miss.join(", ")}`] : [];
   const sum = existsSync(GALLERY) ? createHash("sha256").update(readFileSync(GALLERY)).digest("hex") : "";
   const stamp = existsSync(SHOTS_STAMP) ? readFileSync(SHOTS_STAMP, "utf8").trim() : "";
-  if (!sum) errs.push(`没有 ${GALLERY}, 运行 npm run gen:kit-gallery`);
-  else if (stamp !== sum) errs.push("组件库样例改过但截图没重截, 运行 npm run kit:shots");
+  if (!sum) errs.push(`没有 ${GALLERY}, 运行 pnpm run gen:kit-gallery`);
+  else if (stamp !== sum) errs.push("组件库样例改过但截图没重截, 运行 pnpm run kit:shots");
   return errs;
 }
 
@@ -231,7 +237,7 @@ const shotsMd = shots();
 if ((existsSync(SHOTS_MD) ? readFileSync(SHOTS_MD, "utf8") : "") !== shotsMd) {
   if (check) {
     stale = true;
-    console.error(`${SHOTS_MD} 不是最新, 运行 npm run gen:ui-docs`);
+    console.error(`${SHOTS_MD} 不是最新, 运行 pnpm run gen:ui-docs`);
   } else writeFileSync(SHOTS_MD, shotsMd);
 }
 if (check) {
@@ -249,7 +255,7 @@ for (const f of OUT) {
   if (now === out) continue;
   if (check) {
     stale = true;
-    console.error(`${f} 不是最新, 运行 npm run gen:ui-docs`);
+    console.error(`${f} 不是最新, 运行 pnpm run gen:ui-docs`);
   } else writeFileSync(f, out);
 }
 if (stale) process.exit(1);

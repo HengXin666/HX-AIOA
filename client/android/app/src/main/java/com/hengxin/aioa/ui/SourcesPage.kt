@@ -1,8 +1,8 @@
 package com.hengxin.aioa.ui
 
-import com.hengxin.aioa.kit.AnimatedItems
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.ListGroup
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,38 +11,45 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
-import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.PageAction
-import com.hengxin.aioa.kit.PageFrame
-import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitSteps
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.PageAction
+import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.kit.Paragraph
-import com.hengxin.aioa.kit.SettingRow
 import com.hengxin.aioa.kit.StateBody
-import com.hengxin.aioa.kit.Text
-import androidx.compose.material3.Text as MText
+import com.hengxin.aioa.ui.people.SourceDetail
+import com.hengxin.aioa.ui.people.sourceMeta
 
 private const val BODY_SP = 14
 private const val HINT_SP = 12
 private const val TITLE = "数据源"
+const val ADD_TITLE = "接入新来源"
+/** S15 接入流程三步: 选类型, 名字与写入, 一行接入并等第一条消息。 */
+const val ADD_STEPS = 3
+private val GROUP_PAD = 16.dp
+private val GROUP_GAP = 24.dp
 
-/** 我的 → 数据源: 列表, 添加, 新建后的接入说明。返回键逐级回退, 列表页再交给上一层。 */
+/** 我的 → 数据源 (S13 来源段的整页版): 列表, 详情, 接入流程。返回键逐级回退, 列表页再交给上一层。 */
 @Composable
 fun SourcesPage(state: SourcesState, onBack: () -> Unit) {
     LaunchedEffect(Unit) { state.refresh() }
@@ -65,48 +72,33 @@ fun SubPage(title: String, onBack: () -> Unit, action: Pair<String, () -> Unit>?
     PageFrame(title, onBack, Modifier.imePadding(), action = act, content = content)
 }
 
+/** 组下方的说明小字, 与组内文字同一条竖线 (16)。 */
+@Composable
+fun GroupNote(text: String) {
+    Box(Modifier.padding(horizontal = GROUP_PAD)) { Paragraph(text, Aioa.colors.textSecondary, HINT_SP) }
+}
+
 @Composable
 private fun SourceList(state: SourcesState, onBack: () -> Unit) {
-    var showing by remember { mutableStateOf<SourceItem?>(null) }
+    var showing by rememberSaveable { mutableStateOf<String?>(null) }
+    state.items.firstOrNull { it.id == showing }?.let { s ->
+        BackHandler { showing = null }
+        SourceDetail(state, s) { showing = null }
+        return
+    }
     SubPage(TITLE, onBack, "添加" to { state.startAdd() }, icon = "plus") {
         state.error?.let { ErrorCard(it) }
         if (state.items.isEmpty()) {
-            Card { StateBody(if (state.loaded) CardState.Empty else CardState.Loading, "还没有数据源, 点添加接入 GitHub 等") {} }
+            ListGroup { Box(Modifier.padding(GROUP_PAD)) { StateBody(if (state.loaded) CardState.Empty else CardState.Loading, "总线还没有来源, 点右上 + 接入第一个") {} } }
         } else {
-            Card {
-                AnimatedItems(state.items.toList(), { it.id }) { s ->
-                    SourceRow(s, state.typeOf(s)) { showing = s }
+            KitRowGroup {
+                state.items.toList().forEach { s ->
+                    val kind = state.typeOf(s)
+                    KitRow(s.name, sourceMeta(s, kind?.name), lead = { GlassGlyph(s.icon ?: kind?.icon ?: s.type) }, end = { MetaChevron() }, onClick = { showing = s.id })
                 }
             }
-            Text("点按或长按查看详情与删除", Aioa.colors.textSecondary, HINT_SP, Modifier.padding(start = 16.dp))
         }
     }
-    showing?.let { s -> SourceDetail(s, state.typeOf(s), { showing = null }) { state.delete(s); showing = null } }
-}
-
-@Composable
-private fun SourceRow(s: SourceItem, kind: SourceType?, open: () -> Unit) {
-    // 一行一条 (#138): 图标, 名字, subject 压到右边, 最右类型
-    OneRow(s.icon ?: kind?.icon ?: s.type, s.name, s.subject.orEmpty(), onLongClick = open, onClick = open) {
-        Text(kind?.name ?: s.type, Aioa.colors.textSecondary, HINT_SP)
-    }
-}
-
-@Composable
-private fun SourceDetail(s: SourceItem, kind: SourceType?, close: () -> Unit, delete: () -> Unit) {
-    var confirm by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = close,
-        title = { MText(s.name) },
-        text = {
-            val lines = listOfNotNull("类型: ${kind?.name ?: s.type}", s.subject?.let { "subject: $it" }, "id: ${s.id}")
-            MText(if (confirm) "删除后它的 key 立即失效, 外部系统再推送会被拒绝。确定删除?" else lines.joinToString("\n"))
-        },
-        confirmButton = {
-            TextButton(onClick = { if (confirm) delete() else confirm = true }) { MText(if (confirm) "确定删除" else "删除") }
-        },
-        dismissButton = { TextButton(onClick = close) { MText("关闭") } },
-    )
 }
 
 @Composable
@@ -116,14 +108,17 @@ private fun SourceAdd(state: SourcesState) {
         val want = state.addType ?: return@LaunchedEffect
         state.types.firstOrNull { it.type == want }?.let { picked = it; state.addType = null }
     }
-    SubPage("添加数据源", { state.back() }) {
+    PageFrame(ADD_TITLE, { state.back() }, Modifier.imePadding(), gap = GROUP_GAP) {
         state.error?.let { ErrorCard(it) }
         val kind = picked
+        KitSteps(if (kind == null) 1 else 2, ADD_STEPS, label = if (kind == null) "选来源类型" else "名字与写入的会话")
         if (kind == null) {
             if (state.types.isEmpty()) {
-                Card { StateBody(if (state.loaded) CardState.Error("拉取类型失败") else CardState.Loading, onRetry = state::refresh) {} }
+                ListGroup { Box(Modifier.padding(GROUP_PAD)) { StateBody(if (state.loaded) CardState.Error("拉取类型失败") else CardState.Loading, onRetry = state::refresh) {} } }
             } else {
-                Card { state.types.forEach { t -> SettingRow(t.icon, t.name, t.type) { picked = t } } }
+                KitRowGroup {
+                    state.types.forEach { t -> KitRow(t.name, t.type, lead = { GlassGlyph(t.icon) }, end = { MetaChevron() }, onClick = { picked = t }) }
+                }
             }
         } else {
             AddForm(state, kind) { picked = null }
@@ -131,38 +126,35 @@ private fun SourceAdd(state: SourcesState) {
     }
 }
 
+/** 第二步: 类型一行 (可换), 说明小字, 名字与主体两格, 主键 "生成一行接入" (本屏唯一的实心件)。 */
 @Composable
 private fun AddForm(state: SourcesState, kind: SourceType, repick: () -> Unit) {
     val github = kind.type == Constants.SOURCE_GITHUB
     var name by remember(kind) { mutableStateOf(if (github) "GitHub" else kind.name) }
     var subject by remember(kind) { mutableStateOf("") }
-    Card {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(kind.icon, Aioa.colors.textSecondary)
-            Box(Modifier.weight(1f)) { Text(kind.name, Aioa.colors.text, 15) }
-            Chip("换类型", false, repick)
-        }
-        kind.setup?.let { Paragraph(it, Aioa.colors.textSecondary, HINT_SP) }
-        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { MText("名称") }, singleLine = true)
-        OutlinedTextField(
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        KitRowGroup { KitRow(kind.name, kind.type, lead = { GlassGlyph(kind.icon) }, end = { Chip("换类型", false, repick) }) }
+        kind.setup?.let { GroupNote(it) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Field(name, { name = it }, Modifier.fillMaxWidth(), label = "名字")
+        Field(
             subject,
             { subject = it },
             Modifier.fillMaxWidth(),
-            label = { MText(if (github) "仓库 owner/repo (可选)" else "subject (可选)") },
-            placeholder = { MText(if (github) "例如 octocat/hello-world" else "主机名, 服务名等") },
-            singleLine = true,
+            label = if (github) "仓库 owner/repo (可选)" else "写入的主体 (可选)",
+            placeholder = if (github) "例如 octocat/hello-world" else "主机名, 服务名等, 如 nas-probe",
+            hint = if (github) "填了 owner/repo, 下一步可以一键打开该仓库的 Webhook 设置页。" else "事件不写 subject 时用它, 会话按它归并。",
         )
-        if (github) Paragraph("填了 owner/repo, 下一步可以一键打开该仓库的 Webhook 设置页。", Aioa.colors.textSecondary, HINT_SP)
-        Button(onClick = { state.create(kind, name, subject) }, enabled = name.isNotBlank() && !state.busy) {
-            MText(if (state.busy) "创建中..." else "创建")
-        }
+        HxButton(if (state.busy) "创建中..." else "生成一行接入", { state.create(kind, name, subject) }, Modifier.fillMaxWidth(), size = HxButtonSize.Lg, enabled = name.isNotBlank() && !state.busy, loading = state.busy)
     }
 }
 
+/** 页内的一条错误: 与分组同一种底, 红色图标加原因。 */
 @Composable
 fun ErrorCard(text: String) {
-    Card {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    ListGroup {
+        Row(Modifier.fillMaxWidth().padding(GROUP_PAD), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon("alert-triangle", Aioa.colors.danger, 16.dp)
             Paragraph(text, Aioa.colors.danger, BODY_SP)
         }

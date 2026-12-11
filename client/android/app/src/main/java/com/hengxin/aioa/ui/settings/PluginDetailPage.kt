@@ -1,12 +1,14 @@
 package com.hengxin.aioa.ui.settings
 
-import androidx.compose.foundation.background
+import com.hengxin.aioa.kit.rememberKitCopy
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.hengxin.aioa.kit.AlertDialog
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
@@ -20,10 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
@@ -42,13 +41,12 @@ private const val TITLE_SP = 18
 private const val META_SP = 12
 private const val BODY_SP = 13
 private val README_MAX = 4000.dp
-private val README_SHAPE = RoundedCornerShape(14.dp)
 private val HEAD_ICON = 56.dp
 // 服务端返回新 id (旧 id gh / todo 只作路径别名)
 private const val GH_ID = "hengxin666.gh"
 private const val TODO_ID = "hengxin666.todo"
 
-/** 插件详情: 介绍 (Markdown 或沙箱 HTML), 安装 / 卸载; 刚装完显示接入语供复制。 */
+/** 插件详情: 介绍 (Markdown 或沙箱 HTML), 安装 / 卸载; 刚装完只给一句话接入与复制。 */
 @Composable
 fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, openGroup: (String) -> Unit, send: PluginSend = { _, _ -> false }, views: PluginViews? = null) {
     val c = Aioa.colors
@@ -59,8 +57,8 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
     var detail by remember(id) { mutableStateOf<PluginDetail?>(null) }
     var error by remember(id) { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    // 接入语含密钥, 只放内存, 离开页面就没了
-    var prompt by remember(id) { mutableStateOf<PluginInstalled?>(null) }
+    // 一句话里带密钥, 只放内存, 离开页面就没了
+    var line by remember(id) { mutableStateOf<String?>(null) }
     var confirm by rememberSaveable { mutableStateOf(false) }
     // 待确认的高危操作: 放行 (allow) 或启用 (enable)
     var risky by remember { mutableStateOf<String?>(null) }
@@ -89,7 +87,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
     SettingsPageFrame(d?.entry?.name ?: "插件", onBack) {
         error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         if (d == null) {
-            if (error == null) Paragraph("加载中...", c.textSecondary, BODY_SP)
+            if (error == null) KitLoading()
             return@SettingsPageFrame
         }
         val e = d.entry
@@ -113,8 +111,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         e.sourceName?.let { SettingsGroup { NoteRow("来自第三方市场源 $it, 内容由源的作者维护, 放行前看清它要的权限。", c.textSecondary) } }
         if (d.gone) SettingsGroup { NoteRow("市场里已经没有这个插件, 这里是放行时存下的版本, 可以撤销或卸载。", c.textSecondary) }
         val installed = e.installed
-        val p = prompt
-        if (p != null) Handoff(p)
+        line?.let { Handoff(it) }
         if (limited) SettingsGroup { NoteRow(compat?.msg ?: "App 版本过旧, 请更新", c.danger) }
         if (e.dev && d.admin) {
             val hint = if (e.foreign) "别的管理员在开发模式下装的本地插件, 只有开发者能用。主人可以撤掉它 (比如开发者已经不是管理员)。"
@@ -140,16 +137,15 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
             PrimaryAction(if (busy) "安装中..." else "安装", enabled = !busy && !limited) {
                 busy = true
                 scope.launch {
-                    api.install(id).onSuccess { prompt = it; onChanged(); reload() }.onFailure { error = it.message }
+                    api.install(id).onSuccess { line = it; onChanged(); reload() }.onFailure { error = it.message }
                     busy = false
                 }
             }
-            d.schedule?.let { Paragraph("建议的定时: $it", c.textSecondary, META_SP) }
         } else {
-            SettingsGroup("已安装", d.schedule?.let { "建议的定时: $it" }) {
+            SettingsGroup("已安装") {
                 if (installed.channel.isNotEmpty()) {
                     InfoRow("群", installed.channel)
-                    RowDivider()
+                    RowDivider(false)
                 }
                 ActionRow(
                     if (busy) "更新中..." else if (e.outdated) "更新到 v${e.allowed?.version}" else "重新应用放行的版本",
@@ -162,12 +158,12 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
                         busy = false
                     }
                 }
-                RowDivider()
+                RowDivider(false)
                 SwitchRow("自动更新", installed.auto, "管理员放行新版后自动换上, Agent 长连会立即收到。群, 密钥, 待办都不变。") { on ->
                     scope.launch { api.setAuto(id, on).onSuccess { reload() }.onFailure { error = it.message } }
                 }
                 if (installed.channel.isNotEmpty()) {
-                    RowDivider()
+                    RowDivider(false)
                     ActionRow("打开群", "message-circle") { openGroup(installed.channel) }
                 }
                 RowDivider()
@@ -187,10 +183,11 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         // GitHub 授权没有 Agent: 启用后在这里授权
         if (id == GH_ID && d.enabled) GhSection()
         if (installed != null && id == TODO_ID && installed.channel.isNotEmpty()) TodoExtSection(installed.channel)
-        d.task?.let { TaskPrompt(it, installed != null) }
-        Column(Modifier.fillMaxWidth().clip(README_SHAPE).background(c.surface).padding(16.dp)) {
-            if (d.html) HtmlCard(d.readme, maxHeight = README_MAX)
-            else MarkdownText(d.readme, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))
+        ListGroup {
+            Column(Modifier.padding(16.dp)) {
+                if (d.html) HtmlCard(d.readme, maxHeight = README_MAX)
+                else MarkdownText(d.readme, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))
+            }
         }
     }
     risky?.let { act ->
@@ -198,27 +195,17 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
             perform { if (act == ACT_ALLOW) api.allow(id, d?.digest) else api.setEnabled(id, true) }
         }
     }
-    if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { androidx.compose.material3.Text("卸载 ${d?.entry?.name.orEmpty()}?") },
-            text = { androidx.compose.material3.Text("会作废它的 Agent 密钥并移除工作台面板。群里的消息和待办保留, 重新安装能接上。") },
-            confirmButton = {
-                TextButton({
-                    confirm = false
-                    busy = true
-                    scope.launch {
-                        api.uninstall(id).onSuccess { prompt = null; onChanged(); reload() }.onFailure { error = it.message }
-                        busy = false
-                    }
-                }) { androidx.compose.material3.Text("卸载", color = c.danger) }
-            },
-            dismissButton = { TextButton({ confirm = false }) { androidx.compose.material3.Text("取消") } },
-        )
-    }
+    KitConfirm(
+        confirm, "卸载 ${d?.entry?.name.orEmpty()}?", {
+            api.uninstall(id).getOrThrow()
+            line = null
+            onChanged()
+            reload()
+        }, { confirm = false },
+        action = "卸载", description = "会作废它的 Agent 密钥并移除工作台面板。群里的消息和待办保留, 重新安装能接上。", danger = true,
+    )
 }
 
-private const val TASK_PREVIEW_LINES = 6
 private const val ACT_ALLOW = "allow"
 private const val ACT_ENABLE = "enable"
 
@@ -238,39 +225,22 @@ private fun AllowGroup(d: PluginDetail, busy: Boolean, onAct: (Boolean) -> Unit)
     }
 }
 
-/** 任务提示词: 插件让 Agent 干什么, 不含密钥, 可以单独复制给任何 Agent (包括云端的)。 */
+/** 刚装完: 只有一句话接入 (#534) 与复制, 装法, 密钥, 任务都在它指向的网页指引里。 */
 @Composable
-private fun TaskPrompt(task: String, installed: Boolean) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    val hint = if (installed) "这个插件让 Agent 干的活, 不含密钥。想换一个 Agent, 或只想看看规则, 复制这段即可; 接入本身仍用接入语。"
-    else "装好后 Agent 会照这段干活 (群名按默认预览), 不含密钥。"
-    SettingsGroup("任务提示词", hint) {
-        NoteRow(if (open) task else task.lineSequence().take(TASK_PREVIEW_LINES).joinToString("\n") + "\n...", mono = true)
+private fun Handoff(line: String) {
+    SettingsGroup("发给你的 Agent") {
+        NoteRow(line, mono = true)
         RowDivider(indent = false)
-        ActionRow(if (open) "收起" else "展开全文", if (open) "chevron-up" else "chevron-down") { open = !open }
-        RowDivider(indent = false)
-        CopyRow("复制任务提示词", task)
-    }
-}
-
-/** 刚装完: 一段接入语整段复制给任何 Agent, 任务和规则来自插件, 不用改。只显示这一次。 */
-@Composable
-private fun Handoff(p: PluginInstalled) {
-    SettingsGroup("接入群 Agent", "整段原样发给你的 Agent (本机的或云端的都行), 它会自己装好, 建定时并报到; 任务和规则来自插件, 不用改。里面有密钥, 只显示这一次。") {
-        NoteRow(p.prompt, mono = true)
-        RowDivider(indent = false)
-        CopyRow("复制接入语", p.prompt)
-        RowDivider(indent = false)
-        CopyRow("只复制密钥", p.key)
+        CopyRow("复制", line)
     }
 }
 
 @Composable
 private fun CopyRow(label: String, text: String) {
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     var copied by remember { mutableStateOf(false) }
     ActionRow(if (copied) "已复制" else label, "copy") {
-        clipboard.setText(AnnotatedString(text))
+        copy(text)
         copied = true
     }
 }

@@ -25,5 +25,5 @@
 
 ## 主题 core.theme.base
 
-- `{ "id": "<插件 id>.theme", "title": "海蓝", "light": { "accent": "#1E6FD9" }, "dark": { "accent": "#7DB3FF" } }`, 加权限 `core.replace`。
+- `{ "id": "<插件 id>.theme", "title": "海蓝", "light": { "accent": "#1E6FD9" }, "dark": { "accent": "#7DB3FF", "card": "#14202E" } }`, 加权限 `core.replace`; 令牌用语义令牌名 (主题契约 1.1, 表见 `docs/api/theme.md`), 语义色锁定。
 - 白名单里已经有别的主题插件时, 放行要指定 `defaults` 或让用户在设置里改选。

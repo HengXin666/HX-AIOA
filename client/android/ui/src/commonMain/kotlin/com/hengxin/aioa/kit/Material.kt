@@ -32,37 +32,6 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.ui.graphics.shadow.Shadow as BlurShadow
 
-/** 石墨灰阶 (3.1): 中性, 微冷 1 级。 */
-object Graphite {
-    // 页面底不用近黑: 纯黑上卡片抬不起来, 屏幕也显得像关着 (参考图底色在 #0A0E11~#141217, 视频暗色篇用的也是深灰)
-    val g0 = Color(0xFF121214) // canvas 页面底
-    val g1 = Color(0xFF0D0D0F) // well 下沉区, 比卡和底都暗
-    val g2 = Color(0xFF1B1B1E) // slab 卡 / 砖
-    val g3 = Color(0xFF242428) // raised 次按钮 / 选择片
-    val g4 = Color(0xFF2E2E33) // raised-hi 选中 / 悬停
-    val g5 = Color(0xFF38383D) // knob 旋钮, 不放字
-    // 令牌要不透明: 调用方常对 border / textSecondary 再 copy(alpha), 半透明白会越调越亮
-    val line = Color(0xFF2C2C31)    // 分隔线, 约等于卡 (g2) 上的白 8%
-    val ink = Color(0xFFF5F5F7)     // 主文字
-    val inkSoft = Color(0xFF9D9DA4) // 次文字, g0~g3 上都 >= 5.5:1
-}
-
-/** 强调色与语义色 (3.1, 待定 1 取橙红)。页面只从这里取色。 */
-object MatColor {
-    val accent = Color(0xFFF43A10)
-    val accentDeep = Color(0xFF4A1609)   // 激活底 (T3s), 画廊对 R5 #301562 的亮度比调过
-    val accentText = Color(0xFFFF7350)   // g3 以上作字
-    val onAccent = Color(0xFF0D0D0D)     // 实心强调件上的字
-    val success = Color(0xFF10EFAA)
-    val successText = Color(0xFF45BE99)
-    val warning = Color(0xFFEFB513)
-    val danger = Color(0xFFFF5C8A)
-    val info = Color(0xFF4BA3F7)
-    val light = Color.White              // 亮边 / 镜面 / 字的基色
-    val shade = Color.Black              // 内阴影 / 投影
-    val focusWarm = Color(0xFFFFF1D9)    // 焦点环外的暖白光
-}
-
 /** 白色透明度分级的字 (3.1): 主 100 / 次 60 / 三级 50; 30 / 18 只给非文字。 */
 object MatInk {
     val primary = MatColor.light
@@ -90,11 +59,12 @@ object MatInk {
     val fillAlpha: Float = 1f,                        // T4 洗色
 )
 
-private val rimSlab = Rim(.22f, .12f, .08f)
+// 卡的亮边只留一丝顶光: 纯黑底上卡本身已经抬起来, 边一亮就显得像描边框
+private val rimSlab = Rim(.10f, .05f, .03f)
 
 object AioaSurface {
     val page = SurfaceTier(Graphite.g0, 0f, 0f, rim = null, inner = null, drop = null, glow = null)
-    val slab = SurfaceTier(Graphite.g2, .01f, .06f, specularDp = 10.dp, rim = rimSlab, inner = null, drop = null, glow = null)
+    val slab = SurfaceTier(Graphite.g2, .01f, .03f, specularDp = 10.dp, rim = rimSlab, inner = null, drop = null, glow = null)
     val well = SurfaceTier(Graphite.g1, 0f, 0f, rim = Rim(0f, 0f, .06f), inner = BlurShadow(6.dp, MatColor.shade.copy(.55f), offset = DpOffset(0.dp, 2.dp)), drop = null, glow = null)
     val raised = SurfaceTier(Graphite.g3, .02f, .06f, specularFrac = .4f, rim = Rim(.28f, .14f, .08f), inner = null, drop = null, glow = null)
     val raisedHi = raised.copy(fill = Graphite.g4, rim = Rim(.34f, .18f, .10f))
@@ -104,8 +74,9 @@ object AioaSurface {
     val lit = SurfaceTier(MatColor.accent, .10f, .45f, specularDp = 2.dp, specularHard = true, rim = Rim(.55f, .50f, .30f, tint = MatColor.accent, topTint = MatColor.light), inner = null, drop = null, glow = litGlow)
     val litSoft = SurfaceTier(MatColor.accentDeep, .04f, .08f, specularFrac = .5f, rim = Rim(.70f, .30f, .25f, tint = MatColor.accent), inner = null, drop = null, glow = softGlow)
     val overlayDrop = BlurShadow(32.dp, MatColor.shade.copy(.6f), offset = DpOffset(0.dp, 12.dp)) // 只给 T4
+    // 玻璃件 (visual-principles §8): 白 7% 底 + 白 10% 细边, 图标块与圆钮用它, 放在卡上和纯黑底上都成立
+    val glass = SurfaceTier(MatColor.light, 0f, 0f, rim = Rim(.14f, .10f, .07f), inner = null, drop = null, glow = null, fillAlpha = .07f)
     val ghostRim = SurfaceTier(Color.Transparent, 0f, .04f, specularFrac = .4f, rim = Rim(.30f, .14f, .10f), inner = null, drop = null, glow = null, fillAlpha = 0f)
-    val overlay = SurfaceTier(Graphite.g2, 0f, .05f, specularFrac = .5f, rim = rimSlab, inner = null, drop = overlayDrop, glow = null, fillAlpha = .70f)
 }
 
 /** 焦点环几何 (Spec 待加): 宽 2dp, 外移 2dp; 外光暖白 6%, 半径 12dp。 */
@@ -251,13 +222,11 @@ fun StatusTag(text: String, tone: Color, glow: Boolean = true) {
 }
 
 /**
- * T4 浮层玻璃: 外投影 -> Haze 模糊 (有背景源时) -> g2 @ 70% 洗色 + 镜面 + 渐变边。
- * 没有背景源时退回 T1 + T4 的投影 (3.4)。
+ * T4 浮层: 有背景源时是琉璃浮层 (材质 + 微光 + --ll-shadow-float, layout.css 775-838);
+ * 没有背景源时退回 T1 + T4 的投影 (3.4)。radius 保留给老调用方, 形状由 shape 定。
  */
 @Composable
-fun Modifier.aioaOverlay(shape: Shape, backdrop: HazeState?, radius: Dp): Modifier {
-    val base = dropShadow(shape, AioaSurface.overlayDrop)
-    val blurred = if (backdrop != null) base.glass(backdrop, radius, GlassWeight.Thick) else base
-    val tier = if (backdrop != null) AioaSurface.overlay.copy(drop = null) else AioaSurface.slab
-    return blurred.aioaSurface(tier, shape)
-}
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.aioaOverlay(shape: Shape, backdrop: HazeState?, radius: Dp): Modifier =
+    if (backdrop != null) liuliShadow(shape, float = true).liuli(shape, LiuliWeight.Standard, backdrop)
+    else dropShadow(shape, AioaSurface.overlayDrop).aioaSurface(AioaSurface.slab, shape)

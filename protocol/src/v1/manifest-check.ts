@@ -4,6 +4,8 @@ import { buildFloor, clientsOf, kindsOf, missingCaps, needLabel, uiNeeds } from 
 import { L2A_TENANCY, isL2a } from "./plugin-l2a";
 import { entryDupError } from "./plugin-page-dedupe";
 import { PLUGIN_CATEGORIES } from "./plugin-show";
+import { THEME_POINT } from "./plugin-v2";
+import { THEME_LEGACY, deprecatedThemeNames } from "./theme";
 import { ERR_TENANCY, TENANCY_FIELD, sameTenancy, tenancyError, tenancyLabel } from "./plugin-tenancy";
 
 // 一份清单的完整校验 (#156): 市场 CI (tools/check-plugins.ts) 与服务端拉市场源 (官方, 第三方, 私有, #118) 共用这一个入口
@@ -32,6 +34,10 @@ export function checkManifest(raw: unknown, opts: ManifestCheckOptions = {}): Ma
   if (dup) errors.push(dup);
   // 受控分类 (#203): 新增或升版本的插件必须写, 市场筛选靠它
   if (!m.category) (strict ? errors : warns).push(`没写 category (1 到 2 个: ${PLUGIN_CATEGORIES.join(", ")})`);
+  // 主题契约 1.1 (#499): 1.0 的旧名照常认, 提示改写成语义令牌名
+  for (const c of m.contributes?.[THEME_POINT] ?? []) {
+    for (const k of new Set([c.light, c.dark].flatMap(deprecatedThemeNames))) warns.push(`${THEME_POINT} ${c.id}: ${k} 是主题契约 1.0 的旧名, 下个版本废弃, 改写 ${THEME_LEGACY[k as keyof typeof THEME_LEGACY].join(" / ")}`);
+  }
   if (strict && m.clients === undefined) errors.push(`新增或升版本的插件必须写 clients (${CLIENT_KINDS.join(" / ")}, 没有界面写 ["${CLIENT_ANY}"])`);
   if (clientsOf(m).includes(CLIENT_ANY)) {
     const ui = new Set(CLIENT_KINDS.flatMap((k) => uiNeeds(m, k).map(needLabel)));

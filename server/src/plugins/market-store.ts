@@ -28,6 +28,10 @@ export class MarketStore {
     return n > 0;
   }
 
+  dropPlugin(src: string, id: string): void {
+    this.sql.exec("DELETE FROM market_cache WHERE k LIKE ?", `f:${src}:${id}@%`);
+  }
+
   dropFiles(): void {
     this.sql.exec("DELETE FROM market_cache WHERE k LIKE 'f:%'");
   }

@@ -100,7 +100,7 @@ private val SPACE = Space(
 private fun Reference() {
     val c = Aioa.colors
     HomeSection("需要我", 2, strong = true) {
-        HomeRow("DSH 请求部署到生产", "镜像已推送, 健康检查通过", "1 分钟前", lead = { Glyph("bot", c.warning) }) {
+        HomeRow("DSH 请求部署到生产", "镜像已推送, 健康检查通过", "1 分钟前", lead = { Glyph("sparkles", c.warning) }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HxButton("允许", {}, size = HxButtonSize.Sm)
                 HxButton("先不", {}, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm)

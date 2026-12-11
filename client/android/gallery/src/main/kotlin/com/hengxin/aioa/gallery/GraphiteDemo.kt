@@ -94,7 +94,7 @@ fun GraphiteDemo() {
         }
         HomeSection("运行中", count = 2) {
             HomeRow("重建 gallery 镜像", "nas-01 · 第 4/7 步", "57%", divider = true, lead = { Glyph("container") })
-            HomeRow("PR 审查 #231", "codex · 20:32 开始", "62%", divider = true, lead = { Glyph("bot") })
+            HomeRow("PR 审查 #231", "codex · 20:32 开始", "62%", divider = true, lead = { AgentFace("codex", 36.dp) })
             HomeRow("自动重试失败任务", "出错后 5 分钟再跑一次", lead = { Glyph("rotate-cw") }, end = { FlatSwitch(auto) { auto = it } })
         }
         Card {

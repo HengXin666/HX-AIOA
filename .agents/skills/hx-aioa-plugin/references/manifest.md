@@ -90,5 +90,5 @@ api 1 清单写了下面任一字段都报 `用 X 需要 "api": "2"`。
 - `requires` 不成环; 每个插件只带上依赖的提供者也能单独装上; 全部放进白名单做 `checkPlugins` (冲突与预算)。
 - 设了 `BASE`: 插件目录改了必须升版本且不倒退; 新增或升版本的插件按严格规则查端声明 (必须写 `clients` 与每个端的 `engines.<端>`) 与 `tenancy`。
 - 带 `--all` (官方源与主人私有源的 CI) 时每个插件都按严格规则查, 不管升没升版本。
-- 图片 (#203): `iconImage` 与 `gallery` 的文件存在, 格式看文件头, 大小与尺寸在上限内; 索引条目的 `assets` (sha256) 与目录一致 (跑 `npm run build:index`); 严格时必须写 `category`。
+- 图片 (#203): `iconImage` 与 `gallery` 的文件存在, 格式看文件头, 大小与尺寸在上限内; 索引条目的 `assets` (sha256) 与目录一致 (跑 `pnpm run build:index`); 严格时必须写 `category`。
 - 写了 `agent.skill` 的插件必须带 `skill/manifest.json`, 版本一致, `files` 与目录一一对应; skill 改了要升 `agent.skill`。

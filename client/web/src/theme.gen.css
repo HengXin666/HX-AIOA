@@ -1,0 +1,76 @@
+/* 由 tools/gen-theme.mjs 从 design/theme.json 生成, 请勿手改 */
+/* 语义令牌: 皮肤, 明暗与局部作用域里重新取值 */
+:root,
+.dark,
+[data-theme],
+.aioa-shell-inset {
+  --sem-background: var(--background);
+  --sem-card: var(--card);
+  --sem-popover: var(--popover);
+  --sem-sidebar: var(--sidebar);
+  --sem-muted: var(--muted);
+  --sem-border: var(--border);
+  --sem-text: var(--foreground);
+  --sem-text-muted: var(--muted-foreground);
+  --sem-accent: var(--primary);
+  --sem-on-accent: var(--primary-foreground);
+  --sem-success: var(--success);
+  --sem-warning: var(--warning);
+  --sem-danger: var(--destructive);
+  --sem-info: var(--info);
+  --sem-chart-1: var(--chart-1);
+  --sem-chart-2: var(--chart-2);
+  --sem-chart-3: var(--chart-3);
+  --sem-chart-4: var(--chart-4);
+  --sem-chart-5: var(--chart-5);
+}
+/* Tailwind 颜色 sem-*: Kit 只用这些类 (text-sem-text-muted, bg-sem-card) */
+@theme inline {
+  --color-sem-background: var(--sem-background);
+  --color-sem-card: var(--sem-card);
+  --color-sem-popover: var(--sem-popover);
+  --color-sem-sidebar: var(--sem-sidebar);
+  --color-sem-muted: var(--sem-muted);
+  --color-sem-border: var(--sem-border);
+  --color-sem-text: var(--sem-text);
+  --color-sem-text-muted: var(--sem-text-muted);
+  --color-sem-accent: var(--sem-accent);
+  --color-sem-on-accent: var(--sem-on-accent);
+  --color-sem-success: var(--sem-success);
+  --color-sem-warning: var(--sem-warning);
+  --color-sem-danger: var(--sem-danger);
+  --color-sem-info: var(--sem-info);
+  --color-sem-chart-1: var(--sem-chart-1);
+  --color-sem-chart-2: var(--sem-chart-2);
+  --color-sem-chart-3: var(--sem-chart-3);
+  --color-sem-chart-4: var(--sem-chart-4);
+  --color-sem-chart-5: var(--sem-chart-5);
+}
+/* AIOA 自己的变量 (--aioa-*) 的默认值; 琉璃主色同安卓 Aioa.colors.accent */
+:root {
+  --aioa-accent: var(--brand);
+}
+/* 外壳内容区与侧栏同一底色: 内容区里的 background 令牌改指 sidebar, 卡片 / 输入框 / 气泡照常浮起 */
+.aioa-shell-inset {
+  --background: var(--sidebar);
+}
+/* ink 把 brand 设成黑白, 图表第一系列与琉璃主色按安卓 chartPalette 改用 info 蓝 */
+[data-theme="ink"] {
+  --chart-1: var(--info);
+  --aioa-accent: var(--info);
+}
+/* HX-UI 原样是纯黑底, 与侧栏, 卡片断层; 改用 HX-UI 默认暗色那套带一点冷调的深灰阶 (#155), 主色仍是黑白 */
+.dark[data-theme="ink"],
+.dark [data-theme="ink"] {
+  --background: oklch(15.5% 0.005 270);
+  --sidebar: oklch(17.5% 0.006 270);
+  --card: oklch(20% 0.006 270);
+  --popover: oklch(22% 0.007 270);
+  --muted: oklch(24% 0.007 270);
+  --secondary: oklch(26% 0.008 270);
+  --accent: oklch(27% 0.008 270);
+  --muted-foreground: oklch(72% 0.012 270);
+  --border: oklch(100% 0 0 / 0.08);
+  --input: oklch(100% 0 0 / 0.12);
+  --ring: oklch(55% 0.02 270);
+}

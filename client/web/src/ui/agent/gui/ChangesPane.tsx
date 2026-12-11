@@ -7,7 +7,7 @@ import { Toggle } from "@hx/ui/ui/toggle";
 import { Tree, type TreeNode as UiNode } from "@hx/ui/ui/tree";
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, FileText, Folder, FolderOpen, RefreshCw, Space } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy } from "../../kit/feedback";
 import { changeTree, patchFiles, relPath, totals, treeDirs, turnFiles, turnsWithChanges, type ChangeFile, type ChangeStatus, type TreeNode } from "../../../agentgui/changes";
 import { changeSignal, CHANGES_REFRESH_MS } from "../../../agentgui/changes-refresh";
 import { GIT_NET_TIMEOUT_MS } from "../../../agentgui/constants";
@@ -203,7 +203,7 @@ function FileBlock({ f, open, onFlip, reveal, onOpenFile }: { f: ChangeFile; ope
     if (reveal) ref.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [reveal]);
   const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
-  const copy = () => void navigator.clipboard.writeText(f.path).then(() => toast.success("已复制路径"), () => toast.error("复制失败"));
+  const copy = () => void kitCopy(f.path, "已复制路径");
   return (
     <div ref={ref} data-path={f.path} className="scroll-mt-12 overflow-hidden rounded-md border">
       <div className="flex items-center gap-1 bg-muted/40 pr-1">

@@ -1,0 +1,88 @@
+import { PATH_CTX, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant } from "@hx-aioa/protocol";
+import { bearerOf, credentialOf } from "../auth";
+import { agentJoined } from "../agent-joined";
+import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
+import type { Core } from "../core";
+import { ApiFail, fail, json } from "../http";
+import { attOf } from "../sockets";
+import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
+import { listen } from "./listen";
+import { ctxSource } from "./mention";
+import { bundle, me, messages, rooms, thread } from "./read";
+import { search } from "./search";
+import { send } from "./send";
+import { working } from "./working";
+
+export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
+type CtxRoute = { method: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
+
+const r = (method: string, path: string, run: CtxRoute["run"]): CtxRoute => ({ method, re: new RegExp(`^${path.replace(/\{[^}]+\}/g, "([^/]+)")}$`), run });
+const notImpl = () => fail(404, ERR_CTX_NOT_IMPL, CODE_NOT_FOUND);
+
+const ROUTES: CtxRoute[] = [
+  r(GET, PATH_CTX_ME, me),
+  r(DELETE, PATH_CTX_ME, end),
+  r(GET, PATH_CTX_ROOMS, rooms),
+  r(GET, PATH_CTX_MESSAGES, messages),
+  r(GET, PATH_CTX_THREAD, thread),
+  r(GET, PATH_CTX_BUNDLE, bundle),
+  r(GET, PATH_CTX_SEARCH, search),
+  r(GET, PATH_CTX_LISTEN, listen),
+  r(POST, PATH_CTX_SEND, send),
+  r(POST, PATH_CTX_WORKING, working),
+  r(GET, PATH_CTX_FILE, notImpl),
+];
+
+/** 干完活自行结束: 吊销自己, 放掉监听; 之后这把令牌与网页指引都失效。 */
+function end(c: CtxReq): Response {
+  c.core.ctx.store.revoke(c.grant.uid, c.grant.id);
+  c.core.ctx.revoked(c.grant.id);
+  return json({ ok: true });
+}
+
+/** 第一次用上令牌: 范围是单群时在群里说 "已接入", 并告诉颁发人 (接入弹窗等的就是它)。 */
+async function firstUse(core: Core, g: CtxGrant): Promise<void> {
+  if (!core.ctx.store.join(g)) return;
+  const channel = g.scope.kind === "room" ? g.scope.channel : "";
+  const source = await ctxSource(core, g, channel);
+  if (channel) await agentJoined(core, channel, g.uid, g.id, source);
+  else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
+}
+
+const CTX_PATH_PREFIX = `${PATH_CTX}/`;
+export const isCtxPath = (path: string) => path.startsWith(CTX_PATH_PREFIX);
+export const isCtxWs = (url: URL) => url.pathname === PATH_CTX_LISTEN;
+// 外接 WS 只往外推, 客户端发来的帧 (如 ctx_ack) 一律忽略
+export const isCtxSocket = (ws: WebSocket) => !!attOf(ws).ctx;
+
+// ?token= 只给 WS 握手 (浏览器 WS 带不了头), 其余接口只认 Authorization 头, 免得令牌进访问日志
+function ctxCredential(req: Request, url: URL): string {
+  const ws = isCtxWs(url) && req.headers.get(HEADER_UPGRADE) === UPGRADE_WS;
+  return ws ? credentialOf(req, url) : bearerOf(req);
+}
+
+/** 外接令牌认证: 过期, 吊销, 颁发账号已删都当无效。 */
+export async function grantOf(core: Core, req: Request, url: URL): Promise<CtxGrant | null> {
+  const g = await core.ctx.store.bySecret(ctxCredential(req, url), req.headers.get("User-Agent"));
+  return g && core.users.get(g.uid) ? g : null;
+}
+
+/** /api/v1/ctx/* 入口: 只认外接令牌 (hxc_), 不走接入 key 与账号登录。 */
+export async function handleCtx(core: Core, req: Request, url: URL): Promise<Response> {
+  const grant = await grantOf(core, req, url);
+  if (!grant) return fail(401, ERR_CTX_TOKEN, CODE_UNAUTHORIZED);
+  if (!core.ctx.allow(grant.id)) return fail(429, ERR_RATE, CODE_RATE_LIMITED);
+  await firstUse(core, grant);
+  for (const x of ROUTES) {
+    if (x.method !== req.method) continue;
+    const m = x.re.exec(url.pathname);
+    if (!m) continue;
+    try {
+      return await x.run({ core, req, url, params: m.slice(1), grant });
+    } catch (e) {
+      if (e instanceof ApiFail) return fail(e.status, e.message, e.code);
+      throw e;
+    }
+  }
+  return fail(404, ERR_NOT_FOUND, CODE_NOT_FOUND);
+}

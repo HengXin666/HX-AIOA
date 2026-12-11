@@ -1,16 +1,15 @@
 import type { PromptOption, TaskSnapshot } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import { Code } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { useInbox } from "../../agentgui/hooks";
 import { useFeed, useLinkState, useUser } from "../../app/hooks";
-import { TXT_LOADING } from "../../core/constants";
 import { feed } from "../../core/feed";
-import { EmptyState, PageHeader } from "../kit/Panes";
+import { PageHeader } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { ACT_APPROVE, ACT_REJECT, TaskCard } from "./TaskCard";
+import { KitLoading, KitQuiet, KitConfirm } from "../kit";
 
 const ACTIVE = new Set(["waiting", "running"]);
 const rank = (t: TaskSnapshot) => (t.state === "waiting" ? 0 : t.state === "running" ? 1 : 2);
@@ -86,9 +85,9 @@ function AgentHome() {
           )}
           <h3 className="text-sm font-medium text-muted-foreground">进行中</h3>
           {!snap.loaded ? (
-            <EmptyState>{stale ? "连上后加载" : TXT_LOADING}</EmptyState>
+            stale ? <KitQuiet>连上后加载</KitQuiet> : <KitLoading />
           ) : active.length === 0 ? (
-            <EmptyState>没有进行中的任务</EmptyState>
+            <KitQuiet>没有进行中的任务</KitQuiet>
           ) : (
             active.map((t) => <TaskCard key={t.id} task={t} pending={snap.pending[t.id]} onOption={stale ? undefined : (o) => answer(t, o)} />)
           )}
@@ -98,13 +97,13 @@ function AgentHome() {
           ))}
         </div>
       </div>
-      <ConfirmDialog
+      <KitConfirm
         open={asking !== null}
         onOpenChange={(o) => !o && setAsking(null)}
-        title="确认执行?"
-        description={asking ? `${asking.task.title}: ${asking.option.label}。这会触发真实操作。` : undefined}
-        confirmLabel={asking?.option.label}
-        tone="destructive"
+        title={`${asking?.option.label ?? ""}?`}
+        description={asking ? `${asking.task.title}。这会触发真实操作。` : undefined}
+        action={asking?.option.label ?? ""}
+        danger
         onConfirm={() => {
           if (asking) submit(asking.task, asking.option, true);
           setAsking(null);

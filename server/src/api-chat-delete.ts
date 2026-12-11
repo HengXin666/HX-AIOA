@@ -4,6 +4,7 @@ import { dropAgent } from "./api-chats";
 import { DELETE } from "./constants";
 import { OWNER, type Core, type ReqCtx, type Route, route } from "./core";
 import { fail, json } from "./http";
+import { seenRoom } from "./room-access";
 
 /**
  * 删除群 (母号): 消息, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请一并删掉,
@@ -19,7 +20,8 @@ export async function deleteGroup(core: Core, channel: string, now = Date.now())
   // 插件的群内数据 (如待办) 由插件订阅 core.chat.deleted 自己清
   core.l2a.publish(core.users.ownerId(), "core.chat.deleted", { channel });
   const members = core.rooms.members(channel).map((m) => m.member);
-  core.rooms.dropRoom(channel);
+  // 群在项目里时, 看得到该项目的在线的人收到项目增量 (#259)
+  core.projectFeed.change({ projects: [core.projects.placeOf(channel)?.project] }, () => core.rooms.dropRoom(channel));
   core.chats.reads.dropChannel(channel);
   const head = core.store.head();
   const deleted = core.store.clearGroup(channel, head + 1);
@@ -36,4 +38,4 @@ async function handle(c: ReqCtx): Promise<Response> {
   return json(await deleteGroup(c.core, channel));
 }
 
-export const CHAT_DELETE_ROUTES: Route[] = [route(DELETE, PATH_CHAT, OWNER, handle)];
+export const CHAT_DELETE_ROUTES: Route[] = [route(DELETE, PATH_CHAT, OWNER, seenRoom(handle))];

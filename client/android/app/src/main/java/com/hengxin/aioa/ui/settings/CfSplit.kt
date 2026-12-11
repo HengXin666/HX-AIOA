@@ -1,30 +1,28 @@
 package com.hengxin.aioa.ui.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.TickMeter
+import com.hengxin.aioa.kit.TickPart
 import org.json.JSONObject
 
-// CF 额度按 worker 拆分的共用部件: 图例, 分段条, 展开明细
+// CF 额度按 worker 拆分的共用部件: 图例, 分段刻度条, 展开明细
 class Part(val name: String, val used: Long)
 
 private const val MAX_WORKERS = 4
 private const val OTHER = "其他"
-private val BAR_H = 6.dp
+private const val METER_TICKS = 40
+private val METER_H = 14.dp
 
 fun partsOf(o: JSONObject): List<Part> = o.optJSONArray("by")?.let { a ->
     (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Part(it.optString("name"), it.optLong("used")) }
@@ -56,20 +54,18 @@ fun Legend(workers: List<String>, colorOf: (String) -> Color) {
     }
 }
 
-/** 分段进度条: 每个 worker 一段, 宽度 = 它的用量 / 额度。 */
+/** 分段刻度条 (布局 v2 活动卡): 每个 worker 一段, 占比 = 它的用量 / 额度, 剩下的是暗格。 */
 @Composable
 fun SegBar(by: List<Part>, limit: Long, colorOf: (String) -> Color) {
-    val c = Aioa.colors
     val total = limit.coerceAtLeast(1).toFloat()
-    var left = 1f
-    Row(Modifier.fillMaxWidth().height(BAR_H).clip(RoundedCornerShape(BAR_H / 2)).background(c.border)) {
-        by.forEach { p ->
-            val w = (p.used / total).coerceAtMost(left)
-            if (w > 0f) Box(Modifier.weight(w).height(BAR_H).background(colorOf(p.name)))
-            left -= w
-        }
-        if (left > 0f) Box(Modifier.weight(left).height(BAR_H))
-    }
+    TickMeter(by.map { TickPart(it.used / total, colorOf(it.name)) }, ticks = METER_TICKS, height = METER_H)
+}
+
+/** 单色刻度条: 一项额度的已用比例, 到 80% 变警示色。 */
+@Composable
+fun UseMeter(ratio: Float, warn: Boolean) {
+    val c = Aioa.colors
+    TickMeter(listOf(TickPart(ratio.coerceIn(0f, 1f), if (warn) c.danger else c.text)), ticks = METER_TICKS, height = METER_H)
 }
 
 /** 点开一项后的各 worker 明细。 */

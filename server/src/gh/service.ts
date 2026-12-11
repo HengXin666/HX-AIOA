@@ -220,7 +220,7 @@ export class GhService {
     return core.plugins.list().some((p) => p.keyId === keyId && core.l2a.grants(this.uid, p.id, GH_SERVICE));
   }
 
-  /** 这个账号的群 Agent (群 Agent 目前都由主人建, 子号没有)。 */
+  /** 这个账号的云 Agent (定时巡群的云 Agent 目前都由主人建, 子号没有)。 */
   agents(core: Core): GhAgent[] {
     if (this.uid !== core.users.ownerId()) return [];
     const grants = this.store.grants();

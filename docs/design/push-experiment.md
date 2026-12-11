@@ -5,8 +5,8 @@
 ## 1. 部署
 
 1. 绑定自己的域名到 Worker (`wrangler.toml` 中的 `routes`)。
-2. `npx wrangler secret put AUTH_TOKEN`
-3. `npx wrangler deploy`
+2. `pnpm exec wrangler secret put AUTH_TOKEN`
+3. `pnpm exec wrangler deploy`
 
 ## 2. 延迟
 

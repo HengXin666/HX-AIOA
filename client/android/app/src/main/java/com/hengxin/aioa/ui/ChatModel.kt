@@ -32,7 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
-import com.hengxin.aioa.data.MutedGroups
+import com.hengxin.aioa.data.NotifyRulesStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
@@ -72,15 +72,17 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     // 先拉一次来源列表: 聊天里按来源 id 显示最新名字要用
     val sources = SourcesState(app, viewModelScope).also { it.refresh() }
     val github = GithubState(app, viewModelScope)
-    val groups = ChatGroups(app, viewModelScope, db, socket::send).also { g ->
-        g.directory.onMetas = { g.applyReads() }
+    val projects = ProjectsState(app, viewModelScope).also { it.refresh() }
+    val groups: ChatGroups = ChatGroups(app, viewModelScope, db, socket::send).also { g ->
+        g.directory.onMetas = { g.applyReads(); notify.rebuild() }
         g.onSettings = { s ->
             spaces.tabs.apply(s)
-            // 旧版头像只存在设置里 (#142): 账号上没头像时侧栏用它兜底
-            Me.setSettingsAvatar(getApplication(), s.optString("avatar").ifEmpty { null })
+            notify.onSettings(s)
         }
         g.onCleared = { key, upTo -> messages.removeAll { it.seq <= upTo && it.groupKey() == key } }
     }
+    /** 提醒 (#259): 拼好判定输入写给 :link, 变了重算列表角标; 群资料第一次回调时才建 (要用 groups)。 */
+    val notify: NotifyState by lazy { NotifyState(app, viewModelScope, projects, groups.directory) { groups.reload() } }
 
     fun resume() {
         stopJob?.cancel()
@@ -100,7 +102,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
             groups.reload()
             groups.refreshOpen()
             if (configured) {
-                groups.loadFolders()
+                groups.loadSettings()
                 groups.directory.load()
                 socket.start()
             }
@@ -125,6 +127,9 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         // 下次打开时重新计算分隔线
         loaded = false
     }
+
+    /** 离线条上的 [重连] (S16): 立刻重新建连, 不等退避。 */
+    fun reconnect() = socket.restart()
 
     fun onConfigSaved() {
         configured = ConfigStore.load(getApplication<Application>()) != null
@@ -168,11 +173,14 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         views.onFrame(frame)
         if (metrics.onFrame(frame) || spaces.onFrame(frame) || terms.onFrame(frame)) return
         if (frame is ServerFrame.ChatSync) return groups.directory.onSync(frame.topic, frame.chat)
+        if (frame is ServerFrame.Projects) return projects.onFrame(frame.frame, frame.full)
         if (frame is ServerFrame.ShareSync) return com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())
         if (frame is ServerFrame.ChatRead) return groups.directory.applyRead(frame.channel, frame.read)
         if (frame is ServerFrame.AgentActive) return groups.directory.setAgentActive(frame.channel, frame.keyId, frame.active)
+        if (frame is ServerFrame.AgentJoined) return com.hengxin.aioa.ui.groupinfo.AgentJoins.put(frame)
         if (frame is ServerFrame.Presence) return groups.presence.apply(frame)
         if (frame is ServerFrame.Online) return com.hengxin.aioa.ui.chat.PeopleOnline.apply(frame)
+        if (frame is ServerFrame.Prompts) return com.hengxin.aioa.ui.settings.PromptsState.onFrame(frame.item)
         if (frame is ServerFrame.PluginUpdate) {
             PluginEvents.bump()
             spaces.onPlugin(frame.id, frame.change)
@@ -203,7 +211,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
     private fun maybeBanner(frame: ServerFrame.Msg) {
         val key = frame.groupKey()
         if (isMine(frame) || groups.open == key || System.currentTimeMillis() - frame.ts > BANNER_FRESH_MS) return
-        if (MutedGroups.contains(getApplication(), key) && !com.hengxin.aioa.proto.Mentions.hits(frame.mentions, Me.uid)) return
+        if (!NotifyRulesStore.get(getApplication()).notifies(frame.group, null, frame.sid, frame.mentions)) return
         banner = frame
         bannerJob?.cancel()
         bannerJob = viewModelScope.launch {

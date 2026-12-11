@@ -59,7 +59,7 @@
 主 Hub (访问令牌, 只主人):
 
 - `POST /api/v1/drive/pass` → `{ pass, expires, root, whole, migrated }`, root 为网盘根在 Drive 里的绝对路径, migrated 为这次迁进网盘根的条目数。没接入回 503。
-- `POST /api/v1/drive/save { file, path? }`: 聊天文件存到网盘。文件在 Drive 上时用 Drive 的复制 (只加引用, 0 字节); 在 R2 上或令牌看不到时回 409 `need_upload`, App 改为用本机副本 (没有就先下载) 走分片上传。默认存到网盘内的 `/聊天文件`。
+- `POST /api/v1/drive/save { file, path? }`: 聊天文件存到网盘。文件在 Drive 上时用 Drive 的复制 (只加引用, 0 字节); 在 R2 上或令牌看不到时回 409 `need_upload`, App 改为用本机副本 (没有就先下载) 走分片上传。默认存到网盘内的 `/聊天文件`。主人与子号都能调 (#427): 子号要有主人给的可写授权 (见下文成员授权), `path` 相对授权的文件夹, 存进 `<授权文件夹>/聊天文件`, 回的 `path` 也相对授权根; 没授权, 只读, 或读不到文件所在的群都回 403。
 - `POST /api/v1/drive/attach { id, channel? }`: 网盘文件发到群。把节点复制进附件目录, 登记成一个已传完的 cfd 文件, 回 `{ file: FileRef }`; App 再用 `POST /api/v1/messages { file }` 发出。复制不了 (根目录不含附件目录) 时回 409, App 下载后走普通上传。
 
 ## 3. 字节不经 AIOA 的程度
@@ -120,4 +120,4 @@ fake-ip (TUN 或 DNS 劫持) 模式下, 域名先解析成 `198.18.x.x` 的假�
 
 ## 成员授权 (#188)
 
-主人可以把网盘里的一个文件夹授权给成员 (只读 / 可写), 见 [multi-user.md](multi-user.md)。
+主人可以把网盘里的一个文件夹授权给成员 (只读 / 可写), 见 [multi-user.md](multi-user.md)。网盘只有主人一份, 成员没有自己的网盘; 成员在聊天里 "存到网盘" 存进可写授权的文件夹 (#427)。

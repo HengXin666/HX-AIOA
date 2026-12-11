@@ -4,7 +4,8 @@ import { Switch } from "@hx/ui/ui/switch";
 import { isMac } from "../../../../agentgui/keybindings";
 import { agPrefs, useAgPrefs, type SendKey, type ToolMode } from "../../../../agentgui/prefs";
 import { SEND_KEY } from "../../../../agentgui/send-key";
-import { Rows, Section, SettingRow } from "./Row";
+import { KitRow, KitRowGroup } from "../../../kit";
+import { ResetCtl, Section } from "./Row";
 
 // 对话 (同 t3code ChatSettingsPanel: 发送键, 工具调用可见度; 过程展开照 DSH 的显示设置); 都存本机
 const TOOL_MODES: { value: ToolMode; title: string; desc: string }[] = [
@@ -31,13 +32,11 @@ export function ChatPanel() {
   return (
     <>
       <Section title="输入框">
-        <Rows>
-          <SettingRow
+        <KitRowGroup inset={false}>
+          <KitRow
             title="发送键"
-            desc={send === SEND_KEY.enter ? "回车发送, Shift+回车换行" : send === SEND_KEY.mod ? `${mod}+回车发送, 回车换行` : `一行时回车发送; 有多行后回车换行, ${mod}+回车发送`}
-            onReset={send !== SEND_KEY.enter ? () => agPrefs.setSendKey(SEND_KEY.enter) : undefined}
-            control={
-              <Select value={send} onValueChange={(v) => agPrefs.setSendKey(v as SendKey)}>
+            sub={send === SEND_KEY.enter ? "回车发送, Shift+回车换行" : send === SEND_KEY.mod ? `${mod}+回车发送, 回车换行` : `一行时回车发送; 有多行后回车换行, ${mod}+回车发送`}
+            actions={<ResetCtl title="发送键" onReset={send !== SEND_KEY.enter ? () => agPrefs.setSendKey(SEND_KEY.enter) : undefined}><Select value={send} onValueChange={(v) => agPrefs.setSendKey(v as SendKey)}>
                 <SelectTrigger size="sm" className="w-44" aria-label="发送键">
                   <SelectValue />
                 </SelectTrigger>
@@ -48,10 +47,9 @@ export function ChatPanel() {
                     </SelectItem>
                   ))}
                 </SelectContent>
-              </Select>
-            }
+              </Select></ResetCtl>}
           />
-        </Rows>
+        </KitRowGroup>
       </Section>
       <Section title="工具调用" sub="对话里的工具调用与思考过程怎么显示">
         <RadioGroup value={p.toolMode ?? "grouped"} onValueChange={(v) => agPrefs.setToolMode(v as ToolMode)} className="grid grid-cols-2 gap-2">
@@ -61,16 +59,16 @@ export function ChatPanel() {
         </RadioGroup>
       </Section>
       <Section title="过程展开" sub="分组模式下, 一段过程什么时候展开 / 收起">
-        <Rows>
+        <KitRowGroup inset={false}>
           {DISPLAY.map((d) => (
-            <SettingRow
+            <KitRow
               key={d.key}
               title={d.title}
-              desc={d.desc}
-              control={<Switch aria-label={d.title} checked={p.display?.[d.key] ?? d.def} onCheckedChange={(v) => agPrefs.setDisplay({ [d.key]: v })} />}
+              sub={d.desc}
+              actions={<Switch aria-label={d.title} checked={p.display?.[d.key] ?? d.def} onCheckedChange={(v) => agPrefs.setDisplay({ [d.key]: v })} />}
             />
           ))}
-        </Rows>
+        </KitRowGroup>
       </Section>
     </>
   );

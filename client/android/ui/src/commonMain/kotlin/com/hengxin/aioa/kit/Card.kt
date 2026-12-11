@@ -59,12 +59,13 @@ sealed interface CardState {
     data class Stale(val lastUpdate: String) : CardState
 }
 
-/** 按下微缩 (0.97, 120ms, 不回弹): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
+/** 按下微缩 (0.96, 120ms, 不回弹; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
 fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
     Modifier.composed {
         var pressed by remember { mutableStateOf(false) }
+        val still = LocalReduceMotion.current
         val scale by animateFloatAsState(
-            if (pressed) AioaMotion.PRESS_SCALE else 1f,
+            if (pressed && !still) AioaMotion.PRESS_SCALE else 1f,
             tween(AioaMotion.PRESS_MS, easing = AioaMotion.easeOut),
         )
         graphicsLayer { scaleX = scale; scaleY = scale }
@@ -85,8 +86,10 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: 
     val shape = RoundedCornerShape(m.radius)
     val backdrop = LocalBackdrop.current
     val base = modifier.fillMaxWidth().pressable(onClick)
-    // 有壁纸时卡片是玻璃, 否则是实色面
+    // 有壁纸时卡片是玻璃, 否则是实色面; 琉璃首页与岛弹层里是内嵌小卡 (dsh style-guide 6.2.2: 圆角 10, acrylic 50%)
+    val liuli = LocalLiuli.current
     val skin = when {
+        liuli -> base.liuliWash(RoundedCornerShape(Liuli.radiusSm))
         backdrop != null -> base.glass(backdrop, m.radius)
         Aioa.tokens.dark -> base.aioaSurface(AioaSurface.slab, shape).clip(shape)
         else -> base.clip(shape).background(c.surface).border(HAIRLINE, c.border, shape)
@@ -127,13 +130,9 @@ fun StatCard(
     Card(onClick = onClick) {
         CardHeader(icon, title, source)
         when (state) {
-            CardState.Loading -> Skeleton()
-            CardState.Empty -> Text("暂无数据", c.textSecondary, 14)
-            is CardState.Error -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon("alert-triangle", c.danger, 16.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(state.reason, c.danger, 14)
-            }
+            CardState.Loading -> KitLoading(rows = 1)
+            CardState.Empty -> KitQuiet("暂无数据")
+            is CardState.Error -> KitError(state.reason)
             else -> Row(verticalAlignment = Alignment.Bottom) {
                 val stale = state is CardState.Stale
                 Row(Modifier.alpha(if (stale) 0.5f else 1f), verticalAlignment = Alignment.Bottom) {
@@ -161,21 +160,6 @@ fun StatCard(
             else -> null
         }
         foot?.let { (t, color) -> Text(t, color, 12) }
-    }
-}
-
-/** 加载骨架: 透明度呼吸, 不改尺寸。 */
-@Composable
-fun Skeleton() {
-    val c = Aioa.colors
-    val pulse = androidx.compose.animation.core.rememberInfiniteTransition()
-    val a by pulse.animateFloat(
-        0.4f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(tween(700), androidx.compose.animation.core.RepeatMode.Reverse),
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.width(96.dp).height(28.dp).alpha(a).clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt))
-        Box(Modifier.width(140.dp).height(12.dp).alpha(a).clip(RoundedCornerShape(AioaShape.tag)).background(c.surfaceAlt))
     }
 }
 

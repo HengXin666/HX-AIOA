@@ -42,11 +42,11 @@
 | 栏 | 子项 | 角标 |
 | --- | --- | --- |
 | 总览 `overview` | 日常, 服务器 (主人) | 需要我条数 (红) |
-| 消息 `chat` | 无 (列表在栏内, `web/ui/ChatList.tsx`, 会话 `web/ui/Conversation.tsx`, 右侧检查栏 `web/ui/Inspector.tsx`) | 未读 |
+| 消息 `chat` | 侧栏 "项目" 组 (#399, `web/ui/shell/ProjectTree.tsx`): 工作区 → 项目树形, 每个工作区露星标 + 当前 + 最近活跃前 3 个, "更多" 展开, 点一下切项目; 侧栏收起时由列表页头的切换弹层兜底 (列表在栏内, `web/ui/ChatList.tsx`, 会话 `web/ui/Conversation.tsx`, 右侧检查栏 `web/ui/Inspector.tsx`) | 未读 |
 | Agent `agent` | 无 (任务卡; `#/agent/gui` 编程工作台 `web/ui/agent/gui`) | 等你确认条数 (红) |
 | 资源 `res` | 主机, CF 额度, GitHub, 网盘, 终端, Docker, hxoa | 无 |
 | 插件 `plugins` | 插件空间 (运行时填入), 独立页面 `#/plugins/_page/<挂载>` (`web/ui/space/PluginRoute.tsx`) | 无 |
-| 我的 `me` | 账号, GitHub 绑定, 通知, 外观 (含浅色 / 深色, `web/ui/me/Look.tsx`), 数据源与接入, 插件, 共享, 存储, 成员与邀请, 快捷键, 关于 (`web/ui/me/index.tsx`) | 无 |
+| 我的 `me` | 账号, GitHub 绑定, 通知, 外观 (含浅色 / 深色, `web/ui/me/Look.tsx`), 数据源与接入, 插件, 共享, 存储, 外接令牌, 成员与邀请, 提示词, 快捷键, 关于 (`web/ui/me/index.tsx`); 只放账号与整个应用的设置, 项目设置与工作区设置从侧栏项目树的 ⋯ / 右键打开 (侧栏收起时从切换器), 画在消息栏详情区 (#393) | 无 |
 
 手机宽度的 Web 直接换成下载页 (`web/ui/AppGate.tsx`), 所以 Web 只需要电脑布局。问题与安卓相同: 六个平级栏, "需要我" 在总览和 Agent 各算一份红点。
 
@@ -90,7 +90,7 @@
 | 入口 | 是什么 | 收什么 | 角标 |
 | --- | --- | --- | --- |
 | **消息** (默认) | 收件箱: 顶部 "需要我" 分诊, 下面全部会话 | 群 (人 + Agent), 单聊 (只限人与人, Agent 只在群里), 插件群 `plugin-<id>`, 交互 Agent 与云 Agent 的会话 (G11), 来源群 (输出类插件), 备忘 | 未读 + 需要我 (需要我用强调色) |
-| **联系人** | 通讯录: 人, Agent, 来源 | 人 (成员, 单聊对象); Agent (群 Agent, 交互 Agent 及其接入的电脑, 云 Agent, 自动化插件的 Agent); 来源 (输出类插件, Webhook, 探针, 推送 key, 系统发送者) | 只有异常: Agent 掉线, 指令待更新, 来源报错 |
+| **联系人** | 通讯录: 人, Agent, 来源 | 人 (成员, 单聊对象); Agent (本地 Agent, 交互 Agent 及其接入的电脑, 云 Agent, 自动化插件的 Agent); 来源 (输出类插件, Webhook, 探针, 推送 key, 系统发送者) | 只有异常: Agent 掉线, 指令待更新, 来源报错 |
 | **资源** | "看" 类界面的家 | 主机 (含终端, Docker), 网盘, GitHub, CF 额度, hxoa, Agent GUI, 插件独立页面 (`app.page`), 插件空间面板 | 无 |
 | **我** | 账号与设置 | 账号 (含 GitHub 绑定), 通知与规则, 外观, 插件 (市场, 已装, 每个插件的设置), 接入 key, 共享, 成员, 存储, 服务器与代理, 网站登录, 系统, 调试模式, 快捷键 (Web), 更新, 关于 | 只有待办设置项 (如电池白名单, 新版本) |
 
@@ -242,7 +242,7 @@
 | 群设置 (`GroupSettingsPage.kt`, `web/ui/Inspector.tsx`) | 子页 | 保留 | Agent 段加 "可读其他 Agent" 开关与状态 |
 | 邮件群, 推送群展示 (`ui/chat/Mail*.kt`, `ui/feed/`) | 会话展示方式 | 保留 | 属于来源群的展示方式 |
 | Agent 页 任务卡 (`AgentPage.kt`, `web/ui/agent`) | 一级 | 拆除 | 等你确认 → 分诊区; 进行中 → 该交互 Agent 会话的状态条 (G11); 接入的 Agent 与电脑 → 联系人 |
-| 群 Agent 接入与设置 (`ui/agents/`) | 群设置子页 | 保留 | 群资料页的 Agent 段; 联系人 → Agent 详情链到同一页 |
+| 定时巡群的云 Agent 接入与设置 (`ui/agents/`) | 群设置子页 | 保留 | 群资料页的 Agent 段; 联系人 → Agent 详情链到同一页 |
 | Agent GUI 编程工作台 (`web/ui/agent/gui`) | Agent 子页 | 移动 | 资源 → 代码 → Agent GUI (全屏工具页, 它是工具不是参与者); 它的审批进分诊区 |
 | 资源页 主机 / 终端 / Docker (`MetricsPage.kt`, `web/ui/res`) | 一级 | 保留 | 改为分组列表 + 主机详情 |
 | hxoa (`ui/hxoa/`) | 资源子项 + 侧栏 | 合并 | 只在资源 → 代码 |
@@ -275,11 +275,11 @@
 | G4 | 浓缩后原消息折叠 | 事件组 `groupKey` / `root` 只用于提醒 | 结果消息声明 `folds: [seq]`, 客户端据此折叠; 或复用 `groupKey` 加 "已浓缩" 状态 | 4.4 |
 | G5 | 分诊状态不跨设备 | "需要我" 已看 / 已处理多在客户端 (Web `seen`, 安卓 `SeenStore.kt`); 服务端只有 `resolved` | 每人每条的分诊状态 `{ done, snoozeUntil }`, 存服务端并推帧同步; `overview` 帧按此过滤 | 4.1 |
 | G6 | 线程 | 只有 `reply` 快照, 没有线程根与线程列表 (`root` 是事件组根因, 不是线程) | 暂不做, 靠引用 + G1 的 `cause` 链 + 上下文操作; AI 对 AI 链路多到会话难读时, 再加 `thread` (根 seq), 会话内按线程折叠, 接口按线程取 | 4.2, 4.3 |
-| G7 | 群 Agent 的执行状态 | `typing` 与 `presence.listening`; `agent_active` 只推主人; 步骤只有 `task` 快照有 | `presence` 加 `working: [{ id, name, step?, until }]`, 群 Agent 可上报 "第 n 步: ..." | 4.2 |
+| G7 | 群里 Agent 的执行状态 | `typing` 与 `presence.listening`; `agent_active` 只推主人; 步骤只有 `task` 快照有 | `presence` 加 `working: [{ id, name, step?, until }]`, 群里的 Agent 可上报 "第 n 步: ..." | 4.2 |
 | G8 | Agent 已读 | Agent 处理游标 `handled` 只在服务端 | `done` / `covers` 推进游标时推帧 `{ t: "agent_read", channel, keyId, handled }` 给群成员, 会话显示 "Agent 已看到"; 人与人的已读见 D4 | 4.2 |
 | G9 | 从消息打开插件界面带不了上下文 | `NavTarget` `to: plugin` 只有 `path`; 插槽没有 "消息详情" | 新插槽 `message.detail` (frame `page`, ctx `channel` `seq`), 或 `NavTarget` 加 `ctx` | 4.6 |
 | G10 | 插件类别 | 清单没有 "看 / 输出 / 自动化" 字段; 输出插件写哪些群, 频率没有声明 | 清单 `kinds: ["view", "output", "automation"]`, 输出类声明目标群与优先级上限, 安装页据此展示 | 4.5 |
-| G11 | 交互 Agent 任务与云 Agent 会话不在总线 | agent harness 的 `task` 信封没有 `channel` (`server/src/agents.ts`); 云 Agent 网关的会话在插件自己的存储与事件流里, 只把回调通知带 `open` 发进通知群 | 每个交互 Agent 一个 channel (如 `agent-<id>`), 任务信封带上它, 进度与结果是这个群里的消息; 每个云 Agent 会话映射一个 channel (消息镜像进 channel), 收件箱与分诊统一处理 | 3.1, 4.2 |
+| G11 | 交互 Agent 任务与云 Agent 会话不在总线 | agent harness 的 `task` 信封没有 `channel` (`server/src/agents.ts`); 云 Agent 网关的会话在插件自己的存储与事件流里, 只把回调通知带 `open` 发进通知群 | 交互 Agent 的任务已归群: 任务快照与信封带 `channel`, 即任务事件落进的群 (目前是该 Agent 自己的群), 进度与结果是这个群里的消息; 待做: 由群里的消息触发的任务归回那个群 (TaskOp 带群); 每个云 Agent 会话映射一个 channel (消息镜像进 channel), 收件箱与分诊统一处理 | 3.1, 4.2 |
 | G12 | 流式回复 | 群消息只有整条; 云 Agent 有自己的流 | 最小做法: Agent 先发一条带 `streaming: true` 的消息, 之后用同 id 新 seq 覆盖正文, 结束时去掉标记; 中间态不触发提醒, 不进分诊, `since` 补发只给最新版 | 4.2 |
 | G13 | 明暗与主题 | `core.theme.base` 要求 `light` / `dark` 两套 (`protocol/src/v1/plugin-v2.ts`); Web 外观有浅色 / 深色 | 去掉 `light` (旧清单里的 `light` 忽略), 主题插件只覆盖强调色; Web 删明暗设置 | 3.5 |
 | G14 | 首页布局设置 | `homeTabs`, 空间 `pinned` / `hidden` 用于导航 | 一级入口固定后废弃导航用途; 空间状态只用于资源页内排序 | 3.1 |

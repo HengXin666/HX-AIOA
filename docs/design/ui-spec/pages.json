@@ -1,11 +1,26 @@
 {
-  "$comment": "安卓页面关系唯一来源. 加页面 / 改跳转时改这里, 再运行 python3 gen.py 生成 sitemap.svg 与 prototype.html. 类型: tab 顶层页 (手机: 顶部标签 + 侧栏, 平板: 左侧导航; #121); block 根页里的区块 (不是导航); page 子页 (右侧推入, 有标题栏和返回); sheet 底部抽屉; dialog 确认 / 短输入; full 全屏 Dialog (待改成 page); activity 独立界面; go 跨栏跳转 (to=目标栏). rt: live 秒级推送, near 进页拉取 + 推送失效, static 本机或低频.",
+  "$comment": "安卓页面关系唯一来源. 加页面 / 改跳转时改这里, 再运行 python3 gen.py 生成 sitemap.svg 与 prototype.html. 类型: tab 顶层页 (手机: 布局 v2 只有 总线 一个根, 其余是站键推入的页; 平板: 左侧导航; #121); block 根页里的区块 (不是导航); page 子页 (右侧推入, 有标题栏和返回); sheet 底部抽屉; dialog 确认 / 短输入; full 全屏 Dialog (待改成 page); activity 独立界面; go 跨栏跳转 (to=目标栏). rt: live 秒级推送, near 进页拉取 + 推送失效, static 本机或低频.",
   "boot": [
     {"id": "boot-setup", "t": "page", "label": "连接服务端", "sub": "地址 · 令牌 · 订阅 · 保存并连接", "rt": "static"},
     {"id": "boot-login", "t": "page", "label": "登录 / 注册", "sub": "邀请码预填 (hxaioa://join)", "rt": "static"},
     {"id": "boot-notify", "t": "activity", "label": "系统通知点按", "sub": "直达群聊 / Agent 确认", "rt": "live"}
   ],
   "tabs": [
+    {"id": "bus", "label": "首页", "icon": "inbox", "rt": "live", "kids": [
+      {"id": "bus-head", "t": "block", "label": "顶栏 (相对日期 | 头像)", "sub": "v9 (#256) 手机唯一的根: 左边只写最新一条消息的相对日期 (今天 / 昨天 / 本周 / M/d)", "rt": "live"},
+      {"id": "bus-activity", "t": "block", "label": "进行中折叠条", "sub": "需要我 + 运行中的任务; 默认收起成一条 (细进度条 + N 件进行中 + 箭头), 点了向下展开; 没有不占位", "rt": "live"},
+      {"id": "bus-dock", "t": "block", "label": "灵动岛 dock", "sub": "三块分开的琉璃岛: 左 ⊕ 新建, 中 项目名 + 选择标记 (偏宽), 右 🔔 (计数); 至多一个弹层, 弹层从岛升起, 返回关弹层", "rt": "live", "kids": [
+        {"id": "bus-quick", "t": "sheet", "label": "⊕ 新建", "sub": "新建群 / 新建项目", "rt": "static"},
+        {"id": "bus-switch", "t": "sheet", "label": "切换项目 (主岛)", "sub": "筛选 全部 / 我参与的 / 星标 / 最近 · 星标卡片 · 树 (域 → 会话), 当前主色淡底 + ✓, 行尾星标; 点会话 = 切项目并打开", "rt": "live"},
+        {"id": "bus-bell", "t": "sheet", "label": "🔔 需要我知道的事", "sub": "需要我的卡 (审批, @我, 事件) + 系统会话行", "rt": "live", "kids": [
+          {"id": "bus-tray-full", "t": "page", "label": "需要我 · 逐条", "sub": "S02; 返回回需要我弹层", "rt": "live"}
+        ]}
+      ]},
+      {"id": "bus-system", "t": "page", "label": "系统会话", "sub": "S16: 新版本, 电池白名单, 操作没发出, Agent 掉线", "rt": "near"},
+      {"id": "bus-cloud", "t": "page", "label": "云 Agent", "sub": "有云 Agent 空间时跟在系统行后; 参与者 Agent 分段与资源空间也能进; 返回先退对话", "rt": "live"},
+      {"id": "bus-search", "t": "full", "label": "搜索胶囊", "sub": "全局搜索 (S09 落地前沿用)", "rt": "static"},
+      {"id": "bus-go-me", "t": "go", "to": "me", "label": "我 (头像)", "sub": "我的; 直达子页返回回来源"}
+    ]},
     {"id": "overview", "label": "总览", "icon": "gauge", "rt": "live", "kids": [
       {"id": "ov-need", "t": "block", "label": "需要我", "sub": "告警 · 待确认", "rt": "live", "kids": [
         {"id": "ov-confirm", "t": "sheet", "label": "Agent 确认", "sub": "执行 / 拒绝", "rt": "live"}
@@ -52,10 +67,14 @@
       ]},
       {"id": "ch-room", "t": "page", "label": "群聊", "sub": "输入中 · Agent 监听 · 引用回复", "rt": "live", "kids": [
         {"id": "ch-settings", "t": "page", "label": "群聊设置", "sub": "计数 · 成员横排 · Agent · 资料 · 提醒 (#137)", "rt": "near", "kids": [
-          {"id": "ch-members", "t": "page", "label": "成员与群 Agent", "sub": "两个标签 · 搜索 · 分页 (#130)", "rt": "near", "kids": [
+          {"id": "ch-members", "t": "page", "label": "成员与云 Agent", "sub": "两个标签 · 搜索 · 分页 (#130)", "rt": "near", "kids": [
             {"id": "ch-invite", "t": "dialog", "label": "邀请链接", "sub": "分享 · 复制", "rt": "static"}
           ]},
-          {"id": "ch-agentset", "t": "page", "label": "群 Agent 设置", "sub": "接入步骤与中间态在最上面 · 名字 · 可读的群 (实时保存) · 大更新自动执行 (#117 #201)", "rt": "near", "kids": [
+          {"id": "ch-add", "t": "dialog", "label": "群成员 + 菜单", "sub": "成员横排末尾 · 邀请成员 · 接入 Agent; 接入 Agent 的唯一入口 (#534)", "rt": "static", "kids": [
+            {"id": "ch-connect", "t": "dialog", "label": "接入 Agent", "sub": "大模态, 只能点关闭 · 选 云 / 本地; 云多一排 用户触发 | 定时巡群", "rt": "near"},
+            {"id": "ch-connected", "t": "dialog", "label": "一句话接入", "sub": "复制 \"帮我按照 <url> 严格操作\" → 正在等待接入 → <名字> 已接入", "rt": "live"}
+          ]},
+          {"id": "ch-agentset", "t": "page", "label": "云 Agent 设置", "sub": "接入步骤与中间态在最上面 · 名字 · 可读的群 (实时保存) · 大更新自动执行 (#117 #201)", "rt": "near", "kids": [
             {"id": "ag-send", "t": "dialog", "label": "新接入语", "sub": "居中, 只能点按钮关 · 含密钥, 报到后自动清掉 (#201)", "rt": "live"},
             {"id": "ag-guide", "t": "sheet", "label": "查看指令", "sub": "复制提示词", "rt": "static"},
             {"id": "ag-edit", "t": "dialog", "label": "编辑 / 移出", "sub": "改了就存", "rt": "static"}
@@ -95,9 +114,7 @@
       {"id": "ag-tasks", "t": "block", "label": "任务", "sub": "进行中 | 已结束", "rt": "live", "kids": [
         {"id": "ag-confirm", "t": "dialog", "label": "确认执行?", "rt": "live"}
       ]},
-      {"id": "ag-list", "t": "block", "label": "agent harness 列表", "sub": "电脑上的交互式 CLI (Codex, Claude Code) · 在线", "rt": "live", "kids": [
-        {"id": "ag-wizard", "t": "dialog", "label": "接入向导", "sub": "选群 · 权限 · 复制接入语", "rt": "static"}
-      ]}
+      {"id": "ag-list", "t": "block", "label": "agent harness 列表", "sub": "电脑上的交互式 CLI (Codex, Claude Code) · 在线", "rt": "live"}
     ]},
     {"id": "resources", "label": "资源", "icon": "server", "rt": "live", "kids": [
       {"id": "rs-host", "t": "block", "label": "主机 · 探针", "sub": "CPU 走势 · 内存 · 温度 · 负载", "rt": "live", "kids": [
@@ -147,6 +164,9 @@
         ]},
         {"id": "me-shares", "t": "page", "label": "共享", "sub": "收到的邀请 (接受 / 拒绝) · 共享给我的 (退出) · 我共享出去的 (管理 / 撤销) (#204)", "rt": "near", "kids": [
           {"id": "me-shares-sheet", "t": "sheet", "label": "共享面板", "sub": "管理: 改角色 · 撤销", "rt": "near"}
+        ]},
+        {"id": "me-ctx", "t": "page", "label": "外接令牌", "sub": "令牌 / 过滤器页签: 列表 · 吊销 · 谁能 @ (#311); 不能颁发, 接入在会话输入卡 + 与群成员的 + (#534 #565)", "rt": "near", "kids": [
+          {"id": "me-ctx-filter", "t": "page", "label": "过滤器编辑", "sub": "规则 drop / mask / redact / alias · 用本机消息预览", "rt": "near"}
         ]},
         {"id": "me-go-space", "t": "go", "to": "resources", "label": "工作台与组件", "sub": "返回回我的"},
         {"id": "me-storage", "t": "page", "label": "存储", "sub": "用量 · 路由 · 迁移 · TG 直连 · 缓存", "rt": "near"}

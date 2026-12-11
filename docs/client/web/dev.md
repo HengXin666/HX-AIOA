@@ -5,15 +5,15 @@
 ## 本地开发
 
 ```bash
-npm install                      # 仓库根目录; HX-UI 从 GitHub Release 装 tgz, .npmrc 已放行
+pnpm install                      # 仓库根目录; HX-UI 从 GitHub Release 装 tgz, .npmrc 已放行
 cd client/web
 cp .env.example .env.local       # VITE_AIOA_DEV_SERVER 填一个服务端, /api 由 Vite 转发过去 (含 WebSocket)
-npm run dev
+pnpm run dev
 ```
 
 登录用安卓 App 上的同一个账号。访问令牌只在内存, 刷新令牌存 `localStorage` (`aioa.refresh`), 包里不再有任何令牌。
 
-验证: 仓库根目录 `npm run typecheck` 与 `npm run build -w client/web`。构建输出里看首屏 `index-*.js` (gzip ≤160 KB) 与 `index-*.css` (gzip ≤30 KB); 其余页面都是懒加载块。
+验证: 仓库根目录 `pnpm run typecheck` 与 `pnpm -C client/web build`。构建输出里看首屏 `index-*.js` (gzip ≤160 KB) 与 `index-*.css` (gzip ≤30 KB); 其余页面都是懒加载块。
 
 ## 目录
 
@@ -30,9 +30,10 @@ npm run dev
 | `src/core/presence.ts` | `presence` 帧 (在听 / 在输入), 按 `until` 本地过期 |
 | `src/core/resources.ts` | `probes` / `hosts` / `metric` 帧, 每个主体一个 `SeriesBuffer`, `watch` 整体替换 |
 | `src/core/files.ts` | 附件: 换带票据的下载地址, 新标签打开 (先开空白页再导到 blob) |
+| `src/core/hubmedia.ts` | 云 Agent 附件的 Hub 代理地址: 带凭证取成 blob 显示 / 新标签打开, 取不到显示 "云端暂未提供下载" |
 | `src/charts/` | 图表层: `palette.ts` (令牌取色 + 对比度补正, 移植自安卓 `ChartPalette.kt`), `source.ts` (时序缓冲), `timechart.ts` (Canvas 时序图), `TimeSeries.tsx` (图例与悬停提示), `svg.tsx` (迷你图, 环, 热力格) |
 | `src/app/` | hash 路由 (`router.ts`) 与 hooks (`useSyncExternalStore` 订阅 core) |
-| `src/ui/` | 页面与组件: `Shell` (三档布局, 快捷键), `ChatList`, `Conversation` + `Composer` + `MessageItem` / `MessageParts`, `Inspector` (群资料), `CommandPalette`, `Overview`, `Settings`, `resources/` (主机, CF 额度, GitHub) |
+| `src/ui/` | 页面与组件: `Shell` (三档布局, 快捷键), `ChatList`, `Conversation` + `Composer` + `MessageItem` / `MessageParts`, `Inspector` (群聊右栏: 成员, 群公告, 群文件; 设置在 `chat/info/` 群信息页), `CommandPalette`, `Overview`, `Settings`, `resources/` (主机, CF 额度, GitHub) |
 | `public/` | `_headers` 缓存头, `manifest.webmanifest` 与图标 (PWA) |
 
 ## 路由
@@ -46,8 +47,8 @@ npm run dev
 - 链接一律 `target="_blank" rel="noopener noreferrer"`; HTML 卡片放沙箱 iframe, 不给脚本。
 - 不引 `@hx/ui` 根入口和 `effects` `text` `backgrounds` `stage`; 这些目录在 `index.css` 里也排除了扫描。`Spin` 用 `mode="fixed"`。
 - 颜色只用令牌类; 画布颜色从 `charts/palette.ts` 取 (读 `--chart-1..5` 等 CSS 变量)。悬停才出现的按钮加 `[@media(hover:none)]:opacity-100`, 触屏常显。
-- 布局三档: `>=1280px` 侧栏 + 列表 + 详情 (+ 320px 群资料栏), `720-1279px` 图标栏 + 右抽屉, `<720px` 单栏 + 底栏 + 底部抽屉。
-- 快捷键: `Ctrl/⌘+K` 命令面板, `Alt+↑/↓` 切会话, `Esc` 关群资料。
+- 布局三档: `>=1280px` 侧栏 + 列表 + 详情 (+ 320px 群信息右栏), `720-1279px` 图标栏 + 右抽屉, `<720px` 单栏 + 底栏 + 底部抽屉。
+- 快捷键: `Ctrl/⌘+K` 命令面板, `Alt+↑/↓` 切会话, `Esc` 关群信息右栏。
 - Web Push 与 Service Worker 在 `src/core/push.ts` 与 `public/sw.js` (W3); `main.tsx` 与设置页用 `import.meta.glob` 按需加载, 文件不在时不显示 "通知" 一组。
 
 ## 部署

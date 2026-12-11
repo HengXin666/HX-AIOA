@@ -1,9 +1,9 @@
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Check } from "lucide-react";
 import { m } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
+import { KitLoading } from "../../../kit";
 
 export type PickItem = { value: string; label: string; hint?: string; icon?: ReactNode };
 const SKELETON_ROWS = 4;
@@ -34,11 +34,7 @@ export function NamePicker({ trigger, title, load, picked, onToggle, empty = "�
                 {err}
               </p>
             ) : !items ? (
-              <div className="flex flex-col gap-2 p-3" aria-label="正在读取">
-                {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-                  <Skeleton key={i} className="h-5" />
-                ))}
-              </div>
+              <KitLoading rows={SKELETON_ROWS} />
             ) : (
               <>
                 <CommandEmpty>{items.length ? "没有匹配的" : empty}</CommandEmpty>

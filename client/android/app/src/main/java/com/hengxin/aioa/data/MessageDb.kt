@@ -8,6 +8,8 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.proto.FwdInfo
 import com.hengxin.aioa.proto.Mentions
 import com.hengxin.aioa.proto.MsgRef
+import com.hengxin.aioa.proto.NotifyMode
+import com.hengxin.aioa.proto.NotifyRules
 import com.hengxin.aioa.proto.ServerFrame
 import org.json.JSONObject
 
@@ -22,11 +24,12 @@ fun ServerFrame.Msg.replacedBy(n: ServerFrame.Msg): Boolean =
 /** 本机消息库的累计 (#140), perDay 按设备时区分天。 */
 data class Lifetime(val total: Int, val agent: Int, val groups: Int, val first: Long, val perDay: Map<String, Int>)
 
-data class GroupSummary(val key: String, val last: ServerFrame.Msg, val unread: Int, val atMe: Boolean = false)
+/** alerts: 未读里按提醒设置会提醒的条数 (#259); quiet: 本群生效的是免打扰。 */
+data class GroupSummary(val key: String, val last: ServerFrame.Msg, val unread: Int, val atMe: Boolean = false, val alerts: Int = 0, val quiet: Boolean = false)
 
 // 两个进程共用的本地消息库: :link 收到即落库, 界面打开时先读库, 再只向服务端补拉增量
-class MessageDb private constructor(context: Context) :
-    SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+class MessageDb private constructor(private val app: Context) :
+    SQLiteOpenHelper(app, DB_NAME, null, DB_VERSION) {
 
     init {
         setWriteAheadLoggingEnabled(true)
@@ -76,17 +79,21 @@ class MessageDb private constructor(context: Context) :
         }
     }
 
-    /** 未读区间里有没有 @我 或 @所有人 的 (#139): 不只看最后一条, 被 @ 之后又来消息也还提示。 */
-    private fun atMeSince(key: String, uid: String?): Boolean =
+    /** 未读区间里有没有 @我 或 @所有人 (#139, 被 @ 之后又来消息也还提示), 几条按提醒设置会提醒 (#259)。 */
+    private fun alertsSince(key: String, uid: String?, rules: NotifyRules): Pair<Boolean, Int> =
         readableDatabase.rawQuery(
-            "SELECT $C_EXTRA FROM $T_MSG WHERE $C_GRP = ? AND $C_SEQ > ? AND $C_MINE = 0 AND $C_SEEN = 0 AND $LIVE AND $C_EXTRA LIKE '%\"$X_MENTIONS\"%'",
+            "SELECT $C_SID, $C_EXTRA FROM $T_MSG WHERE $C_GRP = ? AND $C_SEQ > ? AND $C_MINE = 0 AND $C_SEEN = 0 AND $LIVE",
             arrayOf(key, groupRead(key).toString()),
         ).use { c ->
+            var at = false
+            var n = 0
             while (c.moveToNext()) {
-                val a = runCatching { JSONObject(c.getString(0)).optJSONArray(X_MENTIONS) }.getOrNull() ?: continue
-                if (Mentions.hits((0 until a.length()).map { a.optString(it) }, uid)) return@use true
+                val a = c.getString(1)?.let { runCatching { JSONObject(it).optJSONArray(X_MENTIONS) }.getOrNull() }
+                val m = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }
+                if (Mentions.hits(m, uid)) at = true
+                if (rules.notifiesStored(key, c.getString(0), m)) n++
             }
-            false
+            at to n
         }
 
     /** 只删本机 (#139): 删掉这一行并记下序号, 之后同步或向云端翻页拉回来也不再入库。 */
@@ -209,7 +216,7 @@ class MessageDb private constructor(context: Context) :
     fun find(seq: Long): ServerFrame.Msg? = query("SELECT * FROM $T_MSG WHERE $C_SEQ = ?", arrayOf(seq.toString())).firstOrNull()
 
     /** 每个群最后一条消息, 按时间倒序; 未读按该群自己的已读位置算, 不含本机发出的。 */
-    fun groups(uid: String? = null): List<GroupSummary> {
+    fun groups(uid: String? = null, rules: NotifyRules = NotifyRulesStore.get(app)): List<GroupSummary> {
         val lasts = query(
             "SELECT m.* FROM $T_MSG m JOIN (SELECT MAX($C_SEQ) s FROM $T_MSG GROUP BY $C_GRP) t ON m.$C_SEQ = t.s ORDER BY m.$C_SEQ DESC",
             emptyArray(),
@@ -220,7 +227,8 @@ class MessageDb private constructor(context: Context) :
                 "SELECT COUNT(*) FROM $T_MSG WHERE $C_GRP = ? AND $C_SEQ > ? AND $C_MINE = 0 AND $C_SEEN = 0 AND $LIVE",
                 arrayOf(key, groupRead(key).toString()),
             )
-            GroupSummary(key, m, unread.toInt(), unread > 0 && atMeSince(key, uid))
+            val (at, alerts) = if (unread > 0) alertsSince(key, uid, rules) else false to 0
+            GroupSummary(key, m, unread.toInt(), at, alerts, rules.mode(key) == NotifyMode.MUTE)
         }
     }
 
@@ -232,6 +240,11 @@ class MessageDb private constructor(context: Context) :
 
     fun markGroupRead(key: String, seq: Long) {
         if (seq > groupRead(key)) putKv(K_GROUP_READ + key, seq)
+    }
+
+    /** 一个群到 upTo 为止逐条标看过: 通知里标已读后, 总未读数与之后的通知都不再算它们 (#322)。 */
+    fun markGroupSeen(key: String, upTo: Long) {
+        writableDatabase.execSQL("UPDATE $T_MSG SET $C_SEEN = 1 WHERE $C_GRP = ? AND $C_SEQ <= ?", arrayOf<Any>(key, upTo))
     }
 
     // 未读: 序号大于已读位置, 且不是自己发的
@@ -257,6 +270,10 @@ class MessageDb private constructor(context: Context) :
             buildSet { while (c.moveToNext()) c.getString(0)?.let(::add) }
         }
     }
+
+    /** 群里 read 之后别人发的未撤回条数: 会话里 "n 条未读" 的准数 (#399), 不管总览里逐条看过的。 */
+    fun unreadAfter(key: String, read: Long): Int =
+        longQuery("SELECT COUNT(*) FROM $T_MSG WHERE $C_GRP = ? AND $C_SEQ > ? AND $C_MINE = 0 AND $LIVE", arrayOf(key, read.toString())).toInt()
 
     /** 群里还没读的条数与最后一条的序号, 用于总览标完已读后推进整群的已读位置。 */
     fun groupState(key: String): Pair<Int, Long> {
@@ -309,7 +326,7 @@ class MessageDb private constructor(context: Context) :
                     val feed = x?.optJSONObject(X_FEED)?.toString()
                     val mentions = x?.optJSONArray(X_MENTIONS)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
                     val bundle = com.hengxin.aioa.proto.Bundle.parse(x?.optJSONObject(X_BUNDLE))
-                    add(ServerFrame.Msg(c.getLong(seq), c.getLong(ts), srcV, c.getString(text), c.getString(cid), g, reply, fwd, html, c.getString(id), del, file = file, mine = isMine, sid = c.getString(sid), feed = feed, mentions = mentions, bundle = bundle, nav = x?.optString(X_NAV)?.ifEmpty { null }, acts = x?.optJSONArray(X_ACTS)?.toString()))
+                    add(ServerFrame.Msg(c.getLong(seq), c.getLong(ts), srcV, c.getString(text), c.getString(cid), g, reply, fwd, html, c.getString(id), del, file = file, mine = isMine, sid = c.getString(sid), feed = feed, mentions = mentions, bundle = bundle, nav = x?.optString(X_NAV)?.ifEmpty { null }, acts = x?.optJSONArray(X_ACTS)?.toString(), agentKind = x?.optString(X_KIND)?.ifEmpty { null }))
                 }
             }
         }
@@ -339,10 +356,11 @@ class MessageDb private constructor(context: Context) :
         private const val X_BUNDLE = "bundle"
         private const val X_NAV = "nav"
         private const val X_ACTS = "acts"
+        private const val X_KIND = "kind"
 
         // 引用与转发的快照存成一列 JSON, 没有就是 null
         private fun extraOf(m: ServerFrame.Msg): String? {
-            if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null) return null
+            if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null && m.agentKind == null) return null
             val o = JSONObject()
             m.reply?.let { o.put(X_REPLY, JSONObject().put(C_SEQ, it.seq).put(C_SRC, it.src).put(C_TEXT, it.text)) }
             m.fwd?.let { o.put(X_FWD, JSONObject().put(C_SRC, it.src).put(C_TS, it.ts)) }
@@ -354,6 +372,7 @@ class MessageDb private constructor(context: Context) :
             m.bundle?.let { o.put(X_BUNDLE, it.toJson()) }
             m.nav?.let { o.put(X_NAV, it) }
             m.acts?.let { runCatching { o.put(X_ACTS, org.json.JSONArray(it)) } }
+            m.agentKind?.let { o.put(X_KIND, it) }
             return o.toString()
         }
         private const val T_MSG = "msg"

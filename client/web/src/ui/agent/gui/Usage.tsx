@@ -4,11 +4,11 @@ import { Donut, MixChart } from "@hx/ui/data";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@hx/ui/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useConn } from "../../../agentgui/hooks";
 import { ClientIcon } from "./ClientIcon";
+import { KitSegment } from "../../kit";
 
 // 用量页 (#183), 版式照 magpie 自己的 Usage 页: 时间段 + 右上标价合计, 各订阅余量卡, 四格读数 (tokens / 缓存读取 / 思考 / 调用), 柱状走势, 再是按客户端 / 模型的明细
 // 数据只读, 不落库: 每次经探针 hx usage/summary 现读本机 magpie
@@ -189,13 +189,7 @@ export function UsagePage({ host }: { host: string }) {
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-5">
         <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup type="single" variant="outline" size="sm" value={period} onValueChange={(v) => v && setPeriod(v)}>
-            {PERIODS.map((p) => (
-              <ToggleGroupItem key={p.v} value={p.v}>
-                {p.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <KitSegment label="时间范围" value={period} onChange={setPeriod} options={PERIODS.map((p) => ({ value: p.v, label: p.label }))} />
           <Button size="icon-sm" variant="ghost" aria-label="刷新" disabled={loading || !ready} onClick={load}>
             <RefreshCw className={loading ? "animate-spin" : undefined} />
           </Button>
@@ -225,13 +219,7 @@ export function UsagePage({ host }: { host: string }) {
             </div>
             {chart.length > 1 && (
               <div className="rounded-xl border bg-card p-4">
-                <ToggleGroup type="single" variant="outline" size="sm" className="mb-3" value={metric} onValueChange={(v) => v && setMetric(v)}>
-                  {METRICS.map((x) => (
-                    <ToggleGroupItem key={x.v} value={x.v}>
-                      {x.label}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+                <KitSegment label="指标" value={metric} onChange={setMetric} options={METRICS.map((x) => ({ value: x.v, label: x.label }))} className="mb-3" />
                 <MixChart
                   data={chart}
                   x="t"
@@ -272,10 +260,7 @@ export function UsagePage({ host }: { host: string }) {
               head={by === "time" ? bucket : "名称"}
               rows={by === "time" ? [...s.series].reverse().map((r) => ({ ...r, id: r.label })) : s.models}
               tools={
-                <ToggleGroup type="single" variant="outline" size="sm" value={by} onValueChange={(v) => v && setBy(v)} aria-label="明细维度">
-                  <ToggleGroupItem value="model">模型</ToggleGroupItem>
-                  <ToggleGroupItem value="time">时间</ToggleGroupItem>
-                </ToggleGroup>
+                <KitSegment label="明细维度" value={by} onChange={setBy} options={[{ value: "model", label: "模型" }, { value: "time", label: "时间" }]} />
               }
             />
             <Rows title="按账号" rows={s.accounts ?? []} />

@@ -296,7 +296,7 @@ export function parseManifest(raw: unknown): PluginManifest | string {
   if (!isObj(raw.group) || typeof raw.group.title !== "string" || !raw.group.title) return "缺少 group.title";
   // 旧清单 (api 1) 就是 "群 + Agent", 必须有 Agent; api 2 的 Agent 可选
   if (raw.agent !== undefined || (raw.api ?? PLUGIN_API_LEGACY) === PLUGIN_API_LEGACY) {
-    if (!isObj(raw.agent) || typeof raw.agent.name !== "string" || !raw.agent.name) return "缺少 agent.name";
+    if (!isObj(raw.agent) || typeof raw.agent.name !== "string" || !raw.agent.name.trim()) return "缺少 agent.name";
   }
   if (raw.space !== undefined && !isObj(raw.space)) return "space 必须是工作台布局对象";
   if (isObj(raw.space) && raw.space.tab !== undefined && !isSpaceTab(raw.space.tab)) return `space.tab 只能是 ${SPACE_TABS.join("/")}`;

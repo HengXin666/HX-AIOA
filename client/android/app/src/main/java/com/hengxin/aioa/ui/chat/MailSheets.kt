@@ -1,9 +1,9 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.kit.Sheet
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +37,7 @@ fun AccountSheet(s: MailState, close: () -> Unit) {
     val c = Aioa.colors
     Sheet(close) {
         Column(Modifier.padding(bottom = 12.dp)) {
-            Text("收件账号", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = c.textSecondary, fontSize = 13.sp)
+            Text("收件账号", c.textSecondary, 13, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             AccountRow("inbox", "全部收件箱", "所有账号", s.total, s.account == null) { s.account = null; close() }
             s.facets.accounts.forEach { f ->
                 val unknown = f.key.isEmpty()
@@ -50,17 +50,11 @@ fun AccountSheet(s: MailState, close: () -> Unit) {
 @Composable
 private fun AccountRow(icon: String, title: String, hint: String, count: Int, on: Boolean, onClick: () -> Unit) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(if (on) c.accent else c.surfaceAlt), contentAlignment = Alignment.Center) {
-            Icon(icon, if (on) c.onAccent else c.textSecondary, 18.dp)
-        }
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(title, color = if (on) c.accent else c.text, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(hint, color = c.textSecondary, fontSize = 12.sp, maxLines = 1)
-        }
-        Text("$count", color = c.textSecondary, fontSize = 13.sp)
-        if (on) Icon("check", c.accent, 18.dp, Modifier.padding(start = 8.dp))
-    }
+    KitRow(
+        title, hint, titleColor = if (on) c.accent else null, value = "$count",
+        lead = { GlassGlyph(icon, if (on) c.accent else c.textSecondary) },
+        end = if (on) ({ Icon("check", c.accent, 18.dp) }) else null, onClick = onClick,
+    )
 }
 
 /** 按厂商: 每家一行, 带网站图标。 */
@@ -73,8 +67,8 @@ fun VendorList(list: List<MailFacet>, pick: (String) -> Unit) {
             Row(Modifier.fillMaxWidth().background(c.surface).clickable { pick(f.key) }.padding(horizontal = MAIL_PAD.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 MailAvatar(f.from ?: f.key, f.key, 40.dp)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(f.key, color = c.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${f.count} 封 · 最近 ${mailTime(context, f.last)}", color = c.textSecondary, fontSize = 12.sp)
+                    Text(f.key, c.text, 15, maxLines = 1)
+                    Text("${f.count} 封 · 最近 ${mailTime(context, f.last)}", c.textSecondary, 12, maxLines = Int.MAX_VALUE)
                 }
                 Icon("chevron-right", c.textSecondary, 18.dp)
             }
@@ -83,7 +77,5 @@ fun VendorList(list: List<MailFacet>, pick: (String) -> Unit) {
 }
 
 fun copyCode(context: Context, code: String) {
-    val cm = context.getSystemService(ClipboardManager::class.java) ?: return
-    cm.setPrimaryClip(ClipData.newPlainText("验证码", code))
-    Capsule.show("已复制 $code")
+    clipCopy(context, code, "已复制 $code")
 }

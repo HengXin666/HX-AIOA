@@ -11,9 +11,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.net.Net
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +33,8 @@ sealed interface CaEvent {
     data class Delta(
         val agentId: String?, val accountId: String?, val messageId: String, val text: String, val tools: List<CaLiveTool>?,
         val projectId: String? = null, val media: List<CaMedia> = emptyList(),
+        // 这条回复的最后一帧 (BotArk 转发 Hark 的逐字时给; 别处发起的回复靠它落定)
+        val done: Boolean = false,
     ) : CaEvent
     // role: user / assistant (上游 bot 当 assistant); text / tools / media 是这一条落定的内容, 客户端仍按节流重取为准
     data class Done(
@@ -54,6 +59,7 @@ private const val K_TOOLS = "tools"
 private const val K_MEDIA = "media"
 private const val K_PROJECT = "projectId"
 private const val K_SESSION = "sessionId"
+private const val K_CONVERSATION = "conversationId"
 private val TOOL_STATE = mapOf("running" to "running", "completed" to "done", "errored" to "error")
 // 上游 status 事件里算 "在忙" 的
 private val BUSY_STATUS = setOf("busy", "working")
@@ -69,8 +75,8 @@ private fun activity(snapshot: JSONObject?): List<CaActivity> = snapshot?.optJSO
     CaActivity(id, b.t("activeAccountId"), b.optBoolean("activityBusy"), b.t("activityText"), b.t("activeSessionId"), b.t("activeSessionTitle"))
 }.orEmpty()
 
-/** 远端 SSE 的一条 data -> 事件; 认快照, 实时动态, 输入中, 状态, 逐字与落定, 其余 (审批) 忽略。 */
-internal fun parseEvent(data: String): CaEvent? {
+/** 远端 SSE 的一条 data -> 事件; 认快照, 实时动态, 输入中, 状态, 逐字与落定, 其余 (审批) 忽略; 附件经 at 这条接入的 Hub 代理。 */
+internal fun parseEvent(data: String, at: CaMediaAt? = null): CaEvent? {
     val e = runCatching { JSONObject(data) }.getOrNull() ?: return null
     val type = e.optString("type")
     if (type == "snapshot") return CaEvent.Activity(activity(e.optJSONObject("snapshot")))
@@ -78,16 +84,20 @@ internal fun parseEvent(data: String): CaEvent? {
     val agentId = e.t("botId") ?: msg.t("botId")
     val accountId = e.t(K_ACCOUNT) ?: msg.t(K_ACCOUNT)
     if (agentId == null && accountId == null) return null
+    val media = at?.let { it.copy(accountId = accountId ?: it.accountId) }
     return when (type) {
-        "activity" -> CaEvent.Busy(agentId, accountId, e.t("conversationId") ?: e.t(K_SESSION) ?: e.t(K_PROJECT), e.optBoolean("busy"), e.t(K_TEXT))
+        "activity" -> CaEvent.Busy(agentId, accountId, e.t(K_CONVERSATION) ?: e.t(K_SESSION) ?: e.t(K_PROJECT), e.optBoolean("busy"), e.t(K_TEXT))
         "typing" -> CaEvent.Busy(agentId, accountId, e.t(K_PROJECT) ?: e.t(K_SESSION), e.optBoolean("isTyping"), null)
         "status" -> CaEvent.Busy(agentId, accountId, null, e.optString("status").lowercase() in BUSY_STATUS, e.t("detail"))
         "message_delta" -> e.t("messageId")?.let {
-            CaEvent.Delta(agentId, accountId, it, e.optString(K_TEXT), tools(e.optJSONArray(K_TOOLS)), e.t(K_PROJECT) ?: e.t(K_SESSION), parseMedia(e.optJSONArray(K_MEDIA)))
+            CaEvent.Delta(
+                agentId, accountId, it, e.optString(K_TEXT), tools(e.optJSONArray(K_TOOLS)), e.t(K_PROJECT) ?: e.t(K_SESSION) ?: e.t(K_CONVERSATION),
+                upstreamMedia(e.optJSONArray(K_MEDIA), media), e.optBoolean("done"),
+            )
         }
         "message" -> CaEvent.Done(
             agentId, accountId, msg.optString("id"), msg.t("role")?.let { if (it == "bot") "assistant" else it }, msg.t(K_TEXT),
-            tools(msg.optJSONArray(K_TOOLS)), parseMedia(msg.optJSONArray(K_MEDIA)), msg.t(K_PROJECT) ?: e.t(K_PROJECT) ?: msg.t(K_SESSION) ?: e.t(K_SESSION),
+            tools(msg.optJSONArray(K_TOOLS)), upstreamMedia(msg.optJSONArray(K_MEDIA), media), msg.t(K_PROJECT) ?: e.t(K_PROJECT) ?: msg.t(K_CONVERSATION) ?: e.t(K_CONVERSATION) ?: msg.t(K_SESSION) ?: e.t(K_SESSION),
         )
         else -> null
     }
@@ -106,11 +116,22 @@ internal fun CaEvent.isFor(a: CaAccount): Boolean = when (this) {
 /** 逐字 / 落定是不是当前会话的: 给了会话 id 就要相等, 没给按账号算。 */
 internal fun inSession(projectId: String?, session: String?) = projectId == null || projectId == session
 
-private suspend fun listen(context: Context, url: String, token: String, lastId: String?, onId: (String) -> Unit, onOpen: () -> Unit, on: (CaEvent) -> Unit) = withContext(Dispatchers.IO) {
+private suspend fun listen(context: Context, url: String, token: String, at: CaMediaAt, lastId: String?, onId: (String) -> Unit, onOpen: () -> Unit, on: (CaEvent) -> Unit) = withContext(Dispatchers.IO) {
     val client = Net.client(context).newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     val req = Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept", "text/event-stream")
         .apply { lastId?.let { header("Last-Event-ID", it) } }.build()
-    client.newCall(req).execute().use { res ->
+    val call = client.newCall(req)
+    // 协程取消时 readUtf8Line 还阻塞在读上 (要等下一次 ping 才醒): 子协程随取消立刻掐断连接, 读就抛出来, 旧连接不再挂着
+    val guard = launch { try { awaitCancellation() } finally { call.cancel() } }
+    try {
+        read(call, at, onId, onOpen, on)
+    } finally {
+        guard.cancel()
+    }
+}
+
+private suspend fun read(call: Call, at: CaMediaAt, onId: (String) -> Unit, onOpen: () -> Unit, on: (CaEvent) -> Unit) {
+    call.execute().use { res ->
         if (!res.isSuccessful) error("事件流返回 ${res.code}")
         withContext(Dispatchers.Main) { onOpen() }
         val src = res.body?.source() ?: error("事件流没有内容")
@@ -118,7 +139,7 @@ private suspend fun listen(context: Context, url: String, token: String, lastId:
             val line = src.readUtf8Line() ?: break
             when {
                 line.startsWith(ID) -> line.removePrefix(ID).trim().takeIf { it.isNotEmpty() }?.let(onId)
-                line.startsWith(DATA) -> parseEvent(line.removePrefix(DATA).trim())?.let { ev -> withContext(Dispatchers.Main) { on(ev) } }
+                line.startsWith(DATA) -> parseEvent(line.removePrefix(DATA).trim(), at)?.let { ev -> withContext(Dispatchers.Main) { on(ev) } }
             }
         }
     }
@@ -142,7 +163,7 @@ internal fun rememberCloudStream(api: CloudAgentApi, gateway: String, visible: B
             if (state != StreamState.Off) state = StreamState.Connecting
             runCatching {
                 val d = api.direct(gateway)
-                listen(context, d.events, d.token, last[0], { last[0] = it }, { fails = 0; state = StreamState.Live }) { cb(it) }
+                listen(context, d.events, d.token, CaMediaAt(gateway, d.base), last[0], { last[0] = it }, { fails = 0; state = StreamState.Live }) { cb(it) }
             }.onFailure { fails++ }
             if (!isActive) break
             if (fails >= GIVE_UP) state = StreamState.Off
@@ -150,4 +171,16 @@ internal fun rememberCloudStream(api: CloudAgentApi, gateway: String, visible: B
         }
     }
     return state
+}
+
+/** 一个会话在界面上的忙闲与最近活动时间; 用来判断别处发起的回复是不是落定了。 */
+internal data class SettleMark(val key: String, val busy: Boolean, val activityAt: Long)
+
+/**
+ * 别处发起的回复 (Hark 自己的会话, 定时任务, 另一端) 上游不发落定事件: 同一会话从忙变闲,
+ * 或会话列表里它的最近活动时间往后挪了, 就该重取一次; 换了会话只记新值。
+ */
+internal fun settledSince(was: SettleMark?, now: SettleMark): Boolean {
+    if (was == null || was.key != now.key) return false
+    return (was.busy && !now.busy) || (was.activityAt > 0 && now.activityAt > was.activityAt)
 }

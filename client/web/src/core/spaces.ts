@@ -11,7 +11,7 @@ import {
   type SpaceWithState,
 } from "@hx-aioa/protocol";
 import { useSyncExternalStore } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../ui/kit/feedback";
 import { api, currentUser, fill } from "./auth";
 import { Emitter } from "./emitter";
 import { feed } from "./feed";
@@ -101,7 +101,7 @@ export async function setSpaceState(
     if (r?.space) upsert(r.space);
   } catch (e) {
     upsert(prev);
-    toast.error((e as Error).message);
+    kitToast.error((e as Error).message);
   }
 }
 

@@ -1,0 +1,128 @@
+// HX-UI: Avatar (只有图, 没有首字 Fallback)。头像件 (#394, 与 Web src/ui/kit/avatar.tsx 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形, 一律圆形。
+// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PlaceKind 的图形 (#457); 不按哈希配吉祥物, 与 Web 画得一样; 画什么由必填的 Face 定 (#469)。
+// 看板娘 12 张 (composeResources/drawable/ca_avatar_01..12, 与 Web ui/kit/mascot 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用;
+// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import com.hengxin.aioa.kit.res.Res
+import com.hengxin.aioa.kit.res.ca_avatar_01
+import com.hengxin.aioa.kit.res.ca_avatar_02
+import com.hengxin.aioa.kit.res.ca_avatar_03
+import com.hengxin.aioa.kit.res.ca_avatar_04
+import com.hengxin.aioa.kit.res.ca_avatar_05
+import com.hengxin.aioa.kit.res.ca_avatar_06
+import com.hengxin.aioa.kit.res.ca_avatar_07
+import com.hengxin.aioa.kit.res.ca_avatar_08
+import com.hengxin.aioa.kit.res.ca_avatar_09
+import com.hengxin.aioa.kit.res.ca_avatar_10
+import com.hengxin.aioa.kit.res.ca_avatar_11
+import com.hengxin.aioa.kit.res.ca_avatar_12
+import org.jetbrains.compose.resources.painterResource
+
+private val MASCOTS = listOf(
+    Res.drawable.ca_avatar_01, Res.drawable.ca_avatar_02, Res.drawable.ca_avatar_03, Res.drawable.ca_avatar_04,
+    Res.drawable.ca_avatar_05, Res.drawable.ca_avatar_06, Res.drawable.ca_avatar_07, Res.drawable.ca_avatar_08,
+    Res.drawable.ca_avatar_09, Res.drawable.ca_avatar_10, Res.drawable.ca_avatar_11, Res.drawable.ca_avatar_12,
+)
+
+/** 吉祥物张数。 */
+val MASCOT_COUNT: Int = MASCOTS.size
+
+/** 吉祥物图在安卓包 assets 里的路径 (通知等不能用 Compose 的地方按字节读), 序号 0 起。 */
+fun mascotAsset(index: Int): String = "composeResources/com.hengxin.aioa.kit.res/drawable/ca_avatar_%02d.webp".format(index.mod(MASCOT_COUNT) + 1)
+
+/** 吉祥物头像的测试标记。 */
+const val MASCOT_TAG = "kit-mascot"
+
+private const val FNV_OFFSET = 0x811C9DC5.toInt()
+private const val FNV_PRIME = 16777619
+private const val U32 = 0xFFFFFFFFL
+
+/** 云 Agent 账号的默认形象: 账号 id 固定选一张, 与 Web mascotIndex 同一个哈希; 不当人与 Agent 的头像兜底。 */
+fun mascotIndex(seed: String): Int {
+    var h = FNV_OFFSET
+    for (ch in seed) h = (h xor ch.code) * FNV_PRIME
+    return ((h.toLong() and U32) % MASCOT_COUNT).toInt()
+}
+
+/** 第 index 张吉祥物图。 */
+@Composable
+fun mascotPainter(index: Int): Painter = painterResource(MASCOTS[index.mod(MASCOT_COUNT)])
+
+/** 吉祥物头像 (圆形): seed 决定用哪一张; 只给云 Agent 账号形象与画廊示意用, 人与 Agent 的头像走 [KitAvatar]。 */
+@Composable
+fun MascotAvatar(seed: String, size: Dp, modifier: Modifier = Modifier) {
+    Image(mascotPainter(mascotIndex(seed)), seed, modifier.testTag(MASCOT_TAG).size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+}
+
+/** 群与工作区 / 项目 / 域没设头像时的中性图形 (#457), 与协议 ui-kit.ts PLACE_GLYPH 同值; 不按哈希配吉祥物。 */
+enum class PlaceKind(val glyph: String) { WORKSPACE("building-2"), PROJECT("layers"), DOMAIN("hash"), GROUP("messages-square") }
+
+private const val GLYPH_RATIO = 0.5f
+
+/** 人与认不出的 Agent 没图时的唯一兜底图形 (#462), 与协议 ui-kit.ts FACE_GLYPH 同值。 */
+const val FACE_GLYPH = "user"
+
+/** 中性人形的测试标记。 */
+const val FACE_TAG = "kit-face"
+
+/** 人与认不出的 Agent 没图: 琉璃圆里的人形, 不分人, 两端一样。 */
+@Composable
+fun FaceGlyph(size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.testTag(FACE_TAG).size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) { Icon(FACE_GLYPH, Aioa.colors.text, size * GLYPH_RATIO) }
+}
+
+/** 琉璃圆里画该类的图形; glyph 是早先自选的图标库名字, 本端没有这个图标时退回该类图形。 */
+@Composable
+fun PlaceGlyph(kind: PlaceKind, size: Dp, glyph: String? = null, modifier: Modifier = Modifier) {
+    val name = glyph?.takeIf { it in Icons.names } ?: kind.glyph
+    Box(modifier.size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) { Icon(name, Aioa.colors.text, size * GLYPH_RATIO) }
+}
+
+/**
+ * 头像画什么 (#469): 调用方必须说明对象是什么, 没有默认值, 漏传编译不过。
+ * App 里的人只经 PersonFace(uid) / SelfAvatar 造 (按 uid 取账号头像), 别处写 Face.Person 头像核对会报。
+ */
+sealed interface Face {
+    val photo: ImageBitmap?
+
+    /** 本站账号的人: photo 是账号头像图, 没设或还在加载时 null, 画人形。 */
+    data class Person(override val photo: ImageBitmap?) : Face
+
+    /** Agent: 有图画图, 认得品牌画品牌, 否则人形。 */
+    data class Agent(val brand: AgentBrand?, override val photo: ImageBitmap? = null) : Face
+
+    /** 群与工作区 / 项目 / 域: 有图画图, 没设画该类图形。 */
+    data class Place(val kind: PlaceKind, override val photo: ImageBitmap? = null) : Face
+
+    /** 不是本站账号 (系统, 邮件发件人, 云端入口, 主人给系统发送者设的图): 有图画图, 没有画人形。 */
+    data class Other(override val photo: ImageBitmap? = null) : Face
+}
+
+/** 聊天室没给头像画法时 (画廊, 截图): Agent 认品牌, 人只能画人形; App 的聊天室由 ChatRoomHandler.avatar 全部接管。 */
+fun fallbackFace(who: Who): Face = if (who.kind == WhoKind.Agent) Face.Agent(brandOf(who.name, who.id)) else Face.Person(null)
+
+/** 头像: 有图画图, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 其余 (人, 认不出的 Agent, 非账号来源) 画中性人形; seed 只当图片说明; 一律圆形。 */
+@Composable
+fun KitAvatar(seed: String, size: Dp, face: Face, modifier: Modifier = Modifier) {
+    val photo = face.photo
+    when {
+        photo != null -> Image(photo, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
+        face is Face.Agent && face.brand != null -> BrandAvatar(face.brand, size, modifier)
+        face is Face.Place -> PlaceGlyph(face.kind, size, modifier = modifier)
+        else -> FaceGlyph(size, modifier)
+    }
+}

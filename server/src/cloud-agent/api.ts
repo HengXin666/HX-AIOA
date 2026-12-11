@@ -21,6 +21,10 @@ import {
   PATH_CLOUD_AGENT_GROUP,
   PATH_CLOUD_AGENT_GROUPS,
   PATH_CLOUD_AGENT_HEALTH,
+  PATH_CLOUD_AGENT_MEDIA,
+  QUERY_CLOUD_AGENT_MEDIA_ACCOUNT,
+  QUERY_CLOUD_AGENT_MEDIA_REF,
+  QUERY_CLOUD_AGENT_BEFORE,
   PATH_CLOUD_AGENT_MESSAGES,
   PATH_CLOUD_AGENT_NOTIFY,
   PATH_CLOUD_AGENT_PROJECTS,
@@ -31,6 +35,7 @@ import {
   PATH_CLOUD_AGENT_WATCHES,
   PATH_CLOUD_AGENT_WORKSPACE,
   QUERY_CLOUD_AGENT_WATCH,
+  isCloudAgentCursor,
   isCloudAgentId,
   isCloudAgentRef,
   parseCloudAgentAgentPatch,
@@ -49,7 +54,9 @@ import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
 import { accountProxy, accountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
+import { proxyMedia } from "./media";
 import { notifyRunning } from "./notify";
+import { repliedRuns } from "./render";
 
 /** 请求方账号自己的接入 (#200 起按账号独享); 启用门控由宿主统一做 (看调用者账号的启用)。 */
 // "正在回复" 里引用发出的话最多几个字, 与回调提醒一致
@@ -182,6 +189,14 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   r(DELETE, PATH_CLOUD_AGENT_GATEWAY, (c) => json({ ok: svcOf(c).remove(gw(c)) })),
   r(GET, PATH_CLOUD_AGENT_HEALTH, async (c) => json(await svcOf(c).health(gw(c)))),
   r(GET, PATH_CLOUD_AGENT_DIRECT, async (c) => json(await svcOf(c).direct(gw(c)))),
+  // 消息附件代理: 带这条接入的令牌取上游文件, 客户端带 AIOA 凭据来取
+  r(GET, PATH_CLOUD_AGENT_MEDIA, async (c) => {
+    const id = gw(c);
+    const accountId = query(c, QUERY_CLOUD_AGENT_MEDIA_ACCOUNT);
+    const ref = c.url.searchParams.get(QUERY_CLOUD_AGENT_MEDIA_REF);
+    if (!accountId || !ref) throw bad("要给 accountId 与 ref (消息附件里的地址)");
+    return proxyMedia(svcOf(c), id, accountId, ref);
+  }),
   r(GET, PATH_CLOUD_AGENT_WORKSPACE, async (c) => json(await svcOf(c).workspace(gw(c)))),
   r(PATCH, PATH_CLOUD_AGENT_WORKSPACE, async (c) => {
     const id = gw(c);
@@ -241,7 +256,16 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   }),
   r(GET, PATH_CLOUD_AGENT_PROJECT_MESSAGES, async (c) => {
     const id = gw(c);
-    return json({ messages: await svcOf(c).projectMessages(id, ref(c, 1, "accountId"), ref(c, 2, "projectId"), limitOf(c)) });
+    const accountId = ref(c, 1, "accountId");
+    const projectId = ref(c, 2, "projectId");
+    // before: 上一页给的 nextBefore, 往前翻一页; 上游给了 hasMore / nextBefore 才回
+    const before = c.url.searchParams.get(QUERY_CLOUD_AGENT_BEFORE) || undefined;
+    if (before !== undefined && !isCloudAgentCursor(before)) throw bad("before 不合法");
+    const svc = svcOf(c);
+    const page = await svc.projectMessages(id, accountId, projectId, limitOf(c), before);
+    // 回调没到的运行: 最新一页里已有完整回复就标成完成, 不然 "运行中" 一直挂到超时
+    if (!before) for (const d of repliedRuns(svc.runs(id), page.messages, accountId, projectId)) svc.finishRun(id, d.messageId, "done", undefined, d.replyId);
+    return json(page);
   }),
   r(POST, PATH_CLOUD_AGENT_PROJECT_MESSAGES, async (c) => {
     const id = gw(c);

@@ -1,0 +1,190 @@
+// hxaioa ctx: 外接令牌 (#266), 给外部编程 Agent 查过滤后的聊天上下文, 阻塞等 @, 回帖
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
+import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
+import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
+
+const FORMAT_TEXT = "text";
+const FORMAT_JSON = "json";
+const HEADER_CURSOR = "X-Ctx-Cursor";
+// 契约没写 text 格式怎么带 gap; 服务端给了这个头就认, 没给时只有 --json 能看到 gap
+const HEADER_GAP = "X-Ctx-Gap";
+const HEADER_ROOM = "X-Ctx-Room";
+const DEFAULT_PAGE = 50;
+const CTX_MENTION = "ctx:";
+const CTX_ID_PREFIX = "ctx_";
+// 与服务端 CTX_CID_MAX 一致 (#332)
+const CID_MAX = 128;
+const NOT_LOGGED = "还没登录: 先运行 hxaioa ctx login <服务地址> <hxc_令牌>";
+
+const USAGE = `用法:
+  hxaioa ctx login <服务地址> <hxc_令牌>
+  hxaioa ctx me | rooms
+  hxaioa ctx done                  办完结束: 吊销这把令牌并清掉本档登录
+  hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
+  hxaioa ctx thread <seq> [--around n] | bundle <seq>
+  hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
+  hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
+  hxaioa ctx working --room <群> [--off]
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键]
+  通用: --json 结构化输出, --profile 名字 多个令牌分开存`;
+
+const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
+const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
+const note = (s) => process.stderr.write(`${s}\n`);
+
+function need(v, what) {
+  if (v === undefined || v === "") throw new ApiError(0, `缺少${what}\n${USAGE}`);
+  return v;
+}
+
+// 机器人交接只认显式 --mention; 令牌 id (ctx_xxx) 自动补成 ctx:ctx_xxx
+function mentionsArg(list) {
+  const all = [...new Set((list ?? []).flatMap((s) => String(s).split(/[,\s]+/)).filter(Boolean).map((m) => (m.startsWith(CTX_ID_PREFIX) ? CTX_MENTION + m : m)))];
+  if (all.some((m) => m === CTX_MENTION)) throw new ApiError(0, "--mention 要写账号 id 或 ctx:<令牌 id>");
+  return all;
+}
+
+function seqArg(v) {
+  const n = num(need(v, " seq"));
+  if (!Number.isInteger(n) || n <= 0) throw new ApiError(0, "seq 要是正整数");
+  return n;
+}
+
+// 回帖回应的触发 (#330), 服务端按它接上机器人接力深度: --cause, 其次 --exec 里的 AIOA_CTX_SEQ, 再其次上一次 listen 交出的那条
+function causeOf(p, v) {
+  if (v.cause !== undefined) return seqArg(v.cause);
+  const env = num(process.env.AIOA_CTX_SEQ);
+  if (Number.isInteger(env) && env > 0) return env;
+  return Number.isInteger(p.trigger) && p.trigger > 0 ? p.trigger : undefined;
+}
+
+// 去重键 (#332): 每次调用一个, call 的重试沿用同一个请求体; 脚本重跑要幂等就传同一个 --cid
+function cidOf(v) {
+  if (v.cid === undefined) return randomUUID();
+  if (!v.cid || v.cid.length > CID_MAX) throw new ApiError(0, `--cid 要是 1 到 ${CID_MAX} 字`);
+  return v.cid;
+}
+
+/** 当前配置档: 环境变量 AIOA_CTX_SERVER / AIOA_CTX_TOKEN 优先, 其次 ctx.json 里的 profile。 */
+export function ctxProfile(v) {
+  const name = v.profile || process.env.HXAIOA_CTX_PROFILE || "default";
+  const p = loadCtx().profiles?.[name] ?? {};
+  const server = (process.env.AIOA_CTX_SERVER || p.server || "").replace(/\/+$/, "");
+  return { name, server, key: process.env.AIOA_CTX_TOKEN || p.token || "", cursor: p.cursor, trigger: p.trigger };
+}
+
+function saveProfile(name, patch) {
+  const c = loadCtx();
+  const profiles = { ...(c.profiles ?? {}) };
+  profiles[name] = { ...(profiles[name] ?? {}), ...patch };
+  saveCtx({ ...c, profiles });
+}
+
+function query(params) {
+  const q = Object.entries(params).filter(([, x]) => x !== undefined && x !== "");
+  return q.length ? `?${q.map(([k, x]) => `${k}=${enc(String(x))}`).join("&")}` : "";
+}
+
+function ready(p) {
+  if (!p.server || !p.key) throw new ApiError(0, NOT_LOGGED);
+  return p;
+}
+
+const json = (r) => out(JSON.stringify(r, null, 2));
+
+/** text 格式响应体是纯文本, 游标在头里; json 格式原样解析。返回 { body, cursor, gap }。 */
+async function get(p, v, path, params = {}) {
+  ready(p);
+  const url = `${PATH_CTX}${path}${query({ ...params, format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`;
+  // 带 wait 的是长轮询, 超时按服务端挂起时长加余量
+  const opt = params.wait === undefined ? {} : { timeoutMs: longPollTimeout(params.wait) };
+  if (v.json) {
+    const body = await call(p, "GET", url, undefined, opt);
+    return { body, cursor: body.cursor, gap: !!body.gap };
+  }
+  const res = await call(p, "GET", url, undefined, { raw: true, ...opt });
+  const c = num(res.headers.get(HEADER_CURSOR) ?? undefined);
+  return { body: await res.text(), cursor: Number.isInteger(c) ? c : undefined, gap: !!res.headers.get(HEADER_GAP), room: res.headers.get(HEADER_ROOM) || undefined, idle: res.status === 204 };
+}
+
+function show(r, v) {
+  if (v.json) return json(r.body);
+  if (r.body) out(r.body);
+}
+
+function moreHint(r, v, room) {
+  if (v.json || !r.cursor) return;
+  note(`更早的已省略: hxaioa ctx read ${room} --around ${r.cursor} --before ${num(v.limit) ?? DEFAULT_PAGE}`);
+}
+
+function meLine(me) {
+  const s = me.scope ?? {};
+  const scope = `${s.kind ?? "?"} ${s.id ?? s.channel ?? ""}`.trim();
+  const exp = me.expires ? new Date(me.expires).toLocaleString("zh-CN", { hour12: false }) : "?";
+  return `${me.name} (${me.id}) 范围 ${scope} 权限 ${(me.perms ?? []).join(",")} 到期 ${exp} head #${me.head}`;
+}
+
+const SUB = {
+  async login(p, v, [server, token]) {
+    need(server, "服务地址");
+    need(token, "令牌");
+    const next = { ...p, server: server.replace(/\/+$/, ""), key: token };
+    const me = await call(next, "GET", `${PATH_CTX}/me`);
+    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor: me.head });
+    out(`已登录外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${me.head} 之后开始`);
+  },
+  async me(p, v) {
+    const me = await call(ready(p), "GET", `${PATH_CTX}/me`);
+    if (v.json) return json(me);
+    out(meLine(me));
+  },
+  async done(p, v) {
+    const r = await call(ready(p), "DELETE", `${PATH_CTX}/me`);
+    saveProfile(p.name, { token: "" });
+    if (v.json) return json(r);
+    out(`已结束: 令牌已吊销, 档 ${p.name} 的登录已清掉`);
+  },
+  rooms: async (p, v) => show(await get(p, v, "/rooms"), v),
+  async read(p, v, [room]) {
+    need(room, "群");
+    const r = await get(p, v, "/messages", { room, anchor: v.around, before: num(v.before), after: num(v.after), limit: num(v.limit) });
+    show(r, v);
+    moreHint(r, v, room);
+  },
+  thread: async (p, v, [seq]) => show(await get(p, v, `/thread/${seqArg(seq)}`, { around: num(v.around) }), v),
+  bundle: async (p, v, [seq]) => show(await get(p, v, `/bundle/${seqArg(seq)}`), v),
+  async search(p, v, words) {
+    const q = words.join(" ");
+    const r = await get(p, v, "/search", { q, room: v.room, from: v.from, has: v.has, after: v.after, before: v.before, limit: num(v.limit) });
+    show(r, v);
+    if (!v.json && r.cursor) note(`结果太长, #${r.cursor} 及更早的已省略; 加 --before 时间 或 --room 缩小范围`);
+  },
+  async send(p, v, [room, text]) {
+    need(room, "群");
+    const body = { room, text: text === "-" || text === undefined ? readFileSync(0, "utf8") : text };
+    if (v.reply) body.reply = seqArg(v.reply);
+    const mentions = mentionsArg(v.mention);
+    if (mentions.length) body.mentions = mentions;
+    const cause = causeOf(p, v);
+    if (cause) body.cause = cause;
+    body.cid = cidOf(v);
+    const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
+    if (v.json) return json(r);
+    out(`已发送 #${r.seq}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}`);
+  },
+  async working(p, v) {
+    const room = need(v.room, " --room 群");
+    const r = await call(ready(p), "POST", PATH_CTX_WORKING, { room, on: !v.off });
+    if (v.json) return json(r);
+    out(v.off ? `已清除 ${room} 的 "处理中"` : `已在 ${room} 显示 "处理中", 约 ${r.ttl ?? "?"} 秒后自动消失, 要续就再跑一次`);
+  },
+  listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
+};
+
+export async function ctx(v, [sub, ...args]) {
+  if (!sub) return out(USAGE);
+  if (!SUB[sub]) throw new ApiError(0, `未知子命令: ctx ${sub}。可能是 hxaioa 版本太旧, 先运行 hxaioa update 再试。\n${USAGE}`);
+  return SUB[sub](ctxProfile(v), v, args);
+}

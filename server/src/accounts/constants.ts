@@ -9,10 +9,21 @@ export const PASSWORD_MAX = 256;
 // 用户名保留大小写, 唯一性与登录都不区分大小写
 export const NAME_RE = /^[A-Za-z0-9_.-]{2,32}$/;
 export const DISPLAY_MAX = 64;
+// 头像 id: PUT /avatars 给的内容哈希
+export const AVATAR_ID = /^[0-9a-f]{8,64}$/;
 export const AUDIT_DEFAULT = 100;
 export const AUDIT_MAX = 500;
+// 登录失败限流 (#321): 同一用户名 + IP, 同一用户名所有 IP 合计, 同一 IP 所有用户名合计; 计数表超过上限时清过期项
 export const LOGIN_FAIL_LIMIT = 10;
+export const LOGIN_FAIL_NAME_LIMIT = 100;
+export const LOGIN_FAIL_IP_LIMIT = 30;
+export const LOGIN_THROTTLE_MAX = 10_000;
+export const HEADER_CLIENT_IP = "CF-Connecting-IP";
 export const LOGIN_FAIL_WINDOW_MS = 15 * 60_000;
+// 30 天内登录成功过的 IP 不受用户名全局阈值限制 (#330); 一天内重复登录不续期, 省写
+export const LOGIN_TRUST_DAYS = 30;
+export const DAY_MS = 86_400_000;
+export const LOGIN_TRUST_REFRESH_MS = DAY_MS;
 export const KICK_CODE = 4001;
 export const KICK_REASON = "会话已被吊销";
 

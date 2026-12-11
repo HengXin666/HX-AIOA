@@ -1,6 +1,12 @@
 package com.hengxin.aioa.ui.cloudagent
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.StateBody
+import com.hengxin.aioa.kit.kitToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +33,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Dot
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -37,9 +41,10 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 import kotlinx.coroutines.launch
 
-// 接入管理 (新增先验证健康与令牌, 改名, 删除, 健康检查) 与 hxoa 联动 (生成本机工作区连接提示); 对照 Web Gateways.tsx, HxoaLink.tsx
+// 接入管理 (新增先验证健康与令牌, 改名 (点名字或铅笔就地改, #535), 删除, 健康检查) 与 hxoa 联动 (生成本机工作区连接提示); 对照 Web Gateways.tsx, HxoaLink.tsx
 private const val NAME_MAX = 40
 private const val LIST_MAX_DP = 360
+private val GW_GLYPH = 36.dp
 
 @Composable
 internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged: () -> Unit) {
@@ -49,7 +54,7 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
     var adding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<CaGateway?>(null) }
     var dropping by remember { mutableStateOf<CaGateway?>(null) }
-    val toast = { t: String -> Capsule.show(t) }
+    val toast = { t: String -> kitToast(t) }
     suspend fun load() { list = runCatching { api.gateways(health = true) }.onFailure { toast(it.message ?: "加载失败") }.getOrDefault(emptyList()) }
     fun changed() { scope.launch { load() }; onChanged() }
     LaunchedEffect(Unit) { load() }
@@ -60,13 +65,14 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
         text = {
             Column(Modifier.heightIn(max = LIST_MAX_DP.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("每条接入是一台云 Agent 服务的地址与访问令牌, 令牌加密存服务端, 不会再显示。", c.textSecondary, 12, maxLines = 3)
-                if (list == null) Text("检查中", c.textSecondary, 13)
+                if (list == null) StateBody(CardState.Loading) {}
                 list?.forEach { g ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Dot(if (g.ok) c.success else c.danger)
-                        Column(Modifier.weight(1f)) {
-                            Text(g.name, c.text, 14)
-                            Text(g.error ?: g.version ?: g.base, if (g.ok) c.textSecondary else c.danger, 11, maxLines = 2)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GlassGlyph("server", if (g.ok) c.success else c.danger, GW_GLYPH)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            KitInlineEdit(g.name, { v -> api.rename(g.id, v); changed() }, editing = renaming?.id == g.id, onEditingChange = { renaming = if (it) g else null },
+                                validate = { if (it.length > NAME_MAX) "最多 $NAME_MAX 个字" else null }, label = "接入名称")
+                            Text(g.error ?: g.version ?: g.base, if (g.ok) c.textSecondary else c.danger, 12, maxLines = 2)
                         }
                         IconAction("activity") { scope.launch { runCatching { api.health(g.id) }.onSuccess { v -> toast(if (v != null) "${g.name} 连通 · $v" else "${g.name} 连不上") }.onFailure { toast(it.message ?: "") } } }
                         IconAction("pencil") { renaming = g }
@@ -79,25 +85,10 @@ internal fun GatewaysDialog(api: CloudAgentApi, onDismiss: () -> Unit, onChanged
         },
         confirmButton = { TextButton(onDismiss) { Text("完成", c.accent, 14) } },
     )
-    renaming?.let { g ->
-        var name by remember(g.id) { mutableStateOf(g.name) }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            title = { Text("改名", c.text, 18) },
-            text = { OutlinedTextField(name, { if (it.length <= NAME_MAX) name = it }, singleLine = true) },
-            confirmButton = {
-                TextButton({ scope.launch { runCatching { api.rename(g.id, name.trim()) }.onSuccess { renaming = null; changed() }.onFailure { toast(it.message ?: "") } } }, enabled = name.isNotBlank()) { Text("保存", c.accent, 14) }
-            },
-            dismissButton = { TextButton({ renaming = null }) { Text("取消", c.textSecondary, 14) } },
-        )
-    }
     dropping?.let { g ->
-        AlertDialog(
-            onDismissRequest = { dropping = null },
-            title = { Text("删除接入 ${g.name}?", c.text, 18) },
-            text = { Text("只删除这里保存的地址与令牌, 远端服务不受影响。", c.textSecondary, 13, maxLines = 3) },
-            confirmButton = { TextButton({ scope.launch { runCatching { api.remove(g.id) }.onSuccess { dropping = null; changed() }.onFailure { toast(it.message ?: "") } } }) { Text("删除", c.danger, 14) } },
-            dismissButton = { TextButton({ dropping = null }) { Text("取消", c.textSecondary, 14) } },
+        KitConfirm(
+            true, "删除接入 ${g.name}?", { api.remove(g.id); changed() }, { dropping = null },
+            action = "删除", description = "只删除这里保存的地址与令牌, 远端服务不受影响。", danger = true,
         )
     }
 }
@@ -117,9 +108,9 @@ private fun AddForm(api: CloudAgentApi, onCancel: () -> Unit, onDone: () -> Unit
     var busy by remember { mutableStateOf(false) }
     val c = Aioa.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        OutlinedTextField(name, { if (it.length <= NAME_MAX) name = it }, Modifier.fillMaxWidth(), label = { Text("名字", c.textSecondary, 12) }, singleLine = true)
-        OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), label = { Text("服务地址 (https)", c.textSecondary, 12) }, singleLine = true)
-        OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("访问令牌", c.textSecondary, 12) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+        Field(name, { if (it.length <= NAME_MAX) name = it }, Modifier.fillMaxWidth(), label = "名字")
+        Field(base, { base = it }, Modifier.fillMaxWidth(), label = "服务地址 (https)")
+        Field(token, { token = it }, Modifier.fillMaxWidth(), label = "访问令牌", visualTransformation = PasswordVisualTransformation())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             HxButton("取消", onCancel, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
             HxButton(if (busy) "验证中" else "接入", {
@@ -127,7 +118,7 @@ private fun AddForm(api: CloudAgentApi, onCancel: () -> Unit, onDone: () -> Unit
                 scope.launch {
                     runCatching { api.add(name.trim(), base.trim(), token.trim()) }
                         .onSuccess { onDone() }
-                        .onFailure { Capsule.show(it.message ?: "接入失败") }
+                        .onFailure { kitToast(it.message ?: "接入失败") }
                     busy = false
                 }
             }, size = HxButtonSize.Sm, enabled = !busy && name.isNotBlank() && base.length > "https://".length && token.isNotBlank())

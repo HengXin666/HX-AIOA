@@ -53,6 +53,7 @@ export class AgentService {
     private readonly pipeline: Pipeline,
     private readonly timers: Timers,
     private readonly spaces: Spaces,
+    private readonly landed: (envelopeId: string) => string | undefined,
   ) {}
 
   register(info: AgentInfo, keyId: string | null, mode: "ws" | "http"): void {
@@ -122,7 +123,14 @@ export class AgentService {
   }
 
   private load(id: string): Stored | null {
-    return this.db.task(id);
+    const t = this.db.task(id);
+    return t && this.placed(t);
+  }
+
+  // 早先落库没记群的任务, 按它的任务事件落在哪个群补上
+  private placed(t: Stored): Stored {
+    const channel = t.channel ? undefined : this.landed(TASK_ENVELOPE_PREFIX + t.id);
+    return channel ? { ...t, channel } : t;
   }
 
   async op(op: TaskOp, caller: Caller): Promise<TaskSnapshot> {
@@ -181,7 +189,12 @@ export class AgentService {
   }
 
   // 落库策略: 状态变化与对话立刻写; 纯进度最多每 30 秒写一次, 实时帧照发
+  // 任务归它的事件落进的群 (G11), 先入总线拿到群再落库与推帧
   private async commit(t: Stored, entry: TaskLogEntry | null, milestone: boolean): Promise<void> {
+    if (milestone) {
+      const ev = await this.pipeline.ingest(this.envelopeOf(t), null);
+      if (ev.channel) t.channel = ev.channel;
+    }
     const last = this.persistedAt.get(t.id) ?? 0;
     if (milestone || entry || t.updated - last > PROGRESS_PERSIST_MS) {
       this.db.saveTask(t);
@@ -193,7 +206,6 @@ export class AgentService {
     }
     const snap = publicTask(t);
     this.sockets.toV1Clients({ t: "task", task: snap });
-    if (milestone) await this.pipeline.ingest(this.envelopeOf(t), null);
   }
 
   private envelopeOf(t: Stored): Envelope {
@@ -209,6 +221,7 @@ export class AgentService {
       data: snap,
     } as Envelope;
     if (t.subject) ev.subject = t.subject;
+    if (t.channel) ev.channel = t.channel;
     if (FINAL.includes(t.state)) ev.resolved = true;
     return ev;
   }
@@ -293,7 +306,7 @@ export class AgentService {
   }
 
   list(state: string | null, limit: number): TaskSnapshot[] {
-    return this.db.tasks(state, limit).map(publicTask);
+    return this.db.tasks(state, limit).map((t) => publicTask(this.placed(t)));
   }
 
   detail(id: string, limit: number): { task: TaskSnapshot; log: TaskLogEntry[] } | null {

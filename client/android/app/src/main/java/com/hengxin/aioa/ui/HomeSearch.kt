@@ -1,8 +1,15 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.META_LEAD
+import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.SectionTitle
+import com.hengxin.aioa.kit.StateBody
+import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.DialogBackdrop
-import com.hengxin.aioa.kit.page
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,11 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -24,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -35,9 +40,9 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Glyph
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
+import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
-import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.chat.SenderAvatar
@@ -59,8 +64,8 @@ import java.util.Locale
 private const val SCAN = 5000
 private const val GROUPS_SHOWN = 20
 private const val MSGS_SHOWN = 60
-// 和 HomeRow 行首图标一样大
-private val FACE = 36.dp
+// 和 KitRow 行首图标块一样大
+private val FACE = META_LEAD
 private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
 
 /** 搜索结果: 群 (按名字或 id) 与消息 (按正文或文件名), 都只取本机的。纯函数, 便于单测。 */
@@ -70,6 +75,13 @@ internal fun searchHome(q: String, groups: List<Pair<String, String>>, msgs: Lis
     val g = groups.filter { (key, title) -> title.contains(k, ignoreCase = true) || key.contains(k, ignoreCase = true) }.take(GROUPS_SHOWN)
     val m = msgs.asReversed().filter { it.deleted == null && (it.file?.name ?: it.text).contains(k, ignoreCase = true) }.take(MSGS_SHOWN)
     return g to m
+}
+
+/** 结果的一组: 小标题 + KitRowGroup, 行间不画线 (布局 v2 S09)。 */
+@Composable
+private fun Section(title: String, count: Int, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    SectionTitle(title, count)
+    KitRowGroup(content = content)
 }
 
 /** 侧栏 "搜索" 打开的全屏页: 点群进群, 点消息进群并定位到那条; 返回键关闭。 */
@@ -88,43 +100,41 @@ fun HomeSearchPage(chat: ChatModel, onOpenGroup: (String) -> Unit, onOpenAt: (St
     val commands by PluginCommands.cache.flow.collectAsState()
     val cHits = remember(q, commands) { q.trim().let { k -> if (k.isEmpty()) emptyList() else commands.filter { it.title.contains(k, ignoreCase = true) }.take(GROUPS_SHOWN) } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        DialogBackdrop { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp)) {
+        DialogBackdrop { CompositionLocalProvider(LocalLiuli provides true) { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.padding(top = 14.dp).size(40.dp).clip(RoundedCornerShape(10.dp)).pointerTap(onClose), contentAlignment = Alignment.Center) {
-                    Icon("chevron-left", c.text, 22.dp)
-                }
+                TopBarSquare("chevron-left", onClose, Modifier.padding(top = 14.dp))
                 Box(Modifier.weight(1f)) { SearchBox(q, "搜索群, 会话, 消息与插件命令") { q = it } }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                 if (q.isBlank()) {
-                    Text("输入关键字, 在本机已有的群与消息里查找", c.textSecondary, 13, Modifier.padding(top = 18.dp, start = 4.dp), maxLines = 2)
+                    Box(Modifier.padding(top = 20.dp, start = 16.dp, end = 16.dp)) { StateBody(CardState.Empty, "输入关键字, 在本机已有的群与消息里查找", emptyIcon = "search") {} }
                     return@Column
                 }
-                if (cHits.isNotEmpty()) HomeSection("插件命令", cHits.size) {
-                    cHits.forEachIndexed { i, cmd ->
-                        HomeRow(cmd.title, cmd.plugin, divider = i > 0, lead = { Glyph(cmd.icon ?: "play", c.textSecondary) }, onClick = {
+                if (cHits.isNotEmpty()) Section("插件命令", cHits.size) {
+                    cHits.forEach { cmd ->
+                        KitRow(cmd.title, cmd.plugin, lead = { GlassGlyph(cmd.icon ?: "play", c.textSecondary) }, onClick = {
                             scope.launch { pluginToast(context, PluginCommands.run(context, cmd, pluginChannel(cmd.plugin), chat::sendTo)) }
                         })
                     }
                 }
-                if (gHits.isNotEmpty()) HomeSection("群与会话", gHits.size) {
-                    gHits.forEachIndexed { i, (key, title) ->
-                        HomeRow(title, divider = i > 0, lead = { GroupAvatar(key, dir.metas[key], FACE) }, onClick = { onOpenGroup(key) })
+                if (gHits.isNotEmpty()) Section("群与会话", gHits.size) {
+                    gHits.forEach { (key, title) ->
+                        KitRow(title, key, lead = { GroupAvatar(key, dir.metas[key], FACE) }, end = { MetaChevron() }, onClick = { onOpenGroup(key) })
                     }
                 }
-                HomeSection("消息", mHits.size) {
-                    if (all == null) Text("正在读取...", c.textSecondary, 13, Modifier.padding(14.dp))
-                    else if (mHits.isEmpty()) Text("没找到; 更早的消息进群上翻加载后再搜", c.textSecondary, 13, Modifier.padding(14.dp), maxLines = 2)
-                    mHits.forEachIndexed { i, m ->
+                Section("消息 · 本机缓存", mHits.size) {
+                    if (all == null) Box(Modifier.padding(16.dp)) { StateBody(CardState.Loading) {} }
+                    else if (mHits.isEmpty()) Box(Modifier.padding(16.dp)) { StateBody(CardState.Empty, "没找到; 更早的消息进群上翻加载后再搜", emptyIcon = "search") {} }
+                    mHits.forEach { m ->
                         val key = m.groupKey()
-                        HomeRow(
-                            m.file?.name ?: plainPreview(m.text), dir.title(key), TIME.format(Date(m.ts)), divider = i > 0,
-                            lead = { if (m.file != null) Glyph("file", c.textSecondary) else SenderAvatar(m, FACE) },
+                        KitRow(
+                            m.file?.name ?: plainPreview(m.text), dir.title(key), status = TIME.format(Date(m.ts)),
+                            lead = { if (m.file != null) GlassGlyph("file", c.textSecondary) else SenderAvatar(m, FACE) },
                             onClick = { onOpenAt(key, m.seq) },
                         )
                     }
                 }
             }
-        } }
+        } } }
     }
 }

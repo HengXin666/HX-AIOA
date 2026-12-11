@@ -3,10 +3,12 @@
 import { M, U, ST, DIR_IN, DIR_OUT, JSONRPC, AUTH_REQUIRED, HANDOFF, REASON_RESUME_FAILED } from "./probe-agent-const.mjs";
 import { readyDrain } from "./probe-agent-queue.mjs";
 import { ORCH_META } from "./probe-agent-orch.mjs";
+import { say } from "./probe-agent-prompts.mjs";
 // 带给新 Agent 的记录上限 (字符): 超出时丢最早的
 const BUDGET = 40_000;
 const ONE_MAX = 4_000;
 const CUT = "…";
+const P = "probe-handoff";
 
 const clip = (s, n) => (s.length > n ? s.slice(0, n) + CUT : s);
 const textOf = (blocks) =>
@@ -61,15 +63,8 @@ export function withHandoff(s, blocks) {
   const h = s.info.handoff;
   const { text, omitted, total } = history(s.log.read(0, s.log.size), h.seq);
   if (!total) return blocks;
-  const head = [
-    h.reason === REASON_RESUME_FAILED
-      ? `[HX-AIOA 交接] 之前的 ${h.from} 会话没能恢复, 这是同一个项目目录里的新会话, 请接着做。`
-      : `[HX-AIOA 交接] 这段对话之前由 ${h.from} 进行, 现在换成你在同一个项目目录里接着做。`,
-    "下面是之前的对话记录, 当作已经发生过的上下文; 不要重复已经完成的工作, 需要时自己去读文件确认现状。",
-    omitted ? `(较早的 ${omitted} 条记录已省略)` : "",
-    "记录结束后才是用户这次的新消息。",
-  ].filter(Boolean);
-  return [{ type: "text", text: `${head.join("\n")}\n\n${text}\n\n[记录结束]`, _meta: { [HANDOFF.meta]: true } }, ...blocks];
+  const head = [say(P, h.reason === REASON_RESUME_FAILED ? "resume" : "switch", { from: h.from }), say(P, "intro"), omitted ? say(P, "omitted", { count: omitted }) : ""].filter(Boolean);
+  return [{ type: "text", text: `${head.join("\n")}\n\n${text}\n\n${say(P, "end")}`, _meta: { [HANDOFF.meta]: true } }, ...blocks];
 }
 
 // 带交接记录的那条 prompt 回包了 (没报错): 交接完成

@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.term
 
+import com.hengxin.aioa.kit.rememberKitCopy
+import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.aioa.kit.Field
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -10,9 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.CheckBox
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
@@ -23,9 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -53,7 +53,7 @@ private suspend fun post(context: Context, path: String, body: JSONObject): ApiR
 fun AddHostDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val copy = rememberKitCopy()
     var name by remember { mutableStateOf("") }
     var shell by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -67,10 +67,10 @@ fun AddHostDialog(onClose: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 val cmd = command
                 if (cmd == null) {
-                    OutlinedTextField(name, { name = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = { Text("名字 (如 nas-01)") }, singleLine = true)
+                    Field(name, { name = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = "名字 (如 nas-01)")
                     Hint("小写字母, 数字和 -, 卡片上显示这个名字。")
                     Row(Modifier.fillMaxWidth().clickable { shell = !shell }.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(shell, { shell = it })
+                        CheckBox(shell)
                         Text("允许终端", fontSize = 14.sp)
                     }
                     Hint("终端以安装用户的权限运行, 建议用普通用户安装; 需要 python3。每次打开都要输入密码, 15 分钟无操作自动断开。")
@@ -78,13 +78,13 @@ fun AddHostDialog(onClose: () -> Unit) {
                     Hint("需要 Node 22+。命令里有这台主机专用的 key, 只显示这一次, 别发给别人。")
                     SelectionContainer { Text(cmd, Modifier.padding(top = 8.dp), fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
                 }
-                if (error.isNotEmpty()) Text(error, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                if (error.isNotEmpty()) Text(error, Modifier.padding(top = 8.dp), color = Aioa.colors.danger, fontSize = 13.sp)
             }
         },
         confirmButton = {
             val cmd = command
             if (cmd != null) {
-                TextButton({ clipboard.setText(AnnotatedString(cmd)) }) { Text("复制命令") }
+                TextButton({ copy(cmd) }) { Text("复制命令") }
             } else {
                 TextButton(
                     {
@@ -118,16 +118,15 @@ fun ShellPasswordDialog(subject: String, onClose: () -> Unit, onTicket: (String)
         text = {
             Column {
                 Hint("终端能在这台主机上执行任何命令, 请再输入一次账号密码。")
-                OutlinedTextField(
+                Field(
                     password,
                     { password = it },
                     Modifier.fillMaxWidth().padding(top = 8.dp),
-                    label = { Text("密码") },
-                    singleLine = true,
+                    label = "密码",
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
-                if (error.isNotEmpty()) Text(error, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                if (error.isNotEmpty()) Text(error, Modifier.padding(top = 8.dp), color = Aioa.colors.danger, fontSize = 13.sp)
             }
         },
         confirmButton = {
@@ -151,16 +150,14 @@ fun ShellPasswordDialog(subject: String, onClose: () -> Unit, onTicket: (String)
 
 @Composable
 private fun Hint(text: String) {
-    Text(text, Modifier.padding(top = 4.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+    Text(text, Modifier.padding(top = 4.dp), fontSize = 12.sp, color = Aioa.colors.textSecondary)
 }
 
 private const val DELETE = "DELETE"
 
-/** 让在线探针自更新 (#184), 回一句给 Toast 的话。 */
-suspend fun updateHost(context: Context, subject: String): String {
-    val r = withContext(Dispatchers.IO) { Api.call(context, POST, listOf(PATH_PROBES, subject, "update")) }
-    return r.error ?: "已让探针更新, 几秒后重连"
-}
+/** 让在线探针自更新 (#184, 与 Web updateProbe 同一个接口); 失败回原因。 */
+suspend fun sendProbeUpdate(context: Context, subject: String): String? =
+    withContext(Dispatchers.IO) { Api.call(context, POST, listOf(PATH_PROBES, subject, "update")) }.error
 
 /** 探针自动更新开关: 开着的主机上线时版本落后就自动远程更新; 离线也能设。 */
 suspend fun setHostAuto(context: Context, subject: String, on: Boolean): String {
@@ -172,28 +169,10 @@ suspend fun setHostAuto(context: Context, subject: String, on: Boolean): String 
 @Composable
 fun DeleteHostDialog(subject: String, onClose: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
-        title = { Text("删除主机 $subject?") },
-        text = {
-            Column {
-                Text("会吊销这台主机的 key, 探针立刻断开且再也连不上, 卡片和历史状态一并清掉。")
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy, onClick = {
-                busy = true
-                scope.launch {
-                    val r = withContext(Dispatchers.IO) { Api.call(context, DELETE, listOf(PATH_PROBES, subject)) }
-                    busy = false
-                    if (r.error == null) onClose() else error = r.error
-                }
-            }) { Text("删除", color = MaterialTheme.colorScheme.error) }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onClose) { Text(CANCEL) } },
+    KitConfirm(
+        true, "删除主机 $subject?", {
+            withContext(Dispatchers.IO) { Api.call(context, DELETE, listOf(PATH_PROBES, subject)) }.error?.let { throw IllegalStateException(it) }
+        }, onClose,
+        action = "删除", description = "会吊销这台主机的 key, 探针立刻断开且再也连不上, 卡片和历史状态一并清掉。", danger = true,
     )
 }

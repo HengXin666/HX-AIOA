@@ -34,29 +34,30 @@ jobs:
           persist-credentials: false
 
       # 22: 私有插件单测用到 node:sqlite (测试夹具 memSql)
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
+          cache: pnpm
 
-      # postinstall 会跑 npm run gen:private: 挂载 private/ 下的服务端插件并生成登记表
+      # postinstall 会跑 pnpm run gen:private: 挂载 private/ 下的服务端插件并生成登记表
       - name: 安装依赖
         working-directory: .
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: 私有插件单测
         if: env.HAS_PRIVATE == 'true'
         working-directory: .
-        run: npm run test:private
+        run: pnpm run test:private
 
       - name: 类型检查
         working-directory: .
-        run: npm run typecheck
+        run: pnpm run typecheck
 
       # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
       - name: 组件库核对
         working-directory: .
-        run: npm run check:kit
+        run: pnpm run check:kit
 
       - name: 检查部署凭据
         run: |
@@ -74,13 +75,13 @@ jobs:
           # 照 install.sh 的清单复制 (远程更新也按它下载); 清单里的文件缺了或漏了被导入的模块, 这一步直接失败
           node ../tools/probe-files.mjs copy public/
           # Agent 命令行也随服务端发一份: <服务地址>/hxaioa.mjs
-          npx esbuild ../cli/src/main.mjs --bundle --platform=node --format=esm --target=node22 --outfile=public/hxaioa.mjs
+          pnpm exec esbuild ../cli/src/main.mjs --bundle --platform=node --format=esm --target=node22 --outfile=public/hxaioa.mjs
 
       # Web 端 (#155): 与 Worker 同源部署, 页面与静态资源请求不进 Worker, 不计额度
       - name: 构建 Web 端到静态资源
         working-directory: .
         run: |
-          npm run build -w client/web
+          pnpm -C client/web build
           for f in client/web/dist/*; do
             n=$(basename "$f")
             if [ -e "server/public/$n" ]; then
@@ -94,7 +95,7 @@ jobs:
       - name: 确保 R2 文件桶
         run: |
           BUCKET=hx-aioa-files
-          if npx wrangler r2 bucket info "$BUCKET" >/dev/null 2>&1 || npx wrangler r2 bucket create "$BUCKET"; then
+          if pnpm exec wrangler r2 bucket info "$BUCKET" >/dev/null 2>&1 || pnpm exec wrangler r2 bucket create "$BUCKET"; then
             echo "R2 桶 $BUCKET 就绪"
           else
             echo "::warning::建不了 R2 桶 $BUCKET (部署 token 需要 Workers R2 Storage 编辑权限), 本次部署不绑定文件桶"
@@ -111,7 +112,7 @@ jobs:
         run: python3 .github/scripts/env_doc_check.py
 
       - name: 部署到 Cloudflare
-        run: npx wrangler deploy
+        run: pnpm exec wrangler deploy
 
       # 可选: 配置了 CF_ANALYTICS_TOKEN (只读 Account Analytics) 时启用 CF 额度页
       - name: 同步 CF 额度查询凭据
@@ -122,8 +123,8 @@ jobs:
             echo "未配置 CF_ANALYTICS_TOKEN secret, 跳过, CF 额度页显示未配置"
             exit 0
           fi
-          printf '%s' "$AIOA_CF_TOKEN" | npx wrangler secret put CF_API_TOKEN
-          printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx wrangler secret put CF_ACCOUNT_ID
+          printf '%s' "$AIOA_CF_TOKEN" | pnpm exec wrangler secret put CF_API_TOKEN
+          printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | pnpm exec wrangler secret put CF_ACCOUNT_ID
 
       # 可选: 配置了 CFD_TOKEN (HX-CF-Drive 受限令牌, 根目录 /aioa) 时同步, 大文件才能走 TG; 不配时存储设置里选不了 cfd
       - name: 同步 HX-CF-Drive 令牌
@@ -134,7 +135,7 @@ jobs:
             echo "未配置 CFD_TOKEN secret, 跳过, 文件只走 R2"
             exit 0
           fi
-          printf '%s' "$AIOA_CFD_TOKEN" | npx wrangler secret put CFD_TOKEN
+          printf '%s' "$AIOA_CFD_TOKEN" | pnpm exec wrangler secret put CFD_TOKEN
 
       # 可选: 配置了 CFD_DRIVE_TOKEN (Drive 整盘令牌, 根目录 /) 时同步, 网盘 (#154) 才能看整个盘; 不配时网盘只看 /aioa
       - name: 同步网盘 Drive 令牌
@@ -145,7 +146,7 @@ jobs:
             echo "未配置 CFD_DRIVE_TOKEN secret, 跳过, 网盘退回 CFD_TOKEN 只看 /aioa"
             exit 0
           fi
-          printf '%s' "$AIOA_CFD_DRIVE_TOKEN" | npx wrangler secret put CFD_DRIVE_TOKEN
+          printf '%s' "$AIOA_CFD_DRIVE_TOKEN" | pnpm exec wrangler secret put CFD_DRIVE_TOKEN
 
       # 可选: 仅当配置了 AUTH_TOKEN secret 时, 才同步 Worker 运行时密钥 (if 中不能引用 secrets, 改在脚本里判断)
       - name: 同步运行时密钥
@@ -156,7 +157,7 @@ jobs:
             echo "未配置 AUTH_TOKEN secret, 跳过运行时密钥同步"
             exit 0
           fi
-          printf '%s' "$AIOA_AUTH_TOKEN" | npx wrangler secret put AUTH_TOKEN
+          printf '%s' "$AIOA_AUTH_TOKEN" | pnpm exec wrangler secret put AUTH_TOKEN
 
       # 可选: 配置了 TOKEN_SECRET secret 时同步到 Worker, webhook 签名密钥由它派生
       - name: 同步 webhook 签名根密钥
@@ -167,7 +168,7 @@ jobs:
             echo "未配置 TOKEN_SECRET secret, 跳过, GitHub webhook 验签不可用"
             exit 0
           fi
-          printf '%s' "$AIOA_TOKEN_SECRET" | npx wrangler secret put TOKEN_SECRET
+          printf '%s' "$AIOA_TOKEN_SECRET" | pnpm exec wrangler secret put TOKEN_SECRET
 
       # 可选: 配置了 AIOA_GITHUB_TOKEN secret 时同步为 Worker 的 GITHUB_TOKEN, 用于 GitHub 页面回填
       - name: 同步 GitHub 只读令牌
@@ -178,7 +179,7 @@ jobs:
             echo "未配置 AIOA_GITHUB_TOKEN secret, 跳过, GitHub 页面只靠 webhook 更新"
             exit 0
           fi
-          printf '%s' "$AIOA_GITHUB_TOKEN" | npx wrangler secret put GITHUB_TOKEN
+          printf '%s' "$AIOA_GITHUB_TOKEN" | pnpm exec wrangler secret put GITHUB_TOKEN
 
       # gh 插件设备码授权: 仓库变量 AIOA_GH_CLIENT_ID 和 secret AIOA_GH_CLIENT_SECRET 必须一起配 (令牌 8 小时过期, 没 secret 续不了), 见 docs/deploy/env.md
       - name: 同步 GitHub 设备码凭据
@@ -194,8 +195,8 @@ jobs:
             echo "::error::AIOA_GH_CLIENT_ID (variable) 和 AIOA_GH_CLIENT_SECRET (secret) 必须一起配, 只配一个授权 8 小时后就失效。见 docs/deploy/env.md"
             exit 1
           fi
-          printf '%s' "$AIOA_GH_CLIENT_ID" | npx wrangler secret put GH_CLIENT_ID
-          printf '%s' "$AIOA_GH_CLIENT_SECRET" | npx wrangler secret put GH_CLIENT_SECRET
+          printf '%s' "$AIOA_GH_CLIENT_ID" | pnpm exec wrangler secret put GH_CLIENT_ID
+          printf '%s' "$AIOA_GH_CLIENT_SECRET" | pnpm exec wrangler secret put GH_CLIENT_SECRET
 
       # 可选: 配置了 AZURE_TRANSLATOR_KEY secret 时同步微软翻译密钥 (区域资源另配 AZURE_TRANSLATOR_REGION)
       - name: 同步翻译密钥
@@ -207,8 +208,8 @@ jobs:
             echo "未配置 AZURE_TRANSLATOR_KEY secret, 跳过, 翻译接口返回 503"
             exit 0
           fi
-          printf '%s' "$AIOA_TR_KEY" | npx wrangler secret put AZURE_TRANSLATOR_KEY
-          if [ -n "$AIOA_TR_REGION" ]; then printf '%s' "$AIOA_TR_REGION" | npx wrangler secret put AZURE_TRANSLATOR_REGION; fi
+          printf '%s' "$AIOA_TR_KEY" | pnpm exec wrangler secret put AZURE_TRANSLATOR_KEY
+          if [ -n "$AIOA_TR_REGION" ]; then printf '%s' "$AIOA_TR_REGION" | pnpm exec wrangler secret put AZURE_TRANSLATOR_REGION; fi
 
       # 可选: Web Push 的 VAPID 三项 (变量 VAPID_PUBLIC_KEY / VAPID_SUBJECT, secret VAPID_PRIVATE_KEY) 一起配才同步, 见 docs/deploy/web/push.md
       - name: 同步 Web Push 密钥
@@ -225,9 +226,9 @@ jobs:
             echo "::error::VAPID_PUBLIC_KEY, VAPID_SUBJECT (variable) 和 VAPID_PRIVATE_KEY (secret) 必须一起配。见 docs/deploy/web/push.md"
             exit 1
           fi
-          printf %s "$AIOA_VAPID_PUBLIC" | npx wrangler secret put VAPID_PUBLIC_KEY
-          printf %s "$AIOA_VAPID_SUBJECT" | npx wrangler secret put VAPID_SUBJECT
-          printf %s "$AIOA_VAPID_PRIVATE" | npx wrangler secret put VAPID_PRIVATE_KEY
+          printf %s "$AIOA_VAPID_PUBLIC" | pnpm exec wrangler secret put VAPID_PUBLIC_KEY
+          printf %s "$AIOA_VAPID_SUBJECT" | pnpm exec wrangler secret put VAPID_SUBJECT
+          printf %s "$AIOA_VAPID_PRIVATE" | pnpm exec wrangler secret put VAPID_PRIVATE_KEY
 
       # 可选: 配置了 SETUP_CODE secret 时同步到 Worker, 首次 POST /api/v1/setup 建母号要用
       - name: 同步母号初始化口令
@@ -238,4 +239,4 @@ jobs:
             echo "未配置 SETUP_CODE secret, 跳过, 母号初始化不可用"
             exit 0
           fi
-          printf '%s' "$AIOA_SETUP_CODE" | npx wrangler secret put SETUP_CODE
+          printf '%s' "$AIOA_SETUP_CODE" | pnpm exec wrangler secret put SETUP_CODE

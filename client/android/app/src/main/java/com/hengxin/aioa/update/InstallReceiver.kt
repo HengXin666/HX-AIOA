@@ -1,6 +1,6 @@
 package com.hengxin.aioa.update
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.kitToast
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -42,7 +42,7 @@ class InstallReceiver : BroadcastReceiver() {
     }
 
     private fun toast(context: Context, text: String) {
-        if (AutoUpdate.foreground) Capsule.show(text, long = true)
+        if (AutoUpdate.foreground) kitToast(text, long = true)
     }
 
     private fun manual(context: Context): Intent? = Updater.pendingApk(context)?.let { Installer.viewIntent(context, it) }

@@ -1,6 +1,6 @@
 # 插件界面: 两端效果截图
 
-> 本文件由 `npm run gen:ui-docs` 生成, 图由 `npm run kit:shots` 截 (数据是 `gallery.json`, 即组件库插件的样例, 固定时刻), 不要手改。
+> 本文件由 `pnpm run gen:ui-docs` 生成, 图由 `pnpm run kit:shots` 截 (数据是 `gallery.json`, 即组件库插件的样例, 固定时刻), 不要手改。
 > 亮色主题, 手机宽度 400; 用法与写法见 [plugin-ui.md](../plugin-ui.md)。
 > 两端排版本来就不全一样 (如表单字段的排法), 以截图为准; 安卓截图在电脑上画, 不联网, `KitMedia` 那张只显示图片的占位与 alt。
 

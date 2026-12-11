@@ -40,7 +40,7 @@
 | 网盘 | `drive/DrivePage.kt` `DriveParts.kt` | Column + LC / LG | 私有面包屑栏 (12 / 4) | 12 / 6~10 | 6 / 10 / 14 / 16; M3 `OutlinedTextField` | 无 | L6 |
 | 网盘 回收站 / 分享 / 传输 | `drive/DriveSubPages.kt` `DriveTransferPage.kt` | LC 内边距 12 | 私有 | 12 / 2~8 | - | 无 | L2 |
 | 网盘 预览 | `drive/DrivePreview.kt` | LC / VS | 私有 | 12 / 16 / 24 混用 | - | 无 | L6 |
-| 消息列表 | `ChatGroupList.kt` `ChatListRows.kt` | LC (左右 14) + 下拉刷新 | 外壳 (旧外壳 M3 `Header`) | 14 / 行上下 11 | 9 / 10 / 11 / 12; 行约 74, 分隔 1 (50%) | 无 | L2 |
+| 消息列表 | `ChatGroupList.kt` `bus/BusRows.kt` | LC (左右 14) + 下拉刷新 | 外壳 (旧外壳 M3 `Header`) | 14 / 行上下 11 | 9 / 10 / 11 / 12; 行约 74, 分隔 1 (50%) | 无 | L2 |
 | 群会话 | `ChatScreen.kt` `ChatThread.kt` `ChatComposer.kt` `ChatRoomBar.kt` | Column `imePadding` + LC 反向 (内边距 8) | `SubBar` 56 + 公告条 | 12 (PAD) / 8 | 输入框 12, 键 10, 更多面板 14 / 52 | 输入栏: 1 线 + 输入行 + 工具行 + 面板 | L4 |
 | 邮件列表 (群展示方式) | `chat/MailView.kt` `MailList.kt` | LC | `SubBar` | 16 / 6 | 搜索条 12, 胶囊 50%, 4~14 | 无 | L2 |
 | 邮件详情 | `chat/MailDetail.kt` `MailBody.kt` | VS | 私有 | 4 / 8 / 12 / 18 | 6 / 10 / 12 | 动作条 | L3 |
@@ -55,14 +55,14 @@
 | 全局搜索 | `HomeSearch.kt` | FD `safeDrawingPadding` + VS | 私有 | 14 / 6 | 10 | 无 | L2 |
 | 事件 / 网页预览 | `EventSheet.kt` `feed/FeedHtmlSheet.kt` `chat/MailPeek.kt` | FD + VS | 私有 | 8 / 12 / 16 | - | 无 | L7 |
 | Agent (harness 任务) | `AgentPage.kt` | `PageColumn` VS (长列表非懒加载) | 外壳 | 16 / 12 | `TaskCard` | 无 | L2 |
-| 群 Agent 设置 / 运行 | `agents/AgentSettings.kt` `AgentRuns.kt` | `HomeSection` + `Panel` | 父页 | 16 / 4~14 | `Panel` 20 | 无 | L5 |
-| Agent 向导 / 接入 | `agents/AgentWizard.kt` `AgentAccessUi.kt` | `Dialog` + VS | - | 12~18 / 4~12 | 12 / 16 | 无 | L7 |
+| 定时巡群设置 / 运行 | `agents/AgentSettings.kt` `AgentRuns.kt` | `HomeSection` + `Panel` | 父页 | 16 / 4~14 | `Panel` 20 | 无 | L5 |
+| 接入 Agent | `agents/AgentAccessUi.kt` | `Dialog` + VS | - | 12~18 / 4~12 | 12 / 16 | 无 | L7 |
 | 云 Agent 会话 | `cloudagent/CloudAgentChat.kt` `CaChatParts.kt` | Column `imePadding` | 私有 `ChatHeader` (surface 底, 4) + `SessionBar` | 12 / 8 | 2 | 状态行 (sidebar 底) + `ComposerBar` | L4 |
 | 云 Agent 账号 / 会话 / hxoa | `CaAccountInfo.kt` `CaSessions.kt` `CaHxoa.kt` | MBS + VS / LC | - | 4~14 / 3~12 | 8 / 10 / 12 / 14 | 自加导航条 | L7 |
 | 资源 | `MetricsPage.kt` `HostPanel.kt` | `PageColumn` VS + `AdaptiveGrid` | 外壳 | 16 / 12 | `Card{SettingRow}` 双层内边距 | 无 | L1 |
 | Docker | `docker/DockerPage.kt` `DockerDetail.kt` `DockerLogs.kt` | `KitPage` | `KitPage` 页头 | 16 / 12 | 令牌 | 无 | L3 (列表段 L2) |
 | 终端 | `term/TerminalDialog.kt` `TermPane.kt` | FD `systemBarsPadding` `imePadding` | 私有标签行 (8 / 6) | 4~14 | 6; 写死色与 `fontSize` | 快捷键行 | L6 |
-| hxoa | `hxoa/HxoaHost.kt` `HxoaWorkspace.kt` `HxoaPicker.kt` | FD + LC (左右 12 上下 8) | 私有 | 12 / 8 | 手拼行卡 10 | 无 | L2 / L6 |
+| hxoa | `hxoa/HxoaHost.kt` `HxoaPicker.kt` | FD + LC (左右 12 上下 8) | 私有 | 12 / 8 | 手拼行卡 10 | 无 | L2 / L6 |
 | GitHub 列表 / 我的 / 仓库 | `GithubPage.kt` `GithubMinePage.kt` `GithubRepoPage.kt` | `SubPage` VS | 返回 Chip | 16 / 12, 卡内 2~16 | `Card` | 无 | L2 / L3 |
 | 周报 | `report/WeeklyReport.kt` | `SubPage` VS + `Panel` | 返回 Chip | 16 / 4~12 | 2 / 3 / 8 / 12 / 14 | 无 | L3 |
 | 我的 | `settings/MeRoot.kt` `MeHost.kt` | `SettingsPageFrame` | 52 居中 | 16 / 20 | 行 52 | 无 | L5 |
@@ -353,7 +353,7 @@
 ```
 
 - 抽屉: 统一用 kit `Sheet` (工作区里已有, 未提交), 再给它加标题 / 说明 / 动作行三个可选槽, `ActionSheet` 变成它的一个用法; 内容左右 `gutter` 16, 调用处不再写 `navigationBarsPadding`。`AioaShape.overlay` 24 与 `Sheet` 的 32 两个值并存, 收口时定名 (`sheet` 32 悬浮, `overlay` 24 菜单)。
-- 对话框: 只做确认与 1~2 项短输入 (`ConfirmDialog`), 圆角 20, 内边距 24, 按钮圆角 12。
+- 对话框: 只做确认 (`KitConfirm`) 与 1~2 项短输入, 圆角 20, 内边距 24, 按钮圆角 12。
 - 菜单: `DropMenu`, 圆角 16, 项 `menu` 14, 项高 44, 不透明 `popover` + 阴影。
 - 不允许: 抽屉叠抽屉; 对话框里放列表; 全屏 Dialog 当子页 (改为推入 L2 / L3)。横幅 `MessageBanner` 属浮层, 顶部距 `statusBars` + 8, 左右 `gutter`, 圆角 16。
 
@@ -399,13 +399,13 @@
 | GitHub 仓库, 周报 | L3 | `SubPage` → `DetailPage`; 周报 `Panel` → `Card`, 图表圆角 2 / 3 → 令牌 |
 | Docker | L3 | 已是 `KitPage`, 换 `DetailPage` 即可; 列表段用 `ListGroup` |
 | CF 用量 | L3 | `SettingsPageFrame + Card` → `DetailPage` + L1 单列瓷砖 |
-| 我的, 设置子页, 数据源, 群 Agent 设置, 插件列表 | L5 | `SettingsPageFrame` → `GroupedPage`; `SettingsKit` 行 → `HomeRow` 变体 (行 56); `ConnectionPages` 48 / `MiscPages` 52 → 56; `SubPage` (数据源) 换掉; `Panel` (Agent 设置) → `ListGroup`; 插件列表边距 12 → 16 |
+| 我的, 设置子页, 数据源, 定时巡群设置, 插件列表 | L5 | `SettingsPageFrame` → `GroupedPage`; `SettingsKit` 行 → `HomeRow` 变体 (行 56); `ConnectionPages` 48 / `MiscPages` 52 → 56; `SubPage` (数据源) 换掉; `Panel` (Agent 设置) → `ListGroup`; 插件列表边距 12 → 16 |
 | 网盘 | L6 | 面包屑栏 → `ToolPage` 工具栏; M3 搜索框 → `Field` 紧凑; 网格间距 10 → 8, 圆角 6 / 10 / 14 / 16 → 令牌 |
 | 网盘 预览 | L6 | 边距 12 / 16 / 24 → 内容满宽 + 信息区 `gutter` |
 | 终端 | L6 (保留 FD) | 色值与 `fontSize` → 令牌 `term*` 与 `Text`; 标签 / 键圆角 6 → 8; 工具行键高 36 |
 | 资料卡, 云 Agent 账号 / 会话 / hxoa 抽屉, 待办编辑, 邮件动作 / 偏好 / 翻译, 发件人, 分享, 笔记, 订阅预览, 空间管理 / 图标, 引导 | L7 | 完成 MBS → `Sheet` (工作区里进行中); 内容内边距 4~20 七种 → `gutter`; 删掉调用处残留的 `navigationBarsPadding`; 抽屉内分组 `surfaceAlt` 圆角 16, 不挂玻璃 |
 | 事件预览, 网页预览, 邮件速览 | L7 | FD → `Sheet` (可上拉全屏); 网页内容区满宽 |
-| Agent 向导 / 接入, 群名 / 加入, 群设置各对话框, 网盘与主机对话框 | L7 | 短输入留 `ConfirmDialog`; 多步向导 (Agent 向导) 改推入 L5 表单页 |
+| 接入 Agent, 群名 / 加入, 群设置各对话框, 网盘与主机对话框 | L7 | 短输入留 `ConfirmDialog`; 接入 Agent 是群成员 + 打开的大模态, 只能点关闭 (#534) |
 
 ### 4.3 顺序与验收
 

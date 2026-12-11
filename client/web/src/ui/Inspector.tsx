@@ -1,250 +1,153 @@
-import {
-  MEMBERS_DEFAULT_LIMIT,
-  PATH_CHAT_MEMBERS,
-  PATH_CHAT_PRESENCE,
-  QUERY_CURSOR,
-  QUERY_LIMIT,
-  isGroupId,
-  type ChatMeta,
-  type ChatPresence,
-  type RoomMember,
-  type RoomMembers,
-} from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
-import { Bot, MessageCircle, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { useChats, usePresence, useUser } from "../app/hooks";
-import { api, fill } from "../core/auth";
+import { ChevronRight, Ellipsis, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useChats } from "../app/hooks";
 import { chats, titleOf } from "../core/chats";
-import { TXT_LOAD_MORE, TXT_LOADING } from "../core/constants";
-import { AgentSettings } from "./chat/AgentSettings";
-import { AgentRow } from "./chat/AgentRow";
-import { openDm } from "./chat/SenderCard";
-import { GroupActions } from "./chat/GroupActions";
-import { shortTime } from "./ChatList";
-import { UserAvatar } from "./UserAvatar";
-import { AgentOnboard } from "./agent/AgentOnboard";
-import { TXT_AGENT_INTRO } from "./agent/onboard-text";
+import { AddMenu } from "./chat/connect/AddMenu";
+import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
+import { MemberList, useMembers } from "./chat/info/members";
+import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
+import { Hero } from "./chat/info/InfoPage";
+import { openInfo, useInfoWho } from "./chat/info/who";
+import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_FACE, KitOverlay } from "./kit";
 
-const STRIP = 10;
-const ROLE_TEXT = { owner: "群主", admin: "管理员", member: "" } as const;
+// 右栏 (#412, 对标企业微信): 只放成员用得到的群信息 (成员, 群公告, 群文件), 设置都在页头 "更多" 进的群信息页; 段落按 model.ts 的 railSlots 登记
+const railTitle = (who: InfoWho | null) => (who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE);
 
-// 宽屏右侧一栏
-export function InspectorPane({ channel, onClose }: { channel: string; onClose: () => void }) {
+function More({ channel }: { channel: string }) {
   return (
-    <aside className="flex w-[320px] shrink-0 flex-col border-l border-border">
-      <header className="flex items-center justify-between border-b border-border px-3 py-2">
-        <h2 className="text-base font-semibold text-foreground">群资料</h2>
-        <Button size="icon-sm" variant="ghost" aria-label="关闭" onClick={onClose}>
+    <Button size="sm" variant="ghost" onClick={() => openInfo(channel)} data-chat-more="">
+      <Ellipsis />
+      {MORE_LABEL}
+    </Button>
+  );
+}
+
+// 宽屏右侧一栏: 页头的资料键开关它
+export function InspectorPane({ channel, onClose }: { channel: string; onClose: () => void }) {
+  const who = useInfoWho(channel);
+  return (
+    <aside className="flex w-[320px] shrink-0 flex-col border-l border-border" data-chat-rail="">
+      <header className="flex min-h-12 items-center gap-1 border-b border-border py-2 pr-2 pl-4">
+        <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{railTitle(who)}</h2>
+        <More channel={channel} />
+        <Button size="icon-sm" variant="ghost" aria-label="关闭" title="关闭" onClick={onClose}>
           <X />
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Inspector channel={channel} />
+        <Rail channel={channel} />
       </div>
     </aside>
   );
 }
 
-// 中屏右抽屉 / 手机底部抽屉 (HX-UI sheet), Esc 与点遮罩关闭
-export function InspectorSheet({ channel, open, side, onClose }: { channel: string; open: boolean; side: "right" | "bottom"; onClose: () => void }) {
+// 中屏右抽屉 (KitOverlay drawer), X, Esc 与点遮罩关闭
+export function InspectorSheet({ channel, open, onClose }: { channel: string; open: boolean; onClose: () => void }) {
+  const who = useInfoWho(channel);
   return (
-    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side={side} className={side === "bottom" ? "max-h-[85vh]" : "w-[320px] sm:max-w-[320px]"}>
-        <SheetHeader>
-          <SheetTitle>群资料</SheetTitle>
-          <SheetDescription className="sr-only">群公告, 成员与 Agent</SheetDescription>
-        </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto">{open && <Inspector channel={channel} />}</div>
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-function Inspector({ channel }: { channel: string }) {
-  useChats();
-  const meta = chats.meta(channel);
-  const pres = usePresence(channel);
-  const me = useUser();
-  if (!meta) return <p className="p-4 text-sm text-muted-foreground">{TXT_LOADING}</p>;
-  const room = meta.members !== undefined || meta.kind === "dm";
-  const listening = new Set(pres.listening.map((l) => l.id));
-  const agents = meta.agents?.length ?? pres.listening.length;
-  const today = todayCount(channel);
-  return (
-    <div className="flex flex-col gap-5 p-4">
-      <div className="flex flex-col items-center gap-2 pt-2 text-center">
-        <UserAvatar id={meta.avatar} name={titleOf(meta)} size="lg" />
-        <div className="min-w-0 max-w-full">
-          <p className="truncate text-base font-semibold text-foreground">{titleOf(meta)}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {meta.kind === "dm" ? "单聊" : isGroupId(channel) ? `群号 ${channel}` : channel}
-            {meta.muted ? " · 免打扰" : ""}
-          </p>
-        </div>
-        {meta.kind !== "dm" && (
-          <div className="grid w-full grid-cols-3 divide-x divide-border rounded-xl bg-muted/50 py-2">
-            <Count n={meta.members ?? 1} label="成员" />
-            <Count n={agents} label="Agent" />
-            <Count n={today} label="今日消息" />
-          </div>
-        )}
+    <KitOverlay open={open} onClose={onClose} kind="drawer" size="sm" title={railTitle(who)} bodyClass="-mx-4">
+      <div className="flex justify-end px-2">
+        <More channel={channel} />
       </div>
-      {!(me?.role === "owner" || meta.role === "owner" || meta.role === "admin") && <Section title="群公告">
-        <p className="whitespace-pre-wrap break-words text-sm text-foreground">{meta.notice || <span className="text-muted-foreground">暂无公告</span>}</p>
-      </Section>}
-      {room && <Members key={channel} channel={channel} />}
-      {me?.role === "owner" && meta.kind !== "dm" && meta.view !== "mail" ? (
-        <AgentSettings meta={meta} listening={listening} />
-      ) : (
-        <Agents meta={meta} listening={listening} names={pres.listening.map((l) => l.name)} canAdd={false} />
-      )}
-      <GroupActions meta={meta} />
-    </div>
+      {open && <Rail channel={channel} />}
+    </KitOverlay>
   );
 }
 
-function Count({ n, label }: { n: number; label: string }) {
+function Section({ title, count, action, children }: { title: string; count?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-0.5">
-      <span className="text-base font-semibold tabular-nums text-foreground">{n}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </div>
-  );
-}
-
-// 今日消息: 本地已加载的会话里数今天的 (打开不请求)
-function todayCount(channel: string): number {
-  const start = new Date().setHours(0, 0, 0, 0);
-  return (chats.thread(channel)?.items ?? []).filter((m) => !m.deleted && m.ts >= start).length;
-}
-
-function Section({ title, children, extra }: { title: string; children: ReactNode; extra?: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h3 className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-        {title}
-        {extra}
-      </h3>
+    <section className="flex flex-col gap-2 px-4 py-4">
+      <header className="flex min-h-7 items-center justify-between gap-2">
+        <h3 className="flex min-w-0 items-center gap-1.5 truncate text-sm font-medium text-foreground">
+          {title}
+          {count !== undefined && <span className="text-xs font-normal text-muted-foreground tabular-nums">{count}</span>}
+        </h3>
+        {action}
+      </header>
       {children}
     </section>
   );
 }
 
-// 主人视图有完整的 Agent 资料; 子号只能从 presence 看到谁在听; 主人可以在这里接入 (#161)
-function Agents({ meta, listening, names, canAdd }: { meta: ChatMeta; listening: Set<string>; names: string[]; canAdd: boolean }) {
-  const [adding, setAdding] = useState(false);
-  const list = meta.agents ?? [];
-  if (!list.length && !names.length && !canAdd) return null;
-  const add = canAdd && (
-    <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
-      接入
+function SeeAll({ channel, page, label = "全部" }: { channel: string; page: InfoPage; label?: string }) {
+  return (
+    <Button size="xs" variant="ghost" className="-mr-2 text-muted-foreground" onClick={() => openInfo(channel, page)} data-rail-all={page}>
+      {label}
+      <ChevronRight />
     </Button>
   );
+}
+
+function Members({ channel, total, who }: { channel: string; total: number; who: InfoWho }) {
+  const ms = useMembers(channel, RAIL_MEMBERS);
+  const online = ms.online?.online.length;
   return (
-    <Section title={`群 Agent (${list.length || names.length})`} extra={add}>
-      {canAdd && <AgentOnboard channel={meta.channel} open={adding} onClose={() => setAdding(false)} />}
-      {!list.length && !names.length && <p className="text-sm text-muted-foreground">{TXT_AGENT_INTRO}</p>}
-      <ul className="flex flex-col">
-        {list.map((a, i) => (
-          <li key={a.keyId}>
-            <AgentRow a={a} index={i} listening={listening.has(a.keyId)} />
-          </li>
-        ))}
-        {!list.length &&
-          names.map((n) => (
-            <li key={n} className="flex items-center gap-2 text-sm">
-              <Bot className="size-4 shrink-0 text-muted-foreground" />
-              <span className="flex-1 truncate text-foreground">{n}</span>
-              <Badge variant="outline" dot="success">
-                在听
-              </Badge>
-            </li>
-          ))}
-      </ul>
+    <Section title="群成员" count={`${total} 人${online !== undefined ? ` · ${online} 在线` : ""}`} action={
+        <span className="flex items-center gap-1">
+          <AddMenu channel={channel} who={who} />
+          <SeeAll channel={channel} page="members" />
+        </span>
+      }
+    >
+      <MemberList ms={ms} />
     </Section>
   );
 }
 
-// 成员分页; 在线状态打开时请求一次, 不轮询
-function Members({ channel }: { channel: string }) {
-  const [items, setItems] = useState<RoomMember[]>([]);
-  const [next, setNext] = useState<string | undefined>();
-  const [busy, setBusy] = useState(true);
-  const [online, setOnline] = useState<ChatPresence | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
-  const myId = useUser()?.id;
-
-  const load = async (cursor?: string) => {
-    setBusy(true);
-    try {
-      const q = `${QUERY_LIMIT}=${MEMBERS_DEFAULT_LIMIT}${cursor ? `&${QUERY_CURSOR}=${encodeURIComponent(cursor)}` : ""}`;
-      const r = await api<RoomMembers>(`${fill(PATH_CHAT_MEMBERS, channel)}?${q}`);
-      setItems((old) => (cursor ? [...old, ...(r?.members ?? [])] : (r?.members ?? [])));
-      setNext(r?.next);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  useEffect(() => {
-    void load();
-    void api<ChatPresence>(fill(PATH_CHAT_PRESENCE, channel))
-      .then(setOnline)
-      .catch(() => undefined);
-    // 只在打开 (channel 变) 时取一次
-  }, [channel]);
-
-  const on = new Set(online?.online ?? []);
-  const toggle = (
-    <Button size="xs" variant="ghost" onClick={() => setAll(!all)}>
-      {all ? "收起" : "全部"}
-    </Button>
-  );
+function Notice({ channel, who }: { channel: string; who: InfoWho }) {
+  const text = chats.meta(channel)?.notice?.trim();
+  const open = () => openInfo(channel, "profile");
+  // 公告首行当名称, 其余进次行 (至多 3 行); 点一行看全文
+  const [head = "", ...rest] = text?.split("\n").filter((l) => l.trim()) ?? [];
   return (
-    <Section title={`成员${online ? ` · ${on.size} 在线` : ""}`} extra={items.length > 1 || next ? toggle : undefined}>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {!all && (
-        // 横排头像 (对照安卓 MemberStrip / QQ 群资料): 前 10 个, 名字在下
-        <div className="grid grid-cols-5 gap-y-2">
-          {items.slice(0, STRIP).map((m) => (
-            <button key={m.id} type="button" onClick={() => setAll(true)} className="flex min-w-0 flex-col items-center gap-1" title={m.display || m.name}>
-              <UserAvatar id={m.avatar} name={m.display || m.name} online={online ? on.has(m.id) : undefined} />
-              <span className="w-full truncate text-center text-[11px] text-muted-foreground">{m.display || m.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {all && <ul className="flex flex-col gap-1">
-        {items.map((m) => (
-          <li key={m.id} className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-muted/60">
-            <UserAvatar id={m.avatar} name={m.display || m.name} size="sm" online={online ? on.has(m.id) : undefined} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm text-foreground">{m.display || m.name}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {on.has(m.id) ? "在线" : online?.seen[m.id] ? `${shortTime(online.seen[m.id]!)} 在线过` : `@${m.name}`}
-              </p>
-            </div>
-            {ROLE_TEXT[m.role] && <Badge variant="secondary">{ROLE_TEXT[m.role]}</Badge>}
-            {m.id !== myId && (
-              <Button size="icon-xs" variant="ghost" aria-label={`和 ${m.display || m.name} 私聊`} title="私聊" className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => void openDm(m.id)}>
-                <MessageCircle />
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>}
-      {busy && <p className="text-xs text-muted-foreground">{TXT_LOADING}</p>}
-      {all && next && !busy && (
-        <Button size="sm" variant="ghost" onClick={() => void load(next)}>
-          {TXT_LOAD_MORE}
-        </Button>
+    <Section title="群公告" action={text ? <SeeAll channel={channel} page="profile" label="查看" /> : undefined}>
+      {text ? (
+        <KitRowGroup empty={false}>
+          <KitRow size="sm" title={head} sub={rest.length ? <span className="whitespace-pre-wrap">{rest.join("\n")}</span> : undefined} lines={3} onOpen={open} attrs={{ "data-rail-notice": "" }} />
+        </KitRowGroup>
+      ) : (
+        <p className="text-xs text-muted-foreground">{canEditProfile(who) ? "暂无公告, 在 \"更多\" → 群资料 里发布" : "暂无公告"}</p>
       )}
     </Section>
   );
+}
+
+function Files({ channel }: { channel: string }) {
+  const { files } = useGroupFiles(channel);
+  return (
+    <Section title="群文件" count={files.length || undefined} action={files.length ? <SeeAll channel={channel} page="files" /> : undefined}>
+      {files.length ? <FileList channel={channel} files={files.slice(0, RAIL_FILES)} compact /> : <p className="text-xs text-muted-foreground">{FILES_EMPTY}</p>}
+    </Section>
+  );
+}
+
+function Peer({ channel }: { channel: string }) {
+  const meta = chats.meta(channel);
+  if (!meta) return null;
+  return (
+    <div className="px-4 py-4">
+      <KitEntityHead avatar={<KitAvatar face={{ kind: "chat", channel: meta.channel, photo: meta.avatar }} name={titleOf(meta)} size={KIT_ENTITY_FACE.card} />} name={titleOf(meta)} sub="单聊" />
+    </div>
+  );
+}
+
+function Rail({ channel }: { channel: string }) {
+  useChats();
+  const who = useInfoWho(channel);
+  const meta = chats.meta(channel);
+  if (!meta || !who) return <KitLoading />;
+  const slot: Record<RailSlot, ReactNode> = {
+    peer: <Peer key="peer" channel={channel} />,
+    // 群头像与群名 (#567): 头像在哪就在哪换, 不用先进 "更多"
+    head: (
+      <div key="head" className="px-4 py-4">
+        <Hero meta={meta} who={who} size="card" />
+      </div>
+    ),
+    members: <Members key={`members-${channel}`} channel={channel} total={meta.members ?? 0} who={who} />,
+    notice: <Notice key="notice" channel={channel} who={who} />,
+    files: <Files key="files" channel={channel} />,
+  };
+  return <div className="flex flex-col divide-y divide-border">{railSlots(who).map((s) => slot[s])}</div>;
 }

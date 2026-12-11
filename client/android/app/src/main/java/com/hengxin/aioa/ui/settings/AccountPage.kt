@@ -1,27 +1,21 @@
 package com.hengxin.aioa.ui.settings
 
 import android.app.Application
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.net.ApiCache
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.ui.ErrorNote
 import com.hengxin.aioa.ui.chat.AvatarUploads
-import com.hengxin.aioa.ui.chat.UploadingAvatar
-import com.hengxin.aioa.ui.chat.rememberAvatarPicker
-import com.hengxin.aioa.ui.chat.ChatAvatar
+import com.hengxin.aioa.ui.chat.rememberSelfFace
+import com.hengxin.aioa.kit.KitAvatarEdit
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -75,22 +69,18 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
     var oldPw by remember { mutableStateOf("") }
     var newPw by remember { mutableStateOf("") }
     val c = Aioa.colors
-    // 账号头像与侧栏, 我的页账号卡同一来源 (#144): 账号上的 user.avatar, 没有用旧设置里的
-    val avatar by com.hengxin.aioa.data.Me.face.collectAsState()
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度与结果
     val job = AvatarUploads.jobs[AvatarUploads.ME]
-    val upload = { bytes: ByteArray ->
-        AvatarUploads.start(context, AvatarUploads.ME, bytes) { id ->
-            // 账号头像走 PATCH /me (#139): 成员列表, 资料卡读的是账号上的 avatar; settings 里那份留给旧版客户端
-            withContext(Dispatchers.IO) {
-                Api.call(app, PATCH, listOf(Constants.ME_PATH), JSONObject().put(SETTING_AVATAR, id)).error
-                    ?.also { return@withContext it }
-                Api.call(app, PATCH, listOf(Constants.SETTINGS_PATH), JSONObject().put(SETTING_AVATAR, id))
-                null
-            }
+    // 账号头像走 PATCH /me (#139): 成员列表, 资料卡读的是账号上的 avatar; settings 里那份留给旧版客户端
+    val saveMe: suspend (String) -> String? = { id ->
+        withContext(Dispatchers.IO) {
+            Api.call(app, PATCH, listOf(Constants.ME_PATH), JSONObject().put(SETTING_AVATAR, id)).error
+                ?.also { return@withContext it }
+            Api.call(app, PATCH, listOf(Constants.SETTINGS_PATH), JSONObject().put(SETTING_AVATAR, id))
+            null
         }
     }
-    val pickAvatar = rememberAvatarPicker({ message = it }) { upload(it) }
+    val upload = { bytes: ByteArray -> AvatarUploads.start(context, AvatarUploads.ME, bytes, saveMe) }
     LaunchedEffect(job?.done) {
         val id = job?.done ?: return@LaunchedEffect
         com.hengxin.aioa.data.Me.setAvatar(app, id)
@@ -107,13 +97,6 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
 
     LaunchedEffect(session?.session) {
         if (session == null) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            ApiCache.get(context, "settings", listOf(Constants.SETTINGS_PATH)) { body, _ ->
-                val s = body.optJSONObject("settings")
-                val id = s?.optString(SETTING_AVATAR)?.takeIf { !s.isNull(SETTING_AVATAR) && it.isNotEmpty() }
-                withContext(Dispatchers.Main) { com.hengxin.aioa.data.Me.setSettingsAvatar(app, id) }
-            }
-        }
         val r = withContext(Dispatchers.IO) { Api.call(context, GET, listOf(Constants.ME_PATH)) }
         r.body?.optJSONObject("user")?.let { u -> com.hengxin.aioa.data.Me.setAvatar(app, u.optString(SETTING_AVATAR).takeIf { !u.isNull(SETTING_AVATAR) && it.isNotEmpty() }) }
         val arr = r.body?.optJSONArray("devices")
@@ -158,10 +141,13 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
         } else {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    UploadingAvatar(job, ACCOUNT_AVATAR, Modifier.clickable(enabled = job?.running != true) { pickAvatar() }) {
-                        ChatAvatar(session.name, avatar, ACCOUNT_AVATAR)
-                    }
-                    Text("点头像更换", fontSize = 12.sp, color = c.textSecondary, modifier = Modifier.padding(top = 4.dp))
+                    // #535: 点开看大图, 长按更换, 必经 1:1 圆形裁剪 (KitAvatarEdit); 后台续传的进度回来也看得到
+                    KitAvatarEdit(
+                        rememberSelfFace(), ACCOUNT_AVATAR, "头像",
+                        onSave = { img -> AvatarUploads.await(context, AvatarUploads.ME, img.bytes, saveMe) },
+                        seed = com.hengxin.aioa.data.Me.label, progress = job?.takeIf { it.running }?.progress,
+                    )
+                    com.hengxin.aioa.kit.Text("点开看大图, 长按更换", c.textSecondary, 12, Modifier.padding(top = 4.dp))
                     job?.error?.let { e ->
                         ErrorNote("头像上传失败: $e", Modifier.padding(top = 6.dp), kind = job.kind ?: ErrKind.guess(e), onRetry = { upload(job.bytes) }, onDismiss = { AvatarUploads.clear(AvatarUploads.ME) })
                     }
@@ -177,7 +163,7 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
             if (devices.isNotEmpty()) {
                 SettingsGroup("已登录的设备", "吊销后该设备立即下线, 需要重新登录。") {
                     devices.forEachIndexed { i, d ->
-                        if (i > 0) RowDivider()
+                        if (i > 0) RowDivider(false)
                         val label = "${d.name} · ${d.platform}"
                         if (d.current) InfoRow(label, "本机", c.success)
                         else ActionRow(label, value = "吊销", danger = true) {
@@ -193,7 +179,7 @@ fun AccountPage(model: SettingsModel, onChanged: () -> Unit, onBack: (() -> Unit
                 InputRow("原密码", oldPw, "", secret = true) { oldPw = it }
                 RowDivider(false)
                 InputRow("新密码", newPw, "至少 8 位", secret = true) { newPw = it }
-                RowDivider()
+                RowDivider(false)
                 ActionRow(if (busy) "提交中..." else "修改密码", enabled = !busy && oldPw.isNotEmpty() && newPw.length >= PASSWORD_MIN) {
                     busy = true
                     scope.launch {

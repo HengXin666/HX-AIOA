@@ -1,7 +1,7 @@
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Kbd, KbdGroup } from "@hx/ui/ui/kbd";
 import { activeRules, COMMAND_LABEL, formatKey, keyFor, type Command } from "../../../agentgui/keybindings";
 import { useAgPrefs } from "../../../agentgui/prefs";
+import { KitOverlay } from "../../kit";
 import { guiLink, SETTINGS } from "./parts";
 
 // 一个快捷键的按键帽
@@ -29,18 +29,20 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const jump = keyFor("thread.jump.1");
   const seen = new Set<string>();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>快捷键</DialogTitle>
-          <DialogDescription>
-            在输入框里也生效; 输入法组字时不触发。可在{" "}
-            <a href={guiLink(SETTINGS, "keys")} className="underline" onClick={() => onOpenChange(false)}>
-              设置 · 键位
-            </a>{" "}
-            里改键。
-          </DialogDescription>
-        </DialogHeader>
+    <KitOverlay
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="快捷键"
+      description={
+        <>
+          在输入框里也生效; 输入法组字时不触发。可在{" "}
+          <a href={guiLink(SETTINGS, "keys")} className="underline" onClick={() => onOpenChange(false)}>
+            设置 · 键位
+          </a>{" "}
+          里改键。
+        </>
+      }
+    >
         <ul className="flex max-h-[60vh] flex-col overflow-y-auto">
           {rows.map((r) => {
             if (seen.has(r.command)) return null;
@@ -57,7 +59,6 @@ export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenC
             <Keys k={jump} />
           </li>
         </ul>
-      </DialogContent>
-    </Dialog>
+    </KitOverlay>
   );
 }

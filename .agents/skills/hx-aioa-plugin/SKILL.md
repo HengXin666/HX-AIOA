@@ -1,9 +1,9 @@
 ---
 name: hx-aioa-plugin
-description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
+description: "HX-AIOA 插件开发的接口总览与流程: 选层 (L0 声明, L1 客户端渲染的扩展点, L2a 服务端代码 defineServerPlugin, L3 群 Agent 加 pdata), 清单 plugin.json 字段与校验, 十一个扩展点的契约, 服务端插件 SDK (路由门控, cron, webhook, 服务, 事件, pipeline, 推送通道, 出网权限), 依赖与事件总线, 按资源共享 (清单 shares, ctx.access, 内核共享面板), 权限, 免费额度与性能约束, 按端兼容能力表, 本地验证, 市场 CI, 版本与 index.json, 官方源与私有源上架, 部署顺序, 审查清单。用于为 HX-AIOA 写新插件或改插件, 给插件加扩展点贡献 (命令, 组件, 设置, 集合, 主题, 聊天呈现, 推送路由, 消息改写, 推送通道), 写或迁移服务端插件, 把插件上架到官方源或私有源, 审查插件 PR, 有人问某个功能该做成内置还是插件, 该用哪一层, 或插件架构链路 (protocol 的清单与扩展点, server/src/plugins/sdk) 改了要同步本 skill 时。"
 metadata:
   author: HengXin666
-  version: "1.8"
+  version: "1.12"
 ---
 
 # hx-aioa-plugin
@@ -68,11 +68,12 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 ## 硬规则
 
 - 插件界面只有一条路 (#214): 服务端代码用 SDK 的 `ui` / `recipes` 拼组件树 (`contributes.views`), 要新位置或新页面就挂插槽 (`contributes.mounts`); 不写客户端代码, 不手搓控件, 不拿 text 或 note 拼字符串冒充提示, 字段, 导航。每个界面的单测调用 `expectView`, 告警当错误。
-- 服务端插件只经 `defineServerPlugin` 接入, 内核文件不点名具体插件; 新增一个只动自己的目录, `L2A_PLUGINS` 与 `server/src/plugins/registry.ts` 各一行。私有源的服务端插件不改这两处, 由 `npm run gen:private` 生成登记表, 契约见 `docs/design/private-plugins.md`。
+- 处处可切面 (#578, 设计 `docs/design/aop.md`): 插件要改核心或别的插件的行为, 走具名切点上的切面, 不要求主仓为某个插件加分支; 现有 11 个扩展点是切点的前身。切点运行时还没落地: P1 起官方与私有源的服务端插件才能在清单写 `aspects`, 第三方源的声明式切面与 `call` 在 P5; 落地前只能用现有扩展点, 并在功能阐述 `### 切点` 段登记要切的点, 缺的切点去主仓提 issue。审插件与审内核改动都查 "这个行为能不能被切"; 同一切点上多个插件各自有条件短路 (`around`: `是我的 ? 自己处理 : next()`) 可以叠, 只有无条件替换 (`replace`) 互斥, 认 "是不是我的" 用宿主给的 `jp.self.id` 与 Agent 的 `plugin` 归属, 不写插件 id 字面量; 改结果按清单 `writes` 追加或去掉自己的那几项 (`channels` 追加自己的通道), 不整组覆盖, 入参同时归属别的插件时不短路 (设计第 3.3, 3.4 节)。
+- 服务端插件只经 `defineServerPlugin` 接入, 内核文件不点名具体插件; 新增一个只动自己的目录, `L2A_PLUGINS` 与 `server/src/plugins/registry.ts` 各一行。私有源的服务端插件不改这两处, 由 `pnpm run gen:private` 生成登记表, 契约见 `docs/design/private-plugins.md`。
 - 清单在运行时强制: 代码里实现的服务, 事件, pipeline, 通道都必须在清单声明, 出网只放行 `net:` 声明的主机。
 - 启用缺依赖, 停用断依赖都返回 409 `plugin_needs_deps`, 不连带开关。
 - 热路径 (门控, pipeline, 事件分发) 不查库, 不新增 DO 跳转, 不在 Hub DO 上挂长连接; 细节见 `references/budget.md`。
-- 插件目录有任何改动就升 `version`, 与 `index.json` 一起改并跑 `npm run build:index`。
+- 插件目录有任何改动就升 `version`, 与 `index.json` 一起改并跑 `pnpm run build:index`。
 - 改界面相关能力要两端对齐, 能力表只登记已发布的构建号。
 - 共享只给真正按资源协作的场景 (几个人一起维护同一份清单, 看板, 分区); 个人数据, 设置, 令牌, 整个插件都不共享。插件不发邀请, 不发通知, 不自己授权, 不自建成员表; 内核共享面板是唯一入口, 细节见 `references/runtime.md` 的 "共享" 一节。
 
@@ -92,15 +93,15 @@ HX-AIOA 插件的对外接口总览。写, 改, 审插件都从这里进。一�
 
 ## 产物规范
 
-本 skill 自身与它产出的文本 (插件的 README, prompt.md, 文档, 本目录的文件) 受两组门禁约束, 规则正文在 hx-make-skill 里, 不在这里复制。
+本 skill 自身与它产出的文本 (插件的 README, prompt.md, 文档, 本目录的文件) 受两组门禁约束, 规则正文在 hx-make-skill 里, 不在这里复制。hx-make-skill 的唯一来源是 HX-Home 的 `.agents/skills/hx-make-skill` (见 HX-Home 的 `AGENTS.md`), 本仓库不带副本。
 
-- 文本门禁 (硬约定三): 用英文半角标点, 中文句号 `。` 例外; 标点后接内容补一个空格; 正文行末只允许 `?` 或 `。`; 不把一句话折成两行。判据见 hx-make-skill 的 `references/prose-rules.md`。
-- 代码质量 (硬约定四): 一个目录不超过 6 个文件, 单文件不超过 300 行, 源码只用 `.ts`, 一段注释不超过 10 行且只说做什么。判据见 hx-make-skill 的 `references/code-quality.md`。仓库代码另守 `AGENTS.md` 第 4 节 (文件不超过 500 行, 同一字面量 3 次以上提常量, 不写绝对路径)。
+- 文本门禁 (硬约定三): 用英文半角标点, 中文句号 `。` 例外; 标点后接内容补一个空格; 正文行末只允许 `?` 或 `。`; 不把一句话折成两行。判据见 `hx-make-skill/references/prose-rules.md`。
+- 代码质量 (硬约定四): 一个目录不超过 6 个文件, 单文件不超过 300 行, 源码只用 `.ts`, 一段注释不超过 10 行且只说做什么。判据见 `hx-make-skill/references/code-quality.md`。仓库代码另守 `AGENTS.md` 第 4 节 (文件不超过 500 行, 同一字面量 3 次以上提常量, 不写绝对路径)。
 
 改完本 skill 跑三道门禁, 全部退出码 0 才算过。
 
 ```bash
-cd <hx-make-skill 目录>
+cd <HX-Home>/.agents/skills/hx-make-skill
 uv run scripts/validate_skill.py <仓库>/.agents/skills/hx-aioa-plugin --strict
 uv run scripts/prose_rules.py --check <仓库>/.agents/skills/hx-aioa-plugin
 uv run scripts/check_layout.py <仓库>/.agents/skills/hx-aioa-plugin

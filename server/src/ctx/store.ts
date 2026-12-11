@@ -1,0 +1,143 @@
+import { CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
+import { mintSecret, randomId, sha256, type Minted } from "../auth";
+import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
+
+type BodyRow = { body: string };
+export type CtxCause = { seq: number; hop: number };
+export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
+const EXPIRES = "json_extract(body, '$.expires')";
+const KIND = "json_extract(body, '$.kind')";
+const PRODUCT = "json_extract(body, '$.product')";
+const ALL_PRODUCTS = [...new Set<string>([...CTX_PRODUCTS, ...CLOUD_PRODUCTS])];
+// #534 之前只有本机命令行颁发的令牌, 没种类也没产品的就是本地 Agent
+const LEGACY_KIND: TokenAgentKind = "local";
+
+// 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
+export class CtxStore {
+  constructor(private readonly sql: SqlStorage) {
+    sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
+    sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
+    this.fixKinds();
+    sql.exec("CREATE TABLE IF NOT EXISTS ctx_filter (uid TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, id))");
+    // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
+    sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
+  }
+
+  /** 记下送达的触发; 重连补发的旧触发不回写。 */
+  noteCause(gid: string, room: string, c: CtxCause): void {
+    this.sql.exec(
+      "INSERT INTO ctx_cause (gid, room, seq, hop) VALUES (?, ?, ?, ?) ON CONFLICT (gid, room) DO UPDATE SET seq = excluded.seq, hop = excluded.hop WHERE excluded.seq > ctx_cause.seq",
+      gid,
+      room,
+      c.seq,
+      c.hop,
+    );
+  }
+
+  /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行。 */
+  private fixKinds(): void {
+    const arms = TOKEN_AGENT_KINDS.map((k) => [JSON.stringify(ALL_PRODUCTS.filter((p) => tokenKindOf(undefined, p) === k)), k]);
+    const want = `CASE ${arms.map(() => `WHEN ${PRODUCT} IN (SELECT value FROM json_each(?)) THEN ?`).join(" ")} WHEN ${KIND} IN (SELECT value FROM json_each(?)) THEN ${KIND} ELSE ? END`;
+    const args = [...arms.flat(), JSON.stringify(TOKEN_AGENT_KINDS), LEGACY_KIND];
+    this.sql.exec(`UPDATE ctx_grant SET body = json_set(body, '$.kind', ${want}) WHERE ${KIND} IS NOT ${want}`, ...args, ...args);
+  }
+
+  causeOf(gid: string, room: string): CtxCause | null {
+    return this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
+  }
+
+  async issue(uid: string, req: GrantReq, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
+    return this.add(uid, req, await mintSecret(CTX_TOKEN_PREFIX), now);
+  }
+
+  add(uid: string, req: GrantReq, { secret: token, hash }: Minted, now = Date.now()): { grant: CtxGrant; token: string } {
+    const grant: CtxGrant = {
+      id: randomId(CTX_ID_PREFIX),
+      name: req.name,
+      uid,
+      kind: req.kind,
+      scope: req.scope,
+      perms: [...req.perms],
+      triggers: req.triggers?.length ? [...req.triggers] : ["mention"],
+      prefix: token.slice(0, CTX_PREFIX_SHOWN),
+      created: now,
+      expires: now + req.ttlMs,
+    };
+    if (req.product) grant.product = req.product;
+    if (req.filter) grant.filter = req.filter;
+    if (req.mention) grant.mention = req.mention;
+    this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
+    return { grant, token };
+  }
+
+  /** 明文令牌换成授权; 过期当不存在, 最近使用最多 10 分钟写一次。 */
+  async bySecret(token: string, client: string | null, now = Date.now()): Promise<CtxGrant | null> {
+    if (!token.startsWith(CTX_TOKEN_PREFIX)) return null;
+    const row = this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE hash = ?", await sha256(token)).toArray()[0];
+    if (!row) return null;
+    const g = JSON.parse(row.body) as CtxGrant;
+    if (g.expires <= now) return null;
+    if (!g.used || now - g.used > CTX_USED_GAP_MS) {
+      g.used = now;
+      if (client) g.client = client;
+      this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
+    }
+    return g;
+  }
+
+  grant(id: string): CtxGrant | null {
+    const row = this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE id = ?", id).toArray()[0];
+    return row ? (JSON.parse(row.body) as CtxGrant) : null;
+  }
+
+  grants(uid: string): CtxGrant[] {
+    return this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE uid = ? ORDER BY id", uid).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+  }
+
+  /** 没过期的; 过期的由每天的清理删掉。 */
+  live(now = Date.now()): CtxGrant[] {
+    return this.sql.exec<BodyRow>(`SELECT body FROM ctx_grant WHERE ${EXPIRES} > ? ORDER BY id`, now).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+  }
+
+  /** 每天的清理 cron: 删掉过期的令牌与已不在的令牌的触发记录, 返回删了几把令牌。 */
+  prune(now = Date.now()): number {
+    const n = this.sql.exec(`DELETE FROM ctx_grant WHERE ${EXPIRES} <= ?`, now).rowsWritten;
+    this.sql.exec("DELETE FROM ctx_cause WHERE gid NOT IN (SELECT id FROM ctx_grant)");
+    return n;
+  }
+
+  update(g: CtxGrant): void {
+    this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
+  }
+
+  /** 第一次用上: 记下时间, 只有第一次返回 true (重复调用不再写)。 */
+  join(g: CtxGrant, now = Date.now()): boolean {
+    if (g.joined) return false;
+    g.joined = now;
+    this.update(g);
+    return true;
+  }
+
+  revoke(uid: string, id: string): boolean {
+    const gone = this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
+    if (gone) this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id);
+    return gone;
+  }
+
+  filter(uid: string, id: string): CtxFilter | null {
+    const row = this.sql.exec<BodyRow>("SELECT body FROM ctx_filter WHERE uid = ? AND id = ?", uid, id).toArray()[0];
+    return row ? (JSON.parse(row.body) as CtxFilter) : null;
+  }
+
+  filters(uid: string): CtxFilter[] {
+    return this.sql.exec<BodyRow>("SELECT body FROM ctx_filter WHERE uid = ? ORDER BY id", uid).toArray().map((r) => JSON.parse(r.body) as CtxFilter);
+  }
+
+  saveFilter(uid: string, f: CtxFilter): void {
+    this.sql.exec("INSERT INTO ctx_filter (uid, id, body) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET body = excluded.body", uid, f.id, JSON.stringify(f));
+  }
+
+  deleteFilter(uid: string, id: string): boolean {
+    return this.sql.exec("DELETE FROM ctx_filter WHERE uid = ? AND id = ?", uid, id).rowsWritten > 0;
+  }
+}

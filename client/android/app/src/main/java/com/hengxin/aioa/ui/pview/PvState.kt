@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.pview
 
+import com.hengxin.aioa.ui.clipWrite
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -92,7 +93,7 @@ class PluginViews(private val context: Context, private val scope: CoroutineScop
             withContext(Dispatchers.Main) {
                 // 动作回了 copy (如连接提示): 放进剪贴板, 提示照常显示 (#216)
                 r.body?.optString("copy")?.ifEmpty { null }?.let { text ->
-                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)?.setPrimaryClip(android.content.ClipData.newPlainText("plugin", text))
+                    clipWrite(context, text)
                 }
                 val cur = slots[k] ?: PvSlot()
                 slots[k] = cur.copy(view = v ?: cur.view, note = r.error ?: r.body?.optString("toast")?.ifEmpty { null })

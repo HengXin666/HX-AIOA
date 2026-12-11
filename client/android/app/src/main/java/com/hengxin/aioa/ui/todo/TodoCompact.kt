@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.todo
 
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.Chip
+import androidx.compose.foundation.shape.CircleShape
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,14 +10,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.hengxin.aioa.kit.Aioa
@@ -49,7 +48,7 @@ private const val ALL = "全部"
 @Composable
 fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit) {
     val c = Aioa.colors
-    val rows = spaces.allTodos() ?: return KitText("加载中...", c.textSecondary, 13)
+    val rows = spaces.allTodos() ?: return KitLoading(rows = 2)
     var area by rememberSaveable { mutableStateOf(ALL) }
     var closed by rememberSaveable { mutableStateOf(setOf<String>()) }
     var board by rememberSaveable { mutableStateOf(false) }
@@ -63,7 +62,7 @@ fun TodoCompact(spaces: SpacesState, limit: Int, onJump: (String, Long) -> Unit)
             SmallChip("plus", "新建", false) { ui.create(area.takeIf { it != ALL && it != TodoRow.AREA_NONE }) }
             (listOf(ALL) + areas).forEach { a -> SmallChip(null, a, a == area) { area = a } }
         }
-        if (open.isEmpty()) KitText("没有待办, 点新建或去群里丢个想法", c.textSecondary, 13, Modifier.padding(vertical = 6.dp))
+        if (open.isEmpty()) com.hengxin.aioa.kit.KitQuiet("没有待办, 点新建或去群里丢个想法", icon = "list-checks")
         open.take(limit).forEach { NodeRows(it, 0, closed, toggle, ui.open, showRepo = true, showArea = area == ALL, tick = ui.tick) }
         if (open.size > limit) KitText("还有 ${open.size - limit} 条, 打开看板看全部", c.textSecondary, 12, Modifier.padding(start = 12.dp, top = 6.dp).clickable { board = true })
         if (!board) UndoBar(spaces, Modifier.padding(top = 8.dp))
@@ -96,10 +95,8 @@ fun TodoBoardScreen(spaces: SpacesState, close: () -> Unit, onJump: (String, Lon
     val c = Aioa.colors
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(c.page).statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = close).padding(8.dp)) { Icon("chevron-left", c.text, 22.dp) }
-                androidx.compose.material3.Text("全部待办", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            }
+            // 页头与其它子页同一套 (PageBar: 48 返回, 17 半粗标题左对齐)
+            com.hengxin.aioa.kit.PageBar("全部待办", close)
             TodoBoard(spaces, null, { ch, seq -> close(); onJump(ch, seq) }, Modifier.fillMaxSize())
         }
     }
@@ -147,10 +144,4 @@ private fun rememberTodoUi(spaces: SpacesState, rows: List<TodoRow>, onJump: (St
 }
 
 @Composable
-private fun SmallChip(icon: String?, label: String, on: Boolean, onClick: () -> Unit) {
-    val c = Aioa.colors
-    Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) c.accent.copy(alpha = CHIP_ALPHA) else c.surfaceAlt).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Icon(it, if (on) c.accent else c.textSecondary, 13.dp); Spacer(Modifier.width(4.dp)) }
-        androidx.compose.material3.Text(label, color = if (on) c.accent else c.text, fontSize = 12.sp)
-    }
-}
+private fun SmallChip(icon: String?, label: String, on: Boolean, onClick: () -> Unit) = Chip(label, on, icon, onClick = onClick)

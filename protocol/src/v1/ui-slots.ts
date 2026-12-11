@@ -58,7 +58,7 @@ export const SLOTS = {
   "overview.card": { title: "总览卡片", frame: "block", shown: false, limit: CARD_LIMIT, nodes: CARD_NODES, maxRows: CARD_ROWS, minPoll: OVERVIEW_MIN_POLL_S },
   // 插件详情页选项下方的状态段 (账号, 额度, 授权); 选项本身仍用 settings 扩展点
   "plugin.detail": { title: "插件详情状态段", frame: "fold", shown: true, limit: 1 },
-  // 主机详情里一段, ctx 给主机 id; 两端还没有主机详情页, 能力表不登记, 先只定契约
+  // 主机详情里一段, ctx 给主机 id; Web 已登记, 安卓还没登记
   "host.detail": { title: "主机详情", frame: "block", shown: true, limit: 1, nodes: CARD_NODES, maxRows: CARD_ROWS, ctx: [SLOT_CTX_HOST] },
 } as const satisfies Record<string, SlotDef>;
 export type SlotId = keyof typeof SLOTS;

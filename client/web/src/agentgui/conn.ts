@@ -1,4 +1,5 @@
 import { Emitter } from "../core/emitter";
+import type { WfRun } from "./workflow";
 import { CONN_LOST_MS, DIRECT_RETRY_MAX_MS, HANDSHAKE_TIMEOUT_MS, HELLO_TIMEOUT_MS, HX_TIMEOUT_MS, LIVENESS_TIMEOUT_MS, RETRY_MAX_MS, RETRY_MIN_MS, ROUTE_FAIL_ROUNDS, SLOW_RETRY_MS, TXT_APPROVE_ONLY, TXT_AUTH_FAIL, TXT_HOST_CHANGED } from "./constants";
 import { authMethods, ConnLost, parse } from "./connparse";
 import { diag } from "./diag";
@@ -55,6 +56,8 @@ export class HostConn {
   readonly termFrames = new Emitter<TermFrame>();
   // 排队消息 (#193): 探针下发的整个队列, 按会话缓存; 发的是会话 id
   readonly queue = new Emitter<string>();
+  // 工作流运行有变化 (探针 onRun 推的整条运行), 工作流页按 runId 合并
+  readonly workflow = new Emitter<WfRun>();
   private queues = new Map<string, QueueItem[]>();
   private fails = 0;
   private sock: Sock | null = null;
@@ -309,6 +312,8 @@ export class HostConn {
         return this.term.emit({ tid: f.tid, exit: f.reason });
       case "term_frame":
         return this.termFrames.emit(f.f);
+      case "workflow":
+        return this.workflow.emit(f.run);
       case "hx_res": {
         const w = this.hxWait.get(f.id);
         if (!w) return;

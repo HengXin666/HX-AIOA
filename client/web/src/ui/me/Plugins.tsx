@@ -1,15 +1,15 @@
 import { Button } from "@hx/ui/ui/button";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Switch } from "@hx/ui/ui/switch";
 import { Globe } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import * as plugins from "../../core/plugins";
 import { Detail } from "./plugins/Detail";
 import { Sources } from "./plugins/Sources";
 import { MarketGrid } from "./plugins/Market";
 import { usePluginMenu } from "./plugins/PluginMenu";
 import { errText, Group } from "./parts";
+import { KitLoading } from "../kit";
 
 // 插件市场 (#167, #203, 对照安卓 settings/PluginsPage): 搜索 + 分类与分面筛选 + 卡片网格, 点开进详情
 export default function Plugins() {
@@ -42,19 +42,19 @@ export default function Plugins() {
   return (
     <>
       <p className="px-1 text-sm text-muted-foreground">
-        插件把一种玩法打包分发: 一个群, 一个群 Agent (提示词), 一个工作台面板, 数据归启用它的账号。不在浏览器里运行代码, 群 Agent 由你自己机器上的 agent harness 或云端来跑。
+        插件把一种玩法打包分发: 一个群, 一个 Agent (提示词), 一个工作台面板, 数据归启用它的账号。不在浏览器里运行代码, Agent 由你自己机器上的 agent harness 或云端来跑。
       </p>
       {error && <p className="px-1 text-sm text-destructive">{error}</p>}
-      {!market && !error && <Skeleton className="h-40 w-full rounded-xl" />}
+      {!market && !error && <KitLoading height={160} />}
       {market && !items.length && !error && <p className="px-1 text-sm text-muted-foreground">市场里还没有插件。</p>}
       {market && items.length > 0 && <MarketGrid items={items} admin={Boolean(market.admin)} owner={market.owner !== false} onOpen={setOpen} onMenu={menu.open} />}
       {menu.node}
       {market?.admin && (
-        <Group title="市场源">
-          <p className="text-xs text-muted-foreground">加别的 GitHub 仓库作为市场。第三方插件同样要逐个放行, 不能用官方命名空间, 不能带服务端代码。私有源可以整源信任。</p>
+        <Group title="市场源与导入">
+          <p className="text-xs text-muted-foreground">加别的 GitHub 仓库作为市场, 或导入单个插件 (链接或粘贴清单)。第三方与导入的插件同样要逐个放行, 不能用官方命名空间, 不能带服务端代码。私有源可以整源信任。</p>
           <Button size="sm" variant="outline" className="self-start" onClick={() => setSources(true)}>
             <Globe />
-            管理市场源
+            管理市场源与导入
           </Button>
         </Group>
       )}
@@ -70,7 +70,7 @@ export default function Plugins() {
               onCheckedChange={(on) =>
                 void plugins.setDevMode(on).then(
                   () => (setDev(on), bump()),
-                  (e) => toast.error(errText(e)),
+                  (e) => kitToast.error(errText(e)),
                 )
               }
             />

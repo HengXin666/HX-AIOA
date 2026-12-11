@@ -1,0 +1,67 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+// 列表行与设置项只有一种 (#535, docs/design/ui-spec/patterns/list-row.md): Web 一律 KitRow / KitRowGroup, 安卓一律 kit KitRow / KitRowGroup。
+// 守两件事: Web 页面不直接拼 HX-UI Item 行; 安卓 App 页面不另写 *Row 组合函数 (自己拼 Row + 点击 + 内边距)。
+// 存量 (#535) 已清空: 两份白名单不再收新条目。
+const WEB_SRC = "client/web/src/ui";
+const WEB_SKIP = [/\/ui\/kit\//, /\.harness\.tsx$/, /dev-harness/, /\/ui\/dev\//, /\.check\.tsx?$/];
+const ANDROID_APP = "client/android/app/src/main/java/com/hengxin/aioa/ui";
+const ITEM_IMPORT = /from "@hx\/ui\/ui\/item"/;
+// 不是列表行的同名函数: 按钮排, 工具条, 表单行, 时间轴, 数据转换
+const NOT_A_ROW = new Set(["AccessStepsRow", "KeyRow", "TrackRow", "PinnedRow", "InputRow", "NoteRow", "OptionRow"]);
+
+const WEB_ALLOW = new Set<string>([
+]);
+const ANDROID_ALLOW = new Set<string>([]);
+
+const read = (p: string) => readFileSync(p, "utf8");
+function walk(dir: string, ext: RegExp, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
+  for (const f of readdirSync(dir)) {
+    const p = join(dir, f);
+    if (statSync(p).isDirectory()) walk(p, ext, out);
+    else if (ext.test(f)) out.push(p);
+  }
+  return out;
+}
+
+/** 安卓: 文件里每个 @Composable fun XxxRow(...) 的函数体没用 KitRow 时记一条 "相对路径:函数名"。 */
+export function ownRows(rel: string, src: string): string[] {
+  const out: string[] = [];
+  const re = /@Composable\s*\n(?:\s*@[^\n]*\n)*\s*(?:private |internal )?fun ([A-Z]\w*Row)\(/g;
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    if (NOT_A_ROW.has(m[1]!)) continue;
+    const end = src.indexOf("\n}\n", m.index);
+    const body = src.slice(m.index, end < 0 ? undefined : end);
+    if (!/\bKitRow\(|\b(NavRow|ActionRow|SwitchRow|InfoRow|MenuRow|ConvRow|SourceLine)\(/.test(body)) out.push(`${rel}:${m[1]}`);
+  }
+  return out;
+}
+
+function selfTest() {
+  const bad = ownRows("x/A.kt", "@Composable\nprivate fun FooRow(a: Int) {\n    Row(Modifier.clickable {}) { Text(\"a\") }\n}\n");
+  const good = ownRows("x/B.kt", "@Composable\nfun BarRow(a: Int) {\n    KitRow(\"a\")\n}\n");
+  if (bad.length !== 1 || good.length !== 0) throw new Error(`列表行守卫自测失败: ${bad} / ${good}`);
+}
+
+selfTest();
+const errs: string[] = [];
+for (const f of walk(WEB_SRC, /\.tsx?$/)) {
+  if (WEB_SKIP.some((re) => re.test(f)) || !ITEM_IMPORT.test(read(f))) continue;
+  if (!WEB_ALLOW.has(f)) errs.push(`${f}: 直接用 HX-UI Item 拼列表行, 改用 KitRow / KitRowGroup (src/ui/kit)`);
+}
+const own = new Set<string>();
+for (const f of walk(ANDROID_APP, /\.kt$/)) {
+  for (const id of ownRows(f.slice(ANDROID_APP.length + 1), read(f))) own.add(id);
+  if (/\bHomeRow\(/.test(read(f))) errs.push(`${f}: HomeRow 已并进 KitRow, 改用 KitRow`);
+}
+for (const id of own) if (!ANDROID_ALLOW.has(id)) errs.push(`${ANDROID_APP}/${id}: 自己拼的列表行, 改用 kit KitRow`);
+for (const id of ANDROID_ALLOW) if (!own.has(id)) errs.push(`${id}: 已经迁到 KitRow (或删了), 从 tools/check-list-row.ts 的 ANDROID_ALLOW 删掉这一行`);
+const stale = [...WEB_ALLOW].filter((f) => existsSync(f) && !ITEM_IMPORT.test(read(f)));
+for (const f of stale) errs.push(`${f}: 已经不用 Item 了, 从 tools/check-list-row.ts 的 WEB_ALLOW 删掉这一行`);
+if (errs.length) {
+  console.error(`列表行核对失败 (${errs.length} 处, #535):\n- ${errs.join("\n- ")}`);
+  process.exit(1);
+}
+console.log(`列表行核对通过: 两端只有 KitRow 一种行; 迁移中 Web ${WEB_ALLOW.size} 个文件, 安卓 ${ANDROID_ALLOW.size} 个函数`);

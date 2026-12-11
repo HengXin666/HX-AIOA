@@ -27,7 +27,7 @@ client/web/              Web 端源码 (React + HX-UI), 构建产物 client/web/
 server/public/           现有静态资源 (install.sh, probe*.mjs, hxaioa.mjs)
 ```
 
-部署流程 (`deploy.yml`) 在 `wrangler deploy` 前多一步: `npm run build -w client/web`, 把 `dist/` 拷进 `server/public/` (与探针脚本同一目录, 文件名不冲突, CI 检查)。一次部署同时发服务端与页面, 版本天然一致。
+部署流程 (`deploy.yml`) 在 `wrangler deploy` 前多一步: `pnpm -C client/web build`, 把 `dist/` 拷进 `server/public/` (与探针脚本同一目录, 文件名不冲突, CI 检查)。一次部署同时发服务端与页面, 版本天然一致。
 
 路由用 hash (`/#/`, `/#/c/<群>`, `/#/settings`), 不用 SPA 回退 (W1 实现时定):
 
@@ -63,7 +63,7 @@ server/public/           现有静态资源 (install.sh, probe*.mjs, hxaioa.mjs)
 | --- | --- | --- |
 | 视图 | React 19 | HX-UI 2 是 React 组件库, 直接用; 不引 Next, 纯 SPA |
 | 组件 | `@hx/ui` 2.x, 锁版本 (与安卓共用 `design/hx-ui.lock.json`) | 只按路径引 (`@hx/ui/ui/button`), 不引根入口, 保证摇树 |
-| 样式 | Tailwind v4 + `@hx/ui/tailwind.css` | 皮肤用 `ink`; 不再用 `tools/gen-tokens.mjs` 生成的 Web CSS |
+| 样式 | Tailwind v4 + `@hx/ui/tailwind.css` | 皮肤用 `ink`; 皮肤覆盖与语义令牌 `--sem-*` 由 `design/theme.json` 生成 `src/theme.gen.css` (#230) |
 | 路由 | 自写约 100 行的 history 路由, 路由表由 `docs/design/ui-spec/pages.json` 生成 | 页面 id 与安卓深链 `hxaioa://<id>` 一一对应, 通知点开落到同一页 |
 | 状态 | 现有 `Store` 的思路 (按 topic 订阅) 改成 `useSyncExternalStore` | 不引 Redux / Zustand |
 | 协议 | `@hx-aioa/protocol` (已是 workspace 包) | 与服务端, 安卓同源 |
@@ -251,7 +251,7 @@ Recharts 适合静态报表; 实时指标每秒重渲染整张 SVG, 点多时主
 - `update`: 插件要求的构建号高于当前客户端, 显示 "需要更新到 xx", 灰掉该插件的界面贡献, 其余不受影响 (与握手三档同一思路)。
 - `unsupported`: 不在 `clients` 里, 列表里标 "仅安卓 / 仅 Web", 不提供启用到该端的界面入口。
 
-### 8.4 市场 CI (`npm run check:plugins` 加严)
+### 8.4 市场 CI (`pnpm run check:plugins` 加严)
 
 1. 新增或升版本的插件必须写 `clients` 与对应 `engines.<端>`, 否则失败 (存量插件不升版本不追究)。
 2. 能力表: `protocol/src/v1/client-caps.ts` 记录每个端从哪个构建号起支持哪些组件类型 (`todo` `list` `chart`...), 扩展点, 权限 (Web 的 `ui.webview` 是沙箱 iframe)。插件 `space` 里用到的组件类型, `contributes` 的扩展点, 必须在它声明的每个端的最低构建号上都支持, 否则失败并列出缺哪些。

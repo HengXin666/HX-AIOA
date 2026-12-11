@@ -1,6 +1,6 @@
 import { Switch } from "@hx/ui/ui/switch";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import * as plugins from "../../../core/plugins";
 import { errText, Group } from "../parts";
 
@@ -12,10 +12,10 @@ export function DefaultOn({ d, onChanged }: { d: plugins.Detail; onChanged: () =
     setBusy(true);
     try {
       const r = await plugins.setDefaultOn(d.manifest.id, next);
-      toast.success(r.defaultOn ? `已打开, 给 ${r.applied} 个成员启用了` : "已关闭, 已启用的保持不变");
+      kitToast.success(r.defaultOn ? `已打开, 给 ${r.applied} 个成员启用了` : "已关闭, 已启用的保持不变");
       onChanged();
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }

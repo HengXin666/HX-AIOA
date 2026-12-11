@@ -1,0 +1,64 @@
+// 群内 Agent 协作纯逻辑自测 (#351): node --import tsx client/web/src/ui/chat/collab.check.ts (不进应用包)
+import { MOCK_BOTS } from "../../core/projects-mock";
+import { readersLine, typingLine } from "./bot-presence";
+import { flatten, groupCandidates, OTHERS_LABEL, type Candidate } from "./mention-groups";
+import { quoteMention, sentMentions, swapQuoteTag } from "./quote-mention";
+
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+const ME = "u_hx";
+const agents = [{ keyId: "k1", sourceId: "agent:k1" }];
+const msg = (id: string, name: string, by?: string) => ({ source: { id, name }, ...(by ? { by } : {}) });
+
+// 引用即 @
+ok(quoteMention(msg("user:u_xm", "小明", "u_xm"), ME, agents)?.id === "u_xm", "引用人带他的账号 id");
+ok(quoteMention(msg("user:u_hx", "恒心", ME), ME, agents) === null, "引用自己不带");
+ok(quoteMention(msg("ctx:ctx_xm01", "小明的助手"), ME, agents)?.id === "ctx:ctx_xm01", "人引用外接机器人带 ctx:<id>");
+ok(quoteMention(msg("ctx:ctx_xm01", "小明的助手"), ME, agents)?.tag === "@小明的助手", "机器人名字用服务端给的来源名");
+ok(quoteMention(msg("agent:k1", "构建机器人"), ME, agents)?.id === "agent:k1", "定时巡群的云 Agent带 agent:<keyId>");
+ok(quoteMention(msg("probe:x", "主机探针"), ME, agents) === null, "插件与探针等来源不带");
+
+// 输入框里的 @: 可见, 可删, 换引用时换掉
+ok(swapQuoteTag("", null, "@小明的助手") === "@小明的助手 ", "引用时插到最前面");
+ok(swapQuoteTag("看下这个", null, "@小明") === "@小明 看下这个", "已有文字时放在前面");
+ok(swapQuoteTag("@小明 看下这个", "@小明", "@小红") === "@小红 看下这个", "换引用换掉自动带的那个");
+ok(swapQuoteTag("@小明 看下这个", "@小明", null) === "看下这个", "取消引用去掉自动带的那个");
+ok(swapQuoteTag("改过了 @小明", "@小明", null) === "改过了 @小明", "用户挪动过的不动");
+ok(swapQuoteTag("@小明 你好", null, "@小明") === "@小明 你好", "已经 @ 了不重复");
+ok(swapQuoteTag("@小明的助手 你好", null, "@小明") === "@小明 @小明的助手 你好", "名字前缀相同不算已有");
+
+const picked = new Map([["@小明的助手", "ctx:ctx_xm01"], ["@小明", "u_xm"]]);
+ok(sentMentions("@小明的助手 看下日志", picked).join() === "ctx:ctx_xm01", "只带留在文字里的; @小明 不被 @小明的助手 误中");
+ok(sentMentions("看下日志", picked).length === 0, "删掉 @ 后发出的 mentions 不含它");
+ok(sentMentions("@小明 @小明的助手", picked).length === 2, "两个都在就都带");
+
+// 处理中与在读
+ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, { id: "user:u_xh", name: "小红" }]) === "小明的助手 处理中 · 小红 正在输入", "机器人写处理中, 人写正在输入");
+ok(typingLine([]) === "", "没人时为空");
+ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读", "在读列全部本地 Agent, 带颁发者");
+ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不写");
+
+// @ 选择器分组
+const u = (id: string, name: string): Candidate => ({ id, name, kind: "user" });
+const users = [u("u_xm", "小明"), u("u_xh", "小红"), u("u_zy", "张宇")];
+const head: Candidate[] = [{ id: "all", name: "全体", kind: "all" }, { id: "agent:k1", name: "构建机器人", kind: "agent" }];
+const bots: Candidate[] = MOCK_BOTS.filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, kind: "bot" }));
+const workspaces = [
+  { id: "w:novice", name: "新手村", members: new Set(["u_xm", "u_xh"]) },
+  { id: "w:hxoa", name: "HX-OA", members: new Set(["u_xm"]) },
+];
+const g = groupCandidates({ head, bots, users, workspaces }, "");
+ok(g.map((x) => x.label).join() === `,云 Agent,本地 Agent,新手村,HX-OA,${OTHERS_LABEL}`, "组顺序: 全体, 云 Agent, 本地 Agent, 各工作区, 其他");
+ok(g[0]!.items.map((c) => c.id).join() === "all", "全体单独在最上面, 不和云 Agent 混");
+ok(g[2]!.items.length === 1 && g[2]!.items[0]!.name === "小明的助手", "本地 Agent 一组只有可 @ 的");
+ok(flatten(g).filter((x) => x.c.id === "u_xm").length === 2, "一人多工作区各出现一次");
+ok(new Set(flatten(g).map((x) => x.key)).size === flatten(g).length, "键唯一");
+ok(g.at(-1)!.items.map((c) => c.id).join() === "u_zy", "不在任何工作区的进其他成员");
+const q = groupCandidates({ head, bots, users, workspaces }, "小明");
+ok(q.map((x) => x.label).join() === "本地 Agent,新手村,HX-OA", "过滤后空组去掉");
+ok(groupCandidates({ head, bots, users, workspaces: null }, "").map((x) => x.label).join() === ",云 Agent,本地 Agent,成员", "工作区没读到时成员一组");
+
+console.log(`collab.check: ${n} 条通过`);

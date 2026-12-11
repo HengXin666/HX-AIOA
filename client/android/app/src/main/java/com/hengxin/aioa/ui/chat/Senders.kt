@@ -1,22 +1,25 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.kit.KitEntityHead
+import com.hengxin.aioa.kit.KitEntitySize
+import com.hengxin.aioa.kit.KitInlineEdit
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import com.hengxin.aioa.kit.Text as KitText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -25,21 +28,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.AgentBrand
+import com.hengxin.aioa.kit.brandOf
+import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.data.AvatarIndex
+import com.hengxin.aioa.data.UserFaces
+import com.hengxin.aioa.data.Me
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.hengxin.aioa.proto.ServerFrame
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
  * 发送者头像 (#123): 主人给来源 (sid) 设的图片头像, 服务端存, chat_sync senders 时重拉;
- * 没设的系统来源 (system:*) 画内置图标, 其余字母头像。
+ * 没设时 Agent 认得出品牌画品牌头像, 其余 (系统来源, 认不出的 Agent, 没照片的人) 画中性人形 (#462)。
  */
-/** 一个登记过的系统发送者 (#128); agent 为现有群 Agent, gone 为已移出的 Agent (只为旧消息留头像, 设置页不列) (#139)。 */
+/** 一个登记过的系统发送者 (#128); agent 为现有云 Agent, gone 为已移出的 Agent (只为旧消息留头像, 设置页不列) (#139)。 */
 data class SenderInfo(
     val sid: String, val name: String, val alias: String?, val avatar: String?, val icon: String?, val last: Long,
     val agent: Boolean = false, val gone: Boolean = false,
@@ -52,17 +63,6 @@ object Senders {
     const val PATH = "api/v1/senders"
     const val CACHE = "senders"
     const val TOPIC = "senders"
-    private const val SYSTEM_PREFIX = "system:"
-    // 系统来源的内置图标, 前缀匹配 (system:todo:alarm 也算待办提醒)
-    private val ICONS = listOf(
-        "system:todo" to "alarm-clock",
-        "system:guide" to "refresh-cw",
-        "system:gh-auth" to "key-round",
-        "system:gh" to "github",
-        "system:cf" to "gauge",
-    )
-    private const val SYSTEM_ICON = "bell"
-    private const val TERMINAL = "终端"
 
     /** 最近出现的在前。 */
     fun list(): List<SenderInfo> = metas.values.sortedByDescending { it.last }
@@ -72,14 +72,6 @@ object Senders {
     fun aliasOf(sid: String?): String? = sid?.let { metas[it]?.alias }
 
     fun all(): Set<String> = metas.values.mapNotNull { it.avatar }.toSet()
-
-    fun iconOf(sid: String?): String? = when {
-        sid == null -> null
-        sid == TERMINAL -> "terminal"
-        sid == "system" -> "layers"
-        sid.startsWith(SYSTEM_PREFIX) -> ICONS.firstOrNull { sid.startsWith(it.first) }?.second ?: SYSTEM_ICON
-        else -> null
-    }
 
     fun apply(body: JSONObject?) {
         val arr = body?.optJSONArray("senders") ?: return
@@ -103,74 +95,103 @@ object Senders {
 /** 消息头像统一尺寸 (#127): 气泡, 收藏, 横幅都用它, 主人设的图片在这个尺寸下也看得清。 */
 val MESSAGE_AVATAR = 40.dp
 
-/** 消息里的发送者头像: 主人设的图片 > 系统来源图标 > 群 Agent 的圆角方块 > 字母头像。 */
+/** 消息里的发送者头像: 主人设的图片 > 账号头像 > Agent 品牌 > 中性人形。 */
 @Composable
 fun SenderAvatar(msg: ServerFrame.Msg, size: Dp, modifier: Modifier = Modifier, avatar: String? = null) =
     SenderFace(msg.sid, Names.of(msg), size, modifier, avatar)
 
 /**
- * 发送者头像。avatar 为成员资料里的头像 id (真人), 主人给发送者设的图片优先;
- * agent 为群 Agent: 有图片也用圆角方块, 没设头像时画机器人图标 (只有真人头像是圆的)。
+ * 画一个人的唯一入口 (#469): 只给 uid, 头像按账号取: 调用方手上的 (成员页) > 自己读 [Me.face], 别人读打开群时记下的 [AvatarIndex], 没记下的按批问服务端 [UserFaces] > 中性人形。
+ * 主人给这个发送者设过图时先用它 (同 #462); 红线: 不画首字, 不按哈希配吉祥物。
  */
 @Composable
-fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid)) {
+fun PersonFace(uid: String, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val id = Senders.avatarOf(sid) ?: avatar
-    val img by androidx.compose.runtime.produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
-    val icon = Senders.iconOf(sid)
-    val bmp = img
-    when {
-        bmp != null -> androidx.compose.foundation.Image(
-            bmp, name, modifier.size(size).clip(if (agent) RoundedCornerShape(size * AGENT_RATIO) else CircleShape),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-        )
-        icon != null -> Box(modifier.size(size).background(colorOf(sid ?: name), CircleShape), contentAlignment = Alignment.Center) { Icon(icon, Color.White, size * ICON_RATIO) }
-        agent -> AgentFace(colorOf(sid ?: name), size, modifier)
-        else -> LetterAvatar(name, size, modifier)
+    val self by Me.face.collectAsState()
+    val sid = MentionOps.USER_PREFIX + uid
+    val mine = uid == Me.uid
+    val known = Senders.avatarOf(sid) ?: avatar ?: self.takeIf { mine }
+    val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
+        val id = known ?: sid.takeIf { !mine }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) ?: UserFaces.of(context, it) } }
+        value = id?.let { Avatars.load(context, it) }
     }
+    KitAvatar(name, size, Face.Person(img), modifier)
+}
+
+/**
+ * 发送者头像 (#462, 两端同源): 真人 (user:<uid>) 交给 [PersonFace]; Agent 与系统来源是主人设的图 > 调用方给的 > Agent 品牌 > 中性人形。
+ * agent 为云 Agent: 有图片用圆角方块 (只有真人照片是圆的)。
+ */
+@Composable
+fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid), brand: AgentBrand? = brandOf(name, sid)) {
+    val uid = sid?.takeIf { !agent && it.startsWith(MentionOps.USER_PREFIX) }?.removePrefix(MentionOps.USER_PREFIX)
+    if (uid != null) PersonFace(uid, name, size, modifier, avatar)
+    else SourceFace(sid, name, size, modifier, avatar, agent, brand)
+}
+
+@Composable
+private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier, avatar: String?, agent: Boolean, brand: AgentBrand?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val known = Senders.avatarOf(sid) ?: avatar
+    val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
+        val id = known ?: sid?.takeIf { !agent }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) } }
+        value = id?.let { Avatars.load(context, it) }
+    }
+    val bmp = img
+    if (bmp != null && agent) androidx.compose.foundation.Image(bmp, name, modifier.size(size).clip(RoundedCornerShape(size * AGENT_RATIO)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+    else KitAvatar(sid ?: name, size, if (agent) Face.Agent(brand, bmp) else Face.Other(bmp), modifier)
 }
 
 private const val AGENT_RATIO = 0.3f
-private const val ICON_RATIO = 0.55f
 
 /** 改系统发送者与 Agent 的名字和头像 (消息里点头像, Agent 资料卡的 "名字与头像", 或系统发送者页点一行)。 */
 @Composable
 fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close: () -> Unit) {
     val info = Senders.list().find { it.sid == sid }
-    // 新接入的群 Agent 本机可能还没拉到登记 (#121), 打开时补拉一次
+    // 新接入的云 Agent 本机可能还没拉到登记 (#121), 打开时补拉一次
     androidx.compose.runtime.LaunchedEffect(sid) { if (info == null) dir.refreshSenders() }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    // 群 Agent 只有一个名字 (#139): 直接改名字; 系统发送者改的是别名, 留空用默认名
-    var name by remember { mutableStateOf(if (info?.agent == true) info.name else info?.alias ?: "") }
+    var editing by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val pick = rememberAvatarPicker({ error = it }) { bytes ->
-        busy = true
-        error = dir.setSenderAvatar(sid, bytes)
-        busy = false
+    // #535: 选图走 KitImagePicker (1:1 圆形裁剪, WebP 256)
+    val pickImage = com.hengxin.aioa.kit.rememberKitImagePicker()
+    val pick: () -> Unit = {
+        scope.launch {
+            val img = try {
+                pickImage(com.hengxin.aioa.kit.KitPickOptions(com.hengxin.aioa.kit.KitCrop.Avatar)).firstOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "读不了这张图片"
+                null
+            } ?: return@launch
+            busy = true
+            error = dir.setSenderAvatar(sid, img.bytes)
+            busy = false
+        }
     }
     Sheet(close) {
         Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SenderFace(sid, info?.display ?: fallbackName, 48.dp, Modifier.clickable { if (!busy) pick() })
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(info?.display ?: fallbackName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (info?.alias != null) "$sid · 默认名 ${info.name}" else sid, fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
-                }
+            // 资料头一律 KitEntityHead (#535 entity-card); 点头像换头像
+            KitEntityHead(info?.display ?: fallbackName, sub = if (info?.alias != null) "$sid · 默认名 ${info.name}" else sid) {
+                SenderFace(sid, info?.display ?: fallbackName, KitEntitySize.Card.face, Modifier.clickable { if (!busy) pick() })
             }
             if (info == null) {
-                Text("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", fontSize = 13.sp, color = MaterialTheme.colorScheme.outline)
+                KitText("这个发送者还没登记 (不是系统发送者或 Agent), 只能看。", MaterialTheme.colorScheme.outline, 13, maxLines = Int.MAX_VALUE)
             } else {
+                // 云 Agent 只有一个名字 (#139): 直接改名字; 系统发送者改的是别名, 清空用默认名; 名字就地改 (#535 inline-edit)
+                val name = if (info.agent) info.name else info.alias.orEmpty()
                 val label = if (info.agent) "名字 (和 Agent 设置里的名字是同一个)" else "名字 (留空用默认名 ${info.name})"
-                OutlinedTextField(name, { name = it.take(NAME_MAX) }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true)
-                SheetRow("保存名字") {
-                    scope.launch { error = dir.renameSender(sid, name.trim().ifEmpty { null }, info.agent); if (error == null) close() }
-                }
+                if (editing) KitInlineEdit(name, { v -> dir.renameSender(sid, v.ifEmpty { null }, info.agent)?.let { throw IllegalStateException(it) } }, Modifier.fillMaxWidth(),
+                    editing = true, onEditingChange = { editing = it }, label = label, allowEmpty = !info.agent,
+                    validate = { if (it.length > NAME_MAX) "最多 $NAME_MAX 个字" else null })
+                else KitRow("名字", status = name.ifEmpty { "默认 ${info.name}" }, end = { MetaChevron() }, onClick = { editing = true })
                 SheetRow(if (busy) "正在上传..." else "换头像") { if (!busy) pick() }
                 if (info.avatar != null) SheetRow("头像恢复默认") { dir.clearSenderAvatar(sid) }
-                Text("所有群里这个发送者都会换掉, 其它设备同步; 改名后新消息按新名字发。", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                KitText("所有群里这个发送者都会换掉, 其它设备同步; 改名后新消息按新名字发。", MaterialTheme.colorScheme.outline, 12, maxLines = Int.MAX_VALUE)
             }
-            error?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error) }
+            error?.let { KitText(it, MaterialTheme.colorScheme.error, 13, maxLines = Int.MAX_VALUE) }
         }
     }
 }
@@ -179,5 +200,5 @@ private const val NAME_MAX = 32
 
 @Composable
 private fun SheetRow(label: String, onClick: () -> Unit) {
-    Text(label, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+    KitRow(label, titleColor = MaterialTheme.colorScheme.primary, onClick = onClick)
 }

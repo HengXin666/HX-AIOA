@@ -1,5 +1,5 @@
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@hx/ui/ui/command";
-import { Activity, Archive, BookOpen, Check, CircleDot, Copy, FileDiff, FolderTree, Globe, Inbox, Keyboard, LayoutDashboard, MessageSquare, Monitor, Moon, PanelLeft, PanelRight, Pin, Plus, Server, Settings, Sun } from "lucide-react";
+import { Activity, Archive, BookOpen, Check, CircleDot, Copy, FileDiff, FolderTree, Globe, Inbox, Keyboard, LayoutDashboard, MessageSquare, Monitor, Moon, PanelLeft, PanelRight, Pin, Plus, Server, Settings, Sun, Workflow } from "lucide-react";
 import { useTheme, type ThemeMode } from "@hx/ui/theme";
 import { go, type Route } from "../../../app/router";
 import type { ReactNode } from "react";
@@ -9,7 +9,7 @@ import { formatKey, keyFor, type Command } from "../../../agentgui/keybindings";
 import { allPairs } from "../../../agentgui/pairs";
 import { agPrefs, key, useAgPrefs } from "../../../agentgui/prefs";
 import { ClientIcon } from "./ClientIcon";
-import { ago, basename, DIAG, ISSUES, GUIDE, guiLink, INBOX, SETTINGS, sessionLink, StateDot } from "./parts";
+import { ago, basename, DIAG, ISSUES, GUIDE, guiLink, INBOX, SETTINGS, sessionLink, StateDot, WORKFLOWS } from "./parts";
 
 type Action = { cmd?: Command; label: string; icon: ReactNode; run: () => void; session?: boolean };
 // 外壳顶栏的搜索在 Agent 栏也打开这个面板 (只有一个入口), 所以带上跳页面
@@ -63,6 +63,7 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
     { label: "本地诊断", icon: <Activity />, run: () => (location.hash = guiLink(SETTINGS, DIAG)) },
     { label: "使用指引", icon: <BookOpen />, run: () => (location.hash = guiLink(GUIDE)) },
     { label: "Issue (项目仓库)", icon: <CircleDot />, run: () => (location.hash = guiLink(ISSUES)) },
+    { label: "工作流 (项目定义)", icon: <Workflow />, run: () => (location.hash = guiLink(WORKFLOWS)) },
     { cmd: "shortcuts.open", label: "快捷键一览", icon: <Keyboard />, run: () => run("shortcuts.open") },
   ];
 

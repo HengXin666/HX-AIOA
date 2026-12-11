@@ -8,7 +8,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 
 | 层 | 内容 | 现状 |
 | --- | --- | --- |
-| L0 令牌 | HX-UI 导出的 `tokens.json` / `components.json` 经 `tools/hx-ui-gen.mjs` 生成 `HxUiTokens.kt` (HxPalette, 圆角, 动效) 与 `HxVariants.kt` (每个组件的变体枚举) | 已落地, CI `--check` 防漂移 (`hx-ui-sync.md`) |
+| L0 令牌 | HX-UI 导出的 `tokens.json` / `components.json` 经 `tools/gen-theme.mjs` 生成 `HxUiTokens.kt` (HxPalette, 圆角, 动效) 与 `HxVariants.kt` (每个组件的变体枚举) | 已落地, CI `--check` 防漂移 (`hx-ui-sync.md`) |
 | L1 苹果层 | `Squircle.kt` (连续曲率圆角 `SquircleShape` / `concentric`), `Type.kt` (`AppleType` 字号表 + 动态字距, `Label` 用透明度分层级), `Glass.kt` (Haze 2.x 液态玻璃 `Modifier.glass` / `glassBackdrop`, `GlassWeight`), `Wallpaper.kt` (`WallpaperHost` / `WallpaperFill` / `DialogBackdrop`, 玻璃取样源, 根上挂 `CapsuleHost`), `WindowGlass.kt` (弹层窗口内重画壁纸作玻璃源), `Spec.kt` (`AioaShape` / `AioaSize` / `AioaMotion`), `Springs.kt` (六档弹簧 token, 见 `motion.md`) | 已在 kit, 是 HX-KTUI 的地基, 不再重复造 |
 | L2 HX-KTUI 基础件 | 与 HX-UI `components/ui` 同名同变体: `HxButton` 已是样板 (`when` 穷尽 `HxButtonVariant`, HX-UI 加变体即编译失败) | 只有 Button 按 `components.json` 实现; 弹层三件 `AlertDialog` / `Sheet` / `Capsule` 与 ghost 按钮 `TextButton` 已进 kit 并替换了 App 里的 M3 件; 其余是 kit 里的近似件 (名字不同) 或 App 私有件 |
 | L3 领域件 | `data` (图表, 表格), `agent` (Markdown, 代码, 工具调用, 计划, 轨迹), `blueprint`, 终端 | 图表有 10 余个 Canvas 件; agent / blueprint / 终端基本缺 |
@@ -46,8 +46,8 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | ChipGroup | components | `Chip` (Controls.kt) | 部分 | P1 | 单个可选片有; 没有组件级单选 / 多选模型 (`chip-group-model`) |
 | Collapsible | components | `KitFold` | 有 | - | |
 | Command | components | `app:HomeSearch.kt` `HomeSearchPage` | 部分 | P1 | 搜索面板在 App 私有; 提升为 `HxCommand` (输入 + 分组结果 + 空态)。Web 8 |
-| ConfirmDialog | components | `ConfirmDialog` + `ConfirmTone` (ConfirmDialog.kt) | 有 | - | Web 31 |
-| ContextMenu | components | `app:LongMenu.kt` `LongMenuBox` | 部分 | P1 | 长按菜单在 App 私有, 移动端的 ContextMenu 就是长按; 与 DropdownMenu 共用 `HxMenu` |
+| ContextMenu | components | `KitMenu` / `KitMenuBox` (KitMenu.kt) | 部分 | P1 | 长按与行尾 ⋯ 同一个件, 菜单项是数据 (#535, patterns/context-menu.md); 底层仍是 `GlassMenu` |
+| ConfirmDialog | components | `KitConfirm` (KitConfirm.kt, #535) | 有 | - | Web 31 |
 | CopyField | components | `app:chat/CopyText.kt` `copyText` (只是函数) | 部分 | P1 | 缺 "只读值 + 复制键 + 已复制反馈" 的件。Web 7 |
 | DatePicker | components | 无 (M3 `DatePicker` / `TimePicker`) | 缺 | P1 | 见 3.7 |
 | Dialog | components | `AlertDialog` (Alert.kt), `ConfirmDialog`, `DialogBackdrop` (Wallpaper.kt) | 有 | - | 玻璃居中卡, 槽位 icon / title / text / confirm / dismiss 与 M3 同名; App 29 个文件已从 M3 换成它 (M3 `AlertDialog` 存量 0)。Web 23 |
@@ -57,7 +57,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | Empty | components | `StateBody` (States.kt), `KitQuiet` | 有 | - | `StateBody` 已含空 / 错 / 加载 / 过期 |
 | Field | components | `Field` (Field.kt), `KitForm` | 有 | - | 标签在上 + 错误在下, 与 HX-UI Field 同义 |
 | HoverCard | components | 无 | 不适用 | - | 无 hover; 需要时用 Popover |
-| ImageCropper | components | `app:chat/AvatarCropper.kt` (private) | 部分 | P1 | 只裁头像且私有; 见 3.6 |
+| ImageCropper | components | `kit:KitImageCrop.kt` (`KitImagePicker` 的裁剪页, #535) | 有 | - | 头像 1:1 圆 / 壁纸按屏幕 / 消息图换比例, 旋转, 双击复位 |
 | Input | components | `Field` (单行) | 部分 | P0 | `HxInputSize` (sm/default/lg) 未实现, `Field` 固定 48 高; App 19 个文件 33 处 `OutlinedTextField` 待迁 (#230)。Web 43 |
 | Item | components | `HomeRow` + `ListGroup` (HomeBlocks.kt), `KitRow` / `KitRowGroup` | 有 | - | 名字不同; 加 `HxItem` 别名即可 |
 | Kbd | components | 无 (终端快捷键行是 App 私有 `app:ChatComposer.kt` `Key` 一类) | 不适用 | P3 | 手机无键盘提示; 终端快捷键行另算 |
@@ -75,7 +75,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 | Sidebar | components | `HomeSidebar`, `HomeShell`, `SpaceSwitcher` (HomeSidebar.kt) | 有 | - | `HxSidebarMenuButtonVariant` 未接, 侧栏行按变体对一下即可 |
 | Skeleton | components | `Skeleton` (Card.kt) | 有 | - | |
 | Slider | components | 无 | 缺 | P1 | `HxTrackSize` 已生成; 音量 / 阈值 / 模型 effort 要用 |
-| Sonner (Toaster) | components | `Capsule.show` + `CapsuleHost` (Capsule.kt) | 部分 | P2 | 顶部玻璃胶囊, 新的顶替旧的 (与 `motion.md` 第 2 节一致, 不排队); App 32 个文件已换用, 只剩 `app:SpaceManage.kt` 1 处系统 Toast。缺: 动作键 (撤销), 语义色。Web 7 |
+| Sonner (Toaster) | components | `kitToast` + `KitToastHost` (KitFeedback.kt, #549) | 已有 | - | 底部琉璃胶囊, 新的顶替旧的 (不排队); 成功 / 失败语义色, 动作键 "重试" / "撤销"; 规则 `patterns/feedback.md`。Web 7 |
 | Spin | components | `Spinner`, `DelayedSpinner` (Spinner.kt) | 有 | - | |
 | Switch | components | `FlatSwitch` (HomeBlocks.kt) | 有 | - | |
 | Table | components | `KitTable` (AioaKitMore.kt) | 部分 | P2 | 只读小表; 排序 / 横滑固定首列见 DataTable |
@@ -281,7 +281,7 @@ HX-KTUI 是 HX-UI 的 Compose 对应物: 名字, 变体, 尺寸, 语义与 HX-UI
 ### 3.12 其它
 
 - 虚拟列表: 平台已有, 只补 `rememberStickToBottom` (P2, S): 用户在底部时新内容到达自动跟随, 上滑后停止并出 "回到底部" 键。
-- 通知条: 已有 `Capsule` (宿主 `CapsuleHost` 挂在 `WallpaperHost` 里, 弹层窗口里的玻璃源由 `WindowGlass` 处理); 剩下给 `Capsule.show` 加可选动作键 (P2, S)。
+- 通知条: `kitToast` (宿主 `KitToastHost` 挂在 `WallpaperHost` 里, 弹层窗口里的玻璃源由 `WindowGlass` 处理), 带 "重试" / "撤销" 动作键 (#549)。
 - 菜单 / 浮层 `HxMenu` `HxPopover` (P0, M): 基于 `Popup` + 锚点测量, 玻璃底 (弹层窗口同样用 `WindowGlass`), 从触发点长出 (`motion.md`); 长按触发即 ContextMenu。替代 M3 `DropdownMenu`。
 
 ## 4. 包结构与路线图
@@ -310,7 +310,7 @@ client/android/
   gallery/                    每个模块一个画廊页
 ```
 
-`HxVariants.kt` 继续由 `tools/hx-ui-gen.mjs` 生成在 `kit/`; 建议生成器再输出一份 `HxComponents.kt` (HX-UI 组件名清单), 测试里断言每个名字在本文对照表或 `ktui-map.json` 里有一行, HX-UI 新增组件而这里没登记时 CI 失败。
+`HxVariants.kt` 继续由 `tools/gen-theme.mjs` 生成在 `kit/`; 建议生成器再输出一份 `HxComponents.kt` (HX-UI 组件名清单), 测试里断言每个名字在本文对照表或 `ktui-map.json` 里有一行, HX-UI 新增组件而这里没登记时 CI 失败。
 
 ### 4.2 每个件的完成标准 (所有阶段通用)
 
@@ -318,15 +318,15 @@ client/android/
 2. 变体用生成的 `Hx*Variant`, `when` 穷尽。
 3. 画廊: `gallery/` 的 `Page` 枚举 (`Pages.kt`) 里有对应模块页 ("HX-KTUI 基础件" 等), 列出全部变体与状态 (默认 / 按下 / 禁用 / 加载 / 错误)。
 4. 截图测试: `ui/src/desktopTest` 下亮暗各一张 (Roborazzi, 手机宽度), 跑 `./gradlew :ui:desktopTest -PdesktopOnly=true` 通过; 纯函数 (diff, ansi, 布局算法, 日期) 有单测。
-5. 登记: `client/android/AGENTS.md` 白名单表加一行 (新旧名并列), 本文对照表状态改为 "有"; 若进插件目录, 先改 `protocol/src/v1/ui-kit.ts` 并跑 `npm run gen:ui-docs` 与 `npm run check:kit`。
+5. 登记: `client/android/AGENTS.md` 白名单表加一行 (新旧名并列), 本文对照表状态改为 "有"; 若进插件目录, 先改 `protocol/src/v1/ui-kit.ts` 并跑 `pnpm run gen:ui-docs` 与 `pnpm run check:kit`。
 6. 迁移: 该件替代的 M3 / 私有实现在 App 里的存量数下降, 并进阶段 0 建的 M3 件棘轮 (只减不增)。
 
 ### 4.3 路线图
 
 **阶段 0: 基建 (S 到 M)**
 
-- 内容: `HxComponents.kt` 生成 + 对照表校验测试; 画廊 "HX-KTUI" 分组与截图测试模板; M3 件棘轮: 现在 `npm run check:kit` 只数写死颜色 / 字号 / 圆角 (`design/ui-debt.json`), `LayoutLintTest` 只查行内半权重占位, 都不数 M3 件, 要在 `tools/check-kit.ts` 的安卓规则里加上 `material3` 的 `DropdownMenu` / `OutlinedTextField` / `DatePicker` / `TimePicker` 与 `android.widget.Toast`; 动效 token 按 `motion.md` 第 6.2 节收进同一处并接 `LocalHxReduceMotion`。
-- 验收: HX-UI 加一个组件时本仓库测试失败并指出缺哪一行; 画廊出现空的 HX-KTUI 分组页; 页面新增一处上述 M3 件时 `npm run check:kit` 失败; 减弱动效打开时 `Springs` 各档无回弹, `pressable` 与进场动画不再位移 (桌面单测断言取到的 spec)。
+- 内容: `HxComponents.kt` 生成 + 对照表校验测试; 画廊 "HX-KTUI" 分组与截图测试模板; M3 件棘轮: 现在 `pnpm run check:kit` 只数写死颜色 / 字号 / 圆角 (`design/ui-debt.json`), `LayoutLintTest` 只查行内半权重占位, 都不数 M3 件, 要在 `tools/check-kit.ts` 的安卓规则里加上 `material3` 的 `DropdownMenu` / `OutlinedTextField` / `DatePicker` / `TimePicker` 与 `android.widget.Toast`; 动效 token 按 `motion.md` 第 6.2 节收进同一处并接 `LocalHxReduceMotion`。
+- 验收: HX-UI 加一个组件时本仓库测试失败并指出缺哪一行; 画廊出现空的 HX-KTUI 分组页; 页面新增一处上述 M3 件时 `pnpm run check:kit` 失败; 减弱动效打开时 `Springs` 各档无回弹, `pressable` 与进场动画不再位移 (桌面单测断言取到的 spec)。
 
 **阶段 1: P0 基础件与浮层 (约 2 周)**
 
@@ -366,7 +366,7 @@ client/android/
 
 1. 命名: 已落地的 `AlertDialog` / `TextButton` 沿用 Material 名, `Sheet` / `Capsule` 不带前缀, 与约定 1 的 `Hx` 前缀不一致; 保持现状 (只换 import 的迁移最省), 还是之后统一改成 `HxDialog` / `HxSheet` / `HxToast`。
 2. 文件头写法: `// 对齐 HX-UI <名> (<模块>)` 与 `// HX-UI: <名>` 二选一, 统一后 `client/android/AGENTS.md` 跟着写明。
-3. `Capsule` 要不要加动作键 (撤销删除等): HX-UI Sonner 支持, `motion.md` 只规定了替换不排队。
+3. 提示胶囊的动作键: 已加 (#549, `kitToast` 的 "重试" / "撤销"), `Capsule` 已删。
 4. Markdown 走 `multiplatform-markdown-renderer` 核心模块还是自写渲染器 (第 3.4 节); 数学公式是否接受个人项目 `latex-renderer`。
 5. 原生终端是否列入计划: 现有 xterm WebView 能用, `termlib` 只在对比报告胜出时才换。
 

@@ -72,7 +72,7 @@ tasks.register<JavaExec>("materialShot") {
     maxHeapSize = "1g"
 }
 
-// 页面布局样张 (总览, 资源, 我的, 设置子页, GitHub, 三态, 插件页面; 亮暗): ./gradlew :gallery:pagesShot -PdesktopOnly=true, 输出在 gallery/build/pages
+// 页面布局样张 (总览, 资源, 我的, 设置子页, GitHub, 三态, 插件页面, 数据源添加, Docker, 网盘, 传输, Agent, 待办, 周报; 亮暗): ./gradlew :gallery:pagesShot -PdesktopOnly=true, 输出在 gallery/build/pages
 tasks.register<JavaExec>("pagesShot") {
     group = "verification"
     classpath = sourceSets["main"].runtimeClasspath

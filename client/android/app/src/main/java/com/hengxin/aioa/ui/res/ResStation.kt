@@ -1,0 +1,218 @@
+package com.hengxin.aioa.ui.res
+
+import com.hengxin.aioa.kit.KitChips
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Glyph
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.kit.PAGE_MAX
+import com.hengxin.aioa.kit.SECTION_FIRST
+import com.hengxin.aioa.kit.SECTION_TOP
+import com.hengxin.aioa.kit.PageBar
+import com.hengxin.aioa.kit.PageFrame
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.SectionTitle
+import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.enter
+import com.hengxin.aioa.proto.HostCard
+import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.GithubPage
+import com.hengxin.aioa.ui.GithubPickPage
+import com.hengxin.aioa.ui.GithubRepoPage
+import com.hengxin.aioa.ui.LocalShellBar
+import com.hengxin.aioa.kit.KitMenuItem
+import com.hengxin.aioa.ui.SpacesSection
+import com.hengxin.aioa.ui.drive.DriveGate
+import com.hengxin.aioa.ui.drive.DrivePage
+import com.hengxin.aioa.ui.BOARD_DAILY
+import com.hengxin.aioa.ui.BOARD_SERVERS
+import com.hengxin.aioa.ui.SpaceManageSheet
+import com.hengxin.aioa.ui.cloudagent.CloudAgentBoard
+import com.hengxin.aioa.ui.cloudagent.isCloudAgentSpace
+import com.hengxin.aioa.ui.isTodoSpace
+import com.hengxin.aioa.ui.pluginSpaces
+import com.hengxin.aioa.ui.settings.CfUsagePage
+import kotlinx.coroutines.launch
+
+/** 资源站要外面 (MetricsPage) 做的事: 终端票据, 对话框与 Docker 整页都还在那边。 */
+class ResActions(
+    val addHost: () -> Unit,
+    val openTerm: (String) -> Unit,
+    val openDocker: () -> Unit,
+    val hostMenu: (HostCard) -> List<KitMenuItem>,
+    val updateHost: (String) -> Unit,
+    val deleteHost: (String) -> Unit,
+    val setAuto: (String, Boolean) -> Unit,
+    val addSource: () -> Unit = {},
+    // 一键更新全部探针 (#488), 只给主账号
+    val probeUpdate: ProbeUpdateActions? = null,
+)
+
+/**
+ * 资源站推到外壳的入口 (手机总线外壳给, 平板有总览一级页, 不给就不显示): 云 Agent 整页, 总览看板 (日常 / 服务器), GitHub 里的加来源。
+ */
+class ResNav(val openCloud: (() -> Unit)? = null, val openBoard: ((String) -> Unit)? = null, val addSource: () -> Unit = {})
+
+private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), BOARDS("看板"), SPACES("空间") }
+
+/**
+ * 资源站 (S12, layouts-v2-screens-2.md): 钉住的工具, 主机砖, 存储 (网盘, CF 额度数据卡), 代码, 空间; 底部分区芯片点了滚到分区。
+ * 子页 (主机详情, CF 额度, 网盘, GitHub, 空间) 在这里切, 返回键逐级退回站根。
+ */
+@Composable
+fun ResourceStation(chat: ChatModel, act: ResActions, nav: ResNav = ResNav()) {
+    var route by rememberSaveable { mutableStateOf("") }
+    val back: () -> Unit = { route = parentOf(route) }
+    BackHandler(enabled = route.isNotEmpty(), onBack = back)
+    val pins = rememberPins(LocalContext.current)
+    when {
+        route.startsWith(R_HOST) -> {
+            val h = chat.metrics.hosts.firstOrNull { it.subject == route.removePrefix(R_HOST) }
+            if (h == null) LaunchedEffect(Unit) { route = "" } else ResHostPage(chat, h, act, pins, back)
+        }
+        route == R_CF -> CfUsagePage(back)
+        route == R_DRIVE -> Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
+            PageBar(TXT_DRIVE, back)
+            DrivePage(chat, Modifier.weight(1f))
+        }
+        route == R_GH_PICK -> GithubPickPage(chat.github, back)
+        route.startsWith(R_GH_REPO) -> GithubRepoPage(chat.github, route.removePrefix(R_GH_REPO), back)
+        route == R_GH -> GithubPage(chat.github, back, { route = R_GH_REPO + it }, { route = R_GH_PICK }) { route = ""; act.addSource() }
+        route.startsWith(R_SPACE) -> SpacePage(chat, route.removePrefix(R_SPACE), back)
+        else -> StationRoot(chat, act, pins, nav) { route = it }
+    }
+}
+
+/** 子页返回到哪: GitHub 仓库与选仓库回 GitHub 列表, 其余回站根。 */
+internal fun parentOf(route: String): String = when {
+    route.startsWith(R_GH_REPO) || route == R_GH_PICK -> R_GH
+    else -> ""
+}
+
+@Composable
+private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: ResNav, go: (String) -> Unit) {
+    val c = Aioa.colors
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val at = remember { mutableStateMapOf<Part, Int>() }
+    val hosts = chat.metrics.hosts
+    val tools = pinnedTools(pins, hosts)
+    val spaces = pluginSpaces(chat.spaces.spaces)
+    val gh = chat.github
+    var managing by rememberSaveable { mutableStateOf(false) }
+    if (managing) SpaceManageSheet(chat.spaces, 0) { managing = false }
+    fun mark(p: Part) = Modifier.onGloballyPositioned { at[p] = it.positionInParent().y.toInt() }
+    Box(Modifier.fillMaxSize()) {
+        // 平板与横屏限宽居中 (与 PageFrame 同一个 PAGE_MAX), 砖网格再按这个宽度排列数
+        Column(
+            Modifier.align(Alignment.TopCenter).widthIn(max = PAGE_MAX).fillMaxSize().verticalScroll(scroll).padding(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 8.dp, bottom = CHIPS_PAD),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (!LocalShellBar.current) Text(TXT_TITLE, c.text, TITLE_SP, Modifier.padding(top = 8.dp), weight = FontWeight.SemiBold)
+            if (tools.isNotEmpty()) Column(mark(Part.PINNED).enter(0)) {
+                SectionTitle(Part.PINNED.label, top = SECTION_FIRST)
+                PinnedRow(tools, onOpen = { t -> if (t.key == PIN_DOCKER) act.openDocker() else act.openTerm(t.key.removePrefix(PIN_TERM)) }, onUnpin = { pins.toggle(it.key, hosts) })
+            }
+            Column(mark(Part.HOSTS).enter(1)) {
+                SectionTitle("${Part.HOSTS.label} · ${hosts.size} 台", action = TXT_ADD, onAction = act.addHost, top = if (tools.isEmpty()) SECTION_FIRST else SECTION_TOP)
+                act.probeUpdate?.let { ProbeUpdateBar(chat.metrics, it, Modifier.padding(bottom = 8.dp)) }
+                if (hosts.isEmpty()) KitRowGroup { KitRow(TXT_ADD_HOST, TXT_ADD_HOST_SUB, lead = { GlassGlyph("server") }, end = { Go() }, onClick = act.addHost) }
+                else HostTiles(chat.metrics, hosts, act.hostMenu) { go(R_HOST + it) }
+                LegacyProbes(chat.metrics, hosts)
+            }
+            Column(mark(Part.STORAGE).enter(2), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(Part.STORAGE.label)
+                if (DriveGate.on == true) KitRowGroup { KitRow(TXT_DRIVE, driveSub(), lead = { GlassGlyph("hard-drive") }, end = { Go() }, onClick = { go(R_DRIVE) }) }
+                CfCards { go(R_CF) }
+            }
+            if (gh.enabled) Column(mark(Part.CODE).enter(3)) {
+                SectionTitle(Part.CODE.label)
+                KitRowGroup {
+                    val sub = if (gh.repos.isEmpty()) "还没关注仓库" else "${gh.repos.size} 个仓库 · ${gh.openPrs} PR 待看 · ${gh.openIssues} issue"
+                    KitRow("GitHub", sub, lead = { GlassGlyph("github") }, end = { Go() }, onClick = { go(R_GH) })
+                }
+            }
+            nav.openBoard?.let { open -> Column(mark(Part.BOARDS).enter(4)) { Boards(open) } }
+            // 有空间 (含隐藏的) 就显示: "管理" 打开空间管理 (显示 / 隐藏, 排序, 图标); 云 Agent 网关空间推入云 Agent 整页
+            if (chat.spaces.spaces.isNotEmpty()) Column(mark(Part.SPACES).enter(5)) {
+                SectionTitle(Part.SPACES.label, count = spaces.size, action = TXT_MANAGE, onAction = { managing = true })
+                SpaceTiles(spaces) { id ->
+                    val cloud = nav.openCloud?.takeIf { chat.spaces.spaces.any { it.id == id && isCloudAgentSpace(it) } }
+                    if (cloud != null) cloud() else go(R_SPACE + id)
+                }
+            }
+        }
+        val parts = Part.entries.filter { it in at }
+        if (parts.size > 1) {
+            val cur = parts.lastOrNull { (at[it] ?: 0) <= scroll.value + CHIP_SLACK } ?: parts.first()
+            KitChips(parts, { it == cur }, { it.label }, { p -> scope.launch { scroll.animateScrollTo(at[p] ?: 0) } }, Modifier.align(Alignment.BottomCenter).widthIn(max = PAGE_MAX).fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp))
+        }
+    }
+}
+
+private fun driveSub(): String = when {
+    DriveGate.readOnly -> "只读 · ${DriveGate.scope ?: DriveGate.root}"
+    DriveGate.scope != null -> "共享给你的 ${DriveGate.scope}"
+    else -> "文件, 传输与预览"
+}
+
+/** 看板: 旧总览的日常 (需要我, 正在发生, 值得一看) 与服务器看板, 推入看板页。 */
+@Composable
+private fun Boards(open: (String) -> Unit) {
+    SectionTitle(Part.BOARDS.label)
+    KitRowGroup {
+        KitRow("日常总览", "需要我, 正在发生, 值得一看", lead = { GlassGlyph("gauge") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
+        KitRow("服务器看板", "设备与 CF 额度一览", lead = { GlassGlyph("server") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
+    }
+}
+
+/** 行尾箭头: 点进去是一页。 */
+@Composable
+internal fun Go() = Icon("chevron-right", Aioa.colors.textSecondary, 16.dp)
+
+/** 空间子页: 待办空间整页是看板, 其余是面板列。 */
+@Composable
+private fun SpacePage(chat: ChatModel, id: String, back: () -> Unit) {
+    val s = chat.spaces.spaces.firstOrNull { it.id == id }
+    if (s == null) {
+        LaunchedEffect(Unit) { back() }
+        return
+    }
+    if (isTodoSpace(s)) return PageFrame(s.title, back, scroll = false) {
+        com.hengxin.aioa.ui.todo.TodoBoard(chat.spaces, null, { ch, seq -> chat.groups.openAt(ch, seq) }, Modifier.weight(1f))
+    }
+    // 云 Agent 网关空间 (平板, 或没有外壳入口时): 整页就是云 Agent, 它自己管列表 / 对话的滚动和返回
+    if (isCloudAgentSpace(s)) return PageFrame(s.title, back, scroll = false) { CloudAgentBoard(Modifier.weight(1f)) }
+    PageFrame(s.title, back) { SpacesSection(chat, s.id) }
+}

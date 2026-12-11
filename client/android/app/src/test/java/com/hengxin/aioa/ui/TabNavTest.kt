@@ -97,6 +97,18 @@ class TabNavTest {
         assertFalse(s.pop().pop().canBack)
     }
 
+    // 群成员的 + 接入 Agent (#534): 接入页叠在群信息上, 三步都在这一层里换, 关掉回群信息
+    // 例外 (navigation.md 规则): 返回键不关接入页, 只有右上的关闭 (pop) 能关, 主人要防误触
+    @Test
+    fun 群成员加号接入Agent_返回键不关_关闭回群信息() {
+        val open = GsStack().push(GsPage.Connect)
+        assertEquals(GsPage.Connect, open.top)
+        assertEquals(1, open.push(GsPage.Connect).pages.size)
+        assertEquals(open, open.back())
+        assertFalse(open.pop().canBack)
+        assertEquals(GsPage.Members(), GsStack().push(GsPage.Members()).push(GsPage.Search).back().top)
+    }
+
     @Test
     fun 群设置重复点同一子页_不叠两层() {
         val s = GsStack().push(GsPage.Search).push(GsPage.Search)
@@ -133,5 +145,33 @@ class TabNavTest {
         val n = path({ it.select(Tab.RESOURCES) }, { it.go(Tab.ME) })
         assertEquals(Tab.ME, n.tab)
         assertEquals(TabNav(Tab.RESOURCES), n.back())
+    }
+
+    // 我 → 外接令牌 (#311 #534): 只有过滤器编辑叠一层, 返回退一级, 换页签清空
+    @Test
+    fun 外接令牌_过滤器编辑逐级返回_换页签清空() {
+        val n = com.hengxin.aioa.ui.ctx.CtxNav().select(com.hengxin.aioa.ui.ctx.CtxTab.FILTERS).push(com.hengxin.aioa.ui.ctx.CtxView.Filter("f1"))
+        assertEquals(com.hengxin.aioa.ui.ctx.CtxView.Filter("f1"), n.top)
+        assertEquals(n, n.push(com.hengxin.aioa.ui.ctx.CtxView.Filter("f1")))
+        assertFalse(n.pop().canBack)
+        assertEquals(com.hengxin.aioa.ui.ctx.CtxTab.FILTERS, n.pop().tab)
+        assertFalse(n.select(com.hengxin.aioa.ui.ctx.CtxTab.TOKENS).canBack)
+    }
+
+    // 推送引导 (#322): 首次连上弹一次, 返回 = 跳过, 记为看过; 我 → 系统 再开, 返回只关弹层
+    @Test
+    fun 推送引导_首连弹出_返回后不再弹() {
+        val shown = com.hengxin.aioa.kit.PushGuideState(seen = false).onOnline()
+        assertTrue(shown.open)
+        val back = shown.close()
+        assertFalse(back.open)
+        assertFalse(back.onOnline().open)
+    }
+
+    @Test
+    fun 推送引导_从我再开_返回回系统页() {
+        val again = com.hengxin.aioa.kit.PushGuideState(seen = true).reopen()
+        assertTrue(again.open)
+        assertEquals(com.hengxin.aioa.kit.PushGuideState(seen = true), again.close())
     }
 }

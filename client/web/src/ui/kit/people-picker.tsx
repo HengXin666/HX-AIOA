@@ -1,0 +1,129 @@
+import { Button } from "@hx/ui/ui/button";
+import { Checkbox } from "@hx/ui/ui/checkbox";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@hx/ui/ui/command";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { PersonAvatar } from "../people/PersonAvatar";
+import { KitOverlay } from "./overlay";
+
+// 找人选择器 (#346 #535, 与安卓 KitPeoplePicker 同名): 全员名称搜索, 真头像, 多选, 选完给身份菜单; 能选的人由调用方给 (ui/people/use-people.ts)
+export type Person = { id: string; name: string; handle?: string; avatar?: string };
+export type RoleOption<R extends string> = { value: R; label: string; hint?: string };
+// all: 管理员, 能搜全部账号; dm: 普通账号, 只能搜到单聊过的人
+export type PeopleScope = "all" | "dm";
+
+/** 按名字或用户名过滤, 不分大小写; 空查询给全部; 保持原顺序。 */
+export function filterPeople<P extends Person>(people: readonly P[], query: string): P[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...people];
+  return people.filter((p) => p.name.toLowerCase().includes(q) || (p.handle ?? "").toLowerCase().includes(q));
+}
+
+type Props<R extends string> = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  people: readonly Person[];
+  scope?: PeopleScope;
+  // 已在里面的人, 不列
+  exclude?: ReadonlySet<string>;
+  initialPicked?: readonly string[];
+  initialQuery?: string;
+  // 第一项是默认身份; 不给就没有身份菜单
+  roles?: readonly RoleOption<R>[];
+  confirmText?: (count: number) => string;
+  // 抛错时留在弹层里显示原因
+  onDone: (ids: string[], role: R | undefined) => Promise<void> | void;
+};
+
+const defaultConfirm = (n: number) => (n ? `添加 ${n} 人` : "添加");
+
+export function KitPeoplePicker<R extends string>({ open, onOpenChange, title, people, scope = "all", exclude, initialPicked = [], initialQuery = "", roles, confirmText = defaultConfirm, onDone }: Props<R>) {
+  const [query, setQuery] = useState(initialQuery);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(initialPicked));
+  const [role, setRole] = useState<R | undefined>(roles?.[0]?.value);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  // 每次打开从初值开始
+  useEffect(() => {
+    if (!open) return;
+    setQuery(initialQuery);
+    setPicked(new Set(initialPicked));
+    setErr("");
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pool = useMemo(() => people.filter((p) => !exclude?.has(p.id)), [people, exclude]);
+  const shown = useMemo(() => filterPeople(pool, query), [pool, query]);
+  const roleLabel = roles?.find((r) => r.value === role)?.label ?? "";
+
+  const toggle = (id: string) =>
+    setPicked((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const done = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      await onDone([...picked], role);
+      onOpenChange(false);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const foot = (
+    <div className="flex w-full items-center justify-between gap-2">
+      {roles?.length ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" data-people-role="">
+              身份: {roleLabel}
+              <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuLabel>加入后的身份</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={role} onValueChange={(v) => setRole(v as R)}>
+              {roles.map((r) => (
+                <DropdownMenuRadioItem key={r.value} value={r.value} className="flex-col items-start gap-0.5">
+                  <span>{r.label}</span>
+                  {r.hint && <span className="text-xs text-sem-text-muted">{r.hint}</span>}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <span className="text-xs text-sem-text-muted">已选 {picked.size} 人</span>
+      )}
+      <Button size="sm" disabled={!picked.size || busy} onClick={() => void done()}>
+        {confirmText(picked.size)}
+      </Button>
+    </div>
+  );
+  return (
+    <KitOverlay open={open} onClose={() => onOpenChange(false)} title={title} description={scope === "dm" ? "只能搜到单聊过的人" : "按名字或用户名搜索全部成员"} footer={foot}>
+      <Command shouldFilter={false} className="rounded-md border">
+        <CommandInput value={query} onValueChange={setQuery} placeholder="搜索名字或用户名" />
+        <CommandList className="max-h-80">
+          <CommandEmpty>没有找到这个人</CommandEmpty>
+          <CommandGroup>
+            {shown.map((p) => (
+              <CommandItem key={p.id} value={p.id} onSelect={() => toggle(p.id)} className="gap-3">
+                <Checkbox checked={picked.has(p.id)} tabIndex={-1} aria-hidden />
+                <PersonAvatar uid={p.id} avatar={p.avatar} name={p.name} size="sm" />
+                <span className="truncate">{p.name}</span>
+                {p.handle && <span className="ml-auto truncate text-xs text-sem-text-muted">@{p.handle}</span>}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        </CommandList>
+      </Command>
+      {err && <p className="text-xs text-sem-danger">{err}</p>}
+    </KitOverlay>
+  );
+}

@@ -6,10 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.TodoFold
 import com.hengxin.aioa.kit.TodoLine
@@ -53,15 +49,3 @@ internal fun stateColor(s: String): Color? = when (s) {
     TodoRow.STATE_HOLD -> Aioa.colors.warning
     else -> null
 }
-
-@Composable
-internal fun Text(
-    text: String,
-    modifier: Modifier = Modifier,
-    color: Color,
-    fontSize: TextUnit,
-    fontWeight: FontWeight? = null,
-    textDecoration: TextDecoration? = null,
-    maxLines: Int = 1,
-    overflow: TextOverflow = TextOverflow.Ellipsis,
-) = androidx.compose.material3.Text(text, modifier, color = color, fontSize = fontSize, fontWeight = fontWeight, textDecoration = textDecoration, maxLines = maxLines, overflow = overflow)

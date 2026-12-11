@@ -3,23 +3,33 @@ import { setPane, useChats, usePane } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { chats } from "../../core/chats";
 import { agentBus } from "../../core/agent-bus";
-import { TXT_PICK_CHAT } from "../../core/constants";
+import { CHAT_LIST_CSS, STORAGE_CHAT_LIST_W, TXT_PICK_CHAT } from "../../core/constants";
 import { ChatList } from "../ChatList";
 import { Conversation } from "../Conversation";
-import { EmptyState, TwoPane } from "../kit/Panes";
+import { TwoPane, type PaneResize } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import type { AgentTab } from "./AgentPage";
+import { SETTINGS_SEGS } from "../project/routes";
+import { parseInfo } from "./info/model";
+import { KitQuiet } from "../kit";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
 const AgentPage = lazy(() => import("./AgentPage").then((m) => ({ default: m.AgentPage })));
 const MailView = lazy(() => import("./mail/MailView"));
 const InspectorPane = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
+const SettingsPane = lazy(() => import("../project/SettingsPane"));
+const InfoPage = lazy(() => import("./info/InfoPage"));
 const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
 
-// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板)
+// 会话列表宽: 随窗口夹在 260-320 (飞书 / 企业微信电脑版的列表宽), 可拖到 240-420, 记本机
+const LIST_RESIZE: PaneResize = { key: STORAGE_CHAT_LIST_W, css: CHAT_LIST_CSS, min: 240, max: 420 };
+
+// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/<群>/info[/<子页>] (群信息页, #412) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
 export default function ChatArea({ loc, layout }: AreaProps) {
-  const channel = loc.path[0] ?? null;
+  const head = loc.path[0] ?? null;
+  const settings = head && SETTINGS_SEGS.includes(head) && loc.path[1] ? { seg: head, id: loc.path[1] } : null;
+  const channel = settings ? null : head;
   const pane = usePane();
   const [drawer, setDrawer] = useState(false);
   const paneOpen = layout === "wide" ? pane : drawer;
@@ -52,7 +62,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
         <MailView key={channel} channel={channel} layout={layout === "wide" ? "wide" : "narrow"} />
       </Suspense>
     );
-    return <TwoPane layout={layout} showDetail list={<ChatList active={channel} />} detail={mail} />;
+    return <TwoPane layout={layout} showDetail list={<ChatList active={channel} />} detail={mail} resize={LIST_RESIZE} />;
   }
   const feedView = channel && view === "feed" && (
     <Suspense fallback={null}>
@@ -64,19 +74,30 @@ export default function ChatArea({ loc, layout }: AreaProps) {
       <GroupTodo key={channel} channel={channel} />
     </Suspense>
   );
-  const detail = todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <EmptyState>{TXT_PICK_CHAT}</EmptyState>;
+  const info = channel ? parseInfo(loc.path) : null;
+  const infoView = info && (
+    <Suspense fallback={null}>
+      <InfoPage key={info.channel} channel={info.channel} page={info.page} />
+    </Suspense>
+  );
+  const settingsView = settings && (
+    <Suspense fallback={null}>
+      <SettingsPane key={settings.id} seg={settings.seg} id={settings.id} />
+    </Suspense>
+  );
+  const detail = settingsView ? settingsView : infoView ? infoView : todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <KitQuiet>{TXT_PICK_CHAT}</KitQuiet>;
   const aside =
-    channel && layout === "wide" && pane ? (
+    channel && !info && layout === "wide" && pane ? (
       <Suspense fallback={null}>
         <InspectorPane channel={channel} onClose={() => setPane(false)} />
       </Suspense>
     ) : undefined;
   return (
     <>
-      <TwoPane layout={layout} showDetail={Boolean(channel)} list={<ChatList active={channel} />} detail={detail} aside={aside} />
+      <TwoPane layout={layout} showDetail={Boolean(channel || settings)} list={<ChatList active={channel} />} detail={detail} aside={aside} resize={LIST_RESIZE} />
       <Suspense fallback={null}>
         {agent && <AgentPage key={agent.sourceId} channel={agent.channel} sourceId={agent.sourceId} tab={agent.tab} onClose={closeAgent} />}
-        {channel && layout !== "wide" && drawer && <InspectorSheet channel={channel} open={drawer} side={layout === "mid" ? "right" : "bottom"} onClose={() => setDrawer(false)} />}
+        {channel && layout !== "wide" && drawer && <InspectorSheet channel={channel} open={drawer} onClose={() => setDrawer(false)} />}
       </Suspense>
     </>
   );

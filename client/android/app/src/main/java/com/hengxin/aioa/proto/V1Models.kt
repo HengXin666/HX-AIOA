@@ -2,7 +2,8 @@ package com.hengxin.aioa.proto
 
 // 协议 v1 的客户端视图, 只保留界面与通知用得到的字段; 对应 protocol/src/v1/{event,task,frames}.ts
 
-data class SourceRef(val id: String, val name: String, val icon: String?, val type: String? = null)
+// kind: 外接令牌发的消息由服务端盖上 Agent 种类 (#586), 读法 AgentKinds.sourceKind
+data class SourceRef(val id: String, val name: String, val icon: String?, val type: String? = null, val kind: String? = null)
 
 // act: 点了直接调插件界面动作 (#223), 为空就按 url 或事件动作处理
 data class EventAction(val id: String, val label: String, val style: String?, val url: String?, val act: NoticeAct? = null)
@@ -39,6 +40,8 @@ data class TaskSnapshot(
     val error: String?,
     val created: Long,
     val updated: Long,
+    /** 任务所在的群 (G11): 任务事件落进的群, 只由服务端填写。 */
+    val channel: String? = null,
 )
 
 /** 统一事件信封。data 按 kind 拆开: event/report 用 title 等, metric 用 values, task 用 task。 */

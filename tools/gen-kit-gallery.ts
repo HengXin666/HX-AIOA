@@ -1,5 +1,5 @@
 // 组件库截图的数据 (#219): 把组件库插件的整页 (server/src/kit/gallery.ts) 用固定时刻画一遍, 存成 JSON, 两端截图都读它
-// 用法: npm run gen:kit-gallery (改了组件库样例后跑一次再提交); --check 只核对是否同步 (CI 用)
+// 用法: pnpm run gen:kit-gallery (改了组件库样例后跑一次再提交); --check 只核对是否同步 (CI 用)
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { renderGallery } from "../server/src/kit/gallery";
@@ -17,7 +17,7 @@ if (process.argv.includes("--check")) {
     old = "";
   }
   if (old !== body) {
-    console.error(`${KIT_GALLERY_FILE} 与组件库样例不同步, 跑 npm run gen:kit-gallery 再重截图 (npm run kit:shots)`);
+    console.error(`${KIT_GALLERY_FILE} 与组件库样例不同步, 跑 pnpm run gen:kit-gallery 再重截图 (pnpm run kit:shots)`);
     process.exit(1);
   }
   console.log("组件库截图数据已同步");

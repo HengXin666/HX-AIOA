@@ -1,5 +1,7 @@
 package com.hengxin.aioa.gallery
 
+import com.hengxin.aioa.kit.KitEntitySize
+import com.hengxin.aioa.kit.KitEntityHead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,13 +29,15 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.CountUp
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HomeSpace
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Initial
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.SectionTitle
@@ -44,7 +48,7 @@ import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.kit.pointerTap
 
-// 群资料 (QQ 的 "群聊设置"): 头部与计数, 成员横排, Agent, 快捷入口, 设置, 危险操作。
+// 群信息 (#506, 对标微信 / 飞书): 头部不放计数, 成员横排, Agent, 快捷入口, 资料, 消息, 群管理, 危险操作。
 // 头部, 计数, Agent 全部来自已缓存的群列表 (ChatMeta), 打开不发请求; 成员头像走成员缓存。
 
 private data class Person(val name: String, val role: String, val tone: Int)
@@ -61,70 +65,57 @@ private fun tone(i: Int): Color {
 fun GroupInfoDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
-        SubBar("群聊设置", "", right = "")
+    Column(Modifier.fillMaxSize().background(c.page)) {
+        SubBar("群信息", "", right = "")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
-            Panel(Modifier.padding(top = 14.dp).fillMaxWidth().enter(0)) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Initial("开", 64, pal.chart2)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("HX-AIOA 开发", c.text, 20, weight = FontWeight.SemiBold)
-                        Text("hx-aioa-dev", c.textSecondary, 13)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SoftTag("开发 域", pal.chart2)
-                            SoftTag("日报", pal.chart3)
-                        }
-                    }
-                    Icon("chevron-right", c.textSecondary, 18.dp)
-                }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
-                Row(Modifier.padding(vertical = 12.dp)) {
-                    Stat(4, "成员", Modifier.weight(1f))
-                    Stat(3, "Agent", Modifier.weight(1f))
-                    Stat(86, "今日消息", Modifier.weight(1f))
-                }
+            KitEntityHead("HX-AIOA 开发", Modifier.padding(top = 14.dp).enter(0), sub = "hx-aioa-dev", size = KitEntitySize.Page, tags = {
+                SoftTag("开发 域", pal.chart2)
+                SoftTag("日报", pal.chart3)
+            }) {
+                KitAvatar("开", KitEntitySize.Page.face, com.hengxin.aioa.kit.Face.Place(com.hengxin.aioa.kit.PlaceKind.GROUP))
             }
             Column(Modifier.enter(1)) {
                 SectionTitle("群成员", 4, action = "全部")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     PEOPLE.forEach { p ->
                         Column(Modifier.width(60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Initial(p.name.take(1), 52, tone(p.tone))
+                            KitAvatar(p.name, 52.dp, com.hengxin.aioa.kit.Face.Person(null))
                             Text(p.name, c.text, 12)
                             if (p.role.isNotEmpty()) Text(p.role, c.textSecondary, 10)
                         }
                     }
-                    InviteTile()
+                    AddTile()
                 }
             }
             Column(Modifier.enter(2)) {
                 HomeSection("Agent", 3, action = "接入") {
-                    HomeRow("oa_1", "活跃 · 2 分钟前 · hxaioa 0.2.0", lead = { AgentGlyph(pal.chart2) }, end = { SoftTag("运行中", pal.chart2) })
-                    HomeRow("oa_3", "指令已更新, 等它重新报到", divider = true, lead = { AgentGlyph(pal.chart3) }, end = { SoftTag("待报到", c.warning) })
-                    HomeRow("待办助手", "插件 · 点子待办 · 每天 9:00", divider = true, lead = { AgentGlyph(pal.chart4) }, end = { SoftTag("插件", c.textSecondary) })
+                    HomeRow("oa_1", "活跃 · 2 分钟前 · hxaioa 0.2.0", lead = { AgentFace("oa_1", 36.dp) }, end = { SoftTag("运行中", pal.chart2) })
+                    HomeRow("oa_3", "指令已更新, 等它重新报到", divider = true, lead = { AgentFace("oa_3", 36.dp) }, end = { SoftTag("待报到", c.warning) })
+                    HomeRow("待办助手", "插件 · 点子待办 · 每天 9:00", divider = true, lead = { AgentFace("待办助手", 36.dp) }, end = { SoftTag("插件", c.textSecondary) })
                 }
             }
             Row(Modifier.padding(top = 18.dp).enter(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Quick("search", "查找记录", Modifier.weight(1f))
+                Quick("search", "查找聊天记录", Modifier.weight(1f))
                 Quick("folder", "群文件", Modifier.weight(1f))
-                Quick("star", "收藏", Modifier.weight(1f))
                 Quick("sparkles", "精选", Modifier.weight(1f))
             }
             Column(Modifier.enter(4)) {
                 HomeSection("资料") {
                     Value("群名称", "HX-AIOA 开发", false)
                     Value("所属域", "开发", true)
-                    Value("群类型", "日报", true)
-                    Value("展示方式", "聊天", true)
                 }
-                HomeSection("提醒") {
-                    Toggle("置顶", true, false)
+                HomeSection("消息") {
+                    Toggle("置顶聊天", true, false)
                     Toggle("免打扰", false, true)
+                }
+                HomeSection("群管理") {
+                    Value("群类型", "日报", false)
+                    Value("展示方式", "聊天", true)
                     Toggle("显示 \"正在输入\"", true, true)
                 }
                 HomeSection("") {
                     HomeRow("清空聊天记录", lead = null, end = null)
-                    Danger("删除群")
+                    Danger("解散群聊")
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -133,16 +124,7 @@ fun GroupInfoDemo() {
 }
 
 @Composable
-private fun Stat(n: Int, label: String, modifier: Modifier) {
-    val c = Aioa.colors
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        CountUp(n, 22, c.text, delayMs = 200)
-        Text(label, c.textSecondary, 12)
-    }
-}
-
-@Composable
-private fun InviteTile() {
+private fun AddTile() {
     val c = Aioa.colors
     val line = c.border
     Column(Modifier.width(60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -151,15 +133,8 @@ private fun InviteTile() {
                 drawRoundRect(line, cornerRadius = CornerRadius(14.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
             },
             contentAlignment = Alignment.Center,
-        ) { Icon("user-plus", c.textSecondary, 20.dp) }
-        Text("邀请", c.textSecondary, 12)
-    }
-}
-
-@Composable
-private fun AgentGlyph(tone: Color) {
-    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(tone.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-        Icon("bot", tone, 18.dp)
+        ) { Icon("plus", c.textSecondary, 20.dp) }
+        Text("添加", c.textSecondary, 12)
     }
 }
 
@@ -204,7 +179,7 @@ internal fun FlatSwitch(on: Boolean) {
 private fun Danger(label: String) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(1.dp).background(c.border.copy(alpha = 0.5f)))
+        Hairline(Modifier.padding(start = 14.dp))
         Text(label, c.danger, 15, Modifier.padding(horizontal = 14.dp, vertical = 14.dp), weight = FontWeight.Medium)
     }
 }
@@ -214,7 +189,7 @@ private fun Danger(label: String) {
 fun MembersDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("成员与 Agent", "HX-AIOA 开发", right = "user-plus")
         SpaceTabs(listOf(HomeSpace("m", "成员", "", badge = 4), HomeSpace("a", "Agent", "", badge = 3)), "m", {})
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
@@ -240,7 +215,7 @@ fun MembersDemo() {
             }
             Column(Modifier.enter(2)) {
                 HomeSection("邀请") {
-                    HomeRow("邀请链接", "72 小时内有效 · 已用 1 / 50", lead = { AgentGlyph(c.textSecondary) }, end = { Icon("copy", c.textSecondary, 16.dp) })
+                    HomeRow("邀请链接", "72 小时内有效 · 已用 1 / 50", lead = { GlassGlyph("link", c.textSecondary, 36.dp) }, end = { Icon("copy", c.textSecondary, 16.dp) })
                 }
             }
         }
@@ -251,7 +226,7 @@ fun MembersDemo() {
 private fun Member(name: String, sub: String, tone: Color, role: String, roleTone: Color, online: Boolean, divider: Boolean) {
     HomeRow(name, sub, divider = divider, lead = {
         Box {
-            Initial(name.take(1), 36, tone)
+            KitAvatar(name, 36.dp, com.hengxin.aioa.kit.Face.Person(null))
             if (online) Box(Modifier.align(Alignment.BottomEnd)) { LiveDot(Aioa.colors.success, 6.dp) }
         }
     }, end = { if (role.isNotEmpty()) SoftTag(role, roleTone) })

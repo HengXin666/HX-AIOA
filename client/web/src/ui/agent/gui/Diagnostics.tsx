@@ -2,7 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Switch } from "@hx/ui/ui/switch";
 import { Download, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { diag, summarize, useDiag, type DiagEvent } from "../../../agentgui/diag";
 import { notifyOn, setNotify } from "../../../agentgui/notify";
 import { allPairs } from "../../../agentgui/pairs";
@@ -90,7 +90,7 @@ export function NotifySection() {
   const flip = (v: boolean) =>
     void setNotify(v).then((ok) => {
       setOn(ok);
-      if (v && !ok) toast.error("浏览器没有给通知权限");
+      if (v && !ok) kitToast.error("浏览器没有给通知权限");
     });
   return (
     <Section title="本机通知" sub="页面不在前台时, 会话跑完, 等你或出错在这台设备上弹通知 (不经服务端)">

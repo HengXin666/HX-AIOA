@@ -1,6 +1,8 @@
 package com.hengxin.aioa.ui.docker
 
+import com.hengxin.aioa.kit.KitLoading
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.ConfirmDialog
-import com.hengxin.aioa.kit.ConfirmTone
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.FlatSwitch
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -37,7 +41,8 @@ import com.hengxin.aioa.ui.term.DkInspect
 import com.hengxin.aioa.ui.term.TermDocker
 import com.hengxin.aioa.ui.term.portText
 
-private val LABEL_WIDTH = 64.dp
+private val LABEL_WIDTH = 72.dp
+private val ROW_PAD = 16.dp
 private const val MASK = "••••••"
 private const val ID_SHOWN = 12
 
@@ -91,12 +96,12 @@ fun DockerDetail(dk: TermDocker, ct: DkContainer, live: Boolean, onExec: () -> U
         }
     }
     val pending = ask
-    ConfirmDialog(
+    KitConfirm(
         open = pending != null,
         title = pending?.let { "${it.label} ${ct.name}?" }.orEmpty(),
         description = if (pending == DkAction.START) START_HINT else STOP_HINT,
-        confirmLabel = pending?.label.orEmpty(),
-        tone = if (pending == DkAction.START) ConfirmTone.Default else ConfirmTone.Destructive,
+        action = pending?.label.orEmpty(),
+        danger = pending != DkAction.START,
         onConfirm = {
             try {
                 pending?.let { dk.action(ct.id, it) }
@@ -108,18 +113,20 @@ fun DockerDetail(dk: TermDocker, ct: DkContainer, live: Boolean, onExec: () -> U
     )
 }
 
+/** 概览: 一张分组卡片, 每项一行 (左说明右值), 行间细线从文字处起。 */
 @Composable
 private fun Overview(ct: DkContainer, info: DkInspect?) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Fact("镜像", ct.image)
-        Fact("容器", "${ct.name} (${ct.id.take(ID_SHOWN)})")
-        ct.cmd?.let { Fact("命令", it) }
-        info?.started?.let { Fact("启动于", it.replace('T', ' ').substringBefore('.').removeSuffix("Z")) }
-        info?.restart?.let { Fact("重启策略", it) }
-        info?.health?.let { Fact("健康检查", it) }
-        info?.networks?.takeIf { it.isNotEmpty() }?.let { n -> Fact("网络", n.joinToString("\n") { (name, ip) -> if (ip != null) "$name ($ip)" else name }) }
-        ct.project?.let { Fact("Compose", listOfNotNull(it, ct.service).joinToString(" / ")) }
+    val facts = buildList {
+        add("镜像" to ct.image)
+        add("容器" to "${ct.name} (${ct.id.take(ID_SHOWN)})")
+        ct.cmd?.let { add("命令" to it) }
+        info?.started?.let { add("启动于" to it.replace('T', ' ').substringBefore('.').removeSuffix("Z")) }
+        info?.restart?.let { add("重启策略" to it) }
+        info?.health?.let { add("健康检查" to it) }
+        info?.networks?.takeIf { it.isNotEmpty() }?.let { n -> add("网络" to n.joinToString("\n") { (name, ip) -> if (ip != null) "$name ($ip)" else name }) }
+        ct.project?.let { add("Compose" to listOfNotNull(it, ct.service).joinToString(" / ")) }
     }
+    KitRowGroup { facts.forEach { (k, v) -> Fact(k, v) } }
 }
 
 // 值默认遮住 (常有密钥), 打开开关才显示
@@ -127,24 +134,21 @@ private fun Overview(ct: DkContainer, info: DkInspect?) {
 private fun Env(env: List<String>?) {
     var show by remember { mutableStateOf(false) }
     when {
-        env == null -> KitQuiet("读取中")
+        env == null -> KitLoading(rows = 1)
         env.isEmpty() -> KitQuiet("没有环境变量")
         else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlatSwitch(show, onChange = { show = it })
-                Text("显示值", Aioa.colors.textSecondary, 12)
-            }
+            KitRowGroup { KitRow("显示值", "值常含密钥, 默认遮住", lead = { GlassGlyph(if (show) "eye" else "eye-off") }, end = { FlatSwitch(show, onChange = { show = it }) }) }
             KitTable(listOf("变量", "值"), env.map { e -> listOf(e.substringBefore('='), if (show) e.substringAfter('=', "") else MASK) })
         }
     }
 }
 
-/** 一项: 左边小字说明, 右边值 (可多行)。 */
+/** 一项: 左边小字说明, 右边值 (可多行); 组内左右 16, 行间不画线 (布局 v2), 靠留白分开。 */
 @Composable
 private fun Fact(label: String, value: String) {
     val c = Aioa.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, c.textSecondary, 12, Modifier.width(LABEL_WIDTH))
+    Row(Modifier.fillMaxWidth().padding(horizontal = ROW_PAD, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, c.textSecondary, 13, Modifier.width(LABEL_WIDTH))
         Paragraph(value, c.text, 13, modifier = Modifier.weight(1f))
     }
 }

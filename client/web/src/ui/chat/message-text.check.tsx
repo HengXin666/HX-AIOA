@@ -1,0 +1,24 @@
+// 群消息 Markdown 正文自测 (#416): node --import tsx client/web/src/ui/chat/message-text.check.tsx (不进应用包)
+import { renderToStaticMarkup } from "react-dom/server";
+import { MessageText } from "./MessageText";
+
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+const html = (t: string) => renderToStaticMarkup(<MessageText text={t} />);
+const mention = (name: string) => new RegExp(`<span class="aioa-mention[^"]*">${name}</span>`);
+
+ok(mention("@小明").test(html("@小明 看下")), "@ 提及着色");
+ok(mention("@HX").test(html("**粗** 然后 @HX")), "和粗体同一段也认");
+ok(!mention("@码").test(html("`@码`")), "行内代码里的 @ 不算");
+ok(!html("```\n@x\n```").includes("aioa-mention"), "代码块里的 @ 不算");
+ok(!html("[@链接](https://a.com)").includes("aioa-mention"), "链接文字里的 @ 不算");
+ok(/<strong[^>]*>粗<\/strong>/.test(html("**粗**")), "粗体");
+ok(/<del[^>]*>删<\/del>/.test(html("~~删~~")), "删除线");
+ok(/<li[^>]*>一<\/li>/.test(html("- 一\n- 二")), "列表");
+ok(/<a href="https:\/\/x\.com\/"[^>]*target="_blank"/.test(html("看 https://x.com")), "裸链接新标签页打开");
+ok(html("a@b.com").includes("a@b.com"), "邮箱原样保留");
+
+console.log(`message-text.check: ${n} 项通过`);

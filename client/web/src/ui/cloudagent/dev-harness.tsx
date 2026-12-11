@@ -1,8 +1,11 @@
 import type { SpaceWithState } from "@hx-aioa/protocol";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { useTheme } from "@hx/ui/theme";
+import { KitToaster } from "../kit/feedback";
+import { useEffect } from "react";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { STORAGE_CA_ACCOUNT } from "./constants";
 import { CloudAgentSpace } from "./CloudAgentSpace";
+import { KitImagePicker } from "../kit/image-picker";
 
 // 只在 vite dev 且地址带 ?camock 时由 main.tsx 加载: 不登录, 用内存假数据看云 Agent 整页 (截图自检用), 生产包里剔除
 const NOW = Date.now();
@@ -97,6 +100,9 @@ const RUNS = [
   { messageId: "m7", accountId: "acc_2", projectId: "p_2", text: "写本周周报", at: NOW - 40 * MIN, status: "done", doneAt: NOW - 38 * MIN },
 ];
 
+// 后台提醒开关 (#416): POST /notify 来回切
+const NOTIFY = { on: true };
+
 function route(path: string, method: string): unknown {
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } };
   if (path.includes("/hxoa")) {
@@ -114,7 +120,8 @@ function route(path: string, method: string): unknown {
   const p = path.replace(/^.*\/cloud-agent/, "");
   // lab 账号模拟 Hark 的 403 (出口 IP 被拦)
   if (p.includes("/accounts/acc_3/projects")) throw Object.assign(new Error("Hark API error 403"), { status: 403 });
-  if (p === "/gateways") return { gateways: [{ id: GW, name: "VPS", base: "https://botark.example.com", at: NOW, notify: { enabled: true, id: "wh_1" } }] };
+  if (p === "/gateways") return { gateways: [{ id: GW, name: "VPS", base: "https://botark.example.com", at: NOW, notify: { enabled: NOTIFY.on, id: "wh_1" } }] };
+  if (p.endsWith("/notify") && method === "POST") return { enabled: (NOTIFY.on = !NOTIFY.on), id: "wh_1" };
   if (p.endsWith("/accounts"))
     return {
       groups: [
@@ -151,11 +158,22 @@ localStorage.setItem(STORAGE_CA_ACCOUNT, ACCOUNTS[0]!.id);
 
 const SPACE = { id: "s1", title: "云 Agent", panels: [{ items: [{ type: "cloud_agent" }] }] } as unknown as SpaceWithState;
 
+// 默认暗色 ink, &theme=light 看浅色 (同 ?mock= 入口)
+const THEME = new URLSearchParams(location.search).get("theme") === "light" ? "light" : "dark";
+
 export default function CloudAgentHarness() {
+  const { setMode, setAccent } = useTheme();
+  useEffect(() => {
+    setMode(THEME);
+    setAccent("ink");
+    // setMode / setAccent 每次换状态都是新函数, 放进依赖会无限重设主题
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="flex h-dvh w-full">
-      <CloudAgentSpace space={SPACE} />
-      <Toaster />
-    </div>
+    <KitImagePicker>
+      <div className="flex h-dvh w-full">
+        <CloudAgentSpace space={SPACE} />
+        <KitToaster />
+      </div>
+    </KitImagePicker>
   );
 }

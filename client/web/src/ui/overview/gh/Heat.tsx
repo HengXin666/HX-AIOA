@@ -5,12 +5,10 @@ import {
   type GithubHeatmap,
 } from "@hx-aioa/protocol";
 import { HeatCalendar, StatTile } from "@hx/ui/data";
-import { Skeleton } from "@hx/ui/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Flame, CalendarDays, GitCommitHorizontal, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../../../core/auth";
-import { KitBlock, TONE } from "../../kit";
+import { KitBlock, KitChips, TONE, KitLoading } from "../../kit";
 
 const CELL_MAX = 22;
 const LABEL_W = 24;
@@ -50,12 +48,12 @@ export function Heat({
   const week = days
     .filter((d) => d.date >= ymd(monday) && d.date <= today)
     .reduce((n, d) => n + d.commits, 0);
+  // 与安卓 heatStreak 同口径: 到今天为止连续有提交的天数, 今天还没提交就从昨天往前数
+  const byDate = new Map(days.map((d) => [d.date, d.commits]));
+  const back = new Date();
+  if (!byDate.get(today)) back.setDate(back.getDate() - 1);
   let streak = 0;
-  const upto = days.filter((d) => d.date <= today);
-  for (let i = upto.length - 1; i >= 0; i--) {
-    if (upto[i]!.commits > 0) streak++;
-    else if (!(i === upto.length - 1 && upto[i]!.date === today)) break;
-  }
+  for (; (byDate.get(ymd(back)) ?? 0) > 0; back.setDate(back.getDate() - 1)) streak++;
   const bf = h?.backfill;
   const weeks = Array.from({ length: Math.ceil(days.length / WEEK) }, (_, i) =>
     days.slice(i * WEEK, (i + 1) * WEEK).reduce((n, d) => n + d.commits, 0),
@@ -69,60 +67,50 @@ export function Heat({
       className={className}
       action={
         years.length > 0 && (
-          <ToggleGroup
-            type="single"
-            size="sm"
-            variant="outline"
-            value={year}
-            onValueChange={(v) => v && setYear(v)}
-          >
-            <ToggleGroupItem value={RECENT}>近 140 天</ToggleGroupItem>
-            {years.map((y) => (
-              <ToggleGroupItem key={y} value={String(y)}>
-                {y}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <KitChips label="年份" all="近 140 天" value={year === RECENT ? null : year} onChange={(v) => setYear(v ?? RECENT)} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
         )
       }
     >
-      <div className="grid grid-cols-2 gap-3 2xl:grid-cols-4">
-        <StatTile
-          label="天连续提交"
-          value={streak}
-          icon={<Flame />}
-          color={TONE.amber}
-          values={days.slice(-30).map((d) => (d.commits ? 1 : 0))}
-        />
-        <StatTile
-          label={
-            best
-              ? `最高一天 ${Number(best.date.slice(5, 7))}月${Number(best.date.slice(8))}日`
-              : "最高一天"
-          }
-          value={best ? best.commits : 0}
-          icon={<Trophy />}
-          color={TONE.green}
-          values={days.slice(-30).map((d) => d.commits)}
-        />
-        <StatTile
-          label={year === RECENT ? "近 140 天亮了几天" : "这一年亮了几天"}
-          value={active}
-          icon={<CalendarDays />}
-          color={TONE.teal}
-          extra={`/ ${days.length}`}
-        />
-        <StatTile
-          label="次提交"
-          value={total}
-          icon={<GitCommitHorizontal />}
-          color={TONE.primary}
-          values={weeks}
-          extra="按周"
-        />
+      {/* 格标签较长 ("近 140 天亮了几天"), 卡宽到 48rem 才排四列, 窄了两列 */}
+      <div className="@container">
+        <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
+          <StatTile
+            label="天连续提交"
+            value={streak}
+            icon={<Flame />}
+            color={TONE.amber}
+            values={days.slice(-30).map((d) => (d.commits ? 1 : 0))}
+          />
+          <StatTile
+            label={
+              best
+                ? `最高一天 ${Number(best.date.slice(5, 7))}月${Number(best.date.slice(8))}日`
+                : "最高一天"
+            }
+            value={best ? best.commits : 0}
+            icon={<Trophy />}
+            color={TONE.green}
+            values={days.slice(-30).map((d) => d.commits)}
+          />
+          <StatTile
+            label={year === RECENT ? "近 140 天亮了几天" : "这一年亮了几天"}
+            value={active}
+            icon={<CalendarDays />}
+            color={TONE.teal}
+            extra={`/ ${days.length}`}
+          />
+          <StatTile
+            label="次提交"
+            value={total}
+            icon={<GitCommitHorizontal />}
+            color={TONE.primary}
+            values={weeks}
+            extra="按周"
+          />
+        </div>
       </div>
       {!h ? (
-        <Skeleton className="h-36 w-full" />
+        <KitLoading height={144} />
       ) : (
         // 格子随宽度放大, 但最大 CELL_MAX px 一格 (含间距), 宽屏不会大成方砖; 居中放
         <div

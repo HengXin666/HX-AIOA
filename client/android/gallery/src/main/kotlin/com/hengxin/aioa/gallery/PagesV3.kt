@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AreaChart
 import com.hengxin.aioa.kit.Card
@@ -54,7 +55,7 @@ import kotlin.math.sin
 // 页面布局样张 (#230 第二批): 只用组件库的件, 照 App 的总览 / 资源 / 主机卡排, 给主人看对齐与层次
 private val CPU = List(30) { i -> 22f + 14f * sin(i / 2.6f) + (i % 5) * 2.5f }
 private val CPU2 = List(30) { i -> 48f + 10f * sin(i / 3.4f + 1f) + (i % 3) * 3f }
-private val TABS = listOf(
+internal val TABS = listOf(
     HomeSpace("OVERVIEW", "总览", "gauge"),
     HomeSpace("CHAT", "消息", "message-circle", badge = 3),
     HomeSpace("AGENT", "Agent", "activity"),
@@ -64,7 +65,7 @@ private val TABS = listOf(
 /** 一级页: 首页顶栏 + 置顶标签 + 一列卡片 (页边距 16, 卡距 12), 与 App 的 PageColumn 同一套。 */
 @Composable
 fun PgRoot(title: String, tab: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(Aioa.colors.background)) {
+    Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
         HomeTopBar(title, false, {}, {}, false, {}, dot = true)
         SpaceTabs(TABS, tab, {})
         Column(
@@ -96,7 +97,7 @@ fun PgOverview() {
             Text("2 件事等你决定", c.text, 22, weight = FontWeight.SemiBold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 LiveDot(c.success, 7.dp)
-                Text("已连接 · 3 个群 Agent · 1 个任务在跑", c.textSecondary, 13)
+                Text("已连接 · 3 个云 Agent · 1 个任务在跑", c.textSecondary, 13)
             }
         }
         HomeSection("需要我", count = 2, strong = true) {

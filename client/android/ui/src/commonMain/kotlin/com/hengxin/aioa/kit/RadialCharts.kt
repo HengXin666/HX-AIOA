@@ -53,7 +53,7 @@ fun RadialBars(
     if (values.isEmpty()) return
     val p = rememberReveal(delayMs, 1300)
     val pulse by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)))
-    val track = Aioa.colors.surfaceAlt
+    val track = chartPalette().track
     val n = values.size
     val tap = if (onPick == null) Modifier else Modifier.pointerInput(n) {
         detectTapGestures { o ->

@@ -18,7 +18,6 @@ import com.hengxin.aioa.ui.settings.SettingsPage
 import com.hengxin.aioa.ui.settings.SettingsPageFrame
 import kotlinx.coroutines.launch
 
-private const val ROW_PAD = 16
 private const val ICON_SHARE = "users"
 
 // 资源怎么称呼: "点子待办 · 分区 "生活""
@@ -43,7 +42,7 @@ fun SharesPage(onBack: (() -> Unit)?) {
             if (inbox.isEmpty()) NoteRow("没有待处理的邀请", c.textSecondary)
             inbox.forEachIndexed { i, s ->
                 if (i > 0) RowDivider()
-                OneRow(ICON_SHARE, "${s.ownerName} 邀请你${if (s.role == SHARE_WRITE) "一起编辑" else "查看"}", pad = ROW_PAD, sub = what(s)) {
+                OneRow(ICON_SHARE, "${s.ownerName} 邀请你${if (s.role == SHARE_WRITE) "一起编辑" else "查看"}", sub = what(s)) {
                     RowAction("接受") {
                         scope.launch {
                             val (err, on) = ShareState.accept(context, s)
@@ -58,7 +57,7 @@ fun SharesPage(onBack: (() -> Unit)?) {
             if (joined.isEmpty()) NoteRow("还没有人共享给你", c.textSecondary)
             joined.forEachIndexed { i, s ->
                 if (i > 0) RowDivider()
-                OneRow(ICON_SHARE, what(s), "${s.ownerName} · ${roleText(s.role)}", pad = ROW_PAD) {
+                OneRow(ICON_SHARE, what(s), "${s.ownerName} · ${roleText(s.role)}") {
                     RowAction("退出", danger = true) { run({ ShareState.drop(context, s) }, "已退出") }
                 }
             }
@@ -68,7 +67,7 @@ fun SharesPage(onBack: (() -> Unit)?) {
             ShareState.outgoing.forEachIndexed { i, s ->
                 if (i > 0) RowDivider()
                 val pending = if (s.state == SHARE_PENDING) " · 待接受" else ""
-                OneRow(ICON_SHARE, what(s), "${s.memberName} · ${roleText(s.role)}$pending", pad = ROW_PAD) {
+                OneRow(ICON_SHARE, what(s), "${s.memberName} · ${roleText(s.role)}$pending") {
                     RowAction("管理") { ShareState.open(ShareTarget(s.plugin, s.type, s.rid)) }
                     RowAction("撤销", danger = true) { run({ ShareState.drop(context, s) }, "已撤销") }
                 }

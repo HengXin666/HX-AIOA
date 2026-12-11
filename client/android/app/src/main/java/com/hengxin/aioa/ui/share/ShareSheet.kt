@@ -1,5 +1,8 @@
 package com.hengxin.aioa.ui.share
 
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.Sheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.OneRow
 import com.hengxin.aioa.ui.RowAction
@@ -67,19 +69,15 @@ fun ShareSheet(target: ShareTarget, onClose: () -> Unit) {
             val d = data
             Text("共享${d?.label.orEmpty()}", c.text, 17, Modifier.padding(horizontal = 16.dp))
             NoteRow("数据仍归你, 只给你选的人看或改; 随时可以撤销。", c.textSecondary)
-            if (d == null) NoteRow(message.ifEmpty { "加载中..." }, c.textSecondary)
+            if (d == null) { if (message.isEmpty()) KitLoading(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) else NoteRow(message, c.textSecondary) }
             else if (d.resources.isEmpty()) NoteRow("还没有可共享的${d.label}", c.textSecondary)
             else {
-                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    d.resources.forEach { (id, title) -> Chip(title, rid == id) { rid = id } }
-                }
-                FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    d.roles.forEach { r -> Chip(roleText(r), role == r) { role = r } }
-                }
+                KitChips(d.resources, { it.first == rid }, { it.second }, { rid = it.first }, Modifier.padding(horizontal = 16.dp))
+                KitSegment(d.roles, role, ::roleText, { role = it }, Modifier.padding(horizontal = 16.dp))
                 val members = d.members.filter { it.rid == rid }
                 val taken = members.map { it.member }.toSet()
                 d.people.filter { it.id !in taken }.forEach { p ->
-                    OneRow(if (p.id in picked) "check" else "user", p.display, pad = 16, onClick = { picked = if (p.id in picked) picked - p.id else picked + p.id })
+                    OneRow(if (p.id in picked) "check" else "user", p.display, onClick = { picked = if (p.id in picked) picked - p.id else picked + p.id })
                 }
                 PrimaryAction(if (picked.isEmpty()) "选人后邀请" else "邀请 ${picked.size} 人", enabled = picked.isNotEmpty() && role.isNotEmpty() && rid.isNotEmpty()) {
                     scope.launch {
@@ -92,7 +90,7 @@ fun ShareSheet(target: ShareTarget, onClose: () -> Unit) {
                 if (members.isNotEmpty()) Text("已共享给", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp))
                 members.forEach { m ->
                     val pending = if (m.state == SHARE_PENDING) " · 待接受" else ""
-                    OneRow("user", m.memberName, roleText(m.role) + pending, pad = 16) {
+                    OneRow("user", m.memberName, roleText(m.role) + pending) {
                         val other = d.roles.firstOrNull { it != m.role }
                         if (other != null) RowAction("改为${roleText(other)}") { scope.launch { message = ShareState.setRole(context, m, other) ?: "已改为${roleText(other)}"; reload() } }
                         RowAction("移除", danger = true) { scope.launch { message = ShareState.drop(context, m) ?: "已移除"; reload() } }

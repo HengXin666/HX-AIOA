@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.drive
 
+import com.hengxin.aioa.kit.KitConfirm
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.hengxin.aioa.kit.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import com.hengxin.aioa.kit.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,10 +22,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.GlassGlyph
+import com.hengxin.aioa.kit.PAGE_MARGIN
+import com.hengxin.aioa.ui.DialogAction
+import com.hengxin.aioa.ui.DialogBody
+import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.Glyph
-import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.ErrorNote
@@ -50,22 +58,22 @@ internal fun MovePicker(api: DriveApi, start: String, n: DriveNode, close: () ->
     val bad = n.dir && self != null && (at == self || at.startsWith("$self/"))
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
-        title = { androidx.compose.material3.Text("移动 ${n.name}") },
+        title = { DialogTitle("移动 ${n.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Crumbs(at, "网盘") { at = it }
                 err?.let { Text(it, Aioa.colors.danger, 12, maxLines = 3) }
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    itemsIndexed(sortNodes(dirs, DriveSort()).filter { it.id != n.id }, key = { _, d -> d.id }) { i, d ->
-                        HomeRow(d.name, divider = i > 0, lead = { Glyph("folder") }, onClick = { at = DrivePaths.join(at, d.name) })
+                    itemsIndexed(sortNodes(dirs, DriveSort()).filter { it.id != n.id }, key = { _, d -> d.id }) { _, d ->
+                        KitRow(d.name, lead = { GlassGlyph("folder") }, onClick = { at = DrivePaths.join(at, d.name) })
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton({ busy = true; scope.launch { err = submit(at); busy = false } }, enabled = !busy && !bad) { androidx.compose.material3.Text("移到这里") }
+            DialogAction("移到这里", enabled = !busy && !bad) { busy = true; scope.launch { err = submit(at); busy = false } }
         },
-        dismissButton = { TextButton(close, enabled = !busy) { androidx.compose.material3.Text("取消") } },
+        dismissButton = { DialogAction("取消", enabled = !busy, onClick = close) },
     )
 }
 
@@ -81,14 +89,14 @@ internal fun ShareDialog(api: DriveApi, n: DriveNode, close: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
-        title = { androidx.compose.material3.Text("分享 ${n.name}") },
+        title = { DialogTitle("分享 ${n.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val made = url
                 if (made == null) {
                     Text("有效期", Aioa.colors.textSecondary, 13)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SHARE_TTLS.forEachIndexed { i, (label, _) -> Chip(label, ttl == i) { ttl = i } } }
-                    OutlinedTextField(password, { password = it.take(PASSWORD_MAX) }, singleLine = true, placeholder = { androidx.compose.material3.Text("密码 (可不填)") })
+                    Field(password, { password = it.take(PASSWORD_MAX) }, Modifier.fillMaxWidth(), placeholder = "密码 (可不填)")
                     if (password.isNotEmpty()) Text("有密码的链接浏览器里打不开输入框, 对方要用 App 或带上密码访问", Aioa.colors.textSecondary, 12, maxLines = 3)
                 } else {
                     Text(made, Aioa.colors.text, 13, maxLines = 3)
@@ -99,19 +107,19 @@ internal fun ShareDialog(api: DriveApi, n: DriveNode, close: () -> Unit) {
         },
         confirmButton = {
             val made = url
-            if (made != null) TextButton({ copyText(context, made); toast(context, "链接已复制") }) { androidx.compose.material3.Text("复制链接") }
-            else TextButton({
+            if (made != null) DialogAction("复制链接") { copyText(context, made); toast(context, "链接已复制") }
+            else DialogAction(if (busy) "生成中..." else "生成链接", enabled = !busy) {
                 busy = true
                 scope.launch {
                     runCatching { api.share(n.id, SHARE_TTLS[ttl].second, password) }.onSuccess { url = it; err = null }.onFailure { err = it.message }
                     busy = false
                 }
-            }, enabled = !busy) { androidx.compose.material3.Text(if (busy) "生成中..." else "生成链接") }
+            }
         },
         dismissButton = {
             Row {
-                if (url != null && password.isNotEmpty()) TextButton({ copyText(context, password); toast(context, "密码已复制") }) { androidx.compose.material3.Text("复制密码") }
-                TextButton(close, enabled = !busy) { androidx.compose.material3.Text("关闭") }
+                if (url != null && password.isNotEmpty()) DialogAction("复制密码") { copyText(context, password); toast(context, "密码已复制") }
+                DialogAction("关闭", enabled = !busy, onClick = close)
             }
         },
     )
@@ -131,28 +139,27 @@ internal fun TrashPage(api: DriveApi, modifier: Modifier, back: () -> Unit) {
     val act = { f: suspend () -> Unit -> scope.launch { runCatching { f() }.onFailure { err = it as? DriveError }; tick++ } }
     Column(modifier.fillMaxSize()) {
         FullPage(back, "回收站", "删除的文件留在这里, 可以恢复", "trash-2" to { emptying = true }) {
-            err?.let { e -> ErrorNote(e.message ?: "出错了", Modifier.fillMaxWidth().padding(12.dp), e.kind, onRetry = { tick++ }) { err = null } }
+            err?.let { e -> ErrorNote(e.message ?: "出错了", Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp), e.kind, onRetry = { tick++ }) { err = null } }
             val items = list
-            if (items != null && items.isEmpty()) Note("trash-2", "回收站是空的", Modifier.padding(12.dp))
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
-                itemsIndexed(items.orEmpty(), key = { _, n -> n.id }) { i, n ->
-                    HomeRow(n.name, listOf(if (n.dir) "文件夹" else sizeText(n.size), "删除于 ${timeText(n.deletedAt)}").joinToString(" · "), divider = i > 0, lead = { Glyph(iconOf(n)) }, end = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            ToolIcon("undo-2") { act { api.restore(n.id) } }
-                            ToolIcon("x") { act { api.purge(n.id) } }
+            // 加载 / 空 走统一状态外壳, 有内容时整列一张分组卡片 (#230)
+            if (items.isNullOrEmpty()) StatePad(if (items == null) CardState.Loading else CardState.Empty, "回收站是空的", "trash-2")
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PAD) {
+                item {
+                    KitRowGroup {
+                        items.forEach { n ->
+                            KitRow(n.name, listOf(if (n.dir) "文件夹" else sizeText(n.size), "删除于 ${timeText(n.deletedAt)}").joinToString(" · "), lead = { GlassGlyph(iconOf(n)) }, end = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    ToolIcon("undo-2") { act { api.restore(n.id) } }
+                                    ToolIcon("x") { act { api.purge(n.id) } }
+                                }
+                            })
                         }
-                    })
+                    }
                 }
             }
         }
     }
-    if (emptying) AlertDialog(
-        onDismissRequest = { emptying = false },
-        title = { androidx.compose.material3.Text("清空回收站?") },
-        text = { androidx.compose.material3.Text("彻底删除, 不能恢复。") },
-        confirmButton = { TextButton({ emptying = false; act { api.emptyTrash() } }) { androidx.compose.material3.Text("清空", color = Aioa.colors.danger) } },
-        dismissButton = { TextButton({ emptying = false }) { androidx.compose.material3.Text("取消") } },
-    )
+    KitConfirm(emptying, "清空回收站?", { act { api.emptyTrash() } }, { emptying = false }, action = "清空", description = "里面的文件会被彻底删除, 不能恢复。", danger = true)
 }
 
 /** 我的分享: 链接, 到期, 有没有密码; 复制与撤销。 */
@@ -168,20 +175,24 @@ internal fun SharesPage(api: DriveApi, modifier: Modifier, back: () -> Unit) {
     val now = System.currentTimeMillis()
     Column(modifier.fillMaxSize()) {
         FullPage(back, "我的分享", "链接打开的是 Drive 的公开地址") {
-            err?.let { e -> ErrorNote(e.message ?: "出错了", Modifier.fillMaxWidth().padding(12.dp), e.kind, onRetry = { tick++ }) { err = null } }
+            err?.let { e -> ErrorNote(e.message ?: "出错了", Modifier.fillMaxWidth().padding(horizontal = PAGE_MARGIN, vertical = 8.dp), e.kind, onRetry = { tick++ }) { err = null } }
             val items = list
-            if (items != null && items.isEmpty()) Note("link", "还没有分享", Modifier.padding(12.dp))
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
-                itemsIndexed(items.orEmpty(), key = { _, s -> s.id }) { i, s ->
-                    val exp = s.expiresAt
-                    val sub = if (exp == null) "永久有效" else if (exp < now) "已过期" else "${timeText(exp)} 到期"
-                    HomeRow(s.name, sub, divider = i > 0, lead = { Glyph("link") }, end = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            if (s.hasPassword) SoftTag("密码", c.warning)
-                            ToolIcon("copy") { copyText(context, s.url); toast(context, "链接已复制") }
-                            ToolIcon("x") { scope.launch { runCatching { api.unshare(s.id) }.onFailure { err = it as? DriveError }; tick++ } }
+            if (items.isNullOrEmpty()) StatePad(if (items == null) CardState.Loading else CardState.Empty, "还没有分享", "link")
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PAD) {
+                item {
+                    KitRowGroup {
+                        items.forEach { s ->
+                            val exp = s.expiresAt
+                            val sub = if (exp == null) "永久有效" else if (exp < now) "已过期" else "${timeText(exp)} 到期"
+                            KitRow(s.name, sub, lead = { GlassGlyph("link") }, end = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (s.hasPassword) SoftTag("密码", c.warning)
+                                    ToolIcon("copy") { copyText(context, s.url); toast(context, "链接已复制") }
+                                    ToolIcon("x") { scope.launch { runCatching { api.unshare(s.id) }.onFailure { err = it as? DriveError }; tick++ } }
+                                }
+                            })
                         }
-                    })
+                    }
                 }
             }
         }

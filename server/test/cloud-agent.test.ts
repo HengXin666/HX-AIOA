@@ -232,6 +232,11 @@ test("额度与渲染: 失败账号保留, ratio 换成百分比, 工具摘要�
   assert.deepEqual(msg.blocks.map((b) => b.type), ["markdown", "tool", "status", "error"]);
   assert.equal((msg.blocks[1] as { summary: string }).summary.length, 200);
   assert.ok(msg.html?.includes("search"));
+  const done = normalizeMessage({ id: "d", role: "assistant", text: "好", createdAt: 1, jobStatus: "completed" });
+  assert.deepEqual(done.blocks.map((b) => b.type), ["markdown"], "正常完成不成块, 气泡里不出 completed");
+  assert.equal(done.html, undefined);
+  const bad = normalizeMessage({ id: "f", role: "assistant", text: "", createdAt: 1, jobStatus: "failed" });
+  assert.deepEqual(bad.blocks, [{ type: "status", state: "failed", text: "失败" }]);
 });
 
 /** 经宿主装配的路由: 门控, 参数校验, 出网走 ctx.fetch。 */

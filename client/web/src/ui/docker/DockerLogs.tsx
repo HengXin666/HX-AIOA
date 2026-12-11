@@ -3,6 +3,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { useEffect, useRef, useState } from "react";
 import { createEngine } from "../../term/engine";
 import type { DkApi } from "./source";
+import { KitLoading } from "../kit";
 
 const LOG_FONT = 12;
 const FOLLOWING = "跟随中";
@@ -11,7 +12,7 @@ const FOLLOWING = "跟随中";
 // 安卓同名 (ui/docker/DockerLogs.kt)
 export function DockerLogs({ dk, c }: { dk: DkApi; c: DkContainer }) {
   const box = useRef<HTMLDivElement>(null);
-  const [note, setNote] = useState("加载中");
+  const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     let dead = false;
     const cleanup: (() => void)[] = [];
@@ -47,9 +48,13 @@ export function DockerLogs({ dk, c }: { dk: DkApi; c: DkContainer }) {
   return (
     <div className="flex min-h-0 flex-col gap-2">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Badge variant="outline" dot={note === FOLLOWING ? "success" : "muted"} live={note === FOLLOWING}>
-          {note}
-        </Badge>
+        {note === null ? (
+          <KitLoading inline label="正在读取日志" />
+        ) : (
+          <Badge variant="outline" dot={note === FOLLOWING ? "success" : "muted"} live={note === FOLLOWING}>
+            {note}
+          </Badge>
+        )}
         最近 {DK_LOG_TAIL} 行
       </div>
       <div ref={box} aria-label={`${c.name} 的日志`} className="h-[62vh] min-h-72 rounded-md border bg-background p-1" />

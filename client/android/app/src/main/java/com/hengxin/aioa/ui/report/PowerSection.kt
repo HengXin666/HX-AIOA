@@ -3,7 +3,6 @@ package com.hengxin.aioa.ui.report
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -12,6 +11,7 @@ import com.hengxin.aioa.data.PowerParts
 import com.hengxin.aioa.data.WeekReport
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.StackBars
 import com.hengxin.aioa.kit.StateBody
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.hxPalette
@@ -52,7 +52,7 @@ fun PowerSection(r: WeekReport, modifier: Modifier) {
                 Stat(mah(total.total / r.days), "日均", Modifier.weight(1f))
             }
             val days = Array(r.days) { d -> powerParts(r.power[d]).map { (it.second * CENTI).toInt() }.toIntArray() }
-            StackBars(days, colors, emptyList(), WEEK_DAYS.map { "周$it" }, c.text, Modifier.fillMaxWidth().height(150.dp))
+            StackBars(days.map { d -> d.map(Int::toFloat) }, colors, current = -1, labels = WEEK_DAYS.map { "周$it" }, height = WEEK_BARS_H)
             Legend(powerParts(total).mapIndexed { i, (name, v) -> "$name ${mah(v)}" to colors[i] })
         }
         val on = r.battery.perHour(r.battery.onMs, r.battery.onDrop)

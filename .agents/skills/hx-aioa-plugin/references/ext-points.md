@@ -1,6 +1,6 @@
 # 扩展点契约
 
-真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这十个点, 插件不能自定义扩展点。
+真源: `EXT_POINTS` 在 `protocol/src/v1/plugin-v2.ts`, 内核裁决在 `server/src/plugins/kernel.ts` (`contributions`), 服务端执行在 `server/src/plugins/sdk/host.ts`。宿主只认这十一个点, 插件不能自定义扩展点; 处处可切面 (#578, `docs/design/aop.md`) 的插件自定义切点在 P5 开放, 届时本句随之改。
 
 ## 总表
 
@@ -72,7 +72,7 @@
 
 ## core.theme.base
 
-- `light` / `dark` 是颜色令牌到 `#RRGGBB` 或 `#RRGGBBAA` 的映射, 令牌只能是 `THEME_TOKENS` (background, surface, surfaceAlt, border, text, textSecondary, accent, onAccent, success, warning, danger), 没写的沿用默认主题。
+- `light` / `dark` 是颜色令牌到 `#RRGGBB` 或 `#RRGGBBAA` 的映射, 没写的沿用默认主题。令牌按主题契约 1.1 写语义令牌名 (`THEME_TOKENS`: background, card, popover, sidebar, muted, border, text, textMuted, accent, onAccent, info, chart1..chart5); `success` `warning` `danger` 锁定不能写; 1.0 的 `surface` `surfaceAlt` `textSecondary` 还认, 但会提示废弃, 改写 `card` / `popover`, `muted`, `textMuted`。表见 `docs/api/theme.md`。
 - 默认主题内置在客户端, 不是插件。用户自己选的强调色仍然优先。
 
 ## core.chat.renderer

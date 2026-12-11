@@ -1,5 +1,7 @@
 package com.hengxin.aioa.gallery
 
+import com.hengxin.aioa.kit.KitEntitySize
+import com.hengxin.aioa.kit.KitEntityHead
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,16 +20,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.page
+import com.hengxin.aioa.kit.liuliShadow
+import com.hengxin.aioa.kit.liuli
+import com.hengxin.aioa.kit.SheetSurface
+import com.hengxin.aioa.kit.Liuli
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.Initial
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.Text
@@ -39,20 +44,17 @@ import com.hengxin.aioa.kit.hxPalette
 @Composable
 private fun Sheet(content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("HX-AIOA 开发", "4 人 · 3 个 Agent", back = 3)
         Box(Modifier.weight(1f)) {
             Column(Modifier.padding(horizontal = 12.dp)) {
                 TimeChip("20:31", Modifier)
                 Msg("小明", "成员", hxPalette().chart3, "新总览那套图表在低端机上会不会掉帧?", Modifier)
             }
-            Box(Modifier.fillMaxSize().background(c.scrim.copy(alpha = 0.5f)))
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-                    .background(c.popover).padding(horizontal = 18.dp, vertical = 10.dp),
-            ) {
-                Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp).width(36.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.border))
-                content()
+            // 底部弹层: Kit SheetSurface (自带把手), 截图里不开窗口, 材质由这里加 (浮层投影 + 琉璃)
+            val shape = RoundedCornerShape(Liuli.radius)
+            SheetSurface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).liuliShadow(shape, float = true).liuli(shape)) {
+                Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp)) { content() }
             }
         }
     }
@@ -73,15 +75,10 @@ fun PersonSheetDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
     Sheet {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        KitEntityHead("小明", sub = "xiaoming · 在线", tags = { SoftTag("成员", c.textSecondary); SoftTag("真人", pal.chart3) }) {
             Box {
-                Initial("小", 64, pal.chart3)
+                KitAvatar("小", KitEntitySize.Card.face, com.hengxin.aioa.kit.Face.Person(null))
                 Box(Modifier.align(Alignment.BottomEnd)) { LiveDot(c.success, 8.dp) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("小明", c.text, 20, weight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SoftTag("成员", c.textSecondary); SoftTag("真人", pal.chart3) }
-                Text("xiaoming · 在线", c.textSecondary, 13)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -106,13 +103,8 @@ fun AgentSheetDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
     Sheet {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            AgentFace(pal.chart2, 64)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("oa_1", c.text, 20, weight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SoftTag("Agent", pal.chart2); SoftTag("运行中", c.success) }
-                Text("hx-aioa 1.1 · hxaioa 0.4.0", c.textSecondary, 13)
-            }
+        KitEntityHead("oa_1", sub = "hx-aioa 1.1 · hxaioa 0.4.0", tags = { SoftTag("Agent", pal.chart2); SoftTag("运行中", c.success) }) {
+            AgentFace("oa_1", KitEntitySize.Card.face)
         }
         Spacer(Modifier.height(14.dp))
         Fact("所在群", "HX-AIOA 开发")
@@ -134,7 +126,7 @@ fun AgentSheetDemo() {
 fun AgentSettingsDemo() {
     val c = Aioa.colors
     val pal = hxPalette()
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.page)) {
         SubBar("Agent 设置", "oa_1 · HX-AIOA 开发", right = "")
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             HomeSection("基本") {

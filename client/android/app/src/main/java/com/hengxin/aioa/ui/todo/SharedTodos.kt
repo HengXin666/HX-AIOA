@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.todo
 
-import com.hengxin.aioa.kit.Capsule
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Sheet
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
@@ -88,7 +89,7 @@ object SharedTodos {
             val err = withContext(Dispatchers.IO) {
                 Api.call(context, "PUT", listOf(Constants.PDATA_API, Constants.TODO_PLUGIN, Constants.TODO_COLL, "${r.channel}:${r.id}"), JSONObject().put("ver", cur.optInt("ver")).put(KEY_BODY, body), mapOf(Constants.QUERY_OWNER to owner)).error
             }
-            if (err != null) Capsule.show("没改成: $err")
+            if (err != null) kitToast("没改成: $err")
             pull(context, owner)
         }
     }
@@ -123,13 +124,13 @@ private fun SharedTodoSheet(owner: String, onClose: () -> Unit) {
     Sheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("共享自 ${shares.firstOrNull()?.ownerName.orEmpty()}", c.text, 17, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            if (list == null) Text("加载中...", c.textSecondary, 13, Modifier.padding(16.dp))
+            if (list == null) KitLoading(Modifier.padding(16.dp))
             list.orEmpty().groupBy { it.areaKey }.forEach { (area, items) ->
                 val role = roles[area] ?: SHARE_READ
                 Text("$area · ${roleText(role)}", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 items.sortedBy { it.finished }.forEach { r ->
                     val icon = if (r.finished) "square-check" else "square"
-                    OneRow(icon, r.title, pad = 16, onClick = if (role == SHARE_READ) null else ({ SharedTodos.toggle(context, owner, r) }))
+                    OneRow(icon, r.title, onClick = if (role == SHARE_READ) null else ({ SharedTodos.toggle(context, owner, r) }))
                 }
             }
         }

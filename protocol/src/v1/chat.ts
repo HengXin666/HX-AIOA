@@ -1,10 +1,12 @@
 import { API_V1 } from "./constants";
 import type { AgentPlanState } from "./agent-plan";
 import type { AgentTrigger, SkillReport } from "./agent-skill";
+import type { CloudProduct } from "./ctx";
 import type { Envelope } from "./event";
 import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
 import type { RoomRole } from "./room";
+import type { NotifyMode } from "./projects";
 
 // 群资料: 群的 channel 是服务端分配的数字 id (#201), 永久不变, 群名只是 title; 内置会话 (系统, 邮件, 备忘, 插件, 单聊) 用固定 id
 export const GROUP_ID_RE = /^[1-9]\d{0,14}$/;
@@ -17,7 +19,8 @@ export type ChatMeta = {
   title?: string;
   avatar?: string;
   pinned?: boolean;
-  muted?: boolean;
+  // 我对本群的提醒 (#259), 没设不写
+  notify?: NotifyMode;
   read?: number;
   digest?: DigestKind;
   agents?: ChatAgent[];
@@ -34,6 +37,8 @@ export type ChatMeta = {
   // 群主 / 管理员关掉 "正在监听" 与 "正在输入" 提示 (省额度); 不写为开
   hideListening?: boolean;
   hideTyping?: boolean;
+  // 群主关掉外接令牌 (#266): false 时该群对所有外接令牌不可见, 不可发
+  ctx?: boolean;
   // 群被删除的时间: 只留这一行墓碑让各端删本地记录并隐藏; 之后再有消息进来群会重新出现
   deleted?: number;
   // 群公告 (#133), 群主与管理员可改
@@ -46,7 +51,10 @@ export type ChatMeta = {
   // 群资料改动时间; 已读与 Agent 活跃不改它
   updated: number;
 };
-// 群里接入的 Agent: 一个来源 + 一把 key; 主人只定名字和可读的群, 指令由服务端下发
+// 群消息一页 (升序); 带 unreadAfter 时 unreadBefore = 已读位置之后, 这一页之前, 别人发的未撤回消息条数, 最多数到 UNREAD_COUNT_MAX
+export type ChatPage = { messages: Envelope[]; head: number; unreadBefore?: number };
+export const UNREAD_COUNT_MAX = 1000;
+// 定时巡群的云 Agent (#534): 一个来源 + 一把 key; 主人只定名字和可读的群, 指令由服务端下发
 // joined 为最近一次报到时间, pending 表示指令变了但它还没重新报到; brief 只是旧数据
 export type ChatAgent = {
   keyId: string;
@@ -83,30 +91,37 @@ export type ChatAgent = {
   warned?: string[];
   // 接法 (#168): 不写为完整接入; push 为仅推送 (宿主不允许被外部系统驱动时, 用它自己的定时跑任务, 只往群里推结果)
   mode?: AgentMode;
+  // 接入时主人写的每轮任务, 网页指引按它现算 (#534)
+  task?: string;
+  // 接入时主人点的云 Agent 产品 (#571), 网页指引写上产品名
+  product?: CloudProduct;
 };
 export type AgentMode = "full" | "push";
 export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
-// 接入时可选带上定时与任务, 只写进这次的接入语, 不存
-export type AgentJob = { interval?: number; task?: string };
-export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "muted" | "read" | "digest" | "hideListening" | "hideTyping" | "view" | "feedTags" | "notice">>;
+// 接入时可带任务; 任务存进 ChatAgent.task, 定时由 skill 自适应, 不再存 (#585)
+export type AgentJob = { task?: string };
+// digest 给 null 是改回普通群
+export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "read" | "hideListening" | "hideTyping" | "ctx" | "view" | "feedTags" | "notice">> & { digest?: DigestKind | null };
 export type AgentRequest = { name: string; reads?: string[]; mode?: AgentMode } & AgentJob;
 export const AGENT_ACTIVE_STEP_MS = 120_000;
 export const MAX_AGENT_TASK = 2000;
 export type AgentAck = { version: string };
-// 收藏按引用: ev 是原消息的当前版本; gone 表示原消息已撤回 / 删除 / 清空, ev 只剩收藏时的摘要
+// 收藏按账号存, 按引用: ev 是原消息的当前版本; gone 表示原消息已撤回 / 删除 / 清空, ev 只剩收藏时的摘要
 export type Favorite = { seq: number; saved: number; ev: Envelope; gone?: boolean };
-// 接入 / 重新接入结果, 只给这一次: prompt 一段接入语 (文档链接, 任务, 密钥), key 另给一份方便单独复制
+// 接入 / 重新接入结果, 只给这一次: prompt 是一句话接入 (网页指引地址里带密钥), key 另给一份方便单独复制
 export type OnboardResult = { agent: ChatAgent; prompt: string; key: string };
 export type ChatMessages = { messages: Envelope[]; head: number };
 export type ChatCleared = { deleted: number; cleared: number };
 // 资料 / 收藏变化时广播, 客户端据此增量拉取
 // topic=chats 带 chat 时为收帧人视图下的整份群资料, 客户端直接替换不必重拉; 只发给群成员与主人
-export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "todos" | "senders"; channel?: string; chat?: ChatMeta };
+// topic=faces (#468): 有人换了账号头像, faces 为 uid -> 新头像 id (空串是去掉了), 发给同群的人与主人, 端上更新记下的头像
+export const CHAT_SYNC_FACES = "faces";
+export type ChatSyncFrame = { t: "chat_sync"; topic: "chats" | "favorites" | "todos" | "senders" | typeof CHAT_SYNC_FACES; channel?: string; chat?: ChatMeta; faces?: Record<string, string> };
 /**
  * 系统发送者登记 (#123 #128): 服务端自己发消息用的来源 (system, system:*, 终端) 第一次发言时自动登记。
  * name 是发送时的默认名, alias 是主人改的名 (新消息按它发, 客户端旧消息也按它显示), avatar 是主人设的头像 id。
  */
-// agent: 现有群 Agent 的来源; gone: 已移出的 Agent (行留着保住头像, 旧消息照样显示, 设置页不再列出) (#139)
+// agent: 现有云 Agent 的来源; gone: 已移出的 Agent (行留着保住头像, 旧消息照样显示, 设置页不再列出) (#139)
 export type SenderMeta = { sid: string; name: string; icon?: string; alias?: string; avatar?: string; first: number; last: number; updated: number; agent?: boolean; gone?: boolean };
 export type SenderPatch = { alias?: string | null; avatar?: string | null };
 export const PATH_SENDERS = `${API_V1}/senders`;
@@ -128,7 +143,7 @@ export const PATH_CHAT_AGENTS = `${API_V1}/chats/{channel}/agents`;
 export const PATH_CHAT_AGENT = `${API_V1}/chats/{channel}/agents/{keyId}`;
 export const PATH_CHAT_AGENT_ROTATE = `${API_V1}/chats/{channel}/agents/{keyId}/rotate`;
 export const PATH_CHAT_AGENT_PROMPT = `${API_V1}/chats/{channel}/agents/{keyId}/prompt`;
-// 群 Agent 用自己的 key 拉取接入指令与报到
+// 定时巡群的云 Agent用自己的 key 拉取接入指令与报到
 export const PATH_AGENT_GUIDE = `${API_V1}/chat-agent/guide`;
 export const PATH_AGENT_GUIDE_ACK = `${API_V1}/chat-agent/ack`;
 export const HEADER_GUIDE_VERSION = "X-Aioa-Guide-Version";

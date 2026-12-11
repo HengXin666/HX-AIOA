@@ -19,20 +19,18 @@ class ProxyController(context: Context) {
         .readTimeout(Constants.PROXY_TEST_TIMEOUT_MS * 2L, TimeUnit.MILLISECONDS)
         .build()
 
-    // 并发测试分组内全部节点, 返回 节点名 -> 延迟毫秒, 超时的节点不在结果里
-    fun groupDelay(): Map<String, Int> {
-        val url = base().addPathSegment("group").addPathSegment(Constants.PROXY_GROUP).addPathSegment("delay")
+    // 只测这一个节点的延迟, 超时或失败返回 null; 不用 group/delay, 它会让每个节点同时建一次上游会话
+    fun delay(name: String): Int? {
+        val url = providerUrl().addPathSegment(name).addPathSegment("healthcheck")
             .addQueryParameter("url", Constants.PROXY_TEST_URL)
             .addQueryParameter("timeout", Constants.PROXY_TEST_TIMEOUT_MS.toString())
             .build()
-        val json = call(Request.Builder().url(url).get()) ?: return emptyMap()
-        return json.keys().asSequence().associateWith { json.optInt(it) }.filterValues { it > 0 }
+        return call(Request.Builder().url(url).get())?.optInt("delay")?.takeIf { it > 0 }
     }
 
     // 订阅解析出的全部节点, 带最近一次测速结果 (0 表示未测或超时)
     fun nodes(): List<NodeInfo> {
-        val url = base().addPathSegment("providers").addPathSegment("proxies").addPathSegment(PROVIDER).build()
-        val list = call(Request.Builder().url(url).get())?.optJSONArray("proxies") ?: return emptyList()
+        val list = call(Request.Builder().url(providerUrl().build()).get())?.optJSONArray("proxies") ?: return emptyList()
         return (0 until list.length()).map { i ->
             val o = list.getJSONObject(i)
             val history = o.optJSONArray("history")
@@ -44,7 +42,7 @@ class ProxyController(context: Context) {
     // 让内核立刻重新下载订阅
     fun refreshSubscription(): Boolean = send(
         Request.Builder()
-            .url(base().addPathSegment("providers").addPathSegment("proxies").addPathSegment(PROVIDER).build())
+            .url(providerUrl().build())
             .put("".toRequestBody(JSON)),
     )
 
@@ -60,11 +58,7 @@ class ProxyController(context: Context) {
         Request.Builder().url(groupUrl()).put(JSONObject().put("name", name).toString().toRequestBody(JSON)),
     )
 
-    fun reload(configPath: String): Boolean = send(
-        Request.Builder()
-            .url(base().addPathSegment("configs").addQueryParameter("force", "true").build())
-            .put(JSONObject().put("path", configPath).toString().toRequestBody(JSON)),
-    )
+    private fun providerUrl(): HttpUrl.Builder = base().addPathSegment("providers").addPathSegment("proxies").addPathSegment(PROVIDER)
 
     private fun groupUrl(): HttpUrl = base().addPathSegment("proxies").addPathSegment(Constants.PROXY_GROUP).build()
 

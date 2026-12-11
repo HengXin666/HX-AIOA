@@ -1,8 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
-import { CopyField } from "@hx/ui/ui/copy-field";
-import { Skeleton } from "@hx/ui/ui/skeleton";
 import { Switch } from "@hx/ui/ui/switch";
 import type { PluginInstalled } from "@hx-aioa/protocol";
 import {
@@ -14,7 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { KitCopy, kitToast } from "../../kit/feedback";
 import { nav } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
 import { Markdown } from "@hx/ui/agent";
@@ -25,12 +22,13 @@ import { PluginSlot } from "../../pview/Slot";
 import { PluginSettings } from "./Settings";
 import { Trust } from "./Trust";
 import { DefaultOn } from "./DefaultOn";
-import { Act, Note, Task } from "./detail-parts";
+import { Act, Note } from "./detail-parts";
 import { Facets, Gallery, ShowHead } from "./Showcase";
+import { KitConfirm, KitLoading } from "../../kit";
 
 const GH_ID = "hengxin666.gh";
 
-// 插件详情 (对照安卓 PluginDetailPage): 管理员放行, 启用开关或安装, 安装后的接入语 (只显示一次), 已安装管理, 任务提示词, 介绍
+// 插件详情 (对照安卓 PluginDetailPage): 管理员放行, 启用开关或安装, 装好后的一句话接入 (只显示一次), 已安装管理, 介绍
 export function Detail({
   id,
   onBack,
@@ -43,7 +41,7 @@ export function Detail({
   const [d, setD] = useState<plugins.Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // 接入语含密钥, 只放内存, 离开页面就没了
+  // 一句话里带密钥, 只放内存, 离开页面就没了
   const [handoff, setHandoff] = useState<PluginInstalled | null>(null);
   const [risky, setRisky] = useState<"allow" | "enable" | null>(null);
   const [rev, bump] = plugins.usePluginRev();
@@ -60,7 +58,7 @@ export function Detail({
       onChanged();
       bump();
     } catch (e) {
-      toast.error(errText(e));
+      kitToast.error(errText(e));
     } finally {
       setBusy(false);
     }
@@ -78,7 +76,7 @@ export function Detail({
         {error ? (
           <p className="text-sm text-destructive">{error}</p>
         ) : (
-          <Skeleton className="h-48 w-full rounded-xl" />
+          <KitLoading height={192} />
         )}
       </>
     );
@@ -124,18 +122,12 @@ export function Detail({
       )}
       {error && <p className="px-1 text-sm text-destructive">{error}</p>}
       {handoff && (
-        <Group title="接入群 Agent">
-          <p className="text-xs text-muted-foreground">
-            整段原样发给你的 Agent (本机的或云端的都行), 它会自己装好,
-            建定时并报到; 任务和规则来自插件, 不用改。里面有密钥, 只显示这一次。
-          </p>
-          <CopyField
-            label="接入语"
+        <Group title="发给你的 Agent">
+          <KitCopy field
             value={handoff.prompt}
             multiline
-            maxHeight={220}
+            data-plugin-line=""
           />
-          <CopyField label="密钥" value={handoff.key} masked maskPeek={4} />
         </Group>
       )}
       </div>
@@ -176,7 +168,7 @@ export function Detail({
                 </Act>
               )}
               {allowed && (
-                <ConfirmDialog
+                <KitConfirm
                   trigger={
                     <Button size="sm" variant="outline" disabled={busy}>
                       <ShieldOff />
@@ -185,8 +177,8 @@ export function Detail({
                   }
                   title={`撤销放行 ${e.name}?`}
                   description="所有账号一起停用, 已装的一并卸掉, 数据保留。"
-                  tone="destructive"
-                  confirmLabel="撤销"
+                  danger
+                  action="撤销"
                   onConfirm={() => perform(() => plugins.revoke(id))}
                 />
               )}
@@ -218,12 +210,6 @@ export function Detail({
         </Group>
       ) : !installed ? (
         <Group title="安装">
-          <p className="text-xs text-muted-foreground">
-            安装会建群, 发 Agent 密钥, 下发工作台。
-            {(e as { agent?: { schedule?: string } }).agent?.schedule
-              ? ` 建议的定时: ${(e as { agent?: { schedule?: string } }).agent?.schedule}。`
-              : ""}
-          </p>
           <Button
             className="self-start"
             disabled={busy}
@@ -273,7 +259,7 @@ export function Detail({
                 打开群
               </Act>
             )}
-            <ConfirmDialog
+            <KitConfirm
               trigger={
                 <Button
                   size="sm"
@@ -287,8 +273,8 @@ export function Detail({
               }
               title={`卸载 ${e.name}?`}
               description="会作废它的 Agent 密钥并移除工作台面板。群里的消息和待办保留, 重新安装能接上。"
-              tone="destructive"
-              confirmLabel="卸载"
+              danger
+              action="卸载"
               onConfirm={() =>
                 perform(() =>
                   plugins.uninstall(id).then(() => setHandoff(null)),
@@ -302,7 +288,6 @@ export function Detail({
       {(installed || allowed) && !d.foreign && <PluginSettings id={id} />}
       {d.enabled && <PluginSlot slot="plugin.detail" plugin={id} />}
       {d.enabled && <ViewDiagFold plugin={id} />}
-      {d.task && <Task task={d.task} installed={Boolean(installed)} />}
       </div>
       <Card className="min-w-0 p-4 lg:col-start-1 lg:row-start-2">
         <h3 className="mb-2 text-xs font-medium text-muted-foreground">介绍</h3>
@@ -319,13 +304,13 @@ export function Detail({
       </Card>
       </div>
       {risky && (
-        <ConfirmDialog
+        <KitConfirm
           open
           onOpenChange={(o) => !o && setRisky(null)}
           title={`${risky === "allow" ? "放行" : "启用"} ${e.name}?`}
           description={`它要这些高危权限: ${d.risky.join(", ")}。确认你信任它。`}
-          tone="destructive"
-          confirmLabel={risky === "allow" ? "放行" : "启用"}
+          danger
+          action={risky === "allow" ? "放行" : "启用"}
           onConfirm={() =>
             perform(() =>
               risky === "allow"

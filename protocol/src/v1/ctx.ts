@@ -1,0 +1,297 @@
+import { API_V1 } from "./constants";
+import type { AgentFeatured, TokenAgentKind } from "./agent-kinds";
+import type { ChatAgent } from "./chat";
+import type { PromptId } from "./prompts";
+
+// 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
+export const CTX_TOKEN_PREFIX = "hxc_";
+export const CTX_ID_PREFIX = "ctx_";
+export const CTX_MENTION_PREFIX = "ctx:";
+export const CTX_SOURCE_TYPE = "ctx";
+export const ctxMention = (id: string): string => `${CTX_MENTION_PREFIX}${id}`;
+// 机器人回帖的来源 id 与 @ 目标同形
+export const ctxSourceId = ctxMention;
+
+// 范围跟 #259 的层级走: 工作区 w:, 项目 j:, 域 d:, 单群 channel; 服务端实时展开, 新群自动可见
+export type CtxScope =
+  | { kind: "workspace"; id: `w:${string}` }
+  | { kind: "project"; id: `j:${string}` }
+  | { kind: "domain"; id: `d:${string}` }
+  | { kind: "room"; channel: string };
+export type CtxScopeKind = CtxScope["kind"];
+export const CTX_SCOPE_KINDS: readonly CtxScopeKind[] = ["workspace", "project", "domain", "room"];
+export const CTX_SCOPE_KIND_LABEL: Record<CtxScopeKind, string> = { workspace: "工作区", project: "项目", domain: "域", room: "群" };
+export type CtxPerm = "read" | "listen" | "send";
+export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send"];
+export type CtxTrigger = "mention";
+export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
+
+// 谁能 @ 这个机器人: 仅颁发者 (默认), 看得到本群的所有人, 或指定账号 (颁发者总在内)
+export type CtxMentionMode = "self" | "all" | "list";
+export const CTX_MENTION_MODES: readonly CtxMentionMode[] = ["self", "all", "list"];
+export type CtxMention = { mode: CtxMentionMode; users?: string[] };
+export const CTX_MENTION_DEFAULT: CtxMention = { mode: "self" };
+export const CTX_MENTION_USERS_MAX = 100;
+
+/** 账号 uid 能不能 @ 触发这把令牌; uid 为空表示发送者不是账号 (Agent, 插件, 其它外接), 只有 all 放行。 */
+export function ctxMentionAllows(g: Pick<CtxGrant, "uid" | "mention">, uid: string | undefined): boolean {
+  const m = g.mention ?? CTX_MENTION_DEFAULT;
+  if (m.mode === "all") return true;
+  if (!uid) return false;
+  return uid === g.uid || (m.mode === "list" && !!m.users?.includes(uid));
+}
+
+// 机器人在群里的显示名默认是 "{颁发者显示名}的{令牌名}", 防冒充; 只有系统管理员能用实例设置关掉前缀
+export const CTX_NAME_JOIN = "的";
+export const CTX_SETTING_ISSUER_PREFIX = "ctxIssuerPrefix";
+export const ctxBotName = (issuer: string, name: string, prefix: boolean): string => (prefix && issuer ? `${issuer}${CTX_NAME_JOIN}${name}` : name);
+
+// kind: 本地 Agent 或用户触发的云 Agent (#534); product: 主人点的产品 (#571), 本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 网页指引按它出写法与产品名
+export type CtxGrant = {
+  id: string;
+  name: string;
+  uid: string;
+  kind: TokenAgentKind;
+  product?: AgentProduct;
+  scope: CtxScope;
+  perms: CtxPerm[];
+  triggers: CtxTrigger[];
+  filter?: string;
+  // 没有时按 CTX_MENTION_DEFAULT
+  mention?: CtxMention;
+  prefix: string;
+  created: number;
+  expires: number;
+  used?: number;
+  client?: string;
+  // 第一次用令牌调 /ctx/* 的时间; 这一刻服务端在群里发 "已接入" (#534)
+  joined?: number;
+};
+
+// 过滤器: 账号在设置里声明, 令牌引用, Agent 看不到; drop / mask 命中即停, redact / alias 可叠加
+export type CtxMatchKind = "text" | "file" | "card" | "bundle";
+export const CTX_MATCH_KINDS: readonly CtxMatchKind[] = ["text", "file", "card", "bundle"];
+export type CtxMatch = { from?: string[]; rooms?: string[]; kinds?: CtxMatchKind[]; text?: string };
+type NonEmpty<T> = [T, ...T[]];
+// 丢弃 / 屏蔽 / 换名字至少要一个条件, 否则作用于每一条消息; 打码的 pattern 本身就是条件
+export type CtxMatchSome = CtxMatch & ({ from: NonEmpty<string> } | { rooms: NonEmpty<string> } | { kinds: NonEmpty<CtxMatchKind> } | { text: string });
+export type CtxRule =
+  | { when: CtxMatchSome; do: "drop" }
+  | { when: CtxMatchSome; do: "mask"; with?: string }
+  | { when: CtxMatch; do: "redact"; pattern: string; with?: string }
+  | { when: CtxMatchSome; do: "alias"; as: string };
+export type CtxRuleAction = CtxRule["do"];
+// 编辑中的规则: 条件可以还没填, 过了 ctxRuleProblem 才是 CtxRule
+export type CtxRuleDraft = { [A in CtxRuleAction]: Omit<Extract<CtxRule, { do: A }>, "when"> & { when: CtxMatch } }[CtxRuleAction];
+export const CTX_RULE_ACTIONS: readonly CtxRuleAction[] = ["drop", "mask", "redact", "alias"];
+export type CtxFilter = { id: string; name: string; v: 1; rules: CtxRule[] };
+export const CTX_MASK_TEXT = "[已屏蔽]";
+export const CTX_REDACT_TEXT = "***";
+
+// 对外的消息形状: 由 Envelope 归一而来, 过滤与渲染都只看它
+export type CtxMsgKind = "text" | "image" | "file" | "card" | "feed" | "mail" | "bundle";
+export type CtxQuote = { seq: number; from: string; name: string; text: string };
+export type CtxAttach = { type: string; summary: string; handle: string };
+export type CtxBundleItem = { from: string; name: string; text: string };
+export type CtxBundleCard = { count: number; head: CtxBundleItem[]; room?: string };
+export type CtxMsg = {
+  seq: number;
+  ts: number;
+  room: string;
+  roomName?: string;
+  from: string;
+  name: string;
+  kind: CtxMsgKind;
+  text: string;
+  bot?: boolean;
+  masked?: boolean;
+  gone?: boolean;
+  quote?: CtxQuote;
+  attach?: CtxAttach;
+  bundle?: CtxBundleCard;
+  mentions?: string[];
+};
+
+// 接口: 都在 /api/v1/ctx/, Bearer 外接令牌
+export const PATH_CTX = `${API_V1}/ctx`;
+// GET 看自己; DELETE 结束自己 (干完活自行吊销, 用户触发的云 Agent 用 hxaioa ctx done)
+export const PATH_CTX_ME = `${PATH_CTX}/me`;
+export const PATH_CTX_ROOMS = `${PATH_CTX}/rooms`;
+export const PATH_CTX_MESSAGES = `${PATH_CTX}/messages`;
+export const PATH_CTX_THREAD = `${PATH_CTX}/thread/{seq}`;
+export const PATH_CTX_BUNDLE = `${PATH_CTX}/bundle/{seq}`;
+export const PATH_CTX_SEARCH = `${PATH_CTX}/search`;
+export const PATH_CTX_LISTEN = `${PATH_CTX}/listen`;
+export const PATH_CTX_SEND = `${PATH_CTX}/send`;
+export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
+export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
+// 颁发账号自己管理 (账号登录态): 令牌与过滤器
+export const PATH_CTX_GRANTS = `${API_V1}/ctx-grants`;
+export const PATH_CTX_GRANT = `${API_V1}/ctx-grants/{id}`;
+export const PATH_CTX_FILTERS = `${API_V1}/ctx-filters`;
+export const PATH_CTX_FILTER = `${API_V1}/ctx-filters/{id}`;
+// 群成员看本群有哪些外接机器人在读 (在读提示与 @ 选择器), 账号登录态
+export const PATH_CHAT_CTX = `${API_V1}/chats/{channel}/ctx`;
+
+export type CtxFormat = "text" | "json";
+export const CTX_FORMATS: readonly CtxFormat[] = ["text", "json"];
+export const CTX_DEFAULT_FORMAT: CtxFormat = "text";
+export const CTX_DEFAULT_LIMIT = 50;
+export const CTX_MAX_LIMIT = 200;
+export const CTX_DEFAULT_MAX_CHARS = 500;
+export const CTX_BUDGET_CHARS = 24_000;
+export const CTX_QUOTE_CHARS = 20;
+export const CTX_CONTEXT_COUNT = 30;
+export const CTX_DEFAULT_WAIT_S = 25;
+export const CTX_MAX_WAIT_S = 55;
+export const CTX_TTL_DEFAULT_DAYS = 90;
+export const CTX_TTL_MAX_DAYS = 365;
+export const CTX_SETTING_TTL = "ctxTtlDays";
+/** 有效期天数 (颁发的 ttlDays 与设置键 ctxTtlDays 同一规则): 1 到 CTX_TTL_MAX_DAYS 的整数。 */
+export const ctxTtlValid = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= CTX_TTL_MAX_DAYS;
+// 续读游标: text 格式放在响应头, json 放在 cursor 字段
+export const CTX_HEADER_CURSOR = "X-Ctx-Cursor";
+
+export const CTX_Q = {
+  room: "room",
+  anchor: "anchor",
+  before: "before",
+  after: "after",
+  limit: "limit",
+  format: "format",
+  maxChars: "max_chars",
+  q: "q",
+  from: "from",
+  has: "has",
+  cursor: "cursor",
+  wait: "wait",
+} as const;
+
+// 通用参数
+export type CtxCommonQuery = { format?: CtxFormat; max_chars?: number };
+// 续读: 超出总字数时省略最早的部分, cursor 为保留部分最早一条的 seq, 用 anchor=cursor&before=N 往前翻
+export type CtxPage = { messages: CtxMsg[]; cursor?: number; omitted?: number };
+
+export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number };
+export type CtxRoom = { room: string; name: string; members: number; active: number; head: number };
+export type CtxRooms = { rooms: CtxRoom[] };
+
+// anchor: newest (默认) | seq 数字 | 时间 (毫秒或 ISO)
+export type CtxAnchor = "newest" | number | string;
+export type CtxMessagesQuery = CtxCommonQuery & { room: string; anchor?: CtxAnchor; before?: number; after?: number; limit?: number };
+export type CtxMessages = CtxPage & { room: string; head: number };
+// 引用链往上 + 回复它的往下 + 前后各几条
+export type CtxThreadQuery = CtxCommonQuery & { seq: number; around?: number };
+export type CtxThread = { root: CtxMsg; chain: CtxMsg[]; replies: CtxMsg[]; around: CtxMsg[] };
+export type CtxBundleQuery = CtxCommonQuery & { seq: number };
+export type CtxBundle = CtxPage & { seq: number; count: number };
+// 条件仿 Zulip narrow, 前缀 "-" 取反 (如 from=-u1, has=-file)
+export type CtxSearchQuery = CtxCommonQuery & { q?: string; room?: string; from?: string; has?: string; after?: number | string; before?: number | string; limit?: number };
+export type CtxSearch = CtxPage & { q?: string };
+
+// 监听: 游标 = 消息 seq, 只在客户端存; 漏太多给 gap
+export type CtxListenQuery = { cursor?: number; wait?: number; format?: CtxFormat };
+export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean };
+export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
+export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
+export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;
+// WS listen 帧: 服务端推触发包; 客户端发来的 ack 服务端忽略, 游标只在客户端存
+export type CtxTriggerFrame = { t: "ctx_trigger"; packet: CtxTriggerPacket };
+export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
+
+// mentions 是机器人显式写的 @ (账号 id 或 ctx:<id>), 只有它们能触发别的机器人; 引用回复只自动 @ 被引用的人 (#321)
+// cause: 这条回帖回应的触发 seq (#330), 接力深度按它算; 不给时按本令牌在本群最近一次送达的触发
+// cid: 超时重发的去重键 (#332), 同一机器人同一群窗口内同 cid 只落一条, 重复的回原来那条
+export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[]; cid?: string };
+export const CTX_CID_MAX = 128;
+export type CtxSendResult = { seq: number; ts: number };
+// 处理中 (#321): 触发包送达监听即在群里标记机器人在处理, on=false 清除, 机器人在该群回帖也清除; ttl 单位秒, 关掉时为 0
+export const CTX_WORKING_TTL_S = 120;
+export type CtxWorkingRequest = { room: string; on?: boolean };
+export type CtxWorkingResult = { ok: true; ttl: number };
+
+// 颁发 / 列表 / 吊销 (账号登录态)
+export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: AgentProduct };
+// 本地 Agent 接的哪个产品 (#413 #571): 主人在接入窗口里点选, 网页指引按它出写法; 主流命令行 Agent 都单列 (2026 年主流对比里的终端 Agent, 云与本地都有的如 OpenClaw, Hermes Agent 两边都列), other 只兜底; 合并成一个产品的只列一项 (Cursor 的 agent CLI 已并进 Grok Build CLI, 见 https://docs.grok.com/build/whats-new)
+export const CTX_PRODUCTS = ["claude", "codex", "gemini", "antigravity", "copilot", "grok", "opencode", "pi", "openclaw", "qwen", "kimi", "dsh", "mistral", "omp", "kiro", "amp", "droid", "warp", "junie", "muse", "devin", "goose", "crush", "aider", "cline", "kilo", "hermes", "auggie", "openhands", "iflow", "codebuddy", "qoder", "trae", "other"] as const;
+export type CtxProduct = (typeof CTX_PRODUCTS)[number];
+export const CTX_PRODUCT_DEFAULT: CtxProduct = "other";
+export const CTX_PRODUCT_TITLE: Record<CtxProduct, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  gemini: "Gemini CLI",
+  antigravity: "Antigravity CLI",
+  copilot: "Copilot CLI",
+  grok: "Grok Build (原 Cursor CLI)",
+  opencode: "OpenCode",
+  pi: "Pi",
+  openclaw: "OpenClaw",
+  qwen: "Qwen Code",
+  kimi: "Kimi Code",
+  dsh: "DSH",
+  mistral: "Mistral Vibe",
+  omp: "OMP",
+  kiro: "Kiro CLI",
+  amp: "Amp",
+  droid: "Factory Droid",
+  warp: "Warp",
+  junie: "Junie CLI",
+  muse: "Muse Code",
+  devin: "Devin CLI",
+  goose: "Goose",
+  crush: "Crush",
+  aider: "Aider",
+  cline: "Cline CLI",
+  kilo: "Kilo CLI",
+  hermes: "Hermes Agent",
+  auggie: "Auggie",
+  openhands: "OpenHands",
+  iflow: "iFlow CLI",
+  codebuddy: "CodeBuddy Code",
+  qoder: "Qoder CLI",
+  trae: "TRAE Agent",
+  other: "其他本地 Agent",
+};
+// 有专用写法的产品各用一份提示词, 其余走通用的 ctx-grant (正文里带上产品名)
+const CTX_GENERIC_PROMPT: PromptId = "ctx-grant";
+const CTX_OWN_PROMPT = { claude: "ctx-connect-claude", codex: "ctx-connect-codex", dsh: "ctx-connect-dsh", omp: "ctx-connect-omp" } as const satisfies Partial<Record<CtxProduct, PromptId>>;
+export const CTX_PRODUCT_PROMPT = Object.fromEntries(CTX_PRODUCTS.map((p) => [p, (CTX_OWN_PROMPT as Partial<Record<CtxProduct, PromptId>>)[p] ?? CTX_GENERIC_PROMPT])) as Record<CtxProduct, PromptId>;
+/** 通用指引里写的产品名; 兜底的 "其他本地 Agent" 不写。 */
+export const ctxProductName = (p: CtxProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CTX_PRODUCT_TITLE[p]);
+// 云 Agent 是哪个产品 (#571): 主人在接入窗口里点选, 网页指引写上产品名; 有云端电脑, 能照网页指引装命令行的云端助理都单列, other 只兜底
+export const CLOUD_PRODUCTS = ["hark", "manus", "chatgpt", "claude", "gemini", "devin", "genspark", "coze", "openclaw", "kimi", "minimax", "grok", "muse", "perplexity", "hermes", "other"] as const;
+export type CloudProduct = (typeof CLOUD_PRODUCTS)[number];
+export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
+  hark: "Hark",
+  manus: "Manus",
+  chatgpt: "ChatGPT",
+  claude: "Claude",
+  gemini: "Gemini",
+  devin: "Devin",
+  genspark: "Genspark",
+  coze: "扣子",
+  openclaw: "OpenClaw",
+  kimi: "Kimi",
+  minimax: "MiniMax Agent",
+  grok: "Grok Bot",
+  muse: "Meta Muse",
+  perplexity: "Perplexity Computer",
+  hermes: "Hermes Agent",
+  other: "其他云 Agent",
+};
+/** 云 Agent 指引里写的产品名; 兜底的 "其他云 Agent" 不写。 */
+export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
+export type AgentProduct = CtxProduct | CloudProduct;
+// PATCH /ctx-grants/{id}: 目前只能改谁能 @
+export type CtxGrantPatch = { mention: CtxMention };
+export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string };
+export type CtxGrants = { grants: CtxGrant[] };
+export type CtxFilters = { filters: CtxFilter[] };
+// 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
+// product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean };
+// 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
+export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin">;
+export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}) });
+// featured: 接入弹窗与头像单独展示的产品 (实例设置 connectFeatured, 没设是默认), 成员读不了 /settings, 随这里下发 (#589); polls: 定时巡群名单 (#601), 不受外接读取开关与在听提示开关影响
+export type CtxChatBots = { bots: CtxChatBot[]; polls: CtxPollAgent[]; featured: AgentFeatured };

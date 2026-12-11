@@ -27,6 +27,7 @@ import {
   PATH_CLOUD_AGENT_MESSAGES,
   PATH_CLOUD_AGENT_NOTIFY,
   PATH_CLOUD_AGENT_PROJECT_MESSAGES,
+  QUERY_CLOUD_AGENT_BEFORE,
   PATH_CLOUD_AGENT_PROJECTS,
   PATH_CLOUD_AGENT_QUOTA,
   PATH_CLOUD_AGENT_REPLY,
@@ -45,6 +46,7 @@ import {
   type CloudAgentWatch,
   type CloudAgentWorkspace,
   type CloudMessage,
+  type CloudMessagePage,
   type CloudQuotaReport,
 } from "@hx-aioa/protocol";
 import { api, fill } from "./auth";
@@ -117,5 +119,8 @@ export const caCollapseGroup = (id: string, groupId: string, collapsed: boolean)
 // 停止会话正在跑的回复; 云端不支持时 { ok: false, unsupported: true }, 调用方只停本地
 export const caStop = (t: ChatTarget) => api<CloudAgentStopped>(fill(PATH_CLOUD_AGENT_STOP, t.gateway, t.accountId, t.projectId), json("POST", {}));
 export const caDropGroup = (id: string, groupId: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("DELETE"));
+// 一页会话消息; before 是上一页的 nextBefore (往前翻)
+export const caChatPage = (t: ChatTarget, limit: number, before?: string) =>
+  api<CloudMessagePage>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId) + query({ limit, [QUERY_CLOUD_AGENT_BEFORE]: before }));
 export const caChatMessages = (t: ChatTarget, limit?: number) => caMessages({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, limit);
 export const caChatSend = (t: ChatTarget, text: string) => caSend({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, text);

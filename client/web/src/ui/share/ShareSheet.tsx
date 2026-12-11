@@ -1,15 +1,13 @@
 import { SHARE_ROLE_LABEL, type ShareRole, type ShareSheet as Sheet, type ShareView } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { TXT_LOADING } from "../../core/constants";
+import { kitToast } from "../kit/feedback";
 import { shares, type ShareTarget } from "../../core/shares";
-import { UserAvatar } from "../UserAvatar";
+import { PersonAvatar } from "../people/PersonAvatar";
+import { KitLoading, KitSegment, KitOverlay } from "../kit";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -37,7 +35,7 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
         setRid((r) => r || s.resources[0]?.rid || "");
         setRole((r) => r ?? s.roles[s.roles.length - 1] ?? null);
       },
-      (e: unknown) => toast.error(`打不开共享面板: ${errText(e)}`),
+      (e: unknown) => kitToast.error(`打不开共享面板: ${errText(e)}`),
     );
   useEffect(() => void reload(), [target.plugin, target.type]);
   const members = (sheet?.members ?? []).filter((m) => m.rid === rid);
@@ -51,64 +49,52 @@ function ShareDialog({ target, onClose }: { target: ShareTarget; onClose: () => 
       try {
         await shares.invite({ plugin: sheet.plugin, type: sheet.type, rid, member, role });
       } catch (e) {
-        toast.error(`没邀请上: ${errText(e)}`);
+        kitToast.error(`没邀请上: ${errText(e)}`);
       }
     }
     setBusy(false);
     setPicked([]);
-    toast.success("邀请已发出, 对方接受后生效");
+    kitToast.success("邀请已发出, 对方接受后生效");
     void reload();
   };
-  const act = (p: Promise<unknown>) => p.then(reload, (e: unknown) => toast.error(errText(e)));
+  const act = (p: Promise<unknown>) => p.then(reload, (e: unknown) => kitToast.error(errText(e)));
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>共享{sheet ? sheet.label : ""}</DialogTitle>
-          <DialogDescription>数据仍归你, 只给你选的人看或改; 随时可以撤销。</DialogDescription>
-        </DialogHeader>
-        {!sheet && <p className="text-sm text-muted-foreground">{TXT_LOADING}</p>}
-        {sheet && !sheet.resources.length && <p className="text-sm text-muted-foreground">还没有可共享的{sheet.label}</p>}
-        {sheet && sheet.resources.length > 0 && (
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-            <Select value={rid} onValueChange={setRid}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {sheet.resources.map((r) => (
-                  <SelectItem key={r.rid} value={r.rid}>
-                    {r.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <ToggleGroup type="single" variant="outline" size="sm" value={role ?? ""} onValueChange={(v) => v && setRole(v as ShareRole)}>
-              {sheet.roles.map((r) => (
-                <ToggleGroupItem key={r} value={r}>
-                  {SHARE_ROLE_LABEL[r]}
-                </ToggleGroupItem>
+    <KitOverlay open onClose={onClose} title={<>共享{sheet ? sheet.label : ""}</>} description="数据仍归你, 只给你选的人看或改; 随时可以撤销。">
+      {!sheet && <KitLoading />}
+      {sheet && !sheet.resources.length && <p className="text-sm text-muted-foreground">还没有可共享的{sheet.label}</p>}
+      {sheet && sheet.resources.length > 0 && (
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <Select value={rid} onValueChange={setRid}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sheet.resources.map((r) => (
+                <SelectItem key={r.rid} value={r.rid}>
+                  {r.title}
+                </SelectItem>
               ))}
-            </ToggleGroup>
-            <Input placeholder="搜索账号" value={q} onChange={(e) => setQ(e.target.value)} />
-            <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
-              {people.map((p) => (
-                <button key={p.id} type="button" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => toggle(p.id)}>
-                  <UserAvatar id={p.avatar} name={p.display} size="sm" />
-                  <span className="flex-1">{p.display}</span>
-                  {picked.includes(p.id) && <Check className="size-4 text-primary" />}
-                </button>
-              ))}
-              {!people.length && <p className="px-2 py-1 text-xs text-muted-foreground">没有可邀请的账号</p>}
-            </div>
-            <Button disabled={!picked.length || !role || busy} onClick={() => void send()}>
-              邀请 {picked.length ? `${picked.length} 人` : ""}
-            </Button>
-            <MemberList members={members} roles={sheet.roles} onRole={(m, r) => act(shares.setRole(m, r))} onDrop={(m) => act(shares.drop(m))} />
+            </SelectContent>
+          </Select>
+          <KitSegment label="身份" value={role} onChange={setRole} options={sheet.roles.map((r) => ({ value: r, label: SHARE_ROLE_LABEL[r] }))} />
+          <Input placeholder="搜索账号" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+            {people.map((p) => (
+              <button key={p.id} type="button" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted" onClick={() => toggle(p.id)}>
+                <PersonAvatar uid={p.id} avatar={p.avatar} name={p.display} size="sm" />
+                <span className="flex-1">{p.display}</span>
+                {picked.includes(p.id) && <Check className="size-4 text-primary" />}
+              </button>
+            ))}
+            {!people.length && <p className="px-2 py-1 text-xs text-muted-foreground">没有可邀请的账号</p>}
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          <Button disabled={!picked.length || !role || busy} onClick={() => void send()}>
+            邀请 {picked.length ? `${picked.length} 人` : ""}
+          </Button>
+          <MemberList members={members} roles={sheet.roles} onRole={(m, r) => act(shares.setRole(m, r))} onDrop={(m) => act(shares.drop(m))} />
+        </div>
+      )}
+    </KitOverlay>
   );
 }
 
@@ -124,13 +110,7 @@ function MemberList({ members, roles, onRole, onDrop }: { members: ShareView[]; 
             {m.state === "pending" && <span className="ml-1 text-xs text-muted-foreground">待接受</span>}
           </span>
           {roles.length > 1 ? (
-            <ToggleGroup type="single" variant="outline" size="sm" value={m.role} onValueChange={(v) => v && v !== m.role && onRole(m, v as ShareRole)}>
-              {roles.map((r) => (
-                <ToggleGroupItem key={r} value={r}>
-                  {SHARE_ROLE_LABEL[r]}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
+            <KitSegment label="身份" value={m.role} onChange={(v) => onRole(m, v)} options={roles.map((r) => ({ value: r, label: SHARE_ROLE_LABEL[r] }))} />
           ) : (
             <span className="text-xs text-muted-foreground">{SHARE_ROLE_LABEL[m.role]}</span>
           )}

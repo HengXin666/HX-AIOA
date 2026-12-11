@@ -1,16 +1,44 @@
-import { Toaster } from "@hx/ui/ui/sonner";
-import { useEffect, useState } from "react";
+import { QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { useTheme } from "@hx/ui/theme";
+import { KitToaster } from "../kit/feedback";
+import { TooltipProvider } from "@hx/ui/ui/tooltip";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { refresh } from "../../core/auth";
 import { chats } from "../../core/chats";
+import { faces } from "../../core/faces";
+import { feed } from "../../core/feed";
 import { STORAGE_REFRESH } from "../../core/constants";
+import { link } from "../../core/link";
+import { presence } from "../../core/presence";
+import { projects } from "../../core/projects";
+import { MOCK_BOTS, MOCK_PROJECTS } from "../../core/projects-mock";
 import { Conversation } from "../Conversation";
+import { InspectorPane } from "../Inspector";
+import InfoPage from "../chat/info/InfoPage";
+import { parseInfo } from "../chat/info/model";
+import { installUploadMock, mockFileCreate } from "./upload-mock";
+import { sendersRoute } from "../chat/senders-mock";
+import { KitImagePicker } from "../kit/image-picker";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
+// 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
+// 群信息 (#412): &rail 右栏 (成员, 群公告, 群文件), &info 群信息页, &info=<子页> 子页 (settings, files, members ...)
+// 附件 (#416): &upload 时上传与发送走假服务端 (upload-mock.ts), 文件名带 slow 卡在中途, 带 fail 传到一半失败
+// 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
+// 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
+// 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
+// 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
+const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
+const MAIL_RULES = [{ id: "r1", on: true, domain: "github.com", subject: "CI", channel: "dev-room", keep: true }, { id: "r2", on: false, from: "billing@example.com", channel: "dev-room", keep: false }];
 const MIN = 60_000;
 const CH = "dev-room";
-const ME = { id: "u1", name: "hx", display: "HX", role: "owner" };
-const src = (id: string, name: string) => ({ id, name });
+// &as=member: 我是子号且只是群成员 (删除只删本机, 撤回只限自己 2 分钟内)
+const AS_MEMBER = new URLSearchParams(location.search).get("as") === "member";
+const ME = { id: "u1", name: "hx", display: "HX", role: AS_MEMBER ? "member" : "owner" };
+const JOIN = new URLSearchParams(location.search).has("join");
+const src = (id: string, name: string, type?: string) => ({ id, name, ...(type ? { type } : {}) });
+const byOf = (id: string) => (id.startsWith("user:") ? { by: id.slice(5) } : {});
 let seq = 100;
 const ev = (who: { id: string; name: string }, title: string, at: number, extra: Record<string, unknown> = {}) => ({
   id: `e${++seq}`,
@@ -20,29 +48,135 @@ const ev = (who: { id: string; name: string }, title: string, at: number, extra:
   channel: CH,
   priority: "happening",
   source: who,
-  ...(who.id === "user:u1" ? { by: "u1" } : who.id === "user:u2" ? { by: "u2" } : {}),
+  ...byOf(who.id),
   data: { title, severity: "info" },
   ...extra,
 });
 const me = src("user:u1", "HX");
 const lin = src("user:u2", "林");
 const bot = src("agent:k1", "构建机器人");
+const xm = src("user:u_xm", "小明");
+const helper = src(MOCK_BOTS[0]!.id, MOCK_BOTS[0]!.name, "ctx");
 const MESSAGES = [
   ev(lin, "今晚把云 Agent 页对齐群聊吧", 40),
-  ev(lin, "交互照群聊来, 引用 / 多选 / 转发都要有", 39),
   ev(me, "好, 我先把消息行和输入框抽成公共组件", 30),
   ev(bot, "构建 #258 通过 · 用时 3 分 12 秒\nhttps://github.com/HengXin666/HX-AIOA/actions", 20),
-  ev(lin, "@HX 截图发群里看看", 8, { mentions: ["u1"] }),
-  ev(me, "收到, 暗色 1440 宽各一张", 6, { reply: { seq: 105, id: "e105", src: "林", text: "@HX 截图发群里看看" } }),
-  ev(me, "转发一下构建结果", 5, { fwd: { src: "构建机器人", ts: NOW - 20 * MIN } }),
+  ev(lin, "@小明的助手 帮忙看下构建为什么慢了一分钟", 12, { mentions: [MOCK_BOTS[0]!.id] }),
+  ev(helper, "看过了: 依赖缓存键带了时间戳, 每次都没命中。改成按 lockfile 算就好。", 10, { reply: { seq: 104, id: "e104", src: "林", text: "@小明的助手 帮忙看下构建为什么慢了一分钟" } }),
+  ev(me, "@小明的助手 那顺手提个 PR", 8, { mentions: [MOCK_BOTS[0]!.id], reply: { seq: 105, id: "e105", src: "小明的助手", text: "看过了: 依赖缓存键带了时间戳" } }),
+  ev(lin, "@HX 截图发群里看看", 6, { mentions: ["u1"] }),
+  ev(lin, "", 5, { data: { title: "构建日志贴这了", severity: "info", file: { id: "f1", name: "build-258.log", size: 48_213, mime: "text/plain" } } }),
+  ev(me, "", 4, { data: { title: "右栏截图", severity: "info", file: { id: "f2", name: "群聊右栏-1440.png", size: 312_480, mime: "image/png" } } }),
+  ev(xm, "", 3, { data: { title: "回归清单, 发版前跑一遍", severity: "info", file: { id: "f3", name: "发版回归清单.pdf", size: 1_204_224, mime: "application/pdf" } } }),
 ];
+// &md: Agent 发的 Markdown (#416), 我刚发的一条在撤回窗口内
+if (new URLSearchParams(location.search).has("md")) {
+  MESSAGES.push(
+    ev(helper, "## 构建变慢\n原因: **缓存键**带了时间戳, ~~每次~~都没命中。\n\n1. 改成按 `package-lock.json` 算\n2. 去掉 `--no-cache`\n\n```ts\nconst key = hash(lockfile);\n```\n\n> 详见 [PR #258](https://github.com/HengXin666/HX-AIOA/pull/258) @HX", 3),
+    ev(me, "- 好\n- 我来合 @林", 0.5),
+  );
+}
+const Q = new URLSearchParams(location.search);
+const CARD_HTML = "<div style='padding:12px'><h3>构建 #259 周报</h3><p>通过 41 次, 失败 3 次, 平均 2 分 05 秒。</p><ol>" + Array.from({ length: 14 }, (_, i) => `<li>第 ${i + 1} 项: 回归用例全部通过</li>`).join("") + "</ol></div>";
+if (Q.has("media")) {
+  MESSAGES.push(
+    ev(xm, "", 2, { data: { title: "发版页截图", severity: "info", file: { id: "f5", name: "发版页-1440.png", size: 201_004, mime: "image/png" } } }),
+    ev(bot, "构建周报", 1, { data: { title: "构建周报", severity: "info", html: CARD_HTML } }),
+  );
+}
+const UNREAD = Number(Q.get("unread")) || 0;
+const INCOMING = Number(Q.get("incoming")) || 0;
+const LINES = ["缓存键改完了, 构建回到两分钟", "云 Agent 页的引用条也对齐了吗", "对齐了, 截图在 PR 里", "安卓那边下周跟", "侧栏树的更多展开再看一眼", "今晚合吧", "我先跑一遍 e2e", "e2e 过了", "好"];
+const chatter = (n: number, at: number) => Array.from({ length: n }, (_, i) => ev([lin, xm, me][i % 3]!, LINES[i % LINES.length]!, at - (i * at) / Math.max(n, 1)));
+const EXTRA = UNREAD || INCOMING ? chatter(Math.max(UNREAD, 0) + 12, 5) : [];
+MESSAGES.push(...EXTRA);
+// 打开前读到倒数第 UNREAD 条之前
+const READ = UNREAD ? MESSAGES[MESSAGES.length - 1 - UNREAD]!.seq : 999;
+const UPLOAD = Q.has("upload");
+// 群聊右栏截图那张图: 假的下载地址给一张 SVG
+const SHOT_SVG = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300"><rect width="480" height="300" fill="#1e2433"/><rect x="24" y="24" width="120" height="252" rx="10" fill="#2b3245"/><rect x="164" y="24" width="292" height="40" rx="10" fill="#36405a"/><rect x="164" y="80" width="220" height="28" rx="8" fill="#4a6cf7"/><rect x="164" y="120" width="260" height="28" rx="8" fill="#36405a"/></svg>')}`;
+if (UPLOAD) {
+  MESSAGES.push(ev(lin, "[文件] 接口说明.pdf", 2, { data: { title: "[文件] 接口说明.pdf", severity: "info", file: { id: "f4", name: "接口说明.pdf", size: 734_003, mime: "application/pdf" } } }));
+  installUploadMock((f, file) => ev(me, f.body.kind === "text" ? f.body.text : "", 0, { cid: f.cid, data: { title: f.body.kind === "text" ? f.body.text : "", severity: "info", ...(file ? { file } : {}) } }));
+}
+const MEMBERS = [
+  ["u1", "HX"],
+  ["u2", "林"],
+  ["u_xm", "小明"],
+  ["u_xh", "小红"],
+  ["u_zy", "张宇"],
+].map(([id, display], i) => ({ id, name: id, display, role: i === 0 ? "owner" : "member", joined: NOW }));
+const NOTICE = "周五 20:00 发版, 发版前把 PR 合进 main。\n回归清单在群文件里, 跑完在群里回一句。\n有阻塞直接 @HX。";
+const RAIL = Q.has("rail");
+const INFO = Q.has("info") ? parseInfo([CH, "info", Q.get("info") ?? ""]) : null;
+const WS_MEMBERS: Record<string, string[]> = { "w:novice": ["u1", "u2", "u_xm", "u_xh"], "w:hxoa": ["u1", "u2", "u_xm"] };
+// &join: 本群放进 "测试组" (我没加入, 服务端不给 role)
+const VIEW: ProjectsView = JOIN
+  ? { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:qa" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) }
+  : { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:dev" ? { ...p, chats: [...p.chats, { channel: CH, ord: 9 }] } : p)) };
 
-function route(path: string): unknown {
+// &tasks=<n> (#416 P0-5): 本群 n 个等你确认的任务 (0 = 只有运行中的), 一个运行中, 一个在别的群 (不该出现); 点键的帧记在 window.__acts, 0.4 秒后回执并把任务记为完成
+const TASKS = Q.has("tasks") ? Math.max(0, Number(Q.get("tasks")) || 0) : -1;
+const task = (id: string, p: Partial<TaskSnapshot>): TaskSnapshot => ({ id, agent: "构建机器人", title: id, state: "waiting", created: NOW - 9 * MIN, updated: NOW - MIN, ...p });
+const WAITING: TaskSnapshot[] = [
+  task("t-rm", { title: "清理旧构建产物", summary: "磁盘只剩 2 GB, 删掉 30 天前的构建目录", subject: "build-server", prompt: { id: "p", question: "rm -rf /srv/builds/2026-10-*", options: [{ id: "once", label: "批准一次", style: "primary" }, { id: "reject", label: "拒绝" }, { id: "session", label: "本会话都允许" }, { id: "always", label: "一直允许", style: "danger" }], danger: true }, updated: NOW - 2 * MIN }),
+  task("t-pr", { agent: MOCK_BOTS[0]!.name, title: "提交 PR: 缓存键改按 lockfile", prompt: { id: "p", question: "推送分支 fix/cache-key 并开 PR?", options: [] }, updated: NOW - 4 * MIN }),
+  task("t-dep", { title: "升级依赖", prompt: { id: "p", question: "把 vite 从 6.0 升到 6.2?", options: [{ id: "approve", label: "升级" }, { id: "reject", label: "先不" }] }, updated: NOW - 6 * MIN }),
+  task("t-old", { title: "发版通知", prompt: { id: "p", question: "群发发版通知?", options: [], expired: true }, updated: NOW - 8 * MIN }),
+];
+const MOCK_TASKS: [TaskSnapshot, string][] = TASKS < 0 ? [] : [
+  ...WAITING.slice(0, TASKS).map((t): [TaskSnapshot, string] => [t, CH]),
+  [task("t-run", { state: "running", title: "跑回归测试", step: "e2e 3/5: 群聊页", progress: 0.6 }), CH],
+  [task("t-else", { title: "别的群的任务", prompt: { id: "p", question: "不该出现", options: [] } }), "other-room"],
+];
+const taskEv = ([t, channel]: [TaskSnapshot, string]) => ({ id: `task:${t.id}`, seq: 0, ts: t.updated, kind: "task", channel, priority: t.state === "waiting" ? "need_me" : "happening", source: src(`agent:${t.agent}`, t.agent, "agent"), data: t });
+function mockTasks(): void {
+  if (TASKS < 0) return;
+  const w = window as unknown as { __acts: unknown[] };
+  w.__acts = [];
+  const write = link.write.bind(link);
+  link.write = (frame: object) => {
+    const f = frame as { t?: string; aid?: string; taskId?: string; kind?: string };
+    if (f.t !== "act") return write(frame);
+    w.__acts.push(frame);
+    setTimeout(() => {
+      link.frames.emit({ t: "act_ok", aid: f.aid, state: "ok" });
+      const t = MOCK_TASKS.find(([x]) => x.id === f.taskId)?.[0];
+      if (t) link.frames.emit({ t: "task", task: { ...t, state: f.kind === "reject" ? "cancelled" : "done", updated: Date.now() } });
+    }, 400);
+    return true;
+  };
+  link.frames.emit({ t: "overview", overview: { generatedAt: NOW, tasks: MOCK_TASKS.map(([t]) => t), layers: { need_me: MOCK_TASKS.map((x) => ({ ev: taskEv(x), count: 1, ids: [`task:${x[0].id}`] })) } } });
+}
+
+function route(url: URL, init?: RequestInit): unknown {
+  const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [{ channel: CH, title: "AIOA 开发群", members: 3, read: 999, updated: NOW, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人" }] }] };
-  if (path.includes("/messages")) return { messages: MESSAGES, head: seq };
-  if (path.includes("/members")) return { members: [] };
-  if (path.endsWith("/senders")) return { senders: [] };
+  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
+  if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
+  if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: MOCK_BOTS };
+  if (path.includes("/messages")) {
+    const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
+    const older = MESSAGES.filter((m) => m.seq < before);
+    const page = older.slice(-(Number(url.searchParams.get(QUERY_LIMIT)) || older.length));
+    const after = url.searchParams.get(QUERY_UNREAD_AFTER);
+    if (after === null) return { messages: page, head: seq };
+    const bound = page[0]?.seq ?? before;
+    const unreadBefore = MESSAGES.filter((m: { seq: number; by?: string; deleted?: unknown }) => m.seq > Number(after) && m.seq < bound && m.by !== ME.id && !m.deleted).length;
+    return { messages: page, head: seq, unreadBefore };
+  }
+  const ws = /\/workspaces\/([^/]+)\/members$/.exec(path);
+  if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
+  if (path.includes("/members")) return { members: MEMBERS };
+  if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
+  if (path.endsWith("/presence")) return { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
+  if (path.endsWith("/mail/prefs")) return { images: "known", known: ["github.com", "google.com", "apple.com"], senders: { "noreply@github.com": { images: "show" }, "news.example.com": { images: "block", style: "text" } } };
+  if (path.endsWith("/mail/rules")) return { rules: init?.method === "PUT" ? JSON.parse(String(init.body)).rules : MAIL_RULES };
+  const sender = sendersRoute(path, init);
+  if (sender !== undefined) return sender;
+  if (path.endsWith("/projects")) return VIEW;
+  if (path.endsWith("/files/f2/link")) return { url: SHOT_SVG, expires: Date.now() + 3600_000 };
+  if (path.endsWith("/files/f5/link")) return { url: SHOT_SVG.replace(/%234a6cf7/g, "%23e0a33a"), expires: Date.now() + 3600_000 };
   throw Object.assign(new Error("not mocked"), { status: 404 });
 }
 
@@ -50,25 +184,76 @@ const real = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
+  if (UPLOAD && init?.method === "POST" && url.endsWith("/api/v1/files")) return Response.json(mockFileCreate(JSON.parse(String(init.body))));
   try {
-    return Response.json(route(new URL(url, location.href).pathname));
+    return Response.json(route(new URL(url, location.href), init));
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: (e as { status?: number }).status ?? 503 });
   }
 };
 localStorage.setItem(STORAGE_REFRESH, "mock");
 
+// 往上翻到中段再来几条: 右下出 "n 条新消息"; 开发模式下效果会跑两遍, 只来一次
+let came = false;
+function incoming(): void {
+  if (came) return;
+  came = true;
+  document.getElementById(`m-${MESSAGES[4]!.seq}`)?.scrollIntoView({ block: "center" });
+  setTimeout(() => {
+    for (let i = 0; i < INCOMING; i++) link.frames.emit({ t: "ev", ev: ev(lin, `新消息 ${i + 1}`, 0) });
+  }, 300);
+}
+
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
+  const { setMode, setAccent } = useTheme();
+  // 截图默认暗色 ink (与 ?mock= 入口一致), &theme=light 看浅色
   useEffect(() => {
+    setMode(Q.get("theme") === "light" ? "light" : "dark");
+    setAccent("ink");
+    // 同 ui/dev/harness.tsx: setMode / setAccent 每次换状态都是新函数, 放进依赖会无限重设主题
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const off = presence.attach();
+    const offFeed = feed.attach();
+    const offFaces = faces.attach();
+    let offChats = () => undefined as void;
     void refresh()
-      .then(() => chats.loadChats())
-      .then(() => setReady(true));
+      .then(() => {
+        // 收 ev 帧 (&incoming 的新消息走真实的推送路径)
+        offChats = chats.attach();
+        return chats.loadChats();
+      })
+      .then(() => {
+        projects.receive({ t: "projects", full: VIEW });
+        projects.enter(JOIN ? "j:qa" : "j:dev");
+        // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
+        mockTasks();
+        setReady(true);
+        if (INCOMING) setTimeout(incoming, 800);
+      });
+    return () => {
+      off();
+      offFeed();
+      offFaces();
+      offChats();
+    };
   }, []);
   return (
+    <TooltipProvider>
+    <KitImagePicker>
     <div className="flex h-dvh w-full">
-      <div className="min-w-0 flex-1">{ready && <Conversation channel={CH} narrow={false} pane={false} onPane={() => undefined} />}</div>
-      <Toaster />
+      <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
+      {ready && RAIL && !INFO && <InspectorPane channel={CH} onClose={() => undefined} />}
+      {ready && Q.has("palette") && (
+        <Suspense fallback={null}>
+          <CommandPalette open onOpenChange={() => undefined} />
+        </Suspense>
+      )}
+      <KitToaster />
     </div>
+    </KitImagePicker>
+    </TooltipProvider>
   );
 }

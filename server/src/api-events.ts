@@ -30,6 +30,7 @@ import {
   type SourceRef,
 } from "@hx-aioa/protocol";
 import { typeInfo } from "./adapters";
+import { sourceOf } from "./agent-source";
 import {
   CODE_FORBIDDEN,
   CODE_NOT_FOUND,
@@ -50,11 +51,13 @@ import { ApiFail, badJson, clampInt, fail, json, readJson } from "./http";
 import { textToEventData } from "./legacy";
 import { canRead } from "./api-chats";
 import { touchAgent } from "./api-presence";
-import { notePushed } from "./agent-sync";
+import { checkIn } from "./agent-checkin";
 import { coversOf, markDone } from "./api-agent-next";
 import { feedGuard } from "./feed-guard";
+import { hopAfter, isBotSource } from "./bots";
 import { refOf } from "./chat";
 import { groupOf } from "./store";
+import { mustSee, ownerFeed, ownerPage, ownerSeesEv } from "./room-access";
 import { resolveChannel } from "./chat-ids";
 
 const REPORT_LIST_LIMIT = 20;
@@ -62,12 +65,7 @@ const REPORT_LIST_LIMIT = 20;
 export function originOf(core: Core, who: Principal, fallbackName = SRC_API_DEFAULT): { source: SourceRef; sourceInfo: SourceInfo | null } {
   if (who.owner) return { source: { id: fallbackName, name: fallbackName }, sourceInfo: null };
   const info = who.key.sourceId ? core.registry.source(who.key.sourceId) : null;
-  if (info) {
-    const source: SourceRef = { id: info.id, name: info.name, type: info.type };
-    const icon = info.icon ?? typeInfo(info.type)?.icon;
-    if (icon) source.icon = icon;
-    return { source, sourceInfo: info };
-  }
+  if (info) return { source: sourceOf(info, info.name), sourceInfo: info };
   return { source: { id: `key:${who.key.id}`, name: who.key.name, type: "script" }, sourceInfo: null };
 }
 
@@ -76,6 +74,7 @@ export async function writeEvent(core: Core, who: Principal, input: EventInput, 
   // 群名与旧 id 换成群 id (#201); 白名单按群 id 或请求里写的名字都认, 新名字进管线时再建群
   const named = input.channel;
   if (named) input.channel = resolveChannel(core.chats, named) ?? named;
+  if (input.channel) mustSee(core, who, input.channel);
   if (!who.owner) {
     const channel = input.channel ?? origin.sourceInfo?.channel;
     const list = who.key.channels;
@@ -85,7 +84,7 @@ export async function writeEvent(core: Core, who: Principal, input: EventInput, 
   }
   const target = input.channel ?? origin.sourceInfo?.channel;
   if (target && input.kind === "event") {
-    const bad = feedGuard(core.chats.chat(target), input.data as Record<string, unknown> | undefined, who.owner);
+    const bad = feedGuard(core.chats.chat(target), input.data as Record<string, unknown> | undefined, who.owner, core.prompts);
     if (bad) throw new ApiFail(bad.status, bad.code, bad.text);
   }
   const ev = await core.pipeline.fromInput(input, origin);
@@ -175,23 +174,27 @@ async function postMessage(c: ReqCtx): Promise<Response> {
   if (file && input.kind === "event") input.data = { ...input.data, file };
   // 引用回复: 只能引用自己读得到的群里的消息
   const reply = (body as Record<string, unknown>).reply;
+  let ref: Envelope | null = null;
   if (reply !== undefined) {
-    const r = typeof reply === "number" ? c.core.store.bySeq(reply) : null;
-    const grp = r ? groupOf(r) : null;
-    if (!r || !grp || !canRead(c.core, c.who, grp)) return fail(400, "reply 必须是可读群里的消息 seq");
-    input.reply = refOf(r);
+    ref = typeof reply === "number" ? c.core.store.bySeq(reply) : null;
+    const grp = ref ? groupOf(ref) : null;
+    if (!ref || !grp || !canRead(c.core, c.who, grp)) return fail(400, "reply 必须是可读群里的消息 seq");
+    input.reply = refOf(ref);
   }
   // covers: 这条回复处理完了哪些消息, 发送成功后连同回复本身记为已处理
   const covers = coversOf(c.core, c.who, (body as Record<string, unknown>).covers);
   if (typeof covers === "string") return fail(400, covers);
-  const out = await writeEvent(c.core, c.who, input);
+  // Agent 发的也带接力深度 (#330): 接着引用的与这次处理掉的消息
+  const origin = originOf(c.core, c.who);
+  if (isBotSource(origin.source)) input.hop = hopAfter(ref, ...(covers ? c.core.store.bySeqs(covers.seqs) : []));
+  const out = await writeEvent(c.core, c.who, input, origin);
   const sent = covers ? c.core.store.get(out.id)?.seq : undefined;
   if (covers) markDone(c.core, covers.channel, covers.keyId, sent ? [...covers.seqs, sent] : covers.seqs);
   // Agent 发出回复就不再显示 "正在输入"
   if (!c.who.owner && out.channel) c.core.presence.sent(out.channel, c.who.key.id);
   if (!c.who.owner) {
     touchAgent(c.core, c.who.key.id);
-    notePushed(c.core, c.req, c.who.key.id);
+    await checkIn(c.core, c.req, c.who.key.id, "push");
   }
   return json(out);
 }
@@ -201,7 +204,15 @@ function listEvents(c: ReqCtx): Response {
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT);
   const kind = c.url.searchParams.get(QUERY_KIND);
   if (kind && !(KINDS as readonly string[]).includes(kind)) return fail(400, "kind 取值错误");
-  return json({ events: c.core.store.since(since, limit, (kind as Kind | null) ?? undefined), head: c.core.store.head() });
+  const events = ownerPage(c.core, limit, since, (from) => c.core.store.since(from, limit, (kind as Kind | null) ?? undefined));
+  return json({ events, head: c.core.store.head() });
+}
+
+// 母号按 id 动的事件也只限它看得到的群, 看不到的当不存在
+function ownerEv(core: Core, id: string): Envelope {
+  const ev = core.store.get(id);
+  if (!ev || !ownerSeesEv(core, ev)) throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RESOURCE);
+  return ev;
 }
 
 // 用户手动收起: 覆盖写一条 resolved, 其它设备按 id 替换
@@ -220,12 +231,11 @@ async function eventAction(c: ReqCtx): Promise<Response> {
   const body = (await readJson(c.req)) as { actionId?: unknown } | undefined;
   const actionId = typeof body?.actionId === "string" ? body.actionId : "";
   if (!actionId) return fail(400, "需要 actionId");
+  const ev = ownerEv(c.core, id);
   if (actionId === "resolve") {
     resolveEvent(c.core, id);
     return json({ ok: true, forwarded: false });
   }
-  const ev = c.core.store.get(id);
-  if (!ev) return fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
   const info = c.core.registry.source(ev.source.id);
   if (!info?.callbackUrl) return json({ ok: true, forwarded: false });
   const res = await fetch(info.callbackUrl, {
@@ -239,7 +249,7 @@ async function eventAction(c: ReqCtx): Promise<Response> {
 function reports(c: ReqCtx): Response {
   const before = clampInt(c.url.searchParams.get(QUERY_BEFORE), Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
   const limit = clampInt(c.url.searchParams.get(QUERY_LIMIT), REPORT_LIST_LIMIT, HISTORY_DEFAULT_LIMIT);
-  const list = c.core.store.before(before, limit, "report").map((ev) => {
+  const list = ownerPage(c.core, limit, before, (from) => c.core.store.before(from, limit, "report")).map((ev) => {
     if (ev.kind !== "report") return ev;
     const { markdown: _m, blocks: _b, html: _h, ...data } = ev.data;
     return { ...ev, data };
@@ -249,7 +259,7 @@ function reports(c: ReqCtx): Response {
 
 function report(c: ReqCtx): Response {
   const ev = c.core.store.get(decodeURIComponent(c.params[0] ?? ""));
-  return ev && ev.kind === "report" ? json(ev) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
+  return ev && ev.kind === "report" && ownerSeesEv(c.core, ev) ? json(ev) : fail(404, ERR_NO_RESOURCE, CODE_NOT_FOUND);
 }
 
 export const EVENT_ROUTES: Route[] = [
@@ -257,15 +267,15 @@ export const EVENT_ROUTES: Route[] = [
   route(POST, PATH_EVENTS, "events:write", postEvents),
   route(POST, PATH_MESSAGES, "messages:send", postMessage),
   route(POST, PATH_EVENT_RESOLVE, OWNER, (c) => {
-    resolveEvent(c.core, decodeURIComponent(c.params[0] ?? ""));
+    resolveEvent(c.core, ownerEv(c.core, decodeURIComponent(c.params[0] ?? "")).id);
     return json({ ok: true });
   }),
   route(POST, PATH_EVENT_ACTIONS, OWNER, eventAction),
-  route(GET, PATH_EVENT_GROUPS, OWNER, (c) => json({ groups: buildGroups(c.core.store.recent(OVERVIEW_SCAN)) })),
-  route(GET, PATH_OVERVIEW, OWNER, (c) => json(buildOverview(c.core.store.recent(OVERVIEW_SCAN), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
+  route(GET, PATH_EVENT_GROUPS, OWNER, (c) => json({ groups: buildGroups(ownerFeed(c.core, c.core.store.recent(OVERVIEW_SCAN))) })),
+  route(GET, PATH_OVERVIEW, OWNER, (c) => json(buildOverview(ownerFeed(c.core, c.core.store.recent(OVERVIEW_SCAN)), c.core.agents.list(null, HISTORY_DEFAULT_LIMIT), Date.now()))),
   route(GET, PATH_METRICS_LATEST, OWNER, (c) => {
     const subjects = (c.url.searchParams.get(QUERY_SUBJECTS) ?? "").split(",").filter(Boolean);
-    return json({ metrics: c.core.metrics.latestOf(subjects) });
+    return json({ metrics: subjects.length ? c.core.metrics.latestOf(subjects) : c.core.metrics.latestAll() });
   }),
   route(GET, PATH_REPORTS, OWNER, reports),
   route(GET, `${PATH_REPORTS}/{id}`, OWNER, report),

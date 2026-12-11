@@ -3,9 +3,11 @@ import { randomSecret } from "../auth";
 import { CODE_NOT_CONFIGURED, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, ERR_NEED_SECRET } from "../constants";
 import type { Env } from "../env";
 import { ApiFail } from "../http";
-import { ACCESS_TTL_SEC, ERR_BAD_REFRESH, ERR_TOO_MANY, LOGIN_FAIL_LIMIT, LOGIN_FAIL_WINDOW_MS, USER_HUB_PREFIX } from "./constants";
+import { ACCESS_TTL_SEC, ERR_BAD_REFRESH, ERR_TOO_MANY, USER_HUB_PREFIX } from "./constants";
 import { signAccess, verifyAccess } from "./crypto";
 import { Directory } from "./directory";
+import { LoginThrottle } from "./throttle";
+import { TrustedIps } from "./trusted";
 
 export type Session = { user: UserPublic; session: string };
 // 断开会话的长连接: 母号的连接在主 Hub, 子号的在各自 DO
@@ -13,7 +15,8 @@ export type Kicker = (user: UserPublic, sessions: string[]) => Promise<void>;
 
 export class Accounts {
   readonly dir: Directory;
-  private readonly fails = new Map<string, { since: number; count: number }>();
+  private readonly fails = new LoginThrottle();
+  private readonly trusted: TrustedIps;
   // 由 Hub 接上: 用群邀请码注册时直接进群, 删号时退出所有群
   joinRoom?: (uid: string, code: string) => Promise<string>;
   onDelete?: (uid: string) => void;
@@ -25,6 +28,11 @@ export class Accounts {
   onForget?: (uid: string) => Promise<unknown>;
   // 新账号注册成功: 给它补上主人设了默认启用的插件
   onCreate?: (uid: string) => unknown;
+  // 母号建好后 (项目模型迁移要等它)
+  onSetup?: (uid: string) => unknown;
+  // 账号邀请可选的工作区 (#259, 不含新手村); 注册成功后加进邀请里的工作区
+  inviteWorkspaces?: (uid: string | null, sys: boolean) => string[];
+  onJoinWorkspaces?: (uid: string, workspaces: string[]) => void;
 
   constructor(
     sql: SqlStorage,
@@ -32,6 +40,7 @@ export class Accounts {
     readonly kick: Kicker,
   ) {
     this.dir = new Directory(sql);
+    this.trusted = new TrustedIps(sql);
   }
 
   setupCode(): string | undefined {
@@ -75,20 +84,25 @@ export class Accounts {
     return { user, session: claims.s };
   }
 
-  // 按用户名计失败次数, 内存计数, 休眠后清零可以接受
-  checkThrottle(name: string, now = Date.now()): void {
-    const f = this.fails.get(name);
-    if (f && now - f.since < LOGIN_FAIL_WINDOW_MS && f.count >= LOGIN_FAIL_LIMIT) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_TOO_MANY);
+  // 用户名 + IP 计失败次数 (#321); 只是用户名全局超限时, 30 天内从这个 IP 登录成功过的放行 (#330)
+  async checkThrottle(name: string, ip: string, now = Date.now()): Promise<void> {
+    const hit = this.fails.blocked(name, ip, now);
+    if (hit === "pair" || (hit === "name" && !(await this.trusted.has(name, ip, now)))) throw new ApiFail(429, CODE_RATE_LIMITED, ERR_TOO_MANY);
   }
 
-  recordFail(name: string, now = Date.now()): void {
-    const f = this.fails.get(name);
-    if (!f || now - f.since >= LOGIN_FAIL_WINDOW_MS) this.fails.set(name, { since: now, count: 1 });
-    else f.count += 1;
+  recordFail(name: string, ip: string, now = Date.now()): void {
+    this.fails.fail(name, ip, now);
   }
 
-  clearFails(name: string): void {
-    this.fails.delete(name);
+  /** 登录成功: 清这一对的失败计数, 记下这个 IP。 */
+  async loggedIn(name: string, ip: string, now = Date.now()): Promise<void> {
+    this.fails.clear(name, ip);
+    await this.trusted.note(name, ip, now);
+  }
+
+  /** 每天的清理 cron: 删掉超过 30 天的登录 IP。 */
+  pruneTrusted(now = Date.now()): number {
+    return this.trusted.prune(now);
   }
 
   async revokeAll(user: UserPublic, except?: string): Promise<void> {

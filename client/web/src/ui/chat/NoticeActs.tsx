@@ -1,7 +1,7 @@
 import { pluginViewPath, type EventAction, type ViewReply } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { useState } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../kit/feedback";
 import { api } from "../../core/auth";
 
 const variantOf = (s: EventAction["style"]) => (s === "danger" ? "destructive" : s === "primary" ? "default" : "outline");
@@ -19,9 +19,9 @@ export function NoticeActs({ actions }: { actions?: EventAction[] }) {
     setBusy(true);
     try {
       const r = await api<ViewReply>(pluginViewPath(t.plugin, t.view), { method: "POST", body: JSON.stringify({ call: a.id, ...(t.args ? { args: t.args } : {}) }) });
-      toast.success(r.toast ?? `${a.label}: 已完成`);
+      kitToast.success(r.toast ?? `${a.label}: 已完成`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e));
+      kitToast.error(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }

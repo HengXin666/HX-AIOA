@@ -1,8 +1,11 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.kit.KitChips
+import com.hengxin.aioa.kit.CardState
+import com.hengxin.aioa.kit.StateBody
+import com.hengxin.aioa.kit.TopBarRound
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,8 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.MutableSharedFlow
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
@@ -52,9 +55,12 @@ import kotlinx.coroutines.launch
 // 列表页是账号列表 (分组, 邮箱, 剩余额度, 进行中); 点账号用状态切到整页对话 (返回键退回列表), 账号信息是底部抽屉;
 // 长按账号出菜单 (改名, 移分组, 置顶, 复制邮箱, 刷新额度, 换 IP)。名称与分组写回云端, 折叠本机也记一份。
 // 跳转目标 {"to":"plugin","plugin":CA_PLUGIN,"path":[接入, 账号, 会话]} 经 registerNavHandler 打开对应对话
-private const val KEY_GATEWAY = "gateway"
-// 进行中列表只读 AIOA 本地, 可以勤一点
-private const val RUNS_POLL_MS = 10_000L
+private const val EVENT_BUFFER = 64
+// 上次选中的接入 (总线 "云 Agent" 行也按它取进行中)
+internal const val KEY_GATEWAY = "gateway"
+// 进行中另由事件流的落定与发送触发重取, 定时只是兜底; 每次都算一次 Worker 请求 + DO 请求
+private const val RUNS_POLL_MS = 30_000L
+private const val RUNS_GAP_MS = 3_000L
 private val HIDDEN = setOf(403, 404)
 // 分组折叠写回云端的防抖 (每次写回要取一次工作区再整份提交)
 private const val COLLAPSE_DEBOUNCE_MS = 1_500L
@@ -81,8 +87,9 @@ private fun rememberVisible(): Boolean {
     return on
 }
 
+/** onRoot: 是否停在账号列表根 (不在对话里), 外壳据此决定画不画自己的顶栏; 默认不关心。 */
 @Composable
-fun CloudAgentBoard(modifier: Modifier = Modifier) {
+fun CloudAgentBoard(modifier: Modifier = Modifier, onRoot: (Boolean) -> Unit = {}) {
     val context = LocalContext.current.applicationContext
     val api = remember { CloudAgentApi(context) }
     val scope = rememberCoroutineScope()
@@ -97,12 +104,14 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     var keep by rememberSaveable { mutableStateOf(false) }
     // 跳转目标的 path, 等接入列表到了再消费
     var navPath by remember { mutableStateOf<List<String>?>(null) }
-    var evt by remember { mutableStateOf<CaEvent?>(null) }
+    // 事件逐条派发给对话页: 当状态值传时同一帧到的 "落定" 和随后的忙闲会互相覆盖, 重取就丢了
+    val events = remember { MutableSharedFlow<CaEvent>(extraBufferCapacity = EVENT_BUFFER) }
     var live by remember { mutableStateOf<Map<String, CaLive>>(emptyMap()) }
     var manage by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var sheet by remember { mutableStateOf<BoardSheet?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
     val queue = remember(gw) { CaQuotaQueue({ api.quota(gw, it) }, initial = CaQuotaQueue.restore(gw)) }
     DisposableEffect(queue) { onDispose { CaQuotaQueue.keep(gw, queue) } }
 
@@ -125,7 +134,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
         if (gw.isEmpty()) return
         runCatching { api.accounts(gw) }.onSuccess { list = it }.onFailure { list = list ?: CaAccountList(emptyList(), emptyList()); toastOf(context, it.message) }
     }
-    suspend fun loadRuns() {
+    suspend fun fetchRuns() {
         if (gw.isEmpty()) return
         val before = runs.associate { it.messageId to it.status }
         val next = runCatching { api.runs(gw) }.getOrNull() ?: return
@@ -134,6 +143,9 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
         next.filter { it.accountId != null && before[it.messageId] == RUN_RUNNING && it.status != RUN_RUNNING }.mapNotNull { it.accountId }.toSet()
             .forEach { id -> scope.launch { queue.fetchOne(id) } }
     }
+    // 一阵落定事件只重取一两次进行中
+    val runsGate = remember(gw) { CaLoadGate<Unit>(RUNS_GAP_MS) }
+    suspend fun loadRuns() = runsGate.run { fetchRuns() }
 
     // 直连事件流: 快照里每个账号的 "正在工作中" 与当前会话实时更新列表; 一条消息落定就重取进行中
     val stream = rememberCloudStream(api, gw, visible) { e ->
@@ -147,7 +159,9 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
             val id = e.accountId ?: list?.accounts?.firstOrNull { it.botId != null && it.botId == e.agentId }?.id ?: return@rememberCloudStream
             live = live + (id to busyLive(live[id], e))
         }
-        evt = e
+        // 一条回复落定 (message 事件或逐字最后一帧): 上游常不再补一个 "空闲" 状态, 这里收起该账号的忙, 否则列表与对话一直显示工作中
+        settledAccount(e, list?.accounts.orEmpty())?.let { id -> live[id]?.takeIf { it.busy }?.let { l -> live = live + (id to idleLive(l)) } }
+        events.tryEmit(e)
         if (e is CaEvent.Done) scope.launch { loadRuns() }
     }
 
@@ -202,7 +216,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
             delay(RUNS_POLL_MS)
         }
     }
-    // 账号列表先出; 额度按列表顺序逐个补, 5 分钟内不重取
+    // 账号列表先出; 额度按列表顺序逐个补, 15 分钟内不重取
     val order = list?.let(::sidebarOrder).orEmpty()
     LaunchedEffect(gw, order.isNotEmpty(), visible) {
         if (gw.isEmpty() || order.isEmpty() || !visible) return@LaunchedEffect
@@ -211,7 +225,7 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
             delay(CA_QUOTA_TTL_MS)
         }
     }
-    // 选中的账号: 马上取一次, 之后每分钟
+    // 选中的账号: 马上取一次, 之后每 5 分钟
     LaunchedEffect(gw, picked, visible) {
         val id = picked ?: return@LaunchedEffect
         if (!visible) return@LaunchedEffect
@@ -224,16 +238,17 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     val c = Aioa.colors
     val current = gws?.firstOrNull { it.id == gw }
     val account = list?.accounts?.firstOrNull { it.id == picked }
-    val acts = BoardActions(api, gw, scope, context, queue, reload = { scope.launch { loadList() } }, open = { sheet = it }) { id, f ->
+    val acts = BoardActions(api, gw, scope, context, queue, reload = { scope.launch { loadList() } }, open = { sheet = it }, editName = { renaming = it }) { id, f ->
         list = list?.let { l -> l.copy(accounts = l.accounts.map { if (it.id == id) f(it) else it }) }
     }
     val openRun = { r: CaRun -> r.accountId?.let { pick(it, r.projectId) }; info = false }
 
     BackHandler(enabled = account != null) { pick(null) }
+    LaunchedEffect(account == null) { onRoot(account == null) }
     if (account != null) {
         key(gw, account.id) {
             val host = ChatHost(
-                api, gw, queue.entries[account.id], runs, live[account.id], evt, stream, current?.notify, keep,
+                api, gw, queue.entries[account.id], runs, live[account.id], events, stream, current?.notify, keep, visible = visible,
                 onNotify = { v -> gws = gws?.map { if (it.id == gw) it.copy(notify = v) else it } },
                 onBack = { pick(null) }, onInfo = { info = true },
                 onSent = { scope.launch { loadRuns() } },
@@ -245,32 +260,33 @@ fun CloudAgentBoard(modifier: Modifier = Modifier) {
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when {
-                off -> Text("云 Agent 网关插件还没启用, 在 \"我的 · 插件\" 里启用后再来。", c.textSecondary, 13, maxLines = 3)
-                gws == null -> Text("加载中", c.textSecondary, 13)
-                gws!!.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("还没有接入, 填服务地址与访问令牌新增一条。", c.textSecondary, 13, maxLines = 3)
+                off -> StateBody(CardState.Empty, "云 Agent 网关插件还没启用, 在 \"我的 · 插件\" 里启用后再来。", emptyIcon = "plug") {}
+                gws == null -> StateBody(CardState.Loading) {}
+                gws!!.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StateBody(CardState.Empty, "还没有接入, 填服务地址与访问令牌新增一条。", emptyIcon = "server") {}
                     HxButton("新增接入", { manage = true }, icon = "plus")
                 }
                 else -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (gws!!.size > 1) gws!!.forEach { g -> Chip(g.name, g.id == gw) { pickGw(g.id); pick(null) } }
-                            else Text(current?.name.orEmpty(), c.textSecondary, 13)
-                        }
-                        Box(Modifier.size(36.dp).clip(CircleShape).pressable { scope.launch { loadGws(); loadList(); loadRuns() } }, contentAlignment = Alignment.Center) { Icon("refresh-cw", c.textSecondary, 18.dp) }
+                        if (gws!!.size > 1) KitChips(gws!!, { it.id == gw }, { it.name }, { g -> pickGw(g.id); pick(null) }, Modifier.weight(1f))
+                        else Text(current?.name.orEmpty(), c.textSecondary, 13, Modifier.weight(1f))
+                        TopBarRound("refresh-cw", false) { scope.launch { loadGws(); loadList(); loadRuns() } }
                         HxButton("管理接入", { manage = true }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "settings")
                     }
                     val l = list
-                    if (l == null) Text("加载中", c.textSecondary, 13)
+                    if (l == null) StateBody(CardState.Loading) {}
                     else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SearchBox(query, "搜索 ${l.accounts.size} 个账号", { query = it }, Modifier.weight(1f))
-                            Box(Modifier.size(38.dp).clip(CircleShape).pressable { sheet = BoardSheet.AddGroup }, contentAlignment = Alignment.Center) { Icon("folder", c.textSecondary, 18.dp) }
+                            TopBarRound("folder", false, "新建分组") { sheet = BoardSheet.AddGroup }
                         }
                         if (query.isEmpty()) RecentRuns(runs, l, openRun)
                         AccountGroups(
                             CaListState(l, queue.entries, runs, live), gw, query, onPick = { pick(it.id) }, onMenu = { sheet = BoardSheet.Account(it) },
                             onGroupMenu = { sheet = BoardSheet.Group(it) }, onCollapse = ::collapse,
+                            rename = CaRename(renaming, { renaming = null },
+                                { a, v -> acts.save { api.patchAccount(gw, a.id, name = v); acts.local(a.id) { it.copy(name = v) } } },
+                                { g, v -> acts.save { api.renameGroup(gw, g.id, v) } }),
                         )
                     }
                 }

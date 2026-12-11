@@ -11,6 +11,7 @@
 | `PATCH /api/v1/hxoa/{id}` | `{name}` 改名 |
 | `DELETE /api/v1/hxoa/{id}` | 删接入 (管理令牌要在 hxoa 面板删) |
 | `GET /api/v1/hxoa/{id}/state` | `HxoaState`: `server`, `publicUrl`, `tunnel?`, `workspaces` (含 `home` 关联的 home 库 id, `homeLib` 是否登记过的 home 库 (hxoa 2.10.0+); 连接令牌的身份名, 在线, 最近访问, 操作数, worker 状态, `home` 配对的 home 库令牌, `auto` 是否配对时自动建的; **不含**令牌密钥) |
+| `GET /api/v1/hxoa/{id}/activity` | `HxoaActivity` (#438): 连到这台 hxoa 的每个 Agent (令牌 + 子 Agent 名) 的状态, 正在跑的命令, 计划进度, 最近检查点, 改过的文件, 最近操作与 30 分钟走势, 形状同 hxoa 的 `/v1/admin/activity` (HengXin666/hxoa#14), 经 `parseHxoaActivity` 校验; hxoa 低于 2.14.0 (`HXOA_ACTIVITY_SINCE`) 回 404, `code` 为 `hxoa_old` |
 | `GET /api/v1/hxoa/{id}/browse?path=` | 目录选择: `{path, parent, dirs, git}`, path 为空时是 hxoa 用户的家目录 |
 | `POST /api/v1/hxoa/{id}/mkdir` | `{parent, name}` 在 parent 下新建一个文件夹 → `{path}` |
 | `POST /api/v1/hxoa/{id}/workspaces` | `{name?, path, workers?, exec?}` 添加工作区 (exec 默认 true) → `{id}` |
@@ -31,3 +32,5 @@
 home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的工作区能被关联, home 库自己不能再关联, 还被关联着的不能改回; 2.10.0 之前被关联的工作区由 hxoa 启动时自动登记。两端与 hxoa 面板一样把项目工作区与 home 库分开列 (`hxoaSplit`), 收起的工作区行上直接标 "home: <名字>" 或 "home 库 · n 个项目"。添加工作区时 `POST .../workspaces` 可带 `homeLib: true`。
 
 管理界面 (#216): `server/src/hxoa/view.ts` 拼 plugin-view (`HXOA_VIEW`), 清单挂到 `app.page` (`HXOA_PAGE_MOUNT`), 两端用 AIOA Kit 画; 动作 `prompt` / `addToken` 回 `ViewReply.copy` 把连接提示放进剪贴板。
+
+活动页与提醒 (#438): `server/src/hxoa/activity-view.ts` 拼活动界面 (`HXOA_ACTIVITY_VIEW`), 清单挂第二个 `app.page` (`HXOA_ACTIVITY_MOUNT`), 页面可见时每 5 秒重取; 顶上一排数字是并行干活, 空闲, 静默的 Agent 数, 每台 hxoa 一段, 每个 Agent 一行 (干活中的标签圆点跳动), 点开看计划步骤, 检查点, 改过的文件与时间线。提醒器 (`server/src/hxoa/watch.ts`) 用插件闹钟约 30 秒拉一轮开着提醒的接入, 经 `ctx.notify` 推给账号本人: 新计划, 阶段含 verify / 验证 或 ship / pr 的检查点, 一条命令跑过 10 分钟 (每条一次), 连续两轮连不上 (`hxoa <名字> 连不上了`, 恢复时 `已恢复` 带断了多久)。去重靠 hxoa 时钟上的窗口与内存里发过的键; 断线开始时刻与是否提醒过记在 `hxoa_conn` 的 `down_at` / `down_sent`, 只在断开, 提醒, 恢复时写。每条接入可在活动页 "关闭提醒" (`watch` 列), 点通知直达活动页 (跳转目标 `plugin` 的第一段是挂载 id)。

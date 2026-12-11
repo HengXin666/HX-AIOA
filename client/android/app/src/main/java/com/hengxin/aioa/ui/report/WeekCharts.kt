@@ -31,6 +31,8 @@ import kotlin.math.sqrt
 // 周报图表 (#140), 对应 docs/design/weekly-report/prototype.html; 只用 HX-UI 图表色, 全部本地画
 
 private const val HOURS = 24
+// 周报堆叠柱 (Kit StackBars) 的图高, 加刻度行共 150
+internal val WEEK_BARS_H = 134.dp
 private const val DEG_PER_HOUR = 15f
 private const val TOP_DEG = -90f
 private const val GAP_DEG = 0.8f
@@ -91,36 +93,6 @@ fun DayBars(values: List<Long>, top: List<String>, bottom: List<String>, labels:
             if (h > 18.dp.toPx()) label(m, bottom.getOrElse(i) { "" }, Offset(x + w / 2, base - 16.dp.toPx()), c.onAccent, 10, true)
             label(m, labels.getOrElse(i) { "" }, Offset(x + w / 2, base + 3.dp.toPx()), c.textSecondary, 11)
         }
-    }
-}
-
-/** 每天的堆叠柱 (各段颜色对应 colors), line 是叠在上面的折线 (如我看过的)。 */
-@Composable
-fun StackBars(parts: Array<IntArray>, colors: List<Color>, line: List<Int>, labels: List<String>, lineColor: Color, modifier: Modifier) {
-    val p = rememberReveal(200, 1000)
-    val m = rememberTextMeasurer()
-    val c = Aioa.colors
-    val mx = (parts.maxOfOrNull { it.sum() } ?: 0).coerceAtLeast(1)
-    Canvas(modifier) {
-        val n = parts.size.coerceAtLeast(1)
-        val slot = size.width / n
-        val w = slot * 0.56f
-        val base = size.height - 18.dp.toPx()
-        val room = base - 6.dp.toPx()
-        parts.forEachIndexed { i, day ->
-            var y = base
-            val x = i * slot + (slot - w) / 2
-            day.forEachIndexed { k, v ->
-                val h = v.toFloat() / mx * room * p
-                if (h <= 0f) return@forEachIndexed
-                y -= h
-                drawRoundRect(colors[k % colors.size], Offset(x, y), Size(w, (h - 2.dp.toPx()).coerceAtLeast(1f)), CornerRadius(4.dp.toPx()))
-            }
-            label(m, labels.getOrElse(i) { "" }, Offset(x + w / 2, base + 3.dp.toPx()), c.textSecondary, 11)
-        }
-        val pts = line.mapIndexed { i, v -> Offset(i * slot + slot / 2, base - v.toFloat() / mx * room * p) }
-        pts.zipWithNext { a, b -> drawLine(lineColor, a, b, 2.dp.toPx(), StrokeCap.Round) }
-        pts.forEach { drawCircle(lineColor, 3.dp.toPx(), it) }
     }
 }
 

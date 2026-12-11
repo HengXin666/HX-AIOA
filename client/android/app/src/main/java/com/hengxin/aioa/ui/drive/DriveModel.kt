@@ -61,6 +61,9 @@ object DrivePaths {
     fun validName(name: String): Boolean =
         name.isNotBlank() && name == name.trim() && name.length <= NAME_MAX && !name.contains(SEP) && !name.contains('\\') && name != "." && name != ".." && name.none { it.code < 0x20 }
 
+    /** 就地改名与新建文件夹的校验文案, 规则同 [validName]。 */
+    fun nameError(name: String): String? = if (validName(name)) null else "名字里不能有 / \\ 或控制字符, 也不能是 . 或 .."
+
     private const val NAME_MAX = 255
 }
 

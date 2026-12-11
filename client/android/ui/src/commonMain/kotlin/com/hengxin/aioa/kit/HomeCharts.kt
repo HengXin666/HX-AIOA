@@ -114,7 +114,8 @@ private fun smooth(path: Path, pts: List<Offset>) {
 fun AreaChart(values: List<Float>, color: Color, modifier: Modifier = Modifier, delayMs: Int = 0, grid: Boolean = true) {
     if (values.size < 2) return
     val p = rememberReveal(delayMs)
-    val line = Aioa.colors.border
+    val line = chartPalette().grid
+    val color = chartInk().fix(color)
     val neon = Aioa.tokens.dark
     Canvas(modifier) {
         val mx = values.max().takeIf { it > 0f } ?: 1f
@@ -158,7 +159,8 @@ fun AreaChart(values: List<Float>, color: Color, modifier: Modifier = Modifier, 
 @Composable
 fun Ring(fraction: Float, color: Color, modifier: Modifier = Modifier, stroke: Dp = 5.dp, delayMs: Int = 0, content: @Composable () -> Unit = {}) {
     val p = rememberReveal(delayMs)
-    val track = Aioa.colors.surfaceAlt
+    val track = chartPalette().track
+    val color = chartInk().fix(color)
     val neon = Aioa.tokens.dark
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -177,7 +179,8 @@ fun Ring(fraction: Float, color: Color, modifier: Modifier = Modifier, stroke: D
 @Composable
 fun Heatmap(levels: List<Int>, rows: Int, color: Color, modifier: Modifier = Modifier, delayMs: Int = 0, highlight: Int = -1) {
     val p = rememberReveal(delayMs)
-    val empty = Aioa.colors.surfaceAlt
+    val empty = chartPalette().track
+    val color = chartInk().fix(color)
     val steps = remember(empty, color) { (1..4).map { heatTint(empty, color, it) } }
     // 今天那格 (#140): 描一圈会呼吸的边
     val glow by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)))
@@ -225,7 +228,8 @@ private val USAGE_H = 10.dp
 @Composable
 fun Meter(fraction: Float, color: Color, modifier: Modifier = Modifier, segments: Int = 24, delayMs: Int = 0) {
     val p = rememberReveal(delayMs, 900)
-    val empty = Aioa.colors.surfaceAlt
+    val empty = chartPalette().track
+    val color = chartInk().fix(color)
     val neon = Aioa.tokens.dark
     Canvas(modifier) {
         val gap = 2.dp.toPx()

@@ -5,12 +5,20 @@ on:
     branches: [main]
     paths:
       - "client/android/**"
+      - "design/theme.json"
+      - "design/hx-ui.lock.json"
+      - "tools/gen-theme.mjs"
+      - "tools/theme/**"
       - "tools/release.py"
       - ".github/workflows/android.yml"
   # PR 只编译并上传 APK 产物, 不发布
   pull_request:
     paths:
       - "client/android/**"
+      - "design/theme.json"
+      - "design/hx-ui.lock.json"
+      - "tools/gen-theme.mjs"
+      - "tools/theme/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -50,9 +58,23 @@ jobs:
         with:
           python-version: "3.12"
 
-      # 组件库令牌来自锁定版本的 HX-UI (design/hx-ui.lock.json), 生成物必须是最新的
-      - name: 核对 HX-UI 令牌
-        run: node tools/hx-ui-gen.mjs --check
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      # 头像只走 KitAvatar, 兜底只有仓库吉祥物图 (#394); 守卫先自测再扫全仓
+      # 主题令牌 (#230): design/theme.json 与锁定的 HX-UI (design/hx-ui.lock.json, 与 Web 同版本 #498) 生成两端令牌; 生成物最新, 只指向存在的 HX-UI 变量, 端内不手写主题覆盖
+      - name: 核对主题令牌
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm run check:theme
+
+      - name: 头像核对
+        run: |
+          node --experimental-strip-types tools/check-avatars.ts --self-test
+          node --experimental-strip-types tools/check-avatars.ts
 
       - name: 下载代理内核
         run: |
@@ -158,6 +180,13 @@ jobs:
         with:
           gradle-version: "9.9.3"
 
+      # 截图环境没有中文字体时中文画成方块; 装 Noto Sans CJK (安卓上的默认中文字体), 走 fontconfig 回退
+      - name: 安装中文字体
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
+          fc-list :lang=zh family | head -n 3
+
       - name: 录制基线 (目标分支)
         if: github.event_name == 'pull_request'
         working-directory: client/android
@@ -178,6 +207,14 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: screenshots-${{ github.run_number }}
           path: client/android/ui/build/outputs/roborazzi/
+
+      # App 主要页面 (AppShotsTest, 412x915 dp 亮暗各一张) 单独一个产物, 方便只拉这一组看
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-shots-${{ github.run_number }}
+          path: client/android/ui/build/outputs/roborazzi/app/

@@ -1,7 +1,13 @@
 package com.hengxin.aioa.ui.todo
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.hengxin.aioa.kit.liuli
+import com.hengxin.aioa.kit.liuliShadow
+import com.hengxin.aioa.kit.LiuliWeight
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Text as KText
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,10 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.ui.SpacesState
@@ -31,9 +34,11 @@ fun UndoBar(spaces: SpacesState, modifier: Modifier = Modifier) {
         if (spaces.undo == r) spaces.undo = null
     }
     val text = if (r.everyUnit != null) "已完成, 排到下一期: ${r.title}" else "已完成: ${r.title}"
-    Row(modifier.clip(RoundedCornerShape(12.dp)).background(c.text).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon("square-check", c.background, 16.dp)
-        Text(text, Modifier.padding(start = 8.dp).weight(1f, fill = false), color = c.background, fontSize = 13.sp)
-        Text("撤销", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(8.dp)).clickable { spaces.undoDone() }.padding(horizontal = 10.dp, vertical = 6.dp), color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    // 浮在列表上的条: 琉璃浮层 (投影 + 材质), 不再自己铺反色实底
+    val shape = RoundedCornerShape(AioaShape.control)
+    Row(modifier.liuliShadow(shape, float = true).liuli(shape, LiuliWeight.Heavy).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon("square-check", c.success, 16.dp)
+        KText(text, c.text, 13, Modifier.padding(start = 8.dp).weight(1f, fill = false))
+        HxButton("撤销", { spaces.undoDone() }, Modifier.padding(start = 8.dp), variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
     }
 }

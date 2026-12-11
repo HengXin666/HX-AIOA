@@ -1,6 +1,6 @@
 import { useTheme } from "@hx/ui/theme";
 import { Spin } from "@hx/ui/ui/spin";
-import { Toaster } from "@hx/ui/ui/sonner";
+import { KitToaster } from "../ui/kit/feedback";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { hasRefresh, refresh } from "../core/auth";
 import { chats } from "../core/chats";
@@ -13,6 +13,7 @@ import { link } from "../core/link";
 import { presence } from "../core/presence";
 import { resources } from "../core/resources";
 import { probeUpdates } from "../core/probe-updates";
+import { projects } from "../core/projects";
 import { AppGate } from "../ui/AppGate";
 import { Login } from "../ui/Login";
 import { Shell } from "../ui/Shell";
@@ -20,6 +21,7 @@ import { useLayout, useUser } from "./hooks";
 import { useLoc } from "./router";
 import { PluginExtHost } from "../ui/PluginExtHost";
 import { ShareSheetHost } from "../ui/share/ShareSheet";
+import { KitImagePicker } from "../ui/kit/image-picker";
 
 // 手机浏览器只开放终端页 (#126) 与 Docker 页 (#206): 其余页面仍给 App 下载页
 const TermPage = lazy(() => import("../ui/term/TermPage"));
@@ -56,7 +58,7 @@ export function App() {
 
   useEffect(() => {
     if (!user || narrow) return;
-    const offs = [chats.attach(), presence.attach(), resources.attach(), feed.attach(), faces.attach(), todos.attach(), shares.attach(), agHub.attach(user.role === "owner"), probeUpdates.attach()];
+    const offs = [chats.attach(), projects.attach(), presence.attach(), resources.attach(), feed.attach(), faces.attach(), todos.attach(), shares.attach(), agHub.attach(user.role === "owner"), probeUpdates.attach()];
     // 列表先读本地缓存, 再走 HTTP (带 ETag) 校验, 不等长连接; 连上后 welcome 再校验一次
     void chats.loadChats().catch(() => undefined);
     link.start();
@@ -76,7 +78,7 @@ export function App() {
     );
   }
   return (
-    <>
+    <KitImagePicker>
       {!user ? (
         <Login />
       ) : termOnly ? (
@@ -96,7 +98,7 @@ export function App() {
       )}
       {user && !termOnly && <PluginExtHost />}
       {user && !termOnly && <ShareSheetHost />}
-      <Toaster />
-    </>
+      <KitToaster />
+    </KitImagePicker>
   );
 }

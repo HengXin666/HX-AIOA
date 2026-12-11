@@ -32,6 +32,11 @@ export async function actHxoa(svc: HxoaService, call: string, a: Args): Promise<
       const c = await svc.add(ok(parseHxoaConn(a)) as Parameters<HxoaService["add"]>[0]);
       return { toast: `已接入 ${c.name}` };
     }
+    case "watch": {
+      const on = a.on === true;
+      svc.setWatch(idArg(a, "conn"), on);
+      return { toast: on ? "已开启关键节点与断线提醒" : "已关闭这台 hxoa 的提醒" };
+    }
     case "dropConn":
       svc.remove(idArg(a, "conn"));
       return { toast: "已移除接入" };

@@ -1,6 +1,6 @@
 import { pluginViewPath, QUERY_SLOT, QUERY_SLOT_CTX, type PluginView, type SlotId, type ViewAction, type ViewReply } from "@hx-aioa/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { kitCopy, kitToast } from "../ui/kit/feedback";
 import { api } from "./auth";
 import { link } from "./link";
 import { SECOND, type FormValues } from "./pview-fmt";
@@ -77,11 +77,11 @@ export function usePluginView(plugin: string, view: string, opts: ViewOpts = {})
       try {
         const r = await api<ViewReply>(path, { method: "POST", body: JSON.stringify({ call: a.call, ...(a.args ? { args: a.args } : {}), ...(form ? { form } : {}) }) });
         if (r.view) set({ view: r.view, error: null, loading: false });
-        if (r.copy) await navigator.clipboard.writeText(r.copy).catch(() => toast.error("复制失败, 浏览器不让写剪贴板"));
-        if (r.toast) toast.success(r.toast);
+        if (r.copy) await kitCopy(r.copy);
+        if (r.toast) kitToast.success(r.toast);
         return true;
       } catch (e) {
-        toast.error(errOf(e));
+        kitToast.error(errOf(e));
         return false;
       }
     },

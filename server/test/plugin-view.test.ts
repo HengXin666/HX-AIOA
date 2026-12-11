@@ -118,3 +118,13 @@ test("存量工作台: 界面已在插件自己的组件空间里时, 旧组件�
   const out = spaceFor(w.core as never, mixed, { kind: "web" })!;
   assert.deepEqual(out.panels.map((x) => [x.id, x.items.map((it) => it.type)]), [["b", ["report"]], ["c", []]]);
 });
+
+test("界面的 kpi: 至多 4 格, delta 与 spark 照行的规则校验 (#426)", () => {
+  const ok = { v: 1, nodes: [], kpi: [{ label: "最低价", value: "¥1999", delta: { text: "↓ ¥100", tone: "success" }, spark: [1, 2, 3] }] };
+  assert.deepEqual(checkPluginView(ok), []);
+  const many = { v: 1, nodes: [], kpi: Array.from({ length: 5 }, () => ({ label: "x", value: "1" })) };
+  assert.ok(checkPluginView(many).some((e) => e.includes("kpi 是 1 到 4")));
+  const bad = { v: 1, nodes: [], kpi: [{ label: "x", delta: "↓", spark: ["a"] }] };
+  const errs = checkPluginView(bad);
+  assert.ok(errs.some((e) => e.includes("delta")) && errs.some((e) => e.includes("spark")), errs.join(" | "));
+});

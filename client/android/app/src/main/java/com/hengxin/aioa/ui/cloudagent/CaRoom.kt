@@ -3,6 +3,8 @@ package com.hengxin.aioa.ui.cloudagent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import com.hengxin.aioa.ui.chat.SelfAvatar
 import com.hengxin.aioa.kit.AgentPhase
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatAction
@@ -108,7 +110,8 @@ internal class CaRoom(val room: ChatRoomState) {
 
     fun sent(localId: String, body: String) { sent[localId] = flat(body) }
 
-    fun sync(server: List<CaMessage>, working: CaWorking?, failed: String?, me: Who, agent: Who, now: Long) {
+    /** noOlder: 上游说没有更早的了, 最前面放一行 "没有更早的消息"。 */
+    fun sync(server: List<CaMessage>, working: CaWorking?, failed: String?, me: Who, agent: Who, now: Long, noOlder: Boolean = false) {
         server.filter { it.mine && it.id !in alias }.forEach { m ->
             val local = sent.entries.firstOrNull { it.value == flat(m.text) }?.key ?: return@forEach
             alias[m.id] = local
@@ -121,7 +124,8 @@ internal class CaRoom(val room: ChatRoomState) {
         val wAt = cur.indexOfFirst { it.id == working?.id }
         // 还没被云端回显的本地气泡 (发送中 / 失败待重发) 留着; 运行中插的话排在回复气泡后面
         val (after, before) = cur.filter { it.id.startsWith(LOCAL_PREFIX) && it.id !in ids }.partition { wAt >= 0 && cur.indexOf(it) > wAt }
-        val next = base + before + listOfNotNull(working?.let { ChatMsg(it.id, agent, it.text, hhmm(now), streaming = true) }) + after +
+        val head = listOfNotNull(if (noOlder && base.isNotEmpty()) ChatMsg(NO_OLDER_ID, agent, TXT_CA_NO_OLDER, "", divider = "", notice = true) else null)
+        val next = head + base + before + listOfNotNull(working?.let { ChatMsg(it.id, agent, it.text, hhmm(now), streaming = true) }) + after +
             listOfNotNull(failed?.let { ChatMsg(FAILED_ID, agent, "回复没有完成, $it", hhmm(now)) })
         shown.forEach { m -> val id = alias[m.id] ?: m.id; if (source[id] != m) source[id] = m }
         source.keys.filter { it !in ids }.forEach { source.remove(it) }
@@ -168,6 +172,8 @@ internal class CaHandler(
     private val info: () -> Unit,
     private val back: () -> Unit,
     private val tray: List<ChatAction>,
+    private val more: () -> Unit,
+    private val older: () -> Unit = {},
 ) : ChatRoomHandler {
     override suspend fun send(msg: ChatMsg): Boolean {
         val quoted = msg.replyTo?.let { id -> ca.room.messages.firstOrNull { it.id == id } }
@@ -177,9 +183,13 @@ internal class CaHandler(
     }
     override fun onStop() = stop()
     override fun onAvatar(who: Who) = info()
-    override fun onMore() = info()
+    // 自己是账号头像, 对面是云 Agent 账号形象 (同 Web cloudagent/Messages)
+    override fun avatar(who: Who): @Composable (Dp) -> Unit = if (who.isMe) { size: Dp -> SelfAvatar(size) } else { size: Dp -> AccountAvatar(who.id, size) }
+    override fun onMore() = more()
     override fun onBack() = back()
     override fun extras(): List<ChatAction> = tray
+    // 翻到最早几条附近: 取上一页 (会连着调, 由对话页去重)
+    override fun onReachTop() = older()
     override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? {
         if (msg.id == FAILED_ID) return { _: Color -> ChatNote(msg.text, Aioa.colors.danger) }
         if (msg.streaming) return null

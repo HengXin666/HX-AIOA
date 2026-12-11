@@ -1,5 +1,4 @@
 import { PLUGIN_MANIFEST_FILE, type MarketSource, type PluginTrust } from "@hx-aioa/protocol";
-import { ConfirmDialog } from "@hx/ui/ui/confirm-dialog";
 import {
   Copy,
   Download,
@@ -12,13 +11,14 @@ import {
   ShieldOff,
 } from "lucide-react";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { toast } from "sonner";
+import { kitToast } from "../../kit/feedback";
 import { nav } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
 import { useSpaces } from "../../../core/spaces";
-import { copyText, usePointMenu, type MenuItem } from "../../kit/PointMenu";
+import { copyText, useKitMenu, type KitMenuItem } from "../../kit/KitMenu";
 import { errText } from "../parts";
 import { facetsOf } from "./filter";
+import { KitConfirm } from "../../kit";
 
 // 插件写进工作台的来源标记, 与服务端 PLUGIN_ORIGIN 一致
 const PLUGIN_ORIGIN = "plugin:";
@@ -36,7 +36,7 @@ export function repoLink(src: MarketSource, id: string): string {
   return `${GH}${owner}/${repo}/tree/${ref}/${[...dir, id].join("/")}`;
 }
 
-// 插件卡片右键菜单: 与会话列表 / 头像菜单同一套 PointMenu; 条目按角色与状态出, 破坏性的放最后并二次确认
+// 插件卡片右键菜单: 与会话列表 / 头像菜单同一套 KitMenu; 条目按角色与状态出, 破坏性的放最后并二次确认
 export function usePluginMenu({
   admin,
   owner,
@@ -48,7 +48,7 @@ export function usePluginMenu({
   onOpen: (id: string) => void;
   onChanged: () => void;
 }): { open: (p: plugins.PluginItem) => (e: MouseEvent) => void; node: ReactNode } {
-  const menu = usePointMenu();
+  const menu = useKitMenu();
   const { list: spaces } = useSpaces();
   const [rev, bump] = plugins.usePluginRev();
   const [trust, setTrust] = useState<Map<string, PluginTrust>>(new Map());
@@ -72,14 +72,14 @@ export function usePluginMenu({
   const run = (fn: () => Promise<unknown>, done?: string) =>
     fn().then(
       () => {
-        if (done) toast.success(done);
+        if (done) kitToast.success(done);
         onChanged();
         bump();
       },
-      (e) => toast.error(errText(e)),
+      (e) => kitToast.error(errText(e)),
     );
 
-  const items = (p: plugins.PluginItem): MenuItem[] => {
+  const items = (p: plugins.PluginItem): KitMenuItem[] => {
     const id = p.id;
     const allowed = p.allowed;
     const dev = Boolean(p.dev || p.foreign || allowed?.dev);
@@ -106,7 +106,7 @@ export function usePluginMenu({
         const go = () => plugins.allow(id, d.digest);
         if (!d.risky.length) return void run(go, `已放行 ${p.name}`);
         setAsk({ title: `放行 ${p.name}?`, description: riskyText(d.risky), label: "放行", danger: true, run: go });
-      }, (e) => toast.error(errText(e)));
+      }, (e) => kitToast.error(errText(e)));
     const setTrustTo = (on: boolean, major: boolean) =>
       void run(() => plugins.setTrust(id, on, major));
     return [
@@ -133,7 +133,7 @@ export function usePluginMenu({
         onSelect: () =>
           void run(async () => {
             const r = await plugins.setDefaultOn(id, !allowed?.defaultOn);
-            toast.success(r.defaultOn ? `已打开默认启用, 给 ${r.applied} 个成员启用了` : "已关闭默认启用, 已启用的保持不变");
+            kitToast.success(r.defaultOn ? `已打开默认启用, 给 ${r.applied} 个成员启用了` : "已关闭默认启用, 已启用的保持不变");
           }),
       },
       SEP,
@@ -148,7 +148,7 @@ export function usePluginMenu({
         onSelect: () =>
           setAsk({
             title: `停用并清除 ${p.name}?`,
-            description: `在你的账号停用它, 并删掉你在它下面的全部数据 (插件数据, 设置)${owner && p.installed ? ", 一并拆掉它的群 Agent 与工作台" : ""}。删了不能恢复。`,
+            description: `在你的账号停用它, 并删掉你在它下面的全部数据 (插件数据, 设置)${owner && p.installed ? ", 一并拆掉它的 Agent 与工作台" : ""}。删了不能恢复。`,
             label: "停用并清除",
             danger: true,
             run: () => plugins.disablePurge(id),
@@ -175,13 +175,13 @@ export function usePluginMenu({
     <>
       {menu.node}
       {ask && (
-        <ConfirmDialog
+        <KitConfirm
           open
           onOpenChange={(o) => !o && setAsk(null)}
           title={ask.title}
           description={ask.description}
-          tone={ask.danger ? "destructive" : "default"}
-          confirmLabel={ask.label}
+          danger={ask.danger}
+          action={ask.label}
           onConfirm={() => run(ask.run).then(() => setAsk(null))}
         />
       )}

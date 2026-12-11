@@ -1,5 +1,5 @@
 import { PATH_PDATA_COLL, PATH_PDATA_ITEM, QUERY_OWNER, QUERY_SINCE, TODO_COLL, TODO_PLUGIN, todoOf, type PDataItem, type PDataList, type TodoBody, type TodoItem, type TodoState } from "@hx-aioa/protocol";
-import { toast } from "sonner";
+import { kitToast } from "../ui/kit/feedback";
 import { api, ApiError, authChanged, fill } from "./auth";
 import { Emitter } from "./emitter";
 import { link } from "./link";
@@ -98,7 +98,7 @@ class TodoStore {
 
   // 新建或整行改: 新建 ver 0, 改时带读到的版本; 先改本地, 失败再重拉
   async save(d: TodoDraft, fresh: boolean): Promise<void> {
-    if (this.ro) return void toast.error(READ_ONLY);
+    if (this.ro) return void kitToast.error(READ_ONLY);
     const rowId = `${d.channel}:${d.id}`;
     const cur = this.rows.get(rowId);
     const old = (cur?.body ?? {}) as Partial<TodoBody>;
@@ -135,7 +135,7 @@ class TodoStore {
   }
 
   async remove(t: Todo): Promise<void> {
-    if (this.ro) return void toast.error(READ_ONLY);
+    if (this.ro) return void kitToast.error(READ_ONLY);
     const rowId = `${t.channel}:${t.id}`;
     const cur = this.rows.get(rowId);
     this.rows.delete(rowId);
@@ -153,7 +153,7 @@ class TodoStore {
       await fn();
     } catch (e) {
       // 版本冲突不提示, 重拉即可; 其它错误告诉用户
-      if (!(e instanceof ApiError && e.status === HTTP_CONFLICT)) toast.error(`待办没保存: ${e instanceof Error ? e.message : String(e)}`);
+      if (!(e instanceof ApiError && e.status === HTTP_CONFLICT)) kitToast.error(`待办没保存: ${e instanceof Error ? e.message : String(e)}`);
     }
     await this.pull();
   }

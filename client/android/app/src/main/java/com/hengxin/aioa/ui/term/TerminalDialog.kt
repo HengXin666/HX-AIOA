@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -36,24 +35,18 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.ui.MetricsState
 
 private const val ESC = "\u001b"
-private val BG = Color(0xFF0D1117)
-private val KEY_BG = Color(0xFF21262D)
-private val KEY_ON = Color(0xFF1F6FEB)
-private val FG = Color(0xFFC9D1D9)
-private val DIM = Color(0xFF8B949E)
-private val OK = Color(0xFF3FB950)
-private val WARN = Color(0xFFD29922)
+private val KEY_SHAPE = RoundedCornerShape(AioaShape.tag)
 // 平板 / 横屏 (WindowSizeClass 的 medium 起): 状态写在标签栏右边, 不另占一行
 private val MEDIUM_WIDTH = 600.dp
 // expanded 起: 左栏 (文件) 常驻在终端左边; 更窄时盖在终端上
@@ -94,22 +87,23 @@ fun TerminalDialog(
     LaunchedEffect(cur?.sid) { curState?.focus() }
     val context = LocalContext.current
     var side by remember { mutableStateOf(false) }
+    val c = Aioa.colors
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         BackHandler(onBack = onClose)
-        BoxWithConstraints(Modifier.fillMaxSize().background(BG)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(c.background)) {
             val wide = maxWidth >= MEDIUM_WIDTH
             val dock = maxWidth >= EXPANDED_WIDTH
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         tabs.forEach { t -> TabChip(t, stateOf(t.sid), t.sid == cur?.sid, { onSelect(t.sid) }, { onCloseTab(t.sid) }) }
-                        cur?.let { c -> Chip("+", KEY_BG) { onAdd(c.subject) } }
+                        cur?.let { t -> Key("+") { onAdd(t.subject) } }
                     }
-                    if (cur != null) Text(if (side) "收起侧栏" else "侧栏", color = KEY_ON, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp).clickable { side = !side })
-                    if (wide && curState != null) Text(if (curState.phase == Phase.READY) "已连接" else curState.note, color = DIM, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
-                    Text("关闭", color = KEY_ON, fontSize = 14.sp, modifier = Modifier.padding(start = 14.dp).clickable(onClick = onClose))
+                    if (cur != null) Text(if (side) "收起侧栏" else "侧栏", c.accent, 15, Modifier.padding(start = 10.dp).clickable { side = !side })
+                    if (wide && curState != null) Text(if (curState.phase == Phase.READY) "已连接" else curState.note, c.textSecondary, 12, Modifier.padding(start = 8.dp))
+                    Text("关闭", c.accent, 15, Modifier.padding(start = 14.dp).clickable(onClick = onClose))
                 }
-                if (!wide && curState != null && curState.phase != Phase.READY) Text(curState.note, color = DIM, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp))
+                if (!wide && curState != null && curState.phase != Phase.READY) Text(curState.note, c.textSecondary, 12, Modifier.padding(horizontal = 12.dp))
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     val panel = @Composable { m: Modifier, close: (() -> Unit)? ->
                         if (cur != null && curState != null) key(cur.sid) {
@@ -152,33 +146,28 @@ private fun KeyRow(state: TermPaneState, send: (String) -> Unit, paste: () -> Un
 
 @Composable
 private fun TabChip(tab: TermTab, state: TermPaneState, on: Boolean, onClick: () -> Unit, onClose: () -> Unit) {
+    val c = Aioa.colors
     val dot = when (state.phase) {
-        Phase.READY -> OK
-        Phase.CLOSED -> DIM
-        else -> WARN
+        Phase.READY -> c.success
+        Phase.CLOSED -> c.textSecondary
+        else -> c.warning
     }
     Row(
-        Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) KEY_BG else Color.Transparent).clickable(onClick = onClick)
+        Modifier.clip(KEY_SHAPE).background(if (on) c.surfaceAlt else Color.Transparent).clickable(onClick = onClick)
             .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-        Text(tab.title, color = if (on) FG else DIM, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
-        Text("×", color = DIM, fontSize = 15.sp, modifier = Modifier.padding(start = 6.dp).clickable(onClick = onClose).padding(horizontal = 4.dp))
-    }
-}
-
-@Composable
-private fun Chip(label: String, bg: Color, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(6.dp)).background(bg).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Text(label, color = FG, fontSize = 14.sp)
+        Text(tab.title, if (on) c.text else c.textSecondary, 13, Modifier.padding(start = 6.dp), if (on) FontWeight.SemiBold else FontWeight.Normal)
+        Text("×", c.textSecondary, 15, Modifier.padding(start = 6.dp).clickable(onClick = onClose).padding(horizontal = 4.dp))
     }
 }
 
 @Composable
 private fun Key(label: String, on: Boolean = false, onClick: () -> Unit) {
+    val c = Aioa.colors
     Box(
-        Modifier.clip(RoundedCornerShape(6.dp)).background(if (on) KEY_ON else KEY_BG).clickable(onClick = onClick)
+        Modifier.clip(KEY_SHAPE).background(if (on) c.accent else c.surfaceAlt).clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) { Text(label, color = FG, fontSize = 13.sp, fontFamily = FontFamily.Monospace) }
+    ) { Text(label, if (on) c.onAccent else c.text, 13) }
 }

@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui
 
+import com.hengxin.aioa.kit.Card
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import com.hengxin.aioa.kit.ComboKind
 import com.hengxin.aioa.kit.ComboLegend
 import com.hengxin.aioa.kit.ComboSeries
 import com.hengxin.aioa.kit.CountUp
+import com.hengxin.aioa.kit.KitSegment
 import com.hengxin.aioa.kit.LiveDot
 import com.hengxin.aioa.kit.Panel
 import com.hengxin.aioa.kit.Text
@@ -81,7 +83,7 @@ internal fun Pulse(chat: ChatModel, agentSids: Set<String>, needMe: Int, modifie
             Chip("周报", false, openReport)
         }
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PulseSpan.entries.forEach { s -> Chip(s.label, span == s) { span = s } }
+            KitSegment(PulseSpan.entries, span, { it.label }, { span = it })
             Spacer(Modifier.weight(1f))
             state?.first?.peakLabel?.let { Text("峰值 $it · ${state.first.peakCount} 条", pal.warning, 12, weight = FontWeight.Medium) }
         }
@@ -110,10 +112,10 @@ internal fun Pulse(chat: ChatModel, agentSids: Set<String>, needMe: Int, modifie
     }
 }
 
-/** 一项事实数据: 数字从 0 滚上来, 下面一行说明, 底色是它自己的颜色。 */
+/** 一项事实数据: 数字从 0 滚上来 (用它自己的颜色), 下面一行说明; 底是琉璃卡。 */
 @Composable
 private fun Feat(n: Int, label: String, tone: Color, delay: Int, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(tone.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Card(modifier) {
         CountUp(n, 18, tone, delayMs = delay)
         Text(label, Aioa.colors.textSecondary, 11)
     }

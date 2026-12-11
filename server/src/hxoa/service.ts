@@ -1,8 +1,11 @@
 import {
+  HXOA_ACTIVITY_OLD,
   HXOA_KIND_ADMIN,
   HXOA_KIND_AGENT,
   HXOA_MAX_CONNS,
   hxoaParentDir,
+  parseHxoaActivity,
+  type HxoaActivity,
   type HxoaBrowse,
   type HxoaConn,
   type HxoaConnInput,
@@ -22,6 +25,18 @@ import { ApiFail } from "../http";
 import { hxoaNet } from "./net";
 
 export const HXOA_CODE = "hxoa";
+// 活动接口不存在: hxoa 低于 HXOA_ACTIVITY_SINCE
+export const HXOA_OLD_CODE = "hxoa_old";
+const NO_CONN = "没有这条 hxoa 接入";
+
+/** 连不上 hxoa 本身 (网络错误, 隧道 5xx): 和 hxoa 回了错误区分开, 断线提醒只认它。code 仍是 hxoa。 */
+export class HxoaDown extends ApiFail {
+  constructor(text: string) {
+    super(502, HXOA_CODE, text);
+  }
+}
+// 断线状态: since 是第一次连不上的时刻, sent 表示已提醒过
+export type HxoaDownState = { since: number; sent: boolean };
 // 连不上的 hxoa 不拖慢列表
 const HELLO_MS = 5000;
 const DEFAULT_MS = 20_000;
@@ -31,7 +46,10 @@ const ID_BYTES = 6;
 const ADMIN = "/v1/admin";
 const LEGACY = "这是旧版存的工作区令牌, 管不了工作区。请删掉, 在 hxoa 面板 远程管理 里建管理令牌后重新接入 (需要 hxoa 2.4.1+)";
 
-type Row = { id: string; name: string; base: string; token: string; at: number; kind: string };
+type Row = { id: string; name: string; base: string; token: string; at: number; kind: string; watch: number; down_at: number; down_sent: number };
+// 不连 hxoa 的接入列表 (活动页每几秒一刷, 不再逐台 hello); watch 为关键节点提醒是否开着
+export type HxoaConnRow = { id: string; name: string; kind: string; watch: boolean; down?: HxoaDownState };
+const COLS = "id, name, base, token, at, kind, watch, down_at, down_sent";
 type Obj = Record<string, unknown>;
 
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -89,6 +107,11 @@ export function setupHxoa(sql: SqlStorage, owner: string): void {
   sql.exec("CREATE TABLE IF NOT EXISTS hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
   const cols = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('hxoa_conn')").toArray();
   if (!cols.some((c) => c.name === "kind")) sql.exec(`ALTER TABLE hxoa_conn ADD COLUMN kind TEXT NOT NULL DEFAULT '${HXOA_KIND_AGENT}'`);
+  // 活动提醒默认开, 每条接入可以单独关
+  if (!cols.some((c) => c.name === "watch")) sql.exec("ALTER TABLE hxoa_conn ADD COLUMN watch INTEGER NOT NULL DEFAULT 1");
+  // 断线开始时刻与是否提醒过, 只在断开 / 提醒 / 恢复时写, 休眠醒来也接得上
+  if (!cols.some((c) => c.name === "down_at")) sql.exec("ALTER TABLE hxoa_conn ADD COLUMN down_at INTEGER NOT NULL DEFAULT 0");
+  if (!cols.some((c) => c.name === "down_sent")) sql.exec("ALTER TABLE hxoa_conn ADD COLUMN down_sent INTEGER NOT NULL DEFAULT 0");
   if (cols.some((c) => c.name === "u")) return;
   sql.exec("ALTER TABLE hxoa_conn ADD COLUMN u TEXT NOT NULL DEFAULT ''");
   sql.exec("UPDATE hxoa_conn SET u = ? WHERE u = ''", owner);
@@ -108,12 +131,12 @@ export class HxoaService {
   }
 
   private rows(): Row[] {
-    return this.sql.exec<Row>("SELECT id, name, base, token, at, kind FROM hxoa_conn WHERE u = ? ORDER BY at", this.uid).toArray();
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM hxoa_conn WHERE u = ? ORDER BY at`, this.uid).toArray();
   }
 
   private row(id: string): Row {
-    const r = this.sql.exec<Row>("SELECT id, name, base, token, at, kind FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray()[0];
-    if (!r) throw new ApiFail(404, "not_found", "没有这条 hxoa 接入");
+    const r = this.sql.exec<Row>(`SELECT ${COLS} FROM hxoa_conn WHERE id = ? AND u = ?`, id, this.uid).toArray()[0];
+    if (!r) throw new ApiFail(404, "not_found", NO_CONN);
     if (r.kind !== HXOA_KIND_ADMIN) throw new ApiFail(409, HXOA_CODE, LEGACY);
     return r;
   }
@@ -129,7 +152,7 @@ export class HxoaService {
         signal: AbortSignal.timeout(init.ms ?? DEFAULT_MS),
       });
     } catch (e) {
-      throw new ApiFail(502, HXOA_CODE, `连不上 hxoa: ${e instanceof Error ? e.message : String(e)}`);
+      throw new HxoaDown(`连不上 hxoa: ${e instanceof Error ? e.message : String(e)}`);
     }
     const text = await res.text();
     let body: Obj | null = null;
@@ -141,6 +164,7 @@ export class HxoaService {
     if (!res.ok || !body || body.ok === false) {
       const msg = body && typeof body.error === "string" ? body.error : text.slice(0, 200);
       const hint = res.status === 404 && !body ? " (hxoa 版本低于 2.4.1?)" : "";
+      if (res.status >= 500 && !body) throw new HxoaDown(`连不上 hxoa: ${res.status} ${text.slice(0, 80)}`);
       throw new ApiFail([400, 401, 403, 404, 409, 429].includes(res.status) ? res.status : 502, HXOA_CODE, `hxoa ${res.status}: ${msg}${hint}`);
     }
     return body;
@@ -180,8 +204,57 @@ export class HxoaService {
     return { id, name: input.name, base: input.base, at: now, kind: HXOA_KIND_ADMIN, hello };
   }
 
+  /** 接入列表, 只读本地表不连 hxoa。 */
+  conns(): HxoaConnRow[] {
+    return this.rows().map((r) => ({ id: r.id, name: r.name, kind: r.kind, watch: r.watch !== 0, ...(r.down_at ? { down: { since: r.down_at, sent: r.down_sent !== 0 } } : {}) }));
+  }
+
+  private downOf(id: string): HxoaDownState | null {
+    const r = this.sql.exec<{ down_at: number; down_sent: number }>("SELECT down_at, down_sent FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray()[0];
+    return r?.down_at ? { since: r.down_at, sent: r.down_sent !== 0 } : null;
+  }
+
+  /** 这次连不上: 第一次记下时刻 (只写这一次), 返回断线状态。 */
+  markDown(id: string, now = Date.now()): HxoaDownState {
+    const cur = this.downOf(id);
+    if (cur) return cur;
+    this.sql.exec("UPDATE hxoa_conn SET down_at = ?, down_sent = 0 WHERE id = ? AND u = ?", now, id, this.uid);
+    return { since: now, sent: false };
+  }
+
+  markDownSent(id: string): void {
+    this.sql.exec("UPDATE hxoa_conn SET down_sent = 1 WHERE id = ? AND u = ?", id, this.uid);
+  }
+
+  /** 又连上了: 清掉断线状态, 返回清掉前的; keepSent 时提醒过的留给提醒器去发 "已恢复"。 */
+  markUp(id: string, keepSent = false): HxoaDownState | null {
+    const cur = this.downOf(id);
+    if (!cur || (keepSent && cur.sent)) return null;
+    this.sql.exec("UPDATE hxoa_conn SET down_at = 0, down_sent = 0 WHERE id = ? AND u = ?", id, this.uid);
+    return cur;
+  }
+
+  /** 关键节点提醒的开关 (每条接入)。 */
+  setWatch(id: string, on: boolean): void {
+    if (!this.sql.exec("UPDATE hxoa_conn SET watch = ? WHERE id = ? AND u = ?", on ? 1 : 0, id, this.uid).rowsWritten) throw new ApiFail(404, "not_found", NO_CONN);
+  }
+
+  /** 这台 hxoa 的实时活动; 没有这个接口 (404) 说明 hxoa 太老, 格式不合契约时报 502。 */
+  async activity(id: string): Promise<HxoaActivity> {
+    let raw: Obj;
+    try {
+      raw = await this.go(id, "GET", "/activity", { ms: HELLO_MS });
+    } catch (e) {
+      if (e instanceof ApiFail && e.status === 404 && e.code === HXOA_CODE) throw new ApiFail(404, HXOA_OLD_CODE, HXOA_ACTIVITY_OLD);
+      throw e;
+    }
+    const a = parseHxoaActivity(raw);
+    if (typeof a === "string") throw new ApiFail(502, HXOA_CODE, `hxoa 活动格式不对: ${a}`);
+    return a;
+  }
+
   rename(id: string, name: string): void {
-    if (!this.sql.exec("SELECT id FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray().length) throw new ApiFail(404, "not_found", "没有这条 hxoa 接入");
+    if (!this.sql.exec("SELECT id FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray().length) throw new ApiFail(404, "not_found", NO_CONN);
     this.sql.exec("UPDATE hxoa_conn SET name = ? WHERE id = ? AND u = ?", name, id, this.uid);
   }
 

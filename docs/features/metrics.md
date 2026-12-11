@@ -30,7 +30,7 @@ CPU, 内存这类指标只在有人看时才需要实时, 所以采用懒更新,
 ### 主机卡片与 CF 额度
 
 - 快照 (主机名, IP, 系统, 核数, 内存 / 磁盘总量, 开机时间, 最新一组指标, 24 小时在线率) 只放在探针那条连接的 attachment 里, 休眠唤醒后仍在, 不写 SQLite。每台探针每天约 144 条消息, 写入为 0。
-- 实时推送 (有人在看时每 2 秒) 只转发, 不落库。
+- 实时推送 (有人在看时每 5 秒) 只转发, 不落库。
 - 唯一的写入是探针断开时记一行离线快照, 卡片据此显示 "离线 · 最后在线时间"。
 - 在线率由探针本地统计 (每分钟记一次连接是否在线), 不占服务端写入。
 
@@ -47,7 +47,7 @@ AIOA_SERVER=https://你的域名 AIOA_TOKEN=... AIOA_SUBJECT=nas-01 node tools/p
 ## 本地联调
 
 ```bash
-cd server && echo "AUTH_TOKEN=devtoken" > .dev.vars && npx wrangler dev --port 8787
+cd server && echo "AUTH_TOKEN=devtoken" > .dev.vars && pnpm exec wrangler dev --port 8787
 AIOA_SERVER=http://localhost:8787 AIOA_TOKEN=devtoken AIOA_SUBJECT=nas-01 node tools/probe.mjs
 cd client/android && AIOA_SERVER=http://localhost:8787 AIOA_TOKEN=devtoken AIOA_SUBJECT=nas-01 ./gradlew :gallery:run -PdesktopOnly=true
 ```

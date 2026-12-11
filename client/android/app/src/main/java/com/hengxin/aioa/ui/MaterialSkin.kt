@@ -3,12 +3,14 @@ package com.hengxin.aioa.ui
 import com.hengxin.aioa.kit.page
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -23,7 +25,10 @@ private const val SOFT_ALPHA = 0.12f
 /** 让 Material 组件跟组件库同一套颜色, 形状与字号; App 与内置浏览器的根都用它。 */
 @Composable
 fun AioaMaterial(dark: Boolean, content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = materialScheme(Aioa.colors, dark), shapes = materialShapes(), typography = materialType(), content = content)
+    MaterialTheme(colorScheme = materialScheme(Aioa.colors, dark), shapes = materialShapes(), typography = materialType()) {
+        // 根上不再套 material3 Surface (#281), 剩下的 material3 文字从这里取正文色
+        CompositionLocalProvider(LocalContentColor provides Aioa.colors.text, content = content)
+    }
 
 /** 颜色: 每个槽都映射到令牌, 不留 Material 默认紫色; 不要表面着色 (surfaceTint)。 */
 fun materialScheme(c: AioaColors, dark: Boolean): ColorScheme {

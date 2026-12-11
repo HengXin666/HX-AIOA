@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.drive
 
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.Card
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
@@ -90,7 +92,7 @@ internal fun PreviewPage(n: DriveNode, back: () -> Unit, show: (DriveDialog) -> 
                 Preview.INFO -> InfoCard(n)
             }
         }
-        Column(Modifier.fillMaxWidth().background(Aioa.colors.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card {
             if (task != null && task.state == DlState.RUNNING) {
                 ProgressLine(task.progress)
                 Text("保存中 ${(task.progress * 100).toInt()}% · ${speedText(task.speed)} · ${etaText(etaSec(task.size - task.done, task.speed))}", Aioa.colors.textSecondary, 12)
@@ -136,8 +138,10 @@ private fun Loading(l: Load<*>, content: @Composable (Any) -> Unit) {
         l.error != null -> Center { Text(l.error, Aioa.colors.danger, 13, maxLines = 4) }
         v == null -> Center {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (l.progress > 0f) "加载中 ${(l.progress * 100).toInt()}%" else "加载中...", Aioa.colors.textSecondary, 13)
-                if (l.progress > 0f) ProgressLine(l.progress)
+                if (l.progress > 0f) {
+                    Text("${(l.progress * 100).toInt()}%", Aioa.colors.textSecondary, 13)
+                    ProgressLine(l.progress)
+                } else KitLoading(rows = 3)
             }
         }
         else -> content(v)
@@ -188,7 +192,7 @@ private fun TextBody(n: DriveNode) {
         val cut = pair.second == true
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp)) {
             if (cut) Text("只显示前 ${sizeText(TEXT_PREVIEW_MAX)}, 完整内容请保存或用其他应用打开", Aioa.colors.textSecondary, 12, maxLines = 2)
-            SelectionContainer { androidx.compose.material3.Text(text, color = Aioa.colors.text, fontSize = TEXT_SP.sp, fontFamily = FontFamily.Monospace, softWrap = false) }
+            SelectionContainer { androidx.compose.foundation.text.BasicText(text, style = androidx.compose.ui.text.TextStyle(color = Aioa.colors.text, fontSize = TEXT_SP.sp, fontFamily = FontFamily.Monospace), softWrap = false) }
         }
     }
 }
@@ -259,7 +263,7 @@ private fun MediaBody(n: DriveNode) {
 @Composable
 private fun InfoCard(n: DriveNode) {
     val c = Aioa.colors
-    Column(Modifier.fillMaxWidth().padding(16.dp).background(c.surface).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Card(Modifier.padding(16.dp)) {
         Text(n.name, c.text, 15, maxLines = 3)
         InfoLine("大小", sizeText(n.size))
         InfoLine("类型", n.mime.ifEmpty { extOf(n.name).ifEmpty { "未知" } })
