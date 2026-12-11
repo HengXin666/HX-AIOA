@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.AgentFamily
+import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.CloudProduct
 import com.hengxin.aioa.proto.CtxProduct
@@ -63,6 +64,8 @@ class AppShotsCtxTest {
     @Test fun 外接令牌列表() = shot("40-ctx-tokens") { CtxTokensShot() }
     @Test fun 群成员加号菜单() = shot("41-agent-add-menu") { AgentAddMenuShot() }
     @Test fun 接入未选云() = shot("41-agent-connect-pick") { AgentConnectView(ConnectView(featured = FEATURED)) }
+    @Test fun 接入清单未读到() = shot("41-agent-connect-featured-wait") { AgentConnectView(ConnectView(featured = null)) }
+    @Test fun 接入主人改过清单() = shot("41-agent-connect-featured-mine") { AgentConnectView(ConnectView(featured = AgentFeatured(listOf("gemini"), listOf("manus", "hark")))) }
     @Test fun 接入未选本地() = shot("41-agent-connect-local-pick") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL)) }
     @Test fun 接入云Agent用户触发() = shot("41-agent-connect-cloud") { AgentConnectView(CLOUD_USER) }
     @Test fun 接入云Agent定时巡群() = shot("41-agent-connect-poll") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, advanced = true)) }
