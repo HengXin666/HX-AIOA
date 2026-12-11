@@ -25,7 +25,7 @@ import com.hengxin.aioa.kit.enter
 import com.hengxin.aioa.net.ErrKind
 import com.hengxin.aioa.proto.placeLabel
 import com.hengxin.aioa.ui.agents.AgentSettingsPage
-import com.hengxin.aioa.ui.agents.HeardAgentRows
+import com.hengxin.aioa.ui.agents.MemberPollRows
 import com.hengxin.aioa.ui.agents.PollAgentRows
 import com.hengxin.aioa.ui.groupinfo.AgentConnectPage
 import com.hengxin.aioa.ui.chat.AvatarUploads
@@ -139,13 +139,12 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
         Column(Modifier.enter(4)) {
             // 群里的 Agent (#474 #591, 同 Web 群资料): 群主看得到的定时巡群与外接令牌的合成一段; 接入在输入卡 + 与群成员的 + (#534 #565)
             if (!memo && !dm) {
-                // 成员拿不到定时巡群资料 (群主私有), 按在听的列, 只看 (#591, 同 Web)
+                // 成员拿不到定时巡群资料 (群主私有), 按服务端给的只读名单列, 只看 (#601, 同 Web)
                 val polls = meta?.agents.orEmpty()
-                val heard = if (polls.isEmpty()) model.groups.presence.listeners(group, System.currentTimeMillis()).map { it.name } else emptyList()
                 val open: ((String) -> Unit)? = if (owner) ({ push(GsPage.Agent(it)) }) else null
-                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size + heard.size) {
+                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size) { shared ->
                     PollAgentRows(model, group, polls, open)
-                    HeardAgentRows(heard)
+                    MemberPollRows(model, group, shared)
                 }
             }
             GiSection("资料") {

@@ -94,6 +94,11 @@ object CtxJson {
         CtxChatBot(id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o), o.str("label") ?: name, o.str(K_PRODUCT))
     }
 
+    /** 定时巡群名单 (#601): 没名字的跳过, 旧服务端没有这个字段时为空。 */
+    fun polls(body: JSONObject?): List<CtxPollAgent> = objects(body?.optJSONArray("polls")).mapNotNull { o ->
+        CtxPollAgent(o.str(K_NAME) ?: return@mapNotNull null, o.str("sourceId").orEmpty(), o.str(K_PRODUCT), o.str("plugin"))
+    }
+
     /** 单独展示的产品 (实例设置 connectFeatured, 随本群在读下发); 缺这个字段 (旧服务端) 时按协议默认 (#603)。 */
     fun featured(body: JSONObject?): AgentFeatured =
         body?.optJSONObject("featured")?.let { o -> AgentFeatured(strings(o.optJSONArray("local")), strings(o.optJSONArray("cloud"))) } ?: AgentFeatured.DEFAULT

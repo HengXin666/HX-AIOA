@@ -9,6 +9,7 @@ import {
   type AgentFeatured,
   type CtxChatBot,
   type CtxChatBots,
+  type CtxPollAgent,
   type CtxFilter,
   type CtxFilters,
   type CtxGrant,
@@ -32,7 +33,7 @@ export type CtxSnapshot = { grants: CtxGrant[] | null; filters: CtxFilter[] | nu
 class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
-  private bots = new Map<string, CtxChatBot[]>();
+  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls">>();
   // 实例设置 connectFeatured (#589), 随本群在读下发; null = 还没读到, 不先按协议默认画 (#603, 同安卓)
   private shown: AgentFeatured | null = null;
   private loading = new Set<string>();
@@ -87,9 +88,15 @@ class CtxStore {
   /** 本群在读的外接机器人; undefined = 正在读, 读完发 changed。 */
   chatBots(channel: string): CtxChatBot[] | undefined {
     this.start();
-    const have = this.bots.get(channel);
+    const have = this.rooms.get(channel)?.bots;
     if (!have && !this.loading.has(channel)) void this.loadBots(channel);
     return have;
+  }
+
+  /** 本群定时巡群的只读名单 (#601), 与在读一起读。 */
+  chatPolls(channel: string): CtxPollAgent[] | undefined {
+    this.chatBots(channel);
+    return this.rooms.get(channel)?.polls;
   }
 
   featured(): AgentFeatured | null {
@@ -97,15 +104,16 @@ class CtxStore {
   }
 
   /** 假数据与测试直接塞一份。 */
-  seedBots(channel: string, bots: CtxChatBot[]): void {
-    this.bots.set(channel, bots);
+  seedBots(channel: string, bots: CtxChatBot[], polls: CtxPollAgent[] = []): void {
+    this.rooms.set(channel, { bots, polls });
     this.set({});
   }
 
   /** 群资料里结束我接入的 Agent: 吊销令牌并从本群在读里去掉。 */
   async dropBot(channel: string, id: string): Promise<void> {
     await this.revoke(id);
-    this.bots.set(channel, (this.bots.get(channel) ?? []).filter((b) => b.id !== `${CTX_MENTION_PREFIX}${id}`));
+    const room = this.rooms.get(channel);
+    if (room) this.rooms.set(channel, { ...room, bots: room.bots.filter((b) => b.id !== `${CTX_MENTION_PREFIX}${id}`) });
     this.set({});
   }
 
@@ -113,11 +121,11 @@ class CtxStore {
     this.loading.add(channel);
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
-      this.bots.set(channel, r?.bots ?? []);
+      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [] });
       // 旧服务端不带 featured 时按协议默认, 同安卓 CtxJson.featured
       this.shown = r?.featured ?? FEATURED_PRODUCTS;
     } catch {
-      this.bots.set(channel, []);
+      this.rooms.set(channel, { bots: [], polls: [] });
     } finally {
       this.loading.delete(channel);
       this.set({});
@@ -131,16 +139,16 @@ class CtxStore {
     link.frames.on((f) => {
       // 有 Agent 刚接入 (#534): 重读这个群的在读
       if (f.t === "agent_joined" && typeof f.channel === "string") {
-        this.bots.delete(f.channel);
+        this.rooms.delete(f.channel);
         return this.set({});
       }
       if (f.t !== "chat_sync" || f.topic !== "chats") return;
-      if (typeof f.channel === "string") this.bots.delete(f.channel);
-      else this.bots.clear();
+      if (typeof f.channel === "string") this.rooms.delete(f.channel);
+      else this.rooms.clear();
       this.set({});
     });
     authChanged.on(() => {
-      this.bots.clear();
+      this.rooms.clear();
       this.shown = null;
       this.snap = { grants: null, filters: null, version: this.snap.version + 1 };
       this.changed.emit();
@@ -184,4 +192,10 @@ export function useFeatured(channel: string): AgentFeatured | null {
 export function useChatBots(channel: string): CtxChatBot[] | undefined {
   useCtxSnap();
   return ctx.chatBots(channel);
+}
+
+/** 本群定时巡群的只读名单 (#601): 成员拿不到 ChatMeta.agents, 用它列; 状态另看 presence。 */
+export function useChatPolls(channel: string): CtxPollAgent[] | undefined {
+  useCtxSnap();
+  return ctx.chatPolls(channel);
 }
