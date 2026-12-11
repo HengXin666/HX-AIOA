@@ -36,6 +36,7 @@ import com.hengxin.aioa.ui.DialogTitle
 import com.hengxin.aioa.kit.HomeRow
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.hxPalette
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.chat.ChatAgent
@@ -166,7 +167,7 @@ private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: La
     when (layer) {
         is Layer.Guide -> GuideSheet(a.name, layer.text, close)
         is Layer.Send -> SendDialog(model, group, a.name, layer.ob, close)
-        Layer.Edit -> EditDialog(model, group, a, { name, reads -> scope.launch { dir.editAgent(group, a.keyId, name, reads)?.let { dir.error = it } } }, close)
+        Layer.Edit -> EditDialog(model, group, a, { name, reads, done -> scope.launch { dir.editAgent(group, a.keyId, name, reads).also { err -> err?.let { dir.error = it }; done(err) } } }, close)
         // 三个确认都走 kit KitConfirm (#230): 标题, 说明, 两个平分的按钮; 作废密钥与移出是红色确认
         Layer.Rotate -> KitConfirm(
             open = true,
@@ -199,9 +200,9 @@ private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: La
     }
 }
 
-/** 名字与可读的群 (#201): 改了就存, 不用点保存; 名字停手 0.7 秒或关掉时存。 */
+/** 名字与可读的群 (#201): 改了就存, 不用点保存; 名字停手 0.7 秒或关掉时存。save 的 name 只在改名时给 (#586), 结果经 done 回来。 */
 @Composable
-private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: (String, List<String>) -> Unit, close: () -> Unit) {
+private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: (String?, List<String>, (String?) -> Unit) -> Unit, close: () -> Unit) {
     var name by remember { mutableStateOf(MentionOps.agentName(agent)) }
     var reads by remember { mutableStateOf(agent.reads.toSet()) }
     var saved by remember { mutableStateOf(name to reads) }
@@ -210,10 +211,18 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
     val bots by produceState(emptyList<String>(), group) { value = CtxApi(context.applicationContext).bots(group).getOrNull().orEmpty().map { it.label } }
     val others = AgentConnect.roomNames(bots, model.groups.directory.metas[group]?.agents.orEmpty().filter { it.keyId != agent.keyId }.map { it.name })
     val nameError = if (name.trim() == saved.first.trim()) "" else AgentConnect.nameError(name, others)
+    // 服务端认了才记 saved; 失败就地显示, 不先写 "已自动保存" (#586)
+    var failed by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf<Pair<String, Set<String>>?>(null) }
     val flush = {
-        if (nameError.isEmpty() && name.isNotBlank() && (name.trim() to reads) != saved) {
-            saved = name.trim() to reads
-            save(name.trim(), reads.toList())
+        val next = name.trim() to reads
+        if (nameError.isEmpty() && name.isNotBlank() && next != saved && next != sending) {
+            sending = next
+            save(next.first.takeIf { it != saved.first }, next.second.toList()) { err ->
+                if (sending == next) sending = null
+                failed = err.orEmpty()
+                if (err == null) saved = next
+            }
         }
     }
     LaunchedEffect(reads) { flush() }
@@ -227,7 +236,12 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AgentForm(model, group, name, { name = it }, reads, { reads = it }, nameError)
-                Text(if ((name.trim() to reads) == saved) "已自动保存" else "正在保存...", Aioa.colors.textSecondary, 12)
+                val now = name.trim() to reads
+                when {
+                    now == saved -> Text("已自动保存", Aioa.colors.textSecondary, 12)
+                    failed.isNotEmpty() && now != sending -> Paragraph("没有保存: $failed", Aioa.colors.danger, 12)
+                    else -> Text("正在保存...", Aioa.colors.textSecondary, 12)
+                }
             }
         },
         confirmButton = { DialogAction("完成") { flush(); close() } },

@@ -129,7 +129,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
   const ttlMs = await ttlOf(c, kind, b.ttlDays);
-  // 接入弹窗预填名称 (#586): 重名只看同一范围 (群令牌看群里所有 Agent, 其它范围看我在同一范围的令牌); 判重名紧挨落库, 中间不再 await, 同名请求不会同时通过
+  // 接入弹窗预填名称 (#586): 重名只看同一范围 (群令牌看群里所有 Agent, 其它范围看我在同一范围的令牌); 判重名在落库前, 但 store.issue 里还要 await 算 sha256, 同名请求并发时仍可能都通过
   const now = Date.now();
   const { peers, taken } = namePeers(c, uid, scope, now);
   const name = named ?? defaultAgentName(agentBaseName(kind, product), peers);
