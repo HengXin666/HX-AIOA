@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.proto.AutoSave
 import com.hengxin.aioa.ui.ctx.CtxApi
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -205,24 +206,19 @@ private fun AgentLayers(model: ChatModel, group: String, a: ChatAgent, layer: La
 private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: (String?, List<String>, (String?) -> Unit) -> Unit, close: () -> Unit) {
     var name by remember { mutableStateOf(MentionOps.agentName(agent)) }
     var reads by remember { mutableStateOf(agent.reads.toSet()) }
-    var saved by remember { mutableStateOf(name to reads) }
+    var st by remember { mutableStateOf(AutoSave(name to reads)) }
     // 改名同接入页: 不能与群里别的 Agent 重名 (#586), 自己不算; 不合规就不存, 框下提示
     val context = LocalContext.current
     val bots by produceState(emptyList<String>(), group) { value = CtxApi(context.applicationContext).bots(group).getOrNull().orEmpty().map { it.label } }
     val others = AgentConnect.roomNames(bots, model.groups.directory.metas[group]?.agents.orEmpty().filter { it.keyId != agent.keyId }.map { it.name })
-    val nameError = if (name.trim() == saved.first.trim()) "" else AgentConnect.nameError(name, others)
+    val nameError = if (name.trim() == st.saved.first.trim()) "" else AgentConnect.nameError(name, others)
     // 服务端认了才记 saved; 失败就地显示, 不先写 "已自动保存" (#586)
-    var failed by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf<Pair<String, Set<String>>?>(null) }
     val flush = {
         val next = name.trim() to reads
-        if (nameError.isEmpty() && name.isNotBlank() && next != saved && next != sending) {
-            sending = next
-            save(next.first.takeIf { it != saved.first }, next.second.toList()) { err ->
-                if (sending == next) sending = null
-                failed = err.orEmpty()
-                if (err == null) saved = next
-            }
+        if (nameError.isEmpty() && name.isNotBlank() && next != st.saved && next != st.sending) {
+            val rename = next.first.takeIf { it != st.saved.first }
+            st = st.send(next)
+            save(rename, next.second.toList()) { err -> st = st.done(next, err) }
         }
     }
     LaunchedEffect(reads) { flush() }
@@ -238,8 +234,8 @@ private fun EditDialog(model: ChatModel, group: String, agent: ChatAgent, save: 
                 AgentForm(model, group, name, { name = it }, reads, { reads = it }, nameError)
                 val now = name.trim() to reads
                 when {
-                    now == saved -> Text("已自动保存", Aioa.colors.textSecondary, 12)
-                    failed.isNotEmpty() && now != sending -> Paragraph("没有保存: $failed", Aioa.colors.danger, 12)
+                    now == st.saved -> Text("已自动保存", Aioa.colors.textSecondary, 12)
+                    st.failed.isNotEmpty() && now != st.sending -> Paragraph("没有保存: ${st.failed}", Aioa.colors.danger, 12)
                     else -> Text("正在保存...", Aioa.colors.textSecondary, 12)
                 }
             }
