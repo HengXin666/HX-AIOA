@@ -9,6 +9,8 @@ import {
   CTX_TTL_DEFAULT_DAYS,
   CTX_TTL_MAX_DAYS,
   ctxTtlValid,
+  agentBaseName,
+  tokenKindOf,
   type CtxFilter,
   type CtxGrant,
   type CtxGrantCreate,
@@ -86,9 +88,12 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path === PATH_CTX_GRANTS && method === "GET") return { grants };
   if (path === PATH_CTX_GRANTS && method === "POST") {
     const { product, name: asked, ...b } = body() as CtxGrantCreate;
-    const name = asked ?? "本地 Agent";
+    // 种类同服务端按协议推导, 认不出拒收
+    const kind = tokenKindOf(b.kind, product);
+    if (!kind) return json(400, "认不出是哪种 Agent", "bad_request");
+    const name = asked ?? agentBaseName(kind, product);
     if (grants.some((g) => g.name === name && g.expires > MOCK_NOW)) return json(409, "同名的外接令牌已存在", "conflict");
-    const grant: CtxGrant = { id: `ctx_n${grants.length}`, uid: MOCK_ME, triggers: ["mention"], prefix: "hxc_c41d", created: MOCK_NOW, expires: MOCK_NOW + (b.ttlDays ?? Number(settings[CTX_SETTING_TTL] ?? CTX_TTL_DEFAULT_DAYS)) * DAY, ...b, name, kind: b.kind ?? "local" };
+    const grant: CtxGrant = { id: `ctx_n${grants.length}`, uid: MOCK_ME, triggers: ["mention"], prefix: "hxc_c41d", created: MOCK_NOW, expires: MOCK_NOW + (b.ttlDays ?? Number(settings[CTX_SETTING_TTL] ?? CTX_TTL_DEFAULT_DAYS)) * DAY, ...b, name, kind };
     grants = [...grants, grant];
     const token = `hxc_${"0".repeat(32)}`;
     return { grant, token, prompt: PROMPT(name, token, product) };

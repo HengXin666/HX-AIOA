@@ -6,7 +6,7 @@ import com.hengxin.aioa.proto.Mentions
 
 /** @ 选择里的一项: token 是发给服务端的记号 (uid / agent:<keyId> / ctx:<id> / all), label 是插进输入框的名字, kind 决定分在哪一组。 */
 data class MentionTarget(val token: String, val label: String, val sub: String, val kind: MentionKind = MentionKind.Member, val sid: String? = null, val avatar: String? = null) {
-    val agent: Boolean get() = kind == MentionKind.Cloud || kind == MentionKind.Local
+    val agent: Boolean get() = kind != MentionKind.All && kind != MentionKind.Member
 }
 
 /** @ 的纯运算: 候选列表, 输入框里的查询词, 发送时还留着的记号。 */
@@ -51,8 +51,9 @@ object MentionOps {
     const val USER_PREFIX = "user:"
 }
 
-/** 引用即 @ 时候选里没有的 Agent (令牌已撤, 资料没拉到): ctx:<id> 是本地 Agent, 其余是云 Agent。 */
-fun quoteTarget(token: String, label: String, sid: String?): MentionTarget {
-    val kind = if (com.hengxin.aioa.proto.Ctx.isCtxSource(token)) MentionKind.Local else MentionKind.Cloud
+/** 引用即 @ 时候选里没有的 Agent (令牌已撤, 资料没拉到): ctx:<id> 按消息上盖的种类 (agentKind, 认不出进 Agent 组), 其余是定时巡群的云 Agent。 */
+fun quoteTarget(token: String, label: String, sid: String?, agentKind: String? = null): MentionTarget {
+    val ctx = com.hengxin.aioa.proto.Ctx.isCtxSource(token)
+    val kind = AgentKinds.mentionKind(AgentKinds.sourceKind(if (ctx) AgentKinds.SOURCE_CTX else AgentKinds.SOURCE_AGENT, agentKind))
     return MentionTarget(token, label, AgentKinds.label(kind), kind, sid = sid)
 }

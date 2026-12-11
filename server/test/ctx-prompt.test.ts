@@ -18,7 +18,7 @@ async function post(perms: string[], name: string, extra: Record<string, unknown
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   t.projects.joinWorkspace(WS, ISSUER, "member");
   t.projects.ensureProject(proj("j:a"));
-  const r = await call(t.core, CTX_GRANT_ROUTES, memberWho(ISSUER), "POST", "/api/v1/ctx-grants", { name, scope: { kind: "project", id: "j:a" }, perms, ...extra });
+  const r = await call(t.core, CTX_GRANT_ROUTES, memberWho(ISSUER), "POST", "/api/v1/ctx-grants", { kind: "local", name, scope: { kind: "project", id: "j:a" }, perms, ...extra });
   return { ...r, core: t.core };
 }
 // #534: 颁发只回一句话接入, 正文在网页指引里按令牌现算

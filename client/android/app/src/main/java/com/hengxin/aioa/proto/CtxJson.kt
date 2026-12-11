@@ -6,6 +6,7 @@ import org.json.JSONObject
 private const val K_ID = "id"
 private const val K_NAME = "name"
 private const val K_KIND = "kind"
+private const val K_PRODUCT = "product"
 private const val K_WITH = "with"
 private const val K_WHEN = "when"
 private const val K_FILTER = "filter"
@@ -52,8 +53,8 @@ object CtxJson {
         )
     }
 
-    // 外接令牌只会是本地或用户触发; 没写或写错按本地 (服务端开库时已给老令牌补 local)
-    private fun tokenKind(o: JSONObject): AgentKind = AgentKind.of(o.str(K_KIND))?.takeIf { it.token } ?: AgentKind.LOCAL
+    // 外接令牌的种类按协议 tokenKindOf 从数据推导 (#586); 认不出是 null, 显示 Agent
+    private fun tokenKind(o: JSONObject): AgentKind? = AgentKinds.tokenKindOf(o.str(K_KIND), o.str(K_PRODUCT))
 
     fun grants(body: JSONObject?): List<CtxGrant> = objects(body?.optJSONArray("grants")).mapNotNull(::grant)
 
@@ -74,7 +75,7 @@ object CtxJson {
             c.filter?.let { put(K_FILTER, it) }
             c.ttlDays?.let { put("ttlDays", it) }
             c.mention?.let { put(K_MENTION, mentionJson(it)) }
-            c.product?.let { put("product", it.wire) }
+            c.product?.let { put(K_PRODUCT, it.wire) }
         }
 
     fun mention(o: JSONObject): CtxMention? =
@@ -89,8 +90,12 @@ object CtxJson {
     fun bots(body: JSONObject?): List<CtxChatBot> = objects(body?.optJSONArray("bots")).mapNotNull { o ->
         val id = o.str(K_ID) ?: return@mapNotNull null
         val issuer = o.optJSONObject("issuer")
-        CtxChatBot(id, o.str(K_NAME) ?: id, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o))
+        val name = o.str(K_NAME) ?: id
+        CtxChatBot(id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o), o.str("label") ?: name, o.str(K_PRODUCT))
     }
+
+    /** 单独展示的产品 (实例设置 connectFeatured, 随本群在读下发); 缺这个字段时两边都空, 弹窗只剩 其他。 */
+    fun featured(body: JSONObject?): AgentFeatured = body?.optJSONObject("featured").let { o -> AgentFeatured(strings(o?.optJSONArray("local")), strings(o?.optJSONArray("cloud"))) }
 
     fun match(o: JSONObject?): CtxMatch = CtxMatch(
         from = o?.optJSONArray("from")?.let(::strings),

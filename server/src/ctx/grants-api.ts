@@ -17,9 +17,15 @@ import {
   AGENT_KINDS,
   agentSetupUrl,
   ctxRuleProblem,
+  AGENT_NAME_EMPTY,
+  AGENT_NAME_TAKEN,
+  agentBaseName,
+  agentNameError,
+  agentNameTaken,
   defaultAgentName,
   isFamilyProduct,
   isTokenKind,
+  tokenKindOf,
   permsAllowed,
   productName,
   tokenPrompt,
@@ -41,8 +47,8 @@ import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { issuerSeesScope, scopeText } from "./access";
-import { CTX_MENTION_ROUTES, mentionArg } from "./mention";
-import { CTX_NAME_MAX, DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
+import { CTX_MENTION_ROUTES, mentionArg, roomNames } from "./mention";
+import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -63,18 +69,25 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind?: TokenAgentKind; product?: AgentProduct };
+export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct };
 
 /** 网页指引正文 (#534): 用户触发的云 Agent 一份, 本地 Agent 按产品取 (#413), 没有专用写法的产品走通用的 ctx-grant; 两种都带上主人点的产品名 (#571)。 */
-export function promptOf({ base, name, token, perms, scope, kind = "local", product = CTX_PRODUCT_DEFAULT }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
+export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
   const on = (p: CtxPerm) => (perms.includes(p) ? "1" : "");
   return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product) });
 }
 
-function kindArg(v: unknown): TokenAgentKind {
-  if (v === undefined) return "local";
-  if (!isTokenKind(v)) throw bad(ERR_CTX_KIND);
-  return v;
+// 种类 (#586): 没给时由产品推导 (只在一张清单里的产品), 认不出拒收, 不兜底成本地 Agent; 给了与产品不符的由 productArg 拒收
+function kindArg(kind: unknown, product: unknown): TokenAgentKind {
+  const k = kind === undefined ? tokenKindOf(undefined, product) : isTokenKind(kind) ? kind : undefined;
+  if (!k) throw bad(ERR_CTX_KIND);
+  return k;
+}
+
+function nameArg(v: unknown): string {
+  const err = typeof v === "string" ? agentNameError(v) : AGENT_NAME_EMPTY;
+  if (err) throw bad(err);
+  return (v as string).trim();
 }
 
 // 本地 Agent 按 CTX_PRODUCTS 认, 用户触发的云 Agent 按 CLOUD_PRODUCTS 认 (#571)
@@ -92,6 +105,13 @@ async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<num
   return Math.min(Math.max(1, Math.floor(want)), CTX_TTL_MAX_DAYS) * DAY_MS;
 }
 
+const scopeKey = (s: CtxScope): string => (s.kind === "room" ? `r:${s.channel}` : s.id);
+/** 名字要避开谁: 群令牌是群里所有 Agent (含别人接入的), 回 AGENT_NAME_TAKEN; 其它范围是我在同一范围还没过期的令牌。 */
+function namePeers(c: ReqCtx, uid: string, scope: CtxScope, now: number): { peers: string[]; taken: string } {
+  if (scope.kind === "room") return { peers: roomNames(c.core, scope.channel, now), taken: AGENT_NAME_TAKEN };
+  return { peers: c.core.ctx.store.grants(uid).filter((g) => g.expires > now && scopeKey(g.scope) === scopeKey(scope)).map((g) => g.name), taken: ERR_CTX_NAME_TAKEN };
+}
+
 async function issue(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   // 只有 AUTH_TOKEN 没有主人账号时 uid 是占位, 令牌认证要查账号, 发了必是 401
@@ -99,12 +119,8 @@ async function issue(c: ReqCtx): Promise<Response> {
   const b = await body(c);
   const scope = scopeArg(b.scope);
   if (!issuerSeesScope(c.core, uid, scope)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_SCOPE);
-  const kind = kindArg(b.kind);
-  const now = Date.now();
-  const live = c.core.ctx.store.grants(uid).filter((g) => g.expires > now).map((g) => g.name);
-  // 接入弹窗不问名字 (#534), 没给就用种类名, 重名加序号
-  const name = typeof b.name === "string" && b.name.trim() ? b.name.trim() : defaultAgentName(kind, live);
-  if ([...name].length > CTX_NAME_MAX) throw bad(ERR_CTX_NAME);
+  const kind = kindArg(b.kind, b.product);
+  const named = b.name === undefined ? undefined : nameArg(b.name);
   if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
@@ -112,8 +128,13 @@ async function issue(c: ReqCtx): Promise<Response> {
   const product = productArg(kind, b.product);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
-  if (live.includes(name)) throw conflict(ERR_CTX_NAME_TAKEN);
-  const req: CtxGrantCreate & { name: string; ttlMs: number } = { kind, name, scope, perms: b.perms, ttlMs: await ttlOf(c, kind, b.ttlDays), ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
+  const ttlMs = await ttlOf(c, kind, b.ttlDays);
+  // 接入弹窗预填名称 (#586): 重名只看同一范围 (群令牌看群里所有 Agent, 其它范围看我在同一范围的令牌); 判重名在落库前, 但 store.issue 里还要 await 算 sha256, 同名请求并发时仍可能都通过
+  const now = Date.now();
+  const { peers, taken } = namePeers(c, uid, scope, now);
+  const name = named ?? defaultAgentName(agentBaseName(kind, product), peers);
+  if (agentNameTaken(name, peers)) throw conflict(taken);
+  const req: CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number } = { kind, name, scope, perms: b.perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
   const { grant, token } = await c.core.ctx.store.issue(uid, req, now);
   return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);
 }

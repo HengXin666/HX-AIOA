@@ -1,18 +1,22 @@
-import { CTX_ID_PREFIX, CTX_TOKEN_PREFIX, type CtxFilter, type CtxGrant, type CtxGrantCreate } from "@hx-aioa/protocol";
+import { CLOUD_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { randomId, randomSecret, sha256 } from "../auth";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 
 type BodyRow = { body: string };
 export type CtxCause = { seq: number; hop: number };
 const EXPIRES = "json_extract(body, '$.expires')";
+const KIND = "json_extract(body, '$.kind')";
+const PRODUCT = "json_extract(body, '$.product')";
+const ALL_PRODUCTS = [...new Set<string>([...CTX_PRODUCTS, ...CLOUD_PRODUCTS])];
+// #534 之前只有本机命令行颁发的令牌, 没种类也没产品的就是本地 Agent
+const LEGACY_KIND: TokenAgentKind = "local";
 
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
   constructor(private readonly sql: SqlStorage) {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_grant (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, uid TEXT NOT NULL, body TEXT NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_grant_uid ON ctx_grant (uid)");
-    // #534 一次性迁移: 之前颁发的令牌都是本地 Agent; 只改没有种类的行, 重跑不再写
-    sql.exec(`UPDATE ctx_grant SET body = json_set(body, '$.kind', 'local') WHERE json_extract(body, '$.kind') IS NULL`);
+    this.fixKinds();
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_filter (uid TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, id))");
     // 每把令牌在每个群最近一次送达的触发 (#330), 回帖的接力深度从这里接上; 一次送达最多写一行
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
@@ -29,17 +33,25 @@ export class CtxStore {
     );
   }
 
+  /** 种类按数据重算 (#586), 同 tokenKindOf: 只在一张清单里的产品定种类 (如 #534 时补成本地的 Hark 改成用户触发), 否则留存的种类; 既没种类也没产品的是 #534 前本机命令行颁发的; 一条 UPDATE 只写变了的行。 */
+  private fixKinds(): void {
+    const arms = TOKEN_AGENT_KINDS.map((k) => [JSON.stringify(ALL_PRODUCTS.filter((p) => tokenKindOf(undefined, p) === k)), k]);
+    const want = `CASE ${arms.map(() => `WHEN ${PRODUCT} IN (SELECT value FROM json_each(?)) THEN ?`).join(" ")} WHEN ${KIND} IN (SELECT value FROM json_each(?)) THEN ${KIND} ELSE ? END`;
+    const args = [...arms.flat(), JSON.stringify(TOKEN_AGENT_KINDS), LEGACY_KIND];
+    this.sql.exec(`UPDATE ctx_grant SET body = json_set(body, '$.kind', ${want}) WHERE ${KIND} IS NOT ${want}`, ...args, ...args);
+  }
+
   causeOf(gid: string, room: string): CtxCause | null {
     return this.sql.exec<CtxCause>("SELECT seq, hop FROM ctx_cause WHERE gid = ? AND room = ?", gid, room).toArray()[0] ?? null;
   }
 
-  async issue(uid: string, req: CtxGrantCreate & { name: string; ttlMs: number }, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
+  async issue(uid: string, req: CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number }, now = Date.now()): Promise<{ grant: CtxGrant; token: string }> {
     const token = randomSecret(CTX_TOKEN_PREFIX);
     const grant: CtxGrant = {
       id: randomId(CTX_ID_PREFIX),
       name: req.name,
       uid,
-      kind: req.kind ?? "local",
+      kind: req.kind,
       scope: req.scope,
       perms: [...req.perms],
       triggers: req.triggers?.length ? [...req.triggers] : ["mention"],

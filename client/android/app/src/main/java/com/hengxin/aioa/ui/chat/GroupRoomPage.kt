@@ -185,7 +185,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         val m = room.replyTo?.let { gr.source[it.id] } ?: return@LaunchedEffect
         val agent = meta?.agents?.firstOrNull { it.sourceId == m.sid }
         val token = quoteMention(m.sid, Me.uid, m.mine, agent?.let { Mentions.agent(it.keyId) }) ?: return@LaunchedEffect
-        if (!dm) mention(targetOf(meta, members, m)?.takeIf { it.token == token } ?: quoteTarget(token, Names.of(m), m.sid))
+        if (!dm) mention(targetOf(meta, members, m)?.takeIf { it.token == token } ?: quoteTarget(token, Names.of(m), m.sid, m.agentKind))
     }
     val handler = GroupHandler(
         g, gr, composer, meta?.canManage == true, digests,

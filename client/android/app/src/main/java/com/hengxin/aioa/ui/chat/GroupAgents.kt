@@ -130,7 +130,7 @@ internal fun ContextSheet(model: ChatModel, group: String, agents: List<ChatAgen
                                 val next = if (v) reads + k else reads - k
                                 local[a.keyId] = next
                                 scope.launch {
-                                    dir.editAgent(group, a.keyId, MentionOps.agentName(a), next)?.let { err -> dir.error = err; local.remove(a.keyId) }
+                                    dir.editAgent(group, a.keyId, null, next)?.let { err -> dir.error = err; local.remove(a.keyId) }
                                 }
                             }
                         })

@@ -9,6 +9,9 @@ import {
   ctxMention,
   ctxMentionAllows,
   ctxSourceId,
+  featuredOf,
+  SETTING_CONNECT_FEATURED,
+  roomAgentNames,
   type CtxChatBot,
   type CtxChatBots,
   type CtxGrant,
@@ -49,8 +52,9 @@ export async function botName(core: Core, g: CtxGrant): Promise<string> {
 }
 
 /** 外接令牌的发言者: 回帖与 "已接入" 用同一个来源, 名字同 botName。 */
+// 种类盖在来源上 (#586): 令牌过期或结束后旧消息仍按种类显示
 export async function ctxSource(core: Core, g: CtxGrant): Promise<SourceRef> {
-  return { id: ctxSourceId(g.id), name: await botName(core, g), type: CTX_SOURCE_TYPE };
+  return { id: ctxSourceId(g.id), name: await botName(core, g), type: CTX_SOURCE_TYPE, kind: g.kind };
 }
 
 function readerOf(c: ReqCtx, channel: string): string {
@@ -60,18 +64,21 @@ function readerOf(c: ReqCtx, channel: string): string {
   return uid;
 }
 
+const roomGrants = (core: Core, channel: string, now: number) => core.ctx.store.live(now).filter((g) => core.users.get(g.uid) && ctxSees(core, g, channel));
+/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名 (不带颁发者前缀) 与本群定时巡群的 Agent; 接入与改名时据此判重名, 默认名据此避开 (#586)。exceptKey: 改名时去掉它自己。 */
+export const roomNames = (core: Core, channel: string, now = Date.now(), exceptKey?: string): string[] =>
+  roomAgentNames({ bots: roomGrants(core, channel, now).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents?.filter((a) => a.keyId !== exceptKey) });
+
 async function chatBots(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
   const uid = readerOf(c, channel);
-  const now = Date.now();
   const bots: CtxChatBot[] = [];
-  for (const g of c.core.ctx.store.live(now)) {
-    const u = c.core.users.get(g.uid);
-    if (!u || !ctxSees(c.core, g, channel)) continue;
+  for (const g of roomGrants(c.core, channel, Date.now())) {
+    const u = c.core.users.get(g.uid)!;
     const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: await botName(c.core, g), kind: g.kind, issuer: { id: u.id, name: u.display || u.name }, canMention });
+    bots.push({ id: ctxMention(g.id), name: await botName(c.core, g), label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
   }
-  return json({ bots } satisfies CtxChatBots);
+  return json({ bots, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
 }
 
 async function patchGrant(c: ReqCtx): Promise<Response> {

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiReply
+import com.hengxin.aioa.proto.AgentConnect
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.CtxChatBot
@@ -17,6 +18,7 @@ import com.hengxin.aioa.proto.CtxGrantIssued
 import com.hengxin.aioa.proto.CtxInstance
 import com.hengxin.aioa.proto.CtxJson
 import com.hengxin.aioa.proto.CtxKeys
+import com.hengxin.aioa.proto.CtxRoomBots
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,7 +35,8 @@ class CtxApi(private val context: Context) {
 
     private fun <T> ApiReply.toResult(conflict: String? = null, read: (org.json.JSONObject) -> T): Result<T> = when {
         error == null -> runCatching { read(body ?: org.json.JSONObject()) }
-        code == HTTP_CONFLICT && conflict != null -> Result.failure(IllegalStateException(conflict))
+        // 群里重名 (#586) 照服务端原话, 接入页据此在名称框下提示
+        code == HTTP_CONFLICT && conflict != null && error != AgentConnect.NAME_TAKEN -> Result.failure(IllegalStateException(conflict))
         else -> Result.failure(IllegalStateException(error))
     }
 
@@ -46,8 +49,11 @@ class CtxApi(private val context: Context) {
         call("PATCH", listOf(Ctx.SEG_GRANTS, id), CtxJson.patchJson(m)).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 
     /** 本群在读的外接机器人 (所有人颁发的, 服务端已按可见与群开关筛过)。 */
-    suspend fun bots(channel: String): Result<List<CtxChatBot>> =
-        call(GET, listOf(Ctx.SEG_CHATS, channel, Ctx.SEG_CHAT_CTX)).toResult { CtxJson.bots(it) }
+    suspend fun bots(channel: String): Result<List<CtxChatBot>> = room(channel).map { it.bots }
+
+    /** 同上, 带单独展示的产品 (接入弹窗与群资料的头像用)。 */
+    suspend fun room(channel: String): Result<CtxRoomBots> =
+        call(GET, listOf(Ctx.SEG_CHATS, channel, Ctx.SEG_CHAT_CTX)).toResult { CtxRoomBots(CtxJson.bots(it), CtxJson.featured(it)) }
 
     suspend fun revoke(id: String): Result<Unit> = call(DELETE, listOf(Ctx.SEG_GRANTS, id)).toResult { }
 

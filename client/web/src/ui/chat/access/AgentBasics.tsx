@@ -1,10 +1,11 @@
-import { PATH_CHAT_AGENT, type ChatAgent } from "@hx-aioa/protocol";
+import { AGENT_NAME_MAX, PATH_CHAT_AGENT, agentNameError, roomAgentNames, type ChatAgent } from "@hx-aioa/protocol";
 import { Label } from "@hx/ui/ui/label";
 import { Switch } from "@hx/ui/ui/switch";
 import { Check, CircleAlert, LoaderCircle } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
+import { useChatBots } from "../../../core/ctx";
 import { KitInlineEdit } from "../../kit";
 
 type Save = { state: "idle" | "saving" | "saved" | "failed"; msg?: string };
@@ -64,6 +65,8 @@ function Line({ k, children, sub }: { k: string; children: ReactNode; sub?: stri
 export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAgent; patch: (p: Partial<Pick<ChatAgent, "name" | "reads" | "autoMajor">>) => void }) {
   const others = chats.ordered().filter((c) => c.channel !== channel && c.view !== "mail");
   const rooms = [{ channel, title: "本群" }, ...others.map((c) => ({ channel: c.channel, title: titleOf(c) }))];
+  // 改名同接入弹窗: 不能与群里别的 Agent 重名 (#586), 自己不算
+  const room = roomAgentNames({ bots: useChatBots(channel), agents: chats.meta(channel)?.agents?.filter((x) => x.keyId !== a.keyId) });
   const [reads, setReads] = useState(a.reads);
   useEffect(() => setReads(a.reads), [a.reads]);
   const toggle = (ch: string, on: boolean) => {
@@ -74,7 +77,7 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
   return (
     <div className="flex flex-col divide-y divide-border/60 rounded-xl border border-border bg-card/40">
       <Line k="名字" sub="点名字就地改; 就是它在群里发言的名字, 改名后它下次拉指令时自动换上。">
-        <KitInlineEdit value={a.name} label="名字" maxLength={64} onSave={(name) => patch({ name })} className="pt-1.5 text-sm" />
+        <KitInlineEdit value={a.name} label="名字" maxLength={AGENT_NAME_MAX} validate={(v) => agentNameError(v, room)} onSave={(name) => patch({ name })} className="pt-1.5 text-sm" />
       </Line>
       <Line k="可读的群" sub="它总能往本群发消息; 打开的群它才读得到。本群一般要开, 不然它看不到你说的话。改了马上生效, 密钥不变。">
         <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto rounded-md border border-border p-2">
