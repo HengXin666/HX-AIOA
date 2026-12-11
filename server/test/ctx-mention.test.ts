@@ -136,7 +136,9 @@ test("定时巡群名单 (#601): 成员拿到本群定时巡群的名字, 来源
   for (const secret of ["k_codex", "每天早上汇总", G3, "reads", "active"]) assert.ok(!JSON.stringify(peer.polls).includes(secret), secret);
   t.chats.patchChat(G1, { ctx: false, hideListening: true });
   assert.equal((await t.bots(memberWho(PEER))).polls?.length, 1);
-  assert.deepEqual((await t.bots(memberWho(PEER), G3)).polls ?? [], []);
+  const other = await t.bots(ownerWho, G3);
+  assert.equal(other.status, 200);
+  assert.deepEqual(other.polls, [], "别的群的名单不混进来");
 });
 
 test("显示名: 默认 颁发者的令牌名 (回帖与在读一致); 系统管理员关掉前缀后只显示令牌名", async () => {

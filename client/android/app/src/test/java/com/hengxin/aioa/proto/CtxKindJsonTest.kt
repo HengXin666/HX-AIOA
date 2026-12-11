@@ -38,8 +38,8 @@ class CtxKindJsonTest {
 
     @Test
     fun 定时巡群名单只解出展示字段_缺字段为空() {
-        val body = JSONObject("""{"bots":[],"polls":[{"name":"Codex 早报","sourceId":"src_codex","product":"codex"},{"name":"待办","sourceId":"src_todo","plugin":"hengxin666.todo"},{"sourceId":"x"}]}""")
-        assertEquals(listOf(CtxPollAgent("Codex 早报", "src_codex", "codex"), CtxPollAgent("待办", "src_todo", plugin = "hengxin666.todo")), CtxJson.polls(body), "没名字的跳过 (#601)")
+        val body = JSONObject("""{"bots":[],"polls":[{"name":"Codex 早报","sourceId":"src_codex","product":"codex"},{"name":"待办","sourceId":"src_todo","plugin":"hengxin666.todo"},{"sourceId":"x"},{"name":"无来源"}]}""")
+        assertEquals(listOf(CtxPollAgent("Codex 早报", "src_codex", "codex"), CtxPollAgent("待办", "src_todo", plugin = "hengxin666.todo"), CtxPollAgent("无来源", "")), CtxJson.polls(body), "没名字的跳过, 没来源为空 (#601)")
         assertEquals(emptyList(), CtxJson.polls(JSONObject("""{"bots":[]}""")), "旧服务端没有 polls 时为空")
     }
 }
