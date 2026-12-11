@@ -1,5 +1,7 @@
 import type { PluginView as View, ViewRow } from "@hx-aioa/protocol";
+import { useTheme, type ThemeMode } from "@hx/ui/theme";
 import { Badge } from "@hx/ui/ui/badge";
+import { useEffect } from "react";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { KitToaster } from "../kit/feedback";
 import { LayoutGrid, Tag } from "lucide-react";
@@ -149,7 +151,19 @@ function Reference() {
 }
 
 /** 页面就是 app.page 插槽的外框 (KitPage: 页头, 徽章, 特色背景), 左边主应用同款列表对照, 右边插件界面。 */
+/** &agents 时同 ui/dev/harness: 默认暗色 ink, &theme=light 看浅色。 */
+function useAgentsTheme() {
+  const { setMode, setAccent } = useTheme();
+  useEffect(() => {
+    if (!AGENTS) return;
+    setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
+    setAccent("ink");
+    // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export default function PluginViewHarness() {
+  useAgentsTheme();
   if (AGENTS)
     return (
       <div className="h-dvh bg-background">
