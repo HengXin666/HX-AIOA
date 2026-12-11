@@ -33,7 +33,7 @@ internal fun PvRows(rows: List<PvRow>, empty: String?) {
     KitRowGroup { rows.forEach { r -> PvRowItem(r) } }
 }
 
-private fun canOpen(r: PvRow) = r.detail.isNotEmpty() || r.links.isNotEmpty() || r.spark.size > 1 || r.toggle != null || r.actions.isNotEmpty() || r.subtitle != null || r.delta != null
+private fun canOpen(r: PvRow) = r.detail.isNotEmpty() || r.links.isNotEmpty() || r.spark.size > 1 || r.toggle != null || (!r.pin && r.actions.isNotEmpty()) || r.subtitle != null || r.delta != null
 
 @Composable
 private fun PvRowItem(r: PvRow, indent: Int = 0) {
@@ -44,6 +44,7 @@ private fun PvRowItem(r: PvRow, indent: Int = 0) {
         value = r.value ?: NO_VALUE, valueTone = kitTone(r.tone), tags = r.badges.map { KitTag(it.text, kitTone(it.tone).takeIf { t -> t != KitTone.Default } ?: KitTone.Muted, it.live) },
         facts = facts(r.facts), open = if (openable) open else null, onClick = if (openable) ({ open = !open }) else null,
         detail = { PvRowOpen(r) },
+        below = if (r.pin) ({ PvPinned(r.actions) }) else null,
     )
 }
 
@@ -63,9 +64,10 @@ private fun ColumnScope.PvRowOpen(r: PvRow) {
         if (r.note != null) r.subtitle?.let { Text(it, c.textSecondary, 12, maxLines = 2) }
         if (r.detail.isNotEmpty()) PvNodes(r.detail)
         r.links.forEach { KitLink(it.label, { host.open(it.url) }) }
-        if (r.toggle != null || r.actions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val acts = if (r.pin) emptyList() else r.actions
+        if (r.toggle != null || acts.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             r.toggle?.let { PvToggleView(it) }
-            r.actions.forEach { KitButtonView(pvButton(it, host), small = true) }
+            acts.forEach { KitButtonView(pvButton(it, host), small = true) }
         }
     }
 }

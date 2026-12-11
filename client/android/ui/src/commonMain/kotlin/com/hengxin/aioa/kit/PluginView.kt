@@ -35,7 +35,30 @@ data class PvRow(
     val detail: List<PvNode> = emptyList(),
     // 1.1: 独立的次要数据 (史低, 目标价), 收起时在次行下横排 (KitFacts)
     val facts: List<PvCell> = emptyList(),
+    // 1.3 (#612): actions 常显在行尾, 不收进点开
+    val pin: Boolean = false,
 )
+// 1.3 (#612): Agent 卡片与它的几行, 时间线, 需要你看; 形状同协议 ViewLine / ViewPlan / ViewCard / ViewRailItem / ViewAttnRow
+data class PvLine(val text: String, val label: String? = null, val note: String? = null, val tone: String? = null, val time: PvTime? = null)
+data class PvPlan(val i: Int, val n: Int, val step: String)
+data class PvCard(
+    val id: String,
+    val title: String,
+    val state: String,
+    val prefix: String? = null,
+    val fresh: PvBadge? = null,
+    val series: Int = 0,
+    val plan: PvPlan? = null,
+    val ckpt: PvLine? = null,
+    val now: PvLine? = null,
+    val err: PvLine? = null,
+    val facts: List<PvCell> = emptyList(),
+    val actions: List<PvAction> = emptyList(),
+    val fold: String? = null,
+    val detail: List<PvNode> = emptyList(),
+)
+data class PvRailItem(val id: String, val time: PvTime, val text: String, val label: String? = null, val tone: String? = null, val note: String? = null, val fresh: Boolean = false)
+data class PvAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: String? = null, val time: PvTime? = null, val action: PvAction? = null)
 data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
 data class PvTreeNode(
     val id: String,
@@ -65,6 +88,13 @@ sealed interface PvNode {
     data class Empty(val text: String, val tone: String? = null) : PvNode
     // 1.1: 标签页, 选中哪页由客户端记
     data class Tabs(val items: List<PvTab>) : PvNode
+    // 1.3 (#612): Agent 卡片网格, 分组头, 时间线, 文件片, 需要你看, 自上次查看以来
+    data class Cards(val items: List<PvCard>, val empty: String? = null) : PvNode
+    data class Group(val title: String, val nodes: List<PvNode>, val icon: String? = null, val badge: PvBadge? = null, val count: String? = null) : PvNode
+    data class Rail(val items: List<PvRailItem>, val peek: Int? = null, val empty: String? = null) : PvNode
+    data class Chips(val items: List<String>, val title: String? = null, val path: Boolean = false, val peek: Int? = null) : PvNode
+    data class Attention(val rows: List<PvAttnRow>, val title: String? = null) : PvNode
+    data class Digest(val title: String, val items: List<PvCell>, val quiet: String? = null, val note: String? = null, val action: PvAction? = null) : PvNode
 }
 
 /** 1.2: 界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#431)。 */
