@@ -188,7 +188,7 @@ fun TodoBoardShot() {
 
 /** 群信息 (#506, 同 App GroupSettingsPage): 头部不放计数, 快捷 查找聊天记录 / 群文件 / 精选, 消息 (置顶聊天, 提醒) 就地改, 群管理只给群主与管理员, 底部 解散群聊 / 退出群聊。 */
 @Composable
-fun GroupSettingsShot(owner: Boolean = true) {
+fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true) {
     val c = Aioa.colors
     Column(Modifier.fillMaxSize()) {
         PageBar("群信息", {}, sub = "")
@@ -213,13 +213,13 @@ fun GroupSettingsShot(owner: Boolean = true) {
                     }
                 }
             }
-            // 同 App ui/ctx/CtxGroup.kt GroupAgentsSection (#534 #586 #591): 群里的 Agent 一段, 定时巡群在前 (群主可点进, 行尾 ›; 成员按在听的列, 只看), 外接令牌的在后; 我接入的行尾 "结束" (群主是恒心, 成员视角是小红)
+            // 同 App ui/ctx/CtxGroup.kt GroupAgentsSection (#534 #586 #591): 群里的 Agent 一段, 定时巡群在前 (群主可点进, 行尾 ›; 成员按服务端的只读名单列, 只看, 不在听不标, #601), 外接令牌的在后; 我接入的行尾 "结束" (群主是恒心, 成员视角是小红)
             val me = if (owner) "恒心" else "小红"
             ShotSection(AgentKinds.BOTS_TITLE, READERS.size + 1) {
                 val poll = "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}"
                 KitRow(
                     "Codex 早报", poll, lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) },
-                    end = { KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), c.success); if (owner) MetaChevron() }, onClick = if (owner) ({}) else null,
+                    end = { if (listening) KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), c.success); if (owner) MetaChevron() }, onClick = if (owner) ({}) else null,
                 )
                 READERS.forEach { (name, kind, issuer, brand, at) ->
                     KitRow(

@@ -22,6 +22,7 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTagChip
 import com.hengxin.aioa.kit.KitTone
@@ -90,11 +91,16 @@ fun PollAgentRows(model: ChatModel, group: String, agents: List<ChatAgent>, open
     }
 }
 
-/** 成员拿不到定时巡群的资料 (群主私有), 按在听的名字列, 只看 (同 Web AgentsPage 的 heard)。 */
+/** 成员看到的定时巡群 (#601, 同 Web AgentsPage 的 MemberPollRow): 服务端给的只读名单, 只看; 在听 (presence 按名字认) 时行尾 "在听", 不在听不标。 */
 @Composable
-fun HeardAgentRows(names: List<String>) {
-    names.forEach { n ->
-        KitRow(n, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", lead = { AgentGlyph(n, POLL_FACE) }, end = { KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), Aioa.colors.success) })
+fun MemberPollRows(model: ChatModel, group: String, polls: List<CtxPollAgent>) {
+    if (polls.isEmpty()) return
+    val heard = model.groups.presence.listeners(group, rememberNow()).map { it.name }.toSet()
+    polls.forEach { p ->
+        KitRow(
+            if (p.plugin != null) "${p.name} · 插件" else p.name, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", lead = { AgentGlyph(p.name, POLL_FACE, p.sourceId) },
+            end = if (p.name in heard) ({ KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), Aioa.colors.success) }) else null,
+        )
     }
 }
 

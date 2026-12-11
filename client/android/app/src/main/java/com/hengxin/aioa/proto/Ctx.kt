@@ -219,5 +219,8 @@ data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: St
 data class CtxChatBot(val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean, val kind: AgentKind?, val label: String = name, val product: String? = null)
 data class CtxIssuer(val id: String, val name: String)
 
-/** 本群在读的外接机器人, 加上弹窗与头像单独展示的产品 (服务端一起下发, #589)。 */
-data class CtxRoomBots(val bots: List<CtxChatBot>, val featured: AgentFeatured)
+/** 本群定时巡群的只读名单 (#601, 同协议 CtxPollAgent): 成员拿不到群资料里的 agents, 只给展示要的字段。 */
+data class CtxPollAgent(val name: String, val sourceId: String, val product: String? = null, val plugin: String? = null)
+
+/** 本群在读的外接机器人, 加上弹窗与头像单独展示的产品 (服务端一起下发, #589) 与定时巡群名单 (#601)。 */
+data class CtxRoomBots(val bots: List<CtxChatBot>, val featured: AgentFeatured, val polls: List<CtxPollAgent> = emptyList())

@@ -12,6 +12,7 @@ import {
   agentNameTaken,
   featuredOf,
   SETTING_CONNECT_FEATURED,
+  pollAgentView,
   roomAgentNames,
   type CtxChatBot,
   type CtxChatBots,
@@ -111,7 +112,8 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
     bots.push({ id: ctxMention(g.id), name: names.get(g.id)!, label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
   }
-  return json({ bots, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
+  const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
+  return json({ bots, polls, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
 }
 
 async function patchGrant(c: ReqCtx): Promise<Response> {

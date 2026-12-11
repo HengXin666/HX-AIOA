@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_SETTING_ISSUER_PREFIX, PATH_SETTINGS, ctxBotName, ctxMention, ctxMentionAllows, type CtxChatBot, type CtxMention, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
+import { CTX_SETTING_ISSUER_PREFIX, PATH_SETTINGS, ctxBotName, ctxMention, ctxMentionAllows, type CtxChatBot, type CtxMention, type CtxPollAgent, type CtxScope, type Envelope, type Project } from "@hx-aioa/protocol";
 import { CONFIG_ROUTES } from "../src/api-config";
 import { allowed, type Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
@@ -51,7 +51,7 @@ function setup() {
   const api = (who: Principal, method: string, path: string, body?: unknown) => call(t.core, CTX_GRANT_ROUTES, who, method, path, body).catch((e) => ({ status: e.status as number, body: {} as Record<string, unknown> }));
   const bots = async (who: Principal, ch = G1) => {
     const r = await api(who, "GET", `/api/v1/chats/${ch}/ctx`);
-    return { status: r.status, bots: (r.body.bots ?? []) as CtxChatBot[] };
+    return { status: r.status, bots: (r.body.bots ?? []) as CtxChatBot[], polls: r.body.polls as CtxPollAgent[] | undefined };
   };
   return { ...t, ctx, settings, at, bot, grant, api, bots };
 }
@@ -125,6 +125,20 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   t.chats.patchChat(G1, { ctx: true });
   t.sql.exec("UPDATE ctx_grant SET body = json_set(body, '$.expires', 1) WHERE id = ?", g.grant.id);
   assert.deepEqual((await t.bots(memberWho(PEER))).bots, []);
+});
+
+test("定时巡群名单 (#601): 成员拿到本群定时巡群的名字, 来源与产品, 拿不到 keyId / reads / task; 关外接与关在听提示都照给", async () => {
+  const t = setup();
+  const poll = { keyId: "k_codex", sourceId: "src_codex", name: "Codex 早报", reads: [G1, G3], created: 1, task: "每天早上汇总", product: "codex", plugin: "hengxin666.todo", active: 5 };
+  t.chats.replaceChat({ channel: G1, title: "群", updated: 1, ...t.chats.chat(G1), agents: [poll as never] });
+  const peer = await t.bots(memberWho(PEER));
+  assert.deepEqual(peer.polls, [{ name: "Codex 早报", sourceId: "src_codex", product: "codex", plugin: "hengxin666.todo" }]);
+  for (const secret of ["k_codex", "每天早上汇总", G3, "reads", "active"]) assert.ok(!JSON.stringify(peer.polls).includes(secret), secret);
+  t.chats.patchChat(G1, { ctx: false, hideListening: true });
+  assert.equal((await t.bots(memberWho(PEER))).polls?.length, 1);
+  const other = await t.bots(ownerWho, G3);
+  assert.equal(other.status, 200);
+  assert.deepEqual(other.polls, [], "别的群的名单不混进来");
 });
 
 test("显示名: 默认 颁发者的令牌名 (回帖与在读一致); 系统管理员关掉前缀后只显示令牌名", async () => {

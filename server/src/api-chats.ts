@@ -37,6 +37,7 @@ import {
   type AgentMode,
   MAX_AGENT_TASK,
   type ChatAgent,
+  pollAgentView,
   type ChatCleared,
   type ChatMeta,
   type ChatPage,
@@ -170,12 +171,14 @@ function agentOf(meta: ChatMeta | null, keyId: string): ChatAgent {
   return a;
 }
 
+const rosterOf = (agents?: ChatAgent[]) => JSON.stringify((agents ?? []).map(pollAgentView));
+
 export function saveAgents(core: Core, channel: string, agents: ChatAgent[]): ChatMeta {
   const meta = core.chats.patchChat(channel, {});
   const next = { ...meta, agents };
   core.chats.replaceChat(next);
-  // Agent 只在主人视图里, 子号不必知道
-  syncChat(core, channel, { ownerOnly: true });
+  // Agent 资料只在主人视图里; 成员看到的只读名单 (#601, 名字 / 来源 / 产品 / 插件) 变了才让成员重拉, 报到与活跃时间不打扰成员
+  syncChat(core, channel, { ownerOnly: rosterOf(meta.agents) === rosterOf(agents) });
   return next;
 }
 

@@ -12,11 +12,12 @@ import InfoPage from "./info/InfoPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 
 // ?mock=agents (#586 #590 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌
-// open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按在听的列)
+// open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听
 const q = new URLSearchParams(location.search);
 const CH = "1101";
 const OPEN = q.get("open");
 const MEMBER = q.get("as") === "member";
+const IDLE = q.has("idle");
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -56,7 +57,7 @@ mockApi(ME, (path) => {
   const tail = path.slice(at + CHAT_SEG.length).split("/").slice(1).join("/");
   if (tail === "members") return { members: MEMBERS };
   if (tail === "presence") return { online: [MOCK_USERS[1]!.id], seen: {} };
-  if (tail === "ctx") return { bots: BOTS };
+  if (tail === "ctx") return { bots: BOTS, polls: [{ name: POLL.name, sourceId: POLL.sourceId }] };
   if (tail === "messages") return { messages: MESSAGES, head: seq };
   return undefined;
 });
@@ -88,7 +89,7 @@ export default function AgentsHarness() {
       projects.attach();
       presence.attach();
       await chats.loadChats();
-      link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: [] });
+      if (!IDLE) link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: [] });
       setReady(true);
     });
   }, []);
