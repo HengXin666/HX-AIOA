@@ -1,0 +1,90 @@
+import { HXOA_PLUGIN, HXOA_PUSH_EVENT_HEADER, HXOA_PUSH_EVERY_S, HXOA_PUSH_SIG_HEADER, HXOA_PUSH_SIG_PREFIX, PATH_HXOA_PUSH, parseHxoaPush, type Mapping } from "@hx-aioa/protocol";
+import { safeEqual } from "../auth";
+import type { Core } from "../core";
+import { ApiFail, json } from "../http";
+import { pluginOff } from "../plugins/sdk/gate";
+import type { HxoaHub } from "./plugin";
+
+const MAX_BODY = 256_000;
+const SECRET_BYTES = 32;
+// 登记失败后多久再试: 出错 (连不上, 被拒) 10 分钟; hxoad 太老 (没有推送接口) 一天, 等它升级
+const RETRY_ERROR_MS = 600_000;
+const RETRY_OLD_MS = 86_400_000;
+const NOT_FOUND = 404;
+const enc = new TextEncoder();
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+/** 对原始字节算 HMAC-SHA256 (不经文本解码, 和 hxoad 签的同一串字节)。 */
+export async function pushSign(secret: string, body: Uint8Array): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return HXOA_PUSH_SIG_PREFIX + hex(await crypto.subtle.sign("HMAC", key, body));
+}
+
+const unauthorized = (t: string) => new ApiFail(401, "unauthorized", t);
+const bad = (t: string) => new ApiFail(400, "bad_request", t);
+
+/**
+ * 切点 ingest.adapt 来源 hxoa 的 core: 实现: POST /api/v1/hxoa/{id}/push, 不认 bearer, 按接入 id 找登记的密钥验签。
+ * 签名对原始请求体常量时间比对; 心跳的 at 不比上一次新或离服务端时间太远当重放, 回 200 不生效 (hxoad 不重试, 不必让它记错误);
+ * 令牌事件按 (接入, at, 事件, 令牌) 去重。
+ */
+export async function handleHxoaPush(core: Core, req: Request, conn: string, now = Date.now()): Promise<Response> {
+  if (!core.l2a.on(HXOA_PLUGIN)) return pluginOff(req);
+  const hub = core.l2a.get(HXOA_PLUGIN) as HxoaHub;
+  const row = hub.push.get(conn);
+  if (!row || !core.l2a.on(HXOA_PLUGIN, row.u) || !hub.of(row.u).conns().some((c) => c.id === conn)) return pluginOff(req);
+  const raw = new Uint8Array(await req.arrayBuffer());
+  if (raw.byteLength > MAX_BODY) throw new ApiFail(413, "too_large", "请求体过大");
+  const sig = (req.headers.get(HXOA_PUSH_SIG_HEADER) ?? "").trim().toLowerCase();
+  if (!sig || !safeEqual(sig, await pushSign(await hub.of(row.u).openText(row.secret), raw))) throw unauthorized("推送签名不正确");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    throw bad("推送请求体不是 JSON");
+  }
+  const msg = parseHxoaPush(parsed);
+  if (typeof msg === "string") throw bad(msg);
+  if (req.headers.get(HXOA_PUSH_EVENT_HEADER) !== msg.type) throw bad(`${HXOA_PUSH_EVENT_HEADER} 与 type 不一致`);
+  if (msg.type === "heartbeat") {
+    if (hub.live.heartbeat(conn, msg, now) === "replay") return json({ ok: true, ignored: "replay" });
+  } else {
+    if (!hub.push.audit(conn, row.u, msg, now)) return json({ ok: true, ignored: "replay" });
+    hub.live.token(conn, msg);
+  }
+  // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
+  if (row.state !== "on") hub.push.mark(conn, "on");
+  hub.status.dropConn(conn);
+  return json({ ok: true });
+}
+
+const due = (state: string, tried: number, now: number) => (state === "old" ? now - tried > RETRY_OLD_MS : state !== "on" && now - tried > RETRY_ERROR_MS);
+
+/**
+ * 给这条接入在 hxoad 登记推送 (PUT /v1/admin/push), 密钥每个账号每台 hxoad 一把, 已有就沿用。
+ * 先落库再登记: hxoad 存好就立刻推心跳, 不先存的话第一条验不过。hxoad 太老回 404 记 old, 照旧轮询。
+ * eager: 建映射时不等重试间隔 (已登记好的照样跳过)。
+ */
+export async function ensurePush(hub: HxoaHub, uid: string, conn: string, origin: string, now: number, eager = false): Promise<void> {
+  const url = origin.replace(/\/+$/, "") + PATH_HXOA_PUSH.replace("{id}", conn);
+  const row = hub.push.get(conn);
+  if (row && row.u === uid && row.url === url && (row.state === "on" || (!eager && !due(row.state, row.tried, now)))) return;
+  const svc = hub.of(uid);
+  const sealed = row && row.u === uid ? row.secret : await svc.sealText(hex(crypto.getRandomValues(new Uint8Array(SECRET_BYTES))));
+  hub.push.save({ conn, u: uid, secret: sealed, url, state: "pending", tried: now, error: "" });
+  try {
+    await svc.setPush(conn, { url, secret: await svc.openText(sealed), every: HXOA_PUSH_EVERY_S });
+    hub.push.mark(conn, "on");
+  } catch (e) {
+    const old = e instanceof ApiFail && e.status === NOT_FOUND;
+    hub.push.mark(conn, old ? "old" : "error", old ? "" : e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** 这条接入不再被任何映射用时关掉推送; hxoad 连不上也照样忘掉本地登记 (它再推过来验不过签)。 */
+export async function dropPush(hub: HxoaHub, m: Pick<Mapping, "owner" | "conn">): Promise<void> {
+  if (hub.mappings.usesConn(m.conn) || !hub.push.get(m.conn)) return;
+  hub.push.drop(m.conn);
+  hub.live.drop(m.conn);
+  await hub.of(m.owner).setPush(m.conn, { url: "" }).catch(() => undefined);
+}

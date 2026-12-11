@@ -335,6 +335,20 @@ export class HxoaService {
     await this.go(id, "DELETE", `/tokens/${tok}`);
   }
 
+  /** 用加密管理令牌的同一把服务端密钥加解密 (推送签名密钥落库用)。 */
+  sealText(text: string): Promise<string> {
+    return seal(this.secret, text);
+  }
+
+  openText(sealed: string): Promise<string> {
+    return unseal(this.secret, sealed);
+  }
+
+  /** 登记或关掉 hxoad 推送 (url 为空即关, hxoa P9); 没有推送接口的老版本回 404。 */
+  async setPush(id: string, body: { url: string; secret?: string; every?: number }): Promise<void> {
+    await this.go(id, "PUT", "/push", { body });
+  }
+
   async merge(id: string, tok: string): Promise<{ output: string }> {
     return { output: str(await this.go(id, "POST", `/tokens/${tok}/merge`, { ms: MERGE_MS }), "output") };
   }

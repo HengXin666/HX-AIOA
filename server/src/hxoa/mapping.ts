@@ -41,6 +41,11 @@ export class MappingStore {
     return this.sql.exec("DELETE FROM hxoa_mapping WHERE skey = ?", mappingScopeKey(scope)).rowsWritten > 0;
   }
 
+  /** 还有映射用这条接入吗 (最后一条删掉时关推送)。 */
+  usesConn(conn: string): boolean {
+    return this.sql.exec("SELECT 1 FROM hxoa_mapping WHERE json_extract(body, '$.conn') = ? LIMIT 1", conn).toArray().length > 0;
+  }
+
   link(l: AgentLink, owner: string): void {
     this.sql.exec("INSERT INTO hxoa_link (grant, conn, tok, u) VALUES (?, ?, ?, ?) ON CONFLICT (grant) DO UPDATE SET conn = excluded.conn, tok = excluded.tok, u = excluded.u", l.grant, l.conn, l.tok, owner);
   }
