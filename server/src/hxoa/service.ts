@@ -155,7 +155,8 @@ export class HxoaService {
   }
 
   /** 带管理令牌调 hxoa; hxoa 的错误 ({error}) 原样带回, 401 说明管理令牌被删了。 */
-  private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number } = {}): Promise<Obj> {
+  // keep: 只有经映射建连接令牌那一次要回应里的密钥 (P7), 其余回应收到就删 (P1)
+  private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number; keep?: boolean } = {}): Promise<Obj> {
     let res: Response;
     try {
       res = await this.net(base + ADMIN + path, {
@@ -170,7 +171,8 @@ export class HxoaService {
     const text = await res.text();
     let body: Obj | null = null;
     try {
-      body = text ? dropSecrets(JSON.parse(text) as Obj) : null;
+      body = text ? (JSON.parse(text) as Obj) : null;
+      if (body && !(init.keep && res.ok && body.ok !== false)) dropSecrets(body);
     } catch {
       body = null;
     }
@@ -344,7 +346,7 @@ export class HxoaService {
   /** 经工作区映射给云 Agent 建连接令牌 (#612): 密钥只在这次回应里, 交给调用方加密存放, 不进任何读接口; base 是这条接入的地址。 */
   async issueToken(id: string, ws: string, label: string): Promise<HxoaIssued> {
     const r = this.row(id);
-    const t = obj((await this.call(r.base, await unseal(this.secret, r.token), "POST", `/workspaces/${ws}/tokens`, { body: { label } })).token);
+    const t = obj((await this.call(r.base, await unseal(this.secret, r.token), "POST", `/workspaces/${ws}/tokens`, { body: { label }, keep: true })).token);
     if (!str(t, "id") || !str(t, "secret")) throw new ApiFail(502, HXOA_CODE, NO_SECRET);
     return { id: str(t, "id"), secret: str(t, "secret"), base: r.base };
   }
