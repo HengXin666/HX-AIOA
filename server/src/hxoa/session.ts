@@ -44,7 +44,7 @@ function live(s: AgentSession | null): AgentSession | null {
 /** 初始化提示 (提示词页可改): 接了什么, 有哪些工具, 怎么回报; 不含任何令牌, 登录已按网页指引做过。 */
 function initText(o: Op): string {
   // Hark 这类: 发只用来归档每轮回复, 不写回帖
-  const manual = sessionViaOf(o.grant.product) === "manual";
+  const manual = sessionViaOf(o.grant.product, o.grant.target) === "manual";
   const hxoaBase = o.hub.mappings.loginOf(o.grant.id)?.base ?? "";
   return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), hxoaBase, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "" });
 }
@@ -69,9 +69,9 @@ async function deliver(o: Op, s: AgentSession, step: SessionStep, text: string):
 
 function firstRound(o: Op, target: GrantPoints["agent.session.dispatch"]["in"]["target"]): AgentSession {
   const base = { grant: o.grant.id, gen: 1, initVersion: 0 };
-  if (sessionViaOf(o.grant.product) === "manual") return { ...base, via: "manual" };
+  if (sessionViaOf(o.grant.product, o.grant.target) === "manual") return { ...base, via: "manual" };
   if (!target) throw conflict(ERR_NO_TARGET);
-  return { ...base, via: "gateway", gateway: target.gateway, agentId: target.agentId };
+  return { ...base, via: "gateway", gateway: target.gateway, agentId: target.agentId, ...(target.accountId ? { accountId: target.accountId } : {}) };
 }
 
 /** 派活: 没有会话就开第 1 轮, 要重置就开新一轮 (先落库再发, 旧轮次不动); 按 sessionStep 补初始化或增量, 和活拼成一条发到最新一轮。 */

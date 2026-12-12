@@ -23,7 +23,7 @@ export async function setupGuide(core: Core, base: string, secret: string, ua: s
     const workspace = logins.join("\n");
     const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(g.product ? { product: g.product } : {}), workspace }, core.prompts);
     const product = productName(g.kind, g.product);
-    return { kind: g.kind, product, text, ...(workspace && sessionViaOf(g.product) === "manual" ? { line: manualDispatchLine(product) } : {}) };
+    return { kind: g.kind, product, text, ...(workspace && sessionViaOf(g.product, g.target) === "manual" ? { line: manualDispatchLine(product) } : {}) };
   }
   if (!secret.startsWith(KEY_PREFIX)) return null;
   const info = await core.registry.keyBySecret(secret);

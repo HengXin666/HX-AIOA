@@ -29,6 +29,7 @@ import {
   tokenKindOf,
   permsAllowed,
   productName,
+  type CtxGrantTarget,
   tokenPrompt,
   type CtxFilter,
   type CtxGrantIssued,
@@ -79,6 +80,15 @@ export type PromptArgs = { base: string; name: string; token: string; perms: rea
 export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT, workspace = "" }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
   const on = (p: CtxPerm) => (perms.includes(p) ? "1" : "");
   return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product), workspace });
+}
+
+// 接入时选的网关账号 (#640): 只收用户触发的云 Agent; 网关归不归颁发人在派活时由 agent.session.send 校验
+function targetArg(kind: TokenAgentKind, v: unknown): CtxGrantTarget | undefined {
+  if (v === undefined || v === null) return undefined;
+  const t = v as Record<string, unknown>;
+  const ok = (x: unknown) => typeof x === "string" && x.trim().length > 0 && x.length <= 128;
+  if (kind !== "cloud-user" || typeof v !== "object" || !ok(t.gateway) || !ok(t.agentId) || (t.accountId !== undefined && !ok(t.accountId))) throw new ApiFail(400, "bad_request", "接入目标要给网关与 Agent");
+  return { gateway: String(t.gateway).trim(), agentId: String(t.agentId).trim(), ...(t.accountId ? { accountId: String(t.accountId).trim() } : {}) };
 }
 
 function workspaceArg(v: unknown): boolean {
@@ -136,9 +146,10 @@ async function issue(c: ReqCtx): Promise<Response> {
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
   const product = productArg(kind, b.product);
+  const target = targetArg(kind, b.target);
   // 权限收窄走切点 agent.grant.scope (#635): core: Hark 只留读与发 (归档), 谁能 @ 只有我; 插件可改
   const asked = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
-  const { perms, mention } = await grantScope(c.core, { uid, kind, ...(product ? { product } : {}), perms: b.perms, ...(asked ? { mention: asked } : {}), workspace });
+  const { perms, mention } = await grantScope(c.core, { uid, kind, ...(product ? { product } : {}), perms: b.perms, ...(asked ? { mention: asked } : {}), workspace, ...(target ? { target } : {}) });
   if (!perms.length) throw bad(ERR_CTX_PERMS);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
@@ -150,7 +161,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const name = named ?? defaultAgentName(agentBaseName(kind, product), [...rooms, ...mine]);
   if (agentNameTaken(name, mine)) throw conflict(ERR_CTX_NAME_TAKEN);
   if (agentNameTaken(name, rooms)) throw conflict(AGENT_NAME_TAKEN);
-  const req: GrantReq = { kind, name, scope, perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
+  const req: GrantReq = { kind, name, scope, perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}), ...(target ? { target } : {}) };
   // 判重名到这里同步走完; 切面在 core: 落库后才会 await (建 hxoa 令牌), 不影响 #592
   const out = await issueGrant(c.core, { uid, req, minted, now, workspace });
   // 要了工作区却没有切面接上 (没有启用 hxoa 的账号): 收回刚发的, 不留半条

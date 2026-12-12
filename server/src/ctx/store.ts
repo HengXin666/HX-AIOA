@@ -64,6 +64,7 @@ export class CtxStore {
       expires: now + req.ttlMs,
     };
     if (req.product) grant.product = req.product;
+    if (req.target) grant.target = req.target;
     if (req.filter) grant.filter = req.filter;
     if (req.mention) grant.mention = req.mention;
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));

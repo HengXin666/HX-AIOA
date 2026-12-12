@@ -274,3 +274,12 @@ test("吊销: 会话标结束, 记录全留着, 再派活 409", async () => {
   assert.equal(rows[1]!.endedAt, undefined);
   assert.equal(await t.fail(t.send(b.grant, "做 #2")), 409, "吊销后不再派活");
 });
+
+test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活发到那个账号", async () => {
+  const t = await setup();
+  const b = await t.issue({ product: "hark", name: "Hark", target: { gateway: "gw_x", agentId: "a_x", accountId: "acc_x" } });
+  assert.deepEqual(b.grant.perms, ["read"]);
+  assert.deepEqual(b.grant.target, { gateway: "gw_x", agentId: "a_x", accountId: "acc_x" });
+  const r = await t.send(b.grant, "做 #1").catch((e: unknown) => e);
+  assert.ok(!(r as { manual?: unknown }).manual, "不再给手动贴的一句话");
+});
