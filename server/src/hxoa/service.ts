@@ -56,6 +56,17 @@ const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b
 const str = (o: Obj, k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
 const num = (o: Obj, k: string) => (typeof o[k] === "number" ? (o[k] as number) : 0);
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
+const SECRET_KEY = "secret";
+
+/** hxoad 的 state 与建令牌回应带连接令牌密钥 (tokView 内嵌 Token); 收到就原地删掉, 之后的存, 记, 回都碰不到。 */
+export function dropSecrets<T>(v: T): T {
+  if (Array.isArray(v)) v.forEach(dropSecrets);
+  else if (typeof v === "object" && v !== null) {
+    delete (v as Obj)[SECRET_KEY];
+    Object.values(v as Obj).forEach(dropSecrets);
+  }
+  return v;
+}
 // hxoa 的零值时间是 0001-01-01, 当作没有
 const time = (o: Obj, k: string) => (str(o, k) && !str(o, k).startsWith("0001") ? { [k === "last_seen" ? "lastSeen" : k]: str(o, k) } : {});
 
@@ -66,7 +77,7 @@ function worker(v: unknown): HxoaWorker | undefined {
   return { exists: w.exists === true, branch: str(w, "branch"), ...(str(w, "ahead") ? { ahead: str(w, "ahead") } : {}), ...(str(w, "behind") ? { behind: str(w, "behind") } : {}), ...(dirty.length ? { dirty } : {}) };
 }
 
-/** 连接令牌只留展示用字段, 密钥 (secret) 不出服务端。 */
+/** 连接令牌只留展示用字段 (白名单), 密钥在 call 收到时已删。 */
 export function toToken(v: unknown): HxoaToken {
   const t = obj(v);
   const w = worker(t.worker);
@@ -141,8 +152,8 @@ export class HxoaService {
     return r;
   }
 
-  /** 带管理令牌调 hxoa; hxoa 的错误 ({error}) 原样带回, 401 说明管理令牌被删了。 */
-  private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number } = {}): Promise<Obj> {
+  /** 带管理令牌调 hxoa; hxoa 的错误 ({error}) 原样带回, 401 说明管理令牌被删了。secret: 只有经映射建连接令牌那一处要密钥, 成功回应才留, 调用方当场加密。 */
+  private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number; secret?: boolean } = {}): Promise<Obj> {
     let res: Response;
     try {
       res = await this.net(base + ADMIN + path, {
@@ -161,8 +172,11 @@ export class HxoaService {
     } catch {
       body = null;
     }
-    if (!res.ok || !body || body.ok === false) {
-      const msg = body && typeof body.error === "string" ? body.error : text.slice(0, 200);
+    const failed = !res.ok || !body || body.ok === false;
+    if (body && (failed || !init.secret)) dropSecrets(body);
+    if (failed || !body) {
+      // 原文可能带密钥, 解析得了就只用删过密钥的那份
+      const msg = body && typeof body.error === "string" ? body.error : (body ? JSON.stringify(body) : text).slice(0, 200);
       const hint = res.status === 404 && !body ? " (hxoa 版本低于 2.4.1?)" : "";
       if (res.status >= 500 && !body) throw new HxoaDown(`连不上 hxoa: ${res.status} ${text.slice(0, 80)}`);
       throw new ApiFail([400, 401, 403, 404, 409, 429].includes(res.status) ? res.status : 502, HXOA_CODE, `hxoa ${res.status}: ${msg}${hint}`);
