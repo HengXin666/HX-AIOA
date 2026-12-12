@@ -107,7 +107,20 @@ const VIEW: View = {
 const AGENTS = new URLSearchParams(location.search).has("agents");
 const shift = (v: unknown, d: number): unknown =>
   Array.isArray(v) ? v.map((x) => shift(x, d)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "at" && typeof x === "number" ? x + d : shift(x, d)])) : v;
-const AGENTS_VIEW = shift(AGENTS_FX.view, Date.now() - AGENTS_FX.now) as View;
+let AGENTS_VIEW = shift(AGENTS_FX.view, Date.now() - AGENTS_FX.now) as View;
+
+/** 假服务端的 "标为已看" (#637): 点过的那一行若是事件类就去掉 (样例里的 提交检查未过), 跑太久这类持续的留着, 同服务端规则。 */
+function markSeen(body: unknown): void {
+  const args = JSON.stringify(((typeof body === "string" ? JSON.parse(body) : {}) as { args?: unknown }).args ?? null);
+  const keep = (n: unknown): unknown => {
+    if (Array.isArray(n)) return n.map(keep);
+    if (!n || typeof n !== "object") return n;
+    const o = n as Record<string, unknown>;
+    if (o.t !== "attention") return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, keep(x)]));
+    return { ...o, rows: (o.rows as { what: string; action?: { args?: unknown } }[]).filter((r) => JSON.stringify(r.action?.args ?? null) !== args || r.what === "命令跑得太久") };
+  };
+  AGENTS_VIEW = keep(AGENTS_VIEW) as View;
+}
 
 // &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
 const SRC = new URLSearchParams(location.search).get("pvsrc");
@@ -117,6 +130,7 @@ window.fetch = async (input, init) => {
   if (!url.includes("/api/")) return real(input, init);
   if (SRC && url.includes("/plugin-view/") && init?.method !== "POST") return real(SRC);
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
+  if (url.includes("/plugin-view/") && init?.method === "POST" && AGENTS) markSeen(init.body);
   if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : AGENTS ? AGENTS_VIEW : VIEW);
   return new Response("", { status: 503 });
 };

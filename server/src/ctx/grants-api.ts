@@ -89,9 +89,9 @@ function workspaceArg(v: unknown): boolean {
   throw bad(ERR_CTX_WORKSPACE);
 }
 
-// 只在自己对话里派活的产品 (Hark) 不在群里领单: 经映射接入只留读 (#612); 不经映射也去掉 "被 @ 时开工" (#635)
-const permsFor = (perms: CtxPerm[], product: AgentProduct | undefined, workspace: boolean): CtxPerm[] =>
-  sessionViaOf(product) !== "manual" ? perms : workspace ? perms.filter((p) => MANUAL_PERMS.includes(p)) : perms.filter((p) => p !== "listen");
+// 只在自己对话里派活的产品 (Hark) 对群只读: 不发言, 不领单, 接不接工作区都一样 (#612 Hark 的边界, #635)
+const permsFor = (perms: CtxPerm[], product: AgentProduct | undefined): CtxPerm[] =>
+  sessionViaOf(product) === "manual" ? perms.filter((p) => MANUAL_PERMS.includes(p)) : perms;
 
 // 种类 (#586): 没给时由产品推导 (只在一张清单里的产品), 认不出拒收, 不兜底成本地 Agent; 给了与产品不符的由 productArg 拒收
 function kindArg(kind: unknown, product: unknown): TokenAgentKind {
@@ -144,7 +144,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const product = productArg(kind, b.product);
   // Hark 谁能 @ 固定只有我 (没有 listen 本来也 @ 不到, 记清楚免得端上误显示, #635)
   const mention = sessionViaOf(product) === "manual" ? { mode: "self" as const } : b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
-  const perms = permsFor(b.perms, product, workspace);
+  const perms = permsFor(b.perms, product);
   if (!perms.length) throw bad(ERR_CTX_PERMS);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);

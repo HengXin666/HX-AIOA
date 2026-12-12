@@ -1,4 +1,4 @@
-import { AGENT_SESSION_STATE_LABEL, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
+import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -284,9 +284,8 @@ export function stateLabel(a: Pick<MappedAgent, "state">, stale = false) {
   return stale ? { label: `离线前: ${word}`, tone: "muted" as const } : { label: word, tone: AGENT_STATE_TONE[a.state] };
 }
 
-// hxoa 检查点的常见阶段写中文; 认不出的原样
-const PHASE: Record<string, string> = { mode: "选流程", plan: "计划", research: "调研", investigate: "调研", design: "设计", impl: "实现", implement: "实现", fix: "修复", test: "测试", verify: "验证", review: "评审", ship: "提交", pr: "提交", done: "完成" };
-export const phaseText = (phase: string): string => PHASE[phase.toLowerCase()] ?? phase;
+// hxoa 检查点的常见阶段写中文; 认不出的原样 (协议 ckptPhaseText, 进度卡同用)
+export const phaseText = ckptPhaseText;
 
 /** hxoad 离线时顶部一句: 读到过就说下面是多久前的列表 (since 是 ago 的写法, 如 "3 分钟前")。 */
 export function offlineNote(since?: string): string {

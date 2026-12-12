@@ -48,6 +48,10 @@ object ProgressCards {
     private const val DONE = "done"
     private const val BLOCKER_LABEL = "卡点"
     private const val PLAN_DONE = "计划做完"
+    // 同协议 ckptPhaseText: 检查点常见阶段写中文, 认不出的原样
+    private val PHASE = mapOf("mode" to "选流程", "plan" to "计划", "research" to "调研", "investigate" to "调研", "design" to "设计", "impl" to "实现", "implement" to "实现", "fix" to "修复", "test" to "测试", "verify" to "验证", "review" to "评审", "ship" to "提交", "pr" to "提交", "done" to "完成", "block" to "卡住", "blocked" to "卡住", "stuck" to "卡住")
+
+    fun phaseText(p: String): String = PHASE[p.lowercase()] ?: p
     private const val WARNING = "warning"
     private val STATES = mapOf("queued" to FaceTag("待开工", "muted"), "working" to FaceTag("在做", "primary"), "blocked" to FaceTag("需要你看", WARNING), DONE to FaceTag("已完成", "success"))
     private val ORIGINS = setOf(ORIGIN_GROUP, ORIGIN_HARK)
@@ -107,9 +111,9 @@ object ProgressCards {
             state = STATES.getValue(c.state),
             series = seriesOf(c.agent),
             plan = planOf(c),
-            ckpt = ck?.let { FaceLine(it.text.ifEmpty { it.phase }, it.phase, if (it.phase.lowercase() in BLOCK_PHASES) WARNING else null, it.at) },
+            ckpt = ck?.let { FaceLine(it.text.ifEmpty { phaseText(it.phase) }, phaseText(it.phase), if (it.phase.lowercase() in BLOCK_PHASES) WARNING else null, it.at) },
             err = c.blocker?.takeIf { it != ck?.text }?.let { FaceLine(it, BLOCKER_LABEL, WARNING) },
-            facts = listOfNotNull(FaceCell("Agent", c.agent), if (c.origin == ORIGIN_HARK) FaceCell(HARK_LABEL, HARK_ONLY) else null, c.branch?.let { FaceCell("分支", it) }, pr?.let { FaceCell("PR", "#${it.number}") }),
+            facts = listOfNotNull(if (c.origin == ORIGIN_HARK) FaceCell(HARK_LABEL, HARK_ONLY) else null, c.branch?.let { FaceCell("分支", it) }, pr?.let { FaceCell("PR", "#${it.number}") }),
             links = listOfNotNull(c.url?.let { FaceLink("Issue #${c.issue}", it) }, pr?.let { FaceLink("PR #${it.number}", it.url) }),
         )
     }

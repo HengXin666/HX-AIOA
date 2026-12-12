@@ -154,6 +154,9 @@ export const PROGRESS_HARK_LABEL = "Hark";
 export const PROGRESS_HARK_ONLY = "只在 Hark 对话里派活";
 export const PROGRESS_BLOCKER_LABEL = "卡点";
 export const PROGRESS_PLAN_DONE = "计划做完";
+// hxoa 检查点的常见阶段写中文; 认不出的原样 (进度卡与群信息工作区段同用)
+const CKPT_PHASE: Record<string, string> = { mode: "选流程", plan: "计划", research: "调研", investigate: "调研", design: "设计", impl: "实现", implement: "实现", fix: "修复", test: "测试", verify: "验证", review: "评审", ship: "提交", pr: "提交", done: "完成", block: "卡住", blocked: "卡住", stuck: "卡住" };
+export const ckptPhaseText = (phase: string): string => CKPT_PHASE[phase.toLowerCase()] ?? phase;
 export type ProgressFace = {
   prefix?: string;
   title: string;
@@ -182,9 +185,10 @@ export function progressFace(c: ProgressCard): ProgressFace {
     state: { label: PROGRESS_STATE_LABEL[c.state], tone: PROGRESS_STATE_TONE[c.state] },
     series: viewSeriesOf(c.agent),
     ...(plan ? { plan } : {}),
-    ...(ck ? { ckpt: { label: ck.phase, text: ck.text || ck.phase, ...(blocked(ck) ? { tone: "warning" as const } : {}), time: { at: ck.at, fmt: "ago" as const } } } : {}),
+    ...(ck ? { ckpt: { label: ckptPhaseText(ck.phase), text: ck.text || ckptPhaseText(ck.phase), ...(blocked(ck) ? { tone: "warning" as const } : {}), time: { at: ck.at, fmt: "ago" as const } } } : {}),
     ...(c.blocker && c.blocker !== ck?.text ? { err: { label: PROGRESS_BLOCKER_LABEL, text: c.blocker, tone: "warning" as const } } : {}),
-    facts: [{ label: "Agent", value: c.agent }, ...(c.origin === "hark" ? [{ label: PROGRESS_HARK_LABEL, value: PROGRESS_HARK_ONLY }] : []), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
+    // 发送者就是这个 Agent (头像与名字在卡上方), 小事实不再写一遍
+    facts: [...(c.origin === "hark" ? [{ label: PROGRESS_HARK_LABEL, value: PROGRESS_HARK_ONLY }] : []), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
     links: [...(c.url ? [{ label: `Issue #${c.issue}`, url: c.url }] : []), ...(pr ? [{ label: `PR #${pr.number}`, url: pr.url }] : [])],
   };
 }

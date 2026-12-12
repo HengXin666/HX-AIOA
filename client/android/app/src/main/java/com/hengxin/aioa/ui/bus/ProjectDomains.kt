@@ -98,6 +98,8 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
                     KitMenuItem("重命名", "pencil") { renaming = d },
                     KitMenuItem(RowAct.FACE.label, RowAct.FACE.icon) { facing = d.id },
                     KitMenuItem(Workspace.domainMenu(d.id in overrides), "folder") { mapping = d },
+                    // 危险项单独一组放最后 (context-menu.md)
+                    KitMenuItem.Sep,
                     KitMenuItem("删除域", "trash-2", danger = true) { dropping = d },
                 ), alignEnd = true)
             }

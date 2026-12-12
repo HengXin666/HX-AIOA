@@ -75,13 +75,16 @@ internal fun MappingSheet(key: String, level: MappingLevel, place: (MappingLevel
     var dropping by remember { mutableStateOf(false) }
     val read by produceState<MappingRead?>(null, key) { value = runCatching { api.mapping(key) }.getOrElse { error = it.message.orEmpty(); MappingRead(null, null, null) } }
     val conns by produceState<List<HxoaConn>?>(null) { value = runCatching { api.conns() }.getOrElse { error = it.message.orEmpty(); emptyList() } }
-    var conn by remember(read) { mutableStateOf(read?.mapping?.conn) }
+    // 继承中时接入先选生效的那台 (是我的才选得上), 工作区不预选, 占位写继承的名字 (同 Web)
+    val inherited = read?.takeIf { it.mapping == null }?.effective
+    var conn by remember(read, conns) { mutableStateOf(read?.mapping?.conn ?: inherited?.conn?.takeIf { c -> conns.orEmpty().any { it.id == c } }) }
     var ws by remember(read) { mutableStateOf(read?.mapping?.ws) }
     val state by produceState<HxoaState?>(null, conn) { value = conn?.let { c -> runCatching { api.state(c) }.getOrElse { error = it.message.orEmpty(); null } } }
     val pick = MappingPick(
         conns = if (read == null) null else conns?.let(::connItems), wss = wsItems(state), conn = conn, ws = ws,
         own = read?.mapping != null, same = conn == read?.mapping?.conn && ws == read?.mapping?.ws, busy = busy, error = error,
         title = Workspace.sheetTitle(level, place(level)),
+        wsHint = inherited?.takeIf { it.conn == conn }?.let { e -> state?.workspaces?.firstOrNull { it.id == e.ws }?.name }?.let { "继承中: $it" },
         note = read?.takeIf { it.mapping == null }?.effective?.let { e -> (read?.level ?: e.level).let { l -> Workspace.inheritNote(l, place(l)) } },
     )
     Sheet(close) {

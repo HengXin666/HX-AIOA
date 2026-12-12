@@ -79,9 +79,9 @@ private val PICK = MappingPick(CONNS, WSS, conn = "c1", ws = "0a1b2c3d4e5f", tit
 private val PICK_OWN = PICK.copy(own = true, same = true)
 // 第一次建映射: 什么都没选, 保存停用, 没有删除行
 private val PICK_EMPTY = MappingPick(CONNS, emptyList(), title = PROJECT_TITLE)
-// 从域 ⋯ 与群管理打开 (继承中): 标题写层级, 首行写继承自谁, 什么都没选
-private val PICK_DOMAIN = MappingPick(CONNS, emptyList(), title = Workspace.sheetTitle(MappingLevel.DOMAIN, "前端"), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
-private val PICK_GROUP = MappingPick(CONNS, emptyList(), title = Workspace.sheetTitle(MappingLevel.ROOM, null), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
+// 从域 ⋯ 与群管理打开 (继承中): 标题写层级, 首行写继承自谁, 接入先选生效的那台, 工作区占位写继承的名字
+private val PICK_DOMAIN = MappingPick(CONNS, WSS, conn = "c1", wsHint = "继承中: HX-AIOA", title = Workspace.sheetTitle(MappingLevel.DOMAIN, "前端"), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
+private val PICK_GROUP = MappingPick(CONNS, WSS, conn = "c1", wsHint = "继承中: HX-AIOA", title = Workspace.sheetTitle(MappingLevel.ROOM, null), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
 
 /** 群信息 "工作区" 段与映射设置 (#612 P6): 渲染 App 的真画法 WorkspaceView / WorkspaceMappingView (app/src/pages); 弹层, 菜单与确认框 (Dialog / Popup 窗口画不进场景) 同窗口叠在页面上, 遮罩与居中同 App。 */
 class WorkspaceShotTest {
@@ -195,6 +195,7 @@ class WorkspaceShotTest {
                     GlassMenuItem("重命名", {}, icon = "pencil")
                     GlassMenuItem(RowAct.FACE.label, {}, icon = RowAct.FACE.icon)
                     GlassMenuItem(Workspace.domainMenu(true), {}, icon = "folder")
+                    GlassMenuDivider()
                     GlassMenuItem("删除域", {}, icon = "trash-2", danger = true)
                 }
             }
@@ -214,7 +215,7 @@ class WorkspaceShotTest {
     @Test fun 弹层_从域菜单打开() = sheet("46-map-sheet-domain", PICK_DOMAIN)
     @Test fun 弹层_从群管理打开() = sheet("46-map-sheet-group", PICK_GROUP, under = { groupAdmin() })
     @Test fun 删除本群映射确认() = shot("46-map-drop-confirm-group") {
-        ShotDialog({ ShotSheet({ groupAdmin() }) { MappingSheetBody(PICK_GROUP.copy(note = null, own = true, conn = "c1", ws = "9f8e7d6c5b4a", wss = WSS + PickItem("9f8e7d6c5b4a", "HX-AIOA-后端", "", true), same = true), {}, {}, {}, {}) } }) {
+        ShotDialog({ ShotSheet({ groupAdmin() }) { MappingSheetBody(PICK_GROUP.copy(note = null, own = true, conn = "c1", ws = "9f8e7d6c5b4a", same = true), {}, {}, {}, {}) } }) {
             ConfirmCard("${Workspace.DROP}?", Workspace.dropNote(MappingLevel.ROOM, "项目 HX-AIOA"), Workspace.DROP_ACTION, true, busy = false, error = "", onCancel = {}, onConfirm = {})
         }
     }

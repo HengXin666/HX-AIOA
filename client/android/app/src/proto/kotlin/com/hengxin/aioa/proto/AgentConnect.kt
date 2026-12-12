@@ -26,12 +26,11 @@ object AgentConnect {
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
 
-    /** 同协议 connectOptionsOf: 接工作区时去掉有效期, Hark 再去掉权限 (只读); Hark 不接也去掉谁能 @, 权限里去掉被 @ 时开工 (#635)。 */
+    /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 对群只读, 接不接都去掉权限与谁能 @ (#635)。 */
     fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean): List<Option> {
-        val manual = ConnectWs.manual(product)
-        val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (manual) setOf("mention") else emptySet()) + (if (manual && workspace) setOf("perms") else emptySet())
+        val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (ConnectWs.manual(product)) setOf("perms", "mention") else emptySet())
         if (drop.isEmpty()) return options(k)
-        return options(k).filterNot { it.id in drop }.map { o -> if (manual && o.id == "perms") o.copy(choices = o.choices.filter { it.first != "listen" }, initial = o.initial.filter { it != "listen" }) else o }
+        return options(k).filterNot { it.id in drop }
     }
 
     /** 重名比较的键 (同协议 agentNameKey): 去首尾空白, 不分大小写。 */
@@ -83,7 +82,7 @@ object AgentConnect {
         val all = values(k, v)
         val ws = workspace && ConnectWs.offers(k, ConnectWorkspace.ONLINE)
         val manual = k == AgentKind.CLOUD_USER && ConnectWs.manual(product)
-        val perms = if (manual && ws) ConnectWs.MANUAL_PERMS else PERM_LABEL.keys.filter { it in all.getValue("perms") && !(manual && it == "listen") }
+        val perms = if (manual) ConnectWs.MANUAL_PERMS else PERM_LABEL.keys.filter { it in all.getValue("perms") }
         return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws)
     }
 
@@ -103,7 +102,7 @@ object ConnectWs {
     const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
     const val DEFAULT = true
     const val USER_NOTE = "接入后在群里 @ 它下指令"
-    // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 接工作区时只读
+    // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 对群只读
     val MANUAL_PRODUCTS = setOf("hark")
     val MANUAL_PERMS = listOf("read")
     private val ERRORS = mapOf(

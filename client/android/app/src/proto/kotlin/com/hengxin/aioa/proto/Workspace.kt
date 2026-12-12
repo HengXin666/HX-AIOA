@@ -69,8 +69,8 @@ object Workspace {
     const val NEW_ROUND = "新一轮, 还没有计划"
     const val DOMAIN_OVERRIDE = "工作区单独设置"
 
-    /** 域 ⋯ 菜单里的映射项写当前值: 单独设置 / 继承项目。 */
-    fun domainMenu(own: Boolean) = "$MAPPING_TITLE · ${if (own) "单独设置" else "继承项目"}"
+    /** 域 ⋯ 菜单里的映射项写当前值, 菜单窄, 写短: "工作区: 单独设置" / "工作区: 继承项目"。 */
+    fun domainMenu(own: Boolean) = "$TITLE: ${if (own) "单独设置" else "继承项目"}"
     const val REVOKE = "吊销"
     const val REVOKE_LINKED = "工作区令牌与外接令牌一起作废, 它马上读不到群, 也调不了 hxoa。不能恢复。"
     const val REVOKE_TOKEN = "工作区令牌作废, 之后它调 hxoa 得 401。不能恢复。"
@@ -117,8 +117,8 @@ object Workspace {
     /** hxoad 离线时重置停用的原因, 用接入名说是哪台。 */
     fun resetOff(conn: String?) = "${conn ?: "hxoa"} 离线, 恢复后才能重置会话"
 
-    /** 吊销时 hxoad 离线: 代码权限等那台恢复在线再收。 */
-    fun pendingSub(conn: String?) = "已吊销; ${conn ?: "hxoa"} 恢复在线后收回代码权限"
+    /** 吊销时 hxoad 离线: 标签已写 "代码权限待收回", 次行只说为什么与什么时候 (不重复状态)。 */
+    fun pendingSub(conn: String?) = "${conn ?: "hxoa"} 离线, 恢复在线后自动收回"
 
     /** 建映射的人走了: 按映射所在的层说去哪删或重建。 */
     fun ownerGoneSub(level: MappingLevel): String = "状态读不到了; " + when (level) {

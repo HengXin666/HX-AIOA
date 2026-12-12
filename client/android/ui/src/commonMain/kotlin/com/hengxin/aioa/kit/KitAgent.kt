@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -86,7 +87,7 @@ private fun PlanLine(i: Int, n: Int, step: String) {
     }
 }
 
-/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化, 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
+/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化 (+ 卡头右侧的外链, head), 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
 @Composable
 fun KitAgentCard(
     title: String,
@@ -103,6 +104,7 @@ fun KitAgentCard(
     actions: (@Composable () -> Unit)? = null,
     fold: String? = null,
     detail: (@Composable ColumnScope.() -> Unit)? = null,
+    head: (@Composable () -> Unit)? = null,
 ) {
     val c = Aioa.colors
     var open by rememberSaveable(title, prefix) { mutableStateOf(false) }
@@ -117,6 +119,7 @@ fun KitAgentCard(
                     }
                     KitTagChip(state, state.tone.color(c.textSecondary))
                     fresh?.let { KitTagChip(it, it.tone.color(c.accent)) }
+                    head?.let { Spacer(Modifier.weight(1f)); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { it() } }
                 }
                 plan?.let { (i, n, step) -> PlanLine(i, n, step) }
                 ckpt?.let { LineView(if (waits(it.tone)) "circle-pause" else "circle-check", it, chip = true) }

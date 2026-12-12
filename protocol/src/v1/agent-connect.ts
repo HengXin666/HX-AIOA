@@ -89,8 +89,8 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
   const all = connectValues(k, v);
   const ws = workspace && offersWorkspace(k, "online");
   const manual = k === "cloud-user" && isManual(product);
-  // Hark: 接工作区只读; 不接时不带 "被 @ 时开工", 谁能 @ 固定只有我 (#635)
-  const perms = manual && ws ? [...MANUAL_PERMS] : CTX_PERMS.filter((p) => all.perms.includes(p) && !(manual && p === "listen"));
+  // Hark 对群只读, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
+  const perms = manual ? [...MANUAL_PERMS] : CTX_PERMS.filter((p) => all.perms.includes(p));
   const ttl = ws ? 0 : Number(all.ttl[0]);
   return {
     kind: k,
@@ -128,15 +128,11 @@ const isManual = (p: AgentProduct | undefined): boolean => !!p && MANUAL_PRODUCT
 export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => k === "cloud-user" && isManual(product);
 
 /** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 接工作区时只读, 也去掉权限与谁能 @ (同服务端)。 */
-/** 权限项去掉 "被 @ 时开工" (Hark 不在群里领单)。 */
-const noListen = (o: ConnectOption): ConnectOption => ({ ...o, choices: o.choices.filter((c) => c.value !== "listen"), initial: o.initial.filter((x) => x !== "listen") });
-
 export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false): readonly ConnectOption[] {
-  const manual = isManual(product);
-  // 接工作区: 去掉有效期, Hark 再去掉权限 (只读, 同服务端); Hark 不接工作区也不在群里应: 去掉 "谁能 @ 它", 权限里去掉 "被 @ 时开工" (#635)
-  const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(manual ? (["mention"] as const) : []), ...(manual && workspace ? (["perms"] as const) : [])];
+  // 接工作区: 去掉有效期; Hark 对群只读 (不发言, 不领单, #612 Hark 的边界): 接不接工作区都去掉权限与谁能 @ (#635)
+  const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(isManual(product) ? (["perms", "mention"] as const) : [])];
   if (!drop.length) return CONNECT_OPTIONS[k];
-  return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id)).map((o) => (manual && o.id === "perms" ? noListen(o) : o));
+  return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id));
 }
 
 /** 选中产品后紧跟的一句 (名称上方): Hark 等写 "只在 Hark 对话里派活" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 别的种类没有。 */

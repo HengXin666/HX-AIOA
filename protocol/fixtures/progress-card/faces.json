@@ -18,12 +18,7 @@
         "tone": "muted"
       },
       "series": 3,
-      "facts": [
-        {
-          "label": "Agent",
-          "value": "Codex"
-        }
-      ],
+      "facts": [],
       "links": [
         {
           "label": "Issue #12",
@@ -68,7 +63,7 @@
         "step": "写 Web 卡片"
       },
       "ckpt": {
-        "label": "impl",
+        "label": "实现",
         "text": "协议 progressFace 写完",
         "time": {
           "at": 1765499880000,
@@ -76,10 +71,6 @@
         }
       },
       "facts": [
-        {
-          "label": "Agent",
-          "value": "Codex"
-        },
         {
           "label": "分支",
           "value": "hxoa/oa_2-12-card"
@@ -129,7 +120,7 @@
         "step": ""
       },
       "ckpt": {
-        "label": "block",
+        "label": "卡住",
         "text": "CI 要主人放行切面",
         "tone": "warning",
         "time": {
@@ -138,10 +129,6 @@
         }
       },
       "facts": [
-        {
-          "label": "Agent",
-          "value": "Claude Code"
-        },
         {
           "label": "分支",
           "value": "hxoa/oa_3-7-fix"
@@ -190,7 +177,7 @@
         "step": ""
       },
       "ckpt": {
-        "label": "verify",
+        "label": "验证",
         "text": "单测通过",
         "time": {
           "at": 1765499940000,
@@ -202,12 +189,7 @@
         "text": "hxoa: 推送被拒 (non-fast-forward)",
         "tone": "warning"
       },
-      "facts": [
-        {
-          "label": "Agent",
-          "value": "Claude Code"
-        }
-      ],
+      "facts": [],
       "links": [
         {
           "label": "Issue #7",
@@ -251,10 +233,6 @@
         "step": "开 PR"
       },
       "facts": [
-        {
-          "label": "Agent",
-          "value": "Codex"
-        },
         {
           "label": "分支",
           "value": "hxoa/oa_2-12-card"
@@ -306,10 +284,6 @@
         "step": "计划做完"
       },
       "facts": [
-        {
-          "label": "Agent",
-          "value": "Hark"
-        },
         {
           "label": "Hark",
           "value": "只在 Hark 对话里派活"

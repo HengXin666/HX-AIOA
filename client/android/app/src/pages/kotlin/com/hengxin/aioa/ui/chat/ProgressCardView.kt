@@ -45,6 +45,7 @@ fun ProgressCardView(card: ProgressCard, now: Long, modifier: Modifier = Modifie
         f.title, tag(f.state), modifier, prefix = f.prefix, series = f.series,
         plan = f.plan?.let { Triple(it.i, it.n, it.step) }, ckpt = line(f.ckpt, now), err = line(f.err, now),
         facts = f.facts.map { KitFact(it.label, it.value) },
-        actions = if (f.links.isEmpty()) null else ({ f.links.forEach { l -> HxButton(l.label, { uri.openUri(l.url) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "external-link") } }),
+        // issue 与 PR 外链在卡头右侧, 同 Web (#636)
+        head = if (f.links.isEmpty()) null else ({ f.links.forEach { l -> HxButton(l.label, { uri.openUri(l.url) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "external-link") } }),
     )
 }

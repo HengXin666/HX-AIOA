@@ -46,6 +46,8 @@ data class MappingPick(
     val error: String = "",
     val title: String = Workspace.MAPPING_TITLE,
     val note: String? = null,
+    // 继承中且接入是我的: 工作区菜单的占位写 "继承中: HX-AIOA" (同 Web), 原样存会变成本层覆盖
+    val wsHint: String? = null,
 )
 
 /** "工作区映射" 一行: value 是当前值 (本层的工作区 / 继承自项目 X / 未设置); onOpen 为空时只读 (不是管理员)。 */
@@ -77,7 +79,7 @@ fun MappingSheetBody(p: MappingPick, onConn: (String) -> Unit, onWs: (String) ->
             else -> {
                 SheetLabel(Workspace.PICK_LABEL)
                 MenuRow(Workspace.PICK_CONN, list.firstOrNull { it.id == p.conn }?.name ?: Workspace.PICK_CONN_NONE, lead = { GlassGlyph("server") }) { shut -> ConnItems(p) { onConn(it); shut() } }
-                MenuRow(Workspace.TITLE, p.wss.orEmpty().firstOrNull { it.id == p.ws }?.name ?: Workspace.PICK_WS_NONE, enabled = p.wss != null && p.conn != null, lead = { GlassGlyph("folder") }) { shut -> WsItems(p) { onWs(it); shut() } }
+                MenuRow(Workspace.TITLE, p.wss.orEmpty().firstOrNull { it.id == p.ws }?.name ?: p.wsHint ?: Workspace.PICK_WS_NONE, enabled = p.wss != null && p.conn != null, lead = { GlassGlyph("folder") }) { shut -> WsItems(p) { onWs(it); shut() } }
             }
         }
         if (p.error.isNotEmpty()) Paragraph(p.error, Aioa.colors.danger, 13, modifier = Modifier.padding(horizontal = PAD))
