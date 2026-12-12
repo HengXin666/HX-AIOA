@@ -2,11 +2,14 @@ import {
   VIEW_VERSION,
   type PluginView,
   type ViewAction,
+  type ViewAttnRow,
   type ViewBadge,
+  type ViewCard,
   type ViewCell,
   type ViewField,
   type ViewKpi,
   type ViewNode,
+  type ViewRailItem,
   type ViewRefresh,
   type ViewRow,
   type ViewTab,
@@ -56,6 +59,18 @@ export const ui = {
   banner: (tone: ViewTone, text: string, opt: Opt<Node<"banner">> = {}): Node<"banner"> => ({ t: "banner", tone, text, ...opt }),
   /** 空态 (KitQuiet)。 */
   empty: (text: string, tone?: ViewTone): Node<"empty"> => ({ t: "empty", text, ...(tone ? { tone } : {}) }),
+  /** 1.3 (#612): 一组工作线卡片 (KitAgentCard), 每张一个干活的 Agent; 状态词用 VIEW_CARD_STATE 那张表。 */
+  cards: (items: ViewCard[], empty?: string): Node<"cards"> => ({ t: "cards", items, ...(empty ? { empty } : {}) }),
+  /** 分组头 (KitGroup): 图标, 组名, 标签, "n 个" 一行, 不套卡片。 */
+  group: (title: string, nodes: ViewNode[], opt: Opt<Pick<Node<"group">, "icon" | "badge" | "count">> = {}): Node<"group"> => ({ t: "group", title, ...opt, nodes }),
+  /** 时间线 (KitRail): 新的在前, 默认露 peek 条 (VIEW_PEEK)。 */
+  rail: (items: ViewRailItem[], opt: Opt<Pick<Node<"rail">, "peek" | "empty">> = {}): Node<"rail"> => ({ t: "rail", items, ...opt }),
+  /** 一排小片 (KitChipList); path: 路径, 文件名在前目录灰。 */
+  chips: (items: string[], opt: Opt<Pick<Node<"chips">, "title" | "path" | "peek">> = {}): Node<"chips"> => ({ t: "chips", items, ...opt }),
+  /** 需要你看 (KitAttention): 没有行就别放这个节点, 不写 "暂无"。 */
+  attention: (rows: ViewAttnRow[], title?: string): Node<"attention"> => ({ t: "attention", rows, ...(title ? { title } : {}) }),
+  /** 自上次查看以来 (KitDigest): items 为空时写 quiet。 */
+  digest: (title: string, items: ViewCell[], opt: Opt<Pick<Node<"digest">, "quiet" | "note" | "action">> = {}): Node<"digest"> => ({ t: "digest", title, items, ...opt }),
   /** 动作: call 回到本插件 views 的 act; icon 只用 UI_ICONS 里的名字。 */
   action: (call: string, label: string, opt: Opt<ViewAction> = {}): ViewAction => ({ call, label, ...opt }),
   /** 标签; live: 圆点跳动 (正在进行)。 */
