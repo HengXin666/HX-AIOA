@@ -97,12 +97,22 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val targets by produceState<List<ConnectTarget>?>(null, group) {
         val ca = CloudAgentApi(context.applicationContext)
         val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
-        value = ConnectWs.targetsOf(gws.map { g ->
-            ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { a ->
+        val loaded = gws.map { g -> g to ca.workspaceAgents(g.id).getOrElse { emptyList() } }
+        val rows = ConnectWs.targetsOf(loaded.map { (g, agents) ->
+            ConnectGateway(g.id, g.name, agents.map { ConnectAgent(it.id, it.name, it.accountId, it.status, accountName = it.accountName, accountEmail = it.accountEmail) })
+        }).toMutableList()
+        // 列表先出; 额度逐个补, 不挡选账号与生成
+        value = rows.toList()
+        loaded.forEach { (g, agents) ->
+            agents.forEach { a ->
                 val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
-                ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel())
-            })
-        })
+                val i = rows.indexOfFirst { it.value == "${g.id}/${a.id}" }
+                if (i >= 0) {
+                    rows[i] = rows[i].copy(quota = quota.quotaLabel())
+                    value = rows.toList()
+                }
+            }
+        }
     }
     // 群的工作区映射 (#612 P8): 有映射且选用户触发时出 "同时接入工作区", 默认开; 409 后重读
     var wsOn by remember { mutableStateOf(ConnectWs.DEFAULT) }

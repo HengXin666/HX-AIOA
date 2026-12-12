@@ -46,8 +46,8 @@ private const val POLL_TASK = "看 linux.do 最新帖子, 挑出福利和开源�
 private val FEATURED = protocolFeatured()
 private val TARGETS = ConnectWs.targetsOf(
     listOf(
-        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%"), ConnectAgent("a_grok", "Grok", null, "unread", "额度未知"))),
-        ConnectGateway("gw_office", "公司", listOf(ConnectAgent("a_muse", "Muse", null, null, "额度未知"))),
+        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%", "Hark 账号", "hark@example.com"), ConnectAgent("a_grok", "Grok", null, "unread", "额度未知", "Grok 账号", "grok@example.com"))),
+        ConnectGateway("gw_office", "公司", listOf(ConnectAgent("a_muse", "Muse", null, null, "额度未知", "Muse 账号", "muse@example.com"))),
     ),
 )
 private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE, targets = TARGETS, target = "gw_home/a_hark")

@@ -5,7 +5,7 @@ import { MOCK_USERS } from "../../core/projects-mock";
 import { AgentConnect, type ConnectStart } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删)
+// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删); &accounts=100 造多账号列表 (最多 300), 用来看列表内滚动
 const CHANNEL = "c_demo";
 const REF = "ctx_demo";
 const SERVER_TAKEN = "早报";
@@ -19,11 +19,19 @@ const WS = q.get("workspace");
 const WS_FAIL = Number(q.get("wsfail") ?? 0);
 const NO_GW = q.get("nogw") === "1";
 const GATEWAYS = NO_GW ? [] : [{ id: "gw_home", name: "家里", base: "https://hark.example", at: 0 }, { id: "gw_office", name: "公司", base: "https://office.example", at: 0 }];
-const WORKSPACE = { groups: [], accounts: [], agents: [
+const MANY = Math.max(0, Math.min(300, Number(q.get("accounts") ?? 0)));
+const extraAccounts = Array.from({ length: MANY }, (_, i) => ({ id: `acc_${i}`, name: `账号 ${i + 1}`, handle: `user${i + 1}@example.com`, status: i % 3 === 0 ? "working" : "idle" }));
+const WORKSPACE = { groups: [], accounts: [
+  { id: "acc_hark", name: "Hark 账号", handle: "hark@example.com", status: "working" },
+  ...extraAccounts,
+], agents: [
   { id: "a_hark", name: "Hark", accountId: "acc_hark", status: "working" },
   { id: "a_grok", name: "Grok", status: "unread" },
+  ...extraAccounts.map((a, i) => ({ id: `a_${i}`, name: a.name, accountId: a.id, status: a.status })),
 ] };
-const WORKSPACE_OFFICE = { groups: [], accounts: [], agents: [{ id: "a_muse", name: "Muse" }] };
+const WORKSPACE_OFFICE = { groups: [], accounts: [
+  { id: "acc_muse", name: "Muse 账号", handle: "muse@example.com", status: "idle" },
+], agents: [{ id: "a_muse", name: "Muse", accountId: "acc_muse" }] };
 let wsGone = false;
 const workspace = (online: boolean): ChatWorkspace => ({ mapping: { id: "m_demo", scope: { kind: "project", id: "j:dev" }, conn: "c_demo", ws: "w_demo", owner: "u1", created: 0 }, level: "project", status: { online, checkedAt: 0, agents: [] } });
 mockApi(MOCK_USERS[0]!, (path, init) => {

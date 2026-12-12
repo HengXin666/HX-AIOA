@@ -57,7 +57,7 @@ data class CaAccount(
 }
 data class CaAccountList(val groups: List<CaGroup>, val accounts: List<CaAccount>)
 // 工作区里的一个云 Agent (#640): status 是云端实时状态 (working 工作中), 没有就是空闲
-data class CaWorkspaceAgent(val id: String, val name: String, val accountId: String?, val status: String? = null)
+data class CaWorkspaceAgent(val id: String, val name: String, val accountId: String?, val status: String? = null, val accountName: String? = null, val accountEmail: String? = null)
 // status 是云端给的实时状态 (working 工作中 / unread 有未读), 没有就是空闲; activityAt 毫秒, 0 为不知道
 data class CaProject(val id: String, val kind: String, val title: String, val activityAt: Long = 0, val status: String? = null)
 data class CaRun(val messageId: String, val accountId: String?, val projectId: String?, val text: String, val at: Long, val status: String, val error: String?)
@@ -99,8 +99,14 @@ private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null
 
 internal fun parseGateways(b: JSONObject): List<CaGateway> = b.optJSONArray("gateways").map(::parseGateway)
 
-internal fun parseWorkspaceAgents(b: JSONObject): List<CaWorkspaceAgent> = b.optJSONArray("agents").map {
-    CaWorkspaceAgent(it.optString(K_ID), it.optString(K_NAME), it.s(K_ACCOUNT), it.s("status"))
+internal fun parseWorkspaceAgents(b: JSONObject): List<CaWorkspaceAgent> {
+    val accounts = b.optJSONArray(ACCOUNTS).map { it.optString(K_ID) to it }.toMap()
+    return b.optJSONArray("agents").map {
+        val account = accounts[it.s(K_ACCOUNT).orEmpty()]
+        val accountName = account?.optString("name").orEmpty()
+        val accountEmail = account?.optString("handle").orEmpty()
+        CaWorkspaceAgent(it.optString(K_ID), it.optString(K_NAME), it.s(K_ACCOUNT), it.s("status"), accountName.ifEmpty { null }, accountEmail.ifEmpty { null })
+    }
 }
 
 private fun parseGateway(o: JSONObject): CaGateway {

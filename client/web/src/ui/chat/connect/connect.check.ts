@@ -77,8 +77,9 @@ ok([CONNECT_WORKSPACE_OFFLINE, workspaceIssueError(502)!, workspaceIssueError(40
 
 // 接哪个账号 (#640): 按网关列出, 单个直接选, 多个按同名; 选了的 Hark 走网关只读
 {
-  const ts = connectTargetsOf([{ id: "g1", name: "家里", agents: [{ id: "a1", name: "Hark", accountId: "c1" }, { id: "a2", name: "Grok" }] }]);
+  const ts = connectTargetsOf([{ id: "g1", name: "家里", agents: [{ id: "a1", name: "Hark", accountId: "c1", accountName: "Hark 账号", accountEmail: "hark@example.com" }, { id: "a2", name: "Grok" }] }]);
   ok(ts.length === 2 && ts[0]!.target.accountId === "c1" && !("accountId" in ts[1]!.target), "候选带网关, Agent 与账号");
+  ok(ts[0]!.accountName === "Hark 账号" && ts[0]!.accountEmail === "hark@example.com" && !("accountEmail" in ts[1]!), "候选带账号名与邮箱, 没有就不编");
   ok(connectTargetDefault(ts, "hark") === "g1/a1" && connectTargetDefault(ts, "别的") === "" && connectTargetDefault(ts.slice(1), "x") === "g1/a2", "默认: 单个直接选, 否则同名");
   const b = connectTokenBody("cloud-user", "1001", "Hark", "hark", {}, false, ts[0]!.target);
   ok(same(b.perms, ["read"]) && b.target?.agentId === "a1", "选了账号的 Hark 只读并带目标");
