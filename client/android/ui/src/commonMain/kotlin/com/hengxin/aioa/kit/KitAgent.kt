@@ -49,7 +49,8 @@ data class KitLine(val text: String, val label: String? = null, val note: String
 data class KitRailItem(val id: String, val time: String, val text: String, val label: String? = null, val tone: KitTone = KitTone.Muted, val note: String? = null, val fresh: Boolean = false)
 
 /** 需要你看的一条; onOpen 给了整行可点 (去处理)。 */
-class KitAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: KitTone = KitTone.Warning, val time: String? = null, val onOpen: (() -> Unit)? = null)
+// arrow 为假时不画 › (点了只处理, 不去别处, list-row.md)
+class KitAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: KitTone = KitTone.Warning, val time: String? = null, val onOpen: (() -> Unit)? = null, val arrow: Boolean = true)
 
 /** 检查点在等人 (warning / danger, 如 block): 图标换成暂停, 不是打勾。 */
 private fun waits(t: KitTone) = t == KitTone.Warning || t == KitTone.Danger
@@ -212,7 +213,7 @@ fun KitAttention(rows: List<KitAttnRow>, modifier: Modifier = Modifier, title: S
     if (rows.isEmpty()) return
     KitBlock(title, modifier, icon = "bell-ring", count = rows.size, flush = true) {
         rows.forEach { r ->
-            KitRow(r.who, r.text, status = r.time.orEmpty(), tags = listOf(KitTag(r.what, r.tone)), onClick = r.onOpen, end = r.onOpen?.let { { MetaChevron() } })
+            KitRow(r.who, r.text, status = r.time.orEmpty(), tags = listOf(KitTag(r.what, r.tone)), onClick = r.onOpen, end = r.onOpen?.takeIf { r.arrow }?.let { { MetaChevron() } })
         }
     }
 }

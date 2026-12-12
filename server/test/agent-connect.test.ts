@@ -73,8 +73,11 @@ test("名称随请求提交: 去首尾空白, 空白与超长拒收, 自己重�
 
 test("高级设置随请求生效: 权限, 谁能 @, 有效期", async () => {
   const t = setup();
-  const r = (await t.issue(A, { kind: "cloud-user", product: "hark", perms: ["read", "send"], mention: { mode: "all" }, ttlDays: 7 })).body.grant;
+  const r = (await t.issue(A, { kind: "cloud-user", product: "grok", perms: ["read", "send"], mention: { mode: "all" }, ttlDays: 7 })).body.grant;
   assert.deepEqual(r.perms, ["read", "send"]);
+  // Hark 只在自己对话里接活: 不经映射也不带 listen, 谁能 @ 记只有我 (#635)
+  const hark = (await t.issue(A, { kind: "cloud-user", product: "hark", perms: ["read", "listen", "send"], mention: { mode: "all" }, name: "Hark 不应 @" })).body.grant;
+  assert.deepEqual([hark.perms, hark.mention], [["read", "send"], { mode: "self" }]);
   assert.deepEqual(r.mention, { mode: "all" });
   assert.ok(Math.abs(r.expires - r.created - 7 * 86_400_000) < 1000);
 });
@@ -90,10 +93,10 @@ test("种类: 没给时按产品推导, 与产品不符或认不出拒收, 不�
 
 test("在读列表带令牌名与产品; 发的消息来源盖上种类, 令牌结束后仍认得", async () => {
   const t = setup();
-  const r = (await t.issue(A, { kind: "cloud-user", product: "hark" })).body;
+  const r = (await t.issue(A, { kind: "cloud-user", product: "grok", name: "Grok" })).body;
   const [bot] = (await t.bots()).bots;
-  assert.equal(bot!.label, "Hark");
-  assert.equal(bot!.product, "hark");
+  assert.equal(bot!.label, "Grok");
+  assert.equal(bot!.product, "grok");
   assert.equal(bot!.kind, "cloud-user");
   const url = new URL(`${BASE}/api/v1/ctx/send`);
   const res = await handleCtx(t.core, new Request(url, { method: "POST", headers: { Authorization: `Bearer ${r.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ room: G1, text: "收到" }) }), url);

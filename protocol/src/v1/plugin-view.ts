@@ -155,8 +155,8 @@ export function viewSeriesOf(id: string): number {
 }
 /** 时间线的一条: 时刻, 类别 (label, 语气色条), 内容; fresh 是上次查看之后的。 */
 export type ViewRailItem = { id: string; time: ViewTime; text: string; label?: string; tone?: ViewTone; note?: string; fresh?: boolean };
-/** 需要你看的一条: 谁 · 什么事, 原文, 多久; action 给了整行可点。 */
-export type ViewAttnRow = { id: string; who: string; what: string; text: string; tone?: ViewTone; time?: ViewTime & { label?: string }; action?: ViewAction };
+/** 需要你看的一条: 谁 · 什么事, 原文, 多久; action 给了整行可点; target 是同页一张卡片 (ViewCard.id), 点后滚到它并短暂高亮, 有 target 才画 › (#637)。 */
+export type ViewAttnRow = { id: string; who: string; what: string; text: string; tone?: ViewTone; time?: ViewTime & { label?: string }; action?: ViewAction; target?: string };
 /** data: 本插件的数据 (pdata) 变了就重取; everySec: 定时重取。 */
 export type ViewRefresh = { data?: boolean; everySec?: number };
 /** 1.2: 这个界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#426); 不写就由客户端从 stats / list 里挑。 */
@@ -367,6 +367,7 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       return list(c, `${at}.rows`, n.rows, (x, here) => {
         if (!isObj(x) || typeof x.id !== "string" || !x.id || !text(x.id) || !text(x.who) || !text(x.what) || !text(x.text) || !tone(x.tone) || !ltime(x.time)) return fail(c, here, "一条要有 id, who, what 与 text");
         if (x.action !== undefined) action(c, `${here}.action`, x.action);
+        if (x.target !== undefined && !(typeof x.target === "string" && x.target && text(x.target))) fail(c, `${here}.target`, "target 要是同页一张卡片的 id");
       });
     case "digest":
       if (!text(n.title) || !text(n.quiet, true) || !text(n.note, true)) fail(c, at, "digest 要有 title, quiet / note 太长");

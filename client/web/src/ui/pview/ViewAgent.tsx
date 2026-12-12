@@ -22,6 +22,8 @@ export const lineOf = (l?: ViewLine): KitLine | undefined =>
 
 function Card({ c }: { c: ViewCard }) {
   return (
+    // data-view-card: 需要你看的行按它找到这张卡滚过去 (#637)
+    <div data-view-card={c.id} className="rounded-xl transition-shadow">
     <KitAgentCard
       title={c.title}
       prefix={c.prefix}
@@ -38,6 +40,7 @@ function Card({ c }: { c: ViewCard }) {
     >
       {c.detail && <Nodes nodes={c.detail} />}
     </KitAgentCard>
+    </div>
   );
 }
 
@@ -66,26 +69,44 @@ export const ViewRail = ({ n }: { n: Node<"rail"> }) => <KitRail items={n.items.
 
 export const ViewChips = ({ n }: { n: Node<"chips"> }) => <KitChipList items={n.items} title={n.title} path={n.path} peek={n.peek} />;
 
-/** 需要你看: 点一行执行它的动作; 动作写了 confirm 时先弹 KitConfirm (同 ActionButton, 问句是标题, 其余是后果)。 */
+const FLASH_MS = 1200;
+const FLASH = ["ring-2", "ring-sem-primary"];
+
+/** 滚到同页的卡片并短暂描一圈 (#637); 找不到 (已不在页上) 就不动。 */
+function reveal(target: string): void {
+  const el = document.querySelector<HTMLElement>(`[data-view-card="${CSS.escape(target)}"]`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add(...FLASH);
+  setTimeout(() => el.classList.remove(...FLASH), FLASH_MS);
+}
+
+/** 需要你看: 点一行执行它的动作, 再滚到它指的卡片 (target); 动作写了 confirm 时先弹 KitConfirm (同 ActionButton, 问句是标题, 其余是后果)。没有 target 的行不画 ›。 */
 export function ViewAttention({ n }: { n: Node<"attention"> }) {
   const act = useContext(ActCtx);
-  const [ask, setAsk] = useState<ViewAction | null>(null);
-  const go = (a: ViewAction) => (a.confirm ? setAsk(a) : void act(a));
-  const row = (r: ViewAttnRow) => ({ id: r.id, who: r.who, what: r.what, text: r.text, tone: r.tone, when: when(r.time), onOpen: r.action && (() => go(r.action!)) });
-  const parts = ask?.confirm ? confirmParts(ask.confirm, ask.label) : null;
+  const [ask, setAsk] = useState<ViewAttnRow | null>(null);
+  const run = (r: ViewAttnRow) => {
+    if (r.target) reveal(r.target);
+    if (r.action) void act(r.action);
+  };
+  const go = (r: ViewAttnRow) => (r.action?.confirm ? setAsk(r) : run(r));
+  const row = (r: ViewAttnRow) => ({ id: r.id, who: r.who, what: r.what, text: r.text, tone: r.tone, when: when(r.time), onOpen: r.action || r.target ? () => go(r) : undefined, arrow: !!r.target });
+  const asked = ask?.action;
+  const parts = asked?.confirm ? confirmParts(asked.confirm, asked.label) : null;
   return (
     <>
       <KitAttention rows={n.rows.map(row)} title={n.title} />
-      {ask && parts && (
+      {ask && asked && parts && (
         <KitConfirm
           open
           onOpenChange={(o) => !o && setAsk(null)}
           title={parts.title}
           description={parts.description}
-          action={ask.label}
-          danger={ask.tone === "danger"}
+          action={asked.label}
+          danger={asked.tone === "danger"}
           onConfirm={async () => {
-            await act(ask);
+            await act(asked);
+            if (ask.target) reveal(ask.target);
           }}
         />
       )}

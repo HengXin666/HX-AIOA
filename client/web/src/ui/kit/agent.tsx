@@ -242,8 +242,8 @@ export function KitChipList({ items, title, path, peek = KIT_PEEK }: { items: st
   );
 }
 
-/** 需要你看的一条: onOpen 给了整行可点 (去处理)。 */
-export type KitAttnRow = { id: string; who: string; what: string; text: string; tone?: KitTone; when?: ReactNode; onOpen?: () => void };
+/** 需要你看的一条: onOpen 给了整行可点; arrow 为假时不画 › (点了只处理, 不去别处, list-row.md)。 */
+export type KitAttnRow = { id: string; who: string; what: string; text: string; tone?: KitTone; when?: ReactNode; onOpen?: () => void; arrow?: boolean };
 
 /** 需要你看: 一块, 每条 谁 (标题) + 什么事 (语义色圆点标签), 原文在次行, 右侧多久; 没有就不画。 */
 export function KitAttention({ rows, title = "需要你看" }: { rows: KitAttnRow[]; title?: string }) {
@@ -257,7 +257,7 @@ export function KitAttention({ rows, title = "需要你看" }: { rows: KitAttnRo
       </h2>
       <KitRowGroup>
         {rows.map((r) => (
-          <KitRow key={r.id} size="sm" title={r.who} sub={<span className="font-mono">{r.text}</span>} badges={[{ text: r.what, tone: r.tone ?? "warning" }]} value={r.when && <span className="text-xs">{r.when}</span>} onOpen={r.onOpen} lines={1} />
+          <KitRow key={r.id} size="sm" title={r.who} sub={<span className="font-mono">{r.text}</span>} badges={[{ text: r.what, tone: r.tone ?? "warning" }]} value={r.when && <span className="text-xs">{r.when}</span>} onOpen={r.onOpen} arrow={r.arrow ?? true} lines={1} />
         ))}
       </KitRowGroup>
     </Card>

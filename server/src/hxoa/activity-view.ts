@@ -211,6 +211,8 @@ function attention(all: ConnAct[], local: number, multi: boolean): ViewAttnRow[]
         tone: m.tone,
         time: m.event ? ui.time(t, "ago") : { ...ui.time(t, "span"), label: "已 " },
         action: seenAct(x.c.id, a.id),
+        // 同 card() 的卡片 id: 点了滚到这个 Agent 的卡片 (#637)
+        target: `${x.c.id}:${a.id}`,
       };
     });
 }

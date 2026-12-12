@@ -26,11 +26,12 @@ object AgentConnect {
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
 
-    /** 同协议 connectOptionsOf: 接工作区时去掉有效期, Hark 再去掉权限与谁能 @ (只读, 同服务端)。 */
+    /** 同协议 connectOptionsOf: 接工作区时去掉有效期, Hark 再去掉权限 (只读); Hark 不接也去掉谁能 @, 权限里去掉被 @ 时开工 (#635)。 */
     fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean): List<Option> {
-        if (!workspace) return options(k)
-        val drop = if (ConnectWs.manual(product)) setOf("ttl", "perms", "mention") else setOf("ttl")
-        return options(k).filterNot { it.id in drop }
+        val manual = ConnectWs.manual(product)
+        val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (manual) setOf("mention") else emptySet()) + (if (manual && workspace) setOf("perms") else emptySet())
+        if (drop.isEmpty()) return options(k)
+        return options(k).filterNot { it.id in drop }.map { o -> if (manual && o.id == "perms") o.copy(choices = o.choices.filter { it.first != "listen" }, initial = o.initial.filter { it != "listen" }) else o }
     }
 
     /** 重名比较的键 (同协议 agentNameKey): 去首尾空白, 不分大小写。 */
@@ -71,7 +72,7 @@ object AgentConnect {
     /** 收起时 "高级设置" 次行的一句。 */
     fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false): String {
         val all = values(k, v)
-        return options(k, product, workspace).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).joinToString(" ") { x -> o.choices.first { it.first == x }.second } }
+        return options(k, product, workspace).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).mapNotNull { x -> o.choices.firstOrNull { it.first == x }?.second }.joinToString(" ") }
     }
 
     /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置), 是否同时接工作区。 */
@@ -81,8 +82,9 @@ object AgentConnect {
     fun tokenAsk(k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false): TokenAsk {
         val all = values(k, v)
         val ws = workspace && ConnectWs.offers(k, ConnectWorkspace.ONLINE)
-        val perms = if (ws && ConnectWs.manual(product)) ConnectWs.MANUAL_PERMS else PERM_LABEL.keys.filter { it in all.getValue("perms") }
-        return TokenAsk(name.trim(), perms, all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws)
+        val manual = k == AgentKind.CLOUD_USER && ConnectWs.manual(product)
+        val perms = if (manual && ws) ConnectWs.MANUAL_PERMS else PERM_LABEL.keys.filter { it in all.getValue("perms") && !(manual && it == "listen") }
+        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws)
     }
 
     data class PollAsk(val name: String, val mode: String, val task: String)

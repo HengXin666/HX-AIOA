@@ -303,6 +303,8 @@ test("需要你看: 最早的在前, 第一次打开不算看过; 标为已看�
   const rows = find(v, "attention")[0]!.rows;
   assert.deepEqual(rows.map((r) => [r.who, r.what]), [["claude", "命令跑得太久"], ["claude", "被 pstack 拒绝"], ["hark/impl", "提交检查未过"]]);
   assert.deepEqual([rows[0]!.time?.fmt, rows[0]!.time?.label, rows[1]!.time?.fmt], ["span", "已 ", "ago"]);
+  const ids = new Set(find(v, "cards").flatMap((n) => n.items.map((x) => x.id)));
+  assert.ok(rows.every((r) => r.target && ids.has(r.target)), "每一行的 target 是同页一张卡片 (#637)");
   assert.deepEqual(rows[2]!.action, { call: "seen", label: "标为已看", args: { conn: c.id, lane: "c3d4:impl" }, icon: "eye" });
   await actHxoa(s, "seen", rows[1]!.action!.args!);
   const after = find(await renderActivity(s, T0), "attention")[0]!.rows;
