@@ -182,4 +182,10 @@ const WORKSPACE_ISSUE_ERROR: Readonly<Record<number, string>> = {
   // 409 后两端重读映射, 没了这一行就收起, 所以不再叫人去关它
   409: "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
 };
-export const workspaceIssueError = (status: number): string | null => WORKSPACE_ISSUE_ERROR[status] ?? null;
+// 502 只认 hxoa 插件自己的 (code "hxoa"): 网关没送到 (#645, code "gateway") 等别的 502 照服务端原话, 免得被说成 hxoad 没连上 (#649); 带上服务端给的原因
+const WORKSPACE_ISSUE_CODE = "hxoa";
+export const workspaceIssueError = (status: number, code?: string, detail?: string): string | null => {
+  if (status === 502 && code !== undefined && code !== WORKSPACE_ISSUE_CODE) return null;
+  const hint = WORKSPACE_ISSUE_ERROR[status];
+  return hint ? (status === 502 && detail ? `${hint}。原因: ${detail}` : hint) : null;
+};

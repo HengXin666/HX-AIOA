@@ -133,7 +133,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         // 没成: 名称回到跟账号走 (#645)
         if (!wasTyped) setNames(({ [s]: _drop, ...m }) => m);
         const msg = e instanceof Error ? e.message : String(e);
-        const wsErr = withWs && e instanceof ApiError ? workspaceIssueError(e.status) : null;
+        const wsErr = withWs && e instanceof ApiError ? workspaceIssueError(e.status, e.code, msg) : null;
         // 409 也可能是映射刚被删: 重读一次, 没了这一行就消失
         if (wsErr && e instanceof ApiError && e.status === 409) reloadWs();
         if (msg === AGENT_NAME_TAKEN) setRejected((l) => [...l, name.trim()]);

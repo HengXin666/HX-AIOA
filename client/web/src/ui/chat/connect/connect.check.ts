@@ -73,6 +73,7 @@ ok(connectTokenBody("local", "1001", "Codex", "codex", {}, true).workspace === u
 ok(connectNoteOf("cloud-user", "hark") === "只在 Hark 对话里派活" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "", "Hark 标只在对话里派活, 其他用户触发照旧");
 ok(connectNoteIsLimit("cloud-user", "hark") && !connectNoteIsLimit("cloud-user", "grok") && !connectNoteIsLimit("local", "codex"), "只有 Hark 的说明画成提示条");
 ok(workspaceIssueError(502)?.includes("hxoad") && workspaceIssueError(409)?.includes("映射") && workspaceIssueError(500) === null, "502 / 409 就地说明, 其他照服务端原话");
+ok(workspaceIssueError(502, "gateway", "网关没送到: x") === null && workspaceIssueError(502, "hxoa", "隧道连不上")!.endsWith("原因: 隧道连不上"), "别的 502 照原话, hxoa 的带原因 (#649)");
 ok([CONNECT_WORKSPACE_OFFLINE, workspaceIssueError(502)!, workspaceIssueError(409)!].every((s) => s.includes(`「${CONNECT_WORKSPACE}」`) && !s.includes("这一行")), "离线警告与出错都用开关名称呼它");
 
 // 接哪个账号 (#640): 按网关列出, 单个直接选, 多个按同名; 选了的 Hark 走网关只读
