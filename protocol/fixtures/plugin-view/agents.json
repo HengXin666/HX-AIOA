@@ -1,0 +1,435 @@
+{
+ "now": 1765500000000,
+ "view": {
+  "v": 1,
+  "nodes": [
+   {
+    "t": "attention",
+    "rows": [
+     {
+      "id": "a1",
+      "who": "oa_2/p4",
+      "what": "提交检查未过",
+      "text": "check-aop: 新行为文件 server/src/hxoa/mapping.ts 没登记",
+      "tone": "danger",
+      "time": {
+       "at": 1765499460000,
+       "fmt": "ago"
+      },
+      "action": {
+       "call": "open",
+       "label": "打开",
+       "args": {
+        "id": "oa_2/p4"
+       }
+      }
+     },
+     {
+      "id": "a2",
+      "who": "oa_2/p6",
+      "what": "命令跑得太久",
+      "text": "./gradlew :app:testDebugUnitTest",
+      "tone": "warning",
+      "time": {
+       "at": 1765499280000,
+       "fmt": "span",
+       "label": "已跑 "
+      },
+      "action": {
+       "call": "open",
+       "label": "打开",
+       "args": {
+        "id": "oa_2/p6"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "t": "digest",
+    "title": "自上次查看以来",
+    "items": [
+     {
+      "label": "个检查点",
+      "value": "4"
+     },
+     {
+      "label": "次失败",
+      "value": "1",
+      "tone": "danger"
+     },
+     {
+      "label": "个文件改动",
+      "value": "11"
+     }
+    ],
+    "note": "来自 2 个 Agent",
+    "action": {
+     "call": "seenAll",
+     "label": "全部标为已看"
+    }
+   },
+   {
+    "t": "group",
+    "title": "HX-AIOA",
+    "icon": "folder",
+    "count": "2 个 Agent",
+    "nodes": [
+     {
+      "t": "cards",
+      "items": [
+       {
+        "id": "oa_2/p2",
+        "prefix": "oa_2/",
+        "title": "p2",
+        "state": "doing",
+        "series": 0,
+        "fresh": {
+         "text": "新 2 检查点 · 3 改动",
+         "tone": "primary"
+        },
+        "plan": {
+         "i": 3,
+         "n": 8,
+         "step": "安卓模型/JSON/Kit 件/映射"
+        },
+        "ckpt": {
+         "label": "impl",
+         "text": "协议节点定稿, 两端同名实现",
+         "note": "plugin-view 1.3",
+         "time": {
+          "at": 1765499700000,
+          "fmt": "ago"
+         }
+        },
+        "now": {
+         "text": "pnpm run typecheck",
+         "tone": "default",
+         "time": {
+          "at": 1765499970000,
+          "fmt": "span",
+          "label": "已跑 "
+         }
+        },
+        "err": {
+         "label": "命令失败",
+         "text": "pnpm -C client/web build: TS2322 nodes.tsx:41",
+         "tone": "muted",
+         "note": "已解决"
+        },
+        "facts": [
+         {
+          "label": "开始",
+          "time": {
+           "at": 1765497600000,
+           "fmt": "clock"
+          }
+         },
+         {
+          "label": "改了",
+          "value": "8 个文件"
+         },
+         {
+          "label": "操作",
+          "value": "57 次"
+         }
+        ],
+        "fold": "原始操作流",
+        "detail": [
+         {
+          "t": "rail",
+          "items": [
+           {
+            "id": "r9",
+            "time": {
+             "at": 1765499970000,
+             "fmt": "clock"
+            },
+            "label": "执行",
+            "tone": "primary",
+            "text": "pnpm run typecheck",
+            "note": "运行中",
+            "fresh": true
+           },
+           {
+            "id": "r8",
+            "time": {
+             "at": 1765499880000,
+             "fmt": "clock"
+            },
+            "label": "写入",
+            "tone": "success",
+            "text": "client/web/src/ui/kit/agent.tsx",
+            "fresh": true
+           },
+           {
+            "id": "r7",
+            "time": {
+             "at": 1765499820000,
+             "fmt": "clock"
+            },
+            "label": "写入",
+            "tone": "success",
+            "text": "protocol/src/v1/plugin-view.ts",
+            "fresh": true
+           },
+           {
+            "id": "r6",
+            "time": {
+             "at": 1765499700000,
+             "fmt": "clock"
+            },
+            "label": "检查点",
+            "tone": "default",
+            "text": "impl: 协议节点定稿"
+           },
+           {
+            "id": "r5",
+            "time": {
+             "at": 1765499580000,
+             "fmt": "clock"
+            },
+            "label": "执行",
+            "tone": "danger",
+            "text": "pnpm -C client/web build",
+            "note": "失败 12 秒"
+           },
+           {
+            "id": "r4",
+            "time": {
+             "at": 1765499460000,
+             "fmt": "clock"
+            },
+            "label": "读取",
+            "tone": "muted",
+            "text": "docs/design/ui-spec/patterns/README.md"
+           },
+           {
+            "id": "r3",
+            "time": {
+             "at": 1765499400000,
+             "fmt": "clock"
+            },
+            "label": "读取",
+            "tone": "muted",
+            "text": "AGENTS.md"
+           },
+           {
+            "id": "r2",
+            "time": {
+             "at": 1765499280000,
+             "fmt": "clock"
+            },
+            "label": "执行",
+            "tone": "primary",
+            "text": "git fetch origin",
+            "note": "1 秒"
+           }
+          ],
+          "peek": 4
+         },
+         {
+          "t": "chips",
+          "title": "改过的文件",
+          "items": [
+           "protocol/src/v1/plugin-view.ts",
+           "protocol/src/v1/ui-kit.ts",
+           "client/web/src/ui/kit/agent.tsx",
+           "client/web/src/ui/pview/ViewAgent.tsx",
+           "client/web/src/ui/pview/nodes.tsx",
+           "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/KitAgent.kt",
+           "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/PluginViewAgent.kt",
+           "server/test/plugin-view-agent.test.ts"
+          ],
+          "path": true,
+          "peek": 4
+         }
+        ]
+       },
+       {
+        "id": "oa_2/p4",
+        "prefix": "oa_2/",
+        "title": "p4",
+        "state": "waiting",
+        "series": 1,
+        "fresh": {
+         "text": "新 1 失败",
+         "tone": "danger"
+        },
+        "plan": {
+         "i": 1,
+         "n": 5,
+         "step": "映射存储与单测"
+        },
+        "ckpt": {
+         "label": "block",
+         "text": "等主人确认映射挂在项目层",
+         "tone": "warning",
+         "time": {
+          "at": 1765499160000,
+          "fmt": "ago"
+         }
+        },
+        "now": {
+         "label": "上一步",
+         "text": "写入 server/src/hxoa/mapping.ts",
+         "tone": "muted",
+         "time": {
+          "at": 1765499460000,
+          "fmt": "ago"
+         }
+        },
+        "err": {
+         "label": "提交检查未过",
+         "text": "check-aop: 新行为文件 server/src/hxoa/mapping.ts 没登记",
+         "tone": "danger",
+         "time": {
+          "at": 1765499460000,
+          "fmt": "ago"
+         }
+        },
+        "facts": [
+         {
+          "label": "开始",
+          "time": {
+           "at": 1765496700000,
+           "fmt": "clock"
+          }
+         },
+         {
+          "label": "改了",
+          "value": "3 个文件"
+         },
+         {
+          "label": "操作",
+          "value": "21 次"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "group",
+    "title": "HX-Home",
+    "icon": "folder",
+    "badge": {
+     "text": "home 库",
+     "tone": "muted"
+    },
+    "count": "1 个 Agent",
+    "nodes": [
+     {
+      "t": "cards",
+      "items": [
+       {
+        "id": "hark/home",
+        "prefix": "hark/",
+        "title": "home",
+        "state": "done",
+        "series": 2,
+        "plan": {
+         "i": 5,
+         "n": 5,
+         "step": "计划已全部完成"
+        },
+        "ckpt": {
+         "label": "done",
+         "text": "worker brief 写好, 派出 P0 到 P12",
+         "time": {
+          "at": 1765495800000,
+          "fmt": "ago"
+         }
+        },
+        "now": {
+         "label": "上一步",
+         "text": "写入 plans/612-plan.md",
+         "tone": "muted",
+         "time": {
+          "at": 1765495920000,
+          "fmt": "ago"
+         }
+        },
+        "facts": [
+         {
+          "label": "开始",
+          "time": {
+           "at": 1765489200000,
+           "fmt": "clock"
+          }
+         },
+         {
+          "label": "改了",
+          "value": "2 个文件"
+         },
+         {
+          "label": "操作",
+          "value": "14 次"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "t": "section",
+    "title": "连接令牌",
+    "nodes": [
+     {
+      "t": "list",
+      "rows": [
+       {
+        "id": "tok-a",
+        "title": "oa_2",
+        "subtitle": "worker · 3 个子 Agent",
+        "value": "在线",
+        "tone": "success",
+        "pin": true,
+        "actions": [
+         {
+          "call": "prompt",
+          "label": "连接提示",
+          "icon": "link"
+         },
+         {
+          "call": "merge",
+          "label": "合并"
+         },
+         {
+          "call": "del",
+          "label": "删除",
+          "tone": "danger",
+          "confirm": "删除令牌 oa_2? 用它连着的 Agent 会断开, 不能恢复。"
+         }
+        ]
+       },
+       {
+        "id": "tok-b",
+        "title": "hark",
+        "subtitle": "direct · 上次 2 小时前",
+        "value": "离线",
+        "tone": "muted",
+        "pin": true,
+        "actions": [
+         {
+          "call": "prompt",
+          "label": "连接提示",
+          "icon": "link"
+         },
+         {
+          "call": "del",
+          "label": "删除",
+          "tone": "danger",
+          "confirm": "删除令牌 hark? 用它连着的 Agent 会断开, 不能恢复。"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

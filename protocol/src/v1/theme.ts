@@ -1,7 +1,7 @@
 // 主题令牌 (#230): 语义令牌表由 design/theme.json 生成到 theme.gen.ts, 这里是主题插件契约 (1.1, #499) 与两端共用的合成顺序
 import { THEME_LEGACY, THEME_LOCKED, THEME_ON_ACCENT, THEME_SEMANTIC, type ThemeLegacyToken, type ThemeToken } from "./theme.gen";
 
-export { THEME_SEMANTIC, THEME_LEGACY, THEME_LOCKED, THEME_ON_ACCENT, type ThemeLegacyToken, type ThemeToken } from "./theme.gen";
+export { THEME_SEMANTIC, THEME_LEGACY, THEME_LOCKED, THEME_ON_ACCENT, THEME_SERIES, type ThemeLegacyToken, type ThemeToken } from "./theme.gen";
 
 const SEMANTIC: readonly string[] = THEME_SEMANTIC;
 const LOCKED: readonly string[] = THEME_LOCKED;

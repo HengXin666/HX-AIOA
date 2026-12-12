@@ -1,0 +1,98 @@
+import { VIEW_CARD_STATE, confirmParts, type ViewAction, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
+import { useContext, useState } from "react";
+import { DynamicIcon, type IconName } from "lucide-react/dynamic";
+import { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitConfirm, KitDigest, KitGroup, KitRail, type KitLine } from "../kit";
+import { ActCtx, ActionButton, TimeText } from "./ctx";
+import { cellsOf, Nodes } from "./nodes";
+
+// 插件界面 1.3 (#612) 的 Agent 节点 -> Kit 件; 只做映射, 排法在 kit/agent.tsx
+type Node<T extends ViewNode["t"]> = Extract<ViewNode, { t: T }>;
+
+const when = (t?: ViewTime & { label?: string }) =>
+  t && (
+    <>
+      {t.label ?? ""}
+      <TimeText t={t} />
+    </>
+  );
+
+/** 一行: 右侧优先时刻, 没有时刻才是 note; 有时刻时 note 接在正文后。 */
+const lineOf = (l?: ViewLine): KitLine | undefined =>
+  l && { label: l.label, text: l.text, tone: l.tone, note: l.time ? l.note : undefined, end: l.time ? when(l.time) : l.note };
+
+function Card({ c }: { c: ViewCard }) {
+  return (
+    <KitAgentCard
+      title={c.title}
+      prefix={c.prefix}
+      state={VIEW_CARD_STATE[c.state]}
+      fresh={c.fresh}
+      series={c.series}
+      plan={c.plan}
+      ckpt={lineOf(c.ckpt)}
+      now={lineOf(c.now)}
+      err={lineOf(c.err)}
+      facts={c.facts && cellsOf(c.facts)}
+      actions={c.actions?.map((a, i) => <ActionButton key={`${a.call}-${i}`} a={a} size="xs" quiet />)}
+      fold={c.fold}
+    >
+      {c.detail && <Nodes nodes={c.detail} />}
+    </KitAgentCard>
+  );
+}
+
+export function ViewCards({ n }: { n: Node<"cards"> }) {
+  if (!n.items.length) return n.empty ? <p className="text-xs text-sem-text-muted">{n.empty}</p> : null;
+  return (
+    <KitAgentCards>
+      {n.items.map((c) => (
+        <Card key={c.id} c={c} />
+      ))}
+    </KitAgentCards>
+  );
+}
+
+export function ViewGroup({ n }: { n: Node<"group"> }) {
+  return (
+    <KitGroup title={n.title} icon={n.icon && <DynamicIcon name={n.icon as IconName} />} badge={n.badge} count={n.count}>
+      <Nodes nodes={n.nodes} />
+    </KitGroup>
+  );
+}
+
+const railOf = (x: ViewRailItem) => ({ id: x.id, when: <TimeText t={x.time} />, text: x.text, label: x.label, tone: x.tone, note: x.note, fresh: x.fresh });
+
+export const ViewRail = ({ n }: { n: Node<"rail"> }) => <KitRail items={n.items.map(railOf)} peek={n.peek} empty={n.empty} />;
+
+export const ViewChips = ({ n }: { n: Node<"chips"> }) => <KitChipList items={n.items} title={n.title} path={n.path} peek={n.peek} />;
+
+/** 需要你看: 点一行执行它的动作; 动作写了 confirm 时先弹 KitConfirm (同 ActionButton, 问句是标题, 其余是后果)。 */
+export function ViewAttention({ n }: { n: Node<"attention"> }) {
+  const act = useContext(ActCtx);
+  const [ask, setAsk] = useState<ViewAction | null>(null);
+  const go = (a: ViewAction) => (a.confirm ? setAsk(a) : void act(a));
+  const row = (r: ViewAttnRow) => ({ id: r.id, who: r.who, what: r.what, text: r.text, tone: r.tone, when: when(r.time), onOpen: r.action && (() => go(r.action!)) });
+  const parts = ask?.confirm ? confirmParts(ask.confirm, ask.label) : null;
+  return (
+    <>
+      <KitAttention rows={n.rows.map(row)} title={n.title} />
+      {ask && parts && (
+        <KitConfirm
+          open
+          onOpenChange={(o) => !o && setAsk(null)}
+          title={parts.title}
+          description={parts.description}
+          action={ask.label}
+          danger={ask.tone === "danger"}
+          onConfirm={async () => {
+            await act(ask);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+export const ViewDigest = ({ n }: { n: Node<"digest"> }) => (
+  <KitDigest title={n.title} items={cellsOf(n.items)} quiet={n.quiet} note={n.note} action={n.action && <ActionButton a={n.action} size="xs" quiet />} />
+);
