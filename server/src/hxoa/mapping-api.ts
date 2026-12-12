@@ -12,6 +12,7 @@ import {
   parseMappingScopeKey,
   parseMappingSet,
   type ChatWorkspace,
+  type CtxGrant,
   type CtxScope,
   type Mapping,
   type MappingPlace,
@@ -41,6 +42,7 @@ const ERR_NO_WORKERS = "工作区要开 workers 模式 (每个 Agent 一个工�
 const ERR_NO_MAPPING = "这个群没有工作区映射";
 const ERR_BAD_TOK = "令牌 id 不对";
 const ERR_NOT_MAPPED = "这个 Agent 不是经映射接入的, 没有会话";
+const ERR_OTHER_WS = "这个 Agent 不在这个群映射的工作区里";
 const NOT_FOUND = 404;
 const MAPPING_ID_PREFIX = "map_";
 const VIEW = "mapping.view";
@@ -185,12 +187,20 @@ async function revoke(c: ReqCtx, uid: string): Promise<Response> {
   const m = hit.mapping;
   const link = hub.mappings.linkOf(m.conn, tok);
   const grant = link ? c.core.ctx.store.grant(link.grant) : null;
+  if (grant && !sameWorkspace(c.core, hub, m, grant)) throw missing(ERR_OTHER_WS);
   must(c.core, uid, { act: REVOKE, owner: m.owner, ...(grant ? { issuer: grant.uid } : {}) });
   // 经映射接入的走吊销切点 (外接令牌与连接令牌一起收回, #612 P7); 主人本机直接连的只删连接令牌
   const pending = grant ? !!(await revokeGrant(c.core, grant, "workspace")).pending : await dropToken(hub, m, tok);
   if (link && !grant) hub.mappings.unlink(link.grant);
   hub.status.drop(m);
   return json({ ok: true, pending } satisfies WorkspaceRevoke);
+}
+
+/** 连接令牌只记了接入不记工作区: 授权范围现在解析到的映射要和这个群的同接入同工作区, 否则别处的 Agent 能经这个群被读会话, 重置与吊销。 */
+function sameWorkspace(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant): boolean {
+  const place = grantPlace(core, grant.scope);
+  const g = place ? hub.mappings.resolve(place)?.mapping : undefined;
+  return !!g && g.conn === m.conn && g.ws === m.ws;
 }
 
 /** 群工作区里经映射接入的某个 Agent 与它的外接令牌; 看得到这个群才行。 */
@@ -205,6 +215,7 @@ function mappedAgent(c: ReqCtx, uid: string) {
   const link = hub.mappings.linkOf(hit.mapping.conn, tok);
   const grant = link ? c.core.ctx.store.grant(link.grant) : null;
   if (!grant) throw missing(ERR_NOT_MAPPED);
+  if (!sameWorkspace(c.core, hub, hit.mapping, grant)) throw missing(ERR_OTHER_WS);
   return { hub, owner: hit.mapping.owner, grant };
 }
 
