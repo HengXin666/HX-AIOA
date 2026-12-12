@@ -53,6 +53,7 @@ object HxoaReachText {
 const val HXOA_DROP_NOTE = "用这个令牌连着的 Agent 会立刻断开, 不能恢复。"
 fun hxoaDropTitle(label: String) = "删除令牌 $label?"
 const val HXOA_LOAD_FAIL = "读不到这台 hxoa 的工作区"
+const val HXOA_LOAD_FIX = "确认本机 hxoad 在运行, 再点重试"
 const val HXOA_LABEL_MAX = 32
 val HXOA_LABEL_RE = Regex("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$")
 
@@ -103,7 +104,7 @@ fun ColumnScope.HxoaSheetBody(
     }
     if (v.conns.size > 1) KitChips(v.conns, { it.id == v.conn }, { it.name }, { onConn(it.id) })
     when {
-        state == null && v.loadErr != null -> KitError(v.loadErr, title = HXOA_LOAD_FAIL, onRetry = onRetry)
+        state == null && v.loadErr != null -> KitError("${v.loadErr}; $HXOA_LOAD_FIX", title = HXOA_LOAD_FAIL, onRetry = onRetry)
         state == null -> KitLoading(rows = 2)
         state.workspaces.isEmpty() -> KitQuiet("这台 hxoa 还没有工作区", icon = "folder")
         // 工作区排成一列, 项目与 home 库分开 (同 hxoa 面板); 收起时就有 home 标签, 不用逐个点开查
@@ -121,16 +122,19 @@ fun ColumnScope.HxoaSheetBody(
     if (cur != null && cur.tokens.isNotEmpty()) KitRowGroup {
         cur.tokens.forEach { t -> TokenRow(t, v.busy, { onOpenPrompt(t) }, { onDrop(t) }) }
     }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 读不到工作区时没有地方建令牌, 整行收起 (同 Web)
+    if (state != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Field(v.label, { if (it.length <= HXOA_LABEL_MAX) onLabel(it) }, Modifier.weight(1f), placeholder = "身份名")
         HxButton("新建令牌", onMake, size = HxButtonSize.Sm, icon = "plus", enabled = v.busy.isEmpty() && v.ws != null && HXOA_LABEL_RE.matches(v.label), loading = v.busy == "new")
     }
     if (v.prompt.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val bad = v.reach is HxoaReach.Bad
+        // 验证中两个按钮先不能点 (同 Web)
+        val ready = v.reach !is HxoaReach.Checking
         v.reach?.let { ReachLine(it) }
         Text("连接提示", c.textSecondary, 12)
-        KitCopy(v.prompt, field = true, multiline = true, label = if (bad) HxoaReachText.COPY_ANYWAY else HxoaReachText.COPY, write = write)
-        HxButton(if (bad) HxoaReachText.PUT_ANYWAY else HxoaReachText.PUT, { onPrompt(v.prompt) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
+        KitCopy(v.prompt, field = true, multiline = true, label = if (bad) HxoaReachText.COPY_ANYWAY else HxoaReachText.COPY, write = write, enabled = ready)
+        HxButton(if (bad) HxoaReachText.PUT_ANYWAY else HxoaReachText.PUT, { onPrompt(v.prompt) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, enabled = ready)
     }
     Text("工作区, home 库与权限在 我的 → 插件 → 插件页面 的 hxoa 里管理", c.textSecondary, 11)
 }

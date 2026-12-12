@@ -89,12 +89,14 @@ data class ConnectView(
     // 群的工作区映射 (#612 P8) 与 "同时接入工作区" 开关
     val workspace: ConnectWorkspace = ConnectWorkspace.NONE,
     val wsOn: Boolean = ConnectWs.DEFAULT,
+    // 映射还在读: 用户触发先不能生成
+    val wsReading: Boolean = false,
 ) {
     val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
     val locked: Boolean get() = copied || busy
     val offered: Boolean get() = ConnectWs.offers(kind, workspace)
     val withWs: Boolean get() = offered && wsOn
-    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank())
+    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading)
 }
 
 /** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): afterName 紧贴名称下面 (同时接入工作区那一行, 不随产品与开关挪位, #630), 高级设置一律在它下面; 项目照 AgentConnect.options 画, 接工作区时少几项, 一项不剩就不出折叠段。 */

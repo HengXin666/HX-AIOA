@@ -89,7 +89,9 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     // 群的工作区映射 (#612 P8): 有映射且选用户触发时出 "同时接入工作区", 默认开; 409 后重读
     var wsOn by remember { mutableStateOf(ConnectWs.DEFAULT) }
     var wsLoad by remember { mutableIntStateOf(0) }
-    val workspace by produceState(ConnectWorkspace.NONE, group, wsLoad) { value = api.workspace(group) }
+    // null = 在读 (含 409 后重读): 读到前不画这一行, 用户触发也先不让生成, 免得按没有映射发出去
+    val wsRead by produceState<ConnectWorkspace?>(null, group, wsLoad) { value = null; value = api.workspace(group) }
+    val workspace = wsRead ?: ConnectWorkspace.NONE
     LaunchedEffect(Unit) { CtxGrants.ensure(context.applicationContext) }
     val kind = ConnectView(family = family, mode = mode, canPoll = canPoll).kind
     val product = picked[family]
@@ -137,7 +139,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     AgentConnectView(
         ConnectView(
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
-            line = cred?.line, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined, workspace = workspace, wsOn = wsOn,
+            line = cred?.line, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
         ),
         onFamily = { family = it },
         onMode = { mode = it },

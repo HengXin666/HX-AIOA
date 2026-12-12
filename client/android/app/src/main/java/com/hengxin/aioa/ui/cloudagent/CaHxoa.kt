@@ -101,7 +101,12 @@ internal fun HxoaSheet(conns: List<HxoaConn>, agent: String, onClose: () -> Unit
     suspend fun reload() {
         val r = withContext(Dispatchers.IO) { Api.call(context, "GET", listOf(HXOA_PATH, conn, "state")) }
         val s = r.body?.takeIf { r.error == null }?.let(::parseState)
+        // 读失败不留旧列表: 删令牌或改 home 后读不到, 旧状态会把已不存在的令牌接着画出来
         if (s == null) {
+            state = null
+            ws = null
+            prompt = ""
+            check = null
             loadErr = r.error ?: HXOA_LOAD_FAIL
             return
         }

@@ -97,7 +97,7 @@ enum class ConnectWorkspace { NONE, ONLINE, OFFLINE }
 // 同时接入工作区 (#612 P8): 照协议 agent-connect.ts 的 connectOptionsOf 等移植, 单测 AgentConnectTest 逐字核对
 object ConnectWs {
     const val TITLE = "同时接入工作区"
-    const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 两把都不过期, 吊销一次一起收回"
+    const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
     const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
     const val DEFAULT = true
     const val USER_NOTE = "接入后在群里 @ 它下指令"
