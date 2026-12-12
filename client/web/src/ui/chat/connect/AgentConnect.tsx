@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Spin } from "@hx/ui/ui/spin";
-import { CircleCheck, SquareTerminal } from "lucide-react";
+import { CircleCheck, MessageSquare, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
@@ -35,12 +35,13 @@ async function issue(channel: string, slot: Slot, { name, task, values, workspac
 // 生成了却没复制的凭据, 关窗或换格时收回, 不留没人用的令牌或 Agent
 const drop = (channel: string, c: Cred) => (kindOfSlot(c.slot) === "cloud-poll" ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
 
-// 群的工作区映射 (#612 P8): 读不到 (没装 hxoa 插件, 无权) 按没有算; null 是还在读
+// 群的工作区映射 (#612 P8): 读不到 (没装 hxoa 插件, 无权) 按没有算; null 是还在读, 409 后重读也先回到 null
 function useWorkspace(channel: string): [WorkspaceState | null, () => void] {
   const [ws, setWs] = useState<WorkspaceState | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
     let live = true;
+    setWs(null);
     api<ChatWorkspace>(fill(PATH_CHAT_WORKSPACE, channel)).then(
       (w) => live && setWs(connectWorkspaceOf(w)),
       () => live && setWs("none"),
@@ -159,7 +160,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     apply();
   };
   const locked = !!cred?.copied || busy === slot;
-  const ready = !!slot && !agentNameError(name, inRoom) && (kind !== "cloud-poll" || !!task.trim());
+  // 映射读到前用户触发先不能生成, 免得按没有映射发出去
+  const ready = !!slot && !agentNameError(name, inRoom) && (kind !== "cloud-poll" || !!task.trim()) && (kind !== "cloud-user" || ws !== null);
 
   const line = (
     <>
@@ -206,7 +208,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     note &&
     (connectNoteIsLimit(kind, product ?? undefined) ? (
       <div data-connect-note="limit">
-        <KitNotice tone="primary">{note}</KitNotice>
+        <KitNotice tone="primary" icon={<MessageSquare />}>
+          {note}
+        </KitNotice>
       </div>
     ) : (
       <p className="text-sm text-muted-foreground" data-connect-note="">

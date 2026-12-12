@@ -1,7 +1,7 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
 import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf } from "@hx-aioa/protocol";
-import { CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
+import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
 let n = 0;
@@ -62,6 +62,7 @@ const wsOf = (online: boolean) => ({ mapping: { id: "m1", scope: { kind: "projec
 ok(connectWorkspaceOf(null) === "none" && connectWorkspaceOf({ mapping: null }) === "none" && connectWorkspaceOf(wsOf(true)) === "online" && connectWorkspaceOf(wsOf(false)) === "offline", "映射三态, 读不到按没有");
 ok(offersWorkspace("cloud-user", "online") && offersWorkspace("cloud-user", "offline") && !offersWorkspace("cloud-user", "none") && !offersWorkspace("local", "online") && !offersWorkspace("cloud-poll", "online"), "只有用户触发的云 Agent 且有映射才出这一行, 离线也出 (带警告)");
 ok(CONNECT_WORKSPACE === "同时接入工作区" && CONNECT_WORKSPACE_DEFAULT, "开关默认开");
+ok(AGENT_KINDS["cloud-user"].line.includes("用完就失效") && CONNECT_WORKSPACE_NOTE === "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回", "顶部原句不动, 开关说明当场说破 用完就失效 不再适用");
 ok(same(connectOptionsOf("cloud-user", "grok", true).map((o) => o.id), ["perms", "mention"]) && same(connectOptionsOf("cloud-user", "hark", true).map((o) => o.id), []) && same(connectOptionsOf("cloud-user", "hark").map((o) => o.id), ["perms", "mention", "ttl"]), "接工作区去掉有效期, Hark 再去掉权限与谁能 @; 不接时照旧");
 ok(connectSummary("cloud-user", {}, "grok", true) === "权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我", "摘要随项变");
 ok(same(connectTokenBody("cloud-user", "1001", "Grok", "grok", { ttl: ["7"] }, true), { kind: "cloud-user", name: "Grok", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "grok", workspace: true }), "接工作区: 带 workspace, 不带有效期");

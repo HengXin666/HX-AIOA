@@ -77,6 +77,9 @@ export function hxoaReachKnown(s: Pick<HxoaState, "publicUrl" | "tunnel">): Hxoa
 // 删连接令牌先确认: 用它连着的 Agent 立刻断开
 export const hxoaDropTitle = (label: string): string => `删除令牌 ${label}?`;
 export const HXOA_DROP_NOTE = "用这个令牌连着的 Agent 会立刻断开, 不能恢复。";
+// 读不到工作区时的出错态: 原因原样, 再给出路 (同接入窗口 502)
+export const HXOA_LOAD_FAIL = "读不到这台 hxoa 的工作区";
+export const HXOA_LOAD_FIX = "确认本机 hxoad 在运行, 再点重试";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const NAME_MAX = 40;

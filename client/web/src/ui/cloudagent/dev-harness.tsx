@@ -107,15 +107,19 @@ const NOTIFY = { on: true };
 function route(path: string, method: string): unknown {
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } };
   if (path.includes("/hxoa")) {
-    if (path.endsWith("/state")) return HXOA_STATE;
-    if (path.endsWith("/prompt")) return { prompt: "连接本机工作区: hxoa --base https://fs.example.com --login hx_xxxxxxxx (示例)" };
+    // &state=fail: 读工作区失败 (hxoad 没回应), 看出错态
+    if (path.endsWith("/state")) {
+      if (new URLSearchParams(location.search).get("state") === "fail") throw Object.assign(new Error("hxoad 没有回应 (502)"), { status: 502 });
+      return HXOA_STATE;
+    }
+    if (path.endsWith("/prompt")) return { prompt: `连接本机工作区: hxoa --base ${HXOA_STATE.publicUrl} --login hx_xxxxxxxx (示例)` };
     if (path.endsWith("/home")) {
       HXOA_STATE.workspaces.push({ id: "w9", name: "HX-AIOA-home", path: "/home/loli/code/HX-AIOA-home", workers: false, exec: true, git: false, online: 0, tokens: [] } as never);
       (HXOA_STATE.workspaces[0] as { home?: string }).home = "w9";
       return { id: "w9", path: "/home/loli/code/HX-AIOA-home" };
     }
     if (method === "PATCH") return { ok: true };
-    if (method === "POST") return { token: { id: "t3", label: "new", online: false, ops: 0 }, prompt: "连接本机工作区: hxoa --base https://fs.example.com --login hx_new (示例)" };
+    if (method === "POST") return { token: { id: "t3", label: "new", online: false, ops: 0 }, prompt: `连接本机工作区: hxoa --base ${HXOA_STATE.publicUrl} --login hx_new (示例)` };
     return { conns: [{ id: "h1", name: "本机", base: "http://127.0.0.1:7788", at: NOW, kind: "hxoa", hello: { version: "1" } }] };
   }
   const p = path.replace(/^.*\/cloud-agent/, "");
