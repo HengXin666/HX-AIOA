@@ -1,4 +1,4 @@
-import { isGroupId, type ChatMeta } from "@hx-aioa/protocol";
+import { isGroupId, type ChatMeta, type ChatWorkspace, type MappingStatus } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
@@ -19,9 +19,10 @@ import { FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
 import { MembersPage, useMembers } from "./members";
-import { canEditFace, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, noticeSummary, pageAllowed, settingsTitle, type InfoPage as Page, type InfoWho } from "./model";
+import { canEditFace, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, isGroupChat, noticeSummary, pageAllowed, settingsTitle, workspaceValue, type InfoPage as Page, type InfoWho } from "./model";
 import { DangerZone, InvitePage, PinnedRow, ProfilePage, SettingsPage } from "./settings";
 import { openInfo, useInfoWho } from "./who";
+import { useChatWorkspace, WorkspacePage } from "./workspace";
 
 const GRID = 10;
 
@@ -71,7 +72,7 @@ function MemberGrid({ channel, count, who }: { channel: string; count: number; w
 }
 
 /** 群信息页本身: 分组行, 每行点开子页; 危险操作在底部。 */
-function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
+function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: ChatWorkspace; last?: MappingStatus }) {
   const ch = meta.channel;
   const rows = new Set(infoRows(who));
   const bots = useChatBots(ch);
@@ -102,6 +103,7 @@ function Root({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
       ])}
       {group("Agent", <Plug />, [
         rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={BOTS_TITLE} sub="本地 Agent 与云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{(meta.agents?.length || polls) + (meta.ctx === false ? 0 : (bots?.length ?? 0))}</span>} onOpen={go("agents")} />,
+        rows.has("workspace") && <KitRow size="sm" lines={1} key="workspace" title={INFO_TITLE.workspace} sub="映射的 hxoa 工作区与连着的 Agent" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{workspaceValue(ws, last)}</span>} onOpen={go("workspace")} />,
       ])}
       {group("消息", <BellRing />, [
         rows.has("notify") && <NotifyRow key="notify" channel={ch} />,
@@ -122,6 +124,8 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
       return <ProfilePage meta={meta} who={who} />;
     case "agents":
       return <AgentsPage meta={meta} who={who} />;
+    case "workspace":
+      return <WorkspacePage meta={meta} who={who} />;
     case "settings":
       return <SettingsPage meta={meta} who={who} />;
     case "invite":
@@ -137,9 +141,12 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
 
 /** "更多" 群信息页 (#412): #/chat/<群>/info 与子页 #/chat/<群>/info/<子页>, 画在消息栏详情区; 返回逐级退, 右上关掉回会话。 */
 export default function InfoPage({ channel, page }: { channel: string; page: Page | null }) {
-  const who = useInfoWho(channel);
+  const base = useInfoWho(channel);
+  // 有没有工作区映射决定 "工作区" 一行给谁看 (#612 P5); 读到前不拦工作区子页
+  const { ws, last } = useChatWorkspace(channel, false, !base || !isGroupChat(base));
+  const who = base && (ws ? { ...base, mapped: Boolean(ws.mapping) } : base);
   const meta = chats.meta(channel);
-  const denied = Boolean(page && who && !pageAllowed(who, page));
+  const denied = Boolean(page && who && !pageAllowed(who, page) && !(page === "workspace" && !ws && isGroupChat(who)));
   useEffect(() => {
     if (denied) nav("chat", ...infoBack(channel, null));
   }, [denied, channel]);
@@ -155,7 +162,7 @@ export default function InfoPage({ channel, page }: { channel: string; page: Pag
       <PageHeader title={title} sub={meta ? titleOf(meta) : undefined} back={() => nav("chat", ...infoBack(channel, cur))} actions={close} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 pb-8">
-          {!meta || !who ? <KitLoading /> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} />}
+          {!meta || !who ? <KitLoading /> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} ws={ws} last={last} />}
         </div>
       </div>
     </div>

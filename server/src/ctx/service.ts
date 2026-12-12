@@ -6,6 +6,7 @@ import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
 import { botName, mentionAllowed } from "./mention";
 import { chainOf } from "./read";
+import { pruneGrants } from "./grant-points";
 import { CtxStore } from "./store";
 import { CtxReader } from "./view";
 
@@ -121,6 +122,11 @@ export class CtxService {
 
   waiting(id: string): number {
     return this.waiters.get(id)?.size ?? 0;
+  }
+
+  /** 每天清理过期令牌: 逐把走吊销切点, 关联的一起收回。 */
+  prune(now = Date.now()): Promise<number> {
+    return pruneGrants(this.core(), now);
   }
 
   /** 吊销: 放掉长轮询, 关掉 WS。 */

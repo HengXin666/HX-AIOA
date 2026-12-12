@@ -76,6 +76,8 @@ type CopyProps = {
   /** field 时: 框上方的标签, 多行, 遮罩 */
   title?: ReactNode;
   multiline?: boolean;
+  /** field 时: 等宽字体, 默认开; 中文段落关掉 */
+  mono?: boolean;
   masked?: boolean;
   maskPeek?: number;
   maxHeight?: number;
@@ -88,7 +90,7 @@ type CopyProps = {
 } & { [data: `data-${string}`]: string | undefined };
 
 /** 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 "已复制" 1.5 秒, 不另弹 toast, 失败才 toast 原因; field 时是只读等宽框 + 右侧复制, 复制成功时流光扫过一次, 不变边色 */
-export function KitCopy({ value, label, field, title, multiline, masked, maskPeek, maxHeight, clickToCopy, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
+export function KitCopy({ value, label, field, title, multiline, mono, masked, maskPeek, maxHeight, clickToCopy, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
   const [done, setDone] = useState(false);
   // 复制框复制成功时流光扫一次 (#577)
   const [glows, setGlows] = useState(0);
@@ -101,6 +103,7 @@ export function KitCopy({ value, label, field, title, multiline, masked, maskPee
           label={title}
           value={value}
           multiline={multiline}
+          mono={mono}
           masked={masked}
           maskPeek={maskPeek}
           maxHeight={maxHeight}

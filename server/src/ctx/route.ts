@@ -6,6 +6,7 @@ import type { Core } from "../core";
 import { ApiFail, fail, json } from "../http";
 import { attOf } from "../sockets";
 import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
+import { revokeGrant } from "./grant-points";
 import { listen } from "./listen";
 import { ctxSource } from "./mention";
 import { bundle, me, messages, rooms, thread } from "./read";
@@ -33,10 +34,9 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_FILE, notImpl),
 ];
 
-/** 干完活自行结束: 吊销自己, 放掉监听; 之后这把令牌与网页指引都失效。 */
-function end(c: CtxReq): Response {
-  c.core.ctx.store.revoke(c.grant.uid, c.grant.id);
-  c.core.ctx.revoked(c.grant.id);
+/** 干完活自行结束: 走吊销切点 (关联的代码权限一起收回), 放掉监听; 之后这把令牌与网页指引都失效。 */
+async function end(c: CtxReq): Promise<Response> {
+  await revokeGrant(c.core, c.grant, "end");
   return json({ ok: true });
 }
 

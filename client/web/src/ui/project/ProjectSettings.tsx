@@ -1,4 +1,4 @@
-import type { ProjectAccess, ProjectView } from "@hx-aioa/protocol";
+import { domainTarget, type MappingScope, type ProjectAccess, type ProjectView } from "@hx-aioa/protocol";
 import { FolderTree, MessagesSquare, Settings2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { findProject, useProjects } from "../../core/projects";
@@ -6,6 +6,7 @@ import { KitNotice, KitQuiet, KitRow, KitLoading, KitConfirm, KitInlineEdit, Kit
 import { ACCESS_CHOICES, domainCounts, PROJECT_ROLES, projectDomains, workspaceName } from "./admin-model";
 import { addDomain, addProjectMember, deleteDomain, deleteProject, patchProject, projectMembers, removeProjectMember, renameDomain, setProjectRole } from "./api";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
+import { MappingEditor, MappingRow, MAPPING_TITLE } from "./MappingRow";
 import { MoveChats } from "./MoveChats";
 import { InviteGroup } from "./ProjectInvite";
 import { errText, MenuRow, MoreMenu, PageError, SettingsGroup } from "./parts";
@@ -15,7 +16,7 @@ import { DomainFace, ProjectFaceEdit } from "../shell/PlaceFace";
 
 // 项目设置 (#348, #393 起在消息栏详情区 #/chat/_project/<id>, 从切换器的项目行打开): 名称 / 头像 (#411) / 可见性是行, 成员与域 (头像 #457) 各一组加号, 邀请码一行 (#416), 移动群一个弹层, 底部删除项目; 入口只看 ProjectView.manage
 type Domain = ProjectView["domains"][number];
-type Ask = { kind: "rename"; domain: Domain } | { kind: "drop"; domain: Domain } | { kind: "new" } | null;
+type Ask = { kind: "rename"; domain: Domain } | { kind: "drop"; domain: Domain } | { kind: "map"; domain: Domain } | { kind: "new" } | null;
 
 export default function ProjectSettings({ id }: { id: string }) {
   const { view, loaded } = useProjects();
@@ -45,6 +46,8 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
     }),
     [p.id],
   );
+  const scope = useMemo(() => ({ kind: "project", id: p.id }) as MappingScope, [p.id]);
+  const mapDomain = useMemo<MappingScope | null>(() => (ask?.kind === "map" ? ({ kind: "domain", id: domainTarget(ask.domain.id) } as MappingScope) : null), [ask]);
   const counts = domainCounts(p);
   const domains = projectDomains(p);
 
@@ -76,6 +79,9 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
                 items={[
                   { label: "重命名", onSelect: () => setAsk({ kind: "rename", domain: d }) },
                   { label: "更换头像", onSelect: () => changeFace({ kind: "domain", project: p.id, id: d.id }) },
+                  "sep",
+                  { label: MAPPING_TITLE, onSelect: () => setAsk({ kind: "map", domain: d }) },
+                  "sep",
                   { label: "删除", danger: true, onSelect: () => setAsk({ kind: "drop", domain: d }) },
                 ]}
               />
@@ -83,6 +89,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
           />
         ))}
       </SettingsGroup>
+      <MappingRow scope={scope} editable />
       <SettingsGroup title="群" icon={<MessagesSquare />} count={p.chats.length}>
         <KitRow size="sm" lines={1} title="移动群" sub="在本项目的域之间挪" value={<span className="text-sm text-muted-foreground">{p.chats.length} 个群</span>} onOpen={() => setMoving(true)} />
       </SettingsGroup>
@@ -100,6 +107,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
         danger
         onConfirm={() => (ask?.kind === "drop" ? deleteDomain(p.id, ask.domain.id) : undefined)}
       />
+      {mapDomain && ask?.kind === "map" && <MappingEditor scope={mapDomain} title={`${ask.domain.name}的${MAPPING_TITLE}`} open onClose={() => setAsk(null)} />}
       <MoveChats project={p} open={moving} onOpenChange={setMoving} />
       <KitConfirm
         open={dropping}

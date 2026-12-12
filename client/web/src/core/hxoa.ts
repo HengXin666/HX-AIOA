@@ -1,4 +1,7 @@
 import {
+  PATH_CHAT_WORKSPACE,
+  PATH_CHAT_WORKSPACE_AGENT,
+  PATH_CHAT_WORKSPACE_AGENT_RESET,
   PATH_HXOA,
   PATH_HXOA_BROWSE,
   PATH_HXOA_ONE,
@@ -10,6 +13,10 @@ import {
   PATH_HXOA_WS_HOME,
   PATH_HXOA_WS_ONE,
   PATH_HXOA_WS_TOKENS,
+  PATH_MAPPING,
+  mappingScopeKey,
+  type AgentSessionReset,
+  type ChatWorkspace,
   type HxoaBrowse,
   type HxoaConn,
   type HxoaConnInput,
@@ -18,6 +25,11 @@ import {
   type HxoaState,
   type HxoaWsInput,
   type HxoaWsPatch,
+  type Mapping,
+  type MappingRead,
+  type MappingScope,
+  type MappingSetInput,
+  type WorkspaceRevoke,
 } from "@hx-aioa/protocol";
 import { api, fill } from "./auth";
 
@@ -37,3 +49,12 @@ export const hxoaAddToken = (id: string, ws: string, label: string) => api<HxoaN
 export const hxoaPrompt = async (id: string, tok: string) => (await api<{ prompt: string }>(fill(PATH_HXOA_TOKEN_PROMPT, id, tok))).prompt;
 export const hxoaMerge = async (id: string, tok: string) => (await api<{ output: string }>(fill(PATH_HXOA_TOKEN_MERGE, id, tok), json("POST"))).output;
 export const hxoaDropToken = (id: string, tok: string) => api(fill(PATH_HXOA_TOKEN, id, tok), json("DELETE"));
+
+// 工作区映射 (#612 P5): 项目 / 域 / 群 对应哪台 hxoa 的哪个工作区; 群信息 "工作区" 段读状态, 吊销, 重置会话
+const scopePath = (s: MappingScope) => fill(PATH_MAPPING, mappingScopeKey(s));
+export const mappingRead = (s: MappingScope) => api<MappingRead>(scopePath(s));
+export const mappingSet = async (s: MappingScope, input: MappingSetInput) => (await api<{ mapping: Mapping }>(scopePath(s), json("PUT", input))).mapping;
+export const mappingClear = (s: MappingScope) => api<{ ok: boolean }>(scopePath(s), json("DELETE"));
+export const chatWorkspace = (channel: string) => api<ChatWorkspace>(fill(PATH_CHAT_WORKSPACE, channel));
+export const workspaceRevoke = (channel: string, tok: string) => api<WorkspaceRevoke>(fill(PATH_CHAT_WORKSPACE_AGENT, channel, tok), json("DELETE"));
+export const workspaceReset = (channel: string, tok: string) => api<AgentSessionReset>(fill(PATH_CHAT_WORKSPACE_AGENT_RESET, channel, tok), json("POST"));

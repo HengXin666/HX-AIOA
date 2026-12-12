@@ -30,6 +30,8 @@ export const HXOA_CODE = "hxoa";
 // 活动接口不存在: hxoa 低于 HXOA_ACTIVITY_SINCE
 export const HXOA_OLD_CODE = "hxoa_old";
 const NO_CONN = "没有这条 hxoa 接入";
+const NO_SECRET = "hxoa 建了连接令牌却没回 id 或密钥";
+export type HxoaIssued = { id: string; secret: string; base: string };
 
 /** 连不上 hxoa 本身 (网络错误, 隧道 5xx): 和 hxoa 回了错误区分开, 断线提醒只认它。code 仍是 hxoa。 */
 export class HxoaDown extends ApiFail {
@@ -438,6 +440,14 @@ export class HxoaService {
     const b = await this.go(id, "POST", `/workspaces/${ws}/tokens`, { body: { label } });
     const url = toReach(b.reach)?.url;
     return { token: toToken(b.token), prompt: str(b, "prompt"), ...(url ? { url } : {}) };
+  }
+
+  /** 经工作区映射给云 Agent 建连接令牌 (#612): 密钥只在这次回应里, 交给调用方加密存放, 不进任何读接口; base 是这条接入的地址。 */
+  async issueToken(id: string, ws: string, label: string): Promise<HxoaIssued> {
+    const r = this.row(id);
+    const t = obj((await this.call(r.base, await unseal(this.secret, r.token), "POST", `/workspaces/${ws}/tokens`, { body: { label }, secret: true })).token);
+    if (!str(t, "id") || !str(t, "secret")) throw new ApiFail(502, HXOA_CODE, NO_SECRET);
+    return { id: str(t, "id"), secret: str(t, "secret"), base: r.base };
   }
 
   async prompt(id: string, tok: string): Promise<{ prompt: string; url?: string }> {

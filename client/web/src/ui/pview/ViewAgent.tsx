@@ -27,7 +27,7 @@ function Card({ c }: { c: ViewCard }) {
       prefix={c.prefix}
       state={VIEW_CARD_STATE[c.state]}
       fresh={c.fresh}
-      series={c.series}
+      series={c.series ?? 0}
       plan={c.plan}
       ckpt={lineOf(c.ckpt)}
       now={lineOf(c.now)}

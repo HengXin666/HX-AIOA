@@ -27,9 +27,9 @@
 | `Mapping` | `id`, `scope` (`CtxScope` 里的 project / domain / room), `conn` (hxoa 接入 id), `ws` (hxoa 工作区 id), `owner` (建映射的账号), `created` | 建映射账号的 hxoa 插件数据 (`ctx.table`) | 一个范围最多一条; 强制 worker 模式 (每个 Agent 一个工作树与分支 `hxoa/<名字>-<令牌id>`) |
 | `MappingLevel` | `room` / `domain` / `project` | 协议常量 `MAPPING_LEVELS` | 顺序即优先级, 近的在前 |
 | `AgentLink` | `grant` (外接令牌 id `ctx_...`, 主键), `conn`, `tok` (hxoa 连接令牌 id) | 同上 | 一条授权的两半, 第 5 节 |
-| `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway?` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?` | 同上 | 云 Agent 的对话绑定, 第 7 节 |
+| `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway` `agentId` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?`, `endedAt?` | 同上, 表 `hxoa_session` 每轮一行 (主键 外接令牌 + `gen`) | 云 Agent 的对话绑定, 第 7 节 |
 | `MappingStatus` | `online`, `checkedAt`, `agents: MappedAgent[]` | 不落库, 现算 (5 秒缓存) | 群信息 "工作区" 段读它 |
-| `MappedAgent` | `tok`, `grant?`, `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
+| `MappedAgent` | `tok`, `grant?`, `product?` (经映射接入时主人点的产品), `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `online?` (hxoa 算的 3 分钟内有请求), `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
 | `ChatWorkspace` | `{ mapping: null }` 或 `{ mapping, level, status }` | 接口回应 | `GET /chats/{channel}/workspace` |
 
 - 范围复用外接令牌的 `CtxScope`; 域的 id 是 `domainTarget(域 id)` (即 `d:<域 id>`), 和外接令牌与提醒设置同一种写法。工作区 (`w:`) 层不挂映射: 一个 AIOA 工作区下的项目对应不同仓库, 挂了也要每个项目覆盖。
@@ -45,7 +45,7 @@
 | 有 | 任意 | 任意 | 群的, `level: room` |
 | 无 | 有 | 任意 | 域的, `level: domain` |
 | 无 | 无 (或群不在域里) | 有 | 项目的, `level: project` |
-| 无 | 无 | 无 | `null`, 群信息不出 "工作区" 段, 只在设置里出 "建映射" |
+| 无 | 无 | 无 | `null`; 群信息的 "工作区" 一行只给能改映射的人 (群主与管理员), 进去是 "建映射", 其他人看不到 |
 
 同一范围出现两条 (存储保证不该有) 时取 `created` 最新的, 结果不随列表顺序变。界面写明继承来源: "继承自项目 X" / "本群覆盖"。
 
@@ -55,7 +55,7 @@ hxoa 插件按账号存数据 (`data:"own"`): hxoa 接入, 管理令牌 `hxadm_`
 
 | 动作 | 谁能做 | 怎么做 |
 | --- | --- | --- |
-| 建 / 改 / 删映射 | 项目与域: 项目管理员; 群: 群主; 且这个人的 hxoa 插件里有这条接入 | 记录存在他的插件数据里, `owner` = 他; 只能选自己的接入与工作区 |
+| 建 / 改 / 删映射 | 项目与域: 项目管理员; 群: 群主或群管理员 (群主只有主人, 子号建的群靠管理员身份管, 同群名等设置); 建与改要这个人的 hxoa 插件里有这条接入 | 记录存在他的插件数据里, `owner` = 他; 只能选自己的接入与工作区 |
 | 看映射与状态 | 能看到这个范围的成员 (项目成员, 群成员) | 服务端用 `owner` 的管理令牌调 hxoad, 只给只读的 `MappingStatus`, 不给接入地址与任何令牌 |
 | 吊销某个 Agent | 映射的 `owner`, 或这条授权的颁发人 | 第 5 节的级联 |
 | 请求 hxoad 的额度 | 算在 `owner` 账号的插件 `budget.requestsPerDay` 里 | 5 秒缓存, 页面不开不轮询 |
@@ -83,7 +83,7 @@ hxoa 侧删令牌失败 (hxoad 离线) 时外接令牌照删, 把 `tok` 记进�
 
 ## 6. 接入网页给两份登录
 
-`/agent-setup/<凭据>` (`server/src/agent-setup-page.ts`) 对带 `AgentLink` 的外接令牌多一段 hxoa 登录: `hxoa login <令牌> --base <地址>` 与 worker 模式说明, 提示词 id `agent-setup-hxoa` (提示词页可改)。正文仍是打开时现算, 吊销后 404。
+`/agent-setup/<凭据>` (`server/src/agent-setup-page.ts`) 对带 `AgentLink` 的外接令牌多一段 hxoa 登录: `hxoa --base <地址> --login <令牌>` 与 worker 模式说明, 提示词 id `agent-setup-hxoa` (提示词页可改), 由切点 `agent.grant.login` 给出。正文仍是打开时现算, 吊销后 404。连接令牌密钥只在 hxoad 建令牌的那次回应里出现, AIOA 用外接令牌明文加密后存 (库里只有外接令牌的 hash, 库泄露也解不开), 打开网页指引时用地址里的凭据现解; 任何读接口都不带它。经映射接入时网页指引不再叫 Agent 办完就 `ctx done` (那会连代码权限一起收回)。
 
 ## 7. 云 Agent 会话: 初始化一次, 之后复用, 新任务可重置
 
@@ -94,7 +94,14 @@ hxoa 侧删令牌失败 (hxoad 离线) 时外接令牌照删, 把 `tok` 记进�
 | `gateway` (经云 Agent 插件的网关) | `POST /cloud-agent/gateways/{id}/agents/{agentId}/messages` 发初始化提示, 记下回来的 `accountId` `projectId` | 一律 `POST .../accounts/{accountId}/projects/{projectId}/messages`, 同一对话 | 新对话发初始化提示, 绑定新 `projectId`; 旧对话留在网关上, 不删不归档, 主人可切回去看或排查 |
 | `manual` (Hark 等只在自己对话里干活的) | 接入窗口给初始化提示, 主人自己发到 Hark 对话 | 给一行 "在原对话里发这句", 卡片注明会话已初始化 | 给 "新开一个对话, 发这段初始化提示"; 旧对话留在 Hark 那边, 不再引用 |
 
-下一次派活前补什么由纯函数 `sessionStep(session, 当前版本)` 定: 没发过或刚重置 → `init`; 版本落后 → `delta`; 否则 `reuse`。重置由 `resetSession` 算: `gen + 1`, `resetAt = now`, `initVersion` 归零, 清掉 `initAt` 与 `projectId`, 只返回新会话。
+下一次派活前补什么由纯函数 `sessionStep(session, 当前版本)` 定: 没发过或刚重置 → `init`; 版本落后 → `delta`; 否则 `reuse`。重置由 `resetSession` 算: `gen + 1`, `resetAt = now`, `initVersion` 归零, 清掉 `initAt` 与 `projectId`, 只返回新会话。当前版本是协议常量 `AGENT_INIT_VERSION`。
+
+落地 (P12): 三个切点, 定义在 `server/src/ctx/grant-points.ts`, `core:` 都回 409:
+- `agent.session.dispatch` (P11 调 `dispatchSession`): hxoa 插件接有 `AgentLink` 的令牌。没有会话开第 1 轮 (网关接入的要给 `target {gateway, agentId}`), 选了重置开新一轮; 新一轮先落库再发, 旧行不动。补的初始化或增量与活拼成一条发出 (分两条发, 第二条会排在第一条的回复之后)。同一把令牌的派活与重置排队, 并发不会发两遍初始化; 发失败不记已初始化。
+- `agent.session.reset`: 同上, 只发初始化提示。
+- `agent.session.send`: 云 Agent 插件接自己登记的网关, 网关要是颁发人的 (否则 403); 有 `projectId` 发到那个对话, 只有 `accountId` 先新开对话 (重置), 都没有发到 Agent 当前对话。hxoa 插件不点名云 Agent 插件。
+- 手动 (Hark) 不发, 回 `{line, text}`, `line` 三种: 第一次 "在同一个对话里发这段", 重置后 "新开一个对话, 发这段初始化提示", 之后 "在原对话里发这句" (`MANUAL_PASTE_LINE`)。
+- 吊销外接令牌 (`agent.grant.revoke`) 时最新一轮标 `endedAt`, 记录都留着, 之后派活与重置 409。
 
 旧会话一律保留 (主人 01:48): 重置不删也不归档任何旧对话, 网关与 `manual` 一样; 派活, 补初始化与增量说明只发到最新一轮 (`gen` 最大) 绑定的对话。
 
@@ -146,7 +153,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | 令牌行动作常显 (连接提示 / 合并 / 删除), 删除先确认 | 行的常显动作 + 确认 |
 | 复制连接提示前测公网可达 | 动作前置检查, 不通时说明原因 |
 
-群信息 "工作区" 段 (Web 群信息页, 安卓群资料 "群里的 Agent" 旁): 在线否, 继承来源, 每个 Agent 一行 (名字, 状态, 第几步, 最近检查点, 分支, 会话状态), 行尾 吊销 / 重置会话 (都先确认)。项目设置与域菜单 (安卓域补设置入口) 有 "工作区映射" 一行。插件标题 "Agent 活动" 等在私有清单仓 `aioa-private-plugins`, 改名 "工作区映射" 在那里改。
+群信息 "工作区映射" 段 (Web 群信息页, 安卓群资料 "群里的 Agent" 旁): 在线否, 继承来源, 每个 Agent 一行 (名字, 状态, 第几步, 最近检查点, 分支, 会话状态), 行尾 吊销 / 重置会话 (都先确认); 吊销了的不留卡片, hxoad 离线时只留名字一行 "已吊销 · 代码权限待收回", 可关。项目设置与域菜单 (安卓域补设置入口) 有 "工作区映射" 一行。插件标题 "Agent 活动" 等在私有清单仓 `aioa-private-plugins`, 改名 "工作区映射" 在那里改。
 
 ## 11. 接口
 
@@ -155,6 +162,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `GET/PUT/DELETE /api/v1/mappings/{scope}` (`PATH_MAPPING`) | P4 | 第 4 节权限; 非范围成员 403 |
 | `GET /api/v1/chats/{channel}/workspace` (`PATH_CHAT_WORKSPACE`) | P4 | `ChatWorkspace`; 聚合 hello + state + activity, 按映射工作区过滤, 5 秒缓存 |
 | `DELETE /api/v1/chats/{channel}/workspace/agents/{tok}` (`PATH_CHAT_WORKSPACE_AGENT`) | P4 | 吊销, 第 5 节 |
+| `GET /api/v1/chats/{channel}/workspace/agents/{tok}/session` (`PATH_CHAT_WORKSPACE_AGENT_SESSION`) | P12 | 读会话: 状态, 第几轮, 全部轮次, 第 7 节 |
 | `POST /api/v1/chats/{channel}/workspace/agents/{tok}/reset` (`PATH_CHAT_WORKSPACE_AGENT_RESET`) | P12 | 重置会话, 第 7 节 |
 | `POST /api/v1/hxoa/{id}/push` | P10 | hxoad 推送, HMAC |
 
@@ -186,6 +194,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `workspace.status.read` | (映射, 看的人) → `MappingStatus` | 用 `owner` 管理令牌聚合 hello / state / activity, 5 秒缓存 | P4 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |
+| `agent.grant.login` | (外接令牌, 它的明文) → 网页指引里追加的登录段 | 空; hxoa 切面用明文解出连接令牌, 渲染 `agent-setup-hxoa` | P7 |
 | `prompt.render` id `agent-setup-hxoa` `agent-init` `agent-init-delta` `agent-dispatch-line` | (id, 变量) → 正文 | 提示词书默认正文 | P7 P12 |
 | `agent.kinds` | 账号 → 种类与产品表 | Hark 标 "只在 Hark 对话里派活", `via: manual` | P8 |
 | `agent.session.dispatch` | (会话, 任务, `DispatchMode`) → 发到哪个对话, 先补什么 | `sessionStep`: init / delta / reuse; gateway 发同一 `projectId`, manual 出一行 | P12 |
@@ -196,8 +205,9 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.reply.notify` | (hxoa Agent 动态) → 提醒 | 现有 `hxoa/watch.ts` 文案, 卡点进 "需要你看" | P11 |
 | `ui.pview.cards` `ui.pview.rail` `ui.pview.chips` `ui.pview.attention` | 节点 → 画法 | 两端通用渲染器 (`withPoint` / `Point`) | P2 |
 | `ui.pview.row.actions` (列表型) | 行 → 常显动作 | 连接提示 / 合并 / 删除, 删除带确认 | P2 |
-| `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区" 段; Agent 行 → 吊销 / 重置会话 | 第 10 节 | P5 P6 P12 |
+| `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区映射" 段; Agent 行 → 吊销 / 重置会话 | 第 10 节 | P5 P6 P12 |
 | `ui.project.mapping` | 项目 / 域设置 → 映射行 | 选接入与工作区, 显示继承来源 | P5 P6 |
+| `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
 | `ui.dispatch.mode` (列表型) | 派活 → 选项 | 继续当前会话 (默认) / 新任务, 重置会话 | P11 P12 |
 | `ui.chat.card.progress` | 进度卡消息 → 画法 | 第 8 节 | P11 |

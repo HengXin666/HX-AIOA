@@ -8,6 +8,7 @@ import { gateWith } from "./gate";
 import { guardedFetch } from "./net";
 import { notifyPlugin, unnotifyPlugin } from "./notify";
 import { SenseStore } from "../sense-store";
+import type { BoundAdvice, GrantPoint } from "../../ctx/grant-points";
 import type { PDataHooks, PluginContext, PluginRoute, PushJob, ServerPluginDef, ServiceOf, ViewArgs, ViewAt } from "./types";
 
 type Defs = Record<string, ServerPluginDef<any>>;
@@ -102,6 +103,14 @@ export class PluginHost<D extends Defs> {
   on(id: string, uid?: string): boolean {
     if (!this.has(id)) return false;
     return uid ? this.core().kernel.isEnabled(uid, id) : this.users(id).length > 0;
+  }
+
+  /** 某个切点上的插件切面 (#612 P7, 切点运行时 #578 P1 前的最小版): 有账号启用才进链, 按插件 id 排, 外层先拿到入参; 账号归属由切面自己按数据判。 */
+  aspects<P extends GrantPoint>(point: P): BoundAdvice<P>[] {
+    return this.ids()
+      .sort()
+      .filter((id) => this.defs[id]?.aspects?.[point] && this.on(id))
+      .map((id) => ({ plugin: id, run: (input, next) => this.defs[id]!.aspects![point]!(this.get(id), { point, input }, next, this.ctx(id)) }));
   }
 
   /** 启用了这个插件的账号; 插件的定时任务与 webhook 只处理这些账号。 */

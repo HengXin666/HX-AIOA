@@ -3,6 +3,7 @@ import type { Env } from "../env";
 import { defineServerPlugin } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
 import { CloudAgentService } from "./service";
+import { SESSION_SEND_ASPECTS } from "./session-send";
 
 type Tables = { gateway: string; sent: string; delivery: string };
 
@@ -41,5 +42,7 @@ export const cloudAgentPlugin = defineServerPlugin({
   manifest: { permissions: ["net:*"] },
   create: (ctx) => new CloudAgentHub(ctx.env, ctx.sql, { gateway: ctx.table("gateway"), sent: ctx.table("sent"), delivery: ctx.table("delivery") }, ctx.fetch, ctx.core().users.ownerId()),
   routes: (ctx) => cloudAgentRoutes(ctx),
+  // 云 Agent 会话 (#612 P12): 派活经切点 agent.session.send 发到本插件登记的网关
+  aspects: SESSION_SEND_ASPECTS,
   purge: (hub, uid) => hub.of(uid).purge(),
 });

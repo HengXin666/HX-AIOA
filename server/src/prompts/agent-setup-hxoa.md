@@ -1,0 +1,2 @@
+- 代码工作区: 我把仓库经 hxoa 映射给你 "{{name}}" (读写文件, 跑命令, 用法见 hxoa guide)。从 https://github.com/HengXin666/hxoa 装最新客户端, 再登录: hxoa --base {{hxoaBase}} --login {{hxoaToken}}
+- 你在自己的工作树与 git 分支上干活 (hxoa status 看分支), 只在它上面提交, 不碰主线, 合并由我决定; 每完成一步运行 hxoa ckpt 记下进度, 我在群里就看得到你做到哪。
