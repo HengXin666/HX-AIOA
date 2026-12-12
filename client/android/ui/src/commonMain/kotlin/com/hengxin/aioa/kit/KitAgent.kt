@@ -51,14 +51,21 @@ data class KitRailItem(val id: String, val time: String, val text: String, val l
 /** 需要你看的一条; onOpen 给了整行可点 (去处理)。 */
 class KitAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: KitTone = KitTone.Warning, val time: String? = null, val onOpen: (() -> Unit)? = null)
 
+/** 检查点在等人 (warning / danger, 如 block): 图标换成暂停, 不是打勾。 */
+private fun waits(t: KitTone) = t == KitTone.Warning || t == KitTone.Danger
+
+/** 一行; chip 时前缀画成标签 (圆点 + 描边, 与行尾标签同一种), expand 时点一下看全文。 */
 @Composable
-private fun LineView(icon: String, l: KitLine, chip: Boolean = false) {
+private fun LineView(icon: String, l: KitLine, chip: Boolean = false, expand: Boolean = false) {
     val c = Aioa.colors
     val color = if (l.tone == KitTone.Default) c.text else l.tone.color(c.text)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    var full by rememberSaveable(l.text) { mutableStateOf(false) }
+    val tap = if (expand) Modifier.pointerTap { full = !full } else Modifier
+    Row(Modifier.fillMaxWidth().then(tap), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(icon, if (l.tone == KitTone.Default) c.textSecondary else color, ICON, Modifier.padding(top = 2.dp))
-        l.label?.let { if (chip) KitTagChip(KitTag(it), c.textSecondary) else Text(it, c.textSecondary, SMALL_SP) }
-        Text(l.text + (l.note?.let { " · $it" } ?: ""), color, SMALL_SP, Modifier.weight(1f), maxLines = if (chip) 2 else 1)
+        val tag = if (l.tone == KitTone.Default) KitTone.Muted else l.tone
+        l.label?.let { if (chip) KitTagChip(KitTag(it, tag), tag.color(c.textSecondary)) else Text(it, c.textSecondary, SMALL_SP) }
+        Text(l.text + (l.note?.let { " · $it" } ?: ""), color, SMALL_SP, Modifier.weight(1f), maxLines = if (full) Int.MAX_VALUE else if (chip || expand) 2 else 1)
         l.end?.let { Text(it, c.textSecondary, SMALL_SP) }
     }
 }
@@ -74,7 +81,7 @@ private fun PlanLine(i: Int, n: Int, step: String) {
             Text(if (done < n) "第 ${done + 1} 步 $step" else step, c.text, SMALL_SP, Modifier.weight(1f))
             Text("$done/$n", c.textSecondary, SMALL_SP, weight = FontWeight.Medium)
         }
-        ProgressBar(if (n > 0) done.toFloat() / n else 0f)
+        ProgressBar(if (n > 0) done.toFloat() / n else 0f, c.success)
     }
 }
 
@@ -100,7 +107,7 @@ fun KitAgentCard(
     var open by rememberSaveable(title, prefix) { mutableStateOf(false) }
     Card(modifier) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.width(STRIPE).fillMaxHeight().clip(CircleShape).background(chartPalette().of(series)))
+            Box(Modifier.width(STRIPE).fillMaxHeight().clip(CircleShape).background(c.series(series)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
@@ -111,9 +118,9 @@ fun KitAgentCard(
                     fresh?.let { KitTagChip(it, it.tone.color(c.accent)) }
                 }
                 plan?.let { (i, n, step) -> PlanLine(i, n, step) }
-                ckpt?.let { LineView("circle-check", it, chip = true) }
+                ckpt?.let { LineView(if (waits(it.tone)) "circle-pause" else "circle-check", it, chip = true) }
                 now?.let { LineView(if (it.label != null) "clock" else "terminal", it) }
-                err?.let { LineView("alert-triangle", it) }
+                err?.let { LineView("alert-triangle", it, expand = true) }
                 if (facts.isNotEmpty()) KitFacts(facts)
                 actions?.let { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { it() } }
                 if (fold != null && detail != null) {
@@ -168,7 +175,7 @@ fun KitRail(items: List<KitRailItem>, modifier: Modifier = Modifier, peek: Int =
                 x.label?.let { Text(it, c.textSecondary, SMALL_SP) }
                 Text(x.text, c.text, SMALL_SP, Modifier.weight(1f), weight = if (x.fresh) FontWeight.Medium else FontWeight.Normal)
                 x.note?.let { Text(it, c.textSecondary, SMALL_SP) }
-                if (x.fresh) KitTagChip(KitTag("新", KitTone.Primary), c.accent)
+                if (x.fresh) KitTagChip(KitTag("新", KitTone.Primary), KitTone.Primary.color())
             }
         }
         if (items.size > peek) More(open, "还有 ${items.size - peek} 条") { open = !open }
@@ -199,15 +206,13 @@ fun KitChipList(items: List<String>, modifier: Modifier = Modifier, title: Strin
     }
 }
 
-/** 需要你看: 一块, 每条一行 KitRow (谁, 原文在次行, 什么事是语义色圆点标签, 右侧多久); 没有就不画。 */
+/** 需要你看: 一块 (行直接贴在块里, 不再套一层板), 每条一行 KitRow (谁, 原文在次行, 什么事是语义色圆点标签, 右侧多久); 没有就不画。 */
 @Composable
 fun KitAttention(rows: List<KitAttnRow>, modifier: Modifier = Modifier, title: String = "需要你看") {
     if (rows.isEmpty()) return
-    KitBlock(title, modifier, icon = "bell-ring", count = rows.size) {
-        KitRowGroup {
-            rows.forEach { r ->
-                KitRow(r.who, r.text, status = r.time.orEmpty(), tags = listOf(KitTag(r.what, r.tone)), onClick = r.onOpen, end = r.onOpen?.let { { MetaChevron() } })
-            }
+    KitBlock(title, modifier, icon = "bell-ring", count = rows.size, flush = true) {
+        rows.forEach { r ->
+            KitRow(r.who, r.text, status = r.time.orEmpty(), tags = listOf(KitTag(r.what, r.tone)), onClick = r.onOpen, end = r.onOpen?.let { { MetaChevron() } })
         }
     }
 }
