@@ -354,6 +354,7 @@
     "server/src/hxoa/push-api.ts": "perm.check",
     "server/src/hxoa/push-live.ts": "workspace.status.read",
     "server/src/hxoa/push-store.ts": "ingest.adapt",
-    "server/src/hxoa/push.ts": "ingest.adapt"
+    "server/src/hxoa/push.ts": "ingest.adapt",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Workspace.kt": "ui.group.workspace"
   }
 }
