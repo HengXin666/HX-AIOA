@@ -1,4 +1,5 @@
 import { API_V1 } from "./constants";
+import { THEME_SERIES } from "./theme.gen";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
 // 没有任意 HTML / JS, 按钮与表单只能回到这个插件自己的 act 处理函数。公开仓库因此不需要任何插件专属界面代码。
@@ -13,7 +14,8 @@ export const pluginViewPath = (plugin: string, view: string) => `${API_V1}/plugi
 export const VIEW_TONES = ["default", "muted", "primary", "success", "warning", "danger"] as const;
 export type ViewTone = (typeof VIEW_TONES)[number];
 // ago: 多久前, in: 多久后 (两端每秒走), clock: 时:分:秒, date: 月-日, datetime: 月-日 时:分
-export const VIEW_TIME_FMTS = ["ago", "in", "clock", "date", "datetime"] as const;
+// span (1.3, #612): 从那一刻到现在过了多久, 不带 "前" (如 "已跑 3 分 5 秒"); 不认识它的老客户端画成日期时间
+export const VIEW_TIME_FMTS = ["ago", "in", "clock", "date", "datetime", "span"] as const;
 export type ViewTimeFmt = (typeof VIEW_TIME_FMTS)[number];
 // textarea: 多行文字 (如粘贴一整条抓到的请求); 不认识它的老客户端当单行文字画
 export const VIEW_FIELD_TYPES = ["text", "number", "select", "switch", "phone", "code", "textarea"] as const;
@@ -34,6 +36,9 @@ export const MAX_VIEW_TREE_DEPTH = 6;
 export const MAX_VIEW_TABS = 8;
 export const MAX_VIEW_FACTS = 6;
 export const MAX_VIEW_KPI = 4;
+// 1.3 (#612): 行尾常显的动作最多几个; 时间线, 文件片默认露几条
+export const MAX_VIEW_PIN = 3;
+export const VIEW_PEEK = 6;
 
 export type ViewScalar = string | number | boolean;
 export type ViewTime = { at: number; fmt: ViewTimeFmt };
@@ -73,6 +78,8 @@ export type ViewRow = {
   links?: ViewLink[];
   toggle?: { on: boolean; action: ViewAction };
   actions?: ViewAction[];
+  // 1.3 (#612): actions 常显 (Web 行尾, 安卓行下), 至多 MAX_VIEW_PIN 个, 危险的照样先弹确认; pin 行不就地展开, 不能再带 detail / links / toggle
+  pin?: boolean;
   detail?: ViewNode[];
 };
 /** 树 (分组聚合): 一组的标题, 汇总格子 (如组内最低价, 项数, 降价数), 子组与组内的行; 展开状态由客户端自己记。 */
@@ -94,10 +101,62 @@ export type ViewNode =
   | { t: "banner"; text: string; tone: ViewTone; title?: string; action?: ViewAction }
   | { t: "empty"; text: string; tone?: ViewTone }
   // 1.1: 标签页 (页内导航), 每页一串节点; 选中哪页由客户端记
-  | { t: "tabs"; items: ViewTab[] };
+  | { t: "tabs"; items: ViewTab[] }
+  // 1.3 (#612): Agent 卡片网格, 分组头, 时间线, 文件片, 需要你看, 自上次查看以来 (形状见下面 1.3 一节)
+  | { t: "cards"; items: ViewCard[]; empty?: string }
+  | { t: "group"; title: string; icon?: string; badge?: ViewBadge; count?: string; nodes: ViewNode[] }
+  | { t: "rail"; items: ViewRailItem[]; peek?: number; empty?: string }
+  | { t: "chips"; items: string[]; title?: string; path?: boolean; peek?: number }
+  | { t: "attention"; rows: ViewAttnRow[]; title?: string }
+  | { t: "digest"; title: string; items: ViewCell[]; quiet?: string; note?: string; action?: ViewAction };
 export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
 export type ViewNodeType = ViewNode["t"];
-export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs"];
+export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest"];
+
+// ---- 1.3 (#612): 一个干活的 Agent (或任何一条工作线) 一眼看全; 通用节点, 不点名哪个插件 ----
+// 状态词两端同一张表: 在做 (在跑或刚有操作) / 等待 (一阵没动) / 空闲 (很久没动) / 已结束 (计划做完)
+export const VIEW_CARD_STATES = ["doing", "waiting", "idle", "done"] as const;
+export type ViewCardState = (typeof VIEW_CARD_STATES)[number];
+export const VIEW_CARD_STATE: Record<ViewCardState, { label: string; tone: ViewTone }> = {
+  doing: { label: "在做", tone: "success" },
+  waiting: { label: "等待", tone: "warning" },
+  idle: { label: "空闲", tone: "muted" },
+  done: { label: "已结束", tone: "primary" },
+};
+/** 卡片里的一行: label 是前缀 (检查点里画成阶段标签), text 正文, note 灰色补充, 右侧是时刻 (time.label 前缀) 或 note; 检查点 tone 为 warning / danger 时图标是暂停 (等人), 否则是勾。 */
+export type ViewLine = { text: string; label?: string; note?: string; tone?: ViewTone; time?: ViewTime & { label?: string } };
+/** 计划: 已做完 i 步, 共 n 步, step 是正在做的那一步 (做完时是一句总结); 两端画 "第 i+1 步 step" 与 i/n。 */
+export type ViewPlan = { i: number; n: number; step: string };
+export type ViewCard = {
+  id: string;
+  title: string;
+  // 灰色前缀 (如 "令牌名/"), 与 title 连成一行
+  prefix?: string;
+  state: ViewCardState;
+  // 自上次查看以来的新变化 ("新 2 检查点 · 1 失败")
+  fresh?: ViewBadge;
+  // 左侧色条取第几号系列色 (THEME_SERIES, 超出循环); 同一个对象各处同色就用 viewSeriesOf(它的 id)
+  series?: number;
+  plan?: ViewPlan;
+  ckpt?: ViewLine;
+  now?: ViewLine;
+  err?: ViewLine;
+  facts?: ViewCell[];
+  actions?: ViewAction[];
+  // 收起的内容 (原始时间线等), 点 fold 标题才画
+  fold?: string;
+  detail?: ViewNode[];
+};
+/** 同一个 id 永远同一号系列色 (FNV-1a 取模 THEME_SERIES 长度), 填 ViewCard.series; 两端按这号取同一个令牌。 */
+export function viewSeriesOf(id: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
+  return (h >>> 0) % THEME_SERIES.length;
+}
+/** 时间线的一条: 时刻, 类别 (label, 语气色条), 内容; fresh 是上次查看之后的。 */
+export type ViewRailItem = { id: string; time: ViewTime; text: string; label?: string; tone?: ViewTone; note?: string; fresh?: boolean };
+/** 需要你看的一条: 谁 · 什么事, 原文, 多久; action 给了整行可点。 */
+export type ViewAttnRow = { id: string; who: string; what: string; text: string; tone?: ViewTone; time?: ViewTime & { label?: string }; action?: ViewAction };
 /** data: 本插件的数据 (pdata) 变了就重取; everySec: 定时重取。 */
 export type ViewRefresh = { data?: boolean; everySec?: number };
 /** 1.2: 这个界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#426); 不写就由客户端从 stats / list 里挑。 */
@@ -169,6 +228,8 @@ function row(c: Ctx, at: string, r: unknown, depth: number): void {
     if (!Array.isArray(r.actions) || r.actions.length > MAX_VIEW_ARGS) fail(c, at, "actions 必须是数组");
     else r.actions.forEach((a, i) => action(c, `${at}.actions[${i}]`, a));
   }
+  if (r.pin !== undefined && (typeof r.pin !== "boolean" || (r.pin && !(Array.isArray(r.actions) && r.actions.length > 0 && r.actions.length <= MAX_VIEW_PIN)))) fail(c, at, `pin 是布尔, 常显的 actions 是 1 到 ${MAX_VIEW_PIN} 个`);
+  if (r.pin === true && (r.detail !== undefined || r.links !== undefined || r.toggle !== undefined)) fail(c, at, "pin 行不展开, 不能再带 detail / links / toggle");
   if (r.facts !== undefined) {
     if (Array.isArray(r.facts) && r.facts.length > MAX_VIEW_FACTS) fail(c, at, `facts 最多 ${MAX_VIEW_FACTS} 格`);
     else cells(c, `${at}.facts`, r.facts);
@@ -193,6 +254,42 @@ function tree(c: Ctx, at: string, v: unknown, level: number, depth: number): voi
       g.rows.forEach((r, j) => row(c, `${here}.rows[${j}]`, r, depth));
     }
   });
+}
+
+const peek = (v: unknown) => v === undefined || (Number.isInteger(v) && (v as number) > 0);
+const ltime = (v: unknown) => v === undefined || (time(v) && isObj(v) && text(v.label, true));
+const texts = (v: unknown) => Array.isArray(v) && v.length <= MAX_VIEW_LIST && v.every((x) => text(x));
+
+function line(c: Ctx, at: string, l: unknown): void {
+  if (l === undefined) return;
+  if (!isObj(l) || !text(l.text) || !text(l.label, true) || !text(l.note, true) || !tone(l.tone) || !ltime(l.time)) fail(c, at, "一行要有 text, label / note / tone / time 格式要对");
+}
+
+function card(c: Ctx, at: string, v: unknown, depth: number): void {
+  c.n += 1;
+  if (!isObj(v) || typeof v.id !== "string" || !v.id || !text(v.id) || !text(v.title) || !has(VIEW_CARD_STATES, v.state)) return fail(c, at, `卡片要有 id, title 与 state (${VIEW_CARD_STATES.join("/")})`);
+  if (!text(v.prefix, true) || !text(v.fold, true) || (v.fresh !== undefined && !badge(v.fresh)) || !(v.series === undefined || (Number.isInteger(v.series) && (v.series as number) >= 0))) fail(c, at, "prefix / fold / fresh / series 不合法");
+  const p = v.plan;
+  if (p !== undefined && !(isObj(p) && Number.isInteger(p.i) && Number.isInteger(p.n) && (p.i as number) >= 0 && (p.n as number) > 0 && text(p.step))) fail(c, `${at}.plan`, "plan 要有非负整数 i, 正整数 n 与 step");
+  for (const k of ["ckpt", "now", "err"] as const) line(c, `${at}.${k}`, v[k]);
+  if (v.facts !== undefined) {
+    if (Array.isArray(v.facts) && v.facts.length > MAX_VIEW_FACTS) fail(c, at, `facts 最多 ${MAX_VIEW_FACTS} 格`);
+    else cells(c, `${at}.facts`, v.facts);
+  }
+  if (v.actions !== undefined) {
+    if (!Array.isArray(v.actions) || v.actions.length > MAX_VIEW_PIN) fail(c, at, `卡片的 actions 最多 ${MAX_VIEW_PIN} 个`);
+    else v.actions.forEach((a, i) => action(c, `${at}.actions[${i}]`, a));
+  }
+  if (v.detail !== undefined) {
+    if (!v.fold) fail(c, at, "有 detail 就要有 fold (收起时的标题)");
+    nodes(c, `${at}.detail`, v.detail, depth + 1);
+  }
+}
+
+function list(c: Ctx, at: string, v: unknown, each: (x: unknown, here: string) => void): void {
+  if (!Array.isArray(v) || v.length > MAX_VIEW_LIST) return fail(c, at, `必须是数组 (最多 ${MAX_VIEW_LIST} 个)`);
+  c.n += v.length;
+  v.forEach((x, i) => each(x, `${at}[${i}]`));
 }
 
 function node(c: Ctx, at: string, n: unknown, depth: number): void {
@@ -249,6 +346,33 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
         if (!isObj(p) || typeof p.id !== "string" || !NAME_RE.test(p.id) || !text(p.title) || !text(p.badge, true)) return fail(c, `${at}.items[${i}]`, "每页要有 id (字母开头) 与 title");
         nodes(c, `${at}.items[${i}].nodes`, p.nodes, depth + 1);
       });
+    case "cards":
+      if (!text(n.empty, true)) fail(c, at, "empty 太长");
+      if (!Array.isArray(n.items) || n.items.length > MAX_VIEW_LIST) return fail(c, at, `items 必须是数组 (最多 ${MAX_VIEW_LIST} 张)`);
+      return n.items.forEach((x, i) => card(c, `${at}.items[${i}]`, x, depth));
+    case "group":
+      if (!text(n.title) || !text(n.count, true) || (n.icon !== undefined && !text(n.icon)) || (n.badge !== undefined && !badge(n.badge))) fail(c, at, "group 要有 title, icon / badge / count 格式要对");
+      return nodes(c, `${at}.nodes`, n.nodes, depth + 1);
+    case "rail":
+      if (!text(n.empty, true) || !peek(n.peek)) fail(c, at, "empty 太长或 peek 不是正整数");
+      return list(c, `${at}.items`, n.items, (x, here) => {
+        if (!isObj(x) || typeof x.id !== "string" || !x.id || !text(x.id) || !text(x.text) || !time(x.time) || x.time === undefined || !text(x.label, true) || !text(x.note, true) || !tone(x.tone) || !(x.fresh === undefined || typeof x.fresh === "boolean")) fail(c, here, "时间线一条要有 id, time 与 text");
+      });
+    case "chips":
+      if (!texts(n.items) || !text(n.title, true) || !(n.path === undefined || typeof n.path === "boolean") || !peek(n.peek)) fail(c, at, "chips 要有 items (字符串数组), title / path / peek 格式要对");
+      c.n += Array.isArray(n.items) ? n.items.length : 0;
+      return;
+    case "attention":
+      if (!text(n.title, true)) fail(c, at, "title 太长");
+      return list(c, `${at}.rows`, n.rows, (x, here) => {
+        if (!isObj(x) || typeof x.id !== "string" || !x.id || !text(x.id) || !text(x.who) || !text(x.what) || !text(x.text) || !tone(x.tone) || !ltime(x.time)) return fail(c, here, "一条要有 id, who, what 与 text");
+        if (x.action !== undefined) action(c, `${here}.action`, x.action);
+      });
+    case "digest":
+      if (!text(n.title) || !text(n.quiet, true) || !text(n.note, true)) fail(c, at, "digest 要有 title, quiet / note 太长");
+      cells(c, `${at}.items`, n.items);
+      if (n.action !== undefined) action(c, `${at}.action`, n.action);
+      return;
   }
 }
 
@@ -256,6 +380,13 @@ function nodes(c: Ctx, at: string, v: unknown, depth: number): void {
   if (depth > MAX_VIEW_DEPTH) return fail(c, at, `嵌套超过 ${MAX_VIEW_DEPTH} 层`);
   if (!Array.isArray(v)) return fail(c, at, "必须是节点数组");
   v.forEach((n, i) => node(c, `${at}[${i}]`, n, depth));
+}
+
+/** 动作的确认文字拆成确认框的标题与说明 (#612, patterns/confirm.md): "删除令牌 a? 不能恢复。" 的问句是标题, 其余是后果; 没有问句时标题用动作名。 */
+export function confirmParts(confirm: string, label: string): { title: string; description: string } {
+  const i = confirm.indexOf("?");
+  if (i < 0) return { title: label, description: confirm };
+  return { title: confirm.slice(0, i + 1).trim(), description: confirm.slice(i + 1).trim() };
 }
 
 /** 校验插件给的界面; 返回全部错误 (空数组就是合法)。宿主回给客户端前必过一遍, 插件写错了直接报给作者。 */

@@ -65,6 +65,8 @@ private fun PvNodeView(n: PvNode) {
     val host = LocalPvHost.current
     when (n) {
         is PvNode.Section -> if (n.fold && n.title != null) KitFold(n.title, n.summary) { PvNodes(n.nodes) }
+        // 只装列表的段: 行直接贴在块里, 不在卡片里再套一层板 (与 Web 同)
+        else if (n.title != null && n.nodes.isNotEmpty() && n.nodes.all { it is PvNode.Rows && it.rows.isNotEmpty() }) KitBlock(n.title, flush = true) { n.nodes.forEach { PvRows((it as PvNode.Rows).rows, it.empty, flat = true) } }
         else KitBlock(n.title) { PvNodes(n.nodes) }
         is PvNode.Text -> KitText(n.text, size = textSize(n.size), color = kitTone(n.tone).color())
         is PvNode.Stats -> KitStats(n.items.map { KitStat(cellText(it), it.label, kitTone(it.tone)) })
@@ -80,6 +82,12 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Banner -> KitNotice(n.text, kitTone(n.tone), title = n.title, action = n.action?.let { a -> { KitActions(listOf(pvButton(a, host)), small = true) } })
         is PvNode.Empty -> KitQuiet(n.text, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Muted)
         is PvNode.Tabs -> PvTabs(n)
+        is PvNode.Cards -> PvCards(n)
+        is PvNode.Group -> PvGroup(n)
+        is PvNode.Rail -> PvRail(n)
+        is PvNode.Chips -> KitChipList(n.items, title = n.title, path = n.path, peek = n.peek ?: KIT_PEEK)
+        is PvNode.Attention -> PvAttention(n)
+        is PvNode.Digest -> PvDigest(n)
     }
 }
 
