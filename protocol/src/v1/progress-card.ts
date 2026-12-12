@@ -1,4 +1,5 @@
 import type { DispatchMode } from "./mapping";
+import { viewSeriesOf, type ViewCell, type ViewLine, type ViewLink, type ViewPlan, type ViewTone } from "./plugin-view";
 
 // 进度卡 (#612 P11, 设计 docs/design/workspace-mapping.md 第 8 节): 群里派的活 (或 Hark 对话里派的) 一张卡, 消息 data.progress;
 // 卡片换内容时同一个消息 id 重发 (dedupeKey), 两端都用 Agent 卡件 (KitAgentCard) 画
@@ -145,4 +146,49 @@ export function parseProgressCard(raw: unknown): ProgressCard | null {
 /** 旧客户端与通知里的一行: "#12 标题 · 在做 · 第 2/3 步"。 */
 export function progressText(c: ProgressCard): string {
   return [`#${c.issue}${c.title ? ` ${c.title}` : ""}`, PROGRESS_STATE_LABEL[c.state], progressStepText(c.step)].filter(Boolean).join(" · ");
+}
+
+// ---- 切点 ui.chat.card.progress 的 core: 实现: 卡片 -> 显示模型, 两端再画成 KitAgentCard (安卓 proto/ProgressCard.kt 同规则, 样例 fixtures/progress-card/faces.json) ----
+export const PROGRESS_STATE_TONE: Record<ProgressState, ViewTone> = { queued: "muted", working: "success", blocked: "warning", done: "primary" };
+export const PROGRESS_HARK_ONLY = "只在 Hark 对话里派活";
+export const PROGRESS_BLOCKER_LABEL = "卡点";
+export const PROGRESS_PLAN_DONE = "计划做完";
+export type ProgressFace = {
+  prefix?: string;
+  title: string;
+  state: { label: string; tone: ViewTone };
+  series: number;
+  plan?: ViewPlan;
+  ckpt?: ViewLine;
+  // Hark 这类只在自己对话里干活的: 一行说明
+  now?: ViewLine;
+  err?: ViewLine;
+  facts: ViewCell[];
+  links: ViewLink[];
+  manual?: { line: string; text: string };
+};
+
+function planOf(c: ProgressCard): ViewPlan | undefined {
+  if (!c.step) return undefined;
+  const i = c.state === "done" ? c.step.total : c.step.done;
+  return { i, n: c.step.total, step: c.step.title ?? (i >= c.step.total ? PROGRESS_PLAN_DONE : "") };
+}
+
+/** 进度卡怎么显示: 标题 "#12 标题", 状态词与语气, 色条按 Agent 名, 计划, 最近检查点 (block 阶段警示色), 卡点 (与检查点同文不重复), 小事实, issue 与 PR 外链。 */
+export function progressFace(c: ProgressCard): ProgressFace {
+  const ck = c.ckpt;
+  const pr = c.pr;
+  const plan = planOf(c);
+  return {
+    ...(c.title ? { prefix: `#${c.issue} `, title: c.title } : { title: `#${c.issue}` }),
+    state: { label: PROGRESS_STATE_LABEL[c.state], tone: PROGRESS_STATE_TONE[c.state] },
+    series: viewSeriesOf(c.agent),
+    ...(plan ? { plan } : {}),
+    ...(ck ? { ckpt: { label: ck.phase, text: ck.text || ck.phase, ...(blocked(ck) ? { tone: "warning" as const } : {}), time: { at: ck.at, fmt: "ago" as const } } } : {}),
+    ...(c.origin === "hark" || c.manual ? { now: { text: PROGRESS_HARK_ONLY } } : {}),
+    ...(c.blocker && c.blocker !== ck?.text ? { err: { label: PROGRESS_BLOCKER_LABEL, text: c.blocker, tone: "warning" as const } } : {}),
+    facts: [{ label: "Agent", value: c.agent }, ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
+    links: [...(c.url ? [{ label: `Issue #${c.issue}`, url: c.url }] : []), ...(pr ? [{ label: `PR #${pr.number}`, url: pr.url }] : [])],
+    ...(c.manual ? { manual: c.manual } : {}),
+  };
 }

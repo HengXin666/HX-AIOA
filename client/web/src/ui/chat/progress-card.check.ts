@@ -1,0 +1,24 @@
+// 进度卡显示模型自测 (#636, 切点 ui.chat.card.progress): node --import tsx client/web/src/ui/chat/progress-card.check.ts; 与安卓 ProgressCardTest 读同一份样例
+import { parseProgressCard, progressFace, type ProgressCard, type ProgressFace } from "@hx-aioa/protocol";
+import FACES from "../../../../../protocol/fixtures/progress-card/faces.json";
+
+const FX = FACES as unknown as { name: string; card: ProgressCard; face: ProgressFace }[];
+let n = 0;
+function ok(cond: unknown, what: string): void {
+  n++;
+  if (!cond) throw new Error(`失败: ${what}`);
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+for (const c of FX) {
+  ok(same(progressFace(c.card), c.face), `${c.name}: 显示模型同样例`);
+  ok(same(parseProgressCard(JSON.parse(JSON.stringify(c.card))), c.card), `${c.name}: 读回来不变`);
+}
+const face = (name: string) => FX.find((c) => c.name === name)!.face;
+ok(face("需要你看").err === undefined && face("需要你看").ckpt?.tone === "warning", "卡点与 block 检查点同文时只画一行, 检查点警示色");
+ok(face("卡点与检查点不同").err?.text.includes("non-fast-forward"), "卡点与检查点不同时多一行卡点");
+ok(same(face("已完成").links.map((l) => l.label), ["Issue #12", "PR #40"]), "已完成带 issue 与 PR 外链");
+ok(face("群里派给 Hark").now?.text === "只在 Hark 对话里派活" && !!face("群里派给 Hark").manual, "Hark 卡标只在 Hark 对话里派活, 带那一句");
+ok(face("在做").now === undefined, "群里派的不带 Hark 行");
+ok(parseProgressCard({ issue: 1, agent: "x", state: "bogus" }) === null, "认不出的状态退回普通消息");
+console.log(`progress-card.check: ${n} 项通过`);
