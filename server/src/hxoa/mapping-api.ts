@@ -168,7 +168,9 @@ async function workspace(c: ReqCtx, uid: string): Promise<Response> {
   if (!hit) return json({ mapping: null } satisfies ChatWorkspace);
   const m = hit.mapping;
   const status = await hub.status.get(m, () => readStatus(hub.of(m.owner), hub.mappings, m));
-  return json({ ...hit, status } satisfies ChatWorkspace);
+  // 建映射的人退出项目或被移出群: 映射照用, 界面提示管理员删掉或改成自己的 (设计第 4 节)
+  const gone = !mappingAllowed(c.core, m.owner, { act: VIEW, scope: m.scope });
+  return json({ ...hit, status, ...(gone ? { ownerGone: true } : {}) } satisfies ChatWorkspace);
 }
 
 /** 吊销一个 Agent: 先删 hxoa 连接令牌 (之后它调 hxoa 得 401), 再删关联的外接令牌; hxoad 离线时外接令牌照删, 连接令牌等在线补删。 */

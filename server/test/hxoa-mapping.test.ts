@@ -160,6 +160,8 @@ test("群的工作区状态: 只列映射工作区的令牌, 带计划步数, �
   assert.deepEqual([hark.name, hark.state, hark.planStep, hark.planTotal, hark.branch, hark.online, hark.last], ["hark", "working", 1, 3, "hxoa/hark-c3d4", true, T0]);
   assert.equal(hark.ckpt?.decision, "协议写完");
   assert.equal(s.agents[1]!.state, "idle", "没有活动的令牌是空闲");
+  assert.equal(s.wsName, "HX-AIOA", "带上工作区名");
+  assert.equal(r.body.ownerGone, undefined, "建映射的人还在项目里");
   assert.equal(JSON.stringify(r.body).includes(ADMIN_TOKEN) || JSON.stringify(r.body).includes(BASE), false, "不给令牌与接入地址");
   const used = t.f.calls.length - before;
   await t.ws("u_pa", G2);
@@ -197,6 +199,19 @@ test("吊销: 颁发人或映射主人可调; 删 hxoa 连接令牌后它调 hxo
   assert.deepEqual(t.hub.mappings.unrevoked(t.conn), []);
 });
 
+test("建映射的人退出项目: 映射照用, 回应带 ownerGone; 群管理员仍能删", async () => {
+  const t = await setup();
+  await t.put("u_pa", "j:a");
+  t.projects.joinProject("j:a", "u_in", "admin");
+  assert.equal(t.projects.leaveProject("j:a", "u_pa"), true);
+  const r = await t.ws("u_in", G1);
+  assert.equal(r.body.level, "project");
+  assert.equal(r.body.ownerGone, true);
+  assert.equal(r.body.status?.online, true, "仍用建映射那个人的接入读状态");
+  assert.equal((await t.req("u_in", "DELETE", t.key("j:a"))).body.ok, true);
+  assert.deepEqual((await t.ws("u_in", G1)).body, { mapping: null });
+});
+
 test("删账号: 他建的映射与关联一起清掉", async () => {
   const t = await setup();
   await t.put("u_pa", "j:a");
@@ -212,4 +227,7 @@ test("协议: PUT 体与带 online 的状态校验", () => {
   const ok = parseMappingStatus({ online: true, checkedAt: 1, agents: [{ tok: "c3d4", name: "hark", state: "working", online: false }] });
   assert.equal(typeof ok === "string" ? ok : ok.agents[0]!.online, false);
   assert.equal(parseMappingStatus({ online: true, checkedAt: 1, agents: [{ tok: "c3d4", name: "hark", state: "working", online: "yes" }] }), "agents[0].online: 要是布尔");
+  const named = parseMappingStatus({ online: true, checkedAt: 1, wsName: "HX-AIOA", agents: [] });
+  assert.equal(typeof named === "string" ? named : named.wsName, "HX-AIOA");
+  assert.equal(parseMappingStatus({ online: true, checkedAt: 1, wsName: "", agents: [] }), "wsName: 要是非空字符串");
 });

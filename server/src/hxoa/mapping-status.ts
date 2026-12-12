@@ -73,7 +73,7 @@ export async function readStatus(svc: HxoaService, store: MappingStore, m: Mappi
   const lanes = (act?.agents ?? []).filter((a) => a.ws === m.ws);
   const grants = new Map(store.links(m.conn).map((l) => [l.tok, l.grant]));
   const agents = ws.tokens.filter((t) => !revoked.includes(t.id)).map((t) => agentRow(t, lanes.filter((a) => a.tok === t.id), grants.get(t.id), store));
-  return { online: true, checkedAt: now, agents };
+  return { online: true, checkedAt: now, ...(ws.name ? { wsName: ws.name } : {}), agents };
 }
 
 type Entry = { at: number; status: Promise<MappingStatus> };

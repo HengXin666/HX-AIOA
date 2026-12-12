@@ -94,9 +94,10 @@ export type MappedAgent = {
   // 会话第几轮 (重置一次加一); 没派过活不带
   gen?: number;
 };
-export type MappingStatus = { online: boolean; checkedAt: number; agents: MappedAgent[] };
-// GET 群的工作区: 没有映射时 mapping 为 null
-export type ChatWorkspace = { mapping: null } | (MappingHit & { status: MappingStatus });
+// wsName: 映射的工作区在 hxoa 上的名字, 读到 state 才有
+export type MappingStatus = { online: boolean; checkedAt: number; wsName?: string; agents: MappedAgent[] };
+// GET 群的工作区: 没有映射时 mapping 为 null; ownerGone: 建映射的人已看不到这个范围 (退出项目或被移出群), 映射仍在, 管理员可删
+export type ChatWorkspace = { mapping: null } | (MappingHit & { status: MappingStatus; ownerGone?: boolean });
 
 export const PATH_MAPPING = `${API_V1}/mappings/{scope}`;
 export const PATH_CHAT_WORKSPACE = `${API_V1}/chats/{channel}/workspace`;
@@ -212,8 +213,9 @@ export function parseMappingStatus(raw: unknown): MappingStatus | string {
     const o = raw as Obj;
     need(typeof o.online === "boolean", "online", "要是布尔");
     need(isTime(o.checkedAt), "checkedAt", "要是毫秒时间戳");
+    need(!opt(o, "wsName") || (isText(o.wsName) && (o.wsName as string).length > 0), "wsName", "要是非空字符串");
     need(Array.isArray(o.agents), "agents", "要是数组");
-    return { online: o.online as boolean, checkedAt: o.checkedAt as number, agents: (o.agents as unknown[]).map((a, i) => agentOf(a, `agents[${i}]`)) };
+    return { online: o.online as boolean, checkedAt: o.checkedAt as number, ...(opt(o, "wsName") ? { wsName: o.wsName as string } : {}), agents: (o.agents as unknown[]).map((a, i) => agentOf(a, `agents[${i}]`)) };
   });
 }
 
