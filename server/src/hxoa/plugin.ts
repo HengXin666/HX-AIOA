@@ -1,8 +1,12 @@
 import { HXOA_ACTIVITY_MOUNT, HXOA_ACTIVITY_VIEW, HXOA_PLUGIN } from "@hx-aioa/protocol";
+import type { Core } from "../core";
 import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { renderActivity } from "./activity-view";
 import { HXOA_ROUTES } from "./api";
+import { CardStore } from "./card-store";
+import { CARD_ASPECTS } from "./cards";
+import { DISPATCH_ASPECTS } from "./dispatch";
 import { GRANT_ASPECTS } from "./grant-link";
 import { MappingStore } from "./mapping";
 import { MAPPING_ROUTES } from "./mapping-api";
@@ -28,6 +32,9 @@ export class HxoaHub {
   // hxoad 推送 (#612 P10): 登记与令牌事件审计落库, 心跳与在线只在内存
   readonly push: PushStore;
   readonly live = new PushLive();
+  // 派活进度卡 (#612 P11); origin 是最近一次读群工作区时 AIOA 的地址 (派活时初始化提示的服务地址兜底)
+  readonly cards: CardStore;
+  origin = "";
 
   constructor(
     private readonly env: Env,
@@ -39,6 +46,7 @@ export class HxoaHub {
     setupHxoa(sql, owner);
     this.mappings = new MappingStore(sql);
     this.push = new PushStore(sql);
+    this.cards = new CardStore(sql);
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
       conns: () => watchedConns(sql),
@@ -50,6 +58,10 @@ export class HxoaHub {
       downSent: (c) => svc(c).markDownSent(c.id),
       up: (c) => svc(c).markUp(c.id),
     });
+  }
+
+  core(): Core | null {
+    return this.ctx?.core() ?? null;
   }
 
   of(uid: string): HxoaService {
@@ -75,8 +87,8 @@ export const hxoaPlugin = defineServerPlugin({
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
   routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
-  // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置
-  aspects: { ...GRANT_ASPECTS, ...SESSION_ASPECTS },
+  // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡
+  aspects: { ...GRANT_ASPECTS, ...SESSION_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   boot: (hub) => void hub.arm(),
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
@@ -99,5 +111,5 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
   },
-  purge: (hub, uid) => hub.of(uid).purge() + hub.mappings.purge(uid) + hub.push.purge(uid),
+  purge: (hub, uid) => hub.of(uid).purge() + hub.mappings.purge(uid) + hub.push.purge(uid) + hub.cards.purge(uid),
 });

@@ -11,7 +11,7 @@ type Live = { beatAt: number; at: number; beat: HxoaHeartbeat; roster?: Map<stri
 export type PushApplied = "ok" | "replay";
 
 /** 状态词与 mapping-status 的 agentState 同一套: 在跑 → 在做; 计划做完 → 已结束; idle → 等待; 其余空闲。 */
-function laneState(l: HxoaPushLane | undefined): MappedAgentState {
+export function laneState(l: HxoaPushLane | undefined): MappedAgentState {
   if (!l) return "idle";
   if (l.state === "working") return "working";
   if (l.step && l.step.total > 0 && l.step.done >= l.step.total) return "ended";
@@ -68,6 +68,11 @@ export class PushLive {
     this.conns.delete(conn);
   }
 
+  /** 最近一次轮询记下的这个连接令牌的 worker 分支 (心跳不带)。 */
+  branch(conn: string, tok: string): string | undefined {
+    return this.conns.get(conn)?.roster?.get(tok)?.branch;
+  }
+
   /**
    * 切点 workspace.status.read 里推送这一半: 心跳新鲜且有名单时用推送拼状态, 3 分钟没心跳给离线;
    * 返回 null 表示该轮询 (没心跳, 没名单, 或有待补删的令牌要趁在线删)。
@@ -97,4 +102,23 @@ export class PushLive {
     });
     return { online: true, checkedAt: cur.beatAt, agents };
   }
+}
+
+/** 心跳里每个连接令牌最近有动静的那条, 换成群工作区一行的形状 (进度卡用, #612 P11); 名字与分支心跳不带, 取名单。 */
+export function beatAgents(live: PushLive, conn: string, b: HxoaHeartbeat): (MappedAgent & { ws: string })[] {
+  const toks = [...new Set(b.lanes.map((l) => l.tok))];
+  return toks.map((tok) => {
+    const lane = latest(b.lanes.filter((l) => l.tok === tok))!;
+    const branch = live.branch(conn, tok);
+    return {
+      tok,
+      ws: lane.ws,
+      name: lane.label || tok,
+      state: laneState(lane),
+      ...(lane.step ? { planStep: lane.step.done, planTotal: lane.step.total } : {}),
+      ...(lane.ckpt ? { ckpt: { ...lane.ckpt, at: new Date(lane.last ?? b.at).toISOString() } } : {}),
+      ...(branch ? { branch } : {}),
+      ...(lane.last !== undefined ? { last: lane.last } : {}),
+    };
+  });
 }

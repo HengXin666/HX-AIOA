@@ -44,6 +44,7 @@ export * from "./v1/plugin-hxoa";
 export * from "./v1/plugin-hxoa-activity";
 export * from "./v1/plugin-hxoa-push";
 export * from "./v1/mapping";
+export * from "./v1/progress-card";
 export * from "./v1/plugin-kit";
 export * from "./v1/plugin-metro";
 export * from "./v1/plugin-page-dedupe";

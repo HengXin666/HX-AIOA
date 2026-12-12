@@ -141,6 +141,13 @@ export const PROMPT_DEFS = [
     vars: [NAME, v("from", "会话已知的版本", "1"), v("to", "当前版本", "2")],
   },
   {
+    id: "agent-dispatch",
+    title: "云 Agent 会话: 派活",
+    group: BOT,
+    reader: "群里 @ 经映射接入的云 Agent 说 \"做 #N\" 时 (#612 P11) 发到它固定对话里的那件活; 第一次或初始化提示升版本时前面拼上初始化提示或增量说明; Hark 这类手动产品交给主人贴进 Hark 对话",
+    vars: [NAME, v("issue", "issue 号", "12", true), v("title", "issue 标题, 读不到时为空", "群里派活出进度卡"), v("url", "issue 地址, 读不到时为空", "https://github.com/o/r/issues/12"), v("note", "群里那句 @ 的原文", "做 #12 先看能不能复用卡件")],
+  },
+  {
     id: "group-notices",
     title: "群里的系统消息",
     group: NOTE,

@@ -352,6 +352,12 @@
     "server/src/hxoa/push-api.ts": "perm.check",
     "server/src/hxoa/push-live.ts": "workspace.status.read",
     "server/src/hxoa/push-store.ts": "ingest.adapt",
-    "server/src/hxoa/push.ts": "ingest.adapt"
+    "server/src/hxoa/push.ts": "ingest.adapt",
+    "protocol/src/v1/progress-card.ts": "workspace.card.update",
+    "server/src/hxoa/card-store.ts": "workspace.card.update",
+    "server/src/hxoa/cards.ts": "workspace.card.update",
+    "server/src/hxoa/dispatch.ts": "workspace.dispatch",
+    "server/src/github/vcs-points.ts": "vcs.pr.event",
+    "server/src/cloud-agent/session-target.ts": "agent.session.target"
   }
 }

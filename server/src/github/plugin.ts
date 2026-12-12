@@ -6,6 +6,7 @@ import { GITHUB_ROUTES } from "./api";
 import { ME_GITHUB_ROUTES } from "./me-api";
 import { githubNet } from "./net";
 import { GithubService } from "./service";
+import { GITHUB_ASPECTS, emitPr } from "./vcs-points";
 
 /** 启用了 GitHub 接入的账号 (写明返回类型, 免得插件定义与宿主类型互相推导)。 */
 const usersOf = (ctx: PluginContext): string[] => ctx.core().l2a.users(GITHUB_PLUGIN);
@@ -24,7 +25,19 @@ export const githubPlugin = defineServerPlugin({
     halfHourly: (svc, ctx) => svc.sync(usersOf(ctx)),
     daily: async (svc, ctx) => svc.refreshHeatmap(await ctx.core().config.tz(), usersOf(ctx)),
   },
-  hooks: { github: { owns: true, on: (svc, body, headers, ctx) => svc.apply(headers.get(GITHUB_EVENT_HEADER) ?? "", body, usersOf(ctx)) } },
+  hooks: {
+    github: {
+      owns: true,
+      on: async (svc, body, headers, ctx) => {
+        const kind = headers.get(GITHUB_EVENT_HEADER) ?? "";
+        const users = usersOf(ctx);
+        await svc.apply(kind, body, users);
+        await emitPr(ctx.core(), kind, body, users);
+      },
+    },
+  },
+  // 切点 (#612 P11): PR 事件经 vcs.pr.event 发出 (不点名谁接), issue 标题经 vcs.issue.read 给出
+  aspects: GITHUB_ASPECTS,
   purge: (svc, uid) => svc.purge(uid),
   forget: (svc, uid) => svc.forget(uid),
 });

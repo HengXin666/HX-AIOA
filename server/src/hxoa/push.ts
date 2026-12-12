@@ -3,7 +3,9 @@ import { safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { pluginOff } from "../plugins/sdk/gate";
+import { observeAgents } from "./cards";
 import type { HxoaHub } from "./plugin";
+import { beatAgents } from "./push-live";
 
 const MAX_BODY = 256_000;
 const SECRET_BYTES = 32;
@@ -55,8 +57,18 @@ export async function handleHxoaPush(core: Core, req: Request, conn: string, now
   // 收到过推送就说明登记生效了 (登记那一刻 hxoad 先推心跳, 可能比 PUT 的回应先到)
   if (row.state !== "on") hub.push.mark(conn, "on");
   hub.status.dropConn(conn);
+  // 进度卡跟着心跳走 (#612 P11); 出错不影响收推送
+  if (msg.type === "heartbeat") {
+    const obs = beatAgents(hub.live, conn, msg).map((a) => ({ ...a, ...withGrant(hub, conn, a.tok) }));
+    await observeAgents(core, hub, conn, obs, now).catch((e: unknown) => console.error("进度卡更新失败:", e));
+  }
   return json({ ok: true });
 }
+
+const withGrant = (hub: HxoaHub, conn: string, tok: string) => {
+  const grant = hub.mappings.linkOf(conn, tok)?.grant;
+  return grant ? { grant } : {};
+};
 
 const due = (state: string, tried: number, now: number) => (state === "old" ? now - tried > RETRY_OLD_MS : state !== "on" && now - tried > RETRY_ERROR_MS);
 

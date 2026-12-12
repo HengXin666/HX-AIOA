@@ -14,6 +14,7 @@ import {
   type ChatWorkspace,
   type CtxScope,
   type Mapping,
+  type MappingHit,
   type MappingPlace,
   type MappingRead,
   type MappingScope,
@@ -108,6 +109,8 @@ function placeOf(core: Core, s: MappingScope): MappingPlace {
 }
 
 const roomScope = (channel: string): MappingScope => ({ kind: "room", channel });
+/** 群按继承生效的映射 (派活与进度卡用, #612 P11)。 */
+export const roomMapping = (core: Core, hub: HxoaHub, channel: string): MappingHit | null => hub.mappings.resolve(placeOf(core, roomScope(channel)));
 
 /** 只有账号本人 (主人或子号) 能调, Agent 的 key 不行; 再按动作判范围。 */
 const person = (h: (c: ReqCtx, uid: string) => Promise<Response> | Response): Handler => (c) => {

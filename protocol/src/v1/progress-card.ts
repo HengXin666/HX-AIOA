@@ -1,0 +1,148 @@
+import type { DispatchMode } from "./mapping";
+
+// 进度卡 (#612 P11, 设计 docs/design/workspace-mapping.md 第 8 节): 群里派的活 (或 Hark 对话里派的) 一张卡, 消息 data.progress;
+// 卡片换内容时同一个消息 id 重发 (dedupeKey), 两端都用 Agent 卡件 (KitAgentCard) 画
+export const PROGRESS_STATES = ["queued", "working", "blocked", "done"] as const;
+export type ProgressState = (typeof PROGRESS_STATES)[number];
+export const PROGRESS_STATE_LABEL: Record<ProgressState, string> = { queued: "待开工", working: "在做", blocked: "需要你看", done: "已完成" };
+// group: 群里 @ 派的; hark: 在 Hark 对话里派的, 按分支名或检查点里的 #N 认出来
+export const PROGRESS_ORIGINS = ["group", "hark"] as const;
+export type ProgressOrigin = (typeof PROGRESS_ORIGINS)[number];
+// 同一张卡两次换内容至少隔这么久 (AGENTS.md 第 6 节: 任务进度最多每 30 秒写一次); 状态变了不等
+export const PROGRESS_THROTTLE_MS = 30_000;
+// 检查点阶段是这些时算卡住 (hxoa ckpt block "..."), 卡片标 "需要你看"
+export const PROGRESS_BLOCK_PHASES = ["block", "blocked", "stuck", "卡住"] as const;
+export const PROGRESS_DEDUPE_PREFIX = "progress:";
+export const PROGRESS_FROM_HARK = "在 Hark 对话里派的活";
+
+export type ProgressStep = { done: number; total: number; title?: string };
+export type ProgressPr = { number: number; url: string };
+export type ProgressCkpt = { phase: string; text: string; at: number };
+export type ProgressCard = {
+  issue: number;
+  title?: string;
+  url?: string;
+  agent: string;
+  state: ProgressState;
+  origin: ProgressOrigin;
+  step?: ProgressStep;
+  branch?: string;
+  pr?: ProgressPr;
+  ckpt?: ProgressCkpt;
+  // 卡点或最后一次出错 (hxoa attention / last_err, 或 block 阶段的检查点)
+  blocker?: string;
+  // Hark 这类手动产品: 主人自己贴进 Hark 对话的那一句
+  manual?: { line: string; text: string };
+  at: number;
+};
+
+// 切点 workspace.card.update 的事件: Agent 的一次进度 (推送心跳或群工作区状态), PR 打开 / 合入 / 关掉
+export type ProgressAgentEvent = { kind: "agent"; at: number; working?: boolean; ended?: boolean; step?: ProgressStep; ckpt?: ProgressCkpt; branch?: string; blocker?: string };
+export type ProgressPrEvent = { kind: "pr"; at: number; action: "opened" | "merged" | "closed"; pr: ProgressPr };
+export type ProgressEvent = ProgressAgentEvent | ProgressPrEvent;
+
+const blocked = (c?: ProgressCkpt) => !!c && (PROGRESS_BLOCK_PHASES as readonly string[]).includes(c.phase.toLowerCase());
+
+/** 切点 workspace.card.update 的 core: 实现 (第 8 节的表): 进度填计划与检查点, 卡点标需要你看, 开 PR 填链接, 合入收卡; 收了的卡不再变。 */
+export function cardStep(card: ProgressCard, ev: ProgressEvent): ProgressCard {
+  if (card.state === "done") return card;
+  if (ev.kind === "pr") {
+    if (ev.action === "merged") return { ...card, pr: ev.pr, state: "done", at: ev.at };
+    if (ev.action === "opened") return { ...card, pr: ev.pr, at: ev.at };
+    return card.pr?.number === ev.pr.number ? { ...card, pr: ev.pr, at: ev.at } : card;
+  }
+  const next: ProgressCard = { ...card, at: ev.at };
+  if (ev.step) next.step = ev.step.title || ev.step.done !== card.step?.done || !card.step?.title ? ev.step : { ...ev.step, title: card.step.title };
+  if (ev.ckpt) next.ckpt = ev.ckpt;
+  if (ev.branch) next.branch = ev.branch;
+  const block = ev.blocker ?? (blocked(ev.ckpt) ? ev.ckpt!.text || ev.ckpt!.phase : undefined);
+  if (block) next.blocker = block;
+  else if (ev.ckpt || ev.step) delete next.blocker;
+  const moved = !!(ev.working || ev.step || ev.ckpt);
+  next.state = next.blocker ? "blocked" : moved || card.state !== "queued" ? "working" : "queued";
+  return next;
+}
+
+/** "第 n/m 步 · 标题": n 是正在做的那步 (做完时是 m), 没有计划返回空串。 */
+export function progressStepText(s?: ProgressStep): string {
+  if (!s || s.total <= 0) return "";
+  const n = Math.min(s.done + 1, s.total);
+  return `第 ${n}/${s.total} 步${s.title ? ` · ${s.title}` : ""}`;
+}
+
+/** 两张卡显示上有没有不同 (不看 at): 没变就不重发消息。 */
+export const sameCard = (a: ProgressCard, b: ProgressCard): boolean => JSON.stringify({ ...a, at: 0 }) === JSON.stringify({ ...b, at: 0 });
+
+const DISPATCH_RE = /(?:^|[\s,，:：])做\s*#(\d{1,7})(?!\d)/;
+const RESET_RE = /新任务|重置会话/;
+
+/** 群里 @ Agent 的正文是不是派活指令 "做 #N" (可带说明; 带 "新任务" 或 "重置会话" 先重置会话); 不是返回 null。 */
+export function parseDispatch(text: string): { issue: number; mode: DispatchMode } | null {
+  const m = DISPATCH_RE.exec(text);
+  if (!m) return null;
+  return { issue: Number(m[1]), mode: RESET_RE.test(text) ? "reset" : "continue" };
+}
+
+// worker 分支 hxoa/<身份>-<issue 号>-<短名>; hxoa 自己建的 hxoa/<身份>-<令牌 id> 令牌 id 是 8 位十六进制, 不会当成 issue 号
+const BRANCH_RE = /^hxoa\/[A-Za-z0-9_.]+?-(\d{1,6})(?:-|$)/;
+const TEXT_ISSUE_RE = /#(\d{1,7})(?!\d)/;
+
+/** 分支名里的 issue 号, 认不出返回 null。 */
+export function issueOfBranch(branch: string | undefined): number | null {
+  const m = branch ? BRANCH_RE.exec(branch) : null;
+  return m ? Number(m[1]) : null;
+}
+
+/** 检查点等文字里第一个 #N。 */
+export function issueOfText(text: string | undefined): number | null {
+  const m = text ? TEXT_ISSUE_RE.exec(text) : null;
+  return m ? Number(m[1]) : null;
+}
+
+const CLOSES_RE = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s*#(\d{1,7})(?!\d)/gi;
+
+/** PR 正文里 Closes / Fixes / Resolves #N 指向的 issue 号 (GitHub 合入时自动关的那些)。 */
+export function closesIssues(body: string): number[] {
+  return [...new Set([...body.matchAll(CLOSES_RE)].map((m) => Number(m[1])))];
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const isCount = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+const isStr = (v: unknown): v is string => typeof v === "string";
+const optStr = (o: Obj, k: string) => (isStr(o[k]) && o[k] ? { [k]: o[k] as string } : {});
+
+function stepOf(v: unknown): ProgressStep | undefined {
+  if (!isObj(v) || !isCount(v.done) || !isCount(v.total) || v.total <= 0) return undefined;
+  return { done: Math.min(v.done, v.total), total: v.total, ...optStr(v, "title") };
+}
+
+/** 客户端读 data.progress: 认不出的字段丢掉, 缺 issue / agent / 状态的整张当没有 (退回普通消息)。 */
+export function parseProgressCard(raw: unknown): ProgressCard | null {
+  if (!isObj(raw) || !isCount(raw.issue) || !isStr(raw.agent) || !raw.agent) return null;
+  if (!(PROGRESS_STATES as readonly unknown[]).includes(raw.state)) return null;
+  const pr = isObj(raw.pr) && isCount(raw.pr.number) && isStr(raw.pr.url) ? { number: raw.pr.number, url: raw.pr.url } : undefined;
+  const ck = isObj(raw.ckpt) && isStr(raw.ckpt.phase) && isStr(raw.ckpt.text) && isCount(raw.ckpt.at) ? { phase: raw.ckpt.phase, text: raw.ckpt.text, at: raw.ckpt.at } : undefined;
+  const manual = isObj(raw.manual) && isStr(raw.manual.line) && isStr(raw.manual.text) ? { line: raw.manual.line, text: raw.manual.text } : undefined;
+  const step = stepOf(raw.step);
+  return {
+    issue: raw.issue,
+    ...optStr(raw, "title"),
+    ...optStr(raw, "url"),
+    agent: raw.agent,
+    state: raw.state as ProgressState,
+    origin: (PROGRESS_ORIGINS as readonly unknown[]).includes(raw.origin) ? (raw.origin as ProgressOrigin) : "group",
+    ...(step ? { step } : {}),
+    ...optStr(raw, "branch"),
+    ...(pr ? { pr } : {}),
+    ...(ck ? { ckpt: ck } : {}),
+    ...optStr(raw, "blocker"),
+    ...(manual ? { manual } : {}),
+    at: isCount(raw.at) ? raw.at : 0,
+  };
+}
+
+/** 旧客户端与通知里的一行: "#12 标题 · 在做 · 第 2/3 步"。 */
+export function progressText(c: ProgressCard): string {
+  return [`#${c.issue}${c.title ? ` ${c.title}` : ""}`, PROGRESS_STATE_LABEL[c.state], progressStepText(c.step)].filter(Boolean).join(" · ");
+}
