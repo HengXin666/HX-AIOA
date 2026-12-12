@@ -57,7 +57,8 @@ internal fun ConnectLive(target: CtxGrantTarget, pick: ConnectTarget?, name: Str
     LaunchedEffect(target) {
         while (true) {
             val acc = target.accountId
-            if (acc != null && target.projectId != null) runCatching { ca.messages(CaChat(target.gateway, acc, target.projectId!!)) }.onSuccess { msgs = it }
+            // 没有对话 (旧网关没回 projectId) 就按空, 不一直转圈
+            if (acc != null && target.projectId != null) runCatching { ca.messages(CaChat(target.gateway, acc, target.projectId!!)) }.onSuccess { msgs = it } else msgs = emptyList()
             ca.workspaceAgents(target.gateway).onSuccess { l -> status = l.firstOrNull { it.id == target.agentId }?.status }
             if (acc != null) runCatching { ca.quota(target.gateway, acc) }.onSuccess { quota = it }
             quotaLoaded = true
