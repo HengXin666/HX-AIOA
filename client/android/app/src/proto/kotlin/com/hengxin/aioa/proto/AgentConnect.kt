@@ -1,7 +1,7 @@
 package com.hengxin.aioa.proto
 
 /** 接哪个账号 (#640, 同协议 CtxGrantTarget): 网关里的云 Agent; 管理弹层改目标也用它 (#641)。 */
-data class CtxGrantTarget(val gateway: String, val agentId: String, val accountId: String? = null)
+data class CtxGrantTarget(val gateway: String, val agentId: String, val accountId: String? = null, val projectId: String? = null)
 
 /** 网关里的一个云 Agent (#640); status 是云端给的工作状态, 没有就不写。 */
 data class ConnectAgent(val id: String, val name: String, val accountId: String? = null, val status: String? = null, val quota: String? = null, val accountName: String? = null, val accountEmail: String? = null)
@@ -128,6 +128,9 @@ object ConnectWs {
     const val TARGET_GATEWAY = "网关"
     const val TARGET_NONE = "先在 云 Agent 里接入网关, 就能直接派活"
     const val TARGET_GO = "去接入网关"
+    // 选了网关账号 (#645, 同协议 CONNECT_JOIN / connectTargetName): 按钮直接接入, 名称默认跟账号名 (群里重名加序号)
+    const val JOIN = "接入"
+    fun targetName(t: ConnectTarget, room: Collection<String>): String = AgentConnect.defaultName(t.label, room)
     const val TARGET_NOTE = "派活发到这个账号的新对话"
     const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
     const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"

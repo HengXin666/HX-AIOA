@@ -128,11 +128,14 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val cred = slot?.let { creds[it] }
     // 名字只在本群判重名 (#586): 默认名避开群里所有 Agent, 我在别的群的令牌不算
     val inRoom = AgentConnect.roomNames(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name })
-    val name = slot?.let { names[it] ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
+    val typed = slot?.let { names[it] }
+    val base = slot?.let { typed ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
     // 接哪个账号只给用户触发; 没手动选时按同名默认 (单个候选直接选)
     val tlist = if (kind == AgentKind.CLOUD_USER) targets.orEmpty() else emptyList()
-    val tval = tpick ?: ConnectWs.targetDefault(tlist, name)
+    val tval = tpick ?: ConnectWs.targetDefault(tlist, base)
     val target = tlist.firstOrNull { it.value == tval }
+    // 选了账号 (#645): 名称默认跟账号名, 主人改过就用他的
+    val name = typed ?: target?.let { ConnectWs.targetName(it, inRoom) } ?: base
     val roomNames = inRoom.filterNot { AgentConnect.nameTaken(it, issued) } + rejected
     val opts = values[kind].orEmpty()
     val withWs = ConnectWs.offers(kind, workspace) && wsOn
@@ -171,7 +174,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     AgentConnectView(
         ConnectView(
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
-            line = cred?.line, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
+            line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (kind == AgentKind.CLOUD_USER) targets else null, target = target?.value,
         ),
         onFamily = { family = it },
@@ -204,7 +207,8 @@ private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: St
         val mention = CtxMentionMode.entries.firstOrNull { it.wire == t.mention }?.let { CtxMention(it, null) }
         api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
-            Cred(slot, r.grant.id, r.prompt)
+            // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
+            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt).also { it.copied = r.delivered }
         }
     } else {
         val p = AgentConnect.pollAsk(ask.name, ask.task, ask.values)
