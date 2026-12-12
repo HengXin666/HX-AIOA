@@ -84,6 +84,8 @@ const useFlash = () =>
   useSyncExternalStore(
     (f) => (flashSubs.add(f), () => void flashSubs.delete(f)),
     () => flashing,
+    // 服务端渲染 (插件界面单测) 时没有描圈
+    () => null,
   );
 
 /** 滚到同页的卡片并短暂描一圈 (#637); 找不到 (已不在页上) 就不滚。 */
