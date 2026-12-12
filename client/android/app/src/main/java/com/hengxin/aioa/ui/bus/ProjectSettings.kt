@@ -38,7 +38,10 @@ import com.hengxin.aioa.proto.accessHint
 import com.hengxin.aioa.proto.accessLabel
 import com.hengxin.aioa.proto.projectMembers
 import com.hengxin.aioa.proto.roleLabel
+import com.hengxin.aioa.proto.Workspace
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.groupinfo.MappingEntry
+import com.hengxin.aioa.ui.groupinfo.MappingSheet
 import com.hengxin.aioa.ui.chat.PersonFace
 import com.hengxin.aioa.ui.settings.SettingsGroup
 import com.hengxin.aioa.ui.settings.SettingsPageFrame
@@ -72,6 +75,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
+    var mapping by remember { mutableStateOf(false) }
     val reload: suspend () -> Unit = { val r = ProjectApi.members(context, id); if (r.error == null) members = projectMembers(r.body) else error = r.error }
     // 成功后重取成员, 项目视图随增量帧回来 (这里也补拉一次)
     val done: suspend () -> Unit = { chat.projects.refresh(); reload() }
@@ -94,6 +98,8 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
             }
         }
         ProjectDomainsGroup(chat, p, done)
+        // 工作区映射 (#612 P6): 项目层的映射, 域在域行菜单里覆盖, 群在群信息里覆盖
+        SettingsGroup(Workspace.TITLE) { MappingEntry(p.id, if (p.manage) ({ mapping = true }) else null) }
         val list = members
         SettingsGroup("成员 ${list?.size ?: ""}".trim(), action = if (p.manage) ({ TopBarSquare("plus", { adding = true }, label = "加成员") }) else null) {
             if (list == null) KitLoading()
@@ -129,6 +135,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
             description = "成员, 域与项目邀请码一起删掉, 群回到我的项目。不能撤销。", action = "删除", danger = true,
         )
         if (picking) ProjectIconSheet(chat, id) { picking = false }
+        if (mapping) MappingSheet(p.id) { mapping = false }
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), listOf(ProjectRole.MEMBER, ProjectRole.ADMIN), ::roleLabel, { picked, role ->
             picked.forEach { uid -> ProjectApi.addMember(context, id, uid, role).orThrow() }
             done()

@@ -43,7 +43,10 @@ import com.hengxin.aioa.proto.ProjectView
 import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.chatCount
 import com.hengxin.aioa.proto.placeLabel
+import com.hengxin.aioa.proto.Workspace
+import com.hengxin.aioa.proto.domainTarget
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.groupinfo.MappingSheet
 import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.settings.SettingsGroup
@@ -71,6 +74,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
     var renaming by remember { mutableStateOf<DomainView?>(null) }
     var dropping by remember { mutableStateOf<DomainView?>(null) }
     var facing by remember { mutableStateOf<String?>(null) }
+    var mapping by remember { mutableStateOf<DomainView?>(null) }
     var moving by remember { mutableStateOf(false) }
     var newChat by remember { mutableStateOf(false) }
     var newChatIn by remember { mutableStateOf<String?>(null) }
@@ -90,6 +94,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
                     KitMenuItem("在这里建群", NEW_CHAT_ICON) { newChatIn = d.id; newChat = true },
                     KitMenuItem("重命名", "pencil") { renaming = d },
                     KitMenuItem(RowAct.FACE.label, RowAct.FACE.icon) { facing = d.id },
+                    KitMenuItem(Workspace.MAPPING_TITLE, "folder") { mapping = d },
                     KitMenuItem("删除域", "trash-2", danger = true) { dropping = d },
                 ), alignEnd = true)
             }
@@ -106,6 +111,8 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
     )
     if (moving) MoveChatSheet(chat, p, done, { moving = false })
     facing?.let { DomainIconSheet(chat, p.id, it) { facing = null } }
+    // 域覆盖项目的工作区映射 (#612 P6): 与项目设置同一个弹层, 范围是 d:<域>
+    mapping?.let { MappingSheet(domainTarget(it.id)) { mapping = null } }
     if (newChat) NewChatDialog(chat, p, newChatIn, { newChat = false }, done)
 }
 
