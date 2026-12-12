@@ -112,14 +112,29 @@ fun KitAgentCard(
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.width(STRIPE).fillMaxHeight().clip(CircleShape).background(c.series(series)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+                val name: @Composable (Modifier, Int) -> Unit = { m, lines ->
+                    Row(m, verticalAlignment = Alignment.CenterVertically) {
                         prefix?.let { Text(it, c.textSecondary, NAME_SP) }
-                        Text(title, c.text, NAME_SP, weight = FontWeight.SemiBold)
+                        Text(title, c.text, NAME_SP, weight = FontWeight.SemiBold, maxLines = lines)
                     }
+                }
+                val tags: @Composable () -> Unit = {
                     KitTagChip(state, state.tone.color(c.textSecondary))
                     fresh?.let { KitTagChip(it, it.tone.color(c.accent)) }
-                    head?.let { Spacer(Modifier.weight(1f)); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { it() } }
+                }
+                if (head == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        name(Modifier.weight(1f, fill = false), 1)
+                        tags()
+                    }
+                } else {
+                    // 卡头有外链 (进度卡) 时手机宽度放不下一行: 名字独占一行 (至多两行), 下一行 状态标签 + 右侧外链
+                    name(Modifier, 2)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tags()
+                        Spacer(Modifier.weight(1f))
+                        head()
+                    }
                 }
                 plan?.let { (i, n, step) -> PlanLine(i, n, step) }
                 ckpt?.let { LineView(if (waits(it.tone)) "circle-pause" else "circle-check", it, chip = true) }

@@ -130,7 +130,8 @@ window.fetch = async (input, init) => {
   if (!url.includes("/api/")) return real(input, init);
   if (SRC && url.includes("/plugin-view/") && init?.method !== "POST") return real(SRC);
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
-  if (url.includes("/plugin-view/") && init?.method === "POST" && AGENTS) markSeen(init.body);
+  // 同服务端: 动作回新的界面
+  if (url.includes("/plugin-view/") && init?.method === "POST" && AGENTS) return markSeen(init.body), Response.json({ view: AGENTS_VIEW });
   if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : AGENTS ? AGENTS_VIEW : VIEW);
   return new Response("", { status: 503 });
 };

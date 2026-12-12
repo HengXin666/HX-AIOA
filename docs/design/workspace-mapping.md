@@ -194,6 +194,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `workspace.mapping.resolve` | (映射列表, 群的位置) → `MappingHit` 或 null | `resolveMapping` (群 > 域 > 项目) | P0 登记, P4 接上 |
 | `perm.check` 动作 `mapping.set` `mapping.view` `workspace.agent.revoke` `workspace.session.reset` | (谁, 动作, 范围) → 允许 / 拒绝 | 第 4 节的表 | P4 P12 |
 | `workspace.status.read` | (映射, 看的人) → `MappingStatus` | 用 `owner` 管理令牌聚合 hello / state / activity, 5 秒缓存 | P4 |
+| `agent.grant.scope` | (颁发人, 种类, 产品, 请求的权限与谁能 @, `workspace`) → (权限, 谁能 @) | Hark 这类 `manual` 对群只读, 谁能 @ 只有我; 插件可放宽或收紧 | #635 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |
 | `agent.grant.login` | (外接令牌, 它的明文) → 网页指引里追加的登录段 | 空; hxoa 切面用明文解出连接令牌, 渲染 `agent-setup-hxoa` | P7 |

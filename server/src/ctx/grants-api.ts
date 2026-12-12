@@ -10,7 +10,6 @@ import {
   CTX_TRIGGERS,
   CTX_TTL_DEFAULT_DAYS,
   CTX_TTL_MAX_DAYS,
-  MANUAL_PERMS,
   PATH_CTX_FILTER,
   PATH_CTX_FILTERS,
   PATH_CTX_GRANT,
@@ -30,7 +29,6 @@ import {
   tokenKindOf,
   permsAllowed,
   productName,
-  sessionViaOf,
   tokenPrompt,
   type CtxFilter,
   type CtxGrantIssued,
@@ -50,7 +48,7 @@ import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { issuerSeesScope, scopeText } from "./access";
-import { issueGrant, revokeGrant } from "./grant-points";
+import { grantScope, issueGrant, revokeGrant } from "./grant-points";
 import type { GrantReq } from "./store";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE } from "./constants";
@@ -88,10 +86,6 @@ function workspaceArg(v: unknown): boolean {
   if (v === true) return true;
   throw bad(ERR_CTX_WORKSPACE);
 }
-
-// 只在自己对话里派活的产品 (Hark) 对群只读: 不发言, 不领单, 接不接工作区都一样 (#612 Hark 的边界, #635)
-const permsFor = (perms: CtxPerm[], product: AgentProduct | undefined): CtxPerm[] =>
-  sessionViaOf(product) === "manual" ? perms.filter((p) => MANUAL_PERMS.includes(p)) : perms;
 
 // 种类 (#586): 没给时由产品推导 (只在一张清单里的产品), 认不出拒收, 不兜底成本地 Agent; 给了与产品不符的由 productArg 拒收
 function kindArg(kind: unknown, product: unknown): TokenAgentKind {
@@ -142,9 +136,9 @@ async function issue(c: ReqCtx): Promise<Response> {
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
   const product = productArg(kind, b.product);
-  // Hark 谁能 @ 固定只有我 (没有 listen 本来也 @ 不到, 记清楚免得端上误显示, #635)
-  const mention = sessionViaOf(product) === "manual" ? { mode: "self" as const } : b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
-  const perms = permsFor(b.perms, product);
+  // 权限收窄走切点 agent.grant.scope (#635): core: Hark 对群只读, 谁能 @ 只有我; 插件可改
+  const asked = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
+  const { perms, mention } = await grantScope(c.core, { uid, kind, ...(product ? { product } : {}), perms: b.perms, ...(asked ? { mention: asked } : {}), workspace });
   if (!perms.length) throw bad(ERR_CTX_PERMS);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
