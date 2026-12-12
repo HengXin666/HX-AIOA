@@ -1,5 +1,5 @@
 import type { DispatchMode } from "./mapping";
-import { viewSeriesOf, type ViewBadge, type ViewCell, type ViewLine, type ViewLink, type ViewPlan, type ViewTone } from "./plugin-view";
+import { viewSeriesOf, type ViewCell, type ViewLine, type ViewLink, type ViewPlan, type ViewTone } from "./plugin-view";
 
 // 进度卡 (#612 P11, 设计 docs/design/workspace-mapping.md 第 8 节): 群里派的活 (或 Hark 对话里派的) 一张卡, 消息 data.progress;
 // 卡片换内容时同一个消息 id 重发 (dedupeKey), 两端都用 Agent 卡件 (KitAgentCard) 画
@@ -150,6 +150,8 @@ export function progressText(c: ProgressCard): string {
 
 // ---- 切点 ui.chat.card.progress 的 core: 实现: 卡片 -> 显示模型, 两端再画成 KitAgentCard (安卓 proto/ProgressCard.kt 同规则, 样例 fixtures/progress-card/faces.json) ----
 export const PROGRESS_STATE_TONE: Record<ProgressState, ViewTone> = { queued: "muted", working: "success", blocked: "warning", done: "primary" };
+// Hark 这类只在自己对话里干活的: 小事实里多一格 "Hark 只在 Hark 对话里派活" (手机宽度放不进标题行)
+export const PROGRESS_HARK_LABEL = "Hark";
 export const PROGRESS_HARK_ONLY = "只在 Hark 对话里派活";
 export const PROGRESS_BLOCKER_LABEL = "卡点";
 export const PROGRESS_PLAN_DONE = "计划做完";
@@ -160,8 +162,6 @@ export type ProgressFace = {
   series: number;
   plan?: ViewPlan;
   ckpt?: ViewLine;
-  // Hark 这类只在自己对话里干活的: 标题旁一个标签
-  tag?: ViewBadge;
   err?: ViewLine;
   facts: ViewCell[];
   links: ViewLink[];
@@ -174,7 +174,7 @@ function planOf(c: ProgressCard): ViewPlan | undefined {
   return { i, n: c.step.total, step: c.step.title ?? (i >= c.step.total ? PROGRESS_PLAN_DONE : "") };
 }
 
-/** 进度卡怎么显示: 标题 "#12 标题", 状态词与语气, Hark 卡的标签, 色条按 Agent 名, 计划, 最近检查点 (block 阶段警示色), 卡点 (与检查点同文不重复), 小事实, issue 与 PR 外链。 */
+/** 进度卡怎么显示: 标题 "#12 标题", 状态词与语气, 色条按 Agent 名, 计划, 最近检查点 (block 阶段警示色), 卡点 (与检查点同文不重复), 小事实 (Hark 卡多一格说明), issue 与 PR 外链。 */
 export function progressFace(c: ProgressCard): ProgressFace {
   const ck = c.ckpt;
   const pr = c.pr;
@@ -185,9 +185,8 @@ export function progressFace(c: ProgressCard): ProgressFace {
     series: viewSeriesOf(c.agent),
     ...(plan ? { plan } : {}),
     ...(ck ? { ckpt: { label: ck.phase, text: ck.text || ck.phase, ...(blocked(ck) ? { tone: "warning" as const } : {}), time: { at: ck.at, fmt: "ago" as const } } } : {}),
-    ...(c.origin === "hark" || c.manual ? { tag: { text: PROGRESS_HARK_ONLY, tone: "muted" as const } } : {}),
     ...(c.blocker && c.blocker !== ck?.text ? { err: { label: PROGRESS_BLOCKER_LABEL, text: c.blocker, tone: "warning" as const } } : {}),
-    facts: [{ label: "Agent", value: c.agent }, ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
+    facts: [{ label: "Agent", value: c.agent }, ...(c.origin === "hark" || c.manual ? [{ label: PROGRESS_HARK_LABEL, value: PROGRESS_HARK_ONLY }] : []), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
     links: [...(c.url ? [{ label: `Issue #${c.issue}`, url: c.url }] : []), ...(pr ? [{ label: `PR #${pr.number}`, url: pr.url }] : [])],
     ...(c.manual ? { manual: c.manual } : {}),
   };

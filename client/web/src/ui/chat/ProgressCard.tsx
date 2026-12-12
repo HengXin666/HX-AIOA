@@ -24,7 +24,6 @@ export function ProgressCardView({ card }: { card: ProgressCard }) {
         title={f.title}
         prefix={f.prefix}
         state={f.state}
-        fresh={f.tag}
         series={f.series}
         plan={f.plan}
         ckpt={lineOf(f.ckpt)}

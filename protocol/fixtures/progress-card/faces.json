@@ -279,14 +279,14 @@
         "n": 3,
         "step": "计划做完"
       },
-      "tag": {
-        "text": "只在 Hark 对话里派活",
-        "tone": "muted"
-      },
       "facts": [
         {
           "label": "Agent",
           "value": "Hark"
+        },
+        {
+          "label": "Hark",
+          "value": "只在 Hark 对话里派活"
         },
         {
           "label": "分支",
@@ -318,14 +318,14 @@
         "tone": "muted"
       },
       "series": 1,
-      "tag": {
-        "text": "只在 Hark 对话里派活",
-        "tone": "muted"
-      },
       "facts": [
         {
           "label": "Agent",
           "value": "Hark"
+        },
+        {
+          "label": "Hark",
+          "value": "只在 Hark 对话里派活"
         }
       ],
       "links": [],

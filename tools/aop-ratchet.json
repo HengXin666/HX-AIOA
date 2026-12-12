@@ -358,6 +358,7 @@
     "server/src/hxoa/cards.ts": "workspace.card.update",
     "server/src/hxoa/dispatch.ts": "workspace.dispatch",
     "server/src/github/vcs-points.ts": "vcs.pr.event",
-    "server/src/cloud-agent/session-target.ts": "agent.session.target"
+    "server/src/cloud-agent/session-target.ts": "agent.session.target",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ProgressCard.kt": "ui.chat.card.progress"
   }
 }

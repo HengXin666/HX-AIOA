@@ -57,6 +57,8 @@ sealed interface ServerFrame {
         val acts: String? = null,
         // 外接令牌发的消息上服务端盖的 Agent 种类 (#586), 令牌结束后身份标仍按它
         val agentKind: String? = null,
+        // 派活进度卡 data.progress 原文 (#636), 同一张卡换内容时同 id 换新 seq
+        val progress: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame
