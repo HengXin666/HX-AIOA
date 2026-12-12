@@ -87,8 +87,17 @@ internal fun PvRail(n: PvNode.Rail) {
 @Composable
 internal fun PvAttention(n: PvNode.Attention) {
     val host = LocalPvHost.current
-    val rows = n.rows.map { r -> KitAttnRow(r.id, r.who, r.what, r.text, kitTone(r.tone ?: "warning"), whenText(r.time), r.action?.let { a -> { host.act(a, null) {} } }) }
+    var ask by remember { mutableStateOf<PvAction?>(null) }
+    val rows = n.rows.map { r ->
+        KitAttnRow(r.id, r.who, r.what, r.text, kitTone(r.tone ?: "warning"), whenText(r.time), r.action?.let { a -> { if (a.confirm != null) ask = a else host.act(a, null) {} } })
+    }
     if (n.title != null) KitAttention(rows, title = n.title) else KitAttention(rows)
+    val a = ask ?: return
+    val (title, desc) = PvFmt.confirmParts(a.confirm.orEmpty(), a.label)
+    KitConfirm(true, title, onConfirm = {
+        val ok = suspendCancellableCoroutine { k -> host.act(a, null) { k.resume(it) } }
+        if (!ok) error(FAILED_ACT)
+    }, onDismiss = { ask = null }, action = a.label, description = desc, danger = a.tone == "danger")
 }
 
 @Composable
