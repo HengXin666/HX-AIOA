@@ -49,7 +49,7 @@ class CtxApi(private val context: Context) {
     suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> {
         val r = call("POST", listOf(Ctx.SEG_GRANTS), CtxJson.createJson(req))
         // 接工作区时 502 (hxoad 没连上) / 409 (映射没了) 换成说清出路的一句, 不再把 409 当成重名 (#612 P8)
-        val ws = r.error?.takeIf { req.workspace && it != AgentConnect.NAME_TAKEN }?.let { ConnectWs.issueError(r.code) }
+        val ws = r.error?.takeIf { req.workspace && it != AgentConnect.NAME_TAKEN }?.let { ConnectWs.issueError(r.code, r.apiCode, it) }
         return if (ws != null) Result.failure(IllegalStateException(ws)) else r.toResult(NAME_TAKEN) { CtxJson.issued(it) ?: error(BAD_REPLY) }
     }
 

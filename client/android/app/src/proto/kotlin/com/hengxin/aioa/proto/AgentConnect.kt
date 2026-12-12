@@ -201,7 +201,12 @@ object ConnectWs {
     }
 
     /** 接工作区时颁发失败的就地说明 (502 / 409); 别的状态照服务端原话。 */
-    fun issueError(status: Int): String? = ERRORS[status]
+    // 同协议 workspaceIssueError (#649): 502 只认 hxoa 插件自己的, 别的照服务端原话; 带上原因
+    fun issueError(status: Int, apiCode: String? = null, detail: String? = null): String? {
+        if (status == 502 && apiCode != null && apiCode != "hxoa") return null
+        val hint = ERRORS[status] ?: return null
+        return if (status == 502 && !detail.isNullOrEmpty()) "$hint。原因: $detail" else hint
+    }
 }
 
 /** 编辑框的状态行: 已存, 在存, 没存上。 */
