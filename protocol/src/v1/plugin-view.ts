@@ -1,4 +1,5 @@
 import { API_V1 } from "./constants";
+import { THEME_SERIES } from "./theme.gen";
 
 // 插件界面 (plugin-view v1, #209): 服务端插件用自己的代码拼出一棵声明式组件树, 两端用同一套通用渲染器画;
 // 没有任意 HTML / JS, 按钮与表单只能回到这个插件自己的 act 处理函数。公开仓库因此不需要任何插件专属界面代码。
@@ -77,7 +78,7 @@ export type ViewRow = {
   links?: ViewLink[];
   toggle?: { on: boolean; action: ViewAction };
   actions?: ViewAction[];
-  // 1.3 (#612): actions 常显在行尾 (不收进点开), 至多 MAX_VIEW_PIN 个; 危险的照样先弹确认
+  // 1.3 (#612): actions 常显 (Web 行尾, 安卓行下), 至多 MAX_VIEW_PIN 个, 危险的照样先弹确认; pin 行不就地展开, 不能再带 detail / links / toggle
   pin?: boolean;
   detail?: ViewNode[];
 };
@@ -122,7 +123,7 @@ export const VIEW_CARD_STATE: Record<ViewCardState, { label: string; tone: ViewT
   idle: { label: "空闲", tone: "muted" },
   done: { label: "已结束", tone: "primary" },
 };
-/** 卡片里的一行: label 是前缀 (检查点里画成阶段小标), text 正文, note 灰色补充, 右侧是时刻 (time.label 前缀) 或 note。 */
+/** 卡片里的一行: label 是前缀 (检查点里画成阶段标签), text 正文, note 灰色补充, 右侧是时刻 (time.label 前缀) 或 note; 检查点 tone 为 warning / danger 时图标是暂停 (等人), 否则是勾。 */
 export type ViewLine = { text: string; label?: string; note?: string; tone?: ViewTone; time?: ViewTime & { label?: string } };
 /** 计划: 已做完 i 步, 共 n 步, step 是正在做的那一步 (做完时是一句总结); 两端画 "第 i+1 步 step" 与 i/n。 */
 export type ViewPlan = { i: number; n: number; step: string };
@@ -134,7 +135,7 @@ export type ViewCard = {
   state: ViewCardState;
   // 自上次查看以来的新变化 ("新 2 检查点 · 1 失败")
   fresh?: ViewBadge;
-  // 左侧色条取第几号图表色, 同一个对象在各处同色
+  // 左侧色条取第几号系列色 (THEME_SERIES, 超出循环); 同一个对象各处同色就用 viewSeriesOf(它的 id)
   series?: number;
   plan?: ViewPlan;
   ckpt?: ViewLine;
@@ -146,6 +147,12 @@ export type ViewCard = {
   fold?: string;
   detail?: ViewNode[];
 };
+/** 同一个 id 永远同一号系列色 (FNV-1a 取模 THEME_SERIES 长度), 填 ViewCard.series; 两端按这号取同一个令牌。 */
+export function viewSeriesOf(id: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193);
+  return (h >>> 0) % THEME_SERIES.length;
+}
 /** 时间线的一条: 时刻, 类别 (label, 语气色条), 内容; fresh 是上次查看之后的。 */
 export type ViewRailItem = { id: string; time: ViewTime; text: string; label?: string; tone?: ViewTone; note?: string; fresh?: boolean };
 /** 需要你看的一条: 谁 · 什么事, 原文, 多久; action 给了整行可点。 */
@@ -222,6 +229,7 @@ function row(c: Ctx, at: string, r: unknown, depth: number): void {
     else r.actions.forEach((a, i) => action(c, `${at}.actions[${i}]`, a));
   }
   if (r.pin !== undefined && (typeof r.pin !== "boolean" || (r.pin && !(Array.isArray(r.actions) && r.actions.length > 0 && r.actions.length <= MAX_VIEW_PIN)))) fail(c, at, `pin 是布尔, 常显的 actions 是 1 到 ${MAX_VIEW_PIN} 个`);
+  if (r.pin === true && (r.detail !== undefined || r.links !== undefined || r.toggle !== undefined)) fail(c, at, "pin 行不展开, 不能再带 detail / links / toggle");
   if (r.facts !== undefined) {
     if (Array.isArray(r.facts) && r.facts.length > MAX_VIEW_FACTS) fail(c, at, `facts 最多 ${MAX_VIEW_FACTS} 格`);
     else cells(c, `${at}.facts`, r.facts);

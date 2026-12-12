@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkPluginView, confirmParts, kitGaps, lintPluginView, VIEW_CARD_STATE, VIEW_CARD_STATES, VIEW_NODE_TYPES, type PluginView } from "@hx-aioa/protocol";
+import { checkPluginView, confirmParts, kitGaps, lintPluginView, THEME_SERIES, VIEW_CARD_STATE, VIEW_CARD_STATES, VIEW_NODE_TYPES, viewSeriesOf, type PluginView } from "@hx-aioa/protocol";
 
 // 插件界面 1.3 (#612): Agent 卡片, 分组头, 时间线, 文件片, 需要你看, 自上次查看以来, 行尾常显动作; 样例与两端渲染自测同一份
 const FX = JSON.parse(readFileSync(new URL("../../protocol/fixtures/plugin-view/agents.json", import.meta.url), "utf8")) as { now: number; view: PluginView };
@@ -47,6 +47,19 @@ test("行尾常显: pin 要 1 到 3 个 actions", () => {
   assert.equal(row({ pin: true, actions: [a, a, a] }), "");
   assert.match(row({ pin: true }), /pin/);
   assert.match(row({ pin: true, actions: [a, a, a, a] }), /pin/);
+  // pin 行不展开, 带了只有点开才看得到的内容就报
+  assert.match(row({ pin: true, actions: [a], detail: [{ t: "text", text: "x" }] }), /不展开/);
+  assert.match(row({ pin: true, actions: [a], links: [{ label: "x", url: "https://a.b" }] }), /不展开/);
+});
+
+test("系列色: 同一个 id 永远同一号, 落在 THEME_SERIES 里, 与两端同序", () => {
+  assert.deepEqual([...THEME_SERIES], ["info", "chart3", "chart2", "chart4", "chart5"]);
+  for (const id of ["oa_2/p2", "hark/home", "", "令牌 a"]) {
+    const n = viewSeriesOf(id);
+    assert.equal(viewSeriesOf(id), n);
+    assert.ok(Number.isInteger(n) && n >= 0 && n < THEME_SERIES.length, id);
+  }
+  assert.notEqual(new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map(viewSeriesOf)).size, 1);
 });
 
 test("分组头的图标不在 UI_ICONS 里告警", () => {
