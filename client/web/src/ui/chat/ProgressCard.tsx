@@ -19,21 +19,21 @@ export function ProgressCardView({ card }: { card: ProgressCard }) {
     </Button>
   ));
   return (
-    <div className="w-[26rem] max-w-full">
+    <div className="w-[32rem] max-w-full">
       <KitAgentCard
         title={f.title}
         prefix={f.prefix}
         state={f.state}
+        fresh={f.tag}
         series={f.series}
         plan={f.plan}
         ckpt={lineOf(f.ckpt)}
-        now={lineOf(f.now)}
         err={lineOf(f.err)}
         facts={cellsOf(f.facts)}
         actions={links.length ? links : undefined}
         fold={f.manual?.line}
       >
-        {f.manual && <KitCopy field multiline title={f.manual.line} value={f.manual.text} />}
+        {f.manual && <KitCopy field multiline value={f.manual.text} />}
       </KitAgentCard>
     </div>
   );
