@@ -1,4 +1,4 @@
-import { HXOA_DROP_NOTE, HXOA_LOAD_FAIL, HXOA_LOAD_FIX, HXOA_PAGE_MOUNT, HXOA_REACH_TEXT, hxoaDropTitle, hxoaLabelOf, hxoaIsHomeLib, hxoaSplit, type HxoaConn, type HxoaReach, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
+import { HXOA_DROP_NOTE, HXOA_LOAD_FAIL, HXOA_LOAD_FIX, HXOA_PAGE_MOUNT, HXOA_REACH_TEXT, hxoaDropTitle, hxoaLabelOf, hxoaIsHomeLib, hxoaSplit, type HxoaConn, type HxoaProbe, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
@@ -62,7 +62,7 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
   const [label, setLabel] = useState(() => hxoaLabelOf(agent, LABEL_FALLBACK));
   const [busy, setBusy] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [reach, setReach] = useState<HxoaReach | null>(null);
+  const [reach, setReach] = useState<HxoaProbe | null>(null);
   const [loadErr, setLoadErr] = useState("");
   // 只认最后一次出的连接提示的探测结果, 先发的慢探测回来不覆盖
   const probe = useRef(0);
@@ -193,7 +193,7 @@ function WsRow({ w, ctx }: { w: HxoaWorkspace; ctx: Ctx }) {
 }
 
 /** 切点 ui.cloudagent.hxoa.prompt: 复制前的公网检查, 正在验证 / 可达 / 不通 + 原因。 */
-function ReachLine({ r }: { r: HxoaReach }) {
+function ReachLine({ r }: { r: HxoaProbe }) {
   if (r.state === "checking")
     return (
       <div className="flex items-center gap-2 text-xs text-muted-foreground" data-hxoa-reach="checking">

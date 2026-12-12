@@ -58,7 +58,7 @@ export type HxoaNewToken = { token: HxoaToken; prompt: string };
 export type HxoaNewHome = { id: string; path: string };
 
 // 复制连接提示前先验公网可达 (#626, 照 hxoa 本机面板 PromptDialog): 端上探测公网地址, 隧道已报错直接判不通; 两端同一套文案
-export type HxoaReach = { state: "checking" } | { state: "ok"; ms: number } | { state: "bad"; detail: string };
+export type HxoaProbe = { state: "checking" } | { state: "ok"; ms: number } | { state: "bad"; detail: string };
 export const HXOA_REACH_TIMEOUT_MS = 8000;
 export const HXOA_REACH_TEXT = {
   checking: "正在从这台设备验证公网地址能连进来",
@@ -74,7 +74,7 @@ export const HXOA_REACH_TEXT = {
   putAnyway: "仍然放进输入框",
 } as const;
 /** 不用探测就能下结论的: 没有公网地址, 或隧道自己报了错; 其余返回 null 去探测。 */
-export function hxoaReachKnown(s: Pick<HxoaState, "publicUrl" | "tunnel">): HxoaReach | null {
+export function hxoaReachKnown(s: Pick<HxoaState, "publicUrl" | "tunnel">): HxoaProbe | null {
   if (!s.publicUrl) return { state: "bad", detail: HXOA_REACH_TEXT.noUrl };
   return s.tunnel?.error ? { state: "bad", detail: s.tunnel.error } : null;
 }

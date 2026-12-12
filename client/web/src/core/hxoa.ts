@@ -30,7 +30,7 @@ import {
   type MappingScope,
   type MappingSetInput,
   type WorkspaceRevoke,
-  type HxoaReach,
+  type HxoaProbe,
   HXOA_REACH_TEXT,
   HXOA_REACH_TIMEOUT_MS,
   hxoaReachKnown,
@@ -63,7 +63,7 @@ export const chatWorkspace = (channel: string) => api<ChatWorkspace>(fill(PATH_C
 export const workspaceRevoke = (channel: string, tok: string) => api<WorkspaceRevoke>(fill(PATH_CHAT_WORKSPACE_AGENT, channel, tok), json("DELETE"));
 export const workspaceReset = (channel: string, tok: string) => api<AgentSessionReset>(fill(PATH_CHAT_WORKSPACE_AGENT_RESET, channel, tok), json("POST"));
 /** 从这台设备探测公网地址 (no-cors: 只要对面回了 HTTP 就算通, 读不到内容也无妨); DNS, 拒连, 证书, 超时都算不通。 */
-export async function hxoaReach(s: Pick<HxoaState, "publicUrl" | "tunnel">): Promise<HxoaReach> {
+export async function hxoaReach(s: Pick<HxoaState, "publicUrl" | "tunnel">): Promise<HxoaProbe> {
   const known = hxoaReachKnown(s);
   if (known) return known;
   const t0 = performance.now();
