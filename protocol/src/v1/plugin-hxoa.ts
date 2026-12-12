@@ -113,6 +113,17 @@ export function parseHxoaWsPatch(raw: unknown): HxoaWsPatch | string {
   return Object.keys(out).length ? out : "没有要改的";
 }
 
+const LABEL_MAX = 32;
+/** 把 Agent 名 (可带空格与中文) 换成 hxoa 认的身份名: 小写, 别的字符换成 -, 去掉开头的符号, 最长 32; 一个字不剩时用 fallback。 */
+export function hxoaLabelOf(name: string, fallback = "agent"): string {
+  const s = name
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[^a-z0-9]+/, "")
+    .slice(0, LABEL_MAX);
+  return LABEL_RE.test(s) ? s : fallback;
+}
+
 /** 连接令牌的身份名: 字母数字 . _ -, 最长 32。 */
 export function parseHxoaLabel(raw: unknown): string {
   const label = isObj(raw) && typeof raw.label === "string" ? raw.label.trim() : "";
