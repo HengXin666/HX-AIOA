@@ -1,7 +1,7 @@
 import { HXOA_PAGE_MOUNT, HXOA_VIEW, HXOA_HOME_SINCE, HXOA_KIND_AGENT, VIEW_CARD_STATE, hxoaAtLeast, hxoaHomeChoices, hxoaHomeLibs, hxoaIsHomeLib, hxoaSplit, type HxoaBrowse, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace, type PluginView, type ViewBadge, type ViewCardState, type ViewCell, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { tokenStates } from "./activity-view";
-import type { HxoaReachCheck, HxoaService } from "./service";
+import { reachTook, type HxoaReachCheck, type HxoaService } from "./service";
 
 // hxoa 管理界面 (#216): 由服务端拼 plugin-view, 挂 app.page, 两端用 AIOA Kit 画; 原来两端手写的 hxoa 分组 (#144, #155) 退役
 export { HXOA_VIEW };
@@ -98,11 +98,12 @@ export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, state
   };
 }
 
-/** hxoad 自己最近一次公网自测不通时, 接入段顶上的黄色提示。 */
+/** hxoad 自己最近一次公网自测不通时, 接入段顶上的黄色提示; 隧道进程在跑时点明 "在跑但公网不通", 免得和下面的 "隧道 running" 打架。 */
 function reachWarn(st: HxoaState): ViewNode[] {
   const l = st.reach?.last;
   if (!l || l.ok) return [];
-  return [ui.banner("warning", `${l.detail || "从公网连不到这台 hxoad"}。现在复制的连接提示, AI 可能连不进来。`, { title: "这台 hxoa 最近一次公网自测不通" })];
+  const title = st.tunnel?.state === "running" ? "隧道在跑, 但公网自检失败" : "这台 hxoa 最近一次公网自测不通";
+  return [ui.banner("warning", `${l.detail || "从公网连不到这台 hxoad"}。现在复制的连接提示, AI 可能连不进来。`, { title })];
 }
 
 /** 一台 hxoa: 状态, 工作区列表, 添加工作区 (先选目录), 改名与移除接入。 */
@@ -143,14 +144,15 @@ export async function renderHxoa(svc: HxoaService): Promise<PluginView> {
   return ui.view([...body, addConnForm()]);
 }
 
-/** 连接提示的公网检查没过 (同本机面板 PromptDialog): 一屏红色提示与原因, 只能 "仍然复制" 或 "返回"; made 是刚建好的令牌名。 */
+/** 连接提示的公网检查没过 (同本机面板 PromptDialog): 一屏红色提示与原因, 只能 "返回" (左, 退路) 或 "仍然复制" (右, 动作, 同 confirm.md 第 4 条); made 是刚建好的令牌名。 */
 export function reachFailView(name: string, chk: HxoaReachCheck, args: { conn: string; tok: string }, made?: string): PluginView {
+  const took = reachTook(chk);
   return ui.view([
     ui.section(`${name} · 连接提示`, [
       ui.banner("danger", chk.detail, { title: "公网现在连不上, 粘贴给 AI 也连不进来" }),
-      ui.kv([ui.cell("地址", chk.url), ui.cell("用时", `${chk.ms} ms`), ...(made ? [ui.cell("已建令牌", made, "success")] : [])]),
+      ui.kv([ui.cell("地址", chk.url), ...(took ? [ui.cell("用时", took)] : []), ...(made ? [ui.cell("已建令牌", made, "success")] : [])]),
       ui.text("先把那台 hxoa 的公网访问修好, 或换一种穿透方式, 再复制。"),
-      ui.actions([ui.action("promptAnyway", "仍然复制", { args, tone: "danger", icon: "key-round" }), ui.action("refresh", "返回")]),
+      ui.actions([ui.action("refresh", "返回"), ui.action("promptAnyway", "仍然复制", { args, tone: "danger", icon: "key-round" })]),
     ]),
   ]);
 }

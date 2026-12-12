@@ -6,7 +6,7 @@ const { HXOA_HOME_SINCE, HXOA_PLUGIN, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoi
 const { HxoaHub } = await import("../src/hxoa/plugin");
 const { renderHxoa } = await import("../src/hxoa/view");
 const { actHxoa } = await import("../src/hxoa/view-act");
-const { toState, dropSecrets } = await import("../src/hxoa/service");
+const { toState, dropSecrets, reachTook, PROBE_MS } = await import("../src/hxoa/service");
 const { expectView } = await import("./expect-view");
 const OWNER = "u-owner";
 const hxoa = (sql: SqlStorage, uid = OWNER) => new HxoaHub(env, sql, OWNER).of(uid);
@@ -54,8 +54,8 @@ const STATE = {
   ],
 };
 
-// 公网探测 (/v1/hello 不带令牌): true 时像隧道断了一样回 530
-const probe = { down: false };
+// 公网探测 (/v1/hello 不带令牌): down 时像隧道断了一样回 530, hang 时像等满 PROBE_MS 那样超时
+const probe = { down: false, hang: false };
 // hxoad 自己最近一次公网自测
 const reach = { ok: true };
 
@@ -68,6 +68,7 @@ function fakeHxoa(calls: Call[]) {
     const method = init?.method ?? "GET";
     const path = u.pathname.replace("/v1/admin", "");
     calls.push({ method, path: path + u.search, auth, body });
+    if (path === "/v1/hello" && probe.hang) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (path === "/v1/hello") return probe.down ? new Response("error code: 1033", { status: 530 }) : Response.json({ ok: false, error: "缺少令牌", code: "auth" }, { status: 401 });
     if (auth !== `Bearer ${TOKEN}`) return Response.json({ ok: false, error: "管理令牌无效或已被删除", code: "unauthorized" }, { status: 401 });
     const k = `${method} ${path}`;
@@ -379,9 +380,9 @@ test("令牌行 (#628): 连接提示 / 合并 / 删除常显并先确认, 状态
     const home = rows.find((r) => r.id === "t:b9b0")!;
     assert.deepEqual(home.actions?.map((a) => a.label), ["连接提示", "删除"], "没有 worker 工作树不给合并");
     assert.ok(!JSON.stringify(v).includes("hx_ro_secret_5"));
-    assert.ok(!/公网自测不通/.test(JSON.stringify(v)));
+    assert.ok(!/公网自测不通|公网自检失败/.test(JSON.stringify(v)));
     reach.ok = false;
-    assert.match(JSON.stringify(await renderHxoa(s)), /这台 hxoa 最近一次公网自测不通/, "hxoad 自测不通时接入段顶上黄色提示");
+    assert.match(JSON.stringify(await renderHxoa(s)), /"title":"隧道在跑, 但公网自检失败"/, "hxoad 自测不通时接入段顶上黄色提示, 隧道在跑时点明不是进程挂了");
     reach.ok = true;
   });
 });
@@ -402,8 +403,8 @@ test("连接提示先测公网 (#628): 不通给一屏红色提示, 只能 仍�
       assert.ok(!text.includes(SECRET) && !text.includes(TOKEN));
       const sec = v.nodes[0] as Extract<PNode, { t: "section" }>;
       const acts = (sec.nodes.find((n) => n.t === "actions") as Extract<PNode, { t: "actions" }>).items;
-      assert.deepEqual(acts.map((a) => [a.call, a.label]), [["promptAnyway", "仍然复制"], ["refresh", "返回"]]);
-      assert.deepEqual(await actHxoa(s, "promptAnyway", acts[0]!.args!), { copy: `hxoa --login ${SECRET}`, toast: "已复制, 但公网现在不通, AI 暂时连不进来" });
+      assert.deepEqual(acts.map((a) => [a.call, a.label]), [["refresh", "返回"], ["promptAnyway", "仍然复制"]], "退路在左, 动作在右 (confirm.md 第 4 条)");
+      assert.deepEqual(await actHxoa(s, "promptAnyway", acts[1]!.args!), { copy: `hxoa --login ${SECRET}`, toast: "已复制, 但公网现在不通, AI 暂时连不进来" });
       const made = await actHxoa(s, "addToken", { conn: c.id, ws: "a1b2", label: "claude" });
       assert.equal(made?.copy, undefined);
       assert.match(JSON.stringify(made?.view), /已建令牌.*claude/);
@@ -414,5 +415,26 @@ test("连接提示先测公网 (#628): 不通给一屏红色提示, 只能 仍�
     const ok = await actHxoa(s, "addToken", { conn: c.id, ws: "a1b2", label: "claude" });
     assert.equal(ok?.copy, `hxoa --login ${SECRET}`);
     assert.match(ok?.toast ?? "", /公网已验证可达 .*已建令牌 claude/);
+  });
+});
+
+test("公网探测超时 (#634): 写 \"超时 (n 秒)\" 不写 \"0 ms\"; 没测出用时就不写用时", async () => {
+  assert.equal(reachTook({ ms: 0 }), undefined);
+  assert.equal(reachTook({ ms: 123 }), "123 ms");
+  assert.equal(reachTook({ ms: 0, timeout: true }), `超时 (${PROBE_MS / 1000} 秒)`);
+  await withFetch([], async () => {
+    const s = hxoa(memSql());
+    const c = await s.add({ name: "VPS", base: "https://h.example", token: TOKEN }, 1);
+    probe.hang = true;
+    try {
+      const chk = await s.probe(c.id);
+      assert.equal(chk.ok, false);
+      assert.equal(chk.timeout, true);
+      const text = JSON.stringify((await actHxoa(s, "prompt", { conn: c.id, tok: "c3d4" }))?.view);
+      assert.match(text, /"label":"用时","value":"超时 \(8 秒\)"/);
+      assert.ok(!/\b0 ms/.test(text));
+    } finally {
+      probe.hang = false;
+    }
   });
 });

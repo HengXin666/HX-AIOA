@@ -46,7 +46,7 @@ const DEFAULT_MS = 20_000;
 const MERGE_MS = 60_000;
 const ID_BYTES = 6;
 // 公网探测同 hxoad 的 probePublic: 像 hxoa 客户端那样不带令牌 GET /v1/hello, 健康的 hxoad 回 401 + code
-const PROBE_MS = 8000;
+export const PROBE_MS = 8000;
 const PROBE_UA = "hxoa/2";
 const ADMIN = "/v1/admin";
 const LEGACY = "这是旧版存的工作区令牌, 管不了工作区。请删掉, 在 hxoa 面板 远程管理 里建管理令牌后重新接入 (需要 hxoa 2.4.1+)";
@@ -113,8 +113,14 @@ function toReach(v: unknown): HxoaReach | undefined {
   return { ...(last ? { last } : {}), ...(str(r, "down_since") ? { downSince: str(r, "down_since") } : {}), ...(str(r, "url") ? { url: str(r, "url") } : {}) };
 }
 
-// 一次公网探测的结论: detail 是一句人话的原因 (同 hxoad 的说法)
-export type HxoaReachCheck = { ok: boolean; ms: number; url: string; detail: string };
+// 一次公网探测的结论: detail 是一句人话的原因 (同 hxoad 的说法); ms 是真实用时, timeout 表示等满 PROBE_MS 没回
+export type HxoaReachCheck = { ok: boolean; ms: number; url: string; detail: string; timeout?: boolean };
+
+/** 探测用时的说法: 超时写 "超时 (n 秒)", 没测出用时 (0) 不写。 */
+export function reachTook(chk: Pick<HxoaReachCheck, "ms" | "timeout">): string | undefined {
+  if (chk.timeout) return `超时 (${Math.round(PROBE_MS / 1000)} 秒)`;
+  return chk.ms > 0 ? `${chk.ms} ms` : undefined;
+}
 
 /** 按回包判断公网那头是不是 hxoad (hxoad tunnel_check.go 的 probePublic 搬过来)。 */
 export function reachVerdict(code: number, body: string, url: string): Pick<HxoaReachCheck, "ok" | "detail"> {
@@ -348,7 +354,9 @@ export class HxoaService {
       const body = (await res.text()).slice(0, 4096);
       return { ...reachVerdict(res.status, body, target), ms: Date.now() - t0, url: target };
     } catch (e) {
-      return { ok: false, ms: Date.now() - t0, url: target, detail: `访问 ${target} 失败: ${e instanceof Error ? e.message : String(e)}` };
+      const ms = Date.now() - t0;
+      if (e instanceof Error && e.name === "TimeoutError") return { ok: false, ms, url: target, timeout: true, detail: `访问 ${target} 超时 (${Math.round(PROBE_MS / 1000)} 秒): 隧道或反代没回话` };
+      return { ok: false, ms, url: target, detail: `访问 ${target} 失败: ${e instanceof Error ? e.message : String(e)}` };
     }
   }
 
