@@ -25,7 +25,7 @@
 | `AgentLink` | `grant` (外接令牌 id `ctx_...`, 主键), `conn`, `tok` (hxoa 连接令牌 id) | 同上 | 一条授权的两半, 第 5 节 |
 | `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway` `agentId` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?`, `endedAt?` | 同上, 表 `hxoa_session` 每轮一行 (主键 外接令牌 + `gen`) | 云 Agent 的对话绑定, 第 7 节 |
 | `MappingStatus` | `online`, `checkedAt`, `agents: MappedAgent[]` | 不落库, 现算 (5 秒缓存) | 群信息 "工作区" 段读它 |
-| `MappedAgent` | `tok`, `grant?`, `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `online?` (hxoa 算的 3 分钟内有请求), `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
+| `MappedAgent` | `tok`, `grant?`, `product?` (经映射接入时主人点的产品), `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `online?` (hxoa 算的 3 分钟内有请求), `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
 | `ChatWorkspace` | `{ mapping: null }` 或 `{ mapping, level, status }` | 接口回应 | `GET /chats/{channel}/workspace` |
 
 - 范围复用外接令牌的 `CtxScope`; 域的 id 是 `domainTarget(域 id)` (即 `d:<域 id>`), 和外接令牌与提醒设置同一种写法。工作区 (`w:`) 层不挂映射: 一个 AIOA 工作区下的项目对应不同仓库, 挂了也要每个项目覆盖。
