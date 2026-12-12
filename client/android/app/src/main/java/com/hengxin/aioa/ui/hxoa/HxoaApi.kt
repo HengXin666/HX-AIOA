@@ -19,16 +19,7 @@ private const val POST = "POST"
 private const val PATCH = "PATCH"
 private const val DELETE = "DELETE"
 
-data class HxoaConn(val id: String, val name: String, val base: String, val server: String?, val publicUrl: String?, val error: String?, val legacy: Boolean) {
-    val online get() = server != null
-}
-// home: 在 home 库里配对的令牌; auto: 配对时自动建的
-data class HxoaToken(val id: String, val label: String, val online: Boolean, val lastSeen: String?, val ops: Long, val branch: String?, val ahead: String?, val dirty: Int, val home: String? = null, val auto: Boolean = false)
-// home: 关联的 home 库 (另一个工作区的 id)
-data class HxoaWs(val id: String, val name: String, val path: String, val workers: Boolean, val exec: Boolean, val git: Boolean, val branch: String?, val online: Int, val tokens: List<HxoaToken>, val home: String? = null, val homeLib: Boolean = false)
-// tunnelError: 隧道自己报的错, 复制连接提示前据此直接判公网不通 (#626)
-data class HxoaState(val server: String, val publicUrl: String, val tunnel: String?, val workspaces: List<HxoaWs>, val tunnelError: String? = null)
-data class HxoaDir(val path: String, val parent: String, val dirs: List<String>, val git: Boolean)
+// 数据形状 (HxoaConn HxoaToken HxoaWs HxoaState HxoaDir) 在 app/src/pages 的 HxoaModel.kt (#630)
 
 private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).map { f(getJSONObject(it)) }

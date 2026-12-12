@@ -97,14 +97,15 @@ data class ConnectView(
     val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank())
 }
 
-/** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): 项目照 AgentConnect.options 画, 接工作区时少几项, 一项不剩就不出折叠段。 */
+/** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): afterName 紧贴名称下面 (同时接入工作区那一行, 不随产品与开关挪位, #630), 高级设置一律在它下面; 项目照 AgentConnect.options 画, 接工作区时少几项, 一项不剩就不出折叠段。 */
 @Composable
 fun ConnectSettings(
     kind: AgentKind, name: String, values: Map<String, List<String>>, enabled: Boolean, onName: (String) -> Unit, onValues: (Map<String, List<String>>) -> Unit,
-    taken: List<String> = emptyList(), open: Boolean = false, product: AgentProduct? = null, workspace: Boolean = false,
+    taken: List<String> = emptyList(), open: Boolean = false, product: AgentProduct? = null, workspace: Boolean = false, afterName: (@Composable () -> Unit)? = null,
 ) {
     val c = Aioa.colors
     Field(name, onName, Modifier.fillMaxWidth(), label = AgentConnect.NAME_LABEL, error = AgentConnect.nameError(name, taken), enabled = enabled)
+    afterName?.invoke()
     val options = AgentConnect.options(kind, product, workspace)
     if (options.isNotEmpty()) KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values, product, workspace), initiallyOpen = open) {
         val all = AgentConnect.values(kind, values)
@@ -187,16 +188,18 @@ fun AgentConnectView(
                 val kind = v.kind
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
-                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs)
-                        if (v.offered) ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace)
+                        // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 其他用户触发是一行说明
+                        ConnectWs.noteOf(kind, v.product).takeIf { it.isNotEmpty() }?.let { if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary) }
+                        // 同时接入工作区固定在名称正下方, 高级设置一律在它下面 (#630)
+                        val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
+                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = wsRow)
                         if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
                         line()
-                        ConnectWs.noteOf(kind, v.product).takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12) }
                     }
                 }
                 if (v.family == AgentFamily.CLOUD) {
                     if (v.canPoll) KitSegment(CloudMode.entries, v.mode, { it.tab }, onMode)
-                    KitText(ConnectWs.kindLine(kind, kind.line, v.withWs), color = c.textSecondary)
+                    KitText(kind.line, color = c.textSecondary)
                 }
                 pick()
                 form()

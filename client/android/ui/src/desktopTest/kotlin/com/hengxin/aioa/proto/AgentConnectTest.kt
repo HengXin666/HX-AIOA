@@ -83,8 +83,9 @@ class AgentConnectTest {
         assertEquals("只在 Hark 对话里派活", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK))
         assertEquals(ConnectWs.USER_NOTE, ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.GROK))
         assertEquals("", ConnectWs.noteOf(AgentKind.LOCAL, CtxProduct.CODEX))
-        assertEquals(ConnectWs.KIND_LINE, ConnectWs.kindLine(AgentKind.CLOUD_USER, "x", true))
-        assertEquals("x", ConnectWs.kindLine(AgentKind.LOCAL, "x", true))
+        assertTrue(ConnectWs.noteIsLimit(AgentKind.CLOUD_USER, CloudProduct.HARK) && !ConnectWs.noteIsLimit(AgentKind.CLOUD_USER, CloudProduct.GROK) && !ConnectWs.noteIsLimit(AgentKind.LOCAL, CtxProduct.CODEX))
+        // 离线警告与出错都用开关名称呼它 (#630)
+        listOf(ConnectWs.OFFLINE, ConnectWs.issueError(502)!!, ConnectWs.issueError(409)!!).forEach { assertTrue("「${ConnectWs.TITLE}」" in it && "这一行" !in it, it) }
         assertTrue(ConnectWs.issueError(502)!!.contains("hxoad") && ConnectWs.issueError(409)!!.contains("映射") && ConnectWs.issueError(500) == null)
     }
 
@@ -96,7 +97,6 @@ class AgentConnectTest {
         assertTrue("CONNECT_WORKSPACE_OFFLINE = \"${ConnectWs.OFFLINE}\"" in ts)
         assertTrue("CONNECT_WORKSPACE_DEFAULT = ${ConnectWs.DEFAULT};" in ts)
         assertTrue("CONNECT_USER_NOTE = \"${ConnectWs.USER_NOTE}\"" in ts)
-        assertTrue("CONNECT_WORKSPACE_KIND_LINE = \"${ConnectWs.KIND_LINE}\"" in ts)
         assertTrue("502: \"${ConnectWs.issueError(502)}\"" in ts && "409: \"${ConnectWs.issueError(409)}\"" in ts)
         val map = protocol("mapping.ts")
         assertTrue("MANUAL_PRODUCTS: readonly AgentProduct[] = [${ConnectWs.MANUAL_PRODUCTS.joinToString(", ") { "\"$it\"" }}]" in map)

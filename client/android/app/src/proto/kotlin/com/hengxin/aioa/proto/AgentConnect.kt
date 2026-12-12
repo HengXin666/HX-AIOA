@@ -98,16 +98,15 @@ enum class ConnectWorkspace { NONE, ONLINE, OFFLINE }
 object ConnectWs {
     const val TITLE = "同时接入工作区"
     const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 两把都不过期, 吊销一次一起收回"
-    const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉这一行"
+    const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
     const val DEFAULT = true
     const val USER_NOTE = "接入后在群里 @ 它下指令"
-    const val KIND_LINE = "接上工作区后一直有效, 不用时在群资料里结束"
     // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 接工作区时只读
     val MANUAL_PRODUCTS = setOf("hark")
     val MANUAL_PERMS = listOf("read")
     private val ERRORS = mapOf(
-        502 to "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉 同时接入工作区",
-        409 to "这里已经没有工作区映射 (可能刚被删), 在项目, 域或群的设置里建一条再来, 或关掉 同时接入工作区",
+        502 to "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
+        409 to "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
     )
 
     fun manual(p: AgentProduct?): Boolean = p != null && p.wire in MANUAL_PRODUCTS
@@ -116,14 +115,15 @@ object ConnectWs {
     /** 只有用户触发的云 Agent 经映射接工作区。 */
     fun offers(k: AgentKind, ws: ConnectWorkspace): Boolean = k == AgentKind.CLOUD_USER && ws != ConnectWorkspace.NONE
 
-    /** 表单下的灰字: Hark 写只在对话里派活, 其他用户触发写在群里 @ 它; 别的种类没有。 */
+    /** 只在自己对话里派活的产品 (Hark): 说明画成名称上方的提示条 (同协议 connectNoteIsLimit, #630)。 */
+    fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = k == AgentKind.CLOUD_USER && manual(p)
+
+    /** 选中产品后紧跟的一句 (名称上方): Hark 写只在对话里派活, 其他用户触发写在群里 @ 它; 别的种类没有。 */
     fun noteOf(k: AgentKind, p: AgentProduct?): String = when {
         k != AgentKind.CLOUD_USER -> ""
         manual(p) -> manualLine(AgentConnect.baseName(k, p))
         else -> USER_NOTE
     }
-
-    fun kindLine(k: AgentKind, line: String, workspace: Boolean): String = if (workspace && k == AgentKind.CLOUD_USER) KIND_LINE else line
 
     /** 接工作区时颁发失败的就地说明 (502 / 409); 别的状态照服务端原话。 */
     fun issueError(status: Int): String? = ERRORS[status]
