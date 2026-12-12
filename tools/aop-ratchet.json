@@ -341,12 +341,17 @@
   },
   "registered": {
     "protocol/src/v1/mapping.ts": "workspace.mapping.resolve",
+    "protocol/src/v1/plugin-hxoa-push.ts": "workspace.presence",
     "server/src/hxoa/mapping-api.ts": "perm.check",
     "server/src/ctx/grant-points.ts": "agent.grant.revoke",
     "server/src/hxoa/grant-link.ts": "agent.grant.issue",
     "server/src/hxoa/mapping-status.ts": "workspace.status.read",
     "server/src/hxoa/mapping.ts": "workspace.mapping.resolve",
     "server/src/cloud-agent/session-send.ts": "agent.session.send",
-    "server/src/hxoa/session.ts": "agent.session.dispatch"
+    "server/src/hxoa/session.ts": "agent.session.dispatch",
+    "server/src/hxoa/push-api.ts": "perm.check",
+    "server/src/hxoa/push-live.ts": "workspace.status.read",
+    "server/src/hxoa/push-store.ts": "ingest.adapt",
+    "server/src/hxoa/push.ts": "ingest.adapt"
   }
 }

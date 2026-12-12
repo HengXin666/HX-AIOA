@@ -7,6 +7,9 @@ import { GRANT_ASPECTS } from "./grant-link";
 import { MappingStore } from "./mapping";
 import { MAPPING_ROUTES } from "./mapping-api";
 import { StatusCache } from "./mapping-status";
+import { PUSH_ROUTES } from "./push-api";
+import { PushLive } from "./push-live";
+import { PushStore } from "./push-store";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
 import { SESSION_ASPECTS, Serial } from "./session";
 import { HXOA_MOUNT, HXOA_VIEW, renderHxoa } from "./view";
@@ -22,6 +25,9 @@ export class HxoaHub {
   readonly status = new StatusCache();
   // 云 Agent 会话 (#612 P12): 同一把令牌的派活与重置排队
   readonly serial = new Serial();
+  // hxoad 推送 (#612 P10): 登记与令牌事件审计落库, 心跳与在线只在内存
+  readonly push: PushStore;
+  readonly live = new PushLive();
 
   constructor(
     private readonly env: Env,
@@ -32,6 +38,7 @@ export class HxoaHub {
   ) {
     setupHxoa(sql, owner);
     this.mappings = new MappingStore(sql);
+    this.push = new PushStore(sql);
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
       conns: () => watchedConns(sql),
@@ -67,7 +74,7 @@ export const hxoaPlugin = defineServerPlugin({
   // 清单在私有源, 不随部署打包; 代码要连账号自己配置的任意 hxoa 地址, 随代码一起声明出网权限
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
-  routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES],
+  routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
   // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置
   aspects: { ...GRANT_ASPECTS, ...SESSION_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
@@ -92,5 +99,5 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
   },
-  purge: (hub, uid) => hub.of(uid).purge() + hub.mappings.purge(uid),
+  purge: (hub, uid) => hub.of(uid).purge() + hub.mappings.purge(uid) + hub.push.purge(uid),
 });

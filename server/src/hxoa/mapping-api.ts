@@ -29,8 +29,9 @@ import { resetAgentSession, revokeGrant } from "../ctx/grant-points";
 import { ApiFail, json, readJson } from "../http";
 import type { PluginRoute } from "../plugins/sdk/types";
 import { personOf } from "../plugins/who";
-import { readStatus, sessionRead } from "./mapping-status";
+import { readMapped, sessionRead } from "./mapping-status";
 import type { HxoaHub } from "./plugin";
+import { dropPush, ensurePush } from "./push";
 import { HxoaDown } from "./service";
 
 const ERR_SCOPE = "范围不对: 项目 j:..., 域 d:..., 群 r:<群 id>";
@@ -148,16 +149,21 @@ async function set(c: ReqCtx, uid: string): Promise<Response> {
   if (old) hub.status.drop(old);
   const mapping: Mapping = { id: randomId(MAPPING_ID_PREFIX), scope, conn: input.conn, ws: input.ws, owner: uid, created: Date.now() };
   hub.mappings.put(mapping);
+  // 推送登记失败不影响建映射: 记下状态, 照旧轮询
+  await ensurePush(hub, uid, input.conn, c.url.origin, mapping.created, true);
+  if (old && old.conn !== input.conn) await dropPush(hub, old);
   return json({ mapping });
 }
 
-function clear(c: ReqCtx, uid: string): Response {
+async function clear(c: ReqCtx, uid: string): Promise<Response> {
   const scope = scopeArg(c);
   must(c.core, uid, { act: SET, scope });
   const hub = hubOf(c);
   const old = hub.mappings.get(scope);
   if (old) hub.status.drop(old);
-  return json({ ok: hub.mappings.clear(scope) });
+  const ok = hub.mappings.clear(scope);
+  if (old) await dropPush(hub, old);
+  return json({ ok });
 }
 
 async function workspace(c: ReqCtx, uid: string): Promise<Response> {
@@ -167,7 +173,7 @@ async function workspace(c: ReqCtx, uid: string): Promise<Response> {
   const hit = hub.mappings.resolve(placeOf(c.core, roomScope(channel)));
   if (!hit) return json({ mapping: null } satisfies ChatWorkspace);
   const m = hit.mapping;
-  const status = await hub.status.get(m, () => readStatus(hub.of(m.owner), hub.mappings, m));
+  const status = await hub.status.get(m, () => readMapped(hub, m, c.url.origin));
   return json({ ...hit, status } satisfies ChatWorkspace);
 }
 
