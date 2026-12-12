@@ -75,6 +75,13 @@ export class HxoaHub {
     if (this.ctx && watchedConns(this.sql).length) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
   }
 
+  /** 账号删了或停用清除: 他的管理令牌删掉以前, 先收回经映射发出去与待删的连接令牌, 否则 Agent 还能动代码; hxoad 离线收不回也照清, 不挡删账号。 */
+  async purge(uid: string): Promise<number> {
+    const svc = this.of(uid);
+    await Promise.all(this.mappings.owned(uid).map((l) => svc.deleteToken(l.conn, l.tok).catch(() => undefined)));
+    return svc.purge() + this.mappings.purge(uid);
+  }
+
   async fire(): Promise<void> {
     if ((await this.watch.tick()) && this.ctx) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS);
   }
@@ -111,5 +118,5 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
   },
-  purge: (hub, uid) => hub.of(uid).purge() + hub.mappings.purge(uid) + hub.push.purge(uid) + hub.cards.purge(uid),
+  purge: async (hub, uid) => (await hub.purge(uid)) + hub.push.purge(uid) + hub.cards.purge(uid),
 });

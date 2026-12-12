@@ -240,6 +240,24 @@ test("权限与边界: 别人的网关 403, 第一次没给网关 409, 没经映
   await assert.rejects(t.send(plain.grant, "做", { target: t.target }), (e: unknown) => e instanceof ApiFail && e.status === 409 && e.message === ERR_CTX_NO_SESSION);
 });
 
+test("跨工作区: 同一接入上别的工作区的 Agent, 经这个群看不到会话, 也重置, 吊销不了", async () => {
+  const t = await setup();
+  const conn = t.hub.of("u_pa").conns()[0]!.id;
+  // 项目 j:b 只有 u_pa, 映射到同一接入的另一个工作区; 它的 Agent 令牌 id 落到 j:a 的群 G1 里来问
+  t.projects.ensureProject(proj("j:b"));
+  t.projects.joinProject("j:b", "u_pa", "admin");
+  t.projects.place("1002", "j:b", 0);
+  t.hub.mappings.put({ id: "map_b", scope: { kind: "project", id: "j:b" }, conn, ws: "f0f1", owner: "u_pa", created: 1 });
+  const { grant } = await t.core.ctx.store.issue("u_pa", { kind: "cloud-user", product: "muse", name: "别处", scope: { kind: "room", channel: "1002" }, perms: ["read"], ttlMs: 86_400_000 });
+  t.hub.mappings.link({ grant: grant.id, conn, tok: "cfff" }, "u_pa");
+  t.hub.mappings.putSession({ grant: grant.id, gen: 1, initVersion: 1, via: "gateway", gateway: "gw_secret", agentId: "bot_b" } as never, "u_pa");
+  const s = await t.req("u_x", MAPPING_ROUTES, "GET", `${t.agentPath("cfff")}/session`);
+  assert.equal(s.status, 404, JSON.stringify(s.body));
+  assert.equal((await t.req("u_pa", MAPPING_ROUTES, "POST", `${t.agentPath("cfff")}/reset`)).status, 404);
+  assert.equal((await t.req("u_pa", MAPPING_ROUTES, "DELETE", t.agentPath("cfff"))).status, 404);
+  assert.ok(t.core.ctx.store.grant(grant.id), "别处的授权还在");
+});
+
 test("吊销: 会话标结束, 记录全留着, 再派活 409", async () => {
   const t = await setup();
   const b = await t.issue();
