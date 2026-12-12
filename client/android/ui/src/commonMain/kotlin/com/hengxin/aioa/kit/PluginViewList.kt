@@ -26,14 +26,15 @@ import androidx.compose.ui.unit.dp
 private const val NO_VALUE = "--"
 private val SPARK_OPEN = 64.dp
 
-/** 列表: 收起只有名称, 次行 (note, 没有才 subtitle), facts 与右侧值; 其余点开看。 */
+/** 列表: 收起只有名称, 次行 (note, 没有才 subtitle), facts 与右侧值; 其余点开看。flat: 已在块里, 不再套板。 */
 @Composable
-internal fun PvRows(rows: List<PvRow>, empty: String?) {
+internal fun PvRows(rows: List<PvRow>, empty: String?, flat: Boolean = false) {
     if (rows.isEmpty()) return KitQuiet(empty ?: "暂无")
-    KitRowGroup { rows.forEach { r -> PvRowItem(r) } }
+    if (flat) rows.forEach { r -> PvRowItem(r) } else KitRowGroup { rows.forEach { r -> PvRowItem(r) } }
 }
 
-private fun canOpen(r: PvRow) = r.detail.isNotEmpty() || r.links.isNotEmpty() || r.spark.size > 1 || r.toggle != null || (!r.pin && r.actions.isNotEmpty()) || r.subtitle != null || r.delta != null
+// pin 行 (#612) 的动作已常显在行下, 不再给 ⌄ 就地展开: 一行只有一种点法, 与 Web 一致
+private fun canOpen(r: PvRow) = !r.pin && (r.detail.isNotEmpty() || r.links.isNotEmpty() || r.spark.size > 1 || r.toggle != null || r.actions.isNotEmpty() || r.subtitle != null || r.delta != null)
 
 @Composable
 private fun PvRowItem(r: PvRow, indent: Int = 0) {

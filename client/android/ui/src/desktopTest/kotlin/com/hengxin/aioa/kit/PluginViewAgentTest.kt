@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -59,13 +62,19 @@ class PluginViewAgentTest {
         assertTrue(cards.items[0].detail.first() is PvNode.Rail)
         val rows = ((VIEW.nodes[4] as PvNode.Section).nodes.single() as PvNode.Rows).rows
         assertTrue(rows.all { it.pin })
+        // 色条三端同一张表: 安卓按 THEME_SERIES 取令牌, 第 0 号与 Web SERIES[0] 同是 info
+        assertEquals(listOf(ThemeToken.Info, ThemeToken.Chart3, ThemeToken.Chart2, ThemeToken.Chart4, ThemeToken.Chart5), THEME_SERIES)
+        for (t in listOf(Minimal.light, Minimal.dark)) {
+            assertEquals(t.info, t.series(0))
+            assertEquals(t.series(1), t.series(1 + THEME_SERIES.size))
+        }
     }
 
     @Test
     fun renderAndAct() = runDesktopComposeUiTest(PHONE, 3200) {
         val host = AgentFxHost()
         setContent { AioaTheme(Appearance(dark = false)) { PluginViewBody(VIEW, host) } }
-        for (t in listOf("需要你看", "提交检查未过", "已 12 分 0 秒", "自上次查看以来", "1 次失败", "来自 2 个 Agent", "HX-AIOA", "2 个 Agent", "home 库", "在做", "等待", "已结束", "新 2 检查点 · 3 改动", "第 4 步 安卓模型/JSON/Kit 件/映射", "3/8", "impl", "已跑 30 秒", "已解决", "原始操作流", "计划已全部完成", "连接提示")) {
+        for (t in listOf("需要你看", "提交检查未过", "已跑 12 分 0 秒", "自上次查看以来", "1 次失败", "来自 2 个 Agent", "HX-AIOA", "2 个 Agent", "home 库", "在做", "等待", "已结束", "新 2 检查点 · 3 改动", "第 4 步 安卓模型/JSON/Kit 件/映射", "3/8", "impl", "已跑 30 秒", "已解决", "原始操作流", "计划已全部完成", "连接提示")) {
             onAllNodesWithText(t, substring = true).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty(), "渲染出 $t") }
         }
         // 时间线与文件片收在 原始操作流 里
@@ -75,6 +84,9 @@ class PluginViewAgentTest {
         onNodeWithText("+4").assertExists()
         onNodeWithText("全部标为已看").performClick()
         assertEquals(listOf("seenAll"), host.acted)
+        // pin 行的动作已常显, 行上不再给 ⌄ 就地展开 (一行一种点法)
+        onNodeWithText("worker · 3 个子 Agent").performClick()
+        onNodeWithText("worker · 3 个子 Agent").assertExists()
         // 行尾常显的删除不用点开, 先弹确认框, 取消不执行
         onAllNodesWithText("删除")[0].performClick()
         onNodeWithText("删除令牌 oa_2?").assertExists()
@@ -93,6 +105,23 @@ class PluginViewAgentTest {
         onRoot().captureRoboImage("$OUT/agents-$name.png")
     }
 
-    @Test fun light() = shot("light", dark = false, open = false)
+    // 点 删除 后的确认框: 标题 "删除令牌 oa_2?", 后果在下, 取消在左, 红色删除在右
+    private fun confirmShot(name: String, dark: Boolean) = runDesktopComposeUiTest(PHONE, SHOT_H) {
+        setContent {
+            // 减少动画: 确认框直接停在弹出后的样子再截
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                AioaTheme(Appearance(dark = dark)) {
+                    Box(Modifier.fillMaxSize().background(Aioa.colors.background).verticalScroll(rememberScrollState()).padding(16.dp)) { PluginViewBody(VIEW, AgentFxHost()) }
+                }
+            }
+        }
+        onAllNodesWithText("删除")[0].performClick()
+        waitForIdle()
+        onAllNodes(isRoot()).onLast().captureRoboImage("$OUT/agents-confirm-$name.png")
+    }
+
+    @Test fun light() = shot("light", dark = false, open = true)
     @Test fun dark() = shot("dark", dark = true, open = true)
+    @Test fun confirmLight() = confirmShot("light", dark = false)
+    @Test fun confirmDark() = confirmShot("dark", dark = true)
 }

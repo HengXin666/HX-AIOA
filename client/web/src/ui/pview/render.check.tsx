@@ -46,7 +46,7 @@ const fx = strip(renderToStaticMarkup(
     <Nodes nodes={(AGENTS.view as PluginView).nodes} />
   </NowCtx.Provider>,
 ));
-for (const s of ["需要你看", "提交检查未过", "已 12 分 0 秒", "自上次查看以来", "次失败", "来自 2 个 Agent", "全部标为已看", "HX-AIOA", "2 个 Agent", "home 库", "oa_2/", "在做", "等待", "已结束", "新 2 检查点 · 3 改动", "第 4 步", "安卓模型/JSON/Kit 件/映射", "/8", "impl", "协议节点定稿", "已跑 30 秒", "pnpm run typecheck", "已解决", "上一步", "原始操作流", "计划已全部完成", "改了", "连接提示", "合并"]) ok(fx.includes(s), `Agent 节点渲染出 ${s}`);
+for (const s of ["需要你看", "提交检查未过", "已跑 12 分 0 秒", "自上次查看以来", "次失败", "来自 2 个 Agent", "全部标为已看", "HX-AIOA", "2 个 Agent", "home 库", "oa_2/", "在做", "等待", "已结束", "新 2 检查点 · 3 改动", "第 4 步", "安卓模型/JSON/Kit 件/映射", "/8", "impl", "协议节点定稿", "已跑 30 秒", "pnpm run typecheck", "已解决", "上一步", "原始操作流", "计划已全部完成", "改了", "连接提示", "合并"]) ok(fx.includes(s), `Agent 节点渲染出 ${s}`);
 ok(!fx.includes("第 6 步") && fx.includes("/5"), "计划做完时不写第几步");
 ok(!fx.includes("client/web/src/ui/kit/agent.tsx"), "时间线与文件片收在 原始操作流 里, 点开前不渲染");
 ok((fx.match(/删除/g) ?? []).length === 2, "行尾常显的删除不点开也在, 确认框没打开前不渲染");

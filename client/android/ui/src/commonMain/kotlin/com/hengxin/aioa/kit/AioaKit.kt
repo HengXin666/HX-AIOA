@@ -41,7 +41,7 @@ private val STAT_MIN = 96.dp
 private val INSET = 16.dp
 private val TAG_DOT = 6.dp
 
-/** 区域卡片: 标题行 (图标, 标题, 计数, 右上动作) + 内容; 没标题时只有内容。 */
+/** 区域卡片: 标题行 (图标, 标题, 计数, 右上动作) + 内容; 没标题时只有内容。flush: 内容是一串 KitRow, 直接贴着块的左右边 (不再套一层板, 行自带内边距)。 */
 @Composable
 fun KitBlock(
     title: String?,
@@ -50,6 +50,7 @@ fun KitBlock(
     count: Int = 0,
     action: String = "",
     onAction: () -> Unit = {},
+    flush: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Aioa.colors
@@ -68,7 +69,8 @@ fun KitBlock(
                 if (action.isNotEmpty()) Text(action, c.textSecondary, BODY_SP, Modifier.pointerTap(onAction))
             }
         }
-        Column(
+        if (flush) Column(Modifier.fillMaxWidth().padding(top = if (title == null) 4.dp else 0.dp, bottom = 4.dp), content = content)
+        else Column(
             Modifier.fillMaxWidth().padding(start = INSET, end = INSET, top = if (title == null) 12.dp else 0.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,

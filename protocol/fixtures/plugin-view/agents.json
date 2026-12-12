@@ -33,7 +33,7 @@
       "time": {
        "at": 1765499280000,
        "fmt": "span",
-       "label": "已 "
+       "label": "已跑 "
       },
       "action": {
        "call": "open",
@@ -264,6 +264,7 @@
         "ckpt": {
          "label": "block",
          "text": "等主人确认映射挂在项目层",
+         "tone": "warning",
          "time": {
           "at": 1765499160000,
           "fmt": "ago"
@@ -385,13 +386,6 @@
         "subtitle": "worker · 3 个子 Agent",
         "value": "在线",
         "tone": "success",
-        "badges": [
-         {
-          "text": "在做",
-          "tone": "success",
-          "live": true
-         }
-        ],
         "pin": true,
         "actions": [
          {
@@ -416,12 +410,7 @@
         "title": "hark",
         "subtitle": "direct · 上次 2 小时前",
         "value": "离线",
-        "badges": [
-         {
-          "text": "空闲",
-          "tone": "muted"
-         }
-        ],
+        "tone": "muted",
         "pin": true,
         "actions": [
          {
