@@ -20,11 +20,15 @@ import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentProduct
 import com.hengxin.aioa.proto.CloudMode
+import com.hengxin.aioa.proto.ConnectAgent
+import com.hengxin.aioa.proto.ConnectGateway
+import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.ConnectWorkspace
 import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.proto.CtxGrantCreate
+import com.hengxin.aioa.proto.CtxGrantTarget
 import com.hengxin.aioa.proto.CtxMention
 import com.hengxin.aioa.proto.CtxMentionMode
 import com.hengxin.aioa.proto.CtxPerm
@@ -33,6 +37,7 @@ import com.hengxin.aioa.proto.CtxScope
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.agents.OneTimePrompts
+import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
 import com.hengxin.aioa.ui.ctx.CtxApi
 import com.hengxin.aioa.ui.ctx.CtxGrants
 import kotlinx.coroutines.launch
@@ -86,6 +91,15 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     // 单独展示的产品随本群在读一起读 (#589); 读不到时只剩 其他
     val room by produceState<CtxRoomBots?>(null, group) { value = api.room(group).getOrElse { CtxRoomBots(emptyList(), AgentFeatured(emptyList(), emptyList())) } }
     val bots = room?.bots.orEmpty()
+    // 接哪个账号 (#640): 进页读一次已接入的网关与工作区 Agent; 读完前不给生成, 读不到按空 (允许只接本群)
+    var tpick by remember { mutableStateOf<String?>(null) }
+    val targets by produceState<List<ConnectTarget>?>(null, group) {
+        val ca = CloudAgentApi(context.applicationContext)
+        val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
+        value = ConnectWs.targetsOf(gws.map { g ->
+            ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { ConnectAgent(it.id, it.name, it.accountId, it.status) })
+        })
+    }
     // 群的工作区映射 (#612 P8): 有映射且选用户触发时出 "同时接入工作区", 默认开; 409 后重读
     var wsOn by remember { mutableStateOf(ConnectWs.DEFAULT) }
     var wsLoad by remember { mutableIntStateOf(0) }
@@ -101,6 +115,10 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     // 名字只在本群判重名 (#586): 默认名避开群里所有 Agent, 我在别的群的令牌不算
     val inRoom = AgentConnect.roomNames(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name })
     val name = slot?.let { names[it] ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
+    // 接哪个账号只给用户触发; 没手动选时按同名默认 (单个候选直接选)
+    val tlist = if (kind == AgentKind.CLOUD_USER) targets.orEmpty() else emptyList()
+    val tval = tpick ?: ConnectWs.targetDefault(tlist, name)
+    val target = tlist.firstOrNull { it.value == tval }
     val roomNames = inRoom.filterNot { AgentConnect.nameTaken(it, issued) } + rejected
     val opts = values[kind].orEmpty()
     val withWs = ConnectWs.offers(kind, workspace) && wsOn
@@ -112,7 +130,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             busy = s
             // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
             names[s] = name.trim()
-            val ask = Ask(name, task, opts, withWs)
+            val ask = Ask(name, task, opts, withWs, target?.target)
             model.viewModelScope.launch {
                 issue(model, api, group, s, ask).onSuccess { issued += ask.name.trim(); if (current == s) creds[s] = it else drop(it) }.onFailure {
                     if (it.message == AgentConnect.NAME_TAKEN) rejected += ask.name.trim() else if (current == s) err = it.message
@@ -140,6 +158,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         ConnectView(
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
             line = cred?.line, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
+            targets = if (kind == AgentKind.CLOUD_USER) targets else null, target = target?.value,
         ),
         onFamily = { family = it },
         onMode = { mode = it },
@@ -148,6 +167,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onName = { v -> edit { slot?.let { names[it] = v } } },
         onValues = { v -> edit { values[kind] = v } },
         onWorkspace = { on -> edit { wsOn = on; err = null } },
+        onTarget = { v -> edit { tpick = v; err = null } },
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,
@@ -155,7 +175,9 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     )
 }
 
-private class Ask(val name: String, val task: String, val values: Map<String, List<String>>, val workspace: Boolean = false)
+private class Ask(
+    val name: String, val task: String, val values: Map<String, List<String>>, val workspace: Boolean = false, val target: CtxGrantTarget? = null,
+)
 
 private const val HTTP_CONFLICT = 409
 
@@ -163,9 +185,9 @@ private const val HTTP_CONFLICT = 409
 private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: String, ask: Ask): Result<Cred> {
     val kind = kindOf(slot)
     return if (kind.token) {
-        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace)
+        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace, ask.target)
         val mention = CtxMentionMode.entries.firstOrNull { it.wire == t.mention }?.let { CtxMention(it, null) }
-        api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace)).map { r ->
+        api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             Cred(slot, r.grant.id, r.prompt)
         }

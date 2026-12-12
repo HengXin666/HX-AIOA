@@ -1,4 +1,4 @@
-import { PATH_AVATAR, PATH_CHATS, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
+import { PATH_AVATAR, PATH_CHATS, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { chats } from "../../core/chats";
 import { link } from "../../core/link";
@@ -9,10 +9,11 @@ import { MOCK_CHATS, MOCK_NOW, MOCK_PROJECTS, MOCK_USERS } from "../../core/proj
 import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
 import InfoPage from "./info/InfoPage";
+import { BotManage } from "./info/BotManage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 
-// ?mock=agents (#586 #590 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌
-// open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听
+// ?mock=agents (#586 #590 #641 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌; 恒心的 Hark 接了网关账号 (行下次行带 网关 / Agent 名, 管理弹层有 接的账号 与 回复归档到群)
+// open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听; manage 自动打开恒心的 Hark 的管理弹层
 const q = new URLSearchParams(location.search);
 const CH = "1101";
 const OPEN = q.get("open");
@@ -26,11 +27,29 @@ const CHAT_SEG = "/chats/";
 const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
 
 const BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true },
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true },
   { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true },
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false },
 ];
+// 网关与工作区 (#641): 管理弹层按 target.gateway / agentId 解析 "接的账号"; 改归档开关时回 grant
+const GATEWAYS = [{ id: "gw_hark", name: "Hark 网关", base: "https://hark.example", at: MOCK_NOW }];
+const WORKSPACE = { groups: [], agents: [{ id: "agent_hark", name: "Hark 助手", groupId: "g_hark", accountId: "acc_hark", status: "working" }], accounts: [] };
+const GRANT = {
+  id: BOTS[0]!.id.slice("ctx:".length),
+  name: BOTS[0]!.label,
+  uid: OWNER.id,
+  kind: BOTS[0]!.kind,
+  product: BOTS[0]!.product,
+  scope: { kind: "room", channel: CH },
+  perms: ["read", "listen", "send"],
+  triggers: ["mention"],
+  prefix: "",
+  created: MOCK_NOW,
+  expires: MOCK_NOW + 90 * 86_400_000,
+  target: BOTS[0]!.target,
+  archive: BOTS[0]!.archive,
+};
 // 定时巡群的云 Agent (群密钥) 一个, 群资料里与外接令牌的合在一段 (#591)
 const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN };
 const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel !== CH ? c : MEMBER ? { ...c, role: "member" } : { ...c, role: "owner", agents: [POLL] }));
@@ -46,11 +65,17 @@ const MESSAGES = [
   ev(ctxSrc("ctx:ctx_old", "老周的助手"), "上周的构建日志我归档了 (这把令牌已结束)", 8),
 ];
 
-mockApi(ME, (path) => {
+mockApi(ME, (path, init) => {
   if (path === PATH_CHATS) return { chats: CHATS };
   if (path === PATH_PROJECTS) return MOCK_PROJECTS;
   if (path === PATH_SETTINGS) return { settings: {} };
   if (path === PATH_FAVORITES) return { favorites: [] };
+  if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
+  if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_hark")) return WORKSPACE;
+  if (path === PATH_CTX_GRANT.replace("{id}", GRANT.id) && init?.method === "PATCH") {
+    const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean };
+    return { grant: { ...GRANT, ...p } };
+  }
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   const at = path.indexOf(CHAT_SEG);
   if (at < 0) return undefined;
@@ -65,6 +90,7 @@ mockApi(ME, (path) => {
 function Page() {
   const page = OPEN === "agents" || OPEN === "settings" ? OPEN : null;
   const info = page || OPEN === "info";
+  const [manage, setManage] = useState(q.has("manage"));
   return (
     <div className="flex h-screen">
       <div className="min-w-0 flex-1">
@@ -77,6 +103,7 @@ function Page() {
       ) : (
         <InspectorPane channel={CH} onClose={() => undefined} />
       )}
+      {page === "agents" && manage && <BotManage channel={CH} bot={BOTS[0]!} onClose={() => setManage(false)} />}
     </div>
   );
 }

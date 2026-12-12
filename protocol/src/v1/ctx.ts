@@ -66,8 +66,10 @@ export type CtxGrant = {
   client?: string;
   // 第一次用令牌调 /ctx/* 的时间; 这一刻服务端在群里发 "已接入" (#534)
   joined?: number;
-  // 接入时选的网关账号 (#640): 派活发到这里, 有它就走网关
-  target?: CtxGrantTarget;
+  // 接入时选的网关账号 (#640): 派活发到这里, 有它就走网关; null 表示管理里清掉 (自动同名匹配)
+  target?: CtxGrantTarget | null;
+  // 网关回复是否转进群归档 (#641): 没存按开, 显式 false 才不转
+  archive?: boolean;
 };
 export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string };
 
@@ -287,14 +289,14 @@ export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
 export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
 export type AgentProduct = CtxProduct | CloudProduct;
 // PATCH /ctx-grants/{id}: 目前只能改谁能 @
-export type CtxGrantPatch = { mention: CtxMention };
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; target?: CtxGrantTarget | null };
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string } };
 export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean };
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean; target?: CtxGrantTarget; archive?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin">;
 export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}) });

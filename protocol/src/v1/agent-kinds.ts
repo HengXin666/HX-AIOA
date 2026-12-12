@@ -115,6 +115,9 @@ export const agentFamilyLabel = (k: AgentKind | undefined): string => (k ? AGENT
 // 群管理的外接读取开关 (#586): 只管成员拿外接令牌接入的两种, 标题只说它管到的那一类, 两端照这里写
 export const CTX_TOGGLE = "允许成员接入的 Agent 读取";
 export const CTX_TOGGLE_SUB = `关掉后${AGENT_FAMILY_LABEL.local} 与用户触发的${AGENT_FAMILY_LABEL.cloud} 都看不到也发不了这个群; 定时巡群不受影响`;
+// 网关回复归档开关 (#641): 群资料里该 Agent 行的管理弹层, 默认开
+export const CTX_ARCHIVE = "回复归档到群";
+export const CTX_ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动";
 
 // 一句话接入 (#534): 三种 Agent 都只收这一句, 网页指引由服务端按凭据现算 (种类, 模式, 范围)
 export const PATH_AGENT_SETUP = "/agent-setup/{secret}";

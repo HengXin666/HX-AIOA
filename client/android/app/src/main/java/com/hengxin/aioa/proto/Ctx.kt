@@ -121,6 +121,10 @@ data class CtxGrant(
     val client: String? = null,
     /** 本地 Agent 或用户触发的云 Agent (#534), 按协议 tokenKindOf 从数据推导; 认不出是 null, 显示 Agent (#586)。 */
     val kind: AgentKind? = null,
+    /** 网关账号 (#640): 有值时派活发到这个账号的新对话。 */
+    val target: CtxGrantTarget? = null,
+    /** 网关回复归档到群 (#641): 只有显式 false 是关。 */
+    val archive: Boolean? = null,
 ) {
     fun expired(now: Long) = expires <= now
 }
@@ -210,6 +214,8 @@ data class CtxGrantCreate(
     val product: AgentProduct? = null,
     /** 同时经工作区映射颁发 hxoa 连接令牌 (#612 P7 P8): 只给用户触发的云 Agent, 两把都不过期。 */
     val workspace: Boolean = false,
+    /** 接哪个网关账号 (#640): 只给用户触发的云 Agent。 */
+    val target: CtxGrantTarget? = null,
 )
 
 data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: String)
@@ -218,7 +224,10 @@ data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: St
  * 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, label 是令牌名 (不带颁发者前缀, 默认名据此避开重名, #586),
  * kind 是本地 Agent 或用户触发的云 Agent (认不出为 null, 不冒充本地), product 是主人点的产品 (头像按 AgentFamily.shown 画品牌, 没单独展示的画通用图标), canMention 是我能不能 @ 触发它。
  */
-data class CtxChatBot(val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean, val kind: AgentKind?, val label: String = name, val product: String? = null)
+data class CtxChatBot(
+    val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean, val kind: AgentKind?, val label: String = name,
+    val product: String? = null, val target: CtxGrantTarget? = null, val archive: Boolean? = null,
+)
 data class CtxIssuer(val id: String, val name: String)
 
 /** 本群定时巡群的只读名单 (#601, 同协议 CtxPollAgent): 成员拿不到群资料里的 agents, 只给展示要的字段。 */

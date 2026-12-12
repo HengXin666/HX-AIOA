@@ -72,16 +72,31 @@ function firstRound(o: Op, target: GrantPoints["agent.session.dispatch"]["in"]["
   const base = { grant: o.grant.id, gen: 1, initVersion: 0 };
   if (sessionViaOf(o.grant.product, o.grant.target) === "manual") return { ...base, via: "manual" };
   // 接入时选了网关账号 (#640) 就用它
-  target = target ?? o.grant.target;
-  if (!target) throw conflict(ERR_NO_TARGET);
-  return { ...base, via: "gateway", gateway: target.gateway, agentId: target.agentId, ...(target.accountId ? { accountId: target.accountId } : {}) };
+  const picked = target ?? o.grant.target ?? undefined;
+  if (!picked) throw conflict(ERR_NO_TARGET);
+  return { ...base, via: "gateway", gateway: picked.gateway, agentId: picked.agentId, ...(picked.accountId ? { accountId: picked.accountId } : {}) };
+}
+
+/** 管理里改了网关账号 (#640): 新目标另开一轮, 旧对话保留, 下一句活发到新账号的新对话。 */
+function retarget(s: AgentSession, target: GrantPoints["agent.session.dispatch"]["in"]["target"] | null | undefined, now: number): AgentSession {
+  if (target === undefined) return s;
+  const cur = s.via === "gateway" ? { gateway: s.gateway, agentId: s.agentId, accountId: s.accountId } : undefined;
+  const same = target ? cur && s.gateway === target.gateway && s.agentId === target.agentId && (s.accountId ?? "") === (target.accountId ?? "") : !cur;
+  if (same) return s;
+  if (!target) {
+    const { gateway: _gateway, agentId: _agentId, accountId: _accountId, projectId: _projectId, ...rest } = resetSession(s, now);
+    return { ...rest, via: "manual" };
+  }
+  const { accountId: _old, ...rest } = resetSession(s, now);
+  return { ...rest, via: "gateway", gateway: target.gateway, agentId: target.agentId, ...(target.accountId ? { accountId: target.accountId } : {}) };
 }
 
 /** 派活: 没有会话就开第 1 轮, 要重置就开新一轮 (先落库再发, 旧轮次不动); 按 sessionStep 补初始化或增量, 和活拼成一条发到最新一轮。 */
 async function dispatch(o: Op, owner: string, x: GrantPoints["agent.session.dispatch"]["in"]): Promise<AgentDispatched> {
   allow(o, owner);
   const cur = live(o.hub.mappings.session(o.grant.id));
-  const s = !cur ? firstRound(o, x.target) : x.mode === "reset" ? resetSession(cur, o.now) : cur;
+  const target = x.target !== undefined ? x.target : o.grant.target;
+  const s = !cur ? firstRound(o, target ?? undefined) : retarget(x.mode === "reset" ? resetSession(cur, o.now) : cur, target, o.now);
   if (s !== cur) o.hub.mappings.putSession(s, o.grant.uid);
   const step = sessionStep(s, o.version);
   const out = await deliver(o, s, step, [...lead(o, s, step), x.text].join(GAP));
@@ -114,7 +129,7 @@ export const ARCHIVE_ASPECTS: GrantAdvices<HxoaHub> = {
     let sent = before.sent;
     for (const id of hub.mappings.grantsAt(x.gateway, x.accountId, x.projectId)) {
       const g = core.ctx.store.grant(id);
-      if (!g || g.uid !== x.uid || g.scope.kind !== "room") continue;
+      if (!g || g.uid !== x.uid || g.scope.kind !== "room" || g.archive === false) continue;
       const head = (x.status === "done" ? ARCHIVE_HEAD : ARCHIVE_FAIL).replace("{name}", g.name);
       if (await postAsGrant(core, g, g.scope.channel, `${head}\n${x.text}`)) sent++;
     }

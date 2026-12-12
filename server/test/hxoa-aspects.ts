@@ -12,6 +12,7 @@ export function aspectHost(core: () => Core, plugs: Plug[], on = () => true) {
   const sorted = [...plugs].sort((a, b) => (a.id < b.id ? -1 : 1));
   return {
     get: (id: string) => plugs.find((p) => p.id === id)?.svc,
+    on: (_id: string, _uid?: string) => on(),
     aspects: (point: GrantPoint) =>
       on()
         ? sorted.flatMap((p) => {

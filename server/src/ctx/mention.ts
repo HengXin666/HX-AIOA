@@ -30,7 +30,7 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
-import { ctxRooms, ctxSees } from "./access";
+import { checkTarget, ctxRooms, ctxSees } from "./access";
 import { ERR_CTX_MENTION } from "./constants";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
@@ -110,7 +110,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   for (const g of grants) {
     const u = c.core.users.get(g.uid)!;
     const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id)!, label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id)!, label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
   }
   const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
   return json({ bots, polls, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
@@ -120,7 +120,22 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const g = c.core.ctx.store.grant(idParam(c));
   if (!g || g.uid !== uid) throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
-  const next: CtxGrant = { ...g, mention: mentionArg(c.core, (await body(c)).mention) };
+  const p = await body(c);
+  const next: CtxGrant = { ...g };
+  if ("mention" in p) next.mention = mentionArg(c.core, p.mention);
+  // #641: 只收布尔; 缺省按开, 不想存 true
+  if ("archive" in p) {
+    if (typeof p.archive !== "boolean") throw bad("archive 要是布尔值");
+    if (p.archive) delete next.archive;
+    else next.archive = false;
+  }
+  // #640: null 清掉, 回到同名匹配
+  if ("target" in p) {
+    const target = await checkTarget(c.core, uid, g.kind, p.target);
+    if (target) next.target = target;
+    else if (p.target === null) next.target = null;
+    else delete next.target;
+  }
   c.core.ctx.store.update(next);
   return json({ grant: next });
 }

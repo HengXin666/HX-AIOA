@@ -210,9 +210,11 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.pview.cards` `ui.pview.rail` `ui.pview.chips` `ui.pview.attention` | 节点 → 画法 | 两端通用渲染器 (`withPoint` / `Point`) | P2 |
 | `ui.pview.row.actions` (列表型) | 行 → 常显动作 | 连接提示 / 合并 / 删除, 删除带确认 | P2 |
 | `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区映射" 段; Agent 行 → 吊销 / 重置会话 | 第 10 节 | P5 P6 P12 |
+| `ui.group.agent.actions` (列表型) | 群资料 → 外接 Agent 行 → 管理弹层 (接的账号与 "回复归档到群" 开关) | 只有颁发人能打开; 开关默认开, 关掉后网关回复不再转进群 | #641 |
 | `ui.project.mapping` | 项目 / 域设置 → 映射行 | 选接入与工作区, 显示继承来源 | P5 P6 |
 | `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
+| `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 按网关分组列主人网关里的 Agent 与账号; 只有一个候选或同名时默认选中; 有网关必选 | #640 |
 | `ui.dispatch.mode` (列表型) | 派活 → 选项 | 继续当前会话 (默认) / 新任务, 重置会话 | P11 P12 |
 | `ui.chat.card.progress` | 进度卡消息 → 画法 | 第 8 节 | P11 |
 

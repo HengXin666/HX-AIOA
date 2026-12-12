@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -213,7 +213,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const note = connectNoteOf(kind, product ?? undefined, !!target);
   const noteLine =
     note &&
-    (connectNoteIsLimit(kind, product ?? undefined) && !target ? (
+    (connectNoteIsLimit(kind, product ?? undefined) ? (
       <div data-connect-note="limit">
         <KitNotice tone="primary" icon={<MessageSquare />}>
           {note}
@@ -224,13 +224,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         {note}
       </p>
     ));
-  // 同时接入工作区固定在名称正下方, 高级设置一律在它下面 (#630)
+  // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
+  const targetRow = kind === "cloud-user" && targets !== null ? <TargetPick list={tlist} value={tval} disabled={locked} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
   const form = slot && (
     <>
       {noteLine}
-      {kind === "cloud-user" && targets !== null && <TargetPick list={tlist} value={tval} disabled={locked} onChange={(v) => edit(() => (setTpick(v), setErr("")))} />}
-      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
+      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={<>{targetRow}{wsRow}</>} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {kind === "cloud-poll" && (
         <Field label={POLL_TASK}>
           <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={POLL_HINT} data-connect-task="" />
@@ -300,7 +300,10 @@ function TargetPick({ list, value, disabled, onChange }: { list: ConnectTarget[]
   return (
     <div className="flex flex-col gap-2" data-connect-target="">
       {groups.map((g) => (
-        <KitChips key={g} label={groups.length > 1 ? `${CONNECT_TARGET_PICK} · ${list.find((t) => t.gateway === g)!.gatewayName}` : CONNECT_TARGET_PICK} wrap options={list.filter((t) => t.gateway === g).map((t) => ({ value: t.value, label: t.label, disabled }))} value={value || null} onChange={(v) => v && onChange(v)} />
+        <div key={g} className="flex flex-col gap-1.5">
+          <p className="text-xs text-muted-foreground">{groups.length > 1 ? `${CONNECT_TARGET_PICK} · ${list.find((t) => t.gateway === g)!.gatewayName}` : CONNECT_TARGET_PICK}</p>
+          <KitChips label={CONNECT_TARGET_PICK} wrap options={list.filter((t) => t.gateway === g).map((t) => ({ value: t.value, label: [t.label, connectTargetStatus(t.status)].filter(Boolean).join(" · "), disabled }))} value={value || null} onChange={(v) => v && onChange(v)} />
+        </div>
       ))}
     </div>
   );

@@ -1,6 +1,7 @@
 import { agentAccess, kindTitle, type ChatAgent, type ChatMeta, type CtxPollAgent } from "@hx-aioa/protocol";
+import { useState } from "react";
 import { AgentIcon, KIT_AVATAR_PX } from "../../kit";
-import { usePresence } from "../../../app/hooks";
+import { usePresence, useUser } from "../../../app/hooks";
 import { agentBus } from "../../../core/agent-bus";
 import { useChatBots, useChatPolls, useFeatured } from "../../../core/ctx";
 import { KitQuiet, KitRow, KitRowGroup } from "../../kit";
@@ -8,7 +9,8 @@ import { AgentFace } from "../AgentFace";
 import { AgentRow } from "../AgentRow";
 import { BOTS_EMPTY, CTX_OFF_NOTE, POLL_BY } from "../agent-kinds";
 import { CtxBotRow } from "../ProfileParts";
-import { canManageAgents, type InfoWho } from "./model";
+import { BotManage, useTargetNames } from "./BotManage";
+import { canManageAgents, targetFallback, targetNameOf, type InfoWho } from "./model";
 
 const POLL_KIND = `${kindTitle("cloud-poll")} · ${POLL_BY}`;
 
@@ -29,6 +31,7 @@ function MemberPollRow({ p, listening }: { p: CtxPollAgent; listening: boolean }
 export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const ch = meta.channel;
   const pres = usePresence(ch);
+  const me = useUser();
   const listening = new Set(pres.listening.map((l) => l.id));
   const off = meta.ctx === false;
   const bots = useChatBots(ch);
@@ -39,6 +42,9 @@ export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const names = polls.length ? [] : (shared ?? []);
   const heard = new Set(pres.listening.map((l) => l.name));
   const ctxs = off ? [] : (bots ?? []);
+  const [managing, setManaging] = useState<string | null>(null);
+  const targetNames = useTargetNames(ctxs.some((b) => b.target));
+  const managed = managing ? ctxs.find((b) => b.id === managing) : undefined;
   const now = Date.now();
   const count = polls.length + names.length + ctxs.length;
   return (
@@ -52,10 +58,11 @@ export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
           <MemberPollRow key={p.name} p={p} listening={heard.has(p.name)} />
         ))}
         {ctxs.map((b) => (
-          <CtxBotRow key={b.id} channel={ch} bot={b} featured={featured} />
+          <CtxBotRow key={b.id} channel={ch} bot={b} featured={featured} targetName={b.target ? (targetNameOf(b.target, targetNames) ?? targetFallback(b.target)) : undefined} onManage={b.issuer.id === me?.id ? () => setManaging(b.id) : undefined} />
         ))}
       </KitRowGroup>
       {off && <p className="text-xs text-muted-foreground">{CTX_OFF_NOTE}</p>}
+      {managed && <BotManage channel={ch} bot={managed} onClose={() => setManaging(null)} />}
     </div>
   );
 }

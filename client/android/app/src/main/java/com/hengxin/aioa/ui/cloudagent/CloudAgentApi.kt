@@ -56,6 +56,8 @@ data class CaAccount(
     val label get() = name.ifEmpty { email.ifEmpty { id } }
 }
 data class CaAccountList(val groups: List<CaGroup>, val accounts: List<CaAccount>)
+// 工作区里的一个云 Agent (#640): status 是云端实时状态 (working 工作中), 没有就是空闲
+data class CaWorkspaceAgent(val id: String, val name: String, val accountId: String?, val status: String? = null)
 // status 是云端给的实时状态 (working 工作中 / unread 有未读), 没有就是空闲; activityAt 毫秒, 0 为不知道
 data class CaProject(val id: String, val kind: String, val title: String, val activityAt: Long = 0, val status: String? = null)
 data class CaRun(val messageId: String, val accountId: String?, val projectId: String?, val text: String, val at: Long, val status: String, val error: String?)
@@ -87,6 +89,10 @@ private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(f) }
 
 internal fun parseGateways(b: JSONObject): List<CaGateway> = b.optJSONArray("gateways").map(::parseGateway)
+
+internal fun parseWorkspaceAgents(b: JSONObject): List<CaWorkspaceAgent> = b.optJSONArray("agents").map {
+    CaWorkspaceAgent(it.optString(K_ID), it.optString(K_NAME), it.s(K_ACCOUNT), it.s("status"))
+}
 
 private fun parseGateway(o: JSONObject): CaGateway {
     val h = o.optJSONObject("health")
@@ -158,6 +164,8 @@ internal class CloudAgentApi(private val context: Context) {
     private fun acc(id: String, accountId: String, vararg tail: String) = gw(id, ACCOUNTS, accountId) + tail
 
     suspend fun gateways(health: Boolean = false) = parseGateways(call(GET, listOf(CA_GATEWAYS), query = if (health) mapOf("health" to "1") else emptyMap()))
+    /** 网关工作区里的 Agent (#640): 接入窗口与群资料管理弹层的 "接哪个账号" 候选。 */
+    suspend fun workspaceAgents(id: String): Result<List<CaWorkspaceAgent>> = runCatching { parseWorkspaceAgents(call(GET, gw(id, "workspace"))) }
     suspend fun add(name: String, base: String, token: String) {
         call(POST, listOf(CA_GATEWAYS), JSONObject().put(K_NAME, name).put("base", base).put("token", token))
     }

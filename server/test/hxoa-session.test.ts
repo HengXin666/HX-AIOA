@@ -69,7 +69,7 @@ function fakeGateway() {
     calls.push(`${method} ${path}`);
     if (path === "/health") return Response.json({ ok: true, version: "1.0.0" });
     if (new Headers(init?.headers).get("Authorization") !== `Bearer ${CLOUD_TOKEN}`) return Response.json({ ok: false, error: { message: "令牌无效" } }, { status: 401 });
-    if (method === "GET" && path === "/workspace") return Response.json({ ok: true, workspace: { groups: [], bots: [], accounts: {} } });
+    if (method === "GET" && path === "/workspace") return Response.json({ ok: true, workspace: { groups: [], bots: [{ id: BOT, name: "Hark", activeAccountId: ACCOUNT }], accounts: {} } });
     const text = () => (JSON.parse(String(init?.body)) as { text: string }).text;
     if (method === "POST" && path === `/bots/${BOT}/messages`) {
       convs.get("p0")!.push(text());
@@ -278,11 +278,21 @@ test("吊销: 会话标结束, 记录全留着, 再派活 409", async () => {
 
 test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活发到那个账号", async () => {
   const t = await setup();
-  const b = await t.issue({ product: "hark", name: "Hark", target: { gateway: "gw_x", agentId: "a_x", accountId: "acc_x" } });
+  const target = { ...t.target, accountId: ACCOUNT };
+  const b = await t.issue({ product: "hark", name: "Hark", target });
   assert.deepEqual(b.grant.perms, ["read"]);
-  assert.deepEqual(b.grant.target, { gateway: "gw_x", agentId: "a_x", accountId: "acc_x" });
+  assert.deepEqual(b.grant.target, target);
   const r = await t.send(b.grant, "做 #1").catch((e: unknown) => e);
   assert.ok(!(r as { manual?: unknown }).manual, "不再给手动贴的一句话");
+});
+
+test("颁发带 target 时校验网关属于颁发人 (#640): 别人的网关 403", async () => {
+  const t = await setup();
+  const theirs = (await t.cloud.of("u_pa").add({ name: "别人的", base: CLOUD, token: CLOUD_TOKEN })).id;
+  const r = await t.req("u_in", CTX_GRANT_ROUTES, "POST", "/ctx-grants", {
+    kind: "cloud-user", product: "hark", scope: { kind: "room", channel: G1 }, perms: ["read"], target: { gateway: theirs, agentId: BOT },
+  });
+  assert.equal(r.status, 403, JSON.stringify(r.body));
 });
 
 test("网关回复归档 (#641): 绑定这个对话的授权以自己的身份发进群, 对不上的不发", async () => {
@@ -294,4 +304,51 @@ test("网关回复归档 (#641): 绑定这个对话的授权以自己的身份�
   assert.deepEqual(await replyArchive(t.core, { uid: "u_in", gateway: t.gw, accountId: s.accountId!, projectId: s.projectId!, text: "做完了", status: "done" }), { sent: 1 });
   assert.deepEqual(await replyArchive(t.core, { uid: "u_in", gateway: t.gw, accountId: s.accountId!, projectId: "别的对话", text: "x", status: "done" }), { sent: 0 });
   assert.deepEqual(await replyArchive(t.core, { uid: "u_x", gateway: t.gw, accountId: s.accountId!, projectId: s.projectId!, text: "x", status: "done" }), { sent: 0 }, "别人的网关不转");
+});
+
+test("管理里补选网关账号 (#640): 之前手动, 补选后下一句活自动发到网关新对话", async () => {
+  const t = await setup();
+  const b = await t.issue({ product: "hark", name: "Hark" });
+  const first = await t.send(b.grant, "做 #1");
+  assert.ok(first.manual, "没选账号时 Hark 手动贴");
+  const p = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { target: t.target });
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  assert.deepEqual((p.body as { grant: CtxGrant }).grant.target, t.target);
+  const second = await t.send((p.body as { grant: CtxGrant }).grant, "做 #2");
+  assert.equal(second.step, "init", "换目标等于重置会话, 补发初始化");
+  assert.equal(second.manual, undefined, "走网关");
+  assert.equal(t.g.convs.get("p0")!.length, 1, "只发了补选后这一条");
+  assert.match(t.g.convs.get("p0")!.at(-1)!, /做 #2$/);
+});
+
+test("管理里清掉网关账号 (#640): 下一句活回到手动贴", async () => {
+  const t = await setup();
+  const b = await t.issue({ product: "hark", name: "Hark", target: { ...t.target, accountId: ACCOUNT } });
+  const first = await t.send(b.grant, "做 #1");
+  assert.equal(first.manual, undefined, "先走网关");
+  const p = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { target: null });
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  assert.equal((p.body as { grant: CtxGrant }).grant.target, null, "目标已清掉");
+  const second = await t.send((p.body as { grant: CtxGrant }).grant, "做 #2");
+  assert.equal(second.step, "init", "清目标等于重置会话, 补发初始化");
+  assert.ok(second.manual, "回到手动贴");
+  assert.equal(t.g.convs.get("p1")!.length, 1, "清目标后不再往网关发");
+});
+
+test("回复归档开关 (#641): 关掉后不再转, 重新打开继续转", async () => {
+  const t = await setup();
+  const b = await t.issue({ product: "hark", name: "Hark", target: { ...t.target, accountId: ACCOUNT } });
+  const r = await t.send(b.grant, "做 #1");
+  const s = r.session as { accountId?: string; projectId?: string };
+  assert.ok(s.accountId && s.projectId);
+  const x = { uid: "u_in", gateway: t.gw, accountId: s.accountId!, projectId: s.projectId!, text: "做完了", status: "done" };
+  assert.deepEqual(await replyArchive(t.core, x), { sent: 1 });
+  const off = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { archive: false });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.equal((off.body as { grant: CtxGrant }).grant.archive, false);
+  assert.deepEqual(await replyArchive(t.core, x), { sent: 0 }, "关掉后不再转");
+  const on = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { archive: true });
+  assert.equal(on.status, 200);
+  assert.equal((on.body as { grant: CtxGrant }).grant.archive, undefined, "打开不存字段");
+  assert.deepEqual(await replyArchive(t.core, x), { sent: 1 }, "打开后继续转");
 });
