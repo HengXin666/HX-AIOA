@@ -22,7 +22,9 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.MetaChevron
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.SectionTitle
 import com.hengxin.aioa.proto.ChatWorkspace
@@ -35,6 +37,10 @@ const val POINT_GROUP_WORKSPACE = "ui.group.workspace"
 const val POINT_WORKSPACE_AGENT_ACTIONS = "ui.group.workspace.agent.actions"
 private val FACE = 40.dp
 private const val LOADING_ROWS = 2
+// 同 KitRow 的内边距: 左右 16, 图标块 40 + 间距 12; 动作行不跟着行变淡, 自己按这个缩进
+private val PAD_H = 16.dp
+private val ACTIONS_START = PAD_H + META_LEAD + 12.dp
+private const val ALL_LINES = 4
 
 /** Hark 这类手动产品重置后要贴的初始化提示: name 是谁, gen 是新一轮。 */
 data class WsManual(val name: String, val gen: Int, val paste: ManualPaste)
@@ -61,7 +67,11 @@ private fun stateTone(s: String): KitTone = when (s) {
     else -> KitTone.Muted
 }
 
-private fun sessionTone(s: String?): KitTone = if (s == "ready") KitTone.Muted else KitTone.Warning
+/** 一行一个状态标签: 会话要处理时黄色写会话, 否则按 Agent 状态上色。 */
+private fun chipOf(a: MappedAgent): KitTag {
+    val (text, attention) = Workspace.chip(a)
+    return if (attention) KitTag(text, KitTone.Warning) else KitTag(text, stateTone(a.state), live = a.state == "working")
+}
 
 /** 没有映射 (ws.mapping 为 null) 时整段不画; onMapping 给了 (群管理员) 工作区行点进映射设置。 */
 @Composable
@@ -79,11 +89,14 @@ fun WorkspaceView(
     Point(POINT_GROUP_WORKSPACE) {
         Column(modifier.fillMaxWidth()) {
             val agents = ws?.status?.agents.orEmpty()
-            SectionTitle(Workspace.TITLE, agents.size)
+            // 不带数字: 段名是工作区, 数 Agent 容易看错
+            SectionTitle(Workspace.TITLE)
             KitRowGroup {
+                // 读取中与出错与行同样的内边距
+                val pad = Modifier.padding(horizontal = PAD_H, vertical = 8.dp)
                 when {
-                    ws == null && s.error != null -> KitError(s.error, title = Workspace.READ_FAIL, onRetry = onRetry)
-                    ws == null -> KitLoading(rows = LOADING_ROWS)
+                    ws == null && s.error != null -> KitError(s.error, pad, title = Workspace.READ_FAIL, onRetry = onRetry)
+                    ws == null -> KitLoading(pad, rows = LOADING_ROWS)
                     else -> WorkspaceLines(ws, s, agents, onMapping, onRevoke, onReset)
                 }
             }
@@ -99,7 +112,7 @@ private fun WorkspaceLines(ws: ChatWorkspace, s: WorkspaceShow, agents: List<Map
     val online = ws.status?.online == true && !ws.ownerGone
     val level = ws.level ?: m.level
     KitRow(
-        s.wsLabel ?: ws.wsName ?: Workspace.shortId(m.ws),
+        s.wsLabel ?: ws.wsName ?: Workspace.fallbackName(m.ws),
         listOfNotNull(Workspace.inherit(level, s.place), s.connLabel).joinToString(" · "),
         lead = { GlassGlyph("folder") },
         tags = listOf(if (online) KitTag(Workspace.ONLINE, KitTone.Success) else KitTag(Workspace.OFFLINE, KitTone.Muted)),
@@ -107,32 +120,37 @@ private fun WorkspaceLines(ws: ChatWorkspace, s: WorkspaceShow, agents: List<Map
         onClick = onMapping,
     )
     if (ws.ownerGone) KitRow(Workspace.OWNER_GONE, Workspace.OWNER_GONE_SUB, subLines = 2, lead = { GlassGlyph("user", c.warning) })
-    if (agents.isEmpty() && s.pending.isEmpty() && !ws.ownerGone) KitRow(Workspace.EMPTY, subLines = 2, lead = { GlassGlyph("agent") })
-    agents.forEach { a -> AgentLine(a, a.tok in s.acts, s.now, onRevoke, onReset) }
+    if (agents.isEmpty() && s.pending.isEmpty() && !ws.ownerGone) KitRow(Workspace.EMPTY, Workspace.EMPTY_SUB, subLines = 2, lead = { GlassGlyph("agent") })
+    // hxoad 离线 (或建映射的人已走) 时行上是离线前的样子, 不是实时的
+    agents.forEach { a -> AgentLine(a, a.tok in s.acts, s.now, !online, onRevoke, onReset) }
     s.pending.forEach { a ->
         KitRow(a.name, Workspace.PENDING_SUB, dim = true, subLines = 2, lead = { KitAvatar(a.tok, FACE, Face.Agent(null)) }, tags = listOf(KitTag(Workspace.PENDING_TAG, KitTone.Warning)))
     }
 }
 
+/**
+ * 一个 Agent: 标题是名字, 次行每段一行不省略 (Hark 标注, 离线前状态, 进度, 分支与第几轮), 右侧一个状态标签 + 多久前。
+ * stale (工作区离线): 行变淡, 不出实时标签与时间, 重置会话停用并写原因; 已结束的也变淡。动作行不跟着变淡, 吊销照常可点。
+ */
 @Composable
-private fun AgentLine(a: MappedAgent, act: Boolean, now: Long, onRevoke: (MappedAgent) -> Unit, onReset: (MappedAgent) -> Unit) {
+private fun AgentLine(a: MappedAgent, act: Boolean, now: Long, stale: Boolean, onRevoke: (MappedAgent) -> Unit, onReset: (MappedAgent) -> Unit) {
     val ended = a.state == "ended"
-    val tags = listOfNotNull(
-        KitTag(Workspace.stateLabel(a.state), stateTone(a.state), live = a.state == "working"),
-        Workspace.sessionLabel(a.session)?.let { KitTag(it, sessionTone(a.session)) },
-    )
-    KitRow(
-        a.name, Workspace.agentSub(a), status = Workspace.ago(a.last, now), dim = ended, tags = tags, subLines = 2,
-        lead = { KitAvatar(a.tok, FACE, Face.Agent(null)) },
-        below = if (act) ({
-            Point(POINT_WORKSPACE_AGENT_ACTIONS) {
+    Column(Modifier.fillMaxWidth()) {
+        KitRow(
+            a.name, Workspace.agentLines(a, stale, now).joinToString("\n"), status = if (stale) "" else Workspace.ago(a.last, now),
+            dim = ended || stale, tags = if (stale) emptyList() else listOf(chipOf(a)), subLines = ALL_LINES,
+            lead = { KitAvatar(a.tok, FACE, Face.Agent(null)) },
+        )
+        if (act) Point(POINT_WORKSPACE_AGENT_ACTIONS) {
+            Column(Modifier.fillMaxWidth().padding(start = ACTIONS_START, end = PAD_H, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (a.grant != null && !ended) HxButton(Workspace.RESET, { onReset(a) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "rotate-cw")
+                    if (a.grant != null && !ended) HxButton(Workspace.RESET, { onReset(a) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "rotate-cw", enabled = !stale)
                     HxButton(Workspace.REVOKE, { onRevoke(a) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "ban")
                 }
+                if (stale && a.grant != null && !ended) Paragraph(Workspace.RESET_OFF, Aioa.colors.textSecondary, 12)
             }
-        }) else null,
-    )
+        }
+    }
 }
 
 /** 手动产品重置后: 一行说贴到哪, 下面整段初始化提示可复制。 */

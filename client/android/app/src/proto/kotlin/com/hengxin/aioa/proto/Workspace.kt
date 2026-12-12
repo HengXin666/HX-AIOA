@@ -30,6 +30,8 @@ data class MappedAgent(
     val online: Boolean? = null,
     val session: String? = null,
     val gen: Int? = null,
+    // 产品 (如 hark); 服务端还没下发, 有了就认, 没有时 App 用自己颁发的令牌或名字补
+    val product: String? = null,
 )
 
 data class MappingStatus(val online: Boolean, val checkedAt: Long, val agents: List<MappedAgent>)
@@ -56,9 +58,12 @@ object Workspace {
     const val OFFLINE = "离线"
     const val OWNER_GONE = "建映射的人已不在本项目"
     const val OWNER_GONE_SUB = "状态读不到了; 管理员可在工作区映射里删掉或重建"
-    const val EMPTY = "还没有 Agent 连着这个工作区。在群成员的 + 接入云 Agent"
+    const val EMPTY = "还没有 Agent 连着这个工作区"
+    const val EMPTY_SUB = "在群成员的 + 接入云 Agent"
     const val PENDING_TAG = "代码权限待收回"
-    const val PENDING_SUB = "hxoa 离线, 它下次在线时补删工作区令牌"
+    const val PENDING_SUB = "已吊销; hxoa 离线, 它下次在线时收回"
+    const val STALE = "离线前"
+    const val RESET_OFF = "hxoa 离线, 等它在线才能重置会话"
     const val READ_FAIL = "工作区状态没取到"
     const val RESET = "重置会话"
     const val RESET_ACTION = "重置"
@@ -69,8 +74,18 @@ object Workspace {
     const val DROP = "删除本层映射"
     const val DROP_NOTE = "这一层改为继承上一层; 已接入的 Agent 不受影响。"
     const val NO_CONN = "你还没有 hxoa 接入。先在 资源 → hxoa 接一台, 再回来选工作区"
-    const val NO_WORKERS = "没开 workers, 不能映射"
+    const val NO_WORKERS = "没开 workers"
     const val SHORT_ID = 8
+    const val PICK_LABEL = "选你自己的 hxoa 接入与其中一个工作区"
+    const val PICK_CONN = "hxoa 接入"
+    const val PICK_CONN_NONE = "选一台"
+    const val PICK_WS_NONE = "选一个"
+    const val CONN_LEGACY = "旧版, 不能映射"
+    const val SAVE = "保存"
+    const val DROP_ACTION = "删除"
+
+    /** 只在自己对话里派活的产品 (协议 MANUAL_PRODUCTS): 不在群里领单。 */
+    val MANUAL_PRODUCTS = setOf("hark")
 
     val STATE_LABEL = linkedMapOf("working" to "在做", "waiting" to "等待", "idle" to "空闲", "ended" to "已结束")
     val SESSION_LABEL = linkedMapOf("ready" to "已初始化", "pending" to "待初始化", "stale" to "待补说明")
@@ -82,6 +97,15 @@ object Workspace {
 
     fun shortId(id: String): String = id.take(SHORT_ID)
 
+    /** 别人看不到真名时的工作区名: "工作区 0a1b2c3d", 不单出一串字符。 */
+    fun fallbackName(id: String): String = "$TITLE ${shortId(id)}"
+
+    /** 同协议 manualDispatchLine: Hark 行的标注。 */
+    fun manualLine(productName: String) = "只在 $productName 对话里派活"
+
+    /** 产品认不出时按名字认 (名字默认就是产品名)。 */
+    fun isManual(a: MappedAgent): Boolean = (a.product ?: a.name).lowercase() in MANUAL_PRODUCTS
+
     fun resetTitle(name: String) = "重置 $name 的会话?"
 
     fun revokeTitle(name: String) = "吊销 $name?"
@@ -90,13 +114,32 @@ object Workspace {
     fun inherit(level: MappingLevel, place: String?): String =
         if (level == MappingLevel.ROOM) "本群覆盖" else "继承自${level.label}" + (place?.let { " $it" } ?: "")
 
-    /** 行的次行: 第几步, 最近检查点, 分支, 会话第几轮; 都没有时空串。 */
-    fun agentSub(a: MappedAgent): String = listOfNotNull(
+    /** 进度一行: 第几步, 最近检查点; 都没有时 null。 */
+    fun progressLine(a: MappedAgent): String? = listOfNotNull(
         a.planTotal?.takeIf { it > 0 }?.let { "第 ${minOf(a.planStep ?: 0, it)}/$it 步" },
         a.ckpt?.let { c -> listOf(c.phase, c.decision).filter { it.isNotEmpty() }.joinToString(" ") }?.takeIf { it.isNotEmpty() },
+    ).joinToString(" · ").ifEmpty { null }
+
+    /** 分支一行: 分支 + 会话第几轮; 经映射接入的 (有 grant) 都写第几轮, 没派过活算第 1 轮。 */
+    fun branchLine(a: MappedAgent): String? = listOfNotNull(
         a.branch?.takeIf { it.isNotEmpty() },
-        a.gen?.takeIf { it > 0 }?.let { "第 $it 轮" },
-    ).joinToString(" · ")
+        if (a.grant != null) "第 ${a.gen?.takeIf { it > 0 } ?: 1} 轮" else null,
+    ).joinToString(" · ").ifEmpty { null }
+
+    /** 行的次行, 每段一行不省略: Hark 标注, 离线前的状态, 进度, 分支与第几轮。 */
+    fun agentLines(a: MappedAgent, stale: Boolean, now: Long): List<String> = listOfNotNull(
+        if (isManual(a)) manualLine(a.name) else null,
+        if (stale) staleLine(a, now) else null,
+        progressLine(a),
+        branchLine(a),
+    )
+
+    /** 工作区离线时的状态 (states.md "过期"): "离线前: 在做 · 2 分钟前"。 */
+    fun staleLine(a: MappedAgent, now: Long): String = "$STALE: " + listOf(stateLabel(a.state), ago(a.last, now)).filter { it.isNotEmpty() }.joinToString(" · ")
+
+    /** 一行只出一个状态: 会话要处理 (待初始化 / 待补说明) 时写会话, 否则写 Agent 状态; 返回 (文字, 是否要人处理)。 */
+    fun chip(a: MappedAgent): Pair<String, Boolean> =
+        if (a.session != null && a.session != "ready") (sessionLabel(a.session) ?: a.session) to true else stateLabel(a.state) to false
 
     /** 多久前: 1 分钟内 "刚刚", 之后分钟 / 小时 / 天。 */
     fun ago(at: Long?, now: Long): String {
@@ -138,7 +181,7 @@ object WorkspaceDecode {
             o.num("planStep")?.toInt(), o.num("planTotal")?.toInt(),
             c?.let { WsCkpt(it.optString("phase"), it.optString("decision"), it.str("result"), it.optString("at")) },
             o.str("branch"), o.num("last"), if (o.has("online") && !o.isNull("online")) o.optBoolean("online") else null,
-            o.str("session"), o.num("gen")?.toInt(),
+            o.str("session"), o.num("gen")?.toInt(), o.str("product"),
         )
     }
 
