@@ -134,6 +134,11 @@ object ConnectWs {
     // #647 同协议 CONNECT_TARGET_UNGROUPED / connectTargetSections / connectTargetPath / CONNECT_LIVE_*
     const val UNGROUPED = "未分组"
     const val MANAGE = "在云 Agent 里打开这个账号"
+    // 同协议 (#651): 网关没送到时就地换 IP 再接入
+    const val DELIVER_FAIL = "网关没送到"
+    const val ROTATE_RETRY = "换一个可用 IP 再接入"
+    const val ROTATING = "正在换 IP"
+    fun canRotate(err: String?, t: CtxGrantTarget?): Boolean = !t?.accountId.isNullOrEmpty() && err?.startsWith(DELIVER_FAIL) == true
     const val LIVE_TITLE = "接入对话"
     const val LIVE_EMPTY = "接入说明已发出, 正在等 Agent 读取并登录"
     const val LIVE_OPEN = "打开完整对话"

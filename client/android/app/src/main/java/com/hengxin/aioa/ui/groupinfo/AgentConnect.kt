@@ -89,6 +89,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val pending = remember { mutableSetOf<String>() }
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
+    var rotating by remember { mutableStateOf(false) }
     var joined by remember { mutableStateOf("") }
     // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
     val issued = remember { mutableStateListOf<String>() }
@@ -187,7 +188,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     AgentConnectView(
         ConnectView(
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
-            line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
+            line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (kind == AgentKind.CLOUD_USER) targets else null, target = target?.value,
         ),
         onFamily = { family = it },
@@ -198,6 +199,17 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onValues = { v -> edit { values[kind] = v } },
         onWorkspace = { on -> edit { wsOn = on; err = null } },
         onTarget = { v -> edit { tpick = v; err = null } },
+        // 切点 ui.connect.rotate-retry (#651, 同 Web): 换这个账号的出口 IP, 换成就重新接入
+        onRotate = {
+            val gw = target?.target?.gateway
+            val acc = target?.target?.accountId
+            val s = slot
+            if (gw != null && acc != null && s != null && !rotating) model.viewModelScope.launch {
+                rotating = true
+                runCatching { CloudAgentApi(context.applicationContext).rotateProxy(gw, acc) }.onSuccess { make(s) }.onFailure { err = it.message ?: "换 IP 失败" }
+                rotating = false
+            }
+        },
         // 切点 ui.connect.target-open (#647, 同 Web): 详情按钮直达云 Agent 里这个账号
         onGo = { t -> if (t == null) onGo() else { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t.target))) } },
         live = cred?.target?.takeIf { cred.copied }?.let { t -> { ConnectLive(t, target, name) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } } },

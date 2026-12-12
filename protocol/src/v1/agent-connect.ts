@@ -172,6 +172,12 @@ export const CONNECT_LIVE_TITLE = "接入对话";
 export const CONNECT_LIVE_EMPTY = "接入说明已发出, 正在等 Agent 读取并登录";
 export const CONNECT_LIVE_OPEN = "打开完整对话";
 export const CONNECT_TARGET_MANAGE = "在云 Agent 里打开这个账号";
+// 网关没送到 (#645 服务端原话的开头) 时就地给 "换 IP 再接入" (#651): 多半是账号出口 IP 被拦, 不用跑去云 Agent 里换
+export const CONNECT_DELIVER_FAIL = "网关没送到";
+export const CONNECT_ROTATE_RETRY = "换一个可用 IP 再接入";
+export const CONNECT_ROTATING = "正在换 IP";
+/** 这次失败能不能就地换 IP 重试 (#651): 选了带账号的网关目标, 且是网关没送到。 */
+export const connectCanRotate = (err: string, t?: { accountId?: string }): boolean => !!t?.accountId && err.startsWith(CONNECT_DELIVER_FAIL);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** 默认选中: 只有一个候选就选它, 否则选与名字同名的; 都没有不选。 */
 export const connectTargetDefault = (all: readonly ConnectTarget[], name: string): string => (all.length === 1 ? all[0]!.value : (all.find((t) => sameName(t.label, name))?.value ?? ""));

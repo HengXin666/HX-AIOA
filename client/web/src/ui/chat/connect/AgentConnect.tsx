@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_MANAGE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetSections, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectCanRotate, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_MANAGE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetSections, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -8,7 +8,7 @@ import { CircleCheck, MessageSquare, Search, SquareTerminal } from "lucide-react
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
-import { caAccounts, caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
+import { caAccounts, caGateways, caQuota, caRotateProxy, caWorkspace } from "../../../core/cloud-agent";
 import { openTarget } from "../../../core/nav";
 import { ConnectLive } from "./ConnectLive";
 import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
@@ -81,6 +81,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [creds, setCreds] = useState<Partial<Record<Slot, Cred>>>({});
   const [busy, setBusy] = useState<Slot | null>(null);
   const [err, setErr] = useState("");
+  const [rotating, setRotating] = useState(false);
   const [joined, setJoined] = useState("");
   // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
   const [issued, setIssued] = useState<string[]>([]);
@@ -183,6 +184,19 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   // 映射读到前用户触发先不能生成, 免得按没有映射发出去
   const ready = !!slot && !agentNameError(name, inRoom) && (kind !== "cloud-poll" || !!task.trim()) && (kind !== "cloud-user" || (ws !== null && targets !== null && (tlist.length === 0 || !!target)));
 
+  const rotateRetry = async () => {
+    const t = target?.target;
+    if (!t?.accountId || !slot) return;
+    setRotating(true);
+    try {
+      await caRotateProxy(t.gateway, t.accountId);
+      make(slot);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRotating(false);
+    }
+  };
   const line = (
     <>
       {cred?.line ? (
@@ -194,6 +208,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         </div>
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
+      {/* 切点 ui.connect.rotate-retry (#651): 网关没送到时就地换这个账号的出口 IP, 换成就重新接入 */}
+      {err && slot && connectCanRotate(err, target?.target) && (
+        <Button size="sm" variant="outline" disabled={rotating} data-connect-rotate="" onClick={() => void rotateRetry()}>
+          {rotating ? <Spin size="sm" /> : null}
+          {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
+        </Button>
+      )}
       {cred?.copied && !cred.target && (
         <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
           <Spin size="md" />
