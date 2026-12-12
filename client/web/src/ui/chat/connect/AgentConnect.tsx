@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, connectKindLine, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -200,29 +200,38 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     </div>
   );
 
+  // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 其他用户触发是一行说明
   const note = connectNoteOf(kind, product ?? undefined);
+  const noteLine =
+    note &&
+    (connectNoteIsLimit(kind, product ?? undefined) ? (
+      <div data-connect-note="limit">
+        <KitNotice tone="primary">{note}</KitNotice>
+      </div>
+    ) : (
+      <p className="text-sm text-muted-foreground" data-connect-note="">
+        {note}
+      </p>
+    ));
+  // 同时接入工作区固定在名称正下方, 高级设置一律在它下面 (#630)
+  const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
   const form = slot && (
     <>
-      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
-      {offered && ws && <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} />}
+      {noteLine}
+      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {kind === "cloud-poll" && (
         <Field label={POLL_TASK}>
           <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={POLL_HINT} data-connect-task="" />
         </Field>
       )}
       {line}
-      {note && (
-        <p className="text-xs text-muted-foreground" data-connect-note="">
-          {note}
-        </p>
-      )}
     </>
   );
 
   const cloud = (
     <div className="flex flex-col gap-4" data-connect-pane="cloud">
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
-      <p className="text-sm text-muted-foreground">{connectKindLine(kind, AGENT_KINDS[kind].line, withWs)}</p>
+      <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>
       {pick}
       {form}
     </div>

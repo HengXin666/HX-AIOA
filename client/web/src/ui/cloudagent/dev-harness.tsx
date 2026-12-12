@@ -48,8 +48,8 @@ const PROJECTS = [
 ];
 const HXOA_STATE = {
   server: "hxoad/2.9.0",
-  // &reach=ok 用本页地址当公网地址 (探测能通), 默认示例域名探测不通 (#626)
-  publicUrl: new URLSearchParams(location.search).get("reach") === "ok" ? location.origin : "https://fs.example.com",
+  // &reach=ok 用本页地址当公网地址 (探测能通), &reach=slow 用不可路由的地址 (停在 正在验证 直到超时), 默认示例域名探测不通 (#626)
+  publicUrl: ({ ok: location.origin, slow: "http://10.255.255.1" } as Record<string, string>)[new URLSearchParams(location.search).get("reach") ?? ""] ?? "https://fs.example.com",
   tunnel: { mode: "cf", state: "up" },
   workspaces: [
     {

@@ -62,7 +62,7 @@ hxoa 插件按账号存数据 (`data:"own"`): hxoa 接入, 管理令牌 `hxadm_`
 
 不建第三套令牌。云 Agent 经映射接入时, 一次颁发两把, 以外接令牌 id 为主键记 `AgentLink`:
 
-1. 接入窗口选了云 Agent 且群有映射, 多一行 "同时接入工作区" (默认开)。
+1. 接入窗口选了云 Agent 且群有映射, 名称正下方多一行 "同时接入工作区" (默认开); 这一行不随产品与开关挪位, 高级设置一律在它下面 (#630)。
 2. 服务端颁发外接令牌 (`CtxGrantCreate` 带 `workspace: true`, `expires = MAPPING_TOKEN_EXPIRES`), 再用 `owner` 的管理令牌在 hxoad 建连接令牌 (名字 = Agent 名, worker 模式), 记 `AgentLink`。第二步失败就收回第一步, 不留半条。
 3. 本地 Agent 本来就在本机目录里, 只拿外接令牌, 不经映射。
 

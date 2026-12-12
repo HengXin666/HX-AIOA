@@ -112,19 +112,17 @@ export function connectPollBody(channel: string, name: string, task: string, pro
 // 同时接入工作区 (#612 P8, 设计 workspace-mapping.md 第 5 节): 群有映射时用户触发的云 Agent 多一行开关, 默认开; 两端照这几项画
 export const CONNECT_WORKSPACE = "同时接入工作区";
 export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 两把都不过期, 吊销一次一起收回";
-export const CONNECT_WORKSPACE_OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉这一行";
+export const CONNECT_WORKSPACE_OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」";
 export const CONNECT_WORKSPACE_DEFAULT = true;
 export const CONNECT_USER_NOTE = "接入后在群里 @ 它下指令";
-// 用户触发的说明本是 "用完就失效"; 接工作区时两把都不过期, 换成这一句
-export const CONNECT_WORKSPACE_KIND_LINE = "接上工作区后一直有效, 不用时在群资料里结束";
-/** line 是种类自己的一行说明 (AGENT_KINDS[k].line, 经 agent.kinds 切点); 接工作区的用户触发换成上面这句。 */
-export const connectKindLine = (k: AgentKind, line: string, workspace = false): string => (workspace && k === "cloud-user" ? CONNECT_WORKSPACE_KIND_LINE : line);
 /** 群的工作区映射对接入窗口来说的三种样子: 没有 / 在线 / 离线; 读不到映射按没有算。 */
 export type ConnectWorkspace = "none" | "online" | "offline";
 export const connectWorkspaceOf = (w: ChatWorkspace | null | undefined): ConnectWorkspace => (!w?.mapping ? "none" : w.status.online ? "online" : "offline");
 /** 只有用户触发的云 Agent 经映射接工作区 (本地 Agent 本来就在本机目录, 定时巡群不走外接令牌)。 */
 export const offersWorkspace = (k: AgentKind, ws: ConnectWorkspace): boolean => k === "cloud-user" && ws !== "none";
 const isManual = (p: AgentProduct | undefined): boolean => !!p && MANUAL_PRODUCTS.includes(p);
+/** 只在自己对话里派活的产品 (Hark): 选中后名称上方用提示条写明, 不是灰字脚注 (#630 交互评审)。 */
+export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => k === "cloud-user" && isManual(product);
 
 /** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 接工作区时只读, 也去掉权限与谁能 @ (同服务端)。 */
 export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false): readonly ConnectOption[] {
@@ -133,12 +131,13 @@ export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace
   return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id));
 }
 
-/** 表单下的灰字: Hark 等写 "只在 Hark 对话里派活", 其他用户触发写在群里 @ 它; 别的种类没有。 */
+/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "只在 Hark 对话里派活" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 别的种类没有。 */
 export const connectNoteOf = (k: AgentKind, product?: AgentProduct): string => (k !== "cloud-user" ? "" : isManual(product) ? manualDispatchLine(productName(k, product)) : CONNECT_USER_NOTE);
 
-// 接工作区时颁发失败的就地说明 (P7: 建连接令牌失败 502 且外接令牌已收回, 没映射 409); 别的状态照服务端原话
+// 接工作区时颁发失败的就地说明 (P7: 建连接令牌失败 502 且外接令牌已收回, 没映射 409); 别的状态照服务端原话; 开关一律叫「同时接入工作区」
 const WORKSPACE_ISSUE_ERROR: Readonly<Record<number, string>> = {
-  502: "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉 同时接入工作区",
-  409: "这里已经没有工作区映射 (可能刚被删), 在项目, 域或群的设置里建一条再来, 或关掉 同时接入工作区",
+  502: "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
+  // 409 后两端重读映射, 没了这一行就收起, 所以不再叫人去关它
+  409: "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
 };
 export const workspaceIssueError = (status: number): string | null => WORKSPACE_ISSUE_ERROR[status] ?? null;

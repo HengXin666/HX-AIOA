@@ -5,7 +5,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Spin } from "@hx/ui/ui/spin";
-import { CircleCheck, Copy, ExternalLink, FolderGit2, Loader2, Plus, Trash2 } from "lucide-react";
+import { CircleCheck, ExternalLink, FolderGit2, Loader2, Plus, ScrollText, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { KitCopy, kitToast } from "../kit/feedback";
 import { link } from "../../app/router";
@@ -72,7 +72,7 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
   const [prompt, setPrompt] = useState("");
   const [reach, setReach] = useState<HxoaReach | null>(null);
   const reload = () => hx.hxoaState(conn).then(setState, err);
-  // 每次出连接提示都重新验公网 (同 hxoa 本机面板), 不通也能复制, 但按钮写 仍然复制
+  // 每次出连接提示都重新验公网 (同 hxoa 本机面板), 不通也能复制或放进输入框, 但两个按钮都写 仍然...
   const show = (p: string) => {
     setPrompt(p);
     if (!state) return;
@@ -136,8 +136,8 @@ function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; o
           {reach && <ReachLine r={reach} />}
           <KitCopy field title="连接提示" value={prompt} multiline maxHeight={140} label={reach?.state === "bad" ? HXOA_REACH_TEXT.copyAnyway : HXOA_REACH_TEXT.copy} />
           <div className="flex justify-end">
-            <Button size="xs" variant="outline" onClick={() => onPrompt(prompt)}>
-              放进输入框
+            <Button size="xs" variant="outline" onClick={() => onPrompt(prompt)} data-hxoa-put="">
+              {reach?.state === "bad" ? HXOA_REACH_TEXT.putAnyway : HXOA_REACH_TEXT.put}
             </Button>
           </div>
         </div>
@@ -212,10 +212,10 @@ function ReachLine({ r }: { r: HxoaReach }) {
   );
 }
 
-/** 一个连接令牌 (一个 Agent 会话的连接): 在线状态, 取连接提示 (先验公网再复制), 删除 (先确认)。 */
+/** 一个连接令牌 (一个 Agent 会话的连接): 在线状态, 看连接提示 (在下方展开并先验公网, 复制在那里点; 图标不用复制图标, #630), 删除 (先确认)。 */
 function TokenRow({ t, ctx }: { t: HxoaToken; ctx: Ctx }) {
   const [dropping, setDropping] = useState(false);
-  const copy = () => ctx.run(t.id, async () => ctx.show(await hx.hxoaPrompt(ctx.conn, t.id)));
+  const open = () => ctx.run(t.id, async () => ctx.show(await hx.hxoaPrompt(ctx.conn, t.id)));
   const drop = async () => {
     await hx.hxoaDropToken(ctx.conn, t.id);
     kitToast.success(`已删除令牌 ${t.label}`);
@@ -230,8 +230,8 @@ function TokenRow({ t, ctx }: { t: HxoaToken; ctx: Ctx }) {
       lines={1}
       actions={
         <>
-          <Button size="icon-xs" variant="ghost" aria-label="连接提示" title="连接提示" disabled={ctx.busy === t.id} onClick={() => void copy()}>
-            {ctx.busy === t.id ? <Loader2 className="animate-spin" /> : <Copy />}
+          <Button size="icon-xs" variant="ghost" aria-label="看连接提示" title="看连接提示" disabled={ctx.busy === t.id} onClick={() => void open()} data-hxoa-token-prompt="">
+            {ctx.busy === t.id ? <Loader2 className="animate-spin" /> : <ScrollText />}
           </Button>
           <Button size="icon-xs" variant="ghost" aria-label="删除令牌" title="删除令牌" onClick={() => setDropping(true)}>
             <Trash2 />

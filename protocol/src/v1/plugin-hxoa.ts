@@ -65,6 +65,9 @@ export const HXOA_REACH_TEXT = {
   timeout: "连接超时",
   copy: "复制",
   copyAnyway: "仍然复制",
+  // 放进输入框同样是把提示交给 AI, 不通时一样写 "仍然" (#630 交互评审)
+  put: "放进输入框",
+  putAnyway: "仍然放进输入框",
 } as const;
 /** 不用探测就能下结论的: 没有公网地址, 或隧道自己报了错; 其余返回 null 去探测。 */
 export function hxoaReachKnown(s: Pick<HxoaState, "publicUrl" | "tunnel">): HxoaReach | null {

@@ -5,7 +5,7 @@ import { MOCK_USERS } from "../../core/projects-mock";
 import { AgentConnect, type ConnectStart } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败
+// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删)
 const CHANNEL = "c_demo";
 const REF = "ctx_demo";
 const SERVER_TAKEN = "早报";
@@ -17,14 +17,18 @@ const MINE: AgentFeatured = { local: ["gemini"], cloud: ["manus", "hark"] };
 const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS };
 const WS = q.get("workspace");
 const WS_FAIL = Number(q.get("wsfail") ?? 0);
+let wsGone = false;
 const workspace = (online: boolean): ChatWorkspace => ({ mapping: { id: "m_demo", scope: { kind: "project", id: "j:dev" }, conn: "c_demo", ws: "w_demo", owner: "u1", created: 0 }, level: "project", status: { online, checkedAt: 0, agents: [] } });
 mockApi(MOCK_USERS[0]!, (path, init) => {
-  if (path === PATH_CHAT_WORKSPACE.replace("{channel}", CHANNEL)) return WS === "online" || WS === "offline" ? workspace(WS === "online") : { mapping: null };
+  if (path === PATH_CHAT_WORKSPACE.replace("{channel}", CHANNEL)) return !wsGone && (WS === "online" || WS === "offline") ? workspace(WS === "online") : { mapping: null };
   if (path === PATH_CHAT_CTX.replace("{channel}", CHANNEL)) return q.get("featured") === "wait" ? new Promise<never>(() => undefined) : BOTS;
   if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: [] };
   if (init?.method !== "POST") return undefined;
   if ((JSON.parse(String(init.body ?? "{}")) as { name?: string }).name === SERVER_TAKEN) return Response.json({ error: AGENT_NAME_TAKEN, code: "conflict" }, { status: 409 });
-  if (path === PATH_CTX_GRANTS && WS_FAIL && (JSON.parse(String(init.body ?? "{}")) as { workspace?: boolean }).workspace) return Response.json({ error: "hxoad 请求失败", code: "upstream" }, { status: WS_FAIL });
+  if (path === PATH_CTX_GRANTS && WS_FAIL && (JSON.parse(String(init.body ?? "{}")) as { workspace?: boolean }).workspace) {
+    wsGone = WS_FAIL === 409;
+    return Response.json({ error: "hxoad 请求失败", code: "upstream" }, { status: WS_FAIL });
+  }
   if (path === PATH_CTX_GRANTS) return { grant: { id: REF, name: "云 Agent", uid: "u", kind: "cloud-user", scope: { kind: "room", channel: CHANNEL }, perms: ["read", "listen", "send"], triggers: ["mention"], prefix: "hxc_demo", created: 0, expires: 0 }, token: "hxc_demo", prompt: line("hxc_demo") } satisfies CtxGrantIssued;
   if (path === PATH_CHAT_AGENTS.replace("{channel}", CHANNEL)) return { agent: { keyId: REF, sourceId: "s_demo", name: "云 Agent", reads: [CHANNEL], created: 0 }, prompt: line("hxk_demo"), key: "hxk_demo" } satisfies OnboardResult;
   return undefined;
