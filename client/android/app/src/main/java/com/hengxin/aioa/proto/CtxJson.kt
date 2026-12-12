@@ -42,7 +42,7 @@ object CtxJson {
     fun target(o: JSONObject?): CtxGrantTarget? {
         val gateway = o?.str(K_GATEWAY) ?: return null
         val agentId = o.str(K_AGENT_ID) ?: return null
-        return CtxGrantTarget(gateway, agentId, o.str(K_ACCOUNT_ID))
+        return CtxGrantTarget(gateway, agentId, o.str(K_ACCOUNT_ID), o.str("projectId"))
     }
 
     fun targetJson(t: CtxGrantTarget): JSONObject = JSONObject().put(K_GATEWAY, t.gateway).put(K_AGENT_ID, t.agentId).apply {

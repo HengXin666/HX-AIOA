@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_MANAGE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetSections, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -8,7 +8,9 @@ import { CircleCheck, MessageSquare, Search, SquareTerminal } from "lucide-react
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
-import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
+import { caAccounts, caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
+import { openTarget } from "../../../core/nav";
+import { ConnectLive } from "./ConnectLive";
 import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
@@ -35,7 +37,7 @@ async function issue(channel: string, slot: Slot, { name, task, values, workspac
   }
   const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target));
   // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
-  return { slot, ref: r.grant.id, line: r.delivered ? "" : r.prompt, copied: !!r.delivered };
+  return { slot, ref: r.grant.id, line: r.delivered ? "" : r.prompt, copied: !!r.delivered, ...(r.delivered && r.grant.target ? { target: r.grant.target } : {}) };
 }
 
 // 生成了却没复制的凭据, 关窗或换格时收回, 不留没人用的令牌或 Agent
@@ -192,7 +194,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         </div>
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
-      {cred?.copied && (
+      {cred?.copied && cred.target && <ConnectLive target={cred.target} pick={target} />}
+      {cred?.copied && !cred.target && (
         <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
           <Spin size="md" />
           正在等待接入
@@ -239,9 +242,15 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       </p>
     ));
   // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
-  const targetRow = kind === "cloud-user" ? <TargetPick list={tlist} value={tval} disabled={locked} loading={targets === null} onGo={() => { onClose(); location.hash = "#/plugins/hengxin666.cloud-agent"; }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
+  const targetRow = kind === "cloud-user" ? <TargetPick list={tlist} value={tval} disabled={locked} loading={targets === null} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
-  const form = slot && (
+  // 已自动接入 (#647): 只留实时对话与账号状态, 选择与设置收起, 不再占地方
+  const form = slot && (cred?.copied && cred.target ? (
+    <>
+      <p className="text-sm text-muted-foreground" data-connect-live-name="">{name}</p>
+      {line}
+    </>
+  ) : (
     <>
       {noteLine}
       {targetRow}
@@ -253,13 +262,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       )}
       {line}
     </>
-  );
+  ));
 
   const cloud = (
     <div className="flex flex-col gap-2" data-connect-pane="cloud">
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
       {kind !== "cloud-user" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
-      {pick}
+      {!(cred?.copied && cred.target) && pick}
       {form}
     </div>
   );
@@ -297,7 +306,7 @@ function useCloudTargets(): ConnectTarget[] | null {
     let on = true;
     const quotas = new Map<string, Parameters<typeof targetQuota>[0]>();
     const withQuota = (targets: ConnectTarget[]) => targets.map((t) => (quotas.has(t.gateway) ? { ...t, quota: targetQuota(quotas.get(t.gateway)!, t.target.accountId) } : t));
-    const publish = (loaded: Map<string, { id: string; name: string; agents: { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string }[] }>) => {
+    const publish = (loaded: Map<string, { id: string; name: string; agents: { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string }[] }>) => {
       if (on) setList(withQuota(connectTargetsOf([...loaded.values()])));
     };
     void (async () => {
@@ -314,15 +323,20 @@ function useCloudTargets(): ConnectTarget[] | null {
           if (on) setList((prev) => prev?.map((t) => (t.gateway === g.id ? { ...t, quota: targetQuota(quotas.get(g.id)!, t.target.accountId) } : t)) ?? prev);
         });
       }
-      const loaded = new Map<string, { id: string; name: string; agents: { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string }[] }>();
+      const loaded = new Map<string, { id: string; name: string; agents: { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string }[] }>();
       await Promise.all(gws.map(async (g) => {
-        const ws = await caWorkspace(g.id).catch(() => null);
+        const [ws, al] = await Promise.all([caWorkspace(g.id).catch(() => null), caAccounts(g.id).catch(() => null)]);
         if (!on) return;
         const accounts = new Map((ws?.accounts ?? []).map((a) => [a.id, a]));
+        // 分组照云 Agent 插件 (#647): 账号的 groupId 换成组名, 候选按插件里的分组顺序排
+        const groupOf = new Map((al?.accounts ?? []).map((a) => [a.id, al!.groups.find((x) => x.id === a.groupId)?.name]));
+        const order = (al?.groups ?? []).map((x) => x.name);
+        const rank = (n?: string) => (n ? (order.includes(n) ? order.indexOf(n) : order.length) : order.length + 1);
         const agents = (ws?.agents ?? []).map((a) => {
           const account = a.accountId ? accounts.get(a.accountId) : undefined;
-          return { ...a, ...(account?.name ? { accountName: account.name } : {}), ...(account?.handle ? { accountEmail: account.handle } : {}) };
-        });
+          const groupName = a.accountId ? groupOf.get(a.accountId) : undefined;
+          return { ...a, ...(account?.name ? { accountName: account.name } : {}), ...(account?.handle ? { accountEmail: account.handle } : {}), ...(groupName ? { groupName } : {}) };
+        }).sort((x, y) => rank(x.groupName) - rank(y.groupName));
         loaded.set(g.id, { id: g.id, name: g.name, agents });
         publish(loaded);
       }));
@@ -334,13 +348,13 @@ function useCloudTargets(): ConnectTarget[] | null {
   return list;
 }
 
-function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; onGo: () => void; onChange: (v: string) => void }) {
+function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
   const [query, setQuery] = useState("");
   if (loading) return <div data-connect-target="loading"><KitLoading rows={3} /></div>;
   if (!list.length) return (
     <div className="flex items-center gap-2" data-connect-target="none">
       <p className="text-sm text-muted-foreground">{CONNECT_TARGET_NONE}</p>
-      <Button type="button" size="sm" variant="link" onClick={onGo}>{CONNECT_TARGET_GO}</Button>
+      <Button type="button" size="sm" variant="link" onClick={() => onGo()}>{CONNECT_TARGET_GO}</Button>
     </div>
   );
   const needle = query.trim().toLowerCase();
@@ -363,11 +377,16 @@ function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: 
             {groups.map((g) => (
               <section key={g.gateway} className="flex flex-col gap-1">
                 <p className="sticky top-0 z-10 bg-card/95 px-2 py-1 text-xs text-muted-foreground backdrop-blur-sm">{CONNECT_TARGET_GATEWAY} · {g.name} <span className="tabular-nums">({g.items.length})</span></p>
-                <KitRowGroup inset={false}>
-                  {g.items.map((t) => (
-                    <KitRow key={t.value} title={t.label} sub={line(t)} value={t.quota ?? QUOTA_PENDING} active={t.value === value} dim={disabled} arrow={false} size="sm" media={<AccountAvatar accountId={t.target.accountId ?? t.value} size={28} />} onOpen={() => !disabled && onChange(t.value)} attrs={{ "data-connect-target-row": t.value }} />
-                  ))}
-                </KitRowGroup>
+                {connectTargetSections(g.items).map((sec) => (
+                  <div key={sec.name || "_"} className="flex flex-col gap-0.5" data-connect-target-group={sec.name}>
+                    {sec.name && <p className="px-2 pt-1 text-[11px] font-medium text-muted-foreground/80">{sec.name} <span className="tabular-nums">({sec.items.length})</span></p>}
+                    <KitRowGroup inset={false}>
+                      {sec.items.map((t) => (
+                        <KitRow key={t.value} title={t.label} sub={line(t)} value={t.quota ?? QUOTA_PENDING} active={t.value === value} dim={disabled} arrow={false} size="sm" media={<AccountAvatar accountId={t.target.accountId ?? t.value} size={28} />} onOpen={() => !disabled && onChange(t.value)} attrs={{ "data-connect-target-row": t.value }} />
+                      ))}
+                    </KitRowGroup>
+                  </div>
+                ))}
               </section>
             ))}
             {!shown.length && <KitQuiet>没有匹配的账号。</KitQuiet>}
@@ -388,7 +407,7 @@ function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: 
                 <div className="flex justify-between gap-2"><dt className="text-muted-foreground">状态</dt><dd>{connectTargetStatus(selected.status)}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-muted-foreground">剩余</dt><dd className="text-right">{selected.quota ? selected.quota.replace(/^额度剩\s*/, "") : QUOTA_PENDING}</dd></div>
               </dl>
-              <Button type="button" variant="outline" size="sm" className="h-auto justify-start text-left" onClick={onGo}>管理账号与项目</Button>
+              <Button type="button" variant="outline" size="sm" className="h-auto justify-start text-left" onClick={() => onGo(selected)}>{CONNECT_TARGET_MANAGE}</Button>
             </>
           ) : (
             <KitQuiet>选一个账号查看详情。</KitQuiet>

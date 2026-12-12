@@ -4,7 +4,7 @@ package com.hengxin.aioa.proto
 data class CtxGrantTarget(val gateway: String, val agentId: String, val accountId: String? = null, val projectId: String? = null)
 
 /** 网关里的一个云 Agent (#640); status 是云端给的工作状态, 没有就不写。 */
-data class ConnectAgent(val id: String, val name: String, val accountId: String? = null, val status: String? = null, val quota: String? = null, val accountName: String? = null, val accountEmail: String? = null)
+data class ConnectAgent(val id: String, val name: String, val accountId: String? = null, val status: String? = null, val quota: String? = null, val accountName: String? = null, val accountEmail: String? = null, val groupName: String? = null)
 
 /** 一个已接入的网关 (#640), 候选按它分组。 */
 data class ConnectGateway(val id: String, val name: String, val agents: List<ConnectAgent>)
@@ -12,7 +12,7 @@ data class ConnectGateway(val id: String, val name: String, val agents: List<Con
 /** 接入窗口 "接哪个账号" 的一项 (#640, 同协议 ConnectTarget): value 是 网关/Agent, target 是颁发时带的形状。 */
 data class ConnectTarget(
     val value: String, val gateway: String, val gatewayName: String, val label: String, val target: CtxGrantTarget, val status: String? = null, val quota: String? = null,
-    val accountName: String? = null, val accountEmail: String? = null,
+    val accountName: String? = null, val accountEmail: String? = null, val groupName: String? = null,
 )
 
 // 接入弹窗的名称与高级设置 (#586), 照协议 agent-connect.ts 一张表移植; 加一项设置只动表与 tokenAsk / pollAsk, 单测 AgentConnectTest 逐字核对协议
@@ -131,6 +131,20 @@ object ConnectWs {
     // 选了网关账号 (#645, 同协议 CONNECT_JOIN / connectTargetName): 按钮直接接入, 名称默认跟账号名 (群里重名加序号)
     const val JOIN = "接入"
     const val JOINING = "正在接入"
+    // #647 同协议 CONNECT_TARGET_UNGROUPED / connectTargetSections / connectTargetPath / CONNECT_LIVE_*
+    const val UNGROUPED = "未分组"
+    const val MANAGE = "在云 Agent 里打开这个账号"
+    const val LIVE_TITLE = "接入对话"
+    const val LIVE_EMPTY = "接入说明已发出, 正在等 Agent 读取并登录"
+    const val LIVE_OPEN = "打开完整对话"
+    /** 一个网关的候选按插件分组分段: 段的先后照 order, 没分组的一段放最后; 没有任何分组时只有一段, 名字为空。 */
+    fun sections(items: List<ConnectTarget>, order: List<String> = emptyList()): List<Pair<String, List<ConnectTarget>>> {
+        if (items.none { it.groupName != null }) return listOf("" to items)
+        fun rank(n: String) = if (n.isEmpty()) 2_000_000 else order.indexOf(n).let { if (it < 0) 1_000_000 else it }
+        return items.map { it.groupName.orEmpty() }.distinct().sortedBy { rank(it) }.map { n -> n.ifEmpty { UNGROUPED } to items.filter { it.groupName.orEmpty() == n } }
+    }
+    /** 跳到云 Agent 里这个账号, 给了对话就直达那个对话: 段是 [接入, 账号, 会话]。 */
+    fun path(t: CtxGrantTarget): List<String> = listOf(t.gateway) + (t.accountId?.let { listOf(it) + listOfNotNull(t.projectId) } ?: emptyList())
     fun targetName(t: ConnectTarget, room: Collection<String>): String = AgentConnect.defaultName(t.label, room)
     const val TARGET_NOTE = "派活发到这个账号的新对话"
     const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
@@ -153,7 +167,7 @@ object ConnectWs {
         g.agents.map { a ->
             ConnectTarget(
                 "${g.id}/${a.id}", g.id, g.name, a.name, CtxGrantTarget(g.id, a.id, a.accountId), a.status?.ifEmpty { null }, a.quota?.ifEmpty { null },
-                a.accountName?.ifEmpty { null }, a.accountEmail?.ifEmpty { null },
+                a.accountName?.ifEmpty { null }, a.accountEmail?.ifEmpty { null }, a.groupName?.ifEmpty { null },
             )
         }
     }

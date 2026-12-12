@@ -187,6 +187,18 @@ class AgentConnectTest {
     }
 
     @Test
+    fun 候选按插件分组_管理跳到账号() {
+        // 同 Web connect.check 与协议 connectTargetSections / connectTargetPath (#647)
+        fun mk(v: String, g: String? = null) = ConnectTarget(v, "g", "家", v, CtxGrantTarget("g", v, "a$v"), groupName = g)
+        val secs = ConnectWs.sections(listOf(mk("1"), mk("2", "工作"), mk("3", "备用"), mk("4", "工作")), listOf("备用", "工作"))
+        assertEquals(listOf("备用" to 1, "工作" to 2, "未分组" to 1), secs.map { it.first to it.second.size })
+        assertEquals(listOf("" to 2), ConnectWs.sections(listOf(mk("1"), mk("2"))).map { it.first to it.second.size })
+        assertEquals(listOf("g", "a", "p"), ConnectWs.path(CtxGrantTarget("g", "b", "a", "p")))
+        assertEquals(listOf("g"), ConnectWs.path(CtxGrantTarget("g", "b")))
+        assertTrue(protocol("agent-connect.ts").contains("export const CONNECT_TARGET_UNGROUPED = \"${ConnectWs.UNGROUPED}\""))
+    }
+
+    @Test
     fun 缺字段时的默认清单照协议() {
         assertEquals(protocolFeatured(), AgentFeatured.DEFAULT)
     }

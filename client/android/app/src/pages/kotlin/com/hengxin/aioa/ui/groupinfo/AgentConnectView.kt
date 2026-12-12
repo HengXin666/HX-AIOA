@@ -141,14 +141,14 @@ fun ConnectSettings(
 
 /** 接哪个账号 (#640): 按网关分组, 候选带头像, 忙闲与额度; 账号多时列表内滚动, 选中后给详情。 */
 @Composable
-private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boolean, onChange: (String) -> Unit, onGo: () -> Unit) {
+private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boolean, onChange: (String) -> Unit, onGo: (ConnectTarget?) -> Unit) {
     val c = Aioa.colors
     var query by remember { mutableStateOf("") }
     if (list.isEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
             KitQuiet(ConnectWs.TARGET_NONE)
-            HxButton(ConnectWs.TARGET_GO, onClick = onGo, variant = HxButtonVariant.Secondary)
+            HxButton(ConnectWs.TARGET_GO, onClick = { onGo(null) }, variant = HxButtonVariant.Secondary)
         }
         return
     }
@@ -168,7 +168,11 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
                 item(key = "g_$g") {
                     Text("${ConnectWs.TARGET_GATEWAY} · ${rows.first().gatewayName} (${rows.size})", c.textSecondary, 12, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
                 }
-                items(rows, key = { it.value }) { t ->
+                ConnectWs.sections(rows).forEach { (sec, items) ->
+                if (sec.isNotEmpty()) item(key = "s_${g}_$sec") {
+                    Text("$sec (${items.size})", c.textSecondary, 11, Modifier.padding(start = 8.dp, top = 4.dp))
+                }
+                items(items, key = { it.value }) { t ->
                     KitRow(
                         title = t.label,
                         sub = listOfNotNull(ConnectWs.targetStatusLabel(t.status), t.accountEmail ?: t.accountName).filter { it.isNotEmpty() }.joinToString(" · "),
@@ -178,6 +182,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
                         lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 28.dp) },
                         onClick = { if (enabled && t.value != value) onChange(t.value) },
                     )
+                }
                 }
             }
         }
@@ -191,7 +196,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
                     lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 36.dp) },
                 )
             }
-            HxButton("管理账号与项目", onClick = onGo, variant = HxButtonVariant.Secondary, icon = "chevron-right", enabled = enabled)
+            HxButton(ConnectWs.MANAGE, onClick = { onGo(t) }, variant = HxButtonVariant.Secondary, icon = "chevron-right")
         }
     }
 }
@@ -218,7 +223,9 @@ fun AgentConnectView(
     onValues: (Map<String, List<String>>) -> Unit = {},
     onWorkspace: (Boolean) -> Unit = {},
     onTarget: (String) -> Unit = {},
-    onGo: () -> Unit = {},
+    onGo: (ConnectTarget?) -> Unit = {},
+    // 自动接入后等待 (#647): 实时对话, 账号状态与额度; 有它时设置收起
+    live: (@Composable () -> Unit)? = null,
     onMake: () -> Unit = {},
     onCopied: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -249,7 +256,8 @@ fun AgentConnectView(
                 else -> {}
             }
             v.err?.let { KitNotice(it, KitTone.Danger) }
-            if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            if (live != null) live()
+            else if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Spinner()
                 Text("正在等待接入", c.textSecondary, 13)
             }
@@ -266,7 +274,8 @@ fun AgentConnectView(
                 }
                 val kind = v.kind
                 val form: @Composable () -> Unit = {
-                    if (v.product != null) {
+                    if (live != null) { KitText(v.name, color = c.textSecondary); line() }
+                    else if (v.product != null) {
                         // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 选了账号改为说派活发到新对话; 其他用户触发是一行说明
                         ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() && (v.target != null || !ConnectWs.noteIsLimit(kind, v.product)) }?.let {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary)
