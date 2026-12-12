@@ -3,7 +3,7 @@ import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION } from "./constants";
+import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
 import type { GrantReq } from "./store";
 
@@ -28,6 +28,8 @@ export type GrantPoints = {
   "workspace.dispatch": { in: { grant: CtxGrant; channel: string; seq: number; by: string; issue: number; mode: DispatchMode; text: string; now: number }; out: { handled: boolean } };
   // 第一次给网关接入的云 Agent 派活: 它在颁发人哪个网关的哪个 Agent 上
   "agent.session.target": { in: { grant: CtxGrant }; out: { target?: SessionTarget } };
+  // 自动接入 (#645): 选了网关账号的授权颁发后, 把接入说明 (prompt) 发给那个 Agent; 结果是送到的对话, 之后派活进同一个对话
+  "agent.connect.deliver": { in: { grant: CtxGrant; prompt: string }; out: { accountId?: string; projectId?: string } };
   // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
@@ -58,6 +60,7 @@ const SEND = "agent.session.send";
 const WORK = "workspace.dispatch";
 const TARGET = "agent.session.target";
 const ARCHIVE = "agent.reply.archive";
+const DELIVER = "agent.connect.deliver";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
@@ -110,6 +113,15 @@ export const resetAgentSession = (core: Core, x: Defaulted<typeof RESET, "versio
 
 /** 发到网关: core: 没有接上网关, 409。 */
 export const sendSession = (core: Core, x: In<typeof SEND>) => run(core, SEND, x, conflict(ERR_CTX_NO_GATEWAY));
+
+/** 自动接入: core 经 agent.session.send 发到目标账号的新对话 (标题 "接入 <名称>"); 没有目标就不发。 */
+export const deliverConnect = (core: Core, x: In<typeof DELIVER>) =>
+  run(core, DELIVER, x, async ({ grant: g, prompt }) => {
+    const t = g.target;
+    if (!t) return {};
+    const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: connectDeliverTitle(g.name), text: prompt });
+    return { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
+  });
 
 /** 群里 @ 派活 (P11): core: 不接, 照普通 @ 送达。 */
 export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WORK, x, async () => ({ handled: false }));

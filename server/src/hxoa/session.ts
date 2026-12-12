@@ -74,7 +74,8 @@ function firstRound(o: Op, target: GrantPoints["agent.session.dispatch"]["in"]["
   // 接入时选了网关账号 (#640) 就用它
   const picked = target ?? o.grant.target ?? undefined;
   if (!picked) throw conflict(ERR_NO_TARGET);
-  return { ...base, via: "gateway", gateway: picked.gateway, agentId: picked.agentId, ...(picked.accountId ? { accountId: picked.accountId } : {}) };
+  // 自动接入时记下的对话 (#645): 第一次派活进同一个对话
+  return { ...base, via: "gateway", gateway: picked.gateway, agentId: picked.agentId, ...(picked.accountId ? { accountId: picked.accountId } : {}), ...(picked.projectId ? { projectId: picked.projectId } : {}) };
 }
 
 /** 管理里改了网关账号 (#640): 新目标另开一轮, 旧对话保留, 下一句活发到新账号的新对话。 */

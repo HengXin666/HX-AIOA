@@ -218,7 +218,8 @@ data class CtxGrantCreate(
     val target: CtxGrantTarget? = null,
 )
 
-data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: String)
+// delivered: 选了网关账号时服务端已把接入说明经网关发出 (#645), 不再给那一句话
+data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: String, val delivered: Boolean = false)
 
 /**
  * 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, label 是令牌名 (不带颁发者前缀, 默认名据此避开重名, #586),

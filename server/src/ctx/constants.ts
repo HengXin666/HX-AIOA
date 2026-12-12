@@ -55,5 +55,8 @@ export const ERR_CTX_MENTION = "mention 需为 {mode: self | all} 或 {mode: lis
 export const ERR_CTX_WORKSPACE = "workspace 只能是 true / false";
 export const ERR_CTX_NO_WORKSPACE = "这里接不了工作区: 没有可用的工作区映射, 先在项目, 域或群的设置里建一条";
 export const ERR_CTX_NO_SESSION = "这个 Agent 没有可派活的会话: 只有经工作区映射接入的云 Agent 有";
+// 自动接入 (#645): 网关送不到时的报错前缀与发过去的对话标题
+export const ERR_CTX_DELIVER = "网关没送到";
+export const connectDeliverTitle = (name: string) => `接入 ${name}`;
 export const ERR_CTX_NO_GATEWAY = "没有可用的云 Agent 网关: 先在云 Agent 页接入它所在的网关";
 export const ERR_CTX_NO_OWNER = "还没有主人账号, 发出的外接令牌用不了。先注册主人账号再颁发";

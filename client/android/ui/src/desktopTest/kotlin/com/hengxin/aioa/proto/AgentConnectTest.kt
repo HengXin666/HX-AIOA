@@ -177,6 +177,16 @@ class AgentConnectTest {
     }
 
     @Test
+    fun 选了账号_名称跟账号走_按钮直接接入() {
+        // 同 Web connect.check 与协议 CONNECT_JOIN / connectTargetName (#645)
+        val t = ConnectTarget("g1/a1", "g1", "家里", "Hark 工作号", CtxGrantTarget("g1", "a1", "c1"))
+        assertEquals("Hark 工作号", ConnectWs.targetName(t, emptyList()))
+        assertTrue(ConnectWs.targetName(t.copy(label = "Hark"), listOf("Hark")) != "Hark")
+        val ts = protocol("agent-connect.ts")
+        assertTrue(ts.contains("export const CONNECT_JOIN = \"${ConnectWs.JOIN}\""))
+    }
+
+    @Test
     fun 缺字段时的默认清单照协议() {
         assertEquals(protocolFeatured(), AgentFeatured.DEFAULT)
     }

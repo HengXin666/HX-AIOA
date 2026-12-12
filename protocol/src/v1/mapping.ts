@@ -52,7 +52,7 @@ export const AGENT_INIT_VERSION = 1;
 export type ManualPaste = { line: string; text: string };
 export const MANUAL_PASTE_LINE = { init: "在同一个对话里发这段", reset: "新开一个对话, 发这段初始化提示", reuse: "在原对话里发这句" } as const;
 // 网关接入的云 Agent 第一次派活要给: 哪条网关上的哪个 Agent
-export type SessionTarget = { gateway: string; agentId: string; accountId?: string };
+export type SessionTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
 // 派活 (P11 经切点 agent.session.dispatch 调): step 是这次补了什么, session 是派完后的当前会话
 export type AgentDispatched = { step: SessionStep; session: AgentSession; messageId?: string; manual?: ManualPaste };
 // 重置会话: 新一轮会话; Hark 返回要贴的初始化提示

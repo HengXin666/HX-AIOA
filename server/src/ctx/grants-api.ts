@@ -31,6 +31,7 @@ import {
   productName,
   tokenPrompt,
   type CtxFilter,
+  type CtxGrant,
   type CtxGrantIssued,
   type CtxPerm,
   type AgentProduct,
@@ -48,10 +49,10 @@ import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { checkTarget, issuerSeesScope, scopeText } from "./access";
-import { grantScope, issueGrant, revokeGrant } from "./grant-points";
+import { grantScope, issueGrant, revokeGrant, deliverConnect } from "./grant-points";
 import type { GrantReq } from "./store";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
-import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE } from "./constants";
+import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_DELIVER } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -159,7 +160,22 @@ async function issue(c: ReqCtx): Promise<Response> {
     await revokeGrant(c.core, out.grant, "workspace");
     throw conflict(ERR_CTX_NO_WORKSPACE);
   }
-  return json({ grant: out.grant, token: out.token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), out.token)), ...(out.workspace ? { workspace: out.workspace } : {}) } satisfies CtxGrantIssued);
+  const prompt = agentSetupLine(agentSetupUrl(baseOf(c.url), out.token));
+  const grant = target ? await deliver(c, out.grant, prompt) : out.grant;
+  return json({ grant, token: out.token, prompt, ...(out.workspace ? { workspace: out.workspace } : {}), ...(target ? { delivered: true } : {}) } satisfies CtxGrantIssued);
+}
+
+/** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */
+async function deliver(c: ReqCtx, g: CtxGrant, prompt: string): Promise<CtxGrant> {
+  try {
+    const at = await deliverConnect(c.core, { grant: g, prompt });
+    const next = { ...g, target: { ...g.target!, ...at } };
+    c.core.ctx.store.update(next);
+    return next;
+  } catch (e) {
+    await revokeGrant(c.core, g, "revoke").catch(() => undefined);
+    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 function list(c: ReqCtx): Response {

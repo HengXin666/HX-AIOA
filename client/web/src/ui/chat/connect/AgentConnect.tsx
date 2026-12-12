@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -34,7 +34,8 @@ async function issue(channel: string, slot: Slot, { name, task, values, workspac
     return { slot, ref: r.agent.keyId, line: r.prompt, copied: false };
   }
   const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target));
-  return { slot, ref: r.grant.id, line: r.prompt, copied: false };
+  // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
+  return { slot, ref: r.grant.id, line: r.delivered ? "" : r.prompt, copied: !!r.delivered };
 }
 
 // 生成了却没复制的凭据, 关窗或换格时收回, 不留没人用的令牌或 Agent
@@ -95,13 +96,16 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const cred = slot ? creds[slot] : undefined;
   // 名字只在本群判重名 (#586): 默认名避开群里所有 Agent, 我在别的群的令牌不算
   const room = roomAgentNames({ bots, agents: chats.meta(channel)?.agents });
-  const name = slot ? (names[slot] ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
+  const typed = slot ? names[slot] : undefined;
+  const base = slot ? (typed ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
   const inRoom = [...room.filter((n) => !agentNameTaken(n, issued)), ...rejected];
   const opts = values[kind] ?? {};
   // 接哪个账号 (#640): 只给用户触发; 没手动选时按同名默认
   const tlist = kind === "cloud-user" ? (targets ?? []) : [];
-  const tval = tpick ?? connectTargetDefault(tlist, name);
+  const tval = tpick ?? connectTargetDefault(tlist, base);
   const target = tlist.find((t) => t.value === tval);
+  // 选了账号 (#645): 名称默认跟账号名, 主人改过就用他的
+  const name = typed ?? (target ? connectTargetName(target, room) : base);
   const offered = offersWorkspace(kind, ws ?? "none");
   const withWs = offered && wsOn;
   const live = useRef({ creds, slot, pending: new Set<Slot>() });
@@ -115,6 +119,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     setErr("");
     setBusy(s);
     // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
+    const wasTyped = names[s] !== undefined;
     setNames((m) => ({ ...m, [s]: name.trim() }));
     issue(channel, s, { name, task, values: opts, workspace: withWs, ...(target ? { target } : {}) }).then(
       (c) => {
@@ -123,6 +128,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         else void drop(channel, c).catch(() => undefined);
       },
       (e: unknown) => {
+        // 没成: 名称回到跟账号走 (#645)
+        if (!wasTyped) setNames(({ [s]: _drop, ...m }) => m);
         const msg = e instanceof Error ? e.message : String(e);
         const wsErr = withWs && e instanceof ApiError ? workspaceIssueError(e.status) : null;
         // 409 也可能是映射刚被删: 重读一次, 没了这一行就消失
@@ -176,12 +183,12 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
 
   const line = (
     <>
-      {cred ? (
+      {cred?.line ? (
         <KitCopy field value={cred.line} multiline label="复制" onCopied={copied} data-connect-line="" />
       ) : busy === slot && slot ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
           <Spin size="sm" />
-          正在生成
+          {target ? CONNECT_JOINING : "正在生成"}
         </div>
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
@@ -198,7 +205,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     <Button onClick={close}>完成</Button>
   ) : !cred && busy !== slot ? (
     <Button disabled={!ready} onClick={() => slot && make(slot)} data-connect-make="">
-      {MAKE}
+      {target ? CONNECT_JOIN : MAKE}
     </Button>
   ) : undefined;
 
@@ -237,7 +244,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const form = slot && (
     <>
       {noteLine}
-      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={<>{targetRow}{wsRow}</>} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
+      {targetRow}
+      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {kind === "cloud-poll" && (
         <Field label={POLL_TASK}>
           <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={POLL_HINT} data-connect-task="" />

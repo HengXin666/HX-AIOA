@@ -227,7 +227,8 @@ fun AgentConnectView(
 ) {
     val c = Aioa.colors
     KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else DONE_TITLE, actions = {
-        if (v.joined.isEmpty()) HxButton(AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
+        // 已发出或正在发就不再给按钮, 免得再发一把令牌 (同 Web)
+        if (v.joined.isEmpty() && v.line == null && !v.copied && !v.busy) HxButton(if (v.target != null) ConnectWs.JOIN else AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
         HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x")
     }) {
         if (v.joined.isNotEmpty()) {
@@ -243,7 +244,7 @@ fun AgentConnectView(
                 v.line != null -> KitCopy(v.line, copyModifier, field = true, multiline = true, label = "复制", write = write, onCopied = onCopied)
                 v.busy -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Spinner()
-                    Text("正在生成", c.textSecondary, 13)
+                    Text(if (v.target != null) ConnectWs.JOINING else "正在生成", c.textSecondary, 13)
                 }
                 else -> {}
             }
@@ -272,12 +273,11 @@ fun AgentConnectView(
                         }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
-                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = {
-                            if (kind == AgentKind.CLOUD_USER) {
-                                if (v.targets == null) KitLoading(rows = 2) else TargetPick(v.targets, v.target, !v.locked, onTarget, onGo)
-                            }
-                            wsRow?.invoke()
-                        })
+                        // 先选账号再命名 (#645): 名称默认跟选中的账号走
+                        if (kind == AgentKind.CLOUD_USER) {
+                            if (v.targets == null) KitLoading(rows = 2) else TargetPick(v.targets, v.target, !v.locked, onTarget, onGo)
+                        }
+                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() })
                         if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
                         line()
                     }
