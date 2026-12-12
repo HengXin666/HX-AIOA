@@ -120,12 +120,13 @@ export function KitText({ size = "m", tone = "default", children }: { size?: key
   return <p className={`break-words ${TEXT_SIZE[size]} ${KIT_TEXT[tone]}`}>{children}</p>;
 }
 
-/** 提示条: 出错, 要登录, 额度用完; 右侧可放一个动作。 */
-export function KitNotice({ tone, title, action, children }: { tone: KitTone; title?: ReactNode; action?: ReactNode; children: ReactNode }) {
+/** 提示条: 出错, 要登录, 额度用完; 右侧可放一个动作; icon 在左 (同安卓 KitNotice 的 icon), 正文用正文色 (同安卓)。 */
+export function KitNotice({ tone, title, icon, action, children }: { tone: KitTone; title?: ReactNode; icon?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <Alert variant={KIT_ALERT[tone]}>
+      {icon}
       {title && <AlertTitle>{title}</AlertTitle>}
-      <AlertDescription className="flex flex-wrap items-center gap-2 break-words">
+      <AlertDescription className="flex flex-wrap items-center gap-2 break-words text-sem-text">
         <span className="min-w-0 flex-1">{children}</span>
         {action}
       </AlertDescription>

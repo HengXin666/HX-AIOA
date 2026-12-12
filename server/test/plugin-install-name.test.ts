@@ -27,7 +27,7 @@ function setup(agentName: string) {
     config: { settings: async () => ({}) },
     registry: fakeRegistry(),
     kernel: { get: () => row, usable: () => true, setEnabled: () => false },
-    l2a: { unmet: () => [] },
+    l2a: { unmet: () => [], aspects: () => [] },
     plugins: { get: () => undefined, list: () => [], save() {} },
   });
   const grant = (name: string) => call(t.core, CTX_GRANT_ROUTES, ownerWho, "POST", "/api/v1/ctx-grants", { scope: { kind: "room", channel: CH }, perms: ["read"], kind: "local", name });

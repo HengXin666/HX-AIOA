@@ -53,6 +53,12 @@ import com.hengxin.aioa.ui.groupinfo.viewLabel
 import kotlinx.coroutines.launch
 import com.hengxin.aioa.ui.groupinfo.GiEdit
 import com.hengxin.aioa.ui.groupinfo.GiNotice
+import com.hengxin.aioa.proto.MappingLevel
+import com.hengxin.aioa.proto.Workspace
+import com.hengxin.aioa.ui.groupinfo.MappingEntry
+import com.hengxin.aioa.ui.groupinfo.MappingSheet
+import com.hengxin.aioa.ui.groupinfo.WorkspaceSection
+import com.hengxin.aioa.ui.groupinfo.placeName
 
 private const val AVATAR_FAIL = "头像上传失败: "
 
@@ -115,6 +121,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     var busy by remember { mutableStateOf<String?>(null) }
     var invite by remember { mutableStateOf<RoomInvite?>(null) }
     var notifyOpen by remember { mutableStateOf(false) }
+    var mappingOpen by remember { mutableStateOf(false) }
+    val projects by model.projects.view.collectAsState()
     val canNotify = canNotifyGroup(model, group)
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度; 失败留着裁好的图, 点 "重试" 不用重新选图
     val avatarKey = AvatarUploads.groupKey(group)
@@ -146,6 +154,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                     PollAgentRows(model, group, polls, open)
                     MemberPollRows(model, group, shared)
                 }
+                // 工作区 (#612 P6): 映射的工作区在线否与连着的 Agent; 没有映射不画, 建映射在下面群管理
+                WorkspaceSection(model, group, if (manage) ({ mappingOpen = true }) else null)
             }
             GiSection("资料") {
                 GiEdit(if (dm) "备注名" else "群名称", meta?.title ?: group, manage, g.editName) { dir.rename(group, it) }
@@ -171,6 +181,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 }
                 // 外接令牌 (#266): 只有群主能关, 关了所有外接令牌都读不到也发不进本群
                 if (owner && !memo) GiToggle(com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE, meta?.ctx != false, true, com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE_SUB) { dir.setCtx(group, it) }
+                if (!memo && !dm) MappingEntry(Workspace.scopeKey(MappingLevel.ROOM, group), { mappingOpen = true }) { placeName(projects, group, it) }
             }
             val leave = meta?.shared == true && meta.role != ROLE_OWNER
             if (owner || leave) GiSection("") {
@@ -182,6 +193,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
     if (notifyOpen) GroupNotifySheet(model, group) { notifyOpen = false }
+    if (mappingOpen) MappingSheet(Workspace.scopeKey(MappingLevel.ROOM, group), MappingLevel.ROOM, { placeName(projects, group, it) }) { mappingOpen = false }
     GsDialogs(g, group, meta, dialog, { dialog = null }, onClear = {
         busy = "正在清空..."
         g.clearHistory(group) { err -> busy = null; err?.let { dir.error = "清空失败: $it" } }

@@ -1,12 +1,15 @@
+import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
+
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "settings", "invite", "files", "search", "mail"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "workspace", "settings", "invite", "files", "search", "mail"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
   profile: "群资料",
   agents: "群里的 Agent",
+  workspace: "工作区映射",
   settings: "群管理",
   invite: "邀请成员",
   files: "群文件",
@@ -49,6 +52,8 @@ export type InfoWho = {
   canNotify: boolean;
   hasAgents: boolean;
   signedIn: boolean;
+  // 群有生效的工作区映射 (#612 P5); 还没读到时不写
+  mapped?: boolean;
 };
 
 const admin = (w: InfoWho) => w.accountOwner || w.role === "owner" || w.role === "admin";
@@ -62,7 +67,10 @@ export const canEditFace = (w: InfoWho): boolean => canEditProfile(w) && !w.memo
 /** 群主 (母号) 在这里接入与管理云 Agent; 其余人只看在听的。 */
 export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm && !w.mail;
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "agents" | "notify" | "pinned" | "settings" | "mail";
+/** 群主 (主人算) 与群管理员能改本群的工作区映射, 同服务端 perm.check mapping.set (#612 P5)。 */
+export const canEditMapping = (w: InfoWho): boolean => admin(w) && isGroupChat(w);
+
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "agents" | "workspace" | "notify" | "pinned" | "settings" | "mail";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -71,6 +79,8 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   search: () => true,
   files: () => true,
   agents: (w) => !w.dm || w.hasAgents,
+  // 有映射时群成员都看得到; 没有时只有能建映射的人看得到入口 (设计第 3 节: 没有映射不出 "工作区" 段)
+  workspace: (w) => isGroupChat(w) && (Boolean(w.mapped) || canEditMapping(w)),
   notify: (w) => w.canNotify,
   pinned: () => true,
   settings: (w) => settingItems(w).length > 0,
@@ -86,6 +96,7 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   search: "search",
   files: "files",
   agents: "agents",
+  workspace: "workspace",
   notify: null,
   pinned: null,
   settings: "settings",
@@ -179,6 +190,7 @@ export const LEGACY: { item: string; was: (w: InfoWho) => boolean; at: Place }[]
   { item: "云 Agent 接入与管理", was: (w) => canManageAgents(w), at: { page: "agents", row: "agents" } },
   { item: "云 Agent 在听列表", was: (w) => !canManageAgents(w) && w.hasAgents, at: { page: "agents", row: "agents" } },
   { item: "读这个群的 Agent (按种类标, 我接入的可结束, 关读取说明)", was: (w) => !w.dm, at: { page: "agents", row: "agents" } },
+  { item: "工作区映射 (#612): 在线, 连着的 Agent, 吊销, 重置会话", was: (w) => isGroupChat(w) && Boolean(w.mapped), at: { page: "workspace", row: "workspace" } },
   { item: "置顶", was: () => true, at: { page: "root", row: "pinned" } },
   { item: "提醒", was: (w) => w.canNotify, at: { page: "root", row: "notify" } },
   { item: "显示 \"正在监听\"", was: (w) => admin(w) && w.room, at: { page: "settings", row: "settings", setting: "listening" } },
@@ -202,3 +214,114 @@ export function placeVisible(w: InfoWho, at: Place): boolean {
   if (at.danger && !dangerItems(w).includes(at.danger)) return false;
   return true;
 }
+
+// 群信息 "工作区" 段 (#612 P5, 设计第 10 节): 页面可见时约 8 秒重取, 服务端同一映射 5 秒缓存
+export const WORKSPACE_POLL_MS = 8000;
+export const RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活";
+export const REVOKE_NOTE = "它的外接令牌与这个工作区的代码权限一起收回, 之后读不了群, 也调不了 hxoa。不能撤回。";
+// 吊销时 hxoad 离线: 卡片换成一行 (同安卓的待收回行), 只有名字与这两句, 可关掉
+export const PENDING_LINE = "已吊销 · 代码权限待收回";
+export const PENDING_NOTE = "hxoad 在线后自动收回";
+export const OFFLINE_RESET = "hxoad 离线, 连上后才能重置会话";
+export const UNMAPPED = "未映射";
+
+/** 状态词的颜色, 词与 hxoa 本机面板同 (MAPPED_AGENT_STATE_LABEL)。 */
+export const AGENT_STATE_TONE: Record<MappedAgentState, "success" | "warning" | "muted" | "primary"> = { working: "success", waiting: "warning", idle: "muted", ended: "primary" };
+
+/** 继承来源: 群自己的写 "本群覆盖", 其余写 "继承自<层> <名字>"。 */
+export function inheritLine(level: MappingLevel, name?: string): string {
+  if (level === "room") return "本群覆盖";
+  return `继承自${MAPPING_LEVEL_LABEL[level]}${name ? ` ${name}` : ""}`;
+}
+
+/** 建映射的人离开时的提示: 映射在哪一层就由哪一层删; 继承来的在本群删不了, 只能本群覆盖。 */
+export function ownerGoneNote(level: MappingLevel, name?: string): string {
+  const head = "建映射的人已不在这个范围, 映射照用他的 hxoa 接入";
+  if (level === "room") return `${head}; 群主或管理员可以删掉或改成自己的`;
+  const at = `${MAPPING_LEVEL_LABEL[level]}${name ? ` ${name}` : ""}`;
+  return `${head}; 映射在${at}, 要删去${at}的设置里删, 本群可以改成自己的`;
+}
+
+/** 状态: 在线时就是这次读到的; 离线时用最后一次在线读到的工作区名与 Agent (stale 是那次的时刻), 一次都没读到就空。 */
+export type WorkspaceView = { online: boolean; name?: string; agents: readonly MappedAgent[]; stale?: number };
+export function workspaceView(status: MappingStatus, last?: MappingStatus): WorkspaceView {
+  if (status.online) return { online: true, name: status.wsName, agents: status.agents };
+  if (last?.online) return { online: false, name: last.wsName, agents: last.agents, stale: last.checkedAt };
+  return { online: false, agents: [] };
+}
+
+/** 群信息页 "工作区" 一行的值: 没读到不写, 没映射 "未映射", 有则 工作区名 · 在线 / 离线 (离线时用最后知道的名字)。 */
+export function workspaceValue(ws: ChatWorkspace | undefined, last?: MappingStatus): string {
+  if (!ws) return "";
+  if (!ws.mapping) return UNMAPPED;
+  const v = workspaceView(ws.status, last);
+  return `${v.name ?? "工作区"} · ${v.online ? "在线" : "离线"}`;
+}
+
+/** 会话状态一格: 已初始化 / 待初始化 / 待补说明, 重置过的带第几轮; 不是经映射接入的没有。 */
+export function sessionText(a: Pick<MappedAgent, "session" | "gen">): string | null {
+  if (!a.session) return null;
+  return `${AGENT_SESSION_STATE_LABEL[a.session]}${a.gen ? ` · 第 ${a.gen} 轮` : ""}`;
+}
+
+/** 计划一格, 一种写法: 正在做第几步 / 共几步 ("第 3/5 步"), 做完写 "5/5 步做完"。 */
+export function planText(a: Pick<MappedAgent, "planStep" | "planTotal">): string | null {
+  const n = a.planTotal ?? 0;
+  if (!n) return null;
+  const done = Math.min(a.planStep ?? 0, n);
+  return done >= n ? `${n}/${n} 步做完` : `第 ${done + 1}/${n} 步`;
+}
+
+/** Hark 这类只在自己对话里派活的产品的标注 (主人规则: Hark 处处带这句); 其余 null。 */
+export function dispatchLine(a: Pick<MappedAgent, "product" | "name">): string | null {
+  if (!a.product || !MANUAL_PRODUCTS.includes(a.product)) return null;
+  return manualDispatchLine(productName("cloud-user", a.product) || a.name);
+}
+
+/** 一个状态标签: 在线时是状态词与它的颜色; hxoad 离线时是离线前的状态, 去色 (同安卓 "离线前: 在做")。 */
+export function stateLabel(a: Pick<MappedAgent, "state">, stale = false) {
+  const word = MAPPED_AGENT_STATE_LABEL[a.state];
+  return stale ? { label: `离线前: ${word}`, tone: "muted" as const } : { label: word, tone: AGENT_STATE_TONE[a.state] };
+}
+
+// hxoa 检查点的常见阶段写中文; 认不出的原样 (协议 ckptPhaseText, 进度卡同用)
+export const phaseText = ckptPhaseText;
+
+/** hxoad 离线时顶部一句: 读到过就说下面是多久前的列表 (since 是 ago 的写法, 如 "3 分钟前")。 */
+export function offlineNote(since?: string): string {
+  const head = "连不上这台 hxoa (hxoad 没开或工作区没了)";
+  if (since === undefined) return `${head}, 连上后显示 Agent`;
+  return `${head}, 下面是${since === "刚刚" ? "刚才" : ` ${since}`}的列表; 重置会话要等它在线, 吊销照常可用`;
+}
+
+/** 工作区里不是经本群接入的 (没有外接令牌, 如主人本机直连 hxoa): 它们不在 "群里的 Agent" 里, 两处数字差的就是这些。 */
+export const outsideCount = (agents: readonly Pick<MappedAgent, "grant">[]): number => agents.filter((a) => !a.grant).length;
+export const outsideLine = (n: number): string | null => (n ? `含 ${n} 个本群外接入 (直连 hxoa, 不计在 "群里的 Agent")` : null);
+
+export type WorkspaceAct = "reset" | "revoke";
+/**
+ * 切点 ui.group.workspace.agent.actions 的 core: 实现 (同服务端 perm.check workspace.agent.revoke / workspace.agent.session):
+ * 映射主人或这条授权的颁发人才有动作; 吊销都有, 重置会话只给经映射接入 (有外接令牌) 的。
+ */
+export function workspaceActs(a: Pick<MappedAgent, "grant">, me: string | undefined, owner: string, mine: ReadonlySet<string>): WorkspaceAct[] {
+  if (!me || (me !== owner && !(a.grant && mine.has(a.grant)))) return [];
+  return a.grant ? ["reset", "revoke"] : ["revoke"];
+}
+
+/** 动作停用的原因: hxoad 离线时重置会话发不出去 (吊销照常, 代码权限在线后补删); 可用返回 null。 */
+export const actBlocked = (act: WorkspaceAct, online: boolean): string | null => (act === "reset" && !online ? OFFLINE_RESET : null);
+
+/** 吊销时 hxoad 离线的 Agent: 服务端不再列出, 本机记着 (at 是吊销时刻), 列表下一行 "已吊销 · 代码权限待收回"。 */
+export type PendingRevoke = { tok: string; name: string; at: number };
+export const addPending = (list: readonly PendingRevoke[], p: PendingRevoke): PendingRevoke[] => [...list.filter((x) => x.tok !== p.tok), p];
+/** 吊销之后读到在线: 服务端那次读已补删, 去掉 (同安卓 WorkspacePending)。 */
+export const settlePending = (list: readonly PendingRevoke[], status: Pick<MappingStatus, "online" | "checkedAt">): PendingRevoke[] =>
+  status.online ? list.filter((p) => p.at > status.checkedAt) : [...list];
+
+export const dropPending = (list: readonly PendingRevoke[], tok: string): PendingRevoke[] => list.filter((p) => p.tok !== tok);
+
+/** 卡片列表与 Agent 数: 吊销了的不算 (离线时旧列表里还有它, 也拿掉), 它只在待收回那一行。 */
+export const liveAgents = (view: WorkspaceView, pending: readonly PendingRevoke[]): MappedAgent[] => {
+  const gone = new Set(pending.map((p) => p.tok));
+  return view.agents.filter((a) => !gone.has(a.tok));
+};

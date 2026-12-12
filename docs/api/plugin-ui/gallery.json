@@ -1706,9 +1706,10 @@
                 "title": "KitConfirm",
                 "nodes": [
                   {
-                    "t": "empty",
-                    "text": "KitConfirm 还没有样例",
-                    "tone": "danger"
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (危险操作先确认; 插件动作写 confirm 时宿主用它弹, 标题 \"动词 对象?\", 右键同一个动词)",
+                    "tone": "muted",
+                    "size": "s"
                   },
                   {
                     "t": "kv",
@@ -1735,9 +1736,10 @@
                 "title": "KitOverlay",
                 "nodes": [
                   {
-                    "t": "empty",
-                    "text": "KitOverlay 还没有样例",
-                    "tone": "danger"
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (弹窗与抽屉: 标题, 说明, 内容, 底部 取消 + 主按钮)",
+                    "tone": "muted",
+                    "size": "s"
                   },
                   {
                     "t": "kv",

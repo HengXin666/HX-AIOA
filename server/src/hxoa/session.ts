@@ -1,0 +1,113 @@
+import { MANUAL_PASTE_LINE, resetSession, sessionStep, sessionViaOf, type AgentDispatched, type AgentSession, type AgentSessionReset, type CtxGrant, type PromptId, type SessionStep } from "@hx-aioa/protocol";
+import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
+import type { Core } from "../core";
+import { scopeText } from "../ctx/access";
+import { sendSession, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
+import { ApiFail } from "../http";
+import { say } from "../prompts/book";
+import { mappingAllowed } from "./mapping-api";
+import type { HxoaHub } from "./plugin";
+
+const ERR_ENDED = "这个 Agent 已吊销, 会话已结束";
+const ERR_NO_TARGET = "第一次给这个云 Agent 派活要给它所在的网关与 Agent (gateway, agentId)";
+const ERR_NOTHING = "还没派过活, 不用重置: 第一次派活会自动发初始化提示";
+const INIT: PromptId = "agent-init";
+const DELTA: PromptId = "agent-init-delta";
+const GAP = "\n\n";
+const SEND_PERM = "send";
+const conflict = (t: string) => new ApiFail(409, CODE_CONFLICT, t);
+
+type Op = { core: Core; hub: HxoaHub; grant: CtxGrant; by: string; base: string; version: number; now: number };
+
+/** 同一把令牌的派活与重置排成一队: 并发的两次派活不会各发一遍初始化提示。 */
+export class Serial {
+  private readonly tails = new Map<string, Promise<unknown>>();
+
+  run<T>(key: string, f: () => Promise<T>): Promise<T> {
+    const out = (this.tails.get(key) ?? Promise.resolve()).catch(() => undefined).then(f);
+    const tail = out.catch(() => undefined);
+    this.tails.set(key, tail);
+    void tail.then(() => this.tails.get(key) === tail && this.tails.delete(key));
+    return out;
+  }
+}
+
+function allow(o: Op, owner: string): void {
+  if (!mappingAllowed(o.core, o.by, { act: "workspace.agent.session", owner, issuer: o.grant.uid })) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
+}
+
+function live(s: AgentSession | null): AgentSession | null {
+  if (s?.endedAt) throw conflict(ERR_ENDED);
+  return s;
+}
+
+/** 初始化提示 (提示词页可改): 接了什么, 有哪些工具, 怎么回报; 不含任何令牌, 登录已按网页指引做过。 */
+function initText(o: Op): string {
+  // Hark 这类: 发只用来归档每轮回复, 不写回帖
+  const manual = sessionViaOf(o.grant.product) === "manual";
+  const hxoaBase = o.hub.mappings.loginOf(o.grant.id)?.base ?? "";
+  return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), hxoaBase, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "" });
+}
+
+function lead(o: Op, s: AgentSession, step: SessionStep): string[] {
+  if (step === "init") return [initText(o)];
+  if (step === "delta") return [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version) })];
+  return [];
+}
+
+const pasteLine = (s: AgentSession, step: SessionStep): string => (step !== "init" ? MANUAL_PASTE_LINE.reuse : s.gen > 1 ? MANUAL_PASTE_LINE.reset : MANUAL_PASTE_LINE.init);
+
+/** 发出这一条并算出发完的会话: 网关经切点 agent.session.send 发; Hark 不发, 交给主人贴。补了初始化或增量才记新版本, 发失败什么都不记。 */
+async function deliver(o: Op, s: AgentSession, step: SessionStep, text: string): Promise<Omit<AgentDispatched, "step">> {
+  const inited = step === "reuse" ? {} : { initAt: o.now, initVersion: o.version };
+  if (s.via === "manual") return { session: { ...s, ...inited }, manual: { line: pasteLine(s, step), text } };
+  const title = `${o.grant.name} · 第 ${s.gen} 轮`;
+  const out = await sendSession(o.core, { uid: o.grant.uid, gateway: s.gateway, agentId: s.agentId, ...(s.accountId ? { accountId: s.accountId } : {}), ...(s.projectId ? { projectId: s.projectId } : {}), title, text });
+  const bound = { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
+  return { session: { ...s, ...bound, ...inited }, ...(out.messageId ? { messageId: out.messageId } : {}) };
+}
+
+function firstRound(o: Op, target: GrantPoints["agent.session.dispatch"]["in"]["target"]): AgentSession {
+  const base = { grant: o.grant.id, gen: 1, initVersion: 0 };
+  if (sessionViaOf(o.grant.product) === "manual") return { ...base, via: "manual" };
+  if (!target) throw conflict(ERR_NO_TARGET);
+  return { ...base, via: "gateway", gateway: target.gateway, agentId: target.agentId };
+}
+
+/** 派活: 没有会话就开第 1 轮, 要重置就开新一轮 (先落库再发, 旧轮次不动); 按 sessionStep 补初始化或增量, 和活拼成一条发到最新一轮。 */
+async function dispatch(o: Op, owner: string, x: GrantPoints["agent.session.dispatch"]["in"]): Promise<AgentDispatched> {
+  allow(o, owner);
+  const cur = live(o.hub.mappings.session(o.grant.id));
+  const s = !cur ? firstRound(o, x.target) : x.mode === "reset" ? resetSession(cur, o.now) : cur;
+  if (s !== cur) o.hub.mappings.putSession(s, o.grant.uid);
+  const step = sessionStep(s, o.version);
+  const out = await deliver(o, s, step, [...lead(o, s, step), x.text].join(GAP));
+  o.hub.mappings.putSession(out.session, o.grant.uid);
+  return { step, ...out };
+}
+
+/** 重置: 新开一轮, 只发初始化提示; 旧对话一律保留 (主人 01:48), 之后派活只到这一轮。 */
+async function reset(o: Op, owner: string): Promise<AgentSessionReset> {
+  allow(o, owner);
+  const cur = live(o.hub.mappings.session(o.grant.id));
+  if (!cur) throw conflict(ERR_NOTHING);
+  const s = resetSession(cur, o.now);
+  o.hub.mappings.putSession(s, o.grant.uid);
+  const out = await deliver(o, s, "init", initText(o));
+  o.hub.mappings.putSession(out.session, o.grant.uid);
+  return { session: out.session, ...(out.manual ? { manual: out.manual } : {}) };
+}
+
+/** 会话 (#612 P12, 设计第 7 节): 只接经映射接入的令牌 (有 AgentLink), 其余交给下一层。 */
+export const SESSION_ASPECTS: GrantAdvices<HxoaHub> = {
+  "agent.session.dispatch": async (hub, jp, next, ctx) => {
+    const x = jp.input;
+    const link = hub.mappings.linkByGrant(x.grant.id);
+    return link ? hub.serial.run(x.grant.id, () => dispatch({ ...x, core: ctx.core(), hub }, link.owner, x)) : next();
+  },
+  "agent.session.reset": async (hub, jp, next, ctx) => {
+    const x = jp.input;
+    const link = hub.mappings.linkByGrant(x.grant.id);
+    return link ? hub.serial.run(x.grant.id, () => reset({ ...x, core: ctx.core(), hub }, link.owner)) : next();
+  },
+};

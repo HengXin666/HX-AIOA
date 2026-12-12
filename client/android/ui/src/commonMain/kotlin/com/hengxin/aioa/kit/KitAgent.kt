@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,7 +50,8 @@ data class KitLine(val text: String, val label: String? = null, val note: String
 data class KitRailItem(val id: String, val time: String, val text: String, val label: String? = null, val tone: KitTone = KitTone.Muted, val note: String? = null, val fresh: Boolean = false)
 
 /** 需要你看的一条; onOpen 给了整行可点 (去处理)。 */
-class KitAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: KitTone = KitTone.Warning, val time: String? = null, val onOpen: (() -> Unit)? = null)
+// arrow 为假时不画 › (点了只处理, 不去别处, list-row.md)
+class KitAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: KitTone = KitTone.Warning, val time: String? = null, val onOpen: (() -> Unit)? = null, val arrow: Boolean = true)
 
 /** 检查点在等人 (warning / danger, 如 block): 图标换成暂停, 不是打勾。 */
 private fun waits(t: KitTone) = t == KitTone.Warning || t == KitTone.Danger
@@ -85,7 +87,7 @@ private fun PlanLine(i: Int, n: Int, step: String) {
     }
 }
 
-/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化, 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
+/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化 (+ 卡头右侧的外链, head), 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
 @Composable
 fun KitAgentCard(
     title: String,
@@ -102,6 +104,7 @@ fun KitAgentCard(
     actions: (@Composable () -> Unit)? = null,
     fold: String? = null,
     detail: (@Composable ColumnScope.() -> Unit)? = null,
+    head: (@Composable () -> Unit)? = null,
 ) {
     val c = Aioa.colors
     var open by rememberSaveable(title, prefix) { mutableStateOf(false) }
@@ -109,13 +112,29 @@ fun KitAgentCard(
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.width(STRIPE).fillMaxHeight().clip(CircleShape).background(c.series(series)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
+                val name: @Composable (Modifier, Int) -> Unit = { m, lines ->
+                    Row(m, verticalAlignment = Alignment.CenterVertically) {
                         prefix?.let { Text(it, c.textSecondary, NAME_SP) }
-                        Text(title, c.text, NAME_SP, weight = FontWeight.SemiBold)
+                        Text(title, c.text, NAME_SP, weight = FontWeight.SemiBold, maxLines = lines)
                     }
+                }
+                val tags: @Composable () -> Unit = {
                     KitTagChip(state, state.tone.color(c.textSecondary))
                     fresh?.let { KitTagChip(it, it.tone.color(c.accent)) }
+                }
+                if (head == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        name(Modifier.weight(1f, fill = false), 1)
+                        tags()
+                    }
+                } else {
+                    // 卡头有外链 (进度卡) 时手机宽度放不下一行: 名字独占一行 (至多两行), 下一行 状态标签 + 右侧外链
+                    name(Modifier, 2)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tags()
+                        Spacer(Modifier.weight(1f))
+                        head()
+                    }
                 }
                 plan?.let { (i, n, step) -> PlanLine(i, n, step) }
                 ckpt?.let { LineView(if (waits(it.tone)) "circle-pause" else "circle-check", it, chip = true) }
@@ -212,7 +231,7 @@ fun KitAttention(rows: List<KitAttnRow>, modifier: Modifier = Modifier, title: S
     if (rows.isEmpty()) return
     KitBlock(title, modifier, icon = "bell-ring", count = rows.size, flush = true) {
         rows.forEach { r ->
-            KitRow(r.who, r.text, status = r.time.orEmpty(), tags = listOf(KitTag(r.what, r.tone)), onClick = r.onOpen, end = r.onOpen?.let { { MetaChevron() } })
+            KitRow(r.who, r.text, status = r.time.orEmpty(), tags = listOf(KitTag(r.what, r.tone)), onClick = r.onOpen, end = r.onOpen?.takeIf { r.arrow }?.let { { MetaChevron() } })
         }
     }
 }

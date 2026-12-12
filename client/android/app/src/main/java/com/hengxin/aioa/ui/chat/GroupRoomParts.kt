@@ -9,6 +9,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.ProgressCards
+import com.hengxin.aioa.ui.agents.rememberNow
+import org.json.JSONObject
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatAction
@@ -141,7 +144,10 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         m.fwd?.let { Text("转发自 ${it.src}", muted, 12) }
         val bundle = m.bundle
         val html = m.html
+        // 派活进度卡 (#636): 卡片顶替那一行文字
+        val progress = m.progress?.let { runCatching { ProgressCards.parse(JSONObject(it)) }.getOrNull() }
         when {
+            progress != null -> ProgressCardView(progress, rememberNow())
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m) {}; m.acts?.let { NoticeActs(it) } }
             html != null -> HtmlCard(html)

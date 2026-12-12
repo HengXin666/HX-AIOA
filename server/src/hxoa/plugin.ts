@@ -1,9 +1,21 @@
 import { HXOA_ACTIVITY_MOUNT, HXOA_ACTIVITY_VIEW, HXOA_PLUGIN } from "@hx-aioa/protocol";
+import type { Core } from "../core";
 import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { renderActivity } from "./activity-view";
 import { HXOA_ROUTES } from "./api";
+import { CardStore } from "./card-store";
+import { CARD_ASPECTS } from "./cards";
+import { DISPATCH_ASPECTS } from "./dispatch";
+import { GRANT_ASPECTS } from "./grant-link";
+import { MappingStore } from "./mapping";
+import { MAPPING_ROUTES } from "./mapping-api";
+import { StatusCache } from "./mapping-status";
+import { PUSH_ROUTES } from "./push-api";
+import { PushLive } from "./push-live";
+import { PushStore } from "./push-store";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
+import { SESSION_ASPECTS, Serial } from "./session";
 import { HXOA_MOUNT, HXOA_VIEW, renderHxoa } from "./view";
 import { actHxoa } from "./view-act";
 import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, watchedConns } from "./watch";
@@ -12,6 +24,17 @@ import { HxoaWatch, WATCH_EVERY_MS, WATCH_TIMER, watchedConns } from "./watch";
 export class HxoaHub {
   private readonly accts = new Map<string, HxoaService>();
   readonly watch: HxoaWatch;
+  // 工作区映射 (#612): 记录归建映射的账号, 状态按映射缓存 5 秒
+  readonly mappings: MappingStore;
+  readonly status = new StatusCache();
+  // 云 Agent 会话 (#612 P12): 同一把令牌的派活与重置排队
+  readonly serial = new Serial();
+  // hxoad 推送 (#612 P10): 登记与令牌事件审计落库, 心跳与在线只在内存
+  readonly push: PushStore;
+  readonly live = new PushLive();
+  // 派活进度卡 (#612 P11); origin 是最近一次读群工作区时 AIOA 的地址 (派活时初始化提示的服务地址兜底)
+  readonly cards: CardStore;
+  origin = "";
 
   constructor(
     private readonly env: Env,
@@ -21,6 +44,9 @@ export class HxoaHub {
     private readonly ctx?: PluginContext,
   ) {
     setupHxoa(sql, owner);
+    this.mappings = new MappingStore(sql);
+    this.push = new PushStore(sql);
+    this.cards = new CardStore(sql);
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
       conns: () => watchedConns(sql),
@@ -34,6 +60,10 @@ export class HxoaHub {
     });
   }
 
+  core(): Core | null {
+    return this.ctx?.core() ?? null;
+  }
+
   of(uid: string): HxoaService {
     let s = this.accts.get(uid);
     if (!s) this.accts.set(uid, (s = new HxoaService(this.env, this.sql, uid, this.net)));
@@ -43,6 +73,13 @@ export class HxoaHub {
   /** 有开着提醒的接入就排下一轮 (已排了更早的不推迟)。 */
   async arm(): Promise<void> {
     if (this.ctx && watchedConns(this.sql).length) await this.ctx.timers.set(WATCH_TIMER, Date.now() + WATCH_EVERY_MS, true);
+  }
+
+  /** 账号删了或停用清除: 他的管理令牌删掉以前, 先收回经映射发出去与待删的连接令牌, 否则 Agent 还能动代码; hxoad 离线收不回也照清, 不挡删账号。 */
+  async purge(uid: string): Promise<number> {
+    const svc = this.of(uid);
+    await Promise.all(this.mappings.owned(uid).map((l) => svc.deleteToken(l.conn, l.tok).catch(() => undefined)));
+    return svc.purge() + this.mappings.purge(uid);
   }
 
   async fire(): Promise<void> {
@@ -56,7 +93,9 @@ export const hxoaPlugin = defineServerPlugin({
   // 清单在私有源, 不随部署打包; 代码要连账号自己配置的任意 hxoa 地址, 随代码一起声明出网权限
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
-  routes: () => HXOA_ROUTES,
+  routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
+  // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡
+  aspects: { ...GRANT_ASPECTS, ...SESSION_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   boot: (hub) => void hub.arm(),
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
@@ -79,5 +118,5 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
   },
-  purge: (hub, uid) => hub.of(uid).purge(),
+  purge: async (hub, uid) => (await hub.purge(uid)) + hub.push.purge(uid) + hub.cards.purge(uid),
 });

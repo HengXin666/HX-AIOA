@@ -67,6 +67,8 @@ private val ITEM_ICON = 18.dp
 private const val ITEM_SP = 15
 // 菜单分隔线: layout.css 右键菜单 on-glass 8%
 private const val SEP_ALPHA = 0.08f
+// 菜单停用项的字色透明度
+private const val DISABLED_ALPHA = 0.45f
 
 /**
  * 每类弹出物用材质的哪一档 (theme: 对话框卡 0.9 layout.css 1853, 抽屉 / 输入 blur 40 layout.css 1308-1344,
@@ -234,7 +236,8 @@ fun GlassMenuItem(
     var pressed by remember { mutableStateOf(false) }
     val tint = liuliStateTint(pressed, Liuli.MENU_HOVER_ALPHA)
     val fg = when {
-        !enabled -> c.textSecondary
+        // 停用项整行变淡, 不只靠右侧说明
+        !enabled -> c.textSecondary.copy(alpha = DISABLED_ALPHA)
         danger -> c.danger
         else -> c.text
     }

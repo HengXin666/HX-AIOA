@@ -105,6 +105,7 @@
 | [ui-kit.md](design/ui-kit.md) | AIOA Kit: 两端同名品牌组件, 特色背景与徽章, 插件界面插槽 (mounts), 手搓检查与盲审修订 (#214) |
 | [aop.md](design/aop.md) | 处处可切面 (AOP): 万物皆插件的 "皆", 统一切点模型 (具名切点, `around(jp, next)` 切面链, 叠加顺序, 隔离降级, 权限, 可观测), 服务端与 UI 切点 (皮), 可叠的有条件短路, 链由哪些账号的切面组成, 列表型切点 (操作), Agent 归属与种类放开, 主人的 Hark 例子与两层皮走查, `ixd-gate` 查切点与 `check-aop` 棘轮, 分期 P0-P5; 盘点 [aop/inventory.md](design/aop/inventory.md) (#578) |
 | [agent-kinds.md](design/agent-kinds.md) | 三种 Agent: 本地 Agent, 云 Agent 用户触发 / 定时巡群; 一句话接入的网页指引, 范围 x 权限, 群内入口, 迁移 (#534) |
+| [workspace-mapping.md](design/workspace-mapping.md) | 工作区映射: 项目 / 域 / 群 对应哪台 hxoad 的哪个工作区, 继承 (群 > 域 > 项目), 租户与权限, 一条授权 = 外接令牌 + hxoa 令牌 (吊销级联), 云 Agent 会话初始化一次 / 复用 / 重置, 进度卡, hxoa 仓改动, 界面对齐本机面板, 切点, 分期 P0-P12 (#612) |
 | [agent-skill.md](design/agent-skill.md) | 云 Agent 设计统一草案: 现状图, 重构后图, skill 从 Git 下载, 两种提示词 (#117) |
 | [ui-spec/README.md](design/ui-spec/README.md) | 安卓 UI 与交互规范 (对齐 HX-UI 2), 页面关系图 `sitemap.svg`, 可点原型 `prototype.html` (#121) |
 | [ui-spec/patterns/feedback.md](design/ui-spec/patterns/feedback.md) | 反馈与复制分享: 一个 toast (`kitToast`, 底部 2 秒, 失败带重试), 一个复制按钮 (`KitCopy`), 乐观保存失败回滚, `tools/check-feedback.ts` 守 (#549) |

@@ -339,5 +339,29 @@
     "server/src/translate": "api.ts azure.ts google.ts store.ts",
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
-  "registered": {}
+  "registered": {
+    "protocol/src/v1/mapping.ts": "workspace.mapping.resolve",
+    "protocol/src/v1/plugin-hxoa-push.ts": "workspace.presence",
+    "server/src/hxoa/mapping-api.ts": "perm.check",
+    "server/src/ctx/grant-points.ts": "agent.grant.revoke",
+    "server/src/hxoa/grant-link.ts": "agent.grant.issue",
+    "server/src/hxoa/mapping-status.ts": "workspace.status.read",
+    "server/src/hxoa/mapping.ts": "workspace.mapping.resolve",
+    "server/src/cloud-agent/session-send.ts": "agent.session.send",
+    "server/src/hxoa/session.ts": "agent.session.dispatch",
+    "client/web/src/ui/chat/info/workspace.tsx": "ui.group.workspace",
+    "client/web/src/ui/project/MappingRow.tsx": "ui.project.mapping",
+    "server/src/hxoa/push-api.ts": "perm.check",
+    "server/src/hxoa/push-live.ts": "workspace.status.read",
+    "server/src/hxoa/push-store.ts": "ingest.adapt",
+    "server/src/hxoa/push.ts": "ingest.adapt",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Workspace.kt": "ui.group.workspace",
+    "protocol/src/v1/progress-card.ts": "workspace.card.update",
+    "server/src/hxoa/card-store.ts": "workspace.card.update",
+    "server/src/hxoa/cards.ts": "workspace.card.update",
+    "server/src/hxoa/dispatch.ts": "workspace.dispatch",
+    "server/src/github/vcs-points.ts": "vcs.pr.event",
+    "server/src/cloud-agent/session-target.ts": "agent.session.target",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ProgressCard.kt": "ui.chat.card.progress"
+  }
 }

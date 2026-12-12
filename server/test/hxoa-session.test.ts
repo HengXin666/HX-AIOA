@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CLOUD_AGENT_PLUGIN, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
+import { CloudAgentHub } from "../src/cloud-agent/plugin";
+import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
+import { ERR_CTX_NO_SESSION } from "../src/ctx/constants";
+import { dispatchSession } from "../src/ctx/grant-points";
+import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import { CtxService } from "../src/ctx/service";
+import { ApiFail } from "../src/http";
+import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
+import { HxoaHub } from "../src/hxoa/plugin";
+import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
+import { HXOA_ASPECTS, aspectHost } from "./hxoa-aspects";
+
+// #612 P12: 云 Agent 会话第一次发初始化提示, 之后复用同一个对话, 版本升级补增量, 重置新开对话且旧对话一律保留
+const env = { TOKEN_SECRET: "s3cret" } as never;
+const ADMIN = "hxadm_abcdefgh12345678";
+const HXOA = "https://h.example";
+const CLOUD = "https://cloud.example";
+const CLOUD_TOKEN = "cloud_token_1";
+const AIOA = "https://aioa.test";
+const WS = "w:team";
+const G1 = "1001";
+const WS_ID = "a1b2";
+const BOT = "bot1";
+const ACCOUNT = "a1";
+const INIT_MARK = "派活的固定对话";
+
+/** 假 hxoad: 建连接令牌, state 列出还在的令牌, 删令牌。 */
+function fakeHxoad() {
+  const live = new Map<string, string>();
+  let n = 0;
+  const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const u = new URL(String(input));
+    if (new Headers(init?.headers).get("Authorization") !== `Bearer ${ADMIN}`) return Response.json({ ok: false, error: "管理令牌无效" }, { status: 401 });
+    const k = `${init?.method ?? "GET"} ${u.pathname.replace("/v1/admin", "")}`;
+    if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: HXOA });
+    if (k === "GET /state") {
+      const tokens = [...live.entries()].map(([id, label]) => ({ id, label, online: true, last_seen: "", ops: 0, worker: { exists: true, branch: `hxoa/${label}-${id}` } }));
+      return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens }] });
+    }
+    if (k === "GET /activity") return Response.json({ now: new Date(0).toISOString(), agents: [] });
+    if (k === `POST /workspaces/${WS_ID}/tokens`) {
+      const id = `c${(++n).toString(16)}`;
+      const label = (JSON.parse(String(init?.body)) as { label: string }).label;
+      live.set(id, label);
+      return Response.json({ ok: true, token: { id, label, secret: `hx_conn_${id}_0123456789` }, prompt: "" });
+    }
+    const del = /^DELETE \/tokens\/(\w+)$/.exec(k);
+    if (del) return live.delete(del[1]!) ? Response.json({ ok: true }) : Response.json({ ok: false, error: "没有" }, { status: 404 });
+    return Response.json({ ok: false, error: "not found" }, { status: 404 });
+  };
+  return net as typeof fetch;
+}
+
+/** 假网关: 每个对话一串收到的消息; 发给 Agent 落到它当前的对话; 记下每次调用 (看有没有删或归档)。 */
+function fakeGateway() {
+  const convs = new Map<string, string[]>([["p0", []]]);
+  const calls: string[] = [];
+  const g = { convs, calls, down: false };
+  let n = 0;
+  const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (g.down) throw new TypeError("fetch failed");
+    const u = new URL(String(input));
+    const method = init?.method ?? "GET";
+    const path = u.pathname.replace("/api/v1", "");
+    calls.push(`${method} ${path}`);
+    if (path === "/health") return Response.json({ ok: true, version: "1.0.0" });
+    if (new Headers(init?.headers).get("Authorization") !== `Bearer ${CLOUD_TOKEN}`) return Response.json({ ok: false, error: { message: "令牌无效" } }, { status: 401 });
+    if (method === "GET" && path === "/workspace") return Response.json({ ok: true, workspace: { groups: [], bots: [], accounts: {} } });
+    const text = () => (JSON.parse(String(init?.body)) as { text: string }).text;
+    if (method === "POST" && path === `/bots/${BOT}/messages`) {
+      convs.get("p0")!.push(text());
+      return Response.json({ ok: true, messageId: `m${++n}`, accountId: ACCOUNT, projectId: "p0" });
+    }
+    if (method === "POST" && path === `/accounts/${ACCOUNT}/projects`) {
+      const id = `p${convs.size}`;
+      convs.set(id, []);
+      return Response.json({ ok: true, project: { id, kind: "project", title: (JSON.parse(String(init?.body)) as { title?: string }).title } });
+    }
+    const m = new RegExp(`^/accounts/${ACCOUNT}/projects/(\\w+)/messages$`).exec(path);
+    if (method === "POST" && m && convs.has(m[1]!)) {
+      convs.get(m[1]!)!.push(text());
+      return Response.json({ ok: true, messageId: `m${++n}` });
+    }
+    return Response.json({ ok: false, error: { message: "not found" } }, { status: 404 });
+  };
+  return { g, net: net as typeof fetch };
+}
+
+const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "invite", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
+type Res = { status: number; body: Record<string, unknown> };
+
+// 项目 j:a: u_pa 管理员 (建映射), u_in 成员 (接入云 Agent, 接了网关), u_x 普通成员; 群 G1 继承项目映射
+async function setup() {
+  const t = chatCore(["u_pa", "u_in", "u_x"]);
+  const ctx = new CtxService(t.sql, null, () => t.core);
+  const hub = new HxoaHub(env, t.sql, OWNER_UID, fakeHxoad());
+  const { g, net } = fakeGateway();
+  const cloud = new CloudAgentHub(env, t.sql, { gateway: "cg_gateway", sent: "cg_sent", delivery: "cg_delivery" }, net, OWNER_UID);
+  const host = aspectHost(() => t.core, [
+    { id: HXOA_PLUGIN, svc: hub, aspects: HXOA_ASPECTS },
+    { id: CLOUD_AGENT_PLUGIN, svc: cloud, aspects: SESSION_SEND_ASPECTS },
+  ]);
+  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: host });
+  t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
+  for (const u of ["u_pa", "u_in", "u_x"]) t.projects.joinWorkspace(WS, u, "member");
+  t.projects.ensureProject(proj("j:a"));
+  t.projects.joinProject("j:a", "u_pa", "admin");
+  t.projects.joinProject("j:a", "u_in", "member");
+  t.projects.joinProject("j:a", "u_x", "member");
+  t.projects.place(G1, "j:a", 0);
+  t.chats.patchChat(G1, { title: "后端" });
+  const conn = (await hub.of("u_pa").add({ name: "本机", base: HXOA, token: ADMIN })).id;
+  const gw = (await cloud.of("u_in").add({ name: "我的网关", base: CLOUD, token: CLOUD_TOKEN })).id;
+  const req = (uid: string, routes: typeof MAPPING_ROUTES, method: string, path: string, body?: unknown): Promise<Res> =>
+    call(t.core, routes, memberWho(uid), method, `/api/v1${path}`, body).catch((e: unknown) => {
+      if (e instanceof ApiFail) return { status: e.status, body: { error: e.message } };
+      throw e;
+    });
+  assert.equal((await req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { conn, ws: WS_ID })).status, 200);
+  const issue = async (body: Record<string, unknown> = {}) => {
+    const r = await req("u_in", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], workspace: true, ...body });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body as unknown as CtxGrantIssued;
+  };
+  const send = (grant: CtxGrant, text: string, more: Partial<Parameters<typeof dispatchSession>[1]> = {}) => dispatchSession(t.core, { grant, by: "u_in", text, base: AIOA, ...more });
+  const agentPath = (tok: string) => `/chats/${G1}/workspace/agents/${tok}`;
+  const fail = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => (e instanceof ApiFail ? e.status : e));
+  return { ...t, hub, cloud, g, gw, req, issue, send, agentPath, fail, target: { gateway: gw, agentId: BOT } };
+}
+
+test("网关: 第一次发初始化并记下对话, 第二次同一对话不带初始化, 版本升级只补增量", async () => {
+  const t = await setup();
+  const { grant } = await t.issue();
+  const first = await t.send(grant, "做 #1", { target: t.target });
+  assert.equal(first.step, "init");
+  assert.deepEqual([first.session.gen, first.session.accountId, first.session.projectId, first.session.initVersion], [1, ACCOUNT, "p0", 1]);
+  const [msg1] = t.g.convs.get("p0")!;
+  assert.match(msg1!, new RegExp(INIT_MARK));
+  assert.match(msg1!, /做 #1$/);
+  assert.match(msg1!, /hxoa ckpt/, "初始化里讲了怎么回报");
+  assert.match(msg1!, new RegExp(HXOA), "初始化里讲了接了哪个工作区");
+  assert.doesNotMatch(msg1!, /hxc_|hx_conn_/, "初始化提示不带任何令牌");
+
+  const second = await t.send(grant, "做 #2");
+  assert.equal(second.step, "reuse");
+  assert.deepEqual(t.g.convs.get("p0")!.slice(1), ["做 #2"], "同一对话, 只有活本身");
+  assert.ok(t.g.calls.includes(`POST /accounts/${ACCOUNT}/projects/p0/messages`), "按账号与对话发");
+  assert.equal(t.g.calls.filter((c) => c === `POST /bots/${BOT}/messages`).length, 1, "只有第一次发给 Agent 当前对话");
+
+  const bumped = await t.send(grant, "做 #3", { version: 2 });
+  assert.equal(bumped.step, "delta");
+  const last = t.g.convs.get("p0")!.at(-1)!;
+  assert.match(last, /从第 1 版更新到第 2 版/);
+  assert.doesNotMatch(last, new RegExp(INIT_MARK), "不重发整段");
+  assert.match(last, /做 #3$/);
+  assert.equal((await t.send(grant, "做 #4", { version: 2 })).step, "reuse");
+  assert.equal(t.g.convs.size, 1, "没有新开对话");
+});
+
+test("重置: 新开对话只收到初始化, gen + 1; 旧对话与旧记录原样, 网关上没有删或归档; 之后派活只到最新一轮", async () => {
+  const t = await setup();
+  const b = await t.issue();
+  await t.send(b.grant, "做 #1", { target: t.target });
+  await t.send(b.grant, "做 #2");
+  const oldRow = t.hub.mappings.session(b.grant.id);
+  const oldConv = [...t.g.convs.get("p0")!];
+
+  const r = await t.req("u_in", MAPPING_ROUTES, "POST", `${t.agentPath(b.workspace!.tok)}/reset`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const out = r.body as unknown as AgentSessionReset;
+  assert.deepEqual([out.session.gen, out.session.projectId, out.manual], [2, "p1", undefined]);
+  assert.ok(out.session.resetAt && out.session.initAt);
+  assert.equal(t.g.convs.get("p1")!.length, 1);
+  assert.match(t.g.convs.get("p1")![0]!, new RegExp(INIT_MARK));
+  assert.deepEqual(t.g.convs.get("p0"), oldConv, "旧对话没收到任何东西");
+  assert.deepEqual(t.hub.mappings.sessions(b.grant.id)[1], oldRow, "旧记录不变");
+  assert.deepEqual(t.g.calls.filter((c) => /^(DELETE|PATCH)|archive/.test(c)), [], "从不删或归档");
+
+  const after = await t.send(b.grant, "做 #3");
+  assert.deepEqual([after.step, after.session.gen], ["reuse", 2]);
+  assert.deepEqual(t.g.convs.get("p1")!.slice(1), ["做 #3"]);
+  assert.deepEqual(t.g.convs.get("p0"), oldConv, "旧对话一直不动");
+
+  // 派活时选 "新任务, 重置会话": 新对话收到初始化与活拼成的一条
+  const fresh = await t.send(b.grant, "做 #4", { mode: "reset" });
+  assert.deepEqual([fresh.step, fresh.session.gen, fresh.session.projectId], ["init", 3, "p2"]);
+  assert.equal(t.g.convs.get("p2")!.length, 1);
+  assert.match(t.g.convs.get("p2")![0]!, new RegExp(`${INIT_MARK}[\\s\\S]*做 #4$`));
+
+  const read = (await t.req("u_x", MAPPING_ROUTES, "GET", `${t.agentPath(b.workspace!.tok)}/session`)).body as unknown as AgentSessionRead;
+  assert.deepEqual([read.state, read.gen, read.history.length, read.history.map((s) => s.projectId)], ["ready", 3, 3, ["p2", "p1", "p0"]]);
+  const ws = (await t.req("u_x", MAPPING_ROUTES, "GET", `/chats/${G1}/workspace`)).body as unknown as Extract<ChatWorkspace, { status: unknown }>;
+  assert.deepEqual(ws.status.agents.map((a) => [a.session, a.gen]), [["ready", 3]]);
+});
+
+test("Hark (手动): 不发网关, 给三种说法; 初始化只给一次", async () => {
+  const t = await setup();
+  const b = await t.issue({ product: "hark", name: "Hark" });
+  const first = await t.send(b.grant, "做 #1");
+  assert.equal(first.manual?.line, MANUAL_PASTE_LINE.init);
+  assert.match(first.manual!.text, new RegExp(`${INIT_MARK}[\\s\\S]*做 #1$`));
+  // Hark 有发: 初始化写每轮归档到群, 不写回帖 (#635)
+  assert.deepEqual(b.grant.perms, ["read", "send"]);
+  assert.match(first.manual!.text, /\[Hark 归档\]/);
+  assert.doesNotMatch(first.manual!.text, /回帖/);
+  const again = await t.send(b.grant, "做 #2");
+  assert.deepEqual(again.manual, { line: MANUAL_PASTE_LINE.reuse, text: "做 #2" });
+  const r = (await t.req("u_in", MAPPING_ROUTES, "POST", `${t.agentPath(b.workspace!.tok)}/reset`)).body as unknown as AgentSessionReset;
+  assert.equal(r.manual?.line, MANUAL_PASTE_LINE.reset);
+  assert.match(r.manual!.text, new RegExp(INIT_MARK));
+  assert.equal(r.session.gen, 2);
+  assert.deepEqual((await t.send(b.grant, "做 #3")).manual, { line: MANUAL_PASTE_LINE.reuse, text: "做 #3" });
+  assert.deepEqual(t.g.calls.filter((c) => !c.startsWith("GET")), [], "Hark 不经网关");
+});
+
+test("发送失败不算已初始化, 下一次照样补; 并发两次派活只发一遍初始化", async () => {
+  const t = await setup();
+  const { grant } = await t.issue();
+  t.g.down = true;
+  assert.equal(await t.fail(t.send(grant, "做 #1", { target: t.target })), 502);
+  assert.equal(t.hub.mappings.session(grant.id)?.initAt, undefined);
+  t.g.down = false;
+  const [a, b] = await Promise.all([t.send(grant, "做 #2"), t.send(grant, "做 #3")]);
+  assert.deepEqual([a.step, b.step], ["init", "reuse"]);
+  assert.equal(t.g.convs.get("p0")!.filter((m) => m.includes(INIT_MARK)).length, 1);
+});
+
+test("权限与边界: 别人的网关 403, 第一次没给网关 409, 没经映射 409, 普通成员不能重置, 没派过活不能重置", async () => {
+  const t = await setup();
+  const b = await t.issue();
+  assert.equal(await t.fail(t.send(b.grant, "做")), 409, "第一次要给网关与 Agent");
+  const other = await t.issue({ name: "另一个" });
+  const theirs = (await t.cloud.of("u_pa").add({ name: "别人的", base: CLOUD, token: CLOUD_TOKEN })).id;
+  assert.equal(await t.fail(t.send(other.grant, "做", { target: { gateway: theirs, agentId: BOT } })), 403);
+  assert.equal(await t.fail(t.send(b.grant, "做", { by: "u_x", target: t.target })), 403, "派活人要是颁发人或映射主人");
+  assert.equal((await t.req("u_in", MAPPING_ROUTES, "POST", `${t.agentPath(b.workspace!.tok)}/reset`)).status, 409, "没派过活");
+  await t.send(b.grant, "做", { target: t.target });
+  assert.equal((await t.req("u_x", MAPPING_ROUTES, "POST", `${t.agentPath(b.workspace!.tok)}/reset`)).status, 403);
+  assert.equal((await t.req("u_pa", MAPPING_ROUTES, "POST", `${t.agentPath(b.workspace!.tok)}/reset`)).status, 200, "映射主人可以");
+  const plain = await t.issue({ workspace: false, name: "不经映射" });
+  await assert.rejects(t.send(plain.grant, "做", { target: t.target }), (e: unknown) => e instanceof ApiFail && e.status === 409 && e.message === ERR_CTX_NO_SESSION);
+});
+
+test("跨工作区: 同一接入上别的工作区的 Agent, 经这个群看不到会话, 也重置, 吊销不了", async () => {
+  const t = await setup();
+  const conn = t.hub.of("u_pa").conns()[0]!.id;
+  // 项目 j:b 只有 u_pa, 映射到同一接入的另一个工作区; 它的 Agent 令牌 id 落到 j:a 的群 G1 里来问
+  t.projects.ensureProject(proj("j:b"));
+  t.projects.joinProject("j:b", "u_pa", "admin");
+  t.projects.place("1002", "j:b", 0);
+  t.hub.mappings.put({ id: "map_b", scope: { kind: "project", id: "j:b" }, conn, ws: "f0f1", owner: "u_pa", created: 1 });
+  const { grant } = await t.core.ctx.store.issue("u_pa", { kind: "cloud-user", product: "muse", name: "别处", scope: { kind: "room", channel: "1002" }, perms: ["read"], ttlMs: 86_400_000 });
+  t.hub.mappings.link({ grant: grant.id, conn, tok: "cfff" }, "u_pa");
+  t.hub.mappings.putSession({ grant: grant.id, gen: 1, initVersion: 1, via: "gateway", gateway: "gw_secret", agentId: "bot_b" } as never, "u_pa");
+  const s = await t.req("u_x", MAPPING_ROUTES, "GET", `${t.agentPath("cfff")}/session`);
+  assert.equal(s.status, 404, JSON.stringify(s.body));
+  assert.equal((await t.req("u_pa", MAPPING_ROUTES, "POST", `${t.agentPath("cfff")}/reset`)).status, 404);
+  assert.equal((await t.req("u_pa", MAPPING_ROUTES, "DELETE", t.agentPath("cfff"))).status, 404);
+  assert.ok(t.core.ctx.store.grant(grant.id), "别处的授权还在");
+});
+
+test("吊销: 会话标结束, 记录全留着, 再派活 409", async () => {
+  const t = await setup();
+  const b = await t.issue();
+  await t.send(b.grant, "做 #1", { target: t.target });
+  await t.req("u_in", MAPPING_ROUTES, "POST", `${t.agentPath(b.workspace!.tok)}/reset`);
+  assert.equal((await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`)).status, 200);
+  const rows = t.hub.mappings.sessions(b.grant.id);
+  assert.equal(rows.length, 2, "两轮都在");
+  assert.ok(rows[0]!.endedAt, "最新一轮标结束");
+  assert.equal(rows[1]!.endedAt, undefined);
+  assert.equal(await t.fail(t.send(b.grant, "做 #2")), 409, "吊销后不再派活");
+});

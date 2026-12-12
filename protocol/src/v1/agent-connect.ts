@@ -1,6 +1,7 @@
 import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
 import type { AgentMode } from "./chat";
 import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxMentionMode, type CtxPerm } from "./ctx";
+import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
 
 // 接入弹窗 (#586): 名称与高级设置; 两端只照这张表画, 加一项设置只动表与 connectTokenBody / connectPollBody
 
@@ -77,25 +78,29 @@ export function connectValues(k: AgentKind, v: ConnectValues = {}): Record<Conne
   return out;
 }
 
-/** 收起时 "高级设置" 次行的一句: 每项取值的名字, 用 · 隔开。 */
-export function connectSummary(k: AgentKind, v: ConnectValues = {}): string {
+/** 收起时 "高级设置" 次行的一句: 每项取值的名字, 用 · 隔开; 项随 connectOptionsOf 变。 */
+export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: AgentProduct, workspace = false): string {
   const all = connectValues(k, v);
-  return CONNECT_OPTIONS[k].map((o) => `${o.label} ${all[o.id].map((x) => o.choices.find((c) => c.value === x)!.label).join(" ")}`).join(" · ");
+  return connectOptionsOf(k, product, workspace).map((o) => `${o.label} ${all[o.id].flatMap((x) => o.choices.find((c) => c.value === x)?.label ?? []).join(" ")}`).join(" · ");
 }
 
-/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交。 */
-export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}): CtxGrantCreate {
+/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交; workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档)。 */
+export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false): CtxGrantCreate {
   const all = connectValues(k, v);
-  const perms = CTX_PERMS.filter((p) => all.perms.includes(p));
-  const ttl = Number(all.ttl[0]);
+  const ws = workspace && offersWorkspace(k, "online");
+  const manual = k === "cloud-user" && isManual(product);
+  // Hark 读群, 发只用来归档每轮回复, 不收群消息, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
+  const perms = manual ? [...MANUAL_PERMS] : CTX_PERMS.filter((p) => all.perms.includes(p));
+  const ttl = ws ? 0 : Number(all.ttl[0]);
   return {
     kind: k,
     name: name.trim(),
     scope: { kind: "room", channel },
     perms,
-    mention: { mode: all.mention[0] as CtxMentionMode },
+    mention: { mode: manual ? "self" : (all.mention[0] as CtxMentionMode) },
     ...(ttl > 0 ? { ttlDays: ttl } : {}),
     ...(product ? { product } : {}),
+    ...(ws ? { workspace: true } : {}),
   };
 }
 
@@ -105,3 +110,38 @@ export function connectPollBody(channel: string, name: string, task: string, pro
   const all = connectValues("cloud-poll", v);
   return { name: name.trim(), reads: [channel], mode: all.mode[0] as AgentMode, task: task.trim(), ...(product ? { product } : {}) };
 }
+
+// 同时接入工作区 (#612 P8, 设计 workspace-mapping.md 第 5 节): 群有映射时用户触发的云 Agent 多一行开关, 默认开; 两端照这几项画
+export const CONNECT_WORKSPACE = "同时接入工作区";
+// 开着时它常驻, 顶部用户触发的 "用完就失效" 不再适用, 这句当场说破 (#630 交互评审 r2)
+export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回";
+export const CONNECT_WORKSPACE_OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」";
+export const CONNECT_WORKSPACE_DEFAULT = true;
+export const CONNECT_USER_NOTE = "接入后在群里 @ 它下指令";
+/** 群的工作区映射对接入窗口来说的三种样子: 没有 / 在线 / 离线; 读不到映射按没有算。 */
+export type ConnectWorkspace = "none" | "online" | "offline";
+export const connectWorkspaceOf = (w: ChatWorkspace | null | undefined): ConnectWorkspace => (!w?.mapping ? "none" : w.status.online ? "online" : "offline");
+/** 只有用户触发的云 Agent 经映射接工作区 (本地 Agent 本来就在本机目录, 定时巡群不走外接令牌)。 */
+export const offersWorkspace = (k: AgentKind, ws: ConnectWorkspace): boolean => k === "cloud-user" && ws !== "none";
+const isManual = (p: AgentProduct | undefined): boolean => !!p && MANUAL_PRODUCTS.includes(p);
+/** 只在自己对话里派活的产品 (Hark): 选中后名称上方用提示条写明, 不是灰字脚注 (#630 交互评审)。 */
+export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => k === "cloud-user" && isManual(product);
+
+/** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 也去掉权限与谁能 @ (同服务端)。 */
+export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false): readonly ConnectOption[] {
+  // 接工作区: 去掉有效期; Hark 权限固定 (读与归档用的发, 不领单, #612 Hark 的边界): 接不接工作区都去掉权限与谁能 @ (#635)
+  const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(isManual(product) ? (["perms", "mention"] as const) : [])];
+  if (!drop.length) return CONNECT_OPTIONS[k];
+  return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id));
+}
+
+/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "只在 Hark 对话里派活" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 别的种类没有。 */
+export const connectNoteOf = (k: AgentKind, product?: AgentProduct): string => (k !== "cloud-user" ? "" : isManual(product) ? manualDispatchLine(productName(k, product)) : CONNECT_USER_NOTE);
+
+// 接工作区时颁发失败的就地说明 (P7: 建连接令牌失败 502 且外接令牌已收回, 没映射 409); 别的状态照服务端原话; 开关一律叫「同时接入工作区」
+const WORKSPACE_ISSUE_ERROR: Readonly<Record<number, string>> = {
+  502: "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
+  // 409 后两端重读映射, 没了这一行就收起, 所以不再叫人去关它
+  409: "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
+};
+export const workspaceIssueError = (status: number): string | null => WORKSPACE_ISSUE_ERROR[status] ?? null;

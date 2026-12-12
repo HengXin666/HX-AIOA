@@ -19,15 +19,7 @@ private const val POST = "POST"
 private const val PATCH = "PATCH"
 private const val DELETE = "DELETE"
 
-data class HxoaConn(val id: String, val name: String, val base: String, val server: String?, val publicUrl: String?, val error: String?, val legacy: Boolean) {
-    val online get() = server != null
-}
-// home: 在 home 库里配对的令牌; auto: 配对时自动建的; behind: 工作分支落后主线几个提交
-data class HxoaToken(val id: String, val label: String, val online: Boolean, val lastSeen: String?, val ops: Long, val branch: String?, val ahead: String?, val dirty: Int, val home: String? = null, val auto: Boolean = false, val lastIp: String? = null, val behind: String? = null)
-// home: 关联的 home 库 (另一个工作区的 id)
-data class HxoaWs(val id: String, val name: String, val path: String, val workers: Boolean, val exec: Boolean, val git: Boolean, val branch: String?, val online: Int, val tokens: List<HxoaToken>, val home: String? = null, val homeLib: Boolean = false)
-data class HxoaState(val server: String, val publicUrl: String, val tunnel: String?, val workspaces: List<HxoaWs>)
-data class HxoaDir(val path: String, val parent: String, val dirs: List<String>, val git: Boolean)
+// 数据形状 (HxoaConn HxoaToken HxoaWs HxoaState HxoaDir) 在 app/src/pages 的 HxoaModel.kt (#630)
 
 private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).map { f(getJSONObject(it)) }
@@ -46,7 +38,7 @@ internal fun parseState(b: JSONObject): HxoaState {
         }
         HxoaWs(w.optString("id"), w.optString("name"), w.optString("path"), w.optBoolean("workers"), w.optBoolean("exec"), w.optBoolean("git"), w.s("branch"), w.optInt("online"), tokens, w.s("home"), w.optBoolean("homeLib"))
     }
-    return HxoaState(b.optString("server"), b.optString("publicUrl"), tun?.let { listOfNotNull(it.s("mode"), it.s("state")).joinToString(" · ") }, ws)
+    return HxoaState(b.optString("server"), b.optString("publicUrl"), tun?.let { listOfNotNull(it.s("mode"), it.s("state")).joinToString(" · ") }, ws, tun?.s("error"))
 }
 
 /** 服务端接口; 只能在协程里调, 自己切到 IO; 失败抛 IllegalStateException, message 是给人看的原因。 */

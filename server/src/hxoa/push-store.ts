@@ -1,0 +1,65 @@
+import type { HxoaAuditEvent, HxoaPushState, HxoaTokenEvent, HxoaTokenEventKind } from "@hx-aioa/protocol";
+
+// 推送登记: 每个账号每台 hxoad (= 一条接入) 一行; secret 是 AES-GCM 密文, 只在验签时解开, 任何读接口都不返回
+export type PushRow = { conn: string; u: string; secret: string; url: string; state: HxoaPushState; tried: number; error: string };
+type AuditRow = { id: number; at: number; got: number; event: string; tok: string; label: string; ws: string; ws_name: string; ip: string };
+// 每条接入留最近这么多条令牌事件
+export const AUDIT_KEEP = 500;
+
+/** 推送登记与令牌事件审计 (#612 P10), 和 hxoa 接入同一个库; 心跳与在线不落库 (AGENTS.md 第 6 节), 在 PushLive 里。 */
+export class PushStore {
+  constructor(private readonly sql: SqlStorage) {
+    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_push (conn TEXT PRIMARY KEY, u TEXT NOT NULL, secret TEXT NOT NULL, url TEXT NOT NULL, state TEXT NOT NULL, tried INTEGER NOT NULL, error TEXT NOT NULL DEFAULT '')");
+    sql.exec(
+      "CREATE TABLE IF NOT EXISTS hxoa_push_audit (id INTEGER PRIMARY KEY AUTOINCREMENT, conn TEXT NOT NULL, u TEXT NOT NULL, at INTEGER NOT NULL, got INTEGER NOT NULL, event TEXT NOT NULL, tok TEXT NOT NULL, label TEXT NOT NULL, ws TEXT NOT NULL, ws_name TEXT NOT NULL, ip TEXT NOT NULL, UNIQUE (conn, at, event, tok))",
+    );
+  }
+
+  get(conn: string): PushRow | null {
+    return this.sql.exec<PushRow>("SELECT conn, u, secret, url, state, tried, error FROM hxoa_push WHERE conn = ?", conn).toArray()[0] ?? null;
+  }
+
+  save(r: PushRow): void {
+    this.sql.exec(
+      "INSERT INTO hxoa_push (conn, u, secret, url, state, tried, error) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conn) DO UPDATE SET u = excluded.u, secret = excluded.secret, url = excluded.url, state = excluded.state, tried = excluded.tried, error = excluded.error",
+      r.conn, r.u, r.secret, r.url, r.state, r.tried, r.error,
+    );
+  }
+
+  mark(conn: string, state: HxoaPushState, error = ""): void {
+    this.sql.exec("UPDATE hxoa_push SET state = ?, error = ? WHERE conn = ?", state, error, conn);
+  }
+
+  drop(conn: string): void {
+    this.sql.exec("DELETE FROM hxoa_push WHERE conn = ?", conn);
+  }
+
+  /** 记一条令牌事件; 同一条 (重放或 hxoad 重发) 返回 false 不再记。 */
+  audit(conn: string, u: string, e: HxoaTokenEvent, got: number): boolean {
+    const t = e.token;
+    const n = this.sql.exec(
+      "INSERT INTO hxoa_push_audit (conn, u, at, got, event, tok, label, ws, ws_name, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+      conn, u, e.at, got, e.event, t.id, t.label, e.workspace?.id ?? t.workspace, e.workspace?.name ?? "", t.lastIp ?? "",
+    ).rowsWritten;
+    if (!n) return false;
+    this.sql.exec("DELETE FROM hxoa_push_audit WHERE conn = ? AND id <= (SELECT id FROM hxoa_push_audit WHERE conn = ? ORDER BY id DESC LIMIT 1 OFFSET ?)", conn, conn, AUDIT_KEEP);
+    return true;
+  }
+
+  /** 新的在前; before 是上一页最后一条的 id。多取一条判断还有没有。 */
+  events(conn: string, limit: number, before?: number): { events: HxoaAuditEvent[]; more: boolean } {
+    const rows = this.sql
+      .exec<AuditRow>("SELECT id, at, got, event, tok, label, ws, ws_name, ip FROM hxoa_push_audit WHERE conn = ? AND id < ? ORDER BY id DESC LIMIT ?", conn, before ?? Number.MAX_SAFE_INTEGER, limit + 1)
+      .toArray();
+    const events = rows.slice(0, limit).map(
+      (r): HxoaAuditEvent => ({ id: r.id, at: r.at, got: r.got, event: r.event as HxoaTokenEventKind, tok: r.tok, label: r.label, ...(r.ws ? { ws: r.ws } : {}), ...(r.ws_name ? { wsName: r.ws_name } : {}), ...(r.ip ? { ip: r.ip } : {}) }),
+    );
+    return { events, more: rows.length > limit };
+  }
+
+  purge(uid: string): number {
+    let n = 0;
+    for (const t of ["hxoa_push", "hxoa_push_audit"]) n += this.sql.exec(`DELETE FROM ${t} WHERE u = ?`, uid).rowsWritten;
+    return n;
+  }
+}

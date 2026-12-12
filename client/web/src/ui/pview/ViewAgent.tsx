@@ -1,5 +1,5 @@
 import { VIEW_CARD_STATE, confirmParts, type ViewAction, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
-import { useContext, useState } from "react";
+import { useContext, useState, useSyncExternalStore } from "react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitConfirm, KitDigest, KitGroup, KitRail, type KitLine } from "../kit";
 import { ActCtx, ActionButton, TimeText } from "./ctx";
@@ -17,17 +17,20 @@ const when = (t?: ViewTime & { label?: string }) =>
   );
 
 /** 一行: 右侧优先时刻, 没有时刻才是 note; 有时刻时 note 接在正文后。 */
-const lineOf = (l?: ViewLine): KitLine | undefined =>
+export const lineOf = (l?: ViewLine): KitLine | undefined =>
   l && { label: l.label, text: l.text, tone: l.tone, note: l.time ? l.note : undefined, end: l.time ? when(l.time) : l.note };
 
 function Card({ c }: { c: ViewCard }) {
+  const flash = useFlash() === c.id;
   return (
+    // data-view-card: 需要你看的行按它找到这张卡滚过去 (#637)
+    <div data-view-card={c.id} className={`rounded-xl transition-shadow ${flash ? FLASH : ""}`}>
     <KitAgentCard
       title={c.title}
       prefix={c.prefix}
       state={VIEW_CARD_STATE[c.state]}
       fresh={c.fresh}
-      series={c.series}
+      series={c.series ?? 0}
       plan={c.plan}
       ckpt={lineOf(c.ckpt)}
       now={lineOf(c.now)}
@@ -38,6 +41,7 @@ function Card({ c }: { c: ViewCard }) {
     >
       {c.detail && <Nodes nodes={c.detail} />}
     </KitAgentCard>
+    </div>
   );
 }
 
@@ -66,26 +70,57 @@ export const ViewRail = ({ n }: { n: Node<"rail"> }) => <KitRail items={n.items.
 
 export const ViewChips = ({ n }: { n: Node<"chips"> }) => <KitChipList items={n.items} title={n.title} path={n.path} peek={n.peek} />;
 
-/** 需要你看: 点一行执行它的动作; 动作写了 confirm 时先弹 KitConfirm (同 ActionButton, 问句是标题, 其余是后果)。 */
+const FLASH_MS = 1600;
+const FLASH = "ring-2 ring-sem-primary";
+
+// 正在描圈的卡片 id: 放在组件外, 标为已看后整页重画 (卡片重挂) 也不丢 (#637)
+let flashing: string | null = null;
+const flashSubs = new Set<() => void>();
+const setFlash = (id: string | null) => {
+  flashing = id;
+  flashSubs.forEach((f) => f());
+};
+const useFlash = () =>
+  useSyncExternalStore(
+    (f) => (flashSubs.add(f), () => void flashSubs.delete(f)),
+    () => flashing,
+    // 服务端渲染 (插件界面单测) 时没有描圈
+    () => null,
+  );
+
+/** 滚到同页的卡片并短暂描一圈 (#637); 找不到 (已不在页上) 就不滚。 */
+function reveal(target: string): void {
+  setFlash(target);
+  document.querySelector(`[data-view-card="${CSS.escape(target)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(() => flashing === target && setFlash(null), FLASH_MS);
+}
+
+/** 需要你看: 点一行执行它的动作, 再滚到它指的卡片 (target); 动作写了 confirm 时先弹 KitConfirm (同 ActionButton, 问句是标题, 其余是后果)。没有 target 的行不画 ›。 */
 export function ViewAttention({ n }: { n: Node<"attention"> }) {
   const act = useContext(ActCtx);
-  const [ask, setAsk] = useState<ViewAction | null>(null);
-  const go = (a: ViewAction) => (a.confirm ? setAsk(a) : void act(a));
-  const row = (r: ViewAttnRow) => ({ id: r.id, who: r.who, what: r.what, text: r.text, tone: r.tone, when: when(r.time), onOpen: r.action && (() => go(r.action!)) });
-  const parts = ask?.confirm ? confirmParts(ask.confirm, ask.label) : null;
+  const [ask, setAsk] = useState<ViewAttnRow | null>(null);
+  const run = (r: ViewAttnRow) => {
+    if (r.target) reveal(r.target);
+    if (r.action) void act(r.action);
+  };
+  const go = (r: ViewAttnRow) => (r.action?.confirm ? setAsk(r) : run(r));
+  const row = (r: ViewAttnRow) => ({ id: r.id, who: r.who, what: r.what, text: r.text, tone: r.tone, when: when(r.time), onOpen: r.action || r.target ? () => go(r) : undefined, arrow: !!r.target });
+  const asked = ask?.action;
+  const parts = asked?.confirm ? confirmParts(asked.confirm, asked.label) : null;
   return (
     <>
       <KitAttention rows={n.rows.map(row)} title={n.title} />
-      {ask && parts && (
+      {ask && asked && parts && (
         <KitConfirm
           open
           onOpenChange={(o) => !o && setAsk(null)}
           title={parts.title}
           description={parts.description}
-          action={ask.label}
-          danger={ask.tone === "danger"}
+          action={asked.label}
+          danger={asked.tone === "danger"}
           onConfirm={async () => {
-            await act(ask);
+            await act(asked);
+            if (ask.target) reveal(ask.target);
           }}
         />
       )}

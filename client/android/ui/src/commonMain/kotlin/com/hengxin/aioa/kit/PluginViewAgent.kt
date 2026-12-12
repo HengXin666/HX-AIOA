@@ -5,7 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+
+// 需要你看点过来时卡片描的那一圈的圆角 (同 KitAgentCard)
+private val FLASH_RADIUS = 16.dp
 
 // 插件界面 1.3 (#612) 的 Agent 节点 -> Kit 件 (KitAgent.kt), 只做映射; 与 Web pview/ViewAgent.tsx 同规则
 private const val FAILED_ACT = "没有成功, 再试一次"
@@ -61,10 +71,17 @@ internal fun PvCards(n: PvNode.Cards) {
         return
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val targets = LocalPvTargets.current
         n.items.forEach { c ->
             val (label, tone) = PvFmt.cardState(c.state)
+            val req = remember(c.id) { BringIntoViewRequester() }
+            DisposableEffect(c.id) {
+                targets.reqs[c.id] = req
+                onDispose { if (targets.reqs[c.id] === req) targets.reqs.remove(c.id) }
+            }
+            val ring = if (targets.flash == c.id) Modifier.border(2.dp, Aioa.colors.accent, RoundedCornerShape(FLASH_RADIUS)) else Modifier
             KitAgentCard(
-                c.title, KitTag(label, kitTone(tone)), prefix = c.prefix, fresh = c.fresh?.let { KitTag(it.text, kitTone(it.tone ?: "primary")) },
+                c.title, KitTag(label, kitTone(tone)), Modifier.bringIntoViewRequester(req).then(ring), prefix = c.prefix, fresh = c.fresh?.let { KitTag(it.text, kitTone(it.tone ?: "primary")) },
                 series = c.series, plan = c.plan?.let { Triple(it.i, it.n, it.step) }, ckpt = line(c.ckpt), now = line(c.now), err = line(c.err), facts = facts(c.facts),
                 actions = if (c.actions.isEmpty()) null else ({ c.actions.forEach { PvQuietButton(it) } }),
                 fold = c.fold, detail = if (c.detail.isEmpty()) null else ({ PvNodes(c.detail) }),
@@ -87,8 +104,27 @@ internal fun PvRail(n: PvNode.Rail) {
 @Composable
 internal fun PvAttention(n: PvNode.Attention) {
     val host = LocalPvHost.current
-    val rows = n.rows.map { r -> KitAttnRow(r.id, r.who, r.what, r.text, kitTone(r.tone ?: "warning"), whenText(r.time), r.action?.let { a -> { host.act(a, null) {} } }) }
+    val targets = LocalPvTargets.current
+    val scope = rememberCoroutineScope()
+    var ask by remember { mutableStateOf<PvAttnRow?>(null) }
+    // 先滚到这个 Agent 的卡片, 再执行动作 (标为已看); 写了 confirm 的确认后再做 (#637)
+    val run: (PvAttnRow) -> Unit = { r ->
+        r.target?.let { t -> scope.launch { targets.reveal(t) } }
+        r.action?.let { a -> host.act(a, null) {} }
+    }
+    val rows = n.rows.map { r ->
+        val open: (() -> Unit)? = if (r.action == null && r.target == null) null else ({ if (r.action?.confirm != null) ask = r else run(r) })
+        KitAttnRow(r.id, r.who, r.what, r.text, kitTone(r.tone ?: "warning"), whenText(r.time), open, arrow = r.target != null)
+    }
     if (n.title != null) KitAttention(rows, title = n.title) else KitAttention(rows)
+    val row = ask ?: return
+    val a = row.action ?: return
+    val (title, desc) = PvFmt.confirmParts(a.confirm.orEmpty(), a.label)
+    KitConfirm(true, title, onConfirm = {
+        val ok = suspendCancellableCoroutine { k -> host.act(a, null) { k.resume(it) } }
+        if (!ok) error(FAILED_ACT)
+        row.target?.let { t -> scope.launch { targets.reveal(t) } }
+    }, onDismiss = { ask = null }, action = a.label, description = desc, danger = a.tone == "danger")
 }
 
 @Composable

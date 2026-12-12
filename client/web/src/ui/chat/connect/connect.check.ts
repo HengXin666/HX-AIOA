@@ -1,6 +1,7 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
 import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf } from "@hx-aioa/protocol";
+import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
 let n = 0;
@@ -28,7 +29,7 @@ ok(same(CONNECT_OPTIONS.local.map((o) => o.id), ["perms", "mention", "ttl"]) && 
 ok(same(connectValues("cloud-user", { perms: [] }).perms, ["read", "listen", "send"]) && same(connectValues("local", { mention: ["x"] }).mention, ["self"]), "权限至少一项, 认不出的值回默认");
 ok(connectSummary("local") === "权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我 · 有效期 默认", "收起时一句摘要");
 ok(same(connectTokenBody("local", "1001", " Codex ", "codex"), { kind: "local", name: "Codex", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "codex" }), "本地 Agent: 名称, 范围本群, 默认权限与 @, 有效期跟随设置");
-ok(same(connectTokenBody("cloud-user", "1001", "Hark 2", "hark", { perms: ["send", "read"], mention: ["all"], ttl: ["7"] }), { kind: "cloud-user", name: "Hark 2", scope: { kind: "room", channel: "1001" }, perms: ["read", "send"], mention: { mode: "all" }, ttlDays: 7, product: "hark" }), "用户触发: 高级设置随请求");
+ok(same(connectTokenBody("cloud-user", "1001", "Grok 2", "grok", { perms: ["send", "read"], mention: ["all"], ttl: ["7"] }), { kind: "cloud-user", name: "Grok 2", scope: { kind: "room", channel: "1001" }, perms: ["read", "send"], mention: { mode: "all" }, ttlDays: 7, product: "grok" }), "用户触发: 高级设置随请求");
 ok(same(connectPollBody("1001", "早报", " 整理帖子 ", "hark", { mode: ["push"] }), { name: "早报", reads: ["1001"], mode: "push", task: "整理帖子", product: "hark" }), "定时巡群: 名称, 接法, 每轮任务");
 
 ok(slotOf("local", null) === null && slotOf("local", "kiro") === "local:kiro" && slotOf("cloud-poll", "manus") === "cloud-poll:manus", "没点产品就没有表单; 每种 Agent 按产品各一格");
@@ -55,5 +56,23 @@ const a: Cred = { slot: "local:codex", ref: "ctx_a", line: "x", copied: true };
 const b: Cred = { slot: "cloud-user:hark", ref: "ctx_b", line: "y", copied: false };
 ok(same(unused([a, b, undefined]), [b]), "只收回没复制过的");
 ok(credOf([a, b], "ctx_b") === b && !credOf([a], "k1"), "帧按 ref 对上");
+
+// 同时接入工作区 (#612 P8): 只给用户触发 + 群有映射; 带 workspace 时不带有效期, Hark 只有读与发 (归档); 标注与出错文案
+const wsOf = (online: boolean) => ({ mapping: { id: "m1", scope: { kind: "project", id: "j:dev" }, conn: "c1", ws: "w1", owner: "u1", created: 1 }, level: "project", status: { online, checkedAt: 1, agents: [] } }) as ChatWorkspace;
+ok(connectWorkspaceOf(null) === "none" && connectWorkspaceOf({ mapping: null }) === "none" && connectWorkspaceOf(wsOf(true)) === "online" && connectWorkspaceOf(wsOf(false)) === "offline", "映射三态, 读不到按没有");
+ok(offersWorkspace("cloud-user", "online") && offersWorkspace("cloud-user", "offline") && !offersWorkspace("cloud-user", "none") && !offersWorkspace("local", "online") && !offersWorkspace("cloud-poll", "online"), "只有用户触发的云 Agent 且有映射才出这一行, 离线也出 (带警告)");
+ok(CONNECT_WORKSPACE === "同时接入工作区" && CONNECT_WORKSPACE_DEFAULT, "开关默认开");
+ok(AGENT_KINDS["cloud-user"].line.includes("用完就失效") && CONNECT_WORKSPACE_NOTE === "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回", "顶部原句不动, 开关说明当场说破 用完就失效 不再适用");
+ok(same(connectOptionsOf("cloud-user", "grok", true).map((o) => o.id), ["perms", "mention"]) && same(connectOptionsOf("cloud-user", "hark", true).map((o) => o.id), []) && same(connectOptionsOf("cloud-user", "hark").map((o) => o.id), ["ttl"]) && same(connectOptionsOf("cloud-user", "grok").map((o) => o.id), ["perms", "mention", "ttl"]), "接工作区去掉有效期; Hark 接不接都去掉权限与谁能 @ (#635)");
+ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["read", "listen", "send"], mention: ["all"] }).perms, ["read", "send"]) && connectTokenBody("cloud-user", "1001", "Hark", "hark", { mention: ["all"] }).mention?.mode === "self", "Hark 不接工作区也只有读与发, 谁能 @ 固定只有我 (#635)");
+ok(connectSummary("cloud-user", {}, "grok", true) === "权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我", "摘要随项变");
+ok(connectSummary("cloud-user", {}, "hark") === "有效期 默认", "Hark 不接工作区: 摘要只剩有效期 (#635)");
+ok(same(connectTokenBody("cloud-user", "1001", "Grok", "grok", { ttl: ["7"] }, true), { kind: "cloud-user", name: "Grok", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "grok", workspace: true }), "接工作区: 带 workspace, 不带有效期");
+ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["send", "read"] }, true).perms, ["read", "send"]), "Hark 接工作区只有读与发 (归档), 同服务端");
+ok(connectTokenBody("local", "1001", "Codex", "codex", {}, true).workspace === undefined, "本地 Agent 不带 workspace");
+ok(connectNoteOf("cloud-user", "hark") === "只在 Hark 对话里派活" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "", "Hark 标只在对话里派活, 其他用户触发照旧");
+ok(connectNoteIsLimit("cloud-user", "hark") && !connectNoteIsLimit("cloud-user", "grok") && !connectNoteIsLimit("local", "codex"), "只有 Hark 的说明画成提示条");
+ok(workspaceIssueError(502)?.includes("hxoad") && workspaceIssueError(409)?.includes("映射") && workspaceIssueError(500) === null, "502 / 409 就地说明, 其他照服务端原话");
+ok([CONNECT_WORKSPACE_OFFLINE, workspaceIssueError(502)!, workspaceIssueError(409)!].every((s) => s.includes(`「${CONNECT_WORKSPACE}」`) && !s.includes("这一行")), "离线警告与出错都用开关名称呼它");
 
 console.log(`connect.check: ${n} 项通过`);

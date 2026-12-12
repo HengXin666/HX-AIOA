@@ -208,6 +208,8 @@ data class CtxGrantCreate(
     val kind: AgentKind,
     /** 主人点的产品 (#571): 本地 Agent 是 CtxProduct, 用户触发的云 Agent 是 CloudProduct; 网页指引按它出写法与产品名。 */
     val product: AgentProduct? = null,
+    /** 同时经工作区映射颁发 hxoa 连接令牌 (#612 P7 P8): 只给用户触发的云 Agent, 两把都不过期。 */
+    val workspace: Boolean = false,
 )
 
 data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: String)

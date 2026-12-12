@@ -19,6 +19,7 @@ import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
 import { sendersRoute } from "../chat/senders-mock";
 import { KitImagePicker } from "../kit/image-picker";
+import PROGRESS_FX from "../../../../../protocol/fixtures/progress-card/faces.json";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
@@ -27,6 +28,7 @@ import { KitImagePicker } from "../kit/image-picker";
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
+// 进度卡 (#636): &progress 四张派活进度卡
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
@@ -83,6 +85,19 @@ if (Q.has("media")) {
     ev(xm, "", 2, { data: { title: "发版页截图", severity: "info", file: { id: "f5", name: "发版页-1440.png", size: 201_004, mime: "image/png" } } }),
     ev(bot, "构建周报", 1, { data: { title: "构建周报", severity: "info", html: CARD_HTML } }),
   );
+}
+// &progress (#636): 派活进度卡, 同安卓截图的三张样例
+if (Q.has("progress")) {
+  // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 在做, Claude Code 卡点, Hark 对话里派的
+  const who = { Codex: src("ctx:g-codex", "Codex", "ctx"), "Claude Code": src("ctx:g-claude", "Claude Code", "ctx"), Hark: src("ctx:g-hark", "Hark", "ctx") } as Record<string, { id: string; name: string }>;
+  const fx = (name: string) => (PROGRESS_FX as { name: string; card: { agent: string; at: number } }[]).find((x) => x.name === name)!.card;
+  const card = (name: string, at: number) => {
+    const c = fx(name);
+    const d = NOW - at * MIN - c.at;
+    const shifted = JSON.parse(JSON.stringify(c), (k, v) => (k === "at" && typeof v === "number" ? v + d : v));
+    return ev(who[c.agent]!, "", at, { data: { title: "进度卡", severity: "info", progress: shifted } });
+  };
+  MESSAGES.push(card("在做", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
 }
 const UNREAD = Number(Q.get("unread")) || 0;
 const INCOMING = Number(Q.get("incoming")) || 0;

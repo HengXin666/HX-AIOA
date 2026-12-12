@@ -67,7 +67,7 @@ function Plan({ i, n, step }: { i: number; n: number; step: ReactNode }) {
   );
 }
 
-/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化 + 右上动作, 计划, 检查点, 正在做, 最后错误, 小事实, 收起的详情。 */
+/** 一张 Agent 卡: 色条 (给了 series 才画; 插件界面恒给), 名字 + 状态词 + 新变化 + 右上动作, 计划, 检查点, 正在做, 最后错误, 小事实, 收起的详情。 */
 export function KitAgentCard({
   title,
   prefix,
@@ -100,7 +100,7 @@ export function KitAgentCard({
   const [open, setOpen] = useState(false);
   return (
     <Card className="relative min-w-0 gap-2.5 overflow-hidden py-3.5 pr-4 pl-5">
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: seriesOf(series ?? 0) }} />
+      {series !== undefined && <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: seriesOf(series) }} />}
       <header className="flex min-w-0 items-center gap-2">
         <h3 className="min-w-0 truncate text-sm font-semibold" title={`${prefix ?? ""}${title}`}>
           {prefix && <span className="font-normal text-sem-text-muted">{prefix}</span>}
@@ -242,8 +242,8 @@ export function KitChipList({ items, title, path, peek = KIT_PEEK }: { items: st
   );
 }
 
-/** 需要你看的一条: onOpen 给了整行可点 (去处理)。 */
-export type KitAttnRow = { id: string; who: string; what: string; text: string; tone?: KitTone; when?: ReactNode; onOpen?: () => void };
+/** 需要你看的一条: onOpen 给了整行可点; arrow 为假时不画 › (点了只处理, 不去别处, list-row.md)。 */
+export type KitAttnRow = { id: string; who: string; what: string; text: string; tone?: KitTone; when?: ReactNode; onOpen?: () => void; arrow?: boolean };
 
 /** 需要你看: 一块, 每条 谁 (标题) + 什么事 (语义色圆点标签), 原文在次行, 右侧多久; 没有就不画。 */
 export function KitAttention({ rows, title = "需要你看" }: { rows: KitAttnRow[]; title?: string }) {
@@ -257,7 +257,7 @@ export function KitAttention({ rows, title = "需要你看" }: { rows: KitAttnRo
       </h2>
       <KitRowGroup>
         {rows.map((r) => (
-          <KitRow key={r.id} size="sm" title={r.who} sub={<span className="font-mono">{r.text}</span>} badges={[{ text: r.what, tone: r.tone ?? "warning" }]} value={r.when && <span className="text-xs">{r.when}</span>} onOpen={r.onOpen} lines={1} />
+          <KitRow key={r.id} size="sm" title={r.who} sub={<span className="font-mono">{r.text}</span>} badges={[{ text: r.what, tone: r.tone ?? "warning" }]} value={r.when && <span className="text-xs">{r.when}</span>} onOpen={r.onOpen} arrow={r.arrow ?? true} lines={1} />
         ))}
       </KitRowGroup>
     </Card>

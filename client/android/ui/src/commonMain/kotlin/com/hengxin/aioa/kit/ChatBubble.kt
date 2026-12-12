@@ -179,9 +179,7 @@ fun ChatMessage(
                         .onGloballyPositioned(onPlaced)
                         .graphicsLayer { scaleX = press.value * lift; scaleY = press.value * lift; transformOrigin = if (mine) TransformOrigin(1f, 0f) else TransformOrigin(0f, 0f) }
                         .alpha(if (msg.state == SendState.Sending) SENDING_ALPHA else 1f)
-                        .dropShadow(shape, LiuliBubble.shadow)
-                        .background(bg, shape)
-                        .clip(inner)
+                        .then(if (msg.bare) Modifier else Modifier.dropShadow(shape, LiuliBubble.shadow).background(bg, shape).clip(inner))
                         .pointerInput(msg.id) {
                             detectTapGestures(
                                 onPress = {
@@ -192,7 +190,7 @@ fun ChatMessage(
                                 onLongPress = { onLongPress() },
                             )
                         }
-                        .padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV),
+                        .then(if (msg.bare) Modifier else Modifier.padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         quote?.let { QuoteLine(it, fg, mine, onQuote) }

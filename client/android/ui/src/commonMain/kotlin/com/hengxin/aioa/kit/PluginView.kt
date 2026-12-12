@@ -58,7 +58,8 @@ data class PvCard(
     val detail: List<PvNode> = emptyList(),
 )
 data class PvRailItem(val id: String, val time: PvTime, val text: String, val label: String? = null, val tone: String? = null, val note: String? = null, val fresh: Boolean = false)
-data class PvAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: String? = null, val time: PvTime? = null, val action: PvAction? = null)
+// target: 同页一张卡片的 id, 点后滚到它并短暂高亮; 有 target 才画 › (#637)
+data class PvAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: String? = null, val time: PvTime? = null, val action: PvAction? = null, val target: String? = null)
 data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
 data class PvTreeNode(
     val id: String,

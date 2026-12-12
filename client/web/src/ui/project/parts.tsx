@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Ellipsis, Plus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { KitBlock, KitNotice, KitRow, KitRowGroup } from "../kit";
@@ -39,9 +39,9 @@ export function MenuRow<V extends string>({ title, sub, value, choices, disabled
   return <KitRow size="sm" lines={1} title={title} sub={sub} value={label} mark="menu-row" menu={menu} />;
 }
 
-export type MoreItem = { label: string; danger?: boolean; onSelect: () => void };
+export type MoreItem = { label: string; danger?: boolean; onSelect: () => void } | "sep";
 
-/** 行尾 ⋯ 菜单。 */
+/** 行尾 ⋯ 菜单; "sep" 是分组线 (context-menu.md 第 2 节: 危险项单独一组放最后)。 */
 export function MoreMenu({ items, label = "更多" }: { items: readonly MoreItem[]; label?: string }) {
   if (!items.length) return null;
   return (
@@ -52,11 +52,15 @@ export function MoreMenu({ items, label = "更多" }: { items: readonly MoreItem
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {items.map((it) => (
-          <DropdownMenuItem key={it.label} variant={it.danger ? "destructive" : "default"} onSelect={it.onSelect}>
-            {it.label}
-          </DropdownMenuItem>
-        ))}
+        {items.map((it, i) =>
+          it === "sep" ? (
+            <DropdownMenuSeparator key={`sep-${i}`} />
+          ) : (
+            <DropdownMenuItem key={it.label} variant={it.danger ? "destructive" : "default"} onSelect={it.onSelect}>
+              {it.label}
+            </DropdownMenuItem>
+          ),
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

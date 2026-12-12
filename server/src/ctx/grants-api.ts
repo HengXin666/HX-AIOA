@@ -48,9 +48,10 @@ import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
 import { issuerSeesScope, scopeText } from "./access";
+import { grantScope, issueGrant, revokeGrant } from "./grant-points";
 import type { GrantReq } from "./store";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
-import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
+import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -71,12 +72,19 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct };
+// workspace: 经工作区映射接入时切点 agent.grant.login 给的登录段 (#612), 拼在 ctx 登录之后
+export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct; workspace?: string };
 
 /** 网页指引正文 (#534): 用户触发的云 Agent 一份, 本地 Agent 按产品取 (#413), 没有专用写法的产品走通用的 ctx-grant; 两种都带上主人点的产品名 (#571)。 */
-export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
+export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT, workspace = "" }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
   const on = (p: CtxPerm) => (perms.includes(p) ? "1" : "");
-  return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product) });
+  return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product), workspace });
+}
+
+function workspaceArg(v: unknown): boolean {
+  if (v === undefined || v === false) return false;
+  if (v === true) return true;
+  throw bad(ERR_CTX_WORKSPACE);
 }
 
 // 种类 (#586): 没给时由产品推导 (只在一张清单里的产品), 认不出拒收, 不兜底成本地 Agent; 给了与产品不符的由 productArg 拒收
@@ -124,10 +132,14 @@ async function issue(c: ReqCtx): Promise<Response> {
   const kind = kindArg(b.kind, b.product);
   const named = b.name === undefined ? undefined : nameArg(b.name);
   if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);
+  const workspace = workspaceArg(b.workspace);
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
-  const mention = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
   const product = productArg(kind, b.product);
+  // 权限收窄走切点 agent.grant.scope (#635): core: Hark 只留读与发 (归档), 谁能 @ 只有我; 插件可改
+  const asked = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
+  const { perms, mention } = await grantScope(c.core, { uid, kind, ...(product ? { product } : {}), perms: b.perms, ...(asked ? { mention: asked } : {}), workspace });
+  if (!perms.length) throw bad(ERR_CTX_PERMS);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
   const ttlMs = await ttlOf(c, kind, b.ttlDays);
@@ -138,20 +150,27 @@ async function issue(c: ReqCtx): Promise<Response> {
   const name = named ?? defaultAgentName(agentBaseName(kind, product), [...rooms, ...mine]);
   if (agentNameTaken(name, mine)) throw conflict(ERR_CTX_NAME_TAKEN);
   if (agentNameTaken(name, rooms)) throw conflict(AGENT_NAME_TAKEN);
-  const req: GrantReq = { kind, name, scope, perms: b.perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
-  const { grant, token } = c.core.ctx.store.add(uid, req, minted, now);
-  return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);
+  const req: GrantReq = { kind, name, scope, perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
+  // 判重名到这里同步走完; 切面在 core: 落库后才会 await (建 hxoa 令牌), 不影响 #592
+  const out = await issueGrant(c.core, { uid, req, minted, now, workspace });
+  // 要了工作区却没有切面接上 (没有启用 hxoa 的账号): 收回刚发的, 不留半条
+  if (workspace && !out.workspace) {
+    await revokeGrant(c.core, out.grant, "workspace");
+    throw conflict(ERR_CTX_NO_WORKSPACE);
+  }
+  return json({ grant: out.grant, token: out.token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), out.token)), ...(out.workspace ? { workspace: out.workspace } : {}) } satisfies CtxGrantIssued);
 }
 
 function list(c: ReqCtx): Response {
   return json({ grants: c.core.ctx.store.grants(uidOf(c)) });
 }
 
-function revoke(c: ReqCtx): Response {
-  const id = idParam(c);
-  if (!c.core.ctx.store.revoke(uidOf(c), id)) throw notFound("外接令牌不存在");
-  c.core.ctx.revoked(id);
-  return json({ ok: true });
+/** 令牌页吊销: 走吊销切点, 关联的 hxoa 连接令牌一起收回; pending 时代码权限等 hxoad 在线补删。 */
+async function revoke(c: ReqCtx): Promise<Response> {
+  const g = c.core.ctx.store.grant(idParam(c));
+  if (!g || g.uid !== uidOf(c)) throw notFound("外接令牌不存在");
+  const r = await revokeGrant(c.core, g, "revoke");
+  return json({ ok: true, ...(r.pending ? { pending: true } : {}) });
 }
 
 const optStr = (v: unknown) => v === undefined || typeof v === "string";

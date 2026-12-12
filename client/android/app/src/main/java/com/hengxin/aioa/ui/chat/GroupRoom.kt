@@ -152,6 +152,8 @@ internal class GroupRoom(val room: ChatRoomState) {
         return ChatMsg(
             id, who, copyText(m), hhmm(m.ts),
             replyTo = m.reply?.let { MSG_PREFIX + it.seq }, quote = m.reply?.let { ChatQuote(it.src, plainPreview(it.text)) }, divider = divider,
+            // 派活进度卡自带外框, 不再套气泡 (#636)
+            bare = m.progress != null,
         )
     }
 

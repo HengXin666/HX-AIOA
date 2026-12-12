@@ -34,3 +34,33 @@ home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的�
 管理界面 (#216, #628): `server/src/hxoa/view.ts` 拼 plugin-view (`HXOA_VIEW`), 清单挂到 `app.page` (`HXOA_PAGE_MOUNT`), 两端用 AIOA Kit 画, 对齐 hxoa 本机面板: 工作区行的值是 "n 在线 / 共 m"; 令牌行的 连接提示 / 合并 (worker 分支领先或有未提交, 且不是只读连接时才有) / 删除常显在行尾 (`pin`), 合并与删除先确认; 次行是 worker 分支 · 领先 · 落后 · 未提交, 标签有这个令牌的 Agent 现在的状态词 (取活动, 取不到不标), hxoad 回报了 `ro` / `paths` (hxoa#29) 时标 "只读" 与 "限 n 个路径", 目录列在小事实 "只开放" 里 (pin 行不展开)。动作 `prompt` / `addToken` 先从服务端 (Cloudflare 上, 本来就在公网) 像 hxoa 客户端那样不带令牌请求 `<公网地址>/v1/hello` (公网地址取 hxoad 回包的 `reach.url`, 老版本用接入地址; 健康的 hxoad 回 401 + `code`): 通了才回 `ViewReply.copy` 并提示用时; 不通回一屏红色提示与原因, 只有 "返回" (左) 与 "仍然复制" (`promptAnyway`, 右); 用时是真实耗时, 等满 8 秒没回写 "超时 (8 秒)", 没测出用时不写。hxoad 自己最近一次公网自测不通 (`state.reach.last.ok = false`) 时接入段顶上给黄色提示, 隧道进程在跑时标题写 "隧道在跑, 但公网自检失败", 不和下面的 "隧道 running" 打架。
 
 活动页与提醒 (#438, #628): `server/src/hxoa/activity-view.ts` 拼活动界面 (`HXOA_ACTIVITY_VIEW`), 清单挂第二个 `app.page` (`HXOA_ACTIVITY_MOUNT`), 页面可见时每 5 秒重取, 对齐 hxoa 本机面板: 最上 "需要你看" (每个 Agent 还开着的原因, 最早的在前; 命令失败, 提交检查未过, 跳过提交检查, 被 pstack 拒绝在 "标为已看" 后消失, 命令跑太久, 计划停住了一直在), 一条 "自上次查看以来" (新检查点, 失败, 文件改动, 来自几个 Agent, "全部标为已看"), 再按工作区分组的 Agent 卡片 (状态词 在做 / 等待 / 空闲 / 已结束, 新变化, 计划第几步, 检查点, 正在做或上一步, 最后错误, 收起的原始操作流与改过的文件); 多台 hxoa 时每台一段。"上次查看" 存在表 `hxoa_seen (u, conn, lane, at, ack, started, ckpts, fails, writes)` (at / ack 是 hxoa 的时钟), 只在一台 hxoa 第一次打开 (记基线, 不算新, 失败仍开着) 和 "标为已看" (`seen` / `seenAll`) 时写, 轮询不写; 同一个 Agent 重新开始 (`started` 变了) 从零算。提醒器 (`server/src/hxoa/watch.ts`) 用插件闹钟约 30 秒拉一轮开着提醒的接入, 经 `ctx.notify` 推给账号本人: 新计划, 阶段含 verify / 验证 或 ship / pr 的检查点, 一条命令跑过 10 分钟 (每条一次), 连续两轮连不上 (`hxoa <名字> 连不上了`, 恢复时 `已恢复` 带断了多久)。去重靠 hxoa 时钟上的窗口与内存里发过的键; 断线开始时刻与是否提醒过记在 `hxoa_conn` 的 `down_at` / `down_sent`, 只在断开, 提醒, 恢复时写。每条接入可在活动页 "关闭提醒" (`watch` 列), 点通知直达活动页 (跳转目标 `plugin` 的第一段是挂载 id)。
+
+## 工作区映射 (#612 P4, 设计 `docs/design/workspace-mapping.md`)
+
+项目, 域或群对应哪台 hxoa 的哪个工作区; 群 > 域 > 项目, 近的覆盖远的 (`resolveMapping`)。记录存在建映射账号名下 (表 `hxoa_mapping`, 一个范围一条), 读状态用他的管理令牌, 别人只拿到只读状态, 不含接入地址与任何令牌。`{scope}` 是 `mappingScopeKey`: 项目 `j:...`, 域 `d:<域 id>`, 群 `r:<群 id>`; 工作区 (`w:`) 层不挂映射。只有账号本人 (主人或子号) 能调, Agent 的 key 返回 403。
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `GET /api/v1/mappings/{scope}` | `MappingRead`: `mapping` 是这一层自己的, `effective` 是按继承生效的 (`{mapping, level}`); 看不到这个范围 403 (看法同颁发外接令牌) |
+| `PUT /api/v1/mappings/{scope}` | `{conn, ws}` 建或替换 → `{mapping}`; 项目与域要项目管理员, 群要群管理员 (主人是群主); `conn` 必须是调用者自己的管理令牌接入 (否则 400), `ws` 必须在那台 hxoa 上 (否则 404) 且开了 workers (否则 400); 要调用者自己启用 hxoa |
+| `DELETE /api/v1/mappings/{scope}` | 删这一层的映射 → `{ok}`, 权限同 PUT, 不要求自己启用 hxoa |
+| `GET /api/v1/chats/{channel}/workspace` | `ChatWorkspace`: 没有映射 `{mapping: null}`; 有则 `{mapping, level, status}`, 建映射的人已看不到这个范围 (退出项目或被移出群) 时多 `ownerGone: true` (映射照用, 群主或管理员可删或改成自己的)。`status.wsName` 是工作区在 hxoa 上的名字。`status` 并行读 hxoa 的 `state` 与 `activity`, 只留映射工作区的连接令牌, 每个一行 (`MappedAgent`: 身份名, 状态 在做 / 等待 / 空闲 / 已结束 (同 hxoa 本机面板), 计划第几步 / 共几步, 最近检查点, 分支, 最后活动, `online` 为 hxoa 算的 3 分钟内有请求, 经映射接入的带 `grant` 与主人点的 `product`, Hark 这类 `MANUAL_PRODUCTS` 界面标 "只在 Hark 对话里派活"); `state` 读不到或工作区没了 `online: false`; activity 读不到只少计划与检查点。同一映射 5 秒内只读一次 hxoa; 看不到这个群 403 |
+| `DELETE /api/v1/chats/{channel}/workspace/agents/{tok}` | 吊销一个 Agent → `WorkspaceRevoke {ok, pending}`; 映射主人或该授权 (`hxoa_link`) 的颁发人可调。先删 hxoa 连接令牌 (之后它调 hxoa 得 401), 再删关联的外接令牌并断开它的长连; hxoa 连不上时外接令牌照删, 连接令牌记进 `hxoa_unrevoked`, 回 `pending: true`, 下次读到在线时补删, 补删前不再列出 |
+
+| `GET /api/v1/chats/{channel}/workspace/agents/{tok}/session` | 经映射接入的云 Agent 的会话 (#612 P12) → `AgentSessionRead {via, state, gen, initVersion, version, ended, current, history}`: `state` 已初始化 / 待初始化 / 待补说明, `gen` 第几轮 (没派过活为 0), `history` 全部轮次新的在前 (旧的一律保留, 网关会话带 `accountId` `projectId` 可切回去看); 看不到这个群 403, 不是经映射接入的 404 |
+| `POST /api/v1/chats/{channel}/workspace/agents/{tok}/reset` | 重置会话 (切点 `agent.session.reset`) → `AgentSessionReset {session, manual?}`: 新开一轮 (`gen + 1`, `resetAt`), 网关接入的在同一账号下新开对话, 只发初始化提示 (提示词 `agent-init`); Hark 这类手动产品不发, 回 `manual {line: "新开一个对话, 发这段初始化提示", text}`。旧对话与旧记录不删不归档。映射主人或该授权的颁发人可调 (否则 403), 没派过活或已吊销 409 |
+
+`hxoa_link` (`AgentLink`: 外接令牌 id → 接入 + 连接令牌 id) 由一句话接入 (P7) 颁发时写; 令牌页, `ctx done` 与每日清理三条吊销路的级联也在 P7。删账号时清掉他建的映射, 关联与待删。
+
+会话 (P12, 表 `hxoa_session`, 主键 外接令牌 + `gen`, 每轮一行): 派活走服务端函数 `dispatchSession` (切点 `agent.session.dispatch`, 派活闭环 P11 调), 没有派活接口。第一次派活把初始化提示与活拼成一条: 网关接入的发到 Agent 当前对话 (要给 `target {gateway, agentId}`, 网关得是颁发人自己的), 记下回来的 `accountId` `projectId`; 之后都发到这个对话, 只带活本身; 初始化提示版本 (`AGENT_INIT_VERSION`) 升了只补一段 `agent-init-delta`。发送经切点 `agent.session.send` (云 Agent 插件接自己登记的网关)。发失败不记已初始化。吊销外接令牌时最新一轮标 `endedAt`, 记录都留着。群的工作区状态里经映射接入的 Agent 行带 `session` 与 `gen`。
+
+## hxoad 推送 (#612 P10, #620)
+
+hxoa 侧见 HengXin666/hxoa#28 (`PUT /v1/admin/push`, 心跳与令牌事件)。建映射 (`PUT /api/v1/mappings/{scope}`) 时, 给这条接入生成一把 64 位十六进制签名密钥 (每个账号每台 hxoad 一把, 和管理令牌同法加密落库, 表 `hxoa_push`), 调 hxoad `PUT /v1/admin/push {url, secret, every: 60}`; hxoad 回 404 (版本没有推送) 记 `old`, 一天后再试; 其他失败记 `error`, 10 分钟后读状态时再试; 失败都不影响建映射, 状态照旧轮询。最后一条用这个接入的映射删掉时发 `{url: ""}` 关推送并删本地登记。
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `POST /api/v1/hxoa/{id}/push` | hxoad 调, 不认 bearer。`X-Hxoa-Signature: sha256=<hex HMAC-SHA256(密钥, 原始请求体)>`, 常量时间比对, 不对 401; `X-Hxoa-Event` 要与体里的 `type` 一致; 体经 `parseHxoaPush` 校验, 不合格 400; 接入不存在, 没登记或账号没启用 404; 超过 256 KB 413。心跳的 `at` 不比上一次新, 或与服务端时间差超过 5 分钟, 回 `{ok: true, ignored: "replay"}` 不生效; 令牌事件按 (接入, `at`, 事件, 令牌) 去重, 重复的同样回 `ignored` |
+| `GET /api/v1/hxoa/{id}/audit?before=&limit=` | `HxoaAudit`: `push` (`state`: `on` / `pending` / `old` / `error` / `off`, `tried` 最近登记时刻, `error`, `beatAt` 最近收到心跳的服务端时刻, `presence`: `online` / `offline` / `unknown`), `events` 令牌事件新的在前 (`created` `deleted` `connected` `bye` `offline`, 令牌 id, 身份名, 工作区, 对方 IP), `more`; `limit` 默认 50 最多 100, `before` 是上一页最后一条的 `id`。只有接入主人本人 (别人 404, Agent 的 key 403); 不含密钥与推送地址 |
+
+心跳与在线不落库 (AGENTS.md 第 6 节), 只在内存: 读群的工作区 (`GET /api/v1/chats/{channel}/workspace`) 时, 3 分钟内收到过心跳且有令牌名单就用推送拼状态, 不打 hxoad (`checkedAt` 是收到心跳的时刻); 超过 3 分钟没心跳 `online: false` (`presenceOf`); 断了 10 分钟以上忘掉推送状态回到轮询 (hxoad 关了推送或丢了密钥时不一直显示离线); 服务重启后或从没收到心跳照旧轮询。心跳不带令牌身份名与分支, 名单取最近一次轮询, 令牌事件 `created` / `deleted` 增删, `connected` / `bye` / `offline` 改在线。有待补删的连接令牌时照旧轮询, 趁在线补删。令牌事件落表 `hxoa_push_audit`, 每条接入留最近 500 条; 删账号时连同登记一起清。

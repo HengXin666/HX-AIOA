@@ -76,6 +76,8 @@ type CopyProps = {
   /** field 时: 框上方的标签, 多行, 遮罩 */
   title?: ReactNode;
   multiline?: boolean;
+  /** field 时: 等宽字体, 默认开; 中文段落关掉 */
+  mono?: boolean;
   masked?: boolean;
   maskPeek?: number;
   maxHeight?: number;
@@ -83,12 +85,14 @@ type CopyProps = {
   variant?: "ghost" | "outline" | "secondary";
   /** field 时: 点整个值也复制 (验证码, 邀请码) */
   clickToCopy?: boolean;
+  /** 暂时不能复制 (如还在验证) */
+  disabled?: boolean;
   className?: string;
   onCopied?: () => void;
 } & { [data: `data-${string}`]: string | undefined };
 
 /** 唯一的复制按钮: 图标 + 可选文字, 点了图标变对勾, 文字变 "已复制" 1.5 秒, 不另弹 toast, 失败才 toast 原因; field 时是只读等宽框 + 右侧复制, 复制成功时流光扫过一次, 不变边色 */
-export function KitCopy({ value, label, field, title, multiline, masked, maskPeek, maxHeight, clickToCopy, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
+export function KitCopy({ value, label, field, title, multiline, mono, masked, maskPeek, maxHeight, clickToCopy, disabled, size = "sm", variant = "ghost", className, onCopied, ...rest }: CopyProps) {
   const [done, setDone] = useState(false);
   // 复制框复制成功时流光扫一次 (#577)
   const [glows, setGlows] = useState(0);
@@ -101,10 +105,12 @@ export function KitCopy({ value, label, field, title, multiline, masked, maskPee
           label={title}
           value={value}
           multiline={multiline}
+          mono={mono}
           masked={masked}
           maskPeek={maskPeek}
           maxHeight={maxHeight}
           clickToCopy={clickToCopy}
+          disabled={disabled}
           showLabel={Boolean(label)}
           copyLabel={label}
           size={size}
@@ -127,7 +133,7 @@ export function KitCopy({ value, label, field, title, multiline, masked, maskPee
   };
   const Icon = done ? Check : Copy;
   return (
-    <Button type="button" variant={variant} size={label ? size : size === "lg" ? "icon" : "icon-sm"} aria-label={label ?? "复制"} title={label ? undefined : "复制"} data-copied={done || undefined} className={className} onClick={() => void click().catch((e) => kitToast.error(e instanceof Error ? e.message : COPY_FAILED))} {...rest}>
+    <Button type="button" variant={variant} size={label ? size : size === "lg" ? "icon" : "icon-sm"} aria-label={label ?? "复制"} title={label ? undefined : "复制"} data-copied={done || undefined} disabled={disabled} className={className} onClick={() => void click().catch((e) => kitToast.error(e instanceof Error ? e.message : COPY_FAILED))} {...rest}>
       <Icon className={done ? "text-sem-success" : undefined} />
       {label && (done ? COPIED : label)}
     </Button>

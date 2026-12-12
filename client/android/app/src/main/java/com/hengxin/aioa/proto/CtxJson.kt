@@ -76,6 +76,7 @@ object CtxJson {
             c.ttlDays?.let { put("ttlDays", it) }
             c.mention?.let { put(K_MENTION, mentionJson(it)) }
             c.product?.let { put(K_PRODUCT, it.wire) }
+            if (c.workspace) put("workspace", true)
         }
 
     fun mention(o: JSONObject): CtxMention? =

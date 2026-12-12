@@ -1,11 +1,13 @@
-import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORKING_TTL_S, ctxDisplay, ctxSourceId, ctxTriggered, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope } from "@hx-aioa/protocol";
-import { hopOf } from "../bots";
+import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORKING_TTL_S, ctxDisplay, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope } from "@hx-aioa/protocol";
+import { hopOf, senderUid } from "../bots";
+import { legacyText } from "../legacy";
 import type { Core } from "../core";
 import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
 import { botName, mentionAllowed } from "./mention";
 import { chainOf } from "./read";
+import { dispatchMention, pruneGrants } from "./grant-points";
 import { CtxStore } from "./store";
 import { CtxReader } from "./view";
 
@@ -57,17 +59,38 @@ export class CtxService {
     return cur.count <= max;
   }
 
-  /** 落库后调用: 只看 mentions 里的 ctx:<id>, 其余消息直接返回。 */
+  /** 落库后调用: 只看 mentions 里的 ctx:<id>, 其余消息直接返回; 正文是 "做 #N" 的先过派活切点 (#612 P11), 没人接再照普通 @ 送达。 */
   onSaved(ev: Envelope): void {
     const ids = new Set((ev.mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)));
+    const cmd = ids.size && !ev.deleted ? parseDispatch(legacyText(ev)) : null;
     for (const id of ids) {
       const g = this.store.grant(id);
       if (!g || g.expires <= Date.now() || !this.core().users.get(g.uid)) continue;
       const rd = new CtxReader(this.core(), g);
-      if (!fires(rd, ev)) continue;
-      const woke = this.wake(id, ev);
-      if (this.push(g, rd, ev) || woke) this.delivered(g, ev);
+      const hit = fires(rd, ev);
+      // 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活
+      if (cmd && !hopOf(ev) && ctxTriggered(ev, id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
+      else if (hit) this.deliver(rd, ev);
     }
+  }
+
+  private deliver(rd: CtxReader, ev: Envelope): void {
+    const g = rd.grant;
+    const woke = this.wake(g.id, ev);
+    if (this.push(g, rd, ev) || woke) this.delivered(g, ev);
+  }
+
+  /** 派活 (切点 workspace.dispatch): 接了 (派出去或回了拒绝) 就不再当普通 @ 送给 Agent。 */
+  private async dispatchOr(rd: CtxReader, ev: Envelope, cmd: NonNullable<ReturnType<typeof parseDispatch>>, hit: boolean): Promise<void> {
+    const core = this.core();
+    let handled = false;
+    try {
+      const x = { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", issue: cmd.issue, mode: cmd.mode, text: legacyText(ev), now: Date.now() };
+      handled = (await dispatchMention(core, x)).handled;
+    } catch (e) {
+      console.error("派活出错:", e);
+    }
+    if (!handled && hit) this.deliver(rd, ev);
   }
 
   /** 触发包送到了监听者: 记下因果 (回帖接着它的深度), 该群显示机器人处理中。 */
@@ -121,6 +144,11 @@ export class CtxService {
 
   waiting(id: string): number {
     return this.waiters.get(id)?.size ?? 0;
+  }
+
+  /** 每天清理过期令牌: 逐把走吊销切点, 关联的一起收回。 */
+  prune(now = Date.now()): Promise<number> {
+    return pruneGrants(this.core(), now);
   }
 
   /** 吊销: 放掉长轮询, 关掉 WS。 */

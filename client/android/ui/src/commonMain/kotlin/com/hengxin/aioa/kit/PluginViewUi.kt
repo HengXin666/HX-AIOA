@@ -9,6 +9,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -21,6 +23,24 @@ import kotlinx.coroutines.delay
 private const val TICK_MS = 1000L
 
 internal val LocalPvHost = staticCompositionLocalOf<PvHost> { error("没有插件界面宿主") }
+
+private const val FLASH_MS = 1600L
+
+/** 同页卡片的位置 (#637): 卡片按 id 登记, 需要你看的行点了滚到它并描一圈 FLASH_MS。 */
+internal class PvTargets {
+    val reqs = mutableMapOf<String, BringIntoViewRequester>()
+    var flash by mutableStateOf<String?>(null)
+
+    suspend fun reveal(id: String) {
+        val req = reqs[id] ?: return
+        req.bringIntoView()
+        flash = id
+        delay(FLASH_MS)
+        if (flash == id) flash = null
+    }
+}
+
+internal val LocalPvTargets = staticCompositionLocalOf { PvTargets() }
 // 每秒走的现在: 只有显示时刻的格子读它, 其余不跟着重组
 internal val LocalPvNow = compositionLocalOf { 0L }
 
@@ -47,7 +67,8 @@ fun PluginViewBody(view: PluginView, host: PvHost) {
             value = host.now()
         }
     }
-    CompositionLocalProvider(LocalPvHost provides host, LocalPvNow provides now) {
+    val targets = remember { PvTargets() }
+    CompositionLocalProvider(LocalPvHost provides host, LocalPvNow provides now, LocalPvTargets provides targets) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             view.title?.let { Text(it, Aioa.colors.text, 15, weight = FontWeight.SemiBold) }
             PvNodes(view.nodes)

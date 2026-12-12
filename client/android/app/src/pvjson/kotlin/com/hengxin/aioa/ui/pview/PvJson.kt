@@ -99,7 +99,7 @@ object PvJson {
 
     private fun rail(o: JSONObject): PvRailItem? = time(o.optJSONObject(K_TIME))?.let { PvRailItem(o.optString("id"), it, o.optString(K_TEXT), o.str(K_LABEL), o.str(K_TONE), o.str(K_NOTE), o.optBoolean("fresh")) }
 
-    private fun attn(o: JSONObject) = PvAttnRow(o.optString("id"), o.optString("who"), o.optString("what"), o.optString(K_TEXT), o.str(K_TONE), time(o.optJSONObject(K_TIME)), action(o.optJSONObject(K_ACTION)))
+    private fun attn(o: JSONObject) = PvAttnRow(o.optString("id"), o.optString("who"), o.optString("what"), o.optString(K_TEXT), o.str(K_TONE), time(o.optJSONObject(K_TIME)), action(o.optJSONObject(K_ACTION)), o.str("target"))
 
     private fun JSONObject.peek(): Int? = if (has(K_PEEK)) optInt(K_PEEK).takeIf { it > 0 } else null
 

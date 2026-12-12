@@ -13,6 +13,9 @@ import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.Field
+import com.hengxin.aioa.kit.FlatSwitch
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
@@ -38,6 +41,8 @@ import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.AgentProduct
 import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.CloudProduct
+import com.hengxin.aioa.proto.ConnectWorkspace
+import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.picks
 import com.hengxin.aioa.proto.shown
@@ -46,7 +51,6 @@ import com.hengxin.aioa.proto.AgentFeatured
 // 接入 Agent 页的画法 (#534 #571 #572 #586): App 的 AgentConnectPage 管状态与颁发, 这里只按 ConnectView 排版; :ui 的截图测试也编这个文件, 截的就是真页面
 // 同 Web connect-model: 两个 tab 都先点用的是哪个产品, 再给名称与默认收起的高级设置 (表在 proto/AgentConnect); 只有定时巡群写每轮任务; 都点 生成一句话 才颁发
 private const val PRODUCT_PICK = "你用的是哪个"
-private const val USER_NOTE = "接入后在群里 @ 它下指令"
 private const val POLL_TASK = "每轮做什么"
 private const val POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声"
 private const val DONE_TITLE = "接入成功"
@@ -82,20 +86,32 @@ data class ConnectView(
     val copied: Boolean = false,
     val err: String? = null,
     val joined: String = "",
+    // 群的工作区映射 (#612 P8) 与 "同时接入工作区" 开关
+    val workspace: ConnectWorkspace = ConnectWorkspace.NONE,
+    val wsOn: Boolean = ConnectWs.DEFAULT,
+    // 映射还在读: 用户触发先不能生成
+    val wsReading: Boolean = false,
 ) {
     val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
     val locked: Boolean get() = copied || busy
-    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank())
+    val offered: Boolean get() = ConnectWs.offers(kind, workspace)
+    val withWs: Boolean get() = offered && wsOn
+    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading)
 }
 
-/** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): 项目照 AgentConnect.options 画。 */
+/** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): afterName 紧贴名称下面 (同时接入工作区那一行, 不随产品与开关挪位, #630), 高级设置一律在它下面; 项目照 AgentConnect.options 画, 接工作区时少几项, 一项不剩就不出折叠段。 */
 @Composable
-fun ConnectSettings(kind: AgentKind, name: String, values: Map<String, List<String>>, enabled: Boolean, onName: (String) -> Unit, onValues: (Map<String, List<String>>) -> Unit, taken: List<String> = emptyList(), open: Boolean = false) {
+fun ConnectSettings(
+    kind: AgentKind, name: String, values: Map<String, List<String>>, enabled: Boolean, onName: (String) -> Unit, onValues: (Map<String, List<String>>) -> Unit,
+    taken: List<String> = emptyList(), open: Boolean = false, product: AgentProduct? = null, workspace: Boolean = false, afterName: (@Composable () -> Unit)? = null,
+) {
     val c = Aioa.colors
     Field(name, onName, Modifier.fillMaxWidth(), label = AgentConnect.NAME_LABEL, error = AgentConnect.nameError(name, taken), enabled = enabled)
-    KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values), initiallyOpen = open) {
+    afterName?.invoke()
+    val options = AgentConnect.options(kind, product, workspace)
+    if (options.isNotEmpty()) KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values, product, workspace), initiallyOpen = open) {
         val all = AgentConnect.values(kind, values)
-        AgentConnect.options(kind).forEach { o ->
+        options.forEach { o ->
             val on = all.getValue(o.id)
             Text(o.label, c.textSecondary, 12)
             if (o.multi) KitChips(o.choices, { it.first in on }, { it.second }, { ch ->
@@ -105,6 +121,13 @@ fun ConnectSettings(kind: AgentKind, name: String, values: Map<String, List<Stri
             else KitSegment(o.choices, o.choices.first { it.first == on.first() }, { it.second }, { ch -> if (enabled) onValues(values + (o.id to listOf(ch.first))) })
         }
     }
+}
+
+/** 切点 ui.connect.workspace (#612 P8, 同 Web ConnectWorkspace): 群有映射时 "同时接入工作区" 开关与一句说明; 映射离线时下面一条警告。 */
+@Composable
+fun ConnectWorkspaceRow(state: ConnectWorkspace, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    KitRowGroup { KitRow(ConnectWs.TITLE, ConnectWs.NOTE, subLines = 2, end = { FlatSwitch(on, enabled, onChange) }) }
+    if (on && state == ConnectWorkspace.OFFLINE) KitNotice(ConnectWs.OFFLINE, KitTone.Warning)
 }
 
 /**
@@ -120,6 +143,7 @@ fun AgentConnectView(
     onTask: (String) -> Unit = {},
     onName: (String) -> Unit = {},
     onValues: (Map<String, List<String>>) -> Unit = {},
+    onWorkspace: (Boolean) -> Unit = {},
     onMake: () -> Unit = {},
     onCopied: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -131,7 +155,7 @@ fun AgentConnectView(
         if (v.joined.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon("circle-check", c.success, 48.dp)
-                Text("${v.joined} 已接入", c.text, 16)
+                Text("${v.joined} 已接入", c.text, 17)
             }
             KitActions(listOf(KitButton("完成", KitTone.Primary) { done -> onClose(); done() }))
             return@KitPage
@@ -150,7 +174,7 @@ fun AgentConnectView(
             v.err?.let { KitNotice(it, KitTone.Danger) }
             if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Spinner()
-                Text("正在等待接入", c.textSecondary, 14)
+                Text("正在等待接入", c.textSecondary, 13)
             }
         }
         KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
@@ -166,10 +190,13 @@ fun AgentConnectView(
                 val kind = v.kind
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
-                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced)
+                        // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 其他用户触发是一行说明
+                        ConnectWs.noteOf(kind, v.product).takeIf { it.isNotEmpty() }?.let { if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary) }
+                        // 同时接入工作区固定在名称正下方, 高级设置一律在它下面 (#630)
+                        val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
+                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = wsRow)
                         if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
                         line()
-                        if (kind == AgentKind.CLOUD_USER) Text(USER_NOTE, c.textSecondary, 12)
                     }
                 }
                 if (v.family == AgentFamily.CLOUD) {

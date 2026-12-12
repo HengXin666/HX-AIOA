@@ -22,6 +22,7 @@ import {
   type RuleAction,
   type Severity,
 } from "./constants";
+import type { ProgressCard } from "./progress-card";
 import type { TaskSnapshot } from "./task";
 
 // kind: 外接令牌发的消息由服务端盖上 Agent 种类 (#586), 读法见 agent-kinds 的 sourceAgentKind
@@ -55,6 +56,8 @@ export type EventData = {
   live?: LiveInfo;
   // 定时本机提醒 (#223, live.ts): 只由服务端填写
   remind?: RemindInfo;
+  // 派活进度卡 (#612 P11, progress-card.ts): 只由服务端填写, 同一张卡换内容时同 id 重发
+  progress?: ProgressCard;
 };
 export type ReportData = {
   title: string;

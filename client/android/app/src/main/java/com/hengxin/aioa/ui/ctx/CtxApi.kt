@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.proto.ConnectWorkspace
+import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.CtxChatBot
@@ -27,6 +29,7 @@ private const val HTTP_CONFLICT = 409
 private const val GET = "GET"
 private const val DELETE = "DELETE"
 private const val SEG_SETTINGS = "settings"
+private const val SEG_WORKSPACE = "workspace"
 
 /** 设置页的外接令牌与过滤器接口 (账号登录态, 主人与子号各管各的); 明文令牌只在 issue 的返回里, 不落盘不打日志。 */
 class CtxApi(private val context: Context) {
@@ -42,8 +45,23 @@ class CtxApi(private val context: Context) {
 
     suspend fun grants(): Result<List<CtxGrant>> = call(GET, listOf(Ctx.SEG_GRANTS)).toResult { CtxJson.grants(it) }
 
-    suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> =
-        call("POST", listOf(Ctx.SEG_GRANTS), CtxJson.createJson(req)).toResult(NAME_TAKEN) { CtxJson.issued(it) ?: error(BAD_REPLY) }
+    suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> {
+        val r = call("POST", listOf(Ctx.SEG_GRANTS), CtxJson.createJson(req))
+        // 接工作区时 502 (hxoad 没连上) / 409 (映射没了) 换成说清出路的一句, 不再把 409 当成重名 (#612 P8)
+        val ws = r.error?.takeIf { req.workspace && it != AgentConnect.NAME_TAKEN }?.let { ConnectWs.issueError(r.code) }
+        return if (ws != null) Result.failure(IllegalStateException(ws)) else r.toResult(NAME_TAKEN) { CtxJson.issued(it) ?: error(BAD_REPLY) }
+    }
+
+    /** 群的工作区映射 (#612 P8): 读不到 (没装 hxoa 插件, 无权) 按没有。 */
+    suspend fun workspace(channel: String): ConnectWorkspace {
+        val b = call(GET, listOf(Ctx.SEG_CHATS, channel, SEG_WORKSPACE)).takeIf { it.error == null }?.body ?: return ConnectWorkspace.NONE
+        val st = b.optJSONObject("status")
+        return when {
+            b.optJSONObject("mapping") == null -> ConnectWorkspace.NONE
+            st?.optBoolean("online") == true -> ConnectWorkspace.ONLINE
+            else -> ConnectWorkspace.OFFLINE
+        }
+    }
 
     suspend fun patchMention(id: String, m: CtxMention): Result<CtxGrant> =
         call("PATCH", listOf(Ctx.SEG_GRANTS, id), CtxJson.patchJson(m)).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
