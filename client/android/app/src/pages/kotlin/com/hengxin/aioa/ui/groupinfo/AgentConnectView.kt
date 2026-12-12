@@ -20,9 +20,7 @@ import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.Field
-import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitRow
@@ -46,6 +44,7 @@ import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.ui.cloudagent.CloudAccountAvatar
 import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
@@ -162,7 +161,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
         Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
         if (list.size > 5) Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索 ${list.size} 个账号", enabled = enabled)
         if (shown.isEmpty()) KitQuiet("没有匹配的账号。")
-        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             groups.forEach { g ->
                 val rows = shown.filter { it.gateway == g }
                 item(key = "g_$g") {
@@ -175,7 +174,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
                         value = t.quota ?: QUOTA_PENDING,
                         selected = t.value == value,
                         dim = !enabled,
-                        lead = { KitAvatar(t.target.accountId ?: t.value, 28.dp, Face.Agent(brandOf(t.label))) },
+                        lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 28.dp) },
                         onClick = { if (enabled && t.value != value) onChange(t.value) },
                     )
                 }
@@ -188,7 +187,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
                     sub = listOfNotNull(t.accountName, t.accountEmail).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "账号详情" },
                     value = t.quota ?: QUOTA_PENDING,
                     status = ConnectWs.targetStatusLabel(t.status),
-                    lead = { KitAvatar(t.target.accountId ?: t.value, 36.dp, Face.Agent(brandOf(t.label))) },
+                    lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 36.dp) },
                 )
             }
             HxButton("管理账号与项目", onClick = onGo, variant = HxButtonVariant.Link, enabled = enabled)
