@@ -88,8 +88,16 @@ class WorkspaceTest {
     @Test
     fun 行的文字() {
         val a = WorkspaceDecode.chat(JSONObject(chatJson)).status!!.agents[0]
-        assertEquals("第 2/5 步 · verify 单测过 · hxoa/oa_2-612-p6 · 第 2 轮", Workspace.agentSub(a))
-        assertEquals("", Workspace.agentSub(MappedAgent("t", "x", "idle")))
+        assertEquals(listOf("第 2/5 步 · verify 单测过", "hxoa/oa_2-612-p6 · 第 2 轮"), Workspace.agentLines(a, false, 1765500090000))
+        assertEquals(emptyList(), Workspace.agentLines(MappedAgent("t", "x", "idle"), false, 0), "不是经映射接入又没进度: 没有次行")
+        assertEquals(listOf("第 1 轮"), Workspace.agentLines(MappedAgent("t", "x", "idle", grant = "g"), false, 0), "经映射接入没派过活也写第几轮")
+        assertEquals("离线前: 在做 · 2 分钟前", Workspace.staleLine(a, 1765500090000 + 2 * 60_000))
+        assertEquals(listOf("只在 Hark 对话里派活", "第 1 轮"), Workspace.agentLines(MappedAgent("t", "Hark", "idle", grant = "g"), false, 0))
+        assertTrue(Workspace.isManual(MappedAgent("t", "我的助手", "idle", product = "hark")), "有 product 先认 product")
+        assertFalse(Workspace.isManual(MappedAgent("t", "Hark", "idle", product = "codex")))
+        assertEquals("在做" to false, Workspace.chip(a), "会话已初始化不另出标签")
+        assertEquals("待补说明" to true, Workspace.chip(a.copy(state = "waiting", session = "stale")), "等待 + 待补说明只出一个")
+        assertEquals("工作区 0a1b2c3d", Workspace.fallbackName("0a1b2c3d4e5f"))
         assertEquals("本群覆盖", Workspace.inherit(MappingLevel.ROOM, "产品组"))
         assertEquals("继承自项目 HX-AIOA", Workspace.inherit(MappingLevel.PROJECT, "HX-AIOA"))
         assertEquals("继承自域", Workspace.inherit(MappingLevel.DOMAIN, null))
@@ -114,6 +122,8 @@ class WorkspaceTest {
         val levels = lineOf(src, "MAPPING_LEVEL_LABEL")
         MappingLevel.entries.forEach { assertTrue(levels.contains("${it.wire}: \"${it.label}\""), "层级 ${it.wire}") }
         assertTrue(src.contains("const ROOM_KEY_PREFIX = \"r:\""))
+        assertTrue(src.contains("manualDispatchLine = (productName: string): string => `只在 ${'$'}{productName} 对话里派活`"), "Hark 标注同协议")
+        assertTrue(lineOf(src, "MANUAL_PRODUCTS").contains(Workspace.MANUAL_PRODUCTS.joinToString { "\"$it\"" }), "手动产品同协议")
     }
 
     @Test
