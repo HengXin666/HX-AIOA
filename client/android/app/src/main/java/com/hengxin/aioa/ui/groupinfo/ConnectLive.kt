@@ -19,13 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.link.NavRouter
-import com.hengxin.aioa.link.NavTarget
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.CtxGrantTarget
 import com.hengxin.aioa.ui.cloudagent.AccountQuota
-import com.hengxin.aioa.ui.cloudagent.CA_PLUGIN
 import com.hengxin.aioa.ui.cloudagent.CaBody
 import com.hengxin.aioa.ui.cloudagent.CaChat
 import com.hengxin.aioa.ui.cloudagent.CaMessage
@@ -46,24 +43,24 @@ import kotlinx.coroutines.delay
 // 等待接入时每隔多久重读对话 (#647, 同 Web ConnectLive)
 private const val POLL_MS = 2500L
 
-/** 自动接入后等待 (#647, 同 Web ConnectLive): 就地看账号状态, 剩余额度与接入对话的实时消息, 可跳到云 Agent 里的完整对话。 */
+/** 切点 ui.connect.live (#647, 同 Web ConnectLive): 自动接入后等待, 就地看账号状态, 剩余额度与接入对话的实时消息, 可跳到云 Agent 里的完整对话。 */
 @Composable
-internal fun ConnectLive(target: CtxGrantTarget, pick: ConnectTarget?) {
+internal fun ConnectLive(target: CtxGrantTarget, pick: ConnectTarget?, name: String, onOpen: (List<String>) -> Unit) {
     val c = Aioa.colors
     val ca = remember { CloudAgentApi(LocalContext.current.applicationContext) }
     var msgs by remember { mutableStateOf<List<CaMessage>?>(null) }
     var quota by remember { mutableStateOf<CaQuotaAccount?>(null) }
     var quotaLoaded by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf(pick?.status) }
     val list = rememberLazyListState()
+    // 消息, 状态与额度一起随轮询刷新
     LaunchedEffect(target) {
-        target.accountId?.let { id -> quota = runCatching { ca.quota(target.gateway, id) }.getOrNull() }
-        quotaLoaded = true
-    }
-    LaunchedEffect(target) {
-        val acc = target.accountId ?: return@LaunchedEffect
-        val proj = target.projectId ?: return@LaunchedEffect
         while (true) {
-            runCatching { ca.messages(CaChat(target.gateway, acc, proj)) }.onSuccess { msgs = it }
+            val acc = target.accountId
+            if (acc != null && target.projectId != null) runCatching { ca.messages(CaChat(target.gateway, acc, target.projectId!!)) }.onSuccess { msgs = it }
+            ca.workspaceAgents(target.gateway).onSuccess { l -> status = l.firstOrNull { it.id == target.agentId }?.status }
+            if (acc != null) runCatching { ca.quota(target.gateway, acc) }.onSuccess { quota = it }
+            quotaLoaded = true
             delay(POLL_MS)
         }
     }
@@ -71,9 +68,9 @@ internal fun ConnectLive(target: CtxGrantTarget, pick: ConnectTarget?) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         KitRowGroup {
             KitRow(
-                title = pick?.label ?: target.agentId,
+                title = name.ifEmpty { pick?.label ?: target.agentId },
                 sub = listOfNotNull(pick?.gatewayName, pick?.groupName).joinToString(" · "),
-                status = ConnectWs.targetStatusLabel(pick?.status),
+                status = ConnectWs.targetStatusLabel(status),
                 lead = { CloudAccountAvatar(target.accountId ?: target.agentId, 36.dp) },
             )
         }
@@ -81,7 +78,7 @@ internal fun ConnectLive(target: CtxGrantTarget, pick: ConnectTarget?) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Spinner()
             Text("${ConnectWs.LIVE_TITLE} · 正在等待接入", c.textSecondary, 12, Modifier.weight(1f))
-            HxButton(ConnectWs.LIVE_OPEN, onClick = { NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(target))) }, variant = HxButtonVariant.Ghost)
+            HxButton(ConnectWs.LIVE_OPEN, onClick = { onOpen(ConnectWs.path(target)) }, variant = HxButtonVariant.Ghost)
         }
         val m = msgs
         when {

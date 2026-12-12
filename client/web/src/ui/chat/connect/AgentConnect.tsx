@@ -194,7 +194,6 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         </div>
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
-      {cred?.copied && cred.target && <ConnectLive target={cred.target} pick={target} />}
       {cred?.copied && !cred.target && (
         <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
           <Spin size="md" />
@@ -241,16 +240,11 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         {note}
       </p>
     ));
+  // 切点 ui.connect.target-open (#647): 详情按钮直达云 Agent 里这个账号
   // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
   const targetRow = kind === "cloud-user" ? <TargetPick list={tlist} value={tval} disabled={locked} loading={targets === null} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
-  // 已自动接入 (#647): 只留实时对话与账号状态, 选择与设置收起, 不再占地方
-  const form = slot && (cred?.copied && cred.target ? (
-    <>
-      <p className="text-sm text-muted-foreground" data-connect-live-name="">{name}</p>
-      {line}
-    </>
-  ) : (
+  const form = slot && (
     <>
       {noteLine}
       {targetRow}
@@ -262,13 +256,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       )}
       {line}
     </>
-  ));
+  );
 
   const cloud = (
     <div className="flex flex-col gap-2" data-connect-pane="cloud">
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
       {kind !== "cloud-user" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
-      {!(cred?.copied && cred.target) && pick}
+      {pick}
       {form}
     </div>
   );
@@ -291,6 +285,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
             </div>
             <div />
           </>
+        ) : cred?.copied && cred.target ? (
+          // 切点 ui.connect.live (#647): 已自动接入就只留接入对话, 产品, 模式与设置都收起
+          <ConnectLive target={cred.target} pick={target} name={name} onOpen={(path) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path }); }} />
         ) : (
           <KitTabs value={family} onChange={(id) => setFamily(id as Family)} items={FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local }))} />
         )}
@@ -328,7 +325,7 @@ function useCloudTargets(): ConnectTarget[] | null {
         const [ws, al] = await Promise.all([caWorkspace(g.id).catch(() => null), caAccounts(g.id).catch(() => null)]);
         if (!on) return;
         const accounts = new Map((ws?.accounts ?? []).map((a) => [a.id, a]));
-        // 分组照云 Agent 插件 (#647): 账号的 groupId 换成组名, 候选按插件里的分组顺序排
+        // 切点 ui.connect.target-group (#647): 分组照云 Agent 插件, 账号的 groupId 换成组名, 候选按插件里的分组顺序排
         const groupOf = new Map((al?.accounts ?? []).map((a) => [a.id, al!.groups.find((x) => x.id === a.groupId)?.name]));
         const order = (al?.groups ?? []).map((x) => x.name);
         const rank = (n?: string) => (n ? (order.includes(n) ? order.indexOf(n) : order.length) : order.length + 1);

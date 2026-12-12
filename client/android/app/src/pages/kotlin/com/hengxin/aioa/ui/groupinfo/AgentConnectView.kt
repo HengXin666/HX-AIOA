@@ -224,7 +224,7 @@ fun AgentConnectView(
     onWorkspace: (Boolean) -> Unit = {},
     onTarget: (String) -> Unit = {},
     onGo: (ConnectTarget?) -> Unit = {},
-    // 自动接入后等待 (#647): 实时对话, 账号状态与额度; 有它时设置收起
+    // 切点 ui.connect.live (#647): 自动接入后等待的实时对话, 账号状态与额度; 有它时整页只画它
     live: (@Composable () -> Unit)? = null,
     onMake: () -> Unit = {},
     onCopied: () -> Unit = {},
@@ -256,13 +256,13 @@ fun AgentConnectView(
                 else -> {}
             }
             v.err?.let { KitNotice(it, KitTone.Danger) }
-            if (live != null) live()
-            else if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Spinner()
                 Text("正在等待接入", c.textSecondary, 13)
             }
         }
-        KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
+        // 切点 ui.connect.live (#647, 同 Web): 已自动接入就只留接入对话, 产品, 模式与设置都收起
+        if (live != null) live() else KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val pick: @Composable () -> Unit = {
                     KitText(PRODUCT_PICK, color = c.textSecondary)
@@ -274,8 +274,7 @@ fun AgentConnectView(
                 }
                 val kind = v.kind
                 val form: @Composable () -> Unit = {
-                    if (live != null) { KitText(v.name, color = c.textSecondary); line() }
-                    else if (v.product != null) {
+                    if (v.product != null) {
                         // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 选了账号改为说派活发到新对话; 其他用户触发是一行说明
                         ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() && (v.target != null || !ConnectWs.noteIsLimit(kind, v.product)) }?.let {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary)

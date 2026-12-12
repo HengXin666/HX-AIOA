@@ -102,7 +102,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         val ca = CloudAgentApi(context.applicationContext)
         val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
         val loaded = gws.map { g -> g to ca.workspaceAgents(g.id).getOrElse { emptyList() } }
-        // 分组照云 Agent 插件 (#647): 账号的分组换成组名, 候选按插件里的分组顺序排
+        // 切点 ui.connect.target-group (#647, 同 Web): 分组照云 Agent 插件, 账号的分组换成组名, 候选按插件里的分组顺序排
         val lists = gws.associate { g -> g.id to runCatching { ca.accounts(g.id) }.getOrNull() }
         val rows = ConnectWs.targetsOf(loaded.map { (g, agents) ->
             val al = lists[g.id]
@@ -198,8 +198,9 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onValues = { v -> edit { values[kind] = v } },
         onWorkspace = { on -> edit { wsOn = on; err = null } },
         onTarget = { v -> edit { tpick = v; err = null } },
+        // 切点 ui.connect.target-open (#647, 同 Web): 详情按钮直达云 Agent 里这个账号
         onGo = { t -> if (t == null) onGo() else { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t.target))) } },
-        live = cred?.target?.takeIf { cred.copied }?.let { t -> { ConnectLive(t, target) } },
+        live = cred?.target?.takeIf { cred.copied }?.let { t -> { ConnectLive(t, target, name) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } } },
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,

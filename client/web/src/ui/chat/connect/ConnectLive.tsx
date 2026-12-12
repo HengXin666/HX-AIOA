@@ -1,9 +1,8 @@
-import { CONNECT_LIVE_EMPTY, CONNECT_LIVE_OPEN, CONNECT_LIVE_TITLE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetStatus, type ConnectTarget, type CtxGrantTarget, type CloudAccountQuota } from "@hx-aioa/protocol";
+import { CONNECT_LIVE_EMPTY, CONNECT_LIVE_OPEN, CONNECT_LIVE_TITLE, connectTargetPath, connectTargetStatus, type ConnectTarget, type CtxGrantTarget, type CloudAccountQuota } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { useEffect, useRef, useState } from "react";
-import { caAccountQuota, caMessages } from "../../../core/cloud-agent";
-import { openTarget } from "../../../core/nav";
+import { caAccountQuota, caMessages, caWorkspace } from "../../../core/cloud-agent";
 import { KitQuiet } from "../../kit";
 import { AccountAvatar } from "../../cloudagent/Avatar";
 import { toRows } from "../../cloudagent/chatRows";
@@ -14,17 +13,22 @@ import { AccountQuota } from "../../cloudagent/Quota";
 const POLL_MS = 2500;
 const NOOP: CaRowActions = { onReply: () => undefined, onForward: () => undefined, onSelect: () => undefined };
 
-/** 自动接入后等待 (#647): 就地看账号状态, 剩余额度与接入对话的实时消息, 可跳到云 Agent 里的完整对话; Agent 登录后窗口照旧换成 "已接入"。 */
-export function ConnectLive({ target, pick }: { target: CtxGrantTarget; pick?: ConnectTarget }) {
+/** 切点 ui.connect.live (#647, 同安卓 ConnectLive): 自动接入后等待, 就地看账号状态, 剩余额度与接入对话的实时消息, 可跳到云 Agent 里的完整对话; Agent 登录后窗口照旧换成 "已接入"。 */
+export function ConnectLive({ target, pick, name, onOpen }: { target: CtxGrantTarget; pick?: ConnectTarget; name: string; onOpen: (path: string[]) => void }) {
   const [msgs, setMsgs] = useState<Awaited<ReturnType<typeof caMessages>> | null>(null);
   const [quota, setQuota] = useState<CloudAccountQuota | null | undefined>(undefined);
+  const [status, setStatus] = useState(pick?.status);
   const box = useRef<HTMLDivElement>(null);
   const t = { gateway: target.gateway, agentId: target.agentId, ...(target.accountId ? { accountId: target.accountId } : {}), ...(target.projectId ? { projectId: target.projectId } : {}) };
   useEffect(() => {
     let on = true;
-    if (target.accountId) void caAccountQuota(target.gateway, target.accountId).then((q) => on && setQuota(q), () => on && setQuota(null));
-    else setQuota(null);
-    const read = () => void caMessages(t, 30).then((m) => on && setMsgs(m), () => undefined);
+    // 消息, 状态与额度一起随轮询刷新
+    const read = () => {
+      void caMessages(t, 30).then((m) => on && setMsgs(m), () => undefined);
+      void caWorkspace(target.gateway).then((w) => on && setStatus(w.agents.find((a) => a.id === target.agentId)?.status), () => undefined);
+      if (target.accountId) void caAccountQuota(target.gateway, target.accountId).then((q) => on && setQuota(q), () => on && setQuota((x) => x ?? null));
+      else setQuota(null);
+    };
     read();
     const id = setInterval(read, POLL_MS);
     return () => {
@@ -42,7 +46,7 @@ export function ConnectLive({ target, pick }: { target: CtxGrantTarget; pick?: C
         <header className="flex items-center gap-2 border-b border-border/70 px-3 py-2 text-xs text-muted-foreground">
           <Spin size="sm" />
           <span className="flex-1">{CONNECT_LIVE_TITLE} · 正在等待接入</span>
-          <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: connectTargetPath(target) })}>{CONNECT_LIVE_OPEN}</Button>
+          <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => onOpen(connectTargetPath(target))}>{CONNECT_LIVE_OPEN}</Button>
         </header>
         <div ref={box} className="max-h-[22rem] min-h-[10rem] overflow-y-auto px-2 py-2" data-connect-live-messages="">
           {msgs === null ? <div className="flex justify-center py-6"><Spin size="md" /></div> : rows.length ? rows.map((r) => <CaMessageRow key={r.id} r={r} agent={pick?.label ?? ""} accountId={target.accountId ?? ""} myId="" myName="我" act={NOOP} selecting={false} selected={false} />) : <KitQuiet>{CONNECT_LIVE_EMPTY}</KitQuiet>}
@@ -52,11 +56,11 @@ export function ConnectLive({ target, pick }: { target: CtxGrantTarget; pick?: C
         <div className="flex items-center gap-2">
           <AccountAvatar accountId={target.accountId ?? target.agentId} size={36} />
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{pick?.label ?? target.agentId}</p>
+            <p className="truncate text-sm font-medium">{name || pick?.label || target.agentId}</p>
             <p className="truncate text-muted-foreground">{[pick?.gatewayName, pick?.groupName].filter(Boolean).join(" · ")}</p>
           </div>
         </div>
-        <div className="flex justify-between gap-2"><span className="text-muted-foreground">状态</span><span>{connectTargetStatus(pick?.status)}</span></div>
+        <div className="flex justify-between gap-2"><span className="text-muted-foreground">状态</span><span>{connectTargetStatus(status)}</span></div>
         <AccountQuota q={quota} />
       </aside>
     </div>
