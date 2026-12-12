@@ -152,8 +152,8 @@ export class HxoaService {
     return r;
   }
 
-  /** 带管理令牌调 hxoa; hxoa 的错误 ({error}) 原样带回, 401 说明管理令牌被删了。 */
-  private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number } = {}): Promise<Obj> {
+  /** 带管理令牌调 hxoa; hxoa 的错误 ({error}) 原样带回, 401 说明管理令牌被删了。secret: 只有经映射建连接令牌那一处要密钥, 成功回应才留, 调用方当场加密。 */
+  private async call(base: string, token: string, method: string, path: string, init: { body?: unknown; ms?: number; secret?: boolean } = {}): Promise<Obj> {
     let res: Response;
     try {
       res = await this.net(base + ADMIN + path, {
@@ -168,11 +168,13 @@ export class HxoaService {
     const text = await res.text();
     let body: Obj | null = null;
     try {
-      body = text ? dropSecrets(JSON.parse(text) as Obj) : null;
+      body = text ? (JSON.parse(text) as Obj) : null;
     } catch {
       body = null;
     }
-    if (!res.ok || !body || body.ok === false) {
+    const failed = !res.ok || !body || body.ok === false;
+    if (body && (failed || !init.secret)) dropSecrets(body);
+    if (failed || !body) {
       // 原文可能带密钥, 解析得了就只用删过密钥的那份
       const msg = body && typeof body.error === "string" ? body.error : (body ? JSON.stringify(body) : text).slice(0, 200);
       const hint = res.status === 404 && !body ? " (hxoa 版本低于 2.4.1?)" : "";
