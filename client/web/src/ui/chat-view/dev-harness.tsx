@@ -85,7 +85,7 @@ if (Q.has("media")) {
     ev(bot, "构建周报", 1, { data: { title: "构建周报", severity: "info", html: CARD_HTML } }),
   );
 }
-// &progress (#636): 派活进度卡, 在做 (第 2/3 步) / 需要你看 / 已完成 / 群里派给 Hark (展开那一句可复制)
+// &progress (#636): 派活进度卡, 在做 (第 2/3 步) / 需要你看 / 已完成 / Hark 对话里派的 (按分支名出卡)
 if (Q.has("progress")) {
   const codex = src("ctx:g-codex", "Codex", "ctx");
   const hark = src("ctx:g-hark", "Hark", "ctx");
@@ -95,7 +95,8 @@ if (Q.has("progress")) {
     card(codex, 2.5, { issue: 12, title: "进度卡两端渲染", url: url("issues", 12), state: "working", step: { done: 1, total: 3, title: "写 Web 卡片" }, branch: "hxoa/oa_2-12-card", ckpt: { phase: "impl", text: "协议 progressFace 写完, 两端读同一份样例", at: NOW - 4 * MIN } }),
     card(codex, 2, { issue: 7, title: "群信息工作区段", url: url("issues", 7), state: "blocked", step: { done: 2, total: 4, title: "过切面棘轮" }, branch: "hxoa/oa_3-7-ws", ckpt: { phase: "verify", text: "单测通过", at: NOW - 3 * MIN }, blocker: "check:aop: 新文件要主人放行" }),
     card(codex, 1.5, { issue: 9, title: "心跳推送", url: url("issues", 9), state: "done", step: { done: 3, total: 3, title: "开 PR" }, branch: "hxoa/oa_2-9-push", pr: { number: 40, url: url("pull", 40) } }),
-    card(hark, 1, { issue: 21, title: "工作区映射文档", url: url("issues", 21), state: "queued", manual: { line: "在原对话里发这句", text: "新活: #21 工作区映射文档, 照 #612 的约定做, 每步 hxoa ckpt" } }),
+    // Hark 的活是主人在 Hark 对话里派的: 群里没有 @Hark 那一句, 它开工后按分支名自动出卡
+    card(hark, 1, { issue: 21, title: "工作区映射文档", url: url("issues", 21), state: "working", origin: "hark", step: { done: 1, total: 3, title: "写数据形状" }, branch: "hxoa/hark-21-doc" }),
   );
 }
 const UNREAD = Number(Q.get("unread")) || 0;

@@ -57,22 +57,24 @@ object Workspace {
     const val ONLINE = "在线"
     const val OFFLINE = "离线"
     const val OWNER_GONE = "建映射的人已不在本项目"
-    const val OWNER_GONE_SUB = "状态读不到了; 管理员可在工作区映射里删掉或重建"
+    const val UNKNOWN = "未知"
     const val EMPTY = "还没有 Agent 连着这个工作区"
     const val EMPTY_SUB = "在群成员的 + 接入云 Agent"
     const val PENDING_TAG = "代码权限待收回"
-    const val PENDING_SUB = "已吊销; hxoa 离线, 它下次在线时收回"
     const val STALE = "离线前"
-    const val RESET_OFF = "hxoa 离线, 等它在线才能重置会话"
     const val READ_FAIL = "工作区状态没取到"
     const val RESET = "重置会话"
     const val RESET_ACTION = "重置"
     const val RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活"
+    const val NEW_ROUND = "新一轮, 还没有计划"
+    const val DOMAIN_OVERRIDE = "工作区单独设置"
+
+    /** 域 ⋯ 菜单里的映射项写当前值: 单独设置 / 继承项目。 */
+    fun domainMenu(own: Boolean) = "$MAPPING_TITLE · ${if (own) "单独设置" else "继承项目"}"
     const val REVOKE = "吊销"
     const val REVOKE_LINKED = "工作区令牌与外接令牌一起作废, 它马上读不到群, 也调不了 hxoa。不能恢复。"
     const val REVOKE_TOKEN = "工作区令牌作废, 之后它调 hxoa 得 401。不能恢复。"
     const val DROP = "删除本层映射"
-    const val DROP_NOTE = "这一层改为继承上一层; 已接入的 Agent 不受影响。"
     const val NO_CONN = "你还没有 hxoa 接入。先在 资源 → hxoa 接一台, 再回来选工作区"
     const val NO_WORKERS = "没开 workers"
     const val SHORT_ID = 8
@@ -108,6 +110,38 @@ object Workspace {
 
     fun resetTitle(name: String) = "重置 $name 的会话?"
 
+    /** 重置确认的后果: 网关接入的 AIOA 自己新开对话; Hark 这类手动产品要主人自己在它那边新开。 */
+    fun resetNote(a: MappedAgent): String =
+        if (isManual(a)) "第几轮加一; 你需要在 ${a.name} 里新开一个对话并发初始化提示, 旧对话保留。" else RESET_NOTE
+
+    /** hxoad 离线时重置停用的原因, 用接入名说是哪台。 */
+    fun resetOff(conn: String?) = "${conn ?: "hxoa"} 离线, 恢复后才能重置会话"
+
+    /** 吊销时 hxoad 离线: 代码权限等那台恢复在线再收。 */
+    fun pendingSub(conn: String?) = "已吊销; ${conn ?: "hxoa"} 恢复在线后收回代码权限"
+
+    /** 建映射的人走了: 按映射所在的层说去哪删或重建。 */
+    fun ownerGoneSub(level: MappingLevel): String = "状态读不到了; " + when (level) {
+        MappingLevel.PROJECT -> "项目管理员在 项目设置 → 工作区映射 里删掉或重建"
+        MappingLevel.DOMAIN -> "项目管理员在 项目设置 → 域 ⋯ → 工作区映射 里删掉或重建"
+        MappingLevel.ROOM -> "群管理员在 群管理 → 工作区映射 里删掉或重建"
+    }
+
+    /** 映射弹层的标题带层级: "工作区映射 · 项目 HX-AIOA" / "· 域 前端" / "· 本群"。 */
+    fun sheetTitle(level: MappingLevel, name: String?): String = "$MAPPING_TITLE · " + when (level) {
+        MappingLevel.ROOM -> "本群"
+        else -> level.label + (name?.let { " $it" } ?: "")
+    }
+
+    /** 弹层首行: 这一层没有自己的映射但继承了上层时, "现在继承自项目 HX-AIOA"。 */
+    fun inheritNote(level: MappingLevel, place: String?): String = "现在继承自${level.label}" + (place?.let { " $it" } ?: "")
+
+    /** 删除本层映射的后果按层写: 项目是最上层, 删了下面没单独设置的都没有工作区; 域与群改为继承上一层 (parent 如 "项目 HX-AIOA")。 */
+    fun dropNote(level: MappingLevel, parent: String?): String = when (level) {
+        MappingLevel.PROJECT -> "项目内没有单独设置的域与群将不再显示工作区; 已接入的 Agent 不受影响。"
+        else -> "${if (level == MappingLevel.ROOM) "本群" else "本域"}改为继承${parent?.let { " $it" } ?: "上一层"}; 已接入的 Agent 不受影响。"
+    }
+
     fun revokeTitle(name: String) = "吊销 $name?"
 
     /** 继承来源: 本群的写 "本群覆盖", 上一层的写 "继承自项目 X" / "继承自域 Y"。 */
@@ -130,7 +164,8 @@ object Workspace {
     fun agentLines(a: MappedAgent, stale: Boolean, now: Long): List<String> = listOfNotNull(
         if (isManual(a)) manualLine(a.name) else null,
         if (stale) staleLine(a, now) else null,
-        progressLine(a),
+        // 重置后新一轮还没初始化: 活动里的计划是上一件活的, 不挂在新一轮上
+        if (a.session == "pending" && (a.gen ?: 0) > 1) NEW_ROUND else progressLine(a),
         branchLine(a),
     )
 

@@ -3,11 +3,10 @@ import { Button } from "@hx/ui/ui/button";
 import { ArrowUpRight } from "lucide-react";
 import { EXTERNAL } from "../../core/constants";
 import { KitAgentCard } from "../kit";
-import { KitCopy } from "../kit/feedback";
 import { cellsOf } from "../pview/nodes";
 import { lineOf } from "../pview/ViewAgent";
 
-/** 派活进度卡 (切点 ui.chat.card.progress): 协议 progressFace 给显示模型, 画成 KitAgentCard; Hark 那一句收在折叠段里, 展开可复制。 */
+/** 派活进度卡 (切点 ui.chat.card.progress): 协议 progressFace 给显示模型, 画成 KitAgentCard。 */
 export function ProgressCardView({ card }: { card: ProgressCard }) {
   const f = progressFace(card);
   const links = f.links.map((l) => (
@@ -30,10 +29,7 @@ export function ProgressCardView({ card }: { card: ProgressCard }) {
         err={lineOf(f.err)}
         facts={cellsOf(f.facts)}
         actions={links.length ? links : undefined}
-        fold={f.manual?.line}
-      >
-        {f.manual && <KitCopy field multiline value={f.manual.text} />}
-      </KitAgentCard>
+      />
     </div>
   );
 }

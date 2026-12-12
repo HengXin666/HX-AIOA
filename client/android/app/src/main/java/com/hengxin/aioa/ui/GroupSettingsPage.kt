@@ -193,7 +193,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
     if (notifyOpen) GroupNotifySheet(model, group) { notifyOpen = false }
-    if (mappingOpen) MappingSheet(Workspace.scopeKey(MappingLevel.ROOM, group)) { mappingOpen = false }
+    if (mappingOpen) MappingSheet(Workspace.scopeKey(MappingLevel.ROOM, group), MappingLevel.ROOM, { placeName(projects, group, it) }) { mappingOpen = false }
     GsDialogs(g, group, meta, dialog, { dialog = null }, onClear = {
         busy = "正在清空..."
         g.clearHistory(group) { err -> busy = null; err?.let { dir.error = "清空失败: $it" } }

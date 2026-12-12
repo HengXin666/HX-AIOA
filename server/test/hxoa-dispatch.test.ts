@@ -5,7 +5,6 @@ import {
   CLOUD_AGENT_PLUGIN,
   GITHUB_PLUGIN,
   HXOA_PLUGIN,
-  MANUAL_PASTE_LINE,
   PROGRESS_DEDUPE_PREFIX,
   cardStep,
   closesIssues,
@@ -291,9 +290,9 @@ test("Hark 对话里派的活: 按分支名 hxoa/<身份>-<N>-... 在它接入�
   assert.equal(t.hub.cards.openOf(link.conn, link.tok).length, 1, "同一个 issue 只出一张");
   await t.pr("closed", true, "Closes #21", T + 3000);
   assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.state, "done");
-  // Hark 在群里被 @ 做 #N: 不发网关, 卡片带 "在原对话里发这句"
+  // Hark 在群里被 @ 做 #N: 不接, 回一句, 不出卡
   await t.say("u_in", "@Hark 做 #12", [ctxMention(g.id)]);
-  const manual = t.hub.cards.find(G1, 12, g.id)!;
-  assert.equal(manual.card.manual?.line, MANUAL_PASTE_LINE.init);
-  assert.match(manual.card.manual?.text ?? "", /新活: #12/);
+  assert.equal(t.hub.cards.find(G1, 12, g.id), null, "群里 @ Hark 不出卡");
+  const said = groupMsgs(t.store).filter((e) => e.source.id === ctxSourceId(g.id)).at(-1) as EventEnvelope;
+  assert.match(said.data.summary ?? said.data.title, /Hark 只在主人的 Hark 对话里接活/);
 });

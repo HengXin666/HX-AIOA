@@ -15,6 +15,7 @@ import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.proto.MappingLevel
 import com.hengxin.aioa.proto.MappingRead
 import com.hengxin.aioa.proto.Workspace
+import com.hengxin.aioa.proto.domainTarget
 import com.hengxin.aioa.ui.hxoa.HxoaConn
 import com.hengxin.aioa.ui.hxoa.HxoaState
 import kotlinx.coroutines.CancellationException
@@ -40,6 +41,13 @@ internal fun wsItems(state: HxoaState?): List<PickItem>? = state?.workspaces?.fi
     PickItem(w.id, w.name, if (w.workers) "" else Workspace.NO_WORKERS, w.workers)
 }
 
+/** 删了这一层回落到哪: 域回落到项目, 群回落到所在的域 (没有域时项目)。 */
+private fun parentOf(level: MappingLevel, place: (MappingLevel) -> String?): String? = when (level) {
+    MappingLevel.PROJECT -> null
+    MappingLevel.DOMAIN -> place(MappingLevel.PROJECT)?.let { "项目 $it" }
+    MappingLevel.ROOM -> place(MappingLevel.DOMAIN)?.let { "域 $it" } ?: place(MappingLevel.PROJECT)?.let { "项目 $it" }
+}
+
 /** "工作区映射" 一行; onOpen 为空时只读 (不是管理员)。 */
 @Composable
 internal fun MappingEntry(key: String, onOpen: (() -> Unit)?, place: (MappingLevel) -> String? = { null }) {
@@ -53,9 +61,12 @@ internal fun MappingEntry(key: String, onOpen: (() -> Unit)?, place: (MappingLev
     MappingEntryRow(read?.let { mappingValue(it, wsName, place) }.orEmpty(), onOpen)
 }
 
-/** 选择弹层: 接入 (只列我自己的), 工作区 (没开 workers 的不能选), 保存; 本层有映射时底部 "删除本层映射" (KitConfirm)。 */
+/**
+ * 选择弹层: 接入 (只列我自己的), 工作区 (没开 workers 的不能选), 保存; 本层有映射时底部 "删除本层映射" (KitConfirm, 后果按层写)。
+ * level 是这一层, place 给各层的名字 (标题, 继承自谁, 删了回落到谁)。
+ */
 @Composable
-internal fun MappingSheet(key: String, close: () -> Unit) {
+internal fun MappingSheet(key: String, level: MappingLevel, place: (MappingLevel) -> String?, close: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val api = remember { WorkspaceApi(context) }
     val scope = rememberCoroutineScope()
@@ -70,6 +81,8 @@ internal fun MappingSheet(key: String, close: () -> Unit) {
     val pick = MappingPick(
         conns = if (read == null) null else conns?.let(::connItems), wss = wsItems(state), conn = conn, ws = ws,
         own = read?.mapping != null, same = conn == read?.mapping?.conn && ws == read?.mapping?.ws, busy = busy, error = error,
+        title = Workspace.sheetTitle(level, place(level)),
+        note = read?.takeIf { it.mapping == null }?.effective?.let { e -> (read?.level ?: e.level).let { l -> Workspace.inheritNote(l, place(l)) } },
     )
     Sheet(close) {
         MappingSheetBody(
@@ -88,5 +101,16 @@ internal fun MappingSheet(key: String, close: () -> Unit) {
             onDrop = { dropping = true },
         )
     }
-    KitConfirm(dropping, "${Workspace.DROP}?", { api.dropMapping(key); WorkspaceVersion.bump(); close() }, { dropping = false }, action = Workspace.DROP_ACTION, description = Workspace.DROP_NOTE, danger = true)
+    KitConfirm(dropping, "${Workspace.DROP}?", { api.dropMapping(key); WorkspaceVersion.bump(); close() }, { dropping = false }, action = Workspace.DROP_ACTION, description = Workspace.dropNote(level, parentOf(level, place)), danger = true)
+}
+
+/** 本项目里哪些域单独设了工作区映射 (域行次行与 ⋯ 菜单写出来); 映射改了 (WorkspaceVersion) 重读, 读不到的当没设。 */
+@Composable
+internal fun domainOverrides(ids: List<String>): Set<String> {
+    val context = LocalContext.current.applicationContext
+    val api = remember { WorkspaceApi(context) }
+    val got by produceState(emptySet<String>(), ids, WorkspaceVersion.n) {
+        value = ids.filter { id -> runCatching { api.mapping(domainTarget(id)).mapping != null }.getOrDefault(false) }.toSet()
+    }
+    return got
 }

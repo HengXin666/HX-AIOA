@@ -7,7 +7,6 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitAgentCard
-import com.hengxin.aioa.kit.KitCopy
 import com.hengxin.aioa.kit.KitFact
 import com.hengxin.aioa.kit.KitLine
 import com.hengxin.aioa.kit.KitTag
@@ -42,12 +41,10 @@ private fun line(l: FaceLine?, now: Long): KitLine? = l?.let { KitLine(it.text, 
 fun ProgressCardView(card: ProgressCard, now: Long, modifier: Modifier = Modifier) {
     val f = ProgressCards.face(card)
     val uri = LocalUriHandler.current
-    val manual = f.manual
     KitAgentCard(
         f.title, tag(f.state), modifier, prefix = f.prefix, series = f.series,
         plan = f.plan?.let { Triple(it.i, it.n, it.step) }, ckpt = line(f.ckpt, now), err = line(f.err, now),
         facts = f.facts.map { KitFact(it.label, it.value) },
         actions = if (f.links.isEmpty()) null else ({ f.links.forEach { l -> HxButton(l.label, { uri.openUri(l.url) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "external-link") } }),
-        fold = manual?.line, detail = if (manual == null) null else ({ KitCopy(manual.text, field = true, multiline = true) }),
     )
 }

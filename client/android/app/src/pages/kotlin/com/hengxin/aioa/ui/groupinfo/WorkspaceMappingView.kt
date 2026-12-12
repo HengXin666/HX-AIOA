@@ -32,7 +32,8 @@ data class PickItem(val id: String, val name: String, val hint: String, val enab
 
 /**
  * 弹层此刻的样子: conns / wss 为 null 是还在读 (wss 在没选接入时为空表); conn / ws 是选中的;
- * own 是这一层自己有映射 (底部出 "删除本层映射"); same 是选的与已存的一样 (保存停用)。
+ * own 是这一层自己有映射 (底部出 "删除本层映射"); same 是选的与已存的一样 (保存停用);
+ * title 带层级 ("工作区映射 · 域 前端"), note 是没有自己的映射时继承自哪 ("现在继承自项目 HX-AIOA")。
  */
 data class MappingPick(
     val conns: List<PickItem>? = null,
@@ -43,6 +44,8 @@ data class MappingPick(
     val same: Boolean = false,
     val busy: Boolean = false,
     val error: String = "",
+    val title: String = Workspace.MAPPING_TITLE,
+    val note: String? = null,
 )
 
 /** "工作区映射" 一行: value 是当前值 (本层的工作区 / 继承自项目 X / 未设置); onOpen 为空时只读 (不是管理员)。 */
@@ -65,7 +68,8 @@ fun WsItems(p: MappingPick, pick: (String) -> Unit) = p.wss.orEmpty().forEach { 
 @Composable
 fun MappingSheetBody(p: MappingPick, onConn: (String) -> Unit, onWs: (String) -> Unit, onSave: () -> Unit, onDrop: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        SheetHeader(Workspace.MAPPING_TITLE)
+        SheetHeader(p.title)
+        p.note?.let { Paragraph(it, Aioa.colors.textSecondary, 13, modifier = Modifier.padding(horizontal = PAD, vertical = 4.dp)) }
         val list = p.conns
         when {
             list == null -> KitLoading(Modifier.padding(horizontal = PAD, vertical = 8.dp), rows = 2)

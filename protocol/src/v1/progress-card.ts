@@ -15,6 +15,8 @@ export const PROGRESS_THROTTLE_MS = 30_000;
 export const PROGRESS_BLOCK_PHASES = ["block", "blocked", "stuck", "卡住"] as const;
 export const PROGRESS_DEDUPE_PREFIX = "progress:";
 export const PROGRESS_FROM_HARK = "在 Hark 对话里派的活";
+// 群里 @ Hark 派活不接 (Hark 不常驻群领单): 只回这一句, 不出卡
+export const PROGRESS_HARK_GROUP = "Hark 只在主人的 Hark 对话里接活, 这次没有派出去。去 Hark 对话里说, 它开工后这里会自动出进度卡。";
 
 export type ProgressStep = { done: number; total: number; title?: string };
 export type ProgressPr = { number: number; url: string };
@@ -32,8 +34,6 @@ export type ProgressCard = {
   ckpt?: ProgressCkpt;
   // 卡点或最后一次出错 (hxoa attention / last_err, 或 block 阶段的检查点)
   blocker?: string;
-  // Hark 这类手动产品: 主人自己贴进 Hark 对话的那一句
-  manual?: { line: string; text: string };
   at: number;
 };
 
@@ -124,7 +124,6 @@ export function parseProgressCard(raw: unknown): ProgressCard | null {
   if (!(PROGRESS_STATES as readonly unknown[]).includes(raw.state)) return null;
   const pr = isObj(raw.pr) && isCount(raw.pr.number) && isStr(raw.pr.url) ? { number: raw.pr.number, url: raw.pr.url } : undefined;
   const ck = isObj(raw.ckpt) && isStr(raw.ckpt.phase) && isStr(raw.ckpt.text) && isCount(raw.ckpt.at) ? { phase: raw.ckpt.phase, text: raw.ckpt.text, at: raw.ckpt.at } : undefined;
-  const manual = isObj(raw.manual) && isStr(raw.manual.line) && isStr(raw.manual.text) ? { line: raw.manual.line, text: raw.manual.text } : undefined;
   const step = stepOf(raw.step);
   return {
     issue: raw.issue,
@@ -138,7 +137,6 @@ export function parseProgressCard(raw: unknown): ProgressCard | null {
     ...(pr ? { pr } : {}),
     ...(ck ? { ckpt: ck } : {}),
     ...optStr(raw, "blocker"),
-    ...(manual ? { manual } : {}),
     at: isCount(raw.at) ? raw.at : 0,
   };
 }
@@ -149,7 +147,8 @@ export function progressText(c: ProgressCard): string {
 }
 
 // ---- 切点 ui.chat.card.progress 的 core: 实现: 卡片 -> 显示模型, 两端再画成 KitAgentCard (安卓 proto/ProgressCard.kt 同规则, 样例 fixtures/progress-card/faces.json) ----
-export const PROGRESS_STATE_TONE: Record<ProgressState, ViewTone> = { queued: "muted", working: "success", blocked: "warning", done: "primary" };
+// 在做蓝, 已完成绿 (与进度条同色), 需要你看黄, 待开工灰
+export const PROGRESS_STATE_TONE: Record<ProgressState, ViewTone> = { queued: "muted", working: "primary", blocked: "warning", done: "success" };
 // Hark 这类只在自己对话里干活的: 小事实里多一格 "Hark 只在 Hark 对话里派活" (手机宽度放不进标题行)
 export const PROGRESS_HARK_LABEL = "Hark";
 export const PROGRESS_HARK_ONLY = "只在 Hark 对话里派活";
@@ -165,7 +164,6 @@ export type ProgressFace = {
   err?: ViewLine;
   facts: ViewCell[];
   links: ViewLink[];
-  manual?: { line: string; text: string };
 };
 
 function planOf(c: ProgressCard): ViewPlan | undefined {
@@ -186,8 +184,7 @@ export function progressFace(c: ProgressCard): ProgressFace {
     ...(plan ? { plan } : {}),
     ...(ck ? { ckpt: { label: ck.phase, text: ck.text || ck.phase, ...(blocked(ck) ? { tone: "warning" as const } : {}), time: { at: ck.at, fmt: "ago" as const } } } : {}),
     ...(c.blocker && c.blocker !== ck?.text ? { err: { label: PROGRESS_BLOCKER_LABEL, text: c.blocker, tone: "warning" as const } } : {}),
-    facts: [{ label: "Agent", value: c.agent }, ...(c.origin === "hark" || c.manual ? [{ label: PROGRESS_HARK_LABEL, value: PROGRESS_HARK_ONLY }] : []), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
+    facts: [{ label: "Agent", value: c.agent }, ...(c.origin === "hark" ? [{ label: PROGRESS_HARK_LABEL, value: PROGRESS_HARK_ONLY }] : []), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
     links: [...(c.url ? [{ label: `Issue #${c.issue}`, url: c.url }] : []), ...(pr ? [{ label: `PR #${pr.number}`, url: pr.url }] : [])],
-    ...(c.manual ? { manual: c.manual } : {}),
   };
 }

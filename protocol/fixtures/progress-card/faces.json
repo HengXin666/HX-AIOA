@@ -59,7 +59,7 @@
       "title": "进度卡两端渲染",
       "state": {
         "label": "在做",
-        "tone": "success"
+        "tone": "primary"
       },
       "series": 3,
       "plan": {
@@ -97,6 +97,8 @@
     "name": "需要你看",
     "card": {
       "issue": 7,
+      "title": "切面放行后合入",
+      "url": "https://github.com/HengXin666/HX-AIOA/issues/7",
       "agent": "Claude Code",
       "state": "blocked",
       "origin": "group",
@@ -114,7 +116,8 @@
       "at": 1765500000000
     },
     "face": {
-      "title": "#7",
+      "prefix": "#7 ",
+      "title": "切面放行后合入",
       "state": {
         "label": "需要你看",
         "tone": "warning"
@@ -144,16 +147,27 @@
           "value": "hxoa/oa_3-7-fix"
         }
       ],
-      "links": []
+      "links": [
+        {
+          "label": "Issue #7",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/7"
+        }
+      ]
     }
   },
   {
     "name": "卡点与检查点不同",
     "card": {
       "issue": 7,
+      "title": "切面放行后合入",
+      "url": "https://github.com/HengXin666/HX-AIOA/issues/7",
       "agent": "Claude Code",
       "state": "blocked",
       "origin": "group",
+      "step": {
+        "done": 3,
+        "total": 4
+      },
       "ckpt": {
         "phase": "verify",
         "text": "单测通过",
@@ -163,12 +177,18 @@
       "at": 1765500000000
     },
     "face": {
-      "title": "#7",
+      "prefix": "#7 ",
+      "title": "切面放行后合入",
       "state": {
         "label": "需要你看",
         "tone": "warning"
       },
       "series": 3,
+      "plan": {
+        "i": 3,
+        "n": 4,
+        "step": ""
+      },
       "ckpt": {
         "label": "verify",
         "text": "单测通过",
@@ -188,7 +208,12 @@
           "value": "Claude Code"
         }
       ],
-      "links": []
+      "links": [
+        {
+          "label": "Issue #7",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/7"
+        }
+      ]
     }
   },
   {
@@ -217,7 +242,7 @@
       "title": "进度卡两端渲染",
       "state": {
         "label": "已完成",
-        "tone": "primary"
+        "tone": "success"
       },
       "series": 3,
       "plan": {
@@ -256,6 +281,7 @@
     "card": {
       "issue": 636,
       "title": "派活进度卡",
+      "url": "https://github.com/HengXin666/HX-AIOA/issues/636",
       "agent": "Hark",
       "state": "working",
       "origin": "hark",
@@ -271,7 +297,7 @@
       "title": "派活进度卡",
       "state": {
         "label": "在做",
-        "tone": "success"
+        "tone": "primary"
       },
       "series": 1,
       "plan": {
@@ -293,46 +319,12 @@
           "value": "hxoa/w636-636-card"
         }
       ],
-      "links": []
-    }
-  },
-  {
-    "name": "群里派给 Hark",
-    "card": {
-      "issue": 21,
-      "title": "群信息工作区段",
-      "agent": "Hark",
-      "state": "queued",
-      "origin": "group",
-      "manual": {
-        "line": "在原对话里发这句",
-        "text": "新活: #21 群信息工作区段, 照 #612 的约定做"
-      },
-      "at": 1765500000000
-    },
-    "face": {
-      "prefix": "#21 ",
-      "title": "群信息工作区段",
-      "state": {
-        "label": "待开工",
-        "tone": "muted"
-      },
-      "series": 1,
-      "facts": [
+      "links": [
         {
-          "label": "Agent",
-          "value": "Hark"
-        },
-        {
-          "label": "Hark",
-          "value": "只在 Hark 对话里派活"
+          "label": "Issue #636",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/636"
         }
-      ],
-      "links": [],
-      "manual": {
-        "line": "在原对话里发这句",
-        "text": "新活: #21 群信息工作区段, 照 #612 的约定做"
-      }
+      ]
     }
   }
 ]

@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -35,7 +34,6 @@ private const val SETTLE_MS = 1600L
 private const val WALL_DIM = 0.35f
 // 样例里卡片的时刻是这个时间点, 检查点画成 "2 分钟前"
 private const val NOW = 1765500000000L
-private const val HARK_FOLD = "在原对话里发这句"
 
 private val CARDS: Map<String, ProgressCard> = JSONArray(File("../../../protocol/fixtures/progress-card/faces.json").readText()).let { a ->
     (0 until a.length()).associate { a.getJSONObject(it).getString("name") to ProgressCards.parse(a.getJSONObject(it).getJSONObject("card"))!! }
@@ -49,13 +47,13 @@ private val ME = Who("me", "HX", WhoKind.Me, Color.Unspecified)
 // 消息 id -> 进度卡; 其余是普通消息
 private val MSGS = listOf(
     ChatMsg("m1", ME, "@Codex 做 #12 两端都画上", "15:30", divider = "今天 15:30"),
-    ChatMsg("m2", CODEX, "进度卡", "15:31"),
+    ChatMsg("m2", CODEX, "进度卡", "15:31", bare = true),
     ChatMsg("m3", LIN, "#7 卡住了? 我去看看", "15:33"),
-    ChatMsg("m4", CLAUDE, "进度卡", "15:34"),
-    ChatMsg("m5", ME, "@Hark 做 #21", "15:35"),
-    ChatMsg("m6", HARK, "进度卡", "15:35"),
+    ChatMsg("m4", CLAUDE, "进度卡", "15:34", bare = true),
+    // Hark 的活是主人在 Hark 对话里派的, 群里没有 @Hark 那一句, 它开工后自动出卡
+    ChatMsg("m6", HARK, "进度卡", "15:35", bare = true),
 )
-private val CARD_OF = mapOf("m2" to "在做", "m4" to "卡点与检查点不同", "m6" to "群里派给 Hark")
+private val CARD_OF = mapOf("m2" to "在做", "m4" to "卡点与检查点不同", "m6" to "Hark 对话里派的")
 
 @Composable
 private fun ProgressRoom() {
@@ -86,8 +84,6 @@ class ProgressCardShotTest {
             }
         }
         mainClock.advanceTimeBy(SETTLE_MS)
-        onNodeWithText(HARK_FOLD).performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
         test()
         onRoot().captureRoboImage("$OUT/$name.png")
     }
@@ -99,5 +95,5 @@ class ProgressCardShotTest {
 
     @Test fun 进度卡_亮色() = shot(false, "08-progress-light")
 
-    @Test fun 样例齐全() = assertEquals(7, CARDS.size)
+    @Test fun 样例齐全() = assertEquals(6, CARDS.size)
 }

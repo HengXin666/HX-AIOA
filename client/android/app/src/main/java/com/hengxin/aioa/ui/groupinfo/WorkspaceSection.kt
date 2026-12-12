@@ -117,6 +117,6 @@ internal fun WorkspaceSection(model: ChatModel, group: String, onMapping: (() ->
             val paste = r.manual
             if (paste != null) manual = WsManual(a.name, r.gen, paste) else kitToast("已重置, 第 ${r.gen} 轮")
             tick++
-        }, { resetting = null }, action = Workspace.RESET_ACTION, description = Workspace.RESET_NOTE)
+        }, { resetting = null }, action = Workspace.RESET_ACTION, description = Workspace.resetNote(a))
     }
 }

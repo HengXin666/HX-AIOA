@@ -1,4 +1,4 @@
-import { sessionViaOf, type CtxGrant, type EventInput, type PromptId, type ProgressCard } from "@hx-aioa/protocol";
+import { PROGRESS_HARK_GROUP, sessionViaOf, type CtxGrant, type EventInput, type PromptId, type ProgressCard } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { refOf } from "../chat";
 import type { Core } from "../core";
@@ -37,8 +37,8 @@ async function send(core: Core, hub: HxoaHub, conn: string, x: In, card: Progres
   try {
     const first = !hub.mappings.session(g.id) && sessionViaOf(g.product) === "gateway";
     const target = first ? (await sessionTarget(core, { grant: g })).target : undefined;
-    const out = await dispatchSession(core, { grant: g, by: x.by, text, mode: x.mode, ...(target ? { target } : {}), base: baseOf(hub, conn), now: x.now });
-    return out.manual ? { ...card, manual: out.manual } : card;
+    await dispatchSession(core, { grant: g, by: x.by, text, mode: x.mode, ...(target ? { target } : {}), base: baseOf(hub, conn), now: x.now });
+    return card;
   } catch (e) {
     return { ...card, state: "blocked", blocker: ERR_SENT + (e instanceof Error ? e.message : String(e)) };
   }
@@ -46,7 +46,7 @@ async function send(core: Core, hub: HxoaHub, conn: string, x: In, card: Progres
 
 /**
  * 切点 workspace.dispatch 上 hxoa 插件的一层 (#612 P11): 只接经映射接入, 且本群映射的正是它授权范围所在的那个工作区的令牌;
- * 颁发人或映射主人才能派 (同 P12), 别人 @ 时回一句不送达; 派出去后开一张进度卡。
+ * 颁发人或映射主人才能派 (同 P12), 别人 @ 时回一句不送达; Hark 这类手动产品回一句不接; 派出去后开一张进度卡。
  */
 export const DISPATCH_ASPECTS: GrantAdvices<HxoaHub> = {
   "workspace.dispatch": async (hub, jp, next, ctx) => {
@@ -58,6 +58,11 @@ export const DISPATCH_ASPECTS: GrantAdvices<HxoaHub> = {
     if (!link || !hit || hit.mapping.conn !== link.conn || !sameWorkspace(core, hub, hit.mapping, x.grant)) return next();
     if (!mappingAllowed(core, x.by, { act: SESSION, owner: link.owner, issuer: x.grant.uid })) {
       await reply(core, x.grant, x, denied(x.grant.name));
+      return { handled: true };
+    }
+    // Hark 这类只在主人自己对话里干活的不在群里领单: 回一句, 不派不出卡; 它开工后按分支名自动出卡 (cards.ts harkCard)
+    if (sessionViaOf(x.grant.product) === "manual") {
+      await reply(core, x.grant, x, PROGRESS_HARK_GROUP);
       return { handled: true };
     }
     const info = await issueRead(core, { uid: x.grant.uid, number: x.issue });

@@ -45,6 +45,8 @@ data class ChatMsg(
     val divider: String? = null,
     // 系统提示行 ("某某撤回了一条消息"): 居中小字, 不画气泡, 不能长按
     val notice: Boolean = false,
+    // 自带外框的卡片消息 (派活进度卡): 不画气泡底, 阴影与内边距, 卡片直接占气泡的位置
+    val bare: Boolean = false,
 )
 
 /** 引用兜底: 被回复的那条没加载时显示的名字与摘要。 */

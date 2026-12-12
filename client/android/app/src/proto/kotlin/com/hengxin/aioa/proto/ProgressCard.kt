@@ -7,7 +7,6 @@ import org.json.JSONObject
 data class ProgressStep(val done: Int, val total: Int, val title: String? = null)
 data class ProgressPr(val number: Int, val url: String)
 data class ProgressCkpt(val phase: String, val text: String, val at: Long)
-data class ProgressManual(val line: String, val text: String)
 data class ProgressCard(
     val issue: Int,
     val agent: String,
@@ -20,7 +19,6 @@ data class ProgressCard(
     val pr: ProgressPr? = null,
     val ckpt: ProgressCkpt? = null,
     val blocker: String? = null,
-    val manual: ProgressManual? = null,
     val at: Long = 0,
 )
 
@@ -40,7 +38,6 @@ data class ProgressFace(
     val err: FaceLine? = null,
     val facts: List<FaceCell> = emptyList(),
     val links: List<FaceLink> = emptyList(),
-    val manual: ProgressManual? = null,
 )
 
 object ProgressCards {
@@ -52,7 +49,7 @@ object ProgressCards {
     private const val BLOCKER_LABEL = "卡点"
     private const val PLAN_DONE = "计划做完"
     private const val WARNING = "warning"
-    private val STATES = mapOf("queued" to FaceTag("待开工", "muted"), "working" to FaceTag("在做", "success"), "blocked" to FaceTag("需要你看", WARNING), DONE to FaceTag("已完成", "primary"))
+    private val STATES = mapOf("queued" to FaceTag("待开工", "muted"), "working" to FaceTag("在做", "primary"), "blocked" to FaceTag("需要你看", WARNING), DONE to FaceTag("已完成", "success"))
     private val ORIGINS = setOf(ORIGIN_GROUP, ORIGIN_HARK)
     private val BLOCK_PHASES = setOf("block", "blocked", "stuck", "卡住")
     // 协议 THEME_SERIES 的个数, viewSeriesOf 取模用 (ProgressCardTest 核对 kit THEME_SERIES)
@@ -83,9 +80,8 @@ object ProgressCards {
             val at = count(c, "at")
             if (phase != null && text != null && at != null) ProgressCkpt(phase, text, at) else null
         }
-        val manual = o.optJSONObject("manual")?.let { m -> (m.opt("line") as? String)?.let { l -> (m.opt("text") as? String)?.let { ProgressManual(l, it) } } }
         val origin = (o.opt("origin") as? String)?.takeIf { it in ORIGINS } ?: ORIGIN_GROUP
-        return ProgressCard(issue.toInt(), agent, state, origin, str(o, "title"), str(o, "url"), stepOf(o.optJSONObject("step")), str(o, "branch"), pr, ck, str(o, "blocker"), manual, count(o, "at") ?: 0)
+        return ProgressCard(issue.toInt(), agent, state, origin, str(o, "title"), str(o, "url"), stepOf(o.optJSONObject("step")), str(o, "branch"), pr, ck, str(o, "blocker"), count(o, "at") ?: 0)
     }
 
     /** 同协议 viewSeriesOf: 同一个名字永远同一号系列色 (FNV-1a 取模)。 */
@@ -113,9 +109,8 @@ object ProgressCards {
             plan = planOf(c),
             ckpt = ck?.let { FaceLine(it.text.ifEmpty { it.phase }, it.phase, if (it.phase.lowercase() in BLOCK_PHASES) WARNING else null, it.at) },
             err = c.blocker?.takeIf { it != ck?.text }?.let { FaceLine(it, BLOCKER_LABEL, WARNING) },
-            facts = listOfNotNull(FaceCell("Agent", c.agent), if (c.origin == ORIGIN_HARK || c.manual != null) FaceCell(HARK_LABEL, HARK_ONLY) else null, c.branch?.let { FaceCell("分支", it) }, pr?.let { FaceCell("PR", "#${it.number}") }),
+            facts = listOfNotNull(FaceCell("Agent", c.agent), if (c.origin == ORIGIN_HARK) FaceCell(HARK_LABEL, HARK_ONLY) else null, c.branch?.let { FaceCell("分支", it) }, pr?.let { FaceCell("PR", "#${it.number}") }),
             links = listOfNotNull(c.url?.let { FaceLink("Issue #${c.issue}", it) }, pr?.let { FaceLink("PR #${it.number}", it.url) }),
-            manual = c.manual,
         )
     }
 }

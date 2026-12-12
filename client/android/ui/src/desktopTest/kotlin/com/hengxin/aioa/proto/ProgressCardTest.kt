@@ -29,7 +29,6 @@ private fun ProgressFace.toJson(): JSONObject = JSONObject().apply {
     err?.let { put("err", line(it)) }
     put("facts", JSONArray(facts.map { JSONObject().put("label", it.label).put("value", it.value) }))
     put("links", JSONArray(links.map { JSONObject().put("label", it.label).put("url", it.url) }))
-    manual?.let { put("manual", JSONObject().put("line", it.line).put("text", it.text)) }
 }
 
 class ProgressCardTest {

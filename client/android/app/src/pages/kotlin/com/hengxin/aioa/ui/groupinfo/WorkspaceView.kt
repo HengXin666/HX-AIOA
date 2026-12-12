@@ -115,16 +115,17 @@ private fun WorkspaceLines(ws: ChatWorkspace, s: WorkspaceShow, agents: List<Map
         s.wsLabel ?: ws.wsName ?: Workspace.fallbackName(m.ws),
         listOfNotNull(Workspace.inherit(level, s.place), s.connLabel).joinToString(" · "),
         lead = { GlassGlyph("folder") },
-        tags = listOf(if (online) KitTag(Workspace.ONLINE, KitTone.Success) else KitTag(Workspace.OFFLINE, KitTone.Muted)),
+        // 建映射的人走了是读不到, 不是 hxoad 离线
+        tags = listOf(if (ws.ownerGone) KitTag(Workspace.UNKNOWN, KitTone.Muted) else if (online) KitTag(Workspace.ONLINE, KitTone.Success) else KitTag(Workspace.OFFLINE, KitTone.Muted)),
         end = onMapping?.let { { MetaChevron() } },
         onClick = onMapping,
     )
-    if (ws.ownerGone) KitRow(Workspace.OWNER_GONE, Workspace.OWNER_GONE_SUB, subLines = 2, lead = { GlassGlyph("user", c.warning) })
+    if (ws.ownerGone) KitRow(Workspace.OWNER_GONE, Workspace.ownerGoneSub(level), subLines = 2, lead = { GlassGlyph("user", c.warning) })
     if (agents.isEmpty() && s.pending.isEmpty() && !ws.ownerGone) KitRow(Workspace.EMPTY, Workspace.EMPTY_SUB, subLines = 2, lead = { GlassGlyph("agent") })
     // hxoad 离线 (或建映射的人已走) 时行上是离线前的样子, 不是实时的
-    agents.forEach { a -> AgentLine(a, a.tok in s.acts, s.now, !online, onRevoke, onReset) }
+    agents.forEach { a -> AgentLine(a, a.tok in s.acts, s.now, !online, s.connLabel, onRevoke, onReset) }
     s.pending.forEach { a ->
-        KitRow(a.name, Workspace.PENDING_SUB, dim = true, subLines = 2, lead = { KitAvatar(a.tok, FACE, Face.Agent(null)) }, tags = listOf(KitTag(Workspace.PENDING_TAG, KitTone.Warning)))
+        KitRow(a.name, Workspace.pendingSub(s.connLabel), dim = true, subLines = 2, lead = { KitAvatar(a.tok, FACE, Face.Agent(null)) }, tags = listOf(KitTag(Workspace.PENDING_TAG, KitTone.Warning)))
     }
 }
 
@@ -133,7 +134,7 @@ private fun WorkspaceLines(ws: ChatWorkspace, s: WorkspaceShow, agents: List<Map
  * stale (工作区离线): 行变淡, 不出实时标签与时间, 重置会话停用并写原因; 已结束的也变淡。动作行不跟着变淡, 吊销照常可点。
  */
 @Composable
-private fun AgentLine(a: MappedAgent, act: Boolean, now: Long, stale: Boolean, onRevoke: (MappedAgent) -> Unit, onReset: (MappedAgent) -> Unit) {
+private fun AgentLine(a: MappedAgent, act: Boolean, now: Long, stale: Boolean, conn: String?, onRevoke: (MappedAgent) -> Unit, onReset: (MappedAgent) -> Unit) {
     val ended = a.state == "ended"
     Column(Modifier.fillMaxWidth()) {
         KitRow(
@@ -147,7 +148,7 @@ private fun AgentLine(a: MappedAgent, act: Boolean, now: Long, stale: Boolean, o
                     if (a.grant != null && !ended) HxButton(Workspace.RESET, { onReset(a) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "rotate-cw", enabled = !stale)
                     HxButton(Workspace.REVOKE, { onRevoke(a) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "ban")
                 }
-                if (stale && a.grant != null && !ended) Paragraph(Workspace.RESET_OFF, Aioa.colors.textSecondary, 12)
+                if (stale && a.grant != null && !ended) Paragraph(Workspace.resetOff(conn), Aioa.colors.textSecondary, 12)
             }
         }
     }

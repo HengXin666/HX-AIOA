@@ -38,6 +38,7 @@ import com.hengxin.aioa.proto.accessHint
 import com.hengxin.aioa.proto.accessLabel
 import com.hengxin.aioa.proto.projectMembers
 import com.hengxin.aioa.proto.roleLabel
+import com.hengxin.aioa.proto.MappingLevel
 import com.hengxin.aioa.proto.Workspace
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.groupinfo.MappingEntry
@@ -135,7 +136,7 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
             description = "成员, 域与项目邀请码一起删掉, 群回到我的项目。不能撤销。", action = "删除", danger = true,
         )
         if (picking) ProjectIconSheet(chat, id) { picking = false }
-        if (mapping) MappingSheet(p.id) { mapping = false }
+        if (mapping) MappingSheet(p.id, MappingLevel.PROJECT, { p.name }) { mapping = false }
         if (adding) AddMemberSheet(users, list.orEmpty().map { it.uid }.toSet(), listOf(ProjectRole.MEMBER, ProjectRole.ADMIN), ::roleLabel, { picked, role ->
             picked.forEach { uid -> ProjectApi.addMember(context, id, uid, role).orThrow() }
             done()
