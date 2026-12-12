@@ -67,7 +67,7 @@ function Plan({ i, n, step }: { i: number; n: number; step: ReactNode }) {
   );
 }
 
-/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化 + 右上动作, 计划, 检查点, 正在做, 最后错误, 小事实, 收起的详情。 */
+/** 一张 Agent 卡: 色条 (给了 series 才画; 插件界面恒给), 名字 + 状态词 + 新变化 + 右上动作, 计划, 检查点, 正在做, 最后错误, 小事实, 收起的详情。 */
 export function KitAgentCard({
   title,
   prefix,
@@ -100,7 +100,7 @@ export function KitAgentCard({
   const [open, setOpen] = useState(false);
   return (
     <Card className="relative min-w-0 gap-2.5 overflow-hidden py-3.5 pr-4 pl-5">
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: seriesOf(series ?? 0) }} />
+      {series !== undefined && <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: seriesOf(series) }} />}
       <header className="flex min-w-0 items-center gap-2">
         <h3 className="min-w-0 truncate text-sm font-semibold" title={`${prefix ?? ""}${title}`}>
           {prefix && <span className="font-normal text-sem-text-muted">{prefix}</span>}

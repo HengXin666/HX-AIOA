@@ -1,27 +1,31 @@
-import { domainTarget, productName, viewSeriesOf, type ChatMeta, type ChatWorkspace, type ManualPaste, type MappedAgent, type MappingHit, type MappingScope, type MappingStatus } from "@hx-aioa/protocol";
+import { domainTarget, productName, type ChatMeta, type ChatWorkspace, type ManualPaste, type MappedAgent, type MappingHit, type MappingScope, type MappingStatus } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { FolderGit2, Pencil, RotateCcw, Unplug } from "lucide-react";
+import { FolderGit2, Pencil, RotateCcw, Unplug, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useUser } from "../../../app/hooks";
 import { ApiError, authChanged } from "../../../core/auth";
 import { useCtxGrants } from "../../../core/ctx";
 import { chatWorkspace, workspaceReset, workspaceRevoke } from "../../../core/hxoa";
 import { findProject, useProjects } from "../../../core/projects";
-import { KitAgentCard, KitBlock, KitConfirm, KitCopy, KitError, KitFacts, KitGroup, KitLoading, KitNotice, KitOverlay, KitQuiet, kitCopy, kitToast, type KitCell } from "../../kit";
+import { KitAgentCard, KitBlock, KitConfirm, KitCopy, KitError, KitFacts, KitGroup, KitLoading, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, kitToast, type KitCell } from "../../kit";
 import { MappingEditor, MAPPING_TITLE } from "../../project/MappingRow";
 import { ago } from "../agent-status";
 import {
   actBlocked,
   addPending,
-  agentRows,
   canEditMapping,
   dispatchLine,
+  dropPending,
   inheritLine,
+  liveAgents,
+  offlineNote,
   outsideCount,
   outsideLine,
   ownerGoneNote,
+  PENDING_LINE,
   PENDING_NOTE,
+  phaseText,
   planText,
   RESET_NOTE,
   REVOKE_NOTE,
@@ -104,12 +108,13 @@ function useSourceName(hit: MappingHit | null): string | undefined {
 type Hit = Extract<ChatWorkspace, { status: unknown }>;
 
 /** 顶部一块: 工作区名 (离线时用最后知道的), 在线, 继承来源, 能改的人在这里改映射; 离线与建映射的人离开时各一句。 */
-function Head({ ws, view, name, pendingN, onEdit }: { ws: Hit; view: WorkspaceView; name?: string; pendingN: number; onEdit?: () => void }) {
-  const working = view.agents.filter((a) => a.state === "working").length;
+function Head({ ws, view, agents, name, onEdit }: { ws: Hit; view: WorkspaceView; agents: readonly MappedAgent[]; name?: string; onEdit?: () => void }) {
+  const working = agents.filter((a) => a.state === "working").length;
   const facts: KitCell[] = [
-    { label: "Agent", value: view.agents.length },
-    { label: "在做", value: working, tone: working ? "success" : "muted" },
-    { label: view.stale ? "上次更新于" : "检查于", value: ago(view.stale ?? ws.status.checkedAt) },
+    { label: "Agent", value: agents.length },
+    // 离线时是离线前在做的, 不上色
+    { label: view.online ? "在做" : "离线前在做", value: working, tone: working && view.online ? "success" : "muted" },
+    { label: view.stale ? "上次更新" : "检查于", value: ago(view.stale ?? ws.status.checkedAt) },
   ];
   const action = (
     <span className="flex items-center gap-1">
@@ -124,13 +129,11 @@ function Head({ ws, view, name, pendingN, onEdit }: { ws: Hit; view: WorkspaceVi
       )}
     </span>
   );
-  const offline = view.stale ? `连不上这台 hxoa (hxoad 没开或工作区没了), 下面是上次更新于 ${ago(view.stale)} 的列表; 重置会话要等它在线, 吊销照常可用` : "连不上这台 hxoa (hxoad 没开或工作区没了), 连上后显示 Agent";
   return (
     <KitBlock title={view.name ?? "工作区"} icon={<FolderGit2 />} hint={inheritLine(ws.level, name)} action={action}>
       <div className="flex flex-col gap-2">
         <KitFacts items={facts} />
-        {!view.online && <KitNotice tone="muted">{offline}</KitNotice>}
-        {!view.online && pendingN > 0 && <KitNotice tone="warning">{`${pendingN} 个已吊销的 Agent 代码权限待收回: ${PENDING_NOTE}`}</KitNotice>}
+        {!view.online && <KitNotice tone="muted">{offlineNote(view.stale === undefined ? undefined : ago(view.stale))}</KitNotice>}
         {ws.ownerGone && <KitNotice tone="warning">{ownerGoneNote(ws.level, name)}</KitNotice>}
       </div>
     </KitBlock>
@@ -139,21 +142,36 @@ function Head({ ws, view, name, pendingN, onEdit }: { ws: Hit; view: WorkspaceVi
 
 const ACT_LABEL: Record<WorkspaceAct, string> = { reset: "重置会话", revoke: "吊销" };
 
-/** 一张 Agent 卡: 一个状态标签; Hark 次行标 "只在 Hark 对话里派活"; 动作是中性小按钮 (红色只在确认键上, confirm.md 第 8 条)。 */
-function AgentCard({ a, pending, stale, online, acts, onAct }: { a: MappedAgent; pending: boolean; stale: boolean; online: boolean; acts: WorkspaceAct[]; onAct: (act: WorkspaceAct) => void }) {
+/** 检查点一格: 阶段写中文, 后面是决定与多久前; 不画图标, 状态只看卡片头的胶囊。 */
+function ckptCell(c: NonNullable<MappedAgent["ckpt"]>): KitCell {
+  const at = Date.parse(c.at);
+  return {
+    label: "检查点",
+    value: (
+      <>
+        {phaseText(c.phase)}: {c.decision}
+        {Number.isFinite(at) && <span className="text-muted-foreground"> · {ago(at)}</span>}
+      </>
+    ),
+  };
+}
+
+/** 一张 Agent 卡: 一个状态标签 (离线时是离线前的, 去色); Hark 标 "只在 Hark 对话里派活"; 动作是中性小按钮 (红色只在确认键上, confirm.md 第 8 条)。 */
+function AgentCard({ a, stale, acts, onAct }: { a: MappedAgent; stale: boolean; acts: WorkspaceAct[]; onAct: (act: WorkspaceAct) => void }) {
   const session = sessionText(a);
   const plan = planText(a);
   const line = dispatchLine(a);
   const facts: KitCell[] = [
     ...(line ? [{ label: "派活", value: line }] : []),
     ...(plan ? [{ label: "计划", value: plan }] : []),
+    ...(a.ckpt ? [ckptCell(a.ckpt)] : []),
     ...(a.branch ? [{ label: "分支", value: <span className="font-mono">{a.branch}</span> }] : []),
     ...(session ? [{ label: "会话", value: session, tone: a.session === "ready" ? ("default" as const) : ("warning" as const) }] : []),
     ...(a.last ? [{ label: "最后活动", value: ago(a.last) }] : []),
     ...(a.online === false ? [{ label: "连接", value: "3 分钟无请求", tone: "muted" as const }] : []),
   ];
-  const actions = (pending ? [] : acts).map((act) => {
-    const why = actBlocked(act, online);
+  const actions = acts.map((act) => {
+    const why = actBlocked(act, !stale);
     return (
       <Button key={act} size="xs" variant="ghost" data-ws-act={act} disabled={!!why} title={why ?? undefined} onClick={() => onAct(act)}>
         {act === "reset" ? <RotateCcw /> : <Unplug />}
@@ -161,18 +179,39 @@ function AgentCard({ a, pending, stale, online, acts, onAct }: { a: MappedAgent;
       </Button>
     );
   });
-  const at = a.ckpt ? Date.parse(a.ckpt.at) : NaN;
   return (
     <div className={stale ? "opacity-60" : undefined} data-ws-agent={a.tok} data-stale={stale || undefined}>
       <KitAgentCard
         title={a.name}
-        state={stateLabel(a, pending)}
-        series={viewSeriesOf(a.tok)}
-        ckpt={a.ckpt ? { label: a.ckpt.phase, text: a.ckpt.decision, note: a.ckpt.result, end: Number.isFinite(at) ? ago(at) : undefined } : undefined}
+        state={stateLabel(a, stale)}
         facts={facts}
         actions={actions.length ? actions : undefined}
       />
     </div>
+  );
+}
+
+/** 吊销时 hxoad 离线的一行: 只有名字与 "已吊销 · 代码权限待收回", 不计 Agent 数, 可关掉。 */
+function PendingRows({ list, onClose }: { list: readonly PendingRevoke[]; onClose: (tok: string) => void }) {
+  if (!list.length) return null;
+  return (
+    <KitRowGroup>
+      {list.map((p) => (
+        <KitRow
+          key={p.tok}
+          size="sm"
+          lines={1}
+          mark="ws-pending"
+          title={p.name}
+          sub={`${PENDING_LINE}, ${PENDING_NOTE}`}
+          actions={
+            <Button size="icon-xs" variant="ghost" aria-label={`关掉 ${p.name} 的提示`} title="关掉" onClick={() => onClose(p.tok)}>
+              <X />
+            </Button>
+          }
+        />
+      ))}
+    </KitRowGroup>
   );
 }
 
@@ -209,7 +248,7 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
     try {
       if (a.act === "revoke") {
         const r = await workspaceRevoke(ch, a.agent.tok);
-        if (r.pending) keep(addPending(pending, { tok: a.agent.tok, name: a.agent.name, at: Date.now(), agent: a.agent }));
+        if (r.pending) keep(addPending(pending, { tok: a.agent.tok, name: a.agent.name, at: Date.now() }));
       } else {
         const r = await workspaceReset(ch, a.agent.tok);
         if (r.manual) setPaste({ ...r.manual, name: a.agent.name, product: productName("cloud-user", a.agent.product) || a.agent.name });
@@ -220,12 +259,12 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
     }
   };
   const view = hit ? workspaceView(hit.status, last) : null;
-  const rows = view ? agentRows(view, pending) : [];
-  const outside = outsideLine(outsideCount(rows.map((r) => r.a)));
+  const agents = view ? liveAgents(view, pending) : [];
+  const outside = outsideLine(outsideCount(agents));
   return (
     <div className="flex flex-col gap-4" data-workspace={hit ? hit.level : "none"}>
       {hit && view ? (
-        <Head ws={hit} view={view} name={name} pendingN={pending.length} onEdit={editable ? () => setEditing(true) : undefined} />
+        <Head ws={hit} view={view} agents={agents} name={name} onEdit={editable ? () => setEditing(true) : undefined} />
       ) : (
         <KitQuiet
           icon={<FolderGit2 />}
@@ -242,15 +281,14 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         </KitQuiet>
       )}
       {hit && view && (
-        <KitGroup title="连着的 Agent" count={rows.length}>
+        <KitGroup title="连着的 Agent" count={agents.length}>
           {outside && <p className="-mt-1 text-xs text-muted-foreground">{outside}</p>}
-          {rows.length ? (
-            rows.map(({ a, pending: p }) => (
-              <AgentCard key={a.tok} a={a} pending={p} stale={!view.online} online={view.online} acts={workspaceActs(a, me, hit.mapping.owner, mine)} onAct={(act) => setAsk({ act, agent: a })} />
-            ))
+          {agents.length ? (
+            agents.map((a) => <AgentCard key={a.tok} a={a} stale={!view.online} acts={workspaceActs(a, me, hit.mapping.owner, mine)} onAct={(act) => setAsk({ act, agent: a })} />)
           ) : (
             <p className="py-1 text-xs text-muted-foreground">{view.online ? "还没有 Agent 连到这个工作区, 在群里接入云 Agent 时勾 \"同时接入工作区\"" : "连上后显示"}</p>
           )}
+          <PendingRows list={pending} onClose={(tok) => keep(dropPending(pending, tok))} />
         </KitGroup>
       )}
       {editable && <MappingEditor scope={room} title={`本群的${MAPPING_TITLE}`} current={view?.name} open={editing} onClose={() => setEditing(false)} onChanged={() => void reload()} />}
@@ -278,18 +316,14 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         description={paste ? pasteNote(paste.product) : undefined}
         footer={
           paste && (
-            <>
-              <Button type="button" variant="ghost" onClick={() => void kitCopy(paste.text)}>
-                复制
-              </Button>
-              <Button type="button" onClick={() => setPaste(null)}>
-                完成
-              </Button>
-            </>
+            <Button type="button" onClick={() => setPaste(null)}>
+              完成
+            </Button>
           )
         }
       >
-        {paste && <KitCopy field multiline value={paste.text} maxHeight={320} />}
+        {/* 正文是中文段落: 不用等宽字体, 否则半角标点加空格看着像全角 */}
+        {paste && <KitCopy field multiline mono={false} value={paste.text} maxHeight={320} />}
       </KitOverlay>
     </div>
   );

@@ -149,7 +149,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | 令牌行动作常显 (连接提示 / 合并 / 删除), 删除先确认 | 行的常显动作 + 确认 |
 | 复制连接提示前测公网可达 | 动作前置检查, 不通时说明原因 |
 
-群信息 "工作区" 段 (Web 群信息页, 安卓群资料 "群里的 Agent" 旁): 在线否, 继承来源, 每个 Agent 一行 (名字, 状态, 第几步, 最近检查点, 分支, 会话状态), 行尾 吊销 / 重置会话 (都先确认)。项目设置与域菜单 (安卓域补设置入口) 有 "工作区映射" 一行。插件标题 "Agent 活动" 等在私有清单仓 `aioa-private-plugins`, 改名 "工作区映射" 在那里改。
+群信息 "工作区映射" 段 (Web 群信息页, 安卓群资料 "群里的 Agent" 旁): 在线否, 继承来源, 每个 Agent 一行 (名字, 状态, 第几步, 最近检查点, 分支, 会话状态), 行尾 吊销 / 重置会话 (都先确认); 吊销了的不留卡片, hxoad 离线时只留名字一行 "已吊销 · 代码权限待收回", 可关。项目设置与域菜单 (安卓域补设置入口) 有 "工作区映射" 一行。插件标题 "Agent 活动" 等在私有清单仓 `aioa-private-plugins`, 改名 "工作区映射" 在那里改。
 
 ## 11. 接口
 
@@ -201,8 +201,9 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.reply.notify` | (hxoa Agent 动态) → 提醒 | 现有 `hxoa/watch.ts` 文案, 卡点进 "需要你看" | P11 |
 | `ui.pview.cards` `ui.pview.rail` `ui.pview.chips` `ui.pview.attention` | 节点 → 画法 | 两端通用渲染器 (`withPoint` / `Point`) | P2 |
 | `ui.pview.row.actions` (列表型) | 行 → 常显动作 | 连接提示 / 合并 / 删除, 删除带确认 | P2 |
-| `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区" 段; Agent 行 → 吊销 / 重置会话 | 第 10 节 | P5 P6 P12 |
+| `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区映射" 段; Agent 行 → 吊销 / 重置会话 | 第 10 节 | P5 P6 P12 |
 | `ui.project.mapping` | 项目 / 域设置 → 映射行 | 选接入与工作区, 显示继承来源 | P5 P6 |
+| `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
 | `ui.dispatch.mode` (列表型) | 派活 → 选项 | 继续当前会话 (默认) / 新任务, 重置会话 | P11 P12 |
 | `ui.chat.card.progress` | 进度卡消息 → 画法 | 第 8 节 | P11 |

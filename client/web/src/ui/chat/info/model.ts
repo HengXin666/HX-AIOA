@@ -9,7 +9,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
   profile: "群资料",
   agents: "群里的 Agent",
-  workspace: "工作区",
+  workspace: "工作区映射",
   settings: "群管理",
   invite: "邀请成员",
   files: "群文件",
@@ -219,9 +219,9 @@ export function placeVisible(w: InfoWho, at: Place): boolean {
 export const WORKSPACE_POLL_MS = 8000;
 export const RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活";
 export const REVOKE_NOTE = "它的外接令牌与这个工作区的代码权限一起收回, 之后读不了群, 也调不了 hxoa。不能撤回。";
-// 吊销时 hxoad 离线: 行上一个状态标签 (同安卓 Workspace.PENDING_TAG), 离线时顶部再说一句为什么还没收回
-export const PENDING_TAG = "代码权限待收回";
-export const PENDING_NOTE = "hxoad 离线, 它下次在线时自动收回代码权限";
+// 吊销时 hxoad 离线: 卡片换成一行 (同安卓的待收回行), 只有名字与这两句, 可关掉
+export const PENDING_LINE = "已吊销 · 代码权限待收回";
+export const PENDING_NOTE = "hxoad 在线后自动收回";
 export const OFFLINE_RESET = "hxoad 离线, 连上后才能重置会话";
 export const UNMAPPED = "未映射";
 
@@ -278,9 +278,21 @@ export function dispatchLine(a: Pick<MappedAgent, "product" | "name">): string |
   return manualDispatchLine(productName("cloud-user", a.product) || a.name);
 }
 
-/** 一行一个状态标签: 待收回的写 "代码权限待收回", 其余是状态词。 */
-export function stateLabel(a: Pick<MappedAgent, "state">, pending = false) {
-  return pending ? { label: PENDING_TAG, tone: "warning" as const } : { label: MAPPED_AGENT_STATE_LABEL[a.state], tone: AGENT_STATE_TONE[a.state] };
+/** 一个状态标签: 在线时是状态词与它的颜色; hxoad 离线时是离线前的状态, 去色 (同安卓 "离线前: 在做")。 */
+export function stateLabel(a: Pick<MappedAgent, "state">, stale = false) {
+  const word = MAPPED_AGENT_STATE_LABEL[a.state];
+  return stale ? { label: `离线前: ${word}`, tone: "muted" as const } : { label: word, tone: AGENT_STATE_TONE[a.state] };
+}
+
+// hxoa 检查点的常见阶段写中文; 认不出的原样
+const PHASE: Record<string, string> = { mode: "选流程", plan: "计划", research: "调研", investigate: "调研", design: "设计", impl: "实现", implement: "实现", fix: "修复", test: "测试", verify: "验证", review: "评审", ship: "提交", pr: "提交", done: "完成" };
+export const phaseText = (phase: string): string => PHASE[phase.toLowerCase()] ?? phase;
+
+/** hxoad 离线时顶部一句: 读到过就说下面是多久前的列表 (since 是 ago 的写法, 如 "3 分钟前")。 */
+export function offlineNote(since?: string): string {
+  const head = "连不上这台 hxoa (hxoad 没开或工作区没了)";
+  if (since === undefined) return `${head}, 连上后显示 Agent`;
+  return `${head}, 下面是${since === "刚刚" ? "刚才" : ` ${since}`}的列表; 重置会话要等它在线, 吊销照常可用`;
 }
 
 /** 工作区里不是经本群接入的 (没有外接令牌, 如主人本机直连 hxoa): 它们不在 "群里的 Agent" 里, 两处数字差的就是这些。 */
@@ -300,18 +312,17 @@ export function workspaceActs(a: Pick<MappedAgent, "grant">, me: string | undefi
 /** 动作停用的原因: hxoad 离线时重置会话发不出去 (吊销照常, 代码权限在线后补删); 可用返回 null。 */
 export const actBlocked = (act: WorkspaceAct, online: boolean): string | null => (act === "reset" && !online ? OFFLINE_RESET : null);
 
-/** 吊销时 hxoad 离线的 Agent: 服务端不再列出, 本机记着 (at 是吊销时刻), 行上标 "代码权限待收回"。 */
-export type PendingRevoke = { tok: string; name: string; at: number; agent?: MappedAgent };
+/** 吊销时 hxoad 离线的 Agent: 服务端不再列出, 本机记着 (at 是吊销时刻), 列表下一行 "已吊销 · 代码权限待收回"。 */
+export type PendingRevoke = { tok: string; name: string; at: number };
 export const addPending = (list: readonly PendingRevoke[], p: PendingRevoke): PendingRevoke[] => [...list.filter((x) => x.tok !== p.tok), p];
 /** 吊销之后读到在线: 服务端那次读已补删, 去掉 (同安卓 WorkspacePending)。 */
 export const settlePending = (list: readonly PendingRevoke[], status: Pick<MappingStatus, "online" | "checkedAt">): PendingRevoke[] =>
   status.online ? list.filter((p) => p.at > status.checkedAt) : [...list];
 
-/** 卡片列表: 工作区的 Agent, 待收回的标出 (不在列表里的补一行); 待收回的没有动作。 */
-export function agentRows(view: WorkspaceView, pending: readonly PendingRevoke[]): { a: MappedAgent; pending: boolean }[] {
-  const wait = new Set(pending.map((p) => p.tok));
-  const rows = view.agents.map((a) => ({ a, pending: wait.has(a.tok) }));
-  const listed = new Set(view.agents.map((a) => a.tok));
-  for (const p of pending) if (!listed.has(p.tok)) rows.push({ a: p.agent ?? { tok: p.tok, name: p.name, state: "idle" }, pending: true });
-  return rows;
-}
+export const dropPending = (list: readonly PendingRevoke[], tok: string): PendingRevoke[] => list.filter((p) => p.tok !== tok);
+
+/** 卡片列表与 Agent 数: 吊销了的不算 (离线时旧列表里还有它, 也拿掉), 它只在待收回那一行。 */
+export const liveAgents = (view: WorkspaceView, pending: readonly PendingRevoke[]): MappedAgent[] => {
+  const gone = new Set(pending.map((p) => p.tok));
+  return view.agents.filter((a) => !gone.has(a.tok));
+};

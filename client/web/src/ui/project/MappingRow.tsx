@@ -5,15 +5,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FolderGit2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { hxoaConns, hxoaState, mappingClear, mappingRead, mappingSet } from "../../core/hxoa";
-import { KitConfirm, KitLoading, KitNotice, KitOverlay, KitRow } from "../kit";
+import { KitLoading, KitNotice, KitOverlay, KitRow } from "../kit";
 import { errText, SettingsGroup } from "./parts";
 
 // 工作区映射的行与编辑弹层 (#612 P5): 切点 ui.project.mapping 的 core: 实现; 项目设置, 域菜单与群信息 "工作区" 段共用。
-// 叫 "本机工作区映射": 与项目设置里的 AIOA "工作区" 分开, 这里是 hxoa 在某台机器上的工作区
 // 只能选自己的 hxoa 接入 (管理令牌) 与其中开了 workers 的工作区 (同服务端 PUT /mappings/{scope} 的校验); home 库是共享契约不给映射, 只在界面去掉
 const WORD: Record<MappingScope["kind"], string> = { project: "项目", domain: "本域", room: "本群" };
 const UNMAPPED = "未映射";
-export const MAPPING_TITLE = "本机工作区映射";
+export const MAPPING_TITLE = "工作区映射";
 // 继承规则只在弹层里写一次
 const RULE = "群 > 域 > 项目, 近的覆盖远的";
 
@@ -48,7 +47,14 @@ function useChoices(open: boolean, conn: string) {
   return { conns, wss, err };
 }
 
-/** 编辑弹层: 选接入与工作区存; 本层有自己的映射时可删 (回落到上一层)。 */
+// 删了回落到哪一层: 群回落到域或项目, 域回落到项目, 项目没有上一层
+const DROP_NOTE: Record<MappingScope["kind"], string> = {
+  room: "删了本群用域或项目的映射; 连着的 Agent 不受影响。不能撤回。",
+  domain: "删了本域用项目的映射; 连着的 Agent 不受影响。不能撤回。",
+  project: "项目下没有自己映射的域与群不再有工作区。不能撤回。",
+};
+
+/** 编辑弹层: 选接入与工作区存; 本层有自己的映射时可删, 确认在弹层里就地切换 (overlay-nav.md: 不开第二层弹窗)。 */
 export function MappingEditor({ scope, title, current, open, onClose, onChanged }: { scope: MappingScope; title: string; current?: string; open: boolean; onClose: () => void; onChanged?: () => void }) {
   const [read, setRead] = useState<MappingRead | null>(null);
   const [conn, setConn] = useState("");
@@ -59,6 +65,7 @@ export function MappingEditor({ scope, title, current, open, onClose, onChanged 
   useEffect(() => {
     if (!open) return;
     setErr("");
+    setDropping(false);
     setRead(null);
     // 继承中时接入先选生效的那台 (是自己的才选得上), 工作区不预选, 占位写当前继承的名字: 原样存会变成本层覆盖
     void mappingRead(scope).then((r) => (setRead(r), setConn(r.mapping?.conn ?? r.effective?.mapping.conn ?? ""), setWs(r.mapping?.ws ?? "")), (e) => setErr(errText(e)));
@@ -77,6 +84,25 @@ export function MappingEditor({ scope, title, current, open, onClose, onChanged 
   };
   const inherited = !read?.mapping && read?.effective ? read.effective : null;
   const inheritedName = inherited ? (current ?? (inherited.mapping.conn === conn ? wss?.find((w) => w.id === inherited.mapping.ws)?.name : undefined) ?? "上一层的工作区") : undefined;
+  const drop = async () => {
+    try {
+      await mappingClear(scope);
+      onChanged?.();
+      onClose();
+    } catch (e) {
+      setErr(errText(e));
+    }
+  };
+  const confirm = (
+    <>
+      <Button type="button" variant="ghost" onClick={() => (setDropping(false), setErr(""))}>
+        取消
+      </Button>
+      <Button type="button" variant="destructive" data-mapping-drop onClick={() => void drop()}>
+        删除
+      </Button>
+    </>
+  );
   const footer = (
     <>
       {read?.mapping && (
@@ -94,9 +120,16 @@ export function MappingEditor({ scope, title, current, open, onClose, onChanged 
   );
   return (
     <>
-      <KitOverlay open={open} onClose={onClose} title={title} description={read ? `${mappingLine(scope, read, inheritedName ?? current)}。${RULE}` : undefined} footer={footer} testId="mapping-editor">
+      <KitOverlay
+        open={open}
+        onClose={onClose}
+        title={dropping ? `删除${WORD[scope.kind]}映射?` : title}
+        description={dropping ? DROP_NOTE[scope.kind] : read ? `${mappingLine(scope, read, inheritedName ?? current)}。${RULE}` : undefined}
+        footer={dropping ? confirm : footer}
+        testId="mapping-editor"
+      >
         {err && <KitNotice tone="danger">{err}</KitNotice>}
-        {!conns ? (
+        {dropping ? null : !conns ? (
           <KitLoading />
         ) : !conns.length ? (
           <KitNotice tone="muted">你还没有可用的 hxoa 接入, 先在 资源 → hxoa 里接一台 (要管理令牌), 再回来选工作区</KitNotice>
@@ -137,19 +170,6 @@ export function MappingEditor({ scope, title, current, open, onClose, onChanged 
           </>
         )}
       </KitOverlay>
-      <KitConfirm
-        open={dropping}
-        onOpenChange={setDropping}
-        title={`删除${WORD[scope.kind]}映射?`}
-        description={scope.kind === "project" ? "项目下没有自己映射的域与群不再有工作区。" : "删了回落到上一层的映射; 连着的 Agent 不受影响。"}
-        action="删除"
-        danger
-        onConfirm={async () => {
-          await mappingClear(scope);
-          onChanged?.();
-          onClose();
-        }}
-      />
     </>
   );
 }

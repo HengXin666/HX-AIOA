@@ -79,7 +79,9 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
                 items={[
                   { label: "重命名", onSelect: () => setAsk({ kind: "rename", domain: d }) },
                   { label: "更换头像", onSelect: () => changeFace({ kind: "domain", project: p.id, id: d.id }) },
+                  "sep",
                   { label: MAPPING_TITLE, onSelect: () => setAsk({ kind: "map", domain: d }) },
+                  "sep",
                   { label: "删除", danger: true, onSelect: () => setAsk({ kind: "drop", domain: d }) },
                 ]}
               />

@@ -1,6 +1,6 @@
 // 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
 import type { MappedAgent } from "@hx-aioa/protocol";
-import { LEGACY, actBlocked, addPending, agentRows, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, isGroupChat, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+import { LEGACY, actBlocked, addPending, dropPending, liveAgents, offlineNote, phaseText, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, isGroupChat, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -106,15 +106,18 @@ ok(workspaceView(off, on).name === "HX-AIOA" && workspaceView(off, on).agents.le
 ok(workspaceView(off).agents.length === 0 && workspaceView(off).stale === undefined && workspaceView(on, on).stale === undefined, "离线且没读到过: 空; 在线不算旧");
 ok(workspaceValue(st(false), on) === "HX-AIOA · 离线", "群信息一行离线时仍写工作区名");
 ok(actBlocked("reset", false) !== null && actBlocked("revoke", false) === null && actBlocked("reset", true) === null, "离线: 重置会话停用并写原因, 吊销照常");
-ok(stateLabel({ state: "working" }, true).label === "代码权限待收回" && stateLabel({ state: "working" }, true).tone === "warning", "待收回只换掉状态词, 仍是一个标签");
+ok(stateLabel({ state: "working" }, true).label === "离线前: 在做" && stateLabel({ state: "waiting" }, true).tone === "muted", "离线: 胶囊写离线前的状态并去色");
+ok(phaseText("impl") === "实现" && phaseText("VERIFY") === "验证" && phaseText("自定") === "自定", "检查点阶段写中文, 认不出的原样");
+ok(offlineNote("3 分钟前").includes("下面是 3 分钟前的列表") && offlineNote("刚刚").includes("下面是刚才的列表") && offlineNote().includes("连上后显示"), "离线横幅: 下面是多久前的列表");
 ok(dispatchLine({ product: "hark", name: "小 H" }) === "只在 Hark 对话里派活" && dispatchLine({ product: "codex" as never, name: "Codex" }) === null && dispatchLine({ name: "x" }) === null, "Hark 标 只在 Hark 对话里派活");
 ok(planText({ planStep: 2, planTotal: 5 }) === "第 3/5 步" && planText({ planStep: 5, planTotal: 5 }) === "5/5 步做完" && planText({}) === null, "计划一种写法");
 ok(outsideCount(on.agents) === 1 && outsideLine(1)?.includes("含 1 个本群外接入") && outsideLine(0) === null, "工作区比群里的 Agent 多出的是直连的");
 ok(ownerGoneNote("room").includes("群主或管理员可以删掉") && !ownerGoneNote("project", "开发组").includes("可以删掉") && ownerGoneNote("project", "开发组").includes("项目 开发组的设置里删"), "建映射的人离开: 继承来的指向它所在的那层");
 const pend = [{ tok: "x", name: "X", at: 150 }];
 ok(settlePending(pend, { online: false, checkedAt: 300 }).length === 1 && settlePending(pend, { online: true, checkedAt: 120 }).length === 1 && settlePending(pend, { online: true, checkedAt: 300 }).length === 0, "待收回: 吊销之后读到在线才去掉");
-const rows = agentRows(workspaceView(off, on), [{ tok: "h", name: "h", at: 150 }, { tok: "gone", name: "G", at: 150 }]);
-ok(rows.map((r) => `${r.a.tok}:${r.pending}`).join() === "h:true,me:false,gone:true", "待收回在行上标出, 不在列表里的补一行");
+const waiting = [{ tok: "h", name: "h", at: 150 }, { tok: "gone", name: "G", at: 150 }];
+ok(liveAgents(workspaceView(off, on), waiting).map((a) => a.tok).join() === "me", "吊销了的不在卡片里, 也不计 Agent 数 (离线旧列表里的也拿掉)");
+ok(dropPending(waiting, "h").map((p) => p.tok).join() === "gone", "待收回一行可关掉");
 
 // 群公告摘要
 ok(noticeSummary("  周五 发版\n\n记得 回归 ") === "周五 发版 记得 回归", "合成一行");
