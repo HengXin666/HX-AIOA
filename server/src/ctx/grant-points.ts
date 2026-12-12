@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, type AgentDispatched, type AgentSessionReset, type CtxGrant, type DispatchMode, type SessionTarget } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, cardStep, type AgentDispatched, type AgentSessionReset, type CtxGrant, type DispatchMode, type ProgressCard, type ProgressEvent, type SessionTarget } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -8,7 +8,7 @@ import type { PluginContext } from "../plugins/sdk/types";
 import type { GrantReq } from "./store";
 
 // 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
-// 切点运行时 (#578 P1) 落地前的最小版: 只这三个点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
+// 切点运行时 (#578 P1) 落地前的最小版: 只下表这些点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
 export type GrantCause = "revoke" | "end" | "prune" | "workspace";
 export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
@@ -22,6 +22,16 @@ export type GrantPoints = {
   "agent.session.reset": { in: { grant: CtxGrant; by: string; base: string; version: number; now: number }; out: AgentSessionReset };
   // 发到云 Agent 网关: uid 是颁发人, 网关要是他的; 有 projectId 发到那个对话, 只有 accountId 先新开对话 (标题 title), 都没有发到 Agent 当前对话
   "agent.session.send": { in: { uid: string; gateway: string; agentId: string; accountId?: string; projectId?: string; title: string; text: string }; out: { accountId?: string; projectId?: string; messageId?: string } };
+  // 派活闭环 (#612 P11, 设计第 8 节): 群里 @ 外接令牌说 "做 #N"; handled 为假时照普通 @ 送达
+  "workspace.dispatch": { in: { grant: CtxGrant; channel: string; seq: number; by: string; issue: number; mode: DispatchMode; text: string; now: number }; out: { handled: boolean } };
+  // 第一次给网关接入的云 Agent 派活: 它在颁发人哪个网关的哪个 Agent 上
+  "agent.session.target": { in: { grant: CtxGrant }; out: { target?: SessionTarget } };
+  // 进度卡换内容: (卡片, 事件) → 新卡片
+  "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
+  // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
+  "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; at: number }; out: { cards: number } };
+  // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
+  "vcs.issue.read": { in: { uid: string; number: number }; out: { title?: string; url?: string; repo?: string } };
 };
 export type GrantPoint = keyof GrantPoints;
 type In<P extends GrantPoint> = GrantPoints[P]["in"];
@@ -38,6 +48,11 @@ const LOGIN = "agent.grant.login";
 const DISPATCH = "agent.session.dispatch";
 const RESET = "agent.session.reset";
 const SEND = "agent.session.send";
+const WORK = "workspace.dispatch";
+const TARGET = "agent.session.target";
+const CARD = "workspace.card.update";
+const PR = "vcs.pr.event";
+const ISSUE_READ = "vcs.issue.read";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
@@ -83,3 +98,18 @@ export const resetAgentSession = (core: Core, x: Defaulted<typeof RESET, "versio
 
 /** 发到网关: core: 没有接上网关, 409。 */
 export const sendSession = (core: Core, x: In<typeof SEND>) => run(core, SEND, x, conflict(ERR_CTX_NO_GATEWAY));
+
+/** 群里 @ 派活 (P11): core: 不接, 照普通 @ 送达。 */
+export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WORK, x, async () => ({ handled: false }));
+
+/** 第一次派活的网关目标: core: 不知道。 */
+export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TARGET, x, async () => ({}));
+
+/** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
+export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));
+
+/** PR 事件: core: 什么也不改。 */
+export const prEvent = (core: Core, x: In<typeof PR>) => run(core, PR, x, async () => ({ cards: 0 }));
+
+/** issue 标题: core: 不知道。 */
+export const issueRead = (core: Core, x: In<typeof ISSUE_READ>) => run(core, ISSUE_READ, x, async () => ({}));

@@ -1,4 +1,4 @@
-import type { RoomRole } from "@hx-aioa/protocol";
+import { parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
@@ -16,6 +16,7 @@ import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { MessageText } from "./chat/MessageText";
 import { PendingFile } from "./chat/PendingFile";
+import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
@@ -62,6 +63,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const text = textOf(m);
   // 只有附件 (正文是 "[文件] 名字", 同安卓 GroupBody): 不画气泡, 直接放图片或文件卡
   const fileOnly = Boolean(d?.file) && text.startsWith(FILE_TEXT_PREFIX) && !m.fwd;
+  // 派活进度卡 (#636): 卡片顶替那一行文字, 同只有附件的消息不画气泡
+  const progress = d?.progress ? parseProgressCard(d.progress) : null;
   const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
@@ -110,7 +113,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         )
       }
       hit={hit}
-      bare={fileOnly}
+      bare={fileOnly || !!progress}
       after={
         <>
           {d?.file && !fileOnly && <FileView file={d.file} />}
@@ -132,7 +135,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {!fileOnly && <MessageText text={text} />}
+      {progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={text} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}

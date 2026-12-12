@@ -1,0 +1,121 @@
+package com.hengxin.aioa.proto
+
+import org.json.JSONObject
+
+// 派活进度卡 (#636, 切点 ui.chat.card.progress): 消息 data.progress 的解码与显示模型, 照协议 progress-card.ts 的 parseProgressCard / progressFace 移植,
+// 与 Web 读同一份样例 protocol/fixtures/progress-card/faces.json (ProgressCardTest)
+data class ProgressStep(val done: Int, val total: Int, val title: String? = null)
+data class ProgressPr(val number: Int, val url: String)
+data class ProgressCkpt(val phase: String, val text: String, val at: Long)
+data class ProgressManual(val line: String, val text: String)
+data class ProgressCard(
+    val issue: Int,
+    val agent: String,
+    val state: String,
+    val origin: String = ProgressCards.ORIGIN_GROUP,
+    val title: String? = null,
+    val url: String? = null,
+    val step: ProgressStep? = null,
+    val branch: String? = null,
+    val pr: ProgressPr? = null,
+    val ckpt: ProgressCkpt? = null,
+    val blocker: String? = null,
+    val manual: ProgressManual? = null,
+    val at: Long = 0,
+)
+
+// 显示模型: 语气 (tone) 用协议 ViewTone 的名字, 时刻 at 由页面画成 "多久前"
+data class FaceTag(val text: String, val tone: String)
+data class FaceLine(val text: String, val label: String? = null, val tone: String? = null, val at: Long? = null)
+data class FacePlan(val i: Int, val n: Int, val step: String)
+data class FaceCell(val label: String, val value: String)
+data class FaceLink(val label: String, val url: String)
+data class ProgressFace(
+    val title: String,
+    val state: FaceTag,
+    val series: Int,
+    val prefix: String? = null,
+    val plan: FacePlan? = null,
+    val ckpt: FaceLine? = null,
+    val err: FaceLine? = null,
+    val facts: List<FaceCell> = emptyList(),
+    val links: List<FaceLink> = emptyList(),
+    val manual: ProgressManual? = null,
+)
+
+object ProgressCards {
+    const val ORIGIN_GROUP = "group"
+    const val ORIGIN_HARK = "hark"
+    const val HARK_LABEL = "Hark"
+    const val HARK_ONLY = "只在 Hark 对话里派活"
+    private const val DONE = "done"
+    private const val BLOCKER_LABEL = "卡点"
+    private const val PLAN_DONE = "计划做完"
+    private const val WARNING = "warning"
+    private val STATES = mapOf("queued" to FaceTag("待开工", "muted"), "working" to FaceTag("在做", "success"), "blocked" to FaceTag("需要你看", WARNING), DONE to FaceTag("已完成", "primary"))
+    private val ORIGINS = setOf(ORIGIN_GROUP, ORIGIN_HARK)
+    private val BLOCK_PHASES = setOf("block", "blocked", "stuck", "卡住")
+    // 协议 THEME_SERIES 的个数, viewSeriesOf 取模用 (ProgressCardTest 核对 kit THEME_SERIES)
+    const val SERIES_COUNT = 5
+    private const val FNV_OFFSET = 0x811C9DC5.toInt()
+    private const val FNV_PRIME = 0x01000193
+
+    private fun count(o: JSONObject, k: String): Long? = (o.opt(k) as? Number)?.takeIf { it.toDouble() == Math.floor(it.toDouble()) && it.toDouble() >= 0 }?.toLong()
+    private fun str(o: JSONObject, k: String): String? = (o.opt(k) as? String)?.ifEmpty { null }
+
+    private fun stepOf(o: JSONObject?): ProgressStep? {
+        o ?: return null
+        val done = count(o, "done") ?: return null
+        val total = count(o, "total")?.takeIf { it > 0 } ?: return null
+        return ProgressStep(minOf(done, total).toInt(), total.toInt(), str(o, "title"))
+    }
+
+    /** 读 data.progress: 认不出的字段丢掉, 缺 issue / agent / 状态的整张当没有 (退回普通消息)。 */
+    fun parse(o: JSONObject?): ProgressCard? {
+        o ?: return null
+        val issue = count(o, "issue") ?: return null
+        val agent = str(o, "agent") ?: return null
+        val state = (o.opt("state") as? String)?.takeIf { it in STATES } ?: return null
+        val pr = o.optJSONObject("pr")?.let { p -> count(p, "number")?.let { n -> (p.opt("url") as? String)?.let { ProgressPr(n.toInt(), it) } } }
+        val ck = o.optJSONObject("ckpt")?.let { c ->
+            val phase = c.opt("phase") as? String
+            val text = c.opt("text") as? String
+            val at = count(c, "at")
+            if (phase != null && text != null && at != null) ProgressCkpt(phase, text, at) else null
+        }
+        val manual = o.optJSONObject("manual")?.let { m -> (m.opt("line") as? String)?.let { l -> (m.opt("text") as? String)?.let { ProgressManual(l, it) } } }
+        val origin = (o.opt("origin") as? String)?.takeIf { it in ORIGINS } ?: ORIGIN_GROUP
+        return ProgressCard(issue.toInt(), agent, state, origin, str(o, "title"), str(o, "url"), stepOf(o.optJSONObject("step")), str(o, "branch"), pr, ck, str(o, "blocker"), manual, count(o, "at") ?: 0)
+    }
+
+    /** 同协议 viewSeriesOf: 同一个名字永远同一号系列色 (FNV-1a 取模)。 */
+    fun seriesOf(id: String): Int {
+        var h = FNV_OFFSET
+        for (ch in id) h = (h xor ch.code) * FNV_PRIME
+        return (h.toLong() and 0xFFFFFFFFL).mod(SERIES_COUNT.toLong()).toInt()
+    }
+
+    private fun planOf(c: ProgressCard): FacePlan? {
+        val s = c.step ?: return null
+        val i = if (c.state == DONE) s.total else s.done
+        return FacePlan(i, s.total, s.title ?: if (i >= s.total) PLAN_DONE else "")
+    }
+
+    /** 同协议 progressFace: 标题 "#12 标题", 状态词与语气, 计划, 检查点 (block 阶段警示色), 卡点 (与检查点同文不重复), 小事实 (Hark 卡多一格说明), issue 与 PR 外链。 */
+    fun face(c: ProgressCard): ProgressFace {
+        val ck = c.ckpt
+        val pr = c.pr
+        return ProgressFace(
+            title = c.title ?: "#${c.issue}",
+            prefix = c.title?.let { "#${c.issue} " },
+            state = STATES.getValue(c.state),
+            series = seriesOf(c.agent),
+            plan = planOf(c),
+            ckpt = ck?.let { FaceLine(it.text.ifEmpty { it.phase }, it.phase, if (it.phase.lowercase() in BLOCK_PHASES) WARNING else null, it.at) },
+            err = c.blocker?.takeIf { it != ck?.text }?.let { FaceLine(it, BLOCKER_LABEL, WARNING) },
+            facts = listOfNotNull(FaceCell("Agent", c.agent), if (c.origin == ORIGIN_HARK || c.manual != null) FaceCell(HARK_LABEL, HARK_ONLY) else null, c.branch?.let { FaceCell("分支", it) }, pr?.let { FaceCell("PR", "#${it.number}") }),
+            links = listOfNotNull(c.url?.let { FaceLink("Issue #${c.issue}", it) }, pr?.let { FaceLink("PR #${it.number}", it.url) }),
+            manual = c.manual,
+        )
+    }
+}

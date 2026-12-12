@@ -2,6 +2,7 @@ import { AGENT_INIT_VERSION, type AgentProduct, sessionState, sessionViaOf, type
 import { ApiFail } from "../http";
 import type { MappingStore } from "./mapping";
 import type { HxoaHub } from "./plugin";
+import { observeAgents, obsOfStatus } from "./cards";
 import { ensurePush } from "./push";
 import type { HxoaService } from "./service";
 
@@ -77,10 +78,10 @@ const NO_PRODUCT: ProductOf = () => undefined;
  * 切点 workspace.status.read 的 core: 实现: 用建映射账号的管理令牌并行读 state 与 activity, 只留映射的工作区。
  * state 读不到或工作区没了就是离线; activity 读不到 (hxoa 太老, 偶发错误) 只少计划与检查点, 不算离线。
  */
-export async function readStatus(svc: HxoaService, store: MappingStore, m: Mapping, now = Date.now(), productOf: ProductOf = NO_PRODUCT, seen?: (s: HxoaState) => void): Promise<MappingStatus> {
+export async function readStatus(svc: HxoaService, store: MappingStore, m: Mapping, now = Date.now(), productOf: ProductOf = NO_PRODUCT, seen?: (s: HxoaState, a: HxoaActivity | null) => void): Promise<MappingStatus> {
   const offline: MappingStatus = { online: false, checkedAt: now, agents: [] };
   const [state, act] = await Promise.all([svc.state(m.conn).catch(() => null), svc.activity(m.conn).catch((): HxoaActivity | null => null)]);
-  if (state) seen?.(state);
+  if (state) seen?.(state, act);
   const ws = state?.workspaces.find((w) => w.id === m.ws);
   if (!ws) return offline;
   // 吊销过的不再列, 不管这次补删成没成
@@ -100,8 +101,16 @@ export async function readMapped(hub: HxoaHub, m: Mapping, origin: string, now =
   const grants = new Map(hub.mappings.links(m.conn).map((l) => [l.tok, l.grant]));
   const pushed = hub.live.status(m, grants, hub.mappings.unrevoked(m.conn), now);
   if (pushed) return { ...pushed, agents: pushed.agents.map((a) => withGrant(a, hub.mappings, productOf)) };
-  const s = await readStatus(hub.of(m.owner), hub.mappings, m, now, productOf, (st) => hub.live.seed(m.conn, st));
+  hub.origin = origin;
+  let act: HxoaActivity | null = null;
+  const s = await readStatus(hub.of(m.owner), hub.mappings, m, now, productOf, (st, a) => {
+    hub.live.seed(m.conn, st);
+    act = a;
+  });
   if (s.online) await ensurePush(hub, m.owner, m.conn, origin, now);
+  // 进度卡也跟轮询走 (#612 P11): 轮询才有当前步骤标题与卡点
+  const core = hub.core();
+  if (s.online && core) await observeAgents(core, hub, m.conn, obsOfStatus(m, s, act), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
   return s;
 }
 

@@ -15,6 +15,7 @@ import {
   type CtxGrant,
   type CtxScope,
   type Mapping,
+  type MappingHit,
   type MappingPlace,
   type MappingRead,
   type MappingScope,
@@ -110,6 +111,8 @@ function placeOf(core: Core, s: MappingScope): MappingPlace {
 }
 
 const roomScope = (channel: string): MappingScope => ({ kind: "room", channel });
+/** 群按继承生效的映射 (派活与进度卡用, #612 P11)。 */
+export const roomMapping = (core: Core, hub: HxoaHub, channel: string): MappingHit | null => hub.mappings.resolve(placeOf(core, roomScope(channel)));
 
 /** 只有账号本人 (主人或子号) 能调, Agent 的 key 不行; 再按动作判范围。 */
 const person = (h: (c: ReqCtx, uid: string) => Promise<Response> | Response): Handler => (c) => {
@@ -203,7 +206,7 @@ async function revoke(c: ReqCtx, uid: string): Promise<Response> {
 }
 
 /** 连接令牌只记了接入不记工作区: 授权范围现在解析到的映射要和这个群的同接入同工作区, 否则别处的 Agent 能经这个群被读会话, 重置与吊销。 */
-function sameWorkspace(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant): boolean {
+export function sameWorkspace(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant): boolean {
   const place = grantPlace(core, grant.scope);
   const g = place ? hub.mappings.resolve(place)?.mapping : undefined;
   return !!g && g.conn === m.conn && g.ws === m.ws;

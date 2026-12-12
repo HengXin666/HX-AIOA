@@ -27,6 +27,7 @@ import { KitImagePicker } from "../kit/image-picker";
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
+// 进度卡 (#636): &progress 四张派活进度卡
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
@@ -82,6 +83,19 @@ if (Q.has("media")) {
   MESSAGES.push(
     ev(xm, "", 2, { data: { title: "发版页截图", severity: "info", file: { id: "f5", name: "发版页-1440.png", size: 201_004, mime: "image/png" } } }),
     ev(bot, "构建周报", 1, { data: { title: "构建周报", severity: "info", html: CARD_HTML } }),
+  );
+}
+// &progress (#636): 派活进度卡, 在做 (第 2/3 步) / 需要你看 / 已完成 / 群里派给 Hark (展开那一句可复制)
+if (Q.has("progress")) {
+  const codex = src("ctx:g-codex", "Codex", "ctx");
+  const hark = src("ctx:g-hark", "Hark", "ctx");
+  const url = (k: string, n: number) => `https://github.com/HengXin666/HX-AIOA/${k}/${n}`;
+  const card = (who: { id: string; name: string }, at: number, progress: Record<string, unknown>) => ev(who, "", at, { data: { title: "进度卡", severity: "info", progress: { origin: "group", agent: who.name, at: NOW - at * MIN, ...progress } } });
+  MESSAGES.push(
+    card(codex, 2.5, { issue: 12, title: "进度卡两端渲染", url: url("issues", 12), state: "working", step: { done: 1, total: 3, title: "写 Web 卡片" }, branch: "hxoa/oa_2-12-card", ckpt: { phase: "impl", text: "协议 progressFace 写完, 两端读同一份样例", at: NOW - 4 * MIN } }),
+    card(codex, 2, { issue: 7, title: "群信息工作区段", url: url("issues", 7), state: "blocked", step: { done: 2, total: 4, title: "过切面棘轮" }, branch: "hxoa/oa_3-7-ws", ckpt: { phase: "verify", text: "单测通过", at: NOW - 3 * MIN }, blocker: "check:aop: 新文件要主人放行" }),
+    card(codex, 1.5, { issue: 9, title: "心跳推送", url: url("issues", 9), state: "done", step: { done: 3, total: 3, title: "开 PR" }, branch: "hxoa/oa_2-9-push", pr: { number: 40, url: url("pull", 40) } }),
+    card(hark, 1, { issue: 21, title: "工作区映射文档", url: url("issues", 21), state: "queued", manual: { line: "在原对话里发这句", text: "新活: #21 工作区映射文档, 照 #612 的约定做, 每步 hxoa ckpt" } }),
   );
 }
 const UNREAD = Number(Q.get("unread")) || 0;

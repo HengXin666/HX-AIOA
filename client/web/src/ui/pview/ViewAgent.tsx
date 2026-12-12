@@ -17,7 +17,7 @@ const when = (t?: ViewTime & { label?: string }) =>
   );
 
 /** 一行: 右侧优先时刻, 没有时刻才是 note; 有时刻时 note 接在正文后。 */
-const lineOf = (l?: ViewLine): KitLine | undefined =>
+export const lineOf = (l?: ViewLine): KitLine | undefined =>
   l && { label: l.label, text: l.text, tone: l.tone, note: l.time ? l.note : undefined, end: l.time ? when(l.time) : l.note };
 
 function Card({ c }: { c: ViewCard }) {
