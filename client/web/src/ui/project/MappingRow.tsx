@@ -10,7 +10,7 @@ import { errText, SettingsGroup } from "./parts";
 
 // 工作区映射的行与编辑弹层 (#612 P5): 切点 ui.project.mapping 的 core: 实现; 项目设置, 域菜单与群信息 "工作区" 段共用。
 // 叫 "本机工作区映射": 与项目设置里的 AIOA "工作区" 分开, 这里是 hxoa 在某台机器上的工作区
-// 只能选自己的 hxoa 接入 (管理令牌) 与其中开了 workers 的工作区, 同服务端 PUT /mappings/{scope} 的校验
+// 只能选自己的 hxoa 接入 (管理令牌) 与其中开了 workers 的工作区 (同服务端 PUT /mappings/{scope} 的校验); home 库是共享契约不给映射, 只在界面去掉
 const WORD: Record<MappingScope["kind"], string> = { project: "项目", domain: "本域", room: "本群" };
 const UNMAPPED = "未映射";
 export const MAPPING_TITLE = "本机工作区映射";
@@ -36,7 +36,14 @@ function useChoices(open: boolean, conn: string) {
   }, [open]);
   useEffect(() => {
     setWss(null);
-    if (open && conn) void hxoaState(conn).then((s) => (setWss(s.workspaces.filter((w) => w.workers && !w.homeLib)), setErr("")), (e) => (setWss([]), setErr(errText(e))));
+    if (!open || !conn) return;
+    // 换了接入后先前那台的回应作废, 不盖掉新选的列表
+    let live = true;
+    void hxoaState(conn).then(
+      (s) => live && (setWss(s.workspaces.filter((w) => w.workers && !w.homeLib)), setErr("")),
+      (e) => live && (setWss([]), setErr(errText(e))),
+    );
+    return () => void (live = false);
   }, [open, conn]);
   return { conns, wss, err };
 }
@@ -52,6 +59,7 @@ export function MappingEditor({ scope, title, current, open, onClose, onChanged 
   useEffect(() => {
     if (!open) return;
     setErr("");
+    setRead(null);
     // 继承中时接入先选生效的那台 (是自己的才选得上), 工作区不预选, 占位写当前继承的名字: 原样存会变成本层覆盖
     void mappingRead(scope).then((r) => (setRead(r), setConn(r.mapping?.conn ?? r.effective?.mapping.conn ?? ""), setWs(r.mapping?.ws ?? "")), (e) => setErr(errText(e)));
   }, [open, scope]);
@@ -79,7 +87,7 @@ export function MappingEditor({ scope, title, current, open, onClose, onChanged 
       <Button type="button" variant="ghost" onClick={onClose}>
         取消
       </Button>
-      <Button type="button" disabled={!conn || !ws || !wss?.some((w) => w.id === ws)} onClick={() => void save()}>
+      <Button type="button" disabled={!read || !conn || !ws || !wss?.some((w) => w.id === ws)} onClick={() => void save()}>
         保存
       </Button>
     </>

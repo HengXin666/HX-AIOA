@@ -204,6 +204,7 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   if (!ws) return err ? <KitError reason={err} onRetry={() => void reload()} /> : <KitLoading />;
   const mine = new Set((grants ?? []).map((g) => g.id));
   const editable = canEditMapping(who);
+  // 失败抛给 KitConfirm 留在框里显示原因 (confirm.md 第 7 条), 成功与失败都重取一次
   const run = async (a: NonNullable<Ask>) => {
     try {
       if (a.act === "revoke") {
@@ -214,10 +215,9 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         if (r.manual) setPaste({ ...r.manual, name: a.agent.name, product: productName("cloud-user", a.agent.product) || a.agent.name });
         else kitToast.success(`已重置 ${a.agent.name} 的会话`);
       }
-    } catch (e) {
-      kitToast.error(errText(e));
+    } finally {
+      void reload();
     }
-    await reload();
   };
   const view = hit ? workspaceView(hit.status, last) : null;
   const rows = view ? agentRows(view, pending) : [];

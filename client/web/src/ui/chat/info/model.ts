@@ -221,7 +221,7 @@ export const RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对
 export const REVOKE_NOTE = "它的外接令牌与这个工作区的代码权限一起收回, 之后读不了群, 也调不了 hxoa。不能撤回。";
 // 吊销时 hxoad 离线: 行上一个状态标签 (同安卓 Workspace.PENDING_TAG), 离线时顶部再说一句为什么还没收回
 export const PENDING_TAG = "代码权限待收回";
-export const PENDING_NOTE = "hxoad 离线, 它下次在线时自动补删工作区令牌";
+export const PENDING_NOTE = "hxoad 离线, 它下次在线时自动收回代码权限";
 export const OFFLINE_RESET = "hxoad 离线, 连上后才能重置会话";
 export const UNMAPPED = "未映射";
 
