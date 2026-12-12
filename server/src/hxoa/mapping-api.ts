@@ -204,7 +204,7 @@ async function revoke(c: ReqCtx, uid: string): Promise<Response> {
 }
 
 /** 连接令牌只记了接入不记工作区: 授权范围现在解析到的映射要和这个群的同接入同工作区, 否则别处的 Agent 能经这个群被读会话, 重置与吊销。 */
-function sameWorkspace(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant): boolean {
+export function sameWorkspace(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant): boolean {
   const place = grantPlace(core, grant.scope);
   const g = place ? hub.mappings.resolve(place)?.mapping : undefined;
   return !!g && g.conn === m.conn && g.ws === m.ws;

@@ -1,4 +1,4 @@
-import { sessionViaOf, type CtxGrant, type EventInput, type PromptId, type ProgressCard, type RouteInfo } from "@hx-aioa/protocol";
+import { sessionViaOf, type CtxGrant, type EventInput, type PromptId, type ProgressCard } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { refOf } from "../chat";
 import type { Core } from "../core";
@@ -6,13 +6,12 @@ import { dispatchSession, issueRead, sessionTarget, type GrantAdvices, type Gran
 import { ctxSource } from "../ctx/mention";
 import { say } from "../prompts/book";
 import { openCard } from "./cards";
-import { mappingAllowed, roomMapping } from "./mapping-api";
+import { mappingAllowed, roomMapping, sameWorkspace } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
 
 type In = GrantPoints["workspace.dispatch"]["in"];
 const DISPATCH: PromptId = "agent-dispatch";
 const SESSION = "workspace.agent.session";
-const ROUTE_REPLY: RouteInfo = { action: "push", channels: ["ws"], reason: "派活被拒" };
 const ERR_SENT = "派活没发出去: ";
 const denied = (name: string) => `只有接入 ${name} 的人或本群工作区映射的主人能给它派活, 这次没有派出去。`;
 
@@ -22,7 +21,7 @@ async function reply(core: Core, g: CtxGrant, x: In, text: string): Promise<void
   input.channel = x.channel;
   const ref = core.store.bySeq(x.seq);
   if (ref) input.reply = refOf(ref);
-  await core.pipeline.fromInput(input, { source: await ctxSource(core, g, x.channel) }, ROUTE_REPLY);
+  await core.pipeline.fromInput(input, { source: await ctxSource(core, g, x.channel) });
 }
 
 /** 初始化提示里的服务地址: 登记 hxoad 推送时用的地址, 没登记过用最近一次读群工作区的地址。 */
@@ -46,7 +45,7 @@ async function send(core: Core, hub: HxoaHub, conn: string, x: In, card: Progres
 }
 
 /**
- * 切点 workspace.dispatch 上 hxoa 插件的一层 (#612 P11): 只接经映射接入, 且本群映射的正是它接的那台 hxoad 的令牌;
+ * 切点 workspace.dispatch 上 hxoa 插件的一层 (#612 P11): 只接经映射接入, 且本群映射的正是它授权范围所在的那个工作区的令牌;
  * 颁发人或映射主人才能派 (同 P12), 别人 @ 时回一句不送达; 派出去后开一张进度卡。
  */
 export const DISPATCH_ASPECTS: GrantAdvices<HxoaHub> = {
@@ -55,7 +54,8 @@ export const DISPATCH_ASPECTS: GrantAdvices<HxoaHub> = {
     const link = hub.mappings.linkByGrant(x.grant.id);
     const core = ctx.core();
     const hit = link ? roomMapping(core, hub, x.channel) : null;
-    if (!link || !hit || hit.mapping.conn !== link.conn) return next();
+    // 本群映射的不是它的授权范围解析到的那个工作区 (同 P12 会话接口的 404): 不当派活, 照普通 @
+    if (!link || !hit || hit.mapping.conn !== link.conn || !sameWorkspace(core, hub, hit.mapping, x.grant)) return next();
     if (!mappingAllowed(core, x.by, { act: SESSION, owner: link.owner, issuer: x.grant.uid })) {
       await reply(core, x.grant, x, denied(x.grant.name));
       return { handled: true };

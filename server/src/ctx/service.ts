@@ -67,8 +67,10 @@ export class CtxService {
       const g = this.store.grant(id);
       if (!g || g.expires <= Date.now() || !this.core().users.get(g.uid)) continue;
       const rd = new CtxReader(this.core(), g);
-      if (cmd && ctxTriggered(ev, id) && hopOf(ev) <= CTX_HOP_MAX && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd);
-      else if (fires(rd, ev)) this.deliver(rd, ev);
+      const hit = fires(rd, ev);
+      // 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活
+      if (cmd && !hopOf(ev) && ctxTriggered(ev, id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
+      else if (hit) this.deliver(rd, ev);
     }
   }
 
@@ -79,7 +81,7 @@ export class CtxService {
   }
 
   /** 派活 (切点 workspace.dispatch): 接了 (派出去或回了拒绝) 就不再当普通 @ 送给 Agent。 */
-  private async dispatchOr(rd: CtxReader, ev: Envelope, cmd: NonNullable<ReturnType<typeof parseDispatch>>): Promise<void> {
+  private async dispatchOr(rd: CtxReader, ev: Envelope, cmd: NonNullable<ReturnType<typeof parseDispatch>>, hit: boolean): Promise<void> {
     const core = this.core();
     let handled = false;
     try {
@@ -88,7 +90,7 @@ export class CtxService {
     } catch (e) {
       console.error("派活出错:", e);
     }
-    if (!handled && fires(rd, ev)) this.deliver(rd, ev);
+    if (!handled && hit) this.deliver(rd, ev);
   }
 
   /** 触发包送到了监听者: 记下因果 (回帖接着它的深度), 该群显示机器人处理中。 */

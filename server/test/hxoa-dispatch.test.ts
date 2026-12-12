@@ -132,6 +132,8 @@ async function setup() {
   ]);
   Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: { ...host, on: () => true } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
+  // 卡片不写死路由, 走规则引擎: 补上夹具里规则引擎要的设置与时区
+  Object.assign((t.core.pipeline as unknown as { config: object }).config, { settings: async () => ({}), tz: async () => "Asia/Shanghai" });
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   for (const u of ["u_pa", "u_in", "u_x"]) t.projects.joinWorkspace(WS, u, "member");
   t.projects.ensureProject(proj("j:a"));
@@ -215,13 +217,14 @@ test("闭环: 群里 @ 做 #12 → 派到网关并出卡 → 心跳推进 (节�
   const first = t.cardMsg(g.id, row.id)!;
   assert.equal(first.source.id, ctxSourceId(g.id), "卡片由这个 Agent 发");
   assert.equal(first.data.progress?.issue, 12);
-  assert.equal(first.route?.action, "push", "新卡提醒一次");
+  assert.notEqual(first.route?.action, "silent", "新卡照群消息提醒");
 
   // 心跳: 第 1/3 步; 10 秒后又一步被节流, 30 秒后补发; 同一个消息 id
   const T = Date.now();
   await t.beat(T + 1000, [t.lane(link.tok, T + 1000, "1/3", "plan: 三步")]);
   const m1 = t.cardMsg(g.id, row.id)!;
-  assert.deepEqual([m1.id, m1.data.progress?.state, m1.data.progress?.step?.done, m1.route?.action], [first.id, "working", 1, "silent"]);
+  assert.deepEqual([m1.id, m1.data.progress?.state, m1.data.progress?.step?.done], [first.id, "working", 1]);
+  assert.ok(!["push", "alert"].includes(m1.route?.action ?? ""), "换内容不响铃 (规则引擎: 同一事件更新)");
   await t.beat(T + 10_000, [t.lane(link.tok, T + 10_000, "2/3", "impl: 协议写好")]);
   assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.step?.done, 1, "不到 30 秒不重发");
   assert.equal(t.hub.cards.get(row.id)!.dirty, true);
@@ -246,7 +249,7 @@ test("闭环: 群里 @ 做 #12 → 派到网关并出卡 → 心跳推进 (节�
   assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.pr?.url, `https://github.com/${REPO}/pull/40`);
   await t.pr("closed", true, "Closes #12\nRefs #612", T + 102_000);
   const end = t.cardMsg(g.id, row.id)!;
-  assert.deepEqual([end.id, end.data.progress?.state, end.route?.action], [first.id, "done", "push"]);
+  assert.deepEqual([end.id, end.data.progress?.state], [first.id, "done"]);
   assert.equal(t.hub.cards.get(row.id)!.done, true);
   await t.beat(T + 200_000, [t.lane(link.tok, T + 200_000, "3/3", "ship: 收尾")]);
   assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.state, "done", "收了的卡心跳不再动");

@@ -17,7 +17,6 @@ import {
   type ProgressAgentEvent,
   type ProgressCard,
   type ProgressEvent,
-  type RouteInfo,
   type SourceRef,
 } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
@@ -28,9 +27,6 @@ import type { CardRow } from "./card-store";
 import { roomMapping } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
 
-// 新卡与收卡在群里提醒一次, 中间的步骤静默换内容
-const ROUTE_LOUD: RouteInfo = { action: "push", channels: ["ws"], reason: "进度卡" };
-const ROUTE_QUIET: RouteInfo = { action: "silent", channels: ["ws"], reason: "进度卡更新" };
 const CARD_ID_PREFIX = "card_";
 
 // Agent 的一次进度: 群工作区状态的一行, 加上 activity 才有的当前步骤标题与卡点; ws 用来核对 Hark 的群映射的是不是这个工作区
@@ -41,10 +37,13 @@ async function sourceOf(core: Core, row: CardRow): Promise<SourceRef> {
   return g ? ctxSource(core, g, row.channel) : { id: ctxSourceId(row.grant), name: row.card.agent, type: CTX_SOURCE_TYPE };
 }
 
-/** 卡片发进群: 同一张卡用同一个 dedupeKey, 换内容时同一个消息 id 重发; 旧客户端看到一行 "#12 标题 · 在做 · 第 2/3 步"。 */
-async function post(core: Core, row: CardRow, route: RouteInfo): Promise<void> {
+/**
+ * 卡片发进群: 同一张卡用同一个 dedupeKey, 换内容时同一个消息 id 重发; 旧客户端看到一行 "#12 标题 · 在做 · 第 2/3 步"。
+ * 响不响交给规则引擎 (推送切点): 新卡照群消息, 换内容是 "同一事件更新" 静默。
+ */
+async function post(core: Core, row: CardRow): Promise<void> {
   const input: EventInput = { kind: "event", channel: row.channel, dedupeKey: PROGRESS_DEDUPE_PREFIX + row.id, data: { title: progressText(row.card), severity: "info", progress: row.card } };
-  await core.pipeline.fromInput(input, { source: await sourceOf(core, row) }, route);
+  await core.pipeline.fromInput(input, { source: await sourceOf(core, row) });
 }
 
 export type NewCard = Omit<CardRow, "id" | "created" | "wrote" | "dirty" | "done">;
@@ -53,7 +52,7 @@ export type NewCard = Omit<CardRow, "id" | "created" | "wrote" | "dirty" | "done
 export async function openCard(core: Core, hub: HxoaHub, c: NewCard, now: number): Promise<CardRow> {
   const row: CardRow = { ...c, id: randomId(CARD_ID_PREFIX), created: now, wrote: now, dirty: false, done: c.card.state === "done" };
   hub.cards.put(row);
-  await post(core, row, ROUTE_LOUD);
+  await post(core, row);
   return row;
 }
 
@@ -71,7 +70,7 @@ export async function applyCard(core: Core, hub: HxoaHub, row: CardRow, event: P
   }
   const out: CardRow = { ...row, card: next, wrote: now, dirty: false, done: next.state === "done" };
   hub.cards.put(out);
-  await post(core, out, out.done ? ROUTE_LOUD : ROUTE_QUIET);
+  await post(core, out);
   return true;
 }
 
