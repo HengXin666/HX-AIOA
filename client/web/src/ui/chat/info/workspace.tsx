@@ -1,4 +1,4 @@
-import { domainTarget, viewSeriesOf, type ChatMeta, type ChatWorkspace, type ManualPaste, type MappedAgent, type MappingHit, type MappingScope, type MappingStatus } from "@hx-aioa/protocol";
+import { domainTarget, productName, viewSeriesOf, type ChatMeta, type ChatWorkspace, type ManualPaste, type MappedAgent, type MappingHit, type MappingScope, type MappingStatus } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { FolderGit2, Pencil, RotateCcw, Unplug } from "lucide-react";
@@ -178,6 +178,9 @@ function AgentCard({ a, pending, stale, online, acts, onAct }: { a: MappedAgent;
 
 type Ask = { act: WorkspaceAct; agent: MappedAgent } | null;
 
+// Hark 这类只在自己对话里派活: 初始化提示里的 "这里" 指那个对话, 不是群
+const pasteNote = (product: string) => `会话已重置。新开一个 ${product} 对话发这段; 文中的 "这里" 就是那个 ${product} 对话, 不是群`;
+
 /** 子页 workspace: 顶部状态块 (含改映射), 每个 Agent 一张卡 (重置会话 / 吊销, 都先确认); 离线时保留上次的卡片并变旧。 */
 export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const ch = meta.channel;
@@ -188,7 +191,7 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
   const name = useSourceName(hit);
   const [ask, setAsk] = useState<Ask>(null);
   const [editing, setEditing] = useState(false);
-  const [paste, setPaste] = useState<(ManualPaste & { name: string }) | null>(null);
+  const [paste, setPaste] = useState<(ManualPaste & { name: string; product: string }) | null>(null);
   const [pending, setPending] = useState<PendingRevoke[]>(() => pendings.get(ch) ?? []);
   const room = useMemo<MappingScope>(() => ({ kind: "room", channel: ch }), [ch]);
   const keep = useCallback((list: PendingRevoke[]) => (pendings.set(ch, list), setPending(list)), [ch]);
@@ -208,7 +211,7 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         if (r.pending) keep(addPending(pending, { tok: a.agent.tok, name: a.agent.name, at: Date.now(), agent: a.agent }));
       } else {
         const r = await workspaceReset(ch, a.agent.tok);
-        if (r.manual) setPaste({ ...r.manual, name: a.agent.name });
+        if (r.manual) setPaste({ ...r.manual, name: a.agent.name, product: productName("cloud-user", a.agent.product) || a.agent.name });
         else kitToast.success(`已重置 ${a.agent.name} 的会话`);
       }
     } catch (e) {
@@ -272,7 +275,7 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         open={!!paste}
         onClose={() => setPaste(null)}
         title={`${paste?.name ?? ""}: ${paste?.line ?? ""}`}
-        description="会话已重置。它只在自己的对话里派活, 由你把这段发过去"
+        description={paste ? pasteNote(paste.product) : undefined}
         footer={
           paste && (
             <>
