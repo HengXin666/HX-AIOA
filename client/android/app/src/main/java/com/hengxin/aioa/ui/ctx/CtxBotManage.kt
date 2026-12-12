@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectTarget
@@ -30,8 +31,10 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
     var archive by remember(bot.id, bot.archive) { mutableStateOf(bot.archive != false) }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf<CtxGrantTarget?>(null) }
+    var asking by remember { mutableStateOf(false) }
     val id = bot.id.removePrefix(Ctx.MENTION_PREFIX)
-    fun pick(t: CtxGrantTarget?) {
+    fun apply(t: CtxGrantTarget?) {
         if (busy) return
         val prev = target
         target = t
@@ -41,6 +44,12 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             api.patchBot(id, t).onSuccess { target = it.target; onChanged() }.onFailure { target = prev; err = it.message ?: "没存上, 已恢复" }
             busy = false
         }
+    }
+    fun pick(t: CtxGrantTarget?) {
+        if (busy) return
+        if (t?.gateway == target?.gateway && t?.agentId == target?.agentId) return
+        ask = t
+        asking = true
     }
     fun flip(on: Boolean) {
         if (busy) return
@@ -68,4 +77,18 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
         onPick = { pick(it) },
         onFlip = { flip(it) },
     )
+    if (asking) {
+        KitConfirm(
+            true,
+            "重置 ${bot.name} 的会话?",
+            {
+                asking = false
+                apply(ask)
+            },
+            { asking = false },
+            action = "重置",
+            description = "下一句活会发到新选的账号的新对话; 旧对话保留, 不再继续。",
+            danger = true,
+        )
+    }
 }

@@ -1,4 +1,4 @@
-import { PATH_AVATAR, PATH_CHATS, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
+import { PATH_AVATAR, PATH_CHATS, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { chats } from "../../core/chats";
 import { link } from "../../core/link";
@@ -33,8 +33,8 @@ const BOTS: CtxChatBot[] = [
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false },
 ];
 // 网关与工作区 (#641): 管理弹层按 target.gateway / agentId 解析 "接的账号"; 改归档开关时回 grant
-const GATEWAYS = [{ id: "gw_hark", name: "Hark 网关", base: "https://hark.example", at: MOCK_NOW }];
-const WORKSPACE = { groups: [], agents: [{ id: "agent_hark", name: "Hark 助手", groupId: "g_hark", accountId: "acc_hark", status: "working" }], accounts: [] };
+const GATEWAYS = [{ id: "gw_hark", name: "家里", base: "https://hark.example", at: MOCK_NOW }];
+const WORKSPACE = { groups: [], agents: [{ id: "agent_hark", name: "Hark", groupId: "g_hark", accountId: "acc_hark", status: "working" }], accounts: [] };
 const GRANT = {
   id: BOTS[0]!.id.slice("ctx:".length),
   name: BOTS[0]!.label,
@@ -72,6 +72,7 @@ mockApi(ME, (path, init) => {
   if (path === PATH_FAVORITES) return { favorites: [] };
   if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_hark")) return WORKSPACE;
+  if (path === PATH_CLOUD_AGENT_QUOTA.replace("{id}", "gw_hark")) return { accounts: [{ accountId: "acc_hark", meters: [{ id: "daily", label: "今日额度", used: 20, limit: 100, unit: "token", percent: 20 }] }], totals: [] };
   if (path === PATH_CTX_GRANT.replace("{id}", GRANT.id) && init?.method === "PATCH") {
     const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean };
     return { grant: { ...GRANT, ...p } };

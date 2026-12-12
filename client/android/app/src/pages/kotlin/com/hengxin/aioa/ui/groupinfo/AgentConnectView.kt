@@ -141,7 +141,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
         groups.forEach { g ->
             val items = list.filter { it.gateway == g }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                KitText(if (groups.size > 1) "${ConnectWs.TARGET_PICK} · ${items.first().gatewayName}" else ConnectWs.TARGET_PICK, color = c.textSecondary)
+                KitText("${ConnectWs.TARGET_GATEWAY} · ${items.first().gatewayName}", color = c.textSecondary)
                 KitChips(
                     items, { it.value == value }, { ConnectWs.targetLabel(it) },
                     { t -> if (enabled && t.value != value) onChange(t.value) }, wrap = true,

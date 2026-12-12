@@ -3,10 +3,10 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
-import { caGateways, caWorkspace } from "../../../core/cloud-agent";
+import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { ctx } from "../../../core/ctx";
-import { KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
-import { archiveOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetValueOf, type TargetNames } from "./model";
+import { KitConfirm, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
+import { archiveOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
 type Targets = { names: TargetNames; options: ConnectTarget[] };
@@ -17,7 +17,11 @@ function loadTargets(): Promise<Targets> {
   pending ??= (async () => {
     const gws = await caGateways().catch(() => []);
     const list = await Promise.all(
-      gws.map(async (g) => ({ id: g.id, name: g.name, agents: (await caWorkspace(g.id).catch(() => null))?.agents ?? [] })),
+      gws.map(async (g) => {
+        const [ws, quota] = await Promise.all([caWorkspace(g.id).catch(() => null), caQuota(g.id).catch(() => null)]);
+        const agents = (ws?.agents ?? []).map((a) => ({ ...a, quota: targetQuota(quota?.accounts ?? [], a.accountId) }));
+        return { id: g.id, name: g.name, agents };
+      }),
     );
     const loaded = { names: targetNamesOf(list), options: targetOptionsOf(list) };
     cached = loaded;
@@ -51,6 +55,7 @@ export function useTargetNames(enabled = true): TargetNames {
 export function BotManage({ channel, bot, onClose }: { channel: string; bot: CtxChatBot; onClose: () => void }) {
   const { names, options } = useTargets();
   const [target, setTarget] = useState<CtxGrantTarget | undefined>(bot.target);
+  const [ask, setAsk] = useState<CtxGrantTarget | null | undefined>(undefined);
   const [on, setOn] = useState(archiveOn(bot));
   useEffect(() => {
     setTarget(bot.target);
@@ -64,9 +69,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
       kitToast.error(e instanceof Error ? e.message : String(e));
     });
   };
-  const pick = (v: string) => {
-    const next = v === TARGET_AUTO ? undefined : options.find((o) => o.value === v)?.target;
-    if (v !== TARGET_AUTO && !next) return;
+  const apply = (next: CtxGrantTarget | undefined) => {
     const prev = target;
     setTarget(next);
     void ctx.patchBot(channel, id, { target: next ?? null }).catch((e: unknown) => {
@@ -74,11 +77,18 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
       kitToast.error(e instanceof Error ? e.message : String(e));
     });
   };
+  const pick = (v: string) => {
+    const next = v === TARGET_AUTO ? undefined : options.find((o) => o.value === v)?.target;
+    if (v !== TARGET_AUTO && !next) return;
+    if ((v === TARGET_AUTO ? TARGET_AUTO : v) === targetValueOf(target)) return;
+    setAsk(next ?? null);
+  };
   return (
+    <>
     <KitOverlay
       open
       onClose={onClose}
-      title={`管理 ${bot.name}`}
+      title={`管理${bot.name}`}
       description={`${kindTitle(bot.kind)} · ${bot.issuer.name} 接入`}
       footer={
         <Button type="button" onClick={onClose}>
@@ -114,5 +124,19 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
         )}
       </KitRowGroup>
     </KitOverlay>
+    <KitConfirm
+      open={ask !== undefined}
+      onOpenChange={(open) => !open && setAsk(undefined)}
+      title={`重置 ${bot.name} 的会话?`}
+      description="下一句活会发到新选的账号的新对话; 旧对话保留, 不再继续。"
+      action="重置"
+      danger
+      onConfirm={() => {
+        const next = ask === null ? undefined : ask;
+        setAsk(undefined);
+        apply(next);
+      }}
+    />
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANTS, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANTS, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { link } from "../../core/link";
 import { MOCK_USERS } from "../../core/projects-mock";
@@ -30,6 +30,7 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_home")) return WORKSPACE;
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_office")) return WORKSPACE_OFFICE;
+  if (path === PATH_CLOUD_AGENT_QUOTA.replace("{id}", "gw_home")) return { accounts: [{ accountId: "acc_hark", meters: [{ id: "daily", label: "今日额度", used: 20, limit: 100, unit: "token", percent: 20 }] }], totals: [] };
   if (path === PATH_CHAT_WORKSPACE.replace("{channel}", CHANNEL)) return !wsGone && (WS === "online" || WS === "offline") ? workspace(WS === "online") : { mapping: null };
   if (path === PATH_CHAT_CTX.replace("{channel}", CHANNEL)) return q.get("featured") === "wait" ? new Promise<never>(() => undefined) : BOTS;
   if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: [] };

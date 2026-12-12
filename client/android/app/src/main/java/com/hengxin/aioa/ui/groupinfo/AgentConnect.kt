@@ -38,6 +38,7 @@ import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.agents.OneTimePrompts
 import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
+import com.hengxin.aioa.ui.cloudagent.quotaLabel
 import com.hengxin.aioa.ui.ctx.CtxApi
 import com.hengxin.aioa.ui.ctx.CtxGrants
 import kotlinx.coroutines.launch
@@ -97,7 +98,10 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         val ca = CloudAgentApi(context.applicationContext)
         val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
         value = ConnectWs.targetsOf(gws.map { g ->
-            ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { ConnectAgent(it.id, it.name, it.accountId, it.status) })
+            ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { a ->
+                val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
+                ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel())
+            })
         })
     }
     // 群的工作区映射 (#612 P8): 有映射且选用户触发时出 "同时接入工作区", 默认开; 409 后重读

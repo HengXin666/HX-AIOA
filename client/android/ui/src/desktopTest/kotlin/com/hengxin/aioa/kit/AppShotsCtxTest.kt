@@ -46,7 +46,7 @@ private const val POLL_TASK = "看 linux.do 最新帖子, 挑出福利和开源�
 private val FEATURED = protocolFeatured()
 private val TARGETS = ConnectWs.targetsOf(
     listOf(
-        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working"), ConnectAgent("a_grok", "Grok", null, "unread"))),
+        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%"), ConnectAgent("a_grok", "Grok", null, "unread"))),
         ConnectGateway("gw_office", "公司", listOf(ConnectAgent("a_muse", "Muse", null))),
     ),
 )

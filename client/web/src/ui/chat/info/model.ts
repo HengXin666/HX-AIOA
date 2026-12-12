@@ -1,4 +1,4 @@
-import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
+import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -350,13 +350,22 @@ export function targetNameOf(target: CtxGrantTarget | undefined, names: TargetNa
 /** 网关或 Agent 已被删 / 读不到时的写法。 */
 export const targetFallback = (target: CtxGrantTarget): string => `网关 ${target.gateway} / Agent ${target.agentId}`;
 
+/** 候选账号最紧的一项额度还剩多少 (#640); 没有额度数据就不写。 */
+export function targetQuota(accounts: readonly CloudQuotaAccount[], accountId?: string): string | undefined {
+  const q = accountId ? accounts.find((a) => a.accountId === accountId) : undefined;
+  const meters = q?.meters.filter((m) => m.limit > 0) ?? [];
+  if (q?.error || !meters.length) return undefined;
+  const left = Math.round(Math.min(...meters.map((m) => 100 - (m.percent ?? (m.used / m.limit) * 100))));
+  return `额度剩 ${left}%`;
+}
+
 /** 候选的当前值: 绑了账号是 网关/Agent, 没绑是 自动 (同名匹配)。 */
 export const targetValueOf = (target: CtxGrantTarget | undefined): string => (target ? `${target.gateway}/${target.agentId}` : TARGET_AUTO);
 
 /** 候选 label: 网关 / Agent, 云端给了状态就带上 (working 工作中, unread 有未读, 其他不写)。 */
 export function targetOptionLabel(o: ConnectTarget): string {
   const st = connectTargetStatus(o.status);
-  return `${o.gatewayName} / ${o.label}${st ? ` · ${st}` : ""}`;
+  return `${o.gatewayName} / ${o.label}${st ? ` · ${st}` : ""}${o.quota ? ` · ${o.quota}` : ""}`;
 }
 
 /** 回复归档默认开, 只有服务端显式给 false 才关。 */

@@ -13,6 +13,7 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitOverlay
 import com.hengxin.aioa.kit.KitRow
@@ -55,7 +56,7 @@ fun CtxBotManageView(
     }
     KitOverlay(onClose) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("管理 ${data.name}", Aioa.colors.text, 17, weight = FontWeight.SemiBold)
+            Text("管理${data.name}", Aioa.colors.text, 17, weight = FontWeight.SemiBold)
             Text("${data.kindTitle} · ${data.issuer} 接入", Aioa.colors.textSecondary, 12)
             KitRowGroup {
                 MenuRow(
@@ -76,7 +77,10 @@ fun CtxBotManageView(
                 if (data.cloud) KitRow(AgentKinds.ARCHIVE, AgentKinds.ARCHIVE_SUB, subLines = 2, end = { FlatSwitch(data.archive, !busy) { onFlip(it) } })
             }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { HxButton("完成", onClick = onClose) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                HxButton("取消", onClick = onClose, variant = HxButtonVariant.Secondary)
+                HxButton("完成", onClose)
+            }
         }
     }
 }

@@ -29,6 +29,7 @@ import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
+import com.hengxin.aioa.ui.cloudagent.quotaLabel
 import com.hengxin.aioa.ui.groupinfo.botBrand
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.ui.groupinfo.AgentJoins
@@ -61,7 +62,12 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
         val ca = CloudAgentApi(context.applicationContext)
         val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
         value = ConnectWs.targetsOf(
-            gws.map { g -> ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { ConnectAgent(it.id, it.name, it.accountId, it.status) }) },
+            gws.map { g ->
+                ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { a ->
+                    val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
+                    ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel())
+                })
+            },
         ).associateBy { it.value }
     }
     val targetNameOf = { t: CtxChatBot ->
