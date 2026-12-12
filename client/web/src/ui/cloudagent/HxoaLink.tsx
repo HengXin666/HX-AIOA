@@ -1,4 +1,4 @@
-import { HXOA_PAGE_MOUNT, hxoaIsHomeLib, hxoaSplit, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
+import { HXOA_PAGE_MOUNT, hxoaLabelOf, hxoaIsHomeLib, hxoaSplit, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
@@ -16,14 +16,6 @@ import { err } from "./util";
 const LABEL_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/;
 const LABEL_MAX = 32;
 const LABEL_FALLBACK = "cloud-agent";
-const labelOf = (name: string) => {
-  const s = name
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^[^a-z0-9]+/, "")
-    .slice(0, LABEL_MAX);
-  return LABEL_RE.test(s) ? s : LABEL_FALLBACK;
-};
 
 /** 工作区行收起时就标出 home 关系: 关联了哪个 home 库, 或它自己是 home 库 (几个项目在用)。 */
 export function homeBadges(w: HxoaWorkspace, all: HxoaWorkspace[]): KitBadge[] {
@@ -66,7 +58,7 @@ type Ctx = { conn: string; state: HxoaState; label: string; busy: string; run: (
 function Panel({ conns, agent, onPrompt }: { conns: HxoaConn[]; agent: string; onPrompt: (p: string) => void }) {
   const [conn, setConn] = useState(conns[0]!.id);
   const [state, setState] = useState<HxoaState | null>(null);
-  const [label, setLabel] = useState(() => labelOf(agent));
+  const [label, setLabel] = useState(() => hxoaLabelOf(agent, LABEL_FALLBACK));
   const [busy, setBusy] = useState("");
   const [prompt, setPrompt] = useState("");
   const reload = () => hx.hxoaState(conn).then(setState, err);

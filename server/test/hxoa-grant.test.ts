@@ -24,7 +24,7 @@ const DAY = 86_400_000;
 /** 假 hxoad: 管理接口只认 ADMIN; 建连接令牌回一次密钥; 连接令牌调 /v1/hello, 删了回 401; down 时连不上。 */
 function fakeHxoad() {
   const live = new Map<string, string>();
-  const f = { down: false, n: 0, live };
+  const f = { down: false, n: 0, live, labels: [] as string[] };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (f.down) throw new TypeError("fetch failed");
     const u = new URL(String(input));
@@ -40,6 +40,9 @@ function fakeHxoad() {
       const secret = `hx_conn_${id}_0123456789`;
       live.set(id, secret);
       const label = (JSON.parse(String(init?.body)) as { label: string }).label;
+      // 同 hxoad: 身份名只收字母数字 . _ -, 最长 32
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,31}$/.test(label)) return Response.json({ ok: false, error: "label 不合法" }, { status: 400 });
+      f.labels.push(label);
       return Response.json({ ok: true, token: { id, label, secret }, prompt: `hxoa --base ${HXOA} --login ${secret}` });
     }
     const del = /^DELETE \/tokens\/(\w+)$/.exec(k);
@@ -135,7 +138,7 @@ test("吊销 (每天清理): 过期的有期限令牌若有关联, 连接令牌�
   const keep = issued(await t.issue());
   const now = Date.now();
   const old = await t.ctx.store.issue("u_in", { kind: "cloud-user", name: "旧的", scope: { kind: "room", channel: G1 }, perms: ["read"], ttlMs: DAY }, now - 2 * DAY);
-  const tok = (await t.hub.of("u_pa").issueToken(t.conn, WS_ID, "旧的")).id;
+  const tok = (await t.hub.of("u_pa").issueToken(t.conn, WS_ID, "old")).id;
   t.hub.mappings.link({ grant: old.grant.id, conn: t.conn, tok }, "u_pa");
   assert.equal(await t.ctx.prune(now), 1);
   assert.equal(t.ctx.store.grant(old.grant.id), null);
@@ -202,4 +205,10 @@ test("Hark 经映射接入: 只读外接令牌, 不在群里领单; 网页指引
   assert.equal((await t.issue({ product: "hark", perms: ["listen"], name: "Hark 2" })).status, 400, "只剩不允许的权限时拒收");
   const plain = issued(await t.issue({ product: "hark", workspace: false, name: "Hark 3" }));
   assert.deepEqual(plain.grant.perms, ["read", "listen", "send"], "不经映射的接入不变");
+});
+
+test("Agent 名带空格或中文 (Hark 2, 写周报的 Hark) 也能接工作区: 连接令牌的身份名换成 hxoa 认的写法", async () => {
+  const t = await setup();
+  for (const name of ["Hark 2", "写周报的 Hark", "周报"]) assert.equal((await t.issue({ product: "hark", name })).status, 200, name);
+  assert.deepEqual(t.f.labels, ["hark-2", "hark", "agent"]);
 });

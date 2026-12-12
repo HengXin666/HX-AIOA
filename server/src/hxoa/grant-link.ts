@@ -1,4 +1,4 @@
-import { MAPPING_TOKEN_EXPIRES, type PromptId, type TokenAgentKind } from "@hx-aioa/protocol";
+import { MAPPING_TOKEN_EXPIRES, hxoaLabelOf, type PromptId, type TokenAgentKind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
@@ -40,7 +40,8 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const out = await next({ ...x, req: { ...x.req, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
     let issued;
     try {
-      issued = await hub.of(m.owner).issueToken(m.conn, m.ws, out.grant.name);
+      // Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收, 换成它认的写法
+      issued = await hub.of(m.owner).issueToken(m.conn, m.ws, hxoaLabelOf(out.grant.name));
     } catch (e) {
       if (core.ctx.store.revoke(out.grant.uid, out.grant.id)) core.ctx.revoked(out.grant.id);
       throw e;
