@@ -171,11 +171,12 @@ export class HxoaService {
     let body: Obj | null = null;
     try {
       body = text ? (JSON.parse(text) as Obj) : null;
-      if (body && !(init.secret && res.ok && body.ok !== false)) dropSecrets(body);
     } catch {
       body = null;
     }
-    if (!res.ok || !body || body.ok === false) {
+    const failed = !res.ok || !body || body.ok === false;
+    if (body && (failed || !init.secret)) dropSecrets(body);
+    if (failed || !body) {
       // 原文可能带密钥, 解析得了就只用删过密钥的那份
       const msg = body && typeof body.error === "string" ? body.error : (body ? JSON.stringify(body) : text).slice(0, 200);
       const hint = res.status === 404 && !body ? " (hxoa 版本低于 2.4.1?)" : "";
