@@ -62,7 +62,7 @@ private val BOT_MANAGE = CtxBotManageData("恒心的 Hark", "云 Agent · 用户
 
 /** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
 @Composable
-fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(CLOUD_USER, copyModifier = copy)
+fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE), copyModifier = copy)
 
 /** 我 → 外接令牌 (#311): 令牌列表, 过滤器编辑; 群成员 + 接入 Agent (#534 #571): 菜单 (复刻在 AppPagesCtx.kt), 接入页是 App 真页面 AgentConnectView: 未选, 云 Agent 用户触发 / 高级设置展开 / 名称为空 / 定时巡群, 本地 Agent, 等待, 完成; 令牌页在 App 的 ui/ctx, 结构改了同步 AppPagesCtx.kt。 */
 class AppShotsCtxTest {
