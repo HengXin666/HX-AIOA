@@ -6,7 +6,7 @@ import { CtxService } from "../src/ctx/service";
 import { ApiFail } from "../src/http";
 import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
 import { agentState, StatusCache } from "../src/hxoa/mapping-status";
-import { HxoaHub } from "../src/hxoa/plugin";
+import { HxoaHub, hxoaPlugin } from "../src/hxoa/plugin";
 import { call, chatCore, memberWho, OWNER_UID, ownerWho } from "./chat-core";
 
 const env = { TOKEN_SECRET: "s3cret" } as never;
@@ -196,12 +196,24 @@ test("吊销: 颁发人或映射主人可调; 删 hxoa 连接令牌后它调 hxo
   assert.deepEqual(t.hub.mappings.unrevoked(t.conn), []);
 });
 
-test("删账号: 他建的映射与关联一起清掉", async () => {
+test("删账号: 先用他的管理令牌收回经映射发出去与待删的连接令牌, 再清映射, 关联与接入", async () => {
   const t = await setup();
   await t.put("u_pa", "j:a");
   t.hub.mappings.link({ grant: "ctx_x", conn: t.conn, tok: "c3d4" }, "u_pa");
-  assert.equal(t.hub.mappings.purge("u_pa"), 2);
+  t.hub.mappings.markUnrevoked(t.conn, "e5e6", "u_pa");
+  assert.ok((await hxoaPlugin.purge!(t.hub, "u_pa", {} as never)) >= 4, "映射, 关联, 待删, 接入各一行");
+  assert.deepEqual([...t.f.live], ["b9b0"], "连接令牌在 hxoad 上删了, 没经映射的不碰");
+  assert.deepEqual([t.hub.mappings.linkOf(t.conn, "c3d4"), t.hub.mappings.unrevoked(t.conn), t.hub.of("u_pa").conns()], [null, [], []]);
   assert.deepEqual((await t.ws("u_in", G1)).body, { mapping: null });
+});
+
+test("删账号时 hxoad 离线: 收不回也照清, 不挡删账号", async () => {
+  const t = await setup();
+  await t.put("u_pa", "j:a");
+  t.hub.mappings.link({ grant: "ctx_x", conn: t.conn, tok: "c3d4" }, "u_pa");
+  t.f.down = true;
+  await hxoaPlugin.purge!(t.hub, "u_pa", {} as never);
+  assert.equal(t.hub.mappings.linkOf(t.conn, "c3d4"), null);
 });
 
 test("协议: PUT 体与带 online 的状态校验", () => {
