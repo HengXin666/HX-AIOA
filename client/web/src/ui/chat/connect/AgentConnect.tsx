@@ -183,13 +183,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
           <Spin size="sm" />
           正在生成
         </div>
-      ) : (
-        <div className="flex justify-end">
-          <Button disabled={!ready} onClick={() => slot && make(slot)} data-connect-make="">
-            {MAKE}
-          </Button>
-        </div>
-      )}
+      ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
       {cred?.copied && (
         <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
@@ -199,6 +193,14 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       )}
     </>
   );
+
+  const primary = joined ? (
+    <Button onClick={close}>完成</Button>
+  ) : !cred && busy !== slot ? (
+    <Button disabled={!ready} onClick={() => slot && make(slot)} data-connect-make="">
+      {MAKE}
+    </Button>
+  ) : undefined;
 
   const pick = (
     <div className="flex flex-col gap-2">
@@ -217,6 +219,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const note = connectNoteOf(kind, product ?? undefined, !!target);
   const noteLine =
     note &&
+    (!connectNoteIsLimit(kind, product ?? undefined) || !!target) &&
     (connectNoteIsLimit(kind, product ?? undefined) ? (
       <div data-connect-note="limit">
         <KitNotice tone="primary" icon={<MessageSquare />}>
@@ -245,23 +248,23 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   const cloud = (
-    <div className="flex flex-col gap-4" data-connect-pane="cloud">
+    <div className="flex flex-col gap-2" data-connect-pane="cloud">
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
-      <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>
+      {kind !== "cloud-user" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
       {pick}
       {form}
     </div>
   );
 
   const local = (
-    <div className="flex flex-col gap-4" data-connect-pane="local">
+    <div className="flex flex-col gap-2" data-connect-pane="local">
       {pick}
       {form}
     </div>
   );
 
   return (
-    <KitOverlay open onClose={close} title={joined ? "接入成功" : CONNECT_AGENT} size="lg" xOnly focusBody bodyClass="gap-5 overflow-y-auto">
+    <KitOverlay open onClose={close} title={joined ? "接入成功" : CONNECT_AGENT} size="lg" xOnly focusBody footer={primary} bodyClass="gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto">
       <div className="flex flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : family}>
         {joined ? (
           <>
@@ -269,9 +272,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
               <CircleCheck className="size-12 text-success" />
               {joined} 已接入
             </div>
-            <div className="flex justify-end">
-              <Button onClick={close}>完成</Button>
-            </div>
+            <div />
           </>
         ) : (
           <KitTabs value={family} onChange={(id) => setFamily(id as Family)} items={FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local }))} />
@@ -341,19 +342,22 @@ function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: 
   const line = (t: ConnectTarget) => [connectTargetStatus(t.status), t.accountEmail || t.accountName].filter(Boolean).join(" · ");
   return (
     <div className="flex flex-col gap-2" data-connect-target="">
+      <p className="text-xs text-muted-foreground">{CONNECT_TARGET_PICK}</p>
       <div className="grid grid-cols-[minmax(0,1fr)_13.5rem] gap-3">
         <div className="flex min-h-0 flex-col gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
-          </div>
-          <div className="max-h-64 overflow-y-auto rounded-lg border border-border/70 p-1" data-connect-target-list="">
+          {list.length > 5 && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
+            </div>
+          )}
+          <div className="max-h-[28rem] overflow-y-auto rounded-lg border border-border/70 p-1" data-connect-target-list="">
             {groups.map((g) => (
               <section key={g.gateway} className="flex flex-col gap-1">
                 <p className="sticky top-0 z-10 bg-card/95 px-2 py-1 text-xs text-muted-foreground backdrop-blur-sm">{CONNECT_TARGET_GATEWAY} · {g.name} <span className="tabular-nums">({g.items.length})</span></p>
                 <KitRowGroup inset={false}>
                   {g.items.map((t) => (
-                    <KitRow key={t.value} title={t.label} sub={line(t)} value={t.quota ?? QUOTA_PENDING} active={t.value === value} dim={disabled} arrow={false} media={<AccountAvatar accountId={t.target.accountId ?? t.value} size={28} />} onOpen={() => !disabled && onChange(t.value)} attrs={{ "data-connect-target-row": t.value }} />
+                    <KitRow key={t.value} title={t.label} sub={line(t)} value={t.quota ?? QUOTA_PENDING} active={t.value === value} dim={disabled} arrow={false} size="sm" media={<AccountAvatar accountId={t.target.accountId ?? t.value} size={28} />} onOpen={() => !disabled && onChange(t.value)} attrs={{ "data-connect-target-row": t.value }} />
                   ))}
                 </KitRowGroup>
               </section>
@@ -372,14 +376,14 @@ function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: 
                 </div>
               </div>
               <dl className="flex flex-col gap-1 text-xs">
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">账号</dt><dd className="truncate text-right">{selected.accountEmail || selected.accountName || "未提供"}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{selected.accountEmail ? "邮箱" : "账号"}</dt><dd className="truncate text-right">{selected.accountEmail || selected.accountName || "未提供"}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-muted-foreground">状态</dt><dd>{connectTargetStatus(selected.status)}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">额度</dt><dd className="text-right">{selected.quota ?? QUOTA_PENDING}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">剩余</dt><dd className="text-right">{selected.quota ? selected.quota.replace(/^额度剩\s*/, "") : QUOTA_PENDING}</dd></div>
               </dl>
-              <Button type="button" variant="link" size="sm" className="h-auto justify-start px-0 text-left" onClick={onGo}>管理账号与项目</Button>
+              <Button type="button" variant="outline" size="sm" className="h-auto justify-start text-left" onClick={onGo}>管理账号与项目</Button>
             </>
           ) : (
-            <p className="text-xs text-muted-foreground">选一个账号查看详情。</p>
+            <KitQuiet>选一个账号查看详情。</KitQuiet>
           )}
         </aside>
       </div>

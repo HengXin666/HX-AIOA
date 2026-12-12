@@ -159,7 +159,8 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
     val groups = shown.map { it.gateway }.distinct()
     val selected = list.firstOrNull { it.value == value }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索 ${list.size} 个账号", enabled = enabled)
+        Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
+        if (list.size > 5) Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索 ${list.size} 个账号", enabled = enabled)
         if (shown.isEmpty()) KitQuiet("没有匹配的账号。")
         else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             groups.forEach { g ->
@@ -225,7 +226,10 @@ fun AgentConnectView(
     copyModifier: Modifier = Modifier,
 ) {
     val c = Aioa.colors
-    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else DONE_TITLE, actions = { HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x") }) {
+    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else DONE_TITLE, actions = {
+        if (v.joined.isEmpty()) HxButton(AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
+        HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x")
+    }) {
         if (v.joined.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon("circle-check", c.success, 48.dp)
@@ -241,9 +245,7 @@ fun AgentConnectView(
                     Spinner()
                     Text("正在生成", c.textSecondary, 13)
                 }
-                else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    HxButton(AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
-                }
+                else -> {}
             }
             v.err?.let { KitNotice(it, KitTone.Danger) }
             if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
@@ -265,7 +267,7 @@ fun AgentConnectView(
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
                         // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 选了账号改为说派活发到新对话; 其他用户触发是一行说明
-                        ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() }?.let {
+                        ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() && (v.target != null || !ConnectWs.noteIsLimit(kind, v.product)) }?.let {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary)
                         }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
