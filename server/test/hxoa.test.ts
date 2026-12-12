@@ -6,7 +6,7 @@ const { HXOA_HOME_SINCE, HXOA_PLUGIN, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoi
 const { HxoaHub } = await import("../src/hxoa/plugin");
 const { renderHxoa } = await import("../src/hxoa/view");
 const { actHxoa } = await import("../src/hxoa/view-act");
-const { toState } = await import("../src/hxoa/service");
+const { toState, dropSecrets } = await import("../src/hxoa/service");
 const { expectView } = await import("./expect-view");
 const OWNER = "u-owner";
 const hxoa = (sql: SqlStorage, uid = OWNER) => new HxoaHub(env, sql, OWNER).of(uid);
@@ -149,7 +149,7 @@ test("服务: 接入先验证, 管理令牌加密落库; 状态去掉连接令�
     const nt = await s.addToken(c.id, "a1b2", "claude");
     assert.equal(nt.token.label, "claude");
     assert.ok(nt.prompt.includes(SECRET), "连接提示本来就要带令牌");
-    assert.ok(!JSON.stringify(nt.token).includes(SECRET));
+    assert.deepEqual(nt, { token: { id: "a7a8", label: "claude", online: false, ops: 0 }, prompt: `hxoa --login ${SECRET}` }, "只回令牌的展示字段与连接提示");
     assert.match((await s.prompt(c.id, "c3d4")).prompt, /hxoa --login/);
     await s.deleteToken(c.id, "c3d4");
     await s.deleteWorkspace(c.id, "a1b2");
@@ -297,4 +297,27 @@ test("管理界面 (#216): 挂 app.page, 过 expectView; 收起的工作区行�
     await assert.rejects(actHxoa(s, "dropToken", { conn: c.id, tok: "../x" }), /tok 不对/);
     await assert.rejects(actHxoa(s, "nope", {}), /不认识/);
   });
+});
+
+test("密钥收到即删 (#612): state, 建令牌, 报错三条路都带不出 secret, 未知位置的也删", async () => {
+  const leaky = (path: string): unknown => {
+    if (path === "/hello") return { ok: true, server: "hxoad/2.14.5", admin: "aioa", public_url: "https://h.example" };
+    if (path === "/state") return { ...STATE, reach: { secret: "hx_reach_secret_3" }, workspaces: STATE.workspaces.map((w) => ({ ...w, tokens: w.tokens.map((t) => ({ ...t, check: { secret: "hx_nested_4" } })) })) };
+    if (path === "/workspaces/a1b2/tokens") return { ok: true, token: { id: "a7a8", secret: SECRET, label: "claude", ops: 0 }, prompt: `hxoa --login ${SECRET}`, reach: { ok: true } };
+    return { ok: false, token: { id: "c3d4", secret: SECRET } };
+  };
+  const net = (async (input: RequestInfo | URL) => {
+    const body = leaky(new URL(String(input)).pathname.replace("/v1/admin", "")) as { ok: boolean };
+    return Response.json(body, { status: body.ok ? 200 : 409 });
+  }) as typeof fetch;
+  const s = new HxoaHub(env, memSql(), OWNER, net).of(OWNER);
+  const c = await s.add({ name: "VPS", base: "https://h.example", token: TOKEN });
+  const leaks = (v: unknown) => /hx_workspace_secret_1|hx_home_secret_2|hx_reach_secret_3|hx_nested_4|"secret"/.test(JSON.stringify(v));
+  assert.ok(!leaks(await s.state(c.id)));
+  const nt = await s.addToken(c.id, "a1b2", "claude");
+  assert.deepEqual(Object.keys(nt).sort(), ["prompt", "token"]);
+  assert.ok(!leaks(nt.token));
+  await assert.rejects(s.deleteToken(c.id, "c3d4"), (e: unknown) => e instanceof ApiFail && e.status === 409 && !e.message.includes(SECRET));
+  const raw = { a: [{ secret: "x", id: "1", deep: { secret: "y", keep: 1 } }], secret: "z" };
+  assert.deepEqual(dropSecrets(raw), { a: [{ id: "1", deep: { keep: 1 } }] });
 });

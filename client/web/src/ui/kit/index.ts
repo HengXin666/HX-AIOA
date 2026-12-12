@@ -7,6 +7,7 @@ export { KitFacts, KitLink, KitMedia, KitNotice, KitStat, KitStats, KitSteps, Ki
 export { KitError, KitLoading, KitQuiet } from "./states";
 export { KitRow, KitRowGroup, KitTree, type KitBadge, type KitTreeGroup } from "./rows";
 export { KitActions, KitForm } from "./actions";
+export { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitDigest, KitGroup, KitRail, KIT_PEEK, type KitAttnRow, type KitLine, type KitRailItem } from "./agent";
 export { KitEntityHead, KIT_ENTITY_FACE, type KitEntitySize } from "./entity";
 export { KitConfirm, type KitConfirmProps } from "./confirm";
 export { KitOverlay, type KitOverlayAction, type KitOverlayKind, type KitOverlayProps, type KitOverlaySize } from "./overlay";

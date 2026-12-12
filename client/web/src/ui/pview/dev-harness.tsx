@@ -1,5 +1,7 @@
 import type { PluginView as View, ViewRow } from "@hx-aioa/protocol";
+import { useTheme, type ThemeMode } from "@hx/ui/theme";
 import { Badge } from "@hx/ui/ui/badge";
+import { useEffect } from "react";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { KitToaster } from "../kit/feedback";
 import { LayoutGrid, Tag } from "lucide-react";
@@ -7,6 +9,7 @@ import { AgentIcon } from "../kit";
 import { STORAGE_REFRESH } from "../../core/constants";
 import { KitBlock, KitPage } from "../kit";
 import { PluginView } from "./PluginView";
+import AGENTS_FX from "../../../../../protocol/fixtures/plugin-view/agents.json";
 
 // 只在 vite dev 且地址带 ?pvmock 时由 main.tsx 加载: 不登录, 假数据看插件界面 (形状同慢慢买看板) 与总览分组列表并排, 截图自检用
 const NOW = Date.now();
@@ -100,6 +103,12 @@ const VIEW: View = {
   ],
 } as View;
 
+// &agents: 1.3 的 Agent 节点 (#612), 样例与两端自测同一份, 时刻平移到现在
+const AGENTS = new URLSearchParams(location.search).has("agents");
+const shift = (v: unknown, d: number): unknown =>
+  Array.isArray(v) ? v.map((x) => shift(x, d)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "at" && typeof x === "number" ? x + d : shift(x, d)])) : v;
+const AGENTS_VIEW = shift(AGENTS_FX.view, Date.now() - AGENTS_FX.now) as View;
+
 // &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
 const SRC = new URLSearchParams(location.search).get("pvsrc");
 const real = window.fetch.bind(window);
@@ -108,7 +117,7 @@ window.fetch = async (input, init) => {
   if (!url.includes("/api/")) return real(input, init);
   if (SRC && url.includes("/plugin-view/") && init?.method !== "POST") return real(SRC);
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
-  if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : VIEW);
+  if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : AGENTS ? AGENTS_VIEW : VIEW);
   return new Response("", { status: 503 });
 };
 localStorage.setItem(STORAGE_REFRESH, "mock");
@@ -142,7 +151,28 @@ function Reference() {
 }
 
 /** 页面就是 app.page 插槽的外框 (KitPage: 页头, 徽章, 特色背景), 左边主应用同款列表对照, 右边插件界面。 */
+/** &agents 时同 ui/dev/harness: 默认暗色 ink, &theme=light 看浅色。 */
+function useAgentsTheme() {
+  const { setMode, setAccent } = useTheme();
+  useEffect(() => {
+    if (!AGENTS) return;
+    setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
+    setAccent("ink");
+    // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export default function PluginViewHarness() {
+  useAgentsTheme();
+  if (AGENTS)
+    return (
+      <div className="h-dvh bg-background">
+        <KitPage title="Agent 活动" sub="插件界面 1.3 的 Agent 节点 (#612): 需要你看, 自上次查看以来, 分组头, Agent 卡片, 时间线, 文件片, 行尾常显动作" icon={<LayoutGrid />}>
+          <PluginView plugin="hengxin666.demo" view="agents" bare />
+        </KitPage>
+        <KitToaster />
+      </div>
+    );
   return (
     <div className="h-dvh bg-background">
       <KitPage title="比价" sub="插件页面 (app.page 插槽) 的外框与主应用同款件对照" icon={<Tag />}>

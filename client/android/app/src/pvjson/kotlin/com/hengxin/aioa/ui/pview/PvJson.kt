@@ -2,13 +2,18 @@ package com.hengxin.aioa.ui.pview
 
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.kit.PvAction
+import com.hengxin.aioa.kit.PvAttnRow
 import com.hengxin.aioa.kit.PvBadge
+import com.hengxin.aioa.kit.PvCard
 import com.hengxin.aioa.kit.PvCell
 import com.hengxin.aioa.kit.PvField
 import com.hengxin.aioa.kit.PvKpi
+import com.hengxin.aioa.kit.PvLine
 import com.hengxin.aioa.kit.PvLink
 import com.hengxin.aioa.kit.PvNode
 import com.hengxin.aioa.kit.PvOption
+import com.hengxin.aioa.kit.PvPlan
+import com.hengxin.aioa.kit.PvRailItem
 import com.hengxin.aioa.kit.PvRow
 import com.hengxin.aioa.kit.PvTab
 import com.hengxin.aioa.kit.PvTime
@@ -31,8 +36,10 @@ private const val K_TIME = "time"
 private const val K_BADGES = "badges"
 private const val K_ACTION = "action"
 private const val K_ACTIONS = "actions"
+private const val K_NOTE = "note"
+private const val K_PEEK = "peek"
 
-/** 插件界面 JSON (protocol/src/v1/plugin-view.ts, 1.1 含行 facts 与 tabs) 转成共享组件库的模型; 认不出的节点跳过, 不让整页挂掉。 */
+/** 插件界面 JSON (protocol/src/v1/plugin-view.ts, 1.1 含行 facts 与 tabs, 1.3 含 Agent 节点) 转成共享组件库的模型; 认不出的节点跳过, 不让整页挂掉。 */
 object PvJson {
     fun view(o: JSONObject): PluginView {
         val r = o.optJSONObject("refresh")
@@ -71,14 +78,30 @@ object PvJson {
     private fun row(o: JSONObject): PvRow {
         val spark = o.optJSONArray("spark")
         return PvRow(
-            o.optString("id"), o.optString(K_TITLE), o.str("subtitle"), o.str(K_VALUE), o.str(K_TONE), o.optJSONObject("delta")?.let(::badge), o.str("note"),
+            o.optString("id"), o.optString(K_TITLE), o.str("subtitle"), o.str(K_VALUE), o.str(K_TONE), o.optJSONObject("delta")?.let(::badge), o.str(K_NOTE),
             o.optBoolean("dim"), o.optJSONArray(K_BADGES).map(::badge), time(o.optJSONObject(K_TIME)),
             if (spark == null) emptyList() else (0 until spark.length()).map { spark.optDouble(it).toFloat() },
             o.optJSONArray("links").map { PvLink(it.optString(K_LABEL), it.optString(K_URL)) },
             o.optJSONObject("toggle")?.let { t -> action(t.optJSONObject(K_ACTION))?.let { PvToggle(t.optBoolean("on"), it) } },
-            o.optJSONArray(K_ACTIONS).map(::action), nodes(o.optJSONArray("detail")), o.optJSONArray("facts").map(::cell),
+            o.optJSONArray(K_ACTIONS).map(::action), nodes(o.optJSONArray("detail")), o.optJSONArray("facts").map(::cell), o.optBoolean("pin"),
         )
     }
+
+    // 1.3 (#612): Agent 卡片, 时间线, 需要你看
+    private fun line(o: JSONObject?): PvLine? = o?.let { PvLine(it.optString(K_TEXT), it.str(K_LABEL), it.str(K_NOTE), it.str(K_TONE), time(it.optJSONObject(K_TIME))) }
+
+    private fun card(o: JSONObject): PvCard = PvCard(
+        o.optString("id"), o.optString(K_TITLE), o.optString("state"), o.str("prefix"), o.optJSONObject("fresh")?.let(::badge), o.optInt("series"),
+        o.optJSONObject("plan")?.let { PvPlan(it.optInt("i"), it.optInt("n"), it.optString("step")) },
+        line(o.optJSONObject("ckpt")), line(o.optJSONObject("now")), line(o.optJSONObject("err")), o.optJSONArray("facts").map(::cell),
+        o.optJSONArray(K_ACTIONS).map(::action), o.str("fold"), nodes(o.optJSONArray("detail")),
+    )
+
+    private fun rail(o: JSONObject): PvRailItem? = time(o.optJSONObject(K_TIME))?.let { PvRailItem(o.optString("id"), it, o.optString(K_TEXT), o.str(K_LABEL), o.str(K_TONE), o.str(K_NOTE), o.optBoolean("fresh")) }
+
+    private fun attn(o: JSONObject) = PvAttnRow(o.optString("id"), o.optString("who"), o.optString("what"), o.optString(K_TEXT), o.str(K_TONE), time(o.optJSONObject(K_TIME)), action(o.optJSONObject(K_ACTION)))
+
+    private fun JSONObject.peek(): Int? = if (has(K_PEEK)) optInt(K_PEEK).takeIf { it > 0 } else null
 
     private fun tree(o: JSONObject): PvTreeNode = PvTreeNode(
         o.optString("id"), o.optString(K_TITLE), o.optJSONArray("summary").map(::cell), o.optJSONArray(K_BADGES).map(::badge),
@@ -104,6 +127,12 @@ object PvJson {
         "empty" -> PvNode.Empty(o.optString(K_TEXT), o.str(K_TONE))
         // 1.1: 标签页, 每页一串节点
         "tabs" -> PvNode.Tabs(o.optJSONArray(K_ITEMS).map { PvTab(it.optString("id"), it.optString(K_TITLE), it.str("badge"), nodes(it.optJSONArray(K_NODES))) })
+        "cards" -> PvNode.Cards(o.optJSONArray(K_ITEMS).map(::card), o.str(K_EMPTY))
+        "group" -> PvNode.Group(o.optString(K_TITLE), nodes(o.optJSONArray(K_NODES)), o.str("icon"), o.optJSONObject("badge")?.let(::badge), o.str("count"))
+        "rail" -> PvNode.Rail(o.optJSONArray(K_ITEMS).map(::rail), o.peek(), o.str(K_EMPTY))
+        "chips" -> PvNode.Chips(strings(o.optJSONArray(K_ITEMS)), o.str(K_TITLE), o.optBoolean("path"), o.peek())
+        "attention" -> PvNode.Attention(o.optJSONArray(K_ROWS).map(::attn), o.str(K_TITLE))
+        "digest" -> PvNode.Digest(o.optString(K_TITLE), o.optJSONArray(K_ITEMS).map(::cell), o.str("quiet"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))
         else -> null
     }
 
