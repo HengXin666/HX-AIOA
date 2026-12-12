@@ -14,6 +14,10 @@ class WorkspaceTest {
     private fun protocol(): String = File(root(), "protocol/src/v1/mapping.ts").readText()
     private fun lineOf(src: String, name: String): String = src.lines().first { it.contains("const $name") }
 
+    // 协议里一行写完的词表整张取出, 多一项少一项都不等
+    private fun recordOf(src: String, name: String): Map<String, String> =
+        Regex("""(\w+): "([^"]*)"""").findAll(lineOf(src, name).substringAfter("= {")).associate { it.groupValues[1] to it.groupValues[2] }
+
     private val chatJson = """
         {"mapping":{"id":"m1","scope":{"kind":"project","id":"j:aioa"},"conn":"c1","ws":"0a1b2c3d4e5f","owner":"u_hx","created":1765500000000},
          "level":"project",
@@ -113,14 +117,10 @@ class WorkspaceTest {
     @Test
     fun 词表逐字同协议() {
         val src = protocol()
-        val states = lineOf(src, "MAPPED_AGENT_STATE_LABEL")
-        Workspace.STATE_LABEL.forEach { (k, v) -> assertTrue(states.contains("$k: \"$v\""), "状态词 $k") }
-        val sessions = lineOf(src, "AGENT_SESSION_STATE_LABEL")
-        Workspace.SESSION_LABEL.forEach { (k, v) -> assertTrue(sessions.contains("$k: \"$v\""), "会话词 $k") }
-        val manual = lineOf(src, "MANUAL_PASTE_LINE")
-        Workspace.MANUAL_LINE.forEach { (k, v) -> assertTrue(manual.contains("$k: \"$v\""), "贴法 $k") }
-        val levels = lineOf(src, "MAPPING_LEVEL_LABEL")
-        MappingLevel.entries.forEach { assertTrue(levels.contains("${it.wire}: \"${it.label}\""), "层级 ${it.wire}") }
+        assertEquals(recordOf(src, "MAPPED_AGENT_STATE_LABEL"), Workspace.STATE_LABEL, "状态词")
+        assertEquals(recordOf(src, "AGENT_SESSION_STATE_LABEL"), Workspace.SESSION_LABEL, "会话词")
+        assertEquals(recordOf(src, "MANUAL_PASTE_LINE"), Workspace.MANUAL_LINE, "贴法")
+        assertEquals(recordOf(src, "MAPPING_LEVEL_LABEL"), MappingLevel.entries.associate { it.wire to it.label }, "层级")
         assertTrue(src.contains("const ROOM_KEY_PREFIX = \"r:\""))
         assertTrue(src.contains("manualDispatchLine = (productName: string): string => `只在 ${'$'}{productName} 对话里派活`"), "Hark 标注同协议")
         assertTrue(lineOf(src, "MANUAL_PRODUCTS").contains(Workspace.MANUAL_PRODUCTS.joinToString { "\"$it\"" }), "手动产品同协议")
