@@ -1,0 +1,172 @@
+package com.hengxin.aioa.proto
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+// 工作区映射 (#612 P6), 照协议 mapping.ts 移植: 群 > 域 > 项目, 状态词与会话词同 hxoa 本机面板; 单测 WorkspaceTest 逐字核对协议
+enum class MappingLevel(val wire: String, val label: String) {
+    ROOM("room", "群"),
+    DOMAIN("domain", "域"),
+    PROJECT("project", "项目");
+
+    companion object {
+        fun of(wire: String?): MappingLevel? = entries.firstOrNull { it.wire == wire }
+    }
+}
+
+data class WsCkpt(val phase: String, val decision: String, val result: String?, val at: String)
+
+/** 群信息 "工作区" 段的一个 Agent; grant 为空 = 不是经映射接入的, 照样列出, 只能吊销。 */
+data class MappedAgent(
+    val tok: String,
+    val name: String,
+    val state: String,
+    val grant: String? = null,
+    val planStep: Int? = null,
+    val planTotal: Int? = null,
+    val ckpt: WsCkpt? = null,
+    val branch: String? = null,
+    val last: Long? = null,
+    val online: Boolean? = null,
+    val session: String? = null,
+    val gen: Int? = null,
+)
+
+data class MappingStatus(val online: Boolean, val checkedAt: Long, val agents: List<MappedAgent>)
+
+/** scope: 项目与域是自己的 id (j: / d:), 群是频道名。 */
+data class WsMapping(val id: String, val level: MappingLevel, val scope: String, val conn: String, val ws: String, val owner: String, val created: Long)
+
+/** GET 群的工作区; wsName 与 ownerGone 是服务端后加的可选字段 (P5), 没给时按缺省画。 */
+data class ChatWorkspace(val mapping: WsMapping?, val level: MappingLevel? = null, val status: MappingStatus? = null, val wsName: String? = null, val ownerGone: Boolean = false)
+
+/** GET 范围的映射: mapping 是这一层自己的, effective 是按继承生效的。 */
+data class MappingRead(val mapping: WsMapping?, val effective: WsMapping?, val level: MappingLevel?)
+
+data class ManualPaste(val line: String, val text: String)
+
+/** 重置会话的回应: gen 是新一轮, manual 只有 Hark 这类手动产品有。 */
+data class SessionReset(val gen: Int, val manual: ManualPaste?)
+
+object Workspace {
+    const val TITLE = "工作区"
+    const val MAPPING_TITLE = "工作区映射"
+    const val NONE = "未设置"
+    const val ONLINE = "在线"
+    const val OFFLINE = "离线"
+    const val OWNER_GONE = "建映射的人已不在本项目"
+    const val OWNER_GONE_SUB = "状态读不到了; 管理员可在工作区映射里删掉或重建"
+    const val EMPTY = "还没有 Agent 连着这个工作区。在群成员的 + 接入云 Agent"
+    const val PENDING_TAG = "代码权限待收回"
+    const val PENDING_SUB = "hxoa 离线, 它下次在线时补删工作区令牌"
+    const val READ_FAIL = "工作区状态没取到"
+    const val RESET = "重置会话"
+    const val RESET_ACTION = "重置"
+    const val RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活"
+    const val REVOKE = "吊销"
+    const val REVOKE_LINKED = "工作区令牌与外接令牌一起作废, 它马上读不到群, 也调不了 hxoa。不能恢复。"
+    const val REVOKE_TOKEN = "工作区令牌作废, 之后它调 hxoa 得 401。不能恢复。"
+    const val DROP = "删除本层映射"
+    const val DROP_NOTE = "这一层改为继承上一层; 已接入的 Agent 不受影响。"
+    const val NO_CONN = "你还没有 hxoa 接入。先在 资源 → hxoa 接一台, 再回来选工作区"
+    const val NO_WORKERS = "没开 workers, 不能映射"
+    const val SHORT_ID = 8
+
+    val STATE_LABEL = linkedMapOf("working" to "在做", "waiting" to "等待", "idle" to "空闲", "ended" to "已结束")
+    val SESSION_LABEL = linkedMapOf("ready" to "已初始化", "pending" to "待初始化", "stale" to "待补说明")
+    val MANUAL_LINE = linkedMapOf("init" to "在同一个对话里发这段", "reset" to "新开一个对话, 发这段初始化提示", "reuse" to "在原对话里发这句")
+
+    fun stateLabel(s: String): String = STATE_LABEL[s] ?: s
+
+    fun sessionLabel(s: String?): String? = s?.let { SESSION_LABEL[it] ?: it }
+
+    fun shortId(id: String): String = id.take(SHORT_ID)
+
+    fun resetTitle(name: String) = "重置 $name 的会话?"
+
+    fun revokeTitle(name: String) = "吊销 $name?"
+
+    /** 继承来源: 本群的写 "本群覆盖", 上一层的写 "继承自项目 X" / "继承自域 Y"。 */
+    fun inherit(level: MappingLevel, place: String?): String =
+        if (level == MappingLevel.ROOM) "本群覆盖" else "继承自${level.label}" + (place?.let { " $it" } ?: "")
+
+    /** 行的次行: 第几步, 最近检查点, 分支, 会话第几轮; 都没有时空串。 */
+    fun agentSub(a: MappedAgent): String = listOfNotNull(
+        a.planTotal?.takeIf { it > 0 }?.let { "第 ${minOf(a.planStep ?: 0, it)}/$it 步" },
+        a.ckpt?.let { c -> listOf(c.phase, c.decision).filter { it.isNotEmpty() }.joinToString(" ") }?.takeIf { it.isNotEmpty() },
+        a.branch?.takeIf { it.isNotEmpty() },
+        a.gen?.takeIf { it > 0 }?.let { "第 $it 轮" },
+    ).joinToString(" · ")
+
+    /** 多久前: 1 分钟内 "刚刚", 之后分钟 / 小时 / 天。 */
+    fun ago(at: Long?, now: Long): String {
+        if (at == null || at <= 0) return ""
+        val m = (now - at).coerceAtLeast(0) / 60_000
+        return when {
+            m < 1 -> "刚刚"
+            m < 60 -> "$m 分钟前"
+            m < 60 * 24 -> "${m / 60} 小时前"
+            else -> "${m / (60 * 24)} 天前"
+        }
+    }
+
+    /** 地址里的 {scope}: 项目与域用自己的 id, 群加 r: 前缀。 */
+    fun scopeKey(level: MappingLevel, id: String): String = if (level == MappingLevel.ROOM) "r:$id" else id
+}
+
+/** 工作区接口的解码 (与 protocol/src/v1/mapping.ts 同形); 缺必需字段的 Agent 丢掉, 不认识的状态原样留着。 */
+object WorkspaceDecode {
+    private fun JSONObject.str(k: String): String? = if (has(k) && !isNull(k)) optString(k).ifEmpty { null } else null
+    private fun JSONObject.num(k: String): Long? = if (has(k) && !isNull(k)) optLong(k) else null
+    private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+
+    fun mapping(o: JSONObject?): WsMapping? {
+        o ?: return null
+        val s = o.optJSONObject("scope") ?: return null
+        val level = MappingLevel.of(s.str("kind")) ?: return null
+        val scope = (if (level == MappingLevel.ROOM) s.str("channel") else s.str("id")) ?: return null
+        val id = o.str("id") ?: return null
+        return WsMapping(id, level, scope, o.str("conn") ?: return null, o.str("ws") ?: return null, o.str("owner") ?: return null, o.optLong("created"))
+    }
+
+    fun agent(o: JSONObject): MappedAgent? {
+        val tok = o.str("tok") ?: return null
+        val name = o.str("name") ?: return null
+        val c = o.optJSONObject("ckpt")
+        return MappedAgent(
+            tok, name, o.str("state") ?: "idle", o.str("grant"),
+            o.num("planStep")?.toInt(), o.num("planTotal")?.toInt(),
+            c?.let { WsCkpt(it.optString("phase"), it.optString("decision"), it.str("result"), it.optString("at")) },
+            o.str("branch"), o.num("last"), if (o.has("online") && !o.isNull("online")) o.optBoolean("online") else null,
+            o.str("session"), o.num("gen")?.toInt(),
+        )
+    }
+
+    fun status(o: JSONObject?): MappingStatus? =
+        o?.let { MappingStatus(it.optBoolean("online"), it.optLong("checkedAt"), objects(it.optJSONArray("agents")).mapNotNull(::agent)) }
+
+    /** wsName / ownerGone 可能在顶层也可能在 status 里, 两处都认。 */
+    fun chat(o: JSONObject): ChatWorkspace {
+        val m = mapping(o.optJSONObject("mapping")) ?: return ChatWorkspace(null)
+        val st = o.optJSONObject("status")
+        return ChatWorkspace(
+            m, MappingLevel.of(o.str("level")) ?: m.level, status(st),
+            o.str("wsName") ?: st?.str("wsName"),
+            o.optBoolean("ownerGone") || st?.optBoolean("ownerGone") == true,
+        )
+    }
+
+    fun read(o: JSONObject): MappingRead {
+        val e = o.optJSONObject("effective")
+        val em = mapping(e?.optJSONObject("mapping"))
+        return MappingRead(mapping(o.optJSONObject("mapping")), em, em?.let { MappingLevel.of(e?.str("level")) ?: it.level })
+    }
+
+    fun reset(o: JSONObject): SessionReset {
+        val m = o.optJSONObject("manual")
+        val manual = m?.let { p -> p.str("text")?.let { ManualPaste(p.str("line") ?: Workspace.MANUAL_LINE.getValue("reset"), it) } }
+        return SessionReset(o.optJSONObject("session")?.optInt("gen") ?: 0, manual)
+    }
+
+    fun revokePending(o: JSONObject): Boolean = o.optBoolean("pending")
+}

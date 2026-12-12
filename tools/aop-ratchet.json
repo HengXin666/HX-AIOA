@@ -347,6 +347,7 @@
     "server/src/hxoa/mapping-status.ts": "workspace.status.read",
     "server/src/hxoa/mapping.ts": "workspace.mapping.resolve",
     "server/src/cloud-agent/session-send.ts": "agent.session.send",
-    "server/src/hxoa/session.ts": "agent.session.dispatch"
+    "server/src/hxoa/session.ts": "agent.session.dispatch",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Workspace.kt": "ui.group.workspace"
   }
 }
