@@ -81,13 +81,14 @@ data class CaStop(val ok: Boolean, val unsupported: Boolean)
 data class CaMeter(val id: String, val label: String, val used: Double, val limit: Double, val unit: String, val percent: Double, val resetAt: Long)
 data class CaQuotaAccount(val id: String, val name: String, val meters: List<CaMeter>, val error: String?)
 
-/** 账号最紧的一项额度还剩多少 (#640); 取不到或没额度就不写。 */
-internal fun CaQuotaAccount?.quotaLabel(): String? {
-    val list = this?.meters?.filter { it.limit > 0 } ?: return null
-    if (this.error != null || list.isEmpty()) return null
+/** 账号最紧的一项额度还剩多少 (#640); 取不到或没额度就写未知, 不编数字。 */
+internal fun CaQuotaAccount?.quotaLabel(): String {
+    val list = this?.meters?.filter { it.limit > 0 } ?: return "额度未知"
+    if (this.error != null || list.isEmpty()) return "额度未知"
     val left = (100.0 - list.maxOf { it.percent.coerceIn(0.0, 100.0) }).toInt()
     return "额度剩 ${left}%"
 }
+
 data class CaChat(val gateway: String, val accountId: String, val projectId: String)
 data class CaSent(val messageId: String?)
 data class CaReply(val pending: Boolean, val reply: CaMessage?)

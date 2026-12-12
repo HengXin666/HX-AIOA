@@ -130,10 +130,13 @@ fun ConnectSettings(
 
 /** 接哪个账号 (#640): 按网关分组, 候选带云端工作状态 (工作中 / 空闲); 没有网关时写一句去哪接入。 */
 @Composable
-private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boolean, onChange: (String) -> Unit) {
+private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boolean, onChange: (String) -> Unit, onGo: () -> Unit) {
     val c = Aioa.colors
     if (list.isEmpty()) {
-        KitText(ConnectWs.TARGET_NONE, color = c.textSecondary)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            KitText(ConnectWs.TARGET_NONE, color = c.textSecondary)
+            HxButton(ConnectWs.TARGET_GO, onClick = onGo, variant = HxButtonVariant.Link)
+        }
         return
     }
     val groups = list.map { it.gateway }.distinct()
@@ -173,6 +176,7 @@ fun AgentConnectView(
     onValues: (Map<String, List<String>>) -> Unit = {},
     onWorkspace: (Boolean) -> Unit = {},
     onTarget: (String) -> Unit = {},
+    onGo: () -> Unit = {},
     onMake: () -> Unit = {},
     onCopied: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -226,7 +230,7 @@ fun AgentConnectView(
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
                         ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = {
-                            if (kind == AgentKind.CLOUD_USER && v.targets != null) TargetPick(v.targets, v.target, !v.locked, onTarget)
+                            if (kind == AgentKind.CLOUD_USER && v.targets != null) TargetPick(v.targets, v.target, !v.locked, onTarget, onGo)
                             wsRow?.invoke()
                         })
                         if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)

@@ -126,6 +126,7 @@ object ConnectWs {
     const val TARGET_PICK = "接哪个账号"
     const val TARGET_GATEWAY = "网关"
     const val TARGET_NONE = "先在 云 Agent 里接入网关, 就能直接派活"
+    const val TARGET_GO = "去接入网关"
     const val TARGET_NOTE = "派活发到这个账号的新对话"
     const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
     const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
@@ -157,11 +158,11 @@ object ConnectWs {
         return if (all.size == 1) all[0].value else all.firstOrNull { it.label.trim().lowercase() == key }?.value.orEmpty()
     }
 
-    /** 云端状态词 (同协议 connectTargetStatus): working 工作中, unread 有未读, 其他不写。 */
+    /** 云端状态词 (同协议 connectTargetStatus): working 工作中, unread 有未读, 没给就是空闲。 */
     fun targetStatusLabel(status: String?): String = when (status) {
         "working", "busy" -> "工作中"
         "unread" -> "有未读"
-        else -> ""
+        else -> "空闲"
     }
 
     fun targetLabel(t: ConnectTarget): String = t.label + targetStatusLabel(t.status).let { if (it.isEmpty()) "" else " · $it" } + (t.quota?.let { " · $it" } ?: "")

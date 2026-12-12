@@ -20,7 +20,7 @@ ok(targetNameOf({ gateway: "gw2", agentId: "a9" }, names) === undefined, "读不
 ok(targetNameOf(undefined, names) === undefined, "没有接账号就没有这一行");
 ok(targetFallback({ gateway: "gw3", agentId: "a7" }) === "网关 gw3 / Agent a7", "读不到时显示 id");
 ok(targetValueOf({ gateway: "gw1", agentId: "a1" }) === "gw1/a1" && targetValueOf(undefined) === TARGET_AUTO, "当前值: 账号或自动");
-ok(targetOptionLabel(options[0]!) === "家里 / Hark · 工作中" && targetOptionLabel(options[1]!) === "家里 / Grok · 有未读" && targetOptionLabel(options[2]!) === "家里 / Muse", "候选 label 带状态, 没状态不写");
+ok(targetOptionLabel(options[0]!) === "家里 / Hark · 工作中" && targetOptionLabel(options[1]!) === "家里 / Grok · 有未读" && targetOptionLabel(options[2]!) === "家里 / Muse · 空闲", "候选 label 带状态, 没状态写空闲");
 ok(archiveOn({}) && archiveOn({ archive: true }) && !archiveOn({ archive: false }), "回复归档默认开, 只有显式 false 才关");
 
 console.log(`bot-manage.check: ${n} 项通过`);

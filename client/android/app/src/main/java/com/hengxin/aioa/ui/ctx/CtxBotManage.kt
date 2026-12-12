@@ -87,7 +87,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             },
             { asking = false },
             action = "重置",
-            description = "下一句活会发到新选的账号的新对话; 旧对话保留, 不再继续。",
+            description = "改目标会重置它的会话; 旧对话保留, 不再继续。",
             danger = true,
         )
     }

@@ -350,11 +350,11 @@ export function targetNameOf(target: CtxGrantTarget | undefined, names: TargetNa
 /** 网关或 Agent 已被删 / 读不到时的写法。 */
 export const targetFallback = (target: CtxGrantTarget): string => `网关 ${target.gateway} / Agent ${target.agentId}`;
 
-/** 候选账号最紧的一项额度还剩多少 (#640); 没有额度数据就不写。 */
+/** 候选账号最紧的一项额度还剩多少 (#640); 没有额度数据就写未知, 不编数字。 */
 export function targetQuota(accounts: readonly CloudQuotaAccount[], accountId?: string): string | undefined {
   const q = accountId ? accounts.find((a) => a.accountId === accountId) : undefined;
   const meters = q?.meters.filter((m) => m.limit > 0) ?? [];
-  if (q?.error || !meters.length) return undefined;
+  if (!q || q.error || !meters.length) return "额度未知";
   const left = Math.round(Math.min(...meters.map((m) => 100 - (m.percent ?? (m.used / m.limit) * 100))));
   return `额度剩 ${left}%`;
 }

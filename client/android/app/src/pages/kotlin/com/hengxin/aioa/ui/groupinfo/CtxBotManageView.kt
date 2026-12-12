@@ -27,7 +27,7 @@ import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.CtxGrantTarget
 
 private const val TARGET_AUTO = "自动 (同名匹配)"
-private const val TARGET_SUB = "派活发到这个账号的新对话; 改目标会重置它的会话"
+private const val TARGET_SUB = "改目标会重置它的会话"
 private const val ACCOUNT = "接的账号"
 
 /** 群资料里我接入的 Agent 管理弹层的画法 (#641), 数据与动作由 App 侧 CtxBotManage 接。 */

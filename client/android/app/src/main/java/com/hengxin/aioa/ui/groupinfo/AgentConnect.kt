@@ -71,7 +71,7 @@ private class Cred(val slot: String, val ref: String, val line: String) {
  * 状态与颁发在这里, 画法在 AgentConnectView (截图测试同一份)。返回键不关 (GsStack.back), 只有右上的关闭。canPoll: 只有群主能接定时巡群。
  */
 @Composable
-internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean, onClose: () -> Unit) {
+internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean, onClose: () -> Unit, onGo: () -> Unit = {}) {
     val context = LocalContext.current
     val api = remember { CtxApi(context.applicationContext) }
     var family by remember { mutableStateOf(AgentFamily.CLOUD) }
@@ -172,6 +172,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onValues = { v -> edit { values[kind] = v } },
         onWorkspace = { on -> edit { wsOn = on; err = null } },
         onTarget = { v -> edit { tpick = v; err = null } },
+        onGo = onGo,
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,
