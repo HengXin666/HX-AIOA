@@ -5,8 +5,8 @@ package com.hengxin.aioa.ui.hxoa
 data class HxoaConn(val id: String, val name: String, val base: String, val server: String?, val publicUrl: String?, val error: String?, val legacy: Boolean) {
     val online get() = server != null
 }
-// home: 在 home 库里配对的令牌; auto: 配对时自动建的
-data class HxoaToken(val id: String, val label: String, val online: Boolean, val lastSeen: String?, val ops: Long, val branch: String?, val ahead: String?, val dirty: Int, val home: String? = null, val auto: Boolean = false)
+// home: 在 home 库里配对的令牌; auto: 配对时自动建的; behind: 工作分支落后主线几个提交
+data class HxoaToken(val id: String, val label: String, val online: Boolean, val lastSeen: String?, val ops: Long, val branch: String?, val ahead: String?, val dirty: Int, val home: String? = null, val auto: Boolean = false, val lastIp: String? = null, val behind: String? = null)
 // home: 关联的 home 库 (另一个工作区的 id)
 data class HxoaWs(val id: String, val name: String, val path: String, val workers: Boolean, val exec: Boolean, val git: Boolean, val branch: String?, val online: Int, val tokens: List<HxoaToken>, val home: String? = null, val homeLib: Boolean = false)
 // tunnelError: 隧道自己报的错, 复制连接提示前据此直接判公网不通 (#626)

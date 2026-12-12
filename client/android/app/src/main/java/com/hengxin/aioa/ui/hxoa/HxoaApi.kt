@@ -34,7 +34,7 @@ internal fun parseState(b: JSONObject): HxoaState {
     val ws = b.optJSONArray("workspaces").map { w ->
         val tokens = w.optJSONArray("tokens").map { t ->
             val wk = t.optJSONObject("worker")
-            HxoaToken(t.optString("id"), t.optString("label"), t.optBoolean("online"), t.s("lastSeen"), t.optLong("ops"), wk?.s("branch"), wk?.s("ahead"), wk?.optJSONArray("dirty")?.length() ?: 0, t.s("home"), t.optBoolean("auto"))
+            HxoaToken(t.optString("id"), t.optString("label"), t.optBoolean("online"), t.s("lastSeen"), t.optLong("ops"), wk?.s("branch"), wk?.s("ahead"), wk?.optJSONArray("dirty")?.length() ?: 0, t.s("home"), t.optBoolean("auto"), t.s("lastIp"), wk?.s("behind"))
         }
         HxoaWs(w.optString("id"), w.optString("name"), w.optString("path"), w.optBoolean("workers"), w.optBoolean("exec"), w.optBoolean("git"), w.s("branch"), w.optInt("online"), tokens, w.s("home"), w.optBoolean("homeLib"))
     }
