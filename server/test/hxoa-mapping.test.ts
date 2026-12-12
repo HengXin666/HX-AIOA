@@ -176,9 +176,10 @@ test("吊销: 颁发人或映射主人可调; 删 hxoa 连接令牌后它调 hxo
   const t = await setup();
   await t.put("u_pa", "j:a");
   Object.assign(t.hub, { status: new StatusCache(0) });
-  const { grant } = await t.ctx.store.issue("u_in", { kind: "cloud", name: "Hark", scope: { kind: "project", id: "j:a" }, perms: ["read"], ttlMs: 86_400_000 });
+  const { grant } = await t.ctx.store.issue("u_in", { kind: "cloud", name: "Hark", scope: { kind: "project", id: "j:a" }, perms: ["read"], ttlMs: 86_400_000, product: "hark" });
   t.hub.mappings.link({ grant: grant.id, conn: t.conn, tok: "c3d4" }, "u_pa");
-  assert.equal((await t.ws("u_in", G1)).body.status?.agents[0]?.grant, grant.id);
+  const linked = (await t.ws("u_in", G1)).body.status?.agents;
+  assert.deepEqual([linked?.[0]?.grant, linked?.[0]?.product, linked?.[1]?.product], [grant.id, "hark", undefined], "经映射接入的带产品, 界面据此标 Hark");
   const hello = (tok: string) => t.hub.of("u_pa")["net"](`${BASE}/v1/hello`, { headers: { Authorization: `Bearer ${secretOf(tok)}` } });
   assert.equal((await hello("c3d4")).status, 200);
   assert.equal((await t.req("u_out", "DELETE", `/chats/${G1}/workspace/agents/c3d4`)).status, 403);
@@ -230,4 +231,7 @@ test("协议: PUT 体与带 online 的状态校验", () => {
   const named = parseMappingStatus({ online: true, checkedAt: 1, wsName: "HX-AIOA", agents: [] });
   assert.equal(typeof named === "string" ? named : named.wsName, "HX-AIOA");
   assert.equal(parseMappingStatus({ online: true, checkedAt: 1, wsName: "", agents: [] }), "wsName: 要是非空字符串");
+  const hark = parseMappingStatus({ online: true, checkedAt: 1, agents: [{ tok: "t1", name: "Hark", state: "idle", product: "hark" }] });
+  assert.equal(typeof hark === "string" ? hark : hark.agents[0]?.product, "hark");
+  assert.equal(parseMappingStatus({ online: true, checkedAt: 1, agents: [{ tok: "t1", name: "x", state: "idle", product: "nope" }] }), "agents[0].product: 要是已知的产品 id");
 });

@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, sessionState, sessionViaOf, type AgentSession, type AgentSessionRead, type CtxGrant, type HxoaActivity, type HxoaAgentActivity, type HxoaToken, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, type AgentProduct, sessionState, sessionViaOf, type AgentSession, type AgentSessionRead, type CtxGrant, type HxoaActivity, type HxoaAgentActivity, type HxoaToken, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import type { MappingStore } from "./mapping";
 import type { HxoaService } from "./service";
@@ -29,12 +29,14 @@ export function sessionRead(store: MappingStore, grant: CtxGrant, version: numbe
 const sessionCols = (s: AgentSession | null): Pick<MappedAgent, "session" | "gen"> => (s ? { session: sessionState(s, AGENT_INIT_VERSION), gen: s.gen } : { session: sessionState(PENDING, AGENT_INIT_VERSION) });
 
 /** 一个连接令牌一行: 有子 Agent 时取最近有动静的那条活动; 经映射接入的带会话状态。 */
-function agentRow(t: HxoaToken, lanes: HxoaAgentActivity[], grant: string | undefined, store: MappingStore): MappedAgent {
+function agentRow(t: HxoaToken, lanes: HxoaAgentActivity[], grant: string | undefined, store: MappingStore, productOf: ProductOf): MappedAgent {
   const a = latest(lanes);
   const last = a ? Date.parse(a.last) : NaN;
+  const product = grant ? productOf(grant) : undefined;
   return {
     tok: t.id,
     ...(grant ? { grant } : {}),
+    ...(product ? { product } : {}),
     name: t.label || t.id,
     state: agentState(a),
     ...(a?.plan ? { planStep: a.plan.done, planTotal: a.plan.steps.length } : {}),
@@ -58,11 +60,15 @@ async function retryRevokes(svc: HxoaService, store: MappingStore, conn: string,
   }
 }
 
+/** 外接令牌主人点的产品 (界面给 Hark 标 "只在 Hark 对话里派活"); 读不到返回 undefined。 */
+export type ProductOf = (grant: string) => AgentProduct | undefined;
+const NO_PRODUCT: ProductOf = () => undefined;
+
 /**
  * 切点 workspace.status.read 的 core: 实现: 用建映射账号的管理令牌并行读 state 与 activity, 只留映射的工作区。
  * state 读不到或工作区没了就是离线; activity 读不到 (hxoa 太老, 偶发错误) 只少计划与检查点, 不算离线。
  */
-export async function readStatus(svc: HxoaService, store: MappingStore, m: Mapping, now = Date.now()): Promise<MappingStatus> {
+export async function readStatus(svc: HxoaService, store: MappingStore, m: Mapping, now = Date.now(), productOf: ProductOf = NO_PRODUCT): Promise<MappingStatus> {
   const offline: MappingStatus = { online: false, checkedAt: now, agents: [] };
   const [state, act] = await Promise.all([svc.state(m.conn).catch(() => null), svc.activity(m.conn).catch((): HxoaActivity | null => null)]);
   const ws = state?.workspaces.find((w) => w.id === m.ws);
@@ -72,7 +78,7 @@ export async function readStatus(svc: HxoaService, store: MappingStore, m: Mappi
   if (revoked.length) await retryRevokes(svc, store, m.conn, revoked);
   const lanes = (act?.agents ?? []).filter((a) => a.ws === m.ws);
   const grants = new Map(store.links(m.conn).map((l) => [l.tok, l.grant]));
-  const agents = ws.tokens.filter((t) => !revoked.includes(t.id)).map((t) => agentRow(t, lanes.filter((a) => a.tok === t.id), grants.get(t.id), store));
+  const agents = ws.tokens.filter((t) => !revoked.includes(t.id)).map((t) => agentRow(t, lanes.filter((a) => a.tok === t.id), grants.get(t.id), store, productOf));
   return { online: true, checkedAt: now, ...(ws.name ? { wsName: ws.name } : {}), agents };
 }
 

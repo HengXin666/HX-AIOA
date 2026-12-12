@@ -1,3 +1,4 @@
+import { isFamilyProduct } from "./agent-kinds";
 import { API_V1 } from "./constants";
 import type { AgentProduct, CtxPerm, CtxScope } from "./ctx";
 import { domainTarget } from "./projects";
@@ -81,6 +82,8 @@ export const MAPPED_AGENT_STATE_LABEL: Record<MappedAgentState, string> = { work
 export type MappedAgent = {
   tok: string;
   grant?: string;
+  // 经映射接入时主人点的产品; Hark 这类 MANUAL_PRODUCTS 界面要标 "只在 Hark 对话里派活"
+  product?: AgentProduct;
   name: string;
   state: MappedAgentState;
   planStep?: number;
@@ -181,6 +184,7 @@ function agentOf(v: unknown, at: string): MappedAgent {
   need(isText(o.name) && (o.name as string).length > 0, `${at}.name`, "要是非空字符串");
   need((MAPPED_AGENT_STATES as readonly unknown[]).includes(o.state), `${at}.state`, `只能是 ${MAPPED_AGENT_STATES.join(" / ")}`);
   need(!opt(o, "grant") || isId(o.grant), `${at}.grant`, "要是非空字符串");
+  need(!opt(o, "product") || isFamilyProduct("cloud", o.product) || isFamilyProduct("local", o.product), `${at}.product`, "要是已知的产品 id");
   need(!opt(o, "planStep") || isCount(o.planStep), `${at}.planStep`, "要是非负整数");
   need(!opt(o, "planTotal") || isCount(o.planTotal), `${at}.planTotal`, "要是非负整数");
   need(!opt(o, "planStep") || !opt(o, "planTotal") || (o.planStep as number) <= (o.planTotal as number), `${at}.planStep`, "不能大于 planTotal");
@@ -193,6 +197,7 @@ function agentOf(v: unknown, at: string): MappedAgent {
   return {
     tok: o.tok as string,
     ...pick("grant"),
+    ...pick("product"),
     name: o.name as string,
     state: o.state as MappedAgentState,
     ...pick("planStep"),
