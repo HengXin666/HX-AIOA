@@ -9,16 +9,20 @@ import { KitConfirm, KitLoading, KitNotice, KitOverlay, KitRow } from "../kit";
 import { errText, SettingsGroup } from "./parts";
 
 // 工作区映射的行与编辑弹层 (#612 P5): 切点 ui.project.mapping 的 core: 实现; 项目设置, 域菜单与群信息 "工作区" 段共用。
+// 叫 "本机工作区映射": 与项目设置里的 AIOA "工作区" 分开, 这里是 hxoa 在某台机器上的工作区
 // 只能选自己的 hxoa 接入 (管理令牌) 与其中开了 workers 的工作区, 同服务端 PUT /mappings/{scope} 的校验
 const WORD: Record<MappingScope["kind"], string> = { project: "项目", domain: "本域", room: "本群" };
 const UNMAPPED = "未映射";
+export const MAPPING_TITLE = "本机工作区映射";
+// 继承规则只在弹层里写一次
+const RULE = "群 > 域 > 项目, 近的覆盖远的";
 
 /** 这一层的映射说成一句: 本层自己的 / 继承自上一层 / 未映射。 */
 export function mappingLine(scope: MappingScope, read: MappingRead | null, wsName?: string): string {
   if (!read) return "";
   const ws = wsName ? ` ${wsName}` : "";
   if (read.mapping) return scope.kind === "project" ? `已映射${ws}` : `${WORD[scope.kind]}覆盖${ws}`;
-  if (read.effective) return `继承自${MAPPING_LEVEL_LABEL[read.effective.level]}`;
+  if (read.effective) return `继承自${MAPPING_LEVEL_LABEL[read.effective.level]}${wsName ? ` ·${ws}` : ""}`;
   return UNMAPPED;
 }
 
@@ -38,7 +42,7 @@ function useChoices(open: boolean, conn: string) {
 }
 
 /** 编辑弹层: 选接入与工作区存; 本层有自己的映射时可删 (回落到上一层)。 */
-export function MappingEditor({ scope, title, open, onClose, onChanged }: { scope: MappingScope; title: string; open: boolean; onClose: () => void; onChanged?: () => void }) {
+export function MappingEditor({ scope, title, current, open, onClose, onChanged }: { scope: MappingScope; title: string; current?: string; open: boolean; onClose: () => void; onChanged?: () => void }) {
   const [read, setRead] = useState<MappingRead | null>(null);
   const [conn, setConn] = useState("");
   const [ws, setWs] = useState("");
@@ -48,7 +52,8 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
   useEffect(() => {
     if (!open) return;
     setErr("");
-    void mappingRead(scope).then((r) => (setRead(r), setConn(r.mapping?.conn ?? ""), setWs(r.mapping?.ws ?? "")), (e) => setErr(errText(e)));
+    // 继承中时接入先选生效的那台 (是自己的才选得上), 工作区不预选, 占位写当前继承的名字: 原样存会变成本层覆盖
+    void mappingRead(scope).then((r) => (setRead(r), setConn(r.mapping?.conn ?? r.effective?.mapping.conn ?? ""), setWs(r.mapping?.ws ?? "")), (e) => setErr(errText(e)));
   }, [open, scope]);
   useEffect(() => {
     if (conns?.length && !conns.some((c) => c.id === conn)) setConn(conns[0]!.id);
@@ -62,6 +67,8 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
       setErr(errText(e));
     }
   };
+  const inherited = !read?.mapping && read?.effective ? read.effective : null;
+  const inheritedName = inherited ? (current ?? (inherited.mapping.conn === conn ? wss?.find((w) => w.id === inherited.mapping.ws)?.name : undefined) ?? "上一层的工作区") : undefined;
   const footer = (
     <>
       {read?.mapping && (
@@ -79,7 +86,7 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
   );
   return (
     <>
-      <KitOverlay open={open} onClose={onClose} title={title} description={read ? mappingLine(scope, read) : undefined} footer={footer} testId="mapping-editor">
+      <KitOverlay open={open} onClose={onClose} title={title} description={read ? `${mappingLine(scope, read, inheritedName ?? current)}。${RULE}` : undefined} footer={footer} testId="mapping-editor">
         {err && <KitNotice tone="danger">{err}</KitNotice>}
         {!conns ? (
           <KitLoading />
@@ -107,7 +114,7 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
               ) : (
                 <Select value={ws} onValueChange={setWs} disabled={!wss.length}>
                   <SelectTrigger className="w-full" data-mapping-ws>
-                    <SelectValue placeholder={wss.length ? "选一个工作区" : stateErr || "这台 hxoa 上没有开 workers 的工作区"} />
+                    <SelectValue placeholder={!wss.length ? stateErr || "这台 hxoa 上没有开 workers 的工作区" : inheritedName ? `继承中: ${inheritedName}` : "选一个工作区"} />
                   </SelectTrigger>
                   <SelectContent>
                     {wss.map((w) => (
@@ -140,7 +147,7 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
 }
 
 /** 一组 "工作区映射": 一行当前值, 能改的人点开编辑弹层; 不能改的只看。 */
-export function MappingRow({ scope, title = "工作区映射", editable, onChanged }: { scope: MappingScope; title?: string; editable: boolean; onChanged?: () => void }) {
+export function MappingRow({ scope, title = MAPPING_TITLE, editable, onChanged }: { scope: MappingScope; title?: string; editable: boolean; onChanged?: () => void }) {
   const [read, setRead] = useState<MappingRead | null>(null);
   const [name, setName] = useState<string>();
   const [open, setOpen] = useState(false);
@@ -155,7 +162,7 @@ export function MappingRow({ scope, title = "工作区映射", editable, onChang
   const value = <span className="max-w-56 truncate text-sm text-muted-foreground">{read ? mappingLine(scope, read, name) : ""}</span>;
   return (
     <SettingsGroup title={title} icon={<FolderGit2 />}>
-      <KitRow size="sm" lines={1} title="hxoa 工作区" sub={editable ? "选你的 hxoa 接入与工作区, 群 > 域 > 项目, 近的覆盖远的" : "群主与管理员可改"} value={value} onOpen={editable ? () => setOpen(true) : undefined} />
+      <KitRow size="sm" lines={1} title="hxoa 工作区" sub={editable ? "选你的 hxoa 接入与其中的工作区" : "群主与管理员可改"} value={value} onOpen={editable ? () => setOpen(true) : undefined} />
       {editable && <MappingEditor scope={scope} title={title} open={open} onClose={() => setOpen(false)} onChanged={changed} />}
     </SettingsGroup>
   );

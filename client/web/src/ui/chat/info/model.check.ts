@@ -1,5 +1,6 @@
 // 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
-import { LEGACY, addPending, canEditFace, canEditMapping, inheritLine, sessionText, stateLabel, workspaceActs, workspaceValue, isGroupChat, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+import type { MappedAgent } from "@hx-aioa/protocol";
+import { LEGACY, actBlocked, addPending, agentRows, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, isGroupChat, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -95,7 +96,25 @@ const mine = new Set(["ctx_1"]);
 ok(workspaceActs({ grant: "ctx_1" }, "u_in", "u_pa", mine).join() === "reset,revoke", "颁发人: 重置会话与吊销");
 ok(workspaceActs({ grant: "ctx_2" }, "u_pa", "u_pa", mine).join() === "reset,revoke" && workspaceActs({}, "u_pa", "u_pa", mine).join() === "revoke", "映射主人: 本机直连的只能吊销");
 ok(workspaceActs({ grant: "ctx_2" }, "u_in", "u_pa", mine).length === 0 && workspaceActs({}, undefined, "u_pa", mine).length === 0, "别人什么都没有");
-ok(addPending(addPending([], { tok: "a", name: "x" }), { tok: "a", name: "y" }).map((p) => p.name).join() === "y", "待收回按令牌去重");
+ok(addPending(addPending([], { tok: "a", name: "x", at: 1 }), { tok: "a", name: "y", at: 2 }).map((p) => p.name).join() === "y", "待收回按令牌去重");
+
+// #633 交互评审: 离线保留旧卡片, 一行一个状态, Hark 标注, 计划一种写法, 待收回在行上, 数字口径
+const ag = (tok: string, extra: { grant?: string } = {}): MappedAgent => ({ tok, name: tok, state: "working", ...extra });
+const on = { online: true, checkedAt: 100, wsName: "HX-AIOA", agents: [ag("h", { grant: "g1" }), ag("me")] };
+const off = { online: false, checkedAt: 200, agents: [] };
+ok(workspaceView(off, on).name === "HX-AIOA" && workspaceView(off, on).agents.length === 2 && workspaceView(off, on).stale === 100 && !workspaceView(off, on).online, "离线: 用最后一次在线的名字与 Agent, 标上次更新时刻");
+ok(workspaceView(off).agents.length === 0 && workspaceView(off).stale === undefined && workspaceView(on, on).stale === undefined, "离线且没读到过: 空; 在线不算旧");
+ok(workspaceValue(st(false), on) === "HX-AIOA · 离线", "群信息一行离线时仍写工作区名");
+ok(actBlocked("reset", false) !== null && actBlocked("revoke", false) === null && actBlocked("reset", true) === null, "离线: 重置会话停用并写原因, 吊销照常");
+ok(stateLabel({ state: "working" }, true).label === "代码权限待收回" && stateLabel({ state: "working" }, true).tone === "warning", "待收回只换掉状态词, 仍是一个标签");
+ok(dispatchLine({ product: "hark", name: "小 H" }) === "只在 Hark 对话里派活" && dispatchLine({ product: "codex" as never, name: "Codex" }) === null && dispatchLine({ name: "x" }) === null, "Hark 标 只在 Hark 对话里派活");
+ok(planText({ planStep: 2, planTotal: 5 }) === "第 3/5 步" && planText({ planStep: 5, planTotal: 5 }) === "5/5 步做完" && planText({}) === null, "计划一种写法");
+ok(outsideCount(on.agents) === 1 && outsideLine(1)?.includes("含 1 个本群外接入") && outsideLine(0) === null, "工作区比群里的 Agent 多出的是直连的");
+ok(ownerGoneNote("room").includes("群主或管理员可以删掉") && !ownerGoneNote("project", "开发组").includes("可以删掉") && ownerGoneNote("project", "开发组").includes("项目 开发组的设置里删"), "建映射的人离开: 继承来的指向它所在的那层");
+const pend = [{ tok: "x", name: "X", at: 150 }];
+ok(settlePending(pend, { online: false, checkedAt: 300 }).length === 1 && settlePending(pend, { online: true, checkedAt: 120 }).length === 1 && settlePending(pend, { online: true, checkedAt: 300 }).length === 0, "待收回: 吊销之后读到在线才去掉");
+const rows = agentRows(workspaceView(off, on), [{ tok: "h", name: "h", at: 150 }, { tok: "gone", name: "G", at: 150 }]);
+ok(rows.map((r) => `${r.a.tok}:${r.pending}`).join() === "h:true,me:false,gone:true", "待收回在行上标出, 不在列表里的补一行");
 
 // 群公告摘要
 ok(noticeSummary("  周五 发版\n\n记得 回归 ") === "周五 发版 记得 回归", "合成一行");

@@ -6,7 +6,7 @@ import { KitNotice, KitQuiet, KitRow, KitLoading, KitConfirm, KitInlineEdit, Kit
 import { ACCESS_CHOICES, domainCounts, PROJECT_ROLES, projectDomains, workspaceName } from "./admin-model";
 import { addDomain, addProjectMember, deleteDomain, deleteProject, patchProject, projectMembers, removeProjectMember, renameDomain, setProjectRole } from "./api";
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
-import { MappingEditor, MappingRow } from "./MappingRow";
+import { MappingEditor, MappingRow, MAPPING_TITLE } from "./MappingRow";
 import { MoveChats } from "./MoveChats";
 import { InviteGroup } from "./ProjectInvite";
 import { errText, MenuRow, MoreMenu, PageError, SettingsGroup } from "./parts";
@@ -79,7 +79,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
                 items={[
                   { label: "重命名", onSelect: () => setAsk({ kind: "rename", domain: d }) },
                   { label: "更换头像", onSelect: () => changeFace({ kind: "domain", project: p.id, id: d.id }) },
-                  { label: "工作区映射", onSelect: () => setAsk({ kind: "map", domain: d }) },
+                  { label: MAPPING_TITLE, onSelect: () => setAsk({ kind: "map", domain: d }) },
                   { label: "删除", danger: true, onSelect: () => setAsk({ kind: "drop", domain: d }) },
                 ]}
               />
@@ -105,7 +105,7 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
         danger
         onConfirm={() => (ask?.kind === "drop" ? deleteDomain(p.id, ask.domain.id) : undefined)}
       />
-      {mapDomain && ask?.kind === "map" && <MappingEditor scope={mapDomain} title={`${ask.domain.name} 的工作区映射`} open onClose={() => setAsk(null)} />}
+      {mapDomain && ask?.kind === "map" && <MappingEditor scope={mapDomain} title={`${ask.domain.name}的${MAPPING_TITLE}`} open onClose={() => setAsk(null)} />}
       <MoveChats project={p} open={moving} onOpenChange={setMoving} />
       <KitConfirm
         open={dropping}

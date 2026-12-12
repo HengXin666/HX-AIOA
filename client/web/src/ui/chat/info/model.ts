@@ -1,4 +1,4 @@
-import { AGENT_SESSION_STATE_LABEL, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, type ChatWorkspace, type MappedAgent, type MappedAgentState, type MappingLevel } from "@hx-aioa/protocol";
+import { AGENT_SESSION_STATE_LABEL, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -218,9 +218,11 @@ export function placeVisible(w: InfoWho, at: Place): boolean {
 // 群信息 "工作区" 段 (#612 P5, 设计第 10 节): 页面可见时约 8 秒重取, 服务端同一映射 5 秒缓存
 export const WORKSPACE_POLL_MS = 8000;
 export const RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活";
-export const REVOKE_NOTE = "它的外接令牌与这个工作区的代码权限一起收回, 之后读不了群, 也调不了 hxoa。";
-export const PENDING_NOTE = "代码权限待收回, hxoad 在线后自动补删";
-export const OWNER_GONE_NOTE = "建映射的人已不在这个范围, 映射照用他的 hxoa 接入; 群主或管理员可以删掉或改成自己的";
+export const REVOKE_NOTE = "它的外接令牌与这个工作区的代码权限一起收回, 之后读不了群, 也调不了 hxoa。不能撤回。";
+// 吊销时 hxoad 离线: 行上一个状态标签 (同安卓 Workspace.PENDING_TAG), 离线时顶部再说一句为什么还没收回
+export const PENDING_TAG = "代码权限待收回";
+export const PENDING_NOTE = "hxoad 离线, 它下次在线时自动补删工作区令牌";
+export const OFFLINE_RESET = "hxoad 离线, 连上后才能重置会话";
 export const UNMAPPED = "未映射";
 
 /** 状态词的颜色, 词与 hxoa 本机面板同 (MAPPED_AGENT_STATE_LABEL)。 */
@@ -232,11 +234,28 @@ export function inheritLine(level: MappingLevel, name?: string): string {
   return `继承自${MAPPING_LEVEL_LABEL[level]}${name ? ` ${name}` : ""}`;
 }
 
-/** 群信息页 "工作区" 一行的值: 没读到不写, 没映射 "未映射", 有则 工作区名 · 在线 / 离线。 */
-export function workspaceValue(ws: ChatWorkspace | undefined): string {
+/** 建映射的人离开时的提示: 映射在哪一层就由哪一层删; 继承来的在本群删不了, 只能本群覆盖。 */
+export function ownerGoneNote(level: MappingLevel, name?: string): string {
+  const head = "建映射的人已不在这个范围, 映射照用他的 hxoa 接入";
+  if (level === "room") return `${head}; 群主或管理员可以删掉或改成自己的`;
+  const at = `${MAPPING_LEVEL_LABEL[level]}${name ? ` ${name}` : ""}`;
+  return `${head}; 映射在${at}, 要删去${at}的设置里删, 本群可以改成自己的`;
+}
+
+/** 状态: 在线时就是这次读到的; 离线时用最后一次在线读到的工作区名与 Agent (stale 是那次的时刻), 一次都没读到就空。 */
+export type WorkspaceView = { online: boolean; name?: string; agents: readonly MappedAgent[]; stale?: number };
+export function workspaceView(status: MappingStatus, last?: MappingStatus): WorkspaceView {
+  if (status.online) return { online: true, name: status.wsName, agents: status.agents };
+  if (last?.online) return { online: false, name: last.wsName, agents: last.agents, stale: last.checkedAt };
+  return { online: false, agents: [] };
+}
+
+/** 群信息页 "工作区" 一行的值: 没读到不写, 没映射 "未映射", 有则 工作区名 · 在线 / 离线 (离线时用最后知道的名字)。 */
+export function workspaceValue(ws: ChatWorkspace | undefined, last?: MappingStatus): string {
   if (!ws) return "";
   if (!ws.mapping) return UNMAPPED;
-  return `${ws.status.wsName ?? "工作区"} · ${ws.status.online ? "在线" : "离线"}`;
+  const v = workspaceView(ws.status, last);
+  return `${v.name ?? "工作区"} · ${v.online ? "在线" : "离线"}`;
 }
 
 /** 会话状态一格: 已初始化 / 待初始化 / 待补说明, 重置过的带第几轮; 不是经映射接入的没有。 */
@@ -245,7 +264,28 @@ export function sessionText(a: Pick<MappedAgent, "session" | "gen">): string | n
   return `${AGENT_SESSION_STATE_LABEL[a.session]}${a.gen ? ` · 第 ${a.gen} 轮` : ""}`;
 }
 
-export const stateLabel = (a: Pick<MappedAgent, "state">) => ({ label: MAPPED_AGENT_STATE_LABEL[a.state], tone: AGENT_STATE_TONE[a.state] });
+/** 计划一格, 一种写法: 正在做第几步 / 共几步 ("第 3/5 步"), 做完写 "5/5 步做完"。 */
+export function planText(a: Pick<MappedAgent, "planStep" | "planTotal">): string | null {
+  const n = a.planTotal ?? 0;
+  if (!n) return null;
+  const done = Math.min(a.planStep ?? 0, n);
+  return done >= n ? `${n}/${n} 步做完` : `第 ${done + 1}/${n} 步`;
+}
+
+/** Hark 这类只在自己对话里派活的产品的标注 (主人规则: Hark 处处带这句); 其余 null。 */
+export function dispatchLine(a: Pick<MappedAgent, "product" | "name">): string | null {
+  if (!a.product || !MANUAL_PRODUCTS.includes(a.product)) return null;
+  return manualDispatchLine(productName("cloud-user", a.product) || a.name);
+}
+
+/** 一行一个状态标签: 待收回的写 "代码权限待收回", 其余是状态词。 */
+export function stateLabel(a: Pick<MappedAgent, "state">, pending = false) {
+  return pending ? { label: PENDING_TAG, tone: "warning" as const } : { label: MAPPED_AGENT_STATE_LABEL[a.state], tone: AGENT_STATE_TONE[a.state] };
+}
+
+/** 工作区里不是经本群接入的 (没有外接令牌, 如主人本机直连 hxoa): 它们不在 "群里的 Agent" 里, 两处数字差的就是这些。 */
+export const outsideCount = (agents: readonly Pick<MappedAgent, "grant">[]): number => agents.filter((a) => !a.grant).length;
+export const outsideLine = (n: number): string | null => (n ? `含 ${n} 个本群外接入 (直连 hxoa, 不计在 "群里的 Agent")` : null);
 
 export type WorkspaceAct = "reset" | "revoke";
 /**
@@ -257,6 +297,21 @@ export function workspaceActs(a: Pick<MappedAgent, "grant">, me: string | undefi
   return a.grant ? ["reset", "revoke"] : ["revoke"];
 }
 
-/** 吊销时 hxoad 离线的 Agent: 服务端不再列出, 页内留一条提示, 直到关掉或换群。 */
-export type PendingRevoke = { tok: string; name: string };
+/** 动作停用的原因: hxoad 离线时重置会话发不出去 (吊销照常, 代码权限在线后补删); 可用返回 null。 */
+export const actBlocked = (act: WorkspaceAct, online: boolean): string | null => (act === "reset" && !online ? OFFLINE_RESET : null);
+
+/** 吊销时 hxoad 离线的 Agent: 服务端不再列出, 本机记着 (at 是吊销时刻), 行上标 "代码权限待收回"。 */
+export type PendingRevoke = { tok: string; name: string; at: number; agent?: MappedAgent };
 export const addPending = (list: readonly PendingRevoke[], p: PendingRevoke): PendingRevoke[] => [...list.filter((x) => x.tok !== p.tok), p];
+/** 吊销之后读到在线: 服务端那次读已补删, 去掉 (同安卓 WorkspacePending)。 */
+export const settlePending = (list: readonly PendingRevoke[], status: Pick<MappingStatus, "online" | "checkedAt">): PendingRevoke[] =>
+  status.online ? list.filter((p) => p.at > status.checkedAt) : [...list];
+
+/** 卡片列表: 工作区的 Agent, 待收回的标出 (不在列表里的补一行); 待收回的没有动作。 */
+export function agentRows(view: WorkspaceView, pending: readonly PendingRevoke[]): { a: MappedAgent; pending: boolean }[] {
+  const wait = new Set(pending.map((p) => p.tok));
+  const rows = view.agents.map((a) => ({ a, pending: wait.has(a.tok) }));
+  const listed = new Set(view.agents.map((a) => a.tok));
+  for (const p of pending) if (!listed.has(p.tok)) rows.push({ a: p.agent ?? { tok: p.tok, name: p.name, state: "idle" }, pending: true });
+  return rows;
+}

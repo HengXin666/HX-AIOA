@@ -1,4 +1,4 @@
-import { isGroupId, type ChatMeta, type ChatWorkspace } from "@hx-aioa/protocol";
+import { isGroupId, type ChatMeta, type ChatWorkspace, type MappingStatus } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
@@ -72,7 +72,7 @@ function MemberGrid({ channel, count, who }: { channel: string; count: number; w
 }
 
 /** 群信息页本身: 分组行, 每行点开子页; 危险操作在底部。 */
-function Root({ meta, who, ws }: { meta: ChatMeta; who: InfoWho; ws?: ChatWorkspace }) {
+function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: ChatWorkspace; last?: MappingStatus }) {
   const ch = meta.channel;
   const rows = new Set(infoRows(who));
   const bots = useChatBots(ch);
@@ -103,7 +103,7 @@ function Root({ meta, who, ws }: { meta: ChatMeta; who: InfoWho; ws?: ChatWorksp
       ])}
       {group("Agent", <Plug />, [
         rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={BOTS_TITLE} sub="本地 Agent 与云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{(meta.agents?.length || polls) + (meta.ctx === false ? 0 : (bots?.length ?? 0))}</span>} onOpen={go("agents")} />,
-        rows.has("workspace") && <KitRow size="sm" lines={1} key="workspace" title={INFO_TITLE.workspace} sub="映射的 hxoa 工作区与连着的 Agent" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{workspaceValue(ws)}</span>} onOpen={go("workspace")} />,
+        rows.has("workspace") && <KitRow size="sm" lines={1} key="workspace" title={INFO_TITLE.workspace} sub="映射的 hxoa 工作区与连着的 Agent" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{workspaceValue(ws, last)}</span>} onOpen={go("workspace")} />,
       ])}
       {group("消息", <BellRing />, [
         rows.has("notify") && <NotifyRow key="notify" channel={ch} />,
@@ -143,7 +143,7 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
 export default function InfoPage({ channel, page }: { channel: string; page: Page | null }) {
   const base = useInfoWho(channel);
   // 有没有工作区映射决定 "工作区" 一行给谁看 (#612 P5); 读到前不拦工作区子页
-  const { ws } = useChatWorkspace(channel, false, !base || !isGroupChat(base));
+  const { ws, last } = useChatWorkspace(channel, false, !base || !isGroupChat(base));
   const who = base && (ws ? { ...base, mapped: Boolean(ws.mapping) } : base);
   const meta = chats.meta(channel);
   const denied = Boolean(page && who && !pageAllowed(who, page) && !(page === "workspace" && !ws && isGroupChat(who)));
@@ -162,7 +162,7 @@ export default function InfoPage({ channel, page }: { channel: string; page: Pag
       <PageHeader title={title} sub={meta ? titleOf(meta) : undefined} back={() => nav("chat", ...infoBack(channel, cur))} actions={close} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 pb-8">
-          {!meta || !who ? <KitLoading /> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} ws={ws} />}
+          {!meta || !who ? <KitLoading /> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} ws={ws} last={last} />}
         </div>
       </div>
     </div>

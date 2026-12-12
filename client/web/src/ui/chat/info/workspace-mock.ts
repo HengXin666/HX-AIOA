@@ -11,17 +11,29 @@ const CONN = "c_home";
 const WS_ID = "a1b2";
 const OTHER = "u_lw";
 
-export type WsScene = "root" | "inherited" | "override" | "offline" | "pending" | "reset" | "revoke" | "member" | "gone" | "edit" | "project" | "domain";
-export const WS_SCENES: readonly WsScene[] = ["root", "inherited", "override", "offline", "pending", "reset", "revoke", "member", "gone", "edit", "project", "domain"];
+export const WS_SCENES = ["root", "inherited", "override", "offline", "pending", "resetask", "reset", "revokeask", "revoke", "member", "gone", "edit", "overedit", "drop", "project", "domainmenu", "domain"] as const;
+export type WsScene = (typeof WS_SCENES)[number];
 
 const ckpt = (phase: string, decision: string, ago: number) => ({ phase, decision, at: new Date(now - ago * MIN).toISOString() });
 const AGENTS: MappedAgent[] = [
-  { tok: "c3d4", grant: "ctx_hark", name: "Hark", state: "working", planStep: 2, planTotal: 5, ckpt: ckpt("impl", "群信息工作区段接上状态接口", 3), branch: "hxoa/hark-c3d4", last: now - MIN, online: true, session: "ready", gen: 1 },
+  { tok: "c3d4", grant: "ctx_hark", product: "hark", name: "Hark", state: "working", planStep: 2, planTotal: 5, ckpt: ckpt("impl", "群信息工作区段接上状态接口", 3), branch: "hxoa/hark-c3d4", last: now - MIN, online: true, session: "ready", gen: 1 },
   { tok: "e5e6", grant: "ctx_codex", name: "Codex", state: "waiting", planStep: 4, planTotal: 4, ckpt: ckpt("verify", "单测与截图都过了, 等评审", 12), branch: "hxoa/codex-e5e6", last: now - 12 * MIN, online: true, session: "stale", gen: 2 },
   { tok: "b9b0", name: "hx-本机", state: "idle", branch: "hxoa/hx-b9b0", last: now - 95 * MIN, online: false },
 ];
 const PENDING_AGENTS: MappedAgent[] = AGENTS.map((a) => (a.grant ? { ...a, state: "idle", planStep: undefined, planTotal: undefined, ckpt: undefined, session: "pending", gen: undefined } : a));
-const INIT_TEXT = "你已接入 AIOA 群 \"Web 端\" 与 hxoa 工作区 HX-AIOA。\n1. 读群上下文: hxaioa ctx read\n2. 代码在 hxoa 工作区里, worker 分支 hxoa/hark-c3d4, 每步 hxoa ckpt --step\n3. 进度走 issue / PR, 卡住在群里说一声";
+// 同服务端提示词 agent-init (server/src/prompts/agent-init.md) 按 Hark 填好的样子, 只换了地址
+const INIT_TEXT = [
+  "你是 HX-AIOA (服务地址 https://aioa.example.com) 里的云 Agent \"Hark\"。这个对话是我给你派活的固定对话: 以后的活都发在这里, 不另开对话; 我说 \"重置会话\" 时会新开一个对话, 再发一次这段。",
+  "- 你接了什么: 聊天上下文 (hxaioa ctx, 范围 项目 开发组), 代码工作区 (hxoa, https://hxoa.example)。登录已按网页指引做过, 令牌不过期, 只由我吊销; 命令报未登录或 401 时直接告诉我, 不要自己找别的令牌。",
+  "- 工具: `hxaioa ctx rooms` / `read <群>` / `thread` / `search` 读上下文。",
+  "- 代码: `hxoa status` 看你的工作树与分支, `hxoa cat` / `grep` / `replace` / `exec` 读写与跑命令 (用法见 `hxoa guide`)。只在自己的分支上提交, 不碰主线, 合并由我决定。",
+  "- 回报: 接到活先 `hxoa ckpt plan \"步骤一; 步骤二\"`, 每做完一步 `hxoa ckpt <阶段> \"<做了什么>\" --step N`, 群里就看得到你做到哪; 改代码走 issue 与 PR (正文写 Refs #N); 卡住或要我定的, 在这里直接问。",
+  "- 一件活干完不要运行 `hxaioa ctx done` (会连工作区令牌一起吊销); 下一件活还在这个对话里。",
+].join("\n");
+
+// hxoad 停了 (offline 场景由截图入口在页面画好后调, revoke 场景吊销时停): 之后读到离线, 吊销记作待收回
+let down = false;
+export const dropHxoad = () => void (down = true);
 
 // 吊销过的不再列 (同服务端)
 const revoked = new Set<string>();
@@ -44,15 +56,16 @@ export function sceneUser(scene: WsScene): { user: UserPublic; role: ChatMeta["r
   return { user: MOCK_USERS[0]!, role: "owner" };
 }
 
+const OVERRIDE: readonly WsScene[] = ["override", "overedit", "drop"];
 function levelOf(scene: WsScene): MappingLevel {
-  return scene === "override" ? "room" : "project";
+  return OVERRIDE.includes(scene) ? "room" : "project";
 }
 
 function workspaceOf(scene: WsScene): ChatWorkspace {
   const level = levelOf(scene);
   const owner = scene === "member" || scene === "gone" ? "u_zy" : MOCK_ME;
   const m = mapping(level === "room" ? ROOM : PROJECT, owner);
-  const online = scene !== "offline";
+  const online = !down;
   const agents = (!online ? [] : scene === "pending" ? PENDING_AGENTS : AGENTS).filter((a) => !revoked.has(a.tok));
   return { mapping: m, level, status: { online, checkedAt: now - 4000, ...(online ? { wsName: "HX-AIOA" } : {}), agents }, ...(scene === "gone" ? { ownerGone: true } : {}) };
 }
@@ -60,7 +73,7 @@ function workspaceOf(scene: WsScene): ChatWorkspace {
 function mappingReadOf(scene: WsScene, key: string): MappingRead {
   const ws = workspaceOf(scene);
   const hit = ws.mapping ? { mapping: ws.mapping, level: ws.level } : null;
-  if (key === `r:${WS_CH}`) return { mapping: scene === "override" ? hit!.mapping : null, effective: hit };
+  if (key === `r:${WS_CH}`) return { mapping: OVERRIDE.includes(scene) ? hit!.mapping : null, effective: hit };
   if (key === "j:dev" || key === "j:product") return { mapping: key === "j:dev" ? mapping(PROJECT) : mapping({ kind: "project", id: "j:product" }), effective: null };
   return { mapping: null, effective: { mapping: mapping({ kind: "project", id: "j:product" }), level: "project" } };
 }
@@ -78,7 +91,10 @@ export const workspaceRoute =
       const manual = agent[1] === "c3d4";
       return { session: { grant: "ctx_x", gen: 2, initVersion: 0, resetAt: now, via: manual ? "manual" : "gateway", ...(manual ? {} : { gateway: "g1", agentId: "a1" }) }, ...(manual ? { manual: { line: MANUAL_PASTE_LINE.reset, text: INIT_TEXT } } : {}) };
     }
-    if (agent && method === "DELETE") return (revoked.add(agent[1]!), { ok: true, pending: scene === "revoke" });
+    if (agent && method === "DELETE") {
+      if (scene === "revoke") down = true;
+      return (revoked.add(agent[1]!), { ok: true, pending: down });
+    }
     const mp = /\/mappings\/([^/]+)$/.exec(path);
     if (mp) return method === "PUT" ? { mapping: mapping(ROOM) } : method === "DELETE" ? { ok: true } : mappingReadOf(scene, decodeURIComponent(mp[1]!));
     if (path === PATH_HXOA) return { conns: CONNS };
