@@ -97,6 +97,8 @@ data class ConnectView(
     val busy: Boolean = false,
     val copied: Boolean = false,
     val err: String? = null,
+    // 切点 ui.connect.rotate-retry (#651): 有值时错误下给 "换一个可用 IP 再接入", true 为正在换
+    val rotating: Boolean? = null,
     val joined: String = "",
     // 群的工作区映射 (#612 P8) 与 "同时接入工作区" 开关
     val workspace: ConnectWorkspace = ConnectWorkspace.NONE,
@@ -224,6 +226,7 @@ fun AgentConnectView(
     onWorkspace: (Boolean) -> Unit = {},
     onTarget: (String) -> Unit = {},
     onGo: (ConnectTarget?) -> Unit = {},
+    onRotate: () -> Unit = {},
     // 切点 ui.connect.live (#647): 自动接入后等待的实时对话, 账号状态与额度; 有它时整页只画它
     live: (@Composable () -> Unit)? = null,
     onMake: () -> Unit = {},
@@ -256,6 +259,7 @@ fun AgentConnectView(
                 else -> {}
             }
             v.err?.let { KitNotice(it, KitTone.Danger) }
+            v.rotating?.let { r -> HxButton(if (r) ConnectWs.ROTATING else ConnectWs.ROTATE_RETRY, onClick = onRotate, enabled = !r, variant = HxButtonVariant.Secondary, icon = "repeat") }
             if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Spinner()
                 Text("正在等待接入", c.textSecondary, 13)

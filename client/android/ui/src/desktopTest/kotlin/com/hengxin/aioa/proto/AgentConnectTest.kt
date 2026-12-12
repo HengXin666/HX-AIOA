@@ -91,6 +91,7 @@ class AgentConnectTest {
         listOf(ConnectWs.OFFLINE, ConnectWs.issueError(502)!!, ConnectWs.issueError(409)!!).forEach { assertTrue("「${ConnectWs.TITLE}」" in it && "这一行" !in it, it) }
         assertTrue(ConnectWs.issueError(502)!!.contains("hxoad") && ConnectWs.issueError(409)!!.contains("映射") && ConnectWs.issueError(500) == null)
         // #649: 网关没送到等别的 502 照原话, hxoa 的带原因
+        assertTrue(ConnectWs.canRotate("网关没送到: Hark 拒绝了请求 (403)", CtxGrantTarget("g", "a", "acc")) && !ConnectWs.canRotate("别的错", CtxGrantTarget("g", "a", "acc")))
         assertEquals(null, ConnectWs.issueError(502, "gateway", "网关没送到: x"))
         assertTrue(ConnectWs.issueError(502, "hxoa", "隧道连不上")!!.endsWith("原因: 隧道连不上"))
     }
