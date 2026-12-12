@@ -1,6 +1,6 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
 import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
-import { FEATURED_PRODUCTS, tokenKindOf } from "@hx-aioa/protocol";
+import { FEATURED_PRODUCTS, tokenKindOf, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
@@ -75,4 +75,14 @@ ok(connectNoteIsLimit("cloud-user", "hark") && !connectNoteIsLimit("cloud-user",
 ok(workspaceIssueError(502)?.includes("hxoad") && workspaceIssueError(409)?.includes("映射") && workspaceIssueError(500) === null, "502 / 409 就地说明, 其他照服务端原话");
 ok([CONNECT_WORKSPACE_OFFLINE, workspaceIssueError(502)!, workspaceIssueError(409)!].every((s) => s.includes(`「${CONNECT_WORKSPACE}」`) && !s.includes("这一行")), "离线警告与出错都用开关名称呼它");
 
+// 接哪个账号 (#640): 按网关列出, 单个直接选, 多个按同名; 选了的 Hark 走网关只读
+{
+  const ts = connectTargetsOf([{ id: "g1", name: "家里", agents: [{ id: "a1", name: "Hark", accountId: "c1" }, { id: "a2", name: "Grok" }] }]);
+  ok(ts.length === 2 && ts[0]!.target.accountId === "c1" && !("accountId" in ts[1]!.target), "候选带网关, Agent 与账号");
+  ok(connectTargetDefault(ts, "hark") === "g1/a1" && connectTargetDefault(ts, "别的") === "" && connectTargetDefault(ts.slice(1), "x") === "g1/a2", "默认: 单个直接选, 否则同名");
+  const b = connectTokenBody("cloud-user", "1001", "Hark", "hark", {}, false, ts[0]!.target);
+  ok(same(b.perms, ["read"]) && b.target?.agentId === "a1", "选了账号的 Hark 只读并带目标");
+  ok(!connectTokenBody("local", "1001", "x", undefined, {}, false, ts[0]!.target).target, "本地 Agent 不带目标");
+  ok(connectNoteOf("cloud-user", "hark", true) === CONNECT_TARGET_NOTE, "选了账号的 Hark 提示改成发到新对话");
+}
 console.log(`connect.check: ${n} 项通过`);

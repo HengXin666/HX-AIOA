@@ -21,9 +21,15 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.ConnectAgent
+import com.hengxin.aioa.proto.ConnectGateway
+import com.hengxin.aioa.proto.ConnectTarget
+import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.proto.CtxRoomBots
+import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
+import com.hengxin.aioa.ui.cloudagent.quotaLabel
 import com.hengxin.aioa.ui.groupinfo.botBrand
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.ui.groupinfo.AgentJoins
@@ -41,11 +47,32 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
     val api = remember { CtxApi(context.applicationContext) }
     var ended by remember { mutableIntStateOf(0) }
     var ending by remember { mutableStateOf<CtxChatBot?>(null) }
-    val room by produceState<CtxRoomBots?>(null, group, off, key, ended, AgentJoins.version) {
+    var managing by remember { mutableStateOf<CtxChatBot?>(null) }
+    var changed by remember { mutableIntStateOf(0) }
+    val room by produceState<CtxRoomBots?>(null, group, off, key, ended, changed, AgentJoins.version) {
         value = api.room(group).getOrNull()
     }
     val featured = room?.featured
     val list = if (off) emptyList() else room?.bots.orEmpty()
+    // 群资料行与 "接的账号" 共用同一张网关 / Agent 名字表 (#641): 有行接了账号才读, 读不到就省略
+    val needTargets = managing != null || list.any { it.target != null }
+    val targets by produceState<Map<String, ConnectTarget>>(emptyMap(), group, needTargets) {
+        value = emptyMap()
+        if (!needTargets) return@produceState
+        val ca = CloudAgentApi(context.applicationContext)
+        val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
+        value = ConnectWs.targetsOf(
+            gws.map { g ->
+                ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { a ->
+                    val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
+                    ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel())
+                })
+            },
+        ).associateBy { it.value }
+    }
+    val targetNameOf = { t: CtxChatBot ->
+        t.target?.let { x -> targets["${x.gateway}/${x.agentId}"]?.let { "${it.gatewayName} / ${it.label}" } ?: "${x.gateway} / ${x.agentId}" }
+    }
     // 群主有完整资料 (polls 个); 成员按服务端给的只读名单列 (#601)
     val shared = if (polls > 0) emptyList() else room?.polls.orEmpty()
     val n = polls + shared.size
@@ -56,9 +83,11 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
         list.forEach { b ->
             val mine = b.issuer.id == Me.uid
             KitRow(
-                b.name, "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入", tags = listOf(if (b.canMention) KitTag(AgentKinds.CAN_MENTION, KitTone.Success) else KitTag(AgentKinds.READ_ONLY)),
+                b.name, "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入" + targetNameOf(b)?.let { " · $it" }.orEmpty(),
+                tags = listOf(if (b.canMention) KitTag(AgentKinds.CAN_MENTION, KitTone.Success) else KitTag(AgentKinds.READ_ONLY)),
                 lead = { KitAvatar(b.id, FACE, Face.Agent(featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) })) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
+                onClick = if (mine) ({ managing = b }) else null,
             )
         }
     }
@@ -67,5 +96,8 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
             api.revoke(b.id.removePrefix(Ctx.MENTION_PREFIX)).getOrThrow()
             ended++
         }, { ending = null }, description = "它马上读不到这个群, 也发不了消息", action = "结束", danger = true)
+    }
+    managing?.let { b ->
+        CtxBotManage(b, targets.values.toList(), onClose = { managing = null }, onChanged = { changed++ })
     }
 }

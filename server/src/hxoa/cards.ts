@@ -93,7 +93,7 @@ function agentEvent(a: AgentObs, since: number, now: number): ProgressAgentEvent
 async function harkCard(core: Core, hub: HxoaHub, conn: string, a: AgentObs, now: number): Promise<void> {
   const issue = issueOfBranch(a.branch) ?? issueOfText(a.ckpt?.decision);
   const g = a.grant ? core.ctx.store.grant(a.grant) : null;
-  if (!issue || !g || sessionViaOf(g.product) !== "manual" || g.scope.kind !== "room") return;
+  if (!issue || !g || sessionViaOf(g.product, g.target) !== "manual" || g.scope.kind !== "room") return;
   const channel = g.scope.channel;
   const hit = roomMapping(core, hub, channel);
   if (!hit || hit.mapping.conn !== conn || hit.mapping.ws !== a.ws || hub.cards.find(channel, issue, g.id)) return;

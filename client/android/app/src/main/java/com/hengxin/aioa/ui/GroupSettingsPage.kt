@@ -64,7 +64,7 @@ private const val AVATAR_FAIL = "头像上传失败: "
 
 /** 群信息 (#137 #506): 子页 (成员, Agent 设置, 查找, 群文件, 精选, 接入 Agent) 叠在这一页里, 返回逐级退。 */
 @Composable
-fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
+fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpenPlugins: () -> Unit = {}) {
     var stack by remember(group) { mutableStateOf(GsStack()) }
     BackHandler(enabled = stack.canBack) { stack = stack.back() }
     val push: (GsPage) -> Unit = { stack = stack.push(it) }
@@ -97,7 +97,7 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit) {
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
         // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
-        GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), if (fromChat) ({ fromChat = false; stack = GsStack(); onBack() }) else pop)
+        GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), if (fromChat) ({ fromChat = false; stack = GsStack(); onBack() }) else pop, onGo = { fromChat = false; stack = GsStack(); onBack(); onOpenPlugins() })
     }
 }
 

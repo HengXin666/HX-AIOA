@@ -14,11 +14,17 @@ private const val K_SCOPE = "scope"
 private const val K_PERMS = "perms"
 private const val K_TRIGGERS = "triggers"
 private const val K_MENTION = "mention"
+private const val K_TARGET = "target"
+private const val K_ARCHIVE = "archive"
+private const val K_GATEWAY = "gateway"
+private const val K_AGENT_ID = "agentId"
+private const val K_ACCOUNT_ID = "accountId"
 
 // 外接令牌的 JSON 两头: 只读认识的字段, 缺必需字段的整项丢掉
 object CtxJson {
     private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).ifEmpty { null }
     private fun JSONObject.long(k: String): Long? = if (has(k) && !isNull(k)) optLong(k) else null
+    private fun JSONObject.bool(k: String): Boolean? = if (has(k) && !isNull(k)) optBoolean(k) else null
     private fun strings(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optString(it)?.ifEmpty { null } }
     private fun objects(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
 
@@ -30,6 +36,17 @@ object CtxJson {
 
     fun scopeJson(s: CtxScope): JSONObject = JSONObject().put(K_KIND, s.kind.wire).apply {
         if (s is CtxScope.Room) put("channel", s.channel) else put(K_ID, s.target)
+    }
+
+    /** 接哪个账号 (#640): 键严格 gateway / agentId / accountId。 */
+    fun target(o: JSONObject?): CtxGrantTarget? {
+        val gateway = o?.str(K_GATEWAY) ?: return null
+        val agentId = o.str(K_AGENT_ID) ?: return null
+        return CtxGrantTarget(gateway, agentId, o.str(K_ACCOUNT_ID))
+    }
+
+    fun targetJson(t: CtxGrantTarget): JSONObject = JSONObject().put(K_GATEWAY, t.gateway).put(K_AGENT_ID, t.agentId).apply {
+        t.accountId?.let { put(K_ACCOUNT_ID, it) }
     }
 
     fun grant(o: JSONObject): CtxGrant? {
@@ -50,6 +67,8 @@ object CtxJson {
             used = o.long("used"),
             client = o.str("client"),
             kind = tokenKind(o),
+            target = o.optJSONObject(K_TARGET)?.let(::target),
+            archive = o.bool(K_ARCHIVE),
         )
     }
 
@@ -77,6 +96,7 @@ object CtxJson {
             c.mention?.let { put(K_MENTION, mentionJson(it)) }
             c.product?.let { put(K_PRODUCT, it.wire) }
             if (c.workspace) put("workspace", true)
+            c.target?.let { put(K_TARGET, targetJson(it)) }
         }
 
     fun mention(o: JSONObject): CtxMention? =
@@ -92,7 +112,10 @@ object CtxJson {
         val id = o.str(K_ID) ?: return@mapNotNull null
         val issuer = o.optJSONObject("issuer")
         val name = o.str(K_NAME) ?: id
-        CtxChatBot(id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o), o.str("label") ?: name, o.str(K_PRODUCT))
+        CtxChatBot(
+            id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o),
+            o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE),
+        )
     }
 
     /** 定时巡群名单 (#601): 没名字的跳过, 旧服务端没有这个字段时为空。 */

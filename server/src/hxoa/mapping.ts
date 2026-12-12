@@ -99,6 +99,14 @@ export class MappingStore {
     return this.sessions(grant, 1)[0] ?? null;
   }
 
+  /** 正绑着网关上这个对话的授权 (#641): 每个授权只看最新一轮。 */
+  grantsAt(gateway: string, accountId: string, projectId: string): string[] {
+    return this.sql
+      .exec<{ grant: string }>("SELECT grant FROM hxoa_session s WHERE gen = (SELECT MAX(gen) FROM hxoa_session WHERE grant = s.grant) AND json_extract(body, '$.gateway') = ? AND json_extract(body, '$.accountId') = ? AND json_extract(body, '$.projectId') = ? AND json_extract(body, '$.endedAt') IS NULL", gateway, accountId, projectId)
+      .toArray()
+      .map((r) => r.grant);
+  }
+
   /** 全部轮次, 新的在前。 */
   sessions(grant: string, limit = -1): AgentSession[] {
     return this.sql.exec<Body>("SELECT body FROM hxoa_session WHERE grant = ? ORDER BY gen DESC LIMIT ?", grant, limit).toArray().map((r) => JSON.parse(r.body) as AgentSession);

@@ -1,4 +1,4 @@
-import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
+import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -325,3 +325,48 @@ export const liveAgents = (view: WorkspaceView, pending: readonly PendingRevoke[
   const gone = new Set(pending.map((p) => p.tok));
   return view.agents.filter((a) => !gone.has(a.tok));
 };
+
+// 群资料里 Agent 管理弹层 (#641) 的纯逻辑: 网关 / Agent 候选 (#640 同一套), 行下次行与 "接的账号" 共用的名字表; 归档默认开
+export type TargetGateway = { id: string; name: string; agents: readonly { id: string; name: string; accountId?: string; status?: string }[] };
+export type TargetNames = Readonly<Record<string, string>>;
+
+/** 自动 (同名匹配): 不绑账号, 发消息时按名字找网关里的同名 Agent。 */
+export const TARGET_AUTO = "自动 (同名匹配)";
+
+/** 已接入的网关与工作区折成候选; value 与 #640 的 "接哪个账号" 同形 (网关/Agent)。 */
+export const targetOptionsOf = (list: readonly TargetGateway[]): ConnectTarget[] => connectTargetsOf(list);
+
+/** 一次性读到的网关与 Agent 折成一张表, 行下次行与弹层的 "接的账号" 共用。 */
+export function targetNamesOf(list: readonly TargetGateway[]): TargetNames {
+  const out: Record<string, string> = {};
+  for (const o of targetOptionsOf(list)) out[o.value] = `${o.gatewayName} / ${o.label}`;
+  return out;
+}
+
+export function targetNameOf(target: CtxGrantTarget | undefined, names: TargetNames): string | undefined {
+  return target ? names[`${target.gateway}/${target.agentId}`] : undefined;
+}
+
+/** 网关或 Agent 已被删 / 读不到时的写法。 */
+export const targetFallback = (target: CtxGrantTarget): string => `网关 ${target.gateway} / Agent ${target.agentId}`;
+
+/** 候选账号最紧的一项额度还剩多少 (#640); 没有额度数据就写未知, 不编数字。 */
+export function targetQuota(accounts: readonly CloudQuotaAccount[], accountId?: string): string | undefined {
+  const q = accountId ? accounts.find((a) => a.accountId === accountId) : undefined;
+  const meters = q?.meters.filter((m) => m.limit > 0) ?? [];
+  if (!q || q.error || !meters.length) return "额度未知";
+  const left = Math.round(Math.min(...meters.map((m) => 100 - (m.percent ?? (m.used / m.limit) * 100))));
+  return `额度剩 ${left}%`;
+}
+
+/** 候选的当前值: 绑了账号是 网关/Agent, 没绑是 自动 (同名匹配)。 */
+export const targetValueOf = (target: CtxGrantTarget | undefined): string => (target ? `${target.gateway}/${target.agentId}` : TARGET_AUTO);
+
+/** 候选 label: 网关 / Agent, 云端给了状态就带上 (working 工作中, unread 有未读, 其他不写)。 */
+export function targetOptionLabel(o: ConnectTarget): string {
+  const st = connectTargetStatus(o.status);
+  return `${o.gatewayName} / ${o.label}${st ? ` · ${st}` : ""}${o.quota ? ` · ${o.quota}` : ""}`;
+}
+
+/** 回复归档默认开, 只有服务端显式给 false 才关。 */
+export const archiveOn = (bot: Pick<CtxChatBot, "archive">): boolean => bot.archive !== false;

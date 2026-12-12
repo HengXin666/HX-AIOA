@@ -150,6 +150,9 @@ object AgentKinds {
     // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
     const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
     const val CTX_TOGGLE_SUB = "关掉后$LOCAL 与用户触发的$CLOUD 都看不到也发不了这个群; 定时巡群不受影响"
+    // 网关回复归档开关 (#641), 逐字照协议 CTX_ARCHIVE / CTX_ARCHIVE_SUB
+    const val ARCHIVE = "回复归档到群"
+    const val ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {

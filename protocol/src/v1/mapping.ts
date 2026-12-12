@@ -31,7 +31,8 @@ export type AgentSession = SessionBase &
 export const MANUAL_PRODUCTS: readonly AgentProduct[] = ["hark"];
 // Hark 这类: 读群上下文, 发只用来把每轮回复归档到群 (初始化提示里写明), 不收群消息 (没有 listen)
 export const MANUAL_PERMS: readonly CtxPerm[] = ["read", "send"];
-export const sessionViaOf = (product: AgentProduct | undefined): AgentSessionVia => (product && MANUAL_PRODUCTS.includes(product) ? "manual" : "gateway");
+// 接入时选了网关账号 (target, #640) 就走网关, Hark 也一样; 没选且是 MANUAL_PRODUCTS 才手动贴
+export const sessionViaOf = (product: AgentProduct | undefined, target?: unknown): AgentSessionVia => (!target && product && MANUAL_PRODUCTS.includes(product) ? "manual" : "gateway");
 /** 接入窗口与网页指引的标注, 如 "只在 Hark 对话里派活"。 */
 export const manualDispatchLine = (productName: string): string => `只在 ${productName} 对话里派活`;
 // 派活时选: 继续当前会话 (默认) 或 新任务, 重置会话
@@ -51,7 +52,7 @@ export const AGENT_INIT_VERSION = 1;
 export type ManualPaste = { line: string; text: string };
 export const MANUAL_PASTE_LINE = { init: "在同一个对话里发这段", reset: "新开一个对话, 发这段初始化提示", reuse: "在原对话里发这句" } as const;
 // 网关接入的云 Agent 第一次派活要给: 哪条网关上的哪个 Agent
-export type SessionTarget = { gateway: string; agentId: string };
+export type SessionTarget = { gateway: string; agentId: string; accountId?: string };
 // 派活 (P11 经切点 agent.session.dispatch 调): step 是这次补了什么, session 是派完后的当前会话
 export type AgentDispatched = { step: SessionStep; session: AgentSession; messageId?: string; manual?: ManualPaste };
 // 重置会话: 新一轮会话; Hark 返回要贴的初始化提示

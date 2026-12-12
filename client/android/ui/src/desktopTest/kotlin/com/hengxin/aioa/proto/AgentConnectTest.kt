@@ -93,6 +93,24 @@ class AgentConnectTest {
     }
 
     @Test
+    fun 接哪个账号_候选与默认选中与Hark只读() {
+        val gws = listOf(
+            ConnectGateway("gw1", "家里", listOf(ConnectAgent("a1", "Hark", "c1", "working", "额度剩 80%"), ConnectAgent("a2", "Grok", null, "unread"))),
+            ConnectGateway("gw2", "公司", emptyList()),
+        )
+        val all = ConnectWs.targetsOf(gws)
+        assertEquals(listOf("gw1/a1", "gw1/a2"), all.map { it.value })
+        assertEquals("working", all[0].status)
+        assertEquals("gw1/a1", ConnectWs.targetDefault(all, "hark"))
+        assertEquals("", ConnectWs.targetDefault(all, "没有这个"))
+        assertEquals("Hark · 工作中 · 额度剩 80%", ConnectWs.targetLabel(all[0]))
+        assertEquals("工作中", ConnectWs.targetStatusLabel("busy"))
+        assertEquals("派活发到这个账号的新对话", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK, true))
+        assertEquals(listOf("read"), AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", emptyMap(), CloudProduct.HARK, false, all[0].target).perms)
+        assertEquals(null, AgentConnect.tokenAsk(AgentKind.LOCAL, "Codex", emptyMap(), CtxProduct.CODEX, false, all[0].target).target)
+    }
+
+    @Test
     fun 同时接入工作区_文案与协议同词() {
         val ts = protocol("agent-connect.ts")
         assertTrue("CONNECT_WORKSPACE = \"${ConnectWs.TITLE}\"" in ts)

@@ -83,3 +83,16 @@ export async function send(c: CtxReq): Promise<Response> {
   core.presence.sent(body.room, source.id);
   return json({ seq: ev.seq, ts: ev.ts } satisfies CtxSendResult);
 }
+
+/** 以授权的身份往群里发一条 (#641 网关回复归档): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
+export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string): Promise<boolean> {
+  if (!new CtxReader(core, g).sees(room)) return false;
+  const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
+  if (typeof input === "string") return false;
+  input.channel = room;
+  const source = await ctxSource(core, g, room);
+  if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
+  await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF);
+  core.presence.sent(room, source.id);
+  return true;
+}

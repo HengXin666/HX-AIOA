@@ -66,7 +66,12 @@ export type CtxGrant = {
   client?: string;
   // 第一次用令牌调 /ctx/* 的时间; 这一刻服务端在群里发 "已接入" (#534)
   joined?: number;
+  // 接入时选的网关账号 (#640): 派活发到这里, 有它就走网关; null 表示管理里清掉 (自动同名匹配)
+  target?: CtxGrantTarget | null;
+  // 网关回复是否转进群归档 (#641): 没存按开, 显式 false 才不转
+  archive?: boolean;
 };
+export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string };
 
 // 过滤器: 账号在设置里声明, 令牌引用, Agent 看不到; drop / mask 命中即停, redact / alias 可叠加
 export type CtxMatchKind = "text" | "file" | "card" | "bundle";
@@ -212,7 +217,7 @@ export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
 // workspace (#612): 同时经范围的工作区映射颁发 hxoa 连接令牌, 只给用户触发的云 Agent; 两把都不过期, 一起吊销
-export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: AgentProduct; workspace?: boolean };
+export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: AgentProduct; workspace?: boolean; target?: CtxGrantTarget };
 // 本地 Agent 接的哪个产品 (#413 #571): 主人在接入窗口里点选, 网页指引按它出写法; 主流命令行 Agent 都单列 (2026 年主流对比里的终端 Agent, 云与本地都有的如 OpenClaw, Hermes Agent 两边都列), other 只兜底; 合并成一个产品的只列一项 (Cursor 的 agent CLI 已并进 Grok Build CLI, 见 https://docs.grok.com/build/whats-new)
 export const CTX_PRODUCTS = ["claude", "codex", "gemini", "antigravity", "copilot", "grok", "opencode", "pi", "openclaw", "qwen", "kimi", "dsh", "mistral", "omp", "kiro", "amp", "droid", "warp", "junie", "muse", "devin", "goose", "crush", "aider", "cline", "kilo", "hermes", "auggie", "openhands", "iflow", "codebuddy", "qoder", "trae", "other"] as const;
 export type CtxProduct = (typeof CTX_PRODUCTS)[number];
@@ -284,14 +289,14 @@ export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
 export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
 export type AgentProduct = CtxProduct | CloudProduct;
 // PATCH /ctx-grants/{id}: 目前只能改谁能 @
-export type CtxGrantPatch = { mention: CtxMention };
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; target?: CtxGrantTarget | null };
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string } };
 export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean };
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean; target?: CtxGrantTarget; archive?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin">;
 export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}) });

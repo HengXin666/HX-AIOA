@@ -1,4 +1,4 @@
-import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANTS, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { link } from "../../core/link";
 import { MOCK_USERS } from "../../core/projects-mock";
@@ -17,9 +17,20 @@ const MINE: AgentFeatured = { local: ["gemini"], cloud: ["manus", "hark"] };
 const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS };
 const WS = q.get("workspace");
 const WS_FAIL = Number(q.get("wsfail") ?? 0);
+const NO_GW = q.get("nogw") === "1";
+const GATEWAYS = NO_GW ? [] : [{ id: "gw_home", name: "家里", base: "https://hark.example", at: 0 }, { id: "gw_office", name: "公司", base: "https://office.example", at: 0 }];
+const WORKSPACE = { groups: [], accounts: [], agents: [
+  { id: "a_hark", name: "Hark", accountId: "acc_hark", status: "working" },
+  { id: "a_grok", name: "Grok", status: "unread" },
+] };
+const WORKSPACE_OFFICE = { groups: [], accounts: [], agents: [{ id: "a_muse", name: "Muse" }] };
 let wsGone = false;
 const workspace = (online: boolean): ChatWorkspace => ({ mapping: { id: "m_demo", scope: { kind: "project", id: "j:dev" }, conn: "c_demo", ws: "w_demo", owner: "u1", created: 0 }, level: "project", status: { online, checkedAt: 0, agents: [] } });
 mockApi(MOCK_USERS[0]!, (path, init) => {
+  if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
+  if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_home")) return WORKSPACE;
+  if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_office")) return WORKSPACE_OFFICE;
+  if (path === PATH_CLOUD_AGENT_QUOTA.replace("{id}", "gw_home")) return { accounts: [{ accountId: "acc_hark", meters: [{ id: "daily", label: "今日额度", used: 20, limit: 100, unit: "token", percent: 20 }] }], totals: [] };
   if (path === PATH_CHAT_WORKSPACE.replace("{channel}", CHANNEL)) return !wsGone && (WS === "online" || WS === "offline") ? workspace(WS === "online") : { mapping: null };
   if (path === PATH_CHAT_CTX.replace("{channel}", CHANNEL)) return q.get("featured") === "wait" ? new Promise<never>(() => undefined) : BOTS;
   if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: [] };

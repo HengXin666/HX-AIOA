@@ -42,17 +42,19 @@ function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
   );
 }
 
-/** 群里的 Agent 里外接令牌的一行 (#266 #534 #586 #591): 头像按产品画品牌, 次行写种类与谁接入, 同产品多个靠名字分; 我接入的行尾常显 "结束" (同安卓)。 */
-export function CtxBotRow({ channel, bot: b, featured }: { channel: string; bot: CtxChatBot; featured: AgentFeatured | null }) {
+/** 群里的 Agent 里外接令牌的一行 (#266 #534 #586 #591 #641): 头像按产品画品牌, 次行写种类与谁接入, 同产品多个靠名字分; 我接入的行点开管理, 行尾仍常显 "结束" (同安卓)。 */
+export function CtxBotRow({ channel, bot: b, featured, onManage, targetName }: { channel: string; bot: CtxChatBot; featured: AgentFeatured | null; onManage?: () => void; targetName?: string }) {
   const me = useUser();
+  const mine = b.issuer.id === me?.id;
   return (
     <KitRow
       size="sm"
       title={b.name}
       media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
-      sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入`}
+      sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入${targetName ? ` · ${targetName}` : ""}`}
       badges={[{ text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined }]}
-      actions={b.issuer.id === me?.id && <EndBot channel={channel} bot={b} />}
+      onOpen={mine ? onManage : undefined}
+      actions={mine && <EndBot channel={channel} bot={b} />}
     />
   );
 }

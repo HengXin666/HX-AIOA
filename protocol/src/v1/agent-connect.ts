@@ -1,6 +1,6 @@
 import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
 import type { AgentMode } from "./chat";
-import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxMentionMode, type CtxPerm } from "./ctx";
+import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
 
 // 接入弹窗 (#586): 名称与高级设置; 两端只照这张表画, 加一项设置只动表与 connectTokenBody / connectPollBody
@@ -85,12 +85,14 @@ export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: Ag
 }
 
 /** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交; workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档)。 */
-export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false): CtxGrantCreate {
+export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false, target?: CtxGrantTarget): CtxGrantCreate {
   const all = connectValues(k, v);
   const ws = workspace && offersWorkspace(k, "online");
+  const tgt = k === "cloud-user" ? target : undefined;
+  // 选了网关账号的 Hark 走网关 (#640): 令牌只读, 回复由网关转进群 (#641)
   const manual = k === "cloud-user" && isManual(product);
   // Hark 读群, 发只用来归档每轮回复, 不收群消息, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
-  const perms = manual ? [...MANUAL_PERMS] : CTX_PERMS.filter((p) => all.perms.includes(p));
+  const perms = manual ? (tgt ? ["read" as CtxPerm] : [...MANUAL_PERMS]) : CTX_PERMS.filter((p) => all.perms.includes(p));
   const ttl = ws ? 0 : Number(all.ttl[0]);
   return {
     kind: k,
@@ -101,6 +103,7 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
     ...(ttl > 0 ? { ttlDays: ttl } : {}),
     ...(product ? { product } : {}),
     ...(ws ? { workspace: true } : {}),
+    ...(tgt ? { target: tgt } : {}),
   };
 }
 
@@ -136,7 +139,23 @@ export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace
 }
 
 /** 选中产品后紧跟的一句 (名称上方): Hark 等写 "只在 Hark 对话里派活" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 别的种类没有。 */
-export const connectNoteOf = (k: AgentKind, product?: AgentProduct): string => (k !== "cloud-user" ? "" : isManual(product) ? manualDispatchLine(productName(k, product)) : CONNECT_USER_NOTE);
+export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false): string => (k !== "cloud-user" ? "" : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : CONNECT_USER_NOTE);
+
+// 接哪个账号 (#640): 主人已接入的网关里的云 Agent, 按网关分组; value 是 网关/Agent, 同名的默认选中
+export const CONNECT_TARGET_PICK = "接哪个账号";
+export const CONNECT_TARGET_GATEWAY = "网关";
+export const CONNECT_TARGET_NONE = "先在 云 Agent 里接入网关, 就能直接派活";
+export const CONNECT_TARGET_GO = "去接入网关";
+export const CONNECT_TARGET_NOTE = "派活发到这个账号的新对话";
+/** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */
+export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
+export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string };
+export function connectTargetsOf(list: readonly { id: string; name: string; agents: readonly { id: string; name: string; accountId?: string; status?: string; quota?: string }[] }[]): ConnectTarget[] {
+  return list.flatMap((g) => g.agents.map((a) => ({ value: `${g.id}/${a.id}`, gateway: g.id, gatewayName: g.name, label: a.name, target: { gateway: g.id, agentId: a.id, ...(a.accountId ? { accountId: a.accountId } : {}) }, ...(a.status ? { status: a.status } : {}), ...(a.quota ? { quota: a.quota } : {}) })));
+}
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** 默认选中: 只有一个候选就选它, 否则选与名字同名的; 都没有不选。 */
+export const connectTargetDefault = (all: readonly ConnectTarget[], name: string): string => (all.length === 1 ? all[0]!.value : (all.find((t) => sameName(t.label, name))?.value ?? ""));
 
 // 接工作区时颁发失败的就地说明 (P7: 建连接令牌失败 502 且外接令牌已收回, 没映射 409); 别的状态照服务端原话; 开关一律叫「同时接入工作区」
 const WORKSPACE_ISSUE_ERROR: Readonly<Record<number, string>> = {

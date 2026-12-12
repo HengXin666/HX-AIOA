@@ -35,7 +35,7 @@ async function send(core: Core, hub: HxoaHub, conn: string, x: In, card: Progres
   const g = x.grant;
   const text = say(core.prompts, DISPATCH, { name: g.name, issue: String(x.issue), title: card.title ?? "", url: card.url ?? "", note: x.text });
   try {
-    const first = !hub.mappings.session(g.id) && sessionViaOf(g.product) === "gateway";
+    const first = !hub.mappings.session(g.id) && sessionViaOf(g.product, g.target) === "gateway";
     const target = first ? (await sessionTarget(core, { grant: g })).target : undefined;
     await dispatchSession(core, { grant: g, by: x.by, text, mode: x.mode, ...(target ? { target } : {}), base: baseOf(hub, conn), now: x.now });
     return card;
@@ -61,7 +61,7 @@ export const DISPATCH_ASPECTS: GrantAdvices<HxoaHub> = {
       return { handled: true };
     }
     // Hark 这类只在主人自己对话里干活的不在群里领单: 回一句, 不派不出卡; 它开工后按分支名自动出卡 (cards.ts harkCard)
-    if (sessionViaOf(x.grant.product) === "manual") {
+    if (sessionViaOf(x.grant.product, x.grant.target) === "manual") {
       await reply(core, x.grant, x, PROGRESS_HARK_GROUP);
       return { handled: true };
     }

@@ -1,5 +1,19 @@
 package com.hengxin.aioa.proto
 
+/** 接哪个账号 (#640, 同协议 CtxGrantTarget): 网关里的云 Agent; 管理弹层改目标也用它 (#641)。 */
+data class CtxGrantTarget(val gateway: String, val agentId: String, val accountId: String? = null)
+
+/** 网关里的一个云 Agent (#640); status 是云端给的工作状态, 没有就不写。 */
+data class ConnectAgent(val id: String, val name: String, val accountId: String? = null, val status: String? = null, val quota: String? = null)
+
+/** 一个已接入的网关 (#640), 候选按它分组。 */
+data class ConnectGateway(val id: String, val name: String, val agents: List<ConnectAgent>)
+
+/** 接入窗口 "接哪个账号" 的一项 (#640, 同协议 ConnectTarget): value 是 网关/Agent, target 是颁发时带的形状。 */
+data class ConnectTarget(
+    val value: String, val gateway: String, val gatewayName: String, val label: String, val target: CtxGrantTarget, val status: String? = null, val quota: String? = null,
+)
+
 // 接入弹窗的名称与高级设置 (#586), 照协议 agent-connect.ts 一张表移植; 加一项设置只动表与 tokenAsk / pollAsk, 单测 AgentConnectTest 逐字核对协议
 object AgentConnect {
     const val NAME_MAX = 32
@@ -74,16 +88,26 @@ object AgentConnect {
         return options(k, product, workspace).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).mapNotNull { x -> o.choices.firstOrNull { it.first == x }?.second }.joinToString(" ") }
     }
 
-    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置), 是否同时接工作区。 */
-    data class TokenAsk(val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?, val workspace: Boolean = false)
+    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置), 是否同时接工作区, 接哪个账号。 */
+    data class TokenAsk(
+        val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?, val workspace: Boolean = false, val target: CtxGrantTarget? = null,
+    )
 
-    /** 同协议 connectTokenBody: workspace 只对用户触发生效, 这时不带有效期, Hark 只读。 */
-    fun tokenAsk(k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false): TokenAsk {
+    /** 同协议 connectTokenBody: workspace 只对用户触发生效, 这时不带有效期, Hark 只读; 选了账号的 Hark 只留读 (回复由网关归档, #640 #641)。 */
+    fun tokenAsk(
+        k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false,
+        target: CtxGrantTarget? = null,
+    ): TokenAsk {
         val all = values(k, v)
         val ws = workspace && ConnectWs.offers(k, ConnectWorkspace.ONLINE)
         val manual = k == AgentKind.CLOUD_USER && ConnectWs.manual(product)
-        val perms = if (manual) ConnectWs.MANUAL_PERMS else PERM_LABEL.keys.filter { it in all.getValue("perms") }
-        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws)
+        val tgt = target?.takeIf { k == AgentKind.CLOUD_USER }
+        val perms = when {
+            manual && tgt != null -> listOf("read")
+            manual -> ConnectWs.MANUAL_PERMS
+            else -> PERM_LABEL.keys.filter { it in all.getValue("perms") }
+        }
+        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt)
     }
 
     data class PollAsk(val name: String, val mode: String, val task: String)
@@ -98,6 +122,12 @@ enum class ConnectWorkspace { NONE, ONLINE, OFFLINE }
 // 同时接入工作区 (#612 P8): 照协议 agent-connect.ts 的 connectOptionsOf 等移植, 单测 AgentConnectTest 逐字核对
 object ConnectWs {
     const val TITLE = "同时接入工作区"
+    // 接哪个账号 (#640, 同协议 CONNECT_TARGET_*): 按网关分组的云 Agent 候选
+    const val TARGET_PICK = "接哪个账号"
+    const val TARGET_GATEWAY = "网关"
+    const val TARGET_NONE = "先在 云 Agent 里接入网关, 就能直接派活"
+    const val TARGET_GO = "去接入网关"
+    const val TARGET_NOTE = "派活发到这个账号的新对话"
     const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
     const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
     const val DEFAULT = true
@@ -113,16 +143,40 @@ object ConnectWs {
     fun manual(p: AgentProduct?): Boolean = p != null && p.wire in MANUAL_PRODUCTS
     fun manualLine(name: String): String = "只在 $name 对话里派活"
 
+    /** 已接入的网关折成候选 (同协议 connectTargetsOf): value 是 网关/Agent, target 只带非空字段。 */
+    fun targetsOf(list: List<ConnectGateway>): List<ConnectTarget> = list.flatMap { g ->
+        g.agents.map { a ->
+            ConnectTarget(
+                "${g.id}/${a.id}", g.id, g.name, a.name, CtxGrantTarget(g.id, a.id, a.accountId), a.status?.ifEmpty { null }, a.quota?.ifEmpty { null },
+            )
+        }
+    }
+
+    /** 默认选中 (同协议 connectTargetDefault): 只有一个候选就选它, 否则选与名字同名的; 都没有不选。 */
+    fun targetDefault(all: List<ConnectTarget>, name: String): String {
+        val key = name.trim().lowercase()
+        return if (all.size == 1) all[0].value else all.firstOrNull { it.label.trim().lowercase() == key }?.value.orEmpty()
+    }
+
+    /** 云端状态词 (同协议 connectTargetStatus): working 工作中, unread 有未读, 没给就是空闲。 */
+    fun targetStatusLabel(status: String?): String = when (status) {
+        "working", "busy" -> "工作中"
+        "unread" -> "有未读"
+        else -> "空闲"
+    }
+
+    fun targetLabel(t: ConnectTarget): String = t.label + targetStatusLabel(t.status).let { if (it.isEmpty()) "" else " · $it" } + (t.quota?.let { " · $it" } ?: "")
+
     /** 只有用户触发的云 Agent 经映射接工作区。 */
     fun offers(k: AgentKind, ws: ConnectWorkspace): Boolean = k == AgentKind.CLOUD_USER && ws != ConnectWorkspace.NONE
 
     /** 只在自己对话里派活的产品 (Hark): 说明画成名称上方的提示条 (同协议 connectNoteIsLimit, #630)。 */
     fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = k == AgentKind.CLOUD_USER && manual(p)
 
-    /** 选中产品后紧跟的一句 (名称上方): Hark 写只在对话里派活, 其他用户触发写在群里 @ 它; 别的种类没有。 */
-    fun noteOf(k: AgentKind, p: AgentProduct?): String = when {
+    /** 选中产品后紧跟的一句 (名称上方): Hark 写只在对话里派活, 选了账号改为派活发到新对话; 其他用户触发写在群里 @ 它; 别的种类没有。 */
+    fun noteOf(k: AgentKind, p: AgentProduct?, picked: Boolean = false): String = when {
         k != AgentKind.CLOUD_USER -> ""
-        manual(p) -> manualLine(AgentConnect.baseName(k, p))
+        manual(p) -> if (picked) TARGET_NOTE else manualLine(AgentConnect.baseName(k, p))
         else -> USER_NOTE
     }
 

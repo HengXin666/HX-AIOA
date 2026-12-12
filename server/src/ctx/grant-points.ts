@@ -13,7 +13,7 @@ export type GrantCause = "revoke" | "end" | "prune" | "workspace";
 export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
-  "agent.grant.scope": { in: { uid: string; kind: CtxGrant["kind"]; product?: AgentProduct; perms: CtxPerm[]; mention?: CtxMention; workspace: boolean }; out: { perms: CtxPerm[]; mention?: CtxMention } };
+  "agent.grant.scope": { in: { uid: string; kind: CtxGrant["kind"]; product?: AgentProduct; perms: CtxPerm[]; mention?: CtxMention; workspace: boolean; target?: CtxGrant["target"] }; out: { perms: CtxPerm[]; mention?: CtxMention } };
   "agent.grant.issue": { in: { uid: string; req: GrantReq; minted: Minted; now: number; workspace: boolean }; out: { grant: CtxGrant; token: string; workspace?: { tok: string } } };
   // pending: 关联的代码权限没收回成 (hxoad 离线), 等它在线补删
   "agent.grant.revoke": { in: { grant: CtxGrant; cause: GrantCause }; out: { revoked: boolean; pending?: boolean } };
@@ -28,6 +28,8 @@ export type GrantPoints = {
   "workspace.dispatch": { in: { grant: CtxGrant; channel: string; seq: number; by: string; issue: number; mode: DispatchMode; text: string; now: number }; out: { handled: boolean } };
   // 第一次给网关接入的云 Agent 派活: 它在颁发人哪个网关的哪个 Agent 上
   "agent.session.target": { in: { grant: CtxGrant }; out: { target?: SessionTarget } };
+  // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
+  "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
   // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
@@ -45,6 +47,8 @@ export type GrantAdvices<S> = { [P in GrantPoint]?: Advice<S, P> };
 export type BoundAdvice<P extends GrantPoint> = { plugin: string; run: (input: In<P>, next: Next<P>) => Promise<Out<P>> };
 
 const SCOPE = "agent.grant.scope";
+// 选了网关账号的 Hark (#640): 回复由网关回调转进群 (#641), 令牌只读
+const READ_ONLY: readonly CtxPerm[] = ["read"];
 const ISSUE = "agent.grant.issue";
 const REVOKE = "agent.grant.revoke";
 const LOGIN = "agent.grant.login";
@@ -53,6 +57,7 @@ const RESET = "agent.session.reset";
 const SEND = "agent.session.send";
 const WORK = "workspace.dispatch";
 const TARGET = "agent.session.target";
+const ARCHIVE = "agent.reply.archive";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
@@ -71,7 +76,7 @@ function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x
 
 /** 颁发前的权限: core: Hark 这类 (sessionViaOf = manual) 只留 MANUAL_PERMS (读, 发), 谁能 @ 记只有我; 其余原样。 */
 export const grantScope = (core: Core, x: In<typeof SCOPE>) =>
-  run(core, SCOPE, x, async (y) => (sessionViaOf(y.product) === "manual" ? { perms: y.perms.filter((p) => MANUAL_PERMS.includes(p)), mention: { mode: "self" } } : { perms: y.perms, ...(y.mention ? { mention: y.mention } : {}) }));
+  run(core, SCOPE, x, async (y) => (sessionViaOf(y.product) === "manual" ? { perms: y.perms.filter((p) => (sessionViaOf(y.product, y.target) === "manual" ? MANUAL_PERMS : READ_ONLY).includes(p)), mention: { mode: "self" } } : { perms: y.perms, ...(y.mention ? { mention: y.mention } : {}) }));
 
 /** 颁发: core: 只落外接令牌。 */
 export const issueGrant = (core: Core, input: In<typeof ISSUE>) => run(core, ISSUE, input, async (x) => core.ctx.store.add(x.uid, x.req, x.minted, x.now));
@@ -110,7 +115,11 @@ export const sendSession = (core: Core, x: In<typeof SEND>) => run(core, SEND, x
 export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WORK, x, async () => ({ handled: false }));
 
 /** 第一次派活的网关目标: core: 不知道。 */
-export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TARGET, x, async () => ({}));
+// core: 接入时选了网关账号 (#640) 就用它; 没选交给插件 (同名匹配)
+export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TARGET, x, async (y) => (y.grant.target ? { target: y.grant.target } : {}));
+
+/** 网关回复归档进群 (#641): core 不转, 由管会话的插件 (hxoa) 找到授权后发。 */
+export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARCHIVE, x, async () => ({ sent: 0 }));
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));

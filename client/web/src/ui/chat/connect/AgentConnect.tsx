@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -7,6 +7,7 @@ import { CircleCheck, MessageSquare, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
+import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
@@ -15,12 +16,13 @@ import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
 import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
 import { FAMILIES, MAKE, POLL_HINT, POLL_TASK, PRODUCT_PICK, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, slotOf, unused, type Cred, type Family, type Slot } from "./connect-model";
+import { targetQuota } from "../info/model";
 
 export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string };
 const TAG_PX = 18;
 
-type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean };
-async function issue(channel: string, slot: Slot, { name, task, values, workspace }: Ask): Promise<Cred> {
+type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget };
+async function issue(channel: string, slot: Slot, { name, task, values, workspace, target }: Ask): Promise<Cred> {
   const kind = kindOfSlot(slot);
   const product = productOfSlot(slot);
   if (kind === "cloud-poll") {
@@ -28,7 +30,7 @@ async function issue(channel: string, slot: Slot, { name, task, values, workspac
     oneTime.put(r.agent.sourceId, r);
     return { slot, ref: r.agent.keyId, line: r.prompt, copied: false };
   }
-  const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace));
+  const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target));
   return { slot, ref: r.grant.id, line: r.prompt, copied: false };
 }
 
@@ -79,6 +81,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [rejected, setRejected] = useState<string[]>([]);
   // 同时接入工作区: 默认开, 只有用户触发的云 Agent 且群有映射时出这一行
   const [wsOn, setWsOn] = useState(CONNECT_WORKSPACE_DEFAULT);
+  const targets = useCloudTargets();
+  const [tpick, setTpick] = useState<string | null>(null);
   const [ws, reloadWs] = useWorkspace(channel);
   const bots = useChatBots(channel);
   const featured = useFeatured(channel);
@@ -91,6 +95,10 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const name = slot ? (names[slot] ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
   const inRoom = [...room.filter((n) => !agentNameTaken(n, issued)), ...rejected];
   const opts = values[kind] ?? {};
+  // 接哪个账号 (#640): 只给用户触发; 没手动选时按同名默认
+  const tlist = kind === "cloud-user" ? (targets ?? []) : [];
+  const tval = tpick ?? connectTargetDefault(tlist, name);
+  const target = tlist.find((t) => t.value === tval);
   const offered = offersWorkspace(kind, ws ?? "none");
   const withWs = offered && wsOn;
   const live = useRef({ creds, slot, pending: new Set<Slot>() });
@@ -105,7 +113,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     setBusy(s);
     // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
     setNames((m) => ({ ...m, [s]: name.trim() }));
-    issue(channel, s, { name, task, values: opts, workspace: withWs }).then(
+    issue(channel, s, { name, task, values: opts, workspace: withWs, ...(target ? { target } : {}) }).then(
       (c) => {
         setIssued((l) => [...l, name.trim()]);
         if (live.current.slot === s) setCreds((m) => ({ ...m, [s]: c }));
@@ -161,7 +169,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   };
   const locked = !!cred?.copied || busy === slot;
   // 映射读到前用户触发先不能生成, 免得按没有映射发出去
-  const ready = !!slot && !agentNameError(name, inRoom) && (kind !== "cloud-poll" || !!task.trim()) && (kind !== "cloud-user" || ws !== null);
+  const ready = !!slot && !agentNameError(name, inRoom) && (kind !== "cloud-poll" || !!task.trim()) && (kind !== "cloud-user" || (ws !== null && targets !== null && (tlist.length === 0 || !!target)));
 
   const line = (
     <>
@@ -203,7 +211,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 其他用户触发是一行说明
-  const note = connectNoteOf(kind, product ?? undefined);
+  const note = connectNoteOf(kind, product ?? undefined, !!target);
   const noteLine =
     note &&
     (connectNoteIsLimit(kind, product ?? undefined) ? (
@@ -217,12 +225,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         {note}
       </p>
     ));
-  // 同时接入工作区固定在名称正下方, 高级设置一律在它下面 (#630)
+  // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
+  const targetRow = kind === "cloud-user" && targets !== null ? <TargetPick list={tlist} value={tval} disabled={locked} onGo={() => { onClose(); location.hash = "#/plugins/hengxin666.cloud-agent"; }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
   const form = slot && (
     <>
       {noteLine}
-      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
+      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={<>{targetRow}{wsRow}</>} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {kind === "cloud-poll" && (
         <Field label={POLL_TASK}>
           <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={POLL_HINT} data-connect-task="" />
@@ -266,5 +275,46 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         )}
       </div>
     </KitOverlay>
+  );
+}
+
+/** 主人已接入的网关里的云 Agent (#640); 读完前为 null, 读不到当作没有。 */
+function useCloudTargets(): ConnectTarget[] | null {
+  const [list, setList] = useState<ConnectTarget[] | null>(null);
+  useEffect(() => {
+    let on = true;
+    void (async () => {
+      const gws = await caGateways().catch(() => []);
+      const all = await Promise.all(gws.map(async (g) => {
+        const [ws, quota] = await Promise.all([caWorkspace(g.id).catch(() => null), caQuota(g.id).catch(() => null)]);
+        const agents = (ws?.agents ?? []).map((a) => ({ ...a, quota: targetQuota(quota?.accounts ?? [], a.accountId) }));
+        return { id: g.id, name: g.name, agents };
+      }));
+      if (on) setList(connectTargetsOf(all));
+    })();
+    return () => {
+      on = false;
+    };
+  }, []);
+  return list;
+}
+
+function TargetPick({ list, value, disabled, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; onGo: () => void; onChange: (v: string) => void }) {
+  if (!list.length) return (
+    <div className="flex items-center gap-2" data-connect-target="none">
+      <p className="text-sm text-muted-foreground">{CONNECT_TARGET_NONE}</p>
+      <Button type="button" size="sm" variant="link" onClick={onGo}>{CONNECT_TARGET_GO}</Button>
+    </div>
+  );
+  const groups = [...new Set(list.map((t) => t.gateway))];
+  return (
+    <div className="flex flex-col gap-2" data-connect-target="">
+      {groups.map((g) => (
+        <div key={g} className="flex flex-col gap-1.5">
+          <p className="text-xs text-muted-foreground">{`${CONNECT_TARGET_GATEWAY} · ${list.find((t) => t.gateway === g)!.gatewayName}`}</p>
+          <KitChips label={CONNECT_TARGET_PICK} wrap options={list.filter((t) => t.gateway === g).map((t) => ({ value: t.value, label: [t.label, connectTargetStatus(t.status), t.quota].filter(Boolean).join(" · "), disabled }))} value={value || null} onChange={(v) => v && onChange(v)} />
+        </div>
+      ))}
+    </div>
   );
 }
