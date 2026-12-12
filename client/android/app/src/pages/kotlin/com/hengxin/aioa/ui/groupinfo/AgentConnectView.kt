@@ -145,9 +145,10 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
     val c = Aioa.colors
     var query by remember { mutableStateOf("") }
     if (list.isEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            KitText(ConnectWs.TARGET_NONE, color = c.textSecondary)
-            HxButton(ConnectWs.TARGET_GO, onClick = onGo, variant = HxButtonVariant.Link)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
+            KitQuiet(ConnectWs.TARGET_NONE)
+            HxButton(ConnectWs.TARGET_GO, onClick = onGo, variant = HxButtonVariant.Secondary)
         }
         return
     }
@@ -184,13 +185,13 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
             KitRowGroup {
                 KitRow(
                     title = t.label,
-                    sub = listOfNotNull(t.accountName, t.accountEmail).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "账号详情" },
+                    sub = t.accountEmail ?: t.accountName ?: "账号详情",
                     value = t.quota ?: QUOTA_PENDING,
                     status = ConnectWs.targetStatusLabel(t.status),
                     lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 36.dp) },
                 )
             }
-            HxButton("管理账号与项目", onClick = onGo, variant = HxButtonVariant.Link, enabled = enabled)
+            HxButton("管理账号与项目", onClick = onGo, variant = HxButtonVariant.Secondary, icon = "chevron-right", enabled = enabled)
         }
     }
 }
