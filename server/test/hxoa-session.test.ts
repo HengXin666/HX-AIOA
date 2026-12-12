@@ -59,13 +59,14 @@ function fakeHxoad() {
 function fakeGateway() {
   const convs = new Map<string, string[]>([["p0", []]]);
   const calls: string[] = [];
-  const g = { convs, calls, down: false };
+  const g = { convs, calls, down: false, sendDown: false };
   let n = 0;
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (g.down) throw new TypeError("fetch failed");
     const u = new URL(String(input));
     const method = init?.method ?? "GET";
     const path = u.pathname.replace("/api/v1", "");
+    if (g.sendDown && method === "POST") throw new TypeError("fetch failed");
     calls.push(`${method} ${path}`);
     if (path === "/health") return Response.json({ ok: true, version: "1.0.0" });
     if (new Headers(init?.headers).get("Authorization") !== `Bearer ${CLOUD_TOKEN}`) return Response.json({ ok: false, error: { message: "令牌无效" } }, { status: 401 });
@@ -281,9 +282,13 @@ test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活�
   const target = { ...t.target, accountId: ACCOUNT };
   const b = await t.issue({ product: "hark", name: "Hark", target });
   assert.deepEqual(b.grant.perms, ["read"]);
-  assert.deepEqual(b.grant.target, target);
-  const r = await t.send(b.grant, "做 #1").catch((e: unknown) => e);
-  assert.ok(!(r as { manual?: unknown }).manual, "不再给手动贴的一句话");
+  assert.deepEqual(b.grant.target, { ...target, projectId: "p1" }, "自动接入 (#645) 记下送到的对话");
+  assert.equal(b.delivered, true);
+  assert.equal(t.g.convs.get("p1")!.length, 1, "接入说明已经网关发到新对话");
+  assert.match(t.g.convs.get("p1")![0]!, /agent-setup|ctx/, "发的是接入说明");
+  const r = (await t.send(b.grant, "做 #1")) as { manual?: unknown };
+  assert.ok(!r.manual, "不再给手动贴的一句话");
+  assert.equal(t.g.convs.get("p1")!.length, 2, "第一次派活进同一个对话");
 });
 
 test("颁发带 target 时校验网关属于颁发人 (#640): 别人的网关 403", async () => {
@@ -332,7 +337,7 @@ test("管理里清掉网关账号 (#640): 下一句活回到手动贴", async ()
   const second = await t.send((p.body as { grant: CtxGrant }).grant, "做 #2");
   assert.equal(second.step, "init", "清目标等于重置会话, 补发初始化");
   assert.ok(second.manual, "回到手动贴");
-  assert.equal(t.g.convs.get("p1")!.length, 1, "清目标后不再往网关发");
+  assert.equal(t.g.convs.get("p1")!.length, 2, "清目标后不再往网关发 (接入说明与第一句活各一条)");
 });
 
 test("回复归档开关 (#641): 关掉后不再转, 重新打开继续转", async () => {
@@ -351,4 +356,13 @@ test("回复归档开关 (#641): 关掉后不再转, 重新打开继续转", asy
   assert.equal(on.status, 200);
   assert.equal((on.body as { grant: CtxGrant }).grant.archive, undefined, "打开不存字段");
   assert.deepEqual(await replyArchive(t.core, x), { sent: 1 }, "打开后继续转");
+});
+
+test("自动接入送不到 (#645): 报 502, 刚发的令牌收回", async () => {
+  const t = await setup();
+  t.g.sendDown = true;
+  const r = await t.req("u_in", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "hark", name: "Hark", scope: { kind: "room", channel: G1 }, perms: ["read"], target: { ...t.target, accountId: ACCOUNT } });
+  assert.equal(r.status, 502, JSON.stringify(r.body));
+  assert.match((r.body as { error: string }).error, /网关没送到/);
+  assert.ok(!t.core.ctx.store.grants("u_in").some((g) => g.name === "Hark" && !g.revokedAt), "不留半条");
 });

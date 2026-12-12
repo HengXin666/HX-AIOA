@@ -71,7 +71,8 @@ export type CtxGrant = {
   // 网关回复是否转进群归档 (#641): 没存按开, 显式 false 才不转
   archive?: boolean;
 };
-export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string };
+// projectId 由服务端自动接入时写入 (#645): 接入说明发到的那个对话, 之后派活进同一个对话
+export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
 
 // 过滤器: 账号在设置里声明, 令牌引用, Agent 看不到; drop / mask 命中即停, redact / alias 可叠加
 export type CtxMatchKind = "text" | "file" | "card" | "bundle";
@@ -291,7 +292,8 @@ export type AgentProduct = CtxProduct | CloudProduct;
 // PATCH /ctx-grants/{id}: 目前只能改谁能 @
 export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; target?: CtxGrantTarget | null };
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
-export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string } };
+// delivered: 选了网关账号时服务端已把接入说明经网关发给 Agent (#645), 客户端不再给那一句话, 直接等接入
+export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string }; delivered?: boolean };
 export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
