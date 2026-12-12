@@ -53,3 +53,14 @@ home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的�
 `hxoa_link` (`AgentLink`: 外接令牌 id → 接入 + 连接令牌 id) 由一句话接入 (P7) 颁发时写; 令牌页, `ctx done` 与每日清理三条吊销路的级联也在 P7。删账号时清掉他建的映射, 关联与待删。
 
 会话 (P12, 表 `hxoa_session`, 主键 外接令牌 + `gen`, 每轮一行): 派活走服务端函数 `dispatchSession` (切点 `agent.session.dispatch`, 派活闭环 P11 调), 没有派活接口。第一次派活把初始化提示与活拼成一条: 网关接入的发到 Agent 当前对话 (要给 `target {gateway, agentId}`, 网关得是颁发人自己的), 记下回来的 `accountId` `projectId`; 之后都发到这个对话, 只带活本身; 初始化提示版本 (`AGENT_INIT_VERSION`) 升了只补一段 `agent-init-delta`。发送经切点 `agent.session.send` (云 Agent 插件接自己登记的网关)。发失败不记已初始化。吊销外接令牌时最新一轮标 `endedAt`, 记录都留着。群的工作区状态里经映射接入的 Agent 行带 `session` 与 `gen`。
+
+## hxoad 推送 (#612 P10, #620)
+
+hxoa 侧见 HengXin666/hxoa#28 (`PUT /v1/admin/push`, 心跳与令牌事件)。建映射 (`PUT /api/v1/mappings/{scope}`) 时, 给这条接入生成一把 64 位十六进制签名密钥 (每个账号每台 hxoad 一把, 和管理令牌同法加密落库, 表 `hxoa_push`), 调 hxoad `PUT /v1/admin/push {url, secret, every: 60}`; hxoad 回 404 (版本没有推送) 记 `old`, 一天后再试; 其他失败记 `error`, 10 分钟后读状态时再试; 失败都不影响建映射, 状态照旧轮询。最后一条用这个接入的映射删掉时发 `{url: ""}` 关推送并删本地登记。
+
+| 方法 路径 | 说明 |
+| --- | --- |
+| `POST /api/v1/hxoa/{id}/push` | hxoad 调, 不认 bearer。`X-Hxoa-Signature: sha256=<hex HMAC-SHA256(密钥, 原始请求体)>`, 常量时间比对, 不对 401; `X-Hxoa-Event` 要与体里的 `type` 一致; 体经 `parseHxoaPush` 校验, 不合格 400; 接入不存在, 没登记或账号没启用 404; 超过 256 KB 413。心跳的 `at` 不比上一次新, 或与服务端时间差超过 5 分钟, 回 `{ok: true, ignored: "replay"}` 不生效; 令牌事件按 (接入, `at`, 事件, 令牌) 去重, 重复的同样回 `ignored` |
+| `GET /api/v1/hxoa/{id}/audit?before=&limit=` | `HxoaAudit`: `push` (`state`: `on` / `pending` / `old` / `error` / `off`, `tried` 最近登记时刻, `error`, `beatAt` 最近收到心跳的服务端时刻, `presence`: `online` / `offline` / `unknown`), `events` 令牌事件新的在前 (`created` `deleted` `connected` `bye` `offline`, 令牌 id, 身份名, 工作区, 对方 IP), `more`; `limit` 默认 50 最多 100, `before` 是上一页最后一条的 `id`。只有接入主人本人 (别人 404, Agent 的 key 403); 不含密钥与推送地址 |
+
+心跳与在线不落库 (AGENTS.md 第 6 节), 只在内存: 读群的工作区 (`GET /api/v1/chats/{channel}/workspace`) 时, 3 分钟内收到过心跳且有令牌名单就用推送拼状态, 不打 hxoad (`checkedAt` 是收到心跳的时刻); 超过 3 分钟没心跳 `online: false` (`presenceOf`); 断了 10 分钟以上忘掉推送状态回到轮询 (hxoad 关了推送或丢了密钥时不一直显示离线); 服务重启后或从没收到心跳照旧轮询。心跳不带令牌身份名与分支, 名单取最近一次轮询, 令牌事件 `created` / `deleted` 增删, `connected` / `bye` / `offline` 改在线。有待补删的连接令牌时照旧轮询, 趁在线补删。令牌事件落表 `hxoa_push_audit`, 每条接入留最近 500 条; 删账号时连同登记一起清。

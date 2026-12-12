@@ -139,7 +139,7 @@ M1 只读不改 hxoa: 映射在线 = `GET /v1/admin/hello` 通且工作区存在
 | `observe` 进远程白名单 | 现在只本机可用, AIOA 审计页要读 |
 | `Push{url, hmac}`: 每分钟心跳 + 令牌事件 (建, 删, 首次连上, ckpt), 异步有界队列 | 不靠页面轮询也知道离线与进度 |
 
-AIOA 收推送: `POST /api/v1/hxoa/{id}/push`, 校验 HMAC; 3 分钟没心跳标离线 (闹钟经 `Timers` 复用 DO 唯一闹钟)。审计页读 hxoa 的 `ops`, 不另存。
+AIOA 收推送 (P10, #620): 建映射时给接入生成签名密钥并调 hxoad `PUT /v1/admin/push` 登记 `POST /api/v1/hxoa/{id}/push`, 对原始请求体校验 HMAC; 心跳只放内存, 读状态时 3 分钟内有心跳用推送, 超过就离线, 没收到过心跳照旧轮询 (hxoad 太老回 404 也是); 离线按读的时刻算, 不占 DO 闹钟 (到点要发提醒时再加)。令牌事件落库 (每条接入最近 500 条) 给审计页读 (`GET /api/v1/hxoa/{id}/audit`), hxoad 停了也查得到, 不只靠它的 `ops`。
 
 ## 10. 界面: 对齐 hxoa 本机面板
 
@@ -165,6 +165,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `GET /api/v1/chats/{channel}/workspace/agents/{tok}/session` (`PATH_CHAT_WORKSPACE_AGENT_SESSION`) | P12 | 读会话: 状态, 第几轮, 全部轮次, 第 7 节 |
 | `POST /api/v1/chats/{channel}/workspace/agents/{tok}/reset` (`PATH_CHAT_WORKSPACE_AGENT_RESET`) | P12 | 重置会话, 第 7 节 |
 | `POST /api/v1/hxoa/{id}/push` | P10 | hxoad 推送, HMAC |
+| `GET /api/v1/hxoa/{id}/audit` | P10 | 推送状态与令牌事件, 只给接入主人 |
 
 ## 12. 分期
 
@@ -200,7 +201,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.session.dispatch` | (会话, 任务, `DispatchMode`) → 发到哪个对话, 先补什么 | `sessionStep`: init / delta / reuse; gateway 发同一 `projectId`, manual 出一行 | P12 |
 | `agent.session.reset` | (会话, 发起人) → 新会话 | `resetSession` (gen + 1), 旧对话保留; gateway 下次派活新开对话发初始化提示; manual 给 "新开一个对话, 发这段初始化提示" | P12 |
 | `ingest.adapt` 来源 `hxoa` | (hxoad 推送) → 心跳 / 令牌事件 | HMAC 校验后更新在线与进度 | P10 |
-| `workspace.presence` | (最后心跳, 现在) → 在线 / 离线 | 3 分钟没心跳离线 | P10 |
+| `workspace.presence` | (最后心跳, 现在) → 在线 / 离线 / 未知 | `presenceOf`: 没收到过心跳未知 (轮询), 3 分钟没心跳离线 | P10 |
 | `workspace.card.update` | (卡片, 事件: ckpt / PR 开 / PR 合入) → 新卡片内容或收卡 | 第 8 节的表 | P11 |
 | `agent.reply.notify` | (hxoa Agent 动态) → 提醒 | 现有 `hxoa/watch.ts` 文案, 卡点进 "需要你看" | P11 |
 | `ui.pview.cards` `ui.pview.rail` `ui.pview.chips` `ui.pview.attention` | 节点 → 画法 | 两端通用渲染器 (`withPoint` / `Point`) | P2 |
