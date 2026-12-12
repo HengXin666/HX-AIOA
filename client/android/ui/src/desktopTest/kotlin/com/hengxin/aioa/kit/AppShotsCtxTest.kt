@@ -18,6 +18,8 @@ import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.protocolFeatured
 import com.hengxin.aioa.ui.groupinfo.AgentConnectView
 import com.hengxin.aioa.ui.groupinfo.ConnectView
+import com.hengxin.aioa.proto.ConnectWorkspace
+import com.hengxin.aioa.proto.ConnectWs
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
@@ -73,6 +75,12 @@ class AppShotsCtxTest {
     @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true)) }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
     @Test fun 接入名称与群里重名() = shot("41-agent-connect-taken") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "hark ", taken = listOf("Hark", "早报"))) }
+    // 同时接入工作区 (#612 P8): 群有映射, 映射离线, 接工作区时 hxoad 没连上 (502), 选了 Grok (不是 Hark, 高级设置只剩权限与谁能 @)
+    @Test fun 接入同时接工作区() = shot("41-agent-connect-workspace") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE)) }
+    @Test fun 接入工作区离线() = shot("41-agent-connect-workspace-offline") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.OFFLINE)) }
+    @Test fun 接入工作区出错() = shot("41-agent-connect-workspace-502") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE, err = ConnectWs.issueError(502))) }
+    @Test fun 接入工作区其他云Agent() = shot("41-agent-connect-workspace-grok") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.GROK, name = "Grok Bot", workspace = ConnectWorkspace.ONLINE, advanced = true)) }
+    @Test fun 接入工作区关掉() = shot("41-agent-connect-workspace-off") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE, wsOn = false)) }
     @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectView(CLOUD_USER.copy(copied = true)) }
     @Test fun 接入完成() = shot("42-agent-connect-done") { AgentConnectView(ConnectView(featured = FEATURED, joined = "恒心的云 Agent")) }
     @Test fun 外接过滤器() = shot("43-ctx-filter") { CtxFilterShot() }

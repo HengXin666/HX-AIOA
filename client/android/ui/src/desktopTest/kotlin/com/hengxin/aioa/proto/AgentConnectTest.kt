@@ -69,6 +69,42 @@ class AgentConnectTest {
     }
 
     @Test
+    fun 同时接入工作区_只给用户触发且有映射_不带有效期_Hark只读() {
+        assertTrue(ConnectWs.offers(AgentKind.CLOUD_USER, ConnectWorkspace.ONLINE) && ConnectWs.offers(AgentKind.CLOUD_USER, ConnectWorkspace.OFFLINE))
+        assertTrue(!ConnectWs.offers(AgentKind.CLOUD_USER, ConnectWorkspace.NONE) && !ConnectWs.offers(AgentKind.LOCAL, ConnectWorkspace.ONLINE) && !ConnectWs.offers(AgentKind.CLOUD_POLL, ConnectWorkspace.ONLINE))
+        assertEquals(listOf("perms", "mention"), AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.GROK, true).map { it.id })
+        assertEquals(emptyList(), AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.HARK, true).map { it.id })
+        assertEquals(listOf("perms", "mention", "ttl"), AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.HARK, false).map { it.id })
+        assertEquals("权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我", AgentConnect.summary(AgentKind.CLOUD_USER, emptyMap(), CloudProduct.GROK, true))
+        val grok = AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Grok", mapOf("ttl" to listOf("7")), CloudProduct.GROK, true)
+        assertEquals(AgentConnect.TokenAsk("Grok", listOf("read", "listen", "send"), "self", null, true), grok)
+        assertEquals(listOf("read"), AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", mapOf("perms" to listOf("send", "read")), CloudProduct.HARK, true).perms)
+        assertEquals(false, AgentConnect.tokenAsk(AgentKind.LOCAL, "Codex", emptyMap(), CtxProduct.CODEX, true).workspace)
+        assertEquals("只在 Hark 对话里派活", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK))
+        assertEquals(ConnectWs.USER_NOTE, ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.GROK))
+        assertEquals("", ConnectWs.noteOf(AgentKind.LOCAL, CtxProduct.CODEX))
+        assertEquals(ConnectWs.KIND_LINE, ConnectWs.kindLine(AgentKind.CLOUD_USER, "x", true))
+        assertEquals("x", ConnectWs.kindLine(AgentKind.LOCAL, "x", true))
+        assertTrue(ConnectWs.issueError(502)!!.contains("hxoad") && ConnectWs.issueError(409)!!.contains("映射") && ConnectWs.issueError(500) == null)
+    }
+
+    @Test
+    fun 同时接入工作区_文案与协议同词() {
+        val ts = protocol("agent-connect.ts")
+        assertTrue("CONNECT_WORKSPACE = \"${ConnectWs.TITLE}\"" in ts)
+        assertTrue("CONNECT_WORKSPACE_NOTE = \"${ConnectWs.NOTE}\"" in ts)
+        assertTrue("CONNECT_WORKSPACE_OFFLINE = \"${ConnectWs.OFFLINE}\"" in ts)
+        assertTrue("CONNECT_WORKSPACE_DEFAULT = ${ConnectWs.DEFAULT};" in ts)
+        assertTrue("CONNECT_USER_NOTE = \"${ConnectWs.USER_NOTE}\"" in ts)
+        assertTrue("CONNECT_WORKSPACE_KIND_LINE = \"${ConnectWs.KIND_LINE}\"" in ts)
+        assertTrue("502: \"${ConnectWs.issueError(502)}\"" in ts && "409: \"${ConnectWs.issueError(409)}\"" in ts)
+        val map = protocol("mapping.ts")
+        assertTrue("MANUAL_PRODUCTS: readonly AgentProduct[] = [${ConnectWs.MANUAL_PRODUCTS.joinToString(", ") { "\"$it\"" }}]" in map)
+        assertTrue("MANUAL_PERMS: readonly CtxPerm[] = [${ConnectWs.MANUAL_PERMS.joinToString(", ") { "\"$it\"" }}]" in map)
+        assertTrue("manualDispatchLine = (productName: string): string => `只在 \${productName} 对话里派活`" in map && ConnectWs.manualLine("Hark") == "只在 Hark 对话里派活")
+    }
+
+    @Test
     fun 表与协议同词() {
         val ts = protocol("agent-connect.ts")
         assertTrue("AGENT_NAME_MAX = ${AgentConnect.NAME_MAX};" in ts)

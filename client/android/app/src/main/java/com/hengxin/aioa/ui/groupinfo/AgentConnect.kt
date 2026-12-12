@@ -20,6 +20,8 @@ import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentProduct
 import com.hengxin.aioa.proto.CloudMode
+import com.hengxin.aioa.proto.ConnectWorkspace
+import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.proto.CtxGrantCreate
@@ -84,6 +86,10 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     // 单独展示的产品随本群在读一起读 (#589); 读不到时只剩 其他
     val room by produceState<CtxRoomBots?>(null, group) { value = api.room(group).getOrElse { CtxRoomBots(emptyList(), AgentFeatured(emptyList(), emptyList())) } }
     val bots = room?.bots.orEmpty()
+    // 群的工作区映射 (#612 P8): 有映射且选用户触发时出 "同时接入工作区", 默认开; 409 后重读
+    var wsOn by remember { mutableStateOf(ConnectWs.DEFAULT) }
+    var wsLoad by remember { mutableIntStateOf(0) }
+    val workspace by produceState(ConnectWorkspace.NONE, group, wsLoad) { value = api.workspace(group) }
     LaunchedEffect(Unit) { CtxGrants.ensure(context.applicationContext) }
     val kind = ConnectView(family = family, mode = mode, canPoll = canPoll).kind
     val product = picked[family]
@@ -95,6 +101,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val name = slot?.let { names[it] ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
     val roomNames = inRoom.filterNot { AgentConnect.nameTaken(it, issued) } + rejected
     val opts = values[kind].orEmpty()
+    val withWs = ConnectWs.offers(kind, workspace) && wsOn
     val drop = { d: Cred -> model.viewModelScope.launch { if (kindOf(d.slot).token) api.revoke(d.ref) else model.groups.directory.removeAgent(group, d.ref) } }
     // 颁发放在 viewModelScope: 换格不取消正在发的请求, 回来时已不在这一格就收回
     val make = { s: String ->
@@ -103,10 +110,11 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             busy = s
             // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
             names[s] = name.trim()
-            val ask = Ask(name, task, opts)
+            val ask = Ask(name, task, opts, withWs)
             model.viewModelScope.launch {
                 issue(model, api, group, s, ask).onSuccess { issued += ask.name.trim(); if (current == s) creds[s] = it else drop(it) }.onFailure {
                     if (it.message == AgentConnect.NAME_TAKEN) rejected += ask.name.trim() else if (current == s) err = it.message
+                    if (ask.workspace && it.message == ConnectWs.issueError(HTTP_CONFLICT)) wsLoad++
                 }
                 pending.remove(s)
                 if (busy == s) busy = null
@@ -129,7 +137,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     AgentConnectView(
         ConnectView(
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
-            line = cred?.line, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined,
+            line = cred?.line, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, joined = joined, workspace = workspace, wsOn = wsOn,
         ),
         onFamily = { family = it },
         onMode = { mode = it },
@@ -137,6 +145,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onTask = { v -> edit { task = v } },
         onName = { v -> edit { slot?.let { names[it] = v } } },
         onValues = { v -> edit { values[kind] = v } },
+        onWorkspace = { on -> edit { wsOn = on; err = null } },
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,
@@ -144,15 +153,17 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     )
 }
 
-private class Ask(val name: String, val task: String, val values: Map<String, List<String>>)
+private class Ask(val name: String, val task: String, val values: Map<String, List<String>>, val workspace: Boolean = false)
+
+private const val HTTP_CONFLICT = 409
 
 // 本地 Agent 与用户触发拿外接令牌, 定时巡群拿群密钥 (可读本群, 每轮任务是主人写的); 名称与高级设置随请求, 都带主人点的产品
 private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: String, ask: Ask): Result<Cred> {
     val kind = kindOf(slot)
     return if (kind.token) {
-        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values)
+        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace)
         val mention = CtxMentionMode.entries.firstOrNull { it.wire == t.mention }?.let { CtxMention(it, null) }
-        api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot))).map { r ->
+        api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             Cred(slot, r.grant.id, r.prompt)
         }
