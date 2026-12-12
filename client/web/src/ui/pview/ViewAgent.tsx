@@ -1,5 +1,5 @@
 import { VIEW_CARD_STATE, confirmParts, type ViewAction, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
-import { useContext, useState } from "react";
+import { useContext, useState, useSyncExternalStore } from "react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitConfirm, KitDigest, KitGroup, KitRail, type KitLine } from "../kit";
 import { ActCtx, ActionButton, TimeText } from "./ctx";
@@ -21,9 +21,10 @@ export const lineOf = (l?: ViewLine): KitLine | undefined =>
   l && { label: l.label, text: l.text, tone: l.tone, note: l.time ? l.note : undefined, end: l.time ? when(l.time) : l.note };
 
 function Card({ c }: { c: ViewCard }) {
+  const flash = useFlash() === c.id;
   return (
     // data-view-card: 需要你看的行按它找到这张卡滚过去 (#637)
-    <div data-view-card={c.id} className="rounded-xl transition-shadow">
+    <div data-view-card={c.id} className={`rounded-xl transition-shadow ${flash ? FLASH : ""}`}>
     <KitAgentCard
       title={c.title}
       prefix={c.prefix}
@@ -69,16 +70,27 @@ export const ViewRail = ({ n }: { n: Node<"rail"> }) => <KitRail items={n.items.
 
 export const ViewChips = ({ n }: { n: Node<"chips"> }) => <KitChipList items={n.items} title={n.title} path={n.path} peek={n.peek} />;
 
-const FLASH_MS = 1200;
-const FLASH = ["ring-2", "ring-sem-primary"];
+const FLASH_MS = 1600;
+const FLASH = "ring-2 ring-sem-primary";
 
-/** 滚到同页的卡片并短暂描一圈 (#637); 找不到 (已不在页上) 就不动。 */
+// 正在描圈的卡片 id: 放在组件外, 标为已看后整页重画 (卡片重挂) 也不丢 (#637)
+let flashing: string | null = null;
+const flashSubs = new Set<() => void>();
+const setFlash = (id: string | null) => {
+  flashing = id;
+  flashSubs.forEach((f) => f());
+};
+const useFlash = () =>
+  useSyncExternalStore(
+    (f) => (flashSubs.add(f), () => void flashSubs.delete(f)),
+    () => flashing,
+  );
+
+/** 滚到同页的卡片并短暂描一圈 (#637); 找不到 (已不在页上) 就不滚。 */
 function reveal(target: string): void {
-  const el = document.querySelector<HTMLElement>(`[data-view-card="${CSS.escape(target)}"]`);
-  if (!el) return;
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
-  el.classList.add(...FLASH);
-  setTimeout(() => el.classList.remove(...FLASH), FLASH_MS);
+  setFlash(target);
+  document.querySelector(`[data-view-card="${CSS.escape(target)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  setTimeout(() => flashing === target && setFlash(null), FLASH_MS);
 }
 
 /** 需要你看: 点一行执行它的动作, 再滚到它指的卡片 (target); 动作写了 confirm 时先弹 KitConfirm (同 ActionButton, 问句是标题, 其余是后果)。没有 target 的行不画 ›。 */

@@ -24,7 +24,7 @@ private const val TICK_MS = 1000L
 
 internal val LocalPvHost = staticCompositionLocalOf<PvHost> { error("没有插件界面宿主") }
 
-private const val FLASH_MS = 1200L
+private const val FLASH_MS = 1600L
 
 /** 同页卡片的位置 (#637): 卡片按 id 登记, 需要你看的行点了滚到它并描一圈 FLASH_MS。 */
 internal class PvTargets {
