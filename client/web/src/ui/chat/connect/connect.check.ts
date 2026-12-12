@@ -1,6 +1,6 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
 import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
-import { FEATURED_PRODUCTS, tokenKindOf, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
+import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
@@ -86,4 +86,6 @@ ok([CONNECT_WORKSPACE_OFFLINE, workspaceIssueError(502)!, workspaceIssueError(40
   ok(!connectTokenBody("local", "1001", "x", undefined, {}, false, ts[0]!.target).target, "本地 Agent 不带目标");
   ok(connectNoteOf("cloud-user", "hark", true) === CONNECT_TARGET_NOTE, "选了账号的 Hark 提示改成发到新对话");
 }
+// 选了账号后的名称 (#645): 默认账号名, 群里重名加序号
+ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && connectTargetName({ label: "Hark" }, ["Hark"]) !== "Hark", "名称跟账号名, 重名避开");
 console.log(`connect.check: ${n} 项通过`);
