@@ -347,6 +347,8 @@
     "server/src/hxoa/mapping-status.ts": "workspace.status.read",
     "server/src/hxoa/mapping.ts": "workspace.mapping.resolve",
     "server/src/cloud-agent/session-send.ts": "agent.session.send",
-    "server/src/hxoa/session.ts": "agent.session.dispatch"
+    "server/src/hxoa/session.ts": "agent.session.dispatch",
+    "client/web/src/ui/chat/info/workspace.tsx": "ui.group.workspace",
+    "client/web/src/ui/project/MappingRow.tsx": "ui.project.mapping"
   }
 }

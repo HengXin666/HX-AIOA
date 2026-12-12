@@ -1,12 +1,15 @@
+import { AGENT_SESSION_STATE_LABEL, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, type ChatWorkspace, type MappedAgent, type MappedAgentState, type MappingLevel } from "@hx-aioa/protocol";
+
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "settings", "invite", "files", "search", "mail"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "workspace", "settings", "invite", "files", "search", "mail"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
   profile: "群资料",
   agents: "群里的 Agent",
+  workspace: "工作区",
   settings: "群管理",
   invite: "邀请成员",
   files: "群文件",
@@ -49,6 +52,8 @@ export type InfoWho = {
   canNotify: boolean;
   hasAgents: boolean;
   signedIn: boolean;
+  // 群有生效的工作区映射 (#612 P5); 还没读到时不写
+  mapped?: boolean;
 };
 
 const admin = (w: InfoWho) => w.accountOwner || w.role === "owner" || w.role === "admin";
@@ -62,7 +67,10 @@ export const canEditFace = (w: InfoWho): boolean => canEditProfile(w) && !w.memo
 /** 群主 (母号) 在这里接入与管理云 Agent; 其余人只看在听的。 */
 export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm && !w.mail;
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "agents" | "notify" | "pinned" | "settings" | "mail";
+/** 群主 (主人算) 与群管理员能改本群的工作区映射, 同服务端 perm.check mapping.set (#612 P5)。 */
+export const canEditMapping = (w: InfoWho): boolean => admin(w) && isGroupChat(w);
+
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "agents" | "workspace" | "notify" | "pinned" | "settings" | "mail";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -71,6 +79,8 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   search: () => true,
   files: () => true,
   agents: (w) => !w.dm || w.hasAgents,
+  // 有映射时群成员都看得到; 没有时只有能建映射的人看得到入口 (设计第 3 节: 没有映射不出 "工作区" 段)
+  workspace: (w) => isGroupChat(w) && (Boolean(w.mapped) || canEditMapping(w)),
   notify: (w) => w.canNotify,
   pinned: () => true,
   settings: (w) => settingItems(w).length > 0,
@@ -86,6 +96,7 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   search: "search",
   files: "files",
   agents: "agents",
+  workspace: "workspace",
   notify: null,
   pinned: null,
   settings: "settings",
@@ -179,6 +190,7 @@ export const LEGACY: { item: string; was: (w: InfoWho) => boolean; at: Place }[]
   { item: "云 Agent 接入与管理", was: (w) => canManageAgents(w), at: { page: "agents", row: "agents" } },
   { item: "云 Agent 在听列表", was: (w) => !canManageAgents(w) && w.hasAgents, at: { page: "agents", row: "agents" } },
   { item: "读这个群的 Agent (按种类标, 我接入的可结束, 关读取说明)", was: (w) => !w.dm, at: { page: "agents", row: "agents" } },
+  { item: "工作区映射 (#612): 在线, 连着的 Agent, 吊销, 重置会话", was: (w) => isGroupChat(w) && Boolean(w.mapped), at: { page: "workspace", row: "workspace" } },
   { item: "置顶", was: () => true, at: { page: "root", row: "pinned" } },
   { item: "提醒", was: (w) => w.canNotify, at: { page: "root", row: "notify" } },
   { item: "显示 \"正在监听\"", was: (w) => admin(w) && w.room, at: { page: "settings", row: "settings", setting: "listening" } },
@@ -202,3 +214,49 @@ export function placeVisible(w: InfoWho, at: Place): boolean {
   if (at.danger && !dangerItems(w).includes(at.danger)) return false;
   return true;
 }
+
+// 群信息 "工作区" 段 (#612 P5, 设计第 10 节): 页面可见时约 8 秒重取, 服务端同一映射 5 秒缓存
+export const WORKSPACE_POLL_MS = 8000;
+export const RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活";
+export const REVOKE_NOTE = "它的外接令牌与这个工作区的代码权限一起收回, 之后读不了群, 也调不了 hxoa。";
+export const PENDING_NOTE = "代码权限待收回, hxoad 在线后自动补删";
+export const OWNER_GONE_NOTE = "建映射的人已不在这个范围, 映射照用他的 hxoa 接入; 群主或管理员可以删掉或改成自己的";
+export const UNMAPPED = "未映射";
+
+/** 状态词的颜色, 词与 hxoa 本机面板同 (MAPPED_AGENT_STATE_LABEL)。 */
+export const AGENT_STATE_TONE: Record<MappedAgentState, "success" | "warning" | "muted" | "primary"> = { working: "success", waiting: "warning", idle: "muted", ended: "primary" };
+
+/** 继承来源: 群自己的写 "本群覆盖", 其余写 "继承自<层> <名字>"。 */
+export function inheritLine(level: MappingLevel, name?: string): string {
+  if (level === "room") return "本群覆盖";
+  return `继承自${MAPPING_LEVEL_LABEL[level]}${name ? ` ${name}` : ""}`;
+}
+
+/** 群信息页 "工作区" 一行的值: 没读到不写, 没映射 "未映射", 有则 工作区名 · 在线 / 离线。 */
+export function workspaceValue(ws: ChatWorkspace | undefined): string {
+  if (!ws) return "";
+  if (!ws.mapping) return UNMAPPED;
+  return `${ws.status.wsName ?? "工作区"} · ${ws.status.online ? "在线" : "离线"}`;
+}
+
+/** 会话状态一格: 已初始化 / 待初始化 / 待补说明, 重置过的带第几轮; 不是经映射接入的没有。 */
+export function sessionText(a: Pick<MappedAgent, "session" | "gen">): string | null {
+  if (!a.session) return null;
+  return `${AGENT_SESSION_STATE_LABEL[a.session]}${a.gen ? ` · 第 ${a.gen} 轮` : ""}`;
+}
+
+export const stateLabel = (a: Pick<MappedAgent, "state">) => ({ label: MAPPED_AGENT_STATE_LABEL[a.state], tone: AGENT_STATE_TONE[a.state] });
+
+export type WorkspaceAct = "reset" | "revoke";
+/**
+ * 切点 ui.group.workspace.agent.actions 的 core: 实现 (同服务端 perm.check workspace.agent.revoke / workspace.agent.session):
+ * 映射主人或这条授权的颁发人才有动作; 吊销都有, 重置会话只给经映射接入 (有外接令牌) 的。
+ */
+export function workspaceActs(a: Pick<MappedAgent, "grant">, me: string | undefined, owner: string, mine: ReadonlySet<string>): WorkspaceAct[] {
+  if (!me || (me !== owner && !(a.grant && mine.has(a.grant)))) return [];
+  return a.grant ? ["reset", "revoke"] : ["revoke"];
+}
+
+/** 吊销时 hxoad 离线的 Agent: 服务端不再列出, 页内留一条提示, 直到关掉或换群。 */
+export type PendingRevoke = { tok: string; name: string };
+export const addPending = (list: readonly PendingRevoke[], p: PendingRevoke): PendingRevoke[] => [...list.filter((x) => x.tok !== p.tok), p];

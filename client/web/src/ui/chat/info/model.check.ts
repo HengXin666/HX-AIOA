@@ -1,5 +1,5 @@
 // 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
-import { LEGACY, canEditFace, isGroupChat, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+import { LEGACY, addPending, canEditFace, canEditMapping, inheritLine, sessionText, stateLabel, workspaceActs, workspaceValue, isGroupChat, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -72,12 +72,30 @@ for (const role of roles)
         for (const memoFlag of flags)
           for (const canNotify of flags)
             for (const hasAgents of flags)
-              for (const signedIn of flags) {
-                const w: InfoWho = { accountOwner, role, dm: dmFlag, room: !dmFlag && !memoFlag, mail, memo: memoFlag, canNotify, hasAgents, signedIn };
+              for (const signedIn of flags)
+                for (const mapped of flags) {
+                const w: InfoWho = { accountOwner, role, dm: dmFlag, room: !dmFlag && !memoFlag, mail, memo: memoFlag, canNotify, hasAgents, signedIn, mapped };
                 combos++;
                 for (const l of LEGACY) if (l.was(w)) ok(placeVisible(w, l.at), `${l.item} 对 ${JSON.stringify(w)} 仍能找到`);
               }
-ok(combos === 512, "身份组合全部跑过");
+ok(combos === 1024, "身份组合全部跑过");
+
+// 工作区 (#612 P5): 有映射人人看得到, 没有映射只有群主与管理员看得到入口; 单聊, 备忘, 邮件群没有
+ok(infoRows({ ...member, mapped: true }).includes("workspace") && !infoRows(member).includes("workspace"), "成员: 有映射才有工作区一行");
+ok(infoRows(admin).includes("workspace") && infoRows(owner).includes("workspace") && pageAllowed(admin, "workspace"), "群主与管理员没映射也能进去建");
+ok(!pageAllowed(member, "workspace") && pageAllowed({ ...member, mapped: true }, "workspace"), "成员直接打开没映射的工作区子页回群信息页");
+ok(!infoRows({ ...dm, mapped: true }).includes("workspace") && !infoRows({ ...memo, mapped: true }).includes("workspace") && !infoRows({ ...owner, mail: true }).includes("workspace"), "单聊, 备忘, 邮件群没有工作区");
+ok(canEditMapping(admin) && canEditMapping(owner) && canEditMapping({ ...base, accountOwner: true }) && !canEditMapping(member), "群主 (主人算) 与管理员改映射, 成员不能");
+ok(inheritLine("room") === "本群覆盖" && inheritLine("domain", "开发") === "继承自域 开发" && inheritLine("project", "AIOA") === "继承自项目 AIOA" && inheritLine("project") === "继承自项目", "继承来源");
+const st = (online: boolean, wsName?: string) => ({ mapping: { id: "m", scope: { kind: "project" as const, id: "j:a" as const }, conn: "c", ws: "w", owner: "u_pa", created: 1 }, level: "project" as const, status: { online, checkedAt: 1, ...(wsName ? { wsName } : {}), agents: [] } });
+ok(workspaceValue(undefined) === "" && workspaceValue({ mapping: null }) === "未映射" && workspaceValue(st(true, "HX-AIOA")) === "HX-AIOA · 在线" && workspaceValue(st(false)) === "工作区 · 离线", "工作区一行的值");
+ok(sessionText({}) === null && sessionText({ session: "pending" }) === "待初始化" && sessionText({ session: "ready", gen: 2 }) === "已初始化 · 第 2 轮", "会话状态");
+ok(stateLabel({ state: "waiting" }).label === "等待" && stateLabel({ state: "working" }).tone === "success", "状态词与本机面板同");
+const mine = new Set(["ctx_1"]);
+ok(workspaceActs({ grant: "ctx_1" }, "u_in", "u_pa", mine).join() === "reset,revoke", "颁发人: 重置会话与吊销");
+ok(workspaceActs({ grant: "ctx_2" }, "u_pa", "u_pa", mine).join() === "reset,revoke" && workspaceActs({}, "u_pa", "u_pa", mine).join() === "revoke", "映射主人: 本机直连的只能吊销");
+ok(workspaceActs({ grant: "ctx_2" }, "u_in", "u_pa", mine).length === 0 && workspaceActs({}, undefined, "u_pa", mine).length === 0, "别人什么都没有");
+ok(addPending(addPending([], { tok: "a", name: "x" }), { tok: "a", name: "y" }).map((p) => p.name).join() === "y", "待收回按令牌去重");
 
 // 群公告摘要
 ok(noticeSummary("  周五 发版\n\n记得 回归 ") === "周五 发版 记得 回归", "合成一行");
