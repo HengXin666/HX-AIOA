@@ -4,6 +4,7 @@ import { Button } from "@hx/ui/ui/button";
 import { FolderGit2, RotateCcw, Unplug, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useUser } from "../../../app/hooks";
+import { ApiError, authChanged } from "../../../core/auth";
 import { useCtxGrants } from "../../../core/ctx";
 import { chatWorkspace, workspaceReset, workspaceRevoke } from "../../../core/hxoa";
 import { findProject, useProjects } from "../../../core/projects";
@@ -30,7 +31,11 @@ import {
 // 群信息 "工作区" 段 (#612 P5, 设计第 10 节): 切点 ui.group.workspace 与 ui.group.workspace.agent.actions 的 core: 实现; 可见性, 文案与动作权限是 model.ts 的纯函数
 const seen = new Map<string, ChatWorkspace>();
 const pendings = new Map<string, PendingRevoke[]>();
+// 换账号就清, 不把上一个人看到的 Agent 与动作留给下一个人
+authChanged.on(() => (seen.clear(), pendings.clear()));
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// 看不到了 (登录失效, 被移出群, 映射被删): 不再画旧的
+const LOST = new Set([401, 403, 404]);
 
 /** 群的工作区 (映射, 继承层, 状态); poll 时页面可见才每约 8 秒重取, 切回可见立刻取一次。 */
 export function useChatWorkspace(channel: string, poll = false, off = false) {
@@ -40,7 +45,10 @@ export function useChatWorkspace(channel: string, poll = false, off = false) {
     () =>
       chatWorkspace(channel).then(
         (w) => (seen.set(channel, w), setWs(w), setErr("")),
-        (e) => setErr(errText(e)),
+        (e) => {
+          if (e instanceof ApiError && LOST.has(e.status)) (seen.delete(channel), setWs(undefined));
+          setErr(errText(e));
+        },
       ),
     [channel],
   );
