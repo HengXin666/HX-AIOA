@@ -1,7 +1,7 @@
-import { hxoaHomeDefault, isHxoaId, parseHxoaConn, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, type ViewReply, type ViewScalar } from "@hx-aioa/protocol";
+import { HXOA_KIND_ADMIN, hxoaHomeDefault, isHxoaId, parseHxoaConn, parseHxoaLabel, parseHxoaMkdir, parseHxoaWs, parseHxoaWsPatch, type ViewReply, type ViewScalar } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import type { HxoaService } from "./service";
-import { browseView } from "./view";
+import { browseView, reachFailView } from "./view";
 
 type Args = Record<string, ViewScalar>;
 const bad = (msg: string) => new ApiFail(400, "bad_request", msg);
@@ -16,6 +16,28 @@ const ok = (r: string | object): object => {
   if (typeof r === "string") throw bad(r);
   return r;
 };
+
+// Agent 的 lane id 是 "令牌id:子名", 只拿来比对, 不拼进任何路径
+const LANE_MAX = 200;
+const laneArg = (a: Args) => {
+  const v = str(a, "lane");
+  if (!v || v.length > LANE_MAX) throw bad("lane 不对");
+  return v;
+};
+
+/** 复制连接提示前先从公网探一次: 通了就复制并报用时, 不通换成一屏红色提示, 由用户决定 "仍然复制"。 */
+async function copyChecked(svc: HxoaService, conn: string, tok: string, r: { prompt: string; url?: string }, done: string, made?: string): Promise<ViewReply> {
+  const chk = await svc.probe(conn, r.url);
+  if (chk.ok) return { copy: r.prompt, toast: `公网已验证可达 (${chk.ms} ms), ${done}` };
+  const name = svc.conns().find((c) => c.id === conn)?.name ?? "hxoa";
+  return { view: reachFailView(name, chk, { conn, tok }, made) };
+}
+
+/** 标为已看: 取这台 hxoa 现在的活动, 记下这些 Agent 的计数, 失败一并算看过。 */
+async function markSeen(svc: HxoaService, conn: string, lane?: string): Promise<void> {
+  const act = await svc.activity(conn);
+  svc.markSeen(conn, lane ? act.agents.filter((x) => x.id === lane) : act.agents, Date.parse(act.now), true, !lane);
+}
 
 async function browse(svc: HxoaService, conn: string, path: string): Promise<ViewReply> {
   const c = (await svc.list()).find((x) => x.id === conn);
@@ -78,11 +100,25 @@ export async function actHxoa(svc: HxoaService, call: string, a: Args): Promise<
       const label = parseHxoaLabel(a);
       if (!label) throw bad("身份名只能用字母数字 . _ -, 最长 32");
       const r = await svc.addToken(idArg(a, "conn"), idArg(a, "ws"), label);
-      return { copy: r.prompt, toast: `已建令牌 ${r.token.label}, 连接提示已复制` };
+      return copyChecked(svc, idArg(a, "conn"), r.token.id, r, `已建令牌 ${r.token.label}, 连接提示已复制`, r.token.label);
     }
     case "prompt": {
+      const conn = idArg(a, "conn");
+      const tok = idArg(a, "tok");
+      return copyChecked(svc, conn, tok, await svc.prompt(conn, tok), "连接提示已复制");
+    }
+    case "promptAnyway": {
       const r = await svc.prompt(idArg(a, "conn"), idArg(a, "tok"));
-      return { copy: r.prompt, toast: "连接提示已复制" };
+      return { copy: r.prompt, toast: "已复制, 但公网现在不通, AI 暂时连不进来" };
+    }
+    case "seen":
+      await markSeen(svc, idArg(a, "conn"), laneArg(a));
+      return { toast: "已标为已看" };
+    case "seenAll": {
+      const conns = svc.conns().filter((c) => c.kind === HXOA_KIND_ADMIN);
+      // 连不上的那台跳过, 不挡别的
+      await Promise.all(conns.map((c) => markSeen(svc, c.id).catch(() => undefined)));
+      return { toast: "已全部标为已看" };
     }
     case "merge": {
       const r = await svc.merge(idArg(a, "conn"), idArg(a, "tok"));

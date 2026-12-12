@@ -36,7 +36,10 @@ const STATE = {
       branch: "main",
       online: 1,
       home: "f0f1",
-      tokens: [{ id: "c3d4", secret: SECRET, label: "hark", workspace: "a1b2", online: true, last_seen: "2026-11-26T12:00:00Z", last_ip: "1.2.3.4", ops: 7, home: "b9b0", worker: { exists: true, branch: "hxoa/hark-c3d4", ahead: "1" } }],
+      tokens: [
+        { id: "c3d4", secret: SECRET, label: "hark", workspace: "a1b2", online: true, last_seen: "2026-11-26T12:00:00Z", last_ip: "1.2.3.4", ops: 7, home: "b9b0", worker: { exists: true, branch: "hxoa/hark-c3d4", ahead: "1" } },
+        { id: "d5d6", secret: "hx_ro_secret_5", label: "reviewer", workspace: "a1b2", online: false, ops: 0, ro: true, paths: ["docs", "client/web"], worker: { exists: true, branch: "hxoa/reviewer-d5d6", ahead: "2" } },
+      ],
     },
     {
       id: "f0f1",
@@ -51,7 +54,12 @@ const STATE = {
   ],
 };
 
-/** 假 hxoa: 只认 TOKEN, 走 /v1/admin/*, 记下每次调用。 */
+// 公网探测 (/v1/hello 不带令牌): true 时像隧道断了一样回 530
+const probe = { down: false };
+// hxoad 自己最近一次公网自测
+const reach = { ok: true };
+
+/** 假 hxoa: 只认 TOKEN, 走 /v1/admin/*, 记下每次调用; /v1/hello 是公网探测。 */
 function fakeHxoa(calls: Call[]) {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(input));
@@ -60,16 +68,21 @@ function fakeHxoa(calls: Call[]) {
     const method = init?.method ?? "GET";
     const path = u.pathname.replace("/v1/admin", "");
     calls.push({ method, path: path + u.search, auth, body });
+    if (path === "/v1/hello") return probe.down ? new Response("error code: 1033", { status: 530 }) : Response.json({ ok: false, error: "缺少令牌", code: "auth" }, { status: 401 });
     if (auth !== `Bearer ${TOKEN}`) return Response.json({ ok: false, error: "管理令牌无效或已被删除", code: "unauthorized" }, { status: 401 });
     const k = `${method} ${path}`;
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.4.0", admin: "aioa", public_url: "https://h.example" });
-    if (k === "GET /state") return Response.json(STATE);
+    if (k === "GET /state") return Response.json({ ...STATE, reach: { last: { at: new Date(0).toISOString(), via: "cloudflare", ok: reach.ok, ms: 120, ...(reach.ok ? {} : { detail: "Cloudflare 找不到在线的隧道 (530/1033)" }) }, url: "https://h.example" } });
+    if (k === "GET /activity") {
+      const now = new Date().toISOString();
+      return Response.json({ now, agents: [{ id: "c3d4:x", ws: "ai-dev", home: false, tok: "c3d4", label: "hark", agent: "x", state: "working", ops: 1, writes: 0, files: [], repos: [], started: now, last: now, recent: [], spark: [] }] });
+    }
     if (k === "GET /browse") return Response.json({ ok: true, path: "/home/loli", parent: "/home", dirs: ["ai-dev", "src"], git: false });
     if (k === "POST /mkdir" && body.name === "taken") return Response.json({ ok: false, error: "已经有叫 taken 的文件或文件夹" }, { status: 400 });
     if (k === "POST /mkdir") return Response.json({ ok: true, path: `${body.parent}/${body.name}` });
     if (k === "POST /workspaces") return body.path === "/nope" ? Response.json({ ok: false, error: "目录不存在: /nope" }, { status: 400 }) : Response.json({ ok: true, workspace: { id: "e5f6" } });
     if (k === "POST /workspaces/a1b2/tokens") return Response.json({ ok: true, token: { id: "a7a8", secret: SECRET, label: body.label, ops: 0 }, prompt: `hxoa --login ${SECRET}` });
-    if (k === "GET /tokens/c3d4/prompt") return Response.json({ ok: true, prompt: `hxoa --login ${SECRET}` });
+    if (k === "GET /tokens/c3d4/prompt") return Response.json({ ok: true, prompt: `hxoa --login ${SECRET}`, reach: { url: "https://h.example" } });
     if (["PATCH /workspaces/a1b2", "DELETE /workspaces/a1b2", "DELETE /tokens/c3d4"].includes(k)) return Response.json({ ok: true });
     return Response.json({ ok: false, error: "not found" }, { status: 404 });
   };
@@ -287,7 +300,10 @@ test("管理界面 (#216): 挂 app.page, 过 expectView; 收起的工作区行�
     assert.match(text, /home: home/, "关联了 home 库的工作区收起时就有标签");
     assert.match(text, /"title":"home 库"/, "home 库单独一段");
     calls.length = 0;
-    assert.deepEqual(await actHxoa(s, "prompt", { conn: c.id, tok: "c3d4" }), { copy: `hxoa --login ${SECRET}`, toast: "连接提示已复制" });
+    const p = await actHxoa(s, "prompt", { conn: c.id, tok: "c3d4" });
+    assert.equal(p?.copy, `hxoa --login ${SECRET}`);
+    assert.match(p?.toast ?? "", /^公网已验证可达 \(\d+ ms\), 连接提示已复制$/);
+    assert.deepEqual(calls.find((x) => x.path === "/v1/hello"), { method: "GET", path: "/v1/hello", auth: null, body: undefined }, "公网探测不带任何令牌");
     const b = await actHxoa(s, "browse", { conn: c.id, path: "/home/loli" });
     expectView(b!.view!, { slot: "app.page" });
     await actHxoa(s, "addWs", { conn: c.id, path: "/home/loli/src", name: "src", workers: false, exec: true, homeLib: true });
@@ -320,4 +336,82 @@ test("密钥收到即删 (#612): state, 建令牌, 报错三条路都带不出 s
   await assert.rejects(s.deleteToken(c.id, "c3d4"), (e: unknown) => e instanceof ApiFail && e.status === 409 && !e.message.includes(SECRET));
   const raw = { a: [{ secret: "x", id: "1", deep: { secret: "y", keep: 1 } }], secret: "z" };
   assert.deepEqual(dropSecrets(raw), { a: [{ id: "1", deep: { keep: 1 } }] });
+});
+
+type PView = Awaited<ReturnType<typeof renderHxoa>>;
+type PNode = PView["nodes"][number];
+type PRow = Extract<PNode, { t: "list" }>["rows"][number];
+function rowsOf(v: PView): PRow[] {
+  const out: PRow[] = [];
+  const walk = (ns: PNode[]) =>
+    ns.forEach((n) => {
+      if (n.t === "list") n.rows.forEach((r) => (out.push(r), r.detail && walk(r.detail)));
+      if ("nodes" in n && Array.isArray(n.nodes)) walk(n.nodes as PNode[]);
+    });
+  walk(v.nodes);
+  return out;
+}
+
+test("令牌行 (#628): 连接提示 / 合并 / 删除常显并先确认, 状态词取活动, 只读与开放目录有才标", async () => {
+  await withFetch([], async () => {
+    reach.ok = true;
+    const s = hxoa(memSql());
+    await s.add({ name: "VPS", base: "https://h.example", token: TOKEN }, 1);
+    const v = await renderHxoa(s);
+    expectView(v, { slot: "app.page" });
+    const rows = rowsOf(v);
+    const ws = rows.find((r) => r.id.startsWith("w:") && r.title === "ai-dev")!;
+    assert.equal(ws.value, "1 在线 / 共 2");
+    const hark = rows.find((r) => r.id === "t:c3d4")!;
+    assert.equal(hark.pin, true);
+    assert.deepEqual(hark.actions?.map((a) => a.label), ["连接提示", "合并", "删除"]);
+    assert.equal(hark.actions?.[1]?.confirm, "合并 hark 的改动? 把 hxoa/hark-c3d4 合并到用户当前的分支。");
+    assert.equal(hark.actions?.[2]?.confirm, "删除令牌 hark? 它会立刻失去访问权。没合并的 worker 分支会保留。");
+    assert.equal(hark.subtitle, "hxoa/hark-c3d4 · 领先 1 · 落后 0");
+    assert.deepEqual(hark.facts?.map((f) => f.label), ["操作", "IP", "上次"]);
+    assert.deepEqual(hark.badges?.map((b) => b.text), ["在做"], "有活动的令牌标状态词, 没有 ro / paths 就不标");
+    assert.equal(hark.detail, undefined);
+    const ro = rows.find((r) => r.id === "t:d5d6")!;
+    assert.deepEqual(ro.actions?.map((a) => a.label), ["连接提示", "删除"], "只读连接不能合并");
+    assert.deepEqual(ro.badges?.map((b) => b.text), ["只读", "限 2 个路径"]);
+    assert.deepEqual((ro.detail?.[0] as { items?: string[] }).items, ["docs", "client/web"]);
+    const home = rows.find((r) => r.id === "t:b9b0")!;
+    assert.deepEqual(home.actions?.map((a) => a.label), ["连接提示", "删除"], "没有 worker 工作树不给合并");
+    assert.ok(!JSON.stringify(v).includes("hx_ro_secret_5"));
+    assert.ok(!/公网自测不通/.test(JSON.stringify(v)));
+    reach.ok = false;
+    assert.match(JSON.stringify(await renderHxoa(s)), /这台 hxoa 最近一次公网自测不通/, "hxoad 自测不通时接入段顶上黄色提示");
+    reach.ok = true;
+  });
+});
+
+test("连接提示先测公网 (#628): 不通给一屏红色提示, 只能 仍然复制 或 返回; 新建令牌同样先测; 界面里没有密钥", async () => {
+  await withFetch([], async () => {
+    const s = hxoa(memSql());
+    const c = await s.add({ name: "VPS", base: "https://h.example", token: TOKEN }, 1);
+    probe.down = true;
+    try {
+      const r = await actHxoa(s, "prompt", { conn: c.id, tok: "c3d4" });
+      assert.equal(r?.copy, undefined, "不通就不复制");
+      const v = r!.view!;
+      expectView(v, { slot: "app.page" });
+      const text = JSON.stringify(v);
+      assert.match(text, /公网现在连不上, 粘贴给 AI 也连不进来/);
+      assert.match(text, /Cloudflare 找不到在线的隧道/);
+      assert.ok(!text.includes(SECRET) && !text.includes(TOKEN));
+      const sec = v.nodes[0] as Extract<PNode, { t: "section" }>;
+      const acts = (sec.nodes.find((n) => n.t === "actions") as Extract<PNode, { t: "actions" }>).items;
+      assert.deepEqual(acts.map((a) => [a.call, a.label]), [["promptAnyway", "仍然复制"], ["refresh", "返回"]]);
+      assert.deepEqual(await actHxoa(s, "promptAnyway", acts[0]!.args!), { copy: `hxoa --login ${SECRET}`, toast: "已复制, 但公网现在不通, AI 暂时连不进来" });
+      const made = await actHxoa(s, "addToken", { conn: c.id, ws: "a1b2", label: "claude" });
+      assert.equal(made?.copy, undefined);
+      assert.match(JSON.stringify(made?.view), /已建令牌.*claude/);
+      assert.ok(!JSON.stringify(made?.view).includes(SECRET));
+    } finally {
+      probe.down = false;
+    }
+    const ok = await actHxoa(s, "addToken", { conn: c.id, ws: "a1b2", label: "claude" });
+    assert.equal(ok?.copy, `hxoa --login ${SECRET}`);
+    assert.match(ok?.toast ?? "", /公网已验证可达 .*已建令牌 claude/);
+  });
 });

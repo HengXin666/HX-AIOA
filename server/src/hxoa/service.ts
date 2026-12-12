@@ -6,12 +6,14 @@ import {
   hxoaParentDir,
   parseHxoaActivity,
   type HxoaActivity,
+  type HxoaAgentActivity,
   type HxoaBrowse,
   type HxoaConn,
   type HxoaConnInput,
   type HxoaHello,
   type HxoaNewHome,
   type HxoaNewToken,
+  type HxoaReach,
   type HxoaState,
   type HxoaToken,
   type HxoaWorker,
@@ -43,6 +45,9 @@ const DEFAULT_MS = 20_000;
 // 合并要跑 git, 多等一会儿
 const MERGE_MS = 60_000;
 const ID_BYTES = 6;
+// 公网探测同 hxoad 的 probePublic: 像 hxoa 客户端那样不带令牌 GET /v1/hello, 健康的 hxoad 回 401 + code
+const PROBE_MS = 8000;
+const PROBE_UA = "hxoa/2";
 const ADMIN = "/v1/admin";
 const LEGACY = "这是旧版存的工作区令牌, 管不了工作区。请删掉, 在 hxoa 面板 远程管理 里建管理令牌后重新接入 (需要 hxoa 2.4.1+)";
 
@@ -77,12 +82,59 @@ function worker(v: unknown): HxoaWorker | undefined {
   return { exists: w.exists === true, branch: str(w, "branch"), ...(str(w, "ahead") ? { ahead: str(w, "ahead") } : {}), ...(str(w, "behind") ? { behind: str(w, "behind") } : {}), ...(dirty.length ? { dirty } : {}) };
 }
 
-/** 连接令牌只留展示用字段 (白名单), 密钥在 call 收到时已删。 */
+const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** 连接令牌只留展示用字段 (白名单), 密钥在 call 收到时已删; ro / paths 是 hxoa#29 起才有。 */
 export function toToken(v: unknown): HxoaToken {
   const t = obj(v);
   const w = worker(t.worker);
-  return { id: str(t, "id"), label: str(t, "label"), online: t.online === true, ...time(t, "last_seen"), ...(str(t, "last_ip") ? { lastIp: str(t, "last_ip") } : {}), ops: num(t, "ops"), ...(w ? { worker: w } : {}), ...(str(t, "home") ? { home: str(t, "home") } : {}), ...(t.auto === true ? { auto: true } : {}) };
+  const paths = strs(t.paths);
+  return {
+    id: str(t, "id"),
+    label: str(t, "label"),
+    online: t.online === true,
+    ...time(t, "last_seen"),
+    ...(str(t, "last_ip") ? { lastIp: str(t, "last_ip") } : {}),
+    ops: num(t, "ops"),
+    ...(w ? { worker: w } : {}),
+    ...(str(t, "home") ? { home: str(t, "home") } : {}),
+    ...(t.auto === true ? { auto: true } : {}),
+    ...(t.ro === true ? { ro: true } : {}),
+    ...(paths.length ? { paths } : {}),
+  };
 }
+
+/** hxoad 的 reach 简报 (state 与连接提示都带): 最近一次公网自测, 这一串失败从何时起, 公网地址。 */
+function toReach(v: unknown): HxoaReach | undefined {
+  if (v === undefined || v === null) return undefined;
+  const r = obj(v);
+  const l = obj(r.last);
+  const last = typeof l.ok === "boolean" ? { ok: l.ok, at: str(l, "at"), ms: num(l, "ms"), ...(str(l, "via") ? { via: str(l, "via") } : {}), ...(str(l, "detail") ? { detail: str(l, "detail") } : {}) } : undefined;
+  return { ...(last ? { last } : {}), ...(str(r, "down_since") ? { downSince: str(r, "down_since") } : {}), ...(str(r, "url") ? { url: str(r, "url") } : {}) };
+}
+
+// 一次公网探测的结论: detail 是一句人话的原因 (同 hxoad 的说法)
+export type HxoaReachCheck = { ok: boolean; ms: number; url: string; detail: string };
+
+/** 按回包判断公网那头是不是 hxoad (hxoad tunnel_check.go 的 probePublic 搬过来)。 */
+export function reachVerdict(code: number, body: string, url: string): Pick<HxoaReachCheck, "ok" | "detail"> {
+  if (code === 401 && body.includes('"code"') && body.includes("令牌")) return { ok: true, detail: "从公网能连到这台 hxoad" };
+  if (code === 530 || body.includes("1033")) return { ok: false, detail: "Cloudflare 找不到在线的隧道 (530/1033): cloudflared 没连上或已退出" };
+  if (code === 404 && body.includes("ngrok")) return { ok: false, detail: "ngrok 上没有这个地址的在线会话 (404)" };
+  if (code === 404) return { ok: false, detail: "域名通了, 但 /v1/ 没转到 hxoad" };
+  if (code === 403 && (body.includes("Just a moment") || body.includes("challenge-platform"))) return { ok: false, detail: "被 Cloudflare 质询拦截 (403): 关闭该域名的 Bot Fight 模式, 或给 /v1/ 加跳过" };
+  if (code === 403) return { ok: false, detail: "被防火墙或 WAF 拦截 (403), 给 hxoa 客户端放行 /v1/" };
+  if (code === 502 || code === 503 || code === 504) return { ok: false, detail: `反代或隧道连不上那台 hxoad (${code})` };
+  return { ok: false, detail: `${url} 返回 ${code}, 不是 hxoad` };
+}
+
+// 上次查看 (#628): 每个账号, 每条接入, 每个 Agent 一行; at / ack 是 hxoa 的时钟 (ms), 只在第一次打开与 "标为已看" 时写
+export type HxoaSeen = { at: number; ack: number; started: string; ckpts: number; fails: number; writes: number };
+type SeenRow = HxoaSeen & { lane: string };
+const SEEN_COLS = "lane, at, ack, started, ckpts, fails, writes";
+
+/** 上次查看的基线: 没看过或这条活动重新开始了就从零算 (同 hxoa 本机面板 model.ts)。 */
+export const seenBase = (a: Pick<HxoaAgentActivity, "started">, s?: HxoaSeen): HxoaSeen => (!s || s.started !== a.started ? { at: 0, ack: 0, started: a.started, ckpts: 0, fails: 0, writes: 0 } : s);
 
 export function toState(v: Obj): HxoaState {
   const ws = Array.isArray(v.workspaces) ? v.workspaces : [];
@@ -91,6 +143,7 @@ export function toState(v: Obj): HxoaState {
     server: str(v, "server"),
     publicUrl: str(v, "public_url"),
     ...(str(tun, "mode") ? { tunnel: { mode: str(tun, "mode"), state: str(tun, "state"), ...(str(tun, "url") ? { url: str(tun, "url") } : {}), ...(str(tun, "error") ? { error: str(tun, "error") } : {}) } } : {}),
+    ...(toReach(v.reach) ? { reach: toReach(v.reach) } : {}),
     workspaces: ws.map((raw): HxoaWorkspace => {
       const w = obj(raw);
       return {
@@ -116,6 +169,7 @@ export function toState(v: Obj): HxoaState {
  */
 export function setupHxoa(sql: SqlStorage, owner: string): void {
   sql.exec("CREATE TABLE IF NOT EXISTS hxoa_conn (id TEXT PRIMARY KEY, name TEXT NOT NULL, base TEXT NOT NULL, token TEXT NOT NULL, at INTEGER NOT NULL)");
+  sql.exec("CREATE TABLE IF NOT EXISTS hxoa_seen (u TEXT NOT NULL, conn TEXT NOT NULL, lane TEXT NOT NULL, at INTEGER NOT NULL, ack INTEGER NOT NULL, started TEXT NOT NULL, ckpts INTEGER NOT NULL, fails INTEGER NOT NULL, writes INTEGER NOT NULL, PRIMARY KEY (u, conn, lane))");
   const cols = sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('hxoa_conn')").toArray();
   if (!cols.some((c) => c.name === "kind")) sql.exec(`ALTER TABLE hxoa_conn ADD COLUMN kind TEXT NOT NULL DEFAULT '${HXOA_KIND_AGENT}'`);
   // 活动提醒默认开, 每条接入可以单独关
@@ -265,6 +319,39 @@ export class HxoaService {
     return a;
   }
 
+  /** 这台 hxoa 每个 Agent 上次查看到哪 (按 lane)。 */
+  seen(conn: string): Map<string, HxoaSeen> {
+    const rows = this.sql.exec<SeenRow>(`SELECT ${SEEN_COLS} FROM hxoa_seen WHERE u = ? AND conn = ?`, this.uid, conn).toArray();
+    return new Map(rows.map(({ lane, ...s }) => [lane, s]));
+  }
+
+  /**
+   * 记下这些 Agent 现在的计数 (at 是 hxoa 的 now): ack 时它们的失败也算看过; 不 ack 只挪基线 (第一次打开), 失败仍开着。
+   * prune: 顺手删掉这台 hxoa 已经不在活动里的 Agent。
+   */
+  markSeen(conn: string, lanes: HxoaAgentActivity[], at: number, ack: boolean, prune = false): void {
+    const prev = this.seen(conn);
+    for (const a of lanes) {
+      const k = ack ? at : seenBase(a, prev.get(a.id)).ack;
+      this.sql.exec("INSERT OR REPLACE INTO hxoa_seen (u, conn, lane, at, ack, started, ckpts, fails, writes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", this.uid, conn, a.id, at, k, a.started, a.ckpts, a.fails, a.writes);
+    }
+    const keep = new Set(lanes.map((a) => a.id));
+    if (prune) for (const lane of prev.keys()) if (!keep.has(lane)) this.sql.exec("DELETE FROM hxoa_seen WHERE u = ? AND conn = ? AND lane = ?", this.uid, conn, lane);
+  }
+
+  /** 从 AIOA 这边 (Cloudflare, 本来就在公网) 像 AI 客户端那样探 url; url 缺省用接入地址。 */
+  async probe(id: string, url?: string): Promise<HxoaReachCheck> {
+    const target = (url || this.row(id).base).replace(/\/+$/, "");
+    const t0 = Date.now();
+    try {
+      const res = await this.net(`${target}/v1/hello`, { headers: { "User-Agent": PROBE_UA, "Cache-Control": "no-cache" }, signal: AbortSignal.timeout(PROBE_MS) });
+      const body = (await res.text()).slice(0, 4096);
+      return { ...reachVerdict(res.status, body, target), ms: Date.now() - t0, url: target };
+    } catch (e) {
+      return { ok: false, ms: Date.now() - t0, url: target, detail: `访问 ${target} 失败: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }
+
   rename(id: string, name: string): void {
     if (!this.sql.exec("SELECT id FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).toArray().length) throw new ApiFail(404, "not_found", NO_CONN);
     this.sql.exec("UPDATE hxoa_conn SET name = ? WHERE id = ? AND u = ?", name, id, this.uid);
@@ -272,10 +359,12 @@ export class HxoaService {
 
   /** 删掉接入 (只删 AIOA 这边的记录; 管理令牌要在 hxoa 面板删)。旧版行也能删。 */
   remove(id: string): boolean {
+    this.sql.exec("DELETE FROM hxoa_seen WHERE u = ? AND conn = ?", this.uid, id);
     return this.sql.exec("DELETE FROM hxoa_conn WHERE id = ? AND u = ?", id, this.uid).rowsWritten > 0;
   }
 
   purge(): number {
+    this.sql.exec("DELETE FROM hxoa_seen WHERE u = ?", this.uid);
     return this.sql.exec("DELETE FROM hxoa_conn WHERE u = ?", this.uid).rowsWritten;
   }
 
@@ -334,13 +423,17 @@ export class HxoaService {
     await this.go(id, "DELETE", `/workspaces/${ws}`);
   }
 
-  async addToken(id: string, ws: string, label: string): Promise<HxoaNewToken> {
+  /** url: hxoad 回包里 reach.url (连接提示里写的公网地址), 老版本不给。 */
+  async addToken(id: string, ws: string, label: string): Promise<HxoaNewToken & { url?: string }> {
     const b = await this.go(id, "POST", `/workspaces/${ws}/tokens`, { body: { label } });
-    return { token: toToken(b.token), prompt: str(b, "prompt") };
+    const url = toReach(b.reach)?.url;
+    return { token: toToken(b.token), prompt: str(b, "prompt"), ...(url ? { url } : {}) };
   }
 
-  async prompt(id: string, tok: string): Promise<{ prompt: string }> {
-    return { prompt: str(await this.go(id, "GET", `/tokens/${tok}/prompt`), "prompt") };
+  async prompt(id: string, tok: string): Promise<{ prompt: string; url?: string }> {
+    const b = await this.go(id, "GET", `/tokens/${tok}/prompt`);
+    const url = toReach(b.reach)?.url;
+    return { prompt: str(b, "prompt"), ...(url ? { url } : {}) };
   }
 
   async deleteToken(id: string, tok: string): Promise<void> {

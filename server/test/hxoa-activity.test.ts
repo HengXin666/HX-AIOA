@@ -5,7 +5,8 @@ import { memSql } from "./sql";
 const { HXOA_ACTIVITY_MOUNT, HXOA_ACTIVITY_OLD, parseHxoaActivity, hxoaAgentName } = await import("@hx-aioa/protocol");
 const { HxoaHub } = await import("../src/hxoa/plugin");
 const { HxoaDown } = await import("../src/hxoa/service");
-const { renderActivity, sparkSum } = await import("../src/hxoa/activity-view");
+const { renderActivity, sparkSum, cardState } = await import("../src/hxoa/activity-view");
+const { actHxoa } = await import("../src/hxoa/view-act");
 const { HxoaWatch, scanActivity, ckptKind, DOWN_AFTER_MS, WATCH_EVERY_MS } = await import("../src/hxoa/watch");
 const { expectView } = await import("./expect-view");
 const { ApiFail } = await import("../src/http");
@@ -183,16 +184,39 @@ test("断线提醒: 连续两轮连不上才发一次, 恢复时发 已恢复 �
   assert.equal(sent.length, 2, "hxoa 回了错误说明连得上");
 });
 
-/** 假 hxoa: hello 与活动; mode 切换老版本 (404) 与断线 (隧道 530)。 */
-function fake(mode: { v: "ok" | "old" | "down" }) {
+/** 假 hxoa: hello 与活动 (src.agents / src.now 随时可改); mode 切换老版本 (404) 与断线 (隧道 530)。 */
+function fake(mode: { v: "ok" | "old" | "down" }, src: { agents?: unknown[]; now?: number } = {}) {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const path = new URL(String(input)).pathname.replace("/v1/admin", "");
     if (new Headers(init?.headers).get("Authorization") !== `Bearer ${TOKEN}`) return Response.json({ ok: false, error: "x" }, { status: 401 });
     if (path === "/hello") return Response.json({ ok: true, server: "hxoad/2.14.0", admin: "aioa", public_url: "https://h.example" });
     if (mode.v === "down") return new Response("error code: 1033", { status: 530 });
-    if (path === "/activity" && mode.v === "ok") return Response.json(activity([agent(), agent({ id: "c3d4:", agent: "", state: "quiet", current: undefined })], Date.now()));
+    if (path === "/activity" && mode.v === "ok") return Response.json(activity(src.agents ?? [agent(), agent({ id: "c3d4:", agent: "", state: "quiet", current: undefined })], src.now ?? Date.now()));
     return Response.json({ ok: false, error: "not found" }, { status: 404 });
   };
+}
+
+type View = Awaited<ReturnType<typeof renderActivity>>;
+type Node = View["nodes"][number];
+const find = <T extends Node["t"]>(v: View | Node[], t: T): Extract<Node, { t: T }>[] => {
+  const out: Node[] = [];
+  const walk = (ns: Node[]) =>
+    ns.forEach((n) => {
+      if (n.t === t) out.push(n);
+      if ("nodes" in n && Array.isArray(n.nodes)) walk(n.nodes as Node[]);
+    });
+  walk(Array.isArray(v) ? v : v.nodes);
+  return out as Extract<Node, { t: T }>[];
+};
+const cards = (v: View) => find(v, "cards").flatMap((n) => n.items);
+const card = (v: View, id: string) => cards(v).find((c) => c.id.endsWith(`:${id}`))!;
+
+async function rigPage(agents: unknown[], now = T0) {
+  const src: { agents?: unknown[]; now?: number } = { agents, now };
+  const sql = memSql();
+  const s = new HxoaHub(env, sql, OWNER, fake({ v: "ok" }, src) as typeof fetch).of(OWNER);
+  const c = await s.add({ name: "家里", base: "https://h.example", token: TOKEN });
+  return { s, c, src, sql };
 }
 
 test("服务与活动页: 代理活动, 老 hxoa 给升级提示, 断线红色提示带时长; 界面合法并每 5 秒刷新", async () => {
@@ -208,7 +232,7 @@ test("服务与活动页: 代理活动, 老 hxoa 给升级提示, 断线红色�
   expectView(v, { slot: "app.page" });
   assert.equal(v.refresh?.everySec, 5);
   const json = JSON.stringify(v);
-  assert.ok(json.includes("正在跑 npm test") && json.includes("\"live\":true") && json.includes("静默 1 个"));
+  assert.ok(json.includes("npm test") && json.includes("原始操作流"));
   assert.ok(!json.includes(TOKEN));
   mode.v = "old";
   await assert.rejects(s.activity(c.id), (e: unknown) => e instanceof ApiFail && e.status === 404 && e.code === "hxoa_old" && e.message === HXOA_ACTIVITY_OLD);
@@ -227,4 +251,108 @@ test("服务与活动页: 代理活动, 老 hxoa 给升级提示, 断线红色�
   s.setWatch(c.id, false);
   assert.equal(s.conns()[0]!.watch, false);
   assert.deepEqual(sparkSum([[1, 2, 3], [5]]), [1, 2, 8]);
+});
+
+test("状态词 (同 hxoa 本机面板): 在跑命令 = 在做, 计划做完 = 已结束, idle = 等待, quiet = 空闲", () => {
+  const st = (over: Record<string, unknown>) => cardState(parsed(activity([agent(over)])).agents[0]!);
+  assert.equal(st({}), "doing");
+  assert.equal(st({ state: "idle" }), "doing", "还有命令在跑就是在做");
+  assert.equal(st({ state: "working", current: undefined }), "doing");
+  assert.equal(st({ state: "quiet", current: undefined, plan: { steps: ["a", "b"], done: 2, at: iso(T0) } }), "done");
+  assert.equal(st({ state: "idle", current: undefined }), "waiting");
+  assert.equal(st({ state: "quiet", current: undefined }), "idle");
+});
+
+test("分组与卡片: 每个工作区一组 (home 库标签, n 个 Agent), 卡片带计划, 检查点, 正在做, 最后错误, 小事实与收起的操作流", async () => {
+  const solved = { kind: "exec_failed", at: iso(T0 - 3 * MIN), text: "npm test" };
+  const { s } = await rigPage([
+    agent({ ckpts: 2, fails: 1, last_err: solved, recent: [{ id: 7, at: iso(T0 - 10_000), op: "exec", target: "npm test", dur: 1200, ok: false }] }),
+    agent({ id: "e5f6:", tok: "e5f6", label: "claude", agent: "", state: "idle", current: undefined, plan: undefined, ckpt: undefined, attention: [solved], last_err: solved }),
+    agent({ id: "b9b0:home", ws: "HX-Home", home: true, tok: "b9b0", agent: "home", state: "quiet", current: undefined, plan: { steps: ["a"], done: 1, at: iso(T0) } }),
+  ]);
+  const v = await renderActivity(s, T0);
+  expectView(v, { slot: "app.page" });
+  const gs = find(v, "group");
+  assert.deepEqual(gs.map((g) => [g.title, g.count, g.badge?.text, g.icon]), [["HX-AIOA", "2 个 Agent", undefined, "folder"], ["HX-Home", "1 个 Agent", "home 库", "file-text"]]);
+  const c = card(v, "c3d4:impl");
+  assert.deepEqual([c.prefix, c.title, c.state], ["hark/", "impl", "doing"]);
+  assert.deepEqual(c.plan, { i: 1, n: 3, step: "服务端" });
+  assert.deepEqual([c.ckpt?.label, c.ckpt?.text, c.ckpt?.time?.fmt], ["impl", "协议写完", "ago"]);
+  assert.deepEqual([c.now?.text, c.now?.time?.fmt, c.now?.time?.label, c.now?.tone], ["npm test", "span", "已跑 ", "default"]);
+  assert.deepEqual([c.err?.label, c.err?.tone, c.err?.note], ["命令失败", "muted", "已解决"], "已不在 attention 里的错误是已解决");
+  assert.deepEqual(c.facts?.map((f) => f.label), ["开始", "改了", "操作"]);
+  assert.equal(c.fold, "原始操作流");
+  assert.deepEqual(find(c.detail!, "rail")[0]!.items.map((r) => [r.id, r.tone, r.note]), [["o7", "danger", "失败 1.2 秒"]]);
+  assert.equal(find(c.detail!, "chips")[0]!.items.length, 2);
+  const open = card(v, "e5f6:");
+  assert.deepEqual([open.prefix, open.title, open.state, open.err?.tone, open.now?.label], [undefined, "claude", "waiting", "danger", "上一步"]);
+  assert.equal(card(v, "b9b0:home").state, "done");
+  assert.equal(c.series, card(await renderActivity(s, T0), "c3d4:impl").series, "同一个 Agent 同色");
+  const long = await rigPage([agent({ attention: [{ kind: "long_exec", at: iso(T0 - 6 * MIN), text: "npm test" }] })]);
+  assert.equal(card(await renderActivity(long.s, T0), "c3d4:impl").now?.tone, "warning", "hxoad 判了跑太久就变警示色");
+});
+
+test("需要你看: 最早的在前, 第一次打开不算看过; 标为已看后事件类消失, 持续类留着", async () => {
+  const attn = (over: Record<string, unknown>) => agent(over);
+  const { s, c, src } = await rigPage([
+    attn({ attention: [{ kind: "gate_failed", at: iso(T0 - 2 * MIN), text: "lint" }] }),
+    attn({ id: "e5f6:", tok: "e5f6", label: "claude", agent: "", attention: [{ kind: "long_exec", at: iso(T0 - 12 * MIN), text: "go test ./..." }, { kind: "denied", at: iso(T0 - 5 * MIN), text: "a.go" }] }),
+  ]);
+  const v = await renderActivity(s, T0);
+  expectView(v, { slot: "app.page" });
+  const rows = find(v, "attention")[0]!.rows;
+  assert.deepEqual(rows.map((r) => [r.who, r.what]), [["claude", "命令跑得太久"], ["claude", "被 pstack 拒绝"], ["hark/impl", "提交检查未过"]]);
+  assert.deepEqual([rows[0]!.time?.fmt, rows[0]!.time?.label, rows[1]!.time?.fmt], ["span", "已 ", "ago"]);
+  assert.deepEqual(rows[2]!.action, { call: "seen", label: "标为已看", args: { conn: c.id, lane: "c3d4:impl" }, icon: "eye" });
+  await actHxoa(s, "seen", rows[1]!.action!.args!);
+  const after = find(await renderActivity(s, T0), "attention")[0]!.rows;
+  assert.deepEqual(after.map((r) => r.what), ["命令跑得太久", "提交检查未过"], "被拒绝已看, 跑太久还在");
+  src.agents = [attn({ attention: [] })];
+  assert.equal(find(await renderActivity(s, T0), "attention").length, 0, "没有就整块不画");
+  await assert.rejects(actHxoa(s, "seen", { conn: c.id, lane: "" }), /lane 不对/);
+});
+
+test("自上次查看以来: 第一次打开记基线不算新; 之后按计数给 (存在服务端, 轮询不写), 全部标为已看后归零", async () => {
+  const { s, src, sql } = await rigPage([agent({ ckpts: 1, fails: 0, writes: 7 })], T0 - 10 * MIN);
+  const v0 = await renderActivity(s, T0);
+  expectView(v0, { slot: "app.page" });
+  assert.deepEqual(find(v0, "digest")[0], { t: "digest", title: "自上次查看以来", items: [], quiet: "没有新变化" });
+  assert.equal(card(v0, "c3d4:impl").fresh, undefined);
+  const rows = () => sql.exec<{ n: number }>("SELECT count(*) AS n FROM hxoa_seen").toArray()[0]!.n;
+  assert.equal(rows(), 1, "第一次打开写一行基线");
+  src.now = T0;
+  src.agents = [agent({ ckpts: 3, fails: 1, writes: 10, recent: [{ id: 9, at: iso(T0 - 1000), op: "write", target: "a.ts" }, { id: 8, at: iso(T0 - 20 * MIN), op: "read", target: "b.ts" }] }), agent({ id: "e5f6:", tok: "e5f6", label: "claude", agent: "", started: iso(T0 - MIN), ckpts: 1, writes: 2 })];
+  const v1 = await renderActivity(s, T0);
+  expectView(v1, { slot: "app.page" });
+  const d = find(v1, "digest")[0]!;
+  assert.deepEqual(d.items.map((x) => [x.label, x.value, x.tone]), [["个检查点", "3", undefined], ["次失败", "1", "danger"], ["个文件改动", "5", undefined]], "旧的 2+1+3, 新出现的 claude 从零算 1+0+2");
+  assert.equal(d.note, "来自 2 个 Agent");
+  assert.equal(d.action?.call, "seenAll");
+  const c = card(v1, "c3d4:impl");
+  assert.deepEqual(c.fresh, { text: "新 2 检查点 · 1 失败 · 3 改动", tone: "danger" });
+  assert.deepEqual(find(c.detail!, "rail")[0]!.items.map((r) => r.fresh ?? false), [true, false], "上次查看之后的操作标新");
+  assert.equal(rows(), 1, "轮询不写");
+  await actHxoa(s, "seenAll", {});
+  assert.equal(rows(), 2);
+  const v2 = await renderActivity(s, T0);
+  assert.equal(find(v2, "digest")[0]!.quiet, "没有新变化");
+  assert.equal(card(v2, "c3d4:impl").fresh, undefined);
+  src.agents = [agent({ started: iso(T0 - MIN), ckpts: 1, writes: 1 })];
+  assert.deepEqual(card(await renderActivity(s, T0), "c3d4:impl").fresh?.text, "新 1 检查点 · 1 改动", "同一个 Agent 重新开始了从零算");
+});
+
+test("老 hxoad (没有 ckpts / attention / last_err / recent.id) 也能画; 多台 hxoa 每台一段", async () => {
+  const old = (over: Record<string, unknown> = {}) => {
+    const a = agent(over) as Record<string, unknown>;
+    return a;
+  };
+  const { s } = await rigPage([old(), old({ id: "c3d4:", agent: "", state: "quiet", current: undefined })]);
+  const v = await renderActivity(s, T0);
+  expectView(v, { slot: "app.page" });
+  assert.equal(find(v, "attention").length, 0);
+  assert.equal(find(v, "section").length, 0, "只有一台时不套段");
+  await s.add({ name: "公司", base: "https://h.example", token: TOKEN });
+  const two = await renderActivity(s, T0);
+  expectView(two, { slot: "app.page" });
+  assert.deepEqual(find(two, "section").map((x) => x.title), ["家里", "公司"]);
 });
