@@ -40,11 +40,15 @@ export type HxoaConnInput = { name: string; base: string; token: string };
 // worker 模式下连接令牌自己的工作树状态
 export type HxoaWorker = { exists: boolean; branch: string; ahead?: string; behind?: string; dirty?: string[] };
 // 连接令牌: 不含密钥本身, 要密钥就取连接提示; home 是它在 home 库里配对的令牌, auto 表示是配对时自动建的 (没人指向就被 hxoa 回收)
-export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker; home?: string; auto?: boolean };
+// ro: 只读 (不能写, 执行, 合并); paths: 只开放工作区里这些目录 (hxoa#29); 老 hxoad 不给就当没有限制
+export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker; home?: string; auto?: boolean; ro?: boolean; paths?: string[] };
 // home 是关联的 home 库 (另一个工作区的 id); homeLib 表示它自己是登记过的 home 库 (hxoa 2.10.0+)
 export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; online: number; tokens: HxoaToken[] };
 export type HxoaTunnel = { mode: string; state: string; url?: string; error?: string };
-export type HxoaState = { server: string; publicUrl: string; tunnel?: HxoaTunnel; workspaces: HxoaWorkspace[] };
+// hxoad 自己每分钟从公网探一次 /v1/hello (state.reach): last 是最近一次, downSince 是这一串失败的第一次; 老 hxoad 不给
+export type HxoaReachLast = { ok: boolean; at: string; ms: number; via?: string; detail?: string };
+export type HxoaReach = { last?: HxoaReachLast; downSince?: string; url?: string };
+export type HxoaState = { server: string; publicUrl: string; tunnel?: HxoaTunnel; reach?: HxoaReach; workspaces: HxoaWorkspace[] };
 export type HxoaBrowse = { path: string; parent: string; dirs: string[]; git: boolean };
 export type HxoaWsInput = { name: string; path: string; workers: boolean; exec: boolean; homeLib?: boolean };
 // home 为 "" 时取消关联

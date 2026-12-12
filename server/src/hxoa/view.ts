@@ -1,36 +1,65 @@
-import { HXOA_PAGE_MOUNT, HXOA_VIEW, HXOA_HOME_SINCE, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoices, hxoaHomeLibs, hxoaIsHomeLib, hxoaSplit, type HxoaBrowse, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace, type PluginView, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
+import { HXOA_PAGE_MOUNT, HXOA_VIEW, HXOA_HOME_SINCE, HXOA_KIND_AGENT, VIEW_CARD_STATE, hxoaAtLeast, hxoaHomeChoices, hxoaHomeLibs, hxoaIsHomeLib, hxoaSplit, type HxoaBrowse, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace, type PluginView, type ViewBadge, type ViewCardState, type ViewCell, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
-import type { HxoaService } from "./service";
+import { tokenStates } from "./activity-view";
+import { reachTook, type HxoaReachCheck, type HxoaService } from "./service";
 
 // hxoa 管理界面 (#216): 由服务端拼 plugin-view, 挂 app.page, 两端用 AIOA Kit 画; 原来两端手写的 hxoa 分组 (#144, #155) 退役
 export { HXOA_VIEW };
 export const HXOA_MOUNT = HXOA_PAGE_MOUNT;
 export const HXOA_EMPTY = "还没有接入。在 hxoa 面板 \"远程管理\" 里建管理令牌 (hxadm_ 开头), 再在下面接入。";
 const STATE_FAIL = "连不上这台 hxoa";
+const PATHS_MAX = 80;
+const clip = (s: string) => (s.length > PATHS_MAX ? `${s.slice(0, PATHS_MAX - 1)}…` : s);
+// 令牌的状态词取自活动页: 每个令牌最活跃的那个 Agent
+type TokStates = Map<string, ViewCardState>;
 
-/** 一个工作区的连接令牌: 在线与 worker 工作树状态在次行, 复制提示 / 合入 / 删除在点开后。 */
-export function tokenRow(conn: string, t: HxoaToken): ViewRow {
+/** worker 工作树一行 (同 hxoa 本机面板): 分支 · 领先 · 落后 · 未提交。 */
+function workerLine(t: HxoaToken): string | undefined {
   const w = t.worker;
-  const facts = [ui.cell("操作", String(t.ops)), ...(w?.exists ? [ui.cell("分支", w.branch)] : []), ...(w?.ahead ? [ui.cell("领先", w.ahead)] : []), ...(w?.behind ? [ui.cell("落后", w.behind, "warning")] : [])];
+  if (!w) return undefined;
+  if (!w.exists) return "首次连接时创建工作树";
+  return [w.branch, `领先 ${w.ahead || 0}`, `落后 ${w.behind || 0}`, ...(w.dirty?.length ? [`未提交 ${w.dirty.length}`] : [])].join(" · ");
+}
+
+/** 一个工作区的连接令牌: 连接提示 / 合并 / 删除常显 (同本机面板); 只读与开放目录是标签, 目录列在小事实里 (pin 行不展开)。 */
+export function tokenRow(conn: string, t: HxoaToken, st?: ViewCardState): ViewRow {
+  const w = t.worker;
   const args = { conn, tok: t.id };
+  // 有提交领先或有未提交时才能合并; 只读连接 hxoad 不让合并
+  const canMerge = !!w?.exists && !t.ro && (Number(w.ahead || 0) > 0 || (w.dirty?.length ?? 0) > 0);
+  const seen = t.lastSeen && Number.isFinite(Date.parse(t.lastSeen)) ? Date.parse(t.lastSeen) : undefined;
+  const facts: ViewCell[] = [
+    ui.cell("操作", `${t.ops} 次`),
+    ...(t.lastIp ? [ui.cell("IP", t.lastIp)] : []),
+    ...(seen ? [{ label: "上次", time: ui.time(seen, "ago") }] : []),
+    ...(t.paths?.length ? [{ ...ui.cell("只开放", clip(t.paths.join(", "))), hint: t.ro ? "只读, 只能碰这些目录" : "只能碰这些目录, 不能执行命令" }] : []),
+  ];
+  const badges: ViewBadge[] = [
+    ...(st ? [ui.badge(VIEW_CARD_STATE[st].label, VIEW_CARD_STATE[st].tone, st === "doing")] : []),
+    ...(t.ro ? [ui.badge("只读", "warning")] : []),
+    ...(t.paths?.length ? [ui.badge(`限 ${t.paths.length} 个路径`, "warning")] : []),
+    ...(t.auto ? [ui.badge("配对自动建")] : []),
+  ];
+  const sub = workerLine(t);
   return {
     id: `t:${t.id}`,
     title: t.label,
-    ...(t.lastSeen ? { subtitle: `上次 ${t.lastSeen}${t.lastIp ? ` · ${t.lastIp}` : ""}` } : {}),
+    ...(sub ? { subtitle: sub } : {}),
     value: t.online ? "在线" : "离线",
     tone: t.online ? "success" : "muted",
     facts,
-    badges: [...(w?.dirty?.length ? [ui.badge(`${w.dirty.length} 处未提交`, "warning")] : []), ...(t.auto ? [ui.badge("配对自动建")] : [])],
+    badges,
+    pin: true,
     actions: [
-      ui.action("prompt", "复制连接提示", { args, icon: "key-round" }),
-      ...(w?.exists ? [ui.action("merge", "合入用户分支", { args, confirm: `把 ${t.label} 的分支合进用户当前分支?` })] : []),
-      ui.action("dropToken", "删除令牌", { args, tone: "danger", confirm: `删除令牌 ${t.label}? 用它连接的 Agent 会断开`, icon: "trash-2" }),
+      ui.action("prompt", "连接提示", { args, icon: "link" }),
+      ...(canMerge ? [ui.action("merge", "合并", { args, icon: "git-branch", confirm: `合并 ${t.label} 的改动? 把 ${w!.branch} 合并到用户当前的分支。` })] : []),
+      ui.action("dropToken", "删除", { args, tone: "danger", icon: "trash-2", confirm: `删除令牌 ${t.label}? 它会立刻失去访问权。没合并的 worker 分支会保留。` }),
     ],
   };
 }
 
-/** 工作区一行: 名称, 目录, 在线令牌数, 是否关联 home 库 (收起时就看得到); 点开是令牌列表, 新建令牌, 开关与 home 库。 */
-export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace): ViewRow {
+/** 工作区一行: 名称, 目录, "n 在线 / 共 m", 是否关联 home 库 (收起时就看得到); 点开是令牌列表, 新建令牌, 开关与 home 库。 */
+export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace, states: TokStates = new Map()): ViewRow {
   const conn = c.id;
   const args = { conn, ws: w.id };
   const homeOk = hxoaAtLeast(st.server, HXOA_HOME_SINCE);
@@ -51,7 +80,7 @@ export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace): View
   ];
   const detail: ViewNode[] = [
     ...(isLib ? [ui.kv([ui.cell("关联它的项目", usedBy.length ? usedBy.map((x) => x.name).join(", ") : "还没有")])] : []),
-    ui.list(w.tokens.map((t) => tokenRow(conn, t)), "还没有连接令牌"),
+    ui.list(w.tokens.map((t) => tokenRow(conn, t, states.get(t.id))), "还没有连接令牌"),
     ui.form(`tok-${w.id}`, [{ name: "label", label: "身份名", type: "text", placeholder: "字母数字 . _ -, 最长 32" }], [ui.action("addToken", "新建连接令牌", { args, tone: "primary", icon: "plus" })]),
     ui.form(`ws-${w.id}`, fields, [ui.action("patchWs", "保存", { args })], true),
     ui.actions(more),
@@ -61,16 +90,24 @@ export function workspaceRow(c: HxoaConn, st: HxoaState, w: HxoaWorkspace): View
     id: `w:${conn}:${w.id}`,
     title: w.name || w.path,
     subtitle: w.path,
-    value: `${w.online} 在线`,
+    value: `${w.online} 在线 / 共 ${w.tokens.length}`,
     tone: w.online ? "success" : "muted",
-    facts: [ui.cell("令牌", String(w.tokens.length)), ...(w.branch ? [ui.cell("分支", w.branch)] : [])],
+    ...(w.branch ? { facts: [ui.cell("分支", w.branch)] } : {}),
     badges: [...homeBadge, ...(w.workers ? [ui.badge("worker")] : []), ...(!w.exec ? [ui.badge("不能执行命令", "warning")] : [])],
     detail,
   };
 }
 
+/** hxoad 自己最近一次公网自测不通时, 接入段顶上的黄色提示; 隧道进程在跑时点明 "在跑但公网不通", 免得和下面的 "隧道 running" 打架。 */
+function reachWarn(st: HxoaState): ViewNode[] {
+  const l = st.reach?.last;
+  if (!l || l.ok) return [];
+  const title = st.tunnel?.state === "running" ? "隧道在跑, 但公网自检失败" : "这台 hxoa 最近一次公网自测不通";
+  return [ui.banner("warning", `${l.detail || "从公网连不到这台 hxoad"}。现在复制的连接提示, AI 可能连不进来。`, { title })];
+}
+
 /** 一台 hxoa: 状态, 工作区列表, 添加工作区 (先选目录), 改名与移除接入。 */
-export function connSection(c: HxoaConn, st: HxoaState | string): ViewNode {
+export function connSection(c: HxoaConn, st: HxoaState | string, states: TokStates = new Map()): ViewNode {
   const args = { conn: c.id };
   const manage = ui.actions([
     ...(c.hello && typeof st !== "string" ? [ui.action("browse", "添加工作区", { args: { ...args, path: "" }, tone: "primary", icon: "folder" })] : []),
@@ -82,8 +119,8 @@ export function connSection(c: HxoaConn, st: HxoaState | string): ViewNode {
   const facts = [ui.cell("版本", st.server), ui.cell("地址", st.publicUrl || c.base), ...(st.tunnel ? [ui.cell("隧道", st.tunnel.state, st.tunnel.error ? "danger" : st.tunnel.state === "running" ? "success" : "muted")] : [])];
   // 与 hxoa 面板一致: 项目工作区与 home 库分开列
   const { projects, libs } = hxoaSplit(st.workspaces);
-  const libList = libs.length ? [ui.section("home 库", [ui.list(libs.map((w) => workspaceRow(c, st, w)))])] : [];
-  return ui.section(c.name, [ui.kv(facts), ui.list(projects.map((w) => workspaceRow(c, st, w)), "这台 hxoa 还没有项目工作区"), ...libList, manage], { summary: `${projects.length} 个工作区, ${libs.length} 个 home 库` });
+  const libList = libs.length ? [ui.section("home 库", [ui.list(libs.map((w) => workspaceRow(c, st, w, states)))])] : [];
+  return ui.section(c.name, [...reachWarn(st), ui.kv(facts), ui.list(projects.map((w) => workspaceRow(c, st, w, states)), "这台 hxoa 还没有项目工作区"), ...libList, manage], { summary: `${projects.length} 个工作区, ${libs.length} 个 home 库` });
 }
 
 const addConnForm = (): ViewNode =>
@@ -95,12 +132,29 @@ const addConnForm = (): ViewNode =>
     ], [ui.action("addConn", "接入", { tone: "primary", icon: "plug" })]),
   ], { fold: true, summary: "hxoa 面板 远程管理 里建的管理令牌" });
 
-/** 整页: 每台 hxoa 一段, 最后是接入表单; 连不上的那台只坏它自己那段。 */
+/** 整页: 每台 hxoa 一段, 最后是接入表单; 连不上的那台只坏它自己那段。令牌的状态词取活动, 取不到就不标。 */
 export async function renderHxoa(svc: HxoaService): Promise<PluginView> {
   const conns = await svc.list();
-  const states = await Promise.all(conns.map((c) => (c.hello && c.kind !== HXOA_KIND_AGENT ? svc.state(c.id).catch((e: unknown) => (e instanceof Error ? e.message : STATE_FAIL)) : Promise.resolve(c.error ?? STATE_FAIL))));
-  const body = conns.length ? conns.map((c, i) => connSection(c, states[i]!)) : [ui.empty(HXOA_EMPTY)];
+  const live = (c: HxoaConn) => c.hello && c.kind !== HXOA_KIND_AGENT;
+  const [states, acts] = await Promise.all([
+    Promise.all(conns.map((c) => (live(c) ? svc.state(c.id).catch((e: unknown) => (e instanceof Error ? e.message : STATE_FAIL)) : Promise.resolve(c.error ?? STATE_FAIL)))),
+    Promise.all(conns.map((c) => (live(c) ? svc.activity(c.id).catch(() => undefined) : Promise.resolve(undefined)))),
+  ]);
+  const body = conns.length ? conns.map((c, i) => connSection(c, states[i]!, tokenStates(acts[i]))) : [ui.empty(HXOA_EMPTY)];
   return ui.view([...body, addConnForm()]);
+}
+
+/** 连接提示的公网检查没过 (同本机面板 PromptDialog): 一屏红色提示与原因, 只能 "返回" (左, 退路) 或 "仍然复制" (右, 动作, 同 confirm.md 第 4 条); made 是刚建好的令牌名。 */
+export function reachFailView(name: string, chk: HxoaReachCheck, args: { conn: string; tok: string }, made?: string): PluginView {
+  const took = reachTook(chk);
+  return ui.view([
+    ui.section(`${name} · 连接提示`, [
+      ui.banner("danger", chk.detail, { title: "公网现在连不上, 粘贴给 AI 也连不进来" }),
+      ui.kv([ui.cell("地址", chk.url), ...(took ? [ui.cell("用时", took)] : []), ...(made ? [ui.cell("已建令牌", made, "success")] : [])]),
+      ui.text("先把那台 hxoa 的公网访问修好, 或换一种穿透方式, 再复制。"),
+      ui.actions([ui.action("refresh", "返回"), ui.action("promptAnyway", "仍然复制", { args, tone: "danger", icon: "key-round" })]),
+    ]),
+  ]);
 }
 
 /** 选目录: 当前目录, 子目录 (点开进入或在这里添加), 上一级与新建文件夹。 */
