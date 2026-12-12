@@ -18,6 +18,8 @@ import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.protocolFeatured
 import com.hengxin.aioa.ui.groupinfo.AgentConnectView
 import com.hengxin.aioa.ui.groupinfo.ConnectView
+import com.hengxin.aioa.ui.groupinfo.CtxBotManageData
+import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
 import com.hengxin.aioa.proto.ConnectAgent
 import com.hengxin.aioa.proto.ConnectGateway
 import com.hengxin.aioa.proto.ConnectTarget
@@ -49,6 +51,7 @@ private val TARGETS = ConnectWs.targetsOf(
     ),
 )
 private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE, targets = TARGETS, target = "gw_home/a_hark")
+private val BOT_MANAGE = CtxBotManageData("恒心的 Hark", "云 Agent · 用户触发", "恒心", true, TARGETS, TARGETS[0].target, true)
 
 /** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
 @Composable
@@ -85,6 +88,7 @@ class AppShotsCtxTest {
     @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true, targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入接哪个账号() = shot("41-agent-connect-target") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入没有网关() = shot("41-agent-connect-target-none") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark", targets = emptyList())) }
+    @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
     @Test fun 接入名称与群里重名() = shot("41-agent-connect-taken") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "hark ", taken = listOf("Hark", "早报"))) }
     // 同时接入工作区 (#612 P8): 群有映射, 映射离线, 接工作区时 hxoad 没连上 (502), 选了 Grok (不是 Hark, 高级设置只剩权限与谁能 @)
