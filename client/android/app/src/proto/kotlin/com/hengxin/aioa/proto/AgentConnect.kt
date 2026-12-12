@@ -26,7 +26,7 @@ object AgentConnect {
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
 
-    /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 对群只读, 接不接都去掉权限与谁能 @ (#635)。 */
+    /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 权限固定 (读与归档用的发), 接不接都去掉权限与谁能 @ (#635)。 */
     fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean): List<Option> {
         val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (ConnectWs.manual(product)) setOf("perms", "mention") else emptySet())
         if (drop.isEmpty()) return options(k)
@@ -102,9 +102,9 @@ object ConnectWs {
     const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
     const val DEFAULT = true
     const val USER_NOTE = "接入后在群里 @ 它下指令"
-    // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 对群只读
+    // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 读群, 发只用来归档每轮回复
     val MANUAL_PRODUCTS = setOf("hark")
-    val MANUAL_PERMS = listOf("read")
+    val MANUAL_PERMS = listOf("read", "send")
     private val ERRORS = mapOf(
         502 to "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
         409 to "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",

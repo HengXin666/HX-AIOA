@@ -43,8 +43,10 @@ function live(s: AgentSession | null): AgentSession | null {
 
 /** 初始化提示 (提示词页可改): 接了什么, 有哪些工具, 怎么回报; 不含任何令牌, 登录已按网页指引做过。 */
 function initText(o: Op): string {
+  // Hark 这类: 发只用来归档每轮回复, 不写回帖
+  const manual = sessionViaOf(o.grant.product) === "manual";
   const hxoaBase = o.hub.mappings.loginOf(o.grant.id)?.base ?? "";
-  return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), hxoaBase, send: o.grant.perms.includes(SEND_PERM) ? SEND_PERM : "" });
+  return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), hxoaBase, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "" });
 }
 
 function lead(o: Op, s: AgentSession, step: SessionStep): string[] {

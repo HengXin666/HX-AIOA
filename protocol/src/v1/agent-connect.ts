@@ -84,12 +84,12 @@ export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: Ag
   return connectOptionsOf(k, product, workspace).map((o) => `${o.label} ${all[o.id].flatMap((x) => o.choices.find((c) => c.value === x)?.label ?? []).join(" ")}`).join(" · ");
 }
 
-/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交; workspace 时带上它, 不带有效期, Hark 只读。 */
+/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交; workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档)。 */
 export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false): CtxGrantCreate {
   const all = connectValues(k, v);
   const ws = workspace && offersWorkspace(k, "online");
   const manual = k === "cloud-user" && isManual(product);
-  // Hark 对群只读, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
+  // Hark 读群, 发只用来归档每轮回复, 不收群消息, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
   const perms = manual ? [...MANUAL_PERMS] : CTX_PERMS.filter((p) => all.perms.includes(p));
   const ttl = ws ? 0 : Number(all.ttl[0]);
   return {
@@ -127,9 +127,9 @@ const isManual = (p: AgentProduct | undefined): boolean => !!p && MANUAL_PRODUCT
 /** 只在自己对话里派活的产品 (Hark): 选中后名称上方用提示条写明, 不是灰字脚注 (#630 交互评审)。 */
 export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => k === "cloud-user" && isManual(product);
 
-/** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 接工作区时只读, 也去掉权限与谁能 @ (同服务端)。 */
+/** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 也去掉权限与谁能 @ (同服务端)。 */
 export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false): readonly ConnectOption[] {
-  // 接工作区: 去掉有效期; Hark 对群只读 (不发言, 不领单, #612 Hark 的边界): 接不接工作区都去掉权限与谁能 @ (#635)
+  // 接工作区: 去掉有效期; Hark 权限固定 (读与归档用的发, 不领单, #612 Hark 的边界): 接不接工作区都去掉权限与谁能 @ (#635)
   const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(isManual(product) ? (["perms", "mention"] as const) : [])];
   if (!drop.length) return CONNECT_OPTIONS[k];
   return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id));

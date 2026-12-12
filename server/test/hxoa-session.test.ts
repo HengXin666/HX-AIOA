@@ -202,6 +202,10 @@ test("Hark (手动): 不发网关, 给三种说法; 初始化只给一次", asyn
   const first = await t.send(b.grant, "做 #1");
   assert.equal(first.manual?.line, MANUAL_PASTE_LINE.init);
   assert.match(first.manual!.text, new RegExp(`${INIT_MARK}[\\s\\S]*做 #1$`));
+  // Hark 有发: 初始化写每轮归档到群, 不写回帖 (#635)
+  assert.deepEqual(b.grant.perms, ["read", "send"]);
+  assert.match(first.manual!.text, /\[Hark 归档\]/);
+  assert.doesNotMatch(first.manual!.text, /回帖/);
   const again = await t.send(b.grant, "做 #2");
   assert.deepEqual(again.manual, { line: MANUAL_PASTE_LINE.reuse, text: "做 #2" });
   const r = (await t.req("u_in", MAPPING_ROUTES, "POST", `${t.agentPath(b.workspace!.tok)}/reset`)).body as unknown as AgentSessionReset;

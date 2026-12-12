@@ -27,9 +27,10 @@ export type AgentSessionVia = (typeof AGENT_SESSION_VIA)[number];
 type SessionBase = { grant: string; gen: number; initVersion: number; initAt?: number; resetAt?: number; endedAt?: number };
 export type AgentSession = SessionBase &
   ({ via: "gateway"; gateway: string; agentId: string; accountId?: string; projectId?: string } | { via: "manual"; gateway?: never; agentId?: never; accountId?: never; projectId?: never });
-// 只在自己对话里派活的产品 (#612 "Hark 的边界"): 会话固定 manual, 经映射接入时外接令牌只读, 不在群里报到与领单; 是切点 agent.kinds 的默认值
+// 只在自己对话里派活的产品 (#612 "Hark 的边界"): 会话固定 manual, 外接令牌只有读与发 (发只归档每轮回复), 不在群里报到与领单; 是切点 agent.kinds 的默认值
 export const MANUAL_PRODUCTS: readonly AgentProduct[] = ["hark"];
-export const MANUAL_PERMS: readonly CtxPerm[] = ["read"];
+// Hark 这类: 读群上下文, 发只用来把每轮回复归档到群 (初始化提示里写明), 不收群消息 (没有 listen)
+export const MANUAL_PERMS: readonly CtxPerm[] = ["read", "send"];
 export const sessionViaOf = (product: AgentProduct | undefined): AgentSessionVia => (product && MANUAL_PRODUCTS.includes(product) ? "manual" : "gateway");
 /** 接入窗口与网页指引的标注, 如 "只在 Hark 对话里派活"。 */
 export const manualDispatchLine = (productName: string): string => `只在 ${productName} 对话里派活`;

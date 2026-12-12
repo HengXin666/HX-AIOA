@@ -131,7 +131,7 @@ export const PROMPT_DEFS = [
     title: "云 Agent 会话: 初始化提示",
     group: BOT,
     reader: "经工作区映射接入的云 Agent (#612 P12): 第一次派活与重置会话时, 和活拼成一条发到它的对话 (网关接入) 或交给主人贴进 Hark 对话; 之后派活复用同一个对话, 不再发",
-    vars: [NAME, BASE, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("hxoaBase", "hxoad 的地址, 没有工作区登录时为空", "https://hxoa.example.com"), v("send", "令牌有 send 权限时不为空", "send")],
+    vars: [NAME, BASE, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("hxoaBase", "hxoad 的地址, 没有工作区登录时为空", "https://hxoa.example.com"), v("send", "令牌有 send 权限且不是 Hark 这类时不为空 (回帖)", "send"), v("archive", "Hark 这类有 send 权限时不为空: 每轮回复归档到群", "1")],
   },
   {
     id: "agent-init-delta",

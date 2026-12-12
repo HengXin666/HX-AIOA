@@ -12,7 +12,7 @@ import type { GrantReq } from "./store";
 export type GrantCause = "revoke" | "end" | "prune" | "workspace";
 export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
-  // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 对群只读, 谁能 @ 只有我; 插件可放宽或再收紧
+  // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
   "agent.grant.scope": { in: { uid: string; kind: CtxGrant["kind"]; product?: AgentProduct; perms: CtxPerm[]; mention?: CtxMention; workspace: boolean }; out: { perms: CtxPerm[]; mention?: CtxMention } };
   "agent.grant.issue": { in: { uid: string; req: GrantReq; minted: Minted; now: number; workspace: boolean }; out: { grant: CtxGrant; token: string; workspace?: { tok: string } } };
   // pending: 关联的代码权限没收回成 (hxoad 离线), 等它在线补删
@@ -69,7 +69,7 @@ function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x
   return at(0, input);
 }
 
-/** 颁发前的权限: core: Hark 这类 (sessionViaOf = manual) 只留 MANUAL_PERMS (读), 谁能 @ 记只有我; 其余原样。 */
+/** 颁发前的权限: core: Hark 这类 (sessionViaOf = manual) 只留 MANUAL_PERMS (读, 发), 谁能 @ 记只有我; 其余原样。 */
 export const grantScope = (core: Core, x: In<typeof SCOPE>) =>
   run(core, SCOPE, x, async (y) => (sessionViaOf(y.product) === "manual" ? { perms: y.perms.filter((p) => MANUAL_PERMS.includes(p)), mention: { mode: "self" } } : { perms: y.perms, ...(y.mention ? { mention: y.mention } : {}) }));
 

@@ -136,7 +136,7 @@ async function issue(c: ReqCtx): Promise<Response> {
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
   const product = productArg(kind, b.product);
-  // 权限收窄走切点 agent.grant.scope (#635): core: Hark 对群只读, 谁能 @ 只有我; 插件可改
+  // 权限收窄走切点 agent.grant.scope (#635): core: Hark 只留读与发 (归档), 谁能 @ 只有我; 插件可改
   const asked = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
   const { perms, mention } = await grantScope(c.core, { uid, kind, ...(product ? { product } : {}), perms: b.perms, ...(asked ? { mention: asked } : {}), workspace });
   if (!perms.length) throw bad(ERR_CTX_PERMS);

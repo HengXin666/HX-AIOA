@@ -197,14 +197,14 @@ test("不要工作区时照旧: 有期限, 不建 hxoa 令牌, 网页指引没�
 test("Hark 经映射接入: 只读外接令牌, 不在群里领单; 网页指引标 只在 Hark 对话里派活, 没有监听步骤", async () => {
   const t = await setup();
   const b = issued(await t.issue({ product: "hark" }));
-  assert.deepEqual((b.grant as CtxGrant).perms, ["read"]);
+  assert.deepEqual((b.grant as CtxGrant).perms, ["read", "send"]);
   const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
   assert.equal(g!.line, "只在 Hark 对话里派活");
   assert.doesNotMatch(g!.text, /ctx listen/);
   assert.match(g!.text, /hxoa --base/);
   assert.equal((await t.issue({ product: "hark", perms: ["listen"], name: "Hark 2" })).status, 400, "只剩不允许的权限时拒收");
   const plain = issued(await t.issue({ product: "hark", workspace: false, name: "Hark 3" }));
-  assert.deepEqual(plain.grant.perms, ["read"], "不经映射的 Hark 也只读 (#612 Hark 的边界, #635)");
+  assert.deepEqual(plain.grant.perms, ["read", "send"], "不经映射的 Hark 也只有读与发 (发只用来归档, 没有监听, #635)");
 });
 
 test("Agent 名带空格或中文 (Hark 2, 写周报的 Hark) 也能接工作区: 连接令牌的身份名换成 hxoa 认的写法", async () => {

@@ -77,7 +77,7 @@ test("高级设置随请求生效: 权限, 谁能 @, 有效期", async () => {
   assert.deepEqual(r.perms, ["read", "send"]);
   // Hark 对群只读: 不经映射也只留读, 谁能 @ 记只有我 (#612 Hark 的边界, #635)
   const hark = (await t.issue(A, { kind: "cloud-user", product: "hark", perms: ["read", "listen", "send"], mention: { mode: "all" }, name: "Hark 只读" })).body.grant;
-  assert.deepEqual([hark.perms, hark.mention], [["read"], { mode: "self" }]);
+  assert.deepEqual([hark.perms, hark.mention], [["read", "send"], { mode: "self" }]);
   assert.deepEqual(r.mention, { mode: "all" });
   assert.ok(Math.abs(r.expires - r.created - 7 * 86_400_000) < 1000);
 });
