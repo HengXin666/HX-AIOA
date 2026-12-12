@@ -47,7 +47,8 @@ private const val POLL_MS = 2500L
 @Composable
 internal fun ConnectLive(target: CtxGrantTarget, pick: ConnectTarget?, name: String, onOpen: (List<String>) -> Unit) {
     val c = Aioa.colors
-    val ca = remember { CloudAgentApi(LocalContext.current.applicationContext) }
+    val ctx = LocalContext.current.applicationContext
+    val ca = remember { CloudAgentApi(ctx) }
     var msgs by remember { mutableStateOf<List<CaMessage>?>(null) }
     var quota by remember { mutableStateOf<CaQuotaAccount?>(null) }
     var quotaLoaded by remember { mutableStateOf(false) }
