@@ -1,4 +1,4 @@
-import { HXOA_KIND_ADMIN, VIEW_CARD_STATE, hxoaAgentName, hxoaPlanNext, type HxoaActivity, type HxoaAgentActivity, type HxoaAttn, type HxoaAttnKind, type HxoaOp, type PluginView, type ViewAttnRow, type ViewCard, type ViewCardState, type ViewLine, type ViewNode, type ViewRailItem, type ViewTone } from "@hx-aioa/protocol";
+import { HXOA_KIND_ADMIN, VIEW_CARD_STATE, hxoaAgentName, viewSeriesOf, hxoaPlanNext, type HxoaActivity, type HxoaAgentActivity, type HxoaAttn, type HxoaAttnKind, type HxoaOp, type PluginView, type ViewAttnRow, type ViewCard, type ViewCardState, type ViewLine, type ViewNode, type ViewRailItem, type ViewTone } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { HxoaDown, HXOA_OLD_CODE, seenBase, type HxoaConnRow, type HxoaSeen, type HxoaService } from "./service";
 import { downFor, STUCK_MS } from "./watch";
@@ -6,8 +6,6 @@ import { downFor, STUCK_MS } from "./watch";
 // 活动页 (#438, #628): 对齐 hxoa 本机面板 (web/ui/src/components/activity): 需要你看, 自上次查看以来, 按工作区分组的 Agent 卡片
 const POLL_S = 5;
 const TEXT_MAX = 120;
-// 卡片左侧色条的序号范围, 同一个 Agent 各处同色
-const SERIES = 8;
 export const ACTIVITY_EMPTY = "还没有接入 hxoa。先在 hxoa 页接入一台, 这里就能看到连上来的 Agent 在干什么。";
 const NO_AGENTS = "这台 hxoa 最近 24 小时没有 Agent 活动";
 // 一页最多 800 个节点: 每张卡的时间线与文件片各留这么多
@@ -94,7 +92,6 @@ export const openAttn = (a: HxoaAgentActivity, s?: HxoaSeen): HxoaAttn[] => {
   return a.attention.filter((x) => !ATTN[x.kind].event || Date.parse(x.at) > ack);
 };
 
-const series = (id: string) => [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0) % SERIES;
 const seenAct = (conn: string, lane: string) => ui.action("seen", SEEN, { args: { conn, lane }, icon: "eye" });
 
 function nowLine(a: HxoaAgentActivity, at: Clock, local: number): ViewLine {
@@ -146,7 +143,7 @@ export function agentCard(conn: string, a: HxoaAgentActivity, at: Clock, local: 
     ...(a.agent ? { prefix: `${a.label}/`, title: a.agent } : { title: a.label }),
     state: cardState(a),
     ...(parts.length ? { fresh: ui.badge(`新 ${parts.join(" · ")}`, f.fails ? "danger" : "primary") } : {}),
-    series: series(a.id),
+    series: viewSeriesOf(a.id),
     ...(a.plan && a.plan.steps.length ? { plan: { i: a.plan.done, n: a.plan.steps.length, step: clip(next ?? "计划已全部完成", 80) } } : {}),
     ...(c ? { ckpt: { label: clip(c.phase, 24), text: clip(c.decision), ...(c.result ? { note: clip(c.result, 60) } : {}), time: ui.time(at(c.at), "ago") } } : {}),
     now: nowLine(a, at, local),

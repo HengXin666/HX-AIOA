@@ -370,11 +370,12 @@ test("令牌行 (#628): 连接提示 / 合并 / 删除常显并先确认, 状态
     assert.equal(hark.subtitle, "hxoa/hark-c3d4 · 领先 1 · 落后 0");
     assert.deepEqual(hark.facts?.map((f) => f.label), ["操作", "IP", "上次"]);
     assert.deepEqual(hark.badges?.map((b) => b.text), ["在做"], "有活动的令牌标状态词, 没有 ro / paths 就不标");
-    assert.equal(hark.detail, undefined);
+    assert.equal(hark.detail, undefined, "pin 行不展开");
     const ro = rows.find((r) => r.id === "t:d5d6")!;
     assert.deepEqual(ro.actions?.map((a) => a.label), ["连接提示", "删除"], "只读连接不能合并");
     assert.deepEqual(ro.badges?.map((b) => b.text), ["只读", "限 2 个路径"]);
-    assert.deepEqual((ro.detail?.[0] as { items?: string[] }).items, ["docs", "client/web"]);
+    assert.deepEqual(ro.facts?.at(-1), { label: "只开放", value: "docs, client/web", hint: "只读, 只能碰这些目录" });
+    assert.equal(ro.detail, undefined);
     const home = rows.find((r) => r.id === "t:b9b0")!;
     assert.deepEqual(home.actions?.map((a) => a.label), ["连接提示", "删除"], "没有 worker 工作树不给合并");
     assert.ok(!JSON.stringify(v).includes("hx_ro_secret_5"));

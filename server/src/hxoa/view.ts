@@ -8,6 +8,8 @@ export { HXOA_VIEW };
 export const HXOA_MOUNT = HXOA_PAGE_MOUNT;
 export const HXOA_EMPTY = "还没有接入。在 hxoa 面板 \"远程管理\" 里建管理令牌 (hxadm_ 开头), 再在下面接入。";
 const STATE_FAIL = "连不上这台 hxoa";
+const PATHS_MAX = 80;
+const clip = (s: string) => (s.length > PATHS_MAX ? `${s.slice(0, PATHS_MAX - 1)}…` : s);
 // 令牌的状态词取自活动页: 每个令牌最活跃的那个 Agent
 type TokStates = Map<string, ViewCardState>;
 
@@ -19,14 +21,19 @@ function workerLine(t: HxoaToken): string | undefined {
   return [w.branch, `领先 ${w.ahead || 0}`, `落后 ${w.behind || 0}`, ...(w.dirty?.length ? [`未提交 ${w.dirty.length}`] : [])].join(" · ");
 }
 
-/** 一个工作区的连接令牌: 连接提示 / 合并 / 删除常显在行尾 (同本机面板); 只读与开放目录是标签, 点开列出目录。 */
+/** 一个工作区的连接令牌: 连接提示 / 合并 / 删除常显 (同本机面板); 只读与开放目录是标签, 目录列在小事实里 (pin 行不展开)。 */
 export function tokenRow(conn: string, t: HxoaToken, st?: ViewCardState): ViewRow {
   const w = t.worker;
   const args = { conn, tok: t.id };
   // 有提交领先或有未提交时才能合并; 只读连接 hxoad 不让合并
   const canMerge = !!w?.exists && !t.ro && (Number(w.ahead || 0) > 0 || (w.dirty?.length ?? 0) > 0);
   const seen = t.lastSeen && Number.isFinite(Date.parse(t.lastSeen)) ? Date.parse(t.lastSeen) : undefined;
-  const facts: ViewCell[] = [ui.cell("操作", `${t.ops} 次`), ...(t.lastIp ? [ui.cell("IP", t.lastIp)] : []), ...(seen ? [{ label: "上次", time: ui.time(seen, "ago") }] : [])];
+  const facts: ViewCell[] = [
+    ui.cell("操作", `${t.ops} 次`),
+    ...(t.lastIp ? [ui.cell("IP", t.lastIp)] : []),
+    ...(seen ? [{ label: "上次", time: ui.time(seen, "ago") }] : []),
+    ...(t.paths?.length ? [{ ...ui.cell("只开放", clip(t.paths.join(", "))), hint: t.ro ? "只读, 只能碰这些目录" : "只能碰这些目录, 不能执行命令" }] : []),
+  ];
   const badges: ViewBadge[] = [
     ...(st ? [ui.badge(VIEW_CARD_STATE[st].label, VIEW_CARD_STATE[st].tone, st === "doing")] : []),
     ...(t.ro ? [ui.badge("只读", "warning")] : []),
@@ -48,7 +55,6 @@ export function tokenRow(conn: string, t: HxoaToken, st?: ViewCardState): ViewRo
       ...(canMerge ? [ui.action("merge", "合并", { args, icon: "git-branch", confirm: `合并 ${t.label} 的改动? 把 ${w!.branch} 合并到用户当前的分支。` })] : []),
       ui.action("dropToken", "删除", { args, tone: "danger", icon: "trash-2", confirm: `删除令牌 ${t.label}? 它会立刻失去访问权。没合并的 worker 分支会保留。` }),
     ],
-    ...(t.paths?.length ? { detail: [ui.chips(t.paths, { title: t.ro ? "只读, 只开放这些目录" : "只开放这些目录, 不能执行命令", path: true })] } : {}),
   };
 }
 
