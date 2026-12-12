@@ -75,6 +75,11 @@ export class MappingStore {
     this.sql.exec("DELETE FROM hxoa_unrevoked WHERE conn = ? AND tok = ?", conn, tok);
   }
 
+  /** 这个账号的管理令牌发出去还没收回的连接令牌: 经映射颁发的与离线时没删成的。 */
+  owned(uid: string): { conn: string; tok: string }[] {
+    return this.sql.exec<{ conn: string; tok: string }>("SELECT conn, tok FROM hxoa_link WHERE u = ? UNION SELECT conn, tok FROM hxoa_unrevoked WHERE u = ?", uid, uid).toArray();
+  }
+
   /** 账号删了: 他建的映射, 关联与待删一并清掉 (管理令牌是他的, 别人接不过去)。 */
   purge(uid: string): number {
     let n = 0;
