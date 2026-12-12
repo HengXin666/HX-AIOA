@@ -75,7 +75,7 @@ internal fun WorkspaceSection(model: ChatModel, group: String, onMapping: (() ->
                 val w = api.chat(group)
                 ws = w
                 error = null
-                WorkspacePending.settle(group, w.status?.online == true)
+                WorkspacePending.settle(group, w.mapping?.conn, w.status?.online == true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -89,6 +89,7 @@ internal fun WorkspaceSection(model: ChatModel, group: String, onMapping: (() ->
     val mine = m != null && m.owner == Me.uid
     // 映射主人: 读自己的 hxoa 拿真名 (只在映射变了时读一次)
     val names by produceState<Pair<String?, String?>>(null to null, m?.conn, m?.ws, mine) {
+        value = null to null
         if (!mine || m == null) return@produceState
         val conn = runCatching { api.conns() }.getOrNull()?.firstOrNull { it.id == m.conn }
         val wsName = conn?.let { runCatching { api.state(it.id) }.getOrNull() }?.workspaces?.firstOrNull { it.id == m.ws }?.name
@@ -106,7 +107,7 @@ internal fun WorkspaceSection(model: ChatModel, group: String, onMapping: (() ->
     WorkspaceView(show, onRetry = { tick++ }, onMapping = onMapping, onRevoke = { revoking = it }, onReset = { resetting = it }, onManualDone = { manual = null })
     revoking?.let { a ->
         KitConfirm(true, Workspace.revokeTitle(a.name), {
-            if (api.revoke(group, a.tok)) WorkspacePending.add(group, a)
+            if (api.revoke(group, a.tok)) WorkspacePending.add(group, m?.conn, a)
             tick++
         }, { revoking = null }, action = Workspace.REVOKE, description = if (a.grant != null) Workspace.REVOKE_LINKED else Workspace.REVOKE_TOKEN, danger = true)
     }

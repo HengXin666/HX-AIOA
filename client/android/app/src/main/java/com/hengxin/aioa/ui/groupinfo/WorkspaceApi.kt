@@ -70,17 +70,23 @@ internal object WorkspaceVersion {
     }
 }
 
+internal data class PendingRevoke(val conn: String?, val agent: MappedAgent)
+
 /** 吊销时 hxoa 离线的 Agent (服务端补删前不再列出): 进程内按群记着, 照样列成 "代码权限待收回"; 读到 hxoa 在线 (服务端已补删) 就去掉。 */
 internal object WorkspacePending {
-    private val byChannel = mutableStateMapOf<String, List<MappedAgent>>()
+    private val byChannel = mutableStateMapOf<String, List<PendingRevoke>>()
 
-    fun of(channel: String): List<MappedAgent> = byChannel[channel].orEmpty()
+    fun of(channel: String): List<MappedAgent> = byChannel[channel].orEmpty().map { it.agent }
 
-    fun add(channel: String, a: MappedAgent) {
-        byChannel[channel] = of(channel).filter { it.tok != a.tok } + a
+    fun add(channel: String, conn: String?, a: MappedAgent) {
+        byChannel[channel] = byChannel[channel].orEmpty().filter { it.agent.tok != a.tok } + PendingRevoke(conn, a)
     }
 
-    fun settle(channel: String, online: Boolean) {
-        if (online && byChannel.containsKey(channel)) byChannel.remove(channel)
+    /** 只去掉吊销在这个接入上的; 映射换了接入, 旧 hxoa 上的令牌仍待收回。 */
+    fun settle(channel: String, conn: String?, online: Boolean) {
+        val all = byChannel[channel] ?: return
+        if (!online) return
+        val left = all.filter { it.conn != conn }
+        if (left.isEmpty()) byChannel.remove(channel) else byChannel[channel] = left
     }
 }
