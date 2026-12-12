@@ -1,0 +1,203 @@
+import { API_V1 } from "./constants";
+import type { CtxScope } from "./ctx";
+import { domainTarget } from "./projects";
+import type { HxoaCkpt } from "./plugin-hxoa-activity";
+
+// 工作区映射 (#612, 设计 docs/design/workspace-mapping.md): 项目 / 域 / 群 对应哪台 hxoad 上的哪个工作区; 群 > 域 > 项目, 近的覆盖远的
+export const MAPPING_LEVELS = ["room", "domain", "project"] as const;
+export type MappingLevel = (typeof MAPPING_LEVELS)[number];
+export const MAPPING_LEVEL_LABEL: Record<MappingLevel, string> = { room: "群", domain: "域", project: "项目" };
+export type MappingScope = Extract<CtxScope, { kind: MappingLevel }>;
+
+export type Mapping = { id: string; scope: MappingScope; conn: string; ws: string; owner: string; created: number };
+export type MappingHit = { mapping: Mapping; level: MappingLevel };
+export type MappingPlace = { project: string; domain?: string; channel: string };
+
+// 映射颁发的外接令牌与 hxoa 令牌不过期, 只能手动吊销 (主人 2026-12-12); 用最大值而不是 0, 过期清理的 SQL 比较不用特判
+export const MAPPING_TOKEN_EXPIRES = Number.MAX_SAFE_INTEGER;
+
+// 一条授权 = 外接令牌 (主键) + 关联的 hxoa 连接令牌, 一起颁发, 一起吊销
+export type AgentLink = { grant: string; conn: string; tok: string };
+
+// 云 Agent 会话: 第一次发初始化提示, 之后派活复用同一个对话; 独立的新任务可以重置, gen 每次重置加一 (主人 2026-12-12)
+export const AGENT_SESSION_VIA = ["gateway", "manual"] as const;
+export type AgentSessionVia = (typeof AGENT_SESSION_VIA)[number];
+type SessionBase = { grant: string; gen: number; initVersion: number; initAt?: number; resetAt?: number };
+export type AgentSession = SessionBase &
+  ({ via: "gateway"; gateway: string; accountId?: string; projectId?: string } | { via: "manual"; gateway?: never; accountId?: never; projectId?: never });
+// 派活时选: 继续当前会话 (默认) 或 新任务, 重置会话
+export const DISPATCH_MODES = ["continue", "reset"] as const;
+export type DispatchMode = (typeof DISPATCH_MODES)[number];
+export const DISPATCH_MODE_LABEL: Record<DispatchMode, string> = { continue: "继续当前会话", reset: "新任务, 重置会话" };
+export const DISPATCH_MODE_DEFAULT: DispatchMode = "continue";
+// 这一次派活前要先发什么: 整段初始化, 增量说明, 或什么都不补
+export type SessionStep = "init" | "delta" | "reuse";
+export const AGENT_SESSION_STATES = ["ready", "pending", "stale"] as const;
+export type AgentSessionState = (typeof AGENT_SESSION_STATES)[number];
+export const AGENT_SESSION_STATE_LABEL: Record<AgentSessionState, string> = { ready: "已初始化", pending: "待初始化", stale: "待补说明" };
+
+/** 当前初始化提示版本为 version 时, 下一次派活前要补什么; 没发过 (或刚重置) 发整段, 版本落后只补增量。 */
+export function sessionStep(s: Pick<SessionBase, "initVersion" | "initAt">, version: number): SessionStep {
+  if (!s.initAt || s.initVersion <= 0) return "init";
+  return s.initVersion < version ? "delta" : "reuse";
+}
+
+export const sessionState = (s: Pick<SessionBase, "initVersion" | "initAt">, version: number): AgentSessionState =>
+  ({ init: "pending", delta: "stale", reuse: "ready" } as const)[sessionStep(s, version)];
+
+/** 重置: 新开对话 (gen + 1, 清初始化与网关对话); 旧对话一律保留不删, 留给主人回看与排查, 派活只认最新一轮 (主人 2026-12-12 01:48)。 */
+export function resetSession(s: AgentSession, now: number): AgentSession {
+  const base = { grant: s.grant, gen: s.gen + 1, initVersion: 0, resetAt: now };
+  if (s.via === "manual") return { ...base, via: "manual" };
+  return { ...base, via: "gateway", gateway: s.gateway, ...(s.accountId ? { accountId: s.accountId } : {}) };
+}
+
+// 群信息 "工作区" 段的四个状态, 与 hxoa 本机面板同词
+export const MAPPED_AGENT_STATES = ["working", "waiting", "idle", "ended"] as const;
+export type MappedAgentState = (typeof MAPPED_AGENT_STATES)[number];
+export const MAPPED_AGENT_STATE_LABEL: Record<MappedAgentState, string> = { working: "在做", waiting: "等待", idle: "空闲", ended: "已结束" };
+
+export type MappedAgent = {
+  tok: string;
+  grant?: string;
+  name: string;
+  state: MappedAgentState;
+  planStep?: number;
+  planTotal?: number;
+  ckpt?: HxoaCkpt;
+  branch?: string;
+  last?: number;
+  session?: AgentSessionState;
+};
+export type MappingStatus = { online: boolean; checkedAt: number; agents: MappedAgent[] };
+// GET 群的工作区: 没有映射时 mapping 为 null
+export type ChatWorkspace = { mapping: null } | (MappingHit & { status: MappingStatus });
+
+export const PATH_MAPPING = `${API_V1}/mappings/{scope}`;
+export const PATH_CHAT_WORKSPACE = `${API_V1}/chats/{channel}/workspace`;
+export const PATH_CHAT_WORKSPACE_AGENT = `${PATH_CHAT_WORKSPACE}/agents/{tok}`;
+export const PATH_CHAT_WORKSPACE_AGENT_RESET = `${PATH_CHAT_WORKSPACE_AGENT}/reset`;
+
+const PROJECT_PREFIX = "j:";
+const DOMAIN_PREFIX = domainTarget("");
+// 地址里的 {scope}: 项目与域用自己的 id, 群加 r: 前缀, 群名再怎么起都不会和项目 / 域撞
+const ROOM_KEY_PREFIX = "r:";
+export const mappingScopeKey = (s: MappingScope): string => (s.kind === "room" ? `${ROOM_KEY_PREFIX}${s.channel}` : s.id);
+
+const ID_MAX = 128;
+const TEXT_MAX = 2000;
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= ID_MAX;
+const isText = (v: unknown): v is string => typeof v === "string" && v.length <= TEXT_MAX;
+const isTime = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
+const isCount = isTime;
+const opt = (o: Obj, k: string) => o[k] !== undefined && o[k] !== null;
+const OBJ = "要是对象";
+
+class Bad extends Error {}
+const need = (ok: boolean, at: string, what: string) => {
+  if (!ok) throw new Bad(`${at}: ${what}`);
+};
+function parsed<T>(f: () => T): T | string {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof Bad) return e.message;
+    throw e;
+  }
+}
+
+function scopeOf(v: unknown, at: string): MappingScope {
+  need(isObj(v), at, OBJ);
+  const o = v as Obj;
+  if (o.kind === "room") {
+    need(isId(o.channel), `${at}.channel`, "要是非空字符串");
+    return { kind: "room", channel: o.channel as string };
+  }
+  const prefix = o.kind === "project" ? PROJECT_PREFIX : o.kind === "domain" ? DOMAIN_PREFIX : null;
+  need(prefix !== null, `${at}.kind`, `只能是 ${MAPPING_LEVELS.join(" / ")}`);
+  need(isId(o.id) && (o.id as string).startsWith(prefix!) && (o.id as string).length > prefix!.length, `${at}.id`, `要以 ${prefix} 开头`);
+  return { kind: o.kind, id: o.id } as MappingScope;
+}
+
+/** 地址里的 {scope} 反解; 认不出返回 null。 */
+export function parseMappingScopeKey(key: string): MappingScope | null {
+  if (key.startsWith(ROOM_KEY_PREFIX)) return key.length > ROOM_KEY_PREFIX.length ? { kind: "room", channel: key.slice(ROOM_KEY_PREFIX.length) } : null;
+  const kind = key.startsWith(PROJECT_PREFIX) ? "project" : key.startsWith(DOMAIN_PREFIX) ? "domain" : null;
+  const r = kind ? parsed(() => scopeOf({ kind, id: key }, "scope")) : null;
+  return r && typeof r !== "string" ? r : null;
+}
+
+/** 校验一条映射; 不合格时返回指明字段的错误文字。 */
+export function parseMapping(raw: unknown): Mapping | string {
+  return parsed(() => {
+    need(isObj(raw), "mapping", OBJ);
+    const o = raw as Obj;
+    for (const k of ["id", "conn", "ws", "owner"]) need(isId(o[k]), k, "要是非空字符串");
+    need(isTime(o.created), "created", "要是毫秒时间戳");
+    return { id: o.id as string, scope: scopeOf(o.scope, "scope"), conn: o.conn as string, ws: o.ws as string, owner: o.owner as string, created: o.created as number };
+  });
+}
+
+function ckptOf(v: unknown, at: string): HxoaCkpt {
+  need(isObj(v), at, OBJ);
+  const o = v as Obj;
+  need(isText(o.phase) && isText(o.decision) && isText(o.at) && (!opt(o, "result") || isText(o.result)), at, "要有 phase, decision 与 at");
+  return { phase: o.phase as string, decision: o.decision as string, ...(opt(o, "result") ? { result: o.result as string } : {}), at: o.at as string };
+}
+
+function agentOf(v: unknown, at: string): MappedAgent {
+  need(isObj(v), at, OBJ);
+  const o = v as Obj;
+  need(isId(o.tok), `${at}.tok`, "要是非空字符串");
+  need(isText(o.name) && (o.name as string).length > 0, `${at}.name`, "要是非空字符串");
+  need((MAPPED_AGENT_STATES as readonly unknown[]).includes(o.state), `${at}.state`, `只能是 ${MAPPED_AGENT_STATES.join(" / ")}`);
+  need(!opt(o, "grant") || isId(o.grant), `${at}.grant`, "要是非空字符串");
+  need(!opt(o, "planStep") || isCount(o.planStep), `${at}.planStep`, "要是非负整数");
+  need(!opt(o, "planTotal") || isCount(o.planTotal), `${at}.planTotal`, "要是非负整数");
+  need(!opt(o, "planStep") || !opt(o, "planTotal") || (o.planStep as number) <= (o.planTotal as number), `${at}.planStep`, "不能大于 planTotal");
+  need(!opt(o, "branch") || isText(o.branch), `${at}.branch`, "要是字符串");
+  need(!opt(o, "last") || isTime(o.last), `${at}.last`, "要是毫秒时间戳");
+  need(!opt(o, "session") || (AGENT_SESSION_STATES as readonly unknown[]).includes(o.session), `${at}.session`, `只能是 ${AGENT_SESSION_STATES.join(" / ")}`);
+  const pick = <K extends keyof MappedAgent>(k: K) => (opt(o, k) ? { [k]: o[k] as MappedAgent[K] } : {});
+  return {
+    tok: o.tok as string,
+    ...pick("grant"),
+    name: o.name as string,
+    state: o.state as MappedAgentState,
+    ...pick("planStep"),
+    ...pick("planTotal"),
+    ...(opt(o, "ckpt") ? { ckpt: ckptOf(o.ckpt, `${at}.ckpt`) } : {}),
+    ...pick("branch"),
+    ...pick("last"),
+    ...pick("session"),
+  };
+}
+
+/** 校验映射的在线状态与连着的 Agent。 */
+export function parseMappingStatus(raw: unknown): MappingStatus | string {
+  return parsed(() => {
+    need(isObj(raw), "status", OBJ);
+    const o = raw as Obj;
+    need(typeof o.online === "boolean", "online", "要是布尔");
+    need(isTime(o.checkedAt), "checkedAt", "要是毫秒时间戳");
+    need(Array.isArray(o.agents), "agents", "要是数组");
+    return { online: o.online as boolean, checkedAt: o.checkedAt as number, agents: (o.agents as unknown[]).map((a, i) => agentOf(a, `agents[${i}]`)) };
+  });
+}
+
+const levelKey = (place: MappingPlace, level: MappingLevel): string | null =>
+  level === "room" ? place.channel : level === "domain" ? (place.domain ? domainTarget(place.domain) : null) : place.project;
+const scopeKey = (s: MappingScope): string => (s.kind === "room" ? s.channel : s.id);
+
+/** 这个群该用哪条映射: 群 > 域 > 项目, 取最近一层; 同一层有多条 (不该有) 取最新建的, 结果不随顺序变。 */
+export function resolveMapping(maps: readonly Mapping[], place: MappingPlace): MappingHit | null {
+  for (const level of MAPPING_LEVELS) {
+    const key = levelKey(place, level);
+    if (!key) continue;
+    const hit = maps.filter((m) => m.scope.kind === level && scopeKey(m.scope) === key).sort((a, b) => b.created - a.created || (a.id < b.id ? -1 : 1))[0];
+    if (hit) return { mapping: hit, level };
+  }
+  return null;
+}
