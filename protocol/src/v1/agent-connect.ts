@@ -153,10 +153,25 @@ export const connectTargetName = (t: { label: string }, room: Iterable<string>):
 export const CONNECT_TARGET_NOTE = "派活发到这个账号的新对话";
 /** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */
 export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
-export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string; accountName?: string; accountEmail?: string };
-export function connectTargetsOf(list: readonly { id: string; name: string; agents: readonly { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string }[] }[]): ConnectTarget[] {
-  return list.flatMap((g) => g.agents.map((a) => ({ value: `${g.id}/${a.id}`, gateway: g.id, gatewayName: g.name, label: a.name, target: { gateway: g.id, agentId: a.id, ...(a.accountId ? { accountId: a.accountId } : {}) }, ...(a.status ? { status: a.status } : {}), ...(a.quota ? { quota: a.quota } : {}), ...(a.accountName ? { accountName: a.accountName } : {}), ...(a.accountEmail ? { accountEmail: a.accountEmail } : {}) })));
+// groupName: 云 Agent 插件里账号所在的分组 (#647), 候选列表按它分段; 没分组的放最后 (CONNECT_TARGET_UNGROUPED)
+export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string };
+export function connectTargetsOf(list: readonly { id: string; name: string; agents: readonly { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string }[] }[]): ConnectTarget[] {
+  return list.flatMap((g) => g.agents.map((a) => ({ value: `${g.id}/${a.id}`, gateway: g.id, gatewayName: g.name, label: a.name, target: { gateway: g.id, agentId: a.id, ...(a.accountId ? { accountId: a.accountId } : {}) }, ...(a.status ? { status: a.status } : {}), ...(a.quota ? { quota: a.quota } : {}), ...(a.accountName ? { accountName: a.accountName } : {}), ...(a.accountEmail ? { accountEmail: a.accountEmail } : {}), ...(a.groupName ? { groupName: a.groupName } : {}) })));
 }
+export const CONNECT_TARGET_UNGROUPED = "未分组";
+/** 一个网关的候选按插件分组分段 (#647): 段的先后照 order (插件里的分组顺序), 没分组的一段放最后; 没有任何分组时只有一段, 名字为空。 */
+export function connectTargetSections(items: readonly ConnectTarget[], order: readonly string[] = []): { name: string; items: ConnectTarget[] }[] {
+  if (!items.some((t) => t.groupName)) return [{ name: "", items: [...items] }];
+  const names = [...new Set(items.map((t) => t.groupName ?? ""))].sort((a, b) => (a ? (order.includes(a) ? order.indexOf(a) : 1e6) : 2e6) - (b ? (order.includes(b) ? order.indexOf(b) : 1e6) : 2e6));
+  return names.map((n) => ({ name: n || CONNECT_TARGET_UNGROUPED, items: items.filter((t) => (t.groupName ?? "") === n) }));
+}
+/** 跳到云 Agent 插件里这个账号 (#647), 给了对话就直达那个对话: 段是 [接入, 账号, 会话] (core/nav onNavPath)。 */
+export const connectTargetPath = (t: CtxGrantTarget): string[] => [t.gateway, ...(t.accountId ? [t.accountId, ...(t.projectId ? [t.projectId] : [])] : [])];
+// 自动接入后等待时的实时对话 (#647)
+export const CONNECT_LIVE_TITLE = "接入对话";
+export const CONNECT_LIVE_EMPTY = "接入说明已发出, 正在等 Agent 读取并登录";
+export const CONNECT_LIVE_OPEN = "打开完整对话";
+export const CONNECT_TARGET_MANAGE = "在云 Agent 里打开这个账号";
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** 默认选中: 只有一个候选就选它, 否则选与名字同名的; 都没有不选。 */
 export const connectTargetDefault = (all: readonly ConnectTarget[], name: string): string => (all.length === 1 ? all[0]!.value : (all.find((t) => sameName(t.label, name))?.value ?? ""));

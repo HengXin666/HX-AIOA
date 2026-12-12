@@ -141,14 +141,14 @@ fun ConnectSettings(
 
 /** 接哪个账号 (#640): 按网关分组, 候选带头像, 忙闲与额度; 账号多时列表内滚动, 选中后给详情。 */
 @Composable
-private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boolean, onChange: (String) -> Unit, onGo: () -> Unit) {
+private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boolean, onChange: (String) -> Unit, onGo: (ConnectTarget?) -> Unit) {
     val c = Aioa.colors
     var query by remember { mutableStateOf("") }
     if (list.isEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
             KitQuiet(ConnectWs.TARGET_NONE)
-            HxButton(ConnectWs.TARGET_GO, onClick = onGo, variant = HxButtonVariant.Secondary)
+            HxButton(ConnectWs.TARGET_GO, onClick = { onGo(null) }, variant = HxButtonVariant.Secondary)
         }
         return
     }
@@ -168,7 +168,11 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
                 item(key = "g_$g") {
                     Text("${ConnectWs.TARGET_GATEWAY} · ${rows.first().gatewayName} (${rows.size})", c.textSecondary, 12, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
                 }
-                items(rows, key = { it.value }) { t ->
+                ConnectWs.sections(rows).forEach { (sec, items) ->
+                if (sec.isNotEmpty()) item(key = "s_${g}_$sec") {
+                    Text("$sec (${items.size})", c.textSecondary, 11, Modifier.padding(start = 8.dp, top = 4.dp))
+                }
+                items(items, key = { it.value }) { t ->
                     KitRow(
                         title = t.label,
                         sub = listOfNotNull(ConnectWs.targetStatusLabel(t.status), t.accountEmail ?: t.accountName).filter { it.isNotEmpty() }.joinToString(" · "),
@@ -178,6 +182,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
                         lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 28.dp) },
                         onClick = { if (enabled && t.value != value) onChange(t.value) },
                     )
+                }
                 }
             }
         }
@@ -191,7 +196,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
                     lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 36.dp) },
                 )
             }
-            HxButton("管理账号与项目", onClick = onGo, variant = HxButtonVariant.Secondary, icon = "chevron-right", enabled = enabled)
+            HxButton(ConnectWs.MANAGE, onClick = { onGo(t) }, variant = HxButtonVariant.Secondary, icon = "chevron-right")
         }
     }
 }
@@ -218,7 +223,9 @@ fun AgentConnectView(
     onValues: (Map<String, List<String>>) -> Unit = {},
     onWorkspace: (Boolean) -> Unit = {},
     onTarget: (String) -> Unit = {},
-    onGo: () -> Unit = {},
+    onGo: (ConnectTarget?) -> Unit = {},
+    // 切点 ui.connect.live (#647): 自动接入后等待的实时对话, 账号状态与额度; 有它时整页只画它
+    live: (@Composable () -> Unit)? = null,
     onMake: () -> Unit = {},
     onCopied: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -254,7 +261,8 @@ fun AgentConnectView(
                 Text("正在等待接入", c.textSecondary, 13)
             }
         }
-        KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
+        // 切点 ui.connect.live (#647, 同 Web): 已自动接入就只留接入对话, 产品, 模式与设置都收起
+        if (live != null) live() else KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val pick: @Composable () -> Unit = {
                     KitText(PRODUCT_PICK, color = c.textSecondary)

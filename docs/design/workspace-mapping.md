@@ -215,6 +215,9 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.project.mapping` | 项目 / 域设置 → 映射行 | 选接入与工作区, 显示继承来源 | P5 P6 |
 | `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
+| `ui.connect.live` | 接入窗口 → 自动接入后的接入对话 | 实时消息, 状态, 额度, 打开完整对话 | #647 |
+| `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |
+| `ui.connect.target-open` | 接入窗口 → 选中账号详情按钮 | 直达云 Agent 里这个账号 | #647 |
 | `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 按网关分组列主人网关里的 Agent 与账号, 候选带头像, 忙闲与额度, 选中后给账号详情; 账号多时列表内搜索并滚动; 只有一个候选或同名时默认选中; 有网关必选 | #640 |
 | `ui.dispatch.mode` (列表型) | 派活 → 选项 | 继续当前会话 (默认) / 新任务, 重置会话 | P11 P12 |
 | `ui.chat.card.progress` | 进度卡消息 → 画法 | 第 8 节 | P11 |

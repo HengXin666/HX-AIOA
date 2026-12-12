@@ -38,6 +38,9 @@ import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.agents.OneTimePrompts
 import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
+import com.hengxin.aioa.ui.cloudagent.CA_PLUGIN
+import com.hengxin.aioa.link.NavRouter
+import com.hengxin.aioa.link.NavTarget
 import com.hengxin.aioa.ui.cloudagent.quotaLabel
 import com.hengxin.aioa.ui.ctx.CtxApi
 import com.hengxin.aioa.ui.ctx.CtxGrants
@@ -62,7 +65,8 @@ private fun kindOf(slot: String): AgentKind = AgentKind.of(slot.substringBefore(
 private fun productOf(slot: String): AgentProduct? = kindOf(slot).family.products.firstOrNull { it.wire == slot.substringAfter(':') }
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与 agent_joined 帧对上; 没复制过的关页或换格时收回
-private class Cred(val slot: String, val ref: String, val line: String) {
+// target: 服务端已经网关送到时 (#645) 授权的目标 (带对话), 等待时就地看那个对话 (#647)
+private class Cred(val slot: String, val ref: String, val line: String, val target: CtxGrantTarget? = null) {
     var copied by mutableStateOf(false)
 }
 
@@ -98,8 +102,14 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         val ca = CloudAgentApi(context.applicationContext)
         val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
         val loaded = gws.map { g -> g to ca.workspaceAgents(g.id).getOrElse { emptyList() } }
+        // 切点 ui.connect.target-group (#647, 同 Web): 分组照云 Agent 插件, 账号的分组换成组名, 候选按插件里的分组顺序排
+        val lists = gws.associate { g -> g.id to runCatching { ca.accounts(g.id) }.getOrNull() }
         val rows = ConnectWs.targetsOf(loaded.map { (g, agents) ->
-            ConnectGateway(g.id, g.name, agents.map { ConnectAgent(it.id, it.name, it.accountId, it.status, accountName = it.accountName, accountEmail = it.accountEmail) })
+            val al = lists[g.id]
+            val order = al?.groups.orEmpty().map { it.name }
+            val groupOf = al?.accounts.orEmpty().associate { a -> a.id to al!!.groups.firstOrNull { it.id == a.groupId }?.name }
+            fun rank(n: String?) = if (n == null) order.size + 1 else order.indexOf(n).let { if (it < 0) order.size else it }
+            ConnectGateway(g.id, g.name, agents.map { ConnectAgent(it.id, it.name, it.accountId, it.status, accountName = it.accountName, accountEmail = it.accountEmail, groupName = it.accountId?.let { id -> groupOf[id] }) }.sortedBy { rank(it.groupName) })
         }).toMutableList()
         // 列表先出; 额度逐个补, 不挡选账号与生成
         value = rows.toList()
@@ -188,7 +198,9 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onValues = { v -> edit { values[kind] = v } },
         onWorkspace = { on -> edit { wsOn = on; err = null } },
         onTarget = { v -> edit { tpick = v; err = null } },
-        onGo = onGo,
+        // 切点 ui.connect.target-open (#647, 同 Web): 详情按钮直达云 Agent 里这个账号
+        onGo = { t -> if (t == null) onGo() else { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t.target))) } },
+        live = cred?.target?.takeIf { cred.copied }?.let { t -> { ConnectLive(t, target, name) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } } },
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,
@@ -211,7 +223,7 @@ private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: St
         api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
-            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt).also { it.copied = r.delivered }
+            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null).also { it.copied = r.delivered }
         }
     } else {
         val p = AgentConnect.pollAsk(ask.name, ask.task, ask.values)

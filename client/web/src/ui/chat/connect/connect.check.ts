@@ -1,6 +1,6 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
 import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
-import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
+import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
@@ -88,4 +88,12 @@ ok([CONNECT_WORKSPACE_OFFLINE, workspaceIssueError(502)!, workspaceIssueError(40
 }
 // 选了账号后的名称 (#645): 默认账号名, 群里重名加序号
 ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && connectTargetName({ label: "Hark" }, ["Hark"]) !== "Hark", "名称跟账号名, 重名避开");
+// 候选按插件分组分段, 管理跳到那个账号 (#647)
+{
+  const mk = (v: string, groupName?: string) => ({ value: v, gateway: "g", gatewayName: "家", label: v, target: { gateway: "g", agentId: v, accountId: `a${v}` }, ...(groupName ? { groupName } : {}) });
+  const secs = connectTargetSections([mk("1"), mk("2", "工作"), mk("3", "备用"), mk("4", "工作")], ["备用", "工作"]);
+  ok(secs.map((x) => `${x.name}:${x.items.length}`).join(",") === "备用:1,工作:2,未分组:1", "分组照插件顺序, 未分组在最后");
+  ok(connectTargetSections([mk("1"), mk("2")]).length === 1 && connectTargetSections([mk("1")])[0]!.name === "", "没分组只有一段");
+  ok(connectTargetPath({ gateway: "g", agentId: "b", accountId: "a", projectId: "p" }).join("/") === "g/a/p" && connectTargetPath({ gateway: "g", agentId: "b" }).join("/") === "g", "跳到账号与对话");
+}
 console.log(`connect.check: ${n} 项通过`);
