@@ -3,7 +3,7 @@ import type { Core } from "../src/core";
 import type { GrantAdvices, GrantPoint } from "../src/ctx/grant-points";
 import { GRANT_ASPECTS } from "../src/hxoa/grant-link";
 import type { HxoaHub } from "../src/hxoa/plugin";
-import { SESSION_ASPECTS } from "../src/hxoa/session";
+import { ARCHIVE_ASPECTS, SESSION_ASPECTS } from "../src/hxoa/session";
 
 type Plug = { id: string; svc: unknown; aspects: GrantAdvices<any> };
 
@@ -22,7 +22,7 @@ export function aspectHost(core: () => Core, plugs: Plug[], on = () => true) {
   };
 }
 
-export const HXOA_ASPECTS: GrantAdvices<HxoaHub> = { ...GRANT_ASPECTS, ...SESSION_ASPECTS };
+export const HXOA_ASPECTS: GrantAdvices<HxoaHub> = { ...GRANT_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS };
 
 /** 只挂 hxoa 一个插件。 */
 export const hxoaHost = (hub: HxoaHub, core: () => Core, on = () => true) => aspectHost(core, [{ id: HXOA_PLUGIN, svc: hub, aspects: HXOA_ASPECTS }], on);

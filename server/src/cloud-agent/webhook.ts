@@ -2,6 +2,7 @@ import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
+import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
 import { CLOUD_AGENT_ROUTE, RUN_DONE, notifyPluginGroup, runKey } from "./notify";
 import type { CloudAgentHub } from "./plugin";
@@ -89,6 +90,17 @@ async function pushResult(svc: CloudAgentService, core: Core, gateway: string, b
   await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」回复了 "${quote}":\n${detail}`, CLOUD_AGENT_ROUTE, link, done);
 }
 
+/** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */
+async function archive(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent?: SentInput): Promise<void> {
+  const accountId = sent?.accountId || str(body.accountId);
+  const projectId = sent?.projectId || str(body.projectId);
+  if (!accountId || !projectId) return;
+  const status = str(body.status) || "done";
+  const ok = status !== "error" && status !== "interrupted";
+  const text = ok ? await replyText(svc, gateway, sent ?? { messageId: "", agentId: str(body.botId), accountId, projectId, text: "" }, body) : str(body.error) || status;
+  await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
+}
+
 async function deliver(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
   const replyTo = str(body.replyTo);
@@ -109,6 +121,8 @@ async function deliver(svc: CloudAgentService, core: Core, gateway: string, body
       text: sent.text,
     });
   }
+  // 归档失败不影响回调落定 (云端不必重试)
+  await archive(svc, core, gateway, body, sent ? { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text } : undefined).catch((e: unknown) => console.warn("云 Agent 回复归档失败:", e));
   // 事件状态无论有没有对上发送记录都记到接入上, 列表里能看到最近一次回调
   svc.markHook(gateway, status, now);
 }

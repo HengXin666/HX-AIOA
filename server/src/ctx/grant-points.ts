@@ -28,6 +28,8 @@ export type GrantPoints = {
   "workspace.dispatch": { in: { grant: CtxGrant; channel: string; seq: number; by: string; issue: number; mode: DispatchMode; text: string; now: number }; out: { handled: boolean } };
   // 第一次给网关接入的云 Agent 派活: 它在颁发人哪个网关的哪个 Agent 上
   "agent.session.target": { in: { grant: CtxGrant }; out: { target?: SessionTarget } };
+  // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
+  "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
   // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
@@ -55,6 +57,7 @@ const RESET = "agent.session.reset";
 const SEND = "agent.session.send";
 const WORK = "workspace.dispatch";
 const TARGET = "agent.session.target";
+const ARCHIVE = "agent.reply.archive";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
@@ -114,6 +117,9 @@ export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WOR
 /** 第一次派活的网关目标: core: 不知道。 */
 // core: 接入时选了网关账号 (#640) 就用它; 没选交给插件 (同名匹配)
 export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TARGET, x, async (y) => (y.grant.target ? { target: y.grant.target } : {}));
+
+/** 网关回复归档进群 (#641): core 不转, 由管会话的插件 (hxoa) 找到授权后发。 */
+export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARCHIVE, x, async () => ({ sent: 0 }));
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));

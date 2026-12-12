@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { replyArchive } from "../src/ctx/grant-points";
 import { test } from "node:test";
 import { CLOUD_AGENT_PLUGIN, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
 import { CloudAgentHub } from "../src/cloud-agent/plugin";
@@ -282,4 +283,15 @@ test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活�
   assert.deepEqual(b.grant.target, { gateway: "gw_x", agentId: "a_x", accountId: "acc_x" });
   const r = await t.send(b.grant, "做 #1").catch((e: unknown) => e);
   assert.ok(!(r as { manual?: unknown }).manual, "不再给手动贴的一句话");
+});
+
+test("网关回复归档 (#641): 绑定这个对话的授权以自己的身份发进群, 对不上的不发", async () => {
+  const t = await setup();
+  const b = await t.issue({ product: "hark", name: "Hark", target: { ...t.target, accountId: ACCOUNT } });
+  const r = await t.send(b.grant, "做 #1");
+  const s = r.session as { accountId?: string; projectId?: string };
+  assert.ok(s.accountId && s.projectId, "第一次派活记下了对话");
+  assert.deepEqual(await replyArchive(t.core, { uid: "u_in", gateway: t.gw, accountId: s.accountId!, projectId: s.projectId!, text: "做完了", status: "done" }), { sent: 1 });
+  assert.deepEqual(await replyArchive(t.core, { uid: "u_in", gateway: t.gw, accountId: s.accountId!, projectId: "别的对话", text: "x", status: "done" }), { sent: 0 });
+  assert.deepEqual(await replyArchive(t.core, { uid: "u_x", gateway: t.gw, accountId: s.accountId!, projectId: s.projectId!, text: "x", status: "done" }), { sent: 0 }, "别人的网关不转");
 });
