@@ -117,7 +117,7 @@ function AgentCard({ a, i, acts, onAct }: { a: MappedAgent; i: number; acts: Wor
       state={stateLabel(a)}
       fresh={a.online === false ? { text: "3 分钟无请求", tone: "muted" } : undefined}
       series={i}
-      plan={a.planTotal ? { i: a.planStep ?? 0, n: a.planTotal, step: "" } : undefined}
+      plan={a.planTotal ? { i: a.planStep ?? 0, n: a.planTotal, step: (a.planStep ?? 0) >= a.planTotal ? "计划做完" : "" } : undefined}
       ckpt={a.ckpt ? { label: a.ckpt.phase, text: a.ckpt.decision, note: a.ckpt.result, end: Number.isFinite(at) ? ago(at) : undefined } : undefined}
       facts={facts}
       actions={actions.length ? actions : undefined}
