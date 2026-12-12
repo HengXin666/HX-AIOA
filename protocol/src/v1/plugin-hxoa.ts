@@ -57,6 +57,34 @@ export type HxoaNewToken = { token: HxoaToken; prompt: string };
 // 新建的 home 库: 工作区 id 与目录
 export type HxoaNewHome = { id: string; path: string };
 
+// 复制连接提示前先验公网可达 (#626, 照 hxoa 本机面板 PromptDialog): 端上探测公网地址, 隧道已报错直接判不通; 两端同一套文案
+export type HxoaReach = { state: "checking" } | { state: "ok"; ms: number } | { state: "bad"; detail: string };
+export const HXOA_REACH_TIMEOUT_MS = 8000;
+export const HXOA_REACH_TEXT = {
+  checking: "正在从这台设备验证公网地址能连进来",
+  ok: (ms: number) => `公网可达 (${ms} ms), AI 能用它连进来`,
+  bad: "公网现在连不上, 粘贴给 AI 也连不进来",
+  fix: "先在 hxoa 面板的 公网访问 页修好, 或换一种穿透方式, 再复制",
+  noUrl: "这台 hxoa 还没有公网地址",
+  timeout: "连接超时",
+  copy: "复制",
+  copyAnyway: "仍然复制",
+  // 放进输入框同样是把提示交给 AI, 不通时一样写 "仍然" (#630 交互评审)
+  put: "放进输入框",
+  putAnyway: "仍然放进输入框",
+} as const;
+/** 不用探测就能下结论的: 没有公网地址, 或隧道自己报了错; 其余返回 null 去探测。 */
+export function hxoaReachKnown(s: Pick<HxoaState, "publicUrl" | "tunnel">): HxoaReach | null {
+  if (!s.publicUrl) return { state: "bad", detail: HXOA_REACH_TEXT.noUrl };
+  return s.tunnel?.error ? { state: "bad", detail: s.tunnel.error } : null;
+}
+// 删连接令牌先确认: 用它连着的 Agent 立刻断开
+export const hxoaDropTitle = (label: string): string => `删除令牌 ${label}?`;
+export const HXOA_DROP_NOTE = "用这个令牌连着的 Agent 会立刻断开, 不能恢复。";
+// 读不到工作区时的出错态: 原因原样, 再给出路 (同接入窗口 502)
+export const HXOA_LOAD_FAIL = "读不到这台 hxoa 的工作区";
+export const HXOA_LOAD_FIX = "确认本机 hxoad 在运行, 再点重试";
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const NAME_MAX = 40;
 const PATH_MAX = 1024;

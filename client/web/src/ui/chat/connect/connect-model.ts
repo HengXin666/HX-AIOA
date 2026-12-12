@@ -10,7 +10,6 @@ export const kindOf = (family: Family, mode: CloudMode): AgentKind => (family ==
 export const PRODUCT_PICK = "你用的是哪个";
 export const NAME_LABEL = "名称";
 export const MAKE = "生成一句话";
-export const USER_NOTE = "接入后在群里 @ 它下指令";
 export const POLL_TASK = "每轮做什么";
 export const POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声";
 

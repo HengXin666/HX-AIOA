@@ -45,9 +45,7 @@ private const val ACCOUNTS = "accounts"
 private const val GROUPS = "groups"
 private const val PROJECTS = "projects"
 
-data class CaGateway(val id: String, val name: String, val base: String, val version: String?, val error: String?, val probed: Boolean, val notify: Boolean = false) {
-    val ok get() = error == null
-}
+// CaGateway 在 app/src/pages 的 CaGatewaysView.kt (#630)
 data class CaGroup(val id: String, val name: String, val collapsed: Boolean)
 data class CaAccount(
     val id: String, val email: String, val name: String, val status: String, val groupId: String,

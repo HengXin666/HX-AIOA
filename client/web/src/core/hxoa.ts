@@ -30,6 +30,10 @@ import {
   type MappingScope,
   type MappingSetInput,
   type WorkspaceRevoke,
+  type HxoaReach,
+  HXOA_REACH_TEXT,
+  HXOA_REACH_TIMEOUT_MS,
+  hxoaReachKnown,
 } from "@hx-aioa/protocol";
 import { api, fill } from "./auth";
 
@@ -58,3 +62,16 @@ export const mappingClear = (s: MappingScope) => api<{ ok: boolean }>(scopePath(
 export const chatWorkspace = (channel: string) => api<ChatWorkspace>(fill(PATH_CHAT_WORKSPACE, channel));
 export const workspaceRevoke = (channel: string, tok: string) => api<WorkspaceRevoke>(fill(PATH_CHAT_WORKSPACE_AGENT, channel, tok), json("DELETE"));
 export const workspaceReset = (channel: string, tok: string) => api<AgentSessionReset>(fill(PATH_CHAT_WORKSPACE_AGENT_RESET, channel, tok), json("POST"));
+/** 从这台设备探测公网地址 (no-cors: 只要对面回了 HTTP 就算通, 读不到内容也无妨); DNS, 拒连, 证书, 超时都算不通。 */
+export async function hxoaReach(s: Pick<HxoaState, "publicUrl" | "tunnel">): Promise<HxoaReach> {
+  const known = hxoaReachKnown(s);
+  if (known) return known;
+  const t0 = performance.now();
+  try {
+    await fetch(s.publicUrl, { mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(HXOA_REACH_TIMEOUT_MS) });
+    return { state: "ok", ms: Math.round(performance.now() - t0) };
+  } catch (e) {
+    const timeout = e instanceof DOMException && e.name === "TimeoutError";
+    return { state: "bad", detail: timeout ? `${HXOA_REACH_TEXT.timeout} (${s.publicUrl})` : `${s.publicUrl}: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}

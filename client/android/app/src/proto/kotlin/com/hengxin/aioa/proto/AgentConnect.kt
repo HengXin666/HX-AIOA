@@ -26,6 +26,13 @@ object AgentConnect {
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
 
+    /** 同协议 connectOptionsOf: 接工作区时去掉有效期, Hark 再去掉权限与谁能 @ (只读, 同服务端)。 */
+    fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean): List<Option> {
+        if (!workspace) return options(k)
+        val drop = if (ConnectWs.manual(product)) setOf("ttl", "perms", "mention") else setOf("ttl")
+        return options(k).filterNot { it.id in drop }
+    }
+
     /** 重名比较的键 (同协议 agentNameKey): 去首尾空白, 不分大小写。 */
     fun nameKey(name: String): String = name.trim().lowercase()
 
@@ -62,23 +69,64 @@ object AgentConnect {
     }
 
     /** 收起时 "高级设置" 次行的一句。 */
-    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap()): String {
+    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false): String {
         val all = values(k, v)
-        return options(k).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).joinToString(" ") { x -> o.choices.first { it.first == x }.second } }
+        return options(k, product, workspace).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).joinToString(" ") { x -> o.choices.first { it.first == x }.second } }
     }
 
-    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置)。 */
-    data class TokenAsk(val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?)
+    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置), 是否同时接工作区。 */
+    data class TokenAsk(val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?, val workspace: Boolean = false)
 
-    fun tokenAsk(k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap()): TokenAsk {
+    /** 同协议 connectTokenBody: workspace 只对用户触发生效, 这时不带有效期, Hark 只读。 */
+    fun tokenAsk(k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false): TokenAsk {
         val all = values(k, v)
-        return TokenAsk(name.trim(), PERM_LABEL.keys.filter { it in all.getValue("perms") }, all.getValue("mention").first(), all.getValue("ttl").first().toIntOrNull())
+        val ws = workspace && ConnectWs.offers(k, ConnectWorkspace.ONLINE)
+        val perms = if (ws && ConnectWs.manual(product)) ConnectWs.MANUAL_PERMS else PERM_LABEL.keys.filter { it in all.getValue("perms") }
+        return TokenAsk(name.trim(), perms, all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws)
     }
 
     data class PollAsk(val name: String, val mode: String, val task: String)
 
     fun pollAsk(name: String, task: String, v: Map<String, List<String>> = emptyMap()): PollAsk =
         PollAsk(name.trim(), values(AgentKind.CLOUD_POLL, v).getValue("mode").first(), task.trim())
+}
+
+/** 群的工作区映射对接入窗口的三种样子 (#612 P8, 同协议 ConnectWorkspace): 没有 / 在线 / 离线; 读不到按没有。 */
+enum class ConnectWorkspace { NONE, ONLINE, OFFLINE }
+
+// 同时接入工作区 (#612 P8): 照协议 agent-connect.ts 的 connectOptionsOf 等移植, 单测 AgentConnectTest 逐字核对
+object ConnectWs {
+    const val TITLE = "同时接入工作区"
+    const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
+    const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
+    const val DEFAULT = true
+    const val USER_NOTE = "接入后在群里 @ 它下指令"
+    // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 接工作区时只读
+    val MANUAL_PRODUCTS = setOf("hark")
+    val MANUAL_PERMS = listOf("read")
+    private val ERRORS = mapOf(
+        502 to "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
+        409 to "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
+    )
+
+    fun manual(p: AgentProduct?): Boolean = p != null && p.wire in MANUAL_PRODUCTS
+    fun manualLine(name: String): String = "只在 $name 对话里派活"
+
+    /** 只有用户触发的云 Agent 经映射接工作区。 */
+    fun offers(k: AgentKind, ws: ConnectWorkspace): Boolean = k == AgentKind.CLOUD_USER && ws != ConnectWorkspace.NONE
+
+    /** 只在自己对话里派活的产品 (Hark): 说明画成名称上方的提示条 (同协议 connectNoteIsLimit, #630)。 */
+    fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = k == AgentKind.CLOUD_USER && manual(p)
+
+    /** 选中产品后紧跟的一句 (名称上方): Hark 写只在对话里派活, 其他用户触发写在群里 @ 它; 别的种类没有。 */
+    fun noteOf(k: AgentKind, p: AgentProduct?): String = when {
+        k != AgentKind.CLOUD_USER -> ""
+        manual(p) -> manualLine(AgentConnect.baseName(k, p))
+        else -> USER_NOTE
+    }
+
+    /** 接工作区时颁发失败的就地说明 (502 / 409); 别的状态照服务端原话。 */
+    fun issueError(status: Int): String? = ERRORS[status]
 }
 
 /** 编辑框的状态行: 已存, 在存, 没存上。 */
