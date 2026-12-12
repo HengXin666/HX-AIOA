@@ -46,8 +46,15 @@ private const val POLL_TASK = "看 linux.do 最新帖子, 挑出福利和开源�
 private val FEATURED = protocolFeatured()
 private val TARGETS = ConnectWs.targetsOf(
     listOf(
-        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%"), ConnectAgent("a_grok", "Grok", null, "unread", "额度未知"))),
-        ConnectGateway("gw_office", "公司", listOf(ConnectAgent("a_muse", "Muse", null, null, "额度未知"))),
+        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%", "Hark 账号", "hark@example.com"), ConnectAgent("a_grok", "Grok", null, "unread", "额度未知", "Grok 账号", "grok@example.com"))),
+        ConnectGateway("gw_office", "公司", listOf(ConnectAgent("a_muse", "Muse", null, null, "额度未知", "Muse 账号", "muse@example.com"))),
+    ),
+)
+private val MANY_TARGETS = ConnectWs.targetsOf(
+    listOf(
+        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%", "Hark 账号", "hark@example.com")) + (0 until 99).map { i ->
+            ConnectAgent("a_${i}", "账号 ${i + 1}", "acc_${i}", "working", "额度未知", "账号 ${i + 1}", "user${i + 1}@example.com")
+        }),
     ),
 )
 private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE, targets = TARGETS, target = "gw_home/a_hark")
@@ -55,7 +62,7 @@ private val BOT_MANAGE = CtxBotManageData("恒心的 Hark", "云 Agent · 用户
 
 /** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
 @Composable
-fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(CLOUD_USER, copyModifier = copy)
+fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE), copyModifier = copy)
 
 /** 我 → 外接令牌 (#311): 令牌列表, 过滤器编辑; 群成员 + 接入 Agent (#534 #571): 菜单 (复刻在 AppPagesCtx.kt), 接入页是 App 真页面 AgentConnectView: 未选, 云 Agent 用户触发 / 高级设置展开 / 名称为空 / 定时巡群, 本地 Agent, 等待, 完成; 令牌页在 App 的 ui/ctx, 结构改了同步 AppPagesCtx.kt。 */
 class AppShotsCtxTest {
@@ -87,6 +94,7 @@ class AppShotsCtxTest {
     @Test fun 接入本地Agent() = shot("41-agent-connect-local") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL, product = CtxProduct.CLAUDE, name = "Claude Code", line = AGENT_LINE)) }
     @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true, targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入接哪个账号() = shot("41-agent-connect-target") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark")) }
+    @Test fun 接入接哪个账号多账号() = shot("41-agent-connect-target-many") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = MANY_TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入没有网关() = shot("41-agent-connect-target-none") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark", targets = emptyList())) }
     @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
     @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }

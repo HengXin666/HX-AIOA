@@ -65,7 +65,7 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
             gws.map { g ->
                 ConnectGateway(g.id, g.name, ca.workspaceAgents(g.id).getOrElse { emptyList() }.map { a ->
                     val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
-                    ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel())
+                    ConnectAgent(a.id, a.name, a.accountId, a.status, quota.quotaLabel(), a.accountName, a.accountEmail)
                 })
             },
         ).associateBy { it.value }

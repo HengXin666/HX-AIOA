@@ -4,8 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -14,6 +21,8 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.FlatSwitch
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.HxButton
@@ -35,6 +44,7 @@ import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.ui.cloudagent.CloudAccountAvatar
 import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
@@ -56,6 +66,7 @@ private const val POLL_TASK = "每轮做什么"
 private const val POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声"
 private const val DONE_TITLE = "接入成功"
 private val TAG_ICON = 18.dp
+private const val QUOTA_PENDING = "额度待补"
 private val FAMILY_TABS = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL).map { KitTab(it.wire, it.label) }
 
 // 产品与品牌标不同名的 (同 Web BRAND_OF): DSH 用 DeepSeek 的标, ChatGPT 用 OpenAI 的标 (同 Codex), Meta Muse 与 Muse Code 用 Meta 的标
@@ -128,28 +139,59 @@ fun ConnectSettings(
     }
 }
 
-/** 接哪个账号 (#640): 按网关分组, 候选带云端工作状态 (工作中 / 空闲); 没有网关时写一句去哪接入。 */
+/** 接哪个账号 (#640): 按网关分组, 候选带头像, 忙闲与额度; 账号多时列表内滚动, 选中后给详情。 */
 @Composable
 private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boolean, onChange: (String) -> Unit, onGo: () -> Unit) {
     val c = Aioa.colors
+    var query by remember { mutableStateOf("") }
     if (list.isEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            KitText(ConnectWs.TARGET_NONE, color = c.textSecondary)
-            HxButton(ConnectWs.TARGET_GO, onClick = onGo, variant = HxButtonVariant.Link)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
+            KitQuiet(ConnectWs.TARGET_NONE)
+            HxButton(ConnectWs.TARGET_GO, onClick = onGo, variant = HxButtonVariant.Secondary)
         }
         return
     }
-    val groups = list.map { it.gateway }.distinct()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        groups.forEach { g ->
-            val items = list.filter { it.gateway == g }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                KitText("${ConnectWs.TARGET_GATEWAY} · ${items.first().gatewayName}", color = c.textSecondary)
-                KitChips(
-                    items, { it.value == value }, { ConnectWs.targetLabel(it) },
-                    { t -> if (enabled && t.value != value) onChange(t.value) }, wrap = true,
+    val needle = query.trim().lowercase()
+    val shown = list.filter { t ->
+        needle.isEmpty() || listOf(t.label, t.gatewayName, t.accountName, t.accountEmail, t.target.accountId).any { it?.lowercase()?.contains(needle) == true }
+    }
+    val groups = shown.map { it.gateway }.distinct()
+    val selected = list.firstOrNull { it.value == value }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
+        if (list.size > 5) Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索 ${list.size} 个账号", enabled = enabled)
+        if (shown.isEmpty()) KitQuiet("没有匹配的账号。")
+        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            groups.forEach { g ->
+                val rows = shown.filter { it.gateway == g }
+                item(key = "g_$g") {
+                    Text("${ConnectWs.TARGET_GATEWAY} · ${rows.first().gatewayName} (${rows.size})", c.textSecondary, 12, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+                }
+                items(rows, key = { it.value }) { t ->
+                    KitRow(
+                        title = t.label,
+                        sub = listOfNotNull(ConnectWs.targetStatusLabel(t.status), t.accountEmail ?: t.accountName).filter { it.isNotEmpty() }.joinToString(" · "),
+                        value = t.quota ?: QUOTA_PENDING,
+                        selected = t.value == value,
+                        dim = !enabled,
+                        lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 28.dp) },
+                        onClick = { if (enabled && t.value != value) onChange(t.value) },
+                    )
+                }
+            }
+        }
+        selected?.let { t ->
+            KitRowGroup {
+                KitRow(
+                    title = t.label,
+                    sub = t.accountEmail ?: t.accountName ?: "账号详情",
+                    value = t.quota ?: QUOTA_PENDING,
+                    status = ConnectWs.targetStatusLabel(t.status),
+                    lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 36.dp) },
                 )
             }
+            HxButton("管理账号与项目", onClick = onGo, variant = HxButtonVariant.Secondary, icon = "chevron-right", enabled = enabled)
         }
     }
 }
@@ -184,7 +226,10 @@ fun AgentConnectView(
     copyModifier: Modifier = Modifier,
 ) {
     val c = Aioa.colors
-    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else DONE_TITLE, actions = { HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x") }) {
+    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else DONE_TITLE, actions = {
+        if (v.joined.isEmpty()) HxButton(AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
+        HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x")
+    }) {
         if (v.joined.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon("circle-check", c.success, 48.dp)
@@ -200,9 +245,7 @@ fun AgentConnectView(
                     Spinner()
                     Text("正在生成", c.textSecondary, 13)
                 }
-                else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    HxButton(AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
-                }
+                else -> {}
             }
             v.err?.let { KitNotice(it, KitTone.Danger) }
             if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
@@ -224,13 +267,15 @@ fun AgentConnectView(
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
                         // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 选了账号改为说派活发到新对话; 其他用户触发是一行说明
-                        ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() }?.let {
+                        ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() && (v.target != null || !ConnectWs.noteIsLimit(kind, v.product)) }?.let {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary)
                         }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
                         ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = {
-                            if (kind == AgentKind.CLOUD_USER && v.targets != null) TargetPick(v.targets, v.target, !v.locked, onTarget, onGo)
+                            if (kind == AgentKind.CLOUD_USER) {
+                                if (v.targets == null) KitLoading(rows = 2) else TargetPick(v.targets, v.target, !v.locked, onTarget, onGo)
+                            }
                             wsRow?.invoke()
                         })
                         if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)

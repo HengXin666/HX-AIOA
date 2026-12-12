@@ -149,9 +149,9 @@ export const CONNECT_TARGET_GO = "去接入网关";
 export const CONNECT_TARGET_NOTE = "派活发到这个账号的新对话";
 /** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */
 export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
-export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string };
-export function connectTargetsOf(list: readonly { id: string; name: string; agents: readonly { id: string; name: string; accountId?: string; status?: string; quota?: string }[] }[]): ConnectTarget[] {
-  return list.flatMap((g) => g.agents.map((a) => ({ value: `${g.id}/${a.id}`, gateway: g.id, gatewayName: g.name, label: a.name, target: { gateway: g.id, agentId: a.id, ...(a.accountId ? { accountId: a.accountId } : {}) }, ...(a.status ? { status: a.status } : {}), ...(a.quota ? { quota: a.quota } : {}) })));
+export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string; accountName?: string; accountEmail?: string };
+export function connectTargetsOf(list: readonly { id: string; name: string; agents: readonly { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string }[] }[]): ConnectTarget[] {
+  return list.flatMap((g) => g.agents.map((a) => ({ value: `${g.id}/${a.id}`, gateway: g.id, gatewayName: g.name, label: a.name, target: { gateway: g.id, agentId: a.id, ...(a.accountId ? { accountId: a.accountId } : {}) }, ...(a.status ? { status: a.status } : {}), ...(a.quota ? { quota: a.quota } : {}), ...(a.accountName ? { accountName: a.accountName } : {}), ...(a.accountEmail ? { accountEmail: a.accountEmail } : {}) })));
 }
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** 默认选中: 只有一个候选就选它, 否则选与名字同名的; 都没有不选。 */
