@@ -105,6 +105,9 @@ export function validate(theme, ctx) {
   return errs;
 }
 
+/** 多个对象按序取色的语义令牌 (tones.series.order 经 tones.palette 落到令牌), 三端同一张表。 */
+const seriesTokens = (theme) => theme.tones.series.order.map((tone) => theme.tones.palette[tone]);
+
 function ktValue(mode, v) {
   if (v.startsWith("hx.")) return `HxUi.${mode}.${camel(v.slice(3))}`;
   return HEX.test(v) ? ktColor(v) : v;
@@ -140,6 +143,12 @@ function kotlin(theme) {
     "enum class KitTone(val key: String, val text: ThemeToken?) {",
     ...entries(theme.tones.kit).map(([k, v]) => `    ${pascal(k)}("${k}", ${v.text === null ? "null" : `ThemeToken.${pascal(v.text)}`}),`),
     "}",
+    "",
+    `/** ${theme.tones.series.$comment}; 与 Web SERIES, 协议 THEME_SERIES 同序同色。 */`,
+    `val THEME_SERIES: List<ThemeToken> = listOf(${seriesTokens(theme).map((t) => `ThemeToken.${pascal(t)}`).join(", ")})`,
+    "",
+    "/** 第 i 号系列色, 超出时循环; 插件界面的 series 与 Web seriesOf 取同一个令牌。 */",
+    "fun AioaColors.series(i: Int): Color = this[THEME_SERIES[i.mod(THEME_SERIES.size)]]",
     "",
     "/** 按语义令牌改对应字段, 没给的沿用。 */",
     "fun AioaColors.assign(o: Map<ThemeToken, Color>): AioaColors = copy(",
@@ -190,6 +199,9 @@ function protoTs(theme) {
     "",
     `/** ${theme.locked.$comment}。 */`,
     `export const THEME_LOCKED = ${tsList(theme.locked.tokens)} as const satisfies readonly ThemeToken[];`,
+    "",
+    `/** ${theme.tones.series.$comment}; 两端的 series 色条按这个顺序取 (Web SERIES, 安卓 THEME_SERIES)。 */`,
+    `export const THEME_SERIES = ${tsList(seriesTokens(theme))} as const satisfies readonly ThemeToken[];`,
     "",
     "/** 强调色上的字: 主题给了强调色没给字色时, 取这两个里对比度更高的那个 (安卓 MatColor.onAccent / light)。 */",
     `export const THEME_ON_ACCENT = ${tsList([theme.android.palette.MatColor.onAccent, theme.android.palette.MatColor.light])} as const;`,

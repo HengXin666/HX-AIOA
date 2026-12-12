@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { Progress } from "@hx/ui/ui/progress";
-import { BellRing, CircleCheck, Clock, Eye, ListChecks, SquareTerminal, TriangleAlert } from "lucide-react";
+import { BellRing, CircleCheck, CirclePause, Clock, Eye, ListChecks, SquareTerminal, TriangleAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { KitChevron } from "./block";
 import { KitFacts, type KitCell } from "./data";
@@ -28,13 +28,13 @@ function Line({ icon, l, mono, chip }: { icon: ReactNode; l: KitLine; mono?: boo
       </span>
       {l.label !== undefined &&
         (chip ? (
-          <Badge variant="outline" className="shrink-0 font-mono">
+          <Badge variant="outline" dot={KIT_BADGE[l.tone && l.tone !== "default" ? l.tone : "muted"]} className="shrink-0">
             {l.label}
           </Badge>
         ) : (
           <span className="shrink-0 text-sem-text-muted">{l.label}</span>
         ))}
-      <span className={`min-w-0 flex-1 ${chip ? "line-clamp-2 break-words" : "truncate"} ${mono ? "font-mono" : ""}`}>
+      <span className={`min-w-0 flex-1 ${chip ? "line-clamp-2 break-words" : "truncate"} ${mono ? "font-mono" : ""}`} title={typeof l.text === "string" ? l.text : undefined}>
         {l.text}
         {l.note && <span className="text-sem-text-muted"> · {l.note}</span>}
       </span>
@@ -42,6 +42,9 @@ function Line({ icon, l, mono, chip }: { icon: ReactNode; l: KitLine; mono?: boo
     </div>
   );
 }
+
+/** 检查点在等人 (warning / danger, 如 block): 图标换成暂停, 不是打勾。 */
+const waits = (t?: KitTone) => t === "warning" || t === "danger";
 
 /** 计划一行: "第 i+1 步 标题", 右侧 i/n, 下面细进度条; 做完时只写标题。 */
 function Plan({ i, n, step }: { i: number; n: number; step: ReactNode }) {
@@ -114,7 +117,7 @@ export function KitAgentCard({
         {actions && <span className="ml-auto flex shrink-0 items-center gap-1">{actions}</span>}
       </header>
       {plan && <Plan {...plan} />}
-      {ckpt && <Line icon={<CircleCheck className={ICON} />} l={ckpt} chip />}
+      {ckpt && <Line icon={waits(ckpt.tone) ? <CirclePause className={ICON} /> : <CircleCheck className={ICON} />} l={ckpt} chip />}
       {now && <Line icon={now.label ? <Clock className={ICON} /> : <SquareTerminal className={ICON} />} l={now} mono />}
       {err && <Line icon={<TriangleAlert className={ICON} />} l={err} mono />}
       {!!facts?.length && <KitFacts items={facts} />}
@@ -221,9 +224,11 @@ export function KitChipList({ items, title, path, peek = KIT_PEEK }: { items: st
         {shown.map((f) => {
           const k = path ? f.lastIndexOf("/") : -1;
           return (
-            <Badge key={f} variant="secondary" title={f} className="max-w-full truncate font-mono font-normal">
-              {k > 0 && <span className="truncate text-sem-text-muted">{f.slice(0, k + 1)}</span>}
-              <span className="shrink-0">{f.slice(k + 1)}</span>
+            <Badge key={f} variant="secondary" title={f} className="max-w-full font-mono font-normal">
+              <span className="truncate">
+                {k > 0 && <span className="text-sem-text-muted">{f.slice(0, k + 1)}</span>}
+                {f.slice(k + 1)}
+              </span>
             </Badge>
           );
         })}
@@ -252,7 +257,7 @@ export function KitAttention({ rows, title = "需要你看" }: { rows: KitAttnRo
       </h2>
       <KitRowGroup>
         {rows.map((r) => (
-          <KitRow key={r.id} size="sm" title={r.who} sub={<span className="font-mono">{r.text}</span>} badges={[{ text: r.what, tone: r.tone ?? "warning" }]} value={r.when} onOpen={r.onOpen} lines={1} />
+          <KitRow key={r.id} size="sm" title={r.who} sub={<span className="font-mono">{r.text}</span>} badges={[{ text: r.what, tone: r.tone ?? "warning" }]} value={r.when && <span className="text-xs">{r.when}</span>} onOpen={r.onOpen} lines={1} />
         ))}
       </KitRowGroup>
     </Card>

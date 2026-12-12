@@ -1,7 +1,7 @@
-import { VIEW_CARD_STATE, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
-import { useContext } from "react";
+import { VIEW_CARD_STATE, confirmParts, type ViewAction, type ViewAttnRow, type ViewCard, type ViewLine, type ViewNode, type ViewRailItem, type ViewTime } from "@hx-aioa/protocol";
+import { useContext, useState } from "react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
-import { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitDigest, KitGroup, KitRail, type KitLine } from "../kit";
+import { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitConfirm, KitDigest, KitGroup, KitRail, type KitLine } from "../kit";
 import { ActCtx, ActionButton, TimeText } from "./ctx";
 import { cellsOf, Nodes } from "./nodes";
 
@@ -66,10 +66,31 @@ export const ViewRail = ({ n }: { n: Node<"rail"> }) => <KitRail items={n.items.
 
 export const ViewChips = ({ n }: { n: Node<"chips"> }) => <KitChipList items={n.items} title={n.title} path={n.path} peek={n.peek} />;
 
+/** 需要你看: 点一行执行它的动作; 动作写了 confirm 时先弹 KitConfirm (同 ActionButton, 问句是标题, 其余是后果)。 */
 export function ViewAttention({ n }: { n: Node<"attention"> }) {
   const act = useContext(ActCtx);
-  const row = (r: ViewAttnRow) => ({ id: r.id, who: r.who, what: r.what, text: r.text, tone: r.tone, when: when(r.time), onOpen: r.action && (() => void act(r.action!)) });
-  return <KitAttention rows={n.rows.map(row)} title={n.title} />;
+  const [ask, setAsk] = useState<ViewAction | null>(null);
+  const go = (a: ViewAction) => (a.confirm ? setAsk(a) : void act(a));
+  const row = (r: ViewAttnRow) => ({ id: r.id, who: r.who, what: r.what, text: r.text, tone: r.tone, when: when(r.time), onOpen: r.action && (() => go(r.action!)) });
+  const parts = ask?.confirm ? confirmParts(ask.confirm, ask.label) : null;
+  return (
+    <>
+      <KitAttention rows={n.rows.map(row)} title={n.title} />
+      {ask && parts && (
+        <KitConfirm
+          open
+          onOpenChange={(o) => !o && setAsk(null)}
+          title={parts.title}
+          description={parts.description}
+          action={ask.label}
+          danger={ask.tone === "danger"}
+          onConfirm={async () => {
+            await act(ask);
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 export const ViewDigest = ({ n }: { n: Node<"digest"> }) => (

@@ -75,6 +75,12 @@ enum class KitTone(val key: String, val text: ThemeToken?) {
     Danger("danger", ThemeToken.Danger),
 }
 
+/** 多个对象 (群, 主机, Agent) 按序取色: 蓝, 琥珀, 青, 品红, 绿, 冷暖交替; 与 Web SERIES, 协议 THEME_SERIES 同序同色。 */
+val THEME_SERIES: List<ThemeToken> = listOf(ThemeToken.Info, ThemeToken.Chart3, ThemeToken.Chart2, ThemeToken.Chart4, ThemeToken.Chart5)
+
+/** 第 i 号系列色, 超出时循环; 插件界面的 series 与 Web seriesOf 取同一个令牌。 */
+fun AioaColors.series(i: Int): Color = this[THEME_SERIES[i.mod(THEME_SERIES.size)]]
+
 /** 按语义令牌改对应字段, 没给的沿用。 */
 fun AioaColors.assign(o: Map<ThemeToken, Color>): AioaColors = copy(
     background = o[ThemeToken.Background] ?: background,
