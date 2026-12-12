@@ -321,3 +321,14 @@ test("密钥收到即删 (#612): state, 建令牌, 报错三条路都带不出 s
   const raw = { a: [{ secret: "x", id: "1", deep: { secret: "y", keep: 1 } }], secret: "z" };
   assert.deepEqual(dropSecrets(raw), { a: [{ id: "1", deep: { keep: 1 } }] });
 });
+
+test("建连接令牌要密钥 (#612 P7): call 带 secret 时成功回应留下密钥, 报错照删", async () => {
+  let ok = true;
+  const net = (async () => Response.json(ok ? { ok: true, token: { id: "a7a8", secret: SECRET } } : { ok: false, token: { id: "a7a8", secret: SECRET } }, { status: ok ? 200 : 409 })) as typeof fetch;
+  const s = new HxoaHub(env, memSql(), OWNER, net).of(OWNER);
+  const call = (secret?: boolean) => s["call"]("https://h.example", TOKEN, "POST", "/workspaces/a1b2/tokens", { body: { label: "x" }, ...(secret ? { secret } : {}) });
+  assert.deepEqual(await call(true), { ok: true, token: { id: "a7a8", secret: SECRET } });
+  assert.deepEqual(await call(), { ok: true, token: { id: "a7a8" } }, "不带 secret 照删");
+  ok = false;
+  await assert.rejects(call(true), (e: unknown) => e instanceof ApiFail && e.status === 409 && !e.message.includes(SECRET));
+});
