@@ -52,7 +52,7 @@ import { checkTarget, issuerSeesScope, scopeText } from "./access";
 import { grantScope, issueGrant, revokeGrant, deliverConnect } from "./grant-points";
 import type { GrantReq } from "./store";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
-import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE } from "./constants";
+import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_DELIVER } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -174,7 +174,7 @@ async function deliver(c: ReqCtx, g: CtxGrant, prompt: string): Promise<CtxGrant
     return next;
   } catch (e) {
     await revokeGrant(c.core, g, "revoke").catch(() => undefined);
-    throw new ApiFail(502, "gateway", `网关没送到: ${e instanceof Error ? e.message : String(e)}`);
+    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 

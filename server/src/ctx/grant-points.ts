@@ -3,7 +3,7 @@ import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION } from "./constants";
+import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
 import type { GrantReq } from "./store";
 
@@ -119,7 +119,7 @@ export const deliverConnect = (core: Core, x: In<typeof DELIVER>) =>
   run(core, DELIVER, x, async ({ grant: g, prompt }) => {
     const t = g.target;
     if (!t) return {};
-    const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: `接入 ${g.name}`, text: prompt });
+    const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: connectDeliverTitle(g.name), text: prompt });
     return { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   });
 

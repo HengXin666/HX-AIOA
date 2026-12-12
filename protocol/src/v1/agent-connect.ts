@@ -148,6 +148,7 @@ export const CONNECT_TARGET_NONE = "先在 云 Agent 里接入网关, 就能直�
 export const CONNECT_TARGET_GO = "去接入网关";
 // 选了网关账号 (#645): 按钮直接接入, 名称默认跟账号名走 (群里重名加序号), 主人改过就不再跟
 export const CONNECT_JOIN = "接入";
+export const CONNECT_JOINING = "正在接入";
 export const connectTargetName = (t: { label: string }, room: Iterable<string>): string => defaultAgentName(t.label, room);
 export const CONNECT_TARGET_NOTE = "派活发到这个账号的新对话";
 /** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */

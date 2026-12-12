@@ -146,10 +146,13 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             err = null
             busy = s
             // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
+            val wasTyped = names[s] != null
             names[s] = name.trim()
             val ask = Ask(name, task, opts, withWs, target?.target)
             model.viewModelScope.launch {
                 issue(model, api, group, s, ask).onSuccess { issued += ask.name.trim(); if (current == s) creds[s] = it else drop(it) }.onFailure {
+                    // 没成: 名称回到跟账号走 (#645)
+                    if (!wasTyped) names.remove(s)
                     if (it.message == AgentConnect.NAME_TAKEN) rejected += ask.name.trim() else if (current == s) err = it.message
                     if (ask.workspace && it.message == ConnectWs.issueError(HTTP_CONFLICT)) wsLoad++
                 }

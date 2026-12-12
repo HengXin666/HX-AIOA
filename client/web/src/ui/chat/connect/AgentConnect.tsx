@@ -1,4 +1,4 @@
-import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, connectTargetName, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -119,6 +119,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     setErr("");
     setBusy(s);
     // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
+    const wasTyped = names[s] !== undefined;
     setNames((m) => ({ ...m, [s]: name.trim() }));
     issue(channel, s, { name, task, values: opts, workspace: withWs, ...(target ? { target } : {}) }).then(
       (c) => {
@@ -127,6 +128,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         else void drop(channel, c).catch(() => undefined);
       },
       (e: unknown) => {
+        // 没成: 名称回到跟账号走 (#645)
+        if (!wasTyped) setNames(({ [s]: _drop, ...m }) => m);
         const msg = e instanceof Error ? e.message : String(e);
         const wsErr = withWs && e instanceof ApiError ? workspaceIssueError(e.status) : null;
         // 409 也可能是映射刚被删: 重读一次, 没了这一行就消失
@@ -185,7 +188,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       ) : busy === slot && slot ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
           <Spin size="sm" />
-          正在生成
+          {target ? CONNECT_JOINING : "正在生成"}
         </div>
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}

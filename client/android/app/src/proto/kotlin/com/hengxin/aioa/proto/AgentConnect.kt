@@ -130,6 +130,7 @@ object ConnectWs {
     const val TARGET_GO = "去接入网关"
     // 选了网关账号 (#645, 同协议 CONNECT_JOIN / connectTargetName): 按钮直接接入, 名称默认跟账号名 (群里重名加序号)
     const val JOIN = "接入"
+    const val JOINING = "正在接入"
     fun targetName(t: ConnectTarget, room: Collection<String>): String = AgentConnect.defaultName(t.label, room)
     const val TARGET_NOTE = "派活发到这个账号的新对话"
     const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"

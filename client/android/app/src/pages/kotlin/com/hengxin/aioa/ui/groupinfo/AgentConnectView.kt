@@ -227,7 +227,8 @@ fun AgentConnectView(
 ) {
     val c = Aioa.colors
     KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else DONE_TITLE, actions = {
-        if (v.joined.isEmpty()) HxButton(if (v.target != null) ConnectWs.JOIN else AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
+        // 已发出或正在发就不再给按钮, 免得再发一把令牌 (同 Web)
+        if (v.joined.isEmpty() && v.line == null && !v.copied && !v.busy) HxButton(if (v.target != null) ConnectWs.JOIN else AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
         HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x")
     }) {
         if (v.joined.isNotEmpty()) {
@@ -243,7 +244,7 @@ fun AgentConnectView(
                 v.line != null -> KitCopy(v.line, copyModifier, field = true, multiline = true, label = "复制", write = write, onCopied = onCopied)
                 v.busy -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Spinner()
-                    Text("正在生成", c.textSecondary, 13)
+                    Text(if (v.target != null) ConnectWs.JOINING else "正在生成", c.textSecondary, 13)
                 }
                 else -> {}
             }
