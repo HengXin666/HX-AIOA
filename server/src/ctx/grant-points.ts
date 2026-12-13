@@ -21,6 +21,8 @@ export type GrantPoints = {
   "agent.grant.login": { in: { grant: CtxGrant; token: string }; out: { logins: string[] } };
   // 接入链接 (agent-setup 页) 被读取 (#653): client 是读取方的 User-Agent; 结果是记下的第一次读取时间, 经授权读接口下发给接入进度
   "agent.grant.open": { in: { grant: CtxGrant; client: string | null; now: number }; out: { opened?: number } };
+  // 接入说明页的响应 (#657): title / text 缺省表示凭据无效; accept 是请求的 Accept 头
+  "agent.setup.page": { in: { title?: string; text?: string; accept: string | null }; out: { status: number; type: string; body: string } };
   // 云 Agent 会话 (#612 P12, 设计第 7 节): 派活与重置; by 是操作人, base 是 AIOA 地址, version 是初始化提示当前版本
   "agent.session.dispatch": { in: { grant: CtxGrant; by: string; text: string; mode: DispatchMode; target?: SessionTarget; base: string; version: number; now: number }; out: AgentDispatched };
   "agent.session.reset": { in: { grant: CtxGrant; by: string; base: string; version: number; now: number }; out: AgentSessionReset };
@@ -57,6 +59,11 @@ const ISSUE = "agent.grant.issue";
 const REVOKE = "agent.grant.revoke";
 const LOGIN = "agent.grant.login";
 const OPEN = "agent.grant.open";
+const PAGE = "agent.setup.page";
+const MARKDOWN = "text/markdown; charset=utf-8";
+// 浏览器不直接显示 text/markdown, 同一份正文换成纯文本给它
+const PLAIN = "text/plain; charset=utf-8";
+const PAGE_GONE = "# 接入链接无效\n\n链接已被吊销或过期。请主人在群里重新接入一次。\n";
 const DISPATCH = "agent.session.dispatch";
 const RESET = "agent.session.reset";
 const SEND = "agent.session.send";
@@ -106,6 +113,10 @@ export const grantLogins = (core: Core, grant: CtxGrant, token: string) => run(c
 
 /** 接入链接被读取 (#653): core: 记下第一次读取的时间 (只写一次)。 */
 export const grantOpen = (core: Core, x: In<typeof OPEN>) => run(core, OPEN, x, async (y) => ({ opened: core.ctx.store.open(y.grant, y.now) }));
+
+/** 接入说明页 (#657): core: 200 出 Markdown 正文, 无效 404; Accept 带 text/html 时同一份正文用纯文本, 不渲染 HTML。 */
+export const setupPage = (core: Core, x: In<typeof PAGE>) =>
+  run(core, PAGE, x, async (y) => ({ status: y.text ? 200 : 404, type: y.accept?.includes("text/html") ? PLAIN : MARKDOWN, body: y.text ? `# ${y.title ?? ""}\n\n${y.text}\n` : PAGE_GONE }));
 
 type Defaulted<P extends GrantPoint, K extends keyof In<P>> = Omit<In<P>, K> & Partial<Pick<In<P>, K>>;
 

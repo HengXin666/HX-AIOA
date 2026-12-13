@@ -116,8 +116,16 @@ export const PROMPT_DEFS = [
     id: "cloud-user",
     title: "云 Agent 用户触发: 网页指引",
     group: BOT,
-    reader: "用户触发的云 Agent (Hark, Muse 等): 打开一句话接入里的网页指引读到这份; 临时令牌, 在自己的对话里轮询等活, 办完用 hxaioa ctx done 结束; 经工作区映射接入时两把令牌都不过期, 不结束",
-    vars: [...CTX_VARS, v("workspace", "经工作区映射接入时的 hxoa 登录段 (提示词 agent-setup-hxoa 渲染好的), 否则为空", "- 代码工作区: hxoa --base https://hxoa.example.com --login hx_xxx")],
+    reader: "用户触发的云 Agent (Hark, Muse 等): 打开一句话接入里的网页指引 (Markdown, #657) 读到这份; 写明是谁的什么系统, 令牌的实际权限, 有效期与撤销, 接入步骤与之后做什么",
+    vars: [
+      ...CTX_VARS,
+      v("workspace", "经工作区映射接入时的 hxoa 登录段 (提示词 agent-setup-hxoa 渲染好的), 否则为空", "- 代码工作区: hxoa --base https://hxoa.example.com --login hx_xxx"),
+      v("expires", "令牌到期时间 (UTC), 不过期时为空", "2027-03-13 06:00 UTC"),
+      v("mention", "谁的 @ 会送到它", "只有我"),
+      v("gateway", "选了网关账号且接工作区时为 1: 主人交代的事经网关发到它的对话", "1"),
+      v("manual", "Hark 这类手动对话且接工作区时为 1: 主人直接在对话里交代", "1"),
+      v("archive", "服务端会把它在网关对话里的回复转进群归档时为 1", "1"),
+    ],
   },
   {
     id: "agent-setup-hxoa",
@@ -125,6 +133,13 @@ export const PROMPT_DEFS = [
     group: BOT,
     reader: "经工作区映射接入的云 Agent: 网页指引里 ctx 登录之后的 hxoa 登录与 worker 规则 (#612), 打开时用外接令牌解出连接令牌现算",
     vars: [NAME, v("hxoaBase", "hxoad 的地址", "https://hxoa.example.com", true), v("hxoaToken", "hxoa 连接令牌", "hx_0123456789abcdef", true)],
+  },
+  {
+    id: "agent-connect-deliver",
+    title: "云 Agent 用户触发: 经网关代发的接入说明",
+    group: BOT,
+    reader: "接入时选了网关账号的云 Agent (#645 #657): 服务端经网关发到所选账号新对话的第一条, 说明是谁, 接入了哪个群, 附接入说明链接",
+    vars: [NAME, BASE, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("url", "接入说明的地址 (含令牌)", "https://aioa.example.com/agent-setup/hxc_xxx", true)],
   },
   {
     id: "agent-init",

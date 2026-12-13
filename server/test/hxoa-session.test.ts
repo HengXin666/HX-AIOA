@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { replyArchive } from "../src/ctx/grant-points";
 import { test } from "node:test";
 import { CLOUD_AGENT_PLUGIN, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
+import { setupGuide } from "../src/agent-setup-page";
 import { CloudAgentHub } from "../src/cloud-agent/plugin";
 import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
 import { ERR_CTX_NO_SESSION } from "../src/ctx/constants";
@@ -26,7 +27,7 @@ const G1 = "1001";
 const WS_ID = "a1b2";
 const BOT = "bot1";
 const ACCOUNT = "a1";
-const INIT_MARK = "派活的固定对话";
+const INIT_MARK = "以后我要你做的事都发在这个对话里";
 
 /** 假 hxoad: 建连接令牌, state 列出还在的令牌, 删令牌。 */
 function fakeHxoad() {
@@ -285,7 +286,14 @@ test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活�
   assert.deepEqual(b.grant.target, { ...target, projectId: "p1" }, "自动接入 (#645) 记下送到的对话");
   assert.equal(b.delivered, true);
   assert.equal(t.g.convs.get("p1")!.length, 1, "接入说明已经网关发到新对话");
-  assert.match(t.g.convs.get("p1")![0]!, /agent-setup|ctx/, "发的是接入说明");
+  const sent = t.g.convs.get("p1")![0]!;
+  assert.ok(sent.includes(`/agent-setup/${b.token}`), "发的是接入说明链接");
+  assert.match(sent, /我是这个账号的主人。我在自己部署的群聊 IM HX-AIOA/, "写明来由 (#657)");
+  assert.doesNotMatch(sent, /派活|严格操作/);
+  const guide = await setupGuide(t.core, "https://aioa.test", b.token, null);
+  assert.match(guide!.text, /服务端经我的网关发到你现在这个对话/);
+  assert.match(guide!.text, /服务端会以 "Hark" 的身份把这轮回复全文发到 群 .+ 归档/, "如实写回复会被转进群");
+  assert.match(guide!.text, /不能发: 令牌没有发消息的权限/);
   const r = (await t.send(b.grant, "做 #1")) as { manual?: unknown };
   assert.ok(!r.manual, "不再给手动贴的一句话");
   assert.equal(t.g.convs.get("p1")!.length, 2, "第一次派活进同一个对话");
