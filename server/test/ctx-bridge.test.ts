@@ -171,8 +171,9 @@ test("桥接工作状态: 31 分钟没回调是超时 (状态行按 due 自己�
   await t.say(PEER, [hark], "@Hark 再来");
   assert.equal(cold.workEntries(G1).length, 1);
   t.ctx.store.revoke(ISSUER, hark);
-  await cold.refreshWork(G1);
-  assert.deepEqual(cold.workEntries(G1), [], "令牌结束后不显示");
+  cold.revoked(hark);
+  await tick();
+  assert.deepEqual(cold.workEntries(G1), [], "令牌结束 (吊销) 后不显示, 不用等别的事件");
 });
 
 test("桥接工作状态 (协议): ctxBridgeWork 与状态行拼法", () => {
@@ -285,7 +286,12 @@ test("桥接盯梢: 30 分钟没新回复停; 游标对不上停; 回合已不�
   await t.say(PEER, [hark], "@Hark 三");
   await t.ctx.bridged("gw", "m3", "好", true);
   t.ctx.store.revoke(ISSUER, hark);
+  await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m3", agentId: "a1", cur: "r1", seen: t0 }, t0);
+  t.ctx.store.revoke(ISSUER, hark);
   assert.equal(await t.ctx.bridgeMore("gw", "m3", "x"), false, "令牌结束不再代发");
+  await k.fire(k.store, t0 + 20_000);
+  assert.equal(k.store.list().length, 0, "令牌结束: 没有新回复也停");
+  assert.equal(await t.ctx.bridged("gw", "m3", "迟到的", true), false, "令牌吊销后迟到的回调不接");
   assert.equal(t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).length, n + 2, "只有那条 @ 与首段");
   assert.deepEqual(repliesAfter([normalizeMessage({ id: "a", role: "assistant", text: "x", createdAt: 1 }), normalizeMessage({ id: "b", role: "assistant", text: "", jobStatus: "running", createdAt: 2 }), normalizeMessage({ id: "c", role: "assistant", text: "y", createdAt: 3 })], "a"), { replies: [], user: false, lost: false }, "停在还在生成的那条前, 下次再取");
 });

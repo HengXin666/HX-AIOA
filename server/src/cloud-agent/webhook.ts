@@ -124,11 +124,17 @@ async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
   const ok = status !== "error" && status !== "interrupted";
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
   const first = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "" };
-  const hit = await core.ctx.bridged(gateway, sent.message_id, first.text, ok);
-  if (!hit || !ok) return hit;
-  if (first.cur && hub.bridges && hub.ctx) await watchBridge(hub.bridges, hub.ctx, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now() });
-  else await core.ctx.bridgeEnd(gateway, sent.message_id);
-  return true;
+  try {
+    const hit = await core.ctx.bridged(gateway, sent.message_id, first.text, ok);
+    if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
+    if (first.cur && hub.bridges && hub.ctx) await watchBridge(hub.bridges, hub.ctx, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now() });
+    else await core.ctx.bridgeEnd(gateway, sent.message_id);
+    return true;
+  } catch (e) {
+    // 首段或登记出错: 不留没人盯的 watching
+    await core.ctx.bridgeEnd(gateway, sent.message_id).catch(() => undefined);
+    throw e;
+  }
 }
 
 async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {

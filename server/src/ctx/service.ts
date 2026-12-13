@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -124,6 +124,12 @@ export class CtxService {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
+    // 令牌已结束: 不再以它的身份发, 回合直接落定
+    if (g.expires <= Date.now()) {
+      this.store.bridgeDone(b, "replied", "");
+      await this.rework(b.room);
+      return true;
+    }
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", text));
     try {
       await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok });
@@ -139,12 +145,19 @@ export class CtxService {
     const g = b && this.store.grant(b.gid);
     if (!b || !g || b.state !== "watching" || g.expires <= Date.now()) return false;
     try {
-      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok: true, more: true });
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok: true, more: true })).posted) console.warn("桥接后续回复没发出去:", b.gid, b.seq);
       this.store.bridgeSeen(b);
     } finally {
       await this.rework(b.room);
     }
     return true;
+  }
+
+  /** 这一回合还在盯梢且令牌没结束: 盯梢每轮先问它, 否则就停。 */
+  bridgeLive(gateway: string, mid: string): boolean {
+    const b = this.store.bridgeByMid(gateway, mid);
+    const g = b && this.store.grant(b.gid);
+    return !!b && !!g && b.state === "watching" && g.expires > Date.now();
   }
 
   /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合落定, 状态行里它消失。 */
@@ -238,7 +251,7 @@ export class CtxService {
     if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
     if (g.target) {
       const b = this.store.bridgeOf(g.id, x.seq);
-      if (b?.state === "forwarded" && Date.now() >= b.at + CTX_BRIDGE_TIMEOUT_MS) return out("failed", MENTION_REASON.timeout);
+      if (b?.state === "forwarded" && !ctxBridgeTurnOpen(b, Date.now())) return out("failed", MENTION_REASON.timeout);
       // 盯梢中首段已发回, 就是已回复
       const st = b?.state === "watching" ? "replied" : b?.state;
       return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, MENTION_REASON[st]);
@@ -305,9 +318,10 @@ export class CtxService {
     return pruneGrants(this.core(), now);
   }
 
-  /** 吊销: 放掉长轮询, 关掉 WS。 */
+  /** 吊销: 放掉长轮询, 关掉 WS; 它在哪些群有工作状态就重算, 状态行里不再有它。 */
   revoked(id: string): void {
     this.wake(id, null);
+    for (const [room, list] of this.works) if (list.some((e) => e.id === ctxSourceId(id))) void this.rework(room);
     for (const ws of this.host?.getWebSockets(CTX_WS_TAG_PREFIX + id) ?? []) {
       try {
         ws.close(CTX_REVOKED_CODE, ERR_CTX_TOKEN);

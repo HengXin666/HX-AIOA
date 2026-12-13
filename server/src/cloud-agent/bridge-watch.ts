@@ -23,7 +23,7 @@ export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginCon
 
 /**
  * 闹钟到点: 逐条取会话, 游标之后写完的回复经 ctx.bridgeMore 按顺序发回群 (每发一条先记游标, 不重复);
- * 碰到下一条用户消息, 30 分钟没新回复, 游标对不上, 回合已不在盯梢或连续取不到就停 (ctx.bridgeEnd), 否则退避。
+ * 碰到下一条用户消息, 30 分钟没新回复, 游标对不上, 回合已不在盯梢 (令牌结束) 或连续取不到就停 (ctx.bridgeEnd), 否则退避。
  */
 export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<BridgeWatch>, ctx: PluginContext, now = Date.now()): Promise<void> {
   const core = ctx.core() as Core;
@@ -34,16 +34,21 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
     };
     let cur = w;
     try {
+      if (!core.ctx.bridgeLive(w.gateway, w.mid)) {
+        await end();
+        continue;
+      }
       const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
       const r = repliesAfter(await svcOf(w.uid).messages(w.gateway, w.agentId, scope), w.cur);
       let gone = false;
+      // 先记游标再发: 中途断了宁可少发一条, 不重复
       for (const m of r.replies) {
+        cur = { ...cur, cur: m.id, seen: now };
+        store.put(cur);
         if (!(await core.ctx.bridgeMore(w.gateway, w.mid, m.text.trim()))) {
           gone = true;
           break;
         }
-        cur = { ...cur, cur: m.id, seen: now };
-        store.put(cur);
       }
       if (gone || r.user || r.lost || now - cur.seen >= CTX_BRIDGE_QUIET_MS) {
         await end();
