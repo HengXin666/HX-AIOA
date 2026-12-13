@@ -5,8 +5,9 @@ import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 type BodyRow = { body: string };
 export type CtxCause = { seq: number; hop: number };
 // 桥接 (#672): 群里 @ 经网关以接入人身份转给它的一次; mid 是网关消息 id, 回调的 replyTo 按它对上
-export type BridgeState = "forwarded" | "replied" | "failed";
-// done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681)
+// watching (#681 方案 A): 网关回调只说明第一条回复写完, 首段发回后接着盯会话, 停了才 replied
+export type BridgeState = "forwarded" | "watching" | "replied" | "failed";
+// done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681); watching 时是最近一条新回复的时间
 export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number };
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 const EXPIRES = "json_extract(body, '$.expires')";
@@ -65,14 +66,24 @@ export class CtxStore {
     this.sql.exec("UPDATE ctx_bridge SET state = ?, reason = ?, done = ? WHERE gid = ? AND gateway = ? AND state = 'forwarded' AND at <= ?", state, reason, now, b.gid, b.gateway, b.at);
   }
 
-  /** 本群转发晚于 at 或落定晚于 done 的 (#681 工作状态只看最近的)。 */
+  /** 盯梢 (#681) 发回一段新回复: 这一回合 (同令牌同网关, 不晚于 b 的盯梢行) 的最近动静记到 done。 */
+  bridgeSeen(b: Bridge, now = Date.now()): void {
+    this.sql.exec("UPDATE ctx_bridge SET done = ? WHERE gid = ? AND gateway = ? AND state = 'watching' AND at <= ?", now, b.gid, b.gateway, b.at);
+  }
+
+  /** 盯梢停了: 这一回合落定为 replied。 */
+  bridgeEnd(b: Bridge, now = Date.now()): void {
+    this.sql.exec("UPDATE ctx_bridge SET state = 'replied', done = ? WHERE gid = ? AND gateway = ? AND state = 'watching' AND at <= ?", now, b.gid, b.gateway, b.at);
+  }
+
+  /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的)。 */
   bridgeRoom(room: string, at: number, done: number): Bridge[] {
-    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND (at > ? OR done > ?) ORDER BY at", room, at, done).toArray();
+    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND (at > ? OR done > ? OR (state = 'watching' AND done > ?)) ORDER BY at", room, at, done, at).toArray();
   }
 
   /** 有最近转发或落定的群: DO 重启后按它重建工作状态。 */
   bridgeRooms(at: number, done: number): string[] {
-    return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE at > ? OR done > ?", at, done).toArray().map((r) => r.room);
+    return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE at > ? OR done > ? OR (state = 'watching' AND done > ?)", at, done, at).toArray().map((r) => r.room);
   }
 
   /** 记下送达的触发; 重连补发的旧触发不回写。 */

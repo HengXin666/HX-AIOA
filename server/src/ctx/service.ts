@@ -119,18 +119,40 @@ export class CtxService {
     }
   }
 
-  /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。 */
+  /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 投递状态已回复, 工作中继续到 bridgeEnd。 */
   async bridged(gateway: string, mid: string, text: string, ok: boolean): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
-    this.store.bridgeDone(b, ok ? "replied" : "failed", ok ? "" : bridgeFailReason("replyFail", text));
+    this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", text));
     try {
       await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok });
     } finally {
       await this.rework(b.room);
     }
     return true;
+  }
+
+  /** 盯梢取到的后续回复 (#681): 同首段走切点 agent.mention.reply, 但 more 为真不引用 (与读写模式 Agent 往群里发消息同一条路); 回合已不在盯梢或令牌结束返回 false。 */
+  async bridgeMore(gateway: string, mid: string, text: string): Promise<boolean> {
+    const b = this.store.bridgeByMid(gateway, mid);
+    const g = b && this.store.grant(b.gid);
+    if (!b || !g || b.state !== "watching" || g.expires <= Date.now()) return false;
+    try {
+      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok: true, more: true });
+      this.store.bridgeSeen(b);
+    } finally {
+      await this.rework(b.room);
+    }
+    return true;
+  }
+
+  /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合落定, 状态行里它消失。 */
+  async bridgeEnd(gateway: string, mid: string): Promise<void> {
+    const b = this.store.bridgeByMid(gateway, mid);
+    if (!b) return;
+    this.store.bridgeEnd(b);
+    await this.rework(b.room);
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
@@ -176,9 +198,9 @@ export class CtxService {
     core.presence.touch(room, now);
   }
 
-  /** 切点 agent.mention.reply 的 core: 回复以它的身份发回原群并引用那条 @; 出错不往群里发 (状态行已写原因)。 */
-  async reply(x: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean }): Promise<{ posted: boolean }> {
-    return { posted: x.ok && (await postAsGrant(this.core(), x.grant, x.channel, x.text, x.seq)) };
+  /** 切点 agent.mention.reply 的 core: 回复以它的身份发回原群, 首段引用那条 @, 盯梢的后续 (more) 是普通消息; 出错不往群里发 (状态行已写原因)。 */
+  async reply(x: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean; more?: boolean }): Promise<{ posted: boolean }> {
+    return { posted: x.ok && (await postAsGrant(this.core(), x.grant, x.channel, x.text, x.more ? undefined : x.seq)) };
   }
 
   private deliver(rd: CtxReader, ev: Envelope): void {
@@ -217,7 +239,9 @@ export class CtxService {
     if (g.target) {
       const b = this.store.bridgeOf(g.id, x.seq);
       if (b?.state === "forwarded" && Date.now() >= b.at + CTX_BRIDGE_TIMEOUT_MS) return out("failed", MENTION_REASON.timeout);
-      return !b ? out("forwarded", MENTION_REASON.forwarding) : b.state === "failed" ? out("failed", b.reason) : out(b.state, MENTION_REASON[b.state]);
+      // 盯梢中首段已发回, 就是已回复
+      const st = b?.state === "watching" ? "replied" : b?.state;
+      return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, MENTION_REASON[st]);
     }
     const cause = this.store.causeOf(g.id, x.channel);
     return cause && cause.seq >= x.seq ? out("delivered") : out("waiting", MENTION_REASON.waiting);

@@ -42,7 +42,7 @@ export type GrantPoints = {
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string }; out: { handled: boolean; messageId?: string } };
   // 它对转发的回复以它的身份发回原群并引用 seq; ok 为假时 text 是出错原因
-  "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean }; out: { posted: boolean } };
+  "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean; more?: boolean }; out: { posted: boolean } };
   // 桥接 Agent 在群里的工作状态 (#681): rows 是它在这个群最近的转发记录; 结果并进在线状态的 typing, until 是客户端留到什么时候; 没有 work 就不显示
   "agent.mention.work": { in: { grant: CtxGrant; channel: string; rows: CtxBridgeRow[]; now: number }; out: { work?: CtxWork; until?: number } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };

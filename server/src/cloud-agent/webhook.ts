@@ -5,6 +5,7 @@ import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
 import { CLOUD_AGENT_ROUTE, RUN_DONE, notifyPluginGroup, runKey } from "./notify";
+import { watchBridge } from "./bridge-watch";
 import { turnReplies } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
@@ -74,11 +75,12 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
   return found?.text?.trim() || preview || NO_TEXT;
 }
 
-/** 桥接回发的正文 (#674): 回合结束 (这次回调) 时把 from 那次转发起它的全部回复按顺序并成一条, 不只取回调那一条; 一条都对不上退回 replyText。 */
-async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<string> {
+/** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条; 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
+async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string }> {
   const list = await listOf(svc, gateway, sent, body);
   const all = list ? turnReplies(list, from, sent.messageId, str(body.messageId) || undefined) : [];
-  return all.length ? all.map((m) => m.text.trim()).join(TURN_SEP) : replyText(svc, gateway, sent, body);
+  if (all.length) return { text: all.map((m) => m.text.trim()).join(TURN_SEP), cur: all.at(-1)!.id };
+  return { text: await replyText(svc, gateway, sent, body), cur: str(body.messageId) };
 }
 
 /** 回复落定后往通知群推一条完成提醒 (只推对得上发送记录的), 带跳转目标直达那个会话。 */
@@ -112,8 +114,8 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
   await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
 }
 
-/** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。 */
-async function bridge(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
+/** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段发回后登记盯梢, 后续回复由闹钟取回陆续发群; 登记不了就当场落定。 */
+async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
   const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
   if (!core.ctx || !row) return false;
   // 这一回合已发回过 (同一 replyTo 又来回调): 不再发, 也不归档
@@ -121,11 +123,15 @@ async function bridge(svc: CloudAgentService, core: Core, gateway: string, body:
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
-  const text = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : str(body.error) || status;
-  return core.ctx.bridged(gateway, sent.message_id, text, ok);
+  const first = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "" };
+  const hit = await core.ctx.bridged(gateway, sent.message_id, first.text, ok);
+  if (!hit || !ok) return hit;
+  if (first.cur && hub.bridges && hub.ctx) await watchBridge(hub.bridges, hub.ctx, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now() });
+  else await core.ctx.bridgeEnd(gateway, sent.message_id);
+  return true;
 }
 
-async function deliver(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
+async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
   const replyTo = str(body.replyTo);
   const sent = replyTo ? svc.sentOf(gateway, replyTo) : undefined;
@@ -146,7 +152,7 @@ async function deliver(svc: CloudAgentService, core: Core, gateway: string, body
     });
   }
   // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)
-  if (sent && (await bridge(svc, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) {
+  if (sent && (await bridge(svc, hub, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) {
     svc.markHook(gateway, status, now);
     return;
   }
@@ -188,7 +194,7 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
     }
     const body = obj(parsed) as HookBody | null;
     if (!body) throw new ApiFail(400, "bad_request", "回调请求体不是 JSON 对象");
-    if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(svc, core, gateway, body, now);
+    if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(svc, hub, core, gateway, body, now);
     svc.finishDelivery(gateway, delivery);
     return json({ ok: true });
   } catch (e) {

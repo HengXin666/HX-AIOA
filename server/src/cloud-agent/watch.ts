@@ -13,8 +13,8 @@ const MAX_ERRORS = 5;
 // tries: 已查过几次 (决定退避间隔); errors: 连续出错几次
 type Row = CloudAgentWatch & { tries: number; errors: number };
 
-/** 正在盯的消息: 一行一条, 只在登记, 退避, 结束时写; 表第一次用到才建。 */
-export class WatchStore {
+/** 正在盯的消息: 一行一条, 只在登记, 退避, 结束时写; 表第一次用到才建。桥接盯梢 (#681) 用同一张表的写法, 行形状自定。 */
+export class WatchStore<R extends { id: string; next: number } = Row> {
   private ready = false;
   constructor(
     private readonly sql: SqlStorage,
@@ -27,12 +27,12 @@ export class WatchStore {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.table} (id TEXT PRIMARY KEY, next INTEGER NOT NULL, body TEXT NOT NULL)`);
   }
 
-  list(): Row[] {
+  list(): R[] {
     this.init();
-    return this.sql.exec<{ body: string }>(`SELECT body FROM ${this.table} ORDER BY next`).toArray().map((r) => JSON.parse(r.body) as Row);
+    return this.sql.exec<{ body: string }>(`SELECT body FROM ${this.table} ORDER BY next`).toArray().map((r) => JSON.parse(r.body) as R);
   }
 
-  put(w: Row): void {
+  put(w: R): void {
     this.init();
     this.sql.exec(`INSERT INTO ${this.table} (id, next, body) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET next = excluded.next, body = excluded.body`, w.id, w.next, JSON.stringify(w));
   }
@@ -54,12 +54,14 @@ export class WatchStore {
 }
 
 export const publicWatch = ({ errors: _e, tries: _t, ...w }: Row): CloudAgentWatch => w;
-const stepOf = (tries: number) => CLOUD_AGENT_WATCH_STEPS_S[Math.min(tries, CLOUD_AGENT_WATCH_STEPS_S.length - 1)]! * SEC;
+/** 第 tries 次之后隔多久再查 (退避, 封顶在最后一档)。 */
+export const stepOf = (tries: number, steps: readonly number[] = CLOUD_AGENT_WATCH_STEPS_S) => steps[Math.min(tries, steps.length - 1)]! * SEC;
 
-async function rearm(store: WatchStore, ctx: PluginContext): Promise<void> {
+/** 闹钟设在表里最早到期的一行, 没有就清掉。 */
+export async function rearm(store: WatchStore<{ id: string; next: number }>, ctx: PluginContext, timer = TIMER_WATCH): Promise<void> {
   const next = store.nextAt();
-  if (next === undefined) await ctx.timers.clear(TIMER_WATCH);
-  else await ctx.timers.set(TIMER_WATCH, next);
+  if (next === undefined) await ctx.timers.clear(timer);
+  else await ctx.timers.set(timer, next);
 }
 
 /** 发送成功且拿到 messageId 时登记; 超过上限就不盯 (调用方自己轮询)。返回登记的 id。 */
