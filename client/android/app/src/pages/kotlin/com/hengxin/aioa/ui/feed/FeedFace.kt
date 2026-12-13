@@ -1,0 +1,196 @@
+package com.hengxin.aioa.ui.feed
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.KitTagChip
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.proto.FeedSeries
+import com.hengxin.aioa.proto.FeedVerdict
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+// 信息流条目的数据与小件 (#666 起从 App 挪到 pages): 卡片, 过渡层, 聊天推送卡共用; 只依赖 kit 与 proto, 截图测试画的就是真件
+
+/** 统一推送卡片的一条, 字段与 protocol/src/v1/feed.ts 一致; key 用于去重和本地标记。 */
+data class FeedItem(
+    val key: String,
+    val title: String,
+    val url: String?,
+    val site: String?,
+    val kind: String,
+    val status: String?,
+    val summary: String?,
+    val todo: String?,
+    val until: String?,
+    val heat: Int?,
+    val links: List<Pair<String, String>>,
+    val source: String,
+    val ts: Long,
+    val seq: Long,
+    // 旧格式推送的原 HTML 卡片, 没有链接时点开看它
+    val html: String? = null,
+    // 原帖发布时间, 0 = 推送方没给
+    val at: Long = 0,
+    // 点赞数, 评论数; 推送方拿不到就是 null, 界面不显示
+    val likes: Int? = null,
+    val replies: Int? = null,
+    // 依据 (#666): 走势, 判词, 点开后的只读详情 (插件界面节点的 JSON 文本)
+    val series: FeedSeries? = null,
+    val verdict: FeedVerdict? = null,
+    val detail: String? = null,
+) {
+    /** 显示用的时间: 发布时间, 没有就用消息的服务端时间。 */
+    val time: Long get() = if (at > 0) at else ts
+}
+
+const val ST_OK = "ok"
+const val ST_GO = "go"
+const val ST_DOUBT = "doubt"
+const val ST_DEAD = "dead"
+val STATUS_LABEL = mapOf(ST_OK to "有效", ST_GO to "进行中", ST_DOUBT to "存疑", ST_DEAD to "失效")
+
+const val MARK_USED = "used"
+const val MARK_DEAD = "dead"
+const val MARK_STAR = "star"
+
+/** 本机标记 (用过了, 我标的失效, 收藏); App 存 SharedPreferences, 截图用内存版。界面读 version 重组。 */
+interface FeedMarkStore {
+    val version: Int
+    fun has(set: String, key: String): Boolean
+    fun toggle(set: String, key: String)
+
+    /** 实际状态: 我标了失效就是失效, 否则用推送方给的。 */
+    fun status(it: FeedItem): String? = if (has(MARK_DEAD, it.key)) ST_DEAD else it.status
+}
+
+/** 站点图标: App 给网站 favicon (MailAvatar), 截图与没给时用 Kit 头像。 */
+val LocalFeedSiteIcon = staticCompositionLocalOf<@Composable (site: String, size: Dp, fill: Boolean) -> Unit> {
+    { site, size, _ -> KitAvatar(site, size, Face.Other()) }
+}
+
+private val TAG = RoundedCornerShape(AioaShape.tag)
+
+@Composable
+fun statusColor(st: String): Color = Aioa.colors.let { c ->
+    when (st) { ST_OK -> c.success; ST_GO -> c.accent; ST_DOUBT -> c.warning; else -> c.textSecondary }
+}
+
+// 类别是有色淡底 (同 Web secondary Badge 的分组感), 状态与判词是中性胶囊 + 语义色圆点 (list-row #600, 同 Web Badge outline dot)
+@Composable
+fun SoftTag(text: String, color: Color) = com.hengxin.aioa.kit.SoftTag(text, color)
+
+@Composable
+fun FeedStatusTag(st: String) = KitTagChip(KitTag(STATUS_LABEL.getValue(st)), statusColor(st))
+
+@Composable
+fun LinkChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val c = Aioa.colors
+    Row(modifier.clip(TAG).clickable(onClick = onClick).padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon("link", c.accent, 13.dp)
+        Spacer(Modifier.width(3.dp))
+        KText(label, c.accent, 12)
+    }
+}
+
+/** 时间, 热度, 点赞, 评论, 截止; 卡片和过渡层共用, 没有的字段不画。 */
+@Composable
+fun FeedMetas(it: FeedItem, pushedToo: Boolean = false) {
+    Meta("clock", feedTime(it.time))
+    if (pushedToo && it.at > 0 && it.at != it.ts) Meta("send", "推送 ${feedTime(it.ts)}")
+    it.heat?.takeIf { h -> h > 0 }?.let { h -> Meta("flame", countText(h)) }
+    it.likes?.let { n -> Meta("thumbs-up", countText(n)) }
+    it.replies?.let { n -> Meta("message-circle", countText(n)) }
+    it.until?.let { u -> Meta("calendar-days", "截止 $u") }
+}
+
+private const val WAN = 10_000
+
+/** 一万以下原样, 以上写 "1.2万" (同 Web countText)。 */
+fun countText(n: Int): String = if (n < WAN) "$n" else "%.1f万".format(n / WAN.toFloat()).replace(".0万", "万")
+
+/** 今年内 "11-25 14:03", 往年带年份。 */
+fun feedTime(ms: Long, now: Long = System.currentTimeMillis()): String {
+    val year = { t: Long -> Calendar.getInstance().apply { timeInMillis = t }.get(Calendar.YEAR) }
+    val fmt = if (year(ms) == year(now)) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm"
+    return SimpleDateFormat(fmt, Locale.ROOT).format(Date(ms))
+}
+
+@Composable
+fun Meta(icon: String, text: String) {
+    val c = Aioa.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, c.textSecondary, 13.dp)
+        Spacer(Modifier.width(3.dp))
+        Paragraph(text, c.textSecondary, 12)
+    }
+}
+
+// 标题档位: 卡片 15, 详情 18; 行高 +6 (同 kit Paragraph)
+internal const val CARD_TITLE_SP = 15
+internal const val PEEK_TITLE_SP = 18
+
+/** 条目标题: kit 字体与字距, 可换行, 失效的条目划掉 (kit Text 没有删除线, 这里用 BasicText)。 */
+@Composable
+internal fun FeedTitle(text: String, sizeSp: Int, dead: Boolean, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    androidx.compose.foundation.text.BasicText(
+        text,
+        modifier,
+        style = androidx.compose.ui.text.TextStyle(
+            color = Aioa.colors.text,
+            fontSize = sizeSp.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = (sizeSp + 6).sp,
+            textDecoration = if (dead) TextDecoration.LineThrough else null,
+        ),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = maxLines,
+    )
+}
+
+private fun org.json.JSONObject.s(k: String) = optString(k).trim().ifEmpty { null }
+private fun org.json.JSONObject.count(k: String): Int? = if (has(k)) optDouble(k).takeIf { it.isFinite() && it >= 0 }?.toInt() else null
+
+/** data.feed.items 里的一条; 没有标题的跳过。 */
+fun feedItemOf(o: org.json.JSONObject, source: String, ts: Long, seq: Long): FeedItem? {
+    val title = o.s("title") ?: return null
+    val url = o.s("url")
+    val links = o.optJSONArray("links")?.let { a -> (0 until a.length()).mapNotNull { j -> a.optJSONObject(j)?.let { l -> l.s("label")?.let { lb -> l.s("url")?.let { u -> lb to u } } } } }.orEmpty()
+    return FeedItem(
+        key = o.s("id") ?: url ?: "$source:$title",
+        title = title, url = url, site = o.s("site"),
+        kind = o.s("kind") ?: TAG_OTHER,
+        status = o.s("status")?.takeIf { it in STATUS_LABEL },
+        summary = o.s("summary"), todo = o.s("todo"), until = o.s("until"),
+        heat = if (o.has("heat")) o.optDouble("heat").toInt() else null,
+        links = links, source = source, ts = ts, seq = seq, at = o.optLong("at"),
+        likes = o.count("likes"), replies = o.count("replies"),
+        series = com.hengxin.aioa.proto.FeedDeep.series(o.optJSONObject("series")),
+        verdict = com.hengxin.aioa.proto.FeedDeep.verdict(o.optJSONObject("verdict")),
+        detail = com.hengxin.aioa.proto.FeedDeep.detail(o.optJSONArray("detail")),
+    )
+}

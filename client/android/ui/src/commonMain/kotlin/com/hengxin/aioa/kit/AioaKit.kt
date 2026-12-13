@@ -117,8 +117,13 @@ fun KitTabs(
 /** 一排数字格: 数字中性色, 语义色只点在说明前的圆点上。 */
 @Composable
 fun KitStats(items: List<KitStat>, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth()) {
-        AdaptiveGrid(items, minCell = STAT_MIN, maxCols = items.size.coerceAtLeast(1)) { s ->
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        // 一行放不下时按行数均分 (4 格放成 2 + 2, 不留 3 + 1 的孤格)
+        val n = items.size.coerceAtLeast(1)
+        val gap = Aioa.metrics.gap
+        val fit = ((maxWidth + gap) / (STAT_MIN + gap)).toInt().coerceIn(1, n)
+        val rows = (n + fit - 1) / fit
+        AdaptiveGrid(items, minCell = STAT_MIN, maxCols = (n + rows - 1) / rows) { s ->
             StatTile(null, s.value, s.label, Modifier.fillMaxWidth(), dot = s.tone.takeIf { it != KitTone.Default }?.color())
         }
     }

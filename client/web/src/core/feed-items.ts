@@ -1,4 +1,4 @@
-import { FEED_STATUSES, type FeedStatus, type FeedTag } from "@hx-aioa/protocol";
+import { FEED_STATUSES, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 import { Emitter } from "./emitter";
 
@@ -18,6 +18,10 @@ export type FeedEntry = {
   likes?: number;
   replies?: number;
   links: { label: string; url: string }[];
+  // 推送方查过的依据: 走势, 判词, 点开后的只读详情 (#666); 服务端已按协议校验
+  series?: FeedSeries;
+  verdict?: FeedVerdict;
+  detail?: ViewNode[];
   source: string;
   // 显示用时间: 原帖发布时间, 没有用消息时间
   time: number;
@@ -29,6 +33,13 @@ const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v 
 const atOf = (v: unknown): number => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) || 0 : 0);
 
 // 一条消息的 data.feed; 没有 feed 的旧格式消息整条当一项, 样式统一
+const WAN = 10_000;
+
+/** 计数: 一万以下原样, 以上写 "3.9万" (同安卓 countText)。 */
+export function countText(n: number): string {
+  return n < WAN ? String(n) : `${(n / WAN).toFixed(1).replace(/\.0$/, "")}万`;
+}
+
 function entriesOf(m: Message): FeedEntry[] {
   const d = m.kind === "event" ? m.data : null;
   const feed = d?.feed;
@@ -56,6 +67,9 @@ function entriesOf(m: Message): FeedEntry[] {
         likes: count(o.likes),
         replies: count(o.replies),
         links: o.links ?? [],
+        ...(o.series ? { series: o.series } : {}),
+        ...(o.verdict ? { verdict: o.verdict } : {}),
+        ...(o.detail?.length ? { detail: o.detail } : {}),
         source,
         time: at > 0 ? at : m.ts,
         ts: m.ts,

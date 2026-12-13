@@ -96,7 +96,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Tree -> PvTree(n.nodes, n.empty)
         is PvNode.Progress -> KitSteps(n.i, n.n, label = n.label, tone = kitTone(n.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary, live = n.live)
         is PvNode.Table -> KitTable(n.cols, n.rows)
-        is PvNode.Image -> KitMedia(n.url, host::open, alt = n.alt)
+        is PvNode.Image -> KitMedia(n.url, host::open, alt = n.alt, onView = { host.view(it, n.alt) })
         is PvNode.Link -> KitLink(n.label, { host.open(n.url) })
         is PvNode.Actions -> KitActions(n.items.map { pvButton(it, host) })
         is PvNode.Form -> PvForm(n)

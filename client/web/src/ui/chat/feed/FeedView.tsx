@@ -1,30 +1,30 @@
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { Card } from "@hx/ui/ui/card";
-import { FEED_STATUS_LABEL, feedTagsOf, type FeedTag } from "@hx-aioa/protocol";
-import { Badge } from "@hx/ui/ui/badge";
+import { feedTagsOf, type FeedTag } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { Ban, Check, Heart, MessageCircle, Star, ThumbsUp } from "lucide-react";
+import { Check } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
-import { nav } from "../../../app/router";
+import { nav, useLoc } from "../../../app/router";
+import { feedExpand, feedExpandedKey } from "../../../core/feed-expand";
 import { chats, titleOf } from "../../../core/chats";
-import { EXTERNAL, LOCALE, TXT_LOAD_MORE } from "../../../core/constants";
-import { feedEntries, feedMarks, labelOf, MARK_DEAD, MARK_STAR, MARK_USED, TAG_OTHER, type FeedEntry } from "../../../core/feed-items";
-import { shortTime } from "../../ChatList";
+import { LOCALE, TXT_LOAD_MORE } from "../../../core/constants";
+import { feedEntries, feedMarks, labelOf, MARK_STAR, MARK_USED, TAG_OTHER, type FeedEntry } from "../../../core/feed-items";
 import { PageHeader } from "../../kit/Panes";
 import { KitLoading, KitChips } from "../../kit";
+import { FeedCard } from "./FeedCard";
 
 const TABS = ["今天", "全部", "收藏", "用过"] as const;
 type Tab = (typeof TABS)[number];
 const LIVE = new Set(["ok", "go"]);
 const MAX_STATS = 4;
-const STATUS_DOT = { ok: "success", go: "info", doubt: "warning", dead: "muted" } as const;
 
 const startOfDay = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 const useMarks = () => useSyncExternalStore((fn) => feedMarks.changed.on(fn), () => feedMarks.version);
 
 // 信息流群 (对照安卓 feed/FeedView.kt): 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过, 类别筛选, 只看有效
+// 展开哪一条记在地址里 (切点 ui.feed.expand, #666): #/chat/<群>/<条目 key>, 刷新, 前进后退, 发链接都能回到展开状态
 export default function FeedView({ channel, narrow, onPane }: { channel: string; narrow: boolean; onPane?: () => void }) {
   useChats();
   useMarks();
@@ -34,6 +34,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   const [tab, setTab] = useState<Tab>("今天");
   const [kind, setKind] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  const open = feedExpandedKey(useLoc());
 
   useEffect(() => {
     void chats.loadThread(channel).catch((e: Error) => kitToast.error(e.message));
@@ -76,7 +77,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
           {!thread && <KitLoading />}
           {thread && shown.length === 0 && <p className="col-span-full p-10 text-center text-sm text-muted-foreground">{tab === "收藏" ? "还没有收藏, 点条目右上角的星标收藏" : "这里还没有内容"}</p>}
           {shown.map((e) => (
-            <FeedCard key={e.key} e={e} tags={tags} />
+            <FeedCard key={e.key} e={e} tags={tags} open={open === e.key} onOpen={(v) => feedExpand({ channel, key: e.key, open: v })} />
           ))}
         </div>
         {thread?.more && thread.synced && (
@@ -121,81 +122,5 @@ function Stat({ label, n }: { label: string; n: number }) {
       <span className="text-2xl font-bold text-foreground">{n}</span>
       <span className="text-xs text-muted-foreground">{label}</span>
     </div>
-  );
-}
-
-function FeedCard({ e, tags }: { e: FeedEntry; tags: FeedTag[] }) {
-  const status = feedMarks.status(e);
-  const used = feedMarks.has(MARK_USED, e.key);
-  const star = feedMarks.has(MARK_STAR, e.key);
-  const mine = feedMarks.has(MARK_DEAD, e.key);
-  const title = e.url ? (
-    <a href={e.url} {...EXTERNAL} className="hover:underline">
-      {e.title}
-    </a>
-  ) : (
-    e.title
-  );
-  return (
-    <Card className={`flex flex-col gap-2 p-3 ${used || status ==="dead" ? "opacity-60" : ""}`}>
-      <div className="flex items-start gap-2">
-        <h4 className="min-w-0 flex-1 text-sm font-semibold break-words text-foreground">{title}</h4>
-        <Button size="icon-xs" variant="ghost" aria-label={star ? "取消收藏" : "收藏"} aria-pressed={star} onClick={() => feedMarks.toggle(MARK_STAR, e.key)}>
-          <Star className={star ? "fill-current text-warning" : ""} />
-        </Button>
-      </div>
-      <div className="flex flex-wrap items-center gap-1">
-        <Badge variant="secondary">{labelOf(tags, e.kind)}</Badge>
-        {status && (
-          <Badge variant="outline" dot={STATUS_DOT[status]}>
-            {FEED_STATUS_LABEL[status]}
-          </Badge>
-        )}
-        {e.until && <Badge variant="outline">截止 {e.until}</Badge>}
-      </div>
-      {e.summary && <p className="line-clamp-4 text-sm break-words whitespace-pre-wrap text-muted-foreground">{e.summary}</p>}
-      {e.todo && <p className="text-xs text-foreground">要做: {e.todo}</p>}
-      <div className="mt-auto flex items-center gap-3 text-xs text-muted-foreground [&_svg]:size-3.5">
-        <span>
-          {e.site || e.source} · {shortTime(e.time)}
-        </span>
-        {e.heat !== undefined && (
-          <span className="flex items-center gap-0.5">
-            <Heart />
-            {e.heat}
-          </span>
-        )}
-        {e.likes !== undefined && (
-          <span className="flex items-center gap-0.5">
-            <ThumbsUp />
-            {e.likes}
-          </span>
-        )}
-        {e.replies !== undefined && (
-          <span className="flex items-center gap-0.5">
-            <MessageCircle />
-            {e.replies}
-          </span>
-        )}
-        <span className="ml-auto flex gap-1">
-          {e.links.slice(0, 1).map((l) => (
-            <a key={l.url} href={l.url} {...EXTERNAL} className="text-brand hover:underline">
-              {l.label}
-              {e.links.length > 1 ? ` +${e.links.length - 1}` : ""}
-            </a>
-          ))}
-        </span>
-      </div>
-      <div className="flex gap-1">
-        <Button size="xs" variant={used ? "secondary" : "ghost"} onClick={() => feedMarks.toggle(MARK_USED, e.key)}>
-          <Check />
-          {used ? "已用过" : "用过了"}
-        </Button>
-        <Button size="xs" variant={mine ? "secondary" : "ghost"} onClick={() => feedMarks.toggle(MARK_DEAD, e.key)}>
-          <Ban />
-          {mine ? "已标失效" : "标失效"}
-        </Button>
-      </div>
-    </Card>
   );
 }

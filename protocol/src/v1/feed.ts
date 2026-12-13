@@ -2,6 +2,7 @@
 // 放在事件 data.feed 里; text / title 仍是一句摘要, 给通知和列表用 (不写则由服务端按条目生成)。
 
 import { DEFAULT_FEED_TAGS, FEED_TAG_ID, tagLabel, type FeedTag } from "./feed-tags";
+import { checkPluginView, MAX_VIEW_SPARK, VIEW_TONES, VIEW_VERSION, type ViewNode, type ViewTone } from "./plugin-view";
 
 // kind 是群里声明过的标签 id (见 feed-tags.ts); 格式在这里查, 是否属于本群由服务端按群查
 export type FeedKind = string;
@@ -11,11 +12,21 @@ export type FeedStatus = (typeof FEED_STATUSES)[number];
 export const FEED_STATUS_LABEL: Record<FeedStatus, string> = { ok: "有效", go: "进行中", doubt: "存疑", dead: "失效" };
 
 export type FeedLink = { label: string; url: string };
+/** 参考线: 如 90 天低点, 目标价。 */
+export type FeedRef = { value: number; label?: string };
+/**
+ * 一条走势: values 按时间先后, 2 到 MAX_VIEW_SPARK 个; 时刻二选一: at 逐点 (毫秒, 递增), 或 from / to 首末点 (中间等距), 都不给就只画形状;
+ * currency 是 ISO 4217 代码 (CNY 显示成 ¥), 否则 unit 写在数字后; low / high 画成参考线。
+ */
+export type FeedSeries = { values: number[]; at?: number[]; from?: number; to?: number; label?: string; unit?: string; currency?: string; low?: FeedRef; high?: FeedRef };
+/** 判词: text 是一个结论 (如 "等" "现在买"), tone 给语气色, note 是一句理由。 */
+export type FeedVerdict = { text: string; tone?: ViewTone; note?: string };
 /**
  * 一条: title 必填; id 用于跨批次去重 (不写用 url); site 为来源站点域名 (不写取 url 的域名, 用来显示网站图标);
  * todo 是 "要做什么才能拿到"; until 是截止日期 (如 2026-11-30); heat 是热度 (站点给的综合热度或浏览数);
  * likes 点赞数, replies 评论 / 回复数, 拿不到就不写, 各端没有就不显示;
- * at 是原帖发布时间 (毫秒, 也收 ISO 字符串), 不写时各端用消息时间。
+ * at 是原帖发布时间 (毫秒, 也收 ISO 字符串), 不写时各端用消息时间;
+ * series 是一条数值走势 (价格, 指标), verdict 是一句判词, detail 是点开后的只读插件界面节点 (形状与上限见下面)。
  */
 export type FeedItem = {
   title: string;
@@ -32,6 +43,9 @@ export type FeedItem = {
   replies?: number;
   at?: number;
   links?: FeedLink[];
+  series?: FeedSeries;
+  verdict?: FeedVerdict;
+  detail?: ViewNode[];
 };
 // source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名
 export type FeedData = { source?: string; items: FeedItem[] };
@@ -45,6 +59,15 @@ const MAX_FEED_URL = 2000;
 const MAX_FEED_LINKS = 4;
 const URL_RE = /^https?:\/\//i;
 const SECONDS_LIMIT = 1e11;
+const MAX_FEED_VERDICT = 12;
+const MAX_FEED_UNIT = 8;
+// detail 每条与一条消息里 series + detail 合计的上限, 不让一批推送撑大单行存储
+export const MAX_FEED_DETAIL_BYTES = 32_000;
+export const MAX_FEED_EXTRA_BYTES = 128_000;
+const CURRENCY_RE = /^[A-Z]{3}$/;
+const CURRENCY_SIGN: Record<string, string> = { CNY: "¥", USD: "$", EUR: "€", JPY: "¥", GBP: "£", HKD: "HK$" };
+// 详情只读: 信息流没有插件接住动作, 带这些键的节点拒收
+const ACTION_KEYS = ["action", "actions", "toggle"];
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const optStr = (v: unknown, max: number) => v === undefined || (typeof v === "string" && v.length <= max);
@@ -84,7 +107,82 @@ function parseItem(r: unknown, i: number): FeedItem | string {
     }
     if (links.length) out.links = links;
   }
+  if (r.series !== undefined) {
+    const v = parseSeries(r.series, `${at}.series`);
+    if (typeof v === "string") return v;
+    out.series = v;
+  }
+  if (r.verdict !== undefined) {
+    const v = parseVerdict(r.verdict, `${at}.verdict`);
+    if (typeof v === "string") return v;
+    out.verdict = v;
+  }
+  if (r.detail !== undefined) {
+    const v = parseDetail(r.detail, `${at}.detail`);
+    if (typeof v === "string") return v;
+    out.detail = v;
+  }
   return out;
+}
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+function parseRef(v: unknown, at: string): FeedRef | string {
+  if (!isObj(v) || !isNum(v.value) || !optStr(v.label, MAX_FEED_SHORT)) return `${at} 需要 {value: 数字, label?: 字符串}`;
+  return typeof v.label === "string" && v.label ? { value: v.value, label: v.label } : { value: v.value };
+}
+
+function parseSeries(v: unknown, at: string): FeedSeries | string {
+  if (!isObj(v)) return `${at} 需要是对象`;
+  const { values } = v;
+  if (!Array.isArray(values) || values.length < 2 || values.length > MAX_VIEW_SPARK || !values.every(isNum)) return `${at}.values 需要 2 到 ${MAX_VIEW_SPARK} 个数字`;
+  const out: FeedSeries = { values: values as number[] };
+  if (v.at !== undefined) {
+    const times = Array.isArray(v.at) ? v.at.map(timeOf) : [];
+    if (times.length !== values.length || times.some((t, i) => !t || (i > 0 && t < times[i - 1]!))) return `${at}.at 需要与 values 一样多的递增时间`;
+    out.at = times as number[];
+  }
+  const from = timeOf(v.from);
+  const to = timeOf(v.to);
+  if (from === null || to === null || (from && to && from >= to) || Boolean(from) !== Boolean(to)) return `${at}.from / to 需要成对的时间且 from 早于 to`;
+  if (from && to) Object.assign(out, { from, to });
+  if (!optStr(v.label, MAX_FEED_SHORT) || !optStr(v.unit, MAX_FEED_UNIT)) return `${at} label / unit 过长`;
+  if (v.currency !== undefined && !(typeof v.currency === "string" && CURRENCY_RE.test(v.currency))) return `${at}.currency 需要 ISO 4217 代码, 如 CNY`;
+  for (const k of ["label", "unit", "currency"] as const) if (typeof v[k] === "string" && v[k]) out[k] = v[k] as string;
+  for (const k of ["low", "high"] as const) {
+    if (v[k] === undefined) continue;
+    const ref = parseRef(v[k], `${at}.${k}`);
+    if (typeof ref === "string") return ref;
+    out[k] = ref;
+  }
+  return out;
+}
+
+function parseVerdict(v: unknown, at: string): FeedVerdict | string {
+  if (!isObj(v) || typeof v.text !== "string" || !v.text.trim() || v.text.length > MAX_FEED_VERDICT) return `${at}.text 必填 (不超过 ${MAX_FEED_VERDICT} 字)`;
+  if (v.tone !== undefined && !(VIEW_TONES as readonly unknown[]).includes(v.tone)) return `${at}.tone 只能是 ${VIEW_TONES.join(" / ")}`;
+  if (!optStr(v.note, MAX_FEED_TODO)) return `${at}.note 过长`;
+  const out: FeedVerdict = { text: v.text.trim() };
+  if (v.tone) out.tone = v.tone as ViewTone;
+  if (typeof v.note === "string" && v.note) out.note = v.note;
+  return out;
+}
+
+// 动作节点 (actions, form) 与带 action / actions / toggle 键的对象都算
+function hasAction(v: unknown): boolean {
+  if (Array.isArray(v)) return v.some(hasAction);
+  if (!isObj(v)) return false;
+  if (v.t === "form" || v.t === "actions" || ACTION_KEYS.some((k) => v[k] !== undefined)) return true;
+  return Object.values(v).some(hasAction);
+}
+
+function parseDetail(v: unknown, at: string): ViewNode[] | string {
+  if (!Array.isArray(v) || !v.length) return `${at} 需要插件界面节点数组`;
+  if (JSON.stringify(v).length > MAX_FEED_DETAIL_BYTES) return `${at} 超过 ${MAX_FEED_DETAIL_BYTES} 字节`;
+  const errs = checkPluginView({ v: VIEW_VERSION, nodes: v });
+  if (errs.length) return `${at}: ${errs.slice(0, 3).join("; ")}`;
+  if (hasAction(v)) return `${at} 只读, 不能带 actions / form / toggle`;
+  return v as ViewNode[];
 }
 
 // 发布时间: 不写给 0, 写错给 null
@@ -109,11 +207,14 @@ export function parseFeed(v: unknown): FeedData | string {
   if (!v.items.length || v.items.length > MAX_FEED_ITEMS) return `feed.items 需要 1 到 ${MAX_FEED_ITEMS} 条`;
   if (!optStr(v.source, MAX_FEED_SHORT)) return "feed.source 过长";
   const items: FeedItem[] = [];
+  let extra = 0;
   for (let i = 0; i < v.items.length; i++) {
     const it = parseItem(v.items[i], i);
     if (typeof it === "string") return it;
+    extra += (it.series ? JSON.stringify(it.series).length : 0) + (it.detail ? JSON.stringify(it.detail).length : 0);
     items.push(it);
   }
+  if (extra > MAX_FEED_EXTRA_BYTES) return `feed 里 series 与 detail 合计超过 ${MAX_FEED_EXTRA_BYTES} 字节`;
   const out: FeedData = { items };
   if (typeof v.source === "string" && v.source) out.source = v.source;
   return out;
@@ -127,4 +228,32 @@ export function feedText(f: FeedData, tags: FeedTag[] = DEFAULT_FEED_TAGS): stri
   const parts = [...by.keys()].map((k) => `${tagLabel(tags, k)} ${by.get(k)}${ok(k) ? ` (有效 ${ok(k)})` : ""}`);
   const head = `${f.source ? `${f.source} ` : ""}新到 ${f.items.length} 条: ${parts.join(" · ")}`;
   return `${head}\n${f.items.slice(0, 2).map((it) => it.title).join(", ")}`;
+}
+
+/** 走势里的一个数按单位写出: 有 currency 写成 "¥1,241", 否则 "1,241 GB" (unit 跟在后面)。 */
+export function feedValueText(s: Pick<FeedSeries, "unit" | "currency">, v: number): string {
+  const n = v.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+  if (s.currency) return `${CURRENCY_SIGN[s.currency] ?? `${s.currency} `}${n}`;
+  return s.unit ? `${n} ${s.unit}` : n;
+}
+
+/** 每个点的时刻: 逐点 at, 或 from / to 等距插值; 都没给是 null (只画形状)。 */
+export function feedSeriesTimes(s: FeedSeries): number[] | null {
+  if (s.at) return s.at;
+  if (s.from === undefined || s.to === undefined) return null;
+  const { from, to } = s;
+  const last = s.values.length - 1;
+  return s.values.map((_, i) => Math.round(from + ((to - from) * i) / last));
+}
+
+export type FeedSeriesStats = { first: number; last: number; min: number; minAt: number; max: number; maxAt: number; change: number };
+
+/** 卡片上的几个数: 现价 (最后一个), 区间低点 / 高点与下标, 相对第一个点的变化 (0.09 = +9%)。 */
+export function feedSeriesStats(s: FeedSeries): FeedSeriesStats {
+  const v = s.values;
+  const first = v[0]!;
+  const last = v[v.length - 1]!;
+  const min = Math.min(...v);
+  const max = Math.max(...v);
+  return { first, last, min, minAt: v.indexOf(min), max, maxAt: v.lastIndexOf(max), change: first ? last / first - 1 : 0 };
 }
