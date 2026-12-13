@@ -20,7 +20,7 @@ class MentionOpsTest {
         val list = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf(Mentions.ALL, "agent:k1", "u2"), list.map { it.token })
         assertEquals(listOf(MentionKind.All, MentionKind.Cloud, MentionKind.Member), list.map { it.kind })
-        assertEquals("云 Agent · 定时巡群 · 群主接入", list[1].sub)
+        assertEquals("云 Agent · 定时巡群 · 读写 · 群主接入", list[1].sub)
     }
 
     // #661: @ 候选与成员栏同一批; 只读的只在成员栏 (标只读), 没接入的两处都不进候选

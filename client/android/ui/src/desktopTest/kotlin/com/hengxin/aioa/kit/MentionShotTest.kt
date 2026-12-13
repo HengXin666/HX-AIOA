@@ -99,7 +99,7 @@ private val MEMBERS = listOf("HX" to "在线", "林" to "在线", "小明" to "5
 
 private data class MPick(val id: String, val name: String, val sub: String, val kind: MentionKind)
 // 候选: 只列收 @ 的 (AgentKinds.mentionable), 只读的 Codex 与没接入的 Gemini 不在; 备注写种类与谁接入
-private val PICKS = listOf(MPick("all", "全体成员", "${MEMBERS.size} 人", MentionKind.All), MPick("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", MentionKind.Cloud)) +
+private val PICKS = listOf(MPick("all", "全体成员", "${MEMBERS.size} 人", MentionKind.All), MPick("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.MODE_LABEL.getValue("readwrite")} · ${AgentKinds.CLOUD_NOTE}", MentionKind.Cloud)) +
     BOTS.filter { AgentKinds.mentionable(it.joined, it.canMention) }.map { MPick(it.id, it.name, "${AgentKinds.familyLabel(it.kind)} · ${AgentKinds.railTag(it.joined, it.canMention, it.mode)} · ${it.issuer} 接入", AgentKinds.mentionKind(it.kind)) } +
     MEMBERS.filter { it.first != ME.name }.map { (n, _) -> MPick("u_$n", n, AgentKinds.MEMBERS, MentionKind.Member) }
 
@@ -155,11 +155,11 @@ private fun DeliveryRoom() {
         ChatRoomState(ME) { "20:16" }.apply {
             (baseMsgs() + listOf(
                 ChatMsg("m2", ME, ASK_GROK, "20:10", at = AT),
-                ChatMsg("a2", GROK, "收到, 我先看截图再回你。", "20:11"),
+                ChatMsg("a2", GROK, "看了, 主按钮左右间距差 4dp, 我在对话里跟你说细节。", "20:11", replyTo = "m2"),
                 ChatMsg("m4", ME, "@Claude Code 晚上跑一遍桌面测试", "20:12", at = AT),
                 ChatMsg("m5", ME, ASK_CODEX, "20:13", at = AT),
                 ChatMsg("m6", ME, ASK_HARK, "20:14", at = AT + "Hark"),
-                ChatMsg("a6", HARK, "看了, 是登录接口返回 401 时没清旧令牌, 我在对话里给了修法。", "20:15"),
+                ChatMsg("a6", HARK, "看了, 是登录接口返回 401 时没清旧令牌, 我在对话里给了修法。", "20:15", replyTo = "m6"),
                 ChatMsg("m7", ME, "@Hark 顺便看下注册页", "20:16", at = AT + "Hark"),
             )).forEach { append(it, animate = false) }
             subtitle = LIVE
@@ -177,6 +177,8 @@ private fun EmbeddedChat(m: Modifier) {
             listOf(
                 ChatMsg("c1", ME, "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", "19:46", divider = "今天 19:46"),
                 ChatMsg("c2", GW, "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 我的回复会发回群; 要单独交代的直接在这里跟我说。", "19:47"),
+                ChatMsg("c3", ME, "HX 在群「HX-AIOA 反馈」@你:\n$ASK_GROK", "20:10", divider = "20:10"),
+                ChatMsg("c4", GW, "看了, 主按钮左右间距差 4dp, 我在对话里跟你说细节。", "20:11"),
             ).forEach { append(it, animate = false) }
             names = true
             hint = "发给 $ACCOUNT"
@@ -206,7 +208,7 @@ private fun AgentSheet(status: MentionDelivery, embedded: Boolean, quote: String
 }
 
 // 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
-private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, null, poll = true)) +
+private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, null, tag = AgentKinds.MODE_LABEL.getValue("readwrite"), poll = true)) +
     BOTS.map { RailAgent(it.id, it.name, botSub(it), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }) }
 
 /** 成员页 (同 App RoomMembersPage): Agent 段在前, 再是一段群成员 (群主排前带身份标, 同 Web 右栏)。 */
@@ -249,7 +251,7 @@ class MentionShotTest {
 
     @Test fun 投递状态_亮色() = shot(false, "09-mention-delivery-light") { DeliveryRoom() }
 
-    @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists(); onNodeWithText(MentionDeliveries.echo(ASK_GROK), substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2); onNodeWithText(ACCOUNT).assertExists() }) { DeliveryRoom(); AgentSheet(DELIVERED, true, ASK_GROK) }
+    @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists(); onNodeWithText(MentionDeliveries.echo(ASK_GROK), substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2); assertTrue(onAllNodesWithText(ACCOUNT).fetchSemanticsNodes().isNotEmpty()) }) { DeliveryRoom(); AgentSheet(DELIVERED, true, ASK_GROK) }
 
     @Test fun 临时对话_失败() = shot(true, "09-agent-chat-failed", { onAllNodesWithText(FAILED.line).assertCountEquals(1); onNodeWithText(MentionDeliveries.echo(ASK_CODEX), substring = true).assertExists(); onAllNodesWithText(FAILED.reason!!, substring = true).assertCountEquals(2); onAllNodesWithText(MentionDeliveries.GROUP_CHAT, substring = true).assertCountEquals(0) }) { DeliveryRoom(); AgentSheet(FAILED, false, ASK_CODEX) }
 

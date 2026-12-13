@@ -114,7 +114,7 @@ const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : MOCK_BOTS;
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),
-    ev(src("ctx:ctx_grok", "Grok", "ctx"), "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", 1.5),
+    ev(src("ctx:ctx_grok", "Grok", "ctx"), "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", 1.5, { reply: { seq: 0, id: "e-grok", src: "HX", text: "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对" } }),
     ev(me, "@Claude Code 再跑一遍 e2e", 1, { mentions: ["ctx:ctx_claude"] }),
     ev(me, "@Hark 登录页报错帮看下原因", 0.8, { mentions: ["ctx:ctx_hark"] }),
     ev(src("ctx:ctx_hark", "Hark", "ctx"), "看了, 是登录接口返回 401 时没清旧令牌, 改 auth.ts 里的重试即可。", 0.5, { reply: { seq: 0, id: "e-hark", src: "HX", text: "@Hark 登录页报错帮看下原因" } }),
@@ -131,6 +131,8 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
 const GROK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
   { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 我的回复会发回群; 要单独交代的直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
+  { id: "h3", role: "user", text: "HX 在群「AIOA 开发群」@你:\n@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", blocks: [], createdAt: NOW - 2 * MIN },
+  { id: "h4", role: "assistant", text: "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", blocks: [], createdAt: NOW - 1.5 * MIN },
 ];
 // 假的云 Agent 网关: 临时对话里嵌的对话组件要读账号, 会话, 消息
 function caRoute(path: string): unknown {

@@ -1,4 +1,4 @@
-import { AGENT_NOT_JOINED, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { AGENT_NOT_JOINED, CTX_AGENT_MODE_LABEL, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -156,7 +156,7 @@ export function RailAgents({ channel }: { channel: string }) {
             title={p.name}
             sub={`${kindTitle("cloud-poll")} · 群主接入`}
             media={<KitAvatar face={{ kind: "agent", brand: true, photo: faces.sender(p.sourceId)?.avatar }} name={p.name} size="sm" />}
-            badges={[live(false, pollListening(p, pres.listening))]}
+            badges={[live(false, pollListening(p, pres.listening)), { text: CTX_AGENT_MODE_LABEL.readwrite }]}
             onOpen={() => setOpen({ name: p.name })}
             attrs={{ "data-rail-agent": "poll" }}
           />
