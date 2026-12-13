@@ -17,8 +17,8 @@ export { KitImagePicker, useKitImagePicker, type KitCrop, type KitImagePickerApi
 export { KitImageViewer, type KitImage, type KitViewerAction } from "./image-viewer";
 export { KitChips, KitSegment, type KitChoice } from "./picker";
 export { filterPeople, KitPeoplePicker, type PeopleScope, type Person, type RoleOption } from "./people-picker";
-export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./chart";
-export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
+export { KitCombo, KitComboLegend, niceRange, niceTicks, type KitComboDot, type KitComboRef, type KitComboSeries } from "./chart";
+export { KIT_BADGE, KIT_DOT, KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
 export { KitMenu, KitMenuItems, useKitMenu, copyText, fullLink, type KitMenuItem } from "./KitMenu";
 export { KitInlineEdit, KitNameDialog } from "./inline-edit";
 export { KitCopy, kitCopy, kitShare, kitToast, KitToaster, type KitToastOptions } from "./feedback";

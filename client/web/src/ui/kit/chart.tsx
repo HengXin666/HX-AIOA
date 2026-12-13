@@ -1,13 +1,16 @@
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@hx/ui/ui/chart";
 import { formatCompact } from "@hx/ui/data";
-import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
 
 // 柱 + 线 + 额度线 (#215): 对齐安卓 ComboChart(limit, ticks, tipLabel, tipValue)。
 // 线 (累计, 预计) 与额度线共用左边的主轴; 柱 (每段增量) 用右边的次轴, 两轴都分 4 格且网格线对齐。
 // X 轴刻度画在格子的边上 (0..n), 所以能从第一格的起点一直标到最后一格的终点 (如按 UTC 的一天, 重置到重置)。
 // 两边轴宽固定 (axisWidth), 同一页多张图的绘图区左右对齐; 图例可关掉, 由页面在一组图上方放一份 KitComboLegend。
+// 价格一类的线用 domain="data": 主轴按数据范围取整, 不从 0 起; refs 是带名字的参考线 (低点, 目标价), dots 标出某一格上的点。
 
 export type KitComboSeries = { key: string; label: string; color?: string; dashed?: boolean };
+export type KitComboRef = { value: number; label: string; color?: string };
+export type KitComboDot = { at: number; value: number; label?: string; color?: string };
 type Row = Record<string, string | number | null>;
 
 const SERIES_COLORS = 5;
@@ -20,6 +23,10 @@ const BAR_OPACITY = 0.55;
 const LIMIT_COLOR = "var(--sem-danger)";
 const FONT = 11;
 const HALF = 0.5;
+const REF_COLOR = "var(--sem-text-muted)";
+const DOT_R = 4;
+// 点的标签在最右一格时不被裁掉
+const DOT_PAD = 28;
 
 /** 把最大值分成 4 格, 每格取 1 / 2 / 2.5 / 5 × 10^k, 返回 0 起的 5 个刻度。 */
 export function niceTicks(max: number): number[] {
@@ -29,16 +36,28 @@ export function niceTicks(max: number): number[] {
   return Array.from({ length: GRID_STEPS + 1 }, (_, i) => i * step);
 }
 
+/** 把 [lo, hi] 分成约 4 格, 刻度取 1 / 2 / 2.5 / 5 × 10^k 的整数倍, 两端向外取整; lo = hi 时上下各留一格。 */
+export function niceRange(lo: number, hi: number): number[] {
+  const raw = hi > lo ? (hi - lo) / GRID_STEPS : Math.abs(hi) || 1;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = (NICE_STEPS.find((s) => s * mag >= raw) ?? 10) * mag;
+  const start = Math.floor(lo / step) * step - (hi > lo ? 0 : step);
+  const end = Math.ceil(hi / step) * step + (hi > lo ? 0 : step);
+  return Array.from({ length: Math.round((end - start) / step) + 1 }, (_, i) => start + i * step);
+}
+
 const colored = (list: KitComboSeries[], from = 0) => list.map((s, i) => ({ ...s, color: s.color ?? `var(--sem-chart-${((from + i) % SERIES_COLORS) + 1})` }));
 const keysOf = (list: KitComboSeries[]) => list.map((s) => s.key);
 const maxOf = (data: Row[], keys: string[]) => Math.max(0, ...data.flatMap((r) => keys.map((k) => Number(r[k] ?? 0) || 0)));
+const valuesOf = (data: Row[], keys: string[]) => data.flatMap((r) => keys.map((k) => r[k]).filter((v): v is number => typeof v === "number" && Number.isFinite(v)));
 
 /** 一组图共用的图例: 柱是小方块, 线是短横 (预计线是虚线), 额度是红色虚线。 */
-export function KitComboLegend({ bars, lines, limit }: { bars: KitComboSeries[]; lines: KitComboSeries[]; limit?: string }) {
+export function KitComboLegend({ bars, lines, limit, refs = [] }: { bars: KitComboSeries[]; lines: KitComboSeries[]; limit?: string; refs?: KitComboRef[] }) {
   const items = [
     ...colored(bars).map((s) => ({ ...s, bar: true })),
     ...colored(lines, bars.length).map((s) => ({ ...s, bar: false })),
     ...(limit ? [{ key: "_limit", label: limit, color: LIMIT_COLOR, dashed: true, bar: false }] : []),
+    ...refs.map((r, i) => ({ key: `_ref${i}`, label: r.label, color: r.color ?? REF_COLOR, dashed: true, bar: false })),
   ];
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-sem-text-muted">
@@ -61,6 +80,9 @@ export function KitCombo({
   bars,
   lines,
   limit,
+  refs = [],
+  dots = [],
+  domain = "zero",
   ticks,
   xFormatter = String,
   barFormatter = formatCompact,
@@ -80,6 +102,12 @@ export function KitCombo({
   lines: KitComboSeries[];
   /** 额度: 画在线的主轴 (左) 上, 轴会撑到能看见它 */
   limit?: { value: number; label: string };
+  /** 带名字的参考线 (虚线, 默认灰色), 画在主轴上, 轴会撑到能看见它们 */
+  refs?: KitComboRef[];
+  /** 第 at 格上标一个点 (如现价), label 写在点上方 */
+  dots?: KitComboDot[];
+  /** 主轴范围: zero 从 0 起 (累计量), data 按数据与参考线的范围取整 (价格) */
+  domain?: "zero" | "data";
   /** 要写出来的格子边 (0..data.length), 默认均匀取约 6 个 */
   ticks?: number[];
   /** 格子边的标签 (边 i 是第 i 格的起点, 边 n 是最后一格的终点) */
@@ -108,7 +136,11 @@ export function KitCombo({
   const label = (k: string) => all.find((s) => s.key === k)?.label ?? k;
   // 第 i 格画在 i + 0.5, 格子边正好是整数, 刻度落在边上
   const rows = data.map((r, i) => ({ ...r, _x: i + HALF }));
-  const lineTicks = niceTicks(Math.max(maxOf(data, keysOf(lines)), limit?.value ?? 0));
+  const lineVals = valuesOf(data, keysOf(lines));
+  const dataMin = Math.min(...lineVals);
+  const marks = [...(limit ? [limit.value] : []), ...refs.map((r) => r.value), ...dots.map((d) => d.value)];
+  const seen = [...lineVals, ...marks];
+  const lineTicks = domain === "data" && seen.length ? niceRange(Math.min(...seen), Math.max(...seen)) : niceTicks(Math.max(maxOf(data, keysOf(lines)), ...marks, 0));
   const barTicks = niceTicks(maxOf(data, keysOf(bars)));
   const every = Math.max(1, Math.ceil(n / DEFAULT_TICKS));
   const xTicks = (ticks ?? Array.from({ length: Math.floor(n / every) + 1 }, (_, i) => i * every)).filter((t) => t >= 0 && t <= n);
@@ -122,7 +154,7 @@ export function KitCombo({
         </div>
       )}
       <ChartContainer config={config} className="aspect-auto w-full" style={{ height }}>
-        <ComposedChart data={rows} margin={{ left: 0, right: 0, top: 8, bottom: 0 }}>
+        <ComposedChart data={rows} margin={{ left: 0, right: dots.some((d) => d.label) ? DOT_PAD : 0, top: 8, bottom: 0 }}>
           <XAxis
             dataKey="_x"
             type="number"
@@ -135,8 +167,8 @@ export function KitCombo({
             tick={{ fontSize: FONT }}
             tickFormatter={(v) => xFormatter(Number(v))}
           />
-          <YAxis yAxisId="l" {...axis} domain={[0, lineTicks.at(-1)!]} ticks={lineTicks} interval={0} tickFormatter={lineFormatter} />
-          <YAxis yAxisId="r" orientation="right" {...axis} domain={[0, barTicks.at(-1)!]} ticks={barTicks} interval={0} tickFormatter={barFormatter} />
+          <YAxis yAxisId="l" {...axis} domain={[lineTicks[0]!, lineTicks.at(-1)!]} ticks={lineTicks} interval={0} tickFormatter={lineFormatter} />
+          {bars.length > 0 && <YAxis yAxisId="r" orientation="right" {...axis} domain={[0, barTicks.at(-1)!]} ticks={barTicks} interval={0} tickFormatter={barFormatter} />}
           <CartesianGrid yAxisId="l" vertical={false} stroke="var(--sem-border)" strokeOpacity={0.7} />
           <ChartTooltip
             cursor={{ stroke: "var(--sem-text-muted)", strokeOpacity: 0.5 }}
@@ -183,9 +215,32 @@ export function KitCombo({
               label={{ value: limit.label, position: "insideTopLeft", fontSize: FONT, fill: "var(--sem-text-muted)" }}
             />
           )}
+          {refs.map((r) => (
+            <ReferenceLine
+              key={`${r.label}-${r.value}`}
+              yAxisId="l"
+              y={r.value}
+              stroke={r.color ?? REF_COLOR}
+              strokeDasharray={DASH}
+              label={{ value: r.label, position: r.value <= dataMin ? "insideTopLeft" : "insideBottomLeft", fontSize: FONT, fill: "var(--sem-text-muted)" }}
+            />
+          ))}
+          {dots.map((d) => (
+            <ReferenceDot
+              key={`${d.at}-${d.value}`}
+              yAxisId="l"
+              x={d.at + HALF}
+              y={d.value}
+              r={DOT_R}
+              fill={d.color ?? "var(--sem-text)"}
+              stroke="var(--sem-card)"
+              strokeWidth={2}
+              label={d.label ? { value: d.label, position: "top", fontSize: FONT, fill: "var(--sem-text)" } : undefined}
+            />
+          ))}
         </ComposedChart>
       </ChartContainer>
-      {legend && <KitComboLegend bars={bars} lines={lines} limit={limit?.label} />}
+      {legend && <KitComboLegend bars={bars} lines={lines} limit={limit?.label} refs={refs} />}
     </div>
   );
 }
