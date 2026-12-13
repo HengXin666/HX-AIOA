@@ -2,6 +2,8 @@
 import { connectCanRotate, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_TEXT, cloudQuotaChip, cloudQuotaLeft } from "@hx-aioa/protocol";
+import { targetQuota } from "../info/model";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
 let n = 0;
@@ -97,5 +99,17 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   ok(secs.map((x) => `${x.name}:${x.items.length}`).join(",") === "备用:1,工作:2,未分组:1", "分组照插件顺序, 未分组在最后");
   ok(connectTargetSections([mk("1"), mk("2")]).length === 1 && connectTargetSections([mk("1")])[0]!.name === "", "没分组只有一段");
   ok(connectTargetPath({ gateway: "g", agentId: "b", accountId: "a", projectId: "p" }).join("/") === "g/a/p" && connectTargetPath({ gateway: "g", agentId: "b" }).join("/") === "g", "跳到账号与对话");
+}
+// 账号额度徽标 (#653, 切点 ui.connect.quota): 与云 Agent 插件同一算法, 读中 / 取不到 / 出错 / 没给 / 有剩余各有一态
+{
+  const m = (used: number, limit = 100, percent?: number) => ({ id: `m${used}`, label: "额度", used, limit, unit: "token" as const, ...(percent !== undefined ? { percent } : {}) });
+  ok(cloudQuotaChip(undefined).state === "loading" && cloudQuotaChip(null).state === "missing" && cloudQuotaChip(null).text === CLOUD_QUOTA_TEXT.missing, "还没取到是读中, 请求失败是取不到");
+  ok(same(cloudQuotaChip({ accountId: "a", meters: [], error: "403" }), { state: "error", text: CLOUD_QUOTA_TEXT.error, tone: "danger", title: "403" }), "云端回错: 红色, 原因放悬停");
+  ok(cloudQuotaChip({ accountId: "a", meters: [] }).state === "empty", "云端没给额度");
+  ok(cloudQuotaLeft({ accountId: "a", meters: [m(20), m(70)] }) === 30 && cloudQuotaLeft({ accountId: "a", meters: [m(5, 10)] }) === 50, "最紧的那项; 没给百分比按用量 / 上限算");
+  ok(cloudQuotaLeft({ accountId: "a", meters: [m(0, 0, 40)] }) === 60, "百分比口径的不看上限 (旧算法只认 limit > 0)");
+  const chip = (used: number) => cloudQuotaChip({ accountId: "a", meters: [m(used)] });
+  ok(chip(28).tone === "success" && chip(70).tone === "warning" && chip(90).tone === "danger" && chip(28).text === "剩 72%", "分档同插件: 30 以下黄, 10 以下红");
+  ok(targetQuota([{ accountId: "a", meters: [m(40)] }], "a") === "剩 60%" && targetQuota([], "a") === CLOUD_QUOTA_TEXT.missing && targetQuota([{ accountId: "a", meters: [], error: "x" }], "a") === CLOUD_QUOTA_TEXT.error, "群资料候选的额度字同一算法");
 }
 console.log(`connect.check: ${n} 项通过`);

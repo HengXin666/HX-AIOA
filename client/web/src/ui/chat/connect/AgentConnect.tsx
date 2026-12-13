@@ -4,27 +4,25 @@ import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Spin } from "@hx/ui/ui/spin";
-import { CircleCheck, MessageSquare, Search, SquareTerminal } from "lucide-react";
+import { CircleCheck, Cloud, MessageSquare, Search, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
-import { caAccounts, caGateways, caQuota, caRotateProxy, caWorkspace } from "../../../core/cloud-agent";
+import { caAccounts, caGateways, caRotateProxy, caWorkspace } from "../../../core/cloud-agent";
 import { openTarget } from "../../../core/nav";
-import { ConnectLive } from "./ConnectLive";
+import { ConnectLive, StatusAvatar, connectQuota, quotaKeyOf } from "./ConnectLive";
+import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
 import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
 import { KitAvatar, KitChips, KitLoading, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, KitSegment, KitTabs } from "../../kit";
-import { AccountAvatar } from "../../cloudagent/Avatar";
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
 import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
 import { FAMILIES, MAKE, POLL_HINT, POLL_TASK, PRODUCT_PICK, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, slotOf, unused, type Cred, type Family, type Slot } from "./connect-model";
-import { targetQuota } from "../info/model";
 
 export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string };
 const TAG_PX = 18;
-const QUOTA_PENDING = "额度待补";
 
 type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget };
 async function issue(channel: string, slot: Slot, { name, task, values, workspace, target }: Ask): Promise<Cred> {
@@ -233,8 +231,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   ) : undefined;
 
   const pick = (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm text-muted-foreground">{PRODUCT_PICK}</p>
+    <section className="flex flex-col gap-2">
+      <p className="text-sm font-medium">{PRODUCT_PICK}</p>
       {featured ? (
         <KitChips label={PRODUCT_PICK} wrap options={tagsOf(family, featured)} value={product} onChange={(p) => p && setPicked((m) => ({ ...m, [family]: p }))} />
       ) : (
@@ -242,7 +240,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
           <Spin size="md" variant="ring" />
         </div>
       )}
-    </div>
+    </section>
   );
 
   // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 其他用户触发是一行说明
@@ -280,7 +278,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   const cloud = (
-    <div className="flex flex-col gap-2" data-connect-pane="cloud">
+    <div className="flex flex-col gap-4 pt-1" data-connect-pane="cloud">
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
       {kind !== "cloud-user" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
       {pick}
@@ -289,7 +287,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   const local = (
-    <div className="flex flex-col gap-2" data-connect-pane="local">
+    <div className="flex flex-col gap-4 pt-1" data-connect-pane="local">
       {pick}
       {form}
     </div>
@@ -317,16 +315,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 }
 
-/** 主人已接入的网关里的云 Agent (#640); 读完前为 null, 读不到当作没有。 */
+type GatewayAgents = { id: string; name: string; agents: { id: string; name: string; accountId?: string; status?: string; accountName?: string; accountEmail?: string; groupName?: string }[] };
+
+/** 主人已接入的网关里的云 Agent (#640); 读完前为 null, 读不到当作没有。额度不在这里读, 由 TargetPick 按账号取 (#653)。 */
 function useCloudTargets(): ConnectTarget[] | null {
   const [list, setList] = useState<ConnectTarget[] | null>(null);
   useEffect(() => {
     let on = true;
-    const quotas = new Map<string, Parameters<typeof targetQuota>[0]>();
-    const withQuota = (targets: ConnectTarget[]) => targets.map((t) => (quotas.has(t.gateway) ? { ...t, quota: targetQuota(quotas.get(t.gateway)!, t.target.accountId) } : t));
-    const publish = (loaded: Map<string, { id: string; name: string; agents: { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string }[] }>) => {
-      if (on) setList(withQuota(connectTargetsOf([...loaded.values()])));
-    };
     void (async () => {
       const gws = await caGateways().catch(() => []);
       if (!on) return;
@@ -334,14 +329,7 @@ function useCloudTargets(): ConnectTarget[] | null {
         setList([]);
         return;
       }
-      // 额度先单独发, 回来多少补多少, 不挡列表与确认
-      for (const g of gws) {
-        void caQuota(g.id).catch(() => null).then((quota) => {
-          quotas.set(g.id, quota?.accounts ?? []);
-          if (on) setList((prev) => prev?.map((t) => (t.gateway === g.id ? { ...t, quota: targetQuota(quotas.get(g.id)!, t.target.accountId) } : t)) ?? prev);
-        });
-      }
-      const loaded = new Map<string, { id: string; name: string; agents: { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string }[] }>();
+      const loaded = new Map<string, GatewayAgents>();
       await Promise.all(gws.map(async (g) => {
         const [ws, al] = await Promise.all([caWorkspace(g.id).catch(() => null), caAccounts(g.id).catch(() => null)]);
         if (!on) return;
@@ -356,7 +344,7 @@ function useCloudTargets(): ConnectTarget[] | null {
           return { ...a, ...(account?.name ? { accountName: account.name } : {}), ...(account?.handle ? { accountEmail: account.handle } : {}), ...(groupName ? { groupName } : {}) };
         }).sort((x, y) => rank(x.groupName) - rank(y.groupName));
         loaded.set(g.id, { id: g.id, name: g.name, agents });
-        publish(loaded);
+        if (on) setList(connectTargetsOf([...loaded.values()]));
       }));
     })();
     return () => {
@@ -366,72 +354,77 @@ function useCloudTargets(): ConnectTarget[] | null {
   return list;
 }
 
+const quotaKey = (t: ConnectTarget): QuotaKey | undefined => quotaKeyOf(t.target);
+
+/** 接哪个账号 (#640 #653): 一列账号行 (头像, 名称, 邮箱 · 状态, 额度徽标), 分组标题一行小字, 选中行高亮打勾; 账号多时顶部搜索。 */
 function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
   const [query, setQuery] = useState("");
+  const keys = [...new Map(list.flatMap((t) => (t.target.accountId ? [[`${t.gateway}/${t.target.accountId}`, { gw: t.gateway, id: t.target.accountId }] as const] : []))).values()];
+  const selected = list.find((t) => t.value === value);
+  const quotas = useAccountQuotas(keys, selected && quotaKey(selected));
   if (loading) return <div data-connect-target="loading"><KitLoading rows={3} /></div>;
   if (!list.length) return (
-    <div className="flex items-center gap-2" data-connect-target="none">
-      <p className="text-sm text-muted-foreground">{CONNECT_TARGET_NONE}</p>
-      <Button type="button" size="sm" variant="link" onClick={() => onGo()}>{CONNECT_TARGET_GO}</Button>
+    <div data-connect-target="none">
+      <KitQuiet icon={<Cloud />} action={<Button type="button" size="sm" variant="outline" onClick={() => onGo()}>{CONNECT_TARGET_GO}</Button>}>{CONNECT_TARGET_NONE}</KitQuiet>
     </div>
   );
   const needle = query.trim().toLowerCase();
   const shown = list.filter((t) => !needle || [t.label, t.gatewayName, t.accountName, t.accountEmail, t.target.accountId].some((v) => v?.toLowerCase().includes(needle)));
-  const groups = [...new Set(shown.map((t) => t.gateway))].map((g) => ({ gateway: g, name: shown.find((t) => t.gateway === g)!.gatewayName, items: shown.filter((t) => t.gateway === g) }));
-  const selected = list.find((t) => t.value === value);
-  const line = (t: ConnectTarget) => [connectTargetStatus(t.status), t.accountEmail || t.accountName].filter(Boolean).join(" · ");
+  const gws = [...new Set(shown.map((t) => t.gateway))];
+  const many = gws.length > 1 || new Set(list.map((t) => t.gateway)).size > 1;
   return (
-    <div className="flex flex-col gap-2" data-connect-target="">
-      <p className="text-xs text-muted-foreground">{CONNECT_TARGET_PICK}</p>
-      <div className="grid grid-cols-[minmax(0,1fr)_13.5rem] gap-3">
-        <div className="flex min-h-0 flex-col gap-2">
-          {list.length > 5 && (
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
-            </div>
-          )}
-          <div className="max-h-[28rem] overflow-y-auto rounded-lg border border-border/70 p-1" data-connect-target-list="">
-            {groups.map((g) => (
-              <section key={g.gateway} className="flex flex-col gap-1">
-                <p className="sticky top-0 z-10 bg-card/95 px-2 py-1 text-xs text-muted-foreground backdrop-blur-sm">{CONNECT_TARGET_GATEWAY} · {g.name} <span className="tabular-nums">({g.items.length})</span></p>
-                {connectTargetSections(g.items).map((sec) => (
-                  <div key={sec.name || "_"} className="flex flex-col gap-0.5" data-connect-target-group={sec.name}>
-                    {sec.name && <p className="px-2 pt-1 text-[11px] font-medium text-muted-foreground/80">{sec.name} <span className="tabular-nums">({sec.items.length})</span></p>}
-                    <KitRowGroup inset={false}>
-                      {sec.items.map((t) => (
-                        <KitRow key={t.value} title={t.label} sub={line(t)} value={t.quota ?? QUOTA_PENDING} active={t.value === value} dim={disabled} arrow={false} size="sm" media={<AccountAvatar accountId={t.target.accountId ?? t.value} size={28} />} onOpen={() => !disabled && onChange(t.value)} attrs={{ "data-connect-target-row": t.value }} />
-                      ))}
-                    </KitRowGroup>
-                  </div>
-                ))}
-              </section>
-            ))}
-            {!shown.length && <KitQuiet>没有匹配的账号。</KitQuiet>}
-          </div>
-        </div>
-        <aside className="flex min-h-0 flex-col gap-2 rounded-xl border border-border/70 bg-muted/20 p-3" data-connect-target-detail="">
-          {selected ? (
-            <>
-              <div className="flex items-center gap-2">
-                <AccountAvatar accountId={selected.target.accountId ?? selected.value} size={40} />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{selected.label}</p>
-                  <p className="truncate text-xs text-muted-foreground">{selected.gatewayName}</p>
-                </div>
-              </div>
-              <dl className="flex flex-col gap-1 text-xs">
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">{selected.accountEmail ? "邮箱" : "账号"}</dt><dd className="truncate text-right">{selected.accountEmail || selected.accountName || "未提供"}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">状态</dt><dd>{connectTargetStatus(selected.status)}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-muted-foreground">剩余</dt><dd className="text-right">{selected.quota ? selected.quota.replace(/^额度剩\s*/, "") : QUOTA_PENDING}</dd></div>
-              </dl>
-              <Button type="button" variant="outline" size="sm" className="h-auto justify-start text-left" onClick={() => onGo(selected)}>{CONNECT_TARGET_MANAGE}</Button>
-            </>
-          ) : (
-            <KitQuiet>选一个账号查看详情。</KitQuiet>
-          )}
-        </aside>
+    <section className="flex flex-col gap-2" data-connect-target="">
+      <div className="flex items-center gap-2">
+        <p className="flex-1 text-sm font-medium">{CONNECT_TARGET_PICK}</p>
+        {selected && (
+          <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => onGo(selected)} data-connect-target-open="">
+            {CONNECT_TARGET_MANAGE}
+          </Button>
+        )}
       </div>
-    </div>
+      {list.length > 5 && (
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
+        </div>
+      )}
+      <div className="-mx-2 max-h-[24rem] overflow-y-auto px-2" data-connect-target-list="">
+        {gws.map((g) => {
+          const items = shown.filter((t) => t.gateway === g);
+          return connectTargetSections(items).map((sec) => (
+            <div key={`${g}:${sec.name || "_"}`} className="flex flex-col" data-connect-target-group={sec.name}>
+              {(many || sec.name) && (
+                <p className="sticky top-0 z-10 bg-background px-2 pb-1 pt-2 text-xs text-muted-foreground">
+                  {[many ? `${CONNECT_TARGET_GATEWAY} · ${items[0]!.gatewayName}` : "", sec.name].filter(Boolean).join(" · ")} <span className="tabular-nums">{sec.items.length}</span>
+                </p>
+              )}
+              <KitRowGroup inset={false}>
+                {sec.items.map((t) => {
+                  const on = t.value === value;
+                  const q = connectQuota(quotaKey(t), quotas);
+                  return (
+                    <KitRow
+                      key={t.value}
+                      title={t.label}
+                      sub={[t.accountEmail || t.accountName, t.status === "working" || t.status === "busy" || t.status === "unread" ? connectTargetStatus(t.status) : ""].filter(Boolean).join(" · ") || undefined}
+                      value={q.value}
+                      badges={q.badge ? [q.badge] : undefined}
+                      active={on}
+                      dim={disabled && !on}
+                      arrow={false}
+                      media={<StatusAvatar accountId={t.target.accountId ?? t.value} status={t.status} />}
+                      actions={<CircleCheck aria-hidden className={`size-4 ${on ? "text-primary" : "invisible"}`} />}
+                      onOpen={() => !disabled && onChange(t.value)}
+                      attrs={{ "data-connect-target-row": t.value, "data-connect-quota": q.chip.state, ...(on ? { "data-connect-target-on": "" } : {}) }}
+                    />
+                  );
+                })}
+              </KitRowGroup>
+            </div>
+          ));
+        })}
+        {!shown.length && <KitQuiet>没有匹配的账号。</KitQuiet>}
+      </div>
+    </section>
   );
 }
