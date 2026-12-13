@@ -144,13 +144,3 @@ fun KitLink(label: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
         Icon("external-link", c.textSecondary, 13.dp)
     }
 }
-
-/** 一张图: 组件库不带网络图片加载, 先画成带图片图标的一行, 点开交给宿主打开。 */
-@Composable
-fun KitMedia(url: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier, alt: String? = null) {
-    val c = Aioa.colors
-    Row(modifier.pressable { onOpen(url) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon("image", c.textSecondary, 16.dp)
-        Text(alt?.let { "图片: $it" } ?: "查看图片", c.accent, 13)
-    }
-}
