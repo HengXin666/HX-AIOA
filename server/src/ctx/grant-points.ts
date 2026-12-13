@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -42,7 +42,9 @@ export type GrantPoints = {
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string }; out: { handled: boolean; messageId?: string } };
   // 它对转发的回复以它的身份发回原群并引用 seq; ok 为假时 text 是出错原因
-  "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean }; out: { posted: boolean } };
+  "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean; more?: boolean }; out: { posted: boolean } };
+  // 桥接 Agent 在群里的工作状态 (#681): rows 是它在这个群最近的转发记录; 结果并进在线状态的 typing, until 是客户端留到什么时候; 没有 work 就不显示
+  "agent.mention.work": { in: { grant: CtxGrant; channel: string; rows: CtxBridgeRow[]; now: number }; out: { work?: CtxWork; until?: number } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
@@ -83,6 +85,7 @@ const STATUS = "agent.mention.status";
 const FORWARD = "agent.mention.forward";
 const MODE = "agent.grant.mode";
 const REPLY = "agent.mention.reply";
+const BUSY = "agent.mention.work";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
@@ -177,6 +180,9 @@ export const forwardMention = (core: Core, x: In<typeof FORWARD>) => run(core, F
 
 /** 桥接回发 (#672): core 见 CtxService.reply, 以它的身份发回原群并引用那条 @。 */
 export const replyMention = (core: Core, x: In<typeof REPLY>) => run(core, REPLY, x, (y) => core.ctx.reply(y));
+
+/** 桥接工作状态 (#681): core 是协议 ctxBridgeWork (没超时的转发是工作中, 刚落定的失败或超时带原因), 插件可换状态或说法。 */
+export const workMention = (core: Core, x: In<typeof BUSY>) => run(core, BUSY, x, async (y) => ctxBridgeWork(y.rows, y.now) ?? {});
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));

@@ -358,7 +358,8 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
                 if (count > 0) Text("($count)", c.text, HEADER_SP, weight = FontWeight.Medium)
             }
             AnimatedContent(sub to live, transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
-                Text(s, if (l) c.accent else c.textSecondary, 11)
+                // 状态行可能带出错原因与下一步 (#681): 放宽到两行不截原因, 行高同单行, 平时一行时版面不变
+                Text(s, if (l) c.accent else c.textSecondary, 11, maxLines = 2, tight = true)
             }
         }
         TopBarRound("ellipsis", false, "会话设置", onMore)

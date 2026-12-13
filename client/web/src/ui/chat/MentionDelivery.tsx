@@ -1,4 +1,4 @@
-import { AGENT_NOT_JOINED, CTX_AGENT_MODE_LABEL, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { AGENT_NOT_JOINED, CTX_AGENT_MODE_LABEL, CTX_WORK_LABEL, ctxWorkOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -131,7 +131,7 @@ export function AgentChat({ channel, bot, name, status, quote, onClose }: { chan
 
 /**
  * 切点 ui.chat.rail.agents (#661, 对标企业微信 / QQ 群成员栏里的机器人): 右栏成员段最前面列本群全部 Agent (定时巡群 + 外接令牌, 与 @ 候选同一批),
- * 头像, 显示名, 处理中 / 在线 / 离线, 模式标 只读 / 桥接 / 读写 (#672), 我接入但还没接入成功的标 "未接入" (协议 ctxBotTag); 点一行弹出临时对话 (AgentChat)。
+ * 头像, 显示名, 工作中 / 在线 / 离线 (出错与超时的桥接 Agent 不算工作中, #681), 模式标 只读 / 桥接 / 读写 (#672), 我接入但还没接入成功的标 "未接入" (协议 ctxBotTag); 点一行弹出临时对话 (AgentChat)。
  */
 export function RailAgents({ channel }: { channel: string }) {
   const bots = useChatBots(channel) ?? [];
@@ -140,9 +140,9 @@ export function RailAgents({ channel }: { channel: string }) {
   const pres = usePresence(channel);
   const [open, setOpen] = useState<{ bot?: CtxChatBot; name: string } | null>(null);
   if (!bots.length && !polls.length) return null;
-  const busy = new Set(pres.typing.map((p) => p.id));
+  const busy = new Set(pres.typing.filter((p) => ctxWorkOf(p, Date.now()).state === "working").map((p) => p.id));
   const on = new Set(pres.listening.map((p) => p.id));
-  const live = (busyNow: boolean, onNow: boolean): KitBadge => (busyNow ? { text: "处理中", tone: "primary" } : onNow ? { text: "在线", tone: "success" } : { text: "离线" });
+  const live = (busyNow: boolean, onNow: boolean): KitBadge => (busyNow ? { text: CTX_WORK_LABEL.working, tone: "primary" } : onNow ? { text: "在线", tone: "success" } : { text: "离线" });
   const badges = (b: CtxChatBot): KitBadge[] => {
     return b.joined ? [live(busy.has(b.id), on.has(b.id)), { text: ctxBotTag(b) }] : [{ text: AGENT_NOT_JOINED }];
   };

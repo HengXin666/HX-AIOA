@@ -41,6 +41,8 @@ class PresenceStore {
       const q = { listening: p.listening.filter(alive), typing: p.typing.filter(alive) };
       if (q.listening.length !== p.listening.length || q.typing.length !== p.typing.length) this.map.set(ch, q);
       for (const e of [...q.listening, ...q.typing]) if (e.until !== undefined && e.until < next) next = e.until;
+      // 桥接 Agent 到截止还在工作中就翻成超时 (#681), 到点也要重画
+      for (const e of q.typing) if (e.work?.due !== undefined && e.work.due > now && e.work.due < next) next = e.work.due;
     }
     this.version++;
     this.changed.emit();

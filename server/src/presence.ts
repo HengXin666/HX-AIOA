@@ -5,6 +5,8 @@ import { type Sockets, attOf } from "./sockets";
 
 // 名单里的一项: 谁, 叫什么, 到什么时候 (ms)
 type Mark = { name: string; until: number };
+// 服务端替 Agent 算的工作状态 (#681 桥接 Agent, CtxService): 推帧时并进 typing, 同 id 以它为准
+export type WorkSource = { workRooms(): string[]; workEntries(channel: string): PresenceEntry[] };
 
 /**
  * 群里 "谁在监听 / 谁在输入": 全在内存, 不写库; DO 休眠后清零, 下次拉取或输入时再出现。
@@ -19,6 +21,7 @@ export class Presence {
     private readonly sockets: Sockets,
     private readonly chats: ChatStore,
     private readonly rooms: RoomStore,
+    private readonly work: () => WorkSource | undefined = () => undefined,
   ) {}
 
   /** Agent 用 HTTP 拉了一次群消息。 */
@@ -40,6 +43,11 @@ export class Presence {
     if (!old || old.until - now < ttl / 2) this.push(channel, now);
   }
 
+  /** 工作状态变了 (WorkSource 重算过): 推一帧。 */
+  touch(channel: string, now = Date.now()): void {
+    this.push(channel, now);
+  }
+
   /** 发出消息就不算在输入了。 */
   sent(channel: string, id: string, now = Date.now()): void {
     if (this.typing.get(channel)?.delete(id)) this.push(channel, now);
@@ -52,7 +60,7 @@ export class Presence {
 
   /** 新连上的客户端: 有人在的群各补一帧。 */
   snapshot(send: (f: PresenceFrame) => void, now = Date.now()): void {
-    const chans = new Set([...this.polls.keys(), ...this.typing.keys()]);
+    const chans = new Set([...this.polls.keys(), ...this.typing.keys(), ...(this.work()?.workRooms() ?? [])]);
     for (const m of this.chats.chats()) if (this.sockets.listeners(m.channel).length) chans.add(m.channel);
     for (const ch of chans) {
       const f = this.frame(ch, now);
@@ -76,7 +84,8 @@ export class Presence {
     });
     const polled = live(this.polls.get(channel)).filter((p) => !ws.some((w) => w.id === p.id));
     const listening = meta?.hideListening ? [] : [...dedupe(ws), ...polled];
-    const typing = meta?.hideTyping ? [] : live(this.typing.get(channel));
+    const works = meta?.hideTyping ? [] : (this.work()?.workEntries(channel) ?? []).filter((w) => w.until === undefined || w.until > now);
+    const typing = meta?.hideTyping ? [] : [...live(this.typing.get(channel)).filter((t) => !works.some((w) => w.id === t.id)), ...works];
     return { t: "presence", channel, listening, typing };
   }
 

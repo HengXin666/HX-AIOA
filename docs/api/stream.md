@@ -77,7 +77,7 @@ wss://<域名>/api/v1/stream?token=<凭证>&role=<client|agent|probe|chat>&devic
 
 `state`: `delivered` (Agent 在线已推送) / `queued` (Agent 离线, 排队) / `duplicate` (该 aid 已处理过)。
 
-**presence** 群里谁在监听 / 输入, 只在名单变化 (或快到期需要续期) 时推, 不落库。`until` 为到期时间, 客户端到点自己隐藏; 没有 `until` 的是长连着的 Agent。群资料 `hideListening` / `hideTyping` 为 true 时对应名单恒为空。连上时有人的群各补一帧:
+**presence** 群里谁在监听 / 输入, 只在名单变化 (或快到期需要续期) 时推, 不落库。`until` 为到期时间, 客户端到点自己隐藏; 没有 `until` 的是长连着的 Agent。群资料 `hideListening` / `hideTyping` 为 true 时对应名单恒为空。`typing` 里的 Agent 条目可带 `work` (#681, 桥接 Agent 的工作状态: 工作中 / 出错 / 超时与原因, 见 [ctx.md](ctx.md) `POST /api/v1/ctx/working` 一节)。连上时有人的群各补一帧:
 
 ```json
 { "t": "presence", "channel": "plugin-todo", "listening": [ { "id": "k_x1", "name": "点子整理" } ], "typing": [ { "id": "user:u_k3j9", "name": "HengXin", "until": 1763712006000 } ] }

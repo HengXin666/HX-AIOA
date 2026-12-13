@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENTION_REASON, ctxMention, type CtxGrantTarget, type CtxPerm, type EventInput, type MentionDeliveries, type Project } from "@hx-aioa/protocol";
+import { MENTION_REASON, bridgeFailReason, ctxMention, type CtxGrantTarget, type CtxPerm, type EventInput, type MentionDeliveries, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import type { Principal } from "../src/core";
+import { ERR_CTX_NO_GATEWAY } from "../src/ctx/constants";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CtxService } from "../src/ctx/service";
 import { DEFAULT_BOOK, say } from "../src/prompts/book";
@@ -55,7 +56,7 @@ test("投递状态: 只读 / 桥接转发失败 / 没接入 / 不收这人的 @ 
   const by = Object.fromEntries((r.body as MentionDeliveries).items.map((d) => [d.name, `${d.state} ${d.reason ?? ""}`.trim()]));
   assert.deepEqual(by, {
     "Claude Code": `waiting ${MENTION_REASON.waiting}`,
-    "Hark 2": `failed ${MENTION_REASON.sendFail}`,
+    "Hark 2": `failed ${bridgeFailReason("sendFail", ERR_CTX_NO_GATEWAY)}`,
     读报: `failed ${MENTION_REASON.readonly}`,
     Muse: `failed ${MENTION_REASON.pending}`,
   });

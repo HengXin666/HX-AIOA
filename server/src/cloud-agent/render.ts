@@ -118,6 +118,23 @@ export function turnReplies(list: CloudMessage[], from: string, replyTo: string,
   return out;
 }
 
+/**
+ * 盯梢 (#681): 游标 cur (上次发回群的那条) 之后写完的回复, 按时间顺序, 到下一条用户消息为止 (user 为真) 或停在还在生成的那条前 (下次再取);
+ * cur 不在这批消息里时 lost 为真 (对不上就不发, 免得重复)。
+ */
+export function repliesAfter(list: CloudMessage[], cur: string): { replies: CloudMessage[]; user: boolean; lost: boolean } {
+  const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
+  const at = sorted.findIndex((m) => m.id === cur);
+  if (at < 0) return { replies: [], user: false, lost: true };
+  const replies: CloudMessage[] = [];
+  for (const m of sorted.slice(at + 1)) {
+    if (m.role === "user") return { replies, user: true, lost: false };
+    if (stillRunning(m)) break;
+    if (m.text.trim()) replies.push(m);
+  }
+  return { replies, user: false, lost: false };
+}
+
 /** 一条消息的回复: messageId 本身是回复就用它; 是发出的消息就取它之后, 下一条用户消息之前的第一条回复。 */
 export function matchReply(list: CloudMessage[], messageId: string): CloudMessage | undefined {
   const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);

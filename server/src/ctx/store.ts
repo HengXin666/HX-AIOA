@@ -5,8 +5,11 @@ import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 type BodyRow = { body: string };
 export type CtxCause = { seq: number; hop: number };
 // 桥接 (#672): 群里 @ 经网关以接入人身份转给它的一次; mid 是网关消息 id, 回调的 replyTo 按它对上
-export type BridgeState = "forwarded" | "replied" | "failed";
-export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number };
+// watching (#681 方案 A): 网关回调只说明第一条回复写完, 首段发回后接着盯会话, 停了才 replied
+export type BridgeState = "forwarded" | "watching" | "replied" | "failed";
+// done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681); watching 时是最近一条新回复的时间
+// turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
+export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string };
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 const EXPIRES = "json_extract(body, '$.expires')";
 const KIND = "json_extract(body, '$.kind')";
@@ -28,6 +31,9 @@ export class CtxStore {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_cause (gid TEXT NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL, hop INTEGER NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_bridge (gid TEXT NOT NULL, seq INTEGER NOT NULL, room TEXT NOT NULL, gateway TEXT NOT NULL, mid TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gid, seq)) WITHOUT ROWID");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_mid ON ctx_bridge (gateway, mid)");
+    if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "done")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN done INTEGER NOT NULL DEFAULT 0");
+    if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "turn")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN turn TEXT NOT NULL DEFAULT ''");
+    sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_room ON ctx_bridge (room, at)");
     this.bridgeOld();
   }
 
@@ -41,7 +47,7 @@ export class CtxStore {
   }
 
   bridge(b: Bridge): void {
-    this.sql.exec("INSERT OR REPLACE INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at);
+    this.sql.exec("INSERT OR REPLACE INTO ctx_bridge (gid, seq, room, gateway, mid, state, reason, at, done) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", b.gid, b.seq, b.room, b.gateway, b.mid, b.state, b.reason, b.at, b.done);
   }
 
   bridgeOf(gid: string, seq: number): Bridge | null {
@@ -58,8 +64,28 @@ export class CtxStore {
   }
 
   /** 回复落定: 这一次与同一令牌在它之前还没回的转发一起标 (网关会把插话并成一条回复)。 */
-  bridgeDone(b: Bridge, state: BridgeState, reason: string): void {
-    this.sql.exec("UPDATE ctx_bridge SET state = ?, reason = ? WHERE gid = ? AND gateway = ? AND state = 'forwarded' AND at <= ?", state, reason, b.gid, b.gateway, b.at);
+  bridgeDone(b: Bridge, state: BridgeState, reason: string, now = Date.now()): void {
+    this.sql.exec("UPDATE ctx_bridge SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND gateway = ? AND state = 'forwarded' AND at <= ?", state, reason, now, b.mid, b.gid, b.gateway, b.at);
+  }
+
+  /** 盯梢 (#681) 发回一段新回复: 这一回合 (b 那次回调落定的几行) 的最近动静记到 done; 更早还在盯的别的回合不动。 */
+  bridgeSeen(b: Bridge, now = Date.now()): void {
+    this.sql.exec("UPDATE ctx_bridge SET done = ? WHERE gid = ? AND gateway = ? AND state = 'watching' AND turn = ?", now, b.gid, b.gateway, b.turn || b.mid);
+  }
+
+  /** 盯梢停了: 这一回合落定为 replied。 */
+  bridgeEnd(b: Bridge, now = Date.now()): void {
+    this.sql.exec("UPDATE ctx_bridge SET state = 'replied', done = ? WHERE gid = ? AND gateway = ? AND state = 'watching' AND turn = ?", now, b.gid, b.gateway, b.turn || b.mid);
+  }
+
+  /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的)。 */
+  bridgeRoom(room: string, at: number, done: number): Bridge[] {
+    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND (at > ? OR done > ? OR (state = 'watching' AND done > ?)) ORDER BY at", room, at, done, at).toArray();
+  }
+
+  /** 有最近转发或落定的群: DO 重启后按它重建工作状态。 */
+  bridgeRooms(at: number, done: number): string[] {
+    return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE at > ? OR done > ? OR (state = 'watching' AND done > ?)", at, done, at).toArray().map((r) => r.room);
   }
 
   /** 记下送达的触发; 重连补发的旧触发不回写。 */

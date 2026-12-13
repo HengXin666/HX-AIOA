@@ -198,7 +198,8 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.reply.archive` | (颁发人, 网关, 账号, 对话, 回复全文, 状态) → 转了几条 | core 不转; hxoa 插件找到绑定这个对话的授权, 以它的身份发进它接入的群 ("归档 · 名字 回复"); 网关回调落定时调 | #641 |
 | `agent.mention.status` | (令牌 id, 群, 消息 seq, 发消息的人) → `MentionDelivery` (已送达 / 等它来取 / 送达失败 + 原因) | `CtxService.status`: 令牌没了, 没接入, 不收 @ (只读, 或 Hark 这类只接主人对话), 不收这人的 @, 没触发是失败; 送达记录到了这条是已送达, 否则等它来取; 两端在自己发的 @ 消息下显示, 点开临时对话 | #661 |
 | `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target`, 记 `ctx_bridge`, 发不出去记失败; 否则不接, 照 listen 送达 | #672 |
-| `agent.mention.reply` | (令牌, 群, seq, 回复正文, ok) → `{ posted }` | `CtxService.reply`: 网关回调对上桥接转发时以它的身份发回原群并引用 seq; 出错不发, 状态行写原因 | #672 |
+| `agent.mention.reply` | (令牌, 群, seq, 回复正文, ok, more?) → `{ posted }` | `CtxService.reply`: 网关回调对上桥接转发时以它的身份发回原群并引用 seq; 之后盯网关会话取回的后续回复 (more, #681) 是普通消息不引用; 出错不发, 状态行写原因 | #672 #681 |
+| `agent.mention.work` | (令牌, 群, 它在本群最近的转发记录, 现在) → `{ work?, until? }` | 协议 `ctxBridgeWork`: 回合还在进行 (`ctxBridgeTurnOpen`: 等回调没过 31 分钟, 或回调后还在盯会话) 是工作中, 等回调的截止按最新一次; 否则 2 分钟内落定的失败或超时带原因; 结果并进在线状态 `typing`, 两端状态行与右栏显示; 转发与回调落定时重算 | #681 |
 | `agent.grant.scope` | (颁发人, 种类, 产品, 请求的权限与谁能 @, `workspace`) → (权限, 谁能 @) | Hark 这类没选网关账号 (`manual`) 只留读与发 (发只归档每轮回复); 选了账号 (#640) 走网关只读, 回复由 `agent.reply.archive` 转; 谁能 @ 只有我; 插件可放宽或收紧 | #635 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |
@@ -224,7 +225,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.chat.composer.mention` | 群输入框 → @ 实体 | 候选分 全体 / Agent (收 @ 的, 云与本地都在这段, 备注写种类与接入人) / 群成员; 选中候选或手打对上候选名的 "@名字" (含空格) 整段垫一层高亮, 光标不落进中间, 退格整段删; 发送带成员 id (`mentions`), 不靠文本匹配 | #661 |
 | `ui.chat.mention.status` | 自己发的 @ 消息 → 下面一行投递状态 | 每个 @ 到的外接 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因" (数据经 `agent.mention.status`), 有等它来取的隔 4 秒再问, 最多 8 次; 点开 `ui.chat.agent.chat` | #661 |
 | `ui.chat.agent.chat` | 临时窗口: 与一个外接 Agent 的直接对话 | 从投递状态或右栏 Agent 成员打开, 右上 X 关; 头下一行种类, 接入人与网关账号; 接了网关账号且是我接入的就地嵌云 Agent 插件的对话组件 (同 `ui.connect.live`), 另给 "打开完整对话"; 没有单独对话的一句说明 (协议 `agentChatNote`: 不收群 @ 的说去对话里说, 送达失败时不叫人再去群里 @) | #661 |
-| `ui.chat.rail.agents` | 群右栏成员段 → Agent 成员 | 最前面列本群全部 Agent (定时巡群 + 外接令牌), 与 @ 候选同一批 (协议 `ctxBotMentionable` / `ctxBotTag`): 头像, 显示名, 处理中 / 在线 / 离线, 种类与接入人; 不收 @ 的另标 "只读" (不进候选), 我接入但没接入成功的标 "未接入"; 点一行开 `ui.chat.agent.chat` | #661 |
+| `ui.chat.rail.agents` | 群右栏成员段 → Agent 成员 | 最前面列本群全部 Agent (定时巡群 + 外接令牌), 与 @ 候选同一批 (协议 `ctxBotMentionable` / `ctxBotTag`): 头像, 显示名, 工作中 (桥接 Agent 由 `agent.mention.work` 算, #681) / 在线 / 离线, 种类与接入人; 不收 @ 的另标 "只读" (不进候选), 我接入但没接入成功的标 "未接入"; 点一行开 `ui.chat.agent.chat` | #661 |
 | `ui.chat.mention.candidates` | 群输入框 → @ 候选卡 | (本群成员, 本群外接 Agent `CtxChatBot[]`, 定时巡群, 本人, 输入的词) → 分段候选 (全体 / Agent / 群成员); core: 只列本群, Agent 只取收 @ 的 (协议 `ctxBotMentionable`, 只读与未接入不进), 按 id 去重, 每段最多 6 个 (Web `Mentions.tsx` `useCandidates` + `mention-groups.ts`, 安卓 `CtxModel.botTargets` + `MentionGroups`); 两端常量 `POINT_MENTION_CANDIDATES` | #661 |
 | `ui.chat.message.mention` | 消息气泡 → @ 高亮 | (正文, 消息 `mentions` 对应的名字) → 高亮段; core: 按 mentions 的名字整段高亮 (含空格), 其余 @ 按空白切, 代码与链接里的不算 (Web `MessageText.tsx` `mentionRe`, 安卓 kit `parseInline`); 两端常量 `POINT_MESSAGE_MENTION` | #661 |
 | `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
