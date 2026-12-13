@@ -31,7 +31,10 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar, note: POLL_NOTE }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
   // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类与谁接入
-  const mentionable = (bots ?? []).filter(ctxBotMentionable).map((b) => ({ id: b.id, name: b.name, cloud: AGENT_KINDS[b.kind].family === "cloud", note: `${AGENT_KINDS[b.kind].label} · ${b.issuer.name} 接入` }));
+  const mentionable = (bots ?? []).filter(ctxBotMentionable).map((b) => {
+    const k = AGENT_KINDS[b.kind];
+    return { id: b.id, name: b.name, cloud: k.family === "cloud", note: `${k.label} · ${b.issuer.name} 接入` };
+  });
   const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
   const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));
   return { head: [...all, ...agents, ...cloud], bots: local, users: users ?? [] };
