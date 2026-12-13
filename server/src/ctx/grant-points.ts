@@ -37,6 +37,10 @@ export type GrantPoints = {
   // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
   // @ 投递状态 (#661): 某群第 seq 条消息 @ 到的外接令牌 id 送没送到; by 是发消息的人 (只有他能查)
   "agent.mention.status": { in: { id: string; channel: string; seq: number; by: string }; out: MentionDelivery };
+  // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
+  "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string }; out: { handled: boolean; messageId?: string } };
+  // 它对转发的回复以它的身份发回原群并引用 seq; ok 为假时 text 是出错原因
+  "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean }; out: { posted: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
@@ -74,6 +78,8 @@ const TARGET = "agent.session.target";
 const ARCHIVE = "agent.reply.archive";
 const DELIVER = "agent.connect.deliver";
 const STATUS = "agent.mention.status";
+const FORWARD = "agent.mention.forward";
+const REPLY = "agent.mention.reply";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
@@ -90,9 +96,13 @@ function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x
   return at(0, input);
 }
 
-/** 颁发前的权限: core: Hark 这类 (sessionViaOf = manual) 只留 MANUAL_PERMS (读, 发), 谁能 @ 记只有我; 其余原样。 */
+/** 颁发前的权限: core: Hark 这类 (sessionViaOf = manual) 只留 MANUAL_PERMS (读, 发), 谁能 @ 记只有我; 接了网关账号的是桥接 (#672), 只留读, 谁能 @ 默认群里所有人; 其余原样。 */
 export const grantScope = (core: Core, x: In<typeof SCOPE>) =>
-  run(core, SCOPE, x, async (y) => (sessionViaOf(y.product) === "manual" ? { perms: y.perms.filter((p) => (sessionViaOf(y.product, y.target) === "manual" ? MANUAL_PERMS : READ_ONLY).includes(p)), mention: { mode: "self" } } : { perms: y.perms, ...(y.mention ? { mention: y.mention } : {}) }));
+  run(core, SCOPE, x, async (y) => {
+    if (sessionViaOf(y.product) !== "manual") return { perms: y.perms, ...(y.mention ? { mention: y.mention } : {}) };
+    const manual = sessionViaOf(y.product, y.target) === "manual";
+    return { perms: y.perms.filter((p) => (manual ? MANUAL_PERMS : READ_ONLY).includes(p)), mention: { mode: manual ? "self" : "all" } };
+  });
 
 /** 颁发: core: 只落外接令牌。 */
 export const issueGrant = (core: Core, input: In<typeof ISSUE>) => run(core, ISSUE, input, async (x) => core.ctx.store.add(x.uid, x.req, x.minted, x.now));
@@ -155,6 +165,12 @@ export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARC
 
 /** @ 投递状态: core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
 export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, (y) => core.ctx.status(y));
+
+/** 桥接转发 (#672): core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
+export const forwardMention = (core: Core, x: In<typeof FORWARD>) => run(core, FORWARD, x, (y) => core.ctx.forward(y));
+
+/** 桥接回发 (#672): core 见 CtxService.reply, 以它的身份发回原群并引用那条 @。 */
+export const replyMention = (core: Core, x: In<typeof REPLY>) => run(core, REPLY, x, (y) => core.ctx.reply(y));
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));

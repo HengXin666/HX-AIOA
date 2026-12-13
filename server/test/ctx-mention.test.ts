@@ -110,12 +110,12 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   const g = await t.grant();
   await t.grant({ kind: "room", channel: G3 });
   const pending = await t.bots(memberWho(ISSUER));
-  assert.deepEqual(pending.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", issuer: { id: ISSUER, name: ISSUER }, canMention: false, joined: false }], "没接入的只给颁发人, 不能 @ (#661)");
+  assert.deepEqual(pending.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", issuer: { id: ISSUER, name: ISSUER }, canMention: false, joined: false }], "没接入的只给颁发人, 不能 @ (#661)");
   assert.deepEqual((await t.bots(memberWho(PEER))).bots, [], "别人看不到没接入的");
   t.ctx.store.join(t.ctx.store.grant(g.grant.id)!);
   const mine = await t.bots(memberWho(ISSUER));
   assert.equal(mine.status, 200);
-  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", issuer: { id: ISSUER, name: ISSUER }, canMention: true, joined: true }]);
+  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", issuer: { id: ISSUER, name: ISSUER }, canMention: true, joined: true }]);
   const peer = await t.bots(memberWho(PEER));
   assert.equal(peer.bots.length, 1);
   assert.equal(peer.bots[0]!.canMention, false);

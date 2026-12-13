@@ -42,7 +42,8 @@ function setup() {
   return { ...t, ctx, grant, say, status };
 }
 
-test("投递状态: 只读 / 只接主人对话 / 没接入 / 不收这人的 @ 是失败带原因, 送达记录到了是已送达, 没人取是等它来取", async () => {
+// Hark 2 接了网关是桥接 (#672), 这里没装网关所以转发失败; 桥接的完整往来见 ctx-bridge.test.ts
+test("投递状态: 只读 / 桥接转发失败 / 没接入 / 不收这人的 @ 是失败带原因, 送达记录到了是已送达, 没人取是等它来取", async () => {
   const t = setup();
   const listen = await t.grant("Claude Code", ["read", "listen", "send"]);
   const hark = await t.grant("Hark 2", ["read"], { target: { gateway: "gw", agentId: "a1", accountId: "acc" } });
@@ -54,7 +55,7 @@ test("投递状态: 只读 / 只接主人对话 / 没接入 / 不收这人的 @ 
   const by = Object.fromEntries((r.body as MentionDeliveries).items.map((d) => [d.name, `${d.state} ${d.reason ?? ""}`.trim()]));
   assert.deepEqual(by, {
     "Claude Code": `waiting ${MENTION_REASON.waiting}`,
-    "Hark 2": `failed ${MENTION_REASON.owner}`,
+    "Hark 2": `failed ${MENTION_REASON.sendFail}`,
     读报: `failed ${MENTION_REASON.readonly}`,
     Muse: `failed ${MENTION_REASON.pending}`,
   });

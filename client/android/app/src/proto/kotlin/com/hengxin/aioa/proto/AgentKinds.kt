@@ -152,8 +152,12 @@ object AgentKinds {
     // @ 候选与右栏同一批 Agent (#661, 同协议 ctxBotMentionable / ctxBotTag / pollListening): 右栏列全部, 不收 @ 的标只读, 没接入的标未接入; 候选只取收 @ 的, 加定时巡群
     fun mentionable(joined: Boolean, canMention: Boolean): Boolean = joined && canMention
 
-    /** 右栏一行的附加标: 未接入 / 只读; 收 @ 的不加。 */
-    fun railTag(joined: Boolean, canMention: Boolean): String? = if (!joined) NOT_JOINED else if (canMention) null else READ_ONLY
+    // 三种模式 (#672, 同协议 CTX_AGENT_MODE_LABEL): 只读不收 @; 桥接经网关以接入人身份转发, 回复发回群; 读写自己收 @ 并发言
+    val MODE_LABEL = linkedMapOf("readonly" to READ_ONLY, "bridge" to "桥接", "readwrite" to "读写")
+
+    /** 右栏, 候选与弹窗的模式标 (同协议 ctxBotTag): 未接入, 否则 只读 / 桥接 / 读写; 没给 mode 时按能不能 @ 推。 */
+    fun railTag(joined: Boolean, canMention: Boolean, mode: String? = null): String =
+        if (!joined) NOT_JOINED else MODE_LABEL[mode] ?: MODE_LABEL.getValue(if (canMention) "readwrite" else "readonly")
 
     /** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
     fun pollListening(name: String, listening: Collection<String>): Boolean = name in listening

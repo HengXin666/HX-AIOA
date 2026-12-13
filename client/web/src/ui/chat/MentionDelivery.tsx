@@ -1,6 +1,6 @@
-import { AGENT_NOT_JOINED, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { AGENT_NOT_JOINED, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
@@ -17,6 +17,8 @@ const POLL_MAX = 8;
 const ICON: Record<MentionDelivery["state"], ReactNode> = {
   delivered: <CircleCheck className="size-3 text-sem-success" />,
   waiting: <Clock className="size-3 text-muted-foreground" />,
+  forwarded: <Forward className="size-3 text-muted-foreground" />,
+  replied: <Reply className="size-3 text-sem-success" />,
   failed: <CircleAlert className="size-3 text-sem-danger" />,
 };
 
@@ -33,7 +35,7 @@ export function useMentionDeliveries(channel: string, seq: number, on: boolean):
         (r) => {
           if (!live) return;
           setItems(r.items);
-          if (r.items.some((d) => d.state === "waiting") && ++n < POLL_MAX) timer = setTimeout(ask, POLL_MS);
+          if (r.items.some(mentionPending) && ++n < POLL_MAX) timer = setTimeout(ask, POLL_MS);
         },
         () => live && setItems([]),
       );
@@ -90,7 +92,7 @@ export function AgentChat({ channel, bot, name, status, quote, onClose }: { chan
       open
       onClose={onClose}
       title={title}
-      description={bot ? `${kindTitle(bot.kind)} · ${bot.issuer.name} 接入${bot.joined ? "" : ` · ${AGENT_NOT_JOINED}`}${account && account !== title ? ` · 网关账号 ${account}` : ""}` : undefined}
+      description={bot ? `${kindTitle(bot.kind)} · ${ctxBotTag(bot)} · ${bot.issuer.name} 接入${account && account !== title ? ` · 网关账号 ${account}` : ""}` : undefined}
       size="lg"
       focusBody
       bodyClass={target ? "h-[70vh] min-h-0 flex-1 gap-3" : "gap-3"}
@@ -105,12 +107,12 @@ export function AgentChat({ channel, bot, name, status, quote, onClose }: { chan
       }
     >
       {status && (
-        <KitNotice tone={status.state === "failed" ? "danger" : status.state === "delivered" ? "success" : "muted"} icon={ICON[status.state]} title={quote === undefined ? undefined : MENTION_STATE_LABEL[status.state]}>
+        <KitNotice tone={status.state === "failed" ? "danger" : status.state === "delivered" || status.state === "replied" ? "success" : "muted"} icon={ICON[status.state]} title={quote === undefined ? undefined : MENTION_STATE_LABEL[status.state]}>
           {quote === undefined ? (
             mentionStatusLine(status)
           ) : (
             <>
-              {status.state === "failed" && status.reason && <span className="block">{status.reason}</span>}
+              {status.state !== "delivered" && status.reason && <span className="block">{status.reason}</span>}
               <span className="block">{mentionEcho(quote)}</span>
             </>
           )}
@@ -129,7 +131,7 @@ export function AgentChat({ channel, bot, name, status, quote, onClose }: { chan
 
 /**
  * 切点 ui.chat.rail.agents (#661, 对标企业微信 / QQ 群成员栏里的机器人): 右栏成员段最前面列本群全部 Agent (定时巡群 + 外接令牌, 与 @ 候选同一批),
- * 头像, 显示名, 处理中 / 在线 / 离线, 不收 @ 的另标 "只读", 我接入但还没接入成功的标 "未接入" (协议 ctxBotTag); 点一行弹出临时对话 (AgentChat)。
+ * 头像, 显示名, 处理中 / 在线 / 离线, 模式标 只读 / 桥接 / 读写 (#672), 我接入但还没接入成功的标 "未接入" (协议 ctxBotTag); 点一行弹出临时对话 (AgentChat)。
  */
 export function RailAgents({ channel }: { channel: string }) {
   const bots = useChatBots(channel) ?? [];
@@ -142,8 +144,7 @@ export function RailAgents({ channel }: { channel: string }) {
   const on = new Set(pres.listening.map((p) => p.id));
   const live = (busyNow: boolean, onNow: boolean): KitBadge => (busyNow ? { text: "处理中", tone: "primary" } : onNow ? { text: "在线", tone: "success" } : { text: "离线" });
   const badges = (b: CtxChatBot): KitBadge[] => {
-    const tag = ctxBotTag(b);
-    return b.joined ? [live(busy.has(b.id), on.has(b.id)), ...(tag ? [{ text: tag }] : [])] : [{ text: AGENT_NOT_JOINED }];
+    return b.joined ? [live(busy.has(b.id), on.has(b.id)), { text: ctxBotTag(b) }] : [{ text: AGENT_NOT_JOINED }];
   };
   return (
     <>
@@ -169,7 +170,7 @@ export function RailAgents({ channel }: { channel: string }) {
             media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
             badges={badges(b)}
             onOpen={() => setOpen({ bot: b, name: b.name })}
-            attrs={{ "data-rail-agent": b.joined ? (ctxBotMentionable(b) ? "joined" : "readonly") : "pending" }}
+            attrs={{ "data-rail-agent": b.joined ? (b.mode ?? (ctxBotMentionable(b) ? "joined" : "readonly")) : "pending" }}
           />
         ))}
       </KitRowGroup>

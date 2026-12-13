@@ -1,5 +1,5 @@
 // 群内 Agent 协作纯逻辑自测 (#351): node --import tsx client/web/src/ui/chat/collab.check.ts (不进应用包)
-import { ctxBotMentionable, ctxBotTag, pollListening } from "@hx-aioa/protocol";
+import { ctxAgentMode, ctxBotMentionable, ctxBotTag, pollListening, type CtxAgentMode, type CtxGrantTarget, type CtxPerm } from "@hx-aioa/protocol";
 import { MOCK_BOTS } from "../../core/projects-mock";
 import { readersLine, typingLine } from "./bot-presence";
 import { AGENTS_LABEL, flatten, groupCandidates, MEMBERS_LABEL, type Candidate } from "./mention-groups";
@@ -61,11 +61,14 @@ const q = groupCandidates({ head, bots, users }, "小明");
 ok(q.map((x) => x.label).join() === `${AGENTS_LABEL},${MEMBERS_LABEL}`, "过滤后空组去掉");
 
 // @ 候选与右栏同一批 (#661): 右栏列全部, 只读与未接入另标; 候选只取收 @ 的
-const bot = (joined: boolean, canMention: boolean) => ({ joined, canMention });
-ok(ctxBotMentionable(bot(true, true)) && ctxBotTag(bot(true, true)) === null, "收 @ 的进候选, 右栏不加标");
+const bot = (joined: boolean, canMention: boolean, mode?: CtxAgentMode) => ({ joined, canMention, ...(mode ? { mode } : {}) });
+ok(ctxBotMentionable(bot(true, true)) && ctxBotTag(bot(true, true)) === "读写", "收 @ 的进候选, 右栏标读写");
+ok(ctxBotMentionable(bot(true, true, "bridge")) && ctxBotTag(bot(true, true, "bridge")) === "桥接", "网关接入的进候选, 标桥接不标只读 (#672)");
+const grant = (perms: CtxPerm[], target?: CtxGrantTarget) => ({ perms, triggers: ["mention" as const], ...(target ? { target } : {}) });
+ok(ctxAgentMode(grant(["read"], { gateway: "g", agentId: "a" })) === "bridge" && ctxAgentMode(grant(["read", "listen", "send"])) === "readwrite" && ctxAgentMode(grant(["read"])) === "readonly", "三种模式按接入方式推断, 旧网关令牌就是桥接");
 ok(!ctxBotMentionable(bot(true, false)) && ctxBotTag(bot(true, false)) === "只读", "只读的不进候选, 右栏标只读");
 ok(!ctxBotMentionable(bot(false, true)) && ctxBotTag(bot(false, true)) === "未接入", "没接入的不进候选, 右栏标未接入");
-ok(MOCK_BOTS.filter(ctxBotMentionable).length + MOCK_BOTS.filter((b) => ctxBotTag(b) === "只读").length === MOCK_BOTS.length, "右栏 = 候选 + 只读, 不漏人");
+ok(MOCK_BOTS.filter(ctxBotMentionable).length + MOCK_BOTS.filter((b) => b.joined && ctxBotTag(b) === "只读").length === MOCK_BOTS.length, "右栏 = 候选 + 只读, 不漏人");
 ok(pollListening({ name: "构建机器人" }, [{ name: "构建机器人" }]) && !pollListening({ name: "构建机器人" }, [{ name: "Claude Code" }]), "定时巡群按名字认在听");
 
 // @ 实体 (#661): 含空格的名字整段算一个, 退格整删, 光标进不去, 手打也认

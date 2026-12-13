@@ -197,6 +197,8 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.connect.deliver` | (授权, 接入说明) → 送到的账号与对话 | 接入说明由提示词 `agent-connect-deliver` 渲染 (主人口吻, 身份与两样持久工具的登录, 令牌直接给, 不附链接, #659); core 经 `agent.session.send` 发到授权目标账号的新对话 (标题 "接入 名称"), 对话记进授权目标, 第一次派活进同一个对话; 送不到颁发 502 并收回令牌 | #645 |
 | `agent.reply.archive` | (颁发人, 网关, 账号, 对话, 回复全文, 状态) → 转了几条 | core 不转; hxoa 插件找到绑定这个对话的授权, 以它的身份发进它接入的群 ("归档 · 名字 回复"); 网关回调落定时调 | #641 |
 | `agent.mention.status` | (令牌 id, 群, 消息 seq, 发消息的人) → `MentionDelivery` (已送达 / 等它来取 / 送达失败 + 原因) | `CtxService.status`: 令牌没了, 没接入, 不收 @ (只读, 或 Hark 这类只接主人对话), 不收这人的 @, 没触发是失败; 送达记录到了这条是已送达, 否则等它来取; 两端在自己发的 @ 消息下显示, 点开临时对话 | #661 |
+| `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target`, 记 `ctx_bridge`, 发不出去记失败; 否则不接, 照 listen 送达 | #672 |
+| `agent.mention.reply` | (令牌, 群, seq, 回复正文, ok) → `{ posted }` | `CtxService.reply`: 网关回调对上桥接转发时以它的身份发回原群并引用 seq; 出错不发, 状态行写原因 | #672 |
 | `agent.grant.scope` | (颁发人, 种类, 产品, 请求的权限与谁能 @, `workspace`) → (权限, 谁能 @) | Hark 这类没选网关账号 (`manual`) 只留读与发 (发只归档每轮回复); 选了账号 (#640) 走网关只读, 回复由 `agent.reply.archive` 转; 谁能 @ 只有我; 插件可放宽或收紧 | #635 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |

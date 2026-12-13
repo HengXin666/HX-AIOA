@@ -234,6 +234,8 @@ data class CtxChatBot(
     val product: String? = null, val target: CtxGrantTarget? = null, val archive: Boolean? = null,
     // 令牌已被 Agent 用上 (#661); 没接入的只给颁发人列, 不占名, 不能 @; 旧服务端没这个字段时按已接入
     val joined: Boolean = true,
+    // 模式 (#672, 同协议 CtxAgentMode): readonly / bridge / readwrite; 旧服务端没给时按能不能 @ 推
+    val mode: String? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 

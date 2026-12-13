@@ -101,6 +101,15 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
   await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
 }
 
+/** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。 */
+async function bridge(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
+  if (!core.ctx?.store.bridgeByMid(gateway, sent.message_id)) return false;
+  const status = str(body.status) || "done";
+  const ok = status !== "error" && status !== "interrupted";
+  const text = ok ? await replyText(svc, gateway, { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text }, body) : str(body.error) || status;
+  return core.ctx.bridged(gateway, sent.message_id, text, ok);
+}
+
 async function deliver(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
   const replyTo = str(body.replyTo);
@@ -121,7 +130,11 @@ async function deliver(svc: CloudAgentService, core: Core, gateway: string, body
       text: sent.text,
     });
   }
-  // 归档失败不影响回调落定 (云端不必重试)
+  // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)
+  if (sent && (await bridge(svc, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) {
+    svc.markHook(gateway, status, now);
+    return;
+  }
   await archive(svc, core, gateway, body, sent ? { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text } : undefined).catch((e: unknown) => console.warn("云 Agent 回复归档失败:", e));
   // 事件状态无论有没有对上发送记录都记到接入上, 列表里能看到最近一次回调
   svc.markHook(gateway, status, now);

@@ -11,6 +11,8 @@ import {
   ctxBotName,
   ctxMention,
   ctxMentionAllows,
+  ctxAgentMode,
+  ctxHearsMention,
   ctxSourceId,
   ctxPrefixOn,
   agentNameTaken,
@@ -121,8 +123,8 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   for (const g of grants) {
     const u = c.core.users.get(g.uid)!;
     const joined = !!g.joined;
-    const canMention = joined && g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
+    const canMention = joined && ctxHearsMention(g) && ctxMentionAllows(g, uid);
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode: ctxAgentMode(g), ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
   }
   const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
   return json({ bots, polls, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);

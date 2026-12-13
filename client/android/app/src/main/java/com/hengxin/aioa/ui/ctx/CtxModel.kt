@@ -89,7 +89,7 @@ fun mentionLabel(m: CtxMention?): String {
  */
 fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
     bots.filter { com.hengxin.aioa.proto.AgentKinds.mentionable(it.joined, it.canMention) }.map {
-        MentionTarget(it.id, it.name, "${com.hengxin.aioa.proto.AgentKinds.familyLabel(it.kind)} · ${it.issuer.name} 接入", com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id)
+        MentionTarget(it.id, it.name, "${com.hengxin.aioa.proto.AgentKinds.familyLabel(it.kind)} · ${com.hengxin.aioa.proto.AgentKinds.railTag(it.joined, it.canMention, it.mode)} · ${it.issuer.name} 接入", com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id)
     }
 
 /** 群顶的一行, 列全部, 不只我能 @ 的 (同 Web bot-presence.ts)。 */
@@ -110,7 +110,7 @@ fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>,
     return polls + room.bots.map { b ->
         com.hengxin.aioa.ui.chat.RailAgent(
             b.id, b.name, com.hengxin.aioa.ui.chat.botSub(b), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, b.id in busy, b.id in listening),
-            com.hengxin.aioa.ui.groupinfo.botBrand(b.product, b.kind, room.featured, b.name, b.id), tag = k.railTag(b.joined, b.canMention).takeIf { b.joined },
+            com.hengxin.aioa.ui.groupinfo.botBrand(b.product, b.kind, room.featured, b.name, b.id), tag = k.railTag(b.joined, b.canMention, b.mode).takeIf { b.joined },
         )
     }
 }

@@ -89,7 +89,7 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
   const all = connectValues(k, v);
   const ws = workspace && offersWorkspace(k, "online");
   const tgt = k === "cloud-user" ? target : undefined;
-  // 选了网关账号的 Hark 走网关 (#640): 令牌只读, 回复由网关转进群 (#641)
+  // 选了网关账号的 Hark 走网关 (#640): 令牌只读, 群里 @ 它由服务端经网关转过去, 回复发回群 (#672), 谁能 @ 默认群里所有人
   const manual = k === "cloud-user" && isManual(product);
   // Hark 读群, 发只用来归档每轮回复, 不收群消息, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
   const perms = manual ? (tgt ? ["read" as CtxPerm] : [...MANUAL_PERMS]) : CTX_PERMS.filter((p) => all.perms.includes(p));
@@ -99,7 +99,7 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
     name: name.trim(),
     scope: { kind: "room", channel },
     perms,
-    mention: { mode: manual ? "self" : (all.mention[0] as CtxMentionMode) },
+    mention: { mode: manual ? (tgt ? "all" : "self") : (all.mention[0] as CtxMentionMode) },
     ...(ttl > 0 ? { ttlDays: ttl } : {}),
     ...(product ? { product } : {}),
     ...(ws ? { workspace: true } : {}),

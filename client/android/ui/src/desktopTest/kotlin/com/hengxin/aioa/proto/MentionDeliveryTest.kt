@@ -27,6 +27,7 @@ class MentionDeliveryTest {
         assertTrue(MentionDeliveries.again(w, 1))
         assertEquals(false, MentionDeliveries.again(w, MentionDeliveries.POLL_MAX))
         assertEquals(false, MentionDeliveries.again(listOf(MentionDelivery("ctx:a", "a", MentionState.DELIVERED)), 0))
+        assertTrue(MentionDeliveries.again(listOf(MentionDelivery("ctx:a", "a", MentionState.FORWARDED)), 0), "已转发等回复也再问 (#672)")
     }
 
     @Test fun 成员栏状态_没接入优先() {
@@ -37,8 +38,9 @@ class MentionDeliveryTest {
     }
 
     @Test fun 临时对话说明与协议逐字一致_失败时不写() {
-        listOf(MentionDeliveries.NO_GROUP_AT, MentionDeliveries.PRIVATE_CHAT, MentionDeliveries.GROUP_CHAT, MentionDeliveries.ASK_IN_GROUP).forEach { assertTrue("\"$it\"" in proto, it) }
-        assertEquals(MentionDeliveries.NO_GROUP_AT, MentionDeliveries.note(canMention = false, target = true, failed = false))
+        listOf(MentionDeliveries.NO_GROUP_AT, MentionDeliveries.GATEWAY_CHAT, MentionDeliveries.GROUP_CHAT, MentionDeliveries.ASK_IN_GROUP).forEach { assertTrue("\"$it\"" in proto, it) }
+        assertEquals(MentionDeliveries.NO_GROUP_AT, MentionDeliveries.note(canMention = false, target = false, failed = false))
+        assertEquals(MentionDeliveries.GATEWAY_CHAT, MentionDeliveries.note(canMention = true, target = true, failed = false), "桥接 (#672)")
         assertEquals(MentionDeliveries.GROUP_CHAT + MentionDeliveries.ASK_IN_GROUP, MentionDeliveries.note(canMention = true, target = false, failed = false))
         assertEquals("", MentionDeliveries.note(canMention = true, target = false, failed = true))
         assertEquals("", MentionDeliveries.note(canMention = false, target = true, failed = true))
