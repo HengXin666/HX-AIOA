@@ -1,5 +1,7 @@
 // 消息搜索 (#416, 对照安卓 HomeSearch / GroupSearch): 在本地已加载的消息里按正文与附件名找, 不区分大小写; 纯函数, 自测 msg-search.check.ts
 
+import { messageText } from "@hx-aioa/protocol";
+
 export const SEARCH_MIN = 2;
 export const SEARCH_LIMIT = 30;
 const SNIPPET_BEFORE = 12;
@@ -9,11 +11,7 @@ type Hit = { channel: string; seq: number; ts: number; from: string; text: strin
 export type SearchHit = Hit & { snippet: string };
 type MsgLike = { seq: number; ts: number; kind: string; channel?: string; deleted?: unknown; source: { name: string }; data?: unknown };
 
-/** 正文: 标题加摘要, 与 chats.textOf 同一算法 (这里不依赖浏览器模块)。 */
-function textOf(m: MsgLike): string {
-  const d = (m.data ?? {}) as { title?: string; summary?: string };
-  return d.summary ? `${d.title ?? ""}\n${d.summary}`.trim() : (d.title ?? "");
-}
+const textOf = (m: MsgLike): string => messageText(m.kind, (m.data ?? {}) as { title?: string; summary?: string });
 
 /** 命中处前后截一段, 合成一行; 前面截掉的加 "…"。 */
 export function snippet(text: string, q: string): string {
