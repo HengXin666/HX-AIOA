@@ -29,6 +29,8 @@ const CfHarness = import.meta.env.DEV && location.search.includes("cfmock") ? la
 // dev 下 ?prmock: 不登录看提示词页 (仓库里的默认正文加两条假覆盖, #313), 截图自检, 生产包里同样剔除; 地址带 #/me/prompts/<id> 直接看某条
 const PrHarness = import.meta.env.DEV && location.search.includes("prmock") ? lazy(() => import("./ui/me/prompts-harness")) : null;
 // dev 下 ?kitshots=<件名>: 组件库里一个件的样例单独画出来, 给 tools/kit-shots.ts 截文档图 (#219), 生产包里同样剔除
+// dev 下 ?fdmock[=price|oss|care|digest|sender]: 信息流原型 (#663, 真 FeedView 加示例条目), 截图自检, 生产包里同样剔除
+const FdHarness = import.meta.env.DEV && location.search.includes("fdmock") ? lazy(() => import("./ui/chat/feed/proto/fd-harness")) : null;
 const KitShots = import.meta.env.DEV && location.search.includes("kitshots") ? lazy(() => import("./ui/pview/kit-shots")) : null;
 const root = document.getElementById("root");
 if (root) {
@@ -37,7 +39,11 @@ if (root) {
       <ThemeProvider defaultMode="system">
         {/* HX-UI 的动效组件 (图表, 骨架, 弹层) 一律用 m.*, 要根部的 MotionProvider 加载特性, 否则停在初始态 */}
         <MotionProvider>
-          {KitShots ? (
+          {FdHarness ? (
+            <Suspense fallback={null}>
+              <FdHarness />
+            </Suspense>
+          ) : KitShots ? (
             <Suspense fallback={null}>
               <KitShots />
             </Suspense>
