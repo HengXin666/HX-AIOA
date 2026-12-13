@@ -129,7 +129,7 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
     KitRowGroup(modifier) {
         rows.sortedBy { it.state == RailState.NOT_JOINED }.forEach { r ->
             KitRow(
-                r.name, r.sub, subLines = 2, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), dim = r.state == RailState.NOT_JOINED,
+                r.name, keepWords(r.sub), subLines = 2, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), dim = r.state == RailState.NOT_JOINED,
                 lead = { KitAvatar(r.id, FACE, Face.Agent(r.brand)) },
                 end = { Icon("chevron-right", Aioa.colors.textSecondary, CHIP_ICON) },
                 onClick = { onOpen(r) },
@@ -137,3 +137,6 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
         }
     }
 }
+
+/** 次行按 " · " 分段整段换行: 段内用不换行空格与零宽连接符 (U+2060) 粘住, 不把 "HX 接入" 断成 "HX 接 / 入"。 */
+internal fun keepWords(s: String): String = s.split(" · ").joinToString(" · ") { seg -> seg.replace(' ', '\u00A0').toList().joinToString("\u2060") }

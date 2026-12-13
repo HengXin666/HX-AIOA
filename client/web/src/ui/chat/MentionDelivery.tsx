@@ -59,12 +59,12 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
   return (
     <div className="mt-1 flex flex-col items-end gap-0.5" data-mention-delivery="">
       {items.map((d) => (
-        <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto max-w-full gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
+        <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto max-w-full gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
           {ICON[d.state]}
           <span className="max-w-80 whitespace-normal text-right">
             @{d.name} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
           </span>
-          <ChevronRight className="size-3" />
+          <ChevronRight className="size-4 shrink-0 text-foreground/70" aria-hidden />
         </Button>
       ))}
       {open && <AgentChat channel={channel} bot={bot} name={open.name} status={open} quote={text} onClose={() => setOpen(null)} />}

@@ -94,8 +94,8 @@ export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[
                   className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm [&_svg]:size-4 ${key === at ? "bg-accent" : "hover:bg-muted"}`}
                 >
                   {icon(c)}
-                  <span className="min-w-0 flex-1 truncate text-foreground">{c.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{c.note}</span>
+                  <span className="max-w-[70%] shrink-0 truncate text-foreground">{c.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground" title={c.note}>{c.note}</span>
                 </button>
               </li>
             );
