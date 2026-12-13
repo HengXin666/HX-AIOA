@@ -219,6 +219,10 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
 | `ui.connect.live` | 接入窗口 → 自动接入后 | 窗口加大, 上面接入进度, 下面就地嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框发消息; Web `cloudagent/Conversation.tsx`, 安卓 `cloudagent/CloudAgentChat.kt`), 不再跳去云 Agent 页 | #647 #653 |
+| `ui.chat.composer.mention` | 群输入框 → @ 实体 | 选中候选或手打对上候选名的 "@名字" (含空格) 整段垫一层高亮, 光标不落进中间, 退格整段删; 发送带成员 id (`mentions`), 不靠文本匹配 | #661 |
+| `ui.chat.mention.status` | 自己发的 @ 消息 → 下面一行投递状态 | 每个 @ 到的外接 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因" (数据经 `agent.mention.status`), 有等它来取的隔 4 秒再问, 最多 8 次; 点开 `ui.chat.agent.chat` | #661 |
+| `ui.chat.agent.chat` | 临时窗口: 与一个外接 Agent 的直接对话 | 从投递状态或右栏 Agent 成员打开; 接了网关账号且是我接入的就地嵌云 Agent 插件的对话组件 (同 `ui.connect.live`), 另给 "打开完整对话"; 别人接入的或没有单独对话的只写在群里 @ 它 | #661 |
+| `ui.chat.rail.agents` | 群右栏成员段 → Agent 成员 | 最前面列本群已接入的外接 Agent: 头像, 显示名, 处理中 / 在线 / 离线, 种类与接入人; 我接入但没接入成功的标 "未接入"; 点一行开 `ui.chat.agent.chat` | #661 |
 | `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
 | `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |

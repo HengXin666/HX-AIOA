@@ -185,3 +185,46 @@ export function ConnectLive({ grant, pick, joinedAt, onOpen }: { grant: CtxGrant
     </div>
   );
 }
+
+/**
+ * 切点 ui.chat.agent.chat (#661): 与一个接了网关账号的云 Agent 的直接对话, 内嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框), 不画它自己的页头;
+ * 群里点 @ 的投递状态或侧栏的 Agent 成员时弹出, 与接入后的 ConnectLive 同一个组件。
+ */
+export function TargetChat({ target }: { target: NonNullable<CtxGrant["target"]> }) {
+  const [account, setAccount] = useState<CloudAccount | null | undefined>(undefined);
+  const [runs, setRuns] = useState<CloudRun[]>([]);
+  const [session, setSession] = useState(target.projectId ?? "");
+  const key = quotaKeyOf(target);
+  const quotas = useAccountQuotas(key ? [key] : [], key);
+  const events = useMemo(caEvents, []);
+  const reload = () => void caRuns(target.gateway).then(setRuns, () => undefined);
+  const stream = useCloudStream(target.gateway, (e) => {
+    if (e.type === "activity") return;
+    events.emit(e);
+    if (e.type === "message") reload();
+  });
+  const load = () => {
+    setAccount(undefined);
+    void caAccounts(target.gateway).then((l) => setAccount(l.accounts.find((a) => a.id === target.accountId) ?? null), () => setAccount(null));
+    reload();
+  };
+  useEffect(load, [target.gateway, target.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (account === undefined) return <KitLoading rows={4} />;
+  if (account === null) return <KitError title="读不到这个账号" reason="云 Agent 里没有找到接入的账号" onRetry={load} />;
+  return (
+    <Conversation
+      headless
+      gateway={target.gateway}
+      account={account}
+      quota={key ? quotas[`${key.gw}/${key.id}`] : null}
+      runs={runs}
+      events={events}
+      stream={stream}
+      session={session}
+      onSession={setSession}
+      onSent={reload}
+      onSettled={reload}
+      onRotate={async () => void (target.accountId && (await caRotateProxy(target.gateway, target.accountId)))}
+    />
+  );
+}

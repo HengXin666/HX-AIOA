@@ -2,7 +2,7 @@
 import { MOCK_BOTS } from "../../core/projects-mock";
 import { readersLine, typingLine } from "./bot-presence";
 import { flatten, groupCandidates, OTHERS_LABEL, type Candidate } from "./mention-groups";
-import { quoteMention, sentMentions, swapQuoteTag } from "./quote-mention";
+import { backspaceTag, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagRanges, typedQuery, typedTags } from "./quote-mention";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -60,5 +60,17 @@ ok(g.at(-1)!.items.map((c) => c.id).join() === "u_zy", "不在任何工作区的
 const q = groupCandidates({ head, bots, users, workspaces }, "小明");
 ok(q.map((x) => x.label).join() === "本地 Agent,新手村,HX-OA", "过滤后空组去掉");
 ok(groupCandidates({ head, bots, users, workspaces: null }, "").map((x) => x.label).join() === ",云 Agent,本地 Agent,成员", "工作区没读到时成员一组");
+
+// @ 实体 (#661): 含空格的名字整段算一个, 退格整删, 光标进不去, 手打也认
+const tags = ["@Hark", "@Hark 2"];
+ok(JSON.stringify(tagRanges("@Hark 2 看下", tags)) === JSON.stringify([{ start: 0, end: 7, tag: "@Hark 2" }]), "长名字先占");
+ok(JSON.stringify(backspaceTag("问 @Hark 2 ", 10, tags)) === JSON.stringify({ text: "问 ", caret: 2 }), "实体后的空格后退格整段删");
+ok(JSON.stringify(backspaceTag("问 @Hark 2", 9, tags)) === JSON.stringify({ text: "问 ", caret: 2 }), "紧跟实体退格整段删");
+ok(backspaceTag("问 @Hark 2 好", 12, tags) === null, "别处退格交给输入框");
+ok(snapCaret("@Hark 2 看", 3, tags) === 7, "光标落进实体挪到末尾");
+ok(typedTags("@Claude Code 看下 @Hark", [{ id: "ctx:c", name: "Claude Code" }, { id: "ctx:h", name: "Hark" }]).get("@Claude Code") === "ctx:c", "手打含空格的名字也认");
+ok(typedQuery("问 @Hark ", ["Hark 2", "Codex"]) === "Hark ", "候选名以它开头时可以带空格");
+ok(typedQuery("问 @Hark 看", ["Hark 2"]) === null, "对不上候选就收起");
+ok(typedQuery("问 @Co", ["Codex"]) === "Co", "普通的照旧");
 
 console.log(`collab.check: ${n} 条通过`);

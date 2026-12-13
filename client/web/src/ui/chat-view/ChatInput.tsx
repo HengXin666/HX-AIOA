@@ -2,7 +2,8 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { AtSign, Plus, RotateCcw, SendHorizontal, X } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type UIEvent } from "react";
+import { tagRanges } from "../chat/quote-mention";
 import type { RowAction } from "./ChatRow";
 import { CHAT_COLUMN } from "./model";
 
@@ -40,7 +41,29 @@ type Props = {
   extras?: RowAction[];
   // 有值时画 @ 键 (群聊)
   onMention?: () => void;
+  // 输入框里的 @ 实体 (#661): 这些 "@名字" 整段垫一层高亮, 看起来是一个整体
+  marks?: readonly string[];
+  // 光标或选区变了 (@ 实体: 光标不落进实体中间)
+  onSelect?: () => void;
 };
+
+/** 切点 ui.chat.composer.mention (#661): 垫在输入框文字下面的一层, 只画 @ 实体的底色 (文字本身仍是输入框画的), 随输入框滚动。 */
+function MarkLayer({ value, marks, top }: { value: string; marks: readonly string[]; top: number }) {
+  const ranges = tagRanges(value, marks);
+  if (!ranges.length) return null;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const r of ranges) {
+    parts.push(value.slice(at, r.start), <mark key={r.start} className="rounded bg-brand/18 text-transparent ring-1 ring-brand/30" data-mention-chip={r.tag}>{r.tag}</mark>);
+    at = r.end;
+  }
+  parts.push(value.slice(at), "\u200b");
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden px-2 py-2 text-base text-transparent md:text-sm">
+      <div className="whitespace-pre-wrap break-words" style={{ transform: `translateY(${-top}px)` }}>{parts}</div>
+    </div>
+  );
+}
 
 const ROUND_KEY = "size-8 rounded-full bg-foreground/8 text-muted-foreground hover:bg-foreground/14 hover:text-foreground";
 
@@ -48,8 +71,14 @@ const ROUND_KEY = "size-8 rounded-full bg-foreground/8 text-muted-foreground hov
  * 聊天输入区 (照安卓 ChatComposer.kt 的琉璃浮动输入卡): 圆角卡片浮在消息区底部, 聚焦时主色微光; 左边圆形 + (弹出竖排更多菜单) 与 @,
  * 中间多行输入 (Enter 发送, Shift+Enter 换行, Esc 取消引用), 右边圆形发送键; 引用条在卡内顶部。群聊与云 Agent 对话共用。
  */
-export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention }: Props) {
+export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention, marks, onSelect }: Props) {
   const [more, setMore] = useState(false);
+  const [top, setTop] = useState(0);
+  const lastTop = useRef(0);
+  const onScroll = (e: UIEvent<HTMLTextAreaElement>) => {
+    const t = e.currentTarget.scrollTop;
+    if (t !== lastTop.current) setTop((lastTop.current = t));
+  };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (onKeyDown?.(e)) return;
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -98,16 +127,21 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
                 <AtSign />
               </Button>
             )}
-            <Textarea
-              ref={inputRef}
-              rows={1}
-              className="max-h-48 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 shadow-none focus-visible:ring-0 dark:bg-transparent"
-              placeholder={placeholder ?? "发消息 (Enter 发送, Shift+Enter 换行)"}
-              value={value}
-              onChange={(e) => onValueChange(e.target.value)}
-              onBlur={onBlur}
-              onKeyDown={onKey}
-            />
+            <div className="relative min-w-0 flex-1">
+              {marks && marks.length > 0 && <MarkLayer value={value} marks={marks} top={top} />}
+              <Textarea
+                ref={inputRef}
+                rows={1}
+                className="relative max-h-48 min-h-9 w-full resize-none border-0 bg-transparent px-2 py-2 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                placeholder={placeholder ?? "发消息 (Enter 发送, Shift+Enter 换行)"}
+                value={value}
+                onChange={(e) => onValueChange(e.target.value)}
+                onBlur={onBlur}
+                onKeyDown={onKey}
+                onSelect={onSelect}
+                onScroll={onScroll}
+              />
+            </div>
             {action ?? (
               <Button size="icon" aria-label="发送" title="发送 (Enter)" disabled={!value.trim()} onClick={onSend} className="aioa-send mb-0.5 size-8 shrink-0 rounded-full transition-transform active:scale-[0.86] active:-rotate-12 disabled:opacity-100">
                 <SendHorizontal />

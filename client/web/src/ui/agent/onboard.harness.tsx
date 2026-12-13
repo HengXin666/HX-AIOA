@@ -14,7 +14,7 @@ const q = new URLSearchParams(location.search);
 const line = (secret: string) => agentSetupLine(agentSetupUrl(BASE, secret));
 
 const MINE: AgentFeatured = { local: ["gemini"], cloud: ["manus", "hark"] };
-const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS };
+const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true, joined: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS };
 const WS = q.get("workspace");
 const WS_FAIL = Number(q.get("wsfail") ?? 0);
 const NO_GW = q.get("nogw") === "1";

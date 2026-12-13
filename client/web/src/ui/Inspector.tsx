@@ -6,6 +6,7 @@ import { chats, titleOf } from "../core/chats";
 import { AddMenu } from "./chat/connect/AddMenu";
 import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
+import { RailAgents } from "./chat/MentionDelivery";
 import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { Hero } from "./chat/info/InfoPage";
 import { openInfo, useInfoWho } from "./chat/info/who";
@@ -90,6 +91,7 @@ function Members({ channel, total, who }: { channel: string; total: number; who:
         </span>
       }
     >
+      <RailAgents channel={channel} />
       <MemberList ms={ms} />
     </Section>
   );

@@ -52,7 +52,7 @@ export function CtxBotRow({ channel, bot: b, featured, onManage, targetName }: {
       title={b.name}
       media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
       sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入${targetName ? ` · ${targetName}` : ""}`}
-      badges={[{ text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined }]}
+      badges={[b.joined ? { text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined } : { text: "未接入" }]}
       onOpen={mine ? onManage : undefined}
       actions={mine && <EndBot channel={channel} bot={b} />}
     />

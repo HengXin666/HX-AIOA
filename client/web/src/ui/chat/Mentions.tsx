@@ -1,6 +1,7 @@
 import { AGENT_KINDS, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
 import { Fragment, useEffect, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
+import { chats } from "../../core/chats";
 import { useChatBots } from "../../core/ctx";
 import { faces } from "../../core/faces";
 import { useProjects } from "../../core/projects";
@@ -62,10 +63,20 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
   // 用户触发的云 Agent 也拿外接令牌, 归到云 Agent 组 (#534)
-  const mentionable = (bots ?? []).filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, cloud: AGENT_KINDS[b.kind].family === "cloud", note: `${b.issuer.name} 颁发` }));
-  const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
-  const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));
+  // 已接入的云 Agent 只读也列 (#661), @ 了会如实显示没送达与原因; 本地 Agent 只列能 @ 的
+  const mentionable = (bots ?? []).filter((b) => b.joined).map((b) => ({ id: b.id, name: b.name, cloud: AGENT_KINDS[b.kind].family === "cloud", note: b.canMention ? `${b.issuer.name} 接入` : `只读 · ${b.issuer.name} 接入`, can: b.canMention })).filter((b) => b.can || b.cloud);
+  const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, can: _m, ...b }) => ({ ...b, kind: "agent" }));
+  const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, can: _m, ...b }) => ({ ...b, kind: "bot" }));
   return { head: [...all, ...agents, ...cloud], bots: local, users: users ?? [], workspaces };
+}
+
+/** 这条消息 @ 到的名字 (#661): 外接 Agent 按本群在读的显示名, 定时巡群按群资料; 用来整段高亮含空格的名字。 */
+export function useMentionNames(channel: string, mentions: readonly string[] | undefined): string[] | undefined {
+  const bots = useChatBots(channel);
+  if (!mentions?.length || !channel) return undefined;
+  const agents = chats.meta(channel)?.agents ?? [];
+  const names = mentions.map((id) => bots?.find((b) => b.id === id)?.name ?? agents.find((a) => MENTION_AGENT_PREFIX + a.keyId === id)?.name).filter((n): n is string => !!n);
+  return names.length ? names : undefined;
 }
 
 // 人 = 其头像, 云 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)

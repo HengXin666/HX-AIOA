@@ -66,7 +66,7 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
   const others = chats.ordered().filter((c) => c.channel !== channel && c.view !== "mail");
   const rooms = [{ channel, title: "本群" }, ...others.map((c) => ({ channel: c.channel, title: titleOf(c) }))];
   // 改名同接入弹窗: 不能与群里别的 Agent 重名 (#586), 自己不算
-  const room = roomAgentNames({ bots: useChatBots(channel), agents: chats.meta(channel)?.agents?.filter((x) => x.keyId !== a.keyId) });
+  const room = roomAgentNames({ bots: useChatBots(channel)?.filter((b) => b.joined), agents: chats.meta(channel)?.agents?.filter((x) => x.keyId !== a.keyId) });
   const [reads, setReads] = useState(a.reads);
   useEffect(() => setReads(a.reads), [a.reads]);
   const toggle = (ch: string, on: boolean) => {

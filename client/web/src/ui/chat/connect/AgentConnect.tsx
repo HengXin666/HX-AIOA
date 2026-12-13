@@ -99,7 +99,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const slot = slotOf(kind, product);
   const cred = slot ? creds[slot] : undefined;
   // 名字只在本群判重名 (#586): 默认名避开群里所有 Agent, 我在别的群的令牌不算
-  const room = roomAgentNames({ bots, agents: chats.meta(channel)?.agents });
+  // 只有接入成功的占名 (#661)
+  const room = roomAgentNames({ bots: bots?.filter((b) => b.joined), agents: chats.meta(channel)?.agents });
   const typed = slot ? names[slot] : undefined;
   const base = slot ? (typed ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
   const inRoom = [...room.filter((n) => !agentNameTaken(n, issued)), ...rejected];
