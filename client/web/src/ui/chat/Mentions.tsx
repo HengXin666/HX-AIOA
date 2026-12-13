@@ -1,4 +1,4 @@
-import { AGENT_KINDS, kindTitle, ctxBotMentionable, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
+import { AGENT_KINDS, CTX_AGENT_MODE_LABEL, kindTitle, ctxBotMentionable, ctxBotTag, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
@@ -11,7 +11,8 @@ import { flatten, type Candidate, type CandidateGroup, type CandidateInput } fro
 export type { Candidate } from "./mention-groups";
 // 输入框里光标前的 "@词": 只在行首或空白后才算
 const AT_RE = /(?:^|\s)@([^\s@]*)$/;
-const POLL_NOTE = `${kindTitle("cloud-poll")} · 群主接入`;
+// 定时巡群自己收 @ 并在群里发言, 模式是读写 (#672)
+const POLL_NOTE = `${kindTitle("cloud-poll")} · ${CTX_AGENT_MODE_LABEL.readwrite} · 群主接入`;
 // 段名, 全体与身份标同安卓 MentionOps (#661): "全体成员 · N 人", 成员写 群主 / 管理员 / 成员
 export const ALL_LABEL = "全体成员";
 const ROLE_NOTE: Record<RoomRole, string> = { owner: "群主", admin: "管理员", member: "成员" };
@@ -32,10 +33,10 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   }, [active, users, room, channel]);
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar, note: POLL_NOTE }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: ALL_LABEL, kind: "all", avatar: meta?.avatar, ...(meta?.members ? { note: `${meta.members} 人` } : {}) }] : [];
-  // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类与谁接入
+  // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类, 模式 (桥接 / 读写, #672) 与谁接入
   const mentionable = (bots ?? []).filter(ctxBotMentionable).map((b) => {
     const k = AGENT_KINDS[b.kind];
-    return { id: b.id, name: b.name, cloud: k.family === "cloud", note: `${k.label} · ${b.issuer.name} 接入` };
+    return { id: b.id, name: b.name, cloud: k.family === "cloud", note: `${k.label} · ${ctxBotTag(b)} · ${b.issuer.name} 接入` };
   });
   const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
   const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));

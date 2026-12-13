@@ -1,4 +1,4 @@
-import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORKING_TTL_S, MENTION_REASON, ctxDisplay, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState } from "@hx-aioa/protocol";
+import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORKING_TTL_S, MENTION_REASON, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -7,19 +7,22 @@ import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
 import { botName, mentionAllowed } from "./mention";
 import { chainOf } from "./read";
-import { dispatchMention, pruneGrants } from "./grant-points";
-import { CtxStore } from "./store";
+import { dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession } from "./grant-points";
+import { postAsGrant } from "./send";
+import { CtxStore, type Bridge } from "./store";
+import { say } from "../prompts/book";
 import { CtxReader } from "./view";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
 
 const MINUTE_MS = 60_000;
+const FORWARD_PROMPT = "agent-mention-forward";
 
 /** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function fires(rd: CtxReader, ev: Envelope): boolean {
   const g = rd.grant;
-  if (ev.deleted || !g.perms.includes("listen") || !g.triggers.includes("mention")) return false;
+  if (ev.deleted || !ctxHearsMention(g)) return false;
   if (!ctxTriggered(ev, g.id)) return false;
   const core = rd.core;
   if (hopOf(ev) > CTX_HOP_MAX) return false;
@@ -70,8 +73,55 @@ export class CtxService {
       const hit = fires(rd, ev);
       // 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活
       if (cmd && !hopOf(ev) && ctxTriggered(ev, id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
-      else if (hit) this.deliver(rd, ev);
+      else if (hit) void this.route(rd, ev);
     }
+  }
+
+  /** 送给它: 先过桥接切点 (#672), 网关接入的经网关转过去; 没人接再照 listen 送达。 */
+  private async route(rd: CtxReader, ev: Envelope): Promise<void> {
+    const core = this.core();
+    let handled = false;
+    try {
+      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: legacyText(ev) })).handled;
+    } catch (e) {
+      console.error("桥接转发出错:", e);
+    }
+    if (!handled) this.deliver(rd, ev);
+  }
+
+  /** 切点 agent.mention.forward 的 core: 接了网关账号就以接入人身份发到它接入时的对话, 正文写明谁在哪个群 @ 它 (提示词 agent-mention-forward); 发不出去记失败。 */
+  async forward(x: { grant: CtxGrant; channel: string; seq: number; by: string; text: string }): Promise<{ handled: boolean; messageId?: string }> {
+    const g = x.grant;
+    const t = g.target;
+    if (!t) return { handled: false };
+    const core = this.core();
+    const u = core.users.get(x.by);
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room: core.chats.chat(x.channel)?.title || x.channel, text: x.text, name: await botName(core, g, x.channel) });
+    const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now() };
+    try {
+      const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text });
+      this.store.bridge({ ...row, mid: out.messageId ?? "" });
+      return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
+    } catch (e) {
+      console.warn("桥接转发失败:", e);
+      this.store.bridge({ ...row, state: "failed", reason: MENTION_REASON.sendFail });
+      return { handled: true };
+    }
+  }
+
+  /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。 */
+  async bridged(gateway: string, mid: string, text: string, ok: boolean): Promise<boolean> {
+    const b = this.store.bridgeByMid(gateway, mid);
+    const g = b && this.store.grant(b.gid);
+    if (!b || !g) return false;
+    this.store.bridgeDone(b, ok ? "replied" : "failed", ok ? "" : MENTION_REASON.replyFail);
+    await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok });
+    return true;
+  }
+
+  /** 切点 agent.mention.reply 的 core: 回复以它的身份发回原群并引用那条 @; 出错不往群里发 (状态行已写原因)。 */
+  async reply(x: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean }): Promise<{ posted: boolean }> {
+    return { posted: x.ok && (await postAsGrant(this.core(), x.grant, x.channel, x.text, x.seq)) };
   }
 
   private deliver(rd: CtxReader, ev: Envelope): void {
@@ -90,7 +140,7 @@ export class CtxService {
     } catch (e) {
       console.error("派活出错:", e);
     }
-    if (!handled && hit) this.deliver(rd, ev);
+    if (!handled && hit) await this.route(rd, ev);
   }
 
   /** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
@@ -102,11 +152,15 @@ export class CtxService {
     const ev = core.store.bySeq(x.seq);
     if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
     if (!g.joined) return out("failed", MENTION_REASON.pending);
-    if (!g.perms.includes("listen") || !g.triggers.includes("mention")) return out("failed", g.target || sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
+    if ((await grantMode(core, g)).mode === "readonly") return out("failed", sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
     if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
     // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
     const rd = new CtxReader(core, g);
     if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
+    if (g.target) {
+      const b = this.store.bridgeOf(g.id, x.seq);
+      return !b ? out("forwarded", MENTION_REASON.forwarding) : b.state === "failed" ? out("failed", b.reason) : out(b.state, MENTION_REASON[b.state]);
+    }
     const cause = this.store.causeOf(g.id, x.channel);
     return cause && cause.seq >= x.seq ? out("delivered") : out("waiting", MENTION_REASON.waiting);
   }

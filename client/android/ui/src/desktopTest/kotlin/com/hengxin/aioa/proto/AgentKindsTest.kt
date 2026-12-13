@@ -102,13 +102,16 @@ class AgentKindsTest {
     @Test
     fun 候选与右栏同一批() {
         assertTrue(AgentKinds.mentionable(joined = true, canMention = true))
-        assertNull(AgentKinds.railTag(joined = true, canMention = true))
+        assertEquals("读写", AgentKinds.railTag(joined = true, canMention = true))
+        assertEquals("桥接", AgentKinds.railTag(joined = true, canMention = true, mode = "bridge"))
         assertTrue(!AgentKinds.mentionable(joined = true, canMention = false))
         assertEquals("只读", AgentKinds.railTag(joined = true, canMention = false))
         assertTrue(!AgentKinds.mentionable(joined = false, canMention = true))
         assertEquals("未接入", AgentKinds.railTag(joined = false, canMention = true))
         val ts = protocol("ctx.ts")
-        assertTrue("AGENT_READ_ONLY = \"${AgentKinds.READ_ONLY}\";" in ts && "AGENT_NOT_JOINED = \"${AgentKinds.NOT_JOINED}\";" in ts, "只读 / 未接入与协议不一致")
+        val modes = AgentKinds.MODE_LABEL.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" }
+        assertTrue("CTX_AGENT_MODE_LABEL: Record<CtxAgentMode, string> = { $modes };" in ts, "三种模式标与协议不一致: $modes")
+        assertTrue("AGENT_NOT_JOINED = \"${AgentKinds.NOT_JOINED}\";" in ts, "只读 / 未接入与协议不一致")
         assertTrue(AgentKinds.pollListening("构建机器人", setOf("k1", "构建机器人")))
         assertTrue(!AgentKinds.pollListening("构建机器人", setOf("Claude Code")))
     }

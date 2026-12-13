@@ -27,7 +27,6 @@ import com.hengxin.aioa.proto.CtxGrantTarget
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
-import com.hengxin.aioa.proto.RailState
 import com.hengxin.aioa.ui.cloudagent.CA_PLUGIN
 import com.hengxin.aioa.ui.cloudagent.CaAccount
 import com.hengxin.aioa.ui.cloudagent.CaEvent
@@ -70,7 +69,8 @@ internal fun DeliveryLine(channel: String, seq: Long, onOpen: (MentionDelivery) 
 }
 
 /** Agent 的次行: 种类与谁接入, 没接入的再标一句。 */
-internal fun botSub(b: CtxChatBot): String = "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入" + if (b.joined) "" else " · ${RailState.NOT_JOINED.label}"
+// 同 Web AgentChat: 种类 · 模式 (只读 / 桥接 / 读写, #672; 没接入写未接入) · 谁接入
+internal fun botSub(b: CtxChatBot): String = "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${AgentKinds.railTag(b.joined, b.canMention, b.mode)} · ${b.issuer.name} 接入"
 
 /**
  * 切点 ui.chat.agent.chat (#661, 同 Web AgentChat): 临时窗口 (KitOverlay 底部弹层, 右上 X), 画法在 app/src/pages 的 AgentChatView; 是我接入且接了网关账号的就地嵌云 Agent 插件的对话,

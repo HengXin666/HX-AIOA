@@ -154,7 +154,15 @@ export const PROMPT_DEFS = [
       v("others", "除了我, 别人的 @ 也送到它时为 1", ""),
       v("mention", "谁的 @ 会送到它", "只有我"),
       v("gateway", "经工作区映射走网关, 群里派 issue 会转到这个对话时为 1", "1"),
+      v("bridge", "桥接 (#672): 接了网关账号, 群里 @ 它会转到这个对话, 回复发回群时为 1", "1"),
     ],
+  },
+  {
+    id: "agent-mention-forward",
+    title: "云 Agent 桥接: 群里 @ 转给它的一条",
+    group: BOT,
+    reader: "经网关接入的云 Agent (#672): 群里有人 @ 它时, 服务端以接入人身份经网关发到它的对话; 它的回复以它的身份发回原群",
+    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (含 @)", "@Hark 帮看下这个报错", true), NAME],
   },
   {
     id: "agent-init",

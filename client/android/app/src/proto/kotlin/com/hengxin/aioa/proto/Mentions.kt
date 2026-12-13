@@ -16,6 +16,8 @@ object Mentions {
 enum class MentionState(val wire: String, val label: String) {
     DELIVERED("delivered", "已送达"),
     WAITING("waiting", "等它来取"),
+    FORWARDED("forwarded", "已转发"),
+    REPLIED("replied", "已回复"),
     FAILED("failed", "送达失败"),
 }
 
@@ -36,13 +38,13 @@ object MentionDeliveries {
     const val OPEN_FULL = "打开完整对话"
     // 临时对话没嵌对话时的一句说明, 同协议 AGENT_CHAT_NOTE / agentChatNote: 送达失败时不写 (空串), 先照失败原因处理
     const val NO_GROUP_AT = "它不收群里的 @, 只接接入它的人在对话里说的需求。"
-    const val PRIVATE_CHAT = "只有接入它的人能看它的对话, 它在群里回复。"
+    const val GATEWAY_CHAT = "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 网关里的对话只有接入它的人能看。"
     const val GROUP_CHAT = "它在群里回复, 没有单独的对话。"
     const val ASK_IN_GROUP = "在群里 @ 它说事。"
 
     /** canMention 为 null: 不是外接令牌 (定时巡群), 当收 @ 算。 */
     fun note(canMention: Boolean?, target: Boolean, failed: Boolean): String =
-        if (failed) "" else if (canMention == false) NO_GROUP_AT else (if (target) PRIVATE_CHAT else GROUP_CHAT) + ASK_IN_GROUP
+        if (failed) "" else if (target) GATEWAY_CHAT else if (canMention == false) NO_GROUP_AT else GROUP_CHAT + ASK_IN_GROUP
 
     // 同协议 MENTION_ECHO / mentionEcho: 从投递状态打开时回显被点的那条群消息
     const val ECHO = "你在群里 @ 它说的"
@@ -69,8 +71,8 @@ object MentionDeliveries {
     /** 消息上 @ 到的外接 Agent (ctx:<id>); 自己发的有这些才查投递状态。 */
     fun ctx(mentions: List<String>): List<String> = mentions.filter { it.startsWith(CTX_PREFIX) }
 
-    /** 还有等它来取的, 且没问满次数时再问。 */
-    fun again(items: List<MentionDelivery>, asked: Int): Boolean = asked < POLL_MAX && items.any { it.state == MentionState.WAITING }
+    /** 还有会变的 (等它来取 / 已转发, 同协议 mentionPending), 且没问满次数时再问。 */
+    fun again(items: List<MentionDelivery>, asked: Int): Boolean = asked < POLL_MAX && items.any { it.state == MentionState.WAITING || it.state == MentionState.FORWARDED }
 
     fun rail(joined: Boolean, busy: Boolean, online: Boolean): RailState = when {
         !joined -> RailState.NOT_JOINED

@@ -41,6 +41,13 @@ export function ctxMentionAllows(g: Pick<CtxGrant, "uid" | "mention">, uid: stri
   return uid === g.uid || (m.mode === "list" && !!m.users?.includes(uid));
 }
 
+// Agent 的三种模式 (#672, 主人 21:22): 只读 (不收 @, 不进候选); 桥接 (接了网关账号 target: @ 由服务端以接入人身份经网关转给它, 回复以它身份发回群, 它不主动发言); 读写 (有 listen, 自己收 @ 并在群里发言)
+export type CtxAgentMode = "readonly" | "bridge" | "readwrite";
+export const CTX_AGENT_MODE_LABEL: Record<CtxAgentMode, string> = { readonly: "只读", bridge: "桥接", readwrite: "读写" };
+/** 只按接入方式推断, 不落库: 已接入的网关 Agent 不用重接就是桥接。 */
+export const ctxAgentMode = (g: Pick<CtxGrant, "perms" | "triggers" | "target">): CtxAgentMode => (!g.triggers.includes("mention") ? "readonly" : g.target ? "bridge" : g.perms.includes("listen") ? "readwrite" : "readonly");
+export const ctxHearsMention = (g: Pick<CtxGrant, "perms" | "triggers" | "target">): boolean => ctxAgentMode(g) !== "readonly";
+
 // 机器人在群里的显示名就是主人起的名称 (#661), 颁发者另起一行; 系统管理员在实例设置显式打开前缀才显示 "{颁发者显示名}的{令牌名}"
 export const CTX_NAME_JOIN = "的";
 export const CTX_SETTING_ISSUER_PREFIX = "ctxIssuerPrefix";
@@ -145,10 +152,13 @@ export const PATH_CTX_FILTER = `${API_V1}/ctx-filters/{id}`;
 export const PATH_CHAT_CTX = `${API_V1}/chats/{channel}/ctx`;
 // @ 投递状态 (#661, 切点 agent.mention.status): 一条消息里 @ 到的每个外接 Agent 送没送到, 只给发消息的人看
 export const PATH_CHAT_MENTION_STATUS = `${API_V1}/chats/{channel}/mentions/{seq}`;
-export type MentionDeliveryState = "delivered" | "waiting" | "failed";
+// forwarded / replied (#672): 经网关接入的, 服务端以接入人身份转给它, 它的回复发回本群
+export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed";
 export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string };
 export type MentionDeliveries = { items: MentionDelivery[] };
-export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", failed: "送达失败" };
+export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", forwarded: "已转发", replied: "已回复", failed: "送达失败" };
+/** 还会变的状态: 两端隔一会儿再问。 */
+export const mentionPending = (d: Pick<MentionDelivery, "state">): boolean => d.state === "waiting" || d.state === "forwarded";
 // 失败原因写成用户能照着做的: 为什么没送到, 下一步找谁做什么
 export const MENTION_REASON = {
   gone: "它已结束或过期, 重新接入后再 @",
@@ -158,17 +168,22 @@ export const MENTION_REASON = {
   denied: "它只收接入它的人的 @, 请对方放开谁能 @ 它",
   missed: "它读不到本群或被过滤, 请接入它的人放开后再 @",
   waiting: "它现在没在听, 上线后会收到",
+  forwarding: "正在经网关转给它",
+  forwarded: "已经网关以接入它的人的身份转给它, 回复会发回本群",
+  replied: "它的回复已发回本群",
+  sendFail: "网关没送到, 请接入它的人看下网关后再 @",
+  replyFail: "它回复出错, 可以稍后再 @ 一次",
 } as const;
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
 // 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
 export const AGENT_CHAT_NOTE = {
   noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
-  private: "只有接入它的人能看它的对话, 它在群里回复。",
+  gateway: "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 网关里的对话只有接入它的人能看。",
   group: "它在群里回复, 没有单独的对话。",
   ask: "在群里 @ 它说事。",
 } as const;
 export const agentChatNote = (bot: Pick<CtxChatBot, "canMention" | "target"> | undefined, failed: boolean): string =>
-  failed ? "" : bot && !bot.canMention ? AGENT_CHAT_NOTE.noGroupAt : `${bot?.target ? AGENT_CHAT_NOTE.private : AGENT_CHAT_NOTE.group}${AGENT_CHAT_NOTE.ask}`;
+  failed ? "" : bot?.target ? AGENT_CHAT_NOTE.gateway : bot && !bot.canMention ? AGENT_CHAT_NOTE.noGroupAt : `${AGENT_CHAT_NOTE.group}${AGENT_CHAT_NOTE.ask}`;
 // 从投递状态打开临时对话时回显那条群消息 (两端都取被点的那条群消息正文, 过长截断), 让人核对送的是什么
 export const MENTION_ECHO = "你在群里 @ 它说的";
 export const MENTION_ECHO_MAX = 80;
@@ -181,11 +196,11 @@ export const POINT_MENTION_CANDIDATES = "ui.chat.mention.candidates";
 export const POINT_MESSAGE_MENTION = "ui.chat.message.mention";
 // @ 候选与右栏同一批 Agent (#661): 右栏列本群全部 (外接令牌 + 定时巡群), 已接入但不收 @ 的标只读, 没接入的 (只给接入人) 标未接入; @ 候选只取收 @ 的: 已接入且 canMention 的外接令牌, 加定时巡群。安卓 proto AgentKinds 同规则
 export const MENTION_AGENTS_LABEL = "Agent";
-export const AGENT_READ_ONLY = "只读";
+export const AGENT_READ_ONLY = CTX_AGENT_MODE_LABEL.readonly;
 export const AGENT_NOT_JOINED = "未接入";
 export const ctxBotMentionable = (b: Pick<CtxChatBot, "joined" | "canMention">): boolean => b.joined && b.canMention;
-/** 右栏一行的附加标: 未接入 / 只读; 收 @ 的不加。 */
-export const ctxBotTag = (b: Pick<CtxChatBot, "joined" | "canMention">): string | null => (!b.joined ? AGENT_NOT_JOINED : b.canMention ? null : AGENT_READ_ONLY);
+/** 右栏, 候选与弹窗的模式标 (#672): 未接入, 否则 只读 / 桥接 / 读写; 旧服务端没给 mode 时按能不能 @ 推。 */
+export const ctxBotTag = (b: Pick<CtxChatBot, "joined" | "canMention" | "mode">): string => (!b.joined ? AGENT_NOT_JOINED : CTX_AGENT_MODE_LABEL[b.mode ?? (b.canMention ? "readwrite" : "readonly")]);
 /** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
 export const pollListening = (p: Pick<CtxPollAgent, "name">, listening: readonly { name: string }[]): boolean => listening.some((e) => e.name === p.name);
 
@@ -349,7 +364,7 @@ export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 // joined: 令牌已被 Agent 用上 (#661); 没接入的只给颁发人列, 不占名, 不能 @
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; target?: CtxGrantTarget; archive?: boolean };
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin">;
 export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}) });

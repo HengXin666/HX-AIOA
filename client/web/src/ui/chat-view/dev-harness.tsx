@@ -99,35 +99,40 @@ if (Q.has("progress")) {
   };
   MESSAGES.push(card("在做", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
 }
-// &mention (#661, 同安卓 MentionShotTest): 我接入的 Grok (接了网关账号 Grok 主力号) 收 @; Hark 只在主人的 Hark 对话里接活, 群里只读 (右栏标只读, 不进候选); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
+// &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
 const MENTION = Q.has("mention");
 const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
-  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, target: GROK_TARGET },
-  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "HX" }, canMention: false, joined: true },
-  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
-  { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
+  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET },
+  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" } },
+  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
   { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
 ];
 const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : MOCK_BOTS;
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),
-    ev(src("ctx:ctx_grok", "Grok", "ctx"), "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", 1.5),
+    ev(src("ctx:ctx_grok", "Grok", "ctx"), "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", 1.5, { reply: { seq: 0, id: "e-grok", src: "HX", text: "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对" } }),
     ev(me, "@Claude Code 再跑一遍 e2e", 1, { mentions: ["ctx:ctx_claude"] }),
+    ev(me, "@Hark 登录页报错帮看下原因", 0.8, { mentions: ["ctx:ctx_hark"] }),
+    ev(src("ctx:ctx_hark", "Hark", "ctx"), "看了, 是登录接口返回 401 时没清旧令牌, 改 auth.ts 里的重试即可。", 0.5, { reply: { seq: 0, id: "e-hark", src: "HX", text: "@Hark 登录页报错帮看下原因" } }),
   );
 }
 const DELIVERY: Record<string, { id: string; name: string; state: string; reason?: string }[]> = {
   "e-grok": [
-    { id: "ctx:ctx_grok", name: "Grok", state: "delivered" },
+    { id: "ctx:ctx_grok", name: "Grok", state: "replied", reason: MENTION_REASON.replied },
     { id: "ctx:ctx_codex", name: "Codex", state: "failed", reason: MENTION_REASON.missed },
   ],
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
+  "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }],
 };
 const GROK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
-  { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的我用 ctx listen 收, 要单独交代的直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
+  { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 我的回复会发回群; 要单独交代的直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
+  { id: "h3", role: "user", text: "HX 在群「AIOA 开发群」@你:\n@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", blocks: [], createdAt: NOW - 2 * MIN },
+  { id: "h4", role: "assistant", text: "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", blocks: [], createdAt: NOW - 1.5 * MIN },
 ];
 // 假的云 Agent 网关: 临时对话里嵌的对话组件要读账号, 会话, 消息
 function caRoute(path: string): unknown {
@@ -213,7 +218,7 @@ function route(url: URL, init?: RequestInit): unknown {
   const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
   if (status) {
     const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
-    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : "e-wait"] ?? [] };
+    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : "e-wait"] ?? [] };
   }
   if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {

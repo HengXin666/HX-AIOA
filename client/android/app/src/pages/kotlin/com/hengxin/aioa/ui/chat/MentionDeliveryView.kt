@@ -50,19 +50,21 @@ private const val CLOSE = "关闭"
 private fun icon(s: MentionState): String = when (s) {
     MentionState.DELIVERED -> "circle-check"
     MentionState.WAITING -> "clock"
+    MentionState.FORWARDED -> "forward"
+    MentionState.REPLIED -> "corner-up-left"
     MentionState.FAILED -> "alert-triangle"
 }
 
 private fun tone(s: MentionState): KitTone = when (s) {
-    MentionState.DELIVERED -> KitTone.Success
-    MentionState.WAITING -> KitTone.Muted
+    MentionState.DELIVERED, MentionState.REPLIED -> KitTone.Success
+    MentionState.WAITING, MentionState.FORWARDED -> KitTone.Muted
     MentionState.FAILED -> KitTone.Danger
 }
 
 @Composable
 private fun tint(s: MentionState): Color = when (s) {
-    MentionState.DELIVERED -> Aioa.colors.success
-    MentionState.WAITING -> Aioa.colors.textSecondary
+    MentionState.DELIVERED, MentionState.REPLIED -> Aioa.colors.success
+    MentionState.WAITING, MentionState.FORWARDED -> Aioa.colors.textSecondary
     MentionState.FAILED -> Aioa.colors.danger
 }
 
@@ -101,7 +103,7 @@ fun AgentChatView(
             // 从投递状态进来时状态作标题, 正文是失败原因 (整句不截) 与回显被点的那条群消息 (MentionDeliveries.echo, 同 Web)
             status?.let { s ->
                 if (quote == null) KitNotice(s.line, tone(s.state), icon = icon(s.state))
-                else KitNotice(listOfNotNull(s.reason?.takeIf { s.state == MentionState.FAILED }, MentionDeliveries.echo(quote)).joinToString("\n"), tone(s.state), title = s.state.label, icon = icon(s.state))
+                else KitNotice(listOfNotNull(s.reason?.takeIf { s.state != MentionState.DELIVERED }, MentionDeliveries.echo(quote)).joinToString("\n"), tone(s.state), title = s.state.label, icon = icon(s.state))
             }
             if (chat != null) Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(CHAT_CORNER))) { chat(Modifier.fillMaxSize()) }
             else if (note.isNotEmpty()) KitQuiet(note, icon = "message-circle")
