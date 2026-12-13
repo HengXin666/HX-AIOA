@@ -294,6 +294,12 @@ export function severityFromText(v: unknown): Severity | undefined {
   return undefined;
 }
 
+// 文本消息存成 title = 首行, summary = 全文 (server legacy.ts), 拼回正文时首行不重复
+export function messageText(d: { title?: string; summary?: string }): string {
+  if (d.summary && d.title && d.summary.startsWith(d.title)) return d.summary;
+  return [d.title, d.summary].filter(Boolean).join("\n");
+}
+
 // 旧客户端只认文本: 把任何事件压成一行
 export function previewOfEnvelope(ev: Envelope): string {
   switch (ev.kind) {
