@@ -11,7 +11,7 @@ type Hit = { channel: string; seq: number; ts: number; from: string; text: strin
 export type SearchHit = Hit & { snippet: string };
 type MsgLike = { seq: number; ts: number; kind: string; channel?: string; deleted?: unknown; source: { name: string }; data?: unknown };
 
-const textOf = (m: MsgLike): string => messageText((m.data ?? {}) as { title?: string; summary?: string });
+const textOf = (m: MsgLike): string => messageText(m.kind, (m.data ?? {}) as { title?: string; summary?: string });
 
 /** 命中处前后截一段, 合成一行; 前面截掉的加 "…"。 */
 export function snippet(text: string, q: string): string {

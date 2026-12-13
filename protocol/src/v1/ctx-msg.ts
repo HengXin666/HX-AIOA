@@ -11,8 +11,7 @@ export const ctxSize = (n: number): string =>
 const stripUser = (id: string): string => (id.startsWith(USER_SOURCE_PREFIX) ? id.slice(USER_SOURCE_PREFIX.length) : id);
 
 function bodyText(ev: Envelope): string {
-  const d = ev.data as { title?: string; summary?: string };
-  return ev.kind === "report" ? [d.title, d.summary].filter(Boolean).join("\n") : messageText(d);
+  return messageText(ev.kind, ev.data as { title?: string; summary?: string });
 }
 
 export type CtxNormOpts = { roomName?: string; nameOf?: (src: string) => string | undefined };
