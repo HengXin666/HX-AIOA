@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
 import { nav, useLoc } from "../../../app/router";
+import { feedExpand, feedExpandedKey } from "../../../core/feed-expand";
 import { chats, titleOf } from "../../../core/chats";
 import { LOCALE, TXT_LOAD_MORE } from "../../../core/constants";
 import { feedEntries, feedMarks, labelOf, MARK_STAR, MARK_USED, TAG_OTHER, type FeedEntry } from "../../../core/feed-items";
@@ -23,7 +24,7 @@ const startOfDay = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 const useMarks = () => useSyncExternalStore((fn) => feedMarks.changed.on(fn), () => feedMarks.version);
 
 // 信息流群 (对照安卓 feed/FeedView.kt): 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过, 类别筛选, 只看有效
-// 展开哪一条记在地址里: #/chat/<群>/<条目 key> (#666), 刷新, 前进后退, 发链接都能回到展开状态
+// 展开哪一条记在地址里 (切点 ui.feed.expand, #666): #/chat/<群>/<条目 key>, 刷新, 前进后退, 发链接都能回到展开状态
 export default function FeedView({ channel, narrow, onPane }: { channel: string; narrow: boolean; onPane?: () => void }) {
   useChats();
   useMarks();
@@ -33,7 +34,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   const [tab, setTab] = useState<Tab>("今天");
   const [kind, setKind] = useState<string | null>(null);
   const [live, setLive] = useState(false);
-  const open = useLoc().path[1];
+  const open = feedExpandedKey(useLoc());
 
   useEffect(() => {
     void chats.loadThread(channel).catch((e: Error) => kitToast.error(e.message));
@@ -76,7 +77,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
           {!thread && <KitLoading />}
           {thread && shown.length === 0 && <p className="col-span-full p-10 text-center text-sm text-muted-foreground">{tab === "收藏" ? "还没有收藏, 点条目右上角的星标收藏" : "这里还没有内容"}</p>}
           {shown.map((e) => (
-            <FeedCard key={e.key} e={e} tags={tags} open={open === e.key} onOpen={(v) => (v ? nav("chat", channel, e.key) : nav("chat", channel))} />
+            <FeedCard key={e.key} e={e} tags={tags} open={open === e.key} onOpen={(v) => feedExpand({ channel, key: e.key, open: v })} />
           ))}
         </div>
         {thread?.more && thread.synced && (

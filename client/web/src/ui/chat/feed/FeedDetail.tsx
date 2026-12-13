@@ -1,10 +1,13 @@
 import { feedSeriesStats, feedSeriesTimes, feedValueText, type FeedSeries, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { Sparkline } from "@hx/ui/data";
+import { Lightbulb } from "lucide-react";
+import { feedOpen } from "../../../core/feed-open";
 import { sparkShape } from "../../../core/pview-fmt";
-import { KitCombo, KitFacts, KitNotice, KitStats, TONE, type KitComboDot, type KitComboRef } from "../../kit";
+import { KIT_TEXT, KitCombo, KitFacts, KitNotice, KitStats, TONE, type KitComboDot, type KitComboRef } from "../../kit";
 import { StaticNodes } from "../../pview/PluginView";
 
-// 信息流条目的依据 (#666): 卡片上一条迷你走势与三个数, 展开后判词, 关键数字, 带坐标的折线与只读详情节点
+// 信息流条目的依据 (#666): 卡片上一条迷你走势与三个数 (切点 ui.feed.series), 展开后 (切点 ui.feed.detail) 判词, 关键数字, 带坐标的折线与只读详情节点;
+// 低点 / 高点处处叫 "最低" / "最高", 推送方给的参考线名 (如 "目标价") 只画在图里
 const SPARK_H = 36;
 const CHART_H = 220;
 const AXIS_W = 64;
@@ -13,6 +16,8 @@ const LINE = "v";
 const DAY_MS = 86_400_000;
 const DAYS_FOR_DATE = 2;
 
+const LOW = "最低";
+const HIGH = "最高";
 const pct = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x * 100)}%`;
 const toneOfChange = (x: number) => (x > 0 ? "warning" : x < 0 ? "success" : "muted");
 
@@ -27,7 +32,7 @@ function stampsOf(s: FeedSeries): string[] | null {
   });
 }
 
-/** 收起时: 迷你走势 + 现价 / 区间低点 / 变化。 */
+/** 收起时: 迷你走势 + 现价 / 最低 / 变化。 */
 export function SeriesMini({ s, verdict }: { s: FeedSeries; verdict?: FeedVerdict }) {
   const st = feedSeriesStats(s);
   const color = verdict?.tone && verdict.tone !== "default" ? TONE[verdict.tone] : TONE.primary;
@@ -37,7 +42,7 @@ export function SeriesMini({ s, verdict }: { s: FeedSeries; verdict?: FeedVerdic
       <KitFacts
         items={[
           { label: s.label ?? "现在", value: feedValueText(s, st.last) },
-          { label: "区间低点", value: feedValueText(s, st.min) },
+          { label: LOW, value: feedValueText(s, st.min) },
           { label: "变化", value: pct(st.change), tone: toneOfChange(st.change) },
         ]}
       />
@@ -52,8 +57,8 @@ export function SeriesChart({ s }: { s: FeedSeries }) {
   const n = s.values.length;
   const at = (edge: number) => stamps?.[Math.min(edge, n - 1)] ?? String(edge + 1);
   const refs: KitComboRef[] = [
-    ...(s.low ? [{ value: s.low.value, label: `${s.low.label ?? "低点"} ${feedValueText(s, s.low.value)}`, color: TONE.success }] : []),
-    ...(s.high ? [{ value: s.high.value, label: `${s.high.label ?? "高点"} ${feedValueText(s, s.high.value)}`, color: TONE.danger }] : []),
+    ...(s.low ? [{ value: s.low.value, label: `${s.low.label ?? LOW} ${feedValueText(s, s.low.value)}`, color: TONE.success }] : []),
+    ...(s.high ? [{ value: s.high.value, label: `${s.high.label ?? HIGH} ${feedValueText(s, s.high.value)}`, color: TONE.danger }] : []),
   ];
   const dots: KitComboDot[] = [{ at: n - 1, value: st.last, label: feedValueText(s, st.last) }];
   const every = Math.max(1, Math.ceil(n / X_TICKS));
@@ -72,19 +77,20 @@ export function SeriesChart({ s }: { s: FeedSeries }) {
       tipValue={(_, v) => feedValueText(s, v)}
       height={CHART_H}
       axisWidth={AXIS_W}
+      legend={false}
     />
   );
 }
 
-/** 展开区: 判词提示, 走势的关键数字与折线, 推送方给的详情节点。 */
-export function FeedDetail({ series, verdict, detail }: { series?: FeedSeries; verdict?: FeedVerdict; detail?: ViewNode[] }) {
+/** 展开区: 判词提示 (中性卡, 语气色只在图标与标题, 同安卓 KitNotice), 走势的关键数字与折线, 推送方给的详情节点; 详情里的链接与图片经切点 ui.feed.open。 */
+export function FeedDetail({ itemKey, series, verdict, detail }: { itemKey: string; series?: FeedSeries; verdict?: FeedVerdict; detail?: ViewNode[] }) {
   const st = series && feedSeriesStats(series);
   const stamps = series && stampsOf(series);
   const when = (i: number) => (stamps ? ` (${stamps[i]})` : "");
   return (
-    <div className="flex min-w-0 flex-col gap-4 border-t border-border pt-3">
+    <div className="flex min-w-0 flex-col gap-4 pt-1">
       {verdict?.note && (
-        <KitNotice tone={verdict.tone ?? "default"} title={`建议: ${verdict.text}`}>
+        <KitNotice tone="default" icon={<Lightbulb className={KIT_TEXT[verdict.tone ?? "default"]} />} title={<span className={KIT_TEXT[verdict.tone ?? "default"]}>建议: {verdict.text}</span>}>
           {verdict.note}
         </KitNotice>
       )}
@@ -93,15 +99,15 @@ export function FeedDetail({ series, verdict, detail }: { series?: FeedSeries; v
           <KitStats
             items={[
               { label: series.label ?? "现在", value: feedValueText(series, st.last) },
-              { label: `区间低点${when(st.minAt)}`, value: feedValueText(series, st.min), tone: "success" },
-              { label: `区间高点${when(st.maxAt)}`, value: feedValueText(series, st.max), tone: "danger" },
+              { label: `${LOW}${when(st.minAt)}`, value: feedValueText(series, st.min), tone: "success" },
+              { label: `${HIGH}${when(st.maxAt)}`, value: feedValueText(series, st.max), tone: "danger" },
               { label: "比起点", value: pct(st.change), tone: toneOfChange(st.change) },
             ]}
           />
           <SeriesChart s={series} />
         </>
       )}
-      {detail && <StaticNodes nodes={detail} />}
+      {detail && <StaticNodes nodes={detail} onOpen={(t) => feedOpen({ key: itemKey, ...t })} />}
     </div>
   );
 }

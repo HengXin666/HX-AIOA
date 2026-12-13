@@ -33,6 +33,13 @@ const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v 
 const atOf = (v: unknown): number => (typeof v === "number" ? v : typeof v === "string" ? Date.parse(v) || 0 : 0);
 
 // 一条消息的 data.feed; 没有 feed 的旧格式消息整条当一项, 样式统一
+const WAN = 10_000;
+
+/** 计数: 一万以下原样, 以上写 "3.9万" (同安卓 countText)。 */
+export function countText(n: number): string {
+  return n < WAN ? String(n) : `${(n / WAN).toFixed(1).replace(/\.0$/, "")}万`;
+}
+
 function entriesOf(m: Message): FeedEntry[] {
   const d = m.kind === "event" ? m.data : null;
   const feed = d?.feed;

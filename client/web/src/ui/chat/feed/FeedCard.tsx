@@ -5,14 +5,16 @@ import { Card } from "@hx/ui/ui/card";
 import { Ban, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Star, ThumbsUp } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { EXTERNAL } from "../../../core/constants";
-import { feedMarks, labelOf, MARK_DEAD, MARK_STAR, MARK_USED, type FeedEntry } from "../../../core/feed-items";
+import { countText, feedMarks, labelOf, MARK_DEAD, MARK_STAR, MARK_USED, type FeedEntry } from "../../../core/feed-items";
 import { shortTime } from "../../ChatList";
 import { KIT_BADGE } from "../../kit";
 import { FeedDetail, SeriesMini } from "./FeedDetail";
 
 const STATUS_DOT = { ok: "success", go: "info", doubt: "warning", dead: "muted" } as const;
+const SHOWN_LINKS = 2;
 
-/** 一条推送; 带 series / verdict / detail 的多出迷你走势, 判词与 "详情", 展开后占满一行 (#666)。 */
+// 一条推送 (切点 ui.feed.card); 判词标签是 ui.feed.verdict, 迷你走势是 ui.feed.series (#666)。Web 的 withPoint 属于 #578 P4, 落地时按这些 id 包上
+/** 带 series / verdict / detail 的多出迷你走势, 判词与展开开关: 标题行右侧 ⌄ 与底部 "详情" 是同一个开关; 展开后占满一行, 标题行吸顶, 读到哪里都能收起。 */
 export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTag[]; open: boolean; onOpen: (open: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const deep = Boolean(e.series || e.verdict?.note || e.detail);
@@ -31,13 +33,20 @@ export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTa
   ) : (
     e.title
   );
+  const toggle = (
+    <Button size="icon-xs" variant="ghost" aria-label={open ? "收起详情" : "展开详情"} aria-expanded={open} title={open ? "收起" : "详情"} onClick={() => onOpen(!open)}>
+      {open ? <ChevronUp /> : <ChevronDown />}
+    </Button>
+  );
+  const more = e.links.length - SHOWN_LINKS;
   return (
     <Card ref={ref} className={`flex flex-col gap-2 p-3 ${open ? "col-span-full" : ""} ${used || status === "dead" ? "opacity-60" : ""}`}>
-      <div className="flex items-start gap-2">
+      <div className={`flex items-start gap-2 ${open ? "sticky top-0 z-10 -mx-3 -mt-3 rounded-t-xl border-b border-border bg-card px-3 pt-3 pb-2" : ""}`}>
         <h4 className="min-w-0 flex-1 text-sm font-semibold break-words text-foreground">{title}</h4>
         <Button size="icon-xs" variant="ghost" aria-label={star ? "取消收藏" : "收藏"} aria-pressed={star} onClick={() => feedMarks.toggle(MARK_STAR, e.key)}>
           <Star className={star ? "fill-current text-warning" : ""} />
         </Button>
+        {deep && toggle}
       </div>
       <div className="flex flex-wrap items-center gap-1">
         <Badge variant="secondary">{labelOf(tags, e.kind)}</Badge>
@@ -56,7 +65,7 @@ export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTa
       {e.summary && <p className="line-clamp-4 text-sm break-words whitespace-pre-wrap text-muted-foreground">{e.summary}</p>}
       {e.todo && <p className="text-xs text-foreground">要做: {e.todo}</p>}
       {e.series && !open && <SeriesMini s={e.series} verdict={e.verdict} />}
-      {open && <FeedDetail series={e.series} verdict={e.verdict} detail={e.detail} />}
+      {open && <FeedDetail itemKey={e.key} series={e.series} verdict={e.verdict} detail={e.detail} />}
       <div className="mt-auto flex items-center gap-3 text-xs text-muted-foreground [&_svg]:size-3.5">
         <span>
           {e.site || e.source} · {shortTime(e.time)}
@@ -64,28 +73,28 @@ export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTa
         {e.heat !== undefined && (
           <span className="flex items-center gap-0.5">
             <Heart />
-            {e.heat}
+            {countText(e.heat)}
           </span>
         )}
         {e.likes !== undefined && (
           <span className="flex items-center gap-0.5">
             <ThumbsUp />
-            {e.likes}
+            {countText(e.likes)}
           </span>
         )}
         {e.replies !== undefined && (
           <span className="flex items-center gap-0.5">
             <MessageCircle />
-            {e.replies}
+            {countText(e.replies)}
           </span>
         )}
-        <span className="ml-auto flex gap-1">
-          {e.links.slice(0, 1).map((l) => (
-            <a key={l.url} href={l.url} {...EXTERNAL} className="text-brand hover:underline">
+        <span className="ml-auto flex min-w-0 items-center gap-2">
+          {e.links.slice(0, SHOWN_LINKS).map((l) => (
+            <a key={l.url} href={l.url} {...EXTERNAL} className="truncate text-brand hover:underline">
               {l.label}
-              {e.links.length > 1 ? ` +${e.links.length - 1}` : ""}
             </a>
           ))}
+          {more > 0 && <span title={e.links.slice(SHOWN_LINKS).map((l) => l.label).join("\n")}>另 {more} 个链接</span>}
         </span>
       </div>
       <div className="flex gap-1">
@@ -98,7 +107,7 @@ export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTa
           {mine ? "已标失效" : "标失效"}
         </Button>
         {deep && (
-          <Button size="xs" variant={open ? "secondary" : "ghost"} className="ml-auto" aria-expanded={open} onClick={() => onOpen(!open)}>
+          <Button size="xs" variant="ghost" className="ml-auto" aria-expanded={open} onClick={() => onOpen(!open)}>
             {open ? <ChevronUp /> : <ChevronDown />}
             {open ? "收起" : "详情"}
           </Button>
