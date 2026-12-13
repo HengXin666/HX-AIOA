@@ -65,7 +65,7 @@ class AgentConnectTest {
         assertEquals(AgentKind.CLOUD_USER, AgentKinds.sourceKind("ctx", "cloud-user"))
         assertNull(AgentKinds.sourceKind("ctx", null))
         assertEquals("Agent", AgentKinds.botTag(null, null))
-        assertEquals("云 Agent · 小明的", AgentKinds.botTag(AgentKinds.sourceKind("ctx", "cloud-user"), "小明"))
+        assertEquals("云 Agent · 小明 接入", AgentKinds.botTag(AgentKinds.sourceKind("ctx", "cloud-user"), "小明"))
     }
 
     @Test

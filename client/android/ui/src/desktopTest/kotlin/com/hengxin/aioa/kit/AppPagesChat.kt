@@ -102,7 +102,7 @@ private val PICKS = listOf(
 )
 
 
-/** 群聊里输入 "@": 复刻 app/.../ui/chat/MentionList, 分组 全体 (无组头) / 云 Agent / 本地 Agent / 成员按工作区 / 其他成员 (#399); 消息上本地 Agent 标 "本地 Agent · 小明的"。 */
+/** 群聊里输入 "@": 复刻 app/.../ui/chat/MentionList, 分组 全体 (无组头) / 云 Agent / 本地 Agent / 成员按工作区 / 其他成员 (#399); 消息上本地 Agent 标 "本地 Agent · 小明 接入"。 */
 @Composable
 fun GroupChatMentionPage(picker: Boolean = true) {
     val room = remember {
