@@ -82,7 +82,7 @@ private val GW = Who("ca:acc_g", ACCOUNT, WhoKind.Agent, Color.Unspecified)
 private const val POLL = "构建机器人"
 private data class SBot(val id: String, val name: String, val kind: AgentKind, val issuer: String, val joined: Boolean, val canMention: Boolean, val state: RailState, val mode: String? = null)
 private val BOTS = listOf(
-    SBot(GROK.id, GROK.name, AgentKind.CLOUD_USER, "HX", true, true, RailState.ONLINE),
+    SBot(GROK.id, GROK.name, AgentKind.CLOUD_USER, "HX", true, true, RailState.ONLINE, "bridge"),
     SBot("ctx:h1", "Hark", AgentKind.CLOUD_USER, "HX", true, true, RailState.OFFLINE, "bridge"),
     SBot(CLAUDE.id, CLAUDE.name, AgentKind.LOCAL, "小明", true, true, RailState.OFFLINE),
     SBot("ctx:x1", "Codex", AgentKind.LOCAL, "小红", true, true, RailState.ONLINE),
@@ -90,7 +90,7 @@ private val BOTS = listOf(
     SBot("ctx:g1", "Gemini", AgentKind.LOCAL, "HX", false, false, RailState.NOT_JOINED),
 )
 private fun bot(id: String) = BOTS.first { it.id == id }
-private fun botSub(b: SBot) = "${b.kind.title} · ${b.issuer} 接入"
+private fun botSub(b: SBot) = "${b.kind.title} · ${AgentKinds.railTag(b.joined, b.canMention, b.mode)} · ${b.issuer} 接入"
 // 群里 5 个人 (同 Web &mention 假数据): 群主是我 (HX), 成员 林, 小明, 小红, 张宇; 在线 3 个: 我, 林, 小红
 private const val OWNER = "群主"
 private val MEMBERS = listOf("HX" to "在线", "林" to "在线", "小明" to "5 分钟前在线", "小红" to "在线", "张宇" to "昨天在线")
@@ -171,10 +171,10 @@ private fun DeliveryRoom() {
 private fun EmbeddedChat(m: Modifier) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
-            // 同 Web &mention 的假网关对话: 接入时的初始化说明与它的回复; 群里的 @ 不转进这个对话 (它用 ctx listen 自己收), 所以弹层顶上回显那条群消息
+            // 同 Web &mention 的假网关对话: 接入时的初始化说明与它的回复; 群里 @ 它的经网关转进这个对话 (#672), 弹层顶上回显那条群消息
             listOf(
                 ChatMsg("c1", ME, "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", "19:46", divider = "今天 19:46"),
-                ChatMsg("c2", GW, "接好了: hxaioa 已登录。群里 @ 我的我用 ctx listen 收, 要单独交代的直接在这里跟我说。", "19:47"),
+                ChatMsg("c2", GW, "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 我的回复会发回群; 要单独交代的直接在这里跟我说。", "19:47"),
             ).forEach { append(it, animate = false) }
             names = true
             hint = "发给 $ACCOUNT"
@@ -241,7 +241,7 @@ class MentionShotTest {
 
     @Test fun 候选() = shot(true, "09-mention-picker", { onNodeWithText(MentionGroups.AGENTS).assertExists(); onNodeWithText(MentionGroups.MEMBERS).assertExists(); onNodeWithText(POLL).assertExists(); onNodeWithText("Hark").assertExists(); onAllNodesWithText("Gemini").assertCountEquals(0); onNodeWithText("张宇").assertExists() }) { PickerRoom("@", true) }
 
-    @Test fun 输入框实体() = shot(true, "09-mention-entity", { assertEquals(listOf("@Claude Code"), marksOf(ENTITY)); assertEquals(emptyList<String>(), marksOf("请 @Hark 2 看下")) }) { PickerRoom(ENTITY, false) }
+    @Test fun 输入框实体() = shot(true, "09-mention-entity", { assertEquals(listOf("@Claude Code"), marksOf(ENTITY)); assertEquals(emptyList<String>(), marksOf("请 @Gemini 看下")) }) { PickerRoom(ENTITY, false) }
 
     @Test fun 投递状态() = shot(true, "09-mention-delivery", { onNodeWithText(FAILED.line).assertExists() }) { DeliveryRoom() }
 
@@ -253,5 +253,5 @@ class MentionShotTest {
 
     @Test fun 临时对话_桥接() = shot(true, "09-agent-chat-bridge", { onNodeWithText(MentionDeliveries.GATEWAY_CHAT, substring = true).assertExists(); onAllNodesWithText(MentionState.REPLIED.label).assertCountEquals(2) }) { DeliveryRoom(); AgentSheet(REPLIED, false, ASK_HARK) }
 
-    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onNodeWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertExists(); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
+    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
 }
