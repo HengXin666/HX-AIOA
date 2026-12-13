@@ -24,6 +24,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.time.Duration.Companion.minutes
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,9 @@ private const val PHONE_H = 915
 private const val SCALE = 2f
 private const val OUT = "build/outputs/roborazzi/feed"
 private const val SETTLE_MS = 1600L
+
+// 琉璃过渡层整张高图在 CI 上渲染要一分多钟, 默认 60s 不够
+private val SHOT_TIMEOUT = 5.minutes
 private const val WALL_DIM = 0.35f
 private val FX = JSONObject(File("../../../protocol/fixtures/feed/cards.json").readText())
 private val TAGS = parseFeedTags(FX.getJSONArray("tags"))
@@ -116,7 +121,7 @@ private fun BubbleRoom() {
 @OptIn(ExperimentalTestApi::class)
 class FeedDeepShotTest {
     private fun shot(name: String, h: Int, dark: Boolean = true, images: KitImageLoader = IMAGES, test: DesktopComposeUiTest.() -> Unit = {}, body: @Composable () -> Unit) =
-        runDesktopComposeUiTest((W * SCALE).toInt(), (h * SCALE).toInt()) {
+        runDesktopComposeUiTest((W * SCALE).toInt(), (h * SCALE).toInt(), EmptyCoroutineContext, EmptyCoroutineContext, SHOT_TIMEOUT) {
             val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (h * SCALE).toInt())
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalKitImages provides images, LocalFeedTags provides TAGS) {
