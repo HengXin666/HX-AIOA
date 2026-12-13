@@ -8,6 +8,9 @@ import { KitConfirm } from "../kit";
 export type Act = (a: ViewAction, form?: FormValues) => Promise<boolean>;
 export const ActCtx = createContext<Act>(async () => false);
 export const NowCtx = createContext<number>(0);
+// 宿主接管条目里的链接与图片 (信息流详情经切点 ui.feed.open, #666): 返回 true 表示已处理; 不给时链接照常开新标签页, 图片由 KitMedia 看大图
+export type PvOpen = (t: { kind: "link" | "image"; url: string; label?: string }) => boolean;
+export const OpenCtx = createContext<PvOpen | null>(null);
 
 export function useNowTicker(): number {
   const [now, setNow] = useState(Date.now);

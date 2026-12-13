@@ -24,5 +24,7 @@ ok(s.startsWith("…") && s.includes("关键字") && s.endsWith("…"), "长正�
 const many = { channel: "x", items: Array.from({ length: 50 }, (_, i) => ev(i + 1, `构建 ${i}`)) };
 ok(searchMessages([many], "构建").length === SEARCH_LIMIT, "最多 SEARCH_LIMIT 条");
 ok(searchMessages([many], "构建", 5).length === 5, "可以给更小的上限");
+const multi = { channel: "y", items: [ev(1, "第一段", { data: { title: "第一段", summary: "第一段\n\n第二段" } })] };
+ok(searchMessages([multi], "第二段")[0]?.text === "第一段\n\n第二段", "多行消息正文首段不重复 (#676)");
 
 console.log(`消息搜索自测通过 ${n} 项`);

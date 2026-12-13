@@ -109,4 +109,7 @@ interface PvHost {
     fun local(ts: Long, fmt: String): String
     fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit)
     fun open(url: String)
+
+    /** 点了插件界面里的图片: 返回 true 表示宿主接管, 默认 false 由 KitMedia 看大图 (image.md)。 */
+    fun view(url: String, alt: String?): Boolean = false
 }
