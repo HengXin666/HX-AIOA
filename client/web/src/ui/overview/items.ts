@@ -37,6 +37,13 @@ export const plain = (s: string | undefined) =>
     .replace(/\s+/g, " ")
     .trim();
 
+// 同协议 messageText: 非报告的 summary 以标题 (首段) 开头时, 副行只留首段之后的部分; 只是同字开头不截
+const afterTitle = (sum: string, title: string) => {
+  if (!title || !sum.startsWith(title)) return sum;
+  const rest = sum.slice(title.length);
+  return rest === "" || rest.startsWith(" ") ? rest.trim() : sum;
+};
+
 type Data = { title?: string; summary?: string; severity?: string; url?: string; html?: string; mail?: MailInfo };
 
 export function rowOf(it: OverviewItem, now = Date.now()): Row {
@@ -49,7 +56,7 @@ export function rowOf(it: OverviewItem, now = Date.now()): Row {
   if (resolved) tone = "success";
   const raw = ev.kind === "metric" ? ev.source.name : (d.title ?? textOf(ev as Message).split("\n")[0] ?? "");
   const title0 = plain(raw);
-  const sum = plain(d.summary);
+  const sum = report ? plain(d.summary) : afterTitle(plain(d.summary), title0);
   const row: Row = {
     id: ev.id,
     ids: it.ids,

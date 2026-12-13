@@ -1,9 +1,9 @@
 // 消息的人读格式: "#seq 时间 名字: 正文"; --json 时一行一条原样 Envelope
+// 正文拼接来源 protocol/src/v1/event.ts 的 messageText, 改协议时两边一起改
 export function textOf(ev) {
   const d = ev.data ?? {};
-  if (ev.kind === "report") return [d.title, d.summary].filter(Boolean).join("\n");
-  if (d.summary && d.title && d.summary.startsWith(d.title)) return d.summary;
-  return [d.title, d.summary].filter(Boolean).join("\n");
+  if (ev.kind !== "report" && d.summary && d.title && d.summary.startsWith(d.title)) return d.summary.trim();
+  return [d.title, d.summary].filter(Boolean).join("\n").trim();
 }
 
 export function line(ev) {
