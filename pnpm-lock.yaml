@@ -33,8 +33,8 @@ importers:
         specifier: workspace:*
         version: link:../../protocol
       '@hx/ui':
-        specifier: https://github.com/HengXin666/HX-UI/releases/download/v2.16.0/hx-ui-2.16.0.tgz
-        version: https://github.com/HengXin666/HX-UI/releases/download/v2.16.0/hx-ui-2.16.0.tgz(@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react@19.3.3)(@types/three@0.187.0)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)(three@0.181.2)
+        specifier: https://github.com/HengXin666/HX-UI/releases/download/v2.19.0/hx-ui-2.19.0.tgz
+        version: https://github.com/HengXin666/HX-UI/releases/download/v2.19.0/hx-ui-2.19.0.tgz(@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react@19.3.3)(@types/three@0.187.0)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@xterm/addon-fit@0.11.0)(@xterm/xterm@6.0.0)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)(three@0.181.2)
       '@react-three/drei':
         specifier: ^10.7.9
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react@19.3.3)(@types/three@0.187.0)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2)
@@ -745,13 +745,15 @@ packages:
   '@fontsource-variable/noto-sans-sc@5.3.2':
     resolution: {integrity: sha512-mb8U97YKhpQdxfVJMRQr0jVWtP5yXObNSHzKTQ4NzwOd/A20pi0cOl1UFX1ZffqQ+HkBu/WplAZtMN/yjh4P8A==}
 
-  '@hx/ui@https://github.com/HengXin666/HX-UI/releases/download/v2.16.0/hx-ui-2.16.0.tgz':
-    resolution: {integrity: sha512-efeM3exjci7WDVVw9j3cHTUp2te3WYeu4Gux0RNyO6WWHhpRcnZHLNvj9ZDc0aIYrxxs1vWzqYEtf7Evj0piWw==, tarball: https://github.com/HengXin666/HX-UI/releases/download/v2.16.0/hx-ui-2.16.0.tgz}
-    version: 2.16.0
+  '@hx/ui@https://github.com/HengXin666/HX-UI/releases/download/v2.19.0/hx-ui-2.19.0.tgz':
+    resolution: {integrity: sha512-kDqH0GnSzUwiGLMl0AQkwz0VkEJr18uIsAh426f7EfcHOHVtnb3IsxrY+sBYdEWnjWwGW1iA+zbyqPp3QPMqnw==, tarball: https://github.com/HengXin666/HX-UI/releases/download/v2.19.0/hx-ui-2.19.0.tgz}
+    version: 2.19.0
     peerDependencies:
       '@react-three/drei': ^10.0.0
       '@react-three/fiber': ^9.0.0
       '@streamdown/math': ^1.0.0
+      '@xterm/addon-fit': '>=0.10.0'
+      '@xterm/xterm': '>=5.5.0'
       katex: '>=0.16.0'
       mermaid: '>=11.0.0'
       react: ^19.0.0
@@ -763,6 +765,10 @@ packages:
       '@react-three/fiber':
         optional: true
       '@streamdown/math':
+        optional: true
+      '@xterm/addon-fit':
+        optional: true
+      '@xterm/xterm':
         optional: true
       katex:
         optional: true
@@ -3794,7 +3800,7 @@ snapshots:
 
   '@fontsource-variable/noto-sans-sc@5.3.2': {}
 
-  '@hx/ui@https://github.com/HengXin666/HX-UI/releases/download/v2.16.0/hx-ui-2.16.0.tgz(@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react@19.3.3)(@types/three@0.187.0)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)(three@0.181.2)':
+  '@hx/ui@https://github.com/HengXin666/HX-UI/releases/download/v2.19.0/hx-ui-2.19.0.tgz(@react-three/drei@10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react@19.3.3)(@types/three@0.187.0)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(@xterm/addon-fit@0.11.0)(@xterm/xterm@6.0.0)(react-dom@19.3.1(react@19.3.1))(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)(three@0.181.2)':
     dependencies:
       '@fontsource-variable/geist': 5.3.1
       '@fontsource-variable/geist-mono': 5.3.1
@@ -3828,6 +3834,8 @@ snapshots:
     optionalDependencies:
       '@react-three/drei': 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2))(@types/react@19.3.3)(@types/three@0.187.0)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2)
       '@react-three/fiber': 9.8.2(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.181.2)
+      '@xterm/addon-fit': 0.11.0
+      '@xterm/xterm': 6.0.0
       three: 0.181.2
     transitivePeerDependencies:
       - '@types/react'

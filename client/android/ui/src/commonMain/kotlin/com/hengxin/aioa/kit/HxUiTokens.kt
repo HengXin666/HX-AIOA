@@ -39,6 +39,13 @@ data class HxPalette(
     val chart3: Color,
     val chart4: Color,
     val chart5: Color,
+    val spectrum1: Color,
+    val spectrum2: Color,
+    val spectrum3: Color,
+    val spectrum4: Color,
+    val spectrum5: Color,
+    val spectrum6: Color,
+    val spectrum7: Color,
     val sidebar: Color,
     val sidebarForeground: Color,
     val sidebarPrimary: Color,
@@ -49,9 +56,9 @@ data class HxPalette(
     val sidebarRing: Color,
 )
 
-/** HX-UI 2.16.0, 皮肤 ink。 */
+/** HX-UI 2.19.0, 皮肤 ink。 */
 object HxUi {
-    const val VERSION = "2.16.0"
+    const val VERSION = "2.19.0"
     const val SKIN = "ink"
     val light = HxPalette(
         background = Color(0xFFFFFFFF),
@@ -83,6 +90,13 @@ object HxUi {
         chart3 = Color(0xFFE49E22),
         chart4 = Color(0xFFCF57C8),
         chart5 = Color(0xFF439458),
+        spectrum1 = Color(0xFFFF343E),
+        spectrum2 = Color(0xFFFF8F31),
+        spectrum3 = Color(0xFFFACF4E),
+        spectrum4 = Color(0xFF60E56B),
+        spectrum5 = Color(0xFF3BDFEF),
+        spectrum6 = Color(0xFF3D7EFC),
+        spectrum7 = Color(0xFFAB4AFB),
         sidebar = Color(0xFFF9F9F9),
         sidebarForeground = Color(0xFF0D0D0D),
         sidebarPrimary = Color(0xFF0D0D0D),
@@ -122,6 +136,13 @@ object HxUi {
         chart3 = Color(0xFFE49E22),
         chart4 = Color(0xFFCF57C8),
         chart5 = Color(0xFF439458),
+        spectrum1 = Color(0xFFFF343E),
+        spectrum2 = Color(0xFFFF8F31),
+        spectrum3 = Color(0xFFFACF4E),
+        spectrum4 = Color(0xFF60E56B),
+        spectrum5 = Color(0xFF3BDFEF),
+        spectrum6 = Color(0xFF3D7EFC),
+        spectrum7 = Color(0xFFAB4AFB),
         sidebar = Color(0xFF0D0D0D),
         sidebarForeground = Color(0xFFFFFFFF),
         sidebarPrimary = Color(0xFFFFFFFF),
@@ -142,6 +163,7 @@ object HxUi {
         const val fast = 150
         const val base = 250
         const val slow = 500
+        const val settle = 400
     }
     object Easing {
         val out = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
