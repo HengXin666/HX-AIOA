@@ -143,8 +143,7 @@ object AgentKinds {
     const val BOTS_TITLE = "群里的 Agent"
     const val CTX_OFF_NOTE = "群主关了外接读取, 成员接入的 Agent 看不到这个群"
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
-    // 行尾状态标签, 同 Web: 外接令牌能不能 @, 定时巡群在听
-    const val CAN_MENTION = "可 @"
+    // 行尾状态标签, 同 Web: 外接令牌的模式 (railTag), 定时巡群在听
     const val READ_ONLY = "只读"
     const val HEARD = "在听"
     const val NOT_JOINED = "未接入"
@@ -158,6 +157,9 @@ object AgentKinds {
     /** 右栏, 候选与弹窗的模式标 (同协议 ctxBotTag): 未接入, 否则 只读 / 桥接 / 读写; 没给 mode 时按能不能 @ 推。 */
     fun railTag(joined: Boolean, canMention: Boolean, mode: String? = null): String =
         if (!joined) NOT_JOINED else MODE_LABEL[mode] ?: MODE_LABEL.getValue(if (canMention) "readwrite" else "readonly")
+
+    /** 成员栏与群资料的次行 (同 Web RailAgents / CtxBotRow): 只写种类与谁接入, 模式与状态只在行尾标 (#674)。 */
+    fun railSub(kind: AgentKind?, issuer: String): String = "${kind?.title ?: UNKNOWN} · $issuer 接入"
 
     /** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
     fun pollListening(name: String, listening: Collection<String>): Boolean = name in listening

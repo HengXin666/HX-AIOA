@@ -177,7 +177,7 @@ private fun EmbeddedChat(m: Modifier) {
             listOf(
                 ChatMsg("c1", ME, "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", "19:46", divider = "今天 19:46"),
                 ChatMsg("c2", GW, "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 我的回复会发回群; 要单独交代的直接在这里跟我说。", "19:47"),
-                ChatMsg("c3", ME, "HX 在群「HX-AIOA 反馈」@你:\n$ASK_GROK", "20:10", divider = "20:10"),
+                ChatMsg("c3", ME, "HX 在群「HX-AIOA 反馈」说: ${ASK_GROK.removePrefix("@Grok ")}", "20:10", divider = "20:10"),
                 ChatMsg("c4", GW, "看了, 主按钮左右间距差 4dp, 我在对话里跟你说细节。", "20:11"),
             ).forEach { append(it, animate = false) }
             names = true
@@ -209,7 +209,7 @@ private fun AgentSheet(status: MentionDelivery, embedded: Boolean, quote: String
 
 // 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
 private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, null, tag = AgentKinds.MODE_LABEL.getValue("readwrite"), poll = true)) +
-    BOTS.map { RailAgent(it.id, it.name, botSub(it), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }) }
+    BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }) }
 
 /** 成员页 (同 App RoomMembersPage): Agent 段在前, 再是一段群成员 (群主排前带身份标, 同 Web 右栏)。 */
 @Composable
@@ -257,5 +257,5 @@ class MentionShotTest {
 
     @Test fun 临时对话_桥接() = shot(true, "09-agent-chat-bridge", { onNodeWithText(MentionDeliveries.GATEWAY_CHAT, substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2) }) { DeliveryRoom(); AgentSheet(REPLIED, false, ASK_HARK) }
 
-    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
+    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); assertTrue(RAIL.none { r -> (AgentKinds.MODE_LABEL.values + AgentKinds.NOT_JOINED).any { it in r.sub } }, "次行不写模式, 只在胶囊 (#674)"); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
 }

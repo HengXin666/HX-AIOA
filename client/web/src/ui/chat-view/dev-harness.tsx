@@ -131,7 +131,7 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
 const GROK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
   { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 我的回复会发回群; 要单独交代的直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
-  { id: "h3", role: "user", text: "HX 在群「AIOA 开发群」@你:\n@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", blocks: [], createdAt: NOW - 2 * MIN },
+  { id: "h3", role: "user", text: "HX 在群「AIOA 开发群」说: @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", blocks: [], createdAt: NOW - 2 * MIN },
   { id: "h4", role: "assistant", text: "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", blocks: [], createdAt: NOW - 1.5 * MIN },
 ];
 // 假的云 Agent 网关: 临时对话里嵌的对话组件要读账号, 会话, 消息

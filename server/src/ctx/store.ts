@@ -52,6 +52,11 @@ export class CtxStore {
     return mid ? (this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gateway = ? AND mid = ?", gateway, mid).toArray()[0] ?? null) : null;
   }
 
+  /** 这次回复要一起回的最早那次转发 (同一令牌同一网关, 还没回, 不晚于 b); 网关把插话并成一回合时从它起收回复 (#674)。 */
+  bridgeFirst(b: Bridge): Bridge {
+    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND gateway = ? AND state = 'forwarded' AND at <= ? AND mid != '' ORDER BY at, seq LIMIT 1", b.gid, b.gateway, b.at).toArray()[0] ?? b;
+  }
+
   /** 回复落定: 这一次与同一令牌在它之前还没回的转发一起标 (网关会把插话并成一条回复)。 */
   bridgeDone(b: Bridge, state: BridgeState, reason: string): void {
     this.sql.exec("UPDATE ctx_bridge SET state = ?, reason = ? WHERE gid = ? AND gateway = ? AND state = 'forwarded' AND at <= ?", state, reason, b.gid, b.gateway, b.at);

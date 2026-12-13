@@ -19,7 +19,6 @@ import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectAgent
 import com.hengxin.aioa.proto.ConnectGateway
@@ -83,8 +82,8 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
         list.forEach { b ->
             val mine = b.issuer.id == Me.uid
             KitRow(
-                b.name, "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入" + targetNameOf(b)?.let { " · $it" }.orEmpty(),
-                tags = listOf(if (b.canMention) KitTag(AgentKinds.CAN_MENTION, KitTone.Success) else KitTag(AgentKinds.READ_ONLY)),
+                b.name, AgentKinds.railSub(b.kind, b.issuer.name) + targetNameOf(b)?.let { " · $it" }.orEmpty(),
+                tags = listOf(KitTag(AgentKinds.railTag(b.joined, b.canMention, b.mode))),
                 lead = { KitAvatar(b.id, FACE, Face.Agent(featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) })) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
                 onClick = if (mine) ({ managing = b }) else null,

@@ -12,6 +12,8 @@ export type { Candidate } from "./mention-groups";
 // 输入框里光标前的 "@词": 只在行首或空白后才算
 const AT_RE = /(?:^|\s)@([^\s@]*)$/;
 // 定时巡群自己收 @ 并在群里发言, 模式是读写 (#672)
+/** 次行与备注按 " · " 分段换行, 段内不拆 (同安卓 keepWords)。 */
+export const keepWords = (s: string): string => s.split(" · ").map((seg) => seg.replace(/ /g, "\u00a0")).join(" · ");
 const POLL_NOTE = `${kindTitle("cloud-poll")} · ${CTX_AGENT_MODE_LABEL.readwrite} · 群主接入`;
 // 段名, 全体与身份标同安卓 MentionOps (#661): "全体成员 · N 人", 成员写 群主 / 管理员 / 成员
 export const ALL_LABEL = "全体成员";
@@ -95,8 +97,11 @@ export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[
                   className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm [&_svg]:size-4 ${key === at ? "bg-accent" : "hover:bg-muted"}`}
                 >
                   {icon(c)}
-                  <span className="max-w-[70%] shrink-0 truncate text-foreground">{c.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground" title={c.note}>{c.note}</span>
+                  <span className="max-w-[45%] shrink-0 truncate text-foreground">{c.name}</span>
+                  {/* 备注最多两行, 只在 " · " 处换行, 接入人不被截掉也不拆开 (#674, 同安卓 keepWords) */}
+                  <span className="line-clamp-2 min-w-0 flex-1 break-keep text-right text-xs text-muted-foreground" title={c.note}>
+                    {keepWords(c.note ?? "")}
+                  </span>
                 </button>
               </li>
             );

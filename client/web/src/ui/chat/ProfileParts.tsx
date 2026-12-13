@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, kindTitle, type AgentFeatured, type CtxChatBot } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxBotTag, kindTitle, type AgentFeatured, type CtxChatBot } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { kitToast } from "../kit/feedback";
 import { KitAvatar, KitRow, KitConfirm } from "../kit";
@@ -52,7 +52,7 @@ export function CtxBotRow({ channel, bot: b, featured, onManage, targetName }: {
       title={b.name}
       media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
       sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入${targetName ? ` · ${targetName}` : ""}`}
-      badges={[b.joined ? { text: b.canMention ? "可 @" : "只读", tone: b.canMention ? "success" : undefined } : { text: "未接入" }]}
+      badges={[{ text: ctxBotTag(b) }]}
       onOpen={mine ? onManage : undefined}
       actions={mine && <EndBot channel={channel} bot={b} />}
     />

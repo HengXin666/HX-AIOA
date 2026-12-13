@@ -1,10 +1,11 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMessage } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
 import { CLOUD_AGENT_ROUTE, RUN_DONE, notifyPluginGroup, runKey } from "./notify";
+import { turnReplies } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 
@@ -16,6 +17,9 @@ const SIG_PREFIX = "sha256=";
 const MAX_SKEW_MS = 300_000;
 const PREVIEW_MAX = 300;
 const TEXT_MAX = 80;
+const NO_TEXT = "(没有内容)";
+// 一回合几条回复并成一条时的分隔: 空一行, 像连着发的几段
+const TURN_SEP = "\n\n";
 
 type HookBody = {
   id?: string;
@@ -51,23 +55,30 @@ async function signatureOk(header: string, secrets: string[], text: string): Pro
   return false;
 }
 
-/** 取回复正文: 优先用现有 messages 接口按 messageId 取归一化消息, 取不到退回 preview。 */
-async function replyText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody): Promise<string> {
-  const preview = str(body.preview).slice(0, PREVIEW_MAX);
-  const messageId = str(body.messageId);
-  if (!messageId) return preview || "(没有内容)";
+/** 回调所在会话的消息; 认不出会话或取不到返回 null。 */
+async function listOf(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody): Promise<CloudMessage[] | null> {
   const botId = str(body.botId) || sent.agentId || "";
   const eventScope = str(body.accountId) && str(body.projectId) ? { accountId: str(body.accountId), projectId: str(body.projectId) } : null;
   const savedScope = sent.accountId && sent.projectId ? { accountId: sent.accountId, projectId: sent.projectId } : null;
   const scope: { accountId?: string; projectId?: string } = eventScope ?? savedScope ?? {};
-  if (!botId && !scope.accountId) return preview || "(没有内容)";
-  try {
-    const list = await svc.messages(gateway, botId, scope);
-    const found = list.find((m) => m.id === messageId);
-    return found?.text?.trim() || preview || "(没有内容)";
-  } catch {
-    return preview || "(没有内容)";
-  }
+  if (!botId && !scope.accountId) return null;
+  return svc.messages(gateway, botId, scope).catch(() => null);
+}
+
+/** 取回复正文: 优先用现有 messages 接口按 messageId 取归一化消息, 取不到退回 preview。 */
+async function replyText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody): Promise<string> {
+  const preview = str(body.preview).slice(0, PREVIEW_MAX);
+  const messageId = str(body.messageId);
+  if (!messageId) return preview || NO_TEXT;
+  const found = (await listOf(svc, gateway, sent, body))?.find((m) => m.id === messageId);
+  return found?.text?.trim() || preview || NO_TEXT;
+}
+
+/** 桥接回发的正文 (#674): 回合结束 (这次回调) 时把 from 那次转发起它的全部回复按顺序并成一条, 不只取回调那一条; 一条都对不上退回 replyText。 */
+async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<string> {
+  const list = await listOf(svc, gateway, sent, body);
+  const all = list ? turnReplies(list, from, sent.messageId, str(body.messageId) || undefined) : [];
+  return all.length ? all.map((m) => m.text.trim()).join(TURN_SEP) : replyText(svc, gateway, sent, body);
 }
 
 /** 回复落定后往通知群推一条完成提醒 (只推对得上发送记录的), 带跳转目标直达那个会话。 */
@@ -103,10 +114,14 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
 
 /** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。 */
 async function bridge(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
-  if (!core.ctx?.store.bridgeByMid(gateway, sent.message_id)) return false;
+  const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
+  if (!core.ctx || !row) return false;
+  // 这一回合已发回过 (同一 replyTo 又来回调): 不再发, 也不归档
+  if (row.state !== "forwarded") return true;
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
-  const text = ok ? await replyText(svc, gateway, { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text }, body) : str(body.error) || status;
+  const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
+  const text = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : str(body.error) || status;
   return core.ctx.bridged(gateway, sent.message_id, text, ok);
 }
 
