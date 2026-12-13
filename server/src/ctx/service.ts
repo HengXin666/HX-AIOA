@@ -1,4 +1,4 @@
-import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORKING_TTL_S, MENTION_REASON, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -7,7 +7,7 @@ import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
 import { botName, mentionAllowed } from "./mention";
 import { chainOf } from "./read";
-import { dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession } from "./grant-points";
+import { dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention } from "./grant-points";
 import { postAsGrant } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
@@ -48,6 +48,10 @@ export class CtxService {
   readonly store: CtxStore;
   private readonly waiters = new Map<string, Set<Waiter>>();
   private readonly rate = new Map<string, { minute: number; count: number }>();
+  // 桥接 Agent 的工作状态 (#681): 群 -> 在线状态条目, 只在内存; gen 防旧的重算盖掉新的, warmed 表示 DO 起来后已按表重建
+  private readonly works = new Map<string, PresenceEntry[]>();
+  private readonly workGen = new Map<string, number>();
+  private warmed = false;
 
   constructor(sql: SqlStorage, readonly host: WsHost | null, private readonly core: () => Core) {
     this.store = new CtxStore(sql);
@@ -101,15 +105,17 @@ export class CtxService {
     const u = core.users.get(x.by);
     const name = await botName(core, g, x.channel);
     const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room: core.chats.chat(x.channel)?.title || x.channel, text: dropSelfMention(x.text, name), name });
-    const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now() };
+    const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now(), done: 0 };
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text });
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
       console.warn("桥接转发失败:", e);
-      this.store.bridge({ ...row, state: "failed", reason: MENTION_REASON.sendFail });
+      this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: row.at });
       return { handled: true };
+    } finally {
+      await this.rework(x.channel);
     }
   }
 
@@ -118,9 +124,56 @@ export class CtxService {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
-    this.store.bridgeDone(b, ok ? "replied" : "failed", ok ? "" : MENTION_REASON.replyFail);
-    await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok });
+    this.store.bridgeDone(b, ok ? "replied" : "failed", ok ? "" : bridgeFailReason("replyFail", text));
+    try {
+      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok });
+    } finally {
+      await this.rework(b.room);
+    }
     return true;
+  }
+
+  /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
+  workEntries(room: string): PresenceEntry[] {
+    this.warm();
+    return this.works.get(room) ?? [];
+  }
+
+  workRooms(): string[] {
+    this.warm();
+    return [...this.works.keys()];
+  }
+
+  private warm(now = Date.now()): void {
+    if (this.warmed) return;
+    this.warmed = true;
+    for (const room of this.store.bridgeRooms(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS)) void this.refreshWork(room, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e));
+  }
+
+  // 状态显示出错不影响转发与回发本身
+  private async rework(room: string): Promise<void> {
+    await this.refreshWork(room).catch((e: unknown) => console.warn("桥接工作状态重算失败:", e));
+  }
+
+  /** 按转发记录经切点 agent.mention.work 重算本群桥接 Agent 的状态, 推一帧在线状态; 令牌没了的不显示。 */
+  async refreshWork(room: string, now = Date.now()): Promise<void> {
+    this.warm(now);
+    const gen = (this.workGen.get(room) ?? 0) + 1;
+    this.workGen.set(room, gen);
+    const core = this.core();
+    const by = new Map<string, Bridge[]>();
+    for (const r of this.store.bridgeRoom(room, now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS)) by.set(r.gid, [...(by.get(r.gid) ?? []), r]);
+    const out: PresenceEntry[] = [];
+    for (const [gid, rows] of by) {
+      const g = this.store.grant(gid);
+      if (!g || g.expires <= now) continue;
+      const w = await workMention(core, { grant: g, channel: room, rows, now });
+      if (w.work) out.push({ id: ctxSourceId(gid), name: await botName(core, g, room), ...(w.until ? { until: w.until } : {}), work: w.work });
+    }
+    if (this.workGen.get(room) !== gen) return;
+    if (out.length) this.works.set(room, out);
+    else this.works.delete(room);
+    core.presence.touch(room, now);
   }
 
   /** 切点 agent.mention.reply 的 core: 回复以它的身份发回原群并引用那条 @; 出错不往群里发 (状态行已写原因)。 */
@@ -163,6 +216,7 @@ export class CtxService {
     if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
     if (g.target) {
       const b = this.store.bridgeOf(g.id, x.seq);
+      if (b?.state === "forwarded" && Date.now() >= b.at + CTX_BRIDGE_TIMEOUT_MS) return out("failed", MENTION_REASON.timeout);
       return !b ? out("forwarded", MENTION_REASON.forwarding) : b.state === "failed" ? out("failed", b.reason) : out(b.state, MENTION_REASON[b.state]);
     }
     const cause = this.store.causeOf(g.id, x.channel);

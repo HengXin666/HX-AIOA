@@ -199,6 +199,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.mention.status` | (令牌 id, 群, 消息 seq, 发消息的人) → `MentionDelivery` (已送达 / 等它来取 / 送达失败 + 原因) | `CtxService.status`: 令牌没了, 没接入, 不收 @ (只读, 或 Hark 这类只接主人对话), 不收这人的 @, 没触发是失败; 送达记录到了这条是已送达, 否则等它来取; 两端在自己发的 @ 消息下显示, 点开临时对话 | #661 |
 | `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target`, 记 `ctx_bridge`, 发不出去记失败; 否则不接, 照 listen 送达 | #672 |
 | `agent.mention.reply` | (令牌, 群, seq, 回复正文, ok) → `{ posted }` | `CtxService.reply`: 网关回调对上桥接转发时以它的身份发回原群并引用 seq; 出错不发, 状态行写原因 | #672 |
+| `agent.mention.work` | (令牌, 群, 它在本群最近的转发记录, 现在) → `{ work?, until? }` | 协议 `ctxBridgeWork`: 有没超时 (31 分钟) 的转发是工作中, 截止按最新一次; 否则 2 分钟内落定的失败或超时带原因; 结果并进在线状态 `typing`, 两端状态行与右栏显示; 转发与回调落定时重算 | #681 |
 | `agent.grant.scope` | (颁发人, 种类, 产品, 请求的权限与谁能 @, `workspace`) → (权限, 谁能 @) | Hark 这类没选网关账号 (`manual`) 只留读与发 (发只归档每轮回复); 选了账号 (#640) 走网关只读, 回复由 `agent.reply.archive` 转; 谁能 @ 只有我; 插件可放宽或收紧 | #635 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |

@@ -153,6 +153,15 @@ export const PATH_CHAT_CTX = `${API_V1}/chats/{channel}/ctx`;
 // @ 投递状态 (#661, 切点 agent.mention.status): 一条消息里 @ 到的每个外接 Agent 送没送到, 只给发消息的人看
 export const PATH_CHAT_MENTION_STATUS = `${API_V1}/chats/{channel}/mentions/{seq}`;
 // forwarded / replied (#672): 经网关接入的, 服务端以接入人身份转给它, 它的回复发回本群
+// 桥接 Agent 的工作状态 (#681): 它不上报, 服务端按转发记录替它算, 并进在线状态 typing 的 work; 读写模式 Agent 的 typing 没有 work, 当工作中
+export type CtxWorkState = "working" | "failed" | "timeout";
+// due: 到这个时间 (ms) 还是工作中就当超时, 客户端不等推送自己翻
+export type CtxWork = { state: CtxWorkState; reason?: string; due?: number };
+export const CTX_WORK_LABEL: Record<CtxWorkState, string> = { working: "工作中", failed: "出错", timeout: "超时" };
+// 网关自己 30 分钟回调 interrupted (带它的原因), 多等 1 分钟让它优先; 回调根本不来才由这里判超时
+export const CTX_BRIDGE_TIMEOUT_MS = 31 * 60_000;
+// 出错与超时在状态行留这么久
+export const CTX_WORK_SHOW_MS = 2 * 60_000;
 export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed";
 export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string };
 export type MentionDeliveries = { items: MentionDelivery[] };
@@ -173,8 +182,42 @@ export const MENTION_REASON = {
   replied: "它的回复已发回本群",
   sendFail: "网关没送到, 请接入它的人看下网关后再 @",
   replyFail: "它回复出错, 可以稍后再 @ 一次",
+  timeout: `${CTX_BRIDGE_TIMEOUT_MS / 60_000} 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次`,
 } as const;
+const CAUSE_MAX = 80;
+/** 桥接失败的原因带上网关给的错误 (#681), 状态行与投递状态同一句。 */
+export const bridgeFailReason = (kind: "sendFail" | "replyFail", cause?: string): string => {
+  const c = (cause ?? "").replace(/\s+/g, " ").trim().slice(0, CAUSE_MAX);
+  return c ? `${MENTION_REASON[kind]} (${c})` : MENTION_REASON[kind];
+};
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
+/** 一条在线状态的工作状态: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中; 到 due 还在工作中就是超时。 */
+export const ctxWorkOf = (e: { work?: CtxWork }, now: number): CtxWork => {
+  const w = e.work ?? { state: "working" };
+  return w.state === "working" && w.due !== undefined && now >= w.due ? { state: "timeout", reason: MENTION_REASON.timeout } : w;
+};
+// 一把令牌在一个群的一次桥接转发; done 是落定时间 (回复或失败), 没落定为 0
+export type CtxBridgeRow = { state: "forwarded" | "replied" | "failed"; at: number; done: number; reason: string };
+/** 切点 agent.mention.work 的 core (#681): 有没超时的转发是工作中 (截止按最新一次); 否则最后落定的那次是失败或超时且不到 2 分钟就带原因显示; until 是这条状态在客户端留到什么时候。 */
+export function ctxBridgeWork(rows: readonly CtxBridgeRow[], now: number): { work: CtxWork; until: number } | null {
+  const live = rows.filter((r) => r.state === "forwarded" && now < r.at + CTX_BRIDGE_TIMEOUT_MS);
+  if (live.length) {
+    const due = Math.max(...live.map((r) => r.at)) + CTX_BRIDGE_TIMEOUT_MS;
+    return { work: { state: "working", due }, until: due + CTX_WORK_SHOW_MS };
+  }
+  const endOf = (r: CtxBridgeRow) => (r.state === "forwarded" ? r.at + CTX_BRIDGE_TIMEOUT_MS : r.done);
+  const last = rows.reduce<CtxBridgeRow | null>((a, r) => (!a || endOf(r) > endOf(a) ? r : a), null);
+  if (!last || last.state === "replied" || endOf(last) + CTX_WORK_SHOW_MS <= now) return null;
+  const work: CtxWork = last.state === "failed" ? { state: "failed", reason: last.reason || MENTION_REASON.replyFail } : { state: "timeout", reason: MENTION_REASON.timeout };
+  return { work, until: endOf(last) + CTX_WORK_SHOW_MS };
+}
+/** 状态行里 Agent 那几段: 工作中的并成 "甲, 乙 工作中", 出错与超时各一段带原因。 */
+export function agentWorkParts(bots: readonly { name: string; work?: CtxWork }[], now: number): string[] {
+  const all = bots.map((b) => ({ name: b.name, w: ctxWorkOf(b, now) }));
+  const busy = [...new Set(all.filter((b) => b.w.state === "working").map((b) => b.name))];
+  const ended = all.filter((b) => b.w.state !== "working").map((b) => `${b.name} ${CTX_WORK_LABEL[b.w.state]}${b.w.reason ? `: ${b.w.reason}` : ""}`);
+  return [...(busy.length ? [`${busy.join(", ")} ${CTX_WORK_LABEL.working}`] : []), ...ended];
+}
 // 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
 export const AGENT_CHAT_NOTE = {
   noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",

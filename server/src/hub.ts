@@ -149,7 +149,7 @@ export class Hub extends DurableObject<Env> {
       seen: (id: string) => this.acct().dir.lastSeen(id), list: () => this.acct().dir.users(),
     };
     const chats = new ChatStore(sql, () => users.ownerId());
-    const presence = new Presence(sockets, chats, rooms);
+    const presence = new Presence(sockets, chats, rooms, () => this.core?.ctx);
     const parts = pluginParts(sql, () => users.ownerId());
     // Web Push 只发给没有前台长连接的浏览器设备
     const webpush = new WebPush(env, new WebPushStore(sql), (d) => foregroundOn(every(), d), () => users.ownerId());

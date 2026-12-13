@@ -159,7 +159,9 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 ### `POST /api/v1/ctx/working` (需 `read` 权限, #321)
 
-"处理中" 反馈: 触发包送达监听者 (长轮询返回或 WS 推出) 时, 服务端就在该群把机器人标成处理中, 走在线状态的 "输入中" (`presence` 帧的 `typing`, `id` 为 `ctx:<id>`, 名字同回帖显示名), 群成员都看得到, 群设置 `hideTyping` 时不显示; 只在内存, 不落库。
+"处理中" 反馈: 触发包送达监听者 (长轮询返回或 WS 推出) 时, 服务端就在该群把机器人标成处理中, 走在线状态的 "输入中" (`presence` 帧的 `typing`, `id` 为 `ctx:<id>`, 名字同回帖显示名), 群成员都看得到, 群设置 `hideTyping` 时不显示; 只在内存, 不落库。两端状态行与右栏都写 "工作中" (协议 `CTX_WORK_LABEL`, `agentWorkParts`)。
+
+桥接 Agent (#681) 不调本接口, 服务端按 `ctx_bridge` 替它算 (切点 `agent.mention.work`, core 协议 `ctxBridgeWork`), 条目同样进 `typing` 且多带 `work: { state, reason?, due? }`: 转发成功是 `working` (`due` = 最新一次转发 + 31 分钟 `CTX_BRIDGE_TIMEOUT_MS`, 回合中它先回的话网关不回调, 不会提前结束); 这次转发的回合结束回调 (`message.completed`, 与合并回发同一时机) 为 done 时条目消失, error / interrupted 或转发时网关发不出去是 `failed` 带网关给的原因; 到 `due` 还没回调客户端自己翻成 `timeout` (`ctxWorkOf`), 投递状态同时现算为失败。出错与超时留 2 分钟 (`CTX_WORK_SHOW_MS`)。网关没有回合进行中的回调, 所以不显示中途进度。条目只在内存, 转发与回调时重算并推一帧, DO 重启后第一次推帧时按表重建。
 
 请求 `CtxWorkingRequest` = `{"room": "g_xxx", "on"?: true}`, 返回 `CtxWorkingResult` = `{"ok": true, "ttl": 120}`。
 
