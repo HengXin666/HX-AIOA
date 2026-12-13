@@ -124,7 +124,7 @@ class FeedDeepShotTest {
         runDesktopComposeUiTest((W * SCALE).toInt(), (h * SCALE).toInt(), EmptyCoroutineContext, EmptyCoroutineContext, SHOT_TIMEOUT) {
             val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (h * SCALE).toInt())
             setContent {
-                CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalKitImages provides images, LocalFeedTags provides TAGS) {
+                CompositionLocalProvider(LocalReduceMotion provides true, LocalDensity provides Density(SCALE), LocalKitImages provides images, LocalFeedTags provides TAGS) {
                     if (dark) {
                         AioaTheme(Appearance(dark = true, liuli = liuliPalette(liuliSource(wall)))) {
                             WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { body() } }

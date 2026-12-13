@@ -73,8 +73,9 @@ fun LineChart(
     val onTone = contrastOn(tone)
     val neon = Aioa.tokens.dark
     val measurer = rememberTextMeasurer()
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(DRAW_IN_MS)) }
+    val still = LocalReduceMotion.current
+    val progress = remember { Animatable(if (still) 1f else 0f) }
+    if (!still) LaunchedEffect(Unit) { progress.animateTo(1f, tween(DRAW_IN_MS)) }
     var touch by remember { mutableStateOf<Float?>(null) }
     val small = TextStyle(color = c.textSecondary, fontSize = 10.sp)
     val bubble = TextStyle(color = onTone, fontSize = 11.sp)
