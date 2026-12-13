@@ -93,6 +93,10 @@ class AgentConnectTest {
         // #649: 网关没送到等别的 502 照原话, hxoa 的带原因
         assertTrue(ConnectWs.canRotate("网关没送到: Hark 拒绝了请求 (403)", CtxGrantTarget("g", "a", "acc")) && !ConnectWs.canRotate("别的错", CtxGrantTarget("g", "a", "acc")))
         assertEquals(null, ConnectWs.issueError(502, "gateway", "网关没送到: x"))
+        // #654 盲审: 失败后只有一个重试入口, 同 Web connect.check.ts
+        val acc = CtxGrantTarget("g", "a", "acc")
+        assertEquals(listOf("rotate", "retry", null, null), listOf(ConnectWs.retryOf("网关没送到: x", acc), ConnectWs.retryOf("工作区服务没连上", acc), ConnectWs.retryOf(null, acc), ConnectWs.retryOf("别的错", null)))
+        assertTrue(protocol("agent-connect.ts").contains("export const CONNECT_RETRY = \"${ConnectWs.RETRY}\""))
         assertTrue(ConnectWs.issueError(502, "hxoa", "隧道连不上")!!.endsWith("原因: 隧道连不上"))
     }
 

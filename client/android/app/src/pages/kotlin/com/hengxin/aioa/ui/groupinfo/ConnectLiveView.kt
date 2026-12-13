@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -46,7 +48,8 @@ fun ConnectLiveView(d: ConnectLiveData, now: Long, onOpen: () -> Unit, modifier:
                 end = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (d.quota.state == ConnectQuota.State.LOADING) KitLoading(inline = true)
-                        HxButton(ConnectWs.LIVE_OPEN, onClick = onOpen, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link")
+                        // 窄屏收成图标 (#654 盲审): 让出宽度给 状态 · 邮箱, 状态在前, 放不下只省略邮箱
+                        HxButton(onClick = onOpen, modifier = Modifier.semantics { contentDescription = ConnectWs.LIVE_OPEN }, variant = HxButtonVariant.Ghost, size = HxButtonSize.IconSm, icon = "external-link")
                     }
                 },
             )

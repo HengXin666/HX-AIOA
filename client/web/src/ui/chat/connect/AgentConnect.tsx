@@ -1,11 +1,11 @@
-import { connectProgress, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectCanRotate, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_MANAGE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetSections, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_MANAGE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetSections, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Spin } from "@hx/ui/ui/spin";
 import { CircleCheck, Cloud, MessageSquare, Search, SquareTerminal } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
 import { caAccounts, caGateways, caRotateProxy, caWorkspace } from "../../../core/cloud-agent";
@@ -200,19 +200,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       setRotating(false);
     }
   };
-  // 切点 ui.connect.progress (#653): 选了网关账号时颁发与送达也画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
-  const rotateBtn = err && slot && connectCanRotate(err, target?.target) && (
-    <span className="flex flex-col items-start gap-1">
-      <Button size="sm" variant="outline" disabled={rotating} data-connect-rotate="" onClick={() => void rotateRetry()}>
-        {rotating ? <Spin size="sm" /> : null}
-        {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
-      </Button>
-      {rotateErr && <span className="text-[11px] text-sem-danger" data-connect-rotate-err="">换 IP 没成: {rotateErr}</span>}
-    </span>
-  );
-  const staged = !!target && !!slot && !cred && (busy === slot || !!rotateBtn);
+  // 切点 ui.connect.rotate-retry (#651 #654 盲审): 失败后只有底部主按钮一个重试入口, 网关没送到是换 IP 再接入, 别的是重试接入
+  const retry = !!slot && !cred ? connectRetryOf(err, target?.target) : null;
+  // 切点 ui.connect.progress (#653): 选了网关账号时颁发与送达也画成进度, 送不到停在第 2 步, 原话与换 IP 自己失败的原话在那一步下面
+  const rotateNote = rotateErr && <span className="text-[11px] text-sem-danger" data-connect-rotate-err="">换 IP 没成: {rotateErr}</span>;
+  const staged = !!target && !!slot && !cred && (busy === slot || retry === "rotate");
   const line = staged ? (
-    <ConnectProgress steps={connectProgress({ issuing: busy === slot, ...(rotateBtn ? { err } : {}) })} action={rotateBtn} col />
+    <ConnectProgress steps={connectProgress({ issuing: busy === slot, ...(retry === "rotate" ? { err } : {}) })} action={rotateNote || undefined} col />
   ) : (
     <>
       {cred?.line ? (
@@ -224,8 +218,6 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
         </div>
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
-      {/* 切点 ui.connect.rotate-retry (#651): 网关没送到时就地换这个账号的出口 IP, 换成就重新接入 */}
-      {rotateBtn}
       {cred?.copied && !cred.target && (
         <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
           <Spin size="md" />
@@ -238,10 +230,15 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const liveGrant = cred?.copied ? cred.grant : undefined;
   const primary = joined ? (
     <Button onClick={close}>完成</Button>
+  ) : retry === "rotate" ? (
+    <Button disabled={rotating} onClick={() => void rotateRetry()} data-connect-rotate="">
+      {rotating ? <Spin size="sm" /> : null}
+      {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
+    </Button>
   ) : !cred && busy !== slot ? (
-    // 有网关账号可选时按钮始终叫 接入 (#654 盲审: 不随选没选账号换名); 换 IP 时不能另发一把
-    <Button disabled={!ready || rotating} onClick={() => slot && make(slot)} data-connect-make="">
-      {tlist.length ? CONNECT_JOIN : MAKE}
+    // 有网关账号可选时按钮叫 接入 (#654 盲审: 不随选没选账号换名), 失败后叫 重试接入
+    <Button disabled={!ready} onClick={() => slot && make(slot)} data-connect-make={retry ?? ""}>
+      {retry ? CONNECT_RETRY : tlist.length ? CONNECT_JOIN : MAKE}
     </Button>
   ) : undefined;
 
@@ -276,7 +273,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     ));
   // 切点 ui.connect.target-open (#647): 详情按钮直达云 Agent 里这个账号
   // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
-  const targetRow = kind === "cloud-user" ? <TargetPick list={tlist} value={tval} disabled={locked} loading={targets === null} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
+  const targetRow = kind === "cloud-user" ? <TargetPick list={tlist} value={tval} disabled={locked} loading={targets === null} reveal={err} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
   const form = slot && (
     <>
@@ -371,12 +368,47 @@ function useCloudTargets(): ConnectTarget[] | null {
 
 const quotaKey = (t: ConnectTarget): QuotaKey | undefined => quotaKeyOf(t.target);
 
-/** 接哪个账号 (#640 #653): 一列账号行 (头像, 名称, 邮箱 · 状态, 额度徽标), 分组标题一行小字, 选中行高亮打勾; 账号多时顶部搜索。 */
-function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
+/** 选中行滚回列表可见处 (不被吸顶的分组标题压住), 再让外层弹窗把它滚进眼前。 */
+function revealRow(box: HTMLElement) {
+  const row = box.querySelector<HTMLElement>("[data-connect-target-on]");
+  if (!row) return;
+  const head = row.closest("[data-connect-target-group]")?.querySelector("p")?.offsetHeight ?? 0;
+  const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  if (top - head < box.scrollTop) box.scrollTop = top - head;
+  else if (top + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + row.offsetHeight - box.clientHeight;
+  // 分组标题也一起露出来, 看得出是哪个网关哪一组
+  row.style.scrollMarginTop = `${head}px`;
+  row.scrollIntoView({ block: "nearest" });
+}
+
+/** 列表上下还有没露出的行: 下面有就渐隐下沿, 上面有就画一条分隔线 (#654 盲审: 只露几行时看得出能滚)。 */
+function useScrollEdges(dep: unknown): [RefObject<HTMLDivElement | null>, { up: boolean; down: boolean }, () => void] {
+  const box = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ up: false, down: false });
+  const measure = () => {
+    const el = box.current;
+    if (!el) return;
+    const up = el.scrollTop > 1;
+    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    setEdge((e) => (e.up === up && e.down === down ? e : { up, down }));
+  };
+  useEffect(measure, [dep]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [box, edge, measure];
+}
+
+/** 接哪个账号 (#640 #653): 一列账号行 (头像, 名称, 邮箱 · 状态, 额度徽标), 分组标题一行小字, 选中行高亮打勾; 账号多时顶部搜索; reveal 变成非空 (接入失败) 时把选中行滚回可见。 */
+function TargetPick({ list, value, disabled, loading, reveal, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; reveal?: string; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
   const [query, setQuery] = useState("");
   const keys = [...new Map(list.flatMap((t) => (t.target.accountId ? [[`${t.gateway}/${t.target.accountId}`, { gw: t.gateway, id: t.target.accountId }] as const] : []))).values()];
   const selected = list.find((t) => t.value === value);
   const quotas = useAccountQuotas(keys, selected && quotaKey(selected));
+  const [box, edge, measure] = useScrollEdges(`${loading}/${list.length}/${query}`);
+  useEffect(() => {
+    if (!reveal) return;
+    // 等接入进度先滚到眼前 (同一轮的 effect) 再滚选中行
+    const id = requestAnimationFrame(() => box.current && revealRow(box.current));
+    return () => cancelAnimationFrame(id);
+  }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) return <div data-connect-target="loading"><KitLoading rows={3} /></div>;
   if (!list.length) return (
     <div data-connect-target="none">
@@ -403,7 +435,7 @@ function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: 
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
         </div>
       )}
-      <div className="-mx-2 max-h-[min(24rem,34vh)] overflow-y-auto px-2" data-connect-target-list="">
+      <div ref={box} onScroll={measure} className={`-mx-2 max-h-[min(24rem,34vh)] overflow-y-auto border-t px-2 ${edge.up ? "border-border" : "border-transparent"} ${edge.down ? "mask-b-from-75%" : ""}`} data-connect-target-list="" data-scroll-more={edge.down ? "down" : edge.up ? "up" : "none"}>
         {gws.map((g) => {
           const items = shown.filter((t) => t.gateway === g);
           return connectTargetSections(items).map((sec) => (

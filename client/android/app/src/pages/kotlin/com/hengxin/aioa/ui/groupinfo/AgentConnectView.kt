@@ -73,6 +73,8 @@ private const val POLL_TASK = "每轮做什么"
 private const val POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声"
 private const val DONE_TITLE = "接入成功"
 private val TAG_ICON = 18.dp
+// 账号列表限高 (#654 盲审): 100 个账号时名称输入仍在一屏内, 列表自己滚
+private val TARGET_LIST_MAX = 232.dp
 private val FAMILY_TABS = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL).map { KitTab(it.wire, it.label) }
 
 // 产品与品牌标不同名的 (同 Web BRAND_OF): DSH 用 DeepSeek 的标, ChatGPT 用 OpenAI 的标 (同 Codex), Meta Muse 与 Muse Code 用 Meta 的标
@@ -125,6 +127,8 @@ data class ConnectView(
     val locked: Boolean get() = copied || busy
     val offered: Boolean get() = ConnectWs.offers(kind, workspace)
     val withWs: Boolean get() = offered && wsOn
+    // 切点 ui.connect.rotate-retry (#654 盲审): 选了网关账号后失败的重试方式, 底部主按钮唯一入口; null 是没失败或没选账号
+    val retry: String? get() = if (line != null || copied) null else ConnectWs.retryOf(err, targets?.firstOrNull { it.value == target }?.target)
     val targetReady: Boolean get() = kind != AgentKind.CLOUD_USER || (targets?.let { it.isEmpty() || target != null } == true)
     val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
 }
@@ -182,7 +186,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, quotas: Map<St
         }
         if (list.size > 5) Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索 ${list.size} 个账号", enabled = enabled)
         if (shown.isEmpty()) KitQuiet("没有匹配的账号。")
-        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = TARGET_LIST_MAX)) {
             groups.forEach { g ->
                 val rows = shown.filter { it.gateway == g }
                 ConnectWs.sections(rows).forEach { (sec, items) ->
@@ -290,11 +294,14 @@ fun AgentConnectView(
     now: Long = System.currentTimeMillis(),
 ) {
     val c = Aioa.colors
-    // 主按钮固定在底部 (#654 盲审, 同 Web 弹窗底部): 有网关账号可选时始终叫 接入; 颁发中与换 IP 时禁用; 已发出不再给, 免得再发一把令牌; 接入成功给 完成
-    val joinLabel = if (v.kind == AgentKind.CLOUD_USER && v.targets?.isNotEmpty() == true) ConnectWs.JOIN else AgentConnect.MAKE
+    // 主按钮固定在底部 (#654 盲审, 同 Web 弹窗底部): 有网关账号可选时叫 接入; 失败后是唯一的重试入口 (网关没送到 换 IP 再接入, 别的 重试接入);
+    // 颁发中与换 IP 时禁用; 已发出不再给, 免得再发一把令牌; 接入成功给 完成
+    val joinLabel = if (v.retry != null) ConnectWs.RETRY else if (v.kind == AgentKind.CLOUD_USER && v.targets?.isNotEmpty() == true) ConnectWs.JOIN else AgentConnect.MAKE
+    val rotating = v.rotating == true
     val primary: (@Composable () -> Unit)? = when {
         v.joined.isNotEmpty() -> ({ HxButton("完成", onClick = onClose, modifier = Modifier.fillMaxWidth()) })
-        v.line == null && !v.copied -> ({ HxButton(joinLabel, onClick = onMake, modifier = Modifier.fillMaxWidth(), enabled = v.ready && !v.busy && v.rotating != true, loading = v.busy) })
+        v.retry == ConnectWs.RETRY_ROTATE && !v.busy -> ({ HxButton(if (rotating) ConnectWs.ROTATING else ConnectWs.ROTATE_RETRY, onClick = onRotate, modifier = Modifier.fillMaxWidth(), enabled = !rotating, loading = rotating) })
+        v.line == null && !v.copied -> ({ HxButton(joinLabel, onClick = onMake, modifier = Modifier.fillMaxWidth(), enabled = v.ready && !v.busy, loading = v.busy) })
         else -> null
     }
     // 接入进度出现或失败时滚到眼前 (同 Web scrollIntoView), 失败的第 2 步与换 IP 不落在屏外
@@ -322,11 +329,9 @@ fun AgentConnectView(
             }
             return@KitPage
         }
-        val rotateBtn: @Composable () -> Unit = {
-            v.rotating?.let { r -> HxButton(if (r) ConnectWs.ROTATING else ConnectWs.ROTATE_RETRY, onClick = onRotate, enabled = !r, variant = HxButtonVariant.Secondary, icon = "repeat") }
-            v.rotateErr?.let { Text("换 IP 没成: $it", c.danger, 11) }
-        }
-        val line: @Composable () -> Unit = if (v.progress != null) ({ ConnectProgressView(v.progress, now, action = rotateBtn) }) else ({
+        // 换 IP 自己失败的原话留在第 2 步下面; 重试只在底部主按钮
+        val rotateNote: (@Composable () -> Unit)? = v.rotateErr?.let { e -> { Text("换 IP 没成: $e", c.danger, 11) } }
+        val line: @Composable () -> Unit = if (v.progress != null) ({ ConnectProgressView(v.progress, now, action = rotateNote) }) else ({
             when {
                 v.line != null -> KitCopy(v.line, copyModifier, field = true, multiline = true, label = "复制", write = write, onCopied = onCopied)
                 v.busy -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -336,7 +341,6 @@ fun AgentConnectView(
                 else -> {}
             }
             v.err?.let { KitNotice(it, KitTone.Danger) }
-            rotateBtn()
             if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Spinner()
                 Text("正在等待接入", c.textSecondary, 13)
