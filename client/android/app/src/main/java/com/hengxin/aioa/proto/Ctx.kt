@@ -119,6 +119,10 @@ data class CtxGrant(
     val expires: Long,
     val used: Long? = null,
     val client: String? = null,
+    /** 第一次用令牌调 /ctx 的时间 (agent_joined), 接入链接第一次被读取与接入说明送达的时间 (#653, 接入进度的依据)。 */
+    val joined: Long? = null,
+    val opened: Long? = null,
+    val delivered: Long? = null,
     /** 本地 Agent 或用户触发的云 Agent (#534), 按协议 tokenKindOf 从数据推导; 认不出是 null, 显示 Agent (#586)。 */
     val kind: AgentKind? = null,
     /** 网关账号 (#640): 有值时派活发到这个账号的新对话。 */

@@ -17,6 +17,13 @@ function readCache(gw: string): Record<string, Entry> {
   }
 }
 
+// 写一条: 先并上存着的, 侧栏与接入窗口 (#653) 各自写的不互相盖掉
+function saveEntry(gw: string, id: string, q: CloudAccountQuota | null): Entry {
+  const e = { at: Date.now(), q };
+  sessionStorage.setItem(KEY + gw, JSON.stringify({ ...readCache(gw), [id]: e }));
+  return e;
+}
+
 export function useQuotaQueue(gw: string, order: string[], picked: string, visible: boolean) {
   const [cache, setCache] = useState<Record<string, Entry>>(() => readCache(gw));
   const cacheRef = useRef(cache);
@@ -25,12 +32,10 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
   orderRef.current = order;
   const inflight = useRef(new Set<string>());
 
-  const put = (id: string, q: CloudAccountQuota | null) =>
-    setCache((m) => {
-      const next = { ...m, [id]: { at: Date.now(), q } };
-      sessionStorage.setItem(KEY + gw, JSON.stringify(next));
-      return next;
-    });
+  const put = (id: string, q: CloudAccountQuota | null) => {
+    const e = saveEntry(gw, id, q);
+    setCache((m) => ({ ...m, [id]: e }));
+  };
 
   const fetchOne = async (id: string): Promise<void> => {
     if (!gw || !id || inflight.current.has(id)) return;
@@ -82,4 +87,70 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
 
   const quotas: Record<string, CloudAccountQuota | null> = Object.fromEntries(Object.entries(cache).map(([k, v]) => [k, v.q]));
   return { quotas, refresh: (id: string) => void fetchOne(id) };
+}
+
+export type QuotaKey = { gw: string; id: string };
+const keyOf = (k: QuotaKey) => `${k.gw}/${k.id}`;
+
+/**
+ * 群里接入窗口 (#653, 切点 ui.connect.quota): 跨网关的一批账号, 同侧栏一样按账号逐个取 (caAccountQuota), 共用 sessionStorage 缓存与并发上限;
+ * 结果按 "网关/账号" 给, undefined 是还在读, null 是取不到。picked 先取, 之后每 CA_QUOTA_POLL_MS 刷一次。
+ */
+export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey): Record<string, CloudAccountQuota | null | undefined> {
+  const sig = keys.map(keyOf).join("|");
+  const [cache, setCache] = useState<Record<string, Entry>>({});
+  const cacheRef = useRef(cache);
+  cacheRef.current = cache;
+  const inflight = useRef(new Set<string>());
+  const fetchOne = async (k: QuotaKey, alive: () => boolean): Promise<void> => {
+    const key = keyOf(k);
+    if (inflight.current.has(key)) return;
+    inflight.current.add(key);
+    let q: CloudAccountQuota | null = null;
+    try {
+      q = await ca.caAccountQuota(k.gw, k.id);
+    } catch {
+      q = null;
+    } finally {
+      inflight.current.delete(key);
+    }
+    const e = saveEntry(k.gw, k.id, q);
+    if (alive()) setCache((m) => ({ ...m, [key]: e }));
+  };
+  useEffect(() => {
+    let on = true;
+    const alive = () => on;
+    const stored = Object.fromEntries(keys.flatMap((k) => (readCache(k.gw)[k.id] ? [[keyOf(k), readCache(k.gw)[k.id]!]] : [])));
+    setCache((m) => ({ ...stored, ...m }));
+    cacheRef.current = { ...stored, ...cacheRef.current };
+    const sweep = async () => {
+      const stale = keys.filter((k) => Date.now() - (cacheRef.current[keyOf(k)]?.at ?? 0) > CA_QUOTA_ALL_MS);
+      let i = 0;
+      const worker = async () => {
+        while (on && i < stale.length) await fetchOne(stale[i++]!, alive);
+      };
+      await Promise.all(Array.from({ length: CA_QUOTA_CONCURRENCY }, worker));
+    };
+    void sweep();
+    const t = setInterval(() => void sweep(), CA_QUOTA_ALL_MS);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+  const pk = picked ? keyOf(picked) : "";
+  useEffect(() => {
+    if (!picked) return;
+    let on = true;
+    const alive = () => on;
+    if (Date.now() - (cacheRef.current[pk]?.at ?? readCache(picked.gw)[picked.id]?.at ?? 0) > CA_QUOTA_POLL_MS) void fetchOne(picked, alive);
+    const t = setInterval(() => void fetchOne(picked, alive), CA_QUOTA_POLL_MS);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pk]);
+  return Object.fromEntries(keys.map((k) => [keyOf(k), cache[keyOf(k)]?.q]));
 }

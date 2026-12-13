@@ -3,7 +3,7 @@ import { baseOf, setupText } from "./api-chats";
 import { GET } from "./constants";
 import type { Core } from "./core";
 import { scopeText } from "./ctx/access";
-import { grantLogins } from "./ctx/grant-points";
+import { grantLogins, grantOpen } from "./ctx/grant-points";
 import { promptOf } from "./ctx/grants-api";
 
 const PAGE_RE = new RegExp(`^${PATH_AGENT_SETUP.replace("{secret}", "([^/]+)")}$`);
@@ -18,6 +18,8 @@ export async function setupGuide(core: Core, base: string, secret: string, ua: s
   if (secret.startsWith(CTX_TOKEN_PREFIX)) {
     const g = await core.ctx.store.bySecret(secret, ua);
     if (!g) return null;
+    // 接入进度第 4 步的依据 (#653): 第一次读取记进授权, 走切点 agent.grant.open
+    await grantOpen(core, { grant: g, client: ua, now: Date.now() });
     // 产品由主人在接入窗口里选 (#571), 不让 Agent 自己挑; 没存产品的旧令牌走通用写法; 经映射接入的再加工作区登录段 (#612), 密钥按这把外接令牌现解
     const { logins } = await grantLogins(core, g, secret);
     const workspace = logins.join("\n");

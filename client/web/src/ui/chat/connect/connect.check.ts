@@ -2,6 +2,8 @@
 import { connectCanRotate, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_TEXT, CONNECT_PROGRESS_STATUS, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, cloudQuotaLeft, connectProgress, connectProgressLine, connectProgressStatus } from "@hx-aioa/protocol";
+import { targetQuota } from "../info/model";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
 let n = 0;
@@ -97,5 +99,35 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   ok(secs.map((x) => `${x.name}:${x.items.length}`).join(",") === "备用:1,工作:2,未分组:1", "分组照插件顺序, 未分组在最后");
   ok(connectTargetSections([mk("1"), mk("2")]).length === 1 && connectTargetSections([mk("1")])[0]!.name === "", "没分组只有一段");
   ok(connectTargetPath({ gateway: "g", agentId: "b", accountId: "a", projectId: "p" }).join("/") === "g/a/p" && connectTargetPath({ gateway: "g", agentId: "b" }).join("/") === "g", "跳到账号与对话");
+}
+// 账号额度徽标 (#653, 切点 ui.connect.quota): 与云 Agent 插件同一算法, 读中 / 取不到 / 出错 / 没给 / 有剩余各有一态
+{
+  const m = (used: number, limit = 100, percent?: number) => ({ id: `m${used}`, label: "额度", used, limit, unit: "token" as const, ...(percent !== undefined ? { percent } : {}) });
+  ok(cloudQuotaChip(undefined).state === "loading" && cloudQuotaChip(null).state === "missing" && cloudQuotaChip(null).text === CLOUD_QUOTA_TEXT.missing, "还没取到是读中, 请求失败是取不到");
+  ok(same(cloudQuotaChip({ accountId: "a", meters: [], error: "403" }), { state: "error", text: CLOUD_QUOTA_TEXT.error, tone: "danger", title: "403" }), "云端回错: 红色, 原因放悬停");
+  ok(cloudQuotaChip({ accountId: "a", meters: [] }).state === "empty", "云端没给额度");
+  ok(cloudQuotaLeft({ accountId: "a", meters: [m(20), m(70)] }) === 30 && cloudQuotaLeft({ accountId: "a", meters: [m(5, 10)] }) === 50, "最紧的那项; 没给百分比按用量 / 上限算");
+  ok(cloudQuotaLeft({ accountId: "a", meters: [m(0, 0, 40)] }) === 60, "百分比口径的不看上限 (旧算法只认 limit > 0)");
+  const chip = (used: number) => cloudQuotaChip({ accountId: "a", meters: [m(used)] });
+  ok(chip(28).tone === "success" && chip(70).tone === "warning" && chip(90).tone === "danger" && chip(28).text === "剩 72%", "分档同插件: 30 以下黄, 10 以下红");
+  ok(targetQuota([{ accountId: "a", meters: [m(40)] }], "a") === "剩 60%" && targetQuota([], "a") === CLOUD_QUOTA_TEXT.missing && targetQuota([{ accountId: "a", meters: [], error: "x" }], "a") === CLOUD_QUOTA_TEXT.error, "群资料候选的额度字同一算法");
+}
+// 接入进度 (#653, 切点 ui.connect.progress): 五步, 第一步没完成的进行中, 失败停在那一步, 完成的带时间与依据
+{
+  const st = (x: Parameters<typeof connectProgress>[0]) => connectProgress(x).map((s) => s.state).join(",");
+  ok(st({ issuing: true }) === "active,pending,pending,pending,pending", "颁发中: 第 1 步进行中");
+  const fail = connectProgress({ err: "网关没送到: Hark 拒绝了请求 (403)" });
+  ok(fail.map((s) => s.state).join(",") === "revoked,failed,pending,pending,pending" && fail[1]!.basis.startsWith("网关没送到"), "送不到: 停在第 2 步, 依据是服务端原话");
+  ok(CONNECT_STEP_STATE_TEXT[fail[0]!.state] === "已收回" && fail[0]!.basis.includes("已收回"), "第 1 步已收回: 状态字与依据一致, 不打完成");
+  ok(connectProgressStatus(fail) === CONNECT_PROGRESS_STATUS.failed && connectProgressStatus(connectProgress({ issuing: true })) === CONNECT_PROGRESS_STATUS.active, "账号条状态跟进度");
+  ok(connectProgressLine(fail, 0) === "经网关送达接入说明失败", "头上写哪一步失败");
+  const g = { id: "ctx_1", created: 1000, delivered: 2000, target: { gateway: "g", agentId: "a", accountId: "acc", projectId: "p" } };
+  const s1 = connectProgress({ grant: g, replies: [1500] });
+  ok(s1.map((s) => s.state).join(",") === "done,done,active,pending,pending" && s1[0]!.basis === "授权 ctx_1" && s1[1]!.basis.includes("对话 p"), "送达前的旧消息不算回复");
+  ok(connectProgressLine(s1, 7000) === "正在等: Agent 回复 / 处理 · 已等 5 秒", "等哪一步, 从上一步完成算起已等多久");
+  ok(st({ grant: g, replies: [], status: "working" }) === "done,done,done,active,pending", "账号工作中也算在处理");
+  ok(st({ grant: { ...g, opened: 4000 }, replies: [3000] }) === "done,done,done,done,active", "服务端记了打开接入链接");
+  ok(st({ grant: { ...g, opened: 4000 }, replies: [3000], joinedAt: 5000 }) === "done,done,done,done,done" && connectProgressLine(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] }), 9000) === "已接入" && connectProgressStatus(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] })) === CONNECT_PROGRESS_STATUS.done, "agent_joined 或授权 joined 后全部完成");
+  ok(st({ grant: { ...g, opened: 4000 } }) === "done,done,active,done,pending", "完成的步不因前一步没完成而变成等待");
 }
 console.log(`connect.check: ${n} 项通过`);

@@ -1,0 +1,57 @@
+package com.hengxin.aioa.ui.groupinfo
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.proto.ConnectProgress
+import com.hengxin.aioa.proto.ConnectQuota
+import com.hengxin.aioa.proto.ConnectStep
+import com.hengxin.aioa.proto.ConnectWs
+import com.hengxin.aioa.ui.cloudagent.CloudAccountAvatar
+
+private val CHAT_CORNER = 12.dp
+private val AVATAR = 32.dp
+
+/** 接入后实时视图要画的 (#653 #654): 账号名, 头像用的账号 id, 邮箱, 接入进度与额度; 对话由调用方给。 */
+data class ConnectLiveData(val account: String, val accountId: String, val email: String?, val steps: List<ConnectStep>, val since: Long?, val quota: ConnectQuota)
+
+/**
+ * 切点 ui.connect.live (#647 #653 #654, 同 Web ConnectLive): 上面一行账号条 (头像, 名称, 与进度同源的状态, 额度, 次要的 "打开完整对话"), 接入进度, 下面就地嵌对话。
+ * 对话不画自己的页头 (会话切换, ⋯ 菜单, 连接状态), 免得与进度矛盾; App 传云 Agent 插件的 CloudAgentChat, 截图传同款 kit ChatRoom。
+ */
+@Composable
+fun ConnectLiveView(d: ConnectLiveData, now: Long, onOpen: () -> Unit, modifier: Modifier = Modifier, chat: @Composable (Modifier) -> Unit) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KitRowGroup {
+            KitRow(
+                title = d.account,
+                sub = listOfNotNull(ConnectProgress.status(d.steps), d.email).joinToString(" · "),
+                tags = quotaTags(d.quota),
+                lead = { CloudAccountAvatar(d.accountId, AVATAR) },
+                end = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (d.quota.state == ConnectQuota.State.LOADING) KitLoading(inline = true)
+                        HxButton(ConnectWs.LIVE_OPEN, onClick = onOpen, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link")
+                    }
+                },
+            )
+        }
+        ConnectProgressView(d.steps, now, since = d.since)
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(CHAT_CORNER))) { chat(Modifier.fillMaxSize()) }
+    }
+}

@@ -124,6 +124,14 @@ export class CtxStore {
     return true;
   }
 
+  /** 接入链接第一次被读取 (#653): 记下时间, 只有第一次写; 返回记下的时间。 */
+  open(g: CtxGrant, now = Date.now()): number {
+    if (g.opened) return g.opened;
+    g.opened = now;
+    this.update(g);
+    return now;
+  }
+
   revoke(uid: string, id: string): boolean {
     const gone = this.sql.exec("DELETE FROM ctx_grant WHERE id = ? AND uid = ?", id, uid).rowsWritten > 0;
     if (gone) this.sql.exec("DELETE FROM ctx_cause WHERE gid = ?", id);

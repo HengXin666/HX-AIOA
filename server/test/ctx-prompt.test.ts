@@ -111,3 +111,17 @@ test("网页指引 (#534): 认不出或已吊销的凭据给不出指引", async
   assert.equal(await setupGuide(r.core, "https://aioa.test", "hxc_nope", null), null);
   assert.equal(await setupGuide(r.core, "https://aioa.test", "random", null), null);
 });
+
+test("接入进度 (#653): 打开接入链接记进授权 opened, 只记第一次, 经授权读接口下发", async () => {
+  const r = await post(["read", "send"], "进度");
+  const token = r.body.token as string;
+  const id = (r.body.grant as { id: string }).id;
+  assert.equal((r.body.grant as { opened?: number }).opened, undefined, "颁发时还没打开");
+  await setupGuide(r.core, "https://aioa.test", token, "curl/8");
+  const first = r.core.ctx.store.grant(id)!.opened;
+  assert.ok(first && first > 0);
+  await setupGuide(r.core, "https://aioa.test", token, null);
+  assert.equal(r.core.ctx.store.grant(id)!.opened, first, "再打开不改");
+  const list = await call(r.core, CTX_GRANT_ROUTES, memberWho(ISSUER), "GET", "/api/v1/ctx-grants");
+  assert.equal((list.body.grants as { id: string; opened?: number }[]).find((g) => g.id === id)?.opened, first);
+});

@@ -142,7 +142,7 @@ interface ChatRoomHandler {
  * 插件接入只要: 建一个 ChatRoomState, 实现 send, 把收到的消息 append / stream 进去。
  * banner: 标题栏下的常驻条 (会话切换, 告警); empty: 没有消息时线程区中间画什么 (加载中, 出错重试)。
  * composerTop: 输入栏正上方 (@ 候选); bottom: 非 null 时换掉输入栏 (多选操作条, 只读提示, 传 {} 即不要输入栏);
- * body: 非 null 时换掉线程区 (同一会话的另一种看法: 待办看板, 邮件列表)。
+ * body: 非 null 时换掉线程区 (同一会话的另一种看法: 待办看板, 邮件列表); header = false 时不画标题栏 (嵌在别的页里, 页头由外面画)。
  */
 @Composable
 fun ChatRoom(
@@ -155,6 +155,7 @@ fun ChatRoom(
     empty: @Composable BoxScope.() -> Unit = {},
     composerTop: @Composable ColumnScope.() -> Unit = {},
     bottom: (@Composable () -> Unit)? = null,
+    header: Boolean = true,
     body: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val list = rememberLazyListState()
@@ -210,7 +211,7 @@ fun ChatRoom(
     // 有壁纸时壁纸就是底 (琉璃: 每一层都是压在壁纸上的玻璃), 不再铺聊天底色
     Box(modifier.fillMaxSize().then(if (LocalWallpaper.current == null) Modifier.chatBackdrop() else Modifier)) {
         Column(Modifier.fillMaxSize()) {
-            ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle)
+            if (header) ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle)
             banner()
             if (body != null) Box(Modifier.weight(1f)) { body() }
             else Box(Modifier.weight(1f)) {

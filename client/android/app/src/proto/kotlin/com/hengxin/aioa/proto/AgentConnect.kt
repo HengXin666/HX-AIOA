@@ -239,3 +239,123 @@ data class AutoSave<T>(val saved: T, val sending: T? = null, val seq: Int = 0, v
         else -> SaveLine.SAVING
     }
 }
+
+/** 账号额度徽标 (#653, 切点 ui.connect.quota, 同协议 cloudQuotaChip): 云 Agent 插件与接入窗口同一算法; left 是最紧那项还剩多少 (%), tone 是 kit 语气的 key。 */
+data class ConnectQuota(val state: State, val left: Int? = null, val error: String? = null) {
+    enum class State { LOADING, MISSING, ERROR, EMPTY, OK }
+
+    val text: String get() = when (state) {
+        State.LOADING -> "读额度"
+        State.MISSING -> "额度取不到"
+        State.ERROR -> "额度出错"
+        State.EMPTY -> "无额度数据"
+        State.OK -> "剩 $left%"
+    }
+    val tone: String get() = when {
+        state == State.ERROR -> "danger"
+        state != State.OK || left == null -> "muted"
+        left <= CRIT -> "danger"
+        left <= WARN -> "warning"
+        else -> "success"
+    }
+
+    companion object {
+        const val WARN = 30
+        const val CRIT = 10
+        private const val FULL = 100.0
+        val LOADING = ConnectQuota(State.LOADING)
+        val MISSING = ConnectQuota(State.MISSING)
+
+        /** used: 每项已用的百分比 (0 到 100); 云端回错优先。 */
+        fun of(error: String?, used: List<Double>): ConnectQuota = when {
+            error != null -> ConnectQuota(State.ERROR, error = error)
+            used.isEmpty() -> ConnectQuota(State.EMPTY)
+            else -> ConnectQuota(State.OK, kotlin.math.round(used.minOf { FULL - it.coerceIn(0.0, FULL) }).toInt())
+        }
+    }
+}
+
+/** 接入进度要的授权字段 (#653, App 从 CtxGrant 取): 颁发, 送达, 打开接入链接, 首次调用与最近在用的时间。 */
+data class ConnectGrantState(val id: String, val created: Long, val target: CtxGrantTarget?, val delivered: Long? = null, val opened: Long? = null, val joined: Long? = null, val used: Long? = null)
+
+/** 接入进度的一步 (#653, 同协议 ConnectStep): state 是 done / active / failed / pending / revoked (颁发后被收回), at 是完成时间 (毫秒), basis 是判断依据。 */
+data class ConnectStep(val id: String, val title: String, val state: String, val at: Long?, val basis: String)
+
+/** 接入进度 (#653, 切点 ui.connect.progress, 同协议 connectProgress / connectProgressLine): 五步, 第一步没完成的进行中, 失败停在那一步; 单测逐字核对。 */
+object ConnectProgress {
+    const val TITLE = "接入进度"
+    val STEPS = listOf("issued" to "颁发令牌", "delivered" to "经网关送达接入说明", "replied" to "Agent 回复 / 处理", "opened" to "Agent 打开接入链接", "listening" to "登录并在听")
+    val STATE_TEXT = mapOf("done" to "完成", "active" to "进行中", "failed" to "失败", "pending" to "等待", "revoked" to "已收回")
+    // 账号条上的一句状态, 与进度同源 (同协议 CONNECT_PROGRESS_STATUS)
+    const val STATUS_FAILED = "接入失败"
+    const val STATUS_DONE = "已接入"
+    const val STATUS_ACTIVE = "接入中"
+    private val BUSY = setOf("working", "busy")
+    private const val MS = 1000
+    private const val MIN = 60
+    private const val HOUR = 3600
+
+    private class Raw(val ok: Boolean, val basis: String, val at: Long? = null, val fail: Boolean = false, val revoked: Boolean = false)
+
+    fun steps(grant: ConnectGrantState?, issuing: Boolean = false, err: String? = null, replies: List<Long> = emptyList(), status: String? = null, joinedAt: Long? = null): List<ConnectStep> {
+        val t = grant?.target
+        val sentAt = grant?.let { it.delivered ?: it.created }
+        val reply = sentAt?.let { s -> replies.filter { it >= s }.minOrNull() }
+        val joined = grant?.joined ?: joinedAt
+        val raw = mapOf(
+            "issued" to when {
+                grant != null -> Raw(true, "授权 ${grant.id}", grant.created)
+                err != null -> Raw(true, "服务端颁发后因送达失败已收回", revoked = true)
+                else -> Raw(false, if (issuing) "正在颁发外接令牌" else "还没颁发")
+            },
+            "delivered" to when {
+                grant != null && t?.projectId != null -> Raw(true, "账号 ${t.accountId ?: t.agentId} · 对话 ${t.projectId}", sentAt)
+                err != null -> Raw(false, err, fail = true)
+                else -> Raw(false, "等服务端经网关把接入说明发到所选账号的新对话")
+            },
+            "replied" to when {
+                reply != null -> Raw(true, "接入对话里出现 Agent 的新消息", reply)
+                status in BUSY -> Raw(true, "账号状态 工作中")
+                else -> Raw(false, "等接入对话里出现 Agent 的消息, 或账号变成工作中")
+            },
+            "opened" to (grant?.opened?.let { Raw(true, "服务端记录接入链接被读取", it) } ?: Raw(false, "等 Agent 读取接入链接 (服务端会记下第一次读取)")),
+            "listening" to (joined?.let { Raw(true, if (grant?.used != null) "令牌首次调用 (agent_joined), 最近一次在用" else "令牌首次调用 (agent_joined)", it) } ?: Raw(false, "等 Agent 用令牌登录并开始收消息")),
+        )
+        var open = true
+        return STEPS.map { (id, title) ->
+            val r = raw.getValue(id)
+            val state = when {
+                r.revoked -> "revoked"
+                r.ok -> "done"
+                !open -> "pending"
+                r.fail -> "failed"
+                else -> "active"
+            }
+            if (!r.ok) open = false
+            ConnectStep(id, title, state, r.at, r.basis)
+        }
+    }
+
+    /** 同协议 connectProgressStatus: 有一步失败是接入失败, 全部完成是已接入, 否则接入中。 */
+    fun status(steps: List<ConnectStep>): String = when {
+        steps.any { it.state == "failed" } -> STATUS_FAILED
+        steps.all { it.state == "done" } -> STATUS_DONE
+        else -> STATUS_ACTIVE
+    }
+
+    fun line(steps: List<ConnectStep>, now: Long, since: Long? = null): String {
+        steps.firstOrNull { it.state == "failed" }?.let { return "${it.title}失败" }
+        val active = steps.firstOrNull { it.state == "active" } ?: return "已接入"
+        val prev = steps.lastOrNull { it.state == "done" && it.at != null }?.at ?: since
+        return if (prev == null) "正在等: ${active.title}" else "正在等: ${active.title} · 已等 ${wait(now - prev)}"
+    }
+
+    private fun wait(ms: Long): String {
+        val s = maxOf(0L, Math.round(ms.toDouble() / MS))
+        return when {
+            s < MIN -> "$s 秒"
+            s < HOUR -> "${s / MIN} 分 ${s % MIN} 秒"
+            else -> "${s / HOUR} 小时 ${(s % HOUR) / MIN} 分"
+        }
+    }
+}

@@ -200,6 +200,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |
 | `agent.grant.login` | (外接令牌, 它的明文) → 网页指引里追加的登录段 | 空; hxoa 切面用明文解出连接令牌, 渲染 `agent-setup-hxoa` | P7 |
+| `agent.grant.open` | (外接令牌, 读取方 UA, 时间) → 第一次读取接入链接的时间 | 记进授权 `opened` (只写一次), 经授权读接口 `GET /ctx-grants` 下发给接入进度第 4 步 | #653 |
 | `prompt.render` id `agent-setup-hxoa` `agent-init` `agent-init-delta` `agent-dispatch-line` | (id, 变量) → 正文 | 提示词书默认正文 | P7 P12 |
 | `agent.kinds` | 账号 → 种类与产品表 | Hark 标 "只在 Hark 对话里派活", `via: manual` | P8 |
 | `agent.session.dispatch` | (会话, 任务, `DispatchMode`) → 发到哪个对话, 先补什么 | `sessionStep`: init / delta / reuse; gateway 发同一 `projectId`, manual 出一行 | P12 |
@@ -215,11 +216,13 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.project.mapping` | 项目 / 域设置 → 映射行 | 选接入与工作区, 显示继承来源 | P5 P6 |
 | `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
-| `ui.connect.live` | 接入窗口 → 自动接入后的接入对话 | 实时消息, 状态, 额度, 打开完整对话 | #647 |
+| `ui.connect.live` | 接入窗口 → 自动接入后 | 窗口加大, 上面接入进度, 下面就地嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框发消息; Web `cloudagent/Conversation.tsx`, 安卓 `cloudagent/CloudAgentChat.kt`), 不再跳去云 Agent 页 | #647 #653 |
+| `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
+| `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |
 | `ui.connect.target-open` | 接入窗口 → 选中账号详情按钮 | 直达云 Agent 里这个账号 | #647 |
 | `ui.connect.rotate-retry` | 接入时网关没送到 (多半出口 IP 被拦) | 错误下给 "换一个可用 IP 再接入": 换该账号出口 IP, 换成就重新接入 | Web `AgentConnect.tsx`, 安卓 `groupinfo/AgentConnect.kt` (#651) |
-| `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 按网关分组列主人网关里的 Agent 与账号, 候选带头像, 忙闲与额度, 选中后给账号详情; 账号多时列表内搜索并滚动; 只有一个候选或同名时默认选中; 有网关必选 | #640 |
+| `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 一列账号行 (头像带忙闲点, 名称, 邮箱 · 忙闲, 额度标签), 分组标题一行小字, 选中行高亮打勾, 标题行右侧直达云 Agent; 账号多时列表内搜索并滚动; 只有一个候选或同名时默认选中; 有网关必选 | #640 #653 |
 | `ui.dispatch.mode` (列表型) | 派活 → 选项 | 继续当前会话 (默认) / 新任务, 重置会话 | P11 P12 |
 | `ui.chat.card.progress` | 进度卡消息 → 画法 | 第 8 节 | P11 |
 

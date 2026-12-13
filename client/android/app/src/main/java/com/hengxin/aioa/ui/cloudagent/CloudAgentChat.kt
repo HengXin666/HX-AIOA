@@ -70,6 +70,8 @@ internal class ChatHost(
     // 从跳转目标或进行中列表点进来的会话: 打开账号时不再自动改选正在工作的那个
     val keep: Boolean = false,
     val visible: Boolean = true,
+    // 嵌在接入窗口里 (#654): 不画页头与会话条, 账号与状态由接入窗口的账号条画
+    val embedded: Boolean = false,
     val onNotify: (Boolean) -> Unit, val onBack: () -> Unit, val onInfo: () -> Unit, val onSent: () -> Unit, val onSettled: () -> Unit,
 )
 
@@ -384,9 +386,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     val tray = listOf(ChatAction("file", "文件") { toast(NO_UPLOAD) })
     val handler = CaHandler(ca, { b -> post(b) }, { stop() }, h.onInfo, h.onBack, tray, { menuOpen = true }) { loadOlder() }
     ChatRoom(
-        room, handler, account.label, modifier = modifier.imePadding(),
+        room, handler, account.label, modifier = modifier.imePadding(), header = !h.embedded,
         banner = {
-            SessionBar(projects, session) { if (projects != null) picking = true }
+            if (!h.embedded) SessionBar(projects, session) { if (projects != null) picking = true }
             if (forbidden) ForbiddenNotice(rotating, ::rotate, { loadErr = ""; projErr = ""; scope.launch { loadProjects(); load() } }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         },
         empty = {

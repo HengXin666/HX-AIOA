@@ -19,6 +19,8 @@ export type GrantPoints = {
   "agent.grant.revoke": { in: { grant: CtxGrant; cause: GrantCause }; out: { revoked: boolean; pending?: boolean } };
   // 网页指引里 ctx 登录之后还要给的登录段 (如 hxoa), 按外接令牌明文现算, 不落库
   "agent.grant.login": { in: { grant: CtxGrant; token: string }; out: { logins: string[] } };
+  // 接入链接 (agent-setup 页) 被读取 (#653): client 是读取方的 User-Agent; 结果是记下的第一次读取时间, 经授权读接口下发给接入进度
+  "agent.grant.open": { in: { grant: CtxGrant; client: string | null; now: number }; out: { opened?: number } };
   // 云 Agent 会话 (#612 P12, 设计第 7 节): 派活与重置; by 是操作人, base 是 AIOA 地址, version 是初始化提示当前版本
   "agent.session.dispatch": { in: { grant: CtxGrant; by: string; text: string; mode: DispatchMode; target?: SessionTarget; base: string; version: number; now: number }; out: AgentDispatched };
   "agent.session.reset": { in: { grant: CtxGrant; by: string; base: string; version: number; now: number }; out: AgentSessionReset };
@@ -54,6 +56,7 @@ const READ_ONLY: readonly CtxPerm[] = ["read"];
 const ISSUE = "agent.grant.issue";
 const REVOKE = "agent.grant.revoke";
 const LOGIN = "agent.grant.login";
+const OPEN = "agent.grant.open";
 const DISPATCH = "agent.session.dispatch";
 const RESET = "agent.session.reset";
 const SEND = "agent.session.send";
@@ -100,6 +103,9 @@ export async function pruneGrants(core: Core, now = Date.now()): Promise<number>
 }
 
 export const grantLogins = (core: Core, grant: CtxGrant, token: string) => run(core, LOGIN, { grant, token }, async () => ({ logins: [] }));
+
+/** 接入链接被读取 (#653): core: 记下第一次读取的时间 (只写一次)。 */
+export const grantOpen = (core: Core, x: In<typeof OPEN>) => run(core, OPEN, x, async (y) => ({ opened: core.ctx.store.open(y.grant, y.now) }));
 
 type Defaulted<P extends GrantPoint, K extends keyof In<P>> = Omit<In<P>, K> & Partial<Pick<In<P>, K>>;
 

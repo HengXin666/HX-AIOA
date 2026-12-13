@@ -1,4 +1,4 @@
-import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
+import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -350,13 +350,10 @@ export function targetNameOf(target: CtxGrantTarget | undefined, names: TargetNa
 /** 网关或 Agent 已被删 / 读不到时的写法。 */
 export const targetFallback = (target: CtxGrantTarget): string => `网关 ${target.gateway} / Agent ${target.agentId}`;
 
-/** 候选账号最紧的一项额度还剩多少 (#640); 没有额度数据就写未知, 不编数字。 */
-export function targetQuota(accounts: readonly CloudQuotaAccount[], accountId?: string): string | undefined {
-  const q = accountId ? accounts.find((a) => a.accountId === accountId) : undefined;
-  const meters = q?.meters.filter((m) => m.limit > 0) ?? [];
-  if (!q || q.error || !meters.length) return "额度未知";
-  const left = Math.round(Math.min(...meters.map((m) => 100 - (m.percent ?? (m.used / m.limit) * 100))));
-  return `额度剩 ${left}%`;
+/** 候选账号最紧的一项额度还剩多少 (#640); 取不到, 出错, 没给各写各的, 不编数字。 */
+export function targetQuota(accounts: readonly CloudQuotaAccount[], accountId?: string): string {
+  // 与云 Agent 插件, 接入窗口同一算法 (协议 cloudQuotaChip, #653); 汇总里没有这个账号按取不到
+  return cloudQuotaChip(accountId ? (accounts.find((a) => a.accountId === accountId) ?? null) : null).text;
 }
 
 /** 候选的当前值: 绑了账号是 网关/Agent, 没绑是 自动 (同名匹配)。 */

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -101,10 +102,13 @@ fun KitPage(
     onBack: (() -> Unit)? = null,
     scroll: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
+    // 页面要自己滚到某处时给 (接入进度出现时滚到眼前); 不给用内部的
+    scrollState: ScrollState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Aioa.colors
-    val body = if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    val state = scrollState ?: rememberScrollState()
+    val body = if (scroll) Modifier.verticalScroll(state) else Modifier
     Column(modifier.fillMaxWidth().then(body)) {
         // 二级页的顶栏只有 56 高, 右上是动作钮, 不放字标水印
         KitBackdrop(Modifier.fillMaxWidth(), mark = onBack == null) {
