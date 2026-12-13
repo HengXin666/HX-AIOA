@@ -20,7 +20,26 @@ class MentionOpsTest {
         val list = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf(Mentions.ALL, "agent:k1", "u2"), list.map { it.token })
         assertEquals(listOf(MentionKind.All, MentionKind.Cloud, MentionKind.Member), list.map { it.kind })
-        assertEquals("群主接入", list[1].sub)
+        assertEquals("云 Agent · 群主接入", list[1].sub)
+    }
+
+    // #661: @ 候选与成员栏同一批; 只读的只在成员栏 (标只读), 没接入的两处都不进候选
+    @Test
+    fun 候选与成员栏同一批() {
+        val by = com.hengxin.aioa.proto.CtxIssuer("u1", "恒心")
+        val bots = listOf(
+            com.hengxin.aioa.proto.CtxChatBot("ctx:a", "Hark", by, true, com.hengxin.aioa.proto.AgentKind.CLOUD_USER),
+            com.hengxin.aioa.proto.CtxChatBot("ctx:b", "Codex", by, false, com.hengxin.aioa.proto.AgentKind.LOCAL),
+            com.hengxin.aioa.proto.CtxChatBot("ctx:c", "Gemini", by, false, com.hengxin.aioa.proto.AgentKind.LOCAL, joined = false),
+        )
+        assertEquals(listOf("ctx:a"), com.hengxin.aioa.ui.ctx.botTargets(bots).map { it.token })
+        assertEquals("云 Agent · 恒心 接入", com.hengxin.aioa.ui.ctx.botTargets(bots)[0].sub)
+        val room = com.hengxin.aioa.proto.CtxRoomBots(bots, com.hengxin.aioa.proto.AgentFeatured(emptyList(), emptyList()), listOf(com.hengxin.aioa.proto.CtxPollAgent("构建机器人", "agent:k1")))
+        val rail = com.hengxin.aioa.ui.ctx.railAgents(room, setOf("构建机器人"), emptySet())
+        assertEquals(listOf("构建机器人", "Hark", "Codex", "Gemini"), rail.map { it.name })
+        assertEquals(listOf(null, null, "只读", null), rail.map { it.tag })
+        assertEquals(com.hengxin.aioa.proto.RailState.ONLINE, rail[0].state)
+        assertTrue(rail[0].poll)
     }
 
     @Test
