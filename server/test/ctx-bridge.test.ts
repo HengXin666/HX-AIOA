@@ -295,3 +295,23 @@ test("桥接盯梢: 30 分钟没新回复停; 游标对不上停; 回合已不�
   assert.equal(t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).length, n + 2, "只有那条 @ 与首段");
   assert.deepEqual(repliesAfter([normalizeMessage({ id: "a", role: "assistant", text: "x", createdAt: 1 }), normalizeMessage({ id: "b", role: "assistant", text: "", jobStatus: "running", createdAt: 2 }), normalizeMessage({ id: "c", role: "assistant", text: "y", createdAt: 3 })], "a"), { replies: [], user: false, lost: false }, "停在还在生成的那条前, 下次再取");
 });
+
+test("桥接盯梢: 两个回合各盯各的, 新回合先停不会连带结束更早还在盯的回合", async () => {
+  const t = setup();
+  const k = watchKit(t);
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  await t.say(PEER, [hark], "@Hark 一");
+  k.add("m1", "user", "一"); k.add("r1", "assistant", "一的首段");
+  const t0 = Date.now();
+  await t.ctx.bridged("gw", "m1", "一的首段", true);
+  await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
+  await t.say(PEER, [hark], "@Hark 二");
+  await t.ctx.bridged("gw", "m2", "二的首段", true);
+  await t.ctx.bridgeEnd("gw", "m2");
+  assert.equal(t.ctx.bridgeLive("gw", "m1"), true, "第二回合停了, 第一回合仍在盯");
+  assert.equal(t.ctx.store.bridgeByMid("gw", "m2")!.state, "replied");
+  k.add("r1b", "assistant", "一的后续");
+  await k.fire(k.store, t0 + 20_000);
+  const mine = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`).map(legacyText);
+  assert.deepEqual(mine, ["一的首段", "二的首段", "一的后续"], "第一回合的后续照发, 不漏");
+});

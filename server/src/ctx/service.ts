@@ -112,7 +112,7 @@ export class CtxService {
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
       console.warn("桥接转发失败:", e);
-      this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: row.at });
+      this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
       return { handled: true };
     } finally {
       await this.rework(x.channel);
@@ -132,7 +132,8 @@ export class CtxService {
     }
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", text));
     try {
-      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok });
+      // 首段没发出去就不盯: 免得群里只见后续不见开头
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok })).posted && ok) this.store.bridgeEnd(b);
     } finally {
       await this.rework(b.room);
     }
