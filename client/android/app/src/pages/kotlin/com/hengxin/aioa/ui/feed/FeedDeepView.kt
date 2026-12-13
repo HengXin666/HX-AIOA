@@ -7,11 +7,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.ChartRef
 import com.hengxin.aioa.kit.KitFact
 import com.hengxin.aioa.kit.KitFacts
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitStat
 import com.hengxin.aioa.kit.KitStats
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.KitTagChip
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.LineChart
 import com.hengxin.aioa.kit.MiniSpark
@@ -19,7 +22,6 @@ import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.kit.PluginViewBody
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.PvHost
-import com.hengxin.aioa.kit.SoftTag
 import com.hengxin.aioa.kit.color
 import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedSeries
@@ -27,25 +29,41 @@ import com.hengxin.aioa.proto.FeedVerdict
 import com.hengxin.aioa.ui.pview.PvJson
 import org.json.JSONArray
 
-// 信息流条目的依据 (#666, 同 Web FeedDetail): 卡片上判词标签与迷你走势, 过渡层里判词提示, 关键数字, 折线与只读详情;
-// 展开区是具名切点 ui.feed.detail, 插件与内部的皮能改写或整个替换
+// 信息流条目的依据 (#666, 同 Web FeedDetail): 卡片上判词标签 (切点 ui.feed.verdict) 与迷你走势 (ui.feed.series), 过渡层里展开区 (ui.feed.detail):
+// 判词提示, 关键数字, 折线与只读详情; 插件与内部的皮按 id 改写或整个替换。低点 / 高点处处叫 "最低" / "最高", 推送方给的参考线名只画在图里
 const val POINT_FEED_DETAIL = "ui.feed.detail"
+const val POINT_FEED_SERIES = "ui.feed.series"
+const val POINT_FEED_VERDICT = "ui.feed.verdict"
+const val POINT_FEED_OPEN = "ui.feed.open"
 private val SPARK_H = 32.dp
 private val CHART_H = 180.dp
 private const val NO_UNIT = ""
+private const val LOW = "最低"
+private const val HIGH = "最高"
+private const val VERDICT_ICON = "lightbulb"
 
 private fun toneOf(key: String?): KitTone = KitTone.entries.firstOrNull { it.key == key } ?: KitTone.Default
 
 /** detail 的 JSON 文本转成插件界面; 认不出的节点跳过 (同插件界面)。 */
 fun feedDetailView(detail: String?): PluginView? = detail?.let { runCatching { PluginView(null, PvJson.nodes(JSONArray(it))) }.getOrNull() }?.takeIf { it.nodes.isNotEmpty() }
 
-/** 判词标签: 与状态标签同款, 颜色按 tone。 */
-@Composable
-fun FeedVerdictTag(v: FeedVerdict) = SoftTag(v.text, toneOf(v.tone).color(Aioa.colors.textSecondary))
+/**
+ * 切点 ui.feed.open 的安卓 core: 实现: 条目详情里点链接或图片 ([image] 区分); 链接交给 [browse] (App 的内置浏览器) 并返回 true,
+ * 图片返回 false 交回 KitMedia 用 KitImageViewer 看大图 (image.md)。插件可改链接去向或接管图片。
+ */
+fun feedOpen(url: String, image: Boolean, browse: (String) -> Unit): Boolean {
+    if (image) return false
+    browse(url)
+    return true
+}
 
-/** 卡片上: 迷你走势 + 现在 / 区间低点 / 变化。 */
+/** 判词标签: 与 Web 同一种件 (#600): 中性描边胶囊, 语义色只在圆点。 */
 @Composable
-fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Modifier) {
+fun FeedVerdictTag(v: FeedVerdict) = Point(POINT_FEED_VERDICT) { KitTagChip(KitTag(v.text), toneOf(v.tone).color(Aioa.colors.textSecondary)) }
+
+/** 卡片上: 迷你走势 + 现在 / 最低 / 变化。 */
+@Composable
+fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Modifier) = Point(POINT_FEED_SERIES) {
     val st = FeedDeep.stats(s)
     val tone = toneOf(verdict?.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -53,19 +71,19 @@ fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Mo
         KitFacts(
             listOf(
                 KitFact(s.label ?: "现在", FeedDeep.valueText(s, st.last)),
-                KitFact("区间低点", FeedDeep.valueText(s, st.min)),
+                KitFact(LOW, FeedDeep.valueText(s, st.min)),
                 KitFact("变化", FeedDeep.pct(st.change), toneOf(FeedDeep.changeTone(st.change))),
             ),
         )
     }
 }
 
-/** 过渡层里: 判词提示, 关键数字, 折线 (按住读数) 与参考线, 推送方给的详情节点; 链接与图片经 host.open。 */
+/** 过渡层里: 判词提示 (中性卡, 灯泡图标与标题上语气色), 关键数字, 折线 (按住读数, 参考线, 现价标数), 推送方给的详情节点; 链接与图片经 host (切点 ui.feed.open)。 */
 @Composable
 fun FeedDetailView(series: FeedSeries?, verdict: FeedVerdict?, detail: PluginView?, host: PvHost, modifier: Modifier = Modifier) {
     Point(POINT_FEED_DETAIL) {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            verdict?.note?.let { KitNotice(it, toneOf(verdict.tone), title = "建议: ${verdict.text}") }
+            verdict?.note?.let { KitNotice(it, toneOf(verdict.tone), title = "建议: ${verdict.text}", icon = VERDICT_ICON) }
             series?.let { s -> SeriesBlock(s) }
             detail?.let { PluginViewBody(it, host) }
         }
@@ -76,18 +94,28 @@ fun FeedDetailView(series: FeedSeries?, verdict: FeedVerdict?, detail: PluginVie
 private fun SeriesBlock(s: FeedSeries) {
     val st = FeedDeep.stats(s)
     val stamps = FeedDeep.stamps(s)
-    // 手机宽度一排放三格; 变化已在卡片上, 低点高点的日期看折线
+    val at = { i: Int -> stamps?.getOrNull(i)?.let { " $it" }.orEmpty() }
+    val text = { v: Float -> FeedDeep.valueText(s, v.toDouble()) }
+    // 与 Web 同四格: 现在, 最低 (日期), 最高 (日期), 比起点; 手机宽度两行两格
     KitStats(
         listOf(
             KitStat(FeedDeep.valueText(s, st.last), s.label ?: "现在"),
-            KitStat(FeedDeep.valueText(s, st.min), "区间低点", KitTone.Success),
-            KitStat(FeedDeep.valueText(s, st.max), "区间高点", KitTone.Danger),
+            KitStat(FeedDeep.valueText(s, st.min), "$LOW${at(st.minAt)}", KitTone.Success),
+            KitStat(FeedDeep.valueText(s, st.max), "$HIGH${at(st.maxAt)}", KitTone.Danger),
+            KitStat(FeedDeep.pct(st.change), "比起点", toneOf(FeedDeep.changeTone(st.change))),
         ),
     )
-    LineChart(s.values.mapIndexed { i, v -> Point(stamps?.get(i) ?: "${i + 1}", v.toFloat()) }, NO_UNIT, height = CHART_H)
     val refs = listOfNotNull(
-        s.low?.let { KitFact(it.label ?: "低点", FeedDeep.valueText(s, it.value), KitTone.Success) },
-        s.high?.let { KitFact(it.label ?: "高点", FeedDeep.valueText(s, it.value), KitTone.Danger) },
+        s.low?.let { ChartRef(it.value.toFloat(), it.label ?: LOW, KitTone.Success.color()) },
+        s.high?.let { ChartRef(it.value.toFloat(), it.label ?: HIGH, KitTone.Danger.color()) },
     )
-    if (refs.isNotEmpty()) KitFacts(refs)
+    LineChart(
+        s.values.mapIndexed { i, v -> com.hengxin.aioa.kit.Point(stamps?.get(i) ?: "${i + 1}", v.toFloat()) },
+        NO_UNIT,
+        height = CHART_H,
+        refs = refs,
+        yFormat = text,
+        nice = true,
+        endLabel = FeedDeep.valueText(s, st.last),
+    )
 }

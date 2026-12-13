@@ -22,7 +22,7 @@ class FeedDeepTest {
         assertEquals("¥1,241", FeedDeep.valueText(s, st.max))
         assertEquals("+9%", FeedDeep.pct(st.change))
         assertEquals("warning", FeedDeep.changeTone(st.change))
-        assertEquals("90 天低点", s.low?.label)
+        assertEquals("最低", s.low?.label)
         val stamps = assertNotNull(FeedDeep.stamps(s, TimeZone.getTimeZone("Asia/Shanghai")))
         assertEquals(s.values.size, stamps.size)
         assertEquals(s.to, FeedDeep.times(s)?.last())
