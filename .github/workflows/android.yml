@@ -163,9 +163,13 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md" \
             --latest
 
-  # 组件截图: 桌面目标渲染, 不需要安卓 SDK; PR 中先用目标分支录基线, 再对比本分支, 差异图作为产物
+  # 组件截图: 桌面目标渲染, 不需要安卓 SDK; PR 先取 main 录好的基线 (缓存, 取不到再现场录), 再对比本分支, 差异图作为产物
   screenshots:
     runs-on: ubuntu-latest
+    # 删旧的基线缓存要 actions: write (#669)
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -187,8 +191,18 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
           fc-list :lang=zh family | head -n 3
 
+      # main 每次推送都录过同一份图, PR 直接取最新一份, 省掉一整轮渲染 (#669)
+      - name: 取基线缓存
+        id: base
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        uses: actions/cache/restore@v4
+        with:
+          path: client/android/ui/build/outputs/roborazzi
+          key: roborazzi-base-${{ github.event.pull_request.base.sha }}
+          restore-keys: roborazzi-base-
+
       - name: 录制基线 (目标分支)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.base.outputs.cache-matched-key == ''
         working-directory: client/android
         run: |
           git checkout --quiet "origin/${{ github.base_ref }}"
@@ -205,6 +219,23 @@ jobs:
           else
             gradle :ui:recordRoborazziDesktop -PdesktopOnly=true --no-daemon
           fi
+
+      - name: 存基线缓存
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: client/android/ui/build/outputs/roborazzi
+          key: roborazzi-base-${{ github.sha }}
+
+      # 一份约 120 MB, 只留最新一份, 免得挤掉 Gradle 缓存
+      - name: 删旧基线缓存
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for k in $(gh cache list -R "${{ github.repository }}" --key roborazzi-base- --limit 100 --json key --jq '.[].key'); do
+            [ "$k" = "roborazzi-base-${{ github.sha }}" ] || gh cache delete -R "${{ github.repository }}" "$k" || true
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
