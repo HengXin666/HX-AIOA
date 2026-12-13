@@ -1,6 +1,8 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -10,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -36,9 +41,12 @@ private sealed interface MediaState {
     data class Ready(val img: ImageBitmap) : MediaState
 }
 
-/** 一张图: 只加载 https 地址, 等比铺满宽度, 点开交给宿主打开; 加载中留与图同宽的骨架。 */
+/**
+ * 一张图: 只加载 https 地址, 等比铺满宽度, 右下角 "看大图" 标; 点开 KitImageViewer (image.md), [onView] 返回 true 表示宿主已接管;
+ * 加载中留与图同宽的骨架, 没有加载器或取不到退回 "图片: 说明" 一行, 点了交给 [onOpen] (内置浏览器)。
+ */
 @Composable
-fun KitMedia(url: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier, alt: String? = null) {
+fun KitMedia(url: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier, alt: String? = null, onView: ((String) -> Boolean)? = null) {
     val loader = LocalKitImages.current
     if (loader == null || !url.startsWith(HTTPS)) return MediaLink(url, onOpen, modifier, alt)
     val state by produceState<MediaState>(MediaState.Loading, url, loader) {
@@ -47,14 +55,29 @@ fun KitMedia(url: String, onOpen: (String) -> Unit, modifier: Modifier = Modifie
     when (val s = state) {
         MediaState.Loading -> KitLoading(modifier, rows = 1, height = MEDIA_LOADING_H)
         MediaState.Failed -> MediaLink(url, onOpen, modifier, alt)
-        is MediaState.Ready -> Image(
-            s.img,
-            alt,
-            modifier.fillMaxWidth().heightIn(max = MEDIA_MAX_H).aspectRatio(s.img.width.toFloat() / s.img.height.coerceAtLeast(1)).clip(MEDIA_SHAPE).pressable { onOpen(url) },
-            contentScale = ContentScale.Fit,
-        )
+        is MediaState.Ready -> MediaImage(s.img, alt, modifier) { if (onView?.invoke(url) != true) it() }
     }
 }
+
+@Composable
+private fun MediaImage(img: ImageBitmap, alt: String?, modifier: Modifier, tap: (() -> Unit) -> Unit) {
+    val c = Aioa.colors
+    var viewing by remember { mutableStateOf(false) }
+    Box(modifier.fillMaxWidth().heightIn(max = MEDIA_MAX_H).aspectRatio(img.width.toFloat() / img.height.coerceAtLeast(1)).clip(MEDIA_SHAPE).pressable { tap { viewing = true } }) {
+        Image(img, alt, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(AioaShape.tag)).background(c.background.copy(alpha = BADGE_ALPHA)).padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon("maximize-2", c.text, 13.dp)
+            Text("看大图", c.text, 12)
+        }
+    }
+    if (viewing) KitImageViewer(listOf(KitImage(img, alt.orEmpty())), onClose = { viewing = false })
+}
+
+private const val BADGE_ALPHA = 0.85f
 
 private const val MEDIA_LOADING_H = 160
 
