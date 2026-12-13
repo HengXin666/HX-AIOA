@@ -1,7 +1,7 @@
 import type { ViewNode } from "@hx-aioa/protocol";
 import { usePluginView, type ViewOpts } from "../../core/pview";
 import { KitError, KitLoading } from "../kit";
-import { ActCtx, NowCtx, useNowTicker } from "./ctx";
+import { ActCtx, NowCtx, OpenCtx, useNowTicker, type PvOpen } from "./ctx";
 import { Nodes } from "./nodes";
 
 const MUTED = "py-3 text-xs text-muted-foreground";
@@ -33,14 +33,16 @@ export function PluginView({ plugin, view, opts = {}, bare }: { plugin?: string;
   return <Board key={`${plugin}/${view}/${JSON.stringify(opts.ctx ?? {})}`} plugin={plugin} view={view} opts={opts} bare={bare} />;
 }
 
-/** 只读的一串节点 (信息流条目的详情, #666): 没有插件接动作, 时刻照样每秒走。 */
-export function StaticNodes({ nodes }: { nodes: ViewNode[] }) {
+/** 只读的一串节点 (信息流条目的详情, #666): 没有插件接动作, 时刻照样每秒走; 链接与图片先问 onOpen。 */
+export function StaticNodes({ nodes, onOpen }: { nodes: ViewNode[]; onOpen?: PvOpen }) {
   const now = useNowTicker();
   return (
     <NowCtx.Provider value={now}>
-      <div className="@container flex min-w-0 flex-col gap-3">
-        <Nodes nodes={nodes} />
-      </div>
+      <OpenCtx.Provider value={onOpen ?? null}>
+        <div className="@container flex min-w-0 flex-col gap-3">
+          <Nodes nodes={nodes} />
+        </div>
+      </OpenCtx.Provider>
     </NowCtx.Provider>
   );
 }

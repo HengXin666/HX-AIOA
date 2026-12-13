@@ -1,6 +1,7 @@
 import type { ViewCell, ViewNode } from "@hx-aioa/protocol";
 import { KitActions, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
-import { ActionButton, TimeText } from "./ctx";
+import { useContext } from "react";
+import { ActionButton, OpenCtx, TimeText } from "./ctx";
 import { ViewForm } from "./ViewForm";
 import { ViewList } from "./ViewList";
 import { ViewTree } from "./ViewTree";
@@ -12,6 +13,7 @@ import { ViewAttention, ViewCards, ViewChips, ViewDigest, ViewGroup, ViewRail } 
 export const cellsOf = (items: ViewCell[]): KitCell[] => items.map((c) => ({ label: c.label, value: c.time ? <TimeText t={c.time} /> : (c.value ?? "-"), tone: c.tone, hint: c.hint }));
 
 function Node({ n }: { n: ViewNode }) {
+  const open = useContext(OpenCtx);
   switch (n.t) {
     case "section":
       return n.fold ? (
@@ -44,9 +46,9 @@ function Node({ n }: { n: ViewNode }) {
     case "table":
       return <KitTable cols={n.cols} rows={n.rows} />;
     case "image":
-      return <KitMedia url={n.url} alt={n.alt} height={n.height} />;
+      return <KitMedia url={n.url} alt={n.alt} height={n.height} onOpen={open ? () => open({ kind: "image", url: n.url, label: n.alt }) : undefined} />;
     case "link":
-      return <KitLink label={n.label} url={n.url} />;
+      return <KitLink label={n.label} url={n.url} onOpen={open ? () => open({ kind: "link", url: n.url, label: n.label }) : undefined} />;
     case "actions":
       return (
         <KitActions>
