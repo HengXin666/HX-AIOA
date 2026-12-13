@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.hengxin.aioa.proto.FeedDeep
+import com.hengxin.aioa.proto.FeedSeries
+import com.hengxin.aioa.proto.FeedVerdict
 import com.hengxin.aioa.proto.ServerFrame
 import org.json.JSONObject
 
@@ -30,6 +33,10 @@ data class FeedItem(
     // 点赞数, 评论数; 推送方拿不到就是 null, 界面不显示
     val likes: Int? = null,
     val replies: Int? = null,
+    // 依据 (#666): 走势, 判词, 点开后的只读详情 (插件界面节点的 JSON 文本)
+    val series: FeedSeries? = null,
+    val verdict: FeedVerdict? = null,
+    val detail: String? = null,
 ) {
     /** 显示用的时间: 发布时间, 没有就用消息的服务端时间。 */
     val time: Long get() = if (at > 0) at else ts
@@ -63,6 +70,7 @@ fun feedOf(m: ServerFrame.Msg, tags: List<FeedTag> = DEFAULT_TAGS): List<FeedIte
             heat = if (o.has("heat")) o.optDouble("heat").toInt() else null,
             links = links, source = source, ts = m.ts, seq = m.seq, at = o.optLong("at"),
             likes = o.count("likes"), replies = o.count("replies"),
+            series = FeedDeep.series(o.optJSONObject("series")), verdict = FeedDeep.verdict(o.optJSONObject("verdict")), detail = FeedDeep.detail(o.optJSONArray("detail")),
         )
     }
 }

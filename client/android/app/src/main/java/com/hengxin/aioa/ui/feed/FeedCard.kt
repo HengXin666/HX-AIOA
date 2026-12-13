@@ -60,7 +60,7 @@ fun statusColor(st: String): Color = Aioa.colors.let { c ->
 @Composable
 fun SoftTag(text: String, color: Color) = com.hengxin.aioa.kit.SoftTag(text, color)
 
-/** 一条推送: 站点, 类别, 状态, 收藏, 标题, 摘要, 要做什么, 热度 / 截止 / 链接; 用过了的变淡。点哪里都先出过渡层 (FeedPeek)。 */
+/** 一条推送: 站点, 类别, 状态, 判词, 收藏, 标题, 摘要, 要做什么, 迷你走势, 热度 / 截止 / 链接; 用过了的变淡。点哪里都先出过渡层 (FeedPeek)。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, flat: Boolean = false) {
@@ -88,6 +88,7 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
                 KText(site ?: it.source, c.textSecondary, 12, Modifier.weight(1f, fill = false))
                 if (it.kind != TAG_OTHER) SoftTag(LocalFeedTags.current.labelOf(it.kind), kindColor(it.kind))
                 st?.let { s -> SoftTag(STATUS_LABEL.getValue(s), statusColor(s)) }
+                it.verdict?.let { v -> FeedVerdictTag(v) }
                 if (used) SoftTag("用过了", c.textSecondary)
             }
             Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).requiredSize(36.dp).clip(CircleShape).clickable { marks.toggle(FeedMarks.STAR, it.key) }, contentAlignment = Alignment.Center) {
@@ -103,6 +104,7 @@ fun FeedItemCard(it: FeedItem, marks: FeedMarks, modifier: Modifier = Modifier, 
                 Paragraph(s, c.text, 13)
             }
         }
+        it.series?.let { s -> FeedSeriesMini(s, it.verdict, Modifier.padding(top = 8.dp)) }
         // 左下: 时间和计数 (拿不到的不画); 右下: 链接, 多个时只露第一个并标 +N, 点了也先出过渡层
         Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

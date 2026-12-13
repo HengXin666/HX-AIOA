@@ -46,7 +46,15 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.liuliWash
 import com.hengxin.aioa.ui.chat.MailAvatar
-import kotlinx.coroutines.launch
+import com.hengxin.aioa.kit.KitImageLoader
+import com.hengxin.aioa.kit.LocalKitImages
+import com.hengxin.aioa.kit.PvAction
+import com.hengxin.aioa.kit.PvHost
+import com.hengxin.aioa.ui.cloudagent.CaMediaLoader
+import androidx.compose.runtime.CompositionLocalProvider
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val BOX = RoundedCornerShape(AioaShape.control)
 private const val BTN_DP = 44
@@ -91,6 +99,7 @@ fun FeedPeek(it: FeedItem, marks: FeedMarks, focus: Pair<String, String>? = null
                             Paragraph(s, c.text, 14)
                         }
                     }
+                    FeedDeepSection(it, context, go)
                     FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         FeedMetas(it, pushedToo = true)
                     }
@@ -107,6 +116,28 @@ fun FeedPeek(it: FeedItem, marks: FeedMarks, focus: Pair<String, String>? = null
             }
         }
     }
+}
+
+/** 依据 (#666): 判词提示, 折线与只读详情; 详情里的图片经 App 的 OkHttp 加载, 链接与图片点了走内置浏览器。 */
+@Composable
+private fun FeedDeepSection(it: FeedItem, context: Context, go: (String) -> Unit) {
+    val detail = remember(it.detail) { feedDetailView(it.detail) }
+    if (it.series == null && it.verdict?.note == null && detail == null) return
+    val images = remember(context) { KitImageLoader { url -> CaMediaLoader.load(context, url) } }
+    val host = remember(go) { ReadOnlyHost(go) }
+    CompositionLocalProvider(LocalKitImages provides images) {
+        FeedDetailView(it.series, it.verdict, detail, host, Modifier.padding(top = 14.dp))
+    }
+}
+
+private val LOCAL_FMT = mapOf("clock" to "HH:mm:ss", "date" to "M-d", "datetime" to "M-d HH:mm")
+
+// 信息流详情只读 (服务端拒收带动作的节点): 没有插件接动作, act 直接回失败
+private class ReadOnlyHost(private val go: (String) -> Unit) : PvHost {
+    override fun now() = System.currentTimeMillis()
+    override fun local(ts: Long, fmt: String): String = SimpleDateFormat(LOCAL_FMT[fmt] ?: LOCAL_FMT.getValue("datetime"), Locale.ROOT).format(Date(ts))
+    override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = done(false)
+    override fun open(url: String) = go(url)
 }
 
 @Composable
