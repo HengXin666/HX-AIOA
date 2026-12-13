@@ -1,13 +1,14 @@
 package com.hengxin.aioa.proto
 
-// @ 选择的分组 (#661, 同 Web ui/chat/mention-groups.ts): 只列本群, 分三段: 全体在最上面不带组头, 云 Agent (本群已接入的; 本地 Agent 也在这段, 备注写种类), 群成员 (按账号 id 去重);
+// @ 选择的分组 (#661, 同 Web ui/chat/mention-groups.ts): 只列本群, 分三段: 全体在最上面不带组头, Agent (本群收 @ 的, 与成员栏同一批, 规则见 AgentKinds.mentionable; 云 / 本地写在备注), 群成员 (按账号 id 去重);
 // 不按部门, 项目或工作区分组, 同一个人只出现一次
 
 /** label 为空的组不画组头 (全体); key 在一组里唯一。 */
 data class MentionGroup<T>(val key: String, val label: String, val items: List<T>)
 
 object MentionGroups {
-    const val AGENTS = AgentKinds.CLOUD
+    // 同协议 MENTION_AGENTS_LABEL
+    const val AGENTS = "Agent"
     const val MEMBERS = "群成员"
     private const val PER_GROUP = 6
     private val AGENT_KINDS = listOf(MentionKind.Cloud, MentionKind.Agent, MentionKind.Local)

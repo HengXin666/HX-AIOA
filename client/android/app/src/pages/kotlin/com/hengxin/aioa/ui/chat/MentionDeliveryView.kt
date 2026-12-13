@@ -102,8 +102,8 @@ fun AgentChatView(
     }
 }
 
-/** 成员栏里的一个 Agent: 状态按 MentionDeliveries.rail 算。 */
-data class RailAgent(val id: String, val name: String, val sub: String, val state: RailState, val brand: AgentBrand?)
+/** 成员栏里的一个 Agent: 状态按 MentionDeliveries.rail 算; tag 是附加标 (只读, AgentKinds.railTag); poll 是定时巡群。 */
+data class RailAgent(val id: String, val name: String, val sub: String, val state: RailState, val brand: AgentBrand?, val tag: String? = null, val poll: Boolean = false)
 
 private fun railTag(s: RailState): KitTag = when (s) {
     RailState.BUSY -> KitTag(s.label, KitTone.Primary, live = true)
@@ -112,7 +112,7 @@ private fun railTag(s: RailState): KitTag = when (s) {
 }
 
 /**
- * 切点 ui.chat.rail.agents (#661, 对标企业微信 / QQ 群成员里的机器人): 成员列表最前面列本群的外接 Agent, 头像, 显示名, 种类与谁接入, 处理中 / 在线 / 离线;
+ * 切点 ui.chat.rail.agents (#661, 对标企业微信 / QQ 群成员里的机器人): 成员列表最前面列本群全部 Agent (与 @ 候选同一批), 头像, 显示名, 种类与谁接入, 处理中 / 在线 / 离线, 不收 @ 的另标只读;
  * 我接入但还没接入成功的排在最后, 变淡并标 "未接入" (不进 @ 候选); 点一行开临时对话。
  */
 @Composable
@@ -121,7 +121,7 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
     KitRowGroup(modifier) {
         rows.sortedBy { it.state == RailState.NOT_JOINED }.forEach { r ->
             KitRow(
-                r.name, r.sub, tags = listOf(railTag(r.state)), dim = r.state == RailState.NOT_JOINED,
+                r.name, r.sub, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), dim = r.state == RailState.NOT_JOINED,
                 lead = { KitAvatar(r.id, FACE, Face.Agent(r.brand)) },
                 onClick = { onOpen(r) },
             )

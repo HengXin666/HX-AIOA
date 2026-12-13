@@ -99,7 +99,9 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
         value = if (dm || meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull()
     }
     var chatWith by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
-    val rail = ctxRoom?.let { r -> com.hengxin.aioa.ui.ctx.railAgents(r, model.groups.presence.listening(group, now), model.groups.presence.busy(group, now)) }.orEmpty()
+    var pollWith by remember { mutableStateOf<String?>(null) }
+    val heard = model.groups.presence.listeners(group, now).flatMap { listOf(it.id, it.name) }.toSet()
+    val rail = ctxRoom?.let { r -> com.hengxin.aioa.ui.ctx.railAgents(r, heard, model.groups.presence.busy(group, now)) }.orEmpty()
     val apply = { p: MemberPage, more: Boolean -> members = if (more) (members + p.members).distinctBy { it.id } else p.members; next = p.next; error = null }
     // 同一时间只跑一个请求 (#139): 搜索词变了先取消旧的, 晚到的旧结果也不认
     val job = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
@@ -128,7 +130,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     val act: (suspend () -> Result<Unit>) -> Unit = { call -> scope.launch { call().onSuccess { reload(); dir.refreshChats() }.onFailure { error = it.message } } }
     val doInvite = { scope.launch { api.invite(group).onSuccess { invite = it }.onFailure { error = it.message } }; Unit }
     Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
-        GiBar("成员与${Constants.CLOUD_AGENT}", meta?.title ?: group, onBack, if (manage && !dm) "user-plus" else "", doInvite)
+        GiBar("成员与 Agent", meta?.title ?: group, onBack, if (manage && !dm) "user-plus" else "", doInvite)
         if (showAgents) {
             SpaceTabs(listOf(HomeSpace(TAB_MEMBERS, MEMBERS, "", badge = meta?.members ?: 0), HomeSpace(TAB_AGENTS, Constants.CLOUD_AGENT, "", badge = meta?.agents?.size ?: 0)), tab, { tab = it })
         }
@@ -145,7 +147,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
             item { SearchBox(q, "搜索成员") { q = it } }
             if (q.isBlank() && rail.isNotEmpty()) item {
                 com.hengxin.aioa.kit.SectionTitle(com.hengxin.aioa.proto.AgentKinds.UNKNOWN, rail.size)
-                RailAgentsView(rail, { r -> chatWith = ctxRoom?.bots?.firstOrNull { it.id == r.id } })
+                RailAgentsView(rail, { r -> if (r.poll) pollWith = r.name else chatWith = ctxRoom?.bots?.firstOrNull { it.id == r.id } })
             }
             error?.let { e -> item { GiNote(e, Aioa.colors.danger) } }
             if (meta?.shared != true) {
@@ -167,6 +169,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
     chatWith?.let { b -> AgentChatSheet(b, b.name, null, ctxRoom?.featured) { chatWith = null } }
+    pollWith?.let { n -> AgentChatSheet(null, n, null, ctxRoom?.featured) { pollWith = null } }
 }
 
 /** 移出群确认 (#139): 说清楚移出后的后果。 */

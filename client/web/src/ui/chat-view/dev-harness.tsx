@@ -1,4 +1,4 @@
-import { QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
@@ -99,11 +99,11 @@ if (Q.has("progress")) {
   };
   MESSAGES.push(card("在做", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
 }
-// &mention (#661): 我接入的 Hark 2 (接了网关账号, 只读) 与 Claude Code (收 @), 还有一个没接入成功的 Muse; 我 @ 它们的消息下面有投递状态, 点开是临时对话
+// &mention (#661): 我接入的 Hark 2 (接了网关账号) 与 Claude Code 都收 @, 还有一个没接入成功的 Muse; 小红的 Codex 只读 (右栏标只读, 不进候选); 我 @ 它们的消息下面有投递状态, 点开是临时对话
 const MENTION = Q.has("mention");
 const HARK_TARGET = { gateway: "abcd1234", agentId: "a_hark", accountId: "acc_h", projectId: "p_h" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
-  { id: "ctx:ctx_hark2", name: "Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "HX" }, canMention: false, joined: true, target: HARK_TARGET },
+  { id: "ctx:ctx_hark2", name: "Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, target: HARK_TARGET },
   { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "cloud-user", product: "claude", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true },
   { id: "ctx:ctx_muse", name: "Muse", label: "Muse", kind: "cloud-user", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
 ];
@@ -117,14 +117,14 @@ if (MENTION) {
 }
 const DELIVERY: Record<string, { id: string; name: string; state: string; reason?: string }[]> = {
   "e-hark": [
-    { id: "ctx:ctx_hark2", name: "Hark 2", state: "failed", reason: "它只接主人在对话里说的需求, 群里 @ 不转给它" },
+    { id: "ctx:ctx_hark2", name: "Hark 2", state: "failed", reason: MENTION_REASON.missed },
     { id: "ctx:ctx_claude", name: "Claude Code", state: "delivered" },
   ],
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: "它现在没在听, 上线后会收到" }],
 };
 const HARK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Hark 2\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
-  { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录, 群消息我只拿来看背景。有事在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
+  { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 也可以直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
 ];
 // 假的云 Agent 网关: 临时对话里嵌的对话组件要读账号, 会话, 消息
 function caRoute(path: string): unknown {
@@ -206,7 +206,7 @@ function route(url: URL, init?: RequestInit): unknown {
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
   if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
   if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
-  if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: BOTS };
+  if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: BOTS, polls: [{ name: "构建机器人", sourceId: "agent:k1" }] };
   const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
   if (status) {
     const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;

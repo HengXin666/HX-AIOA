@@ -1,7 +1,8 @@
 // 群内 Agent 协作纯逻辑自测 (#351): node --import tsx client/web/src/ui/chat/collab.check.ts (不进应用包)
+import { ctxBotMentionable, ctxBotTag, pollListening } from "@hx-aioa/protocol";
 import { MOCK_BOTS } from "../../core/projects-mock";
 import { readersLine, typingLine } from "./bot-presence";
-import { flatten, groupCandidates, MEMBERS_LABEL, type Candidate } from "./mention-groups";
+import { AGENTS_LABEL, flatten, groupCandidates, MEMBERS_LABEL, type Candidate } from "./mention-groups";
 import { backspaceTag, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagRanges, typedQuery, typedTags } from "./quote-mention";
 
 let n = 0;
@@ -45,18 +46,27 @@ ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不�
 const u = (id: string, name: string): Candidate => ({ id, name, kind: "user" });
 const users = [u("u_xm", "小明"), u("u_xh", "小红"), u("u_zy", "张宇")];
 const head: Candidate[] = [{ id: "all", name: "全体", kind: "all" }, { id: "agent:k1", name: "构建机器人", kind: "agent" }];
-const bots: Candidate[] = MOCK_BOTS.filter((b) => b.canMention).map((b) => ({ id: b.id, name: b.name, kind: "bot" }));
-// #661: 只列本群, 三段 全体 / 云 Agent / 群成员, 不按工作区分, 同一个人只出现一次
+const bots: Candidate[] = MOCK_BOTS.filter(ctxBotMentionable).map((b) => ({ id: b.id, name: b.name, kind: "bot" }));
+// #661: 只列本群, 三段 全体 / Agent / 群成员, 不按工作区分, 同一个人只出现一次
 const g = groupCandidates({ head, bots, users: [...users, u("u_xm", "小明")] }, "");
-ok(g.map((x) => x.label).join() === `,云 Agent,${MEMBERS_LABEL}`, "组顺序: 全体, 云 Agent, 群成员; 没有工作区段");
-ok(g[0]!.items.map((c) => c.id).join() === "all", "全体单独在最上面, 不和云 Agent 混");
+ok(AGENTS_LABEL === "Agent", "Agent 段不叫云 Agent: 本地 Agent 也在这段");
+ok(g.map((x) => x.label).join() === `,${AGENTS_LABEL},${MEMBERS_LABEL}`, "组顺序: 全体, Agent, 群成员; 没有工作区段");
+ok(g[0]!.items.map((c) => c.id).join() === "all", "全体单独在最上面, 不和 Agent 混");
 ok(g[1]!.items.map((c) => c.name).join() === "构建机器人,小明的助手", "已接入的 Agent 一段, 本地 Agent 只有可 @ 的");
 ok(flatten(g).filter((x) => x.c.id === "u_xm").length === 1, "重复的成员只出现一次");
 ok(new Set(flatten(g).map((x) => x.key)).size === flatten(g).length, "键唯一");
 ok(g.at(-1)!.items.map((c) => c.id).join() === "u_xm,u_xh,u_zy", "群成员就是传进来的本群成员");
 ok(!flatten(g).some((x) => x.c.id === "u_out"), "群外的人不在候选");
 const q = groupCandidates({ head, bots, users }, "小明");
-ok(q.map((x) => x.label).join() === `云 Agent,${MEMBERS_LABEL}`, "过滤后空组去掉");
+ok(q.map((x) => x.label).join() === `${AGENTS_LABEL},${MEMBERS_LABEL}`, "过滤后空组去掉");
+
+// @ 候选与右栏同一批 (#661): 右栏列全部, 只读与未接入另标; 候选只取收 @ 的
+const bot = (joined: boolean, canMention: boolean) => ({ joined, canMention });
+ok(ctxBotMentionable(bot(true, true)) && ctxBotTag(bot(true, true)) === null, "收 @ 的进候选, 右栏不加标");
+ok(!ctxBotMentionable(bot(true, false)) && ctxBotTag(bot(true, false)) === "只读", "只读的不进候选, 右栏标只读");
+ok(!ctxBotMentionable(bot(false, true)) && ctxBotTag(bot(false, true)) === "未接入", "没接入的不进候选, 右栏标未接入");
+ok(MOCK_BOTS.filter(ctxBotMentionable).length + MOCK_BOTS.filter((b) => ctxBotTag(b) === "只读").length === MOCK_BOTS.length, "右栏 = 候选 + 只读, 不漏人");
+ok(pollListening({ name: "构建机器人" }, [{ name: "构建机器人" }]) && !pollListening({ name: "构建机器人" }, [{ name: "Claude Code" }]), "定时巡群按名字认在听");
 
 // @ 实体 (#661): 含空格的名字整段算一个, 退格整删, 光标进不去, 手打也认
 const tags = ["@Hark", "@Hark 2"];

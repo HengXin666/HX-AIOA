@@ -147,6 +147,16 @@ object AgentKinds {
     const val CAN_MENTION = "可 @"
     const val READ_ONLY = "只读"
     const val HEARD = "在听"
+    const val NOT_JOINED = "未接入"
+
+    // @ 候选与右栏同一批 Agent (#661, 同协议 ctxBotMentionable / ctxBotTag / pollListening): 右栏列全部, 不收 @ 的标只读, 没接入的标未接入; 候选只取收 @ 的, 加定时巡群
+    fun mentionable(joined: Boolean, canMention: Boolean): Boolean = joined && canMention
+
+    /** 右栏一行的附加标: 未接入 / 只读; 收 @ 的不加。 */
+    fun railTag(joined: Boolean, canMention: Boolean): String? = if (!joined) NOT_JOINED else if (canMention) null else READ_ONLY
+
+    /** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
+    fun pollListening(name: String, listening: Collection<String>): Boolean = name in listening
     // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
     const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
     const val CTX_TOGGLE_SUB = "关掉后$LOCAL 与用户触发的$CLOUD 都看不到也发不了这个群; 定时巡群不受影响"

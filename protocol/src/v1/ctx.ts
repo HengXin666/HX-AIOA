@@ -159,6 +159,15 @@ export const MENTION_REASON = {
   waiting: "它现在没在听, 上线后会收到",
 } as const;
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
+// @ 候选与右栏同一批 Agent (#661): 右栏列本群全部 (外接令牌 + 定时巡群), 已接入但不收 @ 的标只读, 没接入的 (只给接入人) 标未接入; @ 候选只取收 @ 的: 已接入且 canMention 的外接令牌, 加定时巡群。安卓 proto AgentKinds 同规则
+export const MENTION_AGENTS_LABEL = "Agent";
+export const AGENT_READ_ONLY = "只读";
+export const AGENT_NOT_JOINED = "未接入";
+export const ctxBotMentionable = (b: Pick<CtxChatBot, "joined" | "canMention">): boolean => b.joined && b.canMention;
+/** 右栏一行的附加标: 未接入 / 只读; 收 @ 的不加。 */
+export const ctxBotTag = (b: Pick<CtxChatBot, "joined" | "canMention">): string | null => (!b.joined ? AGENT_NOT_JOINED : b.canMention ? null : AGENT_READ_ONLY);
+/** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
+export const pollListening = (p: Pick<CtxPollAgent, "name">, listening: readonly { name: string }[]): boolean => listening.some((e) => e.name === p.name);
 
 export type CtxFormat = "text" | "json";
 export const CTX_FORMATS: readonly CtxFormat[] = ["text", "json"];

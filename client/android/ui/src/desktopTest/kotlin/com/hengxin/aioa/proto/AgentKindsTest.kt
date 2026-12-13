@@ -16,11 +16,12 @@ class AgentKindsTest {
     )
     private fun groups(items: List<C>) = MentionGroups.of(items, { it.kind }, { it.id })
 
-    // #661: 只列本群, 三段 全体 / 云 Agent / 群成员, 不按工作区分
+    // #661: 只列本群, 三段 全体 / Agent / 群成员, 不按工作区分; 本地 Agent 也在 Agent 段, 段名不叫云 Agent
     @Test
-    fun 分组只有全体_云Agent_群成员() {
+    fun 分组只有全体_Agent_群成员() {
         val g = groups(list)
-        assertEquals(listOf("", "云 Agent", "群成员"), g.map { it.label })
+        assertEquals(listOf("", "Agent", "群成员"), g.map { it.label })
+        assertTrue("MENTION_AGENTS_LABEL = \"${MentionGroups.AGENTS}\";" in protocol("ctx.ts"), "Agent 段名与协议不一致")
         assertEquals(listOf("全体成员"), g[0].items.map { it.name })
         assertEquals(listOf("oa_1", "小明的助手"), g[1].items.map { it.name })
         assertEquals(g.size, g.map { it.key }.toSet().size)
@@ -35,7 +36,7 @@ class AgentKindsTest {
 
     @Test
     fun 空组去掉() {
-        assertEquals(listOf("云 Agent", "群成员"), groups(list.filter { "小明" in it.name }).map { it.label })
+        assertEquals(listOf("Agent", "群成员"), groups(list.filter { "小明" in it.name }).map { it.label })
     }
 
     @Test
@@ -97,14 +98,29 @@ class AgentKindsTest {
         assertTrue("CTX_TOGGLE_SUB = `$sub`;" in ts, "CTX_TOGGLE_SUB 与协议不一致")
     }
 
+    // @ 候选与右栏同一批 (#661, 同协议 ctxBotMentionable / ctxBotTag): 右栏 = 候选 + 只读 + 未接入, 不漏人
     @Test
-    fun 认不出种类的外接机器人归入云Agent段() {
+    fun 候选与右栏同一批() {
+        assertTrue(AgentKinds.mentionable(joined = true, canMention = true))
+        assertNull(AgentKinds.railTag(joined = true, canMention = true))
+        assertTrue(!AgentKinds.mentionable(joined = true, canMention = false))
+        assertEquals("只读", AgentKinds.railTag(joined = true, canMention = false))
+        assertTrue(!AgentKinds.mentionable(joined = false, canMention = true))
+        assertEquals("未接入", AgentKinds.railTag(joined = false, canMention = true))
+        val ts = protocol("ctx.ts")
+        assertTrue("AGENT_READ_ONLY = \"${AgentKinds.READ_ONLY}\";" in ts && "AGENT_NOT_JOINED = \"${AgentKinds.NOT_JOINED}\";" in ts, "只读 / 未接入与协议不一致")
+        assertTrue(AgentKinds.pollListening("构建机器人", setOf("k1", "构建机器人")))
+        assertTrue(!AgentKinds.pollListening("构建机器人", setOf("Claude Code")))
+    }
+
+    @Test
+    fun 认不出种类的外接机器人归入Agent段() {
         assertEquals(MentionKind.Local, AgentKinds.mentionKind(AgentKind.LOCAL))
         assertEquals(MentionKind.Cloud, AgentKinds.mentionKind(AgentKind.CLOUD_USER))
         assertEquals(MentionKind.Agent, AgentKinds.mentionKind(null))
-        // #661: 不再单独成组, 和云 Agent, 本地 Agent 同在 云 Agent 段 (顺序 云, 外接, 本地)
+        // #661: 不再单独成组, 和云 Agent, 本地 Agent 同在 Agent 段 (顺序 云, 外接, 本地)
         val g = groups(list + C("ctx:9", "老周的助手", MentionKind.Agent))
-        assertEquals(listOf("", "云 Agent", "群成员"), g.map { it.label })
+        assertEquals(listOf("", "Agent", "群成员"), g.map { it.label })
         assertEquals(listOf("oa_1", "老周的助手", "小明的助手"), g[1].items.map { it.name })
     }
 }

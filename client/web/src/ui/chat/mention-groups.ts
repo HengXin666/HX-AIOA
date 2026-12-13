@@ -1,6 +1,6 @@
-import { CLOUD_AGENT } from "./agent-kinds";
+import { MENTION_AGENTS_LABEL } from "@hx-aioa/protocol";
 
-// @ 选择器的候选与分组 (#661, 对标微信 / QQ 群 @): 只列本群, 分三段: 全体在最上面不带组头, 云 Agent (本群已接入的; 本地 Agent 也在这段, 备注写种类), 群成员 (按账号 id 去重);
+// @ 选择器的候选与分组 (#661, 对标微信 / QQ 群 @): 只列本群, 分三段: 全体在最上面不带组头, Agent (本群收 @ 的, 与右栏同一批, 规则见协议 ctxBotMentionable; 云 / 本地写在备注), 群成员 (按账号 id 去重);
 // 不按部门, 项目或工作区分组, 同一个人只出现一次
 export type CandidateKind = "all" | "agent" | "bot" | "user";
 export type Candidate = { id: string; name: string; kind: CandidateKind; avatar?: string; note?: string };
@@ -8,7 +8,7 @@ export type Candidate = { id: string; name: string; kind: CandidateKind; avatar?
 export type CandidateGroup = { key: string; label: string; items: Candidate[] };
 export type CandidateInput = { head: readonly Candidate[]; bots: readonly Candidate[]; users: readonly Candidate[] };
 
-export const AGENTS_LABEL = CLOUD_AGENT;
+export const AGENTS_LABEL = MENTION_AGENTS_LABEL;
 export const MEMBERS_LABEL = "群成员";
 const PER_GROUP = 6;
 
