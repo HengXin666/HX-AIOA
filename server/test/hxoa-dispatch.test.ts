@@ -208,7 +208,7 @@ test("闭环: 群里 @ 做 #12 → 派到网关并出卡 → 心跳推进 (节�
 
   // 派活: 第一次经 agent.session.target 找到网关上同名的 Agent, 初始化提示与活拼成一条
   assert.equal(t.gw.p0.length, 1);
-  assert.match(t.gw.p0[0]!, /派活的固定对话/);
+  assert.match(t.gw.p0[0]!, /以后我要你做的事都发在这个对话里/);
   assert.match(t.gw.p0[0]!, /新活: #12 群里派活出进度卡/);
   assert.match(t.gw.p0[0]!, /Closes #12/);
   const row = t.hub.cards.openOf(link.conn, link.tok)[0]!;
@@ -256,7 +256,7 @@ test("闭环: 群里 @ 做 #12 → 派到网关并出卡 → 心跳推进 (节�
   // 第二次派活复用同一个对话, 不再带初始化提示
   await t.say("u_pa", "@Muse 做 #13", [ctxMention(g.id)]);
   assert.equal(t.gw.p0.length, 2);
-  assert.doesNotMatch(t.gw.p0[1]!, /派活的固定对话/);
+  assert.doesNotMatch(t.gw.p0[1]!, /以后我要你做的事都发在这个对话里/);
   assert.equal(t.hub.cards.openOf(link.conn, link.tok)[0]!.issue, 13, "映射主人也能派");
 });
 

@@ -200,7 +200,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - `name` 1 到 32 字, 重名规则见上表 `POST /api/v1/ctx-grants` (重名 409)。
 - `scope` 必须是颁发账号看得到的工作区 / 项目 / 域 / 群, 否则 403。
 - 颁发 `send` 时接入弹层要提示: 发到公开项目的群会让颁发账号自动加入该项目。
-- `prompt` 是一句话接入 `帮我按照 <服务地址>/agent-setup/<hxc_令牌> 严格操作` (`agentSetupLine`)。网页指引每次打开现算, 让 Agent 安装 `hxaioa`, 设好服务端地址与令牌; 本地 Agent 再后台循环 `hxaioa ctx listen`。令牌吊销或过期后指引 404。
+- `prompt` 是一句话接入 `帮我按照 <服务地址>/agent-setup/<hxc_令牌> 严格操作` (`agentSetupLine`)。网页指引每次打开现算, 是 Markdown (`text/markdown; charset=utf-8`; Accept 带 `text/html` 时同一份正文用 `text/plain`, #657), 让 Agent 安装 `hxaioa`, 设好服务端地址与令牌; 本地 Agent 再后台循环 `hxaioa ctx listen`。令牌吊销或过期后指引 404。
 - `mention` 不给时是 `{"mode": "self"}`; 格式不对或名单里有不存在的账号 400。我 → 外接令牌 的列表里改 "谁能 @": 仅自己 / 所有人 / 指定成员。
 - 实例设置键 `connectFeatured` (`SETTING_CONNECT_FEATURED`, #589): 接入弹窗单独展示的产品 `{ local: CtxProduct[], cloud: CloudProduct[] }`, 两边只收该边清单里的 id (不含 `other`, 协议 `parseFeatured`, 重复去掉), 否则 400, `null` 删除恢复协议默认 `FEATURED_PRODUCTS`。走 `PATCH /api/v1/settings` (主人); 成员读不了设置, 由 `GET /chats/{channel}/ctx` 的 `featured` 下发, 两端照它画 tag 与在读头像, 其余产品归 其他。
 - 实例设置键 `ctxTtlDays` (`CTX_SETTING_TTL`): 颁发不带 `ttlDays` 时的有效期天数, 不设是 90 (`CTX_TTL_DEFAULT_DAYS`)。走 `PATCH /api/v1/settings`, 只有系统管理员 (主人) 能改, 必须是 1 到 365 的整数 (协议 `ctxTtlValid`), 否则 400, `null` 删除恢复默认; 只影响之后颁发的令牌。Web 在 我 → 外接令牌 的 "实例设置" 区块改。

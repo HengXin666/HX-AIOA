@@ -39,6 +39,7 @@ import {
   type CtxScope,
   type CtxTrigger,
   type TokenAgentKind,
+  type PromptId,
 } from "@hx-aioa/protocol";
 import { CLI_INSTALL } from "../agent-prompt";
 import { mintSecret } from "../auth";
@@ -56,6 +57,7 @@ import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CT
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
+const DELIVER_PROMPT: PromptId = "agent-connect-deliver";
 const conflict = (t: string) => new ApiFail(409, CODE_CONFLICT, t);
 const notFound = (t: string) => new ApiFail(404, CODE_NOT_FOUND, t);
 const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -73,13 +75,13 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-// workspace: 经工作区映射接入时切点 agent.grant.login 给的登录段 (#612), 拼在 ctx 登录之后
-export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct; workspace?: string };
+// workspace: 经工作区映射接入时切点 agent.grant.login 给的登录段 (#612), 拼在 ctx 登录之后; vars: 按令牌现算的其余说明变量 (有效期, 谁能 @ 等, #657)
+export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct; workspace?: string; vars?: Record<string, string> };
 
 /** 网页指引正文 (#534): 用户触发的云 Agent 一份, 本地 Agent 按产品取 (#413), 没有专用写法的产品走通用的 ctx-grant; 两种都带上主人点的产品名 (#571)。 */
-export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT, workspace = "" }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
+export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT, workspace = "", vars = {} }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
   const on = (p: CtxPerm) => (perms.includes(p) ? "1" : "");
-  return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product), workspace });
+  return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product), workspace, ...vars });
 }
 
 function workspaceArg(v: unknown): boolean {
@@ -160,8 +162,10 @@ async function issue(c: ReqCtx): Promise<Response> {
     await revokeGrant(c.core, out.grant, "workspace");
     throw conflict(ERR_CTX_NO_WORKSPACE);
   }
-  const prompt = agentSetupLine(agentSetupUrl(baseOf(c.url), out.token));
-  const grant = target ? await deliver(c, out.grant, prompt) : out.grant;
+  const url = agentSetupUrl(baseOf(c.url), out.token);
+  const prompt = agentSetupLine(url);
+  // 经网关代发的不是给主人复制的那句, 是写明来由的说明 (#657)
+  const grant = target ? await deliver(c, out.grant, say(c.core.prompts, DELIVER_PROMPT, { name, base: baseOf(c.url), scope: scopeText(c.core, scope), url })) : out.grant;
   return json({ grant, token: out.token, prompt, ...(out.workspace ? { workspace: out.workspace } : {}), ...(target ? { delivered: true } : {}) } satisfies CtxGrantIssued);
 }
 
