@@ -139,6 +139,10 @@ object ConnectWs {
     const val ROTATE_RETRY = "换一个可用 IP 再接入"
     const val ROTATING = "正在换 IP"
     fun canRotate(err: String?, t: CtxGrantTarget?): Boolean = !t?.accountId.isNullOrEmpty() && err?.startsWith(DELIVER_FAIL) == true
+    // 同协议 CONNECT_RETRY / connectRetryOf (#654 盲审): 选了网关账号后失败只留底部一个重试入口, 网关没送到 rotate, 别的 retry
+    const val RETRY = "重试接入"
+    const val RETRY_ROTATE = "rotate"
+    fun retryOf(err: String?, t: CtxGrantTarget?): String? = if (err.isNullOrEmpty() || t == null) null else if (canRotate(err, t)) RETRY_ROTATE else "retry"
     const val LIVE_TITLE = "接入对话"
     const val LIVE_EMPTY = "接入说明已发出, 正在等 Agent 读取并登录"
     const val LIVE_OPEN = "打开完整对话"
