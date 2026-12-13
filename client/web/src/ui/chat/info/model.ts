@@ -217,7 +217,7 @@ export function placeVisible(w: InfoWho, at: Place): boolean {
 
 // 群信息 "工作区" 段 (#612 P5, 设计第 10 节): 页面可见时约 8 秒重取, 服务端同一映射 5 秒缓存
 export const WORKSPACE_POLL_MS = 8000;
-export const RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活";
+export const RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后的需求只发到新对话";
 export const REVOKE_NOTE = "它的外接令牌与这个工作区的代码权限一起收回, 之后读不了群, 也调不了 hxoa。不能撤回。";
 // 吊销时 hxoad 离线: 卡片换成一行 (同安卓的待收回行), 只有名字与这两句, 可关掉
 export const PENDING_LINE = "已吊销 · 代码权限待收回";

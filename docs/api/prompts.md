@@ -25,7 +25,7 @@
 | `ctx-grant` | 其他 Agent 接入语 (不传产品时也用它) | 本地 Agent 与用户触发 |
 | `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp` | Claude Code / Codex / DSH / OMP 接入语: 本地 Agent 按选的产品 (#413); 变量与 `ctx-grant` 同, 另有 scope (范围的中文说明) | 本地 Agent 与用户触发 |
 | `cloud-user` | 云 Agent 用户触发: 网页指引 (#534 #657); 变量与 `ctx-grant` 同, 另有 workspace (经工作区映射接入时的 hxoa 登录段, #612), expires (到期时间, 不过期为空), mention (谁的 @ 送到它), gateway / manual (主人交代的事走网关对话 / 手动对话), archive (服务端把回复转进群) | 本地 Agent 与用户触发 |
-| `agent-connect-deliver` | 云 Agent 用户触发: 选了网关账号时服务端经网关代发的第一条 (#645 #657), 写明是谁, 接入了哪个群, 附接入说明链接; 变量 name, base, scope, url | 本地 Agent 与用户触发 |
+| `agent-connect-deliver` | 云 Agent 用户触发: 选了网关账号时服务端经网关代发的第一条 (#645 #659), 主人口吻, 只写身份, 工作区与群消息两样持久工具怎么接好并记进长期记忆 (容器会回收, 登录状态在 `HXAIOA_HOME`), 开归档时一句 "你每轮的回复会归档到这个群"; 不附链接, 不写限制条款; 变量 name, base, scope, token, install, roomId (群范围时), workspace / hxoaBase / hxoaToken (经映射接入时, 由切点 `agent.grant.login` 的 vars 给), archive | 本地 Agent 与用户触发 |
 | `agent-setup-hxoa` | 云 Agent 用户触发: 工作区登录段 (#612), 拼进 `cloud-user` 的 workspace; 变量 name, hxoaBase, hxoaToken | 本地 Agent 与用户触发 |
 | `agent-init` | 云 Agent 会话: 初始化提示 (#612 P12), 第一次派活与重置会话时发 (接了什么, 有哪些工具, 怎么回报), 不含令牌; 变量 name, base, scope, hxoaBase, send | 本地 Agent 与用户触发 |
 | `agent-init-delta` | 云 Agent 会话: 初始化增量说明 (#612 P12), 协议 `AGENT_INIT_VERSION` 升了以后已初始化的会话只补这一段; 变量 name, from, to | 本地 Agent 与用户触发 |

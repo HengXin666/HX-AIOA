@@ -83,7 +83,7 @@ class AgentConnectTest {
         assertEquals(AgentConnect.TokenAsk("Grok", listOf("read", "listen", "send"), "self", null, true), grok)
         assertEquals(listOf("read", "send"), AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", mapOf("perms" to listOf("send", "read")), CloudProduct.HARK, true).perms)
         assertEquals(false, AgentConnect.tokenAsk(AgentKind.LOCAL, "Codex", emptyMap(), CtxProduct.CODEX, true).workspace)
-        assertEquals("只在 Hark 对话里派活", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK))
+        assertEquals("在 Hark 对话里发需求, 它在那里回复", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK))
         assertEquals(ConnectWs.USER_NOTE, ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.GROK))
         assertEquals("", ConnectWs.noteOf(AgentKind.LOCAL, CtxProduct.CODEX))
         assertTrue(ConnectWs.noteIsLimit(AgentKind.CLOUD_USER, CloudProduct.HARK) && !ConnectWs.noteIsLimit(AgentKind.CLOUD_USER, CloudProduct.GROK) && !ConnectWs.noteIsLimit(AgentKind.LOCAL, CtxProduct.CODEX))
@@ -113,7 +113,7 @@ class AgentConnectTest {
         assertEquals("", ConnectWs.targetDefault(all, "没有这个"))
         assertEquals("Hark · 工作中 · 额度剩 80%", ConnectWs.targetLabel(all[0]))
         assertEquals("工作中", ConnectWs.targetStatusLabel("busy"))
-        assertEquals("派活发到这个账号的新对话", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK, true))
+        assertEquals("接入说明发到这个账号的新对话, 群里交给它的事也发到那里", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK, true))
         assertEquals(listOf("read"), AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", emptyMap(), CloudProduct.HARK, false, all[0].target).perms)
         assertEquals(null, AgentConnect.tokenAsk(AgentKind.LOCAL, "Codex", emptyMap(), CtxProduct.CODEX, false, all[0].target).target)
     }
@@ -130,7 +130,7 @@ class AgentConnectTest {
         val map = protocol("mapping.ts")
         assertTrue("MANUAL_PRODUCTS: readonly AgentProduct[] = [${ConnectWs.MANUAL_PRODUCTS.joinToString(", ") { "\"$it\"" }}]" in map)
         assertTrue("MANUAL_PERMS: readonly CtxPerm[] = [${ConnectWs.MANUAL_PERMS.joinToString(", ") { "\"$it\"" }}]" in map)
-        assertTrue("manualDispatchLine = (productName: string): string => `只在 \${productName} 对话里派活`" in map && ConnectWs.manualLine("Hark") == "只在 Hark 对话里派活")
+        assertTrue("manualDispatchLine = (productName: string): string => `在 \${productName} 对话里发需求, 它在那里回复`" in map && ConnectWs.manualLine("Hark") == "在 Hark 对话里发需求, 它在那里回复")
     }
 
     @Test

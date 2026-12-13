@@ -104,7 +104,7 @@ test("接入: 一次颁发外接令牌与 hxoa 连接令牌, 都不过期; 网�
   assert.ok(g);
   assert.ok(g.text.includes(`hxaioa ctx login https://aioa.test ${b.token}`), "ctx 登录");
   assert.ok(g.text.includes(`hxoa --base ${HXOA} --login ${secret}`), "hxoa 登录");
-  assert.match(g.text, /不要运行 `hxaioa ctx done`/);
+  assert.match(g.text, /`hxaioa ctx done` 会连工作区令牌一起吊销/);
   assert.doesNotMatch(g.text, /事办完你就结束这把令牌/);
   assert.match(g.text, /有效期: 不过期/);
   assert.match(g.text, /两把令牌一起收回/);
@@ -193,7 +193,7 @@ test("不要工作区时照旧: 有期限, 不建 hxoa 令牌, 网页指引没�
   assert.equal(t.f.live.size, 0);
   const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
   assert.doesNotMatch(g!.text, /hxoa --base/);
-  assert.match(g!.text, /事做完 \(或我说不用了\) 运行 `hxaioa ctx done`/);
+  assert.match(g!.text, /用完运行 `hxaioa ctx done`/);
   assert.match(g!.text, /有效期: 到 \d{4}-\d\d-\d\d \d\d:\d\d UTC 自动失效/, "写明具体到期时间");
 });
 
@@ -203,8 +203,8 @@ test("Hark 经映射接入: 读与发, 不在群里领单; 网页指引写明发
   assert.deepEqual((b.grant as CtxGrant).perms, ["read", "send"]);
   const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
   assert.doesNotMatch(g!.text, /派活/);
-  assert.match(g!.text, /只用来把每轮回复归档到群/);
-  assert.match(g!.text, /我会在这个对话里直接发要你做的事/);
+  assert.match(g!.text, /用来把每轮回复归档到群/);
+  assert.match(g!.text, /我会在这个对话里直接说要你做的事/);
   assert.match(g!.text, /不收 @/);
   assert.doesNotMatch(g!.text, /ctx listen/);
   assert.match(g!.text, /hxoa --base/);
@@ -232,9 +232,10 @@ test("接入说明页 (#657): 默认 text/markdown, Accept 带 text/html 时 tex
   const md = await res.text();
   assert.ok(md.startsWith("# 接入 HX-AIOA · "), md.slice(0, 40));
   assert.doesNotMatch(md, /<html|<pre|派活/);
-  assert.match(md, /HX-AIOA 是我自己部署的群聊 IM/);
-  assert.match(md, /授权你作为 Agent 账号 ".+" 接入 群 /);
-  assert.match(md, /## 令牌权限\n- 读: /);
+  assert.doesNotMatch(md, /HX-AIOA 是我自己部署的|这是什么/, "没有自我介绍与铺垫 (#659)");
+  assert.match(md, /你以 ".+" 的身份帮我做事/);
+  assert.match(md, /记进你的长期记忆/);
+  assert.match(md, /## 令牌权限\n.+\n- 读: /);
   assert.match(md, /- 撤销: 我随时可以在群资料 "群里的 Agent" 里结束你。你也可以运行 `hxaioa ctx done` 自己结束。/);
   assert.ok(t.ctx.store.grant(b.grant.id)?.opened, "打开记下读取时间 (agent.grant.open)");
   const html = await agentSetupPage(t.core, new Request(url, { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } }), url);

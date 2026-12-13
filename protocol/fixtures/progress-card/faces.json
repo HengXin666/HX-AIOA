@@ -286,7 +286,7 @@
       "facts": [
         {
           "label": "Hark",
-          "value": "只在 Hark 对话里派活"
+          "value": "在 Hark 对话里发需求, 它在那里回复"
         },
         {
           "label": "分支",

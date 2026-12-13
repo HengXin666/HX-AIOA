@@ -70,7 +70,7 @@ async function retryRevokes(svc: HxoaService, store: MappingStore, conn: string,
   }
 }
 
-/** 外接令牌主人点的产品 (界面给 Hark 标 "只在 Hark 对话里派活"); 读不到返回 undefined。 */
+/** 外接令牌主人点的产品 (界面给 Hark 标 "在 Hark 对话里发需求, 它在那里回复"); 读不到返回 undefined。 */
 export type ProductOf = (grant: string) => AgentProduct | undefined;
 const NO_PRODUCT: ProductOf = () => undefined;
 

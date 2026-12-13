@@ -156,13 +156,13 @@ function ckptCell(c: NonNullable<MappedAgent["ckpt"]>): KitCell {
   };
 }
 
-/** 一张 Agent 卡: 一个状态标签 (离线时是离线前的, 去色); Hark 标 "只在 Hark 对话里派活"; 动作是中性小按钮 (红色只在确认键上, confirm.md 第 8 条)。 */
+/** 一张 Agent 卡: 一个状态标签 (离线时是离线前的, 去色); Hark 标 "在 Hark 对话里发需求, 它在那里回复"; 动作是中性小按钮 (红色只在确认键上, confirm.md 第 8 条)。 */
 function AgentCard({ a, stale, acts, onAct }: { a: MappedAgent; stale: boolean; acts: WorkspaceAct[]; onAct: (act: WorkspaceAct) => void }) {
   const session = sessionText(a);
   const plan = planText(a);
   const line = dispatchLine(a);
   const facts: KitCell[] = [
-    ...(line ? [{ label: "派活", value: line }] : []),
+    ...(line ? [{ label: "用法", value: line }] : []),
     ...(plan ? [{ label: "计划", value: plan }] : []),
     ...(a.ckpt ? [ckptCell(a.ckpt)] : []),
     ...(a.branch ? [{ label: "分支", value: <span className="font-mono">{a.branch}</span> }] : []),

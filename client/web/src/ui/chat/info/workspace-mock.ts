@@ -23,7 +23,7 @@ const AGENTS: MappedAgent[] = [
 const PENDING_AGENTS: MappedAgent[] = AGENTS.map((a) => (a.grant ? { ...a, state: "idle", planStep: undefined, planTotal: undefined, ckpt: undefined, session: "pending", gen: undefined } : a));
 // 同服务端提示词 agent-init (server/src/prompts/agent-init.md) 按 Hark 填好的样子, 只换了地址
 const INIT_TEXT = [
-  "你是 HX-AIOA (服务地址 https://aioa.example.com) 里的云 Agent \"Hark\"。这个对话是我给你派活的固定对话: 以后的活都发在这里, 不另开对话; 我说 \"重置会话\" 时会新开一个对话, 再发一次这段。",
+  "你是 HX-AIOA (服务地址 https://aioa.example.com) 里的云 Agent \"Hark\"。以后我要你做的事都发在这个对话里, 不另开对话; 我说 \"重置会话\" 时会新开一个对话, 再发一次这段。",
   "- 你接了什么: 聊天上下文 (hxaioa ctx, 范围 项目 开发组), 代码工作区 (hxoa, https://hxoa.example)。登录已按网页指引做过, 令牌不过期, 只由我吊销; 命令报未登录或 401 时直接告诉我, 不要自己找别的令牌。",
   "- 工具: `hxaioa ctx rooms` / `read <群>` / `thread` / `search` 读上下文。",
   "- 代码: `hxoa status` 看你的工作树与分支, `hxoa cat` / `grep` / `replace` / `exec` 读写与跑命令 (用法见 `hxoa guide`)。只在自己的分支上提交, 不碰主线, 合并由我决定。",

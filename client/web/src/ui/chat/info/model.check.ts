@@ -109,7 +109,7 @@ ok(actBlocked("reset", false) !== null && actBlocked("revoke", false) === null &
 ok(stateLabel({ state: "working" }, true).label === "离线前: 在做" && stateLabel({ state: "waiting" }, true).tone === "muted", "离线: 胶囊写离线前的状态并去色");
 ok(phaseText("impl") === "实现" && phaseText("VERIFY") === "验证" && phaseText("自定") === "自定", "检查点阶段写中文, 认不出的原样");
 ok(offlineNote("3 分钟前").includes("下面是 3 分钟前的列表") && offlineNote("刚刚").includes("下面是刚才的列表") && offlineNote().includes("连上后显示"), "离线横幅: 下面是多久前的列表");
-ok(dispatchLine({ product: "hark", name: "小 H" }) === "只在 Hark 对话里派活" && dispatchLine({ product: "codex" as never, name: "Codex" }) === null && dispatchLine({ name: "x" }) === null, "Hark 标 只在 Hark 对话里派活");
+ok(dispatchLine({ product: "hark", name: "小 H" }) === "在 Hark 对话里发需求, 它在那里回复" && dispatchLine({ product: "codex" as never, name: "Codex" }) === null && dispatchLine({ name: "x" }) === null, "Hark 标 在 Hark 对话里发需求, 它在那里回复");
 ok(planText({ planStep: 2, planTotal: 5 }) === "第 3/5 步" && planText({ planStep: 5, planTotal: 5 }) === "5/5 步做完" && planText({}) === null, "计划一种写法");
 ok(outsideCount(on.agents) === 1 && outsideLine(1)?.includes("含 1 个本群外接入") && outsideLine(0) === null, "工作区比群里的 Agent 多出的是直连的");
 ok(ownerGoneNote("room").includes("群主或管理员可以删掉") && !ownerGoneNote("project", "开发组").includes("可以删掉") && ownerGoneNote("project", "开发组").includes("项目 开发组的设置里删"), "建映射的人离开: 继承来的指向它所在的那层");

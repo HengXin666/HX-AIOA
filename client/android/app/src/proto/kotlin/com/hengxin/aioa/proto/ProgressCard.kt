@@ -44,7 +44,7 @@ object ProgressCards {
     const val ORIGIN_GROUP = "group"
     const val ORIGIN_HARK = "hark"
     const val HARK_LABEL = "Hark"
-    const val HARK_ONLY = "只在 Hark 对话里派活"
+    const val HARK_ONLY = "在 Hark 对话里发需求, 它在那里回复"
     private const val DONE = "done"
     private const val BLOCKER_LABEL = "卡点"
     private const val PLAN_DONE = "计划做完"

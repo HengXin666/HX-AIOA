@@ -287,9 +287,16 @@ test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活�
   assert.equal(b.delivered, true);
   assert.equal(t.g.convs.get("p1")!.length, 1, "接入说明已经网关发到新对话");
   const sent = t.g.convs.get("p1")![0]!;
-  assert.ok(sent.includes(`/agent-setup/${b.token}`), "发的是接入说明链接");
-  assert.match(sent, /我是这个账号的主人。我在自己部署的群聊 IM HX-AIOA/, "写明来由 (#657)");
-  assert.doesNotMatch(sent, /派活|严格操作/);
+  // #659: 主人口吻的一段, 令牌直接给, 不附链接, 不自我介绍; 两样工具接好并记住; 开归档时照实说
+  assert.ok(!sent.includes("/agent-setup/"), "不附链接");
+  assert.ok(sent.startsWith('你以 "Hark" 的身份帮我做事'), sent.slice(0, 40));
+  assert.ok(sent.includes(`hxaioa ctx login https://`) && sent.includes(b.token), "登录命令带令牌");
+  assert.match(sent, /- 工作区: 我的 hxoa 工作区, 像挂上一块新磁盘/);
+  assert.match(sent, /hxoa --base \S+ --login hx_/, "工作区登录");
+  assert.match(sent, /`hxaioa ctx read c_\w+`|`hxaioa ctx read \S+`/, "群 ID 看上下文");
+  assert.match(sent, /HXAIOA_HOME.+长期记忆|长期记忆.+HXAIOA_HOME/s, "登录状态与重新接上的办法持久化");
+  assert.match(sent, /你每轮的回复会归档到这个群。/, "开着归档就照实说");
+  assert.doesNotMatch(sent, /派活|严格操作|我是这个账号的主人|待机|不要|禁止|只能/);
   const guide = await setupGuide(t.core, "https://aioa.test", b.token, null);
   assert.match(guide!.text, /服务端经我的网关发到你现在这个对话/);
   assert.match(guide!.text, /服务端会以 "Hark" 的身份把这轮回复全文发到 群 .+ 归档/, "如实写回复会被转进群");

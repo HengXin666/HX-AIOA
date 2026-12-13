@@ -126,7 +126,7 @@ object ConnectWs {
     // 接哪个账号 (#640, 同协议 CONNECT_TARGET_*): 按网关分组的云 Agent 候选
     const val TARGET_PICK = "接哪个账号"
     const val TARGET_GATEWAY = "网关"
-    const val TARGET_NONE = "先在 云 Agent 里接入网关, 就能直接派活"
+    const val TARGET_NONE = "先在 云 Agent 里接入网关, 就能把接入说明直接发给它"
     const val TARGET_GO = "去接入网关"
     // 选了网关账号 (#645, 同协议 CONNECT_JOIN / connectTargetName): 按钮直接接入, 名称默认跟账号名 (群里重名加序号)
     const val JOIN = "接入"
@@ -155,7 +155,7 @@ object ConnectWs {
     /** 跳到云 Agent 里这个账号, 给了对话就直达那个对话: 段是 [接入, 账号, 会话]。 */
     fun path(t: CtxGrantTarget): List<String> = listOf(t.gateway) + (t.accountId?.let { listOf(it) + listOfNotNull(t.projectId) } ?: emptyList())
     fun targetName(t: ConnectTarget, room: Collection<String>): String = AgentConnect.defaultName(t.label, room)
-    const val TARGET_NOTE = "派活发到这个账号的新对话"
+    const val TARGET_NOTE = "接入说明发到这个账号的新对话, 群里交给它的事也发到那里"
     const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
     const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
     const val DEFAULT = true
@@ -169,7 +169,7 @@ object ConnectWs {
     )
 
     fun manual(p: AgentProduct?): Boolean = p != null && p.wire in MANUAL_PRODUCTS
-    fun manualLine(name: String): String = "只在 $name 对话里派活"
+    fun manualLine(name: String): String = "在 $name 对话里发需求, 它在那里回复"
 
     /** 已接入的网关折成候选 (同协议 connectTargetsOf): value 是 网关/Agent, target 只带非空字段。 */
     fun targetsOf(list: List<ConnectGateway>): List<ConnectTarget> = list.flatMap { g ->
@@ -202,7 +202,7 @@ object ConnectWs {
     /** 只在自己对话里派活的产品 (Hark): 说明画成名称上方的提示条 (同协议 connectNoteIsLimit, #630)。 */
     fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = k == AgentKind.CLOUD_USER && manual(p)
 
-    /** 选中产品后紧跟的一句 (名称上方): Hark 写只在对话里派活, 选了账号改为派活发到新对话; 其他用户触发写在群里 @ 它; 别的种类没有。 */
+    /** 选中产品后紧跟的一句 (名称上方): Hark 写在 Hark 对话里发需求, 选了账号改为接入说明发到新对话; 其他用户触发写在群里 @ 它; 别的种类没有。 */
     fun noteOf(k: AgentKind, p: AgentProduct?, picked: Boolean = false): String = when {
         k != AgentKind.CLOUD_USER -> ""
         manual(p) -> if (picked) TARGET_NOTE else manualLine(AgentConnect.baseName(k, p))

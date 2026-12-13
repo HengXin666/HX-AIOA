@@ -138,19 +138,19 @@ export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace
   return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id));
 }
 
-/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "只在 Hark 对话里派活" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 别的种类没有。 */
+/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 别的种类没有。 */
 export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false): string => (k !== "cloud-user" ? "" : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : CONNECT_USER_NOTE);
 
 // 接哪个账号 (#640): 主人已接入的网关里的云 Agent, 按网关分组; value 是 网关/Agent, 同名的默认选中
 export const CONNECT_TARGET_PICK = "接哪个账号";
 export const CONNECT_TARGET_GATEWAY = "网关";
-export const CONNECT_TARGET_NONE = "先在 云 Agent 里接入网关, 就能直接派活";
+export const CONNECT_TARGET_NONE = "先在 云 Agent 里接入网关, 就能把接入说明直接发给它";
 export const CONNECT_TARGET_GO = "去接入网关";
 // 选了网关账号 (#645): 按钮直接接入, 名称默认跟账号名走 (群里重名加序号), 主人改过就不再跟
 export const CONNECT_JOIN = "接入";
 export const CONNECT_JOINING = "正在接入";
 export const connectTargetName = (t: { label: string }, room: Iterable<string>): string => defaultAgentName(t.label, room);
-export const CONNECT_TARGET_NOTE = "派活发到这个账号的新对话";
+export const CONNECT_TARGET_NOTE = "接入说明发到这个账号的新对话, 群里交给它的事也发到那里";
 /** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */
 export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
 // groupName: 云 Agent 插件里账号所在的分组 (#647), 候选列表按它分段; 没分组的放最后 (CONNECT_TARGET_UNGROUPED)

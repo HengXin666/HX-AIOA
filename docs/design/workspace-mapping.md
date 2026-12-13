@@ -7,7 +7,7 @@
 ## 0. 主人原话 (2026-12-12)
 
 - 目标: 多个 AI 并行开发, "额度分散, 进度难管, 自己都忘了谁在做什么"; "把 hxoa 服务内化为 AIOA 插件 '工作区映射'"。
-- 拍板: 全部实现 (M0 到 M4), Web 与安卓两端, hxoa 相关界面对齐 hxoa 本机面板; 映射挂项目层, 域与群可覆盖; 映射令牌不过期, 只手动吊销; Hark 标为 "只在 Hark 对话里派活"。
+- 拍板: 全部实现 (M0 到 M4), Web 与安卓两端, hxoa 相关界面对齐 hxoa 本机面板; 映射挂项目层, 域与群可覆盖; 映射令牌不过期, 只手动吊销; Hark 标为 "在 Hark 对话里发需求, 它在那里回复"。
 - 会话复用 (01:33): "针对云 Agent 那一端, 我们首次操作时, 需要做类似于初始化提示词的工作, 告诉它要去接什么, 或者提供什么工具来实现自动化。之后我们做任何事情, 都直接复用这个对话, 而不是重新开启一个新对话"
 - 会话重置 (01:37): "如果是一个独立的新任务, 应该支持重置会话。不然的话, 很多会话一直堆在这里, 那也很烦人的。" "你也要纳入这个设计考量。"
 - 旧会话保留 (01:48): "你全部保留就行了。网关上面的旧会话你也不需要去删除, 毕竟我后续可能会切回来看, 或者作为 debug。反正我们永远只操作最新的就行"
@@ -108,10 +108,10 @@ hxoa 侧删令牌失败 (hxoad 离线) 时外接令牌照删, 把 `tok` 记进�
 什么时候重置:
 - 继续同一件事 (同一个 issue, 同一条讨论) 复用绑定的对话, 这是默认。
 - 独立的新任务可以重置。派活时两个选项: 继续当前会话 (默认) / 新任务, 重置会话 (`DISPATCH_MODES`)。
-- 群信息 "工作区" 段每个云 Agent 行有 "重置会话", 点了先确认 (`KitConfirm`: "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活"), 地址 `POST /chats/{channel}/workspace/agents/{tok}/reset`。
+- 群信息 "工作区" 段每个云 Agent 行有 "重置会话", 点了先确认 (`KitConfirm`: "会新开一个对话并重发初始化提示, 旧对话保留, 之后的需求只发到新对话"), 地址 `POST /chats/{channel}/workspace/agents/{tok}/reset`。
 - 行上显示会话状态: 已初始化 / 待初始化 / 待补说明, 与第几轮 (`gen`)。
 
-Hark 不在群里领单 (#612 正文 "Hark 的边界"): 它的 `via` 固定 `manual`, 接入窗口里标 "只在 Hark 对话里派活"; 它的外接令牌只有读与发 (不收群消息): 读群上下文, 经映射连工作区干活, 进度靠 `hxoa ckpt` 与分支名回到群里; 发只用来归档, 每轮回复主人后在群里发一条 "[Hark 归档] ...", 群是上下文的归档地, 本地 Agent 读群就能接续 (#635)。
+Hark 不在群里领单 (#612 正文 "Hark 的边界"): 它的 `via` 固定 `manual`, 接入窗口里标 "在 Hark 对话里发需求, 它在那里回复"; 它的外接令牌只有读与发 (不收群消息): 读群上下文, 经映射连工作区干活, 进度靠 `hxoa ckpt` 与分支名回到群里; 发只用来归档, 每轮回复主人后在群里发一条 "[Hark 归档] ...", 群是上下文的归档地, 本地 Agent 读群就能接续 (#635)。
 
 ## 8. 进度卡
 
@@ -127,7 +127,7 @@ Hark 不在群里领单 (#612 正文 "Hark 的边界"): 它的 `via` 固定 `man
 | 开 PR | GitHub 插件 | 填 PR |
 | PR 合入 | GitHub 插件 | 收卡, "已完成" |
 
-卡片和 Agent 按分支名 `hxoa/oa_N-*` 与 issue 号关联, 所以不在群里领单的 Hark 的活也能出卡。群里 @ Hark 派活不接: 它回一句 "Hark 只在主人的 Hark 对话里接活, 这次没有派出去" (`PROGRESS_HARK_GROUP`), 不派不出卡。Hark 卡在小事实里多一格 "Hark 只在 Hark 对话里派活" (手机宽度标题行放不下)。状态色: 待开工灰, 在做蓝, 需要你看黄, 已完成绿 (与进度条同色)。卡片自带外框, 两端都直接占气泡的位置, 不再套气泡。卡片是消息, 原地更新 (同一条消息改内容), 不刷新消息。
+卡片和 Agent 按分支名 `hxoa/oa_N-*` 与 issue 号关联, 所以不在群里领单的 Hark 的活也能出卡。群里 @ Hark 派活不接: 它回一句 "Hark 只在主人的 Hark 对话里接活, 这次没有派出去" (`PROGRESS_HARK_GROUP`), 不派不出卡。Hark 卡在小事实里多一格 "Hark: 在 Hark 对话里发需求, 它在那里回复" (手机宽度标题行放不下)。状态色: 待开工灰, 在做蓝, 需要你看黄, 已完成绿 (与进度条同色)。卡片自带外框, 两端都直接占气泡的位置, 不再套气泡。卡片是消息, 原地更新 (同一条消息改内容), 不刷新消息。
 
 ## 9. 在线与心跳; hxoa 仓要改的 (M3)
 
@@ -194,16 +194,16 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `workspace.mapping.resolve` | (映射列表, 群的位置) → `MappingHit` 或 null | `resolveMapping` (群 > 域 > 项目) | P0 登记, P4 接上 |
 | `perm.check` 动作 `mapping.set` `mapping.view` `workspace.agent.revoke` `workspace.session.reset` | (谁, 动作, 范围) → 允许 / 拒绝 | 第 4 节的表 | P4 P12 |
 | `workspace.status.read` | (映射, 看的人) → `MappingStatus` | 用 `owner` 管理令牌聚合 hello / state / activity, 5 秒缓存 | P4 |
-| `agent.connect.deliver` | (授权, 接入说明) → 送到的账号与对话 | 接入说明由提示词 `agent-connect-deliver` 渲染 (写明是谁, 接入了哪个群, 附链接, #657); core 经 `agent.session.send` 发到授权目标账号的新对话 (标题 "接入 名称"), 对话记进授权目标, 第一次派活进同一个对话; 送不到颁发 502 并收回令牌 | #645 |
+| `agent.connect.deliver` | (授权, 接入说明) → 送到的账号与对话 | 接入说明由提示词 `agent-connect-deliver` 渲染 (主人口吻, 身份与两样持久工具的登录, 令牌直接给, 不附链接, #659); core 经 `agent.session.send` 发到授权目标账号的新对话 (标题 "接入 名称"), 对话记进授权目标, 第一次派活进同一个对话; 送不到颁发 502 并收回令牌 | #645 |
 | `agent.reply.archive` | (颁发人, 网关, 账号, 对话, 回复全文, 状态) → 转了几条 | core 不转; hxoa 插件找到绑定这个对话的授权, 以它的身份发进它接入的群 ("归档 · 名字 回复"); 网关回调落定时调 | #641 |
 | `agent.grant.scope` | (颁发人, 种类, 产品, 请求的权限与谁能 @, `workspace`) → (权限, 谁能 @) | Hark 这类没选网关账号 (`manual`) 只留读与发 (发只归档每轮回复); 选了账号 (#640) 走网关只读, 回复由 `agent.reply.archive` 转; 谁能 @ 只有我; 插件可放宽或收紧 | #635 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |
-| `agent.grant.login` | (外接令牌, 它的明文) → 网页指引里追加的登录段 | 空; hxoa 切面用明文解出连接令牌, 渲染 `agent-setup-hxoa` | P7 |
+| `agent.grant.login` | (外接令牌, 它的明文) → 网页指引里追加的登录段, 与代发接入说明的变量 `vars` | 空; hxoa 切面用明文解出连接令牌, 渲染 `agent-setup-hxoa`, vars 给 hxoaBase / hxoaToken (#659) | P7 |
 | `agent.grant.open` | (外接令牌, 读取方 UA, 时间) → 第一次读取接入链接的时间 | 记进授权 `opened` (只写一次), 经授权读接口 `GET /ctx-grants` 下发给接入进度第 4 步 | #653 |
 | `agent.setup.page` | (页标题, 正文, 请求的 Accept; 凭据无效时没有标题与正文) → (状态码, Content-Type, 响应正文) | 200 出 `text/markdown; charset=utf-8`, `# 标题` 加正文; Accept 带 `text/html` 时同一份正文用 `text/plain; charset=utf-8`; 无效 404, 正文也是 Markdown | #657 |
 | `prompt.render` id `agent-setup-hxoa` `agent-connect-deliver` `agent-init` `agent-init-delta` `agent-dispatch-line` | (id, 变量) → 正文 | 提示词书默认正文 | P7 P12 |
-| `agent.kinds` | 账号 → 种类与产品表 | Hark 标 "只在 Hark 对话里派活", `via: manual` | P8 |
+| `agent.kinds` | 账号 → 种类与产品表 | Hark 标 "在 Hark 对话里发需求, 它在那里回复", `via: manual` | P8 |
 | `agent.session.dispatch` | (会话, 任务, `DispatchMode`) → 发到哪个对话, 先补什么 | `sessionStep`: init / delta / reuse; gateway 发同一 `projectId`, manual 出一行 | P12 |
 | `agent.session.reset` | (会话, 发起人) → 新会话 | `resetSession` (gen + 1), 旧对话保留; gateway 下次派活新开对话发初始化提示; manual 给 "新开一个对话, 发这段初始化提示" | P12 |
 | `ingest.adapt` 来源 `hxoa` | (hxoad 推送) → 心跳 / 令牌事件 | HMAC 校验后更新在线与进度 | P10 |

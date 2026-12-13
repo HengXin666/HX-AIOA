@@ -33,8 +33,8 @@ export const MANUAL_PRODUCTS: readonly AgentProduct[] = ["hark"];
 export const MANUAL_PERMS: readonly CtxPerm[] = ["read", "send"];
 // 接入时选了网关账号 (target, #640) 就走网关, Hark 也一样; 没选且是 MANUAL_PRODUCTS 才手动贴
 export const sessionViaOf = (product: AgentProduct | undefined, target?: unknown): AgentSessionVia => (!target && product && MANUAL_PRODUCTS.includes(product) ? "manual" : "gateway");
-/** 接入窗口与网页指引的标注, 如 "只在 Hark 对话里派活"。 */
-export const manualDispatchLine = (productName: string): string => `只在 ${productName} 对话里派活`;
+/** 接入窗口, 群信息工作区段与进度卡的标注, 如 "在 Hark 对话里发需求, 它在那里回复"。 */
+export const manualDispatchLine = (productName: string): string => `在 ${productName} 对话里发需求, 它在那里回复`;
 // 派活时选: 继续当前会话 (默认) 或 新任务, 重置会话
 export const DISPATCH_MODES = ["continue", "reset"] as const;
 export type DispatchMode = (typeof DISPATCH_MODES)[number];
@@ -84,7 +84,7 @@ export const MAPPED_AGENT_STATE_LABEL: Record<MappedAgentState, string> = { work
 export type MappedAgent = {
   tok: string;
   grant?: string;
-  // 经映射接入时主人点的产品; Hark 这类 MANUAL_PRODUCTS 界面要标 "只在 Hark 对话里派活"
+  // 经映射接入时主人点的产品; Hark 这类 MANUAL_PRODUCTS 界面要标 "在 Hark 对话里发需求, 它在那里回复"
   product?: AgentProduct;
   name: string;
   state: MappedAgentState;
