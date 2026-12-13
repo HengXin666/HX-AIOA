@@ -38,7 +38,14 @@ const outcome = (p: Promise<{ status: number; body: unknown }>): Promise<Outcome
 
 const ROOM_G1 = { kind: "room", channel: G1 };
 const PROJECT_A = { kind: "project", id: "j:a" };
-const grantAs = (t: ReturnType<typeof setup>, uid: string, scope: object, name: string) => outcome(call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope, perms: ["read"], kind: "local", name }));
+// 颁发成功后当成 Agent 已接入 (#661: 只有接入成功的才占名)
+const joinIssued = <R extends { body: unknown }>(ctx: CtxService, r: R): R => {
+  const id = (r.body as { grant?: { id: string } } | undefined)?.grant?.id;
+  const g = id ? ctx.store.grant(id) : null;
+  if (g) ctx.store.join(g);
+  return r;
+};
+const grantAs = (t: ReturnType<typeof setup>, uid: string, scope: object, name: string) => outcome(call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope, perms: ["read"], kind: "local", name }).then((r) => joinIssued(t.ctx, r)));
 const pollAs = (t: ReturnType<typeof setup>, name: string, channel = G1) => outcome(call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", channel), { reads: [], task: "看帖", name }));
 const oneWins = (rs: Outcome[]) => assert.deepEqual(rs.map((r) => `${r.status} ${r.error ?? ""}`).sort(), ["200 ", `409 ${AGENT_NAME_TAKEN}`]);
 
@@ -50,7 +57,7 @@ function setup() {
   for (const u of [A, B]) t.projects.joinWorkspace(WS, u, "member");
   t.projects.ensureProject(proj);
   t.projects.place(G1, "j:a", 0);
-  const issue = async (uid: string, body: Record<string, unknown>) => call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], ...body }).catch((e: { status: number }) => ({ status: e.status, body: {} as never }));
+  const issue = async (uid: string, body: Record<string, unknown>) => call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], ...body }).then((r) => joinIssued(ctx, r)).catch((e: { status: number }) => ({ status: e.status, body: {} as never }));
   const bots = async () => (await call(t.core, CTX_MENTION_ROUTES, memberWho(A), "GET", `/api/v1/chats/${G1}/ctx`)).body as CtxChatBots;
   return { ...t, ctx, issue, bots };
 }
@@ -153,7 +160,7 @@ test("同群重名 (#586): 定时巡群与外接令牌都按群里所有 Agent (
   Object.assign(t.core, { registry: fakeRegistry() });
   const poll = (body: object) => call(t.core, CHAT_ROUTES, ownerWho, "POST", PATH_CHAT_AGENTS.replace("{channel}", G1), { reads: [], task: "看帖", ...body });
   const taken = async (uid: string, body: object) => call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope: { kind: "room", channel: G1 }, perms: ["read"], kind: "cloud-user", ...body }).then(
-    (r) => ({ status: r.status, error: (r.body as { error?: string }).error }),
+    (r) => (joinIssued(t.ctx, r), { status: r.status, error: (r.body as { error?: string }).error }),
     (e: { status: number; message: string }) => ({ status: e.status, error: e.message }),
   );
   assert.equal((await t.issue(A, { kind: "cloud-user", product: "hark" })).body.grant.name, "Hark");
@@ -263,10 +270,15 @@ test("并发同名只成一个 (#592): 定时巡群两个同名请求同时发�
   assert.equal(t.core.chats.chat(G1)?.agents?.length, 1);
 });
 
-test("并发同名只成一个 (#592): 两把同名外接令牌同时颁发, 另一个 409 AGENT_NAME_TAKEN", async () => {
+test("没接入的不占名 (#661): 两把同名外接令牌都能颁发, 先接入的叫原名, 后接入的显示加序号; 接入后再来同名 409", async () => {
   const t = setup();
-  oneWins(await Promise.all([grantAs(t, A, ROOM_G1, "Hark"), grantAs(t, B, ROOM_G1, "hark")]));
-  assert.equal(t.ctx.store.live().length, 1);
+  const raw = (uid: string, name: string) => call(t.core, CTX_GRANT_ROUTES, memberWho(uid), "POST", "/api/v1/ctx-grants", { scope: ROOM_G1, perms: ["read"], kind: "local", name });
+  const [a, b] = await Promise.all([raw(A, "Hark"), raw(B, "hark")]);
+  assert.deepEqual([a.status, b.status], [200, 200]);
+  t.ctx.store.join(t.ctx.store.grant(b.body.grant.id)!, Date.now() - 2000);
+  t.ctx.store.join(t.ctx.store.grant(a.body.grant.id)!, Date.now() - 1000);
+  assert.deepEqual(Object.fromEntries((await t.bots()).bots.map((x) => [x.label, x.name])), { hark: "hark", Hark: "Hark 2" });
+  assert.deepEqual(await grantAs(t, A, ROOM_G1, "HARK"), { status: 409, error: AGENT_NAME_TAKEN });
 });
 
 test("范围令牌与群里的 Agent 互拦重名 (#593): 项目令牌在读的群里, 群令牌与定时巡群同名 409, 反之亦然", async () => {

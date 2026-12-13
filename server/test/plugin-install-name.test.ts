@@ -30,7 +30,13 @@ function setup(agentName: string) {
     l2a: { unmet: () => [], aspects: () => [] },
     plugins: { get: () => undefined, list: () => [], save() {} },
   });
-  const grant = (name: string) => call(t.core, CTX_GRANT_ROUTES, ownerWho, "POST", "/api/v1/ctx-grants", { scope: { kind: "room", channel: CH }, perms: ["read"], kind: "local", name });
+  // 已接入的令牌才占名 (#661)
+  const grant = async (name: string) => {
+    const r = await call(t.core, CTX_GRANT_ROUTES, ownerWho, "POST", "/api/v1/ctx-grants", { scope: { kind: "room", channel: CH }, perms: ["read"], kind: "local", name });
+    const ctx = (t.core as unknown as { ctx: CtxService }).ctx;
+    ctx.store.join(ctx.store.grant(r.body.grant.id)!);
+    return r;
+  };
   const install = () => call(t.core, PLUGIN_ROUTES, ownerWho, "POST", PATH_PLUGIN_INSTALL.replace("{id}", ID));
   const agents = () => (t.chats.chat(CH)?.agents ?? []) as ChatAgent[];
   const names = async () => {

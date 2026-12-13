@@ -109,9 +109,13 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   const t = setup();
   const g = await t.grant();
   await t.grant({ kind: "room", channel: G3 });
+  const pending = await t.bots(memberWho(ISSUER));
+  assert.deepEqual(pending.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", issuer: { id: ISSUER, name: ISSUER }, canMention: false, joined: false }], "没接入的只给颁发人, 不能 @ (#661)");
+  assert.deepEqual((await t.bots(memberWho(PEER))).bots, [], "别人看不到没接入的");
+  t.ctx.store.join(t.ctx.store.grant(g.grant.id)!);
   const mine = await t.bots(memberWho(ISSUER));
   assert.equal(mine.status, 200);
-  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: `${ISSUER}的${BOT}`, label: BOT, kind: "local", issuer: { id: ISSUER, name: ISSUER }, canMention: true }]);
+  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", issuer: { id: ISSUER, name: ISSUER }, canMention: true, joined: true }]);
   const peer = await t.bots(memberWho(PEER));
   assert.equal(peer.bots.length, 1);
   assert.equal(peer.bots[0]!.canMention, false);
@@ -141,16 +145,16 @@ test("定时巡群名单 (#601): 成员拿到本群定时巡群的名字, 来源
   assert.deepEqual(other.polls, [], "别的群的名单不混进来");
 });
 
-test("显示名: 默认 颁发者的令牌名 (回帖与在读一致); 系统管理员关掉前缀后只显示令牌名", async () => {
+test("显示名: 默认就是主人起的名称 (#661, 回帖与在读一致); 系统管理员显式打开前缀后才带颁发者", async () => {
   const t = setup();
   const g = await t.grant();
   const r = await g.send({ room: G1, text: "收到" });
   assert.equal(r.status, 200);
-  assert.equal(t.store.bySeq(r.body.seq as number)!.source.name, `${ISSUER}的${BOT}`);
-  t.settings[CTX_SETTING_ISSUER_PREFIX] = false;
-  const r2 = await g.send({ room: G1, text: "再收到" });
-  assert.equal(t.store.bySeq(r2.body.seq as number)!.source.name, BOT);
+  assert.equal(t.store.bySeq(r.body.seq as number)!.source.name, BOT);
   assert.equal((await t.bots(memberWho(PEER))).bots[0]!.name, BOT);
+  t.settings[CTX_SETTING_ISSUER_PREFIX] = true;
+  const r2 = await g.send({ room: G1, text: "再收到" });
+  assert.equal(t.store.bySeq(r2.body.seq as number)!.source.name, `${ISSUER}的${BOT}`);
 });
 
 test("前缀开关是实例设置: 只有系统管理员 (主人) 能改", () => {
