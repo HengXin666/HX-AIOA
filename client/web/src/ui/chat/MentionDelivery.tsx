@@ -21,6 +21,7 @@ const ICON: Record<MentionDelivery["state"], ReactNode> = {
 export const NOT_JOINED = "未接入";
 const PRIVATE_CHAT = "只有接入它的人能看它的对话; 在群里 @ 它说事, 它在群里回复。";
 const GROUP_CHAT = "它在群里回复, 没有单独的对话; 在群里 @ 它说事。";
+const NO_GROUP_AT = "它不收群里的 @, 只接接入它的人在对话里说的需求。";
 
 /** 这条消息里 @ 到的外接 Agent 各自的投递状态 (切点 agent.mention.status); 有等它来取的就隔一会儿再问。 */
 export function useMentionDeliveries(channel: string, seq: number, on: boolean): MentionDelivery[] | null {
@@ -82,13 +83,15 @@ export function AgentChat({ channel, bot, name, status, onClose }: { channel: st
   const featured = useFeatured(channel);
   const target = bot?.target && bot.issuer.id === me?.id ? bot.target : undefined;
   const title = bot?.name ?? name ?? "";
+  // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号, 免得以为是另一个 Agent
+  const [account, setAccount] = useState<string | null>(null);
   const open = target ? () => (onClose(), openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: connectTargetPath(target) })) : undefined;
   return (
     <KitOverlay
       open
       onClose={onClose}
       title={title}
-      description={bot ? `${kindTitle(bot.kind)} · ${bot.issuer.name} 接入${bot.joined ? "" : ` · ${NOT_JOINED}`}` : undefined}
+      description={bot ? `${kindTitle(bot.kind)} · ${bot.issuer.name} 接入${bot.joined ? "" : ` · ${NOT_JOINED}`}${account && account !== title ? ` · 网关账号 ${account}` : ""}` : undefined}
       size={target ? "full" : "md"}
       focusBody
       bodyClass={target ? "min-h-0 flex-1 gap-3" : "gap-3"}
@@ -109,10 +112,10 @@ export function AgentChat({ channel, bot, name, status, onClose }: { channel: st
       )}
       {target ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60" data-agent-chat-conv="">
-          <TargetChat target={target} />
+          <TargetChat target={target} onAccount={(a) => setAccount(a?.name || null)} />
         </div>
       ) : (
-        <KitQuiet icon={<KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : true }} name={title} size="sm" />}>{bot?.target ? PRIVATE_CHAT : GROUP_CHAT}</KitQuiet>
+        <KitQuiet icon={<KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : true }} name={title} size="sm" />}>{bot && !bot.canMention ? NO_GROUP_AT : bot?.target ? PRIVATE_CHAT : GROUP_CHAT}</KitQuiet>
       )}
     </KitOverlay>
   );

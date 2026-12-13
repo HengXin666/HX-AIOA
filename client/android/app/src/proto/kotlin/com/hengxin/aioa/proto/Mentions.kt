@@ -36,6 +36,7 @@ object MentionDeliveries {
     const val OPEN_FULL = "打开完整对话"
     const val PRIVATE_CHAT = "只有接入它的人能看它的对话; 在群里 @ 它说事, 它在群里回复。"
     const val GROUP_CHAT = "它在群里回复, 没有单独的对话; 在群里 @ 它说事。"
+    const val NO_GROUP_AT = "它不收群里的 @, 只接接入它的人在对话里说的需求。"
 
     fun parse(o: JSONObject): List<MentionDelivery> {
         val a = o.optJSONArray("items") ?: return emptyList()

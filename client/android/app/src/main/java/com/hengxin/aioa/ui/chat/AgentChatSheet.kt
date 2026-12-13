@@ -82,21 +82,24 @@ internal fun botSub(b: CtxChatBot): String = "${b.kind?.title ?: AgentKinds.UNKN
 internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, featured: AgentFeatured?, onClose: () -> Unit) {
     val target = bot?.target?.takeIf { bot.issuer.id == Me.uid }
     val title = bot?.name ?: name
+    // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号 (同 Web AgentChat)
+    var account by remember { mutableStateOf<String?>(null) }
+    val sub = bot?.let(::botSub).orEmpty() + (account?.takeIf { it != title }?.let { " · 网关账号 $it" } ?: "")
     Sheet(onClose) {
         SheetHeader(title)
         AgentChatView(
-            title, bot?.let(::botSub).orEmpty(), bot?.let { b -> featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) } }, status,
+            title, sub, bot?.let { b -> featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) } }, status,
             onOpenFull = target?.let { t -> { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t))) } },
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (target != null) Modifier.height(SHEET_H) else Modifier),
-            note = if (bot?.target != null) MentionDeliveries.PRIVATE_CHAT else MentionDeliveries.GROUP_CHAT,
-            chat = target?.let { t -> { m -> TargetChat(t, m) } },
+            note = if (bot?.canMention == false) MentionDeliveries.NO_GROUP_AT else if (bot?.target != null) MentionDeliveries.PRIVATE_CHAT else MentionDeliveries.GROUP_CHAT,
+            chat = target?.let { t -> { m -> TargetChat(t, m) { account = it } } },
         )
     }
 }
 
 /** 就地嵌的云 Agent 对话 (同 ConnectLive 下半截, 不画接入进度): 找到接的账号, 收实时事件, 画插件的 CloudAgentChat。 */
 @Composable
-private fun TargetChat(target: CtxGrantTarget, modifier: Modifier) {
+private fun TargetChat(target: CtxGrantTarget, modifier: Modifier, onAccount: (String?) -> Unit) {
     val gw = target.gateway
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -117,7 +120,7 @@ private fun TargetChat(target: CtxGrantTarget, modifier: Modifier) {
     }
     LaunchedEffect(gw, target.accountId, reload) {
         err = null
-        runCatching { ca.accounts(gw) }.onSuccess { l -> account = l.accounts.firstOrNull { it.id == target.accountId }; if (account == null) err = "云 Agent 里没有找到接入的账号" }.onFailure { err = it.message ?: "读取失败" }
+        runCatching { ca.accounts(gw) }.onSuccess { l -> account = l.accounts.firstOrNull { it.id == target.accountId }; onAccount(account?.label); if (account == null) err = "云 Agent 里没有找到接入的账号" }.onFailure { err = it.message ?: "读取失败" }
         target.accountId?.let { queue.fetchOne(it) }
         loadRuns()
     }

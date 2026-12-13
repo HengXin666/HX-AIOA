@@ -164,8 +164,10 @@ fun ChatThread(
                         )
                     }
                     // 气泡下面一行 (自己发的 @ 的投递状态, #661), 靠气泡那一侧
-                    if (!m.notice) after(m)?.let { a -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
-                    if (m == lastMine && picked == null) SendStatusLine(m.state)
+                    val below = if (m.notice) null else after(m)
+                    below?.let { a -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
+                    // 下面已有投递状态时不再叠一行 "已发送" (发送中 / 失败照常显示)
+                    if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state)
                 }
             }
         }

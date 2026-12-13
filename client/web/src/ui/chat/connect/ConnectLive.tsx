@@ -190,7 +190,7 @@ export function ConnectLive({ grant, pick, joinedAt, onOpen }: { grant: CtxGrant
  * 切点 ui.chat.agent.chat (#661): 与一个接了网关账号的云 Agent 的直接对话, 内嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框), 不画它自己的页头;
  * 群里点 @ 的投递状态或侧栏的 Agent 成员时弹出, 与接入后的 ConnectLive 同一个组件。
  */
-export function TargetChat({ target }: { target: NonNullable<CtxGrant["target"]> }) {
+export function TargetChat({ target, onAccount }: { target: NonNullable<CtxGrant["target"]>; onAccount?: (a: CloudAccount | null) => void }) {
   const [account, setAccount] = useState<CloudAccount | null | undefined>(undefined);
   const [runs, setRuns] = useState<CloudRun[]>([]);
   const [session, setSession] = useState(target.projectId ?? "");
@@ -205,7 +205,8 @@ export function TargetChat({ target }: { target: NonNullable<CtxGrant["target"]>
   });
   const load = () => {
     setAccount(undefined);
-    void caAccounts(target.gateway).then((l) => setAccount(l.accounts.find((a) => a.id === target.accountId) ?? null), () => setAccount(null));
+    const got = (a: CloudAccount | null) => (setAccount(a), onAccount?.(a));
+    void caAccounts(target.gateway).then((l) => got(l.accounts.find((a) => a.id === target.accountId) ?? null), () => got(null));
     reload();
   };
   useEffect(load, [target.gateway, target.accountId]); // eslint-disable-line react-hooks/exhaustive-deps

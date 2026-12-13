@@ -158,7 +158,7 @@ private fun AgentSheet(status: MentionDelivery?, embedded: Boolean) {
             if (embedded) "Hark 2" else "Hark", "${AgentKinds.CLOUD} · 恒心 接入", brand(if (embedded) "ctx:h2" else "ctx:h1", "Hark"), status,
             onOpenFull = if (embedded) ({}) else null,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (embedded) Modifier.height(SHEET_H) else Modifier),
-            note = MentionDeliveries.PRIVATE_CHAT,
+            note = if (embedded) MentionDeliveries.PRIVATE_CHAT else MentionDeliveries.NO_GROUP_AT,
             chat = if (embedded) ({ m -> EmbeddedChat(m) }) else null,
         )
     } }
