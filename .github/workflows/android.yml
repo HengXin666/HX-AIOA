@@ -194,7 +194,7 @@ jobs:
       # main 每次推送都录过同一份图, PR 直接取最新一份, 省掉一整轮渲染 (#669)
       - name: 取基线缓存
         id: base
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
         uses: actions/cache/restore@v4
         with:
           path: client/android/ui/build/outputs/roborazzi
@@ -233,9 +233,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh cache list -R "${{ github.repository }}" --key roborazzi-base- --limit 100 --json key --jq '.[].key' \
-            | grep -vx "roborazzi-base-${{ github.sha }}" \
-            | while read -r k; do gh cache delete -R "${{ github.repository }}" "$k"; done
+          for k in $(gh cache list -R "${{ github.repository }}" --key roborazzi-base- --limit 100 --json key --jq '.[].key'); do
+            [ "$k" = "roborazzi-base-${{ github.sha }}" ] || gh cache delete -R "${{ github.repository }}" "$k" || true
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
