@@ -66,6 +66,10 @@ export type CtxGrant = {
   client?: string;
   // 第一次用令牌调 /ctx/* 的时间; 这一刻服务端在群里发 "已接入" (#534)
   joined?: number;
+  // 接入链接 (agent-setup 页) 第一次被读取的时间 (#653, 切点 agent.grant.open); 接入进度第 4 步的依据
+  opened?: number;
+  // 接入说明经网关送到所选账号对话的时间 (#653); 接入进度第 2 步的依据
+  delivered?: number;
   // 接入时选的网关账号 (#640): 派活发到这里, 有它就走网关; null 表示管理里清掉 (自动同名匹配)
   target?: CtxGrantTarget | null;
   // 网关回复是否转进群归档 (#641): 没存按开, 显式 false 才不转

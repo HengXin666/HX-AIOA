@@ -1,11 +1,11 @@
-import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_ACCOUNTS, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_PROJECT_MESSAGES, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANTS, type CloudAccountQuota, type CloudMessage, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_ACCOUNTS, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_PROJECT_MESSAGES, PATH_CLOUD_AGENT_PROJECTS, PATH_CLOUD_AGENT_RUNS, PATH_CLOUD_AGENT_WORKSPACE, type CtxGrant, PATH_CTX_GRANTS, type CloudAccountQuota, type CloudMessage, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { link } from "../../core/link";
 import { MOCK_USERS } from "../../core/projects-mock";
 import { AgentConnect, type ConnectStart } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删); &accounts=100 造多账号列表 (最多 300), 用来看列表内滚动; 额度按账号取 (#653): Hark 账号正常, Muse 账号低, 多出来的账号轮着 正常 / 偏低 / 出错 / 取不到, Grok 没绑账号取不到, &quota=slow 一直在读; &live=1 选了账号点 接入 后网关已送到, 进实时视图 (假对话与单账号额度), &live=1&quota=error 账号条上额度出错
+// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删); &accounts=100 造多账号列表 (最多 300), 用来看列表内滚动; 额度按账号取 (#653): Hark 账号正常, Muse 账号低, 多出来的账号轮着 正常 / 偏低 / 出错 / 取不到, Grok 没绑账号取不到, &quota=slow 一直在读; &live=1 选了账号点 接入 后网关已送到, 进实时视图 (假对话与单账号额度), &live=1&quota=error 账号条上额度出错; 接入进度 (#653): &live=1 停在第 4 步 (已回复, 等打开链接), &stage=opened 停在第 5 步, &joined=1 (live 时 3 秒后) 全部完成; &deliverfail=1 网关没送到, 停在第 2 步给换 IP
 const CHANNEL = "c_demo";
 const REF = "ctx_demo";
 const SERVER_TAKEN = "早报";
@@ -37,9 +37,13 @@ const quotaOf = (id: string): CloudAccountQuota | Response => {
 const LIVE_MSGS: CloudMessage[] = [
   { id: "m1", role: "user", text: "请按下面的说明接入群聊 (接入说明已由网关送达)。", blocks: [], createdAt: Date.now() - 60_000 },
   { id: "m2", role: "assistant", text: "收到, 正在读取接入说明并登录群聊…", blocks: [], createdAt: Date.now() - 30_000 },
+  { id: "m3", role: "assistant", text: "已打开接入链接, 正在用令牌登录。", blocks: [], createdAt: Date.now() - 15_000 },
 ];
 const extraAccounts = Array.from({ length: MANY }, (_, i) => ({ id: `acc_${i}`, name: `账号 ${i + 1}`, handle: `user${i + 1}@example.com`, status: i % 3 === 0 ? "working" : "idle" }));
-const ACCOUNT_LIST = { groups: [{ id: "g_work", name: "工作" }, { id: "g_spare", name: "备用" }], accounts: [{ id: "acc_hark", name: "Hark 账号", groupId: "g_work" }, ...extraAccounts.map((a, i) => ({ id: a.id, name: a.name, groupId: i % 2 ? "g_spare" : "g_work" }))] };
+const ACCOUNT_LIST = { groups: [{ id: "g_work", name: "工作" }, { id: "g_spare", name: "备用" }], accounts: [{ id: "acc_hark", name: "Hark 账号", email: "hark@example.com", status: "working", groupId: "g_work" }, ...extraAccounts.map((a, i) => ({ id: a.id, name: a.name, email: a.handle, status: a.status, groupId: i % 2 ? "g_spare" : "g_work" }))] };
+const T0 = Date.now();
+let issued: CtxGrant | null = null;
+const STAGE = q.get("stage");
 const WORKSPACE = { groups: [], accounts: [
   { id: "acc_hark", name: "Hark 账号", handle: "hark@example.com", status: "working" },
   ...extraAccounts,
@@ -60,20 +64,25 @@ mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path === PATH_CLOUD_AGENT_ACCOUNTS.replace("{id}", "gw_home")) return ACCOUNT_LIST;
   const qm = /\/accounts\/([^/]+)\/quota$/.exec(path);
   if (qm && path.startsWith(PATH_CLOUD_AGENT_ACCOUNT_QUOTA.slice(0, PATH_CLOUD_AGENT_ACCOUNT_QUOTA.indexOf("{")))) return QUOTA === "slow" ? new Promise<never>(() => undefined) : quotaOf(qm[1]!);
-  if (path === PATH_CLOUD_AGENT_PROJECT_MESSAGES.replace("{id}", "gw_home").replace("{accountId}", "acc_hark").replace("{projectId}", "p_demo")) return { messages: LIVE_MSGS };
+  if (path === PATH_CLOUD_AGENT_PROJECT_MESSAGES.replace("{id}", "gw_home").replace("{accountId}", "acc_hark").replace("{projectId}", "p_demo")) return { messages: LIVE_MSGS, hasMore: false };
+  if (path === PATH_CLOUD_AGENT_PROJECTS.replace("{id}", "gw_home").replace("{accountId}", "acc_hark")) return { projects: [{ id: "p_demo", kind: "chat", title: "接入 Hark 2", activityAt: T0 }] };
+  if (path === PATH_CLOUD_AGENT_RUNS.replace("{id}", "gw_home")) return { runs: [] };
   if (path === PATH_CHAT_WORKSPACE.replace("{channel}", CHANNEL)) return !wsGone && (WS === "online" || WS === "offline") ? workspace(WS === "online") : { mapping: null };
   if (path === PATH_CHAT_CTX.replace("{channel}", CHANNEL)) return q.get("featured") === "wait" ? new Promise<never>(() => undefined) : BOTS;
-  if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: [] };
+  if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: issued ? [{ ...issued, ...(STAGE === "opened" || q.has("joined") ? { opened: T0 - 20_000 } : {}) }] : [] };
   if (init?.method !== "POST") return undefined;
   if ((JSON.parse(String(init.body ?? "{}")) as { name?: string }).name === SERVER_TAKEN) return Response.json({ error: AGENT_NAME_TAKEN, code: "conflict" }, { status: 409 });
   if (path === PATH_CTX_GRANTS && WS_FAIL && (JSON.parse(String(init.body ?? "{}")) as { workspace?: boolean }).workspace) {
     wsGone = WS_FAIL === 409;
     return Response.json({ error: "hxoad 请求失败", code: "upstream" }, { status: WS_FAIL });
   }
+  if (path === PATH_CTX_GRANTS && q.get("deliverfail") === "1") return Response.json({ error: "网关没送到: Hark 拒绝了请求 (403)", code: "gateway" }, { status: 502 });
   if (path === PATH_CTX_GRANTS) {
     const target = (JSON.parse(String(init.body ?? "{}")) as { target?: { gateway: string; agentId: string; accountId?: string } }).target;
-    const live = LIVE && target ? { target: { ...target, projectId: "p_demo" } } : {};
-    return { grant: { id: REF, name: "云 Agent", uid: "u", kind: "cloud-user", scope: { kind: "room", channel: CHANNEL }, perms: ["read", "listen", "send"], triggers: ["mention"], prefix: "hxc_demo", created: 0, expires: 0, ...live }, token: "hxc_demo", prompt: line("hxc_demo"), ...(LIVE && target ? { delivered: true } : {}) } satisfies CtxGrantIssued;
+    const live = LIVE && target ? { target: { ...target, projectId: "p_demo" }, created: T0 - 45_000, delivered: T0 - 40_000 } : {};
+    const grant: CtxGrant = { id: REF, name: "云 Agent", uid: "u", kind: "cloud-user", scope: { kind: "room", channel: CHANNEL }, perms: ["read", "listen", "send"], triggers: ["mention"], prefix: "hxc_demo", created: 0, expires: 0, ...live };
+    issued = grant;
+    return { grant, token: "hxc_demo", prompt: line("hxc_demo"), ...(LIVE && target ? { delivered: true } : {}) } satisfies CtxGrantIssued;
   }
   if (path === PATH_CHAT_AGENTS.replace("{channel}", CHANNEL)) return { agent: { keyId: REF, sourceId: "s_demo", name: "云 Agent", reads: [CHANNEL], created: 0 }, prompt: line("hxk_demo"), key: "hxk_demo" } satisfies OnboardResult;
   return undefined;
@@ -84,6 +93,10 @@ export default function OnboardHarness() {
   useEffect(() => void mockSignIn().then(setReady), []);
   useEffect(() => {
     if (!q.has("joined")) return;
+    if (LIVE) {
+      window.addEventListener("click", (e) => void ((e.target as HTMLElement).closest("[data-connect-make]") && setTimeout(() => link.frames.emit({ t: "agent_joined", channel: CHANNEL, ref: REF, name: "Hark 2" } satisfies AgentJoinedFrame as never), 3000)));
+      return;
+    }
     const fire = () => setTimeout(() => link.frames.emit({ t: "agent_joined", channel: CHANNEL, ref: REF, name: "恒心的云 Agent" } satisfies AgentJoinedFrame as never), 1000);
     window.addEventListener("click", (e) => void ((e.target as HTMLElement).closest("[data-connect-line] button") && fire()));
   }, []);

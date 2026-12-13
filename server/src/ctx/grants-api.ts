@@ -169,7 +169,7 @@ async function issue(c: ReqCtx): Promise<Response> {
 async function deliver(c: ReqCtx, g: CtxGrant, prompt: string): Promise<CtxGrant> {
   try {
     const at = await deliverConnect(c.core, { grant: g, prompt });
-    const next = { ...g, target: { ...g.target!, ...at } };
+    const next = { ...g, target: { ...g.target!, ...at }, delivered: Date.now() };
     c.core.ctx.store.update(next);
     return next;
   } catch (e) {

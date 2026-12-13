@@ -1,4 +1,4 @@
-import type { CtxGrantTarget } from "@hx-aioa/protocol";
+import type { CtxGrant, CtxGrantTarget } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CLOUD_PRODUCT_TITLE, CTX_PRODUCT_TITLE, pickProducts, shownProduct, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type CtxProduct } from "@hx-aioa/protocol";
 import { BRANDS, type BrandId } from "../../../agentgui/brands";
 
@@ -34,6 +34,7 @@ export const botBrand = (product: AgentProduct | undefined, kind: AgentKind | un
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与服务端 agent_joined 帧对上; 没复制过的关窗或换格时收回
 // target: 服务端已经网关送到时 (#645) 授权的目标 (带对话 projectId), 等待时就地看那个对话 (#647)
-export type Cred = { slot: Slot; ref: string; line: string; copied: boolean; target?: CtxGrantTarget };
+// grant: 同时带回的授权 (#653), 接入进度从它起步, 之后轮询授权读接口刷新
+export type Cred = { slot: Slot; ref: string; line: string; copied: boolean; target?: CtxGrantTarget; grant?: CtxGrant };
 export const unused = (creds: readonly (Cred | undefined)[]): Cred[] => creds.filter((c): c is Cred => !!c && !c.copied);
 export const credOf = (creds: readonly (Cred | undefined)[], ref: string): Cred | undefined => creds.find((c) => c?.ref === ref);

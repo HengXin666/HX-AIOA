@@ -1,4 +1,4 @@
-import { CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectCanRotate, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_MANAGE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetSections, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectCanRotate, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_MANAGE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetSections, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -10,7 +10,7 @@ import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
 import { caAccounts, caGateways, caRotateProxy, caWorkspace } from "../../../core/cloud-agent";
 import { openTarget } from "../../../core/nav";
-import { ConnectLive, StatusAvatar, connectQuota, quotaKeyOf } from "./ConnectLive";
+import { ConnectLive, ConnectProgress, StatusAvatar, connectQuota, quotaKeyOf } from "./ConnectLive";
 import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
 import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
 import { link } from "../../../core/link";
@@ -35,7 +35,7 @@ async function issue(channel: string, slot: Slot, { name, task, values, workspac
   }
   const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target));
   // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
-  return { slot, ref: r.grant.id, line: r.delivered ? "" : r.prompt, copied: !!r.delivered, ...(r.delivered && r.grant.target ? { target: r.grant.target } : {}) };
+  return { slot, ref: r.grant.id, line: r.delivered ? "" : r.prompt, copied: !!r.delivered, ...(r.delivered && r.grant.target ? { target: r.grant.target, grant: r.grant } : {}) };
 }
 
 // 生成了却没复制的凭据, 关窗或换格时收回, 不留没人用的令牌或 Agent
@@ -81,6 +81,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [err, setErr] = useState("");
   const [rotating, setRotating] = useState(false);
   const [joined, setJoined] = useState("");
+  const [joinedAt, setJoinedAt] = useState<number | undefined>(undefined);
   // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
   const [issued, setIssued] = useState<string[]>([]);
   const [rejected, setRejected] = useState<string[]>([]);
@@ -162,7 +163,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       link.frames.on((f) => {
         if (f.t !== "agent_joined") return;
         const j = f as unknown as AgentJoinedFrame;
-        if (credOf(Object.values(live.current.creds), j.ref)) setJoined(j.name);
+        if (credOf(Object.values(live.current.creds), j.ref)) (setJoined(j.name), setJoinedAt(Date.now()));
       }),
     [],
   );
@@ -195,7 +196,17 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       setRotating(false);
     }
   };
-  const line = (
+  // 切点 ui.connect.progress (#653): 选了网关账号时颁发与送达也画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
+  const rotateBtn = err && slot && connectCanRotate(err, target?.target) && (
+    <Button size="sm" variant="outline" disabled={rotating} data-connect-rotate="" onClick={() => void rotateRetry()}>
+      {rotating ? <Spin size="sm" /> : null}
+      {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
+    </Button>
+  );
+  const staged = !!target && !!slot && !cred && (busy === slot || !!rotateBtn);
+  const line = staged ? (
+    <ConnectProgress steps={connectProgress({ issuing: busy === slot, ...(rotateBtn ? { err } : {}) })} action={rotateBtn} col />
+  ) : (
     <>
       {cred?.line ? (
         <KitCopy field value={cred.line} multiline label="复制" onCopied={copied} data-connect-line="" />
@@ -207,12 +218,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
       {/* 切点 ui.connect.rotate-retry (#651): 网关没送到时就地换这个账号的出口 IP, 换成就重新接入 */}
-      {err && slot && connectCanRotate(err, target?.target) && (
-        <Button size="sm" variant="outline" disabled={rotating} data-connect-rotate="" onClick={() => void rotateRetry()}>
-          {rotating ? <Spin size="sm" /> : null}
-          {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
-        </Button>
-      )}
+      {rotateBtn}
       {cred?.copied && !cred.target && (
         <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
           <Spin size="md" />
@@ -222,6 +228,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     </>
   );
 
+  const liveGrant = cred?.copied ? cred.grant : undefined;
   const primary = joined ? (
     <Button onClick={close}>完成</Button>
   ) : !cred && busy !== slot ? (
@@ -294,9 +301,12 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   return (
-    <KitOverlay open onClose={close} title={joined ? "接入成功" : CONNECT_AGENT} size="lg" xOnly focusBody footer={primary} bodyClass="gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto">
-      <div className="flex flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : family}>
-        {joined ? (
+    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : "lg"} xOnly focusBody footer={primary} bodyClass={liveGrant ? "min-h-0 flex-1" : "gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto"}>
+      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : family}>
+        {liveGrant ? (
+          // 切点 ui.connect.live (#647 #653): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着 (第 5 步打勾), 底部给 完成
+          <ConnectLive grant={liveGrant} pick={target} {...(joinedAt ? { joinedAt } : {})} onOpen={(path) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path }); }} />
+        ) : joined ? (
           <>
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-base" role="status" data-connect-done="">
               <CircleCheck className="size-12 text-success" />
@@ -304,9 +314,6 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
             </div>
             <div />
           </>
-        ) : cred?.copied && cred.target ? (
-          // 切点 ui.connect.live (#647): 已自动接入就只留接入对话, 产品, 模式与设置都收起
-          <ConnectLive target={cred.target} pick={target} name={name} onOpen={(path) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path }); }} />
         ) : (
           <KitTabs value={family} onChange={(id) => setFamily(id as Family)} items={FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local }))} />
         )}

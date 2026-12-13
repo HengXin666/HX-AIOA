@@ -239,3 +239,38 @@ data class AutoSave<T>(val saved: T, val sending: T? = null, val seq: Int = 0, v
         else -> SaveLine.SAVING
     }
 }
+
+/** 账号额度徽标 (#653, 切点 ui.connect.quota, 同协议 cloudQuotaChip): 云 Agent 插件与接入窗口同一算法; left 是最紧那项还剩多少 (%), tone 是 kit 语气的 key。 */
+data class ConnectQuota(val state: State, val left: Int? = null, val error: String? = null) {
+    enum class State { LOADING, MISSING, ERROR, EMPTY, OK }
+
+    val text: String get() = when (state) {
+        State.LOADING -> "读额度"
+        State.MISSING -> "额度取不到"
+        State.ERROR -> "额度出错"
+        State.EMPTY -> "无额度数据"
+        State.OK -> "剩 $left%"
+    }
+    val tone: String get() = when {
+        state == State.ERROR -> "danger"
+        state != State.OK || left == null -> "muted"
+        left <= CRIT -> "danger"
+        left <= WARN -> "warning"
+        else -> "success"
+    }
+
+    companion object {
+        const val WARN = 30
+        const val CRIT = 10
+        private const val FULL = 100.0
+        val LOADING = ConnectQuota(State.LOADING)
+        val MISSING = ConnectQuota(State.MISSING)
+
+        /** used: 每项已用的百分比 (0 到 100); 云端回错优先。 */
+        fun of(error: String?, used: List<Double>): ConnectQuota = when {
+            error != null -> ConnectQuota(State.ERROR, error = error)
+            used.isEmpty() -> ConnectQuota(State.EMPTY)
+            else -> ConnectQuota(State.OK, kotlin.math.round(used.minOf { FULL - it.coerceIn(0.0, FULL) }).toInt())
+        }
+    }
+}

@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.cloudagent
 
 import android.content.Context
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ConnectQuota
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -81,13 +82,11 @@ data class CaStop(val ok: Boolean, val unsupported: Boolean)
 data class CaMeter(val id: String, val label: String, val used: Double, val limit: Double, val unit: String, val percent: Double, val resetAt: Long)
 data class CaQuotaAccount(val id: String, val name: String, val meters: List<CaMeter>, val error: String?)
 
-/** 账号最紧的一项额度还剩多少 (#640); 取不到或没额度就写未知, 不编数字。 */
-internal fun CaQuotaAccount?.quotaLabel(): String {
-    val list = this?.meters?.filter { it.limit > 0 } ?: return "额度未知"
-    if (this.error != null || list.isEmpty()) return "额度未知"
-    val left = (100.0 - list.maxOf { it.percent.coerceIn(0.0, 100.0) }).toInt()
-    return "额度剩 ${left}%"
-}
+/** 账号额度徽标 (#653, 同 Web 协议 cloudQuotaChip, 与插件同一算法): null 是取不到。 */
+internal fun CaQuotaAccount?.chip(): ConnectQuota = if (this == null) ConnectQuota.MISSING else ConnectQuota.of(error, meters.map(::usedOf))
+
+/** 群资料候选的额度字 (#640): 同徽标的字, 取不到, 出错, 没给各写各的, 不编数字。 */
+internal fun CaQuotaAccount?.quotaLabel(): String = chip().text
 
 data class CaChat(val gateway: String, val accountId: String, val projectId: String)
 data class CaSent(val messageId: String?)
