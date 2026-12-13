@@ -344,7 +344,7 @@ function selfTest(theme, ctx, files) {
     ["锁版本与 Web 依赖不一致", withHx((hx) => (hx.lock.version = "2.3.0")), "client/web/package.json 的 @hx/ui"],
     ["装上的 HX-UI 不是锁定版本", withHx((hx) => (hx.tokens.version = "2.3.0")), "运行 pnpm install"],
     ["Web 指向不存在的 HX-UI 变量", (t) => (t.web.vars.card = ["--crad"]), "--crad 不是 HX-UI 的变量"],
-    ["皮肤覆盖不存在的 HX-UI 变量", (t) => (t.web.skins.ink.dark["--bakground"] = "#000"), "--bakground 不是 HX-UI 的变量"],
+    ["皮肤覆盖不存在的 HX-UI 变量", (t) => (t.web.skins.ink.all["--bakground"] = "#000"), "--bakground 不是 HX-UI 的变量"],
     ["安卓指向不存在的 HX-UI 变量", (t) => (t.android.light.border = "hx.boder"), "hx.boder 不是 HX-UI 的变量"],
     ["安卓指向不存在的字段", (t) => (t.android.fields.card = "surfce"), "AioaColors 没有字段 surfce"],
     ["语义名两端不齐", (t) => delete t.web.vars.info, "web.vars 的令牌与 tokens 不一致"],
