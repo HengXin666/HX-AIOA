@@ -18,6 +18,9 @@ type Waiter = (ev: Envelope | null) => void;
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
+const RE_SPECIAL = /[.*+?^${}()|[\]\\]/g;
+/** 转给它的正文去掉 @ 它自己 (后面须是空白或结尾, "@Hark2" 不算), 别人的 @ 留着。 */
+export const dropSelfMention = (text: string, name: string): string => text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=\\s|$)\\s*`, "g"), "").trim();
 
 /** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function fires(rd: CtxReader, ev: Envelope): boolean {
@@ -96,7 +99,8 @@ export class CtxService {
     if (!t) return { handled: false };
     const core = this.core();
     const u = core.users.get(x.by);
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room: core.chats.chat(x.channel)?.title || x.channel, text: x.text, name: await botName(core, g, x.channel) });
+    const name = await botName(core, g, x.channel);
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room: core.chats.chat(x.channel)?.title || x.channel, text: dropSelfMention(x.text, name), name });
     const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now() };
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text });

@@ -109,7 +109,7 @@ fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>,
     }
     return polls + room.bots.map { b ->
         com.hengxin.aioa.ui.chat.RailAgent(
-            b.id, b.name, com.hengxin.aioa.ui.chat.botSub(b), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, b.id in busy, b.id in listening),
+            b.id, b.name, k.railSub(b.kind, b.issuer.name), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, b.id in busy, b.id in listening),
             com.hengxin.aioa.ui.groupinfo.botBrand(b.product, b.kind, room.featured, b.name, b.id), tag = k.railTag(b.joined, b.canMention, b.mode).takeIf { b.joined },
         )
     }

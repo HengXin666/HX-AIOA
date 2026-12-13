@@ -4,7 +4,8 @@ import { MENTION_REASON, ctxMention, type CtxChatBots, type CtxGrantTarget, type
 import { messageInput } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
-import { CtxService } from "../src/ctx/service";
+import { turnReplies, normalizeMessage } from "../src/cloud-agent/render";
+import { CtxService, dropSelfMention } from "../src/ctx/service";
 import { groupOf } from "../src/store";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 
@@ -65,8 +66,7 @@ test("桥接: 进候选标桥接, 别人 @ 以接入人身份经网关转进它�
   assert.equal(t.sent.length, 1, "转了一条");
   assert.equal(t.sent[0]!.uid, ISSUER, "以接入人的身份 (他的网关)");
   assert.equal(t.sent[0]!.projectId, "p1", "进它接入时的对话");
-  assert.match(t.sent[0]!.text, /^u_two 在群「.+」@你:\n@Hark 帮看下这个报错/);
-  assert.match(t.sent[0]!.text, /以 "Hark" 的身份发回这个群/);
+  assert.match(t.sent[0]!.text, /^u_two 在群「[^」]+」说: 帮看下这个报错$/, "一行, 去掉 @ 它自己, 不加别的话 (#674)");
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => [d.state, d.reason]), [["forwarded", MENTION_REASON.forwarded]]);
   const before = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).length;
   assert.equal(await t.ctx.bridged("gw", "m1", "看了, 是空指针", true), true);
@@ -94,10 +94,29 @@ test("桥接: 网关发不出去与回复出错是失败带原因; 只读的不�
   const b = await t.say(ISSUER, [h], "@Hark 二");
   assert.equal(t.sent.length, 2, "只读的不转");
   assert.deepEqual((await t.status(memberWho(ISSUER), a)).map((d) => d.state), ["forwarded", "failed"]);
+  assert.equal(t.ctx.store.bridgeFirst(t.ctx.store.bridgeByMid("gw", "m2")!).mid, "m1", "插话: 回复从最早没回的那次转发起收 (#674)");
   await t.ctx.bridged("gw", "m2", "一起回了", true);
   assert.deepEqual((await t.status(memberWho(ISSUER), a)).map((d) => d.state)[0], "replied", "更早还没回的一起标");
   assert.deepEqual((await t.status(memberWho(ISSUER), b)).map((d) => d.state), ["replied"]);
   const c = await t.say(ISSUER, [h], "@Hark 三");
   await t.ctx.bridged("gw", "m3", "boom", false);
   assert.deepEqual((await t.status(memberWho(ISSUER), c)).map((d) => [d.state, d.reason]), [["failed", MENTION_REASON.replyFail]]);
+});
+
+test("桥接转发正文 (#674): 只去 @ 它自己, 别人的 @ 留着", () => {
+  assert.equal(dropSelfMention("@产品经理 怎么样?同步一下 @小明 你看看", "产品经理"), "怎么样?同步一下 @小明 你看看");
+  assert.equal(dropSelfMention("先看 @Hark 再说", "Hark"), "先看 再说");
+  assert.equal(dropSelfMention("@Hark2 在吗", "Hark"), "@Hark2 在吗", "名字后面不是空白不算");
+  assert.equal(dropSelfMention("@a.b 看下", "a.b"), "看下", "名字里的正则字符按原样认");
+});
+
+test("桥接回发 (#674): 回合结束时一回合连续几条回复按顺序全收, 插话跳过, 到下一条用户消息为止", () => {
+  const rows: [string, "user" | "assistant", string][] = [["f1", "user", "一"], ["a1", "assistant", "先看一"], ["f2", "user", "二"], ["a2", "assistant", "第一句"], ["a3", "assistant", ""], ["a4", "assistant", "第二句"], ["p1", "user", "私下"], ["a5", "assistant", "私下回"]];
+  const list = rows.map(([id, role, text], i) => normalizeMessage({ id, role, text, createdAt: i + 1 }));
+  const ids = (x: { id: string }[]) => x.map((m) => m.id);
+  assert.deepEqual(ids(turnReplies([...list].reverse(), "f2", "f2")), ["a2", "a4"], "连续多条都收, 按时间排, 空的跳过, 私下对话不收");
+  assert.deepEqual(ids(turnReplies(list, "f1", "f2")), ["a1", "a2", "a4"], "插话并成一回合: 从最早没回的转发起, 插话的用户消息跳过");
+  assert.deepEqual(ids(turnReplies(list, "f1", "f2", "a2")), ["a1", "a2"], "回调给了回复 id 就收到它为止");
+  assert.deepEqual(ids(turnReplies(list, "gone", "f2")), ["a2", "a4"], "最早那次不在这批消息里就从这次起");
+  assert.deepEqual(turnReplies(list, "x", "y"), []);
 });

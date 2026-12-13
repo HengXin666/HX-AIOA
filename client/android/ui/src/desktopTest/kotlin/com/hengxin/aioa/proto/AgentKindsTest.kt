@@ -112,6 +112,7 @@ class AgentKindsTest {
         val modes = AgentKinds.MODE_LABEL.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" }
         assertTrue("CTX_AGENT_MODE_LABEL: Record<CtxAgentMode, string> = { $modes };" in ts, "三种模式标与协议不一致: $modes")
         assertTrue("AGENT_NOT_JOINED = \"${AgentKinds.NOT_JOINED}\";" in ts, "只读 / 未接入与协议不一致")
+        assertEquals("本地 Agent · HX 接入", AgentKinds.railSub(AgentKind.LOCAL, "HX"), "成员栏次行不写模式 (#674)")
         assertTrue(AgentKinds.pollListening("构建机器人", setOf("k1", "构建机器人")))
         assertTrue(!AgentKinds.pollListening("构建机器人", setOf("Claude Code")))
     }

@@ -223,7 +223,7 @@ fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true) {
                 )
                 READERS.forEach { (name, kind, issuer, brand, at) ->
                     KitRow(
-                        name, "${kind?.title ?: AgentKinds.UNKNOWN} · $issuer 接入", tags = listOf(if (at) KitTag(AgentKinds.CAN_MENTION, KitTone.Success) else KitTag(AgentKinds.READ_ONLY)),
+                        name, AgentKinds.railSub(kind, issuer), tags = listOf(KitTag(AgentKinds.railTag(true, at))),
                         lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) },
                         end = if (issuer == me) ({ HxButton("结束", {}, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
                     )

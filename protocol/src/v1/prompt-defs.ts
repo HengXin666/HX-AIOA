@@ -162,7 +162,7 @@ export const PROMPT_DEFS = [
     title: "云 Agent 桥接: 群里 @ 转给它的一条",
     group: BOT,
     reader: "经网关接入的云 Agent (#672): 群里有人 @ 它时, 服务端以接入人身份经网关发到它的对话; 它的回复以它的身份发回原群",
-    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (含 @)", "@Hark 帮看下这个报错", true), NAME],
+    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (去掉 @ 它自己, 别人的 @ 留着)", "帮看下这个报错", true), NAME],
   },
   {
     id: "agent-init",

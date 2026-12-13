@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ChatWorkspace
 import com.hengxin.aioa.proto.ManualPaste
 import com.hengxin.aioa.proto.MappedAgent
@@ -225,8 +226,8 @@ class WorkspaceShotTest {
         KitPage("群信息", onBack = {}) {
             SectionTitle("群里的 Agent")
             KitRowGroup {
-                KitRow("Codex", "云 Agent · 用户触发 · 恒心 接入", lead = { KitAvatar("t1", 40.dp, Face.Agent(null)) }, tags = listOf(KitTag("可 @", KitTone.Muted)))
-                KitRow("Hark", "云 Agent · 用户触发 · 恒心 接入", lead = { KitAvatar("t3", 40.dp, Face.Agent(null)) }, tags = listOf(KitTag("只读", KitTone.Muted)))
+                KitRow("Codex", "云 Agent · 用户触发 · 恒心 接入", lead = { KitAvatar("t1", 40.dp, Face.Agent(null)) }, tags = listOf(KitTag(AgentKinds.railTag(true, true), KitTone.Muted)))
+                KitRow("Hark", "云 Agent · 用户触发 · 恒心 接入", lead = { KitAvatar("t3", 40.dp, Face.Agent(null)) }, tags = listOf(KitTag(AgentKinds.railTag(true, true, "bridge"), KitTone.Muted)))
             }
             WorkspaceView(INHERIT.copy(ws = ws(PROJECT_MAP, true, listOf(CODEX, HARK))), onMapping = {})
         }

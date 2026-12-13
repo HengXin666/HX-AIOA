@@ -1,6 +1,6 @@
 import { AGENT_NOT_JOINED, CTX_AGENT_MODE_LABEL, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, Reply } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
@@ -9,6 +9,7 @@ import { faces } from "../../core/faces";
 import { openTarget } from "../../core/nav";
 import { KitAvatar, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, type KitBadge } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
+import { keepWords } from "./Mentions";
 import { botBrand } from "./connect/connect-model";
 
 // 等它来取时隔多久再问一次, 最多问几次 (#661); 只在消息还在屏上时问
@@ -80,7 +81,6 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
  */
 export function AgentChat({ channel, bot, name, status, quote, onClose }: { channel: string; bot?: CtxChatBot; name?: string; status?: MentionDelivery; quote?: string; onClose: () => void }) {
   const me = useUser();
-  const featured = useFeatured(channel);
   const target = bot?.target && bot.issuer.id === me?.id ? bot.target : undefined;
   const title = bot?.name ?? name ?? "";
   // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号, 免得以为是另一个 Agent
@@ -123,7 +123,7 @@ export function AgentChat({ channel, bot, name, status, quote, onClose }: { chan
           <TargetChat target={target} onAccount={(a) => setAccount(a?.name || null)} />
         </div>
       ) : (
-        note && <KitQuiet icon={<KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : true }} name={title} size="sm" />}>{note}</KitQuiet>
+        note && <KitQuiet icon={<MessageCircle />}>{note}</KitQuiet>
       )}
     </KitOverlay>
   );
@@ -154,7 +154,7 @@ export function RailAgents({ channel }: { channel: string }) {
             key={p.sourceId}
             size="sm"
             title={p.name}
-            sub={`${kindTitle("cloud-poll")} · 群主接入`}
+            sub={keepWords(`${kindTitle("cloud-poll")} · 群主接入`)}
             media={<KitAvatar face={{ kind: "agent", brand: true, photo: faces.sender(p.sourceId)?.avatar }} name={p.name} size="sm" />}
             badges={[live(false, pollListening(p, pres.listening)), { text: CTX_AGENT_MODE_LABEL.readwrite }]}
             onOpen={() => setOpen({ name: p.name })}
@@ -166,7 +166,7 @@ export function RailAgents({ channel }: { channel: string }) {
             key={b.id}
             size="sm"
             title={b.name}
-            sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入`}
+            sub={keepWords(`${kindTitle(b.kind)} · ${b.issuer.name} 接入`)}
             media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
             badges={badges(b)}
             onOpen={() => setOpen({ bot: b, name: b.name })}
