@@ -178,7 +178,7 @@ export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.
 // 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
 export const AGENT_CHAT_NOTE = {
   noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
-  gateway: "@ 它的消息经网关以接入它的人的身份转给它, 它的回复发回本群。",
+  gateway: "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 网关里的对话只有接入它的人能看。",
   group: "它在群里回复, 没有单独的对话。",
   ask: "在群里 @ 它说事。",
 } as const;

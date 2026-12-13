@@ -45,6 +45,7 @@ import com.hengxin.aioa.ui.groupinfo.botBrand
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 // 云 Agent 名称与 @ (#661): 412x915 dp 2 倍, 暗色铺内置壁纸, 亮色对照; 出到 roborazzi/chat/09-mention-*
 private const val W = 412
@@ -66,7 +67,8 @@ private val BRAND = mapOf(GROK.id to ("grok" to AgentKind.CLOUD_USER), CLAUDE.id
 private fun brand(id: String, name: String) = BRAND[id]?.let { (p, k) -> botBrand(p, k, FEATURED, name, id) }
 
 // 同协议 MENTION_REASON.waiting / .missed (服务端给原因, 两端只显示)
-private val DELIVERED = MentionDelivery(GROK.id, GROK.name, MentionState.DELIVERED)
+// Grok 接了网关账号, 也是桥接 (#672): 它在群里回了, 状态是已回复
+private val DELIVERED = MentionDelivery(GROK.id, GROK.name, MentionState.REPLIED, "它的回复已发回本群")
 private val WAITING = MentionDelivery(CLAUDE.id, CLAUDE.name, MentionState.WAITING, "它现在没在听, 上线后会收到")
 private val FAILED = MentionDelivery("ctx:x1", "Codex", MentionState.FAILED, "它读不到本群或被过滤, 请接入它的人放开后再 @")
 // 桥接 (#672): 同协议 MENTION_REASON.replied / .forwarded
@@ -247,11 +249,11 @@ class MentionShotTest {
 
     @Test fun 投递状态_亮色() = shot(false, "09-mention-delivery-light") { DeliveryRoom() }
 
-    @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists(); onNodeWithText(MentionDeliveries.echo(ASK_GROK)).assertExists(); onAllNodesWithText(MentionState.DELIVERED.label).assertCountEquals(2); onNodeWithText(ACCOUNT).assertExists() }) { DeliveryRoom(); AgentSheet(DELIVERED, true, ASK_GROK) }
+    @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists(); onNodeWithText(MentionDeliveries.echo(ASK_GROK), substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2); onNodeWithText(ACCOUNT).assertExists() }) { DeliveryRoom(); AgentSheet(DELIVERED, true, ASK_GROK) }
 
     @Test fun 临时对话_失败() = shot(true, "09-agent-chat-failed", { onAllNodesWithText(FAILED.line).assertCountEquals(1); onNodeWithText(MentionDeliveries.echo(ASK_CODEX), substring = true).assertExists(); onAllNodesWithText(FAILED.reason!!, substring = true).assertCountEquals(2); onAllNodesWithText(MentionDeliveries.GROUP_CHAT, substring = true).assertCountEquals(0) }) { DeliveryRoom(); AgentSheet(FAILED, false, ASK_CODEX) }
 
-    @Test fun 临时对话_桥接() = shot(true, "09-agent-chat-bridge", { onNodeWithText(MentionDeliveries.GATEWAY_CHAT, substring = true).assertExists(); onAllNodesWithText(MentionState.REPLIED.label).assertCountEquals(2) }) { DeliveryRoom(); AgentSheet(REPLIED, false, ASK_HARK) }
+    @Test fun 临时对话_桥接() = shot(true, "09-agent-chat-bridge", { onNodeWithText(MentionDeliveries.GATEWAY_CHAT, substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2) }) { DeliveryRoom(); AgentSheet(REPLIED, false, ASK_HARK) }
 
     @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
 }

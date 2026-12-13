@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, sessionViaOf, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -37,6 +37,8 @@ export type GrantPoints = {
   // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
   // @ 投递状态 (#661): 某群第 seq 条消息 @ 到的外接令牌 id 送没送到; by 是发消息的人 (只有他能查)
   "agent.mention.status": { in: { id: string; channel: string; seq: number; by: string }; out: MentionDelivery };
+  // Agent 模式 (#672): 只读 / 桥接 / 读写; 两端右栏, 候选与临时对话的标签, 能不能被 @ 都按它
+  "agent.grant.mode": { in: { grant: CtxGrant }; out: { mode: CtxAgentMode } };
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string }; out: { handled: boolean; messageId?: string } };
   // 它对转发的回复以它的身份发回原群并引用 seq; ok 为假时 text 是出错原因
@@ -79,6 +81,7 @@ const ARCHIVE = "agent.reply.archive";
 const DELIVER = "agent.connect.deliver";
 const STATUS = "agent.mention.status";
 const FORWARD = "agent.mention.forward";
+const MODE = "agent.grant.mode";
 const REPLY = "agent.mention.reply";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
@@ -165,6 +168,9 @@ export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARC
 
 /** @ 投递状态: core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
 export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, (y) => core.ctx.status(y));
+
+/** Agent 模式 (#672): core 按接入方式推断 (协议 ctxAgentMode), 插件可按自己的通道改。 */
+export const grantMode = (core: Core, grant: CtxGrant) => run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
 
 /** 桥接转发 (#672): core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
 export const forwardMention = (core: Core, x: In<typeof FORWARD>) => run(core, FORWARD, x, (y) => core.ctx.forward(y));

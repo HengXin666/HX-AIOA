@@ -7,7 +7,7 @@ import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
 import { botName, mentionAllowed } from "./mention";
 import { chainOf } from "./read";
-import { dispatchMention, forwardMention, pruneGrants, replyMention, sendSession } from "./grant-points";
+import { dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession } from "./grant-points";
 import { postAsGrant } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
@@ -152,7 +152,7 @@ export class CtxService {
     const ev = core.store.bySeq(x.seq);
     if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
     if (!g.joined) return out("failed", MENTION_REASON.pending);
-    if (!ctxHearsMention(g)) return out("failed", sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
+    if ((await grantMode(core, g)).mode === "readonly") return out("failed", sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
     if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
     // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
     const rd = new CtxReader(core, g);

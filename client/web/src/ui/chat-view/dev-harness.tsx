@@ -122,7 +122,7 @@ if (MENTION) {
 }
 const DELIVERY: Record<string, { id: string; name: string; state: string; reason?: string }[]> = {
   "e-grok": [
-    { id: "ctx:ctx_grok", name: "Grok", state: "delivered" },
+    { id: "ctx:ctx_grok", name: "Grok", state: "replied", reason: MENTION_REASON.replied },
     { id: "ctx:ctx_codex", name: "Codex", state: "failed", reason: MENTION_REASON.missed },
   ],
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
