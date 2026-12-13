@@ -107,6 +107,7 @@
 | [agent-kinds.md](design/agent-kinds.md) | 三种 Agent: 本地 Agent, 云 Agent 用户触发 / 定时巡群; 一句话接入的网页指引, 范围 x 权限, 群内入口, 迁移 (#534) |
 | [workspace-mapping.md](design/workspace-mapping.md) | 工作区映射: 项目 / 域 / 群 对应哪台 hxoad 的哪个工作区, 继承 (群 > 域 > 项目), 租户与权限, 一条授权 = 外接令牌 + hxoa 令牌 (吊销级联), 云 Agent 会话初始化一次 / 复用 / 重置, 进度卡, hxoa 仓改动, 界面对齐本机面板, 切点, 分期 P0-P12 (#612) |
 | [agent-skill.md](design/agent-skill.md) | 云 Agent 设计统一草案: 现状图, 重构后图, skill 从 Git 下载, 两种提示词 (#117) |
+| [skill-eval.md](design/skill-eval.md) | 核心 skill 的 forward-test 与评分: 固定样例, 假 hxaioa, 确定性检查与 LLM 评分 (#664) |
 | [ui-spec/README.md](design/ui-spec/README.md) | 安卓 UI 与交互规范 (对齐 HX-UI 2), 页面关系图 `sitemap.svg`, 可点原型 `prototype.html` (#121) |
 | [ui-spec/patterns/feedback.md](design/ui-spec/patterns/feedback.md) | 反馈与复制分享: 一个 toast (`kitToast`, 底部 2 秒, 失败带重试), 一个复制按钮 (`KitCopy`), 乐观保存失败回滚, `tools/check-feedback.ts` 守 (#549) |
 | [ui-spec/patterns/glow.md](design/ui-spec/patterns/glow.md) | 流光着色: 光效只经 `KitGlow` (两端同名, 颜色取令牌, 浅色 lighten 深色 darken, 常驻 / 悬停 / 一次性), `tools/check-glow.ts` 守 (#577) |
