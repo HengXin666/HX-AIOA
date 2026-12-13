@@ -198,7 +198,8 @@ export const workspaceIssueError = (status: number, code?: string, detail?: stri
 
 // 接入进度 (#653, 切点 ui.connect.progress): 自动接入时窗口顶部的时间线, 不当黑盒; 两端同一张表, 每步带状态, 时间与判断依据
 export type ConnectStepId = "issued" | "delivered" | "replied" | "opened" | "listening";
-export type ConnectStepState = "done" | "active" | "failed" | "pending";
+// revoked: 颁发过但因下一步失败被服务端收回, 不算完成也不算失败 (#654 盲审: 图标与状态一致)
+export type ConnectStepState = "done" | "active" | "failed" | "pending" | "revoked";
 export type ConnectStep = { id: ConnectStepId; title: string; state: ConnectStepState; at?: number; basis: string };
 export const CONNECT_STEP_TITLE: Readonly<Record<ConnectStepId, string>> = {
   issued: "颁发令牌",
@@ -209,6 +210,9 @@ export const CONNECT_STEP_TITLE: Readonly<Record<ConnectStepId, string>> = {
 };
 export const CONNECT_STEPS: readonly ConnectStepId[] = ["issued", "delivered", "replied", "opened", "listening"];
 export const CONNECT_PROGRESS_TITLE = "接入进度";
+export const CONNECT_STEP_STATE_TEXT: Readonly<Record<ConnectStepState, string>> = { done: "完成", active: "进行中", failed: "失败", pending: "等待", revoked: "已收回" };
+// 接入窗口账号条上的一句状态, 与进度同源 (#654 盲审: 头上不再显示与进度矛盾的 "连接中")
+export const CONNECT_PROGRESS_STATUS = { failed: "接入失败", done: "已接入", active: "接入中" } as const;
 // 进度要的输入: grant 是颁发回来的授权 (轮询授权读接口刷新 opened / joined / used), err 是颁发失败的原话 (网关没送到时授权已被服务端收回)
 export type ConnectProgressIn = {
   grant?: { id: string; created: number; delivered?: number; opened?: number; joined?: number; used?: number; target?: CtxGrantTarget | null };
@@ -229,8 +233,8 @@ export function connectProgress(x: ConnectProgressIn): ConnectStep[] {
   const sentAt = g?.delivered ?? g?.created;
   const reply = sentAt === undefined ? undefined : (x.replies ?? []).filter((r) => r >= sentAt).sort((a, b) => a - b)[0];
   const joined = g?.joined ?? x.joinedAt;
-  const raw: Record<ConnectStepId, Omit<ConnectStep, "id" | "title" | "state"> & { ok: boolean; fail?: boolean }> = {
-    issued: g ? { ok: true, at: g.created, basis: `授权 ${g.id}` } : x.err ? { ok: true, basis: "服务端颁发后因送达失败已收回" } : { ok: false, basis: x.issuing ? "正在颁发外接令牌" : "还没颁发" },
+  const raw: Record<ConnectStepId, Omit<ConnectStep, "id" | "title" | "state"> & { ok: boolean; fail?: boolean; revoked?: boolean }> = {
+    issued: g ? { ok: true, at: g.created, basis: `授权 ${g.id}` } : x.err ? { ok: true, revoked: true, basis: "服务端颁发后因送达失败已收回" } : { ok: false, basis: x.issuing ? "正在颁发外接令牌" : "还没颁发" },
     delivered: g && t?.projectId ? { ok: true, ...(sentAt ? { at: sentAt } : {}), basis: `账号 ${t.accountId ?? t.agentId} · 对话 ${t.projectId}` } : x.err ? { ok: false, fail: true, basis: x.err } : { ok: false, basis: "等服务端经网关把接入说明发到所选账号的新对话" },
     replied: reply !== undefined ? { ok: true, at: reply, basis: "接入对话里出现 Agent 的新消息" } : BUSY_STATUS.includes(x.status ?? "") ? { ok: true, basis: "账号状态 工作中" } : { ok: false, basis: "等接入对话里出现 Agent 的消息, 或账号变成工作中" },
     opened: g?.opened ? { ok: true, at: g.opened, basis: "服务端记录接入链接被读取" } : { ok: false, basis: "等 Agent 读取接入链接 (服务端会记下第一次读取)" },
@@ -239,11 +243,15 @@ export function connectProgress(x: ConnectProgressIn): ConnectStep[] {
   let open = true;
   return CONNECT_STEPS.map((id) => {
     const r = raw[id];
-    const state: ConnectStepState = r.ok ? "done" : !open ? "pending" : r.fail ? "failed" : "active";
+    const state: ConnectStepState = r.revoked ? "revoked" : r.ok ? "done" : !open ? "pending" : r.fail ? "failed" : "active";
     if (!r.ok) open = false;
     return { id, title: CONNECT_STEP_TITLE[id], state, ...(r.at !== undefined ? { at: r.at } : {}), basis: r.basis };
   });
 }
+
+/** 账号条上的状态: 有一步失败是接入失败, 全部完成是已接入, 否则接入中。 */
+export const connectProgressStatus = (steps: readonly ConnectStep[]): string =>
+  steps.some((s) => s.state === "failed") ? CONNECT_PROGRESS_STATUS.failed : steps.every((s) => s.state === "done") ? CONNECT_PROGRESS_STATUS.done : CONNECT_PROGRESS_STATUS.active;
 
 /** 时间线头上的一句: 正在等哪一步, 已等多久 (从上一步完成或颁发算起); 全部完成或失败时写结果。 */
 export function connectProgressLine(steps: readonly ConnectStep[], now: number, since?: number): string {

@@ -99,6 +99,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     var busy by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var rotating by remember { mutableStateOf(false) }
+    var rotateErr by remember { mutableStateOf<String?>(null) }
     var joined by remember { mutableStateOf("") }
     var joinedAt by remember { mutableStateOf<Long?>(null) }
     // 接入进度 "已等多久" 每秒走一格
@@ -174,6 +175,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val make = { s: String ->
         if (pending.add(s)) {
             err = null
+            rotateErr = null
             busy = s
             // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
             val wasTyped = names[s] != null
@@ -207,7 +209,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     AgentConnectView(
         ConnectView(
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
-            line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
+            line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (kind == AgentKind.CLOUD_USER) targets else null, target = target?.value, quotas = quotas,
             // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
             progress = if (target != null && slot != null && cred == null && (busy == slot || ConnectWs.canRotate(err, target.target))) ConnectProgress.steps(null, issuing = busy == slot, err = err.takeIf { ConnectWs.canRotate(err, target.target) }) else null,
@@ -227,13 +229,14 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             val s = slot
             if (gw != null && acc != null && s != null && !rotating) model.viewModelScope.launch {
                 rotating = true
-                runCatching { CloudAgentApi(context.applicationContext).rotateProxy(gw, acc) }.onSuccess { make(s) }.onFailure { err = it.message ?: "换 IP 失败" }
+                rotateErr = null
+                runCatching { CloudAgentApi(context.applicationContext).rotateProxy(gw, acc) }.onSuccess { make(s) }.onFailure { rotateErr = it.message ?: "换 IP 失败" }
                 rotating = false
             }
         },
         // 切点 ui.connect.target-open (#647, 同 Web): 详情按钮直达云 Agent 里这个账号
         onGo = { t -> if (t == null) onGo() else { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t.target))) } },
-        live = cred?.grant?.takeIf { cred.copied && it.target != null }?.let { g -> { ConnectLive(g, target, joinedAt, now) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } } },
+        live = cred?.grant?.takeIf { cred.copied && it.target != null }?.let { g -> { m -> ConnectLive(g, target, joinedAt, now, m) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } } },
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,

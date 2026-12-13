@@ -67,6 +67,7 @@ export function Conversation({
   onSent,
   onSettled,
   onRotate,
+  headless = false,
 }: {
   gateway: string;
   account: CloudAccount;
@@ -82,6 +83,8 @@ export function Conversation({
   onSent: () => void;
   onSettled: () => void;
   onRotate: () => Promise<void>;
+  // 嵌在接入窗口里 (#654): 页头由外面的账号条画, 这里不出会话下拉, 提醒铃与连接状态
+  headless?: boolean;
 }) {
   const visible = useVisible();
   const [projects, setProjects] = useState<CloudAgentProject[] | null>(null);
@@ -423,7 +426,7 @@ export function Conversation({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader
+      {!headless && <PageHeader
         back={back}
         title={
           <span className="flex min-w-0 items-center gap-2">
@@ -451,7 +454,7 @@ export function Conversation({
             )}
           </>
         }
-      />
+      />}
       {forbidden ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <ForbiddenNotice rotating={rotating} onRotate={() => void rotate()} onRetry={() => (setLoadErr(""), setProjErr(""), void loadProjects(), void load())} />

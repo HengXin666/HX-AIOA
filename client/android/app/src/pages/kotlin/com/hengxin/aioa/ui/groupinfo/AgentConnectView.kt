@@ -1,7 +1,12 @@
 package com.hengxin.aioa.ui.groupinfo
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -28,8 +33,6 @@ import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
-import com.hengxin.aioa.kit.KitActions
-import com.hengxin.aioa.kit.KitButton
 import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.KitCopy
 import com.hengxin.aioa.kit.KitFold
@@ -102,6 +105,8 @@ data class ConnectView(
     val err: String? = null,
     // 切点 ui.connect.rotate-retry (#651): 有值时错误下给 "换一个可用 IP 再接入", true 为正在换
     val rotating: Boolean? = null,
+    // 换 IP 自己失败的原话 (#654 盲审): 送达失败的原话与换 IP 按钮都留着, 能再试
+    val rotateErr: String? = null,
     val joined: String = "",
     // 群的工作区映射 (#612 P8) 与 "同时接入工作区" 开关
     val workspace: ConnectWorkspace = ConnectWorkspace.NONE,
@@ -230,6 +235,7 @@ fun ConnectProgressView(steps: List<ConnectStep>, now: Long, since: Long? = null
                         "done" -> Icon("circle-check", c.success, 16.dp)
                         "active" -> Spinner()
                         "failed" -> Icon("alert-triangle", c.danger, 16.dp)
+                        "revoked" -> Icon("undo-2", c.textSecondary, 16.dp)
                         else -> Icon("circle-dashed", c.textSecondary, 16.dp)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -273,8 +279,8 @@ fun AgentConnectView(
     onTarget: (String) -> Unit = {},
     onGo: (ConnectTarget?) -> Unit = {},
     onRotate: () -> Unit = {},
-    // 切点 ui.connect.live (#647): 自动接入后等待的实时对话, 账号状态与额度; 有它时整页只画它
-    live: (@Composable () -> Unit)? = null,
+    // 切点 ui.connect.live (#647 #654): 自动接入后的实时视图 (ConnectLiveView), 给它占满页面的 Modifier; 有它时整页只画它
+    live: (@Composable (Modifier) -> Unit)? = null,
     onMake: () -> Unit = {},
     onCopied: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -284,16 +290,29 @@ fun AgentConnectView(
     now: Long = System.currentTimeMillis(),
 ) {
     val c = Aioa.colors
+    // 主按钮固定在底部 (#654 盲审, 同 Web 弹窗底部): 有网关账号可选时始终叫 接入; 颁发中与换 IP 时禁用; 已发出不再给, 免得再发一把令牌; 接入成功给 完成
+    val joinLabel = if (v.kind == AgentKind.CLOUD_USER && v.targets?.isNotEmpty() == true) ConnectWs.JOIN else AgentConnect.MAKE
+    val primary: (@Composable () -> Unit)? = when {
+        v.joined.isNotEmpty() -> ({ HxButton("完成", onClick = onClose, modifier = Modifier.fillMaxWidth()) })
+        v.line == null && !v.copied -> ({ HxButton(joinLabel, onClick = onMake, modifier = Modifier.fillMaxWidth(), enabled = v.ready && !v.busy && v.rotating != true, loading = v.busy) })
+        else -> null
+    }
+    // 接入进度出现或失败时滚到眼前 (同 Web scrollIntoView), 失败的第 2 步与换 IP 不落在屏外
+    val scroll = rememberScrollState()
+    val failedNow = v.progress?.any { it.state == "failed" } == true
+    LaunchedEffect(v.progress != null, failedNow) {
+        if (v.progress == null) return@LaunchedEffect
+        withFrameNanos {}
+        scroll.animateScrollTo(scroll.maxValue)
+    }
+    Column(Modifier.fillMaxSize()) {
     // 内嵌对话自己滚动, 整页不滚 (#653)
-    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else if (live != null) "${v.joined} 已接入" else DONE_TITLE, scroll = live == null, actions = {
-        // 已发出或正在发就不再给按钮, 免得再发一把令牌 (同 Web); 内嵌对话里接入成功给 完成
-        if (v.joined.isEmpty() && v.line == null && !v.copied && !v.busy) HxButton(if (v.target != null) ConnectWs.JOIN else AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
-        if (v.joined.isNotEmpty() && live != null) HxButton("完成", onClick = onClose)
+    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else if (live != null) "${v.joined} 已接入" else DONE_TITLE, Modifier.weight(1f), scroll = live == null, scrollState = scroll, actions = {
         HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x")
     }) {
-        // 切点 ui.connect.live (#647 #653, 同 Web): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着
+        // 切点 ui.connect.live (#647 #653, 同 Web): 已自动接入就只留账号条, 接入进度与内嵌对话, Agent 登录后也留着
         if (live != null) {
-            live()
+            live(Modifier.weight(1f))
             return@KitPage
         }
         if (v.joined.isNotEmpty()) {
@@ -301,10 +320,12 @@ fun AgentConnectView(
                 Icon("circle-check", c.success, 48.dp)
                 Text("${v.joined} 已接入", c.text, 17)
             }
-            KitActions(listOf(KitButton("完成", KitTone.Primary) { done -> onClose(); done() }))
             return@KitPage
         }
-        val rotateBtn: @Composable () -> Unit = { v.rotating?.let { r -> HxButton(if (r) ConnectWs.ROTATING else ConnectWs.ROTATE_RETRY, onClick = onRotate, enabled = !r, variant = HxButtonVariant.Secondary, icon = "repeat") } }
+        val rotateBtn: @Composable () -> Unit = {
+            v.rotating?.let { r -> HxButton(if (r) ConnectWs.ROTATING else ConnectWs.ROTATE_RETRY, onClick = onRotate, enabled = !r, variant = HxButtonVariant.Secondary, icon = "repeat") }
+            v.rotateErr?.let { Text("换 IP 没成: $it", c.danger, 11) }
+        }
         val line: @Composable () -> Unit = if (v.progress != null) ({ ConnectProgressView(v.progress, now, action = rotateBtn) }) else ({
             when {
                 v.line != null -> KitCopy(v.line, copyModifier, field = true, multiline = true, label = "复制", write = write, onCopied = onCopied)
@@ -336,7 +357,8 @@ fun AgentConnectView(
                     if (v.product != null) {
                         // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 选了账号改为说派活发到新对话; 其他用户触发是一行说明
                         ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() && (v.target != null || !ConnectWs.noteIsLimit(kind, v.product)) }?.let {
-                            if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary)
+                            // 选了账号后只是一行说明, 不再是整宽提示卡 (#654 盲审)
+                            if (ConnectWs.noteIsLimit(kind, v.product) && v.target == null) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary)
                         }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
@@ -357,5 +379,7 @@ fun AgentConnectView(
                 form()
             }
         }
+    }
+    primary?.let { Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { it() } }
     }
 }

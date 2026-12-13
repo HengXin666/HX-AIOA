@@ -287,7 +287,10 @@ class ConnectProgressTest {
         fun st(s: List<ConnectStep>) = s.joinToString(",") { it.state }
         assertEquals("active,pending,pending,pending,pending", st(ConnectProgress.steps(null, issuing = true)))
         val fail = ConnectProgress.steps(null, err = "网关没送到: Hark 拒绝了请求 (403)")
-        assertEquals("done,failed,pending,pending,pending", st(fail))
+        assertEquals("revoked,failed,pending,pending,pending", st(fail))
+        assertEquals("已收回", ConnectProgress.STATE_TEXT.getValue(fail[0].state))
+        assertEquals(ConnectProgress.STATUS_FAILED, ConnectProgress.status(fail))
+        assertEquals(ConnectProgress.STATUS_ACTIVE, ConnectProgress.status(ConnectProgress.steps(null, issuing = true)))
         assertEquals("经网关送达接入说明失败", ConnectProgress.line(fail, 0))
         val g = ConnectGrantState("ctx_1", 1000, CtxGrantTarget("g", "a", "acc", "p"), delivered = 2000)
         val s1 = ConnectProgress.steps(g, replies = listOf(1500))
@@ -297,8 +300,11 @@ class ConnectProgressTest {
         assertEquals("done,done,done,active,pending", st(ConnectProgress.steps(g, status = "working")))
         assertEquals("done,done,done,done,active", st(ConnectProgress.steps(g.copy(opened = 4000), replies = listOf(3000))))
         assertEquals("已接入", ConnectProgress.line(ConnectProgress.steps(g.copy(opened = 4000), replies = listOf(3000), joinedAt = 5000), 9000))
+        assertEquals(ConnectProgress.STATUS_DONE, ConnectProgress.status(ConnectProgress.steps(g.copy(opened = 4000), replies = listOf(3000), joinedAt = 5000)))
         assertEquals("done,done,active,done,pending", st(ConnectProgress.steps(g.copy(opened = 4000))))
         val ts = protocol("agent-connect.ts")
         ConnectProgress.STEPS.forEach { (id, title) -> assertTrue(ts.contains("$id: \"$title\""), title) }
+        ConnectProgress.STATE_TEXT.forEach { (id, text) -> assertTrue(ts.contains("$id: \"$text\""), text) }
+        listOf(ConnectProgress.STATUS_FAILED, ConnectProgress.STATUS_DONE, ConnectProgress.STATUS_ACTIVE).forEach { assertTrue(ts.contains("\"$it\""), it) }
     }
 }

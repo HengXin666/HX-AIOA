@@ -1,11 +1,11 @@
-import { CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, PATH_CTX_GRANTS, cloudQuotaChip, connectProgress, connectProgressLine, connectTargetPath, connectTargetStatus, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
+import { CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, CONNECT_STEP_STATE_TEXT, PATH_CTX_GRANTS, cloudQuotaChip, connectProgress, connectProgressLine, connectProgressStatus, connectTargetPath, connectTargetStatus, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { Circle, CircleAlert, CircleCheck, ExternalLink } from "lucide-react";
+import { Circle, CircleAlert, CircleCheck, ExternalLink, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../../core/auth";
 import { caAccounts, caMessages, caRotateProxy, caRuns, caWorkspace } from "../../../core/cloud-agent";
-import { KitError, KitLoading, type KitBadge } from "../../kit";
+import { KitError, KitLoading, KitRow, KitRowGroup, type KitBadge } from "../../kit";
 import { AccountAvatar } from "../../cloudagent/Avatar";
 import { Conversation } from "../../cloudagent/Conversation";
 import { caEvents } from "../../cloudagent/liveSync";
@@ -56,8 +56,8 @@ const STEP_ICON: Record<ConnectStep["state"], ReactNode> = {
   active: <Spin size="sm" />,
   failed: <CircleAlert className="size-4 text-sem-danger" />,
   pending: <Circle className="size-4 text-muted-foreground/50" />,
+  revoked: <Undo2 className="size-4 text-muted-foreground" />,
 };
-const STEP_STATE: Record<ConnectStep["state"], string> = { done: "完成", active: "进行中", failed: "失败", pending: "等待" };
 
 /**
  * 切点 ui.connect.progress (#653, 同安卓 ConnectProgress): 接入进度横排五步, 每步 状态图标 + 名称 + 时间 + 判断依据; 头上一句正在等哪一步, 已等多久;
@@ -86,7 +86,7 @@ export function ConnectProgress({ steps, since, action, col = false }: { steps: 
               {STEP_ICON[s.state]}
               <span className={`truncate ${s.state === "pending" ? "text-muted-foreground" : ""}`} title={s.title}>{i + 1}. {s.title}</span>
             </span>
-            <span className="pl-5.5 text-[11px] tabular-nums text-muted-foreground">{STEP_STATE[s.state]}{s.at ? ` · ${clock(s.at)}` : ""}</span>
+            <span className="pl-5.5 text-[11px] tabular-nums text-muted-foreground">{CONNECT_STEP_STATE_TEXT[s.state]}{s.at ? ` · ${clock(s.at)}` : ""}</span>
             <span className={`line-clamp-2 pl-5.5 text-[11px] ${s.state === "failed" ? "text-sem-danger" : "text-muted-foreground"}`} title={s.basis}>{s.basis}</span>
             {s.state === "failed" && action && <span className="pl-5.5 pt-1">{action}</span>}
           </li>
@@ -137,24 +137,37 @@ export function ConnectLive({ grant, pick, joinedAt, onOpen }: { grant: CtxGrant
     };
   }, [grant.id, target.gateway, target.agentId, target.accountId, target.projectId]);
   const steps = connectProgress({ grant: g, replies, ...(status ? { status } : {}), ...(joinedAt ? { joinedAt } : {}) });
+  const quota = connectQuota(key, quotas);
+  const label = account?.name || pick?.label || target.agentId;
+  // 账号条 (#654 盲审): 内嵌对话不再画自己的页头 (会话下拉, 提醒铃, "连接中"), 状态只跟接入进度走, 跳转是行尾的次要按钮
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-connect-live="">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <ConnectProgress steps={steps} since={g.created} />
-        </div>
-        <Button type="button" variant="ghost" size="sm" className="shrink-0 text-xs text-muted-foreground" onClick={() => onOpen(connectTargetPath({ ...target, ...(session ? { projectId: session } : {}) }))} data-connect-live-open="">
-          <ExternalLink className="size-3.5" />
-          {CONNECT_LIVE_OPEN}
-        </Button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60" data-connect-live-chat="" data-connect-quota={connectQuota(key, quotas).chip.state}>
+      <KitRowGroup inset={false}>
+        <KitRow
+          title={label}
+          sub={[connectProgressStatus(steps), account?.email || pick?.accountEmail].filter(Boolean).join(" · ")}
+          value={quota.value}
+          badges={quota.badge ? [quota.badge] : undefined}
+          arrow={false}
+          media={<StatusAvatar accountId={target.accountId ?? target.agentId} status={status} />}
+          actions={
+            <Button type="button" variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => onOpen(connectTargetPath({ ...target, ...(session ? { projectId: session } : {}) }))} data-connect-live-open="">
+              <ExternalLink className="size-3.5" />
+              {CONNECT_LIVE_OPEN}
+            </Button>
+          }
+          attrs={{ "data-connect-live-account": connectProgressStatus(steps), "data-connect-quota": quota.chip.state }}
+        />
+      </KitRowGroup>
+      <ConnectProgress steps={steps} since={g.created} />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60" data-connect-live-chat="">
         {account === undefined ? (
           <KitLoading rows={4} />
         ) : account === null ? (
           <KitError title="读不到这个账号" reason="云 Agent 里没有找到接入的账号" onRetry={loadAccount} />
         ) : (
           <Conversation
+            headless
             gateway={target.gateway}
             account={account}
             quota={key ? quotas[`${key.gw}/${key.id}`] : null}

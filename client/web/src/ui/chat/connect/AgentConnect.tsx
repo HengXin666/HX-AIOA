@@ -80,6 +80,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [busy, setBusy] = useState<Slot | null>(null);
   const [err, setErr] = useState("");
   const [rotating, setRotating] = useState(false);
+  // 换 IP 自己失败的原话 (#654 盲审): 另记一份, 送达失败的原话与换 IP 按钮都留着, 能再试
+  const [rotateErr, setRotateErr] = useState("");
   const [joined, setJoined] = useState("");
   const [joinedAt, setJoinedAt] = useState<number | undefined>(undefined);
   // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
@@ -119,6 +121,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     if (pending.has(s)) return;
     pending.add(s);
     setErr("");
+    setRotateErr("");
     setBusy(s);
     // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
     const wasTyped = names[s] !== undefined;
@@ -187,21 +190,25 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     const t = target?.target;
     if (!t?.accountId || !slot) return;
     setRotating(true);
+    setRotateErr("");
     try {
       await caRotateProxy(t.gateway, t.accountId);
       make(slot);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setRotateErr(e instanceof Error ? e.message : String(e));
     } finally {
       setRotating(false);
     }
   };
   // 切点 ui.connect.progress (#653): 选了网关账号时颁发与送达也画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
   const rotateBtn = err && slot && connectCanRotate(err, target?.target) && (
-    <Button size="sm" variant="outline" disabled={rotating} data-connect-rotate="" onClick={() => void rotateRetry()}>
-      {rotating ? <Spin size="sm" /> : null}
-      {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
-    </Button>
+    <span className="flex flex-col items-start gap-1">
+      <Button size="sm" variant="outline" disabled={rotating} data-connect-rotate="" onClick={() => void rotateRetry()}>
+        {rotating ? <Spin size="sm" /> : null}
+        {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
+      </Button>
+      {rotateErr && <span className="text-[11px] text-sem-danger" data-connect-rotate-err="">换 IP 没成: {rotateErr}</span>}
+    </span>
   );
   const staged = !!target && !!slot && !cred && (busy === slot || !!rotateBtn);
   const line = staged ? (
@@ -232,8 +239,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const primary = joined ? (
     <Button onClick={close}>完成</Button>
   ) : !cred && busy !== slot ? (
-    <Button disabled={!ready} onClick={() => slot && make(slot)} data-connect-make="">
-      {target ? CONNECT_JOIN : MAKE}
+    // 有网关账号可选时按钮始终叫 接入 (#654 盲审: 不随选没选账号换名); 换 IP 时不能另发一把
+    <Button disabled={!ready || rotating} onClick={() => slot && make(slot)} data-connect-make="">
+      {tlist.length ? CONNECT_JOIN : MAKE}
     </Button>
   ) : undefined;
 
@@ -250,12 +258,12 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     </section>
   );
 
-  // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 其他用户触发是一行说明
+  // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 选了账号后只是一行说明 (#654 盲审); 其他用户触发是一行说明
   const note = connectNoteOf(kind, product ?? undefined, !!target);
   const noteLine =
     note &&
     (!connectNoteIsLimit(kind, product ?? undefined) || !!target) &&
-    (connectNoteIsLimit(kind, product ?? undefined) ? (
+    (connectNoteIsLimit(kind, product ?? undefined) && !target ? (
       <div data-connect-note="limit">
         <KitNotice tone="primary" icon={<MessageSquare />}>
           {note}
@@ -395,7 +403,7 @@ function TargetPick({ list, value, disabled, loading, onGo, onChange }: { list: 
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
         </div>
       )}
-      <div className="-mx-2 max-h-[24rem] overflow-y-auto px-2" data-connect-target-list="">
+      <div className="-mx-2 max-h-[min(24rem,34vh)] overflow-y-auto px-2" data-connect-target-list="">
         {gws.map((g) => {
           const items = shown.filter((t) => t.gateway === g);
           return connectTargetSections(items).map((sec) => (

@@ -2,7 +2,7 @@
 import { connectCanRotate, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
-import { CLOUD_QUOTA_TEXT, cloudQuotaChip, cloudQuotaLeft, connectProgress, connectProgressLine } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_TEXT, CONNECT_PROGRESS_STATUS, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, cloudQuotaLeft, connectProgress, connectProgressLine, connectProgressStatus } from "@hx-aioa/protocol";
 import { targetQuota } from "../info/model";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
@@ -117,7 +117,9 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   const st = (x: Parameters<typeof connectProgress>[0]) => connectProgress(x).map((s) => s.state).join(",");
   ok(st({ issuing: true }) === "active,pending,pending,pending,pending", "颁发中: 第 1 步进行中");
   const fail = connectProgress({ err: "网关没送到: Hark 拒绝了请求 (403)" });
-  ok(fail.map((s) => s.state).join(",") === "done,failed,pending,pending,pending" && fail[1]!.basis.startsWith("网关没送到"), "送不到: 停在第 2 步, 依据是服务端原话");
+  ok(fail.map((s) => s.state).join(",") === "revoked,failed,pending,pending,pending" && fail[1]!.basis.startsWith("网关没送到"), "送不到: 停在第 2 步, 依据是服务端原话");
+  ok(CONNECT_STEP_STATE_TEXT[fail[0]!.state] === "已收回" && fail[0]!.basis.includes("已收回"), "第 1 步已收回: 状态字与依据一致, 不打完成");
+  ok(connectProgressStatus(fail) === CONNECT_PROGRESS_STATUS.failed && connectProgressStatus(connectProgress({ issuing: true })) === CONNECT_PROGRESS_STATUS.active, "账号条状态跟进度");
   ok(connectProgressLine(fail, 0) === "经网关送达接入说明失败", "头上写哪一步失败");
   const g = { id: "ctx_1", created: 1000, delivered: 2000, target: { gateway: "g", agentId: "a", accountId: "acc", projectId: "p" } };
   const s1 = connectProgress({ grant: g, replies: [1500] });
@@ -125,7 +127,7 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   ok(connectProgressLine(s1, 7000) === "正在等: Agent 回复 / 处理 · 已等 5 秒", "等哪一步, 从上一步完成算起已等多久");
   ok(st({ grant: g, replies: [], status: "working" }) === "done,done,done,active,pending", "账号工作中也算在处理");
   ok(st({ grant: { ...g, opened: 4000 }, replies: [3000] }) === "done,done,done,done,active", "服务端记了打开接入链接");
-  ok(st({ grant: { ...g, opened: 4000 }, replies: [3000], joinedAt: 5000 }) === "done,done,done,done,done" && connectProgressLine(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] }), 9000) === "已接入", "agent_joined 或授权 joined 后全部完成");
+  ok(st({ grant: { ...g, opened: 4000 }, replies: [3000], joinedAt: 5000 }) === "done,done,done,done,done" && connectProgressLine(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] }), 9000) === "已接入" && connectProgressStatus(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] })) === CONNECT_PROGRESS_STATUS.done, "agent_joined 或授权 joined 后全部完成");
   ok(st({ grant: { ...g, opened: 4000 } }) === "done,done,active,done,pending", "完成的步不因前一步没完成而变成等待");
 }
 console.log(`connect.check: ${n} 项通过`);
