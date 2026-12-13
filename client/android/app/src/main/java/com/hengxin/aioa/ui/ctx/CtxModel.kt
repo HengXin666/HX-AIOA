@@ -89,7 +89,8 @@ fun mentionLabel(m: CtxMention?): String {
  */
 fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
     bots.filter { it.joined && (it.canMention || it.kind == com.hengxin.aioa.proto.AgentKind.CLOUD_USER) }.map {
-        val by = "${it.issuer.name} 接入"
+        val kind = com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind)
+        val by = (if (kind == com.hengxin.aioa.proto.MentionKind.Local) "${com.hengxin.aioa.proto.AgentKinds.LOCAL} · " else "") + "${it.issuer.name} 接入"
         MentionTarget(it.id, it.name, if (it.canMention) by else "${com.hengxin.aioa.proto.AgentKinds.READ_ONLY} · $by", com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id)
     }
 

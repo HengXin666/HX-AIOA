@@ -4,11 +4,9 @@ import { api, currentUser, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
 import { useChatBots } from "../../core/ctx";
 import { faces } from "../../core/faces";
-import { useProjects } from "../../core/projects";
-import { PATH_WORKSPACE_MEMBERS } from "../../core/projects-const";
 import { KitAvatar } from "../kit";
 import { PersonAvatar } from "../people/PersonAvatar";
-import { flatten, type Candidate, type CandidateGroup, type CandidateInput, type WorkspaceMembers } from "./mention-groups";
+import { flatten, type Candidate, type CandidateGroup, type CandidateInput } from "./mention-groups";
 
 export type { Candidate } from "./mention-groups";
 // 输入框里光标前的 "@词": 只在行首或空白后才算
@@ -17,42 +15,11 @@ const KIND_NOTE: Record<Candidate["kind"], string> = { all: "所有人", agent: 
 
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 
-type WsMembers = { members?: { member: string }[] };
-// 工作区成员按工作区缓存 (本页会话内), 只为 @ 分组用
-const wsCache = new Map<string, Promise<ReadonlySet<string>>>();
-const wsMembers = (id: string) => {
-  let p = wsCache.get(id);
-  if (!p) {
-    p = api<WsMembers>(fill(PATH_WORKSPACE_MEMBERS, id))
-      .then((r) => new Set((r?.members ?? []).map((m) => m.member)))
-      .catch(() => new Set<string>());
-    wsCache.set(id, p);
-  }
-  return p;
-};
-
-function useWorkspaces(active: boolean): WorkspaceMembers[] | null {
-  const { view } = useProjects();
-  const [got, setGot] = useState<WorkspaceMembers[] | null>(null);
-  const key = view.workspaces.map((w) => w.id).join();
-  useEffect(() => {
-    if (!active || !view.workspaces.length) return;
-    let live = true;
-    const list = [...view.workspaces].sort((a, b) => a.ord - b.ord);
-    void Promise.all(list.map((w) => wsMembers(w.id).then((members) => ({ id: w.id, name: w.name, members })))).then((r) => live && setGot(r));
-    return () => {
-      live = false;
-    };
-  }, [active, key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return got;
-}
-
-// @ 候选 (对照安卓 ch-mention, #131 #351): 全体, 云 Agent, 可 @ 的本地 Agent (服务端 canMention, 组头已写种类, 备注只写谁颁发), 真人按工作区; 成员只在第一次弹出时取一页
+// @ 候选 (对照安卓 ch-mention, #131 #351 #661): 只列本群: 全体, 本群已接入的 Agent (云 Agent 只读也列, 本地 Agent 只列可 @ 的, 备注写种类与谁接入), 本群成员; 成员只在第一次弹出时取一页
 export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean): CandidateInput {
   const [users, setUsers] = useState<Candidate[] | null>(null);
   const room = Boolean(meta?.members);
   const bots = useChatBots(channel);
-  const workspaces = useWorkspaces(active && room);
   useEffect(() => {
     if (!active || users || !room) return;
     const me = currentUser()?.id;
@@ -64,10 +31,17 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
   // 用户触发的云 Agent 也拿外接令牌, 归到云 Agent 组 (#534)
   // 已接入的云 Agent 只读也列 (#661), @ 了会如实显示没送达与原因; 本地 Agent 只列能 @ 的
-  const mentionable = (bots ?? []).filter((b) => b.joined).map((b) => ({ id: b.id, name: b.name, cloud: AGENT_KINDS[b.kind].family === "cloud", note: b.canMention ? `${b.issuer.name} 接入` : `只读 · ${b.issuer.name} 接入`, can: b.canMention })).filter((b) => b.can || b.cloud);
+  const mentionable = (bots ?? [])
+    .filter((b) => b.joined)
+    .map((b) => {
+      const k = AGENT_KINDS[b.kind];
+      const cloud = k.family === "cloud";
+      return { id: b.id, name: b.name, cloud, note: `${b.canMention ? "" : "只读 · "}${cloud ? "" : `${k.label} · `}${b.issuer.name} 接入`, can: b.canMention };
+    })
+    .filter((b) => b.can || b.cloud);
   const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, can: _m, ...b }) => ({ ...b, kind: "agent" }));
   const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, can: _m, ...b }) => ({ ...b, kind: "bot" }));
-  return { head: [...all, ...agents, ...cloud], bots: local, users: users ?? [], workspaces };
+  return { head: [...all, ...agents, ...cloud], bots: local, users: users ?? [] };
 }
 
 /** 这条消息 @ 到的名字 (#661): 外接 Agent 按本群在读的显示名, 定时巡群按群资料; 用来整段高亮含空格的名字。 */

@@ -261,7 +261,6 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val view by model.projects.view.collectAsState()
     val outsider = view.placeOf(open)?.first?.joined == false
     val atQuery = MentionOps.query(room.draft, candidates.map { it.label })
-    val workspaces = rememberMentionWorkspaces(atQuery != null && meta?.shared == true, view)
     SideEffect {
         val picked = room.picked
         room.subtitle = if (picked != null) "" else live ?: roomSub(meta, model.online, peer)
@@ -334,7 +333,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 if (q == null && picked == null && other == null) tasks.firstOrNull { it.approval(null) != null }?.let { t ->
                     TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
-                if (q != null && candidates.isNotEmpty() && picked == null) MentionList(MentionOps.filter(candidates, q), workspaces) { t ->
+                if (q != null && candidates.isNotEmpty() && picked == null) MentionList(MentionOps.filter(candidates, q)) { t ->
                     room.draft = room.draft.dropLast(q.length + 1) + "@${t.label} "
                     if (composer.picked.none { it.token == t.token }) composer.picked.add(t)
                 }

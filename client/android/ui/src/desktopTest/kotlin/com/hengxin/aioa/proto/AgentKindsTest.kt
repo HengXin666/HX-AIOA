@@ -14,30 +14,34 @@ class AgentKindsTest {
         C("u_xm", "小明", MentionKind.Member), C("all", "全体成员", MentionKind.All), C("ctx:1", "小明的助手", MentionKind.Local),
         C("agent:k1", "oa_1", MentionKind.Cloud), C("u_xh", "小红", MentionKind.Member), C("u_zy", "张宇", MentionKind.Member),
     )
-    private val ws = listOf(WsMembers("w:novice", "新手村", setOf("u_xm", "u_xh")), WsMembers("w:hxoa", "HX-OA", setOf("u_xm")))
-    private fun groups(items: List<C>, w: List<WsMembers>?) = MentionGroups.of(items, { it.kind }, { it.id }, w)
+    private fun groups(items: List<C>) = MentionGroups.of(items, { it.kind }, { it.id })
 
+    // #661: 只列本群, 三段 全体 / 云 Agent / 群成员, 不按工作区分
     @Test
-    fun 分组顺序_全体_云Agent_本地Agent_各工作区_其他成员() {
-        val g = groups(list, ws)
-        assertEquals(listOf("", "云 Agent", "本地 Agent", "新手村", "HX-OA", "其他成员"), g.map { it.label })
+    fun 分组只有全体_云Agent_群成员() {
+        val g = groups(list)
+        assertEquals(listOf("", "云 Agent", "群成员"), g.map { it.label })
         assertEquals(listOf("全体成员"), g[0].items.map { it.name })
-        assertEquals(2, g.flatMap { it.items }.count { it.id == "u_xm" })
+        assertEquals(listOf("oa_1", "小明的助手"), g[1].items.map { it.name })
         assertEquals(g.size, g.map { it.key }.toSet().size)
-        assertEquals(listOf("张宇"), g.last().items.map { it.name })
     }
 
     @Test
-    fun 空组去掉_工作区没读到时成员一组() {
-        assertEquals(listOf("本地 Agent", "新手村", "HX-OA"), groups(list.filter { "小明" in it.name }, ws).map { it.label })
-        assertEquals(listOf("", "云 Agent", "本地 Agent", "成员"), groups(list, null).map { it.label })
-        assertEquals(listOf("", "云 Agent", "本地 Agent", "成员"), groups(list, emptyList()).map { it.label })
+    fun 重复的成员只出现一次() {
+        val g = groups(list + C("u_xm", "小明", MentionKind.Member))
+        assertEquals(1, g.flatMap { it.items }.count { it.id == "u_xm" })
+        assertEquals(listOf("小明", "小红", "张宇"), g.last().items.map { it.name })
+    }
+
+    @Test
+    fun 空组去掉() {
+        assertEquals(listOf("云 Agent", "群成员"), groups(list.filter { "小明" in it.name }).map { it.label })
     }
 
     @Test
     fun 每组最多六个() {
         val many = (1..9).map { C("u$it", "人$it", MentionKind.Member) }
-        assertEquals(6, groups(many, null).single().items.size)
+        assertEquals(6, groups(many).single().items.size)
     }
 
     @Test
@@ -94,11 +98,13 @@ class AgentKindsTest {
     }
 
     @Test
-    fun 认不出种类的外接机器人单独一组() {
+    fun 认不出种类的外接机器人归入云Agent段() {
         assertEquals(MentionKind.Local, AgentKinds.mentionKind(AgentKind.LOCAL))
         assertEquals(MentionKind.Cloud, AgentKinds.mentionKind(AgentKind.CLOUD_USER))
         assertEquals(MentionKind.Agent, AgentKinds.mentionKind(null))
-        val g = groups(list + C("ctx:9", "老周的助手", MentionKind.Agent), null)
-        assertEquals(listOf("", "云 Agent", "本地 Agent", "Agent", "成员"), g.map { it.label })
+        // #661: 不再单独成组, 和云 Agent, 本地 Agent 同在 云 Agent 段 (顺序 云, 外接, 本地)
+        val g = groups(list + C("ctx:9", "老周的助手", MentionKind.Agent))
+        assertEquals(listOf("", "云 Agent", "群成员"), g.map { it.label })
+        assertEquals(listOf("oa_1", "老周的助手", "小明的助手"), g[1].items.map { it.name })
     }
 }

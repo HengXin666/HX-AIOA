@@ -1,27 +1,24 @@
 package com.hengxin.aioa.proto
 
-// @ 选择的分组 (#351 #399, 同 Web ui/chat/mention-groups.ts): 全体在最上面不带组头, 然后 云 Agent, 本地 Agent, 成员按工作区 (一人多工作区各出现一次), 不在任何工作区的进 "其他成员"
-
-/** 一个工作区与它的成员 uid, 只为 @ 分组用。 */
-data class WsMembers(val id: String, val name: String, val members: Set<String>)
+// @ 选择的分组 (#661, 同 Web ui/chat/mention-groups.ts): 只列本群, 分三段: 全体在最上面不带组头, 云 Agent (本群已接入的; 本地 Agent 也在这段, 备注写种类), 群成员 (按账号 id 去重);
+// 不按部门, 项目或工作区分组, 同一个人只出现一次
 
 /** label 为空的组不画组头 (全体); key 在一组里唯一。 */
 data class MentionGroup<T>(val key: String, val label: String, val items: List<T>)
 
 object MentionGroups {
-    const val OTHERS = "其他成员"
+    const val AGENTS = AgentKinds.CLOUD
+    const val MEMBERS = "群成员"
     private const val PER_GROUP = 6
+    private val AGENT_KINDS = listOf(MentionKind.Cloud, MentionKind.Agent, MentionKind.Local)
 
-    /** 已按输入过滤的候选分组; 空组去掉, 每组最多 PER_GROUP 个。工作区还没读到 (null) 或没有时成员合成一组。uid: 成员的账号 id。 */
-    fun <T> of(items: List<T>, kind: (T) -> MentionKind, uid: (T) -> String, workspaces: List<WsMembers>?): List<MentionGroup<T>> {
-        val by = { k: MentionKind -> items.filter { kind(it) == k } }
-        val people = by(MentionKind.Member)
-        val groups = MentionKind.entries.filter { it != MentionKind.Member }.map { MentionGroup(it.name, AgentKinds.label(it), by(it)) }.toMutableList()
-        if (workspaces.isNullOrEmpty()) groups += MentionGroup(MentionKind.Member.name, AgentKinds.MEMBERS, people)
-        else {
-            workspaces.forEach { w -> groups += MentionGroup(w.id, w.name, people.filter { uid(it) in w.members }) }
-            groups += MentionGroup(OTHERS, OTHERS, people.filter { p -> workspaces.none { uid(p) in it.members } })
-        }
+    /** 已按输入过滤的候选分组; 空组去掉, 每组最多 PER_GROUP 个。id: 候选的记号 (成员是账号 id), 同 id 只留第一个。 */
+    fun <T> of(items: List<T>, kind: (T) -> MentionKind, id: (T) -> String): List<MentionGroup<T>> {
+        val groups = listOf(
+            MentionGroup("all", "", items.filter { kind(it) == MentionKind.All }),
+            MentionGroup("agents", AGENTS, AGENT_KINDS.flatMap { k -> items.filter { kind(it) == k } }.distinctBy(id)),
+            MentionGroup("members", MEMBERS, items.filter { kind(it) == MentionKind.Member }.distinctBy(id)),
+        )
         return groups.filter { it.items.isNotEmpty() }.map { it.copy(items = it.items.take(PER_GROUP)) }
     }
 }

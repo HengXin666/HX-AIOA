@@ -74,7 +74,7 @@ private val PICKS = listOf(
     MPick("all", "全体成员", "5 人", MentionKind.All),
     MPick("ctx:h2", "Hark 2", "恒心 接入", AgentKinds.mentionKind(AgentKind.CLOUD_USER)),
     MPick("ctx:h1", "Hark", "${AgentKinds.READ_ONLY} · 恒心 接入", AgentKinds.mentionKind(AgentKind.CLOUD_USER)),
-    MPick("ctx:c1", "Claude Code", "小明 接入", AgentKinds.mentionKind(AgentKind.LOCAL)),
+    MPick("ctx:c1", "Claude Code", "${AgentKinds.LOCAL} · 小明 接入", AgentKinds.mentionKind(AgentKind.LOCAL)),
     MPick("u_lin", "林", "群主", MentionKind.Member),
     MPick("u_xm", "小明", "成员", MentionKind.Member),
 )
@@ -102,7 +102,7 @@ private fun Picks() {
     val c = Aioa.colors
     val shape = RoundedCornerShape(Liuli.radius)
     Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).padding(vertical = 6.dp)) {
-        MentionGroups.of(PICKS, { it.kind }, { it.id }, null).forEach { (_, label, items) ->
+        MentionGroups.of(PICKS, { it.kind }, { it.id }).forEach { (_, label, items) ->
             label.takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
             items.forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
