@@ -72,7 +72,7 @@ ok(connectSummary("cloud-user", {}, "hark") === "有效期 默认", "Hark 不接
 ok(same(connectTokenBody("cloud-user", "1001", "Grok", "grok", { ttl: ["7"] }, true), { kind: "cloud-user", name: "Grok", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "grok", workspace: true }), "接工作区: 带 workspace, 不带有效期");
 ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["send", "read"] }, true).perms, ["read", "send"]), "Hark 接工作区只有读与发 (归档), 同服务端");
 ok(connectTokenBody("local", "1001", "Codex", "codex", {}, true).workspace === undefined, "本地 Agent 不带 workspace");
-ok(connectNoteOf("cloud-user", "hark") === "只在 Hark 对话里派活" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "", "Hark 标只在对话里派活, 其他用户触发照旧");
+ok(connectNoteOf("cloud-user", "hark") === "在 Hark 对话里发需求, 它在那里回复" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "", "Hark 标在 Hark 对话里发需求, 其他用户触发照旧");
 ok(connectNoteIsLimit("cloud-user", "hark") && !connectNoteIsLimit("cloud-user", "grok") && !connectNoteIsLimit("local", "codex"), "只有 Hark 的说明画成提示条");
 ok(workspaceIssueError(502)?.includes("hxoad") && workspaceIssueError(409)?.includes("映射") && workspaceIssueError(500) === null, "502 / 409 就地说明, 其他照服务端原话");
 ok(connectCanRotate("网关没送到: Hark 拒绝了请求 (403)", { accountId: "a" }) && !connectCanRotate("网关没送到: x", {}) && !connectCanRotate("别的错", { accountId: "a" }), "网关没送到且有账号才给换 IP 再接入 (#651)");

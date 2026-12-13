@@ -102,7 +102,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
             size="sm"
             lines={2}
             title="接的账号"
-            sub="派活发到这个账号的新对话; 改目标会重置它的会话"
+            sub="群里交给它的事发到这个账号的对话; 改目标会重置它的会话"
             value={target ? (targetNameOf(target, names) ?? targetFallback(target)) : TARGET_AUTO}
             menu={
               <>

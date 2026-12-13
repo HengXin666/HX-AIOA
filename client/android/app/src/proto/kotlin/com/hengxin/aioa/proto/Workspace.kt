@@ -65,7 +65,7 @@ object Workspace {
     const val READ_FAIL = "工作区状态没取到"
     const val RESET = "重置会话"
     const val RESET_ACTION = "重置"
-    const val RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后只往新对话派活"
+    const val RESET_NOTE = "会新开一个对话并重发初始化提示, 旧对话保留, 之后的需求只发到新对话"
     const val NEW_ROUND = "新一轮, 还没有计划"
     const val DOMAIN_OVERRIDE = "工作区单独设置"
 
@@ -103,7 +103,7 @@ object Workspace {
     fun fallbackName(id: String): String = "$TITLE ${shortId(id)}"
 
     /** 同协议 manualDispatchLine: Hark 行的标注。 */
-    fun manualLine(productName: String) = "只在 $productName 对话里派活"
+    fun manualLine(productName: String) = "在 $productName 对话里发需求, 它在那里回复"
 
     /** 产品认不出时按名字认 (名字默认就是产品名)。 */
     fun isManual(a: MappedAgent): Boolean = (a.product ?: a.name).lowercase() in MANUAL_PRODUCTS

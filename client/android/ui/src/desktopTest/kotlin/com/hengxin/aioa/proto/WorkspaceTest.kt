@@ -96,7 +96,7 @@ class WorkspaceTest {
         assertEquals(emptyList(), Workspace.agentLines(MappedAgent("t", "x", "idle"), false, 0), "不是经映射接入又没进度: 没有次行")
         assertEquals(listOf("第 1 轮"), Workspace.agentLines(MappedAgent("t", "x", "idle", grant = "g"), false, 0), "经映射接入没派过活也写第几轮")
         assertEquals("离线前: 在做 · 2 分钟前", Workspace.staleLine(a, 1765500090000 + 2 * 60_000))
-        assertEquals(listOf("只在 Hark 对话里派活", "第 1 轮"), Workspace.agentLines(MappedAgent("t", "Hark", "idle", grant = "g"), false, 0))
+        assertEquals(listOf("在 Hark 对话里发需求, 它在那里回复", "第 1 轮"), Workspace.agentLines(MappedAgent("t", "Hark", "idle", grant = "g"), false, 0))
         assertTrue(Workspace.isManual(MappedAgent("t", "我的助手", "idle", product = "hark")), "有 product 先认 product")
         assertFalse(Workspace.isManual(MappedAgent("t", "Hark", "idle", product = "codex")))
         assertEquals("在做" to false, Workspace.chip(a), "会话已初始化不另出标签")
@@ -122,7 +122,7 @@ class WorkspaceTest {
         assertEquals(recordOf(src, "MANUAL_PASTE_LINE"), Workspace.MANUAL_LINE, "贴法")
         assertEquals(recordOf(src, "MAPPING_LEVEL_LABEL"), MappingLevel.entries.associate { it.wire to it.label }, "层级")
         assertTrue(src.contains("const ROOM_KEY_PREFIX = \"r:\""))
-        assertTrue(src.contains("manualDispatchLine = (productName: string): string => `只在 ${'$'}{productName} 对话里派活`"), "Hark 标注同协议")
+        assertTrue(src.contains("manualDispatchLine = (productName: string): string => `在 ${'$'}{productName} 对话里发需求, 它在那里回复`"), "Hark 标注同协议")
         assertTrue(lineOf(src, "MANUAL_PRODUCTS").contains(Workspace.MANUAL_PRODUCTS.joinToString { "\"$it\"" }), "手动产品同协议")
     }
 

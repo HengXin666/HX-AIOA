@@ -80,7 +80,7 @@ test("接入语按产品 (#413): 改了某产品的提示词, 新颁发的接入
 
 test("用户触发的云 Agent (#534): 临时令牌, 轮询等活, 办完自行结束; 用服务端定义的那份指引, 乱写种类拒收", async () => {
   const p = await issue(["read", "listen", "send"], "Hark", { kind: "cloud-user", product: "claude" });
-  assert.ok(p.includes("群聊 IM") && p.includes("HXAIOA_HOME") && p.includes("hxaioa ctx send"), "云 Agent 指引, 产品不影响");
+  assert.ok(p.includes("持久工具") && p.includes("HXAIOA_HOME") && p.includes("hxaioa ctx send"), "云 Agent 指引, 产品不影响");
   assert.ok(p.includes("hxaioa ctx listen --poll") && p.includes("hxaioa ctx done"));
   await assert.rejects(post(["read"], "乱写种类", { kind: "cloud-poll" }), { status: 400 });
   const r = await post(["read"], "种类", { kind: "cloud-user" });
@@ -93,9 +93,9 @@ test("云 Agent 选产品 (#571): 用户触发按 CLOUD_PRODUCTS 收并存下, �
   assert.equal(r.body.grant.product, "manus");
   const g = await setupGuide(r.core, "https://aioa.test", r.body.token as string, null);
   assert.equal(g?.product, "Manus");
-  assert.ok(g?.text.startsWith("## 这是什么"), "产品名在页标题 (#657), 正文从 这是什么 开始");
+  assert.ok(g?.text.startsWith("## 令牌权限"), "产品名在页标题 (#657), 正文直接从权限开始, 没有自我介绍 (#659)");
   const other = await issue(["read", "listen", "send"], "云其他", { kind: "cloud-user", product: "other" });
-  assert.ok(other.startsWith("## 这是什么"), "其他云 Agent 同一份正文");
+  assert.ok(other.startsWith("## 令牌权限"), "其他云 Agent 同一份正文");
   await assert.rejects(post(["read"], "本地产品", { kind: "cloud-user", product: "codex" }), { status: 400 });
   await assert.rejects(post(["read"], "云产品给本地", { product: "manus" }), { status: 400 });
 });

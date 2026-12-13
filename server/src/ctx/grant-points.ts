@@ -17,8 +17,8 @@ export type GrantPoints = {
   "agent.grant.issue": { in: { uid: string; req: GrantReq; minted: Minted; now: number; workspace: boolean }; out: { grant: CtxGrant; token: string; workspace?: { tok: string } } };
   // pending: 关联的代码权限没收回成 (hxoad 离线), 等它在线补删
   "agent.grant.revoke": { in: { grant: CtxGrant; cause: GrantCause }; out: { revoked: boolean; pending?: boolean } };
-  // 网页指引里 ctx 登录之后还要给的登录段 (如 hxoa), 按外接令牌明文现算, 不落库
-  "agent.grant.login": { in: { grant: CtxGrant; token: string }; out: { logins: string[] } };
+  // 网页指引里 ctx 登录之后还要给的登录段 (如 hxoa), 按外接令牌明文现算, 不落库; vars 给代发接入说明的模板变量 (如 hxoaBase / hxoaToken)
+  "agent.grant.login": { in: { grant: CtxGrant; token: string }; out: { logins: string[]; vars?: Record<string, string> } };
   // 接入链接 (agent-setup 页) 被读取 (#653): client 是读取方的 User-Agent; 结果是记下的第一次读取时间, 经授权读接口下发给接入进度
   "agent.grant.open": { in: { grant: CtxGrant; client: string | null; now: number }; out: { opened?: number } };
   // 接入说明页的响应 (#657): title / text 缺省表示凭据无效; accept 是请求的 Accept 头

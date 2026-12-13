@@ -149,9 +149,9 @@ export function progressText(c: ProgressCard): string {
 // ---- 切点 ui.chat.card.progress 的 core: 实现: 卡片 -> 显示模型, 两端再画成 KitAgentCard (安卓 proto/ProgressCard.kt 同规则, 样例 fixtures/progress-card/faces.json) ----
 // 在做蓝, 已完成绿 (与进度条同色), 需要你看黄, 待开工灰
 export const PROGRESS_STATE_TONE: Record<ProgressState, ViewTone> = { queued: "muted", working: "primary", blocked: "warning", done: "success" };
-// Hark 这类只在自己对话里干活的: 小事实里多一格 "Hark 只在 Hark 对话里派活" (手机宽度放不进标题行)
+// Hark 这类只在自己对话里干活的: 小事实里多一格 "Hark: 在 Hark 对话里发需求, 它在那里回复" (手机宽度放不进标题行)
 export const PROGRESS_HARK_LABEL = "Hark";
-export const PROGRESS_HARK_ONLY = "只在 Hark 对话里派活";
+export const PROGRESS_HARK_ONLY = "在 Hark 对话里发需求, 它在那里回复";
 export const PROGRESS_BLOCKER_LABEL = "卡点";
 export const PROGRESS_PLAN_DONE = "计划做完";
 // hxoa 检查点的常见阶段写中文; 认不出的原样 (进度卡与群信息工作区段同用)

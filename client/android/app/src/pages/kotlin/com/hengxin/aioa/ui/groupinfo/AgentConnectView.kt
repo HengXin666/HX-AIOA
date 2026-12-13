@@ -359,7 +359,7 @@ fun AgentConnectView(
                 val kind = v.kind
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
-                        // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 选了账号改为说派活发到新对话; 其他用户触发是一行说明
+                        // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 选了账号改为说接入说明发到新对话; 其他用户触发是一行说明
                         ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() && (v.target != null || !ConnectWs.noteIsLimit(kind, v.product)) }?.let {
                             // 选了账号后只是一行说明, 不再是整宽提示卡 (#654 盲审)
                             if (ConnectWs.noteIsLimit(kind, v.product) && v.target == null) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary)

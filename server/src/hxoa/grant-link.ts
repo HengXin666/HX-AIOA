@@ -66,6 +66,6 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const l = hub.mappings.loginOf(jp.input.grant.id);
     const secret = l ? await unseal(jp.input.token, l.sealed).catch(() => null) : null;
     if (!l || !secret) return out;
-    return { logins: [...out.logins, say(ctx.core().prompts, LOGIN_PROMPT, { name: jp.input.grant.name, hxoaBase: l.base, hxoaToken: secret })] };
+    return { logins: [...out.logins, say(ctx.core().prompts, LOGIN_PROMPT, { name: jp.input.grant.name, hxoaBase: l.base, hxoaToken: secret })], vars: { ...out.vars, hxoaBase: l.base, hxoaToken: secret } };
   },
 };

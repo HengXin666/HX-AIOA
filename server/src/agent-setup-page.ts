@@ -1,33 +1,15 @@
-import { CTX_MENTION_DEFAULT, CTX_TOKEN_PREFIX, KEY_PREFIX, MAPPING_TOKEN_EXPIRES, PATH_AGENT_SETUP, kindTitle, productName, sessionViaOf, type AgentKind, type CtxGrant, type CtxMentionMode } from "@hx-aioa/protocol";
+import { CTX_TOKEN_PREFIX, KEY_PREFIX, PATH_AGENT_SETUP, kindTitle, productName, type AgentKind } from "@hx-aioa/protocol";
 import { baseOf, setupText } from "./api-chats";
 import { GET } from "./constants";
 import type { Core } from "./core";
 import { scopeText } from "./ctx/access";
 import { grantLogins, grantOpen, setupPage } from "./ctx/grant-points";
-import { promptOf } from "./ctx/grants-api";
+import { grantVars, promptOf } from "./ctx/grants-api";
 
 const PAGE_RE = new RegExp(`^${PATH_AGENT_SETUP.replace("{secret}", "([^/]+)")}$`);
-// 写给 Agent 读: 谁的 @ 会送到它 (#657)
-const MENTION_WHO: Record<CtxMentionMode, string> = { self: "只有我", all: "群里任何人", list: "我指定的成员" };
-const ON = "1";
 
 // product: 主人在接入窗口里点的产品名 (#571), 兜底的 "其他" 为空串
 type Guide = { kind: AgentKind; product: string; text: string };
-
-const expiresText = (at: number): string => (at >= MAPPING_TOKEN_EXPIRES ? "" : `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`);
-
-// 按令牌算的说明变量 (#657): 有效期, 谁能 @, 主人交代事情走网关还是手动对话, 回复会不会被转进群
-function grantVars(g: CtxGrant, workspace: boolean): Record<string, string> {
-  const via = workspace ? sessionViaOf(g.product, g.target) : undefined;
-  const gateway = via === "gateway" && !!g.target;
-  return {
-    expires: expiresText(g.expires),
-    mention: MENTION_WHO[(g.mention ?? CTX_MENTION_DEFAULT).mode],
-    gateway: gateway ? ON : "",
-    manual: via === "manual" ? ON : "",
-    archive: gateway && g.archive !== false ? ON : "",
-  };
-}
 
 // 凭据就是地址里的那一段: 外接令牌给本地 Agent / 用户触发的云 Agent 的指引, 群密钥给定时巡群的云 Agent 的指引
 export async function setupGuide(core: Core, base: string, secret: string, ua: string | null): Promise<Guide | null> {
