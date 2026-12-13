@@ -1,4 +1,4 @@
-import { AGENT_KINDS, AGENT_FAMILY_LABEL, ctxBotMentionable, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
+import { AGENT_KINDS, AGENT_FAMILY_LABEL, ctxBotMentionable, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
 import { Fragment, useEffect, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
@@ -16,7 +16,7 @@ const POLL_NOTE = `${AGENT_FAMILY_LABEL.cloud} · 群主接入`;
 
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 
-// @ 候选 (对照安卓 ch-mention, #131 #351 #661): 只列本群: 全体, 本群收 @ 的 Agent (与右栏同一批, 备注写种类与谁接入), 本群成员; 成员只在第一次弹出时取一页
+// 切点 ui.chat.mention.candidates 的 core: 候选来源 (对照安卓 ch-mention, #131 #351 #661), 分段与去重在 mention-groups.ts: 只列本群: 全体, 本群收 @ 的 Agent (与右栏同一批, 备注写种类与谁接入), 本群成员; 成员只在第一次弹出时取一页
 export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean): CandidateInput {
   const [users, setUsers] = useState<Candidate[] | null>(null);
   const room = Boolean(meta?.members);
@@ -58,7 +58,7 @@ export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[
   if (!flat.length) return null;
   const at = flat[index]?.key;
   return (
-    <ul role="listbox" aria-label="@ 选择" className="absolute bottom-full left-0 z-20 mb-2 max-h-96 w-72 max-w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
+    <ul role="listbox" aria-label="@ 选择" data-point={POINT_MENTION_CANDIDATES} className="absolute bottom-full left-0 z-20 mb-2 max-h-96 w-72 max-w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
       {groups.map((g) => (
         <Fragment key={g.key}>
           {g.label && (

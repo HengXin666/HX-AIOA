@@ -1,7 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -17,17 +16,17 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.KitError
 import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.Sheet
-import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.aioa.kit.KitOverlay
+import com.hengxin.aioa.kit.KitOverlayKind
 import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.link.NavTarget
-import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxGrantTarget
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
+import com.hengxin.aioa.proto.MentionState
 import com.hengxin.aioa.proto.RailState
 import com.hengxin.aioa.ui.cloudagent.CA_PLUGIN
 import com.hengxin.aioa.ui.cloudagent.CaAccount
@@ -39,13 +38,12 @@ import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
 import com.hengxin.aioa.ui.cloudagent.CloudAgentChat
 import com.hengxin.aioa.ui.cloudagent.rememberCloudStream
 import com.hengxin.aioa.ui.ctx.CtxApi
-import com.hengxin.aioa.ui.groupinfo.botBrand
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 // 临时对话的高度: 嵌对话时给定高, 让对话自己滚
-private val SHEET_H = 560.dp
+private val SHEET_H = 620.dp
 private const val EVENT_BUFFER = 64
 
 /** 自己发的 @ 的投递状态 (#661, 切点 agent.mention.status): 消息在屏上时问; 有等它来取的隔一会儿再问, 问满就停。 */
@@ -75,23 +73,22 @@ internal fun DeliveryLine(channel: String, seq: Long, onOpen: (MentionDelivery) 
 internal fun botSub(b: CtxChatBot): String = "${b.kind?.title ?: AgentKinds.UNKNOWN} · ${b.issuer.name} 接入" + if (b.joined) "" else " · ${RailState.NOT_JOINED.label}"
 
 /**
- * 切点 ui.chat.agent.chat (#661, 同 Web AgentChat): 临时窗口, 画法在 app/src/pages 的 AgentChatView; 是我接入且接了网关账号的就地嵌云 Agent 插件的对话,
- * "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的只说在群里 @ 它。
+ * 切点 ui.chat.agent.chat (#661, 同 Web AgentChat): 临时窗口 (KitOverlay 底部弹层, 右上 X), 画法在 app/src/pages 的 AgentChatView; 是我接入且接了网关账号的就地嵌云 Agent 插件的对话,
+ * "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话, 送达失败时不叫人再去群里 @ (MentionDeliveries.note)。
  */
 @Composable
-internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, featured: AgentFeatured?, onClose: () -> Unit) {
+internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, onClose: () -> Unit) {
     val target = bot?.target?.takeIf { bot.issuer.id == Me.uid }
     val title = bot?.name ?: name
     // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号 (同 Web AgentChat)
     var account by remember { mutableStateOf<String?>(null) }
-    val sub = bot?.let(::botSub).orEmpty() + (account?.takeIf { it != title }?.let { " · 网关账号 $it" } ?: "")
-    Sheet(onClose) {
-        SheetHeader(title)
+    KitOverlay(onClose, KitOverlayKind.Sheet) {
         AgentChatView(
-            title, sub, bot?.let { b -> featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) } }, status,
+            title, MentionDeliveries.sub(bot?.let(::botSub).orEmpty(), account, title), status,
             onOpenFull = target?.let { t -> { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t))) } },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (target != null) Modifier.height(SHEET_H) else Modifier),
-            note = if (bot?.canMention == false) MentionDeliveries.NO_GROUP_AT else if (bot?.target != null) MentionDeliveries.PRIVATE_CHAT else MentionDeliveries.GROUP_CHAT,
+            onClose = onClose,
+            modifier = if (target != null) Modifier.height(SHEET_H) else Modifier,
+            note = MentionDeliveries.note(bot?.canMention, bot?.target != null, status?.state == MentionState.FAILED),
             chat = target?.let { t -> { m -> TargetChat(t, m) { account = it } } },
         )
     }

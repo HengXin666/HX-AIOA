@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.AioaShape
+import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.proto.MentionGroups
@@ -27,9 +28,9 @@ import com.hengxin.aioa.proto.MentionGroups
 private val LIST_MAX = 280.dp
 private val FACE = 32.dp
 
-/** 输入 "@" 弹出的选择卡, 分组同 Web (#661): 只列本群, 全体 (无组头), 云 Agent (本群已接入的), 群成员。 */
+/** 输入 "@" 弹出的选择卡, 分组同 Web (#661): 只列本群, 全体 (无组头), Agent (本群收 @ 的), 群成员; 整张卡是切点 ui.chat.mention.candidates。 */
 @Composable
-fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) {
+fun MentionList(list: List<MentionTarget>, onPick: (MentionTarget) -> Unit) = Point(MentionGroups.POINT) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(Liuli.radius)
     Column(

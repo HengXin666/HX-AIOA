@@ -1,6 +1,6 @@
-import { AGENT_NOT_JOINED, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { AGENT_NOT_JOINED, agentChatNote, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { CircleAlert, CircleCheck, Clock, ExternalLink } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
@@ -19,9 +19,6 @@ const ICON: Record<MentionDelivery["state"], ReactNode> = {
   waiting: <Clock className="size-3 text-muted-foreground" />,
   failed: <CircleAlert className="size-3 text-sem-danger" />,
 };
-const PRIVATE_CHAT = "只有接入它的人能看它的对话; 在群里 @ 它说事, 它在群里回复。";
-const GROUP_CHAT = "它在群里回复, 没有单独的对话; 在群里 @ 它说事。";
-const NO_GROUP_AT = "它不收群里的 @, 只接接入它的人在对话里说的需求。";
 
 /** 这条消息里 @ 到的外接 Agent 各自的投递状态 (切点 agent.mention.status); 有等它来取的就隔一会儿再问。 */
 export function useMentionDeliveries(channel: string, seq: number, on: boolean): MentionDelivery[] | null {
@@ -64,9 +61,10 @@ export function MentionDeliveryLine({ channel, seq }: { channel: string; seq: nu
       {items.map((d) => (
         <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto gap-1 rounded-full bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
           {ICON[d.state]}
-          <span className="max-w-72 truncate">
+          <span className="max-w-96 truncate">
             @{d.name} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
           </span>
+          <ChevronRight className="size-3" />
         </Button>
       ))}
       {open && <AgentChat channel={channel} bot={bot} name={open.name} status={open} onClose={() => setOpen(null)} />}
@@ -76,7 +74,7 @@ export function MentionDeliveryLine({ channel, seq }: { channel: string; seq: nu
 
 /**
  * 切点 ui.chat.agent.chat (#661, 对标企业微信 / QQ 点群里的机器人): 临时窗口, 顶上是投递状态 (从 @ 进来时), 接了网关账号且是我接入的就地嵌和它的直接对话,
- * 另给 "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的只说在群里 @ 它。
+ * 另给 "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话 (协议 agentChatNote, 送达失败时不叫人再去群里 @)。
  */
 export function AgentChat({ channel, bot, name, status, onClose }: { channel: string; bot?: CtxChatBot; name?: string; status?: MentionDelivery; onClose: () => void }) {
   const me = useUser();
@@ -115,7 +113,7 @@ export function AgentChat({ channel, bot, name, status, onClose }: { channel: st
           <TargetChat target={target} onAccount={(a) => setAccount(a?.name || null)} />
         </div>
       ) : (
-        <KitQuiet icon={<KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : true }} name={title} size="sm" />}>{bot && !bot.canMention ? NO_GROUP_AT : bot?.target ? PRIVATE_CHAT : GROUP_CHAT}</KitQuiet>
+        <KitQuiet icon={<KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : true }} name={title} size="sm" />}>{agentChatNote(bot, status?.state === "failed")}</KitQuiet>
       )}
     </KitOverlay>
   );

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
@@ -51,39 +52,46 @@ private const val SCALE = 2f
 private const val OUT = "build/outputs/roborazzi/chat"
 private const val SETTLE_MS = 1600L
 private const val WALL_DIM = 0.35f
-private val SHEET_H = 560.dp
+private val SHEET_H = 620.dp
 private const val VEIL = 0.32f
 
 private val FEATURED = AgentFeatured(listOf("claude", "codex"), listOf("hark", "grok"))
 private val ME = Who("me", "HX", WhoKind.Me, Color.Unspecified)
 private val LIN = Who("lin", "林", WhoKind.Person, Color.Unspecified, role = "群主")
-// 显示名就是主人起的名称, 不带 "恒心的" 前缀; 同名的第二个接入加序号
-private val HARK2 = Who("ctx:h2", "Hark 2", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.CLOUD_USER, "恒心"))
+// 显示名就是主人起的名称, 不带 "HX的" 前缀; 次行写种类与谁接入 (同成员栏)
+private val GROK = Who("ctx:k1", "Grok", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.CLOUD_USER, "HX"))
 private val CLAUDE = Who("ctx:c1", "Claude Code", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.LOCAL, "小明"))
-private val BRAND = mapOf(HARK2.id to ("hark" to AgentKind.CLOUD_USER), CLAUDE.id to ("claude" to AgentKind.LOCAL), "ctx:h1" to ("hark" to AgentKind.CLOUD_USER), "ctx:g1" to ("gemini" to AgentKind.LOCAL), "ctx:x1" to ("codex" to AgentKind.LOCAL))
+private val BRAND = mapOf(GROK.id to ("grok" to AgentKind.CLOUD_USER), CLAUDE.id to ("claude" to AgentKind.LOCAL), "ctx:h1" to ("hark" to AgentKind.CLOUD_USER), "ctx:g1" to ("gemini" to AgentKind.LOCAL), "ctx:x1" to ("codex" to AgentKind.LOCAL))
 private fun brand(id: String, name: String) = BRAND[id]?.let { (p, k) -> botBrand(p, k, FEATURED, name, id) }
 
-private val DELIVERED = MentionDelivery("ctx:h2", "Hark 2", MentionState.DELIVERED)
-private val WAITING = MentionDelivery("ctx:c1", "Claude Code", MentionState.WAITING, "它现在没在听, 上线后会收到")
-private val FAILED = MentionDelivery("ctx:h1", "Hark", MentionState.FAILED, "这条没触发它 (看不到这个群或被过滤)")
+// 同协议 MENTION_REASON.waiting / .missed (服务端给原因, 两端只显示)
+private val DELIVERED = MentionDelivery(GROK.id, GROK.name, MentionState.DELIVERED)
+private val WAITING = MentionDelivery(CLAUDE.id, CLAUDE.name, MentionState.WAITING, "它现在没在听, 上线后会收到")
+private val FAILED = MentionDelivery("ctx:x1", "Codex", MentionState.FAILED, "它读不到本群或被过滤, 请接入它的人放开后再 @")
 private val DELIVERY = mapOf("m2" to listOf(DELIVERED), "m4" to listOf(WAITING), "m5" to listOf(FAILED))
+private const val ACCOUNT = "Grok 主力号"
 
-// 本群的 Agent (同 Web &mention 假数据): 定时巡群 1 个, 外接令牌 5 个 (Codex 只读, Gemini 我接入但没接入成功); 候选与成员栏都由 AgentKinds 的规则算
+// 本群的 Agent (同 Web &mention 假数据): 定时巡群 1 个, 外接令牌 6 个; Hark 只在主人的 Hark 对话里接活, 群里只读 (不进候选, 成员栏标只读); Gemini 我接入但没接入成功; 候选与成员栏都由 AgentKinds 的规则算
 private const val POLL = "构建机器人"
 private data class SBot(val id: String, val name: String, val kind: AgentKind, val issuer: String, val joined: Boolean, val canMention: Boolean, val state: RailState)
 private val BOTS = listOf(
-    SBot("ctx:h2", "Hark 2", AgentKind.CLOUD_USER, "恒心", true, true, RailState.BUSY),
-    SBot("ctx:h1", "Hark", AgentKind.CLOUD_USER, "恒心", true, true, RailState.OFFLINE),
-    SBot("ctx:c1", "Claude Code", AgentKind.LOCAL, "小明", true, true, RailState.ONLINE),
-    SBot("ctx:x1", "Codex", AgentKind.LOCAL, "小红", true, false, RailState.OFFLINE),
-    SBot("ctx:g1", "Gemini", AgentKind.LOCAL, "我", false, false, RailState.NOT_JOINED),
+    SBot(GROK.id, GROK.name, AgentKind.CLOUD_USER, "HX", true, true, RailState.ONLINE),
+    SBot("ctx:h1", "Hark", AgentKind.CLOUD_USER, "HX", true, false, RailState.OFFLINE),
+    SBot(CLAUDE.id, CLAUDE.name, AgentKind.LOCAL, "小明", true, true, RailState.OFFLINE),
+    SBot("ctx:x1", "Codex", AgentKind.LOCAL, "小红", true, true, RailState.ONLINE),
+    SBot("ctx:m1", "小明的助手", AgentKind.LOCAL, "小明", true, true, RailState.BUSY),
+    SBot("ctx:g1", "Gemini", AgentKind.LOCAL, "HX", false, false, RailState.NOT_JOINED),
 )
+private fun bot(id: String) = BOTS.first { it.id == id }
+private fun botSub(b: SBot) = "${b.kind.title} · ${b.issuer} 接入"
+// 群里 5 个人 (同 Web 假数据): 群主 林, 成员 小明, 小红, 张宇, 我 (HX)
+private val MEMBERS = listOf("小明" to "5 分钟前在线", "小红" to "在线", "张宇" to "昨天在线", "HX" to "在线")
 
 private data class MPick(val id: String, val name: String, val sub: String, val kind: MentionKind)
 // 候选: 只列收 @ 的 (AgentKinds.mentionable), 只读的 Codex 与没接入的 Gemini 不在; 备注写种类与谁接入
 private val PICKS = listOf(MPick("all", "全体成员", "5 人", MentionKind.All), MPick("agent:k1", POLL, "${AgentKinds.CLOUD} · ${AgentKinds.CLOUD_NOTE}", MentionKind.Cloud)) +
     BOTS.filter { AgentKinds.mentionable(it.joined, it.canMention) }.map { MPick(it.id, it.name, "${AgentKinds.familyLabel(it.kind)} · ${it.issuer} 接入", AgentKinds.mentionKind(it.kind)) } +
-    listOf(MPick("u_lin", "林", "群主", MentionKind.Member), MPick("u_xm", "小明", "成员", MentionKind.Member))
+    listOf(MPick("u_lin", "林", "群主", MentionKind.Member)) + MEMBERS.filter { it.first != ME.name }.map { (n, _) -> MPick("u_$n", n, "成员", MentionKind.Member) }
 
 private fun handler(after: (ChatMsg) -> (@Composable () -> Unit)? = { null }) = object : ChatRoomHandler {
     override suspend fun send(msg: ChatMsg) = true
@@ -107,7 +115,7 @@ private fun PickerRoom(draft: String, marks: List<String>, picker: Boolean) {
 private fun Picks() {
     val c = Aioa.colors
     val shape = RoundedCornerShape(Liuli.radius)
-    Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).padding(vertical = 6.dp)) {
+    Point(MentionGroups.POINT) { Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).padding(vertical = 6.dp)) {
         MentionGroups.of(PICKS, { it.kind }, { it.id }).forEach { (_, label, items) ->
             label.takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
             items.forEach { p ->
@@ -118,20 +126,22 @@ private fun Picks() {
                 }
             }
         }
-    }
+    } }
 }
+
+private val AT = listOf(GROK.name, CLAUDE.name, "Codex")
 
 @Composable
 private fun DeliveryRoom() {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             (baseMsgs() + listOf(
-                ChatMsg("m2", ME, "@Hark 2 帮我看下登录页的截图, 按钮间距对不对", "20:10", at = listOf("Hark 2", "Hark", "Claude Code")),
-                ChatMsg("a2", HARK2, "收到, 我先看截图再回你。", "20:11"),
-                ChatMsg("m4", ME, "@Claude Code 晚上跑一遍桌面测试", "20:12", at = listOf("Hark 2", "Hark", "Claude Code")),
-                ChatMsg("m5", ME, "@Hark 顺便更新周报", "20:13", at = listOf("Hark 2", "Hark", "Claude Code")),
+                ChatMsg("m2", ME, "@Grok 帮我看下登录页的截图, 按钮间距对不对", "20:10", at = AT),
+                ChatMsg("a2", GROK, "收到, 我先看截图再回你。", "20:11"),
+                ChatMsg("m4", ME, "@Claude Code 晚上跑一遍桌面测试", "20:12", at = AT),
+                ChatMsg("m5", ME, "@Codex 顺便更新周报", "20:13", at = AT),
             )).forEach { append(it, animate = false) }
-            subtitle = "Hark 2 处理中"
+            subtitle = "小明的助手 处理中"
         }
     }
     val h = remember { handler { m -> DELIVERY[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
@@ -144,27 +154,29 @@ private fun EmbeddedChat(m: Modifier) {
         ChatRoomState(ME) { "20:16" }.apply {
             listOf(
                 ChatMsg("c1", ME, "群里 @ 你说的: 帮我看下登录页的截图, 按钮间距对不对", "20:10", divider = "今天 20:10"),
-                ChatMsg("c2", HARK2, "看了, 主按钮与次按钮间距 8, 规范是 12, 我在 #661 里改。", "20:12"),
+                ChatMsg("c2", GROK, "看了, 主按钮与次按钮间距 8, 规范是 12, 我在 #661 里改。", "20:12"),
             ).forEach { append(it, animate = false) }
             names = false
+            hint = "发给 $ACCOUNT"
         }
     }
     val h = remember { handler() }
-    Box(m) { ChatRoom(room, h, "Hark 2", header = false) }
+    Box(m) { ChatRoom(room, h, GROK.name, header = false) }
 }
 
 @Composable
-private fun AgentSheet(status: MentionDelivery?, embedded: Boolean) {
-    // 同 App AgentChatSheet 的 Sheet (弹层在单独窗口里, 截图按 OverlayShotTest 画同一张琉璃面与遮罩)
+private fun AgentSheet(status: MentionDelivery, embedded: Boolean) {
+    // 同 App AgentChatSheet 的 KitOverlay 底部弹层 (弹层在单独窗口里, 截图按 OverlayShotTest 画同一张琉璃面与遮罩); 嵌对话的是我接入且接了网关账号的 Grok
     val shape = RoundedCornerShape(Liuli.radius)
+    val b = bot(status.id)
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = VEIL)))
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SheetSurface(Modifier.fillMaxWidth().padding(8.dp).overlayGlass(shape, OverlayTier.sheet)) {
-        SheetHeader(if (embedded) "Hark 2" else "Hark")
         AgentChatView(
-            if (embedded) "Hark 2" else "Hark", "${AgentKinds.CLOUD} · 恒心 接入", brand(if (embedded) "ctx:h2" else "ctx:h1", "Hark"), status,
+            b.name, MentionDeliveries.sub(botSub(b), if (embedded) ACCOUNT else null, b.name), status,
             onOpenFull = if (embedded) ({}) else null,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (embedded) Modifier.height(SHEET_H) else Modifier),
-            note = if (embedded) MentionDeliveries.PRIVATE_CHAT else MentionDeliveries.GROUP_CHAT,
+            onClose = {},
+            modifier = if (embedded) Modifier.height(SHEET_H) else Modifier,
+            note = MentionDeliveries.note(b.canMention, embedded, status.state == MentionState.FAILED),
             chat = if (embedded) ({ m -> EmbeddedChat(m) }) else null,
         )
     } }
@@ -172,7 +184,7 @@ private fun AgentSheet(status: MentionDelivery?, embedded: Boolean) {
 
 // 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
 private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, null, poll = true)) +
-    BOTS.map { RailAgent(it.id, it.name, "${it.kind.title} · ${it.issuer} 接入", it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention).takeIf { _ -> it.joined }) }
+    BOTS.map { RailAgent(it.id, it.name, botSub(it), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention).takeIf { _ -> it.joined }) }
 
 /** 成员页 (同 App RoomMembersPage): Agent 在前, 再是群主 · 管理员与成员。 */
 @Composable
@@ -183,11 +195,8 @@ private fun MembersPage() {
         RailAgentsView(RAIL, {})
         SectionTitle("群主 · 管理员", 1)
         KitRowGroup { KitRow("林", "在线", lead = { KitAvatar("林", 40.dp, Face.Person(null)) }) }
-        SectionTitle(AgentKinds.MEMBERS, 2)
-        KitRowGroup {
-            KitRow("小明", "5 分钟前在线", lead = { KitAvatar("小明", 40.dp, Face.Person(null)) })
-            KitRow("HX", "在线", lead = { KitAvatar("HX", 40.dp, Face.Person(null)) })
-        }
+        SectionTitle(AgentKinds.MEMBERS, MEMBERS.size)
+        KitRowGroup { MEMBERS.forEach { (n, s) -> KitRow(n, s, lead = { KitAvatar(n, 40.dp, Face.Person(null)) }) } }
     }
 }
 
@@ -211,7 +220,7 @@ class MentionShotTest {
         onRoot().captureRoboImage("$OUT/$name.png")
     }
 
-    @Test fun 候选() = shot(true, "09-mention-picker", { onNodeWithText(MentionGroups.AGENTS).assertExists(); onNodeWithText(POLL).assertExists(); onAllNodesWithText("Codex").assertCountEquals(0) }) { PickerRoom("@", emptyList(), true) }
+    @Test fun 候选() = shot(true, "09-mention-picker", { onNodeWithText(MentionGroups.AGENTS).assertExists(); onNodeWithText(POLL).assertExists(); onAllNodesWithText("Hark").assertCountEquals(0); onAllNodesWithText("Gemini").assertCountEquals(0); onNodeWithText("张宇").assertExists() }) { PickerRoom("@", emptyList(), true) }
 
     @Test fun 输入框实体() = shot(true, "09-mention-entity") { PickerRoom("请 @Hark 2 看下登录页 ", listOf("@Hark 2"), false) }
 
@@ -219,9 +228,9 @@ class MentionShotTest {
 
     @Test fun 投递状态_亮色() = shot(false, "09-mention-delivery-light") { DeliveryRoom() }
 
-    @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists() }) { DeliveryRoom(); AgentSheet(DELIVERED, true) }
+    @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists() }) { DeliveryRoom(); AgentSheet(DELIVERED, true) }
 
-    @Test fun 临时对话_失败() = shot(true, "09-agent-chat-failed", { onAllNodesWithText(FAILED.line).assertCountEquals(2) }) { DeliveryRoom(); AgentSheet(FAILED, false) }
+    @Test fun 临时对话_失败() = shot(true, "09-agent-chat-failed", { onAllNodesWithText(FAILED.line).assertCountEquals(2); onNodeWithText(MentionDeliveries.GROUP_CHAT).assertExists(); onAllNodesWithText(MentionDeliveries.ASK_IN_GROUP, substring = true).assertCountEquals(0) }) { DeliveryRoom(); AgentSheet(FAILED, false) }
 
-    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onNodeWithText(AgentKinds.READ_ONLY).assertExists(); onNodeWithText(POLL).assertExists() }) { MembersPage() }
+    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onNodeWithText(AgentKinds.READ_ONLY).assertExists(); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists() }) { MembersPage() }
 }

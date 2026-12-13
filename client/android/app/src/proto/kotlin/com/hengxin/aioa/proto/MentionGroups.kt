@@ -10,6 +10,8 @@ object MentionGroups {
     // 同协议 MENTION_AGENTS_LABEL
     const val AGENTS = "Agent"
     const val MEMBERS = "群成员"
+    /** 具名切点 (同协议 POINT_MENTION_CANDIDATES): 候选来源, 分段, 去重, 排除只读; 本对象与 CtxModel.botTargets 是它的 core: 实现。 */
+    const val POINT = "ui.chat.mention.candidates"
     private const val PER_GROUP = 6
     private val AGENT_KINDS = listOf(MentionKind.Cloud, MentionKind.Agent, MentionKind.Local)
 

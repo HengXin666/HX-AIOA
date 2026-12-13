@@ -168,8 +168,8 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
         }
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
-    chatWith?.let { b -> AgentChatSheet(b, b.name, null, ctxRoom?.featured) { chatWith = null } }
-    pollWith?.let { n -> AgentChatSheet(null, n, null, ctxRoom?.featured) { pollWith = null } }
+    chatWith?.let { b -> AgentChatSheet(b, b.name, null) { chatWith = null } }
+    pollWith?.let { n -> AgentChatSheet(null, n, null) { pollWith = null } }
 }
 
 /** 移出群确认 (#139): 说清楚移出后的后果。 */

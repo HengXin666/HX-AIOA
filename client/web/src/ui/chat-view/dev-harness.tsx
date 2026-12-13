@@ -99,41 +99,44 @@ if (Q.has("progress")) {
   };
   MESSAGES.push(card("在做", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
 }
-// &mention (#661): 我接入的 Hark 2 (接了网关账号) 与 Claude Code 都收 @, 还有一个没接入成功的 Muse; 小红的 Codex 只读 (右栏标只读, 不进候选); 我 @ 它们的消息下面有投递状态, 点开是临时对话
+// &mention (#661, 同安卓 MentionShotTest): 我接入的 Grok (接了网关账号 Grok 主力号) 收 @; Hark 只在主人的 Hark 对话里接活, 群里只读 (右栏标只读, 不进候选); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
+// 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
 const MENTION = Q.has("mention");
-const HARK_TARGET = { gateway: "abcd1234", agentId: "a_hark", accountId: "acc_h", projectId: "p_h" };
+const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
-  { id: "ctx:ctx_hark2", name: "Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, target: HARK_TARGET },
-  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "cloud-user", product: "claude", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true },
-  { id: "ctx:ctx_muse", name: "Muse", label: "Muse", kind: "cloud-user", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
+  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, target: GROK_TARGET },
+  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "HX" }, canMention: false, joined: true },
+  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
+  { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
+  { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
 ];
-const BOTS = MENTION ? [...CLOUD_BOTS, ...MOCK_BOTS] : MOCK_BOTS;
+const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : MOCK_BOTS;
 if (MENTION) {
   MESSAGES.push(
-    ev(me, "@Hark 2 @Claude Code 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_hark2", "ctx:ctx_claude"] }),
-    ev(src("ctx:ctx_claude", "Claude Code", "ctx"), "看了, 侧栏处理中与离线都对, 只有 Hark 2 的对话要你自己点开看。", 1.5),
+    ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),
+    ev(src("ctx:ctx_grok", "Grok", "ctx"), "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", 1.5),
     ev(me, "@Claude Code 再跑一遍 e2e", 1, { mentions: ["ctx:ctx_claude"] }),
   );
 }
 const DELIVERY: Record<string, { id: string; name: string; state: string; reason?: string }[]> = {
-  "e-hark": [
-    { id: "ctx:ctx_hark2", name: "Hark 2", state: "failed", reason: MENTION_REASON.missed },
-    { id: "ctx:ctx_claude", name: "Claude Code", state: "delivered" },
+  "e-grok": [
+    { id: "ctx:ctx_grok", name: "Grok", state: "delivered" },
+    { id: "ctx:ctx_codex", name: "Codex", state: "failed", reason: MENTION_REASON.missed },
   ],
-  "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: "它现在没在听, 上线后会收到" }],
+  "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
 };
-const HARK_MSGS = [
-  { id: "h1", role: "user", text: "你以 \"Hark 2\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
+const GROK_MSGS = [
+  { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
   { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 也可以直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
 ];
 // 假的云 Agent 网关: 临时对话里嵌的对话组件要读账号, 会话, 消息
 function caRoute(path: string): unknown {
   const p = path.replace(/^.*\/cloud-agent/, "");
-  if (p.endsWith("/accounts")) return { groups: [], accounts: [{ id: "acc_h", email: "hark@example.com", name: "Hark 主力号", status: "online", groupId: "ungrouped" }] };
-  if (p.endsWith("/quota")) return { accountId: "acc_h", meters: [{ id: "daily", label: "今日额度", used: 300_000, limit: 1_000_000, unit: "token", percent: 30 }] };
+  if (p.endsWith("/accounts")) return { groups: [], accounts: [{ id: "acc_g", email: "grok@example.com", name: "Grok 主力号", status: "online", groupId: "ungrouped" }] };
+  if (p.endsWith("/quota")) return { accountId: "acc_g", meters: [{ id: "daily", label: "今日额度", used: 300_000, limit: 1_000_000, unit: "token", percent: 30 }] };
   if (p.endsWith("/runs")) return { runs: [] };
-  if (p.endsWith("/projects")) return { projects: [{ id: "p_h", kind: "project", title: "接入 Hark 2", activityAt: NOW - 29 * MIN }] };
-  if (p.includes("/messages")) return { messages: HARK_MSGS };
+  if (p.endsWith("/projects")) return { projects: [{ id: "p_g", kind: "project", title: "接入 Grok", activityAt: NOW - 29 * MIN }] };
+  if (p.includes("/messages")) return { messages: GROK_MSGS };
   return { ok: true };
 }
 const UNREAD = Number(Q.get("unread")) || 0;
@@ -210,7 +213,7 @@ function route(url: URL, init?: RequestInit): unknown {
   const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
   if (status) {
     const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
-    return { items: DELIVERY[m?.data.title.includes("Hark 2") ? "e-hark" : "e-wait"] ?? [] };
+    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : "e-wait"] ?? [] };
   }
   if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {
@@ -286,7 +289,7 @@ export default function ChatHarness() {
         projects.receive({ t: "projects", full: VIEW });
         projects.enter(JOIN ? "j:qa" : "j:dev");
         // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
-        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_claude", name: "Claude Code" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);

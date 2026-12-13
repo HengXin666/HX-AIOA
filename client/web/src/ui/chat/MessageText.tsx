@@ -1,3 +1,4 @@
+import { POINT_MESSAGE_MENTION } from "@hx-aioa/protocol";
 import { Markdown } from "@hx/ui/agent";
 import { memo, useMemo, type ComponentProps } from "react";
 import { MENTION_RE } from "../MessageParts";
@@ -14,7 +15,7 @@ type MdNode = {
 const SKIP = new Set(["link", "linkReference", "inlineCode", "code", "html"]);
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// @ 到的名字 (#661) 整段算一个提及, 含空格也认 ("@Hark 2"), 长的先比; 其余照 MENTION_RE
+// 切点 ui.chat.message.mention 的 core: @ 到的名字 (#661) 整段算一个提及, 含空格也认 ("@Hark 2"), 长的先比; 其余照 MENTION_RE
 export function mentionRe(names: readonly string[] = []): RegExp {
   const known = names.filter((n) => n.trim()).sort((a, b) => b.length - a.length).map((n) => escape(`@${n}`));
   return known.length ? new RegExp(`(${known.join("|")}(?=$|[\\s,.!?，。])|${MENTION_RE.source.slice(1, -1)})`, "g") : MENTION_RE;
@@ -45,7 +46,7 @@ export const remarkMentions = (names?: readonly string[]) => (tree: MdNode) => w
 const PLUGINS = [() => remarkMentions()];
 function Span({ node: _node, ...p }: ComponentProps<"span"> & { node?: unknown }) {
   const mention = typeof p.children === "string" && p.children.startsWith("@");
-  return <span {...p} className={mention ? MENTION_CLASS : p.className} />;
+  return mention ? <span {...p} className={MENTION_CLASS} data-point={POINT_MESSAGE_MENTION} /> : <span {...p} />;
 }
 const COMPONENTS = { span: Span };
 

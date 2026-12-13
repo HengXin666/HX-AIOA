@@ -8,7 +8,7 @@ function ok(cond: unknown, what: string): void {
   if (!cond) throw new Error(`失败: ${what}`);
 }
 const html = (t: string) => renderToStaticMarkup(<MessageText text={t} />);
-const mention = (name: string) => new RegExp(`<span class="aioa-mention[^"]*">${name}</span>`);
+const mention = (name: string) => new RegExp(`<span class="aioa-mention[^"]*" data-point="ui.chat.message.mention">${name}</span>`);
 
 ok(mention("@小明").test(html("@小明 看下")), "@ 提及着色");
 ok(mention("@HX").test(html("**粗** 然后 @HX")), "和粗体同一段也认");

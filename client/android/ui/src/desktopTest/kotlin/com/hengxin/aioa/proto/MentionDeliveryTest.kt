@@ -36,5 +36,23 @@ class MentionDeliveryTest {
         assertEquals(RailState.OFFLINE, MentionDeliveries.rail(joined = true, busy = false, online = false))
     }
 
+    @Test fun 临时对话说明与协议逐字一致_失败时不叫人回群里at() {
+        listOf(MentionDeliveries.NO_GROUP_AT, MentionDeliveries.PRIVATE_CHAT, MentionDeliveries.GROUP_CHAT, MentionDeliveries.ASK_IN_GROUP).forEach { assertTrue("\"$it\"" in proto, it) }
+        assertEquals(MentionDeliveries.NO_GROUP_AT, MentionDeliveries.note(canMention = false, target = true, failed = false))
+        assertEquals(MentionDeliveries.GROUP_CHAT + MentionDeliveries.ASK_IN_GROUP, MentionDeliveries.note(canMention = true, target = false, failed = false))
+        assertEquals(MentionDeliveries.GROUP_CHAT, MentionDeliveries.note(canMention = true, target = false, failed = true))
+        assertEquals(MentionDeliveries.PRIVATE_CHAT, MentionDeliveries.note(canMention = null, target = true, failed = true))
+    }
+
+    @Test fun 次行写网关账号_同名不重复() {
+        assertEquals("云 Agent · HX 接入 · 网关账号 Grok 主力号", MentionDeliveries.sub("云 Agent · HX 接入", "Grok 主力号", "Grok"))
+        assertEquals("云 Agent · HX 接入", MentionDeliveries.sub("云 Agent · HX 接入", "Grok", "Grok"))
+    }
+
+    @Test fun 具名切点与协议一致() {
+        assertTrue("POINT_MENTION_CANDIDATES = \"${MentionGroups.POINT}\"" in proto)
+        assertTrue("POINT_MESSAGE_MENTION = \"${com.hengxin.aioa.kit.POINT_MESSAGE_MENTION}\"" in proto)
+    }
+
     @Test fun 只查外接Agent的at() = assertEquals(listOf("ctx:1"), MentionDeliveries.ctx(listOf("u1", "ctx:1", "agent:k", "all")))
 }

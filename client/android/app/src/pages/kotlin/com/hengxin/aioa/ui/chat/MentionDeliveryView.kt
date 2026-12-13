@@ -30,6 +30,8 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.proto.MentionDeliveries
@@ -42,6 +44,8 @@ private val FACE = 40.dp
 private val CHAT_CORNER = 12.dp
 private val CHIP_ICON = 12.dp
 private const val CHIP_SP = 11
+private const val SUB_SP = 13
+private const val CLOSE = "关闭"
 
 private fun icon(s: MentionState): String = when (s) {
     MentionState.DELIVERED -> "circle-check"
@@ -74,31 +78,31 @@ fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) 
                 Icon(icon(d.state), tint(d.state), CHIP_ICON)
                 Text("@${d.name} · ", c.textSecondary, CHIP_SP)
                 Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP)
+                Icon("chevron-right", c.textSecondary, CHIP_ICON)
             }
         }
     }
 }
 
 /**
- * 切点 ui.chat.agent.chat (#661, 对标企业微信 / QQ 点群里的机器人): 临时窗口的内容, 顶上一行 Agent (名字, 种类与谁接入, "打开完整对话"), 从 @ 进来时下面是投递状态;
- * 有单独对话 (我接入且接了网关账号) 就地嵌对话, 否则一句说明在哪里和它说话。chat 由 App 传云 Agent 插件的对话, 截图传 kit ChatRoom。
+ * 切点 ui.chat.agent.chat (#661, 对标企业微信 / QQ 点群里的机器人, 同 Web AgentChat): 临时窗口的内容, 头是名字与右上 X (ui-spec overlay-nav), 下面一行种类, 谁接入与网关账号,
+ * 从 @ 进来时再是投递状态; 有单独对话 (我接入且接了网关账号) 就地嵌对话并给 "打开完整对话", 否则一句说明在哪里和它说话 (MentionDeliveries.note)。chat 由 App 传云 Agent 插件的对话, 截图传 kit ChatRoom。
  */
 @Composable
 fun AgentChatView(
-    title: String, sub: String, brand: AgentBrand?, status: MentionDelivery?, onOpenFull: (() -> Unit)?, modifier: Modifier = Modifier,
+    title: String, sub: String, status: MentionDelivery?, onOpenFull: (() -> Unit)?, onClose: () -> Unit, modifier: Modifier = Modifier,
     note: String = MentionDeliveries.GROUP_CHAT, chat: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        KitRowGroup {
-            KitRow(
-                title, sub,
-                lead = { KitAvatar(title, FACE, Face.Agent(brand)) },
-                end = onOpenFull?.let { open -> { HxButton(MentionDeliveries.OPEN_FULL, open, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link") } },
-            )
+    val c = Aioa.colors
+    Column(modifier.fillMaxWidth()) {
+        SheetHeader(title, action = { TopBarSquare("x", onClose, label = CLOSE) })
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (chat != null) Modifier.weight(1f) else Modifier), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (sub.isNotEmpty()) Text(sub, c.textSecondary, SUB_SP, Modifier.padding(horizontal = 8.dp))
+            status?.let { KitNotice(it.line, tone(it.state), icon = icon(it.state)) }
+            if (chat != null) Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(CHAT_CORNER))) { chat(Modifier.fillMaxSize()) }
+            else KitQuiet(note, icon = "message-circle")
+            onOpenFull?.let { open -> HxButton(MentionDeliveries.OPEN_FULL, open, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link") }
         }
-        status?.let { KitNotice(it.line, tone(it.state), icon = icon(it.state)) }
-        if (chat != null) Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(CHAT_CORNER))) { chat(Modifier.fillMaxSize()) }
-        else KitQuiet(note, icon = "message-circle")
     }
 }
 

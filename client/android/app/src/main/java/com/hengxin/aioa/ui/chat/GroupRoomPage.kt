@@ -357,7 +357,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         { moreOpen = false },
     )
     if (notifyOpen) GroupNotifySheet(model, open) { notifyOpen = false }
-    chatWith?.let { d -> AgentChatSheet(owners[d.id], d.name, d, ctxRoom?.featured) { chatWith = null } }
+    chatWith?.let { d -> AgentChatSheet(owners[d.id], d.name, d) { chatWith = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     profile?.let { m -> ProfileSheet(model, open, m, members, ::mention, if (isOwner) ({ profile = null; sender = m }) else null) { profile = null } }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }

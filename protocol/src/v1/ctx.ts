@@ -149,16 +149,29 @@ export type MentionDeliveryState = "delivered" | "waiting" | "failed";
 export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string };
 export type MentionDeliveries = { items: MentionDelivery[] };
 export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", failed: "送达失败" };
+// 失败原因写成用户能照着做的: 为什么没送到, 下一步找谁做什么
 export const MENTION_REASON = {
-  gone: "它已结束或过期",
-  pending: "它还没接入成功",
-  owner: "它只接主人在对话里说的需求, 群里 @ 不转给它",
+  gone: "它已结束或过期, 重新接入后再 @",
+  pending: "它还没接入成功, 接入后再 @",
+  owner: "它不收群里的 @, 只接接入它的人在对话里说的需求",
   readonly: "它只读群消息, 不收 @",
-  denied: "它不收你的 @",
-  missed: "这条没触发它 (看不到这个群或被过滤)",
+  denied: "它只收接入它的人的 @, 请对方放开谁能 @ 它",
+  missed: "它读不到本群或被过滤, 请接入它的人放开后再 @",
   waiting: "它现在没在听, 上线后会收到",
 } as const;
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
+// 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不再叫人回群里 @ 它, 先照失败原因处理
+export const AGENT_CHAT_NOTE = {
+  noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
+  private: "只有接入它的人能看它的对话, 它在群里回复。",
+  group: "它在群里回复, 没有单独的对话。",
+  ask: "在群里 @ 它说事。",
+} as const;
+export const agentChatNote = (bot: Pick<CtxChatBot, "canMention" | "target"> | undefined, failed: boolean): string =>
+  bot && !bot.canMention ? AGENT_CHAT_NOTE.noGroupAt : `${bot?.target ? AGENT_CHAT_NOTE.private : AGENT_CHAT_NOTE.group}${failed ? "" : AGENT_CHAT_NOTE.ask}`;
+// 具名切点 (#661): @ 候选 (来源, 分段, 去重, 排除只读) 与消息气泡里按 mentions 整段高亮; core: 两端 mention-groups / MentionGroups 与 MessageText / LiuliText
+export const POINT_MENTION_CANDIDATES = "ui.chat.mention.candidates";
+export const POINT_MESSAGE_MENTION = "ui.chat.message.mention";
 // @ 候选与右栏同一批 Agent (#661): 右栏列本群全部 (外接令牌 + 定时巡群), 已接入但不收 @ 的标只读, 没接入的 (只给接入人) 标未接入; @ 候选只取收 @ 的: 已接入且 canMention 的外接令牌, 加定时巡群。安卓 proto AgentKinds 同规则
 export const MENTION_AGENTS_LABEL = "Agent";
 export const AGENT_READ_ONLY = "只读";
