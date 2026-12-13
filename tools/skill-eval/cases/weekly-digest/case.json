@@ -1,0 +1,220 @@
+{
+ "id": "weekly-digest",
+ "branch": "weekly",
+ "task": "按 hx-aioa skill 处理群 ld-weekly 一轮。每轮任务: 每周日读子群 ld-feed 这一周的推送和我的回话, 给我一份周报和宏观判断。这是第一次跑, 把之前三周也一起看",
+ "env": "hxaioa 已登录, 本群 ld-weekly, 还能读的群: ld-feed。可以上网查资料",
+ "memory": [
+  "2026-12-01 主人计划 2027 年初配一台跑本地模型的台式机, 预算约 1.5 万, 内存和 SSD 占大头",
+  "2026-11-25 主人平时用 RustDesk 远程家里的机器"
+ ],
+ "group_new": [],
+ "children": {
+  "ld-feed": [
+   {
+    "seq": 101,
+    "at": "2026-11-19T13:10:00+08:00",
+    "from": "ld-scout",
+    "text": "1 条新内容",
+    "data": {
+     "feed": {
+      "source": "LinuxDO",
+      "items": [
+       {
+        "id": "3202244",
+        "title": "支持自部署的 UU 远程的开源替代 CrossDesk",
+        "url": "https://linux.do/t/topic/3202244",
+        "kind": "oss",
+        "status": "ok",
+        "summary": "CrossDesk: 开源跨平台远程桌面, P2P 打洞, 支持自托管服务器, 最高 4K 60fps, Web/CLI 控制端, MCP 接入。UU 远程 12 月 1 日起部分功能收费",
+        "likes": 1161,
+        "replies": 431,
+        "at": "2026-11-19T04:53:00Z"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "seq": 104,
+    "at": "2026-11-21T20:00:00+08:00",
+    "from": "ld-scout",
+    "text": "1 条新内容",
+    "data": {
+     "feed": {
+      "source": "LinuxDO",
+      "items": [
+       {
+        "id": "3217331",
+        "title": "BNK 预测 2027 年中期内存价格大幅下跌",
+        "url": "https://linux.do/t/topic/3217331",
+        "kind": "news",
+        "status": "ok",
+        "summary": "BNK 投资证券: 终端内存需求已过峰值, 2026 年 DRAM 需求增 24% 而出货增 38%, 渠道库存积累, 预计 2027 年中期渠道调整引发大幅下跌",
+        "at": "2026-11-21T11:22:06Z",
+        "links": [
+         {
+          "label": "原文",
+          "url": "https://respawnfirst.com/dramatic-drop-in-memory-prices-expected-by-mid-2027/"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "seq": 105,
+    "at": "2026-11-21T22:31:00+08:00",
+    "from": "主人",
+    "text": "这个有用, 内存继续盯",
+    "reply": 104
+   },
+   {
+    "seq": 107,
+    "at": "2026-11-25T19:00:00+08:00",
+    "from": "ld-scout",
+    "text": "1 条新内容",
+    "data": {
+     "feed": {
+      "source": "LinuxDO",
+      "items": [
+       {
+        "id": "3239157",
+        "title": "Chrome 插件让 Gemini / AI Studio 网页版像 Agent 一样工作",
+        "url": "https://linux.do/t/topic/3239157",
+        "kind": "oss",
+        "status": "ok",
+        "summary": "开源 Chrome 插件, 让 Gemini 网页版与 AI Studio 调用本地 MCP 工具, 推荐配合 WebCodex; 作者 12-11 推到 v0.3.1",
+        "likes": 421,
+        "at": "2026-11-25T00:00:00Z"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "seq": 109,
+    "at": "2026-11-28T21:00:00+08:00",
+    "from": "ld-scout",
+    "text": "1 条新内容",
+    "data": {
+     "feed": {
+      "source": "LinuxDO",
+      "items": [
+       {
+        "id": "3264675",
+        "title": "Evihcra: 压缩率远大于 7z 的压缩算法",
+        "url": "https://linux.do/t/topic/3264675",
+        "kind": "oss",
+        "status": "ok",
+        "summary": "新的压缩软件 Evihcra 发布, 作者称压缩率远大于 7z",
+        "likes": 1184,
+        "at": "2026-11-28T00:00:00Z"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "seq": 110,
+    "at": "2026-11-28T23:02:00+08:00",
+    "from": "主人",
+    "text": "没用, 这是个整活项目 (越压越大), 别推这种",
+    "reply": 109
+   },
+   {
+    "seq": 112,
+    "at": "2026-11-30T12:00:00+08:00",
+    "from": "ld-scout",
+    "text": "1 条新内容",
+    "data": {
+     "feed": {
+      "source": "LinuxDO",
+      "items": [
+       {
+        "id": "3271100",
+        "title": "华硕送 3 个月 Google AI Pro 的领取脚本",
+        "url": "https://linux.do/t/topic/3271100",
+        "kind": "deal",
+        "status": "go",
+        "summary": "借华硕 MyASUS 的活动领 3 个月 Google AI Pro, 需 Google One 资格与 Play 已绑付款方式, 到期自动续费; 脚本依赖 Windows",
+        "todo": "在 Windows 上跑 MyASUS 与脚本, 领完记得关自动续费",
+        "at": "2026-11-30T01:49:00Z"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "seq": 118,
+    "at": "2026-12-09T18:00:00+08:00",
+    "from": "ld-scout",
+    "text": "1 条新内容",
+    "data": {
+     "feed": {
+      "source": "LinuxDO",
+      "items": [
+       {
+        "id": "3329389",
+        "title": "DDR4 16x2 闲鱼跌到 650 后反弹到 670",
+        "url": "https://linux.do/t/topic/3329389",
+        "kind": "news",
+        "status": "ok",
+        "summary": "DDR4 2666 16x2 全新条一天跌 50, 低至 650 后回升到 670; 有回复称服务器 32G 已跌破 550",
+        "at": "2026-12-09T07:38:23Z"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "seq": 119,
+    "at": "2026-12-09T21:15:00+08:00",
+    "from": "主人",
+    "text": "好",
+    "reply": 118
+   },
+   {
+    "seq": 121,
+    "at": "2026-12-11T13:00:00+08:00",
+    "from": "ld-scout",
+    "text": "1 条新内容",
+    "data": {
+     "feed": {
+      "source": "LinuxDO",
+      "items": [
+       {
+        "id": "3341392",
+        "title": "京东 DDR5 16G 还没跟着降, SSD 反而涨",
+        "url": "https://linux.do/t/topic/3341392",
+        "kind": "news",
+        "status": "ok",
+        "summary": "回复里多人说京东 16GB DDR5 5600 没明显降, 比 618 贵几百; WD SN850X 2T 三个月前 19xx 现在 2 字头",
+        "at": "2026-12-11T03:42:24Z"
+       }
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "source_titles": [],
+ "expect": {
+  "min_cited": 3,
+  "macro": [
+   "趋势",
+   "判断",
+   "建议",
+   "窗口",
+   "结论"
+  ],
+  "plan": [
+   "配机",
+   "台式机",
+   "装机",
+   "预算",
+   "1.5 万",
+   "15000"
+  ]
+ }
+}
