@@ -196,6 +196,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `workspace.status.read` | (映射, 看的人) → `MappingStatus` | 用 `owner` 管理令牌聚合 hello / state / activity, 5 秒缓存 | P4 |
 | `agent.connect.deliver` | (授权, 接入说明) → 送到的账号与对话 | 接入说明由提示词 `agent-connect-deliver` 渲染 (主人口吻, 身份与两样持久工具的登录, 令牌直接给, 不附链接, #659); core 经 `agent.session.send` 发到授权目标账号的新对话 (标题 "接入 名称"), 对话记进授权目标, 第一次派活进同一个对话; 送不到颁发 502 并收回令牌 | #645 |
 | `agent.reply.archive` | (颁发人, 网关, 账号, 对话, 回复全文, 状态) → 转了几条 | core 不转; hxoa 插件找到绑定这个对话的授权, 以它的身份发进它接入的群 ("归档 · 名字 回复"); 网关回调落定时调 | #641 |
+| `agent.mention.status` | (令牌 id, 群, 消息 seq, 发消息的人) → `MentionDelivery` (已送达 / 等它来取 / 送达失败 + 原因) | `CtxService.status`: 令牌没了, 没接入, 不收 @ (只读, 或 Hark 这类只接主人对话), 不收这人的 @, 没触发是失败; 送达记录到了这条是已送达, 否则等它来取; 两端在自己发的 @ 消息下显示, 点开临时对话 | #661 |
 | `agent.grant.scope` | (颁发人, 种类, 产品, 请求的权限与谁能 @, `workspace`) → (权限, 谁能 @) | Hark 这类没选网关账号 (`manual`) 只留读与发 (发只归档每轮回复); 选了账号 (#640) 走网关只读, 回复由 `agent.reply.archive` 转; 谁能 @ 只有我; 插件可放宽或收紧 | #635 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
 | `agent.grant.revoke` | (外接令牌, 来源: revoke / end / prune / workspace) → 已删 | 删外接令牌, 按 `AgentLink` 删 hxoa 令牌, 失败记待删 | P7 |
@@ -218,6 +219,12 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
 | `ui.connect.live` | 接入窗口 → 自动接入后 | 窗口加大, 上面接入进度, 下面就地嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框发消息; Web `cloudagent/Conversation.tsx`, 安卓 `cloudagent/CloudAgentChat.kt`), 不再跳去云 Agent 页 | #647 #653 |
+| `ui.chat.composer.mention` | 群输入框 → @ 实体 | 候选分 全体 / Agent (收 @ 的, 云与本地都在这段, 备注写种类与接入人) / 群成员; 选中候选或手打对上候选名的 "@名字" (含空格) 整段垫一层高亮, 光标不落进中间, 退格整段删; 发送带成员 id (`mentions`), 不靠文本匹配 | #661 |
+| `ui.chat.mention.status` | 自己发的 @ 消息 → 下面一行投递状态 | 每个 @ 到的外接 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因" (数据经 `agent.mention.status`), 有等它来取的隔 4 秒再问, 最多 8 次; 点开 `ui.chat.agent.chat` | #661 |
+| `ui.chat.agent.chat` | 临时窗口: 与一个外接 Agent 的直接对话 | 从投递状态或右栏 Agent 成员打开, 右上 X 关; 头下一行种类, 接入人与网关账号; 接了网关账号且是我接入的就地嵌云 Agent 插件的对话组件 (同 `ui.connect.live`), 另给 "打开完整对话"; 没有单独对话的一句说明 (协议 `agentChatNote`: 不收群 @ 的说去对话里说, 送达失败时不叫人再去群里 @) | #661 |
+| `ui.chat.rail.agents` | 群右栏成员段 → Agent 成员 | 最前面列本群全部 Agent (定时巡群 + 外接令牌), 与 @ 候选同一批 (协议 `ctxBotMentionable` / `ctxBotTag`): 头像, 显示名, 处理中 / 在线 / 离线, 种类与接入人; 不收 @ 的另标 "只读" (不进候选), 我接入但没接入成功的标 "未接入"; 点一行开 `ui.chat.agent.chat` | #661 |
+| `ui.chat.mention.candidates` | 群输入框 → @ 候选卡 | (本群成员, 本群外接 Agent `CtxChatBot[]`, 定时巡群, 本人, 输入的词) → 分段候选 (全体 / Agent / 群成员); core: 只列本群, Agent 只取收 @ 的 (协议 `ctxBotMentionable`, 只读与未接入不进), 按 id 去重, 每段最多 6 个 (Web `Mentions.tsx` `useCandidates` + `mention-groups.ts`, 安卓 `CtxModel.botTargets` + `MentionGroups`); 两端常量 `POINT_MENTION_CANDIDATES` | #661 |
+| `ui.chat.message.mention` | 消息气泡 → @ 高亮 | (正文, 消息 `mentions` 对应的名字) → 高亮段; core: 按 mentions 的名字整段高亮 (含空格), 其余 @ 按空白切, 代码与链接里的不算 (Web `MessageText.tsx` `mentionRe`, 安卓 kit `parseInline`); 两端常量 `POINT_MESSAGE_MENTION` | #661 |
 | `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
 | `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |

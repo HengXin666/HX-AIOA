@@ -41,9 +41,10 @@ export function ctxMentionAllows(g: Pick<CtxGrant, "uid" | "mention">, uid: stri
   return uid === g.uid || (m.mode === "list" && !!m.users?.includes(uid));
 }
 
-// 机器人在群里的显示名默认是 "{颁发者显示名}的{令牌名}", 防冒充; 只有系统管理员能用实例设置关掉前缀
+// 机器人在群里的显示名就是主人起的名称 (#661), 颁发者另起一行; 系统管理员在实例设置显式打开前缀才显示 "{颁发者显示名}的{令牌名}"
 export const CTX_NAME_JOIN = "的";
 export const CTX_SETTING_ISSUER_PREFIX = "ctxIssuerPrefix";
+export const ctxPrefixOn = (v: unknown): boolean => v === true;
 export const ctxBotName = (issuer: string, name: string, prefix: boolean): string => (prefix && issuer ? `${issuer}${CTX_NAME_JOIN}${name}` : name);
 
 // kind: 本地 Agent 或用户触发的云 Agent (#534); product: 主人点的产品 (#571), 本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 网页指引按它出写法与产品名
@@ -142,6 +143,51 @@ export const PATH_CTX_FILTERS = `${API_V1}/ctx-filters`;
 export const PATH_CTX_FILTER = `${API_V1}/ctx-filters/{id}`;
 // 群成员看本群有哪些外接机器人在读 (在读提示与 @ 选择器), 账号登录态
 export const PATH_CHAT_CTX = `${API_V1}/chats/{channel}/ctx`;
+// @ 投递状态 (#661, 切点 agent.mention.status): 一条消息里 @ 到的每个外接 Agent 送没送到, 只给发消息的人看
+export const PATH_CHAT_MENTION_STATUS = `${API_V1}/chats/{channel}/mentions/{seq}`;
+export type MentionDeliveryState = "delivered" | "waiting" | "failed";
+export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string };
+export type MentionDeliveries = { items: MentionDelivery[] };
+export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", failed: "送达失败" };
+// 失败原因写成用户能照着做的: 为什么没送到, 下一步找谁做什么
+export const MENTION_REASON = {
+  gone: "它已结束或过期, 重新接入后再 @",
+  pending: "它还没接入成功, 接入后再 @",
+  owner: "它不收群里的 @, 只接接入它的人在对话里说的需求",
+  readonly: "它只读群消息, 不收 @",
+  denied: "它只收接入它的人的 @, 请对方放开谁能 @ 它",
+  missed: "它读不到本群或被过滤, 请接入它的人放开后再 @",
+  waiting: "它现在没在听, 上线后会收到",
+} as const;
+export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
+// 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
+export const AGENT_CHAT_NOTE = {
+  noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
+  private: "只有接入它的人能看它的对话, 它在群里回复。",
+  group: "它在群里回复, 没有单独的对话。",
+  ask: "在群里 @ 它说事。",
+} as const;
+export const agentChatNote = (bot: Pick<CtxChatBot, "canMention" | "target"> | undefined, failed: boolean): string =>
+  failed ? "" : bot && !bot.canMention ? AGENT_CHAT_NOTE.noGroupAt : `${bot?.target ? AGENT_CHAT_NOTE.private : AGENT_CHAT_NOTE.group}${AGENT_CHAT_NOTE.ask}`;
+// 从投递状态打开临时对话时回显那条群消息 (两端都取被点的那条群消息正文, 过长截断), 让人核对送的是什么
+export const MENTION_ECHO = "你在群里 @ 它说的";
+export const MENTION_ECHO_MAX = 80;
+export const mentionEcho = (text: string): string => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return `${MENTION_ECHO}: ${t.length > MENTION_ECHO_MAX ? `${t.slice(0, MENTION_ECHO_MAX)}…` : t}`;
+};
+// 具名切点 (#661): @ 候选 (来源, 分段, 去重, 排除只读) 与消息气泡里按 mentions 整段高亮; core: 两端 mention-groups / MentionGroups 与 MessageText / LiuliText
+export const POINT_MENTION_CANDIDATES = "ui.chat.mention.candidates";
+export const POINT_MESSAGE_MENTION = "ui.chat.message.mention";
+// @ 候选与右栏同一批 Agent (#661): 右栏列本群全部 (外接令牌 + 定时巡群), 已接入但不收 @ 的标只读, 没接入的 (只给接入人) 标未接入; @ 候选只取收 @ 的: 已接入且 canMention 的外接令牌, 加定时巡群。安卓 proto AgentKinds 同规则
+export const MENTION_AGENTS_LABEL = "Agent";
+export const AGENT_READ_ONLY = "只读";
+export const AGENT_NOT_JOINED = "未接入";
+export const ctxBotMentionable = (b: Pick<CtxChatBot, "joined" | "canMention">): boolean => b.joined && b.canMention;
+/** 右栏一行的附加标: 未接入 / 只读; 收 @ 的不加。 */
+export const ctxBotTag = (b: Pick<CtxChatBot, "joined" | "canMention">): string | null => (!b.joined ? AGENT_NOT_JOINED : b.canMention ? null : AGENT_READ_ONLY);
+/** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
+export const pollListening = (p: Pick<CtxPollAgent, "name">, listening: readonly { name: string }[]): boolean => listening.some((e) => e.name === p.name);
 
 export type CtxFormat = "text" | "json";
 export const CTX_FORMATS: readonly CtxFormat[] = ["text", "json"];
@@ -302,7 +348,8 @@ export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean; target?: CtxGrantTarget; archive?: boolean };
+// joined: 令牌已被 Agent 用上 (#661); 没接入的只给颁发人列, 不占名, 不能 @
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; target?: CtxGrantTarget; archive?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin">;
 export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}) });

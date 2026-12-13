@@ -15,6 +15,8 @@ import { shortTime } from "./ChatList";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { MessageText } from "./chat/MessageText";
+import { ctxMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
+import { useMentionNames } from "./chat/Mentions";
 import { PendingFile } from "./chat/PendingFile";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
@@ -53,6 +55,9 @@ function jump(seq: number): void {
 export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
+  // @ 按 mentions 对应的名字整段高亮 (#661), 自己发的 @ 了外接 Agent 时下面给投递状态
+  const mentionNames = useMentionNames(m.channel ?? "", m.mentions);
+  const delivery = mine && !m.deleted && m.channel && ctxMentions(m.mentions).length > 0;
   if (m.deleted) {
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
   }
@@ -119,6 +124,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           {d?.file && !fileOnly && <FileView file={d.file} />}
           {d?.bundle && <BundleCard b={d.bundle} via={[m.seq]} />}
           {html && <HtmlCard html={html} />}
+          {delivery && <MentionDeliveryLine channel={m.channel!} seq={m.seq} text={text} />}
         </>
       }
       quick={quick}
@@ -135,7 +141,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={text} />}
+      {progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={text} names={mentionNames} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}

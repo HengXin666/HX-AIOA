@@ -1,6 +1,6 @@
 import { SOURCE_TYPE_USER, USER_SOURCE_PREFIX, type Envelope, type RouteInfo, type SendFrame } from "@hx-aioa/protocol";
 import { canReadEv } from "./api-chats";
-import { chatInput } from "./chat";
+import { chatInput, roomMentions } from "./chat";
 import { resent } from "./cid";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, OWNER_NAME } from "./constants";
 import type { Core, Principal } from "./core";
@@ -44,6 +44,8 @@ export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame
   if (att.member && !(att.uid && core.rooms.member(grp, att.uid))) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
   // 多人群照常提醒其他人 (发送者自己的设备按 by 认出是自己发的); 只有自己的群不响铃, 也不触发兜底推送
   const shared = !!grp && core.rooms.shared(grp);
+  // 母号不在成员表里, 也算本群的人
+  if (input.mentions) input.mentions = roomMentions(input.mentions, (uid) => uid === core.users.ownerId() || !!core.rooms.member(grp, uid));
   const ev = await core.pipeline.fromInput(input, { source, cid: frame.cid, ...(att.uid ? { by: att.uid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
   sendFrame(ws, { t: "sent", cid: frame.cid, seq: ev.seq, ts: ev.ts });
   if (grp) core.presence.sent(grp, source.id);

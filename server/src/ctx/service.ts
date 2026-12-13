@@ -1,4 +1,4 @@
-import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORKING_TTL_S, ctxDisplay, ctxSourceId, ctxTriggered, parseDispatch, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope } from "@hx-aioa/protocol";
+import { CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORKING_TTL_S, MENTION_REASON, ctxDisplay, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -91,6 +91,24 @@ export class CtxService {
       console.error("派活出错:", e);
     }
     if (!handled && hit) this.deliver(rd, ev);
+  }
+
+  /** 切点 agent.mention.status 的 core (#661): 令牌没了, 没接入, 不收 @ (只读或只接主人对话), 不收这人的 @, 没触发 (看不到或被过滤) 是失败; 送达记录到了这条是已送达, 否则等它来取。 */
+  async status(x: { id: string; channel: string; seq: number }): Promise<MentionDelivery> {
+    const core = this.core();
+    const g = this.store.grant(x.id);
+    const name = g ? await botName(core, g, x.channel) : x.id;
+    const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: ctxMention(x.id), name, state, ...(reason ? { reason } : {}) });
+    const ev = core.store.bySeq(x.seq);
+    if (!g || g.expires <= Date.now() || !core.users.get(g.uid)) return out("failed", MENTION_REASON.gone);
+    if (!g.joined) return out("failed", MENTION_REASON.pending);
+    if (!g.perms.includes("listen") || !g.triggers.includes("mention")) return out("failed", g.target || sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
+    if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
+    // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
+    const rd = new CtxReader(core, g);
+    if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
+    const cause = this.store.causeOf(g.id, x.channel);
+    return cause && cause.seq >= x.seq ? out("delivered") : out("waiting", MENTION_REASON.waiting);
   }
 
   /** 触发包送到了监听者: 记下因果 (回帖接着它的深度), 该群显示机器人处理中。 */

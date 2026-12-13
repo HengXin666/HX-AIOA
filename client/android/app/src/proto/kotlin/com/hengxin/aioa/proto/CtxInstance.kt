@@ -13,12 +13,12 @@ object CtxKeys {
 }
 
 /** 实例设置: 机器人名字带不带颁发者前缀, 新令牌默认有效期 (天)。 */
-data class CtxInstance(val prefix: Boolean = true, val ttlDays: Int = CtxKeys.TTL_DEFAULT_DAYS) {
+data class CtxInstance(val prefix: Boolean = false, val ttlDays: Int = CtxKeys.TTL_DEFAULT_DAYS) {
     /** 菜单档位, 当前值不在档位里 (Web 或旧版本设的) 也列出来。 */
     fun ttlChoices(): List<Int> = (CtxKeys.TTL_CHOICES + ttlDays).distinct().sorted()
 
     companion object {
-        /** 按服务端颁发时的读法: 前缀只有 false 才关; 有效期是正数就取整夹到 1..365, 否则按默认。 */
+        /** 按服务端颁发时的读法: 前缀只有显式 true 才开 (#661, 协议 ctxPrefixOn); 有效期是正数就取整夹到 1..365, 否则按默认。 */
         fun of(prefix: Any?, ttl: Any?): CtxInstance {
             val n = when (ttl) {
                 is Number -> ttl.toDouble()
@@ -26,7 +26,7 @@ data class CtxInstance(val prefix: Boolean = true, val ttlDays: Int = CtxKeys.TT
                 else -> null
             }
             val days = if (n != null && n.isFinite() && n > 0) n.toInt().coerceIn(1, CtxKeys.TTL_MAX_DAYS) else CtxKeys.TTL_DEFAULT_DAYS
-            return CtxInstance(prefix != false, days)
+            return CtxInstance(prefix == true, days)
         }
 
         fun ttlLabel(days: Int): String = "$days 天"

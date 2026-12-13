@@ -1,0 +1,247 @@
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.AgentFeatured
+import com.hengxin.aioa.proto.AgentKind
+import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.MentionDeliveries
+import com.hengxin.aioa.proto.MentionDelivery
+import com.hengxin.aioa.proto.MentionGroups
+import com.hengxin.aioa.proto.MentionKind
+import com.hengxin.aioa.proto.MentionState
+import com.hengxin.aioa.proto.RailState
+import com.hengxin.aioa.ui.chat.AgentChatView
+import com.hengxin.aioa.ui.chat.MentionDeliveryLine
+import com.hengxin.aioa.ui.chat.RailAgent
+import com.hengxin.aioa.ui.chat.RailAgentsView
+import com.hengxin.aioa.ui.groupinfo.botBrand
+import io.github.takahirom.roborazzi.captureRoboImage
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+// 云 Agent 名称与 @ (#661): 412x915 dp 2 倍, 暗色铺内置壁纸, 亮色对照; 出到 roborazzi/chat/09-mention-*
+private const val W = 412
+private const val H = 915
+private const val SCALE = 2f
+private const val OUT = "build/outputs/roborazzi/chat"
+private const val SETTLE_MS = 1600L
+private const val WALL_DIM = 0.35f
+private val SHEET_H = 620.dp
+private const val VEIL = 0.32f
+
+private val FEATURED = AgentFeatured(listOf("claude", "codex"), listOf("hark", "grok"))
+private val ME = Who("me", "HX", WhoKind.Me, Color.Unspecified)
+private val LIN = Who("lin", "林", WhoKind.Person, Color.Unspecified)
+// 显示名就是主人起的名称, 不带 "HX的" 前缀; 次行写种类与谁接入 (同成员栏)
+private val GROK = Who("ctx:k1", "Grok", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.CLOUD_USER, "HX"))
+private val CLAUDE = Who("ctx:c1", "Claude Code", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.LOCAL, "小明"))
+private val BRAND = mapOf(GROK.id to ("grok" to AgentKind.CLOUD_USER), CLAUDE.id to ("claude" to AgentKind.LOCAL), "ctx:h1" to ("hark" to AgentKind.CLOUD_USER), "ctx:g1" to ("gemini" to AgentKind.LOCAL), "ctx:x1" to ("codex" to AgentKind.LOCAL))
+private fun brand(id: String, name: String) = BRAND[id]?.let { (p, k) -> botBrand(p, k, FEATURED, name, id) }
+
+// 同协议 MENTION_REASON.waiting / .missed (服务端给原因, 两端只显示)
+private val DELIVERED = MentionDelivery(GROK.id, GROK.name, MentionState.DELIVERED)
+private val WAITING = MentionDelivery(CLAUDE.id, CLAUDE.name, MentionState.WAITING, "它现在没在听, 上线后会收到")
+private val FAILED = MentionDelivery("ctx:x1", "Codex", MentionState.FAILED, "它读不到本群或被过滤, 请接入它的人放开后再 @")
+private val DELIVERY = mapOf("m2" to listOf(DELIVERED), "m4" to listOf(WAITING), "m5" to listOf(FAILED))
+private const val ACCOUNT = "Grok 主力号"
+// 嵌的对话里它用网关账号自己的名字
+private val GW = Who("ca:acc_g", ACCOUNT, WhoKind.Agent, Color.Unspecified)
+
+// 本群的 Agent (同 Web &mention 假数据): 定时巡群 1 个, 外接令牌 6 个; Hark 只在主人的 Hark 对话里接活, 群里只读 (不进候选, 成员栏标只读); Gemini 我接入但没接入成功; 候选与成员栏都由 AgentKinds 的规则算
+private const val POLL = "构建机器人"
+private data class SBot(val id: String, val name: String, val kind: AgentKind, val issuer: String, val joined: Boolean, val canMention: Boolean, val state: RailState)
+private val BOTS = listOf(
+    SBot(GROK.id, GROK.name, AgentKind.CLOUD_USER, "HX", true, true, RailState.ONLINE),
+    SBot("ctx:h1", "Hark", AgentKind.CLOUD_USER, "HX", true, false, RailState.OFFLINE),
+    SBot(CLAUDE.id, CLAUDE.name, AgentKind.LOCAL, "小明", true, true, RailState.OFFLINE),
+    SBot("ctx:x1", "Codex", AgentKind.LOCAL, "小红", true, true, RailState.ONLINE),
+    SBot("ctx:m1", "小明的助手", AgentKind.LOCAL, "小明", true, true, RailState.BUSY),
+    SBot("ctx:g1", "Gemini", AgentKind.LOCAL, "HX", false, false, RailState.NOT_JOINED),
+)
+private fun bot(id: String) = BOTS.first { it.id == id }
+private fun botSub(b: SBot) = "${b.kind.title} · ${b.issuer} 接入"
+// 群里 5 个人 (同 Web &mention 假数据): 群主是我 (HX), 成员 林, 小明, 小红, 张宇; 在线 3 个: 我, 林, 小红
+private const val OWNER = "群主"
+private val MEMBERS = listOf("HX" to "在线", "林" to "在线", "小明" to "5 分钟前在线", "小红" to "在线", "张宇" to "昨天在线")
+
+private data class MPick(val id: String, val name: String, val sub: String, val kind: MentionKind)
+// 候选: 只列收 @ 的 (AgentKinds.mentionable), 只读的 Codex 与没接入的 Gemini 不在; 备注写种类与谁接入
+private val PICKS = listOf(MPick("all", "全体成员", "${MEMBERS.size} 人", MentionKind.All), MPick("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", MentionKind.Cloud)) +
+    BOTS.filter { AgentKinds.mentionable(it.joined, it.canMention) }.map { MPick(it.id, it.name, "${AgentKinds.familyLabel(it.kind)} · ${it.issuer} 接入", AgentKinds.mentionKind(it.kind)) } +
+    MEMBERS.filter { it.first != ME.name }.map { (n, _) -> MPick("u_$n", n, AgentKinds.MEMBERS, MentionKind.Member) }
+
+// 输入框实体同 App MentionOps.tags: 只有对上候选名的 "@名字" 才画底色
+private fun marksOf(draft: String) = mentionRanges(draft, PICKS.map { "@${it.name}" }).map { draft.substring(it.first, it.last + 1) }
+private const val LIVE = "小明的助手 处理中"
+private const val ENTITY = "请 @Claude Code 看下登录页 "
+
+private fun handler(after: (ChatMsg) -> (@Composable () -> Unit)? = { null }) = object : ChatRoomHandler {
+    override suspend fun send(msg: ChatMsg) = true
+    override fun avatar(who: Who): @Composable (Dp) -> Unit = { size -> KitAvatar(who.name, size, brand(who.id, who.name)?.let { Face.Agent(it) } ?: fallbackFace(who)) }
+    override fun after(msg: ChatMsg) = after(msg)
+}
+
+private fun baseMsgs() = listOf(
+    ChatMsg("m1", LIN, "登录页改版的截图我放群文件了", "20:02", divider = "今天 20:02"),
+    ChatMsg("a1", CLAUDE, "我把 #658 的改动过了一遍, 用词与 Web 一致。", "20:05"),
+)
+
+@Composable
+private fun PickerRoom(draft: String, picker: Boolean) {
+    val room = remember { ChatRoomState(ME) { "20:16" }.apply { baseMsgs().forEach { append(it, animate = false) }; this.draft = draft; this.marks = marksOf(draft); subtitle = LIVE } }
+    val h = remember { handler() }
+    ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size, composerTop = { if (picker) Picks() })
+}
+
+@Composable
+private fun Picks() {
+    val c = Aioa.colors
+    val shape = RoundedCornerShape(Liuli.radius)
+    Point(MentionGroups.POINT) { Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).padding(vertical = 6.dp)) {
+        MentionGroups.of(PICKS, { it.kind }, { it.id }).forEach { (_, label, items) ->
+            label.takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
+            items.forEach { p ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KitAvatar(p.name, 32.dp, brand(p.id, p.name)?.let { Face.Agent(it) } ?: Face.Person(null))
+                    Box(Modifier.weight(1f)) { Text(p.name, c.text, 15, weight = FontWeight.Medium) }
+                    Text(p.sub, c.textSecondary, 12)
+                }
+            }
+        }
+    } }
+}
+
+private val AT = listOf(GROK.name, CLAUDE.name, "Codex")
+private const val ASK_GROK = "@Grok 帮我看下登录页的截图, 按钮间距对不对"
+private const val ASK_CODEX = "@Codex 顺便更新周报"
+
+@Composable
+private fun DeliveryRoom() {
+    val room = remember {
+        ChatRoomState(ME) { "20:16" }.apply {
+            (baseMsgs() + listOf(
+                ChatMsg("m2", ME, ASK_GROK, "20:10", at = AT),
+                ChatMsg("a2", GROK, "收到, 我先看截图再回你。", "20:11"),
+                ChatMsg("m4", ME, "@Claude Code 晚上跑一遍桌面测试", "20:12", at = AT),
+                ChatMsg("m5", ME, ASK_CODEX, "20:13", at = AT),
+            )).forEach { append(it, animate = false) }
+            subtitle = LIVE
+        }
+    }
+    val h = remember { handler { m -> DELIVERY[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
+    ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size)
+}
+
+@Composable
+private fun EmbeddedChat(m: Modifier) {
+    val room = remember {
+        ChatRoomState(ME) { "20:16" }.apply {
+            // 同 Web &mention 的假网关对话: 接入时的初始化说明与它的回复; 群里的 @ 不转进这个对话 (它用 ctx listen 自己收), 所以弹层顶上回显那条群消息
+            listOf(
+                ChatMsg("c1", ME, "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", "19:46", divider = "今天 19:46"),
+                ChatMsg("c2", GW, "接好了: hxaioa 已登录。群里 @ 我的我用 ctx listen 收, 要单独交代的直接在这里跟我说。", "19:47"),
+            ).forEach { append(it, animate = false) }
+            names = true
+            hint = "发给 $ACCOUNT"
+        }
+    }
+    val h = remember { handler() }
+    Box(m) { ChatRoom(room, h, GROK.name, header = false) }
+}
+
+@Composable
+private fun AgentSheet(status: MentionDelivery, embedded: Boolean, quote: String) {
+    // 同 App AgentChatSheet 的 KitOverlay 底部弹层 (弹层在单独窗口里, 截图按 OverlayShotTest 画同一张琉璃面与遮罩); 嵌对话的是我接入且接了网关账号的 Grok
+    val shape = RoundedCornerShape(Liuli.radius)
+    val b = bot(status.id)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = VEIL)))
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SheetSurface(Modifier.fillMaxWidth().padding(8.dp).overlayGlass(shape, OverlayTier.sheet)) {
+        AgentChatView(
+            b.name, MentionDeliveries.sub(botSub(b), if (embedded) ACCOUNT else null, b.name), status,
+            onOpenFull = if (embedded) ({}) else null,
+            onClose = {},
+            modifier = if (embedded) Modifier.height(SHEET_H) else Modifier,
+            note = MentionDeliveries.note(b.canMention, embedded, status.state == MentionState.FAILED),
+            chat = if (embedded) ({ m -> EmbeddedChat(m) }) else null,
+            quote = quote,
+        )
+    } }
+}
+
+// 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
+private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, null, poll = true)) +
+    BOTS.map { RailAgent(it.id, it.name, botSub(it), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention).takeIf { _ -> it.joined }) }
+
+/** 成员页 (同 App RoomMembersPage): Agent 段在前, 再是一段群成员 (群主排前带身份标, 同 Web 右栏)。 */
+@Composable
+private fun MembersPage() {
+    Column(Modifier.fillMaxSize().padding(horizontal = PAGE_MARGIN)) {
+        PageBar("成员与 Agent", onBack = {})
+        SectionTitle("Agent", RAIL.size)
+        RailAgentsView(RAIL, {})
+        SectionTitle(MentionGroups.MEMBERS, MEMBERS.size)
+        KitRowGroup { MEMBERS.forEach { (n, s) -> KitRow(n, s, tags = if (n == ME.name) listOf(KitTag(OWNER)) else emptyList(), lead = { KitAvatar(n, 40.dp, Face.Person(null)) }) } }
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+class MentionShotTest {
+    private fun shot(dark: Boolean, name: String, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit = {}, body: @Composable () -> Unit) = runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
+        val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+                if (dark) {
+                    AioaTheme(Appearance(dark = true, liuli = liuliPalette(liuliSource(wall)))) {
+                        WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { body() } }
+                    }
+                } else {
+                    AioaTheme(Appearance(dark = false)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { body() } }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        test()
+        onRoot().captureRoboImage("$OUT/$name.png")
+    }
+
+    @Test fun 候选() = shot(true, "09-mention-picker", { onNodeWithText(MentionGroups.AGENTS).assertExists(); onNodeWithText(MentionGroups.MEMBERS).assertExists(); onNodeWithText(POLL).assertExists(); onAllNodesWithText("Hark").assertCountEquals(0); onAllNodesWithText("Gemini").assertCountEquals(0); onNodeWithText("张宇").assertExists() }) { PickerRoom("@", true) }
+
+    @Test fun 输入框实体() = shot(true, "09-mention-entity", { assertEquals(listOf("@Claude Code"), marksOf(ENTITY)); assertEquals(emptyList<String>(), marksOf("请 @Hark 2 看下")) }) { PickerRoom(ENTITY, false) }
+
+    @Test fun 投递状态() = shot(true, "09-mention-delivery", { onNodeWithText(FAILED.line).assertExists() }) { DeliveryRoom() }
+
+    @Test fun 投递状态_亮色() = shot(false, "09-mention-delivery-light") { DeliveryRoom() }
+
+    @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists(); onNodeWithText(MentionDeliveries.echo(ASK_GROK)).assertExists(); onAllNodesWithText(MentionState.DELIVERED.label).assertCountEquals(2); onNodeWithText(ACCOUNT).assertExists() }) { DeliveryRoom(); AgentSheet(DELIVERED, true, ASK_GROK) }
+
+    @Test fun 临时对话_失败() = shot(true, "09-agent-chat-failed", { onAllNodesWithText(FAILED.line).assertCountEquals(1); onNodeWithText(MentionDeliveries.echo(ASK_CODEX), substring = true).assertExists(); onAllNodesWithText(FAILED.reason!!, substring = true).assertCountEquals(2); onAllNodesWithText(MentionDeliveries.GROUP_CHAT, substring = true).assertCountEquals(0) }) { DeliveryRoom(); AgentSheet(FAILED, false, ASK_CODEX) }
+
+    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onNodeWithText(AgentKinds.READ_ONLY).assertExists(); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
+}

@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, sessionViaOf, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type ProgressCard, type ProgressEvent, type SessionTarget } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, sessionViaOf, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -35,6 +35,8 @@ export type GrantPoints = {
   // 自动接入 (#645): 选了网关账号的授权颁发后, 把接入说明 (prompt) 发给那个 Agent; 结果是送到的对话, 之后派活进同一个对话
   "agent.connect.deliver": { in: { grant: CtxGrant; prompt: string }; out: { accountId?: string; projectId?: string } };
   // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
+  // @ 投递状态 (#661): 某群第 seq 条消息 @ 到的外接令牌 id 送没送到; by 是发消息的人 (只有他能查)
+  "agent.mention.status": { in: { id: string; channel: string; seq: number; by: string }; out: MentionDelivery };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
@@ -71,6 +73,7 @@ const WORK = "workspace.dispatch";
 const TARGET = "agent.session.target";
 const ARCHIVE = "agent.reply.archive";
 const DELIVER = "agent.connect.deliver";
+const STATUS = "agent.mention.status";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
@@ -149,6 +152,9 @@ export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TAR
 
 /** 网关回复归档进群 (#641): core 不转, 由管会话的插件 (hxoa) 找到授权后发。 */
 export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARCHIVE, x, async () => ({ sent: 0 }));
+
+/** @ 投递状态: core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
+export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, (y) => core.ctx.status(y));
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));

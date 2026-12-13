@@ -378,7 +378,8 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         room.subtitle = if (busyHere) liveText ?: WORKING_TEXT else headline(h.stream, h.quota?.q, account)
         room.live = busyHere
         room.running = busyHere && session != null
-        room.names = false
+        // 嵌在群里的临时对话 (#661) 写发送者名字, 免得和群里的 Agent 认混; 自己的页里头上已有账号名
+        room.names = h.embedded
         room.hint = if (session == null) "先选一个会话" else if (busyHere) "运行中, 发送会插话给 Agent" else "发给 ${account.label}"
         room.docked = listOf(DockedAgent(agent, busyHere, if (busyHere) liveText ?: WORKING_TEXT else cur?.titleText().orEmpty()))
     }

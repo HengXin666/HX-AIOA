@@ -196,7 +196,11 @@ async function deliverText(c: ReqCtx, g: CtxGrant, token: string): Promise<strin
   const { logins, vars = {} } = await grantLogins(c.core, g, token);
   const workspace = logins.length > 0;
   const roomId = g.scope.kind === "room" ? g.scope.channel : "";
-  return say(c.core.prompts, DELIVER_PROMPT, { ...vars, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? "1" : "", archive: grantVars(g, workspace).archive ?? "" });
+  // 照令牌实际行为写 (#661): 收 @ 才写怎么收, 别人的 @ 也送到时不写 "别人不会派活", 经网关派 issue 才写会转来, 归档照令牌现算
+  const gv = grantVars(g, workspace);
+  const listen = g.perms.includes("listen") && g.triggers.includes("mention");
+  const others = listen && (g.mention ?? CTX_MENTION_DEFAULT).mode !== "self";
+  return say(c.core.prompts, DELIVER_PROMPT, { ...vars, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "" });
 }
 
 /** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */

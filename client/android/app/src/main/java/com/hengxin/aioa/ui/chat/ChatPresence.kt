@@ -34,6 +34,9 @@ class ChatPresence {
     fun listeners(channel: String, now: Long): List<PresenceEntry> =
         frames[channel]?.listening?.filter { it.until == 0L || it.until > now }.orEmpty()
 
+    /** 这个群里正在处理 (输入) 的 id, 成员栏里 Agent 标处理中 (#661)。 */
+    fun busy(channel: String, now: Long): Set<String> = frames[channel]?.typing?.filter { it.until == 0L || it.until > now }?.map { it.id }?.toSet().orEmpty()
+
     /** 这个群里正在监听的 id (Agent 为 keyId)。 */
     fun listening(channel: String, now: Long): Set<String> = listeners(channel, now).map { it.id }.toSet()
 }

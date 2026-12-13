@@ -232,6 +232,8 @@ data class CtxGrantIssued(val grant: CtxGrant, val token: String, val prompt: St
 data class CtxChatBot(
     val id: String, val name: String, val issuer: CtxIssuer, val canMention: Boolean, val kind: AgentKind?, val label: String = name,
     val product: String? = null, val target: CtxGrantTarget? = null, val archive: Boolean? = null,
+    // 令牌已被 Agent 用上 (#661); 没接入的只给颁发人列, 不占名, 不能 @; 旧服务端没这个字段时按已接入
+    val joined: Boolean = true,
 )
 data class CtxIssuer(val id: String, val name: String)
 

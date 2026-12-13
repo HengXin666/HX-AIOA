@@ -138,7 +138,7 @@ export const PROMPT_DEFS = [
     id: "agent-connect-deliver",
     title: "云 Agent 用户触发: 经网关代发的接入说明",
     group: BOT,
-    reader: "接入时选了网关账号的云 Agent (#645 #659): 服务端经网关发到所选账号新对话的第一条, 主人口吻: 身份, 工作区与群消息两样持久工具怎么接好并记住, 开归档时说一句",
+    reader: "接入时选了网关账号的云 Agent (#645 #659 #661): 服务端经网关发到所选账号新对话的第一条, 主人口吻: 身份, 需求只来自这个对话, 群消息是只读上下文, 工作区与群消息两样持久工具怎么接好并记住; 收 @, 派 issue 转来, 归档照令牌实际行为说",
     vars: [
       NAME,
       BASE,
@@ -150,6 +150,10 @@ export const PROMPT_DEFS = [
       v("hxoaBase", "hxoad 的地址, 没有工作区时为空", "https://hxoa.example.com"),
       v("hxoaToken", "hxoa 连接令牌, 没有工作区时为空", "hx_0123456789abcdef"),
       v("archive", "服务端会把它在网关对话里的回复转进群归档时为 1", "1"),
+      v("listen", "令牌收群里的 @ 时为 1 (#661)", "1"),
+      v("others", "除了我, 别人的 @ 也送到它时为 1", ""),
+      v("mention", "谁的 @ 会送到它", "只有我"),
+      v("gateway", "经工作区映射走网关, 群里派 issue 会转到这个对话时为 1", "1"),
     ],
   },
   {

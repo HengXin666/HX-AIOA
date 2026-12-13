@@ -1,4 +1,4 @@
-import { BUNDLE_HEAD, BUNDLE_HEAD_TEXT, BUNDLE_TEXT_PREFIX, MAX_ID_LENGTH, type BundleInfo, type BundleRequest, type Envelope, type EventInput, type MsgRef, type SendFrame } from "@hx-aioa/protocol";
+import { BUNDLE_HEAD, CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, MENTION_ALL, BUNDLE_HEAD_TEXT, BUNDLE_TEXT_PREFIX, MAX_ID_LENGTH, type BundleInfo, type BundleRequest, type Envelope, type EventInput, type MsgRef, type SendFrame } from "@hx-aioa/protocol";
 import { messageInput } from "./api-events";
 import { legacyText } from "./legacy";
 import type { EventStore } from "./store";
@@ -63,4 +63,10 @@ export function chatInput(store: EventStore, f: SendFrame, canSee: CanSee = () =
     if (r && canSee(r)) input.reply = refOf(r);
   }
   return input;
+}
+
+/** @ 只认本群里的人 (#661): 全体与 Agent 记号照留 (投递时各按自己的规则判), 真人 uid 不在本群就丢掉; 去重。 */
+export function roomMentions(mentions: readonly string[], inRoom: (uid: string) => boolean): string[] {
+  const agent = (m: string) => m === MENTION_ALL || m.startsWith(MENTION_AGENT_PREFIX) || m.startsWith(CTX_MENTION_PREFIX);
+  return [...new Set(mentions.filter((m) => agent(m) || inRoom(m)))];
 }

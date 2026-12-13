@@ -43,3 +43,49 @@ export function swapQuoteTag(text: string, prev: string | null, next: string | n
 export function sentMentions(text: string, picked: ReadonlyMap<string, string>): string[] {
   return [...new Set([...picked].filter(([tag]) => hasTag(text, tag)).map(([, id]) => id))];
 }
+
+// 输入框里的 @ 实体 (#661, 对标微信 / QQ): 选中候选后 "@名字" 整段是一个实体, 光标进不去, 退格整段删; 名字里可以有空格
+export type TagRange = { start: number; end: number; tag: string };
+
+/** 文字里每个 @ 实体的位置 (后面是空白或结尾才算); 长的先占, "@Hark 2" 不会被 "@Hark" 抢走。 */
+export function tagRanges(text: string, tags: Iterable<string>): TagRange[] {
+  const out: TagRange[] = [];
+  for (const tag of [...new Set(tags)].sort((a, b) => b.length - a.length)) {
+    for (let i = text.indexOf(tag); i >= 0; i = text.indexOf(tag, i + 1)) {
+      const end = i + tag.length;
+      const after = text[end];
+      if ((after === undefined || /\s/.test(after)) && !out.some((r) => i < r.end && end > r.start)) out.push({ start: i, end, tag });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** 退格: 光标紧跟在实体后 (或实体后的那个空格后) 时整段删掉, 返回新文字与光标; 不是就 null, 交给输入框。 */
+export function backspaceTag(text: string, caret: number, tags: Iterable<string>): { text: string; caret: number } | null {
+  const r = tagRanges(text, tags).find((x) => caret > x.start && (caret <= x.end || (caret === x.end + 1 && text[x.end] === " ")));
+  if (!r) return null;
+  const end = caret === r.end + 1 ? caret : r.end;
+  return { text: text.slice(0, r.start) + text.slice(end), caret: r.start };
+}
+
+/** 光标落进实体中间时挪到实体末尾。 */
+export function snapCaret(text: string, caret: number, tags: Iterable<string>): number {
+  const r = tagRanges(text, tags).find((x) => caret > x.start && caret < x.end);
+  return r ? r.end : caret;
+}
+
+/** 手打的 @名字 也认 (含空格的名字): 候选名按长的先比, 返回文字里出现的 "@名字" 到 id。 */
+export function typedTags(text: string, candidates: readonly { id: string; name: string }[]): Map<string, string> {
+  const byTag = new Map(candidates.map((c) => [tagOf(c.name), c.id] as const));
+  return new Map(tagRanges(text, byTag.keys()).map((r) => [r.tag, byTag.get(r.tag)!] as const));
+}
+
+/** 光标前正在打的 @词: 普通的到空白为止; 有候选名以它开头时可以带空格 (手打 "@Hark 2")。 */
+export function typedQuery(before: string, names: readonly string[]): string | null {
+  const plain = /(?:^|\s)@([^\s@]*)$/.exec(before)?.[1];
+  if (plain !== undefined) return plain;
+  const m = /(?:^|\s)@([^\n@]{1,40})$/.exec(before);
+  if (!m) return null;
+  const q = m[1]!.toLowerCase();
+  return names.some((n) => n.toLowerCase().startsWith(q) && n.length > q.length) ? m[1]! : null;
+}

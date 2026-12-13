@@ -44,6 +44,10 @@ class CtxApi(private val context: Context) {
         else -> Result.failure(IllegalStateException(error))
     }
 
+    /** 自己发的一条里 @ 到的外接 Agent 各自送没送到 (#661, GET chats/{ch}/mentions/{seq}), 只给发消息的人。 */
+    suspend fun mentionStatus(channel: String, seq: Long): Result<List<com.hengxin.aioa.proto.MentionDelivery>> =
+        call(GET, listOf(Ctx.SEG_CHATS, channel, com.hengxin.aioa.proto.MentionDeliveries.SEG, seq.toString())).toResult { com.hengxin.aioa.proto.MentionDeliveries.parse(it) }
+
     suspend fun grants(): Result<List<CtxGrant>> = call(GET, listOf(Ctx.SEG_GRANTS)).toResult { CtxJson.grants(it) }
 
     suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> {

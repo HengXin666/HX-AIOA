@@ -117,7 +117,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 页头次行: 人数, 云 Agent 在听, 本地 Agent 在读 (#351)
   const bots = useChatBots(channel);
   const listeningNames = pres.listening.map((l) => l.name);
-  const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots)].filter(Boolean).join(" · ");
+  const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots?.filter((b) => b.joined))].filter(Boolean).join(" · ");
   // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
   const owner = me?.role === "owner";
   const role = meta?.role;

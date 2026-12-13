@@ -96,6 +96,7 @@ fun ChatThread(
     onAvatar: (Who) -> Unit = {},
     onRetry: (ChatMsg) -> Unit = {},
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
+    after: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
@@ -162,7 +163,11 @@ fun ChatThread(
                             face = avatar(m.who),
                         )
                     }
-                    if (m == lastMine && picked == null) SendStatusLine(m.state)
+                    // 气泡下面一行 (自己发的 @ 的投递状态, #661), 靠气泡那一侧
+                    val below = if (m.notice) null else after(m)
+                    below?.let { a -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
+                    // 下面已有投递状态时不再叠一行 "已发送" (发送中 / 失败照常显示)
+                    if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state)
                 }
             }
         }

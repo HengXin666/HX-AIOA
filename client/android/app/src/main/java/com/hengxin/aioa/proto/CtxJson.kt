@@ -117,7 +117,7 @@ object CtxJson {
         val name = o.str(K_NAME) ?: id
         CtxChatBot(
             id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o),
-            o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE),
+            o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE), o.optBoolean("joined", true),
         )
     }
 

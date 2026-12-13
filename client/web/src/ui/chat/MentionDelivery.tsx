@@ -1,0 +1,179 @@
+import { AGENT_NOT_JOINED, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { Button } from "@hx/ui/ui/button";
+import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { usePresence, useUser } from "../../app/hooks";
+import { api, fill } from "../../core/auth";
+import { useChatBots, useChatPolls, useFeatured } from "../../core/ctx";
+import { faces } from "../../core/faces";
+import { openTarget } from "../../core/nav";
+import { KitAvatar, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, type KitBadge } from "../kit";
+import { TargetChat } from "./connect/ConnectLive";
+import { botBrand } from "./connect/connect-model";
+
+// 等它来取时隔多久再问一次, 最多问几次 (#661); 只在消息还在屏上时问
+const POLL_MS = 4000;
+const POLL_MAX = 8;
+const ICON: Record<MentionDelivery["state"], ReactNode> = {
+  delivered: <CircleCheck className="size-3 text-sem-success" />,
+  waiting: <Clock className="size-3 text-muted-foreground" />,
+  failed: <CircleAlert className="size-3 text-sem-danger" />,
+};
+
+/** 这条消息里 @ 到的外接 Agent 各自的投递状态 (切点 agent.mention.status); 有等它来取的就隔一会儿再问。 */
+export function useMentionDeliveries(channel: string, seq: number, on: boolean): MentionDelivery[] | null {
+  const [items, setItems] = useState<MentionDelivery[] | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    let n = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      void api<MentionDeliveries>(fill(PATH_CHAT_MENTION_STATUS, channel, String(seq))).then(
+        (r) => {
+          if (!live) return;
+          setItems(r.items);
+          if (r.items.some((d) => d.state === "waiting") && ++n < POLL_MAX) timer = setTimeout(ask, POLL_MS);
+        },
+        () => live && setItems([]),
+      );
+    ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [channel, seq, on]);
+  return items;
+}
+
+/** 消息上 @ 了哪些外接 Agent (ctx:<id>), 自己发的才查投递状态。 */
+export const ctxMentions = (mentions: readonly string[] | undefined): string[] => (mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX));
+
+/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长在气泡宽度内换行 (原因整句不截); 点开临时对话, 顶上回显这条消息 (text)。 */
+export function MentionDeliveryLine({ channel, seq, text }: { channel: string; seq: number; text: string }) {
+  const items = useMentionDeliveries(channel, seq, true);
+  const bots = useChatBots(channel);
+  const [open, setOpen] = useState<MentionDelivery | null>(null);
+  if (!items?.length) return null;
+  const bot = open ? bots?.find((b) => b.id === open.id) : undefined;
+  return (
+    <div className="mt-1 flex flex-col items-end gap-0.5" data-mention-delivery="">
+      {items.map((d) => (
+        <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto max-w-full gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
+          {ICON[d.state]}
+          <span className="max-w-80 whitespace-normal text-right">
+            @{d.name} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-foreground/70" aria-hidden />
+        </Button>
+      ))}
+      {open && <AgentChat channel={channel} bot={bot} name={open.name} status={open} quote={text} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+/**
+ * 切点 ui.chat.agent.chat (#661, 对标企业微信 / QQ 点群里的机器人): 临时窗口, 顶上是投递状态 (从 @ 进来时), 接了网关账号且是我接入的就地嵌和它的直接对话,
+ * 另给 "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话 (协议 agentChatNote, 送达失败时不写); quote 是被点的那条群消息, 回显在状态下面 (协议 mentionEcho, 同安卓)。
+ */
+export function AgentChat({ channel, bot, name, status, quote, onClose }: { channel: string; bot?: CtxChatBot; name?: string; status?: MentionDelivery; quote?: string; onClose: () => void }) {
+  const me = useUser();
+  const featured = useFeatured(channel);
+  const target = bot?.target && bot.issuer.id === me?.id ? bot.target : undefined;
+  const title = bot?.name ?? name ?? "";
+  // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号, 免得以为是另一个 Agent
+  const [account, setAccount] = useState<string | null>(null);
+  const open = target ? () => (onClose(), openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: connectTargetPath(target) })) : undefined;
+  const note = agentChatNote(bot, status?.state === "failed");
+  return (
+    <KitOverlay
+      open
+      onClose={onClose}
+      title={title}
+      description={bot ? `${kindTitle(bot.kind)} · ${bot.issuer.name} 接入${bot.joined ? "" : ` · ${AGENT_NOT_JOINED}`}${account && account !== title ? ` · 网关账号 ${account}` : ""}` : undefined}
+      size="lg"
+      focusBody
+      bodyClass={target ? "h-[70vh] min-h-0 flex-1 gap-3" : "gap-3"}
+      testId="agent-chat"
+      footer={
+        open && (
+          <Button type="button" variant="ghost" size="sm" onClick={open} data-agent-chat-open="">
+            <ExternalLink />
+            打开完整对话
+          </Button>
+        )
+      }
+    >
+      {status && (
+        <KitNotice tone={status.state === "failed" ? "danger" : status.state === "delivered" ? "success" : "muted"} icon={ICON[status.state]} title={quote === undefined ? undefined : MENTION_STATE_LABEL[status.state]}>
+          {quote === undefined ? (
+            mentionStatusLine(status)
+          ) : (
+            <>
+              {status.state === "failed" && status.reason && <span className="block">{status.reason}</span>}
+              <span className="block">{mentionEcho(quote)}</span>
+            </>
+          )}
+        </KitNotice>
+      )}
+      {target ? (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60" data-agent-chat-conv="">
+          <TargetChat target={target} onAccount={(a) => setAccount(a?.name || null)} />
+        </div>
+      ) : (
+        note && <KitQuiet icon={<KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : true }} name={title} size="sm" />}>{note}</KitQuiet>
+      )}
+    </KitOverlay>
+  );
+}
+
+/**
+ * 切点 ui.chat.rail.agents (#661, 对标企业微信 / QQ 群成员栏里的机器人): 右栏成员段最前面列本群全部 Agent (定时巡群 + 外接令牌, 与 @ 候选同一批),
+ * 头像, 显示名, 处理中 / 在线 / 离线, 不收 @ 的另标 "只读", 我接入但还没接入成功的标 "未接入" (协议 ctxBotTag); 点一行弹出临时对话 (AgentChat)。
+ */
+export function RailAgents({ channel }: { channel: string }) {
+  const bots = useChatBots(channel) ?? [];
+  const polls = useChatPolls(channel) ?? [];
+  const featured = useFeatured(channel);
+  const pres = usePresence(channel);
+  const [open, setOpen] = useState<{ bot?: CtxChatBot; name: string } | null>(null);
+  if (!bots.length && !polls.length) return null;
+  const busy = new Set(pres.typing.map((p) => p.id));
+  const on = new Set(pres.listening.map((p) => p.id));
+  const live = (busyNow: boolean, onNow: boolean): KitBadge => (busyNow ? { text: "处理中", tone: "primary" } : onNow ? { text: "在线", tone: "success" } : { text: "离线" });
+  const badges = (b: CtxChatBot): KitBadge[] => {
+    const tag = ctxBotTag(b);
+    return b.joined ? [live(busy.has(b.id), on.has(b.id)), ...(tag ? [{ text: tag }] : [])] : [{ text: AGENT_NOT_JOINED }];
+  };
+  return (
+    <>
+      <KitRowGroup empty={false}>
+        {polls.map((p) => (
+          <KitRow
+            key={p.sourceId}
+            size="sm"
+            title={p.name}
+            sub={`${kindTitle("cloud-poll")} · 群主接入`}
+            media={<KitAvatar face={{ kind: "agent", brand: true, photo: faces.sender(p.sourceId)?.avatar }} name={p.name} size="sm" />}
+            badges={[live(false, pollListening(p, pres.listening))]}
+            onOpen={() => setOpen({ name: p.name })}
+            attrs={{ "data-rail-agent": "poll" }}
+          />
+        ))}
+        {[...bots].sort((a, b) => Number(b.joined) - Number(a.joined)).map((b) => (
+          <KitRow
+            key={b.id}
+            size="sm"
+            title={b.name}
+            sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入`}
+            media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
+            badges={badges(b)}
+            onOpen={() => setOpen({ bot: b, name: b.name })}
+            attrs={{ "data-rail-agent": b.joined ? (ctxBotMentionable(b) ? "joined" : "readonly") : "pending" }}
+          />
+        ))}
+      </KitRowGroup>
+      {open && <AgentChat channel={channel} bot={open.bot} name={open.name} onClose={() => setOpen(null)} />}
+    </>
+  );
+}

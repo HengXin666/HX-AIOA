@@ -20,7 +20,6 @@ import com.hengxin.aioa.proto.MentionGroups
 import com.hengxin.aioa.proto.MentionKind
 import com.hengxin.aioa.proto.Unread
 import com.hengxin.aioa.proto.UnreadState
-import com.hengxin.aioa.proto.WsMembers
 
 // 复刻 app/.../ui/chat/GroupRoomPage: 群聊只写适配层, 页面就是 kit 的 ChatRoom
 private val ME = Who("me", "我", WhoKind.Me, Color(0xFF9DB4FF))
@@ -102,10 +101,8 @@ private val PICKS = listOf(
     Pick("u_zhou", "老周", "成员", MentionKind.Member),
 )
 
-// 需求里的例子: 工作区 HX-OA, 新手村; 老周不在任何工作区
-private val WORKSPACES = listOf(WsMembers("w:hxoa", "HX-OA", setOf("u_alice", "u_xm")), WsMembers("w:novice", "新手村", setOf("u_xm")))
 
-/** 群聊里输入 "@": 复刻 app/.../ui/chat/MentionList, 分组 全体 (无组头) / 云 Agent / 本地 Agent / 成员按工作区 / 其他成员 (#399); 消息上本地 Agent 标 "本地 Agent · 小明的"。 */
+/** 群聊里输入 "@": 复刻 app/.../ui/chat/MentionList, 分组 全体 (无组头) / 云 Agent / 本地 Agent / 成员按工作区 / 其他成员 (#399); 消息上本地 Agent 标 "本地 Agent · 小明 接入"。 */
 @Composable
 fun GroupChatMentionPage(picker: Boolean = true) {
     val room = remember {
@@ -131,7 +128,7 @@ private fun MentionPicks() {
     val c = Aioa.colors
     val shape = RoundedCornerShape(Liuli.radius)
     Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).padding(vertical = 6.dp)) {
-        MentionGroups.of(PICKS, { it.kind }, { it.id }, WORKSPACES).forEach { (_, label, items) ->
+        MentionGroups.of(PICKS, { it.kind }, { it.id }).forEach { (_, label, items) ->
             label.takeIf { it.isNotEmpty() }?.let { Text(it, c.textSecondary, 12, Modifier.padding(start = 14.dp, top = 8.dp, bottom = 2.dp)) }
             items.forEach { p ->
                 Row(
