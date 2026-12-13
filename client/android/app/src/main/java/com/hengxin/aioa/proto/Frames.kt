@@ -111,7 +111,8 @@ sealed interface ServerFrame {
     data class Prompts(val item: PromptItem) : ServerFrame
 }
 
-data class PresenceEntry(val id: String, val name: String, val until: Long)
+// work: 桥接 Agent 的工作状态 (#681), 只在 typing 里
+data class PresenceEntry(val id: String, val name: String, val until: Long, val work: CtxWork? = null)
 
 data class MetricPoint(val ts: Long, val values: Map<String, Double>)
 
@@ -216,7 +217,7 @@ object Frames {
     }
 
     private fun presence(arr: JSONArray?): List<PresenceEntry> = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
-        arr!!.optJSONObject(i)?.let { PresenceEntry(it.optString("id"), it.optString("name"), it.optLong("until")) }
+        arr!!.optJSONObject(i)?.let { PresenceEntry(it.optString("id"), it.optString("name"), it.optLong("until"), CtxWork.parse(it.optJSONObject("work"))) }
     }
 
     private fun parseMetric(o: JSONObject): ServerFrame.Metric {

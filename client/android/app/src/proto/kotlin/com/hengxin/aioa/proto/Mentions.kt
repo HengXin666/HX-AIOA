@@ -26,8 +26,8 @@ data class MentionDelivery(val id: String, val name: String, val state: MentionS
     val line: String get() = if (reason != null && state == MentionState.FAILED) "${state.label}: $reason" else state.label
 }
 
-/** 群成员栏里 Agent 的状态 (#661, 同 Web RailAgents): 没接入 > 处理中 > 在线 > 离线。 */
-enum class RailState(val label: String) { NOT_JOINED("未接入"), BUSY("处理中"), ONLINE("在线"), OFFLINE("离线") }
+/** 群成员栏里 Agent 的状态 (#661, 同 Web RailAgents): 没接入 > 工作中 (同协议 CTX_WORK_LABEL, #681) > 在线 > 离线。 */
+enum class RailState(val label: String) { NOT_JOINED("未接入"), BUSY(CtxWork.LABEL.getValue(CtxWork.WORKING)), ONLINE("在线"), OFFLINE("离线") }
 
 object MentionDeliveries {
     const val SEG = "mentions"

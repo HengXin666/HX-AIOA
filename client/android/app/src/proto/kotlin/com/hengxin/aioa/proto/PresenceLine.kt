@@ -1,13 +1,38 @@
 package com.hengxin.aioa.proto
 
-/** 群顶状态行 (同 Web bot-presence.ts typingLine): 本地 Agent 写 "X 处理中", 人写 "Y 正在输入", 同时有用 " · " 连; 没人输入才写 "Z 正在监听"。 */
+import org.json.JSONObject
+
+/** 桥接 Agent 的工作状态 (#681, 同协议 ctx.ts 的 CtxWork): 服务端替它算, 跟在在线状态 typing 那一项上; due 到了还是工作中就当超时。 */
+data class CtxWork(val state: String, val reason: String? = null, val due: Long = 0L) {
+    companion object {
+        const val WORKING = "working"
+        const val FAILED = "failed"
+        const val TIMEOUT = "timeout"
+        // 同协议 CTX_WORK_LABEL 与 MENTION_REASON.timeout (PresenceLineTest 逐字核对)
+        val LABEL = mapOf(WORKING to "工作中", FAILED to "出错", TIMEOUT to "超时")
+        const val TIMEOUT_REASON = "31 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次"
+
+        fun parse(o: JSONObject?): CtxWork? = o?.optString("state")?.takeIf { it in LABEL }?.let { CtxWork(it, o.optString("reason").ifEmpty { null }, o.optLong("due")) }
+
+        /** 同协议 ctxWorkOf: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中。 */
+        fun of(w: CtxWork?, now: Long): CtxWork {
+            val x = w ?: CtxWork(WORKING)
+            return if (x.state == WORKING && x.due > 0L && now >= x.due) CtxWork(TIMEOUT, TIMEOUT_REASON) else x
+        }
+    }
+}
+
+/** 群顶状态行 (同 Web bot-presence.ts typingLine): Agent 写 "X 工作中", 出错与超时各一段带原因 (#681), 人写 "Y 正在输入", 同时有用 " · " 连; 没人输入才写 "Z 正在监听"。 */
 object PresenceLine {
     private const val MAX_NAMES = 2
 
-    /** typing / listening 是已去掉自己与过期的 (id, 名字); 都没有给 null。 */
-    fun of(typing: List<Pair<String, String>>, listening: List<Pair<String, String>>): String? {
+    /** typing / listening 是已去掉自己与过期的 (id, 名字); works 是 typing 里带工作状态的 (按 id); 都没有给 null。 */
+    fun of(typing: List<Pair<String, String>>, listening: List<Pair<String, String>>, works: Map<String, CtxWork> = emptyMap(), now: Long = 0L): String? {
         val (bots, people) = typing.partition { it.first.startsWith(CtxKeys.MENTION_PREFIX) }
-        val parts = listOfNotNull(names(bots)?.let { "$it 处理中" }, names(people)?.let { "$it 正在输入" })
+        val state = bots.map { it to CtxWork.of(works[it.first], now) }
+        val busy = state.filter { it.second.state == CtxWork.WORKING }.map { it.first }
+        val ended = state.filter { it.second.state != CtxWork.WORKING }.map { (b, w) -> "${b.second} ${CtxWork.LABEL.getValue(w.state)}" + (w.reason?.let { ": $it" } ?: "") }
+        val parts = listOfNotNull(names(busy)?.let { "$it ${CtxWork.LABEL.getValue(CtxWork.WORKING)}" }) + ended + listOfNotNull(names(people)?.let { "$it 正在输入" })
         if (parts.isNotEmpty()) return parts.joinToString(" · ")
         return names(listening)?.let { "$it 正在监听" }
     }

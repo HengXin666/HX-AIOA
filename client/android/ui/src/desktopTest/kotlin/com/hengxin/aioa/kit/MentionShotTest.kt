@@ -31,11 +31,13 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionGroups
 import com.hengxin.aioa.proto.MentionKind
 import com.hengxin.aioa.proto.MentionState
+import com.hengxin.aioa.proto.PresenceLine
 import com.hengxin.aioa.proto.RailState
 import com.hengxin.aioa.ui.chat.AgentChatView
 import com.hengxin.aioa.ui.chat.MentionDeliveryLine
@@ -85,7 +87,7 @@ private const val POLL = "构建机器人"
 private data class SBot(val id: String, val name: String, val kind: AgentKind, val issuer: String, val joined: Boolean, val canMention: Boolean, val state: RailState, val mode: String? = null)
 private val BOTS = listOf(
     SBot(GROK.id, GROK.name, AgentKind.CLOUD_USER, "HX", true, true, RailState.ONLINE, "bridge"),
-    SBot("ctx:h1", "Hark", AgentKind.CLOUD_USER, "HX", true, true, RailState.OFFLINE, "bridge"),
+    SBot("ctx:h1", "Hark", AgentKind.CLOUD_USER, "HX", true, true, RailState.BUSY, "bridge"),
     SBot(CLAUDE.id, CLAUDE.name, AgentKind.LOCAL, "小明", true, true, RailState.OFFLINE),
     SBot("ctx:x1", "Codex", AgentKind.LOCAL, "小红", true, true, RailState.ONLINE),
     SBot("ctx:m1", "小明的助手", AgentKind.LOCAL, "小明", true, true, RailState.BUSY),
@@ -105,7 +107,14 @@ private val PICKS = listOf(MPick("all", "全体成员", "${MEMBERS.size} 人", M
 
 // 输入框实体同 App MentionOps.tags: 只有对上候选名的 "@名字" 才画底色
 private fun marksOf(draft: String) = mentionRanges(draft, PICKS.map { "@${it.name}" }).map { draft.substring(it.first, it.last + 1) }
-private const val LIVE = "小明的助手 处理中"
+private val LIVE = PresenceLine.of(listOf("ctx:m1" to "小明的助手"), emptyList())!!
+// 桥接 Agent 的状态行 (#681): Hark 在干活时与读写模式的小明的助手并成一段; 出错与超时单独一段带原因
+private const val NOW = 1_000_000L
+private val BRIDGE = "ctx:h1" to "Hark"
+private fun bridgeLine(w: CtxWork) = PresenceLine.of(listOf(BRIDGE, "ctx:m1" to "小明的助手"), emptyList(), mapOf(BRIDGE.first to w), NOW)!!
+private val BRIDGE_WORKING = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW + 1))
+private val BRIDGE_FAILED = bridgeLine(CtxWork(CtxWork.FAILED, "它回复出错, 可以稍后再 @ 一次 (超过 30 分钟仍未回完)"))
+private val BRIDGE_TIMEOUT = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW - 1))
 private const val ENTITY = "请 @Claude Code 看下登录页 "
 
 private fun handler(after: (ChatMsg) -> (@Composable () -> Unit)? = { null }) = object : ChatRoomHandler {
@@ -150,7 +159,7 @@ private const val ASK_CODEX = "@Codex 顺便更新周报"
 private const val ASK_HARK = "@Hark 登录页报错帮看下原因"
 
 @Composable
-private fun DeliveryRoom() {
+private fun DeliveryRoom(status: String = LIVE) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             (baseMsgs() + listOf(
@@ -162,7 +171,7 @@ private fun DeliveryRoom() {
                 ChatMsg("a6", HARK, "看了, 是登录接口返回 401 时没清旧令牌, 我在对话里给了修法。", "20:15", replyTo = "m6"),
                 ChatMsg("m7", ME, "@Hark 顺便看下注册页", "20:16", at = AT + "Hark"),
             )).forEach { append(it, animate = false) }
-            subtitle = LIVE
+            subtitle = status
         }
     }
     val h = remember { handler { m -> DELIVERY[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
@@ -250,6 +259,12 @@ class MentionShotTest {
     @Test fun 投递状态() = shot(true, "09-mention-delivery", { onNodeWithText(FAILED.line).assertExists() }) { DeliveryRoom() }
 
     @Test fun 投递状态_亮色() = shot(false, "09-mention-delivery-light") { DeliveryRoom() }
+
+    @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING) }
+
+    @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错", substring = true).assertExists(); onNodeWithText("超过 30 分钟仍未回完", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED) }
+
+    @Test fun 桥接超时() = shot(false, "09-bridge-timeout", { onNodeWithText("Hark 超时: ${CtxWork.TIMEOUT_REASON}", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_TIMEOUT) }
 
     @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists(); onNodeWithText(MentionDeliveries.echo(ASK_GROK), substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2); assertTrue(onAllNodesWithText(ACCOUNT).fetchSemanticsNodes().isNotEmpty()) }) { DeliveryRoom(); AgentSheet(DELIVERED, true, ASK_GROK) }
 
