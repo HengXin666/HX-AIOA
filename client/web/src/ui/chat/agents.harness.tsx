@@ -1,4 +1,4 @@
-import { PATH_AVATAR, PATH_CHATS, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { chats } from "../../core/chats";
 import { link } from "../../core/link";
@@ -19,6 +19,8 @@ const CH = "1101";
 const OPEN = q.get("open");
 const MEMBER = q.get("as") === "member";
 const IDLE = q.has("idle");
+// work=working|failed|timeout (#681): 恒心的 Hark (桥接) 的工作状态, 同时小明的 Claude Code (读写模式) 在处理
+const WORK = q.get("work");
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -109,6 +111,17 @@ function Page() {
   );
 }
 
+function workTyping(): PresenceEntry[] {
+  if (!WORK) return [];
+  const now = Date.now();
+  const hark = { id: BOTS[0]!.id, name: BOTS[0]!.name };
+  const local = { id: BOTS[2]!.id, name: BOTS[2]!.name, until: now + 2 * MIN };
+  if (WORK === "failed") return [{ ...hark, until: now + CTX_WORK_SHOW_MS, work: { state: "failed", reason: bridgeFailReason("replyFail", "超过 30 分钟仍未回完") } }];
+  // 超时: 截止已过, 客户端按 due 自己翻
+  const due = WORK === "timeout" ? now - MIN : now + CTX_BRIDGE_TIMEOUT_MS;
+  return [{ ...hark, until: due + CTX_WORK_SHOW_MS, work: { state: "working", due } }, ...(WORK === "working" ? [local] : [])];
+}
+
 export default function AgentsHarness() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -117,7 +130,7 @@ export default function AgentsHarness() {
       projects.attach();
       presence.attach();
       await chats.loadChats();
-      if (!IDLE) link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: [] });
+      if (!IDLE) link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: workTyping() });
       setReady(true);
     });
   }, []);

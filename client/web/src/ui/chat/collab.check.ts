@@ -1,5 +1,5 @@
 // 群内 Agent 协作纯逻辑自测 (#351): node --import tsx client/web/src/ui/chat/collab.check.ts (不进应用包)
-import { ctxAgentMode, ctxBotMentionable, ctxBotTag, pollListening, type CtxAgentMode, type CtxGrantTarget, type CtxPerm } from "@hx-aioa/protocol";
+import { MENTION_REASON, ctxAgentMode, ctxBotMentionable, ctxBotTag, pollListening, type CtxAgentMode, type CtxGrantTarget, type CtxPerm } from "@hx-aioa/protocol";
 import { MOCK_BOTS } from "../../core/projects-mock";
 import { readersLine, typingLine } from "./bot-presence";
 import { AGENTS_LABEL, flatten, groupCandidates, MEMBERS_LABEL, type Candidate } from "./mention-groups";
@@ -37,7 +37,12 @@ ok(sentMentions("看下日志", picked).length === 0, "删掉 @ 后发出的 men
 ok(sentMentions("@小明 @小明的助手", picked).length === 2, "两个都在就都带");
 
 // 处理中与在读
-ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, { id: "user:u_xh", name: "小红" }]) === "小明的助手 处理中 · 小红 正在输入", "机器人写处理中, 人写正在输入");
+ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, { id: "user:u_xh", name: "小红" }]) === "小明的助手 工作中 · 小红 正在输入", "机器人写工作中, 人写正在输入");
+// #681: 桥接 Agent 由服务端带 work; 出错与超时单独一段带原因, 到 due 还在工作中自己翻成超时
+const hark = { id: "ctx:ctx_hk1", name: "Hark", work: { state: "working" as const, due: 1000 } };
+ok(typingLine([hark, { id: "ctx:ctx_xm01", name: "小明的助手" }], 999) === "Hark, 小明的助手 工作中", "桥接与读写模式同一种写法");
+ok(typingLine([hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout}`, "到截止翻成超时");
+ok(typingLine([{ id: "ctx:ctx_hk1", name: "Hark", work: { state: "failed", reason: "网关没送到" } }, { id: "user:u_xh", name: "小红" }], 0) === "Hark 出错: 网关没送到 · 小红 正在输入", "出错带原因");
 ok(typingLine([]) === "", "没人时为空");
 ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读", "在读列全部本地 Agent, 带颁发者");
 ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不写");
