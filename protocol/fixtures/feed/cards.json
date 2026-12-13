@@ -1,0 +1,420 @@
+{
+  "base": 1797091200000,
+  "tags": [
+    {
+      "id": "price",
+      "label": "价格",
+      "desc": "盯价商品的走势与建议"
+    },
+    {
+      "id": "oss",
+      "label": "开源",
+      "desc": "可以拿来用的开源项目"
+    },
+    {
+      "id": "care",
+      "label": "关照",
+      "desc": "按主人近况主动推的"
+    }
+  ],
+  "feeds": [
+    {
+      "source": "价格 Agent",
+      "agoMin": 12,
+      "items": [
+        {
+          "id": "price:ddr5-32g-6000",
+          "title": "DDR5 32G (16G×2) 6000 内存: 回落中, 先别买",
+          "kind": "price",
+          "site": "jd.com",
+          "status": "go",
+          "summary": "90 天走势: 9 月平稳, 10 月起随颗粒涨价一路涨到高点, 11 月下旬开始回落。",
+          "series": {
+            "values": [899, 911, 896, 888, 905, 909, 891, 892, 909, 904, 887, 897, 911, 898, 887, 903, 910, 892, 860, 908, 905, 888, 895, 911, 899, 887, 899, 900, 900, 901, 902, 905, 910, 914, 917, 919, 922, 929, 938, 948, 954, 958, 962, 971, 985, 1000, 1011, 1016, 1021, 1031, 1049, 1070, 1086, 1095, 1101, 1111, 1131, 1157, 1180, 1193, 1201, 1211, 1241, 1195, 1175, 1142, 1151, 1127, 1110, 1120, 1091, 1090, 1092, 1063, 1073, 1063, 1042, 1058, 1036, 1028, 1040, 1012, 1018, 1019, 993, 1008, 996, 980, 997, 980],
+            "from": 1789434000000,
+            "to": 1797123600000,
+            "label": "到手价",
+            "currency": "CNY",
+            "low": {
+              "value": 860,
+              "label": "90 天低点"
+            },
+            "high": {
+              "value": 1241,
+              "label": "近期高点"
+            }
+          },
+          "verdict": {
+            "text": "等",
+            "tone": "warning",
+            "note": "先涨 38% 后回落 21%, 仍比 90 天低点高 14%; 回落还没停, 接近 ¥903 再买"
+          },
+          "detail": [
+            {
+              "t": "kv",
+              "items": [
+                {
+                  "label": "依据",
+                  "value": "京东自营到手价, 每天 09:00 记一次"
+                },
+                {
+                  "label": "盯了",
+                  "value": "90 天"
+                },
+                {
+                  "label": "你的目标价",
+                  "value": "¥900"
+                }
+              ]
+            },
+            {
+              "t": "section",
+              "title": "为什么这么判断",
+              "nodes": [
+                {
+                  "t": "list",
+                  "rows": [
+                    {
+                      "id": "r1",
+                      "title": "颗粒现货价连跌 3 周",
+                      "note": "DRAMeXchange DDR5 16Gb 现货均价 11 月起回落, 成品条一般晚 2 到 4 周跟上",
+                      "value": "-9%",
+                      "tone": "success"
+                    },
+                    {
+                      "id": "r2",
+                      "title": "同款 5 家店的价差在收窄",
+                      "note": "最低与最高差从 ¥210 缩到 ¥90, 说明没有单店清仓",
+                      "value": "¥90"
+                    },
+                    {
+                      "id": "r3",
+                      "title": "双 12 刚过, 下一个节点是年货节",
+                      "note": "去年同期年货节比双 12 再低 4% 左右",
+                      "value": "1 月"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "t": "link",
+              "label": "慢慢买: 同款 180 天历史价",
+              "url": "https://tool.manmanbuy.com/HistoryLowest.aspx"
+            }
+          ],
+          "links": [
+            {
+              "label": "京东自营",
+              "url": "https://item.jd.com/100038497543.html"
+            },
+            {
+              "label": "慢慢买历史价",
+              "url": "https://tool.manmanbuy.com/HistoryLowest.aspx"
+            }
+          ]
+        },
+        {
+          "id": "price:sn850x-2t",
+          "title": "西数 SN850X 2T 到目标价",
+          "kind": "price",
+          "site": "jd.com",
+          "status": "ok",
+          "summary": "跌破你设的 ¥900, 90 天新低。",
+          "todo": "到价了, 需要就下单",
+          "series": {
+            "values": [1099, 1104, 1103, 1094, 1083, 1079, 1083, 1090, 1090, 1083, 1072, 1066, 1068, 1074, 1077, 1072, 1061, 1053, 1053, 1059, 1063, 1060, 1051, 1041, 1038, 1043, 1049, 1048, 1040, 1029, 1024, 1027, 1034, 1035, 1029, 1018, 1011, 1012, 1018, 1022, 1018, 1007, 998, 997, 1002, 1008, 1006, 997, 986, 983, 987, 993, 993, 986, 975, 969, 971, 978, 980, 975, 964, 956, 956, 962, 966, 963, 954, 944, 941, 946, 952, 951, 943, 932, 927, 931, 937, 939, 932, 921, 914, 915, 921, 925, 921, 910, 901, 900, 906, 896],
+            "from": 1789434000000,
+            "to": 1797123600000,
+            "label": "到手价",
+            "currency": "CNY",
+            "low": {
+              "value": 900,
+              "label": "目标价"
+            }
+          },
+          "verdict": {
+            "text": "现在买",
+            "tone": "success",
+            "note": "比目标价低 ¥4, 90 天最低"
+          },
+          "links": [
+            {
+              "label": "京东自营",
+              "url": "https://item.jd.com/100038497543.html"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "GitHub 雷达",
+      "agoMin": 35,
+      "items": [
+        {
+          "id": "oss:glanceapp/glance",
+          "title": "Glance: 把 RSS, Reddit, HN, 行情放进一页的自托管看板",
+          "kind": "oss",
+          "site": "github.com",
+          "url": "https://github.com/glanceapp/glance",
+          "summary": "Go 单文件, YAML 配置, 内存占用低; 和你的信息流方向相近, 值得看看它缺什么。",
+          "likes": 38619,
+          "verdict": {
+            "text": "值得看",
+            "tone": "primary",
+            "note": "它没有推送, 正好是 AIOA 信息流能补的"
+          },
+          "detail": [
+            {
+              "t": "section",
+              "title": "解决什么",
+              "nodes": [
+                {
+                  "t": "text",
+                  "text": "订阅的东西散在 RSS, Reddit, HN, YouTube, 行情和自己的服务里, 每天要开十几个标签页; Glance 把它们排进一页, 一次看完。"
+                },
+                {
+                  "t": "kv",
+                  "items": [
+                    {
+                      "label": "语言",
+                      "value": "Go"
+                    },
+                    {
+                      "label": "部署",
+                      "value": "单文件 / Docker"
+                    },
+                    {
+                      "label": "协议",
+                      "value": "AGPL-3.0"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "t": "image",
+              "url": "https://raw.githubusercontent.com/glanceapp/glance/main/docs/images/readme-main-image.png",
+              "alt": "Glance README 截图"
+            },
+            {
+              "t": "section",
+              "title": "同类对比",
+              "summary": "Star 与最近提交取自 GitHub (12-13)",
+              "nodes": [
+                {
+                  "t": "table",
+                  "cols": [
+                    "项目",
+                    "Star",
+                    "最近提交",
+                    "主打",
+                    "比 Glance 多"
+                  ],
+                  "rows": [
+                    [
+                      "Glance",
+                      "38.6k",
+                      "12-12",
+                      "信息流聚合, 轻量",
+                      "-"
+                    ],
+                    [
+                      "Homepage",
+                      "34.1k",
+                      "12-11",
+                      "服务 API 与 Docker 集成",
+                      "服务状态 widget 更全"
+                    ],
+                    [
+                      "Dashy",
+                      "27.2k",
+                      "12-11",
+                      "状态检查, 图标包, 可视化编辑",
+                      "界面里改配置"
+                    ],
+                    [
+                      "Homarr",
+                      "5.5k",
+                      "12-13",
+                      "拖拽配置, 80+ 集成",
+                      "登录, 不写 YAML"
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "t": "section",
+              "title": "用户反馈",
+              "summary": "示例: 正面 72%, 4 个高频需求",
+              "fold": true,
+              "nodes": [
+                {
+                  "t": "stats",
+                  "items": [
+                    {
+                      "label": "正面",
+                      "value": "72%",
+                      "tone": "success"
+                    },
+                    {
+                      "label": "中性",
+                      "value": "18%"
+                    },
+                    {
+                      "label": "负面",
+                      "value": "10%",
+                      "tone": "danger"
+                    },
+                    {
+                      "label": "近 30 天讨论",
+                      "value": "214"
+                    }
+                  ]
+                },
+                {
+                  "t": "list",
+                  "rows": [
+                    {
+                      "id": "a1",
+                      "title": "页面自动刷新, 不用手动刷新",
+                      "note": "Homepage, Homarr 已有; Glance FAQ 写明要刷新页面",
+                      "value": "41 次",
+                      "badges": [
+                        {
+                          "text": "竞品已有",
+                          "tone": "warning"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "a2",
+                      "title": "拖拽编辑布局, 不改 YAML",
+                      "note": "Homarr 已有",
+                      "value": "28 次",
+                      "badges": [
+                        {
+                          "text": "竞品已有",
+                          "tone": "warning"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "a3",
+                      "title": "手机端推送通知",
+                      "note": "四个都没有, 都是打开才看",
+                      "value": "12 次",
+                      "badges": [
+                        {
+                          "text": "都没有",
+                          "tone": "primary"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "t": "banner",
+                  "tone": "primary",
+                  "title": "对你的影响",
+                  "text": "AIOA 信息流是推送式的, 正好是这四个都缺的 \"有新的就到手机\"。"
+                }
+              ]
+            },
+            {
+              "t": "link",
+              "label": "Glance issues",
+              "url": "https://github.com/glanceapp/glance/issues"
+            }
+          ],
+          "links": [
+            {
+              "label": "GitHub",
+              "url": "https://github.com/glanceapp/glance"
+            }
+          ]
+        },
+        {
+          "id": "oss:linuxdo-bili-md",
+          "title": "一个把 B 站收藏夹导出成 Markdown 的脚本",
+          "kind": "oss",
+          "site": "linux.do",
+          "summary": "Python, 支持增量导出。",
+          "likes": 86,
+          "replies": 23,
+          "links": [
+            {
+              "label": "原帖",
+              "url": "https://linux.do/"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "source": "关照 Agent",
+      "agoMin": 50,
+      "items": [
+        {
+          "id": "care:flu-week50",
+          "title": "流感进入高发期: 感冒没好透的话, 这周注意 3 件事",
+          "kind": "care",
+          "site": "chinacdc.cn",
+          "status": "ok",
+          "until": "12-20",
+          "summary": "全国流感阳性率连续 3 周上升, 本地这周降温 8°C; 附什么时候该去医院的要点。",
+          "detail": [
+            {
+              "t": "banner",
+              "tone": "default",
+              "title": "为什么推给你",
+              "text": "你 12-08 在群里说感冒了还在家休息; 本周本地降温 8°C, 流感阳性率连续上升, 所以把恢复期要注意的事整理给你。"
+            },
+            {
+              "t": "kv",
+              "items": [
+                {
+                  "label": "触发",
+                  "value": "你的消息 12-08"
+                },
+                {
+                  "label": "依据",
+                  "value": "流感周报 + 本地天气"
+                },
+                {
+                  "label": "把握",
+                  "value": "中",
+                  "tone": "warning"
+                }
+              ]
+            },
+            {
+              "t": "list",
+              "rows": [
+                {
+                  "id": "c1",
+                  "title": "什么时候该去医院",
+                  "value": "3 天",
+                  "note": "高烧超过 3 天, 呼吸急促, 或好转后又发烧: 直接去发热门诊"
+                },
+                {
+                  "id": "c2",
+                  "title": "这周少做的事",
+                  "value": "1 周",
+                  "note": "恢复期一周内别剧烈运动; 降温天出门戴口罩"
+                }
+              ]
+            }
+          ],
+          "links": [
+            {
+              "label": "中国疾控中心 流感监测",
+              "url": "https://ivdc.chinacdc.cn/cnic/"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
