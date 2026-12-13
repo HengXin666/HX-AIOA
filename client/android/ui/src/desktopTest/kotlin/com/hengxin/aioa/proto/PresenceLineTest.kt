@@ -28,7 +28,7 @@ class PresenceLineTest {
         val local = "ctx:ctx_xm01" to "小明的助手"
         val working = mapOf(hark.first to CtxWork(CtxWork.WORKING, due = 1000L))
         assertEquals("Hark, 小明的助手 工作中", PresenceLine.of(listOf(hark, local), emptyList(), working, 999L))
-        assertEquals("小明的助手 工作中 · Hark 超时: ${CtxWork.TIMEOUT_REASON}", PresenceLine.of(listOf(hark, local), emptyList(), working, 1000L), "到截止自己翻成超时")
+        assertEquals("Hark 超时: ${CtxWork.TIMEOUT_REASON} · 小明的助手 工作中", PresenceLine.of(listOf(hark, local), emptyList(), working, 1000L), "到截止自己翻成超时, 排在工作中前面")
         val failed = mapOf(hark.first to CtxWork(CtxWork.FAILED, "网关没送到"))
         assertEquals("Hark 出错: 网关没送到 · 小红 正在输入", PresenceLine.of(listOf(hark, "user:u_xh" to "小红"), emptyList(), failed, 0L))
         assertEquals(CtxWork(CtxWork.FAILED, "r", 5L), CtxWork.parse(JSONObject("{\"state\":\"failed\",\"reason\":\"r\",\"due\":5}")))

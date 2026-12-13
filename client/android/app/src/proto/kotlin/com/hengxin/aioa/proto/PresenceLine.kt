@@ -32,7 +32,8 @@ object PresenceLine {
         val state = bots.map { it to CtxWork.of(works[it.first], now) }
         val busy = state.filter { it.second.state == CtxWork.WORKING }.map { it.first }
         val ended = state.filter { it.second.state != CtxWork.WORKING }.map { (b, w) -> "${b.second} ${CtxWork.LABEL.getValue(w.state)}" + (w.reason?.let { ": $it" } ?: "") }
-        val parts = listOfNotNull(names(busy)?.let { "$it ${CtxWork.LABEL.getValue(CtxWork.WORKING)}" }) + ended + listOfNotNull(names(people)?.let { "$it 正在输入" })
+        // 出错与超时排在前面 (同协议 agentWorkParts): 更要紧, 顶栏窄时也先看到
+        val parts = ended + listOfNotNull(names(busy)?.let { "$it ${CtxWork.LABEL.getValue(CtxWork.WORKING)}" }, names(people)?.let { "$it 正在输入" })
         if (parts.isNotEmpty()) return parts.joinToString(" · ")
         return names(listening)?.let { "$it 正在监听" }
     }

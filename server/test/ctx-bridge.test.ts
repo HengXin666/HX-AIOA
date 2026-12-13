@@ -178,8 +178,10 @@ test("桥接工作状态 (协议): ctxBridgeWork 与状态行拼法", () => {
   assert.equal(ctxBridgeWork([{ state: "failed", at: now - 9000, done: now - 1000, reason: "r" }, { state: "replied", at: now - 500, done: now - 100, reason: "" }], now), null, "后一次回复了就不再显示前一次的出错");
   assert.equal(ctxBridgeWork([{ state: "failed", at: now - 9000, done: now - 1000, reason: "r" }, f(now - 100)], now)!.work.state, "working", "有在干的以工作中为准");
   const bots = [{ name: "Hark", work: { state: "working" as const, due: now + 1 } }, { name: "小明的助手" }, { name: "读报", work: { state: "failed" as const, reason: "它回复出错" } }];
-  assert.deepEqual(agentWorkParts(bots, now), ["Hark, 小明的助手 工作中", "读报 出错: 它回复出错"], "没有 work 的读写模式 Agent 也写工作中");
-  assert.deepEqual(agentWorkParts(bots, now + 1), ["小明的助手 工作中", `Hark 超时: ${MENTION_REASON.timeout}`, "读报 出错: 它回复出错"]);
+  assert.deepEqual(agentWorkParts(bots, now), ["读报 出错: 它回复出错", "Hark, 小明的助手 工作中"], "没有 work 的读写模式 Agent 也写工作中");
+  assert.deepEqual(agentWorkParts(bots, now + 1), [`Hark 超时: ${MENTION_REASON.timeout}`, "读报 出错: 它回复出错", "小明的助手 工作中"], "出错与超时排在前面");
+  assert.equal(bridgeFailReason("replyFail", " 超过 30 分钟\n仍未回完 "), "它回复出错 (超过 30 分钟 仍未回完), 可以稍后再 @ 一次", "网关的错误紧跟出了什么事");
+  assert.equal(bridgeFailReason("sendFail"), MENTION_REASON.sendFail, "没有错误就是原句");
 });
 
 test("桥接转发正文 (#674): 只去 @ 它自己, 别人的 @ 留着", () => {

@@ -169,7 +169,7 @@ fun Dot(color: Color) {
     Box(Modifier.size(8.dp).clip(CircleShape).background(color))
 }
 
-/** 统一文字入口, 数字用等宽数字; 默认单行省略, 气泡等长文传 maxLines。 */
+/** 统一文字入口, 数字用等宽数字; 默认单行省略, 气泡等长文传 maxLines; tight: 多行也用单行行高 (只有一行时版面不变)。 */
 @Composable
 fun Text(
     text: String,
@@ -178,11 +178,12 @@ fun Text(
     modifier: Modifier = Modifier,
     weight: FontWeight = FontWeight.Normal,
     maxLines: Int = 1,
+    tight: Boolean = false,
 ) {
     BasicText(
         text,
         modifier,
-        style = TextStyle(color = color, fontSize = sizeSp.sp, fontWeight = weight, fontFamily = LocalFonts.current.of(sizeSp), letterSpacing = AppleType.tracking(sizeSp).em, fontFeatureSettings = "tnum", lineHeight = if (maxLines > 1) (sizeSp * 1.45f).sp else androidx.compose.ui.unit.TextUnit.Unspecified),
+        style = TextStyle(color = color, fontSize = sizeSp.sp, fontWeight = weight, fontFamily = LocalFonts.current.of(sizeSp), letterSpacing = AppleType.tracking(sizeSp).em, fontFeatureSettings = "tnum", lineHeight = if (maxLines > 1 && !tight) (sizeSp * 1.45f).sp else androidx.compose.ui.unit.TextUnit.Unspecified),
         overflow = TextOverflow.Ellipsis,
         maxLines = maxLines,
     )

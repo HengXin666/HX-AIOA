@@ -113,7 +113,8 @@ private const val NOW = 1_000_000L
 private val BRIDGE = "ctx:h1" to "Hark"
 private fun bridgeLine(w: CtxWork) = PresenceLine.of(listOf(BRIDGE, "ctx:m1" to "小明的助手"), emptyList(), mapOf(BRIDGE.first to w), NOW)!!
 private val BRIDGE_WORKING = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW + 1))
-private val BRIDGE_FAILED = bridgeLine(CtxWork(CtxWork.FAILED, "它回复出错, 可以稍后再 @ 一次 (超过 30 分钟仍未回完)"))
+private const val FAIL_REASON = "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"
+private val BRIDGE_FAILED = bridgeLine(CtxWork(CtxWork.FAILED, FAIL_REASON))
 private val BRIDGE_TIMEOUT = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW - 1))
 private const val ENTITY = "请 @Claude Code 看下登录页 "
 
@@ -158,8 +159,11 @@ private const val ASK_GROK = "@Grok 帮我看下登录页的截图, 按钮间距
 private const val ASK_CODEX = "@Codex 顺便更新周报"
 private const val ASK_HARK = "@Hark 登录页报错帮看下原因"
 
+// 出错与超时时那条 @Hark 的投递状态也是送达失败, 同一句原因 (#681)
+private fun hark7(reason: String) = DELIVERY + ("m7" to listOf(MentionDelivery("ctx:h1", "Hark", MentionState.FAILED, reason)))
+
 @Composable
-private fun DeliveryRoom(status: String = LIVE) {
+private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             (baseMsgs() + listOf(
@@ -174,7 +178,7 @@ private fun DeliveryRoom(status: String = LIVE) {
             subtitle = status
         }
     }
-    val h = remember { handler { m -> DELIVERY[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
+    val h = remember { handler { m -> delivery[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
     ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size)
 }
 
@@ -262,9 +266,9 @@ class MentionShotTest {
 
     @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING) }
 
-    @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错", substring = true).assertExists(); onNodeWithText("超过 30 分钟仍未回完", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED) }
+    @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错: $FAIL_REASON", substring = true).assertExists(); onNodeWithText("${MentionState.FAILED.label}: $FAIL_REASON", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED, hark7(FAIL_REASON)) }
 
-    @Test fun 桥接超时() = shot(false, "09-bridge-timeout", { onNodeWithText("Hark 超时: ${CtxWork.TIMEOUT_REASON}", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_TIMEOUT) }
+    @Test fun 桥接超时() = shot(false, "09-bridge-timeout", { onNodeWithText("Hark 超时: ${CtxWork.TIMEOUT_REASON}", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_TIMEOUT, hark7(CtxWork.TIMEOUT_REASON)) }
 
     @Test fun 临时对话() = shot(true, "09-agent-chat", { onNodeWithText(MentionDeliveries.OPEN_FULL).assertExists(); onNodeWithText("网关账号 $ACCOUNT", substring = true).assertExists(); onNodeWithContentDescription("关闭").assertExists(); onNodeWithText(MentionDeliveries.echo(ASK_GROK), substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2); assertTrue(onAllNodesWithText(ACCOUNT).fetchSemanticsNodes().isNotEmpty()) }) { DeliveryRoom(); AgentSheet(DELIVERED, true, ASK_GROK) }
 
