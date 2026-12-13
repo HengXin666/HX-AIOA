@@ -71,13 +71,13 @@ private fun tint(s: MentionState): Color = when (s) {
 fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) -> Unit, modifier: Modifier = Modifier) {
     if (items.isEmpty()) return
     val c = Aioa.colors
-    // 贴气泡右对齐, 每个 Agent 一行; 失败原因过长单行截断, 点开临时对话看全文
+    // 贴气泡右对齐, 每个 Agent 一行; 失败原因在限宽内换行, 不截掉下一步
     Column(modifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.End) {
         items.forEach { d ->
             Row(Modifier.pointerTap { onOpen(d) }.padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(icon(d.state), tint(d.state), CHIP_ICON)
                 Text("@${d.name} · ", c.textSecondary, CHIP_SP)
-                Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP, Modifier.widthIn(max = LINE_MAX))
+                Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP, Modifier.widthIn(max = LINE_MAX), maxLines = 2)
                 Icon("chevron-right", c.textSecondary, CHIP_ICON)
             }
         }
@@ -129,7 +129,7 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
     KitRowGroup(modifier) {
         rows.sortedBy { it.state == RailState.NOT_JOINED }.forEach { r ->
             KitRow(
-                r.name, r.sub, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), dim = r.state == RailState.NOT_JOINED,
+                r.name, r.sub, subLines = 2, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), dim = r.state == RailState.NOT_JOINED,
                 lead = { KitAvatar(r.id, FACE, Face.Agent(r.brand)) },
                 end = { Icon("chevron-right", Aioa.colors.textSecondary, CHIP_ICON) },
                 onClick = { onOpen(r) },

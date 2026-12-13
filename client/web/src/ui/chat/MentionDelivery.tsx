@@ -49,7 +49,7 @@ export function useMentionDeliveries(channel: string, seq: number, on: boolean):
 /** 消息上 @ 了哪些外接 Agent (ctx:<id>), 自己发的才查投递状态。 */
 export const ctxMentions = (mentions: readonly string[] | undefined): string[] => (mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX));
 
-/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长截断; 点开临时对话, 顶上回显这条消息 (text)。 */
+/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长在气泡宽度内换行 (原因整句不截); 点开临时对话, 顶上回显这条消息 (text)。 */
 export function MentionDeliveryLine({ channel, seq, text }: { channel: string; seq: number; text: string }) {
   const items = useMentionDeliveries(channel, seq, true);
   const bots = useChatBots(channel);
@@ -59,9 +59,9 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
   return (
     <div className="mt-1 flex flex-col items-end gap-0.5" data-mention-delivery="">
       {items.map((d) => (
-        <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto gap-1 rounded-full bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
+        <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto max-w-full gap-1 rounded-md bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
           {ICON[d.state]}
-          <span className="max-w-72 truncate">
+          <span className="max-w-80 whitespace-normal text-right">
             @{d.name} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
           </span>
           <ChevronRight className="size-3" />
@@ -91,9 +91,9 @@ export function AgentChat({ channel, bot, name, status, quote, onClose }: { chan
       onClose={onClose}
       title={title}
       description={bot ? `${kindTitle(bot.kind)} · ${bot.issuer.name} 接入${bot.joined ? "" : ` · ${AGENT_NOT_JOINED}`}${account && account !== title ? ` · 网关账号 ${account}` : ""}` : undefined}
-      size={target ? "full" : "md"}
+      size="lg"
       focusBody
-      bodyClass={target ? "min-h-0 flex-1 gap-3" : "gap-3"}
+      bodyClass={target ? "h-[70vh] min-h-0 flex-1 gap-3" : "gap-3"}
       testId="agent-chat"
       footer={
         open && (
