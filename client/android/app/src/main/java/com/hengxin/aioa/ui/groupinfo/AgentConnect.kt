@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -22,11 +23,14 @@ import com.hengxin.aioa.proto.AgentProduct
 import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.ConnectAgent
 import com.hengxin.aioa.proto.ConnectGateway
+import com.hengxin.aioa.proto.ConnectQuota
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.ConnectWorkspace
 import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.CtxRoomBots
+import com.hengxin.aioa.proto.ConnectProgress
+import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxGrantTarget
 import com.hengxin.aioa.proto.CtxMention
@@ -41,9 +45,13 @@ import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
 import com.hengxin.aioa.ui.cloudagent.CA_PLUGIN
 import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.link.NavTarget
-import com.hengxin.aioa.ui.cloudagent.quotaLabel
+import com.hengxin.aioa.ui.cloudagent.CA_QUOTA_POLL_MS
+import com.hengxin.aioa.ui.cloudagent.CaQuotaQueue
+import com.hengxin.aioa.ui.cloudagent.chip
 import com.hengxin.aioa.ui.ctx.CtxApi
 import com.hengxin.aioa.ui.ctx.CtxGrants
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 服务端说某个凭据第一次被用上了 (agent_joined 帧, #534): 接入页据此结束等待, 群资料据此重拉在读。 */
@@ -66,7 +74,8 @@ private fun productOf(slot: String): AgentProduct? = kindOf(slot).family.product
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与 agent_joined 帧对上; 没复制过的关页或换格时收回
 // target: 服务端已经网关送到时 (#645) 授权的目标 (带对话), 等待时就地看那个对话 (#647)
-private class Cred(val slot: String, val ref: String, val line: String, val target: CtxGrantTarget? = null) {
+// grant: 同时带回的授权 (#653), 接入进度从它起步, 之后轮询授权读接口刷新
+private class Cred(val slot: String, val ref: String, val line: String, val target: CtxGrantTarget? = null, val grant: CtxGrant? = null) {
     var copied by mutableStateOf(false)
 }
 
@@ -91,6 +100,10 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     var err by remember { mutableStateOf<String?>(null) }
     var rotating by remember { mutableStateOf(false) }
     var joined by remember { mutableStateOf("") }
+    var joinedAt by remember { mutableStateOf<Long?>(null) }
+    // 接入进度 "已等多久" 每秒走一格
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(TICK_MS); now = System.currentTimeMillis() } }
     // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
     val issued = remember { mutableStateListOf<String>() }
     val rejected = remember { mutableStateListOf<String>() }
@@ -111,20 +124,18 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             val groupOf = al?.accounts.orEmpty().associate { a -> a.id to al!!.groups.firstOrNull { it.id == a.groupId }?.name }
             fun rank(n: String?) = if (n == null) order.size + 1 else order.indexOf(n).let { if (it < 0) order.size else it }
             ConnectGateway(g.id, g.name, agents.map { ConnectAgent(it.id, it.name, it.accountId, it.status, accountName = it.accountName, accountEmail = it.accountEmail, groupName = it.accountId?.let { id -> groupOf[id] }) }.sortedBy { rank(it.groupName) })
-        }).toMutableList()
-        // 列表先出; 额度逐个补, 不挡选账号与生成
-        value = rows.toList()
-        loaded.forEach { (g, agents) ->
-            agents.forEach { a ->
-                val quota = a.accountId?.let { id -> runCatching { ca.quota(g.id, id) }.getOrNull() }
-                val i = rows.indexOfFirst { it.value == "${g.id}/${a.id}" }
-                if (i >= 0) {
-                    rows[i] = rows[i].copy(quota = quota.quotaLabel())
-                    value = rows.toList()
-                }
-            }
-        }
+        })
+        value = rows
     }
+    // 切点 ui.connect.quota (#653, 同 Web useAccountQuotas): 额度按账号取, 每个网关一个插件同款 CaQuotaQueue (共用进程内缓存, 两个两个补), 列表先出, 不挡选账号与生成
+    val ca = remember { CloudAgentApi(context.applicationContext) }
+    val queues = remember { mutableMapOf<String, CaQuotaQueue>() }
+    fun queueOf(gw: String) = queues.getOrPut(gw) { CaQuotaQueue({ id -> ca.quota(gw, id) }, initial = CaQuotaQueue.restore(gw)) }
+    LaunchedEffect(targets) {
+        val list = targets ?: return@LaunchedEffect
+        coroutineScope { list.groupBy { it.gateway }.forEach { (gw, ts) -> launch { queueOf(gw).sweep(ts.mapNotNull { it.target.accountId }.distinct()) } } }
+    }
+    DisposableEffect(Unit) { onDispose { queues.forEach { (gw, q) -> CaQuotaQueue.keep(gw, q) } } }
     // 群的工作区映射 (#612 P8): 有映射且选用户触发时出 "同时接入工作区", 默认开; 409 后重读
     var wsOn by remember { mutableStateOf(ConnectWs.DEFAULT) }
     var wsLoad by remember { mutableIntStateOf(0) }
@@ -145,6 +156,14 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val tlist = if (kind == AgentKind.CLOUD_USER) targets.orEmpty() else emptyList()
     val tval = tpick ?: ConnectWs.targetDefault(tlist, base)
     val target = tlist.firstOrNull { it.value == tval }
+    // 选中的账号先取 (缓存里没有或过了刷新间隔才取)
+    LaunchedEffect(target?.value) {
+        val t = target?.target ?: return@LaunchedEffect
+        val id = t.accountId ?: return@LaunchedEffect
+        val q = queueOf(t.gateway)
+        if (System.currentTimeMillis() - (q.entries[id]?.at ?: 0L) > CA_QUOTA_POLL_MS) q.fetchOne(id)
+    }
+    val quotas = tlist.associate { t -> t.value to (t.target.accountId?.let { id -> queueOf(t.gateway).entries[id]?.q.let { e -> if (queueOf(t.gateway).entries.containsKey(id)) e.chip() else ConnectQuota.LOADING } } ?: ConnectQuota.MISSING) }
     // 选了账号 (#645): 名称默认跟账号名, 主人改过就用他的
     val name = typed ?: target?.let { ConnectWs.targetName(it, inRoom) } ?: base
     val roomNames = inRoom.filterNot { AgentConnect.nameTaken(it, issued) } + rejected
@@ -183,13 +202,15 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     DisposableEffect(slot) { onDispose { slot?.let { forget(it) } } }
     LaunchedEffect(AgentJoins.version) {
         val f = AgentJoins.last ?: return@LaunchedEffect
-        if (creds.values.any { it.ref == f.ref }) joined = f.name
+        if (creds.values.any { it.ref == f.ref }) { joined = f.name; joinedAt = System.currentTimeMillis() }
     }
     AgentConnectView(
         ConnectView(
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
             line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
-            targets = if (kind == AgentKind.CLOUD_USER) targets else null, target = target?.value,
+            targets = if (kind == AgentKind.CLOUD_USER) targets else null, target = target?.value, quotas = quotas,
+            // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
+            progress = if (target != null && slot != null && cred == null && (busy == slot || ConnectWs.canRotate(err, target.target))) ConnectProgress.steps(null, issuing = busy == slot, err = err.takeIf { ConnectWs.canRotate(err, target.target) }) else null,
         ),
         onFamily = { family = it },
         onMode = { mode = it },
@@ -212,11 +233,12 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         },
         // 切点 ui.connect.target-open (#647, 同 Web): 详情按钮直达云 Agent 里这个账号
         onGo = { t -> if (t == null) onGo() else { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t.target))) } },
-        live = cred?.target?.takeIf { cred.copied }?.let { t -> { ConnectLive(t, target, name) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } } },
+        live = cred?.grant?.takeIf { cred.copied && it.target != null }?.let { g -> { ConnectLive(g, target, joinedAt, now) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } } },
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,
         write = { clipWrite(context, it, sensitive = true) },
+        now = now,
     )
 }
 
@@ -225,6 +247,7 @@ private class Ask(
 )
 
 private const val HTTP_CONFLICT = 409
+private const val TICK_MS = 1000L
 
 // 本地 Agent 与用户触发拿外接令牌, 定时巡群拿群密钥 (可读本群, 每轮任务是主人写的); 名称与高级设置随请求, 都带主人点的产品
 private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: String, ask: Ask): Result<Cred> {
@@ -235,7 +258,7 @@ private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: St
         api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
-            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null).also { it.copied = r.delivered }
+            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null, if (r.delivered) r.grant else null).also { it.copied = r.delivered }
         }
     } else {
         val p = AgentConnect.pollAsk(ask.name, ask.task, ask.values)

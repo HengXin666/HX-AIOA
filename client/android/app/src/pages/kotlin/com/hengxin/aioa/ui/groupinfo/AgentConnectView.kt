@@ -36,6 +36,7 @@ import com.hengxin.aioa.kit.KitFold
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitPage
 import com.hengxin.aioa.kit.KitSegment
+import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
 import com.hengxin.aioa.kit.KitText
@@ -51,6 +52,9 @@ import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.AgentProduct
 import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.CloudProduct
+import com.hengxin.aioa.proto.ConnectProgress
+import com.hengxin.aioa.proto.ConnectQuota
+import com.hengxin.aioa.proto.ConnectStep
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.ConnectWorkspace
 import com.hengxin.aioa.proto.ConnectWs
@@ -66,7 +70,6 @@ private const val POLL_TASK = "每轮做什么"
 private const val POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声"
 private const val DONE_TITLE = "接入成功"
 private val TAG_ICON = 18.dp
-private const val QUOTA_PENDING = "额度待补"
 private val FAMILY_TABS = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL).map { KitTab(it.wire, it.label) }
 
 // 产品与品牌标不同名的 (同 Web BRAND_OF): DSH 用 DeepSeek 的标, ChatGPT 用 OpenAI 的标 (同 Codex), Meta Muse 与 Muse Code 用 Meta 的标
@@ -108,6 +111,10 @@ data class ConnectView(
     // 接哪个账号 (#640): null = 候选还在读, 读完前用户触发不能生成; 空列表 = 没有网关, 允许只接本群
     val targets: List<ConnectTarget>? = null,
     val target: String? = null,
+    // 每个候选的额度徽标 (#653, 按 value): 没有的按读中, 没绑账号的由 App 给取不到
+    val quotas: Map<String, ConnectQuota> = emptyMap(),
+    // 切点 ui.connect.progress (#653): 选了网关账号时颁发与送达的进度 (送不到停在第 2 步); null 不画
+    val progress: List<ConnectStep>? = null,
 ) {
     val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
     val locked: Boolean get() = copied || busy
@@ -141,16 +148,18 @@ fun ConnectSettings(
     }
 }
 
-/** 接哪个账号 (#640): 按网关分组, 候选带头像, 忙闲与额度; 账号多时列表内滚动, 选中后给详情。 */
+/** 切点 ui.connect.quota (#653): 账号行与实时条上的额度标签, 读中是行内骨架 (放行尾), 其余是带语气点的标签。 */
+fun quotaTags(q: ConnectQuota): List<KitTag> = if (q.state == ConnectQuota.State.LOADING) emptyList() else listOf(KitTag(q.text, KitTone.entries.first { it.key == q.tone }))
+
+/** 接哪个账号 (#640 #653, 同 Web TargetPick): 一列账号行 (头像, 名称, 邮箱 · 忙闲, 额度标签), 分组标题一行小字, 选中行高亮打勾; 账号多时列表内搜索并滚动; 选中后标题行右侧直达云 Agent。 */
 @Composable
-private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boolean, onChange: (String) -> Unit, onGo: (ConnectTarget?) -> Unit) {
+private fun TargetPick(list: List<ConnectTarget>, value: String?, quotas: Map<String, ConnectQuota>, enabled: Boolean, onChange: (String) -> Unit, onGo: (ConnectTarget?) -> Unit) {
     val c = Aioa.colors
     var query by remember { mutableStateOf("") }
     if (list.isEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
-            KitQuiet(ConnectWs.TARGET_NONE)
-            HxButton(ConnectWs.TARGET_GO, onClick = { onGo(null) }, variant = HxButtonVariant.Secondary)
+            KitText(ConnectWs.TARGET_PICK)
+            KitQuiet(ConnectWs.TARGET_NONE, icon = "cloud", action = { HxButton(ConnectWs.TARGET_GO, onClick = { onGo(null) }, variant = HxButtonVariant.Secondary) })
         }
         return
     }
@@ -159,48 +168,85 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, enabled: Boole
         needle.isEmpty() || listOf(t.label, t.gatewayName, t.accountName, t.accountEmail, t.target.accountId).any { it?.lowercase()?.contains(needle) == true }
     }
     val groups = shown.map { it.gateway }.distinct()
+    val many = list.map { it.gateway }.distinct().size > 1
     val selected = list.firstOrNull { it.value == value }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(ConnectWs.TARGET_PICK, c.textSecondary, 12, Modifier.padding(horizontal = 4.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            KitText(ConnectWs.TARGET_PICK, Modifier.weight(1f))
+            selected?.let { t -> HxButton(ConnectWs.MANAGE, onClick = { onGo(t) }, variant = HxButtonVariant.Ghost) }
+        }
         if (list.size > 5) Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索 ${list.size} 个账号", enabled = enabled)
         if (shown.isEmpty()) KitQuiet("没有匹配的账号。")
-        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
             groups.forEach { g ->
                 val rows = shown.filter { it.gateway == g }
-                item(key = "g_$g") {
-                    Text("${ConnectWs.TARGET_GATEWAY} · ${rows.first().gatewayName} (${rows.size})", c.textSecondary, 12, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
-                }
                 ConnectWs.sections(rows).forEach { (sec, items) ->
-                if (sec.isNotEmpty()) item(key = "s_${g}_$sec") {
-                    Text("$sec (${items.size})", c.textSecondary, 11, Modifier.padding(start = 8.dp, top = 4.dp))
-                }
-                items(items, key = { it.value }) { t ->
-                    KitRow(
-                        title = t.label,
-                        sub = listOfNotNull(ConnectWs.targetStatusLabel(t.status), t.accountEmail ?: t.accountName).filter { it.isNotEmpty() }.joinToString(" · "),
-                        value = t.quota ?: QUOTA_PENDING,
-                        selected = t.value == value,
-                        dim = !enabled,
-                        lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 28.dp) },
-                        onClick = { if (enabled && t.value != value) onChange(t.value) },
-                    )
-                }
+                    val head = listOf(if (many) "${ConnectWs.TARGET_GATEWAY} · ${rows.first().gatewayName}" else "", sec).filter { it.isNotEmpty() }.joinToString(" · ")
+                    if (head.isNotEmpty()) item(key = "s_${g}_$sec") {
+                        Text("$head  ${items.size}", c.textSecondary, 12, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
+                    }
+                    items(items, key = { it.value }) { t ->
+                        val on = t.value == value
+                        val q = quotas[t.value] ?: ConnectQuota.LOADING
+                        KitRow(
+                            title = t.label,
+                            sub = listOfNotNull(t.accountEmail ?: t.accountName, ConnectWs.targetStatusLabel(t.status).takeIf { t.status == "working" || t.status == "busy" || t.status == "unread" }).joinToString(" · "),
+                            tags = quotaTags(q),
+                            selected = on,
+                            dim = !enabled && !on,
+                            lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 32.dp) },
+                            end = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (q.state == ConnectQuota.State.LOADING) KitLoading(inline = true)
+                                    if (on) Icon("circle-check", c.accent, 18.dp)
+                                }
+                            },
+                            onClick = { if (enabled && !on) onChange(t.value) },
+                        )
+                    }
                 }
             }
-        }
-        selected?.let { t ->
-            KitRowGroup {
-                KitRow(
-                    title = t.label,
-                    sub = t.accountEmail ?: t.accountName ?: "账号详情",
-                    value = t.quota ?: QUOTA_PENDING,
-                    status = ConnectWs.targetStatusLabel(t.status),
-                    lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 36.dp) },
-                )
-            }
-            HxButton(ConnectWs.MANAGE, onClick = { onGo(t) }, variant = HxButtonVariant.Secondary, icon = "chevron-right")
         }
     }
+}
+
+/**
+ * 切点 ui.connect.progress (#653, 同 Web ConnectProgress): 接入进度, 头上一句正在等哪一步与已等多久, 下面五步竖排, 每步 状态图标 + 名称 + 状态 · 时间 + 判断依据;
+ * 失败的那一步下面给 action (换 IP 再接入)。now 由调用方每秒刷新 (截图给定值)。
+ */
+@Composable
+fun ConnectProgressView(steps: List<ConnectStep>, now: Long, since: Long? = null, action: (@Composable () -> Unit)? = null) {
+    val c = Aioa.colors
+    val failed = steps.any { it.state == "failed" }
+    KitRowGroup {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(ConnectProgress.TITLE, c.text, 13)
+                Text(ConnectProgress.line(steps, now, since), if (failed) c.danger else c.textSecondary, 12)
+            }
+            steps.forEachIndexed { i, s ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (s.state) {
+                        "done" -> Icon("circle-check", c.success, 16.dp)
+                        "active" -> Spinner()
+                        "failed" -> Icon("alert-triangle", c.danger, 16.dp)
+                        else -> Icon("circle-dashed", c.textSecondary, 16.dp)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${i + 1}. ${s.title}", if (s.state == "pending") c.textSecondary else c.text, 13)
+                        Text(ConnectProgress.STATE_TEXT.getValue(s.state) + (s.at?.let { " · ${clock(it)}" } ?: ""), c.textSecondary, 11)
+                        Text(s.basis, if (s.state == "failed") c.danger else c.textSecondary, 11)
+                        if (s.state == "failed") action?.invoke()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun clock(ms: Long): String {
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+    return "%02d:%02d:%02d".format(cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE), cal.get(java.util.Calendar.SECOND))
 }
 
 /** 切点 ui.connect.workspace (#612 P8, 同 Web ConnectWorkspace): 群有映射时 "同时接入工作区" 开关与一句说明; 映射离线时下面一条警告。 */
@@ -234,13 +280,22 @@ fun AgentConnectView(
     onClose: () -> Unit = {},
     write: ((String) -> Unit)? = null,
     copyModifier: Modifier = Modifier,
+    // 接入进度 "已等多久" 的此刻; App 每秒刷新, 截图给定值
+    now: Long = System.currentTimeMillis(),
 ) {
     val c = Aioa.colors
-    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else DONE_TITLE, actions = {
-        // 已发出或正在发就不再给按钮, 免得再发一把令牌 (同 Web)
+    // 内嵌对话自己滚动, 整页不滚 (#653)
+    KitPage(if (v.joined.isEmpty()) AgentKinds.CONNECT else if (live != null) "${v.joined} 已接入" else DONE_TITLE, scroll = live == null, actions = {
+        // 已发出或正在发就不再给按钮, 免得再发一把令牌 (同 Web); 内嵌对话里接入成功给 完成
         if (v.joined.isEmpty() && v.line == null && !v.copied && !v.busy) HxButton(if (v.target != null) ConnectWs.JOIN else AgentConnect.MAKE, onClick = onMake, enabled = v.ready)
+        if (v.joined.isNotEmpty() && live != null) HxButton("完成", onClick = onClose)
         HxButton(onClick = onClose, variant = HxButtonVariant.Ghost, icon = "x")
     }) {
+        // 切点 ui.connect.live (#647 #653, 同 Web): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着
+        if (live != null) {
+            live()
+            return@KitPage
+        }
         if (v.joined.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon("circle-check", c.success, 48.dp)
@@ -249,7 +304,8 @@ fun AgentConnectView(
             KitActions(listOf(KitButton("完成", KitTone.Primary) { done -> onClose(); done() }))
             return@KitPage
         }
-        val line: @Composable () -> Unit = {
+        val rotateBtn: @Composable () -> Unit = { v.rotating?.let { r -> HxButton(if (r) ConnectWs.ROTATING else ConnectWs.ROTATE_RETRY, onClick = onRotate, enabled = !r, variant = HxButtonVariant.Secondary, icon = "repeat") } }
+        val line: @Composable () -> Unit = if (v.progress != null) ({ ConnectProgressView(v.progress, now, action = rotateBtn) }) else ({
             when {
                 v.line != null -> KitCopy(v.line, copyModifier, field = true, multiline = true, label = "复制", write = write, onCopied = onCopied)
                 v.busy -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -259,14 +315,13 @@ fun AgentConnectView(
                 else -> {}
             }
             v.err?.let { KitNotice(it, KitTone.Danger) }
-            v.rotating?.let { r -> HxButton(if (r) ConnectWs.ROTATING else ConnectWs.ROTATE_RETRY, onClick = onRotate, enabled = !r, variant = HxButtonVariant.Secondary, icon = "repeat") }
+            rotateBtn()
             if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Spinner()
                 Text("正在等待接入", c.textSecondary, 13)
             }
-        }
-        // 切点 ui.connect.live (#647, 同 Web): 已自动接入就只留接入对话, 产品, 模式与设置都收起
-        if (live != null) live() else KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
+        })
+        KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val pick: @Composable () -> Unit = {
                     KitText(PRODUCT_PICK, color = c.textSecondary)
@@ -287,7 +342,7 @@ fun AgentConnectView(
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
                         // 先选账号再命名 (#645): 名称默认跟选中的账号走
                         if (kind == AgentKind.CLOUD_USER) {
-                            if (v.targets == null) KitLoading(rows = 2) else TargetPick(v.targets, v.target, !v.locked, onTarget, onGo)
+                            if (v.targets == null) KitLoading(rows = 2) else TargetPick(v.targets, v.target, v.quotas, !v.locked, onTarget, onGo)
                         }
                         ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() })
                         if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)

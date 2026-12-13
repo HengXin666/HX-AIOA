@@ -21,6 +21,10 @@ import com.hengxin.aioa.ui.groupinfo.ConnectView
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageData
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
 import com.hengxin.aioa.proto.ConnectAgent
+import com.hengxin.aioa.proto.ConnectGrantState
+import com.hengxin.aioa.proto.ConnectProgress
+import com.hengxin.aioa.proto.ConnectQuota
+import com.hengxin.aioa.ui.groupinfo.ConnectProgressView
 import com.hengxin.aioa.proto.ConnectGateway
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.ConnectWorkspace
@@ -57,7 +61,13 @@ private val MANY_TARGETS = ConnectWs.targetsOf(
         }),
     ),
 )
-private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE, targets = TARGETS, target = "gw_home/a_hark")
+// 额度徽标四态 (#653): 正常, 取不到 (没绑账号), 出错; 多账号里没取到的是读中
+private val QUOTAS = mapOf("gw_home/a_hark" to ConnectQuota.of(null, listOf(28.0)), "gw_home/a_grok" to ConnectQuota.MISSING, "gw_office/a_muse" to ConnectQuota.of("Hark 拒绝了请求 (403)", emptyList()))
+private val MANY_QUOTAS = MANY_TARGETS.mapIndexedNotNull { i, t -> if (i % 4 == 3) null else t.value to listOf(ConnectQuota.of(null, listOf(35.0)), ConnectQuota.of(null, listOf(78.0)), ConnectQuota.of(null, listOf(95.0)))[i % 3] }.toMap()
+private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)
+// 接入进度 (#653): 截图用固定的此刻
+private const val NOW = 1_765_600_000_000L
+private val GRANT = ConnectGrantState("ctx_demo", NOW - 45_000, CtxGrantTarget("gw_home", "a_hark", "acc_hark", "p_demo"), delivered = NOW - 40_000)
 private val BOT_MANAGE = CtxBotManageData("恒心的 Hark", "云 Agent · 用户触发", "恒心", true, TARGETS, TARGETS[0].target, true)
 
 /** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
@@ -94,7 +104,7 @@ class AppShotsCtxTest {
     @Test fun 接入本地Agent() = shot("41-agent-connect-local") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL, product = CtxProduct.CLAUDE, name = "Claude Code", line = AGENT_LINE)) }
     @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true, targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入接哪个账号() = shot("41-agent-connect-target") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark")) }
-    @Test fun 接入接哪个账号多账号() = shot("41-agent-connect-target-many") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = MANY_TARGETS, target = "gw_home/a_hark")) }
+    @Test fun 接入接哪个账号多账号() = shot("41-agent-connect-target-many") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = MANY_TARGETS, target = "gw_home/a_hark", quotas = MANY_QUOTAS)) }
     @Test fun 接入没有网关() = shot("41-agent-connect-target-none") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark", targets = emptyList())) }
     @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
     @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }
@@ -108,6 +118,11 @@ class AppShotsCtxTest {
     // 409: 映射刚被删, 重读后这一行收起, 只剩说明 (#630)
     @Test fun 接入工作区映射没了() = shot("41-agent-connect-workspace-409") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.NONE, err = ConnectWs.issueError(409))) }
     @Test fun 接入工作区关掉() = shot("41-agent-connect-workspace-off") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE, wsOn = false)) }
+    @Test fun 接入额度四态() = shot("43-agent-connect-quota") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)) }
+    @Test fun 接入进度颁发中() = shot("43-agent-connect-progress-issuing") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS, busy = true, progress = ConnectProgress.steps(null, issuing = true)), now = NOW) }
+    @Test fun 接入进度送达失败() = shot("43-agent-connect-progress-fail") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS, err = "网关没送到: Hark 拒绝了请求 (403)", rotating = false, progress = ConnectProgress.steps(null, err = "网关没送到: Hark 拒绝了请求 (403)")), now = NOW) }
+    @Test fun 接入进度进行中() = shot("43-agent-connect-progress-active") { ConnectProgressView(ConnectProgress.steps(GRANT, replies = listOf(NOW - 30_000)), NOW, since = GRANT.created) }
+    @Test fun 接入进度完成() = shot("43-agent-connect-progress-done") { ConnectProgressView(ConnectProgress.steps(GRANT.copy(opened = NOW - 20_000), replies = listOf(NOW - 30_000), joinedAt = NOW - 5_000), NOW, since = GRANT.created) }
     @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectView(CLOUD_USER.copy(copied = true)) }
     @Test fun 接入完成() = shot("42-agent-connect-done") { AgentConnectView(ConnectView(featured = FEATURED, joined = "恒心的云 Agent")) }
     @Test fun 外接过滤器() = shot("43-ctx-filter") { CtxFilterShot() }

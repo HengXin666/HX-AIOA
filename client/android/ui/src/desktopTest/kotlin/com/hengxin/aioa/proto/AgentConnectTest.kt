@@ -261,3 +261,44 @@ fun protocolFeatured(): AgentFeatured {
     fun side(k: String) = Regex("$k: \\[([^\\]]*)\\]").find(block)!!.groupValues[1].split(",").map { it.trim().trim('"') }.filter { it.isNotEmpty() }
     return AgentFeatured(side("local"), side("cloud"))
 }
+
+/** 额度徽标与接入进度 (#653), 与 Web connect.check.ts 同输入同结果; 字与协议逐字核对。 */
+class ConnectProgressTest {
+    private fun protocol(file: String): String {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "protocol/src/index.ts").exists() }
+        return File(root, "protocol/src/v1/$file").readText()
+    }
+
+    @Test
+    fun 额度徽标同协议() {
+        assertEquals("读额度", ConnectQuota.LOADING.text)
+        assertEquals("额度取不到", ConnectQuota.MISSING.text)
+        assertEquals("danger", ConnectQuota.of("403", emptyList()).tone)
+        assertEquals(ConnectQuota.State.EMPTY, ConnectQuota.of(null, emptyList()).state)
+        assertEquals("剩 72%", ConnectQuota.of(null, listOf(28.0)).text)
+        assertEquals(30, ConnectQuota.of(null, listOf(20.0, 70.0)).left, "最紧的那项")
+        assertEquals(listOf("success", "warning", "danger"), listOf(28.0, 70.0, 90.0).map { ConnectQuota.of(null, listOf(it)).tone }, "30 以下黄, 10 以下红")
+        val ts = protocol("plugin-cloud-agent-account.ts")
+        listOf(ConnectQuota.LOADING, ConnectQuota.MISSING, ConnectQuota.of("x", emptyList()), ConnectQuota.of(null, emptyList())).forEach { assertTrue(ts.contains("\"${it.text}\""), it.text) }
+    }
+
+    @Test
+    fun 接入进度五步() {
+        fun st(s: List<ConnectStep>) = s.joinToString(",") { it.state }
+        assertEquals("active,pending,pending,pending,pending", st(ConnectProgress.steps(null, issuing = true)))
+        val fail = ConnectProgress.steps(null, err = "网关没送到: Hark 拒绝了请求 (403)")
+        assertEquals("done,failed,pending,pending,pending", st(fail))
+        assertEquals("经网关送达接入说明失败", ConnectProgress.line(fail, 0))
+        val g = ConnectGrantState("ctx_1", 1000, CtxGrantTarget("g", "a", "acc", "p"), delivered = 2000)
+        val s1 = ConnectProgress.steps(g, replies = listOf(1500))
+        assertEquals("done,done,active,pending,pending", st(s1), "送达前的旧消息不算回复")
+        assertEquals("授权 ctx_1", s1[0].basis)
+        assertEquals("正在等: Agent 回复 / 处理 · 已等 5 秒", ConnectProgress.line(s1, 7000))
+        assertEquals("done,done,done,active,pending", st(ConnectProgress.steps(g, status = "working")))
+        assertEquals("done,done,done,done,active", st(ConnectProgress.steps(g.copy(opened = 4000), replies = listOf(3000))))
+        assertEquals("已接入", ConnectProgress.line(ConnectProgress.steps(g.copy(opened = 4000), replies = listOf(3000), joinedAt = 5000), 9000))
+        assertEquals("done,done,active,done,pending", st(ConnectProgress.steps(g.copy(opened = 4000))))
+        val ts = protocol("agent-connect.ts")
+        ConnectProgress.STEPS.forEach { (id, title) -> assertTrue(ts.contains("$id: \"$title\""), title) }
+    }
+}
