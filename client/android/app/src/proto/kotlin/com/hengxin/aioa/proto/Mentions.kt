@@ -34,7 +34,7 @@ object MentionDeliveries {
     const val POLL_MAX = 8
     const val CTX_PREFIX = "ctx:"
     const val OPEN_FULL = "打开完整对话"
-    // 临时对话没嵌对话时的一句说明, 同协议 AGENT_CHAT_NOTE / agentChatNote: 送达失败时不再叫人回群里 @ 它
+    // 临时对话没嵌对话时的一句说明, 同协议 AGENT_CHAT_NOTE / agentChatNote: 送达失败时不写 (空串), 先照失败原因处理
     const val NO_GROUP_AT = "它不收群里的 @, 只接接入它的人在对话里说的需求。"
     const val PRIVATE_CHAT = "只有接入它的人能看它的对话, 它在群里回复。"
     const val GROUP_CHAT = "它在群里回复, 没有单独的对话。"
@@ -42,7 +42,16 @@ object MentionDeliveries {
 
     /** canMention 为 null: 不是外接令牌 (定时巡群), 当收 @ 算。 */
     fun note(canMention: Boolean?, target: Boolean, failed: Boolean): String =
-        if (canMention == false) NO_GROUP_AT else (if (target) PRIVATE_CHAT else GROUP_CHAT) + if (failed) "" else ASK_IN_GROUP
+        if (failed) "" else if (canMention == false) NO_GROUP_AT else (if (target) PRIVATE_CHAT else GROUP_CHAT) + ASK_IN_GROUP
+
+    // 同协议 MENTION_ECHO / mentionEcho: 从投递状态打开时回显被点的那条群消息
+    const val ECHO = "你在群里 @ 它说的"
+    const val ECHO_MAX = 80
+
+    fun echo(text: String): String {
+        val t = text.replace(Regex("\\s+"), " ").trim()
+        return "$ECHO: " + if (t.length > ECHO_MAX) t.take(ECHO_MAX) + "…" else t
+    }
 
     /** 临时对话次行: 种类与谁接入, 嵌了对话再写网关账号 (同 Web AgentChat 的 description)。 */
     fun sub(base: String, account: String?, title: String): String = base + (account?.takeIf { it != title }?.let { " · 网关账号 $it" } ?: "")

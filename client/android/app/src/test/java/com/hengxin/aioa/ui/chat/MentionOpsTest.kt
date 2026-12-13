@@ -51,6 +51,18 @@ class MentionOpsTest {
         assertTrue(quoteTarget("ctx:g3", "老周的助手", "ctx:g3").agent)
     }
 
+    // #661 评审: 不在候选里的名字不成 @ 实体, 发送时也不当作 @ 了谁
+    @Test
+    fun 候选外的名字不成实体() {
+        val cands = listOf(MentionTarget("ctx:c1", "Claude Code", "本地 Agent · 小明 接入", MentionKind.Local))
+        val text = "请 @Hark 2 和 @Claude Code 看下 "
+        assertEquals(listOf("@Claude Code"), MentionOps.tags(text, emptyList(), cands))
+        assertEquals(listOf("ctx:c1"), MentionOps.typed(text, cands).map { it.token })
+        assertEquals(emptyList<String>(), MentionOps.tags("请 @Hark 2 看下 ", emptyList(), cands))
+        assertEquals(emptyList<MentionTarget>(), MentionOps.typed("请 @Hark 2 看下 ", cands))
+        assertNull(MentionOps.dropTag("请 @Hark 2 看下", "请 @Hark  看下", MentionOps.tags("请 @Hark 2 看下", emptyList(), cands)))
+    }
+
     @Test
     fun 单聊没有全体与Agent() {
         assertEquals(listOf("u2"), MentionOps.candidates(meta(KIND_DM), members, "me").map { it.token })

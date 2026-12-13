@@ -1,5 +1,5 @@
-import { AGENT_KINDS, AGENT_FAMILY_LABEL, ctxBotMentionable, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers } from "@hx-aioa/protocol";
-import { Fragment, useEffect, useState } from "react";
+import { AGENT_KINDS, AGENT_FAMILY_LABEL, ctxBotMentionable, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
 import { useChatBots } from "../../core/ctx";
@@ -11,8 +11,10 @@ import { flatten, type Candidate, type CandidateGroup, type CandidateInput } fro
 export type { Candidate } from "./mention-groups";
 // 输入框里光标前的 "@词": 只在行首或空白后才算
 const AT_RE = /(?:^|\s)@([^\s@]*)$/;
-const KIND_NOTE: Record<Candidate["kind"], string> = { all: "所有人", agent: "", bot: "", user: "" };
 const POLL_NOTE = `${AGENT_FAMILY_LABEL.cloud} · 群主接入`;
+// 段名, 全体与身份标同安卓 MentionOps (#661): "全体成员 · N 人", 成员写 群主 / 管理员 / 成员
+export const ALL_LABEL = "全体成员";
+const ROLE_NOTE: Record<RoomRole, string> = { owner: "群主", admin: "管理员", member: "成员" };
 
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 
@@ -25,11 +27,11 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
     if (!active || users || !room) return;
     const me = currentUser()?.id;
     void api<RoomMembers>(`${fill(PATH_CHAT_MEMBERS, channel)}?${QUERY_LIMIT}=${MEMBERS_DEFAULT_LIMIT}`)
-      .then((r) => setUsers((r?.members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar }))))
+      .then((r) => setUsers((r?.members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar, note: ROLE_NOTE[m.role] }))))
       .catch(() => setUsers([]));
   }, [active, users, room, channel]);
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar, note: POLL_NOTE }));
-  const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: "全体", kind: "all", avatar: meta?.avatar }] : [];
+  const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: ALL_LABEL, kind: "all", avatar: meta?.avatar, ...(meta?.members ? { note: `${meta.members} 人` } : {}) }] : [];
   // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类与谁接入
   const mentionable = (bots ?? []).filter(ctxBotMentionable).map((b) => {
     const k = AGENT_KINDS[b.kind];
@@ -53,12 +55,26 @@ export function useMentionNames(channel: string, mentions: readonly string[] | u
 const icon = (c: Candidate) =>
   c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : <KitAvatar face={c.kind === "all" ? { kind: "place", place: "group", photo: c.avatar } : { kind: "agent", brand: true, photo: c.avatar }} name={c.name} size="sm" />;
 
+// 卡比内容矮时底部提示还能往下滚, 免得以为候选只有看得到的这些
+const MORE_HINT = "向下滚动看更多";
+const useMoreBelow = (deps: unknown) => {
+  const ref = useRef<HTMLUListElement>(null);
+  const [more, setMore] = useState(false);
+  const check = () => {
+    const el = ref.current;
+    setMore(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+  };
+  useLayoutEffect(check, [deps]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { ref, more, check };
+};
+
 export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[]; index: number; onPick: (c: Candidate) => void }) {
   const flat = flatten(groups);
+  const { ref, more, check } = useMoreBelow(flat.length);
   if (!flat.length) return null;
   const at = flat[index]?.key;
   return (
-    <ul role="listbox" aria-label="@ 选择" data-point={POINT_MENTION_CANDIDATES} className="absolute bottom-full left-0 z-20 mb-2 max-h-96 w-72 max-w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
+    <ul ref={ref} onScroll={check} role="listbox" aria-label="@ 选择" data-point={POINT_MENTION_CANDIDATES} className="absolute bottom-full left-0 z-20 mb-2 max-h-96 w-72 max-w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 shadow-md">
       {groups.map((g) => (
         <Fragment key={g.key}>
           {g.label && (
@@ -79,13 +95,18 @@ export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[
                 >
                   {icon(c)}
                   <span className="min-w-0 flex-1 truncate text-foreground">{c.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">{c.note ?? KIND_NOTE[c.kind]}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">{c.note}</span>
                 </button>
               </li>
             );
           })}
         </Fragment>
       ))}
+      {more && (
+        <li role="presentation" className="sticky bottom-0 -mx-1 -mb-1 border-t border-border bg-popover py-1 text-center text-xs text-muted-foreground" data-mention-more="">
+          {MORE_HINT}
+        </li>
+      )}
     </ul>
   );
 }

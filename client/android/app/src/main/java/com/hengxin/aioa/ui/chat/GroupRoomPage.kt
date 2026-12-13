@@ -176,7 +176,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var notifyOpen by remember { mutableStateOf(false) }
     var bench by rememberSaveable(open) { mutableStateOf<String?>(null) }
     // 点投递状态开的临时对话 (#661)
-    var chatWith by remember { mutableStateOf<com.hengxin.aioa.proto.MentionDelivery?>(null) }
+    var chatWith by remember { mutableStateOf<Pair<com.hengxin.aioa.proto.MentionDelivery, String>?>(null) }
     BackHandler(enabled = room.picked != null) { room.picked = null }
     BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
 
@@ -220,7 +220,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
         below = { m ->
             if (!m.mine || m.deleted != null || m.seq <= 0 || com.hengxin.aioa.proto.MentionDeliveries.ctx(m.mentions).isEmpty()) null
-            else ({ DeliveryLine(open, m.seq) { chatWith = it } })
+            else ({ DeliveryLine(open, m.seq) { chatWith = it to m.text } })
         },
         onMoreMenu = { moreOpen = true },
         // 外接令牌的 Agent 头像按在读列表里的产品画 (#590, 同群资料与 Web)
@@ -357,7 +357,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         { moreOpen = false },
     )
     if (notifyOpen) GroupNotifySheet(model, open) { notifyOpen = false }
-    chatWith?.let { d -> AgentChatSheet(owners[d.id], d.name, d) { chatWith = null } }
+    chatWith?.let { (d, text) -> AgentChatSheet(owners[d.id], d.name, d, text) { chatWith = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     profile?.let { m -> ProfileSheet(model, open, m, members, ::mention, if (isOwner) ({ profile = null; sender = m }) else null) { profile = null } }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }

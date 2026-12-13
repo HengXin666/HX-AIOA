@@ -127,7 +127,7 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
 };
 const GROK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
-  { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 也可以直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
+  { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的我用 ctx listen 收, 要单独交代的直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
 ];
 // 假的云 Agent 网关: 临时对话里嵌的对话组件要读账号, 会话, 消息
 function caRoute(path: string): unknown {
@@ -230,7 +230,8 @@ function route(url: URL, init?: RequestInit): unknown {
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
   if (path.includes("/members")) return { members: MEMBERS };
   if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
-  if (path.endsWith("/presence")) return { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
+  // &mention 同安卓 MentionShotTest: 在线的是我, 林, 小红; 小明 5 分钟前, 张宇 昨天
+  if (path.endsWith("/presence")) return MENTION ? { online: ["u1", "u2", "u_xh"], seen: { u_xm: NOW - 5 * MIN, u_zy: NOW - 24 * 60 * MIN } } : { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/mail/prefs")) return { images: "known", known: ["github.com", "google.com", "apple.com"], senders: { "noreply@github.com": { images: "show" }, "news.example.com": { images: "block", style: "text" } } };
   if (path.endsWith("/mail/rules")) return { rules: init?.method === "PUT" ? JSON.parse(String(init.body)).rules : MAIL_RULES };
   const sender = sendersRoute(path, init);

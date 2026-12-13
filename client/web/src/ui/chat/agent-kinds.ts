@@ -16,13 +16,13 @@ export const botLabel = (b: Pick<CtxChatBot, "kind">): string => agentFamilyLabe
 
 type Source = { id: string; name: string; type?: string; kind?: string };
 
-/** 消息上的身份标: 云 Agent / 本地 Agent · 谁的; 种类先看消息来源上盖的 (#586), 旧消息再查在读列表, 都认不出写 Agent, 不冒充本地; 人和其它来源不标。子号拿不到云 Agent 资料时按在听的名字认。 */
+/** 消息上的身份标: 云 Agent / 本地 Agent · 谁接入 (同候选与右栏); 种类先看消息来源上盖的 (#586), 旧消息再查在读列表, 都认不出写 Agent, 不冒充本地; 人和其它来源不标。子号拿不到云 Agent 资料时按在听的名字认。 */
 export function agentTag(src: Source, agents: readonly Pick<ChatAgent, "sourceId">[] | undefined, listening: readonly string[], bots: readonly CtxChatBot[] | undefined): string | undefined {
   const kind = sourceAgentKind(src);
   if (src.type === CTX_SOURCE_TYPE) {
     const bot = bots?.find((b) => b.id === src.id);
     const label = agentFamilyLabel(kind ?? bot?.kind);
-    return bot ? `${label} · ${bot.issuer.name}的` : label;
+    return bot ? `${label} · ${bot.issuer.name} 接入` : label;
   }
   if (kind || (agents?.length ? agents.some((a) => a.sourceId === src.id) : listening.includes(src.name))) return CLOUD_AGENT;
   return undefined;

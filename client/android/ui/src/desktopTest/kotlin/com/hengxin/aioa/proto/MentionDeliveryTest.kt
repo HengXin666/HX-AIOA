@@ -36,12 +36,19 @@ class MentionDeliveryTest {
         assertEquals(RailState.OFFLINE, MentionDeliveries.rail(joined = true, busy = false, online = false))
     }
 
-    @Test fun 临时对话说明与协议逐字一致_失败时不叫人回群里at() {
+    @Test fun 临时对话说明与协议逐字一致_失败时不写() {
         listOf(MentionDeliveries.NO_GROUP_AT, MentionDeliveries.PRIVATE_CHAT, MentionDeliveries.GROUP_CHAT, MentionDeliveries.ASK_IN_GROUP).forEach { assertTrue("\"$it\"" in proto, it) }
         assertEquals(MentionDeliveries.NO_GROUP_AT, MentionDeliveries.note(canMention = false, target = true, failed = false))
         assertEquals(MentionDeliveries.GROUP_CHAT + MentionDeliveries.ASK_IN_GROUP, MentionDeliveries.note(canMention = true, target = false, failed = false))
-        assertEquals(MentionDeliveries.GROUP_CHAT, MentionDeliveries.note(canMention = true, target = false, failed = true))
-        assertEquals(MentionDeliveries.PRIVATE_CHAT, MentionDeliveries.note(canMention = null, target = true, failed = true))
+        assertEquals("", MentionDeliveries.note(canMention = true, target = false, failed = true))
+        assertEquals("", MentionDeliveries.note(canMention = false, target = true, failed = true))
+    }
+
+    @Test fun 回显群消息与协议一致_过长截断() {
+        assertTrue("MENTION_ECHO = \"${MentionDeliveries.ECHO}\"" in proto)
+        assertTrue("MENTION_ECHO_MAX = ${MentionDeliveries.ECHO_MAX};" in proto)
+        assertEquals("你在群里 @ 它说的: @Grok 看下 截图", MentionDeliveries.echo("@Grok 看下\n截图 "))
+        assertEquals(MentionDeliveries.ECHO.length + 2 + MentionDeliveries.ECHO_MAX + 1, MentionDeliveries.echo("字".repeat(200)).length)
     }
 
     @Test fun 次行写网关账号_同名不重复() {

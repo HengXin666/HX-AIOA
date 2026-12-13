@@ -191,10 +191,10 @@ object AgentKinds {
     /** 身份标上的种类 (同协议 agentFamilyLabel): 本地 Agent / 云 Agent; 认不出写 Agent。 */
     fun familyLabel(kind: AgentKind?): String = kind?.family?.label ?: UNKNOWN
 
-    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明的" / "云 Agent · 小明的" (用户触发); 认不出颁发人时只写种类, 认不出种类写 Agent。 */
+    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明 接入" / "云 Agent · 小明 接入" (用户触发, 同候选与成员栏的写法); 认不出颁发人时只写种类, 认不出种类写 Agent。 */
     fun botTag(kind: AgentKind?, owner: String?): String {
         val label = familyLabel(kind)
-        return owner?.let { "$label · ${it}的" } ?: label
+        return owner?.let { "$label · $it 接入" } ?: label
     }
 
     /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */

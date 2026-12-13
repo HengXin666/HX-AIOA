@@ -1,4 +1,4 @@
-import { AGENT_NOT_JOINED, agentChatNote, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { AGENT_NOT_JOINED, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -49,34 +49,34 @@ export function useMentionDeliveries(channel: string, seq: number, on: boolean):
 /** 消息上 @ 了哪些外接 Agent (ctx:<id>), 自己发的才查投递状态。 */
 export const ctxMentions = (mentions: readonly string[] | undefined): string[] => (mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX));
 
-/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面一行, 每个 @ 的 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因"; 点开临时对话。 */
-export function MentionDeliveryLine({ channel, seq }: { channel: string; seq: number }) {
+/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长截断; 点开临时对话, 顶上回显这条消息 (text)。 */
+export function MentionDeliveryLine({ channel, seq, text }: { channel: string; seq: number; text: string }) {
   const items = useMentionDeliveries(channel, seq, true);
   const bots = useChatBots(channel);
   const [open, setOpen] = useState<MentionDelivery | null>(null);
   if (!items?.length) return null;
   const bot = open ? bots?.find((b) => b.id === open.id) : undefined;
   return (
-    <div className="mt-1 flex flex-wrap justify-end gap-1" data-mention-delivery="">
+    <div className="mt-1 flex flex-col items-end gap-0.5" data-mention-delivery="">
       {items.map((d) => (
         <Button key={d.id} type="button" size="xs" variant="ghost" className="h-auto gap-1 rounded-full bg-muted/50 px-2 py-0.5 text-[11px] font-normal text-muted-foreground" onClick={() => setOpen(d)} data-mention-state={d.state} title={mentionStatusLine(d)}>
           {ICON[d.state]}
-          <span className="max-w-96 truncate">
+          <span className="max-w-72 truncate">
             @{d.name} · <span className={d.state === "failed" ? "text-sem-danger" : ""}>{mentionStatusLine(d)}</span>
           </span>
           <ChevronRight className="size-3" />
         </Button>
       ))}
-      {open && <AgentChat channel={channel} bot={bot} name={open.name} status={open} onClose={() => setOpen(null)} />}
+      {open && <AgentChat channel={channel} bot={bot} name={open.name} status={open} quote={text} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
 /**
  * 切点 ui.chat.agent.chat (#661, 对标企业微信 / QQ 点群里的机器人): 临时窗口, 顶上是投递状态 (从 @ 进来时), 接了网关账号且是我接入的就地嵌和它的直接对话,
- * 另给 "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话 (协议 agentChatNote, 送达失败时不叫人再去群里 @)。
+ * 另给 "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话 (协议 agentChatNote, 送达失败时不写); quote 是被点的那条群消息, 回显在状态下面 (协议 mentionEcho, 同安卓)。
  */
-export function AgentChat({ channel, bot, name, status, onClose }: { channel: string; bot?: CtxChatBot; name?: string; status?: MentionDelivery; onClose: () => void }) {
+export function AgentChat({ channel, bot, name, status, quote, onClose }: { channel: string; bot?: CtxChatBot; name?: string; status?: MentionDelivery; quote?: string; onClose: () => void }) {
   const me = useUser();
   const featured = useFeatured(channel);
   const target = bot?.target && bot.issuer.id === me?.id ? bot.target : undefined;
@@ -84,6 +84,7 @@ export function AgentChat({ channel, bot, name, status, onClose }: { channel: st
   // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号, 免得以为是另一个 Agent
   const [account, setAccount] = useState<string | null>(null);
   const open = target ? () => (onClose(), openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: connectTargetPath(target) })) : undefined;
+  const note = agentChatNote(bot, status?.state === "failed");
   return (
     <KitOverlay
       open
@@ -104,8 +105,15 @@ export function AgentChat({ channel, bot, name, status, onClose }: { channel: st
       }
     >
       {status && (
-        <KitNotice tone={status.state === "failed" ? "danger" : status.state === "delivered" ? "success" : "muted"} icon={ICON[status.state]}>
-          {mentionStatusLine(status)}
+        <KitNotice tone={status.state === "failed" ? "danger" : status.state === "delivered" ? "success" : "muted"} icon={ICON[status.state]} title={quote === undefined ? undefined : MENTION_STATE_LABEL[status.state]}>
+          {quote === undefined ? (
+            mentionStatusLine(status)
+          ) : (
+            <>
+              {status.state === "failed" && status.reason && <span className="block">{status.reason}</span>}
+              <span className="block">{mentionEcho(quote)}</span>
+            </>
+          )}
         </KitNotice>
       )}
       {target ? (
@@ -113,7 +121,7 @@ export function AgentChat({ channel, bot, name, status, onClose }: { channel: st
           <TargetChat target={target} onAccount={(a) => setAccount(a?.name || null)} />
         </div>
       ) : (
-        <KitQuiet icon={<KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : true }} name={title} size="sm" />}>{agentChatNote(bot, status?.state === "failed")}</KitQuiet>
+        note && <KitQuiet icon={<KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : true }} name={title} size="sm" />}>{note}</KitQuiet>
       )}
     </KitOverlay>
   );

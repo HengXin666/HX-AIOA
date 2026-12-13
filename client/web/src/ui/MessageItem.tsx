@@ -124,7 +124,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           {d?.file && !fileOnly && <FileView file={d.file} />}
           {d?.bundle && <BundleCard b={d.bundle} via={[m.seq]} />}
           {html && <HtmlCard html={html} />}
-          {delivery && <MentionDeliveryLine channel={m.channel!} seq={m.seq} />}
+          {delivery && <MentionDeliveryLine channel={m.channel!} seq={m.seq} text={text} />}
         </>
       }
       quick={quick}

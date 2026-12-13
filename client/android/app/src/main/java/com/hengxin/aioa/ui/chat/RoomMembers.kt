@@ -73,7 +73,7 @@ fun roleLabel(role: String): String = when (role) {
     else -> MEMBERS
 }
 
-/** 成员与 Agent (#137 #130): 两个标签, 搜索走服务端 q, 滚到底加载下一页, 群主 · 管理员与成员分组, 邀请链接。 */
+/** 成员与 Agent (#137 #130): 两个标签, 搜索走服务端 q, 滚到底加载下一页, Agent 段与群成员段 (群主 · 管理员排前), 邀请链接。 */
 @Composable
 fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack: () -> Unit, openAgent: (String) -> Unit) {
     val dir = model.groups.directory
@@ -153,9 +153,9 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
             if (meta?.shared != true) {
                 item { GiSection(MEMBERS, 1) { GiNote("现在只有你自己。生成邀请链接发给别人, 对方注册或登录后就进群; 消息只存一份, 所有人实时收到。") } }
             } else {
-                val (heads, rest) = members.partition { it.role == ROLE_OWNER || it.role == ROLE_ADMIN }
-                if (heads.isNotEmpty()) item { MemberGroup("群主 · 管理员", heads, myRole, act, group, api, presence, now) }
-                if (rest.isNotEmpty()) item { MemberGroup(MEMBERS, rest, myRole, act, group, api, presence, now) }
+                // 一段 "群成员", 群主与管理员排前并带身份标 (#661, 同 Web 右栏与 @ 候选的段名)
+                val sorted = members.sortedBy { if (it.role == ROLE_OWNER) 0 else if (it.role == ROLE_ADMIN) 1 else 2 }
+                if (sorted.isNotEmpty()) item { MemberGroup(com.hengxin.aioa.proto.MentionGroups.MEMBERS, sorted, myRole, act, group, api, presence, now) }
                 if (members.isEmpty() && !loading) item { GiNote(if (q.isBlank()) "还没有成员" else "没找到 \"$q\"") }
                 if (next != null || loading) item { GiNote("正在加载...") }
             }

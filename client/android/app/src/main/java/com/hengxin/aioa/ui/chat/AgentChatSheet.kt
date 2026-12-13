@@ -74,10 +74,10 @@ internal fun botSub(b: CtxChatBot): String = "${b.kind?.title ?: AgentKinds.UNKN
 
 /**
  * 切点 ui.chat.agent.chat (#661, 同 Web AgentChat): 临时窗口 (KitOverlay 底部弹层, 右上 X), 画法在 app/src/pages 的 AgentChatView; 是我接入且接了网关账号的就地嵌云 Agent 插件的对话,
- * "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话, 送达失败时不叫人再去群里 @ (MentionDeliveries.note)。
+ * "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话, 送达失败时不写 (MentionDeliveries.note); quote 是被点的那条群消息, 回显在状态下面。
  */
 @Composable
-internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, onClose: () -> Unit) {
+internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, quote: String? = null, onClose: () -> Unit) {
     val target = bot?.target?.takeIf { bot.issuer.id == Me.uid }
     val title = bot?.name ?: name
     // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号 (同 Web AgentChat)
@@ -90,6 +90,7 @@ internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDeliv
             modifier = if (target != null) Modifier.height(SHEET_H) else Modifier,
             note = MentionDeliveries.note(bot?.canMention, bot?.target != null, status?.state == MentionState.FAILED),
             chat = target?.let { t -> { m -> TargetChat(t, m) { account = it } } },
+            quote = quote,
         )
     }
 }

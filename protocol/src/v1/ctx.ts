@@ -160,7 +160,7 @@ export const MENTION_REASON = {
   waiting: "它现在没在听, 上线后会收到",
 } as const;
 export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
-// 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不再叫人回群里 @ 它, 先照失败原因处理
+// 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
 export const AGENT_CHAT_NOTE = {
   noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
   private: "只有接入它的人能看它的对话, 它在群里回复。",
@@ -168,7 +168,14 @@ export const AGENT_CHAT_NOTE = {
   ask: "在群里 @ 它说事。",
 } as const;
 export const agentChatNote = (bot: Pick<CtxChatBot, "canMention" | "target"> | undefined, failed: boolean): string =>
-  bot && !bot.canMention ? AGENT_CHAT_NOTE.noGroupAt : `${bot?.target ? AGENT_CHAT_NOTE.private : AGENT_CHAT_NOTE.group}${failed ? "" : AGENT_CHAT_NOTE.ask}`;
+  failed ? "" : bot && !bot.canMention ? AGENT_CHAT_NOTE.noGroupAt : `${bot?.target ? AGENT_CHAT_NOTE.private : AGENT_CHAT_NOTE.group}${AGENT_CHAT_NOTE.ask}`;
+// 从投递状态打开临时对话时回显那条群消息 (两端都取被点的那条群消息正文, 过长截断), 让人核对送的是什么
+export const MENTION_ECHO = "你在群里 @ 它说的";
+export const MENTION_ECHO_MAX = 80;
+export const mentionEcho = (text: string): string => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return `${MENTION_ECHO}: ${t.length > MENTION_ECHO_MAX ? `${t.slice(0, MENTION_ECHO_MAX)}…` : t}`;
+};
 // 具名切点 (#661): @ 候选 (来源, 分段, 去重, 排除只读) 与消息气泡里按 mentions 整段高亮; core: 两端 mention-groups / MentionGroups 与 MessageText / LiuliText
 export const POINT_MENTION_CANDIDATES = "ui.chat.mention.candidates";
 export const POINT_MESSAGE_MENTION = "ui.chat.message.mention";

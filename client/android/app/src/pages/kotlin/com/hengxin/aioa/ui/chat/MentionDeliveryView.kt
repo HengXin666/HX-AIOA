@@ -3,12 +3,11 @@ package com.hengxin.aioa.ui.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,6 +44,7 @@ private val CHAT_CORNER = 12.dp
 private val CHIP_ICON = 12.dp
 private const val CHIP_SP = 11
 private const val SUB_SP = 13
+private val LINE_MAX = 240.dp
 private const val CLOSE = "关闭"
 
 private fun icon(s: MentionState): String = when (s) {
@@ -67,17 +67,17 @@ private fun tint(s: MentionState): Color = when (s) {
 }
 
 /** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面一行, 每个 @ 的 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因"; 点了开临时对话。 */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) -> Unit, modifier: Modifier = Modifier) {
     if (items.isEmpty()) return
     val c = Aioa.colors
-    FlowRow(modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    // 贴气泡右对齐, 每个 Agent 一行; 失败原因过长单行截断, 点开临时对话看全文
+    Column(modifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.End) {
         items.forEach { d ->
-            Row(Modifier.pointerTap { onOpen(d) }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.pointerTap { onOpen(d) }.padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(icon(d.state), tint(d.state), CHIP_ICON)
                 Text("@${d.name} · ", c.textSecondary, CHIP_SP)
-                Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP)
+                Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP, Modifier.widthIn(max = LINE_MAX))
                 Icon("chevron-right", c.textSecondary, CHIP_ICON)
             }
         }
@@ -91,17 +91,21 @@ fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) 
 @Composable
 fun AgentChatView(
     title: String, sub: String, status: MentionDelivery?, onOpenFull: (() -> Unit)?, onClose: () -> Unit, modifier: Modifier = Modifier,
-    note: String = MentionDeliveries.GROUP_CHAT, chat: (@Composable (Modifier) -> Unit)? = null,
+    note: String = MentionDeliveries.GROUP_CHAT, chat: (@Composable (Modifier) -> Unit)? = null, quote: String? = null,
 ) {
     val c = Aioa.colors
     Column(modifier.fillMaxWidth()) {
         SheetHeader(title, action = { TopBarSquare("x", onClose, label = CLOSE) })
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).then(if (chat != null) Modifier.weight(1f) else Modifier), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (sub.isNotEmpty()) Text(sub, c.textSecondary, SUB_SP, Modifier.padding(horizontal = 8.dp))
-            status?.let { KitNotice(it.line, tone(it.state), icon = icon(it.state)) }
+            // 从投递状态进来时状态作标题, 正文是失败原因 (整句不截) 与回显被点的那条群消息 (MentionDeliveries.echo, 同 Web)
+            status?.let { s ->
+                if (quote == null) KitNotice(s.line, tone(s.state), icon = icon(s.state))
+                else KitNotice(listOfNotNull(s.reason?.takeIf { s.state == MentionState.FAILED }, MentionDeliveries.echo(quote)).joinToString("\n"), tone(s.state), title = s.state.label, icon = icon(s.state))
+            }
             if (chat != null) Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(CHAT_CORNER))) { chat(Modifier.fillMaxSize()) }
-            else KitQuiet(note, icon = "message-circle")
-            onOpenFull?.let { open -> HxButton(MentionDeliveries.OPEN_FULL, open, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link") }
+            else if (note.isNotEmpty()) KitQuiet(note, icon = "message-circle")
+            onOpenFull?.let { open -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { HxButton(MentionDeliveries.OPEN_FULL, open, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link") } }
         }
     }
 }
@@ -127,6 +131,7 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
             KitRow(
                 r.name, r.sub, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), dim = r.state == RailState.NOT_JOINED,
                 lead = { KitAvatar(r.id, FACE, Face.Agent(r.brand)) },
+                end = { Icon("chevron-right", Aioa.colors.textSecondary, CHIP_ICON) },
                 onClick = { onOpen(r) },
             )
         }
