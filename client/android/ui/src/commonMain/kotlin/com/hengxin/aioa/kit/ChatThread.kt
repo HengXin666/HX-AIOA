@@ -96,6 +96,7 @@ fun ChatThread(
     onAvatar: (Who) -> Unit = {},
     onRetry: (ChatMsg) -> Unit = {},
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
+    after: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
@@ -162,6 +163,8 @@ fun ChatThread(
                             face = avatar(m.who),
                         )
                     }
+                    // 气泡下面一行 (自己发的 @ 的投递状态, #661), 靠气泡那一侧
+                    if (!m.notice) after(m)?.let { a -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
                     if (m == lastMine && picked == null) SendStatusLine(m.state)
                 }
             }

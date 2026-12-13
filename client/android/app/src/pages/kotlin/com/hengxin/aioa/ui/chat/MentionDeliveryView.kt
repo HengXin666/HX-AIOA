@@ -1,0 +1,130 @@
+package com.hengxin.aioa.ui.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.AgentBrand
+import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitQuiet
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.proto.MentionDeliveries
+import com.hengxin.aioa.proto.MentionDelivery
+import com.hengxin.aioa.proto.MentionState
+import com.hengxin.aioa.proto.RailState
+
+// @ 投递状态, 临时对话与成员栏里的 Agent (#661, 同 Web chat/MentionDelivery.tsx): 只依赖 kit 与 proto, App 与截图测试画同一份
+private val FACE = 40.dp
+private val CHAT_CORNER = 12.dp
+private val CHIP_ICON = 12.dp
+private const val CHIP_SP = 11
+
+private fun icon(s: MentionState): String = when (s) {
+    MentionState.DELIVERED -> "circle-check"
+    MentionState.WAITING -> "clock"
+    MentionState.FAILED -> "alert-triangle"
+}
+
+private fun tone(s: MentionState): KitTone = when (s) {
+    MentionState.DELIVERED -> KitTone.Success
+    MentionState.WAITING -> KitTone.Muted
+    MentionState.FAILED -> KitTone.Danger
+}
+
+@Composable
+private fun tint(s: MentionState): Color = when (s) {
+    MentionState.DELIVERED -> Aioa.colors.success
+    MentionState.WAITING -> Aioa.colors.textSecondary
+    MentionState.FAILED -> Aioa.colors.danger
+}
+
+/** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面一行, 每个 @ 的 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因"; 点了开临时对话。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) -> Unit, modifier: Modifier = Modifier) {
+    if (items.isEmpty()) return
+    val c = Aioa.colors
+    FlowRow(modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        items.forEach { d ->
+            Row(Modifier.pointerTap { onOpen(d) }.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(icon(d.state), tint(d.state), CHIP_ICON)
+                Text("@${d.name} · ", c.textSecondary, CHIP_SP)
+                Text(d.line, if (d.state == MentionState.FAILED) c.danger else c.textSecondary, CHIP_SP)
+            }
+        }
+    }
+}
+
+/**
+ * 切点 ui.chat.agent.chat (#661, 对标企业微信 / QQ 点群里的机器人): 临时窗口的内容, 顶上一行 Agent (名字, 种类与谁接入, "打开完整对话"), 从 @ 进来时下面是投递状态;
+ * 有单独对话 (我接入且接了网关账号) 就地嵌对话, 否则一句说明在哪里和它说话。chat 由 App 传云 Agent 插件的对话, 截图传 kit ChatRoom。
+ */
+@Composable
+fun AgentChatView(
+    title: String, sub: String, brand: AgentBrand?, status: MentionDelivery?, onOpenFull: (() -> Unit)?, modifier: Modifier = Modifier,
+    note: String = MentionDeliveries.GROUP_CHAT, chat: (@Composable (Modifier) -> Unit)? = null,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        KitRowGroup {
+            KitRow(
+                title, sub,
+                lead = { KitAvatar(title, FACE, Face.Agent(brand)) },
+                end = onOpenFull?.let { open -> { HxButton(MentionDeliveries.OPEN_FULL, open, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "external-link") } },
+            )
+        }
+        status?.let { KitNotice(it.line, tone(it.state), icon = icon(it.state)) }
+        if (chat != null) Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(CHAT_CORNER))) { chat(Modifier.fillMaxSize()) }
+        else KitQuiet(note, icon = "message-circle")
+    }
+}
+
+/** 成员栏里的一个 Agent: 状态按 MentionDeliveries.rail 算。 */
+data class RailAgent(val id: String, val name: String, val sub: String, val state: RailState, val brand: AgentBrand?)
+
+private fun railTag(s: RailState): KitTag = when (s) {
+    RailState.BUSY -> KitTag(s.label, KitTone.Primary, live = true)
+    RailState.ONLINE -> KitTag(s.label, KitTone.Success)
+    RailState.OFFLINE, RailState.NOT_JOINED -> KitTag(s.label)
+}
+
+/**
+ * 切点 ui.chat.rail.agents (#661, 对标企业微信 / QQ 群成员里的机器人): 成员列表最前面列本群的外接 Agent, 头像, 显示名, 种类与谁接入, 处理中 / 在线 / 离线;
+ * 我接入但还没接入成功的排在最后, 变淡并标 "未接入" (不进 @ 候选); 点一行开临时对话。
+ */
+@Composable
+fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier: Modifier = Modifier) {
+    if (rows.isEmpty()) return
+    KitRowGroup(modifier) {
+        rows.sortedBy { it.state == RailState.NOT_JOINED }.forEach { r ->
+            KitRow(
+                r.name, r.sub, tags = listOf(railTag(r.state)), dim = r.state == RailState.NOT_JOINED,
+                lead = { KitAvatar(r.id, FACE, Face.Agent(r.brand)) },
+                onClick = { onOpen(r) },
+            )
+        }
+    }
+}

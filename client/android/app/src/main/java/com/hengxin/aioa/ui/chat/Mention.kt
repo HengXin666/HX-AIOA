@@ -29,15 +29,52 @@ object MentionOps {
 
     fun agentTarget(a: ChatAgent): MentionTarget = MentionTarget(Mentions.agent(a.keyId), agentName(a), AgentKinds.CLOUD_NOTE, MentionKind.Cloud, sid = a.sourceId)
 
-    /** 光标前的 "@xx" 里的 xx; 没在输 @ 时为 null。 */
-    fun query(beforeCursor: String): String? = QUERY.find(beforeCursor)?.groupValues?.get(1)
+    // 带空格的查询 (#661): 有候选名以它开头才算, 手打 "@Hark 2" 不在空格处收起
+    private val SPACED = Regex("(?:^|\\s)@([^\\n@]{1,40})$")
+
+    /** 光标前的 "@xx" 里的 xx; 没在输 @ 时为 null。names 是候选名, 有以它开头的时 xx 可以带空格。 */
+    fun query(beforeCursor: String, names: List<String> = emptyList()): String? {
+        QUERY.find(beforeCursor)?.let { return it.groupValues[1] }
+        val q = SPACED.find(beforeCursor)?.groupValues?.get(1) ?: return null
+        return q.takeIf { names.any { n -> n.length > q.length && n.startsWith(q, ignoreCase = true) } }
+    }
+
+    /** 输入框里的 @ 实体 (#661, 同 Web quote-mention.ts): 选过的与手打对上候选名的 "@名字"。 */
+    fun tags(text: String, picked: List<MentionTarget>, candidates: List<MentionTarget>): List<String> {
+        val all = (picked + candidates).map { "@${it.label}" }.distinct()
+        return com.hengxin.aioa.kit.mentionRanges(text, all).map { text.substring(it.first, it.last + 1) }.distinct()
+    }
+
+    /** 手打的 @名字 对上的候选 (含空格的名字), 发送时当作选过。 */
+    fun typed(text: String, candidates: List<MentionTarget>): List<MentionTarget> {
+        val hit = com.hengxin.aioa.kit.mentionRanges(text, candidates.map { "@${it.label}" }).map { text.substring(it.first + 1, it.last + 1) }.toSet()
+        return candidates.filter { it.label in hit }.distinctBy { it.token }
+    }
+
+    /** 整段删 (#661): 上一版到这一版只删了一个字, 且删在某个实体里或紧跟实体的空格上, 就把整个实体 (连同后面那个空格) 删掉; 不是返回 null。 */
+    fun dropTag(prev: String, next: String, tags: List<String>): String? {
+        if (next.length != prev.length - 1) return null
+        val at = prev.indices.firstOrNull { it >= next.length || prev[it] != next[it] } ?: return null
+        if (prev.removeRange(at, at + 1) != next) return null
+        val r = com.hengxin.aioa.kit.mentionRanges(prev, tags).firstOrNull { at in it || (at == it.last + 1 && prev[at] == ' ') } ?: return null
+        val end = if (r.last + 1 < prev.length && prev[r.last + 1] == ' ') r.last + 2 else r.last + 1
+        return prev.removeRange(r.first, end)
+    }
 
     fun filter(list: List<MentionTarget>, q: String): List<MentionTarget> =
         if (q.isEmpty()) list else list.filter { it.label.contains(q, ignoreCase = true) }
 
     /** 发送时: 选过且 "@名字" 还在正文里的才算。 */
-    fun tokens(text: String, picked: List<MentionTarget>): List<String> =
-        picked.filter { "@${it.label}" in text }.map { it.token }.distinct()
+    fun tokens(text: String, picked: List<MentionTarget>): List<String> {
+        val present = com.hengxin.aioa.kit.mentionRanges(text, picked.map { "@${it.label}" }).map { text.substring(it.first + 1, it.last + 1) }.toSet()
+        return picked.filter { it.label in present }.map { it.token }.distinct()
+    }
+
+    /** 一条消息里要整段高亮的名字 (#661): 按它的 mentions 对上候选名 (含带空格的), 再加全体; 没有 mentions 或一个都对不上时按全部候选名。 */
+    fun namesOf(mentions: List<String>, candidates: List<MentionTarget>, all: List<String>): List<String> {
+        val hit = candidates.filter { it.token in mentions }.map { it.label } + if (Mentions.ALL in mentions) listOf(ALL_LABEL) else emptyList()
+        return if (hit.isEmpty()) all else hit.filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
+    }
 
     /** 气泡里要高亮的名字, 长的先匹配。 */
     fun names(candidates: List<MentionTarget>): List<String> = (candidates.map { it.label } + ALL_LABEL).filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }

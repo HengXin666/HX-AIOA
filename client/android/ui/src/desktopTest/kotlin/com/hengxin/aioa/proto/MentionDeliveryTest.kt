@@ -1,0 +1,40 @@
+package com.hengxin.aioa.proto
+
+import org.json.JSONObject
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+// @ 投递状态 (#661): 解码与文字照协议 ctx.ts 的 MENTION_STATE_LABEL / mentionStatusLine
+class MentionDeliveryTest {
+    private val proto = File("../../../protocol/src/v1/ctx.ts").readText()
+
+    @Test fun 状态文字与协议逐字一致() {
+        MentionState.entries.forEach { s -> assertTrue("${s.wire}: \"${s.label}\"" in proto, s.wire) }
+    }
+
+    @Test fun 失败带原因_其余只写状态() {
+        val items = MentionDeliveries.parse(
+            JSONObject("""{"items":[{"id":"ctx:a","name":"Hark 2","state":"failed","reason":"它只读群消息, 不收 @"},{"id":"ctx:b","name":"Claude Code","state":"waiting","reason":"它现在没在听, 上线后会收到"},{"id":"ctx:c","state":"bogus"}]}"""),
+        )
+        assertEquals(listOf("送达失败: 它只读群消息, 不收 @", "等它来取"), items.map { it.line })
+        assertEquals("Hark 2", items[0].name)
+    }
+
+    @Test fun 等它来取才再问_问满就停() {
+        val w = listOf(MentionDelivery("ctx:a", "a", MentionState.WAITING))
+        assertTrue(MentionDeliveries.again(w, 1))
+        assertEquals(false, MentionDeliveries.again(w, MentionDeliveries.POLL_MAX))
+        assertEquals(false, MentionDeliveries.again(listOf(MentionDelivery("ctx:a", "a", MentionState.DELIVERED)), 0))
+    }
+
+    @Test fun 成员栏状态_没接入优先() {
+        assertEquals(RailState.NOT_JOINED, MentionDeliveries.rail(joined = false, busy = true, online = true))
+        assertEquals(RailState.BUSY, MentionDeliveries.rail(joined = true, busy = true, online = true))
+        assertEquals(RailState.ONLINE, MentionDeliveries.rail(joined = true, busy = false, online = true))
+        assertEquals(RailState.OFFLINE, MentionDeliveries.rail(joined = true, busy = false, online = false))
+    }
+
+    @Test fun 只查外接Agent的at() = assertEquals(listOf("ctx:1"), MentionDeliveries.ctx(listOf("u1", "ctx:1", "agent:k", "all")))
+}

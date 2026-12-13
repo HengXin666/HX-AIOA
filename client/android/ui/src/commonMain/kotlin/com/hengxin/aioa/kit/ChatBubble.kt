@@ -200,7 +200,7 @@ fun ChatMessage(
                             content != null -> content(fg)
                             msg.text.isEmpty() -> Unit
                             busy && phase is AgentPhase.Writing -> StreamText(msg.text, fg, true)
-                            else -> LiuliText(msg.text, bodyStyle(fg), fg, link, mat.tint, me, max - LiuliBubble.padH * 2)
+                            else -> LiuliText(msg.text, bodyStyle(fg), fg, link, mat.tint, me, max - LiuliBubble.padH * 2, msg.at)
                         }
                         // 写到一半又去读文件 / 跑工具: 状态挂在正文下面, 不把正文挤走
                         if (agent && body && busy && phase !is AgentPhase.Writing && status != null) AgentStatusLine(phase, status.batch, fg)

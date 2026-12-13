@@ -42,6 +42,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -260,8 +265,11 @@ fun ChatComposer(
     chips: List<ComposerChip> = emptyList(),
     chipNote: String = "",
     onMention: (() -> Unit)? = null,
+    marks: List<String> = emptyList(),
 ) {
     val c = Aioa.colors
+    val markFill = c.accent.copy(alpha = MARK_ALPHA)
+    val marked = remember(marks, markFill) { if (marks.isEmpty()) VisualTransformation.None else MarkTransformation(marks, markFill) }
     val card = RoundedCornerShape(Liuli.radius)
     var focused by remember { mutableStateOf(false) }
     val open = extrasOpen && extras.isNotEmpty()
@@ -283,6 +291,7 @@ fun ChatComposer(
                             text, onText, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, maxLines = 6,
                             textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp, fontFamily = LocalFonts.current.text),
                             cursorBrush = SolidColor(c.accent),
+                            visualTransformation = marked,
                         )
                     }
                     val stop = text.isBlank() && running
@@ -346,5 +355,32 @@ private fun ChipRow(chips: List<ComposerChip>) {
                 ch.onRemove?.let { r -> Box(Modifier.size(CHIP_H).clip(CircleShape).pressable(r), contentAlignment = Alignment.Center) { Icon("x", c.textSecondary, 12.dp) } }
             }
         }
+    }
+}
+
+private const val MARK_ALPHA = 0.18f
+
+/** 文字里每个 "@名字" 实体的位置 (#661, 同 Web quote-mention.ts tagRanges): 后面是空白或结尾才算, 长的先占。 */
+fun mentionRanges(text: String, tags: List<String>): List<IntRange> {
+    val out = mutableListOf<IntRange>()
+    for (tag in tags.filter { it.length > 1 }.distinct().sortedByDescending { it.length }) {
+        var i = text.indexOf(tag)
+        while (i >= 0) {
+            val end = i + tag.length
+            if ((end == text.length || text[end].isWhitespace()) && out.none { i < it.last + 1 && end > it.first }) out += i until end
+            i = text.indexOf(tag, i + 1)
+        }
+    }
+    return out.sortedBy { it.first }
+}
+
+/** 切点 ui.chat.composer.mention (#661): 输入框里的 @ 实体垫一层底色, 字位不变 (偏移一一对应)。 */
+private class MarkTransformation(private val tags: List<String>, private val fill: Color) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val ranges = mentionRanges(text.text, tags)
+        if (ranges.isEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val b = AnnotatedString.Builder(text)
+        for (r in ranges) b.addStyle(SpanStyle(background = fill), r.first, r.last + 1)
+        return TransformedText(b.toAnnotatedString(), OffsetMapping.Identity)
     }
 }

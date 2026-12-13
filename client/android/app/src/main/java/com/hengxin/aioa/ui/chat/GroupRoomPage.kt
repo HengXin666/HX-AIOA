@@ -148,6 +148,19 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         var last = room.draft.length
         snapshotFlow { room.draft.length }.collect { n -> if (n > last) g.typing(); last = n }
     }
+    // @ 实体 (#661): 手打对上候选名的当作选过; 删到实体里整段删; 底色跟着正文里还在的实体
+    LaunchedEffect(room, candidates) {
+        var prev = room.draft
+        snapshotFlow { room.draft }.collect { d ->
+            val tags = MentionOps.tags(prev, composer.picked, candidates)
+            val cut = MentionOps.dropTag(prev, d, tags)
+            if (cut != null) room.draft = cut
+            val now = cut ?: d
+            MentionOps.typed(now, candidates).forEach { t -> if (composer.picked.none { it.token == t.token }) composer.picked.add(t) }
+            room.marks = MentionOps.tags(now, composer.picked, candidates)
+            prev = now
+        }
+    }
 
     var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     // 真人与云 Agent 点头像出资料卡 (#136), 主人在 Agent 资料卡里改名换头像; 主人点其它非真人发送者的头像直接改 (#123 #128 #121)
@@ -162,6 +175,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var moreOpen by remember { mutableStateOf(false) }
     var notifyOpen by remember { mutableStateOf(false) }
     var bench by rememberSaveable(open) { mutableStateOf<String?>(null) }
+    // 点投递状态开的临时对话 (#661)
+    var chatWith by remember { mutableStateOf<com.hengxin.aioa.proto.MentionDelivery?>(null) }
     BackHandler(enabled = room.picked != null) { room.picked = null }
     BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
 
@@ -202,7 +217,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         },
         onFaceLong = { who -> gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }?.let { m -> targetOf(meta, members, m)?.let(::mention) } },
         faces = faces,
-        body = { m, fg -> GroupBody(model, open, m, fg, atNames, onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
+        body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
+        below = { m ->
+            if (!m.mine || m.deleted != null || m.seq <= 0 || com.hengxin.aioa.proto.MentionDeliveries.ctx(m.mentions).isEmpty()) null
+            else ({ DeliveryLine(open, m.seq) { chatWith = it } })
+        },
         onMoreMenu = { moreOpen = true },
         // 外接令牌的 Agent 头像按在读列表里的产品画 (#590, 同群资料与 Web)
         agentBrand = { who -> ctxBrand(who, owners[who.id], ctxRoom?.featured) },
@@ -241,7 +260,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 看得到但没加入的项目里的群 (#309): 发一条就成为成员
     val view by model.projects.view.collectAsState()
     val outsider = view.placeOf(open)?.first?.joined == false
-    val atQuery = MentionOps.query(room.draft)
+    val atQuery = MentionOps.query(room.draft, candidates.map { it.label })
     val workspaces = rememberMentionWorkspaces(atQuery != null && meta?.shared == true, view)
     SideEffect {
         val picked = room.picked
@@ -339,6 +358,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         { moreOpen = false },
     )
     if (notifyOpen) GroupNotifySheet(model, open) { notifyOpen = false }
+    chatWith?.let { d -> AgentChatSheet(owners[d.id], d.name, d, ctxRoom?.featured) { chatWith = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     profile?.let { m -> ProfileSheet(model, open, m, members, ::mention, if (isOwner) ({ profile = null; sender = m }) else null) { profile = null } }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }

@@ -77,6 +77,8 @@ class ChatRoomState(val me: Who, private val clock: () -> String = { "" }) {
     /** 输入坞的芯片 (写给谁, 引用几条) 与芯片下的一行说明 (布局 v2 S08)。 */
     var chips by mutableStateOf<List<ComposerChip>>(emptyList())
     var chipNote by mutableStateOf("")
+    /** 输入框里的 @ 实体 (#661): 这些 "@名字" 整段垫底色, 看起来是一个整体; 整段删由 App 按草稿变化处理。 */
+    var marks by mutableStateOf<List<String>>(emptyList())
     /** 打开时第一条未读 (#399): 它上方画 "以下为新消息"。 */
     var unreadLine by mutableStateOf<String?>(null)
     /** 右上 "n 条未读"; null 不画。分隔线已在列表里时点了直接跳, 否则交给 [ChatRoomHandler.onUnreadAbove]; 跳过去或分隔线进了屏幕后界面清掉。 */
@@ -125,6 +127,8 @@ interface ChatRoomHandler {
     fun extras(): List<ChatAction> = emptyList()
     /** 某条的自定义正文 (工具卡片, Markdown, 附件...); null 用默认文字 (流式输出也走默认)。fg 是气泡前景色。 */
     fun content(msg: ChatMsg): (@Composable (fg: Color) -> Unit)? = null
+    /** 某条气泡下面的一行 (自己发的 @ 的投递状态, #661); null 不画。 */
+    fun after(msg: ChatMsg): (@Composable () -> Unit)? = null
     /** 翻到最早几条附近 (该翻上一页了); 会连着调多次, 插件自己去重。翻到的历史用 prepend 放进来。 */
     fun onReachTop() {}
     /** 点的引用不在列表里 ([ChatMsg.quote] 兜底画的): 插件去翻页, 找到后调 [ChatRoomState.focus]。 */
@@ -231,6 +235,7 @@ fun ChatRoom(
                     onAvatar = handler::onAvatar,
                     onRetry = { m -> state.update(m.id) { it.copy(state = SendState.Sending) }; deliver(m) },
                     content = handler::content,
+                    after = handler::after,
                     picked = state.picked,
                     onPick = { state.pick(it.id) },
                     onAvatarLong = handler.onAvatarLong,
@@ -253,7 +258,7 @@ fun ChatRoom(
                 agents = state.docked, dockSelected = state.dockPick, onDockSelect = { state.dockPick = it },
                 placeholder = state.hint, running = state.running, onStop = handler::onStop,
                 extras = handler.extras(), extrasOpen = state.extrasOpen, onExtras = { state.extrasOpen = it },
-                chips = state.chips, chipNote = state.chipNote, onMention = handler.onMention,
+                chips = state.chips, chipNote = state.chipNote, onMention = handler.onMention, marks = state.marks,
             )
         }
         selecting?.let { m -> TextPicker(m.text) { selecting = null } }

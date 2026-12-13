@@ -83,11 +83,23 @@ fun mentionLabel(m: CtxMention?): String {
     return if (v.mode == CtxMentionMode.LIST) "${mentionModeLabel(v.mode)} ${v.users.orEmpty().size} 人" else mentionModeLabel(v.mode)
 }
 
-/** @ 候选: 服务端说我能触发的, 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名; 按种类分组 (#534), 认不出的进 Agent 组 (#586), 备注只写谁颁发。 */
+/**
+ * @ 候选: 已接入的 (#661), 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名; 按种类分组 (#534), 认不出的进 Agent 组 (#586), 备注只写谁颁发;
+ * 只读的云 Agent 也列 (备注 "只读"), @ 了会如实显示没送达; 本地 Agent 只列我能触发的。
+ */
 fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
-    bots.filter { it.canMention }.map {
-        MentionTarget(it.id, it.name, com.hengxin.aioa.proto.AgentKinds.issuedBy(it.issuer.name), com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id)
+    bots.filter { it.joined && (it.canMention || it.kind == com.hengxin.aioa.proto.AgentKind.CLOUD_USER) }.map {
+        val by = "${it.issuer.name} 接入"
+        MentionTarget(it.id, it.name, if (it.canMention) by else "${com.hengxin.aioa.proto.AgentKinds.READ_ONLY} · $by", com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id)
     }
 
 /** 群顶的一行, 列全部, 不只我能 @ 的 (同 Web bot-presence.ts)。 */
-fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentKinds.readersLine(bots.map { Triple(it.name, it.kind, it.issuer.name) })
+fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentKinds.readersLine(bots.filter { it.joined }.map { Triple(it.name, it.kind, it.issuer.name) })
+
+/** 成员栏里的 Agent (#661, 同 Web RailAgents): 服务端给的在读列表 (没接入的只给接入人), 状态按在听 / 处理中。 */
+fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>, busy: Set<String>): List<com.hengxin.aioa.ui.chat.RailAgent> = room.bots.map { b ->
+    com.hengxin.aioa.ui.chat.RailAgent(
+        b.id, b.name, com.hengxin.aioa.ui.chat.botSub(b), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, b.id in busy, b.id in listening),
+        com.hengxin.aioa.ui.groupinfo.botBrand(b.product, b.kind, room.featured, b.name, b.id),
+    )
+}

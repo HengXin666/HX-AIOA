@@ -94,6 +94,12 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     var invite by remember { mutableStateOf<RoomInvite?>(null) }
     val presence = PeopleOnline.snapshot()
     val now = com.hengxin.aioa.ui.agents.rememberNow()
+    // 群里的外接 Agent 排在成员最前面 (#661, 同 Web 右栏): 状态按在听 / 处理中, 没接入的只有接入人看得到; 点开临时对话
+    val ctxRoom by androidx.compose.runtime.produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, group, meta?.updated, meta?.ctx) {
+        value = if (dm || meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull()
+    }
+    var chatWith by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
+    val rail = ctxRoom?.let { r -> com.hengxin.aioa.ui.ctx.railAgents(r, model.groups.presence.listening(group, now), model.groups.presence.busy(group, now)) }.orEmpty()
     val apply = { p: MemberPage, more: Boolean -> members = if (more) (members + p.members).distinctBy { it.id } else p.members; next = p.next; error = null }
     // 同一时间只跑一个请求 (#139): 搜索词变了先取消旧的, 晚到的旧结果也不认
     val job = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
@@ -137,6 +143,10 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
                 return@LazyColumn
             }
             item { SearchBox(q, "搜索成员") { q = it } }
+            if (q.isBlank() && rail.isNotEmpty()) item {
+                com.hengxin.aioa.kit.SectionTitle(com.hengxin.aioa.proto.AgentKinds.UNKNOWN, rail.size)
+                RailAgentsView(rail, { r -> chatWith = ctxRoom?.bots?.firstOrNull { it.id == r.id } })
+            }
             error?.let { e -> item { GiNote(e, Aioa.colors.danger) } }
             if (meta?.shared != true) {
                 item { GiSection(MEMBERS, 1) { GiNote("现在只有你自己。生成邀请链接发给别人, 对方注册或登录后就进群; 消息只存一份, 所有人实时收到。") } }
@@ -156,6 +166,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
         }
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
+    chatWith?.let { b -> AgentChatSheet(b, b.name, null, ctxRoom?.featured) { chatWith = null } }
 }
 
 /** 移出群确认 (#139): 说清楚移出后的后果。 */

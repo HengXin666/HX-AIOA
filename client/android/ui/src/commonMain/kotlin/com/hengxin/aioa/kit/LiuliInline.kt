@@ -82,7 +82,7 @@ private val MD_RULES = listOf(
 private val AT = Regex("(?<![^\\s])@([^\\s@]+)")
 
 /** 按源码的顺序逐条替换; 后面的规则照样作用在前面规则留下的正文上 (与字符串替换同语义)。me = 自己的名字。 */
-fun parseInline(src: String, me: String? = null): InlineDoc {
+fun parseInline(src: String, me: String? = null, names: List<String> = emptyList()): InlineDoc {
     var text = src
     val spans = mutableListOf<InlineSpan>()
     if (MD_TRIGGER.containsMatchIn(src)) for ((re, mark) in MD_RULES) {
@@ -109,8 +109,15 @@ fun parseInline(src: String, me: String? = null): InlineDoc {
         text = sb.toString()
     }
     val code = spans.filter { it.mark == InlineMark.Code }
+    // 消息 mentions 对应的名字先整段占位 (#661), 余下的 @ 再按空白切
+    val named = mentionRanges(text, names.map { "@$it" }).filter { r -> code.none { r.first < it.end && it.start <= r.last } }
+    named.forEach { r ->
+        val name = text.substring(r.first + 1, r.last + 1)
+        spans += InlineSpan(r.first, r.last + 1, if (name == AT_ALL || name == me) InlineMark.AtMe else InlineMark.AtOther)
+    }
     AT.findAll(text).forEach { m ->
         if (code.any { m.range.first < it.end && it.start <= m.range.last }) return@forEach
+        if (named.any { m.range.first <= it.last && it.first <= m.range.last }) return@forEach
         val name = m.groupValues[1]
         val mine = name == AT_ALL || (me != null && name == me)
         spans += InlineSpan(m.range.first, m.range.last + 1, if (mine) InlineMark.AtMe else InlineMark.AtOther)
@@ -217,9 +224,9 @@ private fun build(doc: InlineDoc, fg: Color, link: Color, c: LiuliChatColors, ti
  * 剧透糊住, 按住时显示, 点一下保持显示 (再点糊回去); 没有模糊能力的设备 (安卓 12 以下) 用不透明亚克力盖住。
  */
 @Composable
-fun LiuliText(text: String, style: TextStyle, fg: Color, link: Color, tint: Color, me: String? = null, maxWidth: Dp = Dp.Infinity) {
+fun LiuliText(text: String, style: TextStyle, fg: Color, link: Color, tint: Color, me: String? = null, maxWidth: Dp = Dp.Infinity, at: List<String> = emptyList()) {
     val c = liuliChatColors()
-    val doc = remember(text, me) { parseInline(text, me) }
+    val doc = remember(text, me, at) { parseInline(text, me, at) }
     if (doc.spans.isEmpty()) { BasicText(text, style = style); return }
     val d = LocalDensity.current
     val built = remember(doc, fg, link, c, tint, d) {
