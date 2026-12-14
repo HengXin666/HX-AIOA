@@ -9,7 +9,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.ProgressCards
+import com.hengxin.aioa.ui.cloudagent.CaMedia
+import com.hengxin.aioa.ui.cloudagent.MediaList
 import com.hengxin.aioa.ui.agents.rememberNow
 import org.json.JSONObject
 import com.hengxin.aioa.data.MessageDb
@@ -150,8 +153,14 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         val html = m.html
         // 派活进度卡 (#636): 卡片顶替那一行文字
         val progress = m.progress?.let { runCatching { ProgressCards.parse(JSONObject(it)) }.getOrNull() }
+        // 聚合卡片 (#685): 正文只留标题那一行 (摘要里的正文与附件说法给通知与列表), 下面按顺序画卡片, 同 Web MessageItem
+        val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() }
         when {
             progress != null -> ProgressCardView(progress, rememberNow())
+            card != null -> {
+                MarkdownText(m.text.substringBefore('\n'), md)
+                MsgCardView(card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) })
+            }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m) {}; m.acts?.let { NoticeActs(it) } }
             html != null -> HtmlCard(html)

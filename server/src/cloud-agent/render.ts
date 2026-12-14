@@ -1,4 +1,4 @@
-import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock, type CloudRun } from "@hx-aioa/protocol";
+import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock, type CloudRun, type MsgCard, type MsgCardPart, type MsgCardState } from "@hx-aioa/protocol";
 
 type Obj = Record<string, unknown>;
 
@@ -154,3 +154,70 @@ export function repliedRuns(runs: CloudRun[], list: CloudMessage[], accountId?: 
     return reply && !stillRunning(reply) ? [{ messageId: r.messageId, ...(reply.id ? { replyId: reply.id } : {}) }] : [];
   });
 }
+
+// 切点 hengxin666.cloud-agent.run.collect 的 core: 实现 (#685)
+/** 一轮: 发出那条前面最近的用户消息之后, 下一条用户消息之前的全部 Agent 消息 (按时间); 发出那条不在这页里时用回调给的回复 id 找, 都找不到为空。 */
+export function collectRun(list: CloudMessage[], sentId: string, replyId?: string): CloudMessage[] {
+  const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
+  let at = sorted.findIndex((m) => m.id === sentId);
+  if (at < 0 && replyId) at = sorted.findIndex((m) => m.id === replyId);
+  if (at < 0) return [];
+  let from = at;
+  while (from >= 0 && sorted[from]!.role === "assistant") from--;
+  const out: CloudMessage[] = [];
+  for (let i = from + 1; i < sorted.length && sorted[i]!.role === "assistant"; i++) out.push(sorted[i]!);
+  return out;
+}
+
+/** 这一轮回完了没有: 有消息, 且没有进行中的工具或状态。 */
+export const runSettled = (run: CloudMessage[]): boolean => run.length > 0 && !run.some(stillRunning);
+
+export type RunNoticeInput = { messages: CloudMessage[]; state: MsgCardState; who: string; quote: string; head?: string; error?: string; fallback?: string };
+const SUMMARY_TEXT = 300;
+const HEAD: Record<MsgCardState, string> = { going: "正在回复", done: "回复了", error: "回复出错" };
+
+function push(parts: MsgCardPart[], part: MsgCardPart): void {
+  const last = parts[parts.length - 1];
+  if (last?.type === "steps" && part.type === "steps") last.steps.push(...part.steps);
+  else if (last?.type === "media" && part.type === "media") last.media.push(...part.media);
+  else parts.push(part);
+}
+
+// 切点 hengxin666.cloud-agent.run.render 的 core: 实现 (#685)
+/** 一轮画成一张卡片: 正文按顺序, 相邻的工具调用并成一组操作, 附件成图片 / 文件组, 出错一行; text 是系统通知用的摘要。 */
+export function runNotice(input: RunNoticeInput): { text: string; card: MsgCard } {
+  const parts: MsgCardPart[] = [];
+  for (const m of input.messages) {
+    for (const b of m.blocks) {
+      if (b.type === "markdown") push(parts, { type: "markdown", text: b.text });
+      else if (b.type === "tool") push(parts, { type: "steps", steps: [{ name: b.name, status: b.status, ...(b.summary ? { summary: b.summary } : {}) }] });
+      else if (b.type === "error") push(parts, { type: "note", tone: "danger", text: b.text });
+    }
+    if (m.media?.length) push(parts, { type: "media", media: m.media.map((x) => ({ ...x })) });
+  }
+  if (!parts.length && input.fallback) parts.push({ type: "markdown", text: input.fallback });
+  if (input.error) parts.push({ type: "note", tone: "danger", text: input.error });
+  const body = parts.flatMap((p) => (p.type === "markdown" || p.type === "note" ? [p.text] : [])).join("\n").slice(0, SUMMARY_TEXT);
+  const media = mediaText(parts.flatMap((p) => (p.type === "media" ? p.media : [])));
+  const steps = parts.reduce((n, p) => n + (p.type === "steps" ? p.steps.length : 0), 0);
+  const tail = [media, steps ? `${steps} 步操作` : ""].filter(Boolean).join(" · ");
+  const head = `云 Agent 「${input.who}」${input.head ?? HEAD[input.state]} "${input.quote}"`;
+  const text = [body || tail ? `${head}:` : head, body, tail].filter(Boolean).join("\n");
+  return { text, card: { state: input.state, parts } };
+}
+
+// 网关回调里的 id 可能比消息接口多一段来源前缀 (Hark 回调 hark_<id>, 列表里是 <id>, #685)
+const ID_PREFIX = /^[a-z][a-z0-9]*_/i;
+/** 回调给的 id 在会话里对应的那条消息 id: 原样有就用原样, 否则去掉来源前缀再找; 都没有为空。 */
+export function listId(list: CloudMessage[] | null, id: string): string {
+  if (!id || !list) return "";
+  if (list.some((m) => m.id === id)) return id;
+  const bare = id.replace(ID_PREFIX, "");
+  return bare !== id && list.some((m) => m.id === bare) ? bare : "";
+}
+
+/** 去掉来源前缀的 id (发送记录按它再找一次); 没有前缀原样。 */
+export const bareId = (id: string): string => id.replace(ID_PREFIX, "");
+
+/** 盯梢的起始游标 (#685): 要是会话里真有的 id (前缀按 listId 去掉); 对不上时从发出的那条续, 否则盯梢第一轮就因 "对不上" 停掉, 后续回复全丢。 */
+export const watchCursor = (list: CloudMessage[] | null, hookId: string, sentId: string): string => listId(list, hookId) || sentId;

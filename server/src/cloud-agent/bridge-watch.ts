@@ -6,8 +6,8 @@ import type { CloudAgentService } from "./service";
 import { WatchStore, rearm, stepOf } from "./watch";
 
 export const TIMER_BRIDGE = "cloud-agent:bridge";
-// 退避比提醒盯梢慢一档 (CF 额度): 30 分钟没新回复约查 17 次; 有新回复回到第一档
-const STEPS_S = [15, 30, 60, 120] as const;
+// 退避封顶 60 秒 (#685: 封顶 120 秒时回复写完后最多晚 2 分钟才进群): 30 分钟没新回复约查 32 次; 有新回复回到第一档
+const STEPS_S = [15, 30, 60] as const;
 const MAX_ERRORS = 5;
 
 // 一回合的盯梢 (#681 方案 A): mid 是那次转发的网关消息 id (对上 ctx_bridge), cur 是上次发回群的那条回复 (游标, 重启后从它续), seen 是最近一条新回复的时间

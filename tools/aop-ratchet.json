@@ -7,7 +7,6 @@
       "client/web/src/ui/chat/connect/connect-model.ts": 1,
       "protocol/src/v1/agent-connect.ts": 2,
       "protocol/src/v1/agent-kinds.ts": 5,
-      "server/src/agent-setup-page.ts": 1,
       "server/src/ctx/grants-api.ts": 1
     },
     "TOKEN_AGENT_KINDS": {
@@ -72,17 +71,12 @@
       "server/src/ctx/listen.ts": 2
     },
     "CLOUD_AGENT_ROUTE": {
-      "server/src/cloud-agent/notify.ts": 2,
-      "server/src/cloud-agent/watch.ts": 1,
-      "server/src/cloud-agent/webhook.ts": 2
+      "server/src/cloud-agent/notify.ts": 2
     },
-    "CLOUD_AGENT_QUIET_ROUTE": {
-      "server/src/cloud-agent/watch.ts": 2
-    },
+    "CLOUD_AGENT_QUIET_ROUTE": {},
     "notifyPluginGroup": {
       "server/src/cloud-agent/notify.ts": 1,
-      "server/src/cloud-agent/watch.ts": 3,
-      "server/src/cloud-agent/webhook.ts": 2
+      "server/src/cloud-agent/watch.ts": 1
     },
     "PLUGIN_NOTICE_ROUTE": {
       "server/src/plugins/sdk/exports.ts": 1,
@@ -365,6 +359,7 @@
     "server/src/cloud-agent/session-target.ts": "agent.session.target",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ProgressCard.kt": "ui.chat.card.progress",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/FeedDeep.kt": "ui.feed.detail",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgCard.kt": "ui.message.card",
     "client/web/src/core/feed-expand.ts": "ui.feed.expand",
     "client/web/src/core/feed-open.ts": "ui.feed.open"
   }
