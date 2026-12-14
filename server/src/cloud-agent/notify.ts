@@ -1,6 +1,6 @@
-import { CLOUD_AGENT_PLUGIN, type LiveInfo, type NavTarget, type RouteInfo } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, type LiveInfo, type MsgCard, type MsgCardState, type NavTarget, type RouteInfo } from "@hx-aioa/protocol";
 import type { Core } from "../core";
-import { notifyPlugin, pluginNoticeChannel } from "../plugins/sdk/notify";
+import { currentNotice, notifyPlugin, pluginNoticeChannel } from "../plugins/sdk/notify";
 
 const GROUP_TITLE = "云 Agent";
 const SOURCE = { id: "system:cloud-agent", name: GROUP_TITLE, icon: "bot" };
@@ -21,16 +21,30 @@ export function cloudAgentOpen(l: CloudAgentLink): NavTarget {
 
 /**
  * 往接入所属账号的通知群发一条消息, 推送走宿主 pipeline; link 给了就带跳转目标 (data.open / data.url)。
- * live (#223): 同一个 key 原地更新, 发出时 "正在回复" 常驻, 回复落定时同 key 结束并响。
+ * live (#223): 同一个 key 原地更新, 发出时 "正在回复" 常驻, 回复落定时同 key 结束并响; card (#685) 是整轮的聚合卡片。
  */
-export async function notifyPluginGroup(core: Core, uid: string, text: string, route: RouteInfo = CLOUD_AGENT_ROUTE, link?: CloudAgentLink, live?: { key: string; live: LiveInfo }): Promise<void> {
+export async function notifyPluginGroup(core: Core, uid: string, text: string, route: RouteInfo = CLOUD_AGENT_ROUTE, link?: CloudAgentLink, live?: { key: string; live: LiveInfo; card?: MsgCard }): Promise<void> {
   await notifyPlugin(core, CLOUD_AGENT_PLUGIN, uid, { text, route, ...(link ? { open: cloudAgentOpen(link) } : {}), ...(live ?? {}) }, { group: GROUP_TITLE, source: SOURCE });
+}
+
+/** 一次发送在通知群里那张卡片现在的正文与卡片 (没有为 undefined), 用来判断这次重画有没有变化。 */
+export function runShown(core: Core, uid: string, messageId: string): { text: string; card?: MsgCard; live?: LiveInfo } | undefined {
+  const ev = currentNotice(core, CLOUD_AGENT_PLUGIN, uid, runKey(messageId), { group: GROUP_TITLE, source: SOURCE });
+  if (!ev || ev.kind !== "event") return undefined;
+  return { text: ev.data.summary ?? ev.data.title, ...(ev.data.card ? { card: ev.data.card } : {}), ...(ev.data.live ? { live: ev.data.live } : {}) };
+}
+
+// 切点 hengxin666.cloud-agent.run.push 的 core: 实现 (#685): 第一次落定响一次, 进行中与落定后的补发只走长连; 不给 route 用云 Agent 的默认路由
+export function runDelivery(state: MsgCardState, first: boolean): { route?: RouteInfo; live: LiveInfo } {
+  if (state === "going") return { live: RUN_GOING };
+  return { live: first ? RUN_DONE : RUN_LATE };
 }
 
 // 一条发送的实时通知 key: 发出与回复落定 (回调的 replyTo) 都按 messageId 找到同一条
 export const runKey = (messageId: string) => `run:${messageId}`;
 export const RUN_DONE: LiveInfo = { ongoing: false };
 const RUN_GOING: LiveInfo = { ongoing: true, silent: true };
+const RUN_LATE: LiveInfo = { ongoing: false, silent: true };
 
 /** 发出去了: 通知栏常驻一条 "正在回复" (不响), 等回调落定时原地换成结果。 */
 export async function notifyRunning(core: Core, uid: string, messageId: string, who: string, text: string, link: CloudAgentLink): Promise<void> {

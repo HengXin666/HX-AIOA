@@ -1,20 +1,15 @@
-import { CLOUD_AGENT_MAX_WATCHES, CLOUD_AGENT_WATCH_MAX_MS, CLOUD_AGENT_WATCH_STEPS_S, type CloudAgentWatch } from "@hx-aioa/protocol";
-import { randomId } from "../auth";
+import { CLOUD_AGENT_WATCH_STEPS_S, parseMsgCard, type CloudMessage, type MsgCard, type MsgCardState } from "@hx-aioa/protocol";
+import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
-import { CLOUD_AGENT_QUIET_ROUTE, CLOUD_AGENT_ROUTE, notifyPluginGroup } from "./notify";
+import { notifyPluginGroup, runDelivery, runKey, runShown } from "./notify";
+import { collectRun, runNotice, runSettled } from "./render";
 import type { CloudAgentService } from "./service";
 
-export const TIMER_WATCH = "cloud-agent:watch";
+const TIMER_WATCH = "cloud-agent:watch";
 const SEC = 1000;
-const PREVIEW = 80;
-const REPLY_PREVIEW = 300;
-const MAX_ERRORS = 5;
-
-// tries: 已查过几次 (决定退避间隔); errors: 连续出错几次
-type Row = CloudAgentWatch & { tries: number; errors: number };
 
 /** 正在盯的消息: 一行一条, 只在登记, 退避, 结束时写; 表第一次用到才建。桥接盯梢 (#681) 用同一张表的写法, 行形状自定。 */
-export class WatchStore<R extends { id: string; next: number } = Row> {
+export class WatchStore<R extends { id: string; next: number }> {
   private ready = false;
   constructor(
     private readonly sql: SqlStorage,
@@ -53,7 +48,6 @@ export class WatchStore<R extends { id: string; next: number } = Row> {
   }
 }
 
-export const publicWatch = ({ errors: _e, tries: _t, ...w }: Row): CloudAgentWatch => w;
 /** 第 tries 次之后隔多久再查 (退避, 封顶在最后一档)。 */
 export const stepOf = (tries: number, steps: readonly number[] = CLOUD_AGENT_WATCH_STEPS_S) => steps[Math.min(tries, steps.length - 1)]! * SEC;
 
@@ -64,42 +58,101 @@ export async function rearm(store: WatchStore<{ id: string; next: number }>, ctx
   else await ctx.timers.set(timer, next);
 }
 
-/** 发送成功且拿到 messageId 时登记; 超过上限就不盯 (调用方自己轮询)。返回登记的 id。 */
-export async function watch(store: WatchStore, ctx: PluginContext, w: Omit<CloudAgentWatch, "id" | "at" | "next">, now = Date.now()): Promise<string | null> {
-  if (store.list().length >= CLOUD_AGENT_MAX_WATCHES) return null;
-  const row: Row = { ...w, text: w.text.slice(0, PREVIEW), id: randomId("w_"), at: now, next: now + stepOf(0), tries: 0, errors: 0 };
-  store.put(row);
-  await rearm(store, ctx);
-  return row.id;
+export const TIMER_FOLLOW = "cloud-agent:follow";
+const MIN = 60 * SEC;
+const QUOTE_MAX = 80;
+// 发出后按年龄退避 (不到 1 分钟每 10 秒, 3 分钟内每 20 秒, 10 分钟内每 30 秒, 之后每分钟)
+const FOLLOW_STEPS: readonly (readonly [number, number])[] = [
+  [MIN, 10 * SEC],
+  [3 * MIN, 20 * SEC],
+  [10 * MIN, 30 * SEC],
+];
+export const FOLLOW_MAX_MS = 30 * MIN;
+export const FOLLOW_AFTER_DONE_MS = 10 * MIN;
+const TOO_LONG = "超过 30 分钟还没回完";
+
+export type RunRow = NonNullable<ReturnType<CloudAgentService["sentOf"]>>;
+export type HookSignal = { status: "done" | "error" | "interrupted"; error?: string; messageId?: string; preview?: string };
+
+// 切点 hengxin666.cloud-agent.run.follow 的 core: 实现 (#685): 下次跟进的时刻, 不再跟返回 undefined
+export function followNext(run: Pick<RunRow, "at" | "status" | "done_at">, now: number): number | undefined {
+  const age = now - run.at;
+  if (age >= FOLLOW_MAX_MS) return undefined;
+  if (run.status !== "running" && (run.done_at ?? now) + FOLLOW_AFTER_DONE_MS <= now) return undefined;
+  return now + (FOLLOW_STEPS.find(([a]) => age < a)?.[1] ?? MIN);
 }
 
-const who = (w: CloudAgentWatch) => `「${w.agentName || w.agentId}」`;
-const linkOf = (w: CloudAgentWatch) => ({ gateway: w.gateway, accountId: w.accountId, projectId: w.projectId });
+const sameCard = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// 和存下来的一样过一遍宿主校验 (截断, 去空白), 才能逐字比较
+const stored = (card: MsgCard): MsgCard => {
+  const c = parseMsgCard(card);
+  return typeof c === "string" ? card : c;
+};
+const scopeOf = (r: RunRow) => (r.account_id && r.project_id ? { accountId: r.account_id, projectId: r.project_id } : {});
 
-/** 闹钟到点: 逐条查到期的; 回完了提醒并结束, 还在生成就退避, 超时或连续出错就提醒后放弃。 */
-export async function fire(svc: CloudAgentService, store: WatchStore, ctx: PluginContext, now = Date.now()): Promise<void> {
-  const core = ctx.core();
-  for (const w of store.list().filter((x) => x.next <= now)) {
+/** 取这次发送所在会话的消息; 没有 Agent 也没有会话时取不了, 返回空。 */
+export async function runMessages(svc: CloudAgentService, r: RunRow): Promise<CloudMessage[]> {
+  const scope = scopeOf(r);
+  if (!r.agent_id && !scope.accountId) return [];
+  return svc.messages(r.gateway, r.agent_id, scope);
+}
+
+/**
+ * 重取整轮, 重画通知群里那张卡片 (同一个 key 原地换); 内容没变不写。
+ * 回调 (hook), 定时跟进与打开会话都走这里; 第一次落定才响, 进行中与落定后的补发只走长连。
+ */
+export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt: { hook?: HookSignal; list?: CloudMessage[]; expired?: boolean }, now = Date.now()): Promise<MsgCardState> {
+  const hook = opt.hook;
+  let list = opt.list;
+  if (!list) {
     try {
-      const r = await svc.reply(w.gateway, w.agentId, w.messageId, w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {});
-      if (!r.pending) {
-        store.remove(w.id);
-        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 回复了 "${w.text}":\n${(r.reply?.text ?? "").slice(0, REPLY_PREVIEW)}`, CLOUD_AGENT_ROUTE, linkOf(w));
-        continue;
-      }
-      if (now - w.at >= CLOUD_AGENT_WATCH_MAX_MS) {
-        store.remove(w.id);
-        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 超过 30 分钟还没回完 "${w.text}", 不再盯了`, CLOUD_AGENT_QUIET_ROUTE, linkOf(w));
-        continue;
-      }
-      store.put({ ...w, tries: w.tries + 1, next: now + stepOf(w.tries + 1), errors: 0 });
+      list = await runMessages(svc, r);
     } catch (e) {
-      const errors = w.errors + 1;
-      if (errors >= MAX_ERRORS) {
-        store.remove(w.id);
-        await notifyPluginGroup(core, svc.uid, `云 Agent ${who(w)} 连续 ${MAX_ERRORS} 次取不到回复 (${e instanceof Error ? e.message : String(e)}), 不再盯了`, CLOUD_AGENT_QUIET_ROUTE, linkOf(w));
-      } else store.put({ ...w, errors, tries: w.tries + 1, next: now + stepOf(w.tries + 1) });
+      if (!hook) throw e;
+      list = [];
     }
   }
-  await rearm(store, ctx);
+  const run = collectRun(list, r.message_id, hook?.messageId);
+  const shown = runShown(core, svc.uid, r.message_id);
+  const quote = r.text.slice(0, QUOTE_MAX);
+  const base = { messages: run, who: r.agent_name || r.agent_id || "云端", quote };
+  const failed = hook && hook.status !== "done" ? hook : undefined;
+  const finalBefore = r.status !== "running";
+  let state: MsgCardState = "going";
+  if (failed || (finalBefore && r.status !== "done")) state = "error";
+  else if (finalBefore || (hook && (runSettled(run) || !run.length))) state = "done";
+  else if (runSettled(run) && sameCard(shown?.card?.parts, stored(runNotice({ ...base, state: "going" }).card).parts)) state = "done";
+  else if (opt.expired) state = "error";
+  if (state === "going" && !run.length) return state;
+  const error = failed ? hook!.error || (failed.status === "interrupted" ? "回复被中断" : "未知错误") : opt.expired && state === "error" ? TOO_LONG : r.error || undefined;
+  const head = failed?.status === "interrupted" ? "回复被中断" : undefined;
+  const out = runNotice({ ...base, state, ...(head ? { head } : {}), ...(state === "error" && error ? { error } : {}), ...(hook?.preview ? { fallback: hook.preview } : {}) });
+  const ongoing = state === "going";
+  if (!(shown && shown.text === out.text && sameCard(shown.card, stored(out.card)) && shown.live?.ongoing === ongoing)) {
+    const d = runDelivery(state, !finalBefore && !ongoing && !opt.expired);
+    const link = { gateway: r.gateway, accountId: r.account_id ?? undefined, projectId: r.project_id ?? undefined };
+    await notifyPluginGroup(core, svc.uid, out.text, d.route, link, { key: runKey(r.message_id), live: d.live, card: out.card });
+  }
+  if (!finalBefore && !ongoing && !opt.expired) svc.finishRun(r.gateway, r.message_id, failed ? failed.status : state === "done" ? "done" : "error", error, run[run.length - 1]?.id, now);
+  return state;
+}
+
+/** 跟进一个账号在跟的发送: 同一会话只取一次消息; 返回下次最早的跟进时刻。 */
+export async function followAccount(svc: CloudAgentService, core: Core, rows: RunRow[], now = Date.now()): Promise<number | undefined> {
+  const lists = new Map<string, Promise<CloudMessage[]>>();
+  let next: number | undefined;
+  for (const r of rows) {
+    const at = followNext(r, now);
+    const expired = at === undefined && r.status === "running" && runShown(core, svc.uid, r.message_id)?.live?.ongoing === true;
+    if (at === undefined && !expired) continue;
+    const key = `${r.gateway}|${r.account_id ?? ""}|${r.project_id ?? ""}|${r.agent_id}`;
+    if (!lists.has(key)) lists.set(key, runMessages(svc, r));
+    try {
+      await syncRun(svc, core, r, { list: await lists.get(key)!, expired }, now);
+    } catch (e) {
+      console.error("云 Agent 跟进回复失败:", e);
+    }
+    if (at !== undefined) next = next === undefined ? at : Math.min(next, at);
+  }
+  return next;
 }

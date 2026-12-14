@@ -59,6 +59,8 @@ sealed interface ServerFrame {
         val agentKind: String? = null,
         // 派活进度卡 data.progress 原文 (#636), 同一张卡换内容时同 id 换新 seq
         val progress: String? = null,
+        // 聚合卡片 data.card 原文 (#685), 同一个去重键原地换内容时同 id 换新 seq
+        val card: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame

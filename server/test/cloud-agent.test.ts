@@ -394,7 +394,8 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
     chats: { chat: () => null, patchChat: () => undefined },
     pipeline: { fromInput: async (input: any, _o: unknown, route: any) => void posted.push({ text: JSON.stringify(input.data), channel: input.channel, action: route.action }) },
     users: { ownerId: () => OWNER },
-    l2a: { on: () => true, get: () => ({ ownerOf: () => OWNER, of: () => s }) },
+    store: { byDedupe: () => null },
+    l2a: { on: () => true, get: () => ({ ownerOf: () => OWNER, of: () => s, arm: async () => undefined }) },
   };
   const make = async (body: unknown, delivery: string, opts: { ts?: number; secret?: string; hookId?: string; sig?: string } = {}) => {
     const raw = JSON.stringify(body);
@@ -421,6 +422,11 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   // 未知 replyTo 忽略, 不推送
   assert.equal((await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_2", replyTo: "m-none" }, "d2"), id)).status, 200);
   assert.equal(posted.length, 1);
+  // 回调 id 多了来源前缀 (Hark 的 hark_<id>, #685) 也对得上发送记录与回复
+  assert.equal((await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_p", replyTo: "hark_m3", messageId: "hark_m4" }, "dp"), id)).status, 200);
+  assert.equal(posted.length, 2);
+  assert.match(posted[1]!.text, /收到了/);
+  posted.pop();
   // 失败也要推送, 文案带错误
   await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_3", status: "error", error: "模型超时" }, "d3"), id);
   assert.equal(posted.length, 2);
@@ -443,46 +449,6 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   const { handleHttp } = await import("../src/api");
   assert.equal((await handleHttp(core as never, await make(body, "d5"))).status, 200);
   assert.equal(posted.length, 4);
-});
-
-test("实时提醒: 发出去的消息由闹钟按退避盯着, 回完往插件群推一条, 超时与连续出错提醒后放弃", async () => {
-  const { WatchStore, watch, fire, TIMER_WATCH } = await import("../src/cloud-agent/watch");
-  const { CLOUD_AGENT_WATCH_MAX_MS } = await import("@hx-aioa/protocol");
-  const { cloud, sql, s, id } = await setup();
-  const store = new WatchStore(sql, "p_w");
-  const alarms: Record<string, number | undefined> = {};
-  const posted: { text: string; channel?: string; action: string }[] = [];
-  const core = {
-    users: { ownerId: () => OWNER },
-    chats: { chat: () => null, patchChat: () => undefined },
-    pipeline: { fromInput: async (input: any, _o: unknown, route: any) => void posted.push({ text: JSON.stringify(input.data), channel: input.channel, action: route.action }) },
-  };
-  const ctx = { core: () => core, timers: { set: async (n: string, at: number) => void (alarms[n] = at), clear: async (n: string) => void delete alarms[n] } } as never;
-  const sent = await s.send(id, "bot1", "这次的问题");
-  const wid = await watch(store, ctx, { gateway: id, agentId: "bot1", agentName: "助理", messageId: sent.messageId!, accountId: "a1", projectId: "p1", text: "这次的问题" }, 1000);
-  assert.ok(wid);
-  assert.equal(alarms[TIMER_WATCH], 1000 + 10_000, "第一次 10 秒后查");
-  await fire(s, store, ctx, 11_000);
-  assert.equal(posted.length, 0, "还没回: 不提醒");
-  assert.equal(alarms[TIMER_WATCH], 11_000 + 20_000, "退避到 20 秒");
-  cloud.messages.push({ id: "m4", role: "assistant", text: "这次的回答", createdAt: 4 });
-  await fire(s, store, ctx, 31_000);
-  assert.equal(posted.length, 1);
-  assert.equal(posted[0]!.action, "push", "回完要响");
-  assert.match(posted[0]!.text, /助理.*这次的回答/s);
-  assert.equal(posted[0]!.channel, "plugin-hengxin666.cloud-agent");
-  assert.equal(store.list().length, 0);
-  assert.equal(alarms[TIMER_WATCH], undefined, "没有在盯的就清掉闹钟");
-  // 超时
-  await watch(store, ctx, { gateway: id, agentId: "bot1", messageId: "m-none", text: "等不到" }, 0);
-  await fire(s, store, ctx, CLOUD_AGENT_WATCH_MAX_MS + 1);
-  assert.match(posted.at(-1)!.text, /超过 30 分钟/);
-  assert.equal(posted.at(-1)!.action, "silent");
-  // 连续出错
-  await watch(store, ctx, { gateway: "nope00000000", agentId: "bot1", messageId: "m3", text: "坏接入" }, 0);
-  for (let i = 1; i <= 5; i++) await fire(s, store, ctx, i * 120_000);
-  assert.match(posted.at(-1)!.text, /连续 5 次/);
-  assert.equal(store.list().length, 0);
 });
 
 test("账号: 邮箱区分, 名称分组取云端, 缺的归未分组; 改名分组写回云端; 单账号额度, 换 IP 不带凭据", async () => {

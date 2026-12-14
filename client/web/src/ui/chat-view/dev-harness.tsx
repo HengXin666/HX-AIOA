@@ -20,6 +20,8 @@ import { installUploadMock, mockFileCreate } from "./upload-mock";
 import { sendersRoute } from "../chat/senders-mock";
 import { KitImagePicker } from "../kit/image-picker";
 import PROGRESS_FX from "../../../../../protocol/fixtures/progress-card/faces.json";
+import CARD_FX from "../../../../../protocol/fixtures/msg-card/cards.json";
+import CARD_IMG from "../../../../../protocol/fixtures/msg-card/orange-cat.png?url";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
@@ -29,6 +31,7 @@ import PROGRESS_FX from "../../../../../protocol/fixtures/progress-card/faces.js
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
 // 进度卡 (#636): &progress 四张派活进度卡
+// 聚合卡片 (#685): &card 云 Agent 通知群里两张完成推送卡片 (正在回复, 回完), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
@@ -98,6 +101,12 @@ if (Q.has("progress")) {
     return ev(who[c.agent]!, "", at, { data: { title: "进度卡", severity: "info", progress: shifted } });
   };
   MESSAGES.push(card("在做", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
+}
+// &card (#685): 云 Agent 的完成推送卡片, Hub 代理的图片由下面的 fetch 回样例图
+if (Q.has("card")) {
+  const ca = src("system:cloud-agent", "云 Agent");
+  const open = { to: "plugin", plugin: "hengxin666.cloud-agent", path: ["gw1", "a1", "p1"] };
+  for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
 }
 // &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
@@ -252,6 +261,7 @@ const real = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
+  if (url.includes("/cloud-agent/gateways/") && url.includes("/media")) return real(CARD_IMG);
   if (UPLOAD && init?.method === "POST" && url.endsWith("/api/v1/files")) return Response.json(mockFileCreate(JSON.parse(String(init.body))));
   try {
     return Response.json(route(new URL(url, location.href), init));

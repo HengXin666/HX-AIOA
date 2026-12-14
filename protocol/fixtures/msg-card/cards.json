@@ -1,0 +1,86 @@
+[
+  {
+    "name": "done",
+    "title": "云 Agent 「Hark」回复了 \"画一只猫, 顺便查下橘猫的性格\":",
+    "summary": "云 Agent 「Hark」回复了 \"画一只猫, 顺便查下橘猫的性格\":\n好的, 我先查一下橘猫的资料, 再画一张。\n橘猫多半**亲人, 贪吃**, 公猫居多。画好了, 一只趴在窗台上的橘猫:\n[图片] orange-cat.png [文件] 橘猫资料.pdf · 3 步操作",
+    "card": {
+      "state": "done",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "好的, 我先查一下橘猫的资料, 再画一张。"
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "name": "web_search",
+              "status": "done",
+              "summary": "橘猫 性格 · 5 条结果"
+            },
+            {
+              "name": "browse",
+              "status": "done",
+              "summary": "zh.wikipedia.org/wiki/橘猫"
+            },
+            {
+              "name": "generate_image",
+              "status": "done",
+              "summary": "1 张图"
+            }
+          ]
+        },
+        {
+          "type": "markdown",
+          "text": "橘猫多半**亲人, 贪吃**, 公猫居多。画好了, 一只趴在窗台上的橘猫:"
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "image",
+              "name": "orange-cat.png",
+              "url": "/api/v1/cloud-agent/gateways/gw1/media?accountId=a1&ref=harkatt%3A%2F%2Forange-cat.png",
+              "mime": "image/png"
+            },
+            {
+              "kind": "file",
+              "name": "橘猫资料.pdf",
+              "url": "/api/v1/cloud-agent/gateways/gw1/media?accountId=a1&ref=harkatt%3A%2F%2Fcat.pdf",
+              "mime": "application/pdf",
+              "size": 182044
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "going",
+    "title": "云 Agent 「Hark」正在回复 \"对比一下三家云的价格\":",
+    "summary": "云 Agent 「Hark」正在回复 \"对比一下三家云的价格\":\n收到, 先把三家的报价表拉下来对比。\n2 步操作",
+    "card": {
+      "state": "going",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 先把三家的报价表拉下来对比。"
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "name": "browse",
+              "status": "done",
+              "summary": "cloudflare.com/plans"
+            },
+            {
+              "name": "browse",
+              "status": "running"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

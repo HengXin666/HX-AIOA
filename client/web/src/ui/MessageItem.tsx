@@ -1,4 +1,4 @@
-import { parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
+import { parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
@@ -20,6 +20,7 @@ import { useMentionNames } from "./chat/Mentions";
 import { PendingFile } from "./chat/PendingFile";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
+import { MsgCardView } from "./chat/MsgCard";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
 
@@ -70,6 +71,9 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const fileOnly = Boolean(d?.file) && text.startsWith(FILE_TEXT_PREFIX) && !m.fwd;
   // 派活进度卡 (#636): 卡片顶替那一行文字, 同只有附件的消息不画气泡
   const progress = d?.progress ? parseProgressCard(d.progress) : null;
+  // 聚合卡片 (#685): 气泡里首行是标题 (谁回复了什么), 下面按顺序画整轮内容, 正文不再重复一遍
+  const parsed = d?.card ? parseMsgCard(d.card) : null;
+  const card = parsed && typeof parsed === "object" ? parsed : null;
   const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
@@ -143,7 +147,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={text} names={mentionNames} />}
+      {progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={card ? d!.title : text} names={mentionNames} />}
+      {card && <MsgCardView card={card} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}

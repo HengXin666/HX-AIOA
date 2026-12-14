@@ -6,7 +6,7 @@ import { TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
 import { CloudAgentService } from "./service";
 import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
-import { WatchStore } from "./watch";
+import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, followAccount, type RunRow } from "./watch";
 
 type Tables = { gateway: string; sent: string; delivery: string; bridge?: string };
 
@@ -38,12 +38,47 @@ export class CloudAgentHub {
     this.of(this.owner);
     return this.sql.exec<{ u: string }>(`SELECT u FROM ${this.t.gateway} WHERE id = ?`, gateway).toArray()[0]?.u ?? null;
   }
+
+  /** 在跟的发送 (#685): 30 分钟内发出, 接入开着后台提醒, 按账号分组。 */
+  private following(now: number): Map<string, RunRow[]> {
+    this.of(this.owner);
+    const out = new Map<string, RunRow[]>();
+    const rows = this.sql.exec<{ gateway: string; message_id: string; u: string }>(`SELECT s.gateway, s.message_id, g.u FROM ${this.t.sent} s JOIN ${this.t.gateway} g ON g.id = s.gateway WHERE s.at >= ? AND g.notify = 1`, now - FOLLOW_MAX_MS - 60_000).toArray();
+    for (const x of rows) {
+      const r = this.of(x.u).sentOf(x.gateway, x.message_id);
+      if (r) out.set(x.u, [...(out.get(x.u) ?? []), r]);
+    }
+    return out;
+  }
+
+  /** 排下一次跟进 (已排了更早的不推迟)。 */
+  async arm(now = Date.now(), due = now + 10_000): Promise<void> {
+    await this.ctx?.timers.set(TIMER_FOLLOW, due, true);
+  }
+
+  /** 重启后还有在跟的发送就接着跟。 */
+  async resume(now = Date.now()): Promise<void> {
+    if (this.following(now).size) await this.arm(now);
+  }
+
+  /** 闹钟到点: 逐个账号跟进, 账号停用的不跟; 还有要跟的就排下一次。 */
+  async fire(now = Date.now()): Promise<void> {
+    const core = this.ctx?.core();
+    if (!core) return;
+    let next: number | undefined;
+    for (const [uid, rows] of this.following(now)) {
+      if (!core.l2a.on(CLOUD_AGENT_PLUGIN, uid)) continue;
+      const at = await followAccount(this.of(uid), core, rows, now);
+      if (at !== undefined) next = next === undefined ? at : Math.min(next, at);
+    }
+    if (next !== undefined) await this.ctx?.timers.set(TIMER_FOLLOW, next);
+  }
 }
 
 /**
  * 云 Agent 网关: 访问令牌只存服务端, 每个账号经这里管理自己的接入, 分组, 对话与额度 (#200 起按账号独享)。
  * 清单在私有源, 不随部署打包; 网关地址由账号自己配置, 随代码声明 net:* (出网仍只走 ctx.fetch)。
- * 不挂长连接, 不长等: 发送只等受理, 回复由云端在落定后回调, 不再排插件闹钟。
+ * 不挂长连接, 不长等: 发送只等受理; 回复由云端回调, 定时跟进兜住回调没覆盖的后续消息 (#685)。
  */
 export const cloudAgentPlugin = defineServerPlugin({
   id: CLOUD_AGENT_PLUGIN,
@@ -53,5 +88,7 @@ export const cloudAgentPlugin = defineServerPlugin({
   // 云 Agent 会话 (#612 P12): 派活经切点 agent.session.send 发到本插件登记的网关; 第一次派活经 agent.session.target 找它在哪 (P11)
   aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS },
   purge: (hub, uid) => hub.of(uid).purge(),
-  timer: { names: [TIMER_BRIDGE], fire: (hub, _name, ctx) => (hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },
+  boot: (hub) => void hub.resume(),
+  // 桥接盯梢 (#681) 与完成推送的跟进 (#685) 各用一个闹钟名
+  timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },
 });
