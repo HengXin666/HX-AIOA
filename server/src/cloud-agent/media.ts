@@ -1,5 +1,8 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_MAX_BYTES, CLOUD_AGENT_MEDIA_TIMEOUT_MS, CLOUD_AGENT_UPSTREAM_ARTIFACTS, cloudMediaTypeOk, isCloudMediaRef, underCloudBase } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_MAX_BYTES, CLOUD_AGENT_MEDIA_TIMEOUT_MS, CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES, CLOUD_AGENT_UPSTREAM_ARTIFACTS, PATH_CLOUD_AGENT_MEDIA, QUERY_CLOUD_AGENT_MEDIA_ACCOUNT, QUERY_CLOUD_AGENT_MEDIA_REF, cloudMediaTypeOk, ctxSourceId, isCloudMediaRef, underCloudBase, type CloudMedia, type CloudMessage, type FileRef } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { storageOf } from "../files/storage";
 import { ApiFail } from "../http";
+import { mediaText, saidText } from "./render";
 import type { CloudAgentService } from "./service";
 
 // 上游可能跳到对象存储的签名地址; 跳到别处时不带令牌, 且只跟 https
@@ -72,4 +75,69 @@ export async function proxyMedia(svc: CloudAgentService, id: string, accountId: 
   });
   if (Number.isFinite(len) && len >= 0) headers.set("Content-Length", String(len));
   return new Response(capped(res.body, CLOUD_AGENT_MEDIA_MAX_BYTES), { status: 200, headers });
+}
+
+// 一回合几条回复并成一条时的分隔: 空一行, 像连着发的几段
+export const TURN_SEP = "\n\n";
+const HTTPS = /^https:\/\//i;
+// 同一附件地址在本群存过就复用那个文件 (回调重发, 盯梢重启), 只记最近这么多个
+const KEPT_MAX = 256;
+const kept = new Map<string, string>();
+type MediaSvc = Pick<CloudAgentService, "direct" | "fetch">;
+
+/** 附件字节: Hub 代理地址经这条接入的代理取, 别处的 https 直链直接取; 类型不对, 超过上限 (图片 10 MB, 文件 20 MB) 或取不到返回 null。 */
+async function mediaBytes(svc: MediaSvc, gateway: string, m: CloudMedia): Promise<{ bytes: Uint8Array; mime: string } | null> {
+  const url = m.url ?? "";
+  const proxy = `${PATH_CLOUD_AGENT_MEDIA.replace("{id}", encodeURIComponent(gateway))}?`;
+  let res: Response;
+  if (url.startsWith(proxy)) {
+    const q = new URLSearchParams(url.slice(proxy.length));
+    res = await proxyMedia(svc as CloudAgentService, gateway, q.get(QUERY_CLOUD_AGENT_MEDIA_ACCOUNT) ?? "", q.get(QUERY_CLOUD_AGENT_MEDIA_REF) ?? "");
+  } else if (HTTPS.test(url)) res = await svc.fetch(url, { signal: AbortSignal.timeout(CLOUD_AGENT_MEDIA_TIMEOUT_MS) });
+  else return null;
+  const mime = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  const max = m.kind === "image" || IMAGE.test(mime) ? CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES : CLOUD_AGENT_MEDIA_MAX_BYTES;
+  if (!res.ok || !res.body || !cloudMediaTypeOk(mime) || Number(res.headers.get("content-length") ?? 0) > max) {
+    await res.body?.cancel();
+    return null;
+  }
+  const bytes = new Uint8Array(await new Response(capped(res.body, max)).arrayBuffer());
+  return { bytes, mime };
+}
+
+/** 一条附件存进本群的 AIOA 文件; 同一地址存过且还在就复用; 存不了返回 null。 */
+async function keepOne(svc: MediaSvc, core: Core, gateway: string, room: string, by: string, m: CloudMedia): Promise<FileRef | null> {
+  const key = `${room}\n${m.url ?? ""}`;
+  const old = kept.get(key);
+  const hit = old ? core.files.ref(old) : null;
+  if (hit) return hit;
+  const got = await mediaBytes(svc, gateway, m).catch((e: unknown) => (console.warn("云 Agent 回复附件取不到:", e instanceof Error ? e.message : e), null));
+  if (!got || !core.files.enabled) return null;
+  const name = (m.name || (m.kind === "image" ? "图片" : "文件")).replace(/\//g, "_");
+  const ref = await core.files.save(room, name, got.bytes, got.mime, by, storageOf(await core.config.settings())).catch((e: unknown) => (console.warn("云 Agent 回复附件存不了:", e instanceof Error ? e.message : e), null));
+  if (!ref) return null;
+  kept.set(key, ref.id);
+  if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
+  return ref;
+}
+
+/**
+ * 桥接回复发回群前 (#696): 正文按顺序并成一条, 附件经代理取字节存成本群文件 (群里成图片 / 文件消息, 进群相册);
+ * 同一附件只存一次, 取不到, 超限或存不了的在正文留 "[图片] 名字" 占位。对不上桥接记录时附件全留占位。
+ */
+export async function replyParts(svc: MediaSvc, core: Core, gateway: string, mid: string, list: CloudMessage[]): Promise<{ text: string; files: FileRef[] }> {
+  const row = core.ctx?.store.bridgeByMid(gateway, mid);
+  const files: FileRef[] = [];
+  const marks: string[] = [];
+  const seen = new Set<string>();
+  for (const m of list.flatMap((x) => x.media ?? [])) {
+    const key = m.url || `${m.kind}:${m.name ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const ref = row && m.url ? await keepOne(svc, core, gateway, row.room, ctxSourceId(row.gid), m) : null;
+    if (ref) files.push(ref);
+    else marks.push(mediaText([m]));
+  }
+  const text = [list.map(saidText).filter(Boolean).join(TURN_SEP), ...marks].filter(Boolean).join("\n");
+  return { text, files };
 }

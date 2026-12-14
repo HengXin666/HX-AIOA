@@ -113,14 +113,14 @@ export class FileStore {
     return r?.done ? { id: r.id, name: r.name, size: r.size, mime: r.mime } : null;
   }
 
-  /** 服务端自己产生的内容 (如邮件原文), 按路由的 small 后端直接写, 不走上传票据。哪个后端都没有返回 null。 */
-  async save(grp: string, name: string, body: string, mime: string, by: string, storage: StorageSettings): Promise<FileRef | null> {
-    const size = new TextEncoder().encode(body).length;
+  /** 服务端自己产生的内容 (如邮件原文, 云 Agent 回复里的图片), 按路由选后端直接写, 不走上传票据。选不出后端返回 null。 */
+  async save(grp: string, name: string, body: string | Uint8Array, mime: string, by: string, storage: StorageSettings): Promise<FileRef | null> {
+    const size = typeof body === "string" ? new TextEncoder().encode(body).length : body.byteLength;
     const k = this.pick(size, storage);
     if (Array.isArray(k)) return null;
     const ref = this.create(grp, name, size, mime, by, k);
     if (k === "cfd") {
-      const n = await (this.drive as Drive).upload(await (this.drive as Drive).dir(), driveName(ref.id, name), size, mime, body);
+      const n = await (this.drive as Drive).upload(await (this.drive as Drive).dir(), driveName(ref.id, name), size, mime, typeof body === "string" ? body : new Response(body).body!);
       this.done(ref.id, n.size, n.id);
       return { ...ref, size: n.size };
     }

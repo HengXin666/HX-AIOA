@@ -1,10 +1,11 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMessage } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMessage, type FileRef } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
 import { watchBridge } from "./bridge-watch";
+import { replyParts } from "./media";
 import { bareId, listId, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
@@ -18,8 +19,6 @@ const SIG_PREFIX = "sha256=";
 const MAX_SKEW_MS = 300_000;
 const PREVIEW_MAX = 300;
 const NO_TEXT = "(没有内容)";
-// 一回合几条回复并成一条时的分隔: 空一行, 像连着发的几段
-const TURN_SEP = "\n\n";
 
 type HookBody = {
   id?: string;
@@ -76,11 +75,11 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
   return found?.text?.trim() || preview || NO_TEXT;
 }
 
-/** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条; 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
-async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string }> {
+/** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条, 附件存成群文件 (replyParts); 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
+async function turnText(svc: CloudAgentService, core: Core, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string; files?: FileRef[] }> {
   const list = await listOf(svc, gateway, sent, body);
   const all = list ? turnReplies(list, from, sent.messageId, listId(list, str(body.messageId)) || undefined) : [];
-  if (all.length) return { text: all.map((m) => m.text.trim()).join(TURN_SEP), cur: all.at(-1)!.id };
+  if (all.length) return { ...(await replyParts(svc, core, gateway, sent.messageId, all)), cur: all.at(-1)!.id };
   return { text: await replyText(svc, gateway, sent, body), cur: watchCursor(list, str(body.messageId), sent.messageId) };
 }
 
@@ -104,9 +103,9 @@ async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
-  const first = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "" };
+  const first: { text: string; cur: string; files?: FileRef[] } = ok ? await turnText(svc, core, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "" };
   try {
-    const hit = await core.ctx.bridged(gateway, sent.message_id, first.text, ok);
+    const hit = await core.ctx.bridged(gateway, sent.message_id, first.text, ok, first.files);
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
     if (first.cur && hub.bridges && hub.ctx) await watchBridge(hub.bridges, hub.ctx, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now() });
     else await core.ctx.bridgeEnd(gateway, sent.message_id);
