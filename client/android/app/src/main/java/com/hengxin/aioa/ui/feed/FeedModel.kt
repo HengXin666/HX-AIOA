@@ -4,6 +4,16 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.hengxin.aioa.Constants
+import com.hengxin.aioa.kit.kitToast
+import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.net.ApiReply
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import com.hengxin.aioa.proto.ServerFrame
 import org.json.JSONObject
 
@@ -25,32 +35,127 @@ fun feedItems(messages: List<ServerFrame.Msg>, tags: List<FeedTag> = DEFAULT_TAG
     return messages.sortedByDescending { it.seq }.flatMap { feedOf(it, tags) }.filter { seen.add(it.key) }
 }
 
-/** 本机的标记: 用过了, 我标的失效, 收藏, 存 SharedPreferences。界面读 version 重组。 */
-class FeedMarks(context: Context) : FeedMarkStore {
-    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    private val sets = KEYS.associateWith { prefs.getStringSet(it, emptySet()).orEmpty().toMutableSet() }
+/**
+ * 本人在一个群的反馈信号 (#678, 切点 ui.feed.signal 的安卓 core: 实现, 同 Web core/feed-signals.ts): 打开群时取一次,
+ * 改了先显示再写服务端, 失败退回; 以前只存本机的标记 (feed-marks) 取完后按本群出现过的条目搬上去, 搬完从本机删掉。
+ */
+class FeedSignals private constructor(private val app: Context, val group: String) : FeedMarkStore {
+    private val map = HashMap<String, FeedFacts>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var loaded = false
+    private var loading = false
     override var version by mutableIntStateOf(0)
         private set
 
-    override fun has(set: String, key: String) = key in sets.getValue(set)
+    override fun facts(key: String): FeedFacts = map[key] ?: NONE
 
-    override fun toggle(set: String, key: String) {
-        val s = sets.getValue(set)
-        if (!s.remove(key)) s.add(key)
-        if (s.size > MAX_KEYS) s.retainAll(s.toList().takeLast(MAX_KEYS).toSet())
-        prefs.edit().putStringSet(set, s.toSet()).apply()
+    private fun put(key: String, f: FeedFacts) {
+        map[key] = f
         version++
     }
 
-    companion object {
-        const val USED = MARK_USED
-        const val DEAD = MARK_DEAD
-        const val STAR = MARK_STAR
-        private val KEYS = listOf(USED, DEAD, STAR)
-        private const val PREFS = "feed-marks"
-        private const val MAX_KEYS = 1000
+    private suspend fun call(method: String, body: JSONObject? = null): ApiReply =
+        withContext(Dispatchers.IO) { Api.call(app, method, listOf(Constants.FEED_SIGNALS_PATH), body, if (body == null) mapOf(QUERY_GROUP to group) else emptyMap()) }
 
-        @Volatile private var inst: FeedMarks? = null
-        fun of(context: Context): FeedMarks = inst ?: synchronized(this) { inst ?: FeedMarks(context.applicationContext).also { inst = it } }
+    private fun putAll(r: ApiReply) {
+        val arr = r.body?.optJSONArray(F_SIGNALS) ?: return
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { o -> put(o.optString(F_ITEM), factsOf(o)) }
+    }
+
+    /** 取本群的标记 (只取一次, 失败 toast 带重试), 再搬本机旧标记。 */
+    fun load(keys: List<String>) {
+        if (loaded) return migrate(keys)
+        if (loading) return
+        loading = true
+        scope.launch {
+            val r = call(GET)
+            loading = false
+            val err = r.error
+            if (err != null) {
+                kitToast("标记没取到: $err", error = true, retry = { load(keys) })
+                return@launch
+            }
+            map.clear()
+            putAll(r)
+            loaded = true
+            version++
+            migrate(keys)
+        }
+    }
+
+    private fun patch(key: String, f: FeedFacts): JSONObject = JSONObject().put(F_GROUP, group).put(F_ITEM, key)
+        .put(F_STATE, f.state ?: JSONObject.NULL).put(F_LABEL, f.label ?: JSONObject.NULL).put(F_NOTE, f.note ?: JSONObject.NULL)
+
+    override fun set(key: String, to: FeedFacts, done: (String?) -> Unit) {
+        val before = facts(key)
+        put(key, to.copy(openedAt = before.openedAt))
+        scope.launch {
+            val r = call(POST, JSONObject().put(F_PATCHES, JSONArray().put(patch(key, to))))
+            val err = r.error
+            if (err != null) put(key, before) else putAll(r)
+            done(err)
+        }
+    }
+
+    override fun opened(key: String) {
+        val before = facts(key)
+        if (before.openedAt != null) return
+        put(key, before.copy(openedAt = System.currentTimeMillis()))
+        scope.launch {
+            val r = call(POST, JSONObject().put(F_PATCHES, JSONArray().put(JSONObject().put(F_GROUP, group).put(F_ITEM, key).put("opened", true))))
+            if (r.error != null) put(key, before) else putAll(r)
+        }
+    }
+
+    private fun migrate(keys: List<String>) {
+        val prefs = app.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+        if (prefs.all.isEmpty()) return
+        val here = keys.toHashSet()
+        val done = HashSet<String>()
+        val patches = JSONArray()
+        // 旧标记三个可以同时有, 新的只留一个: 用过 > 收藏 > 失效
+        for ((old, state) in LEGACY_ORDER) {
+            for (key in prefs.getStringSet(old, emptySet()).orEmpty()) {
+                if (key !in here || !done.add(key) || facts(key).state != null) continue
+                if (patches.length() < MAX_BATCH) patches.put(patch(key, facts(key).copy(state = state)))
+            }
+        }
+        if (done.isEmpty()) return
+        scope.launch {
+            if (patches.length() > 0) {
+                val r = call(POST, JSONObject().put(F_PATCHES, patches))
+                if (r.error != null) return@launch
+                putAll(r)
+            }
+            val edit = prefs.edit()
+            for ((old) in LEGACY_ORDER) {
+                val left = prefs.getStringSet(old, emptySet()).orEmpty().filter { it !in done }.toSet()
+                if (left.isEmpty()) edit.remove(old) else edit.putStringSet(old, left)
+            }
+            edit.apply()
+        }
+    }
+
+    companion object {
+        private val NONE = FeedFacts()
+        private const val GET = "GET"
+        private const val POST = "POST"
+        private const val QUERY_GROUP = "group"
+        private const val F_SIGNALS = "signals"
+        private const val F_PATCHES = "patches"
+        private const val F_GROUP = "group"
+        private const val F_ITEM = "item"
+        private const val F_STATE = "state"
+        private const val F_LABEL = "label"
+        private const val F_NOTE = "note"
+        private const val MAX_BATCH = 200
+        private const val LEGACY_PREFS = "feed-marks"
+        private val LEGACY_ORDER = listOf("used" to MARK_USED, "star" to MARK_STAR, "dead" to MARK_DEAD)
+        private val all = HashMap<String, FeedSignals>()
+
+        private fun JSONObject.str(k: String) = optString(k).ifEmpty { null }.takeUnless { isNull(k) }
+        private fun factsOf(o: JSONObject) = FeedFacts(o.str(F_STATE), o.str(F_LABEL), o.str(F_NOTE), o.optLong("openedAt").takeIf { it > 0 })
+
+        fun of(context: Context, group: String): FeedSignals = synchronized(all) { all.getOrPut(group) { FeedSignals(context.applicationContext, group) } }
     }
 }

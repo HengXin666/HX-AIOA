@@ -42,7 +42,7 @@ export const dataDir = DIR;
 
 export function loadState() {
   const s = readJson(STATE);
-  return { heads: s.heads ?? {}, last: s.last ?? 0, until: s.until ?? 0, round: s.round ?? null };
+  return { heads: s.heads ?? {}, last: s.last ?? 0, until: s.until ?? 0, round: s.round ?? null, feedback: s.feedback ?? {} };
 }
 
 /** watch --window 的截止时间 (ms): 跨多次调用累计等待, 0 清掉。 */
@@ -58,6 +58,13 @@ export function saveRound(round) {
   const s = { ...readJson(STATE) };
   if (round) s.round = round;
   else delete s.round;
+  writeJson(STATE, s);
+}
+
+/** feedback --new 的游标: 按 服务地址|群 存, 只在打印之后前进。 */
+export function saveFeedbackCursor(key, cursor) {
+  const s = readJson(STATE);
+  s.feedback = { ...(s.feedback ?? {}), [key]: String(cursor) };
   writeJson(STATE, s);
 }
 

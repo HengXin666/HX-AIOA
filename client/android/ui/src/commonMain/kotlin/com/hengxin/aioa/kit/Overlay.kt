@@ -66,8 +66,9 @@ private val MENU_EDGE = 8.dp
 private val ITEM_H = 48.dp
 private val ITEM_ICON = 18.dp
 private const val ITEM_SP = 15
-// 菜单分隔线: layout.css 右键菜单 on-glass 8%
+// 菜单分隔线: layout.css 右键菜单 on-glass 8%; 暗色琉璃上 8% 看不清, 加深到 16%
 private const val SEP_ALPHA = 0.08f
+private const val SEP_ALPHA_DARK = 0.16f
 // 菜单停用项的字色透明度
 private const val DISABLED_ALPHA = 0.45f
 
@@ -263,7 +264,7 @@ fun GlassMenuItem(
 
 /** 菜单分组之间的分隔线。 */
 @Composable
-fun GlassMenuDivider() = Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Aioa.colors.text.copy(alpha = SEP_ALPHA)))
+fun GlassMenuDivider() = Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Aioa.colors.text.copy(alpha = if (Aioa.tokens.dark) SEP_ALPHA_DARK else SEP_ALPHA)))
 
 /** 给画廊与截图用: 不弹窗直接画菜单那张卡。 */
 @Composable

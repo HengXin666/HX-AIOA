@@ -299,7 +299,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val other: (@Composable BoxScope.() -> Unit)? = when {
         // 进群设置再回来时停在原来的位置; 换群或退出群后是新的一页
         meta?.isMail == true -> ({ KeepState("chat:mail:${g.visit}") { MailView(g.messages.lastOrNull()?.seq, Modifier.fillMaxSize()) } })
-        meta?.isFeed == true -> ({ KeepState("chat:feed:$open:${g.visit}") { FeedView(g.messages, Modifier.fillMaxSize()) } })
+        meta?.isFeed == true -> ({ KeepState("chat:feed:$open:${g.visit}") { FeedView(g.messages, open, Modifier.fillMaxSize()) } })
         todoGroup && todo -> ({
             KeepState("chat:todo:$open") {
                 // 看 "全部待办" 时来源消息可能在别的群: 本群就地定位, 别的群进去再定位
