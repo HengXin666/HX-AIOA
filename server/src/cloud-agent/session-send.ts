@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_CODE } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_TIMEOUT_MS, type CloudAgentSendMedia } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN } from "../constants";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { ApiFail } from "../http";
@@ -8,8 +8,11 @@ import type { CloudAgentHub } from "./plugin";
 const ERR_NOT_ISSUER = "这条网关不是颁发这个 Agent 的人接入的, 不能往上面派活";
 const ERR_NO_PROJECT = "网关新开对话没有回对话 id";
 
+/** 网关发消息的 media 字段与超时: 带图时上游要先上传附件, 等得久一些。 */
+const withMedia = (media?: CloudAgentSendMedia[]): [Record<string, unknown>, number | undefined] => (media?.length ? [{ media }, CLOUD_AGENT_MEDIA_TIMEOUT_MS] : [{}, undefined]);
+
 /**
- * 切点 agent.session.send 上云 Agent 插件的一层 (#612 P12, 设计第 7 节): 只接本插件登记过的网关, 别的交给下一层。
+ * 切点 agent.session.send 上云 Agent 插件的一层 (#612 P12, 设计第 7 节): 只接本插件登记过的网关, 别的交给下一层; media 原样转成网关的 media 字段 (#691)。
  * 有对话发到那个对话; 只有账号先在同一账号下新开对话 (重置会话); 都没有发到 Agent 当前的对话, 回来的账号与对话由调用方记下。从不删或归档旧对话。
  */
 export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
@@ -20,12 +23,12 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     if (owner !== x.uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_NOT_ISSUER);
     const svc = hub.of(owner);
     if (!x.accountId) {
-      const r = await svc.send(x.gateway, x.agentId, x.text);
+      const r = await svc.send(x.gateway, x.agentId, x.text, undefined, ...withMedia(x.media));
       return { ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ...(r.messageId ? { messageId: r.messageId } : {}) };
     }
     const projectId = x.projectId ?? (await createProject(svc, x.gateway, x.accountId, x.title)).id;
     if (!projectId) throw new ApiFail(502, CLOUD_AGENT_CODE, ERR_NO_PROJECT);
-    const r = await svc.sendToProject(x.gateway, x.accountId, projectId, x.text);
+    const r = await svc.sendToProject(x.gateway, x.accountId, projectId, x.text, ...withMedia(x.media));
     return { accountId: x.accountId, projectId, ...(r.messageId ? { messageId: r.messageId } : {}) };
   },
 };

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { TIMER_BRIDGE, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
@@ -8,7 +8,8 @@ import { legacyText } from "../src/legacy";
 import type { Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { repliesAfter, turnReplies, normalizeMessage } from "../src/cloud-agent/render";
-import { CtxService, dropSelfMention } from "../src/ctx/service";
+import { CtxService, dropSelfMention, mediaOf } from "../src/ctx/service";
+import { FileStore } from "../src/files/store";
 import { groupOf } from "../src/store";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 
@@ -25,11 +26,11 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
 function setup(fail = false) {
   const t = chatCore([ISSUER, PEER]);
   const ctx = new CtxService(t.sql, null, () => t.core);
-  const sent: { uid: string; gateway: string; projectId?: string; text: string }[] = [];
+  const sent: { uid: string; gateway: string; projectId?: string; text: string; media?: CloudAgentSendMedia[] }[] = [];
   let n = 0;
   const gateway = {
     plugin: "test",
-    run: async (x: { uid: string; gateway: string; projectId?: string; text: string }) => {
+    run: async (x: { uid: string; gateway: string; projectId?: string; text: string; media?: CloudAgentSendMedia[] }) => {
       if (fail) throw new Error("网关离线");
       sent.push(x);
       return { accountId: "acc", projectId: x.projectId, messageId: `m${++n}` };
@@ -48,9 +49,11 @@ function setup(fail = false) {
     ctx.store.join(ctx.store.grant(g.id)!);
     return g.id;
   };
-  const say = async (from: string, ids: string[], text: string) => {
+  const say = async (from: string, ids: string[], text: string, more: { file?: FileRef; reply?: number } = {}) => {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: ids.map(ctxMention) });
+    if (more.file) Object.assign((input as { data: object }).data, { file: more.file });
+    if (more.reply) Object.assign(input, { reply: { seq: more.reply, id: "", src: "", text: "" } });
     const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${from}`, name: from, type: "user" }, by: from } as never, ROUTE_ROOM);
     await tick();
     return (ev as { seq: number }).seq;
@@ -314,4 +317,43 @@ test("桥接盯梢: 两个回合各盯各的, 新回合先停不会连带结束�
   await k.fire(k.store, t0 + 20_000);
   const mine = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`).map(legacyText);
   assert.deepEqual(mine, ["一的首段", "二的首段", "一的后续"], "第一回合的后续照发, 不漏");
+});
+
+// #691: R2 只实现 get; 行登记后按 size 造字节, keep=false 表示对象不在 (读不到)
+function fakeFiles(t: { sql: SqlStorage; core: object }) {
+  const objs = new Map<string, Uint8Array>();
+  const files = new FileStore(t.sql, { get: async (id: string) => (objs.has(id) ? { arrayBuffer: async () => objs.get(id)!.buffer } : null) } as never, undefined);
+  Object.assign(t.core, { files });
+  const put = (name: string, mime: string, size: number, keep = true): FileRef => {
+    const f = files.create(G1, name, size, mime, PEER);
+    if (keep) objs.set(f.id, new Uint8Array(size).fill(65));
+    files.done(f.id, size);
+    return files.ref(f.id)!;
+  };
+  return { files, put };
+}
+
+test("桥接带图 (#691): 引用图片再 @, 图片随 media 转给网关; 读不到, 超限与非图片不转, 正文留占位", async () => {
+  const t = setup();
+  const { put } = fakeFiles(t);
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const pic = await t.say(PEER, [], "[文件] a.png", { file: put("a.png", "image/png", 3) });
+  await t.say(PEER, [hark], "@Hark 这张图什么意思", { reply: pic });
+  assert.deepEqual(t.sent[0]!.media, [{ name: "a.png", mimeType: "image/png", data: btoa("AAA") }], "引用的图片带上, base64");
+  assert.match(t.sent[0]!.text, /说: 这张图什么意思$/, "成功时正文不加占位");
+  const pdf = await t.say(PEER, [], "[文件] r.pdf", { file: put("r.pdf", "application/pdf", 3) });
+  await t.say(PEER, [hark], "@Hark 看下", { reply: pdf, file: put("gone.png", "image/png", 3, false) });
+  assert.equal(t.sent[1]!.media, undefined, "没有能转的图就不带 media");
+  assert.match(t.sent[1]!.text, /说: 看下\n\[图片\] gone\.png\n\[文件\] r\.pdf$/, "读不到的图与非图片各留一行占位");
+  await t.say(PEER, [hark], "@Hark 大图", { file: put("big.png", "image/png", 10 * 1024 * 1024 + 1, false) });
+  assert.match(t.sent[2]!.text, /说: 大图\n\[图片\] big\.png$/, "超过 10MB 不读, 留占位");
+});
+
+test("带图上限 (#691): 最多 9 张, 多的留占位", async () => {
+  const t = setup();
+  const { files, put } = fakeFiles(t);
+  const refs = Array.from({ length: 10 }, (_, i) => put(`p${i}.jpg`, "image/jpeg", 2));
+  const r = await mediaOf(files, refs);
+  assert.equal(r.media.length, 9);
+  assert.deepEqual(r.marks, ["[图片] p9.jpg"]);
 });

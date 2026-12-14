@@ -469,8 +469,8 @@ export class CloudAgentService {
     return { messages: arr(body.messages).map(normalizerOf(id, this.row(id).base, accountId)), ...cloudPageOf(body) };
   }
 
-  async sendToProject(id: string, accountId: string, projectId: string, text: string): Promise<{ accepted: true; projectId: string; messageId?: string }> {
-    const body = await this.call(id, "POST", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages`, { text });
+  async sendToProject(id: string, accountId: string, projectId: string, text: string, extra: Obj = {}, ms?: number): Promise<{ accepted: true; projectId: string; messageId?: string }> {
+    const body = await this.call(id, "POST", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages`, { ...extra, text }, ms);
     const sent: { accepted: true; projectId: string; messageId?: string } = { accepted: true, projectId, ...pick(body, "messageId") };
     if (sent.messageId) this.recordIfNotify(id, { messageId: sent.messageId, accountId, projectId, text });
     return sent;
@@ -484,9 +484,9 @@ export class CloudAgentService {
     return arr(body.messages).map(normalizerOf(id, this.row(id).base));
   }
 
-  /** 只等远端受理就返回; 回复由调用方拿 messageId 轮询 reply。 */
-  async send(id: string, agentId: string, text: string, projectId?: string): Promise<CloudAgentSent> {
-    const body = await this.call(id, "POST", `/bots/${enc(agentId)}/messages`, { text, ...(projectId ? { projectId } : {}) });
+  /** 只等远端受理就返回; 回复由调用方拿 messageId 轮询 reply。extra 是随消息的其它字段 (如 media, #691), 带图时 ms 放宽。 */
+  async send(id: string, agentId: string, text: string, projectId?: string, extra: Obj = {}, ms?: number): Promise<CloudAgentSent> {
+    const body = await this.call(id, "POST", `/bots/${enc(agentId)}/messages`, { ...extra, text, ...(projectId ? { projectId } : {}) }, ms);
     const sent: CloudAgentSent = { accepted: true, agentId, ...pick(body, "messageId", "accountId", "projectId") };
     if (sent.messageId) this.recordIfNotify(id, { messageId: sent.messageId, agentId, accountId: sent.accountId, projectId: sent.projectId, text });
     return sent;
