@@ -1,4 +1,4 @@
-import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -20,7 +20,7 @@ import { CONNECT_AGENT } from "../agent-kinds";
 import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
 import { FAMILIES, MAKE, PRODUCT_PICK, credOf, kindOf, kindOfSlot, pollLive, productBrand, productOfSlot, productTags, slotOf, tokenLive, unused, type Cred, type Family, type LiveGrant, type Slot } from "./connect-model";
 
-export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string };
+export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues };
 const TAG_PX = 18;
 
 type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget };
@@ -88,7 +88,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [task, setTask] = useState(start?.task ?? "");
   // 名称按格记 (没改过就是默认名), 高级设置按种类记
   const [names, setNames] = useState<Partial<Record<Slot, string>>>({});
-  const [values, setValues] = useState<Partial<Record<AgentKind, ConnectValues>>>({});
+  const [values, setValues] = useState<Partial<Record<AgentKind, ConnectValues>>>(start?.values ? { [kindOf(start.family, start.mode ?? "user")]: start.values } : {});
   const [creds, setCreds] = useState<Partial<Record<Slot, Cred>>>({});
   const [busy, setBusy] = useState<Slot | null>(null);
   const [err, setErr] = useState("");
@@ -105,7 +105,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const targets = useCloudTargets();
   const [tpick, setTpick] = useState<string | null>(null);
   // 怎么交给它 (#693): 没选过时有候选账号就直接发送, 否则复制
-  const [via, setVia] = useState<ConnectVia | null>(null);
+  const [via, setVia] = useState<ConnectVia | null>(start?.via ?? null);
   const [ws, reloadWs] = useWorkspace(channel);
   const bots = useChatBots(channel);
   const featured = useFeatured(channel);
@@ -241,9 +241,12 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
       {cred?.copied && !cred.target && (
-        <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
-          <Spin size="md" />
-          正在等待接入
+        <div className="flex flex-col items-center gap-1.5 py-6" role="status" data-connect-wait="listening">
+          <span className="flex items-center gap-3 text-sm">
+            <Spin size="md" />
+            {CONNECT_WAIT}
+          </span>
+          <span className="text-xs text-muted-foreground">{CONNECT_WAIT_NOTE}</span>
         </div>
       )}
     </>
@@ -258,9 +261,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
     </Button>
   ) : !cred && busy !== slot ? (
-    // 有网关账号可选时按钮叫 接入 (#654 盲审: 不随选没选账号换名), 失败后叫 重试接入
+    // 直接发送时按钮写明发到哪个产品的账号, 与复制路径的 生成一句话 区分; 失败后叫 重试接入
     <Button disabled={!ready} onClick={() => slot && make(slot)} data-connect-make={retry ?? ""}>
-      {retry ? CONNECT_RETRY : tlist.length ? CONNECT_JOIN : MAKE}
+      {retry ? CONNECT_RETRY : tlist.length ? connectSendLabel(agentBaseName(kind, product ?? undefined)) : MAKE}
     </Button>
   ) : undefined;
 
@@ -277,29 +280,36 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     </section>
   );
 
-  // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 选了账号后只是一行说明 (#654 盲审); 其他用户触发是一行说明
+  // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 其他用户触发是一行说明; 选了账号后的说明只跟着 直接发送
   const note = connectNoteOf(kind, product ?? undefined, !!target);
+  const limit = connectNoteIsLimit(kind, product ?? undefined);
   const noteLine =
-    note &&
-    (!connectNoteIsLimit(kind, product ?? undefined) || !!target) &&
-    (connectNoteIsLimit(kind, product ?? undefined) && !target ? (
-      <div data-connect-note="limit">
-        <KitNotice tone="primary" icon={<MessageSquare />}>
+    note && !target ? (
+      limit ? (
+        <div data-connect-note="limit">
+          <KitNotice tone="primary" icon={<MessageSquare />}>
+            {note}
+          </KitNotice>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground" data-connect-note="">
           {note}
-        </KitNotice>
-      </div>
-    ) : (
-      <p className="text-sm text-muted-foreground" data-connect-note="">
-        {note}
-      </p>
-    ));
+        </p>
+      )
+    ) : undefined;
+  const sendNote = note && target ? (
+    <p className="text-sm text-muted-foreground" data-connect-note="send">
+      {note}
+    </p>
+  ) : undefined;
   // 切点 ui.connect.target-open (#647): 详情按钮直达云 Agent 里这个账号
   // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
   // 有候选时先选怎么交给它; 复制时不画账号列表, 没有网关时照旧给 "去接入网关"
   const viaRow = direct && all.length > 0 ? (
     <div className="flex flex-col gap-2" data-connect-via={viaNow}>
+      <p className="text-sm font-medium">{CONNECT_VIA_LABEL}</p>
       <KitSegment label={CONNECT_VIA_LABEL} value={viaNow} onChange={(v) => edit(() => (setVia(v), setErr("")))} options={CONNECT_VIAS.map((v) => ({ value: v, label: CONNECT_VIA_TEXT[v] }))} />
-      {viaNow === "copy" && <p className="text-sm text-muted-foreground">{CONNECT_VIA_COPY_NOTE}</p>}
+      {viaNow === "copy" ? <p className="text-sm text-muted-foreground">{CONNECT_VIA_COPY_NOTE}</p> : sendNote}
     </div>
   ) : undefined;
   const targetRow = direct && (viaNow === "send" || targets === null || all.length === 0) ? <TargetPick list={tlist} value={tval} disabled={locked} loading={targets === null} reveal={err} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
@@ -307,12 +317,13 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const form = slot && (
     <>
       {noteLine}
-      {viaRow}
-      {targetRow}
-      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
+      {/* 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 名称与高级设置往后放 */}
       <Field label={taskField.label}>
         <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={taskField.hint} data-connect-task={taskField.required ? "required" : ""} />
       </Field>
+      {viaRow}
+      {targetRow}
+      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {line}
     </>
   );
@@ -334,7 +345,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   return (
-    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : "lg"} xOnly focusBody footer={primary} bodyClass={liveGrant ? "min-h-0 flex-1" : "gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto"}>
+    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : "lg"} xOnly focusBody footer={primary} bodyClass={liveGrant ? "min-h-0 flex-1" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
       <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : family}>
         {liveGrant ? (
           // 切点 ui.connect.live (#647 #653): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着 (第 5 步打勾), 底部给 完成
@@ -343,7 +354,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
           <>
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-base" role="status" data-connect-done="">
               <CircleCheck className="size-12 text-success" />
-              {joined} 已接入
+              {connectJoinedText(joined)}
             </div>
             <div />
           </>

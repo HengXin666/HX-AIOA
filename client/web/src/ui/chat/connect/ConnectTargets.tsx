@@ -1,11 +1,11 @@
-import { CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_TARGET_MANAGE, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetSections, connectTargetStatus, connectTargetsOf, type ConnectTarget } from "@hx-aioa/protocol";
+import { CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_TARGET_MANAGE, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectQuotaWarn, connectTargetSections, connectTargetStatus, connectTargetsOf, type ConnectTarget } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { CircleCheck, Cloud, Search } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { caAccounts, caGateways, caWorkspace } from "../../../core/cloud-agent";
 import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
-import { KitLoading, KitQuiet, KitRow, KitRowGroup } from "../../kit";
+import { KitLoading, KitNotice, KitQuiet, KitRow, KitRowGroup } from "../../kit";
 import { StatusAvatar, connectQuota, quotaKeyOf } from "./ConnectLive";
 
 // 接哪个账号 (#640 #653 #693): 主人已接入的网关里的云 Agent 候选与选择列表, 用户触发与定时巡群共用
@@ -102,6 +102,8 @@ export function TargetPick({ list, value, disabled, loading, reveal, onGo, onCha
   const shown = list.filter((t) => !needle || [t.label, t.gatewayName, t.accountName, t.accountEmail, t.target.accountId].some((v) => v?.toLowerCase().includes(needle)));
   const gws = [...new Set(shown.map((t) => t.gateway))];
   const many = gws.length > 1 || new Set(list.map((t) => t.gateway)).size > 1;
+  // 选中账号额度偏低或出错: 列表下一条提醒, 不拦着发
+  const warn = selected ? connectQuotaWarn(connectQuota(quotaKey(selected), quotas).chip) : "";
   return (
     <section className="flex flex-col gap-2" data-connect-target="">
       <div className="flex items-center gap-2">
@@ -155,6 +157,11 @@ export function TargetPick({ list, value, disabled, loading, reveal, onGo, onCha
         })}
         {!shown.length && <KitQuiet>没有匹配的账号。</KitQuiet>}
       </div>
+      {warn && (
+        <div data-connect-quota-warn="">
+          <KitNotice tone="warning">{warn}</KitNotice>
+        </div>
+      )}
     </section>
   );
 }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.Aioa
@@ -31,6 +32,7 @@ import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitChips
@@ -163,6 +165,10 @@ fun ConnectSettings(
     }
 }
 
+// 表单里每段的标签 (你用的是哪个, 怎么交给它, 接哪个账号): 与 Web 的 text-sm font-medium 同一层级
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) = Text(text, Aioa.colors.text, 14, modifier, weight = FontWeight.Medium)
+
 /** 切点 ui.connect.quota (#653): 账号行与实时条上的额度标签, 读中是行内骨架 (放行尾), 其余是带语气点的标签。 */
 fun quotaTags(q: ConnectQuota): List<KitTag> = if (q.state == ConnectQuota.State.LOADING) emptyList() else listOf(KitTag(q.text, KitTone.entries.first { it.key == q.tone }))
 
@@ -173,7 +179,7 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, quotas: Map<St
     var query by remember { mutableStateOf("") }
     if (list.isEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            KitText(ConnectWs.TARGET_PICK)
+            SectionLabel(ConnectWs.TARGET_PICK)
             KitQuiet(ConnectWs.TARGET_NONE, icon = "cloud", action = { HxButton(ConnectWs.TARGET_GO, onClick = { onGo(null) }, variant = HxButtonVariant.Secondary) })
         }
         return
@@ -187,8 +193,8 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, quotas: Map<St
     val selected = list.firstOrNull { it.value == value }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            KitText(ConnectWs.TARGET_PICK, Modifier.weight(1f))
-            selected?.let { t -> HxButton(ConnectWs.MANAGE, onClick = { onGo(t) }, variant = HxButtonVariant.Ghost) }
+            SectionLabel(ConnectWs.TARGET_PICK, Modifier.weight(1f))
+            selected?.let { t -> HxButton(ConnectWs.MANAGE, onClick = { onGo(t) }, variant = HxButtonVariant.Link, size = HxButtonSize.Xs) }
         }
         if (list.size > 5) Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索 ${list.size} 个账号", enabled = enabled)
         if (shown.isEmpty()) KitQuiet("没有匹配的账号。")
@@ -222,6 +228,8 @@ private fun TargetPick(list: List<ConnectTarget>, value: String?, quotas: Map<St
                 }
             }
         }
+        // 选中账号额度偏低或出错: 列表下一条提醒, 不拦着发
+        ConnectWs.quotaWarn(value?.let { quotas[it] }).takeIf { it.isNotEmpty() }?.let { KitNotice(it, KitTone.Warning) }
     }
 }
 
@@ -301,9 +309,9 @@ fun AgentConnectView(
     now: Long = System.currentTimeMillis(),
 ) {
     val c = Aioa.colors
-    // 主按钮固定在底部 (#654 盲审, 同 Web 弹窗底部): 有网关账号可选时叫 接入; 失败后是唯一的重试入口 (网关没送到 换 IP 再接入, 别的 重试接入);
+    // 主按钮固定在底部 (#654 盲审, 同 Web 弹窗底部): 直接发送时写明发到哪个产品的账号, 复制时是 生成一句话; 失败后是唯一的重试入口 (网关没送到 换 IP 再接入, 别的 重试接入);
     // 颁发中与换 IP 时禁用; 已发出不再给, 免得再发一把令牌; 接入成功给 完成
-    val joinLabel = if (v.retry != null) ConnectWs.RETRY else if (v.shownTargets.isNotEmpty()) ConnectWs.JOIN else AgentConnect.MAKE
+    val joinLabel = if (v.retry != null) ConnectWs.RETRY else if (v.shownTargets.isNotEmpty()) ConnectWs.sendLabel(v.product?.title.orEmpty()) else AgentConnect.MAKE
     val rotating = v.rotating == true
     val primary: (@Composable () -> Unit)? = when {
         v.joined.isNotEmpty() -> ({ HxButton("完成", onClick = onClose, modifier = Modifier.fillMaxWidth()) })
@@ -311,11 +319,11 @@ fun AgentConnectView(
         v.line == null && !v.copied -> ({ HxButton(joinLabel, onClick = onMake, modifier = Modifier.fillMaxWidth(), enabled = v.ready && !v.busy, loading = v.busy) })
         else -> null
     }
-    // 接入进度出现或失败时滚到眼前 (同 Web scrollIntoView), 失败的第 2 步与换 IP 不落在屏外
+    // 接入进度出现或失败, 复制后开始监听时滚到眼前 (同 Web scrollIntoView), 失败的第 2 步与 监听中 不落在屏外
     val scroll = rememberScrollState()
     val failedNow = v.progress?.any { it.state == "failed" } == true
-    LaunchedEffect(v.progress != null, failedNow) {
-        if (v.progress == null) return@LaunchedEffect
+    LaunchedEffect(v.progress != null, failedNow, v.copied) {
+        if (v.progress == null && !v.copied) return@LaunchedEffect
         withFrameNanos {}
         scroll.animateScrollTo(scroll.maxValue)
     }
@@ -348,15 +356,19 @@ fun AgentConnectView(
                 else -> {}
             }
             v.err?.let { KitNotice(it, KitTone.Danger) }
-            if (v.copied) Row(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                Spinner()
-                Text("正在等待接入", c.textSecondary, 13)
+            // 复制后面板在听, 接上后整页变成 <名字> 已接入
+            if (v.copied) Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Spinner()
+                    Text(ConnectRoutes.WAIT, c.text, 13)
+                }
+                Text(ConnectRoutes.WAIT_NOTE, c.textSecondary, 12)
             }
         })
         KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val pick: @Composable () -> Unit = {
-                    KitText(PRODUCT_PICK, color = c.textSecondary)
+                    SectionLabel(PRODUCT_PICK)
                     if (v.featured == null) Spinner() else KitChips(
                         v.family.picks(v.featured), { it == v.product }, { it.title }, onPick, wrap = true,
                         icon = { if (productBrand(it) == null) "square-terminal" else null },
@@ -366,26 +378,28 @@ fun AgentConnectView(
                 val kind = v.kind
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
-                        // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 选了账号改为说接入说明发到新对话; 其他用户触发是一行说明
-                        ConnectWs.noteOf(kind, v.product, v.target != null).takeIf { it.isNotEmpty() && (v.target != null || !ConnectWs.noteIsLimit(kind, v.product)) }?.let {
-                            // 选了账号后只是一行说明, 不再是整宽提示卡 (#654 盲审)
-                            if (ConnectWs.noteIsLimit(kind, v.product) && v.target == null) KitNotice(it, KitTone.Primary, icon = "message-square") else KitText(it, color = c.textSecondary)
+                        // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 其他用户触发是一行说明; 选了账号后的说明只跟着 直接发送
+                        val note = ConnectWs.noteOf(kind, v.product, v.target != null)
+                        if (note.isNotEmpty() && v.target == null) {
+                            if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(note, KitTone.Primary, icon = "message-square") else KitText(note, color = c.textSecondary)
                         }
+                        // 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 名称与高级设置往后放
+                        val tf = ConnectRoutes.task(v.route)
+                        Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
                         // 怎么交给它 (#693): 能直送且有候选时两条路都给; 复制时不画账号列表, 没有网关照旧给 "去接入网关"
                         if (v.route.gateway && !v.targets.isNullOrEmpty()) {
-                            KitText(ConnectRoutes.VIA_LABEL, color = c.textSecondary)
+                            SectionLabel(ConnectRoutes.VIA_LABEL)
                             KitSegment(ConnectRoutes.VIA_TEXT.keys.toList(), v.viaNow, { ConnectRoutes.VIA_TEXT.getValue(it) }, { if (!v.locked) onVia(it) })
                             if (v.viaNow == ConnectRoutes.VIA_COPY) KitText(ConnectRoutes.VIA_COPY_NOTE, color = c.textSecondary)
+                            else if (note.isNotEmpty() && v.target != null) KitText(note, color = c.textSecondary)
                         }
                         // 先选账号再命名 (#645): 名称默认跟选中的账号走
                         if (v.route.gateway) {
                             if (v.targets == null) KitLoading(rows = 2) else if (v.targets.isEmpty() || v.viaNow == ConnectRoutes.VIA_SEND) TargetPick(v.targets, v.target, v.quotas, !v.locked, onTarget, onGo)
                         }
                         ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() })
-                        val tf = ConnectRoutes.task(v.route)
-                        Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
                         line()
                     }
                 }

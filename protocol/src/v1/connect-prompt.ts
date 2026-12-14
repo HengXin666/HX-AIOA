@@ -43,6 +43,10 @@ export type ConnectVia = "send" | "copy";
 export const CONNECT_VIA_LABEL = "怎么交给它";
 export const CONNECT_VIA_TEXT: Readonly<Record<ConnectVia, string>> = { send: "直接发送", copy: "复制提示词" };
 export const CONNECT_VIAS: readonly ConnectVia[] = ["send", "copy"];
-export const CONNECT_VIA_COPY_NOTE = "复制下面这句发给任意 Agent, 它照做接上后这里会变成已接入";
+export const CONNECT_VIA_COPY_NOTE = "点生成一句话后复制发给任意 Agent, 它照做接上后这里会变成已接入";
+// 复制后面板在听: 等待接入 · 监听中, 接上变成 <名字> 已接入
+export const CONNECT_WAIT = "等待接入 · 监听中";
+export const CONNECT_WAIT_NOTE = "把复制的那句发给 Agent, 它一接上这里就变成已接入";
+export const connectJoinedText = (name: string): string => `${name} 已接入`;
 /** 默认: 这种接法能直送且有候选账号时直接发送, 否则复制。 */
 export const connectViaDefault = (r: ConnectRoute, targets: number): ConnectVia => (connectGateway(r) && targets > 0 ? "send" : "copy");

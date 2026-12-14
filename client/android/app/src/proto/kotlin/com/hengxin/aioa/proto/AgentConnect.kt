@@ -30,6 +30,8 @@ object AgentConnect {
     val PERM_LABEL = linkedMapOf("read" to "读消息", "listen" to "被 @ 时开工", "send" to "发消息")
     val MENTION_LABEL = linkedMapOf("self" to "只有我", "all" to "群里所有人", "list" to "指定成员")
     val MODE_LABEL = linkedMapOf("full" to "完整接入", "push" to "仅推送")
+    // 接入面板里定时巡群的干活方式 (同协议 CONNECT_MODE_CHOICE): 面向主人的说法, 不用内部的 "完整接入"
+    val MODE_CHOICE = linkedMapOf("full" to "读群并发言", "push" to "仅推送")
 
     /** multi: 多选且至少一项; 否则单选。choices 是 (值, 名字), initial 是默认取值。 */
     data class Option(val id: String, val label: String, val multi: Boolean, val choices: List<Pair<String, String>>, val initial: List<String>)
@@ -37,7 +39,7 @@ object AgentConnect {
     private fun perms(k: AgentKind) = Option("perms", "权限", true, k.perms.map { it to PERM_LABEL.getValue(it) }, k.perms)
     private val MENTION = Option("mention", "谁能 @ 它", false, listOf("self", "all").map { it to MENTION_LABEL.getValue(it) }, listOf("self"))
     private val TTL = Option("ttl", "有效期", false, listOf(TTL_FOLLOW to "默认") + TTL_DAYS.map { "$it" to "$it 天" }, listOf(TTL_FOLLOW))
-    private val MODE = Option("mode", "接法", false, MODE_LABEL.map { (k, v) -> k to v }, listOf("full"))
+    private val MODE = Option("mode", "干活方式", false, MODE_CHOICE.map { (k, v) -> k to v }, listOf("full"))
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
 
@@ -141,7 +143,10 @@ object ConnectRoutes {
     const val VIA_SEND = "send"
     const val VIA_COPY = "copy"
     val VIA_TEXT = linkedMapOf(VIA_SEND to "直接发送", VIA_COPY to "复制提示词")
-    const val VIA_COPY_NOTE = "复制下面这句发给任意 Agent, 它照做接上后这里会变成已接入"
+    const val VIA_COPY_NOTE = "点生成一句话后复制发给任意 Agent, 它照做接上后这里会变成已接入"
+    // 复制后面板在听 (同协议 CONNECT_WAIT): 等待接入 · 监听中, 接上变成 <名字> 已接入
+    const val WAIT = "等待接入 · 监听中"
+    const val WAIT_NOTE = "把复制的那句发给 Agent, 它一接上这里就变成已接入"
     fun viaDefault(r: Route, targets: Int): String = if (r.gateway && targets > 0) VIA_SEND else VIA_COPY
     const val TARGET_POLL_NOTE = "整段接入语发到这个账号的新对话, 它照着装好并建定时任务"
 }
@@ -157,8 +162,16 @@ object ConnectWs {
     const val TARGET_GATEWAY = "网关"
     const val TARGET_NONE = "先在 云 Agent 里接入网关, 就能把接入说明直接发给它"
     const val TARGET_GO = "去接入网关"
-    // 选了网关账号 (#645, 同协议 CONNECT_JOIN / connectTargetName): 按钮直接接入, 名称默认跟账号名 (群里重名加序号)
-    const val JOIN = "接入"
+    // 选了网关账号 (#645, 同协议 connectSendLabel / connectTargetName): 主按钮写明发到哪个产品的账号, 名称默认跟账号名 (群里重名加序号)
+    fun sendLabel(product: String): String = "发送到 $product"
+    // 选中账号额度偏低或出错时的提醒 (同协议 connectQuotaWarn): 只提醒不拦
+    const val QUOTA_ERROR = "这个账号额度出错, 可能发不出去或干到一半停下; 换一个账号, 或先去云 Agent 里看看"
+    fun quotaWarn(q: ConnectQuota?): String = when {
+        q == null -> ""
+        q.state == ConnectQuota.State.ERROR -> QUOTA_ERROR
+        q.state == ConnectQuota.State.OK && q.left != null && q.left <= ConnectQuota.WARN -> "这个账号额度只剩 ${q.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看"
+        else -> ""
+    }
     const val JOINING = "正在接入"
     // #647 同协议 CONNECT_TARGET_UNGROUPED / connectTargetSections / connectTargetPath / CONNECT_LIVE_*
     const val UNGROUPED = "未分组"

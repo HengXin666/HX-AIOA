@@ -49,6 +49,7 @@ private const val SETTLE_MS = 1600L
 private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
 private const val WALL_DIM = 0.35f
+private const val TALL = 1240
 
 // 接入 Agent (#534 #571 #572 #586): 渲染 App 的真页面 AgentConnectView (app/src/pages), 产品与图标直接读协议表与 kit, 不另抄清单
 const val AGENT_LINE = "帮我按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 严格操作"
@@ -57,8 +58,9 @@ private const val POLL_TASK = "看 linux.do 最新帖子, 挑出福利和开源�
 private val FEATURED = protocolFeatured()
 private val TARGETS = ConnectWs.targetsOf(
     listOf(
-        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%", "Hark 账号", "hark@example.com"), ConnectAgent("a_grok", "Grok", null, "unread", "额度未知", "Grok 账号", "grok@example.com"))),
-        ConnectGateway("gw_office", "公司", listOf(ConnectAgent("a_muse", "Muse", null, null, "额度未知", "Muse 账号", "muse@example.com"))),
+        // 与 Web ?mock=onboard 同一份: Hark 在 工作 组, Grok 没绑账号 (无邮箱, 额度取不到), Muse 额度只剩 8%
+        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", accountName = "Hark 账号", accountEmail = "hark@example.com", groupName = "工作"), ConnectAgent("a_grok", "Grok", null, "unread"))),
+        ConnectGateway("gw_office", "公司", listOf(ConnectAgent("a_muse", "Muse", "acc_muse", null, accountName = "Muse 账号", accountEmail = "muse@example.com"))),
     ),
 )
 private val MANY_TARGETS = ConnectWs.targetsOf(
@@ -68,10 +70,13 @@ private val MANY_TARGETS = ConnectWs.targetsOf(
         }),
     ),
 )
-// 额度徽标四态 (#653): 正常, 取不到 (没绑账号), 出错; 多账号里没取到的是读中
-private val QUOTAS = mapOf("gw_home/a_hark" to ConnectQuota.of(null, listOf(28.0)), "gw_home/a_grok" to ConnectQuota.MISSING, "gw_office/a_muse" to ConnectQuota.of("Hark 拒绝了请求 (403)", emptyList()))
+// 额度徽标 (#653, 同 Web): 正常 (今日 28% 与周期 41% 已用, 剩 59%), 取不到 (没绑账号), 偏低 (剩 8%); 多账号里没取到的是读中
+private val QUOTAS = mapOf("gw_home/a_hark" to ConnectQuota.of(null, listOf(28.0, 41.0)), "gw_home/a_grok" to ConnectQuota.MISSING, "gw_office/a_muse" to ConnectQuota.of(null, listOf(92.0)))
+private const val USER_TASK = "盯后端群的报错, 有人 @ 你时先读前文再回复"
+private val PUSH = mapOf("mode" to listOf("push"))
 private val MANY_QUOTAS = MANY_TARGETS.mapIndexedNotNull { i, t -> if (i % 4 == 3) null else t.value to listOf(ConnectQuota.of(null, listOf(35.0)), ConnectQuota.of(null, listOf(78.0)), ConnectQuota.of(null, listOf(95.0)))[i % 3] }.toMap()
-private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)
+private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", task = USER_TASK, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)
+private val POLL_SEND = ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark 2", task = POLL_TASK, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)
 // 接入进度 (#653): 截图用固定的此刻
 private const val NOW = 1_765_600_000_000L
 private val GRANT = ConnectGrantState("ctx_demo", NOW - 45_000, CtxGrantTarget("gw_home", "a_hark", "acc_hark", "p_demo"), delivered = NOW - 40_000)
@@ -119,20 +124,21 @@ fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(ConnectView(featured
 
 /** 我 → 外接令牌 (#311): 令牌列表, 过滤器编辑; 群成员 + 接入 Agent (#534 #571): 菜单 (复刻在 AppPagesCtx.kt), 接入页是 App 真页面 AgentConnectView: 未选, 云 Agent 用户触发 / 高级设置展开 / 名称为空 / 定时巡群, 本地 Agent, 等待, 完成; 令牌页在 App 的 ui/ctx, 结构改了同步 AppPagesCtx.kt。 */
 class AppShotsCtxTest {
-    private fun shot(name: String, page: @Composable () -> Unit) {
+    // h: 长图 (整页一屏放下, 看列表下面的提醒)
+    private fun shot(name: String, dark: Boolean = true, h: Int = H, page: @Composable () -> Unit) {
         val out = File(OUT).apply { mkdirs() }
-        val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+        val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (h * SCALE).toInt())
         val palette = liuliPalette(liuliSource(wall))
-        val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
+        val scene = ImageComposeScene((W * SCALE).toInt(), (h * SCALE).toInt(), Density(SCALE)) {
             CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalReduceMotion provides true) {
-                AioaTheme(Appearance(dark = true, liuli = palette)) {
+                AioaTheme(Appearance(dark = dark, liuli = palette)) {
                     WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { LiuliPage { page() } } }
                 }
             }
         }
         var t = 0L
         while (t < SETTLE_MS) { scene.render(t * 1_000_000); t += FRAME_MS }
-        File(out, "$name-dark.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        File(out, "$name-${if (dark) "dark" else "light"}.png").writeBytes(scene.render(SETTLE_MS * 1_000_000).encodeToData(EncodedImageFormat.PNG)!!.bytes)
         scene.close()
     }
 
@@ -143,10 +149,16 @@ class AppShotsCtxTest {
     @Test fun 接入主人改过清单() = shot("41-agent-connect-featured-mine") { AgentConnectView(ConnectView(featured = AgentFeatured(listOf("gemini"), listOf("manus", "hark")))) }
     @Test fun 接入未选本地() = shot("41-agent-connect-local-pick") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL)) }
     @Test fun 接入云Agent用户触发() = shot("41-agent-connect-cloud") { AgentConnectView(CLOUD_USER) }
-    @Test fun 接入云Agent定时巡群() = shot("41-agent-connect-poll") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, advanced = true)) }
+    @Test fun 接入云Agent用户触发浅色() = shot("41-agent-connect-cloud", dark = false) { AgentConnectView(CLOUD_USER) }
+    @Test fun 接入用户触发复制提示词() = shot("41-agent-connect-cloud-copy") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null)) }
+    @Test fun 接入用户触发已生成() = shot("41-agent-connect-cloud-copy-line") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null, line = AGENT_LINE)) }
+    @Test fun 接入仅推送直接发送() = shot("41-agent-connect-push-send") { AgentConnectView(POLL_SEND.copy(values = PUSH, advanced = true)) }
+    @Test fun 接入仅推送复制提示词() = shot("41-agent-connect-push-copy") { AgentConnectView(POLL_SEND.copy(values = PUSH, via = ConnectRoutes.VIA_COPY, target = null, line = AGENT_LINE)) }
+    @Test fun 接入额度偏低提醒() = shot("43-agent-connect-quota-low", h = TALL) { AgentConnectView(CLOUD_USER.copy(target = "gw_office/a_muse", name = "Muse")) }
+    @Test fun 接入云Agent定时巡群() = shot("41-agent-connect-poll") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark 2", task = POLL_TASK, advanced = true)) }
     // 定时巡群也能经网关直送 (#693): 直接发送选了账号; 复制提示词时不画账号列表, 给一句话
-    @Test fun 接入定时巡群直接发送() = shot("41-agent-connect-poll-send") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)) }
-    @Test fun 接入定时巡群复制提示词() = shot("41-agent-connect-poll-copy") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, targets = TARGETS, via = ConnectRoutes.VIA_COPY, line = AGENT_LINE)) }
+    @Test fun 接入定时巡群直接发送() = shot("41-agent-connect-poll-send") { AgentConnectView(POLL_SEND) }
+    @Test fun 接入定时巡群复制提示词() = shot("41-agent-connect-poll-copy") { AgentConnectView(POLL_SEND.copy(via = ConnectRoutes.VIA_COPY, target = null, line = AGENT_LINE)) }
     @Test fun 接入本地Agent() = shot("41-agent-connect-local") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL, product = CtxProduct.CLAUDE, name = "Claude Code", line = AGENT_LINE)) }
     @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true, targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入接哪个账号() = shot("41-agent-connect-target") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark")) }
@@ -173,7 +185,7 @@ class AppShotsCtxTest {
     @Test fun 接入实时进行中() = shot("43-agent-connect-live-active") { LiveShot(ConnectProgress.steps(GRANT, replies = listOf(NOW - 30_000))) }
     @Test fun 接入实时完成() = shot("43-agent-connect-live-done") { LiveShot(ConnectProgress.steps(OPENED, replies = listOf(NOW - 30_000), joinedAt = NOW - 5_000), joined = "Hark 2", opened = true) }
     @Test fun 接入实时无额度数据() = shot("43-agent-connect-live-noquota") { LiveShot(ConnectProgress.steps(GRANT, replies = listOf(NOW - 30_000)), quota = ConnectQuota.of(null, emptyList())) }
-    @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectView(CLOUD_USER.copy(copied = true)) }
+    @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null, line = AGENT_LINE, copied = true)) }
     @Test fun 接入完成() = shot("42-agent-connect-done") { AgentConnectView(ConnectView(featured = FEATURED, joined = "恒心的云 Agent")) }
     @Test fun 外接过滤器() = shot("43-ctx-filter") { CtxFilterShot() }
     @Test fun 外接过滤器规则弹层() = shot("44-ctx-rule-sheet") { CtxRuleSheetShot() }

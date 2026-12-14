@@ -3,6 +3,7 @@ import { connectGateway, connectRoute } from "./connect-prompt";
 import type { AgentMode } from "./chat";
 import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
+import { CLOUD_QUOTA_WARN, type CloudQuotaChip } from "./plugin-cloud-agent-account";
 
 // 接入弹窗 (#586): 名称与高级设置; 两端只照这张表画, 加一项设置只动表与 connectTokenBody / connectPollBody
 
@@ -60,7 +61,9 @@ export type ConnectValues = Partial<Record<ConnectOptionId, readonly string[]>>;
 const permsOption = (k: TokenAgentKind): ConnectOption => ({ id: "perms", label: "权限", multi: true, choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: [...AGENT_KINDS[k].perms] });
 const MENTION_OPTION: ConnectOption = { id: "mention", label: "谁能 @ 它", multi: false, choices: (["self", "all"] as const).map((m) => ({ value: m, label: CTX_MENTION_LABEL[m] })), initial: ["self"] };
 const TTL_OPTION: ConnectOption = { id: "ttl", label: "有效期", multi: false, choices: [{ value: TTL_FOLLOW, label: "默认" }, ...TTL_DAYS.map((d) => ({ value: String(d), label: `${d} 天` }))], initial: [TTL_FOLLOW] };
-const MODE_OPTION: ConnectOption = { id: "mode", label: "接法", multi: false, choices: (["full", "push"] as const).map((m) => ({ value: m, label: AGENT_MODE_LABEL[m] })), initial: ["full"] };
+// 接入面板里定时巡群的干活方式: 面向主人的说法, 不用内部的 "完整接入"
+export const CONNECT_MODE_CHOICE: Record<AgentMode, string> = { full: "读群并发言", push: "仅推送" };
+const MODE_OPTION: ConnectOption = { id: "mode", label: "干活方式", multi: false, choices: (["full", "push"] as const).map((m) => ({ value: m, label: CONNECT_MODE_CHOICE[m] })), initial: ["full"] };
 
 export const CONNECT_OPTIONS: Record<AgentKind, readonly ConnectOption[]> = {
   local: [permsOption("local"), MENTION_OPTION, TTL_OPTION],
@@ -149,13 +152,17 @@ export const CONNECT_TARGET_PICK = "接哪个账号";
 export const CONNECT_TARGET_GATEWAY = "网关";
 export const CONNECT_TARGET_NONE = "先在 云 Agent 里接入网关, 就能把接入说明直接发给它";
 export const CONNECT_TARGET_GO = "去接入网关";
-// 选了网关账号 (#645): 按钮直接接入, 名称默认跟账号名走 (群里重名加序号), 主人改过就不再跟
-export const CONNECT_JOIN = "接入";
+// 选了网关账号 (#645): 主按钮写明发到哪个产品的账号, 名称默认跟账号名走 (群里重名加序号), 主人改过就不再跟
+export const connectSendLabel = (product: string): string => `发送到 ${product}`;
 export const CONNECT_JOINING = "正在接入";
 export const connectTargetName = (t: { label: string }, room: Iterable<string>): string => defaultAgentName(t.label, room);
 export const CONNECT_TARGET_NOTE = "接入说明发到这个账号的新对话, 群里交给它的事也发到那里";
 export const CONNECT_TARGET_POLL_NOTE = "整段接入语发到这个账号的新对话, 它照着装好并建定时任务";
 /** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */
+// 选中账号额度偏低或出错时的提醒, 照 cloudQuotaChip; 只提醒不拦
+export const CONNECT_QUOTA_ERROR = "这个账号额度出错, 可能发不出去或干到一半停下; 换一个账号, 或先去云 Agent 里看看";
+export const connectQuotaWarn = (chip: Pick<CloudQuotaChip, "state" | "left">): string =>
+  chip.state === "error" ? CONNECT_QUOTA_ERROR : chip.state === "ok" && chip.left !== undefined && chip.left <= CLOUD_QUOTA_WARN ? `这个账号额度只剩 ${chip.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看` : "";
 export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
 // groupName: 云 Agent 插件里账号所在的分组 (#647), 候选列表按它分段; 没分组的放最后 (CONNECT_TARGET_UNGROUPED)
 export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string };
