@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -18,6 +21,21 @@ import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.protocolFeatured
 import com.hengxin.aioa.ui.groupinfo.AgentConnectView
 import com.hengxin.aioa.ui.groupinfo.ConnectView
+import com.hengxin.aioa.ui.groupinfo.CtxBotManageData
+import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
+import com.hengxin.aioa.proto.ConnectAgent
+import com.hengxin.aioa.proto.ConnectGrantState
+import com.hengxin.aioa.proto.ConnectProgress
+import com.hengxin.aioa.proto.ConnectQuota
+import com.hengxin.aioa.proto.ConnectStep
+import com.hengxin.aioa.ui.cloudagent.CloudAccountAvatar
+import com.hengxin.aioa.ui.groupinfo.ConnectLiveData
+import com.hengxin.aioa.ui.groupinfo.ConnectLiveView
+import com.hengxin.aioa.proto.ConnectGateway
+import com.hengxin.aioa.proto.ConnectTarget
+import com.hengxin.aioa.proto.ConnectWorkspace
+import com.hengxin.aioa.proto.ConnectWs
+import com.hengxin.aioa.proto.CtxGrantTarget
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
@@ -36,11 +54,67 @@ const val AGENT_LINE = "帮我按照 https://oa.example.com/agent-setup/hxc_7Qm2
 private const val POLL_TASK = "看 linux.do 最新帖子, 挑出福利和开源项目发到本群; 没有新的就不出声"
 // 服务端随本群在读下发的单独展示清单, 截图用协议默认
 private val FEATURED = protocolFeatured()
-private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE)
+private val TARGETS = ConnectWs.targetsOf(
+    listOf(
+        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%", "Hark 账号", "hark@example.com"), ConnectAgent("a_grok", "Grok", null, "unread", "额度未知", "Grok 账号", "grok@example.com"))),
+        ConnectGateway("gw_office", "公司", listOf(ConnectAgent("a_muse", "Muse", null, null, "额度未知", "Muse 账号", "muse@example.com"))),
+    ),
+)
+private val MANY_TARGETS = ConnectWs.targetsOf(
+    listOf(
+        ConnectGateway("gw_home", "家里", listOf(ConnectAgent("a_hark", "Hark", "acc_hark", "working", "额度剩 80%", "Hark 账号", "hark@example.com")) + (0 until 99).map { i ->
+            ConnectAgent("a_${i}", "账号 ${i + 1}", "acc_${i}", "working", "额度未知", "账号 ${i + 1}", "user${i + 1}@example.com")
+        }),
+    ),
+)
+// 额度徽标四态 (#653): 正常, 取不到 (没绑账号), 出错; 多账号里没取到的是读中
+private val QUOTAS = mapOf("gw_home/a_hark" to ConnectQuota.of(null, listOf(28.0)), "gw_home/a_grok" to ConnectQuota.MISSING, "gw_office/a_muse" to ConnectQuota.of("Hark 拒绝了请求 (403)", emptyList()))
+private val MANY_QUOTAS = MANY_TARGETS.mapIndexedNotNull { i, t -> if (i % 4 == 3) null else t.value to listOf(ConnectQuota.of(null, listOf(35.0)), ConnectQuota.of(null, listOf(78.0)), ConnectQuota.of(null, listOf(95.0)))[i % 3] }.toMap()
+private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)
+// 接入进度 (#653): 截图用固定的此刻
+private const val NOW = 1_765_600_000_000L
+private val GRANT = ConnectGrantState("ctx_demo", NOW - 45_000, CtxGrantTarget("gw_home", "a_hark", "acc_hark", "p_demo"), delivered = NOW - 40_000)
+private val OPENED = GRANT.copy(opened = NOW - 20_000)
+private const val DELIVER_FAIL = "网关没送到: Hark 拒绝了请求 (403)"
+private fun hm(ms: Long): String = java.util.Calendar.getInstance().apply { timeInMillis = ms }.let { "%02d:%02d".format(it.get(java.util.Calendar.HOUR_OF_DAY), it.get(java.util.Calendar.MINUTE)) }
+private val ME_WHO = Who("me", "恒心", WhoKind.Me, Color(0xFF9DB4FF))
+private val HARK_WHO = Who("acc_hark", "Hark 账号", WhoKind.Agent, Color(0xFFFF6A3D), role = "Agent")
+
+/** 接入对话 (#654): App 嵌云 Agent 插件的 CloudAgentChat (kit ChatRoom, 不画页头), 截图用同一个 ChatRoom 与假消息; 时间与授权对齐 (送达 -40 秒, 回复 -30 秒, 打开链接 -20 秒后才说已打开)。 */
+@Composable
+private fun ConnectChatShot(m: Modifier, opened: Boolean) {
+    val room = remember {
+        ChatRoomState(ME_WHO) { hm(NOW) }.apply {
+            listOfNotNull(
+                ChatMsg("m1", ME_WHO, "请按下面的说明接入群聊 (接入说明已由网关送达)。", hm(NOW - 40_000)),
+                ChatMsg("m2", HARK_WHO, "收到, 正在读取接入说明并登录群聊…", hm(NOW - 30_000)),
+                if (opened) ChatMsg("m3", HARK_WHO, "已打开接入链接, 正在用令牌登录。", hm(NOW - 15_000)) else null,
+            ).forEach { append(it, animate = false) }
+            names = false
+            hint = "发给 Hark 账号"
+        }
+    }
+    val handler = remember {
+        object : ChatRoomHandler {
+            override suspend fun send(msg: ChatMsg) = true
+            override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> if (who.kind == WhoKind.Me) KitAvatar(who.name, size, Face.Person(samplePhoto(2))) else CloudAccountAvatar(who.id, size) }
+        }
+    }
+    ChatRoom(room, handler, HARK_WHO.name, modifier = m, header = false)
+}
+
+/** 接入后整窗 (#654 盲审): 账号条 + 接入进度 + 内嵌对话, 完成时标题 "<名称> 已接入" 与底部 完成。 */
+@Composable
+private fun LiveShot(steps: List<ConnectStep>, joined: String = "", quota: ConnectQuota = QUOTAS.getValue("gw_home/a_hark"), opened: Boolean = false) =
+    AgentConnectView(CLOUD_USER.copy(line = null, copied = true, joined = joined), now = NOW, live = { m ->
+        ConnectLiveView(ConnectLiveData("Hark", "acc_hark", "hark@example.com", steps, GRANT.created, quota), NOW, {}, m) { cm -> ConnectChatShot(cm, opened) }
+    })
+
+private val BOT_MANAGE = CtxBotManageData("恒心的 Hark", "云 Agent · 用户触发", "恒心", true, TARGETS, TARGETS[0].target, true)
 
 /** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
 @Composable
-fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(CLOUD_USER, copyModifier = copy)
+fun AgentConnectCopyShot(copy: Modifier) = AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", line = AGENT_LINE), copyModifier = copy)
 
 /** 我 → 外接令牌 (#311): 令牌列表, 过滤器编辑; 群成员 + 接入 Agent (#534 #571): 菜单 (复刻在 AppPagesCtx.kt), 接入页是 App 真页面 AgentConnectView: 未选, 云 Agent 用户触发 / 高级设置展开 / 名称为空 / 定时巡群, 本地 Agent, 等待, 完成; 令牌页在 App 的 ui/ctx, 结构改了同步 AppPagesCtx.kt。 */
 class AppShotsCtxTest {
@@ -70,9 +144,31 @@ class AppShotsCtxTest {
     @Test fun 接入云Agent用户触发() = shot("41-agent-connect-cloud") { AgentConnectView(CLOUD_USER) }
     @Test fun 接入云Agent定时巡群() = shot("41-agent-connect-poll") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, advanced = true)) }
     @Test fun 接入本地Agent() = shot("41-agent-connect-local") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL, product = CtxProduct.CLAUDE, name = "Claude Code", line = AGENT_LINE)) }
-    @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true)) }
+    @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true, targets = TARGETS, target = "gw_home/a_hark")) }
+    @Test fun 接入接哪个账号() = shot("41-agent-connect-target") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark")) }
+    @Test fun 接入接哪个账号多账号() = shot("41-agent-connect-target-many") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = MANY_TARGETS, target = "gw_home/a_hark", quotas = MANY_QUOTAS)) }
+    @Test fun 接入没有网关() = shot("41-agent-connect-target-none") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark", targets = emptyList())) }
+    @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
+    @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
     @Test fun 接入名称与群里重名() = shot("41-agent-connect-taken") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "hark ", taken = listOf("Hark", "早报"))) }
+    // 同时接入工作区 (#612 P8): 群有映射, 映射离线, 接工作区时 hxoad 没连上 (502), 选了 Grok (不是 Hark, 高级设置只剩权限与谁能 @)
+    @Test fun 接入同时接工作区() = shot("41-agent-connect-workspace") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE)) }
+    @Test fun 接入工作区离线() = shot("41-agent-connect-workspace-offline") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.OFFLINE)) }
+    @Test fun 接入工作区出错() = shot("41-agent-connect-workspace-502") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE, err = ConnectWs.issueError(502))) }
+    @Test fun 接入工作区其他云Agent() = shot("41-agent-connect-workspace-grok") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.GROK, name = "Grok Bot", workspace = ConnectWorkspace.ONLINE, advanced = true)) }
+    // 409: 映射刚被删, 重读后这一行收起, 只剩说明 (#630)
+    @Test fun 接入工作区映射没了() = shot("41-agent-connect-workspace-409") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.NONE, err = ConnectWs.issueError(409))) }
+    @Test fun 接入工作区关掉() = shot("41-agent-connect-workspace-off") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", workspace = ConnectWorkspace.ONLINE, wsOn = false)) }
+    @Test fun 接入额度四态() = shot("43-agent-connect-quota") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)) }
+    @Test fun 接入进度颁发中() = shot("43-agent-connect-progress-issuing") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS, busy = true, progress = ConnectProgress.steps(null, issuing = true)), now = NOW) }
+    @Test fun 接入进度送达失败() = shot("43-agent-connect-progress-fail") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS, err = DELIVER_FAIL, rotating = false, progress = ConnectProgress.steps(null, err = DELIVER_FAIL)), now = NOW) }
+    // 换 IP 也没成: 按钮留着能再试, 原话在它下面
+    @Test fun 接入换IP失败() = shot("43-agent-connect-progress-rotate-fail") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS, err = DELIVER_FAIL, rotating = false, rotateErr = "代理池里没有可用的 IP", progress = ConnectProgress.steps(null, err = DELIVER_FAIL)), now = NOW) }
+    // 接入后整窗 (#654): 进行中 (已回复, 等打开链接), 完成, 账号没有额度数据
+    @Test fun 接入实时进行中() = shot("43-agent-connect-live-active") { LiveShot(ConnectProgress.steps(GRANT, replies = listOf(NOW - 30_000))) }
+    @Test fun 接入实时完成() = shot("43-agent-connect-live-done") { LiveShot(ConnectProgress.steps(OPENED, replies = listOf(NOW - 30_000), joinedAt = NOW - 5_000), joined = "Hark 2", opened = true) }
+    @Test fun 接入实时无额度数据() = shot("43-agent-connect-live-noquota") { LiveShot(ConnectProgress.steps(GRANT, replies = listOf(NOW - 30_000)), quota = ConnectQuota.of(null, emptyList())) }
     @Test fun 接入等待() = shot("42-agent-connect-wait") { AgentConnectView(CLOUD_USER.copy(copied = true)) }
     @Test fun 接入完成() = shot("42-agent-connect-done") { AgentConnectView(ConnectView(featured = FEATURED, joined = "恒心的云 Agent")) }
     @Test fun 外接过滤器() = shot("43-ctx-filter") { CtxFilterShot() }

@@ -1,0 +1,69 @@
+import { parseProgressCard, type ProgressCard } from "@hx-aioa/protocol";
+
+// 一张进度卡 (#612 P11): 发在哪个群, 跟哪个 issue, 归哪把外接令牌与哪个 hxoa 连接令牌; u 是映射主人 (删账号时清)
+export type CardRow = {
+  id: string;
+  channel: string;
+  issue: number;
+  grant: string;
+  conn: string;
+  tok: string;
+  u: string;
+  created: number;
+  // 上一次把卡片发进群的时刻; dirty: 节流期间攒下没发的新内容
+  wrote: number;
+  dirty: boolean;
+  done: boolean;
+  card: ProgressCard;
+};
+
+type Row = { id: string; channel: string; issue: number; grant: string; conn: string; tok: string; u: string; created: number; wrote: number; dirty: number; done: number; body: string };
+const COLS = "id, channel, issue, grant, conn, tok, u, created, wrote, dirty, done, body";
+
+function rowOf(r: Row): CardRow | null {
+  const card = parseProgressCard(JSON.parse(r.body));
+  return card ? { id: r.id, channel: r.channel, issue: r.issue, grant: r.grant, conn: r.conn, tok: r.tok, u: r.u, created: r.created, wrote: r.wrote, dirty: !!r.dirty, done: !!r.done, card } : null;
+}
+
+/** 进度卡的存储, 和映射同一个库; 每张卡一行, 换内容就地改 (节流后才写, AGENTS.md 第 6 节)。 */
+export class CardStore {
+  constructor(private readonly sql: SqlStorage) {
+    sql.exec(`CREATE TABLE IF NOT EXISTS hxoa_card (id TEXT PRIMARY KEY, channel TEXT NOT NULL, issue INTEGER NOT NULL, grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, created INTEGER NOT NULL, wrote INTEGER NOT NULL, dirty INTEGER NOT NULL, done INTEGER NOT NULL, body TEXT NOT NULL)`);
+    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_tok ON hxoa_card (conn, tok, done)");
+    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_issue ON hxoa_card (issue, done)");
+  }
+
+  put(c: CardRow): void {
+    this.sql.exec(
+      `INSERT INTO hxoa_card (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET wrote = excluded.wrote, dirty = excluded.dirty, done = excluded.done, body = excluded.body`,
+      c.id, c.channel, c.issue, c.grant, c.conn, c.tok, c.u, c.created, c.wrote, c.dirty ? 1 : 0, c.done ? 1 : 0, JSON.stringify(c.card),
+    );
+  }
+
+  private rows(where: string, ...args: (string | number)[]): CardRow[] {
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM hxoa_card WHERE ${where} ORDER BY created DESC, id DESC`, ...args).toArray().map(rowOf).filter((c): c is CardRow => !!c);
+  }
+
+  get(id: string): CardRow | null {
+    return this.rows("id = ?", id)[0] ?? null;
+  }
+
+  /** 这个连接令牌还开着的卡, 新的在前 (只有最新一张跟进度)。 */
+  openOf(conn: string, tok: string): CardRow[] {
+    return this.rows("conn = ? AND tok = ? AND done = 0", conn, tok);
+  }
+
+  /** 跟这个 issue 还开着的卡 (PR 事件按 Closes #N 找)。 */
+  openByIssue(issue: number): CardRow[] {
+    return this.rows("issue = ? AND done = 0", issue);
+  }
+
+  /** 这个群里这把令牌跟这个 issue 的卡, 开着收了都算 (Hark 的活只出一张)。 */
+  find(channel: string, issue: number, grant: string): CardRow | null {
+    return this.rows("channel = ? AND issue = ? AND grant = ?", channel, issue, grant)[0] ?? null;
+  }
+
+  purge(uid: string): number {
+    return this.sql.exec("DELETE FROM hxoa_card WHERE u = ?", uid).rowsWritten;
+  }
+}

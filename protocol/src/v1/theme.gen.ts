@@ -7,6 +7,9 @@ export type ThemeToken = (typeof THEME_SEMANTIC)[number];
 /** 品牌锁定 (#214): 语义色全局同义, 主题插件不能改。 */
 export const THEME_LOCKED = ["success", "warning", "danger"] as const satisfies readonly ThemeToken[];
 
+/** 多个对象 (群, 主机, Agent) 按序取色: 蓝, 琥珀, 青, 品红, 绿, 冷暖交替; 两端的 series 色条按这个顺序取 (Web SERIES, 安卓 THEME_SERIES)。 */
+export const THEME_SERIES = ["info", "chart3", "chart2", "chart4", "chart5"] as const satisfies readonly ThemeToken[];
+
 /** 强调色上的字: 主题给了强调色没给字色时, 取这两个里对比度更高的那个 (安卓 MatColor.onAccent / light)。 */
 export const THEME_ON_ACCENT = ["#0D0D0D", "#FFFFFF"] as const;
 

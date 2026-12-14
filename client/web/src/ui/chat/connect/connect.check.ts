@@ -1,6 +1,9 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
-import { AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
-import { FEATURED_PRODUCTS, tokenKindOf } from "@hx-aioa/protocol";
+import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
+import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
+import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_TEXT, CONNECT_PROGRESS_STATUS, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, cloudQuotaLeft, connectProgress, connectProgressLine, connectProgressStatus } from "@hx-aioa/protocol";
+import { targetQuota } from "../info/model";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
 
 let n = 0;
@@ -28,7 +31,7 @@ ok(same(CONNECT_OPTIONS.local.map((o) => o.id), ["perms", "mention", "ttl"]) && 
 ok(same(connectValues("cloud-user", { perms: [] }).perms, ["read", "listen", "send"]) && same(connectValues("local", { mention: ["x"] }).mention, ["self"]), "权限至少一项, 认不出的值回默认");
 ok(connectSummary("local") === "权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我 · 有效期 默认", "收起时一句摘要");
 ok(same(connectTokenBody("local", "1001", " Codex ", "codex"), { kind: "local", name: "Codex", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "codex" }), "本地 Agent: 名称, 范围本群, 默认权限与 @, 有效期跟随设置");
-ok(same(connectTokenBody("cloud-user", "1001", "Hark 2", "hark", { perms: ["send", "read"], mention: ["all"], ttl: ["7"] }), { kind: "cloud-user", name: "Hark 2", scope: { kind: "room", channel: "1001" }, perms: ["read", "send"], mention: { mode: "all" }, ttlDays: 7, product: "hark" }), "用户触发: 高级设置随请求");
+ok(same(connectTokenBody("cloud-user", "1001", "Grok 2", "grok", { perms: ["send", "read"], mention: ["all"], ttl: ["7"] }), { kind: "cloud-user", name: "Grok 2", scope: { kind: "room", channel: "1001" }, perms: ["read", "send"], mention: { mode: "all" }, ttlDays: 7, product: "grok" }), "用户触发: 高级设置随请求");
 ok(same(connectPollBody("1001", "早报", " 整理帖子 ", "hark", { mode: ["push"] }), { name: "早报", reads: ["1001"], mode: "push", task: "整理帖子", product: "hark" }), "定时巡群: 名称, 接法, 每轮任务");
 
 ok(slotOf("local", null) === null && slotOf("local", "kiro") === "local:kiro" && slotOf("cloud-poll", "manus") === "cloud-poll:manus", "没点产品就没有表单; 每种 Agent 按产品各一格");
@@ -56,4 +59,77 @@ const b: Cred = { slot: "cloud-user:hark", ref: "ctx_b", line: "y", copied: fals
 ok(same(unused([a, b, undefined]), [b]), "只收回没复制过的");
 ok(credOf([a, b], "ctx_b") === b && !credOf([a], "k1"), "帧按 ref 对上");
 
+// 同时接入工作区 (#612 P8): 只给用户触发 + 群有映射; 带 workspace 时不带有效期, Hark 只有读与发 (归档); 标注与出错文案
+const wsOf = (online: boolean) => ({ mapping: { id: "m1", scope: { kind: "project", id: "j:dev" }, conn: "c1", ws: "w1", owner: "u1", created: 1 }, level: "project", status: { online, checkedAt: 1, agents: [] } }) as ChatWorkspace;
+ok(connectWorkspaceOf(null) === "none" && connectWorkspaceOf({ mapping: null }) === "none" && connectWorkspaceOf(wsOf(true)) === "online" && connectWorkspaceOf(wsOf(false)) === "offline", "映射三态, 读不到按没有");
+ok(offersWorkspace("cloud-user", "online") && offersWorkspace("cloud-user", "offline") && !offersWorkspace("cloud-user", "none") && !offersWorkspace("local", "online") && !offersWorkspace("cloud-poll", "online"), "只有用户触发的云 Agent 且有映射才出这一行, 离线也出 (带警告)");
+ok(CONNECT_WORKSPACE === "同时接入工作区" && CONNECT_WORKSPACE_DEFAULT, "开关默认开");
+ok(AGENT_KINDS["cloud-user"].line.includes("用完就失效") && CONNECT_WORKSPACE_NOTE === "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回", "顶部原句不动, 开关说明当场说破 用完就失效 不再适用");
+ok(same(connectOptionsOf("cloud-user", "grok", true).map((o) => o.id), ["perms", "mention"]) && same(connectOptionsOf("cloud-user", "hark", true).map((o) => o.id), []) && same(connectOptionsOf("cloud-user", "hark").map((o) => o.id), ["ttl"]) && same(connectOptionsOf("cloud-user", "grok").map((o) => o.id), ["perms", "mention", "ttl"]), "接工作区去掉有效期; Hark 接不接都去掉权限与谁能 @ (#635)");
+ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["read", "listen", "send"], mention: ["all"] }).perms, ["read", "send"]) && connectTokenBody("cloud-user", "1001", "Hark", "hark", { mention: ["all"] }).mention?.mode === "self", "Hark 不接工作区也只有读与发, 谁能 @ 固定只有我 (#635)");
+ok(connectSummary("cloud-user", {}, "grok", true) === "权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我", "摘要随项变");
+ok(connectSummary("cloud-user", {}, "hark") === "有效期 默认", "Hark 不接工作区: 摘要只剩有效期 (#635)");
+ok(same(connectTokenBody("cloud-user", "1001", "Grok", "grok", { ttl: ["7"] }, true), { kind: "cloud-user", name: "Grok", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "grok", workspace: true }), "接工作区: 带 workspace, 不带有效期");
+ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["send", "read"] }, true).perms, ["read", "send"]), "Hark 接工作区只有读与发 (归档), 同服务端");
+ok(connectTokenBody("local", "1001", "Codex", "codex", {}, true).workspace === undefined, "本地 Agent 不带 workspace");
+ok(connectNoteOf("cloud-user", "hark") === "在 Hark 对话里发需求, 它在那里回复" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "", "Hark 标在 Hark 对话里发需求, 其他用户触发照旧");
+ok(connectNoteIsLimit("cloud-user", "hark") && !connectNoteIsLimit("cloud-user", "grok") && !connectNoteIsLimit("local", "codex"), "只有 Hark 的说明画成提示条");
+ok(workspaceIssueError(502)?.includes("hxoad") && workspaceIssueError(409)?.includes("映射") && workspaceIssueError(500) === null, "502 / 409 就地说明, 其他照服务端原话");
+ok(connectCanRotate("网关没送到: Hark 拒绝了请求 (403)", { accountId: "a" }) && !connectCanRotate("网关没送到: x", {}) && !connectCanRotate("别的错", { accountId: "a" }), "网关没送到且有账号才给换 IP 再接入 (#651)");
+ok(connectRetryOf("网关没送到: x", { accountId: "a" }) === "rotate" && connectRetryOf("工作区服务没连上", { accountId: "a" }) === "retry" && connectRetryOf("", { accountId: "a" }) === null && connectRetryOf("别的错") === null, "失败后只有一个重试入口: 网关没送到换 IP, 别的重试接入, 没选账号不变 (#654 盲审)");
+ok(CONNECT_RETRY === "重试接入" && CONNECT_ROTATE_RETRY === "换一个可用 IP 再接入", "重试按钮的字两端同一份");
+ok(workspaceIssueError(502, "gateway", "网关没送到: x") === null && workspaceIssueError(502, "hxoa", "隧道连不上")!.endsWith("原因: 隧道连不上"), "别的 502 照原话, hxoa 的带原因 (#649)");
+ok([CONNECT_WORKSPACE_OFFLINE, workspaceIssueError(502)!, workspaceIssueError(409)!].every((s) => s.includes(`「${CONNECT_WORKSPACE}」`) && !s.includes("这一行")), "离线警告与出错都用开关名称呼它");
+
+// 接哪个账号 (#640): 按网关列出, 单个直接选, 多个按同名; 选了的 Hark 走网关只读
+{
+  const ts = connectTargetsOf([{ id: "g1", name: "家里", agents: [{ id: "a1", name: "Hark", accountId: "c1", accountName: "Hark 账号", accountEmail: "hark@example.com" }, { id: "a2", name: "Grok" }] }]);
+  ok(ts.length === 2 && ts[0]!.target.accountId === "c1" && !("accountId" in ts[1]!.target), "候选带网关, Agent 与账号");
+  ok(ts[0]!.accountName === "Hark 账号" && ts[0]!.accountEmail === "hark@example.com" && !("accountEmail" in ts[1]!), "候选带账号名与邮箱, 没有就不编");
+  ok(connectTargetDefault(ts, "hark") === "g1/a1" && connectTargetDefault(ts, "别的") === "" && connectTargetDefault(ts.slice(1), "x") === "g1/a2", "默认: 单个直接选, 否则同名");
+  const b = connectTokenBody("cloud-user", "1001", "Hark", "hark", {}, false, ts[0]!.target);
+  ok(same(b.perms, ["read"]) && b.target?.agentId === "a1", "选了账号的 Hark 只读并带目标");
+  ok(!connectTokenBody("local", "1001", "x", undefined, {}, false, ts[0]!.target).target, "本地 Agent 不带目标");
+  ok(connectNoteOf("cloud-user", "hark", true) === CONNECT_TARGET_NOTE, "选了账号的 Hark 提示改成发到新对话");
+}
+// 选了账号后的名称 (#645): 默认账号名, 群里重名加序号
+ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && connectTargetName({ label: "Hark" }, ["Hark"]) !== "Hark", "名称跟账号名, 重名避开");
+// 候选按插件分组分段, 管理跳到那个账号 (#647)
+{
+  const mk = (v: string, groupName?: string) => ({ value: v, gateway: "g", gatewayName: "家", label: v, target: { gateway: "g", agentId: v, accountId: `a${v}` }, ...(groupName ? { groupName } : {}) });
+  const secs = connectTargetSections([mk("1"), mk("2", "工作"), mk("3", "备用"), mk("4", "工作")], ["备用", "工作"]);
+  ok(secs.map((x) => `${x.name}:${x.items.length}`).join(",") === "备用:1,工作:2,未分组:1", "分组照插件顺序, 未分组在最后");
+  ok(connectTargetSections([mk("1"), mk("2")]).length === 1 && connectTargetSections([mk("1")])[0]!.name === "", "没分组只有一段");
+  ok(connectTargetPath({ gateway: "g", agentId: "b", accountId: "a", projectId: "p" }).join("/") === "g/a/p" && connectTargetPath({ gateway: "g", agentId: "b" }).join("/") === "g", "跳到账号与对话");
+}
+// 账号额度徽标 (#653, 切点 ui.connect.quota): 与云 Agent 插件同一算法, 读中 / 取不到 / 出错 / 没给 / 有剩余各有一态
+{
+  const m = (used: number, limit = 100, percent?: number) => ({ id: `m${used}`, label: "额度", used, limit, unit: "token" as const, ...(percent !== undefined ? { percent } : {}) });
+  ok(cloudQuotaChip(undefined).state === "loading" && cloudQuotaChip(null).state === "missing" && cloudQuotaChip(null).text === CLOUD_QUOTA_TEXT.missing, "还没取到是读中, 请求失败是取不到");
+  ok(same(cloudQuotaChip({ accountId: "a", meters: [], error: "403" }), { state: "error", text: CLOUD_QUOTA_TEXT.error, tone: "danger", title: "403" }), "云端回错: 红色, 原因放悬停");
+  ok(cloudQuotaChip({ accountId: "a", meters: [] }).state === "empty", "云端没给额度");
+  ok(cloudQuotaLeft({ accountId: "a", meters: [m(20), m(70)] }) === 30 && cloudQuotaLeft({ accountId: "a", meters: [m(5, 10)] }) === 50, "最紧的那项; 没给百分比按用量 / 上限算");
+  ok(cloudQuotaLeft({ accountId: "a", meters: [m(0, 0, 40)] }) === 60, "百分比口径的不看上限 (旧算法只认 limit > 0)");
+  const chip = (used: number) => cloudQuotaChip({ accountId: "a", meters: [m(used)] });
+  ok(chip(28).tone === "success" && chip(70).tone === "warning" && chip(90).tone === "danger" && chip(28).text === "剩 72%", "分档同插件: 30 以下黄, 10 以下红");
+  ok(targetQuota([{ accountId: "a", meters: [m(40)] }], "a") === "剩 60%" && targetQuota([], "a") === CLOUD_QUOTA_TEXT.missing && targetQuota([{ accountId: "a", meters: [], error: "x" }], "a") === CLOUD_QUOTA_TEXT.error, "群资料候选的额度字同一算法");
+}
+// 接入进度 (#653, 切点 ui.connect.progress): 五步, 第一步没完成的进行中, 失败停在那一步, 完成的带时间与依据
+{
+  const st = (x: Parameters<typeof connectProgress>[0]) => connectProgress(x).map((s) => s.state).join(",");
+  ok(st({ issuing: true }) === "active,pending,pending,pending,pending", "颁发中: 第 1 步进行中");
+  const fail = connectProgress({ err: "网关没送到: Hark 拒绝了请求 (403)" });
+  ok(fail.map((s) => s.state).join(",") === "revoked,failed,pending,pending,pending" && fail[1]!.basis.startsWith("网关没送到"), "送不到: 停在第 2 步, 依据是服务端原话");
+  ok(CONNECT_STEP_STATE_TEXT[fail[0]!.state] === "已收回" && fail[0]!.basis.includes("已收回"), "第 1 步已收回: 状态字与依据一致, 不打完成");
+  ok(connectProgressStatus(fail) === CONNECT_PROGRESS_STATUS.failed && connectProgressStatus(connectProgress({ issuing: true })) === CONNECT_PROGRESS_STATUS.active, "账号条状态跟进度");
+  ok(connectProgressLine(fail, 0) === "经网关送达接入说明失败", "头上写哪一步失败");
+  const g = { id: "ctx_1", created: 1000, delivered: 2000, target: { gateway: "g", agentId: "a", accountId: "acc", projectId: "p" } };
+  const s1 = connectProgress({ grant: g, replies: [1500] });
+  ok(s1.map((s) => s.state).join(",") === "done,done,active,pending,pending" && s1[0]!.basis === "授权 ctx_1" && s1[1]!.basis.includes("对话 p"), "送达前的旧消息不算回复");
+  ok(connectProgressLine(s1, 7000) === "正在等: Agent 回复 / 处理 · 已等 5 秒", "等哪一步, 从上一步完成算起已等多久");
+  ok(st({ grant: g, replies: [], status: "working" }) === "done,done,done,active,pending", "账号工作中也算在处理");
+  ok(st({ grant: { ...g, opened: 4000 }, replies: [3000] }) === "done,done,done,done,active", "服务端记了打开接入链接");
+  ok(st({ grant: { ...g, opened: 4000 }, replies: [3000], joinedAt: 5000 }) === "done,done,done,done,done" && connectProgressLine(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] }), 9000) === "已接入" && connectProgressStatus(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] })) === CONNECT_PROGRESS_STATUS.done, "agent_joined 或授权 joined 后全部完成");
+  ok(st({ grant: { ...g, opened: 4000 } }) === "done,done,active,done,pending", "完成的步不因前一步没完成而变成等待");
+}
 console.log(`connect.check: ${n} 项通过`);

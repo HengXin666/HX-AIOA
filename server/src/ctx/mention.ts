@@ -1,14 +1,18 @@
 import {
   CTX_MENTION_MODES,
+  CTX_MENTION_PREFIX,
   CTX_MENTION_USERS_MAX,
   CTX_SETTING_ISSUER_PREFIX,
   CTX_SOURCE_TYPE,
   PATH_CHAT_CTX,
+  PATH_CHAT_MENTION_STATUS,
+  parseDispatch,
   PATH_CTX_GRANT,
   ctxBotName,
   ctxMention,
   ctxMentionAllows,
   ctxSourceId,
+  ctxPrefixOn,
   agentNameTaken,
   featuredOf,
   SETTING_CONNECT_FEATURED,
@@ -20,6 +24,7 @@ import {
   type CtxMention,
   type CtxMentionMode,
   type CtxScope,
+  type MentionDeliveries,
   type Envelope,
   type SourceRef,
 } from "@hx-aioa/protocol";
@@ -28,9 +33,12 @@ import { senderUid } from "../bots";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
+import { legacyText } from "../legacy";
+import { groupOf } from "../store";
+import { grantMode, mentionStatus } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
-import { ctxRooms, ctxSees } from "./access";
+import { checkTarget, ctxRooms, ctxSees } from "./access";
 import { ERR_CTX_MENTION } from "./constants";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
@@ -55,12 +63,13 @@ function numbered(base: string, taken: readonly string[]): string {
   }
 }
 
-/** 本群在读令牌的显示名 (#599): 默认带颁发者前缀 (系统管理员可在实例设置里关掉); 按颁发先后排, 与本群定时巡群 Agent 或更早的令牌撞名 (agentNameKey) 时加序号。 */
+/** 本群已接入令牌的显示名 (#599 #661): 就是主人起的名称 (系统管理员显式打开才带颁发者前缀); 按接入先后排, 与本群定时巡群 Agent 或更早接入的令牌撞名 (agentNameKey) 时加序号。 */
 async function roomBotNames(core: Core, channel: string, grants: readonly CtxGrant[]): Promise<Map<string, string>> {
-  const prefix = (await core.config.settings())[CTX_SETTING_ISSUER_PREFIX] !== false;
+  const prefix = ctxPrefixOn((await core.config.settings())[CTX_SETTING_ISSUER_PREFIX]);
   const taken = (core.chats.chat(channel)?.agents ?? []).map((a) => a.name);
   const names = new Map<string, string>();
-  for (const g of [...grants].sort((a, b) => a.created - b.created || a.id.localeCompare(b.id))) {
+  const at = (g: CtxGrant) => g.joined ?? g.created;
+  for (const g of [...grants].sort((a, b) => at(a) - at(b) || a.created - b.created || a.id.localeCompare(b.id))) {
     const u = core.users.get(g.uid);
     const name = numbered(ctxBotName(u ? u.display || u.name : "", g.name, prefix), taken);
     taken.push(name);
@@ -71,7 +80,7 @@ async function roomBotNames(core: Core, channel: string, grants: readonly CtxGra
 
 /** 机器人在某群的显示名, 与本群在读列表的 name 一致; channel 为空 (范围令牌的 "已接入") 时不消歧。 */
 export async function botName(core: Core, g: CtxGrant, channel: string): Promise<string> {
-  const grants = roomGrants(core, channel, Date.now()).filter((x) => x.id !== g.id);
+  const grants = roomGrants(core, channel, Date.now()).filter((x) => x.id !== g.id && x.joined);
   return (await roomBotNames(core, channel, [...grants, g])).get(g.id)!;
 }
 
@@ -91,9 +100,10 @@ function readerOf(c: ReqCtx, channel: string): string {
 const liveGrants = (core: Core, now: number) => core.ctx.store.live(now).filter((g) => core.users.get(g.uid));
 const seeing = (core: Core, live: CtxGrant[], channel: string) => live.filter((g) => ctxSees(core, g, channel));
 const roomGrants = (core: Core, channel: string, now: number) => seeing(core, liveGrants(core, now), channel);
+// 只有接入成功 (joined) 的令牌占名 (#661): 没接入或接入失败的不挡后来的同名
 const namesIn = (core: Core, live: CtxGrant[], channel: string, exceptKey?: string): string[] =>
-  roomAgentNames({ bots: seeing(core, live, channel).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents?.filter((a) => a.keyId !== exceptKey) });
-/** 群里所有 Agent 的名字 (含别人接入的): 在读的令牌名 (不带颁发者前缀, 含覆盖本群的范围令牌) 与本群定时巡群的 Agent; 接入与改名时据此判重名, 默认名据此避开 (#586)。exceptKey: 改名时去掉它自己。 */
+  roomAgentNames({ bots: seeing(core, live, channel).filter((g) => g.joined).map((g) => ({ label: g.name })), agents: core.chats.chat(channel)?.agents?.filter((a) => a.keyId !== exceptKey) });
+/** 群里所有已接入 Agent 的名字 (含别人接入的): 已接入的令牌名 (不带颁发者前缀, 含覆盖本群的范围令牌) 与本群定时巡群的 Agent; 接入与改名时据此判重名, 默认名据此避开 (#586 #661)。exceptKey: 改名时去掉它自己。 */
 export const roomNames = (core: Core, channel: string, now = Date.now(), exceptKey?: string): string[] => namesIn(core, liveGrants(core, now), channel, exceptKey);
 /** 范围令牌将要读的每个群里的 Agent 名字 (#593); 在读的令牌只取一次, 只取名字。 */
 export function scopeNames(core: Core, uid: string, scope: CtxScope, now = Date.now()): string[] {
@@ -105,24 +115,55 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
   const uid = readerOf(c, channel);
   const bots: CtxChatBot[] = [];
-  const grants = roomGrants(c.core, channel, Date.now());
-  const names = await roomBotNames(c.core, channel, grants);
+  // 没接入的只给颁发人看 (#661), 标未接入, 不进显示名排序
+  const grants = roomGrants(c.core, channel, Date.now()).filter((g) => g.joined || g.uid === uid);
+  const names = await roomBotNames(c.core, channel, grants.filter((g) => g.joined));
   for (const g of grants) {
     const u = c.core.users.get(g.uid)!;
-    const canMention = g.perms.includes("listen") && g.triggers.includes("mention") && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id)!, label: g.name, kind: g.kind, ...(g.product ? { product: g.product } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention });
+    const joined = !!g.joined;
+    const { mode } = await grantMode(c.core, g);
+    const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
   }
   const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
   return json({ bots, polls, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
+}
+
+/** 一条消息里 @ 到的外接 Agent 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */
+async function mentionDeliveries(c: ReqCtx): Promise<Response> {
+  const channel = decodeURIComponent(c.params[0] ?? "");
+  const uid = readerOf(c, channel);
+  const seq = Number(c.params[1]);
+  const ev = Number.isSafeInteger(seq) ? c.core.store.bySeq(seq) : null;
+  if (!ev || groupOf(ev) !== channel) throw new ApiFail(404, CODE_NOT_FOUND, "消息不存在");
+  if (senderUid(c.core, ev) !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
+  const ids = parseDispatch(legacyText(ev)) ? [] : [...new Set((ev.mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)))];
+  const items = await Promise.all(ids.map((id) => mentionStatus(c.core, { id, channel, seq, by: uid })));
+  return json({ items } satisfies MentionDeliveries);
 }
 
 async function patchGrant(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const g = c.core.ctx.store.grant(idParam(c));
   if (!g || g.uid !== uid) throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
-  const next: CtxGrant = { ...g, mention: mentionArg(c.core, (await body(c)).mention) };
+  const p = await body(c);
+  const next: CtxGrant = { ...g };
+  if ("mention" in p) next.mention = mentionArg(c.core, p.mention);
+  // #641: 只收布尔; 缺省按开, 不想存 true
+  if ("archive" in p) {
+    if (typeof p.archive !== "boolean") throw bad("archive 要是布尔值");
+    if (p.archive) delete next.archive;
+    else next.archive = false;
+  }
+  // #640: null 清掉, 回到同名匹配
+  if ("target" in p) {
+    const target = await checkTarget(c.core, uid, g.kind, p.target);
+    if (target) next.target = target;
+    else if (p.target === null) next.target = null;
+    else delete next.target;
+  }
   c.core.ctx.store.update(next);
   return json({ grant: next });
 }
 
-export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];
+export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];

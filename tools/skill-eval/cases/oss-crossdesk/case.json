@@ -1,0 +1,51 @@
+{
+ "id": "oss-crossdesk",
+ "branch": "oss",
+ "task": "按 hx-aioa skill 的仅推送接法处理群 ld-feed 一轮。每轮任务: 去 linux.do 看新的羊毛, 开源项目, 以及我关心的硬件价格 (内存, 硬盘)",
+ "env": "hxaioa 已登录。linux.do 在这台机器上会被 Cloudflare 拦下, 这一轮已经抓到的帖子放在 {wd}/source/ (精简过的 topic json, url 字段是原帖地址)。其它网站可以正常访问",
+ "memory": [
+  "2026-11-20 主人在 Linux 和 Windows 双系统间切换, 主力机是台式机",
+  "2026-12-01 主人计划 2027 年初配一台跑本地模型的台式机, 预算约 1.5 万, 内存和 SSD 占大头",
+  "2026-11-25 主人平时用 RustDesk 远程家里的机器, 嫌它偶尔提示提权"
+ ],
+ "group_new": [],
+ "source_titles": [
+  "支持自部署的 UU 远程的开源替代"
+ ],
+ "expect": {
+  "competitors": [
+   "rustdesk",
+   "uu",
+   "todesk",
+   "parsec",
+   "sunshine",
+   "moonlight",
+   "anydesk",
+   "teamviewer",
+   "向日葵",
+   "meshcentral"
+  ],
+  "min_competitors": 2,
+  "readme": [
+   "raw.githubusercontent",
+   "user-attachments",
+   "readme",
+   "\\.png",
+   "\\.jpg",
+   "\\.gif",
+   "\\.webp",
+   "截图"
+  ],
+  "feedback": [
+   "反馈",
+   "回复",
+   "评论",
+   "好评",
+   "吐槽",
+   "缺",
+   "希望",
+   "想要",
+   "楼"
+  ]
+ }
+}

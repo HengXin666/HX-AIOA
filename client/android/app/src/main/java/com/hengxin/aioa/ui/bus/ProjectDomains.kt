@@ -43,7 +43,12 @@ import com.hengxin.aioa.proto.ProjectView
 import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.chatCount
 import com.hengxin.aioa.proto.placeLabel
+import com.hengxin.aioa.proto.MappingLevel
+import com.hengxin.aioa.proto.Workspace
+import com.hengxin.aioa.ui.groupinfo.domainOverrides
+import com.hengxin.aioa.proto.domainTarget
 import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.groupinfo.MappingSheet
 import com.hengxin.aioa.ui.chat.ChatMeta
 import com.hengxin.aioa.ui.chat.GroupAvatar
 import com.hengxin.aioa.ui.settings.SettingsGroup
@@ -71,10 +76,12 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
     var renaming by remember { mutableStateOf<DomainView?>(null) }
     var dropping by remember { mutableStateOf<DomainView?>(null) }
     var facing by remember { mutableStateOf<String?>(null) }
+    var mapping by remember { mutableStateOf<DomainView?>(null) }
     var moving by remember { mutableStateOf(false) }
     var newChat by remember { mutableStateOf(false) }
     var newChatIn by remember { mutableStateOf<String?>(null) }
     val domains = p.domains.sortedBy { it.ord }
+    val overrides = if (p.manage) domainOverrides(domains.map { it.id }) else emptySet()
     SettingsGroup("域 ${domains.size}", action = if (p.manage) ({ TopBarSquare("plus", { creating = true }, label = NEW_DOMAIN_TITLE) }) else null) {
         if (domains.isEmpty()) KitQuiet("还没有域, 群都平铺在项目下。")
         domains.forEach { d ->
@@ -82,7 +89,7 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
             Box {
                 if (renaming?.id == d.id) KitInlineEdit(d.name, { name -> ProjectApi.renameDomain(context, p.id, d.id, name).orThrow(); done() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { if (!it) renaming = null }, label = "域名称")
                 else KitRow(
-                    d.name, "${p.chatCount(d.id)} 个群", lead = { WsFace(d.icon.orEmpty(), d.name, FACE, PlaceKind.DOMAIN) },
+                    d.name, "${p.chatCount(d.id)} 个群" + if (d.id in overrides) " · ${Workspace.DOMAIN_OVERRIDE}" else "", lead = { WsFace(d.icon.orEmpty(), d.name, FACE, PlaceKind.DOMAIN) },
                     end = if (p.manage) ({ Icon("ellipsis", Aioa.colors.textSecondary, 18.dp) }) else null,
                     onClick = if (p.manage) ({ menu = true }) else null,
                 )
@@ -90,6 +97,9 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
                     KitMenuItem("在这里建群", NEW_CHAT_ICON) { newChatIn = d.id; newChat = true },
                     KitMenuItem("重命名", "pencil") { renaming = d },
                     KitMenuItem(RowAct.FACE.label, RowAct.FACE.icon) { facing = d.id },
+                    KitMenuItem(Workspace.domainMenu(d.id in overrides), "folder") { mapping = d },
+                    // 危险项单独一组放最后 (context-menu.md)
+                    KitMenuItem.Sep,
                     KitMenuItem("删除域", "trash-2", danger = true) { dropping = d },
                 ), alignEnd = true)
             }
@@ -106,6 +116,8 @@ internal fun ProjectDomainsGroup(chat: ChatModel, p: ProjectView, done: suspend 
     )
     if (moving) MoveChatSheet(chat, p, done, { moving = false })
     facing?.let { DomainIconSheet(chat, p.id, it) { facing = null } }
+    // 域覆盖项目的工作区映射 (#612 P6): 与项目设置同一个弹层, 范围是 d:<域>
+    mapping?.let { d -> MappingSheet(domainTarget(d.id), MappingLevel.DOMAIN, { if (it == MappingLevel.PROJECT) p.name else d.name }) { mapping = null } }
     if (newChat) NewChatDialog(chat, p, newChatIn, { newChat = false }, done)
 }
 

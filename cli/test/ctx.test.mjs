@@ -1,6 +1,6 @@
 // hxaioa ctx (#266): 外接令牌的登录, 查询参数, 监听游标与 gap, 回帖
 import assert from "node:assert/strict";
-import { statSync } from "node:fs";
+import { statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fakeServer, home, readJsonFile, run } from "./helpers.mjs";
@@ -40,6 +40,24 @@ test("ctx login: 校验令牌, 按档存服务地址与令牌, 游标从 head �
     const other = await run(dir, srv.base, ["ctx", "me", "--profile", "b"]);
     assert.equal(other.code, 1);
     assert.match(other.stderr, /hxaioa ctx login/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx login 重登同一把令牌 (#659): 游标留在上次的位置; 换令牌从 head 开始", async () => {
+  const { srv, dir } = await logged(() => undefined);
+  try {
+    const c = readJsonFile(ctxFile(dir));
+    c.profiles.default.cursor = 4300;
+    writeFileSync(ctxFile(dir), JSON.stringify(c));
+    const again = await run(dir, srv.base, ["ctx", "login", srv.base, TOKEN]);
+    assert.equal(again.code, 0, again.stderr);
+    assert.match(again.stdout, /已登录过, 沿用.*\n.*监听从 #4300 之后开始/s);
+    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4300);
+    const other = await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_other"]);
+    assert.equal(other.code, 0, other.stderr);
+    assert.equal(readJsonFile(ctxFile(dir)).profiles.default.cursor, 4500);
   } finally {
     await srv.close();
   }

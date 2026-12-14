@@ -1,0 +1,124 @@
+import { presenceOf, type HxoaHeartbeat, type HxoaPresence, type HxoaPushLane, type HxoaState, type HxoaTokenEvent, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus } from "@hx-aioa/protocol";
+
+// 心跳的 at 与服务端时间差超过这么多当重放, 不生效
+export const PUSH_SKEW_MS = 300_000;
+// 心跳断了这么久就忘掉推送状态, 回到轮询: hxoad 那边关了推送或丢了密钥时不至于一直显示离线
+export const PUSH_FORGET_MS = 600_000;
+
+type Tok = { label: string; ws: string; branch?: string };
+// beatAt 是收到心跳的服务端时刻 (判在线用它, 不信 hxoad 的钟), at 是心跳自带的时刻 (只用来挡重放)
+type Live = { beatAt: number; at: number; beat: HxoaHeartbeat; roster?: Map<string, Tok> };
+export type PushApplied = "ok" | "replay";
+
+/** 状态词与 mapping-status 的 agentState 同一套: 在跑 → 在做; 计划做完 → 已结束; idle → 等待; 其余空闲。 */
+export function laneState(l: HxoaPushLane | undefined): MappedAgentState {
+  if (!l) return "idle";
+  if (l.state === "working") return "working";
+  if (l.step && l.step.total > 0 && l.step.done >= l.step.total) return "ended";
+  return l.state === "idle" ? "waiting" : "idle";
+}
+
+const latest = (lanes: HxoaPushLane[]) => lanes.reduce<HxoaPushLane | undefined>((a, b) => (!a || (b.last ?? 0) > (a.last ?? 0) ? b : a), undefined);
+
+/**
+ * hxoad 推来的在线与进度, 只在内存 (在线状态不落库); 服务重启后为空, 读状态回到轮询, 下一次心跳 (至多一分钟) 补上。
+ * 心跳不带令牌名与分支, 名单 (roster) 取最近一次轮询, 令牌事件 created / deleted 增删。
+ */
+export class PushLive {
+  private readonly conns = new Map<string, Live>();
+
+  heartbeat(conn: string, b: HxoaHeartbeat, now: number): PushApplied {
+    const cur = this.conns.get(conn);
+    if (Math.abs(now - b.at) > PUSH_SKEW_MS || (cur && b.at <= cur.at)) return "replay";
+    this.conns.set(conn, { beatAt: now, at: b.at, beat: b, ...(cur?.roster ? { roster: cur.roster } : {}) });
+    return "ok";
+  }
+
+  /** 令牌事件改名单与在线集合; 没心跳时只改名单。 */
+  token(conn: string, e: HxoaTokenEvent): void {
+    const cur = this.conns.get(conn);
+    if (!cur) return;
+    const t = e.token;
+    if (e.event === "created") cur.roster?.set(t.id, { label: t.label, ws: e.workspace?.id ?? t.workspace });
+    if (e.event === "deleted") cur.roster?.delete(t.id);
+    for (const w of cur.beat.workspaces) {
+      w.online = w.online.filter((x) => x !== t.id);
+      if (e.event === "connected" && w.id === (e.workspace?.id ?? t.workspace)) w.online.push(t.id);
+    }
+  }
+
+  /** 轮询读到的令牌名单 (轮询本身证明不了推送在通, 不动心跳)。 */
+  seed(conn: string, s: HxoaState): void {
+    const cur = this.conns.get(conn);
+    if (!cur) return;
+    cur.roster = new Map(s.workspaces.flatMap((w) => w.tokens.map((t): [string, Tok] => [t.id, { label: t.label, ws: w.id, ...(t.worker?.branch ? { branch: t.worker.branch } : {}) }])));
+  }
+
+  presence(conn: string, now: number): HxoaPresence {
+    const cur = this.conns.get(conn);
+    if (cur && now - cur.beatAt > PUSH_FORGET_MS) this.conns.delete(conn);
+    return presenceOf(this.conns.get(conn)?.beatAt, now);
+  }
+
+  beatAt(conn: string): number | undefined {
+    return this.conns.get(conn)?.beatAt;
+  }
+
+  drop(conn: string): void {
+    this.conns.delete(conn);
+  }
+
+  /** 最近一次轮询记下的这个连接令牌的 worker 分支 (心跳不带)。 */
+  branch(conn: string, tok: string): string | undefined {
+    return this.conns.get(conn)?.roster?.get(tok)?.branch;
+  }
+
+  /**
+   * 切点 workspace.status.read 里推送这一半: 心跳新鲜且有名单时用推送拼状态, 3 分钟没心跳给离线;
+   * 返回 null 表示该轮询 (没心跳, 没名单, 或有待补删的令牌要趁在线删)。
+   */
+  status(m: Mapping, grants: ReadonlyMap<string, string>, unrevoked: readonly string[], now: number): MappingStatus | null {
+    const p = this.presence(m.conn, now);
+    if (p === "offline") return { online: false, checkedAt: now, agents: [] };
+    const cur = this.conns.get(m.conn);
+    if (p !== "online" || !cur?.roster || unrevoked.length) return null;
+    const ws = cur.beat.workspaces.find((w) => w.id === m.ws);
+    if (!ws) return { online: false, checkedAt: cur.beatAt, agents: [] };
+    const agents = [...cur.roster].filter(([, t]) => t.ws === m.ws).map(([tok, t]) => {
+      const lane = latest(cur.beat.lanes.filter((l) => l.tok === tok && l.ws === m.ws));
+      const grant = grants.get(tok);
+      const a: MappedAgent = {
+        tok,
+        ...(grant ? { grant } : {}),
+        name: t.label || lane?.label || tok,
+        state: laneState(lane),
+        ...(lane?.step ? { planStep: lane.step.done, planTotal: lane.step.total } : {}),
+        ...(lane?.ckpt ? { ckpt: { ...lane.ckpt, at: new Date(lane.last ?? cur.beat.at).toISOString() } } : {}),
+        ...(t.branch ? { branch: t.branch } : {}),
+        ...(lane?.last !== undefined ? { last: lane.last } : {}),
+        online: ws.online.includes(tok),
+      };
+      return a;
+    });
+    return { online: true, checkedAt: cur.beatAt, agents };
+  }
+}
+
+/** 心跳里每个连接令牌最近有动静的那条, 换成群工作区一行的形状 (进度卡用, #612 P11); 名字与分支心跳不带, 取名单。 */
+export function beatAgents(live: PushLive, conn: string, b: HxoaHeartbeat): (MappedAgent & { ws: string })[] {
+  const toks = [...new Set(b.lanes.map((l) => l.tok))];
+  return toks.map((tok) => {
+    const lane = latest(b.lanes.filter((l) => l.tok === tok))!;
+    const branch = live.branch(conn, tok);
+    return {
+      tok,
+      ws: lane.ws,
+      name: lane.label || tok,
+      state: laneState(lane),
+      ...(lane.step ? { planStep: lane.step.done, planTotal: lane.step.total } : {}),
+      ...(lane.ckpt ? { ckpt: { ...lane.ckpt, at: new Date(lane.last ?? b.at).toISOString() } } : {}),
+      ...(branch ? { branch } : {}),
+      ...(lane.last !== undefined ? { last: lane.last } : {}),
+    };
+  });
+}

@@ -70,6 +70,8 @@ internal class ChatHost(
     // 从跳转目标或进行中列表点进来的会话: 打开账号时不再自动改选正在工作的那个
     val keep: Boolean = false,
     val visible: Boolean = true,
+    // 嵌在接入窗口里 (#654): 不画页头与会话条, 账号与状态由接入窗口的账号条画
+    val embedded: Boolean = false,
     val onNotify: (Boolean) -> Unit, val onBack: () -> Unit, val onInfo: () -> Unit, val onSent: () -> Unit, val onSettled: () -> Unit,
 )
 
@@ -376,7 +378,8 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         room.subtitle = if (busyHere) liveText ?: WORKING_TEXT else headline(h.stream, h.quota?.q, account)
         room.live = busyHere
         room.running = busyHere && session != null
-        room.names = false
+        // 嵌在群里的临时对话 (#661) 写发送者名字, 免得和群里的 Agent 认混; 自己的页里头上已有账号名
+        room.names = h.embedded
         room.hint = if (session == null) "先选一个会话" else if (busyHere) "运行中, 发送会插话给 Agent" else "发给 ${account.label}"
         room.docked = listOf(DockedAgent(agent, busyHere, if (busyHere) liveText ?: WORKING_TEXT else cur?.titleText().orEmpty()))
     }
@@ -384,9 +387,9 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
     val tray = listOf(ChatAction("file", "文件") { toast(NO_UPLOAD) })
     val handler = CaHandler(ca, { b -> post(b) }, { stop() }, h.onInfo, h.onBack, tray, { menuOpen = true }) { loadOlder() }
     ChatRoom(
-        room, handler, account.label, modifier = modifier.imePadding(),
+        room, handler, account.label, modifier = modifier.imePadding(), header = !h.embedded,
         banner = {
-            SessionBar(projects, session) { if (projects != null) picking = true }
+            if (!h.embedded) SessionBar(projects, session) { if (projects != null) picking = true }
             if (forbidden) ForbiddenNotice(rotating, ::rotate, { loadErr = ""; projErr = ""; scope.launch { loadProjects(); load() } }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         },
         empty = {

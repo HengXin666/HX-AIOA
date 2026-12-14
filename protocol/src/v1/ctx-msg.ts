@@ -1,5 +1,5 @@
 import { SOURCE_TYPE_USER, USER_SOURCE_PREFIX } from "../index";
-import type { Envelope } from "./event";
+import { messageText, type Envelope } from "./event";
 import { ctxMention, type CtxAttach, type CtxMsg, type CtxMsgKind } from "./ctx";
 
 const KB = 1024;
@@ -11,9 +11,7 @@ export const ctxSize = (n: number): string =>
 const stripUser = (id: string): string => (id.startsWith(USER_SOURCE_PREFIX) ? id.slice(USER_SOURCE_PREFIX.length) : id);
 
 function bodyText(ev: Envelope): string {
-  const d = ev.data as { title?: string; summary?: string };
-  if (ev.kind !== "report" && d.summary && d.title && d.summary.startsWith(d.title)) return d.summary;
-  return [d.title, d.summary].filter(Boolean).join("\n");
+  return messageText(ev.kind, ev.data as { title?: string; summary?: string });
 }
 
 export type CtxNormOpts = { roomName?: string; nameOf?: (src: string) => string | undefined };

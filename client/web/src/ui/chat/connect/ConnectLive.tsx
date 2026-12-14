@@ -1,0 +1,231 @@
+import { CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, CONNECT_STEP_STATE_TEXT, PATH_CTX_GRANTS, cloudQuotaChip, connectProgress, connectProgressLine, connectProgressStatus, connectTargetPath, connectTargetStatus, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
+import { Button } from "@hx/ui/ui/button";
+import { Spin } from "@hx/ui/ui/spin";
+import { Circle, CircleAlert, CircleCheck, ExternalLink, Undo2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api } from "../../../core/auth";
+import { caAccounts, caMessages, caRotateProxy, caRuns, caWorkspace } from "../../../core/cloud-agent";
+import { KitError, KitLoading, KitRow, KitRowGroup, type KitBadge } from "../../kit";
+import { AccountAvatar } from "../../cloudagent/Avatar";
+import { Conversation } from "../../cloudagent/Conversation";
+import { caEvents } from "../../cloudagent/liveSync";
+import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
+import { useCloudStream } from "../../cloudagent/stream";
+
+// 等待接入时每隔多久重读授权, 账号忙闲与接入对话 (#647 #653): 只给进度用, 对话本身由插件的对话组件自己读与收实时事件
+const POLL_MS = 2500;
+const TICK_MS = 1000;
+const BUSY = new Set(["working", "busy"]);
+
+export const quotaKeyOf = (t: { gateway: string; accountId?: string }): QuotaKey | undefined => (t.accountId ? { gw: t.gateway, id: t.accountId } : undefined);
+
+/** 切点 ui.connect.quota (#653): 账号的剩余额度, 与云 Agent 插件同一算法 (协议 cloudQuotaChip); 有字时是行上的标签, 读中是行内骨架。没绑账号的 Agent 取不到额度。 */
+export function connectQuota(key: QuotaKey | undefined, quotas: Record<string, CloudAccountQuota | null | undefined>): { chip: CloudQuotaChip; q: CloudAccountQuota | null | undefined; badge?: KitBadge; value?: ReactNode } {
+  const q = key ? quotas[`${key.gw}/${key.id}`] : null;
+  const chip = cloudQuotaChip(q);
+  return chip.state === "loading" ? { chip, q, value: <KitLoading inline label={chip.text} /> } : { chip, q, badge: { text: chip.text, tone: chip.tone } };
+}
+
+/** 账号头像右下的状态点: 工作中蓝, 有未读黄, 空闲不画。 */
+export function StatusAvatar({ accountId, status, size = 32 }: { accountId: string; status?: string; size?: number }) {
+  const dot = BUSY.has(status ?? "") ? "bg-sem-info" : status === "unread" ? "bg-sem-warning" : "";
+  return (
+    <span className="relative inline-flex shrink-0">
+      <AccountAvatar accountId={accountId} size={size} />
+      {dot && <span aria-label={connectTargetStatus(status)} className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-background ${dot}`} />}
+    </span>
+  );
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const clock = (ms: number) => {
+  const d = new Date(ms);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+function useNow(): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+const STEP_ICON: Record<ConnectStep["state"], ReactNode> = {
+  done: <CircleCheck className="size-4 text-sem-success" />,
+  active: <Spin size="sm" />,
+  failed: <CircleAlert className="size-4 text-sem-danger" />,
+  pending: <Circle className="size-4 text-muted-foreground/50" />,
+  revoked: <Undo2 className="size-4 text-muted-foreground" />,
+};
+
+/**
+ * 切点 ui.connect.progress (#653, 同安卓 ConnectProgress): 接入进度横排五步, 每步 状态图标 + 名称 + 时间 + 判断依据; 头上一句正在等哪一步, 已等多久;
+ * 失败的那一步下面给 action (换 IP 再接入)。表在协议 connectProgress, 两端同一份。
+ */
+export function ConnectProgress({ steps, since, action, col = false }: { steps: ConnectStep[]; since?: number; action?: ReactNode; col?: boolean }) {
+  const now = useNow();
+  const box = useRef<HTMLElement>(null);
+  // 窄窗口 (接入前的表单) 竖排, 出现或失败时滚到眼前
+  const failedNow = steps.some((s) => s.state === "failed");
+  useEffect(() => {
+    if (col) box.current?.scrollIntoView({ block: "nearest" });
+  }, [col, failedNow]);
+  const head = connectProgressLine(steps, now, since);
+  const failed = steps.some((s) => s.state === "failed");
+  return (
+    <section ref={box} className="flex flex-col gap-2 rounded-xl bg-muted/40 px-3 py-2.5" data-connect-progress={failed ? "failed" : steps.every((s) => s.state === "done") ? "done" : "active"}>
+      <p className="flex items-center gap-2 text-xs">
+        <span className="font-medium">{CONNECT_PROGRESS_TITLE}</span>
+        <span className={failed ? "text-sem-danger" : "text-muted-foreground"} role="status">{head}</span>
+      </p>
+      <ol className={col ? "flex flex-col gap-2" : "grid grid-cols-5 gap-3"}>
+        {steps.map((s, i) => (
+          <li key={s.id} className="flex min-w-0 flex-col gap-0.5" data-connect-step={s.id} data-state={s.state}>
+            <span className="flex items-center gap-1.5 text-xs font-medium">
+              {STEP_ICON[s.state]}
+              <span className={`truncate ${s.state === "pending" ? "text-muted-foreground" : ""}`} title={s.title}>{i + 1}. {s.title}</span>
+            </span>
+            <span className="pl-5.5 text-[11px] tabular-nums text-muted-foreground">{CONNECT_STEP_STATE_TEXT[s.state]}{s.at ? ` · ${clock(s.at)}` : ""}</span>
+            <span className={`line-clamp-2 pl-5.5 text-[11px] ${s.state === "failed" ? "text-sem-danger" : "text-muted-foreground"}`} title={s.basis}>{s.basis}</span>
+            {s.state === "failed" && action && <span className="pl-5.5 pt-1">{action}</span>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/**
+ * 切点 ui.connect.live (#647 #653, 同安卓 ConnectLive): 自动接入后窗口加大; 上面接入进度 (轮询授权读接口的 opened / joined, 账号忙闲与接入对话里 Agent 的消息),
+ * 下面就地嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框发消息), 不再跳去云 Agent 页; 只留一个次要小按钮去插件里看。
+ */
+export function ConnectLive({ grant, pick, joinedAt, onOpen }: { grant: CtxGrant; pick?: ConnectTarget; joinedAt?: number; onOpen: (path: string[]) => void }) {
+  const target = grant.target!;
+  const [g, setG] = useState(grant);
+  const [status, setStatus] = useState(pick?.status);
+  const [replies, setReplies] = useState<number[]>([]);
+  const [account, setAccount] = useState<CloudAccount | null | undefined>(undefined);
+  const [runs, setRuns] = useState<CloudRun[]>([]);
+  const [session, setSession] = useState(target.projectId ?? "");
+  const key = quotaKeyOf(target);
+  const quotas = useAccountQuotas(key ? [key] : [], key);
+  const events = useMemo(caEvents, []);
+  const stream = useCloudStream(target.gateway, (e) => {
+    if (e.type === "activity") return;
+    events.emit(e);
+    if (e.type === "message") void caRuns(target.gateway).then(setRuns, () => undefined);
+  });
+  const loadAccount = () => {
+    setAccount(undefined);
+    void caAccounts(target.gateway).then((l) => setAccount(l.accounts.find((a) => a.id === target.accountId) ?? null), () => setAccount(null));
+  };
+  useEffect(loadAccount, [target.gateway, target.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let on = true;
+    const read = () => {
+      void api<{ grants: CtxGrant[] }>(PATH_CTX_GRANTS).then((r) => on && setG((x) => r.grants.find((y) => y.id === grant.id) ?? x), () => undefined);
+      void caWorkspace(target.gateway).then((w) => on && setStatus(w.agents.find((a) => a.id === target.agentId)?.status), () => undefined);
+      void caMessages({ gateway: target.gateway, agentId: target.agentId, ...(target.accountId ? { accountId: target.accountId } : {}), ...(target.projectId ? { projectId: target.projectId } : {}) }, 30).then((m) => on && setReplies(m.filter((x) => x.role === "assistant").map((x) => x.createdAt)), () => undefined);
+    };
+    read();
+    void caRuns(target.gateway).then((r) => on && setRuns(r), () => undefined);
+    const id = setInterval(read, POLL_MS);
+    return () => {
+      on = false;
+      clearInterval(id);
+    };
+  }, [grant.id, target.gateway, target.agentId, target.accountId, target.projectId]);
+  const steps = connectProgress({ grant: g, replies, ...(status ? { status } : {}), ...(joinedAt ? { joinedAt } : {}) });
+  const quota = connectQuota(key, quotas);
+  const label = account?.name || pick?.label || target.agentId;
+  // 账号条 (#654 盲审): 内嵌对话不再画自己的页头 (会话下拉, 提醒铃, "连接中"), 状态只跟接入进度走, 跳转是行尾的次要按钮
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3" data-connect-live="">
+      <KitRowGroup inset={false}>
+        <KitRow
+          title={label}
+          sub={[connectProgressStatus(steps), account?.email || pick?.accountEmail].filter(Boolean).join(" · ")}
+          value={quota.value}
+          badges={quota.badge ? [quota.badge] : undefined}
+          arrow={false}
+          media={<StatusAvatar accountId={target.accountId ?? target.agentId} status={status} />}
+          actions={
+            <Button type="button" variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => onOpen(connectTargetPath({ ...target, ...(session ? { projectId: session } : {}) }))} data-connect-live-open="">
+              <ExternalLink className="size-3.5" />
+              {CONNECT_LIVE_OPEN}
+            </Button>
+          }
+          attrs={{ "data-connect-live-account": connectProgressStatus(steps), "data-connect-quota": quota.chip.state }}
+        />
+      </KitRowGroup>
+      <ConnectProgress steps={steps} since={g.created} />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border/60" data-connect-live-chat="">
+        {account === undefined ? (
+          <KitLoading rows={4} />
+        ) : account === null ? (
+          <KitError title="读不到这个账号" reason="云 Agent 里没有找到接入的账号" onRetry={loadAccount} />
+        ) : (
+          <Conversation
+            headless
+            gateway={target.gateway}
+            account={account}
+            quota={key ? quotas[`${key.gw}/${key.id}`] : null}
+            runs={runs}
+            events={events}
+            stream={stream}
+            session={session}
+            onSession={setSession}
+            onSent={() => void caRuns(target.gateway).then(setRuns, () => undefined)}
+            onSettled={() => void caRuns(target.gateway).then(setRuns, () => undefined)}
+            onRotate={async () => void (target.accountId && (await caRotateProxy(target.gateway, target.accountId)))}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 切点 ui.chat.agent.chat (#661): 与一个接了网关账号的云 Agent 的直接对话, 内嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框), 不画它自己的页头;
+ * 群里点 @ 的投递状态或侧栏的 Agent 成员时弹出, 与接入后的 ConnectLive 同一个组件。
+ */
+export function TargetChat({ target, onAccount }: { target: NonNullable<CtxGrant["target"]>; onAccount?: (a: CloudAccount | null) => void }) {
+  const [account, setAccount] = useState<CloudAccount | null | undefined>(undefined);
+  const [runs, setRuns] = useState<CloudRun[]>([]);
+  const [session, setSession] = useState(target.projectId ?? "");
+  const key = quotaKeyOf(target);
+  const quotas = useAccountQuotas(key ? [key] : [], key);
+  const events = useMemo(caEvents, []);
+  const reload = () => void caRuns(target.gateway).then(setRuns, () => undefined);
+  const stream = useCloudStream(target.gateway, (e) => {
+    if (e.type === "activity") return;
+    events.emit(e);
+    if (e.type === "message") reload();
+  });
+  const load = () => {
+    setAccount(undefined);
+    const got = (a: CloudAccount | null) => (setAccount(a), onAccount?.(a));
+    void caAccounts(target.gateway).then((l) => got(l.accounts.find((a) => a.id === target.accountId) ?? null), () => got(null));
+    reload();
+  };
+  useEffect(load, [target.gateway, target.accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (account === undefined) return <KitLoading rows={4} />;
+  if (account === null) return <KitError title="读不到这个账号" reason="云 Agent 里没有找到接入的账号" onRetry={load} />;
+  return (
+    <Conversation
+      headless
+      gateway={target.gateway}
+      account={account}
+      quota={key ? quotas[`${key.gw}/${key.id}`] : null}
+      runs={runs}
+      events={events}
+      stream={stream}
+      session={session}
+      onSession={setSession}
+      onSent={reload}
+      onSettled={reload}
+      onRotate={async () => void (target.accountId && (await caRotateProxy(target.gateway, target.accountId)))}
+    />
+  );
+}

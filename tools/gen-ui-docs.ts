@@ -30,6 +30,7 @@ const ROW_FIELDS: [string, string][] = [
   ["toggle", "开关 `{ on, action }`, 点开后显示"],
   ["actions", "操作按钮, 点开后显示, 不超过 5 个"],
   ["detail", "点开后的一串节点"],
+  ["pin", "1.3 (#612): actions 常显 (Web 行尾, 安卓行下), 1 到 3 个, 中性小按钮, 危险的先 KitConfirm; pin 行不就地展开 (没有 ⌄), 不能再带 detail / links / toggle"],
 ];
 
 const SDK = `import { defineServerPlugin, recipes, ui, type ViewArgs } from "@hx-aioa/server/sdk";

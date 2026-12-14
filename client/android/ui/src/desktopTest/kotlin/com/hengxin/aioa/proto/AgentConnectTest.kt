@@ -65,7 +65,72 @@ class AgentConnectTest {
         assertEquals(AgentKind.CLOUD_USER, AgentKinds.sourceKind("ctx", "cloud-user"))
         assertNull(AgentKinds.sourceKind("ctx", null))
         assertEquals("Agent", AgentKinds.botTag(null, null))
-        assertEquals("云 Agent · 小明的", AgentKinds.botTag(AgentKinds.sourceKind("ctx", "cloud-user"), "小明"))
+        assertEquals("云 Agent · 小明 接入", AgentKinds.botTag(AgentKinds.sourceKind("ctx", "cloud-user"), "小明"))
+    }
+
+    @Test
+    fun 同时接入工作区_只给用户触发且有映射_不带有效期_Hark只读() {
+        assertTrue(ConnectWs.offers(AgentKind.CLOUD_USER, ConnectWorkspace.ONLINE) && ConnectWs.offers(AgentKind.CLOUD_USER, ConnectWorkspace.OFFLINE))
+        assertTrue(!ConnectWs.offers(AgentKind.CLOUD_USER, ConnectWorkspace.NONE) && !ConnectWs.offers(AgentKind.LOCAL, ConnectWorkspace.ONLINE) && !ConnectWs.offers(AgentKind.CLOUD_POLL, ConnectWorkspace.ONLINE))
+        assertEquals(listOf("perms", "mention"), AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.GROK, true).map { it.id })
+        assertEquals(emptyList(), AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.HARK, true).map { it.id })
+        // Hark 权限固定 (读与归档用的发): 不接工作区也不给权限与谁能 @ (#635)
+        assertEquals(listOf("ttl"), AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.HARK, false).map { it.id })
+        val hark = AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", mapOf("mention" to listOf("all")), CloudProduct.HARK, false)
+        assertEquals(listOf("read", "send") to "self", hark.perms to hark.mention)
+        assertEquals("权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我", AgentConnect.summary(AgentKind.CLOUD_USER, emptyMap(), CloudProduct.GROK, true))
+        val grok = AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Grok", mapOf("ttl" to listOf("7")), CloudProduct.GROK, true)
+        assertEquals(AgentConnect.TokenAsk("Grok", listOf("read", "listen", "send"), "self", null, true), grok)
+        assertEquals(listOf("read", "send"), AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", mapOf("perms" to listOf("send", "read")), CloudProduct.HARK, true).perms)
+        assertEquals(false, AgentConnect.tokenAsk(AgentKind.LOCAL, "Codex", emptyMap(), CtxProduct.CODEX, true).workspace)
+        assertEquals("在 Hark 对话里发需求, 它在那里回复", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK))
+        assertEquals(ConnectWs.USER_NOTE, ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.GROK))
+        assertEquals("", ConnectWs.noteOf(AgentKind.LOCAL, CtxProduct.CODEX))
+        assertTrue(ConnectWs.noteIsLimit(AgentKind.CLOUD_USER, CloudProduct.HARK) && !ConnectWs.noteIsLimit(AgentKind.CLOUD_USER, CloudProduct.GROK) && !ConnectWs.noteIsLimit(AgentKind.LOCAL, CtxProduct.CODEX))
+        // 离线警告与出错都用开关名称呼它 (#630)
+        listOf(ConnectWs.OFFLINE, ConnectWs.issueError(502)!!, ConnectWs.issueError(409)!!).forEach { assertTrue("「${ConnectWs.TITLE}」" in it && "这一行" !in it, it) }
+        assertTrue(ConnectWs.issueError(502)!!.contains("hxoad") && ConnectWs.issueError(409)!!.contains("映射") && ConnectWs.issueError(500) == null)
+        // #649: 网关没送到等别的 502 照原话, hxoa 的带原因
+        assertTrue(ConnectWs.canRotate("网关没送到: Hark 拒绝了请求 (403)", CtxGrantTarget("g", "a", "acc")) && !ConnectWs.canRotate("别的错", CtxGrantTarget("g", "a", "acc")))
+        assertEquals(null, ConnectWs.issueError(502, "gateway", "网关没送到: x"))
+        // #654 盲审: 失败后只有一个重试入口, 同 Web connect.check.ts
+        val acc = CtxGrantTarget("g", "a", "acc")
+        assertEquals(listOf("rotate", "retry", null, null), listOf(ConnectWs.retryOf("网关没送到: x", acc), ConnectWs.retryOf("工作区服务没连上", acc), ConnectWs.retryOf(null, acc), ConnectWs.retryOf("别的错", null)))
+        assertTrue(protocol("agent-connect.ts").contains("export const CONNECT_RETRY = \"${ConnectWs.RETRY}\""))
+        assertTrue(ConnectWs.issueError(502, "hxoa", "隧道连不上")!!.endsWith("原因: 隧道连不上"))
+    }
+
+    @Test
+    fun 接哪个账号_候选与默认选中与Hark只读() {
+        val gws = listOf(
+            ConnectGateway("gw1", "家里", listOf(ConnectAgent("a1", "Hark", "c1", "working", "额度剩 80%"), ConnectAgent("a2", "Grok", null, "unread"))),
+            ConnectGateway("gw2", "公司", emptyList()),
+        )
+        val all = ConnectWs.targetsOf(gws)
+        assertEquals(listOf("gw1/a1", "gw1/a2"), all.map { it.value })
+        assertEquals("working", all[0].status)
+        assertEquals("gw1/a1", ConnectWs.targetDefault(all, "hark"))
+        assertEquals("", ConnectWs.targetDefault(all, "没有这个"))
+        assertEquals("Hark · 工作中 · 额度剩 80%", ConnectWs.targetLabel(all[0]))
+        assertEquals("工作中", ConnectWs.targetStatusLabel("busy"))
+        assertEquals("接入说明发到这个账号的新对话, 群里交给它的事也发到那里", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK, true))
+        assertEquals(listOf("read"), AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", emptyMap(), CloudProduct.HARK, false, all[0].target).perms)
+        assertEquals(null, AgentConnect.tokenAsk(AgentKind.LOCAL, "Codex", emptyMap(), CtxProduct.CODEX, false, all[0].target).target)
+    }
+
+    @Test
+    fun 同时接入工作区_文案与协议同词() {
+        val ts = protocol("agent-connect.ts")
+        assertTrue("CONNECT_WORKSPACE = \"${ConnectWs.TITLE}\"" in ts)
+        assertTrue("CONNECT_WORKSPACE_NOTE = \"${ConnectWs.NOTE}\"" in ts)
+        assertTrue("CONNECT_WORKSPACE_OFFLINE = \"${ConnectWs.OFFLINE}\"" in ts)
+        assertTrue("CONNECT_WORKSPACE_DEFAULT = ${ConnectWs.DEFAULT};" in ts)
+        assertTrue("CONNECT_USER_NOTE = \"${ConnectWs.USER_NOTE}\"" in ts)
+        assertTrue("502: \"${ConnectWs.issueError(502)}\"" in ts && "409: \"${ConnectWs.issueError(409)}\"" in ts)
+        val map = protocol("mapping.ts")
+        assertTrue("MANUAL_PRODUCTS: readonly AgentProduct[] = [${ConnectWs.MANUAL_PRODUCTS.joinToString(", ") { "\"$it\"" }}]" in map)
+        assertTrue("MANUAL_PERMS: readonly CtxPerm[] = [${ConnectWs.MANUAL_PERMS.joinToString(", ") { "\"$it\"" }}]" in map)
+        assertTrue("manualDispatchLine = (productName: string): string => `在 \${productName} 对话里发需求, 它在那里回复`" in map && ConnectWs.manualLine("Hark") == "在 Hark 对话里发需求, 它在那里回复")
     }
 
     @Test
@@ -117,6 +182,28 @@ class AgentConnectTest {
         assertEquals(Shuffled.OTHER, all.shown("nope", listOf("claude")))
         assertEquals(Shuffled.OTHER, all.shown("late", listOf("claude")))
         assertEquals(Shuffled.LATE, all.shown("late", listOf("late")))
+    }
+
+    @Test
+    fun 选了账号_名称跟账号走_按钮直接接入() {
+        // 同 Web connect.check 与协议 CONNECT_JOIN / connectTargetName (#645)
+        val t = ConnectTarget("g1/a1", "g1", "家里", "Hark 工作号", CtxGrantTarget("g1", "a1", "c1"))
+        assertEquals("Hark 工作号", ConnectWs.targetName(t, emptyList()))
+        assertTrue(ConnectWs.targetName(t.copy(label = "Hark"), listOf("Hark")) != "Hark")
+        val ts = protocol("agent-connect.ts")
+        assertTrue(ts.contains("export const CONNECT_JOIN = \"${ConnectWs.JOIN}\""))
+    }
+
+    @Test
+    fun 候选按插件分组_管理跳到账号() {
+        // 同 Web connect.check 与协议 connectTargetSections / connectTargetPath (#647)
+        fun mk(v: String, g: String? = null) = ConnectTarget(v, "g", "家", v, CtxGrantTarget("g", v, "a$v"), groupName = g)
+        val secs = ConnectWs.sections(listOf(mk("1"), mk("2", "工作"), mk("3", "备用"), mk("4", "工作")), listOf("备用", "工作"))
+        assertEquals(listOf("备用" to 1, "工作" to 2, "未分组" to 1), secs.map { it.first to it.second.size })
+        assertEquals(listOf("" to 2), ConnectWs.sections(listOf(mk("1"), mk("2"))).map { it.first to it.second.size })
+        assertEquals(listOf("g", "a", "p"), ConnectWs.path(CtxGrantTarget("g", "b", "a", "p")))
+        assertEquals(listOf("g"), ConnectWs.path(CtxGrantTarget("g", "b")))
+        assertTrue(protocol("agent-connect.ts").contains("export const CONNECT_TARGET_UNGROUPED = \"${ConnectWs.UNGROUPED}\""))
     }
 
     @Test
@@ -177,4 +264,51 @@ fun protocolFeatured(): AgentFeatured {
     val block = ts.substringAfter("FEATURED_PRODUCTS: AgentFeatured = {").substringBefore("};")
     fun side(k: String) = Regex("$k: \\[([^\\]]*)\\]").find(block)!!.groupValues[1].split(",").map { it.trim().trim('"') }.filter { it.isNotEmpty() }
     return AgentFeatured(side("local"), side("cloud"))
+}
+
+/** 额度徽标与接入进度 (#653), 与 Web connect.check.ts 同输入同结果; 字与协议逐字核对。 */
+class ConnectProgressTest {
+    private fun protocol(file: String): String {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "protocol/src/index.ts").exists() }
+        return File(root, "protocol/src/v1/$file").readText()
+    }
+
+    @Test
+    fun 额度徽标同协议() {
+        assertEquals("读额度", ConnectQuota.LOADING.text)
+        assertEquals("额度取不到", ConnectQuota.MISSING.text)
+        assertEquals("danger", ConnectQuota.of("403", emptyList()).tone)
+        assertEquals(ConnectQuota.State.EMPTY, ConnectQuota.of(null, emptyList()).state)
+        assertEquals("剩 72%", ConnectQuota.of(null, listOf(28.0)).text)
+        assertEquals(30, ConnectQuota.of(null, listOf(20.0, 70.0)).left, "最紧的那项")
+        assertEquals(listOf("success", "warning", "danger"), listOf(28.0, 70.0, 90.0).map { ConnectQuota.of(null, listOf(it)).tone }, "30 以下黄, 10 以下红")
+        val ts = protocol("plugin-cloud-agent-account.ts")
+        listOf(ConnectQuota.LOADING, ConnectQuota.MISSING, ConnectQuota.of("x", emptyList()), ConnectQuota.of(null, emptyList())).forEach { assertTrue(ts.contains("\"${it.text}\""), it.text) }
+    }
+
+    @Test
+    fun 接入进度五步() {
+        fun st(s: List<ConnectStep>) = s.joinToString(",") { it.state }
+        assertEquals("active,pending,pending,pending,pending", st(ConnectProgress.steps(null, issuing = true)))
+        val fail = ConnectProgress.steps(null, err = "网关没送到: Hark 拒绝了请求 (403)")
+        assertEquals("revoked,failed,pending,pending,pending", st(fail))
+        assertEquals("已收回", ConnectProgress.STATE_TEXT.getValue(fail[0].state))
+        assertEquals(ConnectProgress.STATUS_FAILED, ConnectProgress.status(fail))
+        assertEquals(ConnectProgress.STATUS_ACTIVE, ConnectProgress.status(ConnectProgress.steps(null, issuing = true)))
+        assertEquals("经网关送达接入说明失败", ConnectProgress.line(fail, 0))
+        val g = ConnectGrantState("ctx_1", 1000, CtxGrantTarget("g", "a", "acc", "p"), delivered = 2000)
+        val s1 = ConnectProgress.steps(g, replies = listOf(1500))
+        assertEquals("done,done,active,pending,pending", st(s1), "送达前的旧消息不算回复")
+        assertEquals("授权 ctx_1", s1[0].basis)
+        assertEquals("正在等: Agent 回复 / 处理 · 已等 5 秒", ConnectProgress.line(s1, 7000))
+        assertEquals("done,done,done,active,pending", st(ConnectProgress.steps(g, status = "working")))
+        assertEquals("done,done,done,done,active", st(ConnectProgress.steps(g.copy(opened = 4000), replies = listOf(3000))))
+        assertEquals("已接入", ConnectProgress.line(ConnectProgress.steps(g.copy(opened = 4000), replies = listOf(3000), joinedAt = 5000), 9000))
+        assertEquals(ConnectProgress.STATUS_DONE, ConnectProgress.status(ConnectProgress.steps(g.copy(opened = 4000), replies = listOf(3000), joinedAt = 5000)))
+        assertEquals("done,done,active,done,pending", st(ConnectProgress.steps(g.copy(opened = 4000))))
+        val ts = protocol("agent-connect.ts")
+        ConnectProgress.STEPS.forEach { (id, title) -> assertTrue(ts.contains("$id: \"$title\""), title) }
+        ConnectProgress.STATE_TEXT.forEach { (id, text) -> assertTrue(ts.contains("$id: \"$text\""), text) }
+        listOf(ConnectProgress.STATUS_FAILED, ConnectProgress.STATUS_DONE, ConnectProgress.STATUS_ACTIVE).forEach { assertTrue(ts.contains("\"$it\""), it) }
+    }
 }

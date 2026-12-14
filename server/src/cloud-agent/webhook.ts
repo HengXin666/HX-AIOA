@@ -1,10 +1,13 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMessage } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
+import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
+import { watchBridge } from "./bridge-watch";
+import { turnReplies } from "./render";
 import type { CloudAgentHub } from "./plugin";
-import type { CloudAgentService } from "./service";
+import type { CloudAgentService, SentInput } from "./service";
 import { syncRun } from "./watch";
 
 const ID_HEADER = "X-Webhook-Id";
@@ -14,6 +17,9 @@ const DELIVERY_HEADER = "X-Webhook-Delivery";
 const SIG_PREFIX = "sha256=";
 const MAX_SKEW_MS = 300_000;
 const PREVIEW_MAX = 300;
+const NO_TEXT = "(没有内容)";
+// 一回合几条回复并成一条时的分隔: 空一行, 像连着发的几段
+const TURN_SEP = "\n\n";
 
 type HookBody = {
   id?: string;
@@ -49,8 +55,68 @@ async function signatureOk(header: string, secrets: string[], text: string): Pro
   return false;
 }
 
-/** 回调到了: 对上发送记录的, 重取整轮重画卡片 (第一次落定响一次), 再交给定时跟进接住后面补来的消息。 */
-async function deliver(hub: CloudAgentHub, svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
+/** 回调所在会话的消息; 认不出会话或取不到返回 null。 */
+async function listOf(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody): Promise<CloudMessage[] | null> {
+  const botId = str(body.botId) || sent.agentId || "";
+  const eventScope = str(body.accountId) && str(body.projectId) ? { accountId: str(body.accountId), projectId: str(body.projectId) } : null;
+  const savedScope = sent.accountId && sent.projectId ? { accountId: sent.accountId, projectId: sent.projectId } : null;
+  const scope: { accountId?: string; projectId?: string } = eventScope ?? savedScope ?? {};
+  if (!botId && !scope.accountId) return null;
+  return svc.messages(gateway, botId, scope).catch(() => null);
+}
+
+/** 取回复正文: 优先用现有 messages 接口按 messageId 取归一化消息, 取不到退回 preview。 */
+async function replyText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody): Promise<string> {
+  const preview = str(body.preview).slice(0, PREVIEW_MAX);
+  const messageId = str(body.messageId);
+  if (!messageId) return preview || NO_TEXT;
+  const found = (await listOf(svc, gateway, sent, body))?.find((m) => m.id === messageId);
+  return found?.text?.trim() || preview || NO_TEXT;
+}
+
+/** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条; 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
+async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string }> {
+  const list = await listOf(svc, gateway, sent, body);
+  const all = list ? turnReplies(list, from, sent.messageId, str(body.messageId) || undefined) : [];
+  if (all.length) return { text: all.map((m) => m.text.trim()).join(TURN_SEP), cur: all.at(-1)!.id };
+  return { text: await replyText(svc, gateway, sent, body), cur: str(body.messageId) };
+}
+
+/** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */
+async function archive(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent?: SentInput): Promise<void> {
+  const accountId = sent?.accountId || str(body.accountId);
+  const projectId = sent?.projectId || str(body.projectId);
+  if (!accountId || !projectId) return;
+  const status = str(body.status) || "done";
+  const ok = status !== "error" && status !== "interrupted";
+  const text = ok ? await replyText(svc, gateway, sent ?? { messageId: "", agentId: str(body.botId), accountId, projectId, text: "" }, body) : str(body.error) || status;
+  await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
+}
+
+/** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段发回后登记盯梢, 后续回复由闹钟取回陆续发群; 登记不了就当场落定。 */
+async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
+  const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
+  if (!core.ctx || !row) return false;
+  // 这一回合已发回过 (同一 replyTo 又来回调): 不再发, 也不归档
+  if (row.state !== "forwarded") return true;
+  const status = str(body.status) || "done";
+  const ok = status !== "error" && status !== "interrupted";
+  const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
+  const first = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "" };
+  try {
+    const hit = await core.ctx.bridged(gateway, sent.message_id, first.text, ok);
+    if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
+    if (first.cur && hub.bridges && hub.ctx) await watchBridge(hub.bridges, hub.ctx, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now() });
+    else await core.ctx.bridgeEnd(gateway, sent.message_id);
+    return true;
+  } catch (e) {
+    // 首段或登记出错: 不留没人盯的 watching
+    await core.ctx.bridgeEnd(gateway, sent.message_id).catch(() => undefined);
+    throw e;
+  }
+}
+
+async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
   const replyTo = str(body.replyTo);
   const sent = replyTo ? svc.sentOf(gateway, replyTo) : undefined;
@@ -60,10 +126,17 @@ async function deliver(hub: CloudAgentHub, svc: CloudAgentService, core: Core, g
     if (sent.account_id && sent.project_id)
       for (const r of svc.runs(gateway, now))
         if (r.status === "running" && r.at < sent.at && r.accountId === sent.account_id && r.projectId === sent.project_id) svc.finishRun(gateway, r.messageId, hookStatus, str(body.error) || undefined, undefined, now);
+    // 完成推送 (#685): 重取整轮重画通知群里那张卡片 (第一次落定响一次), 再交给定时跟进接住后面补来的消息
     const hook = { status: hookStatus, ...(str(body.error) ? { error: str(body.error) } : {}), ...(str(body.messageId) ? { messageId: str(body.messageId) } : {}), ...(str(body.preview) ? { preview: str(body.preview).slice(0, PREVIEW_MAX) } : {}) } as const;
     await syncRun(svc, core, sent, { hook }, now);
     await hub.arm(now);
   }
+  // 桥接 (#672): 对上群里 @ 的转发就发回原群, 不再归档; 归档失败不影响回调落定 (云端不必重试)
+  if (sent && (await bridge(svc, hub, core, gateway, body, sent).catch((e: unknown) => (console.warn("桥接回发失败:", e), true)))) {
+    svc.markHook(gateway, status, now);
+    return;
+  }
+  await archive(svc, core, gateway, body, sent ? { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text } : undefined).catch((e: unknown) => console.warn("云 Agent 回复归档失败:", e));
   // 事件状态无论有没有对上发送记录都记到接入上, 列表里能看到最近一次回调
   svc.markHook(gateway, status, now);
 }
@@ -101,7 +174,7 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
     }
     const body = obj(parsed) as HookBody | null;
     if (!body) throw new ApiFail(400, "bad_request", "回调请求体不是 JSON 对象");
-    if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(hub, svc, core, gateway, body, now);
+    if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(svc, hub, core, gateway, body, now);
     svc.finishDelivery(gateway, delivery);
     return json({ ok: true });
   } catch (e) {

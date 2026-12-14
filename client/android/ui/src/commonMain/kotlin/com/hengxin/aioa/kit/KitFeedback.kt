@@ -137,6 +137,8 @@ fun KitCopy(
     field: Boolean = false,
     multiline: Boolean = false,
     write: ((String) -> Unit)? = null,
+    // 暂时不能复制 (如还在验证), 同 Web disabled
+    enabled: Boolean = true,
     onCopied: () -> Unit = {},
 ) {
     val copier = rememberKitCopy()
@@ -151,7 +153,7 @@ fun KitCopy(
         onCopied()
     }
     val button: @Composable (Modifier) -> Unit = { m ->
-        HxButton(if (done && label.isNotEmpty()) KIT_COPIED else label, click, m, variant = HxButtonVariant.Ghost, size = if (label.isEmpty()) HxButtonSize.IconSm else HxButtonSize.Sm, icon = if (done) "check" else "copy")
+        HxButton(if (done && label.isNotEmpty()) KIT_COPIED else label, click, m, variant = HxButtonVariant.Ghost, size = if (label.isEmpty()) HxButtonSize.IconSm else HxButtonSize.Sm, icon = if (done) "check" else "copy", enabled = enabled)
     }
     if (!field) return button(modifier)
     Row(modifier.kitGlow(KitGlowTrigger.Once, glows), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

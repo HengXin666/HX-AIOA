@@ -1,8 +1,8 @@
 import { TYPING_THROTTLE_MS, type ChatMeta } from "@hx-aioa/protocol";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { MentionList, queryAt, useCandidates, type Candidate } from "./chat/Mentions";
+import { MentionList, useCandidates, type Candidate } from "./chat/Mentions";
 import { flatten, groupCandidates } from "./chat/mention-groups";
-import { quoteMention, sentMentions, swapQuoteTag, tagOf } from "./chat/quote-mention";
+import { backspaceTag, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagOf, typedQuery, typedTags } from "./chat/quote-mention";
 import { currentUser } from "../core/auth";
 import { chats, textOf, type Message } from "../core/chats";
 import { MEMO_GROUP } from "../core/constants";
@@ -35,7 +35,12 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
   const picked = useRef(new Map<string, string>());
   // 引用时自动带上的 "@名字": 换引用或取消引用时换掉 (用户改过就不动)
   const quoteTag = useRef<string | null>(null);
-  const groups = groupCandidates(useCandidates(channel, meta, at !== null), at ?? "");
+  const input = useCandidates(channel, meta, at !== null);
+  const groups = groupCandidates(input, at ?? "");
+  // 手打 @名字 也认 (#661, 含空格的名字): 全部候选, 不按当前输入过滤
+  const every = [...input.head, ...input.bots, ...input.users];
+  // 选中的与手打对上候选的 @名字 都算实体: 整段高亮, 整段删
+  const tags = () => [...picked.current.keys(), ...typedTags(text, every).keys()];
   const flat = flatten(groups);
   const showAt = at !== null && flat.length > 0;
   const joinHint = useJoinHint(channel);
@@ -52,7 +57,7 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
 
   const caret = (v: string) => {
     const el = box.current;
-    const q = el ? queryAt(v.slice(0, el.selectionStart ?? v.length)) : null;
+    const q = el ? typedQuery(v.slice(0, el.selectionStart ?? v.length), every.map((c) => c.name)) : null;
     setAt(q);
     setIndex(0);
   };
@@ -120,7 +125,7 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
   const send = () => {
     const t = text.trim();
     if (!t) return;
-    chats.send(channel, t, { reply: reply ?? undefined, mentions: sentMentions(t, picked.current) });
+    chats.send(channel, t, { reply: reply ?? undefined, mentions: sentMentions(t, new Map([...typedTags(t, every), ...picked.current])) });
     picked.current.clear();
     quoteTag.current = null;
     lastTyping.current = 0;
@@ -131,6 +136,18 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
 
   // @ 候选开着时上下键选, 回车 / Tab 选中, Esc 收起; 其余交给 ChatInput (回车发送, Esc 取消引用)
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    // @ 实体整段删 (#661)
+    const el = box.current;
+    if (e.key === "Backspace" && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && el && el.selectionStart === el.selectionEnd) {
+      const r = backspaceTag(text, el.selectionStart ?? 0, tags());
+      if (r) {
+        e.preventDefault();
+        change(r.text);
+        setAt(null);
+        requestAnimationFrame(() => el.setSelectionRange(r.caret, r.caret));
+        return true;
+      }
+    }
     if (!showAt || e.nativeEvent.isComposing) return false;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -167,6 +184,13 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
       overlay={showAt && <MentionList groups={groups} index={index} onPick={pick} />}
       extras={extras}
       onMention={meta?.members ? mention : undefined}
+      marks={tags()}
+      onSelect={() => {
+        const el = box.current;
+        if (!el || el.selectionStart !== el.selectionEnd) return;
+        const to = snapCaret(el.value, el.selectionStart ?? 0, tags());
+        if (to !== el.selectionStart) el.setSelectionRange(to, to);
+      }}
     />
   );
 }

@@ -41,9 +41,17 @@ export function ctxMentionAllows(g: Pick<CtxGrant, "uid" | "mention">, uid: stri
   return uid === g.uid || (m.mode === "list" && !!m.users?.includes(uid));
 }
 
-// 机器人在群里的显示名默认是 "{颁发者显示名}的{令牌名}", 防冒充; 只有系统管理员能用实例设置关掉前缀
+// Agent 的三种模式 (#672, 主人 21:22): 只读 (不收 @, 不进候选); 桥接 (接了网关账号 target: @ 由服务端以接入人身份经网关转给它, 回复以它身份发回群, 它不主动发言); 读写 (有 listen, 自己收 @ 并在群里发言)
+export type CtxAgentMode = "readonly" | "bridge" | "readwrite";
+export const CTX_AGENT_MODE_LABEL: Record<CtxAgentMode, string> = { readonly: "只读", bridge: "桥接", readwrite: "读写" };
+/** 只按接入方式推断, 不落库: 已接入的网关 Agent 不用重接就是桥接。 */
+export const ctxAgentMode = (g: Pick<CtxGrant, "perms" | "triggers" | "target">): CtxAgentMode => (!g.triggers.includes("mention") ? "readonly" : g.target ? "bridge" : g.perms.includes("listen") ? "readwrite" : "readonly");
+export const ctxHearsMention = (g: Pick<CtxGrant, "perms" | "triggers" | "target">): boolean => ctxAgentMode(g) !== "readonly";
+
+// 机器人在群里的显示名就是主人起的名称 (#661), 颁发者另起一行; 系统管理员在实例设置显式打开前缀才显示 "{颁发者显示名}的{令牌名}"
 export const CTX_NAME_JOIN = "的";
 export const CTX_SETTING_ISSUER_PREFIX = "ctxIssuerPrefix";
+export const ctxPrefixOn = (v: unknown): boolean => v === true;
 export const ctxBotName = (issuer: string, name: string, prefix: boolean): string => (prefix && issuer ? `${issuer}${CTX_NAME_JOIN}${name}` : name);
 
 // kind: 本地 Agent 或用户触发的云 Agent (#534); product: 主人点的产品 (#571), 本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 网页指引按它出写法与产品名
@@ -66,7 +74,17 @@ export type CtxGrant = {
   client?: string;
   // 第一次用令牌调 /ctx/* 的时间; 这一刻服务端在群里发 "已接入" (#534)
   joined?: number;
+  // 接入链接 (agent-setup 页) 第一次被读取的时间 (#653, 切点 agent.grant.open); 接入进度第 4 步的依据
+  opened?: number;
+  // 接入说明经网关送到所选账号对话的时间 (#653); 接入进度第 2 步的依据
+  delivered?: number;
+  // 接入时选的网关账号 (#640): 派活发到这里, 有它就走网关; null 表示管理里清掉 (自动同名匹配)
+  target?: CtxGrantTarget | null;
+  // 网关回复是否转进群归档 (#641): 没存按开, 显式 false 才不转
+  archive?: boolean;
 };
+// projectId 由服务端自动接入时写入 (#645): 接入说明发到的那个对话, 之后派活进同一个对话
+export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
 
 // 过滤器: 账号在设置里声明, 令牌引用, Agent 看不到; drop / mask 命中即停, redact / alias 可叠加
 export type CtxMatchKind = "text" | "file" | "card" | "bundle";
@@ -132,6 +150,111 @@ export const PATH_CTX_FILTERS = `${API_V1}/ctx-filters`;
 export const PATH_CTX_FILTER = `${API_V1}/ctx-filters/{id}`;
 // 群成员看本群有哪些外接机器人在读 (在读提示与 @ 选择器), 账号登录态
 export const PATH_CHAT_CTX = `${API_V1}/chats/{channel}/ctx`;
+// @ 投递状态 (#661, 切点 agent.mention.status): 一条消息里 @ 到的每个外接 Agent 送没送到, 只给发消息的人看
+export const PATH_CHAT_MENTION_STATUS = `${API_V1}/chats/{channel}/mentions/{seq}`;
+// forwarded / replied (#672): 经网关接入的, 服务端以接入人身份转给它, 它的回复发回本群
+// 桥接 Agent 的工作状态 (#681): 它不上报, 服务端按转发记录替它算, 并进在线状态 typing 的 work; 读写模式 Agent 的 typing 没有 work, 当工作中
+export type CtxWorkState = "working" | "failed" | "timeout";
+// due: 到这个时间 (ms) 还是工作中就当超时, 客户端不等推送自己翻
+export type CtxWork = { state: CtxWorkState; reason?: string; due?: number };
+export const CTX_WORK_LABEL: Record<CtxWorkState, string> = { working: "工作中", failed: "出错", timeout: "超时" };
+// 网关自己 30 分钟回调 interrupted (带它的原因), 多等 1 分钟让它优先; 回调根本不来才由这里判超时
+export const CTX_BRIDGE_TIMEOUT_MS = 31 * 60_000;
+// 出错与超时在状态行留这么久
+export const CTX_WORK_SHOW_MS = 2 * 60_000;
+// 网关回调只说明第一条回复写完 (#681 方案 A): 回调后接着盯网关会话, 这么久没有新回复就停, 回合落定
+export const CTX_BRIDGE_QUIET_MS = 30 * 60_000;
+// 桥接失败的两半: 出了什么事, 下一步; 网关给的错误插在中间 (#681)
+const BRIDGE_FAIL = { sendFail: ["网关没送到", "请接入它的人看下网关后再 @"], replyFail: ["它回复出错", "可以稍后再 @ 一次"] } as const;
+export type MentionDeliveryState = "delivered" | "waiting" | "forwarded" | "replied" | "failed";
+export type MentionDelivery = { id: string; name: string; state: MentionDeliveryState; reason?: string };
+export type MentionDeliveries = { items: MentionDelivery[] };
+export const MENTION_STATE_LABEL: Record<MentionDeliveryState, string> = { delivered: "已送达", waiting: "等它来取", forwarded: "已转发", replied: "已回复", failed: "送达失败" };
+/** 还会变的状态: 两端隔一会儿再问。 */
+export const mentionPending = (d: Pick<MentionDelivery, "state">): boolean => d.state === "waiting" || d.state === "forwarded";
+// 失败原因写成用户能照着做的: 为什么没送到, 下一步找谁做什么
+export const MENTION_REASON = {
+  gone: "它已结束或过期, 重新接入后再 @",
+  pending: "它还没接入成功, 接入后再 @",
+  owner: "它不收群里的 @, 只接接入它的人在对话里说的需求",
+  readonly: "它只读群消息, 不收 @",
+  denied: "它只收接入它的人的 @, 请对方放开谁能 @ 它",
+  missed: "它读不到本群或被过滤, 请接入它的人放开后再 @",
+  waiting: "它现在没在听, 上线后会收到",
+  forwarding: "正在经网关转给它",
+  forwarded: "已经网关以接入它的人的身份转给它, 回复会发回本群",
+  replied: "它的回复已发回本群",
+  sendFail: `${BRIDGE_FAIL.sendFail[0]}, ${BRIDGE_FAIL.sendFail[1]}`,
+  replyFail: `${BRIDGE_FAIL.replyFail[0]}, ${BRIDGE_FAIL.replyFail[1]}`,
+  timeout: `${CTX_BRIDGE_TIMEOUT_MS / 60_000} 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次`,
+} as const;
+const CAUSE_MAX = 80;
+/** 桥接失败的原因带上网关给的错误 (#681), 紧跟出了什么事: "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"; 状态行与投递状态同一句。 */
+export const bridgeFailReason = (kind: "sendFail" | "replyFail", cause?: string): string => {
+  const c = (cause ?? "").replace(/\s+/g, " ").trim().slice(0, CAUSE_MAX);
+  return c ? `${BRIDGE_FAIL[kind][0]} (${c}), ${BRIDGE_FAIL[kind][1]}` : MENTION_REASON[kind];
+};
+export const mentionStatusLine = (d: MentionDelivery): string => (d.reason && d.state === "failed" ? `${MENTION_STATE_LABEL[d.state]}: ${d.reason}` : MENTION_STATE_LABEL[d.state]);
+/** 一条在线状态的工作状态: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中; 到 due 还在工作中就是超时。 */
+export const ctxWorkOf = (e: { work?: CtxWork }, now: number): CtxWork => {
+  const w = e.work ?? { state: "working" };
+  return w.state === "working" && w.due !== undefined && now >= w.due ? { state: "timeout", reason: MENTION_REASON.timeout } : w;
+};
+// 一把令牌在一个群的一次桥接转发: forwarded 等回调, watching 回调后盯会话 (首段已发回), replied 落定, failed 失败; done 是落定时间, watching 时是最近一条新回复的时间
+export type CtxBridgeRow = { state: "forwarded" | "watching" | "replied" | "failed"; at: number; done: number; reason: string };
+// 这一回合最晚到何时: 等回调 31 分钟; 盯梢由服务端在 30 分钟没新回复时结束, 这里从最近一条新回复起多给 1 分钟兜底
+const turnEnd = (r: CtxBridgeRow): number => (r.state === "forwarded" ? r.at : r.done) + (r.state === "forwarded" || r.state === "watching" ? CTX_BRIDGE_TIMEOUT_MS : 0);
+/** 一次转发的回合还在不在进行 (#681), 工作中何时结束只在这里判: 等回调没过 31 分钟, 或回调后还在盯会话。 */
+export const ctxBridgeTurnOpen = (r: CtxBridgeRow, now: number): boolean => (r.state === "forwarded" || r.state === "watching") && now < turnEnd(r);
+/** 切点 agent.mention.work 的 core (#681): 回合还在进行 (ctxBridgeTurnOpen) 就是工作中 (等回调的截止按最新一次); 否则最后落定的那次是失败或超时且不到 2 分钟就带原因显示; until 是这条状态在客户端留到什么时候。 */
+export function ctxBridgeWork(rows: readonly CtxBridgeRow[], now: number): { work: CtxWork; until: number } | null {
+  const live = rows.filter((r) => ctxBridgeTurnOpen(r, now));
+  if (live.length) {
+    const until = Math.max(...live.map(turnEnd)) + CTX_WORK_SHOW_MS;
+    const waiting = live.filter((r) => r.state === "forwarded");
+    // 只有等回调的才有截止 (到点客户端自己翻超时); 盯梢中的由服务端结束时推帧
+    return { work: waiting.length ? { state: "working", due: Math.max(...waiting.map((r) => r.at)) + CTX_BRIDGE_TIMEOUT_MS } : { state: "working" }, until };
+  }
+  const last = rows.reduce<CtxBridgeRow | null>((a, r) => (!a || turnEnd(r) > turnEnd(a) ? r : a), null);
+  if (!last || last.state === "replied" || last.state === "watching" || turnEnd(last) + CTX_WORK_SHOW_MS <= now) return null;
+  const work: CtxWork = last.state === "failed" ? { state: "failed", reason: last.reason || MENTION_REASON.replyFail } : { state: "timeout", reason: MENTION_REASON.timeout };
+  return { work, until: turnEnd(last) + CTX_WORK_SHOW_MS };
+}
+/** 状态行里 Agent 那几段: 出错与超时各一段带原因排在前面 (更要紧, 窄屏截断时也先看到), 工作中的并成 "甲, 乙 工作中" 在后。 */
+export function agentWorkParts(bots: readonly { name: string; work?: CtxWork }[], now: number): string[] {
+  const all = bots.map((b) => ({ name: b.name, w: ctxWorkOf(b, now) }));
+  const busy = [...new Set(all.filter((b) => b.w.state === "working").map((b) => b.name))];
+  const ended = all.filter((b) => b.w.state !== "working").map((b) => `${b.name} ${CTX_WORK_LABEL[b.w.state]}${b.w.reason ? `: ${b.w.reason}` : ""}`);
+  return [...ended, ...(busy.length ? [`${busy.join(", ")} ${CTX_WORK_LABEL.working}`] : [])];
+}
+// 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
+export const AGENT_CHAT_NOTE = {
+  noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
+  gateway: "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 网关里的对话只有接入它的人能看。",
+  group: "它在群里回复, 没有单独的对话。",
+  ask: "在群里 @ 它说事。",
+} as const;
+export const agentChatNote = (bot: Pick<CtxChatBot, "canMention" | "target"> | undefined, failed: boolean): string =>
+  failed ? "" : bot?.target ? AGENT_CHAT_NOTE.gateway : bot && !bot.canMention ? AGENT_CHAT_NOTE.noGroupAt : `${AGENT_CHAT_NOTE.group}${AGENT_CHAT_NOTE.ask}`;
+// 从投递状态打开临时对话时回显那条群消息 (两端都取被点的那条群消息正文, 过长截断), 让人核对送的是什么
+export const MENTION_ECHO = "你在群里 @ 它说的";
+export const MENTION_ECHO_MAX = 80;
+export const mentionEcho = (text: string): string => {
+  const t = text.replace(/\s+/g, " ").trim();
+  return `${MENTION_ECHO}: ${t.length > MENTION_ECHO_MAX ? `${t.slice(0, MENTION_ECHO_MAX)}…` : t}`;
+};
+// 具名切点 (#661): @ 候选 (来源, 分段, 去重, 排除只读) 与消息气泡里按 mentions 整段高亮; core: 两端 mention-groups / MentionGroups 与 MessageText / LiuliText
+export const POINT_MENTION_CANDIDATES = "ui.chat.mention.candidates";
+export const POINT_MESSAGE_MENTION = "ui.chat.message.mention";
+// @ 候选与右栏同一批 Agent (#661): 右栏列本群全部 (外接令牌 + 定时巡群), 已接入但不收 @ 的标只读, 没接入的 (只给接入人) 标未接入; @ 候选只取收 @ 的: 已接入且 canMention 的外接令牌, 加定时巡群。安卓 proto AgentKinds 同规则
+export const MENTION_AGENTS_LABEL = "Agent";
+export const AGENT_READ_ONLY = CTX_AGENT_MODE_LABEL.readonly;
+export const AGENT_NOT_JOINED = "未接入";
+export const ctxBotMentionable = (b: Pick<CtxChatBot, "joined" | "canMention">): boolean => b.joined && b.canMention;
+/** 右栏, 候选与弹窗的模式标 (#672): 未接入, 否则 只读 / 桥接 / 读写; 旧服务端没给 mode 时按能不能 @ 推。 */
+export const ctxBotTag = (b: Pick<CtxChatBot, "joined" | "canMention" | "mode">): string => (!b.joined ? AGENT_NOT_JOINED : CTX_AGENT_MODE_LABEL[b.mode ?? (b.canMention ? "readwrite" : "readonly")]);
+/** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
+export const pollListening = (p: Pick<CtxPollAgent, "name">, listening: readonly { name: string }[]): boolean => listening.some((e) => e.name === p.name);
 
 export type CtxFormat = "text" | "json";
 export const CTX_FORMATS: readonly CtxFormat[] = ["text", "json"];
@@ -211,7 +334,8 @@ export type CtxWorkingRequest = { room: string; on?: boolean };
 export type CtxWorkingResult = { ok: true; ttl: number };
 
 // 颁发 / 列表 / 吊销 (账号登录态)
-export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: AgentProduct };
+// workspace (#612): 同时经范围的工作区映射颁发 hxoa 连接令牌, 只给用户触发的云 Agent; 两把都不过期, 一起吊销
+export type CtxGrantCreate = { kind?: TokenAgentKind; name?: string; scope: CtxScope; perms: CtxPerm[]; triggers?: CtxTrigger[]; filter?: string; ttlDays?: number; mention?: CtxMention; product?: AgentProduct; workspace?: boolean; target?: CtxGrantTarget };
 // 本地 Agent 接的哪个产品 (#413 #571): 主人在接入窗口里点选, 网页指引按它出写法; 主流命令行 Agent 都单列 (2026 年主流对比里的终端 Agent, 云与本地都有的如 OpenClaw, Hermes Agent 两边都列), other 只兜底; 合并成一个产品的只列一项 (Cursor 的 agent CLI 已并进 Grok Build CLI, 见 https://docs.grok.com/build/whats-new)
 export const CTX_PRODUCTS = ["claude", "codex", "gemini", "antigravity", "copilot", "grok", "opencode", "pi", "openclaw", "qwen", "kimi", "dsh", "mistral", "omp", "kiro", "amp", "droid", "warp", "junie", "muse", "devin", "goose", "crush", "aider", "cline", "kilo", "hermes", "auggie", "openhands", "iflow", "codebuddy", "qoder", "trae", "other"] as const;
 export type CtxProduct = (typeof CTX_PRODUCTS)[number];
@@ -283,13 +407,16 @@ export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
 export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
 export type AgentProduct = CtxProduct | CloudProduct;
 // PATCH /ctx-grants/{id}: 目前只能改谁能 @
-export type CtxGrantPatch = { mention: CtxMention };
-export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string };
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; target?: CtxGrantTarget | null };
+// workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
+// delivered: 选了网关账号时服务端已把接入说明经网关发给 Agent (#645), 客户端不再给那一句话, 直接等接入
+export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string }; delivered?: boolean };
 export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean };
+// joined: 令牌已被 Agent 用上 (#661); 没接入的只给颁发人列, 不占名, 不能 @
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin">;
 export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}) });

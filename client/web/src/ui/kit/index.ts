@@ -7,6 +7,7 @@ export { KitFacts, KitLink, KitMedia, KitNotice, KitStat, KitStats, KitSteps, Ki
 export { KitError, KitLoading, KitQuiet } from "./states";
 export { KitRow, KitRowGroup, KitTree, type KitBadge, type KitTreeGroup } from "./rows";
 export { KitActions, KitForm } from "./actions";
+export { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitDigest, KitGroup, KitRail, KIT_PEEK, type KitAttnRow, type KitLine, type KitRailItem } from "./agent";
 export { KitEntityHead, KIT_ENTITY_FACE, type KitEntitySize } from "./entity";
 export { KitConfirm, type KitConfirmProps } from "./confirm";
 export { KitOverlay, type KitOverlayAction, type KitOverlayKind, type KitOverlayProps, type KitOverlaySize } from "./overlay";
@@ -16,8 +17,8 @@ export { KitImagePicker, useKitImagePicker, type KitCrop, type KitImagePickerApi
 export { KitImageViewer, type KitImage, type KitViewerAction } from "./image-viewer";
 export { KitChips, KitSegment, type KitChoice } from "./picker";
 export { filterPeople, KitPeoplePicker, type PeopleScope, type Person, type RoleOption } from "./people-picker";
-export { KitCombo, KitComboLegend, niceTicks, type KitComboSeries } from "./chart";
-export { KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
+export { KitCombo, KitComboLegend, niceRange, niceTicks, type KitComboDot, type KitComboRef, type KitComboSeries } from "./chart";
+export { KIT_BADGE, KIT_DOT, KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
 export { KitMenu, KitMenuItems, useKitMenu, copyText, fullLink, type KitMenuItem } from "./KitMenu";
 export { KitInlineEdit, KitNameDialog } from "./inline-edit";
 export { KitCopy, kitCopy, kitShare, kitToast, KitToaster, type KitToastOptions } from "./feedback";

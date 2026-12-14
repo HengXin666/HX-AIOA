@@ -44,9 +44,12 @@ test("用户触发: 带 listen 也收, 有效期和本地 Agent 一样按设置�
   assert.ok(Math.abs(r.grant.expires - local.grant.expires) < 60_000, "两种同一套有效期");
 });
 
-test("不填名字用种类名, 重名加序号", async () => {
+test("不填名字用种类名, 与已接入的重名加序号", async () => {
   const t = setup();
-  assert.equal((await t.issue({ kind: "local" })).grant.name, "本地 Agent");
+  const first = (await t.issue({ kind: "local" })).grant;
+  assert.equal(first.name, "本地 Agent");
+  assert.equal((await t.issue({ kind: "local" })).grant.name, "本地 Agent", "没接入的不占名 (#661)");
+  t.ctx.store.join(t.ctx.store.grant(first.id)!);
   assert.equal((await t.issue({ kind: "local" })).grant.name, "本地 Agent 2");
   assert.equal((await t.issue({ kind: "cloud-user" })).grant.name, "云 Agent");
 });

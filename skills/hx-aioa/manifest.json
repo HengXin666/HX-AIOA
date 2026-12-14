@@ -1,9 +1,10 @@
 {
   "name": "hx-aioa",
-  "version": "9.0",
+  "version": "9.1",
   "cli": "0.7.7",
   "files": [
     "SKILL.md",
+    "entries/weekly.md",
     "references/cli.md",
     "references/ctx.md",
     "references/feed.md",
@@ -13,6 +14,11 @@
     "steps/1-next/index.md",
     "steps/2-handle/impl/default.md",
     "steps/2-handle/index.md",
-    "steps/3-wait/index.md"
+    "steps/3-wait/index.md",
+    "steps/4-find/impl/deal.md",
+    "steps/4-find/impl/explore.md",
+    "steps/4-find/impl/oss.md",
+    "steps/4-find/impl/price.md",
+    "steps/4-find/index.md"
   ]
 }

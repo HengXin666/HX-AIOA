@@ -1,4 +1,4 @@
-import { QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
@@ -19,6 +19,7 @@ import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
 import { sendersRoute } from "../chat/senders-mock";
 import { KitImagePicker } from "../kit/image-picker";
+import PROGRESS_FX from "../../../../../protocol/fixtures/progress-card/faces.json";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
@@ -27,6 +28,7 @@ import { KitImagePicker } from "../kit/image-picker";
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
+// 进度卡 (#636): &progress 四张派活进度卡
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
@@ -83,6 +85,64 @@ if (Q.has("media")) {
     ev(xm, "", 2, { data: { title: "发版页截图", severity: "info", file: { id: "f5", name: "发版页-1440.png", size: 201_004, mime: "image/png" } } }),
     ev(bot, "构建周报", 1, { data: { title: "构建周报", severity: "info", html: CARD_HTML } }),
   );
+}
+// &progress (#636): 派活进度卡, 同安卓截图的三张样例
+if (Q.has("progress")) {
+  // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 在做, Claude Code 卡点, Hark 对话里派的
+  const who = { Codex: src("ctx:g-codex", "Codex", "ctx"), "Claude Code": src("ctx:g-claude", "Claude Code", "ctx"), Hark: src("ctx:g-hark", "Hark", "ctx") } as Record<string, { id: string; name: string }>;
+  const fx = (name: string) => (PROGRESS_FX as { name: string; card: { agent: string; at: number } }[]).find((x) => x.name === name)!.card;
+  const card = (name: string, at: number) => {
+    const c = fx(name);
+    const d = NOW - at * MIN - c.at;
+    const shifted = JSON.parse(JSON.stringify(c), (k, v) => (k === "at" && typeof v === "number" ? v + d : v));
+    return ev(who[c.agent]!, "", at, { data: { title: "进度卡", severity: "info", progress: shifted } });
+  };
+  MESSAGES.push(card("在做", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
+}
+// &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
+// 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
+const MENTION = Q.has("mention");
+const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
+const CLOUD_BOTS: typeof MOCK_BOTS = [
+  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET },
+  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" } },
+  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
+];
+const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : MOCK_BOTS;
+if (MENTION) {
+  MESSAGES.push(
+    ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),
+    ev(src("ctx:ctx_grok", "Grok", "ctx"), "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", 1.5, { reply: { seq: 0, id: "e-grok", src: "HX", text: "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对" } }),
+    ev(me, "@Claude Code 再跑一遍 e2e", 1, { mentions: ["ctx:ctx_claude"] }),
+    ev(me, "@Hark 登录页报错帮看下原因", 0.8, { mentions: ["ctx:ctx_hark"] }),
+    ev(src("ctx:ctx_hark", "Hark", "ctx"), "看了, 是登录接口返回 401 时没清旧令牌, 改 auth.ts 里的重试即可。", 0.5, { reply: { seq: 0, id: "e-hark", src: "HX", text: "@Hark 登录页报错帮看下原因" } }),
+  );
+}
+const DELIVERY: Record<string, { id: string; name: string; state: string; reason?: string }[]> = {
+  "e-grok": [
+    { id: "ctx:ctx_grok", name: "Grok", state: "replied", reason: MENTION_REASON.replied },
+    { id: "ctx:ctx_codex", name: "Codex", state: "failed", reason: MENTION_REASON.missed },
+  ],
+  "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
+  "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }],
+};
+const GROK_MSGS = [
+  { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
+  { id: "h2", role: "assistant", text: "接好了: hxaioa 已登录。群里 @ 我的会转到这里, 我的回复会发回群; 要单独交代的直接在这里跟我说。", blocks: [], createdAt: NOW - 29 * MIN },
+  { id: "h3", role: "user", text: "HX 在群「AIOA 开发群」说: @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", blocks: [], createdAt: NOW - 2 * MIN },
+  { id: "h4", role: "assistant", text: "看了, 侧栏的状态都对, 间距的细节我在对话里跟你说。", blocks: [], createdAt: NOW - 1.5 * MIN },
+];
+// 假的云 Agent 网关: 临时对话里嵌的对话组件要读账号, 会话, 消息
+function caRoute(path: string): unknown {
+  const p = path.replace(/^.*\/cloud-agent/, "");
+  if (p.endsWith("/accounts")) return { groups: [], accounts: [{ id: "acc_g", email: "grok@example.com", name: "Grok 主力号", status: "online", groupId: "ungrouped" }] };
+  if (p.endsWith("/quota")) return { accountId: "acc_g", meters: [{ id: "daily", label: "今日额度", used: 300_000, limit: 1_000_000, unit: "token", percent: 30 }] };
+  if (p.endsWith("/runs")) return { runs: [] };
+  if (p.endsWith("/projects")) return { projects: [{ id: "p_g", kind: "project", title: "接入 Grok", activityAt: NOW - 29 * MIN }] };
+  if (p.includes("/messages")) return { messages: GROK_MSGS };
+  return { ok: true };
 }
 const UNREAD = Number(Q.get("unread")) || 0;
 const INCOMING = Number(Q.get("incoming")) || 0;
@@ -154,7 +214,13 @@ function route(url: URL, init?: RequestInit): unknown {
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
   if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
   if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
-  if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: MOCK_BOTS };
+  if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: BOTS, polls: [{ name: "构建机器人", sourceId: "agent:k1" }] };
+  const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
+  if (status) {
+    const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
+    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : "e-wait"] ?? [] };
+  }
+  if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {
     const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
     const older = MESSAGES.filter((m) => m.seq < before);
@@ -169,7 +235,8 @@ function route(url: URL, init?: RequestInit): unknown {
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
   if (path.includes("/members")) return { members: MEMBERS };
   if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
-  if (path.endsWith("/presence")) return { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
+  // &mention 同安卓 MentionShotTest: 在线的是我, 林, 小红; 小明 5 分钟前, 张宇 昨天
+  if (path.endsWith("/presence")) return MENTION ? { online: ["u1", "u2", "u_xh"], seen: { u_xm: NOW - 5 * MIN, u_zy: NOW - 24 * 60 * MIN } } : { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/mail/prefs")) return { images: "known", known: ["github.com", "google.com", "apple.com"], senders: { "noreply@github.com": { images: "show" }, "news.example.com": { images: "block", style: "text" } } };
   if (path.endsWith("/mail/rules")) return { rules: init?.method === "PUT" ? JSON.parse(String(init.body)).rules : MAIL_RULES };
   const sender = sendersRoute(path, init);
@@ -228,7 +295,7 @@ export default function ChatHarness() {
         projects.receive({ t: "projects", full: VIEW });
         projects.enter(JOIN ? "j:qa" : "j:dev");
         // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
-        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);

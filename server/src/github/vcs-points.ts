@@ -1,0 +1,37 @@
+import { s } from "../adapters/types";
+import type { Core } from "../core";
+import { prEvent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
+import { num, obj } from "./map";
+import type { GithubService } from "./service";
+
+type PrIn = GrantPoints["vcs.pr.event"]["in"];
+const OPENED = new Set(["opened", "reopened", "edited", "ready_for_review"]);
+
+/** GitHub 的 pull_request webhook 换成切点 vcs.pr.event 的入参: 合入, 打开 (含改了正文), 没合就关; 其余动作不过切点。 */
+export function prInput(kind: string, body: unknown, users: string[], now: number): PrIn | null {
+  if (kind !== "pull_request") return null;
+  const b = obj(body);
+  const pr = obj(b.pull_request);
+  const action = s(b.action);
+  const act = action === "closed" ? (pr.merged === true ? "merged" : "closed") : OPENED.has(action) ? "opened" : null;
+  const number = num(pr.number) ?? 0;
+  if (!act || !number) return null;
+  return { users, repo: s(obj(b.repository).full_name), action: act, number, url: s(pr.html_url), title: s(pr.title), body: s(pr.body), branch: s(obj(pr.head).ref), at: now };
+}
+
+/** webhook 落进 GitHub 页面之后, PR 事件过切点 vcs.pr.event (#612 P11): 谁接 (如工作区映射的进度卡) GitHub 插件不知道。 */
+export async function emitPr(core: Core, kind: string, body: unknown, users: string[], now = Date.now()): Promise<void> {
+  const x = prInput(kind, body, users, now);
+  if (x) await prEvent(core, x);
+}
+
+/** 切点 vcs.issue.read 上 GitHub 插件的一层: 在这个账号关注的仓库里找这个号的 issue, 正好一个仓库有才给。 */
+export const GITHUB_ASPECTS: GrantAdvices<GithubService> = {
+  "vcs.issue.read": async (svc, jp, next) => {
+    const x = jp.input;
+    const a = svc.of(x.uid);
+    const hits = a.store.metas().flatMap((m) => a.store.issues(m.repo).filter((i) => i.number === x.number).map((i) => ({ repo: m.repo, i })));
+    const hit = hits.length === 1 ? hits[0]! : null;
+    return hit ? { title: hit.i.title, url: hit.i.url, repo: hit.repo } : next();
+  },
+};

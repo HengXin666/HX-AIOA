@@ -96,6 +96,7 @@ fun ChatThread(
     onAvatar: (Who) -> Unit = {},
     onRetry: (ChatMsg) -> Unit = {},
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
+    after: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
@@ -162,7 +163,11 @@ fun ChatThread(
                             face = avatar(m.who),
                         )
                     }
-                    if (m == lastMine && picked == null) SendStatusLine(m.state)
+                    // 气泡下面一行 (自己发的 @ 的投递状态, #661), 靠气泡那一侧
+                    val below = if (m.notice) null else after(m)
+                    below?.let { a -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
+                    // 下面已有投递状态时不再叠一行 "已发送" (发送中 / 失败照常显示)
+                    if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state)
                 }
             }
         }
@@ -353,7 +358,8 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
                 if (count > 0) Text("($count)", c.text, HEADER_SP, weight = FontWeight.Medium)
             }
             AnimatedContent(sub to live, transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
-                Text(s, if (l) c.accent else c.textSecondary, 11)
+                // 状态行可能带出错原因与下一步 (#681): 放宽到两行不截原因, 行高同单行, 平时一行时版面不变
+                Text(s, if (l) c.accent else c.textSecondary, 11, maxLines = 2, tight = true)
             }
         }
         TopBarRound("ellipsis", false, "会话设置", onMore)

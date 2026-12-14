@@ -1,4 +1,4 @@
-import type { RoomRole } from "@hx-aioa/protocol";
+import { parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
@@ -15,7 +15,10 @@ import { shortTime } from "./ChatList";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { MessageText } from "./chat/MessageText";
+import { ctxMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
+import { useMentionNames } from "./chat/Mentions";
 import { PendingFile } from "./chat/PendingFile";
+import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
@@ -52,6 +55,9 @@ function jump(seq: number): void {
 export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
+  // @ 按 mentions 对应的名字整段高亮 (#661), 自己发的 @ 了外接 Agent 时下面给投递状态
+  const mentionNames = useMentionNames(m.channel ?? "", m.mentions);
+  const delivery = mine && !m.deleted && m.channel && ctxMentions(m.mentions).length > 0;
   if (m.deleted) {
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
   }
@@ -62,6 +68,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const text = textOf(m);
   // 只有附件 (正文是 "[文件] 名字", 同安卓 GroupBody): 不画气泡, 直接放图片或文件卡
   const fileOnly = Boolean(d?.file) && text.startsWith(FILE_TEXT_PREFIX) && !m.fwd;
+  // 派活进度卡 (#636): 卡片顶替那一行文字, 同只有附件的消息不画气泡
+  const progress = d?.progress ? parseProgressCard(d.progress) : null;
   const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
@@ -110,12 +118,13 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         )
       }
       hit={hit}
-      bare={fileOnly}
+      bare={fileOnly || !!progress}
       after={
         <>
           {d?.file && !fileOnly && <FileView file={d.file} />}
           {d?.bundle && <BundleCard b={d.bundle} via={[m.seq]} />}
           {html && <HtmlCard html={html} />}
+          {delivery && <MentionDeliveryLine channel={m.channel!} seq={m.seq} text={text} />}
         </>
       }
       quick={quick}
@@ -132,7 +141,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {!fileOnly && <MessageText text={text} />}
+      {progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={text} names={mentionNames} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}

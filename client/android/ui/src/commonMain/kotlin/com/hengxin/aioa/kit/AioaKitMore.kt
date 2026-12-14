@@ -3,6 +3,8 @@ package com.hengxin.aioa.kit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -37,6 +39,8 @@ private val FIELD_MAX = 260.dp
 private val AREA_MAX = 520.dp
 private val LINK_MAX = 520.dp
 private val TABLE_CELL = 96.dp
+private val TABLE_KEY_W = 76.dp
+private val TABLE_ROW_GAP = 12.dp
 private const val AREA_LINES = 5
 private const val INPUT_SP = 14
 private const val SMALL_SP = 12
@@ -124,13 +128,34 @@ fun KitForm(fields: List<KitField>, values: Map<String, Any>, onChange: (String,
 fun KitText(text: String, modifier: Modifier = Modifier, size: KitTextSize = KitTextSize.M, color: Color = Aioa.colors.text) =
     Paragraph(text, color, size.sp, modifier = modifier)
 
-/** 二维表格: 表头次要色, 可横滑。 */
+/**
+ * 二维表格: 放得下时表头次要色一行一行排; 手机宽度放不下 (列数 x 格宽超过可用宽度) 时每行改成一块:
+ * 首列作标题, 其余 "列名 值" 逐行写全不截断 (同飞书 / Telegram 窄屏表格的 "一行一卡"), 不用横滑。
+ */
 @Composable
 fun KitTable(cols: List<String>, rows: List<List<String>>, modifier: Modifier = Modifier) {
     val c = Aioa.colors
-    Column(modifier.horizontalScroll(rememberScrollState())) {
-        Row { cols.forEach { Text(it, c.textSecondary, SMALL_SP, Modifier.width(TABLE_CELL), FontWeight.Medium) } }
-        rows.forEach { r -> Row(Modifier.padding(top = 4.dp)) { r.forEach { Text(it, c.text, 13, Modifier.width(TABLE_CELL)) } } }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (cols.size * TABLE_CELL.value <= maxWidth.value) {
+            Column {
+                Row { cols.forEach { Text(it, c.textSecondary, SMALL_SP, Modifier.width(TABLE_CELL), FontWeight.Medium) } }
+                rows.forEach { r -> Row(Modifier.padding(top = 4.dp)) { r.forEach { Text(it, c.text, 13, Modifier.width(TABLE_CELL)) } } }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(TABLE_ROW_GAP)) {
+                rows.forEach { r ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(r.firstOrNull().orEmpty(), c.text, 14, weight = FontWeight.SemiBold)
+                        cols.drop(1).forEachIndexed { j, col ->
+                            Row {
+                                Text(col, c.textSecondary, SMALL_SP, Modifier.width(TABLE_KEY_W))
+                                Paragraph(r.getOrNull(j + 1).orEmpty(), c.text, 13, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -142,15 +167,5 @@ fun KitLink(label: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
         Text(label, c.accent, 13, Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(4.dp))
         Icon("external-link", c.textSecondary, 13.dp)
-    }
-}
-
-/** 一张图: 组件库不带网络图片加载, 先画成带图片图标的一行, 点开交给宿主打开。 */
-@Composable
-fun KitMedia(url: String, onOpen: (String) -> Unit, modifier: Modifier = Modifier, alt: String? = null) {
-    val c = Aioa.colors
-    Row(modifier.pressable { onOpen(url) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon("image", c.textSecondary, 16.dp)
-        Text(alt?.let { "图片: $it" } ?: "查看图片", c.accent, 13)
     }
 }

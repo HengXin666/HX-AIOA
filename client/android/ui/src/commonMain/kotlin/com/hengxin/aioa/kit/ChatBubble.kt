@@ -71,6 +71,8 @@ import kotlinx.coroutines.launch
 // bubbles.css 490-496 网格: 头像 32 + 间距 8 + 气泡; 尾巴 (外露 9) 伸进这 8 里
 val CHAT_AVATAR = 32.dp
 private val AVATAR_GAP = 8.dp
+/** 具名切点 (#661, 同协议 POINT_MESSAGE_MENTION): 气泡正文里按消息 mentions (msg.at) 整段高亮 @; core: LiuliText 的 parseInline。 */
+const val POINT_MESSAGE_MENTION = "ui.chat.message.mention"
 private val BUBBLE_MAX = 264.dp
 private val AGENT_MAX = 300.dp
 // bubbles.css 105-110, 970: 正文 14, 行高 1.45
@@ -179,9 +181,7 @@ fun ChatMessage(
                         .onGloballyPositioned(onPlaced)
                         .graphicsLayer { scaleX = press.value * lift; scaleY = press.value * lift; transformOrigin = if (mine) TransformOrigin(1f, 0f) else TransformOrigin(0f, 0f) }
                         .alpha(if (msg.state == SendState.Sending) SENDING_ALPHA else 1f)
-                        .dropShadow(shape, LiuliBubble.shadow)
-                        .background(bg, shape)
-                        .clip(inner)
+                        .then(if (msg.bare) Modifier else Modifier.dropShadow(shape, LiuliBubble.shadow).background(bg, shape).clip(inner))
                         .pointerInput(msg.id) {
                             detectTapGestures(
                                 onPress = {
@@ -192,7 +192,7 @@ fun ChatMessage(
                                 onLongPress = { onLongPress() },
                             )
                         }
-                        .padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV),
+                        .then(if (msg.bare) Modifier else Modifier.padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         quote?.let { QuoteLine(it, fg, mine, onQuote) }
@@ -202,6 +202,7 @@ fun ChatMessage(
                             content != null -> content(fg)
                             msg.text.isEmpty() -> Unit
                             busy && phase is AgentPhase.Writing -> StreamText(msg.text, fg, true)
+                            msg.at.isNotEmpty() -> Point(POINT_MESSAGE_MENTION) { LiuliText(msg.text, bodyStyle(fg), fg, link, mat.tint, me, max - LiuliBubble.padH * 2, msg.at) }
                             else -> LiuliText(msg.text, bodyStyle(fg), fg, link, mat.tint, me, max - LiuliBubble.padH * 2)
                         }
                         // 写到一半又去读文件 / 跑工具: 状态挂在正文下面, 不把正文挤走

@@ -31,7 +31,7 @@ private const val BACK_ROTATE = 90f
 
 /** 消息栏: 群列表 / 收藏 / 某个群的消息 / 群设置。 */
 @Composable
-fun ChatScreen(model: ChatModel) {
+fun ChatScreen(model: ChatModel, onOpenPlugins: () -> Unit = {}) {
     val g = model.groups
     if (g.favoritesOpen) {
         BackHandler { g.favoritesOpen = false }
@@ -45,7 +45,7 @@ fun ChatScreen(model: ChatModel) {
     }
     if (g.page == ChatPage.SETTINGS) {
         BackHandler { g.page = ChatPage.CHAT }
-        KeepState("chat:set:$open") { GroupSettingsPage(model, open) { g.page = ChatPage.CHAT } }
+        KeepState("chat:set:$open") { GroupSettingsPage(model, open, { g.page = ChatPage.CHAT }, onOpenPlugins) }
         return
     }
     BackHandler { g.close() }

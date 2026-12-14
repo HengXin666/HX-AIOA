@@ -9,6 +9,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.ProgressCards
+import com.hengxin.aioa.ui.agents.rememberNow
+import org.json.JSONObject
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatAction
@@ -65,7 +68,11 @@ internal class GroupHandler(
     private val mention: (() -> Unit)? = null,
     private val unreadAbove: () -> Unit = {},
     private val agentBrand: (Who) -> com.hengxin.aioa.kit.AgentBrand? = { com.hengxin.aioa.kit.brandOf(it.name, it.id) },
+    // 气泡下面一行 (#661): 自己发的 @ 的投递状态
+    private val below: (ServerFrame.Msg) -> (@Composable () -> Unit)? = { null },
 ) : ChatRoomHandler {
+    override fun after(msg: ChatMsg): (@Composable () -> Unit)? = gr.source[msg.id]?.let(below)
+
     override suspend fun send(msg: ChatMsg): Boolean {
         // 点 ! 重发: 认领过的待发按 cid 重发 (上传的重新上传)
         gr.cidOf(msg.id)?.let { cid -> g.pending.firstOrNull { it.cid == cid } }?.let { p ->
@@ -141,7 +148,10 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         m.fwd?.let { Text("转发自 ${it.src}", muted, 12) }
         val bundle = m.bundle
         val html = m.html
+        // 派活进度卡 (#636): 卡片顶替那一行文字
+        val progress = m.progress?.let { runCatching { ProgressCards.parse(JSONObject(it)) }.getOrNull() }
         when {
+            progress != null -> ProgressCardView(progress, rememberNow())
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m) {}; m.acts?.let { NoticeActs(it) } }
             html != null -> HtmlCard(html)

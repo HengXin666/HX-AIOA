@@ -1,4 +1,4 @@
-import type { CloudAgentGroup, CloudQuotaAccount } from "./plugin-cloud-agent";
+import type { CloudAgentGroup, CloudQuotaAccount, CloudQuotaMeter } from "./plugin-cloud-agent";
 import { PATH_CLOUD_AGENT_GATEWAY, PATH_CLOUD_AGENT_PROJECTS } from "./plugin-cloud-agent";
 
 // 云 Agent 按账号组织 (#187): 一个账号 = 唯一 id + 邮箱 + 名称, 下面分聊天对话 (kind main) 与项目对话。
@@ -52,6 +52,35 @@ export type CloudAccountList = { groups: CloudAgentGroup[]; accounts: CloudAccou
 export type CloudProxy = { mode: string; host?: string; port?: number | null };
 export type CloudProxyRotated = { proxy: CloudProxy; probed: number; removed: number };
 export type CloudAccountQuota = CloudQuotaAccount;
+
+// 账号额度徽标 (#653, 切点 ui.connect.quota): 云 Agent 插件的侧栏 / 对话头与群里接入窗口同一算法, 安卓 proto ConnectQuota 同表
+export const CLOUD_QUOTA_WARN = 30;
+export const CLOUD_QUOTA_CRIT = 10;
+const QUOTA_FULL = 100;
+export type CloudQuotaTone = "success" | "warning" | "danger" | "muted";
+// loading: 还没取到; missing: 取不到 (请求失败, 或没绑账号); error: 云端回了错; empty: 云端没给额度; ok: 有剩余
+export type CloudQuotaChip = { state: "loading" | "missing" | "error" | "empty" | "ok"; text: string; tone: CloudQuotaTone; left?: number; title?: string };
+export const CLOUD_QUOTA_TEXT = { loading: "读额度", missing: "额度取不到", error: "额度出错", empty: "无额度数据" } as const;
+
+const quotaUsed = (m: CloudQuotaMeter) => Math.min(QUOTA_FULL, Math.max(0, m.percent ?? (m.limit > 0 ? (m.used / m.limit) * QUOTA_FULL : 0)));
+
+/** 一个账号最紧的那项还剩多少 (%); 没有额度数据时 undefined。 */
+export function cloudQuotaLeft(q?: CloudAccountQuota | null): number | undefined {
+  if (!q || q.error || !q.meters.length) return undefined;
+  return Math.round(Math.min(...q.meters.map((m) => QUOTA_FULL - quotaUsed(m))));
+}
+
+export const cloudQuotaTone = (left: number): CloudQuotaTone => (left <= CLOUD_QUOTA_CRIT ? "danger" : left <= CLOUD_QUOTA_WARN ? "warning" : "success");
+
+/** 徽标的态, 字与语气: q 为 undefined 是还在读, null 是取不到。 */
+export function cloudQuotaChip(q: CloudAccountQuota | null | undefined): CloudQuotaChip {
+  if (q === undefined) return { state: "loading", text: CLOUD_QUOTA_TEXT.loading, tone: "muted" };
+  if (q === null) return { state: "missing", text: CLOUD_QUOTA_TEXT.missing, tone: "muted" };
+  if (q.error) return { state: "error", text: CLOUD_QUOTA_TEXT.error, tone: "danger", title: q.error };
+  const left = cloudQuotaLeft(q);
+  if (left === undefined) return { state: "empty", text: CLOUD_QUOTA_TEXT.empty, tone: "muted" };
+  return { state: "ok", text: `剩 ${left}%`, tone: cloudQuotaTone(left), left };
+}
 
 export type CloudRunStatus = "running" | "done" | "error" | "interrupted" | "timeout";
 export type CloudRun = {

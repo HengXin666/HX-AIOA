@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.cloudagent
 
 import android.content.Context
 import com.hengxin.aioa.net.Api
+import com.hengxin.aioa.proto.ConnectQuota
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -45,9 +46,7 @@ private const val ACCOUNTS = "accounts"
 private const val GROUPS = "groups"
 private const val PROJECTS = "projects"
 
-data class CaGateway(val id: String, val name: String, val base: String, val version: String?, val error: String?, val probed: Boolean, val notify: Boolean = false) {
-    val ok get() = error == null
-}
+// CaGateway 在 app/src/pages 的 CaGatewaysView.kt (#630)
 data class CaGroup(val id: String, val name: String, val collapsed: Boolean)
 data class CaAccount(
     val id: String, val email: String, val name: String, val status: String, val groupId: String,
@@ -58,6 +57,8 @@ data class CaAccount(
     val label get() = name.ifEmpty { email.ifEmpty { id } }
 }
 data class CaAccountList(val groups: List<CaGroup>, val accounts: List<CaAccount>)
+// 工作区里的一个云 Agent (#640): status 是云端实时状态 (working 工作中), 没有就是空闲
+data class CaWorkspaceAgent(val id: String, val name: String, val accountId: String?, val status: String? = null, val accountName: String? = null, val accountEmail: String? = null)
 // status 是云端给的实时状态 (working 工作中 / unread 有未读), 没有就是空闲; activityAt 毫秒, 0 为不知道
 data class CaProject(val id: String, val kind: String, val title: String, val activityAt: Long = 0, val status: String? = null)
 data class CaRun(val messageId: String, val accountId: String?, val projectId: String?, val text: String, val at: Long, val status: String, val error: String?)
@@ -80,6 +81,13 @@ data class CaMessage(val id: String, val mine: Boolean, val text: String, val bl
 data class CaStop(val ok: Boolean, val unsupported: Boolean)
 data class CaMeter(val id: String, val label: String, val used: Double, val limit: Double, val unit: String, val percent: Double, val resetAt: Long)
 data class CaQuotaAccount(val id: String, val name: String, val meters: List<CaMeter>, val error: String?)
+
+/** 账号额度徽标 (#653, 同 Web 协议 cloudQuotaChip, 与插件同一算法): null 是取不到。 */
+internal fun CaQuotaAccount?.chip(): ConnectQuota = if (this == null) ConnectQuota.MISSING else ConnectQuota.of(error, meters.map(::usedOf))
+
+/** 群资料候选的额度字 (#640): 同徽标的字, 取不到, 出错, 没给各写各的, 不编数字。 */
+internal fun CaQuotaAccount?.quotaLabel(): String = chip().text
+
 data class CaChat(val gateway: String, val accountId: String, val projectId: String)
 data class CaSent(val messageId: String?)
 data class CaReply(val pending: Boolean, val reply: CaMessage?)
@@ -89,6 +97,16 @@ private fun JSONObject.s(k: String) = optString(k).ifEmpty { null }
 private fun <T> JSONArray?.map(f: (JSONObject) -> T): List<T> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it)?.let(f) }
 
 internal fun parseGateways(b: JSONObject): List<CaGateway> = b.optJSONArray("gateways").map(::parseGateway)
+
+internal fun parseWorkspaceAgents(b: JSONObject): List<CaWorkspaceAgent> {
+    val accounts = b.optJSONArray(ACCOUNTS).map { it.optString(K_ID) to it }.toMap()
+    return b.optJSONArray("agents").map {
+        val account = accounts[it.s(K_ACCOUNT).orEmpty()]
+        val accountName = account?.optString("name").orEmpty()
+        val accountEmail = account?.optString("handle").orEmpty()
+        CaWorkspaceAgent(it.optString(K_ID), it.optString(K_NAME), it.s(K_ACCOUNT), it.s("status"), accountName.ifEmpty { null }, accountEmail.ifEmpty { null })
+    }
+}
 
 private fun parseGateway(o: JSONObject): CaGateway {
     val h = o.optJSONObject("health")
@@ -160,6 +178,8 @@ internal class CloudAgentApi(private val context: Context) {
     private fun acc(id: String, accountId: String, vararg tail: String) = gw(id, ACCOUNTS, accountId) + tail
 
     suspend fun gateways(health: Boolean = false) = parseGateways(call(GET, listOf(CA_GATEWAYS), query = if (health) mapOf("health" to "1") else emptyMap()))
+    /** 网关工作区里的 Agent (#640): 接入窗口与群资料管理弹层的 "接哪个账号" 候选。 */
+    suspend fun workspaceAgents(id: String): Result<List<CaWorkspaceAgent>> = runCatching { parseWorkspaceAgents(call(GET, gw(id, "workspace"))) }
     suspend fun add(name: String, base: String, token: String) {
         call(POST, listOf(CA_GATEWAYS), JSONObject().put(K_NAME, name).put("base", base).put("token", token))
     }

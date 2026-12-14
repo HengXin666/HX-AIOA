@@ -1,6 +1,7 @@
 import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
 import type { AgentMode } from "./chat";
-import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxMentionMode, type CtxPerm } from "./ctx";
+import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
+import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
 
 // 接入弹窗 (#586): 名称与高级设置; 两端只照这张表画, 加一项设置只动表与 connectTokenBody / connectPollBody
 
@@ -77,25 +78,32 @@ export function connectValues(k: AgentKind, v: ConnectValues = {}): Record<Conne
   return out;
 }
 
-/** 收起时 "高级设置" 次行的一句: 每项取值的名字, 用 · 隔开。 */
-export function connectSummary(k: AgentKind, v: ConnectValues = {}): string {
+/** 收起时 "高级设置" 次行的一句: 每项取值的名字, 用 · 隔开; 项随 connectOptionsOf 变。 */
+export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: AgentProduct, workspace = false): string {
   const all = connectValues(k, v);
-  return CONNECT_OPTIONS[k].map((o) => `${o.label} ${all[o.id].map((x) => o.choices.find((c) => c.value === x)!.label).join(" ")}`).join(" · ");
+  return connectOptionsOf(k, product, workspace).map((o) => `${o.label} ${all[o.id].flatMap((x) => o.choices.find((c) => c.value === x)?.label ?? []).join(" ")}`).join(" · ");
 }
 
-/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交。 */
-export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}): CtxGrantCreate {
+/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交; workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档)。 */
+export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false, target?: CtxGrantTarget): CtxGrantCreate {
   const all = connectValues(k, v);
-  const perms = CTX_PERMS.filter((p) => all.perms.includes(p));
-  const ttl = Number(all.ttl[0]);
+  const ws = workspace && offersWorkspace(k, "online");
+  const tgt = k === "cloud-user" ? target : undefined;
+  // 选了网关账号的 Hark 走网关 (#640): 令牌只读, 群里 @ 它由服务端经网关转过去, 回复发回群 (#672), 谁能 @ 默认群里所有人
+  const manual = k === "cloud-user" && isManual(product);
+  // Hark 读群, 发只用来归档每轮回复, 不收群消息, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
+  const perms = manual ? (tgt ? ["read" as CtxPerm] : [...MANUAL_PERMS]) : CTX_PERMS.filter((p) => all.perms.includes(p));
+  const ttl = ws ? 0 : Number(all.ttl[0]);
   return {
     kind: k,
     name: name.trim(),
     scope: { kind: "room", channel },
     perms,
-    mention: { mode: all.mention[0] as CtxMentionMode },
+    mention: { mode: manual ? (tgt ? "all" : "self") : (all.mention[0] as CtxMentionMode) },
     ...(ttl > 0 ? { ttlDays: ttl } : {}),
     ...(product ? { product } : {}),
+    ...(ws ? { workspace: true } : {}),
+    ...(tgt ? { target: tgt } : {}),
   };
 }
 
@@ -105,3 +113,160 @@ export function connectPollBody(channel: string, name: string, task: string, pro
   const all = connectValues("cloud-poll", v);
   return { name: name.trim(), reads: [channel], mode: all.mode[0] as AgentMode, task: task.trim(), ...(product ? { product } : {}) };
 }
+
+// 同时接入工作区 (#612 P8, 设计 workspace-mapping.md 第 5 节): 群有映射时用户触发的云 Agent 多一行开关, 默认开; 两端照这几项画
+export const CONNECT_WORKSPACE = "同时接入工作区";
+// 开着时它常驻, 顶部用户触发的 "用完就失效" 不再适用, 这句当场说破 (#630 交互评审 r2)
+export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回";
+export const CONNECT_WORKSPACE_OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」";
+export const CONNECT_WORKSPACE_DEFAULT = true;
+export const CONNECT_USER_NOTE = "接入后在群里 @ 它下指令";
+/** 群的工作区映射对接入窗口来说的三种样子: 没有 / 在线 / 离线; 读不到映射按没有算。 */
+export type ConnectWorkspace = "none" | "online" | "offline";
+export const connectWorkspaceOf = (w: ChatWorkspace | null | undefined): ConnectWorkspace => (!w?.mapping ? "none" : w.status.online ? "online" : "offline");
+/** 只有用户触发的云 Agent 经映射接工作区 (本地 Agent 本来就在本机目录, 定时巡群不走外接令牌)。 */
+export const offersWorkspace = (k: AgentKind, ws: ConnectWorkspace): boolean => k === "cloud-user" && ws !== "none";
+const isManual = (p: AgentProduct | undefined): boolean => !!p && MANUAL_PRODUCTS.includes(p);
+/** 只在自己对话里派活的产品 (Hark): 选中后名称上方用提示条写明, 不是灰字脚注 (#630 交互评审)。 */
+export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => k === "cloud-user" && isManual(product);
+
+/** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 也去掉权限与谁能 @ (同服务端)。 */
+export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false): readonly ConnectOption[] {
+  // 接工作区: 去掉有效期; Hark 权限固定 (读与归档用的发, 不领单, #612 Hark 的边界): 接不接工作区都去掉权限与谁能 @ (#635)
+  const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(isManual(product) ? (["perms", "mention"] as const) : [])];
+  if (!drop.length) return CONNECT_OPTIONS[k];
+  return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id));
+}
+
+/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 别的种类没有。 */
+export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false): string => (k !== "cloud-user" ? "" : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : CONNECT_USER_NOTE);
+
+// 接哪个账号 (#640): 主人已接入的网关里的云 Agent, 按网关分组; value 是 网关/Agent, 同名的默认选中
+export const CONNECT_TARGET_PICK = "接哪个账号";
+export const CONNECT_TARGET_GATEWAY = "网关";
+export const CONNECT_TARGET_NONE = "先在 云 Agent 里接入网关, 就能把接入说明直接发给它";
+export const CONNECT_TARGET_GO = "去接入网关";
+// 选了网关账号 (#645): 按钮直接接入, 名称默认跟账号名走 (群里重名加序号), 主人改过就不再跟
+export const CONNECT_JOIN = "接入";
+export const CONNECT_JOINING = "正在接入";
+export const connectTargetName = (t: { label: string }, room: Iterable<string>): string => defaultAgentName(t.label, room);
+export const CONNECT_TARGET_NOTE = "接入说明发到这个账号的新对话, 群里交给它的事也发到那里";
+/** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */
+export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
+// groupName: 云 Agent 插件里账号所在的分组 (#647), 候选列表按它分段; 没分组的放最后 (CONNECT_TARGET_UNGROUPED)
+export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string };
+export function connectTargetsOf(list: readonly { id: string; name: string; agents: readonly { id: string; name: string; accountId?: string; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string }[] }[]): ConnectTarget[] {
+  return list.flatMap((g) => g.agents.map((a) => ({ value: `${g.id}/${a.id}`, gateway: g.id, gatewayName: g.name, label: a.name, target: { gateway: g.id, agentId: a.id, ...(a.accountId ? { accountId: a.accountId } : {}) }, ...(a.status ? { status: a.status } : {}), ...(a.quota ? { quota: a.quota } : {}), ...(a.accountName ? { accountName: a.accountName } : {}), ...(a.accountEmail ? { accountEmail: a.accountEmail } : {}), ...(a.groupName ? { groupName: a.groupName } : {}) })));
+}
+export const CONNECT_TARGET_UNGROUPED = "未分组";
+/** 一个网关的候选按插件分组分段 (#647): 段的先后照 order (插件里的分组顺序), 没分组的一段放最后; 没有任何分组时只有一段, 名字为空。 */
+export function connectTargetSections(items: readonly ConnectTarget[], order: readonly string[] = []): { name: string; items: ConnectTarget[] }[] {
+  if (!items.some((t) => t.groupName)) return [{ name: "", items: [...items] }];
+  const names = [...new Set(items.map((t) => t.groupName ?? ""))].sort((a, b) => (a ? (order.includes(a) ? order.indexOf(a) : 1e6) : 2e6) - (b ? (order.includes(b) ? order.indexOf(b) : 1e6) : 2e6));
+  return names.map((n) => ({ name: n || CONNECT_TARGET_UNGROUPED, items: items.filter((t) => (t.groupName ?? "") === n) }));
+}
+/** 跳到云 Agent 插件里这个账号 (#647), 给了对话就直达那个对话: 段是 [接入, 账号, 会话] (core/nav onNavPath)。 */
+export const connectTargetPath = (t: CtxGrantTarget): string[] => [t.gateway, ...(t.accountId ? [t.accountId, ...(t.projectId ? [t.projectId] : [])] : [])];
+// 自动接入后等待时的实时对话 (#647)
+export const CONNECT_LIVE_TITLE = "接入对话";
+export const CONNECT_LIVE_EMPTY = "接入说明已发出, 正在等 Agent 读取并登录";
+export const CONNECT_LIVE_OPEN = "打开完整对话";
+export const CONNECT_TARGET_MANAGE = "在云 Agent 里打开这个账号";
+// 网关没送到 (#645 服务端原话的开头) 时就地给 "换 IP 再接入" (#651): 多半是账号出口 IP 被拦, 不用跑去云 Agent 里换
+export const CONNECT_DELIVER_FAIL = "网关没送到";
+export const CONNECT_ROTATE_RETRY = "换一个可用 IP 再接入";
+export const CONNECT_ROTATING = "正在换 IP";
+/** 这次失败能不能就地换 IP 重试 (#651): 选了带账号的网关目标, 且是网关没送到。 */
+export const connectCanRotate = (err: string, t?: { accountId?: string }): boolean => !!t?.accountId && err.startsWith(CONNECT_DELIVER_FAIL);
+// 选了网关账号后失败只留一个重试入口, 放在底部主按钮位 (#654 盲审): 网关没送到是换 IP 再接入, 别的失败是重试接入
+export const CONNECT_RETRY = "重试接入";
+export type ConnectRetry = "rotate" | "retry";
+export const connectRetryOf = (err: string, t?: { accountId?: string }): ConnectRetry | null => (!err || !t ? null : connectCanRotate(err, t) ? "rotate" : "retry");
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** 默认选中: 只有一个候选就选它, 否则选与名字同名的; 都没有不选。 */
+export const connectTargetDefault = (all: readonly ConnectTarget[], name: string): string => (all.length === 1 ? all[0]!.value : (all.find((t) => sameName(t.label, name))?.value ?? ""));
+
+// 接工作区时颁发失败的就地说明 (P7: 建连接令牌失败 502 且外接令牌已收回, 没映射 409); 别的状态照服务端原话; 开关一律叫「同时接入工作区」
+const WORKSPACE_ISSUE_ERROR: Readonly<Record<number, string>> = {
+  502: "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
+  // 409 后两端重读映射, 没了这一行就收起, 所以不再叫人去关它
+  409: "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
+};
+// 502 只认 hxoa 插件自己的 (code "hxoa"): 网关没送到 (#645, code "gateway") 等别的 502 照服务端原话, 免得被说成 hxoad 没连上 (#649); 带上服务端给的原因
+const WORKSPACE_ISSUE_CODE = "hxoa";
+export const workspaceIssueError = (status: number, code?: string, detail?: string): string | null => {
+  if (status === 502 && code !== undefined && code !== WORKSPACE_ISSUE_CODE) return null;
+  const hint = WORKSPACE_ISSUE_ERROR[status];
+  return hint ? (status === 502 && detail ? `${hint}。原因: ${detail}` : hint) : null;
+};
+
+// 接入进度 (#653, 切点 ui.connect.progress): 自动接入时窗口顶部的时间线, 不当黑盒; 两端同一张表, 每步带状态, 时间与判断依据
+export type ConnectStepId = "issued" | "delivered" | "replied" | "opened" | "listening";
+// revoked: 颁发过但因下一步失败被服务端收回, 不算完成也不算失败 (#654 盲审: 图标与状态一致)
+export type ConnectStepState = "done" | "active" | "failed" | "pending" | "revoked";
+export type ConnectStep = { id: ConnectStepId; title: string; state: ConnectStepState; at?: number; basis: string };
+export const CONNECT_STEP_TITLE: Readonly<Record<ConnectStepId, string>> = {
+  issued: "颁发令牌",
+  delivered: "经网关送达接入说明",
+  replied: "Agent 回复 / 处理",
+  opened: "Agent 打开接入链接",
+  listening: "登录并在听",
+};
+export const CONNECT_STEPS: readonly ConnectStepId[] = ["issued", "delivered", "replied", "opened", "listening"];
+export const CONNECT_PROGRESS_TITLE = "接入进度";
+export const CONNECT_STEP_STATE_TEXT: Readonly<Record<ConnectStepState, string>> = { done: "完成", active: "进行中", failed: "失败", pending: "等待", revoked: "已收回" };
+// 接入窗口账号条上的一句状态, 与进度同源 (#654 盲审: 头上不再显示与进度矛盾的 "连接中")
+export const CONNECT_PROGRESS_STATUS = { failed: "接入失败", done: "已接入", active: "接入中" } as const;
+// 进度要的输入: grant 是颁发回来的授权 (轮询授权读接口刷新 opened / joined / used), err 是颁发失败的原话 (网关没送到时授权已被服务端收回)
+export type ConnectProgressIn = {
+  grant?: { id: string; created: number; delivered?: number; opened?: number; joined?: number; used?: number; target?: CtxGrantTarget | null };
+  issuing?: boolean;
+  err?: string;
+  // 接入对话里 Agent 发的消息时间 (毫秒), 与账号此刻的忙闲
+  replies?: readonly number[];
+  status?: string;
+  // agent_joined 帧到达的时间 (授权还没重读到 joined 时用)
+  joinedAt?: number;
+};
+const BUSY_STATUS = ["working", "busy"];
+
+/** 五步的状态: 第一步没完成的是进行中 (失败的停在那一步), 之后的都是等待; 已完成的带时间与依据。 */
+export function connectProgress(x: ConnectProgressIn): ConnectStep[] {
+  const g = x.grant;
+  const t = g?.target ?? undefined;
+  const sentAt = g?.delivered ?? g?.created;
+  const reply = sentAt === undefined ? undefined : (x.replies ?? []).filter((r) => r >= sentAt).sort((a, b) => a - b)[0];
+  const joined = g?.joined ?? x.joinedAt;
+  const raw: Record<ConnectStepId, Omit<ConnectStep, "id" | "title" | "state"> & { ok: boolean; fail?: boolean; revoked?: boolean }> = {
+    issued: g ? { ok: true, at: g.created, basis: `授权 ${g.id}` } : x.err ? { ok: true, revoked: true, basis: "服务端颁发后因送达失败已收回" } : { ok: false, basis: x.issuing ? "正在颁发外接令牌" : "还没颁发" },
+    delivered: g && t?.projectId ? { ok: true, ...(sentAt ? { at: sentAt } : {}), basis: `账号 ${t.accountId ?? t.agentId} · 对话 ${t.projectId}` } : x.err ? { ok: false, fail: true, basis: x.err } : { ok: false, basis: "等服务端经网关把接入说明发到所选账号的新对话" },
+    replied: reply !== undefined ? { ok: true, at: reply, basis: "接入对话里出现 Agent 的新消息" } : BUSY_STATUS.includes(x.status ?? "") ? { ok: true, basis: "账号状态 工作中" } : { ok: false, basis: "等接入对话里出现 Agent 的消息, 或账号变成工作中" },
+    opened: g?.opened ? { ok: true, at: g.opened, basis: "服务端记录接入链接被读取" } : { ok: false, basis: "等 Agent 读取接入链接 (服务端会记下第一次读取)" },
+    listening: joined ? { ok: true, at: joined, basis: g?.used ? "令牌首次调用 (agent_joined), 最近一次在用" : "令牌首次调用 (agent_joined)" } : { ok: false, basis: "等 Agent 用令牌登录并开始收消息" },
+  };
+  let open = true;
+  return CONNECT_STEPS.map((id) => {
+    const r = raw[id];
+    const state: ConnectStepState = r.revoked ? "revoked" : r.ok ? "done" : !open ? "pending" : r.fail ? "failed" : "active";
+    if (!r.ok) open = false;
+    return { id, title: CONNECT_STEP_TITLE[id], state, ...(r.at !== undefined ? { at: r.at } : {}), basis: r.basis };
+  });
+}
+
+/** 账号条上的状态: 有一步失败是接入失败, 全部完成是已接入, 否则接入中。 */
+export const connectProgressStatus = (steps: readonly ConnectStep[]): string =>
+  steps.some((s) => s.state === "failed") ? CONNECT_PROGRESS_STATUS.failed : steps.every((s) => s.state === "done") ? CONNECT_PROGRESS_STATUS.done : CONNECT_PROGRESS_STATUS.active;
+
+/** 时间线头上的一句: 正在等哪一步, 已等多久 (从上一步完成或颁发算起); 全部完成或失败时写结果。 */
+export function connectProgressLine(steps: readonly ConnectStep[], now: number, since?: number): string {
+  const failed = steps.find((s) => s.state === "failed");
+  if (failed) return `${failed.title}失败`;
+  const active = steps.find((s) => s.state === "active");
+  if (!active) return "已接入";
+  const prev = [...steps].reverse().find((s) => s.state === "done" && s.at !== undefined)?.at ?? since;
+  return prev === undefined ? `正在等: ${active.title}` : `正在等: ${active.title} · 已等 ${waitText(now - prev)}`;
+}
+const waitText = (ms: number): string => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`;
+};

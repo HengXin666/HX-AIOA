@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -64,10 +65,10 @@ fun PillButton(label: String, style: ButtonStyle, enabled: Boolean = true, onCli
 
 /** 细进度条, 只画两层圆角矩形。 */
 @Composable
-fun ProgressBar(value: Float) {
+fun ProgressBar(value: Float, color: Color = Aioa.colors.accent) {
     val c = Aioa.colors
     Box(Modifier.fillMaxWidth().height(4.dp).clip(BUTTON_SHAPE).background(c.surfaceAlt)) {
-        Box(Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).height(4.dp).clip(BUTTON_SHAPE).background(c.accent))
+        Box(Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).height(4.dp).clip(BUTTON_SHAPE).background(color))
     }
 }
 

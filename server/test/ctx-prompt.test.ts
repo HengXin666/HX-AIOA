@@ -80,7 +80,7 @@ test("接入语按产品 (#413): 改了某产品的提示词, 新颁发的接入
 
 test("用户触发的云 Agent (#534): 临时令牌, 轮询等活, 办完自行结束; 用服务端定义的那份指引, 乱写种类拒收", async () => {
   const p = await issue(["read", "listen", "send"], "Hark", { kind: "cloud-user", product: "claude" });
-  assert.ok(p.includes("用户触发") && p.includes("HXAIOA_HOME") && p.includes("hxaioa ctx send"), "云 Agent 指引, 产品不影响");
+  assert.ok(p.includes("持久工具") && p.includes("HXAIOA_HOME") && p.includes("hxaioa ctx send"), "云 Agent 指引, 产品不影响");
   assert.ok(p.includes("hxaioa ctx listen --poll") && p.includes("hxaioa ctx done"));
   await assert.rejects(post(["read"], "乱写种类", { kind: "cloud-poll" }), { status: 400 });
   const r = await post(["read"], "种类", { kind: "cloud-user" });
@@ -88,14 +88,14 @@ test("用户触发的云 Agent (#534): 临时令牌, 轮询等活, 办完自行�
   assert.equal((await post(["read"], "默认")).body.grant.kind, "local");
 });
 
-test("云 Agent 选产品 (#571): 用户触发按 CLOUD_PRODUCTS 收并存下, 指引与网页标题带产品名, 兜底的其他不写; 本地才有的产品拒收", async () => {
+test("云 Agent 选产品 (#571): 用户触发按 CLOUD_PRODUCTS 收并存下, 网页标题带产品名, 兜底的其他不写; 本地才有的产品拒收", async () => {
   const r = await post(["read", "listen", "send"], "云产品", { kind: "cloud-user", product: "manus" });
   assert.equal(r.body.grant.product, "manus");
   const g = await setupGuide(r.core, "https://aioa.test", r.body.token as string, null);
   assert.equal(g?.product, "Manus");
-  assert.ok(g?.text.startsWith("帮我在 Manus 里接入") && g.text.includes("用户触发"), "指引带产品名");
+  assert.ok(g?.text.startsWith("## 令牌权限"), "产品名在页标题 (#657), 正文直接从权限开始, 没有自我介绍 (#659)");
   const other = await issue(["read", "listen", "send"], "云其他", { kind: "cloud-user", product: "other" });
-  assert.ok(other.startsWith("你是 HX-AIOA"), "其他云 Agent 不写产品名");
+  assert.ok(other.startsWith("## 令牌权限"), "其他云 Agent 同一份正文");
   await assert.rejects(post(["read"], "本地产品", { kind: "cloud-user", product: "codex" }), { status: 400 });
   await assert.rejects(post(["read"], "云产品给本地", { product: "manus" }), { status: 400 });
 });
@@ -110,4 +110,18 @@ test("网页指引 (#534): 认不出或已吊销的凭据给不出指引", async
   const r = await post(["read"], "吊销");
   assert.equal(await setupGuide(r.core, "https://aioa.test", "hxc_nope", null), null);
   assert.equal(await setupGuide(r.core, "https://aioa.test", "random", null), null);
+});
+
+test("接入进度 (#653): 打开接入链接记进授权 opened, 只记第一次, 经授权读接口下发", async () => {
+  const r = await post(["read", "send"], "进度");
+  const token = r.body.token as string;
+  const id = (r.body.grant as { id: string }).id;
+  assert.equal((r.body.grant as { opened?: number }).opened, undefined, "颁发时还没打开");
+  await setupGuide(r.core, "https://aioa.test", token, "curl/8");
+  const first = r.core.ctx.store.grant(id)!.opened;
+  assert.ok(first && first > 0);
+  await setupGuide(r.core, "https://aioa.test", token, null);
+  assert.equal(r.core.ctx.store.grant(id)!.opened, first, "再打开不改");
+  const list = await call(r.core, CTX_GRANT_ROUTES, memberWho(ISSUER), "GET", "/api/v1/ctx-grants");
+  assert.equal((list.body.grants as { id: string; opened?: number }[]).find((g) => g.id === id)?.opened, first);
 });

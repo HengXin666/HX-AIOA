@@ -50,6 +50,8 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitPeoplePicker: () => [ui.text(`${HOST_ONLY} (找人: 搜索, 多选, 选身份)`, { tone: "muted", size: "s" })],
   KitEntityHead: () => [ui.text(`${HOST_ONLY} (账号, 群, 成员, Agent 资料卡与资料页的头)`, { tone: "muted", size: "s" })],
   kitToast: () => [ui.text(`${HOST_ONLY} (底部轻提示: "已保存", 失败带重试; 插件动作回 toast 时宿主用它显示)`, { tone: "muted", size: "s" })],
+  KitConfirm: () => [ui.text(`${HOST_ONLY} (危险操作先确认; 插件动作写 confirm 时宿主用它弹, 标题 "动词 对象?", 右键同一个动词)`, { tone: "muted", size: "s" })],
+  KitOverlay: () => [ui.text(`${HOST_ONLY} (弹窗与抽屉: 标题, 说明, 内容, 底部 取消 + 主按钮)`, { tone: "muted", size: "s" })],
   KitCopy: () => [ui.text(`${HOST_ONLY} (复制按钮与长文本复制框; 插件动作回 copy 时宿主用它复制并提示)`, { tone: "muted", size: "s" })],
   KitGlow: () => [ui.text(`${HOST_ONLY} (流光着色: 复制成功扫一次, Agent "思考中" 常驻文字高光)`, { tone: "muted", size: "s" })],
   KitMenu: () => [ui.text(`${HOST_ONLY} (长按 / 右键 / ⋯ 打开的对象菜单)`, { tone: "muted", size: "s" })],
@@ -91,6 +93,43 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitTable: () => [ui.table(["日期", "最低", "最高", "均价"], [["11-28", "¥4,299", "¥4,599", "¥4,420"], ["11-29", "¥4,199", "¥4,499", "¥4,350"]])],
   KitMedia: () => [ui.image(SAMPLE_IMAGE, "待办插件的图标")],
   KitLink: () => [ui.link("插件界面写法 (plugin-ui.md)", SAMPLE_LINK)],
+  // 1.3 (#612): Agent 一眼看全
+  KitAgentCard: (now) => [
+    {
+      t: "cards",
+      items: [
+        {
+          id: "c1",
+          prefix: "oa_2/",
+          title: "p2",
+          state: "doing",
+          fresh: ui.badge("新 2 检查点", "primary"),
+          plan: { i: 3, n: 8, step: "写两端渲染" },
+          ckpt: { label: "impl", text: "协议节点定稿", time: ui.time(now - 5 * MIN_MS, "ago") },
+          now: { text: "pnpm run typecheck", time: { at: now - 40_000, fmt: "span", label: "已跑 " } },
+          err: { label: "命令失败", text: "build: TS2322", tone: "muted", note: "已解决" },
+          facts: [ui.cell("改了", "8 个文件"), ui.cell("操作", "57 次")],
+          fold: "原始操作流",
+          detail: [{ t: "rail", items: [{ id: "1", time: ui.time(now - MIN_MS, "clock"), label: "写入", tone: "success", text: "src/a.ts", fresh: true }] }],
+        },
+      ],
+    },
+  ],
+  KitGroup: () => [{ t: "group", title: "HX-AIOA", icon: "folder", badge: ui.badge("home 库", "muted"), count: "2 个 Agent", nodes: [ui.text("这一组的内容 (如 Agent 卡片)")] }],
+  KitRail: (now) => [
+    {
+      t: "rail",
+      peek: 2,
+      items: [
+        { id: "1", time: ui.time(now - MIN_MS, "clock"), label: "执行", tone: "primary", text: "pnpm test", note: "运行中", fresh: true },
+        { id: "2", time: ui.time(now - 3 * MIN_MS, "clock"), label: "写入", tone: "success", text: "src/a.ts" },
+        { id: "3", time: ui.time(now - 5 * MIN_MS, "clock"), label: "读取", tone: "muted", text: "AGENTS.md" },
+      ],
+    },
+  ],
+  KitChipList: () => [{ t: "chips", title: "改过的文件", path: true, peek: 3, items: ["src/a.ts", "src/ui/b.tsx", "docs/c.md", "test/d.test.ts"] }],
+  KitAttention: (now) => [{ t: "attention", rows: [{ id: "1", who: "oa_2/p4", what: "提交检查未过", text: "check-aop: 新文件没登记", tone: "danger", time: ui.time(now - 9 * MIN_MS, "ago"), action: ui.action("demo", "打开", { args: { what: "需要你看" } }) }] }],
+  KitDigest: () => [{ t: "digest", title: "自上次查看以来", items: [ui.cell("个检查点", "4"), ui.cell("次失败", "1", "danger")], note: "来自 2 个 Agent", action: ui.action("demo", "全部标为已看", { args: { what: "已看" } }) }],
 };
 
 // 已定契约还没实现的件 (planned, #535) 等两端做出来再进画廊

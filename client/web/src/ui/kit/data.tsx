@@ -2,8 +2,9 @@ import { Alert, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Badge } from "@hx/ui/ui/badge";
 import { Progress } from "@hx/ui/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@hx/ui/ui/table";
-import { ExternalLink } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { ExternalLink, ImageIcon, Maximize2 } from "lucide-react";
+import { Fragment, useState, type ReactNode } from "react";
+import { KitImageViewer } from "./image-viewer";
 import { KIT_ALERT, KIT_BADGE, KIT_BAR, KIT_DOT, KIT_TEXT, type KitTone } from "./tone";
 
 // 数据与提示件 (#214): 数字格, 小事实, 进度, 表格, 图片, 链接, 文字, 提示条
@@ -80,13 +81,21 @@ export function KitSteps({ i, n, label, tone = "primary", live }: { i: number; n
   );
 }
 
+// 数字列 (38.6k, ¥1,241, -9%, 12-12 这类) 右对齐等宽, 便于上下比较
+const NUMERIC = /^[-+]?[¥$]?\d[\d.,:-]*\s*(%|k|K|万|亿|天|次)?$/;
+const isNumericCol = (rows: ReactNode[][], j: number) => rows.length > 0 && rows.every((r) => r[j] === "-" || (typeof r[j] === "string" && NUMERIC.test(r[j] as string)));
+
 export function KitTable({ cols, rows }: { cols: ReactNode[]; rows: ReactNode[][] }) {
+  const right = cols.map((_, j) => isNumericCol(rows, j));
+  const align = (j: number) => (right[j] ? "text-right tabular-nums" : undefined);
   return (
     <Table>
       <TableHeader>
         <TableRow>
           {cols.map((c, i) => (
-            <TableHead key={i}>{c}</TableHead>
+            <TableHead key={i} className={align(i)}>
+              {c}
+            </TableHead>
           ))}
         </TableRow>
       </TableHeader>
@@ -94,7 +103,9 @@ export function KitTable({ cols, rows }: { cols: ReactNode[]; rows: ReactNode[][
         {rows.map((r, i) => (
           <TableRow key={i}>
             {r.map((x, j) => (
-              <TableCell key={j}>{x}</TableCell>
+              <TableCell key={j} className={align(j)}>
+                {x}
+              </TableCell>
             ))}
           </TableRow>
         ))}
@@ -103,13 +114,35 @@ export function KitTable({ cols, rows }: { cols: ReactNode[]; rows: ReactNode[][
   );
 }
 
-export function KitMedia({ url, alt, height }: { url: string; alt?: string; height?: number }) {
-  return <img src={url} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" className="max-h-64 max-w-full rounded-md object-contain" style={height ? { height } : undefined} />;
+/** 一张图: 按内容宽度显示, 点开 KitImageViewer 看大图 (image.md); onOpen 返回 true 表示宿主已处理; 取不到退回 "图片: 说明" 链接行。 */
+export function KitMedia({ url, alt, height, onOpen }: { url: string; alt?: string; height?: number; onOpen?: () => boolean }) {
+  const [view, setView] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <a href={url} {...EXTERNAL} className="inline-flex items-center gap-1.5 text-sm text-sem-info hover:underline">
+        <ImageIcon className="size-4 text-sem-text-muted" />
+        {alt ? `图片: ${alt}` : "查看图片"}
+      </a>
+    );
+  return (
+    <>
+      <button type="button" aria-label={alt ? `看大图: ${alt}` : "看大图"} onClick={() => onOpen?.() || setView(true)} className="group relative block w-full cursor-zoom-in overflow-hidden rounded-md border border-sem-border">
+        <img src={url} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="max-h-[40rem] w-full object-contain" style={height ? { height } : undefined} />
+        <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-sem-background/85 px-2 py-1 text-xs text-sem-text shadow-sm group-hover:bg-sem-background">
+          <Maximize2 className="size-3.5" />
+          看大图
+        </span>
+      </button>
+      <KitImageViewer images={[{ src: url, alt: alt ?? "" }]} open={view} onClose={() => setView(false)} />
+    </>
+  );
 }
 
-export function KitLink({ label, url }: { label: ReactNode; url: string }) {
+/** 外部链接; onOpen 返回 true 表示宿主已处理 (不再走默认的新标签页)。 */
+export function KitLink({ label, url, onOpen }: { label: ReactNode; url: string; onOpen?: () => boolean }) {
   return (
-    <a href={url} {...EXTERNAL} className="inline-flex items-center gap-1 text-sm text-sem-info hover:underline">
+    <a href={url} {...EXTERNAL} onClick={(e) => onOpen?.() && e.preventDefault()} className="inline-flex items-center gap-1 text-sm text-sem-info hover:underline">
       {label}
       <ExternalLink className="size-3.5" />
     </a>
@@ -120,12 +153,13 @@ export function KitText({ size = "m", tone = "default", children }: { size?: key
   return <p className={`break-words ${TEXT_SIZE[size]} ${KIT_TEXT[tone]}`}>{children}</p>;
 }
 
-/** 提示条: 出错, 要登录, 额度用完; 右侧可放一个动作。 */
-export function KitNotice({ tone, title, action, children }: { tone: KitTone; title?: ReactNode; action?: ReactNode; children: ReactNode }) {
+/** 提示条: 出错, 要登录, 额度用完; 右侧可放一个动作; icon 在左 (同安卓 KitNotice 的 icon), 正文用正文色 (同安卓)。 */
+export function KitNotice({ tone, title, icon, action, children }: { tone: KitTone; title?: ReactNode; icon?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <Alert variant={KIT_ALERT[tone]}>
+      {icon}
       {title && <AlertTitle>{title}</AlertTitle>}
-      <AlertDescription className="flex flex-wrap items-center gap-2 break-words">
+      <AlertDescription className="flex flex-wrap items-center gap-2 break-words text-sem-text">
         <span className="min-w-0 flex-1">{children}</span>
         {action}
       </AlertDescription>

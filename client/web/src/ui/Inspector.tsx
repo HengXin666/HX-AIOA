@@ -6,6 +6,10 @@ import { chats, titleOf } from "../core/chats";
 import { AddMenu } from "./chat/connect/AddMenu";
 import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
+import { RailAgents } from "./chat/MentionDelivery";
+import { MEMBERS_LABEL } from "./chat/mention-groups";
+import { useChatBots, useChatPolls } from "../core/ctx";
+import { MENTION_AGENTS_LABEL } from "@hx-aioa/protocol";
 import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { Hero } from "./chat/info/InfoPage";
 import { openInfo, useInfoWho } from "./chat/info/who";
@@ -79,19 +83,28 @@ function SeeAll({ channel, page, label = "全部" }: { channel: string; page: In
   );
 }
 
+// Agent 与人分两段各自计数 (#661, 同安卓成员页): "Agent 7" 在前, "群成员 5 人 · 3 在线" 只数人
 function Members({ channel, total, who }: { channel: string; total: number; who: InfoWho }) {
   const ms = useMembers(channel, RAIL_MEMBERS);
   const online = ms.online?.online.length;
+  const agents = (useChatBots(channel)?.length ?? 0) + (useChatPolls(channel)?.length ?? 0);
   return (
-    <Section title="群成员" count={`${total} 人${online !== undefined ? ` · ${online} 在线` : ""}`} action={
-        <span className="flex items-center gap-1">
-          <AddMenu channel={channel} who={who} />
-          <SeeAll channel={channel} page="members" />
-        </span>
-      }
-    >
-      <MemberList ms={ms} />
-    </Section>
+    <>
+      {agents > 0 && (
+        <Section title={MENTION_AGENTS_LABEL} count={String(agents)}>
+          <RailAgents channel={channel} />
+        </Section>
+      )}
+      <Section title={MEMBERS_LABEL} count={`${total} 人${online !== undefined ? ` · ${online} 在线` : ""}`} action={
+          <span className="flex items-center gap-1">
+            <AddMenu channel={channel} who={who} />
+            <SeeAll channel={channel} page="members" />
+          </span>
+        }
+      >
+        <MemberList ms={ms} />
+      </Section>
+    </>
   );
 }
 

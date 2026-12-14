@@ -1,5 +1,20 @@
 package com.hengxin.aioa.proto
 
+/** 接哪个账号 (#640, 同协议 CtxGrantTarget): 网关里的云 Agent; 管理弹层改目标也用它 (#641)。 */
+data class CtxGrantTarget(val gateway: String, val agentId: String, val accountId: String? = null, val projectId: String? = null)
+
+/** 网关里的一个云 Agent (#640); status 是云端给的工作状态, 没有就不写。 */
+data class ConnectAgent(val id: String, val name: String, val accountId: String? = null, val status: String? = null, val quota: String? = null, val accountName: String? = null, val accountEmail: String? = null, val groupName: String? = null)
+
+/** 一个已接入的网关 (#640), 候选按它分组。 */
+data class ConnectGateway(val id: String, val name: String, val agents: List<ConnectAgent>)
+
+/** 接入窗口 "接哪个账号" 的一项 (#640, 同协议 ConnectTarget): value 是 网关/Agent, target 是颁发时带的形状。 */
+data class ConnectTarget(
+    val value: String, val gateway: String, val gatewayName: String, val label: String, val target: CtxGrantTarget, val status: String? = null, val quota: String? = null,
+    val accountName: String? = null, val accountEmail: String? = null, val groupName: String? = null,
+)
+
 // 接入弹窗的名称与高级设置 (#586), 照协议 agent-connect.ts 一张表移植; 加一项设置只动表与 tokenAsk / pollAsk, 单测 AgentConnectTest 逐字核对协议
 object AgentConnect {
     const val NAME_MAX = 32
@@ -25,6 +40,13 @@ object AgentConnect {
     private val MODE = Option("mode", "接法", false, MODE_LABEL.map { (k, v) -> k to v }, listOf("full"))
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
+
+    /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 权限固定 (读与归档用的发), 接不接都去掉权限与谁能 @ (#635)。 */
+    fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean): List<Option> {
+        val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (ConnectWs.manual(product)) setOf("perms", "mention") else emptySet())
+        if (drop.isEmpty()) return options(k)
+        return options(k).filterNot { it.id in drop }
+    }
 
     /** 重名比较的键 (同协议 agentNameKey): 去首尾空白, 不分大小写。 */
     fun nameKey(name: String): String = name.trim().lowercase()
@@ -62,23 +84,138 @@ object AgentConnect {
     }
 
     /** 收起时 "高级设置" 次行的一句。 */
-    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap()): String {
+    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false): String {
         val all = values(k, v)
-        return options(k).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).joinToString(" ") { x -> o.choices.first { it.first == x }.second } }
+        return options(k, product, workspace).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).mapNotNull { x -> o.choices.firstOrNull { it.first == x }?.second }.joinToString(" ") }
     }
 
-    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置)。 */
-    data class TokenAsk(val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?)
+    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置), 是否同时接工作区, 接哪个账号。 */
+    data class TokenAsk(
+        val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?, val workspace: Boolean = false, val target: CtxGrantTarget? = null,
+    )
 
-    fun tokenAsk(k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap()): TokenAsk {
+    /** 同协议 connectTokenBody: workspace 只对用户触发生效, 这时不带有效期, Hark 只读; 选了账号的 Hark 只留读 (回复由网关归档, #640 #641)。 */
+    fun tokenAsk(
+        k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false,
+        target: CtxGrantTarget? = null,
+    ): TokenAsk {
         val all = values(k, v)
-        return TokenAsk(name.trim(), PERM_LABEL.keys.filter { it in all.getValue("perms") }, all.getValue("mention").first(), all.getValue("ttl").first().toIntOrNull())
+        val ws = workspace && ConnectWs.offers(k, ConnectWorkspace.ONLINE)
+        val manual = k == AgentKind.CLOUD_USER && ConnectWs.manual(product)
+        val tgt = target?.takeIf { k == AgentKind.CLOUD_USER }
+        val perms = when {
+            manual && tgt != null -> listOf("read")
+            manual -> ConnectWs.MANUAL_PERMS
+            else -> PERM_LABEL.keys.filter { it in all.getValue("perms") }
+        }
+        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt)
     }
 
     data class PollAsk(val name: String, val mode: String, val task: String)
 
     fun pollAsk(name: String, task: String, v: Map<String, List<String>> = emptyMap()): PollAsk =
         PollAsk(name.trim(), values(AgentKind.CLOUD_POLL, v).getValue("mode").first(), task.trim())
+}
+
+/** 群的工作区映射对接入窗口的三种样子 (#612 P8, 同协议 ConnectWorkspace): 没有 / 在线 / 离线; 读不到按没有。 */
+enum class ConnectWorkspace { NONE, ONLINE, OFFLINE }
+
+// 同时接入工作区 (#612 P8): 照协议 agent-connect.ts 的 connectOptionsOf 等移植, 单测 AgentConnectTest 逐字核对
+object ConnectWs {
+    const val TITLE = "同时接入工作区"
+    // 接哪个账号 (#640, 同协议 CONNECT_TARGET_*): 按网关分组的云 Agent 候选
+    const val TARGET_PICK = "接哪个账号"
+    const val TARGET_GATEWAY = "网关"
+    const val TARGET_NONE = "先在 云 Agent 里接入网关, 就能把接入说明直接发给它"
+    const val TARGET_GO = "去接入网关"
+    // 选了网关账号 (#645, 同协议 CONNECT_JOIN / connectTargetName): 按钮直接接入, 名称默认跟账号名 (群里重名加序号)
+    const val JOIN = "接入"
+    const val JOINING = "正在接入"
+    // #647 同协议 CONNECT_TARGET_UNGROUPED / connectTargetSections / connectTargetPath / CONNECT_LIVE_*
+    const val UNGROUPED = "未分组"
+    const val MANAGE = "在云 Agent 里打开这个账号"
+    // 同协议 (#651): 网关没送到时就地换 IP 再接入
+    const val DELIVER_FAIL = "网关没送到"
+    const val ROTATE_RETRY = "换一个可用 IP 再接入"
+    const val ROTATING = "正在换 IP"
+    fun canRotate(err: String?, t: CtxGrantTarget?): Boolean = !t?.accountId.isNullOrEmpty() && err?.startsWith(DELIVER_FAIL) == true
+    // 同协议 CONNECT_RETRY / connectRetryOf (#654 盲审): 选了网关账号后失败只留底部一个重试入口, 网关没送到 rotate, 别的 retry
+    const val RETRY = "重试接入"
+    const val RETRY_ROTATE = "rotate"
+    fun retryOf(err: String?, t: CtxGrantTarget?): String? = if (err.isNullOrEmpty() || t == null) null else if (canRotate(err, t)) RETRY_ROTATE else "retry"
+    const val LIVE_TITLE = "接入对话"
+    const val LIVE_EMPTY = "接入说明已发出, 正在等 Agent 读取并登录"
+    const val LIVE_OPEN = "打开完整对话"
+    /** 一个网关的候选按插件分组分段: 段的先后照 order, 没分组的一段放最后; 没有任何分组时只有一段, 名字为空。 */
+    fun sections(items: List<ConnectTarget>, order: List<String> = emptyList()): List<Pair<String, List<ConnectTarget>>> {
+        if (items.none { it.groupName != null }) return listOf("" to items)
+        fun rank(n: String) = if (n.isEmpty()) 2_000_000 else order.indexOf(n).let { if (it < 0) 1_000_000 else it }
+        return items.map { it.groupName.orEmpty() }.distinct().sortedBy { rank(it) }.map { n -> n.ifEmpty { UNGROUPED } to items.filter { it.groupName.orEmpty() == n } }
+    }
+    /** 跳到云 Agent 里这个账号, 给了对话就直达那个对话: 段是 [接入, 账号, 会话]。 */
+    fun path(t: CtxGrantTarget): List<String> = listOf(t.gateway) + (t.accountId?.let { listOf(it) + listOfNotNull(t.projectId) } ?: emptyList())
+    fun targetName(t: ConnectTarget, room: Collection<String>): String = AgentConnect.defaultName(t.label, room)
+    const val TARGET_NOTE = "接入说明发到这个账号的新对话, 群里交给它的事也发到那里"
+    const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
+    const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
+    const val DEFAULT = true
+    const val USER_NOTE = "接入后在群里 @ 它下指令"
+    // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 读群, 发只用来归档每轮回复
+    val MANUAL_PRODUCTS = setOf("hark")
+    val MANUAL_PERMS = listOf("read", "send")
+    private val ERRORS = mapOf(
+        502 to "工作区服务 (hxoad) 没连上, 连接令牌没建成, 什么也没留下; 启动 hxoad 后再生成, 或关掉「同时接入工作区」",
+        409 to "这里已经没有工作区映射 (可能刚被删), 「同时接入工作区」已收起; 直接生成只接本群, 要接工作区先在项目, 域或群的设置里建一条映射",
+    )
+
+    fun manual(p: AgentProduct?): Boolean = p != null && p.wire in MANUAL_PRODUCTS
+    fun manualLine(name: String): String = "在 $name 对话里发需求, 它在那里回复"
+
+    /** 已接入的网关折成候选 (同协议 connectTargetsOf): value 是 网关/Agent, target 只带非空字段。 */
+    fun targetsOf(list: List<ConnectGateway>): List<ConnectTarget> = list.flatMap { g ->
+        g.agents.map { a ->
+            ConnectTarget(
+                "${g.id}/${a.id}", g.id, g.name, a.name, CtxGrantTarget(g.id, a.id, a.accountId), a.status?.ifEmpty { null }, a.quota?.ifEmpty { null },
+                a.accountName?.ifEmpty { null }, a.accountEmail?.ifEmpty { null }, a.groupName?.ifEmpty { null },
+            )
+        }
+    }
+
+    /** 默认选中 (同协议 connectTargetDefault): 只有一个候选就选它, 否则选与名字同名的; 都没有不选。 */
+    fun targetDefault(all: List<ConnectTarget>, name: String): String {
+        val key = name.trim().lowercase()
+        return if (all.size == 1) all[0].value else all.firstOrNull { it.label.trim().lowercase() == key }?.value.orEmpty()
+    }
+
+    /** 云端状态词 (同协议 connectTargetStatus): working 工作中, unread 有未读, 没给就是空闲。 */
+    fun targetStatusLabel(status: String?): String = when (status) {
+        "working", "busy" -> "工作中"
+        "unread" -> "有未读"
+        else -> "空闲"
+    }
+
+    fun targetLabel(t: ConnectTarget): String = t.label + targetStatusLabel(t.status).let { if (it.isEmpty()) "" else " · $it" } + (t.quota?.let { " · $it" } ?: "")
+
+    /** 只有用户触发的云 Agent 经映射接工作区。 */
+    fun offers(k: AgentKind, ws: ConnectWorkspace): Boolean = k == AgentKind.CLOUD_USER && ws != ConnectWorkspace.NONE
+
+    /** 只在自己对话里派活的产品 (Hark): 说明画成名称上方的提示条 (同协议 connectNoteIsLimit, #630)。 */
+    fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = k == AgentKind.CLOUD_USER && manual(p)
+
+    /** 选中产品后紧跟的一句 (名称上方): Hark 写在 Hark 对话里发需求, 选了账号改为接入说明发到新对话; 其他用户触发写在群里 @ 它; 别的种类没有。 */
+    fun noteOf(k: AgentKind, p: AgentProduct?, picked: Boolean = false): String = when {
+        k != AgentKind.CLOUD_USER -> ""
+        manual(p) -> if (picked) TARGET_NOTE else manualLine(AgentConnect.baseName(k, p))
+        else -> USER_NOTE
+    }
+
+    /** 接工作区时颁发失败的就地说明 (502 / 409); 别的状态照服务端原话。 */
+    // 同协议 workspaceIssueError (#649): 502 只认 hxoa 插件自己的, 别的照服务端原话; 带上原因
+    fun issueError(status: Int, apiCode: String? = null, detail: String? = null): String? {
+        if (status == 502 && apiCode != null && apiCode != "hxoa") return null
+        val hint = ERRORS[status] ?: return null
+        return if (status == 502 && !detail.isNullOrEmpty()) "$hint。原因: $detail" else hint
+    }
 }
 
 /** 编辑框的状态行: 已存, 在存, 没存上。 */
@@ -104,5 +241,125 @@ data class AutoSave<T>(val saved: T, val sending: T? = null, val seq: Int = 0, v
         failed.isNotEmpty() && now == failedAt -> SaveLine.FAILED
         now == saved && sending == null -> SaveLine.SAVED
         else -> SaveLine.SAVING
+    }
+}
+
+/** 账号额度徽标 (#653, 切点 ui.connect.quota, 同协议 cloudQuotaChip): 云 Agent 插件与接入窗口同一算法; left 是最紧那项还剩多少 (%), tone 是 kit 语气的 key。 */
+data class ConnectQuota(val state: State, val left: Int? = null, val error: String? = null) {
+    enum class State { LOADING, MISSING, ERROR, EMPTY, OK }
+
+    val text: String get() = when (state) {
+        State.LOADING -> "读额度"
+        State.MISSING -> "额度取不到"
+        State.ERROR -> "额度出错"
+        State.EMPTY -> "无额度数据"
+        State.OK -> "剩 $left%"
+    }
+    val tone: String get() = when {
+        state == State.ERROR -> "danger"
+        state != State.OK || left == null -> "muted"
+        left <= CRIT -> "danger"
+        left <= WARN -> "warning"
+        else -> "success"
+    }
+
+    companion object {
+        const val WARN = 30
+        const val CRIT = 10
+        private const val FULL = 100.0
+        val LOADING = ConnectQuota(State.LOADING)
+        val MISSING = ConnectQuota(State.MISSING)
+
+        /** used: 每项已用的百分比 (0 到 100); 云端回错优先。 */
+        fun of(error: String?, used: List<Double>): ConnectQuota = when {
+            error != null -> ConnectQuota(State.ERROR, error = error)
+            used.isEmpty() -> ConnectQuota(State.EMPTY)
+            else -> ConnectQuota(State.OK, kotlin.math.round(used.minOf { FULL - it.coerceIn(0.0, FULL) }).toInt())
+        }
+    }
+}
+
+/** 接入进度要的授权字段 (#653, App 从 CtxGrant 取): 颁发, 送达, 打开接入链接, 首次调用与最近在用的时间。 */
+data class ConnectGrantState(val id: String, val created: Long, val target: CtxGrantTarget?, val delivered: Long? = null, val opened: Long? = null, val joined: Long? = null, val used: Long? = null)
+
+/** 接入进度的一步 (#653, 同协议 ConnectStep): state 是 done / active / failed / pending / revoked (颁发后被收回), at 是完成时间 (毫秒), basis 是判断依据。 */
+data class ConnectStep(val id: String, val title: String, val state: String, val at: Long?, val basis: String)
+
+/** 接入进度 (#653, 切点 ui.connect.progress, 同协议 connectProgress / connectProgressLine): 五步, 第一步没完成的进行中, 失败停在那一步; 单测逐字核对。 */
+object ConnectProgress {
+    const val TITLE = "接入进度"
+    val STEPS = listOf("issued" to "颁发令牌", "delivered" to "经网关送达接入说明", "replied" to "Agent 回复 / 处理", "opened" to "Agent 打开接入链接", "listening" to "登录并在听")
+    val STATE_TEXT = mapOf("done" to "完成", "active" to "进行中", "failed" to "失败", "pending" to "等待", "revoked" to "已收回")
+    // 账号条上的一句状态, 与进度同源 (同协议 CONNECT_PROGRESS_STATUS)
+    const val STATUS_FAILED = "接入失败"
+    const val STATUS_DONE = "已接入"
+    const val STATUS_ACTIVE = "接入中"
+    private val BUSY = setOf("working", "busy")
+    private const val MS = 1000
+    private const val MIN = 60
+    private const val HOUR = 3600
+
+    private class Raw(val ok: Boolean, val basis: String, val at: Long? = null, val fail: Boolean = false, val revoked: Boolean = false)
+
+    fun steps(grant: ConnectGrantState?, issuing: Boolean = false, err: String? = null, replies: List<Long> = emptyList(), status: String? = null, joinedAt: Long? = null): List<ConnectStep> {
+        val t = grant?.target
+        val sentAt = grant?.let { it.delivered ?: it.created }
+        val reply = sentAt?.let { s -> replies.filter { it >= s }.minOrNull() }
+        val joined = grant?.joined ?: joinedAt
+        val raw = mapOf(
+            "issued" to when {
+                grant != null -> Raw(true, "授权 ${grant.id}", grant.created)
+                err != null -> Raw(true, "服务端颁发后因送达失败已收回", revoked = true)
+                else -> Raw(false, if (issuing) "正在颁发外接令牌" else "还没颁发")
+            },
+            "delivered" to when {
+                grant != null && t?.projectId != null -> Raw(true, "账号 ${t.accountId ?: t.agentId} · 对话 ${t.projectId}", sentAt)
+                err != null -> Raw(false, err, fail = true)
+                else -> Raw(false, "等服务端经网关把接入说明发到所选账号的新对话")
+            },
+            "replied" to when {
+                reply != null -> Raw(true, "接入对话里出现 Agent 的新消息", reply)
+                status in BUSY -> Raw(true, "账号状态 工作中")
+                else -> Raw(false, "等接入对话里出现 Agent 的消息, 或账号变成工作中")
+            },
+            "opened" to (grant?.opened?.let { Raw(true, "服务端记录接入链接被读取", it) } ?: Raw(false, "等 Agent 读取接入链接 (服务端会记下第一次读取)")),
+            "listening" to (joined?.let { Raw(true, if (grant?.used != null) "令牌首次调用 (agent_joined), 最近一次在用" else "令牌首次调用 (agent_joined)", it) } ?: Raw(false, "等 Agent 用令牌登录并开始收消息")),
+        )
+        var open = true
+        return STEPS.map { (id, title) ->
+            val r = raw.getValue(id)
+            val state = when {
+                r.revoked -> "revoked"
+                r.ok -> "done"
+                !open -> "pending"
+                r.fail -> "failed"
+                else -> "active"
+            }
+            if (!r.ok) open = false
+            ConnectStep(id, title, state, r.at, r.basis)
+        }
+    }
+
+    /** 同协议 connectProgressStatus: 有一步失败是接入失败, 全部完成是已接入, 否则接入中。 */
+    fun status(steps: List<ConnectStep>): String = when {
+        steps.any { it.state == "failed" } -> STATUS_FAILED
+        steps.all { it.state == "done" } -> STATUS_DONE
+        else -> STATUS_ACTIVE
+    }
+
+    fun line(steps: List<ConnectStep>, now: Long, since: Long? = null): String {
+        steps.firstOrNull { it.state == "failed" }?.let { return "${it.title}失败" }
+        val active = steps.firstOrNull { it.state == "active" } ?: return "已接入"
+        val prev = steps.lastOrNull { it.state == "done" && it.at != null }?.at ?: since
+        return if (prev == null) "正在等: ${active.title}" else "正在等: ${active.title} · 已等 ${wait(now - prev)}"
+    }
+
+    private fun wait(ms: Long): String {
+        val s = maxOf(0L, Math.round(ms.toDouble() / MS))
+        return when {
+            s < MIN -> "$s 秒"
+            s < HOUR -> "${s / MIN} 分 ${s % MIN} 秒"
+            else -> "${s / HOUR} 小时 ${(s % HOUR) / MIN} 分"
+        }
     }
 }

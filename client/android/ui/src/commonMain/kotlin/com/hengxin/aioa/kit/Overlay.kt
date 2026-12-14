@@ -4,6 +4,7 @@ package com.hengxin.aioa.kit
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,8 @@ private val ITEM_ICON = 18.dp
 private const val ITEM_SP = 15
 // 菜单分隔线: layout.css 右键菜单 on-glass 8%
 private const val SEP_ALPHA = 0.08f
+// 菜单停用项的字色透明度
+private const val DISABLED_ALPHA = 0.45f
 
 /**
  * 每类弹出物用材质的哪一档 (theme: 对话框卡 0.9 layout.css 1853, 抽屉 / 输入 blur 40 layout.css 1308-1344,
@@ -84,10 +87,16 @@ object OverlayTier {
 @Composable
 fun Modifier.overlayGlass(shape: Shape, weight: LiuliWeight = OverlayTier.menu): Modifier = liuliShadow(shape, float = true).liuli(shape, weight)
 
-/** 弹层窗口里的面板: 有壁纸时材质由 [WindowGlass] 画在下面, 面板透明; 没有时铺同档的不透明亚克力 (Liuli.opaque)。 */
+/**
+ * 弹层窗口里的面板: 有壁纸时材质由 [WindowGlass] 画在下面, 面板透明; 没有时深色铺同档的不透明亚克力 (Liuli.opaque),
+ * 浅色不做琉璃, 铺 popover 实色加细描边 (同 HomeBlocks 的 overlaySkin; 亚克力是暗色调, 浅色的字压在上面看不清, #666)。
+ */
 @Composable
-internal fun Modifier.overlaySkin(shape: Shape, weight: LiuliWeight): Modifier =
-    if (LocalWallpaper.current != null) clip(shape) else liuliShadow(shape, float = true).liuliSolid(shape, weight)
+internal fun Modifier.overlaySkin(shape: Shape, weight: LiuliWeight): Modifier = when {
+    LocalWallpaper.current != null -> clip(shape)
+    !Aioa.tokens.dark -> liuliShadow(shape, float = true).clip(shape).background(Aioa.colors.popover).border(HAIRLINE, Aioa.colors.border, shape)
+    else -> liuliShadow(shape, float = true).liuliSolid(shape, weight)
+}
 
 /** 弹层里玻璃不叠玻璃 (liuli.css 169-185): 内容拿不到主窗口的取样源, 里面的玻璃件退成薄涂 (Modifier.liuli 看 LocalInOverlay)。 */
 @Composable
@@ -234,7 +243,8 @@ fun GlassMenuItem(
     var pressed by remember { mutableStateOf(false) }
     val tint = liuliStateTint(pressed, Liuli.MENU_HOVER_ALPHA)
     val fg = when {
-        !enabled -> c.textSecondary
+        // 停用项整行变淡, 不只靠右侧说明
+        !enabled -> c.textSecondary.copy(alpha = DISABLED_ALPHA)
         danger -> c.danger
         else -> c.text
     }

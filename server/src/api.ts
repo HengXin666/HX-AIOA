@@ -1,4 +1,4 @@
-import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_HOOKS, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
+import { API_MESSAGES_PATH, API_SEND_PATH, API_V1, PATH_AGENT_GUI, PATH_CLOUD_AGENT_HOOK, PATH_CHAT, PATH_HOOKS, PATH_HXOA_PUSH, QUERY_LIMIT, QUERY_SINCE, isBody, type SendRequest } from "@hx-aioa/protocol";
 import { AGENT_ROUTES } from "./api-agent";
 import { CF_ROUTES } from "./api-cf";
 import { CF_BUDGET_ROUTES } from "./cf-budget";
@@ -67,6 +67,7 @@ import { type Core, type Principal, type Route, allowed } from "./core";
 import { stampGuide } from "./agent-sync";
 import { handleHook } from "./hooks";
 import { handleCloudAgentHook } from "./cloud-agent/webhook";
+import { handleHxoaPush } from "./hxoa/push";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 import { toMsgFrame } from "./legacy";
 
@@ -81,6 +82,8 @@ function routes(core: Core): Route[] {
 const HOOK_RE = new RegExp(`^${PATH_HOOKS}/([^/]+)/([^/]+)$`);
 // 云 Agent 回调是公开路由: 不认 bearer, 由插件自己验签 (X-Webhook-Signature)
 const CLOUD_AGENT_HOOK_RE = new RegExp(`^${PATH_CLOUD_AGENT_HOOK.replace("{id}", "([^/]+)")}$`);
+// hxoad 推送同理: 不认 bearer, hxoa 插件按接入验签 (X-Hxoa-Signature)
+const HXOA_PUSH_RE = new RegExp(`^${PATH_HXOA_PUSH.replace("{id}", "([^/]+)")}$`);
 
 export async function principalOf(core: Core, req: Request, url: URL): Promise<Principal | null> {
   const cred = credentialOf(req, url);
@@ -123,6 +126,8 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     if (hook && req.method === POST) return await handleHook(core, req, url, hook[1] ?? "", hook[2] ?? "");
     const cloudHook = CLOUD_AGENT_HOOK_RE.exec(url.pathname);
     if (cloudHook && req.method === POST) return await handleCloudAgentHook(core, req, cloudHook[1] ?? "");
+    const hxoaPush = HXOA_PUSH_RE.exec(url.pathname);
+    if (hxoaPush && req.method === POST) return await handleHxoaPush(core, req, decodeURIComponent(hxoaPush[1] ?? ""));
     if (isCtxPath(url.pathname)) return await handleCtx(core, req, url);
     const who = pre ?? (await principalOf(core, req, url));
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));

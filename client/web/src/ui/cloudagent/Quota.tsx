@@ -1,19 +1,13 @@
-import type { CloudAccountQuota, CloudQuotaMeter } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_CRIT, CLOUD_QUOTA_WARN, cloudQuotaChip, type CloudAccountQuota, type CloudQuotaMeter } from "@hx-aioa/protocol";
 import { Gauge } from "lucide-react";
 import { Progress } from "@hx/ui/ui/progress";
-import { CA_QUOTA_CRIT, CA_QUOTA_WARN, PERCENT_MAX } from "./constants";
+import { PERCENT_MAX } from "./constants";
 import { StatusPill } from "./Status";
 import { short, when } from "./util";
 import { KitLoading } from "../kit";
 
 const usedOf = (m: CloudQuotaMeter) => Math.min(PERCENT_MAX, Math.max(0, m.percent ?? (m.limit > 0 ? (m.used / m.limit) * PERCENT_MAX : 0)));
-const toneOf = (left: number) => (left <= CA_QUOTA_CRIT ? "destructive" : left <= CA_QUOTA_WARN ? "warning" : "default");
-
-/** 一个账号最紧的那项还剩多少 (%); 没有额度数据时 undefined。 */
-export function remainingOf(q?: CloudAccountQuota | null): number | undefined {
-  if (!q || q.error || !q.meters.length) return undefined;
-  return Math.round(Math.min(...q.meters.map((m) => PERCENT_MAX - usedOf(m))));
-}
+const toneOf = (left: number) => (left <= CLOUD_QUOTA_CRIT ? "destructive" : left <= CLOUD_QUOTA_WARN ? "warning" : "default");
 
 /** 最近的重置时间 */
 export function resetOf(q?: CloudAccountQuota | null): number | undefined {
@@ -63,20 +57,14 @@ export function quotaState(q?: CloudAccountQuota | null, now = Date.now()): Quot
   return { remaining, used: PERCENT_MAX - remaining, band, hint, lines };
 }
 
-// 侧栏与对话头上的小徽标: 剩余百分比, 低了变色
+// 侧栏与对话头上的小徽标: 剩余百分比, 低了变色; 算法与接入窗口同一条 (协议 cloudQuotaChip, #653), 还没取到与取不到时这里不画
+const PILL_TONE = { success: "success", warning: "warning", danger: "destructive", muted: "muted" } as const;
 export function QuotaBadge({ q }: { q?: CloudAccountQuota | null }) {
-  const left = remainingOf(q);
-  if (q?.error)
-    return (
-      <StatusPill tone="destructive" icon={Gauge} title={q.error}>
-        额度出错
-      </StatusPill>
-    );
-  if (left === undefined) return null;
-  const tone = left <= CA_QUOTA_CRIT ? "destructive" : left <= CA_QUOTA_WARN ? "warning" : "success";
+  const c = cloudQuotaChip(q);
+  if (c.state !== "ok" && c.state !== "error") return null;
   return (
-    <StatusPill tone={tone} icon={Gauge} title={resetOf(q) ? `${when(resetOf(q))} 重置` : undefined}>
-      剩 {left}%
+    <StatusPill tone={PILL_TONE[c.tone]} icon={Gauge} title={c.title ?? (resetOf(q) ? `${when(resetOf(q))} 重置` : undefined)}>
+      {c.text}
     </StatusPill>
   );
 }

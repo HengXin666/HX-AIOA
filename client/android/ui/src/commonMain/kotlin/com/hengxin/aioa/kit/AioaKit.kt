@@ -41,7 +41,7 @@ private val STAT_MIN = 96.dp
 private val INSET = 16.dp
 private val TAG_DOT = 6.dp
 
-/** 区域卡片: 标题行 (图标, 标题, 计数, 右上动作) + 内容; 没标题时只有内容。 */
+/** 区域卡片: 标题行 (图标, 标题, 计数, 右上动作) + 内容; 没标题时只有内容。flush: 内容是一串 KitRow, 直接贴着块的左右边 (不再套一层板, 行自带内边距)。 */
 @Composable
 fun KitBlock(
     title: String?,
@@ -50,6 +50,7 @@ fun KitBlock(
     count: Int = 0,
     action: String = "",
     onAction: () -> Unit = {},
+    flush: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Aioa.colors
@@ -68,7 +69,8 @@ fun KitBlock(
                 if (action.isNotEmpty()) Text(action, c.textSecondary, BODY_SP, Modifier.pointerTap(onAction))
             }
         }
-        Column(
+        if (flush) Column(Modifier.fillMaxWidth().padding(top = if (title == null) 4.dp else 0.dp, bottom = 4.dp), content = content)
+        else Column(
             Modifier.fillMaxWidth().padding(start = INSET, end = INSET, top = if (title == null) 12.dp else 0.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
@@ -115,8 +117,13 @@ fun KitTabs(
 /** 一排数字格: 数字中性色, 语义色只点在说明前的圆点上。 */
 @Composable
 fun KitStats(items: List<KitStat>, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth()) {
-        AdaptiveGrid(items, minCell = STAT_MIN, maxCols = items.size.coerceAtLeast(1)) { s ->
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+        // 一行放不下时按行数均分 (4 格放成 2 + 2, 不留 3 + 1 的孤格)
+        val n = items.size.coerceAtLeast(1)
+        val gap = Aioa.metrics.gap
+        val fit = ((maxWidth + gap) / (STAT_MIN + gap)).toInt().coerceIn(1, n)
+        val rows = (n + fit - 1) / fit
+        AdaptiveGrid(items, minCell = STAT_MIN, maxCols = (n + rows - 1) / rows) { s ->
             StatTile(null, s.value, s.label, Modifier.fillMaxWidth(), dot = s.tone.takeIf { it != KitTone.Default }?.color())
         }
     }

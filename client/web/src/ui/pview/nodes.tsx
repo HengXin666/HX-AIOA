@@ -1,9 +1,11 @@
 import type { ViewCell, ViewNode } from "@hx-aioa/protocol";
 import { KitActions, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
-import { ActionButton, TimeText } from "./ctx";
+import { useContext } from "react";
+import { ActionButton, OpenCtx, TimeText } from "./ctx";
 import { ViewForm } from "./ViewForm";
 import { ViewList } from "./ViewList";
 import { ViewTree } from "./ViewTree";
+import { ViewAttention, ViewCards, ViewChips, ViewDigest, ViewGroup, ViewRail } from "./ViewAgent";
 
 // 插件界面 (#209) 渲染器: 每种节点一一映射到 AIOA Kit 的同名件 (#214, 目录 protocol/src/v1/ui-kit.ts), 这里不再自拼样式
 
@@ -11,6 +13,7 @@ import { ViewTree } from "./ViewTree";
 export const cellsOf = (items: ViewCell[]): KitCell[] => items.map((c) => ({ label: c.label, value: c.time ? <TimeText t={c.time} /> : (c.value ?? "-"), tone: c.tone, hint: c.hint }));
 
 function Node({ n }: { n: ViewNode }) {
+  const open = useContext(OpenCtx);
   switch (n.t) {
     case "section":
       return n.fold ? (
@@ -43,9 +46,9 @@ function Node({ n }: { n: ViewNode }) {
     case "table":
       return <KitTable cols={n.cols} rows={n.rows} />;
     case "image":
-      return <KitMedia url={n.url} alt={n.alt} height={n.height} />;
+      return <KitMedia url={n.url} alt={n.alt} height={n.height} onOpen={open ? () => open({ kind: "image", url: n.url, label: n.alt }) : undefined} />;
     case "link":
-      return <KitLink label={n.label} url={n.url} />;
+      return <KitLink label={n.label} url={n.url} onOpen={open ? () => open({ kind: "link", url: n.url, label: n.label }) : undefined} />;
     case "actions":
       return (
         <KitActions>
@@ -64,6 +67,18 @@ function Node({ n }: { n: ViewNode }) {
       );
     case "empty":
       return <KitQuiet tone={n.tone === "success" ? "success" : "muted"}>{n.text}</KitQuiet>;
+    case "cards":
+      return <ViewCards n={n} />;
+    case "group":
+      return <ViewGroup n={n} />;
+    case "rail":
+      return <ViewRail n={n} />;
+    case "chips":
+      return <ViewChips n={n} />;
+    case "attention":
+      return <ViewAttention n={n} />;
+    case "digest":
+      return <ViewDigest n={n} />;
     default:
       // 老客户端不认识的新节点不画 (协议只加不改)
       return null;

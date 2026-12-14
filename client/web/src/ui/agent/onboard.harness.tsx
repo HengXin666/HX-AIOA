@@ -1,11 +1,11 @@
-import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CTX_GRANTS, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_ACCOUNTS, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_PROJECT_MESSAGES, PATH_CLOUD_AGENT_PROJECTS, PATH_CLOUD_AGENT_RUNS, PATH_CLOUD_AGENT_WORKSPACE, type CtxGrant, PATH_CTX_GRANTS, type CloudAccountQuota, type CloudMessage, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { link } from "../../core/link";
 import { MOCK_USERS } from "../../core/projects-mock";
 import { AgentConnect, type ConnectStart } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603)
+// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群, &task=... 预填每轮任务; 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删); &accounts=100 造多账号列表 (最多 300), 用来看列表内滚动; 额度按账号取 (#653): Hark 账号正常, Muse 账号低, 多出来的账号轮着 正常 / 偏低 / 出错 / 取不到, Grok 没绑账号取不到, &quota=slow 一直在读; &live=1 选了账号点 接入 后网关已送到, 进实时视图 (假对话与单账号额度), &live=1&quota=error 账号条上额度出错; 接入进度 (#653): &live=1 停在第 4 步 (已回复, 等打开链接), &stage=opened 停在第 5 步, &joined=1 (live 时 3 秒后) 全部完成; &deliverfail=1 网关没送到, 停在第 2 步给换 IP, 再加 &rotatefail=1 换 IP 也失败 (按钮留着能再试); &quota=empty 账号有额度接口但没有数据 (无额度数据)
 const CHANNEL = "c_demo";
 const REF = "ctx_demo";
 const SERVER_TAKEN = "早报";
@@ -14,13 +14,81 @@ const q = new URLSearchParams(location.search);
 const line = (secret: string) => agentSetupLine(agentSetupUrl(BASE, secret));
 
 const MINE: AgentFeatured = { local: ["gemini"], cloud: ["manus", "hark"] };
-const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS };
+const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true, joined: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS };
+const WS = q.get("workspace");
+const WS_FAIL = Number(q.get("wsfail") ?? 0);
+const NO_GW = q.get("nogw") === "1";
+const GATEWAYS = NO_GW ? [] : [{ id: "gw_home", name: "家里", base: "https://hark.example", at: 0 }, { id: "gw_office", name: "公司", base: "https://office.example", at: 0 }];
+const MANY = Math.max(0, Math.min(300, Number(q.get("accounts") ?? 0)));
+const LIVE = q.get("live") === "1";
+const QUOTA = q.get("quota");
+const T0 = Date.now();
+const STAGE = q.get("stage");
+// Agent 打开了接入链接 (stage=opened 或已接入)
+const OPENED = STAGE === "opened" || q.has("joined");
+const meter = (used: number, resetAt?: number) => ({ id: "daily", label: "今日额度", used, limit: 100, unit: "token" as const, percent: used, ...(resetAt ? { resetAt } : {}) });
+// 每个账号的额度: 正常 / 偏低 / 出错 / 取不到 (接口 500) 四种
+const quotaOf = (id: string): CloudAccountQuota | Response => {
+  if (QUOTA === "error") return { accountId: id, meters: [], error: "上游拒绝了额度查询 (403)" };
+  if (QUOTA === "empty") return { accountId: id, meters: [] };
+  if (id === "acc_hark") return { accountId: id, meters: [meter(28, Date.now() + 5 * 3_600_000), { id: "pool", label: "周期额度", used: 41, limit: 100, unit: "token", percent: 41 }] };
+  if (id === "acc_muse") return { accountId: id, meters: [meter(92)] };
+  const n = Number(id.replace("acc_", "")) % 4;
+  if (n === 0) return { accountId: id, meters: [meter(35)] };
+  if (n === 1) return { accountId: id, meters: [meter(78)] };
+  if (n === 2) return { accountId: id, meters: [], error: "Hark 拒绝了请求 (403)" };
+  return Response.json({ error: "额度接口超时" }, { status: 500 });
+};
+// 时间与授权对齐: 颁发 T0-45 秒, 送达 (第一条) T0-40 秒, 回复 T0-30 秒, 打开链接 T0-20 秒之后才说已打开
+const LIVE_MSGS: CloudMessage[] = [
+  { id: "m1", role: "user", text: "请按下面的说明接入群聊 (接入说明已由网关送达)。", blocks: [], createdAt: T0 - 40_000 },
+  { id: "m2", role: "assistant", text: "收到, 正在读取接入说明并登录群聊…", blocks: [], createdAt: T0 - 30_000 },
+  ...(OPENED ? [{ id: "m3", role: "assistant" as const, text: "已打开接入链接, 正在用令牌登录。", blocks: [], createdAt: T0 - 15_000 }] : []),
+];
+const extraAccounts = Array.from({ length: MANY }, (_, i) => ({ id: `acc_${i}`, name: `账号 ${i + 1}`, handle: `user${i + 1}@example.com`, status: i % 3 === 0 ? "working" : "idle" }));
+const ACCOUNT_LIST = { groups: [{ id: "g_work", name: "工作" }, { id: "g_spare", name: "备用" }], accounts: [{ id: "acc_hark", name: "Hark 账号", email: "hark@example.com", status: "working", groupId: "g_work" }, ...extraAccounts.map((a, i) => ({ id: a.id, name: a.name, email: a.handle, status: a.status, groupId: i % 2 ? "g_spare" : "g_work" }))] };
+let issued: CtxGrant | null = null;
+const WORKSPACE = { groups: [], accounts: [
+  { id: "acc_hark", name: "Hark 账号", handle: "hark@example.com", status: "working" },
+  ...extraAccounts,
+], agents: [
+  { id: "a_hark", name: "Hark", accountId: "acc_hark", status: "working" },
+  { id: "a_grok", name: "Grok", status: "unread" },
+  ...extraAccounts.map((a, i) => ({ id: `a_${i}`, name: a.name, accountId: a.id, status: a.status })),
+] };
+const WORKSPACE_OFFICE = { groups: [], accounts: [
+  { id: "acc_muse", name: "Muse 账号", handle: "muse@example.com", status: "idle" },
+], agents: [{ id: "a_muse", name: "Muse", accountId: "acc_muse" }] };
+let wsGone = false;
+const workspace = (online: boolean): ChatWorkspace => ({ mapping: { id: "m_demo", scope: { kind: "project", id: "j:dev" }, conn: "c_demo", ws: "w_demo", owner: "u1", created: 0 }, level: "project", status: { online, checkedAt: 0, agents: [] } });
 mockApi(MOCK_USERS[0]!, (path, init) => {
+  if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
+  if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_home")) return WORKSPACE;
+  if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_office")) return WORKSPACE_OFFICE;
+  if (path === PATH_CLOUD_AGENT_ACCOUNTS.replace("{id}", "gw_home")) return ACCOUNT_LIST;
+  const qm = /\/accounts\/([^/]+)\/quota$/.exec(path);
+  if (qm && path.startsWith(PATH_CLOUD_AGENT_ACCOUNT_QUOTA.slice(0, PATH_CLOUD_AGENT_ACCOUNT_QUOTA.indexOf("{")))) return QUOTA === "slow" ? new Promise<never>(() => undefined) : quotaOf(qm[1]!);
+  if (path === PATH_CLOUD_AGENT_PROJECT_MESSAGES.replace("{id}", "gw_home").replace("{accountId}", "acc_hark").replace("{projectId}", "p_demo")) return { messages: LIVE_MSGS, hasMore: false };
+  if (path === PATH_CLOUD_AGENT_PROJECTS.replace("{id}", "gw_home").replace("{accountId}", "acc_hark")) return { projects: [{ id: "p_demo", kind: "chat", title: "接入 Hark 2", activityAt: T0 }] };
+  if (path === PATH_CLOUD_AGENT_RUNS.replace("{id}", "gw_home")) return { runs: [] };
+  if (path === PATH_CHAT_WORKSPACE.replace("{channel}", CHANNEL)) return !wsGone && (WS === "online" || WS === "offline") ? workspace(WS === "online") : { mapping: null };
   if (path === PATH_CHAT_CTX.replace("{channel}", CHANNEL)) return q.get("featured") === "wait" ? new Promise<never>(() => undefined) : BOTS;
-  if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: [] };
+  if (path === PATH_CTX_GRANTS && init?.method !== "POST") return { grants: issued ? [{ ...issued, ...(OPENED ? { opened: T0 - 20_000 } : {}) }] : [] };
   if (init?.method !== "POST") return undefined;
+  if (path.endsWith("/proxy/rotate")) return q.get("rotatefail") === "1" ? Response.json({ error: "代理池里没有可用的 IP" }, { status: 502 }) : { ok: true };
   if ((JSON.parse(String(init.body ?? "{}")) as { name?: string }).name === SERVER_TAKEN) return Response.json({ error: AGENT_NAME_TAKEN, code: "conflict" }, { status: 409 });
-  if (path === PATH_CTX_GRANTS) return { grant: { id: REF, name: "云 Agent", uid: "u", kind: "cloud-user", scope: { kind: "room", channel: CHANNEL }, perms: ["read", "listen", "send"], triggers: ["mention"], prefix: "hxc_demo", created: 0, expires: 0 }, token: "hxc_demo", prompt: line("hxc_demo") } satisfies CtxGrantIssued;
+  if (path === PATH_CTX_GRANTS && WS_FAIL && (JSON.parse(String(init.body ?? "{}")) as { workspace?: boolean }).workspace) {
+    wsGone = WS_FAIL === 409;
+    return Response.json({ error: "hxoad 请求失败", code: "upstream" }, { status: WS_FAIL });
+  }
+  if (path === PATH_CTX_GRANTS && q.get("deliverfail") === "1") return Response.json({ error: "网关没送到: Hark 拒绝了请求 (403)", code: "gateway" }, { status: 502 });
+  if (path === PATH_CTX_GRANTS) {
+    const target = (JSON.parse(String(init.body ?? "{}")) as { target?: { gateway: string; agentId: string; accountId?: string } }).target;
+    const live = LIVE && target ? { target: { ...target, projectId: "p_demo" }, created: T0 - 45_000, delivered: T0 - 40_000 } : {};
+    const grant: CtxGrant = { id: REF, name: "云 Agent", uid: "u", kind: "cloud-user", scope: { kind: "room", channel: CHANNEL }, perms: ["read", "listen", "send"], triggers: ["mention"], prefix: "hxc_demo", created: 0, expires: 0, ...live };
+    issued = grant;
+    return { grant, token: "hxc_demo", prompt: line("hxc_demo"), ...(LIVE && target ? { delivered: true } : {}) } satisfies CtxGrantIssued;
+  }
   if (path === PATH_CHAT_AGENTS.replace("{channel}", CHANNEL)) return { agent: { keyId: REF, sourceId: "s_demo", name: "云 Agent", reads: [CHANNEL], created: 0 }, prompt: line("hxk_demo"), key: "hxk_demo" } satisfies OnboardResult;
   return undefined;
 });
@@ -30,6 +98,10 @@ export default function OnboardHarness() {
   useEffect(() => void mockSignIn().then(setReady), []);
   useEffect(() => {
     if (!q.has("joined")) return;
+    if (LIVE) {
+      window.addEventListener("click", (e) => void ((e.target as HTMLElement).closest("[data-connect-make]") && setTimeout(() => link.frames.emit({ t: "agent_joined", channel: CHANNEL, ref: REF, name: "Hark 2" } satisfies AgentJoinedFrame as never), 3000)));
+      return;
+    }
     const fire = () => setTimeout(() => link.frames.emit({ t: "agent_joined", channel: CHANNEL, ref: REF, name: "恒心的云 Agent" } satisfies AgentJoinedFrame as never), 1000);
     window.addEventListener("click", (e) => void ((e.target as HTMLElement).closest("[data-connect-line] button") && fire()));
   }, []);

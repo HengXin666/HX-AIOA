@@ -30,6 +30,8 @@ function setup() {
   // 直接进 store, 跳过颁发时查重, 模拟颁发之后群变化带来的撞名
   const grant = async (uid: string, scope: CtxScope, created: number) => {
     const r = await ctx.store.issue(uid, { kind: "local", name: HARK, scope, perms: ["read", "listen", "send"], ttlMs: 90 * DAY }, created);
+    // 已接入才占名与排序 (#661), 接入先后同颁发先后
+    ctx.store.join(ctx.store.grant(r.grant.id)!, created);
     const send = async (room: string) => {
       const url = new URL(BASE + "/api/v1/ctx/send");
       const res = await handleCtx(t.core, new Request(url, { method: "POST", headers: { Authorization: `Bearer ${r.token}` }, body: JSON.stringify({ room, text: "收到" }) }), url);
@@ -44,7 +46,7 @@ function setup() {
   return { ...t, settings, grant, names };
 }
 
-test("前缀关闭: 两个颁发人的同名令牌进了同一群, 先颁发的保持原名, 后颁发的加序号; @ 目标仍是各自的令牌 id", async () => {
+test("前缀关闭 (默认): 两个颁发人的同名令牌进了同一群, 先颁发的保持原名, 后颁发的加序号; @ 目标仍是各自的令牌 id", async () => {
   const t = setup();
   t.settings[CTX_SETTING_ISSUER_PREFIX] = false;
   const now = Date.now();
@@ -59,11 +61,12 @@ test("前缀关闭: 两个颁发人的同名令牌进了同一群, 先颁发的�
   assert.deepEqual(await t.names(G1), { [ctxMention(proj.id)]: HARK }, "别的群不受影响");
 });
 
-test("同一颁发人两把同名范围令牌覆盖同一群: 带前缀也撞名, 后颁发的加序号, 回帖一致", async () => {
+test("同一颁发人两把同名范围令牌覆盖同一群: 显式打开前缀也撞名, 后颁发的加序号, 回帖一致", async () => {
   const t = setup();
   const now = Date.now();
   const early = await t.grant(ALICE, { kind: "workspace", id: WS }, now - 2 * DAY);
   const late = await t.grant(ALICE, { kind: "project", id: "j:a" }, now - DAY);
+  t.settings[CTX_SETTING_ISSUER_PREFIX] = true;
   const full = `${ALICE}的${HARK}`;
   assert.deepEqual(await t.names(G1), { [ctxMention(early.id)]: full, [ctxMention(late.id)]: `${full} 2` });
   assert.equal(await late.send(G1), `${full} 2`);

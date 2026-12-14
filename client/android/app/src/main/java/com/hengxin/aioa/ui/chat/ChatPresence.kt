@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.chat
 
 import androidx.compose.runtime.mutableStateMapOf
 import com.hengxin.aioa.data.Me
+import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.PresenceEntry
 import com.hengxin.aioa.proto.PresenceLine
 import com.hengxin.aioa.proto.ServerFrame
@@ -16,23 +17,29 @@ class ChatPresence {
         if (f.listening.isEmpty() && f.typing.isEmpty()) frames.remove(f.channel) else frames[f.channel] = f
     }
 
-    /** 顶栏显示的一行 (本地 Agent 写处理中, 人写正在输入, 见 PresenceLine); 自己不算; 都没有时为 null。 */
+    /** 顶栏显示的一行 (Agent 写工作中 / 出错 / 超时, 人写正在输入, 见 PresenceLine); 自己不算; 都没有时为 null。 */
     fun line(channel: String, now: Long): String? {
         val f = frames[channel] ?: return null
         val self = Me.uid?.let { USER_PREFIX + it }
-        fun live(list: List<PresenceEntry>) = list.filter { (it.until == 0L || it.until > now) && it.id != self }.map { it.id to it.name }
-        return PresenceLine.of(live(f.typing), live(f.listening))
+        fun live(list: List<PresenceEntry>) = list.filter { (it.until == 0L || it.until > now) && it.id != self }
+        val typing = live(f.typing)
+        return PresenceLine.of(typing.map { it.id to it.name }, live(f.listening).map { it.id to it.name }, typing.mapNotNull { e -> e.work?.let { e.id to it } }.toMap(), now)
     }
 
-    /** 正在输入的第一个人 (自己不算), 线程底部的 "正在输入" 小泡用。 */
+    /** 正在输入的第一个人 (自己不算, 出错与超时的桥接 Agent 不算), 线程底部的 "正在输入" 小泡用。 */
     fun typing(channel: String, now: Long): PresenceEntry? {
         val self = Me.uid?.let { USER_PREFIX + it }
-        return frames[channel]?.typing?.firstOrNull { (it.until == 0L || it.until > now) && it.id != self }
+        return frames[channel]?.typing?.firstOrNull { (it.until == 0L || it.until > now) && it.id != self && working(it, now) }
     }
+
+    private fun working(e: PresenceEntry, now: Long) = CtxWork.of(e.work, now).state == CtxWork.WORKING
 
     /** 这个群里正在监听的 (id 与名字), 成员在群资料里按它列定时巡群的 Agent。 */
     fun listeners(channel: String, now: Long): List<PresenceEntry> =
         frames[channel]?.listening?.filter { it.until == 0L || it.until > now }.orEmpty()
+
+    /** 这个群里正在工作 (输入) 的 id, 成员栏里 Agent 标工作中 (#661); 出错与超时的桥接 Agent 不算 (#681)。 */
+    fun busy(channel: String, now: Long): Set<String> = frames[channel]?.typing?.filter { (it.until == 0L || it.until > now) && working(it, now) }?.map { it.id }?.toSet().orEmpty()
 
     /** 这个群里正在监听的 id (Agent 为 keyId)。 */
     fun listening(channel: String, now: Long): Set<String> = listeners(channel, now).map { it.id }.toSet()

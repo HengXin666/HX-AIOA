@@ -2,14 +2,19 @@ import { CLOUD_AGENT_PLUGIN } from "@hx-aioa/protocol";
 import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
+import { TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
 import { CloudAgentService } from "./service";
-import { FOLLOW_MAX_MS, TIMER_FOLLOW, followAccount, type RunRow } from "./watch";
+import { SESSION_SEND_ASPECTS } from "./session-send";
+import { SESSION_TARGET_ASPECTS } from "./session-target";
+import { FOLLOW_MAX_MS, TIMER_FOLLOW, WatchStore, followAccount, type RunRow } from "./watch";
 
-type Tables = { gateway: string; sent: string; delivery: string };
+type Tables = { gateway: string; sent: string; delivery: string; bridge?: string };
 
 /** 每个账号一份 CloudAgentService (#200 起按账号独享), 第一次用到才建; 建第一份时把旧接入归到主人名下。 */
 export class CloudAgentHub {
   private readonly accts = new Map<string, CloudAgentService>();
+  // 桥接回合的盯梢 (#681): 回调首段发回后接着取会话里的后续回复
+  readonly bridges: WatchStore<BridgeWatch> | null;
 
   constructor(
     private readonly env: Env,
@@ -17,8 +22,10 @@ export class CloudAgentHub {
     private readonly t: Tables,
     private readonly net: typeof fetch,
     private readonly owner: string,
-    private readonly ctx?: PluginContext,
-  ) {}
+    readonly ctx?: PluginContext,
+  ) {
+    this.bridges = t.bridge ? new WatchStore<BridgeWatch>(sql, t.bridge) : null;
+  }
 
   of(uid: string): CloudAgentService {
     let s = this.accts.get(uid);
@@ -76,9 +83,12 @@ export class CloudAgentHub {
 export const cloudAgentPlugin = defineServerPlugin({
   id: CLOUD_AGENT_PLUGIN,
   manifest: { permissions: ["net:*"] },
-  create: (ctx) => new CloudAgentHub(ctx.env, ctx.sql, { gateway: ctx.table("gateway"), sent: ctx.table("sent"), delivery: ctx.table("delivery") }, ctx.fetch, ctx.core().users.ownerId(), ctx),
+  create: (ctx) => new CloudAgentHub(ctx.env, ctx.sql, { gateway: ctx.table("gateway"), sent: ctx.table("sent"), delivery: ctx.table("delivery"), bridge: ctx.table("bridge") }, ctx.fetch, ctx.core().users.ownerId(), ctx),
   routes: (ctx) => cloudAgentRoutes(ctx),
-  boot: (hub) => void hub.resume(),
-  timer: { names: [TIMER_FOLLOW], fire: (hub) => hub.fire() },
+  // 云 Agent 会话 (#612 P12): 派活经切点 agent.session.send 发到本插件登记的网关; 第一次派活经 agent.session.target 找它在哪 (P11)
+  aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS },
   purge: (hub, uid) => hub.of(uid).purge(),
+  boot: (hub) => void hub.resume(),
+  // 桥接盯梢 (#681) 与完成推送的跟进 (#685) 各用一个闹钟名
+  timer: { names: [TIMER_BRIDGE, TIMER_FOLLOW], fire: (hub, name, ctx) => (name === TIMER_FOLLOW ? hub.fire() : hub.bridges ? fireBridge((uid) => hub.of(uid), hub.bridges, ctx) : undefined) },
 });

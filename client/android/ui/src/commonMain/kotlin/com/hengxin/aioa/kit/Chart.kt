@@ -31,6 +31,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.pow
 
 private const val DRAW_IN_MS = 600
 private const val AREA_ALPHA = 0.14f
@@ -41,9 +42,13 @@ private val X_TICK_SPACING = 72.dp
 /** 一个时间点的取值, label 用于按住时的气泡 (如 "14:05")。 */
 data class Point(val label: String, val value: Float)
 
+/** 参考线 (同 Web KitCombo 的 refs): 虚线, 名字与数值写在线的右端上方。 */
+data class ChartRef(val value: Float, val label: String, val color: androidx.compose.ui.graphics.Color)
+
 /**
  * 折线图: 左侧 Y 轴刻度 + 网格线, 底部 X 轴时间刻度, 首次出现描线动画, 标出最大 / 最小值, 可选阈值虚线。
  * 鼠标悬停, 手指按住或拖动显示十字线和该点数值; pinned 固定显示某个点 (截图和教学用)。
+ * 给了 refs 画参考线并不再另标最大 / 最小; yFormat 写刻度与读数 (如 "¥1,000"); nice 把纵轴取成整刻度 (同 Web niceRange); endLabel 标在最后一个点旁 (现价)。
  */
 @Composable
 fun LineChart(
@@ -54,6 +59,10 @@ fun LineChart(
     threshold: Float? = null,
     showExtremes: Boolean = true,
     pinned: Int? = null,
+    refs: List<ChartRef> = emptyList(),
+    yFormat: ((Float) -> String)? = null,
+    nice: Boolean = false,
+    endLabel: String? = null,
 ) {
     if (points.size < 2) return
     val c = Aioa.colors
@@ -64,8 +73,9 @@ fun LineChart(
     val onTone = contrastOn(tone)
     val neon = Aioa.tokens.dark
     val measurer = rememberTextMeasurer()
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(DRAW_IN_MS)) }
+    val still = LocalReduceMotion.current
+    val progress = remember { Animatable(if (still) 1f else 0f) }
+    if (!still) LaunchedEffect(Unit) { progress.animateTo(1f, tween(DRAW_IN_MS)) }
     var touch by remember { mutableStateOf<Float?>(null) }
     val small = TextStyle(color = c.textSecondary, fontSize = 10.sp)
     val bubble = TextStyle(color = onTone, fontSize = 11.sp)
@@ -87,22 +97,24 @@ fun LineChart(
                 }
             },
     ) {
-        val yTexts = measurer.measure(fmt(maxOf(points.maxOf { it.value }, threshold ?: -Float.MAX_VALUE)), small)
+        val yText = yFormat ?: ::fmt
+        val rawMin = listOfNotNull(points.minOf { it.value }, threshold, refs.minOfOrNull { it.value }).min()
+        val rawMax = listOfNotNull(points.maxOf { it.value }, threshold, refs.maxOfOrNull { it.value }).max()
+        val (minV, maxV, tickN) = if (nice) niceAxis(rawMin, rawMax) else Triple(rawMin, rawMax, Y_TICKS)
+        val yTexts = measurer.measure(yText(maxV), small)
         val left = yTexts.size.width + AXIS_GAP.toPx()
         val top = 14.dp.toPx()
         val bottom = size.height - yTexts.size.height - AXIS_GAP.toPx()
         val w = size.width - left
-        val minV = minOf(points.minOf { it.value }, threshold ?: Float.MAX_VALUE)
-        val maxV = maxOf(points.maxOf { it.value }, threshold ?: -Float.MAX_VALUE)
         val span = (maxV - minV).takeIf { it > 0f } ?: 1f
         val last = points.lastIndex
         fun x(i: Int) = left + i * w / last
         fun y(v: Float) = bottom - (v - minV) / span * (bottom - top)
 
-        for (k in 0 until Y_TICKS) {
-            val v = minV + span * k / (Y_TICKS - 1)
+        for (k in 0 until tickN) {
+            val v = minV + span * k / (tickN - 1)
             drawLine(grid, Offset(left, y(v)), Offset(size.width, y(v)), 1f)
-            val t = measurer.measure(fmt(v), small)
+            val t = measurer.measure(yText(v), small)
             drawText(t, topLeft = Offset(left - AXIS_GAP.toPx() - t.size.width, y(v) - t.size.height / 2))
         }
         val xTicks = (w / X_TICK_SPACING.toPx()).toInt().coerceIn(2, points.size)
@@ -138,7 +150,12 @@ fun LineChart(
             )
         }
         val active = touch?.let { (((it - left) / w) * last + 0.5f).toInt().coerceIn(0, last) } ?: pinned
-        if (showExtremes && active == null) {
+        refs.forEach { r ->
+            drawLine(r.color, Offset(left, y(r.value)), Offset(size.width, y(r.value)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+            val t = measurer.measure("${r.label} ${yText(r.value)}", small.copy(color = r.color))
+            drawText(t, topLeft = Offset(size.width - t.size.width, (y(r.value) - t.size.height - 2.dp.toPx()).coerceAtLeast(0f)))
+        }
+        if (showExtremes && refs.isEmpty() && active == null) {
             val hi = points.indices.maxBy { points[it].value }
             val lo = points.indices.minBy { points[it].value }
             label(measurer.measure(fmt(points[hi].value) + unit, small), x(hi), y(points[hi].value) - 14.dp.toPx())
@@ -149,6 +166,10 @@ fun LineChart(
         if (progress.value >= 1f) {
             val end = Offset(x(last), y(points[last].value))
             if (neon) neonDot(end, tone, 3.dp.toPx()) else drawCircle(tone, 3.dp.toPx(), end)
+            if (endLabel != null && active == null) {
+                val t = measurer.measure(endLabel, small.copy(color = tone))
+                drawText(t, topLeft = Offset((end.x - t.size.width).coerceAtLeast(left), (end.y - t.size.height - 6.dp.toPx()).coerceAtLeast(0f)))
+            }
         }
 
         active?.let { i ->
@@ -158,7 +179,7 @@ fun LineChart(
             drawLine(c.textSecondary.copy(alpha = 0.3f), Offset(left, py), Offset(size.width, py), 1.dp.toPx())
             drawCircle(c.background, 6.dp.toPx(), Offset(px, py))
             drawCircle(tone, 4.dp.toPx(), Offset(px, py))
-            val text = measurer.measure("${points[i].label}  ${fmt(points[i].value)}$unit", bubble)
+            val text = measurer.measure("${points[i].label}  ${yText(points[i].value)}$unit", bubble)
             val pad = 6.dp.toPx()
             val bw = text.size.width + pad * 2
             val bh = text.size.height + pad
@@ -192,6 +213,19 @@ fun Sparkline(values: List<Float>, modifier: Modifier = Modifier) {
         }
         if (neon) neonStroke(p, tone, 1.5.dp.toPx()) else drawPath(p, tone, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
     }
+}
+
+private val NICE_STEPS = floatArrayOf(1f, 2f, 2.5f, 5f, 10f)
+private const val NICE_TICKS = 4
+
+/** 整刻度纵轴 (同 Web niceRange): 步长取 1 / 2 / 2.5 / 5 x 10^n, 返回 下界, 上界, 刻度数。 */
+fun niceAxis(lo: Float, hi: Float, ticks: Int = NICE_TICKS): Triple<Float, Float, Int> {
+    val raw = ((hi - lo).takeIf { it > 0f } ?: kotlin.math.abs(hi).coerceAtLeast(1f)) / (ticks - 1)
+    val mag = 10f.pow(kotlin.math.floor(kotlin.math.log10(raw)))
+    val step = (NICE_STEPS.firstOrNull { it * mag >= raw } ?: NICE_STEPS.last()) * mag
+    val min = kotlin.math.floor(lo / step) * step
+    val max = kotlin.math.ceil(hi / step) * step
+    return Triple(min, max, ((max - min) / step).toInt().coerceAtLeast(1) + 1)
 }
 
 /** 数值格式: 整数不带小数, 否则保留一位。 */

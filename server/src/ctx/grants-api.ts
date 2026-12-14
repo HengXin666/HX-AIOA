@@ -1,5 +1,11 @@
 import {
   CLI_VERSION,
+  CTX_MENTION_DEFAULT,
+  MAPPING_TOKEN_EXPIRES,
+  sessionViaOf,
+  ctxAgentMode,
+  ctxHearsMention,
+  type CtxMentionMode,
   CTX_MATCH_KINDS,
   CTX_PERMS,
   CTX_PRODUCT_DEFAULT,
@@ -31,6 +37,7 @@ import {
   productName,
   tokenPrompt,
   type CtxFilter,
+  type CtxGrant,
   type CtxGrantIssued,
   type CtxPerm,
   type AgentProduct,
@@ -38,6 +45,7 @@ import {
   type CtxScope,
   type CtxTrigger,
   type TokenAgentKind,
+  type PromptId,
 } from "@hx-aioa/protocol";
 import { CLI_INSTALL } from "../agent-prompt";
 import { mintSecret } from "../auth";
@@ -47,13 +55,15 @@ import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, type PromptBook } from "../prompts/book";
-import { issuerSeesScope, scopeText } from "./access";
+import { checkTarget, issuerSeesScope, scopeText } from "./access";
+import { grantLogins, grantScope, issueGrant, revokeGrant, deliverConnect } from "./grant-points";
 import type { GrantReq } from "./store";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
-import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
+import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_DELIVER } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
+const DELIVER_PROMPT: PromptId = "agent-connect-deliver";
 const conflict = (t: string) => new ApiFail(409, CODE_CONFLICT, t);
 const notFound = (t: string) => new ApiFail(404, CODE_NOT_FOUND, t);
 const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -71,12 +81,38 @@ function scopeArg(v: unknown): CtxScope {
   return { kind, id: s.id } as CtxScope;
 }
 
-export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct };
+// workspace: 经工作区映射接入时切点 agent.grant.login 给的登录段 (#612), 拼在 ctx 登录之后; vars: 按令牌现算的其余说明变量 (有效期, 谁能 @ 等, #657)
+export type PromptArgs = { base: string; name: string; token: string; perms: readonly CtxPerm[]; scope: string; kind: TokenAgentKind; product?: AgentProduct; workspace?: string; vars?: Record<string, string> };
 
 /** 网页指引正文 (#534): 用户触发的云 Agent 一份, 本地 Agent 按产品取 (#413), 没有专用写法的产品走通用的 ctx-grant; 两种都带上主人点的产品名 (#571)。 */
-export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
+export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT, workspace = "", vars = {} }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
   const on = (p: CtxPerm) => (perms.includes(p) ? "1" : "");
-  return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product) });
+  return say(book, tokenPrompt(kind, product), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product), workspace, ...vars });
+}
+
+// 写给 Agent 读: 谁的 @ 会送到它 (#657)
+const MENTION_WHO: Record<CtxMentionMode, string> = { self: "只有我", all: "群里任何人", list: "我指定的成员" };
+const ON = "1";
+const expiresText = (at: number): string => (at >= MAPPING_TOKEN_EXPIRES ? "" : `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`);
+
+// 按令牌算的说明变量 (#657): 有效期, 谁能 @, 主人交代事情走网关还是手动对话, 回复会不会被转进群
+export function grantVars(g: CtxGrant, workspace: boolean): Record<string, string> {
+  const via = workspace ? sessionViaOf(g.product, g.target) : undefined;
+  const gateway = via === "gateway" && !!g.target;
+  return {
+    expires: expiresText(g.expires),
+    mention: MENTION_WHO[(g.mention ?? CTX_MENTION_DEFAULT).mode],
+    gateway: gateway ? ON : "",
+    manual: via === "manual" ? ON : "",
+    archive: gateway && g.archive !== false ? ON : "",
+    bridge: ctxAgentMode(g) === "bridge" ? ON : "",
+  };
+}
+
+function workspaceArg(v: unknown): boolean {
+  if (v === undefined || v === false) return false;
+  if (v === true) return true;
+  throw bad(ERR_CTX_WORKSPACE);
 }
 
 // 种类 (#586): 没给时由产品推导 (只在一张清单里的产品), 认不出拒收, 不兜底成本地 Agent; 给了与产品不符的由 productArg 拒收
@@ -124,10 +160,15 @@ async function issue(c: ReqCtx): Promise<Response> {
   const kind = kindArg(b.kind, b.product);
   const named = b.name === undefined ? undefined : nameArg(b.name);
   if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);
+  const workspace = workspaceArg(b.workspace);
   const triggers = b.triggers === undefined ? undefined : subset<CtxTrigger>(b.triggers, CTX_TRIGGERS) ? b.triggers : null;
   if (triggers === null) throw bad("triggers 只能是 mention");
-  const mention = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
   const product = productArg(kind, b.product);
+  const target = await checkTarget(c.core, uid, kind, b.target);
+  // 权限收窄走切点 agent.grant.scope (#635): core: Hark 只留读与发 (归档), 谁能 @ 只有我; 插件可改
+  const asked = b.mention === undefined ? undefined : mentionArg(c.core, b.mention);
+  const { perms, mention } = await grantScope(c.core, { uid, kind, ...(product ? { product } : {}), perms: b.perms, ...(asked ? { mention: asked } : {}), workspace, ...(target ? { target } : {}) });
+  if (!perms.length) throw bad(ERR_CTX_PERMS);
   const filter = typeof b.filter === "string" && b.filter ? b.filter : undefined;
   if (filter && !c.core.ctx.store.filter(uid, filter)) throw bad(ERR_CTX_FILTER);
   const ttlMs = await ttlOf(c, kind, b.ttlDays);
@@ -138,20 +179,56 @@ async function issue(c: ReqCtx): Promise<Response> {
   const name = named ?? defaultAgentName(agentBaseName(kind, product), [...rooms, ...mine]);
   if (agentNameTaken(name, mine)) throw conflict(ERR_CTX_NAME_TAKEN);
   if (agentNameTaken(name, rooms)) throw conflict(AGENT_NAME_TAKEN);
-  const req: GrantReq = { kind, name, scope, perms: b.perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}) };
-  const { grant, token } = c.core.ctx.store.add(uid, req, minted, now);
-  return json({ grant, token, prompt: agentSetupLine(agentSetupUrl(baseOf(c.url), token)) } satisfies CtxGrantIssued);
+  const req: GrantReq = { kind, name, scope, perms, ttlMs, ...(triggers ? { triggers } : {}), ...(filter ? { filter } : {}), ...(mention ? { mention } : {}), ...(product ? { product } : {}), ...(target ? { target } : {}) };
+  // 判重名到这里同步走完; 切面在 core: 落库后才会 await (建 hxoa 令牌), 不影响 #592
+  const out = await issueGrant(c.core, { uid, req, minted, now, workspace });
+  // 要了工作区却没有切面接上 (没有启用 hxoa 的账号): 收回刚发的, 不留半条
+  if (workspace && !out.workspace) {
+    await revokeGrant(c.core, out.grant, "workspace");
+    throw conflict(ERR_CTX_NO_WORKSPACE);
+  }
+  const url = agentSetupUrl(baseOf(c.url), out.token);
+  const prompt = agentSetupLine(url);
+  // 经网关代发的不是给主人复制的那句, 是主人口吻的一段: 两样持久工具怎么接好并记住, 令牌直接给, 不附链接 (#659)
+  const grant = target ? await deliver(c, out.grant, await deliverText(c, out.grant, out.token)) : out.grant;
+  return json({ grant, token: out.token, prompt, ...(out.workspace ? { workspace: out.workspace } : {}), ...(target ? { delivered: true } : {}) } satisfies CtxGrantIssued);
+}
+
+/** 代发的接入说明 (#659): 工作区的登录变量来自切点 agent.grant.login (hxoa 插件给 hxoaBase / hxoaToken), 归档照令牌现算。 */
+async function deliverText(c: ReqCtx, g: CtxGrant, token: string): Promise<string> {
+  const { logins, vars = {} } = await grantLogins(c.core, g, token);
+  const workspace = logins.length > 0;
+  const roomId = g.scope.kind === "room" ? g.scope.channel : "";
+  // 照令牌实际行为写 (#661): 收 @ 才写怎么收, 别人的 @ 也送到时不写 "别人不会派活", 经网关派 issue 才写会转来, 归档照令牌现算
+  const gv = grantVars(g, workspace);
+  const listen = g.perms.includes("listen") && g.triggers.includes("mention");
+  const others = ctxHearsMention(g) && (g.mention ?? CTX_MENTION_DEFAULT).mode !== "self";
+  return say(c.core.prompts, DELIVER_PROMPT, { ...vars, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "" });
+}
+
+/** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */
+async function deliver(c: ReqCtx, g: CtxGrant, prompt: string): Promise<CtxGrant> {
+  try {
+    const at = await deliverConnect(c.core, { grant: g, prompt });
+    const next = { ...g, target: { ...g.target!, ...at }, delivered: Date.now() };
+    c.core.ctx.store.update(next);
+    return next;
+  } catch (e) {
+    await revokeGrant(c.core, g, "revoke").catch(() => undefined);
+    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 function list(c: ReqCtx): Response {
   return json({ grants: c.core.ctx.store.grants(uidOf(c)) });
 }
 
-function revoke(c: ReqCtx): Response {
-  const id = idParam(c);
-  if (!c.core.ctx.store.revoke(uidOf(c), id)) throw notFound("外接令牌不存在");
-  c.core.ctx.revoked(id);
-  return json({ ok: true });
+/** 令牌页吊销: 走吊销切点, 关联的 hxoa 连接令牌一起收回; pending 时代码权限等 hxoad 在线补删。 */
+async function revoke(c: ReqCtx): Promise<Response> {
+  const g = c.core.ctx.store.grant(idParam(c));
+  if (!g || g.uid !== uidOf(c)) throw notFound("外接令牌不存在");
+  const r = await revokeGrant(c.core, g, "revoke");
+  return json({ ok: true, ...(r.pending ? { pending: true } : {}) });
 }
 
 const optStr = (v: unknown) => v === undefined || typeof v === "string";

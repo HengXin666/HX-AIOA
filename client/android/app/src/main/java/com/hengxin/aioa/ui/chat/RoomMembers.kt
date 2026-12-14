@@ -73,7 +73,7 @@ fun roleLabel(role: String): String = when (role) {
     else -> MEMBERS
 }
 
-/** 成员与 Agent (#137 #130): 两个标签, 搜索走服务端 q, 滚到底加载下一页, 群主 · 管理员与成员分组, 邀请链接。 */
+/** 成员与 Agent (#137 #130): 两个标签, 搜索走服务端 q, 滚到底加载下一页, Agent 段与群成员段 (群主 · 管理员排前), 邀请链接。 */
 @Composable
 fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack: () -> Unit, openAgent: (String) -> Unit) {
     val dir = model.groups.directory
@@ -94,6 +94,14 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     var invite by remember { mutableStateOf<RoomInvite?>(null) }
     val presence = PeopleOnline.snapshot()
     val now = com.hengxin.aioa.ui.agents.rememberNow()
+    // 群里的外接 Agent 排在成员最前面 (#661, 同 Web 右栏): 状态按在听 / 处理中, 没接入的只有接入人看得到; 点开临时对话
+    val ctxRoom by androidx.compose.runtime.produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, group, meta?.updated, meta?.ctx) {
+        value = if (dm || meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull()
+    }
+    var chatWith by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
+    var pollWith by remember { mutableStateOf<String?>(null) }
+    val heard = model.groups.presence.listeners(group, now).flatMap { listOf(it.id, it.name) }.toSet()
+    val rail = ctxRoom?.let { r -> com.hengxin.aioa.ui.ctx.railAgents(r, heard, model.groups.presence.busy(group, now)) }.orEmpty()
     val apply = { p: MemberPage, more: Boolean -> members = if (more) (members + p.members).distinctBy { it.id } else p.members; next = p.next; error = null }
     // 同一时间只跑一个请求 (#139): 搜索词变了先取消旧的, 晚到的旧结果也不认
     val job = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
@@ -122,7 +130,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     val act: (suspend () -> Result<Unit>) -> Unit = { call -> scope.launch { call().onSuccess { reload(); dir.refreshChats() }.onFailure { error = it.message } } }
     val doInvite = { scope.launch { api.invite(group).onSuccess { invite = it }.onFailure { error = it.message } }; Unit }
     Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
-        GiBar("成员与${Constants.CLOUD_AGENT}", meta?.title ?: group, onBack, if (manage && !dm) "user-plus" else "", doInvite)
+        GiBar("成员与 Agent", meta?.title ?: group, onBack, if (manage && !dm) "user-plus" else "", doInvite)
         if (showAgents) {
             SpaceTabs(listOf(HomeSpace(TAB_MEMBERS, MEMBERS, "", badge = meta?.members ?: 0), HomeSpace(TAB_AGENTS, Constants.CLOUD_AGENT, "", badge = meta?.agents?.size ?: 0)), tab, { tab = it })
         }
@@ -137,13 +145,17 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
                 return@LazyColumn
             }
             item { SearchBox(q, "搜索成员") { q = it } }
+            if (q.isBlank() && rail.isNotEmpty()) item {
+                com.hengxin.aioa.kit.SectionTitle(com.hengxin.aioa.proto.AgentKinds.UNKNOWN, rail.size)
+                RailAgentsView(rail, { r -> if (r.poll) pollWith = r.name else chatWith = ctxRoom?.bots?.firstOrNull { it.id == r.id } })
+            }
             error?.let { e -> item { GiNote(e, Aioa.colors.danger) } }
             if (meta?.shared != true) {
                 item { GiSection(MEMBERS, 1) { GiNote("现在只有你自己。生成邀请链接发给别人, 对方注册或登录后就进群; 消息只存一份, 所有人实时收到。") } }
             } else {
-                val (heads, rest) = members.partition { it.role == ROLE_OWNER || it.role == ROLE_ADMIN }
-                if (heads.isNotEmpty()) item { MemberGroup("群主 · 管理员", heads, myRole, act, group, api, presence, now) }
-                if (rest.isNotEmpty()) item { MemberGroup(MEMBERS, rest, myRole, act, group, api, presence, now) }
+                // 一段 "群成员", 群主与管理员排前并带身份标 (#661, 同 Web 右栏与 @ 候选的段名)
+                val sorted = members.sortedBy { if (it.role == ROLE_OWNER) 0 else if (it.role == ROLE_ADMIN) 1 else 2 }
+                if (sorted.isNotEmpty()) item { MemberGroup(com.hengxin.aioa.proto.MentionGroups.MEMBERS, sorted, myRole, act, group, api, presence, now) }
                 if (members.isEmpty() && !loading) item { GiNote(if (q.isBlank()) "还没有成员" else "没找到 \"$q\"") }
                 if (next != null || loading) item { GiNote("正在加载...") }
             }
@@ -156,6 +168,8 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
         }
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
+    chatWith?.let { b -> AgentChatSheet(b, b.name, null) { chatWith = null } }
+    pollWith?.let { n -> AgentChatSheet(null, n, null) { pollWith = null } }
 }
 
 /** 移出群确认 (#139): 说清楚移出后的后果。 */

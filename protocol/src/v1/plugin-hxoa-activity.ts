@@ -20,7 +20,12 @@ export const HXOA_STEPS_MAX = 20;
 export type HxoaRun = { op: string; target: string; since: string };
 export type HxoaPlan = { steps: string[]; done: number; at: string };
 export type HxoaCkpt = { phase: string; decision: string; result?: string; at: string };
-export type HxoaOp = { at: string; op: string; act?: string; target: string; dur?: number; ok?: boolean };
+// id: hxoad 2.14.5 起给, 跨 Agent 唯一且一条记录存活期间不变, 用来对比上次看到哪里
+export type HxoaOp = { id?: number; at: string; op: string; act?: string; target: string; dur?: number; ok?: boolean };
+// 需要人看的原因 (hxoad 2.14.5, activity_attn.go): 命令失败, 提交检查没过, 跳过检查提交, pstack 拒绝, 命令跑太久, 计划没做完就静了
+export const HXOA_ATTN_KINDS = ["exec_failed", "gate_failed", "skip_check", "denied", "long_exec", "stalled"] as const;
+export type HxoaAttnKind = (typeof HXOA_ATTN_KINDS)[number];
+export type HxoaAttn = { kind: HxoaAttnKind; at: string; text: string };
 export type HxoaAgentActivity = {
   id: string;
   ws: string;
@@ -40,6 +45,12 @@ export type HxoaAgentActivity = {
   last: string;
   recent: HxoaOp[];
   spark: number[];
+  // 本条活动开始以来的检查点数与失败数; 老 hxoad 不给时为 0
+  ckpts: number;
+  fails: number;
+  // 还开着的原因, 最早的在前; last_err 是最近一次出错 (已解决也留着)
+  attention: HxoaAttn[];
+  last_err?: HxoaAttn;
 };
 export type HxoaActivity = { now: string; agents: HxoaAgentActivity[] };
 
@@ -84,10 +95,12 @@ function op(v: unknown, at: string): HxoaOp {
   need(isObj(v), at, OBJ);
   const o = v as Obj;
   need(isTime(o.at) && isText(o.op) && isText(o.target), at, "要有 at, op 与 target");
+  need(!opt(o, "id") || isCount(o.id), at, "id 是非负整数");
   need(!opt(o, "act") || isText(o.act), at, "act 是字符串");
   need(!opt(o, "dur") || (typeof o.dur === "number" && Number.isFinite(o.dur) && o.dur >= 0), at, "dur 是非负毫秒数");
   need(!opt(o, "ok") || typeof o.ok === "boolean", at, "ok 是布尔");
   return {
+    ...(opt(o, "id") ? { id: o.id as number } : {}),
     at: o.at as string,
     op: o.op as string,
     ...(opt(o, "act") && o.act ? { act: o.act as string } : {}),
@@ -96,6 +109,21 @@ function op(v: unknown, at: string): HxoaOp {
     ...(opt(o, "ok") ? { ok: o.ok as boolean } : {}),
   };
 }
+
+/** 认不出的 kind (更新的 hxoad) 返回 null, 由调用方丢掉, 不让整份活动作废。 */
+function attn(v: unknown, at: string): HxoaAttn | null {
+  need(isObj(v), at, OBJ);
+  const o = v as Obj;
+  need(isText(o.kind) && isTime(o.at) && isText(o.text), at, "要有 kind, at 与 text");
+  if (!(HXOA_ATTN_KINDS as readonly unknown[]).includes(o.kind)) return null;
+  return { kind: o.kind as HxoaAttnKind, at: o.at as string, text: o.text as string };
+}
+
+const count = (o: Obj, k: string, at: string): number => {
+  if (!opt(o, k)) return 0;
+  need(isCount(o[k]), `${at}.${k}`, "要是非负整数");
+  return o[k] as number;
+};
 
 function agent(v: unknown, at: string): HxoaAgentActivity {
   need(isObj(v), at, OBJ);
@@ -109,6 +137,9 @@ function agent(v: unknown, at: string): HxoaAgentActivity {
   need(isTime(o.started) && isTime(o.last), at, "started 与 last 是 RFC3339 时间");
   need(Array.isArray(o.recent), `${at}.recent`, "要是数组");
   need(Array.isArray(o.spark) && (o.spark as unknown[]).every(isCount), `${at}.spark`, "要是非负整数数组");
+  need(!opt(o, "attention") || Array.isArray(o.attention), `${at}.attention`, "要是数组");
+  const attention = opt(o, "attention") ? (o.attention as unknown[]).map((x, i) => attn(x, `${at}.attention[${i}]`)).filter((x): x is HxoaAttn => x !== null) : [];
+  const lastErr = opt(o, "last_err") ? attn(o.last_err, `${at}.last_err`) : null;
   return {
     id: o.id as string,
     ws: o.ws as string,
@@ -128,6 +159,10 @@ function agent(v: unknown, at: string): HxoaAgentActivity {
     last: o.last as string,
     recent: (o.recent as unknown[]).slice(0, HXOA_RECENT_MAX).map((x, i) => op(x, `${at}.recent[${i}]`)),
     spark: (o.spark as number[]).slice(-HXOA_SPARK_LEN),
+    ckpts: count(o, "ckpts", at),
+    fails: count(o, "fails", at),
+    attention: attention.slice(0, HXOA_ATTN_KINDS.length),
+    ...(lastErr ? { last_err: lastErr } : {}),
   };
 }
 

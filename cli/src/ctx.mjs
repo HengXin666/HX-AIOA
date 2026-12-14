@@ -132,8 +132,11 @@ const SUB = {
     need(token, "令牌");
     const next = { ...p, server: server.replace(/\/+$/, ""), key: token };
     const me = await call(next, "GET", `${PATH_CTX}/me`);
-    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor: me.head });
-    out(`已登录外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${me.head} 之后开始`);
+    // 新容器里用同一个 HXAIOA_HOME 重登同一把令牌 (#659): 令牌照用, 游标留在上次读到的位置, 离开期间的 @ 不丢
+    const again = p.server === next.server && p.key === token && Number.isInteger(p.cursor);
+    const cursor = again ? p.cursor : me.head;
+    saveProfile(p.name, { server: next.server, token, id: me.id, name: me.name, cursor });
+    out(`${again ? "已登录过, 沿用" : "已登录"}外接令牌: ${meLine(me)}\n配置存在 ${ctxPath} (档 ${p.name}), 监听从 #${cursor} 之后开始`);
   },
   async me(p, v) {
     const me = await call(ready(p), "GET", `${PATH_CTX}/me`);

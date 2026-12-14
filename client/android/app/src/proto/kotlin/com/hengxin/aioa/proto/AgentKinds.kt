@@ -143,13 +143,32 @@ object AgentKinds {
     const val BOTS_TITLE = "群里的 Agent"
     const val CTX_OFF_NOTE = "群主关了外接读取, 成员接入的 Agent 看不到这个群"
     const val BOTS_EMPTY = "还没有, 在群成员的 + 里接入"
-    // 行尾状态标签, 同 Web: 外接令牌能不能 @, 定时巡群在听
-    const val CAN_MENTION = "可 @"
+    // 行尾状态标签, 同 Web: 外接令牌的模式 (railTag), 定时巡群在听
     const val READ_ONLY = "只读"
     const val HEARD = "在听"
+    const val NOT_JOINED = "未接入"
+
+    // @ 候选与右栏同一批 Agent (#661, 同协议 ctxBotMentionable / ctxBotTag / pollListening): 右栏列全部, 不收 @ 的标只读, 没接入的标未接入; 候选只取收 @ 的, 加定时巡群
+    fun mentionable(joined: Boolean, canMention: Boolean): Boolean = joined && canMention
+
+    // 三种模式 (#672, 同协议 CTX_AGENT_MODE_LABEL): 只读不收 @; 桥接经网关以接入人身份转发, 回复发回群; 读写自己收 @ 并发言
+    val MODE_LABEL = linkedMapOf("readonly" to READ_ONLY, "bridge" to "桥接", "readwrite" to "读写")
+
+    /** 右栏, 候选与弹窗的模式标 (同协议 ctxBotTag): 未接入, 否则 只读 / 桥接 / 读写; 没给 mode 时按能不能 @ 推。 */
+    fun railTag(joined: Boolean, canMention: Boolean, mode: String? = null): String =
+        if (!joined) NOT_JOINED else MODE_LABEL[mode] ?: MODE_LABEL.getValue(if (canMention) "readwrite" else "readonly")
+
+    /** 成员栏与群资料的次行 (同 Web RailAgents / CtxBotRow): 只写种类与谁接入, 模式与状态只在行尾标 (#674)。 */
+    fun railSub(kind: AgentKind?, issuer: String): String = "${kind?.title ?: UNKNOWN} · $issuer 接入"
+
+    /** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
+    fun pollListening(name: String, listening: Collection<String>): Boolean = name in listening
     // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
     const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
     const val CTX_TOGGLE_SUB = "关掉后$LOCAL 与用户触发的$CLOUD 都看不到也发不了这个群; 定时巡群不受影响"
+    // 网关回复归档开关 (#641), 逐字照协议 CTX_ARCHIVE / CTX_ARCHIVE_SUB
+    const val ARCHIVE = "回复归档到群"
+    const val ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {
@@ -178,10 +197,10 @@ object AgentKinds {
     /** 身份标上的种类 (同协议 agentFamilyLabel): 本地 Agent / 云 Agent; 认不出写 Agent。 */
     fun familyLabel(kind: AgentKind?): String = kind?.family?.label ?: UNKNOWN
 
-    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明的" / "云 Agent · 小明的" (用户触发); 认不出颁发人时只写种类, 认不出种类写 Agent。 */
+    /** 外接令牌发的消息上的身份标: "本地 Agent · 小明 接入" / "云 Agent · 小明 接入" (用户触发, 同候选与成员栏的写法); 认不出颁发人时只写种类, 认不出种类写 Agent。 */
     fun botTag(kind: AgentKind?, owner: String?): String {
         val label = familyLabel(kind)
-        return owner?.let { "$label · ${it}的" } ?: label
+        return owner?.let { "$label · $it 接入" } ?: label
     }
 
     /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */

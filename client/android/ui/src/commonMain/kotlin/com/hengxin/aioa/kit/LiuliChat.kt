@@ -152,7 +152,7 @@ class LiuliBubbleClip(private val group: ChatGroup, private val mine: Boolean) :
 }
 
 /**
- * 聊天的一套颜色 (color-roles.js 默认角色)。对方 = 中性 acrylic 0.86 (others = surface); 自己 = primaryContainer + onPrimaryContainer, 链接取 tertiary (self = primary);
+ * 聊天的一套颜色 (color-roles.js 默认角色)。对方 = 中性 acrylic 0.86 (others = surface); 自己 = primaryContainer + onPrimaryContainer, 链接 (@别人) 取 a3 tone 80, 跟深色气泡走, 亮暗主题同色;
  * 名字 = 第三色 (markdown.css); @我 = tertiaryContainer 底 + onTertiaryContainer 字; 身份标签: 群主 tertiaryContainer, 管理员 secondaryContainer, 其余 brand 18% 底 brand 字。
  */
 @Immutable
@@ -187,7 +187,7 @@ fun liuliChatColors(): LiuliChatColors {
     return remember(c) {
         val core = CorePalette.of(c.accent.toArgb())
         LiuliChatColors(
-            selfBg = Color(core.a1.tone(30)), selfFg = Color(core.a1.tone(90)), selfLink = c.tertiary,
+            selfBg = Color(core.a1.tone(30)), selfFg = Color(core.a1.tone(90)), selfLink = Color(core.a3.tone(80)),
             otherBg = c.acrylic.copy(alpha = LiuliBubble.OTHER_ALPHA), otherFg = c.text,
             link = c.accent, name = c.tertiary,
             atMeBg = c.tertiaryContainer, atMeFg = c.onTertiaryContainer,

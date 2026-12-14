@@ -45,7 +45,9 @@ export function chatCore(ids: string[] = []) {
     sockets,
     pipeline,
     prompts: DEFAULT_BOOK,
-    presence: { sent() {}, polled() {}, typed() {} },
+    // 没装插件的宿主: 外接令牌颁发 / 吊销切点上只有 core:
+    l2a: { aspects: () => [] },
+    presence: { sent() {}, polled() {}, typed() {}, touch() {} },
     users: { get: (id: string) => people.get(id) ?? null, find: (id: string) => people.get(id) ?? null, ownerId: () => OWNER_UID },
   });
   const connect = (att: Partial<Attachment>): FakeWs => {

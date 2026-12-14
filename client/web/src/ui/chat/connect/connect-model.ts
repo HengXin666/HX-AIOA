@@ -1,3 +1,4 @@
+import type { CtxGrant, CtxGrantTarget } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CLOUD_PRODUCT_TITLE, CTX_PRODUCT_TITLE, pickProducts, shownProduct, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type CtxProduct } from "@hx-aioa/protocol";
 import { BRANDS, type BrandId } from "../../../agentgui/brands";
 
@@ -10,7 +11,6 @@ export const kindOf = (family: Family, mode: CloudMode): AgentKind => (family ==
 export const PRODUCT_PICK = "你用的是哪个";
 export const NAME_LABEL = "名称";
 export const MAKE = "生成一句话";
-export const USER_NOTE = "接入后在群里 @ 它下指令";
 export const POLL_TASK = "每轮做什么";
 export const POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声";
 
@@ -33,6 +33,8 @@ export const shownBrand = (kind: AgentKind | undefined, p: AgentProduct, feature
 export const botBrand = (product: AgentProduct | undefined, kind: AgentKind | undefined, featured: AgentFeatured | null): BrandId | boolean => (product ? (featured && shownBrand(kind, product, featured)) ?? false : true);
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与服务端 agent_joined 帧对上; 没复制过的关窗或换格时收回
-export type Cred = { slot: Slot; ref: string; line: string; copied: boolean };
+// target: 服务端已经网关送到时 (#645) 授权的目标 (带对话 projectId), 等待时就地看那个对话 (#647)
+// grant: 同时带回的授权 (#653), 接入进度从它起步, 之后轮询授权读接口刷新
+export type Cred = { slot: Slot; ref: string; line: string; copied: boolean; target?: CtxGrantTarget; grant?: CtxGrant };
 export const unused = (creds: readonly (Cred | undefined)[]): Cred[] => creds.filter((c): c is Cred => !!c && !c.copied);
 export const credOf = (creds: readonly (Cred | undefined)[], ref: string): Cred | undefined => creds.find((c) => c?.ref === ref);

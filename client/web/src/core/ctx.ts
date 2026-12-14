@@ -60,6 +60,29 @@ class CtxStore {
     return grant;
   }
 
+  /** 群资料里管理已接入的 Agent (#641): 改回复归档或接的账号, 本群在读缓存跟着换。 */
+  async patchBot(channel: string, id: string, p: CtxGrantPatch): Promise<void> {
+    await this.patchGrant(id, p);
+    const room = this.rooms.get(channel);
+    if (room) {
+      const botId = `${CTX_MENTION_PREFIX}${id}`;
+      this.rooms.set(channel, {
+        ...room,
+        bots: room.bots.map((b) => {
+          if (b.id !== botId) return b;
+          const next = { ...b };
+          if (p.archive !== undefined) next.archive = p.archive;
+          if (p.target !== undefined) {
+            if (p.target === null) delete next.target;
+            else next.target = p.target;
+          }
+          return next;
+        }),
+      });
+    }
+    this.set({});
+  }
+
   async revoke(id: string): Promise<void> {
     await api(fill(PATH_CTX_GRANT, id), DELETE);
     this.set({ grants: (this.snap.grants ?? []).filter((g) => g.id !== id) });

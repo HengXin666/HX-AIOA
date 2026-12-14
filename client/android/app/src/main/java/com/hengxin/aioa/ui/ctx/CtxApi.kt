@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.net.ApiReply
 import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.proto.ConnectWorkspace
+import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.proto.CtxChatBot
@@ -15,6 +17,7 @@ import com.hengxin.aioa.proto.CtxMention
 import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxGrantIssued
+import com.hengxin.aioa.proto.CtxGrantTarget
 import com.hengxin.aioa.proto.CtxInstance
 import com.hengxin.aioa.proto.CtxJson
 import com.hengxin.aioa.proto.CtxKeys
@@ -27,6 +30,7 @@ private const val HTTP_CONFLICT = 409
 private const val GET = "GET"
 private const val DELETE = "DELETE"
 private const val SEG_SETTINGS = "settings"
+private const val SEG_WORKSPACE = "workspace"
 
 /** 设置页的外接令牌与过滤器接口 (账号登录态, 主人与子号各管各的); 明文令牌只在 issue 的返回里, 不落盘不打日志。 */
 class CtxApi(private val context: Context) {
@@ -40,13 +44,43 @@ class CtxApi(private val context: Context) {
         else -> Result.failure(IllegalStateException(error))
     }
 
+    /** 自己发的一条里 @ 到的外接 Agent 各自送没送到 (#661, GET chats/{ch}/mentions/{seq}), 只给发消息的人。 */
+    suspend fun mentionStatus(channel: String, seq: Long): Result<List<com.hengxin.aioa.proto.MentionDelivery>> =
+        call(GET, listOf(Ctx.SEG_CHATS, channel, com.hengxin.aioa.proto.MentionDeliveries.SEG, seq.toString())).toResult { com.hengxin.aioa.proto.MentionDeliveries.parse(it) }
+
     suspend fun grants(): Result<List<CtxGrant>> = call(GET, listOf(Ctx.SEG_GRANTS)).toResult { CtxJson.grants(it) }
 
-    suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> =
-        call("POST", listOf(Ctx.SEG_GRANTS), CtxJson.createJson(req)).toResult(NAME_TAKEN) { CtxJson.issued(it) ?: error(BAD_REPLY) }
+    suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> {
+        val r = call("POST", listOf(Ctx.SEG_GRANTS), CtxJson.createJson(req))
+        // 接工作区时 502 (hxoad 没连上) / 409 (映射没了) 换成说清出路的一句, 不再把 409 当成重名 (#612 P8)
+        val ws = r.error?.takeIf { req.workspace && it != AgentConnect.NAME_TAKEN }?.let { ConnectWs.issueError(r.code, r.apiCode, it) }
+        return if (ws != null) Result.failure(IllegalStateException(ws)) else r.toResult(NAME_TAKEN) { CtxJson.issued(it) ?: error(BAD_REPLY) }
+    }
+
+    /** 群的工作区映射 (#612 P8): 读不到 (没装 hxoa 插件, 无权) 按没有。 */
+    suspend fun workspace(channel: String): ConnectWorkspace {
+        val b = call(GET, listOf(Ctx.SEG_CHATS, channel, SEG_WORKSPACE)).takeIf { it.error == null }?.body ?: return ConnectWorkspace.NONE
+        val st = b.optJSONObject("status")
+        return when {
+            b.optJSONObject("mapping") == null -> ConnectWorkspace.NONE
+            st?.optBoolean("online") == true -> ConnectWorkspace.ONLINE
+            else -> ConnectWorkspace.OFFLINE
+        }
+    }
 
     suspend fun patchMention(id: String, m: CtxMention): Result<CtxGrant> =
         call("PATCH", listOf(Ctx.SEG_GRANTS, id), CtxJson.patchJson(m)).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
+
+    /** 群资料管理弹层 (#641): 回复归档到群开关。 */
+    suspend fun patchBot(id: String, archive: Boolean): Result<CtxGrant> =
+        patchGrant(id, org.json.JSONObject().put("archive", archive))
+
+    /** 群资料管理弹层 (#641): 接的账号; target 为 null 表示改回自动 (同名匹配), 请求体显式写 null。 */
+    suspend fun patchBot(id: String, target: CtxGrantTarget?): Result<CtxGrant> =
+        patchGrant(id, org.json.JSONObject().put("target", target?.let(CtxJson::targetJson) ?: org.json.JSONObject.NULL))
+
+    private suspend fun patchGrant(id: String, body: org.json.JSONObject): Result<CtxGrant> =
+        call("PATCH", listOf(Ctx.SEG_GRANTS, id), body).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 
     /** 本群在读的外接机器人 (所有人颁发的, 服务端已按可见与群开关筛过)。 */
     suspend fun bots(channel: String): Result<List<CtxChatBot>> = room(channel).map { it.bots }

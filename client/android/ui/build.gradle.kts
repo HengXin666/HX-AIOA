@@ -65,3 +65,8 @@ if (!desktopOnly) {
         }
     }
 }
+
+// 截图渲染是 CI 截图 job 的大头, 按 CPU 分进程并行 (#669)
+tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+    maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+}

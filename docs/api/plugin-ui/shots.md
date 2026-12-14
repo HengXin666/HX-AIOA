@@ -17,6 +17,12 @@
 | `KitNotice` | `banner` | ![KitNotice Web](web/KitNotice.png) | ![KitNotice 安卓](android/KitNotice.png) |
 | `KitQuiet` | `empty` | ![KitQuiet Web](web/KitQuiet.png) | ![KitQuiet 安卓](android/KitQuiet.png) |
 | `KitSteps` | `progress` | ![KitSteps Web](web/KitSteps.png) | ![KitSteps 安卓](android/KitSteps.png) |
+| `KitAgentCard` | `cards` | ![KitAgentCard Web](web/KitAgentCard.png) | ![KitAgentCard 安卓](android/KitAgentCard.png) |
+| `KitGroup` | `group` | ![KitGroup Web](web/KitGroup.png) | ![KitGroup 安卓](android/KitGroup.png) |
+| `KitRail` | `rail` | ![KitRail Web](web/KitRail.png) | ![KitRail 安卓](android/KitRail.png) |
+| `KitChipList` | `chips` | ![KitChipList Web](web/KitChipList.png) | ![KitChipList 安卓](android/KitChipList.png) |
+| `KitAttention` | `attention` | ![KitAttention Web](web/KitAttention.png) | ![KitAttention 安卓](android/KitAttention.png) |
+| `KitDigest` | `digest` | ![KitDigest Web](web/KitDigest.png) | ![KitDigest 安卓](android/KitDigest.png) |
 | `KitActions` | `actions` | ![KitActions Web](web/KitActions.png) | ![KitActions 安卓](android/KitActions.png) |
 | `KitForm` | `form` | ![KitForm Web](web/KitForm.png) | ![KitForm 安卓](android/KitForm.png) |
 | `KitText` | `text` | ![KitText Web](web/KitText.png) | ![KitText 安卓](android/KitText.png) |

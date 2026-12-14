@@ -8,7 +8,7 @@ function ok(cond: unknown, what: string): void {
   if (!cond) throw new Error(`失败: ${what}`);
 }
 const html = (t: string) => renderToStaticMarkup(<MessageText text={t} />);
-const mention = (name: string) => new RegExp(`<span class="aioa-mention[^"]*">${name}</span>`);
+const mention = (name: string) => new RegExp(`<span class="aioa-mention[^"]*" data-point="ui.chat.message.mention">${name}</span>`);
 
 ok(mention("@小明").test(html("@小明 看下")), "@ 提及着色");
 ok(mention("@HX").test(html("**粗** 然后 @HX")), "和粗体同一段也认");
@@ -20,5 +20,11 @@ ok(/<del[^>]*>删<\/del>/.test(html("~~删~~")), "删除线");
 ok(/<li[^>]*>一<\/li>/.test(html("- 一\n- 二")), "列表");
 ok(/<a href="https:\/\/x\.com\/"[^>]*target="_blank"/.test(html("看 https://x.com")), "裸链接新标签页打开");
 ok(html("a@b.com").includes("a@b.com"), "邮箱原样保留");
+
+// #661: @ 到的名字含空格时整段高亮
+const named = renderToStaticMarkup(<MessageText text="@Hark 2 @Claude Code 看下" names={["Hark 2", "Claude Code"]} />);
+ok(mention("@Hark 2").test(named) && mention("@Claude Code").test(named), "含空格的名字整段着色");
+ok(!mention("@Hark").test(named), "不只亮前半截");
+ok(mention("@Hark").test(html("@Hark 2 看下")), "没给名字时照旧按空白切");
 
 console.log(`message-text.check: ${n} 项通过`);

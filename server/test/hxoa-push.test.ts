@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { test } from "node:test";
+import { HXOA_PUSH_OFFLINE_MS, parseHxoaPush, presenceOf, type HxoaAudit, type Mapping, type Project } from "@hx-aioa/protocol";
+import type { Core, Principal } from "../src/core";
+import { ApiFail } from "../src/http";
+import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
+import { readMapped, StatusCache } from "../src/hxoa/mapping-status";
+import { HxoaHub } from "../src/hxoa/plugin";
+import { ensurePush, handleHxoaPush } from "../src/hxoa/push";
+import { PUSH_ROUTES } from "../src/hxoa/push-api";
+import { PUSH_FORGET_MS } from "../src/hxoa/push-live";
+import { BASE as ORIGIN, call, chatCore, memberWho } from "./chat-core";
+
+// Workers 才有 timingSafeEqual, 测试里用 node 的补一个
+const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
+subtle.timingSafeEqual ??= (a, b) => timingSafeEqual(a, b);
+
+const env = { TOKEN_SECRET: "s3cret" } as never;
+const ADMIN_TOKEN = "hxadm_abcdefgh12345678";
+const BASE = "https://h.example";
+const WS = "w:team";
+const G1 = "1001";
+const T0 = Date.parse("2026-12-12T09:00:00+08:00");
+// Go 的 time.Time 序列化带纳秒
+const goTime = (ms: number) => new Date(ms).toISOString().replace("Z", "123456Z");
+
+/** 假 hxoad: 记下 PUT /push 登记的地址与密钥; old 时没有推送接口 (404); calls 记管理接口调用。 */
+function fakeHxoad() {
+  const f = { old: false, down: false, calls: [] as string[], push: null as null | { url: string; secret?: string; every?: number } };
+  const tok = (id: string, label: string) => ({ id, label, online: true, ops: 3, worker: { exists: true, branch: `hxoa/${label}-${id}` } });
+  const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (f.down) throw new TypeError("fetch failed");
+    if (new Headers(init?.headers).get("Authorization") !== `Bearer ${ADMIN_TOKEN}`) return Response.json({ ok: false }, { status: 401 });
+    const k = `${init?.method ?? "GET"} ${new URL(String(input)).pathname.replace("/v1/admin", "")}`;
+    f.calls.push(k);
+    if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: BASE });
+    if (k === "PUT /push") {
+      if (f.old) return new Response("404 page not found", { status: 404 });
+      f.push = JSON.parse(String(init?.body));
+      return Response.json({ ok: true });
+    }
+    if (k === "GET /state")
+      return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: BASE, workspaces: [{ id: "a1b2", name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 2, tokens: [tok("c3d4", "hark"), tok("e5e6", "codex")] }] });
+    if (k === "GET /activity") return Response.json({ now: new Date(T0).toISOString(), agents: [] });
+    return Response.json({ ok: false, error: "not found" }, { status: 404 });
+  };
+  return { f, net: net as typeof fetch };
+}
+
+async function setup(old = false) {
+  const t = chatCore(["u_pa", "u_in"]);
+  const { f, net } = fakeHxoad();
+  f.old = old;
+  const hub = new HxoaHub(env, t.sql, "u_owner", net);
+  Object.assign(t.core, { l2a: { get: () => hub, on: () => true } });
+  t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
+  for (const u of ["u_pa", "u_in"]) t.projects.joinWorkspace(WS, u, "member");
+  t.projects.ensureProject({ id: "j:a", workspace: WS, name: "a", access: "invite", status: "active", createdBy: "u_owner", created: 1, ord: 0 } satisfies Project);
+  t.projects.joinProject("j:a", "u_pa", "admin");
+  t.projects.joinProject("j:a", "u_in", "member");
+  t.projects.place(G1, "j:a", 0);
+  t.chats.patchChat(G1, { title: G1 });
+  const conn = (await hub.of("u_pa").add({ name: "本机", base: BASE, token: ADMIN_TOKEN })).id;
+  const req = async (uid: string, method: string, path: string, body?: unknown, routes = MAPPING_ROUTES, who: Principal = memberWho(uid)) => {
+    try {
+      return await call(t.core, routes, who, method, `/api/v1${path}`, body);
+    } catch (e) {
+      if (e instanceof ApiFail) return { status: e.status, body: { error: e.message } as Record<string, unknown> };
+      throw e;
+    }
+  };
+  assert.equal((await req("u_pa", "PUT", "/mappings/j%3Aa", { conn, ws: "a1b2" })).status, 200);
+  Object.assign(hub, { status: new StatusCache(0) });
+  const m = hub.mappings.get({ kind: "project", id: "j:a" }) as Mapping;
+  // 假签名器: 用 hxoad 收到的密钥签原始请求体, 同 hxoa 的 PushSign
+  const send = async (body: unknown, at = T0, o: { secret?: string; sig?: string; event?: string } = {}) => {
+    const raw = JSON.stringify(body);
+    const sig = o.sig ?? "sha256=" + createHmac("sha256", o.secret ?? f.push?.secret ?? "").update(raw).digest("hex");
+    const r = new Request(`${ORIGIN}/api/v1/hxoa/${conn}/push`, { method: "POST", body: raw, headers: { "X-Hxoa-Signature": sig, "X-Hxoa-Event": o.event ?? (body as { type: string }).type } });
+    try {
+      const res = await handleHxoaPush(t.core as Core, r, conn, at);
+      return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+    } catch (e) {
+      if (e instanceof ApiFail) return { status: e.status, body: { error: e.message } };
+      throw e;
+    }
+  };
+  const read = (now: number) => readMapped(hub, m, ORIGIN, now);
+  const audit = async (uid: string, q = "") => (await req(uid, "GET", `/hxoa/${conn}/audit${q}`, undefined, PUSH_ROUTES)) as { status: number; body: HxoaAudit & Record<string, unknown> };
+  return { ...t, f, hub, conn, m, req, send, read, audit };
+}
+
+const beat = (at: number, lanes: unknown[] = [], online = ["c3d4"]) => ({
+  type: "heartbeat", at: goTime(at), server: "hxoad/2.15.0", public_url: BASE, reach: { last: { ok: true } },
+  workspaces: [{ id: "a1b2", name: "HX-AIOA", tokens: 2, online: online.length, online_tokens: online }],
+  activity: { agents: lanes.length, working: 0, idle: 0, quiet: 0, lanes },
+});
+const tokenEv = (at: number, event: string, id = "c3d4", label = "hark") => ({
+  type: "token", at: goTime(at), server: "hxoad/2.15.0", public_url: BASE, event,
+  token: { id, workspace: "a1b2", label, created: goTime(T0), last_seen: "0001-01-01T00:00:00Z", last_ip: "203.0.113.7", ops: 1, bye: false, check: "", home: "", auto: false, pstack: false, paths: [], ro: false },
+  workspace: { id: "a1b2", name: "HX-AIOA" },
+});
+
+test("建映射时登记推送: 地址带接入 id, 每个接入一把 64 位十六进制密钥, 一分钟一次; 读接口都不含密钥", async () => {
+  const t = await setup();
+  assert.deepEqual(t.f.calls.filter((c) => c === "PUT /push").length, 1);
+  assert.equal(t.f.push?.url, `${ORIGIN}/api/v1/hxoa/${t.conn}/push`);
+  assert.match(t.f.push?.secret ?? "", /^[0-9a-f]{64}$/);
+  assert.equal(t.f.push?.every, 60);
+  const row = t.hub.push.get(t.conn)!;
+  assert.equal(row.state, "on");
+  assert.notEqual(row.secret, t.f.push?.secret, "落库的是密文");
+  const a = await t.audit("u_pa");
+  assert.equal(a.status, 200);
+  assert.equal(a.body.push.state, "on");
+  const ws = await t.req("u_in", "GET", `/chats/${G1}/workspace`);
+  for (const body of [a.body, ws.body]) assert.equal(JSON.stringify(body).includes(t.f.push!.secret!), false);
+  await ensurePush(t.hub, "u_pa", t.conn, ORIGIN, Date.now(), true);
+  assert.equal(t.f.calls.filter((c) => c === "PUT /push").length, 1, "已登记的不重复登记 (同一接入再建映射时)");
+});
+
+test("验签: 签名对 200; 签名错, 密钥错, 改过请求体, 没签名 401; 事件头与 type 不一致 400; 不认识的接入 404", async () => {
+  const t = await setup();
+  assert.deepEqual((await t.send(beat(T0))).body, { ok: true });
+  assert.equal((await t.send(beat(T0 + 1000), T0 + 1000, { secret: "x".repeat(64) })).status, 401);
+  assert.equal((await t.send(beat(T0 + 1000), T0 + 1000, { sig: "sha256=" + "0".repeat(64) })).status, 401);
+  assert.equal((await t.send(beat(T0 + 1000), T0 + 1000, { sig: "" })).status, 401);
+  const good = "sha256=" + createHmac("sha256", t.f.push!.secret!).update(JSON.stringify(beat(T0 + 1000))).digest("hex");
+  assert.equal((await t.send(beat(T0 + 2000), T0 + 2000, { sig: good })).status, 401, "签名对的是另一个请求体");
+  assert.equal((await t.send(beat(T0 + 3000), T0 + 3000, { event: "token" })).status, 400);
+  assert.equal((await t.send({ type: "nope", at: goTime(T0 + 4000) }, T0 + 4000)).status, 400);
+  const r = new Request(`${ORIGIN}/api/v1/hxoa/zzzz/push`, { method: "POST", body: "{}" });
+  assert.equal((await handleHxoaPush(t.core as Core, r, "zzzz", T0)).status, 404);
+});
+
+test("重放: 同一心跳再来, 更早的, 离服务端时间超过 5 分钟的都回 200 但不生效; 令牌事件按 (at, 事件, 令牌) 去重", async () => {
+  const t = await setup();
+  assert.deepEqual((await t.send(beat(T0))).body, { ok: true });
+  assert.deepEqual((await t.send(beat(T0), T0 + 60_000)).body, { ok: true, ignored: "replay" });
+  assert.equal(t.hub.live.beatAt(t.conn), T0, "重放不刷新心跳");
+  assert.deepEqual((await t.send(beat(T0 - 1000), T0 + 60_000)).body, { ok: true, ignored: "replay" });
+  assert.deepEqual((await t.send(beat(T0 + 60_000), T0 + 60_000 + 301_000)).body, { ok: true, ignored: "replay" }, "旧请求体隔很久再投");
+  assert.deepEqual((await t.send(tokenEv(T0, "connected"))).body, { ok: true });
+  assert.deepEqual((await t.send(tokenEv(T0, "connected"), T0 + 5000)).body, { ok: true, ignored: "replay" });
+  assert.equal((await t.audit("u_pa")).body.events.length, 1);
+});
+
+test("推送新鲜时读状态用推送, 不打 hxoad; 名单取最近一次轮询; 令牌事件改名单与在线", async () => {
+  const t = await setup();
+  await t.send(beat(T0, [{ tok: "c3d4", label: "hark", agent: "impl", ws: "a1b2", state: "idle", last: goTime(T0 - 5000), step: "3/3", ckpt: "ship: PR 开了" }]));
+  const first = await t.read(T0 + 1000);
+  assert.ok(t.f.calls.includes("GET /state"), "第一次没有名单, 轮询一次");
+  assert.deepEqual(first.agents.map((a) => a.tok), ["c3d4", "e5e6"]);
+  const before = t.f.calls.length;
+  const s = await t.read(T0 + 2000);
+  assert.equal(t.f.calls.length, before, "有名单后不再打 hxoad");
+  assert.equal(s.online, true);
+  assert.equal(s.checkedAt, T0);
+  const hark = s.agents[0]!;
+  assert.deepEqual([hark.name, hark.state, hark.planStep, hark.planTotal, hark.branch, hark.online, hark.last], ["hark", "ended", 3, 3, "hxoa/hark-c3d4", true, T0 - 5000]);
+  assert.deepEqual([hark.ckpt?.phase, hark.ckpt?.decision], ["ship", "PR 开了"]);
+  assert.equal(s.agents[1]!.online, false);
+  await t.send(tokenEv(T0 + 3000, "bye"), T0 + 3000);
+  await t.send(tokenEv(T0 + 3000, "connected", "e5e6", "codex"), T0 + 3000);
+  await t.send(tokenEv(T0 + 3000, "created", "a7a8", "claude"), T0 + 3000);
+  await t.send(tokenEv(T0 + 3000, "deleted", "c3d4"), T0 + 3000);
+  const after = await t.read(T0 + 4000);
+  assert.deepEqual(after.agents.map((a) => [a.tok, a.name, a.online]), [["e5e6", "codex", true], ["a7a8", "claude", false]]);
+  assert.equal(t.f.calls.length, before);
+});
+
+test("3 分钟没心跳就离线, 不打 hxoad (注入时钟); 断了 10 分钟以上忘掉推送, 回到轮询", async () => {
+  const t = await setup();
+  await t.send(beat(T0));
+  await t.read(T0 + 1000);
+  const before = t.f.calls.length;
+  assert.equal((await t.read(T0 + HXOA_PUSH_OFFLINE_MS)).online, true, "正好 3 分钟还算在线");
+  const off = await t.read(T0 + HXOA_PUSH_OFFLINE_MS + 1);
+  assert.deepEqual([off.online, off.agents.length], [false, 0]);
+  assert.equal(t.f.calls.length, before, "离线判定不靠轮询");
+  t.f.down = true;
+  const back = await t.read(T0 + PUSH_FORGET_MS + 1);
+  assert.equal(back.online, false);
+  assert.ok(t.f.calls.length === before, "hxoad 连不上时 fetch 直接抛, 不记调用");
+  t.f.down = false;
+  assert.equal((await t.read(T0 + PUSH_FORGET_MS + 2)).online, true, "忘掉推送后照旧轮询");
+  assert.ok(t.f.calls.length > before);
+});
+
+test("老 hxoad 没有推送接口: 登记记 old, 照旧轮询; 删掉最后一条映射时关推送", async () => {
+  const old = await setup(true);
+  assert.equal(old.hub.push.get(old.conn)?.state, "old");
+  const n = old.f.calls.length;
+  assert.equal((await old.read(Date.now())).online, true);
+  assert.ok(old.f.calls.slice(n).includes("GET /state"));
+  assert.equal(old.f.calls.slice(n).includes("PUT /push"), false, "一天内不重试");
+  assert.equal((await old.audit("u_pa")).body.push.state, "old");
+
+  const t = await setup();
+  assert.equal((await t.req("u_pa", "DELETE", "/mappings/j%3Aa")).status, 200);
+  assert.deepEqual(t.f.push, { url: "" });
+  assert.equal(t.hub.push.get(t.conn), null);
+  assert.equal((await t.send(beat(Date.now()), Date.now(), { secret: "x".repeat(64) })).status, 404, "关了以后不再收");
+});
+
+test("审计: 新的在前, 分页; 只有接入主人能读, 别人 404, Agent 的 key 403; 删账号一起清", async () => {
+  const t = await setup();
+  for (const [i, ev] of ["created", "connected", "bye", "offline", "deleted"].entries()) await t.send(tokenEv(T0 + i * 1000, ev), T0 + i * 1000);
+  const p1 = await t.audit("u_pa", "?limit=2");
+  assert.deepEqual(p1.body.events.map((e) => e.event), ["deleted", "offline"]);
+  assert.equal(p1.body.more, true);
+  assert.deepEqual([p1.body.events[0]!.tok, p1.body.events[0]!.label, p1.body.events[0]!.ip, p1.body.events[0]!.wsName], ["c3d4", "hark", "203.0.113.7", "HX-AIOA"]);
+  const p2 = await t.audit("u_pa", `?limit=2&before=${p1.body.events[1]!.id}`);
+  assert.deepEqual(p2.body.events.map((e) => e.event), ["bye", "connected"]);
+  assert.equal((await t.audit("u_in")).status, 404);
+  const agent = await t.req("u_pa", "GET", `/hxoa/${t.conn}/audit`, undefined, PUSH_ROUTES, { owner: false, key: { id: "k1", scopes: [], channels: [] } } as never);
+  assert.equal(agent.status, 403);
+  assert.ok(t.hub.push.purge("u_pa") >= 6);
+  assert.equal(t.hub.push.get(t.conn), null);
+});
+
+test("协议: Go 纳秒时间与零值, 心跳的 step / ckpt 拆开, 未知 type 与事件拒收; presenceOf 三态", () => {
+  const b = parseHxoaPush(beat(T0, [{ tok: "c3d4", label: "hark", ws: "a1b2", state: "working", last: "0001-01-01T00:00:00Z", step: "9/5", ckpt: "impl" }]));
+  if (typeof b === "string" || b.type !== "heartbeat") return assert.fail(String(b));
+  assert.equal(b.at, T0);
+  assert.deepEqual(b.lanes[0], { tok: "c3d4", label: "hark", ws: "a1b2", state: "working", step: { done: 5, total: 5 }, ckpt: { phase: "impl", decision: "" } });
+  assert.equal(parseHxoaPush({ ...tokenEv(T0, "created"), event: "renamed" }), "event: 只能是 created / deleted / connected / bye / offline");
+  assert.equal(parseHxoaPush({ type: "heartbeat", at: "昨天" }), "at: 要是 RFC 3339 时间");
+  assert.equal(parseHxoaPush({ ...tokenEv(T0, "created"), token: { id: "" } }), "token.id: 要是非空字符串");
+  assert.deepEqual([presenceOf(undefined, T0), presenceOf(T0, T0 + HXOA_PUSH_OFFLINE_MS), presenceOf(T0, T0 + HXOA_PUSH_OFFLINE_MS + 1)], ["unknown", "online", "offline"]);
+});

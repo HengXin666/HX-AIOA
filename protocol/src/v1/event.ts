@@ -22,6 +22,7 @@ import {
   type RuleAction,
   type Severity,
 } from "./constants";
+import type { ProgressCard } from "./progress-card";
 import type { TaskSnapshot } from "./task";
 
 // kind: 外接令牌发的消息由服务端盖上 Agent 种类 (#586), 读法见 agent-kinds 的 sourceAgentKind
@@ -57,6 +58,8 @@ export type EventData = {
   live?: LiveInfo;
   // 定时本机提醒 (#223, live.ts): 只由服务端填写
   remind?: RemindInfo;
+  // 派活进度卡 (#612 P11, progress-card.ts): 只由服务端填写, 同一张卡换内容时同 id 重发
+  progress?: ProgressCard;
 };
 export type ReportData = {
   title: string;
@@ -291,6 +294,12 @@ export function severityFromText(v: unknown): Severity | undefined {
   if (/warn/.test(s)) return "warning";
   if (/(info|ok|up|resolv|success|recover)/.test(s)) return "info";
   return undefined;
+}
+
+// 文本消息存成 title = 首行, summary = 全文 (server legacy.ts), 拼回正文时首行不重复; 报告总是标题加全文
+export function messageText(kind: string, d: { title?: string; summary?: string }): string {
+  if (kind !== "report" && d.summary && d.title && d.summary.startsWith(d.title)) return d.summary.trim();
+  return [d.title, d.summary].filter(Boolean).join("\n").trim();
 }
 
 // 旧客户端只认文本: 把任何事件压成一行

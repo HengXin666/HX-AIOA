@@ -57,6 +57,8 @@ sealed interface ServerFrame {
         val acts: String? = null,
         // 外接令牌发的消息上服务端盖的 Agent 种类 (#586), 令牌结束后身份标仍按它
         val agentKind: String? = null,
+        // 派活进度卡 data.progress 原文 (#636), 同一张卡换内容时同 id 换新 seq
+        val progress: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame
@@ -109,7 +111,8 @@ sealed interface ServerFrame {
     data class Prompts(val item: PromptItem) : ServerFrame
 }
 
-data class PresenceEntry(val id: String, val name: String, val until: Long)
+// work: 桥接 Agent 的工作状态 (#681), 只在 typing 里
+data class PresenceEntry(val id: String, val name: String, val until: Long, val work: CtxWork? = null)
 
 data class MetricPoint(val ts: Long, val values: Map<String, Double>)
 
@@ -214,7 +217,7 @@ object Frames {
     }
 
     private fun presence(arr: JSONArray?): List<PresenceEntry> = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
-        arr!!.optJSONObject(i)?.let { PresenceEntry(it.optString("id"), it.optString("name"), it.optLong("until")) }
+        arr!!.optJSONObject(i)?.let { PresenceEntry(it.optString("id"), it.optString("name"), it.optLong("until"), CtxWork.parse(it.optJSONObject("work"))) }
     }
 
     private fun parseMetric(o: JSONObject): ServerFrame.Metric {

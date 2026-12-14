@@ -1,4 +1,4 @@
-import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, CTX_TTL_DEFAULT_DAYS, PATH_SETTINGS } from "@hx-aioa/protocol";
+import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, ctxPrefixOn, CTX_TTL_DEFAULT_DAYS, PATH_SETTINGS } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
@@ -28,10 +28,10 @@ export function useInstance(owner: boolean): InstanceApi {
     void api<{ settings?: Record<string, unknown> }>(PATH_SETTINGS).then(
       (r) =>
         setInst({
-          prefix: r.settings?.[CTX_SETTING_ISSUER_PREFIX] !== false,
+          prefix: ctxPrefixOn(r.settings?.[CTX_SETTING_ISSUER_PREFIX]),
           ttl: parseTtl(String(r.settings?.[CTX_SETTING_TTL] ?? "")) ?? CTX_TTL_DEFAULT_DAYS,
         }),
-      () => setInst({ prefix: true, ttl: CTX_TTL_DEFAULT_DAYS }),
+      () => setInst({ prefix: false, ttl: CTX_TTL_DEFAULT_DAYS }),
     );
   }, [owner]);
   const setPrefix = (prefix: boolean) => {

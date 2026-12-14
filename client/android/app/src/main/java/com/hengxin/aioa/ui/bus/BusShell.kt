@@ -100,7 +100,7 @@ fun BusShell(chat: ChatModel, settings: () -> SettingsModel, actions: SystemActi
             BackHandler(enabled = !nav.atRoot) { back() }
             val chatOpen = g.open != null || g.favoritesOpen
             if (chatOpen) {
-                Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) { ChatScreen(chat) }
+                Box(Modifier.fillMaxSize().background(Aioa.colors.page).safeDrawingPadding()) { ChatScreen(chat, onOpenPlugins = { g.close(); openMe(SettingsPage.PLUGINS) }) }
             } else {
                 AnimatedContent(
                     targetState = nav.top,

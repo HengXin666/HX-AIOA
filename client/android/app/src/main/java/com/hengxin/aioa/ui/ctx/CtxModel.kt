@@ -83,11 +83,34 @@ fun mentionLabel(m: CtxMention?): String {
     return if (v.mode == CtxMentionMode.LIST) "${mentionModeLabel(v.mode)} ${v.users.orEmpty().size} 人" else mentionModeLabel(v.mode)
 }
 
-/** @ 候选: 服务端说我能触发的, 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名; 按种类分组 (#534), 认不出的进 Agent 组 (#586), 备注只写谁颁发。 */
+/**
+ * @ 候选: 只取收 @ 的 (#661, AgentKinds.mentionable, 同 Web), 只读的在成员栏标只读, 不进候选; 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名;
+ * 都在 Agent 一段, 备注写种类与谁接入。
+ */
 fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
-    bots.filter { it.canMention }.map {
-        MentionTarget(it.id, it.name, com.hengxin.aioa.proto.AgentKinds.issuedBy(it.issuer.name), com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id)
+    bots.filter { com.hengxin.aioa.proto.AgentKinds.mentionable(it.joined, it.canMention) }.map {
+        MentionTarget(it.id, it.name, "${com.hengxin.aioa.proto.AgentKinds.familyLabel(it.kind)} · ${com.hengxin.aioa.proto.AgentKinds.railTag(it.joined, it.canMention, it.mode)} · ${it.issuer.name} 接入", com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id)
     }
 
 /** 群顶的一行, 列全部, 不只我能 @ 的 (同 Web bot-presence.ts)。 */
-fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentKinds.readersLine(bots.map { Triple(it.name, it.kind, it.issuer.name) })
+fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentKinds.readersLine(bots.filter { it.joined }.map { Triple(it.name, it.kind, it.issuer.name) })
+
+/**
+ * 成员栏里的 Agent (#661, 同 Web RailAgents): 群里全部, 与 @ 候选同一批: 定时巡群在前 (按名字认在听), 再是外接令牌 (没接入的只给接入人);
+ * 状态按在听 / 处理中, 不收 @ 的另标只读 (AgentKinds.railTag)。listening 是在听的 id 与名字。
+ */
+fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>, busy: Set<String>): List<com.hengxin.aioa.ui.chat.RailAgent> {
+    val k = com.hengxin.aioa.proto.AgentKinds
+    val polls = room.polls.map { p ->
+        com.hengxin.aioa.ui.chat.RailAgent(
+            p.sourceId, p.name, "${com.hengxin.aioa.proto.AgentKind.CLOUD_POLL.title} · ${k.CLOUD_NOTE}", com.hengxin.aioa.proto.MentionDeliveries.rail(true, false, k.pollListening(p.name, listening)),
+            com.hengxin.aioa.ui.groupinfo.botBrand(p.product, com.hengxin.aioa.proto.AgentKind.CLOUD_POLL, room.featured, p.name, p.sourceId), tag = k.MODE_LABEL.getValue("readwrite"), poll = true,
+        )
+    }
+    return polls + room.bots.map { b ->
+        com.hengxin.aioa.ui.chat.RailAgent(
+            b.id, b.name, k.railSub(b.kind, b.issuer.name), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, b.id in busy, b.id in listening),
+            com.hengxin.aioa.ui.groupinfo.botBrand(b.product, b.kind, room.featured, b.name, b.id), tag = k.railTag(b.joined, b.canMention, b.mode).takeIf { b.joined },
+        )
+    }
+}
