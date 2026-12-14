@@ -26,6 +26,7 @@ import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
 import com.hengxin.aioa.proto.ConnectAgent
 import com.hengxin.aioa.proto.ConnectGrantState
 import com.hengxin.aioa.proto.ConnectProgress
+import com.hengxin.aioa.proto.ConnectRoutes
 import com.hengxin.aioa.proto.ConnectQuota
 import com.hengxin.aioa.proto.ConnectStep
 import com.hengxin.aioa.ui.cloudagent.CloudAccountAvatar
@@ -123,7 +124,7 @@ class AppShotsCtxTest {
         val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
         val palette = liuliPalette(liuliSource(wall))
         val scene = ImageComposeScene((W * SCALE).toInt(), (H * SCALE).toInt(), Density(SCALE)) {
-            CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+            CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalReduceMotion provides true) {
                 AioaTheme(Appearance(dark = true, liuli = palette)) {
                     WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { LiuliPage { page() } } }
                 }
@@ -143,6 +144,9 @@ class AppShotsCtxTest {
     @Test fun 接入未选本地() = shot("41-agent-connect-local-pick") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL)) }
     @Test fun 接入云Agent用户触发() = shot("41-agent-connect-cloud") { AgentConnectView(CLOUD_USER) }
     @Test fun 接入云Agent定时巡群() = shot("41-agent-connect-poll") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, advanced = true)) }
+    // 定时巡群也能经网关直送 (#693): 直接发送选了账号; 复制提示词时不画账号列表, 给一句话
+    @Test fun 接入定时巡群直接发送() = shot("41-agent-connect-poll-send") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)) }
+    @Test fun 接入定时巡群复制提示词() = shot("41-agent-connect-poll-copy") { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark", task = POLL_TASK, targets = TARGETS, via = ConnectRoutes.VIA_COPY, line = AGENT_LINE)) }
     @Test fun 接入本地Agent() = shot("41-agent-connect-local") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL, product = CtxProduct.CLAUDE, name = "Claude Code", line = AGENT_LINE)) }
     @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true, targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入接哪个账号() = shot("41-agent-connect-target") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark")) }

@@ -25,7 +25,6 @@ fun SendPane(model: ChatModel, group: String, name: String, ob: Onboard) {
     val joined = live?.joined != null && live.pending != true
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("把这句话发给 $name", c.text, 18, weight = FontWeight.SemiBold)
-        TaskHint(ob.prompt)
         KitCopy(ob.prompt, field = true, multiline = true, label = "复制")
         KitRowGroup {
             KitRow(

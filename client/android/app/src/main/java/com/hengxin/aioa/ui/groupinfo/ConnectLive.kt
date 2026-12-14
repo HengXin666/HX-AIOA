@@ -28,7 +28,7 @@ import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
 import com.hengxin.aioa.ui.cloudagent.CloudAgentChat
 import com.hengxin.aioa.ui.cloudagent.chip
 import com.hengxin.aioa.ui.cloudagent.rememberCloudStream
-import com.hengxin.aioa.ui.ctx.CtxApi
+import com.hengxin.aioa.ui.chat.ChatAgent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -40,18 +40,20 @@ private const val EVENT_BUFFER = 64
 /** 进度要的授权字段 (#653)。 */
 internal fun CtxGrant.progressState() = ConnectGrantState(id, created, target, delivered, opened, joined, used)
 
+/** 定时巡群的进度字段 (#693): 群密钥 keyId 当 id, 送达与打开时间记在群资料的 Agent 上。 */
+internal fun ChatAgent.progressState() = ConnectGrantState(keyId, created, target, delivered, opened, joined, active)
+
 /**
  * 切点 ui.connect.live (#647 #653 #654, 同 Web ConnectLive): 自动接入后, 账号条与接入进度 (轮询授权读接口的 opened / joined, 账号忙闲与接入对话里 Agent 的消息),
  * 下面就地嵌云 Agent 插件的对话 CloudAgentChat (历史, 实时消息, 输入框发消息, 不画它自己的页头); 画法在 app/src/pages 的 ConnectLiveView, 截图同一份。
  */
 @Composable
-internal fun ConnectLive(grant: CtxGrant, pick: ConnectTarget?, joinedAt: Long?, now: Long, modifier: Modifier, onOpen: (List<String>) -> Unit) {
+internal fun ConnectLive(grant: ConnectGrantState, refresh: suspend () -> ConnectGrantState?, pick: ConnectTarget?, joinedAt: Long?, now: Long, modifier: Modifier, onOpen: (List<String>) -> Unit) {
     val target = grant.target ?: return
     val gw = target.gateway
     val ctx = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val ca = remember { CloudAgentApi(ctx) }
-    val ctxApi = remember { CtxApi(ctx) }
     var g by remember { mutableStateOf(grant) }
     var status by remember { mutableStateOf(pick?.status) }
     var replies by remember { mutableStateOf<List<Long>>(emptyList()) }
@@ -77,7 +79,7 @@ internal fun ConnectLive(grant: CtxGrant, pick: ConnectTarget?, joinedAt: Long?,
     }
     LaunchedEffect(grant.id) {
         while (true) {
-            ctxApi.grants().onSuccess { l -> l.firstOrNull { it.id == grant.id }?.let { g = it } }
+            runCatching { refresh() }.getOrNull()?.let { g = it }
             ca.workspaceAgents(gw).onSuccess { l -> status = l.firstOrNull { it.id == target.agentId }?.status }
             val acc = target.accountId
             val p = target.projectId
@@ -85,7 +87,7 @@ internal fun ConnectLive(grant: CtxGrant, pick: ConnectTarget?, joinedAt: Long?,
             delay(POLL_MS)
         }
     }
-    val steps = ConnectProgress.steps(g.progressState(), replies = replies, status = status, joinedAt = joinedAt)
+    val steps = ConnectProgress.steps(g, replies = replies, status = status, joinedAt = joinedAt)
     val quota = target.accountId?.let { id -> if (queue.entries.containsKey(id)) queue.entries[id]?.q.chip() else ConnectQuota.LOADING } ?: ConnectQuota.MISSING
     val data = ConnectLiveData(account?.label ?: pick?.label ?: target.agentId, target.accountId ?: target.agentId, pick?.accountEmail, steps, g.created, quota)
     ConnectLiveView(data, now, { onOpen(ConnectWs.path(target.copy(projectId = session ?: target.projectId))) }, modifier) { m ->

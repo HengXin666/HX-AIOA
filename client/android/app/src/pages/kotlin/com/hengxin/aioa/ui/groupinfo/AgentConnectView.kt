@@ -57,6 +57,7 @@ import com.hengxin.aioa.proto.CloudMode
 import com.hengxin.aioa.proto.CloudProduct
 import com.hengxin.aioa.proto.ConnectProgress
 import com.hengxin.aioa.proto.ConnectQuota
+import com.hengxin.aioa.proto.ConnectRoutes
 import com.hengxin.aioa.proto.ConnectStep
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.ConnectWorkspace
@@ -67,10 +68,8 @@ import com.hengxin.aioa.proto.shown
 import com.hengxin.aioa.proto.AgentFeatured
 
 // 接入 Agent 页的画法 (#534 #571 #572 #586): App 的 AgentConnectPage 管状态与颁发, 这里只按 ConnectView 排版; :ui 的截图测试也编这个文件, 截的就是真页面
-// 同 Web connect-model: 两个 tab 都先点用的是哪个产品, 再给名称与默认收起的高级设置 (表在 proto/AgentConnect); 只有定时巡群写每轮任务; 都点 生成一句话 才颁发
+// 同 Web connect-model: 两个 tab 都先点用的是哪个产品, 再给名称与默认收起的高级设置 (表在 proto/AgentConnect); 每种都有任务框 (接法表 ConnectRoutes, #693); 都点 生成一句话 才颁发
 private const val PRODUCT_PICK = "你用的是哪个"
-private const val POLL_TASK = "每轮做什么"
-private const val POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声"
 private const val DONE_TITLE = "接入成功"
 private val TAG_ICON = 18.dp
 // 账号列表限高 (#654 盲审): 100 个账号时名称输入仍在一屏内, 列表自己滚
@@ -115,8 +114,10 @@ data class ConnectView(
     val wsOn: Boolean = ConnectWs.DEFAULT,
     // 映射还在读: 用户触发先不能生成
     val wsReading: Boolean = false,
-    // 接哪个账号 (#640): null = 候选还在读, 读完前用户触发不能生成; 空列表 = 没有网关, 允许只接本群
+    // 接哪个账号 (#640 #693): null = 候选还在读, 读完前能直送的接法不能生成; 空列表 = 没有网关, 只能复制
     val targets: List<ConnectTarget>? = null,
+    // 怎么交给它 (#693, ConnectRoutes.VIA_*): null 时有候选账号就直接发送, 否则复制
+    val via: String? = null,
     val target: String? = null,
     // 每个候选的额度徽标 (#653, 按 value): 没有的按读中, 没绑账号的由 App 给取不到
     val quotas: Map<String, ConnectQuota> = emptyMap(),
@@ -124,13 +125,18 @@ data class ConnectView(
     val progress: List<ConnectStep>? = null,
 ) {
     val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
+    // 接法表 (#693): 能不能直送, 任务框文案与是否必填
+    val route: ConnectRoutes.Route get() = ConnectRoutes.of(kind, AgentConnect.values(kind, values)["mode"]?.firstOrNull())
+    val viaNow: String get() = via ?: ConnectRoutes.viaDefault(route, targets?.size ?: 0)
+    // 选了直接发送才有账号列表
+    val shownTargets: List<ConnectTarget> get() = if (route.gateway && viaNow == ConnectRoutes.VIA_SEND) targets.orEmpty() else emptyList()
     val locked: Boolean get() = copied || busy
     val offered: Boolean get() = ConnectWs.offers(kind, workspace)
     val withWs: Boolean get() = offered && wsOn
     // 切点 ui.connect.rotate-retry (#654 盲审): 选了网关账号后失败的重试方式, 底部主按钮唯一入口; null 是没失败或没选账号
-    val retry: String? get() = if (line != null || copied) null else ConnectWs.retryOf(err, targets?.firstOrNull { it.value == target }?.target)
-    val targetReady: Boolean get() = kind != AgentKind.CLOUD_USER || (targets?.let { it.isEmpty() || target != null } == true)
-    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (kind != AgentKind.CLOUD_POLL || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
+    val retry: String? get() = if (line != null || copied) null else ConnectWs.retryOf(err, shownTargets.firstOrNull { it.value == target }?.target)
+    val targetReady: Boolean get() = !route.gateway || (targets != null && (shownTargets.isEmpty() || target != null))
+    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (!ConnectRoutes.task(route).required || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
 }
 
 /** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): afterName 紧贴名称下面 (同时接入工作区那一行, 不随产品与开关挪位, #630), 高级设置一律在它下面; 项目照 AgentConnect.options 画, 接工作区时少几项, 一项不剩就不出折叠段。 */
@@ -268,7 +274,7 @@ fun ConnectWorkspaceRow(state: ConnectWorkspace, on: Boolean, enabled: Boolean, 
 
 /**
  * 接入 Agent (主人: "接入的时候你也没有这个名称给我选择 ... 权限的话, 你就在更多或者高级设置里面展开嘛"): 顶部 云 Agent | 本地 Agent; 两边都先点用的是哪个,
- * 再给名称与高级设置, 定时巡群多写每轮任务, 点 生成一句话 才颁发; 只有右上的关闭。write: 写剪贴板 (App 标成敏感内容), 不给用 kit 默认。
+ * 再给名称, 高级设置与任务 (#693), 点 生成一句话 才颁发; 只有右上的关闭。write: 写剪贴板 (App 标成敏感内容), 不给用 kit 默认。
  */
 @Composable
 fun AgentConnectView(
@@ -281,6 +287,7 @@ fun AgentConnectView(
     onValues: (Map<String, List<String>>) -> Unit = {},
     onWorkspace: (Boolean) -> Unit = {},
     onTarget: (String) -> Unit = {},
+    onVia: (String) -> Unit = {},
     onGo: (ConnectTarget?) -> Unit = {},
     onRotate: () -> Unit = {},
     // 切点 ui.connect.live (#647 #654): 自动接入后的实时视图 (ConnectLiveView), 给它占满页面的 Modifier; 有它时整页只画它
@@ -296,7 +303,7 @@ fun AgentConnectView(
     val c = Aioa.colors
     // 主按钮固定在底部 (#654 盲审, 同 Web 弹窗底部): 有网关账号可选时叫 接入; 失败后是唯一的重试入口 (网关没送到 换 IP 再接入, 别的 重试接入);
     // 颁发中与换 IP 时禁用; 已发出不再给, 免得再发一把令牌; 接入成功给 完成
-    val joinLabel = if (v.retry != null) ConnectWs.RETRY else if (v.kind == AgentKind.CLOUD_USER && v.targets?.isNotEmpty() == true) ConnectWs.JOIN else AgentConnect.MAKE
+    val joinLabel = if (v.retry != null) ConnectWs.RETRY else if (v.shownTargets.isNotEmpty()) ConnectWs.JOIN else AgentConnect.MAKE
     val rotating = v.rotating == true
     val primary: (@Composable () -> Unit)? = when {
         v.joined.isNotEmpty() -> ({ HxButton("完成", onClick = onClose, modifier = Modifier.fillMaxWidth()) })
@@ -366,12 +373,19 @@ fun AgentConnectView(
                         }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
+                        // 怎么交给它 (#693): 能直送且有候选时两条路都给; 复制时不画账号列表, 没有网关照旧给 "去接入网关"
+                        if (v.route.gateway && !v.targets.isNullOrEmpty()) {
+                            KitText(ConnectRoutes.VIA_LABEL, color = c.textSecondary)
+                            KitSegment(ConnectRoutes.VIA_TEXT.keys.toList(), v.viaNow, { ConnectRoutes.VIA_TEXT.getValue(it) }, { if (!v.locked) onVia(it) })
+                            if (v.viaNow == ConnectRoutes.VIA_COPY) KitText(ConnectRoutes.VIA_COPY_NOTE, color = c.textSecondary)
+                        }
                         // 先选账号再命名 (#645): 名称默认跟选中的账号走
-                        if (kind == AgentKind.CLOUD_USER) {
-                            if (v.targets == null) KitLoading(rows = 2) else TargetPick(v.targets, v.target, v.quotas, !v.locked, onTarget, onGo)
+                        if (v.route.gateway) {
+                            if (v.targets == null) KitLoading(rows = 2) else if (v.targets.isEmpty() || v.viaNow == ConnectRoutes.VIA_SEND) TargetPick(v.targets, v.target, v.quotas, !v.locked, onTarget, onGo)
                         }
                         ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() })
-                        if (kind == AgentKind.CLOUD_POLL) Field(v.task, onTask, Modifier.fillMaxWidth(), label = POLL_TASK, placeholder = POLL_HINT, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
+                        val tf = ConnectRoutes.task(v.route)
+                        Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
                         line()
                     }
                 }

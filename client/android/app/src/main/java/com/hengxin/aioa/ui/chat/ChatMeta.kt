@@ -83,6 +83,10 @@ data class ChatAgent(
     val client: String? = null,
     /** 接法 (#168): null 为完整接入, "push" 为仅推送。 */
     val mode: String? = null,
+    /** 接入时选的网关账号 (#693): 整段接入语直送到这里; 送达与接入链接第一次被读取的时间是接入进度的依据。 */
+    val target: com.hengxin.aioa.proto.CtxGrantTarget? = null,
+    val delivered: Long? = null,
+    val opened: Long? = null,
 )
 
 /** 收藏: 按引用取到的原消息当前版本; gone 表示原消息已没了, msg 只剩收藏时的摘要。 */
@@ -140,6 +144,9 @@ fun parseAgent(o: JSONObject): ChatAgent = ChatAgent(
     warned = strings(o.optJSONArray("warned")),
     client = o.optStr("client"),
     mode = o.optStr("mode"),
+    target = com.hengxin.aioa.proto.CtxJson.target(o.optJSONObject("target")),
+    delivered = optLongOrNull(o, "delivered"),
+    opened = optLongOrNull(o, "opened"),
 )
 
 private fun optLongOrNull(o: JSONObject, k: String): Long? = if (o.has(k) && !o.isNull(k)) o.optLong(k) else null
