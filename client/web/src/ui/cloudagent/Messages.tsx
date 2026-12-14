@@ -63,7 +63,7 @@ async function probeHub(url: string, name: string, view: () => void): Promise<vo
 
 // 云端附件: 群聊同款缩略图 / 文件卡; 图片 (kind, 类型或扩展名任一认出) 点开进查看器 (缩放平移, 右上可新标签打开),
 // 文件点开新标签页, 类型不明的 Hub 附件按响应类型决定; 没有地址或代理取不到时如实说
-function Media({ x }: { x: CloudMedia }) {
+export function CloudMediaView({ x }: { x: CloudMedia }) {
   const [view, setView] = useState(false);
   const image = cloudMediaIsImage(x.kind, x.mime ?? "", [x.name ?? ""]);
   const sub = [x.mime, x.size === undefined ? "" : sizeText(x.size), x.url ? "" : MEDIA_GONE].filter(Boolean).join(" · ");
@@ -122,7 +122,7 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
   const media = r.media.length > 0 && (
     <div className={`flex flex-col gap-1 ${r.mine ? "items-end" : "items-start"}`}>
       {r.media.map((x, i) => (
-        <Media key={i} x={x} />
+        <CloudMediaView key={i} x={x} />
       ))}
     </div>
   );
