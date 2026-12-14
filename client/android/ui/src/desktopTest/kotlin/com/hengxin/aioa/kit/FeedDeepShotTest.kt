@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -33,6 +34,13 @@ import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.ui.feed.FeedBubbleBody
 import com.hengxin.aioa.ui.feed.FeedCardBody
 import com.hengxin.aioa.ui.feed.FeedItem
+import com.hengxin.aioa.ui.feed.FeedFacts
+import com.hengxin.aioa.ui.feed.LABEL_NOISE
+import com.hengxin.aioa.ui.feed.LABEL_USEFUL
+import com.hengxin.aioa.ui.feed.MARK_STAR
+import com.hengxin.aioa.ui.feed.MARK_USED
+import com.hengxin.aioa.ui.feed.feedMenu
+import androidx.compose.foundation.layout.width
 import com.hengxin.aioa.ui.feed.FeedMarkStore
 import com.hengxin.aioa.ui.feed.FeedPeekActions
 import com.hengxin.aioa.ui.feed.FeedPeekBody
@@ -68,15 +76,15 @@ private val NO_IMAGES = KitImageLoader { null }
 private val SHEET_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(Liuli.radius)
 private val NO_ACTIONS = FeedPeekActions(browse = {}, copy = {}, close = {})
 
-private class MemMarks(vararg on: Pair<String, String>) : FeedMarkStore {
-    private val sets = mutableMapOf<String, MutableSet<String>>().apply { on.forEach { (s, k) -> getOrPut(s) { mutableSetOf() }.add(k) } }
+internal class MemMarks(vararg on: Pair<String, FeedFacts>) : FeedMarkStore {
+    private val map = mutableMapOf(*on)
     override var version by mutableIntStateOf(0)
         private set
-    override fun has(set: String, key: String) = sets[set]?.contains(key) == true
-    override fun toggle(set: String, key: String) {
-        val s = sets.getOrPut(set) { mutableSetOf() }
-        if (!s.remove(key)) s.add(key)
+    override fun facts(key: String) = map[key] ?: FeedFacts()
+    override fun set(key: String, to: FeedFacts, done: (String?) -> Unit) {
+        map[key] = to
         version++
+        done(null)
     }
 }
 
@@ -93,6 +101,29 @@ private fun PeekScene(feedAt: Int, item: Int, glass: Boolean = true) {
         SheetSurface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 48.dp, bottom = 8.dp).then(if (glass) Modifier.overlayGlass(SHEET_SHAPE, OverlayTier.sheet) else Modifier)) {
             FeedPeekBody(list[item], marks, null, NO_ACTIONS, now = { FX.getLong("base") })
         }
+    }
+}
+
+/** 反馈菜单 (#678): 第一条已收藏, 第二条标了噪音带理由; 长按第二条弹出的菜单 (GlassMenu 是弹窗, 场景里同窗口摆菜单内容)。 */
+@Composable
+private fun MenuScene(glass: Boolean = true) {
+    val list = items(0)
+    val marks = remember { MemMarks(list[0].key to FeedFacts(state = MARK_STAR), list[1].key to FeedFacts(label = LABEL_NOISE, note = "早就知道了")) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            list.forEach { FeedCardBody(it, marks, Modifier.fillMaxWidth()) {} }
+        }
+        val menu: @Composable () -> Unit = { kitMenuShown(feedMenu(marks, list[1].key) {}).forEach { m -> if (m.sep) GlassMenuDivider() else CheckItem(m.label, m.checked == true, {}, icon = m.icon) } }
+        val at = Modifier.align(Alignment.TopEnd).padding(top = 160.dp, end = 24.dp).width(200.dp)
+        if (glass) Column(at.overlayGlass(SHEET_SHAPE, OverlayTier.sheet).padding(6.dp)) { menu() } else Card(at) { menu() }
+    }
+}
+
+/** 选 "噪音 (可选理由)" 后的理由框 (TextDialog 的卡, 空着也能提交)。 */
+@Composable
+private fun NoiseScene() = Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+    SheetSurface(Modifier.fillMaxWidth().overlayGlass(SHEET_SHAPE, OverlayTier.sheet)) {
+        TextDialogBody("标为噪音", "早就知道了", {}, {}, {}, label = "为什么不想看 (可选理由)", placeholder = "比如: 广告, 早就知道了", confirmLabel = "标为噪音")
     }
 }
 
@@ -166,6 +197,32 @@ class FeedDeepShotTest {
         SheetSurface(Modifier.fillMaxWidth().overlayGlass(SHEET_SHAPE, OverlayTier.sheet)) {
             KitMedia("https://raw.githubusercontent.com/glanceapp/glance/main/docs/images/readme-main-image.png", {}, Modifier.padding(horizontal = 16.dp), alt = "Glance README 截图")
         }
+    }
+
+    @Test fun 反馈菜单_暗色() = shot("feed-menu-dark", 900, test = {
+        assertEquals(2, onAllNodesWithText("噪音").fetchSemanticsNodes().size, "卡上的标签与菜单里的勾选项")
+        onNodeWithText("有用").assertExists()
+    }) { MenuScene() }
+
+    @Test fun 反馈菜单_亮色() = shot("feed-menu-light", 900, dark = false) { MenuScene(glass = false) }
+
+    @Test fun 噪音理由_暗色() = shot("feed-noise-dark", 360, test = { onNodeWithText("为什么不想看 (可选理由)").assertExists() }) { NoiseScene() }
+
+    @Test fun 菜单条目两端一致() {
+        val m = MemMarks()
+        assertEquals(listOf("收藏", "用过", "失效", "", "有用", "噪音 (可选理由)"), feedMenu(m, "k") {}.map { it.label })
+        m.toggle(MARK_STAR, "k")
+        m.toggle(MARK_USED, "k")
+        assertEquals(MARK_USED, m.facts("k").state, "三选一")
+        m.noise("k", "  广告  ")
+        assertEquals(FeedFacts(MARK_USED, LABEL_NOISE, "广告"), m.facts("k"))
+        m.toggleLabel(LABEL_USEFUL, "k")
+        assertEquals(null, m.facts("k").note, "理由只跟着噪音")
+        assertEquals("撤销", KitToastState.current?.action, "成功 toast 带撤销")
+        KitToastState.current?.onAction?.invoke()
+        assertEquals(FeedFacts(MARK_USED, LABEL_NOISE, "广告"), m.facts("k"), "撤销回到改之前")
+        // toast 是全局的, 别留到后面的截图里
+        KitToastState.current = null
     }
 
     @Test fun 详情节点都认得() {

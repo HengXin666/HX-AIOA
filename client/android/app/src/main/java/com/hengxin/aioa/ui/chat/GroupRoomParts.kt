@@ -164,7 +164,7 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                 MsgCardView(card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) })
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
-            m.feed != null -> { FeedBubble(m) {}; m.acts?.let { NoticeActs(it) } }
+            m.feed != null -> { FeedBubble(m, group) {}; m.acts?.let { NoticeActs(it) } }
             html != null -> HtmlCard(html)
             else -> {
                 m.file?.let { FileCard(it, fg) }

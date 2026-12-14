@@ -26,6 +26,7 @@ import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTagChip
 import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
@@ -74,18 +75,63 @@ const val ST_DOUBT = "doubt"
 const val ST_DEAD = "dead"
 val STATUS_LABEL = mapOf(ST_OK to "有效", ST_GO to "进行中", ST_DOUBT to "存疑", ST_DEAD to "失效")
 
+// 本人的反馈信号 (#678, 协议 feed-signal.ts): 收藏 / 用过 / 失效 三选一, 有用 / 噪音 二选一, 噪音可带一句理由
 const val MARK_USED = "used"
 const val MARK_DEAD = "dead"
-const val MARK_STAR = "star"
+const val MARK_STAR = "fav"
+const val LABEL_USEFUL = "useful"
+const val LABEL_NOISE = "noise"
+val STATE_TEXT = mapOf(MARK_STAR to "收藏", MARK_USED to "用过", MARK_DEAD to "失效")
+val LABEL_TEXT = mapOf(LABEL_USEFUL to "有用", LABEL_NOISE to "噪音")
+const val MAX_FEED_NOTE = 120
+private const val SAVE_FAILED = "保存失败"
 
-/** 本机标记 (用过了, 我标的失效, 收藏); App 存 SharedPreferences, 截图用内存版。界面读 version 重组。 */
+/** 本人对一条的反馈; openedAt 只记第一次打开。 */
+data class FeedFacts(val state: String? = null, val label: String? = null, val note: String? = null, val openedAt: Long? = null)
+
+/**
+ * 本人的反馈信号: App 按群存服务端 (先显示再写, 失败退回), 截图用内存版。界面读 version 重组。
+ * 改动都走 [change]: 成功 toast 带撤销, 失败 toast 原因 + 重试 (同 Web feed-actions.tsx)。
+ */
 interface FeedMarkStore {
     val version: Int
-    fun has(set: String, key: String): Boolean
-    fun toggle(set: String, key: String)
+    fun facts(key: String): FeedFacts
+    /** 写 state / label / note (null 清掉); done 拿到 null 是成功, 否则是失败原因, 此时已退回原值。 */
+    fun set(key: String, to: FeedFacts, done: (String?) -> Unit)
+    /** 打开过 (点开过渡层): 只记第一次, 不提示。 */
+    fun opened(key: String) {}
+
+    fun has(set: String, key: String): Boolean = facts(key).state == set
 
     /** 实际状态: 我标了失效就是失效, 否则用推送方给的。 */
     fun status(it: FeedItem): String? = if (has(MARK_DEAD, it.key)) ST_DEAD else it.status
+
+    fun change(key: String, to: FeedFacts, ok: String) {
+        val before = facts(key)
+        val next = to.copy(note = if (to.label == LABEL_NOISE) to.note else null)
+        if (next == before) return
+        set(key, next) { err ->
+            if (err == null) kitToast(ok, undo = { change(key, before, "已撤销") })
+            else kitToast("$SAVE_FAILED: $err", error = true, retry = { change(key, next, ok) })
+        }
+    }
+
+    /** 收藏 / 用过 / 失效: 已是这个就取消。 */
+    fun toggle(set: String, key: String) {
+        val f = facts(key)
+        val on = f.state == set
+        change(key, f.copy(state = if (on) null else set), "${if (on) "已取消" else "已标"}${STATE_TEXT[set]}")
+    }
+
+    /** 有用 / 噪音: 已是这个就取消; 标噪音走 [noise] 带理由。 */
+    fun toggleLabel(label: String, key: String) {
+        val f = facts(key)
+        val on = f.label == label
+        change(key, f.copy(label = if (on) null else label), "${if (on) "已取消" else "已标"}${LABEL_TEXT[label]}")
+    }
+
+    fun noise(key: String, note: String) =
+        change(key, facts(key).copy(label = LABEL_NOISE, note = note.trim().take(MAX_FEED_NOTE).ifEmpty { null }), "已标${LABEL_TEXT[LABEL_NOISE]}")
 }
 
 /** 站点图标: App 给网站 favicon (MailAvatar), 截图与没给时用 Kit 头像。 */

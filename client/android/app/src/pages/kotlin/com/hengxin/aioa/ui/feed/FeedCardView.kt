@@ -1,7 +1,9 @@
 package com.hengxin.aioa.ui.feed
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +55,7 @@ fun linkChipText(links: List<Pair<String, String>>): String? = links.firstOrNull
  * 一条推送: 站点, 类别, 状态, 判词 (与 Web 同序: 类别 → 状态 → 判词), 收藏, 标题, 摘要, 要做什么, 迷你走势, 热度 / 截止 / 链接; 用过了的变淡。
  * 点卡片 [onOpen] (null), 点卡片上的链接 [onOpen] (那条链接); App 先出过渡层, 不直接进浏览器。
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifier, flat: Boolean = false, onOpen: (Pair<String, String>?) -> Unit) = Point(POINT_FEED_CARD) {
     val c = Aioa.colors
@@ -75,6 +77,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
                 st?.let { s -> FeedStatusTag(s) }
                 it.verdict?.let { vd -> FeedVerdictTag(vd) }
                 if (used) SoftTag("用过了", c.textSecondary)
+                marks.facts(it.key).label?.let { l -> SoftTag(LABEL_TEXT.getValue(l), c.textSecondary) }
             }
             Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).requiredSize(36.dp).clip(CircleShape).clickable { marks.toggle(MARK_STAR, it.key) }, contentAlignment = Alignment.Center) {
                 Icon("star", if (star) c.warning else c.textSecondary, 17.dp)
@@ -98,8 +101,11 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
             linkChipText(it.links)?.let { label -> LinkChip(label, Modifier.padding(start = 8.dp).widthIn(max = 160.dp)) { onOpen(it.links.first()) } }
         }
     }
-    if (flat) Column(modifier.clickable { onOpen(null) }.padding(12.dp).alpha(fade), content = body)
-    else Card(modifier.alpha(fade), onClick = { onOpen(null) }, content = body)
+    // 长按出反馈菜单 (#678)
+    FeedMenuBox(marks, it.key) { open ->
+        if (flat) Column(modifier.combinedClickable(onLongClick = open) { onOpen(null) }.padding(12.dp).alpha(fade), content = body)
+        else Card(modifier.alpha(fade), onClick = { onOpen(null) }, onLongClick = open, content = body)
+    }
 }
 
 /** 聊天里的推送卡: 头部 "来源 · N 条" 和类别计数, 先露 3 条, 其余点开; 每条由 [card] 画 (App 给带过渡层的卡片)。 */

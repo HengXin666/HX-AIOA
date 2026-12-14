@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,12 +55,12 @@ private const val TAB_USED = 3
 // 今天卡片一行最多几格, 多了挤
 private const val MAX_STATS = 4
 
-/** 信息流: 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过, 类别筛选, 右滑用过了, 左滑标失效。 */
+/** 信息流: 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过, 类别筛选, 右滑用过了, 左滑标失效, 长按出反馈菜单; 标记存服务端 (#678)。 */
 @Composable
-fun FeedView(messages: List<ServerFrame.Msg>, modifier: Modifier = Modifier) {
+fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val c = Aioa.colors
-    val marks = remember { FeedMarks.of(context) }
+    val marks = remember(group) { FeedSignals.of(context, group) }
     var tab by rememberSaveable { mutableStateOf(TAB_TODAY) }
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var live by rememberSaveable { mutableStateOf(false) }
@@ -67,12 +68,13 @@ fun FeedView(messages: List<ServerFrame.Msg>, modifier: Modifier = Modifier) {
     val tags = LocalFeedTags.current
     val all = remember(messages.size, messages.lastOrNull()?.seq, tags) { feedItems(messages, tags) }
     val today = remember(all) { startOfDay() }
+    LaunchedEffect(marks, all) { marks.load(all.map { it.key }) }
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     val inTab = all.filter {
         when (tab) {
             TAB_TODAY -> it.ts >= today
-            TAB_STAR -> marks.has(FeedMarks.STAR, it.key)
-            TAB_USED -> marks.has(FeedMarks.USED, it.key)
+            TAB_STAR -> marks.has(MARK_STAR, it.key)
+            TAB_USED -> marks.has(MARK_USED, it.key)
             else -> true
         }
     }
@@ -97,7 +99,7 @@ private fun startOfDay(): Long = Calendar.getInstance().apply { set(Calendar.HOU
 
 /** 今天概览: 只列实际出现的类别; 有状态的福利才显示 "有效"; 全是普通消息时提示还没用信息流格式。 */
 @Composable
-private fun TodayCard(items: List<FeedItem>, order: List<String>, marks: FeedMarks) {
+private fun TodayCard(items: List<FeedItem>, order: List<String>, marks: FeedMarkStore) {
     val context = LocalContext.current
     val c = Aioa.colors
     val now = System.currentTimeMillis()
@@ -143,12 +145,12 @@ private fun Empty(text: String) {
 
 /** 右滑: 用过了 (再滑取消); 左滑露出 "失效" 按钮, 点了才标记。都不移走, 只改标记。 */
 @Composable
-private fun SwipeItem(it: FeedItem, marks: FeedMarks, swiped: String?, onSwiped: (String?) -> Unit) {
+private fun SwipeItem(it: FeedItem, marks: FeedMarkStore, swiped: String?, onSwiped: (String?) -> Unit) {
     val c = Aioa.colors
     val open = swiped == it.key
-    val dead = marks.has(FeedMarks.DEAD, it.key)
-    val mark = RevealAction(if (dead) "circle-check" else "ban", if (dead) "恢复" else "失效", c.textSecondary) { marks.toggle(FeedMarks.DEAD, it.key) }
-    val used = SwipeQuick("square-check", c.success) { marks.toggle(FeedMarks.USED, it.key) }
+    val dead = marks.has(MARK_DEAD, it.key)
+    val mark = RevealAction(if (dead) "circle-check" else "ban", if (dead) "恢复" else "失效", c.textSecondary) { marks.toggle(MARK_DEAD, it.key) }
+    val used = SwipeQuick("square-check", c.success) { marks.toggle(MARK_USED, it.key) }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.container))) {
         SwipeReveal(open, { o -> onSwiped(if (o) it.key else if (open) null else swiped) }, listOf(mark), used) { FeedItemCard(it, marks, Modifier.fillMaxWidth()) }
     }
