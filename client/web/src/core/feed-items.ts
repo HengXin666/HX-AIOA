@@ -1,6 +1,5 @@
 import { FEED_STATUSES, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
-import { Emitter } from "./emitter";
 
 export const TAG_OTHER = "other";
 // 统一推送卡片的一条 (对照安卓 feed/FeedModel.kt); key 用于去重和本机标记
@@ -90,42 +89,3 @@ export function feedEntries(messages: Message[]): FeedEntry[] {
 }
 
 export const labelOf = (tags: FeedTag[], id: string) => tags.find((t) => t.id === id)?.label ?? id;
-
-// 本机标记: 用过, 我标的失效, 收藏 (与安卓一样只存本机)
-export const MARK_USED = "used";
-export const MARK_DEAD = "dead";
-export const MARK_STAR = "star";
-type Mark = typeof MARK_USED | typeof MARK_DEAD | typeof MARK_STAR;
-const MARKS_KEY = "aioa.feed.marks";
-const MAX_KEYS = 1000;
-
-class FeedMarks {
-  readonly changed = new Emitter<void>();
-  private sets: Record<Mark, string[]>;
-  version = 0;
-
-  constructor() {
-    let saved: Partial<Record<Mark, string[]>> = {};
-    try {
-      saved = JSON.parse(localStorage.getItem(MARKS_KEY) ?? "{}") as typeof saved;
-    } catch {
-      saved = {};
-    }
-    this.sets = { used: saved.used ?? [], dead: saved.dead ?? [], star: saved.star ?? [] };
-  }
-
-  has = (m: Mark, key: string) => this.sets[m].includes(key);
-
-  toggle(m: Mark, key: string): void {
-    const s = this.sets[m];
-    this.sets[m] = (s.includes(key) ? s.filter((k) => k !== key) : [...s, key]).slice(-MAX_KEYS);
-    localStorage.setItem(MARKS_KEY, JSON.stringify(this.sets));
-    this.version++;
-    this.changed.emit();
-  }
-
-  // 实际状态: 我标了失效就是失效, 否则用推送方给的
-  status = (e: FeedEntry): FeedStatus | undefined => (this.has(MARK_DEAD, e.key) ? "dead" : e.status);
-}
-
-export const feedMarks = new FeedMarks();

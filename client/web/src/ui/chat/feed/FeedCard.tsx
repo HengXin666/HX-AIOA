@@ -1,49 +1,62 @@
-import { FEED_STATUS_LABEL, type FeedTag } from "@hx-aioa/protocol";
+import { FEED_LABEL_TEXT, FEED_STATUS_LABEL, type FeedTag } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
-import { Ban, Check, ChevronDown, ChevronUp, Heart, MessageCircle, Star, ThumbsUp } from "lucide-react";
+import { Ban, Check, ChevronDown, ChevronUp, Heart, MessageCircle, MoreHorizontal, Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { EXTERNAL } from "../../../core/constants";
-import { countText, feedMarks, labelOf, MARK_DEAD, MARK_STAR, MARK_USED, type FeedEntry } from "../../../core/feed-items";
+import { countText, labelOf, type FeedEntry } from "../../../core/feed-items";
+import { feedSignals } from "../../../core/feed-signals";
+import { shownStatus } from "../../../core/feed-signals-model";
 import { shortTime } from "../../ChatList";
 import { KIT_BADGE } from "../../kit";
 import { FeedDetail, SeriesMini } from "./FeedDetail";
+import type { FeedActions } from "./feed-actions";
 
 const STATUS_DOT = { ok: "success", go: "info", doubt: "warning", dead: "muted" } as const;
 const SHOWN_LINKS = 2;
 
 // 一条推送 (切点 ui.feed.card); 判词标签是 ui.feed.verdict, 迷你走势是 ui.feed.series (#666)。Web 的 withPoint 属于 #578 P4, 落地时按这些 id 包上
 /** 带 series / verdict / detail 的多出迷你走势, 判词与展开开关: 标题行右侧 ⌄ 与底部 "详情" 是同一个开关; 展开后占满一行, 标题行吸顶, 读到哪里都能收起。 */
-export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTag[]; open: boolean; onOpen: (open: boolean) => void }) {
+// 右键与悬停 ⋯ 是同一份反馈菜单 (#678, feed-actions.tsx); 打开原帖, 链接与展开详情记一次 "打开过"
+export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; group: string; tags: FeedTag[]; open: boolean; onOpen: (open: boolean) => void; act: FeedActions }) {
   const ref = useRef<HTMLDivElement>(null);
   const deep = Boolean(e.series || e.verdict?.note || e.detail);
   // 深链接打开时滚到这张卡
   useEffect(() => {
     if (open) ref.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
-  const status = feedMarks.status(e);
-  const used = feedMarks.has(MARK_USED, e.key);
-  const star = feedMarks.has(MARK_STAR, e.key);
-  const mine = feedMarks.has(MARK_DEAD, e.key);
+  const f = feedSignals.get(group, e.key);
+  const status = shownStatus(e.status, f);
+  const used = f.state === "used";
+  const star = f.state === "fav";
+  const mine = f.state === "dead";
+  const seen = () => act.opened(e.key);
+  const expand = (v: boolean) => {
+    if (v) seen();
+    onOpen(v);
+  };
   const title = e.url ? (
-    <a href={e.url} {...EXTERNAL} className="hover:underline">
+    <a href={e.url} {...EXTERNAL} className="hover:underline" onClick={seen}>
       {e.title}
     </a>
   ) : (
     e.title
   );
   const toggle = (
-    <Button size="icon-xs" variant="ghost" aria-label={open ? "收起详情" : "展开详情"} aria-expanded={open} title={open ? "收起" : "详情"} onClick={() => onOpen(!open)}>
+    <Button size="icon-xs" variant="ghost" aria-label={open ? "收起详情" : "展开详情"} aria-expanded={open} title={open ? "收起" : "详情"} onClick={() => expand(!open)}>
       {open ? <ChevronUp /> : <ChevronDown />}
     </Button>
   );
   const more = e.links.length - SHOWN_LINKS;
   return (
-    <Card ref={ref} className={`flex flex-col gap-2 p-3 ${open ? "col-span-full" : ""} ${used || status === "dead" ? "opacity-60" : ""}`}>
+    <Card ref={ref} onContextMenu={act.open(e.key)} className={`group/card flex flex-col gap-2 p-3 ${open ? "col-span-full" : ""} ${used || status === "dead" ? "opacity-60" : ""}`}>
       <div className={`flex items-start gap-2 ${open ? "sticky top-0 z-10 -mx-3 -mt-3 rounded-t-xl border-b border-border bg-card px-3 pt-3 pb-2" : ""}`}>
         <h4 className="min-w-0 flex-1 text-sm font-semibold break-words text-foreground">{title}</h4>
-        <Button size="icon-xs" variant="ghost" aria-label={star ? "取消收藏" : "收藏"} aria-pressed={star} onClick={() => feedMarks.toggle(MARK_STAR, e.key)}>
+        <Button size="icon-xs" variant="ghost" aria-label="条目菜单" onClick={act.openFrom(e.key)} className="opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
+          <MoreHorizontal />
+        </Button>
+        <Button size="icon-xs" variant="ghost" aria-label={star ? "取消收藏" : "收藏"} aria-pressed={star} onClick={() => act.toggleState(e.key, "fav")}>
           <Star className={star ? "fill-current text-warning" : ""} />
         </Button>
         {deep && toggle}
@@ -56,6 +69,12 @@ export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTa
           </Badge>
         )}
         {e.until && <Badge variant="outline">截止 {e.until}</Badge>}
+        {f.label && (
+          <Badge variant="outline" title={f.note}>
+            {f.label === "useful" ? <ThumbsUp /> : <ThumbsDown />}
+            {FEED_LABEL_TEXT[f.label]}
+          </Badge>
+        )}
         {e.verdict && (
           <Badge variant="outline" dot={KIT_BADGE[e.verdict.tone ?? "default"]}>
             {e.verdict.text}
@@ -90,7 +109,7 @@ export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTa
         )}
         <span className="ml-auto flex min-w-0 items-center gap-2">
           {e.links.slice(0, SHOWN_LINKS).map((l) => (
-            <a key={l.url} href={l.url} {...EXTERNAL} className="truncate text-brand hover:underline">
+            <a key={l.url} href={l.url} {...EXTERNAL} className="truncate text-brand hover:underline" onClick={seen}>
               {l.label}
             </a>
           ))}
@@ -98,16 +117,16 @@ export function FeedCard({ e, tags, open, onOpen }: { e: FeedEntry; tags: FeedTa
         </span>
       </div>
       <div className="flex gap-1">
-        <Button size="xs" variant={used ? "secondary" : "ghost"} onClick={() => feedMarks.toggle(MARK_USED, e.key)}>
+        <Button size="xs" variant={used ? "secondary" : "ghost"} onClick={() => act.toggleState(e.key, "used")}>
           <Check />
           {used ? "已用过" : "用过了"}
         </Button>
-        <Button size="xs" variant={mine ? "secondary" : "ghost"} onClick={() => feedMarks.toggle(MARK_DEAD, e.key)}>
+        <Button size="xs" variant={mine ? "secondary" : "ghost"} onClick={() => act.toggleState(e.key, "dead")}>
           <Ban />
           {mine ? "已标失效" : "标失效"}
         </Button>
         {deep && (
-          <Button size="xs" variant="ghost" className="ml-auto" aria-expanded={open} onClick={() => onOpen(!open)}>
+          <Button size="xs" variant="ghost" className="ml-auto" aria-expanded={open} onClick={() => expand(!open)}>
             {open ? <ChevronUp /> : <ChevronDown />}
             {open ? "收起" : "详情"}
           </Button>
