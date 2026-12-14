@@ -23,12 +23,13 @@ import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.SheetLabel
+import com.hengxin.aioa.proto.MappingLevel
 import com.hengxin.aioa.proto.Workspace
 import com.hengxin.aioa.proto.WsBind
 
 // 映射行与选择弹层的画法 (#612 P6, 设计第 3 节; #700 一层多个工作区): App 的 WorkspaceMapping.kt 取数与保存, 这里只按 MappingPick 排版; :ui 的截图测试编这个文件
 const val POINT_PROJECT_MAPPING = "ui.project.mapping"
-private const val SUB = "群信息里看谁在这个工作区做什么"
+private const val SUB = "群信息里看谁在哪个工作区做什么"
 private val PAD = 20.dp
 
 /** 菜单里的一项: 不能选时 hint 写原因 (离线, 旧版, 没开 workers)。 */
@@ -36,7 +37,7 @@ data class PickItem(val id: String, val name: String, val hint: String, val enab
 
 /**
  * 弹层此刻的样子 (#700 一层可绑多个工作区): binds 是这次要存的整张列表; conns / wss 为 null 是还在读 (wss 在没选接入时为空表, 已在列表里的不列);
- * conn / bindNote 是 "添加工作区" 里选中与填的, adding 是添加区展开着 (默认收起, 选中工作区即进列表并收起); own 是这一层自己有映射 (列表删空时 "保存" 换成 "删除本层映射"); changed 是列表与已存的不同 (否则保存停用);
+ * conn / bindNote 是 "添加工作区" 里选中与填的, adding 是添加区展开着 (默认收起, 选中工作区即进列表并收起); own 是这一层自己有映射 (列表删空时 "保存" 换成按层写的删除, level 是这一层); changed 是列表与已存的不同 (否则保存停用);
  * title 带层级 ("工作区映射 · 域 前端"), note 是没有自己的映射时继承自哪 ("现在继承自项目 HX-AIOA")。
  */
 data class MappingPick(
@@ -52,6 +53,7 @@ data class MappingPick(
     val error: String = "",
     val title: String = Workspace.MAPPING_TITLE,
     val note: String? = null,
+    val level: MappingLevel = MappingLevel.PROJECT,
 )
 
 /** "工作区映射" 一行: value 是当前值 (本层的工作区或个数 / 继承自项目 X / 未设置); onOpen 为空时只读 (不是管理员)。 */
@@ -70,7 +72,7 @@ fun ConnItems(p: MappingPick, pick: (String) -> Unit) = p.conns.orEmpty().forEac
 @Composable
 fun WsItems(p: MappingPick, pick: (String) -> Unit) = p.wss.orEmpty().forEach { w -> CheckItem(w.name, false, { pick(w.id) }, hint = w.hint, enabled = w.enabled) }
 
-/** 改绑定列表的几个动作: 展开 / 收起添加区, 选接入, 选工作区 (即加入列表), 填用途, 移除第 i 个, 保存, 删除本层映射, 取消。 */
+/** 改绑定列表的几个动作: 展开 / 收起添加区, 选接入, 选工作区 (即加入列表), 填用途, 移除第 i 个, 保存, 删除本层的映射, 取消。 */
 class MappingActions(
     val onAdding: (Boolean) -> Unit = {},
     val onConn: (String) -> Unit = {},
@@ -82,7 +84,7 @@ class MappingActions(
     val onClose: () -> Unit = {},
 )
 
-/** 选择弹层的内容: 已绑定的工作区 (每行可移除), "添加工作区" 按钮 (展开后 接入, 用途, 选工作区即加入), 保存 (本层有映射且删空时换成 "删除本层映射"), 取消。 */
+/** 选择弹层的内容: 已绑定的工作区 (每行可移除), "添加工作区" 按钮 (展开后 接入, 用途, 选工作区即加入), 保存 (本层有映射且删空时换成 "删除项目映射" 等), 取消。 */
 @Composable
 fun MappingSheetBody(p: MappingPick, a: MappingActions) {
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
@@ -112,8 +114,8 @@ fun MappingSheetBody(p: MappingPick, a: MappingActions) {
         }
         if (p.error.isNotEmpty()) Paragraph(p.error, Aioa.colors.danger, 13, modifier = Modifier.padding(horizontal = PAD))
         if (list != null) {
-            // 列表非空时不出现破坏性动作; 本层有映射且删空了, "保存" 的位置换成 "删除本层映射" (先确认)
-            if (p.own && p.binds.isEmpty()) HxButton(Workspace.DROP, a.onDrop, Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 8.dp), variant = HxButtonVariant.Destructive, size = HxButtonSize.Lg)
+            // 列表非空时不出现破坏性动作; 本层有映射且删空了, "保存" 的位置换成按层写的删除 (先确认)
+            if (p.own && p.binds.isEmpty()) HxButton(Workspace.drop(p.level), a.onDrop, Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 8.dp), variant = HxButtonVariant.Destructive, size = HxButtonSize.Lg)
             else HxButton(Workspace.SAVE, a.onSave, Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 8.dp), size = HxButtonSize.Lg, enabled = p.binds.isNotEmpty() && p.changed, loading = p.busy)
             HxButton(Workspace.CANCEL, a.onClose, Modifier.fillMaxWidth().padding(horizontal = PAD), variant = HxButtonVariant.Ghost)
         }

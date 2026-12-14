@@ -141,6 +141,12 @@ class WorkspaceTest {
         val old = WorkspaceDecode.mapping(JSONObject("""{"id":"m5","scope":{"kind":"project","id":"j:a"},"conn":"c1","ws":"w1","owner":"u_hx","created":1}"""))!!
         assertEquals(listOf(WsBind("c1", "w1")), old.binds, "旧服务端只有 conn / ws 时当一个绑定")
         assertNull(Workspace.bindsLabel(old))
+        val place = { l: MappingLevel -> if (l == MappingLevel.PROJECT) "HX-AIOA" else null }
+        assertEquals("已映射 2 个工作区", Workspace.entryValue(MappingRead(m, m, MappingLevel.PROJECT), null, place), "设置行: 多个写个数")
+        assertEquals("HX-AIOA", Workspace.entryValue(m.copy(binds = m.binds.take(1)).let { MappingRead(it, it, MappingLevel.PROJECT) }, null, place), "一个写名字")
+        assertEquals("继承自项目 HX-AIOA · 2 个", Workspace.entryValue(MappingRead(null, m, MappingLevel.PROJECT), null, place))
+        assertEquals("删除项目映射", Workspace.drop(MappingLevel.PROJECT))
+        assertEquals("删除本群映射", Workspace.drop(MappingLevel.ROOM))
         val src = protocol()
         assertTrue(src.contains("MAPPING_BINDS_MAX = ${Workspace.BINDS_MAX}") && src.contains("WS_BIND_NOTE_MAX = ${Workspace.NOTE_MAX}"), "上限同协议")
     }

@@ -17,6 +17,7 @@ import com.hengxin.aioa.proto.ChatWorkspace
 import com.hengxin.aioa.proto.ManualPaste
 import com.hengxin.aioa.proto.MappedAgent
 import com.hengxin.aioa.proto.MappingLevel
+import com.hengxin.aioa.proto.MappingRead
 import com.hengxin.aioa.proto.MappingStatus
 import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.Workspace
@@ -82,6 +83,12 @@ private val WS_ROW_BOTTOM = 742.dp
 private val PROJECT_TITLE = Workspace.sheetTitle(MappingLevel.PROJECT, "HX-AIOA")
 // #700 一层多个工作区: 家里 NAS 上的主仓与公司 hxoad 上的跨仓规则, 正在加第三个 (点了 添加工作区, 填了用途, 选中工作区即加入)
 private val BINDS = listOf(WsBind("c1", "0a1b2c3d4e5f", "主仓", "HX-AIOA", "家里 NAS"), WsBind("c2", "w9", "跨仓规则", "HX-Home", "公司 hxoad"))
+// 设置行的值按 App 同一个 Workspace.entryValue 算: 项目存了两个 ("已映射 2 个工作区"), 群继承它 ("继承自项目 HX-AIOA · 2 个"), 只存一个时写名字
+private val TWO = PROJECT_MAP.copy(binds = BINDS)
+private fun placeOf(l: MappingLevel) = if (l == MappingLevel.PROJECT) "HX-AIOA" else null
+private val PROJECT_VALUE = Workspace.entryValue(MappingRead(TWO, TWO, MappingLevel.PROJECT), null, ::placeOf)
+private val PROJECT_SINGLE = Workspace.entryValue(PROJECT_MAP.copy(binds = BINDS.take(1)).let { MappingRead(it, it, MappingLevel.PROJECT) }, null, ::placeOf)
+private val GROUP_VALUE = Workspace.entryValue(MappingRead(null, TWO, MappingLevel.PROJECT), null, ::placeOf)
 // 群信息按工作区分组: Codex 与 Claude Code 在主仓, Hark 在公司那台 (离线)
 private val MULTI = INHERIT.copy(
     ws = ChatWorkspace(
@@ -94,14 +101,14 @@ private val MULTI = INHERIT.copy(
     ),
 )
 private val PICK = MappingPick(BINDS, CONNS, WSS.drop(1), conn = "c1", bindNote = "后端拆分", adding = true, changed = true, title = PROJECT_TITLE)
-// 打开时添加区收起, 底部只有 保存 与 取消; 列表删空后 保存 换成 删除本层映射
+// 打开时添加区收起, 底部只有 保存 与 取消; 列表删空后 保存 换成 删除项目映射
 private val PICK_OWN = PICK.copy(own = true, changed = false, adding = false, bindNote = "")
 private val PICK_EMPTIED = PICK_OWN.copy(binds = emptyList(), changed = true)
 // 第一次建映射: 列表空, 保存停用, 没有删除行
 private val PICK_EMPTY = MappingPick(conns = CONNS, wss = emptyList(), title = PROJECT_TITLE)
 // 从域 ⋯ 与群管理打开 (继承中): 标题写层级, 首行写继承自谁, 列表从空开始 (存了就是本层覆盖)
-private val PICK_DOMAIN = MappingPick(conns = CONNS, wss = WSS, conn = "c1", title = Workspace.sheetTitle(MappingLevel.DOMAIN, "前端"), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
-private val PICK_GROUP = MappingPick(conns = CONNS, wss = WSS, conn = "c1", title = Workspace.sheetTitle(MappingLevel.ROOM, null), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
+private val PICK_DOMAIN = MappingPick(conns = CONNS, wss = WSS, conn = "c1", title = Workspace.sheetTitle(MappingLevel.DOMAIN, "前端"), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"), level = MappingLevel.DOMAIN)
+private val PICK_GROUP = MappingPick(conns = CONNS, wss = WSS, conn = "c1", title = Workspace.sheetTitle(MappingLevel.ROOM, null), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"), level = MappingLevel.ROOM)
 
 /** 群信息 "工作区" 段与映射设置 (#612 P6): 渲染 App 的真画法 WorkspaceView / WorkspaceMappingView (app/src/pages); 弹层, 菜单与确认框 (Dialog / Popup 窗口画不进场景) 同窗口叠在页面上, 遮罩与居中同 App。 */
 class WorkspaceShotTest {
@@ -137,7 +144,7 @@ class WorkspaceShotTest {
 
     /** 同 App ProjectSettingsPage 的上半: 基本, 域 (行尾 ⋯), "工作区" 组的映射行。 */
     @Composable
-    private fun project(mapped: String = "HX-AIOA", domainMenu: Boolean = false) = AdminFrame("项目设置") {
+    private fun project(mapped: String = PROJECT_VALUE, domainMenu: Boolean = false) = AdminFrame("项目设置") {
         AdminGroup("基本") {
             KitRow("名称", status = "HX-AIOA", end = { MetaChevron() })
             KitRow("可见性", status = "邀请制", end = { MetaChevron() })
@@ -161,7 +168,7 @@ class WorkspaceShotTest {
         KitRowGroup {
             KitRow("群类型", status = "普通", end = { MetaChevron() })
             KitRow("显示 \"正在输入\"", end = { FlatSwitch(true) })
-            MappingEntryRow(Workspace.inherit(MappingLevel.PROJECT, "HX-AIOA"), {})
+            MappingEntryRow(GROUP_VALUE, {})
         }
     }
 
@@ -206,6 +213,7 @@ class WorkspaceShotTest {
 
     @Test fun 入口_群管理() = shot("46-map-entry-group") { groupAdmin() }
     @Test fun 入口_项目设置() = shot("46-map-entry-project") { project() }
+    @Test fun 入口_项目设置_一个工作区() = shot("46-map-entry-project-single") { project(mapped = PROJECT_SINGLE) }
     @Test fun 入口_域菜单() = shot("46-map-entry-domain") {
         Box(Modifier.fillMaxSize()) {
             project(domainMenu = true)
@@ -227,9 +235,10 @@ class WorkspaceShotTest {
     @Test fun 弹层_工作区菜单_停用项() = sheet("46-map-sheet-ws-menu", PICK, Alignment.TopEnd, Modifier.padding(top = WS_ROW_BOTTOM, end = 8.dp)) { WsItems(PICK) {} }
     @Test fun 弹层_本层有映射() = sheet("46-map-sheet-own", PICK_OWN)
     @Test fun 弹层_列表删空() = sheet("46-map-sheet-emptied", PICK_EMPTIED)
-    @Test fun 删除本层映射确认() = shot("46-map-drop-confirm") {
+    @Test fun 弹层_用途没加进列表() = sheet("46-map-sheet-note-pending", PICK.copy(error = Workspace.NOTE_PENDING))
+    @Test fun 删除项目映射确认() = shot("46-map-drop-confirm") {
         ShotDialog({ ShotSheet({ project() }) { MappingSheetBody(PICK_EMPTIED, MappingActions()) } }) {
-            ConfirmCard("${Workspace.DROP}?", Workspace.dropNote(MappingLevel.PROJECT, null), Workspace.DROP_ACTION, true, busy = false, error = "", onCancel = {}, onConfirm = {})
+            ConfirmCard("${Workspace.drop(MappingLevel.PROJECT)}?", Workspace.dropNote(MappingLevel.PROJECT, null), Workspace.DROP_ACTION, true, busy = false, error = "", onCancel = {}, onConfirm = {})
         }
     }
     @Test fun 入口_项目设置_未设置() = shot("46-map-entry-project-none") { project(mapped = Workspace.NONE) }
@@ -238,7 +247,7 @@ class WorkspaceShotTest {
     @Test fun 弹层_从群管理打开() = sheet("46-map-sheet-group", PICK_GROUP, under = { groupAdmin() })
     @Test fun 删除本群映射确认() = shot("46-map-drop-confirm-group") {
         ShotDialog({ ShotSheet({ groupAdmin() }) { MappingSheetBody(PICK_GROUP.copy(note = null, own = true), MappingActions()) } }) {
-            ConfirmCard("${Workspace.DROP}?", Workspace.dropNote(MappingLevel.ROOM, "项目 HX-AIOA"), Workspace.DROP_ACTION, true, busy = false, error = "", onCancel = {}, onConfirm = {})
+            ConfirmCard("${Workspace.drop(MappingLevel.ROOM)}?", Workspace.dropNote(MappingLevel.ROOM, "项目 HX-AIOA"), Workspace.DROP_ACTION, true, busy = false, error = "", onCancel = {}, onConfirm = {})
         }
     }
 

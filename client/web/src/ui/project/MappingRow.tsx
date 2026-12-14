@@ -107,6 +107,10 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
     }
   };
   const inherited = !read?.mapping && read?.effective ? read.effective : null;
+  // 副标题跟着草稿走: 列表与已存的不同时写 "N 个工作区, 待保存", 不停在已存的个数
+  const keyOf = (bs: { conn: string; ws: string; note?: string }[]) => bs.map((b) => `${b.conn}/${b.ws}/${b.note ?? ""}`).join("|");
+  const dirty = Boolean(read) && keyOf(list) !== keyOf(read?.mapping?.binds ?? []);
+  const line = !read ? "" : dirty && list.length ? `${list.length} 个工作区, 待保存` : mappingLine(scope, read);
   const drop = async () => {
     try {
       await mappingClear(scope);
@@ -150,7 +154,7 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
       open={open}
       onClose={onClose}
       title={dropping ? `删除${WORD[scope.kind]}映射?` : title}
-      description={dropping ? DROP_NOTE[scope.kind] : read ? [mappingLine(scope, read), RULE[scope.kind], "Agent 看得到全部工作区, 按任务自己挑"].filter(Boolean).join("。") : undefined}
+      description={dropping ? DROP_NOTE[scope.kind] : read ? [line, RULE[scope.kind], "Agent 看得到全部工作区, 按任务自己挑"].filter(Boolean).join("。") : undefined}
       footer={dropping ? confirm : footer}
       testId="mapping-editor"
     >

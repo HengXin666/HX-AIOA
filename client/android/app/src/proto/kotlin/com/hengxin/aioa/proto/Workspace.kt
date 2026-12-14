@@ -87,7 +87,6 @@ object Workspace {
     const val REVOKE = "吊销"
     const val REVOKE_LINKED = "工作区令牌与外接令牌一起作废, 它马上读不到群, 也调不了 hxoa。不能恢复。"
     const val REVOKE_TOKEN = "工作区令牌作废, 之后它调 hxoa 得 401。不能恢复。"
-    const val DROP = "删除本层映射"
     const val NO_CONN = "你还没有 hxoa 接入。先在 资源 → hxoa 接一台, 再回来选工作区"
     const val NO_WORKERS = "没开 workers"
     const val SHORT_ID = 8
@@ -112,6 +111,14 @@ object Workspace {
     const val BINDS_LABEL = "已绑定的工作区"
     const val BINDS_PICK = "Agent 看得到全部工作区, 按任务自己挑"
     const val DROP_ACTION = "删除"
+    const val NOTE_PENDING = "用途还没加进列表: 先选工作区, 或点 收起 不要它"
+
+    /** 删除按钮与确认框按层写 (同 Web): "删除项目映射" / "删除本域映射" / "删除本群映射"。 */
+    fun drop(level: MappingLevel): String = "$DROP_ACTION" + when (level) {
+        MappingLevel.PROJECT -> "项目"
+        MappingLevel.DOMAIN -> "本域"
+        MappingLevel.ROOM -> "本群"
+    } + "映射"
 
     /** 只在自己对话里派活的产品 (协议 MANUAL_PRODUCTS): 不在群里领单。 */
     val MANUAL_PRODUCTS = setOf("hark")
@@ -168,6 +175,17 @@ object Workspace {
 
     /** 行上的当前值: 一个写名字, 多个写个数 (同 Web bindsLabel)。 */
     fun bindsLabel(m: WsMapping): String? = if (m.binds.size > 1) "${m.binds.size} 个$TITLE" else m.binds.firstOrNull()?.name
+
+    /**
+     * 设置里 "工作区映射" 行的当前值 (同 Web mappingLine): 本层一个写名字, 多个写 "已映射 N 个工作区";
+     * 继承来的写 "继承自项目 X", 上层多个时再加 " · N 个"; 都没有 "未设置"。wsName 是一个绑定没有名字快照时读到的真名。
+     */
+    fun entryValue(read: MappingRead, wsName: String?, place: (MappingLevel) -> String?): String {
+        read.mapping?.let { m -> return if (m.binds.size > 1) "已映射 ${m.binds.size} 个$TITLE" else m.binds.firstOrNull()?.name ?: wsName ?: fallbackName(m.ws) }
+        val e = read.effective ?: return NONE
+        val level = read.level ?: e.level
+        return inherit(level, place(level)) + if (e.binds.size > 1) " · ${e.binds.size} 个" else ""
+    }
 
     /** 同协议 manualDispatchLine: Hark 行的标注。 */
     fun manualLine(productName: String) = "在 $productName 对话里发需求, 它在那里回复"
