@@ -41,6 +41,8 @@ import com.hengxin.aioa.ui.groupinfo.GiPage
 import com.hengxin.aioa.ui.groupinfo.GiToggle
 import com.hengxin.aioa.ui.groupinfo.GiValue
 import com.hengxin.aioa.ui.groupinfo.GroupHead
+import com.hengxin.aioa.ui.groupinfo.AlbumEntry
+import com.hengxin.aioa.ui.groupinfo.GroupAlbumPage
 import com.hengxin.aioa.ui.groupinfo.GroupPicksPage
 import com.hengxin.aioa.ui.groupinfo.GroupSearchPage
 import com.hengxin.aioa.ui.groupinfo.GsDialog
@@ -95,6 +97,7 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpe
         is GsPage.Agent -> AgentSettingsPage(model, group, top.keyId, pop)
         GsPage.Search -> GroupSearchPage(model, group, false, pop)
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
+        GsPage.Album -> GroupAlbumPage(model, group, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
         // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
         GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), if (fromChat) ({ fromChat = false; stack = GsStack(); onBack() }) else pop, onGo = { fromChat = false; stack = GsStack(); onBack(); onOpenPlugins() })
@@ -144,6 +147,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             Quick("folder", "群文件", Modifier.weight(1f)) { push(GsPage.Files) }
             Quick("sparkles", "精选", Modifier.weight(1f)) { push(GsPage.Picks) }
         }
+        // 群相册是群文件旁的次级入口 (#691, 同 Web 群信息 "群文件" 下一行): 不占快捷格
+        AlbumEntry(group, Modifier.padding(top = 10.dp).enter(3)) { push(GsPage.Album) }
         Column(Modifier.enter(4)) {
             // 群里的 Agent (#474 #591, 同 Web 群资料): 群主看得到的定时巡群与外接令牌的合成一段; 接入在输入卡 + 与群成员的 + (#534 #565)
             if (!memo && !dm) {

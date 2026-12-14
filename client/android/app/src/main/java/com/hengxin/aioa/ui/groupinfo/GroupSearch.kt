@@ -14,6 +14,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.ImageBitmap
+import com.hengxin.aioa.kit.KitImage
+import com.hengxin.aioa.kit.KitImageViewer
+import com.hengxin.aioa.kit.KitViewerAction
+import com.hengxin.aioa.ui.chat.THUMB_PX
+import com.hengxin.aioa.ui.chat.autoImage
+import com.hengxin.aioa.ui.chat.imageOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,14 +73,14 @@ private fun open(model: ChatModel, group: String, m: ServerFrame.Msg) {
 
 private fun sizeText(n: Long): String = if (n < KB * KB) "${(n / KB).coerceAtLeast(1)} KB" else "${"%.1f".format(n.toDouble() / KB / KB)} MB"
 
-/** 查找记录 (files = false) 或群文件 (= 群历史里带附件的消息)。点一条回群里定位。 */
+/** 查找记录 (files = false) 或群文件 (= 群历史里带非图片附件的消息, 切点 ui.chat.info.files; 图片在群相册, #691)。点一条回群里定位。 */
 @Composable
 internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, onBack: () -> Unit) {
     val c = Aioa.colors
     val db = MessageDb.get(LocalContext.current)
     var q by remember { mutableStateOf("") }
     val all by produceState<List<ServerFrame.Msg>?>(null, group, files) {
-        value = withContext(Dispatchers.IO) { db.inGroup(group, SCAN).filter { !files || it.file != null }.asReversed() }
+        value = withContext(Dispatchers.IO) { db.inGroup(group, SCAN).filter { !files || it.file?.image == false }.asReversed() }
     }
     val hits = remember(all, q) {
         val k = q.trim()
@@ -94,6 +103,44 @@ internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, on
             }
         }
     }
+}
+
+// 群相册看大图时的解码边长
+private const val VIEW_PX = 2048
+
+/** 本机库里本群带图片的消息, 新的在前, 同一张图只留最新一条 (同 Web photosOf)。 */
+private fun albumOf(db: MessageDb, group: String): List<ServerFrame.Msg> =
+    db.inGroup(group, SCAN).filter { it.file?.image == true }.asReversed().distinctBy { it.file?.id }
+
+/** 群信息里的群相册入口: 张数从本机库数。 */
+@Composable
+internal fun AlbumEntry(group: String, modifier: Modifier, onOpen: () -> Unit) {
+    val db = MessageDb.get(LocalContext.current)
+    val n by produceState<Int?>(null, group) { value = withContext(Dispatchers.IO) { albumOf(db, group).size } }
+    AlbumEntryRow(n, modifier, onOpen)
+}
+
+/** 群相册 (#691, 切点 ui.chat.info.album): 小图自动下载做缩略图, 点开 KitImageViewer 看大图可左右翻, 底部 "在聊天中查看" 回到那一条。 */
+@Composable
+internal fun GroupAlbumPage(model: ChatModel, group: String, onBack: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val db = MessageDb.get(context)
+    val msgs by produceState<List<ServerFrame.Msg>?>(null, group) { value = withContext(Dispatchers.IO) { albumOf(db, group) } }
+    val thumbs = remember(group) { mutableStateMapOf<String, ImageBitmap>() }
+    val big = remember(group) { mutableStateMapOf<String, ImageBitmap>() }
+    var at by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(msgs) {
+        msgs?.mapNotNull { it.file }?.forEach { f -> imageOf(context, f, THUMB_PX, autoImage(f))?.let { thumbs[f.id] = it } }
+    }
+    GiPage(ALBUM_TITLE, model.groups.directory.title(group), onBack) {
+        AlbumGrid(msgs?.mapNotNull { m -> m.file?.let { AlbumTile(it.id, it.name, thumbs[it.id]) } }) { at = it }
+    }
+    val list = msgs ?: return
+    val i = at ?: return
+    LaunchedEffect(i) { list[i].file?.let { f -> if (big[f.id] == null) imageOf(context, f, VIEW_PX, true)?.let { big[f.id] = it } } }
+    val images = list.map { m -> m.file.let { f -> KitImage(f?.let { big[it.id] ?: thumbs[it.id] }, f?.name.orEmpty()) } }
+    val back = KitViewerAction(ALBUM_BACK, "message-square") { k -> at = null; open(model, group, list[k]) }
+    KitImageViewer(images, i, onClose = { at = null }, actions = listOf(back), onIndex = { at = it })
 }
 
 /** 精选: 收录目标 (日报 / 周报群) 一览, 点进去看; 消息长按 "收录" 到这些群。 */

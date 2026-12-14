@@ -15,7 +15,7 @@ import { NotifyRow } from "../NotifyRow";
 import { usePlaceLine } from "../ProfileParts";
 import { AddMenu } from "../connect/AddMenu";
 import { AgentsPage } from "./agents";
-import { FilesPage, useGroupFiles } from "./files";
+import { AlbumPage, FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
 import { MembersPage, useMembers } from "./members";
@@ -77,7 +77,7 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
   const rows = new Set(infoRows(who));
   const bots = useChatBots(ch);
   const polls = useChatPolls(ch)?.length ?? 0;
-  const { files } = useGroupFiles(ch);
+  const { files, photos } = useGroupFiles(ch);
   const go = (p: Page) => () => openInfo(ch, p);
   const notice = noticeSummary(meta.notice);
   const group = (title: string, icon: ReactNode, items: ReactNode[]) => {
@@ -99,6 +99,8 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
       {group("聊天记录", <MessageSquareText />, [
         rows.has("search") && <KitRow size="sm" lines={1} key="search" title="查找聊天记录" sub="按关键词找本群的消息与文件" onOpen={go("search")} />,
         rows.has("files") && <KitRow size="sm" lines={1} key="files" title="群文件" value={<span className="text-sm text-muted-foreground tabular-nums">{files.length}</span>} onOpen={go("files")} />,
+        // 群相册是群文件下的次级入口 (#691): 不加次行与图标, 只给张数
+        rows.has("album") && <KitRow size="sm" lines={1} key="album" title={INFO_TITLE.album} value={<span className="text-sm text-muted-foreground tabular-nums">{photos.length}</span>} onOpen={go("album")} />,
         rows.has("invite") && !rows.has("members") && <KitRow size="sm" lines={1} key="invite" title="邀请成员" onOpen={go("invite")} />,
       ])}
       {group("Agent", <Plug />, [
@@ -132,6 +134,8 @@ function Sub({ page, meta, who }: { page: Page; meta: ChatMeta; who: InfoWho }) 
       return <InvitePage channel={meta.channel} />;
     case "files":
       return <FilesPage channel={meta.channel} />;
+    case "album":
+      return <AlbumPage channel={meta.channel} />;
     case "search":
       return <SearchPage channel={meta.channel} />;
     case "mail":

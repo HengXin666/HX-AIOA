@@ -42,7 +42,7 @@ import java.io.File
 private val SHAPE = RoundedCornerShape(AioaShape.control)
 // 小图片自动下载显示; 大图和其他文件点了才下, 省流量也省额度
 private const val AUTO_IMAGE_BYTES = 2L * 1024 * 1024
-private const val THUMB_PX = 720
+internal const val THUMB_PX = 720
 private const val PCT_SCALE = 100
 private val EXT_BOX = 36.dp
 
@@ -91,12 +91,21 @@ private fun thumb(file: File?): ImageBitmap? {
     return state
 }
 
+/** 图片的位图 (群相册, #691): 本机有就解码, 没有且 fetch 为真先下载; 按 px 采样, 拿不到返回 null。 */
+internal suspend fun imageOf(context: android.content.Context, f: FileRef, px: Int, fetch: Boolean): ImageBitmap? {
+    val local = FileTransfer.cached(context, f) ?: if (fetch) FileTransfer.download(context, f) {}.getOrNull() else null
+    return local?.let { withContext(Dispatchers.IO) { runCatching { decode(it, px) }.getOrNull() } }
+}
+
+/** 小图是否自动下载 (与聊天里的缩略图同一条线)。 */
+internal fun autoImage(f: FileRef): Boolean = f.size <= AUTO_IMAGE_BYTES
+
 // 按目标尺寸采样解码, 大图不会撑爆内存
-private fun decode(file: File): ImageBitmap? {
+private fun decode(file: File, px: Int = THUMB_PX): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, bounds)
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= THUMB_PX || bounds.outHeight / (sample * 2) >= THUMB_PX) sample *= 2
+    while (bounds.outWidth / (sample * 2) >= px || bounds.outHeight / (sample * 2) >= px) sample *= 2
     return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
 }
 
