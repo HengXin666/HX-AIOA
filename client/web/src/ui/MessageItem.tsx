@@ -133,6 +133,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
       selecting={selecting}
       selected={selected}
       onToggle={() => act.onSelect(m)}
+      // 切点 ui.chat.message.swipe 的 core (#689): 左滑 = 回复这条, @ 由引用即 @ 带上
+      onSwipe={reply.run}
     >
       {fileOnly && d?.file && <FileView file={d.file} />}
       {m.fwd && (

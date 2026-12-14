@@ -1,8 +1,10 @@
 import { Button } from "@hx/ui/ui/button";
 import { Checkbox } from "@hx/ui/ui/checkbox";
-import { Ellipsis } from "lucide-react";
+import { POINT_MESSAGE_SWIPE } from "@hx-aioa/protocol";
+import { Ellipsis, Reply } from "lucide-react";
 import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { KitMenu, KitMenuItems, type Point } from "../kit/KitMenu";
+import { useSwipe } from "./useSwipe";
 
 // 一条消息行的一个操作: 悬停快捷条与右键 / ⋯ 菜单共用
 export type RowAction = { id: string; label: string; icon: ReactElement; run: () => void; destructive?: boolean };
@@ -37,6 +39,8 @@ type Props = {
   selected: boolean;
   // 多选中点这一条: 切换选中
   onToggle: () => void;
+  // 左滑过阈值 (切点 ui.chat.message.swipe, #689): 群聊是引用这条; 不给就不能滑
+  onSwipe?: () => void;
 };
 
 // 触屏没有悬停: 操作按钮常显
@@ -47,7 +51,11 @@ const HOVER_REVEAL = "pointer-events-none opacity-0 group-hover:pointer-events-a
  * 聊天消息行 (照安卓琉璃气泡 LiuliChat.kt): 头像贴顶, 名字与时间在气泡上方, 组首气泡靠头像一角接顶部尾巴 (index.css .aioa-msg-bubble),
  * 悬停快捷条, 右键与 ⋯ 同一个菜单, 多选勾选框。群聊 (MessageItem) 与云 Agent 对话 (cloudagent/Messages) 共用, 各自只给内容与操作。
  */
-export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, plain = true, bare, badge, after, quick, menu, selecting, selected, onToggle }: Props) {
+export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, plain = true, bare, badge, after, quick, menu, selecting, selected, onToggle, onSwipe }: Props) {
+  const swipe = useSwipe(selecting ? undefined : onSwipe);
+  // 左滑时头像与气泡一起跟手, 松手弹回
+  const shift = swipe.offset ? { transform: `translateX(${swipe.offset}px)` } : undefined;
+  const follow = swipe.offset ? "" : "transition-transform duration-200";
   // 右键在鼠标处, ⋯ 贴着按钮, 同一份菜单 (KitMenu, #535); 从 ⋯ 打开时快捷条保持显示
   const [open, setOpen] = useState<(Point & { btn: boolean }) | null>(null);
   // 右键等同安卓长按: 打开同一个菜单; 多选中右键与点击都只切换选中
@@ -62,12 +70,26 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
     setOpen({ x: mine ? r.right : r.left, y: r.bottom, btn: true });
   };
   const body = (
-    <div id={id} onContextMenu={onContext} className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2.5 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-3" : "mt-0.5"}`}>
+    <div
+      id={id}
+      onContextMenu={onContext}
+      {...swipe.handlers}
+      data-point={onSwipe ? POINT_MESSAGE_SWIPE : undefined}
+      style={onSwipe ? { touchAction: "pan-y" } : undefined}
+      className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2.5 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-3" : "mt-0.5"}`}
+    >
+      {swipe.offset < 0 && (
+        <span aria-hidden data-swipe={swipe.armed ? "armed" : "pull"} className={`absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full transition-colors ${swipe.armed ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`} style={{ opacity: Math.min(1, -swipe.offset / 48) }}>
+          <Reply className="size-4" />
+        </span>
+      )}
       <KitMenu at={open} onClose={() => setOpen(null)}>
         <KitMenuItems items={menu.map((a) => ({ label: a.label, icon: a.icon, danger: a.destructive, onSelect: a.run }))} />
       </KitMenu>
-      <div className="aioa-msg-av flex w-9 shrink-0 items-start justify-center self-start">{head && avatar}</div>
-      <div className={`flex min-w-0 flex-1 flex-col ${mine ? "items-end" : "items-start"}`}>
+      <div className={`aioa-msg-av flex w-9 shrink-0 items-start justify-center self-start ${follow}`} style={shift}>
+        {head && avatar}
+      </div>
+      <div className={`flex min-w-0 flex-1 flex-col ${mine ? "items-end" : "items-start"} ${follow}`} style={shift}>
         {head && <span className="aioa-msg-meta mb-1 flex items-center gap-1 px-0.5 text-xs text-muted-foreground">{meta}</span>}
         {bare && quote}
         <div className={`relative flex max-w-[78%] items-end gap-1.5 ${mine ? "flex-row-reverse" : ""}`}>

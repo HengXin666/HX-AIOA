@@ -39,6 +39,27 @@ export function swapQuoteTag(text: string, prev: string | null, next: string | n
   return `${next} ${rest.replace(/^\s+/, "")}`;
 }
 
+// 切点 ui.chat.composer.mention 的 core (#689): 改文字与放光标是一步, 光标落在插入段 "@名字 " 的末尾
+export type Edit = { text: string; caret: number };
+
+/** 在 pos 处插入 "@名字 "; 前面紧挨着字时先补一个空格。 */
+export function insertMention(text: string, pos: number, name: string): Edit {
+  const at = Math.max(0, Math.min(pos, text.length));
+  const pre = text.slice(0, at);
+  const ins = `${pre && !/\s$/.test(pre) ? " " : ""}${tagOf(name)} `;
+  return { text: pre + ins + text.slice(at), caret: at + ins.length };
+}
+
+/** 选中候选: 光标前最近的 "@词" 换成 "@名字 "; 光标前没有 @ 时当作在光标处插入。 */
+export function pickMention(text: string, caret: number, name: string): Edit {
+  const end = Math.max(0, Math.min(caret, text.length));
+  const start = text.slice(0, end).lastIndexOf("@");
+  if (start < 0) return insertMention(text, end, name);
+  const tag = `${tagOf(name)} `;
+  const rest = text.slice(end).replace(/^ /, "");
+  return { text: text.slice(0, start) + tag + rest, caret: start + tag.length };
+}
+
 /** 发出去的 mentions: 只带文字里还留着的 @, 删掉的就不带; 去重。 */
 export function sentMentions(text: string, picked: ReadonlyMap<string, string>): string[] {
   return [...new Set([...picked].filter(([tag]) => hasTag(text, tag)).map(([, id]) => id))];
