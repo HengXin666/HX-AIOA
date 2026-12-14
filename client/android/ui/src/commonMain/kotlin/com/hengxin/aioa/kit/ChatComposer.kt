@@ -44,7 +44,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.Composable
@@ -272,6 +274,9 @@ fun ChatComposer(
     val marked = remember(marks, markFill) { if (marks.isEmpty()) VisualTransformation.None else MarkTransformation(marks, markFill) }
     val card = RoundedCornerShape(Liuli.radius)
     var focused by remember { mutableStateOf(false) }
+    // 文字连同光标 (#689): 外面改了文字 (选 @, 引用, 长按头像) 时光标放到改动段末尾, 不沿用旧位置 (原来停在 @ 前面)
+    var field by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    if (field.text != text) field = TextFieldValue(text, TextRange(caretAfterEdit(field.text, text)))
     val open = extrasOpen && extras.isNotEmpty()
     Column(modifier.fillMaxWidth().padding(start = CARD_MARGIN, end = CARD_MARGIN, bottom = CARD_BOTTOM)) {
         Box(Modifier.padding(bottom = 8.dp)) { AgentDock(agents, dockSelected, onDockSelect) }
@@ -288,7 +293,7 @@ fun ChatComposer(
                     Box(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
                         if (text.isEmpty()) Text(placeholder, c.textSecondary, INPUT_SP)
                         BasicTextField(
-                            text, onText, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, maxLines = 6,
+                            field, { v -> field = v; if (v.text != text) onText(v.text) }, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }, maxLines = 6,
                             textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp, fontFamily = LocalFonts.current.text),
                             cursorBrush = SolidColor(c.accent),
                             visualTransformation = marked,

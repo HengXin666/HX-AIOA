@@ -101,6 +101,8 @@ fun ChatThread(
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
     avatar: (Who) -> @Composable (Dp) -> Unit,
+    // 左滑一条过阈值 (#689, 切点 ui.chat.message.swipe); null 不能滑
+    onSwipe: ((ChatMsg) -> Unit)? = null,
     me: String? = null,
     names: Boolean = true,
     unreadLine: String? = null,
@@ -147,7 +149,7 @@ fun ChatThread(
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
                     if (m.notice) NoticeLine(m.text)
                     else PickRow(picked?.let { m.id in it }, { onPick(m) }) {
-                        ChatMessage(
+                        SwipeQuote(onSwipe?.takeIf { picked == null && m.state == SendState.Sent }?.let { s -> { s(m) } }) { ChatMessage(
                             m, groups.getOrElse(i) { ChatGroup.Single }, enter, names, me,
                             quote = quote,
                             status = agents[m.id],
@@ -161,7 +163,7 @@ fun ChatThread(
                             content = content(m),
                             onAvatarLong = onAvatarLong?.let { l -> { l(m.who) } },
                             face = avatar(m.who),
-                        )
+                        ) }
                     }
                     // 气泡下面一行 (自己发的 @ 的投递状态, #661), 靠气泡那一侧
                     val below = if (m.notice) null else after(m)
