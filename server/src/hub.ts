@@ -159,7 +159,7 @@ export class Hub extends DurableObject<Env> {
     this.core = { env, store, presence, registry, config, prompts: config.prompts, pipeline, agents, metrics, sockets, spaces, chats, rooms, ...projectParts(sql, storage, () => this.core, () => users.ownerId(), pipeline), ...ctxParts(sql, ctx, () => this.core, pipeline), webpush, files, migrator: new Migrator(storage, files, this.timers), ...parts, mail: new MailStore(sql), tr: new TranslateStore(sql), l2a: attachPlugins(pipeline, env, sql, storage, this.timers, () => this.core), market: new Market(env.PLUGIN_MARKET, sql, () => marketToken(this.core)), users, terms, agentGui, checkPassword, dbSize: () => sql.databaseSize, meter: this.meter };
     wireHomes(this.core);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING_TEXT, PONG_TEXT));
-    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => this.core.prompts.load()).then(() => adoptSettingsAvatar(this.acct(), () => this.core.config.settings())));
+    void ctx.blockConcurrencyWhile(() => migrateGroupIds(this.core, sql, (fn) => storage.transactionSync(fn)).then(() => migrateProjects(this.core, sql, (fn) => storage.transactionSync(fn), () => this.acct().dir.users())).then(() => this.core.chats.signals.grantRead(this.core)).then(() => this.core.prompts.load()).then(() => adoptSettingsAvatar(this.acct(), () => this.core.config.settings())));
   }
 
   // 长连接上的人: 主人或子号; 子号查不到账号时当成没有任何群的成员
@@ -204,7 +204,7 @@ export class Hub extends DurableObject<Env> {
     if (!this.accounts) {
       this.accounts = new Accounts(this.meter.store.sql, this.env, (u, ids) => this.kickUser(u, ids));
       wireProjects(this.accounts, this.core, this.meter.store.sql, (fn) => this.meter.store.transactionSync(fn));
-      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.chats.forgetFavorites(uid), this.core.webpush.store.forget(uid));
+      this.accounts.onDelete = (uid) => (this.core.rooms.forget(uid), this.core.projects.forget(uid), this.core.chats.reads.forget(uid), this.core.chats.signals.forget(uid), this.core.chats.forgetFavorites(uid), this.core.webpush.store.forget(uid));
       this.accounts.onProfile = (uid) => profileChanged(this.core, uid);
       this.accounts.onRetire = (uid) => retireDev(this.core, uid);
       this.accounts.onForget = (uid) => forgetAccount(this.core, uid);

@@ -11,6 +11,7 @@ import { next } from "./next.mjs";
 import { plan } from "./plan.mjs";
 import { PATH_AGENT_DONE, PATH_AGENT_ME, PATH_AGENT_TRIGGER, PATH_MESSAGES, hostTimeZone } from "./proto.mjs";
 import { install, installedText, skillGuide } from "./skill.mjs";
+import { feedback } from "./feedback.mjs";
 import { update } from "./updates.mjs";
 import { todoAdd, todoLine, todoSet } from "./todo.mjs";
 import { watch } from "./watch.mjs";
@@ -25,6 +26,8 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
                 [--repo r] [--issue n] [--parent id] [--note s] [--src seq] [--id id]
   hxaioa todo set <id> [--title t] [--state open|hold|doing|done] [--prio n] [--repo r] [--issue n] [--parent id] [--note s]
   hxaioa todo done <id> [--note s]     冲突时打印当前行, 退出码 3
+  hxaioa feedback --new [--json]   推送前先读: 主人对信息流条目的反馈 (收藏, 用过, 失效, 有用, 噪音 + 理由, 打开过), 打印后游标前进;
+                                   不带 --new 从头列 (--since 游标), 不动游标
   hxaioa skill install [--setup N] [--dir 目录]   从 GitHub 官方 release 装 skill 并校验 sha256 (接入语里用)
   hxaioa update [--check] [--major]   更新 skill 与命令行: 只装 GitHub 官方 release 并校验 sha256, 装完在群里说一句;
                                    --check 只列出; 大版本在主人没开自动更新时要主人在群里同意后加 --major (upgrade 同 update)
@@ -129,6 +132,7 @@ const COMMANDS = {
     out(`已记为处理完, 游标 #${r.cursor}, 还剩 ${r.left} 条没处理`);
   },
   update: (cfg, v) => update(cfg, v, out),
+  feedback: (cfg, v) => feedback(cfg, v, out),
   // 旧名字, 和 update 一样
   upgrade: (cfg, v) => update(cfg, v, out),
   async todo(cfg, v, [sub, arg]) {

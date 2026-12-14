@@ -13,9 +13,11 @@ export const PATH_AGENT_PLAN = `${API}/chat-agent/plan`;
 // 来源 protocol/src/v1/trigger.ts
 export const TRIGGER_TZ_MAX = 64;
 export const PATH_MESSAGES = `${API}/messages`;
+// 来源 protocol/src/v1/feed-signal.ts
+export const PATH_FEED_SIGNALS = `${API}/feed/signals`;
 export const SKILL_GIT_BASE = "https://raw.githubusercontent.com";
 // 官方 release (#166): 只从 GitHub 下载, 校验和也只从 GitHub 拿
-export const CLI_VERSION = "0.7.7";
+export const CLI_VERSION = "0.8.0";
 export const SKILL_REPO = "HengXin666/HX-AIOA";
 export const GITHUB_BASE = "https://github.com";
 export const GITHUB_API = "https://api.github.com";
