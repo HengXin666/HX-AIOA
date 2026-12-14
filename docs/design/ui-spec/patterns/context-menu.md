@@ -43,6 +43,7 @@
 - `items` 可以传函数, 打开时才算 (条目依赖当时状态时用它)。
 - 选了一项先关菜单再执行; 要弹对话框的项直接设对话框状态。
 - 图标 Web 用 lucide 组件 (或现成元素), 安卓用 lucide 名字 (`UI_ICONS` / `LucideIcons.kt`)。
+- 勾选项两端同一个样子: 图标在左, 勾在右 (主色), 没勾时留同宽空位, 字不跳。
 
 ## 4. 各对象的菜单项 (唯一来源)
 
@@ -61,6 +62,7 @@
 | Agent GUI 会话树 | `agent/gui/SidebarTree.tsx` (经 `TreeMenu`) | 只有 Web |
 | 云 Agent 账号 | `cloudagent/AccountMenu.tsx` `accountMenu` | `cloudagent/CaBoardSheets.kt` |
 | 插件 | `me/plugins/PluginMenu.tsx` | 插件页 |
+| 信息流条目 | `chat/feed/feed-actions.tsx` | `feed/FeedMenu.kt` `feedMenu` |
 
 两端同一种对象的条目应当一样 (只看服务端有没有接口), 差的写进下面迁移状态。
 

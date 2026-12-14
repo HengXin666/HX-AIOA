@@ -40,6 +40,13 @@ import com.hengxin.aioa.ui.feed.LABEL_USEFUL
 import com.hengxin.aioa.ui.feed.MARK_STAR
 import com.hengxin.aioa.ui.feed.MARK_USED
 import com.hengxin.aioa.ui.feed.feedMenu
+import com.hengxin.aioa.ui.feed.FeedTab
+import com.hengxin.aioa.ui.feed.NOISE_ASK
+import com.hengxin.aioa.ui.feed.NOISE_DESC
+import com.hengxin.aioa.ui.feed.NOISE_FIELD
+import com.hengxin.aioa.ui.feed.NOISE_HINT
+import com.hengxin.aioa.ui.feed.NOISE_TITLE
+import com.hengxin.aioa.ui.feed.NOISE_TOAST
 import androidx.compose.foundation.layout.width
 import com.hengxin.aioa.ui.feed.FeedMarkStore
 import com.hengxin.aioa.ui.feed.FeedPeekActions
@@ -62,6 +69,7 @@ private const val PHONE_H = 915
 private const val SCALE = 2f
 private const val OUT = "build/outputs/roborazzi/feed"
 private const val SETTLE_MS = 1600L
+private const val TOAST_SETTLE_MS = 400L
 
 // 琉璃过渡层整张高图在 CI 上渲染要一分多钟, 默认 60s 不够
 private val SHOT_TIMEOUT = 5.minutes
@@ -104,26 +112,35 @@ private fun PeekScene(feedAt: Int, item: Int, glass: Boolean = true) {
     }
 }
 
-/** 反馈菜单 (#678): 第一条已收藏, 第二条标了噪音带理由; 长按第二条弹出的菜单 (GlassMenu 是弹窗, 场景里同窗口摆菜单内容)。 */
+/** 反馈菜单 (#678): 开源群第一条已收藏且带原帖链接, 第二条标了有用; 长按第一条弹出的菜单 (GlassMenu 是弹窗, 场景里同窗口摆菜单内容) */
 @Composable
 private fun MenuScene(glass: Boolean = true) {
-    val list = items(0)
-    val marks = remember { MemMarks(list[0].key to FeedFacts(state = MARK_STAR), list[1].key to FeedFacts(label = LABEL_NOISE, note = "早就知道了")) }
+    val list = items(1)
+    val marks = remember { MemMarks(list[0].key to FeedFacts(state = MARK_STAR), list[1].key to FeedFacts(label = LABEL_USEFUL)) }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             list.forEach { FeedCardBody(it, marks, Modifier.fillMaxWidth()) {} }
         }
-        val menu: @Composable () -> Unit = { kitMenuShown(feedMenu(marks, list[1].key) {}).forEach { m -> if (m.sep) GlassMenuDivider() else CheckItem(m.label, m.checked == true, {}, icon = m.icon) } }
+        val menu: @Composable () -> Unit = { kitMenuShown(feedMenu(marks, list[0].key, list[0].url, {})).forEach { m -> if (m.sep) GlassMenuDivider() else CheckItem(m.label, m.checked == true, {}, icon = m.icon) } }
         val at = Modifier.align(Alignment.TopEnd).padding(top = 160.dp, end = 24.dp).width(200.dp)
         if (glass) Column(at.overlayGlass(SHEET_SHAPE, OverlayTier.sheet).padding(6.dp)) { menu() } else Card(at) { menu() }
     }
 }
 
-/** 选 "噪音 (可选理由)" 后的理由框 (TextDialog 的卡, 空着也能提交)。 */
+/** 选 "噪音…" 后的理由框 (TextDialog 的卡, 文案同 Web, 空着也能提交) */
 @Composable
 private fun NoiseScene() = Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
     SheetSurface(Modifier.fillMaxWidth().overlayGlass(SHEET_SHAPE, OverlayTier.sheet)) {
-        TextDialogBody("标为噪音", "早就知道了", {}, {}, {}, label = "为什么不想看 (可选理由)", placeholder = "比如: 广告, 早就知道了", confirmLabel = "标为噪音")
+        TextDialogBody(NOISE_TITLE, "", {}, {}, {}, label = NOISE_FIELD, placeholder = NOISE_HINT, confirmLabel = NOISE_TITLE, description = NOISE_DESC, allowEmpty = true)
+    }
+}
+
+/** 全部页: 标了噪音的条目已移走, 底部 toast "会少推这类" 带撤销 */
+@Composable
+private fun NoiseListScene(marks: FeedMarkStore, list: List<FeedItem>) {
+    @Suppress("UNUSED_VARIABLE") val v = marks.version
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        list.filter { marks.inTab(it, FeedTab.ALL, 0) }.forEach { FeedCardBody(it, marks, Modifier.fillMaxWidth()) {} }
     }
 }
 
@@ -200,22 +217,41 @@ class FeedDeepShotTest {
     }
 
     @Test fun 反馈菜单_暗色() = shot("feed-menu-dark", 900, test = {
-        assertEquals(2, onAllNodesWithText("噪音").fetchSemanticsNodes().size, "卡上的标签与菜单里的勾选项")
-        onNodeWithText("有用").assertExists()
+        assertEquals(2, onAllNodesWithText("有用").fetchSemanticsNodes().size, "卡上的标签与菜单里的勾选项")
+        onNodeWithText(NOISE_ASK).assertExists()
+        onNodeWithText("复制链接").assertExists()
     }) { MenuScene() }
 
     @Test fun 反馈菜单_亮色() = shot("feed-menu-light", 900, dark = false) { MenuScene(glass = false) }
 
-    @Test fun 噪音理由_暗色() = shot("feed-noise-dark", 360, test = { onNodeWithText("为什么不想看 (可选理由)").assertExists() }) { NoiseScene() }
+    @Test fun 噪音理由_暗色() = shot("feed-noise-dark", 400, test = { onNodeWithText(NOISE_DESC).assertExists() }) { NoiseScene() }
+
+    @Test fun 噪音理由_亮色() = shot("feed-noise-light", 400, dark = false) { NoiseScene() }
+
+    @Test fun 噪音后提示_暗色() {
+        val list = items(0)
+        val marks = MemMarks(list[0].key to FeedFacts(state = MARK_STAR))
+        shot("feed-noise-toast-dark", PHONE_H, test = {
+            runOnIdle { marks.noise(list[1].key, "") }
+            mainClock.advanceTimeBy(TOAST_SETTLE_MS)
+            onNodeWithText(NOISE_TOAST).assertExists()
+            onNodeWithText("撤销").assertExists()
+        }) { NoiseListScene(marks, list) }
+        KitToastState.current = null
+    }
 
     @Test fun 菜单条目两端一致() {
         val m = MemMarks()
-        assertEquals(listOf("收藏", "用过", "失效", "", "有用", "噪音 (可选理由)"), feedMenu(m, "k") {}.map { it.label })
+        val labels = { url: String? -> kitMenuShown(feedMenu(m, "k", url, {})).map { it.label } }
+        assertEquals(listOf("有用", NOISE_ASK, "", "收藏", "用过了", "标失效"), labels(null), "没链接不出打开 / 复制")
+        assertEquals(listOf("有用", NOISE_ASK, "", "收藏", "用过了", "标失效", "", "打开原帖", "复制链接"), labels("https://x"))
         m.toggle(MARK_STAR, "k")
         m.toggle(MARK_USED, "k")
         assertEquals(MARK_USED, m.facts("k").state, "三选一")
         m.noise("k", "  广告  ")
         assertEquals(FeedFacts(MARK_USED, LABEL_NOISE, "广告"), m.facts("k"))
+        assertEquals(NOISE_TOAST, KitToastState.current?.text)
+        assertEquals(false, m.inTab(FeedItem("k", "t", null, null, "x", null, null, null, null, null, emptyList(), "s", 0, 0), FeedTab.ALL, 0), "噪音从全部移走")
         m.toggleLabel(LABEL_USEFUL, "k")
         assertEquals(null, m.facts("k").note, "理由只跟着噪音")
         assertEquals("撤销", KitToastState.current?.action, "成功 toast 带撤销")

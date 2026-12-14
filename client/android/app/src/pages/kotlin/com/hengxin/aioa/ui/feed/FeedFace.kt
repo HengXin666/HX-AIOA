@@ -85,6 +85,8 @@ val STATE_TEXT = mapOf(MARK_STAR to "收藏", MARK_USED to "用过", MARK_DEAD t
 val LABEL_TEXT = mapOf(LABEL_USEFUL to "有用", LABEL_NOISE to "噪音")
 const val MAX_FEED_NOTE = 120
 private const val SAVE_FAILED = "保存失败"
+// 标噪音后的提示, 同 Web NOISE_TOAST
+const val NOISE_TOAST = "会少推这类"
 
 /** 本人对一条的反馈; openedAt 只记第一次打开。 */
 data class FeedFacts(val state: String? = null, val label: String? = null, val note: String? = null, val openedAt: Long? = null)
@@ -131,8 +133,23 @@ interface FeedMarkStore {
     }
 
     fun noise(key: String, note: String) =
-        change(key, facts(key).copy(label = LABEL_NOISE, note = note.trim().take(MAX_FEED_NOTE).ifEmpty { null }), "已标${LABEL_TEXT[LABEL_NOISE]}")
+        change(key, facts(key).copy(label = LABEL_NOISE, note = note.trim().take(MAX_FEED_NOTE).ifEmpty { null }), NOISE_TOAST)
+
+    /** 在不在这个页签 (同 Web feedInTab): 收藏 / 用过按标记; 噪音只在噪音页, 今天与全部里移走 */
+    fun inTab(it: FeedItem, tab: FeedTab, today: Long): Boolean {
+        val f = facts(it.key)
+        return when (tab) {
+            FeedTab.NOISE -> f.label == LABEL_NOISE
+            FeedTab.STAR -> f.state == MARK_STAR
+            FeedTab.USED -> f.state == MARK_USED
+            FeedTab.TODAY -> f.label != LABEL_NOISE && it.ts >= today
+            FeedTab.ALL -> f.label != LABEL_NOISE
+        }
+    }
 }
+
+/** 信息流的页签, 顺序同 Web FEED_TABS */
+enum class FeedTab(val label: String) { TODAY("今天"), ALL("全部"), STAR("收藏"), USED("用过"), NOISE("噪音") }
 
 /** 站点图标: App 给网站 favicon (MailAvatar), 截图与没给时用 Kit 头像。 */
 val LocalFeedSiteIcon = staticCompositionLocalOf<@Composable (site: String, size: Dp, fill: Boolean) -> Unit> {

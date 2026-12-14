@@ -45,23 +45,26 @@ import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.kit.RevealAction
 import com.hengxin.aioa.kit.SwipeQuick
 import com.hengxin.aioa.kit.SwipeReveal
+import com.hengxin.aioa.kit.liuliSpec
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import java.util.Calendar
 
 private const val PAD = 16
-private val TAB_ITEMS = listOf("今天", "全部", "收藏", "用过").mapIndexed { i, t -> TabItem("$i", t) }
-private const val TAB_TODAY = 0
-private const val TAB_STAR = 2
-private const val TAB_USED = 3
+private val TAB_ITEMS = FeedTab.entries.map { TabItem(it.name, it.label) }
+// 标噪音后卡片淡出再离开列表; 减弱动效时直接移走
+private const val FADE_MS = 300
+private val EMPTY = mapOf(FeedTab.STAR to "还没有收藏, 点条目右上角的星标收藏", FeedTab.NOISE to "没有标为噪音的条目")
 // 今天卡片一行最多几格, 多了挤
 private const val MAX_STATS = 4
 
-/** 信息流: 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过, 类别筛选, 右滑用过了, 左滑标失效, 长按出反馈菜单; 标记存服务端 (#678)。 */
+/** 信息流: 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过 / 噪音, 类别筛选, 右滑用过了, 左滑标失效, 长按出反馈菜单; 标记存服务端 (#678), 标噪音的淡出移到噪音页 */
 @Composable
 fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val c = Aioa.colors
     val marks = remember(group) { FeedSignals.of(context, group) }
-    var tab by rememberSaveable { mutableStateOf(TAB_TODAY) }
+    var tab by rememberSaveable { mutableStateOf(FeedTab.TODAY) }
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var live by rememberSaveable { mutableStateOf(false) }
     var swiped by remember { mutableStateOf<String?>(null) }
@@ -70,27 +73,23 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
     val today = remember(all) { startOfDay() }
     LaunchedEffect(marks, all) { marks.load(all.map { it.key }) }
     @Suppress("UNUSED_VARIABLE") val v = marks.version
-    val inTab = all.filter {
-        when (tab) {
-            TAB_TODAY -> it.ts >= today
-            TAB_STAR -> marks.has(MARK_STAR, it.key)
-            TAB_USED -> marks.has(MARK_USED, it.key)
-            else -> true
-        }
-    }
+    val inTab = all.filter { marks.inTab(it, tab, today) }
     // 标签按群里的顺序, 旧消息里出现但表里没有的排在后面
     val kinds = remember(all, tags) { tags.map { it.id } + all.map { it.kind }.distinct().filter { k -> tags.none { it.id == k } } }
     val shown = inTab.filter { (kind == null || it.kind == kind) && (!live || marks.status(it).let { s -> s == ST_OK || s == ST_GO }) }
     Column(modifier.background(c.page)) {
-        Tabs(TAB_ITEMS, "$tab", { tab = it.toInt() }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp))
+        Tabs(TAB_ITEMS, tab.name, { tab = FeedTab.valueOf(it) }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             KitChips(kinds.filter { k -> inTab.any { it.kind == k } }, { kind == it }, { tags.labelOf(it) }, { k -> kind = if (kind == k) null else k }, all = "全部 ${inTab.size}", onAll = { kind = null }, count = { k -> inTab.count { it.kind == k } }, modifier = Modifier.weight(1f))
             if (all.any { it.status != null }) Chip("只看有效", live, "circle-check") { live = !live }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = PAD.dp, end = PAD.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (tab == TAB_TODAY && inTab.isNotEmpty()) item(key = "today") { TodayCard(inTab, kinds, marks) }
-            if (shown.isEmpty()) item(key = "empty") { Empty(if (tab == TAB_STAR) "还没有收藏, 点条目右上角的星标收藏" else "这里还没有内容") }
-            items(shown, key = { it.key }) { SwipeItem(it, marks, swiped) { k -> swiped = k } }
+            if (tab == FeedTab.TODAY && inTab.isNotEmpty()) item(key = "today") { TodayCard(inTab, kinds, marks) }
+            if (shown.isEmpty()) item(key = "empty") { Empty(EMPTY[tab] ?: "这里还没有内容") }
+            items(shown, key = { it.key }) {
+                val fade = Modifier.animateItem(fadeInSpec = null, placementSpec = liuliSpec(spring()), fadeOutSpec = liuliSpec(tween(FADE_MS)))
+                SwipeItem(it, marks, swiped, fade) { k -> swiped = k }
+            }
         }
     }
 }
@@ -145,13 +144,13 @@ private fun Empty(text: String) {
 
 /** 右滑: 用过了 (再滑取消); 左滑露出 "失效" 按钮, 点了才标记。都不移走, 只改标记。 */
 @Composable
-private fun SwipeItem(it: FeedItem, marks: FeedMarkStore, swiped: String?, onSwiped: (String?) -> Unit) {
+private fun SwipeItem(it: FeedItem, marks: FeedMarkStore, swiped: String?, modifier: Modifier, onSwiped: (String?) -> Unit) {
     val c = Aioa.colors
     val open = swiped == it.key
     val dead = marks.has(MARK_DEAD, it.key)
     val mark = RevealAction(if (dead) "circle-check" else "ban", if (dead) "恢复" else "失效", c.textSecondary) { marks.toggle(MARK_DEAD, it.key) }
     val used = SwipeQuick("square-check", c.success) { marks.toggle(MARK_USED, it.key) }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.container))) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.container))) {
         SwipeReveal(open, { o -> onSwiped(if (o) it.key else if (open) null else swiped) }, listOf(mark), used) { FeedItemCard(it, marks, Modifier.fillMaxWidth()) }
     }
 }

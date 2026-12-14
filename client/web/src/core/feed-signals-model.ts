@@ -46,3 +46,12 @@ export const restoreOf = (before: FeedSignalFacts): Omit<FeedSignalPatch, "group
 
 /** 条目显示的状态: 我标了失效就是失效, 否则用推送方给的。 */
 export const shownStatus = (pushed: FeedStatus | undefined, f: FeedSignalFacts): FeedStatus | undefined => (f.state === "dead" ? "dead" : pushed);
+
+export type FeedTabId = "today" | "all" | "fav" | "used" | "noise";
+/** 条目在不在这个页签: 收藏 / 用过按标记; 噪音只在噪音页, 今天与全部里移走 (正在淡出的先留着) */
+export function feedInTab(tab: FeedTabId, today: boolean, f: FeedSignalFacts, leaving = false): boolean {
+  if (tab === "noise") return f.label === "noise";
+  if (tab === "fav" || tab === "used") return f.state === tab;
+  if (f.label === "noise" && !leaving) return false;
+  return tab === "all" || today;
+}

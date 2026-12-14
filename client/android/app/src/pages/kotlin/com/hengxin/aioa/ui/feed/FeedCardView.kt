@@ -102,7 +102,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
         }
     }
     // 长按出反馈菜单 (#678)
-    FeedMenuBox(marks, it.key) { open ->
+    FeedMenuBox(marks, it) { open ->
         if (flat) Column(modifier.combinedClickable(onLongClick = open) { onOpen(null) }.padding(12.dp).alpha(fade), content = body)
         else Card(modifier.alpha(fade), onClick = { onOpen(null) }, onLongClick = open, content = body)
     }

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-// 信息流的视图筛选记在查询串 (#678): ?ftab=today|all|fav|used&fkind=<类别>&flive=1, 刷新与发链接都能还原; 换筛选不进历史
-export const FEED_TABS = ["today", "all", "fav", "used"] as const;
+// 信息流的视图筛选记在查询串 (#678): ?ftab=today|all|fav|used|noise&fkind=<类别>&flive=1, 刷新与发链接都能还原; 换筛选不进历史
+export const FEED_TABS = ["today", "all", "fav", "used", "noise"] as const;
 export type FeedTab = (typeof FEED_TABS)[number];
 export type FeedFilter = { tab: FeedTab; kind: string | null; live: boolean };
 const P_TAB = "ftab";

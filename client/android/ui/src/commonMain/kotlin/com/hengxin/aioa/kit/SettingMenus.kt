@@ -79,6 +79,10 @@ fun TextDialog(
     label: String = "",
     placeholder: String = "",
     confirmLabel: String = "保存",
+    // 标题下的一行说明 (同 Web KitOverlay description)
+    description: String = "",
+    // 空着也能提交 (可选理由这类)
+    allowEmpty: Boolean = false,
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     if (!open) return
@@ -103,7 +107,7 @@ fun TextDialog(
         }
     }
     GlassDialog({ if (!busy) onDismiss() }, Modifier.widthIn(max = TEXT_CARD), dismissible = !busy) {
-        TextDialogBody(title, text, { text = it; error = "" }, onDismiss, submit, label, placeholder, confirmLabel, error, busy, extra)
+        TextDialogBody(title, text, { text = it; error = "" }, onDismiss, submit, label, placeholder, confirmLabel, error, busy, description, allowEmpty, extra)
     }
 }
 
@@ -120,17 +124,20 @@ internal fun TextDialogBody(
     confirmLabel: String = "保存",
     error: String = "",
     busy: Boolean = false,
+    description: String = "",
+    allowEmpty: Boolean = false,
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
     // 附加行多是 KitRow (自带 16 边距), 只再缩 4 与输入框左缘对齐; 附加的非行内容自己补 16
     val edge = Modifier.padding(horizontal = DIALOG_PAD)
     Column(Modifier.fillMaxWidth().padding(vertical = DIALOG_PAD), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, Aioa.colors.text, 17, edge, weight = FontWeight.SemiBold)
+        if (description.isNotEmpty()) Paragraph(description, Aioa.colors.textSecondary, 13, modifier = edge)
         Field(text, onText, edge, label = label, placeholder = placeholder, error = error, enabled = !busy)
         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) { extra() }
         Row(edge.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HxButton(CANCEL, onCancel, Modifier.weight(1f), variant = HxButtonVariant.Secondary, enabled = !busy)
-            HxButton(confirmLabel, onSubmit, Modifier.weight(1f), enabled = text.isNotBlank(), loading = busy)
+            HxButton(confirmLabel, onSubmit, Modifier.weight(1f), enabled = allowEmpty || text.isNotBlank(), loading = busy)
         }
     }
 }

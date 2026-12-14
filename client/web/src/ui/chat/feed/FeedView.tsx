@@ -12,7 +12,7 @@ import { chats, titleOf } from "../../../core/chats";
 import { LOCALE, TXT_LOAD_MORE } from "../../../core/constants";
 import { feedEntries, labelOf, TAG_OTHER, type FeedEntry } from "../../../core/feed-items";
 import { feedSignals } from "../../../core/feed-signals";
-import { shownStatus } from "../../../core/feed-signals-model";
+import { feedInTab, shownStatus } from "../../../core/feed-signals-model";
 import { PageHeader } from "../../kit/Panes";
 import { KitLoading, KitChips } from "../../kit";
 import { FeedCard } from "./FeedCard";
@@ -24,14 +24,16 @@ const TABS: [FeedTab, string][] = [
   ["all", "全部"],
   ["fav", "收藏"],
   ["used", "用过"],
+  ["noise", "噪音"],
 ];
+const EMPTY: Partial<Record<FeedTab, string>> = { fav: "还没有收藏, 点条目右上角的星标或右键收藏", noise: "没有标为噪音的条目" };
 const LIVE = new Set(["ok", "go"]);
 const MAX_STATS = 4;
 
 const startOfDay = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 const useSignals = () => useSyncExternalStore((fn) => feedSignals.changed.on(fn), () => feedSignals.version);
 
-// 信息流群 (对照安卓 feed/FeedView.kt): 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过, 类别筛选, 只看有效 (筛选记在查询串, feed-filter.ts)
+// 信息流群 (对照安卓 feed/FeedView.kt): 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过 / 噪音, 类别筛选, 只看有效 (筛选记在查询串, feed-filter.ts)
 // 标记是本人存服务端的反馈信号 (#678, core/feed-signals.ts), 打开群时取, 本机旧标记顺手搬上去
 // 展开哪一条记在地址里 (切点 ui.feed.expand, #666): #/chat/<群>/<条目 key>, 刷新, 前进后退, 发链接都能回到展开状态
 export default function FeedView({ channel, narrow, onPane }: { channel: string; narrow: boolean; onPane?: () => void }) {
@@ -64,7 +66,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   }, [channel, keys]);
   const sig = (e: FeedEntry) => feedSignals.get(channel, e.key);
   const today = startOfDay();
-  const inTab = all.filter((e) => (tab === "today" ? e.ts >= today : tab === "fav" || tab === "used" ? sig(e).state === tab : true));
+  const inTab = all.filter((e) => feedInTab(tab, e.ts >= today, sig(e), act.leaving(e.key)));
   const kinds = [...tags.map((t) => t.id), ...[...new Set(all.map((e) => e.kind))].filter((k) => !tags.some((t) => t.id === k))];
   const shown = inTab.filter((e) => (kind === null || e.kind === kind) && (!live || LIVE.has(shownStatus(e.status, sig(e)) ?? "")));
 
@@ -93,7 +95,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
         <div className="mx-auto grid max-w-5xl gap-3 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]">
           {tab === "today" && inTab.length > 0 && <Today items={inTab} kinds={kinds} tags={tags} live={(e) => LIVE.has(shownStatus(e.status, sig(e)) ?? "")} />}
           {!thread && <KitLoading />}
-          {thread && shown.length === 0 && <p className="col-span-full p-10 text-center text-sm text-muted-foreground">{tab === "fav" ? "还没有收藏, 点条目右上角的星标或右键收藏" : "这里还没有内容"}</p>}
+          {thread && shown.length === 0 && <p className="col-span-full p-10 text-center text-sm text-muted-foreground">{EMPTY[tab] ?? "这里还没有内容"}</p>}
           {shown.map((e) => (
             <FeedCard key={e.key} e={e} group={channel} tags={tags} open={open === e.key} onOpen={(v) => feedExpand({ channel, key: e.key, open: v })} act={act} />
           ))}

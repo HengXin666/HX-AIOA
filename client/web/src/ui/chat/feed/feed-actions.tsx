@@ -1,34 +1,51 @@
-import { FEED_LABEL_TEXT, FEED_SIGNAL_STATES, FEED_STATE_TEXT, MAX_FEED_SIGNAL_NOTE, type FeedSignalLabel } from "@hx-aioa/protocol";
+import { FEED_LABEL_TEXT, FEED_STATE_TEXT, MAX_FEED_SIGNAL_NOTE, type FeedSignalLabel, type FeedSignalState } from "@hx-aioa/protocol";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
-import { Ban, Check, Star, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Ban, Check, ExternalLink, Link, Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import type { FeedEntry } from "../../../core/feed-items";
 import { feedSignals, type FeedChange } from "../../../core/feed-signals";
 import { restoreOf } from "../../../core/feed-signals-model";
-import { KitOverlay, kitToast, useKitMenu, type KitMenuItem } from "../../kit";
+import { KitOverlay, kitCopy, kitToast, useKitMenu, type KitMenuItem } from "../../kit";
 import { SAVE_FAILED } from "../../kit/feedback-const";
 
-const STATE_ICON = { fav: Star, used: Check, dead: Ban } as const;
-const LABEL_ICON = { useful: ThumbsUp, noise: ThumbsDown } as const;
-const NOISE_ITEM = `${FEED_LABEL_TEXT.noise} (可选理由)`;
+// Menu labels match the card buttons; the same text, icons and order live in Android FeedMenu.kt
+const STATE_MENU: [FeedSignalState, string, typeof Star][] = [
+  ["fav", "收藏", Star],
+  ["used", "用过了", Check],
+  ["dead", "标失效", Ban],
+];
+export const NOISE_ASK = `${FEED_LABEL_TEXT.noise}…`;
+export const NOISE_TOAST = "会少推这类";
+const NOISE_TITLE = `标为${FEED_LABEL_TEXT.noise}`;
+const NOISE_DESC = "写一句为什么不想看 (可不写), 推送方下一轮按它少推这一类。";
+const NOISE_HINT = "比如: 广告, 早就知道了, 不是我关心的方向";
+// Card fade before a noise item leaves the list
+const FADE_MS = 300;
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+type Target = Pick<FeedEntry, "key" | "url">;
 
 export type FeedActions = {
   /** 右键在指针处, ⋯ 贴着按钮, 同一份菜单项 */
-  open: (key: string) => (e: MouseEvent) => void;
-  openFrom: (key: string) => (e: MouseEvent) => void;
+  open: (e: Target) => (ev: MouseEvent) => void;
+  openFrom: (e: Target) => (ev: MouseEvent) => void;
   shown: boolean;
-  /** 卡片上的快捷按钮 (星标, 用过, 失效) 走同一条路 */
-  toggleState: (key: string, state: keyof typeof STATE_ICON) => void;
+  /** 卡片上的快捷按钮 (星标, 用过了, 标失效) 走同一条路 */
+  toggleState: (key: string, state: FeedSignalState) => void;
   /** 打开原帖, 链接或详情: 只记第一次, 不提示 */
   opened: (key: string) => void;
+  /** 刚标噪音正在淡出的条目: 还留在列表里, 淡完才移走 */
+  leaving: (key: string) => boolean;
   node: ReactNode;
 };
 
-// 信息流条目的菜单 (#678, docs/design/ui-spec/patterns/context-menu.md): 收藏 / 用过 / 失效 三选一, 有用 / 噪音 二选一, 噪音可带一句理由;
-// 改了先显示, 成功 toast 带撤销, 失败退回并 toast 原因 + 重试 (feedback.md)
+// 信息流条目的菜单 (#678, docs/design/ui-spec/patterns/context-menu.md): 有用 / 噪音… 在前, 再 收藏 / 用过了 / 标失效, 最后 打开原帖 / 复制链接;
+// 改了先显示, 成功 toast 带撤销, 失败退回并 toast 原因 + 重试 (feedback.md); 标噪音后卡片淡出离开列表, toast "会少推这类" 可撤销
 export function useFeedActions(group: string): FeedActions {
   const menu = useKitMenu();
   const [ask, setAsk] = useState<{ key: string; note: string } | null>(null);
+  const [fading, setFading] = useState<ReadonlySet<string>>(new Set());
 
   const run = (key: string, change: FeedChange, ok: string): void => {
     const before = feedSignals.get(group, key);
@@ -37,7 +54,7 @@ export function useFeedActions(group: string): FeedActions {
       (e: Error) => kitToast.error(`${SAVE_FAILED}: ${e.message}`, { retry: () => run(key, change, ok) }),
     );
   };
-  const toggleState = (key: string, s: keyof typeof STATE_ICON): void => {
+  const toggleState = (key: string, s: FeedSignalState): void => {
     const on = feedSignals.get(group, key).state === s;
     run(key, { state: on ? null : s }, `${on ? "已取消" : "已标"}${FEED_STATE_TEXT[s]}`);
   };
@@ -46,29 +63,50 @@ export function useFeedActions(group: string): FeedActions {
     if (l === "noise" && !on) return setAsk({ key, note: "" });
     run(key, { label: on ? null : l }, `${on ? "已取消" : "已标"}${FEED_LABEL_TEXT[l]}`);
   };
-  const items = (key: string) => (): KitMenuItem[] => {
-    const f = feedSignals.get(group, key);
+  const browse = (e: Target, url: string): void => {
+    window.open(url, "_blank", "noopener");
+    opened(e.key);
+  };
+  const opened = (key: string): void => void feedSignals.patch(group, key, { opened: true }).catch(() => undefined);
+  const items = (e: Target) => (): KitMenuItem[] => {
+    const f = feedSignals.get(group, e.key);
+    const noise = f.label === "noise";
+    const url = e.url;
     return [
-      ...FEED_SIGNAL_STATES.map((s) => ({ label: FEED_STATE_TEXT[s], icon: STATE_ICON[s], checked: f.state === s, onSelect: () => toggleState(key, s) })),
+      { label: FEED_LABEL_TEXT.useful, icon: ThumbsUp, checked: f.label === "useful", onSelect: () => toggleLabel(e.key, "useful") },
+      { label: noise ? FEED_LABEL_TEXT.noise : NOISE_ASK, icon: ThumbsDown, checked: noise, hint: f.note, onSelect: () => toggleLabel(e.key, "noise") },
       "sep",
-      { label: FEED_LABEL_TEXT.useful, icon: LABEL_ICON.useful, checked: f.label === "useful", onSelect: () => toggleLabel(key, "useful") },
-      { label: f.label === "noise" ? FEED_LABEL_TEXT.noise : NOISE_ITEM, icon: LABEL_ICON.noise, checked: f.label === "noise", hint: f.note, onSelect: () => toggleLabel(key, "noise") },
+      ...STATE_MENU.map(([s, label, icon]) => ({ label, icon, checked: f.state === s, onSelect: () => toggleState(e.key, s) })),
+      "sep",
+      { label: "打开原帖", icon: ExternalLink, hidden: !url, onSelect: () => url && browse(e, url) },
+      { label: "复制链接", icon: Link, hidden: !url, onSelect: () => url && void kitCopy(url, "链接已复制") },
     ];
   };
   const submit = () => {
     if (!ask) return;
-    run(ask.key, { label: "noise", note: ask.note.trim() || null }, `已标${FEED_LABEL_TEXT.noise}`);
+    const key = ask.key;
+    setFading((s) => new Set(s).add(key));
+    setTimeout(
+      () =>
+        setFading((s) => {
+          const n = new Set(s);
+          n.delete(key);
+          return n;
+        }),
+      still() ? 0 : FADE_MS,
+    );
+    run(key, { label: "noise", note: ask.note.trim() || null }, NOISE_TOAST);
     setAsk(null);
   };
   const node = (
     <>
       {menu.node}
-      <KitOverlay open={ask !== null} onClose={() => setAsk(null)} size="sm" title={`标为${FEED_LABEL_TEXT.noise}`} description="写一句为什么不想看 (可不写), 推送方下一轮按它少推这一类。" action={{ label: "标为噪音" }} onSubmit={submit}>
+      <KitOverlay open={ask !== null} onClose={() => setAsk(null)} size="sm" title={NOISE_TITLE} description={NOISE_DESC} action={{ label: NOISE_TITLE }} onSubmit={submit}>
         <Field label="理由">
-          <Input autoFocus value={ask?.note ?? ""} maxLength={MAX_FEED_SIGNAL_NOTE} placeholder="比如: 广告, 早就知道了, 不是我关心的方向" onChange={(e) => setAsk((a) => a && { ...a, note: e.target.value })} />
+          <Input autoFocus value={ask?.note ?? ""} maxLength={MAX_FEED_SIGNAL_NOTE} placeholder={NOISE_HINT} onChange={(e) => setAsk((a) => a && { ...a, note: e.target.value })} />
         </Field>
       </KitOverlay>
     </>
   );
-  return { open: (key) => menu.open(items(key)), openFrom: (key) => menu.openFrom(items(key)), shown: menu.shown, toggleState, opened: (key) => void feedSignals.patch(group, key, { opened: true }).catch(() => undefined), node };
+  return { open: (e) => menu.open(items(e)), openFrom: (e) => menu.openFrom(items(e)), shown: menu.shown, toggleState, opened, leaving: (key) => fading.has(key), node };
 }

@@ -1,5 +1,5 @@
 // 信息流反馈的纯逻辑 (#678) 自测: node --import tsx src/core/feed-signals.check.ts (不进应用包)
-import { legacyEmpty, legacyUpload, restoreOf, shownStatus } from "./feed-signals-model";
+import { feedInTab, legacyEmpty, legacyUpload, restoreOf, shownStatus } from "./feed-signals-model";
 
 function same(a: unknown, b: unknown, what: string): void {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`失败: ${what}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
@@ -24,4 +24,11 @@ same(restoreOf({ state: "fav", openedAt: 1 }), { state: "fav", label: null, note
 same(restoreOf({ label: "noise", note: "广告" }), { state: null, label: "noise", note: "广告" }, "撤销带回理由");
 same(shownStatus("ok", { state: "dead" }), "dead", "我标的失效优先");
 same(shownStatus("ok", { state: "fav" }), "ok", "其它用推送方的");
+same(feedInTab("all", false, { label: "noise" }), false, "噪音从全部移走");
+same(feedInTab("today", true, { label: "noise" }), false, "噪音从今天移走");
+same(feedInTab("today", true, { label: "noise" }, true), true, "淡出时还在");
+same(feedInTab("noise", false, { label: "noise" }), true, "噪音页能找到");
+same(feedInTab("noise", true, { label: "useful" }), false, "噪音页只有噪音");
+same(feedInTab("fav", false, { state: "fav", label: "noise" }), true, "收藏页按标记");
+same(feedInTab("today", false, {}), false, "今天只看今天的");
 console.log("feed-signals.check: 通过");

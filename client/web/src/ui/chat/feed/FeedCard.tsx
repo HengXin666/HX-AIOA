@@ -18,7 +18,7 @@ const SHOWN_LINKS = 2;
 
 // 一条推送 (切点 ui.feed.card); 判词标签是 ui.feed.verdict, 迷你走势是 ui.feed.series (#666)。Web 的 withPoint 属于 #578 P4, 落地时按这些 id 包上
 /** 带 series / verdict / detail 的多出迷你走势, 判词与展开开关: 标题行右侧 ⌄ 与底部 "详情" 是同一个开关; 展开后占满一行, 标题行吸顶, 读到哪里都能收起。 */
-// 右键与悬停 ⋯ 是同一份反馈菜单 (#678, feed-actions.tsx); 打开原帖, 链接与展开详情记一次 "打开过"
+// 右键与悬停 ⋯ 是同一份反馈菜单 (#678, feed-actions.tsx); 打开原帖, 链接与展开详情记一次 "打开过"; 刚标噪音的淡出后离开列表
 export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; group: string; tags: FeedTag[]; open: boolean; onOpen: (open: boolean) => void; act: FeedActions }) {
   const ref = useRef<HTMLDivElement>(null);
   const deep = Boolean(e.series || e.verdict?.note || e.detail);
@@ -50,10 +50,10 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
   );
   const more = e.links.length - SHOWN_LINKS;
   return (
-    <Card ref={ref} onContextMenu={act.open(e.key)} className={`group/card flex flex-col gap-2 p-3 ${open ? "col-span-full" : ""} ${used || status === "dead" ? "opacity-60" : ""}`}>
+    <Card ref={ref} onContextMenu={act.open(e)} className={`group/card flex flex-col gap-2 p-3 transition-opacity duration-300 motion-reduce:transition-none ${open ? "col-span-full" : ""} ${act.leaving(e.key) ? "opacity-0" : used || status === "dead" ? "opacity-60" : ""}`}>
       <div className={`flex items-start gap-2 ${open ? "sticky top-0 z-10 -mx-3 -mt-3 rounded-t-xl border-b border-border bg-card px-3 pt-3 pb-2" : ""}`}>
         <h4 className="min-w-0 flex-1 text-sm font-semibold break-words text-foreground">{title}</h4>
-        <Button size="icon-xs" variant="ghost" aria-label="条目菜单" onClick={act.openFrom(e.key)} className="opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
+        <Button size="icon-xs" variant="ghost" aria-label="条目菜单" onClick={act.openFrom(e)} className="opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
           <MoreHorizontal />
         </Button>
         <Button size="icon-xs" variant="ghost" aria-label={star ? "取消收藏" : "收藏"} aria-pressed={star} onClick={() => act.toggleState(e.key, "fav")}>
