@@ -22,6 +22,7 @@ import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.Workspace
 import com.hengxin.aioa.proto.WsCkpt
 import com.hengxin.aioa.proto.WsBind
+import com.hengxin.aioa.proto.WsBindStatus
 import com.hengxin.aioa.proto.WsMapping
 import com.hengxin.aioa.ui.groupinfo.ConnItems
 import com.hengxin.aioa.ui.groupinfo.MappingActions
@@ -74,12 +75,24 @@ private val WSS = listOf(
     PickItem("9f8e7d6c5b4a", "HX-AIOA-后端", "", true),
     PickItem("w3", "HX-Home", Workspace.NO_WORKERS, false),
 )
-// 弹层 (PICK) 里两行菜单行的位置 (dp, 自上): 接入 719-775, 工作区 775-831; GlassMenu 右对齐行尾, 下面放得下贴下沿, 放不下翻到上方
-private val CONN_ROW_BOTTOM = 775.dp
-private val WS_ROW_TOP_FROM_BOTTOM = (H - 775).dp
+// 弹层 (PICK, 上面两个已绑定的工作区) 里两行菜单行的位置 (dp, 自上, 按 CI 出图量的): 接入 566-622, 工作区 622-678;
+// GlassMenu 右对齐行尾, 下面放得下贴下沿 (两个菜单下面都放得下), 放不下才翻到上方
+private val CONN_ROW_BOTTOM = 622.dp
+private val WS_ROW_BOTTOM = 678.dp
 private val PROJECT_TITLE = Workspace.sheetTitle(MappingLevel.PROJECT, "HX-AIOA")
 // #700 一层多个工作区: 家里 NAS 上的主仓与公司 hxoad 上的跨仓规则, 正在加第三个 (选好了工作区, 填了用途)
 private val BINDS = listOf(WsBind("c1", "0a1b2c3d4e5f", "主仓", "HX-AIOA", "家里 NAS"), WsBind("c2", "w9", "跨仓规则", "HX-Home", "公司 hxoad"))
+// 群信息按工作区分组: Codex 与 Claude Code 在主仓, Hark 在公司那台 (离线)
+private val MULTI = INHERIT.copy(
+    ws = ChatWorkspace(
+        PROJECT_MAP.copy(binds = BINDS), MappingLevel.PROJECT,
+        MappingStatus(
+            true, NOW,
+            listOf(CODEX.copy(conn = "c1", ws = "0a1b2c3d4e5f"), CLAUDE.copy(conn = "c1", ws = "0a1b2c3d4e5f"), HARK.copy(conn = "c2", ws = "w9")),
+            listOf(WsBindStatus("c1", "0a1b2c3d4e5f", "HX-AIOA", "家里 NAS", "主仓", true), WsBindStatus("c2", "w9", "HX-Home", "公司 hxoad", "跨仓规则", false)),
+        ),
+    ),
+)
 private val PICK = MappingPick(BINDS, CONNS, WSS.drop(1), conn = "c1", ws = "9f8e7d6c5b4a", bindNote = "后端拆分", changed = true, title = PROJECT_TITLE)
 private val PICK_OWN = PICK.copy(own = true, changed = false, ws = null, bindNote = "")
 // 第一次建映射: 列表空, 保存停用, 没有删除行
@@ -184,6 +197,7 @@ class WorkspaceShotTest {
     @Test fun 非管理员() = page("45-ws-member", WorkspaceShow(ws(PROJECT_MAP, true, listOf(CODEX, CLAUDE, HARK)), place = "HX-AIOA", now = NOW), manage = false)
     @Test fun 非管理员_服务端给了工作区名() = page("45-ws-member-name", WorkspaceShow(ws(PROJECT_MAP, true, listOf(CODEX), wsName = "HX-AIOA"), place = "HX-AIOA", acts = setOf("t1"), now = NOW), manage = false)
     @Test fun 建映射的人已不在() = page("45-ws-owner-gone", WorkspaceShow(ws(PROJECT_MAP, false, emptyList(), wsName = "HX-AIOA", ownerGone = true), place = "HX-AIOA", now = NOW))
+    @Test fun 多个工作区_按工作区分组() = page("45-ws-multi", MULTI)
     @Test fun 没有Agent() = page("45-ws-empty", WorkspaceShow(ws(PROJECT_MAP, true, emptyList()), place = "HX-AIOA", wsLabel = "HX-AIOA", connLabel = "家里 NAS", now = NOW))
     @Test fun 读取中() = page("45-ws-loading", WorkspaceShow())
     @Test fun 读取失败() = page("45-ws-error", WorkspaceShow(error = "网络连接失败, 没连上 AIOA"))
@@ -208,7 +222,7 @@ class WorkspaceShotTest {
     }
     @Test fun 弹层_选好了() = sheet("46-map-sheet", PICK)
     @Test fun 弹层_接入菜单() = sheet("46-map-sheet-conn-menu", PICK, Alignment.TopEnd, Modifier.padding(top = CONN_ROW_BOTTOM, end = 8.dp)) { ConnItems(PICK) {} }
-    @Test fun 弹层_工作区菜单_停用项() = sheet("46-map-sheet-ws-menu", PICK, Alignment.BottomEnd, Modifier.padding(bottom = WS_ROW_TOP_FROM_BOTTOM, end = 8.dp)) { WsItems(PICK) {} }
+    @Test fun 弹层_工作区菜单_停用项() = sheet("46-map-sheet-ws-menu", PICK, Alignment.TopEnd, Modifier.padding(top = WS_ROW_BOTTOM, end = 8.dp)) { WsItems(PICK) {} }
     @Test fun 弹层_本层有映射() = sheet("46-map-sheet-own", PICK_OWN)
     @Test fun 删除本层映射确认() = shot("46-map-drop-confirm") {
         ShotDialog({ ShotSheet({ project() }) { MappingSheetBody(PICK_OWN, MappingActions()) } }) {

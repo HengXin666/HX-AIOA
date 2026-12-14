@@ -14,6 +14,7 @@ import { ago } from "../agent-status";
 import {
   actBlocked,
   addPending,
+  bindTitle,
   canEditMapping,
   dispatchLine,
   dropPending,
@@ -258,9 +259,14 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
       void reload();
     }
   };
-  const view = hit ? workspaceView(hit.status, last) : null;
+  const view = hit ? workspaceView(hit.status, last, hit.mapping.binds) : null;
   const agents = view ? liveAgents(view, pending) : [];
   const outside = outsideLine(outsideCount(agents));
+  const live = new Set(agents.map((a) => a.tok));
+  // 多个绑定 (#700): 每个工作区一组, 组头写名字与接入, 各自在线; 一个时照旧一组 "连着的 Agent"
+  const groups = view && view.groups.length > 1 ? view.groups.map((g) => ({ ...g, agents: g.agents.filter((a) => live.has(a.tok)) })) : null;
+  const card = (a: MappedAgent, stale: boolean) => <AgentCard key={a.tok} a={a} stale={stale} acts={workspaceActs(a, me, hit!.mapping.owner, mine)} onAct={(act) => setAsk({ act, agent: a })} />;
+  const empty = (online: boolean) => <p className="py-1 text-xs text-muted-foreground">{online ? "还没有 Agent 连到这个工作区, 在群里接入云 Agent 时勾 \"同时接入工作区\"" : "连上后显示"}</p>;
   return (
     <div className="flex flex-col gap-4" data-workspace={hit ? hit.level : "none"}>
       {hit && view ? (
@@ -280,14 +286,23 @@ export function WorkspacePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
           这个群还没有映射工作区
         </KitQuiet>
       )}
-      {hit && view && (
+      {hit && view && groups && outside && <p className="-mb-2 text-xs text-muted-foreground">{outside}</p>}
+      {hit &&
+        view &&
+        groups?.map((g, i) => {
+          const on = view.online && g.bind.online;
+          return (
+            <KitGroup key={`${g.bind.conn}/${g.bind.ws}`} title={bindTitle(g.bind)} icon={<FolderGit2 />} badge={{ text: on ? "在线" : "离线", tone: on ? "success" : "muted" }} count={g.agents.length}>
+              {g.bind.note && <p className="-mt-1 text-xs text-muted-foreground" data-ws-bind-note>{g.bind.note}</p>}
+              {g.agents.length ? g.agents.map((a) => card(a, !on)) : empty(on)}
+              {i === groups.length - 1 && <PendingRows list={pending} onClose={(tok) => keep(dropPending(pending, tok))} />}
+            </KitGroup>
+          );
+        })}
+      {hit && view && !groups && (
         <KitGroup title="连着的 Agent" count={agents.length}>
           {outside && <p className="-mt-1 text-xs text-muted-foreground">{outside}</p>}
-          {agents.length ? (
-            agents.map((a) => <AgentCard key={a.tok} a={a} stale={!view.online} acts={workspaceActs(a, me, hit.mapping.owner, mine)} onAct={(act) => setAsk({ act, agent: a })} />)
-          ) : (
-            <p className="py-1 text-xs text-muted-foreground">{view.online ? "还没有 Agent 连到这个工作区, 在群里接入云 Agent 时勾 \"同时接入工作区\"" : "连上后显示"}</p>
-          )}
+          {agents.length ? agents.map((a) => card(a, !view.online)) : empty(view.online)}
           <PendingRows list={pending} onClose={(tok) => keep(dropPending(pending, tok))} />
         </KitGroup>
       )}

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { MAPPING_TOKEN_EXPIRES, PATH_CTX_ME, type CtxGrant, type CtxMe, type CtxGrantIssued, type Mapping, type Project } from "@hx-aioa/protocol";
 import { agentSetupPage, setupGuide } from "../src/agent-setup-page";
 import { ERR_CTX_NO_WORKSPACE } from "../src/ctx/constants";
-import { workspacesFor } from "../src/ctx/grant-points";
+import { workspacesFor, workspacesToAgent } from "../src/ctx/grant-points";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { handleCtx } from "../src/ctx/route";
 import { CtxService } from "../src/ctx/service";
@@ -322,4 +322,49 @@ test("迁移: 一个范围一个工作区时的旧库 (映射只有 conn / ws, �
   assert.ok(store.usesConn("c1"));
   new MappingStore(t.sql);
   assert.equal(store.linksByGrant("ctx_1").length, 1, "再起一次不重复迁");
+});
+
+test("后加的绑定 (#700): 已接入的 Agent 下次转发 / 派活时补发连接令牌并带上登录, 只补一次; 同时到的两次不重复建", async () => {
+  const t = await setup();
+  const b = issued(await t.issue());
+  assert.equal(t.hub.mappings.linksByGrant(b.grant.id).length, 1);
+  const vps = (await t.hub.of("u_pa").add({ name: "VPS", base: HXOA, token: ADMIN })).id;
+  const put = await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: t.conn, ws: WS_ID }, { conn: vps, ws: WS2, note: "跨仓规则" }] });
+  assert.equal(put.status, 200);
+  assert.equal(await workspacesFor(t.core, { grant: b.grant }), "- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · /x, `HXOA_PROFILE=hx-aioa`\n  - HX-Home · VPS · /h: 跨仓规则, `HXOA_PROFILE=hx-home`", "只看不补");
+  assert.equal(t.hub.mappings.linksByGrant(b.grant.id).length, 1);
+  const made = t.f.n;
+  const [first, again] = await Promise.all([workspacesToAgent(t.core, { grant: b.grant, channel: G1 }), workspacesToAgent(t.core, { grant: b.grant, channel: G1 })]);
+  assert.equal(t.f.n, made + 1, "同时到的两次只建一把");
+  const links = t.hub.mappings.linksByGrant(b.grant.id);
+  const added = links.find((l) => l.ws === WS2);
+  assert.ok(added, "补上了 VPS 那个工作区的关联");
+  const secret = t.f.live.get(added.tok)!;
+  assert.equal(await t.hxoaHello(secret), 200);
+  const text = [first, again].find((s) => s.includes(secret)) ?? "";
+  assert.ok(text.includes(`  - HX-Home · VPS · /h: 跨仓规则, 登录 \`HXOA_PROFILE=hx-home hxoa --base ${HXOA} --login ${secret}\``), text);
+  assert.ok(text.includes("  - HX-AIOA · 本机 · /x, `HXOA_PROFILE=hx-aioa`"), "原有的不重发令牌");
+  const later = await workspacesToAgent(t.core, { grant: b.grant });
+  assert.equal(later.includes("--login"), false, "补过的不再给明文");
+  assert.equal(t.f.n, made + 1);
+  await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
+  assert.equal(await t.hxoaHello(secret), 401, "吊销连补发的一起收");
+});
+
+test("后加的绑定: 没经映射接入的 (没有关联) 不补; 网页指引补的照颁发封好, 再读还在", async () => {
+  const t = await setup();
+  const plain = issued(await t.issue({ workspace: false }));
+  const vps = (await t.hub.of("u_pa").add({ name: "VPS", base: HXOA, token: ADMIN })).id;
+  const b = issued(await t.issue({ name: "Muse 2" }));
+  await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: t.conn, ws: WS_ID }, { conn: vps, ws: WS2 }] });
+  const made = t.f.n;
+  assert.equal((await workspacesToAgent(t.core, { grant: plain.grant })).includes("--login"), false);
+  assert.equal(t.f.n, made, "没关联的不建");
+  const g1 = await setupGuide(t.core, "https://aioa.test", b.token, null);
+  assert.equal(t.f.n, made + 1);
+  const secret = t.f.live.get(t.hub.mappings.linksByGrant(b.grant.id).find((l) => l.ws === WS2)!.tok)!;
+  assert.ok(g1?.text.includes(secret), g1?.text);
+  const g2 = await setupGuide(t.core, "https://aioa.test", b.token, null);
+  assert.ok(g2?.text.includes(secret), "封好了, 再读网页指引还在");
+  assert.equal(t.f.n, made + 1);
 });

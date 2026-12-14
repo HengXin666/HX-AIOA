@@ -32,9 +32,18 @@ data class MappedAgent(
     val gen: Int? = null,
     // 产品 (如 hark); 服务端还没下发, 有了就认, 没有时 App 用自己颁发的令牌或名字补
     val product: String? = null,
+    // 所在的绑定 (#700): 接入与工作区, 多个绑定时按它分组
+    val conn: String? = null,
+    val ws: String? = null,
 )
 
-data class MappingStatus(val online: Boolean, val checkedAt: Long, val agents: List<MappedAgent>)
+/** 一个绑定此刻在不在线 (#700, 同协议 WsBindStatus); name / host / note 同 WsBind。 */
+data class WsBindStatus(val conn: String, val ws: String, val name: String? = null, val host: String? = null, val note: String? = null, val online: Boolean = false)
+
+/** 群信息 "工作区" 段的一组: 一个绑定与连在它上面的 Agent (同协议 WsBindGroup)。 */
+data class WsBindGroup(val bind: WsBindStatus, val agents: List<MappedAgent>)
+
+data class MappingStatus(val online: Boolean, val checkedAt: Long, val agents: List<MappedAgent>, val binds: List<WsBindStatus> = emptyList())
 
 /** 一层绑的一个工作区 (#700): name / host (接入名) / path 是服务端绑定时记的快照, 旧映射没有; note 是绑定时写的一句用途。 */
 data class WsBind(val conn: String, val ws: String, val note: String? = null, val name: String? = null, val host: String? = null, val path: String? = null)
@@ -63,6 +72,7 @@ object Workspace {
     const val UNKNOWN = "未知"
     const val EMPTY = "还没有 Agent 连着这个工作区"
     const val EMPTY_SUB = "在群成员的 + 接入云 Agent"
+    const val GROUP_EMPTY = "还没有 Agent"
     const val PENDING_TAG = "代码权限待收回"
     const val STALE = "离线前"
     const val READ_FAIL = "工作区状态没取到"
@@ -120,6 +130,27 @@ object Workspace {
 
     /** 绑定列表里的一行标题: 工作区名 · 接入名。 */
     fun bindTitle(b: WsBind): String = listOfNotNull(b.name ?: fallbackName(b.ws), b.host).joinToString(" · ")
+
+    /** 分组头: 工作区名 · 接入名 (同 Web bindTitle)。 */
+    fun bindTitle(b: WsBindStatus): String = bindTitle(WsBind(b.conn, b.ws, name = b.name, host = b.host))
+
+    /** 分组头的次行: 用途, 没有 Agent 时说一句。 */
+    fun groupSub(g: WsBindGroup): String = listOfNotNull(g.bind.note, if (g.agents.isEmpty()) GROUP_EMPTY else null).joinToString(" · ")
+
+    /**
+     * 按绑定分组 (#700, 照协议 bindGroups): 状态没带 binds (旧服务端) 时按映射的绑定, 都算 status.online;
+     * Agent 按所在的接入与工作区归组, 认不出的归第一组。
+     */
+    fun groups(w: ChatWorkspace): List<WsBindGroup> {
+        val m = w.mapping ?: return emptyList()
+        val st = w.status
+        val heads = st?.binds?.takeIf { it.isNotEmpty() } ?: m.binds.mapIndexed { i, b ->
+            WsBindStatus(b.conn, b.ws, (if (i == 0) w.wsName else null) ?: b.name, b.host, b.note, st?.online == true)
+        }
+        val agents = st?.agents.orEmpty()
+        fun at(a: MappedAgent) = heads.indexOfFirst { it.conn == a.conn && it.ws == a.ws }.coerceAtLeast(0)
+        return heads.mapIndexed { i, h -> WsBindGroup(h, agents.filter { at(it) == i }) }
+    }
 
     /** 行上的当前值: 一个写名字, 多个写个数 (同 Web bindsLabel)。 */
     fun bindsLabel(m: WsMapping): String? = if (m.binds.size > 1) "${m.binds.size} 个$TITLE" else m.binds.firstOrNull()?.name
@@ -244,12 +275,17 @@ object WorkspaceDecode {
             o.num("planStep")?.toInt(), o.num("planTotal")?.toInt(),
             c?.let { WsCkpt(it.optString("phase"), it.optString("decision"), it.str("result"), it.optString("at")) },
             o.str("branch"), o.num("last"), if (o.has("online") && !o.isNull("online")) o.optBoolean("online") else null,
-            o.str("session"), o.num("gen")?.toInt(), o.str("product"),
+            o.str("session"), o.num("gen")?.toInt(), o.str("product"), o.str("conn"), o.str("ws"),
         )
     }
 
+    private fun bindStatus(b: JSONObject): WsBindStatus? {
+        val c = b.str("conn") ?: return null
+        return WsBindStatus(c, b.str("ws") ?: return null, b.str("name"), b.str("host"), b.str("note"), b.optBoolean("online"))
+    }
+
     fun status(o: JSONObject?): MappingStatus? =
-        o?.let { MappingStatus(it.optBoolean("online"), it.optLong("checkedAt"), objects(it.optJSONArray("agents")).mapNotNull(::agent)) }
+        o?.let { MappingStatus(it.optBoolean("online"), it.optLong("checkedAt"), objects(it.optJSONArray("agents")).mapNotNull(::agent), objects(it.optJSONArray("binds")).mapNotNull(::bindStatus)) }
 
     /** wsName / ownerGone 可能在顶层也可能在 status 里, 两处都认。 */
     fun chat(o: JSONObject): ChatWorkspace {

@@ -1,4 +1,4 @@
-import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaLabelOf, type CtxGrant, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
+import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaLabelOf, type CtxGrant, type Mapping, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import { workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
@@ -7,6 +7,7 @@ import { say } from "../prompts/book";
 import { grantPlace, roomPlace, withSnapshot } from "./mapping-api";
 import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
+import { Serial } from "./session";
 
 const ERR_KIND = "只有用户触发的云 Agent 经映射接入工作区; 本地 Agent 本来就在本机目录里";
 const ERR_NO_MAPPING = "这里没有工作区映射, 先在项目, 域或群的设置里建一条";
@@ -44,6 +45,32 @@ export function profilesOf(binds: readonly Pick<WsBind, "name" | "ws">[]): (stri
 
 // #700 前迁来的关联没记工作区 (ws 空), 算映射的第一个绑定
 const linkFor = (links: LinkRow[], b: WsBind, first: WsBind) => links.find((l) => l.conn === b.conn && (l.ws || first.ws) === b.ws);
+
+// 同一条授权的补发排队做, 同时到的转发不重复建令牌
+const topping = new Serial();
+
+/**
+ * 授权颁发后映射才加的绑定, 给这个已接入的 Agent 补一把连接令牌 (幂等: 有关联的不再建; 哪把建失败就跳过, 下次再补)。
+ * 有外接令牌明文 (网页指引) 时照颁发一样封好, 之后网页指引里也有; 没有 (转发, 派活) 时不封, 明文只在这次给出。返回新令牌 绑定键 → 密钥。
+ */
+async function topUp(hub: HxoaHub, m: Mapping, grant: CtxGrant, token?: string): Promise<Map<string, string>> {
+  return topping.run(grant.id, async () => {
+    const out = new Map<string, string>();
+    const links = hub.mappings.linksByGrant(grant.id);
+    if (!links.length) return out;
+    const svc = hub.of(m.owner);
+    for (const b of m.binds) {
+      if (linkFor(links, b, m.binds[0]!)) continue;
+      const t = await svc.issueToken(b.conn, b.ws, labelOf(grant)).catch(() => null);
+      if (!t) continue;
+      hub.mappings.link({ grant: grant.id, conn: b.conn, tok: t.id, ws: b.ws, base: t.base, sealed: token ? await seal(token, t.secret) : "" }, m.owner);
+      out.set(bindKey(b), t.secret);
+    }
+    if (out.size) hub.status.drop(m);
+    return out;
+  });
+}
+const bindKey = (b: Pick<WsBind, "conn" | "ws">) => `${b.conn}\n${b.ws}`;
 
 /** 一条授权 = 外接令牌 + 映射每个绑定一把 hxoa 连接令牌 (#612 P7, #700): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
 export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
@@ -84,7 +111,7 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
   "agent.grant.login": async (hub, jp, next, ctx) => {
     const out = await next();
     const core = ctx.core();
-    const list = (await workspaceContext(core, { grant: jp.input.grant, token: jp.input.token })).list;
+    const list = (await workspaceContext(core, { grant: jp.input.grant, token: jp.input.token, mint: true })).list;
     const first = list.find((w) => w.token);
     if (!first) return out;
     const workspaces = workspacesText(core.prompts, list);
@@ -100,12 +127,15 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const hit = place ? hub.mappings.resolve(place)?.mapping : undefined;
     if (!hit) return out;
     const m = await withSnapshot(hub, hit);
+    // 只补它授权范围解析到的那条映射 (群覆盖了别的工作区时不替它扩权)
+    const own = x.mint && x.grant ? grantPlace(core, x.grant.scope) : null;
+    const fresh = own && x.grant && hub.mappings.resolve(own)?.mapping.id === m.id ? await topUp(hub, m, x.grant, x.token) : new Map<string, string>();
     const links = x.grant ? hub.mappings.linksByGrant(x.grant.id) : [];
     const profiles = profilesOf(m.binds);
     const list = await Promise.all(
       m.binds.map(async (b, i): Promise<WsContext> => {
         const l = linkFor(links, b, m.binds[0]!);
-        const token = x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null;
+        const token = fresh.get(bindKey(b)) ?? (x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null);
         const p = profiles[i];
         return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), ...(p ? { profile: p } : {}), ...(token ? { token } : {}) };
       }),

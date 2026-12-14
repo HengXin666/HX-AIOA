@@ -11,7 +11,7 @@ const CONN = "c_home";
 const WS_ID = "a1b2";
 const OTHER = "u_lw";
 
-export const WS_SCENES = ["root", "inherited", "override", "offline", "pending", "resetask", "reset", "revokeask", "revoke", "member", "gone", "edit", "overedit", "drop", "project", "projectedit", "domainmenu", "domain"] as const;
+export const WS_SCENES = ["root", "inherited", "override", "offline", "pending", "resetask", "reset", "revokeask", "revoke", "member", "gone", "edit", "overedit", "drop", "project", "projectedit", "projectempty", "domainmenu", "domain"] as const;
 export type WsScene = (typeof WS_SCENES)[number];
 
 const ckpt = (phase: string, decision: string, ago: number) => ({ phase, decision, at: new Date(now - ago * MIN).toISOString() });
@@ -71,14 +71,18 @@ function workspaceOf(scene: WsScene): ChatWorkspace {
   const owner = scene === "member" || scene === "gone" ? "u_zy" : MOCK_ME;
   const m = mapping(level === "room" ? ROOM : PROJECT, owner);
   const online = !down;
-  const agents = (!online ? [] : scene === "pending" ? PENDING_AGENTS : AGENTS).filter((a) => !revoked.has(a.tok));
-  return { mapping: m, level, status: { online, checkedAt: now - 4000, ...(online ? { wsName: "HX-AIOA" } : {}), agents }, ...(scene === "gone" ? { ownerGone: true } : {}) };
+  // 两个绑定时 Codex 在笔记本的 HX-UI 上, 其余在主仓 (#700 按工作区分组)
+  const at = (a: MappedAgent) => m.binds[a.tok === "e5e6" && m.binds.length > 1 ? 1 : 0]!;
+  const agents = (!online ? [] : scene === "pending" ? PENDING_AGENTS : AGENTS).filter((a) => !revoked.has(a.tok)).map((a) => ({ ...a, conn: at(a).conn, ws: at(a).ws }));
+  const binds = m.binds.map((b) => ({ conn: b.conn, ws: b.ws, ...(b.name ? { name: b.name } : {}), ...(b.host ? { host: b.host } : {}), ...(b.note ? { note: b.note } : {}), online }));
+  return { mapping: m, level, status: { online, checkedAt: now - 4000, ...(online ? { wsName: "HX-AIOA" } : {}), binds, agents }, ...(scene === "gone" ? { ownerGone: true } : {}) };
 }
 
 function mappingReadOf(scene: WsScene, key: string): MappingRead {
   const ws = workspaceOf(scene);
   const hit = ws.mapping ? { mapping: ws.mapping, level: ws.level } : null;
   if (key === `r:${WS_CH}`) return { mapping: OVERRIDE.includes(scene) ? hit!.mapping : null, effective: hit };
+  if (key === "j:dev" && scene === "projectempty") return { mapping: null, effective: null };
   if (key === "j:dev" || key === "j:product") return { mapping: key === "j:dev" ? mapping(PROJECT) : mapping({ kind: "project", id: "j:product" }), effective: null };
   return { mapping: null, effective: { mapping: mapping({ kind: "project", id: "j:product" }), level: "project" } };
 }

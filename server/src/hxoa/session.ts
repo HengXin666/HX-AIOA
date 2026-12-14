@@ -2,7 +2,7 @@ import { MANUAL_PASTE_LINE, resetSession, sessionStep, sessionViaOf, type AgentD
 import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { scopeText } from "../ctx/access";
-import { sendSession, workspacesFor, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
+import { sendSession, workspaceContext, workspacesText, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
 import { postAsGrant } from "../ctx/send";
@@ -46,14 +46,17 @@ function live(s: AgentSession | null): AgentSession | null {
 async function initText(o: Op): Promise<string> {
   // Hark 这类: 发只用来归档每轮回复, 不写回帖
   const manual = sessionViaOf(o.grant.product, o.grant.target) === "manual";
-  const workspaces = await workspacesFor(o.core, { grant: o.grant });
+  const workspaces = await workspacesToAgent(o.core, { grant: o.grant });
   return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), workspaces, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "" });
 }
 
 async function lead(o: Op, s: AgentSession, step: SessionStep): Promise<string[]> {
   if (step === "init") return [await initText(o)];
-  if (step === "delta") return [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version) })];
-  return [];
+  // 初始化之后映射才加的绑定 (#700): 这次补发了连接令牌才带上工作区一段
+  const list = (await workspaceContext(o.core, { grant: o.grant, mint: true })).list;
+  const fresh = list.some((w) => w.token) ? [workspacesText(o.core.prompts, list)] : [];
+  if (step === "delta") return [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version) }), ...fresh];
+  return fresh;
 }
 
 const pasteLine = (s: AgentSession, step: SessionStep): string => (step !== "init" ? MANUAL_PASTE_LINE.reuse : s.gen > 1 ? MANUAL_PASTE_LINE.reset : MANUAL_PASTE_LINE.init);

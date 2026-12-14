@@ -177,6 +177,7 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
             <KitNotice tone="muted">{`最多 ${MAPPING_BINDS_MAX} 个工作区`}</KitNotice>
           ) : (
             <KitForm
+              stack
               fields={
                 <>
                   <Field label="添加工作区: hxoa 接入" description="只列你自己接的">

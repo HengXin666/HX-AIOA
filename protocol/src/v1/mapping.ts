@@ -119,6 +119,19 @@ export type MappedAgent = {
 // binds: 每个绑定各自在不在线; online 是至少一个在线
 export type WsBindStatus = { conn: string; ws: string; name?: string; host?: string; note?: string; online: boolean };
 export type MappingStatus = { online: boolean; checkedAt: number; wsName?: string; binds?: WsBindStatus[]; agents: MappedAgent[] };
+// 群信息 "工作区" 段的一组: 一个绑定与连在它上面的 Agent
+export type WsBindGroup = { bind: WsBindStatus; agents: MappedAgent[] };
+/** 按绑定分组 (#700, 两端同): 状态没带 binds (旧服务端) 时按映射的绑定, 都算 status.online; Agent 按所在的接入与工作区归组, 认不出的归第一组。 */
+export function bindGroups(status: Pick<MappingStatus, "online" | "wsName" | "binds" | "agents">, binds: readonly WsBind[]): WsBindGroup[] {
+  const heads: WsBindStatus[] = status.binds?.length
+    ? status.binds
+    : binds.map((b, i) => {
+        const name = (i === 0 ? status.wsName : undefined) ?? b.name;
+        return { conn: b.conn, ws: b.ws, ...(name ? { name } : {}), ...(b.host ? { host: b.host } : {}), ...(b.note ? { note: b.note } : {}), online: status.online };
+      });
+  const at = (a: MappedAgent) => Math.max(0, heads.findIndex((h) => h.conn === a.conn && h.ws === a.ws));
+  return heads.map((bind, i) => ({ bind, agents: status.agents.filter((a) => at(a) === i) }));
+}
 // GET 群的工作区: 没有映射时 mapping 为 null; ownerGone: 建映射的人已看不到这个范围 (退出项目或被移出群), 映射仍在, 管理员可删
 export type ChatWorkspace = { mapping: null } | (MappingHit & { status: MappingStatus; ownerGone?: boolean });
 

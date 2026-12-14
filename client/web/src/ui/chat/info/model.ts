@@ -1,4 +1,4 @@
-import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, inGroupAlbum } from "@hx-aioa/protocol";
+import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -249,19 +249,26 @@ export function ownerGoneNote(level: MappingLevel, name?: string): string {
   return `${head}; 映射在${at}, 要删去${at}的设置里删, 本群可以改成自己的`;
 }
 
-/** 状态: 在线时就是这次读到的; 离线时用最后一次在线读到的工作区名与 Agent (stale 是那次的时刻), 一次都没读到就空。 */
-export type WorkspaceView = { online: boolean; name?: string; agents: readonly MappedAgent[]; stale?: number };
-export function workspaceView(status: MappingStatus, last?: MappingStatus): WorkspaceView {
-  if (status.online) return { online: true, name: status.wsName, agents: status.agents };
-  if (last?.online) return { online: false, name: last.wsName, agents: last.agents, stale: last.checkedAt };
-  return { online: false, agents: [] };
+/**
+ * 状态: 在线时就是这次读到的; 离线时用最后一次在线读到的工作区名与 Agent (stale 是那次的时刻), 一次都没读到就空。
+ * groups 按绑定分组 (#700, 协议 bindGroups); 多个绑定时 name 写个数, 段里每个工作区一组。
+ */
+export type WorkspaceView = { online: boolean; name?: string; agents: readonly MappedAgent[]; groups: readonly WsBindGroup[]; stale?: number };
+export function workspaceView(status: MappingStatus, last?: MappingStatus, binds: readonly WsBind[] = []): WorkspaceView {
+  const src = status.online ? status : last?.online ? last : undefined;
+  const groups = bindGroups(src ?? { ...status, agents: [] }, binds);
+  const name = groups.length > 1 ? `${groups.length} 个工作区` : src?.wsName;
+  return { online: status.online, ...(name ? { name } : {}), agents: src?.agents ?? [], groups, ...(src && src !== status ? { stale: src.checkedAt } : {}) };
 }
+
+/** 分组头: 工作区名 · 接入名 (同映射弹层的行)。 */
+export const bindTitle = (b: Pick<WsBindStatus, "name" | "host" | "ws">): string => `${b.name ?? b.ws}${b.host ? ` · ${b.host}` : ""}`;
 
 /** 群信息页 "工作区" 一行的值: 没读到不写, 没映射 "未映射", 有则 工作区名 · 在线 / 离线 (离线时用最后知道的名字)。 */
 export function workspaceValue(ws: ChatWorkspace | undefined, last?: MappingStatus): string {
   if (!ws) return "";
   if (!ws.mapping) return UNMAPPED;
-  const v = workspaceView(ws.status, last);
+  const v = workspaceView(ws.status, last, ws.mapping.binds);
   return `${v.name ?? "工作区"} · ${v.online ? "在线" : "离线"}`;
 }
 

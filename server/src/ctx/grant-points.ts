@@ -58,7 +58,8 @@ export type GrantPoints = {
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": { in: { uid: string; number: number }; out: { title?: string; url?: string; repo?: string } };
   // 注入 Agent 上下文的工作区 (#700): channel 定位群 (没有时按 grant 的范围), grant 是看的 Agent; token 是外接令牌明文, 只在接入说明与网页指引有, 切面用它解出各自连接令牌
-  "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string }; out: { list: WsContext[] } };
+  // mint: 要发给这个 Agent 的 (网页指引, 转发, 派活), 授权颁发后才加的绑定补发连接令牌, 新令牌的明文放进结果
+  "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
 };
 export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;
@@ -210,6 +211,9 @@ export function workspacesText(book: PromptBook, list: readonly WsContext[]): st
   const line = (w: WsContext) => say(book, "agent-workspace-line", { name: w.name, host: w.host ?? "", path: w.path ?? "", note: w.note ?? "", base: w.base ?? "", token: w.token ?? "", profile: w.profile ?? "" }).trimEnd();
   return say(book, "agent-workspaces", { lines: list.map(line).join("\n"), count: String(list.length) }).trimEnd();
 }
+
+/** 要发给某个已接入 Agent 的工作区一段 (转发, 派活): 补发后来加的绑定, 只有这次新建的带登录; 外接令牌明文不在手上, 旧的解不出也不带。 */
+export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, { ...x, mint: true })).list);
 
 /** 某个 Agent 或群看到的工作区一段, 不带令牌。 */
 export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));
