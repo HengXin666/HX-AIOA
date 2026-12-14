@@ -34,7 +34,7 @@ function fakeHxoad() {
     if (auth !== `Bearer ${ADMIN}`) return Response.json({ ok: false, error: "管理令牌无效" }, { status: 401 });
     const k = `${method} ${u.pathname.replace("/v1/admin", "")}`;
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: HXOA });
-    if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens: [] }] });
+    if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens: f.labels.map((label, i) => ({ id: `l${i}`, label })) }] });
     if (k === `POST /workspaces/${WS_ID}/tokens`) {
       const id = `t${++f.n}`;
       const secret = `hx_conn_${id}_0123456789`;
@@ -213,10 +213,11 @@ test("Hark 经映射接入: 读与发, 不在群里领单; 网页指引写明发
   assert.deepEqual(plain.grant.perms, ["read", "send"], "不经映射的 Hark 也只有读与发 (发只用来归档, 没有监听, #635)");
 });
 
-test("Agent 名带空格或中文 (Hark 2, 写周报的 Hark) 也能接工作区: 连接令牌的身份名换成 hxoa 认的写法", async () => {
+test("Agent 名带空格或中文 (Hark 2, 写周报的 Hark) 也能接工作区: 身份名换成 hxoa 认的写法, 纯中文用产品名, 重名加后缀 (#698)", async () => {
   const t = await setup();
-  for (const name of ["Hark 2", "写周报的 Hark", "周报"]) assert.equal((await t.issue({ product: "hark", name })).status, 200, name);
-  assert.deepEqual(t.f.labels, ["hark-2", "hark", "agent"]);
+  for (const name of ["Hark 2", "写周报的 Hark", "周报", "日报"]) assert.equal((await t.issue({ product: "hark", name })).status, 200, name);
+  assert.equal((await t.issue({ product: "other", name: "小助手" })).status, 200, "产品是 other 也不挡");
+  assert.deepEqual(t.f.labels, ["hark-2", "hark", "hark-3", "hark-4", "agent"]);
 });
 
 // #657: 接入说明页直接出 Markdown, 浏览器拿同一份纯文本; 写明是谁的什么系统与令牌权限; 打开照旧记下读取时间

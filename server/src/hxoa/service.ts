@@ -3,6 +3,7 @@ import {
   HXOA_KIND_ADMIN,
   HXOA_KIND_AGENT,
   HXOA_MAX_CONNS,
+  hxoaFreeLabel,
   hxoaParentDir,
   parseHxoaActivity,
   type HxoaActivity,
@@ -31,6 +32,9 @@ export const HXOA_CODE = "hxoa";
 export const HXOA_OLD_CODE = "hxoa_old";
 const NO_CONN = "没有这条 hxoa 接入";
 const NO_SECRET = "hxoa 建了连接令牌却没回 id 或密钥";
+// hxoad 重名报错 (身份名, 文件夹名同一句式); 并发时别人刚占了同一个名, 换下一个再试的次数
+const NAME_TAKEN = "已经有叫";
+const LABEL_TRIES = 5;
 export type HxoaIssued = { id: string; secret: string; base: string };
 
 /** 连不上 hxoa 本身 (网络错误, 隧道 5xx): 和 hxoa 回了错误区分开, 断线提醒只认它。code 仍是 hxoa。 */
@@ -418,7 +422,7 @@ export class HxoaService {
       path = (await this.mkdir(id, parent, name)).path || path;
     } catch (e) {
       // 同名文件夹已在: 直接把它当 home 库; 其他错误照常报
-      if (!(e instanceof ApiFail) || !e.message.includes("已经有叫")) throw e;
+      if (!(e instanceof ApiFail) || !e.message.includes(NAME_TAKEN)) throw e;
     }
     // 2.10.0+ 只能关联登记过的 home 库, 新建时直接登记; 更早的版本不认这个字段
     const home = await this.addWorkspace(id, { name, path, workers: false, exec: true, homeLib: true });
@@ -437,17 +441,33 @@ export class HxoaService {
 
   /** url: hxoad 回包里 reach.url (连接提示里写的公网地址), 老版本不给。 */
   async addToken(id: string, ws: string, label: string): Promise<HxoaNewToken & { url?: string }> {
-    const b = await this.go(id, "POST", `/workspaces/${ws}/tokens`, { body: { label } });
+    const b = await this.mint(id, ws, label, false);
     const url = toReach(b.reach)?.url;
     return { token: toToken(b.token), prompt: str(b, "prompt"), ...(url ? { url } : {}) };
   }
 
   /** 经工作区映射给云 Agent 建连接令牌 (#612): 密钥只在这次回应里, 交给调用方加密存放, 不进任何读接口; base 是这条接入的地址。 */
   async issueToken(id: string, ws: string, label: string): Promise<HxoaIssued> {
-    const r = this.row(id);
-    const t = obj((await this.call(r.base, await unseal(this.secret, r.token), "POST", `/workspaces/${ws}/tokens`, { body: { label }, secret: true })).token);
+    const t = obj((await this.mint(id, ws, label, true)).token);
     if (!str(t, "id") || !str(t, "secret")) throw new ApiFail(502, HXOA_CODE, NO_SECRET);
-    return { id: str(t, "id"), secret: str(t, "secret"), base: r.base };
+    return { id: str(t, "id"), secret: str(t, "secret"), base: this.row(id).base };
+  }
+
+  /** 建连接令牌: 一个工作区能有无限多连接, 重名不挡人, 先避开已有身份名, 并发撞上再换下一个。 */
+  private async mint(id: string, ws: string, base: string, secret: boolean): Promise<Obj> {
+    const r = this.row(id);
+    const tok = await unseal(this.secret, r.token);
+    const st = await this.call(r.base, tok, "GET", "/state").then(toState, () => null);
+    const taken = new Set(st?.workspaces.find((w) => w.id === ws)?.tokens.map((t) => t.label));
+    for (let i = 1; ; i++) {
+      const label = hxoaFreeLabel(base, taken);
+      try {
+        return await this.call(r.base, tok, "POST", `/workspaces/${ws}/tokens`, { body: { label }, secret });
+      } catch (e) {
+        if (i >= LABEL_TRIES || !(e instanceof ApiFail) || !e.message.includes(NAME_TAKEN)) throw e;
+        taken.add(label);
+      }
+    }
   }
 
   async prompt(id: string, tok: string): Promise<{ prompt: string; url?: string }> {

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -33,6 +34,20 @@ import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.ui.feed.FeedBubbleBody
 import com.hengxin.aioa.ui.feed.FeedCardBody
 import com.hengxin.aioa.ui.feed.FeedItem
+import com.hengxin.aioa.ui.feed.FeedFacts
+import com.hengxin.aioa.ui.feed.LABEL_NOISE
+import com.hengxin.aioa.ui.feed.LABEL_USEFUL
+import com.hengxin.aioa.ui.feed.MARK_STAR
+import com.hengxin.aioa.ui.feed.MARK_USED
+import com.hengxin.aioa.ui.feed.feedMenu
+import com.hengxin.aioa.ui.feed.FeedTab
+import com.hengxin.aioa.ui.feed.NOISE_ASK
+import com.hengxin.aioa.ui.feed.NOISE_DESC
+import com.hengxin.aioa.ui.feed.NOISE_FIELD
+import com.hengxin.aioa.ui.feed.NOISE_HINT
+import com.hengxin.aioa.ui.feed.NOISE_TITLE
+import com.hengxin.aioa.ui.feed.NOISE_TOAST
+import androidx.compose.foundation.layout.width
 import com.hengxin.aioa.ui.feed.FeedMarkStore
 import com.hengxin.aioa.ui.feed.FeedPeekActions
 import com.hengxin.aioa.ui.feed.FeedPeekBody
@@ -54,9 +69,10 @@ private const val PHONE_H = 915
 private const val SCALE = 2f
 private const val OUT = "build/outputs/roborazzi/feed"
 private const val SETTLE_MS = 1600L
+private const val TOAST_SETTLE_MS = 400L
 
-// 琉璃过渡层整张高图在 CI 上渲染要一分多钟, 默认 60s 不够
-private val SHOT_TIMEOUT = 5.minutes
+// 琉璃过渡层整张高图在 CI 上渲染很慢, 测试数量增长后 5 分钟也会超时
+private val SHOT_TIMEOUT = 10.minutes
 private const val WALL_DIM = 0.35f
 private val FX = JSONObject(File("../../../protocol/fixtures/feed/cards.json").readText())
 private val TAGS = parseFeedTags(FX.getJSONArray("tags"))
@@ -68,15 +84,15 @@ private val NO_IMAGES = KitImageLoader { null }
 private val SHEET_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(Liuli.radius)
 private val NO_ACTIONS = FeedPeekActions(browse = {}, copy = {}, close = {})
 
-private class MemMarks(vararg on: Pair<String, String>) : FeedMarkStore {
-    private val sets = mutableMapOf<String, MutableSet<String>>().apply { on.forEach { (s, k) -> getOrPut(s) { mutableSetOf() }.add(k) } }
+internal class MemMarks(vararg on: Pair<String, FeedFacts>) : FeedMarkStore {
+    private val map = mutableMapOf(*on)
     override var version by mutableIntStateOf(0)
         private set
-    override fun has(set: String, key: String) = sets[set]?.contains(key) == true
-    override fun toggle(set: String, key: String) {
-        val s = sets.getOrPut(set) { mutableSetOf() }
-        if (!s.remove(key)) s.add(key)
+    override fun facts(key: String) = map[key] ?: FeedFacts()
+    override fun set(key: String, to: FeedFacts, done: (String?) -> Unit) {
+        map[key] = to
         version++
+        done(null)
     }
 }
 
@@ -93,6 +109,38 @@ private fun PeekScene(feedAt: Int, item: Int, glass: Boolean = true) {
         SheetSurface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 48.dp, bottom = 8.dp).then(if (glass) Modifier.overlayGlass(SHEET_SHAPE, OverlayTier.sheet) else Modifier)) {
             FeedPeekBody(list[item], marks, null, NO_ACTIONS, now = { FX.getLong("base") })
         }
+    }
+}
+
+/** 反馈菜单 (#678): 开源群第一条已收藏且带原帖链接, 第二条标了有用; 长按第一条弹出的菜单 (GlassMenu 是弹窗, 场景里同窗口摆菜单内容) */
+@Composable
+private fun MenuScene(glass: Boolean = true) {
+    val list = items(1)
+    val marks = remember { MemMarks(list[0].key to FeedFacts(state = MARK_STAR), list[1].key to FeedFacts(label = LABEL_USEFUL)) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            list.forEach { FeedCardBody(it, marks, Modifier.fillMaxWidth()) {} }
+        }
+        val menu: @Composable () -> Unit = { kitMenuShown(feedMenu(marks, list[0].key, list[0].url, {})).forEach { m -> if (m.sep) GlassMenuDivider() else CheckItem(m.label, m.checked == true, {}, icon = m.icon) } }
+        val at = Modifier.align(Alignment.TopEnd).padding(top = 160.dp, end = 24.dp).width(200.dp)
+        if (glass) Column(at.overlayGlass(SHEET_SHAPE, OverlayTier.sheet).padding(6.dp)) { menu() } else Card(at) { menu() }
+    }
+}
+
+/** 选 "噪音…" 后的理由框 (TextDialog 的卡, 文案同 Web, 空着也能提交) */
+@Composable
+private fun NoiseScene() = Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+    SheetSurface(Modifier.fillMaxWidth().overlayGlass(SHEET_SHAPE, OverlayTier.sheet)) {
+        TextDialogBody(NOISE_TITLE, "", {}, {}, {}, label = NOISE_FIELD, placeholder = NOISE_HINT, confirmLabel = NOISE_TITLE, description = NOISE_DESC, allowEmpty = true)
+    }
+}
+
+/** 全部页: 标了噪音的条目已移走, 底部 toast "会少推这类" 带撤销 */
+@Composable
+private fun NoiseListScene(marks: FeedMarkStore, list: List<FeedItem>) {
+    @Suppress("UNUSED_VARIABLE") val v = marks.version
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        list.filter { marks.inTab(it, FeedTab.ALL, 0) }.forEach { FeedCardBody(it, marks, Modifier.fillMaxWidth()) {} }
     }
 }
 
@@ -166,6 +214,51 @@ class FeedDeepShotTest {
         SheetSurface(Modifier.fillMaxWidth().overlayGlass(SHEET_SHAPE, OverlayTier.sheet)) {
             KitMedia("https://raw.githubusercontent.com/glanceapp/glance/main/docs/images/readme-main-image.png", {}, Modifier.padding(horizontal = 16.dp), alt = "Glance README 截图")
         }
+    }
+
+    @Test fun 反馈菜单_暗色() = shot("feed-menu-dark", 900, test = {
+        assertEquals(2, onAllNodesWithText("有用").fetchSemanticsNodes().size, "卡上的标签与菜单里的勾选项")
+        onNodeWithText(NOISE_ASK).assertExists()
+        onNodeWithText("复制链接").assertExists()
+    }) { MenuScene() }
+
+    @Test fun 反馈菜单_亮色() = shot("feed-menu-light", 900, dark = false) { MenuScene(glass = false) }
+
+    @Test fun 噪音理由_暗色() = shot("feed-noise-dark", 400, test = { onNodeWithText(NOISE_DESC).assertExists() }) { NoiseScene() }
+
+    @Test fun 噪音理由_亮色() = shot("feed-noise-light", 400, dark = false) { NoiseScene() }
+
+    @Test fun 噪音后提示_暗色() {
+        val list = items(0)
+        val marks = MemMarks(list[0].key to FeedFacts(state = MARK_STAR))
+        shot("feed-noise-toast-dark", PHONE_H, test = {
+            runOnIdle { marks.noise(list[1].key, "") }
+            mainClock.advanceTimeBy(TOAST_SETTLE_MS)
+            onNodeWithText(NOISE_TOAST).assertExists()
+            onNodeWithText("撤销").assertExists()
+        }) { NoiseListScene(marks, list) }
+        KitToastState.current = null
+    }
+
+    @Test fun 菜单条目两端一致() {
+        val m = MemMarks()
+        val labels = { url: String? -> kitMenuShown(feedMenu(m, "k", url, {})).map { it.label } }
+        assertEquals(listOf("有用", NOISE_ASK, "", "收藏", "用过了", "标失效"), labels(null), "没链接不出打开 / 复制")
+        assertEquals(listOf("有用", NOISE_ASK, "", "收藏", "用过了", "标失效", "", "打开原帖", "复制链接"), labels("https://x"))
+        m.toggle(MARK_STAR, "k")
+        m.toggle(MARK_USED, "k")
+        assertEquals(MARK_USED, m.facts("k").state, "三选一")
+        m.noise("k", "  广告  ")
+        assertEquals(FeedFacts(MARK_USED, LABEL_NOISE, "广告"), m.facts("k"))
+        assertEquals(NOISE_TOAST, KitToastState.current?.text)
+        assertEquals(false, m.inTab(FeedItem("k", "t", null, null, "x", null, null, null, null, null, emptyList(), "s", 0, 0), FeedTab.ALL, 0), "噪音从全部移走")
+        m.toggleLabel(LABEL_USEFUL, "k")
+        assertEquals(null, m.facts("k").note, "理由只跟着噪音")
+        assertEquals("撤销", KitToastState.current?.action, "成功 toast 带撤销")
+        KitToastState.current?.onAction?.invoke()
+        assertEquals(FeedFacts(MARK_USED, LABEL_NOISE, "广告"), m.facts("k"), "撤销回到改之前")
+        // toast 是全局的, 别留到后面的截图里
+        KitToastState.current = null
     }
 
     @Test fun 详情节点都认得() {

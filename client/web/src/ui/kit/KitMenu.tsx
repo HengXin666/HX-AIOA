@@ -1,6 +1,5 @@
 import {
   ContextMenu,
-  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuLabel,
@@ -11,7 +10,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@hx/ui/ui/context-menu";
-import type { LucideIcon } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import {
   isValidElement,
   useCallback,
@@ -138,17 +137,21 @@ export function KitMenuItems({ items }: { items: KitMenuItem[] }) {
               </ContextMenuSubContent>
             </ContextMenuSub>
           );
+        // Checkable rows keep their icon and put the tick on the right, same as Android CheckItem
         if (it.checked !== undefined)
           return (
-            <ContextMenuCheckboxItem
+            <ContextMenuItem
               key={i}
-              checked={it.checked}
+              role="menuitemcheckbox"
+              aria-checked={it.checked}
               disabled={it.disabled}
               title={it.hint}
               onSelect={it.onSelect}
             >
-              {it.label}
-            </ContextMenuCheckboxItem>
+              {icon}
+              <span className="flex-1">{it.label}</span>
+              <Check className={it.checked ? "text-sem-accent" : "invisible"} />
+            </ContextMenuItem>
           );
         return (
           <ContextMenuItem

@@ -69,9 +69,12 @@ export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessa
 export const normalizerOf = (gateway: string, base: string, accountId?: string) => (raw: unknown) => normalizeMessage(raw, { gateway, base, ...(accountId ? { accountId } : {}) });
 
 /** 只有附件时的摘要 (通知与群里用): "[图片] a.png [文件] b.pdf"。 */
-function mediaText(media?: CloudMedia[]): string {
+export function mediaText(media?: CloudMedia[]): string {
   return (media ?? []).map((x) => `[${x.kind === "image" ? "图片" : "文件"}] ${x.name ?? ""}`.trim()).join(" ");
 }
+
+/** 发回群的正文: 原文或出错说明; 只有附件时 text 是附件占位, 这里为空 (附件另成文件消息)。 */
+export const saidText = (m: CloudMessage): string => (m.blocks.some((b) => b.type === "markdown" || b.type === "error") ? m.text.trim() : "");
 
 /** 把非文本块拼成一张沙箱可渲染的卡片; 只有文本时返回空, 由客户端按 markdown 渲染。 */
 export function renderHtml(blocks: CloudMessageBlock[]): string {

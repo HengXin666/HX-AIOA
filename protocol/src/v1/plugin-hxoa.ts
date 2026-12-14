@@ -152,6 +152,17 @@ export function hxoaLabelOf(name: string, fallback = "agent"): string {
   return LABEL_RE.test(s) ? s : fallback;
 }
 
+/** 同工作区里身份名唯一 (hxoad 拿它当身份与分支名): 被占就取 base-2, base-3 ... 第一个空闲的, 超长时截 base 保住后缀。 */
+export function hxoaFreeLabel(base: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const tail = `-${n}`;
+    const s = base.slice(0, LABEL_MAX - tail.length) + tail;
+    if (!used.has(s)) return s;
+  }
+}
+
 /** 连接令牌的身份名: 字母数字 . _ -, 最长 32。 */
 export function parseHxoaLabel(raw: unknown): string {
   const label = isObj(raw) && typeof raw.label === "string" ? raw.label.trim() : "";

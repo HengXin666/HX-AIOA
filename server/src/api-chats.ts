@@ -1,6 +1,7 @@
 import {
   AGENT_NAME_EMPTY,
   AGENT_NAME_TAKEN,
+  FEED_READ_SCOPE,
   agentBaseName,
   agentNameError,
   agentNameKey,
@@ -64,7 +65,8 @@ import { uidOf } from "./projects/access";
 import { syncChat, syncFavorites } from "./chat-sync";
 import { groupOf } from "./store";
 
-const AGENT_SCOPES: Scope[] = ["messages:send", "events:write"];
+// 读反馈 (#678) 与推送分开授权, 群里接入的 Agent 默认都给
+const AGENT_SCOPES: Scope[] = ["messages:send", "events:write", FEED_READ_SCOPE];
 const READ_SCOPE: Scope = "events:read";
 const AVATAR_ID_HEX = 24;
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -359,12 +361,12 @@ function seqParam(c: ReqCtx): number {
   return n;
 }
 
-// 收藏按账号存: 主人与子号各有各的, Agent key 不收藏
-const favAccount = (c: ReqCtx): string | undefined => (c.who.owner || c.who.member ? authorOf(c.core, c.who) : undefined);
+// 收藏与信息流反馈 (#678) 按账号存: 主人与子号各有各的, Agent key 没有账号
+export const ownAccount = (c: ReqCtx): string | undefined => (c.who.owner || c.who.member ? authorOf(c.core, c.who) : undefined);
 const forbidden = () => fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
 
 function listFavorites(c: ReqCtx): Response {
-  const account = favAccount(c);
+  const account = ownAccount(c);
   if (!account) return forbidden();
   return etagged(c.req, c.core.chats.favoritesTag(account, c.core.store.head()), () => ({
     favorites: c.core.chats.favorites(account, (id, seq, channel) => {
@@ -376,7 +378,7 @@ function listFavorites(c: ReqCtx): Response {
 }
 
 function putFavorite(c: ReqCtx): Response {
-  const account = favAccount(c);
+  const account = ownAccount(c);
   if (!account) return forbidden();
   const ev = c.core.store.bySeq(seqParam(c));
   if (!ev) return notFound();
@@ -388,7 +390,7 @@ function putFavorite(c: ReqCtx): Response {
 }
 
 function deleteFavorite(c: ReqCtx): Response {
-  const account = favAccount(c);
+  const account = ownAccount(c);
   if (!account) return forbidden();
   const ok = c.core.chats.removeFavorite(account, seqParam(c));
   if (ok) syncFavorites(c.core, [account]);

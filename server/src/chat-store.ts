@@ -1,5 +1,6 @@
 import type { AgentMemory, ChatAgent, ChatMeta, ChatPatch, Envelope, Favorite } from "@hx-aioa/protocol";
 import { ChatReads } from "./chat-read";
+import { FeedSignals } from "./feed-signals";
 import { OWNER_ID } from "./constants";
 
 type MetaRow = { channel: string; body: string };
@@ -30,6 +31,8 @@ const KEEP_FALSE = "ctx";
 
 export class ChatStore {
   readonly reads: ChatReads;
+  // 信息流反馈信号 (#678), 与已读一样按账号存
+  readonly signals: FeedSignals;
   // Agent 最近活跃 (#129): 只在内存, 合进主人视图, 最多每 30 分钟落库一次
   readonly active = new Map<string, number>();
   // keyId -> 群, 第一次按 key 找 Agent 时建, 之后随写入增量更新
@@ -48,6 +51,7 @@ export class ChatStore {
     sql.exec("CREATE TABLE IF NOT EXISTS chat_meta (channel TEXT PRIMARY KEY, body TEXT NOT NULL)");
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('chat_meta')").toArray().some((c) => c.name === "rev")) sql.exec("ALTER TABLE chat_meta ADD COLUMN rev INTEGER NOT NULL DEFAULT 0");
     this.reads = new ChatReads(sql);
+    this.signals = new FeedSignals(sql);
     sql.exec("CREATE TABLE IF NOT EXISTS favorite (account TEXT NOT NULL, seq INTEGER NOT NULL, saved INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq))");
     sql.exec("CREATE TABLE IF NOT EXISTS avatar (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL, created INTEGER NOT NULL)");
     sql.exec("CREATE TABLE IF NOT EXISTS agent_memory (who TEXT PRIMARY KEY, text TEXT NOT NULL, updated INTEGER NOT NULL)");

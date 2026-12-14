@@ -1,9 +1,9 @@
-import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus } from "@hx-aioa/protocol";
+import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, inGroupAlbum } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "workspace", "settings", "invite", "files", "search", "mail"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "workspace", "settings", "invite", "files", "album", "search", "mail"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
@@ -13,6 +13,7 @@ export const INFO_TITLE: Record<InfoPage, string> = {
   settings: "群管理",
   invite: "邀请成员",
   files: "群文件",
+  album: "群相册",
   search: "查找记录",
   mail: "邮件设置",
 };
@@ -70,7 +71,7 @@ export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm 
 /** 群主 (主人算) 与群管理员能改本群的工作区映射, 同服务端 perm.check mapping.set (#612 P5)。 */
 export const canEditMapping = (w: InfoWho): boolean => admin(w) && isGroupChat(w);
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "agents" | "workspace" | "notify" | "pinned" | "settings" | "mail";
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "album" | "agents" | "workspace" | "notify" | "pinned" | "settings" | "mail";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -78,6 +79,7 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   invite: (w) => (w.room || w.accountOwner) && !w.dm && !w.memo,
   search: () => true,
   files: () => true,
+  album: () => true,
   agents: (w) => !w.dm || w.hasAgents,
   // 有映射时群成员都看得到; 没有时只有能建映射的人看得到入口 (设计第 3 节: 没有映射不出 "工作区" 段)
   workspace: (w) => isGroupChat(w) && (Boolean(w.mapped) || canEditMapping(w)),
@@ -95,6 +97,7 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   invite: "invite",
   search: "search",
   files: "files",
+  album: "album",
   agents: "agents",
   workspace: "workspace",
   notify: null,
@@ -164,19 +167,23 @@ type FileLike = { id: string; name: string; size: number; mime: string };
 type MsgLike = { seq: number; ts: number; kind: string; deleted?: unknown; source: { name: string }; data?: unknown };
 export type GroupFile<F extends FileLike = FileLike> = { file: F; seq: number; ts: number; from: string };
 
-/** 群文件 = 已加载的群消息里带附件的 (与安卓群文件同源), 新的在前; 同一文件转发多次只留最新一条。 */
-export function filesOf(items: readonly MsgLike[]): GroupFile[] {
+/** 已加载的群消息里带附件的 (与安卓同源), 新的在前; 同一文件转发多次只留最新一条; album 为真只要图片, 否则只要非图片 (协议 inGroupAlbum)。 */
+function attachmentsOf(items: readonly MsgLike[], album: boolean): GroupFile[] {
   const seen = new Set<string>();
   const out: GroupFile[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
     const m = items[i]!;
     const f = m.kind === "event" && !m.deleted ? (m.data as { file?: FileLike } | undefined)?.file : undefined;
-    if (!f || seen.has(f.id)) continue;
+    if (!f || seen.has(f.id) || inGroupAlbum(f) !== album) continue;
     seen.add(f.id);
     out.push({ file: f, seq: m.seq, ts: m.ts, from: m.source.name });
   }
   return out;
 }
+/** 群文件 (切点 ui.chat.info.files): 图片不算, 图片在群相册 (#691)。 */
+export const filesOf = (items: readonly MsgLike[]): GroupFile[] => attachmentsOf(items, false);
+/** 群相册 (切点 ui.chat.info.album): 群里发过的图片 (#691)。 */
+export const photosOf = (items: readonly MsgLike[]): GroupFile[] => attachmentsOf(items, true);
 
 export type Place = { page: InfoPage | "root" | "rail"; row?: InfoRow; setting?: SettingItem; danger?: DangerItem; slot?: RailSlot };
 /** 旧右栏的每一项 (与旧代码同一套可见条件) 与它的新位置; 自测核对每一项对同样的人仍能找到。 */

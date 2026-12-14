@@ -117,3 +117,18 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 | 回调里的消息找不到, 推送退回 `preview`, 图片丢失; 桥接盯梢第一轮就 "对不上" 停掉, 后面的回复没回到群里 | 回调的 `messageId` / `replyTo` 是 `hark_<id>`, 消息接口里是 `<id>` | 先按原样找, 找不到去掉来源前缀再找 (`listId` / `bareId`); 盯梢游标对不上时从发出的那条续 | 回调, 发送接口与消息接口用同一套 id |
 | 先回几条, 做完操作再回的正文和图片迟迟不到群里 | 每次发送只在第一条回复落定时回调一次 (`scheduleReplyPoll`) | 定时跟进与盯梢接住后面的消息 (退避最长 60 秒) | 每条回复落定都回调, 整轮结束时再发一次带结束标记的回调 (如 `type: "run.completed"` 或 `final: true`) |
 | 偶尔把上一轮的回复当成这一轮的回调 | 回复监听没带发送前已有的消息 id | 按 `replyTo` 的位置切一轮, 不信回调里的单条 | 监听时带上发送前已有的消息 id, 只认之后新出现的 |
+
+## 10. @ 转发带图 (#691) 与对上游的要求
+
+群里 @ 桥接的云 Agent (#672) 时, 这条消息自带的附件与它直接引用的同群那条的附件一起交给切点 `agent.mention.forward` (入参 `files`); core (`CtxService.forward`, `mediaOf`) 只转其中的图片: 从 AIOA 存储 (R2 或 Drive) 读出字节, 编成 base64 放进切点 `agent.session.send` 的入参 `media: [{name, mimeType, data}]`, 云 Agent 插件 (`server/src/cloud-agent/session-send.ts`) 原样放进上游发消息请求体的 `media` 字段, 带图时超时放宽到 60 秒。限额与上游一致 (协议 `CLOUD_AGENT_SEND_MEDIA_MAX_BYTES` / `CLOUD_AGENT_SEND_MEDIA_MAX_COUNT`): 只收 `image/*`, 单张 ≤10 MB, 每条 ≤9 张。超限, 读不到的图片在正文末尾留一行 `[图片] 名字`, 非图片附件留 `[文件] 名字` (正文里已有同一行就不重复), 都不进 `media`。
+
+对上游的要求:
+
+- `POST /api/v1/bots/{botId}/messages` 与 `POST /api/v1/accounts/{accountId}/projects/{projectId}/messages` 接受可选 `media: [{name, mimeType, data}]` (`data` 是 base64), 只收 `image/*`, 单张解码后 ≤10 MB, ≤9 张, 超限返回 400; 有 `media` 时 `text` 可以为空, 两者都空返回 400; 请求体上限要装得下 9 张图。
+- 图片要上传进这次发送的会话, 作为附件随这条用户消息发出; 没有指定会话时先确定会话 (取主会话或新开), 再上传。
+- 不认识 `media` 的旧版本会忽略它: Agent 只收到正文, 看不到图, AIOA 不另外报错。BotArk 的实现见 HengXin666/botark#33。
+
+## 11. 回复里的图片与文件进群 (#696)
+
+桥接回发 (回调首段 `webhook.ts` 与盯梢 `bridge-watch.ts`) 发群前经 `replyParts` (`server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。切点 `agent.mention.reply` 收到 `files`, core 先发正文, 再把每个文件发成一条 `data.file` + 正文 `[文件] 原文件名` 的消息, 与人发图片同一结构, 两端照常画成图片 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 正文末尾留 `[图片] 名字` / `[文件] 名字`。
+

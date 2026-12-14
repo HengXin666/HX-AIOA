@@ -1,4 +1,4 @@
-import { MAPPING_TOKEN_EXPIRES, hxoaLabelOf, type PromptId, type TokenAgentKind } from "@hx-aioa/protocol";
+import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaLabelOf, type CtxGrant, type PromptId, type TokenAgentKind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
@@ -13,6 +13,8 @@ const NOT_FOUND = 404;
 const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
 const MAPPED_KIND: TokenAgentKind = "cloud-user";
+// Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收: 换成它认的写法, 一个字不剩用产品名, 都没有才叫 agent; 重名由 issueToken 加后缀
+const labelOf = (g: CtxGrant) => hxoaLabelOf(g.name, hxoaLabelOf(g.product === OTHER_PRODUCT ? "" : (g.product ?? "")));
 
 /** 收回一条关联的连接令牌; 没收回成 (hxoad 离线, 管理令牌失效) 记进待删, 等群信息工作区段读到在线时补删 (P4 的机制)。 */
 async function dropLinked(hub: HxoaHub, link: { conn: string; tok: string; owner: string }): Promise<boolean> {
@@ -40,8 +42,7 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const out = await next({ ...x, req: { ...x.req, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
     let issued;
     try {
-      // Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收, 换成它认的写法
-      issued = await hub.of(m.owner).issueToken(m.conn, m.ws, hxoaLabelOf(out.grant.name));
+      issued = await hub.of(m.owner).issueToken(m.conn, m.ws, labelOf(out.grant));
     } catch (e) {
       if (core.ctx.store.revoke(out.grant.uid, out.grant.id)) core.ctx.revoked(out.grant.id);
       throw e;

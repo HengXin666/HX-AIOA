@@ -44,6 +44,8 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 | `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/messages` | `{text}` 发送到指定会话 → `{accepted: true, projectId, messageId?}`; 不检查忙, 运行中也能发 (插话) |
 | `POST /api/v1/cloud-agent/gateways/{id}/accounts/{accountId}/projects/{projectId}/stop` | 停止这个会话正在跑的回复 (`PATH_CLOUD_AGENT_STOP`), 转到云端同路径; 成功 `{ok: true}` 并把这个会话还在跑的发送标成 `interrupted` ("已停止"); 云端还没有这个接口 (404) 时 `{ok: false, unsupported: true}`, 客户端只停本地等待 |
 
+这两个发送接口只收正文。群里 @ 桥接的云 Agent 时 (#672), 服务端经切点 `agent.session.send` 另外把这条消息与它引用的那条带的图片以 `media: [{name, mimeType, data(base64)}]` 发给上游 (只收 `image/*`, 单张 ≤10 MB, ≤9 张; 超限或读不到的在正文留 `[图片] 名字`, #691), 上游要求见 [cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 10 节。
+
 `accountId` 与 `projectId` 要么一起给 (直接取那个会话), 要么都不给 (取 Agent 当前的消息); 两种都只打一次远端, 不会先拉整个工作区。
 
 一问一答按下面两步走。

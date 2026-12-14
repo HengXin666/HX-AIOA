@@ -1,6 +1,6 @@
 // 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
 import type { MappedAgent } from "@hx-aioa/protocol";
-import { LEGACY, actBlocked, addPending, dropPending, liveAgents, offlineNote, phaseText, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, isGroupChat, dangerItems, memberActs, filesOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+import { LEGACY, actBlocked, addPending, dropPending, liveAgents, offlineNote, phaseText, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, isGroupChat, dangerItems, memberActs, filesOf, photosOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -129,5 +129,11 @@ const f = (id: string) => ({ id, name: `${id}.log`, size: 10, mime: "text/plain"
 const msg = (seq: number, file?: ReturnType<typeof f>, extra: Record<string, unknown> = {}) => ({ seq, ts: seq * 1000, kind: "event", source: { name: "林" }, data: { title: "", ...(file ? { file } : {}) }, ...extra });
 const got = filesOf([msg(1, f("a")), msg(2), msg(3, f("b")), msg(4, f("a")), msg(5, f("c"), { deleted: { mode: "recall" } }), { ...msg(6, f("d")), kind: "metric" }]);
 ok(got.map((g) => `${g.file.id}@${g.seq}`).join() === "a@4,b@3", "群文件按新到旧, 去重, 不含撤回与指标");
+// 群相册 (#691): 图片只进群相册, 群文件不再列图片; 子页与行人人都有
+const pic = (id: string) => ({ id, name: `${id}.png`, size: 10, mime: "image/PNG" });
+const mixed = [msg(1, f("a")), msg(2, pic("p")), msg(3, pic("q")), msg(4, pic("p"))];
+ok(filesOf(mixed).map((g) => g.file.id).join() === "a", "群文件排除图片");
+ok(photosOf(mixed).map((g) => `${g.file.id}@${g.seq}`).join() === "p@4,q@3", "群相册只有图片, 新到旧, 去重");
+ok(parseInfo(["1105", "info", "album"])?.page === "album" && infoRows(member).includes("album") && infoRows(dm).includes("album"), "群相册子页与行");
 
 console.log(`群信息页自测通过 ${n} 项`);

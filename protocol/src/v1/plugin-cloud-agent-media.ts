@@ -10,6 +10,12 @@ export const CLOUD_AGENT_UPSTREAM_ARTIFACTS = "/accounts/{accountId}/artifacts";
 export const CLOUD_AGENT_MEDIA_MAX_BYTES = 20 * 1024 * 1024;
 export const CLOUD_AGENT_MEDIA_REF_MAX = 1024;
 export const CLOUD_AGENT_MEDIA_TIMEOUT_MS = 60_000;
+// @ 转给云 Agent 时随消息带的图片 (#691): 网关发消息接口的 media 字段, 只收 image/*, 上限与 BotArk 一致
+export const CLOUD_AGENT_SEND_MEDIA_MAX_BYTES = 10 * 1024 * 1024;
+export const CLOUD_AGENT_SEND_MEDIA_MAX_COUNT = 9;
+export type CloudAgentSendMedia = { name: string; mimeType: string; data: string };
+// 桥接回复里的附件存成群文件消息时的上限: 图片同上 10 MB, 其它文件用代理上限 20 MB
+export const CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES = CLOUD_AGENT_SEND_MEDIA_MAX_BYTES;
 // 能回传的类型: 不放 html / svg / xml / js, 免得在 Hub 同源下被当页面执行
 const MEDIA_TYPES =
   /^(image\/(png|jpeg|gif|webp|avif|bmp|heic|heif)|audio\/[\w.+-]+|video\/[\w.+-]+|text\/(plain|csv|markdown)|application\/(pdf|zip|octet-stream|msword|vnd\.ms-[\w.+-]+|vnd\.openxmlformats-officedocument\.[\w.+-]+))$/i;

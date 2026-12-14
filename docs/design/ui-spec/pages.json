@@ -79,7 +79,10 @@
             {"id": "ag-guide", "t": "sheet", "label": "查看指令", "sub": "复制提示词", "rt": "static"},
             {"id": "ag-edit", "t": "dialog", "label": "编辑 / 移出", "sub": "改了就存", "rt": "static"}
           ]},
-          {"id": "ch-search", "t": "page", "label": "查找记录 / 群文件", "sub": "本地库筛, 点一条回群定位", "rt": "static"},
+          {"id": "ch-search", "t": "page", "label": "查找记录 / 群文件", "sub": "本地库筛, 点一条回群定位; 群文件不含图片 (#691)", "rt": "static"},
+          {"id": "ch-album", "t": "page", "label": "群相册", "sub": "群文件下一行的次级入口 · 图片网格 (#691)", "rt": "static", "kids": [
+            {"id": "al-view", "t": "dialog", "label": "看大图", "sub": "左右翻 · 在聊天中查看 · 保存", "rt": "static"}
+          ]},
           {"id": "ch-picks", "t": "page", "label": "精选", "sub": "日报 / 周报群", "rt": "static"},
           {"id": "ch-notice", "t": "dialog", "label": "群公告 · 名称 · 域 · 类型 · 展示方式", "sub": "群主 / 管理员可改公告 (#133)", "rt": "static"},
           {"id": "ch-clear", "t": "dialog", "label": "清空 / 删除 / 退出群", "sub": "危险操作确认", "rt": "static"}
