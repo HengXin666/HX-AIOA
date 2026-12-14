@@ -138,7 +138,8 @@ const GROK_MSGS = [
 function caRoute(path: string): unknown {
   const p = path.replace(/^.*\/cloud-agent/, "");
   if (p.endsWith("/accounts")) return { groups: [], accounts: [{ id: "acc_g", email: "grok@example.com", name: "Grok 主力号", status: "online", groupId: "ungrouped" }] };
-  if (p.endsWith("/quota")) return { accountId: "acc_g", meters: [{ id: "daily", label: "今日额度", used: 300_000, limit: 1_000_000, unit: "token", percent: 30 }] };
+  // 同 Hark 的今日与周期额度 (#688): 今日明早 0 点刷新, 周期 17 天后
+  if (p.endsWith("/quota")) return { accountId: "acc_g", meters: [{ id: "daily", label: "今日额度", used: 300_000, limit: 1_000_000, unit: "token", percent: 30, resetAt: new Date(new Date(NOW).setHours(24, 0, 0, 0)).getTime() }, { id: "pool", label: "周期额度", used: 7_400_000, limit: 10_000_000, unit: "token", percent: 74, resetAt: NOW + 17 * 86_400_000 }] };
   if (p.endsWith("/runs")) return { runs: [] };
   if (p.endsWith("/projects")) return { projects: [{ id: "p_g", kind: "project", title: "接入 Grok", activityAt: NOW - 29 * MIN }] };
   if (p.includes("/messages")) return { messages: GROK_MSGS };
