@@ -157,7 +157,7 @@ export class CtxService {
   }
 
   /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 投递状态已回复, 工作中继续到 bridgeEnd。 */
-  async bridged(gateway: string, mid: string, text: string, ok: boolean): Promise<boolean> {
+  async bridged(gateway: string, mid: string, text: string, ok: boolean, files?: FileRef[]): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
@@ -170,7 +170,7 @@ export class CtxService {
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", text));
     try {
       // 首段没发出去就不盯: 免得群里只见后续不见开头
-      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok })).posted && ok) this.store.bridgeEnd(b);
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok, ...(files?.length ? { files } : {}) })).posted && ok) this.store.bridgeEnd(b);
     } finally {
       await this.rework(b.room);
     }
@@ -178,12 +178,12 @@ export class CtxService {
   }
 
   /** 盯梢取到的后续回复 (#681): 同首段走切点 agent.mention.reply, 但 more 为真不引用 (与读写模式 Agent 往群里发消息同一条路); 回合已不在盯梢或令牌结束返回 false。 */
-  async bridgeMore(gateway: string, mid: string, text: string): Promise<boolean> {
+  async bridgeMore(gateway: string, mid: string, text: string, files?: FileRef[]): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
     if (!b || !g || b.state !== "watching" || g.expires <= Date.now()) return false;
     try {
-      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok: true, more: true })).posted) console.warn("桥接后续回复没发出去:", b.gid, b.seq);
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok: true, more: true, ...(files?.length ? { files } : {}) })).posted) console.warn("桥接后续回复没发出去:", b.gid, b.seq);
       this.store.bridgeSeen(b);
     } finally {
       await this.rework(b.room);
@@ -249,9 +249,19 @@ export class CtxService {
     core.presence.touch(room, now);
   }
 
-  /** 切点 agent.mention.reply 的 core: 回复以它的身份发回原群, 首段引用那条 @, 盯梢的后续 (more) 是普通消息; 出错不往群里发 (状态行已写原因)。 */
-  async reply(x: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean; more?: boolean }): Promise<{ posted: boolean }> {
-    return { posted: x.ok && (await postAsGrant(this.core(), x.grant, x.channel, x.text, x.more ? undefined : x.seq)) };
+  /** 切点 agent.mention.reply 的 core: 回复以它的身份发回原群, 首段的第一条引用那条 @, 盯梢的后续 (more) 是普通消息; 正文之后附件各成一条文件消息 (同人发图片); 出错不往群里发 (状态行已写原因)。 */
+  async reply(x: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean; more?: boolean; files?: FileRef[] }): Promise<{ posted: boolean }> {
+    if (!x.ok) return { posted: false };
+    const core = this.core();
+    let quote = x.more ? undefined : x.seq;
+    let posted = false;
+    const parts: { text: string; file?: FileRef }[] = [...(x.text.trim() ? [{ text: x.text }] : []), ...(x.files ?? []).map((file) => ({ text: MARK_FILE + file.name, file }))];
+    for (const p of parts) {
+      if (!(await postAsGrant(core, x.grant, x.channel, p.text, quote, p.file))) continue;
+      posted = true;
+      quote = undefined;
+    }
+    return { posted };
   }
 
   private deliver(rd: CtxReader, ev: Envelope): void {

@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type FileRef, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
@@ -84,12 +84,14 @@ export async function send(c: CtxReq): Promise<Response> {
   return json({ seq: ev.seq, ts: ev.ts } satisfies CtxSendResult);
 }
 
-/** 以授权的身份往群里发一条 (#641 网关回复归档, #672 桥接回发引用 reply): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
-export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string, reply?: number): Promise<boolean> {
+/** 以授权的身份往群里发一条 (#641 网关回复归档, #672 桥接回发引用 reply, file 是回复里的附件): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
+export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string, reply?: number, file?: FileRef): Promise<boolean> {
   if (!new CtxReader(core, g).sees(room)) return false;
   const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
   if (typeof input === "string") return false;
   input.channel = room;
+  // 带文件与人发图片 / 文件同一种结构 (data.file), 两端照常画成图片或文件卡片
+  if (file && input.kind === "event") input.data = { ...input.data, file };
   const ref = reply === undefined ? null : core.store.bySeq(reply);
   if (ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
   const source = await ctxSource(core, g, room);

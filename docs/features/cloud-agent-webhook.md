@@ -128,3 +128,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 - 图片要上传进这次发送的会话, 作为附件随这条用户消息发出; 没有指定会话时先确定会话 (取主会话或新开), 再上传。
 - 不认识 `media` 的旧版本会忽略它: Agent 只收到正文, 看不到图, AIOA 不另外报错。BotArk 的实现见 HengXin666/botark#33。
 
+## 11. 回复里的图片与文件进群 (#696)
+
+桥接回发 (回调首段 `webhook.ts` 与盯梢 `bridge-watch.ts`) 发群前经 `replyParts` (`server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。切点 `agent.mention.reply` 收到 `files`, core 先发正文, 再把每个文件发成一条 `data.file` + 正文 `[文件] 原文件名` 的消息, 与人发图片同一结构, 两端照常画成图片 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 正文末尾留 `[图片] 名字` / `[文件] 名字`。
+
