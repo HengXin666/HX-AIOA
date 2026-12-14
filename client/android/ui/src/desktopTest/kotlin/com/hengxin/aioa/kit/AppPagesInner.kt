@@ -203,16 +203,8 @@ fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true) {
                     GlassGlyph("plus")
                 }
             }
-            Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("search" to "查找聊天记录", "folder" to "群文件", "sparkles" to "精选").forEach { (icon, label) ->
-                    ListGroup(Modifier.weight(1f)) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(icon, c.text, 20.dp)
-                            Text(label, c.textSecondary, 12)
-                        }
-                    }
-                }
-            }
+            // App 的真画法 (#691): 快捷格 + 紧贴下面一行群相册入口
+            com.hengxin.aioa.ui.groupinfo.ChatRecordsNav(7, Modifier.padding(top = 18.dp), {}, {}, {}) {}
             // 同 App ui/ctx/CtxGroup.kt GroupAgentsSection (#534 #586 #591): 群里的 Agent 一段, 定时巡群在前 (群主可点进, 行尾 ›; 成员按服务端的只读名单列, 只看, 不在听不标, #601), 外接令牌的在后; 我接入的行尾 "结束" (群主是恒心, 成员视角是小红)
             val me = if (owner) "恒心" else "小红"
             ShotSection(AgentKinds.BOTS_TITLE, READERS.size + 1) {

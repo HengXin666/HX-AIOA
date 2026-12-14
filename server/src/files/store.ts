@@ -141,6 +141,15 @@ export class FileStore {
     return (await this.bucket?.get(id))?.text() ?? null;
   }
 
+  /** 整个文件的字节 (@ 转给云 Agent 带图, #691); 没传完或后端不在返回 null。 */
+  async bytes(id: string): Promise<Uint8Array | null> {
+    const r = this.row(id);
+    if (!r?.done) return null;
+    if (r.store === "cfd") return r.ext && this.drive ? new Uint8Array(await (await this.drive.open(r.ext)).arrayBuffer()) : null;
+    const o = await this.bucket?.get(id);
+    return o ? new Uint8Array(await o.arrayBuffer()) : null;
+  }
+
   /** 下载地址: cfd 向 Drive 要签名直链 (缓存 12 小时); r2 返回 null, 由调用方签本站票据。 */
   async driveLink(r: FileRow, now = Date.now()): Promise<{ url: string; expires: number } | null> {
     if (r.store !== "cfd") return null;

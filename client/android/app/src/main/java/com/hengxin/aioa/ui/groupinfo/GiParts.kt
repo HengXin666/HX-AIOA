@@ -60,12 +60,13 @@ import com.hengxin.aioa.kit.KitInlineEdit
 internal const val ICON_NEXT = "chevron-right"
 private val TILE = 52.dp
 
-/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 精选, 接入 Agent (#534)。 */
+/** 群聊设置里叠的子页: 成员与 Agent, Agent 设置, 查找记录, 群文件, 群相册 (#691), 精选, 接入 Agent (#534)。 */
 sealed interface GsPage {
     data class Members(val agents: Boolean = false) : GsPage
     data class Agent(val keyId: String) : GsPage
     data object Search : GsPage
     data object Files : GsPage
+    data object Album : GsPage
     data object Picks : GsPage
     data object Connect : GsPage
 }
@@ -168,17 +169,6 @@ internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
     }
     val brand = brandOf(name, sid)
     KitAvatar(sid ?: name, size.dp, com.hengxin.aioa.kit.Face.Agent(brand))
-}
-
-@Composable
-internal fun Quick(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
-    val c = Aioa.colors
-    ListGroup(modifier.pointerTap(onClick)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, c.text, 20.dp)
-            Text(label, c.textSecondary, 12)
-        }
-    }
 }
 
 /** 空状态或说明的一行小字。 */

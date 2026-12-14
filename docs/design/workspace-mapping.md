@@ -197,7 +197,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.connect.deliver` | (授权, 接入说明) → 送到的账号与对话 | 接入说明由提示词 `agent-connect-deliver` 渲染 (主人口吻, 身份与两样持久工具的登录, 令牌直接给, 不附链接, #659); core 经 `agent.session.send` 发到授权目标账号的新对话 (标题 "接入 名称"), 对话记进授权目标, 第一次派活进同一个对话; 送不到颁发 502 并收回令牌 | #645 |
 | `agent.reply.archive` | (颁发人, 网关, 账号, 对话, 回复全文, 状态) → 转了几条 | core 不转; hxoa 插件找到绑定这个对话的授权, 以它的身份发进它接入的群 ("归档 · 名字 回复"); 网关回调落定时调 | #641 |
 | `agent.mention.status` | (令牌 id, 群, 消息 seq, 发消息的人) → `MentionDelivery` (已送达 / 等它来取 / 送达失败 + 原因) | `CtxService.status`: 令牌没了, 没接入, 不收 @ (只读, 或 Hark 这类只接主人对话), 不收这人的 @, 没触发是失败; 送达记录到了这条是已送达, 否则等它来取; 两端在自己发的 @ 消息下显示, 点开临时对话 | #661 |
-| `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target`, 记 `ctx_bridge`, 发不出去记失败; 否则不接, 照 listen 送达 | #672 |
+| `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文, 附件 `files?`) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target` (附件里的图片读成 base64 放进 `media`, 转不了的在正文留占位, #691), 记 `ctx_bridge`, 发不出去记失败; 否则不接, 照 listen 送达 | #672 |
 | `agent.mention.reply` | (令牌, 群, seq, 回复正文, ok, more?) → `{ posted }` | `CtxService.reply`: 网关回调对上桥接转发时以它的身份发回原群并引用 seq; 之后盯网关会话取回的后续回复 (more, #681) 是普通消息不引用; 出错不发, 状态行写原因 | #672 #681 |
 | `agent.mention.work` | (令牌, 群, 它在本群最近的转发记录, 现在) → `{ work?, until? }` | 协议 `ctxBridgeWork`: 回合还在进行 (`ctxBridgeTurnOpen`: 等回调没过 31 分钟, 或回调后还在盯会话) 是工作中, 等回调的截止按最新一次; 否则 2 分钟内落定的失败或超时带原因; 结果并进在线状态 `typing`, 两端状态行与右栏显示; 转发与回调落定时重算 | #681 |
 | `agent.grant.scope` | (颁发人, 种类, 产品, 请求的权限与谁能 @, `workspace`) → (权限, 谁能 @) | Hark 这类没选网关账号 (`manual`) 只留读与发 (发只归档每轮回复); 选了账号 (#640) 走网关只读, 回复由 `agent.reply.archive` 转; 谁能 @ 只有我; 插件可放宽或收紧 | #635 |
@@ -231,6 +231,9 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.chat.message.swipe` | 群消息行 → 左滑 | 整行跟手, 右侧露出回复键, 过 64 (px / dp) 松手即引用这条 (引用即 @, 光标在 "@名字 " 后面), 没过弹回, 上限 96 且过阈值后阻尼; Web 认触屏, 触控笔与触控板双指左滑, 鼠标拖动留给选字; 两端常量 `POINT_MESSAGE_SWIPE` `SWIPE_QUOTE_AT` `SWIPE_QUOTE_MAX` | #689 |
 | `ui.chat.mention.candidates` | 群输入框 → @ 候选卡 | (本群成员, 本群外接 Agent `CtxChatBot[]`, 定时巡群, 本人, 输入的词) → 分段候选 (全体 / Agent / 群成员); core: 只列本群, Agent 只取收 @ 的 (协议 `ctxBotMentionable`, 只读与未接入不进), 按 id 去重, 每段最多 6 个 (Web `Mentions.tsx` `useCandidates` + `mention-groups.ts`, 安卓 `CtxModel.botTargets` + `MentionGroups`); 两端常量 `POINT_MENTION_CANDIDATES` | #661 |
 | `ui.chat.message.mention` | 消息气泡 → @ 高亮 | (正文, 消息 `mentions` 对应的名字) → 高亮段; core: 按 mentions 的名字整段高亮 (含空格), 其余 @ 按空白切, 代码与链接里的不算 (Web `MessageText.tsx` `mentionRe`, 安卓 kit `parseInline`); 两端常量 `POINT_MESSAGE_MENTION` | #661 |
+| `ui.chat.info.files` | 群信息 → 群文件子页的列表 | (本群已加载 / 本机的消息) → 列哪些附件; core: 协议 `inGroupAlbum` 为假的 (非图片), 新到旧, 同一文件只留最新; 行点开文件, 行尾 "在聊天中查看"; 两端常量 `POINT_INFO_FILES` (Web `info/files.tsx` `FilesPage`, 安卓 `GroupSearchPage` 群文件段) | #691 |
+| `ui.chat.info.album.entry` | 群信息 → 群相册入口行 | (张数) → 一行 "群相册 N ›"; core: Web 在 "聊天记录" 一组 "群文件" 下一行, 安卓紧贴 查找 / 群文件 / 精选 快捷格下面一行, 都不另起卡片, 不画图标; 两端常量 `POINT_INFO_ALBUM_ENTRY` (Web `InfoPage.tsx`, 安卓 `AlbumEntryRow`) | #691 |
+| `ui.chat.info.album` | 群相册子页 → 网格与大图 | (本群图片消息) → 四列网格; core: `inGroupAlbum` 为真, 新到旧去重, 没下载的画灰底占位格; 点开大图左右翻, 底部 "在聊天中查看" 关大图并跳到那一条 (Web 另有 "保存"); 两端常量 `POINT_INFO_ALBUM` (Web `AlbumPage`, 安卓 `AlbumGrid`) | #691 |
 | `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
 | `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |

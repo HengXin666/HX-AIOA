@@ -1,7 +1,8 @@
-import { CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
+import { fileOf, type FileStore } from "../files/store";
 import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
@@ -19,8 +20,40 @@ type Waiter = (ev: Envelope | null) => void;
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
 const RE_SPECIAL = /[.*+?^${}()|[\]\\]/g;
+const IMAGE_RE = /^image\//i;
+const MARK_IMAGE = "[图片] ";
+const MARK_FILE = "[文件] ";
+// String.fromCharCode 一次展开的字节数, 免得大图撑爆参数个数
+const B64_CHUNK = 0x8000;
 /** 转给它的正文去掉 @ 它自己 (后面须是空白或结尾, "@Hark2" 不算), 别人的 @ 留着。 */
 export const dropSelfMention = (text: string, name: string): string => text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=\\s|$)\\s*`, "g"), "").trim();
+
+const base64 = (u: Uint8Array): string => {
+  let s = "";
+  for (let i = 0; i < u.length; i += B64_CHUNK) s += String.fromCharCode(...u.subarray(i, i + B64_CHUNK));
+  return btoa(s);
+};
+
+/** 要随 @ 转过去的附件 (#691): 这条消息自带的, 加上它直接引用的同群那条带的 (客户端发图时不能同时 @, 引用图片再 @ 是带图的常见做法)。 */
+export function attachedFiles(core: Core, ev: Envelope): FileRef[] {
+  const quoted = ev.reply ? core.store.bySeq(ev.reply.seq) : null;
+  const refs = [fileOf(ev), quoted && groupOf(quoted) === groupOf(ev) ? fileOf(quoted) : undefined];
+  return refs.filter((f): f is FileRef => Boolean(f));
+}
+
+/** 附件转成网关的 media (#691): 只收图片, 单张与张数有上限; 超限, 读不到或不是图片的不转, 正文留一行占位。 */
+export async function mediaOf(files: FileStore | undefined, refs: readonly FileRef[]): Promise<{ media: CloudAgentSendMedia[]; marks: string[] }> {
+  const media: CloudAgentSendMedia[] = [];
+  const marks: string[] = [];
+  for (const f of refs) {
+    const image = IMAGE_RE.test(f.mime);
+    const fits = image && media.length < CLOUD_AGENT_SEND_MEDIA_MAX_COUNT && f.size <= CLOUD_AGENT_SEND_MEDIA_MAX_BYTES;
+    const bytes = fits ? await (files?.bytes(f.id) ?? Promise.resolve(null)).catch(() => null) : null;
+    if (bytes && bytes.byteLength <= CLOUD_AGENT_SEND_MEDIA_MAX_BYTES) media.push({ name: f.name, mimeType: f.mime, data: base64(bytes) });
+    else marks.push(`${image ? MARK_IMAGE : MARK_FILE}${f.name}`);
+  }
+  return { media, marks };
+}
 
 /** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function fires(rd: CtxReader, ev: Envelope): boolean {
@@ -89,25 +122,29 @@ export class CtxService {
     const core = this.core();
     let handled = false;
     try {
-      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: legacyText(ev) })).handled;
+      const files = attachedFiles(core, ev);
+      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: legacyText(ev), ...(files.length ? { files } : {}) })).handled;
     } catch (e) {
       console.error("桥接转发出错:", e);
     }
     if (!handled) this.deliver(rd, ev);
   }
 
-  /** 切点 agent.mention.forward 的 core: 接了网关账号就以接入人身份发到它接入时的对话, 正文写明谁在哪个群 @ 它 (提示词 agent-mention-forward); 发不出去记失败。 */
-  async forward(x: { grant: CtxGrant; channel: string; seq: number; by: string; text: string }): Promise<{ handled: boolean; messageId?: string }> {
+  /** 切点 agent.mention.forward 的 core: 接了网关账号就以接入人身份发到它接入时的对话, 正文写明谁在哪个群 @ 它 (提示词 agent-mention-forward), 图片附件随 media 带上; 发不出去记失败。 */
+  async forward(x: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[] }): Promise<{ handled: boolean; messageId?: string }> {
     const g = x.grant;
     const t = g.target;
     if (!t) return { handled: false };
     const core = this.core();
     const u = core.users.get(x.by);
     const name = await botName(core, g, x.channel);
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room: core.chats.chat(x.channel)?.title || x.channel, text: dropSelfMention(x.text, name), name });
+    const { media, marks } = await mediaOf(core.files, x.files ?? []);
+    const said = dropSelfMention(x.text, name);
+    const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room: core.chats.chat(x.channel)?.title || x.channel, text: body, name });
     const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now(), done: 0 };
     try {
-      const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text });
+      const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text, ...(media.length ? { media } : {}) });
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {

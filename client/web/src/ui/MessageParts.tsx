@@ -6,7 +6,7 @@ import { kitToast } from "./kit/feedback";
 import { fileUrl, openFile } from "../core/files";
 import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
-import { KitImageViewer, KitOverlay } from "./kit";
+import { KitImageViewer, KitOverlay, type KitViewerAction } from "./kit";
 
 const BundleView = lazy(() => import("./chat/BundleView"));
 
@@ -63,7 +63,8 @@ export const isImage = (f: FileRef) => f.mime.startsWith("image/");
 
 const shown = (src: string | null | false): string | null | undefined => (src === false ? null : src || undefined);
 
-function GalleryViewer({ start, onClose }: { start: FileRef; onClose: () => void }) {
+/** 按 ChatImages 左右翻的看大图; extra 是底部 "保存" 之外的动作 (群相册的 "在聊天中查看")。 */
+export function GalleryViewer({ start, onClose, extra = [] }: { start: FileRef; onClose: () => void; extra?: KitViewerAction[] }) {
   const list = useContext(ChatImages);
   const all = list.some((f) => f.id === start.id) ? list : [start];
   const [at, setAt] = useState(() => all.findIndex((f) => f.id === start.id));
@@ -85,7 +86,7 @@ function GalleryViewer({ start, onClose }: { start: FileRef; onClose: () => void
       onIndex={setAt}
       onClose={onClose}
       gone={MEDIA_GONE}
-      actions={[{ label: "保存", icon: <Download />, onSelect: (i) => open(all[i]!) }]}
+      actions={[...extra, { label: "保存", icon: <Download />, onSelect: (i) => open(all[i]!) }]}
     />
   );
 }

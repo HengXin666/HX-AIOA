@@ -89,6 +89,9 @@ if (Q.has("media")) {
     ev(bot, "构建周报", 1, { data: { title: "构建周报", severity: "info", html: CARD_HTML } }),
   );
 }
+// 群相册 (#691): &album 再来几张图 (配 &info=album 看网格, &info 看群文件与群相册两行)
+const ALBUM_HUES = ["%23e0a33a", "%2322c55e", "%23ef4444", "%23a855f7", "%2306b6d4", "%23f97316"];
+if (Q.has("album")) MESSAGES.push(...ALBUM_HUES.map((_, i) => ev([lin, xm, me][i % 3]!, "", 2 - i * 0.2, { data: { title: "截图", severity: "info", file: { id: `p${i}`, name: `截图-${i + 1}.png`, size: 180_000 + i * 1000, mime: "image/png" } } })));
 // &progress (#636): 派活进度卡, 同安卓截图的三张样例
 if (Q.has("progress")) {
   // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 在做, Claude Code 卡点, Hark 对话里派的
@@ -254,6 +257,8 @@ function route(url: URL, init?: RequestInit): unknown {
   if (path.endsWith("/projects")) return VIEW;
   if (path.endsWith("/files/f2/link")) return { url: SHOT_SVG, expires: Date.now() + 3600_000 };
   if (path.endsWith("/files/f5/link")) return { url: SHOT_SVG.replace(/%234a6cf7/g, "%23e0a33a"), expires: Date.now() + 3600_000 };
+  const pic = /\/files\/p(\d)\/link$/.exec(path);
+  if (pic) return { url: SHOT_SVG.replace(/%234a6cf7/g, ALBUM_HUES[Number(pic[1])]!), expires: Date.now() + 3600_000 };
   throw Object.assign(new Error("not mocked"), { status: 404 });
 }
 
