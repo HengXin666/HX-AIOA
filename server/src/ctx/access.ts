@@ -1,7 +1,8 @@
-import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KIND_LABEL, DOMAIN_TARGET_PREFIX, type CtxGrant, type CtxGrantTarget, type CtxScope, type TokenAgentKind } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KIND_LABEL, DOMAIN_TARGET_PREFIX, connectGateway, connectRoute, type AgentKind, type AgentMode, type CtxGrant, type CtxGrantTarget, type CtxScope } from "@hx-aioa/protocol";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
+import { ERR_TARGET_KIND, ERR_TARGET_SHAPE } from "./constants";
 import { ownerSees } from "../room-access";
 
 /** 颁发账号看不看得到这个群: 主人同 ownerSees; 子号是成员, 或按 #259 看得到群所在项目。 */
@@ -48,9 +49,9 @@ export function inScope(core: Core, scope: CtxScope, channel: string): boolean {
   }
 }
 
-/** 接入时选的网关账号 (#640): 先验形状, 再验网关属于颁发人, Agent 与账号存在。 */
-export async function checkTarget(core: Core, uid: string, kind: TokenAgentKind, v: unknown): Promise<CtxGrantTarget | undefined> {
-  const target = targetArg(kind, v);
+/** 接入时选的网关账号 (#640 #693): 先验形状与接法, 再验网关属于颁发人, Agent 与账号存在。 */
+export async function checkTarget(core: Core, uid: string, kind: AgentKind, v: unknown, mode?: AgentMode): Promise<CtxGrantTarget | undefined> {
+  const target = targetArg(kind, v, mode);
   if (!target) return target;
   if (!core.l2a.on(CLOUD_AGENT_PLUGIN, uid)) throw new ApiFail(403, "forbidden", "没有云 Agent 网关");
   const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(uid);
@@ -62,12 +63,13 @@ export async function checkTarget(core: Core, uid: string, kind: TokenAgentKind,
   return target;
 }
 
-/** 只验形状 (纯函数, 供不查网关的调用方复用)。 */
-export function targetArg(kind: TokenAgentKind, v: unknown): CtxGrantTarget | undefined {
+/** 只验形状与接法 (纯函数, 供不查网关的调用方复用): 能不能直送看协议接法表 CONNECT_SPECS (#693), 本地 Agent 不行。 */
+export function targetArg(kind: AgentKind, v: unknown, mode?: AgentMode): CtxGrantTarget | undefined {
   if (v === undefined || v === null) return undefined;
+  if (!connectGateway(connectRoute(kind, mode))) throw new ApiFail(400, "bad_request", ERR_TARGET_KIND);
   const t = v as Record<string, unknown>;
   const ok = (x: unknown) => typeof x === "string" && x.trim().length > 0 && x.length <= 128;
-  if (kind !== "cloud-user" || typeof v !== "object" || !ok(t.gateway) || !ok(t.agentId) || (t.accountId !== undefined && !ok(t.accountId))) throw new ApiFail(400, "bad_request", "接入目标要给网关与 Agent");
+  if (typeof v !== "object" || !ok(t.gateway) || !ok(t.agentId) || (t.accountId !== undefined && !ok(t.accountId))) throw new ApiFail(400, "bad_request", ERR_TARGET_SHAPE);
   return { gateway: String(t.gateway).trim(), agentId: String(t.agentId).trim(), ...(t.accountId ? { accountId: String(t.accountId).trim() } : {}) };
 }
 

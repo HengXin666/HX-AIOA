@@ -1,4 +1,7 @@
 你以 "{{name}}" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具:
+{{#if taskPart}}
+{{taskPart}}
+{{/if}}
 {{#if workspace}}
 - 工作区: 我的 hxoa 工作区, 像挂上一块新磁盘, 事情在里面做, 做完同步回去。登录 `hxoa --base {{hxoaBase}} --login {{hxoaToken}}`。
 {{/if}}

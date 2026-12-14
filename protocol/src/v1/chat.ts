@@ -1,7 +1,7 @@
 import { API_V1 } from "./constants";
 import type { AgentPlanState } from "./agent-plan";
 import type { AgentTrigger, SkillReport } from "./agent-skill";
-import type { CloudProduct } from "./ctx";
+import type { CloudProduct, CtxGrantTarget } from "./ctx";
 import type { Envelope } from "./event";
 import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
@@ -95,6 +95,11 @@ export type ChatAgent = {
   task?: string;
   // 接入时主人点的云 Agent 产品 (#571), 网页指引写上产品名
   product?: CloudProduct;
+  // 接入时选的网关账号 (#693): 服务端把整段接入语直送到这里, projectId 是送到的对话
+  target?: CtxGrantTarget;
+  // 接入语经网关送到的时间, 与网页指引第一次被读取的时间; 接入进度第 2, 4 步的依据
+  delivered?: number;
+  opened?: number;
 };
 export type AgentMode = "full" | "push";
 export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
@@ -109,7 +114,8 @@ export type AgentAck = { version: string };
 // 收藏按账号存, 按引用: ev 是原消息的当前版本; gone 表示原消息已撤回 / 删除 / 清空, ev 只剩收藏时的摘要
 export type Favorite = { seq: number; saved: number; ev: Envelope; gone?: boolean };
 // 接入 / 重新接入结果, 只给这一次: prompt 是一句话接入 (网页指引地址里带密钥), key 另给一份方便单独复制
-export type OnboardResult = { agent: ChatAgent; prompt: string; key: string };
+// delivered: 选了网关账号, 服务端已把整段接入语送到 (#693), 不用复制
+export type OnboardResult = { agent: ChatAgent; prompt: string; key: string; delivered?: boolean };
 export type ChatMessages = { messages: Envelope[]; head: number };
 export type ChatCleared = { deleted: number; cleared: number };
 // 资料 / 收藏变化时广播, 客户端据此增量拉取

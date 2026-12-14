@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLI_VERSION, SETUP_TASK_MARK } from "@hx-aioa/protocol";
+import { CLI_VERSION } from "@hx-aioa/protocol";
 import { agentGuide, agentSetup, setupFor } from "../src/agent-prompt";
 
 const BASE = "https://aioa.example.com";
+const TASK_HEAD = "我要你做的事";
 const PINNED = `https://github.com/HengXin666/HX-AIOA/releases/download/cli-v${CLI_VERSION}`;
 
-test("接入语: 先写来源与密钥范围, 任务单独一段, 再按编号列步骤 (#165)", () => {
+test("接入语: 身份与背景, 任务原话单独一段, 再列安装与登录, 接法, 更新 (#165 #693)", () => {
   const p = agentSetup(BASE, { title: "福利羊毛", channel: "c_demo", setup: 1, key: "k_1", task: "整理最新帖子" });
-  assert.ok(p.indexOf("背景:") < p.indexOf(SETUP_TASK_MARK));
-  assert.ok(p.indexOf(SETUP_TASK_MARK) < p.indexOf("1. 装命令行"));
+  assert.ok(p.indexOf("背景:") < p.indexOf(TASK_HEAD));
+  assert.ok(p.indexOf(TASK_HEAD) < p.indexOf("- 装命令行"));
   assert.match(p, /源码公开在 https:\/\/github\.com\/HengXin666\/HX-AIOA/);
-  assert.match(p, /\n\n整理最新帖子\n\n/, "任务前后空行, 一眼能看到");
-  assert.match(p, /2\. 登录: hxaioa login https:\/\/aioa\.example\.com k_1/);
-  assert.match(p, /4\. 建一个定时任务, 内容是下面这段/);
+  assert.match(p, /\n「整理最新帖子」\n\n/, "任务原话单独一段, 一眼能看到");
+  assert.match(p, /- 登录: hxaioa login https:\/\/aioa\.example\.com k_1/);
+  assert.match(p, /\n建一个定时任务, 内容是下面这段/);
   assert.match(p, /\n用 hx-aioa skill 处理群 "福利羊毛" \(c_demo\) 一轮。每轮任务: 整理最新帖子\n/);
   assert.doesNotMatch(p, /触发语/, "不对主人说触发语");
 });
@@ -50,11 +51,11 @@ test("插件 Agent 的接入语: 用插件的任务, 不留占位, 定时内容�
   const plugin = { name: "点子待办", task: "把新想法整理成待办, 每条消息都回应。" };
   const p = agentSetup(BASE, { title: "点子待办", channel: "点子待办", setup: 1, key: "k_1", plugin });
   assert.match(p, /这个群归插件 "点子待办", 你负责: 把新想法整理成待办, 每条消息都回应。细则随 skill 一起装上/);
-  assert.ok(!p.includes(SETUP_TASK_MARK) && !p.includes("发出前把这一行换成你的任务"), "不让主人填任务");
+  assert.ok(!p.includes(TASK_HEAD) && !p.includes("发出前把这一行换成你的任务"), "不让主人填任务");
   assert.match(p, /\n用 hx-aioa skill 处理群 "点子待办" 一轮。\n/);
   assert.doesNotMatch(p, /每轮任务/);
   const again = agentSetup(BASE, { title: "点子待办", channel: "点子待办", setup: 2, plugin });
-  assert.match(again, /3\. 把原来那个定时任务的内容换成下面这段:\n\n用 hx-aioa skill 处理群 "点子待办" 一轮。\n/);
+  assert.match(again, /\n把原来那个定时任务的内容换成下面这段:\n\n用 hx-aioa skill 处理群 "点子待办" 一轮。\n/);
   assert.doesNotMatch(again, /原样保留|hxaioa login/);
 });
 
@@ -63,10 +64,10 @@ test("接入语够短: 新接入不超过 24 行 (含任务段的空行)", () =>
   assert.ok(p.split("\n").length <= 24, p);
 });
 
-test("接入语: 没写任务时留醒目的占位, 定时内容指回那一段", () => {
+test("接入语: 任务来自面板, 没写时不留要主人手改的占位 (#693)", () => {
   const p = agentSetup(BASE, { title: "福利羊毛", channel: "福利羊毛", setup: 1, key: "k_1" });
-  assert.match(p, /<发出前把这一行换成你的任务/);
-  assert.match(p, new RegExp(`每轮任务: <上面 "${SETUP_TASK_MARK}" 的原文>`));
+  assert.doesNotMatch(p, /发出前把这一行换成你的任务|=====|每轮任务/);
+  assert.ok(!p.includes(TASK_HEAD));
 });
 
 test("定时内容: 群名就是 channel 时不重复; 不再带更新授权", () => {
@@ -79,9 +80,9 @@ test("重新设置用的接入语: 不含密钥, 登录与任务段, 保留原�
   const p = agentSetup(BASE, { title: "福利羊毛", channel: "c_demo", setup: 2 });
   assert.match(p, /帮我重新设置 HX-AIOA 群 "福利羊毛" 的接入/);
   assert.doesNotMatch(p, /密钥是我|hxaioa login/);
-  assert.ok(!p.includes(SETUP_TASK_MARK));
-  assert.match(p, /2\. 装 skill[\s\S]*--setup 2/);
-  assert.match(p, /3\. 把原来那个定时任务的内容换成下面这段[\s\S]*每轮任务: <原来定时任务里写的任务, 原样保留>/);
+  assert.ok(!p.includes(TASK_HEAD));
+  assert.match(p, /- 装 skill[\s\S]*--setup 2/);
+  assert.match(p, /\n把原来那个定时任务的内容换成下面这段[\s\S]*每轮任务: 原来定时任务里写的任务, 原样保留/);
 });
 
 test("四种接入语都不写解释密钥与自辩的话 (#571)", () => {
