@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, type AgentProduct, sessionState, sessionViaOf, type AgentSession, type AgentSessionRead, type CtxGrant, type HxoaActivity, type HxoaAgentActivity, type HxoaState, type HxoaToken, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, type AgentProduct, sessionState, sessionViaOf, type AgentSession, type AgentSessionRead, type CtxGrant, type HxoaActivity, type HxoaAgentActivity, type HxoaState, type HxoaToken, type MappedAgent, type MappedAgentState, type Mapping, type MappingStatus, type WsBindStatus, withBinds } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import type { MappingStore } from "./mapping";
 import type { HxoaHub } from "./plugin";
@@ -97,7 +97,7 @@ export async function readStatus(svc: HxoaService, store: MappingStore, m: Mappi
  * 切点 workspace.status.read 的 core: 实现 (#612 P10): hxoad 推送新鲜时用推送 (不打 hxoad), 3 分钟没心跳给离线;
  * 没收到过心跳就轮询, 轮询读到在线时顺手补登记推送 (按重试间隔)。
  */
-export async function readMapped(hub: HxoaHub, m: Mapping, origin: string, now = Date.now(), productOf: ProductOf = NO_PRODUCT): Promise<MappingStatus> {
+async function readBind(hub: HxoaHub, m: Mapping, origin: string, now: number, productOf: ProductOf): Promise<MappingStatus> {
   const grants = new Map(hub.mappings.links(m.conn).map((l) => [l.tok, l.grant]));
   const pushed = hub.live.status(m, grants, hub.mappings.unrevoked(m.conn), now);
   if (pushed) return { ...pushed, agents: pushed.agents.map((a) => withGrant(a, hub.mappings, productOf)) };
@@ -112,6 +112,23 @@ export async function readMapped(hub: HxoaHub, m: Mapping, origin: string, now =
   const core = hub.core();
   if (s.online && core) await observeAgents(core, hub, m.conn, obsOfStatus(m, s, act), now).catch((e: unknown) => console.error("进度卡更新失败:", e));
   return s;
+}
+
+/** 多个绑定 (#700): 每个绑定照单个映射读, 合成一份; 至少一个在线算在线, 每行带所在的接入与工作区。 */
+export async function readMapped(hub: HxoaHub, m: Mapping, origin: string, now = Date.now(), productOf: ProductOf = NO_PRODUCT): Promise<MappingStatus> {
+  const parts = await Promise.all(m.binds.map((b) => readBind(hub, withBinds(m, [b]), origin, now, productOf)));
+  const binds: WsBindStatus[] = m.binds.map((b, i) => {
+    const name = parts[i]!.wsName ?? b.name;
+    return { conn: b.conn, ws: b.ws, ...(name ? { name } : {}), ...(b.host ? { host: b.host } : {}), ...(b.note ? { note: b.note } : {}), online: parts[i]!.online };
+  });
+  const wsName = binds[0]?.name;
+  return {
+    online: parts.some((p) => p.online),
+    checkedAt: Math.min(...parts.map((p) => p.checkedAt)),
+    ...(wsName ? { wsName } : {}),
+    binds,
+    agents: parts.flatMap((p, i) => p.agents.map((a) => ({ ...a, conn: m.binds[i]!.conn, ws: m.binds[i]!.ws }))),
+  };
 }
 
 type Entry = { at: number; status: Promise<MappingStatus> };
@@ -132,14 +149,14 @@ export class StatusCache {
     return status;
   }
 
-  drop(m: Pick<Mapping, "owner" | "conn" | "ws">): void {
+  drop(m: Pick<Mapping, "owner" | "binds">): void {
     this.hits.delete(this.key(m));
   }
 
-  /** 推送改了这条接入的状态: 它上面的映射都重读。 */
+  /** 推送改了这条接入的状态: 用到它的映射都重读。 */
   dropConn(conn: string): void {
-    for (const k of this.hits.keys()) if (k.split("\n")[1] === conn) this.hits.delete(k);
+    for (const k of this.hits.keys()) if (k.split("\n").slice(1).includes(conn)) this.hits.delete(k);
   }
 
-  private key = (m: Pick<Mapping, "owner" | "conn" | "ws">) => `${m.owner}\n${m.conn}\n${m.ws}`;
+  private key = (m: Pick<Mapping, "owner" | "binds">) => [m.owner, ...m.binds.flatMap((b) => [b.conn, b.ws])].join("\n");
 }

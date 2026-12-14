@@ -1,10 +1,11 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
+import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
 
 // 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
@@ -56,7 +57,11 @@ export type GrantPoints = {
   "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; at: number }; out: { cards: number } };
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": { in: { uid: string; number: number }; out: { title?: string; url?: string; repo?: string } };
+  // 注入 Agent 上下文的工作区 (#700): channel 定位群 (没有时按 grant 的范围), grant 是看的 Agent; token 是外接令牌明文, 只在接入说明与网页指引有, 切面用它解出各自连接令牌
+  // mint: 要发给这个 Agent 的 (网页指引, 转发, 派活), 授权颁发后才加的绑定补发连接令牌, 新令牌的明文放进结果
+  "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
 };
+export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;
 type In<P extends GrantPoint> = GrantPoints[P]["in"];
 type Out<P extends GrantPoint> = GrantPoints[P]["out"];
@@ -93,12 +98,14 @@ const BUSY = "agent.mention.work";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
+const WS_CTX = "workspace.context";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
 
 function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
-  const chain = core.l2a.aspects(point);
+  // 没有插件宿主的 Core (单测, 工具) 只跑 core:
+  const chain = core.l2a?.aspects(point) ?? [];
   const at = (i: number, x: In<P>): Promise<Out<P>> => {
     const a = chain[i];
     return a ? a.run(x, (y = x) => at(i + 1, y)) : inner(x);
@@ -194,3 +201,19 @@ export const prEvent = (core: Core, x: In<typeof PR>) => run(core, PR, x, async 
 
 /** issue 标题: core: 不知道。 */
 export const issueRead = (core: Core, x: In<typeof ISSUE_READ>) => run(core, ISSUE_READ, x, async () => ({}));
+
+/** 注入上下文的工作区: core: 没有。 */
+export const workspaceContext = (core: Core, x: In<typeof WS_CTX>) => run(core, WS_CTX, x, async () => ({ list: [] }));
+
+/** 工作区列表渲染成一段 (提示词 agent-workspaces, 每行 agent-workspace-line), 不替 Agent 选; 没有工作区回空串。 */
+export function workspacesText(book: PromptBook, list: readonly WsContext[]): string {
+  if (!list.length) return "";
+  const line = (w: WsContext) => say(book, "agent-workspace-line", { name: w.name, host: w.host ?? "", path: w.path ?? "", note: w.note ?? "", base: w.base ?? "", token: w.token ?? "", profile: w.profile ?? "" }).trimEnd();
+  return say(book, "agent-workspaces", { lines: list.map(line).join("\n"), count: String(list.length) }).trimEnd();
+}
+
+/** 要发给某个已接入 Agent 的工作区一段 (转发, 派活): 补发后来加的绑定, 只有这次新建的带登录; 外接令牌明文不在手上, 旧的解不出也不带。 */
+export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, { ...x, mint: true })).list);
+
+/** 某个 Agent 或群看到的工作区一段, 不带令牌。 */
+export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));

@@ -24,9 +24,10 @@
 
 | 类型 (`mapping.ts`) | 字段 | 存在哪 | 说明 |
 | --- | --- | --- | --- |
-| `Mapping` | `id`, `scope` (`CtxScope` 里的 project / domain / room), `conn` (hxoa 接入 id), `ws` (hxoa 工作区 id), `owner` (建映射的账号), `created` | 建映射账号的 hxoa 插件数据 (`ctx.table`) | 一个范围最多一条; 强制 worker 模式 (每个 Agent 一个工作树与分支 `hxoa/<名字>-<令牌id>`) |
+| `Mapping` | `id`, `scope` (`CtxScope` 里的 project / domain / room), `binds: WsBind[]` (#700, 1 到 8 个), `conn` `ws` (第一个绑定, 只给旧客户端读), `owner` (建映射的账号), `created` | 建映射账号的 hxoa 插件数据 (`ctx.table`) | 一个范围最多一条; 强制 worker 模式 (每个 Agent 一个工作树与分支 `hxoa/<名字>-<令牌id>`) |
+| `WsBind` | `conn` (hxoa 接入 id), `ws` (hxoa 工作区 id), `note?` (一句用途, 最多 60 字), `name?` `path?` `host?` (服务端绑定时记的快照, host 是接入名) | 同上 | 主人 2026-12-15: "像工作区这种也应该允许一个项目绑定多个工作区, 然后由上下文直接注入 AI 这边, 让它自己去选取"; 可来自不同接入 (如本机与 VPS) |
 | `MappingLevel` | `room` / `domain` / `project` | 协议常量 `MAPPING_LEVELS` | 顺序即优先级, 近的在前 |
-| `AgentLink` | `grant` (外接令牌 id `ctx_...`, 主键), `conn`, `tok` (hxoa 连接令牌 id) | 同上 | 一条授权的两半, 第 5 节 |
+| `AgentLink` | `grant` (外接令牌 id `ctx_...`), `conn`, `tok` (hxoa 连接令牌 id), `ws` | 同上, 表 `hxoa_links` 主键 (`grant`, `conn`, `tok`) | 一条授权 = 外接令牌 + 每个绑定一把连接令牌, 第 5 节 |
 | `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway` `agentId` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?`, `endedAt?` | 同上, 表 `hxoa_session` 每轮一行 (主键 外接令牌 + `gen`) | 云 Agent 的对话绑定, 第 7 节 |
 | `MappingStatus` | `online`, `checkedAt`, `agents: MappedAgent[]` | 不落库, 现算 (5 秒缓存) | 群信息 "工作区" 段读它 |
 | `MappedAgent` | `tok`, `grant?`, `product?` (经映射接入时主人点的产品), `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `online?` (hxoa 算的 3 分钟内有请求), `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
@@ -67,7 +68,7 @@ hxoa 插件按账号存数据 (`data:"own"`): hxoa 接入, 管理令牌 `hxadm_`
 不建第三套令牌。云 Agent 经映射接入时, 一次颁发两把, 以外接令牌 id 为主键记 `AgentLink`:
 
 1. 接入窗口选了云 Agent 且群有映射, 名称正下方多一行 "同时接入工作区" (默认开); 这一行不随产品与开关挪位, 高级设置一律在它下面 (#630)。
-2. 服务端颁发外接令牌 (`CtxGrantCreate` 带 `workspace: true`, `expires = MAPPING_TOKEN_EXPIRES`), 再用 `owner` 的管理令牌在 hxoad 建连接令牌 (名字 = Agent 名, worker 模式), 记 `AgentLink`。第二步失败就收回第一步, 不留半条。
+2. 服务端颁发外接令牌 (`CtxGrantCreate` 带 `workspace: true`, `expires = MAPPING_TOKEN_EXPIRES`), 再用 `owner` 的管理令牌在每个绑定的 hxoad 上各建一把连接令牌 (名字 = Agent 名, worker 模式, #700), 每把记一行 `AgentLink`。哪把失败就收回已建的与外接令牌, 不留半条。颁发后才加的绑定在下次发给它东西 (@ 转发, 派活, 网页指引) 时补发, 登录随那次带上; 建失败的下次再补, 同一条授权的补发排队, 不重复建。
 3. 本地 Agent 本来就在本机目录里, 只拿外接令牌, 不经映射。
 
 吊销级联: 外接令牌现在有三条删除路, 都改成走同一个切点 `agent.grant.revoke`, 它的 `core:` 实现删外接令牌, 再按 `AgentLink` 调 hxoa `DELETE tokens/{tok}`:
@@ -191,6 +192,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 
 | 切点 | 入参 → 结果 | `core:` 实现 | 期 |
 | --- | --- | --- | --- |
+| `workspace.context` (#700) | (看的 Agent `grant?`, 群 `channel?`, 外接令牌明文 `token?`, 补发 `mint?`) → `WsContext[]` (名字, 主机, 路径, 用途, hxoad 地址, `HXOA_PROFILE`, 有明文时的连接令牌) | core: 空; hxoa 切面按群 (没有时按授权范围) 解析映射, 列全部绑定, 有明文时解出它那把的连接令牌; 提示词 `agent-workspaces` / `agent-workspace-line` 渲染, 接入说明, 网页指引, 初始化提示, @ 转发, 定时巡群 `next` 与 `ctx/me` 都带, 不替 Agent 选 | #700 |
 | `workspace.mapping.resolve` | (映射列表, 群的位置) → `MappingHit` 或 null | `resolveMapping` (群 > 域 > 项目) | P0 登记, P4 接上 |
 | `perm.check` 动作 `mapping.set` `mapping.view` `workspace.agent.revoke` `workspace.session.reset` | (谁, 动作, 范围) → 允许 / 拒绝 | 第 4 节的表 | P4 P12 |
 | `workspace.status.read` | (映射, 看的人) → `MappingStatus` | 用 `owner` 管理令牌聚合 hello / state / activity, 5 秒缓存 | P4 |
@@ -216,9 +218,9 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.reply.notify` | (hxoa Agent 动态) → 提醒 | 现有 `hxoa/watch.ts` 文案, 卡点进 "需要你看" | P11 |
 | `ui.pview.cards` `ui.pview.rail` `ui.pview.chips` `ui.pview.attention` | 节点 → 画法 | 两端通用渲染器 (`withPoint` / `Point`) | P2 |
 | `ui.pview.row.actions` (列表型) | 行 → 常显动作 | 连接提示 / 合并 / 删除, 删除带确认 | P2 |
-| `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区映射" 段; Agent 行 → 吊销 / 重置会话 | 第 10 节 | P5 P6 P12 |
+| `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区映射" 段; Agent 行 → 吊销 / 重置会话; 多个绑定时每个工作区一组 (组头 名字 · 接入 + 各自在线, Agent 按所在的接入与工作区归组, 协议 `bindGroups`, #700) | 第 10 节 | P5 P6 P12 #700 |
 | `ui.group.agent.actions` (列表型) | 群资料 → 外接 Agent 行 → 管理弹层 (接的账号与 "回复归档到群" 开关) | 只有颁发人能打开; 开关默认开, 关掉后网关回复不再转进群 | #641 |
-| `ui.project.mapping` | 项目 / 域设置 → 映射行 | 选接入与工作区, 显示继承来源 | P5 P6 |
+| `ui.project.mapping` | 项目 / 域设置 → 映射行与弹层 | 弹层是绑定列表 (每行 工作区名 · 接入名, 次行用途, 行尾移除) + 添加工作区 (接入, 工作区, 可选用途, 加入), 保存整张; 行上一个写名字, 多个写个数, 显示继承来源 (#700) | P5 P6 #700 |
 | `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
 | `ui.connect.live` | 接入窗口 → 自动接入后 | 窗口加大, 上面接入进度, 下面就地嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框发消息; Web `cloudagent/Conversation.tsx`, 安卓 `cloudagent/CloudAgentChat.kt`), 不再跳去云 Agent 页 | #647 #653 |

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { resolveMapping, parseMapping, parseMappingStatus, parseMappingScopeKey, mappingScopeKey, resetSession, sessionStep, sessionState, MAPPING_TOKEN_EXPIRES } = await import("@hx-aioa/protocol");
+const { bindGroups, resolveMapping, parseMapping, parseMappingStatus, parseMappingScopeKey, mappingScopeKey, resetSession, sessionStep, sessionState, MAPPING_TOKEN_EXPIRES } = await import("@hx-aioa/protocol");
 
 type Mapping = Exclude<ReturnType<typeof parseMapping>, string>;
 type Session = Parameters<typeof resetSession>[0];
@@ -12,7 +12,11 @@ const DOMAIN = "d_dev";
 const ROOM = "g-612";
 const place = { project: PROJECT, domain: DOMAIN, channel: ROOM };
 
-const map = (id: string, scope: Mapping["scope"], over: Partial<Mapping> = {}): Mapping => ({ id, scope, conn: "hx1", ws: "HX-AIOA", owner: "u-owner", created: T0, ...over });
+const map = (id: string, scope: Mapping["scope"], over: Partial<Mapping> = {}): Mapping => {
+  const conn = over.conn ?? "hx1";
+  const ws = over.ws ?? "HX-AIOA";
+  return { id, scope, owner: "u-owner", created: T0, ...over, binds: [{ conn, ws }], conn, ws };
+};
 const onProject = map("m-p", { kind: "project", id: PROJECT });
 const onDomain = map("m-d", { kind: "domain", id: `d:${DOMAIN}` }, { ws: "HX-AIOA-dev" });
 const onRoom = map("m-r", { kind: "room", channel: ROOM }, { ws: "HX-AIOA-612" });
@@ -47,6 +51,8 @@ test("同一层有两条时取最新建的", () => {
 
 test("parseMapping 收好的, 拒坏的", () => {
   for (const m of [onProject, onDomain, onRoom]) assert.deepEqual(parseMapping(JSON.parse(JSON.stringify(m))), m);
+  const { binds: _b, ...legacy } = onProject;
+  assert.deepEqual(parseMapping(legacy), onProject, "#700 前只有 conn / ws 的行当一个绑定");
   const bad: [string, unknown][] = [
     ["不是对象", "m"],
     ["工作区范围不能挂映射", { ...onProject, scope: { kind: "workspace", id: "w:1" } }],
@@ -54,7 +60,10 @@ test("parseMapping 收好的, 拒坏的", () => {
     ["域 id 没有 d:", { ...onDomain, scope: { kind: "domain", id: DOMAIN } }],
     ["只有前缀", { ...onProject, scope: { kind: "project", id: "j:" } }],
     ["群没有 channel", { ...onRoom, scope: { kind: "room" } }],
-    ["没有 conn", { ...onProject, conn: "" }],
+    ["旧行没有 conn", { ...onProject, binds: undefined, conn: "" }],
+    ["绑定没有 conn", { ...onProject, binds: [{ conn: "", ws: "w" }] }],
+    ["绑定是空的", { ...onProject, binds: [] }],
+    ["同一个工作区绑两次", { ...onProject, binds: [{ conn: "c", ws: "w" }, { conn: "c", ws: "w" }] }],
     ["created 不是数", { ...onProject, created: "today" }],
   ];
   for (const [why, raw] of bad) assert.equal(typeof parseMapping(raw), "string", why);
@@ -110,4 +119,29 @@ test("重置会话: gen 加一, 清初始化与网关对话; 不交出旧对话 
 
 test("映射令牌不过期: 比任何现实时间都大", () => {
   assert.ok(MAPPING_TOKEN_EXPIRES > Date.parse("2999-01-01T00:00:00Z"));
+});
+
+test("群信息按工作区分组 (#700): 每个绑定一组, Agent 按所在的接入与工作区归组, 认不出的归第一组; 旧服务端没给 binds 时按映射的绑定", () => {
+  const agent = (tok: string, at?: { conn: string; ws: string }) => ({ tok, name: tok, state: "idle" as const, ...at });
+  const binds = [
+    { conn: "home", ws: "a1", name: "HX-AIOA", host: "本机", note: "主仓" },
+    { conn: "vps", ws: "b2", name: "HX-Home", host: "VPS" },
+  ];
+  const status = {
+    online: true,
+    binds: [
+      { conn: "home", ws: "a1", name: "HX-AIOA", host: "本机", note: "主仓", online: true },
+      { conn: "vps", ws: "b2", name: "HX-Home", host: "VPS", online: false },
+    ],
+    agents: [agent("t1", binds[0]), agent("t2", binds[1]), agent("t3", { conn: "vps", ws: "a1" }), agent("t4")],
+  };
+  const g = bindGroups(status, binds);
+  assert.deepEqual(g.map((x) => [x.bind.name, x.bind.online, x.agents.map((a) => a.tok)]), [["HX-AIOA", true, ["t1", "t3", "t4"]], ["HX-Home", false, ["t2"]]]);
+  const old = bindGroups({ online: false, wsName: "HX-AIOA 新名", agents: [agent("t1")] }, binds);
+  assert.deepEqual(old.map((x) => x.bind), [
+    { conn: "home", ws: "a1", name: "HX-AIOA 新名", host: "本机", note: "主仓", online: false },
+    { conn: "vps", ws: "b2", name: "HX-Home", host: "VPS", online: false },
+  ]);
+  assert.deepEqual(old[0]!.agents.map((a) => a.tok), ["t1"]);
+  assert.deepEqual(bindGroups({ online: true, agents: [] }, []), [], "没有绑定就没有组");
 });

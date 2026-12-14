@@ -1,4 +1,4 @@
-import { MANUAL_PASTE_LINE, PATH_CHATS, PATH_CTX_GRANTS, PATH_HXOA, type ChatMeta, type ChatWorkspace, type HxoaConn, type HxoaState, type MappedAgent, type Mapping, type MappingLevel, type MappingRead, type MappingScope, type UserPublic } from "@hx-aioa/protocol";
+import { MANUAL_PASTE_LINE, PATH_CHATS, PATH_CTX_GRANTS, PATH_HXOA, type ChatMeta, type ChatWorkspace, type HxoaConn, type HxoaState, type MappedAgent, type Mapping, type MappingLevel, type MappingRead, type MappingScope, type UserPublic, type WsBind, withBinds } from "@hx-aioa/protocol";
 import { MOCK_BOTS, MOCK_CHATS, MOCK_ME, MOCK_NOW, MOCK_USERS } from "../../../core/projects-mock";
 import { adminRoute } from "../../project/admin-mock";
 import type { MockRoute } from "../../dev/harness";
@@ -11,7 +11,7 @@ const CONN = "c_home";
 const WS_ID = "a1b2";
 const OTHER = "u_lw";
 
-export const WS_SCENES = ["root", "inherited", "override", "offline", "pending", "resetask", "reset", "revokeask", "revoke", "member", "gone", "edit", "overedit", "drop", "project", "domainmenu", "domain"] as const;
+export const WS_SCENES = ["root", "inherited", "override", "offline", "pending", "resetask", "reset", "revokeask", "revoke", "member", "gone", "edit", "overedit", "drop", "project", "projectedit", "projectempty", "domainmenu", "domain"] as const;
 export type WsScene = (typeof WS_SCENES)[number];
 
 const ckpt = (phase: string, decision: string, ago: number) => ({ phase, decision, at: new Date(now - ago * MIN).toISOString() });
@@ -38,7 +38,12 @@ export const dropHxoad = () => void (down = true);
 // 吊销过的不再列 (同服务端)
 const revoked = new Set<string>();
 const scopeKey = (s: MappingScope) => (s.kind === "room" ? `r:${s.channel}` : s.id);
-const mapping = (scope: MappingScope, owner = MOCK_ME): Mapping => ({ id: `map_${scopeKey(scope)}`, scope, conn: CONN, ws: WS_ID, owner, created: MOCK_NOW });
+// 项目层绑了两个工作区 (#700): 台式机上的主仓与笔记本上的组件库; 群覆盖只绑一个
+const BINDS: WsBind[] = [
+  { conn: CONN, ws: WS_ID, note: "主仓", name: "HX-AIOA", path: "/home/hx/HX-AIOA", host: "家里的台式机" },
+  { conn: "c_lap", ws: "c5c6", note: "组件库", name: "HX-UI", path: "/home/hx/HX-UI", host: "笔记本" },
+];
+const mapping = (scope: MappingScope, owner = MOCK_ME): Mapping => withBinds({ id: `map_${scopeKey(scope)}`, scope, owner, created: MOCK_NOW }, scope.kind === "room" ? BINDS.slice(0, 1) : BINDS);
 const PROJECT: MappingScope = { kind: "project", id: "j:dev" };
 const ROOM: MappingScope = { kind: "room", channel: WS_CH };
 
@@ -66,14 +71,19 @@ function workspaceOf(scene: WsScene): ChatWorkspace {
   const owner = scene === "member" || scene === "gone" ? "u_zy" : MOCK_ME;
   const m = mapping(level === "room" ? ROOM : PROJECT, owner);
   const online = !down;
-  const agents = (!online ? [] : scene === "pending" ? PENDING_AGENTS : AGENTS).filter((a) => !revoked.has(a.tok));
-  return { mapping: m, level, status: { online, checkedAt: now - 4000, ...(online ? { wsName: "HX-AIOA" } : {}), agents }, ...(scene === "gone" ? { ownerGone: true } : {}) };
+  // 两个绑定时 Codex 在笔记本的 HX-UI 上, 其余在主仓 (#700 按工作区分组)
+  const at = (a: MappedAgent) => m.binds[a.tok === "e5e6" && m.binds.length > 1 ? 1 : 0]!;
+  const agents = (!online ? [] : scene === "pending" ? PENDING_AGENTS : AGENTS).filter((a) => !revoked.has(a.tok)).map((a) => ({ ...a, conn: at(a).conn, ws: at(a).ws }));
+  // inherited 场景的第二个绑定 (笔记本) 离线: 头部要写 "1 个离线", 不被另一个在线盖住 (#700 盲审)
+  const binds = m.binds.map((b, i) => ({ conn: b.conn, ws: b.ws, ...(b.name ? { name: b.name } : {}), ...(b.host ? { host: b.host } : {}), ...(b.note ? { note: b.note } : {}), online: online && !(scene === "inherited" && i > 0) }));
+  return { mapping: m, level, status: { online, checkedAt: now - 4000, ...(online ? { wsName: "HX-AIOA" } : {}), binds, agents }, ...(scene === "gone" ? { ownerGone: true } : {}) };
 }
 
 function mappingReadOf(scene: WsScene, key: string): MappingRead {
   const ws = workspaceOf(scene);
   const hit = ws.mapping ? { mapping: ws.mapping, level: ws.level } : null;
   if (key === `r:${WS_CH}`) return { mapping: OVERRIDE.includes(scene) ? hit!.mapping : null, effective: hit };
+  if (key === "j:dev" && scene === "projectempty") return { mapping: null, effective: null };
   if (key === "j:dev" || key === "j:product") return { mapping: key === "j:dev" ? mapping(PROJECT) : mapping({ kind: "project", id: "j:product" }), effective: null };
   return { mapping: null, effective: { mapping: mapping({ kind: "project", id: "j:product" }), level: "project" } };
 }

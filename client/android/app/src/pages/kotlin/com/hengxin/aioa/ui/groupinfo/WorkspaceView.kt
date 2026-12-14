@@ -111,19 +111,33 @@ private fun WorkspaceLines(ws: ChatWorkspace, s: WorkspaceShow, agents: List<Map
     val c = Aioa.colors
     val online = ws.status?.online == true && !ws.ownerGone
     val level = ws.level ?: m.level
+    // 多个绑定 (#700): 头一行写个数, 下面每个工作区一组 (组头 名字 · 接入, 各自在线), Agent 归到所在的组
+    val all = Workspace.groups(ws)
+    val groups = all.takeIf { it.size > 1 }
+    val off = Workspace.offlineCount(all, online)
+    val health = Workspace.healthLabel(off, all.size)
+    val tone = if (off <= 0) KitTone.Success else if (off >= maxOf(all.size, 1)) KitTone.Muted else KitTone.Warning
     KitRow(
-        s.wsLabel ?: ws.wsName ?: Workspace.fallbackName(m.ws),
-        listOfNotNull(Workspace.inherit(level, s.place), s.connLabel).joinToString(" · "),
+        if (groups != null) Workspace.bindsLabel(m) ?: Workspace.TITLE else s.wsLabel ?: ws.wsName ?: Workspace.fallbackName(m.ws),
+        listOfNotNull(Workspace.inherit(level, s.place), if (groups != null) null else s.connLabel).joinToString(" · "),
         lead = { GlassGlyph("folder") },
         // 建映射的人走了是读不到, 不是 hxoad 离线
-        tags = listOf(if (ws.ownerGone) KitTag(Workspace.UNKNOWN, KitTone.Muted) else if (online) KitTag(Workspace.ONLINE, KitTone.Success) else KitTag(Workspace.OFFLINE, KitTone.Muted)),
+        tags = listOf(if (ws.ownerGone) KitTag(Workspace.UNKNOWN, KitTone.Muted) else KitTag(health, tone)),
         end = onMapping?.let { { MetaChevron() } },
         onClick = onMapping,
     )
     if (ws.ownerGone) KitRow(Workspace.OWNER_GONE, Workspace.ownerGoneSub(level), subLines = 2, lead = { GlassGlyph("user", c.warning) })
     if (agents.isEmpty() && s.pending.isEmpty() && !ws.ownerGone) KitRow(Workspace.EMPTY, Workspace.EMPTY_SUB, subLines = 2, lead = { GlassGlyph("agent") })
     // hxoad 离线 (或建映射的人已走) 时行上是离线前的样子, 不是实时的
-    agents.forEach { a -> AgentLine(a, a.tok in s.acts, s.now, !online, s.connLabel, onRevoke, onReset) }
+    if (groups == null) agents.forEach { a -> AgentLine(a, a.tok in s.acts, s.now, !online, s.connLabel, onRevoke, onReset) }
+    else if (agents.isNotEmpty()) groups.forEach { g ->
+        val on = online && g.bind.online
+        KitRow(
+            Workspace.bindTitle(g.bind), Workspace.groupSub(g), lead = { GlassGlyph("folder") },
+            tags = listOf(if (on) KitTag(Workspace.ONLINE, KitTone.Success) else KitTag(Workspace.OFFLINE, KitTone.Muted)),
+        )
+        g.agents.forEach { a -> AgentLine(a, a.tok in s.acts, s.now, !on, g.bind.host, onRevoke, onReset) }
+    }
     s.pending.forEach { a ->
         KitRow(a.name, Workspace.pendingSub(s.connLabel), dim = true, subLines = 2, lead = { KitAvatar(a.tok, FACE, Face.Agent(null)) }, tags = listOf(KitTag(Workspace.PENDING_TAG, KitTone.Warning)))
     }

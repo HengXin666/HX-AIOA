@@ -13,6 +13,7 @@ import {
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import { ApiFail, clampInt, json } from "../http";
 import { cardRefOk } from "../room-access";
+import { workspaceContext } from "./grant-points";
 import { type EventStore, groupOf } from "../store";
 import { ctxRooms } from "./access";
 import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CTX_REPLY_SCAN, ERR_CTX_ANCHOR, ERR_CTX_GONE, ERR_CTX_ROOM, NEWEST } from "./constants";
@@ -41,9 +42,11 @@ export function lastOf(store: EventStore, room: string): Envelope | undefined {
   return store.groupBefore(room, MAX_SEQ, 1)[0];
 }
 
-export function me(c: CtxReq): Response {
+/** 令牌自己的信息; 范围映射了工作区时带全部工作区 (#700, 不含令牌)。 */
+export async function me(c: CtxReq): Promise<Response> {
   const g = c.grant;
-  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: c.core.store.head() } satisfies CtxMe);
+  const workspaces = (await workspaceContext(c.core, { grant: g })).list.map(({ token: _t, ...w }) => w);
+  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: c.core.store.head(), ...(workspaces.length ? { workspaces } : {}) } satisfies CtxMe);
 }
 
 export function rooms(c: CtxReq): Response {

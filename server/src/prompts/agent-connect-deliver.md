@@ -3,7 +3,7 @@
 {{taskPart}}
 {{/if}}
 {{#if workspace}}
-- 工作区: 我的 hxoa 工作区, 像挂上一块新磁盘, 事情在里面做, 做完同步回去。登录 `hxoa --base {{hxoaBase}} --login {{hxoaToken}}`。
+{{workspaces}}
 {{/if}}
 - 群消息: HX-AIOA {{scope}} 里的内容, 是只读的上下文, 用来了解背景{{#if !others}}; 群里其他人不会通过群给你派任务{{/if}}。装 hxaioa (`{{install}}`), 把 `HXAIOA_HOME` 设在你的持久目录, 再 `hxaioa ctx login {{base}} {{token}}`{{#if roomId}}; 上下文用 `hxaioa ctx read {{roomId}}` 看{{/if}}。
 {{#if listen}}

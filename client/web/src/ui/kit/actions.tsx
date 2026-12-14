@@ -6,8 +6,15 @@ export function KitActions({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-2">{children}</div>;
 }
 
-/** 表单: 字段 (每个包在 HX-UI Field 里) 横排换行, 动作贴在末尾。 */
-export function KitForm({ fields, actions }: { fields: ReactNode; actions?: ReactNode }) {
+/** 表单: 字段 (每个包在 HX-UI Field 里) 横排换行, 动作贴在末尾; stack 时一个字段一行 (弹层里的窄表单), 动作靠右在最后一行。 */
+export function KitForm({ fields, actions, stack }: { fields: ReactNode; actions?: ReactNode; stack?: boolean }) {
+  if (stack)
+    return (
+      <div className="flex flex-col gap-3">
+        {fields}
+        {actions && <div className="flex justify-end gap-2">{actions}</div>}
+      </div>
+    );
   return (
     <div className="flex flex-wrap items-end gap-2">
       {fields}

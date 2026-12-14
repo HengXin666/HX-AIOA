@@ -131,4 +131,48 @@ class WorkspaceTest {
         val doc = File(root(), "docs/design/workspace-mapping.md").readText()
         assertTrue(doc.contains(Workspace.RESET_NOTE))
     }
+
+    @Test
+    fun 一层多个工作区() {
+        val m = WorkspaceDecode.mapping(JSONObject("""{"id":"m4","scope":{"kind":"project","id":"j:a"},"conn":"c1","ws":"w1","owner":"u_hx","created":1,"binds":[{"conn":"c1","ws":"w1","note":"主仓","name":"HX-AIOA","host":"本机","path":"/x"},{"conn":"c2","ws":"w2","name":"HX-Home"}]}"""))!!
+        assertEquals(listOf(WsBind("c1", "w1", "主仓", "HX-AIOA", "本机", "/x"), WsBind("c2", "w2", name = "HX-Home")), m.binds)
+        assertEquals("2 个工作区", Workspace.bindsLabel(m))
+        assertEquals("HX-AIOA · 本机", Workspace.bindTitle(m.binds[0]))
+        val old = WorkspaceDecode.mapping(JSONObject("""{"id":"m5","scope":{"kind":"project","id":"j:a"},"conn":"c1","ws":"w1","owner":"u_hx","created":1}"""))!!
+        assertEquals(listOf(WsBind("c1", "w1")), old.binds, "旧服务端只有 conn / ws 时当一个绑定")
+        assertNull(Workspace.bindsLabel(old))
+        val place = { l: MappingLevel -> if (l == MappingLevel.PROJECT) "HX-AIOA" else null }
+        assertEquals("已映射 2 个工作区", Workspace.entryValue(MappingRead(m, m, MappingLevel.PROJECT), null, place), "设置行: 多个写个数")
+        assertEquals("HX-AIOA", Workspace.entryValue(m.copy(binds = m.binds.take(1)).let { MappingRead(it, it, MappingLevel.PROJECT) }, null, place), "一个写名字")
+        assertEquals("继承自项目 HX-AIOA · 2 个", Workspace.entryValue(MappingRead(null, m, MappingLevel.PROJECT), null, place))
+        assertEquals("删除项目映射", Workspace.drop(MappingLevel.PROJECT))
+        assertEquals("删除本群映射", Workspace.drop(MappingLevel.ROOM))
+        val src = protocol()
+        assertTrue(src.contains("MAPPING_BINDS_MAX = ${Workspace.BINDS_MAX}") && src.contains("WS_BIND_NOTE_MAX = ${Workspace.NOTE_MAX}"), "上限同协议")
+    }
+
+    @Test
+    fun 群信息按工作区分组() {
+        val w = WorkspaceDecode.chat(
+            JSONObject(
+                """{"mapping":{"id":"m6","scope":{"kind":"project","id":"j:a"},"conn":"c1","ws":"w1","owner":"u_hx","created":1,"binds":[{"conn":"c1","ws":"w1","name":"HX-AIOA","host":"本机","note":"主仓"},{"conn":"c2","ws":"w2","name":"HX-Home","host":"VPS"}]},"level":"project",
+                "status":{"online":true,"checkedAt":5,"binds":[{"conn":"c1","ws":"w1","name":"HX-AIOA","host":"本机","note":"主仓","online":true},{"conn":"c2","ws":"w2","name":"HX-Home","host":"VPS","online":false}],
+                "agents":[{"tok":"t1","name":"Codex","state":"working","conn":"c1","ws":"w1"},{"tok":"t2","name":"Hark","state":"idle","conn":"c2","ws":"w2"},{"tok":"t3","name":"本机","state":"idle"}]}}""",
+            ),
+        )
+        val g = Workspace.groups(w)
+        assertEquals(listOf("HX-AIOA · 本机" to listOf("t1", "t3"), "HX-Home · VPS" to listOf("t2")), g.map { Workspace.bindTitle(it.bind) to it.agents.map { a -> a.tok } }, "认不出所在的归第一组")
+        assertEquals(listOf(true, false), g.map { it.bind.online })
+        assertEquals("主仓", Workspace.groupSub(g[0]))
+        assertEquals(Workspace.GROUP_EMPTY, Workspace.groupSub(g[1].copy(agents = emptyList())))
+        // 旧服务端: 状态里没有 binds, 按映射的绑定, 第一个用服务端给的 wsName
+        val old = w.copy(status = w.status!!.copy(binds = emptyList()), wsName = "HX-AIOA 新名")
+        assertEquals(listOf("HX-AIOA 新名 · 本机", "HX-Home · VPS"), Workspace.groups(old).map { Workspace.bindTitle(it.bind) })
+        assertTrue(Workspace.groups(old).all { it.bind.online })
+        assertEquals(1, Workspace.groups(WorkspaceDecode.chat(JSONObject(chatJson))).size, "一个绑定一组")
+        val half = listOf(WsBindGroup(WsBindStatus("c", "w", online = true), emptyList()), WsBindGroup(WsBindStatus("v", "h", online = false), emptyList()))
+        assertEquals("1 个离线", Workspace.healthLabel(Workspace.offlineCount(half, true), half.size), "部分离线写个数")
+        assertEquals(Workspace.ONLINE, Workspace.healthLabel(Workspace.offlineCount(half.take(1), true), 1))
+        assertEquals(Workspace.OFFLINE, Workspace.healthLabel(Workspace.offlineCount(half, false), half.size), "整体离线")
+    }
 }

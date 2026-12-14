@@ -1,3 +1,4 @@
+import type { CtxWorkspace } from "./mapping";
 import { API_V1 } from "./constants";
 import type { AgentFeatured, TokenAgentKind } from "./agent-kinds";
 import type { ChatAgent } from "./chat";
@@ -304,7 +305,8 @@ export type CtxCommonQuery = { format?: CtxFormat; max_chars?: number };
 // 续读: 超出总字数时省略最早的部分, cursor 为保留部分最早一条的 seq, 用 anchor=cursor&before=N 往前翻
 export type CtxPage = { messages: CtxMsg[]; cursor?: number; omitted?: number };
 
-export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number };
+// workspaces: 范围映射的全部工作区 (#700), 不含令牌; 按任务自己挑
+export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number; workspaces?: CtxWorkspace[] };
 export type CtxRoom = { room: string; name: string; members: number; active: number; head: number };
 export type CtxRooms = { rooms: CtxRoom[] };
 

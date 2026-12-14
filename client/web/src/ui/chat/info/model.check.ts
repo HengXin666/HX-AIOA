@@ -1,6 +1,6 @@
 // 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
 import type { MappedAgent } from "@hx-aioa/protocol";
-import { LEGACY, actBlocked, addPending, dropPending, liveAgents, offlineNote, phaseText, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, isGroupChat, dangerItems, memberActs, filesOf, photosOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+import { LEGACY, actBlocked, addPending, dropPending, liveAgents, offlineNote, phaseText, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, bindTitle, onlineState, isGroupChat, dangerItems, memberActs, filesOf, photosOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -88,7 +88,7 @@ ok(!pageAllowed(member, "workspace") && pageAllowed({ ...member, mapped: true },
 ok(!infoRows({ ...dm, mapped: true }).includes("workspace") && !infoRows({ ...memo, mapped: true }).includes("workspace") && !infoRows({ ...owner, mail: true }).includes("workspace"), "单聊, 备忘, 邮件群没有工作区");
 ok(canEditMapping(admin) && canEditMapping(owner) && canEditMapping({ ...base, accountOwner: true }) && !canEditMapping(member), "群主 (主人算) 与管理员改映射, 成员不能");
 ok(inheritLine("room") === "本群覆盖" && inheritLine("domain", "开发") === "继承自域 开发" && inheritLine("project", "AIOA") === "继承自项目 AIOA" && inheritLine("project") === "继承自项目", "继承来源");
-const st = (online: boolean, wsName?: string) => ({ mapping: { id: "m", scope: { kind: "project" as const, id: "j:a" as const }, conn: "c", ws: "w", owner: "u_pa", created: 1 }, level: "project" as const, status: { online, checkedAt: 1, ...(wsName ? { wsName } : {}), agents: [] } });
+const st = (online: boolean, wsName?: string) => ({ mapping: { id: "m", scope: { kind: "project" as const, id: "j:a" as const }, binds: [{ conn: "c", ws: "w" }], conn: "c", ws: "w", owner: "u_pa", created: 1 }, level: "project" as const, status: { online, checkedAt: 1, ...(wsName ? { wsName } : {}), agents: [] } });
 ok(workspaceValue(undefined) === "" && workspaceValue({ mapping: null }) === "未映射" && workspaceValue(st(true, "HX-AIOA")) === "HX-AIOA · 在线" && workspaceValue(st(false)) === "工作区 · 离线", "工作区一行的值");
 ok(sessionText({}) === null && sessionText({ session: "pending" }) === "待初始化" && sessionText({ session: "ready", gen: 2 }) === "已初始化 · 第 2 轮", "会话状态");
 ok(stateLabel({ state: "waiting" }).label === "等待" && stateLabel({ state: "working" }).tone === "success", "状态词与本机面板同");
@@ -105,6 +105,16 @@ const off = { online: false, checkedAt: 200, agents: [] };
 ok(workspaceView(off, on).name === "HX-AIOA" && workspaceView(off, on).agents.length === 2 && workspaceView(off, on).stale === 100 && !workspaceView(off, on).online, "离线: 用最后一次在线的名字与 Agent, 标上次更新时刻");
 ok(workspaceView(off).agents.length === 0 && workspaceView(off).stale === undefined && workspaceView(on, on).stale === undefined, "离线且没读到过: 空; 在线不算旧");
 ok(workspaceValue(st(false), on) === "HX-AIOA · 离线", "群信息一行离线时仍写工作区名");
+// #700 多个绑定: 按工作区分组, 名字写个数; 离线时组照最后一次在线的
+const two = [{ conn: "c", ws: "w", name: "HX-AIOA", host: "本机" }, { conn: "v", ws: "h", name: "HX-Home", host: "VPS" }];
+const onTwo = { ...on, binds: two.map((b) => ({ ...b, online: true })), agents: [ag("h", { grant: "g1" }), { ...ag("x"), conn: "v", ws: "h" }] };
+const tv = workspaceView(onTwo, undefined, two);
+ok(tv.name === "2 个工作区" && tv.groups.map((g) => `${bindTitle(g.bind)}:${g.agents.map((a) => a.tok).join()}`).join("|") === "HX-AIOA · 本机:h|HX-Home · VPS:x", "多个工作区: 每个一组, 组头 名字 · 接入");
+ok(workspaceView(off, onTwo, two).groups[1]!.agents[0]!.tok === "x" && workspaceView(off, undefined, two).groups.every((g) => !g.bind.online && !g.agents.length), "离线: 组照最后一次在线的, 没读到过时组在而 Agent 空");
+ok(bindTitle({ ws: "w9" }) === "w9", "没有名字快照时写 id");
+const half = { ...onTwo, binds: [{ ...two[0]!, online: true }, { ...two[1]!, online: false }] };
+ok(onlineState(tv).text === "在线" && onlineState(workspaceView(half, undefined, two)).text === "1 个离线" && onlineState(workspaceView(half, undefined, two)).tone === "warning" && onlineState(workspaceView(off, undefined, two)).text === "离线", "多个工作区: 全在线才写在线, 部分离线写个数");
+ok(workspaceValue({ mapping: { binds: two }, status: half } as never) === "2 个工作区 · 1 个离线", "群信息一行也写部分离线");
 ok(actBlocked("reset", false) !== null && actBlocked("revoke", false) === null && actBlocked("reset", true) === null, "离线: 重置会话停用并写原因, 吊销照常");
 ok(stateLabel({ state: "working" }, true).label === "离线前: 在做" && stateLabel({ state: "waiting" }, true).tone === "muted", "离线: 胶囊写离线前的状态并去色");
 ok(phaseText("impl") === "实现" && phaseText("VERIFY") === "验证" && phaseText("自定") === "自定", "检查点阶段写中文, 认不出的原样");

@@ -144,7 +144,7 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   assert.match(msg1!, new RegExp(INIT_MARK));
   assert.match(msg1!, /做 #1$/);
   assert.match(msg1!, /hxoa ckpt/, "初始化里讲了怎么回报");
-  assert.match(msg1!, new RegExp(HXOA), "初始化里讲了接了哪个工作区");
+  assert.match(msg1!, /- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · \/x/, "初始化里列了工作区");
   assert.doesNotMatch(msg1!, /hxc_|hx_conn_/, "初始化提示不带任何令牌");
 
   const second = await t.send(grant, "做 #2");
@@ -291,7 +291,7 @@ test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活�
   assert.ok(!sent.includes("/agent-setup/"), "不附链接");
   assert.ok(sent.startsWith('你以 "Hark" 的身份帮我做事'), sent.slice(0, 40));
   assert.ok(sent.includes(`hxaioa ctx login https://`) && sent.includes(b.token), "登录命令带令牌");
-  assert.match(sent, /- 工作区: 我的 hxoa 工作区, 像挂上一块新磁盘/);
+  assert.match(sent, /- 工作区, 按任务自己挑:/);
   assert.match(sent, /hxoa --base \S+ --login hx_/, "工作区登录");
   assert.match(sent, /`hxaioa ctx read c_\w+`|`hxaioa ctx read \S+`/, "群 ID 看上下文");
   assert.match(sent, /HXAIOA_HOME.+长期记忆|长期记忆.+HXAIOA_HOME/s, "登录状态与重新接上的办法持久化");

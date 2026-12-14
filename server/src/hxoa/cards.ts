@@ -1,4 +1,5 @@
 import {
+  hasBind,
   CTX_SOURCE_TYPE,
   PROGRESS_DEDUPE_PREFIX,
   PROGRESS_THROTTLE_MS,
@@ -96,7 +97,7 @@ async function harkCard(core: Core, hub: HxoaHub, conn: string, a: AgentObs, now
   if (!issue || !g || sessionViaOf(g.product, g.target) !== "manual" || g.scope.kind !== "room") return;
   const channel = g.scope.channel;
   const hit = roomMapping(core, hub, channel);
-  if (!hit || hit.mapping.conn !== conn || hit.mapping.ws !== a.ws || hub.cards.find(channel, issue, g.id)) return;
+  if (!hit || !hasBind(hit.mapping, conn, a.ws) || hub.cards.find(channel, issue, g.id)) return;
   const info = await issueRead(core, { uid: g.uid, number: issue });
   const card: ProgressCard = { issue, ...(info.title ? { title: info.title } : {}), ...(info.url ? { url: info.url } : {}), agent: g.name, state: "queued", origin: "hark", at: now };
   const first = await cardUpdate(core, { card, event: agentEvent(a, 0, now) });
