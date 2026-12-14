@@ -71,8 +71,8 @@ private const val OUT = "build/outputs/roborazzi/feed"
 private const val SETTLE_MS = 1600L
 private const val TOAST_SETTLE_MS = 400L
 
-// 琉璃过渡层整张高图在 CI 上渲染要一分多钟, 默认 60s 不够
-private val SHOT_TIMEOUT = 5.minutes
+// 琉璃过渡层整张高图在 CI 上渲染很慢, 测试数量增长后 5 分钟也会超时
+private val SHOT_TIMEOUT = 10.minutes
 private const val WALL_DIM = 0.35f
 private val FX = JSONObject(File("../../../protocol/fixtures/feed/cards.json").readText())
 private val TAGS = parseFeedTags(FX.getJSONArray("tags"))
