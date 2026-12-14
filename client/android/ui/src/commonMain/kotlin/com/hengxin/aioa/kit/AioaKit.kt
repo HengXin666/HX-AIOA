@@ -129,7 +129,7 @@ fun KitStats(items: List<KitStat>, modifier: Modifier = Modifier) {
     }
 }
 
-/** 横排小事实: "标签 值", 换行排开。 */
+/** 横排小事实: "标签 值", 换行排开; 标签为空时只画值 (如 "读额度")。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KitFacts(items: List<KitFact>, modifier: Modifier = Modifier) {
@@ -137,7 +137,7 @@ fun KitFacts(items: List<KitFact>, modifier: Modifier = Modifier) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items.forEach { f ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(f.label, c.textSecondary, FACT_SP)
+                if (f.label.isNotEmpty()) Text(f.label, c.textSecondary, FACT_SP)
                 Text(f.value, f.tone.color(c.text), FACT_SP)
             }
         }

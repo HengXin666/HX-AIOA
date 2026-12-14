@@ -1,0 +1,54 @@
+package com.hengxin.aioa.proto
+
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.roundToInt
+
+/** 云端给的一项额度 (#688, 同协议 CloudQuotaMeter): percent 是已用百分比, 没给时按 used / limit 算; resetAt 毫秒, 0 是没给。 */
+data class QuotaMeter(val id: String, val label: String, val used: Double, val limit: Double, val unit: String, val percent: Double? = null, val resetAt: Long = 0)
+
+/** 一段额度 (同协议 CloudQuotaLine): tone 是 kit 语气的 key; reset 是 "00:00 刷新" 这类刷新时刻; title 是用量全文。 */
+data class QuotaLine(val id: String, val label: String, val value: String, val tone: String, val reset: String? = null, val title: String? = null)
+
+/**
+ * 切点 ui.chat.rail.agent.quota 的 core (#688, 照协议 cloudQuotaLines 移植, 单测 QuotaLinesTest 用同一组样例):
+ * 群成员页 Agent 行下面每项额度一段 "今日 剩 72%" + 刷新时刻; 还在读与取不到给空, 云端回错一段 "额度出错"。
+ */
+object QuotaLines {
+    const val POINT = "ui.chat.rail.agent.quota"
+    const val LOADING = "读额度"
+    const val ERROR = "额度出错"
+    private const val FULL = 100.0
+    private const val DAY_MS = 86_400_000L
+
+    /** 项名去掉 "额度" 尾巴 (今日额度 -> 今日), 剩不到两个字时留原样。 */
+    fun short(label: String): String = label.replace(Regex("\\s*额度$"), "").trim().let { if (it.length >= 2) it else label }
+
+    /** 重置时刻: 一天内写 时:分, 再远写 月-日 (本机时区)。 */
+    fun reset(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val d = Instant.ofEpochMilli(at).atZone(zone)
+        return if (at - now < DAY_MS) "%02d:%02d".format(d.hour, d.minute) else "${d.monthValue}-${d.dayOfMonth}"
+    }
+
+    private fun used(m: QuotaMeter): Double = (m.percent ?: if (m.limit > 0) m.used / m.limit * FULL else 0.0).coerceIn(0.0, FULL)
+
+    private fun num(v: Double): String = if (v == Math.floor(v) && !v.isInfinite()) v.toLong().toString() else v.toString()
+
+    private fun tone(left: Int): String = when {
+        left <= ConnectQuota.CRIT -> "danger"
+        left <= ConnectQuota.WARN -> "warning"
+        else -> "success"
+    }
+
+    /** error 非空是云端回错; meters 是各项。 */
+    fun of(error: String?, meters: List<QuotaMeter>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<QuotaLine> {
+        if (error != null) return listOf(QuotaLine("error", "", ERROR, "danger", title = error))
+        return meters.map { m ->
+            val u = used(m)
+            val left = (FULL - u).roundToInt()
+            val r = if (m.resetAt > now) "${reset(m.resetAt, now, zone)} 刷新" else null
+            val usage = if (m.unit == "percent") "${m.label} 已用 ${u.roundToInt()}%" else "${m.label} ${num(m.used)} / ${num(m.limit)}"
+            QuotaLine(m.id, short(m.label), "剩 $left%", tone(left), r, if (r != null) "$usage, $r" else usage)
+        }
+    }
+}

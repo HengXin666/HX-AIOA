@@ -20,12 +20,10 @@ export function railQuotaFacts(q: CloudAccountQuota | null | undefined, now: num
 
 /** 右栏每个云 Agent 行的额度: 与插件左栏, 接入窗口共用按账号的缓存与并发 */
 export function useRailQuota(bots: readonly CtxChatBot[]): (b: CtxChatBot) => KitCell[] | undefined {
-  const keys = railQuotaKeys(bots, useUser()?.id);
-  const quotas = useAccountQuotas(keys);
-  const mine = new Set(keys.map((k) => `${k.gw}/${k.id}`));
+  const me = useUser()?.id;
+  const quotas = useAccountQuotas(railQuotaKeys(bots, me));
   return (b) => {
-    const k = keyOf(b);
-    const key = k && `${k.gw}/${k.id}`;
-    return key && mine.has(key) ? railQuotaFacts(quotas[key], Date.now()) : undefined;
+    const k = b.issuer.id === me ? keyOf(b) : undefined;
+    return k ? railQuotaFacts(quotas[`${k.gw}/${k.id}`], Date.now()) : undefined;
   };
 }
