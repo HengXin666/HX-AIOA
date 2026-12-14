@@ -50,7 +50,6 @@ import com.hengxin.aioa.ui.groupinfo.GsDialogs
 import com.hengxin.aioa.ui.groupinfo.GsPage
 import com.hengxin.aioa.ui.groupinfo.GsStack
 import com.hengxin.aioa.ui.groupinfo.MemberStrip
-import com.hengxin.aioa.ui.groupinfo.Quick
 import com.hengxin.aioa.ui.groupinfo.viewLabel
 import kotlinx.coroutines.launch
 import com.hengxin.aioa.ui.groupinfo.GiEdit
