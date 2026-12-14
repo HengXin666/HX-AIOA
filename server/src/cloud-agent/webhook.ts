@@ -5,7 +5,7 @@ import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
 import { watchBridge } from "./bridge-watch";
-import { turnReplies } from "./render";
+import { turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 import { syncRun } from "./watch";
@@ -79,7 +79,7 @@ async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput
   const list = await listOf(svc, gateway, sent, body);
   const all = list ? turnReplies(list, from, sent.messageId, str(body.messageId) || undefined) : [];
   if (all.length) return { text: all.map((m) => m.text.trim()).join(TURN_SEP), cur: all.at(-1)!.id };
-  return { text: await replyText(svc, gateway, sent, body), cur: str(body.messageId) };
+  return { text: await replyText(svc, gateway, sent, body), cur: watchCursor(list, str(body.messageId), sent.messageId) };
 }
 
 /** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */

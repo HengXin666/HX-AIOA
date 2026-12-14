@@ -205,3 +205,6 @@ export function runNotice(input: RunNoticeInput): { text: string; card: MsgCard 
   const text = [body || tail ? `${head}:` : head, body, tail].filter(Boolean).join("\n");
   return { text, card: { state: input.state, parts } };
 }
+
+/** 盯梢的起始游标 (#685): 要是会话里真有的 id; 回调的 messageId 和消息接口对不上 (Hark 回调带 hark_ 前缀) 时从发出的那条续, 否则盯梢第一轮就因 "对不上" 停掉, 后续回复全丢。 */
+export const watchCursor = (list: CloudMessage[] | null, hookId: string, sentId: string): string => (hookId && list?.some((m) => m.id === hookId) ? hookId : sentId);

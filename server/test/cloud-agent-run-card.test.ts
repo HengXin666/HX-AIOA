@@ -7,7 +7,7 @@ import { memSql } from "./sql";
 const P = await import("@hx-aioa/protocol");
 const { CloudAgentService } = await import("../src/cloud-agent/service");
 const { syncRun, followAccount, followNext, FOLLOW_MAX_MS, FOLLOW_AFTER_DONE_MS } = await import("../src/cloud-agent/watch");
-const { collectRun, runNotice } = await import("../src/cloud-agent/render");
+const { collectRun, runNotice, watchCursor } = await import("../src/cloud-agent/render");
 
 const env = { TOKEN_SECRET: "s3cret" } as never;
 const T0 = Date.now();
@@ -163,4 +163,12 @@ test("收一轮与画卡片: 发出的是回复本身也往前找到用户消息
   });
   assert.equal(typeof P.parseMsgCard({ state: "nope", parts: [] }), "string");
   assert.equal(typeof P.parseMsgCard({ state: "done", parts: Array(40).fill({ type: "markdown", text: "x".repeat(8000) }) }), "string");
+});
+
+test("桥接盯梢的起始游标: 回调的 messageId 在会话里才用, 对不上 (hark_ 前缀) 从发出的那条续, 不因对不上停掉", () => {
+  const list = [{ id: "m1" }, { id: "r1" }] as never[];
+  assert.equal(watchCursor(list, "r1", "m1"), "r1");
+  assert.equal(watchCursor(list, "hark_r1", "m1"), "m1");
+  assert.equal(watchCursor(null, "r1", "m1"), "m1");
+  assert.equal(watchCursor(list, "", "m1"), "m1");
 });
