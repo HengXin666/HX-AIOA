@@ -3,9 +3,9 @@ import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { pluginOff } from "../plugins/sdk/gate";
-import { CLOUD_AGENT_ROUTE, RUN_DONE, notifyPluginGroup, runKey } from "./notify";
 import type { CloudAgentHub } from "./plugin";
-import type { CloudAgentService, SentInput } from "./service";
+import type { CloudAgentService } from "./service";
+import { syncRun } from "./watch";
 
 const ID_HEADER = "X-Webhook-Id";
 const TS_HEADER = "X-Webhook-Timestamp";
@@ -14,7 +14,6 @@ const DELIVERY_HEADER = "X-Webhook-Delivery";
 const SIG_PREFIX = "sha256=";
 const MAX_SKEW_MS = 300_000;
 const PREVIEW_MAX = 300;
-const TEXT_MAX = 80;
 
 type HookBody = {
   id?: string;
@@ -50,64 +49,20 @@ async function signatureOk(header: string, secrets: string[], text: string): Pro
   return false;
 }
 
-/** 取回复正文: 优先用现有 messages 接口按 messageId 取归一化消息, 取不到退回 preview。 */
-async function replyText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody): Promise<string> {
-  const preview = str(body.preview).slice(0, PREVIEW_MAX);
-  const messageId = str(body.messageId);
-  if (!messageId) return preview || "(没有内容)";
-  const botId = str(body.botId) || sent.agentId || "";
-  const eventScope = str(body.accountId) && str(body.projectId) ? { accountId: str(body.accountId), projectId: str(body.projectId) } : null;
-  const savedScope = sent.accountId && sent.projectId ? { accountId: sent.accountId, projectId: sent.projectId } : null;
-  const scope: { accountId?: string; projectId?: string } = eventScope ?? savedScope ?? {};
-  if (!botId && !scope.accountId) return preview || "(没有内容)";
-  try {
-    const list = await svc.messages(gateway, botId, scope);
-    const found = list.find((m) => m.id === messageId);
-    return found?.text?.trim() || preview || "(没有内容)";
-  } catch {
-    return preview || "(没有内容)";
-  }
-}
-
-/** 回复落定后往通知群推一条完成提醒 (只推对得上发送记录的), 带跳转目标直达那个会话。 */
-async function pushResult(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent: SentInput): Promise<void> {
-  const status = str(body.status) || "done";
-  const who = sent.agentName || sent.agentId || "云端";
-  const quote = sent.text.slice(0, TEXT_MAX);
-  const accountId = sent.accountId || str(body.accountId);
-  const projectId = sent.projectId || str(body.projectId);
-  const link = { gateway, accountId: accountId || undefined, projectId: projectId || undefined };
-  // 发出时的 "正在回复" 常驻通知 (#223) 原地换成结果
-  const done = { key: runKey(sent.messageId), live: RUN_DONE };
-  if (status === "error" || status === "interrupted") {
-    const reason = str(body.error) || (status === "interrupted" ? "回复被中断" : "未知错误");
-    const head = status === "interrupted" ? "回复被中断" : "回复出错";
-    await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」${head} "${quote}":\n${reason}`, CLOUD_AGENT_ROUTE, link, done);
-    return;
-  }
-  const detail = await replyText(svc, gateway, sent, body);
-  await notifyPluginGroup(core, svc.uid, `云 Agent 「${who}」回复了 "${quote}":\n${detail}`, CLOUD_AGENT_ROUTE, link, done);
-}
-
-async function deliver(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
+/** 回调到了: 对上发送记录的, 重取整轮重画卡片 (第一次落定响一次), 再交给定时跟进接住后面补来的消息。 */
+async function deliver(hub: CloudAgentHub, svc: CloudAgentService, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
   const replyTo = str(body.replyTo);
   const sent = replyTo ? svc.sentOf(gateway, replyTo) : undefined;
   if (sent) {
-    const runStatus = status === "error" || status === "interrupted" ? status : "done";
-    svc.finishRun(gateway, sent.message_id, runStatus, str(body.error) || undefined, str(body.messageId) || undefined, now);
+    const hookStatus = status === "error" || status === "interrupted" ? status : "done";
     // 运行中插话: 同一会话更早还在跑的发送被这条取代 (Hark 可能把它们并进同一条回复), 一起落定, 不挂到超时
     if (sent.account_id && sent.project_id)
       for (const r of svc.runs(gateway, now))
-        if (r.status === "running" && r.at <= sent.at && r.accountId === sent.account_id && r.projectId === sent.project_id) svc.finishRun(gateway, r.messageId, runStatus, str(body.error) || undefined, undefined, now);
-    await pushResult(svc, core, gateway, body, {
-      messageId: sent.message_id,
-      agentId: sent.agent_id,
-      agentName: sent.agent_name ?? undefined,
-      accountId: sent.account_id ?? undefined,
-      projectId: sent.project_id ?? undefined,
-      text: sent.text,
-    });
+        if (r.status === "running" && r.at < sent.at && r.accountId === sent.account_id && r.projectId === sent.project_id) svc.finishRun(gateway, r.messageId, hookStatus, str(body.error) || undefined, undefined, now);
+    const hook = { status: hookStatus, ...(str(body.error) ? { error: str(body.error) } : {}), ...(str(body.messageId) ? { messageId: str(body.messageId) } : {}), ...(str(body.preview) ? { preview: str(body.preview).slice(0, PREVIEW_MAX) } : {}) } as const;
+    await syncRun(svc, core, sent, { hook }, now);
+    await hub.arm(now);
   }
   // 事件状态无论有没有对上发送记录都记到接入上, 列表里能看到最近一次回调
   svc.markHook(gateway, status, now);
@@ -146,7 +101,7 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
     }
     const body = obj(parsed) as HookBody | null;
     if (!body) throw new ApiFail(400, "bad_request", "回调请求体不是 JSON 对象");
-    if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(svc, core, gateway, body, now);
+    if (body.type === CLOUD_AGENT_HOOK_EVENT) await deliver(hub, svc, core, gateway, body, now);
     svc.finishDelivery(gateway, delivery);
     return json({ ok: true });
   } catch (e) {

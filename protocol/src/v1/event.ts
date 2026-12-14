@@ -1,5 +1,5 @@
 import { feedText, parseFeed, type FeedData } from "./feed";
-import type { BundleInfo } from "./chat-ext";
+import type { BundleInfo, MsgCard } from "./chat-ext";
 import type { FileRef } from "./files";
 import type { ActTarget, LiveInfo, RemindInfo } from "./live";
 import type { MailInfo } from "./mail";
@@ -51,6 +51,8 @@ export type EventData = {
   mail?: MailInfo;
   // 合并转发卡片 (#132): 只由服务端填写
   bundle?: BundleInfo;
+  // 聚合卡片 (#685, chat-ext.ts): 只由服务端填写
+  card?: MsgCard;
   // 实时通知 (#223, live.ts): 只由服务端填写
   live?: LiveInfo;
   // 定时本机提醒 (#223, live.ts): 只由服务端填写

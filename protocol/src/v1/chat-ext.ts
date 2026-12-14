@@ -77,3 +77,71 @@ export function parseSeqList(raw: string | null): number[] | null {
 export type AgentActiveFrame = { t: "agent_active"; channel: string; keyId: string; active: number };
 export type ChatReadFrame = { t: "chat_read"; channel: string; read: number };
 export const AGENT_ACTIVE_FLUSH_MS = 30 * 60_000;
+
+// 聚合卡片 (#685): 一张卡片按顺序装多段内容 (正文, 折叠的操作, 图片与文件, 提示), 同一个去重键原地更新;
+// 只由服务端填写 (插件经 ctx.notify 的 card 给, 宿主用 parseMsgCard 校验), 通知与列表仍用 text 摘要
+export const MSG_CARD_STATES = ["going", "done", "error"] as const;
+export type MsgCardState = (typeof MSG_CARD_STATES)[number];
+export const MSG_CARD_STEP_STATUSES = ["running", "done", "error"] as const;
+export type MsgCardStep = { name: string; status: (typeof MSG_CARD_STEP_STATUSES)[number]; summary?: string };
+// url: 别处能直接打开的 http(s), 或以 "/" 开头的 Hub 地址 (两端带登录凭据取); 没有地址只画名字
+export type MsgCardMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number };
+export type MsgCardPart =
+  | { type: "markdown"; text: string }
+  | { type: "steps"; steps: MsgCardStep[] }
+  | { type: "media"; media: MsgCardMedia[] }
+  | { type: "note"; tone: "info" | "danger"; text: string };
+export type MsgCard = { state: MsgCardState; parts: MsgCardPart[] };
+export const MAX_CARD_PARTS = 40;
+export const MAX_CARD_ITEMS = 50;
+export const MAX_CARD_TEXT = 8000;
+export const MAX_CARD_SHORT = 300;
+export const MAX_CARD_BYTES = 64 * 1024;
+const CARD_URL = /^(https?:\/\/|\/(?!\/))/i;
+const CARD_URL_MAX = 2000;
+
+const obj = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const short = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim().slice(0, MAX_CARD_SHORT) : undefined);
+const among = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === "string" && (list as readonly string[]).includes(v);
+
+function cardMedia(v: unknown): MsgCardMedia | null {
+  const m = obj(v);
+  if (!m) return null;
+  const url = typeof m.url === "string" && m.url.length <= CARD_URL_MAX && CARD_URL.test(m.url) ? m.url : undefined;
+  const name = short(m.name);
+  if (!url && !name) return null;
+  const mime = short(m.mime);
+  const size = typeof m.size === "number" && Number.isFinite(m.size) && m.size >= 0 ? m.size : undefined;
+  return { kind: m.kind === "image" ? "image" : "file", ...(name ? { name } : {}), ...(url ? { url } : {}), ...(mime ? { mime } : {}), ...(size === undefined ? {} : { size }) };
+}
+
+function cardPart(v: unknown): MsgCardPart | null {
+  const p = obj(v);
+  if (!p) return null;
+  if (p.type === "markdown") return typeof p.text === "string" && p.text.trim() ? { type: "markdown", text: p.text.slice(0, MAX_CARD_TEXT) } : null;
+  if (p.type === "note") return short(p.text) ? { type: "note", tone: p.tone === "danger" ? "danger" : "info", text: short(p.text)! } : null;
+  const list = Array.isArray(p.steps) ? p.steps : Array.isArray(p.media) ? p.media : [];
+  if (p.type === "steps") {
+    const steps = list.slice(0, MAX_CARD_ITEMS).flatMap((raw): MsgCardStep[] => {
+      const s = obj(raw);
+      const name = short(s?.name);
+      if (!s || !name) return [];
+      const summary = short(s.summary);
+      return [{ name, status: among(MSG_CARD_STEP_STATUSES, s.status) ? s.status : "done", ...(summary ? { summary } : {}) }];
+    });
+    return steps.length ? { type: "steps", steps } : null;
+  }
+  if (p.type === "media") {
+    const media = list.slice(0, MAX_CARD_ITEMS).map(cardMedia).filter((m): m is MsgCardMedia => m !== null);
+    return media.length ? { type: "media", media } : null;
+  }
+  return null;
+}
+
+/** 校验聚合卡片: 认不出的部件丢掉, 超长截断; 形状不对或整张超过 64KB 返回原因。 */
+export function parseMsgCard(v: unknown): MsgCard | string {
+  const c = obj(v);
+  if (!c || !among(MSG_CARD_STATES, c.state) || !Array.isArray(c.parts)) return "card 要是 { state, parts }";
+  const card: MsgCard = { state: c.state, parts: c.parts.slice(0, MAX_CARD_PARTS).map(cardPart).filter((p): p is MsgCardPart => p !== null) };
+  return JSON.stringify(card).length > MAX_CARD_BYTES ? "card 过大 (上限 64KB)" : card;
+}

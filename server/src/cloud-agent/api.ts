@@ -1,4 +1,5 @@
 import {
+  type CloudMessage,
   PATH_CLOUD_AGENT_ACCOUNT,
   PATH_CLOUD_AGENT_ACCOUNT_PROJECTS,
   PATH_CLOUD_AGENT_ACCOUNT_PROXY,
@@ -56,12 +57,15 @@ import { accountProxy, accountQuota, createProject, deleteProject, listAccounts,
 import type { CloudAgentService, MessageScope } from "./service";
 import { proxyMedia } from "./media";
 import { notifyRunning } from "./notify";
+import type { CloudAgentHub } from "./plugin";
 import { repliedRuns } from "./render";
+import { syncRun } from "./watch";
 
 /** 请求方账号自己的接入 (#200 起按账号独享); 启用门控由宿主统一做 (看调用者账号的启用)。 */
 // "正在回复" 里引用发出的话最多几个字, 与回调提醒一致
 const RUN_QUOTE_MAX = 80;
-const svcOf = (c: ReqCtx): CloudAgentService => c.core.l2a.get(CLOUD_AGENT_PLUGIN).of(personOf(c.core, c.who) ?? "");
+const hubOf = (c: ReqCtx) => c.core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub;
+const svcOf = (c: ReqCtx): CloudAgentService => hubOf(c).of(personOf(c.core, c.who) ?? "");
 // 只有账号本人 (主人或子号) 能用: 访问令牌等于远端服务的控制权, 不开放给 Agent 的 key
 const r = (method: string, path: string, h: Handler) => route(method, path, ROOM, (c) => (personOf(c.core, c.who) ? h(c) : fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN)));
 const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
@@ -111,8 +115,21 @@ async function reminded<T extends { messageId?: string; accountId?: string; proj
   if (svc.notifyState(w.gateway).enabled) {
     const link = { gateway: w.gateway, accountId: sent.accountId, projectId: sent.projectId };
     await notifyRunning(c.core, svc.uid, sent.messageId, w.agentId || "云端", w.text.slice(0, RUN_QUOTE_MAX), link).catch((e) => console.error("云 Agent 进行中提醒失败:", e));
+    // 回调只覆盖上游认定的那一条回复 (#685): 定时跟进把这一轮后面的消息也收进卡片
+    await hubOf(c).arm();
   }
   return sent;
+}
+
+// 回调没到的运行 (#685): 用打开会话取到的这页消息重画卡片 (开着提醒时), 回完了就落定; 不然 "运行中" 一直挂到超时
+async function reconcile(c: ReqCtx, id: string, list: CloudMessage[], accountId: string, projectId: string): Promise<void> {
+  const svc = svcOf(c);
+  const notify = svc.notifyState(id).enabled;
+  for (const d of repliedRuns(svc.runs(id), list, accountId, projectId)) {
+    const row = notify ? svc.sentOf(id, d.messageId) : undefined;
+    if (row) await syncRun(svc, c.core, row, { list }).catch((e) => console.error("云 Agent 对账失败:", e));
+    else svc.finishRun(id, d.messageId, "done", undefined, d.replyId);
+  }
 }
 
 export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
@@ -264,7 +281,7 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     const svc = svcOf(c);
     const page = await svc.projectMessages(id, accountId, projectId, limitOf(c), before);
     // 回调没到的运行: 最新一页里已有完整回复就标成完成, 不然 "运行中" 一直挂到超时
-    if (!before) for (const d of repliedRuns(svc.runs(id), page.messages, accountId, projectId)) svc.finishRun(id, d.messageId, "done", undefined, d.replyId);
+    if (!before) await reconcile(c, id, page.messages, accountId, projectId);
     return json(page);
   }),
   r(POST, PATH_CLOUD_AGENT_PROJECT_MESSAGES, async (c) => {

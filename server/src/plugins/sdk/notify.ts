@@ -1,4 +1,4 @@
-import { MAX_LIVE_ACTIONS, MAX_LIVE_LABEL, MAX_REMIND_AHEAD_MS, checkLive, checkViewAct, navHref, parseNavTarget, pluginChannel, selfChannel, type EventAction, type LiveInfo, type NavTarget, type RouteInfo, type ViewScalar } from "@hx-aioa/protocol";
+import { MAX_LIVE_ACTIONS, MAX_LIVE_LABEL, MAX_REMIND_AHEAD_MS, checkLive, checkViewAct, navHref, parseMsgCard, parseNavTarget, pluginChannel, selfChannel, type EventAction, type LiveInfo, type MsgCard, type NavTarget, type RouteInfo, type ViewScalar } from "@hx-aioa/protocol";
 import { messageInput } from "../../api-events";
 import type { Core } from "../../core";
 import { tombstoneOf } from "../../recall";
@@ -11,8 +11,9 @@ import { tombstoneOf } from "../../recall";
  * live (#223): 实时通知 (进度, 倒计时, 常驻), 要和 key 一起给; silent 的更新只走长连, 不响也不走离线推送。
  * actions (#223): 通知上的按钮 (至多 3 个), 点了直接调本插件界面 view 的动作 call, 不打开 App; input 给了就先在通知里输入一句, 作为 form.text 提交。
  * at (#223): 定时本机提醒 (毫秒时刻), 手机先收下排本机闹钟, 到点才弹 (断网也弹); 发出时不响, 只走长连。
+ * card (#685): 聚合卡片 (正文, 折叠的操作, 图片与文件), 两端在气泡里画, 系统通知仍用 text; 和 key 一起给就能原地长内容。
  */
-export type PluginNotice = { text: string; title?: string; open?: NavTarget; route?: RouteInfo; key?: string; live?: LiveInfo; actions?: NoticeAction[]; at?: number };
+export type PluginNotice = { text: string; title?: string; open?: NavTarget; route?: RouteInfo; key?: string; live?: LiveInfo; actions?: NoticeAction[]; at?: number; card?: MsgCard };
 export type NoticeAction = { call: string; label: string; view: string; style?: "primary" | "danger"; args?: Record<string, ViewScalar>; input?: string };
 // 群标题与发送者; 不给就用插件清单里的名字
 export type NoticeLook = { group?: string; source?: { id: string; name: string; icon?: string } };
@@ -50,6 +51,8 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
   const liveErr = n.live ? (n.key ? checkLive(n.live) : "live 要和 key 一起给") : null;
   if (liveErr) throw new Error(liveErr);
   const actions = n.actions?.length ? checkActions(core, plugin, n.actions) : undefined;
+  const card = n.card === undefined ? undefined : parseMsgCard(n.card);
+  if (typeof card === "string") throw new Error(card);
   if (n.at !== undefined && !(Number.isInteger(n.at) && n.at > 0 && n.at <= Date.now() + MAX_REMIND_AHEAD_MS)) throw new Error("at 要是 30 天内的毫秒时刻");
   const owner = uid === core.users.ownerId();
   const channel = pluginNoticeChannel(core, plugin, uid);
@@ -60,6 +63,7 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
   if (typeof input === "string") return;
   if (open && input.kind === "event") input.data = { ...input.data, open, url: navHref(open) };
   if (n.live && input.kind === "event") input.data = { ...input.data, live: n.live };
+  if (card && input.kind === "event") input.data = { ...input.data, card };
   if (n.at !== undefined && input.kind === "event") input.data = { ...input.data, remind: { at: n.at } };
   if (actions) input.actions = actions;
   if (n.key) input.dedupeKey = `${plugin}:${uid}:${n.key}`;
@@ -71,6 +75,12 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
 }
 
 const sourceOf = (plugin: string, look: NoticeLook, name: string) => look.source ?? { id: `system:${plugin}`, name };
+
+/** key 对应的那条现在的样子 (没删的), 调用方据此判断内容变没变; 没有返回 undefined。 */
+export function currentNotice(core: Core, plugin: string, uid: string, key: string, look: NoticeLook = {}) {
+  const ev = core.store.byDedupe(`${sourceOf(plugin, look, plugin).id}|${plugin}:${uid}:${key}`);
+  return ev && !ev.deleted ? ev : undefined;
+}
 
 /** 撤掉 key 对应的那条 (ctx.unnotify): 换成删除墓碑, 各端删掉消息并撤掉系统通知与本机提醒; 没有就返回 false。 */
 export async function unnotifyPlugin(core: Core, plugin: string, uid: string, key: string, look: NoticeLook = {}): Promise<boolean> {
