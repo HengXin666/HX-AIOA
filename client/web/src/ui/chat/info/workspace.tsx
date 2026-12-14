@@ -8,7 +8,7 @@ import { ApiError, authChanged } from "../../../core/auth";
 import { useCtxGrants } from "../../../core/ctx";
 import { chatWorkspace, workspaceReset, workspaceRevoke } from "../../../core/hxoa";
 import { findProject, useProjects } from "../../../core/projects";
-import { KitAgentCard, KitBlock, KitConfirm, KitCopy, KitError, KitFacts, KitGroup, KitLoading, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, kitToast, type KitCell } from "../../kit";
+import { KIT_BADGE, KitAgentCard, KitBlock, KitConfirm, KitCopy, KitError, KitFacts, KitGroup, KitLoading, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, kitToast, type KitCell } from "../../kit";
 import { MappingEditor, MAPPING_TITLE } from "../../project/MappingRow";
 import { ago } from "../agent-status";
 import {
@@ -21,6 +21,7 @@ import {
   inheritLine,
   liveAgents,
   offlineNote,
+  onlineState,
   outsideCount,
   outsideLine,
   ownerGoneNote,
@@ -111,6 +112,7 @@ type Hit = Extract<ChatWorkspace, { status: unknown }>;
 /** 顶部一块: 工作区名 (离线时用最后知道的), 在线, 继承来源, 能改的人在这里改映射; 离线与建映射的人离开时各一句。 */
 function Head({ ws, view, agents, name, onEdit }: { ws: Hit; view: WorkspaceView; agents: readonly MappedAgent[]; name?: string; onEdit?: () => void }) {
   const working = agents.filter((a) => a.state === "working").length;
+  const health = onlineState(view);
   const facts: KitCell[] = [
     { label: "Agent", value: agents.length },
     // 离线时是离线前在做的, 不上色
@@ -119,8 +121,8 @@ function Head({ ws, view, agents, name, onEdit }: { ws: Hit; view: WorkspaceView
   ];
   const action = (
     <span className="flex items-center gap-1">
-      <Badge variant="outline" dot={view.online ? "success" : "muted"}>
-        {view.online ? "在线" : "离线"}
+      <Badge variant="outline" dot={KIT_BADGE[health.tone]} data-ws-health={health.tone}>
+        {health.text}
       </Badge>
       {onEdit && (
         <Button size="xs" variant="ghost" data-ws-map onClick={onEdit}>

@@ -3,7 +3,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
-import { FolderGit2, X } from "lucide-react";
+import { FolderGit2, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { hxoaConns, hxoaState, mappingClear, mappingRead, mappingSet } from "../../core/hxoa";
 import { KitForm, KitLoading, KitNotice, KitOverlay, KitRow, KitRowGroup } from "../kit";
@@ -14,8 +14,8 @@ import { errText, SettingsGroup } from "./parts";
 const WORD: Record<MappingScope["kind"], string> = { project: "项目", domain: "本域", room: "本群" };
 const UNMAPPED = "未映射";
 export const MAPPING_TITLE = "工作区映射";
-// 继承规则只在弹层里写一次
-const RULE = "群 > 域 > 项目, 近的覆盖远的";
+// 继承只按当前层说一句; 项目是最上层不用说
+const RULE: Record<MappingScope["kind"], string> = { project: "", domain: "本域设置会覆盖项目设置", room: "本群设置会覆盖域与项目设置" };
 
 /** 绑定的工作区说成几个字: 一个写名字, 多个写个数 (名字是建映射时记的快照)。 */
 export const bindsLabel = (m: Pick<Mapping, "binds" | "ws"> | null | undefined): string | undefined => (!m ? undefined : m.binds.length > 1 ? `${m.binds.length} 个工作区` : (m.binds[0]?.name ?? undefined));
@@ -63,15 +63,16 @@ const DROP_NOTE: Record<MappingScope["kind"], string> = {
 type Draft = WsBindInput & { name: string; host: string };
 const draftOf = (b: WsBind): Draft => ({ conn: b.conn, ws: b.ws, ...(b.note ? { note: b.note } : {}), name: b.name ?? b.ws, host: b.host ?? "" });
 
-/** 编辑弹层: 一张绑定列表 (增, 删, 每个可写一句用途), 保存整张; 本层有自己的映射时可删, 确认在弹层里就地切换 (overlay-nav.md: 不开第二层弹窗)。 */
+/** 编辑弹层: 一张绑定列表 (增, 删, 每个可写一句用途), 保存整张; 本层有自己的映射且列表删空时 "保存" 换成删除, 确认在弹层里就地切换 (overlay-nav.md: 不开第二层弹窗)。 */
 export function MappingEditor({ scope, title, open, onClose, onChanged }: { scope: MappingScope; title: string; current?: string; open: boolean; onClose: () => void; onChanged?: () => void }) {
   const [read, setRead] = useState<MappingRead | null>(null);
   const [list, setList] = useState<Draft[]>([]);
   const [conn, setConn] = useState("");
-  const [ws, setWs] = useState("");
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   const [dropping, setDropping] = useState(false);
+  // 添加区默认收起, 点 "添加工作区" 才展开; 选中工作区即进列表并收起, 整张列表只在 "保存" 时提交一次
+  const [adding, setAdding] = useState(false);
   const { conns, wss, err: stateErr } = useChoices(open, conn);
   useEffect(() => {
     if (!open) return;
@@ -79,7 +80,7 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
     setDropping(false);
     setRead(null);
     setNote("");
-    setWs("");
+    setAdding(false);
     // 继承中时列表从空开始: 存了就是本层覆盖
     void mappingRead(scope).then((r) => (setRead(r), setList((r.mapping?.binds ?? []).map(draftOf))), (e) => setErr(errText(e)));
   }, [open, scope]);
@@ -88,13 +89,13 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
   }, [conns, conn]);
   const taken = (w: string) => list.some((b) => b.conn === conn && b.ws === w);
   const free = wss?.filter((w) => !taken(w.id)) ?? null;
-  const add = () => {
-    const w = wss?.find((x) => x.id === ws);
+  const add = (id: string) => {
+    const w = wss?.find((x) => x.id === id);
     if (!w || taken(w.id)) return;
     const n = note.trim().slice(0, WS_BIND_NOTE_MAX);
     setList([...list, { conn, ws: w.id, ...(n ? { note: n } : {}), name: w.name, host: conns?.find((c) => c.id === conn)?.name ?? "" }]);
-    setWs("");
     setNote("");
+    setAdding(false);
   };
   const save = async () => {
     try {
@@ -125,19 +126,22 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
       </Button>
     </>
   );
+  // 本层有映射且列表删空了, "保存" 的位置换成 "删除本层映射" (先确认); 列表非空时不出现破坏性动作
+  const emptied = Boolean(read?.mapping) && !list.length;
   const footer = (
     <>
-      {read?.mapping && (
-        <Button type="button" variant="ghost" className="mr-auto text-destructive" onClick={() => setDropping(true)}>
-          删除{WORD[scope.kind]}映射
-        </Button>
-      )}
       <Button type="button" variant="ghost" onClick={onClose}>
         取消
       </Button>
-      <Button type="button" disabled={!read || !list.length} onClick={() => void save()}>
-        保存
-      </Button>
+      {emptied ? (
+        <Button type="button" variant="destructive" data-mapping-drop-ask onClick={() => setDropping(true)}>
+          删除{WORD[scope.kind]}映射
+        </Button>
+      ) : (
+        <Button type="button" disabled={!read || !list.length} onClick={() => void save()}>
+          保存
+        </Button>
+      )}
     </>
   );
   const full = list.length >= MAPPING_BINDS_MAX;
@@ -146,7 +150,7 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
       open={open}
       onClose={onClose}
       title={dropping ? `删除${WORD[scope.kind]}映射?` : title}
-      description={dropping ? DROP_NOTE[scope.kind] : read ? `${mappingLine(scope, read)}。${RULE}; Agent 看得到全部工作区, 按任务自己挑` : undefined}
+      description={dropping ? DROP_NOTE[scope.kind] : read ? [mappingLine(scope, read), RULE[scope.kind], "Agent 看得到全部工作区, 按任务自己挑"].filter(Boolean).join("。") : undefined}
       footer={dropping ? confirm : footer}
       testId="mapping-editor"
     >
@@ -162,6 +166,8 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
                 size="sm"
                 title={b.host ? `${b.name} · ${b.host}` : b.name}
                 sub={b.note}
+                media={<FolderGit2 />}
+                icon
                 attrs={{ "data-mapping-bind": b.ws }}
                 actions={
                   <Button type="button" variant="ghost" size="icon" aria-label={`移除 ${b.name}`} data-mapping-unbind onClick={() => setList(list.filter((_, j) => j !== i))}>
@@ -175,54 +181,62 @@ export function MappingEditor({ scope, title, open, onClose, onChanged }: { scop
             <KitNotice tone="muted">你还没有可用的 hxoa 接入, 先在 资源 → hxoa 里接一台 (要管理令牌), 再回来选工作区</KitNotice>
           ) : full ? (
             <KitNotice tone="muted">{`最多 ${MAPPING_BINDS_MAX} 个工作区`}</KitNotice>
+          ) : !adding ? (
+            <Button type="button" variant="outline" className="self-start" data-mapping-add onClick={() => setAdding(true)}>
+              <Plus />
+              添加工作区
+            </Button>
           ) : (
-            <KitForm
-              stack
-              fields={
-                <>
-                  <Field label="添加工作区: hxoa 接入" description="只列你自己接的">
-                    <Select value={conn} onValueChange={(v) => (setConn(v), setWs(""))}>
-                      <SelectTrigger className="w-full" data-mapping-conn>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {conns.map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
-                            {c.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="工作区" description="要开 workers 模式: 每个 Agent 一个工作树与分支">
-                    {!free ? (
-                      <KitLoading />
-                    ) : (
-                      <Select value={ws} onValueChange={setWs} disabled={!free.length}>
-                        <SelectTrigger className="w-full" data-mapping-ws>
-                          <SelectValue placeholder={!free.length ? stateErr || "这台 hxoa 上没有可加的工作区 (要开 workers)" : "选一个工作区"} />
+            <section className="flex flex-col gap-2" data-mapping-adding>
+              <h3 className="text-sm font-medium">添加工作区</h3>
+              <KitForm
+                stack
+                fields={
+                  <>
+                    <Field label="hxoa 接入" description="只列你自己接的">
+                      <Select value={conn} onValueChange={setConn}>
+                        <SelectTrigger className="w-full" data-mapping-conn>
+                          <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {free.map((w) => (
-                            <SelectItem key={w.id} value={w.id}>
-                              {w.name}
+                          {conns.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
-                    )}
-                  </Field>
-                  <Field label="用途 (可选)" description="一句话, Agent 挑工作区时看">
-                    <Input value={note} maxLength={WS_BIND_NOTE_MAX} placeholder="如: 主仓 / 跨仓规则" data-mapping-note onChange={(e) => setNote(e.target.value)} />
-                  </Field>
-                </>
-              }
-              actions={
-                <Button type="button" variant="outline" disabled={!ws} data-mapping-add onClick={add}>
-                  加入
-                </Button>
-              }
-            />
+                    </Field>
+                    <Field label="用途 (可选)" description="一句话, Agent 挑工作区时看">
+                      <Input value={note} maxLength={WS_BIND_NOTE_MAX} placeholder="如: 主仓 / 跨仓规则" data-mapping-note onChange={(e) => setNote(e.target.value)} />
+                    </Field>
+                    <Field label="工作区" description="选中即加入上面的列表; 没开 workers 的选不了">
+                      {!free ? (
+                        <KitLoading />
+                      ) : (
+                        <Select value="" onValueChange={add} disabled={!free.length}>
+                          <SelectTrigger className="w-full" data-mapping-ws>
+                            <SelectValue placeholder={!free.length ? stateErr || "这台 hxoa 上没有可加的工作区" : "选一个工作区"} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {free.map((w) => (
+                              <SelectItem key={w.id} value={w.id}>
+                                {w.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </Field>
+                  </>
+                }
+                actions={
+                  <Button type="button" variant="ghost" data-mapping-add-cancel onClick={() => (setAdding(false), setNote(""))}>
+                    收起
+                  </Button>
+                }
+              />
+            </section>
           )}
         </>
       )}

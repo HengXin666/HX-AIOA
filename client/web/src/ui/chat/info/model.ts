@@ -264,12 +264,20 @@ export function workspaceView(status: MappingStatus, last?: MappingStatus, binds
 /** 分组头: 工作区名 · 接入名 (同映射弹层的行)。 */
 export const bindTitle = (b: Pick<WsBindStatus, "name" | "host" | "ws">): string => `${b.name ?? b.ws}${b.host ? ` · ${b.host}` : ""}`;
 
+/** 头部汇总 (#700): 全在线 "在线", 全离线 "离线", 部分离线 "N 个离线" (警示色); 一个在线不盖住别的。 */
+export function onlineState(v: Pick<WorkspaceView, "online" | "groups">): { text: string; tone: "success" | "warning" | "muted" } {
+  const total = Math.max(v.groups.length, 1);
+  const off = !v.online ? total : total > 1 ? v.groups.filter((g) => !g.bind.online).length : 0;
+  if (!off) return { text: "在线", tone: "success" };
+  return off >= total ? { text: "离线", tone: "muted" } : { text: `${off} 个离线`, tone: "warning" };
+}
+
 /** 群信息页 "工作区" 一行的值: 没读到不写, 没映射 "未映射", 有则 工作区名 · 在线 / 离线 (离线时用最后知道的名字)。 */
 export function workspaceValue(ws: ChatWorkspace | undefined, last?: MappingStatus): string {
   if (!ws) return "";
   if (!ws.mapping) return UNMAPPED;
   const v = workspaceView(ws.status, last, ws.mapping.binds);
-  return `${v.name ?? "工作区"} · ${v.online ? "在线" : "离线"}`;
+  return `${v.name ?? "工作区"} · ${onlineState(v).text}`;
 }
 
 /** 会话状态一格: 已初始化 / 待初始化 / 待补说明, 重置过的带第几轮; 不是经映射接入的没有。 */

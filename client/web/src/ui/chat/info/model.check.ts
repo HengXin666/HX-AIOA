@@ -1,6 +1,6 @@
 // 群聊右栏与群信息页自测: node --import tsx client/web/src/ui/chat/info/model.check.ts (不进应用包)
 import type { MappedAgent } from "@hx-aioa/protocol";
-import { LEGACY, actBlocked, addPending, dropPending, liveAgents, offlineNote, phaseText, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, bindTitle, isGroupChat, dangerItems, memberActs, filesOf, photosOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
+import { LEGACY, actBlocked, addPending, dropPending, liveAgents, offlineNote, phaseText, canEditFace, canEditMapping, dispatchLine, inheritLine, outsideCount, outsideLine, ownerGoneNote, planText, sessionText, settlePending, stateLabel, workspaceActs, workspaceValue, workspaceView, bindTitle, onlineState, isGroupChat, dangerItems, memberActs, filesOf, photosOf, infoBack, infoPath, infoRows, noticeSummary, pageAllowed, parseInfo, placeVisible, railSlots, settingItems, type ChatRole, type InfoWho } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -112,6 +112,9 @@ const tv = workspaceView(onTwo, undefined, two);
 ok(tv.name === "2 个工作区" && tv.groups.map((g) => `${bindTitle(g.bind)}:${g.agents.map((a) => a.tok).join()}`).join("|") === "HX-AIOA · 本机:h|HX-Home · VPS:x", "多个工作区: 每个一组, 组头 名字 · 接入");
 ok(workspaceView(off, onTwo, two).groups[1]!.agents[0]!.tok === "x" && workspaceView(off, undefined, two).groups.every((g) => !g.bind.online && !g.agents.length), "离线: 组照最后一次在线的, 没读到过时组在而 Agent 空");
 ok(bindTitle({ ws: "w9" }) === "w9", "没有名字快照时写 id");
+const half = { ...onTwo, binds: [{ ...two[0]!, online: true }, { ...two[1]!, online: false }] };
+ok(onlineState(tv).text === "在线" && onlineState(workspaceView(half, undefined, two)).text === "1 个离线" && onlineState(workspaceView(half, undefined, two)).tone === "warning" && onlineState(workspaceView(off, undefined, two)).text === "离线", "多个工作区: 全在线才写在线, 部分离线写个数");
+ok(workspaceValue({ mapping: { binds: two }, status: half } as never) === "2 个工作区 · 1 个离线", "群信息一行也写部分离线");
 ok(actBlocked("reset", false) !== null && actBlocked("revoke", false) === null && actBlocked("reset", true) === null, "离线: 重置会话停用并写原因, 吊销照常");
 ok(stateLabel({ state: "working" }, true).label === "离线前: 在做" && stateLabel({ state: "waiting" }, true).tone === "muted", "离线: 胶囊写离线前的状态并去色");
 ok(phaseText("impl") === "实现" && phaseText("VERIFY") === "验证" && phaseText("自定") === "自定", "检查点阶段写中文, 认不出的原样");

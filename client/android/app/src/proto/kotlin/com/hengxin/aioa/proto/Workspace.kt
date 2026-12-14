@@ -101,7 +101,8 @@ object Workspace {
     const val BINDS_MAX = 8
     const val NOTE_MAX = 60
     const val BIND_ADD = "添加工作区"
-    const val BIND_ADD_ACTION = "加入"
+    const val BIND_ADD_FOLD = "收起"
+    const val CANCEL = "取消"
     const val BIND_NOTE = "用途 (可选)"
     const val BIND_NOTE_HINT = "一句话, Agent 挑工作区时看"
     const val BIND_NOTE_PLACEHOLDER = "如: 主仓 / 跨仓规则"
@@ -150,6 +151,19 @@ object Workspace {
         val agents = st?.agents.orEmpty()
         fun at(a: MappedAgent) = heads.indexOfFirst { it.conn == a.conn && it.ws == a.ws }.coerceAtLeast(0)
         return heads.mapIndexed { i, h -> WsBindGroup(h, agents.filter { at(it) == i }) }
+    }
+
+    /** 头部汇总里离线的个数 (#700): 整体离线算全部, 一个绑定时只看整体, 多个时数各自的 (同 Web onlineState)。 */
+    fun offlineCount(groups: List<WsBindGroup>, online: Boolean): Int {
+        val total = maxOf(groups.size, 1)
+        return if (!online) total else if (total > 1) groups.count { !it.bind.online } else 0
+    }
+
+    /** 头部汇总一词: 全在线 "在线", 全离线 "离线", 部分离线 "1 个离线"; 一个在线不盖住别的。 */
+    fun healthLabel(off: Int, total: Int): String = when {
+        off <= 0 -> ONLINE
+        off >= maxOf(total, 1) -> OFFLINE
+        else -> "$off 个$OFFLINE"
     }
 
     /** 行上的当前值: 一个写名字, 多个写个数 (同 Web bindsLabel)。 */

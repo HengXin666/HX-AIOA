@@ -74,7 +74,8 @@ function workspaceOf(scene: WsScene): ChatWorkspace {
   // 两个绑定时 Codex 在笔记本的 HX-UI 上, 其余在主仓 (#700 按工作区分组)
   const at = (a: MappedAgent) => m.binds[a.tok === "e5e6" && m.binds.length > 1 ? 1 : 0]!;
   const agents = (!online ? [] : scene === "pending" ? PENDING_AGENTS : AGENTS).filter((a) => !revoked.has(a.tok)).map((a) => ({ ...a, conn: at(a).conn, ws: at(a).ws }));
-  const binds = m.binds.map((b) => ({ conn: b.conn, ws: b.ws, ...(b.name ? { name: b.name } : {}), ...(b.host ? { host: b.host } : {}), ...(b.note ? { note: b.note } : {}), online }));
+  // inherited 场景的第二个绑定 (笔记本) 离线: 头部要写 "1 个离线", 不被另一个在线盖住 (#700 盲审)
+  const binds = m.binds.map((b, i) => ({ conn: b.conn, ws: b.ws, ...(b.name ? { name: b.name } : {}), ...(b.host ? { host: b.host } : {}), ...(b.note ? { note: b.note } : {}), online: online && !(scene === "inherited" && i > 0) }));
   return { mapping: m, level, status: { online, checkedAt: now - 4000, ...(online ? { wsName: "HX-AIOA" } : {}), binds, agents }, ...(scene === "gone" ? { ownerGone: true } : {}) };
 }
 

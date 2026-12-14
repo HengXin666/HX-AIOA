@@ -36,7 +36,7 @@ data class PickItem(val id: String, val name: String, val hint: String, val enab
 
 /**
  * 弹层此刻的样子 (#700 一层可绑多个工作区): binds 是这次要存的整张列表; conns / wss 为 null 是还在读 (wss 在没选接入时为空表, 已在列表里的不列);
- * conn / ws / bindNote 是 "添加工作区" 里选中与填的; own 是这一层自己有映射 (底部出 "删除本层映射"); changed 是列表与已存的不同 (否则保存停用);
+ * conn / bindNote 是 "添加工作区" 里选中与填的, adding 是添加区展开着 (默认收起, 选中工作区即进列表并收起); own 是这一层自己有映射 (列表删空时 "保存" 换成 "删除本层映射"); changed 是列表与已存的不同 (否则保存停用);
  * title 带层级 ("工作区映射 · 域 前端"), note 是没有自己的映射时继承自哪 ("现在继承自项目 HX-AIOA")。
  */
 data class MappingPick(
@@ -44,8 +44,8 @@ data class MappingPick(
     val conns: List<PickItem>? = null,
     val wss: List<PickItem>? = null,
     val conn: String? = null,
-    val ws: String? = null,
     val bindNote: String = "",
+    val adding: Boolean = false,
     val own: Boolean = false,
     val changed: Boolean = false,
     val busy: Boolean = false,
@@ -68,20 +68,21 @@ fun ConnItems(p: MappingPick, pick: (String) -> Unit) = p.conns.orEmpty().forEac
 
 /** 工作区菜单的项 (没开 workers 的停用并写原因)。 */
 @Composable
-fun WsItems(p: MappingPick, pick: (String) -> Unit) = p.wss.orEmpty().forEach { w -> CheckItem(w.name, w.id == p.ws, { pick(w.id) }, hint = w.hint, enabled = w.enabled) }
+fun WsItems(p: MappingPick, pick: (String) -> Unit) = p.wss.orEmpty().forEach { w -> CheckItem(w.name, false, { pick(w.id) }, hint = w.hint, enabled = w.enabled) }
 
-/** 改绑定列表的几个动作: 选接入, 选工作区, 填用途, 加入, 移除第 i 个, 保存, 删除本层映射。 */
+/** 改绑定列表的几个动作: 展开 / 收起添加区, 选接入, 选工作区 (即加入列表), 填用途, 移除第 i 个, 保存, 删除本层映射, 取消。 */
 class MappingActions(
+    val onAdding: (Boolean) -> Unit = {},
     val onConn: (String) -> Unit = {},
     val onWs: (String) -> Unit = {},
     val onNote: (String) -> Unit = {},
-    val onAdd: () -> Unit = {},
     val onRemove: (Int) -> Unit = {},
     val onSave: () -> Unit = {},
     val onDrop: () -> Unit = {},
+    val onClose: () -> Unit = {},
 )
 
-/** 选择弹层的内容: 已绑定的工作区 (每行可移除), "添加工作区" (接入, 工作区, 用途, 加入), 保存, 本层有映射时 "删除本层映射"。 */
+/** 选择弹层的内容: 已绑定的工作区 (每行可移除), "添加工作区" 按钮 (展开后 接入, 用途, 选工作区即加入), 保存 (本层有映射且删空时换成 "删除本层映射"), 取消。 */
 @Composable
 fun MappingSheetBody(p: MappingPick, a: MappingActions) {
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
@@ -99,20 +100,22 @@ fun MappingSheetBody(p: MappingPick, a: MappingActions) {
             when {
                 list.isEmpty() -> KitQuiet(Workspace.NO_CONN, Modifier.padding(horizontal = PAD), icon = "server")
                 p.binds.size >= Workspace.BINDS_MAX -> Paragraph(Workspace.BINDS_FULL, Aioa.colors.textSecondary, 13, modifier = Modifier.padding(horizontal = PAD, vertical = 8.dp))
+                !p.adding -> HxButton(Workspace.BIND_ADD, { a.onAdding(true) }, Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 4.dp), variant = HxButtonVariant.Outline, icon = "plus")
                 else -> {
                     SheetLabel(Workspace.BIND_ADD)
                     MenuRow(Workspace.PICK_CONN, list.firstOrNull { it.id == p.conn }?.name ?: Workspace.PICK_CONN_NONE, lead = { GlassGlyph("server") }) { shut -> ConnItems(p) { a.onConn(it); shut() } }
-                    MenuRow(Workspace.TITLE, p.wss.orEmpty().firstOrNull { it.id == p.ws }?.name ?: Workspace.PICK_WS_NONE, enabled = p.wss != null && p.conn != null, lead = { GlassGlyph("folder") }) { shut -> WsItems(p) { a.onWs(it); shut() } }
                     Field(p.bindNote, { a.onNote(it.take(Workspace.NOTE_MAX)) }, Modifier.padding(horizontal = PAD, vertical = 4.dp), label = Workspace.BIND_NOTE, placeholder = Workspace.BIND_NOTE_PLACEHOLDER, hint = Workspace.BIND_NOTE_HINT)
-                    HxButton(Workspace.BIND_ADD_ACTION, a.onAdd, Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 4.dp), variant = HxButtonVariant.Outline, enabled = p.conn != null && p.ws != null)
+                    MenuRow(Workspace.TITLE, Workspace.PICK_WS_NONE, enabled = p.wss != null && p.conn != null, lead = { GlassGlyph("folder") }) { shut -> WsItems(p) { a.onWs(it); shut() } }
+                    HxButton(Workspace.BIND_ADD_FOLD, { a.onAdding(false) }, Modifier.fillMaxWidth().padding(horizontal = PAD), variant = HxButtonVariant.Ghost)
                 }
             }
         }
         if (p.error.isNotEmpty()) Paragraph(p.error, Aioa.colors.danger, 13, modifier = Modifier.padding(horizontal = PAD))
-        if (list != null) HxButton(
-            Workspace.SAVE, a.onSave, Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 8.dp), size = HxButtonSize.Lg,
-            enabled = p.binds.isNotEmpty() && p.changed, loading = p.busy,
-        )
-        if (p.own) KitRow(Workspace.DROP, titleColor = Aioa.colors.danger, lead = { GlassGlyph("trash-2", Aioa.colors.danger) }, onClick = a.onDrop)
+        if (list != null) {
+            // 列表非空时不出现破坏性动作; 本层有映射且删空了, "保存" 的位置换成 "删除本层映射" (先确认)
+            if (p.own && p.binds.isEmpty()) HxButton(Workspace.DROP, a.onDrop, Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 8.dp), variant = HxButtonVariant.Destructive, size = HxButtonSize.Lg)
+            else HxButton(Workspace.SAVE, a.onSave, Modifier.fillMaxWidth().padding(horizontal = PAD, vertical = 8.dp), size = HxButtonSize.Lg, enabled = p.binds.isNotEmpty() && p.changed, loading = p.busy)
+            HxButton(Workspace.CANCEL, a.onClose, Modifier.fillMaxWidth().padding(horizontal = PAD), variant = HxButtonVariant.Ghost)
+        }
     }
 }

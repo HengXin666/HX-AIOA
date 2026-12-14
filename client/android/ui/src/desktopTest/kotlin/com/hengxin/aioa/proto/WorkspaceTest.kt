@@ -164,5 +164,9 @@ class WorkspaceTest {
         assertEquals(listOf("HX-AIOA 新名 · 本机", "HX-Home · VPS"), Workspace.groups(old).map { Workspace.bindTitle(it.bind) })
         assertTrue(Workspace.groups(old).all { it.bind.online })
         assertEquals(1, Workspace.groups(WorkspaceDecode.chat(JSONObject(chatJson))).size, "一个绑定一组")
+        val half = listOf(WsBindGroup(WsBindStatus("c", "w", online = true), emptyList()), WsBindGroup(WsBindStatus("v", "h", online = false), emptyList()))
+        assertEquals("1 个离线", Workspace.healthLabel(Workspace.offlineCount(half, true), half.size), "部分离线写个数")
+        assertEquals(Workspace.ONLINE, Workspace.healthLabel(Workspace.offlineCount(half.take(1), true), 1))
+        assertEquals(Workspace.OFFLINE, Workspace.healthLabel(Workspace.offlineCount(half, false), half.size), "整体离线")
     }
 }

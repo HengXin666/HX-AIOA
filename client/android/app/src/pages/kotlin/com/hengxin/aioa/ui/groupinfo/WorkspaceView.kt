@@ -112,13 +112,17 @@ private fun WorkspaceLines(ws: ChatWorkspace, s: WorkspaceShow, agents: List<Map
     val online = ws.status?.online == true && !ws.ownerGone
     val level = ws.level ?: m.level
     // 多个绑定 (#700): 头一行写个数, 下面每个工作区一组 (组头 名字 · 接入, 各自在线), Agent 归到所在的组
-    val groups = Workspace.groups(ws).takeIf { it.size > 1 }
+    val all = Workspace.groups(ws)
+    val groups = all.takeIf { it.size > 1 }
+    val off = Workspace.offlineCount(all, online)
+    val health = Workspace.healthLabel(off, all.size)
+    val tone = if (off <= 0) KitTone.Success else if (off >= maxOf(all.size, 1)) KitTone.Muted else KitTone.Warning
     KitRow(
         if (groups != null) Workspace.bindsLabel(m) ?: Workspace.TITLE else s.wsLabel ?: ws.wsName ?: Workspace.fallbackName(m.ws),
         listOfNotNull(Workspace.inherit(level, s.place), if (groups != null) null else s.connLabel).joinToString(" · "),
         lead = { GlassGlyph("folder") },
         // 建映射的人走了是读不到, 不是 hxoad 离线
-        tags = listOf(if (ws.ownerGone) KitTag(Workspace.UNKNOWN, KitTone.Muted) else if (online) KitTag(Workspace.ONLINE, KitTone.Success) else KitTag(Workspace.OFFLINE, KitTone.Muted)),
+        tags = listOf(if (ws.ownerGone) KitTag(Workspace.UNKNOWN, KitTone.Muted) else KitTag(health, tone)),
         end = onMapping?.let { { MetaChevron() } },
         onClick = onMapping,
     )

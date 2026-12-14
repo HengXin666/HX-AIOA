@@ -64,7 +64,7 @@ internal fun MappingEntry(key: String, onOpen: (() -> Unit)?, place: (MappingLev
 }
 
 /**
- * 选择弹层 (#700): 已绑定的工作区列表 (增, 删, 每个可写一句用途), 保存整张; 本层有映射时底部 "删除本层映射" (KitConfirm, 后果按层写)。
+ * 选择弹层 (#700): 已绑定的工作区列表 (增, 删, 每个可写一句用途), 保存整张; 本层有映射且列表删空时 "保存" 换成 "删除本层映射" (KitConfirm, 后果按层写)。
  * 继承中时列表从空开始 (存了就是本层覆盖, 同 Web)。level 是这一层, place 给各层的名字 (标题, 继承自谁, 删了回落到谁)。
  */
 @Composable
@@ -80,27 +80,28 @@ internal fun MappingSheet(key: String, level: MappingLevel, place: (MappingLevel
     val saved = read?.mapping?.binds.orEmpty()
     var binds by remember(read) { mutableStateOf(saved) }
     var conn by remember(conns) { mutableStateOf(conns.orEmpty().firstOrNull { it.online && !it.legacy }?.id) }
-    var ws by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     val state by produceState<HxoaState?>(null, conn) { value = conn?.let { c -> runCatching { api.state(c) }.getOrElse { error = it.message.orEmpty(); null } } }
     val pick = MappingPick(
         binds = binds, conns = if (read == null) null else conns?.let(::connItems),
-        wss = wsItems(state, binds.filter { it.conn == conn }.map { it.ws }.toSet()), conn = conn, ws = ws, bindNote = note,
+        wss = wsItems(state, binds.filter { it.conn == conn }.map { it.ws }.toSet()), conn = conn, bindNote = note, adding = adding,
         own = read?.mapping != null, changed = binds != saved, busy = busy, error = error,
         title = Workspace.sheetTitle(level, place(level)),
         note = read?.takeIf { it.mapping == null }?.effective?.let { e -> (read?.level ?: e.level).let { l -> Workspace.inheritNote(l, place(l)) } },
     )
     val actions = MappingActions(
-        onConn = { if (it != conn) { conn = it; ws = null } },
-        onWs = { ws = it },
+        onAdding = { adding = it; if (!it) note = "" },
+        onConn = { conn = it },
         onNote = { note = it },
-        onAdd = {
+        // 选中工作区即进列表并收起添加区; 整张列表只在 "保存" 时提交一次
+        onWs = { id ->
             val c = conn
-            val w = state?.workspaces?.firstOrNull { it.id == ws }
+            val w = state?.workspaces?.firstOrNull { it.id == id }
             if (c != null && w != null && binds.none { it.conn == c && it.ws == w.id }) {
                 binds = binds + WsBind(c, w.id, note.trim().ifEmpty { null }, w.name, conns.orEmpty().firstOrNull { it.id == c }?.name, w.path)
-                ws = null
                 note = ""
+                adding = false
             }
         },
         onRemove = { i -> binds = binds.filterIndexed { j, _ -> j != i } },
@@ -112,6 +113,7 @@ internal fun MappingSheet(key: String, level: MappingLevel, place: (MappingLevel
             }
         },
         onDrop = { dropping = true },
+        onClose = close,
     )
     Sheet(close) { MappingSheetBody(pick, actions) }
     KitConfirm(dropping, "${Workspace.DROP}?", { api.dropMapping(key); WorkspaceVersion.bump(); close() }, { dropping = false }, action = Workspace.DROP_ACTION, description = Workspace.dropNote(level, parentOf(level, place)), danger = true)

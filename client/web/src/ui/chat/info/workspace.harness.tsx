@@ -39,7 +39,8 @@ const STEPS: Partial<Record<WsScene, (() => void)[]>> = {
   revoke: [act("revoke", 1), () => pressDialog("吊销")],
   edit: [openMap],
   overedit: [openMap],
-  drop: [openMap, () => click(byText("[role=dialog] button", "删除本群映射"))],
+  // 列表删空后 "保存" 才换成 "删除本群映射"
+  drop: [openMap, () => document.querySelectorAll("[data-mapping-unbind]").forEach(click), () => click(document.querySelector("[data-mapping-drop-ask]"))],
   // 项目设置是异步读出来的: 等那一行出现再点
   projectedit: [() => void whenThere("[data-ws-project-map]").then(click)],
   projectempty: [() => void whenThere("[data-ws-project-map]").then(click)],
