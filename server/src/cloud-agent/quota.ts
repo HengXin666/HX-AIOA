@@ -15,9 +15,14 @@ const PAIRS: Array<{ used: string; limit: string; id: string; label: string; uni
   { used: "spent", limit: "budget", id: "budget", label: "预算", unit: "count" },
 ];
 const RESET_KEYS = ["resetAt", "periodEnd", "renewAt", "expiresAt"];
+// 同层有几组字段对时各认各的重置时间: dailyUsed 配 dailyResetsAt (BotArk 转发的 Hark /billing/summary)
+const OWN_RESET = ["ResetsAt", "ResetAt"];
+const prefixOf = (usedKey: string) => usedKey.replace(/Used$/, "");
 
-function resetAt(raw: Obj): number | undefined {
-  for (const key of RESET_KEYS) {
+function resetAt(raw: Obj, usedKey = ""): number | undefined {
+  const prefix = prefixOf(usedKey);
+  const own = prefix && prefix !== usedKey ? OWN_RESET.map((s) => prefix + s) : [];
+  for (const key of [...own, ...RESET_KEYS]) {
     const n = num(raw[key]);
     if (n !== undefined) return n < 1e12 ? n * 1000 : n;
     const s = str(raw[key]);
@@ -43,7 +48,8 @@ function collect(value: unknown, out: CloudQuotaMeter[], depth = 0): void {
     if (used === undefined || limit === undefined || limit <= 0) continue;
     const id = pair.id;
     if (out.some((m) => m.id === id && m.used === used && m.limit === limit)) continue;
-    out.push({ id, label: pair.label, used, limit, unit: pair.unit, percent: Math.min(100, Math.round((used / limit) * 100)), ...(resetAt(raw) !== undefined ? { resetAt: resetAt(raw) } : {}) });
+    const reset = resetAt(raw, pair.used);
+    out.push({ id, label: pair.label, used, limit, unit: pair.unit, percent: Math.min(100, Math.round((used / limit) * 100)), ...(reset !== undefined ? { resetAt: reset } : {}) });
   }
   for (const [key, item] of Object.entries(raw)) {
     if (typeof item === "object" && item !== null) collect(item, out, depth + 1);

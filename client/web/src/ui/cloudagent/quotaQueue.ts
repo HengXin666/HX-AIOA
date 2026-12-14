@@ -102,7 +102,15 @@ export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey): 
   const cacheRef = useRef(cache);
   cacheRef.current = cache;
   const inflight = useRef(new Set<string>());
-  const fetchOne = async (k: QuotaKey, alive: () => boolean): Promise<void> => {
+  // 取到的结果按组件是否还在写回, 不按发起它的那次 effect: effect 重跑 (StrictMode, 账号列表变了) 时同一个账号还在路上, 新的一轮不再重发
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const fetchOne = async (k: QuotaKey, _alive: () => boolean): Promise<void> => {
     const key = keyOf(k);
     if (inflight.current.has(key)) return;
     inflight.current.add(key);
@@ -115,7 +123,7 @@ export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey): 
       inflight.current.delete(key);
     }
     const e = saveEntry(k.gw, k.id, q);
-    if (alive()) setCache((m) => ({ ...m, [key]: e }));
+    if (mounted.current) setCache((m) => ({ ...m, [key]: e }));
   };
   useEffect(() => {
     let on = true;

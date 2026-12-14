@@ -1,8 +1,8 @@
 import { TYPING_THROTTLE_MS, type ChatMeta } from "@hx-aioa/protocol";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { MentionList, useCandidates, type Candidate } from "./chat/Mentions";
 import { flatten, groupCandidates } from "./chat/mention-groups";
-import { backspaceTag, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagOf, typedQuery, typedTags } from "./chat/quote-mention";
+import { backspaceTag, insertMention, pickMention, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagOf, typedQuery, typedTags, type Edit } from "./chat/quote-mention";
 import { currentUser } from "../core/auth";
 import { chats, textOf, type Message } from "../core/chats";
 import { MEMO_GROUP } from "../core/constants";
@@ -44,14 +44,31 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
   const flat = flatten(groups);
   const showAt = at !== null && flat.length > 0;
   const joinHint = useJoinHint(channel);
+  // 文字与光标一起改 (#689): 新文字落进输入框后在同一次提交里放光标, 不等下一帧, 也不被弹层关闭时的焦点归还抢走
+  const caretTo = useRef<number | null>(null);
+  const placeCaret = () => {
+    const el = box.current;
+    const to = caretTo.current;
+    if (!el || to === null || el.value.length < to) return;
+    caretTo.current = null;
+    el.focus();
+    el.setSelectionRange(to, to);
+  };
+  useLayoutEffect(placeCaret, [text]);
+  const apply = (e: Edit) => {
+    caretTo.current = e.caret;
+    if (e.text === (box.current?.value ?? text)) placeCaret();
+    else change(e.text);
+  };
 
   useEffect(() => {
     const target = reply && meta?.kind !== "dm" ? quoteMention(reply, currentUser()?.id, meta?.agents) : null;
     if (target) picked.current.set(target.tag, target.id);
     const next = swapQuoteTag(box.current?.value ?? text, quoteTag.current, target?.tag ?? null);
     quoteTag.current = target?.tag ?? null;
+    if (target) caretTo.current = next.length;
     setDraft(next);
-    if (target) requestAnimationFrame(() => box.current?.focus());
+    if (target && next === (box.current?.value ?? text)) placeCaret();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reply?.seq]);
 
@@ -65,14 +82,9 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
   const pick = (c: Candidate) => {
     const el = box.current;
     if (!el) return;
-    const end = el.selectionStart ?? text.length;
-    const start = text.slice(0, end).lastIndexOf("@");
-    const tag = `${tagOf(c.name)} `;
-    const next = text.slice(0, start) + tag + text.slice(end);
     picked.current.set(tagOf(c.name), c.id);
-    change(next);
+    apply(pickMention(text, el.selectionStart ?? text.length, c.name));
     setAt(null);
-    requestAnimationFrame(() => el.setSelectionRange(start + tag.length, start + tag.length));
   };
 
   // 点头像 "@TA": 插到光标处, 记下要 @ 的 id
@@ -82,17 +94,8 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
         if (x.channel !== channel) return;
         const el = box.current;
         const cur = el?.value ?? "";
-        const pos = el?.selectionStart ?? cur.length;
-        const tag = `${tagOf(x.name)} `;
-        const pre = cur.slice(0, pos);
-        const next = pre + (pre && !/\s$/.test(pre) ? " " : "") + tag + cur.slice(pos);
         picked.current.set(tagOf(x.name), x.id);
-        change(next);
-        requestAnimationFrame(() => {
-          el?.focus();
-          const at = next.length - cur.slice(pos).length;
-          el?.setSelectionRange(at, at);
-        });
+        apply(insertMention(cur, el?.selectionStart ?? cur.length, x.name));
       }),
     [channel],
   );
@@ -104,13 +107,9 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
     const pos = el.selectionStart ?? text.length;
     const pre = text.slice(0, pos);
     const ins = `${pre && !/\s$/.test(pre) ? " " : ""}@`;
-    change(pre + ins + text.slice(pos));
+    apply({ text: pre + ins + text.slice(pos), caret: pos + ins.length });
     setAt("");
     setIndex(0);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(pos + ins.length, pos + ins.length);
-    });
   };
 
   const change = (v: string) => {
@@ -142,9 +141,8 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
       const r = backspaceTag(text, el.selectionStart ?? 0, tags());
       if (r) {
         e.preventDefault();
-        change(r.text);
+        apply(r);
         setAt(null);
-        requestAnimationFrame(() => el.setSelectionRange(r.caret, r.caret));
         return true;
       }
     }

@@ -11,6 +11,7 @@ import { KitAvatar, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, type K
 import { TargetChat } from "./connect/ConnectLive";
 import { keepWords } from "./Mentions";
 import { botBrand } from "./connect/connect-model";
+import { useRailQuota } from "./RailQuota";
 
 // 等它来取时隔多久再问一次, 最多问几次 (#661); 只在消息还在屏上时问
 const POLL_MS = 4000;
@@ -139,6 +140,7 @@ export function RailAgents({ channel }: { channel: string }) {
   const featured = useFeatured(channel);
   const pres = usePresence(channel);
   const [open, setOpen] = useState<{ bot?: CtxChatBot; name: string } | null>(null);
+  const quota = useRailQuota(bots);
   if (!bots.length && !polls.length) return null;
   const busy = new Set(pres.typing.filter((p) => ctxWorkOf(p, Date.now()).state === "working").map((p) => p.id));
   const on = new Set(pres.listening.map((p) => p.id));
@@ -167,6 +169,7 @@ export function RailAgents({ channel }: { channel: string }) {
             size="sm"
             title={b.name}
             sub={keepWords(`${kindTitle(b.kind)} · ${b.issuer.name} 接入`)}
+            facts={quota(b)}
             media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
             badges={badges(b)}
             onOpen={() => setOpen({ bot: b, name: b.name })}

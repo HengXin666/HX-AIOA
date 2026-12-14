@@ -50,7 +50,9 @@ export function KitFacts({ items, inline }: { items: KitCell[]; inline?: boolean
         {items.map((c, i) => (
           <Fragment key={`${c.label}-${i}`}>
             {i > 0 && SEP}
-            {c.label} <span className={KIT_TEXT[c.tone ?? "default"]}>{c.value ?? "-"}</span>
+            <span className="whitespace-nowrap" title={c.hint}>
+              {c.label} <span className={KIT_TEXT[c.tone ?? "default"]}>{c.value ?? "-"}</span>
+            </span>
           </Fragment>
         ))}
       </span>

@@ -246,6 +246,13 @@ export const mentionEcho = (text: string): string => {
 // 具名切点 (#661): @ 候选 (来源, 分段, 去重, 排除只读) 与消息气泡里按 mentions 整段高亮; core: 两端 mention-groups / MentionGroups 与 MessageText / LiuliText
 export const POINT_MENTION_CANDIDATES = "ui.chat.mention.candidates";
 export const POINT_MESSAGE_MENTION = "ui.chat.message.mention";
+// 对标 QQ 的两个手势 (#689): 长按头像直接 @ 他; 消息左滑引用 (引用即 @)。安卓 kit 同值 (ChatGestures.kt)
+export const POINT_AVATAR_LONG = "ui.chat.avatar.long";
+export const POINT_MESSAGE_SWIPE = "ui.chat.message.swipe";
+export const LONG_PRESS_MS = 500;
+// 左滑多远算引用, 最多跟手多远 (像素 / dp)
+export const SWIPE_QUOTE_AT = 64;
+export const SWIPE_QUOTE_MAX = 96;
 // @ 候选与右栏同一批 Agent (#661): 右栏列本群全部 (外接令牌 + 定时巡群), 已接入但不收 @ 的标只读, 没接入的 (只给接入人) 标未接入; @ 候选只取收 @ 的: 已接入且 canMention 的外接令牌, 加定时巡群。安卓 proto AgentKinds 同规则
 export const MENTION_AGENTS_LABEL = "Agent";
 export const AGENT_READ_ONLY = CTX_AGENT_MODE_LABEL.readonly;

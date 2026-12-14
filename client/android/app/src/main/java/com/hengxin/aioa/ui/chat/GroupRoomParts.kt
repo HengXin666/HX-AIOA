@@ -108,6 +108,8 @@ internal class GroupHandler(
 
     override fun onAvatar(who: Who) = onFace(who)
     override val onAvatarLong: ((Who) -> Unit) get() = onFaceLong
+    // 切点 ui.chat.message.swipe 的 core (#689, 对标 QQ 左滑引用): 引用这条, @ 由引用即 @ 带上 (GroupRoomPage 的 replyTo 监听)
+    override val onSwipe: ((ChatMsg) -> Unit) get() = { m -> if (gr.source[m.id]?.deleted == null) gr.room.replyTo = m }
     override fun onBack() { if (gr.room.picked != null) gr.room.picked = null else g.close() }
     // ⋯ 是会话菜单 (布局 v2 S03), 点标题 = 资料
     override fun onMore() = onMoreMenu()

@@ -82,6 +82,34 @@ export function cloudQuotaChip(q: CloudAccountQuota | null | undefined): CloudQu
   return { state: "ok", text: `剩 ${left}%`, tone: cloudQuotaTone(left), left };
 }
 
+// 切点 ui.chat.rail.agent.quota 的 core (#688, 安卓 proto CloudQuotaLines 同表): 群右栏 / 成员页 Agent 行下面每项额度一段
+export const POINT_RAIL_AGENT_QUOTA = "ui.chat.rail.agent.quota";
+// reset 是 "00:00 刷新" 这类刷新时刻, 窄处 (Web 右栏) 放进 title, 宽处接在 value 后面
+export type CloudQuotaLine = { id: string; label: string; value: string; tone: CloudQuotaTone; reset?: string; title?: string };
+const DAY_MS = 86_400_000;
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** 项名去掉 "额度" 尾巴 (今日额度 -> 今日), 剩不到两个字时留原样。 */
+export const cloudQuotaShort = (label: string): string => {
+  const s = label.replace(/\s*额度$/, "").trim();
+  return s.length >= 2 ? s : label;
+};
+/** 重置时刻: 一天内写 时:分, 再远写 月-日 (本机时区)。 */
+export function cloudQuotaReset(at: number, now: number): string {
+  const d = new Date(at);
+  return at - now < DAY_MS ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : `${d.getMonth() + 1}-${d.getDate()}`;
+}
+/** 每项一段 "今日" + "剩 72%" (+ "00:00 刷新"); 还在读 (undefined) 与取不到 (null) 给空, 云端回错给一段 "额度出错"。 */
+export function cloudQuotaLines(q: CloudAccountQuota | null | undefined, now: number): CloudQuotaLine[] {
+  if (!q) return [];
+  if (q.error) return [{ id: "error", label: "", value: CLOUD_QUOTA_TEXT.error, tone: "danger", title: q.error }];
+  return q.meters.map((m) => {
+    const left = Math.round(QUOTA_FULL - quotaUsed(m));
+    const reset = m.resetAt && m.resetAt > now ? `${cloudQuotaReset(m.resetAt, now)} 刷新` : undefined;
+    const usage = m.unit === "percent" ? `${m.label} 已用 ${Math.round(quotaUsed(m))}%` : `${m.label} ${m.used} / ${m.limit}`;
+    return { id: m.id, label: cloudQuotaShort(m.label), value: `剩 ${left}%`, tone: cloudQuotaTone(left), ...(reset ? { reset } : {}), title: reset ? `${usage}, ${reset}` : usage };
+  });
+}
+
 export type CloudRunStatus = "running" | "done" | "error" | "interrupted" | "timeout";
 export type CloudRun = {
   messageId: string;

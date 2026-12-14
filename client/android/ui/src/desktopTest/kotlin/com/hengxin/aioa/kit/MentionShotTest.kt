@@ -23,6 +23,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -38,11 +43,14 @@ import com.hengxin.aioa.proto.MentionGroups
 import com.hengxin.aioa.proto.MentionKind
 import com.hengxin.aioa.proto.MentionState
 import com.hengxin.aioa.proto.PresenceLine
+import com.hengxin.aioa.proto.QuotaLines
+import com.hengxin.aioa.proto.QuotaMeter
 import com.hengxin.aioa.proto.RailState
 import com.hengxin.aioa.ui.chat.AgentChatView
 import com.hengxin.aioa.ui.chat.MentionDeliveryLine
 import com.hengxin.aioa.ui.chat.RailAgent
 import com.hengxin.aioa.ui.chat.RailAgentsView
+import com.hengxin.aioa.ui.chat.railQuotaFacts
 import com.hengxin.aioa.ui.groupinfo.botBrand
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
@@ -118,8 +126,9 @@ private val BRIDGE_FAILED = bridgeLine(CtxWork(CtxWork.FAILED, FAIL_REASON))
 private val BRIDGE_TIMEOUT = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW - 1))
 private const val ENTITY = "请 @Claude Code 看下登录页 "
 
-private fun handler(after: (ChatMsg) -> (@Composable () -> Unit)? = { null }) = object : ChatRoomHandler {
+private fun handler(swipe: ((ChatMsg) -> Unit)? = null, after: (ChatMsg) -> (@Composable () -> Unit)? = { null }) = object : ChatRoomHandler {
     override suspend fun send(msg: ChatMsg) = true
+    override val onSwipe: ((ChatMsg) -> Unit)? get() = swipe
     override fun avatar(who: Who): @Composable (Dp) -> Unit = { size -> KitAvatar(who.name, size, brand(who.id, who.name)?.let { Face.Agent(it) } ?: fallbackFace(who)) }
     override fun after(msg: ChatMsg) = after(msg)
 }
@@ -163,7 +172,7 @@ private const val ASK_HARK = "@Hark 登录页报错帮看下原因"
 private fun hark7(reason: String) = DELIVERY + ("m7" to listOf(MentionDelivery("ctx:h1", "Hark", MentionState.FAILED, reason)))
 
 @Composable
-private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY) {
+private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY, swipe: Boolean = false) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             (baseMsgs() + listOf(
@@ -178,7 +187,8 @@ private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<Menti
             subtitle = status
         }
     }
-    val h = remember { handler { m -> delivery[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
+    // 左滑引用即 @ (#689, 同 App GroupHandler.onSwipe + replyTo 监听): 引用这条, 输入框带上 "@名字 "
+    val h = remember { handler(if (swipe) { m -> room.replyTo = m; room.draft = "@${m.who.name} " } else null) { m -> delivery[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
     ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size)
 }
 
@@ -220,9 +230,17 @@ private fun AgentSheet(status: MentionDelivery, embedded: Boolean, quote: String
     } }
 }
 
+// 我接入的云 Agent 行下面接额度 (#688, 同 Web 右栏 ?chatmock&rail): Grok 今日 + 周期, Hark 还在读; 别人接入的不画
+private const val Q_NOW = 1_797_253_200_000L
+private val QUOTA = mapOf(
+    GROK.id to railQuotaFacts(QuotaLines.of(null, listOf(QuotaMeter("daily", "今日额度", 280.0, 1000.0, "token", 28.0, Q_NOW + 3 * 3_600_000L), QuotaMeter("pool", "周期额度", 9200.0, 10000.0, "token", 92.0, Q_NOW + 17 * 86_400_000L)), Q_NOW, java.time.ZoneId.of("Asia/Shanghai"))),
+    "ctx:h1" to railQuotaFacts(null),
+)
+private const val SWIPE_ON = "看了, 主按钮左右间距差 4dp"
+
 // 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
 private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, null, tag = AgentKinds.MODE_LABEL.getValue("readwrite"), poll = true)) +
-    BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }) }
+    BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }, quota = QUOTA[it.id].orEmpty()) }
 
 /** 成员页 (同 App RoomMembersPage): Agent 段在前, 再是一段群成员 (群主排前带身份标, 同 Web 右栏)。 */
 @Composable
@@ -275,6 +293,15 @@ class MentionShotTest {
     @Test fun 临时对话_失败() = shot(true, "09-agent-chat-failed", { onAllNodesWithText(FAILED.line).assertCountEquals(1); onNodeWithText(MentionDeliveries.echo(ASK_CODEX), substring = true).assertExists(); onAllNodesWithText(FAILED.reason!!, substring = true).assertCountEquals(2); onAllNodesWithText(MentionDeliveries.GROUP_CHAT, substring = true).assertCountEquals(0) }) { DeliveryRoom(); AgentSheet(FAILED, false, ASK_CODEX) }
 
     @Test fun 临时对话_桥接() = shot(true, "09-agent-chat-bridge", { onNodeWithText(MentionDeliveries.GATEWAY_CHAT, substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2) }) { DeliveryRoom(); AgentSheet(REPLIED, false, ASK_HARK) }
+
+    @Test fun 成员栏_额度_亮色() = shot(false, "09-rail-quota-light", { onNodeWithText("剩 72% · 00:00 刷新").assertExists(); onNodeWithText(QuotaLines.LOADING).assertExists() }) { MembersPage() }
+
+    // 左滑引用 (#689, 切点 ui.chat.message.swipe): 拖到一半整行跟手, 右侧露出回复键; 松手后引用这条, 输入框带上 @
+    @Test fun 左滑中() = shot(true, "09-swipe-quote", { onNodeWithText(SWIPE_ON, substring = true).performTouchInput { down(center); moveBy(Offset(-24f, 0f)); moveBy(Offset(-120f, 0f)); moveBy(Offset(-60f, 0f)) }; mainClock.advanceTimeBy(100) }) { DeliveryRoom(swipe = true) }
+
+    @Test fun 左滑引用后() = shot(true, "09-swipe-quoted", { onNodeWithText(SWIPE_ON, substring = true).performTouchInput { down(center); moveBy(Offset(-24f, 0f)); moveBy(Offset(-180f, 0f)); up() }; mainClock.advanceTimeBy(SETTLE_MS); assertTrue(onAllNodesWithText("@Grok ").fetchSemanticsNodes().any { it.config.getOrNull(SemanticsProperties.TextSelectionRange) == TextRange(6) }, "输入框带上 @Grok, 光标在它后面") }) { DeliveryRoom(swipe = true) }
+
+    @Test fun 左滑引用后_亮色() = shot(false, "09-swipe-quoted-light", { onNodeWithText(SWIPE_ON, substring = true).performTouchInput { down(center); moveBy(Offset(-24f, 0f)); moveBy(Offset(-180f, 0f)); up() }; mainClock.advanceTimeBy(SETTLE_MS) }) { DeliveryRoom(swipe = true) }
 
     @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); assertTrue(RAIL.none { r -> (AgentKinds.MODE_LABEL.values + AgentKinds.NOT_JOINED).any { it in r.sub } }, "次行不写模式, 只在胶囊 (#674)"); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
 }

@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, sourceAgentKind } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, sourceAgentKind } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { AtSign, Copy, MessageCircle, PenLine, Settings2 } from "lucide-react";
@@ -14,6 +14,7 @@ import { agentBus } from "../../core/agent-bus";
 import { KitAvatar, KitEntityHead } from "../kit";
 import { useKitMenu, type KitMenuItem } from "../kit/KitMenu";
 import { CHAT_AVATAR_PX } from "../chat-view/model";
+import { useLongPress } from "../chat-view/useLongPress";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
 import { SenderFacts } from "./SenderFacts";
@@ -73,6 +74,8 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
   const who = whoOf(m, mine);
   const ch = groupOf(m) ?? "";
   const at = () => who.mention && composeBus.emit({ channel: ch, name, id: who.mention });
+  // 切点 ui.chat.avatar.long 的 core (#689): 长按别人的头像直接 @ 他, 自己与推送来源不 @ (同右键菜单的 "@名字")
+  const long = useLongPress(who.mention && !mine ? at : undefined);
   const copy = () => void kitCopy(name, "已复制名字");
   const dm = who.kind === "user" && who.mention ? () => void openDm(who.mention!) : undefined;
   const uid = faces.uidOf(m);
@@ -97,7 +100,7 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`${name} 的资料`} onContextMenu={menu.open(items)} className="rounded-full transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" aria-label={`${name} 的资料`} title={who.mention && !mine ? "点击看资料, 长按 @TA" : undefined} data-point={POINT_AVATAR_LONG} onContextMenu={menu.open(items)} {...long} className="rounded-full transition-transform hover:scale-105 active:scale-95 focus-visible:ring-2 focus-visible:ring-ring">
           {face0}
         </button>
       </PopoverTrigger>

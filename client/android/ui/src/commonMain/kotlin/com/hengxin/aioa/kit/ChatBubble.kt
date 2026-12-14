@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.SpanStyle
@@ -220,10 +222,15 @@ fun ChatMessage(
 private fun FaceSlot(who: Who, show: Boolean, busy: Boolean, face: (@Composable (Dp) -> Unit)?, onAvatar: () -> Unit, onAvatarLong: (() -> Unit)?) {
     if (!show) { Spacer(Modifier.width(CHAT_AVATAR)); return }
     val tap by rememberUpdatedState(onAvatar)
-    val long by rememberUpdatedState(onAvatarLong)
-    when {
-        face != null -> Box(Modifier.size(CHAT_AVATAR).clip(CircleShape).pointerInput(who.id) { detectTapGestures(onLongPress = { long?.invoke() }) { tap() } }) { face(CHAT_AVATAR) }
-        else -> ChatAvatar(who, onClick = onAvatar, onLongClick = onAvatarLong)
+    // 长按头像 @ 他 (#689, 切点 ui.chat.avatar.long): 震一下再交给调用方
+    val haptic = LocalHapticFeedback.current
+    val held = onAvatarLong?.let { l -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); l() } }
+    val long by rememberUpdatedState(held)
+    Point(POINT_AVATAR_LONG) {
+        when {
+            face != null -> Box(Modifier.size(CHAT_AVATAR).clip(CircleShape).pointerInput(who.id) { detectTapGestures(onLongPress = { long?.invoke() }) { tap() } }) { face(CHAT_AVATAR) }
+            else -> ChatAvatar(who, onClick = onAvatar, onLongClick = held)
+        }
     }
 }
 

@@ -23,6 +23,7 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.KitFact
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitRow
@@ -36,6 +37,8 @@ import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
+import com.hengxin.aioa.proto.QuotaLine
+import com.hengxin.aioa.proto.QuotaLines
 import com.hengxin.aioa.proto.RailState
 
 // @ 投递状态, 临时对话与成员栏里的 Agent (#661, 同 Web chat/MentionDelivery.tsx): 只依赖 kit 与 proto, App 与截图测试画同一份
@@ -112,8 +115,13 @@ fun AgentChatView(
     }
 }
 
-/** 成员栏里的一个 Agent: 状态按 MentionDeliveries.rail 算; tag 是附加标 (只读, AgentKinds.railTag); poll 是定时巡群。 */
-data class RailAgent(val id: String, val name: String, val sub: String, val state: RailState, val brand: AgentBrand?, val tag: String? = null, val poll: Boolean = false)
+/** 成员栏里的一个 Agent: 状态按 MentionDeliveries.rail 算; tag 是附加标 (只读, AgentKinds.railTag); poll 是定时巡群; quota 是我接入的云 Agent 的额度 (railQuotaFacts)。 */
+data class RailAgent(val id: String, val name: String, val sub: String, val state: RailState, val brand: AgentBrand?, val tag: String? = null, val poll: Boolean = false, val quota: List<KitFact> = emptyList())
+
+/** 切点 ui.chat.rail.agent.quota 的画法 (#688, 算法 QuotaLines, 同 Web RailQuota): 读中 (null) 一段 "读额度", 每项一段 "今日 剩 72% · 00:00 刷新"。 */
+fun railQuotaFacts(lines: List<QuotaLine>?): List<KitFact> =
+    lines?.map { l -> KitFact(l.label, listOfNotNull(l.value, l.reset).joinToString(" · "), KitTone.entries.firstOrNull { it.key == l.tone } ?: KitTone.Default) }
+        ?: listOf(KitFact("", QuotaLines.LOADING, KitTone.Muted))
 
 private fun railTag(s: RailState): KitTag = when (s) {
     RailState.BUSY -> KitTag(s.label, KitTone.Primary, live = true)
@@ -131,7 +139,7 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
     KitRowGroup(modifier) {
         rows.sortedBy { it.state == RailState.NOT_JOINED }.forEach { r ->
             KitRow(
-                r.name, keepWords(r.sub), subLines = 2, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), dim = r.state == RailState.NOT_JOINED,
+                r.name, keepWords(r.sub), subLines = 2, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), facts = r.quota, dim = r.state == RailState.NOT_JOINED,
                 lead = { KitAvatar(r.id, FACE, Face.Agent(r.brand)) },
                 end = { Icon("chevron-right", Aioa.colors.textSecondary, CHIP_ICON) },
                 onClick = { onOpen(r) },

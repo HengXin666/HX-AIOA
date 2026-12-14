@@ -361,6 +361,10 @@
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/FeedDeep.kt": "ui.feed.detail",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgCard.kt": "ui.message.card",
     "client/web/src/core/feed-expand.ts": "ui.feed.expand",
-    "client/web/src/core/feed-open.ts": "ui.feed.open"
+    "client/web/src/core/feed-open.ts": "ui.feed.open",
+    "client/web/src/ui/chat-view/swipe.ts": "ui.chat.message.swipe",
+    "client/web/src/ui/chat-view/useSwipe.ts": "ui.chat.message.swipe",
+    "client/web/src/ui/chat-view/useLongPress.ts": "ui.chat.avatar.long",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/QuotaLines.kt": "ui.chat.rail.agent.quota"
   }
 }

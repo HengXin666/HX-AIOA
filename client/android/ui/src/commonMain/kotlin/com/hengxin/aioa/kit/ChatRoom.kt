@@ -135,8 +135,10 @@ interface ChatRoomHandler {
     fun onQuote(id: String) {}
     /** 点右上 "n 条未读" 而分隔线那条还不在列表里: 插件往前翻页, 翻到后调 [ChatRoomState.land]。 */
     fun onUnreadAbove() {}
-    /** 长按头像 (群聊里插入 "@名字"); null 时头像不认长按。 */
+    /** 长按头像 (群聊里插入 "@名字", 切点 ui.chat.avatar.long); null 时头像不认长按。 */
     val onAvatarLong: ((Who) -> Unit)? get() = null
+    /** 左滑一条 (#689, 切点 ui.chat.message.swipe, 群聊是引用并 @); null 时不能滑。 */
+    val onSwipe: ((ChatMsg) -> Unit)? get() = null
     /** 某人的头像画法, 必须给 (#469): 人按 uid 取账号头像 (自己也是), 不给就只能画人形。size 是头像边长。 */
     fun avatar(who: Who): @Composable (size: Dp) -> Unit
 }
@@ -239,6 +241,7 @@ fun ChatRoom(
                     picked = state.picked,
                     onPick = { state.pick(it.id) },
                     onAvatarLong = handler.onAvatarLong,
+                    onSwipe = handler.onSwipe,
                     avatar = handler::avatar,
                     me = state.me.name,
                     names = state.names,

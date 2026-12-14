@@ -222,6 +222,16 @@ test("对话: 发送只等受理并带回 messageId; 回复按 messageId 精确�
   assert.ok(cloud.calls.every((c) => !c.path.startsWith("/events")));
 });
 
+test("额度: Hark 的 billing summary 今日与周期各带自己的重置时间 (#688)", () => {
+  const day = "2026-12-15T00:00:00.000Z";
+  const report = normalizeQuotaReport({ accountId: "h1", platform: "hark", quota: { plan: { name: "Pro" }, meters: { harkTokens: { dailyUsed: 280, dailyLimit: 1000, dailyResetsAt: day, poolUsed: 6000, poolLimit: 10000, poolResetsAt: 1798675200 } } } });
+  const [daily, pool] = report.accounts[0]!.meters;
+  assert.deepEqual([daily?.id, daily?.percent, daily?.resetAt], ["daily", 28, Date.parse(day)]);
+  assert.deepEqual([pool?.id, pool?.percent, pool?.resetAt], ["pool", 60, 1798675200 * 1000]);
+  const flat = normalizeQuotaReport({ accountId: "x", quota: { used: 1, limit: 4, resetAt: 1000 } }).accounts[0]!.meters[0];
+  assert.equal(flat?.resetAt, 1000 * 1000, "没有自己的重置字段时退回同层通用字段");
+});
+
 test("额度与渲染: 失败账号保留, ratio 换成百分比, 工具摘要截断", () => {
   const report = normalizeQuotaReport({ quotas: [{ accountId: "a1", name: "主", quota: { dailyUsed: 10, dailyLimit: 100, usageRatio: 0.42 } }, { error: { message: "暂无额度" } }] });
   assert.equal(report.accounts.length, 2);

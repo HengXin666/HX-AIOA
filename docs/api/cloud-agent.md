@@ -123,7 +123,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 | --- | --- |
 | `GET /api/v1/cloud-agent/gateways/{id}/quota` | `{accounts: QuotaAccount[], totals: QuotaMeter[]}` |
 
-额度不依赖固定平台字段: 服务端递归扫描远端返回里的几组固定字段对 (`dailyUsed / dailyLimit`, `poolUsed / poolLimit`, `usedTokens / limitTokens`, `used / limit`, `used / total`, `spent / budget`) 与 `*Percent` / `*Ratio` 数值 (0 到 1 的 ratio 换成百分比), 归一出 `{id, label, used, limit, unit, percent, resetAt?}`。单个账号失败只影响该账号的 `error`, 失败行即使没有 `accountId` 也保留。`totals` 按 id 相加, 百分比不相加而取最高的一个。
+额度不依赖固定平台字段: 服务端递归扫描远端返回里的几组固定字段对 (`dailyUsed / dailyLimit`, `poolUsed / poolLimit`, `usedTokens / limitTokens`, `used / limit`, `used / total`, `spent / budget`) 与 `*Percent` / `*Ratio` 数值 (0 到 1 的 ratio 换成百分比), 归一出 `{id, label, used, limit, unit, percent, resetAt?}`。`resetAt` (毫秒) 先认同层与字段对同前缀的 `<前缀>ResetsAt` / `<前缀>ResetAt` (`dailyUsed` 配 `dailyResetsAt`, `poolUsed` 配 `poolResetsAt`, BotArk 转发的 Hark billing summary), 没有再认同层通用的 `resetAt` / `periodEnd` / `renewAt` / `expiresAt`; 秒与毫秒的数字, 能被 `Date.parse` 的字符串都认 (#688)。群右栏 (Web) 与成员页 (安卓) 的云 Agent 行按它每项一段 "今日 剩 72% · 00:00 刷新" (协议 `cloudQuotaLines`, 切点 `ui.chat.rail.agent.quota`), 只查我接入且接了网关账号的。单个账号失败只影响该账号的 `error`, 失败行即使没有 `accountId` 也保留。`totals` 按 id 相加, 百分比不相加而取最高的一个。
 
 ## 界面 (#187)
 
