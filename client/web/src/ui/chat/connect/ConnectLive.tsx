@@ -1,9 +1,8 @@
-import { CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, CONNECT_STEP_STATE_TEXT, PATH_CTX_GRANTS, cloudQuotaChip, connectProgress, connectProgressLine, connectProgressStatus, connectTargetPath, connectTargetStatus, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
+import { CONNECT_LIVE_OPEN, CONNECT_PROGRESS_TITLE, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, connectProgress, connectProgressLine, connectProgressStatus, connectTargetPath, connectTargetStatus, type CloudAccount, type CloudAccountQuota, type CloudQuotaChip, type CloudRun, type ConnectStep, type ConnectTarget, type CtxGrant } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Circle, CircleAlert, CircleCheck, ExternalLink, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api } from "../../../core/auth";
 import { caAccounts, caMessages, caRotateProxy, caRuns, caWorkspace } from "../../../core/cloud-agent";
 import { KitError, KitLoading, KitRow, KitRowGroup, type KitBadge } from "../../kit";
 import { AccountAvatar } from "../../cloudagent/Avatar";
@@ -11,6 +10,7 @@ import { Conversation } from "../../cloudagent/Conversation";
 import { caEvents } from "../../cloudagent/liveSync";
 import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
 import { useCloudStream } from "../../cloudagent/stream";
+import type { LiveGrant } from "./connect-model";
 
 // 等待接入时每隔多久重读授权, 账号忙闲与接入对话 (#647 #653): 只给进度用, 对话本身由插件的对话组件自己读与收实时事件
 const POLL_MS = 2500;
@@ -100,8 +100,8 @@ export function ConnectProgress({ steps, since, action, col = false }: { steps: 
  * 切点 ui.connect.live (#647 #653, 同安卓 ConnectLive): 自动接入后窗口加大; 上面接入进度 (轮询授权读接口的 opened / joined, 账号忙闲与接入对话里 Agent 的消息),
  * 下面就地嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框发消息), 不再跳去云 Agent 页; 只留一个次要小按钮去插件里看。
  */
-export function ConnectLive({ grant, pick, joinedAt, onOpen }: { grant: CtxGrant; pick?: ConnectTarget; joinedAt?: number; onOpen: (path: string[]) => void }) {
-  const target = grant.target!;
+export function ConnectLive({ grant, reload, pick, joinedAt, onOpen }: { grant: LiveGrant; reload: () => Promise<LiveGrant | undefined>; pick?: ConnectTarget; joinedAt?: number; onOpen: (path: string[]) => void }) {
+  const target = grant.target;
   const [g, setG] = useState(grant);
   const [status, setStatus] = useState(pick?.status);
   const [replies, setReplies] = useState<number[]>([]);
@@ -124,7 +124,7 @@ export function ConnectLive({ grant, pick, joinedAt, onOpen }: { grant: CtxGrant
   useEffect(() => {
     let on = true;
     const read = () => {
-      void api<{ grants: CtxGrant[] }>(PATH_CTX_GRANTS).then((r) => on && setG((x) => r.grants.find((y) => y.id === grant.id) ?? x), () => undefined);
+      void reload().then((y) => on && y && setG(y), () => undefined);
       void caWorkspace(target.gateway).then((w) => on && setStatus(w.agents.find((a) => a.id === target.agentId)?.status), () => undefined);
       void caMessages({ gateway: target.gateway, agentId: target.agentId, ...(target.accountId ? { accountId: target.accountId } : {}), ...(target.projectId ? { projectId: target.projectId } : {}) }, 30).then((m) => on && setReplies(m.filter((x) => x.role === "assistant").map((x) => x.createdAt)), () => undefined);
     };

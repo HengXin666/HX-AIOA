@@ -1,4 +1,4 @@
-import type { CtxGrant, CtxGrantTarget } from "@hx-aioa/protocol";
+import type { ChatAgent, ConnectProgressIn, CtxGrant, CtxGrantTarget } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CLOUD_PRODUCT_TITLE, CTX_PRODUCT_TITLE, pickProducts, shownProduct, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type CtxProduct } from "@hx-aioa/protocol";
 import { BRANDS, type BrandId } from "../../../agentgui/brands";
 
@@ -11,8 +11,6 @@ export const kindOf = (family: Family, mode: CloudMode): AgentKind => (family ==
 export const PRODUCT_PICK = "你用的是哪个";
 export const NAME_LABEL = "名称";
 export const MAKE = "生成一句话";
-export const POLL_TASK = "每轮做什么";
-export const POLL_HINT = "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声";
 
 // 一格一句话: 每种 Agent 按产品各一格; 换格, 改名称, 改设置时没复制的那句收回
 export type Slot = `${AgentKind}:${AgentProduct}`;
@@ -34,7 +32,13 @@ export const botBrand = (product: AgentProduct | undefined, kind: AgentKind | un
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与服务端 agent_joined 帧对上; 没复制过的关窗或换格时收回
 // target: 服务端已经网关送到时 (#645) 授权的目标 (带对话 projectId), 等待时就地看那个对话 (#647)
-// grant: 同时带回的授权 (#653), 接入进度从它起步, 之后轮询授权读接口刷新
-export type Cred = { slot: Slot; ref: string; line: string; copied: boolean; target?: CtxGrantTarget; grant?: CtxGrant };
+// grant: 同时带回的授权或定时巡群的 Agent (#653 #693), 接入进度从它起步, 之后重读刷新
+export type LiveGrant = NonNullable<ConnectProgressIn["grant"]> & { target: CtxGrantTarget };
+export type Cred = { slot: Slot; ref: string; line: string; copied: boolean; target?: CtxGrantTarget; grant?: LiveGrant };
+/** 外接令牌的进度输入: 只有送到了账号的才有 (target)。 */
+export const tokenLive = (g: CtxGrant): LiveGrant | undefined => (g.target ? { ...g, target: g.target } : undefined);
+/** 定时巡群的进度输入 (#693): 群密钥 keyId 当 id, 送达与打开时间记在群资料的 Agent 上。 */
+export const pollLive = (a: ChatAgent): LiveGrant | undefined =>
+  a.target ? { id: a.keyId, created: a.created, target: a.target, ...(a.delivered ? { delivered: a.delivered } : {}), ...(a.opened ? { opened: a.opened } : {}), ...(a.joined ? { joined: a.joined } : {}), ...(a.active ? { used: a.active } : {}) } : undefined;
 export const unused = (creds: readonly (Cred | undefined)[]): Cred[] => creds.filter((c): c is Cred => !!c && !c.copied);
 export const credOf = (creds: readonly (Cred | undefined)[], ref: string): Cred | undefined => creds.find((c) => c?.ref === ref);
