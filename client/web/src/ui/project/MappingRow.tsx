@@ -239,7 +239,7 @@ export function MappingRow({ scope, title = MAPPING_TITLE, editable, onChanged }
   const value = <span className="max-w-56 truncate text-sm text-muted-foreground">{read ? mappingLine(scope, read) : ""}</span>;
   return (
     <SettingsGroup title={title} icon={<FolderGit2 />}>
-      <KitRow size="sm" lines={1} title="hxoa 工作区" sub={editable ? "可绑多个, 来自你的 hxoa 接入" : "群主与管理员可改"} value={value} onOpen={editable ? () => setOpen(true) : undefined} />
+      <KitRow size="sm" lines={1} mark="ws-project-map" title="hxoa 工作区" sub={editable ? "可绑多个, 来自你的 hxoa 接入" : "群主与管理员可改"} value={value} onOpen={editable ? () => setOpen(true) : undefined} />
       {editable && <MappingEditor scope={scope} title={title} open={open} onClose={() => setOpen(false)} onChanged={changed} />}
     </SettingsGroup>
   );

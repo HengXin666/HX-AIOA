@@ -11,7 +11,7 @@ const CONN = "c_home";
 const WS_ID = "a1b2";
 const OTHER = "u_lw";
 
-export const WS_SCENES = ["root", "inherited", "override", "offline", "pending", "resetask", "reset", "revokeask", "revoke", "member", "gone", "edit", "overedit", "drop", "project", "domainmenu", "domain"] as const;
+export const WS_SCENES = ["root", "inherited", "override", "offline", "pending", "resetask", "reset", "revokeask", "revoke", "member", "gone", "edit", "overedit", "drop", "project", "projectedit", "domainmenu", "domain"] as const;
 export type WsScene = (typeof WS_SCENES)[number];
 
 const ckpt = (phase: string, decision: string, ago: number) => ({ phase, decision, at: new Date(now - ago * MIN).toISOString() });
