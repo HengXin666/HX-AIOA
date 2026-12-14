@@ -131,4 +131,17 @@ class WorkspaceTest {
         val doc = File(root(), "docs/design/workspace-mapping.md").readText()
         assertTrue(doc.contains(Workspace.RESET_NOTE))
     }
+
+    @Test
+    fun 一层多个工作区() {
+        val m = WorkspaceDecode.mapping(JSONObject("""{"id":"m4","scope":{"kind":"project","id":"j:a"},"conn":"c1","ws":"w1","owner":"u_hx","created":1,"binds":[{"conn":"c1","ws":"w1","note":"主仓","name":"HX-AIOA","host":"本机","path":"/x"},{"conn":"c2","ws":"w2","name":"HX-Home"}]}"""))!!
+        assertEquals(listOf(WsBind("c1", "w1", "主仓", "HX-AIOA", "本机", "/x"), WsBind("c2", "w2", name = "HX-Home")), m.binds)
+        assertEquals("2 个工作区", Workspace.bindsLabel(m))
+        assertEquals("HX-AIOA · 本机", Workspace.bindTitle(m.binds[0]))
+        val old = WorkspaceDecode.mapping(JSONObject("""{"id":"m5","scope":{"kind":"project","id":"j:a"},"conn":"c1","ws":"w1","owner":"u_hx","created":1}"""))!!
+        assertEquals(listOf(WsBind("c1", "w1")), old.binds, "旧服务端只有 conn / ws 时当一个绑定")
+        assertNull(Workspace.bindsLabel(old))
+        val src = protocol()
+        assertTrue(src.contains("MAPPING_BINDS_MAX = ${Workspace.BINDS_MAX}") && src.contains("WS_BIND_NOTE_MAX = ${Workspace.NOTE_MAX}"), "上限同协议")
+    }
 }

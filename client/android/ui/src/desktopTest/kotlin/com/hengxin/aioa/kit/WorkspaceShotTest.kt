@@ -21,8 +21,10 @@ import com.hengxin.aioa.proto.MappingStatus
 import com.hengxin.aioa.proto.RowAct
 import com.hengxin.aioa.proto.Workspace
 import com.hengxin.aioa.proto.WsCkpt
+import com.hengxin.aioa.proto.WsBind
 import com.hengxin.aioa.proto.WsMapping
 import com.hengxin.aioa.ui.groupinfo.ConnItems
+import com.hengxin.aioa.ui.groupinfo.MappingActions
 import com.hengxin.aioa.ui.groupinfo.MappingEntryRow
 import com.hengxin.aioa.ui.groupinfo.MappingPick
 import com.hengxin.aioa.ui.groupinfo.MappingSheetBody
@@ -76,13 +78,15 @@ private val WSS = listOf(
 private val CONN_ROW_BOTTOM = 775.dp
 private val WS_ROW_TOP_FROM_BOTTOM = (H - 775).dp
 private val PROJECT_TITLE = Workspace.sheetTitle(MappingLevel.PROJECT, "HX-AIOA")
-private val PICK = MappingPick(CONNS, WSS, conn = "c1", ws = "0a1b2c3d4e5f", title = PROJECT_TITLE)
-private val PICK_OWN = PICK.copy(own = true, same = true)
-// 第一次建映射: 什么都没选, 保存停用, 没有删除行
-private val PICK_EMPTY = MappingPick(CONNS, emptyList(), title = PROJECT_TITLE)
-// 从域 ⋯ 与群管理打开 (继承中): 标题写层级, 首行写继承自谁, 接入先选生效的那台, 工作区占位写继承的名字
-private val PICK_DOMAIN = MappingPick(CONNS, WSS, conn = "c1", wsHint = "继承中: HX-AIOA", title = Workspace.sheetTitle(MappingLevel.DOMAIN, "前端"), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
-private val PICK_GROUP = MappingPick(CONNS, WSS, conn = "c1", wsHint = "继承中: HX-AIOA", title = Workspace.sheetTitle(MappingLevel.ROOM, null), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
+// #700 一层多个工作区: 家里 NAS 上的主仓与公司 hxoad 上的跨仓规则, 正在加第三个 (选好了工作区, 填了用途)
+private val BINDS = listOf(WsBind("c1", "0a1b2c3d4e5f", "主仓", "HX-AIOA", "家里 NAS"), WsBind("c2", "w9", "跨仓规则", "HX-Home", "公司 hxoad"))
+private val PICK = MappingPick(BINDS, CONNS, WSS.drop(1), conn = "c1", ws = "9f8e7d6c5b4a", bindNote = "后端拆分", changed = true, title = PROJECT_TITLE)
+private val PICK_OWN = PICK.copy(own = true, changed = false, ws = null, bindNote = "")
+// 第一次建映射: 列表空, 保存停用, 没有删除行
+private val PICK_EMPTY = MappingPick(conns = CONNS, wss = emptyList(), title = PROJECT_TITLE)
+// 从域 ⋯ 与群管理打开 (继承中): 标题写层级, 首行写继承自谁, 列表从空开始 (存了就是本层覆盖)
+private val PICK_DOMAIN = MappingPick(conns = CONNS, wss = WSS, conn = "c1", title = Workspace.sheetTitle(MappingLevel.DOMAIN, "前端"), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
+private val PICK_GROUP = MappingPick(conns = CONNS, wss = WSS, conn = "c1", title = Workspace.sheetTitle(MappingLevel.ROOM, null), note = Workspace.inheritNote(MappingLevel.PROJECT, "HX-AIOA"))
 
 /** 群信息 "工作区" 段与映射设置 (#612 P6): 渲染 App 的真画法 WorkspaceView / WorkspaceMappingView (app/src/pages); 弹层, 菜单与确认框 (Dialog / Popup 窗口画不进场景) 同窗口叠在页面上, 遮罩与居中同 App。 */
 class WorkspaceShotTest {
@@ -148,7 +152,7 @@ class WorkspaceShotTest {
 
     private fun sheet(name: String, p: MappingPick, at: Alignment? = null, pad: Modifier = Modifier, under: @Composable () -> Unit = { project() }, items: @Composable () -> Unit = {}) = shot(name) {
         Box(Modifier.fillMaxSize()) {
-            ShotSheet(under) { MappingSheetBody(p, {}, {}, {}, {}) }
+            ShotSheet(under) { MappingSheetBody(p, MappingActions()) }
             // 菜单卡 (App 里是 GlassMenu 弹窗) 按 GlassMenu 的摆法放在所点的菜单行旁
             at?.let { a -> Box(Modifier.align(a).then(pad)) { GlassMenuPreview(width = 280.dp) { items() } } }
         }
@@ -207,7 +211,7 @@ class WorkspaceShotTest {
     @Test fun 弹层_工作区菜单_停用项() = sheet("46-map-sheet-ws-menu", PICK, Alignment.BottomEnd, Modifier.padding(bottom = WS_ROW_TOP_FROM_BOTTOM, end = 8.dp)) { WsItems(PICK) {} }
     @Test fun 弹层_本层有映射() = sheet("46-map-sheet-own", PICK_OWN)
     @Test fun 删除本层映射确认() = shot("46-map-drop-confirm") {
-        ShotDialog({ ShotSheet({ project() }) { MappingSheetBody(PICK_OWN, {}, {}, {}, {}) } }) {
+        ShotDialog({ ShotSheet({ project() }) { MappingSheetBody(PICK_OWN, MappingActions()) } }) {
             ConfirmCard("${Workspace.DROP}?", Workspace.dropNote(MappingLevel.PROJECT, null), Workspace.DROP_ACTION, true, busy = false, error = "", onCancel = {}, onConfirm = {})
         }
     }
@@ -216,7 +220,7 @@ class WorkspaceShotTest {
     @Test fun 弹层_从域菜单打开() = sheet("46-map-sheet-domain", PICK_DOMAIN)
     @Test fun 弹层_从群管理打开() = sheet("46-map-sheet-group", PICK_GROUP, under = { groupAdmin() })
     @Test fun 删除本群映射确认() = shot("46-map-drop-confirm-group") {
-        ShotDialog({ ShotSheet({ groupAdmin() }) { MappingSheetBody(PICK_GROUP.copy(note = null, own = true, conn = "c1", ws = "9f8e7d6c5b4a", same = true), {}, {}, {}, {}) } }) {
+        ShotDialog({ ShotSheet({ groupAdmin() }) { MappingSheetBody(PICK_GROUP.copy(note = null, own = true, binds = BINDS.take(1)), MappingActions()) } }) {
             ConfirmCard("${Workspace.DROP}?", Workspace.dropNote(MappingLevel.ROOM, "项目 HX-AIOA"), Workspace.DROP_ACTION, true, busy = false, error = "", onCancel = {}, onConfirm = {})
         }
     }

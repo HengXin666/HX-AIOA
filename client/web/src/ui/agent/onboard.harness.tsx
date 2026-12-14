@@ -60,7 +60,7 @@ const WORKSPACE_OFFICE = { groups: [], accounts: [
   { id: "acc_muse", name: "Muse 账号", handle: "muse@example.com", status: "idle" },
 ], agents: [{ id: "a_muse", name: "Muse", accountId: "acc_muse" }] };
 let wsGone = false;
-const workspace = (online: boolean): ChatWorkspace => ({ mapping: { id: "m_demo", scope: { kind: "project", id: "j:dev" }, conn: "c_demo", ws: "w_demo", owner: "u1", created: 0 }, level: "project", status: { online, checkedAt: 0, agents: [] } });
+const workspace = (online: boolean): ChatWorkspace => ({ mapping: { id: "m_demo", scope: { kind: "project", id: "j:dev" }, binds: [{ conn: "c_demo", ws: "w_demo" }], conn: "c_demo", ws: "w_demo", owner: "u1", created: 0 }, level: "project", status: { online, checkedAt: 0, agents: [] } });
 mockApi(MOCK_USERS[0]!, (path, init) => {
   if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_home")) return WORKSPACE;

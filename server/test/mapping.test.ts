@@ -12,7 +12,11 @@ const DOMAIN = "d_dev";
 const ROOM = "g-612";
 const place = { project: PROJECT, domain: DOMAIN, channel: ROOM };
 
-const map = (id: string, scope: Mapping["scope"], over: Partial<Mapping> = {}): Mapping => ({ id, scope, conn: "hx1", ws: "HX-AIOA", owner: "u-owner", created: T0, ...over });
+const map = (id: string, scope: Mapping["scope"], over: Partial<Mapping> = {}): Mapping => {
+  const conn = over.conn ?? "hx1";
+  const ws = over.ws ?? "HX-AIOA";
+  return { id, scope, owner: "u-owner", created: T0, ...over, binds: [{ conn, ws }], conn, ws };
+};
 const onProject = map("m-p", { kind: "project", id: PROJECT });
 const onDomain = map("m-d", { kind: "domain", id: `d:${DOMAIN}` }, { ws: "HX-AIOA-dev" });
 const onRoom = map("m-r", { kind: "room", channel: ROOM }, { ws: "HX-AIOA-612" });
@@ -47,6 +51,8 @@ test("同一层有两条时取最新建的", () => {
 
 test("parseMapping 收好的, 拒坏的", () => {
   for (const m of [onProject, onDomain, onRoom]) assert.deepEqual(parseMapping(JSON.parse(JSON.stringify(m))), m);
+  const { binds: _b, ...legacy } = onProject;
+  assert.deepEqual(parseMapping(legacy), onProject, "#700 前只有 conn / ws 的行当一个绑定");
   const bad: [string, unknown][] = [
     ["不是对象", "m"],
     ["工作区范围不能挂映射", { ...onProject, scope: { kind: "workspace", id: "w:1" } }],
@@ -54,7 +60,10 @@ test("parseMapping 收好的, 拒坏的", () => {
     ["域 id 没有 d:", { ...onDomain, scope: { kind: "domain", id: DOMAIN } }],
     ["只有前缀", { ...onProject, scope: { kind: "project", id: "j:" } }],
     ["群没有 channel", { ...onRoom, scope: { kind: "room" } }],
-    ["没有 conn", { ...onProject, conn: "" }],
+    ["旧行没有 conn", { ...onProject, binds: undefined, conn: "" }],
+    ["绑定没有 conn", { ...onProject, binds: [{ conn: "", ws: "w" }] }],
+    ["绑定是空的", { ...onProject, binds: [] }],
+    ["同一个工作区绑两次", { ...onProject, binds: [{ conn: "c", ws: "w" }, { conn: "c", ws: "w" }] }],
     ["created 不是数", { ...onProject, created: "today" }],
   ];
   for (const [why, raw] of bad) assert.equal(typeof parseMapping(raw), "string", why);

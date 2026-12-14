@@ -37,20 +37,20 @@ home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的�
 
 ## 工作区映射 (#612 P4, 设计 `docs/design/workspace-mapping.md`)
 
-项目, 域或群对应哪台 hxoa 的哪个工作区; 群 > 域 > 项目, 近的覆盖远的 (`resolveMapping`)。记录存在建映射账号名下 (表 `hxoa_mapping`, 一个范围一条), 读状态用他的管理令牌, 别人只拿到只读状态, 不含接入地址与任何令牌。`{scope}` 是 `mappingScopeKey`: 项目 `j:...`, 域 `d:<域 id>`, 群 `r:<群 id>`; 工作区 (`w:`) 层不挂映射。只有账号本人 (主人或子号) 能调, Agent 的 key 返回 403。
+项目, 域或群对应哪些 hxoa 工作区 (#700 起一层可绑多个, 最多 `MAPPING_BINDS_MAX` 8 个, 可来自不同接入, 每个可带一句用途 `note`); 群 > 域 > 项目, 近的整层覆盖远的 (`resolveMapping`, 不跨层合并)。记录存在建映射账号名下 (表 `hxoa_mapping`, 一个范围一条, `binds` 是全部绑定, `conn` / `ws` 是第一个, 给旧客户端读; #700 前的行启动时补成单元素 `binds`), 读状态用他的管理令牌, 别人只拿到只读状态, 不含接入地址与任何令牌。`{scope}` 是 `mappingScopeKey`: 项目 `j:...`, 域 `d:<域 id>`, 群 `r:<群 id>`; 工作区 (`w:`) 层不挂映射。只有账号本人 (主人或子号) 能调, Agent 的 key 返回 403。
 
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/mappings/{scope}` | `MappingRead`: `mapping` 是这一层自己的, `effective` 是按继承生效的 (`{mapping, level}`); 看不到这个范围 403 (看法同颁发外接令牌) |
-| `PUT /api/v1/mappings/{scope}` | `{conn, ws}` 建或替换 → `{mapping}`; 项目与域要项目管理员, 群要群管理员 (主人是群主); `conn` 必须是调用者自己的管理令牌接入 (否则 400), `ws` 必须在那台 hxoa 上 (否则 404) 且开了 workers (否则 400); 要调用者自己启用 hxoa |
+| `PUT /api/v1/mappings/{scope}` | `{binds: [{conn, ws, note?}]}` 建或替换整张列表 → `{mapping}` (旧客户端的 `{conn, ws}` 照收, 当一个绑定); 1 到 8 个, 同一个工作区不能绑两次, `note` 最多 `WS_BIND_NOTE_MAX` 60 字 (否则 400); 服务端给每个绑定记下工作区名, 路径与接入名 (`name` `path` `host`, 注入 Agent 上下文用); 项目与域要项目管理员, 群要群管理员 (主人是群主); 每个 `conn` 必须是调用者自己的管理令牌接入 (否则 400), `ws` 必须在那台 hxoa 上 (否则 404) 且开了 workers (否则 400); 要调用者自己启用 hxoa |
 | `DELETE /api/v1/mappings/{scope}` | 删这一层的映射 → `{ok}`, 权限同 PUT, 不要求自己启用 hxoa |
-| `GET /api/v1/chats/{channel}/workspace` | `ChatWorkspace`: 没有映射 `{mapping: null}`; 有则 `{mapping, level, status}`, 建映射的人已看不到这个范围 (退出项目或被移出群) 时多 `ownerGone: true` (映射照用, 群主或管理员可删或改成自己的)。`status.wsName` 是工作区在 hxoa 上的名字。`status` 并行读 hxoa 的 `state` 与 `activity`, 只留映射工作区的连接令牌, 每个一行 (`MappedAgent`: 身份名, 状态 在做 / 等待 / 空闲 / 已结束 (同 hxoa 本机面板), 计划第几步 / 共几步, 最近检查点, 分支, 最后活动, `online` 为 hxoa 算的 3 分钟内有请求, 经映射接入的带 `grant` 与主人点的 `product`, Hark 这类 `MANUAL_PRODUCTS` 界面标 "在 Hark 对话里发需求, 它在那里回复"); `state` 读不到或工作区没了 `online: false`; activity 读不到只少计划与检查点。同一映射 5 秒内只读一次 hxoa; 看不到这个群 403 |
+| `GET /api/v1/chats/{channel}/workspace` | `ChatWorkspace`: 没有映射 `{mapping: null}`; 有则 `{mapping, level, status}`, 建映射的人已看不到这个范围 (退出项目或被移出群) 时多 `ownerGone: true` (映射照用, 群主或管理员可删或改成自己的)。`status.wsName` 是第一个工作区在 hxoa 上的名字, `status.binds` 是每个绑定 (`conn` `ws` `name` `host` `note` `online`), `online` 是至少一个在线。`status` 按绑定并行读 hxoa 的 `state` 与 `activity`, 只留映射工作区的连接令牌, 每个一行 (带所在的 `conn` `ws`) (`MappedAgent`: 身份名, 状态 在做 / 等待 / 空闲 / 已结束 (同 hxoa 本机面板), 计划第几步 / 共几步, 最近检查点, 分支, 最后活动, `online` 为 hxoa 算的 3 分钟内有请求, 经映射接入的带 `grant` 与主人点的 `product`, Hark 这类 `MANUAL_PRODUCTS` 界面标 "在 Hark 对话里发需求, 它在那里回复"); `state` 读不到或工作区没了 `online: false`; activity 读不到只少计划与检查点。同一映射 5 秒内只读一次 hxoa; 看不到这个群 403 |
 | `DELETE /api/v1/chats/{channel}/workspace/agents/{tok}` | 吊销一个 Agent → `WorkspaceRevoke {ok, pending}`; 映射主人或该授权 (`hxoa_link`) 的颁发人可调。先删 hxoa 连接令牌 (之后它调 hxoa 得 401), 再删关联的外接令牌并断开它的长连; hxoa 连不上时外接令牌照删, 连接令牌记进 `hxoa_unrevoked`, 回 `pending: true`, 下次读到在线时补删, 补删前不再列出 |
 
 | `GET /api/v1/chats/{channel}/workspace/agents/{tok}/session` | 经映射接入的云 Agent 的会话 (#612 P12) → `AgentSessionRead {via, state, gen, initVersion, version, ended, current, history}`: `state` 已初始化 / 待初始化 / 待补说明, `gen` 第几轮 (没派过活为 0), `history` 全部轮次新的在前 (旧的一律保留, 网关会话带 `accountId` `projectId` 可切回去看); 看不到这个群 403, 不是经映射接入的 404 |
 | `POST /api/v1/chats/{channel}/workspace/agents/{tok}/reset` | 重置会话 (切点 `agent.session.reset`) → `AgentSessionReset {session, manual?}`: 新开一轮 (`gen + 1`, `resetAt`), 网关接入的在同一账号下新开对话, 只发初始化提示 (提示词 `agent-init`); Hark 这类手动产品不发, 回 `manual {line: "新开一个对话, 发这段初始化提示", text}`。旧对话与旧记录不删不归档。映射主人或该授权的颁发人可调 (否则 403), 没派过活或已吊销 409 |
 
-`hxoa_link` (`AgentLink`: 外接令牌 id → 接入 + 连接令牌 id) 由一句话接入 (P7) 颁发时写; 令牌页, `ctx done` 与每日清理三条吊销路的级联也在 P7。删账号时清掉他建的映射, 关联与待删。
+`hxoa_links` (`AgentLink`: 外接令牌 id → 接入 + 工作区 + 连接令牌 id, 连同用外接令牌明文封好的密钥; #700 起每个绑定一行, 旧表 `hxoa_link` `hxoa_login` 启动时并进来, 工作区记空 = 映射的第一个) 由一句话接入 (P7) 颁发时写, 映射绑了几个工作区就建几把连接令牌, 哪把建失败就收回已建的与外接令牌; 授权颁发后才加的绑定不补发, 已接入的 Agent 在上下文里看得到它但没有登录; 令牌页, `ctx done` 与每日清理三条吊销路的级联也在 P7。删账号时清掉他建的映射, 关联与待删。
 
 会话 (P12, 表 `hxoa_session`, 主键 外接令牌 + `gen`, 每轮一行): 派活走服务端函数 `dispatchSession` (切点 `agent.session.dispatch`, 派活闭环 P11 调), 没有派活接口。第一次派活把初始化提示与活拼成一条: 网关接入的发到 Agent 当前对话 (要给 `target {gateway, agentId}`, 网关得是颁发人自己的), 记下回来的 `accountId` `projectId`; 之后都发到这个对话, 只带活本身; 初始化提示版本 (`AGENT_INIT_VERSION`) 升了只补一段 `agent-init-delta`。发送经切点 `agent.session.send` (云 Agent 插件接自己登记的网关)。发失败不记已初始化。吊销外接令牌时最新一轮标 `endedAt`, 记录都留着。群的工作区状态里经映射接入的 Agent 行带 `session` 与 `gen`。
 

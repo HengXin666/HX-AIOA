@@ -70,7 +70,7 @@
   "perms": ["read", "listen", "send"], "triggers": ["mention"], "expires": 1772557200000, "head": 4515 }
 ```
 
-`head`: 当前全局消息 seq, 首次 `listen` 可用它当 `cursor`。`format` 对本接口无效, 总是 JSON。
+`head`: 当前全局消息 seq, 首次 `listen` 可用它当 `cursor`。`workspaces` (#700): 令牌范围映射了工作区时有, 列全部绑定 `CtxWorkspace {name, host?, path?, note?, base?, profile?}` (`profile` 是同时登录多台时的 `HXOA_PROFILE`), 不含任何令牌, 由切点 `workspace.context` 给, Agent 按任务自己挑。`format` 对本接口无效, 总是 JSON。
 
 ### `DELETE /api/v1/ctx/me`
 

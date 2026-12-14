@@ -1,4 +1,4 @@
-import { MANUAL_PASTE_LINE, PATH_CHATS, PATH_CTX_GRANTS, PATH_HXOA, type ChatMeta, type ChatWorkspace, type HxoaConn, type HxoaState, type MappedAgent, type Mapping, type MappingLevel, type MappingRead, type MappingScope, type UserPublic } from "@hx-aioa/protocol";
+import { MANUAL_PASTE_LINE, PATH_CHATS, PATH_CTX_GRANTS, PATH_HXOA, type ChatMeta, type ChatWorkspace, type HxoaConn, type HxoaState, type MappedAgent, type Mapping, type MappingLevel, type MappingRead, type MappingScope, type UserPublic, type WsBind, withBinds } from "@hx-aioa/protocol";
 import { MOCK_BOTS, MOCK_CHATS, MOCK_ME, MOCK_NOW, MOCK_USERS } from "../../../core/projects-mock";
 import { adminRoute } from "../../project/admin-mock";
 import type { MockRoute } from "../../dev/harness";
@@ -38,7 +38,12 @@ export const dropHxoad = () => void (down = true);
 // 吊销过的不再列 (同服务端)
 const revoked = new Set<string>();
 const scopeKey = (s: MappingScope) => (s.kind === "room" ? `r:${s.channel}` : s.id);
-const mapping = (scope: MappingScope, owner = MOCK_ME): Mapping => ({ id: `map_${scopeKey(scope)}`, scope, conn: CONN, ws: WS_ID, owner, created: MOCK_NOW });
+// 项目层绑了两个工作区 (#700): 台式机上的主仓与笔记本上的组件库; 群覆盖只绑一个
+const BINDS: WsBind[] = [
+  { conn: CONN, ws: WS_ID, note: "主仓", name: "HX-AIOA", path: "/home/hx/HX-AIOA", host: "家里的台式机" },
+  { conn: "c_lap", ws: "c5c6", note: "组件库", name: "HX-UI", path: "/home/hx/HX-UI", host: "笔记本" },
+];
+const mapping = (scope: MappingScope, owner = MOCK_ME): Mapping => withBinds({ id: `map_${scopeKey(scope)}`, scope, owner, created: MOCK_NOW }, scope.kind === "room" ? BINDS.slice(0, 1) : BINDS);
 const PROJECT: MappingScope = { kind: "project", id: "j:dev" };
 const ROOM: MappingScope = { kind: "room", channel: WS_CH };
 

@@ -61,7 +61,7 @@ ok(same(unused([a, b, undefined]), [b]), "只收回没复制过的");
 ok(credOf([a, b], "ctx_b") === b && !credOf([a], "k1"), "帧按 ref 对上");
 
 // 同时接入工作区 (#612 P8): 只给用户触发 + 群有映射; 带 workspace 时不带有效期, Hark 只有读与发 (归档); 标注与出错文案
-const wsOf = (online: boolean) => ({ mapping: { id: "m1", scope: { kind: "project", id: "j:dev" }, conn: "c1", ws: "w1", owner: "u1", created: 1 }, level: "project", status: { online, checkedAt: 1, agents: [] } }) as ChatWorkspace;
+const wsOf = (online: boolean) => ({ mapping: { id: "m1", scope: { kind: "project", id: "j:dev" }, binds: [{ conn: "c1", ws: "w1" }], conn: "c1", ws: "w1", owner: "u1", created: 1 }, level: "project", status: { online, checkedAt: 1, agents: [] } }) as ChatWorkspace;
 ok(connectWorkspaceOf(null) === "none" && connectWorkspaceOf({ mapping: null }) === "none" && connectWorkspaceOf(wsOf(true)) === "online" && connectWorkspaceOf(wsOf(false)) === "offline", "映射三态, 读不到按没有");
 ok(offersWorkspace("cloud-user", "online") && offersWorkspace("cloud-user", "offline") && !offersWorkspace("cloud-user", "none") && !offersWorkspace("local", "online") && !offersWorkspace("cloud-poll", "online"), "只有用户触发的云 Agent 且有映射才出这一行, 离线也出 (带警告)");
 ok(CONNECT_WORKSPACE === "同时接入工作区" && CONNECT_WORKSPACE_DEFAULT, "开关默认开");

@@ -234,7 +234,9 @@ test("删账号时 hxoad 离线: 收不回也照清, 不挡删账号", async () 
 });
 
 test("协议: PUT 体与带 online 的状态校验", () => {
-  assert.deepEqual(parseMappingSet({ conn: "c1", ws: "a1b2", x: 1 }), { conn: "c1", ws: "a1b2" });
+  assert.deepEqual(parseMappingSet({ conn: "c1", ws: "a1b2", x: 1 }), { binds: [{ conn: "c1", ws: "a1b2" }] }, "旧客户端的 {conn, ws} 当一个绑定");
+  assert.deepEqual(parseMappingSet({ binds: [{ conn: "c1", ws: "a1b2", note: " 主仓 ", name: "x" }] }), { binds: [{ conn: "c1", ws: "a1b2", note: "主仓" }] }, "名字由服务端记, 用途去空白");
+  assert.equal(parseMappingSet({ binds: [{ conn: "c1", ws: "a", note: "x".repeat(61) }] }), "binds[0].note: 要是不超过 60 字的字符串");
   assert.equal(parseMappingSet({ conn: "", ws: "a1b2" }), "conn: 要是非空字符串");
   assert.equal(parseMappingSet(null), "body: 要是对象");
   const ok = parseMappingStatus({ online: true, checkedAt: 1, agents: [{ tok: "c3d4", name: "hark", state: "working", online: false }] });

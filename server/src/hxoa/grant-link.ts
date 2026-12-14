@@ -1,10 +1,11 @@
-import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaLabelOf, type CtxGrant, type PromptId, type TokenAgentKind } from "@hx-aioa/protocol";
+import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaLabelOf, type CtxGrant, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
-import type { GrantAdvices } from "../ctx/grant-points";
+import { workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
-import { grantPlace } from "./mapping-api";
+import { grantPlace, roomPlace, withSnapshot } from "./mapping-api";
+import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
 
 const ERR_KIND = "只有用户触发的云 Agent 经映射接入工作区; 本地 Agent 本来就在本机目录里";
@@ -28,9 +29,25 @@ async function dropLinked(hub: HxoaHub, link: { conn: string; tok: string; owner
   }
 }
 
-/** 一条授权 = 外接令牌 + hxoa 连接令牌 (#612 P7, 设计第 5, 6 节): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
+/** 同时登录多台时每个工作区一个 HXOA_PROFILE (由工作区名得来, 重名加序号); 只有一个时不用。 */
+export function profilesOf(binds: readonly Pick<WsBind, "name" | "ws">[]): (string | undefined)[] {
+  if (binds.length < 2) return binds.map(() => undefined);
+  const seen = new Set<string>();
+  return binds.map((b, i) => {
+    const base = hxoaLabelOf(b.name ?? "", `ws${i + 1}`);
+    let p = base;
+    for (let n = 2; seen.has(p); n++) p = `${base}-${n}`;
+    seen.add(p);
+    return p;
+  });
+}
+
+// #700 前迁来的关联没记工作区 (ws 空), 算映射的第一个绑定
+const linkFor = (links: LinkRow[], b: WsBind, first: WsBind) => links.find((l) => l.conn === b.conn && (l.ws || first.ws) === b.ws);
+
+/** 一条授权 = 外接令牌 + 映射每个绑定一把 hxoa 连接令牌 (#612 P7, #700): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
 export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
-  // 只认要了 workspace 的请求, 其余原样交给下一层; 先找映射再落外接令牌, 建连接令牌失败就收回外接令牌, 不留半条
+  // 只认要了 workspace 的请求, 其余原样交给下一层; 先找映射再落外接令牌, 哪把连接令牌建失败就收回已建的与外接令牌, 不留半条
   "agent.grant.issue": async (hub, jp, next, ctx) => {
     const x = jp.input;
     if (!x.workspace) return next();
@@ -40,33 +57,59 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
     if (!m) throw new ApiFail(409, CODE_CONFLICT, ERR_NO_MAPPING);
     const out = await next({ ...x, req: { ...x.req, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
-    let issued;
+    const svc = hub.of(m.owner);
+    const issued: { b: WsBind; id: string; base: string; secret: string }[] = [];
     try {
-      issued = await hub.of(m.owner).issueToken(m.conn, m.ws, labelOf(out.grant));
+      for (const b of m.binds) issued.push({ b, ...(await svc.issueToken(b.conn, b.ws, labelOf(out.grant))) });
     } catch (e) {
+      for (const t of issued) await dropLinked(hub, { conn: t.b.conn, tok: t.id, owner: m.owner });
       if (core.ctx.store.revoke(out.grant.uid, out.grant.id)) core.ctx.revoked(out.grant.id);
       throw e;
     }
-    hub.mappings.link({ grant: out.grant.id, conn: m.conn, tok: issued.id }, m.owner);
-    hub.mappings.saveLogin(out.grant.id, { base: issued.base, sealed: await seal(out.token, issued.secret) }, m.owner);
+    for (const t of issued) hub.mappings.link({ grant: out.grant.id, conn: t.b.conn, tok: t.id, ws: t.b.ws, base: t.base, sealed: await seal(out.token, t.secret) }, m.owner);
     hub.status.drop(m);
-    return { ...out, workspace: { tok: issued.id } };
+    return { ...out, workspace: { tok: issued[0]!.id } };
   },
   "agent.grant.revoke": async (hub, jp, next) => {
     const out = await next();
-    const link = hub.mappings.linkByGrant(jp.input.grant.id);
-    if (!link) return out;
-    const pending = await dropLinked(hub, link);
-    hub.mappings.unlink(link.grant);
-    hub.mappings.endSession(link.grant, Date.now());
+    const links = hub.mappings.linksByGrant(jp.input.grant.id);
+    if (!links.length) return out;
+    let pending = false;
+    for (const l of links) pending = (await dropLinked(hub, l)) || pending;
+    hub.mappings.unlink(jp.input.grant.id);
+    hub.mappings.endSession(jp.input.grant.id, Date.now());
     return pending ? { ...out, pending } : out;
   },
-  // 密钥用外接令牌明文解; 解不开 (令牌对不上) 就不给这一段
+  // 全部工作区一段 (各自的登录), 密钥用外接令牌明文解; 一把都解不开 (令牌对不上) 就不给这一段
   "agent.grant.login": async (hub, jp, next, ctx) => {
     const out = await next();
-    const l = hub.mappings.loginOf(jp.input.grant.id);
-    const secret = l ? await unseal(jp.input.token, l.sealed).catch(() => null) : null;
-    if (!l || !secret) return out;
-    return { logins: [...out.logins, say(ctx.core().prompts, LOGIN_PROMPT, { name: jp.input.grant.name, hxoaBase: l.base, hxoaToken: secret })], vars: { ...out.vars, hxoaBase: l.base, hxoaToken: secret } };
+    const core = ctx.core();
+    const list = (await workspaceContext(core, { grant: jp.input.grant, token: jp.input.token })).list;
+    const first = list.find((w) => w.token);
+    if (!first) return out;
+    const workspaces = workspacesText(core.prompts, list);
+    const vars = { workspaces, hxoaBase: first.base ?? "", hxoaToken: first.token ?? "" };
+    return { logins: [...out.logins, say(core.prompts, LOGIN_PROMPT, { name: jp.input.grant.name, ...vars })], vars: { ...out.vars, ...vars } };
+  },
+  // 群 (或授权范围) 映射的全部绑定, 不替 Agent 选; 看的是经映射接入的 Agent 时带它那把的地址, 有外接令牌明文时解出连接令牌
+  "workspace.context": async (hub, jp, next, ctx) => {
+    const out = await next();
+    const x = jp.input;
+    const core = ctx.core();
+    const place = x.channel ? roomPlace(core, x.channel) : x.grant ? grantPlace(core, x.grant.scope) : null;
+    const hit = place ? hub.mappings.resolve(place)?.mapping : undefined;
+    if (!hit) return out;
+    const m = await withSnapshot(hub, hit);
+    const links = x.grant ? hub.mappings.linksByGrant(x.grant.id) : [];
+    const profiles = profilesOf(m.binds);
+    const list = await Promise.all(
+      m.binds.map(async (b, i): Promise<WsContext> => {
+        const l = linkFor(links, b, m.binds[0]!);
+        const token = x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null;
+        const p = profiles[i];
+        return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), ...(p ? { profile: p } : {}), ...(token ? { token } : {}) };
+      }),
+    );
+    return { list: [...out.list, ...list] };
   },
 };

@@ -88,7 +88,7 @@ ok(!pageAllowed(member, "workspace") && pageAllowed({ ...member, mapped: true },
 ok(!infoRows({ ...dm, mapped: true }).includes("workspace") && !infoRows({ ...memo, mapped: true }).includes("workspace") && !infoRows({ ...owner, mail: true }).includes("workspace"), "单聊, 备忘, 邮件群没有工作区");
 ok(canEditMapping(admin) && canEditMapping(owner) && canEditMapping({ ...base, accountOwner: true }) && !canEditMapping(member), "群主 (主人算) 与管理员改映射, 成员不能");
 ok(inheritLine("room") === "本群覆盖" && inheritLine("domain", "开发") === "继承自域 开发" && inheritLine("project", "AIOA") === "继承自项目 AIOA" && inheritLine("project") === "继承自项目", "继承来源");
-const st = (online: boolean, wsName?: string) => ({ mapping: { id: "m", scope: { kind: "project" as const, id: "j:a" as const }, conn: "c", ws: "w", owner: "u_pa", created: 1 }, level: "project" as const, status: { online, checkedAt: 1, ...(wsName ? { wsName } : {}), agents: [] } });
+const st = (online: boolean, wsName?: string) => ({ mapping: { id: "m", scope: { kind: "project" as const, id: "j:a" as const }, binds: [{ conn: "c", ws: "w" }], conn: "c", ws: "w", owner: "u_pa", created: 1 }, level: "project" as const, status: { online, checkedAt: 1, ...(wsName ? { wsName } : {}), agents: [] } });
 ok(workspaceValue(undefined) === "" && workspaceValue({ mapping: null }) === "未映射" && workspaceValue(st(true, "HX-AIOA")) === "HX-AIOA · 在线" && workspaceValue(st(false)) === "工作区 · 离线", "工作区一行的值");
 ok(sessionText({}) === null && sessionText({ session: "pending" }) === "待初始化" && sessionText({ session: "ready", gen: 2 }) === "已初始化 · 第 2 轮", "会话状态");
 ok(stateLabel({ state: "waiting" }).label === "等待" && stateLabel({ state: "working" }).tone === "success", "状态词与本机面板同");

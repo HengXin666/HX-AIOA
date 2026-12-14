@@ -10,7 +10,19 @@ export type MappingLevel = (typeof MAPPING_LEVELS)[number];
 export const MAPPING_LEVEL_LABEL: Record<MappingLevel, string> = { room: "群", domain: "域", project: "项目" };
 export type MappingScope = Extract<CtxScope, { kind: MappingLevel }>;
 
-export type Mapping = { id: string; scope: MappingScope; conn: string; ws: string; owner: string; created: number };
+// 一个范围可绑多个工作区 (可在不同 hxoad 上), Agent 按任务自己挑; name / path / host (接入名) 是绑定时服务端记的快照, 注入上下文用
+export type WsBind = { conn: string; ws: string; note?: string; name?: string; path?: string; host?: string };
+export const MAPPING_BINDS_MAX = 8;
+export const WS_BIND_NOTE_MAX = 60;
+// conn / ws 是第一个绑定, 只给旧客户端读; 新代码读 binds
+export type Mapping = { id: string; scope: MappingScope; binds: WsBind[]; conn: string; ws: string; owner: string; created: number };
+/** 由绑定列表 (至少一个) 拼出映射, conn / ws 跟着第一个。 */
+export const withBinds = (m: Omit<Mapping, "binds" | "conn" | "ws">, binds: WsBind[]): Mapping => ({ ...m, binds, conn: binds[0]!.conn, ws: binds[0]!.ws });
+export const hasBind = (m: Pick<Mapping, "binds">, conn: string, ws?: string): boolean => m.binds.some((b) => b.conn === conn && (ws === undefined || b.ws === ws));
+/** 两条映射有没有同一个工作区 (同接入同工作区)。 */
+export const sharesBind = (a: Pick<Mapping, "binds">, b: Pick<Mapping, "binds">): boolean => a.binds.some((x) => hasBind(b, x.conn, x.ws));
+// 注入 Agent 上下文的一个工作区 (切点 workspace.context): host 是 hxoa 接入名 (如 本机 / VPS), profile 是同时登录多台时的 HXOA_PROFILE; 不含任何令牌
+export type CtxWorkspace = { name: string; host?: string; path?: string; note?: string; base?: string; profile?: string };
 export type MappingHit = { mapping: Mapping; level: MappingLevel };
 export type MappingPlace = { project: string; domain?: string; channel: string };
 
@@ -18,7 +30,8 @@ export type MappingPlace = { project: string; domain?: string; channel: string }
 export const MAPPING_TOKEN_EXPIRES = Number.MAX_SAFE_INTEGER;
 
 // 一条授权 = 外接令牌 (主键) + 关联的 hxoa 连接令牌, 一起颁发, 一起吊销
-export type AgentLink = { grant: string; conn: string; tok: string };
+// ws: 连接令牌建在哪个工作区 (一条授权每个绑定一把)
+export type AgentLink = { grant: string; conn: string; tok: string; ws?: string };
 
 // 云 Agent 会话: 第一次发初始化提示, 之后派活复用同一个对话; 独立的新任务可以重置, gen 每次重置加一 (主人 2026-12-12)
 export const AGENT_SESSION_VIA = ["gateway", "manual"] as const;
@@ -95,12 +108,17 @@ export type MappedAgent = {
   last?: number;
   // hxoa 算的: 连接令牌 3 分钟内有请求
   online?: boolean;
+  // 所在的绑定 (接入与工作区), 多个绑定时界面与吊销按它找
+  conn?: string;
+  ws?: string;
   session?: AgentSessionState;
   // 会话第几轮 (重置一次加一); 没派过活不带
   gen?: number;
 };
 // wsName: 映射的工作区在 hxoa 上的名字, 读到 state 才有
-export type MappingStatus = { online: boolean; checkedAt: number; wsName?: string; agents: MappedAgent[] };
+// binds: 每个绑定各自在不在线; online 是至少一个在线
+export type WsBindStatus = { conn: string; ws: string; name?: string; host?: string; note?: string; online: boolean };
+export type MappingStatus = { online: boolean; checkedAt: number; wsName?: string; binds?: WsBindStatus[]; agents: MappedAgent[] };
 // GET 群的工作区: 没有映射时 mapping 为 null; ownerGone: 建映射的人已看不到这个范围 (退出项目或被移出群), 映射仍在, 管理员可删
 export type ChatWorkspace = { mapping: null } | (MappingHit & { status: MappingStatus; ownerGone?: boolean });
 
@@ -166,10 +184,30 @@ export function parseMapping(raw: unknown): Mapping | string {
   return parsed(() => {
     need(isObj(raw), "mapping", OBJ);
     const o = raw as Obj;
-    for (const k of ["id", "conn", "ws", "owner"]) need(isId(o[k]), k, "要是非空字符串");
+    for (const k of ["id", "owner"]) need(isId(o[k]), k, "要是非空字符串");
     need(isTime(o.created), "created", "要是毫秒时间戳");
-    return { id: o.id as string, scope: scopeOf(o.scope, "scope"), conn: o.conn as string, ws: o.ws as string, owner: o.owner as string, created: o.created as number };
+    // 只有 conn / ws 的旧行当一个绑定
+    const binds = o.binds === undefined ? [bindOf({ conn: o.conn, ws: o.ws }, "")] : bindsOf(o.binds, "binds", true);
+    return withBinds({ id: o.id as string, scope: scopeOf(o.scope, "scope"), owner: o.owner as string, created: o.created as number }, binds);
   });
+}
+
+function bindOf(v: unknown, at: string, snapshot = true): WsBind {
+  need(isObj(v), at || "body", OBJ);
+  const o = v as Obj;
+  const key = (k: string) => (at ? `${at}.${k}` : k);
+  for (const k of ["conn", "ws"]) need(isId(o[k]), key(k), "要是非空字符串");
+  need(!opt(o, "note") || (typeof o.note === "string" && (o.note as string).length <= WS_BIND_NOTE_MAX), key("note"), `要是不超过 ${WS_BIND_NOTE_MAX} 字的字符串`);
+  const note = typeof o.note === "string" ? o.note.trim() : "";
+  const snap = snapshot ? (["name", "path", "host"] as const).filter((k) => isText(o[k]) && (o[k] as string).length > 0) : [];
+  return { conn: o.conn as string, ws: o.ws as string, ...(note ? { note } : {}), ...Object.fromEntries(snap.map((k) => [k, o[k] as string])) };
+}
+
+function bindsOf(v: unknown, at: string, snapshot: boolean): WsBind[] {
+  need(Array.isArray(v) && v.length > 0 && v.length <= MAPPING_BINDS_MAX, at, `要是 1 到 ${MAPPING_BINDS_MAX} 个绑定`);
+  const out = (v as unknown[]).map((b, i) => bindOf(b, `${at}[${i}]`, snapshot));
+  need(new Set(out.map((b) => `${b.conn}\n${b.ws}`)).size === out.length, at, "同一个工作区只能绑一次");
+  return out;
 }
 
 function ckptOf(v: unknown, at: string): HxoaCkpt {
@@ -195,6 +233,8 @@ function agentOf(v: unknown, at: string): MappedAgent {
   need(!opt(o, "online") || typeof o.online === "boolean", `${at}.online`, "要是布尔");
   need(!opt(o, "session") || (AGENT_SESSION_STATES as readonly unknown[]).includes(o.session), `${at}.session`, `只能是 ${AGENT_SESSION_STATES.join(" / ")}`);
   need(!opt(o, "gen") || isCount(o.gen), `${at}.gen`, "要是非负整数");
+  need(!opt(o, "conn") || isId(o.conn), `${at}.conn`, "要是非空字符串");
+  need(!opt(o, "ws") || isId(o.ws), `${at}.ws`, "要是非空字符串");
   const pick = <K extends keyof MappedAgent>(k: K) => (opt(o, k) ? { [k]: o[k] as MappedAgent[K] } : {});
   return {
     tok: o.tok as string,
@@ -208,6 +248,8 @@ function agentOf(v: unknown, at: string): MappedAgent {
     ...pick("branch"),
     ...pick("last"),
     ...pick("online"),
+    ...pick("conn"),
+    ...pick("ws"),
     ...pick("session"),
     ...pick("gen"),
   };
@@ -222,8 +264,17 @@ export function parseMappingStatus(raw: unknown): MappingStatus | string {
     need(isTime(o.checkedAt), "checkedAt", "要是毫秒时间戳");
     need(!opt(o, "wsName") || (isText(o.wsName) && (o.wsName as string).length > 0), "wsName", "要是非空字符串");
     need(Array.isArray(o.agents), "agents", "要是数组");
-    return { online: o.online as boolean, checkedAt: o.checkedAt as number, ...(opt(o, "wsName") ? { wsName: o.wsName as string } : {}), agents: (o.agents as unknown[]).map((a, i) => agentOf(a, `agents[${i}]`)) };
+    need(!opt(o, "binds") || Array.isArray(o.binds), "binds", "要是数组");
+    const binds = opt(o, "binds") ? (o.binds as unknown[]).map((b, i) => bindStatusOf(b, `binds[${i}]`)) : undefined;
+    return { online: o.online as boolean, checkedAt: o.checkedAt as number, ...(opt(o, "wsName") ? { wsName: o.wsName as string } : {}), ...(binds ? { binds } : {}), agents: (o.agents as unknown[]).map((a, i) => agentOf(a, `agents[${i}]`)) };
   });
+}
+
+function bindStatusOf(v: unknown, at: string): WsBindStatus {
+  const b = bindOf(v, at);
+  const o = v as Obj;
+  need(typeof o.online === "boolean", `${at}.online`, "要是布尔");
+  return { conn: b.conn, ws: b.ws, ...(b.name ? { name: b.name } : {}), ...(b.host ? { host: b.host } : {}), ...(b.note ? { note: b.note } : {}), online: o.online as boolean };
 }
 
 const levelKey = (place: MappingPlace, level: MappingLevel): string | null =>
@@ -243,8 +294,9 @@ export function resolveMapping(maps: readonly Mapping[], place: MappingPlace): M
 
 // GET 范围的映射: mapping 是这一层自己的, effective 是按继承实际生效的 (项目层两者相同)
 export type MappingRead = { mapping: Mapping | null; effective: MappingHit | null };
-// PUT 范围的映射: 选自己的一条 hxoa 接入与其中一个工作区
-export type MappingSetInput = { conn: string; ws: string };
+// PUT 范围的映射: 整张绑定列表, 每个是自己的一条 hxoa 接入与其中一个工作区, 可带一句用途; 旧客户端的 {conn, ws} 当一个绑定
+export type WsBindInput = Pick<WsBind, "conn" | "ws" | "note">;
+export type MappingSetInput = { binds: WsBindInput[] };
 // 吊销某个 Agent: pending 为 true 时 hxoad 离线, 连接令牌等它在线时补删
 export type WorkspaceRevoke = { ok: true; pending: boolean };
 
@@ -253,7 +305,7 @@ export function parseMappingSet(raw: unknown): MappingSetInput | string {
   return parsed(() => {
     need(isObj(raw), "body", OBJ);
     const o = raw as Obj;
-    for (const k of ["conn", "ws"]) need(isId(o[k]), k, "要是非空字符串");
-    return { conn: o.conn as string, ws: o.ws as string };
+    // 名字, 路径与主机由服务端记, 请求里带了也不收
+    return { binds: o.binds === undefined ? [bindOf({ conn: o.conn, ws: o.ws }, "", false)] : bindsOf(o.binds, "binds", false) };
   });
 }

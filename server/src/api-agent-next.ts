@@ -30,6 +30,7 @@ import { type Core, type Principal, type ReqCtx, type Route, route } from "./cor
 import { fail, json, readJson } from "./http";
 import { sayPart } from "./prompts/book";
 import { plan } from "./api-agent-plan";
+import { workspacesFor } from "./ctx/grant-points";
 
 // 云 Agent 一轮的服务端接口 (docs/design/agent-skill.md 实现契约): next, done, trigger, 以及 POST /messages 的 covers
 const SEND_SCOPE: Scope = "messages:send";
@@ -65,6 +66,8 @@ async function next(c: ReqCtx): Promise<Response> {
   const meta = c.core.chats.chat(channel);
   const fresh = meta?.agents?.find((a) => a.keyId === agent.keyId) ?? agent;
   const brief = meta ? briefOf(c.core, meta, fresh, have, now) : null;
+  // 群映射的全部工作区 (#700), 让它按任务自己挑
+  const workspaces = await workspacesFor(c.core, { channel });
   const body: AgentNext = {
     pending: dead ? [] : pendingOf(c.core, channel, cur).map((ev) => (mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev)),
     head: c.core.store.head(),
@@ -73,6 +76,7 @@ async function next(c: ReqCtx): Promise<Response> {
     ...(brief && q.get(QUERY_BRIEF) !== brief.version ? { brief } : {}),
     ...(q.get(QUERY_MEMORY) === FLAG_ON ? { memory: c.core.chats.memory(agent.sourceId).text } : {}),
     ...(fresh.trigger && replanDue(fresh.plan?.at, now, fresh.trigger.tz ?? PLAN_DEFAULT_TZ) ? { replan: true as const } : {}),
+    ...(workspaces ? { workspaces } : {}),
   };
   return json(body);
 }

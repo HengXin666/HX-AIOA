@@ -36,8 +36,11 @@ data class MappedAgent(
 
 data class MappingStatus(val online: Boolean, val checkedAt: Long, val agents: List<MappedAgent>)
 
-/** scope: 项目与域是自己的 id (j: / d:), 群是频道名。 */
-data class WsMapping(val id: String, val level: MappingLevel, val scope: String, val conn: String, val ws: String, val owner: String, val created: Long)
+/** 一层绑的一个工作区 (#700): name / host (接入名) / path 是服务端绑定时记的快照, 旧映射没有; note 是绑定时写的一句用途。 */
+data class WsBind(val conn: String, val ws: String, val note: String? = null, val name: String? = null, val host: String? = null, val path: String? = null)
+
+/** scope: 项目与域是自己的 id (j: / d:), 群是频道名; conn / ws 是第一个绑定, binds 是全部 (旧服务端没有时就是这一个)。 */
+data class WsMapping(val id: String, val level: MappingLevel, val scope: String, val conn: String, val ws: String, val owner: String, val created: Long, val binds: List<WsBind> = listOf(WsBind(conn, ws)))
 
 /** GET 群的工作区; wsName 与 ownerGone 是服务端后加的可选字段 (P5), 没给时按缺省画。 */
 data class ChatWorkspace(val mapping: WsMapping?, val level: MappingLevel? = null, val status: MappingStatus? = null, val wsName: String? = null, val ownerGone: Boolean = false)
@@ -84,6 +87,19 @@ object Workspace {
     const val PICK_WS_NONE = "选一个"
     const val CONN_LEGACY = "旧版, 不能映射"
     const val SAVE = "保存"
+    // 一层可绑多个工作区 (#700, 同协议 MAPPING_BINDS_MAX / WS_BIND_NOTE_MAX)
+    const val BINDS_MAX = 8
+    const val NOTE_MAX = 60
+    const val BIND_ADD = "添加工作区"
+    const val BIND_ADD_ACTION = "加入"
+    const val BIND_NOTE = "用途 (可选)"
+    const val BIND_NOTE_HINT = "一句话, Agent 挑工作区时看"
+    const val BIND_NOTE_PLACEHOLDER = "如: 主仓 / 跨仓规则"
+    const val BIND_EMPTY = "还没有工作区"
+    const val BIND_REMOVE = "移除"
+    const val BINDS_FULL = "最多 $BINDS_MAX 个工作区"
+    const val BINDS_LABEL = "已绑定的工作区"
+    const val BINDS_PICK = "Agent 看得到全部工作区, 按任务自己挑"
     const val DROP_ACTION = "删除"
 
     /** 只在自己对话里派活的产品 (协议 MANUAL_PRODUCTS): 不在群里领单。 */
@@ -101,6 +117,12 @@ object Workspace {
 
     /** 别人看不到真名时的工作区名: "工作区 0a1b2c3d", 不单出一串字符。 */
     fun fallbackName(id: String): String = "$TITLE ${shortId(id)}"
+
+    /** 绑定列表里的一行标题: 工作区名 · 接入名。 */
+    fun bindTitle(b: WsBind): String = listOfNotNull(b.name ?: fallbackName(b.ws), b.host).joinToString(" · ")
+
+    /** 行上的当前值: 一个写名字, 多个写个数 (同 Web bindsLabel)。 */
+    fun bindsLabel(m: WsMapping): String? = if (m.binds.size > 1) "${m.binds.size} 个$TITLE" else m.binds.firstOrNull()?.name
 
     /** 同协议 manualDispatchLine: Hark 行的标注。 */
     fun manualLine(productName: String) = "在 $productName 对话里发需求, 它在那里回复"
@@ -204,7 +226,13 @@ object WorkspaceDecode {
         val level = MappingLevel.of(s.str("kind")) ?: return null
         val scope = (if (level == MappingLevel.ROOM) s.str("channel") else s.str("id")) ?: return null
         val id = o.str("id") ?: return null
-        return WsMapping(id, level, scope, o.str("conn") ?: return null, o.str("ws") ?: return null, o.str("owner") ?: return null, o.optLong("created"))
+        val conn = o.str("conn") ?: return null
+        val ws = o.str("ws") ?: return null
+        val binds = objects(o.optJSONArray("binds")).mapNotNull { b ->
+            val c = b.str("conn") ?: return@mapNotNull null
+            WsBind(c, b.str("ws") ?: return@mapNotNull null, b.str("note"), b.str("name"), b.str("host"), b.str("path"))
+        }.ifEmpty { listOf(WsBind(conn, ws)) }
+        return WsMapping(id, level, scope, conn, ws, o.str("owner") ?: return null, o.optLong("created"), binds)
     }
 
     fun agent(o: JSONObject): MappedAgent? {

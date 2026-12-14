@@ -2,7 +2,7 @@ import { MANUAL_PASTE_LINE, resetSession, sessionStep, sessionViaOf, type AgentD
 import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { scopeText } from "../ctx/access";
-import { sendSession, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
+import { sendSession, workspacesFor, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
 import { postAsGrant } from "../ctx/send";
@@ -43,15 +43,15 @@ function live(s: AgentSession | null): AgentSession | null {
 }
 
 /** 初始化提示 (提示词页可改): 接了什么, 有哪些工具, 怎么回报; 不含任何令牌, 登录已按网页指引做过。 */
-function initText(o: Op): string {
+async function initText(o: Op): Promise<string> {
   // Hark 这类: 发只用来归档每轮回复, 不写回帖
   const manual = sessionViaOf(o.grant.product, o.grant.target) === "manual";
-  const hxoaBase = o.hub.mappings.loginOf(o.grant.id)?.base ?? "";
-  return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), hxoaBase, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "" });
+  const workspaces = await workspacesFor(o.core, { grant: o.grant });
+  return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), workspaces, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "" });
 }
 
-function lead(o: Op, s: AgentSession, step: SessionStep): string[] {
-  if (step === "init") return [initText(o)];
+async function lead(o: Op, s: AgentSession, step: SessionStep): Promise<string[]> {
+  if (step === "init") return [await initText(o)];
   if (step === "delta") return [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version) })];
   return [];
 }
@@ -100,7 +100,7 @@ async function dispatch(o: Op, owner: string, x: GrantPoints["agent.session.disp
   const s = !cur ? firstRound(o, target ?? undefined) : retarget(x.mode === "reset" ? resetSession(cur, o.now) : cur, target, o.now);
   if (s !== cur) o.hub.mappings.putSession(s, o.grant.uid);
   const step = sessionStep(s, o.version);
-  const out = await deliver(o, s, step, [...lead(o, s, step), x.text].join(GAP));
+  const out = await deliver(o, s, step, [...(await lead(o, s, step)), x.text].join(GAP));
   o.hub.mappings.putSession(out.session, o.grant.uid);
   return { step, ...out };
 }
@@ -112,7 +112,7 @@ async function reset(o: Op, owner: string): Promise<AgentSessionReset> {
   if (!cur) throw conflict(ERR_NOTHING);
   const s = resetSession(cur, o.now);
   o.hub.mappings.putSession(s, o.grant.uid);
-  const out = await deliver(o, s, "init", initText(o));
+  const out = await deliver(o, s, "init", await initText(o));
   o.hub.mappings.putSession(out.session, o.grant.uid);
   return { session: out.session, ...(out.manual ? { manual: out.manual } : {}) };
 }

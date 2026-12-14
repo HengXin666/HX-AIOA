@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAPPING_TOKEN_EXPIRES, PATH_CTX_ME, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
+import { MAPPING_TOKEN_EXPIRES, PATH_CTX_ME, type CtxGrant, type CtxMe, type CtxGrantIssued, type Mapping, type Project } from "@hx-aioa/protocol";
 import { agentSetupPage, setupGuide } from "../src/agent-setup-page";
 import { ERR_CTX_NO_WORKSPACE } from "../src/ctx/constants";
+import { workspacesFor } from "../src/ctx/grant-points";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { handleCtx } from "../src/ctx/route";
 import { CtxService } from "../src/ctx/service";
 import { ApiFail } from "../src/http";
 import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
+import { MappingStore } from "../src/hxoa/mapping";
 import { HxoaHub } from "../src/hxoa/plugin";
 import { BASE as HUB, OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 import { hxoaHost } from "./hxoa-aspects";
@@ -19,6 +21,7 @@ const HXOA = "https://h.example";
 const WS = "w:team";
 const G1 = "1001";
 const WS_ID = "a1b2";
+const WS2 = "b2c3";
 const DAY = 86_400_000;
 
 /** 假 hxoad: 管理接口只认 ADMIN; 建连接令牌回一次密钥; 连接令牌调 /v1/hello, 删了回 401; down 时连不上。 */
@@ -34,8 +37,8 @@ function fakeHxoad() {
     if (auth !== `Bearer ${ADMIN}`) return Response.json({ ok: false, error: "管理令牌无效" }, { status: 401 });
     const k = `${method} ${u.pathname.replace("/v1/admin", "")}`;
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: HXOA });
-    if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens: f.labels.map((label, i) => ({ id: `l${i}`, label })) }] });
-    if (k === `POST /workspaces/${WS_ID}/tokens`) {
+    if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens: f.labels.map((label, i) => ({ id: `l${i}`, label })) }, { id: WS2, name: "HX-Home", path: "/h", workers: true, exec: true, git: true, online: 0, tokens: [] }] });
+    if (k === `POST /workspaces/${WS_ID}/tokens` || k === `POST /workspaces/${WS2}/tokens`) {
       const id = `t${++f.n}`;
       const secret = `hx_conn_${id}_0123456789`;
       live.set(id, secret);
@@ -79,8 +82,9 @@ async function setup(opts: { mapped?: boolean; hxoaOn?: boolean } = {}) {
   // 外接令牌能不能读 (ctx me), 连接令牌能不能调 hxoa (hello)
   const ctxMe = async (token: string, method = "GET") => (await handleCtx(t.core, new Request(new URL(HUB + PATH_CTX_ME), { method, headers: { Authorization: `Bearer ${token}` } }), new URL(HUB + PATH_CTX_ME))).status;
   const hxoaHello = async (secret: string) => (await net(`${HXOA}/v1/hello`, { headers: { Authorization: `Bearer ${secret}` } })).status;
-  const dump = () => JSON.stringify(["ctx_grant", "hxoa_link", "hxoa_login", "hxoa_conn"].map((tb) => t.sql.exec(`SELECT * FROM ${tb}`).toArray()));
-  return { ...t, ctx, hub, f, conn, req, issue, ctxMe, hxoaHello, dump };
+  const dump = () => JSON.stringify(["ctx_grant", "hxoa_links", "hxoa_conn"].map((tb) => t.sql.exec(`SELECT * FROM ${tb}`).toArray()));
+  const meBody = async (token: string) => (await handleCtx(t.core, new Request(new URL(HUB + PATH_CTX_ME), { headers: { Authorization: `Bearer ${token}` } }), new URL(HUB + PATH_CTX_ME))).json() as Promise<CtxMe>;
+  return { ...t, ctx, hub, f, conn, req, issue, ctxMe, meBody, hxoaHello, dump };
 }
 
 const issued = (r: { body: Record<string, unknown> }) => r.body as unknown as CtxGrantIssued;
@@ -121,7 +125,7 @@ test("吊销 (令牌页): 一次吊销两把都 401, 关联与登录段清掉", 
   assert.equal(await t.ctxMe(b.token), 401);
   assert.equal(await t.hxoaHello(secret), 401);
   assert.equal(t.hub.mappings.linkByGrant(b.grant.id), null);
-  assert.equal(t.hub.mappings.loginOf(b.grant.id), null);
+  assert.deepEqual(t.hub.mappings.linksByGrant(b.grant.id), []);
   assert.equal(await setupGuide(t.core, "https://aioa.test", b.token, null), null, "网页指引失效");
   assert.equal((await t.req("u_pa", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`)).status, 404, "别人的或已删的 404");
 });
@@ -247,4 +251,75 @@ test("接入说明页 (#657): 默认 text/markdown, Accept 带 text/html 时 tex
   assert.equal(gone!.status, 404);
   assert.equal(gone!.headers.get("Content-Type"), "text/markdown; charset=utf-8");
   assert.match(await gone!.text(), /^# 接入链接无效/);
+});
+
+// #700: 一个项目绑多个工作区 (这里两条接入 本机 / VPS 指向同一台假 hxoad), 每个一把连接令牌, 上下文全部列出, 不替 Agent 选
+test("多个工作区: 每个绑定一把连接令牌; 网页指引与 ctx me 列全部 (名字, 主机, 路径, 用途, HXOA_PROFILE), me 不带令牌; 吊销一起收回", async () => {
+  const t = await setup({ mapped: false });
+  const vps = (await t.hub.of("u_pa").add({ name: "VPS", base: HXOA, token: ADMIN })).id;
+  const binds = [
+    { conn: t.conn, ws: WS_ID, note: "主仓" },
+    { conn: vps, ws: WS2 },
+  ];
+  const put = await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds });
+  assert.equal(put.status, 200);
+  const m = (put.body as { mapping: Mapping }).mapping;
+  assert.deepEqual(m.binds, [
+    { conn: t.conn, ws: WS_ID, note: "主仓", name: "HX-AIOA", path: "/x", host: "本机" },
+    { conn: vps, ws: WS2, name: "HX-Home", path: "/h", host: "VPS" },
+  ]);
+  assert.equal(m.conn, t.conn, "旧客户端读第一个绑定");
+  const b = issued(await t.issue());
+  const links = t.hub.mappings.linksByGrant(b.grant.id);
+  assert.deepEqual(links.map((l) => `${l.conn}/${l.ws}`).sort(), [`${t.conn}/${WS_ID}`, `${vps}/${WS2}`].sort());
+  const secretOf = (ws: string) => t.f.live.get(links.find((l) => l.ws === ws)!.tok)!;
+  const [s1, s2] = [secretOf(WS_ID), secretOf(WS2)];
+  const g = await setupGuide(t.core, "https://aioa.test", b.token, null);
+  assert.ok(g);
+  assert.ok(g.text.includes("- 工作区, 按任务自己挑:"), g.text);
+  assert.ok(g.text.includes(`  - HX-AIOA · 本机 · /x: 主仓, 登录 \`HXOA_PROFILE=hx-aioa hxoa --base ${HXOA} --login ${s1}\``), g.text);
+  assert.ok(g.text.includes(`  - HX-Home · VPS · /h, 登录 \`HXOA_PROFILE=hx-home hxoa --base ${HXOA} --login ${s2}\``), g.text);
+  const me = await t.meBody(b.token);
+  assert.deepEqual(me.workspaces, [
+    { name: "HX-AIOA", host: "本机", path: "/x", note: "主仓", base: HXOA, profile: "hx-aioa" },
+    { name: "HX-Home", host: "VPS", path: "/h", base: HXOA, profile: "hx-home" },
+  ]);
+  assert.equal(JSON.stringify(me).includes(s1!), false, "me 不带连接令牌");
+  const ctxText = await workspacesFor(t.core, { channel: G1 });
+  assert.equal(ctxText, "- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · /x: 主仓, `HXOA_PROFILE=hx-aioa`\n  - HX-Home · VPS · /h, `HXOA_PROFILE=hx-home`", "群里 @ 转发与定时巡群 next 带的一段: 不带令牌");
+  await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
+  assert.equal(await t.hxoaHello(s1!), 401);
+  assert.equal(await t.hxoaHello(s2!), 401);
+});
+
+test("多个工作区: 旧客户端 PUT {conn, ws} 当一个绑定; 别人的接入, 重复绑定与超过上限 400", async () => {
+  const t = await setup({ mapped: false });
+  const one = await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { conn: t.conn, ws: WS_ID });
+  assert.equal(one.status, 200);
+  assert.deepEqual((one.body as { mapping: Mapping }).mapping.binds.map((x) => x.ws), [WS_ID]);
+  assert.equal((await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: t.conn, ws: WS_ID }, { conn: t.conn, ws: WS_ID }] })).status, 400, "同一个工作区绑两次");
+  assert.equal((await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [] })).status, 400, "空列表用 DELETE");
+  assert.equal((await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: "nope", ws: WS_ID }] })).status, 400, "不是自己的接入");
+});
+
+test("迁移: 一个范围一个工作区时的旧库 (映射只有 conn / ws, 关联与登录各一张表) 升级后读出单元素 binds, 关联照用", async () => {
+  const t = chatCore([]);
+  t.sql.exec("CREATE TABLE hxoa_mapping (skey TEXT PRIMARY KEY, u TEXT NOT NULL, body TEXT NOT NULL)");
+  t.sql.exec("CREATE TABLE hxoa_link (grant TEXT PRIMARY KEY, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL)");
+  t.sql.exec("CREATE TABLE hxoa_login (grant TEXT PRIMARY KEY, base TEXT NOT NULL, sealed TEXT NOT NULL, u TEXT NOT NULL)");
+  const old = { id: "map_1", scope: { kind: "project", id: "j:a" }, conn: "c1", ws: WS_ID, owner: "u_pa", created: 5 };
+  t.sql.exec("INSERT INTO hxoa_mapping VALUES (?, ?, ?)", "j:a", "u_pa", JSON.stringify(old));
+  t.sql.exec("INSERT INTO hxoa_link VALUES (?, ?, ?, ?)", "ctx_1", "c1", "t9", "u_pa");
+  t.sql.exec("INSERT INTO hxoa_login VALUES (?, ?, ?, ?)", "ctx_1", HXOA, "sealed", "u_pa");
+  const store = new MappingStore(t.sql);
+  const m = store.get({ kind: "project", id: "j:a" });
+  assert.deepEqual(m?.binds, [{ conn: "c1", ws: WS_ID }]);
+  assert.equal(m?.conn, "c1");
+  assert.ok(JSON.parse(String(t.sql.exec("SELECT body FROM hxoa_mapping").one().body)).binds, "库里也写上了 binds");
+  assert.deepEqual(store.linksByGrant("ctx_1"), [{ grant: "ctx_1", conn: "c1", tok: "t9", ws: "", base: HXOA, sealed: "sealed", owner: "u_pa" }]);
+  assert.deepEqual(store.linkOf("c1", "t9"), { grant: "ctx_1", conn: "c1", tok: "t9" });
+  assert.equal(t.sql.exec("SELECT name FROM sqlite_master WHERE name IN ('hxoa_link', 'hxoa_login')").toArray().length, 0, "旧表删了");
+  assert.ok(store.usesConn("c1"));
+  new MappingStore(t.sql);
+  assert.equal(store.linksByGrant("ctx_1").length, 1, "再起一次不重复迁");
 });
