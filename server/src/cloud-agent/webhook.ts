@@ -5,7 +5,7 @@ import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
 import { watchBridge } from "./bridge-watch";
-import { turnReplies, watchCursor } from "./render";
+import { bareId, listId, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 import { syncRun } from "./watch";
@@ -70,14 +70,16 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
   const preview = str(body.preview).slice(0, PREVIEW_MAX);
   const messageId = str(body.messageId);
   if (!messageId) return preview || NO_TEXT;
-  const found = (await listOf(svc, gateway, sent, body))?.find((m) => m.id === messageId);
+  const list = await listOf(svc, gateway, sent, body);
+  const id = listId(list, messageId);
+  const found = id ? list?.find((m) => m.id === id) : undefined;
   return found?.text?.trim() || preview || NO_TEXT;
 }
 
 /** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条; 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
 async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string }> {
   const list = await listOf(svc, gateway, sent, body);
-  const all = list ? turnReplies(list, from, sent.messageId, str(body.messageId) || undefined) : [];
+  const all = list ? turnReplies(list, from, sent.messageId, listId(list, str(body.messageId)) || undefined) : [];
   if (all.length) return { text: all.map((m) => m.text.trim()).join(TURN_SEP), cur: all.at(-1)!.id };
   return { text: await replyText(svc, gateway, sent, body), cur: watchCursor(list, str(body.messageId), sent.messageId) };
 }
@@ -119,7 +121,7 @@ async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
 async function deliver(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, now: number): Promise<void> {
   const status = str(body.status) || "done";
   const replyTo = str(body.replyTo);
-  const sent = replyTo ? svc.sentOf(gateway, replyTo) : undefined;
+  const sent = replyTo ? (svc.sentOf(gateway, replyTo) ?? (bareId(replyTo) !== replyTo ? svc.sentOf(gateway, bareId(replyTo)) : undefined)) : undefined;
   if (sent) {
     const hookStatus = status === "error" || status === "interrupted" ? status : "done";
     // 运行中插话: 同一会话更早还在跑的发送被这条取代 (Hark 可能把它们并进同一条回复), 一起落定, 不挂到超时

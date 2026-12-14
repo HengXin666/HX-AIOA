@@ -100,3 +100,20 @@ AIOA 客户端会直接连这个 SSE。为了浏览器能连, 也为了断线不
 - 消息里已经有绝对 https 签名地址 (`signedUrl` / `url` / `download_url` 指向对象存储) 时 AIOA 直接用, 不经这个接口。
 
 AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=&ref=` (只给接入所属账号本人) 带令牌转到上面的接口, 只回传图片 / 音视频 / pdf / 纯文本 / 压缩包 / Office 类型 (不回传 html / svg / xml), 单个不超过 20 MB, 60 秒超时; 代码在 `server/src/cloud-agent/media.ts`, 引用规则在 `protocol/src/v1/plugin-cloud-agent-media.ts`。
+
+## 9. 整轮回复聚合成卡片 (#685) 与对上游 (BotArk) 的要求
+
+一次发送的回复常常是 "先回几条, 做些操作, 再回正文和图片", 回调只说明其中一条写完。AIOA 因此按 "一轮" 收, 不按单条:
+
+- 一轮 = 发出的那条用户消息之后, 下一条用户消息之前的全部 `assistant` 消息 (按 `createdAt`); 发出那条不在这页时用回调的 `messageId` 定位。切点 `hengxin666.cloud-agent.run.collect`, 默认实现 `collectRun` (`server/src/cloud-agent/render.ts`)。
+- 用到的消息字段: `text` 与 `blocks` 里的正文 (`markdown`), 工具调用 (`tool`: `name` / `status` / `summary`, 相邻的并成一组 "N 步操作"), 出错 (`error`); `media` / `artifacts` (图片与文件, 地址经第 8 节的 Hub 代理); 进行中的工具或状态 (`jobStatus` / `status` 块) 判断这一轮回完没有 (`runSettled`)。
+- 画成协议 `MsgCard` (`protocol/src/v1/chat-ext.ts`, 切点 `hengxin666.cloud-agent.run.render`), 同一轮用同一个去重键原地更新那条群消息 (切点 `run.push`), 只在第一次落定时响铃, 之后补来的内容静默更新; 回调漏了或提前到, 由定时跟进 (`run.follow`) 再取。两端画法: Web `client/web/src/ui/chat/MsgCard.tsx`, 安卓 `ui/chat/MsgCardView.kt`, 切点 `ui.message.card`。
+- 桥接回群 (#672 #681): 首段发回后从回调那条起盯梢, 后续回复陆续发群。
+
+已知的上游问题与 AIOA 的兜底:
+
+| 现象 | 原因 | AIOA 兜底 | 请上游做 |
+| --- | --- | --- | --- |
+| 回调里的消息找不到, 推送退回 `preview`, 图片丢失; 桥接盯梢第一轮就 "对不上" 停掉, 后面的回复没回到群里 | 回调的 `messageId` / `replyTo` 是 `hark_<id>`, 消息接口里是 `<id>` | 先按原样找, 找不到去掉来源前缀再找 (`listId` / `bareId`); 盯梢游标对不上时从发出的那条续 | 回调, 发送接口与消息接口用同一套 id |
+| 先回几条, 做完操作再回的正文和图片迟迟不到群里 | 每次发送只在第一条回复落定时回调一次 (`scheduleReplyPoll`) | 定时跟进与盯梢接住后面的消息 (退避最长 60 秒) | 每条回复落定都回调, 整轮结束时再发一次带结束标记的回调 (如 `type: "run.completed"` 或 `final: true`) |
+| 偶尔把上一轮的回复当成这一轮的回调 | 回复监听没带发送前已有的消息 id | 按 `replyTo` 的位置切一轮, 不信回调里的单条 | 监听时带上发送前已有的消息 id, 只认之后新出现的 |

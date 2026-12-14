@@ -412,6 +412,11 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   // 未知 replyTo 忽略, 不推送
   assert.equal((await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_2", replyTo: "m-none" }, "d2"), id)).status, 200);
   assert.equal(posted.length, 1);
+  // 回调 id 多了来源前缀 (Hark 的 hark_<id>, #685) 也对得上发送记录与回复
+  assert.equal((await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_p", replyTo: "hark_m3", messageId: "hark_m4" }, "dp"), id)).status, 200);
+  assert.equal(posted.length, 2);
+  assert.match(posted[1]!.text, /收到了/);
+  posted.pop();
   // 失败也要推送, 文案带错误
   await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_3", status: "error", error: "模型超时" }, "d3"), id);
   assert.equal(posted.length, 2);

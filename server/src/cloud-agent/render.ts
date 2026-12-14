@@ -206,5 +206,18 @@ export function runNotice(input: RunNoticeInput): { text: string; card: MsgCard 
   return { text, card: { state: input.state, parts } };
 }
 
-/** 盯梢的起始游标 (#685): 要是会话里真有的 id; 回调的 messageId 和消息接口对不上 (Hark 回调带 hark_ 前缀) 时从发出的那条续, 否则盯梢第一轮就因 "对不上" 停掉, 后续回复全丢。 */
-export const watchCursor = (list: CloudMessage[] | null, hookId: string, sentId: string): string => (hookId && list?.some((m) => m.id === hookId) ? hookId : sentId);
+// 网关回调里的 id 可能比消息接口多一段来源前缀 (Hark 回调 hark_<id>, 列表里是 <id>, #685)
+const ID_PREFIX = /^[a-z][a-z0-9]*_/i;
+/** 回调给的 id 在会话里对应的那条消息 id: 原样有就用原样, 否则去掉来源前缀再找; 都没有为空。 */
+export function listId(list: CloudMessage[] | null, id: string): string {
+  if (!id || !list) return "";
+  if (list.some((m) => m.id === id)) return id;
+  const bare = id.replace(ID_PREFIX, "");
+  return bare !== id && list.some((m) => m.id === bare) ? bare : "";
+}
+
+/** 去掉来源前缀的 id (发送记录按它再找一次); 没有前缀原样。 */
+export const bareId = (id: string): string => id.replace(ID_PREFIX, "");
+
+/** 盯梢的起始游标 (#685): 要是会话里真有的 id (前缀按 listId 去掉); 对不上时从发出的那条续, 否则盯梢第一轮就因 "对不上" 停掉, 后续回复全丢。 */
+export const watchCursor = (list: CloudMessage[] | null, hookId: string, sentId: string): string => listId(list, hookId) || sentId;
