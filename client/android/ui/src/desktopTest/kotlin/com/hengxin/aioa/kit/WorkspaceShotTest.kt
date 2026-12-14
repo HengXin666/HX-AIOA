@@ -75,10 +75,10 @@ private val WSS = listOf(
     PickItem("9f8e7d6c5b4a", "HX-AIOA-后端", "", true),
     PickItem("w3", "HX-Home", Workspace.NO_WORKERS, false),
 )
-// 弹层 (PICK, 上面两个已绑定的工作区, 添加区展开) 里两行菜单行的位置 (dp, 自上, 按 CI 出图量的): 接入 566-622, 用途输入框之后是工作区;
+// 弹层 (PICK, 上面两个已绑定的工作区, 添加区展开) 里两行菜单行的位置 (dp, 自上, 按 CI 出图量的): 接入 528-584, 用途输入框之后工作区 686-742;
 // GlassMenu 右对齐行尾, 下面放得下贴下沿 (两个菜单下面都放得下), 放不下才翻到上方
-private val CONN_ROW_BOTTOM = 622.dp
-private val WS_ROW_BOTTOM = 770.dp
+private val CONN_ROW_BOTTOM = 584.dp
+private val WS_ROW_BOTTOM = 742.dp
 private val PROJECT_TITLE = Workspace.sheetTitle(MappingLevel.PROJECT, "HX-AIOA")
 // #700 一层多个工作区: 家里 NAS 上的主仓与公司 hxoad 上的跨仓规则, 正在加第三个 (点了 添加工作区, 填了用途, 选中工作区即加入)
 private val BINDS = listOf(WsBind("c1", "0a1b2c3d4e5f", "主仓", "HX-AIOA", "家里 NAS"), WsBind("c2", "w9", "跨仓规则", "HX-Home", "公司 hxoad"))
