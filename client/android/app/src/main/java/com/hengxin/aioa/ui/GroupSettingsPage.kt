@@ -41,7 +41,7 @@ import com.hengxin.aioa.ui.groupinfo.GiPage
 import com.hengxin.aioa.ui.groupinfo.GiToggle
 import com.hengxin.aioa.ui.groupinfo.GiValue
 import com.hengxin.aioa.ui.groupinfo.GroupHead
-import com.hengxin.aioa.ui.groupinfo.AlbumEntry
+import com.hengxin.aioa.ui.groupinfo.ChatRecords
 import com.hengxin.aioa.ui.groupinfo.GroupAlbumPage
 import com.hengxin.aioa.ui.groupinfo.GroupPicksPage
 import com.hengxin.aioa.ui.groupinfo.GroupSearchPage
@@ -142,13 +142,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
         }
         dir.error?.let { e -> ErrorNote(e, Modifier.padding(top = 8.dp), onDismiss = { dir.error = null }) }
         if (!memo) MemberStrip(group, meta, manage && !dm, !dm, { push(GsPage.Members()) }, doInvite, { push(GsPage.Connect) }, Modifier.enter(1))
-        Row(Modifier.padding(top = 18.dp).enter(3), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Quick("search", "查找聊天记录", Modifier.weight(1f)) { push(GsPage.Search) }
-            Quick("folder", "群文件", Modifier.weight(1f)) { push(GsPage.Files) }
-            Quick("sparkles", "精选", Modifier.weight(1f)) { push(GsPage.Picks) }
-        }
-        // 群相册是群文件旁的次级入口 (#691, 同 Web 群信息 "群文件" 下一行): 不占快捷格
-        AlbumEntry(group, Modifier.padding(top = 10.dp).enter(3)) { push(GsPage.Album) }
+        // 群相册是群文件旁的次级入口 (#691, 同 Web 群信息 "群文件" 下一行): 不占快捷格, 紧贴快捷格一行, 不另起卡片
+        ChatRecords(group, Modifier.padding(top = 18.dp).enter(3), { push(GsPage.Search) }, { push(GsPage.Files) }, { push(GsPage.Picks) }) { push(GsPage.Album) }
         Column(Modifier.enter(4)) {
             // 群里的 Agent (#474 #591, 同 Web 群资料): 群主看得到的定时巡群与外接令牌的合成一段; 接入在输入卡 + 与群成员的 + (#534 #565)
             if (!memo && !dm) {

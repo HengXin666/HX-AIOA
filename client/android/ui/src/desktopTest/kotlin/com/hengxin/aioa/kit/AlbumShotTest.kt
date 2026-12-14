@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.ui.groupinfo.ALBUM_BACK
 import com.hengxin.aioa.ui.groupinfo.ALBUM_TITLE
-import com.hengxin.aioa.ui.groupinfo.AlbumEntryRow
 import com.hengxin.aioa.ui.groupinfo.AlbumGrid
 import com.hengxin.aioa.ui.groupinfo.AlbumTile
 import org.jetbrains.skia.EncodedImageFormat
@@ -54,8 +53,8 @@ class AlbumShotTest {
     @Test fun 网格() = shot("47-album-grid") { KitPage(ALBUM_TITLE, onBack = {}, subtitle = "后端开发") { AlbumGrid(TILES) {} } }
     @Test fun 空() = shot("47-album-empty") { KitPage(ALBUM_TITLE, onBack = {}, subtitle = "后端开发") { AlbumGrid(emptyList()) {} } }
 
-    /** 群信息里的入口行 (App 里在快捷格 查找 / 群文件 / 精选 下面一行), 只给张数。 */
-    @Test fun 入口() = shot("47-album-entry") { KitPage("群信息", onBack = {}, subtitle = "后端开发") { AlbumEntryRow(7, Modifier.padding(top = 14.dp)) {} } }
+    /** 群信息首屏 (同 GroupSettingsShot): 入口是快捷格 查找 / 群文件 / 精选 下面紧贴的一行, 只给张数。 */
+    @Test fun 入口() = shot("47-album-entry") { GroupSettingsShot() }
 
     @Test fun 看大图() = shot("47-album-viewer") {
         KitImageViewerBody(TILES.map { KitImage(it.bitmap, it.name) }, 1, onClose = {}, actions = listOf(KitViewerAction(ALBUM_BACK, "message-square") {}))

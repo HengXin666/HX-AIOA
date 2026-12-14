@@ -1,4 +1,4 @@
-import { isGroupId, type ChatMeta, type ChatWorkspace, type MappingStatus } from "@hx-aioa/protocol";
+import { isGroupId, POINT_INFO_ALBUM_ENTRY, type ChatMeta, type ChatWorkspace, type MappingStatus } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
@@ -99,8 +99,8 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
       {group("聊天记录", <MessageSquareText />, [
         rows.has("search") && <KitRow size="sm" lines={1} key="search" title="查找聊天记录" sub="按关键词找本群的消息与文件" onOpen={go("search")} />,
         rows.has("files") && <KitRow size="sm" lines={1} key="files" title="群文件" value={<span className="text-sm text-muted-foreground tabular-nums">{files.length}</span>} onOpen={go("files")} />,
-        // 群相册是群文件下的次级入口 (#691): 不加次行与图标, 只给张数
-        rows.has("album") && <KitRow size="sm" lines={1} key="album" title={INFO_TITLE.album} value={<span className="text-sm text-muted-foreground tabular-nums">{photos.length}</span>} onOpen={go("album")} />,
+        // 群相册是群文件下的次级入口 (#691, 切点 ui.chat.info.album.entry): 不加次行与图标, 只给张数
+        rows.has("album") && <KitRow size="sm" lines={1} key="album" attrs={{ "data-point": POINT_INFO_ALBUM_ENTRY }} title={INFO_TITLE.album} value={<span className="text-sm text-muted-foreground tabular-nums">{photos.length}</span>} onOpen={go("album")} />,
         rows.has("invite") && !rows.has("members") && <KitRow size="sm" lines={1} key="invite" title="邀请成员" onOpen={go("invite")} />,
       ])}
       {group("Agent", <Plug />, [

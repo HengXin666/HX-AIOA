@@ -3,8 +3,9 @@
 // 下载: GET /files/{id}/link 换一条 24 小时内有效的地址, 由 Worker 直接从 R2 读; 客户端下载一次后本地永久缓存
 
 export type FileRef = { id: string; name: string; size: number; mime: string };
-// 群资料里群文件与群相册分开 (#691, 同微信 / QQ): 两个子页的切点 id; core 的分法是图片进群相册, 其余进群文件
+// 群资料里群文件与群相册分开 (#691, 同微信 / QQ): 群文件列表, 群相册入口行, 群相册网格三个切点; core 的分法是图片进群相册, 其余进群文件
 export const POINT_INFO_FILES = "ui.chat.info.files";
+export const POINT_INFO_ALBUM_ENTRY = "ui.chat.info.album.entry";
 export const POINT_INFO_ALBUM = "ui.chat.info.album";
 export const inGroupAlbum = (f: Pick<FileRef, "mime">): boolean => f.mime.toLowerCase().startsWith("image/");
 export type FileCreateRequest = { name: string; size: number; mime?: string; channel?: string };

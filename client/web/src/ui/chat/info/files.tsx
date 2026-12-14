@@ -1,4 +1,4 @@
-import type { FileRef } from "@hx-aioa/protocol";
+import { POINT_INFO_ALBUM, POINT_INFO_FILES, type FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, FolderOpen, Images, MessageSquareText } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -8,12 +8,13 @@ import { nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
 import { fileUrl, openFile } from "../../../core/files";
 import { shortTime } from "../../ChatList";
-import { KitBlock, KitQuiet, KitRow, KitRowGroup } from "../../kit";
+import { KitQuiet, KitRow, KitRowGroup } from "../../kit";
 import { ChatImages, GalleryViewer, sizeText } from "../../MessageParts";
 import { filesOf, photosOf, type GroupFile } from "./model";
 
 const EMPTY = "还没有人发过文件";
 const ALBUM_EMPTY = "还没有人发过图片";
+const IN_CHAT = "在聊天中查看";
 
 /** 群文件与群相册: 本群已加载的消息里带附件的 (服务端没有按附件列的接口, 与安卓同源), 图片只在 photos; more 表示更早的消息还没取。 */
 export function useGroupFiles(channel: string): { files: GroupFile<FileRef>[]; photos: GroupFile<FileRef>[]; more: boolean } {
@@ -67,9 +68,16 @@ export function FileRow({ channel, g, compact }: { channel: string; g: GroupFile
       lines={1}
       reveal="hover"
       actions={
-        <Button size="icon-xs" variant="ghost" aria-label="在聊天中查看" title="在聊天中查看" onClick={() => nav("chat", channel, String(g.seq))}>
-          <MessageSquareText />
-        </Button>
+        // 整行点开文件; 行尾写明 "在聊天中查看" (右栏窄, 只留图标与悬停提示)
+        compact ? (
+          <Button size="icon-xs" variant="ghost" aria-label={IN_CHAT} title={IN_CHAT} onClick={() => nav("chat", channel, String(g.seq))}>
+            <MessageSquareText />
+          </Button>
+        ) : (
+          <Button size="xs" variant="ghost" onClick={() => nav("chat", channel, String(g.seq))}>
+            {IN_CHAT}
+          </Button>
+        )
       }
     />
   );
@@ -85,14 +93,18 @@ export function FileList({ channel, files, compact }: { channel: string; files: 
   );
 }
 
+/** 子页的说明行: 顶栏已有标题, 这里只写张数与排序 (#691 盲审: 不再套同名卡片头)。 */
+const Hint = ({ children }: { children: string }) => <p className="text-xs text-muted-foreground tabular-nums">{children}</p>;
+
 /** 子页 files (切点 ui.chat.info.files): 全部群文件, 不含图片; 更早的消息按需往前取。 */
 export function FilesPage({ channel }: { channel: string }) {
   const { files, more } = useGroupFiles(channel);
   return (
-    <KitBlock title="群文件" icon={<FolderOpen />} count={files.length} hint="群里发过的文件, 新的在前; 图片在群相册">
+    <div className="flex flex-col gap-3" data-point={POINT_INFO_FILES}>
+      <Hint>{files.length ? `${files.length} 个 · 新的在前; 图片在群相册` : "图片在群相册"}</Hint>
       {files.length ? <FileList channel={channel} files={files} /> : <KitQuiet icon={<FolderOpen />}>{EMPTY}</KitQuiet>}
       {more && <Older channel={channel} />}
-    </KitBlock>
+    </div>
   );
 }
 
@@ -118,9 +130,10 @@ export function AlbumPage({ channel }: { channel: string }) {
   const { photos, more } = useGroupFiles(channel);
   const [at, setAt] = useState<number | null>(null);
   const cur = at === null ? undefined : photos[at];
-  const back = { label: "在聊天中查看", icon: <MessageSquareText />, onSelect: (i: number) => nav("chat", channel, String(photos[i]!.seq)) };
+  const back = { label: IN_CHAT, icon: <MessageSquareText />, onSelect: (i: number) => (setAt(null), nav("chat", channel, String(photos[i]!.seq))) };
   return (
-    <KitBlock title="群相册" icon={<Images />} count={photos.length} hint="群里发过的图片, 新的在前">
+    <div className="flex flex-col gap-3" data-point={POINT_INFO_ALBUM}>
+      {photos.length > 0 && <Hint>{`${photos.length} 张 · 新的在前`}</Hint>}
       {photos.length ? (
         <ChatImages.Provider value={photos.map((g) => g.file)}>
           <div className="grid grid-cols-4 gap-1.5">
@@ -134,7 +147,7 @@ export function AlbumPage({ channel }: { channel: string }) {
         <KitQuiet icon={<Images />}>{ALBUM_EMPTY}</KitQuiet>
       )}
       {more && <Older channel={channel} />}
-    </KitBlock>
+    </div>
   );
 }
 

@@ -5,6 +5,7 @@ import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.Point
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -76,7 +77,6 @@ private fun sizeText(n: Long): String = if (n < KB * KB) "${(n / KB).coerceAtLea
 /** 查找记录 (files = false) 或群文件 (= 群历史里带非图片附件的消息, 切点 ui.chat.info.files; 图片在群相册, #691)。点一条回群里定位。 */
 @Composable
 internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, onBack: () -> Unit) {
-    val c = Aioa.colors
     val db = MessageDb.get(LocalContext.current)
     var q by remember { mutableStateOf("") }
     val all by produceState<List<ServerFrame.Msg>?>(null, group, files) {
@@ -93,14 +93,21 @@ internal fun GroupSearchPage(model: ChatModel, group: String, files: Boolean, on
             GiNote("输入关键字, 在本机已有的本群消息里查找")
             return@GiPage
         }
-        GiSection(if (files) "文件" else "结果", hits.size) {
-            if (all == null) GiNote("正在读取...")
-            else if (hits.isEmpty()) GiNote(if (files) "本机还没有这个群的文件" else "没找到, 更早的消息在群里上翻加载后再搜")
-            hits.forEachIndexed { i, m ->
-                val f = m.file
-                if (f != null) KitRow(f.name, TIME.format(Date(m.ts)), value = sizeText(f.size), valueColor = c.textSecondary, lead = { GlassGlyph("file", c.textSecondary) }, onClick = { open(model, group, m) })
-                else KitRow(plainPreview(m.text), TIME.format(Date(m.ts)), lead = { com.hengxin.aioa.ui.chat.SenderAvatar(m, FACE) }, onClick = { open(model, group, m) })
-            }
+        // 群文件列哪些 (切点 ui.chat.info.files): core 是非图片附件
+        if (files) Point(POINT_INFO_FILES) { HitList(model, group, files, all, hits) } else HitList(model, group, files, all, hits)
+    }
+}
+
+@Composable
+private fun HitList(model: ChatModel, group: String, files: Boolean, all: List<ServerFrame.Msg>?, hits: List<ServerFrame.Msg>) {
+    val c = Aioa.colors
+    GiSection(if (files) "文件" else "结果", hits.size) {
+        if (all == null) GiNote("正在读取...")
+        else if (hits.isEmpty()) GiNote(if (files) "本机还没有这个群的文件" else "没找到, 更早的消息在群里上翻加载后再搜")
+        hits.forEach { m ->
+            val f = m.file
+            if (f != null) KitRow(f.name, TIME.format(Date(m.ts)), value = sizeText(f.size), valueColor = c.textSecondary, lead = { GlassGlyph("file", c.textSecondary) }, onClick = { open(model, group, m) })
+            else KitRow(plainPreview(m.text), TIME.format(Date(m.ts)), lead = { com.hengxin.aioa.ui.chat.SenderAvatar(m, FACE) }, onClick = { open(model, group, m) })
         }
     }
 }
@@ -112,12 +119,12 @@ private const val VIEW_PX = 2048
 private fun albumOf(db: MessageDb, group: String): List<ServerFrame.Msg> =
     db.inGroup(group, SCAN).filter { it.file?.image == true }.asReversed().distinctBy { it.file?.id }
 
-/** 群信息里的群相册入口: 张数从本机库数。 */
+/** 群信息的聊天记录一段: 快捷格与群相册入口, 张数从本机库数。 */
 @Composable
-internal fun AlbumEntry(group: String, modifier: Modifier, onOpen: () -> Unit) {
+internal fun ChatRecords(group: String, modifier: Modifier, onSearch: () -> Unit, onFiles: () -> Unit, onPicks: () -> Unit, onAlbum: () -> Unit) {
     val db = MessageDb.get(LocalContext.current)
     val n by produceState<Int?>(null, group) { value = withContext(Dispatchers.IO) { albumOf(db, group).size } }
-    AlbumEntryRow(n, modifier, onOpen)
+    ChatRecordsNav(n, modifier, onSearch, onFiles, onPicks, onAlbum)
 }
 
 /** 群相册 (#691, 切点 ui.chat.info.album): 小图自动下载做缩略图, 点开 KitImageViewer 看大图可左右翻, 底部 "在聊天中查看" 回到那一条。 */

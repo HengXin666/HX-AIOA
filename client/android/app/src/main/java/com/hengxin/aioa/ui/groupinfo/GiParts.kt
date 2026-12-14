@@ -171,17 +171,6 @@ internal fun AgentGlyph(name: String, size: Int = 36, sid: String? = null) {
     KitAvatar(sid ?: name, size.dp, com.hengxin.aioa.kit.Face.Agent(brand))
 }
 
-@Composable
-internal fun Quick(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
-    val c = Aioa.colors
-    ListGroup(modifier.pointerTap(onClick)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, c.text, 20.dp)
-            Text(label, c.textSecondary, 12)
-        }
-    }
-}
-
 /** 空状态或说明的一行小字。 */
 @Composable
 internal fun GiNote(text: String, color: Color = Aioa.colors.textSecondary) {

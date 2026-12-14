@@ -231,6 +231,9 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.chat.message.swipe` | 群消息行 → 左滑 | 整行跟手, 右侧露出回复键, 过 64 (px / dp) 松手即引用这条 (引用即 @, 光标在 "@名字 " 后面), 没过弹回, 上限 96 且过阈值后阻尼; Web 认触屏, 触控笔与触控板双指左滑, 鼠标拖动留给选字; 两端常量 `POINT_MESSAGE_SWIPE` `SWIPE_QUOTE_AT` `SWIPE_QUOTE_MAX` | #689 |
 | `ui.chat.mention.candidates` | 群输入框 → @ 候选卡 | (本群成员, 本群外接 Agent `CtxChatBot[]`, 定时巡群, 本人, 输入的词) → 分段候选 (全体 / Agent / 群成员); core: 只列本群, Agent 只取收 @ 的 (协议 `ctxBotMentionable`, 只读与未接入不进), 按 id 去重, 每段最多 6 个 (Web `Mentions.tsx` `useCandidates` + `mention-groups.ts`, 安卓 `CtxModel.botTargets` + `MentionGroups`); 两端常量 `POINT_MENTION_CANDIDATES` | #661 |
 | `ui.chat.message.mention` | 消息气泡 → @ 高亮 | (正文, 消息 `mentions` 对应的名字) → 高亮段; core: 按 mentions 的名字整段高亮 (含空格), 其余 @ 按空白切, 代码与链接里的不算 (Web `MessageText.tsx` `mentionRe`, 安卓 kit `parseInline`); 两端常量 `POINT_MESSAGE_MENTION` | #661 |
+| `ui.chat.info.files` | 群信息 → 群文件子页的列表 | (本群已加载 / 本机的消息) → 列哪些附件; core: 协议 `inGroupAlbum` 为假的 (非图片), 新到旧, 同一文件只留最新; 行点开文件, 行尾 "在聊天中查看"; 两端常量 `POINT_INFO_FILES` (Web `info/files.tsx` `FilesPage`, 安卓 `GroupSearchPage` 群文件段) | #691 |
+| `ui.chat.info.album.entry` | 群信息 → 群相册入口行 | (张数) → 一行 "群相册 N ›"; core: Web 在 "聊天记录" 一组 "群文件" 下一行, 安卓紧贴 查找 / 群文件 / 精选 快捷格下面一行, 都不另起卡片, 不画图标; 两端常量 `POINT_INFO_ALBUM_ENTRY` (Web `InfoPage.tsx`, 安卓 `AlbumEntryRow`) | #691 |
+| `ui.chat.info.album` | 群相册子页 → 网格与大图 | (本群图片消息) → 四列网格; core: `inGroupAlbum` 为真, 新到旧去重, 没下载的画灰底占位格; 点开大图左右翻, 底部 "在聊天中查看" 关大图并跳到那一条 (Web 另有 "保存"); 两端常量 `POINT_INFO_ALBUM` (Web `AlbumPage`, 安卓 `AlbumGrid`) | #691 |
 | `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
 | `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |
