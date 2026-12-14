@@ -44,8 +44,8 @@ test("空闲身份名: 没占用原样, 占了取 -2 -3, 截到 32 字保住后�
   assert.equal(hxoaFreeLabel("agent", ["agent"]), "agent-2");
   assert.equal(hxoaFreeLabel("agent", ["agent", "agent-2", "agent-3"]), "agent-4");
   assert.equal(hxoaFreeLabel(LONG, [LONG]), `${"a".repeat(30)}-2`);
-  const taken = [LONG, ...Array.from({ length: 9 }, (_, i) => `${"a".repeat(30)}-${i + 2}`)];
-  assert.equal(hxoaFreeLabel(LONG, taken), `${"a".repeat(29)}-11`);
+  const taken = [LONG, ...Array.from({ length: 8 }, (_, i) => `${"a".repeat(30)}-${i + 2}`)];
+  assert.equal(hxoaFreeLabel(LONG, taken), `${"a".repeat(29)}-10`, "两位后缀多截一字");
 });
 
 test("建令牌重名: 自动取下一个空闲名, 回包与提示用实际名", async () => {
