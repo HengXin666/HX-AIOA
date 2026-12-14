@@ -388,3 +388,14 @@ test("自动接入送不到 (#645): 报 502, 刚发的令牌收回", async () =>
   assert.match((r.body as { error: string }).error, /网关没送到/);
   assert.ok(!t.core.ctx.store.grants("u_in").some((g) => g.name === "Hark" && !g.revokedAt), "不留半条");
 });
+
+test("直接发送带任务 (#693): 经网关送到新对话的接入说明里有主人在面板写的任务原话", async () => {
+  const t = await setup();
+  const task = "盯后端群的报错, 有人 @ 你时先读前文再回复";
+  const b = await t.issue({ product: "hark", name: "Hark", target: { ...t.target, accountId: ACCOUNT }, task });
+  assert.equal(b.delivered, true);
+  const sent = [...t.g.convs.values()].flat();
+  assert.equal(sent.length, 1, "只发了一段接入说明");
+  assert.ok(sent[0]!.includes(task), "接入说明带着任务原话");
+  assert.equal(b.grant.task, task, "任务记在授权上, 之后的初始化也能带");
+});
