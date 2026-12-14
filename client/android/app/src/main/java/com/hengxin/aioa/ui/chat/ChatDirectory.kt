@@ -22,7 +22,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** 接入 / 重新接入的结果: 提示词只在这一次带明文 key。 */
-data class Onboard(val agent: ChatAgent, val prompt: String, val key: String)
+// delivered: 选了网关账号, 服务端已把整段接入语送到 (#693)
+data class Onboard(val agent: ChatAgent, val prompt: String, val key: String, val delivered: Boolean = false)
 
 // 群资料与收藏: 先读本地缓存秒出, 再带 ETag 增量刷新; 服务端广播 chat_sync 时再刷一次
 /** 当前的群目录 (#139): 邮件转发选群等拿不到 ChatModel 的地方直接用它的 metas, 不再重拉 /chats。 */
@@ -258,12 +259,13 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     }
 
     /** 接入; task 只写进这次的接入语, 定时由 skill 自适应 (#585); mode 为接法 (#168), null 为完整接入。 */
-    suspend fun addAgent(channel: String, name: String?, reads: List<String>, task: String? = null, mode: String? = null, product: String? = null): Result<Onboard> =
+    suspend fun addAgent(channel: String, name: String?, reads: List<String>, task: String? = null, mode: String? = null, product: String? = null, target: com.hengxin.aioa.proto.CtxGrantTarget? = null): Result<Onboard> =
         onboard {
             val body = agentBody(name, reads)
             task?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("task", it) }
             mode?.let { body.put("mode", it) }
             product?.let { body.put("product", it) }
+            target?.let { body.put("target", com.hengxin.aioa.proto.CtxJson.targetJson(it)) }
             Api.call(context, POST, listOf(CHATS, channel, AGENTS), body)
         }
 
@@ -295,7 +297,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
     private suspend fun onboard(call: () -> ApiReply): Result<Onboard> = withContext(Dispatchers.IO) { call() }.let { r ->
         refreshChats()
         val b = r.body ?: return Result.failure(Exception(r.error))
-        runCatching { Onboard(parseAgent(b.getJSONObject("agent")), b.optString("prompt"), b.optString("key")) }
+        runCatching { Onboard(parseAgent(b.getJSONObject("agent")), b.optString("prompt"), b.optString("key"), b.optBoolean("delivered")) }
     }
 
     /** 清空群消息, 成功时返回清到的 seq; 在 IO 线程调用。 */

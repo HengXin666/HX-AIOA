@@ -23,6 +23,7 @@ import { CODE_NOT_FOUND, DELETE, GET, PUT } from "../constants";
 import { OWNER, type ReqCtx, type Route, route } from "../core";
 import { fail, json, readJson } from "../http";
 import { assemble } from "./assemble";
+import { checkLogin } from "./guard";
 
 // 提示词页 (#313) 的接口: 只给主账号; 改动广播 prompts 帧, 专属指令的版本随之变 (agent-sync 的 GUIDE_INPUTS)
 const idOf = (c: ReqCtx) => decodeURIComponent(c.params[0] ?? "");
@@ -43,7 +44,7 @@ async function put(c: ReqCtx): Promise<Response> {
   if (def instanceof Response) return def;
   const body = (await readJson(c.req)) as { text?: unknown } | undefined;
   if (typeof body?.text !== "string") return fail(400, "缺少正文 text");
-  const bad = checkPrompt(body.text, def);
+  const bad = checkPrompt(body.text, def) ?? checkLogin(c.core.prompts, def.id, body.text);
   if (bad) return fail(400, bad);
   await c.core.prompts.set(def.id, body.text, c.who.owner ? (c.who.user?.id ?? c.core.users.ownerId()) : c.who.key.id);
   return changed(c, def);

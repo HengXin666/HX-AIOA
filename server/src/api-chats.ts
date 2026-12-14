@@ -32,6 +32,7 @@ import {
   CLOUD_PRODUCTS,
   isFamilyProduct,
   type CloudProduct,
+  type CtxGrantTarget,
   type AgentJob,
   agentSetupLine,
   agentSetupUrl,
@@ -57,6 +58,10 @@ import { authorOf, closedRoom, ownerSees, roleIn, seenRoom } from "./room-access
 import { notePoll } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
 import { roomNames } from "./ctx/mention";
+import { checkTarget } from "./ctx/access";
+import { ERR_CTX_DELIVER } from "./ctx/constants";
+import { deliverConnect } from "./ctx/grant-points";
+import { uidOf } from "./projects/access";
 import { syncChat, syncFavorites } from "./chat-sync";
 import { groupOf } from "./store";
 
@@ -136,7 +141,7 @@ async function clearChat(c: ReqCtx): Promise<Response> {
 
 type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; mode?: AgentMode; product?: CloudProduct };
 // 只在新建时生效; 旧客户端 PATCH 时还会带, 收下但不改, 绝不 400 (#585)
-const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product"] as const;
+const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product", "target"] as const;
 
 function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | string {
   if (!isObj(raw)) return "需要 JSON 对象";
@@ -202,13 +207,13 @@ export async function createAgent(core: Core, channel: string, base: string, rea
 }
 
 // 新建接入: 来源 + key + 群资料里的一项; 同步落库, 调用方判完重名直接调 (#592)
-function placeAgent(core: Core, channel: string, minted: Minted, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string, product?: CloudProduct): { agent: ChatAgent; key: string } {
+function placeAgent(core: Core, channel: string, minted: Minted, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string, product?: CloudProduct, target?: CtxGrantTarget): { agent: ChatAgent; key: string } {
   const src = core.registry.createSource({ name, type: "agent", channel });
   const draft = { name, sourceId: src.id, reads };
   const { info, key } = issueKey(core, channel, draft, minted);
   src.keyId = info.id;
   core.registry.saveSource(src);
-  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}), ...(task ? { task } : {}), ...(product ? { product } : {}) };
+  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}), ...(task ? { task } : {}), ...(product ? { product } : {}), ...(target ? { target } : {}) };
   saveAgents(core, channel, [...(core.chats.chat(channel)?.agents ?? []), agent]);
   return { agent, key };
 }
@@ -225,8 +230,11 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
   const closed = closedRoom(channel);
   if (closed) return fail(400, `${closed}接入 Agent`);
-  const p = parseAgent(await readJson(c.req), false);
+  const raw = await readJson(c.req);
+  const p = parseAgent(raw, false);
   if (typeof p === "string") return fail(400, p);
+  // 选了网关账号 (#693): 先验接法与归属, 颁发后把整段接入语直送过去
+  const target = await checkTarget(c.core, uidOf(c), "cloud-poll", isObj(raw) ? raw.target : undefined, p.mode);
   const minted = await mintSecret(KEY_PREFIX);
   // 从这里到落库不能有 await, 否则同名请求并发时都能通过 (#592)
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
@@ -235,8 +243,24 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const bad = p.name === undefined ? "" : agentNameError(p.name, room);
   if (bad) return bad === AGENT_NAME_TAKEN ? fail(409, bad, CODE_CONFLICT) : fail(400, bad);
   const name = p.name ?? defaultAgentName(agentBaseName("cloud-poll", p.product), room);
-  const { agent, key } = placeAgent(c.core, channel, minted, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
-  return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
+  const { agent, key } = placeAgent(c.core, channel, minted, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product, target);
+  const prompt = setupLine(c, key);
+  if (!target) return json({ agent, prompt, key } satisfies OnboardResult);
+  return json({ agent: await deliverPoll(c, channel, agent, key, target), prompt, key, delivered: true } satisfies OnboardResult);
+}
+
+/** 定时巡群直送 (#693): 整段接入语 (含密钥与任务原话) 经切点 agent.connect.deliver 发到所选账号的新对话; 送不到就删掉刚建的, 不留半条。 */
+async function deliverPoll(c: ReqCtx, channel: string, agent: ChatAgent, key: string, target: CtxGrantTarget): Promise<ChatAgent> {
+  const text = setupText(c.core, baseOf(c.url), channel, agent, key);
+  try {
+    const at = await deliverConnect(c.core, { uid: uidOf(c), name: agent.name, target, prompt: text, key: { channel, keyId: agent.keyId } });
+    const next: ChatAgent = { ...agent, target: { ...target, ...at }, delivered: Date.now() };
+    saveAgents(c.core, channel, (c.core.chats.chat(channel)?.agents ?? []).map((x) => (x.keyId === agent.keyId ? next : x)));
+    return next;
+  } catch (e) {
+    dropAgent(c.core, channel, agent.keyId);
+    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 // 重新接入: 作废旧 key, 发新 key, 来源与历史消息不变
@@ -306,8 +330,8 @@ export function setupText(core: Core, base: string, channel: string, agent: Chat
   const meta = core.chats.chat(channel);
   // 触发语里的群只给人看 (命令行按密钥认群): channel 是建群时的名字, 改名后再写进括号就成了旧名 (#201), 只写当前群名
   const title = meta?.title || channel;
-  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, plugin: setupPlugin(core, agent.plugin) };
-  return setupFor(base, { ...o, ...(key ? { key, task: agent.task } : {}) }, core.prompts);
+  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, plugin: setupPlugin(core, agent.plugin), ...(agent.task ? { task: agent.task } : {}) };
+  return setupFor(base, { ...o, ...(key ? { key } : {}) }, core.prompts);
 }
 
 // 插件 Agent 的接入语用插件自己的名字与任务, 不留给主人填

@@ -2,6 +2,7 @@
 import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
+import { CONNECT_QUOTA_ERROR, connectQuotaWarn, connectSendLabel } from "@hx-aioa/protocol";
 import { CLOUD_QUOTA_TEXT, CONNECT_PROGRESS_STATUS, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, cloudQuotaLeft, connectProgress, connectProgressLine, connectProgressStatus } from "@hx-aioa/protocol";
 import { targetQuota } from "../info/model";
 import { botBrand, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, shownBrand, slotOf, unused, type Cred } from "./connect-model";
@@ -131,5 +132,13 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   ok(st({ grant: { ...g, opened: 4000 }, replies: [3000] }) === "done,done,done,done,active", "服务端记了打开接入链接");
   ok(st({ grant: { ...g, opened: 4000 }, replies: [3000], joinedAt: 5000 }) === "done,done,done,done,done" && connectProgressLine(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] }), 9000) === "已接入" && connectProgressStatus(connectProgress({ grant: { ...g, opened: 4000, joined: 5000 }, replies: [3000] })) === CONNECT_PROGRESS_STATUS.done, "agent_joined 或授权 joined 后全部完成");
   ok(st({ grant: { ...g, opened: 4000 } }) === "done,done,active,done,pending", "完成的步不因前一步没完成而变成等待");
+}
+// 交互评审 (#695): 直接发送按钮写明发到哪; 选中账号额度低于 30% 或出错时提醒; 高级设置摘要不写内部用语
+{
+  const used = (p: number) => cloudQuotaChip({ accountId: "a", meters: [{ id: "d", label: "今日额度", used: p, limit: 100, unit: "token", percent: p }] });
+  ok(connectSendLabel("Hark") === "发送到 Hark", "直接发送的按钮写明发到哪个产品");
+  ok(connectQuotaWarn(used(92)).includes("只剩 8%") && connectQuotaWarn(used(41)) === "", "额度低于 30% 才提醒");
+  ok(connectQuotaWarn(cloudQuotaChip({ accountId: "a", meters: [], error: "403" })) === CONNECT_QUOTA_ERROR && connectQuotaWarn(cloudQuotaChip(null)) === "" && connectQuotaWarn(cloudQuotaChip(undefined)) === "", "额度出错提醒, 取不到与读中不提醒");
+  ok(connectSummary("cloud-poll", {}) === "干活方式 读群并发言" && connectSummary("cloud-poll", { mode: ["push"] }) === "干活方式 仅推送", "定时巡群的高级设置摘要用面向主人的说法");
 }
 console.log(`connect.check: ${n} 项通过`);

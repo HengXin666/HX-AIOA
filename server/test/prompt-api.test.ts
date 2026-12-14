@@ -62,12 +62,13 @@ test("提示词接口: 列表, 保存覆盖 (校验变量, 中文报错), 广播
   const bad = await call(OWNER, "PUT", `${PATH_PROMPTS}/setup-new`, { text: "登录 {{base}} {{oops}}" });
   assert.equal(bad.status, 400);
   assert.match(String(bad.body.error), /未知变量: \{\{oops\}\}/);
-  assert.match(String((await call(OWNER, "PUT", `${PATH_PROMPTS}/setup-new`, { text: "只写 {{install}} {{setup}} {{mark}} {{fill}}" })).body.error), /缺少必填变量: \{\{key\}\}/);
-  const ok = await call(OWNER, "PUT", `${PATH_PROMPTS}/${ID}`, { text: "令牌 {{token}}" });
+  assert.match(String((await call(OWNER, "PUT", `${PATH_PROMPTS}/ctx-connect-claude`, { text: "只写 {{install}}" })).body.error), /缺少必填变量: \{\{token\}\}/);
+  assert.match(String((await call(OWNER, "PUT", `${PATH_PROMPTS}/${ID}`, { text: "令牌 {{token}}" })).body.error), /没有登录命令/);
+  const ok = await call(OWNER, "PUT", `${PATH_PROMPTS}/${ID}`, { text: "登录: hxaioa ctx login {{base}} {{token}}" });
   assert.equal(ok.status, 200);
   assert.equal((ok.body.item as PromptItem).override?.by, OWNER_UID);
-  assert.equal(core.prompts.text(ID), "令牌 {{token}}");
-  assert.deepEqual(frames.map((f) => (f as { t: string; item: PromptItem }).item.effective), ["令牌 {{token}}"]);
+  assert.equal(core.prompts.text(ID), "登录: hxaioa ctx login {{base}} {{token}}");
+  assert.deepEqual(frames.map((f) => (f as { t: string; item: PromptItem }).item.effective), ["登录: hxaioa ctx login {{base}} {{token}}"]);
   assert.equal((frames[0] as { t: string }).t, "prompts");
   const back = await call(OWNER, "DELETE", `${PATH_PROMPTS}/${ID}`);
   assert.equal((back.body.item as PromptItem).effective, PROMPT_DEFAULTS[ID]);

@@ -57,6 +57,9 @@ export const ERR_CTX_NO_WORKSPACE = "这里接不了工作区: 没有可用的�
 export const ERR_CTX_NO_SESSION = "这个 Agent 没有可派活的会话: 只有经工作区映射接入的云 Agent 有";
 // 自动接入 (#645): 网关送不到时的报错前缀与发过去的对话标题
 export const ERR_CTX_DELIVER = "网关没送到";
+export const ERR_CTX_TASK = "任务要是一段文字";
+export const ERR_TARGET_SHAPE = "接入目标要给网关与 Agent";
+export const ERR_TARGET_KIND = "这种 Agent 不能经网关直送, 只能复制一句话";
 export const connectDeliverTitle = (name: string) => `接入 ${name}`;
 export const ERR_CTX_NO_GATEWAY = "没有可用的云 Agent 网关: 先在云 Agent 页接入它所在的网关";
 export const ERR_CTX_NO_OWNER = "还没有主人账号, 发出的外接令牌用不了。先注册主人账号再颁发";

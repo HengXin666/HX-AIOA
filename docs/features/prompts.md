@@ -51,5 +51,5 @@ skill (`skills/hx-aioa/**`), 插件 skill (`plugins/*/skill/**`), 插件的 `pro
 
 ## 5. 不在提示词页的
 
-- 客户端给主人看的说明 (`client/web/src/ui/agent/onboard-text.ts`, 安卓 `ui/agents/TaskGuide.kt`): 见 #313 的清单。
+- 接入面板的任务框文案与 "怎么交给它" (#693): 协议 `connect-prompt.ts` 的 `connectTaskOf` 与 `CONNECT_VIA_TEXT`, 两端照它画。
 - 编排 MCP 的工具描述 (`tools/probe-agent-orch.mjs` 的 `tools()`): 是工具的接口说明, 随工具参数一起改, 留在代码里。

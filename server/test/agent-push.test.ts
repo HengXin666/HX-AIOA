@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SETUP_TASK_MARK, productName, type ChatAgent } from "@hx-aioa/protocol";
+import { productName, type ChatAgent } from "@hx-aioa/protocol";
 import { agentSetup, setupFor, type SetupOpts } from "../src/agent-prompt";
 
 const agentPush = (base: string, o: SetupOpts) => setupFor(base, { ...o, mode: "push" });
@@ -14,6 +14,7 @@ import { DEFAULT_BOOK } from "../src/prompts/book";
 // 仅推送接法 (#168 #201): 接入语, 完整接入不再有退路, 新建时存接法, 第一次推送算接入
 const BASE = "https://aioa.example.com";
 const CH = "c_demo";
+const TASK_HEAD = "我要你做的事";
 const DOC = "https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md";
 const opts = { title: "福利羊毛", channel: CH, setup: 1, key: "k_1", mode: "push" as const };
 
@@ -21,8 +22,8 @@ test("仅推送接入语: 同样的开头与任务段, 必须装命令行与 ski
   const p = agentPush(BASE, { ...opts, task: "整理最新帖子" });
   assert.ok(p.startsWith('帮我接入 HX-AIOA 群 "福利羊毛"。'));
   assert.match(p, /背景: HX-AIOA 是我自己部署的消息聚合 App \(服务地址 https:\/\/aioa\.example\.com, 源码公开在 https:\/\/github\.com\/HengXin666\/HX-AIOA\)/);
-  assert.ok(p.indexOf("背景:") < p.indexOf(SETUP_TASK_MARK) && p.indexOf(SETUP_TASK_MARK) < p.indexOf("hxaioa login"));
-  assert.match(p, /\n\n整理最新帖子\n\n/);
+  assert.ok(p.indexOf("背景:") < p.indexOf(TASK_HEAD) && p.indexOf(TASK_HEAD) < p.indexOf("hxaioa login"));
+  assert.match(p, /\n「整理最新帖子」\n\n/);
   assert.match(p, /hxaioa 和 skill 都必须装: hxaioa 负责鉴权头, 退避与读到哪/);
   assert.match(p, /sha256sum -c SHA256SUMS/);
   assert.ok(p.includes(`hxaioa login ${BASE} k_1`));
@@ -38,14 +39,14 @@ test("仅推送接入语: 信息流群指向 skill 的 feed 格式, 聊天群不
   const p = agentPush(BASE, { ...opts, view: "feed" });
   assert.match(p, /本群按信息流展示: 推送按 skill 的 references\/feed\.md 发 feed 消息/);
   assert.doesNotMatch(agentPush(BASE, opts), /信息流/);
-  assert.match(p, /<发出前把这一行换成你的任务/, "没写任务时留占位");
+  assert.doesNotMatch(p, /发出前把这一行换成你的任务|每轮任务/, "任务来自面板 (#693), 没写时不留要主人手改的占位");
 });
 
 test("仅推送接入语: 重新设置用的不含密钥, 登录与任务段, 按 mode 分派", () => {
   const p = setupFor(BASE, { title: "福利羊毛", channel: CH, setup: 1, mode: "push" });
   assert.match(p, /帮我重新设置 HX-AIOA 群 "福利羊毛" 的仅推送接入 \(已经登录过, 密钥不变\)/);
-  assert.ok(!p.includes(SETUP_TASK_MARK) && !p.includes("k_1") && !p.includes("hxaioa login"));
-  assert.match(p, /每轮任务: <原来定时任务里写的任务/);
+  assert.ok(!p.includes(TASK_HEAD) && !p.includes("k_1") && !p.includes("hxaioa login"));
+  assert.match(p, /每轮任务: 原来定时任务里写的任务, 原样保留/);
   assert.match(setupFor(BASE, { ...opts, mode: undefined }), /用 hx-aioa skill 处理群/);
 });
 

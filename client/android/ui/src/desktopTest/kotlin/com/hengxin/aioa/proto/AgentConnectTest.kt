@@ -191,7 +191,8 @@ class AgentConnectTest {
         assertEquals("Hark 工作号", ConnectWs.targetName(t, emptyList()))
         assertTrue(ConnectWs.targetName(t.copy(label = "Hark"), listOf("Hark")) != "Hark")
         val ts = protocol("agent-connect.ts")
-        assertTrue(ts.contains("export const CONNECT_JOIN = \"${ConnectWs.JOIN}\""))
+        assertTrue(ts.contains("export const connectSendLabel = (product: string): string => `发送到 \${product}`;"))
+        assertEquals("发送到 Hark", ConnectWs.sendLabel("Hark"))
     }
 
     @Test
@@ -243,7 +244,9 @@ class AgentConnectTest {
         val mention = opt.getValue("mention")
         assertTrue("choices: ([${quoted(mention.choices.map { it.first })}] as const).map((m) => ({ value: m, label: CTX_MENTION_LABEL[m] })), initial: [${quoted(mention.initial)}]" in ts, "谁能 @ 与协议不一致")
         val mode = opt.getValue("mode")
-        assertTrue("choices: ([${quoted(mode.choices.map { it.first })}] as const).map((m) => ({ value: m, label: AGENT_MODE_LABEL[m] })), initial: [${quoted(mode.initial)}]" in ts, "接法与协议不一致")
+        assertTrue("choices: ([${quoted(mode.choices.map { it.first })}] as const).map((m) => ({ value: m, label: CONNECT_MODE_CHOICE[m] })), initial: [${quoted(mode.initial)}]" in ts, "干活方式与协议不一致")
+        assertTrue("CONNECT_MODE_CHOICE: Record<AgentMode, string> = { ${AgentConnect.MODE_CHOICE.entries.joinToString(", ") { "${it.key}: \"${it.value}\"" }} }" in ts, "干活方式的说法与协议不一致")
+        assertTrue("label: \"${mode.label}\"" in ts, "干活方式的标签与协议不一致")
         val ttl = opt.getValue("ttl")
         assertTrue("choices: [{ value: TTL_FOLLOW, label: \"${ttl.choices.first().second}\" }, ...TTL_DAYS.map((d) => ({ value: String(d), label: `\${d} 天` }))], initial: [TTL_FOLLOW]" in ts, "有效期与协议不一致")
         assertEquals(listOf(AgentConnect.TTL_FOLLOW), ttl.initial)
@@ -310,5 +313,45 @@ class ConnectProgressTest {
         ConnectProgress.STEPS.forEach { (id, title) -> assertTrue(ts.contains("$id: \"$title\""), title) }
         ConnectProgress.STATE_TEXT.forEach { (id, text) -> assertTrue(ts.contains("$id: \"$text\""), text) }
         listOf(ConnectProgress.STATUS_FAILED, ConnectProgress.STATUS_DONE, ConnectProgress.STATUS_ACTIVE).forEach { assertTrue(ts.contains("\"$it\""), it) }
+    }
+
+    @Test
+    fun 接法表与任务框_与协议同词() {
+        val ts = protocol("connect-prompt.ts")
+        ConnectRoutes.Route.entries.forEach { r -> assertTrue("\"${r.wire}\": {" in ts || "${r.wire}: {" in ts, "接法 ${r.wire} 不在协议表里") }
+        assertTrue("local: { identity: \"bot\", modes: [\"listen\"], gateway: false, taskRequired: false" in ts)
+        assertTrue("\"cloud-poll\": { identity: \"group\", modes: [\"schedule\"], gateway: true, taskRequired: true" in ts)
+        assertTrue("\"cloud-push\": { identity: \"group\", modes: [\"push\", \"feed\"], gateway: true, taskRequired: true" in ts)
+        assertTrue("\"cloud-user\": { identity: \"bot\", modes: [\"listen\"], gateway: true, taskRequired: false" in ts)
+        listOf(ConnectRoutes.POLL_TASK, ConnectRoutes.TOKEN_TASK).forEach { t -> assertTrue("{ label: \"${t.label}\", hint: \"${t.hint}\", required: ${t.required} }" in ts, "任务框 ${t.label} 与协议不一致") }
+        assertTrue("CONNECT_VIA_LABEL = \"${ConnectRoutes.VIA_LABEL}\"" in ts)
+        assertTrue("CONNECT_VIA_TEXT: Readonly<Record<ConnectVia, string>> = { send: \"${ConnectRoutes.VIA_TEXT.getValue("send")}\", copy: \"${ConnectRoutes.VIA_TEXT.getValue("copy")}\" }" in ts)
+        assertTrue("CONNECT_VIA_COPY_NOTE = \"${ConnectRoutes.VIA_COPY_NOTE}\"" in ts)
+        assertTrue("CONNECT_WAIT = \"${ConnectRoutes.WAIT}\"" in ts && "CONNECT_WAIT_NOTE = \"${ConnectRoutes.WAIT_NOTE}\"" in ts)
+        assertTrue("CONNECT_QUOTA_ERROR = \"${ConnectWs.QUOTA_ERROR}\"" in protocol("agent-connect.ts"))
+        assertTrue("CONNECT_TARGET_POLL_NOTE = \"${ConnectRoutes.TARGET_POLL_NOTE}\"" in protocol("agent-connect.ts"))
+    }
+
+    @Test
+    fun 网关直送照接法表_定时巡群与仅推送放开_本地不带账号() {
+        val t = CtxGrantTarget("gw", "a1", "acc")
+        assertEquals(ConnectRoutes.Route.CLOUD_PUSH, ConnectRoutes.of(AgentKind.CLOUD_POLL, "push"))
+        assertEquals(null, AgentConnect.tokenAsk(AgentKind.LOCAL, "x", target = t).target)
+        assertEquals(t, AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "x", target = t, task = " 看报错 ").target)
+        assertEquals("看报错", AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "x", task = " 看报错 ").task)
+        assertEquals(t, AgentConnect.pollAsk("早报", "看帖", target = t).target)
+        assertEquals(ConnectRoutes.VIA_SEND, ConnectRoutes.viaDefault(ConnectRoutes.Route.CLOUD_POLL, 2))
+        assertEquals(ConnectRoutes.VIA_COPY, ConnectRoutes.viaDefault(ConnectRoutes.Route.LOCAL, 2))
+        assertEquals(ConnectRoutes.TARGET_POLL_NOTE, ConnectWs.noteOf(AgentKind.CLOUD_POLL, null, picked = true))
+    }
+
+    @Test
+    fun 选中账号额度低或出错时提醒() {
+        // 同 Web connect.check 与协议 connectQuotaWarn
+        assertTrue("只剩 8%" in ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(92.0))))
+        assertEquals(ConnectWs.QUOTA_ERROR, ConnectWs.quotaWarn(ConnectQuota.of("403", emptyList())))
+        assertEquals("", ConnectWs.quotaWarn(ConnectQuota.of(null, listOf(28.0, 41.0))))
+        assertEquals("", ConnectWs.quotaWarn(ConnectQuota.MISSING))
+        assertEquals("", ConnectWs.quotaWarn(null))
     }
 }

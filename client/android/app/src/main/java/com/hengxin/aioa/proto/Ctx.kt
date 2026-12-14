@@ -218,8 +218,10 @@ data class CtxGrantCreate(
     val product: AgentProduct? = null,
     /** 同时经工作区映射颁发 hxoa 连接令牌 (#612 P7 P8): 只给用户触发的云 Agent, 两把都不过期。 */
     val workspace: Boolean = false,
-    /** 接哪个网关账号 (#640): 只给用户触发的云 Agent。 */
+    /** 接哪个网关账号 (#640): 只给能直送的接法 (#693)。 */
     val target: CtxGrantTarget? = null,
+    /** 主人在面板写的任务原话 (#693), 网页指引与直送的接入说明原样嵌进去。 */
+    val task: String? = null,
 )
 
 // delivered: 选了网关账号时服务端已把接入说明经网关发出 (#645), 不再给那一句话

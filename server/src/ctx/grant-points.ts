@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -33,8 +33,9 @@ export type GrantPoints = {
   "workspace.dispatch": { in: { grant: CtxGrant; channel: string; seq: number; by: string; issue: number; mode: DispatchMode; text: string; now: number }; out: { handled: boolean } };
   // 第一次给网关接入的云 Agent 派活: 它在颁发人哪个网关的哪个 Agent 上
   "agent.session.target": { in: { grant: CtxGrant }; out: { target?: SessionTarget } };
-  // 自动接入 (#645): 选了网关账号的授权颁发后, 把接入说明 (prompt) 发给那个 Agent; 结果是送到的对话, 之后派活进同一个对话
-  "agent.connect.deliver": { in: { grant: CtxGrant; prompt: string }; out: { accountId?: string; projectId?: string } };
+  // 自动接入 (#645 #693): 选了网关账号的接入, 把整段接入语 (prompt) 发给 target; uid 是接入人, name 是 Agent 名称 (对话标题);
+  // grant 是外接令牌 (本地 Agent 与用户触发), key 是定时巡群的群密钥所在; 结果是送到的对话, 之后派活进同一个对话
+  "agent.connect.deliver": { in: { uid: string; name: string; target: CtxGrantTarget; prompt: string; grant?: CtxGrant; key?: { channel: string; keyId: string } }; out: { accountId?: string; projectId?: string } };
   // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
   // @ 投递状态 (#661): 某群第 seq 条消息 @ 到的外接令牌 id 送没送到; by 是发消息的人 (只有他能查)
   "agent.mention.status": { in: { id: string; channel: string; seq: number; by: string }; out: MentionDelivery };
@@ -153,12 +154,10 @@ export const resetAgentSession = (core: Core, x: Defaulted<typeof RESET, "versio
 /** 发到网关: core: 没有接上网关, 409。 */
 export const sendSession = (core: Core, x: In<typeof SEND>) => run(core, SEND, x, conflict(ERR_CTX_NO_GATEWAY));
 
-/** 自动接入: core 经 agent.session.send 发到目标账号的新对话 (标题 "接入 <名称>"); 没有目标就不发。 */
+/** 自动接入: core 经 agent.session.send 发到目标账号的新对话 (标题 "接入 <名称>"), 外接令牌与群密钥同一条路。 */
 export const deliverConnect = (core: Core, x: In<typeof DELIVER>) =>
-  run(core, DELIVER, x, async ({ grant: g, prompt }) => {
-    const t = g.target;
-    if (!t) return {};
-    const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: connectDeliverTitle(g.name), text: prompt });
+  run(core, DELIVER, x, async ({ uid, name, target: t, prompt }) => {
+    const out = await sendSession(core, { uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: connectDeliverTitle(name), text: prompt });
     return { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   });
 

@@ -17,10 +17,11 @@ const VERSION = v("version", "版本号", "9.0");
 const GUIDE_PATH = v("guidePath", "拉专属指令的接口路径", "/api/v1/chat-agent/guide");
 const INSTALL = v("install", "装命令行的整行命令 (钉死版本, 校验 sha256)", 'd=$(mktemp -d) && cd "$d" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa', true);
 const CLI_VER = v("cliVersion", "钉死的命令行版本", "0.7.0");
-const KEY = v("key", "刚生成的密钥", "hxk_xxx", true);
-const MARK = v("mark", "任务段的标题, 各端按它找到任务段", "要你做的事", true);
-const FILL = v("fill", "主人没写任务时的占位开头, 各端按它提醒主人先填任务", "发出前把这一行换成你的任务", true);
-const KEEP = v("keep", "重新设置时每轮任务的占位, 让 Agent 保留原来的任务", "原来定时任务里写的任务, 原样保留", true);
+const KEY = v("key", "刚生成的密钥, 重新设置时为空", "hxk_xxx");
+// 下面三个只给主人改过的旧正文用 (#693 起任务来自面板, 默认正文不再有占位)
+const MARK = v("mark", "旧写法: 任务段的标题", "要你做的事");
+const FILL = v("fill", "旧写法: 主人没写任务时的占位开头", "发出前把这一行换成你的任务");
+const KEEP = v("keep", "旧写法: 重新设置时每轮任务的占位", "原来定时任务里写的任务, 原样保留");
 const TASK = v("task", "主人在接入向导写的每轮任务; 没写时为空 (文档里给占位), 插件群也为空", "整理最新帖子");
 const PLUGIN = v("plugin", "插件名, 只有插件群有", "点子待办");
 const PLUGIN_TASK = v("pluginTask", "插件清单里的一句话任务 (去掉句末句号), 清单没写时为空", "把新想法整理成待办");
@@ -28,6 +29,17 @@ const WHERE = v("where", "群: 带引号的群名, 与 id 不同时后面括号�
 const AUTO = v("auto", "开了大更新自动执行时为 1, 否则为空", "");
 const FEED = v("feed", "信息流群为 1, 否则为空", "1");
 const COMMON = [TITLE, BASE, v("repo", "源码仓库地址", "https://github.com/HengXin666/HX-AIOA"), CLI_VER, INSTALL, v("skill", "核心 skill 名", "hx-aioa"), v("setup", "接入版本", "1", true), AUTO];
+// 骨架的五段 (#693, 协议 connect-prompt.ts): 由 connect-parts 的各节按接法渲染好再填进来
+const PARTS = [
+  v("identity", "身份与背景 (connect-parts 的 group 或 bot 节)", "帮我接入 HX-AIOA 群 \"福利羊毛\"。..."),
+  v("taskPart", "主人在面板写的任务原话 (task 节), 没写时为空", "我要你做的事 (我的原话, 照做): ..."),
+  v("setupPart", "安装与登录 (setup 节)", "依次执行 (需要 Node 22+) ..."),
+  v("modePart", "接法 (listen / schedule / push / feed 节)", "建一个定时任务 ..."),
+  v("keepPart", "保持最新 (keep 节)", "更新: hxaioa 输出 \"可用更新\" 时 ..."),
+];
+const TASK_PART = PARTS[1]!;
+// 骨架 (#693) 的正文只用五段, 原来的必填变量放宽, 主人改过的旧正文照样认
+const loose = (vs: readonly PromptVar[]): PromptVar[] => vs.map(({ required: _r, ...x }) => x);
 const PUSH_DOC = v("pushDoc", "仅推送接法的说明文档地址", "https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md");
 const sec = (key: string, title: string, reader: string, vars: PromptVar[] = []): PromptSection => ({ key, title, reader, vars });
 const R_GROUP_MSG = "群里的 Agent 与主人, 服务端以系统消息发到群里";
@@ -49,13 +61,34 @@ const CTX_VARS = [
   v("read", "令牌有 read 权限时为 1, 否则为空", "1"),
   v("scope", "令牌范围的中文说明", "项目 \"产品组\""),
   v("product", "主人选的产品名, 只给通用接入语用; 选 \"其他本地 Agent\" 时为空", "Gemini CLI"),
+  v("task", "主人在面板写的任务原话, 没写时为空", "帮我盯报错"),
+  ...PARTS,
 ];
 
 export const PROMPT_DEFS = [
-  { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建定时巡群的云 Agent, 轮换密钥, 装插件时; 网页指引里给它`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
-  { id: "setup-again", title: "接入语: 重新设置", group: GROUP, reader: `App 的 "复制接入语" (不换密钥); ${R_COPY}`, gate: true, vars: [...COMMON, KEEP, TASK, PLUGIN, PLUGIN_TASK, WHERE] },
-  { id: "push-setup-new", title: "仅推送接入语: 新接入", group: GROUP, reader: `仅推送接法 (#168) 新建或轮换密钥时; ${R_COPY}`, gate: true, vars: [...COMMON, KEY, MARK, FILL, TASK, PUSH_DOC, FEED] },
-  { id: "push-setup-again", title: "仅推送接入语: 重新设置", group: GROUP, reader: `仅推送接法的 "复制接入语"; ${R_COPY}`, gate: true, vars: [...COMMON, KEEP, TASK, PUSH_DOC, FEED] },
+  { id: "setup-new", title: "接入语: 新接入", group: GROUP, reader: `新建定时巡群的云 Agent, 轮换密钥, 装插件时; 网页指引里给它, 选了网关账号时服务端直送`, gate: true, vars: [...loose(COMMON), KEY, MARK, FILL, TASK, PLUGIN, PLUGIN_TASK, WHERE, ...PARTS] },
+  { id: "setup-again", title: "接入语: 重新设置", group: GROUP, reader: `App 的 "复制接入语" (不换密钥); ${R_COPY}`, gate: true, vars: [...loose(COMMON), KEEP, TASK, PLUGIN, PLUGIN_TASK, WHERE, ...PARTS] },
+  { id: "push-setup-new", title: "仅推送接入语: 新接入", group: GROUP, reader: `仅推送接法 (#168) 新建或轮换密钥时; ${R_COPY}, 选了网关账号时服务端直送`, gate: true, vars: [...loose(COMMON), KEY, MARK, FILL, TASK, PUSH_DOC, FEED, ...PARTS] },
+  { id: "push-setup-again", title: "仅推送接入语: 重新设置", group: GROUP, reader: `仅推送接法的 "复制接入语"; ${R_COPY}`, gate: true, vars: [...loose(COMMON), KEEP, TASK, PUSH_DOC, FEED, ...PARTS] },
+  {
+    id: "connect-parts",
+    title: "接入语片段",
+    group: GROUP,
+    reader: "所有接入语共用的片段 (#693): 按接法 (协议 CONNECT_SPECS) 挑几节拼成五段, 装命令行, 登录, 更新只在这里写一次; 定时巡群的四份与通用接入语只是骨架",
+    gate: true,
+    vars: [],
+    sections: [
+      sec("group", "身份: 群接入", "定时巡群与仅推送接入语的开头", [TITLE, BASE, v("repo", "源码仓库地址", "https://github.com/HengXin666/HX-AIOA"), v("again", "重新设置 (不换密钥) 时为 1", ""), v("push", "仅推送接法时为 1", ""), PLUGIN, PLUGIN_TASK]),
+      sec("bot", "身份: 外接机器人", "本地 Agent 通用接入语的开头", [v("product", "主人选的产品名, 没有时为空", "Gemini CLI"), NAME, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("listen", "收 @ 时为 1", "1")]),
+      sec("task", "任务", "主人在面板写了任务时, 原话原样放在这里", [v("task", "主人写的任务原话", "整理最新帖子", true)]),
+      sec("setup", "安装与登录", "所有接入语: 装 hxaioa 与登录, 定时巡群再装 skill", [CLI_VER, INSTALL, BASE, v("key", "群密钥, 重新设置时为空", "hxk_xxx"), v("token", "外接令牌, 群接入时为空", ""), v("skill", "要装 skill 时为核心 skill 名, 外接机器人为空", "hx-aioa"), v("setup", "接入版本", "1")]),
+      sec("listen", "接法: 被 @ 干活", "本地 Agent 与用户触发的云 Agent", [v("listen", "收 @ 时为 1", "1"), v("send", "能发消息时为 1", "1"), v("read", "能读消息时为 1", "1")]),
+      sec("schedule", "接法: 定时一轮", "定时巡群 (完整接入): 定时任务的内容", [v("again", "重新设置时为 1", ""), v("skill", "核心 skill 名", "hx-aioa"), WHERE, v("round", "每轮任务: 主人原话; 重新设置且没存任务时是保留原任务的说明; 插件群为空", "整理最新帖子")]),
+      sec("push", "接法: 仅推送", "仅推送: 用 Agent 自己的定时任务跑", [v("again", "重新设置时为 1", ""), v("skill", "核心 skill 名", "hx-aioa"), TITLE, PUSH_DOC, v("round", "每轮任务", "整理最新帖子")]),
+      sec("feed", "接法: 信息流", "仅推送且群按信息流展示时"),
+      sec("keep", "保持最新", "所有接入语的结尾: 怎么更新", [AUTO, v("group", "群接入时为 1 (大版本在群里问我)", "1")]),
+    ],
+  },
   {
     id: "guide",
     title: "专属指令",
@@ -107,7 +140,7 @@ export const PROMPT_DEFS = [
     vars: [],
     sections: [sec("instructions", "说明", `${R_MCP}, initialize 时`), sec("list", "list_todos", R_MCP), sec("add", "add_todo", R_MCP), sec("update", "update_todo", R_MCP)],
   },
-  { id: "ctx-grant", title: "通用接入语", group: BOT, reader: `${R_CTX}; 选没有专用写法的产品 (正文带产品名), "其他本地 Agent" 或旧令牌没存产品时`, vars: CTX_VARS },
+  { id: "ctx-grant", title: "通用接入语", group: BOT, reader: `${R_CTX}; 选没有专用写法的产品 (正文带产品名), "其他本地 Agent" 或旧令牌没存产品时; 正文是 connect-parts 拼的骨架`, vars: loose(CTX_VARS) },
   { id: "ctx-connect-claude", title: "Claude Code 接入语", group: BOT, reader: `${R_CTX}; 选 Claude Code 时`, vars: CTX_VARS },
   { id: "ctx-connect-codex", title: "Codex 接入语", group: BOT, reader: `${R_CTX}; 选 Codex 时`, vars: CTX_VARS },
   { id: "ctx-connect-dsh", title: "DSH 接入语", group: BOT, reader: `${R_CTX}; 选 DSH 时`, vars: CTX_VARS },
@@ -155,6 +188,7 @@ export const PROMPT_DEFS = [
       v("mention", "谁的 @ 会送到它", "只有我"),
       v("gateway", "经工作区映射走网关, 群里派 issue 会转到这个对话时为 1", "1"),
       v("bridge", "桥接 (#672): 接了网关账号, 群里 @ 它会转到这个对话, 回复发回群时为 1", "1"),
+      TASK_PART,
     ],
   },
   {

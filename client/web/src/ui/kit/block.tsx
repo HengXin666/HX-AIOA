@@ -100,7 +100,7 @@ export function KitTabs({ items, value, onChange }: { items: KitTab[]; value?: s
   const on = items.some((t) => t.id === cur) ? cur : (items[0]?.id ?? "");
   return (
     <Tabs value={on} onValueChange={onChange ?? setOwn} className="min-w-0">
-      <TabsList variant="line" className="max-w-full justify-start overflow-x-auto">
+      <TabsList variant="line" className="max-w-full justify-start overflow-x-auto overflow-y-hidden">
         {items.map((t) => (
           <TabsTrigger key={t.id} value={t.id} className="gap-1.5" onMouseDown={pointerFocus}>
             {t.title}

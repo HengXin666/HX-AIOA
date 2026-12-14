@@ -30,6 +30,8 @@ import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.proto.ConnectProgress
+import com.hengxin.aioa.proto.ConnectGrantState
+import com.hengxin.aioa.proto.ConnectRoutes
 import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxGrantTarget
@@ -74,8 +76,8 @@ private fun productOf(slot: String): AgentProduct? = kindOf(slot).family.product
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与 agent_joined 帧对上; 没复制过的关页或换格时收回
 // target: 服务端已经网关送到时 (#645) 授权的目标 (带对话), 等待时就地看那个对话 (#647)
-// grant: 同时带回的授权 (#653), 接入进度从它起步, 之后轮询授权读接口刷新
-private class Cred(val slot: String, val ref: String, val line: String, val target: CtxGrantTarget? = null, val grant: CtxGrant? = null) {
+// live: 同时带回的授权或定时巡群的 Agent (#653 #693), 接入进度从它起步, 之后重读刷新
+private class Cred(val slot: String, val ref: String, val line: String, val target: CtxGrantTarget? = null, val live: ConnectGrantState? = null) {
     var copied by mutableStateOf(false)
 }
 
@@ -153,8 +155,12 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val inRoom = AgentConnect.roomNames(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name })
     val typed = slot?.let { names[it] }
     val base = slot?.let { typed ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
-    // 接哪个账号只给用户触发; 没手动选时按同名默认 (单个候选直接选)
-    val tlist = if (kind == AgentKind.CLOUD_USER) targets.orEmpty() else emptyList()
+    // 接法表 (#693): 能直送的接法给 "怎么交给它" 与接哪个账号; 选了直接发送才有账号, 没手动选时按同名默认 (单个候选直接选)
+    val opts = values[kind].orEmpty()
+    var via by remember { mutableStateOf<String?>(null) }
+    val route = ConnectRoutes.of(kind, AgentConnect.values(kind, opts)["mode"]?.firstOrNull())
+    val viaNow = via ?: ConnectRoutes.viaDefault(route, targets?.size ?: 0)
+    val tlist = if (route.gateway && viaNow == ConnectRoutes.VIA_SEND) targets.orEmpty() else emptyList()
     val tval = tpick ?: ConnectWs.targetDefault(tlist, base)
     val target = tlist.firstOrNull { it.value == tval }
     // 选中的账号先取 (缓存里没有或过了刷新间隔才取)
@@ -168,7 +174,6 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     // 选了账号 (#645): 名称默认跟账号名, 主人改过就用他的
     val name = typed ?: target?.let { ConnectWs.targetName(it, inRoom) } ?: base
     val roomNames = inRoom.filterNot { AgentConnect.nameTaken(it, issued) } + rejected
-    val opts = values[kind].orEmpty()
     val withWs = ConnectWs.offers(kind, workspace) && wsOn
     val drop = { d: Cred -> model.viewModelScope.launch { if (kindOf(d.slot).token) api.revoke(d.ref) else model.groups.directory.removeAgent(group, d.ref) } }
     // 颁发放在 viewModelScope: 换格不取消正在发的请求, 回来时已不在这一格就收回
@@ -210,7 +215,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         ConnectView(
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
             line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
-            targets = if (kind == AgentKind.CLOUD_USER) targets else null, target = target?.value, quotas = quotas,
+            targets = if (route.gateway) targets else null, via = via, target = target?.value, quotas = quotas,
             // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
             progress = if (target != null && slot != null && cred == null && (busy == slot || ConnectWs.canRotate(err, target.target))) ConnectProgress.steps(null, issuing = busy == slot, err = err.takeIf { ConnectWs.canRotate(err, target.target) }) else null,
         ),
@@ -222,6 +227,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onValues = { v -> edit { values[kind] = v } },
         onWorkspace = { on -> edit { wsOn = on; err = null } },
         onTarget = { v -> edit { tpick = v; err = null } },
+        onVia = { v -> edit { via = v; err = null } },
         // 切点 ui.connect.rotate-retry (#651, 同 Web): 换这个账号的出口 IP, 换成就重新接入
         onRotate = {
             val gw = target?.target?.gateway
@@ -236,7 +242,12 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         },
         // 切点 ui.connect.target-open (#647, 同 Web): 详情按钮直达云 Agent 里这个账号
         onGo = { t -> if (t == null) onGo() else { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t.target))) } },
-        live = cred?.grant?.takeIf { cred.copied && it.target != null }?.let { g -> { m -> ConnectLive(g, target, joinedAt, now, m) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } } },
+        live = cred?.live?.takeIf { cred.copied && it.target != null }?.let { g ->
+            val ref = cred.ref
+            // 进度重读 (#693): 外接令牌读授权列表, 定时巡群读群资料里的这个 Agent
+            val reload: suspend () -> ConnectGrantState? = if (kindOf(cred.slot).token) ({ api.grants().getOrNull()?.firstOrNull { it.id == ref }?.progressState() }) else ({ model.groups.directory.metas[group]?.agents?.firstOrNull { it.keyId == ref }?.progressState() })
+            { m -> ConnectLive(g, reload, target, joinedAt, now, m) { path -> onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, path)) } }
+        },
         onMake = { slot?.let { make(it) } },
         onCopied = { cred?.copied = true },
         onClose = close,
@@ -256,18 +267,20 @@ private const val TICK_MS = 1000L
 private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: String, ask: Ask): Result<Cred> {
     val kind = kindOf(slot)
     return if (kind.token) {
-        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace, ask.target)
+        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace, ask.target, ask.task)
         val mention = CtxMentionMode.entries.firstOrNull { it.wire == t.mention }?.let { CtxMention(it, null) }
-        api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target)).map { r ->
+        api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target, task = t.task)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
-            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null, if (r.delivered) r.grant else null).also { it.copied = r.delivered }
+            Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null, if (r.delivered) r.grant.progressState() else null).also { it.copied = r.delivered }
         }
     } else {
-        val p = AgentConnect.pollAsk(ask.name, ask.task, ask.values)
-        model.groups.directory.addAgent(group, p.name, listOf(group), task = p.task, mode = p.mode, product = productOf(slot)?.wire).map { r ->
+        val p = AgentConnect.pollAsk(ask.name, ask.task, ask.values, ask.target)
+        model.groups.directory.addAgent(group, p.name, listOf(group), task = p.task, mode = p.mode, product = productOf(slot)?.wire, target = p.target).map { r ->
             OneTimePrompts.put(r)
-            Cred(slot, r.agent.keyId, r.prompt)
+            // 服务端已经网关直送整段接入语 (#693): 同用户触发, 不给那一句话, 直接看进度
+            val live = r.agent.progressState().takeIf { r.delivered && it.target != null }
+            Cred(slot, r.agent.keyId, if (live != null) "" else r.prompt, live?.target, live).also { it.copied = live != null }
         }
     }
 }
