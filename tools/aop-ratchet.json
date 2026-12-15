@@ -375,6 +375,7 @@
     "cli/src/feedback.mjs": "feed.signal.read",
     "client/web/src/core/feed-signals.ts": "ui.feed.signal",
     "client/web/src/core/feed-signals-model.ts": "ui.feed.signal",
-    "client/web/src/ui/chat/feed/feed-filter.ts": "ui.feed.filter"
+    "client/web/src/ui/chat/feed/feed-filter.ts": "ui.feed.filter",
+    "protocol/src/v1/agent-face.ts": "agent.face"
   }
 }

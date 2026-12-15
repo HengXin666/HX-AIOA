@@ -1,6 +1,7 @@
 import type { CtxWorkspace } from "./mapping";
 import { API_V1 } from "./constants";
 import type { AgentFeatured, TokenAgentKind } from "./agent-kinds";
+import type { AgentFace } from "./agent-face";
 import type { AgentTemplate } from "./agent-connect";
 import type { ChatAgent } from "./chat";
 import type { PromptId } from "./prompts";
@@ -63,6 +64,8 @@ export type CtxGrant = {
   uid: string;
   kind: TokenAgentKind;
   product?: AgentProduct;
+  // 接入人给它设的头像 id (#711), 解析见 agent-face.ts
+  avatar?: string;
   scope: CtxScope;
   perms: CtxPerm[];
   triggers: CtxTrigger[];
@@ -418,8 +421,8 @@ export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
 /** 云 Agent 指引里写的产品名; 兜底的 "其他云 Agent" 不写。 */
 export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
 export type AgentProduct = CtxProduct | CloudProduct;
-// PATCH /ctx-grants/{id}: 目前只能改谁能 @
-export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; target?: CtxGrantTarget | null };
+// PATCH /ctx-grants/{id}: 谁能 @, 回复归档, 接的账号, 头像 (#711, null 去掉)
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; target?: CtxGrantTarget | null; avatar?: string | null };
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
 // delivered: 选了网关账号时服务端已把接入说明经网关发给 Agent (#645), 客户端不再给那一句话, 直接等接入
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string }; delivered?: boolean };
@@ -428,10 +431,11 @@ export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 // joined: 令牌已被 Agent 用上 (#661); 没接入的只给颁发人列, 不占名, 不能 @
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean };
+// face: 服务端解析好的头像 (#711), 两端只画它
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
-export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin">;
-export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}) });
+export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace };
+export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent, face: AgentFace): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}), face });
 // featured: 接入弹窗与头像单独展示的产品 (实例设置 connectFeatured, 没设是默认), 成员读不了 /settings, 随这里下发 (#589); polls: 定时巡群名单 (#601), 不受外接读取开关与在听提示开关影响
 // templates: 接入弹窗的任务模板 (#705, 切点 agent.connect.templates, 实例设置 connectTemplates 没设是 agent-templates.json); 旧服务端没有这个字段, 两端按没有模板画
 // templatesError: 模板切点出错的原因 (此时 templates 为空); 只让模板区报错, 在读与单独展示的产品照常下发

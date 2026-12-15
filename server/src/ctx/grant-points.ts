@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type TurnStep } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type TurnStep } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -60,6 +60,8 @@ export type GrantPoints = {
   "vcs.issue.read": { in: { uid: string; number: number }; out: { title?: string; url?: string; repo?: string } };
   // 注入 Agent 上下文的工作区 (#700): channel 定位群 (没有时按 grant 的范围), grant 是看的 Agent; token 是外接令牌明文, 只在接入说明与网页指引有, 切面用它解出各自连接令牌
   // mint: 要发给这个 Agent 的 (网页指引, 转发, 派活), 授权颁发后才加的绑定补发连接令牌, 新令牌的明文放进结果
+  // 接入 Agent 的头像 (#711): 本群在读的外接令牌与定时巡群各过一次, 结果随 GET /chats/{channel}/ctx 下发, 两端只画它; grant / sourceId 告诉切面是哪个
+  "agent.face": { in: AgentFaceInput & { grant?: CtxGrant; sourceId?: string }; out: AgentFace };
   "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
 };
 export type WsContext = CtxWorkspace & { token?: string };
@@ -101,6 +103,7 @@ const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
 const WS_CTX = "workspace.context";
+const FACE = "agent.face";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
@@ -187,6 +190,9 @@ export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARC
 export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, (y) => core.ctx.status(y));
 
 /** Agent 模式 (#672): core 按接入方式推断 (协议 ctxAgentMode), 插件可按自己的通道改。 */
+/** 切点 agent.face (#711): core 是协议 agentFace (设的图 > 单独展示的产品 > 兜底)。 */
+export const resolveFace = (core: Core, x: In<typeof FACE>) => run(core, FACE, x, async (y) => agentFace(y));
+
 export const grantMode = (core: Core, grant: CtxGrant) => run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
 
 /** 桥接转发 (#672): core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
