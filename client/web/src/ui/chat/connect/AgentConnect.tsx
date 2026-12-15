@@ -1,4 +1,4 @@
-import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, switchTemplateKind, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -11,7 +11,8 @@ import { caRotateProxy } from "../../../core/cloud-agent";
 import { openTarget } from "../../../core/nav";
 import { ConnectLive, ConnectProgress } from "./ConnectLive";
 import { TargetPick, useCloudTargets } from "./ConnectTargets";
-import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
+import { ctx, useChatBots, useFeatured, useTemplates } from "../../../core/ctx";
+import { ConnectTemplates, TemplateSample } from "./ConnectTemplates";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
 import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from "../../kit";
@@ -20,7 +21,7 @@ import { CONNECT_AGENT } from "../agent-kinds";
 import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
 import { FAMILIES, MAKE, PRODUCT_PICK, credOf, kindOf, kindOfSlot, pollLive, productBrand, productOfSlot, productTags, slotOf, tokenLive, unused, type Cred, type Family, type LiveGrant, type Slot } from "./connect-model";
 
-export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues };
+export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues; template?: string };
 const TAG_PX = 18;
 
 type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget };
@@ -109,7 +110,15 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [ws, reloadWs] = useWorkspace(channel);
   const bots = useChatBots(channel);
   const featured = useFeatured(channel);
+  const templates = useTemplates(channel);
+  // 选中的任务模板 (#705): 只认这种 Agent 能用的, 换种类后不适用就当没选; draft 是换成模板前自己写的
+  const [tpl, setTpl] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   const kind = kindOf(family, canPoll ? mode : "user");
+  const fits = templates.list && templatesFor(templates.list, kind);
+  const tplNow = fits?.some((t) => t.id === tpl) ? tpl : null;
+  const chosen = fits?.find((t) => t.id === tplNow);
+  const roomTitle = chats.meta(channel)?.title ?? "";
   const product = picked[family] ?? null;
   const slot = slotOf(kind, product);
   const cred = slot ? creds[slot] : undefined;
@@ -205,6 +214,33 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     apply();
   };
   const locked = !!cred?.copied || busy === slot;
+  // 选模板 (协议 pickTemplate): 任务框填这种 Agent 的原话 (定时带节奏, 被 @ 的是一次性的), 自己写的存进 draft, 选回 自己写 换回; 定时巡群按它切干活方式
+  const pickTemplate = (id: string | null) =>
+    edit(() => {
+      const s = pickTpl({ id: tplNow, task, draft }, fits ?? [], id, kind, roomTitle);
+      setTpl(s.id);
+      setTask(s.task);
+      setDraft(s.draft);
+      const t = fits?.find((x) => x.id === s.id);
+      if (t) setValues((m) => ({ ...m, [kind]: templateValues(t, kind, m[kind]) }));
+    });
+  // 换了种类 (用户触发 / 定时巡群 / 本地): 没改过的模板原话跟着换成这种的
+  const lastKind = useRef(kind);
+  useEffect(() => {
+    const from = lastKind.current;
+    lastKind.current = kind;
+    if (from === kind || !templates.list) return;
+    setTask((v) => switchTemplateKind({ id: tpl, task: v, draft }, templates.list!, from, kind, roomTitle).task);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind]);
+  // 截图入口预选模板: 模板读到后选一次
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !start?.template || !fits?.length || !slot) return;
+    seeded.current = true;
+    pickTemplate(start.template);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fits, slot]);
   // 映射读到前用户触发先不能生成, 免得按没有映射发出去
   const ready = !!slot && !agentNameError(name, inRoom) && (!taskField.required || !!task.trim()) && (kind !== "cloud-user" || ws !== null) && (!direct || (targets !== null && (tlist.length === 0 || !!target)));
 
@@ -317,10 +353,12 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const form = slot && (
     <>
       {noteLine}
-      {/* 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 名称与高级设置往后放 */}
+      <ConnectTemplates list={fits ?? undefined} error={templates.error} retry={templates.retry} value={tplNow} draft={draft} disabled={locked} onChange={pickTemplate} />
+      {/* 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放 */}
       <Field label={taskField.label}>
         <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={taskField.hint} data-connect-task={taskField.required ? "required" : ""} />
       </Field>
+      {chosen && <TemplateSample t={chosen} />}
       {viaRow}
       {targetRow}
       <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />

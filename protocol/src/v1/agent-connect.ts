@@ -1,6 +1,9 @@
 import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
-import { connectGateway, connectRoute } from "./connect-prompt";
-import type { AgentMode } from "./chat";
+import TEMPLATES_FILE from "./agent-templates.json";
+import { CONNECT_SPECS, connectGateway, connectRoute, type ConnectRoute } from "./connect-prompt";
+import { MAX_AGENT_TASK, type AgentMode } from "./chat";
+import { parseFeed, type FeedData } from "./feed";
+import { DEFAULT_FEED_TAGS, parseFeedTag, type FeedTag } from "./feed-tags";
 import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
 import { CLOUD_QUOTA_WARN, type CloudQuotaChip } from "./plugin-cloud-agent-account";
@@ -281,3 +284,124 @@ const waitText = (ms: number): string => {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`;
 };
+
+// 任务模板 (#705): 数据在 agent-templates.json (数组顺序即显示顺序), 实例设置 connectTemplates 可整份覆盖; 服务端经切点 agent.connect.templates 随本群在读下发, 两端只照它画, 不写模板文本
+// 定时巡群的接法用 task + cadence (节奏拼在任务开头交给 Agent), 被 @ 干活的 (本地, 用户触发) 用 once (干一次, 不带节奏); tag 是示例条目的信息流标签 (默认四类以外时给)
+export type AgentTemplate = { id: string; name: string; line: string; routes: ConnectRoute[]; task?: string; cadence?: string; once?: string; tag?: FeedTag; sample: FeedData };
+export const SETTING_CONNECT_TEMPLATES = "connectTemplates";
+export const AGENT_TEMPLATES_MAX = 12;
+// 两端把它换成当前群名; 别的花括号占位一律拒收, 接入语里不留要手改的占位 (#693)
+export const TEMPLATE_VAR_ROOM = "{群名}";
+const TEMPLATE_ID = /^[a-z][a-z0-9-]{0,31}$/;
+const TEMPLATE_NAME_MAX = 8;
+const TEMPLATE_LINE_MAX = 60;
+const TEMPLATE_CADENCE_MAX = 16;
+const PLACEHOLDER = /\{[^{}\s]*\}/g;
+const CONNECT_ROUTES = Object.keys(CONNECT_SPECS) as ConnectRoute[];
+const TEMPLATE_ROOM_FALLBACK = "本群";
+// 定时接法交给 Agent 的原话 = 节奏 + 每轮做什么; 接入语的 schedule / push 段按开头的节奏定多久跑一次
+export const TEMPLATE_CADENCE_LEAD = "节奏: ";
+
+const textOk = (v: unknown, max: number): v is string => typeof v === "string" && !!v.trim() && [...v].length <= max;
+/** 被 @ 才干活的接法 (本地 Agent, 用户触发): 模板给它们一次性的 once。 */
+export const templateOnce = (r: ConnectRoute): boolean => CONNECT_SPECS[r].modes.includes("listen");
+/** 示例条目用的标签: 默认四类, 模板给了 tag 就加上 (同 id 以模板的为准)。 */
+export const templateTags = (t: Pick<AgentTemplate, "tag">): FeedTag[] => (t.tag ? [...DEFAULT_FEED_TAGS.filter((x) => x.id !== t.tag?.id), t.tag] : DEFAULT_FEED_TAGS);
+
+function parseText(o: Record<string, unknown>, k: "task" | "once", at: string): string | null {
+  const v = o[k];
+  if (!textOk(v, MAX_AGENT_TASK)) return `${at}.${k} 必填 (不超过 ${MAX_AGENT_TASK} 字)`;
+  const bad = (v.match(PLACEHOLDER) ?? []).find((p) => p !== TEMPLATE_VAR_ROOM);
+  return bad ? `${at}.${k} 只能用占位 ${TEMPLATE_VAR_ROOM}, 不认 ${bad}` : null;
+}
+
+function parseTemplate(r: unknown, i: number): AgentTemplate | string {
+  const at = `templates[${i}]`;
+  if (typeof r !== "object" || r === null || Array.isArray(r)) return `${at} 需要是对象`;
+  const o = r as Record<string, unknown>;
+  if (typeof o.id !== "string" || !TEMPLATE_ID.test(o.id)) return `${at}.id 需要小写字母开头, 只含 a-z 0-9 -, 最多 32 位`;
+  if (!textOk(o.name, TEMPLATE_NAME_MAX)) return `${at}.name 必填 (不超过 ${TEMPLATE_NAME_MAX} 字)`;
+  if (!textOk(o.line, TEMPLATE_LINE_MAX)) return `${at}.line 必填 (不超过 ${TEMPLATE_LINE_MAX} 字)`;
+  if (!Array.isArray(o.routes) || !o.routes.length || !o.routes.every((x) => (CONNECT_ROUTES as unknown[]).includes(x))) return `${at}.routes 需要是 ${CONNECT_ROUTES.join(" / ")} 里的一个或几个`;
+  const routes = [...new Set(o.routes as ConnectRoute[])];
+  const out: AgentTemplate = { id: o.id, name: o.name.trim(), line: o.line.trim(), routes, sample: { items: [] } };
+  if (routes.some((x) => !templateOnce(x))) {
+    if (!textOk(o.cadence, TEMPLATE_CADENCE_MAX)) return `${at}.cadence 必填 (有定时巡群接法, 不超过 ${TEMPLATE_CADENCE_MAX} 字)`;
+    const bad = parseText(o, "task", at);
+    if (bad) return bad;
+    out.cadence = o.cadence.trim();
+    out.task = (o.task as string).trim();
+  }
+  if (routes.some(templateOnce)) {
+    const bad = parseText(o, "once", at);
+    if (bad) return `${bad} (有本地或用户触发接法)`;
+    out.once = (o.once as string).trim();
+  }
+  if (o.tag !== undefined) {
+    const tag = parseFeedTag(o.tag, `${at}.tag`);
+    if (typeof tag === "string") return tag;
+    out.tag = tag;
+  }
+  const sample = parseFeed(o.sample);
+  if (typeof sample === "string") return `${at}.sample: ${sample}`;
+  const tags = templateTags(out);
+  const odd = sample.items.find((it) => it.kind !== undefined && !tags.some((t) => t.id === it.kind));
+  if (odd) return `${at}.sample 的 kind ${odd.kind} 不在默认标签与 tag 里`;
+  out.sample = sample;
+  return out;
+}
+
+/** 模板清单校验 (配置文件与实例设置共用): 1 到 AGENT_TEMPLATES_MAX 个, id 不重复, 每项按接法字段齐全, sample 过 parseFeed; 通过返回规整后的清单, 否则返回原因。 */
+export function parseTemplates(v: unknown): AgentTemplate[] | string {
+  if (!Array.isArray(v) || !v.length || v.length > AGENT_TEMPLATES_MAX) return `需要 1 到 ${AGENT_TEMPLATES_MAX} 个模板的数组`;
+  const out: AgentTemplate[] = [];
+  for (let i = 0; i < v.length; i++) {
+    const t = parseTemplate(v[i], i);
+    if (typeof t === "string") return t;
+    if (out.some((x) => x.id === t.id)) return `templates[${i}].id 重复: ${t.id}`;
+    out.push(t);
+  }
+  return out;
+}
+
+/** 仓库自带的模板 (agent-templates.json); 文件坏了是空清单, 单测会拦。 */
+export const DEFAULT_TEMPLATES: readonly AgentTemplate[] = ((t) => (typeof t === "string" ? [] : t))(parseTemplates(TEMPLATES_FILE.templates));
+/** 生效的模板: 实例设置没设或不合法时用仓库自带的。 */
+export const templatesOf = (setting: unknown): AgentTemplate[] => {
+  const t = setting === undefined ? null : parseTemplates(setting);
+  return t === null || typeof t === "string" ? [...DEFAULT_TEMPLATES] : t;
+};
+const kindOfRoute = (r: ConnectRoute): AgentKind => (r === "cloud-push" ? "cloud-poll" : r);
+/** 这种 Agent 能用的模板, 保持清单顺序。 */
+export const templatesFor = (list: readonly AgentTemplate[], kind: AgentKind): AgentTemplate[] => list.filter((t) => t.routes.some((r) => kindOfRoute(r) === kind));
+/** 选中模板后这种 Agent 用的接法: 模板列的第一个属于这一种的; 定时巡群据此切干活方式 (cloud-push 是仅推送)。 */
+export const templateRoute = (t: AgentTemplate, kind: AgentKind): ConnectRoute => t.routes.find((r) => kindOfRoute(r) === kind) ?? connectRoute(kind);
+/** 选中模板后高级设置里的干活方式: 只有定时巡群有, 其余原样。 */
+export const templateValues = (t: AgentTemplate, kind: AgentKind, v: ConnectValues = {}): ConnectValues => (kind === "cloud-poll" ? { ...v, mode: [templateRoute(t, kind) === "cloud-push" ? "push" : "full"] } : v);
+/** 填进任务框的原话: 被 @ 干活的是 once, 定时的是 "节奏: <cadence>。" + task; {群名} 换成当前群名 (没有时写 本群)。 */
+export const templateTask = (t: AgentTemplate, kind: AgentKind, room = ""): string => {
+  const text = templateOnce(templateRoute(t, kind)) ? (t.once ?? "") : `${TEMPLATE_CADENCE_LEAD}${t.cadence ?? ""}。${t.task ?? ""}`;
+  return text.split(TEMPLATE_VAR_ROOM).join(room.trim() || TEMPLATE_ROOM_FALLBACK);
+};
+
+// 选模板时任务框的规则 (两端同): draft 是用户自己写的字, 换成模板时存下, 选回 自己写 换回
+export type TemplatePick = { id: string | null; task: string; draft: string };
+/** 从 s 选到 id (null = 自己写): 任务框是没改过的模板原话时不算自己写的; 改过的模板原话算, 选回 自己写 时留着。 */
+export function pickTemplate(s: TemplatePick, list: readonly AgentTemplate[], id: string | null, kind: AgentKind, room = ""): TemplatePick {
+  const was = list.find((t) => t.id === s.id);
+  const pristine = was !== undefined && s.task === templateTask(was, kind, room);
+  const next = list.find((t) => t.id === id);
+  if (!next) return { id: null, task: pristine ? s.draft : s.task, draft: "" };
+  return { id: next.id, task: templateTask(next, kind, room), draft: pristine ? s.draft : s.task };
+}
+/** 换了 Agent 种类: 任务框还是没改过的模板原话时换成新种类的 (定时带节奏, 被 @ 的是一次性的), 改过的不动。 */
+export function switchTemplateKind(s: TemplatePick, list: readonly AgentTemplate[], from: AgentKind, to: AgentKind, room = ""): TemplatePick {
+  const t = list.find((x) => x.id === s.id);
+  return t && s.task === templateTask(t, from, room) ? { ...s, task: templateTask(t, to, room) } : s;
+}
+export const TEMPLATE_PICK = "任务模板";
+// 模板标签的第一个: 不用模板, 任务框自己写 (默认选中)
+export const TEMPLATE_NONE = "自己写";
+export const TEMPLATE_SAMPLE = "示例产物 · 演示数据";
+export const TEMPLATE_DRAFT_KEPT = "你原来写的已存下, 点「自己写」换回";
+export const TEMPLATE_LOAD_FAIL = "任务模板没取到";

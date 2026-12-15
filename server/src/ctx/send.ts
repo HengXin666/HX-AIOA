@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, messageText, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type FileRef, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, messageText, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type FeedData, type FileRef, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
@@ -102,12 +102,12 @@ function turnSlot(core: CtxReq["core"], sid: string, key: string, text: string):
   return merged.length <= CTX_TEXT_MAX ? { key: keyOf(n), text: merged, prev } : { key: keyOf(n + 1), text };
 }
 
-/** 以授权的身份往群里发一条 (#641 网关回复归档, #672 桥接回发引用 reply, file 是回复里的附件, turn 给了就把同一回合的正文接成一条): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
-export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string, reply?: number, file?: FileRef, turn?: string): Promise<boolean> {
+/** 以授权的身份往群里发一条 (#641 网关回复归档, #672 桥接回发引用 reply, file 是回复里的附件, turn 给了就把同一回合的正文接成一条, feed 是回复里拆出的信息流 #705): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
+export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string, reply?: number, file?: FileRef, turn?: string, feed?: FeedData): Promise<boolean> {
   if (!new CtxReader(core, g).sees(room)) return false;
   const source = await ctxSource(core, g, room);
   const slot = turn ? turnSlot(core, source.id, turn, text) : { text };
-  const input = messageInput({ text: slot.text.slice(0, CTX_TEXT_MAX) });
+  const input = messageInput({ text: slot.text.slice(0, CTX_TEXT_MAX), ...(feed ? { feed } : {}) });
   if (typeof input === "string") return false;
   input.channel = room;
   if ("key" in slot) input.dedupeKey = slot.key;

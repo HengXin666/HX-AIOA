@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -260,10 +260,13 @@ export class CtxService {
     const core = this.core();
     let quote = x.more ? undefined : x.seq;
     let posted = false;
-    const parts: { text: string; file?: FileRef }[] = [...(x.text.trim() ? [{ text: x.text }] : []), ...(x.files ?? []).map((file) => ({ text: MARK_FILE + file.name, file }))];
+    // 回复里有一段信息流 JSON (#705): 拆成一条信息流消息, 信息流群按卡片画, 普通群是摘要; 其余正文照旧
+    const split = feedOfReply(x.text);
+    const body = split ? split.rest : x.text;
+    const parts: { text: string; file?: FileRef; feed?: FeedData }[] = [...(body.trim() ? [{ text: body }] : []), ...(split ? [{ text: feedText(split.feed), feed: split.feed }] : []), ...(x.files ?? []).map((file) => ({ text: MARK_FILE + file.name, file }))];
     for (const p of parts) {
-      // 正文按回合接成一条 (首段与盯梢的后续同一条, 原地更新), 附件各成一条
-      if (!(await postAsGrant(core, x.grant, x.channel, p.text, quote, p.file, p.file ? undefined : `${TURN_KEY}${x.seq}`))) continue;
+      // 正文按回合接成一条 (首段与盯梢的后续同一条, 原地更新), 附件与信息流各成一条
+      if (!(await postAsGrant(core, x.grant, x.channel, p.text, quote, p.file, p.file || p.feed ? undefined : `${TURN_KEY}${x.seq}`, p.feed))) continue;
       posted = true;
       quote = undefined;
     }

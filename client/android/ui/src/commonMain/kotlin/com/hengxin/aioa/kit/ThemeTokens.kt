@@ -143,7 +143,7 @@ object LiuliColor {
 
 /** 默认主题: 外观没有取色与主题插件时的令牌。 */
 object Minimal {
-    // 浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70
+    // 浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70; 琉璃材质 acrylic 取白底, 深色字压在浅色玻璃上, 不沿用深色兜底
     val light = AioaColors(
         background = HxUi.light.background,
         surface = HxUi.light.muted,
@@ -163,6 +163,7 @@ object Minimal {
         chart4 = HxUi.light.chart4,
         chart5 = HxUi.light.chart5,
         sidebar = HxUi.light.sidebar,
+        acrylic = HxUi.light.background,
         popover = HxUi.light.popover,
     )
     // 石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次; 图表第一系列同 Web ink 皮肤改用 info 蓝
