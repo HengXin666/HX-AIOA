@@ -1,12 +1,12 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMessage, type FileRef } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMedia, type CloudMessage } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
 import { watchBridge } from "./bridge-watch";
-import { replyParts } from "./media";
-import { bareId, listId, turnReplies, watchCursor } from "./render";
+import { turnBody } from "./media";
+import { bareId, listId, mediaText, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 import { syncRun } from "./watch";
@@ -75,12 +75,12 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
   return found?.text?.trim() || preview || NO_TEXT;
 }
 
-/** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条, 附件存成群文件 (replyParts); 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
-async function turnText(svc: CloudAgentService, core: Core, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string; files?: FileRef[] }> {
+/** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条, 附件只列出来交给盯梢去存 (取字节慢, 网关回调 10 秒就断); 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
+async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string; media: CloudMedia[] }> {
   const list = await listOf(svc, gateway, sent, body);
   const all = list ? turnReplies(list, from, sent.messageId, listId(list, str(body.messageId)) || undefined) : [];
-  if (all.length) return { ...(await replyParts(svc, core, gateway, sent.messageId, all)), cur: all.at(-1)!.id };
-  return { text: await replyText(svc, gateway, sent, body), cur: watchCursor(list, str(body.messageId), sent.messageId) };
+  if (all.length) return { ...turnBody(all), cur: all.at(-1)!.id };
+  return { text: await replyText(svc, gateway, sent, body), cur: watchCursor(list, str(body.messageId), sent.messageId), media: [] };
 }
 
 /** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */
@@ -103,11 +103,14 @@ async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
-  const first: { text: string; cur: string; files?: FileRef[] } = ok ? await turnText(svc, core, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "" };
+  const first = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "", media: [] };
+  // 附件由盯梢 (闹钟, 不受回调超时) 存成群文件随后发; 盯不了才在正文留占位
+  const watch = !!(first.cur && hub.bridges && hub.ctx);
+  const text = watch || !first.media.length ? first.text : [first.text, mediaText(first.media)].filter(Boolean).join("\n");
   try {
-    const hit = await core.ctx.bridged(gateway, sent.message_id, first.text, ok, first.files);
+    const hit = await core.ctx.bridged(gateway, sent.message_id, text, ok, watch && first.media.length > 0);
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
-    if (first.cur && hub.bridges && hub.ctx) await watchBridge(hub.bridges, hub.ctx, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now() });
+    if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}) });
     else await core.ctx.bridgeEnd(gateway, sent.message_id);
     return true;
   } catch (e) {
@@ -165,7 +168,10 @@ export async function handleCloudAgentHook(core: Core, req: Request, gateway: st
   if (!signature || !(await signatureOk(signature, target.secrets, `${stamp}.${raw}`))) throw new ApiFail(401, "unauthorized", "回调签名不正确");
   const delivery = req.headers.get(DELIVERY_HEADER);
   if (!delivery) throw new ApiFail(400, "bad_request", "缺少 X-Webhook-Delivery");
-  if (!svc.claimDelivery(gateway, delivery, now)) return json({ ok: true, duplicate: true });
+  const claim = svc.claimDelivery(gateway, delivery, now);
+  if (claim === "done") return json({ ok: true, duplicate: true });
+  // 上一次还在处理: 不报成功, 让网关按退避再投, 免得处理途中断了就再也没人接
+  if (claim === "busy") throw new ApiFail(409, "conflict", "这次回调还在处理");
   try {
     let parsed: unknown;
     try {

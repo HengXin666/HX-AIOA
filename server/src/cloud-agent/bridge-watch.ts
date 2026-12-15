@@ -1,7 +1,7 @@
-import { CTX_BRIDGE_QUIET_MS } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_QUIET_MS, type CloudMedia } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
-import { replyParts } from "./media";
+import { keepMedia, replyParts } from "./media";
 import { repliesAfter } from "./render";
 import type { CloudAgentService } from "./service";
 import { WatchStore, rearm, stepOf } from "./watch";
@@ -10,15 +10,17 @@ export const TIMER_BRIDGE = "cloud-agent:bridge";
 // 退避封顶 60 秒 (#685: 封顶 120 秒时回复写完后最多晚 2 分钟才进群): 30 分钟没新回复约查 32 次; 有新回复回到第一档
 const STEPS_S = [15, 30, 60] as const;
 const MAX_ERRORS = 5;
+// 首段带着待存的附件时第一次很快就取, 图片紧跟正文进群
+const MEDIA_SOON_MS = 1000;
 
-// 一回合的盯梢 (#681 方案 A): mid 是那次转发的网关消息 id (对上 ctx_bridge), cur 是上次发回群的那条回复 (游标, 重启后从它续), seen 是最近一条新回复的时间
-export type BridgeWatch = { id: string; next: number; uid: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number };
+// 一回合的盯梢 (#681 方案 A): mid 是那次转发的网关消息 id (对上 ctx_bridge), cur 是上次发回群的那条回复 (游标, 重启后从它续), seen 是最近一条新回复的时间, media 是首段里还没存成群文件的附件
+export type BridgeWatch = { id: string; next: number; uid: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: CloudMedia[] };
 export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors">;
 type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch">;
 
 /** 回调首段发回后登记: 一回合一行 (同一次转发再登记覆盖), 只在登记, 发回新回复, 退避, 结束时写。 */
 export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, w: BridgeWatchInput, now = Date.now()): Promise<void> {
-  store.put({ ...w, id: `${w.gateway}:${w.mid}`, next: now + stepOf(0, STEPS_S), tries: 0, errors: 0 });
+  store.put({ ...w, id: `${w.gateway}:${w.mid}`, next: now + (w.media?.length ? MEDIA_SOON_MS : stepOf(0, STEPS_S)), tries: 0, errors: 0 });
   await rearm(store, ctx, TIMER_BRIDGE);
 }
 
@@ -41,6 +43,13 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
       }
       const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
       const svc = svcOf(w.uid);
+      if (w.media?.length) {
+        // 先清掉再发: 中途断了宁可少一张, 不重复
+        cur = { ...cur, media: [] };
+        store.put(cur);
+        const kept = await keepMedia(svc, core, w.gateway, w.mid, w.media);
+        await core.ctx.bridgeMore(w.gateway, w.mid, kept.marks.join("\n"), kept.files);
+      }
       const r = repliesAfter(await svc.messages(w.gateway, w.agentId, scope), w.cur);
       let gone = false;
       // 先记游标再发: 中途断了宁可少发一条, 不重复

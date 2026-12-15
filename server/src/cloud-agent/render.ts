@@ -33,10 +33,21 @@ function toolBlock(raw: unknown): CloudMessageBlock | null {
   return { type: "tool", name, status, ...(summary ? { summary } : {}) };
 }
 
+// 正文里的 Markdown 图片 ![名字](地址): 地址是 http(s) 或上游内部引用 (scheme://) 时当附件
+const MD_IMAGE = /!\[([^\]\n]*)\]\(<?((?:https?:\/\/|[a-z][a-z0-9+.-]*:\/\/)[^\s)>]+)>?(?:\s+"[^"]*")?\)/gi;
+
+/** 正文里的 Markdown 图片抽成附件 (Agent 不走 media 而是贴图片链接时也能成群图片), 正文里删掉, 别的原样。 */
+function mdImages(text: string): { text: string; media: Obj[] } {
+  const media: Obj[] = [];
+  const rest = text.replace(MD_IMAGE, (_all, alt: string, url: string) => (media.push({ kind: "image", url, ...(alt.trim() ? { name: alt.trim() } : {}) }), ""));
+  return media.length ? { text: rest.replace(/\n{3,}/g, "\n\n").trim(), media } : { text, media };
+}
+
 /** 一条远端消息 -> 通用块; 文本保持 markdown, 工具调用 / 状态 / 错误各成一块; where 给了附件的相对引用改写成 Hub 代理地址。 */
 export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessage {
   const m = obj(raw);
-  const text = str(m.text) || str(m.content);
+  const pics = mdImages(str(m.text) || str(m.content));
+  const text = pics.text;
   const blocks: CloudMessageBlock[] = [];
   if (text) blocks.push({ type: "markdown", text });
   if (Array.isArray(m.toolCalls)) {
@@ -52,7 +63,8 @@ export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessa
   if (error) blocks.push({ type: "error", text: error });
   // 只有附件的消息不塞空文本块; 上游给了 media / artifacts 就带上 (取不到就没有)
   const at = where && !where.accountId && str(m.accountId) ? { ...where, accountId: str(m.accountId) } : where;
-  const media = parseCloudMedia(m.media, at) ?? parseCloudMedia(m.artifacts, at);
+  const listed = Array.isArray(m.media) ? m.media : Array.isArray(m.artifacts) ? m.artifacts : [];
+  const media = parseCloudMedia([...listed, ...pics.media], at);
   const html = renderHtml(blocks);
   return {
     id: str(m.id),

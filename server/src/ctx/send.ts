@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type FileRef, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, messageText, parseMentions, type CtxSendRequest, type CtxSendResult, type Envelope, type FileRef, type RouteInfo, type SourceRef } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
@@ -16,6 +16,9 @@ import { CtxReader } from "./view";
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "外接回帖" };
 const ERR_MENTIONS = "mentions 需为账号 id 或 ctx:<id> 的列表";
+// 一回合接成的正文最多分几条 (每条装满 CTX_TEXT_MAX 另起); 接续时段落间空一行
+const TURN_PARTS_MAX = 20;
+const TURN_SEP = "\n\n";
 
 const seqOk = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 
@@ -84,17 +87,35 @@ export async function send(c: CtxReq): Promise<Response> {
   return json({ seq: ev.seq, ts: ev.ts } satisfies CtxSendResult);
 }
 
-/** 以授权的身份往群里发一条 (#641 网关回复归档, #672 桥接回发引用 reply, file 是回复里的附件): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
-export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string, reply?: number, file?: FileRef): Promise<boolean> {
+/** 一回合的正文接在同一条消息上: key, key#2 ... 里最后一条还装得下就接在它后面 (原地更新, 保留引用), 装不下另起下一条。 */
+function turnSlot(core: CtxReq["core"], sid: string, key: string, text: string): { key: string; text: string; prev?: Envelope } {
+  const keyOf = (i: number) => (i === 1 ? key : `${key}#${i}`);
+  let n = 0;
+  let prev: Envelope | null = null;
+  for (let i = 1; i <= TURN_PARTS_MAX; i++) {
+    const ev = core.store.byDedupe(`${sid}|${keyOf(i)}`);
+    if (!ev || ev.deleted) break;
+    [n, prev] = [i, ev];
+  }
+  if (!prev) return { key, text };
+  const merged = `${messageText(prev.kind, prev.kind === "event" ? prev.data : {})}${TURN_SEP}${text}`;
+  return merged.length <= CTX_TEXT_MAX ? { key: keyOf(n), text: merged, prev } : { key: keyOf(n + 1), text };
+}
+
+/** 以授权的身份往群里发一条 (#641 网关回复归档, #672 桥接回发引用 reply, file 是回复里的附件, turn 给了就把同一回合的正文接成一条): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
+export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string, reply?: number, file?: FileRef, turn?: string): Promise<boolean> {
   if (!new CtxReader(core, g).sees(room)) return false;
-  const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
+  const source = await ctxSource(core, g, room);
+  const slot = turn ? turnSlot(core, source.id, turn, text) : { text };
+  const input = messageInput({ text: slot.text.slice(0, CTX_TEXT_MAX) });
   if (typeof input === "string") return false;
   input.channel = room;
+  if ("key" in slot) input.dedupeKey = slot.key;
   // 带文件与人发图片 / 文件同一种结构 (data.file), 两端照常画成图片或文件卡片
   if (file && input.kind === "event") input.data = { ...input.data, file };
   const ref = reply === undefined ? null : core.store.bySeq(reply);
-  if (ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
-  const source = await ctxSource(core, g, room);
+  if ("prev" in slot && slot.prev?.reply) input.reply = slot.prev.reply;
+  else if (ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
   await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF);
   core.presence.sent(room, source.id);

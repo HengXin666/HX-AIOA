@@ -23,10 +23,12 @@ const RE_SPECIAL = /[.*+?^${}()|[\]\\]/g;
 const IMAGE_RE = /^image\//i;
 const MARK_IMAGE = "[图片] ";
 const MARK_FILE = "[文件] ";
+// 桥接一回合正文那条消息的 dedupeKey 前缀 (加 @ 那条的 seq)
+const TURN_KEY = "bridge:";
 // String.fromCharCode 一次展开的字节数, 免得大图撑爆参数个数
 const B64_CHUNK = 0x8000;
-/** 转给它的正文去掉 @ 它自己 (后面须是空白或结尾, "@Hark2" 不算), 别人的 @ 留着。 */
-export const dropSelfMention = (text: string, name: string): string => text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=\\s|$)\\s*`, "g"), "").trim();
+/** 转给它的正文: 只 @ 了它自己时去掉 "@名字" (按整个名字, 后面须是空白, 标点或结尾, "@Hark2" 与不带 @ 的同名文字都不算); 还 @ 了别人 (others) 时原样。 */
+export const dropSelfMention = (text: string, name: string, others = false): string => (others ? text : text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=$|[\\s,.!?，。:：])\\s*`, "g"), "").trim());
 
 const base64 = (u: Uint8Array): string => {
   let s = "";
@@ -139,7 +141,9 @@ export class CtxService {
     const u = core.users.get(x.by);
     const name = await botName(core, g, x.channel);
     const { media, marks } = await mediaOf(core.files, x.files ?? []);
-    const said = dropSelfMention(x.text, name);
+    // 结构化 @ (mentions) 里除了它还有别人, 正文原样转 (谁 @ 了谁它要看得到)
+    const others = (core.store.bySeq(x.seq)?.mentions ?? []).some((m) => m !== ctxMention(g.id));
+    const said = dropSelfMention(x.text, name, others);
     const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
     const workspaces = await workspacesToAgent(core, { grant: g, channel: x.channel });
     const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room: core.chats.chat(x.channel)?.title || x.channel, text: body, name, workspaces });
@@ -158,7 +162,7 @@ export class CtxService {
   }
 
   /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 投递状态已回复, 工作中继续到 bridgeEnd。 */
-  async bridged(gateway: string, mid: string, text: string, ok: boolean, files?: FileRef[]): Promise<boolean> {
+  async bridged(gateway: string, mid: string, text: string, ok: boolean, pending = false): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
@@ -170,8 +174,8 @@ export class CtxService {
     }
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", text));
     try {
-      // 首段没发出去就不盯: 免得群里只见后续不见开头
-      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok, ...(files?.length ? { files } : {}) })).posted && ok) this.store.bridgeEnd(b);
+      // 首段没发出去就不盯 (免得群里只见后续不见开头); 首段只有附件 (pending, 盯梢随后存成文件发) 时照盯
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok })).posted && ok && !(pending && !text.trim())) this.store.bridgeEnd(b);
     } finally {
       await this.rework(b.room);
     }
@@ -258,7 +262,8 @@ export class CtxService {
     let posted = false;
     const parts: { text: string; file?: FileRef }[] = [...(x.text.trim() ? [{ text: x.text }] : []), ...(x.files ?? []).map((file) => ({ text: MARK_FILE + file.name, file }))];
     for (const p of parts) {
-      if (!(await postAsGrant(core, x.grant, x.channel, p.text, quote, p.file))) continue;
+      // 正文按回合接成一条 (首段与盯梢的后续同一条, 原地更新), 附件各成一条
+      if (!(await postAsGrant(core, x.grant, x.channel, p.text, quote, p.file, p.file ? undefined : `${TURN_KEY}${x.seq}`))) continue;
       posted = true;
       quote = undefined;
     }

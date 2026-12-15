@@ -199,8 +199,10 @@ test("桥接工作状态 (协议): ctxBridgeWork 与状态行拼法", () => {
   assert.equal(bridgeFailReason("sendFail"), MENTION_REASON.sendFail, "没有错误就是原句");
 });
 
-test("桥接转发正文 (#674): 只去 @ 它自己, 别人的 @ 留着", () => {
-  assert.equal(dropSelfMention("@产品经理 怎么样?同步一下 @小明 你看看", "产品经理"), "怎么样?同步一下 @小明 你看看");
+test("桥接转发正文: 只 @ 它自己时去掉 @名字, 还 @ 了别人 (others) 时原样", () => {
+  assert.equal(dropSelfMention("@产品经理 怎么样?同步一下 @小明 你看看", "产品经理", true), "@产品经理 怎么样?同步一下 @小明 你看看", "@ 了多个对象: 原封不动");
+  assert.equal(dropSelfMention("@Hark 2 看下 Hark 2 的日志", "Hark 2"), "看下 Hark 2 的日志", "名字带空格按整个名字删, 正文里不带 @ 的同名文字不动");
+  assert.equal(dropSelfMention("@市場調査 给我图, 市場調査的图", "市場調査"), "给我图, 市場調査的图", "日文名同样按整个名字删");
   assert.equal(dropSelfMention("先看 @Hark 再说", "Hark"), "先看 再说");
   assert.equal(dropSelfMention("@Hark2 在吗", "Hark"), "@Hark2 在吗", "名字后面不是空白不算");
   assert.equal(dropSelfMention("@a.b 看下", "a.b"), "看下", "名字里的正则字符按原样认");
@@ -244,22 +246,22 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => d.state), ["replied"], "首段发回即已回复");
   k.add("r2", "assistant", "找到了, 是配置"); k.add("r3", "assistant", "已改好");
   await k.fire(k.store, t0 + 15_000);
-  assert.deepEqual(mine().map(legacyText), ["先看日志", "找到了, 是配置", "已改好"], "后续按顺序发回");
-  assert.ok(mine().slice(1).every((e) => !e.reply), "后续是普通消息, 不引用");
+  assert.deepEqual(mine().map(legacyText), ["先看日志\n\n找到了, 是配置\n\n已改好"], "后续按顺序接在首段那条上, 群里一回合一条");
+  assert.equal(mine()[0]!.reply?.seq, seq, "接上后仍引用原 @");
   assert.equal(k.alarms[TIMER_BRIDGE], t0 + 30_000, "有新回复回到第一档");
   await k.fire(k.store, t0 + 30_000);
-  assert.equal(mine().length, 3, "没有新的就不发, 不重复");
+  assert.equal(legacyText(mine()[0]!), "先看日志\n\n找到了, 是配置\n\n已改好", "没有新的就不发, 不重复");
   const cold = new CtxService(t.sql, null, () => t.core);
   Object.assign(t.core, { ctx: cold });
   const again = new WatchStore<BridgeWatch>(t.sql, "p_bridge");
   k.add("r4", "assistant", "补一句");
   await k.fire(again, t0 + 200_000);
-  assert.deepEqual(mine().map(legacyText).slice(2), ["已改好", "补一句"], "重启后按游标续盯, 不重发");
+  assert.deepEqual(mine().map(legacyText), ["先看日志\n\n找到了, 是配置\n\n已改好\n\n补一句"], "重启后按游标续盯, 不重发");
   await cold.refreshWork(G1);
   assert.deepEqual(workOf(t).map((x) => x[2]), ["working"], "盯梢中一直工作中");
   k.add("u2", "user", "私下又问一句"); k.add("r5", "assistant", "下一回合的");
   await k.fire(again, t0 + 400_000);
-  assert.equal(mine().length, 4, "下一条用户消息之后的不收");
+  assert.ok(!legacyText(mine()[0]!).includes("下一回合的") && mine().length === 1, "下一条用户消息之后的不收");
   assert.equal(again.list().length, 0, "停了");
   assert.equal(k.alarms[TIMER_BRIDGE], undefined, "没有在盯的就清掉闹钟");
   assert.deepEqual(cold.workEntries(G1), [], "停了状态行不再有它");
@@ -316,7 +318,7 @@ test("桥接盯梢: 两个回合各盯各的, 新回合先停不会连带结束�
   k.add("r1b", "assistant", "一的后续");
   await k.fire(k.store, t0 + 20_000);
   const mine = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`).map(legacyText);
-  assert.deepEqual(mine, ["一的首段", "二的首段", "一的后续"], "第一回合的后续照发, 不漏");
+  assert.deepEqual(mine, ["二的首段", "一的首段\n\n一的后续"], "第一回合的后续接在第一回合那条上 (更新后排到最新), 不漏, 不串到第二回合");
 });
 
 // #691: R2 只实现 get; 行登记后按 size 造字节, keep=false 表示对象不在 (读不到)
@@ -356,4 +358,19 @@ test("带图上限 (#691): 最多 9 张, 多的留占位", async () => {
   const r = await mediaOf(files, refs);
   assert.equal(r.media.length, 9);
   assert.deepEqual(r.marks, ["[图片] p9.jpg"]);
+});
+
+test("桥接转发 @ 文本: 只 @ 它自己删掉 @名字; 还 @ 了别人原样; 名字带空格按实体删; 非桥接的照原文", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark 2", ["read"], TARGET);
+  const pm = await t.grant("产品经理", ["read"], { ...TARGET, projectId: "p2" });
+  const plain = await t.grant("读报", ["read"]);
+  const body = (i: number) => t.sent[i]!.text.replace(/^.*?说: /, "");
+  await t.say(PEER, [hark], "@Hark 2 看下 Hark 2 的日志");
+  assert.equal(body(0), "看下 Hark 2 的日志", "只 @ 它: 删掉它的 @, 正文里的同名文字不动");
+  await t.say(PEER, [hark, pm], "@Hark 2 @产品经理 一起看");
+  assert.deepEqual([body(1), body(2)], ["@Hark 2 @产品经理 一起看", "@Hark 2 @产品经理 一起看"], "@ 了多个对象: 各自收到原文");
+  const seq = await t.say(PEER, [plain], "@读报 早");
+  assert.equal(t.sent.length, 3, "非桥接 (没接网关) 的不经转发");
+  assert.equal(legacyText(t.store.bySeq(seq)!), "@读报 早", "它读到的仍是原文");
 });
