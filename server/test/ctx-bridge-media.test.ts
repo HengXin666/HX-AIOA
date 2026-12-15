@@ -73,7 +73,7 @@ async function setup(upstream: Upstream) {
   await watchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
   const fire = () => fireBridge(() => ({ ...svc, messages: async () => msgs }) as never, store, pctx, t0 + 15_000);
   const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
-  return { add, fire, mine, files, objs, fetched };
+  return { add, fire, mine, files, objs, fetched, store, pctx, t0 };
 }
 
 const pic = (ref: string, name: string) => ({ kind: "image", path: ref, name, mimeType: "image/png" });
@@ -84,14 +84,14 @@ test("回复里的图片 (#696): 存成本群文件, 以 Agent 身份发成与�
   k.add("r3", "assistant", { media: [pic("harkatt://a/layout-v4.png", "layout-v4.png")] });
   await k.fire();
   const all = k.mine();
-  assert.deepEqual(all.map(legacyText), ["先画一下", "画好了", "[文件] layout-v4.png", "[文件] layout-v4.png"], "正文照发, 图片各成一条, 只有图片的那条不再发占位文字");
-  const f = fileOf(all[2])!;
+  assert.deepEqual(all.map(legacyText), ["先画一下\n\n画好了", "[文件] layout-v4.png", "[文件] layout-v4.png"], "正文接成一条, 图片各成一条, 只有图片的那条不再发占位文字");
+  const f = fileOf(all[1])!;
   assert.equal(f.name, "layout-v4.png", "名字保留成文件名");
   assert.equal(f.mime, "image/png");
   assert.equal(f.size, 5);
   assert.deepEqual(await k.files.bytes(f.id), new Uint8Array(5).fill(7), "字节经代理取回存进 AIOA 文件");
   assert.equal(k.files.row(f.id)!.grp, G1, "存在本群, 进群相册");
-  assert.equal(fileOf(all[3])!.id, f.id, "后一条消息里同一附件复用已存的文件");
+  assert.equal(fileOf(all[2])!.id, f.id, "后一条消息里同一附件复用已存的文件");
   assert.equal(k.objs.size, 1, "同一附件只存一次");
   assert.deepEqual(k.fetched, ["harkatt://a/layout-v4.png"], "也只取一次");
   assert.ok(!all.some((e) => legacyText(e).startsWith("[图片]")), "没有 [图片] 占位");
@@ -101,8 +101,8 @@ test("回复里的图片 (#696): 超过 10 MB 不存, 留 [图片] 名字 占位
   const k = await setup({ "harkatt://a/big.png": { status: 200, size: 4, len: 10 * MB + 1 } });
   k.add("r2", "assistant", { media: [pic("harkatt://a/big.png", "big.png")] });
   await k.fire();
-  assert.deepEqual(k.mine().map(legacyText), ["先画一下", "[图片] big.png"]);
-  assert.equal(fileOf(k.mine()[1]), undefined);
+  assert.deepEqual(k.mine().map(legacyText), ["先画一下\n\n[图片] big.png"]);
+  assert.equal(fileOf(k.mine()[0]), undefined);
   assert.equal(k.objs.size, 0);
 });
 
@@ -111,6 +111,25 @@ test("回复里的附件 (#696): 取不到 (上游 404) 或类型不允许的留
   k.add("r2", "assistant", { text: "见附件", media: [pic("harkatt://a/gone.png", "gone.png"), { kind: "file", path: "harkatt://a/r.pdf", name: "r.pdf", mimeType: "application/pdf" }, { kind: "file", path: "harkatt://a/x.html", name: "x.html" }] });
   await k.fire();
   const all = k.mine();
-  assert.deepEqual(all.map(legacyText), ["先画一下", "见附件\n[图片] gone.png\n[文件] x.html", "[文件] r.pdf"]);
-  assert.equal(fileOf(all[2])!.mime, "application/pdf", "文件成可下载的文件消息");
+  assert.deepEqual(all.map(legacyText), ["先画一下\n\n见附件\n[图片] gone.png\n[文件] x.html", "[文件] r.pdf"]);
+  assert.equal(fileOf(all[1])!.mime, "application/pdf", "文件成可下载的文件消息");
+});
+
+test("首段带图: 回调只发正文不取字节 (网关回调 10 秒就断), 附件随盯梢 1 秒后存成群文件发出, 不重复", async () => {
+  const k = await setup({ "harkatt://a/p.png": { status: 200, size: 3 } });
+  const media = normalizeMessage({ id: "x", media: [pic("harkatt://a/p.png", "p.png")] }, { gateway: "gw", base: BASE, accountId: "acc" }).media!;
+  await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: k.t0, media }, k.t0);
+  assert.equal(k.store.list()[0]!.next, k.t0 + 1000, "带附件第一次 1 秒后就取");
+  assert.deepEqual(k.fetched, [], "登记时不取字节");
+  await k.fire();
+  assert.deepEqual(k.fetched, ["harkatt://a/p.png"]);
+  assert.deepEqual(k.mine().map(legacyText), ["先画一下", "[文件] p.png"], "正文之后图片成群文件消息");
+  assert.deepEqual(k.store.list()[0]?.media ?? [], [], "发过就清掉");
+});
+
+test("回复正文里的 Markdown 图片 (Agent 贴链接而不是 media): 抽成附件, 正文删掉图片语法, 同名文字不动", () => {
+  const m = normalizeMessage({ id: "r", role: "assistant", text: "看 A 图\n\n![布局 A](harkatt://a/A.png)\n\n![](https://cdn.test/b.png \"b\")\n\n完" }, { gateway: "gw", base: BASE, accountId: "acc" });
+  assert.equal(m.text, "看 A 图\n\n完");
+  assert.deepEqual(m.media?.map((x) => [x.kind, x.name, x.url?.startsWith("https://cdn.test/") || x.url?.includes("ref=harkatt")]), [["image", "布局 A", true], ["image", "b.png", true]]);
+  assert.equal(normalizeMessage({ id: "s", role: "assistant", text: "[链接](https://x.test) 与 ![本地](a.png)" }).media, undefined, "普通链接与相对路径不当附件");
 });

@@ -121,23 +121,32 @@ async function keepOne(svc: MediaSvc, core: Core, gateway: string, room: string,
   return ref;
 }
 
-/**
- * 桥接回复发回群前 (#696): 正文按顺序并成一条, 附件经代理取字节存成本群文件 (群里成图片 / 文件消息, 进群相册);
- * 同一附件只存一次, 取不到, 超限或存不了的在正文留 "[图片] 名字" 占位。对不上桥接记录时附件全留占位。
- */
-export async function replyParts(svc: MediaSvc, core: Core, gateway: string, mid: string, list: CloudMessage[]): Promise<{ text: string; files: FileRef[] }> {
+/** 一回合几条回复的正文 (按顺序并成一条) 与要存的附件 (同一附件只算一次); 不取字节, 回调里只做这一步, 免得超过网关回调的 10 秒超时。 */
+export function turnBody(list: CloudMessage[]): { text: string; media: CloudMedia[] } {
+  const seen = new Set<string>();
+  const media = list.flatMap((x) => x.media ?? []).filter((m) => {
+    const key = m.url || `${m.kind}:${m.name ?? ""}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
+  return { text: list.map(saidText).filter(Boolean).join(TURN_SEP), media };
+}
+
+/** 附件经代理取字节存成本群文件 (群里成图片 / 文件消息, 进群相册); 取不到, 超限或存不了的给 "[图片] 名字" 占位。对不上桥接记录时全给占位。 */
+export async function keepMedia(svc: MediaSvc, core: Core, gateway: string, mid: string, media: CloudMedia[]): Promise<{ files: FileRef[]; marks: string[] }> {
   const row = core.ctx?.store.bridgeByMid(gateway, mid);
   const files: FileRef[] = [];
   const marks: string[] = [];
-  const seen = new Set<string>();
-  for (const m of list.flatMap((x) => x.media ?? [])) {
-    const key = m.url || `${m.kind}:${m.name ?? ""}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+  for (const m of media) {
     const ref = row && m.url ? await keepOne(svc, core, gateway, row.room, ctxSourceId(row.gid), m) : null;
     if (ref) files.push(ref);
     else marks.push(mediaText([m]));
   }
-  const text = [list.map(saidText).filter(Boolean).join(TURN_SEP), ...marks].filter(Boolean).join("\n");
-  return { text, files };
+  return { files, marks };
+}
+
+/** 桥接盯梢取到的一条回复发回群前 (#696): 正文加附件, 附件存成本群文件, 存不了的占位接在正文后。 */
+export async function replyParts(svc: MediaSvc, core: Core, gateway: string, mid: string, list: CloudMessage[]): Promise<{ text: string; files: FileRef[] }> {
+  const body = turnBody(list);
+  const kept = await keepMedia(svc, core, gateway, mid, body.media);
+  return { text: [body.text, ...kept.marks].filter(Boolean).join("\n"), files: kept.files };
 }

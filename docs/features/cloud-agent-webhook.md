@@ -108,7 +108,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 - 一轮 = 发出的那条用户消息之后, 下一条用户消息之前的全部 `assistant` 消息 (按 `createdAt`); 发出那条不在这页时用回调的 `messageId` 定位。切点 `hengxin666.cloud-agent.run.collect`, 默认实现 `collectRun` (`server/src/cloud-agent/render.ts`)。
 - 用到的消息字段: `text` 与 `blocks` 里的正文 (`markdown`), 工具调用 (`tool`: `name` / `status` / `summary`, 相邻的并成一组 "N 步操作"), 出错 (`error`); `media` / `artifacts` (图片与文件, 地址经第 8 节的 Hub 代理); 进行中的工具或状态 (`jobStatus` / `status` 块) 判断这一轮回完没有 (`runSettled`)。
 - 画成协议 `MsgCard` (`protocol/src/v1/chat-ext.ts`, 切点 `hengxin666.cloud-agent.run.render`), 同一轮用同一个去重键原地更新那条群消息 (切点 `run.push`), 只在第一次落定时响铃, 之后补来的内容静默更新; 回调漏了或提前到, 由定时跟进 (`run.follow`) 再取。两端画法: Web `client/web/src/ui/chat/MsgCard.tsx`, 安卓 `ui/chat/MsgCardView.kt`, 切点 `ui.message.card`。
-- 桥接回群 (#672 #681): 首段发回后从回调那条起盯梢, 后续回复陆续发群。
+- 桥接回群 (#672 #681): 首段发回后从回调那条起盯梢, 后续回复的正文接在首段那条消息上原地更新 (一回合一条, 满 8000 字另起), 附件各成一条文件消息。回调里只取正文不取附件字节 (网关回调 10 秒超时), 首段的附件交给盯梢 1 秒后存成群文件发出; 同一投递还在处理时重投回 409, 处理中超过 50 秒 (上次处理被掐断) 的重投接过来重做。
 
 已知的上游问题与 AIOA 的兜底:
 
@@ -130,5 +130,5 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 ## 11. 回复里的图片与文件进群 (#696)
 
-桥接回发 (回调首段 `webhook.ts` 与盯梢 `bridge-watch.ts`) 发群前经 `replyParts` (`server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。切点 `agent.mention.reply` 收到 `files`, core 先发正文, 再把每个文件发成一条 `data.file` + 正文 `[文件] 原文件名` 的消息, 与人发图片同一结构, 两端照常画成图片 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 正文末尾留 `[图片] 名字` / `[文件] 名字`。
+桥接回发 (回调首段 `webhook.ts` 只用 `turnBody` 取正文与附件清单, 附件由盯梢 `bridge-watch.ts` 经 `keepMedia` 存; 盯梢的后续经 `replyParts`, 都在 `server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (正文里的 Markdown 图片 `![名字](http(s) 或 scheme:// 地址)` 由 `normalizeMessage` 抽成附件并从正文删掉) (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。切点 `agent.mention.reply` 收到 `files`, core 先发正文, 再把每个文件发成一条 `data.file` + 正文 `[文件] 原文件名` 的消息, 与人发图片同一结构, 两端照常画成图片 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 正文末尾留 `[图片] 名字` / `[文件] 名字`。
 

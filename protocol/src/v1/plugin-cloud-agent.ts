@@ -32,6 +32,8 @@ export const PATH_CLOUD_AGENT_REPLY = `${PATH_CLOUD_AGENT_AGENT}/reply`;
 export const PATH_CLOUD_AGENT_NOTIFY = `${PATH_CLOUD_AGENT_GATEWAY}/notify`;
 export const PATH_CLOUD_AGENT_HOOK = `${PATH_CLOUD_AGENT}/hook/{id}`;
 export const CLOUD_AGENT_HOOK_EVENT = "message.completed";
+// 一次投递处理中超过这么久就当上次处理被掐断 (网关 10 秒超时断开连接), 重试接过来; 网关首次重试在 60 秒后
+export const CLOUD_AGENT_HOOK_STALE_MS = 50_000;
 // 盯回复 (旧接口): ?watch=1 只保留兼容, 服务端不再排插件闹钟; 新流程由云端的 Webhook 回调驱动
 export const PATH_CLOUD_AGENT_WATCHES = `${API_V1}/cloud-agent/watches`;
 export const PATH_CLOUD_AGENT_WATCH = `${PATH_CLOUD_AGENT_WATCHES}/{watchId}`;
