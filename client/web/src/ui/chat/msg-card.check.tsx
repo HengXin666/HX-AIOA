@@ -19,11 +19,13 @@ const order = (h: string, words: string[]) => words.every((w, i) => i === 0 || h
 
 const going = html("going");
 ok(going.includes('data-slot="turn-card"'), "带 face 的画成回合卡");
-ok(going.includes("工作中") && going.includes("还在继续"), "进行中: 状态词与流光一行");
+ok(going.includes("工作中") && going.includes("正在执行 generate_image"), "进行中: 状态词与流光一行写上游此刻在做什么 (#712)");
+ok(going.includes("更新于") && (going.match(/data-slot="part-time"/g) ?? []).length === FX[0]!.card.parts.length, "卡头更新于, 每段有时间 (#712)");
+ok(!going.includes("执行记录") && renderToStaticMarkup(<MsgCardView card={FX[0]!.card} channel="g1" />).includes("执行记录"), "有群才给执行记录键");
 ok(order(going, ["收到, 开始做", 'data-kit="album"', "群晖 DSM 7 桌面", "飞牛 fnOS 桌面"]), "首段在前, 两张带说明的图聚成一组宫格");
 ok(going.includes("正在取"), "还在取的图是宫格里转圈的一格");
 const done = html("done");
-ok(done.includes("已完成") && !done.includes("还在继续"), "完成后没有进行中一行");
+ok(done.includes("已完成") && !done.includes("正在执行"), "完成后没有进行中一行");
 ok(done.includes("展开全文"), "长结论默认折叠");
 ok(done.includes("2 分") && done.includes("3 步操作"), "小事实用时与操作折叠");
 ok(order(done, ["做完了", "群晖 DSM 7 桌面", "飞牛 fnOS 桌面", "Unraid 7 首页", "三家布局对比", "NAS 首页调研.pdf"]), "完成卡顺序同样例");

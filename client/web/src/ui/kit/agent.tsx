@@ -142,6 +142,15 @@ export function KitAgentCard({
   );
 }
 
+/** Agent 头像在跑时套一道转动的光环 (#712, 同安卓 kit/Orbit.kt 的 OrbitAvatar): 光的颜色取 KitGlow 同一组令牌, 画法只在 index.css 的 .aioa-orbit; 系统减弱动效时静止。 */
+export function KitOrbit({ running, children }: { running: boolean; children: ReactNode }) {
+  return (
+    <span className="aioa-orbit relative inline-flex shrink-0 rounded-full" data-running={running || undefined}>
+      {children}
+    </span>
+  );
+}
+
 /** 卡片网格: 电脑宽度两列。 */
 export function KitAgentCards({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-2">{children}</div>;

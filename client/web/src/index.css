@@ -353,3 +353,26 @@ body {
     animation: none !important;
   }
 }
+
+/* Agent 头像的行星光环 KitOrbit (#712, 同安卓 kit/Orbit.kt 的 OrbitAvatar): 头像外一圈 2px 的三段色弧 (颜色同 KitGlow 三个令牌, 留一段空), 2600ms 转一圈 (presence.md 头像环) */
+.aioa-orbit[data-running]::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  border-top-color: var(--sem-info);
+  border-right-color: var(--sem-chart-4);
+  border-bottom-color: var(--sem-chart-3);
+  animation: aioa-orbit-spin 2600ms linear infinite;
+}
+@keyframes aioa-orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aioa-orbit[data-running]::before {
+    animation: none;
+  }
+}

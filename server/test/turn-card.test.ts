@@ -6,7 +6,7 @@ import { fileSizeText, MAX_CARD_BYTES, TURN_CAPTION_CHARS, TURN_FOLD_CHARS, pars
 // 回合卡 (#687): 协议 turnApply 的排序, 增量, 去重, 定稿与旧卡兼容; 两端截图样例 protocol/fixtures/msg-card/turns.json 由这里生成并核对 (UPDATE_FIXTURES=1 重写)
 const FX = new URL("../../protocol/fixtures/msg-card/turns.json", import.meta.url);
 const T0 = 1_797_342_337_613;
-const HEAD: TurnHead = { title: "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论", who: "ctx:ctx_03a3da606111769f", at: T0 };
+const HEAD: TurnHead = { title: "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论", who: "ctx:ctx_03a3da606111769f", at: T0, src: 1201 };
 const md = (text: string): MsgCardPart => ({ type: "markdown", text });
 const file = (id: string, name: string, mime = "image/png", size = 204_373): FileRef => ({ id, name, mime, size });
 const img = (id: string, name: string, f?: FileRef): MsgCardPart => ({ type: "media", media: [{ kind: "image", name, id, ...(f ? { file: f, mime: f.mime, size: f.size } : { wait: true }) }] });

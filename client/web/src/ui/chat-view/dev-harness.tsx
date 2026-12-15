@@ -120,6 +120,18 @@ if (Q.has("turn")) {
     MESSAGES.push(ev(hark, x.card.face.title, 3 - i, { data: { title: x.card.face.title, severity: "info", card: x.card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
   }
 }
+// &turn 的执行记录 (#712): 网关里这个对话, 接入人私下说的在前, 这一回合标出, 最后一条还在跑
+const TURN_RECORD = {
+  agent: "Hark",
+  owner: "HX",
+  items: [
+    { id: "r0", role: "user", text: "先帮我把 NAS 调研的大纲列一下", at: NOW - 40 * MIN },
+    { id: "r1", role: "assistant", text: "大纲: 1. 首页布局 2. 应用管理 3. 存储视图", at: NOW - 39 * MIN },
+    { id: "r2", role: "user", text: "产品经理 在群「产品组」说: 调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局", at: NOW - 6 * MIN, mine: true },
+    { id: "r3", role: "assistant", text: "收到, 开始做。", at: NOW - 5 * MIN, mine: true, steps: [{ name: "web_search", status: "done", summary: "群晖 DSM 7 桌面 · 8 条结果" }] },
+    { id: "r4", role: "assistant", text: "", at: NOW - MIN, mine: true, steps: [{ name: "generate_image", status: "running" }], live: "正在执行 generate_image" },
+  ],
+};
 // &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
 const MENTION = Q.has("mention");
@@ -257,6 +269,7 @@ function route(url: URL, init?: RequestInit): unknown {
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
   if (path.includes("/members")) return { members: MEMBERS };
   if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
+  if (path.includes("/turns/")) return TURN_RECORD;
   // &mention 同安卓 MentionShotTest: 在线的是我, 林, 小红; 小明 5 分钟前, 张宇 昨天
   if (path.endsWith("/presence")) return MENTION ? { online: ["u1", "u2", "u_xh"], seen: { u_xm: NOW - 5 * MIN, u_zy: NOW - 24 * 60 * MIN } } : { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/mail/prefs")) return { images: "known", known: ["github.com", "google.com", "apple.com"], senders: { "noreply@github.com": { images: "show" }, "news.example.com": { images: "block", style: "text" } } };
@@ -320,7 +333,7 @@ export default function ChatHarness() {
         projects.receive({ t: "projects", full: VIEW });
         projects.enter(JOIN ? "j:qa" : "j:dev");
         // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
-        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }, ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : [])] });
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);

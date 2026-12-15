@@ -159,7 +159,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         </span>
       )}
       {progress ? <ProgressCardView card={progress} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
-      {card && <MsgCardView card={card} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
+      {card && <MsgCardView card={card} channel={m.channel} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}
