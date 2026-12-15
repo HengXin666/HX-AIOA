@@ -4,8 +4,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.KitTagChip
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.Sheet
+import com.hengxin.aioa.kit.Spinner
+import com.hengxin.aioa.proto.TurnRecord
+import com.hengxin.aioa.ui.ctx.CtxApi
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
@@ -162,7 +179,9 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         val progress = m.progress?.let { runCatching { ProgressCards.parse(JSONObject(it)) }.getOrNull() }
         // 聚合卡片 (#685): 正文只留标题那一行 (摘要里的正文与附件说法给通知与列表), 下面按顺序画卡片, 同 Web MessageItem;
         // 回合卡 (#687, 带 face) 自己是一张卡, 不写标题行, 不套气泡 (GroupRoom 的 bare), 字色按卡面
-        val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() }
+        // 回调前因动态开张的回合卡 (#712) 还没有部件, 有 face 照画
+        val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() || it.face != null }
+        var record by remember(m.seq) { mutableStateOf<Long?>(null) }
         when {
             progress != null -> ProgressCardView(progress, rememberNow())
             card != null -> {
@@ -174,7 +193,9 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                     card, cardFg, { MarkdownText(it, cardMd) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
                     file = { f -> FileCard(FileRef(f.id, f.name, f.size, f.mime), cardFg) },
                     bitmap = { x -> x.file?.let { f -> cardBitmap(FileRef(f.id, f.name, f.size, f.mime)) } },
+                    onRecord = card.face?.src?.let { src -> { record = src } },
                 )
+                record?.let { TurnRecordSheet(group, it) { record = null } }
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m, group) {}; m.acts?.let { NoticeActs(it) } }
@@ -198,4 +219,41 @@ private fun cardBitmap(f: FileRef): ImageBitmap? {
     val context = LocalContext.current.applicationContext
     val b by produceState<ImageBitmap?>(null, f.id) { value = imageOf(context, f, THUMB_PX, autoImage(f)) }
     return b
+}
+
+private val RECORD_MAX_H = 560.dp
+
+/** 执行记录 (#712, 同 Web TurnRecordView): 网关里这个对话的完整记录, 这一回合标出; 能 @ 它的群成员与接入人可看, 服务端判 (切点 agent.turn.record)。 */
+@Composable
+internal fun TurnRecordSheet(channel: String, seq: Long, close: () -> Unit) {
+    val c = Aioa.colors
+    val context = LocalContext.current
+    val now = rememberNow()
+    val rec by produceState<Result<TurnRecord>?>(null, channel, seq) { value = CtxApi(context).turnRecord(channel, seq) }
+    Sheet(close) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = RECORD_MAX_H).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(MsgCards.RECORD, c.text, 17)
+            val r = rec
+            when {
+                r == null -> Spinner(16.dp, c.textSecondary)
+                r.isFailure -> KitNotice(r.exceptionOrNull()?.message.orEmpty(), KitTone.Danger)
+                r.getOrThrow().items.isEmpty() -> KitNotice(r.getOrThrow().note ?: MsgCards.RECORD_NONE, KitTone.Primary)
+                else -> {
+                    val t = r.getOrThrow()
+                    t.items.forEach {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(if (it.user) t.owner.ifEmpty { MsgCards.RECORD_OWNER } else t.agent, c.text, 13)
+                                if (it.at > 0) Text(MsgCards.timeText(it.at, now), c.textSecondary, 12)
+                                if (it.mine) KitTagChip(KitTag(MsgCards.RECORD_TURN, KitTone.Primary), c.accent)
+                            }
+                            if (it.text.isNotBlank()) Text(it.text, c.text, 14, maxLines = Int.MAX_VALUE)
+                            it.steps.forEach { s -> Text("${s.name}${s.summary?.let { x -> " · $x" } ?: ""}", c.textSecondary, 12) }
+                            it.live?.let { l -> Text(l, c.accent, 12) }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

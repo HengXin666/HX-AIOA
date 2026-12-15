@@ -2,8 +2,8 @@ package com.hengxin.aioa.proto
 
 import org.json.JSONObject
 
-/** 桥接 Agent 的工作状态 (#681, 同协议 ctx.ts 的 CtxWork): 服务端替它算, 跟在在线状态 typing 那一项上; due 到了还是工作中就当超时。 */
-data class CtxWork(val state: String, val reason: String? = null, val due: Long = 0L) {
+/** 桥接 Agent 的工作状态 (#681, 同协议 ctx.ts 的 CtxWork): 服务端替它算, 跟在在线状态 typing 那一项上; due 到了还是工作中就当超时; live 是上游此刻在做什么 (#712)。 */
+data class CtxWork(val state: String, val reason: String? = null, val due: Long = 0L, val live: String? = null) {
     companion object {
         const val WORKING = "working"
         const val FAILED = "failed"
@@ -12,7 +12,7 @@ data class CtxWork(val state: String, val reason: String? = null, val due: Long 
         val LABEL = mapOf(WORKING to "工作中", FAILED to "出错", TIMEOUT to "超时")
         const val TIMEOUT_REASON = "31 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次"
 
-        fun parse(o: JSONObject?): CtxWork? = o?.optString("state")?.takeIf { it in LABEL }?.let { CtxWork(it, o.optString("reason").ifEmpty { null }, o.optLong("due")) }
+        fun parse(o: JSONObject?): CtxWork? = o?.optString("state")?.takeIf { it in LABEL }?.let { CtxWork(it, o.optString("reason").ifEmpty { null }, o.optLong("due"), o.optString("live").ifEmpty { null }) }
 
         /** 同协议 ctxWorkOf: 没有 work 是读写模式 Agent 自己报的处理中, 当工作中。 */
         fun of(w: CtxWork?, now: Long): CtxWork {

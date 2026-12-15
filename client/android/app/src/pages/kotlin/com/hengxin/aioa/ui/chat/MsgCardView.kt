@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +56,7 @@ import com.hengxin.aioa.proto.MsgCardFile
 import com.hengxin.aioa.proto.MsgCardMedia
 import com.hengxin.aioa.proto.MsgCardPart
 import com.hengxin.aioa.proto.MsgCards
+import kotlinx.coroutines.delay
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画在气泡里: 正文, 折叠的操作, 图片与文件, 提示; 与 Web chat/MsgCard.tsx 同排法.
 // 带 face 的是回合卡 (#687): 整块画成 KitAgentCard, 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段.
@@ -66,6 +68,17 @@ private val WAIT_W = 160.dp
 private val WAIT_H = 96.dp
 private val ICON = 14.dp
 private val ALBUM_W = 260.dp
+private const val TIME_SP = 11
+// 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次, 同 Web
+private const val NOW_TICK_MS = 30_000L
+
+@Composable
+private fun rememberTick(): Long = produceState(System.currentTimeMillis()) {
+    while (true) {
+        delay(NOW_TICK_MS)
+        value = System.currentTimeMillis()
+    }
+}.value
 
 private fun stepState(status: String) = when (status) {
     MsgCards.RUNNING -> ChatToolState.Running
@@ -96,10 +109,12 @@ fun MsgCardView(
     modifier: Modifier = Modifier,
     file: @Composable (MsgCardFile) -> Unit = {},
     bitmap: @Composable (MsgCardMedia) -> ImageBitmap? = { null },
+    onRecord: (() -> Unit)? = null,
+    now: Long? = null,
 ) = Point(MsgCards.POINT) {
     val face = card.face
     if (face != null) {
-        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap), modifier)
+        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap), modifier, onRecord, now ?: rememberTick())
     } else {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { card.parts.forEach { Part(it, fg, text, media) } }
     }
@@ -167,31 +182,45 @@ private fun TurnAlbum(run: List<MsgCardMedia>, slots: TurnSlots) {
 }
 
 @Composable
-private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots) {
+private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, now: Long) {
     val c = Aioa.colors
     card.parts.forEach { p ->
-        when {
-            p is MsgCardPart.Md && p.fold -> FoldText { slots.text(p.text) }
-            p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
+        // 每段左上角一行淡色时间 (#712), 同 Web PartTime
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
+            when {
+                p is MsgCardPart.Md && p.fold -> FoldText { slots.text(p.text) }
+                p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
+                }
+                else -> Part(p, fg, slots.text, slots.media)
             }
-            else -> Part(p, fg, slots.text, slots.media)
         }
     }
     face.live?.let { live ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon("terminal", c.textSecondary, ICON)
-            KitGlow(trigger = KitGlowTrigger.Always, look = KitGlowLook.Ink) { Text(live, c.text, SMALL_SP) }
+            Box(Modifier.weight(1f)) { KitGlow(trigger = KitGlowTrigger.Always, look = KitGlowLook.Ink) { Text(live, c.text, SMALL_SP) } }
+            face.liveAt?.let { Text(MsgCards.timeText(it, now), c.textSecondary, TIME_SP) }
         }
     }
 }
 
-/** 回合卡 (#687): 卡顶是引用 (消息行经 LocalChatQuote 交来), 卡头是这回合回的那句与状态词, 正文按网关原始顺序, 进行中时底部一行流光说明, 小事实收尾。 */
+/**
+ * 回合卡 (#687): 卡顶是引用 (消息行经 LocalChatQuote 交来), 卡头是这回合回的那句与状态词, 右上 "更新于" 与 执行记录 (#712, onRecord 给了才有),
+ * 正文按网关原始顺序 (每段左上时间), 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。
+ */
 @Composable
-private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier) =
+private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, onRecord: (() -> Unit)?, now: Long) =
     KitAgentCard(
         face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = face.series,
         facts = face.facts.map { (l, v) -> KitFact(l, v) },
-        body = { TurnBody(card, face, fg, slots) },
+        actions = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", Aioa.colors.textSecondary, TIME_SP)
+                if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "scroll-text")
+            }
+        },
+        body = { TurnBody(card, face, fg, slots, now) },
         quote = LocalChatQuote.current,
     )
