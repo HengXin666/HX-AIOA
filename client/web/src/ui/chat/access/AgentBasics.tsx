@@ -6,7 +6,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, fill } from "../../../core/auth";
 import { chats, titleOf } from "../../../core/chats";
 import { useChatBots } from "../../../core/ctx";
-import { KitInlineEdit } from "../../kit";
+import { KitAvatarEdit, KitInlineEdit } from "../../kit";
+import { Button } from "@hx/ui/ui/button";
+import { faces } from "../../../core/faces";
+import { saveFace } from "../../../core/face-save";
+import { agentKitFace, useAgentFace } from "../AgentFace";
 
 type Save = { state: "idle" | "saving" | "saved" | "failed"; msg?: string };
 
@@ -67,6 +71,7 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
   const rooms = [{ channel, title: "本群" }, ...others.map((c) => ({ channel: c.channel, title: titleOf(c) }))];
   // 改名同接入弹窗: 不能与群里别的 Agent 重名 (#586), 自己不算
   const room = roomAgentNames({ bots: useChatBots(channel)?.filter((b) => b.joined), agents: chats.meta(channel)?.agents?.filter((x) => x.keyId !== a.keyId) });
+  const face = useAgentFace(channel, a.sourceId);
   const [reads, setReads] = useState(a.reads);
   useEffect(() => setReads(a.reads), [a.reads]);
   const toggle = (ch: string, on: boolean) => {
@@ -76,6 +81,16 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
   };
   return (
     <div className="flex flex-col divide-y divide-border/60 rounded-xl border border-border bg-card/40">
+      <Line k="头像" sub="点头像换图; 群里 @ 候选, 消息, 成员栏都用这张, 没设时是产品图标。">
+        <div className="flex items-center gap-2">
+          <KitAvatarEdit face={agentKitFace(face)} name={a.name} label="Agent 头像" size="lg" onSave={(img) => saveFace({ kind: "sender", sid: a.sourceId }, img)} />
+          {face?.avatar && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => void faces.patchSender(a.sourceId, { avatar: null })}>
+              恢复默认
+            </Button>
+          )}
+        </div>
+      </Line>
       <Line k="名字" sub="点名字就地改; 就是它在群里发言的名字, 改名后它下次拉指令时自动换上。">
         <KitInlineEdit value={a.name} label="名字" maxLength={AGENT_NAME_MAX} validate={(v) => agentNameError(v, room)} onSave={(name) => patch({ name })} className="pt-1.5 text-sm" />
       </Line>

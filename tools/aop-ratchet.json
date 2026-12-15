@@ -4,10 +4,10 @@
     "AGENT_KINDS": {
       "client/web/src/ui/chat/Mentions.tsx": 1,
       "client/web/src/ui/chat/connect/AgentConnect.tsx": 1,
-      "client/web/src/ui/chat/connect/connect-model.ts": 1,
       "protocol/src/v1/agent-connect.ts": 2,
       "protocol/src/v1/agent-kinds.ts": 5,
-      "server/src/ctx/grants-api.ts": 1
+      "server/src/ctx/grants-api.ts": 1,
+      "server/src/ctx/mention.ts": 1
     },
     "TOKEN_AGENT_KINDS": {
       "protocol/src/v1/agent-kinds.ts": 1,
@@ -377,5 +377,13 @@
     "client/web/src/core/feed-signals-model.ts": "ui.feed.signal",
     "client/web/src/ui/chat/feed/feed-filter.ts": "ui.feed.filter",
     "protocol/src/v1/agent-face.ts": "agent.face"
+  },
+  "raise": {
+    "AGENT_KINDS": {
+      "server/src/ctx/mention.ts": {
+        "to": 1,
+        "理由": "切点 agent.face 入参要外接令牌的种类所属 (本地 / 云) 才能按该边的单独展示清单认产品, 只读 family, 不改种类行为 (#711)"
+      }
+    }
   }
 }

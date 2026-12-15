@@ -5,7 +5,9 @@ import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
 import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { ctx } from "../../../core/ctx";
-import { KitConfirm, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
+import { KIT_ENTITY_FACE, KitAvatarEdit, KitConfirm, KitEntityHead, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
+import { saveFace } from "../../../core/face-save";
+import { agentKitFace } from "../AgentFace";
 import { archiveOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
@@ -77,6 +79,11 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
       kitToast.error(e instanceof Error ? e.message : String(e));
     });
   };
+  const unface = () =>
+    void ctx.patchBot(channel, id, { avatar: null }).then(
+      () => kitToast.success("头像已恢复默认"),
+      (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e)),
+    );
   const pick = (v: string) => {
     const next = v === TARGET_AUTO ? undefined : options.find((o) => o.value === v)?.target;
     if (v !== TARGET_AUTO && !next) return;
@@ -91,11 +98,35 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
       title={`管理${bot.name}`}
       description={`${kindTitle(bot.kind)} · ${bot.issuer.name} 接入`}
       footer={
-        <Button type="button" onClick={onClose}>
-          完成
-        </Button>
+        <>
+          {bot.face.avatar && (
+            <Button type="button" variant="ghost" onClick={unface}>
+              头像恢复默认
+            </Button>
+          )}
+          <Button type="button" onClick={onClose}>
+            完成
+          </Button>
+        </>
       }
     >
+      {/* 头像 (#711): 接入人点头像换图, 全群 @ 候选, 消息, 成员栏同一张; 没设时是产品图标 */}
+      <KitEntityHead
+        avatar={
+          <KitAvatarEdit
+            face={agentKitFace(bot.face)}
+            name={bot.name}
+            label="Agent 头像"
+            size={KIT_ENTITY_FACE.card}
+            onSave={async (img) => {
+              await saveFace({ kind: "bot", channel, id }, img);
+              kitToast.success("头像已更新");
+            }}
+          />
+        }
+        name={bot.name}
+        sub="点头像换图, 群里所有人看到的都是这张"
+      />
       <KitRowGroup empty={false}>
         {bot.kind === "cloud-user" && (
           <KitRow

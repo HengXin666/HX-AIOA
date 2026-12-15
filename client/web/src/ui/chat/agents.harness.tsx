@@ -29,10 +29,10 @@ const CHAT_SEG = "/chats/";
 const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
 
 const BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, mode: "bridge" },
-  { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
-  { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
-  { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, mode: "bridge" },
+  { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
+  { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
+  { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
 ];
 // 网关与工作区 (#641): 管理弹层按 target.gateway / agentId 解析 "接的账号"; 改归档开关时回 grant
 const GATEWAYS = [{ id: "gw_hark", name: "家里", base: "https://hark.example", at: MOCK_NOW }];

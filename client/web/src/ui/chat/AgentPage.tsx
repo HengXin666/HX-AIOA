@@ -12,7 +12,7 @@ import { oneTime } from "../../core/onboard-cache";
 import { AccessPanel } from "./access/AccessPanel";
 import { AgentBasics, SaveState, useAutoSave } from "./access/AgentBasics";
 import { AgentRunsTab } from "./access/AgentRunsTab";
-import { AgentFace } from "./AgentFace";
+import { AgentFaceEdit } from "./AgentFace";
 import { agentStatus } from "./agent-status";
 import { KitConfirm, KitOverlay } from "../kit";
 
@@ -55,7 +55,7 @@ export function AgentPage({ channel, sourceId, tab: initial = "access", onClose 
       title={
         <span className="flex items-center gap-3">
           <span className="scale-125 pl-1">
-            <AgentFace sourceId={a.sourceId} name={a.name} />
+            <AgentFaceEdit channel={channel} sourceId={a.sourceId} name={a.name} />
           </span>
           <span className="min-w-0 flex-1 truncate pl-2 text-left">{a.name}</span>
           <Badge variant="outline" dot={st.dot}>

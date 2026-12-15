@@ -2,10 +2,10 @@ import { AGENT_KINDS, CTX_AGENT_MODE_LABEL, kindTitle, ctxBotMentionable, ctxBot
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
-import { useChatBots } from "../../core/ctx";
-import { faces } from "../../core/faces";
+import { useChatBots, useChatPolls } from "../../core/ctx";
 import { KitAvatar } from "../kit";
 import { PersonAvatar } from "../people/PersonAvatar";
+import { AgentFaceView } from "./AgentFace";
 import { flatten, type Candidate, type CandidateGroup, type CandidateInput } from "./mention-groups";
 
 export type { Candidate } from "./mention-groups";
@@ -26,6 +26,7 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   const [users, setUsers] = useState<Candidate[] | null>(null);
   const room = Boolean(meta?.members);
   const bots = useChatBots(channel);
+  const polls = useChatPolls(channel);
   useEffect(() => {
     if (!active || users || !room) return;
     const me = currentUser()?.id;
@@ -33,12 +34,12 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
       .then((r) => setUsers((r?.members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar, note: ROLE_NOTE[m.role] }))))
       .catch(() => setUsers([]));
   }, [active, users, room, channel]);
-  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar, note: POLL_NOTE }));
+  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", face: polls?.find((p) => p.sourceId === a.sourceId)?.face, note: POLL_NOTE }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: ALL_LABEL, kind: "all", avatar: meta?.avatar, ...(meta?.members ? { note: `${meta.members} 人` } : {}) }] : [];
   // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类, 模式 (桥接 / 读写, #672) 与谁接入
   const mentionable = (bots ?? []).filter(ctxBotMentionable).map((b) => {
     const k = AGENT_KINDS[b.kind];
-    return { id: b.id, name: b.name, cloud: k.family === "cloud", note: `${k.label} · ${ctxBotTag(b)} · ${b.issuer.name} 接入` };
+    return { id: b.id, name: b.name, face: b.face, cloud: k.family === "cloud", note: `${k.label} · ${ctxBotTag(b)} · ${b.issuer.name} 接入` };
   });
   const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
   const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));
@@ -54,9 +55,9 @@ export function useMentionNames(channel: string, mentions: readonly string[] | u
   return names.length ? names : undefined;
 }
 
-// 人 = 其头像, 云 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)
+// 人 = 其头像, Agent = 服务端解析的 face (#711, 与消息, 右栏, 群资料同一个), 全体 = 群头像或群图形 (与安卓 MentionList 同)
 const icon = (c: Candidate) =>
-  c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : <KitAvatar face={c.kind === "all" ? { kind: "place", place: "group", photo: c.avatar } : { kind: "agent", brand: true, photo: c.avatar }} name={c.name} size="sm" />;
+  c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : c.kind === "all" ? <KitAvatar face={{ kind: "place", place: "group", photo: c.avatar }} name={c.name} size="sm" /> : <AgentFaceView face={c.face} name={c.name} size="sm" />;
 
 // 卡比内容矮时底部提示还能往下滚, 免得以为候选只有看得到的这些
 const MORE_HINT = "向下滚动看更多";
