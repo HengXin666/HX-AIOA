@@ -258,8 +258,8 @@ export function feedSeriesStats(s: FeedSeries): FeedSeriesStats {
   return { first, last, min, minAt: v.indexOf(min), max, maxAt: v.lastIndexOf(max), change: first ? last / first - 1 : 0 };
 }
 
-// 回复正文里的信息流 (#705): 整段 JSON 或一个 ```json 代码块
-const FENCED = /```(?:json)?[ \t]*\n([\s\S]*?)\n?```/g;
+// 回复正文里的信息流 (#705): 整段 JSON 或一个代码块; 开头那行的语言与属性 (如 ```json title="x") 不看
+const FENCED = /```[^\n`]*\n([\s\S]*?)\n?```/g;
 const feedOfJson = (raw: string): FeedData | null => {
   let v: unknown;
   try {

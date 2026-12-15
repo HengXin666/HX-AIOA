@@ -117,5 +117,7 @@ test("feedOfReply: 整段或代码块里的信息流拆出来, 其余正文留�
   assert.deepEqual(feedOfReply(JSON.stringify(raw))?.feed, feed, "直接是 FeedData 也认");
   const mixed = `这轮查到一条:\n\n\`\`\`json\n${JSON.stringify({ feed: raw }, null, 2)}\n\`\`\`\n\n下轮 15 分钟后`;
   assert.deepEqual(feedOfReply(mixed), { feed, rest: "这轮查到一条:\n\n下轮 15 分钟后" });
+  const attr = `给你:\n\n\`\`\`json title="HX-AIOA 信息流 JSON"\n${JSON.stringify({ feed: raw })}\n\`\`\``;
+  assert.deepEqual(feedOfReply(attr), { feed, rest: "给你:" }, "代码块开头带属性也认");
   for (const text of ["看了, 是空指针", "```json\n{\"a\": 1}\n```", "```json\n{\"items\": []}\n```", "{坏 json"]) assert.equal(feedOfReply(text), null, text);
 });
