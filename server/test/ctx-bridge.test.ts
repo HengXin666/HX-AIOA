@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
+import { parseFeed, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { TIMER_BRIDGE, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
@@ -373,4 +373,24 @@ test("桥接转发 @ 文本: 只 @ 它自己删掉 @名字; 还 @ 了别人原�
   const seq = await t.say(PEER, [plain], "@读报 早");
   assert.equal(t.sent.length, 3, "非桥接 (没接网关) 的不经转发");
   assert.equal(legacyText(t.store.bySeq(seq)!), "@读报 早", "它读到的仍是原文");
+});
+
+test("桥接回复是信息流 (#705): 代码块里的 FeedData 拆成一条 data.feed 消息, 说明文字仍是引用原 @ 的回复; 普通文字不动", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const seq = await t.say(PEER, [hark], "@Hark 查下内存价格");
+  const feed = { source: "到货提醒", items: [{ title: "DDR5 32G 跌到 ¥899", url: "https://example.com/ddr5", verdict: { text: "现在买", tone: "success" } }] };
+  assert.equal(await t.ctx.bridged("gw", "m1", `查到一条:\n\n\`\`\`json\n${JSON.stringify({ feed })}\n\`\`\``, true), true);
+  const after = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.seq > seq);
+  assert.equal(after.length, 2, "一条说明, 一条信息流");
+  const [text, card] = after.sort((a, b) => a.seq - b.seq) as { seq: number; reply?: { seq: number }; source?: { id: string }; data?: { feed?: unknown; text?: string } }[];
+  assert.equal(legacyText(text as never), "查到一条:");
+  assert.equal(text!.reply?.seq, seq, "说明引用原 @");
+  assert.deepEqual(card!.data?.feed, parseFeed(feed), "信息流按协议规整后落进 data.feed");
+  assert.equal(card!.source?.id, `ctx:${hark}`, "以它的身份");
+  assert.match(legacyText(card as never), /新到 1 条/, "普通群看到摘要, 不是一大段 JSON");
+  const seq2 = await t.say(PEER, [hark], "@Hark 再看看");
+  assert.equal(await t.ctx.bridged("gw", "m2", "```json\n{\"a\": 1}\n```", true), true);
+  const last = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).find((e) => e.seq > seq2)!;
+  assert.equal((last as { data?: { feed?: unknown } }).data?.feed, undefined, "不是信息流的代码块照文字发");
 });

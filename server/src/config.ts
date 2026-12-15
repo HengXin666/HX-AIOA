@@ -1,4 +1,4 @@
-import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, SETTING_CONNECT_FEATURED, parseFeatured, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
+import { CTX_SETTING_ISSUER_PREFIX, CTX_SETTING_TTL, SETTING_CONNECT_FEATURED, SETTING_CONNECT_TEMPLATES, parseFeatured, parseTemplates, CTX_TTL_MAX_DAYS, ctxTtlValid, type DriveGrant, NOTIFY_ALL_SETTING, SETTING_AG_TREE_PREFIX, SETTING_HOME_TABS, parseAgTree, parseHomeTabs, parseRule, parseWindow, type Rule, type Settings } from "@hx-aioa/protocol";
 import { randomId } from "./auth";
 
 const KV_DRIVE_GRANTS = "drive_grants";
@@ -111,6 +111,13 @@ export class Config {
         const f = parseFeatured(v);
         if (typeof f === "string") return `${SETTING_CONNECT_FEATURED}: ${f}`;
         next[k] = f;
+        continue;
+      }
+      // 接入弹窗的任务模板 (#705): 整份覆盖仓库自带的, 只存规整后的值
+      if (k === SETTING_CONNECT_TEMPLATES) {
+        const t = parseTemplates(v);
+        if (typeof t === "string") return `${SETTING_CONNECT_TEMPLATES}: ${t}`;
+        next[k] = t;
         continue;
       }
       if (k === NOTIFY_ALL_SETTING && typeof v !== "boolean") return `${NOTIFY_ALL_SETTING} 必须是 true 或 false`;

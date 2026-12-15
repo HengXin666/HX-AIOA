@@ -1,6 +1,8 @@
 import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
-import { connectGateway, connectRoute } from "./connect-prompt";
-import type { AgentMode } from "./chat";
+import TEMPLATES_FILE from "./agent-templates.json";
+import { CONNECT_SPECS, connectGateway, connectRoute, type ConnectRoute } from "./connect-prompt";
+import { MAX_AGENT_TASK, type AgentMode } from "./chat";
+import { parseFeed, type FeedData } from "./feed";
 import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
 import { CLOUD_QUOTA_WARN, type CloudQuotaChip } from "./plugin-cloud-agent-account";
@@ -281,3 +283,69 @@ const waitText = (ms: number): string => {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`;
 };
+
+// 任务模板 (#705): 数据在 agent-templates.json (数组顺序即显示顺序), 实例设置 connectTemplates 可整份覆盖; 服务端经切点 agent.connect.templates 随本群在读下发, 两端只照它画, 不写模板文本
+export type AgentTemplate = { id: string; name: string; line: string; routes: ConnectRoute[]; task: string; cadence: string; sample: FeedData };
+export const SETTING_CONNECT_TEMPLATES = "connectTemplates";
+export const AGENT_TEMPLATES_MAX = 12;
+// 两端把它换成当前群名; 别的花括号占位一律拒收, 接入语里不留要手改的占位 (#693)
+export const TEMPLATE_VAR_ROOM = "{群名}";
+const TEMPLATE_ID = /^[a-z][a-z0-9-]{0,31}$/;
+const TEMPLATE_NAME_MAX = 8;
+const TEMPLATE_LINE_MAX = 60;
+const TEMPLATE_CADENCE_MAX = 16;
+const PLACEHOLDER = /\{[^{}\s]*\}/g;
+const CONNECT_ROUTES = Object.keys(CONNECT_SPECS) as ConnectRoute[];
+const TEMPLATE_ROOM_FALLBACK = "本群";
+
+const textOk = (v: unknown, max: number): v is string => typeof v === "string" && !!v.trim() && [...v].length <= max;
+
+function parseTemplate(r: unknown, i: number): AgentTemplate | string {
+  const at = `templates[${i}]`;
+  if (typeof r !== "object" || r === null || Array.isArray(r)) return `${at} 需要是对象`;
+  const o = r as Record<string, unknown>;
+  if (typeof o.id !== "string" || !TEMPLATE_ID.test(o.id)) return `${at}.id 需要小写字母开头, 只含 a-z 0-9 -, 最多 32 位`;
+  if (!textOk(o.name, TEMPLATE_NAME_MAX)) return `${at}.name 必填 (不超过 ${TEMPLATE_NAME_MAX} 字)`;
+  if (!textOk(o.line, TEMPLATE_LINE_MAX)) return `${at}.line 必填 (不超过 ${TEMPLATE_LINE_MAX} 字)`;
+  if (!textOk(o.cadence, TEMPLATE_CADENCE_MAX)) return `${at}.cadence 必填 (不超过 ${TEMPLATE_CADENCE_MAX} 字)`;
+  if (!textOk(o.task, MAX_AGENT_TASK)) return `${at}.task 必填 (不超过 ${MAX_AGENT_TASK} 字)`;
+  const bad = (o.task.match(PLACEHOLDER) ?? []).find((p) => p !== TEMPLATE_VAR_ROOM);
+  if (bad) return `${at}.task 只能用占位 ${TEMPLATE_VAR_ROOM}, 不认 ${bad}`;
+  if (!Array.isArray(o.routes) || !o.routes.length || !o.routes.every((x) => (CONNECT_ROUTES as unknown[]).includes(x))) return `${at}.routes 需要是 ${CONNECT_ROUTES.join(" / ")} 里的一个或几个`;
+  const sample = parseFeed(o.sample);
+  if (typeof sample === "string") return `${at}.sample: ${sample}`;
+  return { id: o.id, name: o.name.trim(), line: o.line.trim(), routes: [...new Set(o.routes as ConnectRoute[])], task: o.task.trim(), cadence: o.cadence.trim(), sample };
+}
+
+/** 模板清单校验 (配置文件与实例设置共用): 1 到 AGENT_TEMPLATES_MAX 个, id 不重复, 每项字段齐全, sample 过 parseFeed; 通过返回规整后的清单, 否则返回原因。 */
+export function parseTemplates(v: unknown): AgentTemplate[] | string {
+  if (!Array.isArray(v) || !v.length || v.length > AGENT_TEMPLATES_MAX) return `需要 1 到 ${AGENT_TEMPLATES_MAX} 个模板的数组`;
+  const out: AgentTemplate[] = [];
+  for (let i = 0; i < v.length; i++) {
+    const t = parseTemplate(v[i], i);
+    if (typeof t === "string") return t;
+    if (out.some((x) => x.id === t.id)) return `templates[${i}].id 重复: ${t.id}`;
+    out.push(t);
+  }
+  return out;
+}
+
+/** 仓库自带的模板 (agent-templates.json); 文件坏了是空清单, 单测会拦。 */
+export const DEFAULT_TEMPLATES: readonly AgentTemplate[] = ((t) => (typeof t === "string" ? [] : t))(parseTemplates(TEMPLATES_FILE.templates));
+/** 生效的模板: 实例设置没设或不合法时用仓库自带的。 */
+export const templatesOf = (setting: unknown): AgentTemplate[] => {
+  const t = setting === undefined ? null : parseTemplates(setting);
+  return t === null || typeof t === "string" ? [...DEFAULT_TEMPLATES] : t;
+};
+const kindOfRoute = (r: ConnectRoute): AgentKind => (r === "cloud-push" ? "cloud-poll" : r);
+/** 这种 Agent 能用的模板, 保持清单顺序。 */
+export const templatesFor = (list: readonly AgentTemplate[], kind: AgentKind): AgentTemplate[] => list.filter((t) => t.routes.some((r) => kindOfRoute(r) === kind));
+/** 选中模板后这种 Agent 用的接法: 模板列的第一个属于这一种的; 定时巡群据此切干活方式 (cloud-push 是仅推送)。 */
+export const templateRoute = (t: AgentTemplate, kind: AgentKind): ConnectRoute => t.routes.find((r) => kindOfRoute(r) === kind) ?? connectRoute(kind);
+/** 选中模板后高级设置里的干活方式: 只有定时巡群有, 其余原样。 */
+export const templateValues = (t: AgentTemplate, kind: AgentKind, v: ConnectValues = {}): ConnectValues => (kind === "cloud-poll" ? { ...v, mode: [templateRoute(t, kind) === "cloud-push" ? "push" : "full"] } : v);
+/** 填进任务框的原话: {群名} 换成当前群名 (没有时写 本群)。 */
+export const templateTask = (t: AgentTemplate, room = ""): string => t.task.split(TEMPLATE_VAR_ROOM).join(room.trim() || TEMPLATE_ROOM_FALLBACK);
+export const TEMPLATE_PICK = "任务模板";
+export const TEMPLATE_SAMPLE = "示例产物 · 演示数据";
+export const templateCadence = (t: AgentTemplate): string => `建议节奏: ${t.cadence}`;
