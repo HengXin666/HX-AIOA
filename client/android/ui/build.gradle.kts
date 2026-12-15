@@ -69,4 +69,6 @@ if (!desktopOnly) {
 // 截图渲染是 CI 截图 job 的大头, 按 CPU 分进程并行 (#669)
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+    // 旧版 runDesktopComposeUiTest 外面还包了一层默认 60 秒的 runTest, 测试里给的 testTimeout 管不到它; 琉璃大图在 CI 上单张就超过 60 秒
+    systemProperty("kotlinx.coroutines.test.default_timeout", "10m")
 }

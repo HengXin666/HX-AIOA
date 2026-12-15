@@ -71,7 +71,7 @@ private const val OUT = "build/outputs/roborazzi/feed"
 private const val SETTLE_MS = 1600L
 private const val TOAST_SETTLE_MS = 400L
 
-// 琉璃过渡层整张高图在 CI 上渲染很慢, 测试数量增长后 5 分钟也会超时
+// 琉璃过渡层整张高图在 CI 上单张超过 60 秒; 只管内层, 外层 runTest 的超时在 ui/build.gradle.kts
 private val SHOT_TIMEOUT = 10.minutes
 private const val WALL_DIM = 0.35f
 private val FX = JSONObject(File("../../../protocol/fixtures/feed/cards.json").readText())
