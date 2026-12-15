@@ -91,7 +91,7 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
       </div>
       <div className={`flex min-w-0 flex-1 flex-col ${mine ? "items-end" : "items-start"} ${follow}`} style={shift}>
         {head && <span className="aioa-msg-meta mb-1 flex items-center gap-1 px-0.5 text-xs text-muted-foreground">{meta}</span>}
-        {bare && quote}
+        {bare && quote && <div className="aioa-msg-quote mb-1.5 min-w-0 max-w-[78%] whitespace-normal">{quote}</div>}
         <div className={`relative flex max-w-[78%] items-end gap-1.5 ${mine ? "flex-row-reverse" : ""}`}>
           {bare ? (
             <div className={`flex min-w-0 flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>{children}</div>
