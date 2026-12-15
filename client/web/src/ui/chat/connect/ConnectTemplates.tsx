@@ -7,7 +7,8 @@ import { FeedCard } from "../feed/FeedCard";
 
 // 示例条目不属于任何群, 不读反馈信号
 const SAMPLE_GROUP = "";
-const LOADING_ROWS = 1;
+// 骨架与模板标签同形: 一排胶囊
+const LOADING_CHIPS = 4;
 
 /** 示例产物: 模板的 sample 当成一条推送, 用信息流同一张卡 (切点 ui.feed.card) 只读画出; 排在任务框下面, 不挡要改的任务。 */
 export function TemplateSample({ t }: { t: AgentTemplate }) {
@@ -38,7 +39,7 @@ export function ConnectTemplates({ list, error, retry, value, draft, disabled, o
         ) : error !== undefined ? (
           <KitError title={TEMPLATE_LOAD_FAIL} reason={error} onRetry={retry} />
         ) : (
-          <KitLoading rows={LOADING_ROWS} label={TEMPLATE_PICK} />
+          <KitLoading chips={LOADING_CHIPS} label={TEMPLATE_PICK} />
         )}
       </KitSection>
     </div>

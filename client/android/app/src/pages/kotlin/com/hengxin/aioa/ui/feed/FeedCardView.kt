@@ -54,7 +54,7 @@ fun linkChipText(links: List<Pair<String, String>>): String? = links.firstOrNull
 /**
  * 一条推送: 站点, 类别, 状态, 判词 (与 Web 同序: 类别 → 状态 → 判词), 收藏, 标题, 摘要, 要做什么, 迷你走势, 热度 / 截止 / 链接; 用过了的变淡。
  * 点卡片 [onOpen] (null), 点卡片上的链接 [onOpen] (那条链接); App 先出过渡层, 不直接进浏览器。
- * [readOnly] 是只读的示例 (接入页的模板示例产物, #705, 同 Web 不给 act): 同一张卡, 不给收藏与长按反馈菜单, 不写时间 (演示数据没有发布时刻)。
+ * [readOnly] 是只读的示例 (接入页的模板示例产物, #705, 同 Web 不给 act): 同一张卡, 不给收藏与长按反馈菜单, 不写时间 (演示数据没有发布时刻), 来源与类别标签照 Web 排。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -72,9 +72,12 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
         Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val site = it.site
-                if (site != null) siteIcon(site, 22.dp, true)
-                KText(site ?: it.source, c.textSecondary, 12, Modifier.weight(1f, fill = false))
-                if (it.kind != TAG_OTHER) SoftTag(LocalFeedTags.current.labelOf(it.kind), kindColor(it.kind))
+                // 只读示例与 Web 同排法: 来源在卡底, 类别是中性标签
+                if (!readOnly) {
+                    if (site != null) siteIcon(site, 22.dp, true)
+                    KText(site ?: it.source, c.textSecondary, 12, Modifier.weight(1f, fill = false))
+                }
+                if (it.kind != TAG_OTHER) SoftTag(LocalFeedTags.current.labelOf(it.kind), if (readOnly) c.textSecondary else kindColor(it.kind))
                 st?.let { s -> FeedStatusTag(s) }
                 it.verdict?.let { vd -> FeedVerdictTag(vd) }
                 if (used) SoftTag("用过了", c.textSecondary)
@@ -97,6 +100,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
         // 左下: 时间和计数 (拿不到的不画); 右下: 链接, 点了也先出过渡层
         Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (readOnly) KText(it.site ?: it.source, c.textSecondary, 12)
                 FeedMetas(it, time = !readOnly)
             }
             linkChipText(it.links)?.let { label -> LinkChip(label, Modifier.padding(start = 8.dp).widthIn(max = 160.dp)) { onOpen(it.links.first()) } }

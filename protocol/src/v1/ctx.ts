@@ -434,4 +434,5 @@ export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "pl
 export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}) });
 // featured: 接入弹窗与头像单独展示的产品 (实例设置 connectFeatured, 没设是默认), 成员读不了 /settings, 随这里下发 (#589); polls: 定时巡群名单 (#601), 不受外接读取开关与在听提示开关影响
 // templates: 接入弹窗的任务模板 (#705, 切点 agent.connect.templates, 实例设置 connectTemplates 没设是 agent-templates.json); 旧服务端没有这个字段, 两端按没有模板画
-export type CtxChatBots = { bots: CtxChatBot[]; polls: CtxPollAgent[]; featured: AgentFeatured; templates: AgentTemplate[] };
+// templatesError: 模板切点出错的原因 (此时 templates 为空); 只让模板区报错, 在读与单独展示的产品照常下发
+export type CtxChatBots = { bots: CtxChatBot[]; polls: CtxPollAgent[]; featured: AgentFeatured; templates: AgentTemplate[]; templatesError?: string };

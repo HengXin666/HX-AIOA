@@ -177,7 +177,7 @@ object ConnectTemplates {
     const val SAMPLE = "示例产物 · 演示数据"
     const val VAR_ROOM = "{群名}"
     const val CADENCE_LEAD = "节奏: "
-    const val DRAFT_KEPT = "你原来写的已存下, 点 自己写 换回"
+    const val DRAFT_KEPT = "你原来写的已存下, 点「自己写」换回"
     const val LOAD_FAIL = "任务模板没取到"
     private const val ROOM_FALLBACK = "本群"
     private const val PUSH_ROUTE = "cloud-push"

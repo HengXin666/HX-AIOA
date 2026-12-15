@@ -129,8 +129,12 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   }
   const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
   const settings = await c.core.config.settings();
-  const { templates } = await connectTemplates(c.core, { uid, channel, templates: templatesOf(settings[SETTING_CONNECT_TEMPLATES]) });
-  return json({ bots, polls, featured: featuredOf(settings[SETTING_CONNECT_FEATURED]), templates } satisfies CtxChatBots);
+  // 模板切面出错只让模板区报错 (#705), 不拖垮在读与产品清单
+  const tpl = await connectTemplates(c.core, { uid, channel, templates: templatesOf(settings[SETTING_CONNECT_TEMPLATES]) }).then(
+    (r) => ({ templates: r.templates }),
+    (e: unknown) => ({ templates: [], templatesError: e instanceof Error ? e.message : String(e) }),
+  );
+  return json({ bots, polls, featured: featuredOf(settings[SETTING_CONNECT_FEATURED]), ...tpl } satisfies CtxChatBots);
 }
 
 /** 一条消息里 @ 到的外接 Agent 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */

@@ -403,5 +403,5 @@ export const TEMPLATE_PICK = "任务模板";
 // 模板标签的第一个: 不用模板, 任务框自己写 (默认选中)
 export const TEMPLATE_NONE = "自己写";
 export const TEMPLATE_SAMPLE = "示例产物 · 演示数据";
-export const TEMPLATE_DRAFT_KEPT = "你原来写的已存下, 点 自己写 换回";
+export const TEMPLATE_DRAFT_KEPT = "你原来写的已存下, 点「自己写」换回";
 export const TEMPLATE_LOAD_FAIL = "任务模板没取到";

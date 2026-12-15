@@ -29,7 +29,8 @@ import org.json.JSONArray
 
 // 切点 ui.connect.templates (#705, 同 Web ConnectTemplates): 任务框上方的模板标签; 模板全由服务端下发, 这里不写模板文本
 const val POINT_CONNECT_TEMPLATES = "ui.connect.templates"
-private const val LOADING_ROWS = 1
+// 骨架与模板标签同形: 一排胶囊 (同 Web)
+private const val LOADING_CHIPS = 4
 
 // 示例条目不属于任何群: 没有反馈信号, 也不写
 private object SampleMarks : FeedMarkStore {
@@ -70,7 +71,7 @@ fun ConnectTemplatesView(list: List<AgentTemplate>?, err: String?, value: String
                 if (value != null && draft.isNotBlank()) KitText(ConnectTemplates.DRAFT_KEPT, color = c.textSecondary)
             }
             err != null -> KitError(err, title = ConnectTemplates.LOAD_FAIL, onRetry = onRetry)
-            else -> KitLoading(rows = LOADING_ROWS)
+            else -> KitLoading(chips = LOADING_CHIPS)
         }
     }
 }

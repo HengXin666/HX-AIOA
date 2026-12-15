@@ -116,13 +116,20 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val issued = remember { mutableStateListOf<String>() }
     val rejected = remember { mutableStateListOf<String>() }
     // 单独展示的产品与任务模板随本群在读一起读 (#589 #705); 读不到时产品只剩 其他, 模板区给原因与重试 (roomTry 加一重读)
+    // 模板切点出错 (templatesError) 只进模板区; 重试时已读到的产品留着, 只有模板区回到在读 (同 Web)
     var roomTry by remember { mutableIntStateOf(0) }
     var roomErr by remember { mutableStateOf<String?>(null) }
+    var roomReading by remember { mutableStateOf(true) }
+    var roomOf by remember { mutableStateOf<String?>(null) }
     val room by produceState<CtxRoomBots?>(null, group, roomTry) {
-        value = null
+        if (roomOf != group) value = null
+        roomReading = true
         roomErr = null
-        value = api.room(group).getOrElse { e -> roomErr = e.message ?: e.toString(); CtxRoomBots(emptyList(), AgentFeatured(emptyList(), emptyList())) }
+        value = api.room(group).getOrElse { e -> roomErr = e.message ?: e.toString(); CtxRoomBots(emptyList(), value?.featured ?: AgentFeatured(emptyList(), emptyList())) }
+        roomOf = group
+        roomReading = false
     }
+    val tplErr = (roomErr ?: room?.templatesError).takeIf { !roomReading }
     val bots = room?.bots.orEmpty()
     // 接哪个账号 (#640): 进页读一次已接入的网关与工作区 Agent; 读完前不给生成, 读不到按空 (允许只接本群)
     var tpick by remember { mutableStateOf<String?>(null) }
@@ -236,7 +243,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
             line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (route.gateway) targets else null, via = via, target = target?.value, quotas = quotas,
-            templates = room?.templates?.takeIf { roomErr == null }, templatesErr = roomErr, template = tpl, draft = draft,
+            templates = room?.templates?.takeIf { !roomReading && tplErr == null }, templatesErr = tplErr, template = tpl, draft = draft,
             // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
             progress = if (target != null && slot != null && cred == null && (busy == slot || ConnectWs.canRotate(err, target.target))) ConnectProgress.steps(null, issuing = busy == slot, err = err.takeIf { ConnectWs.canRotate(err, target.target) }) else null,
         ),

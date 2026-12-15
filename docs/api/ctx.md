@@ -214,7 +214,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 账号登录态, 看得到这个群的人都能调 (主人按主人可见规则, 子号是成员或按 #259 看得到群所在项目); 读不到的群与只有接入 key 的调用 403。
 
-`CtxChatBots` = `{"bots": CtxChatBot[], "polls": CtxPollAgent[], "featured": AgentFeatured, "templates": AgentTemplate[]}` (`featured` 是生效的单独展示清单, 见上面 `connectFeatured`; `templates` 是生效的任务模板, 见上面 `connectTemplates`, 旧服务端没有这个字段时两端不画模板), `bots` 列出范围覆盖本群, 没过期, 颁发账号仍看得到本群, 且群没关外接 (`ctx: false`) 的令牌:
+`CtxChatBots` = `{"bots": CtxChatBot[], "polls": CtxPollAgent[], "featured": AgentFeatured, "templates": AgentTemplate[], "templatesError"?: string}` (`featured` 是生效的单独展示清单, 见上面 `connectFeatured`; `templates` 是生效的任务模板, 见上面 `connectTemplates`, 旧服务端没有这个字段时两端不画模板; 切点 `agent.connect.templates` 出错时 `templates` 为空并带 `templatesError` (原因), 其余字段照常, 两端只让模板区报错), `bots` 列出范围覆盖本群, 没过期, 颁发账号仍看得到本群, 且群没关外接 (`ctx: false`) 的令牌:
 
 ```json
 { "bots": [{ "id": "ctx:ctx_ab12", "name": "小明的助手", "issuer": { "id": "u_abc", "name": "小明" }, "canMention": true }] }

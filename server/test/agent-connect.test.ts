@@ -274,6 +274,10 @@ test("任务模板 (#705): 随本群在读下发, 实例设置 connectTemplates 
   Object.assign(t.core, { l2a: { aspects: (p: string) => (p === "agent.connect.templates" ? [aspect] : []) } });
   assert.deepEqual((await t.bots()).templates.map((x) => x.name), ["插件·组内周报"]);
   assert.deepEqual(seen, [`${A}@${G1}`], "切面拿到打开弹窗的人与群");
+  // 切面出错只让模板区报错: 在读与产品清单照常下发
+  Object.assign(t.core, { l2a: { aspects: (p: string) => (p === "agent.connect.templates" ? [{ plugin: "p", run: async () => Promise.reject(new Error("插件读模板超时")) }] : []) } });
+  const broken = await t.bots();
+  assert.deepEqual([broken.templates, broken.templatesError, broken.featured], [[], "插件读模板超时", FEATURED_PRODUCTS]);
   assert.equal(await patch({ [SETTING_CONNECT_TEMPLATES]: null }), 200);
   Object.assign(t.core, { l2a: undefined });
   assert.deepEqual((await t.bots()).templates, DEFAULT_TEMPLATES, "删掉设置回到仓库自带的");

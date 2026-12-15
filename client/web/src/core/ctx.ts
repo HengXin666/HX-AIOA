@@ -34,8 +34,8 @@ export type CtxSnapshot = { grants: CtxGrant[] | null; filters: CtxFilter[] | nu
 class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
-  // templates: 本群的任务模板 (#705, 切点 agent.connect.templates); 旧服务端不带时是空, 两端不写模板文本; 没读到时不填, 原因记在 failed
-  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls"> & { templates?: AgentTemplate[] }>();
+  // templates: 本群的任务模板 (#705, 切点 agent.connect.templates); 旧服务端不带时是空, 两端不写模板文本; 没读到时不填, 原因记在 failed, 只是模板切点出错记在 templatesError
+  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls" | "templatesError"> & { templates?: AgentTemplate[] }>();
   private failed = new Map<string, string>();
   // 实例设置 connectFeatured (#589), 随本群在读下发; null = 还没读到, 不先按协议默认画 (#603, 同安卓)
   private shown: AgentFeatured | null = null;
@@ -128,11 +128,12 @@ class CtxStore {
   /** 本群接入弹窗的任务模板 (#705), 与在读一起读; list 为 undefined 且没有 error 是正在读。 */
   chatTemplates(channel: string): { list?: AgentTemplate[]; error?: string } {
     this.chatBots(channel);
-    const error = this.failed.get(channel);
-    return error === undefined ? { list: this.rooms.get(channel)?.templates } : { error };
+    const room = this.rooms.get(channel);
+    const error = this.failed.get(channel) ?? room?.templatesError;
+    return error === undefined ? { list: room?.templates } : { error };
   }
 
-  /** 本群在读没读到时重读 (模板区的重试)。 */
+  /** 本群在读没读到时重读 (模板区的重试); 已读到的单独展示产品留着, 产品区不跟着回到在读。 */
   retryRoom(channel: string): void {
     this.failed.delete(channel);
     this.rooms.delete(channel);
@@ -161,7 +162,7 @@ class CtxStore {
     this.loading.add(channel);
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
-      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [], templates: r?.templates ?? [] });
+      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [], templates: r?.templates ?? [], ...(r?.templatesError ? { templatesError: r.templatesError } : {}) });
       this.failed.delete(channel);
       // 旧服务端不带 featured 时按协议默认, 同安卓 CtxJson.featured
       this.shown = r?.featured ?? FEATURED_PRODUCTS;
