@@ -7,6 +7,7 @@ import {
   PATH_CTX_GRANT,
   PATH_CTX_GRANTS,
   type AgentFeatured,
+  type AgentTemplate,
   type CtxChatBot,
   type CtxChatBots,
   type CtxPollAgent,
@@ -33,7 +34,8 @@ export type CtxSnapshot = { grants: CtxGrant[] | null; filters: CtxFilter[] | nu
 class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
-  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls">>();
+  // templates: 本群的任务模板 (#705, 切点 agent.connect.templates); 旧服务端不带时是空, 两端不写模板文本
+  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls" | "templates">>();
   // 实例设置 connectFeatured (#589), 随本群在读下发; null = 还没读到, 不先按协议默认画 (#603, 同安卓)
   private shown: AgentFeatured | null = null;
   private loading = new Set<string>();
@@ -122,13 +124,19 @@ class CtxStore {
     return this.rooms.get(channel)?.polls;
   }
 
+  /** 本群接入弹窗的任务模板 (#705), 与在读一起读; undefined = 正在读。 */
+  chatTemplates(channel: string): AgentTemplate[] | undefined {
+    this.chatBots(channel);
+    return this.rooms.get(channel)?.templates;
+  }
+
   featured(): AgentFeatured | null {
     return this.shown;
   }
 
   /** 假数据与测试直接塞一份。 */
   seedBots(channel: string, bots: CtxChatBot[], polls: CtxPollAgent[] = []): void {
-    this.rooms.set(channel, { bots, polls });
+    this.rooms.set(channel, { bots, polls, templates: [] });
     this.set({});
   }
 
@@ -144,11 +152,11 @@ class CtxStore {
     this.loading.add(channel);
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
-      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [] });
+      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [], templates: r?.templates ?? [] });
       // 旧服务端不带 featured 时按协议默认, 同安卓 CtxJson.featured
       this.shown = r?.featured ?? FEATURED_PRODUCTS;
     } catch {
-      this.rooms.set(channel, { bots: [], polls: [] });
+      this.rooms.set(channel, { bots: [], polls: [], templates: [] });
     } finally {
       this.loading.delete(channel);
       this.set({});
@@ -202,6 +210,12 @@ export function useCtxFilters(): CtxFilter[] | null {
     if (filters === null) void ctx.loadFilters().catch(() => undefined);
   }, [filters]);
   return filters;
+}
+
+/** 接入弹窗的任务模板 (#705, 随本群在读一起读); undefined = 还没读到。 */
+export function useTemplates(channel: string): AgentTemplate[] | undefined {
+  useCtxSnap();
+  return ctx.chatTemplates(channel);
 }
 
 /** 接入弹窗与 Agent 头像单独展示的产品 (实例设置, 随本群在读一起读); null = 还没读到。 */

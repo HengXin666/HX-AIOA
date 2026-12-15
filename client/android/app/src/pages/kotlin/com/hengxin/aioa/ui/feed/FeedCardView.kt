@@ -54,10 +54,11 @@ fun linkChipText(links: List<Pair<String, String>>): String? = links.firstOrNull
 /**
  * 一条推送: 站点, 类别, 状态, 判词 (与 Web 同序: 类别 → 状态 → 判词), 收藏, 标题, 摘要, 要做什么, 迷你走势, 热度 / 截止 / 链接; 用过了的变淡。
  * 点卡片 [onOpen] (null), 点卡片上的链接 [onOpen] (那条链接); App 先出过渡层, 不直接进浏览器。
+ * [readOnly] 是只读的示例 (接入页的模板示例产物, #705, 同 Web 不给 act): 同一张卡, 不给收藏与长按反馈菜单。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifier, flat: Boolean = false, onOpen: (Pair<String, String>?) -> Unit) = Point(POINT_FEED_CARD) {
+fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifier, flat: Boolean = false, readOnly: Boolean = false, onOpen: (Pair<String, String>?) -> Unit) = Point(POINT_FEED_CARD) {
     val c = Aioa.colors
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     val used = marks.has(MARK_USED, it.key)
@@ -79,7 +80,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
                 if (used) SoftTag("用过了", c.textSecondary)
                 marks.facts(it.key).label?.let { l -> SoftTag(LABEL_TEXT.getValue(l), c.textSecondary) }
             }
-            Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).requiredSize(36.dp).clip(CircleShape).clickable { marks.toggle(MARK_STAR, it.key) }, contentAlignment = Alignment.Center) {
+            if (!readOnly) Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).requiredSize(36.dp).clip(CircleShape).clickable { marks.toggle(MARK_STAR, it.key) }, contentAlignment = Alignment.Center) {
                 Icon("star", if (star) c.warning else c.textSecondary, 17.dp)
             }
         }
@@ -102,7 +103,8 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
         }
     }
     // 长按出反馈菜单 (#678)
-    FeedMenuBox(marks, it) { open ->
+    if (readOnly) Card(modifier, onClick = { onOpen(null) }, content = body)
+    else FeedMenuBox(marks, it) { open ->
         if (flat) Column(modifier.combinedClickable(onLongClick = open) { onOpen(null) }.padding(12.dp).alpha(fade), content = body)
         else Card(modifier.alpha(fade), onClick = { onOpen(null) }, onLongClick = open, content = body)
     }

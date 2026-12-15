@@ -135,7 +135,7 @@ object ConnectRoutes {
 
     data class TaskField(val label: String, val hint: String, val required: Boolean)
     val POLL_TASK = TaskField("每轮做什么", "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声", true)
-    val TOKEN_TASK = TaskField("要它做什么 (可不写)", "比如: 帮我盯这个群里的报错, 有人 @ 你时先读前文再回复; 不写就只在被 @ 时按群里的话干活", false)
+    val TOKEN_TASK = TaskField("要它做什么", "比如: 帮我盯这个群里的报错, 有人 @ 你时先读前文再回复; 不写就只在被 @ 时按群里的话干活", false)
     fun task(r: Route): TaskField = if (r.taskRequired) POLL_TASK else TOKEN_TASK
 
     // 怎么交给它 (同协议 CONNECT_VIA_*): 有网关账号时两条路都给; 直接发送要选账号, 复制提示词就复制一句话并等接入
@@ -149,6 +149,42 @@ object ConnectRoutes {
     const val WAIT_NOTE = "把复制的那句发给 Agent, 它一接上这里就变成已接入"
     fun viaDefault(r: Route, targets: Int): String = if (r.gateway && targets > 0) VIA_SEND else VIA_COPY
     const val TARGET_POLL_NOTE = "整段接入语发到这个账号的新对话, 它照着装好并建定时任务"
+}
+
+/** 任务模板 (#705, 同协议 AgentTemplate): 服务端经切点 agent.connect.templates 随本群在读下发, App 不写模板文本; sample 是 FeedData 原样, 由信息流卡片画。 */
+data class AgentTemplate(val id: String, val name: String, val line: String, val routes: List<String>, val task: String, val cadence: String, val sample: org.json.JSONObject)
+
+// 照协议 agent-connect.ts 的 templatesFor / templateRoute / templateValues / templateTask 移植, 单测 AgentConnectTest 核对文案与协议同值
+object ConnectTemplates {
+    const val PICK = "任务模板"
+    const val NONE = "自己写"
+    const val SAMPLE = "示例产物 · 演示数据"
+    const val VAR_ROOM = "{群名}"
+    private const val ROOM_FALLBACK = "本群"
+    private const val PUSH_ROUTE = "cloud-push"
+    fun cadence(t: AgentTemplate): String = "建议节奏: ${t.cadence}"
+    private fun kindOf(route: String): String = if (route == PUSH_ROUTE) AgentKind.CLOUD_POLL.wire else route
+
+    /** 这种 Agent 能用的模板, 保持服务端给的顺序。 */
+    fun fits(list: List<AgentTemplate>, k: AgentKind): List<AgentTemplate> = list.filter { t -> t.routes.any { kindOf(it) == k.wire } }
+
+    /** 选中后这种 Agent 用的接法: 模板列的第一个属于这一种的。 */
+    fun route(t: AgentTemplate, k: AgentKind): String = t.routes.firstOrNull { kindOf(it) == k.wire } ?: ConnectRoutes.of(k).wire
+
+    /** 选中后的高级设置: 定时巡群按模板切干活方式 (cloud-push 是仅推送), 其余原样。 */
+    fun values(t: AgentTemplate, k: AgentKind, v: Map<String, List<String>>): Map<String, List<String>> =
+        if (k == AgentKind.CLOUD_POLL) v + ("mode" to listOf(if (route(t, k) == PUSH_ROUTE) "push" else "full")) else v
+
+    /** 填进任务框的原话: {群名} 换成当前群名, 没有时写 本群。 */
+    fun task(t: AgentTemplate, room: String): String = t.task.replace(VAR_ROOM, room.trim().ifEmpty { ROOM_FALLBACK })
+
+    /** 本群在读回应里的 templates (服务端已校验); 缺字段 (旧服务端) 或坏项跳过, 不补默认。 */
+    fun parse(a: org.json.JSONArray?): List<AgentTemplate> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+        val o = a?.optJSONObject(i) ?: return@mapNotNull null
+        val routes = o.optJSONArray("routes")?.let { r -> (0 until r.length()).map { r.optString(it) } }.orEmpty()
+        val sample = o.optJSONObject("sample") ?: return@mapNotNull null
+        AgentTemplate(o.optString("id").ifEmpty { return@mapNotNull null }, o.optString("name"), o.optString("line"), routes, o.optString("task"), o.optString("cadence"), sample)
+    }
 }
 
 /** 群的工作区映射对接入窗口的三种样子 (#612 P8, 同协议 ConnectWorkspace): 没有 / 在线 / 离线; 读不到按没有。 */

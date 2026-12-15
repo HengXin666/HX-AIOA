@@ -1,11 +1,11 @@
-import { AGENT_NAME_TAKEN, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_ACCOUNTS, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_PROJECT_MESSAGES, PATH_CLOUD_AGENT_PROJECTS, PATH_CLOUD_AGENT_RUNS, PATH_CLOUD_AGENT_WORKSPACE, type CtxGrant, PATH_CTX_GRANTS, type CloudAccountQuota, type CloudMessage, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
+import { AGENT_NAME_TAKEN, DEFAULT_TEMPLATES, FAMILY_PRODUCTS, FEATURED_PRODUCTS, PATH_CHAT_AGENTS, PATH_CHAT_CTX, PATH_CHAT_WORKSPACE, PATH_CLOUD_AGENT_ACCOUNTS, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_PROJECT_MESSAGES, PATH_CLOUD_AGENT_PROJECTS, PATH_CLOUD_AGENT_RUNS, PATH_CLOUD_AGENT_WORKSPACE, type CtxGrant, PATH_CTX_GRANTS, type CloudAccountQuota, type CloudMessage, type ChatWorkspace, type AgentFeatured, type CtxChatBots, agentSetupLine, agentSetupUrl, type AgentJoinedFrame, type CloudMode, type CtxGrantIssued, type OnboardResult } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { link } from "../../core/link";
 import { MOCK_USERS } from "../../core/projects-mock";
 import { AgentConnect, type ConnectStart } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群 (有网关账号时也能选账号直送, #693), &task=... 预填任务 (所有种类都有任务框); 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删); &accounts=100 造多账号列表 (最多 300), 用来看列表内滚动; 额度按账号取 (#653): Hark 账号正常, Muse 账号低, 多出来的账号轮着 正常 / 偏低 / 出错 / 取不到, Grok 没绑账号取不到, &quota=slow 一直在读; &live=1 选了账号点 接入 后网关已送到, 进实时视图 (假对话与单账号额度), &live=1&quota=error 账号条上额度出错; 接入进度 (#653): &live=1 停在第 4 步 (已回复, 等打开链接), &stage=opened 停在第 5 步, &joined=1 (live 时 3 秒后) 全部完成; &deliverfail=1 网关没送到, 停在第 2 步给换 IP, 再加 &rotatefail=1 换 IP 也失败 (按钮留着能再试); &quota=empty 账号有额度接口但没有数据 (无额度数据); &via=copy 默认选复制提示词, &push=1 定时巡群干活方式选仅推送, &slow=1 颁发一直不回 (看颁发中)
+// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群 (有网关账号时也能选账号直送, #693), &task=... 预填任务 (所有种类都有任务框); 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删); &accounts=100 造多账号列表 (最多 300), 用来看列表内滚动; 额度按账号取 (#653): Hark 账号正常, Muse 账号低, 多出来的账号轮着 正常 / 偏低 / 出错 / 取不到, Grok 没绑账号取不到, &quota=slow 一直在读; &live=1 选了账号点 接入 后网关已送到, 进实时视图 (假对话与单账号额度), &live=1&quota=error 账号条上额度出错; 接入进度 (#653): &live=1 停在第 4 步 (已回复, 等打开链接), &stage=opened 停在第 5 步, &joined=1 (live 时 3 秒后) 全部完成; &deliverfail=1 网关没送到, 停在第 2 步给换 IP, 再加 &rotatefail=1 换 IP 也失败 (按钮留着能再试); &quota=empty 账号有额度接口但没有数据 (无额度数据); &via=copy 默认选复制提示词, &push=1 定时巡群干活方式选仅推送, &slow=1 颁发一直不回 (看颁发中); 任务模板 (#705) 用仓库自带的 agent-templates.json, &tpl=none 服务端没给模板, &tpl=<模板 id> 打开时选好这个模板
 const CHANNEL = "c_demo";
 const REF = "ctx_demo";
 const SERVER_TAKEN = "早报";
@@ -14,7 +14,7 @@ const q = new URLSearchParams(location.search);
 const line = (secret: string) => agentSetupLine(agentSetupUrl(BASE, secret));
 
 const MINE: AgentFeatured = { local: ["gemini"], cloud: ["manus", "hark"] };
-const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true, joined: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS };
+const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true, joined: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS, templates: q.get("tpl") === "none" ? [] : [...DEFAULT_TEMPLATES] };
 const WS = q.get("workspace");
 const WS_FAIL = Number(q.get("wsfail") ?? 0);
 const NO_GW = q.get("nogw") === "1";
@@ -114,6 +114,6 @@ export default function OnboardHarness() {
   }, []);
   const family = q.get("family") === "local" ? "local" : "cloud";
   const product = FAMILY_PRODUCTS[family].find((p) => p === q.get("product"));
-  const start: ConnectStart = { family, mode: (q.get("mode") ?? "user") as CloudMode, ...(product ? { product } : {}), ...(q.get("task") ? { task: q.get("task")! } : {}), ...(q.get("via") === "copy" ? { via: "copy" as const } : {}), ...(q.get("push") === "1" ? { values: { mode: ["push"] } } : {}) };
+  const start: ConnectStart = { family, mode: (q.get("mode") ?? "user") as CloudMode, ...(product ? { product } : {}), ...(q.get("task") ? { task: q.get("task")! } : {}), ...(q.get("via") === "copy" ? { via: "copy" as const } : {}), ...(q.get("push") === "1" ? { values: { mode: ["push"] } } : {}), ...(q.get("tpl") && q.get("tpl") !== "none" ? { template: q.get("tpl")! } : {}) };
   return <div className="h-screen w-full bg-background">{ready && <AgentConnect channel={CHANNEL} start={start} onClose={() => undefined} canPoll />}</div>;
 }

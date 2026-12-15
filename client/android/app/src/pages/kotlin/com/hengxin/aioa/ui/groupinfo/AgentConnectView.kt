@@ -68,6 +68,8 @@ import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.picks
 import com.hengxin.aioa.proto.shown
 import com.hengxin.aioa.proto.AgentFeatured
+import com.hengxin.aioa.proto.AgentTemplate
+import com.hengxin.aioa.proto.ConnectTemplates
 
 // 接入 Agent 页的画法 (#534 #571 #572 #586): App 的 AgentConnectPage 管状态与颁发, 这里只按 ConnectView 排版; :ui 的截图测试也编这个文件, 截的就是真页面
 // 同 Web connect-model: 两个 tab 都先点用的是哪个产品, 再给名称与默认收起的高级设置 (表在 proto/AgentConnect); 每种都有任务框 (接法表 ConnectRoutes, #693); 都点 生成一句话 才颁发
@@ -125,6 +127,9 @@ data class ConnectView(
     val quotas: Map<String, ConnectQuota> = emptyMap(),
     // 切点 ui.connect.progress (#653): 选了网关账号时颁发与送达的进度 (送不到停在第 2 步); null 不画
     val progress: List<ConnectStep>? = null,
+    // 任务模板 (#705, 服务端下发的全部); null = 还在读; template 是选中的 id
+    val templates: List<AgentTemplate>? = null,
+    val template: String? = null,
 ) {
     val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
     // 接法表 (#693): 能不能直送, 任务框文案与是否必填
@@ -137,6 +142,9 @@ data class ConnectView(
     val withWs: Boolean get() = offered && wsOn
     // 切点 ui.connect.rotate-retry (#654 盲审): 选了网关账号后失败的重试方式, 底部主按钮唯一入口; null 是没失败或没选账号
     val retry: String? get() = if (line != null || copied) null else ConnectWs.retryOf(err, shownTargets.firstOrNull { it.value == target }?.target)
+    // 只列这种 Agent 能用的模板; 换种类后不适用就当没选
+    val fits: List<AgentTemplate>? get() = templates?.let { ConnectTemplates.fits(it, kind) }
+    val templateNow: String? get() = template?.takeIf { id -> fits?.any { it.id == id } == true }
     val targetReady: Boolean get() = !route.gateway || (targets != null && (shownTargets.isEmpty() || target != null))
     val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (!ConnectRoutes.task(route).required || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
 }
@@ -291,6 +299,7 @@ fun AgentConnectView(
     onMode: (CloudMode) -> Unit = {},
     onPick: (AgentProduct) -> Unit = {},
     onTask: (String) -> Unit = {},
+    onTemplate: (String?) -> Unit = {},
     onName: (String) -> Unit = {},
     onValues: (Map<String, List<String>>) -> Unit = {},
     onWorkspace: (Boolean) -> Unit = {},
@@ -383,6 +392,7 @@ fun AgentConnectView(
                         if (note.isNotEmpty() && v.target == null) {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(note, KitTone.Primary, icon = "message-square") else KitText(note, color = c.textSecondary)
                         }
+                        ConnectTemplatesView(v.fits, v.templateNow, !v.locked, now, onTemplate)
                         // 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 名称与高级设置往后放
                         val tf = ConnectRoutes.task(v.route)
                         Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)

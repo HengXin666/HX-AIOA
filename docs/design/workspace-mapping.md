@@ -200,7 +200,8 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.reply.archive` | (颁发人, 网关, 账号, 对话, 回复全文, 状态) → 转了几条 | core 不转; hxoa 插件找到绑定这个对话的授权, 以它的身份发进它接入的群 ("归档 · 名字 回复"); 网关回调落定时调 | #641 |
 | `agent.mention.status` | (令牌 id, 群, 消息 seq, 发消息的人) → `MentionDelivery` (已送达 / 等它来取 / 送达失败 + 原因) | `CtxService.status`: 令牌没了, 没接入, 不收 @ (只读, 或 Hark 这类只接主人对话), 不收这人的 @, 没触发是失败; 送达记录到了这条是已送达, 否则等它来取; 两端在自己发的 @ 消息下显示, 点开临时对话 | #661 |
 | `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文, 附件 `files?`) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target` (这条只结构化 @ 了它自己时正文删掉 `@它的名字`, 还 @ 了别人时原样) (附件里的图片读成 base64 放进 `media`, 转不了的在正文留占位, #691), 记 `ctx_bridge`, 发不出去记失败; 否则不接, 照 listen 送达 | #672 |
-| `agent.mention.reply` | (令牌, 群, seq, 回复正文, ok, more?, 附件 `files?`) → `{ posted }` | `CtxService.reply`: 网关回调对上桥接转发时以它的身份发回原群并引用 seq (正文为空时引用落在第一条附件上); 回复里的附件已由 `replyParts` 存成本群文件, 正文之后各成一条与人发图片同结构的文件消息 (#696); 之后盯网关会话取回的后续回复 (more, #681) 的正文接在首段那条上原地更新 (dedupeKey `bridge:<seq>`, 满 8000 字另起 `#2`), 群里一回合一条; 出错不发, 状态行写原因 | #672 #681 |
+| `agent.connect.templates` | (接入人, 群, 模板清单) → 模板清单 | core 原样给; 入参是实例设置 `connectTemplates` 或仓库自带的 `agent-templates.json`, 随 `GET /chats/{channel}/ctx` 的 `templates` 下发 | #705 |
+| `agent.mention.reply` | (令牌, 群, seq, 回复正文, ok, more?, 附件 `files?`) → `{ posted }` | `CtxService.reply`: 网关回调对上桥接转发时以它的身份发回原群并引用 seq (正文为空时引用落在第一条附件上); 回复里的附件已由 `replyParts` 存成本群文件, 正文之后各成一条与人发图片同结构的文件消息 (#696); 之后盯网关会话取回的后续回复 (more, #681) 的正文接在首段那条上原地更新 (dedupeKey `bridge:<seq>`, 满 8000 字另起 `#2`), 群里一回合一条; 正文里整段或一个代码块是信息流 JSON 时拆成一条信息流消息 (`feedOfReply`, #705); 出错不发, 状态行写原因 | #672 #681 #705 |
 | `agent.mention.work` | (令牌, 群, 它在本群最近的转发记录, 现在) → `{ work?, until? }` | 协议 `ctxBridgeWork`: 回合还在进行 (`ctxBridgeTurnOpen`: 等回调没过 31 分钟, 或回调后还在盯会话) 是工作中, 等回调的截止按最新一次; 否则 2 分钟内落定的失败或超时带原因; 结果并进在线状态 `typing`, 两端状态行与右栏显示; 转发与回调落定时重算 | #681 |
 | `agent.grant.scope` | (颁发人, 种类, 产品, 请求的权限与谁能 @, `workspace`) → (权限, 谁能 @) | Hark 这类没选网关账号 (`manual`) 只留读与发 (发只归档每轮回复); 选了账号 (#640) 走网关只读, 回复由 `agent.reply.archive` 转; 谁能 @ 只有我; 插件可放宽或收紧 | #635 |
 | `agent.grant.issue` | (颁发请求, `workspace`) → 外接令牌 + `AgentLink` | 第 5 节, 第二步失败回滚 | P7 |
@@ -239,6 +240,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
 | `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |
+| `ui.connect.templates` | 接入窗口 → 任务框上方的模板标签与示例产物 | "自己写" + 下发的模板, 选中填任务, 示例产物用信息流卡只读画出; Web `connect/ConnectTemplates.tsx`, 安卓 `groupinfo/ConnectTemplatesView.kt` | #705 |
 | `ui.connect.target-open` | 接入窗口 → 选中账号详情按钮 | 直达云 Agent 里这个账号 | #647 |
 | `ui.connect.rotate-retry` | 接入时网关没送到 (多半出口 IP 被拦) | 错误下给 "换一个可用 IP 再接入": 换该账号出口 IP, 换成就重新接入 | Web `AgentConnect.tsx`, 安卓 `groupinfo/AgentConnect.kt` (#651) |
 | `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 一列账号行 (头像带忙闲点, 名称, 邮箱 · 忙闲, 额度标签), 分组标题一行小字, 选中行高亮打勾, 标题行右侧直达云 Agent; 账号多时列表内搜索并滚动; 只有一个候选或同名时默认选中; 有网关必选 | #640 #653 |

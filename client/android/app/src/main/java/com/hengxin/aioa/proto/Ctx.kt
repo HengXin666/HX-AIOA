@@ -245,4 +245,5 @@ data class CtxIssuer(val id: String, val name: String)
 data class CtxPollAgent(val name: String, val sourceId: String, val product: String? = null, val plugin: String? = null)
 
 /** 本群在读的外接机器人, 加上弹窗与头像单独展示的产品 (服务端一起下发, #589) 与定时巡群名单 (#601)。 */
-data class CtxRoomBots(val bots: List<CtxChatBot>, val featured: AgentFeatured, val polls: List<CtxPollAgent> = emptyList())
+// templates: 接入页的任务模板 (#705), 旧服务端没有时为空
+data class CtxRoomBots(val bots: List<CtxChatBot>, val featured: AgentFeatured, val polls: List<CtxPollAgent> = emptyList(), val templates: List<AgentTemplate> = emptyList())

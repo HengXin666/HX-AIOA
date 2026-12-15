@@ -104,6 +104,8 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     var rotateErr by remember { mutableStateOf<String?>(null) }
     var joined by remember { mutableStateOf("") }
     var joinedAt by remember { mutableStateOf<Long?>(null) }
+    // 选中的任务模板 (#705): 模板随本群在读下发
+    var tpl by remember { mutableStateOf<String?>(null) }
     // 接入进度 "已等多久" 每秒走一格
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(TICK_MS); now = System.currentTimeMillis() } }
@@ -152,6 +154,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val current by rememberUpdatedState(slot)
     val cred = slot?.let { creds[it] }
     // 名字只在本群判重名 (#586): 默认名避开群里所有 Agent, 我在别的群的令牌不算
+    val roomTitle = model.groups.directory.metas[group]?.title.orEmpty()
     val inRoom = AgentConnect.roomNames(bots.map { it.label }, model.groups.directory.metas[group]?.agents.orEmpty().map { it.name })
     val typed = slot?.let { names[it] }
     val base = slot?.let { typed ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
@@ -217,12 +220,23 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (route.gateway) targets else null, via = via, target = target?.value, quotas = quotas,
             // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
+            templates = room?.templates, template = tpl,
             progress = if (target != null && slot != null && cred == null && (busy == slot || ConnectWs.canRotate(err, target.target))) ConnectProgress.steps(null, issuing = busy == slot, err = err.takeIf { ConnectWs.canRotate(err, target.target) }) else null,
         ),
         onFamily = { family = it },
         onMode = { mode = it },
         onPick = { picked[family] = it },
         onTask = { v -> edit { task = v } },
+        // 选模板 (#705, 同 Web): 任务框填它的原话 ({群名} 换成本群名), 定时巡群按它切干活方式; 选 自己写 只取消, 任务框留着
+        onTemplate = { id ->
+            edit {
+                tpl = id
+                room?.templates?.let { ConnectTemplates.fits(it, kind) }?.firstOrNull { it.id == id }?.let { t ->
+                    task = ConnectTemplates.task(t, roomTitle)
+                    values[kind] = ConnectTemplates.values(t, kind, opts)
+                }
+            }
+        },
         onName = { v -> edit { slot?.let { names[it] = v } } },
         onValues = { v -> edit { values[kind] = v } },
         onWorkspace = { on -> edit { wsOn = on; err = null } },

@@ -347,5 +347,7 @@ export const templateValues = (t: AgentTemplate, kind: AgentKind, v: ConnectValu
 /** 填进任务框的原话: {群名} 换成当前群名 (没有时写 本群)。 */
 export const templateTask = (t: AgentTemplate, room = ""): string => t.task.split(TEMPLATE_VAR_ROOM).join(room.trim() || TEMPLATE_ROOM_FALLBACK);
 export const TEMPLATE_PICK = "任务模板";
+// 模板标签的第一个: 不用模板, 任务框自己写 (默认选中)
+export const TEMPLATE_NONE = "自己写";
 export const TEMPLATE_SAMPLE = "示例产物 · 演示数据";
 export const templateCadence = (t: AgentTemplate): string => `建议节奏: ${t.cadence}`;

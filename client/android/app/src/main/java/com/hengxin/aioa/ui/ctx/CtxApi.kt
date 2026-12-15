@@ -87,7 +87,7 @@ class CtxApi(private val context: Context) {
 
     /** 同上, 带单独展示的产品 (接入弹窗与群资料的头像用)。 */
     suspend fun room(channel: String): Result<CtxRoomBots> =
-        call(GET, listOf(Ctx.SEG_CHATS, channel, Ctx.SEG_CHAT_CTX)).toResult { CtxRoomBots(CtxJson.bots(it), CtxJson.featured(it), CtxJson.polls(it)) }
+        call(GET, listOf(Ctx.SEG_CHATS, channel, Ctx.SEG_CHAT_CTX)).toResult { CtxRoomBots(CtxJson.bots(it), CtxJson.featured(it), CtxJson.polls(it), com.hengxin.aioa.proto.ConnectTemplates.parse(it.optJSONArray("templates"))) }
 
     suspend fun revoke(id: String): Result<Unit> = call(DELETE, listOf(Ctx.SEG_GRANTS, id)).toResult { }
 
