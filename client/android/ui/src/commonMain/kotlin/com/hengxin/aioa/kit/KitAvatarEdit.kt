@@ -58,6 +58,8 @@ fun KitAvatarEdit(
     modifier: Modifier = Modifier,
     seed: String = label,
     progress: Float? = null,
+    // 有图时也画可换角标 (管理弹层等入口, 同 Web KitAvatarEdit badge); 默认只在没图时画
+    badge: Boolean = false,
 ) {
     val c = Aioa.colors
     val pick = rememberKitImagePicker()
@@ -136,7 +138,7 @@ fun KitAvatarEdit(
                 }
             } else Spinner(size * BADGE, c.text)
         }
-        if (editable && o == null && shown == null && !saving) {
+        if (editable && o == null && (badge || shown == null) && !saving) {
             Box(Modifier.align(Alignment.BottomEnd).size(size * BADGE).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
                 Icon("image", c.onAccent, size * BADGE * BADGE * 2)
             }

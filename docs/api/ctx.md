@@ -193,7 +193,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 | --- | --- |
 | `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
 | `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{kind?, name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?, workspace?, target?, task?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt, workspace?}`; `kind` 是 `local` / `cloud-user`; 没给时按 `product` 推导 (只在一张清单里的产品, 协议 `tokenKindOf`), 认不出或别的值 400, 不兜底成本地 (#586); `name` 去首尾空白后 1 到 `AGENT_NAME_MAX` (32) 字, 空白或超长 400; 范围是群时只与这个群里的 Agent (在读的令牌, 含别人的与覆盖本群的项目 / 工作区 / 域令牌, 与本群定时巡群) 判重名, 409 `AGENT_NAME_TAKEN`; 其它范围与范围内它读得到的每个群里的 Agent 判重名, 同样 409 `AGENT_NAME_TAKEN` (#593), 与我在同一范围没过期的令牌重名也 409; 我在范围外的群用过的名字不算; 判重名与落库之间没有 await, 同名请求并发时只成一个 (#592); 重名按协议 `agentNameKey` (去首尾空白, 不分大小写) 判; 不给时用产品名 (点 其他 用种类名) 并避开这些名字 (加序号); `perms` 超出种类上限 (`permsAllowed`) 400; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 是主人在接入窗口里点的产品 (#413 #571): 本地 Agent 取 `CTX_PRODUCTS`, 决定网页指引用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不传按 `other` (`ctx-grant`); 用户触发的云 Agent 取 `CLOUD_PRODUCTS`, 指引都用 `cloud-user`; 两种都在指引开头与网页标题写产品名 (`other` 不写), 不在该种类清单里的值 400; `workspace: true` (#612) 同时经范围的工作区映射 (群 > 域 > 项目) 颁发 hxoa 连接令牌: 只收用户触发的云 Agent (否则 400), 工作区层或没有映射 409, hxoad 建令牌失败照它的错误回 (连不上 502) 且外接令牌收回; 成功时两把都不过期 (`expires` = `MAPPING_TOKEN_EXPIRES`), 回应多 `workspace: {tok}` (连接令牌 id), 连接令牌密钥不在任何回应里, 只出现在 `prompt` 指向的网页指引 (提示词 `agent-setup-hxoa`); 只在自己对话里派活的产品 (`MANUAL_PRODUCTS`, 即 Hark) 经映射接入时 `perms` 只留 `read`, 一项不剩 400; 不是布尔 400 |
-| `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention}` 改谁能 @, 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
+| `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention?, archive?, target?, avatar?}` 改谁能 @, 回复归档, 接的账号, 头像 (#711: `avatar` 是先 `PUT /avatars` 拿到的 id, 没上传 400, `null` 去掉回到产品品牌; 改了给看得到它的群推 `chat_sync`), 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
 | `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true, pending?}`; 经映射接入的连接令牌一起删 (切点 `agent.grant.revoke`, `hxaioa ctx done` 与每天清理同一条路), hxoad 离线时 `pending: true`, 连接令牌等它在线补删 |
 | `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |
 | `PUT /api/v1/ctx-filters/{id}` | 整体写入一个过滤器 (`CtxFilter`, `id` 与路径一致) → `{"filter"}` |
@@ -214,10 +214,12 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 账号登录态, 看得到这个群的人都能调 (主人按主人可见规则, 子号是成员或按 #259 看得到群所在项目); 读不到的群与只有接入 key 的调用 403。
 
+头像 (#711): 每个 `CtxChatBot` 与 `CtxPollAgent` 带 `face` = `AgentFace` `{avatar?, product?}`, 服务端经切点 `agent.face` (core 协议 `agentFace`: 接入人设的图 > 单独展示的产品 > 空) 算好; 两端 @ 候选, @ 胶囊, 消息, 回合卡头, 成员与 Agent 列表只画它, 空时画同一个兜底人形 (`FACE_GLYPH`)。外接令牌的图存在 `CtxGrant.avatar` (接入人在群资料 Agent 管理里换), 定时巡群的图是发送者头像 (群主在 Agent 设置里换)。
+
 `CtxChatBots` = `{"bots": CtxChatBot[], "polls": CtxPollAgent[], "featured": AgentFeatured, "templates": AgentTemplate[], "templatesError"?: string}` (`featured` 是生效的单独展示清单, 见上面 `connectFeatured`; `templates` 是生效的任务模板, 见上面 `connectTemplates`, 旧服务端没有这个字段时两端不画模板; 切点 `agent.connect.templates` 出错时 `templates` 为空并带 `templatesError` (原因), 其余字段照常, 两端只让模板区报错), `bots` 列出范围覆盖本群, 没过期, 颁发账号仍看得到本群, 且群没关外接 (`ctx: false`) 的令牌:
 
 ```json
-{ "bots": [{ "id": "ctx:ctx_ab12", "name": "小明的助手", "issuer": { "id": "u_abc", "name": "小明" }, "canMention": true }] }
+{ "bots": [{ "id": "ctx:ctx_ab12", "name": "小明的助手", "face": { "avatar": "9f2c...", "product": "hark" }, "issuer": { "id": "u_abc", "name": "小明" }, "canMention": true }] }
 ```
 
 - `id` 是 @ 目标, 写进消息的 `mentions`。

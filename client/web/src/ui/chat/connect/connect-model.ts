@@ -1,6 +1,7 @@
 import type { ChatAgent, ConnectProgressIn, CtxGrant, CtxGrantTarget } from "@hx-aioa/protocol";
-import { AGENT_KINDS, CLOUD_PRODUCT_TITLE, CTX_PRODUCT_TITLE, pickProducts, shownProduct, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type CtxProduct } from "@hx-aioa/protocol";
+import { CLOUD_PRODUCT_TITLE, type AgentFace, CTX_PRODUCT_TITLE, pickProducts, type AgentFeatured, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type CtxProduct } from "@hx-aioa/protocol";
 import { BRANDS, type BrandId } from "../../../agentgui/brands";
+import type { Face } from "../../kit";
 
 // 群里接入 Agent (#534 #571 #586): 顶部 云 Agent | 本地 Agent 两个 tab, 云 Agent 再分用户触发 / 定时巡群; 都先点产品, 再给名称与高级设置 (协议 CONNECT_OPTIONS), 点 生成一句话 才颁发
 export type Family = "local" | "cloud";
@@ -25,10 +26,8 @@ export const productTags = (f: Family, featured?: AgentFeatured): { value: Agent
 const BRAND_OF: Partial<Record<AgentProduct, BrandId>> = { dsh: "deepseek", chatgpt: "codex", muse: "meta" };
 /** tag 上的品牌图标; 兜底的 其他 返回 null。 */
 export const productBrand = (p: AgentProduct): BrandId | null => BRAND_OF[p] ?? (p in BRANDS ? (p as BrandId) : null);
-/** 已接入的 Agent 头像上的品牌: 不单独展示的产品按 其他 显示通用图标 (#589); 种类认不出也是通用图标。 */
-export const shownBrand = (kind: AgentKind | undefined, p: AgentProduct, featured?: AgentFeatured): BrandId | null => (kind ? productBrand(shownProduct(AGENT_KINDS[kind].family, p, featured)) : null);
-/** 外接令牌 Agent 头像的 brand (#590, 消息与群资料同一条, 同安卓 botBrand): 在读列表里有产品按 shownBrand, 画不出品牌或还没读到单独展示清单 (#603) 是通用图标 (false); 查不到令牌 (已结束) 或没点产品的旧令牌按名字认 (true)。 */
-export const botBrand = (product: AgentProduct | undefined, kind: AgentKind | undefined, featured: AgentFeatured | null): BrandId | boolean => (product ? (featured && shownBrand(kind, product, featured)) ?? false : true);
+/** 服务端解析好的接入 Agent 头像 (#711, 切点 agent.face) 画成 KitAvatar: 设的图, 否则产品的品牌, 都没有是兜底人形 (同安卓 agentFace)。 */
+export const agentKitFace = (f: AgentFace | undefined): Face => ({ kind: "agent", brand: f?.product ? (productBrand(f.product) ?? false) : false, photo: f?.avatar });
 
 // 生成过的一句话: ref 是外接令牌 id 或群密钥 keyId, 与服务端 agent_joined 帧对上; 没复制过的关窗或换格时收回
 // target: 服务端已经网关送到时 (#645) 授权的目标 (带对话 projectId), 等待时就地看那个对话 (#647)

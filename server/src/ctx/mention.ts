@@ -24,6 +24,7 @@ import {
   templatesOf,
   pollAgentView,
   roomAgentNames,
+  AGENT_KINDS,
   type CtxChatBot,
   type CtxChatBots,
   type CtxGrant,
@@ -35,17 +36,18 @@ import {
   type SourceRef,
 } from "@hx-aioa/protocol";
 import { canRead } from "../api-chats";
+import { syncChat } from "../chat-sync";
 import { senderUid } from "../bots";
 import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { connectTemplates, grantMode, mentionStatus, turnRecord } from "./grant-points";
+import { connectTemplates, grantMode, mentionStatus, turnRecord, resolveFace } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { checkTarget, ctxRooms, ctxSees } from "./access";
-import { ERR_CTX_MENTION } from "./constants";
+import { ERR_AVATAR_MISSING, ERR_CTX_MENTION } from "./constants";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -124,21 +126,30 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   // 没接入的只给颁发人看 (#661), 标未接入, 不进显示名排序
   const grants = roomGrants(c.core, channel, Date.now()).filter((g) => g.joined || g.uid === uid);
   const names = await roomBotNames(c.core, channel, grants.filter((g) => g.joined));
+  const settings = await c.core.config.settings();
+  const featured = featuredOf(settings[SETTING_CONNECT_FEATURED]);
   for (const g of grants) {
     const u = c.core.users.get(g.uid)!;
     const joined = !!g.joined;
     const { mode } = await grantMode(c.core, g);
     const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
+    const face = await resolveFace(c.core, { grant: g, family: AGENT_KINDS[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.product ? { product: g.product } : {}) });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
   }
-  const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
-  const settings = await c.core.config.settings();
+  // 定时巡群的图是群主在 Agent 设置里换的发送者头像 (#711)
+  const senders = c.core.pipeline.senders;
+  const polls = await Promise.all(
+    (c.core.chats.chat(channel)?.agents ?? []).map(async (a) => {
+      const avatar = senders?.get(a.sourceId)?.avatar;
+      return pollAgentView(a, await resolveFace(c.core, { sourceId: a.sourceId, family: "cloud", featured, ...(avatar ? { avatar } : {}), ...(a.product ? { product: a.product } : {}) }));
+    }),
+  );
   // 模板切面出错只让模板区报错 (#705), 不拖垮在读与产品清单
   const tpl = await connectTemplates(c.core, { uid, channel, templates: templatesOf(settings[SETTING_CONNECT_TEMPLATES]) }).then(
     (r) => ({ templates: r.templates }),
     (e: unknown) => ({ templates: [], templatesError: e instanceof Error ? e.message : String(e) }),
   );
-  return json({ bots, polls, featured: featuredOf(settings[SETTING_CONNECT_FEATURED]), ...tpl } satisfies CtxChatBots);
+  return json({ bots, polls, featured, ...tpl } satisfies CtxChatBots);
 }
 
 /** 一条消息里 @ 到的外接 Agent 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */
@@ -188,7 +199,15 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
     else if (p.target === null) next.target = null;
     else delete next.target;
   }
+  // #711: 接入人换头像, 先上传拿 id; null 去掉回到产品品牌
+  if ("avatar" in p) {
+    if (p.avatar === null) delete next.avatar;
+    else if (typeof p.avatar === "string" && c.core.chats.avatar(p.avatar)) next.avatar = p.avatar;
+    else throw bad(ERR_AVATAR_MISSING);
+  }
   c.core.ctx.store.update(next);
+  // 头像变了让看得到它的群重读在读名单, 两端各处跟着换
+  if (next.avatar !== g.avatar) for (const ch of ctxRooms(c.core, next)) syncChat(c.core, ch);
   return json({ grant: next });
 }
 

@@ -144,6 +144,21 @@ private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier,
 
 private const val AGENT_RATIO = 0.3f
 
+/** 头像 id 的位图: 先给缓存, 没有就后台读 (本地文件或下载); id 为空给 null。 */
+@Composable
+fun rememberAvatarBitmap(id: String?): androidx.compose.ui.graphics.ImageBitmap? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val img by androidx.compose.runtime.produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
+    return img
+}
+
+/** 接入 Agent 的头像 (#711, 同 Web AgentFace.tsx): 只画服务端解析好的 face (设的图 > 产品品牌 > 兜底人形); @ 候选, 消息, 成员栏, 群资料同一个。 */
+@Composable
+fun rememberAgentFace(face: com.hengxin.aioa.proto.AgentFace?): Face.Agent = Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(face), rememberAvatarBitmap(face?.avatar))
+
+@Composable
+fun AgentFaceAvatar(key: String, face: com.hengxin.aioa.proto.AgentFace?, size: Dp, modifier: Modifier = Modifier) = KitAvatar(key, size, rememberAgentFace(face), modifier)
+
 /** 改系统发送者与 Agent 的名字和头像 (消息里点头像, Agent 资料卡的 "名字与头像", 或系统发送者页点一行)。 */
 @Composable
 fun SenderEditSheet(sid: String, fallbackName: String, dir: ChatDirectory, close: () -> Unit) {

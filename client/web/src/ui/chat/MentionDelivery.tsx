@@ -4,13 +4,12 @@ import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, M
 import { useEffect, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
-import { useChatBots, useChatPolls, useFeatured } from "../../core/ctx";
-import { faces } from "../../core/faces";
+import { useChatBots, useChatPolls } from "../../core/ctx";
 import { openTarget } from "../../core/nav";
 import { KitAvatar, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, type KitBadge } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
 import { keepWords } from "./Mentions";
-import { botBrand } from "./connect/connect-model";
+import { AgentFaceView } from "./AgentFace";
 import { useRailQuota } from "./RailQuota";
 
 // 等它来取时隔多久再问一次, 最多问几次 (#661); 只在消息还在屏上时问
@@ -137,7 +136,6 @@ export function AgentChat({ channel, bot, name, status, quote, onClose }: { chan
 export function RailAgents({ channel }: { channel: string }) {
   const bots = useChatBots(channel) ?? [];
   const polls = useChatPolls(channel) ?? [];
-  const featured = useFeatured(channel);
   const pres = usePresence(channel);
   const [open, setOpen] = useState<{ bot?: CtxChatBot; name: string } | null>(null);
   const quota = useRailQuota(bots);
@@ -157,7 +155,7 @@ export function RailAgents({ channel }: { channel: string }) {
             size="sm"
             title={p.name}
             sub={keepWords(`${kindTitle("cloud-poll")} · 群主接入`)}
-            media={<KitAvatar face={{ kind: "agent", brand: true, photo: faces.sender(p.sourceId)?.avatar }} name={p.name} size="sm" />}
+            media={<AgentFaceView face={p.face} name={p.name} size="sm" />}
             badges={[live(false, pollListening(p, pres.listening)), { text: CTX_AGENT_MODE_LABEL.readwrite }]}
             onOpen={() => setOpen({ name: p.name })}
             attrs={{ "data-rail-agent": "poll" }}
@@ -170,7 +168,7 @@ export function RailAgents({ channel }: { channel: string }) {
             title={b.name}
             sub={keepWords(`${kindTitle(b.kind)} · ${b.issuer.name} 接入`)}
             facts={quota(b)}
-            media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
+            media={<AgentFaceView face={b.face} name={b.name} size="sm" />}
             badges={badges(b)}
             onOpen={() => setOpen({ bot: b, name: b.name })}
             attrs={{ "data-rail-agent": b.joined ? (b.mode ?? (ctxBotMentionable(b) ? "joined" : "readonly")) : "pending" }}

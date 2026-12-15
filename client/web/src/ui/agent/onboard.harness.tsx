@@ -23,7 +23,7 @@ const CUSTOM_TEMPLATES: AgentTemplate[] = [
   { id: "oncall", name: "值班巡检", line: "看本群的告警与报错, 有要人处理的才 @ 值班的人", routes: ["cloud-poll", "cloud-user", "local"], cadence: "每 30 分钟", task: "看本群新到的告警与报错, 合并同一个根因, 有要人处理的写清影响和下一步并 @ 值班的人; 都已恢复就不出声", once: "帮我看一下本群最近的告警与报错, 合并同一个根因, 写清影响和下一步", sample: { source: "告警", items: [{ id: "tpl-oncall-1", site: "grafana.com", title: "api 5xx 比例升到 3.2%, 持续 12 分钟", kind: "news", status: "go", summary: "同一个根因: 数据库连接池打满; 已影响下单接口。", url: "https://example.com/oncall/5xx", verdict: { text: "要处理", tone: "danger", note: "超过 1% 的告警线" } }] } },
   byId("deals"),
 ];
-const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true, joined: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS, templates: q.get("tpls") === "none" ? [] : q.get("tpls") === "custom" ? CUSTOM_TEMPLATES : [...DEFAULT_TEMPLATES] };
+const BOTS: CtxChatBots = { bots: [{ id: "ctx:ctx_hk", name: "恒心的Hark", label: "Hark", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u1", name: "恒心" }, canMention: true, joined: true }], polls: [], featured: q.get("featured") === "mine" ? MINE : FEATURED_PRODUCTS, templates: q.get("tpls") === "none" ? [] : q.get("tpls") === "custom" ? CUSTOM_TEMPLATES : [...DEFAULT_TEMPLATES] };
 const WS = q.get("workspace");
 const WS_FAIL = Number(q.get("wsfail") ?? 0);
 const NO_GW = q.get("nogw") === "1";

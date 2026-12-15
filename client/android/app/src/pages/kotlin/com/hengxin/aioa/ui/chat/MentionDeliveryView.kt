@@ -16,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
@@ -116,7 +115,7 @@ fun AgentChatView(
 }
 
 /** 成员栏里的一个 Agent: 状态按 MentionDeliveries.rail 算; tag 是附加标 (只读, AgentKinds.railTag); poll 是定时巡群; quota 是我接入的云 Agent 的额度 (railQuotaFacts)。 */
-data class RailAgent(val id: String, val name: String, val sub: String, val state: RailState, val brand: AgentBrand?, val tag: String? = null, val poll: Boolean = false, val quota: List<KitFact> = emptyList())
+data class RailAgent(val id: String, val name: String, val sub: String, val state: RailState, val face: com.hengxin.aioa.proto.AgentFace, val tag: String? = null, val poll: Boolean = false, val quota: List<KitFact> = emptyList())
 
 /** 切点 ui.chat.rail.agent.quota 的画法 (#688, 算法 QuotaLines, 同 Web RailQuota): 读中 (null) 一段 "读额度", 每项一段 "今日 剩 72% · 00:00 刷新"。 */
 fun railQuotaFacts(lines: List<QuotaLine>?): List<KitFact> =
@@ -134,13 +133,14 @@ private fun railTag(s: RailState): KitTag = when (s) {
  * 我接入但还没接入成功的排在最后, 变淡并标 "未接入" (不进 @ 候选); 点一行开临时对话。
  */
 @Composable
-fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier: Modifier = Modifier) {
+// photo: 头像 id 的位图 (App 里读缓存与下载, 截图测试给空)
+fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier: Modifier = Modifier, photo: @Composable (String?) -> androidx.compose.ui.graphics.ImageBitmap? = { null }) {
     if (rows.isEmpty()) return
     KitRowGroup(modifier) {
         rows.sortedBy { it.state == RailState.NOT_JOINED }.forEach { r ->
             KitRow(
                 r.name, keepWords(r.sub), subLines = 2, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), facts = r.quota, dim = r.state == RailState.NOT_JOINED,
-                lead = { KitAvatar(r.id, FACE, Face.Agent(r.brand)) },
+                lead = { KitAvatar(r.id, FACE, Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(r.face), photo(r.face.avatar))) },
                 end = { Icon("chevron-right", Aioa.colors.textSecondary, CHIP_ICON) },
                 onClick = { onOpen(r) },
             )

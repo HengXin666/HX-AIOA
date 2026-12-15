@@ -147,11 +147,11 @@ const TURN_RECORD = {
 const MENTION = Q.has("mention");
 const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
-  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET },
-  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" } },
-  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
-  { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
-  { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
+  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", face: { product: "grok" }, product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET },
+  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" } },
+  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
 ];
 const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : MOCK_BOTS;
 if (MENTION) {

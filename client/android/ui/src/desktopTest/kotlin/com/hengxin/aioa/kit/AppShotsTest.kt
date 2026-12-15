@@ -132,6 +132,10 @@ class AppShotsTest {
     @Test fun 群聊() = shot("04-group-chat") { GroupChatPage() }
     @Test fun 群聊_at选择分组() = shot("04-group-mention") { GroupChatMentionPage() }
     @Test fun 群聊_Agent身份标() = shot("04-group-agent-tags") { GroupChatMentionPage(picker = false) }
+    // #711: 恒心的 Hark 设过头像, 消息头, @ 候选, 成员与 Agent 同一张 (管理面板见 41-ctx-bot-manage-custom)
+    @Test fun 群聊_at选择_设过头像() = shot("04-group-mention-custom") { GroupChatMentionPage(custom = true) }
+    @Test fun 群聊_Agent身份标_设过头像() = shot("04-group-agent-tags-custom") { GroupChatMentionPage(picker = false, custom = true) }
+    @Test fun 群成员Agent_设过头像() = shot("04-group-members-custom") { GroupMembersAgentsPage() }
     @Test fun 群聊_停在第一条未读() = shot("04-group-unread") { GroupChatUnreadPage() }
     @Test fun 群聊_未读开头不在本地() = shot("04-group-unread-above") { GroupChatUnreadPage(above = true) }
     @Test fun 资源站() = stationShot("05-resource-station") { ResourceStationPage() }
