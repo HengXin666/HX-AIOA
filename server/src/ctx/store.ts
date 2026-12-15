@@ -9,7 +9,8 @@ export type CtxCause = { seq: number; hop: number };
 export type BridgeState = "forwarded" | "watching" | "replied" | "failed";
 // done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681); watching 时是最近一条新回复的时间
 // turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
-export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string };
+// live: 盯梢最近取到的上游动态 (#712), 进工作状态
+export type Bridge = { gid: string; seq: number; room: string; gateway: string; mid: string; state: BridgeState; reason: string; at: number; done: number; turn?: string; live?: string };
 export type GrantReq = CtxGrantCreate & { kind: TokenAgentKind; name: string; ttlMs: number };
 const EXPIRES = "json_extract(body, '$.expires')";
 const KIND = "json_extract(body, '$.kind')";
@@ -33,6 +34,7 @@ export class CtxStore {
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_mid ON ctx_bridge (gateway, mid)");
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "done")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN done INTEGER NOT NULL DEFAULT 0");
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "turn")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN turn TEXT NOT NULL DEFAULT ''");
+    if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "live")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN live TEXT NOT NULL DEFAULT ''");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_room ON ctx_bridge (room, at)");
     this.bridgeOld();
   }
@@ -52,6 +54,16 @@ export class CtxStore {
 
   bridgeOf(gid: string, seq: number): Bridge | null {
     return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", gid, seq).toArray()[0] ?? null;
+  }
+
+  /** 本群第 seq 条 @ 的那次转发 (#712 执行记录): 一条 @ 只转给一个桥接 Agent 时一行, 多个时取最早的。 */
+  bridgeAt(room: string, seq: number): Bridge | null {
+    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND seq = ? ORDER BY at LIMIT 1", room, seq).toArray()[0] ?? null;
+  }
+
+  /** 记下这一次转发的上游动态 (#712)。 */
+  bridgeDoing(b: Bridge, live: string): void {
+    this.sql.exec("UPDATE ctx_bridge SET live = ? WHERE gid = ? AND seq = ?", live, b.gid, b.seq);
   }
 
   bridgeByMid(gateway: string, mid: string): Bridge | null {

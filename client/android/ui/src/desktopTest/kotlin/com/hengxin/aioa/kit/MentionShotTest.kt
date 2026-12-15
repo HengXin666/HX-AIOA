@@ -120,7 +120,12 @@ private val LIVE = PresenceLine.of(listOf("ctx:m1" to "小明的助手"), emptyL
 private const val NOW = 1_000_000L
 private val BRIDGE = "ctx:h1" to "Hark"
 private fun bridgeLine(w: CtxWork) = PresenceLine.of(listOf(BRIDGE, "ctx:m1" to "小明的助手"), emptyList(), mapOf(BRIDGE.first to w), NOW)!!
-private val BRIDGE_WORKING = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW + 1))
+private val BRIDGE_WORK = CtxWork(CtxWork.WORKING, due = NOW + 1, live = "正在执行 generate_image")
+private val BRIDGE_WORKING = bridgeLine(BRIDGE_WORK)
+// 输入框上方的工作轨 (#712, 同 App GroupRoomPage workRail / Web ChatAgentRail): Hark 写上游此刻在做什么, 小明的助手 (读写模式, 没有动态) 写工作中
+private val BRIDGE_RAIL = PresenceLine.rail(listOf(BRIDGE, "ctx:m1" to "小明的助手"), mapOf(BRIDGE.first to BRIDGE_WORK), NOW).let { w ->
+    ChatRail(w.map { Who(it.id, it.name, WhoKind.Agent, Color.Unspecified) }, w.joinToString(" · ") { it.text }, w.first().id)
+}
 private const val FAIL_REASON = "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"
 private val BRIDGE_FAILED = bridgeLine(CtxWork(CtxWork.FAILED, FAIL_REASON))
 private val BRIDGE_TIMEOUT = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW - 1))
@@ -172,7 +177,7 @@ private const val ASK_HARK = "@Hark 登录页报错帮看下原因"
 private fun hark7(reason: String) = DELIVERY + ("m7" to listOf(MentionDelivery("ctx:h1", "Hark", MentionState.FAILED, reason)))
 
 @Composable
-private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY, swipe: Boolean = false) {
+private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY, swipe: Boolean = false, rail: ChatRail? = null) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             (baseMsgs() + listOf(
@@ -189,7 +194,7 @@ private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<Menti
     }
     // 左滑引用即 @ (#689, 同 App GroupHandler.onSwipe + replyTo 监听): 引用这条, 输入框带上 "@名字 "
     val h = remember { handler(if (swipe) { m -> room.replyTo = m; room.draft = "@${m.who.name} " } else null) { m -> delivery[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
-    ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size)
+    ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size, composerTop = { rail?.let { ChatWorkRail(it, {}) } })
 }
 
 @Composable
@@ -282,7 +287,7 @@ class MentionShotTest {
 
     @Test fun 投递状态_亮色() = shot(false, "09-mention-delivery-light") { DeliveryRoom() }
 
-    @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING) }
+    @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists(); onNodeWithText("Hark: 正在执行 generate_image · 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING, rail = BRIDGE_RAIL) }
 
     @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错: $FAIL_REASON", substring = true).assertExists(); onNodeWithText("${MentionState.FAILED.label}: $FAIL_REASON", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED, hark7(FAIL_REASON)) }
 

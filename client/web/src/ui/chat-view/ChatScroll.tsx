@@ -2,8 +2,11 @@ import { Button } from "@hx/ui/ui/button";
 import { Separator } from "@hx/ui/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { KitGlow } from "../kit";
+import { KitGlow, KitOrbit } from "../kit";
 import { CHAT_COLUMN, NEAR_BOTTOM_PX, TXT_NEW_BELOW, UNREAD_LINE_ID } from "./model";
+
+// 工作轨最多画几个头像 (同安卓 RAIL_MAX_FACES)
+const RAIL_FACES = 3;
 
 /**
  * 消息列表的滚动: 新消息到达时只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶加载更早的一页并保持位置。
@@ -117,6 +120,32 @@ export function ChatStatusLine({ children, live }: { children?: ReactNode; live?
       ) : (
         children
       )}
+    </div>
+  );
+}
+
+export type ChatAgentRailItem = { id: string; text: string; face: ReactNode };
+
+/** 输入框上方的工作轨 (#712, 同安卓 ChatWorkRail): 一条带框的轨, 正在工作的 Agent 头像套转动光环 (KitOrbit), 后面一行它此刻在做什么 (服务端给的动态, 正文色), 右侧绿点; 没有不画。 */
+export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
+  if (!items.length) return null;
+  return (
+    <div className={`px-3 pb-1 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail">
+      <div className="flex h-10 min-w-0 items-center gap-2.5 rounded-lg border border-sem-border bg-sem-card px-2.5">
+        {/* 头像并排留空, 不叠压 (光环要整圈露出); 只有第一个 (最新动态的那个) 转光环 */}
+        <span className="flex shrink-0 items-center gap-1.5">
+          {items.slice(0, RAIL_FACES).map((x, i) => (
+            <KitOrbit key={x.id} running={i === 0}>
+              {x.face}
+            </KitOrbit>
+          ))}
+        </span>
+        {/* 一行一种颜色: 正文色, 不用多色流光 */}
+        <span className="min-w-0 flex-1 truncate text-xs text-sem-text" title={items.map((x) => x.text).join(" · ")}>
+          {items.map((x) => x.text).join(" · ")}
+        </span>
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-sem-success" />
+      </div>
     </div>
   );
 }

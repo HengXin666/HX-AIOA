@@ -33,6 +33,7 @@ import com.hengxin.aioa.kit.Sheet
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.WhoKind
+import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.PresenceEntry
 import com.hengxin.aioa.proto.TaskSnapshot
 import com.hengxin.aioa.ui.ChatModel
@@ -88,7 +89,8 @@ internal fun railOf(agents: List<ChatAgent>, listening: Set<String>, typing: Pre
     val heard = if (names.isEmpty()) null else "${names.joinToString("、")} 在听"
     val text = when {
         task != null -> listOfNotNull(task.step ?: task.title, heard).joinToString(" · ")
-        typer != null -> listOfNotNull("${MentionOps.agentName(typer)} 正在输入…", heard).joinToString(" · ")
+        // 上游此刻在做什么 (#712, 服务端给的 work.live), 同 Web 工作轨 (协议 agentWorkRail)
+        typer != null -> listOfNotNull(typing?.work?.let { w -> w.live?.let { "${MentionOps.agentName(typer)}: $it" } ?: "${MentionOps.agentName(typer)} ${CtxWork.LABEL.getValue(CtxWork.WORKING)}" } ?: "${MentionOps.agentName(typer)} 正在输入…", heard).joinToString(" · ")
         heard != null -> heard
         else -> return null
     }

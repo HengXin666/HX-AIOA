@@ -23,14 +23,15 @@ import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
 import { TodoChips, todosBySrc } from "./todo/TodoChips";
-import { ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
-import { readersLine, typingLine } from "./chat/bot-presence";
+import { ChatAgentRail, ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
+import { readersLine, typingLine, workRail } from "./chat/bot-presence";
+import { botBrand } from "./chat/connect/connect-model";
 import { agentTag, CONNECT_AGENT } from "./chat/agent-kinds";
 import { AgentConnect } from "./chat/connect/AgentConnect";
 import { isGroupChat } from "./chat/info/model";
 import { useInfoWho } from "./chat/info/who";
-import { useChatBots } from "../core/ctx";
-import { KitLoading } from "./kit";
+import { useChatBots, useFeatured } from "../core/ctx";
+import { KitAvatar, KitLoading } from "./kit";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 // 回合卡 (#687) 自成一张, 前后都重新画头像与名字
@@ -118,6 +119,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const typing = pres.typing.filter((t) => t.id !== myId);
   // 页头次行: 人数, 云 Agent 在听, 本地 Agent 在读 (#351)
   const bots = useChatBots(channel);
+  const featured = useFeatured(channel);
+  // 输入框上方的工作轨 (#712): 工作中的桥接 / 读写 Agent 与它此刻在做什么; 头像同消息头像 (产品品牌, 主人设过图先用图)
+  const agentRail = workRail(typing).map((r) => {
+    const bot = bots?.find((b) => b.id === r.id);
+    return { id: r.id, text: r.text, face: <KitAvatar face={{ kind: "agent", brand: botBrand(bot?.product, bot?.kind, featured), photo: faces.sender(r.id)?.avatar }} name={r.name} size="sm" /> };
+  });
   const listeningNames = pres.listening.map((l) => l.name);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots?.filter((b) => b.joined))].filter(Boolean).join(" · ");
   // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
@@ -213,7 +220,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           ))}
       </ChatScroll>
       </ChatImages.Provider>
-      <ChatStatusLine>{typingLine(typing)}</ChatStatusLine>
+      <ChatAgentRail items={agentRail} />
+      <ChatStatusLine>{typingLine(typing, Date.now(), true)}</ChatStatusLine>
       {!selected && <ChatApprovals tasks={waiting} pending={snap.pending} notice={snap.notice} onOption={answer} />}
       {selected ? (
         <SelectBar channel={channel} items={picked} can={{ favorite: canFavorite(), delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />

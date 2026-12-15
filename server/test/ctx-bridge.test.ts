@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseFeed, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCardPart } from "@hx-aioa/protocol";
+import { parseFeed, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { TIMER_BRIDGE, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { BRIDGE_LIVE_MS, TIMER_BRIDGE, fireBridge, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { legacyText } from "../src/legacy";
 import type { Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
-import { repliesAfter, turnReplies, normalizeMessage } from "../src/cloud-agent/render";
+import { liveOf, recordItems, repliesAfter, turnReplies, normalizeMessage } from "../src/cloud-agent/render";
 import { CtxService, dropSelfMention, mediaOf } from "../src/ctx/service";
 import { FileStore } from "../src/files/store";
 import { groupOf } from "../src/store";
@@ -242,7 +242,8 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   const t0 = Date.now();
   await t.ctx.bridged("gw", "m1", md("先看日志"), true);
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
-  assert.equal(k.alarms[TIMER_BRIDGE], t0 + 15_000, "第一次 15 秒后取");
+  assert.equal(k.store.list()[0]!.poll, t0 + 15_000, "第一次 15 秒后取回复");
+  assert.equal(k.alarms[TIMER_BRIDGE], t0 + BRIDGE_LIVE_MS, "闹钟先到看动态的点 (#712)");
   const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
   assert.equal(mine()[0]!.reply?.seq, seq, "首段引用原 @");
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => d.state), ["replied"], "首段发回即已回复");
@@ -250,7 +251,7 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   await k.fire(k.store, t0 + 15_000);
   assert.deepEqual(mine().map(legacyText), ["先看日志\n\n找到了, 是配置\n\n已改好"], "后续按顺序接在首段那条上, 群里一回合一条");
   assert.equal(mine()[0]!.reply?.seq, seq, "接上后仍引用原 @");
-  assert.equal(k.alarms[TIMER_BRIDGE], t0 + 30_000, "有新回复回到第一档");
+  assert.equal(k.store.list()[0]!.poll, t0 + 30_000, "有新回复回到第一档");
   await k.fire(k.store, t0 + 30_000);
   assert.equal(legacyText(mine()[0]!), "先看日志\n\n找到了, 是配置\n\n已改好", "没有新的就不发, 不重复");
   const cold = new CtxService(t.sql, null, () => t.core);
@@ -395,4 +396,66 @@ test("桥接回复是信息流 (#705): 代码块里的 FeedData 拆成一条 dat
   assert.equal(await t.ctx.bridged("gw", "m2", md("```json\n{\"a\": 1}\n```"), true), true);
   const last = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).find((e) => e.seq > seq2)!;
   assert.equal((last as { data?: { feed?: unknown } }).data?.feed, undefined, "不是信息流的代码块照文字发");
+});
+
+// #712: 上游此刻在做什么, 回调前就开张回合卡; 每段与卡头带时间; 执行记录按 "接入人或能 @ 它" 给
+test("上游动态 (#712): 转发后看网关 Agent 动态, 回合卡与工作状态写它在做什么; 回调接在同一张卡; 落定后不再写; 时间盖在每段上", async () => {
+  const t = setup();
+  const store = new WatchStore<BridgeWatch>(t.sql, "p_live");
+  const alarms: Record<string, number | undefined> = {};
+  const pctx = { core: () => t.core, timers: { set: async (n: string, at: number) => void (alarms[n] = at), clear: async (n: string) => void delete alarms[n] } } as never;
+  let activity = "思考中";
+  const msgs: CloudMessage[] = [];
+  const svcOf = () => ({ messages: async () => msgs, agent: async () => ({ id: "a1", name: "Hark", groupId: "g", accountId: "acc", sessionId: "p1", status: "busy", activity }) }) as never;
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const seq = await t.say(PEER, [hark], "@Hark 查一下");
+  const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
+  const card = () => mine()[0]!.data.card as MsgCard;
+  const t0 = Date.now();
+  await preWatchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
+  assert.equal(alarms[TIMER_BRIDGE], t0 + BRIDGE_LIVE_MS, "转发后 5 秒看一次动态");
+  await fireBridge(svcOf, store, pctx, t0 + BRIDGE_LIVE_MS);
+  assert.equal(mine().length, 1, "回调前就开张回合卡");
+  assert.equal(card().face?.live, "思考中");
+  assert.equal(card().face?.src, seq, "卡上带发起这回合的 @, 两端按它取执行记录");
+  assert.deepEqual(t.ctx.workEntries(G1).map((e) => e.work?.live), ["思考中"], "工作状态带它在做什么");
+  activity = "正在执行 web_search";
+  await fireBridge(svcOf, store, pctx, t0 + 2 * BRIDGE_LIVE_MS);
+  assert.equal(card().face?.live, "正在执行 web_search");
+  assert.ok(card().face!.liveAt! >= t0, "live 变了记时间");
+  msgs.push(normalizeMessage({ id: "m1", role: "user", text: "转发", createdAt: 1 }), normalizeMessage({ id: "r1", role: "assistant", text: "先看日志", createdAt: 2 }));
+  await t.ctx.bridged("gw", "m1", md("先看日志"), true);
+  assert.equal(mine().length, 1, "首段接在同一张卡上");
+  const c = card();
+  assert.equal(c.parts[0]?.type === "markdown" && c.parts[0].text, "先看日志");
+  assert.ok(c.parts[0]!.at && c.face?.upd && c.face.upd >= c.parts[0]!.at, "每段有出现时间, 卡头有更新时间");
+  assert.equal(c.face?.live, "正在执行 web_search", "接内容不清掉动态");
+  await t.ctx.bridgeEnd("gw", "m1");
+  assert.equal(card().state, "done");
+  assert.equal(card().face?.live, undefined, "落定后不写动态");
+  assert.equal(await t.ctx.bridgeDoing("gw", "m1", "又在想"), false, "回合落定后不再写");
+});
+
+test("执行记录 (#712): 能 @ 它的群成员与接入人可看, 别人 403; 没有管会话的插件时说没有记录; 网关会话按时间排, 这一回合标 mine", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const seq = await t.say(PEER, [hark], "@Hark 查一下");
+  const get = (who: string) => call(t.core, CTX_GRANT_ROUTES, memberWho(who), "GET", `/api/v1/chats/${G1}/turns/${seq}/record`);
+  const ok = await get(PEER);
+  assert.equal(ok.status, 200);
+  assert.equal((ok.body as TurnRecord).note, TURN_RECORD_NONE);
+  assert.equal((ok.body as TurnRecord).agent, "Hark");
+  t.ctx.store.update({ ...t.ctx.store.grant(hark)!, mention: { mode: "self" } });
+  await assert.rejects(get(PEER), (e: { status?: number }) => e.status === 403, "不能 @ 它的看不了");
+  assert.equal((await get(ISSUER)).status, 200, "接入人总能看");
+  const list = [
+    normalizeMessage({ id: "p0", role: "user", text: "接入人私下说的", createdAt: 1 }),
+    normalizeMessage({ id: "a0", role: "assistant", text: "好", createdAt: 2 }),
+    normalizeMessage({ id: "m1", role: "user", text: "转发", createdAt: 3 }),
+    normalizeMessage({ id: "a1", role: "assistant", text: "", toolCalls: [{ name: "web_search", status: "running" }], createdAt: 4 }),
+    normalizeMessage({ id: "u2", role: "user", text: "下一回合", createdAt: 5 }),
+  ];
+  assert.deepEqual(recordItems(list, "hark_m1").map((i) => [i.id, !!i.mine, i.live ?? ""]), [["p0", false, ""], ["a0", false, ""], ["m1", true, ""], ["a1", true, "正在执行 web_search"], ["u2", false, ""]]);
+  assert.equal(liveOf(list, "m1"), "正在执行 web_search", "游标之后还在跑的工具");
+  assert.equal(liveOf(list, "a1"), "", "到下一条用户消息为止");
 });

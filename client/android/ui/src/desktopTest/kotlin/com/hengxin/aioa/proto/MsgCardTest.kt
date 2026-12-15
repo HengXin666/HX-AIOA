@@ -36,7 +36,9 @@ class MsgCardTest {
         val face = going.face!!
         assertEquals("工作中", face.label)
         assertEquals("primary", face.tone)
-        assertEquals("还在继续, 新内容会接在下面", face.live)
+        assertEquals("正在执行 generate_image", face.live, "上游此刻在做什么 (#712)")
+        assertEquals(1201L, face.src)
+        assertTrue(face.upd != null && face.liveAt != null && going.parts.all { it.t.at != null }, "每段与卡头带时间 (#712)")
         assertEquals(listOf("文字" to "1 段", "图片" to "2 张"), face.facts)
         assertEquals(listOf("Md", "Media"), going.parts.map { it::class.simpleName }, "首段在图片前, 两张带说明的图在同一组")
         val pics = (going.parts[1] as MsgCardPart.Media).media
@@ -76,5 +78,20 @@ class MsgCardTest {
         assertEquals("done", (c.parts[2] as MsgCardPart.Steps).steps[0].status)
         assertNull(MsgCards.parse(JSONObject("""{"state":"nope","parts":[]}""")))
         assertNull(MsgCards.parse(null))
+    }
+
+    @Test
+    fun 卡上时间同协议_1小时内相对_更久钟点_改过写更新() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        val at = java.time.ZonedDateTime.of(2026, 12, 15, 21, 46, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals("刚刚", MsgCards.timeText(at, at + 30_000, zone))
+        assertEquals("5 分钟前", MsgCards.timeText(at, at + 5 * 60_000, zone))
+        assertEquals("21:46", MsgCards.timeText(at, at + 2 * 3_600_000, zone))
+        assertEquals("12/15 21:46", MsgCards.timeText(at, at + 30 * 3_600_000, zone))
+        assertEquals("21:46 · 更新 刚刚", MsgCards.partTime(MsgCardTimes(at, at + 2 * 3_600_000), at + 2 * 3_600_000 + 1, zone))
+        assertEquals("刚刚", MsgCards.partTime(MsgCardTimes(at, at + 1000), at + 2000, zone), "写法一样不重复")
+        val rec = MsgCards.record(JSONObject("""{"agent":"Hark","owner":"HX","items":[{"id":"a","role":"user","text":"x","at":1,"mine":true},{"id":"b","role":"assistant","text":"","at":2,"steps":[{"name":"web_search","status":"running"}],"live":"正在执行 web_search"}]}"""))
+        assertEquals(listOf(true, false), rec.items.map { it.user })
+        assertEquals("正在执行 web_search", rec.items[1].live)
     }
 }
