@@ -258,7 +258,7 @@ export function agentWorkParts(bots: readonly { name: string; work?: CtxWork }[]
 // 临时对话 (切点 ui.chat.agent.chat) 没嵌对话时的一句说明: 不收群 @ 的说去对话里说; 送达失败时不写 (失败原因已说清下一步, 不叫人重复刚失败的动作), 返回空串
 export const AGENT_CHAT_NOTE = {
   noGroupAt: "它不收群里的 @, 只接接入它的人在对话里说的需求。",
-  gateway: "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 能 @ 它的群成员可在回合卡上点 \"执行记录\" 看网关里这个对话的完整记录。",
+  gateway: "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 能 @ 它的群成员可在回合卡的执行记录里看网关里这个对话的完整记录。",
   group: "它在群里回复, 没有单独的对话。",
   ask: "在群里 @ 它说事。",
 } as const;

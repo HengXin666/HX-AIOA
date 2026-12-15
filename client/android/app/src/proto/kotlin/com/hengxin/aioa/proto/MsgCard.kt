@@ -74,6 +74,7 @@ object MsgCards {
     const val JUST = "刚刚"
     const val RECORD = "执行记录"
     const val RECORD_NONE = "它没有经网关的对话, 没有执行记录"
+    const val RECORD_DENIED = "只有接入它的人与能 @ 它的群成员能看执行记录"
     const val RECORD_OWNER = "接入人"
     const val RECORD_TURN = "这一回合"
     const val SEG_TURNS = "turns"
@@ -125,11 +126,14 @@ object MsgCards {
         if (t.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) hm else "${t.monthValue}/${t.dayOfMonth} $hm"
     }
 
-    /** 一段左上角的时间: 第一次出现, 改过且写法不同再加 " · 更新 X"; 没有时间 null。 */
+    /** 同协议 turnEdited: 改动与出现不在同一分钟才写 "更新 X"。 */
+    fun edited(t: MsgCardTimes): Boolean = t.at != null && t.upd != null && t.upd / MINUTE != t.at / MINUTE
+
+    /** 一段左上角的时间: 第一次出现, 改过 (不在同一分钟) 且写法不同再加 " · 更新 X"; 没有时间 null。 */
     fun partTime(t: MsgCardTimes, now: Long, zone: ZoneId = ZoneId.systemDefault()): String? {
         val at = t.at ?: return null
         val a = timeText(at, now, zone)
-        val u = t.upd?.let { timeText(it, now, zone) } ?: a
+        val u = t.upd?.takeIf { edited(t) }?.let { timeText(it, now, zone) } ?: a
         return if (u == a) a else "$a · 更新 $u"
     }
 

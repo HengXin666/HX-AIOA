@@ -272,6 +272,8 @@ export function turnAgo(at: number, now: number): string {
   const d = Math.max(0, now - at);
   return d < MINUTE ? TURN_JUST : d < HOUR ? `${Math.floor(d / MINUTE)} 分钟前` : "";
 }
+/** 写不写 "更新 X": 改动与出现不在同一分钟才写 (同一分钟里的 "更新" 是噪音); 两端每段左上角的时间都按它。 */
+export const turnEdited = (t: MsgCardTimes): boolean => !!t.at && !!t.upd && Math.floor(t.upd / MINUTE) !== Math.floor(t.at / MINUTE);
 /** 一项的时间: 改过的取 upd, 否则 at。 */
 export const turnStamp = (t: MsgCardTimes): number | undefined => t.upd ?? t.at;
 

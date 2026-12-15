@@ -22,6 +22,9 @@ data class CtxWork(val state: String, val reason: String? = null, val due: Long 
     }
 }
 
+/** 工作轨的一行 (#712): text 已写好, live 是带上游动态的。 */
+data class WorkRailItem(val id: String, val name: String, val text: String, val live: Boolean)
+
 /** 群顶状态行 (同 Web bot-presence.ts typingLine): Agent 写 "X 工作中", 出错与超时各一段带原因 (#681), 人写 "Y 正在输入", 同时有用 " · " 连; 没人输入才写 "Z 正在监听"。 */
 object PresenceLine {
     private const val MAX_NAMES = 2
@@ -37,6 +40,13 @@ object PresenceLine {
         if (parts.isNotEmpty()) return parts.joinToString(" · ")
         return names(listening)?.let { "$it 正在监听" }
     }
+
+    /** 输入框上方工作轨的行 (#712, 同协议 agentWorkRail): typing 里工作中的 Agent 各一行, 写 "名字: 上游此刻在做什么", 没有动态写 "名字 工作中"; 出错与超时仍在状态行。 */
+    fun rail(typing: List<Pair<String, String>>, works: Map<String, CtxWork> = emptyMap(), now: Long = 0L): List<WorkRailItem> =
+        typing.filter { it.first.startsWith(CtxKeys.MENTION_PREFIX) }.distinctBy { it.first }.mapNotNull { (id, name) ->
+            val w = CtxWork.of(works[id], now)
+            if (w.state != CtxWork.WORKING) null else WorkRailItem(id, name, w.live?.let { "$name: $it" } ?: "$name ${CtxWork.LABEL.getValue(CtxWork.WORKING)}", w.live != null)
+        }
 
     private fun names(list: List<Pair<String, String>>): String? {
         val n = list.map { it.second }.distinct()

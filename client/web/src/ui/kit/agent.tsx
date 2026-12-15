@@ -67,7 +67,10 @@ function Plan({ i, n, step }: { i: number; n: number; step: ReactNode }) {
   );
 }
 
-/** 一张 Agent 卡: 色条 (给了 series 才画; 插件界面恒给), 卡顶引用 quote (卡是一条回复时被回复的那条), 名字 + 状态词 (live 时圆点呼吸) + 新变化 + 右上动作, 常驻正文 body, 计划, 检查点, 正在做, 最后错误, 小事实, 收起的详情。 */
+/**
+ * 一张 Agent 卡: 色条 (给了 series 才画; 插件界面恒给), 卡顶引用 quote (卡是一条回复时被回复的那条), 名字 + 状态词 (live 时圆点呼吸) + 新变化 + 右上动作, 常驻正文 body, 计划, 检查点, 正在做, 最后错误, 小事实, 收起的详情。
+ * head (同安卓 KitAgentCard 的 head): 卡头右侧要放的东西多 (时间, 记录键) 时给, 名字独占一行 (至多两行, 不截成省略号), 下一行 状态词 + 右侧 head。
+ */
 export function KitAgentCard({
   title,
   prefix,
@@ -83,6 +86,7 @@ export function KitAgentCard({
   fold,
   body,
   quote,
+  head,
   children,
 }: {
   title: string;
@@ -99,28 +103,47 @@ export function KitAgentCard({
   fold?: string;
   body?: ReactNode;
   quote?: ReactNode;
+  head?: ReactNode;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const badges = (
+    <>
+      <Badge variant="outline" dot={KIT_BADGE[state.tone]} live={state.live} className="shrink-0">
+        {state.label}
+      </Badge>
+      {fresh && (
+        <Badge variant="outline" dot={KIT_BADGE[fresh.tone ?? "primary"]} className="shrink-0">
+          {fresh.text}
+        </Badge>
+      )}
+    </>
+  );
   return (
     <Card className="relative min-w-0 gap-2.5 overflow-hidden py-3.5 pr-4 pl-5">
       {series !== undefined && <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: seriesOf(series) }} />}
       {quote}
-      <header className="flex min-w-0 items-center gap-2">
-        <h3 className="min-w-0 truncate text-sm font-semibold" title={`${prefix ?? ""}${title}`}>
-          {prefix && <span className="font-normal text-sem-text-muted">{prefix}</span>}
-          {title}
-        </h3>
-        <Badge variant="outline" dot={KIT_BADGE[state.tone]} live={state.live} className="shrink-0">
-          {state.label}
-        </Badge>
-        {fresh && (
-          <Badge variant="outline" dot={KIT_BADGE[fresh.tone ?? "primary"]} className="shrink-0">
-            {fresh.text}
-          </Badge>
-        )}
-        {actions && <span className="ml-auto flex shrink-0 items-center gap-1">{actions}</span>}
-      </header>
+      {head ? (
+        <header className="flex min-w-0 flex-col gap-1.5">
+          <h3 className="line-clamp-2 min-w-0 text-sm font-semibold break-words" title={`${prefix ?? ""}${title}`}>
+            {prefix && <span className="font-normal text-sem-text-muted">{prefix}</span>}
+            {title}
+          </h3>
+          <div className="flex min-w-0 items-center gap-2">
+            {badges}
+            <span className="ml-auto flex min-w-0 shrink-0 items-center gap-1">{head}</span>
+          </div>
+        </header>
+      ) : (
+        <header className="flex min-w-0 items-center gap-2">
+          <h3 className="min-w-0 truncate text-sm font-semibold" title={`${prefix ?? ""}${title}`}>
+            {prefix && <span className="font-normal text-sem-text-muted">{prefix}</span>}
+            {title}
+          </h3>
+          {badges}
+          {actions && <span className="ml-auto flex shrink-0 items-center gap-1">{actions}</span>}
+        </header>
+      )}
       {body && <div className="flex min-w-0 flex-col gap-2.5">{body}</div>}
       {plan && <Plan {...plan} />}
       {ckpt && <Line icon={waits(ckpt.tone) ? <CirclePause className={ICON} /> : <CircleCheck className={ICON} />} l={ckpt} chip />}

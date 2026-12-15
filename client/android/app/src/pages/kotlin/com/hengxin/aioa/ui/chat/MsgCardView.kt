@@ -56,6 +56,11 @@ import com.hengxin.aioa.proto.MsgCardFile
 import com.hengxin.aioa.proto.MsgCardMedia
 import com.hengxin.aioa.proto.MsgCardPart
 import com.hengxin.aioa.proto.MsgCards
+import com.hengxin.aioa.proto.TurnRecord
+import com.hengxin.aioa.kit.KitTagChip
+import com.hengxin.aioa.kit.Sheet
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画在气泡里: 正文, 折叠的操作, 图片与文件, 提示; 与 Web chat/MsgCard.tsx 同排法.
@@ -207,7 +212,7 @@ private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, sl
 }
 
 /**
- * 回合卡 (#687): 卡顶是引用 (消息行经 LocalChatQuote 交来), 卡头是这回合回的那句与状态词, 右上 "更新于" 与 执行记录 (#712, onRecord 给了才有),
+ * 回合卡 (#687): 卡顶是引用 (消息行经 LocalChatQuote 交来), 卡头首行是这回合回的那句, 次行状态词, 右侧 "更新于" 与 执行记录 (#712, onRecord 给了才有, 同 Web),
  * 正文按网关原始顺序 (每段左上时间), 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。
  */
 @Composable
@@ -215,12 +220,61 @@ private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlo
     KitAgentCard(
         face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = face.series,
         facts = face.facts.map { (l, v) -> KitFact(l, v) },
-        actions = {
+        // 卡头次行右侧 (同 Web head): 名字独占一行不截断, 次行 状态词 + "更新于" + 执行记录
+        head = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", Aioa.colors.textSecondary, TIME_SP)
-                if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm, icon = "scroll-text")
+                if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
             }
         },
         body = { TurnBody(card, face, fg, slots, now) },
         quote = LocalChatQuote.current,
     )
+
+private val RECORD_MAX_H = 560.dp
+
+/**
+ * 执行记录弹层 (#712, 同 Web TurnRecordView 抽屉): 网关里这个对话的完整记录, 这一回合标出, 进行中的那一步工具名旁转圈;
+ * rec 为 null 是在取, 失败写服务端的原话 (无权限时是 "只有接入它的人与能 @ 它的群成员能看执行记录")。取数在 App (CtxApi), 这里只画。
+ */
+@Composable
+fun TurnRecordPanel(rec: Result<TurnRecord>?, now: Long, close: () -> Unit) = Sheet(close) { TurnRecordBody(rec, now) }
+
+/** 弹层里的内容 (截图测试把它摆进 ShotSheet, Dialog 窗口画不进场景)。 */
+@Composable
+fun TurnRecordBody(rec: Result<TurnRecord>?, now: Long) {
+    val c = Aioa.colors
+    run {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = RECORD_MAX_H).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(MsgCards.RECORD, c.text, 17)
+            when {
+                rec == null -> Spinner(16.dp, c.textSecondary)
+                rec.isFailure -> KitNotice(rec.exceptionOrNull()?.message.orEmpty(), KitTone.Danger)
+                rec.getOrThrow().items.isEmpty() -> KitNotice(rec.getOrThrow().note ?: MsgCards.RECORD_NONE, KitTone.Primary)
+                else -> {
+                    val t = rec.getOrThrow()
+                    Text("${t.agent} 在网关里的对话${if (t.owner.isNotEmpty()) ", ${t.owner} 接入" else ""}", c.textSecondary, 13)
+                    t.items.forEach {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(if (it.user) t.owner.ifEmpty { MsgCards.RECORD_OWNER } else t.agent, c.text, 13)
+                                if (it.at > 0) Text(MsgCards.timeText(it.at, now), c.textSecondary, 12)
+                                if (it.mine) KitTagChip(KitTag(MsgCards.RECORD_TURN, KitTone.Primary), c.accent)
+                            }
+                            if (it.text.isNotBlank()) Text(it.text, c.text, 14, maxLines = Int.MAX_VALUE)
+                            it.steps.forEach { s ->
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon("terminal", c.textSecondary, ICON)
+                                    Text(s.name, c.text, 12)
+                                    if (s.status == MsgCards.RUNNING) Spinner(12.dp, c.textSecondary)
+                                    s.summary?.let { x -> Text(x, c.textSecondary, 12) }
+                                }
+                            }
+                            it.live?.let { l -> Text(l, c.accent, 12) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

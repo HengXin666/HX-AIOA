@@ -1,4 +1,4 @@
-import { PATH_CHAT_TURN_RECORD, TURN_RECORD_NONE, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes, type TurnRecord } from "@hx-aioa/protocol";
+import { PATH_CHAT_TURN_RECORD, TURN_RECORD_NONE, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes, type TurnRecord } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
@@ -34,11 +34,11 @@ export function turnTime(at: number, now: number): string {
   return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleDateString(LOCALE, { month: "numeric", day: "numeric" })} ${hm}`;
 }
 
-/** 每段左上角一行淡色时间: 第一次出现的时间, 原地改过 (换成文件, 组里接了新项) 再写 "更新 X"。 */
+/** 每段左上角一行淡色时间: 第一次出现的时间, 原地改过 (换成文件, 组里接了新项) 且不在同一分钟再写 "更新 X" (协议 turnEdited)。 */
 function PartTime({ t, now }: { t: MsgCardTimes; now: number }) {
   if (!t.at) return null;
   const at = turnTime(t.at, now);
-  const upd = t.upd ? turnTime(t.upd, now) : at;
+  const upd = turnEdited(t) && t.upd ? turnTime(t.upd, now) : at;
   return (
     <time dateTime={new Date(turnStamp(t) ?? t.at).toISOString()} className="text-[11px] leading-none text-sem-text-muted tabular-nums" data-slot="part-time">
       {at}
@@ -82,7 +82,7 @@ function TurnRecordView({ channel, seq, onClose }: { channel: string; seq: numbe
                 )}
               </div>
               {it.text.trim() && <MessageText text={it.text} />}
-              {it.steps?.map((s, i) => <ToolCall key={i} call={{ id: `${it.id}-${i}`, name: s.name, status: STEP_STATUS[s.status], ...(s.summary ? { output: s.summary } : {}) }} />)}
+              {it.steps?.map((s, i) => <ToolCall key={i} className="w-fit max-w-full" call={{ id: `${it.id}-${i}`, name: s.name, status: STEP_STATUS[s.status], ...(s.summary ? { output: s.summary } : {}) }} />)}
               {it.live && (
                 <KitGlow trigger="always" look="ink" className="w-fit text-xs">
                   {it.live}
@@ -224,7 +224,7 @@ function Part({ p, turn }: { p: MsgCardPart; turn: boolean }) {
 }
 
 /**
- * 回合卡 (#687, 切点 ui.message.card): 卡顶是引用 (回的哪条), 卡头是这回合回的那句与状态词, 右上 "更新于" 与 执行记录 (#712), 正文按网关原始顺序 (每段左上淡色时间),
+ * 回合卡 (#687, 切点 ui.message.card): 卡顶是引用 (回的哪条), 卡头首行是这回合回的那句 (至多两行), 次行状态词, 右侧 "更新于" 与 执行记录 (#712, 两端同位置), 正文按网关原始顺序 (每段左上淡色时间),
  * 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。时间与动态都是服务端盖的字段, 这里只读。
  */
 function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: MsgCardFace; quote?: ReactNode; channel?: string }) {
@@ -239,7 +239,7 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
         state={{ label: face.state.label, tone: face.state.tone, live: !!face.live }}
         series={face.series}
         facts={face.facts}
-        actions={
+        head={
           <>
             <time dateTime={new Date(upd).toISOString()} className="text-xs text-sem-text-muted tabular-nums" data-slot="turn-updated">
               {TURN_UPDATED} {turnTime(upd, now)}

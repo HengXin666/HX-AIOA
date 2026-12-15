@@ -126,22 +126,24 @@ export function ChatStatusLine({ children, live }: { children?: ReactNode; live?
 
 export type ChatAgentRailItem = { id: string; text: string; face: ReactNode };
 
-/** 输入框上方的工作轨 (#712, 同安卓 ChatWorkRail): 一条带框的轨, 正在工作的 Agent 头像套转动光环 (KitOrbit), 后面一行它此刻在做什么 (服务端给的动态, 常驻流光), 右侧绿点; 没有不画。 */
+/** 输入框上方的工作轨 (#712, 同安卓 ChatWorkRail): 一条带框的轨, 正在工作的 Agent 头像套转动光环 (KitOrbit), 后面一行它此刻在做什么 (服务端给的动态, 正文色), 右侧绿点; 没有不画。 */
 export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
   if (!items.length) return null;
   return (
     <div className={`px-3 pb-1 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail">
       <div className="flex h-10 min-w-0 items-center gap-2.5 rounded-lg border border-sem-border bg-sem-card px-2.5">
-        <span className="flex shrink-0 items-center -space-x-1.5">
+        {/* 头像并排留空, 不叠压 (光环要整圈露出); 只有第一个 (最新动态的那个) 转光环 */}
+        <span className="flex shrink-0 items-center gap-1.5">
           {items.slice(0, RAIL_FACES).map((x, i) => (
             <KitOrbit key={x.id} running={i === 0}>
               {x.face}
             </KitOrbit>
           ))}
         </span>
-        <KitGlow trigger="always" look="ink" className="min-w-0 flex-1 truncate text-xs">
+        {/* 一行一种颜色: 正文色, 不用多色流光 */}
+        <span className="min-w-0 flex-1 truncate text-xs text-sem-text" title={items.map((x) => x.text).join(" · ")}>
           {items.map((x) => x.text).join(" · ")}
-        </KitGlow>
+        </span>
         <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-sem-success" />
       </div>
     </div>

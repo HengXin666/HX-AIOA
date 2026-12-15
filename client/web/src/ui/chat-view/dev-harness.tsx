@@ -113,11 +113,20 @@ if (Q.has("card")) {
   const open = { to: "plugin", plugin: "hengxin666.cloud-agent", path: ["gw1", "a1", "p1"] };
   for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
 }
+const TURN_STRETCH = 6;
+const TURN_STAMPS = new Set(["at", "upd", "liveAt"]);
+const TURN_AGO: [string, number][] = [["done", 40], ["error", 20], ["going", 8.5]];
 if (Q.has("turn")) {
   // 来源带服务端盖上的种类, 身份标写 "云 Agent"
   const hark = { ...src("ctx:ctx_hark", "Hark", "ctx"), kind: "cloud-user" };
-  for (const [i, x] of (TURN_FX as { name: string; quote: string; card: { face: { title: string } } }[]).entries()) {
-    MESSAGES.push(ev(hark, x.card.face.title, 3 - i, { data: { title: x.card.face.title, severity: "info", card: x.card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
+  // 样例的时间是一次真实回合 (秒级), 截图前搬到 "现在" 附近并拉开 TURN_STRETCH 倍, 让消息头, 卡里每段, 抽屉同一个钟 (同安卓 MsgCardShotTest turnAt):
+  // 卡开张 = 消息时间, 已完成 40 分钟前, 出错 20 分钟前, 工作中 8.5 分钟前 (它的动态落在 "刚刚", 每段是 "N 分钟前")
+  const fx = TURN_FX as { name: string; quote: string; card: { face: { title: string; at: number } } }[];
+  for (const [name, ago] of TURN_AGO) {
+    const x = fx.find((f) => f.name === name)!;
+    const open = NOW - ago * MIN;
+    const card = JSON.parse(JSON.stringify(x.card), (k, v) => (TURN_STAMPS.has(k) && typeof v === "number" ? open + (v - x.card.face.at) * TURN_STRETCH : v));
+    MESSAGES.push(ev(hark, x.card.face.title, ago, { data: { title: x.card.face.title, severity: "info", card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
   }
 }
 // &turn 的执行记录 (#712): 网关里这个对话, 接入人私下说的在前, 这一回合标出, 最后一条还在跑
@@ -127,9 +136,10 @@ const TURN_RECORD = {
   items: [
     { id: "r0", role: "user", text: "先帮我把 NAS 调研的大纲列一下", at: NOW - 40 * MIN },
     { id: "r1", role: "assistant", text: "大纲: 1. 首页布局 2. 应用管理 3. 存储视图", at: NOW - 39 * MIN },
-    { id: "r2", role: "user", text: "产品经理 在群「产品组」说: 调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局", at: NOW - 6 * MIN, mine: true },
-    { id: "r3", role: "assistant", text: "收到, 开始做。", at: NOW - 5 * MIN, mine: true, steps: [{ name: "web_search", status: "done", summary: "群晖 DSM 7 桌面 · 8 条结果" }] },
-    { id: "r4", role: "assistant", text: "", at: NOW - MIN, mine: true, steps: [{ name: "generate_image", status: "running" }], live: "正在执行 generate_image" },
+    // 与工作中那张卡同一个钟: @ 在卡开张前半分钟, 首段 6.5 分钟前, 动态 30 秒前
+    { id: "r2", role: "user", text: "HX 在群「AIOA 开发群」说: 调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局", at: NOW - 9 * MIN, mine: true },
+    { id: "r3", role: "assistant", text: "收到, 开始做。", at: NOW - 6.5 * MIN, mine: true, steps: [{ name: "web_search", status: "done", summary: "群晖 DSM 7 桌面 · 8 条结果" }] },
+    { id: "r4", role: "assistant", text: "", at: NOW - 0.5 * MIN, mine: true, steps: [{ name: "generate_image", status: "running" }], live: "正在执行 generate_image" },
   ],
 };
 // &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;

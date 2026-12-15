@@ -4,23 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTag
-import com.hengxin.aioa.kit.KitTagChip
-import com.hengxin.aioa.kit.KitTone
-import com.hengxin.aioa.kit.Sheet
-import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.proto.TurnRecord
 import com.hengxin.aioa.ui.ctx.CtxApi
 import androidx.compose.ui.graphics.ImageBitmap
@@ -221,39 +209,10 @@ private fun cardBitmap(f: FileRef): ImageBitmap? {
     return b
 }
 
-private val RECORD_MAX_H = 560.dp
-
-/** 执行记录 (#712, 同 Web TurnRecordView): 网关里这个对话的完整记录, 这一回合标出; 能 @ 它的群成员与接入人可看, 服务端判 (切点 agent.turn.record)。 */
+/** 执行记录 (#712): 取 GET chats/{ch}/turns/{seq}/record (服务端判权限, 切点 agent.turn.record), 弹层是 pages 的 TurnRecordPanel。 */
 @Composable
 internal fun TurnRecordSheet(channel: String, seq: Long, close: () -> Unit) {
-    val c = Aioa.colors
     val context = LocalContext.current
-    val now = rememberNow()
     val rec by produceState<Result<TurnRecord>?>(null, channel, seq) { value = CtxApi(context).turnRecord(channel, seq) }
-    Sheet(close) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).heightIn(max = RECORD_MAX_H).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(MsgCards.RECORD, c.text, 17)
-            val r = rec
-            when {
-                r == null -> Spinner(16.dp, c.textSecondary)
-                r.isFailure -> KitNotice(r.exceptionOrNull()?.message.orEmpty(), KitTone.Danger)
-                r.getOrThrow().items.isEmpty() -> KitNotice(r.getOrThrow().note ?: MsgCards.RECORD_NONE, KitTone.Primary)
-                else -> {
-                    val t = r.getOrThrow()
-                    t.items.forEach {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(if (it.user) t.owner.ifEmpty { MsgCards.RECORD_OWNER } else t.agent, c.text, 13)
-                                if (it.at > 0) Text(MsgCards.timeText(it.at, now), c.textSecondary, 12)
-                                if (it.mine) KitTagChip(KitTag(MsgCards.RECORD_TURN, KitTone.Primary), c.accent)
-                            }
-                            if (it.text.isNotBlank()) Text(it.text, c.text, 14, maxLines = Int.MAX_VALUE)
-                            it.steps.forEach { s -> Text("${s.name}${s.summary?.let { x -> " · $x" } ?: ""}", c.textSecondary, 12) }
-                            it.live?.let { l -> Text(l, c.accent, 12) }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    TurnRecordPanel(rec, rememberNow(), close)
 }
