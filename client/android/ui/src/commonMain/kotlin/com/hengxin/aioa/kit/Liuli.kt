@@ -213,16 +213,19 @@ private const val GLASS_TRACK = 0.16f
 private const val GLASS_SAMPLES = 4
 // 读数是字, 亮壁纸上允许往白混得更多才够 4.5:1 (色相仍在)
 private const val TEXT_MIX = 0.85f
+// 浅色主题往黑补的上限: 再多就从彩色变成灰黑
+private const val LIGHT_MIX = 0.3f
 
 /**
  * 图表在当前底上的墨色: grid 网格与坐标线, track 空格 / 空轨, dim 非当前柱与次要段的 α;
  * 在琉璃里 [fix] 把图形色对最亮的玻璃取样补到 [CHART_MIN_CONTRAST], [text] 把读数色补到 [Liuli.TEXT_CONTRAST]。
  */
 @Immutable
-class ChartInk(val grid: Color, val track: Color, val dim: Float, private val glass: List<Color>) {
-    fun fix(c: Color): Color = if (glass.isEmpty()) c else ensureContrast(c, glass, dark = true)
+class ChartInk(val grid: Color, val track: Color, val dim: Float, private val glass: List<Color>, private val dark: Boolean = true) {
+    // dark: 深色主题的玻璃往白补; 浅色主题往黑补且只补一点 (留住色相), 一律往白补会把浅色玻璃上的线越补越淡
+    fun fix(c: Color): Color = if (glass.isEmpty()) c else if (dark) ensureContrast(c, glass, dark = true) else ensureContrast(c, glass, dark = false, maxMix = LIGHT_MIX)
     fun muted(c: Color): Color = fix(c).copy(alpha = dim)
-    fun text(c: Color): Color = if (glass.isEmpty()) c else ensureContrast(c, glass, dark = true, min = Liuli.TEXT_CONTRAST, maxMix = TEXT_MIX)
+    fun text(c: Color): Color = if (glass.isEmpty()) c else ensureContrast(c, glass, dark = dark, min = Liuli.TEXT_CONTRAST, maxMix = if (dark) TEXT_MIX else LIGHT_MIX)
 }
 
 /** 当前底上的图表墨色 (LocalLiuli 下按壁纸与玻璃算)。Kit 的图表都从这里取, 不自己写网格与压暗的 α。 */
@@ -231,9 +234,10 @@ fun chartInk(): ChartInk {
     val c = Aioa.colors
     val on = LocalLiuli.current
     val wall = LocalWallpaper.current
-    return remember(on, wall, c.text, c.acrylic, c.background) {
+    val dark = Aioa.tokens.dark
+    return remember(on, wall, c.text, c.acrylic, c.background, dark) {
         if (!on) ChartInk(c.text.copy(alpha = CHART_GRID), c.text.copy(alpha = CHART_TRACK), CHART_DIM, emptyList())
-        else ChartInk(c.text.copy(alpha = GLASS_GRID), c.text.copy(alpha = GLASS_TRACK), GLASS_DIM, liuliGlass(wall, c.background, c.acrylic, c.text))
+        else ChartInk(c.text.copy(alpha = GLASS_GRID), c.text.copy(alpha = GLASS_TRACK), GLASS_DIM, liuliGlass(wall, c.background, c.acrylic, c.text), dark)
     }
 }
 

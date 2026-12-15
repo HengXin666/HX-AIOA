@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +40,9 @@ private const val ROW_FADE = 0.18f
 private const val PULSE_MS = 700
 private const val INLINE_W = 64
 private const val INLINE_H = 12
+// 胶囊骨架 (同 Web CHIP_WIDTHS 的意思): 与一排两到四字的标签相近
+private val CHIP_WIDTHS = listOf(64, 80, 72, 88)
+private const val CHIP_H = 32
 private val ROW_WIDTHS = listOf(140, 110, 80)
 // Paragraph 的行高 (字号 + 6), 图标框同高才与首行居中
 private val LINE_H = (HINT_SP + 6).dp
@@ -54,16 +59,20 @@ fun KitQuiet(text: String, modifier: Modifier = Modifier, icon: String = "inbox"
 
 /**
  * 加载: 与列表行同形的骨架 (圆点 + 两行), 透明度呼吸 (减少动画时不动), 依次变淡, 不留白也不跳版。
- * height: 与内容同形的一整块 (图表, 预览); inline: 行内一小段, 替一个还没到的值 (计数, 状态, 路径)。与 Web 同参。
+ * height: 与内容同形的一整块 (图表, 预览); inline: 行内一小段, 替一个还没到的值 (计数, 状态, 路径); chips: 一排胶囊, 替还没到的一排标签。与 Web 同参。
  */
 @Composable
-fun KitLoading(modifier: Modifier = Modifier, rows: Int = LOADING_ROWS, height: Int? = null, inline: Boolean = false) {
+@OptIn(ExperimentalLayoutApi::class)
+fun KitLoading(modifier: Modifier = Modifier, rows: Int = LOADING_ROWS, height: Int? = null, inline: Boolean = false, chips: Int = 0) {
     val c = Aioa.colors
     // 减少动画时不呼吸 (截图测试也靠它: 无限动画等不到空闲)
     val a = if (LocalReduceMotion.current) 1f else rememberInfiniteTransition().animateFloat(0.4f, 1f, infiniteRepeatable(tween(PULSE_MS), RepeatMode.Reverse)).value
     val shape = RoundedCornerShape(AioaShape.tag)
     if (inline) return Box(modifier.alpha(a).width(INLINE_W.dp).height(INLINE_H.dp).clip(shape).background(c.surfaceAlt))
     if (height != null) return Box(modifier.alpha(a).fillMaxWidth().height(height.dp).clip(shape).background(c.surfaceAlt))
+    if (chips > 0) return FlowRow(modifier.alpha(a), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(chips) { i -> Box(Modifier.width(CHIP_WIDTHS[i % CHIP_WIDTHS.size].dp).height(CHIP_H.dp).clip(RoundedCornerShape(50)).background(c.surfaceAlt)) }
+    }
     Column(modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         repeat(rows) { i ->
             Row(Modifier.alpha(a * (1f - i * ROW_FADE)), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type CloudAgentSendMedia, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type CloudAgentSendMedia, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -9,7 +9,7 @@ import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR
 import { botName, mentionAllowed } from "./mention";
 import { chainOf } from "./read";
 import { dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesToAgent } from "./grant-points";
-import { postTurn } from "./send";
+import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { CtxReader } from "./view";
@@ -266,7 +266,17 @@ export class CtxService {
     const core = this.core();
     const ask = core.store.bySeq(x.seq);
     const title = (ask && !ask.deleted ? legacyText(ask) : "").split("\n")[0]!.replace(LEAD_MENTIONS, "").trim() || TURN_TITLE;
-    return { posted: await postTurn(core, x.grant, x.channel, `${TURN_KEY}${x.seq}`, x.step, { title, who: ctxSourceId(x.grant.id) }, x.seq) };
+    // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文
+    const feeds: FeedData[] = [];
+    const step: TurnStep = x.step.op !== "append" ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {
+      const split = p.type === "markdown" ? feedOfReply(p.text) : null;
+      if (!split) return [p];
+      feeds.push(split.feed);
+      return split.rest.trim() ? [{ ...p, text: split.rest } as MsgCardPart] : [];
+    }) };
+    let posted = step.op !== "append" || step.parts.length > 0 ? await postTurn(core, x.grant, x.channel, `${TURN_KEY}${x.seq}`, step, { title, who: ctxSourceId(x.grant.id) }, x.seq) : false;
+    for (const feed of feeds) if (await postAsGrant(core, x.grant, x.channel, feedText(feed), feed, posted ? undefined : x.seq)) posted = true;
+    return { posted };
   }
 
   private deliver(rd: CtxReader, ev: Envelope): void {

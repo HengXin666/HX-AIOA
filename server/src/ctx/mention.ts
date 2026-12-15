@@ -16,6 +16,8 @@ import {
   agentNameTaken,
   featuredOf,
   SETTING_CONNECT_FEATURED,
+  SETTING_CONNECT_TEMPLATES,
+  templatesOf,
   pollAgentView,
   roomAgentNames,
   type CtxChatBot,
@@ -35,7 +37,7 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { grantMode, mentionStatus } from "./grant-points";
+import { connectTemplates, grantMode, mentionStatus } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { checkTarget, ctxRooms, ctxSees } from "./access";
@@ -126,7 +128,13 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
   }
   const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
-  return json({ bots, polls, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
+  const settings = await c.core.config.settings();
+  // 模板切面出错只让模板区报错 (#705), 不拖垮在读与产品清单
+  const tpl = await connectTemplates(c.core, { uid, channel, templates: templatesOf(settings[SETTING_CONNECT_TEMPLATES]) }).then(
+    (r) => ({ templates: r.templates }),
+    (e: unknown) => ({ templates: [], templatesError: e instanceof Error ? e.message : String(e) }),
+  );
+  return json({ bots, polls, featured: featuredOf(settings[SETTING_CONNECT_FEATURED]), ...tpl } satisfies CtxChatBots);
 }
 
 /** 一条消息里 @ 到的外接 Agent 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */

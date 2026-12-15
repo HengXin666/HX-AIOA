@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type TurnStep } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type TurnStep } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -36,6 +36,8 @@ export type GrantPoints = {
   "agent.session.target": { in: { grant: CtxGrant }; out: { target?: SessionTarget } };
   // 自动接入 (#645 #693): 选了网关账号的接入, 把整段接入语 (prompt) 发给 target; uid 是接入人, name 是 Agent 名称 (对话标题);
   // grant 是外接令牌 (本地 Agent 与用户触发), key 是定时巡群的群密钥所在; 结果是送到的对话, 之后派活进同一个对话
+  // 接入弹窗的任务模板 (#705): uid 是打开弹窗的人, channel 是群, templates 是实例设置 connectTemplates 或仓库自带的 agent-templates.json; 插件可按群或按人增删改
+  "agent.connect.templates": { in: { uid: string; channel: string; templates: AgentTemplate[] }; out: { templates: AgentTemplate[] } };
   "agent.connect.deliver": { in: { uid: string; name: string; target: CtxGrantTarget; prompt: string; grant?: CtxGrant; key?: { channel: string; keyId: string } }; out: { accountId?: string; projectId?: string } };
   // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
   // @ 投递状态 (#661): 某群第 seq 条消息 @ 到的外接令牌 id 送没送到; by 是发消息的人 (只有他能查)
@@ -89,6 +91,7 @@ const WORK = "workspace.dispatch";
 const TARGET = "agent.session.target";
 const ARCHIVE = "agent.reply.archive";
 const DELIVER = "agent.connect.deliver";
+const TEMPLATES = "agent.connect.templates";
 const STATUS = "agent.mention.status";
 const FORWARD = "agent.mention.forward";
 const MODE = "agent.grant.mode";
@@ -166,6 +169,9 @@ export const deliverConnect = (core: Core, x: In<typeof DELIVER>) =>
     const out = await sendSession(core, { uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: connectDeliverTitle(name), text: prompt });
     return { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   });
+
+/** 任务模板 (#705): core 原样给入参里的清单。 */
+export const connectTemplates = (core: Core, x: In<typeof TEMPLATES>) => run(core, TEMPLATES, x, async (y) => ({ templates: y.templates }));
 
 /** 群里 @ 派活 (P11): core: 不接, 照普通 @ 送达。 */
 export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WORK, x, async () => ({ handled: false }));

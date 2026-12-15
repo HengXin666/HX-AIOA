@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLOUD_AGENT_PLUGIN, CONNECT_PART_VARS, PATH_CHAT_AGENTS, SETUP_TASK_FILL, checkPrompt, promptDef, type ChatAgent, type PromptId } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CONNECT_PART_VARS, PATH_CHAT_AGENTS, SETUP_TASK_FILL, checkPrompt, connectPollBody, promptDef, templateTask, templateValues, templatesFor, templatesOf, type ChatAgent, type PromptId } from "@hx-aioa/protocol";
 import { setupFor } from "../src/agent-prompt";
 import { CHAT_ROUTES } from "../src/api-chats";
 import { ChatStore } from "../src/chat-store";
@@ -148,4 +148,21 @@ test("登录保证: 覆盖去掉登录行或密钥就拒, 旧写法带着登录�
   assert.equal(checkPrompt(old, promptDef("setup-new")!), null);
   assert.equal(checkLogin(DEFAULT_BOOK, "setup-new", old), null);
   assert.equal(checkLogin(DEFAULT_BOOK, "setup-again", noSetup), null, "重新设置不换密钥, 不查");
+});
+
+test("选了任务模板 (#705) 再直送: 每个定时巡群模板的任务原话进整段接入语, 干活方式按模板 (到货提醒, 依赖更新是仅推送)", async () => {
+  const t = gatewayCore();
+  const list = templatesFor(templatesOf(undefined), "cloud-poll");
+  for (const tp of list) {
+    const body = connectPollBody("c_demo", tp.name, templateTask(tp, "cloud-poll", "demo 群"), "hark", templateValues(tp, "cloud-poll"), TARGET);
+    const r = await t.create(body);
+    assert.equal(r.status, 200, tp.name);
+    assert.equal(r.body.delivered, true, `${tp.name} 直送了`);
+    const s = t.sent.at(-1)!;
+    assert.ok(s.text.includes(body.task), `${tp.name} 的任务原样进接入语`);
+    assert.ok(!s.text.includes("{群名}"), `${tp.name} 接入语里没有要手改的占位`);
+    assert.ok(s.text.includes(`节奏: ${tp.cadence}。`), `${tp.name} 的节奏随任务原话进接入语 (skill 的 schedule.md: 主人指定了定时照做)`);
+    assert.equal(/仅推送接法处理群/.test(s.text), body.mode === "push", `${tp.name} 的接法是 ${body.mode}`);
+  }
+  assert.deepEqual(t.agents().map((a) => [a.name, a.mode ?? "full"]), list.map((tp) => [tp.name, tp.routes.find((r) => r.startsWith("cloud-p")) === "cloud-push" ? "push" : "full"]));
 });

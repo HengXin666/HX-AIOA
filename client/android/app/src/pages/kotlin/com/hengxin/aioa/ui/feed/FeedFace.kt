@@ -182,8 +182,8 @@ fun LinkChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) 
 
 /** 时间, 热度, 点赞, 评论, 截止; 卡片和过渡层共用, 没有的字段不画。 */
 @Composable
-fun FeedMetas(it: FeedItem, pushedToo: Boolean = false) {
-    Meta("clock", feedTime(it.time))
+fun FeedMetas(it: FeedItem, pushedToo: Boolean = false, time: Boolean = true) {
+    if (time) Meta("clock", feedTime(it.time))
     if (pushedToo && it.at > 0 && it.at != it.ts) Meta("send", "推送 ${feedTime(it.ts)}")
     it.heat?.takeIf { h -> h > 0 }?.let { h -> Meta("flame", countText(h)) }
     it.likes?.let { n -> Meta("thumbs-up", countText(n)) }

@@ -257,3 +257,27 @@ export function feedSeriesStats(s: FeedSeries): FeedSeriesStats {
   const max = Math.max(...v);
   return { first, last, min, minAt: v.indexOf(min), max, maxAt: v.lastIndexOf(max), change: first ? last / first - 1 : 0 };
 }
+
+// 回复正文里的信息流 (#705): 整段 JSON 或一个 ```json 代码块
+const FENCED = /```(?:json)?[ \t]*\n([\s\S]*?)\n?```/g;
+const feedOfJson = (raw: string): FeedData | null => {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const f = parseFeed(isObj(v) && v.feed !== undefined ? v.feed : v);
+  return typeof f === "string" ? null : f;
+};
+
+/** 桥接回复 (Agent 回到群里的正文) 里的一段信息流: 整段是, 或某个代码块是 {feed: FeedData} / FeedData 且过 parseFeed 时拆出来, rest 是去掉它后的正文; 都不是返回 null, 正文照旧当文字发。 */
+export function feedOfReply(text: string): { feed: FeedData; rest: string } | null {
+  const whole = feedOfJson(text.trim());
+  if (whole) return { feed: whole, rest: "" };
+  for (const m of text.matchAll(FENCED)) {
+    const f = feedOfJson(m[1] ?? "");
+    if (f) return { feed: f, rest: (text.slice(0, m.index) + text.slice((m.index ?? 0) + m[0].length)).replace(/\n{3,}/g, "\n\n").trim() };
+  }
+  return null;
+}

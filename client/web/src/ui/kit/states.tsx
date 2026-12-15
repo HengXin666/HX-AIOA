@@ -8,6 +8,8 @@ import type { ReactNode } from "react";
 const LOADING_ROWS = 3;
 const ROW_FADE = 0.18;
 const ROW_WIDTHS = [70, 55, 40] as const;
+// 胶囊骨架的宽 (px), 与一排两到四字的标签相近
+const CHIP_WIDTHS = [52, 68, 60, 76] as const;
 const RETRY = "重试";
 
 type Size = "compact" | "page";
@@ -30,9 +32,18 @@ export function KitQuiet({ icon, children, hint, action, tone = "muted", size = 
 
 /**
  * 加载: 与列表行同形的骨架, 依次变淡, 不留白也不跳版; divided 时行间画线 (列表里用)。
- * height: 与内容同形的一整块 (图表, 热力格, 编辑器), 占住内容的高度; inline: 行内一小段, 替一个还没到的值 (计数, 状态, 额度)。
+ * height: 与内容同形的一整块 (图表, 热力格, 编辑器), 占住内容的高度; inline: 行内一小段, 替一个还没到的值 (计数, 状态, 额度);
+ * chips: 一排胶囊, 替还没到的一排标签 (KitChips)。
  */
-export function KitLoading({ rows = LOADING_ROWS, divided = false, label = "正在读取", height, inline = false }: { rows?: number; divided?: boolean; label?: string; height?: number; inline?: boolean }) {
+export function KitLoading({ rows = LOADING_ROWS, divided = false, label = "正在读取", height, inline = false, chips }: { rows?: number; divided?: boolean; label?: string; height?: number; inline?: boolean; chips?: number }) {
+  if (chips)
+    return (
+      <div role="status" aria-busy="true" aria-label={label} className="flex flex-wrap gap-2">
+        {Array.from({ length: chips }, (_, i) => (
+          <Skeleton key={i} className="h-7 rounded-full" style={{ width: CHIP_WIDTHS[i % CHIP_WIDTHS.length] }} />
+        ))}
+      </div>
+    );
   if (inline) return <span role="status" aria-busy="true" aria-label={label} className="inline-block h-3 w-16 animate-pulse rounded-md bg-sem-muted align-middle motion-reduce:animate-none" />;
   if (height)
     return (

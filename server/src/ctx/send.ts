@@ -1,4 +1,4 @@
-import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
@@ -87,11 +87,13 @@ export async function send(c: CtxReq): Promise<Response> {
   return json({ seq: ev.seq, ts: ev.ts } satisfies CtxSendResult);
 }
 
-/** 以授权的身份往群里发一条 (#641 网关回复归档, hxoa 会话转发): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
-export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string): Promise<boolean> {
+/** 以授权的身份往群里发一条 (#641 网关回复归档, hxoa 会话转发, feed 是桥接回复里拆出的信息流 #705, reply 是引用的那条): 服务端内部用, 不查 send 权限, 群要在授权范围里。 */
+export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room: string, text: string, feed?: FeedData, reply?: number): Promise<boolean> {
   if (!new CtxReader(core, g).sees(room)) return false;
   const source = await ctxSource(core, g, room);
-  const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX) });
+  const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX), ...(feed ? { feed } : {}) });
+  const ref = reply === undefined ? null : core.store.bySeq(reply);
+  if (typeof input !== "string" && ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
   if (typeof input === "string") return false;
   input.channel = room;
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);

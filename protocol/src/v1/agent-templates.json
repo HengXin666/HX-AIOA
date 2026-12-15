@@ -1,0 +1,264 @@
+{
+  "说明": "接入 Agent 弹窗里的任务模板 (#705): 数组顺序就是显示顺序, 常用的在前; routes 是适用接法 (local 本地 Agent, cloud-user 云 Agent 用户触发, cloud-poll 定时巡群, cloud-push 定时巡群仅推送), 第一个定时巡群接法是选中后切到的干活方式; 有定时巡群接法的必填 task (每轮做什么, 不写节奏) 与 cadence (节奏, 两端拼在任务开头交给 Agent); 有 local / cloud-user 的必填 once (被 @ 时干一次的原话, 不写节奏); task 与 once 里可写 {群名}, 两端填成当前群名; tag 是示例条目用的信息流标签 (不在默认四类里时给); sample 是示例产物 (协议 FeedData, 演示数据, 一条即可, 链接只用 example.com, site 写真实来源站点); 实例设置 connectTemplates 可整份覆盖",
+  "templates": [
+    {
+      "id": "deals",
+      "name": "羊毛优惠",
+      "line": "判断优惠和羊毛值不值, 只留能领到或真便宜的",
+      "routes": [
+        "cloud-poll",
+        "cloud-user",
+        "local"
+      ],
+      "cadence": "每 2 小时",
+      "task": "看 linux.do 福利羊毛区和 V2EX 的新帖, 挑出能直接领到或真降价的优惠 (免费额度, 兑换码, VPS 和域名特价); 每条给判词 (值 / 等 / 跳过) 和一句理由, 有历史价就带走势; 过期, 要拉人头, 要刷单的跳过; 没有新的就不出声",
+      "once": "帮我看一下这条优惠值不值 (把链接或原帖贴在 @ 后面): 能不能领到, 比历史价便宜多少, 有没有拉人头或刷单的坑; 给判词 (值 / 等 / 跳过) 和一句理由",
+      "sample": {
+        "source": "linux.do",
+        "items": [
+          {
+            "id": "tpl-deals-1",
+            "site": "linux.do",
+            "title": "某云 2C2G 香港 VPS 年付 ¥99, 续费同价",
+            "kind": "deal",
+            "status": "ok",
+            "summary": "新老用户都能买, 限量 500 台; 比 90 天前的 ¥168 便宜 41%, 也低于之前最低的 ¥129。",
+            "url": "https://example.com/deals/vps-99",
+            "verdict": {
+              "text": "值",
+              "tone": "success",
+              "note": "续费同价且低于之前最低价, 需要香港机的可以上"
+            },
+            "series": {
+              "values": [
+                168,
+                168,
+                159,
+                159,
+                149,
+                149,
+                129,
+                99
+              ],
+              "label": "年付价",
+              "currency": "CNY",
+              "low": {
+                "value": 129,
+                "label": "之前最低"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "daily",
+      "name": "每日简报",
+      "line": "把资讯整理成简报, 一句结论加原文链接, 替代刷 RSS",
+      "routes": [
+        "cloud-poll",
+        "cloud-user",
+        "local"
+      ],
+      "cadence": "每天 8:00",
+      "task": "整理过去 24 小时的科技和 AI 资讯 (Hacker News 首页, linux.do 热门, 我关注的几个博客), 合并同一件事的多篇报道, 每条一句结论加原文链接, 最多 10 条, 按重要程度排; 发到「{群名}」",
+      "once": "把我贴的这几篇文章或链接整理成一份简报: 合并同一件事的多篇报道, 每条一句结论加原文链接, 按重要程度排",
+      "sample": {
+        "source": "Hacker News",
+        "items": [
+          {
+            "id": "tpl-daily-1",
+            "site": "news.ycombinator.com",
+            "title": "某开源模型发布 32B 新版, 代码评测追平闭源旗舰",
+            "kind": "news",
+            "summary": "3 篇报道合并; 权重已放出, 许可证允许商用, 本地 24G 显存可跑量化版。",
+            "url": "https://example.com/news/model-32b",
+            "replies": 128,
+            "links": [
+              {
+                "label": "发布说明",
+                "url": "https://example.com/news/model-32b/notes"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "watch",
+      "name": "盯动态",
+      "line": "看某个人或某个站的更新, 只说变了什么",
+      "routes": [
+        "cloud-poll",
+        "cloud-user",
+        "local"
+      ],
+      "cadence": "每 1 小时",
+      "task": "盯这几个来源的新动态: 某博主的 X 账号, 某项目的公告页, 某论坛版主的帖子 (把链接换成你要盯的); 每轮只报和上一轮比新增或变了的内容, 写清谁, 什么变了, 原链接; 没变化就不出声",
+      "once": "帮我看一下这个页面或账号 (把链接贴在 @ 后面) 最近有什么新动态: 写清谁, 什么变了, 原链接, 对我有没有影响",
+      "sample": {
+        "source": "公告页",
+        "items": [
+          {
+            "id": "tpl-watch-1",
+            "site": "github.com",
+            "title": "某项目公告页: 免费版额度从每月 1000 次降到 200 次",
+            "kind": "news",
+            "status": "go",
+            "summary": "公告下月 1 日生效; 已付费用户不受影响。",
+            "url": "https://example.com/watch/notice",
+            "verdict": {
+              "text": "要处理",
+              "tone": "warning",
+              "note": "你在用免费版, 生效前考虑换方案或备用账号"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "restock",
+      "name": "到货提醒",
+      "line": "看名额, 库存或价格到没到你设的条件",
+      "routes": [
+        "cloud-push",
+        "cloud-user",
+        "local"
+      ],
+      "cadence": "每 15 分钟",
+      "task": "查这几个商品或名额页 (把链接换成你要盯的): 有货, 开放名额, 或价格低于我给的目标价时才推一条, 标签用 到货, 写清现在的价格或余量与购买链接, 带上最近的价格走势; 条件没满足就不推",
+      "once": "帮我查一下这个商品或名额页 (把链接贴在 @ 后面) 现在有没有货, 价格多少, 比最近一个月贵还是便宜, 附购买链接",
+      "tag": {
+        "id": "restock",
+        "label": "到货",
+        "desc": "盯的商品或名额满足了条件: 有货, 开放名额, 到了目标价",
+        "color": "purple"
+      },
+      "sample": {
+        "source": "京东",
+        "items": [
+          {
+            "id": "tpl-restock-1",
+            "site": "jd.com",
+            "title": "DDR5 32G 6000 内存跌到 ¥899, 低于你的目标价 ¥900",
+            "kind": "restock",
+            "status": "ok",
+            "summary": "自营有货, 限购 2 件; 是 30 天最低价。",
+            "url": "https://example.com/restock/ddr5",
+            "verdict": {
+              "text": "现在买",
+              "tone": "success",
+              "note": "低于目标价, 且是 30 天最低"
+            },
+            "series": {
+              "values": [
+                1099,
+                1080,
+                1052,
+                1010,
+                989,
+                960,
+                935,
+                899
+              ],
+              "label": "到手价",
+              "currency": "CNY",
+              "low": {
+                "value": 900,
+                "label": "目标价"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "deps",
+      "name": "依赖更新",
+      "line": "查你用的包和镜像有没有新版或漏洞, 说清要不要升",
+      "routes": [
+        "cloud-push",
+        "cloud-user",
+        "local"
+      ],
+      "cadence": "每天 1 次",
+      "task": "查我项目里用的依赖 (把仓库或包名换成你的, 如 react, vite, wrangler): 有新的大版本, 安全漏洞公告或弃用通知时推一条, 写清版本号, 影响面和要不要升, 附更新日志链接; 小版本没有破坏性改动就不推",
+      "once": "帮我查一下这个仓库或这几个包 (贴在 @ 后面) 现在有没有要升的: 大版本, 安全漏洞, 弃用通知; 写清版本号, 影响面和要不要升, 附更新日志链接",
+      "sample": {
+        "source": "GitHub Advisory",
+        "items": [
+          {
+            "id": "tpl-deps-1",
+            "site": "github.com",
+            "title": "vite 7.2.1 修复开发服务器任意文件读取漏洞",
+            "kind": "oss",
+            "status": "ok",
+            "summary": "影响 7.0 到 7.2.0 的开发服务器 (--host 对外开放时), 生产构建不受影响。",
+            "todo": "升到 7.2.1",
+            "url": "https://example.com/deps/vite-advisory",
+            "verdict": {
+              "text": "要升",
+              "tone": "danger",
+              "note": "你的开发机对局域网开放, 在受影响范围内"
+            },
+            "links": [
+              {
+                "label": "更新日志",
+                "url": "https://example.com/deps/vite-changelog"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stocks",
+      "name": "持仓跟踪",
+      "line": "看你关注的股票有没有影响价格的新消息",
+      "routes": [
+        "cloud-poll",
+        "cloud-user",
+        "local"
+      ],
+      "cadence": "每个交易日收盘后",
+      "task": "跟踪这几只股票 (把代码换成你的): 有财报, 公告, 大幅异动或重要新闻时推一条, 带近一个月的收盘价走势与一句判断和理由; 平淡的日子不推; 每条注明不构成投资建议",
+      "once": "帮我看一下这只股票 (把代码写在 @ 后面) 最近一个月: 收盘价走势, 有没有财报, 公告或重要新闻, 给一句判断和理由; 注明不构成投资建议",
+      "sample": {
+        "source": "财经快讯",
+        "items": [
+          {
+            "id": "tpl-stocks-1",
+            "site": "finance.yahoo.com",
+            "title": "示例公司 (DEMO) 财报超预期, 盘后涨 8%",
+            "kind": "news",
+            "summary": "营收同比 +42%, 存储业务毛利创新高, 下季指引上调。不构成投资建议。",
+            "url": "https://example.com/stocks/demo-earnings",
+            "verdict": {
+              "text": "观望",
+              "tone": "primary",
+              "note": "已大涨, 等回落再看; 不构成投资建议"
+            },
+            "series": {
+              "values": [
+                61.2,
+                62.8,
+                60.9,
+                63.5,
+                64.1,
+                63.0,
+                65.7,
+                66.2,
+                64.8,
+                67.9,
+                70.1,
+                75.7
+              ],
+              "label": "收盘价",
+              "currency": "USD"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

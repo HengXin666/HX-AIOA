@@ -197,7 +197,7 @@
       }
     },
     "light": {
-      "$comment": "浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70",
+      "$comment": "浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70; 琉璃材质 acrylic 取白底, 深色字压在浅色玻璃上, 不沿用深色兜底",
       "background": "hx.background",
       "surface": "hx.muted",
       "surfaceAlt": "hx.accent",
@@ -216,6 +216,7 @@
       "chart4": "hx.chart-4",
       "chart5": "hx.chart-5",
       "sidebar": "hx.sidebar",
+      "acrylic": "hx.background",
       "popover": "hx.popover"
     },
     "dark": {

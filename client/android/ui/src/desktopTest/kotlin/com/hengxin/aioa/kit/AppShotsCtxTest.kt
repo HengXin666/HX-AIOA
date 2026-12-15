@@ -56,6 +56,29 @@ const val AGENT_LINE = "帮我按照 https://oa.example.com/agent-setup/hxc_7Qm2
 private const val POLL_TASK = "看 linux.do 最新帖子, 挑出福利和开源项目发到本群; 没有新的就不出声"
 // 服务端随本群在读下发的单独展示清单, 截图用协议默认
 private val FEATURED = protocolFeatured()
+// 任务模板 (#705): 协议 agent-templates.json 原样当服务端回的数据; 选中后任务, 草稿与干活方式照 App 的 onTemplate (协议 pickTemplate)
+private val TEMPLATES = com.hengxin.aioa.proto.protocolTemplates()
+private const val TPL_H = 1500
+private const val ROOM_TITLE = "羊毛群"
+private const val OWN_TASK = "我自己写的: 群里有人问部署时先读前文再答"
+private const val TPL_FAIL = "读取实例设置超时 (connectTemplates)"
+private fun withTemplate(v: ConnectView, id: String, list: List<com.hengxin.aioa.proto.AgentTemplate> = TEMPLATES): ConnectView {
+    val fits = com.hengxin.aioa.proto.ConnectTemplates.fits(list, v.kind)
+    val s = com.hengxin.aioa.proto.ConnectTemplates.pick(com.hengxin.aioa.proto.TemplatePick(null, v.task, ""), fits, id, v.kind, ROOM_TITLE)
+    val t = fits.first { it.id == id }
+    return v.copy(templates = list, template = s.id, task = s.task, draft = s.draft, values = com.hengxin.aioa.proto.ConnectTemplates.values(t, v.kind, v.values))
+}
+// 插件按群改过的清单 (切点 agent.connect.templates, 同 Web &tpls=custom): 到货提醒提到最前, 只留三个, 加一个本群自己的
+private val CUSTOM_TEMPLATES = listOf(
+    TEMPLATES.first { it.id == "restock" },
+    com.hengxin.aioa.proto.AgentTemplate(
+        "oncall", "值班巡检", "看本群的告警与报错, 有要人处理的才 @ 值班的人", listOf("cloud-poll", "cloud-user", "local"),
+        "看本群新到的告警与报错, 合并同一个根因, 有要人处理的写清影响和下一步并 @ 值班的人; 都已恢复就不出声", "每 30 分钟",
+        "帮我看一下本群最近的告警与报错, 合并同一个根因, 写清影响和下一步", null,
+        org.json.JSONObject("""{"source":"告警","items":[{"id":"tpl-oncall-1","site":"grafana.com","title":"api 5xx 比例升到 3.2%, 持续 12 分钟","kind":"news","status":"go","summary":"同一个根因: 数据库连接池打满; 已影响下单接口。","url":"https://example.com/oncall/5xx","verdict":{"text":"要处理","tone":"danger","note":"超过 1% 的告警线"}}]}"""),
+    ),
+    TEMPLATES.first { it.id == "deals" },
+)
 private val TARGETS = ConnectWs.targetsOf(
     listOf(
         // 与 Web ?mock=onboard 同一份: Hark 在 工作 组, Grok 没绑账号 (无邮箱, 额度取不到), Muse 额度只剩 8%
@@ -164,6 +187,17 @@ class AppShotsCtxTest {
     @Test fun 接入接哪个账号() = shot("41-agent-connect-target") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入接哪个账号多账号() = shot("41-agent-connect-target-many") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = MANY_TARGETS, target = "gw_home/a_hark", quotas = MANY_QUOTAS)) }
     @Test fun 接入没有网关() = shot("41-agent-connect-target-none") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark", targets = emptyList())) }
+    @Test fun 接入任务模板未选() = shot("44-agent-connect-templates") { AgentConnectView(POLL_SEND.copy(task = "", templates = TEMPLATES)) }
+    @Test fun 接入任务模板未选用户触发() = shot("44-agent-connect-templates-user") { AgentConnectView(CLOUD_USER.copy(task = "", templates = TEMPLATES)) }
+    @Test fun 接入任务模板在读() = shot("44-agent-connect-templates-loading") { AgentConnectView(POLL_SEND.copy(task = "", templates = null)) }
+    @Test fun 接入任务模板没取到() = shot("44-agent-connect-templates-error") { AgentConnectView(POLL_SEND.copy(task = "", templates = null, templatesErr = TPL_FAIL)) }
+    @Test fun 接入任务模板插件改过() = shot("44-agent-connect-templates-custom") { AgentConnectView(POLL_SEND.copy(task = "", templates = CUSTOM_TEMPLATES)) }
+    @Test fun 接入任务模板羊毛优惠() = shot("44-agent-connect-template-deals", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "deals")) }
+    @Test fun 接入任务模板羊毛优惠浅色() = shot("44-agent-connect-template-deals", dark = false, h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "deals")) }
+    @Test fun 接入任务模板到货提醒() = shot("44-agent-connect-template-restock", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "restock")) }
+    @Test fun 接入任务模板用户触发() = shot("44-agent-connect-template-user", h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
+    @Test fun 接入任务模板用户触发浅色() = shot("44-agent-connect-template-user", dark = false, h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
+    @Test fun 接入任务模板换掉自己写的() = shot("44-agent-connect-template-draft", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = OWN_TASK), "deals")) }
     @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
     @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
