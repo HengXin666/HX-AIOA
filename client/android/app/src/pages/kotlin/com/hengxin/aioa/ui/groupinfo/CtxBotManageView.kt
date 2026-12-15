@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
@@ -37,7 +36,7 @@ private const val ACCOUNT = "接的账号"
 
 /** 群资料里我接入的 Agent 管理弹层的画法 (#641), 数据与动作由 App 侧 CtxBotManage 接。 */
 private const val AVATAR_LABEL = "Agent 头像"
-private const val AVATAR_HINT = "长按头像更换"
+private const val AVATAR_HINT = "点头像看大图, 长按更换; 群里所有人看到的都是这张"
 private const val AVATAR_RESET = "头像恢复默认"
 
 data class CtxBotManageData(
@@ -69,9 +68,10 @@ fun CtxBotManageView(
     }
     KitOverlay(onClose) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            KitEntityHead("管理${data.name}", sub = "${data.kindTitle} · ${data.issuer} 接入" + if (onAvatar != null) " · $AVATAR_HINT" else "") {
+            KitEntityHead("管理${data.name}", sub = "${data.kindTitle} · ${data.issuer} 接入") {
                 KitAvatarEdit(face, KitEntitySize.Card.face, AVATAR_LABEL, onSave = onAvatar, seed = data.name)
             }
+            if (onAvatar != null) Text(AVATAR_HINT, Aioa.colors.textSecondary, 12)
             KitRowGroup {
                 MenuRow(
                     title = ACCOUNT,
