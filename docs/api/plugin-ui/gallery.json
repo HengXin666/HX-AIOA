@@ -198,6 +198,36 @@
               },
               {
                 "t": "section",
+                "title": "KitAlbum",
+                "nodes": [
+                  {
+                    "t": "text",
+                    "text": "宿主外框用, 插件界面里碰不到: 挂到 app.page 时宿主自动套上, 这一页本身就是 (多张图的宫格, 点开左右翻)",
+                    "tone": "muted",
+                    "size": "s"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "多张图排成宫格: 群相册一行四格; 消息里连着的几张图 (2 张并排, 3 到 4 张 2x2, 更多时第 4 格 +N), 说明写在格下, 还在取 / 取不到的占位也是一格; 点一格交给调用方用 KitImageViewer 左右翻 (docs/design/ui-spec/patterns/image.md)"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "多张图逐张竖排; 页面自己拼 grid 缩略图; 点开只看一张不能翻",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "只给宿主用"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitEntityHead",
                 "nodes": [
                   {
@@ -2217,7 +2247,7 @@
                 ]
               }
             ],
-            "badge": "44"
+            "badge": "45"
           },
           {
             "id": "slots",

@@ -87,8 +87,8 @@ export type MsgCardState = (typeof MSG_CARD_STATES)[number];
 export const MSG_CARD_STEP_STATUSES = ["running", "done", "error"] as const;
 export type MsgCardStep = { name: string; status: (typeof MSG_CARD_STEP_STATUSES)[number]; summary?: string };
 // url: 别处能直接打开的 http(s), 或以 "/" 开头的 Hub 地址 (两端带登录凭据取); 没有地址只画名字
-// 回合卡 (#687) 另有: id 是来源里这个附件的键 (占位换成文件时按它找), file 是存进本群的文件 (两端照群图片画), wait 是还在取
-export type MsgCardMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number; id?: string; file?: FileRef; wait?: boolean };
+// 回合卡 (#687) 另有: id 是来源里这个附件的键 (占位换成文件时按它找), file 是存进本群的文件 (两端照群图片画), wait 是还在取, caption 是紧挨在图前的一行短说明 (宫格里写在缩略图下)
+export type MsgCardMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number; id?: string; file?: FileRef; wait?: boolean; caption?: string };
 export type MsgCardPart =
   | { type: "markdown"; text: string; fold?: boolean }
   | { type: "steps"; steps: MsgCardStep[] }
@@ -138,7 +138,8 @@ function cardMedia(v: unknown): MsgCardMedia | null {
   const size = typeof m.size === "number" && Number.isFinite(m.size) && m.size >= 0 ? m.size : undefined;
   const id = short(m.id);
   const file = fileOf(m.file);
-  return { kind: m.kind === "image" ? "image" : "file", ...(name ? { name } : {}), ...(url ? { url } : {}), ...(mime ? { mime } : {}), ...(size === undefined ? {} : { size }), ...(id ? { id } : {}), ...(file ? { file } : {}), ...(m.wait === true ? { wait: true } : {}) };
+  const caption = short(m.caption);
+  return { kind: m.kind === "image" ? "image" : "file", ...(name ? { name } : {}), ...(url ? { url } : {}), ...(mime ? { mime } : {}), ...(size === undefined ? {} : { size }), ...(id ? { id } : {}), ...(file ? { file } : {}), ...(m.wait === true ? { wait: true } : {}), ...(caption ? { caption } : {}) };
 }
 
 function cardPart(v: unknown): MsgCardPart | null {
@@ -176,6 +177,8 @@ export function parseMsgCard(v: unknown): MsgCard | string {
 // ---- 回合卡 (#687, 切点 agent.mention.reply 的 core: 用它改卡): 桥接云 Agent 一个回合 = 一条消息 + 按网关原始顺序排的部件, 进行中可继续追加, 落定后定稿 ----
 // 两端只画 parts 与 face, 排序, 去重, 折叠, 状态, 小事实都在这里算
 export const TURN_FOLD_CHARS = 400;
+// 图前一行不超过这么长的正文算这张图的说明, 连着的 "说明 + 图" 聚成一组宫格
+export const TURN_CAPTION_CHARS = 40;
 export const TURN_LIVE = "还在继续, 新内容会接在下面";
 export const TURN_STATE_LABEL: Record<MsgCardState, string> = { going: "工作中", done: "已完成", error: "出错" };
 const TURN_STATE_TONE: Record<MsgCardState, ViewTone> = { going: "primary", done: "success", error: "danger" };
@@ -193,7 +196,17 @@ function noWait(m: MsgCardMedia): MsgCardMedia {
   return out;
 }
 
-function pushPart(parts: MsgCardPart[], part: MsgCardPart): void {
+const captionOf = (p: MsgCardPart | undefined): string | undefined =>
+  p?.type === "markdown" && !p.fold && p.text.length <= TURN_CAPTION_CHARS && !p.text.includes("\n") ? p.text.trim() : undefined;
+
+/** 接一个部件; from 是这一步开始时的部件数: 同一步 (同一条回复) 里图前紧挨的一行短正文收成这张图的说明, "说明, 图, 说明, 图" 就连成一组。 */
+function pushPart(parts: MsgCardPart[], part: MsgCardPart, from = parts.length): void {
+  const head = part.type === "media" ? part.media[0] : undefined;
+  const caption = head?.kind === "image" && !head.caption && parts.length > from ? captionOf(parts[parts.length - 1]) : undefined;
+  if (caption && part.type === "media") {
+    parts.pop();
+    part = { ...part, media: [{ ...part.media[0]!, caption }, ...part.media.slice(1)] };
+  }
   const last = parts[parts.length - 1];
   if (last?.type === "steps" && part.type === "steps") last.steps = [...last.steps, ...part.steps];
   else if (last?.type === "media" && part.type === "media") last.media = [...last.media, ...part.media];
@@ -250,11 +263,12 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
   const at = prev?.face?.at ?? head.at;
   if (step.op === "append") {
     const seen = mediaIds(parts);
+    const from = parts.length;
     for (const p of step.parts) {
       if (p.type === "markdown") textParts(p.text).forEach((x) => pushPart(parts, x));
       else if (p.type === "media") {
         const fresh = p.media.filter((m) => (m.id ? !seen.has(m.id) && !!seen.add(m.id) : true));
-        if (fresh.length) pushPart(parts, { type: "media", media: fresh });
+        if (fresh.length) pushPart(parts, { type: "media", media: fresh }, from);
       } else pushPart(parts, p);
     }
   } else if (step.op === "media") {
@@ -278,7 +292,7 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
 /** 卡的纯文字 (通知, 会话列表, 复制, 搜索用): 正文按顺序, 附件写 "[图片] 名字"。 */
 export function turnText(card: MsgCard): string {
   return card.parts
-    .map((p) => (p.type === "markdown" || p.type === "note" ? p.text : p.type === "media" ? p.media.map((m) => `[${m.kind === "image" ? "图片" : "文件"}] ${m.file?.name ?? m.name ?? ""}`.trim()).join(" ") : `${p.steps.length} 步操作`))
+    .map((p) => (p.type === "markdown" || p.type === "note" ? p.text : p.type === "media" ? p.media.map((m) => `${m.caption ? `${m.caption} ` : ""}[${m.kind === "image" ? "图片" : "文件"}] ${m.file?.name ?? m.name ?? ""}`.trim()).join(" ") : `${p.steps.length} 步操作`))
     .filter(Boolean)
     .join("\n\n");
 }

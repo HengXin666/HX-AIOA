@@ -11,16 +11,13 @@
           "text": "收到, 开始做。三家各配一张实际界面图, 再画一张布局对比的线框图, 最后写一段结论, 做完一起发。"
         },
         {
-          "type": "markdown",
-          "text": "群晖 DSM 7 桌面"
-        },
-        {
           "type": "media",
           "media": [
             {
               "kind": "image",
               "name": "nas3-dsm.jpg",
               "id": "a1",
+              "caption": "群晖 DSM 7 桌面",
               "file": {
                 "id": "p1",
                 "name": "nas3-dsm.jpg",
@@ -29,21 +26,13 @@
               },
               "mime": "image/jpeg",
               "size": 204373
-            }
-          ]
-        },
-        {
-          "type": "markdown",
-          "text": "飞牛 fnOS 桌面"
-        },
-        {
-          "type": "media",
-          "media": [
+            },
             {
               "kind": "image",
               "name": "nas3-fnos.jpg",
               "id": "a2",
-              "wait": true
+              "wait": true,
+              "caption": "飞牛 fnOS 桌面"
             }
           ]
         }
@@ -60,7 +49,7 @@
         "facts": [
           {
             "label": "文字",
-            "value": "3 段"
+            "value": "1 段"
           },
           {
             "label": "图片",
@@ -111,10 +100,6 @@
           "fold": true
         },
         {
-          "type": "markdown",
-          "text": "群晖 DSM 7 桌面"
-        },
-        {
           "type": "media",
           "media": [
             {
@@ -128,17 +113,9 @@
                 "size": 204373
               },
               "mime": "image/jpeg",
-              "size": 204373
-            }
-          ]
-        },
-        {
-          "type": "markdown",
-          "text": "飞牛 fnOS 桌面"
-        },
-        {
-          "type": "media",
-          "media": [
+              "size": 204373,
+              "caption": "群晖 DSM 7 桌面"
+            },
             {
               "kind": "image",
               "name": "nas3-fnos.jpg",
@@ -150,17 +127,9 @@
                 "size": 204373
               },
               "mime": "image/jpeg",
-              "size": 204373
-            }
-          ]
-        },
-        {
-          "type": "markdown",
-          "text": "Unraid 7 首页"
-        },
-        {
-          "type": "media",
-          "media": [
+              "size": 204373,
+              "caption": "飞牛 fnOS 桌面"
+            },
             {
               "kind": "image",
               "name": "nas3-unraid.jpg",
@@ -172,17 +141,9 @@
                 "size": 204373
               },
               "mime": "image/jpeg",
-              "size": 204373
-            }
-          ]
-        },
-        {
-          "type": "markdown",
-          "text": "三家布局对比"
-        },
-        {
-          "type": "media",
-          "media": [
+              "size": 204373,
+              "caption": "Unraid 7 首页"
+            },
             {
               "kind": "image",
               "name": "nas3-compare.png",
@@ -194,7 +155,8 @@
                 "size": 204373
               },
               "mime": "image/png",
-              "size": 204373
+              "size": 204373,
+              "caption": "三家布局对比"
             },
             {
               "kind": "file",
@@ -224,7 +186,7 @@
         "facts": [
           {
             "label": "文字",
-            "value": "7 段"
+            "value": "3 段"
           },
           {
             "label": "图片",
@@ -258,16 +220,13 @@
           "text": "收到, 开始做。三家各配一张实际界面图, 再画一张布局对比的线框图, 最后写一段结论, 做完一起发。"
         },
         {
-          "type": "markdown",
-          "text": "群晖 DSM 7 桌面"
-        },
-        {
           "type": "media",
           "media": [
             {
               "kind": "image",
               "name": "nas3-dsm.jpg",
-              "id": "a1"
+              "id": "a1",
+              "caption": "群晖 DSM 7 桌面"
             }
           ]
         },
@@ -289,7 +248,7 @@
         "facts": [
           {
             "label": "文字",
-            "value": "2 段"
+            "value": "1 段"
           },
           {
             "label": "图片",

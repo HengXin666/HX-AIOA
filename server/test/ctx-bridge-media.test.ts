@@ -89,7 +89,7 @@ async function setup(upstream: Upstream) {
 const pic = (ref: string, name: string) => ({ kind: "image", path: ref, name, mimeType: "image/png" });
 
 // 卡上部件的简写: 正文写原文, 附件写 [图片|文件] 名字 (存成文件的加 *, 还在取的加 …)
-const shape = (c: MsgCard): string[] => c.parts.map((p) => (p.type === "markdown" ? p.text : p.type === "media" ? p.media.map((m) => `[${m.kind === "image" ? "图片" : "文件"}] ${m.name ?? ""}${m.file ? "*" : ""}${m.wait ? "…" : ""}`).join(" | ") : p.type));
+const shape = (c: MsgCard): string[] => c.parts.map((p) => (p.type === "markdown" ? p.text : p.type === "media" ? p.media.map((m) => `${m.caption ? `${m.caption} ` : ""}[${m.kind === "image" ? "图片" : "文件"}] ${m.name ?? ""}${m.file ? "*" : ""}${m.wait ? "…" : ""}`).join(" | ") : p.type));
 
 test("回合卡顺序 (#687): 正文与图片按网关原始顺序排在同一条消息里, 同一附件只存一次只显示一次, 文件引用记上", async () => {
   const k = await setup({ "harkatt://a/layout-v4.png": { status: 200, size: 5 }, "harkatt://a/b.png": { status: 200, size: 6 } });
@@ -99,7 +99,7 @@ test("回合卡顺序 (#687): 正文与图片按网关原始顺序排在同一�
   k.add("r5", "assistant", { text: "结论: 用 B" });
   await k.fire();
   const c = k.card();
-  assert.deepEqual(shape(c), ["先画一下", "画好了", "[图片] layout-v4.png*", "再来一张对比", "[图片] b.png*", "结论: 用 B"], "不再把正文并成一段, 图片紧跟它所在那条回复");
+  assert.deepEqual(shape(c), ["先画一下", "画好了 [图片] layout-v4.png* | 再来一张对比 [图片] b.png*", "结论: 用 B"], "不再把正文并成一段; 每条回复里图前的一句成了图的说明, 连着的图聚成一组");
   assert.equal(c.state, "going", "盯梢还在, 卡是进行中");
   const f = c.parts.flatMap((p) => (p.type === "media" ? p.media : []))[0]!.file!;
   assert.equal(f.mime, "image/png");
@@ -107,7 +107,7 @@ test("回合卡顺序 (#687): 正文与图片按网关原始顺序排在同一�
   assert.equal(k.files.row(f.id)!.grp, G1, "存在本群");
   assert.equal(k.files.row(f.id)!.refs, 1, "卡里的文件记作被这条消息引用, 不会当孤儿清掉");
   assert.equal(k.objs.size, 2, "同一附件只存一次");
-  assert.deepEqual(k.face(), { state: "工作中", facts: ["文字 4 段", "图片 2 张"] });
+  assert.deepEqual(k.face(), { state: "工作中", facts: ["文字 2 段", "图片 2 张"] });
 });
 
 test("回合卡定稿 (#687): 盯梢停了卡改成已完成, 带用时", async () => {
@@ -132,20 +132,20 @@ test("回复里的附件 (#696): 取不到 (上游 404) 或类型不允许的只
   const k = await setup({ "harkatt://a/r.pdf": { status: 200, type: "application/pdf", size: 3 }, "harkatt://a/x.html": { status: 200, type: "text/html", size: 3 } });
   k.add("r2", "assistant", { text: "见附件", media: [pic("harkatt://a/gone.png", "gone.png"), { kind: "file", path: "harkatt://a/r.pdf", name: "r.pdf", mimeType: "application/pdf" }, { kind: "file", path: "harkatt://a/x.html", name: "x.html" }] });
   await k.fire();
-  assert.deepEqual(shape(k.card()), ["先画一下", "见附件", "[图片] gone.png | [文件] r.pdf* | [文件] x.html"]);
+  assert.deepEqual(shape(k.card()), ["先画一下", "见附件 [图片] gone.png | [文件] r.pdf* | [文件] x.html"]);
 });
 
 test("首段带图: 回调只上占位不取字节 (网关回调 10 秒就断), 盯梢 1 秒后存成群文件原地换掉占位, 不重复", async () => {
   const k = await setup({ "harkatt://a/p.png": { status: 200, size: 3 } });
   const msg = normalizeMessage({ id: "x", role: "assistant", text: "先看这张", media: [pic("harkatt://a/p.png", "p.png")] }, { gateway: "gw", base: BASE, accountId: "acc" });
   await k.ctx.bridgeMore("gw", "m1", { op: "append", parts: turnParts([msg]) });
-  assert.deepEqual(shape(k.card()), ["先画一下", "先看这张", "[图片] p.png…"], "回调时只有占位");
+  assert.deepEqual(shape(k.card()), ["先画一下", "先看这张 [图片] p.png…"], "回调时只有占位");
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: k.t0, media: msg.media }, k.t0);
   assert.equal(k.store.list()[0]!.next, k.t0 + 1000, "带附件第一次 1 秒后就取");
   assert.deepEqual(k.fetched, [], "登记时不取字节");
   await k.fire();
   assert.deepEqual(k.fetched, ["harkatt://a/p.png"]);
-  assert.deepEqual(shape(k.card()), ["先画一下", "先看这张", "[图片] p.png*"], "占位原地换成图片, 位置不动");
+  assert.deepEqual(shape(k.card()), ["先画一下", "先看这张 [图片] p.png*"], "占位原地换成图片, 位置不动");
   assert.deepEqual(k.store.list()[0]?.media ?? [], [], "换过就清掉");
 });
 
