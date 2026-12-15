@@ -19,10 +19,11 @@ const SHOWN_LINKS = 2;
 // 一条推送 (切点 ui.feed.card); 判词标签是 ui.feed.verdict, 迷你走势是 ui.feed.series (#666)。Web 的 withPoint 属于 #578 P4, 落地时按这些 id 包上
 /** 带 series / verdict / detail 的多出迷你走势, 判词与展开开关: 标题行右侧 ⌄ 与底部 "详情" 是同一个开关; 展开后占满一行, 标题行吸顶, 读到哪里都能收起。 */
 // 右键与悬停 ⋯ 是同一份反馈菜单 (#678, feed-actions.tsx); 打开原帖, 链接与展开详情记一次 "打开过"; 刚标噪音的淡出后离开列表
-// 没有 act 是只读的示例 (接入弹窗的模板示例产物, #705): 同一张卡, 不给收藏, 菜单与反馈按钮
+// 没有 act 是只读的示例 (接入弹窗的模板示例产物, #705): 同一张卡, 不给收藏, 菜单, 反馈按钮与展开, 也不写时间 (演示数据没有发布时刻), 与安卓 readOnly 同
 export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; group: string; tags: FeedTag[]; open: boolean; onOpen: (open: boolean) => void; act?: FeedActions }) {
   const ref = useRef<HTMLDivElement>(null);
-  const deep = Boolean(e.series || e.verdict?.note || e.detail);
+  const sample = !act;
+  const deep = !sample && Boolean(e.series || e.verdict?.note || e.detail);
   // 深链接打开时滚到这张卡
   useEffect(() => {
     if (open) ref.current?.scrollIntoView({ block: "nearest" });
@@ -92,7 +93,8 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
       {open && <FeedDetail itemKey={e.key} series={e.series} verdict={e.verdict} detail={e.detail} />}
       <div className="mt-auto flex items-center gap-3 text-xs text-muted-foreground [&_svg]:size-3.5">
         <span>
-          {e.site || e.source} · {shortTime(e.time)}
+          {e.site || e.source}
+          {!sample && ` · ${shortTime(e.time)}`}
         </span>
         {e.heat !== undefined && (
           <span className="flex items-center gap-0.5">
@@ -121,6 +123,7 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
           {more > 0 && <span title={e.links.slice(SHOWN_LINKS).map((l) => l.label).join("\n")}>另 {more} 个链接</span>}
         </span>
       </div>
+      {(act || deep) && (
       <div className="flex gap-1">
         {act && (
           <>
@@ -141,6 +144,7 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
           </Button>
         )}
       </div>
+      )}
     </Card>
   );
 }

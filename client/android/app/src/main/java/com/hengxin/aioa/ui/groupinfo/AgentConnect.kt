@@ -33,6 +33,7 @@ import com.hengxin.aioa.proto.ConnectProgress
 import com.hengxin.aioa.proto.ConnectGrantState
 import com.hengxin.aioa.proto.ConnectRoutes
 import com.hengxin.aioa.proto.ConnectTemplates
+import com.hengxin.aioa.proto.TemplatePick
 import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxGrantTarget
@@ -105,16 +106,23 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     var rotateErr by remember { mutableStateOf<String?>(null) }
     var joined by remember { mutableStateOf("") }
     var joinedAt by remember { mutableStateOf<Long?>(null) }
-    // 选中的任务模板 (#705): 模板随本群在读下发
+    // 选中的任务模板 (#705): 模板随本群在读下发; draft 是换成模板前自己写的 (选回 自己写 换回)
     var tpl by remember { mutableStateOf<String?>(null) }
+    var draft by remember { mutableStateOf("") }
     // 接入进度 "已等多久" 每秒走一格
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(TICK_MS); now = System.currentTimeMillis() } }
     // 这页颁发过的名字 (自己那把不算重名) 与服务端回过重名的名字
     val issued = remember { mutableStateListOf<String>() }
     val rejected = remember { mutableStateListOf<String>() }
-    // 单独展示的产品随本群在读一起读 (#589); 读不到时只剩 其他
-    val room by produceState<CtxRoomBots?>(null, group) { value = api.room(group).getOrElse { CtxRoomBots(emptyList(), AgentFeatured(emptyList(), emptyList())) } }
+    // 单独展示的产品与任务模板随本群在读一起读 (#589 #705); 读不到时产品只剩 其他, 模板区给原因与重试 (roomTry 加一重读)
+    var roomTry by remember { mutableIntStateOf(0) }
+    var roomErr by remember { mutableStateOf<String?>(null) }
+    val room by produceState<CtxRoomBots?>(null, group, roomTry) {
+        value = null
+        roomErr = null
+        value = api.room(group).getOrElse { e -> roomErr = e.message ?: e.toString(); CtxRoomBots(emptyList(), AgentFeatured(emptyList(), emptyList())) }
+    }
     val bots = room?.bots.orEmpty()
     // 接哪个账号 (#640): 进页读一次已接入的网关与工作区 Agent; 读完前不给生成, 读不到按空 (允许只接本群)
     var tpick by remember { mutableStateOf<String?>(null) }
@@ -150,6 +158,14 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val workspace = wsRead ?: ConnectWorkspace.NONE
     LaunchedEffect(Unit) { CtxGrants.ensure(context.applicationContext) }
     val kind = ConnectView(family = family, mode = mode, canPoll = canPoll).kind
+    // 换了种类: 没改过的模板原话跟着换成这种的 (定时带节奏, 被 @ 的是一次性的)
+    var lastKind by remember { mutableStateOf(kind) }
+    LaunchedEffect(kind) {
+        val from = lastKind
+        lastKind = kind
+        val list = room?.templates ?: return@LaunchedEffect
+        if (from != kind) task = ConnectTemplates.switchKind(TemplatePick(tpl, task, draft), list, from, kind, model.groups.directory.metas[group]?.title.orEmpty()).task
+    }
     val product = picked[family]
     val slot = slotOf(kind, product)
     val current by rememberUpdatedState(slot)
@@ -220,7 +236,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
             line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (route.gateway) targets else null, via = via, target = target?.value, quotas = quotas,
-            templates = room?.templates, template = tpl,
+            templates = room?.templates?.takeIf { roomErr == null }, templatesErr = roomErr, template = tpl, draft = draft,
             // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
             progress = if (target != null && slot != null && cred == null && (busy == slot || ConnectWs.canRotate(err, target.target))) ConnectProgress.steps(null, issuing = busy == slot, err = err.takeIf { ConnectWs.canRotate(err, target.target) }) else null,
         ),
@@ -228,16 +244,18 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onMode = { mode = it },
         onPick = { picked[family] = it },
         onTask = { v -> edit { task = v } },
-        // 选模板 (#705, 同 Web): 任务框填它的原话 ({群名} 换成本群名), 定时巡群按它切干活方式; 选 自己写 只取消, 任务框留着
+        // 选模板 (#705, 同 Web 与协议 pickTemplate): 任务框填这种 Agent 的原话, 自己写的存进 draft, 选回 自己写 换回; 定时巡群按它切干活方式
         onTemplate = { id ->
             edit {
-                tpl = id
-                room?.templates?.let { ConnectTemplates.fits(it, kind) }?.firstOrNull { it.id == id }?.let { t ->
-                    task = ConnectTemplates.task(t, roomTitle)
-                    values[kind] = ConnectTemplates.values(t, kind, opts)
-                }
+                val fits = room?.templates?.let { ConnectTemplates.fits(it, kind) }.orEmpty()
+                val s = ConnectTemplates.pick(TemplatePick(tpl?.takeIf { t -> fits.any { it.id == t } }, task, draft), fits, id, kind, roomTitle)
+                tpl = s.id
+                task = s.task
+                draft = s.draft
+                fits.firstOrNull { it.id == s.id }?.let { t -> values[kind] = ConnectTemplates.values(t, kind, opts) }
             }
         },
+        onTemplatesRetry = { roomTry++ },
         onName = { v -> edit { slot?.let { names[it] = v } } },
         onValues = { v -> edit { values[kind] = v } },
         onWorkspace = { on -> edit { wsOn = on; err = null } },

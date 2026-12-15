@@ -34,8 +34,9 @@ export type CtxSnapshot = { grants: CtxGrant[] | null; filters: CtxFilter[] | nu
 class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
-  // templates: 本群的任务模板 (#705, 切点 agent.connect.templates); 旧服务端不带时是空, 两端不写模板文本
-  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls" | "templates">>();
+  // templates: 本群的任务模板 (#705, 切点 agent.connect.templates); 旧服务端不带时是空, 两端不写模板文本; 没读到时不填, 原因记在 failed
+  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls"> & { templates?: AgentTemplate[] }>();
+  private failed = new Map<string, string>();
   // 实例设置 connectFeatured (#589), 随本群在读下发; null = 还没读到, 不先按协议默认画 (#603, 同安卓)
   private shown: AgentFeatured | null = null;
   private loading = new Set<string>();
@@ -124,10 +125,18 @@ class CtxStore {
     return this.rooms.get(channel)?.polls;
   }
 
-  /** 本群接入弹窗的任务模板 (#705), 与在读一起读; undefined = 正在读。 */
-  chatTemplates(channel: string): AgentTemplate[] | undefined {
+  /** 本群接入弹窗的任务模板 (#705), 与在读一起读; list 为 undefined 且没有 error 是正在读。 */
+  chatTemplates(channel: string): { list?: AgentTemplate[]; error?: string } {
     this.chatBots(channel);
-    return this.rooms.get(channel)?.templates;
+    const error = this.failed.get(channel);
+    return error === undefined ? { list: this.rooms.get(channel)?.templates } : { error };
+  }
+
+  /** 本群在读没读到时重读 (模板区的重试)。 */
+  retryRoom(channel: string): void {
+    this.failed.delete(channel);
+    this.rooms.delete(channel);
+    this.set({});
   }
 
   featured(): AgentFeatured | null {
@@ -153,10 +162,14 @@ class CtxStore {
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
       this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [], templates: r?.templates ?? [] });
+      this.failed.delete(channel);
       // 旧服务端不带 featured 时按协议默认, 同安卓 CtxJson.featured
       this.shown = r?.featured ?? FEATURED_PRODUCTS;
-    } catch {
-      this.rooms.set(channel, { bots: [], polls: [], templates: [] });
+    } catch (e) {
+      this.rooms.set(channel, { bots: [], polls: [] });
+      this.failed.set(channel, e instanceof Error ? e.message : String(e));
+      // 读不到时单独展示的产品只剩 其他, 同安卓; 不留在读的转圈
+      this.shown ??= { local: [], cloud: [] };
     } finally {
       this.loading.delete(channel);
       this.set({});
@@ -212,10 +225,10 @@ export function useCtxFilters(): CtxFilter[] | null {
   return filters;
 }
 
-/** 接入弹窗的任务模板 (#705, 随本群在读一起读); undefined = 还没读到。 */
-export function useTemplates(channel: string): AgentTemplate[] | undefined {
+/** 接入弹窗的任务模板 (#705, 随本群在读一起读): list 为 undefined 时在读或出错 (error 是原因), retry 重读。 */
+export function useTemplates(channel: string): { list?: AgentTemplate[]; error?: string; retry: () => void } {
   useCtxSnap();
-  return ctx.chatTemplates(channel);
+  return { ...ctx.chatTemplates(channel), retry: () => ctx.retryRoom(channel) };
 }
 
 /** 接入弹窗与 Agent 头像单独展示的产品 (实例设置, 随本群在读一起读); null = 还没读到。 */

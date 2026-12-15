@@ -240,7 +240,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
 | `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |
-| `ui.connect.templates` | 接入窗口 → 任务框上方的模板标签与示例产物 | "自己写" + 下发的模板, 选中填任务, 示例产物用信息流卡只读画出; Web `connect/ConnectTemplates.tsx`, 安卓 `groupinfo/ConnectTemplatesView.kt` | #705 |
+| `ui.connect.templates` | 接入窗口 → 任务框上方的模板标签 (在读 / 没读到 + 重试) | "自己写" + 下发的模板, 选中填任务 (存下自己写的), 任务框下面的示例产物用信息流卡 (`ui.feed.card`) 只读画出; Web `connect/ConnectTemplates.tsx`, 安卓 `groupinfo/ConnectTemplatesView.kt` | #705 |
 | `ui.connect.target-open` | 接入窗口 → 选中账号详情按钮 | 直达云 Agent 里这个账号 | #647 |
 | `ui.connect.rotate-retry` | 接入时网关没送到 (多半出口 IP 被拦) | 错误下给 "换一个可用 IP 再接入": 换该账号出口 IP, 换成就重新接入 | Web `AgentConnect.tsx`, 安卓 `groupinfo/AgentConnect.kt` (#651) |
 | `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 一列账号行 (头像带忙闲点, 名称, 邮箱 · 忙闲, 额度标签), 分组标题一行小字, 选中行高亮打勾, 标题行右侧直达云 Agent; 账号多时列表内搜索并滚动; 只有一个候选或同名时默认选中; 有网关必选 | #640 #653 |

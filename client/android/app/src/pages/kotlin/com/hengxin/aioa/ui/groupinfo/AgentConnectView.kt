@@ -127,9 +127,11 @@ data class ConnectView(
     val quotas: Map<String, ConnectQuota> = emptyMap(),
     // 切点 ui.connect.progress (#653): 选了网关账号时颁发与送达的进度 (送不到停在第 2 步); null 不画
     val progress: List<ConnectStep>? = null,
-    // 任务模板 (#705, 服务端下发的全部); null = 还在读; template 是选中的 id
+    // 任务模板 (#705, 服务端下发的全部); null 且没有 templatesErr = 还在读; template 是选中的 id, draft 是换成模板前自己写的
     val templates: List<AgentTemplate>? = null,
+    val templatesErr: String? = null,
     val template: String? = null,
+    val draft: String = "",
 ) {
     val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
     // 接法表 (#693): 能不能直送, 任务框文案与是否必填
@@ -300,6 +302,7 @@ fun AgentConnectView(
     onPick: (AgentProduct) -> Unit = {},
     onTask: (String) -> Unit = {},
     onTemplate: (String?) -> Unit = {},
+    onTemplatesRetry: () -> Unit = {},
     onName: (String) -> Unit = {},
     onValues: (Map<String, List<String>>) -> Unit = {},
     onWorkspace: (Boolean) -> Unit = {},
@@ -392,10 +395,11 @@ fun AgentConnectView(
                         if (note.isNotEmpty() && v.target == null) {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(note, KitTone.Primary, icon = "message-square") else KitText(note, color = c.textSecondary)
                         }
-                        ConnectTemplatesView(v.fits, v.templateNow, !v.locked, now, onTemplate)
-                        // 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 名称与高级设置往后放
+                        ConnectTemplatesView(v.fits, v.templatesErr, v.templateNow, v.draft, !v.locked, onTemplate, onTemplatesRetry)
+                        // 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放
                         val tf = ConnectRoutes.task(v.route)
                         Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
+                        v.fits?.firstOrNull { it.id == v.templateNow }?.let { ConnectTemplateSample(it) }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
                         // 怎么交给它 (#693): 能直送且有候选时两条路都给; 复制时不画账号列表, 没有网关照旧给 "去接入网关"
