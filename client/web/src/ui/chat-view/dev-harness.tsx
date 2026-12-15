@@ -114,7 +114,8 @@ if (Q.has("card")) {
   for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
 }
 if (Q.has("turn")) {
-  const hark = src("ctx:ctx_hark", "Hark", "ctx");
+  // 来源带服务端盖上的种类, 身份标写 "云 Agent"
+  const hark = { ...src("ctx:ctx_hark", "Hark", "ctx"), kind: "cloud-user" };
   for (const [i, x] of (TURN_FX as { name: string; quote: string; card: { face: { title: string } } }[]).entries()) {
     MESSAGES.push(ev(hark, x.card.face.title, 3 - i, { data: { title: x.card.face.title, severity: "info", card: x.card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
   }

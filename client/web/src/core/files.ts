@@ -34,6 +34,20 @@ export function fileUrl(id: string): Promise<string | null> {
   return p;
 }
 
+/** 按原名存到本机: 取到 blob 后用带 download 的链接触发保存。 */
+export async function downloadFile(id: string, name: string): Promise<void> {
+  const url = await fileUrl(id);
+  if (!url) throw new Error("取不到下载地址");
+  const res = await fetch(url).catch(() => null);
+  if (!res?.ok) throw new Error("下载失败");
+  const blob = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = blob;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(blob), 60_000);
+}
+
 // 先同步开一个空白页 (点击当下才不会被拦), 拿到 blob 再导过去; 不让新页拿到 opener
 export async function openFile(id: string, name: string): Promise<void> {
   const w = window.open("about:blank", "_blank");

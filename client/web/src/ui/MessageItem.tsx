@@ -97,6 +97,22 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
   ];
   const quick = [reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
+  // 引用块: 普通消息在气泡里; 回合卡放进卡顶, 卡头已写这回合回的那句, 引用只留发起人
+  const quote = m.reply && (
+    <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
+      {turn ? (
+        <span className="flex min-w-0 items-center gap-1">
+          <CornerUpLeft className="size-3 shrink-0" />
+          <span className="truncate">回复 {m.reply.src}</span>
+        </span>
+      ) : (
+        <>
+          <span className="truncate font-medium">{m.reply.src}</span>
+          <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
+        </>
+      )}
+    </button>
+  );
   return (
     <ChatRow
       id={`m-${m.seq}`}
@@ -115,14 +131,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           <span>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }
-      quote={
-        m.reply && (
-          <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
-            <span className="truncate font-medium">{m.reply.src}</span>
-            <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
-          </button>
-        )
-      }
+      quote={turn ? undefined : quote}
       hit={hit}
       bare={fileOnly || !!progress || turn}
       after={
@@ -150,7 +159,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         </span>
       )}
       {progress ? <ProgressCardView card={progress} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
-      {card && <MsgCardView card={card} />}
+      {card && <MsgCardView card={card} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}
