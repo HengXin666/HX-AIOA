@@ -32,7 +32,7 @@ private val XM_BOT = Who("ctx:g1", "小明的 Claude Code", WhoKind.Agent, Color
 private val HARK_BOT = Who("ctx:g2", "恒心的 Hark", WhoKind.Agent, Color(0xFF7DD3FC), role = AgentKinds.botTag(AgentKinds.sourceKind(AgentKinds.SOURCE_CTX, "cloud-user"), "恒心"))
 private val OLD_BOT = Who("ctx:g9", "老周的助手", WhoKind.Agent, Color(0xFFFBBF24), role = AgentKinds.botTag(AgentKinds.sourceKind(AgentKinds.SOURCE_CTX, null), null))
 private val XY_BOT = Who("ctx:g3", "小雨的 Gemini", WhoKind.Agent, Color(0xFF34D399), role = AgentKinds.botTag(com.hengxin.aioa.proto.AgentKind.LOCAL, "小雨"))
-// 同 App 群聊 (#590): 在读列表里的外接令牌按产品画品牌 (botBrand, 清单同协议 FEATURED_PRODUCTS), Gemini 没单独展示画通用图标, 老周的令牌已结束, 查不到按名字认
+// 同 App 群聊 (#711): 服务端解析的 face 只带单独展示的产品 (清单同协议 FEATURED_PRODUCTS), Gemini 没单独展示画通用图标, 老周的令牌已结束画兜底
 private val READING = mapOf(XM_BOT.id to ("claude" to com.hengxin.aioa.proto.AgentKind.LOCAL), HARK_BOT.id to ("hark" to com.hengxin.aioa.proto.AgentKind.CLOUD_USER), XY_BOT.id to ("gemini" to com.hengxin.aioa.proto.AgentKind.LOCAL))
 private val SHOT_FEATURED = com.hengxin.aioa.proto.AgentFeatured(listOf("claude", "codex", "antigravity", "opencode", "pi", "dsh", "omp"), listOf("hark", "grok", "muse"))
 
@@ -119,7 +119,7 @@ fun GroupChatMentionPage(picker: Boolean = true) {
             draft = if (picker) "@" else ""
         }
     }
-    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, READING[who.id]?.let { (p, k) -> Face.Agent(com.hengxin.aioa.ui.groupinfo.botBrand(p, k, SHOT_FEATURED, who.name, who.id)) } ?: fallbackFace(who)) } } }
+    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, READING[who.id]?.let { (p, _) -> Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(com.hengxin.aioa.proto.AgentFace(product = p.takeIf { it in SHOT_FEATURED.local + SHOT_FEATURED.cloud }))) } ?: fallbackFace(who)) } } }
     ChatRoom(room, handler, "HX-AIOA 开发", count = 5, composerTop = { if (picker) MentionPicks() })
 }
 

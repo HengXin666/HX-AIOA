@@ -79,6 +79,10 @@ class CtxApi(private val context: Context) {
     suspend fun patchBot(id: String, target: CtxGrantTarget?): Result<CtxGrant> =
         patchGrant(id, org.json.JSONObject().put("target", target?.let(CtxJson::targetJson) ?: org.json.JSONObject.NULL))
 
+    /** 接入人换头像 (#711): id 先经 Avatars.upload 拿到, null 去掉回到产品品牌。 */
+    suspend fun patchAvatar(id: String, avatar: String?): Result<CtxGrant> =
+        patchGrant(id, org.json.JSONObject().put("avatar", avatar ?: org.json.JSONObject.NULL))
+
     private suspend fun patchGrant(id: String, body: org.json.JSONObject): Result<CtxGrant> =
         call("PATCH", listOf(Ctx.SEG_GRANTS, id), body).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 

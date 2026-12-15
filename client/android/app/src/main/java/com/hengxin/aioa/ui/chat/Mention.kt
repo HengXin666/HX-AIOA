@@ -6,7 +6,7 @@ import com.hengxin.aioa.proto.MentionKind
 import com.hengxin.aioa.proto.Mentions
 
 /** @ 选择里的一项: token 是发给服务端的记号 (uid / agent:<keyId> / ctx:<id> / all), label 是插进输入框的名字, kind 决定分在哪一组。 */
-data class MentionTarget(val token: String, val label: String, val sub: String, val kind: MentionKind = MentionKind.Member, val sid: String? = null, val avatar: String? = null) {
+data class MentionTarget(val token: String, val label: String, val sub: String, val kind: MentionKind = MentionKind.Member, val sid: String? = null, val avatar: String? = null, val face: com.hengxin.aioa.proto.AgentFace? = null) {
     val agent: Boolean get() = kind != MentionKind.All && kind != MentionKind.Member
 }
 

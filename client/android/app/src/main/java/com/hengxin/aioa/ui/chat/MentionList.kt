@@ -53,7 +53,8 @@ private fun MentionItem(t: MentionTarget, onPick: (MentionTarget) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when {
-            t.agent -> SenderFace(t.sid, t.label, FACE, agent = true)
+            // Agent 只画服务端解析的 face (#711), 与消息, 成员栏同一个
+            t.agent -> AgentFaceAvatar(t.sid ?: t.token, t.face, FACE)
             t.token == com.hengxin.aioa.proto.Mentions.ALL -> PlaceAvatar(com.hengxin.aioa.kit.PlaceKind.GROUP, t.token, t.avatar, FACE)
             else -> SenderFace(t.sid, t.label, FACE, avatar = t.avatar)
         }

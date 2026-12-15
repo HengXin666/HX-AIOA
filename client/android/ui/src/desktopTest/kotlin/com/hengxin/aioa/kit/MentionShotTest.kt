@@ -51,7 +51,7 @@ import com.hengxin.aioa.ui.chat.MentionDeliveryLine
 import com.hengxin.aioa.ui.chat.RailAgent
 import com.hengxin.aioa.ui.chat.RailAgentsView
 import com.hengxin.aioa.ui.chat.railQuotaFacts
-import com.hengxin.aioa.ui.groupinfo.botBrand
+import com.hengxin.aioa.ui.groupinfo.faceBrand
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,7 +74,9 @@ private val LIN = Who("lin", "林", WhoKind.Person, Color.Unspecified)
 private val GROK = Who("ctx:k1", "Grok", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.CLOUD_USER, "HX"))
 private val CLAUDE = Who("ctx:c1", "Claude Code", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.LOCAL, "小明"))
 private val BRAND = mapOf(GROK.id to ("grok" to AgentKind.CLOUD_USER), CLAUDE.id to ("claude" to AgentKind.LOCAL), "ctx:h1" to ("hark" to AgentKind.CLOUD_USER), "ctx:g1" to ("gemini" to AgentKind.LOCAL), "ctx:x1" to ("codex" to AgentKind.LOCAL))
-private fun brand(id: String, name: String) = BRAND[id]?.let { (p, k) -> botBrand(p, k, FEATURED, name, id) }
+// 同服务端切点 agent.face (#711): 只有单独展示的产品进 face
+private fun faceOf(id: String) = com.hengxin.aioa.proto.AgentFace(product = BRAND[id]?.first?.takeIf { it in FEATURED.local + FEATURED.cloud })
+private fun brand(id: String, @Suppress("UNUSED_PARAMETER") name: String) = faceBrand(faceOf(id))
 
 // 同协议 MENTION_REASON.waiting / .missed (服务端给原因, 两端只显示)
 // Grok 接了网关账号, 也是桥接 (#672): 它在群里回了, 状态是已回复
@@ -239,8 +241,8 @@ private val QUOTA = mapOf(
 private const val SWIPE_ON = "看了, 主按钮左右间距差 4dp"
 
 // 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
-private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, null, tag = AgentKinds.MODE_LABEL.getValue("readwrite"), poll = true)) +
-    BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }, quota = QUOTA[it.id].orEmpty()) }
+private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, com.hengxin.aioa.proto.AgentFace(), tag = AgentKinds.MODE_LABEL.getValue("readwrite"), poll = true)) +
+    BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, faceOf(it.id), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }, quota = QUOTA[it.id].orEmpty()) }
 
 /** 成员页 (同 App RoomMembersPage): Agent 段在前, 再是一段群成员 (群主排前带身份标, 同 Web 右栏)。 */
 @Composable

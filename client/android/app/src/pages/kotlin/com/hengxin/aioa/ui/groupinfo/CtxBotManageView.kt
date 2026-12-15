@@ -14,7 +14,12 @@ import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.KitAvatarEdit
+import com.hengxin.aioa.kit.KitEntityHead
+import com.hengxin.aioa.kit.KitEntitySize
 import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitPicked
 import com.hengxin.aioa.kit.KitOverlay
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
@@ -31,6 +36,10 @@ private const val TARGET_SUB = "改目标会重置它的会话"
 private const val ACCOUNT = "接的账号"
 
 /** 群资料里我接入的 Agent 管理弹层的画法 (#641), 数据与动作由 App 侧 CtxBotManage 接。 */
+private const val AVATAR_LABEL = "Agent 头像"
+private const val AVATAR_HINT = "长按头像更换"
+private const val AVATAR_RESET = "头像恢复默认"
+
 data class CtxBotManageData(
     val name: String,
     val kindTitle: String,
@@ -49,6 +58,10 @@ fun CtxBotManageView(
     onClose: () -> Unit,
     onPick: (CtxGrantTarget?) -> Unit,
     onFlip: (Boolean) -> Unit,
+    // 头像 (#711): face 是服务端解析好的画法, onAvatar 是接入人换图 (长按), onUnface 是恢复默认 (设过图才有)
+    face: Face = Face.Agent(null),
+    onAvatar: (suspend (KitPicked) -> Unit)? = null,
+    onUnface: (() -> Unit)? = null,
 ) {
     val nameOf = { t: CtxGrantTarget ->
         data.targets.firstOrNull { it.target.gateway == t.gateway && it.target.agentId == t.agentId }
@@ -56,8 +69,9 @@ fun CtxBotManageView(
     }
     KitOverlay(onClose) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("管理${data.name}", Aioa.colors.text, 17, weight = FontWeight.SemiBold)
-            Text("${data.kindTitle} · ${data.issuer} 接入", Aioa.colors.textSecondary, 12)
+            KitEntityHead("管理${data.name}", sub = "${data.kindTitle} · ${data.issuer} 接入" + if (onAvatar != null) " · $AVATAR_HINT" else "") {
+                KitAvatarEdit(face, KitEntitySize.Card.face, AVATAR_LABEL, onSave = onAvatar, seed = data.name)
+            }
             KitRowGroup {
                 MenuRow(
                     title = ACCOUNT,
@@ -78,6 +92,7 @@ fun CtxBotManageView(
             }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                onUnface?.let { HxButton(AVATAR_RESET, onClick = it, variant = HxButtonVariant.Secondary, enabled = !busy) }
                 HxButton("取消", onClick = onClose, variant = HxButtonVariant.Secondary)
                 HxButton("完成", onClose)
             }

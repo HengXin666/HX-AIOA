@@ -198,7 +198,7 @@ class AppShotsCtxTest {
     @Test fun 接入任务模板用户触发() = shot("44-agent-connect-template-user", h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
     @Test fun 接入任务模板用户触发浅色() = shot("44-agent-connect-template-user", dark = false, h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
     @Test fun 接入任务模板换掉自己写的() = shot("44-agent-connect-template-draft", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = OWN_TASK), "deals")) }
-    @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
+    @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}, onUnface = {}) }
     @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
     @Test fun 接入名称与群里重名() = shot("41-agent-connect-taken") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "hark ", taken = listOf("Hark", "早报"))) }

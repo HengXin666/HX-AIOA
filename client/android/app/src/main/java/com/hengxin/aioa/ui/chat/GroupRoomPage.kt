@@ -121,7 +121,12 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull()
     }
     val ctxBots = ctxRoom?.bots.orEmpty()
-    val candidates = remember(meta, members, ctxBots) { MentionOps.candidates(meta, members, Me.uid) + if (meta?.isDm == true) emptyList() else com.hengxin.aioa.ui.ctx.botTargets(ctxBots) }
+    // 定时巡群的候选也带服务端解析的 face (#711), 与消息头像同一个
+    val candidates = remember(meta, members, ctxRoom) {
+        val polls = ctxRoom?.polls.orEmpty()
+        MentionOps.candidates(meta, members, Me.uid).map { t -> polls.firstOrNull { it.sourceId == t.sid }?.let { t.copy(face = it.face) } ?: t } +
+            if (meta?.isDm == true) emptyList() else com.hengxin.aioa.ui.ctx.botTargets(ctxBots)
+    }
     val atNames = remember(candidates) { MentionOps.names(candidates) }
     val roles = remember(members) { members.associate { MentionOps.USER_PREFIX + it.id to MentionOps.roleLabel(it.role) } }
     val faces = remember(members) { members.mapNotNull { m -> m.avatar?.let { MentionOps.USER_PREFIX + m.id to it } }.toMap() }
@@ -223,8 +228,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             else ({ DeliveryLine(open, m.seq) { chatWith = it to m.text } })
         },
         onMoreMenu = { moreOpen = true },
-        // 外接令牌的 Agent 头像按在读列表里的产品画 (#590, 同群资料与 Web)
-        agentBrand = { who -> ctxBrand(who, owners[who.id], ctxRoom?.featured) },
+        // 接入 Agent 的头像只画服务端解析的 face (#711, 同 @ 候选, 成员栏与 Web)
+        agentFace = { who -> owners[who.id]?.face ?: ctxRoom?.polls?.firstOrNull { it.sourceId == who.id }?.face },
         mention = if (dm) null else ({ if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") }),
         unreadAbove = { reachUnread(scope, g, gr) },
         extras = listOf(

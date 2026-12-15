@@ -21,6 +21,9 @@ const MEMBER = q.get("as") === "member";
 const IDLE = q.has("idle");
 // work=working|failed|timeout (#681): 恒心的 Hark (桥接) 的工作状态, 同时小明的 Claude Code (读写模式) 在处理
 const WORK = q.get("work");
+// face (#711): 恒心的 Hark 由接入人设了头像, 消息, @ 候选, 右栏, 群资料都画这张; at: 打开后在输入框敲一个 @ 弹出候选
+const FACE_ID = q.has("face") ? "av_agent_hark" : undefined;
+const AT = q.has("at");
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -29,7 +32,7 @@ const CHAT_SEG = "/chats/";
 const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
 
 const BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, mode: "bridge" },
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, mode: "bridge" },
   { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
@@ -122,6 +125,15 @@ function workTyping(): PresenceEntry[] {
   return [{ ...hark, until: due + CTX_WORK_SHOW_MS, work: { state: "working", due } }, ...(WORK === "working" ? [local] : [])];
 }
 
+function typeAt(): void {
+  const box = document.querySelector("textarea");
+  if (!box) return;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "@");
+  box.setSelectionRange(1, 1);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.focus();
+}
+
 export default function AgentsHarness() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -132,6 +144,7 @@ export default function AgentsHarness() {
       await chats.loadChats();
       if (!IDLE) link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: workTyping() });
       setReady(true);
+      if (AT) setTimeout(typeAt, 1200);
     });
   }, []);
   return <div className="h-screen w-full bg-background">{ready && <Page />}</div>;
