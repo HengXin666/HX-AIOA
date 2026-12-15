@@ -242,7 +242,7 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   const t0 = Date.now();
   await t.ctx.bridged("gw", "m1", md("先看日志"), true);
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
-  assert.equal(k.store.list()[0]!.due, t0 + 15_000, "第一次 15 秒后取回复");
+  assert.equal(k.store.list()[0]!.poll, t0 + 15_000, "第一次 15 秒后取回复");
   assert.equal(k.alarms[TIMER_BRIDGE], t0 + BRIDGE_LIVE_MS, "闹钟先到看动态的点 (#712)");
   const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
   assert.equal(mine()[0]!.reply?.seq, seq, "首段引用原 @");
@@ -251,7 +251,7 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   await k.fire(k.store, t0 + 15_000);
   assert.deepEqual(mine().map(legacyText), ["先看日志\n\n找到了, 是配置\n\n已改好"], "后续按顺序接在首段那条上, 群里一回合一条");
   assert.equal(mine()[0]!.reply?.seq, seq, "接上后仍引用原 @");
-  assert.equal(k.store.list()[0]!.due, t0 + 30_000, "有新回复回到第一档");
+  assert.equal(k.store.list()[0]!.poll, t0 + 30_000, "有新回复回到第一档");
   await k.fire(k.store, t0 + 30_000);
   assert.equal(legacyText(mine()[0]!), "先看日志\n\n找到了, 是配置\n\n已改好", "没有新的就不发, 不重复");
   const cold = new CtxService(t.sql, null, () => t.core);
