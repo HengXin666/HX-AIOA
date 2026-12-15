@@ -32,6 +32,7 @@ import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.proto.ConnectProgress
 import com.hengxin.aioa.proto.ConnectGrantState
 import com.hengxin.aioa.proto.ConnectRoutes
+import com.hengxin.aioa.proto.ConnectTemplates
 import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxGrantCreate
 import com.hengxin.aioa.proto.CtxGrantTarget
@@ -219,8 +220,8 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
             line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (route.gateway) targets else null, via = via, target = target?.value, quotas = quotas,
-            // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
             templates = room?.templates, template = tpl,
+            // 切点 ui.connect.progress (#653, 同 Web): 选了网关账号时颁发与送达画成进度, 送不到停在第 2 步, 原话与换 IP 在那一步下面
             progress = if (target != null && slot != null && cred == null && (busy == slot || ConnectWs.canRotate(err, target.target))) ConnectProgress.steps(null, issuing = busy == slot, err = err.takeIf { ConnectWs.canRotate(err, target.target) }) else null,
         ),
         onFamily = { family = it },
