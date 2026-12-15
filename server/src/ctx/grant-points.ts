@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type TurnStep } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -51,6 +51,8 @@ export type GrantPoints = {
   "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }; out: { posted: boolean } };
   // 桥接 Agent 在群里的工作状态 (#681): rows 是它在这个群最近的转发记录; 结果并进在线状态的 typing, until 是客户端留到什么时候; 没有 work 就不显示
   "agent.mention.work": { in: { grant: CtxGrant; channel: string; rows: CtxBridgeRow[]; now: number }; out: { work?: CtxWork; until?: number } };
+  // 回合卡的完整执行记录 (#712): by 是要看的人, mid 是这回合转发的网关消息 id, allowed 是 core 按 "接入人或能 @ 它" 算的; 插件可改 allowed (放宽或收紧) 或给 items; denied 为真时 403
+  "agent.turn.record": { in: { grant: CtxGrant; channel: string; seq: number; by: string; mid: string; allowed: boolean; limit: number }; out: { items?: TurnRecordItem[]; note?: string; denied?: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
@@ -99,6 +101,7 @@ const FORWARD = "agent.mention.forward";
 const MODE = "agent.grant.mode";
 const REPLY = "agent.mention.reply";
 const BUSY = "agent.mention.work";
+const RECORD = "agent.turn.record";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
@@ -203,6 +206,9 @@ export const replyMention = (core: Core, x: In<typeof REPLY>) => run(core, REPLY
 
 /** 桥接工作状态 (#681): core 是协议 ctxBridgeWork (没超时的转发是工作中, 刚落定的失败或超时带原因), 插件可换状态或说法。 */
 export const workMention = (core: Core, x: In<typeof BUSY>) => run(core, BUSY, x, async (y) => ctxBridgeWork(y.rows, y.now) ?? {});
+
+/** 执行记录 (#712): core 只判权限, 不许看 denied; 许看但没有管会话的插件接时说没有记录 (网关对话由云 Agent 插件取)。 */
+export const turnRecord = (core: Core, x: In<typeof RECORD>) => run(core, RECORD, x, async (y) => (y.allowed ? { items: [], note: TURN_RECORD_NONE } : { denied: true }));
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));

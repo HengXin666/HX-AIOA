@@ -51,7 +51,7 @@ private const val RY = .15f
  * 光环只比头像宽出约 6%, 后半圈藏在头像后面, 前半圈压在脸上, 靠遮挡出层次。
  */
 @Composable
-fun OrbitAvatar(who: Who, size: Dp, running: Boolean, onClick: (() -> Unit)? = null, ring: Boolean = true, onLongClick: (() -> Unit)? = null) {
+fun OrbitAvatar(who: Who, size: Dp, running: Boolean, onClick: (() -> Unit)? = null, ring: Boolean = true, onLongClick: (() -> Unit)? = null, face: Face = Face.Agent(brandOf(who.name, who.id))) {
     // 要长按 (群聊里 @它) 时换成同时认点按与长按的手势; 不要时仍用带回弹的 pressable
     val tap = if (onLongClick == null) Modifier.pressable { onClick?.invoke() }
     else Modifier.pointerInput(onClick, onLongClick) { detectTapGestures(onLongPress = { onLongClick() }) { onClick?.invoke() } }
@@ -68,7 +68,7 @@ fun OrbitAvatar(who: Who, size: Dp, running: Boolean, onClick: (() -> Unit)? = n
         },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(size).clip(CircleShape).then(tap)) { KitAvatar(who.id, size, Face.Agent(brandOf(who.name, who.id))) }
+        Box(Modifier.size(size).clip(CircleShape).then(tap)) { KitAvatar(who.id, size, face) }
     }
 }
 

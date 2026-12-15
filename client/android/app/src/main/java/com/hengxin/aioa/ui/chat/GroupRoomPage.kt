@@ -44,6 +44,7 @@ import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatRoom
 import com.hengxin.aioa.kit.ChatRoomState
 import com.hengxin.aioa.kit.ChatContextBar
+import com.hengxin.aioa.kit.ChatRail
 import com.hengxin.aioa.kit.ChatWorkRail
 import com.hengxin.aioa.kit.ComposerChip
 import com.hengxin.aioa.kit.DockedAgent
@@ -298,7 +299,10 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 上下文条与工作轨 (S04): 只在聊天视图, 有 Agent 时
     val ctxItems = rememberContextItems(open, agentsHere, g.messages.size)
     val tasks = model.tasksIn(open)
-    val rail = railOf(agentsHere, listening, typingWho, tasks.firstOrNull { it.state == com.hengxin.aioa.Constants.TASK_RUNNING })
+    // 输入框上方的工作轨 (#712, 同 Web ChatAgentRail): 工作中的桥接 Agent 与它此刻在做什么; 画在这里的不再进上面的工作轨
+    val working = if (model.online) g.presence.workRail(open, now) else emptyList()
+    val workRail = working.takeIf { it.isNotEmpty() }?.let { w -> ChatRail(w.map { Who(it.id, it.name, WhoKind.Agent, colorOf(it.id)) }, w.joinToString(" · ") { it.text }, w.first().id) }
+    val rail = railOf(agentsHere, listening, typingWho?.takeIf { t -> working.none { it.id == t.id } }, tasks.firstOrNull { it.state == com.hengxin.aioa.Constants.TASK_RUNNING })
     bench?.let { id -> TaskBench(model, id) { bench = null }; return }
     val todoGroup = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true
     val other: (@Composable BoxScope.() -> Unit)? = when {
@@ -334,6 +338,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             },
             composerTop = {
                 val q = atQuery
+                if (q == null && picked == null && other == null) workRail?.let { ChatWorkRail(it, { ctxOpen = true }, face = { w -> rememberAgentFace(owners[w.id]?.face) }) }
                 // 等你批准的任务 (归到本会话的): 卡在坞上方, 一次一张
                 if (q == null && picked == null && other == null) tasks.firstOrNull { it.approval(null) != null }?.let { t ->
                     TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

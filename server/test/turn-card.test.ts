@@ -6,7 +6,7 @@ import { fileSizeText, MAX_CARD_BYTES, TURN_CAPTION_CHARS, TURN_FOLD_CHARS, pars
 // 回合卡 (#687): 协议 turnApply 的排序, 增量, 去重, 定稿与旧卡兼容; 两端截图样例 protocol/fixtures/msg-card/turns.json 由这里生成并核对 (UPDATE_FIXTURES=1 重写)
 const FX = new URL("../../protocol/fixtures/msg-card/turns.json", import.meta.url);
 const T0 = 1_797_342_337_613;
-const HEAD: TurnHead = { title: "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论", who: "ctx:ctx_03a3da606111769f", at: T0 };
+const HEAD: TurnHead = { title: "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论", who: "ctx:ctx_03a3da606111769f", at: T0, src: 1201 };
 const md = (text: string): MsgCardPart => ({ type: "markdown", text });
 const file = (id: string, name: string, mime = "image/png", size = 204_373): FileRef => ({ id, name, mime, size });
 const img = (id: string, name: string, f?: FileRef): MsgCardPart => ({ type: "media", media: [{ kind: "image", name, id, ...(f ? { file: f, mime: f.mime, size: f.size } : { wait: true }) }] });
@@ -25,7 +25,7 @@ const P4 = file("p4", "nas3-compare.png");
 // 样例: 进行中 (首段 + 一张图已到一张还在取), 完成 (多段, 带说明的四张图聚成一组, 长结论折叠, 一组操作, 一个文件), 出错
 function scenarios(): { name: string; who: string; quote: string; card: MsgCard }[] {
   const first = append(md("收到, 开始做。三家各配一张实际界面图, 再画一张布局对比的线框图, 最后写一段结论, 做完一起发。"));
-  const going = run([first, append(md("群晖 DSM 7 桌面"), img("a1", "nas3-dsm.jpg"), md("飞牛 fnOS 桌面"), img("a2", "nas3-fnos.jpg")), { op: "media", id: "a1", file: P1 }]);
+  const going = run([first, append(md("群晖 DSM 7 桌面"), img("a1", "nas3-dsm.jpg"), md("飞牛 fnOS 桌面"), img("a2", "nas3-fnos.jpg")), { op: "media", id: "a1", file: P1 }, { op: "live", text: "正在执行 generate_image" }]);
   const done = run([
     first,
     append({ type: "steps", steps: [{ name: "web_search", status: "done", summary: "群晖 DSM 7 桌面 · 8 条结果" }, { name: "browse", status: "done", summary: "kb.synology.cn" }, { name: "generate_image", status: "done", summary: "1 张对比图" }] }),
