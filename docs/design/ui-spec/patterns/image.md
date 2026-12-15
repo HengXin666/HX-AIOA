@@ -62,6 +62,12 @@
 - 安卓: `KitImageViewer(images: List<KitImage>, index: Int, onClose: () -> Unit, actions: List<KitViewerAction>)`, `KitImage(bitmap: ImageBitmap?, alt, failed)`; 截图与画廊画 `KitImageViewerBody`。
 - 缩放, 拖动, 双击复位, 多张时左右翻页; 返回键 / Esc / 点空白关闭; 动作放底部 (更换, 保存)。头像, 群聊消息图片, 云 Agent 图片, 网盘图片预览, 插件界面与信息流详情里的图片 (`KitMedia` 件内点开, 右下角 "看大图" 标, #666) 都用它; 安卓群聊图片不再交给外部应用打开。
 
+### KitAlbum
+
+- Web: `<KitAlbum tiles={[{ key, src, alt, caption?, wait?, note? }]} cols? max? onOpen={(i) => ...} />` (`src` 是 undefined 还在取, null 取不到); 安卓: `KitAlbum(tiles: List<KitAlbumTile>, modifier, cols, max, onOpen)`, `KitAlbumTile(key, bitmap, alt, caption, wait, note)`。
+- 方形格, 裁切铺满; 给了 `max` 只画前几格, 最后一格盖 "+N"; 说明一行写在格下; 占位 (还在取转圈, 取不到写原因) 也是一格, 不另起一行。点一格交给调用方开 `KitImageViewer`, 左右翻这一组。
+- 群相册 (一行四格) 与消息里连着的图 (`KIT_ALBUM_MAX` = 4, `kitAlbumCols`: 2 张并排, 3 到 4 张 2x2) 都用它; 与文字穿插的单张图仍按原样缩略图画。
+
 ### saveFace (App 层, 不是 Kit 件)
 
 每端一个函数, 管 "上传 + 改对象资料"; `KitAvatarEdit` 的 `onSave` 与行菜单的 "更换头像" 都调它:
