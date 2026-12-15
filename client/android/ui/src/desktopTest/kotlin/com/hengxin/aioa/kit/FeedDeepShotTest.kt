@@ -166,6 +166,16 @@ private fun BubbleRoom() {
     ChatRoom(room, handler, "价格盯梢", count = 2)
 }
 
+/** 按注意力分层的卡片 (#710): 一个群的卡片列表 (信息流页同款), [pin] 让第一条的迷你走势固定读一个点 (按住的样子)。 */
+@Composable
+private fun ShapesScene(feedAt: Int, pin: Int? = null) {
+    val marks = remember { MemMarks() }
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 同信息流页 (FeedView): 打断卡排最前
+        items(feedAt).sortedByDescending { it.shape == FeedDeep.SHAPE_ALERT }.forEachIndexed { i, it -> FeedCardBody(it, marks, Modifier.fillMaxWidth(), sparkPin = pin.takeIf { i == 0 }) {} }
+    }
+}
+
 @OptIn(ExperimentalTestApi::class)
 class FeedDeepShotTest {
     private fun shot(name: String, h: Int, dark: Boolean = true, images: KitImageLoader = IMAGES, test: DesktopComposeUiTest.() -> Unit = {}, body: @Composable () -> Unit) =
@@ -260,6 +270,21 @@ class FeedDeepShotTest {
         // toast 是全局的, 别留到后面的截图里
         KitToastState.current = null
     }
+
+    // #710: 关照群一屏里 打断 / 深读 / 一眼 三种版式; 开源群 判断卡 (判词大字) 与带金句的一眼卡; 价格群迷你走势按住读数
+    @Test fun 分层_关照_暗色() = shot("feed-shapes-care-dark", 1500, test = {
+        onNodeWithText("要你处理").assertExists()
+        onNodeWithText("深读 · 3 段依据", substring = true).assertExists()
+        onNodeWithText("23 楼 · 呼吸科医生").assertExists()
+    }) { ShapesScene(2) }
+
+    @Test fun 分层_关照_亮色() = shot("feed-shapes-care-light", 1500, dark = false) { ShapesScene(2) }
+
+    @Test fun 分层_开源_暗色() = shot("feed-shapes-oss-dark", 1100, test = { onNodeWithText("楼主补充 · 9 楼").assertExists() }) { ShapesScene(1) }
+
+    @Test fun 迷你走势按住读数_暗色() = shot("feed-spark-hold-dark", 760) { ShapesScene(0, pin = 60) }
+
+    @Test fun 迷你走势按住读数_亮色() = shot("feed-spark-hold-light", 760, dark = false) { ShapesScene(0, pin = 60) }
 
     @Test fun 详情节点都认得() {
         assertEquals(3, feedDetailView(FeedDeep.detail(feed(0).getJSONArray("items").getJSONObject(0).getJSONArray("detail")))?.nodes?.size)

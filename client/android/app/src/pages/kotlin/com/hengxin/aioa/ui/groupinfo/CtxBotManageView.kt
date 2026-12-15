@@ -39,6 +39,8 @@ data class CtxBotManageData(
     val targets: List<ConnectTarget>,
     val target: CtxGrantTarget?,
     val archive: Boolean,
+    // 回复按信息流展示 (#710), 默认开
+    val feed: Boolean = true,
 )
 
 @Composable
@@ -49,6 +51,7 @@ fun CtxBotManageView(
     onClose: () -> Unit,
     onPick: (CtxGrantTarget?) -> Unit,
     onFlip: (Boolean) -> Unit,
+    onFeed: (Boolean) -> Unit = {},
 ) {
     val nameOf = { t: CtxGrantTarget ->
         data.targets.firstOrNull { it.target.gateway == t.gateway && it.target.agentId == t.agentId }
@@ -75,6 +78,7 @@ fun CtxBotManageView(
                     }
                 }
                 if (data.cloud) KitRow(AgentKinds.ARCHIVE, AgentKinds.ARCHIVE_SUB, subLines = 2, end = { FlatSwitch(data.archive, !busy) { onFlip(it) } })
+                if (data.cloud) KitRow(AgentKinds.FEED, AgentKinds.FEED_SUB, subLines = 2, end = { FlatSwitch(data.feed, !busy) { onFeed(it) } })
             }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

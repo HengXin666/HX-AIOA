@@ -96,6 +96,11 @@ class AgentKindsTest {
         assertTrue("CTX_TOGGLE = \"${AgentKinds.CTX_TOGGLE}\";" in ts, "CTX_TOGGLE 与协议不一致")
         val sub = AgentKinds.CTX_TOGGLE_SUB.replace(AgentKinds.LOCAL, "\${AGENT_FAMILY_LABEL.local}").replace(AgentKinds.CLOUD, "\${AGENT_FAMILY_LABEL.cloud}")
         assertTrue("CTX_TOGGLE_SUB = `$sub`;" in ts, "CTX_TOGGLE_SUB 与协议不一致")
+        // Agent 管理弹层的两个开关 (#641 #710)
+        assertTrue("CTX_ARCHIVE = \"${AgentKinds.ARCHIVE}\";" in ts, "CTX_ARCHIVE 与协议不一致")
+        assertTrue("CTX_ARCHIVE_SUB = \"${AgentKinds.ARCHIVE_SUB}\";" in ts, "CTX_ARCHIVE_SUB 与协议不一致")
+        assertTrue("CTX_FEED = \"${AgentKinds.FEED}\";" in ts, "CTX_FEED 与协议不一致")
+        assertTrue("CTX_FEED_SUB = \"${AgentKinds.FEED_SUB}\";" in ts, "CTX_FEED_SUB 与协议不一致")
     }
 
     // @ 候选与右栏同一批 (#661, 同协议 ctxBotMentionable / ctxBotTag): 右栏 = 候选 + 只读 + 未接入, 不漏人

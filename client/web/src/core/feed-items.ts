@@ -1,4 +1,4 @@
-import { FEED_STATUSES, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { FEED_ATTENTIONS, FEED_STATUSES, type FeedAttention, type FeedQuote, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 
 export const TAG_OTHER = "other";
@@ -21,6 +21,10 @@ export type FeedEntry = {
   series?: FeedSeries;
   verdict?: FeedVerdict;
   detail?: ViewNode[];
+  // 与你有关, 金句, 注意力分层 (#710, #663)
+  why?: string;
+  quote?: FeedQuote;
+  attention?: FeedAttention;
   source: string;
   // 显示用时间: 原帖发布时间, 没有用消息时间
   time: number;
@@ -69,6 +73,9 @@ function entriesOf(m: Message): FeedEntry[] {
         ...(o.series ? { series: o.series } : {}),
         ...(o.verdict ? { verdict: o.verdict } : {}),
         ...(o.detail?.length ? { detail: o.detail } : {}),
+        ...(o.why ? { why: o.why } : {}),
+        ...(o.quote?.text ? { quote: o.quote } : {}),
+        ...(o.attention && (FEED_ATTENTIONS as readonly string[]).includes(o.attention) ? { attention: o.attention } : {}),
         source,
         time: at > 0 ? at : m.ts,
         ts: m.ts,

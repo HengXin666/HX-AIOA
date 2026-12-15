@@ -194,11 +194,17 @@ class AppShotsCtxTest {
     @Test fun 接入任务模板插件改过() = shot("44-agent-connect-templates-custom") { AgentConnectView(POLL_SEND.copy(task = "", templates = CUSTOM_TEMPLATES)) }
     @Test fun 接入任务模板羊毛优惠() = shot("44-agent-connect-template-deals", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "deals")) }
     @Test fun 接入任务模板羊毛优惠浅色() = shot("44-agent-connect-template-deals", dark = false, h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "deals")) }
+    // #710: 示例卡按新字段 (与你有关, 金句, 打断) 重写后的两种: 盯动态 (打断卡), 每日简报 (带金句的一眼卡)
+    @Test fun 接入任务模板盯动态() = shot("44-agent-connect-template-watch", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "watch")) }
+    @Test fun 接入任务模板每日简报() = shot("44-agent-connect-template-daily", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "daily")) }
     @Test fun 接入任务模板到货提醒() = shot("44-agent-connect-template-restock", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "restock")) }
     @Test fun 接入任务模板用户触发() = shot("44-agent-connect-template-user", h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
     @Test fun 接入任务模板用户触发浅色() = shot("44-agent-connect-template-user", dark = false, h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
     @Test fun 接入任务模板换掉自己写的() = shot("44-agent-connect-template-draft", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = OWN_TASK), "deals")) }
     @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
+    // #710: 回复按信息流展示关掉 (归档仍开), 亮色对照
+    @Test fun 群资料Agent管理信息流关() = shot("41-ctx-bot-manage-feed-off") { CtxBotManageView(BOT_MANAGE.copy(feed = false), onClose = {}, onPick = {}, onFlip = {}) }
+    @Test fun 群资料Agent管理浅色() = shot("41-ctx-bot-manage", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
     @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
     @Test fun 接入名称与群里重名() = shot("41-agent-connect-taken") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "hark ", taken = listOf("Hark", "早报"))) }

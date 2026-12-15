@@ -75,6 +75,10 @@ class CtxApi(private val context: Context) {
     suspend fun patchBot(id: String, archive: Boolean): Result<CtxGrant> =
         patchGrant(id, org.json.JSONObject().put("archive", archive))
 
+    /** 群资料管理弹层 (#710): 回复按信息流展示开关。 */
+    suspend fun patchBotFeed(id: String, feed: Boolean): Result<CtxGrant> =
+        patchGrant(id, org.json.JSONObject().put("feed", feed))
+
     /** 群资料管理弹层 (#641): 接的账号; target 为 null 表示改回自动 (同名匹配), 请求体显式写 null。 */
     suspend fun patchBot(id: String, target: CtxGrantTarget?): Result<CtxGrant> =
         patchGrant(id, org.json.JSONObject().put("target", target?.let(CtxJson::targetJson) ?: org.json.JSONObject.NULL))

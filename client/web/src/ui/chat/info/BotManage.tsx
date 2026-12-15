@@ -1,4 +1,4 @@
-import { CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget } from "@hx-aioa/protocol";
+import { CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { ctx } from "../../../core/ctx";
 import { KitConfirm, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
-import { archiveOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
+import { archiveOn, feedOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
 type Targets = { names: TargetNames; options: ConnectTarget[] };
@@ -51,24 +51,28 @@ export function useTargetNames(enabled = true): TargetNames {
   return useTargets(enabled).names;
 }
 
-/** 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档开关乐观更新, 失败回滚。 */
+/** 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档与回复按信息流展示 (#710) 两个开关乐观更新, 失败回滚。 */
 export function BotManage({ channel, bot, onClose }: { channel: string; bot: CtxChatBot; onClose: () => void }) {
   const { names, options } = useTargets();
   const [target, setTarget] = useState<CtxGrantTarget | undefined>(bot.target);
   const [ask, setAsk] = useState<CtxGrantTarget | null | undefined>(undefined);
   const [on, setOn] = useState(archiveOn(bot));
+  const [feed, setFeed] = useState(feedOn(bot));
   useEffect(() => {
     setTarget(bot.target);
     setOn(archiveOn(bot));
+    setFeed(feedOn(bot));
   }, [bot]);
   const id = bot.id.slice(CTX_MENTION_PREFIX.length);
-  const flip = (v: boolean) => {
-    setOn(v);
-    void ctx.patchBot(channel, id, { archive: v }).catch((e: unknown) => {
-      setOn(!v);
+  const flipper = (set: (v: boolean) => void, key: "archive" | "feed") => (v: boolean) => {
+    set(v);
+    void ctx.patchBot(channel, id, { [key]: v }).catch((e: unknown) => {
+      set(!v);
       kitToast.error(e instanceof Error ? e.message : String(e));
     });
   };
+  const flip = flipper(setOn, "archive");
+  const flipFeed = flipper(setFeed, "feed");
   const apply = (next: CtxGrantTarget | undefined) => {
     const prev = target;
     setTarget(next);
@@ -121,6 +125,9 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
         )}
         {bot.kind === "cloud-user" && (
           <KitRow size="sm" lines={2} title={CTX_ARCHIVE} sub={CTX_ARCHIVE_SUB} actions={<Switch size="sm" aria-label={CTX_ARCHIVE} checked={on} onCheckedChange={flip} />} />
+        )}
+        {bot.kind === "cloud-user" && (
+          <KitRow size="sm" lines={2} title={CTX_FEED} sub={CTX_FEED_SUB} actions={<Switch size="sm" aria-label={CTX_FEED} checked={feed} onCheckedChange={flipFeed} />} />
         )}
       </KitRowGroup>
     </KitOverlay>

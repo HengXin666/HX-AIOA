@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
@@ -61,13 +62,20 @@ fun feedOpen(url: String, image: Boolean, browse: (String) -> Unit): Boolean {
 @Composable
 fun FeedVerdictTag(v: FeedVerdict) = Point(POINT_FEED_VERDICT) { KitTagChip(KitTag(v.text), toneOf(v.tone).color(Aioa.colors.textSecondary)) }
 
-/** 卡片上: 迷你走势 + 现在 / 最低 / 变化。 */
+/**
+ * 卡片上: 迷你走势 + 现在 / 最低 / 变化。迷你走势能读数 (#710, 同 Web SeriesMini): 按住或横向拖动出竖线与 "日期 · 名称 数值" 气泡,
+ * 竖滑照常滚动, 点一下同点卡片 ([onTap]); [pinned] 固定读第几个点 (截图用)。
+ */
 @Composable
-fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Modifier) = Point(POINT_FEED_SERIES) {
+fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Modifier, pinned: Int? = null, onTap: (() -> Unit)? = null) = Point(POINT_FEED_SERIES) {
     val st = FeedDeep.stats(s)
+    val stamps = remember(s) { FeedDeep.stamps(s) }
     val tone = toneOf(verdict?.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        MiniSpark(s.values.map { it.toFloat() }, tone.color(), Modifier.fillMaxWidth(), height = SPARK_H, plain = true)
+        MiniSpark(
+            s.values.map { it.toFloat() }, tone.color(), Modifier.fillMaxWidth(), height = SPARK_H, plain = true,
+            tip = { i -> sparkTip(s, stamps, i) }, pinned = pinned, onTap = onTap,
+        )
         KitFacts(
             listOf(
                 KitFact(s.label ?: "现在", FeedDeep.valueText(s, st.last)),
@@ -77,6 +85,10 @@ fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Mo
         )
     }
 }
+
+/** 迷你走势第 i 个点的读数: "11-25 · 价格 ¥1,031", 没有时刻写 "第 N 个点" (同 Web tipLabel / tipValue)。 */
+fun sparkTip(s: FeedSeries, stamps: List<String>?, i: Int): String =
+    "${stamps?.getOrNull(i) ?: "第 ${i + 1} 个点"} · ${s.label ?: "数值"} ${FeedDeep.valueText(s, s.values[i])}"
 
 /** 过渡层里: 判词提示 (中性卡, 灯泡图标与标题上语气色), 关键数字, 折线 (按住读数, 参考线, 现价标数), 推送方给的详情节点; 链接与图片经 host (切点 ui.feed.open)。 */
 @Composable

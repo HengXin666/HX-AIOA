@@ -125,7 +125,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     const joined = !!g.joined;
     const { mode } = await grantMode(c.core, g);
     const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
   }
   const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
   const settings = await c.core.config.settings();
@@ -162,6 +162,12 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
     if (typeof p.archive !== "boolean") throw bad("archive 要是布尔值");
     if (p.archive) delete next.archive;
     else next.archive = false;
+  }
+  // #710: 同上, 只存 false
+  if ("feed" in p) {
+    if (typeof p.feed !== "boolean") throw bad("feed 要是布尔值");
+    if (p.feed) delete next.feed;
+    else next.feed = false;
   }
   // #640: null 清掉, 回到同名匹配
   if ("target" in p) {

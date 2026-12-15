@@ -33,6 +33,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import kotlin.math.abs
 
 // 热力格四档的不透明度 (0 档是暗格), 格间距占格宽的比例
 private val HEAT_ALPHA = listOf(0.28f, 0.5f, 0.75f, 1f)
@@ -219,16 +231,36 @@ fun RingMeter(parts: List<TickPart>, modifier: Modifier = Modifier, size: Dp = 7
     }
 }
 
-/** 迷你火花线: 只有一条线 + 末端点 + 淡填充, 不画轴; 行尾或大读数旁边看个走向。深色用荧光线; plain 只画实线与末端点 (琉璃行里不加光晕与渐变)。 */
+/**
+ * 迷你火花线: 只有一条线 + 末端点 + 淡填充, 不画轴; 行尾或大读数旁边看个走向。深色用荧光线; plain 只画实线与末端点 (琉璃行里不加光晕与渐变)。
+ * 给了 [tip] 可以读数 (#710, 同 Web KitSpark): 鼠标悬停, 手指按住或横向拖动出竖线, 最近的点与气泡 (tip 给第 i 个点的文字), 松手 / 移开消失;
+ * 竖着滑交给外层滚动; 这时按下由它接管, 没按住也没横拖就松手算点一下 ([onTap], 卡片里传 "点卡片" 的去向)。[pinned] 固定读第几个点 (截图用)。
+ */
 @Composable
-fun MiniSpark(values: List<Float>, accent: Color, modifier: Modifier = Modifier, height: Dp = 28.dp, delayMs: Int = 0, plain: Boolean = false) {
+fun MiniSpark(
+    values: List<Float>,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 28.dp,
+    delayMs: Int = 0,
+    plain: Boolean = false,
+    tip: ((Int) -> String)? = null,
+    pinned: Int? = null,
+    onTap: (() -> Unit)? = null,
+) {
     if (values.size < 2) return
     val accent = chartInk().fix(accent)
+    val c = Aioa.colors
     val neon = Aioa.tokens.dark && !plain
-    val p = rememberReveal(delayMs)
+    val reveal = rememberReveal(delayMs)
+    val p = if (LocalReduceMotion.current) 1f else reveal
     val lo = values.min()
     val span = (values.max() - lo).takeIf { it > 0f } ?: 1f
-    Canvas(modifier.height(height)) {
+    val tm = rememberTextMeasurer()
+    var touch by remember { mutableStateOf<Float?>(null) }
+    val tap by rememberUpdatedState(onTap)
+    val read = if (tip == null) Modifier else Modifier.pointerInput(values) { sparkTouch({ touch = it }) { tap?.invoke() } }
+    Canvas(modifier.height(height).then(read)) {
         val pad = 3.dp.toPx()
         val h = size.height - pad * 2
         val dx = size.width / (values.size - 1)
@@ -243,5 +275,86 @@ fun MiniSpark(values: List<Float>, accent: Color, modifier: Modifier = Modifier,
         if (p >= 1f) {
             if (neon) neonDot(pts.last(), accent, 2.5f.dp.toPx()) else drawCircle(accent, 2.5f.dp.toPx(), pts.last())
         }
+        val active = touch?.let { ((it / dx) + 0.5f).toInt().coerceIn(0, values.lastIndex) } ?: pinned?.coerceIn(0, values.lastIndex)
+        if (tip != null && active != null) sparkTip(tm, pts[active], tip(active), accent, c.textSecondary, c.background)
     }
 }
+
+private const val SPARK_CURSOR_ALPHA = 0.8f
+
+/** 读数: 竖线贯穿图高, 点 (底色描边), 气泡贴在图上沿外 (迷你图很矮, 气泡伸出上沿, 左右不出图)。 */
+private fun DrawScope.sparkTip(tm: TextMeasurer, at: Offset, text: String, accent: Color, line: Color, halo: Color) {
+    drawLine(line.copy(alpha = SPARK_CURSOR_ALPHA), Offset(at.x, 0f), Offset(at.x, size.height), 1.dp.toPx())
+    drawCircle(halo, 4.5f.dp.toPx(), at)
+    drawCircle(accent, 3.dp.toPx(), at)
+    val t = tm.measure(text, TextStyle(fontSize = 11.sp, color = contrastOn(accent), fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"))
+    val padX = 7.dp.toPx()
+    val padY = 3.dp.toPx()
+    val bw = t.size.width + padX * 2
+    val bh = t.size.height + padY * 2
+    val bx = (at.x - bw / 2).coerceIn(0f, (size.width - bw).coerceAtLeast(0f))
+    val by = -bh - 4.dp.toPx()
+    drawRoundRect(accent, Offset(bx, by), Size(bw, bh), CornerRadius(bh / 2))
+    drawText(t, topLeft = Offset(bx + padX, by + padY))
+}
+
+/**
+ * 迷你图的手势: 鼠标只看悬停; 手指按下先接管 (卡片不再当成点按), 按住到长按时长或横向先过手势阈值就开始读数并跟手, 松手清掉;
+ * 竖向先过阈值就放手给外层滚动; 都没有就松手算 [onTap]。
+ */
+private suspend fun PointerInputScope.sparkTouch(set: (Float?) -> Unit, onTap: () -> Unit) = awaitEachGesture {
+    val first = awaitPointerEvent()
+    val ch = first.changes.first()
+    if (ch.type == PointerType.Mouse) {
+        when (first.type) {
+            PointerEventType.Move, PointerEventType.Enter -> set(ch.position.x)
+            PointerEventType.Exit -> set(null)
+        }
+        return@awaitEachGesture
+    }
+    if (first.type != PointerEventType.Press) return@awaitEachGesture
+    ch.consume()
+    val slop = viewConfiguration.touchSlop
+    var total = Offset.Zero
+    var last = ch.position
+    // 按住到时 (超时) 也是读数; 松手是点按; 竖向先过阈值或被别人吃掉是让给外层
+    val mode = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        var m = TOUCH_WAIT
+        while (m == TOUCH_WAIT) {
+            val c = awaitPointerEvent().changes.firstOrNull { it.id == ch.id }
+            m = when {
+                c == null || c.isConsumed -> TOUCH_YIELD
+                !c.pressed -> { c.consume(); TOUCH_TAP }
+                else -> {
+                    total += c.positionChange()
+                    last = c.position
+                    when {
+                        abs(total.x) > slop && abs(total.x) >= abs(total.y) -> { c.consume(); TOUCH_READ }
+                        abs(total.y) > slop -> TOUCH_YIELD
+                        else -> TOUCH_WAIT
+                    }
+                }
+            }
+        }
+        m
+    } ?: TOUCH_READ
+    when (mode) {
+        TOUCH_TAP -> onTap()
+        TOUCH_READ -> {
+            set(last.x)
+            while (true) {
+                val c = awaitPointerEvent().changes.firstOrNull { it.id == ch.id } ?: break
+                c.consume()
+                if (!c.pressed) break
+                set(c.position.x)
+            }
+            set(null)
+        }
+        else -> set(null)
+    }
+}
+
+private const val TOUCH_WAIT = 0
+private const val TOUCH_TAP = 1
+private const val TOUCH_READ = 2
+private const val TOUCH_YIELD = 3

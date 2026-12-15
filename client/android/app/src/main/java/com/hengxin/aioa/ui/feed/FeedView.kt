@@ -76,7 +76,9 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
     val inTab = all.filter { marks.inTab(it, tab, today) }
     // 标签按群里的顺序, 旧消息里出现但表里没有的排在后面
     val kinds = remember(all, tags) { tags.map { it.id } + all.map { it.kind }.distinct().filter { k -> tags.none { it.id == k } } }
+    // 打断卡 (#710, attention: interrupt) 排在最前, 其余保持原顺序 (同 Web FeedView)
     val shown = inTab.filter { (kind == null || it.kind == kind) && (!live || marks.status(it).let { s -> s == ST_OK || s == ST_GO }) }
+        .sortedByDescending { it.shape == com.hengxin.aioa.proto.FeedDeep.SHAPE_ALERT }
     Column(modifier.background(c.page)) {
         Tabs(TAB_ITEMS, tab.name, { tab = FeedTab.valueOf(it) }, Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 8.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

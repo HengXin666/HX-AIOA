@@ -23,6 +23,10 @@
 | `items[].replies` | 评论 / 回复数 (非负数字, 可选) |
 | `items[].at` | 原帖发布时间, 毫秒或 ISO (秒级时间戳也认), 存成毫秒; 不写时 App 用消息时间 |
 | `items[].links[]` | 最多 4 个 `{label, url}` |
+| `items[].series` / `verdict` / `detail` | 走势, 判词, 点开后的只读详情 (#666) |
+| `items[].why` | 为什么和主人有关, 一句, 200 字内 (#710) |
+| `items[].quote` | 金句 `{text, where?}`: 原话 200 字内, 出处 (如 "23 楼") 20 字内 (#710) |
+| `items[].attention` | `interrupt` 打断 / `glance` 一眼 / `deep` 深读; 不写按内容推断 (#710) |
 
 定义与校验在 `protocol/src/v1/feed.ts` (`parseFeed`, `feedText`)。没写 `text` / `title` 时服务端用 `feedText` 生成通知摘要, 一批只响一次。信息流群 (`view: feed`) 里 Agent 发带 `html` 的消息会被拒收 (422 `feed_required`, 错误里给出 feed 写法和本群标签, `server/src/feed-guard.ts`); 主人和普通文字不受影响。旧的 HTML 推送在 App 里按摘要 "【类别】a；b" 拆成条目, 点开看原卡片 (`ui/feed/FeedLegacy.kt`)。
 
@@ -32,6 +36,8 @@
 - 群设置打开 "信息流展示" (`ChatMeta.view = "feed"`, 仅群主, 邮件群和备忘不可切换): 整个群变成信息流 (`ui/feed/FeedView.kt`), 分 今天 / 全部 / 收藏 / 用过, 按类别筛选, "只看有效"。同 id 的条目只保留最新一次。
 - 右滑 = 用过了 (再滑一次取消), 左滑露出 "失效" 按钮, 点了才标记。标记与收藏存在本机 (`FeedMarks`, 每类最多 1000 条), 不同步。
 - 每条都显示时间: 有 `at` 用 `at`, 否则用消息的服务端时间。站点, 摘要, 要做什么, 截止, 热度缺哪个就不画哪个, 不留空行。
+- 卡片按 `feedShape` (#710) 分层, 两端同一张表: 打断 (`attention: interrupt`, 语气色描边, 顶上 "要你处理", 要做是唯一动作, 信息流页排最前) > 走势 (带 `series`, 迷你走势悬停 / 按住读数) > 判断 (带 `verdict`, 判词大字在标题左边, 理由露出) > 深读 (带 `detail` 或写了 `deep`, 底部 "深读 · N 段依据") > 一眼; 都是 标题 → 与你有关 → 金句与出处 → 来源, 热度 / 点赞是次要色。
+- 桥接云 Agent 的回复里整段或代码块是信息流 JSON 时拆成卡片 (#705 #708); 群资料里该 Agent 的管理弹层 "回复按信息流展示" 关掉 (`CtxGrant.feed = false`) 后按原文显示, 已拆的不动 (#710)。
 - 有链接点开链接 (内置浏览器); 旧格式有原 HTML 的点开看原卡片; 两样都没有的点开看详情 (全部字段不截断, `ui/feed/FeedDetail.kt`)。
 
 ## 标签

@@ -266,9 +266,9 @@ export class CtxService {
     const core = this.core();
     const ask = core.store.bySeq(x.seq);
     const title = (ask && !ask.deleted ? legacyText(ask) : "").split("\n")[0]!.replace(LEAD_MENTIONS, "").trim() || TURN_TITLE;
-    // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文
+    // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文; 这个 Agent 关了 "回复按信息流展示" (#710) 就按原文
     const feeds: FeedData[] = [];
-    const step: TurnStep = x.step.op !== "append" ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {
+    const step: TurnStep = x.step.op !== "append" || x.grant.feed === false ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {
       const split = p.type === "markdown" ? feedOfReply(p.text) : null;
       if (!split) return [p];
       feeds.push(split.feed);

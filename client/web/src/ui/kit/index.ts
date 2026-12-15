@@ -18,7 +18,7 @@ export { KitImageViewer, type KitImage, type KitViewerAction } from "./image-vie
 export { KitAlbum, KIT_ALBUM_MAX, kitAlbumCols, type KitAlbumTile } from "./album";
 export { KitChips, KitSegment, type KitChoice } from "./picker";
 export { filterPeople, KitPeoplePicker, type PeopleScope, type Person, type RoleOption } from "./people-picker";
-export { KitCombo, KitComboLegend, niceRange, niceTicks, type KitComboDot, type KitComboRef, type KitComboSeries } from "./chart";
+export { KitCombo, KitComboLegend, KitSpark, niceRange, niceTicks, type KitComboDot, type KitComboRef, type KitComboSeries } from "./chart";
 export { KIT_BADGE, KIT_DOT, KIT_TEXT, SERIES, seriesOf, tint, TONE, type KitTone, type Tone } from "./tone";
 export { KitMenu, KitMenuItems, useKitMenu, copyText, fullLink, type KitMenuItem } from "./KitMenu";
 export { KitInlineEdit, KitNameDialog } from "./inline-edit";

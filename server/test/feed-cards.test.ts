@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { feedSeriesStats, feedSeriesTimes, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
+import { feedSeriesStats, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
 import { EVENT_ROUTES } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CODE_FEED_REQUIRED } from "../src/feed-guard";
@@ -9,7 +9,7 @@ import type { ApiFail } from "../src/http";
 import { call, chatCore } from "./chat-core";
 
 // #666: 条目带走势 (series), 判词 (verdict), 只读详情 (detail); 样例与两端截图同一份
-type Fixture = { base: number; tags: FeedTag[]; feeds: { source: string; items: FeedItem[] }[] };
+type Fixture = { base: number; tags: FeedTag[]; feeds: { source: string; items: FeedItem[] }[]; shapes: Record<string, string> };
 const FX = JSON.parse(readFileSync(new URL("../../protocol/fixtures/feed/cards.json", import.meta.url), "utf8")) as Fixture;
 const PRICE = FX.feeds[0]!.items[0]!;
 const OSS = FX.feeds[1]!.items[0]!;
@@ -116,4 +116,23 @@ test("feed-cards: 信息流群照旧拒收 HTML 卡片, 详情带动作报 400",
   const act = await post({ feed: { items: [{ ...OSS, detail: [{ t: "actions", items: [{ call: "star", label: "加星" }] }] }] } });
   assert.equal(act.status, 400);
   assert.match(String(act.body.error ?? act.body.message ?? JSON.stringify(act.body)), /只读/);
+});
+
+test("feed-cards: why / quote / attention (#710) 原样保留, 超长或取值不对拒收", () => {
+  const r = one({ why: " 你说过等到 ¥900 ", quote: { text: " 金句 ", where: " 23 楼 " }, attention: "interrupt" }) as FeedData;
+  assert.deepEqual(r.items[0], { title: "x", why: "你说过等到 ¥900", quote: { text: "金句", where: "23 楼" }, attention: "interrupt" });
+  assert.match(err({ why: "长".repeat(201) }), /items\[0\]\.why/);
+  assert.match(err({ quote: "金句" }), /items\[0\]\.quote/);
+  assert.match(err({ quote: { text: "" } }), /\.quote/);
+  assert.match(err({ quote: { text: "x", where: "楼".repeat(21) } }), /\.quote/);
+  assert.match(err({ attention: "urgent" }), /attention 只能是 interrupt \/ glance \/ deep/);
+});
+
+test("feed-cards: 卡片样子按注意力分层 (#710), 与样例 shapes 一致 (安卓 FeedDeepTest 核对同一张表)", () => {
+  const all = FX.feeds.flatMap((f) => f.items);
+  assert.equal(Object.keys(FX.shapes).length, all.length, "样例里每条都写了样子");
+  for (const it of all) assert.equal(feedShape(it), FX.shapes[it.id!], it.id);
+  assert.equal(feedShape({ attention: "deep" }), "deep");
+  assert.equal(feedShape({ attention: "interrupt", series: PRICE.series }), "interrupt", "打断优先于走势");
+  assert.equal(feedShape({}), "brief");
 });

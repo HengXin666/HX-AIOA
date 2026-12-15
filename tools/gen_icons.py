@@ -33,6 +33,8 @@ ICONS = [
     "building-2", "hash", "messages-square",
     # 接入 Agent 选种类: 云 Agent / 本地 Agent (#534), 与 Web lucide-react 同名
     "cloud", "laptop",
+    # 信息流卡片分层 (#710): 与你有关 / 金句 / 深读, 与 Web lucide-react 同名
+    "target", "quote", "book-open",
 ]
 # Lucide 已移除品牌图标, 这些名字借用相近图标的路径
 ALIASES = {"github": "git-branch"}

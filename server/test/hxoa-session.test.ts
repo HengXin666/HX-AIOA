@@ -380,6 +380,19 @@ test("回复归档开关 (#641): 关掉后不再转, 重新打开继续转", asy
   assert.deepEqual(await replyArchive(t.core, x), { sent: 1 }, "打开后继续转");
 });
 
+test("回复按信息流展示 (#710): PATCH 只收布尔, 关掉存 false, 打开不存字段", async () => {
+  const t = await setup();
+  const b = await t.issue({ product: "hark", name: "Hark", target: { ...t.target, accountId: ACCOUNT } });
+  const bad = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { feed: "off" });
+  assert.equal(bad.status, 400);
+  const off = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { feed: false });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.equal((off.body as { grant: CtxGrant }).grant.feed, false);
+  assert.equal(t.core.ctx.store.grant(b.grant.id)!.feed, false, "存进令牌");
+  const on = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { feed: true });
+  assert.equal((on.body as { grant: CtxGrant }).grant.feed, undefined, "打开不存字段");
+});
+
 test("自动接入送不到 (#645): 报 502, 刚发的令牌收回", async () => {
   const t = await setup();
   t.g.sendDown = true;

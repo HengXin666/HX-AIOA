@@ -389,3 +389,6 @@ export function targetOptionLabel(o: ConnectTarget): string {
 
 /** 回复归档默认开, 只有服务端显式给 false 才关。 */
 export const archiveOn = (bot: Pick<CtxChatBot, "archive">): boolean => bot.archive !== false;
+
+/** 回复按信息流展示 (#710) 同样默认开, 只有服务端显式给 false 才关。 */
+export const feedOn = (bot: Pick<CtxChatBot, "feed">): boolean => bot.feed !== false;

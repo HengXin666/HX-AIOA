@@ -129,6 +129,8 @@ data class CtxGrant(
     val target: CtxGrantTarget? = null,
     /** 网关回复归档到群 (#641): 只有显式 false 是关。 */
     val archive: Boolean? = null,
+    /** 回复按信息流展示 (#710): 桥接回复里的信息流 JSON 拆成卡片; 只有显式 false 是关。 */
+    val feed: Boolean? = null,
 ) {
     fun expired(now: Long) = expires <= now
 }
@@ -238,6 +240,8 @@ data class CtxChatBot(
     val joined: Boolean = true,
     // 模式 (#672, 同协议 CtxAgentMode): readonly / bridge / readwrite; 旧服务端没给时按能不能 @ 推
     val mode: String? = null,
+    // 回复按信息流展示 (#710): 只有显式 false 是关
+    val feed: Boolean? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 

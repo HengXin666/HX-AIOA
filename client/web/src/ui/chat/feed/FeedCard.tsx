@@ -1,4 +1,4 @@
-import { FEED_LABEL_TEXT, FEED_STATUS_LABEL, type FeedTag } from "@hx-aioa/protocol";
+import { FEED_LABEL_TEXT, FEED_STATUS_LABEL, feedShape, type FeedTag } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
@@ -11,6 +11,7 @@ import { shownStatus } from "../../../core/feed-signals-model";
 import { shortTime } from "../../ChatList";
 import { KIT_BADGE } from "../../kit";
 import { FeedDetail, SeriesMini } from "./FeedDetail";
+import { AlertHead, DeepIcon, deepLabel, FeedQuoteBlock, FeedTodo, FeedWhy, shapeFrame, VerdictMark, VerdictNote } from "./FeedShape";
 import type { FeedActions } from "./feed-actions";
 
 const STATUS_DOT = { ok: "success", go: "info", doubt: "warning", dead: "muted" } as const;
@@ -19,11 +20,14 @@ const SHOWN_LINKS = 2;
 // 一条推送 (切点 ui.feed.card); 判词标签是 ui.feed.verdict, 迷你走势是 ui.feed.series (#666)。Web 的 withPoint 属于 #578 P4, 落地时按这些 id 包上
 /** 带 series / verdict / detail 的多出迷你走势, 判词与展开开关: 标题行右侧 ⌄ 与底部 "详情" 是同一个开关; 展开后占满一行, 标题行吸顶, 读到哪里都能收起。 */
 // 右键与悬停 ⋯ 是同一份反馈菜单 (#678, feed-actions.tsx); 打开原帖, 链接与展开详情记一次 "打开过"; 刚标噪音的淡出后离开列表
+// 版式按协议 feedShape 分层 (#710, #663): 打断卡描边 + 要你处理 + 要做; 判断卡判词大字在标题左边, 理由露出; 走势卡可读数; 深读卡底部 "深读 · N 段依据"; 都是 标题 → 与你有关 → 金句 → 来源
 // 没有 act 是只读的示例 (接入弹窗的模板示例产物, #705): 同一张卡, 不给收藏, 菜单, 反馈按钮与展开, 也不写时间 (演示数据没有发布时刻), 与安卓 readOnly 同
 export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; group: string; tags: FeedTag[]; open: boolean; onOpen: (open: boolean) => void; act?: FeedActions }) {
   const ref = useRef<HTMLDivElement>(null);
   const sample = !act;
   const deep = !sample && Boolean(e.series || e.verdict?.note || e.detail);
+  const shape = feedShape(e);
+  const judged = shape === "verdict" && e.verdict;
   // 深链接打开时滚到这张卡
   useEffect(() => {
     if (open) ref.current?.scrollIntoView({ block: "nearest" });
@@ -52,9 +56,11 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
   );
   const more = e.links.length - SHOWN_LINKS;
   return (
-    <Card ref={ref} onContextMenu={act?.open(e)} className={`group/card flex flex-col gap-2 p-3 transition-opacity duration-300 motion-reduce:transition-none ${open ? "col-span-full" : ""} ${act?.leaving(e.key) ? "opacity-0" : used || status === "dead" ? "opacity-60" : ""}`}>
+    <Card ref={ref} data-shape={shape} onContextMenu={act?.open(e)} style={shapeFrame(shape)} className={`group/card flex flex-col gap-2 p-3 transition-opacity duration-300 motion-reduce:transition-none ${open ? "col-span-full" : ""} ${act?.leaving(e.key) ? "opacity-0" : used || status === "dead" ? "opacity-60" : ""}`}>
+      {shape === "interrupt" && <AlertHead until={e.until} />}
       <div className={`flex items-start gap-2 ${open ? "sticky top-0 z-10 -mx-3 -mt-3 rounded-t-xl border-b border-border bg-card px-3 pt-3 pb-2" : ""}`}>
-        <h4 className="min-w-0 flex-1 text-sm font-semibold break-words text-foreground">{title}</h4>
+        {judged && <VerdictMark v={judged} />}
+        <h4 className={`min-w-0 flex-1 font-semibold break-words text-foreground ${judged ? "text-[15px] leading-snug" : "text-sm"}`}>{title}</h4>
         {act && (
           <>
             <Button size="icon-xs" variant="ghost" aria-label="条目菜单" onClick={act.openFrom(e)} className="opacity-0 group-hover/card:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
@@ -74,21 +80,24 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
             {FEED_STATUS_LABEL[status]}
           </Badge>
         )}
-        {e.until && <Badge variant="outline">截止 {e.until}</Badge>}
+        {e.until && shape !== "interrupt" && <Badge variant="outline">截止 {e.until}</Badge>}
         {f.label && (
           <Badge variant="outline" title={f.note}>
             {f.label === "useful" ? <ThumbsUp /> : <ThumbsDown />}
             {FEED_LABEL_TEXT[f.label]}
           </Badge>
         )}
-        {e.verdict && (
+        {e.verdict && !judged && (
           <Badge variant="outline" dot={KIT_BADGE[e.verdict.tone ?? "default"]}>
             {e.verdict.text}
           </Badge>
         )}
       </div>
-      {e.summary && <p className="line-clamp-4 text-sm break-words whitespace-pre-wrap text-muted-foreground">{e.summary}</p>}
-      {e.todo && <p className="text-xs text-foreground">要做: {e.todo}</p>}
+      {judged && !open && <VerdictNote v={judged} />}
+      {e.why && <FeedWhy text={e.why} />}
+      {e.quote && <FeedQuoteBlock q={e.quote} />}
+      {e.summary && <p className={`${e.why || e.quote || shape === "interrupt" ? "line-clamp-2" : "line-clamp-4"} text-sm break-words whitespace-pre-wrap text-muted-foreground`}>{e.summary}</p>}
+      {e.todo && <FeedTodo text={e.todo} alert={shape === "interrupt"} />}
       {e.series && !open && <SeriesMini s={e.series} verdict={e.verdict} />}
       {open && <FeedDetail itemKey={e.key} series={e.series} verdict={e.verdict} detail={e.detail} />}
       <div className="mt-auto flex items-center gap-3 text-xs text-muted-foreground [&_svg]:size-3.5">
@@ -97,19 +106,19 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
           {!sample && ` · ${shortTime(e.time)}`}
         </span>
         {e.heat !== undefined && (
-          <span className="flex items-center gap-0.5">
+          <span className="flex items-center gap-0.5 opacity-70">
             <Heart />
             {countText(e.heat)}
           </span>
         )}
         {e.likes !== undefined && (
-          <span className="flex items-center gap-0.5">
+          <span className="flex items-center gap-0.5 opacity-70">
             <ThumbsUp />
             {countText(e.likes)}
           </span>
         )}
         {e.replies !== undefined && (
-          <span className="flex items-center gap-0.5">
+          <span className="flex items-center gap-0.5 opacity-70">
             <MessageCircle />
             {countText(e.replies)}
           </span>
@@ -139,8 +148,8 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
         )}
         {deep && (
           <Button size="xs" variant="ghost" className="ml-auto" aria-expanded={open} onClick={() => expand(!open)}>
-            {open ? <ChevronUp /> : <ChevronDown />}
-            {open ? "收起" : "详情"}
+            {open ? <ChevronUp /> : shape === "deep" ? <DeepIcon /> : <ChevronDown />}
+            {open ? "收起" : shape === "deep" ? deepLabel(e) : "详情"}
           </Button>
         )}
       </div>
