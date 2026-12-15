@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.chat
 
+import com.hengxin.aioa.proto.fileSizeText
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -175,12 +176,7 @@ object FileTransfer {
         return runCatching { context.startActivity(Intent.createChooser(view, "打开").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
-    fun sizeText(bytes: Long): String = when {
-        bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1L shl 30).toDouble())
-        bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1L shl 20).toDouble())
-        bytes >= 1L shl 10 -> "%.0f KB".format(bytes / (1L shl 10).toDouble())
-        else -> "$bytes B"
-    }
+    fun sizeText(bytes: Long): String = fileSizeText(bytes)
 
     private fun absolute(context: Context, path: String): String =
         if (path.startsWith("http")) path else (ConfigStore.load(context)?.server ?: error("还没有配置服务端")).trimEnd('/') + path

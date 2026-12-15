@@ -37,12 +37,13 @@ class MsgCardTest {
         assertEquals("工作中", face.label)
         assertEquals("primary", face.tone)
         assertEquals("还在继续, 新内容会接在下面", face.live)
-        assertEquals(listOf("文字" to "3 段", "图片" to "2 张"), face.facts)
-        assertEquals(listOf("Md", "Md", "Media", "Md", "Media"), going.parts.map { it::class.simpleName }, "首段在图片前, 图片跟在它那条后面")
-        val got = (going.parts[2] as MsgCardPart.Media).media.single()
-        assertEquals(MsgCardFile("p1", "nas3-dsm.jpg", 204373L, "image/jpeg"), got.file)
-        assertEquals("a1", got.id)
-        assertTrue((going.parts[4] as MsgCardPart.Media).media.single().wait, "还在取的附件带 wait")
+        assertEquals(listOf("文字" to "1 段", "图片" to "2 张"), face.facts)
+        assertEquals(listOf("Md", "Media"), going.parts.map { it::class.simpleName }, "首段在图片前, 两张带说明的图在同一组")
+        val pics = (going.parts[1] as MsgCardPart.Media).media
+        assertEquals(MsgCardFile("p1", "nas3-dsm.jpg", 204373L, "image/jpeg"), pics[0].file)
+        assertEquals("a1", pics[0].id)
+        assertEquals(listOf("群晖 DSM 7 桌面", "飞牛 fnOS 桌面"), pics.map { it.caption }, "图前一行说明收进图里")
+        assertTrue(pics[1].wait, "还在取的附件带 wait")
         val done = turn("done")
         assertEquals("已完成", done.face!!.label)
         assertNull(done.face!!.live)
@@ -50,6 +51,21 @@ class MsgCardTest {
         assertTrue(done.parts.any { it is MsgCardPart.Md && it.fold }, "长结论默认折叠")
         assertEquals("danger", turn("error").face!!.tone)
         assertNull(MsgCards.parse(FX.getJSONObject(0).getJSONObject("card"))!!.face, "旧卡没有 face")
+    }
+
+    @Test
+    fun 附件切段_连着的图一段_文件各自一段() {
+        val img = { n: String -> MsgCardMedia(MsgCards.IMAGE, n) }
+        val file = { n: String -> MsgCardMedia("file", n) }
+        val runs = MsgCards.runs(listOf(img("a"), img("b"), file("f"), img("c"), file("g"), file("h")))
+        assertEquals(listOf(listOf("a", "b"), listOf("f"), listOf("c"), listOf("g"), listOf("h")), runs.map { r -> r.map { it.name } })
+        val done = (turn("done").parts.last() as MsgCardPart.Media).media
+        assertEquals(listOf(4, 1), MsgCards.runs(done).map { it.size }, "完成卡: 四张图一组宫格, 一个文件")
+    }
+
+    @Test
+    fun 文件大小_两端同一套写法() {
+        assertEquals(listOf("512 B", "1.5 KB", "1.1 MB", "2.00 GB"), listOf(512L, 1536L, 1_204_224L, 2L * 1024 * 1024 * 1024).map(::fileSizeText))
     }
 
     @Test

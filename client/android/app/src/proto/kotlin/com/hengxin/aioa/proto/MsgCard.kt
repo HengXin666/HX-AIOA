@@ -2,6 +2,7 @@ package com.hengxin.aioa.proto
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 // 聚合卡片 (#685, 切点 ui.message.card): 消息 data.card 的解码, 照协议 chat-ext.ts 的 parseMsgCard 移植 (服务端已校验, 这里只丢认不出的部件),
 // 与 Web 读同一份样例 protocol/fixtures/msg-card/cards.json 与 turns.json (MsgCardTest)
@@ -10,7 +11,7 @@ data class MsgCardStep(val name: String, val status: String, val summary: String
 /** 存进本群的文件 (同协议 FileRef), App 照群文件卡画。 */
 data class MsgCardFile(val id: String, val name: String, val size: Long, val mime: String)
 
-// 回合卡 (#687) 另有: id 是来源里这个附件的键, file 是存进本群的文件, wait 是还在取
+// 回合卡 (#687) 另有: id 是来源里这个附件的键, file 是存进本群的文件, wait 是还在取, caption 是图前的一行短说明 (协议 turnApply 收的)
 data class MsgCardMedia(
     val kind: String,
     val name: String? = null,
@@ -20,6 +21,7 @@ data class MsgCardMedia(
     val id: String? = null,
     val file: MsgCardFile? = null,
     val wait: Boolean = false,
+    val caption: String? = null,
 ) {
     val image get() = kind == MsgCards.IMAGE
 }
@@ -68,7 +70,7 @@ object MsgCards {
         val file = file(m.optJSONObject("file"))
         if (url == null && name == null && file == null) return null
         val size = (m.opt("size") as? Number)?.toLong()?.takeIf { it >= 0 }
-        return MsgCardMedia(if (str(m, "kind") == IMAGE) IMAGE else "file", name, url, str(m, "mime"), size, str(m, "id"), file, m.opt("wait") == true)
+        return MsgCardMedia(if (str(m, "kind") == IMAGE) IMAGE else "file", name, url, str(m, "mime"), size, str(m, "id"), file, m.opt("wait") == true, str(m, "caption"))
     }
 
     private fun face(f: JSONObject?): MsgCardFace? {
@@ -99,6 +101,16 @@ object MsgCards {
         return MsgCard(state, objs(parts).mapNotNull(::part), face(o.optJSONObject("face")))
     }
 
+    /** 一个附件部件按顺序切段 (同 Web MsgCard.tsx mediaRuns): 连着的图成一段 (两张以上画宫格), 文件各自一段。 */
+    fun runs(media: List<MsgCardMedia>): List<List<MsgCardMedia>> {
+        val out = mutableListOf<MutableList<MsgCardMedia>>()
+        for (m in media) {
+            val last = out.lastOrNull()
+            if (m.image && last?.first()?.image == true) last.add(m) else out.add(mutableListOf(m))
+        }
+        return out
+    }
+
     /** 折叠的操作组标题, 同 Web MsgCard.tsx。 */
     fun stepsTitle(steps: List<MsgCardStep>): String = "${steps.size} 步操作"
 
@@ -113,3 +125,9 @@ object MsgCards {
         }
     }
 }
+
+private const val KB = 1024L
+private val SIZE_UNITS = listOf(Triple(KB * KB * KB, "GB", 2), Triple(KB * KB, "MB", 1), Triple(KB, "KB", 1))
+
+/** 文件大小的写法 (卡上与群文件卡共用), 照协议 files.ts fileSizeText, 两端同一套: "512 B", "1.5 KB", "1.1 MB", "2.00 GB"。 */
+fun fileSizeText(bytes: Long): String = SIZE_UNITS.firstOrNull { bytes >= it.first }?.let { (b, unit, digits) -> "%.${digits}f %s".format(Locale.ROOT, bytes.toDouble() / b, unit) } ?: "$bytes B"

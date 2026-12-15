@@ -1,26 +1,20 @@
 package com.hengxin.aioa.ui.groupinfo
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
-import com.hengxin.aioa.kit.AioaShape
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KitAlbum
+import com.hengxin.aioa.kit.KitAlbumTile
 import com.hengxin.aioa.kit.KitLoading
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitRow
@@ -42,8 +36,6 @@ const val ALBUM_BACK = "在聊天中查看"
 private const val ALBUM_EMPTY = "还没有人发过图片"
 private const val ALBUM_ICON = "image"
 private const val COLS = 4
-private val GAP = 6.dp
-private val PLACEHOLDER_ICON = 22.dp
 
 /** 一格: bitmap 为空时画占位 (还没下载, 或太大要点开才下)。 */
 data class AlbumTile(val id: String, val name: String, val bitmap: ImageBitmap?)
@@ -88,27 +80,7 @@ fun AlbumGrid(tiles: List<AlbumTile>?, onOpen: (Int) -> Unit) = Point(POINT_INFO
         when {
             tiles == null -> KitLoading()
             tiles.isEmpty() -> KitQuiet(ALBUM_EMPTY, icon = ALBUM_ICON)
-            else -> Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
-                tiles.chunked(COLS).forEachIndexed { r, row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) {
-                        for (k in 0 until COLS) {
-                            val t = row.getOrNull(k)
-                            Box(Modifier.weight(1f).aspectRatio(1f)) { if (t != null) AlbumCell(t) { onOpen(r * COLS + k) } }
-                        }
-                    }
-                }
-            }
+            else -> KitAlbum(tiles.map { KitAlbumTile(it.id, it.bitmap, it.name) }, cols = COLS, onOpen = onOpen)
         }
-    }
-}
-
-@Composable
-private fun AlbumCell(t: AlbumTile, onClick: () -> Unit) {
-    // 还没下载的也画整格灰底占位, 图标居中, 不像缺了一格
-    val b = t.bitmap
-    val bg = if (b == null) Modifier.background(Aioa.colors.surfaceAlt) else Modifier
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(AioaShape.control)).then(bg).pointerTap(onClick), contentAlignment = Alignment.Center) {
-        if (b != null) Image(b, t.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(ALBUM_ICON, Aioa.colors.textSecondary, PLACEHOLDER_ICON)
     }
 }

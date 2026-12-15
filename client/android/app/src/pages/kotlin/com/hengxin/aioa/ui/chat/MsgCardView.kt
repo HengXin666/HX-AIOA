@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -19,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatToolCard
@@ -28,15 +31,21 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.HxUi
 import com.hengxin.aioa.kit.Icon
+import com.hengxin.aioa.kit.KIT_ALBUM_MAX
 import com.hengxin.aioa.kit.KitAgentCard
+import com.hengxin.aioa.kit.KitAlbum
+import com.hengxin.aioa.kit.KitAlbumTile
 import com.hengxin.aioa.kit.KitFact
 import com.hengxin.aioa.kit.KitFold
 import com.hengxin.aioa.kit.KitGlow
 import com.hengxin.aioa.kit.KitGlowLook
 import com.hengxin.aioa.kit.KitGlowTrigger
+import com.hengxin.aioa.kit.KitImage
+import com.hengxin.aioa.kit.KitImageViewer
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.LocalChatQuote
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
@@ -56,6 +65,7 @@ private val FOLD_H = 132.dp
 private val WAIT_W = 160.dp
 private val WAIT_H = 96.dp
 private val ICON = 14.dp
+private val ALBUM_W = 260.dp
 
 private fun stepState(status: String) = when (status) {
     MsgCards.RUNNING -> ChatToolState.Running
@@ -85,10 +95,11 @@ fun MsgCardView(
     media: @Composable (List<MsgCardMedia>) -> Unit,
     modifier: Modifier = Modifier,
     file: @Composable (MsgCardFile) -> Unit = {},
+    bitmap: @Composable (MsgCardMedia) -> ImageBitmap? = { null },
 ) = Point(MsgCards.POINT) {
     val face = card.face
     if (face != null) {
-        TurnCard(card, face, fg, text, media, file, modifier)
+        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap), modifier)
     } else {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { card.parts.forEach { Part(it, fg, text, media) } }
     }
@@ -119,23 +130,52 @@ private fun MediaWait(m: MsgCardMedia) {
     }
 }
 
+/** 回合卡里由调用方画的东西: 正文, 按地址的附件, 群文件卡, 图的位图 (宫格与看大图用)。 */
+private class TurnSlots(
+    val text: @Composable (String) -> Unit,
+    val media: @Composable (List<MsgCardMedia>) -> Unit,
+    val file: @Composable (MsgCardFile) -> Unit,
+    val bitmap: @Composable (MsgCardMedia) -> ImageBitmap?,
+)
+
+/** 单个附件: 群文件照文件卡画, 按地址的照附件列表, 还在取 / 取不到的占位; 图的说明写在下面。 */
 @Composable
-private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, text: @Composable (String) -> Unit, media: @Composable (List<MsgCardMedia>) -> Unit, file: @Composable (MsgCardFile) -> Unit) {
+private fun TurnMedia(m: MsgCardMedia, slots: TurnSlots) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val f = m.file
+    when {
+        f != null -> slots.file(f)
+        m.url != null -> slots.media(listOf(m))
+        else -> MediaWait(m)
+    }
+    m.caption?.let { Text(it, Aioa.colors.textSecondary, SMALL_SP) }
+}
+
+/** 连着的几张图聚成宫格 (2 张并排, 3 到 4 张 2x2, 更多 +N), 说明在格下; 点开看大图, 左右翻这一组。 */
+@Composable
+private fun TurnAlbum(run: List<MsgCardMedia>, slots: TurnSlots) {
+    var at by remember { mutableStateOf<Int?>(null) }
+    val maps = run.map { slots.bitmap(it) }
+    val tiles = run.mapIndexed { i, m ->
+        val has = m.file != null || m.url != null
+        KitAlbumTile(m.file?.id ?: m.id ?: "$i", maps[i], m.file?.name ?: m.name ?: "图片", m.caption, m.wait, if (has) null else if (m.wait) MsgCards.MEDIA_WAIT else MsgCards.MEDIA_GONE)
+    }
+    KitAlbum(tiles, Modifier.widthIn(max = ALBUM_W), max = KIT_ALBUM_MAX) { at = it }
+    at?.let { i ->
+        val images = tiles.map { t -> KitImage(t.bitmap, t.caption ?: t.alt, failed = t.bitmap == null && !t.wait && t.note != null) }
+        KitImageViewer(images, i, onClose = { at = null }, gone = MsgCards.MEDIA_GONE, onIndex = { at = it })
+    }
+}
+
+@Composable
+private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots) {
     val c = Aioa.colors
     card.parts.forEach { p ->
         when {
-            p is MsgCardPart.Md && p.fold -> FoldText { text(p.text) }
+            p is MsgCardPart.Md && p.fold -> FoldText { slots.text(p.text) }
             p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                p.media.forEach { m ->
-                    val f = m.file
-                    when {
-                        f != null -> file(f)
-                        m.url != null -> media(listOf(m))
-                        else -> MediaWait(m)
-                    }
-                }
+                MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
             }
-            else -> Part(p, fg, text, media)
+            else -> Part(p, fg, slots.text, slots.media)
         }
     }
     face.live?.let { live ->
@@ -146,11 +186,12 @@ private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, te
     }
 }
 
-/** 回合卡 (#687): 卡头是这回合回的那句与状态词, 正文按网关原始顺序, 进行中时底部一行流光说明, 小事实收尾。 */
+/** 回合卡 (#687): 卡顶是引用 (消息行经 LocalChatQuote 交来), 卡头是这回合回的那句与状态词, 正文按网关原始顺序, 进行中时底部一行流光说明, 小事实收尾。 */
 @Composable
-private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, text: @Composable (String) -> Unit, media: @Composable (List<MsgCardMedia>) -> Unit, file: @Composable (MsgCardFile) -> Unit, modifier: Modifier) =
+private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier) =
     KitAgentCard(
         face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = face.series,
         facts = face.facts.map { (l, v) -> KitFact(l, v) },
-        body = { TurnBody(card, face, fg, text, media, file) },
+        body = { TurnBody(card, face, fg, slots) },
+        quote = LocalChatQuote.current,
     )

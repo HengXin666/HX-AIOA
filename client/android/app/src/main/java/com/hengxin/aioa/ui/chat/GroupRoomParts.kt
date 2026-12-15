@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -169,6 +173,7 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                 MsgCardView(
                     card, cardFg, { MarkdownText(it, cardMd) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
                     file = { f -> FileCard(FileRef(f.id, f.name, f.size, f.mime), cardFg) },
+                    bitmap = { x -> x.file?.let { f -> cardBitmap(FileRef(f.id, f.name, f.size, f.mime)) } },
                 )
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
@@ -185,4 +190,12 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         }
         if (todo) TodoChips(model.spaces, group, m.seq, m.mine) { seq -> model.groups.jumpTo(seq) }
     }
+}
+
+/** 回合卡宫格里一张群图的缩略位图 (小图自动下载, 同聊天里的缩略图)。 */
+@Composable
+private fun cardBitmap(f: FileRef): ImageBitmap? {
+    val context = LocalContext.current.applicationContext
+    val b by produceState<ImageBitmap?>(null, f.id) { value = imageOf(context, f, THUMB_PX, autoImage(f)) }
+    return b
 }
