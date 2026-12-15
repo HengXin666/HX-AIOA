@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ctxMention, type CloudMessage, type CtxGrantTarget, type EventInput, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { MEDIA_GIVE_UP_MS, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage, turnParts } from "../src/cloud-agent/render";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { CtxService } from "../src/ctx/service";
@@ -72,7 +72,7 @@ async function setup(upstream: Upstream) {
   await ctx.bridged("gw", "m1", [{ type: "markdown", text: "先画一下" }], true);
   const t0 = Date.now();
   await watchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
-  const fire = () => fireBridge(() => ({ ...svc, messages: async () => msgs }) as never, store, pctx, t0 + 15_000);
+  const fire = (at = t0 + 15_000) => fireBridge(() => ({ ...svc, messages: async () => msgs }) as never, store, pctx, at);
   const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
   const card = (): MsgCard => {
     const all = mine();
@@ -83,7 +83,7 @@ async function setup(upstream: Upstream) {
     const f = card().face!;
     return { state: f.state.label, facts: f.facts.map((x) => `${x.label} ${x.value}`) };
   };
-  return { add, fire, mine, card, face, ctx, files, objs, fetched, store, pctx, t0 };
+  return { add, fire, mine, card, face, ctx, files, objs, fetched, store, pctx, t0, upstream };
 }
 
 const pic = (ref: string, name: string) => ({ kind: "image", path: ref, name, mimeType: "image/png" });
@@ -128,11 +128,41 @@ test("回复里的图片 (#696): 超过 10 MB 不存, 卡上只留名字", async
   assert.equal(k.objs.size, 0);
 });
 
-test("回复里的附件 (#696): 取不到 (上游 404) 或类型不允许的只留名字, 能取的照常存成文件, 顺序不变", async () => {
+test("回复里的附件 (#696): 类型不允许的只留名字, 上游 404 (可能还在生成) 留着正在取, 能取的照常存成文件, 顺序不变; 10 分钟还取不到才写没取到", async () => {
   const k = await setup({ "harkatt://a/r.pdf": { status: 200, type: "application/pdf", size: 3 }, "harkatt://a/x.html": { status: 200, type: "text/html", size: 3 } });
   k.add("r2", "assistant", { text: "见附件", media: [pic("harkatt://a/gone.png", "gone.png"), { kind: "file", path: "harkatt://a/r.pdf", name: "r.pdf", mimeType: "application/pdf" }, { kind: "file", path: "harkatt://a/x.html", name: "x.html" }] });
   await k.fire();
-  assert.deepEqual(shape(k.card()), ["先画一下", "见附件 [图片] gone.png | [文件] r.pdf* | [文件] x.html"]);
+  assert.deepEqual(shape(k.card()), ["先画一下", "见附件 [图片] gone.png… | [文件] r.pdf* | [文件] x.html"]);
+  const w = k.store.list()[0]!;
+  assert.equal(w.mediaAt, k.t0 + 15_000 + 5_000, "5 秒后再取");
+  assert.equal(w.next, w.mediaAt, "闹钟按早的那个");
+  await k.ctx.bridgeEnd("gw", "m1");
+  assert.deepEqual(shape(k.card()), ["先画一下", "见附件 [图片] gone.png | [文件] r.pdf* | [文件] x.html"], "定稿时还在取的写取不到");
+});
+
+test("上游晚生成的图 (#713): 先 404 时占位留着正在取并退避再取, 生成好后原地换成图; 回复已盯完也等附件取完再定稿; 一直取不到 10 分钟后写没取到", async () => {
+  const k = await setup({});
+  k.add("r2", "assistant", { text: "图来了", media: [pic("harkatt://a/late.png", "late.png"), pic("harkatt://a/never.png", "never.png")] });
+  await k.fire();
+  assert.deepEqual(shape(k.card()), ["先画一下", "图来了 [图片] late.png… | [图片] never.png…"]);
+  assert.deepEqual(k.store.list()[0]!.media?.map((m) => m.name), ["late.png", "never.png"], "记进待取, 重启后照样续");
+  // 下一条用户消息: 回复盯完, 但附件还在取, 不定稿
+  k.add("m2", "user", { text: "好的" });
+  let at = k.store.list()[0]!.poll!;
+  await k.fire(at);
+  assert.equal(k.card().state, "going", "附件没取完不定稿");
+  assert.equal(k.store.list()[0]!.done, true);
+  assert.equal(k.store.list()[0]!.poll, undefined, "不再取会话");
+  k.upstream["harkatt://a/late.png"] = { status: 200, size: 3 };
+  at = k.store.list()[0]!.next;
+  await k.fire(at);
+  assert.deepEqual(shape(k.card()), ["先画一下", "图来了 [图片] late.png* | [图片] never.png…"], "生成好了原地换成图");
+  assert.equal(k.store.list()[0]!.mediaAt! - at, 20_000, "每取一次退一档 (5, 10, 20 秒...)");
+  at = k.t0 + 15_000 + MEDIA_GIVE_UP_MS;
+  await k.fire(at);
+  assert.deepEqual(shape(k.card()), ["先画一下", "图来了 [图片] late.png* | [图片] never.png"], "10 分钟还取不到写没取到");
+  assert.equal(k.card().state, "done", "附件都有结果了才定稿");
+  assert.equal(k.store.list().length, 0);
 });
 
 test("首段带图: 回调只上占位不取字节 (网关回调 10 秒就断), 盯梢 1 秒后存成群文件原地换掉占位, 不重复", async () => {

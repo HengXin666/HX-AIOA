@@ -83,8 +83,22 @@ const KEPT_MAX = 256;
 const kept = new Map<string, string>();
 type MediaSvc = Pick<CloudAgentService, "direct" | "fetch">;
 
-/** 附件字节: Hub 代理地址经这条接入的代理取, 别处的 https 直链直接取; 类型不对, 超过上限 (图片 10 MB, 文件 20 MB) 或取不到返回 null。 */
-async function mediaBytes(svc: MediaSvc, gateway: string, m: CloudMedia): Promise<{ bytes: Uint8Array; mime: string } | null> {
+// 取不到但值得再取 (上游还在生成时附件接口回 404, 连不上, 超时, 5xx); 类型不对与超限是定局, 返回 null
+export const MEDIA_RETRY = "retry" as const;
+type Got = { bytes: Uint8Array; mime: string } | null | typeof MEDIA_RETRY;
+const FINAL_STATUS = new Set([400, 413, 415]);
+
+/** 附件字节: Hub 代理地址经这条接入的代理取, 别处的 https 直链直接取; 类型不对, 超过上限 (图片 10 MB, 文件 20 MB) 返回 null, 暂时取不到 (404, 连不上, 超时, 5xx) 返回 MEDIA_RETRY。 */
+async function mediaBytes(svc: MediaSvc, gateway: string, m: CloudMedia): Promise<Got> {
+  try {
+    return await mediaOnce(svc, gateway, m);
+  } catch (e) {
+    console.warn("云 Agent 回复附件取不到:", e instanceof Error ? e.message : e);
+    return e instanceof ApiFail && FINAL_STATUS.has(e.status) ? null : MEDIA_RETRY;
+  }
+}
+
+async function mediaOnce(svc: MediaSvc, gateway: string, m: CloudMedia): Promise<Got> {
   const url = m.url ?? "";
   const proxy = `${PATH_CLOUD_AGENT_MEDIA.replace("{id}", encodeURIComponent(gateway))}?`;
   let res: Response;
@@ -95,54 +109,63 @@ async function mediaBytes(svc: MediaSvc, gateway: string, m: CloudMedia): Promis
   else return null;
   const mime = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
   const max = m.kind === "image" || IMAGE.test(mime) ? CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES : CLOUD_AGENT_MEDIA_MAX_BYTES;
-  if (!res.ok || !res.body || !cloudMediaTypeOk(mime) || Number(res.headers.get("content-length") ?? 0) > max) {
+  if (!res.ok || !res.body) {
     await res.body?.cancel();
+    console.warn("云 Agent 回复附件取不到: 上游返回", res.status);
+    return MEDIA_RETRY;
+  }
+  if (!cloudMediaTypeOk(mime) || Number(res.headers.get("content-length") ?? 0) > max) {
+    await res.body.cancel();
     return null;
   }
   const bytes = new Uint8Array(await new Response(capped(res.body, max)).arrayBuffer());
   return { bytes, mime };
 }
 
-/** 一条附件存进本群的 AIOA 文件; 同一地址存过且还在就复用; 存不了返回 null。 */
-async function keepOne(svc: MediaSvc, core: Core, gateway: string, room: string, by: string, m: CloudMedia): Promise<FileRef | null> {
+/** 一条附件存进本群的 AIOA 文件; 同一地址存过且还在就复用; 存不了返回 null, 暂时取不到或存不进返回 MEDIA_RETRY。 */
+async function keepOne(svc: MediaSvc, core: Core, gateway: string, room: string, by: string, m: CloudMedia): Promise<FileRef | null | typeof MEDIA_RETRY> {
   const key = `${room}\n${m.url ?? ""}`;
   const old = kept.get(key);
   const hit = old ? core.files.ref(old) : null;
   if (hit) return hit;
-  const got = await mediaBytes(svc, gateway, m).catch((e: unknown) => (console.warn("云 Agent 回复附件取不到:", e instanceof Error ? e.message : e), null));
+  const got = await mediaBytes(svc, gateway, m);
+  if (got === MEDIA_RETRY) return got;
   if (!got || !core.files.enabled) return null;
   const name = (m.name || (m.kind === "image" ? "图片" : "文件")).replace(/\//g, "_");
   const ref = await core.files.save(room, name, got.bytes, got.mime, by, storageOf(await core.config.settings())).catch((e: unknown) => (console.warn("云 Agent 回复附件存不了:", e instanceof Error ? e.message : e), null));
-  if (!ref) return null;
+  if (!ref) return MEDIA_RETRY;
   kept.set(key, ref.id);
   if (kept.size > KEPT_MAX) kept.delete(kept.keys().next().value!);
   return ref;
 }
 
-/** 回合卡的附件 (#687) 经代理取字节存成本群文件 (进群相册), 每个给回来源键 (render.mediaKey) 与存好的文件; 取不到, 超限或存不了的没有 file (卡上写取不到)。同一键只存一次。 */
-export async function keepTurnMedia(svc: MediaSvc, core: Core, gateway: string, mid: string, media: CloudMedia[]): Promise<{ id: string; file?: FileRef }[]> {
+export type KeptMedia = { id: string; file?: FileRef; retry?: true };
+
+/** 回合卡的附件 (#687) 经代理取字节存成本群文件 (进群相册), 每个给回来源键 (render.mediaKey) 与存好的文件; 超限或类型不对的没有 file (卡上写取不到), 暂时取不到的带 retry (盯梢留着占位再取)。同一键只存一次。 */
+export async function keepTurnMedia(svc: MediaSvc, core: Core, gateway: string, mid: string, media: CloudMedia[]): Promise<KeptMedia[]> {
   const row = core.ctx?.store.bridgeByMid(gateway, mid);
-  const out: { id: string; file?: FileRef }[] = [];
+  const out: KeptMedia[] = [];
   for (const m of media) {
     const id = mediaKey(m);
     if (out.some((x) => x.id === id)) continue;
     const file = row && m.url ? await keepOne(svc, core, gateway, row.room, ctxSourceId(row.gid), m) : null;
-    out.push({ id, ...(file ? { file } : {}) });
+    out.push(file === MEDIA_RETRY ? { id, retry: true } : { id, ...(file ? { file } : {}) });
   }
   return out;
 }
 
-/** 部件里的附件占位按存好的结果填上文件 (没存成的去掉 wait), 先填好再上卡, 后续回复不必再改一次卡。 */
-export function fillMedia(parts: MsgCardPart[], kept: { id: string; file?: FileRef }[]): MsgCardPart[] {
-  const by = new Map(kept.map((k) => [k.id, k.file]));
+/** 部件里的附件占位按存好的结果填上文件 (没存成的去掉 wait, 还要再取的留着 wait), 先填好再上卡, 后续回复不必再改一次卡。 */
+export function fillMedia(parts: MsgCardPart[], kept: KeptMedia[]): MsgCardPart[] {
+  const by = new Map(kept.map((k) => [k.id, k]));
   return parts.map((p) => {
     if (p.type !== "media") return p;
     return {
       ...p,
       media: p.media.map((m) => {
-        const file = m.id ? by.get(m.id) : undefined;
+        const k = m.id ? by.get(m.id) : undefined;
+        const file = k?.file;
         const { kind, name, id } = m;
-        return { kind, ...(name ? { name } : {}), ...(id ? { id } : {}), ...(file ? { file, mime: file.mime, size: file.size } : {}) };
+        return { kind, ...(name ? { name } : {}), ...(id ? { id } : {}), ...(file ? { file, mime: file.mime, size: file.size } : {}), ...(k?.retry ? { wait: true } : {}) };
       }),
     };
   });
