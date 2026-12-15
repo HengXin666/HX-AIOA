@@ -6,9 +6,13 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 // 聚合卡片 (#685): 解码照协议 parseMsgCard, 与 Web 读同一份样例
 private val FX = JSONArray(File("../../../protocol/fixtures/msg-card/cards.json").readText())
+// 回合卡 (#687): 服务端单测 turn-card.test.ts 由协议 turnApply 生成的样例
+private val TURNS = JSONArray(File("../../../protocol/fixtures/msg-card/turns.json").readText())
+private fun turn(name: String) = (0 until TURNS.length()).map(TURNS::getJSONObject).first { it.getString("name") == name }.let { MsgCards.parse(it.getJSONObject("card"))!! }
 
 class MsgCardTest {
     @Test
@@ -24,6 +28,28 @@ class MsgCardTest {
         assertNull(MsgCards.stepsSummary(steps))
         val going = MsgCards.parse(FX.getJSONObject(1).getJSONObject("card"))!!
         assertEquals("1 步进行中", MsgCards.stepsSummary((going.parts[1] as MsgCardPart.Steps).steps))
+    }
+
+    @Test
+    fun 回合卡读出显示模型_部件按网关顺序() {
+        val going = turn("going")
+        val face = going.face!!
+        assertEquals("工作中", face.label)
+        assertEquals("primary", face.tone)
+        assertEquals("还在继续, 新内容会接在下面", face.live)
+        assertEquals(listOf("文字" to "3 段", "图片" to "2 张"), face.facts)
+        assertEquals(listOf("Md", "Md", "Media", "Md", "Media"), going.parts.map { it::class.simpleName }, "首段在图片前, 图片跟在它那条后面")
+        val got = (going.parts[2] as MsgCardPart.Media).media.single()
+        assertEquals(MsgCardFile("p1", "nas3-dsm.jpg", 204373L, "image/jpeg"), got.file)
+        assertEquals("a1", got.id)
+        assertTrue((going.parts[4] as MsgCardPart.Media).media.single().wait, "还在取的附件带 wait")
+        val done = turn("done")
+        assertEquals("已完成", done.face!!.label)
+        assertNull(done.face!!.live)
+        assertEquals("用时" to "2 分", done.face!!.facts.last())
+        assertTrue(done.parts.any { it is MsgCardPart.Md && it.fold }, "长结论默认折叠")
+        assertEquals("danger", turn("error").face!!.tone)
+        assertNull(MsgCards.parse(FX.getJSONObject(0).getJSONObject("card"))!!.face, "旧卡没有 face")
     }
 
     @Test

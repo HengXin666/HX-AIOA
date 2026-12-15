@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hengxin.aioa.proto.MsgCard
+import com.hengxin.aioa.proto.MsgCardFile
 import com.hengxin.aioa.proto.MsgCardMedia
 import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.ui.chat.MsgCardView
@@ -67,6 +68,44 @@ private val MSGS = listOf(
     ChatMsg("m4", HARK, "卡片", "15:34"),
 )
 private val CARD_OF = mapOf("m2" to "done", "m4" to "going")
+
+// 回合卡 (#687): 群里 @ 桥接的 Hark 后转回的卡, 样例 turns.json (协议 turnApply 的输出); 卡自带外框不套气泡, 引用块在上方
+private val TURNS: Map<String, MsgCard> = JSONArray(File("$FX_DIR/turns.json").readText()).let { a ->
+    (0 until a.length()).associate { i -> a.getJSONObject(i).let { it.getString("name") to MsgCards.parse(it.getJSONObject("card"))!! } }
+}
+private val TURN_ASK = TURNS.getValue("done").face!!.title
+
+// App 里群文件是 FileCard (图片缩略 / 文件行); 截图照它的排法画, 图片用样例那张
+@Composable
+private fun GroupFile(f: MsgCardFile) {
+    val c = Aioa.colors
+    if (f.mime.startsWith("image/")) Image(CAT, f.name, Modifier.widthIn(max = THUMB_MAX.dp).heightIn(max = THUMB_MAX.dp).clip(RoundedCornerShape(HxUi.Radius.md)), contentScale = ContentScale.Fit)
+    else KitRowGroup { KitRow(f.name, "${f.size / 1024} KB", lead = { Icon("file", c.textSecondary, 18.dp) }, end = { Icon("download", c.textSecondary, 16.dp) }) }
+}
+
+@Composable
+private fun TurnRoom(cards: List<String>) {
+    val room = remember {
+        ChatRoomState(ME) { "15:36" }.apply {
+            append(ChatMsg("t0", ME, "@Hark $TURN_ASK", "15:30", divider = "今天 15:30"), animate = false)
+            cards.forEach { append(ChatMsg("t-$it", HARK, "回合卡", "15:31", quote = ChatQuote("HX", "@Hark $TURN_ASK"), bare = true), animate = false) }
+            names = true; subtitle = "3 人在线"
+        }
+    }
+    val handler = remember {
+        object : ChatRoomHandler {
+            override suspend fun send(msg: ChatMsg) = true
+            override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, fallbackFace(who)) }
+            override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = TURNS[msg.id.removePrefix("t-")]?.let { card ->
+                { _: Color ->
+                    val fg = Aioa.colors.text
+                    MsgCardView(card, fg, { Md(it, fg) }, { Media(it) }, file = { GroupFile(it) })
+                }
+            }
+        }
+    }
+    ChatRoom(room, handler, "AIOA 开发群", count = 3)
+}
 
 @Composable
 private fun Md(text: String, fg: Color) = LiuliText(text, TextStyle(color = fg, fontSize = TEXT_SP.sp), fg, Aioa.colors.accent, fg.copy(alpha = TINT_ALPHA))
@@ -109,16 +148,16 @@ private fun CardRoom() {
 
 @OptIn(ExperimentalTestApi::class)
 class MsgCardShotTest {
-    private fun shot(dark: Boolean, name: String, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit = {}) = runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
+    private fun shot(dark: Boolean, name: String, room: @Composable () -> Unit = { CardRoom() }, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit = {}) = runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
         val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalReduceMotion provides true) {
                 if (dark) {
                     AioaTheme(Appearance(dark = true, liuli = liuliPalette(liuliSource(wall)))) {
-                        WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { CardRoom() } }
+                        WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { room() } }
                     }
                 } else {
-                    AioaTheme(Appearance(dark = false)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { CardRoom() } }
+                    AioaTheme(Appearance(dark = false)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { room() } }
                 }
             }
         }
@@ -137,5 +176,18 @@ class MsgCardShotTest {
 
     @Test fun 聚合卡片_亮色() = shot(false, "10-card-light") {
         onNodeWithText("橘猫资料.pdf").assertExists()
+    }
+
+    // 工作中: 首段, 一张已存成群文件的图, 一张还在取; 出错: 取不到的图写明, 底部提示
+    @Test fun 回合卡_进行中与出错_暗色() = shot(true, "11-turn-going-dark", { TurnRoom(listOf("going", "error")) }) {
+        onNodeWithText("工作中").assertExists()
+        onNodeWithText(MsgCards.MEDIA_WAIT).assertExists()
+        onNodeWithText("网关断开, 后面的内容没取到").assertExists()
+    }
+
+    // 已完成: 长结论收起, 点开操作组; 亮色
+    @Test fun 回合卡_已完成_亮色() = shot(false, "11-turn-done-light", { TurnRoom(listOf("done")) }) {
+        onNodeWithText(MsgCards.FOLD_OPEN).assertExists()
+        onNodeWithText("已完成").assertExists()
     }
 }

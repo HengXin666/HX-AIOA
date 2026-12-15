@@ -87,7 +87,7 @@ private fun PlanLine(i: Int, n: Int, step: String) {
     }
 }
 
-/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化 (+ 卡头右侧的外链, head), 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
+/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化 (+ 卡头右侧的外链, head), 常驻正文 body, 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
 @Composable
 fun KitAgentCard(
     title: String,
@@ -105,6 +105,7 @@ fun KitAgentCard(
     fold: String? = null,
     detail: (@Composable ColumnScope.() -> Unit)? = null,
     head: (@Composable () -> Unit)? = null,
+    body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val c = Aioa.colors
     var open by rememberSaveable(title, prefix) { mutableStateOf(false) }
@@ -136,6 +137,7 @@ fun KitAgentCard(
                         head()
                     }
                 }
+                body?.let { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = it) }
                 plan?.let { (i, n, step) -> PlanLine(i, n, step) }
                 ckpt?.let { LineView(if (waits(it.tone)) "circle-pause" else "circle-check", it, chip = true) }
                 now?.let { LineView(if (it.label != null) "clock" else "terminal", it) }
