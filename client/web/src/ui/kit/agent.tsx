@@ -67,7 +67,7 @@ function Plan({ i, n, step }: { i: number; n: number; step: ReactNode }) {
   );
 }
 
-/** 一张 Agent 卡: 色条 (给了 series 才画; 插件界面恒给), 名字 + 状态词 + 新变化 + 右上动作, 计划, 检查点, 正在做, 最后错误, 小事实, 收起的详情。 */
+/** 一张 Agent 卡: 色条 (给了 series 才画; 插件界面恒给), 卡顶引用 quote (卡是一条回复时被回复的那条), 名字 + 状态词 (live 时圆点呼吸) + 新变化 + 右上动作, 常驻正文 body, 计划, 检查点, 正在做, 最后错误, 小事实, 收起的详情。 */
 export function KitAgentCard({
   title,
   prefix,
@@ -81,11 +81,13 @@ export function KitAgentCard({
   facts,
   actions,
   fold,
+  body,
+  quote,
   children,
 }: {
   title: string;
   prefix?: string;
-  state: { label: string; tone: KitTone };
+  state: { label: string; tone: KitTone; live?: boolean };
   fresh?: { text: string; tone?: KitTone };
   series?: number;
   plan?: { i: number; n: number; step: ReactNode };
@@ -95,18 +97,21 @@ export function KitAgentCard({
   facts?: KitCell[];
   actions?: ReactNode;
   fold?: string;
+  body?: ReactNode;
+  quote?: ReactNode;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Card className="relative min-w-0 gap-2.5 overflow-hidden py-3.5 pr-4 pl-5">
       {series !== undefined && <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: seriesOf(series) }} />}
+      {quote}
       <header className="flex min-w-0 items-center gap-2">
         <h3 className="min-w-0 truncate text-sm font-semibold" title={`${prefix ?? ""}${title}`}>
           {prefix && <span className="font-normal text-sem-text-muted">{prefix}</span>}
           {title}
         </h3>
-        <Badge variant="outline" dot={KIT_BADGE[state.tone]} className="shrink-0">
+        <Badge variant="outline" dot={KIT_BADGE[state.tone]} live={state.live} className="shrink-0">
           {state.label}
         </Badge>
         {fresh && (
@@ -116,6 +121,7 @@ export function KitAgentCard({
         )}
         {actions && <span className="ml-auto flex shrink-0 items-center gap-1">{actions}</span>}
       </header>
+      {body && <div className="flex min-w-0 flex-col gap-2.5">{body}</div>}
       {plan && <Plan {...plan} />}
       {ckpt && <Line icon={waits(ckpt.tone) ? <CirclePause className={ICON} /> : <CircleCheck className={ICON} />} l={ckpt} chip />}
       {now && <Line icon={now.label ? <Clock className={ICON} /> : <SquareTerminal className={ICON} />} l={now} mono />}

@@ -120,6 +120,7 @@ AIOA 是协作平台, 聊天以群聊为主。排法从 QQ 出发再收紧: 同�
 | 引用兜底 | `ChatMsg.quote = ChatQuote(名字, 摘要)` + `handler.onQuote(id)` | `replyTo` 那条没加载时引用行按 quote 画; 点了交给插件翻页, 翻到后 `focus` |
 | 分隔行 | `ChatMsg.divider` | null 按 `time` 隔 5 分钟自动; "" 不画; 其余照写 (跨天 "昨天 20:15", 组件库只认 HH:mm) |
 | 系统提示行 | `ChatMsg.notice = true` | 撤回等: 居中小字, 无气泡, 不能长按 |
+| 卡片消息 | `ChatMsg.bare` / `ChatMsg.card` + `LocalChatQuote` | bare: 自带外框的卡 (派活进度卡) 不画气泡; card: 回合卡 (#687) 同样不画气泡, 且自成一张 (前后都重新画头像, 名字与身份标), 引用块由卡画在卡顶 (只写 "回复 发起人", 点按跳回) |
 | 多选 | `state.picked: Set<String>?` + `state.pick(id)` | 非 null 时每行左边勾选框, 点整行切换, 菜单与引用跳转不触发, 返回钮变 x; 操作条用 `bottom` |
 | 换掉输入栏 / 线程区 | `ChatRoom(bottom = { })`, `ChatRoom(body = { })` | bottom 非 null 换掉输入栏 (多选操作条; 传 `{}` 即只读); body 非 null 换掉线程区 (待办看板, 邮件, 信息流) |
 | 输入栏上方 | `ChatRoom(composerTop = { })` | @ 候选等; ColumnScope |

@@ -74,6 +74,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   // 聚合卡片 (#685): 气泡里首行是标题 (谁回复了什么), 下面按顺序画整轮内容, 正文不再重复一遍
   const parsed = d?.card ? parseMsgCard(d.card) : null;
   const card = parsed && typeof parsed === "object" ? parsed : null;
+  // 回合卡 (#687): 卡自己是一张 Agent 卡, 同进度卡不画气泡, 也不再写标题行
+  const turn = !!card?.face;
   const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
@@ -95,6 +97,22 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
   ];
   const quick = [reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
+  // 引用块: 普通消息在气泡里; 回合卡放进卡顶, 卡头已写这回合回的那句, 引用只留发起人
+  const quote = m.reply && (
+    <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
+      {turn ? (
+        <span className="flex min-w-0 items-center gap-1">
+          <CornerUpLeft className="size-3 shrink-0" />
+          <span className="truncate">回复 {m.reply.src}</span>
+        </span>
+      ) : (
+        <>
+          <span className="truncate font-medium">{m.reply.src}</span>
+          <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
+        </>
+      )}
+    </button>
+  );
   return (
     <ChatRow
       id={`m-${m.seq}`}
@@ -113,16 +131,9 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           <span>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }
-      quote={
-        m.reply && (
-          <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
-            <span className="truncate font-medium">{m.reply.src}</span>
-            <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
-          </button>
-        )
-      }
+      quote={turn ? undefined : quote}
       hit={hit}
-      bare={fileOnly || !!progress}
+      bare={fileOnly || !!progress || turn}
       after={
         <>
           {d?.file && !fileOnly && <FileView file={d.file} />}
@@ -147,8 +158,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={card ? d!.title : text} names={mentionNames} />}
-      {card && <MsgCardView card={card} />}
+      {progress ? <ProgressCardView card={progress} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
+      {card && <MsgCardView card={card} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}

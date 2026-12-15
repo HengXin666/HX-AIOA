@@ -17,7 +17,7 @@ class CopyTextTest {
     @Test
     fun 文件与合并转发复制可读文本() {
         val f = FileRef("id1", "报告.pdf", 2048, "application/pdf")
-        assertEquals("[文件] 报告.pdf (2 KB)", copyText(msg("[文件] 报告.pdf", f)))
+        assertEquals("[文件] 报告.pdf (2.0 KB)", copyText(msg("[文件] 报告.pdf", f)))
         assertTrue(copyText(msg("看这个", f)).startsWith("看这个\n[文件] 报告.pdf"))
         val b = Bundle("开发群", 3, listOf(1, 2, 3), listOf(BundleLine("小明", "你好"), BundleLine("小红", "收到")))
         assertEquals("[聊天记录] 开发群 · 共 3 条\n小明: 你好\n小红: 收到", copyText(msg("[聊天记录] 开发群", bundle = b)))

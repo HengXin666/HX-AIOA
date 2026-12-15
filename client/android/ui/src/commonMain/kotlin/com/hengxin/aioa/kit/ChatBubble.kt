@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -167,6 +169,7 @@ fun ChatMessage(
     val fg = mat.fg
     val link = mat.link
     val max = if (agent) AGENT_MAX else BUBBLE_MAX
+    val bare = msg.bare || msg.card
     val avatar: @Composable () -> Unit = { FaceSlot(msg.who, group.showsAvatar, busy, face, onAvatar, onAvatarLong) }
     Row(
         Modifier.fillMaxWidth().padding(top = if (group.showsName) LiuliBubble.groupGap else LiuliBubble.rowGap).liuliMsgEnter(enter, mine),
@@ -183,7 +186,7 @@ fun ChatMessage(
                         .onGloballyPositioned(onPlaced)
                         .graphicsLayer { scaleX = press.value * lift; scaleY = press.value * lift; transformOrigin = if (mine) TransformOrigin(1f, 0f) else TransformOrigin(0f, 0f) }
                         .alpha(if (msg.state == SendState.Sending) SENDING_ALPHA else 1f)
-                        .then(if (msg.bare) Modifier else Modifier.dropShadow(shape, LiuliBubble.shadow).background(bg, shape).clip(inner))
+                        .then(if (bare) Modifier else Modifier.dropShadow(shape, LiuliBubble.shadow).background(bg, shape).clip(inner))
                         .pointerInput(msg.id) {
                             detectTapGestures(
                                 onPress = {
@@ -194,13 +197,15 @@ fun ChatMessage(
                                 onLongPress = { onLongPress() },
                             )
                         }
-                        .then(if (msg.bare) Modifier else Modifier.padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)),
+                        .then(if (bare) Modifier else Modifier.padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        quote?.let { QuoteLine(it, fg, mine, onQuote) }
+                        if (!msg.card) quote?.let { QuoteLine(it, fg, mine, onQuote) }
                         val body = content != null || msg.text.isNotEmpty()
                         if (agent && !body && status != null) AgentStatusLine(phase, status.batch, fg)
                         when {
+                            // 回合卡把引用画进卡顶: 只留发起人 (卡头已写回的那句), 点按同样跳回原消息
+                            content != null && msg.card -> CompositionLocalProvider(LocalChatQuote provides quote?.let { q -> @Composable { QuoteLine(q.copy(text = ""), fg, false, onQuote) } }) { content(fg) }
                             content != null -> content(fg)
                             msg.text.isEmpty() -> Unit
                             busy && phase is AgentPhase.Writing -> StreamText(msg.text, fg, true)
@@ -216,6 +221,10 @@ fun ChatMessage(
         if (mine) { Spacer(Modifier.width(AVATAR_GAP)); avatar() }
     }
 }
+
+/** 回合卡 (ChatMsg.card) 的引用块: 消息行把它交给卡, 卡画在卡顶; 别处为 null。 */
+val LocalChatQuote = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+private const val REPLY_TO = "回复"
 
 /** 头像位: 组首与单条画头像, 其余留同宽的空 (气泡不左右跳); 插件给了画法 (照片) 只换画法, 点按与长按仍在这里。 */
 @Composable
@@ -244,8 +253,8 @@ private fun QuoteLine(q: ChatMsg, fg: Color, mine: Boolean, onClick: () -> Unit)
             .drawBehind { drawRect(brand.copy(alpha = .72f), size = Size(3.dp.toPx(), size.height)) }
             .pointerInput(q.id) { detectTapGestures { onClick() } }.padding(start = 13.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
     ) {
-        Text(q.who.name, brand, 12)
-        Text(q.text, if (mine) fg else c.textSecondary, 12)
+        Text(if (q.text.isEmpty()) "$REPLY_TO ${q.who.name}" else q.who.name, brand, 12)
+        if (q.text.isNotEmpty()) Text(q.text, if (mine) fg else c.textSecondary, 12)
     }
 }
 

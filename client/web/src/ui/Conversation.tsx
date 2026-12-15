@@ -33,6 +33,8 @@ import { useChatBots } from "../core/ctx";
 import { KitLoading } from "./kit";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
+// 回合卡 (#687) 自成一张, 前后都重新画头像与名字
+const isTurnCard = (m: Message): boolean => m.kind === "event" && Boolean((m.data?.card as { face?: unknown } | undefined)?.face);
 type Fwd = { items: Message[]; mode: ForwardMode };
 
 // focus: 打开时要定位的消息 seq (收藏, 总览跳来)
@@ -182,8 +184,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
       >
           {thread?.items.map((m, i) => {
             const prev = thread.items[i - 1];
-            // 同一发送者 5 分钟内连发只在第一条画头像与名字
-            const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined }, { sender: m.source.id, ts: m.ts });
+            // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡总画
+            const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined, card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
             const made = bySrc.get(m.seq);
             const mine = Boolean(me && m.by === me.id);
             return (

@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -36,6 +37,7 @@ private const val NAME_SP = 15
 private const val LINE_SP = 13
 private val ICON = 14.dp
 private val STRIPE = 3.dp
+private val STRIPE_GAP = 10.dp
 private val TICK_H = 12.dp
 private val TICK_W = 3.dp
 private val WHEN_W = 64.dp
@@ -87,7 +89,7 @@ private fun PlanLine(i: Int, n: Int, step: String) {
     }
 }
 
-/** 一张 Agent 卡: 色条, 名字 + 状态词 + 新变化 (+ 卡头右侧的外链, head), 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
+/** 一张 Agent 卡: 色条, 卡顶引用 quote (卡是一条回复时被回复的那条), 名字 + 状态词 + 新变化 (+ 卡头右侧的外链, head), 常驻正文 body, 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
 @Composable
 fun KitAgentCard(
     title: String,
@@ -105,13 +107,19 @@ fun KitAgentCard(
     fold: String? = null,
     detail: (@Composable ColumnScope.() -> Unit)? = null,
     head: (@Composable () -> Unit)? = null,
+    body: (@Composable ColumnScope.() -> Unit)? = null,
+    quote: (@Composable () -> Unit)? = null,
 ) {
     val c = Aioa.colors
     var open by rememberSaveable(title, prefix) { mutableStateOf(false) }
+    val stripe = c.series(series)
     Card(modifier) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.width(STRIPE).fillMaxHeight().clip(CircleShape).background(c.series(series)))
+        // 色条画在背后, 高度跟内容走; 不用 IntrinsicSize 量高 (图片的固有高度比画出来的高, 卡底会多出一截空白)
+        Row(
+            Modifier.fillMaxWidth().drawBehind { drawRoundRect(stripe, size = Size(STRIPE.toPx(), size.height), cornerRadius = CornerRadius(STRIPE.toPx() / 2)) }.padding(start = STRIPE + STRIPE_GAP),
+        ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                quote?.invoke()
                 val name: @Composable (Modifier, Int) -> Unit = { m, lines ->
                     Row(m, verticalAlignment = Alignment.CenterVertically) {
                         prefix?.let { Text(it, c.textSecondary, NAME_SP) }
@@ -136,6 +144,7 @@ fun KitAgentCard(
                         head()
                     }
                 }
+                body?.let { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = it) }
                 plan?.let { (i, n, step) -> PlanLine(i, n, step) }
                 ckpt?.let { LineView(if (waits(it.tone)) "circle-pause" else "circle-check", it, chip = true) }
                 now?.let { LineView(if (it.label != null) "clock" else "terminal", it) }

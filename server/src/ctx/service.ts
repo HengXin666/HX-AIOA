@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type CloudAgentSendMedia, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -9,7 +9,7 @@ import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR
 import { botName, mentionAllowed } from "./mention";
 import { chainOf } from "./read";
 import { dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesToAgent } from "./grant-points";
-import { postAsGrant } from "./send";
+import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { CtxReader } from "./view";
@@ -25,6 +25,9 @@ const MARK_IMAGE = "[图片] ";
 const MARK_FILE = "[文件] ";
 // 桥接一回合正文那条消息的 dedupeKey 前缀 (加 @ 那条的 seq)
 const TURN_KEY = "bridge:";
+// 回合卡卡头: 那条 @ 开头的 @名字 去掉; 取不到正文时的标题
+const LEAD_MENTIONS = /^(@\S+\s*)+/;
+const TURN_TITLE = "回复";
 // String.fromCharCode 一次展开的字节数, 免得大图撑爆参数个数
 const B64_CHUNK = 0x8000;
 /** 转给它的正文: 只 @ 了它自己时去掉 "@名字" (按整个名字, 后面须是空白, 标点或结尾, "@Hark2" 与不带 @ 的同名文字都不算); 还 @ 了别人 (others) 时原样。 */
@@ -161,8 +164,8 @@ export class CtxService {
     }
   }
 
-  /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 投递状态已回复, 工作中继续到 bridgeEnd。 */
-  async bridged(gateway: string, mid: string, text: string, ok: boolean, pending = false): Promise<boolean> {
+  /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 回合卡 (#687) 以首段的部件开张, 工作中继续到 bridgeEnd; ok 为假时 err 是出错原因。 */
+  async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = ""): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
@@ -172,24 +175,24 @@ export class CtxService {
       await this.rework(b.room);
       return true;
     }
-    this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", text));
+    this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", err));
     try {
-      // 首段没发出去就不盯 (免得群里只见后续不见开头); 首段只有附件 (pending, 盯梢随后存成文件发) 时照盯
-      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok })).posted && ok && !(pending && !text.trim())) this.store.bridgeEnd(b);
+      // 首段没发出去就不盯 (免得群里只见后续不见开头)
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok) this.store.bridgeEnd(b);
     } finally {
       await this.rework(b.room);
     }
     return true;
   }
 
-  /** 盯梢取到的后续回复 (#681): 同首段走切点 agent.mention.reply, 但 more 为真不引用 (与读写模式 Agent 往群里发消息同一条路); 回合已不在盯梢或令牌结束返回 false。 */
-  async bridgeMore(gateway: string, mid: string, text: string, files?: FileRef[]): Promise<boolean> {
+  /** 盯梢改回合卡 (#681 #687): 后续回复接在后面, 或首段的附件存好后换掉占位; 同首段走切点 agent.mention.reply; 回合已不在盯梢或令牌结束返回 false。 */
+  async bridgeMore(gateway: string, mid: string, step: TurnStep): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
     if (!b || !g || b.state !== "watching" || g.expires <= Date.now()) return false;
     try {
-      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, text, ok: true, more: true, ...(files?.length ? { files } : {}) })).posted) console.warn("桥接后续回复没发出去:", b.gid, b.seq);
-      this.store.bridgeSeen(b);
+      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step })).posted && step.op === "append") console.warn("桥接后续回复没发出去:", b.gid, b.seq);
+      if (step.op === "append") this.store.bridgeSeen(b);
     } finally {
       await this.rework(b.room);
     }
@@ -203,10 +206,13 @@ export class CtxService {
     return !!b && !!g && b.state === "watching" && g.expires > Date.now();
   }
 
-  /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合落定, 状态行里它消失。 */
-  async bridgeEnd(gateway: string, mid: string): Promise<void> {
+  /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合卡定稿 (state), 回合落定, 状态行里它消失。 */
+  async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done"): Promise<void> {
     const b = this.store.bridgeByMid(gateway, mid);
     if (!b) return;
+    const g = this.store.grant(b.gid);
+    // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
+    if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e));
     this.store.bridgeEnd(b);
     await this.rework(b.room);
   }
@@ -254,22 +260,22 @@ export class CtxService {
     core.presence.touch(room, now);
   }
 
-  /** 切点 agent.mention.reply 的 core: 回复以它的身份发回原群, 首段的第一条引用那条 @, 盯梢的后续 (more) 是普通消息; 正文之后附件各成一条文件消息 (同人发图片); 出错不往群里发 (状态行已写原因)。 */
-  async reply(x: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean; more?: boolean; files?: FileRef[] }): Promise<{ posted: boolean }> {
+  /** 切点 agent.mention.reply 的 core (#687): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是那条 @ 的正文; 出错不往群里发 (状态行已写原因)。 */
+  async reply(x: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }): Promise<{ posted: boolean }> {
     if (!x.ok) return { posted: false };
     const core = this.core();
-    let quote = x.more ? undefined : x.seq;
-    let posted = false;
-    // 回复里有一段信息流 JSON (#705): 拆成一条信息流消息, 信息流群按卡片画, 普通群是摘要; 其余正文照旧
-    const split = feedOfReply(x.text);
-    const body = split ? split.rest : x.text;
-    const parts: { text: string; file?: FileRef; feed?: FeedData }[] = [...(body.trim() ? [{ text: body }] : []), ...(split ? [{ text: feedText(split.feed), feed: split.feed }] : []), ...(x.files ?? []).map((file) => ({ text: MARK_FILE + file.name, file }))];
-    for (const p of parts) {
-      // 正文按回合接成一条 (首段与盯梢的后续同一条, 原地更新), 附件与信息流各成一条
-      if (!(await postAsGrant(core, x.grant, x.channel, p.text, quote, p.file, p.file || p.feed ? undefined : `${TURN_KEY}${x.seq}`, p.feed))) continue;
-      posted = true;
-      quote = undefined;
-    }
+    const ask = core.store.bySeq(x.seq);
+    const title = (ask && !ask.deleted ? legacyText(ask) : "").split("\n")[0]!.replace(LEAD_MENTIONS, "").trim() || TURN_TITLE;
+    // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文
+    const feeds: FeedData[] = [];
+    const step: TurnStep = x.step.op !== "append" ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {
+      const split = p.type === "markdown" ? feedOfReply(p.text) : null;
+      if (!split) return [p];
+      feeds.push(split.feed);
+      return split.rest.trim() ? [{ ...p, text: split.rest } as MsgCardPart] : [];
+    }) };
+    let posted = step.op !== "append" || step.parts.length > 0 ? await postTurn(core, x.grant, x.channel, `${TURN_KEY}${x.seq}`, step, { title, who: ctxSourceId(x.grant.id) }, x.seq) : false;
+    for (const feed of feeds) if (await postAsGrant(core, x.grant, x.channel, feedText(feed), feed, posted ? undefined : x.seq)) posted = true;
     return { posted };
   }
 

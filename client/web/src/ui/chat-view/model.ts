@@ -9,12 +9,12 @@ export const CHAT_AVATAR_PX = 36;
 // 同一发送者这么久内连发只在第一条画头像与名字
 export const GROUP_GAP_MS = 5 * 60_000;
 
-// 一条消息参与分组需要的: 发送者, 时间; broken 为真时 (撤回墓碑等) 下一条一定重新起头
-export type RunKey = { sender: string; ts: number; broken?: boolean };
+// 一条消息参与分组需要的: 发送者, 时间; broken 为真时 (撤回墓碑等) 下一条一定重新起头; card 为真 (回合卡, 自成一张) 时它与下一条都起头
+export type RunKey = { sender: string; ts: number; broken?: boolean; card?: boolean };
 
-/** 这一条要不要画头像与名字: 第一条, 换了发送者, 前一条是墓碑, 或隔了 5 分钟以上。 */
+/** 这一条要不要画头像与名字: 第一条, 换了发送者, 前一条是墓碑, 隔了 5 分钟以上, 或前后有回合卡 (同安卓 chatGroups)。 */
 export function startsRun(prev: RunKey | undefined, cur: RunKey): boolean {
-  return !prev || Boolean(prev.broken) || prev.sender !== cur.sender || cur.ts - prev.ts > GROUP_GAP_MS;
+  return !prev || Boolean(prev.broken || prev.card || cur.card) || prev.sender !== cur.sender || cur.ts - prev.ts > GROUP_GAP_MS;
 }
 
 // 往上翻时的浮条与打开会话时的未读分隔线 (#399)

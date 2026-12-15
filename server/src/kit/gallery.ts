@@ -58,6 +58,7 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   KitAvatarEdit: () => [ui.text(`${HOST_ONLY} (头像: 点开看大图, 长按更换)`, { tone: "muted", size: "s" })],
   KitImagePicker: () => [ui.text(`${HOST_ONLY} (选图, 裁剪, 压缩)`, { tone: "muted", size: "s" })],
   KitImageViewer: () => [ui.text(`${HOST_ONLY} (看大图: 缩放, 拖动, 底部动作)`, { tone: "muted", size: "s" })],
+  KitAlbum: () => [ui.text(`${HOST_ONLY} (多张图的宫格, 点开左右翻)`, { tone: "muted", size: "s" })],
   KitBlock: () => [ui.section("一块区域", [ui.text("区域里的内容")])],
   KitFold: () => [ui.section("账号", [ui.kv([ui.cell("账号", "a1 133***4653"), ui.cell("今日", "12 / 100")])], { summary: "a1 在用 · 今日 12 / 100", fold: true })],
   KitTabs: () => [ui.tabs([ui.tab("a", "监控", [ui.text("第一页的内容")], "5"), ui.tab("b", "历史", [ui.text("第二页的内容")])])],

@@ -1,12 +1,11 @@
-import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMedia, type CloudMessage } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_HOOK_EVENT, CLOUD_AGENT_PLUGIN, type CloudMedia, type CloudMessage, type MsgCardPart } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
 import { watchBridge } from "./bridge-watch";
-import { turnBody } from "./media";
-import { bareId, listId, mediaText, turnReplies, watchCursor } from "./render";
+import { bareId, listId, turnParts, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
 import { syncRun } from "./watch";
@@ -75,12 +74,12 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
   return found?.text?.trim() || preview || NO_TEXT;
 }
 
-/** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条, 附件只列出来交给盯梢去存 (取字节慢, 网关回调 10 秒就断); 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
-async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string; media: CloudMedia[] }> {
+/** 桥接回发的首段 (#674 #687): 这次回调时把 from 那次转发起它已写完的回复按网关顺序排成回合卡部件, 附件先放占位并列出来交给盯梢去存 (取字节慢, 网关回调 10 秒就断); 一条都对不上退回 replyText。cur 是排进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
+async function turnFirst(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ parts: MsgCardPart[]; cur: string; media: CloudMedia[] }> {
   const list = await listOf(svc, gateway, sent, body);
   const all = list ? turnReplies(list, from, sent.messageId, listId(list, str(body.messageId)) || undefined) : [];
-  if (all.length) return { ...turnBody(all), cur: all.at(-1)!.id };
-  return { text: await replyText(svc, gateway, sent, body), cur: watchCursor(list, str(body.messageId), sent.messageId), media: [] };
+  if (all.length) return { parts: turnParts(all), cur: all.at(-1)!.id, media: all.flatMap((m) => m.media ?? []) };
+  return { parts: [{ type: "markdown", text: await replyText(svc, gateway, sent, body) }], cur: watchCursor(list, str(body.messageId), sent.messageId), media: [] };
 }
 
 /** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */
@@ -94,7 +93,7 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
   await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
 }
 
-/** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段发回后登记盯梢, 后续回复由闹钟取回陆续发群; 登记不了就当场落定。 */
+/** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段开张回合卡 (#687) 后登记盯梢, 后续回复由闹钟取回陆续接上卡; 登记不了就当场定稿。 */
 async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
   const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
   if (!core.ctx || !row) return false;
@@ -103,12 +102,11 @@ async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
-  const first = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "", media: [] };
-  // 附件由盯梢 (闹钟, 不受回调超时) 存成群文件随后发; 盯不了才在正文留占位
+  const first = ok ? await turnFirst(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { parts: [], cur: "", media: [] };
+  // 附件由盯梢 (闹钟, 不受回调超时) 存成群文件换掉卡上的占位; 盯不了的定稿时写取不到
   const watch = !!(first.cur && hub.bridges && hub.ctx);
-  const text = watch || !first.media.length ? first.text : [first.text, mediaText(first.media)].filter(Boolean).join("\n");
   try {
-    const hit = await core.ctx.bridged(gateway, sent.message_id, text, ok, watch && first.media.length > 0);
+    const hit = await core.ctx.bridged(gateway, sent.message_id, first.parts, ok, ok ? "" : str(body.error) || status);
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
     if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}) });
     else await core.ctx.bridgeEnd(gateway, sent.message_id);

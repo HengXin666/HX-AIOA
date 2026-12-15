@@ -108,7 +108,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 - 一轮 = 发出的那条用户消息之后, 下一条用户消息之前的全部 `assistant` 消息 (按 `createdAt`); 发出那条不在这页时用回调的 `messageId` 定位。切点 `hengxin666.cloud-agent.run.collect`, 默认实现 `collectRun` (`server/src/cloud-agent/render.ts`)。
 - 用到的消息字段: `text` 与 `blocks` 里的正文 (`markdown`), 工具调用 (`tool`: `name` / `status` / `summary`, 相邻的并成一组 "N 步操作"), 出错 (`error`); `media` / `artifacts` (图片与文件, 地址经第 8 节的 Hub 代理); 进行中的工具或状态 (`jobStatus` / `status` 块) 判断这一轮回完没有 (`runSettled`)。
 - 画成协议 `MsgCard` (`protocol/src/v1/chat-ext.ts`, 切点 `hengxin666.cloud-agent.run.render`), 同一轮用同一个去重键原地更新那条群消息 (切点 `run.push`), 只在第一次落定时响铃, 之后补来的内容静默更新; 回调漏了或提前到, 由定时跟进 (`run.follow`) 再取。两端画法: Web `client/web/src/ui/chat/MsgCard.tsx`, 安卓 `ui/chat/MsgCardView.kt`, 切点 `ui.message.card`。
-- 桥接回群 (#672 #681): 首段发回后从回调那条起盯梢, 后续回复的正文接在首段那条消息上原地更新 (一回合一条, 满 8000 字另起), 附件各成一条文件消息。回调里只取正文不取附件字节 (网关回调 10 秒超时), 首段的附件交给盯梢 1 秒后存成群文件发出; 同一投递还在处理时重投回 409, 处理中超过 50 秒 (上次处理被掐断) 的重投接过来重做。
+- 桥接回群 (#672 #681 #687): 一回合是一张回合卡 (第 12 节), 首段在回调时开张, 盯梢取回的后续回复按网关顺序接在后面, 附件先占位, 存成群文件后原地换上。回调里只取正文与附件清单不取附件字节 (网关回调 10 秒超时), 首段的附件交给盯梢 1 秒后存; 同一投递还在处理时重投回 409, 处理中超过 50 秒 (上次处理被掐断) 的重投接过来重做。
 
 已知的上游问题与 AIOA 的兜底:
 
@@ -130,5 +130,14 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 ## 11. 回复里的图片与文件进群 (#696)
 
-桥接回发 (回调首段 `webhook.ts` 只用 `turnBody` 取正文与附件清单, 附件由盯梢 `bridge-watch.ts` 经 `keepMedia` 存; 盯梢的后续经 `replyParts`, 都在 `server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (正文里的 Markdown 图片 `![名字](http(s) 或 scheme:// 地址)` 由 `normalizeMessage` 抽成附件并从正文删掉) (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。切点 `agent.mention.reply` 收到 `files`, core 先发正文, 再把每个文件发成一条 `data.file` + 正文 `[文件] 原文件名` 的消息, 与人发图片同一结构, 两端照常画成图片 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 正文末尾留 `[图片] 名字` / `[文件] 名字`。
+桥接回发 (回调首段 `webhook.ts` 只用 `turnBody` 取正文与附件清单, 附件由盯梢 `bridge-watch.ts` 经 `keepMedia` 存; 盯梢的后续经 `replyParts`, 都在 `server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (正文里的 Markdown 图片 `![名字](http(s) 或 scheme:// 地址)` 由 `normalizeMessage` 抽成附件并从正文删掉) (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。存好的文件按附件 id 换进回合卡 (第 12 节) 的占位, 两端照群图片画 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 卡上那一格写 "没取到"。
 
+
+## 12. 桥接回合卡 (#687)
+
+群里 @ 桥接的云 Agent 后, 这一回合转回群的内容是一条带 `data.card.face` 的消息 (回合卡), 进行中原地长, 落定后定稿; 两端只画字段 (切点 `ui.message.card`: Web `client/web/src/ui/chat/MsgCard.tsx` 的 `TurnCardView`, 安卓 `ui/chat/MsgCardView.kt` 的 `TurnCard`, 都是 `KitAgentCard`, 不套气泡; 卡上方是 Agent 的头像, 名字与身份标 (回合卡自成一张, 前后都重新起头), 引用块在卡里顶部, 只写 "回复 发起人" (卡头已写回的那句); 连着的图画 `KitAlbum` 宫格, 点开左右翻)。
+
+- 数据形状 (`protocol/src/v1/chat-ext.ts`): `MsgCard { state, parts, face? }`; 部件同 #685 (正文 / 操作 / 附件 / 提示), 回合卡多出: 正文 `fold` (超过 `TURN_FOLD_CHARS` 默认收起), 附件 `id` (来源里的键, `render.mediaKey`), `file` (存进本群的文件), `wait` (还在取), `caption` (同一条回复里紧挨在图前, 不超过 `TURN_CAPTION_CHARS` 字的一行正文, 收成图的说明, 摘要里仍在图前); `face` 是服务端每次改卡时按 `turnFace` 算好的显示模型: 标题 (回的是哪句), 状态词与语气 (工作中 / 已完成 / 出错), 色条 `series` (按 Agent 来源), 开始与定稿时间, 进行中一行 `live`, 小事实 (几段文字, 几张图, 几个文件, 几步操作, 用时)。没有 `face` 的旧卡照 #685 画。
+- 改卡只经协议纯函数 `turnApply(prev, step, head, now)` (`TurnStep`: `append` 按网关原始顺序接部件, 附件按 id 去重, 图前的一行说明收进图, 连着的附件并成一个部件 (两端把其中连着两张以上的图画成宫格); `media` 把占位按 id 原地换成文件, 位置不动; `settle` 落定, 去掉转圈, 出错加一行提示, 状态不回退, 迟到的 append 照接)。顺序只由网关决定: 首段在回调时以 `append` 开张, 之后的回复与附件都接在后面, 不按 "首段原地更新" 重排, 图片不会跑到首段前面。
+- 服务端 (`server/src/ctx/send.ts` `postTurn`, 切点 `agent.mention.reply` 的 core, 入参 `step: TurnStep`): 同一回合用去重键 `bridge:<seq>` 原地更新并保留对那条 @ 的引用, 一张装不下 (`turnFits`: 40 段或 64 KB) 另起 `bridge:<seq>#2`, 最多 20 张; 正文 `text` 是 `turnText` 摘要 (通知, 会话列表, 复制, 搜索用)。部件来自 `render.ts` `turnParts` (每条网关消息: 正文, 相邻工具调用并成一组, 出错一行, 它的附件占位); 盯梢 (`bridge-watch.ts`) 经 `keepTurnMedia` 把附件存成本群文件 (进群相册) 后发 `media` 步, 后续回复先 `fillMedia` 填好再 `append`; 盯梢停 (下一条用户消息, 30 分钟静默, 对不上, 取不到) 时 `ctx.bridgeEnd` 发 `settle`。
+- 样例 `protocol/fixtures/msg-card/turns.json` (工作中, 已完成, 出错) 由服务端单测 `server/test/turn-card.test.ts` 用 `turnApply` 生成并核对 (`UPDATE_FIXTURES=1` 重写); Web 自测 `client/web/src/ui/chat/msg-card.check.tsx`, 截图 `/?chatmock&turn`; 安卓 `MsgCardTest` 与截图 `MsgCardShotTest` (`roborazzi/chat/11-turn-*`) 读同一份。

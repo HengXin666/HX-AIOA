@@ -15,6 +15,7 @@ export { FaceGlyph, KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS, mascotInd
 export { KitAvatarEdit } from "./avatar-edit";
 export { KitImagePicker, useKitImagePicker, type KitCrop, type KitImagePickerApi, type KitPicked, type KitPickOptions } from "./image-picker";
 export { KitImageViewer, type KitImage, type KitViewerAction } from "./image-viewer";
+export { KitAlbum, KIT_ALBUM_MAX, kitAlbumCols, type KitAlbumTile } from "./album";
 export { KitChips, KitSegment, type KitChoice } from "./picker";
 export { filterPeople, KitPeoplePicker, type PeopleScope, type Person, type RoleOption } from "./people-picker";
 export { KitCombo, KitComboLegend, niceRange, niceTicks, type KitComboDot, type KitComboRef, type KitComboSeries } from "./chart";

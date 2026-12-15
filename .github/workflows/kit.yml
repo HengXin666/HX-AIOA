@@ -22,10 +22,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check:kit
-      # 消息正文拼接与总览副行去重 (#676 #679), @ 光标 / 左滑 / 右栏额度 (#688 #689) 的自测, 纯逻辑, 每个 PR 都跑
+      # 消息正文拼接与总览副行去重 (#676 #679), @ 光标 / 左滑 / 右栏额度 (#688 #689), 回合卡 (#687) 的自测, 每个 PR 都跑
       - name: Web 正文与总览自测
         working-directory: client/web
         run: |
           node --import tsx src/core/chats-text.check.ts
           node --import tsx src/ui/overview/items.check.ts
           node --import tsx src/ui/chat/gesture.check.ts
+          node --import tsx src/ui/chat/msg-card.check.tsx

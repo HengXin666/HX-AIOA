@@ -152,8 +152,9 @@ internal class GroupRoom(val room: ChatRoomState) {
         return ChatMsg(
             id, who, copyText(m), hhmm(m.ts),
             replyTo = m.reply?.let { MSG_PREFIX + it.seq }, quote = m.reply?.let { ChatQuote(it.src, plainPreview(it.text)) }, divider = divider,
-            // 派活进度卡自带外框, 不再套气泡 (#636)
+            // 派活进度卡自带外框, 不再套气泡 (#636); 回合卡同样不套气泡, 且自成一张 (头像名字, 引用进卡顶, #687)
             bare = m.progress != null,
+            card = m.card?.let { runCatching { com.hengxin.aioa.proto.MsgCards.parse(org.json.JSONObject(it))?.face }.getOrNull() } != null,
         )
     }
 

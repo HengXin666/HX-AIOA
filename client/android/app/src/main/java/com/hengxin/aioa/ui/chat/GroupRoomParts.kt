@@ -4,11 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.FileRef
 import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.ProgressCards
 import com.hengxin.aioa.ui.cloudagent.CaMedia
@@ -155,13 +160,21 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         val html = m.html
         // 派活进度卡 (#636): 卡片顶替那一行文字
         val progress = m.progress?.let { runCatching { ProgressCards.parse(JSONObject(it)) }.getOrNull() }
-        // 聚合卡片 (#685): 正文只留标题那一行 (摘要里的正文与附件说法给通知与列表), 下面按顺序画卡片, 同 Web MessageItem
+        // 聚合卡片 (#685): 正文只留标题那一行 (摘要里的正文与附件说法给通知与列表), 下面按顺序画卡片, 同 Web MessageItem;
+        // 回合卡 (#687, 带 face) 自己是一张卡, 不写标题行, 不套气泡 (GroupRoom 的 bare), 字色按卡面
         val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() }
         when {
             progress != null -> ProgressCardView(progress, rememberNow())
             card != null -> {
-                MarkdownText(m.text.substringBefore('\n'), md)
-                MsgCardView(card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) })
+                val turn = card.face != null
+                val cardFg = if (turn) c.text else fg
+                val cardMd = if (turn) MdColors(c.text, c.textSecondary, c.accent, c.text.copy(alpha = CODE_BG), atNames) else md
+                if (!turn) MarkdownText(m.text.substringBefore('\n'), md)
+                MsgCardView(
+                    card, cardFg, { MarkdownText(it, cardMd) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
+                    file = { f -> FileCard(FileRef(f.id, f.name, f.size, f.mime), cardFg) },
+                    bitmap = { x -> x.file?.let { f -> cardBitmap(FileRef(f.id, f.name, f.size, f.mime)) } },
+                )
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m, group) {}; m.acts?.let { NoticeActs(it) } }
@@ -177,4 +190,12 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         }
         if (todo) TodoChips(model.spaces, group, m.seq, m.mine) { seq -> model.groups.jumpTo(seq) }
     }
+}
+
+/** 回合卡宫格里一张群图的缩略位图 (小图自动下载, 同聊天里的缩略图)。 */
+@Composable
+private fun cardBitmap(f: FileRef): ImageBitmap? {
+    val context = LocalContext.current.applicationContext
+    val b by produceState<ImageBitmap?>(null, f.id) { value = imageOf(context, f, THUMB_PX, autoImage(f)) }
+    return b
 }
