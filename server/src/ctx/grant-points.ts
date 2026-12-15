@@ -45,7 +45,7 @@ export type GrantPoints = {
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   // files 是要一起转过去的附件 (#691): 这条消息与它直接引用的那条带的; core 只转其中的图片
   "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[] }; out: { handled: boolean; messageId?: string } };
-  // 它对转发的回复以它的身份发回原群并引用 seq (#704): 一回合一张回合卡, step 是这次怎么改卡 (协议 TurnStep: 接部件, 换附件占位, 定稿); ok 为假时 text 是出错原因
+  // 它对转发的回复以它的身份发回原群并引用 seq (#687): 一回合一张回合卡, step 是这次怎么改卡 (协议 TurnStep: 接部件, 换附件占位, 定稿); ok 为假时 text 是出错原因
   "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }; out: { posted: boolean } };
   // 桥接 Agent 在群里的工作状态 (#681): rows 是它在这个群最近的转发记录; 结果并进在线状态的 typing, until 是客户端留到什么时候; 没有 work 就不显示
   "agent.mention.work": { in: { grant: CtxGrant; channel: string; rows: CtxBridgeRow[]; now: number }; out: { work?: CtxWork; until?: number } };

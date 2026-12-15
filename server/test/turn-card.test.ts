@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { MAX_CARD_BYTES, TURN_FOLD_CHARS, parseMsgCard, turnApply, turnFits, turnText, turnTook, type FileRef, type MsgCard, type MsgCardPart, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 
-// 回合卡 (#704): 协议 turnApply 的排序, 增量, 去重, 定稿与旧卡兼容; 两端截图样例 protocol/fixtures/msg-card/turns.json 由这里生成并核对 (UPDATE_FIXTURES=1 重写)
+// 回合卡 (#687): 协议 turnApply 的排序, 增量, 去重, 定稿与旧卡兼容; 两端截图样例 protocol/fixtures/msg-card/turns.json 由这里生成并核对 (UPDATE_FIXTURES=1 重写)
 const FX = new URL("../../protocol/fixtures/msg-card/turns.json", import.meta.url);
 const T0 = 1_797_342_337_613;
 const HEAD: TurnHead = { title: "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论", who: "ctx:ctx_03a3da606111769f", at: T0 };

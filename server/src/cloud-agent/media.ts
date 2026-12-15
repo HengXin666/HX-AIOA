@@ -119,7 +119,7 @@ async function keepOne(svc: MediaSvc, core: Core, gateway: string, room: string,
   return ref;
 }
 
-/** 回合卡的附件 (#704) 经代理取字节存成本群文件 (进群相册), 每个给回来源键 (render.mediaKey) 与存好的文件; 取不到, 超限或存不了的没有 file (卡上写取不到)。同一键只存一次。 */
+/** 回合卡的附件 (#687) 经代理取字节存成本群文件 (进群相册), 每个给回来源键 (render.mediaKey) 与存好的文件; 取不到, 超限或存不了的没有 file (卡上写取不到)。同一键只存一次。 */
 export async function keepTurnMedia(svc: MediaSvc, core: Core, gateway: string, mid: string, media: CloudMedia[]): Promise<{ id: string; file?: FileRef }[]> {
   const row = core.ctx?.store.bridgeByMid(gateway, mid);
   const out: { id: string; file?: FileRef }[] = [];

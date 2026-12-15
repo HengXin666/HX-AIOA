@@ -10,7 +10,7 @@ import { FileStore } from "../src/files/store";
 import type { Envelope, MsgCard } from "@hx-aioa/protocol";
 import { OWNER_UID, chatCore } from "./chat-core";
 
-// #696 #704: 桥接回复里的图片 / 文件存成群文件, 按网关顺序装进这一回合的回合卡 (一回合一条消息); 取不到或超限的卡上只留名字
+// #696 #687: 桥接回复里的图片 / 文件存成群文件, 按网关顺序装进这一回合的回合卡 (一回合一条消息); 取不到或超限的卡上只留名字
 const WS = "w:team";
 const G1 = "1001";
 const ISSUER = "u_in";
@@ -91,7 +91,7 @@ const pic = (ref: string, name: string) => ({ kind: "image", path: ref, name, mi
 // 卡上部件的简写: 正文写原文, 附件写 [图片|文件] 名字 (存成文件的加 *, 还在取的加 …)
 const shape = (c: MsgCard): string[] => c.parts.map((p) => (p.type === "markdown" ? p.text : p.type === "media" ? p.media.map((m) => `[${m.kind === "image" ? "图片" : "文件"}] ${m.name ?? ""}${m.file ? "*" : ""}${m.wait ? "…" : ""}`).join(" | ") : p.type));
 
-test("回合卡顺序 (#704): 正文与图片按网关原始顺序排在同一条消息里, 同一附件只存一次只显示一次, 文件引用记上", async () => {
+test("回合卡顺序 (#687): 正文与图片按网关原始顺序排在同一条消息里, 同一附件只存一次只显示一次, 文件引用记上", async () => {
   const k = await setup({ "harkatt://a/layout-v4.png": { status: 200, size: 5 }, "harkatt://a/b.png": { status: 200, size: 6 } });
   k.add("r2", "assistant", { text: "画好了", media: [pic("harkatt://a/layout-v4.png", "layout-v4.png"), pic("harkatt://a/layout-v4.png", "layout-v4.png")] });
   k.add("r3", "assistant", { text: "再来一张对比", media: [pic("harkatt://a/b.png", "b.png")] });
@@ -110,7 +110,7 @@ test("回合卡顺序 (#704): 正文与图片按网关原始顺序排在同一�
   assert.deepEqual(k.face(), { state: "工作中", facts: ["文字 4 段", "图片 2 张"] });
 });
 
-test("回合卡定稿 (#704): 盯梢停了卡改成已完成, 带用时", async () => {
+test("回合卡定稿 (#687): 盯梢停了卡改成已完成, 带用时", async () => {
   const k = await setup({});
   await k.ctx.bridgeEnd("gw", "m1");
   const c = k.card();

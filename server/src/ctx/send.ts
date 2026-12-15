@@ -117,7 +117,7 @@ function turnSlots(core: CtxReq["core"], sid: string, key: string): Slot[] {
 }
 
 /**
- * 回合卡走一步 (#704, 切点 agent.mention.reply 的 core 调它): 卡按协议 turnApply 改, 同一个去重键原地更新 (保留引用); append 接在最后一张, 装不下另起下一张;
+ * 回合卡走一步 (#687, 切点 agent.mention.reply 的 core 调它): 卡按协议 turnApply 改, 同一个去重键原地更新 (保留引用); append 接在最后一张, 装不下另起下一张;
  * media 改装着那个附件的那张; settle 落定每张还在进行中的。reply 给了且是第一张时引用它。没有可改的返回 false。
  */
 export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: string, key: string, step: TurnStep, head: Omit<TurnHead, "at">, reply?: number, now = Date.now()): Promise<boolean> {

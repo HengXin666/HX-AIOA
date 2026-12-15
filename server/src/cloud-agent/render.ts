@@ -198,7 +198,7 @@ function push(parts: MsgCardPart[], part: MsgCardPart): void {
   else parts.push(part);
 }
 
-/** 桥接回合卡的部件 (#704): 按网关消息顺序, 每条先正文 (Markdown 块), 再相邻工具调用并成一组, 出错一行, 最后它的附件; 附件先是占位 (id 是来源地址, wait), 存成群文件后由 turnApply 换掉。 */
+/** 桥接回合卡的部件 (#687): 按网关消息顺序, 每条先正文 (Markdown 块), 再相邻工具调用并成一组, 出错一行, 最后它的附件; 附件先是占位 (id 是来源地址, wait), 存成群文件后由 turnApply 换掉。 */
 export function turnParts(list: CloudMessage[]): MsgCardPart[] {
   const parts: MsgCardPart[] = [];
   for (const m of list) {

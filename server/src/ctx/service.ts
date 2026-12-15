@@ -164,7 +164,7 @@ export class CtxService {
     }
   }
 
-  /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 回合卡 (#704) 以首段的部件开张, 工作中继续到 bridgeEnd; ok 为假时 err 是出错原因。 */
+  /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 回合卡 (#687) 以首段的部件开张, 工作中继续到 bridgeEnd; ok 为假时 err 是出错原因。 */
   async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = ""): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
@@ -185,7 +185,7 @@ export class CtxService {
     return true;
   }
 
-  /** 盯梢改回合卡 (#681 #704): 后续回复接在后面, 或首段的附件存好后换掉占位; 同首段走切点 agent.mention.reply; 回合已不在盯梢或令牌结束返回 false。 */
+  /** 盯梢改回合卡 (#681 #687): 后续回复接在后面, 或首段的附件存好后换掉占位; 同首段走切点 agent.mention.reply; 回合已不在盯梢或令牌结束返回 false。 */
   async bridgeMore(gateway: string, mid: string, step: TurnStep): Promise<boolean> {
     const b = this.store.bridgeByMid(gateway, mid);
     const g = b && this.store.grant(b.gid);
@@ -260,7 +260,7 @@ export class CtxService {
     core.presence.touch(room, now);
   }
 
-  /** 切点 agent.mention.reply 的 core (#704): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是那条 @ 的正文; 出错不往群里发 (状态行已写原因)。 */
+  /** 切点 agent.mention.reply 的 core (#687): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是那条 @ 的正文; 出错不往群里发 (状态行已写原因)。 */
   async reply(x: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }): Promise<{ posted: boolean }> {
     if (!x.ok) return { posted: false };
     const core = this.core();

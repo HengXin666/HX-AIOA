@@ -87,14 +87,14 @@ export type MsgCardState = (typeof MSG_CARD_STATES)[number];
 export const MSG_CARD_STEP_STATUSES = ["running", "done", "error"] as const;
 export type MsgCardStep = { name: string; status: (typeof MSG_CARD_STEP_STATUSES)[number]; summary?: string };
 // url: 别处能直接打开的 http(s), 或以 "/" 开头的 Hub 地址 (两端带登录凭据取); 没有地址只画名字
-// 回合卡 (#704) 另有: id 是来源里这个附件的键 (占位换成文件时按它找), file 是存进本群的文件 (两端照群图片画), wait 是还在取
+// 回合卡 (#687) 另有: id 是来源里这个附件的键 (占位换成文件时按它找), file 是存进本群的文件 (两端照群图片画), wait 是还在取
 export type MsgCardMedia = { kind: "image" | "file"; name?: string; url?: string; mime?: string; size?: number; id?: string; file?: FileRef; wait?: boolean };
 export type MsgCardPart =
   | { type: "markdown"; text: string; fold?: boolean }
   | { type: "steps"; steps: MsgCardStep[] }
   | { type: "media"; media: MsgCardMedia[] }
   | { type: "note"; tone: "info" | "danger"; text: string };
-// 回合卡的显示模型 (#704): 服务端每次改卡时按 turnFace 算好写进卡里, 两端只读字段画, 不再自己推
+// 回合卡的显示模型 (#687): 服务端每次改卡时按 turnFace 算好写进卡里, 两端只读字段画, 不再自己推
 export type MsgCardFact = { label: string; value: string };
 export type MsgCardFace = { title: string; state: { label: string; tone: ViewTone }; series: number; at: number; end?: number; live?: string; facts: MsgCardFact[] };
 export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace };
@@ -173,7 +173,7 @@ export function parseMsgCard(v: unknown): MsgCard | string {
   return JSON.stringify(card).length > MAX_CARD_BYTES ? "card 过大 (上限 64KB)" : card;
 }
 
-// ---- 回合卡 (#704, 切点 agent.mention.reply 的 core: 用它改卡): 桥接云 Agent 一个回合 = 一条消息 + 按网关原始顺序排的部件, 进行中可继续追加, 落定后定稿 ----
+// ---- 回合卡 (#687, 切点 agent.mention.reply 的 core: 用它改卡): 桥接云 Agent 一个回合 = 一条消息 + 按网关原始顺序排的部件, 进行中可继续追加, 落定后定稿 ----
 // 两端只画 parts 与 face, 排序, 去重, 折叠, 状态, 小事实都在这里算
 export const TURN_FOLD_CHARS = 400;
 export const TURN_LIVE = "还在继续, 新内容会接在下面";

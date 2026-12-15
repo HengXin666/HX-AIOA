@@ -25,7 +25,7 @@ export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginCon
 }
 
 /**
- * 闹钟到点: 先把首段附件存成群文件换掉回合卡上的占位, 再逐条取会话, 游标之后写完的回复经 ctx.bridgeMore 按顺序接上回合卡 (#704, 每接一条先记游标, 不重复);
+ * 闹钟到点: 先把首段附件存成群文件换掉回合卡上的占位, 再逐条取会话, 游标之后写完的回复经 ctx.bridgeMore 按顺序接上回合卡 (#687, 每接一条先记游标, 不重复);
  * 碰到下一条用户消息, 30 分钟没新回复, 游标对不上, 回合已不在盯梢 (令牌结束) 或连续取不到就停 (ctx.bridgeEnd), 否则退避。
  */
 export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<BridgeWatch>, ctx: PluginContext, now = Date.now()): Promise<void> {

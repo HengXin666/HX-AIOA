@@ -74,7 +74,7 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
   return found?.text?.trim() || preview || NO_TEXT;
 }
 
-/** 桥接回发的首段 (#674 #704): 这次回调时把 from 那次转发起它已写完的回复按网关顺序排成回合卡部件, 附件先放占位并列出来交给盯梢去存 (取字节慢, 网关回调 10 秒就断); 一条都对不上退回 replyText。cur 是排进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
+/** 桥接回发的首段 (#674 #687): 这次回调时把 from 那次转发起它已写完的回复按网关顺序排成回合卡部件, 附件先放占位并列出来交给盯梢去存 (取字节慢, 网关回调 10 秒就断); 一条都对不上退回 replyText。cur 是排进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
 async function turnFirst(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ parts: MsgCardPart[]; cur: string; media: CloudMedia[] }> {
   const list = await listOf(svc, gateway, sent, body);
   const all = list ? turnReplies(list, from, sent.messageId, listId(list, str(body.messageId)) || undefined) : [];
@@ -93,7 +93,7 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
   await replyArchive(core, { uid: svc.uid, gateway, accountId, projectId, text, status: ok ? "done" : status });
 }
 
-/** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段开张回合卡 (#704) 后登记盯梢, 后续回复由闹钟取回陆续接上卡; 登记不了就当场定稿。 */
+/** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段开张回合卡 (#687) 后登记盯梢, 后续回复由闹钟取回陆续接上卡; 登记不了就当场定稿。 */
 async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
   const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
   if (!core.ctx || !row) return false;

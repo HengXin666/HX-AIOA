@@ -30,7 +30,7 @@ const LINK_TTL_MS = 24 * 3600_000;
 
 export const fileOf = (ev: Envelope | null | undefined): FileRef | undefined => (ev && ev.kind === "event" && !ev.deleted ? ev.data.file : undefined);
 
-/** 消息引用的全部文件 id: data.file 与回合卡 (#704) 里存成群文件的附件。 */
+/** 消息引用的全部文件 id: data.file 与回合卡 (#687) 里存成群文件的附件。 */
 export function fileIdsOf(ev: Envelope | null | undefined): Set<string> {
   const out = new Set<string>();
   const f = fileOf(ev);
