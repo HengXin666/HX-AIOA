@@ -36,7 +36,7 @@ private const val ACCOUNT = "接的账号"
 
 /** 群资料里我接入的 Agent 管理弹层的画法 (#641), 数据与动作由 App 侧 CtxBotManage 接。 */
 private const val AVATAR_LABEL = "Agent 头像"
-private const val AVATAR_HINT = "点头像看大图, 长按更换; 群里所有人看到的都是这张"
+private const val AVATAR_HINT = "点头像看大图并更换, 长按直接换; 全群看到同一张"
 private const val AVATAR_RESET = "头像恢复默认"
 
 data class CtxBotManageData(
@@ -57,7 +57,7 @@ fun CtxBotManageView(
     onClose: () -> Unit,
     onPick: (CtxGrantTarget?) -> Unit,
     onFlip: (Boolean) -> Unit,
-    // 头像 (#711): face 是服务端解析好的画法, onAvatar 是接入人换图 (长按), onUnface 是恢复默认 (设过图才有)
+    // 头像 (#711): face 是服务端解析好的画法, onAvatar 是接入人换图, onUnface 是恢复默认: 只在设过图 (face.avatar 有值) 时传, 没设图不出这个按钮
     face: Face = Face.Agent(null),
     onAvatar: (suspend (KitPicked) -> Unit)? = null,
     onUnface: (() -> Unit)? = null,
@@ -69,7 +69,7 @@ fun CtxBotManageView(
     KitOverlay(onClose) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             KitEntityHead("管理${data.name}", sub = "${data.kindTitle} · ${data.issuer} 接入") {
-                KitAvatarEdit(face, KitEntitySize.Card.face, AVATAR_LABEL, onSave = onAvatar, seed = data.name)
+                KitAvatarEdit(face, KitEntitySize.Card.face, AVATAR_LABEL, onSave = onAvatar, seed = data.name, badge = true)
             }
             if (onAvatar != null) Text(AVATAR_HINT, Aioa.colors.textSecondary, 12)
             KitRowGroup {

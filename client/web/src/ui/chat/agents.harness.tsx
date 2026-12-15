@@ -11,6 +11,7 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "./info/InfoPage";
 import { BotManage } from "./info/BotManage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
+import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 
 // ?mock=agents (#586 #590 #641 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌; 恒心的 Hark 接了网关账号 (行下次行带 网关 / Agent 名, 管理弹层有 接的账号 与 回复归档到群)
 // open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听; manage 自动打开恒心的 Hark 的管理弹层
@@ -24,6 +25,8 @@ const WORK = q.get("work");
 // face (#711): 恒心的 Hark 由接入人设了头像, 消息, @ 候选, 右栏, 群资料都画这张; at: 打开后在输入框敲一个 @ 弹出候选
 const FACE_ID = q.has("face") ? "av_agent_hark" : undefined;
 const AT = q.has("at");
+// turn (#711): 恒心的 Hark 回一张回合卡 (已完成), 卡头头像与别处同一张
+const TURN = q.has("turn");
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -69,6 +72,11 @@ const MESSAGES = [
   ev(ctxSrc("ctx:ctx_xy01", "小雨的 Gemini", "local"), "测试用例跑完了, 两条按时钟的跳过", 10),
   ev(ctxSrc("ctx:ctx_old", "老周的助手"), "上周的构建日志我归档了 (这把令牌已结束)", 8),
 ];
+if (TURN) {
+  const x = (TURN_FX as { name: string; quote: string; card: { face: { title: string } } }[]).find((t) => t.name !== "going") ?? (TURN_FX as { card: { face: { title: string } } }[])[0]!;
+  const e = ev(ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user"), x.card.face.title, 2);
+  MESSAGES.push({ ...e, data: { ...e.data, card: x.card } } as typeof e);
+}
 
 mockApi(ME, (path, init) => {
   if (path === PATH_CHATS) return { chats: CHATS };

@@ -118,6 +118,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
             name={bot.name}
             label="Agent 头像"
             size={KIT_ENTITY_FACE.card}
+            badge
             onSave={async (img) => {
               await saveFace({ kind: "bot", channel, id }, img);
               kitToast.success("头像已更新");
@@ -125,7 +126,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
           />
         }
         name={bot.name}
-        sub="点头像换图, 群里所有人看到的都是这张"
+        sub="点头像看大图并更换, 长按直接换; 全群看到同一张"
       />
       <KitRowGroup empty={false}>
         {bot.kind === "cloud-user" && (

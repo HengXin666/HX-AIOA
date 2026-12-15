@@ -189,8 +189,8 @@ object AgentKinds {
         null -> MentionKind.Agent
     }
 
-    /** 本地 Agent 那一行的备注: 组头已写种类, 只写谁颁发。 */
-    fun issuedBy(issuer: String): String = "$issuer 颁发"
+    /** @ 候选与在读行的备注: 组头已写种类, 只写谁接入 (#711, 同 Web 候选与消息头的 "X 接入")。 */
+    fun issuedBy(issuer: String): String = "$issuer 接入"
 
     // 认不出种类时 (旧消息, 令牌已结束) 只写 Agent, 不冒充本地 (#586, 同协议 AGENT_UNKNOWN_LABEL)
     const val UNKNOWN = "Agent"
@@ -206,7 +206,7 @@ object AgentKinds {
         return owner?.let { "$label · $it 接入" } ?: label
     }
 
-    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
+    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 接入), 小红的 Hark (云 Agent, 小红 接入) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
     fun readersLine(bots: List<Triple<String, AgentKind?, String>>): String? =
         bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${familyLabel(kind)}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
 

@@ -50,9 +50,9 @@ class AgentKindsTest {
         assertEquals("本地 Agent · 小明 接入", AgentKinds.botTag(AgentKind.LOCAL, "小明"))
         assertEquals("云 Agent · 小明 接入", AgentKinds.botTag(AgentKind.CLOUD_USER, "小明"))
         assertEquals("Agent", AgentKinds.botTag(null, null), "认不出种类不冒充本地 (#586)")
-        assertEquals("小明 颁发", AgentKinds.issuedBy("小明"))
+        assertEquals("小明 接入", AgentKinds.issuedBy("小明"))
         val bots = listOf(Triple("小明的助手", AgentKind.LOCAL, "小明"), Triple("小红的 Hark", AgentKind.CLOUD_USER, "小红"))
-        assertEquals("小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读", AgentKinds.readersLine(bots))
+        assertEquals("小明的助手 (本地 Agent, 小明 接入), 小红的 Hark (云 Agent, 小红 接入) 在读", AgentKinds.readersLine(bots))
         assertNull(AgentKinds.readersLine(emptyList()))
     }
 

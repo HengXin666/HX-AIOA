@@ -12,5 +12,5 @@ export function typingLine(typing: readonly PresenceEntry[], now = Date.now()): 
 /** 页头次行: 列全部在读的机器人 (不只我能 @ 的), 名字与颁发者都用服务端给的。 */
 export function readersLine(bots: readonly CtxChatBot[] | undefined): string {
   if (!bots?.length) return "";
-  return `${bots.map((b) => `${b.name} (${botLabel(b)}, ${b.issuer.name} 颁发)`).join(", ")} 在读`;
+  return `${bots.map((b) => `${b.name} (${botLabel(b)}, ${b.issuer.name} 接入)`).join(", ")} 在读`;
 }

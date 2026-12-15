@@ -45,7 +45,7 @@ ok(typingLine([hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout}`, "到�
 ok(typingLine([{ id: "ctx:ctx_hk1", name: "Hark", work: { state: "failed", reason: "网关没送到" } }, { id: "user:u_xh", name: "小红" }], 0) === "Hark 出错: 网关没送到 · 小红 正在输入", "出错带原因");
 ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout} · 小明的助手 工作中`, "出错与超时排在工作中前面");
 ok(typingLine([]) === "", "没人时为空");
-ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读", "在读列全部本地 Agent, 带颁发者");
+ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 接入), 小红的 Codex (本地 Agent, 小红 接入) 在读", "在读列全部本地 Agent, 带接入人 (#711 同安卓)");
 ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不写");
 
 // @ 选择器分组

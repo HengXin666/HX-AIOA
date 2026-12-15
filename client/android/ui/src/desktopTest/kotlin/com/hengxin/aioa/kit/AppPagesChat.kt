@@ -36,6 +36,9 @@ private val XY_BOT = Who("ctx:g3", "小雨的 Gemini", WhoKind.Agent, Color(0xFF
 private val READING = mapOf(XM_BOT.id to ("claude" to com.hengxin.aioa.proto.AgentKind.LOCAL), HARK_BOT.id to ("hark" to com.hengxin.aioa.proto.AgentKind.CLOUD_USER), XY_BOT.id to ("gemini" to com.hengxin.aioa.proto.AgentKind.LOCAL))
 private val SHOT_FEATURED = com.hengxin.aioa.proto.AgentFeatured(listOf("claude", "codex", "antigravity", "opencode", "pi", "dsh", "omp"), listOf("hark", "grok", "muse"))
 
+/** #711: 恒心的 Hark 由接入人设过的头像 (截图用色块), 消息头, @ 候选, 成员与 Agent, 管理面板同一张。 */
+internal const val HARK_PHOTO = 3
+
 private const val REPLY = "Neon.kt 看完了, 光晕三层没问题, 环的两层窄光晕刚好。\n\n两点建议: 分段条的淡光再降一点; 大字的常规字重映射到 Light 是对的, 大数字更利落。"
 
 /** 群聊: 真人与 Agent 混排, 引用, 跨天分隔, 停靠的 Agent。 */
@@ -88,6 +91,8 @@ fun GroupChatUnreadPage(above: Boolean = false) {
     ChatRoom(room, handler, "HX-AIOA 开发", count = 5)
 }
 
+private const val HARK_PICK = "ctx:2"
+
 private data class Pick(val id: String, val name: String, val sub: String, val kind: MentionKind)
 
 private val PICKS = listOf(
@@ -104,7 +109,7 @@ private val PICKS = listOf(
 
 /** 群聊里输入 "@": 复刻 app/.../ui/chat/MentionList, 分组 全体 (无组头) / 云 Agent / 本地 Agent / 成员按工作区 / 其他成员 (#399); 消息上本地 Agent 标 "本地 Agent · 小明 接入"。 */
 @Composable
-fun GroupChatMentionPage(picker: Boolean = true) {
+fun GroupChatMentionPage(picker: Boolean = true, custom: Boolean = false) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             listOf(
@@ -119,12 +124,12 @@ fun GroupChatMentionPage(picker: Boolean = true) {
             draft = if (picker) "@" else ""
         }
     }
-    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, READING[who.id]?.let { (p, _) -> Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(com.hengxin.aioa.proto.AgentFace(product = p.takeIf { it in SHOT_FEATURED.local + SHOT_FEATURED.cloud }))) } ?: fallbackFace(who)) } } }
-    ChatRoom(room, handler, "HX-AIOA 开发", count = 5, composerTop = { if (picker) MentionPicks() })
+    val handler = remember { object : ChatRoomHandler { override suspend fun send(msg: ChatMsg) = true; override fun avatar(who: Who): @Composable (androidx.compose.ui.unit.Dp) -> Unit = { size -> KitAvatar(who.name, size, READING[who.id]?.let { (p, _) -> Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(com.hengxin.aioa.proto.AgentFace(product = p.takeIf { it in SHOT_FEATURED.local + SHOT_FEATURED.cloud })), samplePhoto(HARK_PHOTO).takeIf { custom && who.id == HARK_BOT.id }) } ?: fallbackFace(who)) } } }
+    ChatRoom(room, handler, "HX-AIOA 开发", count = 5, composerTop = { if (picker) MentionPicks(custom) })
 }
 
 @Composable
-private fun MentionPicks() {
+private fun MentionPicks(custom: Boolean = false) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(Liuli.radius)
     Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().overlayGlass(shape).padding(vertical = 6.dp)) {
@@ -136,11 +141,28 @@ private fun MentionPicks() {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    KitAvatar(p.name, 32.dp, Face.Agent(brandOf(p.name)))
+                    KitAvatar(p.name, 32.dp, Face.Agent(brandOf(p.name), samplePhoto(HARK_PHOTO).takeIf { custom && p.id == HARK_PICK }))
                     Box(Modifier.weight(1f)) { Text(p.name, c.text, 15, weight = FontWeight.Medium) }
                     Text(p.sub, c.textSecondary, 12)
                 }
             }
         }
+    }
+}
+
+private const val HARK_AVATAR = "av_agent_hark"
+// 成员与 Agent (同 App RoomMembersPage 的 Agent 段, 复用 RailAgentsView): 与上面群聊同一批 Agent, 恒心的 Hark 设过图时画同一张 (#711)
+private val MEMBER_AGENTS = listOf(
+    com.hengxin.aioa.ui.chat.RailAgent(HARK_BOT.id, HARK_BOT.name, AgentKinds.railSub(com.hengxin.aioa.proto.AgentKind.CLOUD_USER, "恒心"), com.hengxin.aioa.proto.RailState.ONLINE, com.hengxin.aioa.proto.AgentFace(HARK_AVATAR, "hark")),
+    com.hengxin.aioa.ui.chat.RailAgent(XM_BOT.id, XM_BOT.name, AgentKinds.railSub(com.hengxin.aioa.proto.AgentKind.LOCAL, "小明"), com.hengxin.aioa.proto.RailState.ONLINE, com.hengxin.aioa.proto.AgentFace(product = "claude")),
+    com.hengxin.aioa.ui.chat.RailAgent(XY_BOT.id, XY_BOT.name, AgentKinds.railSub(com.hengxin.aioa.proto.AgentKind.LOCAL, "小雨"), com.hengxin.aioa.proto.RailState.OFFLINE, com.hengxin.aioa.proto.AgentFace()),
+)
+
+/** 群成员页的 Agent 段: custom 时恒心的 Hark 画接入人设的图, 否则画产品品牌。 */
+@Composable
+fun GroupMembersAgentsPage(custom: Boolean = true) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Agent · ${MEMBER_AGENTS.size}", Aioa.colors.textSecondary, 13)
+        com.hengxin.aioa.ui.chat.RailAgentsView(MEMBER_AGENTS, {}, photo = { id -> samplePhoto(HARK_PHOTO).takeIf { custom && id == HARK_AVATAR } })
     }
 }

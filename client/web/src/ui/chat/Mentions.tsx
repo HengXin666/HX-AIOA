@@ -99,9 +99,9 @@ export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[
                 >
                   {icon(c)}
                   <span className="max-w-[45%] shrink-0 truncate text-foreground">{c.name}</span>
-                  {/* 备注最多两行, 只在 " · " 处换行, 接入人不被截掉也不拆开 (#674, 同安卓 keepWords) */}
-                  <span className="line-clamp-2 min-w-0 flex-1 break-keep text-right text-xs text-muted-foreground" title={c.note}>
-                    {keepWords(c.note ?? "")}
+                  {/* 备注一行, 放不下末尾省略, 行高一致 (#711); 全文在悬停提示 */}
+                  <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground" title={c.note}>
+                    {c.note}
                   </span>
                 </button>
               </li>
