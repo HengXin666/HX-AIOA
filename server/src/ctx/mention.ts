@@ -6,6 +6,10 @@ import {
   CTX_SOURCE_TYPE,
   PATH_CHAT_CTX,
   PATH_CHAT_MENTION_STATUS,
+  PATH_CHAT_TURN_RECORD,
+  TURN_RECORD_DENIED,
+  TURN_RECORD_LIMIT,
+  type TurnRecord,
   parseDispatch,
   PATH_CTX_GRANT,
   ctxBotName,
@@ -37,7 +41,7 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { connectTemplates, grantMode, mentionStatus } from "./grant-points";
+import { connectTemplates, grantMode, mentionStatus, turnRecord } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { checkTarget, ctxRooms, ctxSees } from "./access";
@@ -150,6 +154,20 @@ async function mentionDeliveries(c: ReqCtx): Promise<Response> {
   return json({ items } satisfies MentionDeliveries);
 }
 
+/** 回合卡的完整执行记录 (#712, 切点 agent.turn.record): 群里看得到这条 @ 的人才能问; 接入人与能 @ 它的群成员可看, 其余 403。 */
+async function turnRecordOf(c: ReqCtx): Promise<Response> {
+  const channel = decodeURIComponent(c.params[0] ?? "");
+  const uid = readerOf(c, channel);
+  const seq = Number(c.params[1]);
+  const b = Number.isSafeInteger(seq) ? c.core.ctx.store.bridgeAt(channel, seq) : null;
+  const g = b && c.core.ctx.store.grant(b.gid);
+  if (!b || !g) throw new ApiFail(404, CODE_NOT_FOUND, "这一回合没有执行记录");
+  const out = await turnRecord(c.core, { grant: g, channel, seq, by: uid, mid: b.mid, allowed: uid === g.uid || ctxMentionAllows(g, uid), limit: TURN_RECORD_LIMIT });
+  if (out.denied) throw new ApiFail(403, CODE_FORBIDDEN, TURN_RECORD_DENIED);
+  const u = c.core.users.get(g.uid);
+  return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items: out.items ?? [], ...(out.note ? { note: out.note } : {}) } satisfies TurnRecord);
+}
+
 async function patchGrant(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const g = c.core.ctx.store.grant(idParam(c));
@@ -174,4 +192,4 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
   return json({ grant: next });
 }
 
-export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];
+export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(GET, PATH_CHAT_TURN_RECORD, ROOM, turnRecordOf), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];

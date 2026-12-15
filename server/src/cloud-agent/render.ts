@@ -1,4 +1,4 @@
-import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock, type CloudRun, type MsgCard, type MsgCardPart, type MsgCardState } from "@hx-aioa/protocol";
+import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock, type CloudRun, type MsgCard, type MsgCardPart, type MsgCardState, type TurnRecordItem } from "@hx-aioa/protocol";
 
 type Obj = Record<string, unknown>;
 
@@ -148,6 +148,38 @@ export function repliesAfter(list: CloudMessage[], cur: string): { replies: Clou
     if (m.text.trim()) replies.push(m);
   }
   return { replies, user: false, lost: false };
+}
+
+// 上游此刻在做什么 (#712) 的几种写法; 网关 Agent 动态 (activity) 优先, 取不到时从游标之后还在生成的那条消息推
+const LIVE_TOOL = "正在执行";
+const LIVE_WRITE = "正在写回复";
+/** 游标 cur 之后还在生成的那条 (到下一条用户消息为止): 有进行中的工具写 "正在执行 X", 有进行中的状态写它的说明, 只是正文还在写写 "正在写回复"; 没有为空。 */
+export function liveOf(list: CloudMessage[], cur: string): string {
+  const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
+  const at = sorted.findIndex((m) => m.id === cur);
+  for (const m of sorted.slice(at + 1)) {
+    if (m.role === "user") return "";
+    if (!stillRunning(m)) continue;
+    const tool = m.blocks.find((b) => b.type === "tool" && b.status === "running");
+    if (tool?.type === "tool") return `${LIVE_TOOL} ${tool.name}`;
+    const st = m.blocks.find((b) => b.type === "status" && RUNNING.test(b.state));
+    if (st?.type === "status") return st.text ?? st.state;
+    return LIVE_WRITE;
+  }
+  return "";
+}
+
+/** 执行记录 (#712): 网关会话按时间排成记录条目; mid (转发的那条, 认来源前缀) 起到下一条用户消息前的是这一回合 (mine)。 */
+export function recordItems(list: CloudMessage[], mid: string): TurnRecordItem[] {
+  const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
+  const id = listId(sorted, mid);
+  let inTurn = false;
+  return sorted.map((m) => {
+    if (m.role === "user") inTurn = !!id && m.id === id;
+    const steps = m.blocks.flatMap((b) => (b.type === "tool" ? [{ name: b.name, status: b.status, ...(b.summary ? { summary: b.summary } : {}) }] : []));
+    const live = stillRunning(m) ? liveOf([m], "") || LIVE_WRITE : "";
+    return { id: m.id, role: m.role, text: m.text, at: m.createdAt, ...(steps.length ? { steps } : {}), ...(live ? { live } : {}), ...(inTurn ? { mine: true } : {}) };
+  });
 }
 
 /** 一条消息的回复: messageId 本身是回复就用它; 是发出的消息就取它之后, 下一条用户消息之前的第一条回复。 */
