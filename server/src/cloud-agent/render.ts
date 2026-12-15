@@ -198,6 +198,24 @@ function push(parts: MsgCardPart[], part: MsgCardPart): void {
   else parts.push(part);
 }
 
+/** 桥接回合卡的部件 (#704): 按网关消息顺序, 每条先正文 (Markdown 块), 再相邻工具调用并成一组, 出错一行, 最后它的附件; 附件先是占位 (id 是来源地址, wait), 存成群文件后由 turnApply 换掉。 */
+export function turnParts(list: CloudMessage[]): MsgCardPart[] {
+  const parts: MsgCardPart[] = [];
+  for (const m of list) {
+    for (const b of m.blocks) {
+      if (b.type === "markdown") parts.push({ type: "markdown", text: b.text });
+      else if (b.type === "tool") push(parts, { type: "steps", steps: [{ name: b.name, status: b.status, ...(b.summary ? { summary: b.summary } : {}) }] });
+      else if (b.type === "error") parts.push({ type: "note", tone: "danger", text: b.text });
+    }
+    const media = (m.media ?? []).map((x) => ({ kind: x.kind, ...(x.name ? { name: x.name } : {}), ...(x.mime ? { mime: x.mime } : {}), ...(x.size === undefined ? {} : { size: x.size }), id: mediaKey(x), wait: true }));
+    if (media.length) push(parts, { type: "media", media });
+  }
+  return parts;
+}
+
+/** 附件在来源里的键: 地址, 没地址时 种类:名字 (回合卡占位与盯梢存文件按它对上)。 */
+export const mediaKey = (m: CloudMedia): string => m.url || `${m.kind}:${m.name ?? ""}`;
+
 // 切点 hengxin666.cloud-agent.run.render 的 core: 实现 (#685)
 /** 一轮画成一张卡片: 正文按顺序, 相邻的工具调用并成一组操作, 附件成图片 / 文件组, 出错一行; text 是系统通知用的摘要。 */
 export function runNotice(input: RunNoticeInput): { text: string; card: MsgCard } {

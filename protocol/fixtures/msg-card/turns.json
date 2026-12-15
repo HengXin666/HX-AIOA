@@ -1,0 +1,306 @@
+[
+  {
+    "name": "going",
+    "who": "产品经理",
+    "quote": "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论",
+    "card": {
+      "state": "going",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 开始做。三家各配一张实际界面图, 再画一张布局对比的线框图, 最后写一段结论, 做完一起发。"
+        },
+        {
+          "type": "markdown",
+          "text": "群晖 DSM 7 桌面"
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "image",
+              "name": "nas3-dsm.jpg",
+              "id": "a1",
+              "file": {
+                "id": "p1",
+                "name": "nas3-dsm.jpg",
+                "mime": "image/jpeg",
+                "size": 204373
+              },
+              "mime": "image/jpeg",
+              "size": 204373
+            }
+          ]
+        },
+        {
+          "type": "markdown",
+          "text": "飞牛 fnOS 桌面"
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "image",
+              "name": "nas3-fnos.jpg",
+              "id": "a2",
+              "wait": true
+            }
+          ]
+        }
+      ],
+      "face": {
+        "title": "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论",
+        "state": {
+          "label": "工作中",
+          "tone": "primary"
+        },
+        "series": 1,
+        "at": 1797342337613,
+        "live": "还在继续, 新内容会接在下面",
+        "facts": [
+          {
+            "label": "文字",
+            "value": "3 段"
+          },
+          {
+            "label": "图片",
+            "value": "2 张"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "done",
+    "who": "产品经理",
+    "quote": "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论",
+    "card": {
+      "state": "done",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 开始做。三家各配一张实际界面图, 再画一张布局对比的线框图, 最后写一段结论, 做完一起发。"
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "name": "web_search",
+              "status": "done",
+              "summary": "群晖 DSM 7 桌面 · 8 条结果"
+            },
+            {
+              "name": "browse",
+              "status": "done",
+              "summary": "kb.synology.cn"
+            },
+            {
+              "name": "generate_image",
+              "status": "done",
+              "summary": "1 张对比图"
+            }
+          ]
+        },
+        {
+          "type": "markdown",
+          "text": "做完了: 三家各一张实际界面图, 加一张布局对比图。一句话结论: 群晖和飞牛把网页做成一台电脑的桌面, Unraid 是传统的后台管理页。"
+        },
+        {
+          "type": "markdown",
+          "text": "三家的首页代表两种做法。群晖 DSM 7 和飞牛 fnOS 都是 \"网页桌面\": 把浏览器当成一台电脑, 桌面上放应用图标, 点开就是一个应用。差别在于 DSM 走 Windows 路线: 顶栏是任务条, 左上角主菜单打开全屏应用列表, 应用以窗口弹出, 可以同时开好几个叠在一起; 系统状态放在右侧小组件里, 要用户自己打开。飞牛更像手机桌面: 应用图标排成网格, 系统状态, 网络, 硬盘, 存储空间四张卡片默认常驻在右侧, 一进来就看到机器状况。Unraid 7 是另一种做法: 顶部九个横向标签 (Dashboard, Main, Docker, VMs 等), 每个标签整页切换; 首页 Dashboard 就是一张卡片看板, CPU, 阵列, 硬盘温度, 容器全部铺开, 底部还有状态栏显示阵列和校验进度。它的信息最全, 但也最密, 更适合玩家。\n\n对我们的启发有三点。第一, 首页先给状态, 不要让用户点进去才知道出了什么事, 飞牛的常驻状态卡值得照搬, 换成我们的 \"需要我\" 和 Agent 进度。第二, 多窗口桌面不适合我们: 我们的主线是协作和对话, 不是同时开很多个应用。第三, Unraid 的密度是反面例子, 首页卡片要少, 每张只回答一个问题。",
+          "fold": true
+        },
+        {
+          "type": "markdown",
+          "text": "群晖 DSM 7 桌面"
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "image",
+              "name": "nas3-dsm.jpg",
+              "id": "a1",
+              "file": {
+                "id": "p1",
+                "name": "nas3-dsm.jpg",
+                "mime": "image/jpeg",
+                "size": 204373
+              },
+              "mime": "image/jpeg",
+              "size": 204373
+            }
+          ]
+        },
+        {
+          "type": "markdown",
+          "text": "飞牛 fnOS 桌面"
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "image",
+              "name": "nas3-fnos.jpg",
+              "id": "a2",
+              "file": {
+                "id": "p2",
+                "name": "nas3-fnos.jpg",
+                "mime": "image/jpeg",
+                "size": 204373
+              },
+              "mime": "image/jpeg",
+              "size": 204373
+            }
+          ]
+        },
+        {
+          "type": "markdown",
+          "text": "Unraid 7 首页"
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "image",
+              "name": "nas3-unraid.jpg",
+              "id": "a3",
+              "file": {
+                "id": "p3",
+                "name": "nas3-unraid.jpg",
+                "mime": "image/jpeg",
+                "size": 204373
+              },
+              "mime": "image/jpeg",
+              "size": 204373
+            }
+          ]
+        },
+        {
+          "type": "markdown",
+          "text": "三家布局对比"
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "image",
+              "name": "nas3-compare.png",
+              "id": "a4",
+              "file": {
+                "id": "p4",
+                "name": "nas3-compare.png",
+                "mime": "image/png",
+                "size": 204373
+              },
+              "mime": "image/png",
+              "size": 204373
+            },
+            {
+              "kind": "file",
+              "name": "NAS 首页调研.pdf",
+              "id": "a5",
+              "file": {
+                "id": "p9",
+                "name": "NAS 首页调研.pdf",
+                "mime": "application/pdf",
+                "size": 1204224
+              },
+              "mime": "application/pdf",
+              "size": 1204224
+            }
+          ]
+        }
+      ],
+      "face": {
+        "title": "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论",
+        "state": {
+          "label": "已完成",
+          "tone": "success"
+        },
+        "series": 1,
+        "at": 1797342337613,
+        "end": 1797342457613,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "7 段"
+          },
+          {
+            "label": "图片",
+            "value": "4 张"
+          },
+          {
+            "label": "文件",
+            "value": "1 个"
+          },
+          {
+            "label": "操作",
+            "value": "3 步"
+          },
+          {
+            "label": "用时",
+            "value": "2 分"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "error",
+    "who": "产品经理",
+    "quote": "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论",
+    "card": {
+      "state": "error",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "收到, 开始做。三家各配一张实际界面图, 再画一张布局对比的线框图, 最后写一段结论, 做完一起发。"
+        },
+        {
+          "type": "markdown",
+          "text": "群晖 DSM 7 桌面"
+        },
+        {
+          "type": "media",
+          "media": [
+            {
+              "kind": "image",
+              "name": "nas3-dsm.jpg",
+              "id": "a1"
+            }
+          ]
+        },
+        {
+          "type": "note",
+          "tone": "danger",
+          "text": "网关断开, 后面的内容没取到"
+        }
+      ],
+      "face": {
+        "title": "调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局, 每家一张图, 再画一张对比图并写 300 字结论",
+        "state": {
+          "label": "出错",
+          "tone": "danger"
+        },
+        "series": 1,
+        "at": 1797342337613,
+        "end": 1797342397613,
+        "facts": [
+          {
+            "label": "文字",
+            "value": "2 段"
+          },
+          {
+            "label": "图片",
+            "value": "1 张"
+          },
+          {
+            "label": "用时",
+            "value": "1 分"
+          }
+        ]
+      }
+    }
+  }
+]

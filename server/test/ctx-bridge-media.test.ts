@@ -3,14 +3,14 @@ import { test } from "node:test";
 import { ctxMention, type CloudMessage, type CtxGrantTarget, type EventInput, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
-import { normalizeMessage } from "../src/cloud-agent/render";
+import { normalizeMessage, turnParts } from "../src/cloud-agent/render";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { CtxService } from "../src/ctx/service";
-import { fileOf, FileStore } from "../src/files/store";
-import { legacyText } from "../src/legacy";
+import { FileStore } from "../src/files/store";
+import type { Envelope, MsgCard } from "@hx-aioa/protocol";
 import { OWNER_UID, chatCore } from "./chat-core";
 
-// #696: 桥接回复里的图片 / 文件存成群文件, 以 Agent 身份发成与人发图片同结构的消息; 取不到或超限才留 "[图片] 名字"
+// #696 #704: 桥接回复里的图片 / 文件存成群文件, 按网关顺序装进这一回合的回合卡 (一回合一条消息); 取不到或超限的卡上只留名字
 const WS = "w:team";
 const G1 = "1001";
 const ISSUER = "u_in";
@@ -36,6 +36,7 @@ async function setup(upstream: Upstream) {
   const gateway = { plugin: "test", run: async (x: { projectId?: string }) => ({ accountId: "acc", projectId: x.projectId, messageId: "m1" }) };
   Object.assign(t.core, { ctx, files, config: { settings: async () => ({}) }, l2a: { aspects: (p: string) => (p === "agent.session.send" ? [gateway] : []) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
+  Object.assign(t.core.pipeline, { files });
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   for (const u of [ISSUER, PEER]) t.projects.joinWorkspace(WS, u, "member");
   t.projects.ensureProject(proj);
@@ -68,63 +69,84 @@ async function setup(upstream: Upstream) {
   const pctx = { core: () => t.core, timers: { set: async () => undefined, clear: async () => undefined } } as never;
   add("m1", "user", { text: "转发" });
   add("r1", "assistant", { text: "先画一下" });
-  await ctx.bridged("gw", "m1", "先画一下", true);
+  await ctx.bridged("gw", "m1", [{ type: "markdown", text: "先画一下" }], true);
   const t0 = Date.now();
   await watchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
   const fire = () => fireBridge(() => ({ ...svc, messages: async () => msgs }) as never, store, pctx, t0 + 15_000);
   const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
-  return { add, fire, mine, files, objs, fetched, store, pctx, t0 };
+  const card = (): MsgCard => {
+    const all = mine();
+    assert.equal(all.length, 1, "一回合只有一条消息");
+    return (all[0] as Extract<Envelope, { kind: "event" }>).data.card!;
+  };
+  const face = () => {
+    const f = card().face!;
+    return { state: f.state.label, facts: f.facts.map((x) => `${x.label} ${x.value}`) };
+  };
+  return { add, fire, mine, card, face, ctx, files, objs, fetched, store, pctx, t0 };
 }
 
 const pic = (ref: string, name: string) => ({ kind: "image", path: ref, name, mimeType: "image/png" });
 
-test("回复里的图片 (#696): 存成本群文件, 以 Agent 身份发成与人发图片同结构的消息 (data.file + [文件] 名字), 不再只有 [图片] 占位; 同一附件只存一次", async () => {
-  const k = await setup({ "harkatt://a/layout-v4.png": { status: 200, size: 5 } });
+// 卡上部件的简写: 正文写原文, 附件写 [图片|文件] 名字 (存成文件的加 *, 还在取的加 …)
+const shape = (c: MsgCard): string[] => c.parts.map((p) => (p.type === "markdown" ? p.text : p.type === "media" ? p.media.map((m) => `[${m.kind === "image" ? "图片" : "文件"}] ${m.name ?? ""}${m.file ? "*" : ""}${m.wait ? "…" : ""}`).join(" | ") : p.type));
+
+test("回合卡顺序 (#704): 正文与图片按网关原始顺序排在同一条消息里, 同一附件只存一次只显示一次, 文件引用记上", async () => {
+  const k = await setup({ "harkatt://a/layout-v4.png": { status: 200, size: 5 }, "harkatt://a/b.png": { status: 200, size: 6 } });
   k.add("r2", "assistant", { text: "画好了", media: [pic("harkatt://a/layout-v4.png", "layout-v4.png"), pic("harkatt://a/layout-v4.png", "layout-v4.png")] });
-  k.add("r3", "assistant", { media: [pic("harkatt://a/layout-v4.png", "layout-v4.png")] });
+  k.add("r3", "assistant", { text: "再来一张对比", media: [pic("harkatt://a/b.png", "b.png")] });
+  k.add("r4", "assistant", { media: [pic("harkatt://a/layout-v4.png", "layout-v4.png")] });
+  k.add("r5", "assistant", { text: "结论: 用 B" });
   await k.fire();
-  const all = k.mine();
-  assert.deepEqual(all.map(legacyText), ["先画一下\n\n画好了", "[文件] layout-v4.png", "[文件] layout-v4.png"], "正文接成一条, 图片各成一条, 只有图片的那条不再发占位文字");
-  const f = fileOf(all[1])!;
-  assert.equal(f.name, "layout-v4.png", "名字保留成文件名");
+  const c = k.card();
+  assert.deepEqual(shape(c), ["先画一下", "画好了", "[图片] layout-v4.png*", "再来一张对比", "[图片] b.png*", "结论: 用 B"], "不再把正文并成一段, 图片紧跟它所在那条回复");
+  assert.equal(c.state, "going", "盯梢还在, 卡是进行中");
+  const f = c.parts.flatMap((p) => (p.type === "media" ? p.media : []))[0]!.file!;
   assert.equal(f.mime, "image/png");
-  assert.equal(f.size, 5);
   assert.deepEqual(await k.files.bytes(f.id), new Uint8Array(5).fill(7), "字节经代理取回存进 AIOA 文件");
-  assert.equal(k.files.row(f.id)!.grp, G1, "存在本群, 进群相册");
-  assert.equal(fileOf(all[2])!.id, f.id, "后一条消息里同一附件复用已存的文件");
-  assert.equal(k.objs.size, 1, "同一附件只存一次");
-  assert.deepEqual(k.fetched, ["harkatt://a/layout-v4.png"], "也只取一次");
-  assert.ok(!all.some((e) => legacyText(e).startsWith("[图片]")), "没有 [图片] 占位");
+  assert.equal(k.files.row(f.id)!.grp, G1, "存在本群");
+  assert.equal(k.files.row(f.id)!.refs, 1, "卡里的文件记作被这条消息引用, 不会当孤儿清掉");
+  assert.equal(k.objs.size, 2, "同一附件只存一次");
+  assert.deepEqual(k.face(), { state: "工作中", facts: ["文字 4 段", "图片 2 张"] });
 });
 
-test("回复里的图片 (#696): 超过 10 MB 不存, 留 [图片] 名字 占位", async () => {
+test("回合卡定稿 (#704): 盯梢停了卡改成已完成, 带用时", async () => {
+  const k = await setup({});
+  await k.ctx.bridgeEnd("gw", "m1");
+  const c = k.card();
+  assert.equal(c.state, "done");
+  assert.equal(c.face?.state.label, "已完成");
+  assert.equal(c.face?.live, undefined, "定稿后没有进行中一行");
+  assert.ok(c.face?.facts.some((x) => x.label === "用时"), "定稿写用时");
+});
+
+test("回复里的图片 (#696): 超过 10 MB 不存, 卡上只留名字", async () => {
   const k = await setup({ "harkatt://a/big.png": { status: 200, size: 4, len: 10 * MB + 1 } });
   k.add("r2", "assistant", { media: [pic("harkatt://a/big.png", "big.png")] });
   await k.fire();
-  assert.deepEqual(k.mine().map(legacyText), ["先画一下\n\n[图片] big.png"]);
-  assert.equal(fileOf(k.mine()[0]), undefined);
+  assert.deepEqual(shape(k.card()), ["先画一下", "[图片] big.png"]);
   assert.equal(k.objs.size, 0);
 });
 
-test("回复里的附件 (#696): 取不到 (上游 404) 或类型不允许的留占位, 能取的照常成文件消息", async () => {
+test("回复里的附件 (#696): 取不到 (上游 404) 或类型不允许的只留名字, 能取的照常存成文件, 顺序不变", async () => {
   const k = await setup({ "harkatt://a/r.pdf": { status: 200, type: "application/pdf", size: 3 }, "harkatt://a/x.html": { status: 200, type: "text/html", size: 3 } });
   k.add("r2", "assistant", { text: "见附件", media: [pic("harkatt://a/gone.png", "gone.png"), { kind: "file", path: "harkatt://a/r.pdf", name: "r.pdf", mimeType: "application/pdf" }, { kind: "file", path: "harkatt://a/x.html", name: "x.html" }] });
   await k.fire();
-  const all = k.mine();
-  assert.deepEqual(all.map(legacyText), ["先画一下\n\n见附件\n[图片] gone.png\n[文件] x.html", "[文件] r.pdf"]);
-  assert.equal(fileOf(all[1])!.mime, "application/pdf", "文件成可下载的文件消息");
+  assert.deepEqual(shape(k.card()), ["先画一下", "见附件", "[图片] gone.png | [文件] r.pdf* | [文件] x.html"]);
 });
 
-test("首段带图: 回调只发正文不取字节 (网关回调 10 秒就断), 附件随盯梢 1 秒后存成群文件发出, 不重复", async () => {
+test("首段带图: 回调只上占位不取字节 (网关回调 10 秒就断), 盯梢 1 秒后存成群文件原地换掉占位, 不重复", async () => {
   const k = await setup({ "harkatt://a/p.png": { status: 200, size: 3 } });
-  const media = normalizeMessage({ id: "x", media: [pic("harkatt://a/p.png", "p.png")] }, { gateway: "gw", base: BASE, accountId: "acc" }).media!;
-  await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: k.t0, media }, k.t0);
+  const msg = normalizeMessage({ id: "x", role: "assistant", text: "先看这张", media: [pic("harkatt://a/p.png", "p.png")] }, { gateway: "gw", base: BASE, accountId: "acc" });
+  await k.ctx.bridgeMore("gw", "m1", { op: "append", parts: turnParts([msg]) });
+  assert.deepEqual(shape(k.card()), ["先画一下", "先看这张", "[图片] p.png…"], "回调时只有占位");
+  await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: k.t0, media: msg.media }, k.t0);
   assert.equal(k.store.list()[0]!.next, k.t0 + 1000, "带附件第一次 1 秒后就取");
   assert.deepEqual(k.fetched, [], "登记时不取字节");
   await k.fire();
   assert.deepEqual(k.fetched, ["harkatt://a/p.png"]);
-  assert.deepEqual(k.mine().map(legacyText), ["先画一下", "[文件] p.png"], "正文之后图片成群文件消息");
-  assert.deepEqual(k.store.list()[0]?.media ?? [], [], "发过就清掉");
+  assert.deepEqual(shape(k.card()), ["先画一下", "先看这张", "[图片] p.png*"], "占位原地换成图片, 位置不动");
+  assert.deepEqual(k.store.list()[0]?.media ?? [], [], "换过就清掉");
 });
 
 test("回复正文里的 Markdown 图片 (Agent 贴链接而不是 media): 抽成附件, 正文删掉图片语法, 同名文字不动", () => {

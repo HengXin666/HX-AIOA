@@ -30,6 +30,15 @@ const LINK_TTL_MS = 24 * 3600_000;
 
 export const fileOf = (ev: Envelope | null | undefined): FileRef | undefined => (ev && ev.kind === "event" && !ev.deleted ? ev.data.file : undefined);
 
+/** 消息引用的全部文件 id: data.file 与回合卡 (#704) 里存成群文件的附件。 */
+export function fileIdsOf(ev: Envelope | null | undefined): Set<string> {
+  const out = new Set<string>();
+  const f = fileOf(ev);
+  if (f) out.add(f.id);
+  if (ev && ev.kind === "event" && !ev.deleted) for (const p of ev.data.card?.parts ?? []) if (p.type === "media") for (const m of p.media) if (m.file) out.add(m.file.id);
+  return out;
+}
+
 /** Drive 里的目录: 按月分, 免得一个目录里堆太多文件。 */
 export const driveDir = (now = Date.now()) => `/${new Date(now).toISOString().slice(0, 7)}`;
 export const driveName = (id: string, name: string) => `${id}_${name}`;
@@ -260,13 +269,13 @@ export class FileStore {
     return this.sql.exec("UPDATE file SET done = 1, size = ?, ext = COALESCE(?, ext) WHERE id = ?", size, ext ?? null, id).rowsWritten > 0;
   }
 
-  /** 消息入库 / 撤回后调整引用: 新版本带的 +1, 旧版本带的 -1。 */
+  /** 消息入库 / 撤回 / 原地更新后调整引用: 新版本多出的 +1, 旧版本有而新版本没有的 -1。 */
   async track(prev: Envelope | null | undefined, next: Envelope): Promise<void> {
-    const a = fileOf(prev)?.id;
-    const b = fileOf(next)?.id;
-    if (a === b) return;
-    if (b) this.sql.exec("UPDATE file SET refs = refs + 1 WHERE id = ?", b);
-    if (a) {
+    const before = fileIdsOf(prev);
+    const after = fileIdsOf(next);
+    for (const b of after) if (!before.has(b)) this.sql.exec("UPDATE file SET refs = refs + 1 WHERE id = ?", b);
+    for (const a of before) {
+      if (after.has(a)) continue;
       this.sql.exec("UPDATE file SET refs = refs - 1 WHERE id = ?", a);
       const r = this.row(a);
       if (r && r.refs <= 0) await this.remove(a);

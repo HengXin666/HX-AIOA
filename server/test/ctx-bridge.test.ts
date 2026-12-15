@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCardPart } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { TIMER_BRIDGE, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
@@ -12,6 +12,8 @@ import { CtxService, dropSelfMention, mediaOf } from "../src/ctx/service";
 import { FileStore } from "../src/files/store";
 import { groupOf } from "../src/store";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
+
+const md = (text: string): MsgCardPart[] => [{ type: "markdown", text }];
 
 // #672: 经网关接入的 Agent 是桥接: 群里 @ 以接入人身份经网关转给它, 回复以它身份发回群
 const WS = "w:team";
@@ -77,7 +79,7 @@ test("桥接: 进候选标桥接, 别人 @ 以接入人身份经网关转进它�
   assert.match(t.sent[0]!.text, /^u_two 在群「[^」]+」说: 帮看下这个报错$/, "一行, 去掉 @ 它自己, 不加别的话 (#674)");
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => [d.state, d.reason]), [["forwarded", MENTION_REASON.forwarded]]);
   const before = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).length;
-  assert.equal(await t.ctx.bridged("gw", "m1", "看了, 是空指针", true), true);
+  assert.equal(await t.ctx.bridged("gw", "m1", md("看了, 是空指针"), true), true);
   const msgs = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50);
   assert.equal(msgs.length, before + 1, "群里多一条回复");
   const reply = msgs.find((e) => e.seq > seq)!;
@@ -85,7 +87,7 @@ test("桥接: 进候选标桥接, 别人 @ 以接入人身份经网关转进它�
   assert.equal(reply.source?.id, `ctx:${hark}`, "以它的身份");
   assert.equal(reply.reply?.seq, seq, "引用原 @");
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => d.state), ["replied"]);
-  assert.equal(await t.ctx.bridged("gw", "m_other", "x", true), false, "对不上的不接 (照归档)");
+  assert.equal(await t.ctx.bridged("gw", "m_other", md("x"), true), false, "对不上的不接 (照归档)");
   assert.equal(t.sent.length, 1, "回复本身 (它发的) 不再转回去");
   void ro;
 });
@@ -103,11 +105,11 @@ test("桥接: 网关发不出去与回复出错是失败带原因; 只读的不�
   assert.equal(t.sent.length, 2, "只读的不转");
   assert.deepEqual((await t.status(memberWho(ISSUER), a)).map((d) => d.state), ["forwarded", "failed"]);
   assert.equal(t.ctx.store.bridgeFirst(t.ctx.store.bridgeByMid("gw", "m2")!).mid, "m1", "插话: 回复从最早没回的那次转发起收 (#674)");
-  await t.ctx.bridged("gw", "m2", "一起回了", true);
+  await t.ctx.bridged("gw", "m2", md("一起回了"), true);
   assert.deepEqual((await t.status(memberWho(ISSUER), a)).map((d) => d.state)[0], "replied", "更早还没回的一起标");
   assert.deepEqual((await t.status(memberWho(ISSUER), b)).map((d) => d.state), ["replied"]);
   const c = await t.say(ISSUER, [h], "@Hark 三");
-  await t.ctx.bridged("gw", "m3", "boom", false);
+  await t.ctx.bridged("gw", "m3", [], false, "boom");
   assert.deepEqual((await t.status(memberWho(ISSUER), c)).map((d) => [d.state, d.reason]), [["failed", bridgeFailReason("replyFail", "boom")]], "失败带网关给的原因 (#681)");
 });
 
@@ -125,7 +127,7 @@ test("桥接工作状态: 转发后工作中 (带名字), 回合中不回调仍�
   assert.ok(e.work!.due! >= before + CTX_BRIDGE_TIMEOUT_MS && e.until === e.work!.due! + CTX_WORK_SHOW_MS, "截止按转发时间 + 31 分钟");
   assert.equal(ctxWorkOf(e, e.work!.due! - 1).state, "working", "回合中它先回一句网关不回调, 到截止前一直工作中");
   const n = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).length;
-  await t.ctx.bridged("gw", "m1", "看了, 是空指针", true);
+  await t.ctx.bridged("gw", "m1", md("看了, 是空指针"), true);
   assert.equal(t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).length, n + 1, "同一时机发回合并后的首段");
   assert.deepEqual(workOf(t), [[`ctx:${hark}`, "Hark", "working", ""]], "回调只说明第一条写完, 接着盯会话仍工作中 (#681 方案 A)");
   assert.equal(t.ctx.workEntries(G1)[0]!.work!.due, undefined, "盯梢中没有回调截止, 由服务端停时推帧");
@@ -142,7 +144,7 @@ test("桥接工作状态: 回调出错与网关发不出去是出错带原因, 2
   await t.say(ISSUER, [hark], "@Hark 二");
   assert.equal(t.ctx.workEntries(G1).length, 1, "插话两次只一行");
   assert.ok(t.ctx.workEntries(G1)[0]!.work!.due! > first, "截止按最新一次转发");
-  await t.ctx.bridged("gw", "m2", "超过 30 分钟仍未回完", false);
+  await t.ctx.bridged("gw", "m2", [], false, "超过 30 分钟仍未回完");
   const reason = bridgeFailReason("replyFail", "超过 30 分钟仍未回完");
   assert.deepEqual(workOf(t), [[`ctx:${hark}`, "Hark", "failed", reason]]);
   assert.ok(t.ctx.workEntries(G1)[0]!.until! <= Date.now() + CTX_WORK_SHOW_MS, "出错只留 2 分钟");
@@ -167,7 +169,7 @@ test("桥接工作状态: 31 分钟没回调是超时 (状态行按 due 自己�
   assert.deepEqual(cold.workEntries(G1), [], "刚起来时内存里还没有");
   await tick();
   assert.equal(cold.workEntries(G1).length, 1, "按表重建");
-  assert.equal(await cold.bridged("gw", "m1", "终于好了", true), true, "超时后回调来了照常发回");
+  assert.equal(await cold.bridged("gw", "m1", md("终于好了"), true), true, "超时后回调来了照常发回");
   assert.deepEqual((await t.status(memberWho(PEER), seq)).map((d) => d.state), ["replied"]);
   await cold.bridgeEnd("gw", "m1");
   assert.deepEqual(cold.workEntries(G1), []);
@@ -238,7 +240,7 @@ test("桥接盯梢: 首段引用原 @, 之后陆续写完的回复按顺序以�
   const seq = await t.say(PEER, [hark], "@Hark 查一下");
   k.add("m1", "user", "转发"); k.add("r1", "assistant", "先看日志");
   const t0 = Date.now();
-  await t.ctx.bridged("gw", "m1", "先看日志", true);
+  await t.ctx.bridged("gw", "m1", md("先看日志"), true);
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
   assert.equal(k.alarms[TIMER_BRIDGE], t0 + 15_000, "第一次 15 秒后取");
   const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
@@ -275,7 +277,7 @@ test("桥接盯梢: 30 分钟没新回复停; 游标对不上停; 回合已不�
   await t.say(PEER, [hark], "@Hark 查一下");
   k.add("m1", "user", "转发"); k.add("r1", "assistant", "先看");
   const t0 = Date.now();
-  await t.ctx.bridged("gw", "m1", "先看", true);
+  await t.ctx.bridged("gw", "m1", md("先看"), true);
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
   await k.fire(k.store, t0 + CTX_BRIDGE_QUIET_MS - 1);
   assert.equal(k.store.list().length, 1, "不到 30 分钟接着盯");
@@ -283,20 +285,20 @@ test("桥接盯梢: 30 分钟没新回复停; 游标对不上停; 回合已不�
   assert.equal(k.store.list().length, 0, "30 分钟没新回复停");
   assert.deepEqual(workOf(t), []);
   await t.say(PEER, [hark], "@Hark 再查");
-  await t.ctx.bridged("gw", "m2", "好", true);
+  await t.ctx.bridged("gw", "m2", md("好"), true);
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m2", agentId: "a1", cur: "gone", seen: t0 }, t0);
   await k.fire(k.store, t0 + 20_000);
   assert.equal(k.store.list().length, 0, "游标不在会话里: 停, 不猜");
   const n = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).length;
   await t.say(PEER, [hark], "@Hark 三");
-  await t.ctx.bridged("gw", "m3", "好", true);
+  await t.ctx.bridged("gw", "m3", md("好"), true);
   t.ctx.store.revoke(ISSUER, hark);
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m3", agentId: "a1", cur: "r1", seen: t0 }, t0);
   t.ctx.store.revoke(ISSUER, hark);
-  assert.equal(await t.ctx.bridgeMore("gw", "m3", "x"), false, "令牌结束不再代发");
+  assert.equal(await t.ctx.bridgeMore("gw", "m3", { op: "append", parts: md("x") }), false, "令牌结束不再代发");
   await k.fire(k.store, t0 + 20_000);
   assert.equal(k.store.list().length, 0, "令牌结束: 没有新回复也停");
-  assert.equal(await t.ctx.bridged("gw", "m3", "迟到的", true), false, "令牌吊销后迟到的回调不接");
+  assert.equal(await t.ctx.bridged("gw", "m3", md("迟到的"), true), false, "令牌吊销后迟到的回调不接");
   assert.equal(t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).length, n + 2, "只有那条 @ 与首段");
   assert.deepEqual(repliesAfter([normalizeMessage({ id: "a", role: "assistant", text: "x", createdAt: 1 }), normalizeMessage({ id: "b", role: "assistant", text: "", jobStatus: "running", createdAt: 2 }), normalizeMessage({ id: "c", role: "assistant", text: "y", createdAt: 3 })], "a"), { replies: [], user: false, lost: false }, "停在还在生成的那条前, 下次再取");
 });
@@ -308,10 +310,10 @@ test("桥接盯梢: 两个回合各盯各的, 新回合先停不会连带结束�
   await t.say(PEER, [hark], "@Hark 一");
   k.add("m1", "user", "一"); k.add("r1", "assistant", "一的首段");
   const t0 = Date.now();
-  await t.ctx.bridged("gw", "m1", "一的首段", true);
+  await t.ctx.bridged("gw", "m1", md("一的首段"), true);
   await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
   await t.say(PEER, [hark], "@Hark 二");
-  await t.ctx.bridged("gw", "m2", "二的首段", true);
+  await t.ctx.bridged("gw", "m2", md("二的首段"), true);
   await t.ctx.bridgeEnd("gw", "m2");
   assert.equal(t.ctx.bridgeLive("gw", "m1"), true, "第二回合停了, 第一回合仍在盯");
   assert.equal(t.ctx.store.bridgeByMid("gw", "m2")!.state, "replied");
