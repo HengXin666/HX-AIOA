@@ -1,7 +1,9 @@
 package com.hengxin.aioa.proto
 
 import org.json.JSONObject
+import com.hengxin.aioa.ui.feed.feedCardTime
 import java.io.File
+import java.util.Calendar
 import java.util.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,7 +25,9 @@ class FeedDeepTest {
         assertEquals("¥1,241", FeedDeep.valueText(s, st.max))
         assertEquals("+9%", FeedDeep.pct(st.change))
         assertEquals("warning", FeedDeep.changeTone(st.change))
-        assertEquals("最低", s.low?.label)
+        assertEquals("目标价", s.low?.label)
+        // 走势标记 (#727): 近段回落是绿, 不跟起点到现在的 +9% 走
+        assertEquals("success", FeedDeep.trendTone(s, FeedDeep.verdict(o.getJSONObject("verdict"))))
         val stamps = assertNotNull(FeedDeep.stamps(s, TimeZone.getTimeZone("Asia/Shanghai")))
         assertEquals(s.values.size, stamps.size)
         assertTrue(stamps.all { Regex("""\d{2}-\d{2}""").matches(it) }, "月-日补零, 同 Web: $stamps")
@@ -74,5 +78,36 @@ class FeedDeepTest {
         assertEquals("interrupt", FeedDeep.shape("interrupt", FeedSeries(listOf(1.0, 2.0)), null, null), "打断优先于走势")
         assertEquals("依据 · 2 段", FeedDeep.basisLabel("[{},{}]"))
         assertEquals("依据", FeedDeep.basisLabel(null))
+    }
+
+    // 读数文字两端同一句 (#710, 同协议 feedPointTip 与服务端单测): 有日期写日期, 没日期不写 "第 N 个点", 第一个点没有环比
+    @Test fun 读数文字() {
+        val s = FeedSeries(listOf(1000.0, 1060.0, 989.0), label = "到手价", currency = "CNY")
+        assertEquals("12-03 · 到手价 ¥989 · 环比 -6.7%", FeedDeep.pointTip(s, 2, "12-03"))
+        assertEquals("最早 · 到手价 ¥1,000", FeedDeep.pointTip(s, 0, null))
+        assertEquals("1 次前 · 到手价 ¥1,060 · 环比 +6.0%", FeedDeep.pointTip(s, 1, null))
+        assertEquals("最新", FeedDeep.pointName(3, 2, null))
+    }
+
+    // 环比写法 (#727, 同协议 feedStepPct 与服务端单测)
+    @Test fun 环比写法() {
+        assertEquals(listOf("+0.6%", "-3.2%", "持平", "持平", "持平", "+12%", "-10%", "+10%"), listOf(0.006, -0.032, 0.0, 0.0004, -0.0004, 0.12, -0.0996, 0.0996).map(FeedDeep::stepPct))
+    }
+
+    // 卡片站点行的时间 (#727, 同 Web cardTime): 今天只写时:分, 跨天只写月-日, 往年带年份
+    @Test fun 卡片时间() {
+        val at = { y: Int, m: Int, d: Int, h: Int -> Calendar.getInstance().apply { clear(); set(y, m - 1, d, h, 5) }.timeInMillis }
+        val now = at(2026, 12, 13, 22)
+        assertEquals("08:05", feedCardTime(at(2026, 12, 13, 8), now))
+        assertEquals("12-12", feedCardTime(at(2026, 12, 12, 23), now))
+        assertEquals("2025-12-13", feedCardTime(at(2025, 12, 13, 8), now))
+    }
+
+    // 走势标记的语气 (#727, 同协议 feedTrendTone 与服务端单测)
+    @Test fun 走势标记语气() {
+        val up = FeedSeries(listOf(60.0, 62.0, 66.0, 70.0, 75.0))
+        assertEquals("primary", FeedDeep.trendTone(up, FeedVerdict("持有", "primary")))
+        assertEquals("muted", FeedDeep.trendTone(up, null))
+        assertEquals("warning", FeedDeep.trendTone(FeedSeries(listOf(10.0, 11.0, 12.0)), FeedVerdict("等", "warning")))
     }
 }

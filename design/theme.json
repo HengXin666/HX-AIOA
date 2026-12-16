@@ -197,7 +197,7 @@
       }
     },
     "light": {
-      "$comment": "浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70; 琉璃材质 acrylic 取白底, 深色字压在浅色玻璃上, 不沿用深色兜底",
+      "$comment": "浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70; 琉璃材质 acrylic 取白底, 深色字压在浅色玻璃上, 不沿用深色兜底; 成功 / 警告作小字加深到 >= 4.5:1 (#727, 同 Web index.css --aioa-*-text), 深色不写即同原色",
       "background": "hx.background",
       "surface": "hx.muted",
       "surfaceAlt": "hx.accent",
@@ -217,7 +217,9 @@
       "chart5": "hx.chart-5",
       "sidebar": "hx.sidebar",
       "acrylic": "hx.background",
-      "popover": "hx.popover"
+      "popover": "hx.popover",
+      "successText": "#0F733C",
+      "warningText": "#8B5909"
     },
     "dark": {
       "$comment": "石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次; 图表第一系列同 Web ink 皮肤改用 info 蓝",

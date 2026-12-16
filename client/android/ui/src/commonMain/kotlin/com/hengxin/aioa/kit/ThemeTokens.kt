@@ -143,7 +143,7 @@ object LiuliColor {
 
 /** 默认主题: 外观没有取色与主题插件时的令牌。 */
 object Minimal {
-    // 浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70; 琉璃材质 acrylic 取白底, 深色字压在浅色玻璃上, 不沿用深色兜底
+    // 浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70; 琉璃材质 acrylic 取白底, 深色字压在浅色玻璃上, 不沿用深色兜底; 成功 / 警告作小字加深到 >= 4.5:1 (#727, 同 Web index.css --aioa-*-text), 深色不写即同原色
     val light = AioaColors(
         background = HxUi.light.background,
         surface = HxUi.light.muted,
@@ -165,6 +165,8 @@ object Minimal {
         sidebar = HxUi.light.sidebar,
         acrylic = HxUi.light.background,
         popover = HxUi.light.popover,
+        successText = Color(0xFF0F733C),
+        warningText = Color(0xFF8B5909),
     )
     // 石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次; 图表第一系列同 Web ink 皮肤改用 info 蓝
     val dark = AioaColors(

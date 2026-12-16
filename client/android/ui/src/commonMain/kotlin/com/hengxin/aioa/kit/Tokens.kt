@@ -53,6 +53,9 @@ data class AioaColors(
     val onSecondaryContainer: Color = text,
     val tertiaryContainer: Color = tertiary.copy(alpha = 0.24f),
     val onTertiaryContainer: Color = text,
+    // 语义色作小字 (#727): 浅色底上 HX-UI 的橙 / 绿只有约 2:1 / 3.2:1, 浅色默认主题加深到 >= 4.5:1 (同 Web --aioa-*-text); 曲线, 描边, 圆点仍用 success / warning; 深色同原色
+    val successText: Color = success,
+    val warningText: Color = warning,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */

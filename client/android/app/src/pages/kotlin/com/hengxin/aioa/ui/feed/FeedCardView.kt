@@ -47,6 +47,8 @@ const val POINT_FEED_CARD = "ui.feed.card"
 const val POINT_FEED_BUBBLE = "ui.feed.bubble"
 private const val USED_ALPHA = 0.55f
 private const val COLLAPSED = 3
+// 右下链接最宽: 聊天气泡里的卡窄, 让位给站点与时间 (#727)
+private val LINK_MAX = 120.dp
 private val TAG = RoundedCornerShape(AioaShape.tag)
 
 /** 卡片右下的链接: 第一个链接名, 多个时写明 "等 N 个链接" (点了都先出过渡层, 那里列全)。 */
@@ -55,7 +57,7 @@ fun linkChipText(links: List<Pair<String, String>>): String? = links.firstOrNull
 /**
  * 一条推送, 内容顺序同 Web FeedCard (#663): 标题 (收藏在右) → 判词与理由 → 类别 / 状态 / 标记 → 与你有关 → 金句 (带楼层) → 摘要 → 要做 → 迷你走势 → 站点与时间, 计数, 链接; 用过了的变淡。
  * 版式按 [FeedItem.shape] 分层 (#710, #663): 打断卡描边 + 顶上 "要你处理" + 要做是唯一的动作; 判断卡判词在标题下一行, 不挤窄标题;
- * 走势卡的迷你走势按住读数; 深读卡左侧色条 + 标题前书本, 右下 "读原文" 直接去原站 (不做二次总结, 依据在过渡层里); 热度 / 点赞是次要色。
+ * 走势卡标题前走势标记, 迷你走势按住读数; 一眼卡行距紧凑; 反馈 (有用 / 噪音… / 收藏 / 用过了 / 标失效) 只在长按的同一份菜单里 (Web 是右键与悬停 ⋯, context-menu.md); 深读卡左侧色条 + 标题前书本, 右下 "读原文" 直接去原站 (不做二次总结, 依据在过渡层里); 热度 / 点赞是次要色。
  * 点卡片 [onOpen] (null), 点卡片上的链接 [onOpen] (那条链接); 深读卡的 "读原文" 走 [onSource] (App 直接开内置浏览器, 没给时同链接); [sparkPin] 固定迷你走势读第几个点 (截图用)。
  * [readOnly] 是只读的示例 (接入页的模板示例产物, #705, 同 Web 不给 act): 同一张卡, 不给收藏与长按反馈菜单, 不写时间 (演示数据没有发布时刻)。
  */
@@ -77,10 +79,12 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
     // 深读卡的原站: 原帖链接, 没有就用第一条链接 (同 Web)
     val source = if (deep) it.url?.let { u -> it.title to u } ?: it.links.firstOrNull() else null
     val label = marks.facts(it.key).label
+    val gap = feedShapeGap(shape)
     val body: @Composable ColumnScope.() -> Unit = {
         if (alert) FeedAlertHead(it.until, Modifier.padding(bottom = 6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             if (deep) FeedDeepMark(Modifier.padding(top = 2.dp, end = 6.dp))
+            if (shape == FeedDeep.SHAPE_TREND) it.series?.let { s -> FeedTrendMark(s, it.verdict, Modifier.padding(top = 2.dp, end = 6.dp)) }
             FeedTitle(it.title, if (judged != null) CARD_TITLE_SP + 1 else CARD_TITLE_SP, dead, Modifier.weight(1f), maxLines = 3)
             // 收藏固定在标题行最右, 热区 36dp 溢出这一行并右移贴齐卡片边
             if (!readOnly) Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).size(22.dp), contentAlignment = Alignment.Center) {
@@ -89,32 +93,33 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
                 }
             }
         }
-        judged?.let { vd -> FeedVerdictLine(vd, Modifier.padding(top = 8.dp)) }
+        judged?.let { vd -> FeedVerdictLine(vd, Modifier.padding(top = gap + 2.dp)) }
         val tagged = it.kind != TAG_OTHER || st != null || (judged == null && it.verdict != null) || used || label != null
-        if (tagged) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (tagged) FlowRow(Modifier.padding(top = gap), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (it.kind != TAG_OTHER) SoftTag(LocalFeedTags.current.labelOf(it.kind), if (readOnly) c.textSecondary else kindColor(it.kind))
             st?.let { s -> FeedStatusTag(s) }
             if (judged == null) it.verdict?.let { vd -> FeedVerdictTag(vd) }
             if (used) SoftTag("用过了", c.textSecondary)
             label?.let { l -> SoftTag(LABEL_TEXT.getValue(l), c.textSecondary) }
         }
-        it.why?.let { w -> FeedWhy(w, Modifier.padding(top = 6.dp)) }
-        it.quote?.let { q -> FeedQuoteBlock(q, Modifier.padding(top = 8.dp)) }
-        it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = 6.dp)) }
-        it.todo?.let { s -> FeedTodo(s, alert, Modifier.liuliWash(TAG), Modifier.padding(top = 8.dp)) }
-        it.series?.let { s -> FeedSeriesMini(s, it.verdict, Modifier.padding(top = 8.dp), pinned = sparkPin) { onOpen(null) } }
-        // 底部: 站点与时间, 计数 (拿不到的不画, 计数是次要色); 右下: 深读卡的 "读原文" (去原站), 否则链接
-        Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        it.why?.let { w -> FeedWhy(w, Modifier.padding(top = gap)) }
+        it.quote?.let { q -> FeedQuoteBlock(q, Modifier.padding(top = gap + 2.dp)) }
+        it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = gap)) }
+        it.todo?.let { s -> FeedTodo(s, alert, Modifier.liuliWash(TAG), Modifier.padding(top = gap + 2.dp)) }
+        it.series?.let { s -> FeedSeriesMini(s, it.verdict, Modifier.padding(top = gap), pinned = sparkPin) { onOpen(null) } }
+        // 底部: 站点, 时间, 计数 (拿不到的不画, 计数是次要色) 各是一段, 放不下整段换行, 不截半个时间 (#727); 右下: 深读卡的 "读原文" (去原站), 否则链接 (窄卡里最先让位)
+        Row(Modifier.padding(top = gap + 2.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     it.site?.let { site -> siteIcon(site, 16.dp, true); Spacer(Modifier.width(5.dp)) }
-                    KText(if (readOnly) it.site ?: it.source else "${it.site ?: it.source} · ${feedTime(it.time)}", c.textSecondary, 12)
+                    KText(it.site ?: it.source, c.textSecondary, 12)
                 }
+                if (!readOnly) KText(feedCardTime(it.time), c.textSecondary, 12)
                 FeedMetas(it, time = false, quiet = true, until = !alert)
             }
             val links = if (source != null && it.url == null) it.links.drop(1) else it.links
             if (source != null) FeedDeepOpen(Modifier.padding(start = 8.dp)) { onSource?.invoke(source) ?: onOpen(source) }
-            else linkChipText(links)?.let { l -> LinkChip(l, Modifier.padding(start = 8.dp).widthIn(max = 160.dp)) { onOpen(links.first()) } }
+            else linkChipText(links)?.let { l -> LinkChip(l, Modifier.padding(start = 8.dp).widthIn(max = LINK_MAX)) { onOpen(links.first()) } }
         }
     }
     // 长按出反馈菜单 (#678); 打断卡加语气色描边

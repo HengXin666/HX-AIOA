@@ -39,6 +39,22 @@ body {
 .dark {
   --kit-dot: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
+/* 语义色作小字 (#727): 浅色底上 HX-UI 的橙 / 绿只有约 2:1 / 3.2:1, 文字加深到 >= 4.5:1 (同安卓 Minimal.light.warningText / successText);
+   只改文字类 text-sem-warning / text-sem-success, 曲线, 描边, 圆点仍用 --sem-*; 暗色同原色 */
+:root {
+  --aioa-warning-text: #8b5909;
+  --aioa-success-text: #0f733c;
+}
+.dark {
+  --aioa-warning-text: var(--sem-warning);
+  --aioa-success-text: var(--sem-success);
+}
+.text-sem-warning {
+  color: var(--aioa-warning-text);
+}
+.text-sem-success {
+  color: var(--aioa-success-text);
+}
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
 }

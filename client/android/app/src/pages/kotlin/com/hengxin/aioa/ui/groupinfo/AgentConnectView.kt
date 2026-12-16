@@ -291,7 +291,7 @@ private fun clock(ms: Long): String {
 /** 切点 ui.connect.workspace (#612 P8, 同 Web ConnectWorkspace): 群有映射时 "同时接入工作区" 开关与一句说明; 映射离线时下面一条警告。 */
 @Composable
 fun ConnectWorkspaceRow(state: ConnectWorkspace, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    KitRowGroup { KitRow(ConnectWs.TITLE, ConnectWs.NOTE, subLines = 2, end = { FlatSwitch(on, enabled, onChange) }) }
+    KitRowGroup { KitRow(ConnectWs.TITLE, ConnectWs.NOTE, subLines = 2, end = { FlatSwitch(on, enabled, onChange = onChange) }) }
     if (on && state == ConnectWorkspace.OFFLINE) KitNotice(ConnectWs.OFFLINE, KitTone.Warning)
 }
 

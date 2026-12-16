@@ -48,7 +48,7 @@ data class ChartRef(val value: Float, val label: String, val color: androidx.com
 /**
  * 折线图: 左侧 Y 轴刻度 + 网格线, 底部 X 轴时间刻度, 首次出现描线动画, 标出最大 / 最小值, 可选阈值虚线。
  * 鼠标悬停, 手指按住或拖动显示十字线和该点数值; pinned 固定显示某个点 (截图和教学用)。
- * 给了 refs 画参考线并不再另标最大 / 最小; yFormat 写刻度与读数 (如 "¥1,000"); nice 把纵轴取成整刻度 (同 Web niceRange); endLabel 标在最后一个点旁 (现价)。
+ * 给了 refs 画参考线并不再另标最大 / 最小; yFormat 写刻度与读数 (如 "¥1,000"); nice 把纵轴取成整刻度 (同 Web niceRange); endLabel 标在最后一个点旁 (现价); color 换线色。
  */
 @Composable
 fun LineChart(
@@ -63,12 +63,13 @@ fun LineChart(
     yFormat: ((Float) -> String)? = null,
     nice: Boolean = false,
     endLabel: String? = null,
+    color: androidx.compose.ui.graphics.Color? = null,
 ) {
     if (points.size < 2) return
     val c = Aioa.colors
-    // 线与气泡用图表主色 (#142); ink 皮肤的 accent 是纯黑 / 纯白, 当线色太重
+    // 线与气泡用图表主色 (#142); ink 皮肤的 accent 是纯黑 / 纯白, 当线色太重; 给了 color 用它 (如信息流大图跟卡片迷你图同色, #727)
     val pal = chartPalette()
-    val tone = pal.primary
+    val tone = color ?: pal.primary
     val grid = pal.grid
     val onTone = contrastOn(tone)
     val neon = Aioa.tokens.dark

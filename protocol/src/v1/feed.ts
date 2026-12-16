@@ -285,6 +285,57 @@ export function feedSeriesTimes(s: FeedSeries): number[] | null {
   return s.values.map((_, i) => Math.round(from + ((to - from) * i) / last));
 }
 
+/** 第 i 个点叫什么 (#710 读数): 有时刻写时刻 (各端按本机时区排好的 stamp), 没有就按离最新几次写 ("最新" "最早" "3 次前"), 不写 "第 N 个点"。 */
+export function feedPointName(n: number, i: number, stamp?: string): string {
+  if (stamp) return stamp;
+  if (i === n - 1) return "最新";
+  if (i === 0) return "最早";
+  return `${n - 1 - i} 次前`;
+}
+
+/** 第 i 个点比前一个点 (环比): 0.03 = +3%, 第一个点或前一个是 0 时为 null。 */
+export function feedStepChange(s: Pick<FeedSeries, "values">, i: number): number | null {
+  const prev = i > 0 ? s.values[i - 1] : undefined;
+  return prev ? s.values[i]! / prev - 1 : null;
+}
+
+/** 0.09 -> "+9%", -0.031 -> "-3%"; 两端读数与卡片上的 "变化" 同一种写法。 */
+export const feedPct = (x: number): string => `${x > 0 ? "+" : ""}${Math.round(x * 100)}%`;
+
+/** 环比的写法 (#727): 10% 以内保留一位小数 ("+0.6%" "-3.2%"), 以上取整 ("+12%"), 舍入后为 0 写 "持平"; 日更的相邻两点多在 ±1% 以内, 取整看不出差别。 */
+export function feedStepPct(x: number): string {
+  const tenth = Math.round(x * 1000);
+  if (tenth === 0) return "持平";
+  const sign = tenth > 0 ? "+" : "-";
+  return Math.abs(tenth) < 100 ? `${sign}${(Math.abs(tenth) / 10).toFixed(1)}%` : `${sign}${Math.round(Math.abs(x) * 100)}%`;
+}
+
+/** 读数一行 (两端同一句): "12-03 · 到手价 ¥989 · 环比 -6.8%"; 第一个点没有环比。 */
+export function feedPointTip(s: FeedSeries, i: number, stamp?: string): string {
+  return [feedPointName(s.values.length, i, stamp), `${s.label ?? "数值"} ${feedValueText(s, s.values[i]!)}`, ...feedStepText(s, i)].join(" · ");
+}
+
+/** 读数里的环比一段 ("环比 +0.6%"), 第一个点没有; 卡片气泡与展开后的大图共用。 */
+export function feedStepText(s: Pick<FeedSeries, "values">, i: number): string[] {
+  const step = feedStepChange(s, i);
+  return step === null ? [] : [`环比 ${feedStepPct(step)}`];
+}
+
+/** 走势标记的语气 (#727): 近段 (最后四分之一的点) 回落是 success; 否则跟判词语气 (持仓上涨配 "持有" 就不是警示色), 没有判词是 muted。 */
+export function feedTrendTone(s: Pick<FeedSeries, "values">, verdict?: Pick<FeedVerdict, "tone">): ViewTone {
+  const dir = feedRecentChange(s);
+  if (dir < 0) return "success";
+  return verdict?.tone && verdict.tone !== "default" ? verdict.tone : "muted";
+}
+
+/** 近段变化: 最后一个点比四分之一长度之前的点 (至少前一个点); 0.03 = +3%。 */
+export function feedRecentChange(s: Pick<FeedSeries, "values">): number {
+  const v = s.values;
+  const last = v.length - 1;
+  const from = v[Math.max(0, last - Math.max(1, Math.ceil(last / 4)))]!;
+  return from ? v[last]! / from - 1 : 0;
+}
+
 export type FeedSeriesStats = { first: number; last: number; min: number; minAt: number; max: number; maxAt: number; change: number };
 
 /** 卡片上的几个数: 现价 (最后一个), 区间低点 / 高点与下标, 相对第一个点的变化 (0.09 = +9%)。 */

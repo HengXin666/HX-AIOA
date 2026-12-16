@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
@@ -36,9 +37,11 @@ import com.hengxin.aioa.kit.Liuli
 import com.hengxin.aioa.kit.LocalLiuli
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.color
+import com.hengxin.aioa.kit.textColor
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedQuote
+import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
 
 // 卡片按注意力分层的小件 (#710, #663, 同 Web FeedShape.tsx): 与你有关, 金句, 判词大字, 打断卡的头与描边, 深读的依据数;
@@ -70,9 +73,9 @@ fun Modifier.feedShapeFrame(shape: String): Modifier {
 fun FeedAlertHead(until: String?, modifier: Modifier = Modifier) {
     val c = Aioa.colors
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon("bell-ring", c.warning, 14.dp)
+        Icon("bell-ring", c.warningText, 14.dp)
         Spacer(Modifier.width(5.dp))
-        KText(FeedDeep.SHAPE_LABEL.getValue(FeedDeep.SHAPE_ALERT), c.warning, 12, weight = FontWeight.SemiBold)
+        KText(FeedDeep.SHAPE_LABEL.getValue(FeedDeep.SHAPE_ALERT), c.warningText, 12, weight = FontWeight.SemiBold)
         until?.let { u -> KText(" · 截止 $u", c.textSecondary, 12) }
     }
 }
@@ -83,12 +86,26 @@ fun FeedVerdictLine(v: FeedVerdict, modifier: Modifier = Modifier) {
     val tone = KitTone.entries.firstOrNull { it.key == v.tone }?.takeIf { it != KitTone.Default } ?: KitTone.Muted
     val col = tone.color(Aioa.colors.text)
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        KText(v.text, if (tone == KitTone.Muted) Aioa.colors.text else col, 16, Modifier.clip(TAG).background(col.copy(alpha = VERDICT_TINT)).padding(horizontal = 8.dp, vertical = 4.dp), weight = FontWeight.SemiBold)
+        KText(v.text, if (tone == KitTone.Muted) Aioa.colors.text else tone.textColor(Aioa.colors.text), 16, Modifier.clip(TAG).background(col.copy(alpha = VERDICT_TINT)).padding(horizontal = 8.dp, vertical = 4.dp), weight = FontWeight.SemiBold)
         v.note?.let {
             Spacer(Modifier.width(8.dp))
             Paragraph(it, Aioa.colors.text, 13, maxLines = 2, modifier = Modifier.weight(1f).padding(top = 2.dp))
         }
     }
+}
+
+/** 卡片内的行距按层: 一眼卡紧凑, 打断与深读宽松些 (同 Web ShapeGap)。 */
+fun feedShapeGap(shape: String): Dp = when (shape) {
+    FeedDeep.SHAPE_BRIEF -> 4.dp
+    FeedDeep.SHAPE_ALERT, FeedDeep.SHAPE_DEEP -> 8.dp
+    else -> 6.dp
+}
+
+/** 走势卡标题前的走势标记 (同 Web TrendMark): 颜色按协议 feedTrendTone, 近段回落绿, 否则跟判词语气 (持仓上涨配 "持有" 不是警示色), 没有判词是次要色。 */
+@Composable
+fun FeedTrendMark(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Modifier) {
+    val tone = KitTone.entries.firstOrNull { it.key == FeedDeep.trendTone(s, verdict) } ?: KitTone.Muted
+    Icon("activity", tone.textColor(Aioa.colors.textSecondary), 15.dp, modifier)
 }
 
 /** 深读卡标题前的书本 (同 Web DeepMark)。 */
