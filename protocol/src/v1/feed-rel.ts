@@ -19,7 +19,7 @@ export type FeedHead = { goal: string; text: string };
 
 export const FEED_REL_STRENGTHS = ["strong", "weak"] as const;
 export type FeedRelStrength = (typeof FEED_REL_STRENGTHS)[number];
-export const FEED_REL_STRENGTH_TEXT: Record<FeedRelStrength, string> = { strong: "强", weak: "弱" };
+export const FEED_REL_STRENGTH_TEXT: Record<FeedRelStrength, string> = { strong: "强", weak: "可能相关" };
 
 export const MAX_FEED_BASIS = 4;
 export const MAX_FEED_HEADS = 20;

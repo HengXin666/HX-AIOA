@@ -287,6 +287,7 @@
   {
    "name": "默认",
    "wrong": [],
+   "moved": [],
    "expect": {
     "total": 9,
     "fresh": 7,
@@ -295,6 +296,7 @@
     ],
     "groups": [
      {
+      "id": "project:HX-AIOA",
       "goal": "HX-AIOA",
       "kind": "project",
       "keys": [
@@ -303,16 +305,38 @@
        "gh:gotify"
       ],
       "fresh": 2,
-      "line": "推送类开源没有新秀; ntfy 耗电讨论可对照 :link 进程, 主题地址可借给 #718"
+      "line": "推送类开源没有新秀; ntfy 耗电讨论可对照 :link 进程, 主题地址可借给 #718",
+      "slots": [
+       "gh:ntfy",
+       "gh:worldmonitor",
+       "gh:gotify"
+      ],
+      "moved": [],
+      "peek": [
+       "gh:ntfy",
+       "gh:worldmonitor"
+      ],
+      "rest": [
+       "gh:gotify"
+      ]
      },
      {
+      "id": "idea:内存涨价 → 海力士",
       "goal": "内存涨价 → 海力士",
       "kind": "idea",
       "keys": [
        "jd:ddr5-6000"
       ],
       "fresh": 1,
-      "line": "新 1 条 · 判词 等 · 最新 DDR5 32G (16G×2) 6000 内存: 比 11 月高点回落 21%"
+      "line": "新 1 条 · 判词「等」 · 最新 DDR5 32G (16G×2) 6000 内存: 比 11 月高点回落 21%",
+      "slots": [
+       "jd:ddr5-6000"
+      ],
+      "moved": [],
+      "peek": [
+       "jd:ddr5-6000"
+      ],
+      "rest": []
      }
     ],
     "aside": [
@@ -321,16 +345,108 @@
      "news:hynix-hbm",
      "hn:openpilot"
     ],
-    "counts": [
+    "newKeys": [
+     "cf:quota",
+     "care:soup",
+     "gh:ntfy",
+     "gh:worldmonitor",
+     "hn:ios-0day",
+     "jd:ddr5-6000",
+     "news:hynix-hbm"
+    ],
+    "head": "上次打开 12-16 22:40 之后新增 7 条：",
+    "overview": [
      "要你处理 1",
-     "挂在你的事上 4",
-     "顺便 4"
+     "HX-AIOA 2",
+     "内存涨价 → 海力士 1",
+     "关系不大的 3"
     ]
    }
   },
   {
    "name": "worldmonitor 标了关联错了",
    "wrong": [
+    "gh:worldmonitor"
+   ],
+   "moved": [],
+   "expect": {
+    "total": 9,
+    "fresh": 7,
+    "interrupts": [
+     "cf:quota"
+    ],
+    "groups": [
+     {
+      "id": "project:HX-AIOA",
+      "goal": "HX-AIOA",
+      "kind": "project",
+      "keys": [
+       "gh:ntfy",
+       "gh:gotify"
+      ],
+      "fresh": 1,
+      "line": "推送类开源没有新秀; ntfy 耗电讨论可对照 :link 进程, 主题地址可借给 #718",
+      "slots": [
+       "gh:ntfy",
+       "gh:gotify"
+      ],
+      "moved": [],
+      "peek": [
+       "gh:ntfy",
+       "gh:gotify"
+      ],
+      "rest": []
+     },
+     {
+      "id": "idea:内存涨价 → 海力士",
+      "goal": "内存涨价 → 海力士",
+      "kind": "idea",
+      "keys": [
+       "jd:ddr5-6000"
+      ],
+      "fresh": 1,
+      "line": "新 1 条 · 判词「等」 · 最新 DDR5 32G (16G×2) 6000 内存: 比 11 月高点回落 21%",
+      "slots": [
+       "jd:ddr5-6000"
+      ],
+      "moved": [],
+      "peek": [
+       "jd:ddr5-6000"
+      ],
+      "rest": []
+     }
+    ],
+    "aside": [
+     "care:soup",
+     "gh:worldmonitor",
+     "hn:ios-0day",
+     "news:hynix-hbm",
+     "hn:openpilot"
+    ],
+    "newKeys": [
+     "cf:quota",
+     "care:soup",
+     "gh:ntfy",
+     "gh:worldmonitor",
+     "hn:ios-0day",
+     "jd:ddr5-6000",
+     "news:hynix-hbm"
+    ],
+    "head": "上次打开 12-16 22:40 之后新增 7 条：",
+    "overview": [
+     "要你处理 1",
+     "HX-AIOA 1",
+     "内存涨价 → 海力士 1",
+     "关系不大的 4"
+    ]
+   }
+  },
+  {
+   "name": "worldmonitor 这次刚标关联错了: 原组留占位",
+   "wrong": [
+    "gh:worldmonitor"
+   ],
+   "moved": [
     "gh:worldmonitor"
    ],
    "expect": {
@@ -341,6 +457,7 @@
     ],
     "groups": [
      {
+      "id": "project:HX-AIOA",
       "goal": "HX-AIOA",
       "kind": "project",
       "keys": [
@@ -348,16 +465,39 @@
        "gh:gotify"
       ],
       "fresh": 1,
-      "line": "推送类开源没有新秀; ntfy 耗电讨论可对照 :link 进程, 主题地址可借给 #718"
+      "line": "推送类开源没有新秀; ntfy 耗电讨论可对照 :link 进程, 主题地址可借给 #718",
+      "slots": [
+       "gh:ntfy",
+       "gh:worldmonitor",
+       "gh:gotify"
+      ],
+      "moved": [
+       "gh:worldmonitor"
+      ],
+      "peek": [
+       "gh:ntfy",
+       "gh:worldmonitor",
+       "gh:gotify"
+      ],
+      "rest": []
      },
      {
+      "id": "idea:内存涨价 → 海力士",
       "goal": "内存涨价 → 海力士",
       "kind": "idea",
       "keys": [
        "jd:ddr5-6000"
       ],
       "fresh": 1,
-      "line": "新 1 条 · 判词 等 · 最新 DDR5 32G (16G×2) 6000 内存: 比 11 月高点回落 21%"
+      "line": "新 1 条 · 判词「等」 · 最新 DDR5 32G (16G×2) 6000 内存: 比 11 月高点回落 21%",
+      "slots": [
+       "jd:ddr5-6000"
+      ],
+      "moved": [],
+      "peek": [
+       "jd:ddr5-6000"
+      ],
+      "rest": []
      }
     ],
     "aside": [
@@ -367,16 +507,28 @@
      "news:hynix-hbm",
      "hn:openpilot"
     ],
-    "counts": [
+    "newKeys": [
+     "cf:quota",
+     "care:soup",
+     "gh:ntfy",
+     "gh:worldmonitor",
+     "hn:ios-0day",
+     "jd:ddr5-6000",
+     "news:hynix-hbm"
+    ],
+    "head": "上次打开 12-16 22:40 之后新增 7 条：",
+    "overview": [
      "要你处理 1",
-     "挂在你的事上 3",
-     "顺便 5"
+     "HX-AIOA 1",
+     "内存涨价 → 海力士 1",
+     "关系不大的 4"
     ]
    }
   },
   {
    "name": "没有父 Agent 结论",
    "wrong": [],
+   "moved": [],
    "noHeads": true,
    "expect": {
     "total": 9,
@@ -386,6 +538,7 @@
     ],
     "groups": [
      {
+      "id": "project:HX-AIOA",
       "goal": "HX-AIOA",
       "kind": "project",
       "keys": [
@@ -394,16 +547,38 @@
        "gh:gotify"
       ],
       "fresh": 2,
-      "line": "新 2 条 · 判词 值得看 · 最新 ntfy: 脚本一行 POST, 手机和桌面立刻收到通知"
+      "line": "新 2 条 · 判词「值得看」 · 最新 ntfy: 脚本一行 POST, 手机和桌面立刻收到通知",
+      "slots": [
+       "gh:ntfy",
+       "gh:worldmonitor",
+       "gh:gotify"
+      ],
+      "moved": [],
+      "peek": [
+       "gh:ntfy",
+       "gh:worldmonitor"
+      ],
+      "rest": [
+       "gh:gotify"
+      ]
      },
      {
+      "id": "idea:内存涨价 → 海力士",
       "goal": "内存涨价 → 海力士",
       "kind": "idea",
       "keys": [
        "jd:ddr5-6000"
       ],
       "fresh": 1,
-      "line": "新 1 条 · 判词 等 · 最新 DDR5 32G (16G×2) 6000 内存: 比 11 月高点回落 21%"
+      "line": "新 1 条 · 判词「等」 · 最新 DDR5 32G (16G×2) 6000 内存: 比 11 月高点回落 21%",
+      "slots": [
+       "jd:ddr5-6000"
+      ],
+      "moved": [],
+      "peek": [
+       "jd:ddr5-6000"
+      ],
+      "rest": []
      }
     ],
     "aside": [
@@ -412,10 +587,21 @@
      "news:hynix-hbm",
      "hn:openpilot"
     ],
-    "counts": [
+    "newKeys": [
+     "cf:quota",
+     "care:soup",
+     "gh:ntfy",
+     "gh:worldmonitor",
+     "hn:ios-0day",
+     "jd:ddr5-6000",
+     "news:hynix-hbm"
+    ],
+    "head": "上次打开 12-16 22:40 之后新增 7 条：",
+    "overview": [
      "要你处理 1",
-     "挂在你的事上 4",
-     "顺便 4"
+     "HX-AIOA 2",
+     "内存涨价 → 海力士 1",
+     "关系不大的 3"
     ]
    }
   }

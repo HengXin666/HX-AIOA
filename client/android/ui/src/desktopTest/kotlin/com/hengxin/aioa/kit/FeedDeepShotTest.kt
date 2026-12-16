@@ -89,6 +89,7 @@ internal class MemMarks(vararg on: Pair<String, FeedFacts>) : FeedMarkStore {
     override var version by mutableIntStateOf(0)
         private set
     override fun facts(key: String) = map[key] ?: FeedFacts()
+    override val moved = HashSet<String>()
     override fun set(key: String, to: FeedFacts, done: (String?) -> Unit) {
         map[key] = to
         version++

@@ -11,6 +11,7 @@ import { shownStatus } from "../../../core/feed-signals-model";
 import { KIT_BADGE } from "../../kit";
 import { FeedDetail, SeriesMini } from "./FeedDetail";
 import { useFeedFilter } from "./feed-filter";
+import { FeedNewMark } from "./FeedHome";
 import { FeedRelBlock } from "./FeedRel";
 import { AlertHead, DeepMark, FeedQuoteBlock, FeedTodo, FeedWhy, linkChipText, shapeFrame, ShapeGap, TrendMark, VerdictLine } from "./FeedShape";
 import type { FeedActions } from "./feed-actions";
@@ -25,8 +26,9 @@ const STATUS_DOT = { ok: "success", go: "info", doubt: "warning", dead: "muted" 
 // 反馈 (有用 / 噪音… / 收藏 / 用过了 / 标失效) 两端都只在同一份菜单里: Web 右键与悬停 ⋯, 安卓长按 (#678, context-menu.md, feed-actions.tsx); 收藏另有星标快捷;
 // 点卡片空白处展开详情 (同安卓点卡片出过渡层); 打开原帖, 链接与展开详情记一次 "打开过"; 刚标噪音的淡出后离开列表
 // 截止写在底部站点行 (日历图标), 多个链接收成 "第一个 等 N 个链接", 两端同
+// 首屏 (#732): fresh 标题前标 "新" (上次打开之后到的), grouped 在组里 (关联胶囊不重复事名), wide 占满一行 (打断卡, 不在网格里独占一格空出右边)
 // 没有 act 是只读的示例 (接入弹窗的模板示例产物, #705): 同一张卡, 不给收藏, 菜单, 反馈按钮与展开, 也不写时间 (演示数据没有发布时刻), 与安卓 readOnly 同
-export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; group: string; tags: FeedTag[]; open: boolean; onOpen: (open: boolean) => void; act?: FeedActions }) {
+export function FeedCard({ e, group, tags, open, onOpen, act, fresh, grouped, wide }: { e: FeedEntry; group: string; tags: FeedTag[]; open: boolean; onOpen: (open: boolean) => void; act?: FeedActions; fresh?: boolean; grouped?: boolean; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const sample = !act;
   const shape = feedShape(e);
@@ -65,9 +67,10 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
     expand(true);
   };
   return (
-    <Card ref={ref} data-shape={shape} onContextMenu={act?.open(e)} onClick={tapCard} style={shapeFrame(shape)} className={`group/card flex flex-col ${ShapeGap[shape]} p-3 ${expandable && !open ? "cursor-pointer" : ""} transition-opacity duration-300 motion-reduce:transition-none ${open ? "col-span-full" : ""} ${act?.leaving(e.key) ? "opacity-0" : used || status === "dead" ? "opacity-60" : ""}`}>
+    <Card ref={ref} data-shape={shape} onContextMenu={act?.open(e)} onClick={tapCard} style={shapeFrame(shape)} className={`group/card flex flex-col ${ShapeGap[shape]} p-3 ${expandable && !open ? "cursor-pointer" : ""} transition-opacity duration-300 motion-reduce:transition-none ${open || wide ? "col-span-full" : ""} ${act?.leaving(e.key) ? "opacity-0" : used || status === "dead" ? "opacity-60" : ""}`}>
       {alert && <AlertHead until={e.until} />}
       <div className={`flex items-start gap-2 ${open ? "sticky top-0 z-10 -mx-3 -mt-3 rounded-t-xl border-b border-border bg-card px-3 pt-3 pb-2" : ""}`}>
+        {fresh && <span className="mt-0.5"><FeedNewMark /></span>}
         {deepCard && <DeepMark />}
         {shape === "trend" && e.series && <TrendMark s={e.series} verdict={e.verdict} />}
         <h4 className={`min-w-0 flex-1 font-semibold break-words text-foreground ${judged ? "text-[15px] leading-snug" : "text-sm"}`}>{title}</h4>
@@ -108,7 +111,7 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
           </Badge>
         )}
       </div>
-      {e.rel ? <FeedRelBlock rel={e.rel} open={view.rel === e.key} wrong={f.rel === "wrong"} onOpen={(v) => view.set({ rel: v ? e.key : null })} onWrong={act && (() => act.toggleRel(e.key))} /> : e.why && <FeedWhy text={e.why} />}
+      {e.rel ? <FeedRelBlock rel={e.rel} open={view.rel === e.key} wrong={f.rel === "wrong"} grouped={grouped} onOpen={(v) => view.set({ rel: v ? e.key : null })} onWrong={act && (() => act.toggleRel(e.key))} /> : e.why && <FeedWhy text={e.why} />}
       {e.quote && <FeedQuoteBlock q={e.quote} />}
       {e.summary && <p className={`${e.why || e.rel || e.quote || alert ? "line-clamp-2" : "line-clamp-4"} text-sm break-words whitespace-pre-wrap text-muted-foreground`}>{e.summary}</p>}
       {e.todo && <FeedTodo text={e.todo} alert={alert} />}

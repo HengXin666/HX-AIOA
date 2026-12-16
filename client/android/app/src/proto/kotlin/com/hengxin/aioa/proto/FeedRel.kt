@@ -22,7 +22,7 @@ object FeedRels {
     val BASIS_TEXT = mapOf("repo" to "你的仓库", "issue" to "你的 issue", "signal" to "你的反馈", BASIS_SRC to "原站")
     private val KINDS = KIND_TEXT.keys
     const val STRONG = "强"
-    const val WEAK = "弱"
+    const val WEAK = "可能相关"
     /** 反馈信号的 rel 值与文字 (协议 FEED_SIGNAL_RELS, FEED_REL_WRONG)。 */
     const val SIGNAL_WRONG = "wrong"
     const val WRONG = "关联错了"

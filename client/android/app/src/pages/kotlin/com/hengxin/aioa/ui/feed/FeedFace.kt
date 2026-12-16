@@ -147,10 +147,15 @@ interface FeedMarkStore {
     fun toggleRel(key: String) {
         val f = facts(key)
         val on = f.rel == com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG
+        if (!on) moved += key
         change(key, f.copy(rel = if (on) null else com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG), if (on) "已撤回${com.hengxin.aioa.proto.FeedRels.WRONG}" else REL_WRONG_TOAST)
     }
 
     fun relWrong(key: String): Boolean = facts(key).rel == com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG
+
+    /** 这次打开里刚标了关联错了的 (首屏原组留一行 "已移到关系不大的 · 撤销"); App 进群时清空, 只读示例不记。 */
+    val moved: MutableSet<String> get() = mutableSetOf()
+    fun relMoved(key: String): Boolean = key in moved && relWrong(key)
 
     fun noise(key: String, note: String) =
         change(key, facts(key).copy(label = LABEL_NOISE, note = note.trim().take(MAX_FEED_NOTE).ifEmpty { null }), NOISE_TOAST)

@@ -13,7 +13,7 @@ import FeedView from "./FeedView";
 // ?mock=feed (#666): 信息流群带走势, 判词与详情的条目; 样例与服务端单测, 安卓截图同一份 protocol/fixtures/feed/cards.json, 时刻平移到现在
 // ch=price | oss | care 换群 (默认 price), open=<条目 id> 直接展开那一条 (等于地址 #/chat/<群>/<条目 id>)
 // ch=home (#732 首屏按事分组): 样例 protocol/fixtures/feed/home.json (四批推送, 与服务端单测, 安卓 FeedHomeTest 同一份), "上次打开" 在 sinceMin 分钟前;
-// 再加 faside=1 展开顺便看看, frel=<条目 id> 展开那条的依据, wrong=<条目 id,...> 预先标了关联错了
+// 再加 faside=1 展开关系不大的, frel=<条目 id> 展开那条的依据, wrong=<条目 id,...> 预先标了关联错了, fgopen=<组 id> 组里全部展开, fgfold=<组 id> 折起
 // 反馈信号 (#678) 走假服务端: 第一条已收藏, 第二条标了有用, 第四条标了噪音带理由 (在噪音页, 关照群的 "冬季进补"); signals=fail 写入一律失败 (看回滚与重试); legacy=1 本机留一条旧标记 (第三条用过), 打开后搬上服务端
 type Fixture = { base: number; tags: FeedTag[]; feeds: { source: string; agoMin: number; items: FeedItem[]; heads?: { goal: string; text: string }[] }[] };
 const DATA = FX as unknown as Fixture;

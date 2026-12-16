@@ -36,6 +36,8 @@ export type FeedActions = {
   toggleState: (key: string, state: FeedSignalState) => void;
   /** 关联错了 (#732, feed.signal.rel): 再点一次撤回 */
   toggleRel: (key: string) => void;
+  /** 这次打开里刚标了关联错了的: 原组留一行 "已移到关系不大的 · 撤销" */
+  moved: (key: string) => boolean;
   /** 打开原帖, 链接或详情: 只记第一次, 不提示 */
   opened: (key: string) => void;
   /** 刚标噪音正在淡出的条目: 还留在列表里, 淡完才移走 */
@@ -49,6 +51,7 @@ export function useFeedActions(group: string): FeedActions {
   const menu = useKitMenu();
   const [ask, setAsk] = useState<{ key: string; note: string } | null>(null);
   const [fading, setFading] = useState<ReadonlySet<string>>(new Set());
+  const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
 
   const run = (key: string, change: FeedChange, ok: string): void => {
     const before = feedSignals.get(group, key);
@@ -68,6 +71,7 @@ export function useFeedActions(group: string): FeedActions {
   };
   const toggleRel = (key: string): void => {
     const on = feedSignals.get(group, key).rel === "wrong";
+    if (!on) setMoved((s) => new Set(s).add(key));
     run(key, { rel: on ? null : "wrong" }, on ? `已撤回${FEED_REL_WRONG}` : REL_WRONG_TOAST);
   };
   const browse = (e: Target, url: string): void => {
@@ -116,5 +120,5 @@ export function useFeedActions(group: string): FeedActions {
       </KitOverlay>
     </>
   );
-  return { open: (e) => menu.open(items(e)), openFrom: (e) => menu.openFrom(items(e)), shown: menu.shown, toggleState, toggleRel, opened, leaving: (key) => fading.has(key), node };
+  return { open: (e) => menu.open(items(e)), openFrom: (e) => menu.openFrom(items(e)), shown: menu.shown, toggleState, toggleRel, moved: (key) => moved.has(key), opened, leaving: (key) => fading.has(key), node };
 }

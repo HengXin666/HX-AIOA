@@ -65,6 +65,7 @@ class FeedSignals private constructor(private val app: Context, val group: Strin
         private set
 
     override fun facts(key: String): FeedFacts = map[key] ?: NONE
+    override val moved = HashSet<String>()
 
     private fun put(key: String, f: FeedFacts) {
         map[key] = f

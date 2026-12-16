@@ -1,5 +1,5 @@
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
-import { feedHome, feedShape, feedTagsOf } from "@hx-aioa/protocol";
+import { FEED_CHIP_ASIDE, FEED_CHIP_INTERRUPTS, feedGroupPeek, feedHome, feedHomeIsNew, feedShape, feedTagsOf } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Check } from "lucide-react";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -16,7 +16,7 @@ import { feedInTab, shownStatus } from "../../../core/feed-signals-model";
 import { PageHeader } from "../../kit/Panes";
 import { KitLoading, KitChips } from "../../kit";
 import { FeedCard } from "./FeedCard";
-import { FeedAside, FeedGroupHead, FeedHomeBar } from "./FeedHome";
+import { feedAnchor, FeedAside, FeedGroupHead, FeedGroupRest, FeedHomeBar, FeedMovedRow } from "./FeedHome";
 import { useFeedActions } from "./feed-actions";
 import { useFeedFilter, type FeedTab } from "./feed-filter";
 
@@ -38,7 +38,9 @@ const startOfDay = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 const useSignals = () => useSyncExternalStore((fn) => feedSignals.changed.on(fn), () => feedSignals.version);
 
 // 信息流群 (对照安卓 feed/FeedView.kt): 今天 / 全部 / 收藏 / 用过 / 噪音, 类别筛选, 只看有效 (筛选记在查询串, feed-filter.ts)
-// 今天 / 全部是首屏编排 (#732): 顶上 "上次打开之后新增 N 条", 打断卡置顶, 强关联按事分组, 其余进顺便看看 (默认收起); 一条强关联都没有时平铺
+// 今天 / 全部是首屏编排 (#732): 顶上 "上次打开之后新增 N 条" + 概览 (各格只算新到的, 点了跳过去), 新到的卡标 "新"; 打断卡置顶占满一行;
+// 强关联按事分组, 组头可折叠, 每组露前 FEED_GROUP_PEEK 张, 其余收成标题行 + "还有 N 条"; 刚标关联错了的原位留一行可撤销; 其余进关系不大的 (默认收起); 一条强关联都没有时平铺
+// 网格 items-start: 一张卡展开依据只拉高自己, 不把同一行别的卡拉成空卡
 // 标记是本人存服务端的反馈信号 (#678, core/feed-signals.ts), 打开群时取, 本机旧标记顺手搬上去
 // 展开哪一条记在地址里 (切点 ui.feed.expand, #666): #/chat/<群>/<条目 key>, 刷新, 前进后退, 发链接都能回到展开状态
 export default function FeedView({ channel, narrow, onPane }: { channel: string; narrow: boolean; onPane?: () => void }) {
@@ -48,7 +50,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   const meta = chats.meta(channel);
   const thread = chats.thread(channel);
   const tags = feedTagsOf(meta).tags;
-  const { tab, kind, live, aside, set } = useFeedFilter();
+  const { tab, kind, live, aside, gopen, gfold, set } = useFeedFilter();
   const since = useMemo(() => feedSeenTake(channel), [channel]);
   const open = feedExpandedKey(useLoc());
 
@@ -77,8 +79,17 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   // 打断卡 (#710, attention: interrupt) 排在最前, 其余保持原顺序 (sort 是稳定的)
   const shown = inTab.filter((e) => (kind === null || e.kind === kind) && (!live || LIVE.has(shownStatus(e.status, sig(e)) ?? ""))).sort((a, b) => alertFirst(b) - alertFirst(a));
   const heads = useMemo(() => feedHeads(thread?.items ?? []), [thread?.items]);
-  const home = GROUPED.has(tab) ? feedHome(shown, { since, heads, relWrong: (k) => feedSignals.get(channel, k).rel === "wrong" }) : null;
-  const card = (e: FeedEntry) => <FeedCard key={e.key} e={e} group={channel} tags={tags} open={open === e.key} onOpen={(v) => feedExpand({ channel, key: e.key, open: v })} act={act} />;
+  const home = GROUPED.has(tab) ? feedHome(shown, { since, heads, relWrong: (k) => feedSignals.get(channel, k).rel === "wrong", moved: act.moved }) : null;
+  const card = (e: FeedEntry, slot: { grouped?: boolean; wide?: boolean } = {}) => (
+    <FeedCard key={e.key} e={e} group={channel} tags={tags} open={open === e.key} onOpen={(v) => feedExpand({ channel, key: e.key, open: v })} act={act} fresh={home ? feedHomeIsNew(home.since, e.ts) : false} {...slot} />
+  );
+  const fold = (id: string, v: boolean) => set({ gfold: v ? [...gfold, id] : gfold.filter((x) => x !== id) });
+  const jump = (id: string): void => {
+    if (id === FEED_CHIP_INTERRUPTS) return void document.querySelector("[data-shape=interrupt]")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (gfold.includes(id)) fold(id, false);
+    if (id === FEED_CHIP_ASIDE && !aside) set({ aside: true });
+    requestAnimationFrame(() => document.getElementById(feedAnchor(id))?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -102,18 +113,30 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
-        <div className="mx-auto grid max-w-5xl gap-3 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]">
-          {home && shown.length > 0 && <FeedHomeBar home={home} />}
+        <div className="grid max-w-5xl items-start gap-3 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]">
+          {home && shown.length > 0 && <FeedHomeBar home={home} onJump={jump} />}
           {!thread && <KitLoading />}
           {thread && shown.length === 0 && <p className="col-span-full p-10 text-center text-sm text-muted-foreground">{EMPTY[tab] ?? "这里还没有内容"}</p>}
           {home?.groups.length ? (
             <>
-              {home.interrupts.map(card)}
-              {home.groups.map((g) => [<FeedGroupHead key={`g:${g.kind}:${g.goal}`} g={g} />, ...g.items.map(card)])}
-              <FeedAside items={home.aside} open={aside} onOpen={(v) => set({ aside: v })} card={card} />
+              {home.interrupts.map((e) => card(e, { wide: true }))}
+              {home.groups.map((g) => {
+                const folded = gfold.includes(g.id);
+                const p = feedGroupPeek(g, gopen.includes(g.id));
+                return [
+                  <FeedGroupHead key={`g:${g.id}`} g={g} folded={folded} onFold={(v) => fold(g.id, v)} />,
+                  ...(folded
+                    ? []
+                    : [
+                        ...p.shown.map((s) => (s.moved ? <FeedMovedRow key={`m:${s.it.key}`} e={s.it} onUndo={() => act.toggleRel(s.it.key)} /> : card(s.it, { grouped: true }))),
+                        <FeedGroupRest key={`r:${g.id}`} items={p.rest} since={home.since} onOpen={() => set({ gopen: [...gopen, g.id] })} />,
+                      ]),
+                ];
+              })}
+              <FeedAside items={home.aside} since={home.since} open={aside} onOpen={(v) => set({ aside: v })} card={(e) => card(e)} />
             </>
           ) : (
-            shown.map(card)
+            shown.map((e) => card(e, { wide: feedShape(e) === "interrupt" }))
           )}
         </div>
         {thread?.more && thread.synced && (

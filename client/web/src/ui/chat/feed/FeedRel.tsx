@@ -5,8 +5,9 @@ import { ChevronDown, ChevronUp, CircleDot, ExternalLink, FileText, Target, Thum
 import { EXTERNAL } from "../../../core/constants";
 import { TONE, tint } from "../../kit";
 
-// 关联与依据 (切点 ui.feed.rel 的 core:, #732): 胶囊 "关联 事 · 子域 · 强 / 弱 · 依据 N" + 一句为什么; 点胶囊就地展开依据 (#536 两步可达),
-// 底部 "关联错了" 写反馈信号 (feed.signal.rel); 标了之后胶囊划掉并标出; 同安卓 FeedRelView.kt
+// 关联与依据 (切点 ui.feed.rel 的 core:, #732): 胶囊 "关联 事 · 子域 · 强 / 可能相关 · 依据 N" + 一句为什么; 点胶囊就地展开依据 (#536 两步可达),
+// 底部 "关联错了" 写反馈信号 (feed.signal.rel); 标了之后胶囊划掉, 强弱徽标去掉, 前面标出; 同安卓 FeedRelView.kt
+// 组里 (grouped) 组头已写了事的名字, 胶囊只留 "子域 · 依据 N" 这个入口
 const BASIS_ICON = { repo: FileText, issue: CircleDot, signal: ThumbsUp, src: ExternalLink } as const;
 const STRENGTH_TINT = 16;
 const PANEL_TINT = 6;
@@ -15,11 +16,11 @@ export const REL_WRONG_UNDO = `撤回${FEED_REL_WRONG}`;
 export const REL_WRONG_TOAST = `已标${FEED_REL_WRONG}, 下一轮不按这条关联`;
 export const REL_PANEL_TITLE = "为什么说和你有关 · 推送方读了你的项目与反馈";
 
-type Props = { rel: FeedRel; open: boolean; wrong: boolean; onOpen: (open: boolean) => void; onWrong?: () => void };
+type Props = { rel: FeedRel; open: boolean; wrong: boolean; grouped?: boolean; onOpen: (open: boolean) => void; onWrong?: () => void };
 
-export function FeedRelBlock({ rel, open, wrong, onOpen, onWrong }: Props) {
+export function FeedRelBlock({ rel, open, wrong, grouped, onOpen, onWrong }: Props) {
   const strong = feedRelStrength(rel) === "strong";
-  const tone = strong && !wrong ? TONE.success : TONE.muted;
+  const tone = strong ? TONE.success : TONE.muted;
   return (
     <div className="flex flex-col gap-1.5">
       <Button
@@ -31,14 +32,22 @@ export function FeedRelBlock({ rel, open, wrong, onOpen, onWrong }: Props) {
         className="h-auto w-fit max-w-full justify-start gap-1.5 rounded-full py-0.5 font-normal [&_svg]:size-3.5"
       >
         <Target className={wrong ? "text-muted-foreground" : "text-sem-info"} />
-        <span className="text-muted-foreground">关联</span>
-        <span className={`truncate font-medium text-foreground ${wrong ? "line-through decoration-muted-foreground" : ""}`}>
-          {rel.goal}
-          {rel.area && <span className="font-normal text-muted-foreground"> · {rel.area}</span>}
-        </span>
-        <span className={`rounded px-1 text-[11px] ${strong && !wrong ? "text-sem-success" : "text-muted-foreground"}`} style={{ background: tint(tone, STRENGTH_TINT) }}>
-          {FEED_REL_STRENGTH_TEXT[feedRelStrength(rel)]}
-        </span>
+        {grouped ? (
+          rel.area && <span className="truncate text-muted-foreground">{rel.area} ·</span>
+        ) : (
+          <>
+            <span className="text-muted-foreground">关联</span>
+            <span className={`truncate font-medium text-foreground ${wrong ? "line-through decoration-muted-foreground" : ""}`}>
+              {rel.goal}
+              {rel.area && <span className="font-normal text-muted-foreground"> · {rel.area}</span>}
+            </span>
+            {!wrong && (
+              <span className={`rounded px-1 text-[11px] ${strong ? "text-sem-success" : "text-muted-foreground"}`} style={{ background: tint(tone, STRENGTH_TINT) }}>
+                {FEED_REL_STRENGTH_TEXT[feedRelStrength(rel)]}
+              </span>
+            )}
+          </>
+        )}
         <span className="text-muted-foreground">{feedRelBasisLabel(rel)}</span>
         {open ? <ChevronUp className="text-muted-foreground" /> : <ChevronDown className="text-muted-foreground" />}
       </Button>

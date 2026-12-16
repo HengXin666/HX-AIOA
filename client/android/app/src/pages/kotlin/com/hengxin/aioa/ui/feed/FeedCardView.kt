@@ -59,7 +59,7 @@ fun linkChipText(links: List<Pair<String, String>>): String? = links.firstOrNull
  * 版式按 [FeedItem.shape] 分层 (#710, #663): 打断卡描边 + 顶上 "要你处理" + 要做是唯一的动作; 判断卡判词在标题下一行, 不挤窄标题;
  * 走势卡标题前走势标记, 迷你走势按住读数; 一眼卡行距紧凑; 反馈 (有用 / 噪音… / 收藏 / 用过了 / 标失效) 只在长按的同一份菜单里 (Web 是右键与悬停 ⋯, context-menu.md); 深读卡左侧色条 + 标题前书本, 右下 "读原文" 直接去原站 (不做二次总结, 依据在过渡层里); 热度 / 点赞是次要色。
  * 点卡片 [onOpen] (null), 点卡片上的链接 [onOpen] (那条链接); 深读卡的 "读原文" 走 [onSource] (App 直接开内置浏览器, 没给时同链接); [sparkPin] 固定迷你走势读第几个点 (截图用)。
- * [relPin] 是一开始就展开依据的条目 key (截图用)。
+ * [relPin] 是一开始就展开依据的条目 key (截图用); 首屏里的位置 (新, 组内) 由 [LocalFeedSlot] 给。
  * [readOnly] 是只读的示例 (接入页的模板示例产物, #705, 同 Web 不给 act): 同一张卡, 不给收藏与长按反馈菜单, 不写时间 (演示数据没有发布时刻)。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -82,9 +82,12 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
     val label = marks.facts(it.key).label
     val gap = feedShapeGap(shape)
     var relOpen by androidx.compose.runtime.saveable.rememberSaveable(it.key) { mutableStateOf(relPin == it.key) }
+    // 首屏 (#732) 给的位置: 新到的标 "新", 组里的关联胶囊不重复事名
+    val slot = LocalFeedSlot.current
     val body: @Composable ColumnScope.() -> Unit = {
         if (alert) FeedAlertHead(it.until, Modifier.padding(bottom = 6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            if (slot.fresh) FeedNewMark(Modifier.padding(top = 2.dp, end = 6.dp))
             if (deep) FeedDeepMark(Modifier.padding(top = 2.dp, end = 6.dp))
             if (shape == FeedDeep.SHAPE_TREND) it.series?.let { s -> FeedTrendMark(s, it.verdict, Modifier.padding(top = 2.dp, end = 6.dp)) }
             FeedTitle(it.title, if (judged != null) CARD_TITLE_SP + 1 else CARD_TITLE_SP, dead, Modifier.weight(1f), maxLines = 3)
@@ -106,7 +109,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
         }
         // 带 rel (#732) 时 "与你有关" 换成关联胶囊 (切点 ui.feed.rel), 点开就地展开依据
         val rel = it.rel
-        if (rel != null) FeedRelBlock(rel, marks.relWrong(it.key), relOpen, { o -> relOpen = o }, Modifier.padding(top = gap), onWrong = if (readOnly) null else ({ marks.toggleRel(it.key) }))
+        if (rel != null) FeedRelBlock(rel, marks.relWrong(it.key), relOpen, { o -> relOpen = o }, Modifier.padding(top = gap), grouped = slot.grouped, onWrong = if (readOnly) null else ({ marks.toggleRel(it.key) }))
         else it.why?.let { w -> FeedWhy(w, Modifier.padding(top = gap)) }
         it.quote?.let { q -> FeedQuoteBlock(q, Modifier.padding(top = gap + 2.dp)) }
         it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.rel != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = gap)) }

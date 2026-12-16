@@ -36,17 +36,28 @@ class FeedHomeTest {
         for (i in 0 until cases.length()) {
             val c = cases.getJSONObject(i)
             val wrong = c.getJSONArray("wrong").strings().toSet()
+            val moved = c.getJSONArray("moved").strings().toSet()
             val heads = if (c.optBoolean("noHeads")) emptyMap() else feedHeadsOf(batches)
-            val h = feedHome(items, homeSince(), heads) { it in wrong }
+            val h = feedHome(items, homeSince(), heads, { it in moved }) { it in wrong }
             val e = c.getJSONObject("expect")
             val name = c.getString("name")
             assertEquals(e.getInt("total"), h.total, name)
             assertEquals(e.getInt("fresh"), h.fresh, name)
             assertEquals(e.getJSONArray("interrupts").strings(), h.interrupts.map { it.key }, name)
             val eg = e.getJSONArray("groups").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
-            assertEquals(eg.map { listOf(it.getString("goal"), it.getString("kind"), it.getJSONArray("keys").strings(), it.getInt("fresh"), it.getString("line")) }, h.groups.map { listOf(it.goal, it.kind, it.items.map { x -> x.key }, it.fresh, it.line) }, name)
+            val want = eg.map { listOf(it.getString("id"), it.getString("goal"), it.getString("kind"), it.getJSONArray("keys").strings(), it.getInt("fresh"), it.getString("line"), it.getJSONArray("slots").strings(), it.getJSONArray("moved").strings(), it.getJSONArray("peek").strings(), it.getJSONArray("rest").strings()) }
+            val got = h.groups.map { g ->
+                val (shown, rest) = g.peek(false)
+                listOf(g.id, g.goal, g.kind, g.items.map { x -> x.key }, g.fresh, g.line, g.slots.map { s -> s.it.key }, g.slots.filter { s -> s.moved }.map { s -> s.it.key }, shown.map { s -> s.it.key }, rest.map { x -> x.key })
+            }
+            assertEquals(want, got, name)
             assertEquals(e.getJSONArray("aside").strings(), h.aside.map { it.key }, name)
-            assertEquals(e.getJSONArray("counts").strings(), h.counts, name)
+            assertEquals(e.getJSONArray("newKeys").strings(), items.filter { h.isNew(it) }.map { it.key }, name)
+            assertEquals(e.getString("head"), h.sinceText("12-16 22:40"), name)
+            assertEquals(e.getJSONArray("overview").strings(), h.overview.map { it.text }, name)
+            // 概览各格的新条数加起来等于 "新增 N 条" (r1 评审)
+            assertEquals(h.fresh, h.overview.sumOf { it.fresh }, name)
+            assertEquals(h.groups.first().slots, h.groups.first().peek(true).first, name)
         }
     }
 
@@ -58,7 +69,11 @@ class FeedHomeTest {
         val flat = feedHome(items.filter { it.rel == null || !it.rel!!.strong }, 0)
         assertEquals(0, flat.groups.size)
         assertEquals("共 ${flat.total} 条", flat.sinceText("x"))
-        assertEquals("上次打开 12-16 22:40 之后新增 7 条", feedHome(items, homeSince()).sinceText("12-16 22:40"))
+        assertTrue(flat.overview.isEmpty())
+        assertTrue(items.none { feedHomeIsNew(0, it.ts) }, "第一次打开不标新")
+        val quiet = feedHome(items, FX.getLong("base"))
+        assertEquals("上次打开 12-17 00:00 之后没有新的, 共 ${quiet.total} 条", quiet.sinceText("12-17 00:00"))
+        assertTrue(quiet.overview.all { it.text == it.label }, "没有新的时概览只写名字")
         assertEquals(0L to 100L, feedSeenNext(null, 100))
         assertEquals(0L to 100L, feedSeenNext(0L to 100L, 100 + FEED_SEEN_SAME_MS - 1))
         assertEquals(100L to 100 + FEED_SEEN_SAME_MS, feedSeenNext(0L to 100L, 100 + FEED_SEEN_SAME_MS))
