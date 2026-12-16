@@ -50,6 +50,8 @@ private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
 private const val WALL_DIM = 0.35f
 private const val TALL = 1240
+// 范围截图要看到高级设置里的范围与下面那一句
+private const val SCOPE_H = 1900
 private val SCOPE_PLACE = com.hengxin.aioa.proto.AgentConnect.Place(
     domain = "d:d_fe", project = "j:dev", workspace = "w:hxoa",
     names = mapOf("domain" to "前端", "project" to "开发组", "workspace" to "HX-OA"), rooms = mapOf("domain" to 3, "project" to 6, "workspace" to 14),
@@ -179,7 +181,7 @@ class AppShotsCtxTest {
     @Test fun 接入云Agent用户触发浅色() = shot("41-agent-connect-cloud", dark = false) { AgentConnectView(CLOUD_USER) }
     // 范围 (#723): 群在开发组的前端域里, 高级设置最前是 范围; 群不在域里不列本域
     // 范围 (#723): 群在开发组的前端域里, 高级设置最前是 范围 (层级名与群数); 选了非本群下面一句后果, 本工作区是警告条; 群不在域里不列本域; 不在任何项目里不出范围; 收起时摘要以 "范围 本群" 开头
-    private fun scopeShots(name: String, v: ConnectView) { shot(name, h = TALL) { AgentConnectView(v) }; shot(name, dark = false, h = TALL) { AgentConnectView(v) } }
+    private fun scopeShots(name: String, v: ConnectView) { shot(name, h = SCOPE_H) { AgentConnectView(v) }; shot(name, dark = false, h = SCOPE_H) { AgentConnectView(v) } }
     private fun scoped(pick: String) = CLOUD_USER.copy(place = SCOPE_PLACE, advanced = true, values = CLOUD_USER.values + ("scope" to listOf(pick)))
     @Test fun 接入范围() = scopeShots("41-agent-connect-scope", CLOUD_USER.copy(place = SCOPE_PLACE, advanced = true))
     @Test fun 接入范围本域() = scopeShots("41-agent-connect-scope-domain", scoped("domain"))
