@@ -1,4 +1,4 @@
-import { FEED_ATTENTIONS, FEED_STATUSES, type FeedAttention, type FeedQuote, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, type FeedAttention, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 
 export const TAG_OTHER = "other";
@@ -25,6 +25,8 @@ export type FeedEntry = {
   why?: string;
   quote?: FeedQuote;
   attention?: FeedAttention;
+  // 挂在主人哪件事上与依据 (#732)
+  rel?: FeedRel;
   source: string;
   // 显示用时间: 原帖发布时间, 没有用消息时间
   time: number;
@@ -99,6 +101,7 @@ function entriesOf(m: Message): FeedEntry[] {
         ...(o.why ? { why: o.why } : {}),
         ...(o.quote?.text ? { quote: o.quote } : {}),
         ...(o.attention && (FEED_ATTENTIONS as readonly string[]).includes(o.attention) ? { attention: o.attention } : {}),
+        ...(o.rel ? { rel: o.rel } : {}),
         source,
         time: at > 0 ? at : m.ts,
         ts: m.ts,
@@ -116,6 +119,12 @@ export function feedEntries(messages: Message[]): FeedEntry[] {
     .sort((a, b) => b.seq - a.seq)
     .flatMap(entriesOf)
     .filter((e) => !seen.has(e.key) && Boolean(seen.add(e.key)));
+}
+
+/** 父 Agent 给每件事的结论 (feed.heads, #732): 新推送的优先。 */
+export function feedHeads(messages: Message[]): Map<string, string> {
+  const live = messages.filter((m) => !m.deleted).sort((a, b) => b.seq - a.seq);
+  return feedHeadsOf(live.map((m) => (m.kind === "event" ? m.data?.feed?.heads : undefined)));
 }
 
 export const labelOf = (tags: FeedTag[], id: string) => tags.find((t) => t.id === id)?.label ?? id;

@@ -10,11 +10,12 @@ const LEGACY_ORDER: [keyof LegacyMarks, FeedSignalState][] = [
   ["dead", "dead"],
 ];
 
-export const factsOf = (s: Pick<FeedSignal, "state" | "label" | "note" | "openedAt">): FeedSignalFacts => {
+export const factsOf = (s: Pick<FeedSignal, "state" | "label" | "note" | "rel" | "openedAt">): FeedSignalFacts => {
   const f: FeedSignalFacts = {};
   if (s.state) f.state = s.state;
   if (s.label) f.label = s.label;
   if (s.note) f.note = s.note;
+  if (s.rel) f.rel = s.rel;
   if (s.openedAt) f.openedAt = s.openedAt;
   return f;
 };
@@ -41,8 +42,8 @@ export function legacyUpload(saved: LegacyMarks, group: string, keys: readonly s
 
 export const legacyEmpty = (m: LegacyMarks): boolean => !Object.values(m).some((v) => v && v.length > 0);
 
-/** 撤销: 把 state / label / note 写回改之前的样子 (打开记录不撤)。 */
-export const restoreOf = (before: FeedSignalFacts): Omit<FeedSignalPatch, "group" | "item"> => ({ state: before.state ?? null, label: before.label ?? null, note: before.note ?? null });
+/** 撤销: 把 state / label / note / rel 写回改之前的样子 (打开记录不撤)。 */
+export const restoreOf = (before: FeedSignalFacts): Omit<FeedSignalPatch, "group" | "item"> => ({ state: before.state ?? null, label: before.label ?? null, note: before.note ?? null, rel: before.rel ?? null });
 
 /** 条目显示的状态: 我标了失效就是失效, 否则用推送方给的。 */
 export const shownStatus = (pushed: FeedStatus | undefined, f: FeedSignalFacts): FeedStatus | undefined => (f.state === "dead" ? "dead" : pushed);

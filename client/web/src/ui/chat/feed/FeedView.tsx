@@ -1,6 +1,5 @@
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
-import { Card } from "@hx/ui/ui/card";
-import { feedShape, feedTagsOf, type FeedTag } from "@hx-aioa/protocol";
+import { feedHome, feedShape, feedTagsOf } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Check } from "lucide-react";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -9,13 +8,15 @@ import { useChats } from "../../../app/hooks";
 import { nav, useLoc } from "../../../app/router";
 import { feedExpand, feedExpandedKey } from "../../../core/feed-expand";
 import { chats, titleOf } from "../../../core/chats";
-import { LOCALE, TXT_LOAD_MORE } from "../../../core/constants";
-import { feedEntries, labelOf, TAG_OTHER, type FeedEntry } from "../../../core/feed-items";
+import { TXT_LOAD_MORE } from "../../../core/constants";
+import { feedEntries, feedHeads, labelOf, type FeedEntry } from "../../../core/feed-items";
+import { feedSeenTake } from "../../../core/feed-seen";
 import { feedSignals } from "../../../core/feed-signals";
 import { feedInTab, shownStatus } from "../../../core/feed-signals-model";
 import { PageHeader } from "../../kit/Panes";
 import { KitLoading, KitChips } from "../../kit";
 import { FeedCard } from "./FeedCard";
+import { FeedAside, FeedGroupHead, FeedHomeBar } from "./FeedHome";
 import { useFeedActions } from "./feed-actions";
 import { useFeedFilter, type FeedTab } from "./feed-filter";
 
@@ -30,12 +31,14 @@ const TABS: [FeedTab, string][] = [
 ];
 const EMPTY: Partial<Record<FeedTab, string>> = { fav: "还没有收藏, 点条目右上角的星标或右键收藏", noise: "没有标为噪音的条目" };
 const LIVE = new Set(["ok", "go"]);
-const MAX_STATS = 4;
+// 今天 / 全部按主人的事分组 (#732 首屏, 切点 ui.feed.home); 收藏 / 用过 / 噪音照旧平铺
+const GROUPED = new Set<FeedTab>(["today", "all"]);
 
 const startOfDay = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 const useSignals = () => useSyncExternalStore((fn) => feedSignals.changed.on(fn), () => feedSignals.version);
 
-// 信息流群 (对照安卓 feed/FeedView.kt): 群里所有推送按条目平铺; 今天 / 全部 / 收藏 / 用过 / 噪音, 类别筛选, 只看有效 (筛选记在查询串, feed-filter.ts)
+// 信息流群 (对照安卓 feed/FeedView.kt): 今天 / 全部 / 收藏 / 用过 / 噪音, 类别筛选, 只看有效 (筛选记在查询串, feed-filter.ts)
+// 今天 / 全部是首屏编排 (#732): 顶上 "上次打开之后新增 N 条", 打断卡置顶, 强关联按事分组, 其余进顺便看看 (默认收起); 一条强关联都没有时平铺
 // 标记是本人存服务端的反馈信号 (#678, core/feed-signals.ts), 打开群时取, 本机旧标记顺手搬上去
 // 展开哪一条记在地址里 (切点 ui.feed.expand, #666): #/chat/<群>/<条目 key>, 刷新, 前进后退, 发链接都能回到展开状态
 export default function FeedView({ channel, narrow, onPane }: { channel: string; narrow: boolean; onPane?: () => void }) {
@@ -45,7 +48,8 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   const meta = chats.meta(channel);
   const thread = chats.thread(channel);
   const tags = feedTagsOf(meta).tags;
-  const { tab, kind, live, set } = useFeedFilter();
+  const { tab, kind, live, aside, set } = useFeedFilter();
+  const since = useMemo(() => feedSeenTake(channel), [channel]);
   const open = feedExpandedKey(useLoc());
 
   useEffect(() => {
@@ -72,6 +76,9 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   const kinds = [...tags.map((t) => t.id), ...[...new Set(all.map((e) => e.kind))].filter((k) => !tags.some((t) => t.id === k))];
   // 打断卡 (#710, attention: interrupt) 排在最前, 其余保持原顺序 (sort 是稳定的)
   const shown = inTab.filter((e) => (kind === null || e.kind === kind) && (!live || LIVE.has(shownStatus(e.status, sig(e)) ?? ""))).sort((a, b) => alertFirst(b) - alertFirst(a));
+  const heads = useMemo(() => feedHeads(thread?.items ?? []), [thread?.items]);
+  const home = GROUPED.has(tab) ? feedHome(shown, { since, heads, relWrong: (k) => feedSignals.get(channel, k).rel === "wrong" }) : null;
+  const card = (e: FeedEntry) => <FeedCard key={e.key} e={e} group={channel} tags={tags} open={open === e.key} onOpen={(v) => feedExpand({ channel, key: e.key, open: v })} act={act} />;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -96,12 +103,18 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6">
         <div className="mx-auto grid max-w-5xl gap-3 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]">
-          {tab === "today" && inTab.length > 0 && <Today items={inTab} kinds={kinds} tags={tags} live={(e) => LIVE.has(shownStatus(e.status, sig(e)) ?? "")} />}
+          {home && shown.length > 0 && <FeedHomeBar home={home} />}
           {!thread && <KitLoading />}
           {thread && shown.length === 0 && <p className="col-span-full p-10 text-center text-sm text-muted-foreground">{EMPTY[tab] ?? "这里还没有内容"}</p>}
-          {shown.map((e) => (
-            <FeedCard key={e.key} e={e} group={channel} tags={tags} open={open === e.key} onOpen={(v) => feedExpand({ channel, key: e.key, open: v })} act={act} />
-          ))}
+          {home?.groups.length ? (
+            <>
+              {home.interrupts.map(card)}
+              {home.groups.map((g) => [<FeedGroupHead key={`g:${g.kind}:${g.goal}`} g={g} />, ...g.items.map(card)])}
+              <FeedAside items={home.aside} open={aside} onOpen={(v) => set({ aside: v })} card={card} />
+            </>
+          ) : (
+            shown.map(card)
+          )}
         </div>
         {thread?.more && thread.synced && (
           <div className="p-3 text-center">
@@ -112,39 +125,6 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
         )}
       </div>
       {act.node}
-    </div>
-  );
-}
-
-function Today({ items, kinds, tags, live }: { items: FeedEntry[]; kinds: string[]; tags: FeedTag[]; live: (e: FeedEntry) => boolean }) {
-  const stats = kinds.map((k) => [k, items.filter((e) => e.kind === k).length] as const).filter(([, n]) => n > 0).slice(0, MAX_STATS);
-  const rated = items.filter((e) => e.status);
-  const ok = rated.filter(live).length;
-  return (
-    <Card className="col-span-full p-3 gap-0">
-      <h3 className="flex text-sm font-semibold text-foreground">
-        <span className="flex-1">今天 · {new Date().toLocaleDateString(LOCALE, { month: "numeric", day: "numeric" })}</span>
-        <span className="text-xs font-normal text-muted-foreground">截至 {new Date().toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</span>
-      </h3>
-      {stats.every(([k]) => k === TAG_OTHER) ? (
-        <p className="mt-2 text-xs text-muted-foreground">今天 {items.length} 条都是普通消息, 推送方切到信息流格式后会按类别统计</p>
-      ) : (
-        <div className="mt-3 flex">
-          {stats.map(([k, n]) => (
-            <Stat key={k} label={labelOf(tags, k)} n={n} />
-          ))}
-          {rated.length > 0 && <Stat label="仍有效" n={ok} />}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function Stat({ label, n }: { label: string; n: number }) {
-  return (
-    <div className="flex flex-1 flex-col items-center">
-      <span className="text-2xl font-bold text-foreground">{n}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
     </div>
   );
 }
