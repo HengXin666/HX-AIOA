@@ -43,6 +43,19 @@ function mdImages(text: string): { text: string; media: Obj[] } {
   return media.length ? { text: rest.replace(/\n{3,}/g, "\n\n").trim(), media } : { text, media };
 }
 
+const ABS_URL = /^https?:\/\//i;
+const SIGNED = /[?&](x-amz-signature|signature)=/i;
+const HAS_EXT = /\.[a-z0-9]{1,5}$/i;
+/** 上游 media 里其实是网页链接的一项: 别处的 http(s) 地址, 文件类, 没给类型, 不是签名直链, 路径末段没有扩展名。 */
+export function isPageLink(m: CloudMedia): m is CloudMedia & { url: string } {
+  if (m.kind !== "file" || m.mime || !m.url || !ABS_URL.test(m.url) || SIGNED.test(m.url)) return false;
+  try {
+    return !HAS_EXT.test(new URL(m.url).pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** 一条远端消息 -> 通用块; 文本保持 markdown, 工具调用 / 状态 / 错误各成一块; where 给了附件的相对引用改写成 Hub 代理地址。 */
 export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessage {
   const m = obj(raw);
@@ -64,12 +77,17 @@ export function normalizeMessage(raw: unknown, where?: CloudMediaAt): CloudMessa
   // 只有附件的消息不塞空文本块; 上游给了 media / artifacts 就带上 (取不到就没有)
   const at = where && !where.accountId && str(m.accountId) ? { ...where, accountId: str(m.accountId) } : where;
   const listed = Array.isArray(m.media) ? m.media : Array.isArray(m.artifacts) ? m.artifacts : [];
-  const media = parseCloudMedia([...listed, ...pics.media], at);
+  const parsed = parseCloudMedia([...listed, ...pics.media], at) ?? [];
+  // 网页链接 (GitHub PR, 提交) 上游也放进 media: 当正文链接, 不当附件去取 (取回 html 只会 "没取到")
+  const links = parsed.filter(isPageLink).map((x) => `[${x.name || x.url}](${x.url})`);
+  if (links.length) blocks.splice(text ? 1 : 0, 0, { type: "markdown", text: links.join("\n") });
+  const files = parsed.filter((x) => !isPageLink(x));
+  const media = files.length ? files : undefined;
   const html = renderHtml(blocks);
   return {
     id: str(m.id),
     role: str(m.role).toLowerCase() === "user" ? "user" : "assistant",
-    text: text || blocks.filter((b) => b.type === "error").map((b) => (b as { text: string }).text).join("\n") || mediaText(media),
+    text: text || links.join("\n") || blocks.filter((b) => b.type === "error").map((b) => (b as { text: string }).text).join("\n") || mediaText(media),
     blocks,
     createdAt: num(m.createdAt),
     ...(html ? { html } : {}),

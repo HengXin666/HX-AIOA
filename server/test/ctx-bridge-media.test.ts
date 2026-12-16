@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ctxMention, type CloudMessage, type CtxGrantTarget, type EventInput, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { MEDIA_GIVE_UP_MS, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { BRIDGE_POLL_MS, MEDIA_GIVE_UP_MS, fireBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage, turnParts } from "../src/cloud-agent/render";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { CtxService } from "../src/ctx/service";
@@ -72,7 +72,7 @@ async function setup(upstream: Upstream) {
   await ctx.bridged("gw", "m1", [{ type: "markdown", text: "先画一下" }], true);
   const t0 = Date.now();
   await watchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0 }, t0);
-  const fire = (at = t0 + 15_000) => fireBridge(() => ({ ...svc, messages: async () => msgs }) as never, store, pctx, at);
+  const fire = (at = t0 + BRIDGE_POLL_MS) => fireBridge(() => ({ ...svc, messages: async () => msgs }) as never, store, pctx, at);
   const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
   const card = (): MsgCard => {
     const all = mine();
@@ -134,7 +134,7 @@ test("回复里的附件 (#696): 类型不允许的只留名字, 上游 404 (可
   await k.fire();
   assert.deepEqual(shape(k.card()), ["先画一下", "见附件 [图片] gone.png… | [文件] r.pdf* | [文件] x.html"]);
   const w = k.store.list()[0]!;
-  assert.equal(w.mediaAt, k.t0 + 15_000 + 5_000, "5 秒后再取");
+  assert.equal(w.mediaAt, k.t0 + BRIDGE_POLL_MS + 5_000, "5 秒后再取");
   assert.equal(w.next, w.mediaAt, "闹钟按早的那个");
   await k.ctx.bridgeEnd("gw", "m1");
   assert.deepEqual(shape(k.card()), ["先画一下", "见附件 [图片] gone.png | [文件] r.pdf* | [文件] x.html"], "定稿时还在取的写取不到");
@@ -158,7 +158,7 @@ test("上游晚生成的图 (#713): 先 404 时占位留着正在取并退避再
   await k.fire(at);
   assert.deepEqual(shape(k.card()), ["先画一下", "图来了 [图片] late.png* | [图片] never.png…"], "生成好了原地换成图");
   assert.equal(k.store.list()[0]!.mediaAt! - at, 20_000, "每取一次退一档 (5, 10, 20 秒...)");
-  at = k.t0 + 15_000 + MEDIA_GIVE_UP_MS;
+  at = k.t0 + BRIDGE_POLL_MS + MEDIA_GIVE_UP_MS;
   await k.fire(at);
   assert.deepEqual(shape(k.card()), ["先画一下", "图来了 [图片] late.png* | [图片] never.png"], "10 分钟还取不到写没取到");
   assert.equal(k.card().state, "done", "附件都有结果了才定稿");
@@ -184,4 +184,17 @@ test("回复正文里的 Markdown 图片 (Agent 贴链接而不是 media): 抽�
   assert.equal(m.text, "看 A 图\n\n完");
   assert.deepEqual(m.media?.map((x) => [x.kind, x.name, x.url?.startsWith("https://cdn.test/") || x.url?.includes("ref=harkatt")]), [["image", "布局 A", true], ["image", "b.png", true]]);
   assert.equal(normalizeMessage({ id: "s", role: "assistant", text: "[链接](https://x.test) 与 ![本地](a.png)" }).media, undefined, "普通链接与相对路径不当附件");
+});
+
+test("回复里的网页链接 (#729): 上游放进 media 的 GitHub PR / 提交当正文链接, 不当附件去取, 卡上不出没取到", async () => {
+  const k = await setup({ "harkatt://a/p.png": { status: 200, size: 3 } });
+  k.add("r2", "assistant", { text: "#165 已合入", media: [{ kind: "file", path: "https://github.com/o/r/pull/165", name: "165" }, { kind: "file", path: "https://github.com/o/r/commit/ffa7a62", name: "ffa7a62" }, pic("harkatt://a/p.png", "p.png")] });
+  await k.fire();
+  assert.deepEqual(shape(k.card()), ["先画一下", "#165 已合入", "[165](https://github.com/o/r/pull/165)\n[ffa7a62](https://github.com/o/r/commit/ffa7a62)", "[图片] p.png*"]);
+  assert.deepEqual(k.fetched, ["harkatt://a/p.png"], "只取真附件");
+  const only = normalizeMessage({ id: "x", role: "assistant", media: [{ kind: "file", path: "https://github.com/o/r/pull/1", name: "1" }] });
+  assert.equal(only.text, "[1](https://github.com/o/r/pull/1)");
+  assert.equal(only.media, undefined);
+  const keep = normalizeMessage({ id: "y", role: "assistant", media: [{ kind: "file", path: "https://bucket.s3.amazonaws.com/k?X-Amz-Signature=1", name: "k" }, { kind: "file", path: "https://x.org/a.pdf", name: "a.pdf" }] });
+  assert.equal(keep.media?.length, 2, "签名直链与带扩展名的仍是附件");
 });
