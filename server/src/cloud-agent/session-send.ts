@@ -45,7 +45,9 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
     const t = x.grant.target;
     const owner = t?.gateway ? hub.ownerOf(t.gateway) : null;
     if (!x.allowed || !t || owner === null || owner !== x.grant.uid) return next();
-    const list = await hub.of(owner).messages(t.gateway, t.agentId, t.accountId && t.projectId ? { accountId: t.accountId, projectId: t.projectId } : {}, x.limit);
+    // 范围令牌每群一个对话 (#723): 有本群的对话取它
+    const s = x.session ?? (t.accountId && t.projectId ? { accountId: t.accountId, projectId: t.projectId } : null);
+    const list = await hub.of(owner).messages(t.gateway, t.agentId, s ?? {}, x.limit);
     return { items: recordItems(list, x.mid) };
   },
 };
