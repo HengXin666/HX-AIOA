@@ -1,6 +1,8 @@
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@hx/ui/ui/chart";
 import { formatCompact } from "@hx/ui/data";
-import { Bar, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
+import { useId } from "react";
+import { Area, AreaChart, Bar, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
+import { TONE } from "./tone.gen";
 
 // 柱 + 线 + 额度线 (#215): 对齐安卓 ComboChart(limit, ticks, tipLabel, tipValue)。
 // 线 (累计, 预计) 与额度线共用左边的主轴; 柱 (每段增量) 用右边的次轴, 两轴都分 4 格且网格线对齐。
@@ -242,5 +244,70 @@ export function KitCombo({
       </ChartContainer>
       {legend && <KitComboLegend bars={bars} lines={lines} limit={limit?.label} refs={refs} />}
     </div>
+  );
+}
+
+const SPARK_FILL = 0.3;
+const SPARK_STROKE = 1.75;
+const SPARK_DOT_R = 3;
+// 读数竖线用线的颜色加虚线: 迷你图很矮, 淡了看不出落在哪个点
+const SPARK_CURSOR_W = 1.5;
+const SPARK_CURSOR_DASH = "3 2";
+// 迷你图只有 36 高: 提示浮在曲线上方 (同安卓气泡与微信支付账单), 不盖住下面的数值行; 横向跟着鼠标
+const SPARK_ESCAPE = { x: false, y: true } as const;
+const SPARK_TIP_LIFT = 56;
+
+/**
+ * 迷你走势 + 读数 (对齐安卓 MiniSpark 的 tip): 外观同 HX-UI Sparkline (无轴, 淡填充), 鼠标悬停出线色虚竖线, 最近的点与 KitCombo 同款提示 (浮在曲线上方);
+ * shape 是画图用的值 (如 sparkShape 抬过底的), values 是真值, 提示里的数按真值写; 没给 tipLabel / tipValue 时写第几个点与原数。
+ */
+export function KitSpark({
+  values,
+  shape = values,
+  color = TONE.primary,
+  height = 36,
+  tipLabel = (i) => `第 ${i + 1} 个点`,
+  tipValue = (v) => String(v),
+}: {
+  values: number[];
+  shape?: number[];
+  color?: string;
+  height?: number;
+  tipLabel?: (i: number) => string;
+  tipValue?: (v: number, i: number) => string;
+}) {
+  const id = useId().replace(/:/g, "");
+  const data = values.map((v, i) => ({ i, v, s: shape[i] ?? v }));
+  const config: ChartConfig = { s: { label: "", color } };
+  return (
+    <ChartContainer config={config} className="aspect-auto w-full" style={{ height }}>
+      <AreaChart data={data} margin={{ top: 2, bottom: 2, left: 0, right: 0 }}>
+        <defs>
+          <linearGradient id={`ks-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={SPARK_FILL} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <ChartTooltip
+          allowEscapeViewBox={SPARK_ESCAPE}
+          position={{ y: -SPARK_TIP_LIFT }}
+          cursor={{ stroke: color, strokeWidth: SPARK_CURSOR_W, strokeDasharray: SPARK_CURSOR_DASH }}
+          content={
+            <ChartTooltipContent
+              hideIndicator
+              labelFormatter={(_, p) => {
+                const i = (p?.[0]?.payload as { i?: number } | undefined)?.i;
+                return i === undefined ? "" : tipLabel(i);
+              }}
+              formatter={(_, __, item) => {
+                const r = item.payload as { i: number; v: number };
+                return <span className="font-mono text-sem-text tabular-nums">{tipValue(r.v, r.i)}</span>;
+              }}
+            />
+          }
+        />
+        <Area dataKey="s" type="monotone" stroke={color} strokeWidth={SPARK_STROKE} fill={`url(#ks-${id})`} activeDot={{ r: SPARK_DOT_R, fill: color, stroke: "var(--sem-card)" }} isAnimationActive={false} />
+      </AreaChart>
+    </ChartContainer>
   );
 }

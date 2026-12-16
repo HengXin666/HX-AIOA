@@ -139,7 +139,7 @@ async function clearChat(c: ReqCtx): Promise<Response> {
   return json({ deleted, cleared } satisfies ChatCleared);
 }
 
-type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; mode?: AgentMode; product?: CloudProduct };
+type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; feed?: boolean; mode?: AgentMode; product?: CloudProduct };
 // 只在新建时生效; 旧客户端 PATCH 时还会带, 收下但不改, 绝不 400 (#585)
 const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product", "target"] as const;
 
@@ -159,6 +159,11 @@ function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | strin
   const task = typeof raw.task === "string" && raw.task.trim() ? raw.task.trim().slice(0, MAX_AGENT_TASK) : undefined;
   if (task) out.job = { task };
   if (typeof raw.autoMajor === "boolean") out.autoMajor = raw.autoMajor;
+  // 推送按信息流显示 (#710): 同令牌只存 false, 打开即清掉
+  if (raw.feed !== undefined) {
+    if (typeof raw.feed !== "boolean") return "feed 要是布尔值";
+    out.feed = raw.feed ? undefined : false;
+  }
   // 接法只在新建时定 (#168), 不写为完整接入; PATCH 里带的一律忽略, 不校验也不报错 (#585)
   if (!partial && raw.mode !== undefined) {
     if (!AGENT_MODES.includes(raw.mode as AgentMode)) return `mode 只能是 ${AGENT_MODES.join(" / ")}`;

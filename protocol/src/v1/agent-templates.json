@@ -23,6 +23,7 @@
             "kind": "deal",
             "status": "ok",
             "summary": "新老用户都能买, 限量 500 台; 比 90 天前的 ¥168 便宜 41%, 也低于之前最低的 ¥129。",
+            "why": "你上个月说想要一台香港机跑代理, 预算 ¥150 内",
             "url": "https://example.com/deals/vps-99",
             "verdict": {
               "text": "值",
@@ -61,7 +62,7 @@
         "local"
       ],
       "cadence": "每天 8:00",
-      "task": "整理过去 24 小时的科技和 AI 资讯 (Hacker News 首页, linux.do 热门, 我关注的几个博客), 合并同一件事的多篇报道, 每条一句结论加原文链接, 最多 10 条, 按重要程度排; 发到「{群名}」",
+      "task": "整理过去 24 小时的科技和 AI 资讯 (Hacker News 首页, linux.do 热门, 我关注的几个博客), 合并同一件事的多篇报道, 每条一句结论, 一句为什么和我有关, 有金句就带原话和出处楼层, 加原文链接, 最多 10 条, 按重要程度排; 发到「{群名}」",
       "once": "把我贴的这几篇文章或链接整理成一份简报: 合并同一件事的多篇报道, 每条一句结论加原文链接, 按重要程度排",
       "sample": {
         "source": "Hacker News",
@@ -72,6 +73,11 @@
             "title": "某开源模型发布 32B 新版, 代码评测追平闭源旗舰",
             "kind": "news",
             "summary": "3 篇报道合并; 权重已放出, 许可证允许商用, 本地 24G 显存可跑量化版。",
+            "why": "你在找能本地跑的写代码模型, 显卡是 24G",
+            "quote": {
+              "text": "量化到 4bit 后在 4090 上 38 token/s, 补全质量和闭源旗舰差不多",
+              "where": "HN 评论 · 312 赞"
+            },
             "url": "https://example.com/news/model-32b",
             "replies": 128,
             "links": [
@@ -94,7 +100,7 @@
         "local"
       ],
       "cadence": "每 1 小时",
-      "task": "盯这几个来源的新动态: 某博主的 X 账号, 某项目的公告页, 某论坛版主的帖子 (把链接换成你要盯的); 每轮只报和上一轮比新增或变了的内容, 写清谁, 什么变了, 原链接; 没变化就不出声",
+      "task": "盯这几个来源的新动态: 某博主的 X 账号, 某项目的公告页, 某论坛版主的帖子 (把链接换成你要盯的); 每轮只报和上一轮比新增或变了的内容, 写清谁, 什么变了, 为什么和我有关, 原链接; 要我马上处理的标成打断; 没变化就不出声",
       "once": "帮我看一下这个页面或账号 (把链接贴在 @ 后面) 最近有什么新动态: 写清谁, 什么变了, 原链接, 对我有没有影响",
       "sample": {
         "source": "公告页",
@@ -106,12 +112,10 @@
             "kind": "news",
             "status": "go",
             "summary": "公告下月 1 日生效; 已付费用户不受影响。",
-            "url": "https://example.com/watch/notice",
-            "verdict": {
-              "text": "要处理",
-              "tone": "warning",
-              "note": "你在用免费版, 生效前考虑换方案或备用账号"
-            }
+            "why": "你的两个脚本在用它的免费版, 每月大约 600 次",
+            "attention": "interrupt",
+            "todo": "下月 1 日前换付费方案或备用账号",
+            "url": "https://example.com/watch/notice"
           }
         ]
       }
@@ -144,6 +148,7 @@
             "kind": "restock",
             "status": "ok",
             "summary": "自营有货, 限购 2 件; 是 30 天最低价。",
+            "why": "你设的目标价是 ¥900",
             "url": "https://example.com/restock/ddr5",
             "verdict": {
               "text": "现在买",
@@ -194,6 +199,11 @@
             "kind": "oss",
             "status": "ok",
             "summary": "影响 7.0 到 7.2.0 的开发服务器 (--host 对外开放时), 生产构建不受影响。",
+            "why": "你的 3 个仓库在用 vite 7.1, 开发机对局域网开放",
+            "quote": {
+              "text": "server.fs.deny 可被 /@fs/ 加双斜杠绕过, 能读到项目外的任意文件",
+              "where": "安全公告 GHSA"
+            },
             "todo": "升到 7.2.1",
             "url": "https://example.com/deps/vite-advisory",
             "verdict": {
@@ -232,6 +242,7 @@
             "title": "示例公司 (DEMO) 财报超预期, 盘后涨 8%",
             "kind": "news",
             "summary": "营收同比 +42%, 存储业务毛利创新高, 下季指引上调。不构成投资建议。",
+            "why": "你持有 DEMO, 仓位约 12%",
             "url": "https://example.com/stocks/demo-earnings",
             "verdict": {
               "text": "观望",

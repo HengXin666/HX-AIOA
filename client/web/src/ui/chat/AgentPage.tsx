@@ -109,7 +109,7 @@ export function AgentPage({ channel, sourceId, tab: initial = "access", onClose 
             <AccessPanel channel={channel} a={a} listening={listening} now={now} onSettings={() => setTab("settings")} />
           </TabsContent>
           <TabsContent value="settings" className="mt-0">
-            <AgentBasics channel={channel} a={a} patch={(p) => void patch(p)} />
+            <AgentBasics channel={channel} a={a} patch={patch} />
           </TabsContent>
           <TabsContent value="runs" className="mt-0">
             <AgentRunsTab channel={channel} a={a} now={now} onLeave={onClose} />

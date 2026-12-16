@@ -85,6 +85,8 @@ export type ChatAgent = {
   // 接入版本: 插件 skill 升大号时加 1, Agent 下次 hxaioa update 时一并记上; 拨大更新自动执行开关不再改它 (#166)
   setup?: number;
   autoMajor?: boolean;
+  // 推送里的信息流是否显示成卡片 (#710, 同令牌的 feed): 没存按开, 显式 false 才按原文
+  feed?: boolean;
   trigger?: AgentTrigger;
   lastRun?: number;
   // 自适应定时 (#161): 上次重算与之后的触发次数, 每轮开始时与 lastRun 一起写

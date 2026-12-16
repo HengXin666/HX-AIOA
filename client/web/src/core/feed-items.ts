@@ -1,4 +1,4 @@
-import { FEED_STATUSES, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { FEED_ATTENTIONS, FEED_STATUSES, type FeedAttention, type FeedQuote, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 
 export const TAG_OTHER = "other";
@@ -21,6 +21,10 @@ export type FeedEntry = {
   series?: FeedSeries;
   verdict?: FeedVerdict;
   detail?: ViewNode[];
+  // 与你有关, 金句, 注意力分层 (#710, #663)
+  why?: string;
+  quote?: FeedQuote;
+  attention?: FeedAttention;
   source: string;
   // 显示用时间: 原帖发布时间, 没有用消息时间
   time: number;
@@ -37,6 +41,21 @@ const WAN = 10_000;
 /** 计数: 一万以下原样, 以上写 "3.9万" (同安卓 countText)。 */
 export function countText(n: number): string {
   return n < WAN ? String(n) : `${(n / WAN).toFixed(1).replace(/\.0$/, "")}万`;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** 月-日 补零 (同安卓 FeedDeep.stamps / feedTime): "12-06"。 */
+export const monthDay = (d: Date): string => `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/** 时:分 补零: "08:05"。 */
+export const clock = (d: Date): string => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+/** 卡片上的时间 (同安卓 feedTime): 今年内 "12-06 14:03", 往年带年份。 */
+export function feedTime(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  const day = `${monthDay(d)} ${clock(d)}`;
+  return d.getFullYear() === new Date(now).getFullYear() ? day : `${d.getFullYear()}-${day}`;
 }
 
 function entriesOf(m: Message): FeedEntry[] {
@@ -69,6 +88,9 @@ function entriesOf(m: Message): FeedEntry[] {
         ...(o.series ? { series: o.series } : {}),
         ...(o.verdict ? { verdict: o.verdict } : {}),
         ...(o.detail?.length ? { detail: o.detail } : {}),
+        ...(o.why ? { why: o.why } : {}),
+        ...(o.quote?.text ? { quote: o.quote } : {}),
+        ...(o.attention && (FEED_ATTENTIONS as readonly string[]).includes(o.attention) ? { attention: o.attention } : {}),
         source,
         time: at > 0 ? at : m.ts,
         ts: m.ts,

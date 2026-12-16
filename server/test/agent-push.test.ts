@@ -133,3 +133,22 @@ test("仅推送的 Agent 第一次推送成功就算已接入, 群里说一次 \
   assert.deepEqual(said[0]!.source, { id: "s_kp", name: "kp", type: "agent" });
   assert.deepEqual(frames, [{ t: "agent_joined", channel: CH, ref: "kp", name: "kp" }]);
 });
+
+test("定时巡群的 回复按信息流展示 (#710): PATCH feed 只存 false, 打开即清掉, 不是布尔拒收, 不动指令版本", async () => {
+  const { core, chats } = setup();
+  const made = await create(core, { name: "早报", reads: [CH], mode: "push", task: "看帖" });
+  const keyId = made.body.agent.keyId;
+  const patch = async (body: unknown) => {
+    const url = new URL(`${BASE}/api/v1/chats/${CH}/agents/${keyId}`);
+    const r = CHAT_ROUTES.find((x) => x.method === "PATCH" && x.re.test(url.pathname))!;
+    const res = await r.handler({ req: new Request(url, { method: "PATCH", body: JSON.stringify(body) }), url, params: r.re.exec(url.pathname)!.slice(1), who: { owner: true } as unknown as Principal, core });
+    return res.status;
+  };
+  const pending = chats.chat(CH)!.agents![0]!.pending;
+  assert.equal(await patch({ feed: false }), 200);
+  assert.equal(chats.chat(CH)!.agents![0]!.feed, false);
+  assert.equal(chats.chat(CH)!.agents![0]!.pending, pending, "开关不改指令, 不用重新报到");
+  assert.equal(await patch({ feed: true }), 200);
+  assert.equal(chats.chat(CH)!.agents![0]!.feed, undefined);
+  assert.equal(await patch({ feed: "off" }), 400);
+});

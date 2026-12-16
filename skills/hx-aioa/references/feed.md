@@ -17,6 +17,8 @@ hxaioa api POST /api/v1/messages '{"feed":{"source":"LinuxDO","items":[{"id":"pr
 - `at` 原帖发布时间 (ISO 或毫秒), 不写用推送时间; 动态定时按它学来源的活跃时段, 能拿到就一定写
 - `links` 最多 4 个 `{label,url}`; `url` 是原帖; `site` 不写时取 `url` 的域名
 - `id` 写稳定值: 之后的轮次再推同一 id 时只保留最新, 已失效的可以带 `status: dead` 再推一次; 同一轮里不为改措辞重推
+- 依据 (都可选): `series` 一条走势 (2 到 240 个数, `from`/`to` 或逐点 `at`, `label`, `currency` 或 `unit`, 参考线 `low`/`high`), `verdict` 判词 `{text, tone, note}` (text 12 字内), `detail` 点开后的只读插件界面节点 (每条 32KB 内)
+- `why` 一句为什么和主人有关 (200 字内); `quote` 金句 `{text, where}` (原话加楼层或出处, where 20 字内); `attention` 注意力分层 `interrupt` 打断 / `glance` 一眼 / `deep` 深读, 不写按内容推断
 
 ## 卡片写法
 
@@ -26,7 +28,9 @@ hxaioa api POST /api/v1/messages '{"feed":{"source":"LinuxDO","items":[{"id":"pr
 - `summary` 首句以 "结论:" 开头, 后面接依据 (数字, 对比, 反馈); 父 Agent 做周报时按这一句聚合
 - 每个数字和判断的出处放进 `links` (或 `url`); 没有出处的写 "未核实" 并用 `status: doubt`
 - `id` 写 `<类>:<主体>` (如 `price:ddr5-16g`, `oss:owner/repo`, `deal:asus-ai-pro`): 同一主体每次推覆盖旧卡, 父 Agent 按 id 把几周的卡片连成一条线
-- 序列, 对比表, 截图在卡片里还没有专用字段: 序列压进 `summary` (本群有插件视图时完整数值写进列表行的 `spark`, 至多 240 个数), 对比写进 `summary`, 截图放直链进 `links`。卡片的扩展字段等 issue #663
+- 卡片顺序是 标题 → 与你有关 → 金句 → 来源: 每条写 `why`; 结论来自回复或评论时带 `quote` 原话与楼层, 不转述
+- 序列写进 `series`, 结论写进 `verdict`, 对比表与截图写进 `detail` (table, image); 两端按这些字段把卡片画成走势 / 判断 / 深读 / 一眼几种样子
+- 要主人现在就处理的才写 `attention: "interrupt"`, `todo` 写唯一要做的事; 一轮至多一两条, 多了就不算打断
 
 ## 标签 (kind)
 

@@ -6,6 +6,7 @@ import com.hengxin.aioa.kit.HomeSection
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.ui.groupinfo.FeedReplyRow
 import com.hengxin.aioa.ui.groupinfo.GiSection
 import com.hengxin.aioa.Constants
 import androidx.compose.foundation.layout.Arrangement
@@ -81,7 +82,7 @@ fun readsNames(group: String, reads: List<String>, title: (String) -> String): S
 
 /**
  * Agent 设置 (#137, 按 #117 定论): 云 Agent 靠 skill 干活, 记忆在它自己那边, 触发方式由它上报。
- * 能改的只有名字, 可读的群, 大更新自动执行; 其余只读; 操作是复制接入语, 重新接入, 移出本群。
+ * 能改的只有名字, 可读的群, 回复按信息流展示, 大更新自动执行; 其余只读; 操作是复制接入语, 重新接入, 移出本群。
  */
 @Composable
 fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: () -> Unit) {
@@ -152,6 +153,12 @@ fun AgentSettingsPage(model: ChatModel, group: String, keyId: String, onBack: ()
             GiValue("名字", shown, false) { layer = Layer.Edit }
             a.sourceId?.let { sid -> GiValue("头像", if (Senders.avatarOf(sid) != null) "已设置" else "默认", true) { layer = Layer.Sender(sid) } }
             GiValue("可读的群", readsNames(group, a.reads, dir::title) + (a.plugin?.let { " · 插件 $it" } ?: ""), true) { layer = Layer.Edit }
+            // 回复按信息流展示 (#710, 同用户触发的 Agent 管理弹层那一行): 先显示再写, 失败退回并提示
+            var feed by remember(a.feed) { mutableStateOf(a.feed) }
+            FeedReplyRow(feed, true) { on ->
+                feed = on
+                scope.launch { dir.setAgentFeed(group, a.keyId, on)?.let { err -> feed = !on; dir.error = err } }
+            }
         }
         AgentRunSection(group, a, now)
         AgentVersionSection(group, a, now) { layer = Layer.Auto(it) }

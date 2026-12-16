@@ -1,5 +1,5 @@
 // 群资料里 Agent 管理弹层的纯逻辑自测: node --import tsx client/web/src/ui/chat/info/bot-manage.check.ts (不进应用包)
-import { archiveOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetValueOf } from "./model";
+import { archiveOn, feedOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetValueOf } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -22,5 +22,6 @@ ok(targetFallback({ gateway: "gw3", agentId: "a7" }) === "网关 gw3 / Agent a7"
 ok(targetValueOf({ gateway: "gw1", agentId: "a1" }) === "gw1/a1" && targetValueOf(undefined) === TARGET_AUTO, "当前值: 账号或自动");
 ok(targetOptionLabel(options[0]!) === "家里 / Hark · 工作中" && targetOptionLabel(options[1]!) === "家里 / Grok · 有未读" && targetOptionLabel(options[2]!) === "家里 / Muse · 空闲", "候选 label 带状态, 没状态写空闲");
 ok(archiveOn({}) && archiveOn({ archive: true }) && !archiveOn({ archive: false }), "回复归档默认开, 只有显式 false 才关");
+ok(feedOn({}) && feedOn({ feed: true }) && !feedOn({ feed: false }), "回复按信息流展示默认开, 只有显式 false 才关");
 
 console.log(`bot-manage.check: ${n} 项通过`);

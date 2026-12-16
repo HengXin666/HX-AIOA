@@ -398,6 +398,24 @@ test("桥接回复是信息流 (#705): 代码块里的 FeedData 拆成一条 dat
   assert.equal((last as { data?: { feed?: unknown } }).data?.feed, undefined, "不是信息流的代码块照文字发");
 });
 
+test("回复按信息流展示 (#710): 这个 Agent 关掉后信息流 JSON 按原文留在回复里, 不拆卡; 再打开照旧拆", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  t.ctx.store.update({ ...t.ctx.store.grant(hark)!, feed: false });
+  const seq = await t.say(PEER, [hark], "@Hark 查下内存价格");
+  const raw = `查到一条:\n\n\`\`\`json\n${JSON.stringify({ feed: { items: [{ title: "DDR5 32G 跌到 ¥899" }] } })}\n\`\`\``;
+  assert.equal(await t.ctx.bridged("gw", "m1", md(raw), true), true);
+  const after = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.seq > seq);
+  assert.equal(after.length, 1, "只有回复本身");
+  assert.equal((after[0] as { data?: { feed?: unknown } }).data?.feed, undefined, "没拆出信息流");
+  assert.match(JSON.stringify(after[0]), /DDR5 32G/, "JSON 原文还在回复里");
+  t.ctx.store.update({ ...t.ctx.store.grant(hark)!, feed: undefined });
+  const seq2 = await t.say(PEER, [hark], "@Hark 再查");
+  assert.equal(await t.ctx.bridged("gw", "m2", md(raw), true), true);
+  const again = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.seq > seq2);
+  assert.ok(again.some((e) => (e as { data?: { feed?: unknown } }).data?.feed), "打开后照旧拆卡");
+});
+
 // #712: 上游此刻在做什么, 回调前就开张回合卡; 每段与卡头带时间; 执行记录按 "接入人或能 @ 它" 给
 test("上游动态 (#712): 转发后看网关 Agent 动态, 回合卡与工作状态写它在做什么; 回调接在同一张卡; 落定后不再写; 时间盖在每段上", async () => {
   const t = setup();

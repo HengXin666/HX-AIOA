@@ -77,6 +77,7 @@ class CtxStore {
           if (b.id !== botId) return b;
           const next = { ...b };
           if (p.archive !== undefined) next.archive = p.archive;
+          if (p.feed !== undefined) next.feed = p.feed;
           if (p.target !== undefined) {
             if (p.target === null) delete next.target;
             else next.target = p.target;

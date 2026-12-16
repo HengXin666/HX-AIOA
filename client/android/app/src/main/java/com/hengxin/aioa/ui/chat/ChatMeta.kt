@@ -75,6 +75,8 @@ data class ChatAgent(
     val skills: com.hengxin.aioa.ui.agents.SkillReport? = null,
     val setup: Int? = null,
     val autoMajor: Boolean = false,
+    /** 推送里的信息流显示成卡片 (#710), 只有服务端显式 false 是关。 */
+    val feed: Boolean = true,
     val trigger: com.hengxin.aioa.ui.agents.AgentTrigger? = null,
     val lastRun: Long? = null,
     /** 已在群里提醒过的大版本缺失, 如 "hengxin666.todo@2:new"。 */
@@ -139,6 +141,7 @@ fun parseAgent(o: JSONObject): ChatAgent = ChatAgent(
     skills = com.hengxin.aioa.ui.agents.parseSkillReport(o.optJSONObject("skills")),
     setup = if (o.has("setup")) o.optInt("setup") else null,
     autoMajor = o.optBoolean("autoMajor"),
+    feed = o.optBoolean("feed", true),
     trigger = com.hengxin.aioa.ui.agents.parseTrigger(o.optJSONObject("trigger")),
     lastRun = optLongOrNull(o, "lastRun"),
     warned = strings(o.optJSONArray("warned")),

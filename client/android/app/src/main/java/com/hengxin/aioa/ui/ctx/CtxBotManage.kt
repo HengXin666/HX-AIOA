@@ -19,7 +19,7 @@ import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
 import kotlinx.coroutines.launch
 
 /**
- * 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档开关乐观更新, 失败回滚;
+ * 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档与回复按信息流展示 (#710) 两个开关乐观更新, 失败回滚;
  * 结束不在这里 (行尾那个按钮). 画法在 pages 的 CtxBotManageView, 这里只接状态与接口.
  */
 @Composable
@@ -29,6 +29,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
     val scope = rememberCoroutineScope()
     var target by remember(bot.id, bot.target) { mutableStateOf(bot.target) }
     var archive by remember(bot.id, bot.archive) { mutableStateOf(bot.archive != false) }
+    var feed by remember(bot.id, bot.feed) { mutableStateOf(bot.feed != false) }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<CtxGrantTarget?>(null) }
@@ -61,6 +62,16 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             busy = false
         }
     }
+    fun flipFeed(on: Boolean) {
+        if (busy) return
+        feed = on
+        err = ""
+        busy = true
+        scope.launch {
+            api.patchBotFeed(id, on).onSuccess { feed = it.feed != false; onChanged() }.onFailure { feed = !on; err = it.message ?: "没存上, 已恢复" }
+            busy = false
+        }
+    }
     CtxBotManageView(
         data = CtxBotManageData(
             name = bot.name,
@@ -70,12 +81,14 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             targets = targets,
             target = target,
             archive = archive,
+            feed = feed,
         ),
         busy = busy,
         err = err,
         onClose = onClose,
         onPick = { pick(it) },
         onFlip = { flip(it) },
+        onFeed = { flipFeed(it) },
         // #711: 接入人换头像, 先上传拿 id 再改令牌; 全群 @ 候选, 消息, 成员栏同一张
         face = com.hengxin.aioa.ui.chat.rememberAgentFace(bot.face),
         onAvatar = { img ->

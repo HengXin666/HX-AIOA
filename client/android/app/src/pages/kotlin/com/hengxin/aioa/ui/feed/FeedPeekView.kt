@@ -81,6 +81,9 @@ fun FeedPeekBody(it: FeedItem, marks: FeedMarkStore, focus: Pair<String, String>
         SelectionContainer(Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 FeedTitle(it.title, PEEK_TITLE_SP, st == ST_DEAD, Modifier.padding(top = 4.dp))
+                // 与你有关, 金句 (#710): 同卡片顺序, 过渡层里不截断
+                it.why?.let { w -> FeedWhy(w, Modifier.padding(top = 8.dp)) }
+                it.quote?.let { q -> FeedQuoteBlock(q, Modifier.padding(top = 10.dp), sizeSp = 14) }
                 it.summary?.let { s -> Paragraph(s, c.text, 15, modifier = Modifier.padding(top = 8.dp)) }
                 it.todo?.let { s ->
                     Row(Modifier.padding(top = 12.dp).fillMaxWidth().liuliWash(BOX).padding(12.dp)) {

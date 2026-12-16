@@ -21,6 +21,8 @@ data class FeedSeries(
     val high: FeedRef? = null,
 )
 data class FeedVerdict(val text: String, val tone: String? = null, val note: String? = null)
+/** 金句 (#663, 同协议 FeedQuote): 原帖或回复里最有用的一句原话, where 是出处 (如 "23 楼")。 */
+data class FeedQuote(val text: String, val where: String? = null)
 data class FeedSeriesStats(val first: Double, val last: Double, val min: Double, val minAt: Int, val max: Double, val maxAt: Int, val change: Double)
 
 object FeedDeep {
@@ -44,6 +46,42 @@ object FeedDeep {
     }
 
     fun verdict(o: JSONObject?): FeedVerdict? = o?.s("text")?.let { FeedVerdict(it, o.s("tone"), o.s("note")) }
+
+    fun quote(o: JSONObject?): FeedQuote? = o?.s("text")?.let { FeedQuote(it, o.s("where")) }
+
+    // 注意力分层 (#663, 同协议 FEED_ATTENTIONS): 认不出的当没写
+    const val ATTENTION_INTERRUPT = "interrupt"
+    const val ATTENTION_GLANCE = "glance"
+    const val ATTENTION_DEEP = "deep"
+    private val ATTENTIONS = setOf(ATTENTION_INTERRUPT, ATTENTION_GLANCE, ATTENTION_DEEP)
+
+    fun attention(s: String?): String? = s?.trim()?.takeIf { it in ATTENTIONS }
+
+    // 卡片样子 (#710, 打断卡的值是 interrupt; 同协议 FEED_SHAPES / FEED_SHAPE_LABEL / feedShape): 两端照它排版, 与样例 cards.json 的 shapes 核对 (FeedDeepTest)
+    const val SHAPE_ALERT = "interrupt"
+    const val SHAPE_TREND = "trend"
+    const val SHAPE_VERDICT = "verdict"
+    const val SHAPE_DEEP = "deep"
+    const val SHAPE_BRIEF = "brief"
+    val SHAPE_LABEL = mapOf(SHAPE_ALERT to "要你处理", SHAPE_TREND to "走势", SHAPE_VERDICT to "判断", SHAPE_DEEP to "深读", SHAPE_BRIEF to "一眼")
+
+    /** 一条该画成哪种卡: 写了 interrupt 是打断; 否则有走势是走势卡, 有判词是判断卡, 有详情或写了 deep 是深读卡, 其余是一眼看完的简讯。 */
+    fun shape(attention: String?, series: FeedSeries?, verdict: FeedVerdict?, detail: String?): String = when {
+        attention == ATTENTION_INTERRUPT -> SHAPE_ALERT
+        series != null -> SHAPE_TREND
+        verdict != null -> SHAPE_VERDICT
+        detail != null || attention == ATTENTION_DEEP -> SHAPE_DEEP
+        else -> SHAPE_BRIEF
+    }
+
+    // 深读 (#663) 点开直接去原站, 不做二次总结 (同协议 FEED_DEEP_OPEN); 推送方给的依据是次要的, 在过渡层里
+    const val DEEP_OPEN = "读原文"
+
+    /** 依据的段数: "依据 · N 段", 没有详情节点只写 "依据" (同协议 feedBasisLabel)。 */
+    fun basisLabel(detail: String?): String {
+        val n = detail?.let { runCatching { JSONArray(it).length() }.getOrNull() } ?: 0
+        return if (n > 0) "依据 · $n 段" else "依据"
+    }
 
     /** detail 原样留成 JSON 文本, 画的时候交给插件界面的解析。 */
     fun detail(a: JSONArray?): String? = a?.takeIf { it.length() > 0 }?.toString()
@@ -88,8 +126,11 @@ object FeedDeep {
         val cal = java.util.Calendar.getInstance(zone)
         return ts.map { t ->
             cal.timeInMillis = t
-            if (byDay) "${cal.get(java.util.Calendar.MONTH) + 1}-${cal.get(java.util.Calendar.DAY_OF_MONTH)}"
-            else "${cal.get(java.util.Calendar.HOUR_OF_DAY)}:${cal.get(java.util.Calendar.MINUTE).toString().padStart(2, '0')}"
+            // 都补零, 同 Web monthDay / clock 与卡片上的 feedTime
+            if (byDay) "${pad2(cal.get(java.util.Calendar.MONTH) + 1)}-${pad2(cal.get(java.util.Calendar.DAY_OF_MONTH))}"
+            else "${pad2(cal.get(java.util.Calendar.HOUR_OF_DAY))}:${pad2(cal.get(java.util.Calendar.MINUTE))}"
         }
     }
+
+    private fun pad2(n: Int): String = n.toString().padStart(2, '0')
 }

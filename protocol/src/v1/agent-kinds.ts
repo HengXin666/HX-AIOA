@@ -118,6 +118,9 @@ export const CTX_TOGGLE_SUB = `关掉后${AGENT_FAMILY_LABEL.local} 与用户触
 // 网关回复归档开关 (#641): 群资料里该 Agent 行的管理弹层, 默认开
 export const CTX_ARCHIVE = "回复归档到群";
 export const CTX_ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动";
+// 回复按信息流展示 (#710): 用户触发的桥接回复与定时巡群的推送都认; 关掉按原文显示 (说明里不写实现词)
+export const CTX_FEED = "回复按信息流展示";
+export const CTX_FEED_SUB = "回复里的条目显示成卡片; 关掉后按原文显示, 已发的不动";
 
 // 一句话接入 (#534): 三种 Agent 都只收这一句, 网页指引由服务端按凭据现算 (种类, 模式, 范围)
 export const PATH_AGENT_SETUP = "/agent-setup/{secret}";

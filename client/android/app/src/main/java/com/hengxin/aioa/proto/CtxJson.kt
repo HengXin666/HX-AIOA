@@ -16,6 +16,7 @@ private const val K_TRIGGERS = "triggers"
 private const val K_MENTION = "mention"
 private const val K_TARGET = "target"
 private const val K_ARCHIVE = "archive"
+private const val K_FEED = "feed"
 private const val K_GATEWAY = "gateway"
 private const val K_AGENT_ID = "agentId"
 private const val K_ACCOUNT_ID = "accountId"
@@ -72,6 +73,7 @@ object CtxJson {
             kind = tokenKind(o),
             target = o.optJSONObject(K_TARGET)?.let(::target),
             archive = o.bool(K_ARCHIVE),
+            feed = o.bool(K_FEED),
         )
     }
 
@@ -119,6 +121,7 @@ object CtxJson {
         CtxChatBot(
             id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o),
             o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE), o.optBoolean("joined", true), o.str("mode"), face(o),
+            feed = o.bool(K_FEED),
         )
     }
 

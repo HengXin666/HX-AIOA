@@ -389,3 +389,9 @@ export function targetOptionLabel(o: ConnectTarget): string {
 
 /** 回复归档默认开, 只有服务端显式给 false 才关。 */
 export const archiveOn = (bot: Pick<CtxChatBot, "archive">): boolean => bot.archive !== false;
+
+/** 回复按信息流展示 (#710) 同样默认开, 只有服务端显式给 false 才关。 */
+export const feedOn = (bot: Pick<CtxChatBot, "feed">): boolean => bot.feed !== false;
+
+// 开关开态用语义蓝轨道 (#710 评审): HX-UI quiet 皮肤开态是 brand 轨道, ink 主题里 brand 是白, 和关态只差钮的位置; 皮肤规则更具体, 这里要 ! 才盖得住
+export const SWITCH_ON = "data-[state=checked]:bg-sem-info!";

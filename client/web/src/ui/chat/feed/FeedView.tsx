@@ -1,6 +1,6 @@
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { Card } from "@hx/ui/ui/card";
-import { feedTagsOf, type FeedTag } from "@hx-aioa/protocol";
+import { feedShape, feedTagsOf, type FeedTag } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Check } from "lucide-react";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
@@ -18,6 +18,8 @@ import { KitLoading, KitChips } from "../../kit";
 import { FeedCard } from "./FeedCard";
 import { useFeedActions } from "./feed-actions";
 import { useFeedFilter, type FeedTab } from "./feed-filter";
+
+const alertFirst = (e: Parameters<typeof feedShape>[0]): number => (feedShape(e) === "interrupt" ? 1 : 0);
 
 const TABS: [FeedTab, string][] = [
   ["today", "今天"],
@@ -68,7 +70,8 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   const today = startOfDay();
   const inTab = all.filter((e) => feedInTab(tab, e.ts >= today, sig(e), act.leaving(e.key)));
   const kinds = [...tags.map((t) => t.id), ...[...new Set(all.map((e) => e.kind))].filter((k) => !tags.some((t) => t.id === k))];
-  const shown = inTab.filter((e) => (kind === null || e.kind === kind) && (!live || LIVE.has(shownStatus(e.status, sig(e)) ?? "")));
+  // 打断卡 (#710, attention: interrupt) 排在最前, 其余保持原顺序 (sort 是稳定的)
+  const shown = inTab.filter((e) => (kind === null || e.kind === kind) && (!live || LIVE.has(shownStatus(e.status, sig(e)) ?? ""))).sort((a, b) => alertFirst(b) - alertFirst(a));
 
   return (
     <div className="flex h-full min-h-0 flex-col">

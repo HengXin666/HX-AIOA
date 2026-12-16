@@ -87,6 +87,8 @@ export type CtxGrant = {
   target?: CtxGrantTarget | null;
   // 网关回复是否转进群归档 (#641): 没存按开, 显式 false 才不转
   archive?: boolean;
+  // 桥接回复里的信息流 JSON 是否拆成卡片 (#710): 没存按开, 显式 false 才按原文
+  feed?: boolean;
   // 主人在接入面板写的任务原话 (#693), 网页指引与直送的接入说明原样嵌进去
   task?: string;
 };
@@ -455,8 +457,8 @@ export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
 /** 云 Agent 指引里写的产品名; 兜底的 "其他云 Agent" 不写。 */
 export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
 export type AgentProduct = CtxProduct | CloudProduct;
-// PATCH /ctx-grants/{id}: 谁能 @, 回复归档, 接的账号, 头像 (#711, null 去掉)
-export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; target?: CtxGrantTarget | null; avatar?: string | null };
+// PATCH /ctx-grants/{id}: 谁能 @, 回复归档, 回复按信息流展示 (#710), 接的账号, 头像 (#711, null 去掉)
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null };
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
 // delivered: 选了网关账号时服务端已把接入说明经网关发给 Agent (#645), 客户端不再给那一句话, 直接等接入
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string }; delivered?: boolean };
@@ -466,7 +468,7 @@ export type CtxFilters = { filters: CtxFilter[] };
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 // joined: 令牌已被 Agent 用上 (#661); 没接入的只给颁发人列, 不占名, 不能 @
 // face: 服务端解析好的头像 (#711), 两端只画它
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean };
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace };
 export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent, face: AgentFace): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}), face });

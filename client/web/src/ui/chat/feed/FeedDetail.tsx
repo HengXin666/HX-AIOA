@@ -1,9 +1,9 @@
 import { feedSeriesStats, feedSeriesTimes, feedValueText, type FeedSeries, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
-import { Sparkline } from "@hx/ui/data";
 import { Lightbulb } from "lucide-react";
+import { clock, monthDay } from "../../../core/feed-items";
 import { feedOpen } from "../../../core/feed-open";
 import { sparkShape } from "../../../core/pview-fmt";
-import { KIT_TEXT, KitCombo, KitFacts, KitNotice, KitStats, TONE, type KitComboDot, type KitComboRef } from "../../kit";
+import { KIT_TEXT, KitCombo, KitFacts, KitNotice, KitSpark, KitStats, TONE, type KitComboDot, type KitComboRef } from "../../kit";
 import { StaticNodes } from "../../pview/PluginView";
 
 // 信息流条目的依据 (#666): 卡片上一条迷你走势与三个数 (切点 ui.feed.series), 展开后 (切点 ui.feed.detail) 判词, 关键数字, 带坐标的折线与只读详情节点;
@@ -21,24 +21,25 @@ const HIGH = "最高";
 const pct = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x * 100)}%`;
 const toneOfChange = (x: number) => (x > 0 ? "warning" : x < 0 ? "success" : "muted");
 
-/** 时刻标签: 跨两天以上写月-日, 否则写时:分。 */
+/** 时刻标签: 跨两天以上写月-日, 否则写时:分; 都补零, 同安卓 FeedDeep.stamps。 */
 function stampsOf(s: FeedSeries): string[] | null {
   const times = feedSeriesTimes(s);
   if (!times) return null;
   const byDay = times.at(-1)! - times[0]! >= DAYS_FOR_DATE * DAY_MS;
   return times.map((t) => {
     const d = new Date(t);
-    return byDay ? `${d.getMonth() + 1}-${d.getDate()}` : `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return byDay ? monthDay(d) : clock(d);
   });
 }
 
-/** 收起时: 迷你走势 + 现价 / 最低 / 变化。 */
+/** 收起时: 迷你走势 (悬停读数: 时刻或第几个点 + 数值, #710) + 现价 / 最低 / 变化。 */
 export function SeriesMini({ s, verdict }: { s: FeedSeries; verdict?: FeedVerdict }) {
   const st = feedSeriesStats(s);
+  const stamps = stampsOf(s);
   const color = verdict?.tone && verdict.tone !== "default" ? TONE[verdict.tone] : TONE.primary;
   return (
-    <div className="flex flex-col gap-1.5">
-      <Sparkline values={sparkShape(s.values)} color={color} height={SPARK_H} animate={false} />
+    <div className="flex flex-col gap-1.5" data-feed-spark>
+      <KitSpark values={s.values} shape={sparkShape(s.values)} color={color} height={SPARK_H} tipLabel={(i) => stamps?.[i] ?? `第 ${i + 1} 个点`} tipValue={(v) => `${s.label ?? "数值"} ${feedValueText(s, v)}`} />
       <KitFacts
         items={[
           { label: s.label ?? "现在", value: feedValueText(s, st.last) },

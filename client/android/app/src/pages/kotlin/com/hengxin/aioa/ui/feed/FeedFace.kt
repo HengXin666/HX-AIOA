@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +29,7 @@ import com.hengxin.aioa.kit.KitTagChip
 import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.proto.FeedQuote
 import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
 import java.text.SimpleDateFormat
@@ -64,9 +66,16 @@ data class FeedItem(
     val series: FeedSeries? = null,
     val verdict: FeedVerdict? = null,
     val detail: String? = null,
+    // 按注意力分层 (#710, #663): 与你有关一句, 金句与出处, 注意力 (interrupt / glance / deep, 认不出为 null)
+    val why: String? = null,
+    val quote: FeedQuote? = null,
+    val attention: String? = null,
 ) {
     /** 显示用的时间: 发布时间, 没有就用消息的服务端时间。 */
     val time: Long get() = if (at > 0) at else ts
+
+    /** 卡片样子 (同协议 feedShape): alert / trend / verdict / deep / brief。 */
+    val shape: String get() = com.hengxin.aioa.proto.FeedDeep.shape(attention, series, verdict, detail)
 }
 
 const val ST_OK = "ok"
@@ -182,14 +191,18 @@ fun LinkChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) 
 
 /** 时间, 热度, 点赞, 评论, 截止; 卡片和过渡层共用, 没有的字段不画。 */
 @Composable
-fun FeedMetas(it: FeedItem, pushedToo: Boolean = false, time: Boolean = true) {
+fun FeedMetas(it: FeedItem, pushedToo: Boolean = false, time: Boolean = true, quiet: Boolean = false, until: Boolean = true) {
     if (time) Meta("clock", feedTime(it.time))
     if (pushedToo && it.at > 0 && it.at != it.ts) Meta("send", "推送 ${feedTime(it.ts)}")
-    it.heat?.takeIf { h -> h > 0 }?.let { h -> Meta("flame", countText(h)) }
-    it.likes?.let { n -> Meta("thumbs-up", countText(n)) }
-    it.replies?.let { n -> Meta("message-circle", countText(n)) }
-    it.until?.let { u -> Meta("calendar-days", "截止 $u") }
+    // 卡片上热度 / 点赞 / 评论是次要信息 (#710, 同 Web opacity-70)
+    val dim = if (quiet) Modifier.alpha(QUIET_ALPHA) else Modifier
+    it.heat?.takeIf { h -> h > 0 }?.let { h -> Meta("flame", countText(h), dim) }
+    it.likes?.let { n -> Meta("thumbs-up", countText(n), dim) }
+    it.replies?.let { n -> Meta("message-circle", countText(n), dim) }
+    if (until) it.until?.let { u -> Meta("calendar-days", "截止 $u") }
 }
+
+private const val QUIET_ALPHA = 0.7f
 
 private const val WAN = 10_000
 
@@ -204,9 +217,9 @@ fun feedTime(ms: Long, now: Long = System.currentTimeMillis()): String {
 }
 
 @Composable
-fun Meta(icon: String, text: String) {
+fun Meta(icon: String, text: String, modifier: Modifier = Modifier) {
     val c = Aioa.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, c.textSecondary, 13.dp)
         Spacer(Modifier.width(3.dp))
         Paragraph(text, c.textSecondary, 12)
@@ -255,5 +268,8 @@ fun feedItemOf(o: org.json.JSONObject, source: String, ts: Long, seq: Long): Fee
         series = com.hengxin.aioa.proto.FeedDeep.series(o.optJSONObject("series")),
         verdict = com.hengxin.aioa.proto.FeedDeep.verdict(o.optJSONObject("verdict")),
         detail = com.hengxin.aioa.proto.FeedDeep.detail(o.optJSONArray("detail")),
+        why = o.s("why"),
+        quote = com.hengxin.aioa.proto.FeedDeep.quote(o.optJSONObject("quote")),
+        attention = com.hengxin.aioa.proto.FeedDeep.attention(o.s("attention")),
     )
 }

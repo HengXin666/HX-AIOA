@@ -21,12 +21,18 @@ export type FeedRef = { value: number; label?: string };
 export type FeedSeries = { values: number[]; at?: number[]; from?: number; to?: number; label?: string; unit?: string; currency?: string; low?: FeedRef; high?: FeedRef };
 /** 判词: text 是一个结论 (如 "等" "现在买"), tone 给语气色, note 是一句理由。 */
 export type FeedVerdict = { text: string; tone?: ViewTone; note?: string };
+/** 金句 (#663): 原帖或回复里最有用的一句原话, where 是出处位置 (如 "12 楼" "README")。 */
+export type FeedQuote = { text: string; where?: string };
+// 注意力分层 (#663): interrupt 打断 (少用, 要主人现在处理), glance 一眼, deep 深读 (有依据可点开)
+export const FEED_ATTENTIONS = ["interrupt", "glance", "deep"] as const;
+export type FeedAttention = (typeof FEED_ATTENTIONS)[number];
 /**
  * 一条: title 必填; id 用于跨批次去重 (不写用 url); site 为来源站点域名 (不写取 url 的域名, 用来显示网站图标);
  * todo 是 "要做什么才能拿到"; until 是截止日期 (如 2026-11-30); heat 是热度 (站点给的综合热度或浏览数);
  * likes 点赞数, replies 评论 / 回复数, 拿不到就不写, 各端没有就不显示;
  * at 是原帖发布时间 (毫秒, 也收 ISO 字符串), 不写时各端用消息时间;
- * series 是一条数值走势 (价格, 指标), verdict 是一句判词, detail 是点开后的只读插件界面节点 (形状与上限见下面)。
+ * series 是一条数值走势 (价格, 指标), verdict 是一句判词, detail 是点开后的只读插件界面节点 (形状与上限见下面);
+ * why 是 "为什么和你有关" 一句, quote 是金句与出处, attention 是注意力分层 (#663, 不写按内容推断, 见 feedShape)。
  */
 export type FeedItem = {
   title: string;
@@ -46,6 +52,9 @@ export type FeedItem = {
   series?: FeedSeries;
   verdict?: FeedVerdict;
   detail?: ViewNode[];
+  why?: string;
+  quote?: FeedQuote;
+  attention?: FeedAttention;
 };
 // source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名
 export type FeedData = { source?: string; items: FeedItem[] };
@@ -61,6 +70,7 @@ const URL_RE = /^https?:\/\//i;
 const SECONDS_LIMIT = 1e11;
 const MAX_FEED_VERDICT = 12;
 const MAX_FEED_UNIT = 8;
+const MAX_FEED_WHERE = 20;
 // detail 每条与一条消息里 series + detail 合计的上限, 不让一批推送撑大单行存储
 export const MAX_FEED_DETAIL_BYTES = 32_000;
 export const MAX_FEED_EXTRA_BYTES = 128_000;
@@ -122,7 +132,36 @@ function parseItem(r: unknown, i: number): FeedItem | string {
     if (typeof v === "string") return v;
     out.detail = v;
   }
+  if (!optStr(r.why, MAX_FEED_TODO)) return `${at}.why 过长 (不超过 ${MAX_FEED_TODO} 字)`;
+  if (typeof r.why === "string" && r.why.trim()) out.why = r.why.trim();
+  if (r.quote !== undefined) {
+    const q = r.quote;
+    if (!isObj(q) || typeof q.text !== "string" || !q.text.trim() || q.text.length > MAX_FEED_TODO || !optStr(q.where, MAX_FEED_WHERE)) return `${at}.quote 需要 {text: ${MAX_FEED_TODO} 字内, where?: ${MAX_FEED_WHERE} 字内}`;
+    out.quote = typeof q.where === "string" && q.where.trim() ? { text: q.text.trim(), where: q.where.trim() } : { text: q.text.trim() };
+  }
+  if (r.attention !== undefined) {
+    if (!(FEED_ATTENTIONS as readonly unknown[]).includes(r.attention)) return `${at}.attention 只能是 ${FEED_ATTENTIONS.join(" / ")}`;
+    out.attention = r.attention as FeedAttention;
+  }
   return out;
+}
+
+// 卡片样子 (#663 按注意力分层): 打断 > 走势 > 判词 > 深读 > 一眼; 两端照它排版, 与样例 protocol/fixtures/feed/cards.json 的 shape 核对
+// 打断卡叫 interrupt (同 attention), 不叫 alert: alert 是推送路由的动作名 (check-aop)
+export const FEED_SHAPES = ["interrupt", "trend", "verdict", "deep", "brief"] as const;
+export type FeedShape = (typeof FEED_SHAPES)[number];
+export const FEED_SHAPE_LABEL: Record<FeedShape, string> = { interrupt: "要你处理", trend: "走势", verdict: "判断", deep: "深读", brief: "一眼" };
+// 深读 (#663) 点开直接去原站, 不做二次总结; 推送方给的依据 (detail) 是次要的折叠
+export const FEED_DEEP_OPEN = "读原文";
+export const feedBasisLabel = (n: number): string => (n > 0 ? `依据 · ${n} 段` : "依据");
+
+/** 一条该画成哪种卡: attention 写了 interrupt 是打断; 否则有走势是走势卡, 有判词是判断卡, 有详情或写了 deep 是深读卡, 其余是一眼看完的简讯。 */
+export function feedShape(it: Pick<FeedItem, "attention" | "series" | "verdict" | "detail">): FeedShape {
+  if (it.attention === "interrupt") return "interrupt";
+  if (it.series) return "trend";
+  if (it.verdict) return "verdict";
+  if (it.detail?.length || it.attention === "deep") return "deep";
+  return "brief";
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);

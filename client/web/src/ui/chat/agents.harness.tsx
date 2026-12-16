@@ -10,6 +10,7 @@ import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
 import InfoPage from "./info/InfoPage";
 import { BotManage } from "./info/BotManage";
+import { AgentPage } from "./AgentPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 
@@ -22,6 +23,10 @@ const MEMBER = q.get("as") === "member";
 const IDLE = q.has("idle");
 // work=working|failed|timeout (#681): 恒心的 Hark (桥接) 的工作状态, 同时小明的 Claude Code (读写模式) 在处理
 const WORK = q.get("work");
+// feed=off (#710): 恒心的 Hark 关了 "回复按信息流展示"; poll=settings 打开定时巡群 Codex 早报的设置页, pollfeed=off 时它关了同一个开关
+const FEED_OFF = q.get("feed") === "off";
+const POLL_SETTINGS = q.get("poll") === "settings";
+const POLL_FEED_OFF = q.get("pollfeed") === "off";
 // face (#711): 恒心的 Hark 由接入人设了头像, 消息, @ 候选, 右栏, 群资料都画这张; at: 打开后在输入框敲一个 @ 弹出候选
 const FACE_ID = q.has("face") ? "av_agent_hark" : undefined;
 const AT = q.has("at");
@@ -35,7 +40,7 @@ const CHAT_SEG = "/chats/";
 const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
 
 const BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, mode: "bridge" },
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, ...(FEED_OFF ? { feed: false } : {}), mode: "bridge" },
   { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
@@ -59,7 +64,7 @@ const GRANT = {
   archive: BOTS[0]!.archive,
 };
 // 定时巡群的云 Agent (群密钥) 一个, 群资料里与外接令牌的合在一段 (#591)
-const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN };
+const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN, ...(POLL_FEED_OFF ? { feed: false } : {}) };
 const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel !== CH ? c : MEMBER ? { ...c, role: "member" } : { ...c, role: "owner", agents: [POLL] }));
 const MEMBERS: RoomMember[] = MOCK_USERS.slice(0, 6).map((u, i) => ({ id: u.id, name: u.name, display: u.display, role: i === 0 ? "owner" : "member", joined: MOCK_NOW, avatar: u.avatar }));
 let seq = 200;
@@ -95,6 +100,7 @@ mockApi(ME, (path, init) => {
   if (at < 0) return undefined;
   const tail = path.slice(at + CHAT_SEG.length).split("/").slice(1).join("/");
   if (tail === "members") return { members: MEMBERS };
+  if (tail === `agents/${POLL.keyId}` && init?.method === "PATCH") return { agent: { ...POLL, ...(JSON.parse(String(init.body ?? "{}")) as object) } };
   if (tail === "presence") return { online: [MOCK_USERS[1]!.id], seen: {} };
   if (tail === "ctx") return { bots: BOTS, polls: [{ name: POLL.name, sourceId: POLL.sourceId }] };
   if (tail === "messages") return { messages: MESSAGES, head: seq };
@@ -118,6 +124,7 @@ function Page() {
         <InspectorPane channel={CH} onClose={() => undefined} />
       )}
       {page === "agents" && manage && <BotManage channel={CH} bot={BOTS[0]!} onClose={() => setManage(false)} />}
+      {POLL_SETTINGS && <AgentPage channel={CH} sourceId={POLL.sourceId} tab="settings" onClose={() => undefined} />}
     </div>
   );
 }
