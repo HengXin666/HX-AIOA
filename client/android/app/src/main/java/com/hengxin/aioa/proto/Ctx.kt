@@ -240,13 +240,15 @@ data class CtxChatBot(
     val joined: Boolean = true,
     // 模式 (#672, 同协议 CtxAgentMode): readonly / bridge / readwrite; 旧服务端没给时按能不能 @ 推
     val mode: String? = null,
+    // 服务端解析好的头像 (#711), 各处只画它
+    val face: AgentFace = AgentFace(),
     // 回复按信息流展示 (#710): 只有显式 false 是关
     val feed: Boolean? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 
 /** 本群定时巡群的只读名单 (#601, 同协议 CtxPollAgent): 成员拿不到群资料里的 agents, 只给展示要的字段。 */
-data class CtxPollAgent(val name: String, val sourceId: String, val product: String? = null, val plugin: String? = null)
+data class CtxPollAgent(val name: String, val sourceId: String, val product: String? = null, val plugin: String? = null, val face: AgentFace = AgentFace())
 
 /** 本群在读的外接机器人, 加上弹窗与头像单独展示的产品 (服务端一起下发, #589) 与定时巡群名单 (#601)。 */
 // templates: 接入页的任务模板 (#705), 旧服务端没有时为空; templatesError: 模板切点出错的原因, 只让模板区报错 (同协议 CtxChatBots)

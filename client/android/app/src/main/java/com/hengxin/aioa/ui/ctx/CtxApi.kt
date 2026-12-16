@@ -48,6 +48,10 @@ class CtxApi(private val context: Context) {
     suspend fun mentionStatus(channel: String, seq: Long): Result<List<com.hengxin.aioa.proto.MentionDelivery>> =
         call(GET, listOf(Ctx.SEG_CHATS, channel, com.hengxin.aioa.proto.MentionDeliveries.SEG, seq.toString())).toResult { com.hengxin.aioa.proto.MentionDeliveries.parse(it) }
 
+    /** 回合卡的执行记录 (#712, GET chats/{ch}/turns/{seq}/record): 接入人与能 @ 它的群成员可看, 其余是服务端的原话。 */
+    suspend fun turnRecord(channel: String, seq: Long): Result<com.hengxin.aioa.proto.TurnRecord> =
+        call(GET, listOf(Ctx.SEG_CHATS, channel, com.hengxin.aioa.proto.MsgCards.SEG_TURNS, seq.toString(), com.hengxin.aioa.proto.MsgCards.SEG_RECORD)).toResult { com.hengxin.aioa.proto.MsgCards.record(it) }
+
     suspend fun grants(): Result<List<CtxGrant>> = call(GET, listOf(Ctx.SEG_GRANTS)).toResult { CtxJson.grants(it) }
 
     suspend fun issue(req: CtxGrantCreate): Result<CtxGrantIssued> {
@@ -82,6 +86,10 @@ class CtxApi(private val context: Context) {
     /** 群资料管理弹层 (#641): 接的账号; target 为 null 表示改回自动 (同名匹配), 请求体显式写 null。 */
     suspend fun patchBot(id: String, target: CtxGrantTarget?): Result<CtxGrant> =
         patchGrant(id, org.json.JSONObject().put("target", target?.let(CtxJson::targetJson) ?: org.json.JSONObject.NULL))
+
+    /** 接入人换头像 (#711): id 先经 Avatars.upload 拿到, null 去掉回到产品品牌。 */
+    suspend fun patchAvatar(id: String, avatar: String?): Result<CtxGrant> =
+        patchGrant(id, org.json.JSONObject().put("avatar", avatar ?: org.json.JSONObject.NULL))
 
     private suspend fun patchGrant(id: String, body: org.json.JSONObject): Result<CtxGrant> =
         call("PATCH", listOf(Ctx.SEG_GRANTS, id), body).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }

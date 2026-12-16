@@ -110,12 +110,12 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   const g = await t.grant();
   await t.grant({ kind: "room", channel: G3 });
   const pending = await t.bots(memberWho(ISSUER));
-  assert.deepEqual(pending.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", issuer: { id: ISSUER, name: ISSUER }, canMention: false, joined: false }], "没接入的只给颁发人, 不能 @ (#661)");
+  assert.deepEqual(pending.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", face: {}, issuer: { id: ISSUER, name: ISSUER }, canMention: false, joined: false }], "没接入的只给颁发人, 不能 @ (#661)");
   assert.deepEqual((await t.bots(memberWho(PEER))).bots, [], "别人看不到没接入的");
   t.ctx.store.join(t.ctx.store.grant(g.grant.id)!);
   const mine = await t.bots(memberWho(ISSUER));
   assert.equal(mine.status, 200);
-  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", issuer: { id: ISSUER, name: ISSUER }, canMention: true, joined: true }]);
+  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", face: {}, issuer: { id: ISSUER, name: ISSUER }, canMention: true, joined: true }]);
   const peer = await t.bots(memberWho(PEER));
   assert.equal(peer.bots.length, 1);
   assert.equal(peer.bots[0]!.canMention, false);
@@ -136,7 +136,7 @@ test("定时巡群名单 (#601): 成员拿到本群定时巡群的名字, 来源
   const poll = { keyId: "k_codex", sourceId: "src_codex", name: "Codex 早报", reads: [G1, G3], created: 1, task: "每天早上汇总", product: "codex", plugin: "hengxin666.todo", active: 5 };
   t.chats.replaceChat({ channel: G1, title: "群", updated: 1, ...t.chats.chat(G1), agents: [poll as never] });
   const peer = await t.bots(memberWho(PEER));
-  assert.deepEqual(peer.polls, [{ name: "Codex 早报", sourceId: "src_codex", product: "codex", plugin: "hengxin666.todo" }]);
+  assert.deepEqual(peer.polls, [{ name: "Codex 早报", sourceId: "src_codex", product: "codex", plugin: "hengxin666.todo", face: {} }]);
   for (const secret of ["k_codex", "每天早上汇总", G3, "reads", "active"]) assert.ok(!JSON.stringify(peer.polls).includes(secret), secret);
   t.chats.patchChat(G1, { ctx: false, hideListening: true });
   assert.equal((await t.bots(memberWho(PEER))).polls?.length, 1);
@@ -171,4 +171,26 @@ test("协议纯函数: 没有 mention 按仅自己, 非账号发送者只有 all
   assert.equal(ctxMentionAllows({ ...g, mention: { mode: "all" } }, undefined), true);
   assert.equal(ctxBotName("小明", "助手", true), "小明的助手");
   assert.equal(ctxBotName("小明", "助手", false), "助手");
+});
+
+test("头像 (#711): 接入人设的图 > 单独展示的产品 > 空; 只有接入人能改, 图要先上传, null 回到产品; 定时巡群读发送者头像", async () => {
+  const t = setup();
+  const r = await t.ctx.store.issue(ISSUER, { kind: "cloud-user", product: "hark", name: "小助手", scope: { kind: "project", id: "j:a" }, perms: ["read"], ttlMs: 86_400_000 });
+  t.ctx.store.join(t.ctx.store.grant(r.grant.id)!);
+  const face = async (who = memberWho(PEER)) => (await t.bots(who)).bots[0]!.face;
+  assert.deepEqual(await face(), { product: "hark" }, "没设图按产品");
+  const path = `/api/v1/ctx-grants/${r.grant.id}`;
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", path, { avatar: "nope" })).status, 400, "没上传的图拒收");
+  t.chats.putAvatar("a1", "image/png", new Uint8Array([1]).buffer);
+  assert.equal((await t.api(memberWho(PEER), "PATCH", path, { avatar: "a1" })).status, 404, "别人改不了");
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", path, { avatar: "a1" })).status, 200);
+  assert.deepEqual(await face(), { avatar: "a1", product: "hark" }, "所有人看到同一张");
+  t.settings.connectFeatured = { local: [], cloud: [] };
+  assert.deepEqual(await face(), { avatar: "a1" }, "产品不单独展示时只剩图");
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", path, { avatar: null })).status, 200);
+  assert.deepEqual(await face(), {}, "都没有时给空, 两端画兜底");
+  const poll = { keyId: "k_h", sourceId: "src_h", name: "巡群", reads: [G1], created: 1, product: "hark" };
+  t.chats.replaceChat({ channel: G1, title: "群", updated: 1, ...t.chats.chat(G1), agents: [poll as never] });
+  delete t.settings.connectFeatured;
+  assert.deepEqual((await t.bots(memberWho(PEER))).polls![0]!.face, { product: "hark" });
 });

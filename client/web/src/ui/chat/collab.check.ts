@@ -1,7 +1,7 @@
 // 群内 Agent 协作纯逻辑自测 (#351): node --import tsx client/web/src/ui/chat/collab.check.ts (不进应用包)
 import { MENTION_REASON, ctxAgentMode, ctxBotMentionable, ctxBotTag, pollListening, type CtxAgentMode, type CtxGrantTarget, type CtxPerm } from "@hx-aioa/protocol";
 import { MOCK_BOTS } from "../../core/projects-mock";
-import { readersLine, typingLine } from "./bot-presence";
+import { readersLine, typingLine, workRail } from "./bot-presence";
 import { AGENTS_LABEL, flatten, groupCandidates, MEMBERS_LABEL, type Candidate } from "./mention-groups";
 import { backspaceTag, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagRanges, typedQuery, typedTags } from "./quote-mention";
 
@@ -45,7 +45,11 @@ ok(typingLine([hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout}`, "到�
 ok(typingLine([{ id: "ctx:ctx_hk1", name: "Hark", work: { state: "failed", reason: "网关没送到" } }, { id: "user:u_xh", name: "小红" }], 0) === "Hark 出错: 网关没送到 · 小红 正在输入", "出错带原因");
 ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout} · 小明的助手 工作中`, "出错与超时排在工作中前面");
 ok(typingLine([]) === "", "没人时为空");
-ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读", "在读列全部本地 Agent, 带颁发者");
+// 工作轨 (#712): 工作中的 Agent 进轨, 文字是服务端给的动态; 状态行只留出错, 超时与人
+const busy = { id: "ctx:ctx_hk1", name: "Hark", work: { state: "working" as const, live: "正在执行 web_search" } };
+ok(JSON.stringify(workRail([busy, { id: "ctx:ctx_xm01", name: "小明的助手" }, { id: "user:u_xh", name: "小红" }], 0).map((r) => r.text)) === JSON.stringify(["Hark: 正在执行 web_search", "小明的助手 工作中"]), "轨上写它在做什么, 没有动态写工作中, 人不进轨");
+ok(typingLine([busy, { id: "ctx:ctx_f", name: "坏的", work: { state: "failed", reason: "网关没送到" } }, { id: "user:u_xh", name: "小红" }], 0, true) === "坏的 出错: 网关没送到 · 小红 正在输入", "有轨时状态行不重复工作中");
+ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 接入), 小红的 Codex (本地 Agent, 小红 接入) 在读", "在读列全部本地 Agent, 带接入人 (#711 同安卓)");
 ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不写");
 
 // @ 选择器分组

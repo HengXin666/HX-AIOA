@@ -179,6 +179,8 @@ export class CtxService {
     try {
       // 首段没发出去就不盯 (免得群里只见后续不见开头)
       if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok) this.store.bridgeEnd(b);
+      // 出错: 回调前因动态开张的回合卡 (#712) 落定成出错, 没有卡什么也不发
+      if (!ok) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state: "error" } });
     } finally {
       await this.rework(b.room);
     }
@@ -193,6 +195,34 @@ export class CtxService {
     try {
       if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step })).posted && step.op === "append") console.warn("桥接后续回复没发出去:", b.gid, b.seq);
       if (step.op === "append") this.store.bridgeSeen(b);
+    } finally {
+      await this.rework(b.room);
+    }
+    return true;
+  }
+
+  /** 回合还开着 (#712, 等回调或盯梢中, 没过时限) 且令牌没结束: 转发后看动态的 pre 盯梢每轮先问它。 */
+  bridgeOpen(gateway: string, mid: string, now = Date.now()): boolean {
+    const b = this.store.bridgeByMid(gateway, mid);
+    const g = b && this.store.grant(b.gid);
+    return !!b && !!g && g.expires > now && ctxBridgeTurnOpen(b, now);
+  }
+
+  /** 还在等回调却过了时限 (#712): 回合卡 (已因动态开张的) 要写出错。 */
+  bridgeStale(gateway: string, mid: string, now = Date.now()): boolean {
+    const b = this.store.bridgeByMid(gateway, mid);
+    return !!b && b.state === "forwarded" && !ctxBridgeTurnOpen(b, now);
+  }
+
+  /** 上游此刻在做什么 (#712): 记进转发记录 (进在线状态的 work.live), 经切点 agent.mention.reply 以 live 一步写到回合卡 (还没卡时开张); 回合不开着返回 false。 */
+  async bridgeDoing(gateway: string, mid: string, live: string): Promise<boolean> {
+    const b = this.store.bridgeByMid(gateway, mid);
+    const g = b && this.store.grant(b.gid);
+    if (!b || !g || g.expires <= Date.now() || !ctxBridgeTurnOpen(b, Date.now())) return false;
+    if ((b.live ?? "") === live) return true;
+    this.store.bridgeDoing(b, live);
+    try {
+      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "live", text: live } });
     } finally {
       await this.rework(b.room);
     }
@@ -274,7 +304,7 @@ export class CtxService {
       feeds.push(split.feed);
       return split.rest.trim() ? [{ ...p, text: split.rest } as MsgCardPart] : [];
     }) };
-    let posted = step.op !== "append" || step.parts.length > 0 ? await postTurn(core, x.grant, x.channel, `${TURN_KEY}${x.seq}`, step, { title, who: ctxSourceId(x.grant.id) }, x.seq) : false;
+    let posted = step.op !== "append" || step.parts.length > 0 ? await postTurn(core, x.grant, x.channel, `${TURN_KEY}${x.seq}`, step, { title, who: ctxSourceId(x.grant.id), src: x.seq }, x.seq) : false;
     for (const feed of feeds) if (await postAsGrant(core, x.grant, x.channel, feedText(feed), feed, posted ? undefined : x.seq)) posted = true;
     return { posted };
   }

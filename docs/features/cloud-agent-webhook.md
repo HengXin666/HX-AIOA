@@ -108,7 +108,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 - 一轮 = 发出的那条用户消息之后, 下一条用户消息之前的全部 `assistant` 消息 (按 `createdAt`); 发出那条不在这页时用回调的 `messageId` 定位。切点 `hengxin666.cloud-agent.run.collect`, 默认实现 `collectRun` (`server/src/cloud-agent/render.ts`)。
 - 用到的消息字段: `text` 与 `blocks` 里的正文 (`markdown`), 工具调用 (`tool`: `name` / `status` / `summary`, 相邻的并成一组 "N 步操作"), 出错 (`error`); `media` / `artifacts` (图片与文件, 地址经第 8 节的 Hub 代理); 进行中的工具或状态 (`jobStatus` / `status` 块) 判断这一轮回完没有 (`runSettled`)。
 - 画成协议 `MsgCard` (`protocol/src/v1/chat-ext.ts`, 切点 `hengxin666.cloud-agent.run.render`), 同一轮用同一个去重键原地更新那条群消息 (切点 `run.push`), 只在第一次落定时响铃, 之后补来的内容静默更新; 回调漏了或提前到, 由定时跟进 (`run.follow`) 再取。两端画法: Web `client/web/src/ui/chat/MsgCard.tsx`, 安卓 `ui/chat/MsgCardView.kt`, 切点 `ui.message.card`。
-- 桥接回群 (#672 #681 #687): 一回合是一张回合卡 (第 12 节), 首段在回调时开张, 盯梢取回的后续回复按网关顺序接在后面, 附件先占位, 存成群文件后原地换上。回调里只取正文与附件清单不取附件字节 (网关回调 10 秒超时), 首段的附件交给盯梢 1 秒后存; 同一投递还在处理时重投回 409, 处理中超过 50 秒 (上次处理被掐断) 的重投接过来重做。
+- 桥接回群 (#672 #681 #687): 一回合是一张回合卡 (第 12 节), 首段在回调时开张, 盯梢取回的后续回复按网关顺序接在后面, 附件先占位, 存成群文件后原地换上。回调里只取正文与附件清单不取附件字节 (网关回调 10 秒超时), 首段的附件交给盯梢 1 秒后存; 附件暂时取不到 (#713) (上游还在生成时附件接口回 404, 连不上, 超时, 5xx) 时占位留着 "正在取", 按 5, 10, 20, 30, 60 秒退避再取 (待取清单记在盯梢表里, 重启照样续), 从第一次取算起 10 分钟还取不到才写没取到; 类型不允许或超限立即写没取到; 回复已盯完 (下一条用户消息, 30 分钟没新回复) 也等附件都有结果再定稿; 同一投递还在处理时重投回 409, 处理中超过 50 秒 (上次处理被掐断) 的重投接过来重做。
 
 已知的上游问题与 AIOA 的兜底:
 
@@ -141,3 +141,22 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 - 改卡只经协议纯函数 `turnApply(prev, step, head, now)` (`TurnStep`: `append` 按网关原始顺序接部件, 附件按 id 去重, 图前的一行说明收进图, 连着的附件并成一个部件 (两端把其中连着两张以上的图画成宫格); `media` 把占位按 id 原地换成文件, 位置不动; `settle` 落定, 去掉转圈, 出错加一行提示, 状态不回退, 迟到的 append 照接)。顺序只由网关决定: 首段在回调时以 `append` 开张, 之后的回复与附件都接在后面, 不按 "首段原地更新" 重排, 图片不会跑到首段前面。
 - 服务端 (`server/src/ctx/send.ts` `postTurn`, 切点 `agent.mention.reply` 的 core, 入参 `step: TurnStep`): 同一回合用去重键 `bridge:<seq>` 原地更新并保留对那条 @ 的引用, 一张装不下 (`turnFits`: 40 段或 64 KB) 另起 `bridge:<seq>#2`, 最多 20 张; 正文 `text` 是 `turnText` 摘要 (通知, 会话列表, 复制, 搜索用)。部件来自 `render.ts` `turnParts` (每条网关消息: 正文, 相邻工具调用并成一组, 出错一行, 它的附件占位); 盯梢 (`bridge-watch.ts`) 经 `keepTurnMedia` 把附件存成本群文件 (进群相册) 后发 `media` 步, 后续回复先 `fillMedia` 填好再 `append`; 盯梢停 (下一条用户消息, 30 分钟静默, 对不上, 取不到) 时 `ctx.bridgeEnd` 发 `settle`。
 - 样例 `protocol/fixtures/msg-card/turns.json` (工作中, 已完成, 出错) 由服务端单测 `server/test/turn-card.test.ts` 用 `turnApply` 生成并核对 (`UPDATE_FIXTURES=1` 重写); Web 自测 `client/web/src/ui/chat/msg-card.check.tsx`, 截图 `/?chatmock&turn`; 安卓 `MsgCardTest` 与截图 `MsgCardShotTest` (`roborazzi/chat/11-turn-*`) 读同一份。
+
+## 13. 实时动态, 每段时间与执行记录 (#712)
+
+主人 2026-12-16: 群里看不到云 Agent 的完整执行记录; 群里时要主动抓上游 "思考" "正在执行" 推进群; Web 左下只写 "XX 工作中"; 每段输出要有出现 / 更新时间, 不然分不清新旧。
+
+**上游动态从哪来**: 网关工作区快照 (`GET /workspace`) 每个 Agent 的 `activityBusy` / `activityText` (服务端读成 `CloudAgent.status = busy` 与 `activity`), 只认账号与对话对得上这一回合的; 转发时先 `POST /accounts/{id}/watch` 请网关盯这个对话。取回复时顺带从游标之后还在生成的消息推: 进行中的工具写 "正在执行 X", 进行中的 `jobStatus` 写它的中文说明, 只是正文在写写 "正在写回复" (`render.ts` 的 `liveOf`)。网关没有给 AIOA 的事件推送, Worker 免费额度不挂长连接, 所以是轮询。
+
+**节奏**: 转发发出后 (`agent.session.send` 上云 Agent 插件的切面) 就登记 pre 盯梢; 回合没落定时每 5 秒 (`BRIDGE_LIVE_MS`) 问一次动态, 变了才写; 取回复照旧 15 / 30 / 60 秒退避 (盯梢行里的 `due`)。回调前的 pre 行只看动态, 回调到了由 `watchBridge` 升成盯梢 (动态接着用); 不是桥接的发送第一次到点就丢掉; 还在等回调却过了 31 分钟的, 回合卡写出错。
+
+**写到哪**: `ctx.bridgeDoing` 记进转发记录 (`ctx_bridge.live`), 经切点 `agent.mention.reply` 以 `{ op: "live", text }` 一步改回合卡 (`face.live` + `face.liveAt`; 还没卡时开张, 所以回调前群里就看得到它在做什么; 落定后不写), 再经 `agent.mention.work` 重算在线状态 (`CtxWork.live`)。两端: 回合卡底部一行流光写它 (右侧它变的时间); 输入框上方的工作轨 (Web `ChatAgentRail`, 安卓 `ChatWorkRail`) 写 "名字: 动态", 头像套转动光环 (Web `KitOrbit`, 安卓 `OrbitAvatar`), 没有动态写 "名字 工作中"; 状态行只留出错, 超时与人。
+
+**每段时间**: 协议 `turnApply` 给每个部件, 步骤, 附件盖 `at` (第一次出现在卡上) 与 `upd` (原地改动: 占位换成文件, 同一组接了新项), `face.upd` 是卡上内容最近一次变的时间 (动态变了不算)。写法协议 `turnAgo`: 1 分钟内 "刚刚", 1 小时内 "N 分钟前", 更久两端按本地时区写 HH:mm, 跨天 月/日 HH:mm (同消息时间); 两端每 30 秒重算。卡头右上 "更新于 X", 每段左上一行淡色时间, 改过且写法不同再加 " · 更新 X"。
+
+**执行记录**: 卡上 `face.src` 是发起这回合的那条 @ 的 seq; "执行记录" 键调 `GET /api/v1/chats/{channel}/turns/{seq}/record` → `TurnRecord { agent, owner, items[], note? }`, 条目是网关这个对话最近 100 条 (用户消息, 回复, 操作, 还在跑的动态), 这一回合的标 `mine`。
+
+权限 (切点 `agent.turn.record`, 入参 `{ grant, channel, seq, by, mid, allowed, limit }`, 结果 `{ items?, note?, denied? }`):
+- 先要能读这个群 (同 `GET /chats/{channel}/ctx`)。
+- core 算 `allowed` = 接入人本人, 或按令牌的 "谁能 @ 它" (`ctxMentionAllows`) 能 @ 它的人。理由: 能 @ 它的人发的话本来就进这个对话, 它的回复也回到群里; 不能 @ 的人不该看到接入人私下跟它说的。core 不许看给 `denied` (403 "只有接入它的人与能 @ 它的群成员能看执行记录"), 许看但没有管会话的插件接时给 `note` (没有记录)。
+- 云 Agent 插件的切面: 网关是本插件登记且是颁发人接入的, 取 `messages` 给 `items`。插件可改 `allowed` 收紧 (比如只给接入人) 或放宽, 也可整个换成自己的记录; 接入人单独的开关另开 issue。

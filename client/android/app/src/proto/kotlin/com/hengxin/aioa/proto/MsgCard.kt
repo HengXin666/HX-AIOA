@@ -2,10 +2,15 @@ package com.hengxin.aioa.proto
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 
 // 聚合卡片 (#685, 切点 ui.message.card): 消息 data.card 的解码, 照协议 chat-ext.ts 的 parseMsgCard 移植 (服务端已校验, 这里只丢认不出的部件),
 // 与 Web 读同一份样例 protocol/fixtures/msg-card/cards.json 与 turns.json (MsgCardTest)
+// 时间 (#712, 同协议 MsgCardTimes): at 第一次出现在卡上, upd 之后原地改动的最近时间; 服务端 turnApply 盖, 两端只读
+data class MsgCardTimes(val at: Long? = null, val upd: Long? = null)
+
 data class MsgCardStep(val name: String, val status: String, val summary: String? = null)
 
 /** 存进本群的文件 (同协议 FileRef), App 照群文件卡画。 */
@@ -26,15 +31,31 @@ data class MsgCardMedia(
     val image get() = kind == MsgCards.IMAGE
 }
 
-/** 回合卡的显示模型 (#687): 服务端按协议 turnFace 算好, 两端只读。 */
-data class MsgCardFace(val title: String, val label: String, val tone: String, val series: Int, val live: String?, val facts: List<Pair<String, String>>)
+/** 回合卡的显示模型 (#687): 服务端按协议 turnFace 算好, 两端只读; upd 卡上内容最近变的时间, live 上游此刻在做什么, liveAt 它变的时间, src 发起这回合的 @ 的 seq (#712)。 */
+data class MsgCardFace(
+    val title: String,
+    val label: String,
+    val tone: String,
+    val series: Int,
+    val live: String?,
+    val facts: List<Pair<String, String>>,
+    val at: Long = 0L,
+    val upd: Long? = null,
+    val liveAt: Long? = null,
+    val src: Long? = null,
+)
 
 sealed interface MsgCardPart {
-    data class Md(val text: String, val fold: Boolean = false) : MsgCardPart
-    data class Steps(val steps: List<MsgCardStep>) : MsgCardPart
-    data class Media(val media: List<MsgCardMedia>) : MsgCardPart
-    data class Note(val danger: Boolean, val text: String) : MsgCardPart
+    val t: MsgCardTimes
+    data class Md(val text: String, val fold: Boolean = false, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
+    data class Steps(val steps: List<MsgCardStep>, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
+    data class Media(val media: List<MsgCardMedia>, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
+    data class Note(val danger: Boolean, val text: String, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
 }
+
+// 执行记录 (#712, 同协议 TurnRecord): GET chats/{ch}/turns/{seq}/record; mine 是这一回合内的
+data class TurnRecordItem(val id: String, val user: Boolean, val text: String, val at: Long, val steps: List<MsgCardStep>, val live: String?, val mine: Boolean)
+data class TurnRecord(val agent: String, val owner: String, val items: List<TurnRecordItem>, val note: String?)
 
 data class MsgCard(val state: String, val parts: List<MsgCardPart>, val face: MsgCardFace? = null)
 
@@ -48,6 +69,18 @@ object MsgCards {
     const val MEDIA_GONE = "没取到"
     const val FOLD_OPEN = "展开全文"
     const val FOLD_CLOSE = "收起"
+    // #712 的文案与路径, 同协议 TURN_UPDATED / TURN_JUST / TURN_RECORD_*
+    const val UPDATED = "更新于"
+    const val JUST = "刚刚"
+    const val RECORD = "执行记录"
+    const val RECORD_NONE = "它没有经网关的对话, 没有执行记录"
+    const val RECORD_DENIED = "只有接入它的人与能 @ 它的群成员能看执行记录"
+    const val RECORD_OWNER = "接入人"
+    const val RECORD_TURN = "这一回合"
+    const val SEG_TURNS = "turns"
+    const val SEG_RECORD = "record"
+    private const val MINUTE = 60_000L
+    private const val HOUR = 60 * MINUTE
     private val STATES = setOf("going", "done", ERROR)
     private val STEP_STATUSES = setOf(RUNNING, "done", ERROR)
     private val URL = Regex("^(https?://|/(?!/))", RegexOption.IGNORE_CASE)
@@ -73,6 +106,47 @@ object MsgCards {
         return MsgCardMedia(if (str(m, "kind") == IMAGE) IMAGE else "file", name, url, str(m, "mime"), size, str(m, "id"), file, m.opt("wait") == true, str(m, "caption"))
     }
 
+    private fun stamp(o: JSONObject?, k: String): Long? = (o?.opt(k) as? Number)?.toLong()?.takeIf { it > 0 }
+    private fun times(o: JSONObject): MsgCardTimes = MsgCardTimes(stamp(o, "at"), stamp(o, "upd"))
+
+    /** 相对时间 (同协议 turnAgo): 1 分钟内 "刚刚", 1 小时内 "N 分钟前", 更久 null。 */
+    fun ago(at: Long, now: Long): String? {
+        val d = maxOf(0L, now - at)
+        return when {
+            d < MINUTE -> JUST
+            d < HOUR -> "${d / MINUTE} 分钟前"
+            else -> null
+        }
+    }
+
+    /** 卡上的时间 (同 Web MsgCard.tsx turnTime): 1 小时内相对, 更久 HH:mm, 跨天 月/日 HH:mm。 */
+    fun timeText(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String = ago(at, now) ?: run {
+        val t = Instant.ofEpochMilli(at).atZone(zone)
+        val hm = "%02d:%02d".format(Locale.ROOT, t.hour, t.minute)
+        if (t.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) hm else "${t.monthValue}/${t.dayOfMonth} $hm"
+    }
+
+    /** 同协议 turnEdited: 改动与出现不在同一分钟才写 "更新 X"。 */
+    fun edited(t: MsgCardTimes): Boolean = t.at != null && t.upd != null && t.upd / MINUTE != t.at / MINUTE
+
+    /** 一段左上角的时间: 第一次出现, 改过 (不在同一分钟) 且写法不同再加 " · 更新 X"; 没有时间 null。 */
+    fun partTime(t: MsgCardTimes, now: Long, zone: ZoneId = ZoneId.systemDefault()): String? {
+        val at = t.at ?: return null
+        val a = timeText(at, now, zone)
+        val u = t.upd?.takeIf { edited(t) }?.let { timeText(it, now, zone) } ?: a
+        return if (u == a) a else "$a · 更新 $u"
+    }
+
+    /** 执行记录的解码。 */
+    fun record(o: JSONObject): TurnRecord = TurnRecord(
+        str(o, "agent").orEmpty(), str(o, "owner").orEmpty(),
+        objs(o.optJSONArray("items")).map { x ->
+            val steps = objs(x.optJSONArray("steps")).mapNotNull { s -> str(s, "name")?.let { MsgCardStep(it, str(s, "status")?.takeIf { st -> st in STEP_STATUSES } ?: "done", str(s, "summary")) } }
+            TurnRecordItem(x.optString("id"), x.optString("role") == "user", x.optString("text"), x.optLong("at"), steps, str(x, "live"), x.optBoolean("mine"))
+        },
+        str(o, "note"),
+    )
+
     private fun face(f: JSONObject?): MsgCardFace? {
         if (f == null) return null
         val title = str(f, "title") ?: return null
@@ -81,16 +155,16 @@ object MsgCards {
         val series = (f.opt("series") as? Number)?.toInt() ?: return null
         if (f.opt("at") !is Number) return null
         val facts = objs(f.optJSONArray("facts")).mapNotNull { x -> str(x, "label")?.let { l -> str(x, "value")?.let { l to it } } }
-        return MsgCardFace(title, label, str(st, "tone") ?: "default", series, str(f, "live"), facts)
+        return MsgCardFace(title, label, str(st, "tone") ?: "default", series, str(f, "live"), facts, (f.opt("at") as Number).toLong(), stamp(f, "upd"), stamp(f, "liveAt"), stamp(f, "src"))
     }
 
     private fun part(p: JSONObject): MsgCardPart? = when (p.optString("type")) {
-        "markdown" -> (p.opt("text") as? String)?.takeIf { it.isNotBlank() }?.let { MsgCardPart.Md(it, p.opt("fold") == true) }
-        "note" -> str(p, "text")?.let { MsgCardPart.Note(p.optString("tone") == "danger", it) }
+        "markdown" -> (p.opt("text") as? String)?.takeIf { it.isNotBlank() }?.let { MsgCardPart.Md(it, p.opt("fold") == true, times(p)) }
+        "note" -> str(p, "text")?.let { MsgCardPart.Note(p.optString("tone") == "danger", it, times(p)) }
         "steps" -> objs(p.optJSONArray("steps")).mapNotNull { s ->
             str(s, "name")?.let { MsgCardStep(it, str(s, "status")?.takeIf { st -> st in STEP_STATUSES } ?: "done", str(s, "summary")) }
-        }.ifEmpty { null }?.let { MsgCardPart.Steps(it) }
-        "media" -> objs(p.optJSONArray("media")).mapNotNull(::media).ifEmpty { null }?.let { MsgCardPart.Media(it) }
+        }.ifEmpty { null }?.let { MsgCardPart.Steps(it, times(p)) }
+        "media" -> objs(p.optJSONArray("media")).mapNotNull(::media).ifEmpty { null }?.let { MsgCardPart.Media(it, times(p)) }
         else -> null
     }
 

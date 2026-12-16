@@ -104,6 +104,9 @@ val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOC
  * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发; 回应里缺这个字段时按协议默认 DEFAULT (#603)。
  * 两边是产品 id; 认不出的 id 与 other 跳过。
  */
+/** 接入 Agent 的头像 (#711, 同协议 AgentFace): 服务端经切点 agent.face 解析好随本群在读下发, 两端只画; avatar 是设的图 id, product 是单独展示的产品, 都空画兜底人形。 */
+data class AgentFace(val avatar: String? = null, val product: String? = null)
+
 data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
     fun wires(f: AgentFamily): List<String> = if (f == AgentFamily.LOCAL) local else cloud
     fun of(f: AgentFamily): List<AgentProduct> = f.products.featured(wires(f))
@@ -189,8 +192,8 @@ object AgentKinds {
         null -> MentionKind.Agent
     }
 
-    /** 本地 Agent 那一行的备注: 组头已写种类, 只写谁颁发。 */
-    fun issuedBy(issuer: String): String = "$issuer 颁发"
+    /** @ 候选与在读行的备注: 组头已写种类, 只写谁接入 (#711, 同 Web 候选与消息头的 "X 接入")。 */
+    fun issuedBy(issuer: String): String = "$issuer 接入"
 
     // 认不出种类时 (旧消息, 令牌已结束) 只写 Agent, 不冒充本地 (#586, 同协议 AGENT_UNKNOWN_LABEL)
     const val UNKNOWN = "Agent"
@@ -206,7 +209,7 @@ object AgentKinds {
         return owner?.let { "$label · $it 接入" } ?: label
     }
 
-    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
+    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 接入), 小红的 Hark (云 Agent, 小红 接入) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
     fun readersLine(bots: List<Triple<String, AgentKind?, String>>): String? =
         bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${familyLabel(kind)}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
 

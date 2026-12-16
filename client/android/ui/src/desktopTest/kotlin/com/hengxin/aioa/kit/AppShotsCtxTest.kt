@@ -216,14 +216,16 @@ class AppShotsCtxTest {
     @Test fun 接入任务模板用户触发() = shot("44-agent-connect-template-user", h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
     @Test fun 接入任务模板用户触发浅色() = shot("44-agent-connect-template-user", dark = false, h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
     @Test fun 接入任务模板换掉自己写的() = shot("44-agent-connect-template-draft", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = OWN_TASK), "deals")) }
-    @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
-    // #710: 回复按信息流展示关掉 (归档仍开), 亮色对照
-    @Test fun 群资料Agent管理信息流关() = shot("41-ctx-bot-manage-feed-off") { CtxBotManageView(BOT_MANAGE.copy(feed = false), onClose = {}, onPick = {}, onFlip = {}) }
+    // #711: 没设图画产品品牌, 没有 "头像恢复默认"; 设过图画这张 (与 04-group-*-custom 同一张), 底部多 "头像恢复默认"
+    @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}, onUnface = null) }
+    @Test fun 群资料Agent管理_设过图() = shot("41-ctx-bot-manage-custom") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK, samplePhoto(HARK_PHOTO)), onAvatar = {}, onUnface = {}) }
+    // #710: 回复按信息流展示关掉 (归档仍开)
+    @Test fun 群资料Agent管理信息流关() = shot("41-ctx-bot-manage-feed-off") { CtxBotManageView(BOT_MANAGE.copy(feed = false), onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}) }
     // #710 二轮: 定时巡群也有同一个开关 (开 / 关)
     @Test fun 定时巡群信息流开关() = shot("41-poll-feed-on", h = POLL_FEED_H) { PollFeedSection(true) }
     @Test fun 定时巡群信息流开关关() = shot("41-poll-feed-off", h = POLL_FEED_H) { PollFeedSection(false) }
     @Test fun 定时巡群信息流开关浅色() = shot("41-poll-feed-on", dark = false, h = POLL_FEED_H) { PollFeedSection(true) }
-    @Test fun 群资料Agent管理浅色() = shot("41-ctx-bot-manage", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
+    @Test fun 群资料Agent管理浅色() = shot("41-ctx-bot-manage", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}) }
     @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
     @Test fun 接入名称与群里重名() = shot("41-agent-connect-taken") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "hark ", taken = listOf("Hark", "早报"))) }

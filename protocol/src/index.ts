@@ -75,6 +75,7 @@ export * from "./v1/agent-skill";
 export * from "./v1/agent-lifecycle";
 export * from "./v1/agent-access";
 export * from "./v1/agent-kinds";
+export * from "./v1/agent-face";
 export * from "./v1/agent-connect";
 export * from "./v1/connect-prompt";
 export * from "./v1/trigger";

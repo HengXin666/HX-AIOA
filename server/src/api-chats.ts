@@ -183,7 +183,7 @@ function agentOf(meta: ChatMeta | null, keyId: string): ChatAgent {
   return a;
 }
 
-const rosterOf = (agents?: ChatAgent[]) => JSON.stringify((agents ?? []).map(pollAgentView));
+const rosterOf = (agents?: ChatAgent[]) => JSON.stringify((agents ?? []).map((a) => pollAgentView(a, {})));
 
 export function saveAgents(core: Core, channel: string, agents: ChatAgent[]): ChatMeta {
   const meta = core.chats.patchChat(channel, {});

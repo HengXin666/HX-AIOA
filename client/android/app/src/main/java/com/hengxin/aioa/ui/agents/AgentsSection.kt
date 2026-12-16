@@ -98,7 +98,7 @@ fun MemberPollRows(model: ChatModel, group: String, polls: List<CtxPollAgent>) {
     val heard = model.groups.presence.listeners(group, rememberNow()).map { it.name }.toSet()
     polls.forEach { p ->
         KitRow(
-            if (p.plugin != null) "${p.name} · 插件" else p.name, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", lead = { AgentGlyph(p.name, POLL_FACE, p.sourceId) },
+            if (p.plugin != null) "${p.name} · 插件" else p.name, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", lead = { com.hengxin.aioa.ui.chat.AgentFaceAvatar(p.sourceId, p.face, POLL_FACE.dp) },
             end = if (p.name in heard) ({ KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), Aioa.colors.success) }) else null,
         )
     }

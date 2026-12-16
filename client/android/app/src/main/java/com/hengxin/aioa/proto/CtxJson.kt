@@ -120,14 +120,17 @@ object CtxJson {
         val name = o.str(K_NAME) ?: id
         CtxChatBot(
             id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o),
-            o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE), o.optBoolean("joined", true), o.str("mode"),
+            o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE), o.optBoolean("joined", true), o.str("mode"), face(o),
             feed = o.bool(K_FEED),
         )
     }
 
+    /** 服务端解析好的头像 (#711, 协议 AgentFace); 旧服务端没有时为空, 画兜底人形。 */
+    fun face(o: JSONObject): AgentFace = o.optJSONObject("face").let { f -> AgentFace(f?.str("avatar"), f?.str(K_PRODUCT)) }
+
     /** 定时巡群名单 (#601): 没名字的跳过, 旧服务端没有这个字段时为空。 */
     fun polls(body: JSONObject?): List<CtxPollAgent> = objects(body?.optJSONArray("polls")).mapNotNull { o ->
-        CtxPollAgent(o.str(K_NAME) ?: return@mapNotNull null, o.str("sourceId").orEmpty(), o.str(K_PRODUCT), o.str("plugin"))
+        CtxPollAgent(o.str(K_NAME) ?: return@mapNotNull null, o.str("sourceId").orEmpty(), o.str(K_PRODUCT), o.str("plugin"), face(o))
     }
 
     /** 单独展示的产品 (实例设置 connectFeatured, 随本群在读下发); 缺这个字段 (旧服务端) 时按协议默认 (#603)。 */

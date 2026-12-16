@@ -89,7 +89,8 @@ data class ChatRail(val agents: List<Who>, val text: String, val active: String?
 
 /** 工作轨: 上下文条下面 40 高的一条, 谁在做什么一眼可见; 点开 = 工作台 (有的话) 或该 Agent 的资料。 */
 @Composable
-fun ChatWorkRail(rail: ChatRail, onClick: () -> Unit, modifier: Modifier = Modifier) {
+// face: 调用方给的头像画法 (接入 Agent 用服务端解析的 agent.face, #711); 不给时按名字认品牌
+fun ChatWorkRail(rail: ChatRail, onClick: () -> Unit, modifier: Modifier = Modifier, face: (@Composable (Who) -> Face)? = null) {
     if (rail.agents.isEmpty()) return
     val c = Aioa.colors
     val faces = rail.agents.sortedByDescending { it.id == rail.active }.take(RAIL_MAX_FACES)
@@ -101,7 +102,7 @@ fun ChatWorkRail(rail: ChatRail, onClick: () -> Unit, modifier: Modifier = Modif
         Box(Modifier.width(RAIL_FACE + (RAIL_FACE - RAIL_OVERLAP) * (faces.size - 1))) {
             faces.forEachIndexed { i, w ->
                 Box(Modifier.zIndex((faces.size - i).toFloat()).offset(x = (RAIL_FACE - RAIL_OVERLAP) * i)) {
-                    OrbitAvatar(w, RAIL_FACE, running = w.id == rail.active, ring = w.id == rail.active)
+                    OrbitAvatar(w, RAIL_FACE, running = w.id == rail.active, ring = w.id == rail.active, face = face?.invoke(w) ?: Face.Agent(brandOf(w.name, w.id)))
                 }
             }
         }

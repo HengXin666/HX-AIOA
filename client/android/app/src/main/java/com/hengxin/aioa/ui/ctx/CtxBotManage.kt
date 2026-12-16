@@ -89,6 +89,23 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
         onPick = { pick(it) },
         onFlip = { flip(it) },
         onFeed = { flipFeed(it) },
+        // #711: 接入人换头像, 先上传拿 id 再改令牌; 全群 @ 候选, 消息, 成员栏同一张
+        face = com.hengxin.aioa.ui.chat.rememberAgentFace(bot.face),
+        onAvatar = { img ->
+            val aid = com.hengxin.aioa.ui.chat.Avatars.upload(context, img.bytes).getOrThrow()
+            com.hengxin.aioa.ui.chat.Avatars.put(context, aid, img.bytes)
+            api.patchAvatar(id, aid).getOrThrow()
+            onChanged()
+        },
+        onUnface = bot.face.avatar?.let {
+            {
+                busy = true
+                scope.launch {
+                    api.patchAvatar(id, null).onSuccess { onChanged() }.onFailure { err = it.message ?: "没存上" }
+                    busy = false
+                }
+            }
+        },
     )
     if (asking) {
         KitConfirm(

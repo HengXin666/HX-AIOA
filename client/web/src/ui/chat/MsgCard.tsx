@@ -1,11 +1,15 @@
-import type { MsgCard, MsgCardFace, MsgCardMedia, MsgCardPart, MsgCardStep } from "@hx-aioa/protocol";
+import { PATH_CHAT_TURN_RECORD, TURN_RECORD_NONE, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes, type TurnRecord } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
+import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { Download } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Download, ScrollText } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { api } from "../../core/auth";
+import { LOCALE } from "../../core/constants";
 import { openFile } from "../../core/files";
-import { KIT_ALBUM_MAX, KitAgentCard, KitAlbum, KitChevron, KitFold, KitGlow, KitImageViewer, KitNotice, kitToast, type KitAlbumTile } from "../kit";
+import { useNow } from "../agent/gui/parts";
+import { KIT_ALBUM_MAX, KitAgentCard, KitAlbum, KitChevron, KitFold, KitGlow, KitImageViewer, KitLoading, KitNotice, KitOverlay, kitToast, type KitAlbumTile } from "../kit";
 import { CloudMediaView } from "../cloudagent/Messages";
 import { FileView, useMediaSrcs } from "../MessageParts";
 import { MessageText } from "./MessageText";
@@ -15,6 +19,82 @@ import { MessageText } from "./MessageText";
 const STEP_STATUS: Record<MsgCardStep["status"], ToolStatus> = { running: "running", done: "success", error: "error" };
 const MEDIA_WAIT = "正在取";
 const MEDIA_GONE = "没取到";
+// 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次
+const NOW_TICK_MS = 30_000;
+
+const RECORD_OWNER = "接入人";
+const RECORD_TURN = "这一回合";
+
+/** 卡上的时间 (#712): 1 小时内相对 (刚刚, N 分钟前), 更久写 HH:mm (同消息时间); 跨天写 月/日 HH:mm。 */
+export function turnTime(at: number, now: number): string {
+  const rel = turnAgo(at, now);
+  if (rel) return rel;
+  const d = new Date(at);
+  const hm = d.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date(now).toDateString() ? hm : `${d.toLocaleDateString(LOCALE, { month: "numeric", day: "numeric" })} ${hm}`;
+}
+
+/** 每段左上角一行淡色时间: 第一次出现的时间, 原地改过 (换成文件, 组里接了新项) 且不在同一分钟再写 "更新 X" (协议 turnEdited)。 */
+function PartTime({ t, now }: { t: MsgCardTimes; now: number }) {
+  if (!t.at) return null;
+  const at = turnTime(t.at, now);
+  const upd = turnEdited(t) && t.upd ? turnTime(t.upd, now) : at;
+  return (
+    <time dateTime={new Date(turnStamp(t) ?? t.at).toISOString()} className="text-[11px] leading-none text-sem-text-muted tabular-nums" data-slot="part-time">
+      {at}
+      {upd !== at ? ` · 更新 ${upd}` : ""}
+    </time>
+  );
+}
+
+/** 执行记录 (#712): 网关里这个对话的完整记录, 这一回合左侧色条标出; 能 @ 它的群成员与接入人可看 (服务端判, 切点 agent.turn.record)。 */
+function TurnRecordView({ channel, seq, onClose }: { channel: string; seq: number; onClose: () => void }) {
+  const [rec, setRec] = useState<TurnRecord | null>(null);
+  const [err, setErr] = useState("");
+  const now = useNow(NOW_TICK_MS);
+  useEffect(() => {
+    let on = true;
+    api<TurnRecord>(PATH_CHAT_TURN_RECORD.replace("{channel}", encodeURIComponent(channel)).replace("{seq}", String(seq))).then(
+      (r) => on && setRec(r),
+      (e: Error) => on && setErr(e.message),
+    );
+    return () => void (on = false);
+  }, [channel, seq]);
+  return (
+    <KitOverlay open onClose={onClose} kind="drawer" size="lg" title={TURN_RECORD_TITLE} description={rec ? `${rec.agent} 在网关里的对话${rec.owner ? `, ${rec.owner} 接入` : ""}` : undefined}>
+      {err ? (
+        <KitNotice tone="danger">{err}</KitNotice>
+      ) : !rec ? (
+        <KitLoading />
+      ) : !rec.items.length ? (
+        <KitNotice tone="primary">{rec.note ?? TURN_RECORD_NONE}</KitNotice>
+      ) : (
+        <ol className="flex min-w-0 flex-col gap-3" data-slot="turn-record">
+          {rec.items.map((it) => (
+            <li key={it.id} className={`flex min-w-0 flex-col gap-1.5 border-l-2 pl-3 ${it.mine ? "border-sem-info" : "border-transparent"}`}>
+              <div className="flex items-center gap-2 text-xs text-sem-text-muted">
+                <span className="font-medium text-sem-text">{it.role === "user" ? rec.owner || RECORD_OWNER : rec.agent}</span>
+                {it.at > 0 && <span className="tabular-nums">{turnTime(it.at, now)}</span>}
+                {it.mine && (
+                  <Badge variant="outline" dot="info">
+                    {RECORD_TURN}
+                  </Badge>
+                )}
+              </div>
+              {it.text.trim() && <MessageText text={it.text} />}
+              {it.steps?.map((s, i) => <ToolCall key={i} className="w-fit max-w-full" call={{ id: `${it.id}-${i}`, name: s.name, status: STEP_STATUS[s.status], ...(s.summary ? { output: s.summary } : {}) }} />)}
+              {it.live && (
+                <KitGlow trigger="always" look="ink" className="w-fit text-xs">
+                  {it.live}
+                </KitGlow>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </KitOverlay>
+  );
+}
 
 function stepSummary(steps: MsgCardStep[]): string | undefined {
   const running = steps.filter((s) => s.status === "running").length;
@@ -143,8 +223,14 @@ function Part({ p, turn }: { p: MsgCardPart; turn: boolean }) {
   }
 }
 
-/** 回合卡 (#687, 切点 ui.message.card): 卡顶是引用 (回的哪条), 卡头是这回合回的那句与状态词, 正文按网关原始顺序, 进行中时底部一行流光说明, 小事实收尾。 */
-function TurnCardView({ card, face, quote }: { card: MsgCard; face: MsgCardFace; quote?: ReactNode }) {
+/**
+ * 回合卡 (#687, 切点 ui.message.card): 卡顶是引用 (回的哪条), 卡头首行是这回合回的那句 (至多两行), 次行状态词, 右侧 "更新于" 与 执行记录 (#712, 两端同位置), 正文按网关原始顺序 (每段左上淡色时间),
+ * 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。时间与动态都是服务端盖的字段, 这里只读。
+ */
+function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: MsgCardFace; quote?: ReactNode; channel?: string }) {
+  const now = useNow(NOW_TICK_MS);
+  const [record, setRecord] = useState(false);
+  const upd = face.upd ?? face.at;
   return (
     <div className="w-[34rem] max-w-full" data-slot="turn-card">
       <KitAgentCard
@@ -153,8 +239,24 @@ function TurnCardView({ card, face, quote }: { card: MsgCard; face: MsgCardFace;
         state={{ label: face.state.label, tone: face.state.tone, live: !!face.live }}
         series={face.series}
         facts={face.facts}
+        head={
+          <>
+            <time dateTime={new Date(upd).toISOString()} className="text-xs text-sem-text-muted tabular-nums" data-slot="turn-updated">
+              {TURN_UPDATED} {turnTime(upd, now)}
+            </time>
+            {channel && face.src && (
+              <Button variant="ghost" size="xs" className="text-sem-text-muted" onClick={() => setRecord(true)}>
+                <ScrollText />
+                {TURN_RECORD_TITLE}
+              </Button>
+            )}
+          </>
+        }
         body={card.parts.map((p, i) => (
-          <Part key={i} p={p} turn />
+          <div key={i} className="flex min-w-0 flex-col gap-1">
+            <PartTime t={p} now={now} />
+            <Part p={p} turn />
+          </div>
         ))}
         now={
           face.live
@@ -164,17 +266,19 @@ function TurnCardView({ card, face, quote }: { card: MsgCard; face: MsgCardFace;
                     {face.live}
                   </KitGlow>
                 ),
+                ...(face.liveAt ? { end: turnTime(face.liveAt, now) } : {}),
               }
             : undefined
         }
       />
+      {record && channel && face.src && <TurnRecordView channel={channel} seq={face.src} onClose={() => setRecord(false)} />}
     </div>
   );
 }
 
-/** quote: 回合卡把引用块画在卡顶 (群聊 MessageItem 给, 不再画在卡外)。 */
-export function MsgCardView({ card, quote }: { card: MsgCard; quote?: ReactNode }) {
-  if (card.face) return <TurnCardView card={card} face={card.face} quote={quote} />;
+/** quote: 回合卡把引用块画在卡顶 (群聊 MessageItem 给, 不再画在卡外); channel 给了才有 执行记录 键。 */
+export function MsgCardView({ card, quote, channel }: { card: MsgCard; quote?: ReactNode; channel?: string }) {
+  if (card.face) return <TurnCardView card={card} face={card.face} quote={quote} channel={channel} />;
   if (!card.parts.length) return null;
   return (
     <div className="mt-1.5 flex min-w-0 flex-col gap-2">

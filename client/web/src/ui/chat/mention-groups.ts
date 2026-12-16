@@ -1,9 +1,9 @@
-import { MENTION_AGENTS_LABEL } from "@hx-aioa/protocol";
+import { MENTION_AGENTS_LABEL, type AgentFace } from "@hx-aioa/protocol";
 
 // @ 选择器的候选与分组 (#661, 对标微信 / QQ 群 @): 只列本群, 分三段: 全体在最上面不带组头, Agent (本群收 @ 的, 与右栏同一批, 规则见协议 ctxBotMentionable; 云 / 本地写在备注), 群成员 (按账号 id 去重);
 // 不按部门, 项目或工作区分组, 同一个人只出现一次
 export type CandidateKind = "all" | "agent" | "bot" | "user";
-export type Candidate = { id: string; name: string; kind: CandidateKind; avatar?: string; note?: string };
+export type Candidate = { id: string; name: string; kind: CandidateKind; avatar?: string; face?: AgentFace; note?: string };
 // label 为空的组不画组头 (全体)
 export type CandidateGroup = { key: string; label: string; items: Candidate[] };
 export type CandidateInput = { head: readonly Candidate[]; bots: readonly Candidate[]; users: readonly Candidate[] };

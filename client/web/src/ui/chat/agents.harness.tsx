@@ -12,6 +12,7 @@ import InfoPage from "./info/InfoPage";
 import { BotManage } from "./info/BotManage";
 import { AgentPage } from "./AgentPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
+import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 
 // ?mock=agents (#586 #590 #641 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌; 恒心的 Hark 接了网关账号 (行下次行带 网关 / Agent 名, 管理弹层有 接的账号 与 回复归档到群)
 // open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听; manage 自动打开恒心的 Hark 的管理弹层
@@ -26,6 +27,11 @@ const WORK = q.get("work");
 const FEED_OFF = q.get("feed") === "off";
 const POLL_SETTINGS = q.get("poll") === "settings";
 const POLL_FEED_OFF = q.get("pollfeed") === "off";
+// face (#711): 恒心的 Hark 由接入人设了头像, 消息, @ 候选, 右栏, 群资料都画这张; at: 打开后在输入框敲一个 @ 弹出候选
+const FACE_ID = q.has("face") ? "av_agent_hark" : undefined;
+const AT = q.has("at");
+// turn (#711): 恒心的 Hark 回一张回合卡 (已完成), 卡头头像与别处同一张
+const TURN = q.has("turn");
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -34,10 +40,10 @@ const CHAT_SEG = "/chats/";
 const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
 
 const BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, ...(FEED_OFF ? { feed: false } : {}), mode: "bridge" },
-  { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
-  { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
-  { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, ...(FEED_OFF ? { feed: false } : {}), mode: "bridge" },
+  { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
+  { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
+  { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
 ];
 // 网关与工作区 (#641): 管理弹层按 target.gateway / agentId 解析 "接的账号"; 改归档开关时回 grant
 const GATEWAYS = [{ id: "gw_hark", name: "家里", base: "https://hark.example", at: MOCK_NOW }];
@@ -71,6 +77,11 @@ const MESSAGES = [
   ev(ctxSrc("ctx:ctx_xy01", "小雨的 Gemini", "local"), "测试用例跑完了, 两条按时钟的跳过", 10),
   ev(ctxSrc("ctx:ctx_old", "老周的助手"), "上周的构建日志我归档了 (这把令牌已结束)", 8),
 ];
+if (TURN) {
+  const x = (TURN_FX as { name: string; quote: string; card: { face: { title: string } } }[]).find((t) => t.name !== "going") ?? (TURN_FX as { card: { face: { title: string } } }[])[0]!;
+  const e = ev(ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user"), x.card.face.title, 2);
+  MESSAGES.push({ ...e, data: { ...e.data, card: x.card } } as typeof e);
+}
 
 mockApi(ME, (path, init) => {
   if (path === PATH_CHATS) return { chats: CHATS };
@@ -129,6 +140,15 @@ function workTyping(): PresenceEntry[] {
   return [{ ...hark, until: due + CTX_WORK_SHOW_MS, work: { state: "working", due } }, ...(WORK === "working" ? [local] : [])];
 }
 
+function typeAt(): void {
+  const box = document.querySelector("textarea");
+  if (!box) return;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "@");
+  box.setSelectionRange(1, 1);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.focus();
+}
+
 export default function AgentsHarness() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -139,6 +159,7 @@ export default function AgentsHarness() {
       await chats.loadChats();
       if (!IDLE) link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: workTyping() });
       setReady(true);
+      if (AT) setTimeout(typeAt, 1200);
     });
   }, []);
   return <div className="h-screen w-full bg-background">{ready && <Page />}</div>;

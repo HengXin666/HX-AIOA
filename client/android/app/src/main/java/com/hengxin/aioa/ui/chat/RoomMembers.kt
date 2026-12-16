@@ -149,7 +149,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
             item { SearchBox(q, "搜索成员") { q = it } }
             if (q.isBlank() && rail.isNotEmpty()) item {
                 com.hengxin.aioa.kit.SectionTitle(com.hengxin.aioa.proto.AgentKinds.UNKNOWN, rail.size)
-                RailAgentsView(rail, { r -> if (r.poll) pollWith = r.name else chatWith = ctxRoom?.bots?.firstOrNull { it.id == r.id } })
+                RailAgentsView(rail, { r -> if (r.poll) pollWith = r.name else chatWith = ctxRoom?.bots?.firstOrNull { it.id == r.id } }, photo = { rememberAvatarBitmap(it) })
             }
             error?.let { e -> item { GiNote(e, Aioa.colors.danger) } }
             if (meta?.shared != true) {

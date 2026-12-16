@@ -6,6 +6,7 @@ import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.PresenceEntry
 import com.hengxin.aioa.proto.PresenceLine
 import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.proto.WorkRailItem
 
 private const val USER_PREFIX = "user:"
 
@@ -24,6 +25,14 @@ class ChatPresence {
         fun live(list: List<PresenceEntry>) = list.filter { (it.until == 0L || it.until > now) && it.id != self }
         val typing = live(f.typing)
         return PresenceLine.of(typing.map { it.id to it.name }, live(f.listening).map { it.id to it.name }, typing.mapNotNull { e -> e.work?.let { e.id to it } }.toMap(), now)
+    }
+
+    /** 输入框上方工作轨 (#712): 工作中的桥接 / 读写 Agent 与它此刻在做什么 (PresenceLine.rail); 自己不算。 */
+    fun workRail(channel: String, now: Long): List<WorkRailItem> {
+        val f = frames[channel] ?: return emptyList()
+        val self = Me.uid?.let { USER_PREFIX + it }
+        val typing = f.typing.filter { (it.until == 0L || it.until > now) && it.id != self }
+        return PresenceLine.rail(typing.map { it.id to it.name }, typing.mapNotNull { e -> e.work?.let { e.id to it } }.toMap(), now)
     }
 
     /** 正在输入的第一个人 (自己不算, 出错与超时的桥接 Agent 不算), 线程底部的 "正在输入" 小泡用。 */

@@ -66,6 +66,8 @@ class CtxStore {
   /** 群资料里管理已接入的 Agent (#641): 改回复归档或接的账号, 本群在读缓存跟着换。 */
   async patchBot(channel: string, id: string, p: CtxGrantPatch): Promise<void> {
     await this.patchGrant(id, p);
+    // 头像由服务端解析 (#711): 换了重读本群在读拿新的 face
+    if (p.avatar !== undefined) this.rooms.delete(channel);
     const room = this.rooms.get(channel);
     if (room) {
       const botId = `${CTX_MENTION_PREFIX}${id}`;
@@ -186,6 +188,11 @@ class CtxStore {
       // 有 Agent 刚接入 (#534): 重读这个群的在读
       if (f.t === "agent_joined" && typeof f.channel === "string") {
         this.rooms.delete(f.channel);
+        return this.set({});
+      }
+      // 定时巡群的头像是发送者头像 (#711): 换了就重读各群在读, face 跟着换
+      if (f.t === "chat_sync" && f.topic === "senders") {
+        this.rooms.clear();
         return this.set({});
       }
       if (f.t !== "chat_sync" || f.topic !== "chats") return;
