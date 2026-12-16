@@ -1,13 +1,14 @@
-import { FEED_LABEL_TEXT, FEED_STATE_TEXT, MAX_FEED_SIGNAL_NOTE, type FeedSignalLabel, type FeedSignalState } from "@hx-aioa/protocol";
+import { FEED_LABEL_TEXT, FEED_REL_WRONG, FEED_STATE_TEXT, MAX_FEED_SIGNAL_NOTE, type FeedSignalLabel, type FeedSignalState } from "@hx-aioa/protocol";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
-import { Ban, Check, ExternalLink, Link, Star, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Ban, Check, ExternalLink, Link, Star, ThumbsDown, ThumbsUp, Unlink } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import type { FeedEntry } from "../../../core/feed-items";
 import { feedSignals, type FeedChange } from "../../../core/feed-signals";
 import { restoreOf } from "../../../core/feed-signals-model";
 import { KitOverlay, kitCopy, kitToast, useKitMenu, type KitMenuItem } from "../../kit";
 import { SAVE_FAILED } from "../../kit/feedback-const";
+import { REL_WRONG_TOAST } from "./FeedRel";
 
 // Menu labels match the card buttons; the same text, icons and order live in Android FeedMenu.kt
 const STATE_MENU: [FeedSignalState, string, typeof Star][] = [
@@ -24,7 +25,7 @@ const NOISE_HINT = "比如: 广告, 早就知道了, 不是我关心的方向";
 const FADE_MS = 300;
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-type Target = Pick<FeedEntry, "key" | "url">;
+type Target = Pick<FeedEntry, "key" | "url" | "rel">;
 
 export type FeedActions = {
   /** 右键在指针处, ⋯ 贴着按钮, 同一份菜单项 */
@@ -33,6 +34,10 @@ export type FeedActions = {
   shown: boolean;
   /** 卡片上的星标快捷与菜单走同一条路 */
   toggleState: (key: string, state: FeedSignalState) => void;
+  /** 关联错了 (#732, feed.signal.rel): 再点一次撤回 */
+  toggleRel: (key: string) => void;
+  /** 这次打开里刚标了关联错了的: 原组留一行 "已移到关系不大的 · 撤销" */
+  moved: (key: string) => boolean;
   /** 打开原帖, 链接或详情: 只记第一次, 不提示 */
   opened: (key: string) => void;
   /** 刚标噪音正在淡出的条目: 还留在列表里, 淡完才移走 */
@@ -40,12 +45,13 @@ export type FeedActions = {
   node: ReactNode;
 };
 
-// 信息流条目的菜单 (#678, docs/design/ui-spec/patterns/context-menu.md): 有用 / 噪音… 在前, 再 收藏 / 用过了 / 标失效, 最后 打开原帖 / 复制链接;
+// 信息流条目的菜单 (#678, docs/design/ui-spec/patterns/context-menu.md): 有用 / 噪音… / 关联错了 (带 rel 才有, #732) 在前, 再 收藏 / 用过了 / 标失效, 最后 打开原帖 / 复制链接;
 // 改了先显示, 成功 toast 带撤销, 失败退回并 toast 原因 + 重试 (feedback.md); 标噪音后卡片淡出离开列表, toast "会少推这类" 可撤销
 export function useFeedActions(group: string): FeedActions {
   const menu = useKitMenu();
   const [ask, setAsk] = useState<{ key: string; note: string } | null>(null);
   const [fading, setFading] = useState<ReadonlySet<string>>(new Set());
+  const [moved, setMoved] = useState<ReadonlySet<string>>(new Set());
 
   const run = (key: string, change: FeedChange, ok: string): void => {
     const before = feedSignals.get(group, key);
@@ -63,6 +69,11 @@ export function useFeedActions(group: string): FeedActions {
     if (l === "noise" && !on) return setAsk({ key, note: "" });
     run(key, { label: on ? null : l }, `${on ? "已取消" : "已标"}${FEED_LABEL_TEXT[l]}`);
   };
+  const toggleRel = (key: string): void => {
+    const on = feedSignals.get(group, key).rel === "wrong";
+    if (!on) setMoved((s) => new Set(s).add(key));
+    run(key, { rel: on ? null : "wrong" }, on ? `已撤回${FEED_REL_WRONG}` : REL_WRONG_TOAST);
+  };
   const browse = (e: Target, url: string): void => {
     window.open(url, "_blank", "noopener");
     opened(e.key);
@@ -75,6 +86,7 @@ export function useFeedActions(group: string): FeedActions {
     return [
       { label: FEED_LABEL_TEXT.useful, icon: ThumbsUp, checked: f.label === "useful", onSelect: () => toggleLabel(e.key, "useful") },
       { label: noise ? FEED_LABEL_TEXT.noise : NOISE_ASK, icon: ThumbsDown, checked: noise, hint: f.note, onSelect: () => toggleLabel(e.key, "noise") },
+      { label: FEED_REL_WRONG, icon: Unlink, checked: f.rel === "wrong", hidden: !e.rel, onSelect: () => toggleRel(e.key) },
       "sep",
       ...STATE_MENU.map(([s, label, icon]) => ({ label, icon, checked: f.state === s, onSelect: () => toggleState(e.key, s) })),
       "sep",
@@ -108,5 +120,5 @@ export function useFeedActions(group: string): FeedActions {
       </KitOverlay>
     </>
   );
-  return { open: (e) => menu.open(items(e)), openFrom: (e) => menu.openFrom(items(e)), shown: menu.shown, toggleState, opened, leaving: (key) => fading.has(key), node };
+  return { open: (e) => menu.open(items(e)), openFrom: (e) => menu.openFrom(items(e)), shown: menu.shown, toggleState, toggleRel, moved: (key) => moved.has(key), opened, leaving: (key) => fading.has(key), node };
 }

@@ -376,7 +376,13 @@
     "client/web/src/core/feed-signals.ts": "ui.feed.signal",
     "client/web/src/core/feed-signals-model.ts": "ui.feed.signal",
     "client/web/src/ui/chat/feed/feed-filter.ts": "ui.feed.filter",
-    "protocol/src/v1/agent-face.ts": "agent.face"
+    "protocol/src/v1/agent-face.ts": "agent.face",
+    "protocol/src/v1/feed-rel.ts": "ui.feed.rel",
+    "protocol/src/v1/feed-home.ts": "ui.feed.home",
+    "client/web/src/ui/chat/feed/FeedRel.tsx": "ui.feed.rel",
+    "client/web/src/ui/chat/feed/FeedHome.tsx": "ui.feed.home",
+    "client/web/src/core/feed-seen.ts": "ui.feed.home",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/FeedRel.kt": "ui.feed.rel"
   },
   "raise": {
     "AGENT_KINDS": {

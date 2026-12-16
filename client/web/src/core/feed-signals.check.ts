@@ -20,8 +20,9 @@ const none = () => ({});
   same(r.patches, [], "服务端已有状态不覆盖");
   same(legacyEmpty(r.rest), true, "搬过的不管写没写都从本机删掉");
 }
-same(restoreOf({ state: "fav", openedAt: 1 }), { state: "fav", label: null, note: null }, "撤销不动打开记录");
-same(restoreOf({ label: "noise", note: "广告" }), { state: null, label: "noise", note: "广告" }, "撤销带回理由");
+same(restoreOf({ state: "fav", openedAt: 1 }), { state: "fav", label: null, note: null, rel: null }, "撤销不动打开记录");
+same(restoreOf({ label: "noise", note: "广告" }), { state: null, label: "noise", note: "广告", rel: null }, "撤销带回理由");
+same(restoreOf({ rel: "wrong" }), { state: null, label: null, note: null, rel: "wrong" }, "撤销带回关联错了 (#732)");
 same(shownStatus("ok", { state: "dead" }), "dead", "我标的失效优先");
 same(shownStatus("ok", { state: "fav" }), "ok", "其它用推送方的");
 same(feedInTab("all", false, { label: "noise" }), false, "噪音从全部移走");

@@ -70,6 +70,8 @@ data class FeedItem(
     val why: String? = null,
     val quote: FeedQuote? = null,
     val attention: String? = null,
+    // 挂在主人哪件事上与依据 (#732), 有它时卡上画关联胶囊, 不画 why
+    val rel: com.hengxin.aioa.proto.FeedRel? = null,
 ) {
     /** 显示用的时间: 发布时间, 没有就用消息的服务端时间。 */
     val time: Long get() = if (at > 0) at else ts
@@ -97,8 +99,8 @@ private const val SAVE_FAILED = "保存失败"
 // 标噪音后的提示, 同 Web NOISE_TOAST
 const val NOISE_TOAST = "会少推这类"
 
-/** 本人对一条的反馈; openedAt 只记第一次打开。 */
-data class FeedFacts(val state: String? = null, val label: String? = null, val note: String? = null, val openedAt: Long? = null)
+/** 本人对一条的反馈; rel 是 "关联错了" (#732, wrong 或 null); openedAt 只记第一次打开。 */
+data class FeedFacts(val state: String? = null, val label: String? = null, val note: String? = null, val openedAt: Long? = null, val rel: String? = null)
 
 /**
  * 本人的反馈信号: App 按群存服务端 (先显示再写, 失败退回), 截图用内存版。界面读 version 重组。
@@ -140,6 +142,20 @@ interface FeedMarkStore {
         val on = f.label == label
         change(key, f.copy(label = if (on) null else label), "${if (on) "已取消" else "已标"}${LABEL_TEXT[label]}")
     }
+
+    /** 关联错了 (#732, feed.signal.rel): 再点一次撤回; 和有用 / 噪音互不影响。 */
+    fun toggleRel(key: String) {
+        val f = facts(key)
+        val on = f.rel == com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG
+        if (!on) moved += key
+        change(key, f.copy(rel = if (on) null else com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG), if (on) "已撤回${com.hengxin.aioa.proto.FeedRels.WRONG}" else REL_WRONG_TOAST)
+    }
+
+    fun relWrong(key: String): Boolean = facts(key).rel == com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG
+
+    /** 这次打开里刚标了关联错了的 (首屏原组留一行 "已移到关系不大的 · 撤销"); App 进群时清空, 只读示例不记。 */
+    val moved: MutableSet<String> get() = mutableSetOf()
+    fun relMoved(key: String): Boolean = key in moved && relWrong(key)
 
     fun noise(key: String, note: String) =
         change(key, facts(key).copy(label = LABEL_NOISE, note = note.trim().take(MAX_FEED_NOTE).ifEmpty { null }), NOISE_TOAST)
@@ -284,5 +300,6 @@ fun feedItemOf(o: org.json.JSONObject, source: String, ts: Long, seq: Long): Fee
         why = o.s("why"),
         quote = com.hengxin.aioa.proto.FeedDeep.quote(o.optJSONObject("quote")),
         attention = com.hengxin.aioa.proto.FeedDeep.attention(o.s("attention")),
+        rel = com.hengxin.aioa.proto.FeedRels.rel(o.optJSONObject("rel")),
     )
 }

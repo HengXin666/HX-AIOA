@@ -60,8 +60,20 @@ test("存储: 只写真正变了的行, 游标只增", () => {
   assert.deepEqual(s.mine("u_a", CH).map((x) => [x.item, x.state, x.openedAt]), [["x", "fav", T0]]);
   assert.deepEqual(s.mine("u_b", CH), []);
   assert.deepEqual(s.since(CH, a.signal!.cursor, 10).map((x) => x.account), ["u_a"]);
+  // 关联错了 (#732) 存一列, 读回原样, 撤回清掉
+  assert.equal(s.apply("u_a", { group: CH, item: "x", rel: "wrong" }, T0 + 2).signal!.rel, "wrong");
+  assert.deepEqual(s.mine("u_a", CH).map((x) => [x.state, x.rel]), [["fav", "wrong"]]);
+  assert.equal(s.apply("u_a", { group: CH, item: "x", rel: null }, T0 + 3).signal!.rel, undefined);
   s.dropChannel(CH);
   assert.deepEqual(s.mine("u_a", CH), []);
+});
+
+test("存储: 没有 rel 列的老表打开时补上", () => {
+  const sql = memSql();
+  sql.exec("CREATE TABLE feed_signal (grp TEXT NOT NULL, item TEXT NOT NULL, account TEXT NOT NULL, state TEXT, label TEXT, note TEXT, opened INTEGER, at INTEGER NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (grp, item, account)) WITHOUT ROWID");
+  sql.exec("INSERT INTO feed_signal (grp, item, account, state, at, rev) VALUES (?, ?, ?, ?, ?, ?)", CH, "x", "u_a", "fav", T0, T0);
+  const s = new FeedSignals(sql);
+  assert.deepEqual(s.apply("u_a", { group: CH, item: "x", rel: "wrong" }, T0 + 1).signal, { group: CH, item: "x", state: "fav", rel: "wrong", at: T0 + 1, cursor: T0 + 1 });
 });
 
 test("接口: 成员写自己的信号, 换设备读回同一份; 读不到的群不能写", async () => {

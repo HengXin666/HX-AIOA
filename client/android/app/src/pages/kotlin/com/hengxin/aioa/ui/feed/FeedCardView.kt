@@ -59,11 +59,12 @@ fun linkChipText(links: List<Pair<String, String>>): String? = links.firstOrNull
  * 版式按 [FeedItem.shape] 分层 (#710, #663): 打断卡描边 + 顶上 "要你处理" + 要做是唯一的动作; 判断卡判词在标题下一行, 不挤窄标题;
  * 走势卡标题前走势标记, 迷你走势按住读数; 一眼卡行距紧凑; 反馈 (有用 / 噪音… / 收藏 / 用过了 / 标失效) 只在长按的同一份菜单里 (Web 是右键与悬停 ⋯, context-menu.md); 深读卡左侧色条 + 标题前书本, 右下 "读原文" 直接去原站 (不做二次总结, 依据在过渡层里); 热度 / 点赞是次要色。
  * 点卡片 [onOpen] (null), 点卡片上的链接 [onOpen] (那条链接); 深读卡的 "读原文" 走 [onSource] (App 直接开内置浏览器, 没给时同链接); [sparkPin] 固定迷你走势读第几个点 (截图用)。
+ * [relPin] 是一开始就展开依据的条目 key (截图用); 首屏里的位置 (新, 组内) 由 [LocalFeedSlot] 给。
  * [readOnly] 是只读的示例 (接入页的模板示例产物, #705, 同 Web 不给 act): 同一张卡, 不给收藏与长按反馈菜单, 不写时间 (演示数据没有发布时刻)。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifier, flat: Boolean = false, readOnly: Boolean = false, sparkPin: Int? = null, onSource: ((Pair<String, String>) -> Unit)? = null, onOpen: (Pair<String, String>?) -> Unit) = Point(POINT_FEED_CARD) {
+fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifier, flat: Boolean = false, readOnly: Boolean = false, sparkPin: Int? = null, relPin: String? = null, onSource: ((Pair<String, String>) -> Unit)? = null, onOpen: (Pair<String, String>?) -> Unit) = Point(POINT_FEED_CARD) {
     val c = Aioa.colors
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     val used = marks.has(MARK_USED, it.key)
@@ -80,9 +81,13 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
     val source = if (deep) it.url?.let { u -> it.title to u } ?: it.links.firstOrNull() else null
     val label = marks.facts(it.key).label
     val gap = feedShapeGap(shape)
+    var relOpen by androidx.compose.runtime.saveable.rememberSaveable(it.key) { mutableStateOf(relPin == it.key) }
+    // 首屏 (#732) 给的位置: 新到的标 "新", 组里的关联胶囊不重复事名
+    val slot = LocalFeedSlot.current
     val body: @Composable ColumnScope.() -> Unit = {
         if (alert) FeedAlertHead(it.until, Modifier.padding(bottom = 6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            if (slot.fresh) FeedNewMark(Modifier.padding(top = 2.dp, end = 6.dp))
             if (deep) FeedDeepMark(Modifier.padding(top = 2.dp, end = 6.dp))
             if (shape == FeedDeep.SHAPE_TREND) it.series?.let { s -> FeedTrendMark(s, it.verdict, Modifier.padding(top = 2.dp, end = 6.dp)) }
             FeedTitle(it.title, if (judged != null) CARD_TITLE_SP + 1 else CARD_TITLE_SP, dead, Modifier.weight(1f), maxLines = 3)
@@ -102,9 +107,12 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
             if (used) SoftTag("用过了", c.textSecondary)
             label?.let { l -> SoftTag(LABEL_TEXT.getValue(l), c.textSecondary) }
         }
-        it.why?.let { w -> FeedWhy(w, Modifier.padding(top = gap)) }
+        // 带 rel (#732) 时 "与你有关" 换成关联胶囊 (切点 ui.feed.rel), 点开就地展开依据
+        val rel = it.rel
+        if (rel != null) FeedRelBlock(rel, marks.relWrong(it.key), relOpen, { o -> relOpen = o }, Modifier.padding(top = gap), grouped = slot.grouped, onWrong = if (readOnly) null else ({ marks.toggleRel(it.key) }))
+        else it.why?.let { w -> FeedWhy(w, Modifier.padding(top = gap)) }
         it.quote?.let { q -> FeedQuoteBlock(q, Modifier.padding(top = gap + 2.dp)) }
-        it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = gap)) }
+        it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.rel != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = gap)) }
         it.todo?.let { s -> FeedTodo(s, alert, Modifier.liuliWash(TAG), Modifier.padding(top = gap + 2.dp)) }
         it.series?.let { s -> FeedSeriesMini(s, it.verdict, Modifier.padding(top = gap), pinned = sparkPin) { onOpen(null) } }
         // 底部: 站点, 时间, 计数 (拿不到的不画, 计数是次要色) 各是一段, 放不下整段换行, 不截半个时间 (#727); 右下: 深读卡的 "读原文" (去原站), 否则链接 (窄卡里最先让位)

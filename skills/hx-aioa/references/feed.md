@@ -18,7 +18,9 @@ hxaioa api POST /api/v1/messages '{"feed":{"source":"LinuxDO","items":[{"id":"pr
 - `links` 最多 4 个 `{label,url}`; `url` 是原帖; `site` 不写时取 `url` 的域名
 - `id` 写稳定值: 之后的轮次再推同一 id 时只保留最新, 已失效的可以带 `status: dead` 再推一次; 同一轮里不为改措辞重推
 - 依据 (都可选): `series` 一条走势 (2 到 240 个数, `from`/`to` 或逐点 `at`, `label`, `currency` 或 `unit`, 参考线 `low`/`high`), `verdict` 判词 `{text, tone, note}` (text 12 字内), `detail` 点开后的只读插件界面节点 (每条 32KB 内)
-- `why` 一句为什么和主人有关 (200 字内); `quote` 金句 `{text, where}` (原话加楼层或出处, where 20 字内); `attention` 注意力分层 `interrupt` 打断 / `glance` 一眼 / `deep` 深读, 不写按内容推断
+- `rel` 挂在主人哪件事上与依据 (#732): `{goal, kind: "project" | "idea", area?, because, basis: [{kind: "repo" | "issue" | "signal" | "src", label, text?, url?}]}`, `basis` 1 到 4 条; 有 `rel` 时界面画关联胶囊, 不再画 `why`
+- feed 顶层 `heads: [{goal, text}]` (可选): 给某件事一句结论 (120 字内), 首屏组头用它, 不写时组头是规则句 (新条数 + 最高判词 + 最新标题)
+- `why` 一句为什么和主人有关 (200 字内, 没有 `rel` 时用); `quote` 金句 `{text, where}` (原话加楼层或出处, where 20 字内); `attention` 注意力分层 `interrupt` 打断 / `glance` 一眼 / `deep` 深读, 不写按内容推断
 
 ## 卡片写法
 
@@ -28,7 +30,8 @@ hxaioa api POST /api/v1/messages '{"feed":{"source":"LinuxDO","items":[{"id":"pr
 - `summary` 首句以 "结论:" 开头, 后面接依据 (数字, 对比, 反馈); 父 Agent 做周报时按这一句聚合
 - 每个数字和判断的出处放进 `links` (或 `url`); 没有出处的写 "未核实" 并用 `status: doubt`
 - `id` 写 `<类>:<主体>` (如 `price:ddr5-16g`, `oss:owner/repo`, `deal:asus-ai-pro`): 同一主体每次推覆盖旧卡, 父 Agent 按 id 把几周的卡片连成一条线
-- 卡片顺序是 标题 → 与你有关 → 金句 → 来源: 每条写 `why`; 结论来自回复或评论时带 `quote` 原话与楼层, 不转述
+- 卡片顺序是 标题 → 与你有关 → 金句 → 来源: 挂得上主人某件事的写 `rel`, `goal` 只用现有项目的名字或 "点子待办" 群里记的点子原话, 别自己编事; 依据至少一条来自主人自己 (仓库 `repo`, issue, 反馈 `signal`) 才算强关联, 首屏按事分组, 只有原站依据的算弱 (界面写 "可能相关"), 进 "关系不大的"; 挂不上就不写 `rel`, 写 `why`; 结论来自回复或评论时带 `quote` 原话与楼层, 不转述
+- 主人标了 "关联错了" (`hxaioa feedback` 里的 `[关联错]` 或 `关联错了`): 东西可能有用, 只是挂错了事; 下一轮不再按这条依据挂到那件事上, 不要因此少推这类内容
 - 序列写进 `series`, 结论写进 `verdict`, 对比表与截图写进 `detail` (table, image); 两端按这些字段把卡片画成走势 / 判断 / 深读 / 一眼几种样子
 - 要主人现在就处理的才写 `attention: "interrupt"`, `todo` 写唯一要做的事; 一轮至多一两条, 多了就不算打断
 
