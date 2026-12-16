@@ -129,7 +129,7 @@ data class CtxGrant(
     val target: CtxGrantTarget? = null,
     /** 网关回复归档到群 (#641): 只有显式 false 是关。 */
     val archive: Boolean? = null,
-    /** 回复按信息流展示 (#710): 桥接回复里的信息流 JSON 拆成卡片; 只有显式 false 是关。 */
+    /** 回复按信息流展示 (#710): 桥接回复里的信息流显示成卡片; 只有显式 false 是关。 */
     val feed: Boolean? = null,
 ) {
     fun expired(now: Long) = expires <= now

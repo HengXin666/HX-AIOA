@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.CloudMode
@@ -23,6 +24,7 @@ import com.hengxin.aioa.ui.groupinfo.AgentConnectView
 import com.hengxin.aioa.ui.groupinfo.ConnectView
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageData
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
+import com.hengxin.aioa.ui.groupinfo.FeedReplyRow
 import com.hengxin.aioa.proto.ConnectAgent
 import com.hengxin.aioa.proto.ConnectGrantState
 import com.hengxin.aioa.proto.ConnectProgress
@@ -139,6 +141,19 @@ private fun LiveShot(steps: List<ConnectStep>, joined: String = "", quota: Conne
         ConnectLiveView(ConnectLiveData("Hark", "acc_hark", "hark@example.com", steps, GRANT.created, quota), NOW, {}, m) { cm -> ConnectChatShot(cm, opened) }
     })
 
+/** 定时巡群 (如早报, 含网关直送接入的) 设置页 "基本" 一段的同一行 FeedReplyRow (#710): 页面外壳在 App, 这里只摆这一段。 */
+@Composable
+private fun PollFeedSection(on: Boolean) = androidx.compose.foundation.layout.Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+    Text("Codex 早报 · 定时巡群 设置", Aioa.colors.text, 17, weight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    Text("基本", Aioa.colors.textSecondary, 13)
+    KitRowGroup {
+        KitRow("名字", value = "Codex 早报")
+        KitRow("可读的群", value = "本群")
+        FeedReplyRow(on, true) {}
+    }
+}
+
+private const val POLL_FEED_H = 420
 private val BOT_MANAGE = CtxBotManageData("恒心的 Hark", "云 Agent · 用户触发", "恒心", true, TARGETS, TARGETS[0].target, true)
 
 /** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
@@ -204,6 +219,10 @@ class AppShotsCtxTest {
     @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
     // #710: 回复按信息流展示关掉 (归档仍开), 亮色对照
     @Test fun 群资料Agent管理信息流关() = shot("41-ctx-bot-manage-feed-off") { CtxBotManageView(BOT_MANAGE.copy(feed = false), onClose = {}, onPick = {}, onFlip = {}) }
+    // #710 二轮: 定时巡群也有同一个开关 (开 / 关)
+    @Test fun 定时巡群信息流开关() = shot("41-poll-feed-on", h = POLL_FEED_H) { PollFeedSection(true) }
+    @Test fun 定时巡群信息流开关关() = shot("41-poll-feed-off", h = POLL_FEED_H) { PollFeedSection(false) }
+    @Test fun 定时巡群信息流开关浅色() = shot("41-poll-feed-on", dark = false, h = POLL_FEED_H) { PollFeedSection(true) }
     @Test fun 群资料Agent管理浅色() = shot("41-ctx-bot-manage", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}) }
     @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }

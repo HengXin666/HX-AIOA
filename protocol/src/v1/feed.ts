@@ -151,6 +151,9 @@ function parseItem(r: unknown, i: number): FeedItem | string {
 export const FEED_SHAPES = ["interrupt", "trend", "verdict", "deep", "brief"] as const;
 export type FeedShape = (typeof FEED_SHAPES)[number];
 export const FEED_SHAPE_LABEL: Record<FeedShape, string> = { interrupt: "要你处理", trend: "走势", verdict: "判断", deep: "深读", brief: "一眼" };
+// 深读 (#663) 点开直接去原站, 不做二次总结; 推送方给的依据 (detail) 是次要的折叠
+export const FEED_DEEP_OPEN = "读原文";
+export const feedBasisLabel = (n: number): string => (n > 0 ? `依据 · ${n} 段` : "依据");
 
 /** 一条该画成哪种卡: attention 写了 interrupt 是打断; 否则有走势是走势卡, 有判词是判断卡, 有详情或写了 deep 是深读卡, 其余是一眼看完的简讯。 */
 export function feedShape(it: Pick<FeedItem, "attention" | "series" | "verdict" | "detail">): FeedShape {

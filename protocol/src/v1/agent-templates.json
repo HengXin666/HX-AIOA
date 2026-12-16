@@ -115,12 +115,7 @@
             "why": "你的两个脚本在用它的免费版, 每月大约 600 次",
             "attention": "interrupt",
             "todo": "下月 1 日前换付费方案或备用账号",
-            "url": "https://example.com/watch/notice",
-            "verdict": {
-              "text": "要处理",
-              "tone": "warning",
-              "note": "你在用免费版, 生效前考虑换方案或备用账号"
-            }
+            "url": "https://example.com/watch/notice"
           }
         ]
       }

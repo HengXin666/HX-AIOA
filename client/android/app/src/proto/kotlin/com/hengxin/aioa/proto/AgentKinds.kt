@@ -171,7 +171,7 @@ object AgentKinds {
     const val ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动"
     // 回复按信息流展示 (#710), 逐字照协议 CTX_FEED / CTX_FEED_SUB
     const val FEED = "回复按信息流展示"
-    const val FEED_SUB = "回复里的信息流 JSON 拆成卡片; 关掉后按原文显示, 已发的不动"
+    const val FEED_SUB = "回复里的条目显示成卡片; 关掉后按原文显示, 已发的不动"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {

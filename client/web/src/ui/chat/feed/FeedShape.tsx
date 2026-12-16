@@ -1,13 +1,18 @@
-import { FEED_SHAPE_LABEL, type FeedItem, type FeedQuote, type FeedShape, type FeedVerdict } from "@hx-aioa/protocol";
+import { FEED_SHAPE_LABEL, type FeedQuote, type FeedShape, type FeedVerdict } from "@hx-aioa/protocol";
 import { BellRing, BookOpen, ListChecks, Quote, Target } from "lucide-react";
 import { KIT_TEXT, TONE, tint } from "../../kit";
 
-// 卡片按注意力分层的小件 (#710, #663): 与你有关, 金句, 判词大字, 打断卡的头与要做, 深读的依据数; 两端同一张表 (协议 feedShape)
+// 卡片按注意力分层的小件 (#710, #663): 与你有关, 金句, 判词, 打断卡的头与要做, 深读的色条与标记; 两端同一张表 (协议 feedShape)
 const ALERT_TINT = 6;
 const VERDICT_TINT = 14;
+const DEEP_BAR = 3;
 
-/** 打断卡的外框: 语气色描边 + 极淡底, 别的样子不加。 */
-export const shapeFrame = (shape: FeedShape) => (shape === "interrupt" ? { borderColor: TONE.warning, background: tint(TONE.warning, ALERT_TINT) } : undefined);
+/** 外框: 打断卡语气色描边 + 极淡底; 深读卡左侧色条 (与一眼卡在外形上拉开, 同安卓 feedShapeFrame); 别的样子不加。 */
+export function shapeFrame(shape: FeedShape) {
+  if (shape === "interrupt") return { borderColor: TONE.warning, background: tint(TONE.warning, ALERT_TINT) };
+  if (shape === "deep") return { borderLeftWidth: DEEP_BAR, borderLeftColor: TONE.info };
+  return undefined;
+}
 
 /** 打断卡顶上一行: 铃铛 + "要你处理", 截止写在后面。 */
 export function AlertHead({ until }: { until?: string }) {
@@ -20,20 +25,22 @@ export function AlertHead({ until }: { until?: string }) {
   );
 }
 
-/** 判断卡标题左边的判词大字, 语气色淡底。 */
-export function VerdictMark({ v }: { v: FeedVerdict }) {
+/** 判断卡标题下一行: 判词大字 (语气色淡底) + 理由, 标题占满整行不被挤窄。 */
+export function VerdictLine({ v, note }: { v: FeedVerdict; note: boolean }) {
   const tone = v.tone ?? "default";
   return (
-    <span className={`shrink-0 rounded-md px-2 py-1 text-base leading-none font-semibold ${KIT_TEXT[tone] || "text-foreground"}`} style={{ background: tint(TONE[tone === "default" ? "muted" : tone], VERDICT_TINT) }}>
-      {v.text}
-    </span>
+    <div className="flex items-start gap-2">
+      <span className={`shrink-0 rounded-md px-2 py-1 text-base leading-none font-semibold ${KIT_TEXT[tone] || "text-foreground"}`} style={{ background: tint(TONE[tone === "default" ? "muted" : tone], VERDICT_TINT) }}>
+        {v.text}
+      </span>
+      {note && v.note && <p className="line-clamp-2 min-w-0 pt-0.5 text-sm text-foreground">{v.note}</p>}
+    </div>
   );
 }
 
-/** 判断卡标题下一行理由 (判词的 note), 一行露出, 点开看全。 */
-export function VerdictNote({ v }: { v: FeedVerdict }) {
-  if (!v.note) return null;
-  return <p className="line-clamp-2 text-sm text-foreground">{v.note}</p>;
+/** 深读卡标题前的书本: 一眼扫过就知道这条值得点开读原文。 */
+export function DeepMark() {
+  return <BookOpen aria-label={FEED_SHAPE_LABEL.deep} className="mt-0.5 size-4 shrink-0 text-sem-info" />;
 }
 
 /** 与你有关: 标题下第一句 (#663 卡片顺序 标题 → 与你有关 → 金句 → 来源)。 */
@@ -72,11 +79,3 @@ export function FeedTodo({ text, alert }: { text: string; alert: boolean }) {
     </p>
   );
 }
-
-/** 深读卡底部的开关文字: "深读 · N 段依据"; 没有详情节点时只写 "深读"。 */
-export function deepLabel(it: Pick<FeedItem, "detail">): string {
-  const n = it.detail?.length ?? 0;
-  return n ? `${FEED_SHAPE_LABEL.deep} · ${n} 段依据` : FEED_SHAPE_LABEL.deep;
-}
-
-export const DeepIcon = BookOpen;

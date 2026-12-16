@@ -250,13 +250,15 @@ export function KitCombo({
 const SPARK_FILL = 0.3;
 const SPARK_STROKE = 1.75;
 const SPARK_DOT_R = 3;
-// 读数竖线: 迷你图很矮, 淡了看不出落在哪个点
-const SPARK_CURSOR_OPACITY = 0.85;
-// 迷你图只有 36 高, 提示可以伸出图的上下边
+// 读数竖线用线的颜色加虚线: 迷你图很矮, 淡了看不出落在哪个点
+const SPARK_CURSOR_W = 1.5;
+const SPARK_CURSOR_DASH = "3 2";
+// 迷你图只有 36 高: 提示浮在曲线上方 (同安卓气泡与微信支付账单), 不盖住下面的数值行; 横向跟着鼠标
 const SPARK_ESCAPE = { x: false, y: true } as const;
+const SPARK_TIP_LIFT = 56;
 
 /**
- * 迷你走势 + 读数 (对齐安卓 MiniSpark 的 tip): 外观同 HX-UI Sparkline (无轴, 淡填充), 鼠标悬停出竖线, 最近的点与 KitCombo 同款提示;
+ * 迷你走势 + 读数 (对齐安卓 MiniSpark 的 tip): 外观同 HX-UI Sparkline (无轴, 淡填充), 鼠标悬停出线色虚竖线, 最近的点与 KitCombo 同款提示 (浮在曲线上方);
  * shape 是画图用的值 (如 sparkShape 抬过底的), values 是真值, 提示里的数按真值写; 没给 tipLabel / tipValue 时写第几个点与原数。
  */
 export function KitSpark({
@@ -288,7 +290,8 @@ export function KitSpark({
         </defs>
         <ChartTooltip
           allowEscapeViewBox={SPARK_ESCAPE}
-          cursor={{ stroke: "var(--sem-text-muted)", strokeOpacity: SPARK_CURSOR_OPACITY }}
+          position={{ y: -SPARK_TIP_LIFT }}
+          cursor={{ stroke: color, strokeWidth: SPARK_CURSOR_W, strokeDasharray: SPARK_CURSOR_DASH }}
           content={
             <ChartTooltipContent
               hideIndicator

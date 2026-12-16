@@ -1,5 +1,6 @@
 import { feedSeriesStats, feedSeriesTimes, feedValueText, type FeedSeries, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { Lightbulb } from "lucide-react";
+import { clock, monthDay } from "../../../core/feed-items";
 import { feedOpen } from "../../../core/feed-open";
 import { sparkShape } from "../../../core/pview-fmt";
 import { KIT_TEXT, KitCombo, KitFacts, KitNotice, KitSpark, KitStats, TONE, type KitComboDot, type KitComboRef } from "../../kit";
@@ -20,14 +21,14 @@ const HIGH = "最高";
 const pct = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x * 100)}%`;
 const toneOfChange = (x: number) => (x > 0 ? "warning" : x < 0 ? "success" : "muted");
 
-/** 时刻标签: 跨两天以上写月-日, 否则写时:分。 */
+/** 时刻标签: 跨两天以上写月-日, 否则写时:分; 都补零, 同安卓 FeedDeep.stamps。 */
 function stampsOf(s: FeedSeries): string[] | null {
   const times = feedSeriesTimes(s);
   if (!times) return null;
   const byDay = times.at(-1)! - times[0]! >= DAYS_FOR_DATE * DAY_MS;
   return times.map((t) => {
     const d = new Date(t);
-    return byDay ? `${d.getMonth() + 1}-${d.getDate()}` : `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return byDay ? monthDay(d) : clock(d);
   });
 }
 

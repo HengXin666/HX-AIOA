@@ -110,6 +110,20 @@ test("feed-cards: 信息流群收带 series / detail 的 feed, 存下的条目�
   assert.match(saved.title, /价格 Agent 新到 2 条/);
 });
 
+test("feed-cards: 定时巡群关了 回复按信息流展示 (#710) 时按原文存, 开着照旧拆卡; 主人发的不受影响", async () => {
+  const { t, post } = feedHub();
+  const agent = { keyId: "k1", sourceId: SRC, name: "价格 Agent", reads: [G], created: 1 };
+  const meta = t.chats.chat(G)!;
+  t.chats.replaceChat({ ...meta, agents: [{ ...agent, feed: false }] });
+  const off = await post({ feed: { source: "价格 Agent", items: [PRICE] } });
+  const raw = (t.store.get(off.body.id as string) as Envelope & { data: { feed?: FeedData; summary?: string } }).data;
+  assert.equal(raw.feed, undefined, "不画成卡片");
+  assert.ok(raw.summary?.startsWith("```json\n") && raw.summary.includes(PRICE.title), "正文是推送的原文");
+  t.chats.replaceChat({ ...meta, agents: [agent] });
+  const on = await post({ feed: { source: "价格 Agent", items: [PRICE] } });
+  assert.ok((t.store.get(on.body.id as string) as Envelope & { data: { feed?: FeedData } }).data.feed, "默认开");
+});
+
 test("feed-cards: 信息流群照旧拒收 HTML 卡片, 详情带动作报 400", async () => {
   const { post } = feedHub();
   await assert.rejects(post({ text: "快报", html: "<div>x</div>" }), (e: ApiFail) => e.status === 422 && e.code === CODE_FEED_REQUIRED);

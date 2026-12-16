@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.withStyle
@@ -45,15 +47,22 @@ private const val ALERT_EDGE_ALPHA = 0.75f
 private const val VERDICT_TINT = 0.14f
 private const val ALERT_TINT = 0.12f
 private const val QUOTE_BAR_ALPHA = 0.5f
+private val DEEP_BAR = 3.dp
 private val TAG = RoundedCornerShape(AioaShape.tag)
 const val WHY_LABEL = "与你有关"
 
-/** 打断卡的外框: 语气色描边, 圆角同 Card (琉璃里是小圆角); 别的样子不加。 */
+/** 外框: 打断卡语气色描边, 圆角同 Card (琉璃里是小圆角); 深读卡左侧色条 (与一眼卡在外形上拉开, 同 Web shapeFrame); 别的样子不加。 */
 @Composable
 fun Modifier.feedShapeFrame(shape: String): Modifier {
-    if (shape != FeedDeep.SHAPE_ALERT) return this
     val r = if (LocalLiuli.current) Liuli.radiusSm else Aioa.metrics.radius
-    return border(1.5.dp, Aioa.colors.warning.copy(alpha = ALERT_EDGE_ALPHA), RoundedCornerShape(r))
+    return when (shape) {
+        FeedDeep.SHAPE_ALERT -> border(1.5.dp, Aioa.colors.warning.copy(alpha = ALERT_EDGE_ALPHA), RoundedCornerShape(r))
+        FeedDeep.SHAPE_DEEP -> {
+            val bar = Aioa.colors.accent
+            clip(RoundedCornerShape(r)).drawWithContent { drawContent(); drawRect(bar, size = Size(DEEP_BAR.toPx(), size.height)) }
+        }
+        else -> this
+    }
 }
 
 /** 打断卡顶上一行: 铃铛 + "要你处理", 截止写在后面。 */
@@ -68,13 +77,23 @@ fun FeedAlertHead(until: String?, modifier: Modifier = Modifier) {
     }
 }
 
-/** 判断卡标题左边的判词大字, 语气色淡底。 */
+/** 判断卡标题下一行: 判词大字 (语气色淡底) + 理由, 标题占满整行不被挤窄 (同 Web VerdictLine)。 */
 @Composable
-fun FeedVerdictMark(v: FeedVerdict) {
+fun FeedVerdictLine(v: FeedVerdict, modifier: Modifier = Modifier) {
     val tone = KitTone.entries.firstOrNull { it.key == v.tone }?.takeIf { it != KitTone.Default } ?: KitTone.Muted
     val col = tone.color(Aioa.colors.text)
-    KText(v.text, if (tone == KitTone.Muted) Aioa.colors.text else col, 16, Modifier.clip(TAG).background(col.copy(alpha = VERDICT_TINT)).padding(horizontal = 8.dp, vertical = 4.dp), weight = FontWeight.SemiBold)
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        KText(v.text, if (tone == KitTone.Muted) Aioa.colors.text else col, 16, Modifier.clip(TAG).background(col.copy(alpha = VERDICT_TINT)).padding(horizontal = 8.dp, vertical = 4.dp), weight = FontWeight.SemiBold)
+        v.note?.let {
+            Spacer(Modifier.width(8.dp))
+            Paragraph(it, Aioa.colors.text, 13, maxLines = 2, modifier = Modifier.weight(1f).padding(top = 2.dp))
+        }
+    }
 }
+
+/** 深读卡标题前的书本 (同 Web DeepMark)。 */
+@Composable
+fun FeedDeepMark(modifier: Modifier = Modifier) = Icon("book-open", Aioa.colors.accent, 15.dp, modifier)
 
 /** 与你有关: 标题下第一句 (#663 卡片顺序 标题 → 与你有关 → 金句 → 来源)。 */
 @Composable
@@ -124,19 +143,13 @@ fun FeedTodo(text: String, alert: Boolean, wash: Modifier, modifier: Modifier = 
     }
 }
 
-/** 深读卡底部的开关字: 书本 + "深读 · N 段依据", 点了同点卡片 (出过渡层看依据)。 */
+/** 深读卡右下: "读原文" 直接去原站 (#663, 同 Web), 依据在过渡层里。 */
 @Composable
-fun FeedDeepChip(detail: String?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun FeedDeepOpen(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Aioa.colors
     Row(modifier.clip(TAG).clickable(onClick = onClick).padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon("book-open", c.accent, 13.dp)
+        Icon("external-link", c.accent, 13.dp)
         Spacer(Modifier.width(4.dp))
-        KText(FeedDeep.deepLabel(detail), c.accent, 12, weight = FontWeight.Medium)
+        KText(FeedDeep.DEEP_OPEN, c.accent, 12, weight = FontWeight.Medium)
     }
-}
-
-/** 判词理由: 判断卡标题下一行露出。 */
-@Composable
-fun FeedVerdictNote(v: FeedVerdict, modifier: Modifier = Modifier) {
-    v.note?.let { Paragraph(it, Aioa.colors.text, 13, maxLines = 2, modifier = modifier) }
 }

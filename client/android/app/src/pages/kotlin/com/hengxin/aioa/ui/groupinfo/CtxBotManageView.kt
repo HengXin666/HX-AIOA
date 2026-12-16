@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -13,6 +14,7 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitOverlay
@@ -59,8 +61,14 @@ fun CtxBotManageView(
     }
     KitOverlay(onClose) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("管理${data.name}", Aioa.colors.text, 17, weight = FontWeight.SemiBold)
-            Text("${data.kindTitle} · ${data.issuer} 接入", Aioa.colors.textSecondary, 12)
+            // 开关点了即生效, 没有 "取消" (同 Web: 右上 ✕ + 底部 完成)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("管理${data.name}", Aioa.colors.text, 17, weight = FontWeight.SemiBold)
+                    Text("${data.kindTitle} · ${data.issuer} 接入", Aioa.colors.textSecondary, 12)
+                }
+                HxButton(onClick = onClose, icon = "x", variant = HxButtonVariant.Ghost, size = HxButtonSize.IconSm)
+            }
             KitRowGroup {
                 MenuRow(
                     title = ACCOUNT,
@@ -78,13 +86,17 @@ fun CtxBotManageView(
                     }
                 }
                 if (data.cloud) KitRow(AgentKinds.ARCHIVE, AgentKinds.ARCHIVE_SUB, subLines = 2, end = { FlatSwitch(data.archive, !busy) { onFlip(it) } })
-                if (data.cloud) KitRow(AgentKinds.FEED, AgentKinds.FEED_SUB, subLines = 2, end = { FlatSwitch(data.feed, !busy) { onFeed(it) } })
+                if (data.cloud) FeedReplyRow(data.feed, !busy, onFeed)
             }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                HxButton("取消", onClick = onClose, variant = HxButtonVariant.Secondary)
                 HxButton("完成", onClose)
             }
         }
     }
 }
+
+/** 回复按信息流展示 (#710): 用户触发的 Agent 管理弹层与定时巡群的设置页共用这一行, 点了即生效。 */
+@Composable
+fun FeedReplyRow(on: Boolean, enabled: Boolean, onFlip: (Boolean) -> Unit) =
+    KitRow(AgentKinds.FEED, AgentKinds.FEED_SUB, subLines = 2, end = { FlatSwitch(on, enabled) { onFlip(it) } })

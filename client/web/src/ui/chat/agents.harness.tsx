@@ -10,6 +10,7 @@ import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
 import InfoPage from "./info/InfoPage";
 import { BotManage } from "./info/BotManage";
+import { AgentPage } from "./AgentPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 
 // ?mock=agents (#586 #590 #641 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌; 恒心的 Hark 接了网关账号 (行下次行带 网关 / Agent 名, 管理弹层有 接的账号 与 回复归档到群)
@@ -21,8 +22,10 @@ const MEMBER = q.get("as") === "member";
 const IDLE = q.has("idle");
 // work=working|failed|timeout (#681): 恒心的 Hark (桥接) 的工作状态, 同时小明的 Claude Code (读写模式) 在处理
 const WORK = q.get("work");
-// feed=off (#710): 恒心的 Hark 关了 "回复按信息流展示"
+// feed=off (#710): 恒心的 Hark 关了 "回复按信息流展示"; poll=settings 打开定时巡群 Codex 早报的设置页, pollfeed=off 时它关了同一个开关
 const FEED_OFF = q.get("feed") === "off";
+const POLL_SETTINGS = q.get("poll") === "settings";
+const POLL_FEED_OFF = q.get("pollfeed") === "off";
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -55,7 +58,7 @@ const GRANT = {
   archive: BOTS[0]!.archive,
 };
 // 定时巡群的云 Agent (群密钥) 一个, 群资料里与外接令牌的合在一段 (#591)
-const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN };
+const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN, ...(POLL_FEED_OFF ? { feed: false } : {}) };
 const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel !== CH ? c : MEMBER ? { ...c, role: "member" } : { ...c, role: "owner", agents: [POLL] }));
 const MEMBERS: RoomMember[] = MOCK_USERS.slice(0, 6).map((u, i) => ({ id: u.id, name: u.name, display: u.display, role: i === 0 ? "owner" : "member", joined: MOCK_NOW, avatar: u.avatar }));
 let seq = 200;
@@ -86,6 +89,7 @@ mockApi(ME, (path, init) => {
   if (at < 0) return undefined;
   const tail = path.slice(at + CHAT_SEG.length).split("/").slice(1).join("/");
   if (tail === "members") return { members: MEMBERS };
+  if (tail === `agents/${POLL.keyId}` && init?.method === "PATCH") return { agent: { ...POLL, ...(JSON.parse(String(init.body ?? "{}")) as object) } };
   if (tail === "presence") return { online: [MOCK_USERS[1]!.id], seen: {} };
   if (tail === "ctx") return { bots: BOTS, polls: [{ name: POLL.name, sourceId: POLL.sourceId }] };
   if (tail === "messages") return { messages: MESSAGES, head: seq };
@@ -109,6 +113,7 @@ function Page() {
         <InspectorPane channel={CH} onClose={() => undefined} />
       )}
       {page === "agents" && manage && <BotManage channel={CH} bot={BOTS[0]!} onClose={() => setManage(false)} />}
+      {POLL_SETTINGS && <AgentPage channel={CH} sourceId={POLL.sourceId} tab="settings" onClose={() => undefined} />}
     </div>
   );
 }

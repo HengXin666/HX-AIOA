@@ -74,11 +74,13 @@ object FeedDeep {
         else -> SHAPE_BRIEF
     }
 
-    /** 深读卡底部的字: "深读 · N 段依据", 没有详情节点只写 "深读" (同 Web deepLabel)。 */
-    fun deepLabel(detail: String?): String {
+    // 深读 (#663) 点开直接去原站, 不做二次总结 (同协议 FEED_DEEP_OPEN); 推送方给的依据是次要的, 在过渡层里
+    const val DEEP_OPEN = "读原文"
+
+    /** 依据的段数: "依据 · N 段", 没有详情节点只写 "依据" (同协议 feedBasisLabel)。 */
+    fun basisLabel(detail: String?): String {
         val n = detail?.let { runCatching { JSONArray(it).length() }.getOrNull() } ?: 0
-        val base = SHAPE_LABEL.getValue(SHAPE_DEEP)
-        return if (n > 0) "$base · $n 段依据" else base
+        return if (n > 0) "依据 · $n 段" else "依据"
     }
 
     /** detail 原样留成 JSON 文本, 画的时候交给插件界面的解析。 */
@@ -124,8 +126,11 @@ object FeedDeep {
         val cal = java.util.Calendar.getInstance(zone)
         return ts.map { t ->
             cal.timeInMillis = t
-            if (byDay) "${cal.get(java.util.Calendar.MONTH) + 1}-${cal.get(java.util.Calendar.DAY_OF_MONTH)}"
-            else "${cal.get(java.util.Calendar.HOUR_OF_DAY)}:${cal.get(java.util.Calendar.MINUTE).toString().padStart(2, '0')}"
+            // 都补零, 同 Web monthDay / clock 与卡片上的 feedTime
+            if (byDay) "${pad2(cal.get(java.util.Calendar.MONTH) + 1)}-${pad2(cal.get(java.util.Calendar.DAY_OF_MONTH))}"
+            else "${pad2(cal.get(java.util.Calendar.HOUR_OF_DAY))}:${pad2(cal.get(java.util.Calendar.MINUTE))}"
         }
     }
+
+    private fun pad2(n: Int): String = n.toString().padStart(2, '0')
 }

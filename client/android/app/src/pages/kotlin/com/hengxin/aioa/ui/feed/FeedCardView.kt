@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -53,15 +53,15 @@ private val TAG = RoundedCornerShape(AioaShape.tag)
 fun linkChipText(links: List<Pair<String, String>>): String? = links.firstOrNull()?.let { (label, _) -> if (links.size > 1) "$label 等 ${links.size} 个链接" else label }
 
 /**
- * 一条推送: 站点, 类别, 状态, 判词 (与 Web 同序: 类别 → 状态 → 判词), 收藏, 标题, 与你有关, 金句, 摘要, 要做什么, 迷你走势, 热度 / 截止 / 链接; 用过了的变淡。
- * 版式按 [FeedItem.shape] 分层 (#710, #663, 同 Web FeedCard): 打断卡描边 + 顶上 "要你处理" + 要做是唯一的动作; 判断卡判词大字在标题左边, 理由露出;
- * 走势卡的迷你走势按住读数; 深读卡底部 "深读 · N 段依据"; 一眼卡只有 标题 → 与你有关 → 金句 → 来源, 热度 / 点赞是次要色。
- * 点卡片 [onOpen] (null), 点卡片上的链接 [onOpen] (那条链接); App 先出过渡层, 不直接进浏览器。[sparkPin] 固定迷你走势读第几个点 (截图用)。
- * [readOnly] 是只读的示例 (接入页的模板示例产物, #705, 同 Web 不给 act): 同一张卡, 不给收藏与长按反馈菜单, 不写时间 (演示数据没有发布时刻), 来源与类别标签照 Web 排。
+ * 一条推送, 内容顺序同 Web FeedCard (#663): 标题 (收藏在右) → 判词与理由 → 类别 / 状态 / 标记 → 与你有关 → 金句 (带楼层) → 摘要 → 要做 → 迷你走势 → 站点与时间, 计数, 链接; 用过了的变淡。
+ * 版式按 [FeedItem.shape] 分层 (#710, #663): 打断卡描边 + 顶上 "要你处理" + 要做是唯一的动作; 判断卡判词在标题下一行, 不挤窄标题;
+ * 走势卡的迷你走势按住读数; 深读卡左侧色条 + 标题前书本, 右下 "读原文" 直接去原站 (不做二次总结, 依据在过渡层里); 热度 / 点赞是次要色。
+ * 点卡片 [onOpen] (null), 点卡片上的链接 [onOpen] (那条链接); 深读卡的 "读原文" 走 [onSource] (App 直接开内置浏览器, 没给时同链接); [sparkPin] 固定迷你走势读第几个点 (截图用)。
+ * [readOnly] 是只读的示例 (接入页的模板示例产物, #705, 同 Web 不给 act): 同一张卡, 不给收藏与长按反馈菜单, 不写时间 (演示数据没有发布时刻)。
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifier, flat: Boolean = false, readOnly: Boolean = false, sparkPin: Int? = null, onOpen: (Pair<String, String>?) -> Unit) = Point(POINT_FEED_CARD) {
+fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifier, flat: Boolean = false, readOnly: Boolean = false, sparkPin: Int? = null, onSource: ((Pair<String, String>) -> Unit)? = null, onOpen: (Pair<String, String>?) -> Unit) = Point(POINT_FEED_CARD) {
     val c = Aioa.colors
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     val used = marks.has(MARK_USED, it.key)
@@ -72,49 +72,49 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
     val siteIcon = LocalFeedSiteIcon.current
     val shape = it.shape
     val alert = shape == FeedDeep.SHAPE_ALERT
+    val deep = shape == FeedDeep.SHAPE_DEEP
     val judged = it.verdict?.takeIf { shape == FeedDeep.SHAPE_VERDICT }
+    // 深读卡的原站: 原帖链接, 没有就用第一条链接 (同 Web)
+    val source = if (deep) it.url?.let { u -> it.title to u } ?: it.links.firstOrNull() else null
+    val label = marks.facts(it.key).label
     val body: @Composable ColumnScope.() -> Unit = {
         if (alert) FeedAlertHead(it.until, Modifier.padding(bottom = 6.dp))
-        // 左边站点和标签占满剩余宽度, 收藏固定在最右; 行高不变, 热区 36dp 溢出这一行并右移贴齐卡片边
-        Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val site = it.site
-                // 只读示例与 Web 同排法: 来源在卡底, 类别是中性标签
-                if (!readOnly) {
-                    if (site != null) siteIcon(site, 22.dp, true)
-                    KText(site ?: it.source, c.textSecondary, 12, Modifier.weight(1f, fill = false))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            if (deep) FeedDeepMark(Modifier.padding(top = 2.dp, end = 6.dp))
+            FeedTitle(it.title, if (judged != null) CARD_TITLE_SP + 1 else CARD_TITLE_SP, dead, Modifier.weight(1f), maxLines = 3)
+            // 收藏固定在标题行最右, 热区 36dp 溢出这一行并右移贴齐卡片边
+            if (!readOnly) Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).size(22.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.requiredSize(36.dp).clip(CircleShape).clickable { marks.toggle(MARK_STAR, it.key) }, contentAlignment = Alignment.Center) {
+                    Icon("star", if (star) c.warning else c.textSecondary, 17.dp)
                 }
-                if (it.kind != TAG_OTHER) SoftTag(LocalFeedTags.current.labelOf(it.kind), if (readOnly) c.textSecondary else kindColor(it.kind))
-                st?.let { s -> FeedStatusTag(s) }
-                if (judged == null) it.verdict?.let { vd -> FeedVerdictTag(vd) }
-                if (used) SoftTag("用过了", c.textSecondary)
-                marks.facts(it.key).label?.let { l -> SoftTag(LABEL_TEXT.getValue(l), c.textSecondary) }
-            }
-            if (!readOnly) Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).requiredSize(36.dp).clip(CircleShape).clickable { marks.toggle(MARK_STAR, it.key) }, contentAlignment = Alignment.Center) {
-                Icon("star", if (star) c.warning else c.textSecondary, 17.dp)
             }
         }
-        if (judged != null) {
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
-                FeedVerdictMark(judged)
-                Spacer(Modifier.width(8.dp))
-                FeedTitle(it.title, CARD_TITLE_SP + 1, dead, Modifier.weight(1f).padding(top = 1.dp), maxLines = 3)
-            }
-            FeedVerdictNote(judged, Modifier.padding(top = 6.dp))
-        } else FeedTitle(it.title, CARD_TITLE_SP, dead, Modifier.padding(top = 6.dp), maxLines = 3)
+        judged?.let { vd -> FeedVerdictLine(vd, Modifier.padding(top = 8.dp)) }
+        val tagged = it.kind != TAG_OTHER || st != null || (judged == null && it.verdict != null) || used || label != null
+        if (tagged) FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (it.kind != TAG_OTHER) SoftTag(LocalFeedTags.current.labelOf(it.kind), if (readOnly) c.textSecondary else kindColor(it.kind))
+            st?.let { s -> FeedStatusTag(s) }
+            if (judged == null) it.verdict?.let { vd -> FeedVerdictTag(vd) }
+            if (used) SoftTag("用过了", c.textSecondary)
+            label?.let { l -> SoftTag(LABEL_TEXT.getValue(l), c.textSecondary) }
+        }
         it.why?.let { w -> FeedWhy(w, Modifier.padding(top = 6.dp)) }
         it.quote?.let { q -> FeedQuoteBlock(q, Modifier.padding(top = 8.dp)) }
         it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = 6.dp)) }
         it.todo?.let { s -> FeedTodo(s, alert, Modifier.liuliWash(TAG), Modifier.padding(top = 8.dp)) }
         it.series?.let { s -> FeedSeriesMini(s, it.verdict, Modifier.padding(top = 8.dp), pinned = sparkPin) { onOpen(null) } }
-        // 左下: 时间和计数 (拿不到的不画, 计数是次要色); 右下: 深读卡的 "深读 · N 段依据", 否则链接; 点了都先出过渡层
+        // 底部: 站点与时间, 计数 (拿不到的不画, 计数是次要色); 右下: 深读卡的 "读原文" (去原站), 否则链接
         Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (readOnly) KText(it.site ?: it.source, c.textSecondary, 12)
-                FeedMetas(it, time = !readOnly, quiet = true, until = !alert)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    it.site?.let { site -> siteIcon(site, 16.dp, true); Spacer(Modifier.width(5.dp)) }
+                    KText(if (readOnly) it.site ?: it.source else "${it.site ?: it.source} · ${feedTime(it.time)}", c.textSecondary, 12)
+                }
+                FeedMetas(it, time = false, quiet = true, until = !alert)
             }
-            if (shape == FeedDeep.SHAPE_DEEP && !readOnly) FeedDeepChip(it.detail, Modifier.padding(start = 8.dp)) { onOpen(null) }
-            else linkChipText(it.links)?.let { label -> LinkChip(label, Modifier.padding(start = 8.dp).widthIn(max = 160.dp)) { onOpen(it.links.first()) } }
+            val links = if (source != null && it.url == null) it.links.drop(1) else it.links
+            if (source != null) FeedDeepOpen(Modifier.padding(start = 8.dp)) { onSource?.invoke(source) ?: onOpen(source) }
+            else linkChipText(links)?.let { l -> LinkChip(l, Modifier.padding(start = 8.dp).widthIn(max = 160.dp)) { onOpen(links.first()) } }
         }
     }
     // 长按出反馈菜单 (#678); 打断卡加语气色描边

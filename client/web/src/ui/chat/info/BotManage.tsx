@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { ctx } from "../../../core/ctx";
 import { KitConfirm, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
-import { archiveOn, feedOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
+import { archiveOn, feedOn, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
 type Targets = { names: TargetNames; options: ConnectTarget[] };
@@ -124,10 +124,10 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
           />
         )}
         {bot.kind === "cloud-user" && (
-          <KitRow size="sm" lines={2} title={CTX_ARCHIVE} sub={CTX_ARCHIVE_SUB} actions={<Switch size="sm" aria-label={CTX_ARCHIVE} checked={on} onCheckedChange={flip} />} />
+          <KitRow size="sm" lines={2} title={CTX_ARCHIVE} sub={CTX_ARCHIVE_SUB} actions={<Switch size="sm" className={SWITCH_ON} aria-label={CTX_ARCHIVE} checked={on} onCheckedChange={flip} />} />
         )}
         {bot.kind === "cloud-user" && (
-          <KitRow size="sm" lines={2} title={CTX_FEED} sub={CTX_FEED_SUB} actions={<Switch size="sm" aria-label={CTX_FEED} checked={feed} onCheckedChange={flipFeed} />} />
+          <KitRow size="sm" lines={2} title={CTX_FEED} sub={CTX_FEED_SUB} actions={<Switch size="sm" className={SWITCH_ON} aria-label={CTX_FEED} checked={feed} onCheckedChange={flipFeed} />} />
         )}
       </KitRowGroup>
     </KitOverlay>

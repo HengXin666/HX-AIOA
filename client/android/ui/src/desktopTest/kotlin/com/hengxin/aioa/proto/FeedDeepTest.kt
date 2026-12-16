@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 // 信息流条目的依据 (#666): 解码与文字照协议 feed.ts, 与服务端单测, Web 读同一份样例
 private val FX = JSONObject(File("../../../protocol/fixtures/feed/cards.json").readText())
@@ -25,6 +26,7 @@ class FeedDeepTest {
         assertEquals("最低", s.low?.label)
         val stamps = assertNotNull(FeedDeep.stamps(s, TimeZone.getTimeZone("Asia/Shanghai")))
         assertEquals(s.values.size, stamps.size)
+        assertTrue(stamps.all { Regex("""\d{2}-\d{2}""").matches(it) }, "月-日补零, 同 Web: $stamps")
         assertEquals(s.to, FeedDeep.times(s)?.last())
     }
 
@@ -70,7 +72,7 @@ class FeedDeepTest {
         assertNull(FeedDeep.attention("urgent"))
         assertEquals("deep", FeedDeep.shape("deep", null, null, null))
         assertEquals("interrupt", FeedDeep.shape("interrupt", FeedSeries(listOf(1.0, 2.0)), null, null), "打断优先于走势")
-        assertEquals("深读 · 2 段依据", FeedDeep.deepLabel("[{},{}]"))
-        assertEquals("深读", FeedDeep.deepLabel(null))
+        assertEquals("依据 · 2 段", FeedDeep.basisLabel("[{},{}]"))
+        assertEquals("依据", FeedDeep.basisLabel(null))
     }
 }

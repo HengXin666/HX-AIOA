@@ -290,6 +290,11 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
         Api.call(context, PATCH, listOf(CHATS, channel, AGENTS, keyId), JSONObject().put("autoMajor", on)).error
     }.also { refreshChats() }
 
+    /** 回复按信息流展示 (#710): 只改显示, 不改接入版本。 */
+    suspend fun setAgentFeed(channel: String, keyId: String, on: Boolean): String? = withContext(Dispatchers.IO) {
+        Api.call(context, PATCH, listOf(CHATS, channel, AGENTS, keyId), JSONObject().put("feed", on)).error
+    }.also { refreshChats() }
+
     suspend fun removeAgent(channel: String, keyId: String): String? = withContext(Dispatchers.IO) {
         Api.call(context, DELETE, listOf(CHATS, channel, AGENTS, keyId)).error
     }.also { refreshChats() }

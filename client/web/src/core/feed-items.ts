@@ -43,6 +43,21 @@ export function countText(n: number): string {
   return n < WAN ? String(n) : `${(n / WAN).toFixed(1).replace(/\.0$/, "")}万`;
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** 月-日 补零 (同安卓 FeedDeep.stamps / feedTime): "12-06"。 */
+export const monthDay = (d: Date): string => `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+/** 时:分 补零: "08:05"。 */
+export const clock = (d: Date): string => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+/** 卡片上的时间 (同安卓 feedTime): 今年内 "12-06 14:03", 往年带年份。 */
+export function feedTime(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  const day = `${monthDay(d)} ${clock(d)}`;
+  return d.getFullYear() === new Date(now).getFullYear() ? day : `${d.getFullYear()}-${day}`;
+}
+
 function entriesOf(m: Message): FeedEntry[] {
   const d = m.kind === "event" ? m.data : null;
   const feed = d?.feed;
