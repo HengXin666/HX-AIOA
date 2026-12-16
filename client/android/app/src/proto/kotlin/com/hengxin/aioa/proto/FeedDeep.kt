@@ -109,6 +109,20 @@ object FeedDeep {
         return FeedSeriesStats(v.first(), v.last(), min, v.indexOf(min), max, v.lastIndexOf(max), if (v.first() != 0.0) v.last() / v.first() - 1 else 0.0)
     }
 
+    /** 第 i 个点叫什么 (同协议 feedPointName): 有时刻写时刻, 没有就 "最新" "最早" "3 次前", 不写 "第 N 个点"。 */
+    fun pointName(n: Int, i: Int, stamp: String?): String = stamp ?: when (i) {
+        n - 1 -> "最新"
+        0 -> "最早"
+        else -> "${n - 1 - i} 次前"
+    }
+
+    /** 第 i 个点比前一个点 (环比, 同协议 feedStepChange); 第一个点或前一个是 0 时为 null。 */
+    fun stepChange(s: FeedSeries, i: Int): Double? = s.values.getOrNull(i - 1)?.takeIf { it != 0.0 }?.let { s.values[i] / it - 1 }
+
+    /** 读数一行 (同协议 feedPointTip): "12-03 · 到手价 ¥989 · 环比 -7%"。 */
+    fun pointTip(s: FeedSeries, i: Int, stamp: String?): String =
+        listOfNotNull(pointName(s.values.size, i, stamp), "${s.label ?: "数值"} ${valueText(s, s.values[i])}", stepChange(s, i)?.let { "环比 ${pct(it)}" }).joinToString(" · ")
+
     /** 0.09 -> "+9%"。 */
     fun pct(x: Double): String = (x * PERCENT).let { p -> "${if (p > 0) "+" else ""}${Math.round(p)}%" }
 

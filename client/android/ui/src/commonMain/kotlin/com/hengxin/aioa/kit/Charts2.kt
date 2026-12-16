@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -233,8 +234,9 @@ fun RingMeter(parts: List<TickPart>, modifier: Modifier = Modifier, size: Dp = 7
 
 /**
  * 迷你火花线: 只有一条线 + 末端点 + 淡填充, 不画轴; 行尾或大读数旁边看个走向。深色用荧光线; plain 只画实线与末端点 (琉璃行里不加光晕与渐变)。
- * 给了 [tip] 可以读数 (#710, 同 Web KitSpark): 鼠标悬停, 手指按住或横向拖动出竖线, 最近的点与气泡 (tip 给第 i 个点的文字), 松手 / 移开消失;
- * 竖着滑交给外层滚动; 这时按下由它接管, 没按住也没横拖就松手算点一下 ([onTap], 卡片里传 "点卡片" 的去向)。[pinned] 固定读第几个点 (截图用)。
+ * 给了 [tip] 可以读数 (#710, 同 Web KitSpark): 鼠标悬停, 手指按住或横向拖动出竖线, 放大的点与单行气泡 (tip 给第 i 个点的文字), 松手 / 移开消失;
+ * 气泡在图顶另留的一条 ([SPARK_BAND]) 里, 居中在点上方, 左右不出图, 不盖图外的字; 竖着滑交给外层滚动; 这时按下由它接管, 没按住也没横拖就松手算点一下 ([onTap]);
+ * [pinned] 固定读第几个点 (截图用)。[refs] 是参考线 (目标价等, 虚线, 纵向范围撑到能看见), [lowAt] 标出最低点 (语义绿), 给了 tip 时起点画空心。
  */
 @Composable
 fun MiniSpark(
@@ -247,6 +249,8 @@ fun MiniSpark(
     tip: ((Int) -> String)? = null,
     pinned: Int? = null,
     onTap: (() -> Unit)? = null,
+    refs: List<SparkRef> = emptyList(),
+    lowAt: Int? = null,
 ) {
     if (values.size < 2) return
     val accent = chartInk().fix(accent)
@@ -254,17 +258,34 @@ fun MiniSpark(
     val neon = Aioa.tokens.dark && !plain
     val reveal = rememberReveal(delayMs)
     val p = if (LocalReduceMotion.current) 1f else reveal
-    val lo = values.min()
-    val span = (values.max() - lo).takeIf { it > 0f } ?: 1f
+    val all = values + refs.map { it.value }
+    val lo = all.min()
+    val span = (all.max() - lo).takeIf { it > 0f } ?: 1f
     val tm = rememberTextMeasurer()
     var touch by remember { mutableStateOf<Float?>(null) }
     val tap by rememberUpdatedState(onTap)
     val read = if (tip == null) Modifier else Modifier.pointerInput(values) { sparkTouch({ touch = it }) { tap?.invoke() } }
-    Canvas(modifier.height(height).then(read)) {
+    val band = if (tip != null) SPARK_BAND else 0.dp
+    val refInk = c.textSecondary
+    Canvas(modifier.height(height + band).then(read)) {
+        val top = band.toPx()
         val pad = 3.dp.toPx()
-        val h = size.height - pad * 2
+        val h = size.height - top - pad * 2
         val dx = size.width / (values.size - 1)
-        val pts = values.mapIndexed { i, v -> Offset(i * dx, pad + (1 - (v - lo) / span) * h) }
+        val yOf = { v: Float -> top + pad + (1 - (v - lo) / span) * h }
+        val pts = values.mapIndexed { i, v -> Offset(i * dx, yOf(v)) }
+        refs.forEach { r ->
+            val y = yOf(r.value)
+            drawLine(refInk.copy(alpha = SPARK_REF_ALPHA), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+            r.label?.let { l ->
+                // 名字放在曲线离得远的那一头, 曲线在线上方就写在线下, 反之写在线上 (同 Web)
+                val t = tm.measure(l, TextStyle(fontSize = 10.sp, color = refInk))
+                val atEnd = abs(pts.first().y - y) <= abs(pts.last().y - y)
+                // 写在线下会出图 (线贴着底) 时改写在线上
+                val below = (if (atEnd) pts.last() else pts.first()).y < y && y + t.size.height + 1.dp.toPx() <= size.height
+                drawText(t, topLeft = Offset(if (atEnd) size.width - t.size.width else 0f, if (below) y + 1.dp.toPx() else y - t.size.height - 1.dp.toPx()))
+            }
+        }
         val line = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
         val area = Path().apply { addPath(line); lineTo(pts.last().x, size.height); lineTo(0f, size.height); close() }
         clipRect(right = size.width * p) {
@@ -273,28 +294,40 @@ fun MiniSpark(
             else drawPath(line, accent, style = Stroke(1.5f.dp.toPx(), cap = StrokeCap.Round))
         }
         if (p >= 1f) {
+            if (tip != null) {
+                drawCircle(c.background, 2.dp.toPx(), pts.first())
+                drawCircle(accent, 2.dp.toPx(), pts.first(), style = Stroke(1.25f.dp.toPx()))
+            }
+            lowAt?.takeIf { it in values.indices && it != values.lastIndex }?.let { drawCircle(c.success, 2.75f.dp.toPx(), pts[it]) }
             if (neon) neonDot(pts.last(), accent, 2.5f.dp.toPx()) else drawCircle(accent, 2.5f.dp.toPx(), pts.last())
         }
         val active = touch?.let { ((it / dx) + 0.5f).toInt().coerceIn(0, values.lastIndex) } ?: pinned?.coerceIn(0, values.lastIndex)
-        if (tip != null && active != null) sparkTip(tm, pts[active], tip(active), accent, c.textSecondary, c.background)
+        if (tip != null && active != null) sparkTip(tm, pts[active], tip(active), accent, c.text, c.background, top)
     }
 }
 
+/** 迷你走势的参考线: 值与名字 (如 "目标价 ¥900")。 */
+data class SparkRef(val value: Float, val label: String? = null)
+
+// 读数气泡那一条的高: 11sp 字 + 上下 3dp, 同 Web KIT_SPARK_BAND
+val SPARK_BAND = 20.dp
+private const val SPARK_REF_ALPHA = 0.7f
+
 private const val SPARK_CURSOR_ALPHA = 0.8f
 
-/** 读数: 竖线贯穿图高, 点 (底色描边), 气泡贴在图上沿外 (迷你图很矮, 气泡伸出上沿, 左右不出图)。 */
-private fun DrawScope.sparkTip(tm: TextMeasurer, at: Offset, text: String, accent: Color, line: Color, halo: Color) {
-    drawLine(line.copy(alpha = SPARK_CURSOR_ALPHA), Offset(at.x, 0f), Offset(at.x, size.height), 1.dp.toPx())
-    drawCircle(halo, 4.5f.dp.toPx(), at)
-    drawCircle(accent, 3.dp.toPx(), at)
-    val t = tm.measure(text, TextStyle(fontSize = 11.sp, color = contrastOn(accent), fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"))
-    val padX = 7.dp.toPx()
+/** 读数: 竖线从气泡条下沿贯穿图高, 点 (底色描边), 单行气泡 (正文色底, 底色字, 两主题对比都够) 在图顶那一条里居中于点, 左右不出图。 */
+private fun DrawScope.sparkTip(tm: TextMeasurer, at: Offset, text: String, accent: Color, ink: Color, halo: Color, top: Float) {
+    drawLine(accent.copy(alpha = SPARK_CURSOR_ALPHA), Offset(at.x, top), Offset(at.x, size.height), 1.5f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
+    drawCircle(halo, 5.dp.toPx(), at)
+    drawCircle(accent, 3.5f.dp.toPx(), at)
+    val t = tm.measure(text, TextStyle(fontSize = 11.sp, color = halo, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"))
+    val padX = 8.dp.toPx()
     val padY = 3.dp.toPx()
     val bw = t.size.width + padX * 2
     val bh = t.size.height + padY * 2
     val bx = (at.x - bw / 2).coerceIn(0f, (size.width - bw).coerceAtLeast(0f))
-    val by = -bh - 4.dp.toPx()
-    drawRoundRect(accent, Offset(bx, by), Size(bw, bh), CornerRadius(bh / 2))
+    val by = ((top - bh) / 2).coerceAtLeast(0f)
+    drawRoundRect(ink, Offset(bx, by), Size(bw, bh), CornerRadius(bh / 2))
     drawText(t, topLeft = Offset(bx + padX, by + padY))
 }
 

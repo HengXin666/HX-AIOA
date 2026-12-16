@@ -285,6 +285,29 @@ export function feedSeriesTimes(s: FeedSeries): number[] | null {
   return s.values.map((_, i) => Math.round(from + ((to - from) * i) / last));
 }
 
+/** 第 i 个点叫什么 (#710 读数): 有时刻写时刻 (各端按本机时区排好的 stamp), 没有就按离最新几次写 ("最新" "最早" "3 次前"), 不写 "第 N 个点"。 */
+export function feedPointName(n: number, i: number, stamp?: string): string {
+  if (stamp) return stamp;
+  if (i === n - 1) return "最新";
+  if (i === 0) return "最早";
+  return `${n - 1 - i} 次前`;
+}
+
+/** 第 i 个点比前一个点 (环比): 0.03 = +3%, 第一个点或前一个是 0 时为 null。 */
+export function feedStepChange(s: Pick<FeedSeries, "values">, i: number): number | null {
+  const prev = i > 0 ? s.values[i - 1] : undefined;
+  return prev ? s.values[i]! / prev - 1 : null;
+}
+
+/** 0.09 -> "+9%", -0.031 -> "-3%"; 两端读数与卡片上的 "变化" 同一种写法。 */
+export const feedPct = (x: number): string => `${x > 0 ? "+" : ""}${Math.round(x * 100)}%`;
+
+/** 读数一行 (两端同一句): "12-03 · 到手价 ¥989 · 环比 -7%"; 第一个点没有环比。 */
+export function feedPointTip(s: FeedSeries, i: number, stamp?: string): string {
+  const step = feedStepChange(s, i);
+  return [feedPointName(s.values.length, i, stamp), `${s.label ?? "数值"} ${feedValueText(s, s.values[i]!)}`, ...(step === null ? [] : [`环比 ${feedPct(step)}`])].join(" · ");
+}
+
 export type FeedSeriesStats = { first: number; last: number; min: number; minAt: number; max: number; maxAt: number; change: number };
 
 /** 卡片上的几个数: 现价 (最后一个), 区间低点 / 高点与下标, 相对第一个点的变化 (0.09 = +9%)。 */

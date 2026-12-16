@@ -75,4 +75,13 @@ class FeedDeepTest {
         assertEquals("依据 · 2 段", FeedDeep.basisLabel("[{},{}]"))
         assertEquals("依据", FeedDeep.basisLabel(null))
     }
+
+    // 读数文字两端同一句 (#710, 同协议 feedPointTip 与服务端单测): 有日期写日期, 没日期不写 "第 N 个点", 第一个点没有环比
+    @Test fun 读数文字() {
+        val s = FeedSeries(listOf(1000.0, 1060.0, 989.0), label = "到手价", currency = "CNY")
+        assertEquals("12-03 · 到手价 ¥989 · 环比 -7%", FeedDeep.pointTip(s, 2, "12-03"))
+        assertEquals("最早 · 到手价 ¥1,000", FeedDeep.pointTip(s, 0, null))
+        assertEquals("1 次前 · 到手价 ¥1,060 · 环比 +6%", FeedDeep.pointTip(s, 1, null))
+        assertEquals("最新", FeedDeep.pointName(3, 2, null))
+    }
 }

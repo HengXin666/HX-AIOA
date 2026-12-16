@@ -287,6 +287,8 @@ class FeedDeepShotTest {
 
     @Test fun 分层_开源_暗色() = shot("feed-shapes-oss-dark", 1100, test = { onNodeWithText("楼主补充 · 9 楼").assertExists() }) { ShapesScene(1) }
 
+    @Test fun 分层_开源_亮色() = shot("feed-shapes-oss-light", 1100, dark = false) { ShapesScene(1) }
+
     @Test fun 迷你走势按住读数_暗色() = shot("feed-spark-hold-dark", 760) { ShapesScene(0, pin = 60) }
 
     @Test fun 迷你走势按住读数_亮色() = shot("feed-spark-hold-light", 760, dark = false) { ShapesScene(0, pin = 60) }

@@ -1,0 +1,7 @@
+{
+  "说明": "关掉 \"回复按信息流展示\" (#710) 后新回复的样子, 两端截图同一份: ask 是群里 @ 的话, reply 是用户触发的 Agent 回到回合卡里的正文 (代码块原样留着), poll 是定时巡群推来的信息流被服务端 feedAsRaw 换成的原文 (同 server/src/feed-guard.ts)",
+  "ask": "@恒心的 Hark 盯一下 DDR5 32G 6000 的价格",
+  "reply": "盯了京东和拼多多, 到价的一条:\n\n```json\n{\n  \"items\": [\n    {\n      \"id\": \"raw-2\",\n      \"title\": \"DDR5 32G 6000 到手 ¥899\",\n      \"url\": \"https://example.com/ddr5\",\n      \"site\": \"jd.com\",\n      \"kind\": \"deal\",\n      \"summary\": \"低于目标价 ¥900\"\n    }\n  ]\n}\n```",
+  "pollTitle": "Codex 早报: SN850X 2T 到价",
+  "poll": "```json\n{\n  \"source\": \"Codex 早报\",\n  \"items\": [\n    {\n      \"id\": \"raw-1\",\n      \"title\": \"SN850X 2T 京东自营 ¥899, 到你的目标价\",\n      \"url\": \"https://example.com/sn850x\",\n      \"site\": \"jd.com\",\n      \"kind\": \"deal\",\n      \"summary\": \"比 30 天前便宜 12%, 自营当天到。\",\n      \"todo\": \"需要就下单, 价保 30 天\"\n    }\n  ]\n}\n```"
+}

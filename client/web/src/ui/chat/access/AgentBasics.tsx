@@ -69,7 +69,7 @@ function Line({ k, children, sub }: { k: string; children: ReactNode; sub?: stri
   );
 }
 
-/** 基本设置: 名字, 可读的群, 回复按信息流展示, 大更新自动执行 (实时保存); 接法, 插件只读。 */
+/** 基本设置: 名字, 可读的群, 回复按信息流展示 (紧跟可读的群, 同安卓 "基本" 段), 大更新自动执行 (实时保存); 接法, 插件只读。 */
 export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAgent; patch: (p: AgentPatch) => Promise<boolean> }) {
   const others = chats.ordered().filter((c) => c.channel !== channel && c.view !== "mail");
   const rooms = [{ channel, title: "本群" }, ...others.map((c) => ({ channel: c.channel, title: titleOf(c) }))];
@@ -115,6 +115,12 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
           ))}
         </div>
       </Line>
+      <Line k="信息流" sub={CTX_FEED_SUB}>
+        <Label className="flex items-center gap-2 pt-1 text-sm font-normal">
+          <Switch className={SWITCH_ON} checked={feed} onCheckedChange={flipFeed} />
+          {CTX_FEED}
+        </Label>
+      </Line>
       <Line k="接法">
         <span className="pt-1.5 text-sm text-foreground">{a.mode === "push" ? "仅推送 (用它自己的定时跑, 按你的回话调整推送)" : "完整接入"}</span>
       </Line>
@@ -123,12 +129,6 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
           <span className="pt-1.5 text-sm text-foreground">{a.plugin}</span>
         </Line>
       )}
-      <Line k="信息流" sub={CTX_FEED_SUB}>
-        <Label className="flex items-center gap-2 pt-1 text-sm font-normal">
-          <Switch className={SWITCH_ON} checked={feed} onCheckedChange={flipFeed} />
-          {CTX_FEED}
-        </Label>
-      </Line>
       <Line k="大更新" sub={`开着时遇到大版本自己运行 hxaioa update (只装官方 release 并校验 sha256); 关着时等你在群里回 "同意更新"。拨动马上生效, 不用重发接入语。`}>
         <Label className="flex items-center gap-2 pt-1 text-sm font-normal">
           <Switch className={SWITCH_ON} checked={Boolean(a.autoMajor)} onCheckedChange={(v) => void patch({ autoMajor: v })} />

@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.em
@@ -39,6 +40,7 @@ import com.hengxin.aioa.kit.color
 import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedQuote
+import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
 
 // 卡片按注意力分层的小件 (#710, #663, 同 Web FeedShape.tsx): 与你有关, 金句, 判词大字, 打断卡的头与描边, 深读的依据数;
@@ -89,6 +91,21 @@ fun FeedVerdictLine(v: FeedVerdict, modifier: Modifier = Modifier) {
             Paragraph(it, Aioa.colors.text, 13, maxLines = 2, modifier = Modifier.weight(1f).padding(top = 2.dp))
         }
     }
+}
+
+/** 卡片内的行距按层: 一眼卡紧凑, 打断与深读宽松些 (同 Web ShapeGap)。 */
+fun feedShapeGap(shape: String): Dp = when (shape) {
+    FeedDeep.SHAPE_BRIEF -> 4.dp
+    FeedDeep.SHAPE_ALERT, FeedDeep.SHAPE_DEEP -> 8.dp
+    else -> 6.dp
+}
+
+/** 走势卡标题前的走势标记, 颜色跟变化 (涨 warning, 跌 success, 平 muted, 同 Web TrendMark)。 */
+@Composable
+fun FeedTrendMark(s: FeedSeries, modifier: Modifier = Modifier) {
+    val c = Aioa.colors
+    val ch = FeedDeep.stats(s).change
+    Icon("activity", if (ch > 0) c.warning else if (ch < 0) c.success else c.textSecondary, 15.dp, modifier)
 }
 
 /** 深读卡标题前的书本 (同 Web DeepMark)。 */

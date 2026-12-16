@@ -2,6 +2,8 @@ package com.hengxin.aioa.ui.feed
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -19,11 +21,13 @@ import com.hengxin.aioa.kit.KitTagChip
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.LineChart
 import com.hengxin.aioa.kit.MiniSpark
+import com.hengxin.aioa.kit.SparkRef
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.kit.PluginViewBody
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.PvHost
 import com.hengxin.aioa.kit.color
+import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
@@ -63,32 +67,40 @@ fun feedOpen(url: String, image: Boolean, browse: (String) -> Unit): Boolean {
 fun FeedVerdictTag(v: FeedVerdict) = Point(POINT_FEED_VERDICT) { KitTagChip(KitTag(v.text), toneOf(v.tone).color(Aioa.colors.textSecondary)) }
 
 /**
- * 卡片上: 迷你走势 + 现在 / 最低 / 变化。迷你走势能读数 (#710, 同 Web SeriesMini): 按住或横向拖动出竖线与 "日期 · 名称 数值" 气泡,
- * 竖滑照常滚动, 点一下同点卡片 ([onTap]); [pinned] 固定读第几个点 (截图用)。
+ * 卡片上: 迷你走势 + 起止日期 + 现在 / 最低 / 最高 / 变化 (同 Web SeriesMini)。迷你走势起点空心, 最低点绿, 最后实心, 参考线 (目标价等) 虚线;
+ * 能读数 (#710): 按住或横向拖动出竖线与单行气泡 "日期 · 名称 数值 · 环比", 气泡在图顶留出的一条里, 不盖图外的字; 竖滑照常滚动, 点一下同点卡片 ([onTap]); [pinned] 固定读第几个点 (截图用)。
  */
 @Composable
 fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Modifier, pinned: Int? = null, onTap: (() -> Unit)? = null) = Point(POINT_FEED_SERIES) {
     val st = FeedDeep.stats(s)
     val stamps = remember(s) { FeedDeep.stamps(s) }
+    val n = s.values.size
+    val c = Aioa.colors
     val tone = toneOf(verdict?.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary
+    // 参考线只画与最低 / 最高不重合的 (目标价一类), 同 Web
+    val refs = listOfNotNull(s.low, s.high).filter { r -> r.value != st.min && r.value != st.max }.map { r -> SparkRef(r.value.toFloat(), listOfNotNull(r.label, FeedDeep.valueText(s, r.value)).joinToString(" ")) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         MiniSpark(
             s.values.map { it.toFloat() }, tone.color(), Modifier.fillMaxWidth(), height = SPARK_H, plain = true,
-            tip = { i -> sparkTip(s, stamps, i) }, pinned = pinned, onTap = onTap,
+            tip = { i -> FeedDeep.pointTip(s, i, stamps?.getOrNull(i)) }, pinned = pinned, onTap = onTap, refs = refs, lowAt = st.minAt,
         )
+        stamps?.let { ts ->
+            Row(Modifier.fillMaxWidth()) {
+                KText(FeedDeep.pointName(n, 0, ts.first()), c.textSecondary, 11)
+                Spacer(Modifier.weight(1f))
+                KText(FeedDeep.pointName(n, n - 1, ts.last()), c.textSecondary, 11)
+            }
+        }
         KitFacts(
             listOf(
                 KitFact(s.label ?: "现在", FeedDeep.valueText(s, st.last)),
-                KitFact(LOW, FeedDeep.valueText(s, st.min)),
+                KitFact(LOW, FeedDeep.valueText(s, st.min), KitTone.Success),
+                KitFact(HIGH, FeedDeep.valueText(s, st.max)),
                 KitFact("变化", FeedDeep.pct(st.change), toneOf(FeedDeep.changeTone(st.change))),
             ),
         )
     }
 }
-
-/** 迷你走势第 i 个点的读数: "11-25 · 价格 ¥1,031", 没有时刻写 "第 N 个点" (同 Web tipLabel / tipValue)。 */
-fun sparkTip(s: FeedSeries, stamps: List<String>?, i: Int): String =
-    "${stamps?.getOrNull(i) ?: "第 ${i + 1} 个点"} · ${s.label ?: "数值"} ${FeedDeep.valueText(s, s.values[i])}"
 
 /** 过渡层里: 判词提示 (中性卡, 灯泡图标与标题上语气色), 关键数字, 折线 (按住读数, 参考线, 现价标数), 推送方给的详情节点; 链接与图片经 host (切点 ui.feed.open)。 */
 @Composable
@@ -122,7 +134,7 @@ private fun SeriesBlock(s: FeedSeries) {
         s.high?.let { ChartRef(it.value.toFloat(), it.label ?: HIGH, KitTone.Danger.color()) },
     )
     LineChart(
-        s.values.mapIndexed { i, v -> com.hengxin.aioa.kit.Point(stamps?.get(i) ?: "${i + 1}", v.toFloat()) },
+        s.values.mapIndexed { i, v -> com.hengxin.aioa.kit.Point(FeedDeep.pointName(s.values.size, i, stamps?.getOrNull(i)), v.toFloat()) },
         NO_UNIT,
         height = CHART_H,
         refs = refs,

@@ -181,13 +181,14 @@ fun GlyphBox(content: @Composable () -> Unit) {
     }
 }
 
-/** 开关 (HX-UI Switch): 全圆轨道 44x26 + 圆滑块; 浅色开是 success 色, 深色是单色 (开: 白轨黑滑块, 关: 石墨轨); 触控区 48dp。 */
+/** 开关 (HX-UI Switch): 全圆轨道 44x26 + 圆滑块; 浅色开是 success 色, 深色是单色 (开: 白轨黑滑块, 关: 石墨轨), 给了 onColor 开态用它; 触控区 48dp。 */
 @Composable
-fun FlatSwitch(on: Boolean, enabled: Boolean = true, onChange: ((Boolean) -> Unit)? = null) {
+fun FlatSwitch(on: Boolean, enabled: Boolean = true, onColor: Color? = null, onChange: ((Boolean) -> Unit)? = null) {
     val c = Aioa.colors
     val dark = Aioa.tokens.dark
-    val track by animateColorAsState(if (on) (if (dark) c.text else c.success) else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
-    val knob by animateColorAsState(if (on && dark) c.background else Color.White, tween(AioaMotion.STATE_MS))
+    // onColor: 开态轨道换成语义色 (如蓝, 同 Web SWITCH_ON), 钮保持白
+    val track by animateColorAsState(if (on) onColor ?: (if (dark) c.text else c.success) else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
+    val knob by animateColorAsState(if (on && dark && onColor == null) c.background else Color.White, tween(AioaMotion.STATE_MS))
     val x by animateDpAsState(if (on) SWITCH_ON_X else SWITCH_GAP, tween(AioaMotion.STATE_MS, easing = AioaMotion.easeOut))
     // 触控区只往上下补到 48: 左右补会让轨道右缘比同列文字缩进 2dp
     Box(Modifier.width(SWITCH_W).height(AioaSize.touch).alpha(if (enabled) 1f else DISABLED).pointerTap { if (enabled) onChange?.invoke(!on) }, contentAlignment = Alignment.Center) {

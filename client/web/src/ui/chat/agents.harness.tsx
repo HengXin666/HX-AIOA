@@ -13,6 +13,7 @@ import { BotManage } from "./info/BotManage";
 import { AgentPage } from "./AgentPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
+import RAW_FX from "../../../../../protocol/fixtures/feed/raw-off.json";
 
 // ?mock=agents (#586 #590 #641 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌; 恒心的 Hark 接了网关账号 (行下次行带 网关 / Agent 名, 管理弹层有 接的账号 与 回复归档到群)
 // open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听; manage 自动打开恒心的 Hark 的管理弹层
@@ -32,6 +33,8 @@ const FACE_ID = q.has("face") ? "av_agent_hark" : undefined;
 const AT = q.has("at");
 // turn (#711): 恒心的 Hark 回一张回合卡 (已完成), 卡头头像与别处同一张
 const TURN = q.has("turn");
+// rawfeed=1 (#710): 两个 Agent 都关了 "回复按信息流展示" 之后的新回复: 恒心的 Hark 的回合卡里留着代码块原文, Codex 早报那条正文是推送的原文 (protocol/fixtures/feed/raw-off.json, 安卓截图同一份)
+const RAW = q.get("rawfeed") === "1";
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -81,6 +84,17 @@ if (TURN) {
   const x = (TURN_FX as { name: string; quote: string; card: { face: { title: string } } }[]).find((t) => t.name !== "going") ?? (TURN_FX as { card: { face: { title: string } } }[])[0]!;
   const e = ev(ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user"), x.card.face.title, 2);
   MESSAGES.push({ ...e, data: { ...e.data, card: x.card } } as typeof e);
+}
+
+if (RAW) {
+  const done = (TURN_FX as { name: string; card: { face: Record<string, unknown> } }[]).find((t) => t.name === "done")!;
+  MESSAGES.push(ev({ type: "user", id: `user:${OWNER.id}`, name: OWNER.display ?? OWNER.name }, RAW_FX.ask, 6));
+  const t = ev(ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user"), RAW_FX.ask, 5);
+  const at = MOCK_NOW - 5 * MIN;
+  const card = { state: "done", parts: [{ type: "markdown", text: RAW_FX.reply, at }], face: { ...done.card.face, title: RAW_FX.ask.replace(`@${BOTS[0]!.name} `, ""), at, end: at + MIN, upd: at + MIN, facts: [{ label: "文字", value: "1 段" }, { label: "用时", value: "1 分" }] } };
+  MESSAGES.push({ ...t, data: { ...t.data, card } } as typeof t);
+  const p = ev({ type: "agent", id: POLL.sourceId, name: POLL.name }, RAW_FX.pollTitle, 2);
+  MESSAGES.push({ ...p, data: { ...p.data, summary: RAW_FX.poll } } as typeof p);
 }
 
 mockApi(ME, (path, init) => {

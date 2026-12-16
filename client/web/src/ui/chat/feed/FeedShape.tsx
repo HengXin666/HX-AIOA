@@ -1,11 +1,12 @@
-import { FEED_SHAPE_LABEL, type FeedQuote, type FeedShape, type FeedVerdict } from "@hx-aioa/protocol";
-import { BellRing, BookOpen, ListChecks, Quote, Target } from "lucide-react";
+import { FEED_SHAPE_LABEL, feedSeriesStats, type FeedLink, type FeedQuote, type FeedSeries, type FeedShape, type FeedVerdict } from "@hx-aioa/protocol";
+import { Activity, BellRing, BookOpen, ListChecks, Quote, Target } from "lucide-react";
 import { KIT_TEXT, TONE, tint } from "../../kit";
 
 // 卡片按注意力分层的小件 (#710, #663): 与你有关, 金句, 判词, 打断卡的头与要做, 深读的色条与标记; 两端同一张表 (协议 feedShape)
 const ALERT_TINT = 6;
 const VERDICT_TINT = 14;
 const DEEP_BAR = 3;
+const TODO_TINT = 10;
 
 /** 外框: 打断卡语气色描边 + 极淡底; 深读卡左侧色条 (与一眼卡在外形上拉开, 同安卓 feedShapeFrame); 别的样子不加。 */
 export function shapeFrame(shape: FeedShape) {
@@ -36,6 +37,23 @@ export function VerdictLine({ v, note }: { v: FeedVerdict; note: boolean }) {
       {note && v.note && <p className="line-clamp-2 min-w-0 pt-0.5 text-sm text-foreground">{v.note}</p>}
     </div>
   );
+}
+
+/** 卡片内的行距按层: 一眼卡紧凑 (一屏多看几条), 打断与深读宽松些; 同安卓 feedShapeGap。 */
+export const ShapeGap: Record<FeedShape, string> = { interrupt: "gap-2.5", trend: "gap-2", verdict: "gap-2", deep: "gap-2.5", brief: "gap-1.5" };
+
+/** 走势卡标题前的走势标记, 颜色跟变化 (涨 warning, 跌 success, 平 muted), 同安卓 FeedTrendMark。 */
+export function TrendMark({ s }: { s: FeedSeries }) {
+  const ch = feedSeriesStats(s).change;
+  const tone = ch > 0 ? "text-sem-warning" : ch < 0 ? "text-sem-success" : "text-muted-foreground";
+  return <Activity aria-label={FEED_SHAPE_LABEL.trend} className={`mt-0.5 size-4 shrink-0 ${tone}`} />;
+}
+
+/** 卡片右下的链接: 第一个链接名, 多个时 "等 N 个链接" (同安卓 linkChipText)。 */
+export function linkChipText(links: FeedLink[]): string | null {
+  const first = links[0];
+  if (!first) return null;
+  return links.length > 1 ? `${first.label} 等 ${links.length} 个链接` : first.label;
 }
 
 /** 深读卡标题前的书本: 一眼扫过就知道这条值得点开读原文。 */
@@ -69,11 +87,13 @@ export function FeedQuoteBlock({ q }: { q: FeedQuote }) {
   );
 }
 
-/** 要做: 打断卡里是唯一的动作, 语气色加粗; 别的卡照旧一行小字。 */
+/** 要做: 带勾选图标的动作块 (两端同); 打断卡里是唯一的动作, 语气色淡底加粗, 别的卡中性淡底。 */
 export function FeedTodo({ text, alert }: { text: string; alert: boolean }) {
-  if (!alert) return <p className="text-xs text-foreground">要做: {text}</p>;
   return (
-    <p className="flex items-start gap-1.5 rounded-md px-2.5 py-2 text-sm font-medium text-foreground [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-sem-warning" style={{ background: tint(TONE.warning, VERDICT_TINT) }}>
+    <p
+      className={`flex items-start gap-1.5 rounded-md px-2.5 py-2 text-foreground [&_svg]:mt-0.5 [&_svg]:size-4 [&_svg]:shrink-0 ${alert ? "text-sm font-medium [&_svg]:text-sem-warning" : "text-[13px] [&_svg]:text-sem-info"}`}
+      style={{ background: alert ? tint(TONE.warning, VERDICT_TINT) : tint(TONE.muted, TODO_TINT) }}
+    >
       <ListChecks />
       {text}
     </p>

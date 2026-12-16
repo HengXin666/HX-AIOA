@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { feedSeriesStats, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
+import { feedPointName, feedPointTip, feedSeriesStats, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
 import { EVENT_ROUTES } from "../src/api-events";
 import type { Principal } from "../src/core";
-import { CODE_FEED_REQUIRED } from "../src/feed-guard";
+import { CODE_FEED_REQUIRED, feedAsRaw } from "../src/feed-guard";
 import type { ApiFail } from "../src/http";
 import { call, chatCore } from "./chat-core";
 
@@ -149,4 +149,22 @@ test("feed-cards: 卡片样子按注意力分层 (#710), 与样例 shapes 一致
   assert.equal(feedShape({ attention: "deep" }), "deep");
   assert.equal(feedShape({ attention: "interrupt", series: PRICE.series }), "interrupt", "打断优先于走势");
   assert.equal(feedShape({}), "brief");
+});
+
+// 读数文字两端同一句 (#710, 安卓 FeedDeepTest 读数文字): 有日期写日期, 没日期不写 "第 N 个点", 第一个点没有环比
+test("迷你走势读数: 日期 · 数值 · 环比", () => {
+  const s = { values: [1000, 1060, 989], label: "到手价", currency: "CNY" };
+  assert.equal(feedPointTip(s, 2, "12-03"), "12-03 · 到手价 ¥989 · 环比 -7%");
+  assert.equal(feedPointTip(s, 0), "最早 · 到手价 ¥1,000");
+  assert.equal(feedPointTip(s, 1), "1 次前 · 到手价 ¥1,060 · 环比 +6%");
+  assert.equal(feedPointName(3, 2), "最新");
+});
+
+// 关掉回复按信息流展示后的截图样例 (protocol/fixtures/feed/raw-off.json) 就是 feedAsRaw 的输出
+test("raw-off 样例与 feedAsRaw 一致", () => {
+  const fx = JSON.parse(readFileSync(new URL("../../protocol/fixtures/feed/raw-off.json", import.meta.url), "utf8")) as { poll: string };
+  const feed = JSON.parse(fx.poll.slice("```json\n".length, -"\n```".length)) as FeedData;
+  const data = { title: "x", severity: "info", feed } as unknown as Parameters<typeof feedAsRaw>[1];
+  feedAsRaw({ feed: false }, data);
+  assert.equal((data as { summary?: string }).summary, fx.poll);
 });

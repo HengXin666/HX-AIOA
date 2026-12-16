@@ -127,7 +127,7 @@ internal fun GiEdit(label: String, value: String, enabled: Boolean, startEditing
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun GiToggle(label: String, on: Boolean, divider: Boolean, sub: String = "", enabled: Boolean = true, set: (Boolean) -> Unit) {
-    KitRow(label, sub, subLines = 2, onClick = { if (enabled) set(!on) }, end = { FlatSwitch(on, enabled, set) })
+    KitRow(label, sub, subLines = 2, onClick = { if (enabled) set(!on) }, end = { FlatSwitch(on, enabled, onChange = set) })
 }
 
 /** 危险操作行: 红字, 行间不画线。 */

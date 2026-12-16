@@ -1,5 +1,5 @@
 {
-  "说明": "接入 Agent 弹窗里的任务模板 (#705): 数组顺序就是显示顺序, 常用的在前; routes 是适用接法 (local 本地 Agent, cloud-user 云 Agent 用户触发, cloud-poll 定时巡群, cloud-push 定时巡群仅推送), 第一个定时巡群接法是选中后切到的干活方式; 有定时巡群接法的必填 task (每轮做什么, 不写节奏) 与 cadence (节奏, 两端拼在任务开头交给 Agent); 有 local / cloud-user 的必填 once (被 @ 时干一次的原话, 不写节奏); task 与 once 里可写 {群名}, 两端填成当前群名; tag 是示例条目用的信息流标签 (不在默认四类里时给); sample 是示例产物 (协议 FeedData, 演示数据, 一条即可, 链接只用 example.com, site 写真实来源站点); 实例设置 connectTemplates 可整份覆盖",
+  "说明": "接入 Agent 弹窗里的任务模板 (#705): 数组顺序就是显示顺序, 常用的在前; routes 是适用接法 (local 本地 Agent, cloud-user 云 Agent 用户触发, cloud-poll 定时巡群, cloud-push 定时巡群仅推送), 第一个定时巡群接法是选中后切到的干活方式; 有定时巡群接法的必填 task (每轮做什么, 不写节奏) 与 cadence (节奏, 两端拼在任务开头交给 Agent); 有 local / cloud-user 的必填 once (被 @ 时干一次的原话, 不写节奏); task 与 once 里可写 {群名}, 两端填成当前群名; tag 是示例条目用的信息流标签 (不在默认四类里时给); sample 是示例产物 (协议 FeedData, 演示数据, 一条即可, 链接只用 example.com, site 写真实来源站点; 带走势的写 from / to, 读数才有日期); 实例设置 connectTemplates 可整份覆盖",
   "templates": [
     {
       "id": "deals",
@@ -41,6 +41,8 @@
                 129,
                 99
               ],
+              "from": 1789041600000,
+              "to": 1796299200000,
               "label": "年付价",
               "currency": "CNY",
               "low": {
@@ -166,6 +168,8 @@
                 935,
                 899
               ],
+              "from": 1788696000000,
+              "to": 1796299200000,
               "label": "到手价",
               "currency": "CNY",
               "low": {
@@ -264,6 +268,8 @@
                 70.1,
                 75.7
               ],
+              "from": 1795003200000,
+              "to": 1796299200000,
               "label": "收盘价",
               "currency": "USD"
             }

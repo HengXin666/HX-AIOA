@@ -31,7 +31,7 @@ export type FeedActions = {
   open: (e: Target) => (ev: MouseEvent) => void;
   openFrom: (e: Target) => (ev: MouseEvent) => void;
   shown: boolean;
-  /** 卡片上的快捷按钮 (星标, 用过了, 标失效) 走同一条路 */
+  /** 卡片上的星标快捷与菜单走同一条路 */
   toggleState: (key: string, state: FeedSignalState) => void;
   /** 打开原帖, 链接或详情: 只记第一次, 不提示 */
   opened: (key: string) => void;

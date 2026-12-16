@@ -1,4 +1,4 @@
-import { feedSeriesStats, feedSeriesTimes, feedValueText, type FeedSeries, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { feedPct, feedPointName, feedPointTip, feedSeriesStats, feedSeriesTimes, feedStepChange, feedValueText, type FeedSeries, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { Lightbulb } from "lucide-react";
 import { clock, monthDay } from "../../../core/feed-items";
 import { feedOpen } from "../../../core/feed-open";
@@ -18,7 +18,7 @@ const DAYS_FOR_DATE = 2;
 
 const LOW = "最低";
 const HIGH = "最高";
-const pct = (x: number) => `${x > 0 ? "+" : ""}${Math.round(x * 100)}%`;
+const pct = feedPct;
 const toneOfChange = (x: number) => (x > 0 ? "warning" : x < 0 ? "success" : "muted");
 
 /** 时刻标签: 跨两天以上写月-日, 否则写时:分; 都补零, 同安卓 FeedDeep.stamps。 */
@@ -32,23 +32,39 @@ function stampsOf(s: FeedSeries): string[] | null {
   });
 }
 
-/** 收起时: 迷你走势 (悬停读数: 时刻或第几个点 + 数值, #710) + 现价 / 最低 / 变化。 */
+/** 收起时: 迷你走势 (起点空心, 最低点绿, 最后实心, 参考线虚线; 悬停读数 "日期 · 数值 · 环比", #710) + 起止日期 + 现在 / 最低 / 最高 / 变化; 同安卓 FeedSeriesMini。 */
 export function SeriesMini({ s, verdict }: { s: FeedSeries; verdict?: FeedVerdict }) {
   const st = feedSeriesStats(s);
   const stamps = stampsOf(s);
+  const n = s.values.length;
   const color = verdict?.tone && verdict.tone !== "default" ? TONE[verdict.tone] : TONE.primary;
+  // 参考线只画与最低 / 最高不重合的 (目标价一类); 重合的已由最低点与下面的数说了
+  const refs = [s.low, s.high].filter((r) => r !== undefined && r.value !== st.min && r.value !== st.max).map((r) => ({ value: r!.value, label: `${r!.label ?? ""} ${feedValueText(s, r!.value)}`.trim() }));
   return (
-    <div className="flex flex-col gap-1.5" data-feed-spark>
-      <KitSpark values={s.values} shape={sparkShape(s.values)} color={color} height={SPARK_H} tipLabel={(i) => stamps?.[i] ?? `第 ${i + 1} 个点`} tipValue={(v) => `${s.label ?? "数值"} ${feedValueText(s, v)}`} />
+    <div className="flex flex-col gap-1" data-feed-spark>
+      <KitSpark values={s.values} shape={refs.length ? s.values : sparkShape(s.values)} color={color} height={SPARK_H} refs={refs} lowAt={st.minAt} tip={(i) => feedPointTip(s, i, stamps?.[i])} />
+      {stamps && (
+        <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
+          <span>{feedPointName(n, 0, stamps[0])}</span>
+          <span>{feedPointName(n, n - 1, stamps[n - 1])}</span>
+        </div>
+      )}
       <KitFacts
         items={[
           { label: s.label ?? "现在", value: feedValueText(s, st.last) },
-          { label: LOW, value: feedValueText(s, st.min) },
+          { label: LOW, value: feedValueText(s, st.min), tone: "success" },
+          { label: HIGH, value: feedValueText(s, st.max) },
           { label: "变化", value: pct(st.change), tone: toneOfChange(st.change) },
         ]}
       />
     </div>
   );
+}
+
+/** 大图读数: 数值后跟环比 (第一个点没有), 同迷你图气泡。 */
+function tipWithStep(s: FeedSeries, v: number, i: number): string {
+  const step = feedStepChange(s, i);
+  return step === null ? feedValueText(s, v) : `${feedValueText(s, v)} · 环比 ${pct(step)}`;
 }
 
 /** 展开后的折线: 纵轴按数据范围取整, low / high 是参考线, 最后一个点标出现价。 */
@@ -65,7 +81,7 @@ export function SeriesChart({ s }: { s: FeedSeries }) {
   const every = Math.max(1, Math.ceil(n / X_TICKS));
   return (
     <KitCombo
-      data={s.values.map((v, i) => ({ [LINE]: v, t: stamps?.[i] ?? "" }))}
+      data={s.values.map((v, i) => ({ [LINE]: v, i, t: feedPointName(n, i, stamps?.[i]) }))}
       bars={[]}
       lines={[{ key: LINE, label: s.label ?? "数值", color: TONE.primary }]}
       refs={refs}
@@ -75,7 +91,7 @@ export function SeriesChart({ s }: { s: FeedSeries }) {
       xFormatter={at}
       lineFormatter={(v) => feedValueText(s, v)}
       tipLabel={(r) => String(r.t)}
-      tipValue={(_, v) => feedValueText(s, v)}
+      tipValue={(_, v, r) => tipWithStep(s, v, Number(r.i))}
       height={CHART_H}
       axisWidth={AXIS_W}
       legend={false}

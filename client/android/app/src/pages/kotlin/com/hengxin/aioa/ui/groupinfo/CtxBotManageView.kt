@@ -93,7 +93,7 @@ fun CtxBotManageView(
                         )
                     }
                 }
-                if (data.cloud) KitRow(AgentKinds.ARCHIVE, AgentKinds.ARCHIVE_SUB, subLines = 2, end = { FlatSwitch(data.archive, !busy) { onFlip(it) } })
+                if (data.cloud) KitRow(AgentKinds.ARCHIVE, AgentKinds.ARCHIVE_SUB, subLines = 2, end = { FlatSwitch(data.archive, !busy, Aioa.colors.info) { onFlip(it) } })
                 if (data.cloud) FeedReplyRow(data.feed, !busy, onFeed)
             }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
@@ -105,7 +105,7 @@ fun CtxBotManageView(
     }
 }
 
-/** 回复按信息流展示 (#710): 用户触发的 Agent 管理弹层与定时巡群的设置页共用这一行, 点了即生效。 */
+/** 回复按信息流展示 (#710): 用户触发的 Agent 管理弹层与定时巡群的设置页共用这一行, 点了即生效; 开态蓝轨 (同 Web SWITCH_ON)。 */
 @Composable
 fun FeedReplyRow(on: Boolean, enabled: Boolean, onFlip: (Boolean) -> Unit) =
-    KitRow(AgentKinds.FEED, AgentKinds.FEED_SUB, subLines = 2, end = { FlatSwitch(on, enabled) { onFlip(it) } })
+    KitRow(AgentKinds.FEED, AgentKinds.FEED_SUB, subLines = 2, end = { FlatSwitch(on, enabled, Aioa.colors.info) { onFlip(it) } })
