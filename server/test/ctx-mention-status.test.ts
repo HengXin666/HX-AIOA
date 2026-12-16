@@ -37,6 +37,8 @@ function setup() {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: G1, mentions: ids.map(ctxMention) });
     const ev = await t.core.pipeline.fromInput(input, { source: { id: `user:${from}`, name: from, type: "user" }, by: from } as never, ROUTE_ROOM);
+    // 转发在落库后异步走 (先过调度切点), 等它落定再查
+    await new Promise((r) => setTimeout(r, 20));
     return (ev as { seq: number }).seq;
   };
   const status = (who: Principal, seq: number) => call(t.core, CTX_GRANT_ROUTES, who, "GET", `/api/v1/chats/${G1}/mentions/${seq}`).catch((e: { status: number }) => ({ status: e.status, body: {} as MentionDeliveries }));

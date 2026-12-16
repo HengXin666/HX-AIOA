@@ -8,8 +8,8 @@ import { legacyText } from "../src/legacy";
 import type { Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { liveOf, recordItems, repliesAfter, turnReplies, normalizeMessage } from "../src/cloud-agent/render";
-import { CtxService, dropSelfMention, mediaOf } from "../src/ctx/service";
-import { FileStore } from "../src/files/store";
+import { CtxService, dropSelfMention } from "../src/ctx/service";
+import { FileStore, mediaOf } from "../src/files/store";
 import { groupOf } from "../src/store";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 

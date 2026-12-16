@@ -1,4 +1,4 @@
-import { FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, type CloudAgentSendMedia, FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
 import type { Drive } from "./drive";
 
@@ -27,6 +27,32 @@ const ORPHAN_MS = 24 * 3600_000;
 // Drive 直链 24 小时有效, 缓存一半时间, 发出去的地址至少还能用 12 小时
 const LINK_CACHE_MS = 12 * 3600_000;
 const LINK_TTL_MS = 24 * 3600_000;
+
+const IMAGE_RE = /^image\//i;
+const MARK_IMAGE = "[图片] ";
+const MARK_FILE = "[文件] ";
+// String.fromCharCode 一次展开的字节数, 免得大图撑爆参数个数
+const B64_CHUNK = 0x8000;
+
+const base64 = (u: Uint8Array): string => {
+  let s = "";
+  for (let i = 0; i < u.length; i += B64_CHUNK) s += String.fromCharCode(...u.subarray(i, i + B64_CHUNK));
+  return btoa(s);
+};
+
+/** 附件转成网关的 media (#691): 只收图片, 单张与张数有上限; 超限, 读不到或不是图片的不转, 正文留一行占位。 */
+export async function mediaOf(files: FileStore | undefined, refs: readonly FileRef[]): Promise<{ media: CloudAgentSendMedia[]; marks: string[] }> {
+  const media: CloudAgentSendMedia[] = [];
+  const marks: string[] = [];
+  for (const f of refs) {
+    const image = IMAGE_RE.test(f.mime);
+    const fits = image && media.length < CLOUD_AGENT_SEND_MEDIA_MAX_COUNT && f.size <= CLOUD_AGENT_SEND_MEDIA_MAX_BYTES;
+    const bytes = fits ? await (files?.bytes(f.id) ?? Promise.resolve(null)).catch(() => null) : null;
+    if (bytes && bytes.byteLength <= CLOUD_AGENT_SEND_MEDIA_MAX_BYTES) media.push({ name: f.name, mimeType: f.mime, data: base64(bytes) });
+    else marks.push(`${image ? MARK_IMAGE : MARK_FILE}${f.name}`);
+  }
+  return { media, marks };
+}
 
 export const fileOf = (ev: Envelope | null | undefined): FileRef | undefined => (ev && ev.kind === "event" && !ev.deleted ? ev.data.file : undefined);
 

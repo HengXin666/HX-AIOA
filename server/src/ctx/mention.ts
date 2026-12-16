@@ -173,7 +173,8 @@ async function turnRecordOf(c: ReqCtx): Promise<Response> {
   const b = Number.isSafeInteger(seq) ? c.core.ctx.store.bridgeAt(channel, seq) : null;
   const g = b && c.core.ctx.store.grant(b.gid);
   if (!b || !g) throw new ApiFail(404, CODE_NOT_FOUND, "这一回合没有执行记录");
-  const out = await turnRecord(c.core, { grant: g, channel, seq, by: uid, mid: b.mid, allowed: uid === g.uid || ctxMentionAllows(g, uid), limit: TURN_RECORD_LIMIT });
+  const session = c.core.ctx.store.session(g.id, channel);
+  const out = await turnRecord(c.core, { grant: g, channel, seq, by: uid, mid: b.mid, allowed: uid === g.uid || ctxMentionAllows(g, uid), limit: TURN_RECORD_LIMIT, ...(session ? { session: { ...session } } : {}) });
   if (out.denied) throw new ApiFail(403, CODE_FORBIDDEN, TURN_RECORD_DENIED);
   const u = c.core.users.get(g.uid);
   return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items: out.items ?? [], ...(out.note ? { note: out.note } : {}) } satisfies TurnRecord);
