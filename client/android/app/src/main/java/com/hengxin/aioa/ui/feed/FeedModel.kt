@@ -35,6 +35,23 @@ fun feedItems(messages: List<ServerFrame.Msg>, tags: List<FeedTag> = DEFAULT_TAG
     return messages.sortedByDescending { it.seq }.flatMap { feedOf(it, tags) }.filter { seen.add(it.key) }
 }
 
+/** 父 Agent 给每件事的结论 (feed.heads, #732): 新推送的优先。 */
+fun feedHeads(messages: List<ServerFrame.Msg>): Map<String, String> =
+    feedHeadsOf(messages.sortedByDescending { it.seq }.map { m -> com.hengxin.aioa.proto.FeedRels.heads(m.feed?.let { f -> runCatching { JSONObject(f) }.getOrNull() }?.optJSONArray("heads")) })
+
+/** 这次打开群, 返回上次打开的时刻 (0 = 第一次); 同 Web core/feed-seen.ts, 存在本机。 */
+fun feedSeenTake(context: Context, group: String, now: Long = System.currentTimeMillis()): Long {
+    val prefs = context.getSharedPreferences(SEEN_PREFS, Context.MODE_PRIVATE)
+    val stored = if (prefs.contains("$group$SEEN_AT")) prefs.getLong("$group$SEEN_PREV", 0) to prefs.getLong("$group$SEEN_AT", 0) else null
+    val next = feedSeenNext(stored, now)
+    prefs.edit().putLong("$group$SEEN_PREV", next.first).putLong("$group$SEEN_AT", next.second).apply()
+    return next.first
+}
+
+private const val SEEN_PREFS = "feed-seen"
+private const val SEEN_PREV = ".prev"
+private const val SEEN_AT = ".at"
+
 /**
  * 本人在一个群的反馈信号 (#678, 切点 ui.feed.signal 的安卓 core: 实现, 同 Web core/feed-signals.ts): 打开群时取一次,
  * 改了先显示再写服务端, 失败退回; 以前只存本机的标记 (feed-marks) 取完后按本群出现过的条目搬上去, 搬完从本机删掉。
@@ -84,7 +101,7 @@ class FeedSignals private constructor(private val app: Context, val group: Strin
     }
 
     private fun patch(key: String, f: FeedFacts): JSONObject = JSONObject().put(F_GROUP, group).put(F_ITEM, key)
-        .put(F_STATE, f.state ?: JSONObject.NULL).put(F_LABEL, f.label ?: JSONObject.NULL).put(F_NOTE, f.note ?: JSONObject.NULL)
+        .put(F_STATE, f.state ?: JSONObject.NULL).put(F_LABEL, f.label ?: JSONObject.NULL).put(F_NOTE, f.note ?: JSONObject.NULL).put(F_REL, f.rel ?: JSONObject.NULL)
 
     override fun set(key: String, to: FeedFacts, done: (String?) -> Unit) {
         val before = facts(key)
@@ -148,13 +165,14 @@ class FeedSignals private constructor(private val app: Context, val group: Strin
         private const val F_STATE = "state"
         private const val F_LABEL = "label"
         private const val F_NOTE = "note"
+        private const val F_REL = "rel"
         private const val MAX_BATCH = 200
         private const val LEGACY_PREFS = "feed-marks"
         private val LEGACY_ORDER = listOf("used" to MARK_USED, "star" to MARK_STAR, "dead" to MARK_DEAD)
         private val all = HashMap<String, FeedSignals>()
 
         private fun JSONObject.str(k: String) = optString(k).ifEmpty { null }.takeUnless { isNull(k) }
-        private fun factsOf(o: JSONObject) = FeedFacts(o.str(F_STATE), o.str(F_LABEL), o.str(F_NOTE), o.optLong("openedAt").takeIf { it > 0 })
+        private fun factsOf(o: JSONObject) = FeedFacts(o.str(F_STATE), o.str(F_LABEL), o.str(F_NOTE), o.optLong("openedAt").takeIf { it > 0 }, o.str(F_REL))
 
         fun of(context: Context, group: String): FeedSignals = synchronized(all) { all.getOrPut(group) { FeedSignals(context.applicationContext, group) } }
     }

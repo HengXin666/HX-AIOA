@@ -35,6 +35,8 @@ ICONS = [
     "cloud", "laptop",
     # 信息流卡片分层 (#710): 与你有关 / 金句 / 深读, 与 Web lucide-react 同名
     "target", "quote", "book-open",
+    # 关联错了 (#732), 与 Web lucide-react Unlink 同名
+    "unlink",
 ]
 # Lucide 已移除品牌图标, 这些名字借用相近图标的路径
 ALIASES = {"github": "git-branch"}

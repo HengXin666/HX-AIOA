@@ -1,14 +1,14 @@
 import { FEED_ASIDE_PEEK, FEED_ASIDE_TITLE, FEED_REL_KIND_TEXT, feedAsideSub, feedHomeCounts, feedHomeLine, feedHomeSince, type FeedHome, type FeedHomeGroup } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
-import { ChevronDown, ChevronUp, Eye, FolderGit2, Lightbulb } from "lucide-react";
+import { ChevronDown, ChevronUp, Eye, Folder, Lightbulb } from "lucide-react";
 import type { ReactNode } from "react";
 import { EXTERNAL } from "../../../core/constants";
 import { cardTime, clock, monthDay, type FeedEntry } from "../../../core/feed-items";
 
 // 首屏编排 (切点 ui.feed.home 的 core:, #732 #731 方向 A): 分组规则在协议 feedHome, 这里只画; 同安卓 FeedHomeView.kt
 // 顶上一行 → 打断卡 → 每件事 (组头一句 + 卡片) → 顺便看看 (默认收起, 露前几条标题); 卡片由调用方给 (同一张 FeedCard)
-const GOAL_ICON = { project: FolderGit2, idea: Lightbulb } as const;
+const GOAL_ICON = { project: Folder, idea: Lightbulb } as const;
 const SEP = " · ";
 
 export const sinceStamp = (ms: number): string => `${monthDay(new Date(ms))} ${clock(new Date(ms))}`;

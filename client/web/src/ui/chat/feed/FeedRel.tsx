@@ -1,13 +1,13 @@
 import { FEED_BASIS_TEXT, FEED_REL_KIND_TEXT, FEED_REL_STRENGTH_TEXT, FEED_REL_WRONG, feedRelBasisLabel, feedRelStrength, type FeedBasis, type FeedRel } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronDown, ChevronUp, CircleDot, ExternalLink, FileCode2, Target, ThumbsUp, Undo2, Unlink } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleDot, ExternalLink, FileText, Target, ThumbsUp, Undo2, Unlink } from "lucide-react";
 import { EXTERNAL } from "../../../core/constants";
 import { TONE, tint } from "../../kit";
 
 // 关联与依据 (切点 ui.feed.rel 的 core:, #732): 胶囊 "关联 事 · 子域 · 强 / 弱 · 依据 N" + 一句为什么; 点胶囊就地展开依据 (#536 两步可达),
 // 底部 "关联错了" 写反馈信号 (feed.signal.rel); 标了之后胶囊划掉并标出; 同安卓 FeedRelView.kt
-const BASIS_ICON = { repo: FileCode2, issue: CircleDot, signal: ThumbsUp, src: ExternalLink } as const;
+const BASIS_ICON = { repo: FileText, issue: CircleDot, signal: ThumbsUp, src: ExternalLink } as const;
 const STRENGTH_TINT = 16;
 const PANEL_TINT = 6;
 export const REL_WRONG_HINT = "依据不成立时告诉推送方, 下一轮不再按这条关联";

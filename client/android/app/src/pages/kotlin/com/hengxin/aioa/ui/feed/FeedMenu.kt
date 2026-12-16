@@ -23,10 +23,10 @@ const val COPY_LINK = "复制链接"
 private const val LINK_COPIED = "链接已复制"
 
 /**
- * 一条的反馈菜单 (#678, 同 Web feed-actions.tsx): 有用 / 噪音… 在前, 再 收藏 / 用过了 / 标失效, 最后 打开原帖 / 复制链接 (有链接才有);
+ * 一条的反馈菜单 (#678, 同 Web feed-actions.tsx): 有用 / 噪音… / 关联错了 (带 rel 才有, #732) 在前, 再 收藏 / 用过了 / 标失效, 最后 打开原帖 / 复制链接 (有链接才有);
  * 标噪音先问一句理由 (可空)
  */
-fun feedMenu(marks: FeedMarkStore, key: String, url: String?, askNoise: () -> Unit, browse: (String) -> Unit = {}, copy: (String) -> Unit = {}): List<KitMenuItem> {
+fun feedMenu(marks: FeedMarkStore, key: String, url: String?, askNoise: () -> Unit, browse: (String) -> Unit = {}, copy: (String) -> Unit = {}, hasRel: Boolean = false): List<KitMenuItem> {
     val f = marks.facts(key)
     val noise = f.label == LABEL_NOISE
     return listOf(
@@ -34,6 +34,7 @@ fun feedMenu(marks: FeedMarkStore, key: String, url: String?, askNoise: () -> Un
         KitMenuItem(if (noise) LABEL_TEXT.getValue(LABEL_NOISE) else NOISE_ASK, "thumbs-down", checked = noise) {
             if (noise) marks.toggleLabel(LABEL_NOISE, key) else askNoise()
         },
+        KitMenuItem(com.hengxin.aioa.proto.FeedRels.WRONG, "unlink", checked = marks.relWrong(key), hidden = !hasRel) { marks.toggleRel(key) },
         KitMenuItem.Sep,
     ) + STATE_MENU.map { (s, label, icon) -> KitMenuItem(label, icon, checked = f.state == s) { marks.toggle(s, key) } } + listOf(
         KitMenuItem.Sep,
@@ -49,7 +50,7 @@ fun FeedMenuBox(marks: FeedMarkStore, item: FeedItem, content: @Composable (open
     val uri = LocalUriHandler.current
     val clip = rememberKitCopy()
     val key = item.key
-    KitMenuBox({ feedMenu(marks, key, item.url, { ask = true }, { u -> marks.opened(key); uri.openUri(u) }, { u -> clip(u, LINK_COPIED) }) }, content = content)
+    KitMenuBox({ feedMenu(marks, key, item.url, { ask = true }, { u -> marks.opened(key); uri.openUri(u) }, { u -> clip(u, LINK_COPIED) }, item.rel != null) }, content = content)
     TextDialog(
         ask, NOISE_TITLE, "", { note -> marks.noise(key, note) }, { ask = false },
         label = NOISE_FIELD, placeholder = NOISE_HINT, confirmLabel = NOISE_TITLE, description = NOISE_DESC, allowEmpty = true,
