@@ -1,4 +1,4 @@
-import { CONNECT_ADVANCED, CONNECT_WORKSPACE, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, AGENT_NAME_MAX, agentNameError, connectOptionsOf, connectSummary, connectValues, type AgentKind, type AgentProduct, type ConnectOption, type ConnectValues, type ConnectPlace, type ConnectWorkspace as WorkspaceState } from "@hx-aioa/protocol";
+import { CONNECT_ADVANCED, CONNECT_WORKSPACE, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, AGENT_NAME_MAX, agentNameError, connectChoiceText, connectOptionsOf, connectScopeHint, connectSummary, connectValues, type AgentKind, type AgentProduct, type ConnectOption, type ConnectValues, type ConnectPlace, type ConnectWorkspace as WorkspaceState } from "@hx-aioa/protocol";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
@@ -7,17 +7,26 @@ import { KitChips, KitFold, KitNotice, KitRow, KitRowGroup, KitSegment } from ".
 import { NAME_LABEL } from "./connect-model";
 
 function OptionPick({ o, value, disabled, onChange }: { o: ConnectOption; value: string[]; disabled: boolean; onChange: (v: string[]) => void }) {
-  const options = o.choices.map((c) => ({ value: c.value, label: c.label, disabled }));
+  const options = o.choices.map((c) => ({ value: c.value, label: connectChoiceText(c), disabled }));
   return (
     <div className="flex flex-col gap-1.5" data-connect-option={o.id}>
       <p className="text-xs text-muted-foreground">{o.label}</p>
       {o.multi ? (
         <KitChips label={o.label} multiple wrap options={options} value={value} onChange={(v) => v.length && onChange(v)} />
+      ) : o.wrap ? (
+        <KitChips label={o.label} wrap options={options} value={value[0] ?? null} onChange={(v) => v && onChange([v])} />
       ) : (
         <KitSegment label={o.label} options={options} value={value[0] ?? null} onChange={(v) => onChange([v])} />
       )}
     </div>
   );
+}
+
+/** 范围选了域, 项目或工作区时下面一句后果 (#723 评审): 本工作区画成警告条, 其余是小字说明; 同安卓 ScopeHint。 */
+function ScopeHint({ pick, place }: { pick?: string; place: ConnectPlace }) {
+  const h = connectScopeHint(pick, place);
+  if (!h) return null;
+  return h.warn ? <KitNotice tone="warning">{h.text}</KitNotice> : <p className="text-xs text-muted-foreground" data-connect-scope-hint="">{h.text}</p>;
 }
 
 type SettingsProps = { kind: AgentKind; product?: AgentProduct; workspace?: boolean; place?: ConnectPlace; afterName?: ReactNode; name: string; taken: readonly string[]; values: ConnectValues; disabled: boolean; onName: (v: string) => void; onValues: (v: ConnectValues) => void };
@@ -37,7 +46,10 @@ export function ConnectSettings({ kind, product, workspace = false, place = {}, 
         <KitFold title={CONNECT_ADVANCED} summary={connectSummary(kind, values, product, workspace, place)}>
           <div className="flex flex-col gap-3" data-connect-advanced="">
             {options.map((o) => (
-              <OptionPick key={o.id} o={o} value={all[o.id]} disabled={disabled} onChange={(v) => onValues({ ...values, [o.id]: v })} />
+              <div key={o.id} className="flex flex-col gap-1.5">
+                <OptionPick o={o} value={all[o.id]} disabled={disabled} onChange={(v) => onValues({ ...values, [o.id]: v })} />
+                {o.id === "scope" && <ScopeHint pick={all.scope?.[0]} place={place} />}
+              </div>
             ))}
           </div>
         </KitFold>

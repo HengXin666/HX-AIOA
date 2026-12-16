@@ -237,7 +237,7 @@ fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRea
                 KitRow("显示 \"正在输入\"", end = { FlatSwitch(true) })
                 KitRow("显示云 Agent 正在监听", end = { FlatSwitch(true) })
                 KitRow(AgentKinds.CTX_TOGGLE, AgentKinds.CTX_TOGGLE_SUB, subLines = 2, end = { FlatSwitch(true) })
-                KitRow(AgentKinds.SCOPE_READ_TOGGLE, AgentKinds.SCOPE_READ_TOGGLE_SUB, subLines = 2, end = { FlatSwitch(scopeRead) })
+                KitRow(AgentKinds.SCOPE_READ_TOGGLE, AgentKinds.SCOPE_READ_TOGGLE_SUB, subLines = 3, end = { FlatSwitch(scopeRead) })
             }
             ShotSection("") {
                 if (owner) {

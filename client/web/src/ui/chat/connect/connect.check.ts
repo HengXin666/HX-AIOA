@@ -1,5 +1,5 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
-import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName, connectPlaceOf } from "@hx-aioa/protocol";
+import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName, connectPlaceOf, connectChoiceText, connectScopeHint } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { CONNECT_QUOTA_ERROR, connectQuotaWarn, connectSendLabel } from "@hx-aioa/protocol";
@@ -57,7 +57,7 @@ const wsOf = (online: boolean) => ({ mapping: { id: "m1", scope: { kind: "projec
 ok(connectWorkspaceOf(null) === "none" && connectWorkspaceOf({ mapping: null }) === "none" && connectWorkspaceOf(wsOf(true)) === "online" && connectWorkspaceOf(wsOf(false)) === "offline", "映射三态, 读不到按没有");
 ok(offersWorkspace("cloud-user", "online") && offersWorkspace("cloud-user", "offline") && !offersWorkspace("cloud-user", "none") && !offersWorkspace("local", "online") && !offersWorkspace("cloud-poll", "online"), "只有用户触发的云 Agent 且有映射才出这一行, 离线也出 (带警告)");
 ok(CONNECT_WORKSPACE === "同时接入工作区" && CONNECT_WORKSPACE_DEFAULT, "开关默认开");
-ok(AGENT_KINDS["cloud-user"].line.includes("用完就失效") && CONNECT_WORKSPACE_NOTE === "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回", "顶部原句不动, 开关说明当场说破 用完就失效 不再适用");
+ok(!AGENT_KINDS["cloud-user"].line.includes("用完就失效") && AGENT_KINDS["cloud-user"].line.includes("范围内的群都能用") && CONNECT_WORKSPACE_NOTE === "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时两把都不过期, 吊销一次一起收回", "用户触发不再说 用完就失效 (#723: 令牌按有效期, 范围内的群都能 @), 开关说明只说两把都不过期");
 ok(same(connectOptionsOf("cloud-user", "grok", true).map((o) => o.id), ["perms", "mention"]) && same(connectOptionsOf("cloud-user", "hark", true).map((o) => o.id), []) && same(connectOptionsOf("cloud-user", "hark").map((o) => o.id), ["ttl"]) && same(connectOptionsOf("cloud-user", "grok").map((o) => o.id), ["perms", "mention", "ttl"]), "接工作区去掉有效期; Hark 接不接都去掉权限与谁能 @ (#635)");
 ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["read", "listen", "send"], mention: ["all"] }).perms, ["read", "send"]) && connectTokenBody("cloud-user", "1001", "Hark", "hark", { mention: ["all"] }).mention?.mode === "self", "Hark 不接工作区也只有读与发, 谁能 @ 固定只有我 (#635)");
 ok(connectSummary("cloud-user", {}, "grok", true) === "权限 读消息 被 @ 时开工 发消息 · 谁能 @ 它 只有我", "摘要随项变");
@@ -137,7 +137,19 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   // 范围 (#723): 只列群所在的层级, 选了就按它颁发, 层级没有退回本群
   const place = { project: "j:dev" as const, workspace: "w:team" as const };
   const view = { projects: [{ id: "j:dm", workspace: "", builtin: "dm" as const, chats: [{ channel: "1001" }] }, { id: "j:dev", workspace: "w:team", chats: [{ channel: "1001", domain: "fe" }, { channel: "1002" }] }] };
-  ok(same(connectPlaceOf(view as never, "1001"), { project: "j:dev", workspace: "w:team", domain: "d:fe" }) && same(connectPlaceOf(view as never, "1002"), place) && same(connectPlaceOf(view as never, "9"), {}), "群所在的域, 项目, 工作区; 私聊项目不算");
+  const p1 = connectPlaceOf(view as never, "1001");
+  ok(p1.project === "j:dev" && p1.workspace === "w:team" && p1.domain === "d:fe" && connectPlaceOf(view as never, "1002").domain === undefined && same(connectPlaceOf(view as never, "9"), {}), "群所在的域, 项目, 工作区; 私聊项目不算");
+  // 层级名与群数 (#723 评审): 选项写 "本域 · 前端 · 1 个群", 工作区数整个工作区的群
+  const named = { workspaces: [{ id: "w:team", name: "HX-OA" }], projects: [view.projects[0], { ...view.projects[1], name: "开发组", domains: [{ id: "fe", name: "前端", ord: 0 }] }, { id: "j:qa", workspace: "w:team", name: "测试组", domains: [], chats: [{ channel: "1201" }] }] };
+  const pn = connectPlaceOf(named as never, "1001");
+  ok(same(pn.names, { workspace: "HX-OA", project: "开发组", domain: "前端" }) && same(pn.rooms, { project: 2, workspace: 3, domain: 1 }), "层级名与群数");
+  const sc = connectOptionsOf("cloud-user", "hark", false, pn)[0]!;
+  ok(sc.wrap === true && same(sc.choices.map(connectChoiceText), ["本群", "本域 · 前端 · 1 个群", "本项目 · 开发组 · 2 个群", "本工作区 · HX-OA · 3 个群"]), "范围选项带层级名与群数, 画成换行标签");
+  ok(connectSummary("cloud-user", {}, "hark", false, pn).startsWith("范围 本群 · "), "摘要只写选项名");
+  ok(connectScopeHint("room", pn) === null && connectScopeHint("project", pn)?.warn === false && connectScopeHint("project", pn)!.text.startsWith("本项目「开发组」的 2 个群都能 @ 它; 它会按需读范围内别的群") && connectScopeHint("project", pn)!.text.includes("最多 3 个群同时干活, 其余排队"), "选了项目: 能在哪些群 @, 会读别的群, 最多 3 群并行");
+  const wh = connectScopeHint("workspace", pn)!;
+  ok(wh.warn && wh.text.startsWith("影响 3 个群: 本工作区「HX-OA」的 3 个群都能 @ 它"), "本工作区是警告, 写影响多少群");
+  ok(connectScopeHint("domain", place) === null, "群不在域里, 选本域也没有说明");
   const opt = connectOptionsOf("cloud-user", "hark", false, place);
   ok(opt[0]!.id === "scope" && same(opt[0]!.choices.map((c) => c.label), ["本群", "本项目", "本工作区"]), "范围在高级设置最前, 没有域就不列本域");
   ok(connectOptionsOf("cloud-user", "hark", false).every((o) => o.id !== "scope") && connectOptionsOf("cloud-poll", undefined, false, place).every((o) => o.id !== "scope"), "只有本群或定时巡群时不出范围");

@@ -365,6 +365,19 @@ class ConnectProgressTest {
         assertEquals("room" to "1002", AgentConnect.scopeOf("domain", "1002", place))
         assertEquals("project", AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", mapOf("scope" to listOf("project")), CloudProduct.HARK).scope)
         assertTrue(AgentConnect.summary(AgentKind.CLOUD_USER, mapOf("scope" to listOf("workspace")), CloudProduct.HARK, false, place).startsWith("范围 本工作区 · "))
+        // 层级名与群数, 选了非本群的一句后果 (#723 评审, 同 Web connect.check)
+        val named = AgentConnect.Place("d:fe", "j:dev", "w:team", mapOf("domain" to "前端", "project" to "开发组", "workspace" to "HX-OA"), mapOf("domain" to 1, "project" to 2, "workspace" to 3))
+        val sc = AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.HARK, false, named).first()
+        assertTrue(sc.wrap)
+        assertEquals(listOf("本群", "本域 · 前端 · 1 个群", "本项目 · 开发组 · 2 个群", "本工作区 · HX-OA · 3 个群"), sc.choices.map { sc.text(it) })
+        assertTrue(AgentConnect.summary(AgentKind.CLOUD_USER, emptyMap(), CloudProduct.HARK, false, named).startsWith("范围 本群 · "))
+        assertEquals(null, AgentConnect.scopeHint("room", named))
+        val ph = AgentConnect.scopeHint("project", named)!!
+        assertTrue(!ph.warn && ph.text.startsWith("本项目「开发组」的 2 个群都能 @ 它; 它会按需读范围内别的群") && "最多 3 个群同时干活, 其余排队" in ph.text)
+        val wh = AgentConnect.scopeHint("workspace", named)!!
+        assertTrue(wh.warn && wh.text.startsWith("影响 3 个群: 本工作区「HX-OA」的 3 个群都能 @ 它"))
+        assertEquals(null, AgentConnect.scopeHint("domain", place))
+        assertTrue("CTX_BRIDGE_SLOTS = ${AgentConnect.BRIDGE_SLOTS};" in protocol("ctx.ts"))
         val ts = protocol("agent-connect.ts")
         assertTrue("id: \"scope\", label: \"范围\", multi: false" in ts, "范围选项与协议不一致")
         AgentConnect.SCOPE_CHOICE.forEach { (k, v) -> assertTrue("$k: \"$v\"" in ts, "范围 $k 的名字与协议不一致") }

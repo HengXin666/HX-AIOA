@@ -168,11 +168,14 @@ fun ConnectSettings(
         options.forEach { o ->
             val on = all.getValue(o.id)
             Text(o.label, c.textSecondary, 12)
-            if (o.multi) KitChips(o.choices, { it.first in on }, { it.second }, { ch ->
+            if (o.multi) KitChips(o.choices, { it.first in on }, { o.text(it) }, { ch ->
                 val next = if (ch.first in on) on - ch.first else on + ch.first
                 if (enabled && next.isNotEmpty()) onValues(values + (o.id to next))
             }, wrap = true)
-            else KitSegment(o.choices, o.choices.first { it.first == on.first() }, { it.second }, { ch -> if (enabled) onValues(values + (o.id to listOf(ch.first))) })
+            else if (o.wrap) KitChips(o.choices, { it.first == on.first() }, { o.text(it) }, { ch -> if (enabled && ch.first != on.first()) onValues(values + (o.id to listOf(ch.first))) }, wrap = true)
+            else KitSegment(o.choices, o.choices.first { it.first == on.first() }, { o.text(it) }, { ch -> if (enabled) onValues(values + (o.id to listOf(ch.first))) })
+            // 范围选了域, 项目或工作区时下面一句后果 (#723 评审, 同 Web ScopeHint): 本工作区是警告条
+            if (o.id == "scope") AgentConnect.scopeHint(on.firstOrNull(), place)?.let { h -> if (h.warn) KitNotice(h.text, KitTone.Warning) else Text(h.text, c.textSecondary, 12) }
         }
     }
 }

@@ -4,8 +4,8 @@ import { CONNECT_SPECS, connectGateway, connectRoute, type ConnectRoute } from "
 import { MAX_AGENT_TASK, type AgentMode } from "./chat";
 import { parseFeed, type FeedData } from "./feed";
 import { DEFAULT_FEED_TAGS, parseFeedTag, type FeedTag } from "./feed-tags";
-import { domainTarget, type ProjectView } from "./projects";
-import { CTX_PERMS, CTX_TTL_MAX_DAYS, type CtxScope, type CtxScopeKind, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
+import { domainTarget, type ProjectView, type WorkspaceView } from "./projects";
+import { CTX_BRIDGE_SLOTS, CTX_PERMS, CTX_TTL_MAX_DAYS, type CtxScope, type CtxScopeKind, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
 import { CLOUD_QUOTA_WARN, type CloudQuotaChip } from "./plugin-cloud-agent-account";
 
@@ -57,9 +57,12 @@ export const TTL_FOLLOW = "default";
 const TTL_DAYS = [1, 7, 30, 90, CTX_TTL_MAX_DAYS] as const;
 
 export type ConnectOptionId = "scope" | "perms" | "mention" | "ttl" | "mode";
-export type ConnectChoice = { value: string; label: string };
-/** multi: 多选且至少一项; 否则单选。initial 是默认取值。 */
-export type ConnectOption = { id: ConnectOptionId; label: string; multi: boolean; choices: readonly ConnectChoice[]; initial: readonly string[] };
+/** note: 选项后面的说明 (范围的层级名与群数), 两端画成 "label · note", 摘要只用 label。 */
+export type ConnectChoice = { value: string; label: string; note?: string };
+/** multi: 多选且至少一项; 否则单选。initial 是默认取值。wrap: 选项带说明, 画成换行的单选标签而不是分段。 */
+export type ConnectOption = { id: ConnectOptionId; label: string; multi: boolean; choices: readonly ConnectChoice[]; initial: readonly string[]; wrap?: boolean };
+/** 选项在两端显示的字: 有说明时 "本项目 · 开发组 · 5 个群"。 */
+export const connectChoiceText = (c: ConnectChoice): string => (c.note ? `${c.label} · ${c.note}` : c.label);
 export type ConnectValues = Partial<Record<ConnectOptionId, readonly string[]>>;
 
 const permsOption = (k: TokenAgentKind): ConnectOption => ({ id: "perms", label: "权限", multi: true, choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: [...AGENT_KINDS[k].perms] });
@@ -72,15 +75,41 @@ const MODE_OPTION: ConnectOption = { id: "mode", label: "干活方式", multi: f
 export const CONNECT_SCOPE_CHOICE: Record<CtxScopeKind, string> = { room: "本群", domain: "本域", project: "本项目", workspace: "本工作区" };
 const SCOPE_KINDS: readonly CtxScopeKind[] = ["room", "domain", "project", "workspace"];
 const SCOPE_OPTION: ConnectOption = { id: "scope", label: "范围", multi: false, choices: SCOPE_KINDS.map((k) => ({ value: k, label: CONNECT_SCOPE_CHOICE[k] })), initial: ["room"] };
-/** 群所在的层级 (范围 id, 带前缀); 不在任何项目里 (单聊, 未归类) 为空。 */
-export type ConnectPlace = { domain?: `d:${string}`; project?: `j:${string}`; workspace?: `w:${string}` };
-/** 从项目视图找群所在的域, 项目与工作区; 私聊项目不算。 */
-export function connectPlaceOf(view: { projects: readonly Pick<ProjectView, "id" | "workspace" | "builtin" | "chats">[] }, channel: string): ConnectPlace {
+type ScopeLevel = Exclude<CtxScopeKind, "room">;
+/** 群所在的层级 (范围 id, 带前缀) 与每层的名字, 群数; 不在任何项目里 (单聊, 未归类) 为空。 */
+export type ConnectPlace = { domain?: `d:${string}`; project?: `j:${string}`; workspace?: `w:${string}`; names?: Partial<Record<ScopeLevel, string>>; rooms?: Partial<Record<ScopeLevel, number>> };
+type PlaceProject = Pick<ProjectView, "id" | "workspace" | "builtin" | "chats"> & Partial<Pick<ProjectView, "name" | "domains">>;
+/** 从项目视图找群所在的域, 项目与工作区, 带名字与各层的群数 (按我看得到的项目视图数); 私聊项目不算。 */
+export function connectPlaceOf(view: { workspaces?: readonly Pick<WorkspaceView, "id" | "name">[]; projects: readonly PlaceProject[] }, channel: string): ConnectPlace {
   for (const p of view.projects) {
     const c = p.builtin ? undefined : p.chats.find((x) => x.channel === channel);
-    if (c) return { project: p.id as `j:${string}`, workspace: p.workspace as `w:${string}`, ...(c.domain ? { domain: domainTarget(c.domain) as `d:${string}` } : {}) };
+    if (!c) continue;
+    const wsRooms = view.projects.filter((x) => !x.builtin && x.workspace === p.workspace).reduce((n, x) => n + x.chats.length, 0);
+    const names: Partial<Record<ScopeLevel, string>> = {};
+    const ws = view.workspaces?.find((w) => w.id === p.workspace)?.name;
+    if (ws) names.workspace = ws;
+    if (p.name) names.project = p.name;
+    const dn = c.domain ? p.domains?.find((d) => d.id === c.domain)?.name : undefined;
+    if (dn) names.domain = dn;
+    const rooms: Partial<Record<ScopeLevel, number>> = { project: p.chats.length, workspace: wsRooms, ...(c.domain ? { domain: p.chats.filter((x) => x.domain === c.domain).length } : {}) };
+    return { project: p.id as `j:${string}`, workspace: p.workspace as `w:${string}`, ...(c.domain ? { domain: domainTarget(c.domain) as `d:${string}` } : {}), names, rooms };
   }
   return {};
+}
+const scopeNote = (k: ScopeLevel, place: ConnectPlace): string | undefined => {
+  const n = place.rooms?.[k];
+  const parts = [place.names?.[k], n ? `${n} 个群` : undefined].filter(Boolean);
+  return parts.length ? parts.join(" · ") : undefined;
+};
+/** 选了范围后选项下面的一句 (#723 评审): 本群没有; 域与项目是普通说明, 本工作区影响面最大, warn 时画成警告条。 */
+export function connectScopeHint(pick: string | undefined, place: ConnectPlace = {}): { text: string; warn: boolean } | null {
+  if (pick !== "domain" && pick !== "project" && pick !== "workspace") return null;
+  if (!place[pick]) return null;
+  const n = place.rooms?.[pick];
+  const name = place.names?.[pick];
+  const where = `${CONNECT_SCOPE_CHOICE[pick]}${name ? `「${name}」` : ""}${n ? `的 ${n} 个群` : "里的群"}`;
+  const text = `${where}都能 @ 它; 它会按需读范围内别的群 (各群群主可关, 也不会读给看不到那个群的人); 最多 ${CTX_BRIDGE_SLOTS} 个群同时干活, 其余排队`;
+  return pick === "workspace" ? { text: `影响${n ? ` ${n} 个群` : "整个工作区"}: ${text}`, warn: true } : { text, warn: false };
 }
 /** 选的范围在这个群的位置里有才用, 否则本群。 */
 export function connectScopeOf(pick: string | undefined, channel: string, place: ConnectPlace = {}): CtxScope {
@@ -147,8 +176,8 @@ export function connectPollBody(channel: string, name: string, task: string, pro
 
 // 同时接入工作区 (#612 P8, 设计 workspace-mapping.md 第 5 节): 群有映射时用户触发的云 Agent 多一行开关, 默认开; 两端照这几项画
 export const CONNECT_WORKSPACE = "同时接入工作区";
-// 开着时它常驻, 顶部用户触发的 "用完就失效" 不再适用, 这句当场说破 (#630 交互评审 r2)
-export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回";
+// 开着时两把都不过期 (不开时按有效期), 这句当场说破 (#630 交互评审 r2, #723 评审后顶部不再写 "用完就失效")
+export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时两把都不过期, 吊销一次一起收回";
 export const CONNECT_WORKSPACE_OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」";
 export const CONNECT_WORKSPACE_DEFAULT = true;
 export const CONNECT_USER_NOTE = "接入后在群里 @ 它下指令";
@@ -167,8 +196,14 @@ export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace
   const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(isManual(product) ? (["perms", "mention"] as const) : [])];
   const base = drop.length ? CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id)) : CONNECT_OPTIONS[k];
   // 范围 (#723): 只列这个群所在的层级, 只有本群时不出
-  const choices = SCOPE_OPTION.choices.filter((c) => c.value === "room" || !!place[c.value as keyof ConnectPlace]);
-  return k === "cloud-poll" || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices }, ...base];
+  const choices = SCOPE_OPTION.choices.flatMap((c): ConnectChoice[] => {
+    if (c.value === "room") return [c];
+    const lv = c.value as ScopeLevel;
+    if (!place[lv]) return [];
+    const note = scopeNote(lv, place);
+    return [note ? { ...c, note } : c];
+  });
+  return k === "cloud-poll" || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices, wrap: true }, ...base];
 }
 
 /** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 定时巡群选了账号时说接入语直送; 别的没有。 */

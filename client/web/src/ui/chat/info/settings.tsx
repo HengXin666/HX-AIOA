@@ -72,7 +72,7 @@ export function SettingsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
     scopeRead: <ToggleRow key="scopeRead" title={SCOPE_READ_TOGGLE} sub={SCOPE_READ_TOGGLE_SUB} on={meta.scopeRead !== false} set={(v) => patch(ch, { scopeRead: v })} />,
   };
   return (
-    <KitBlock title={settingsTitle(who)} icon={<ShieldCheck />} hint={who.dm ? undefined : "群主与管理员可改, 对所有成员生效"}>
+    <KitBlock title={settingsTitle(who)} icon={<ShieldCheck />} hint={who.dm ? undefined : settingItems(who).includes("scopeRead") ? "对所有成员生效; Agent 读取的两项只有群主能改" : "群主与管理员可改, 对所有成员生效"}>
       <KitRowGroup empty={false}>{settingItems(who).map((s) => rows[s])}</KitRowGroup>
     </KitBlock>
   );
