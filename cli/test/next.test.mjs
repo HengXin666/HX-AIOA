@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ev, fakeServer, home, readJsonFile, run } from "./helpers.mjs";
@@ -140,6 +142,32 @@ test("next: 空闲且服务端建议重算定时退出 11; plan 把额度交给�
     assert.match(b.stdout, /  0,10,20,30,40,50 9 \* \* \*/);
     assert.match(b.stdout, /== 定时建议/);
     assert.match(lastLine(b.stdout), /这是建议[\s\S]*可选运行 hxaioa me --trigger/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("next: 人发的新消息让 hxoa 记一条计划待修订, 同一条重复交付不再记, hxoa 不在也不影响", async () => {
+  let queue = [ev(101, "买牛奶"), ev(102, "第二行\n继续")];
+  const srv = await server(() => queue);
+  const dir = home(CFG);
+  const bin = join(mkdtempSync(join(tmpdir(), "hxoa-fake-")), "hxoa");
+  const log = `${bin}.log`;
+  writeFileSync(bin, `#!/bin/sh\nprintf '%s|' "$@" >> "${log}"\necho >> "${log}"\n`);
+  chmodSync(bin, 0o755);
+  const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
+  try {
+    assert.equal((await run(dir, srv.base, ["next"], { HXAIOA_HXOA: bin })).code, 0);
+    assert.deepEqual(calls(), ["plan|input|aioa #102 (+1): 第二行 继续|"]);
+    assert.equal((await run(dir, srv.base, ["next"], { HXAIOA_HXOA: bin })).code, 0);
+    assert.equal(calls().length, 1);
+    queue = [...queue, ev(103, "再加一条")];
+    assert.equal((await run(dir, srv.base, ["next"], { HXAIOA_HXOA: bin })).code, 0);
+    assert.deepEqual(calls().at(-1), "plan|input|aioa #103: 再加一条|");
+    queue = [...queue, ev(104, "没装 hxoa")];
+    const r = await run(dir, srv.base, ["next"], { HXAIOA_HXOA: join(dir, "no-such-hxoa") });
+    assert.equal(r.code, 0);
+    assert.match(r.stdout, /#104 .* 主人: 没装 hxoa/);
   } finally {
     await srv.close();
   }
