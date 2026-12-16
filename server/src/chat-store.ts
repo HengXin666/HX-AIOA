@@ -27,7 +27,8 @@ function stubEnvelope(s: FavStub, seq: number): Envelope {
 type KeyHit = { meta: ChatMeta; agent: ChatAgent };
 
 // 群资料, 收藏 (存引用 + 一句摘要), 头像 (按内容哈希存, 永不变)
-const KEEP_FALSE = "ctx";
+// 关掉要留 false 的开关: 外接 (#266), 范围 Agent 读本群 (#723)
+const KEEP_FALSE: readonly string[] = ["ctx", "scopeRead"];
 
 export class ChatStore {
   readonly reads: ChatReads;
@@ -118,8 +119,8 @@ export class ChatStore {
     if (Object.keys(patch).length) delete next.deleted;
     for (const [k, v] of Object.entries(patch)) {
       if (k === "read" && typeof v === "number" && v <= (cur.read ?? 0)) continue;
-      // ctx 关掉要留 false (#266), 其余 false 当清除
-      if (v === null || v === "" || (v === false && k !== KEEP_FALSE)) delete (next as Record<string, unknown>)[k];
+      // 其余 false 当清除
+      if (v === null || v === "" || (v === false && !KEEP_FALSE.includes(k))) delete (next as Record<string, unknown>)[k];
       else (next as Record<string, unknown>)[k] = v;
     }
     this.write(next);

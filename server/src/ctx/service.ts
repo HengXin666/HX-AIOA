@@ -1,14 +1,15 @@
-import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type CloudAgentSendMedia, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
-import { fileOf, type FileStore } from "../files/store";
+import { fileOf, mediaOf } from "../files/store";
 import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
 import { botName, mentionAllowed } from "./mention";
+import { scopeText } from "./access";
 import { chainOf } from "./read";
-import { dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesToAgent } from "./grant-points";
+import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesToAgent } from "./grant-points";
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
@@ -19,45 +20,24 @@ type Waiter = (ev: Envelope | null) => void;
 
 const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
+// 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
+const SESSION_TITLE_SEP = " · ";
+/** 范围令牌接了账号才能每群新开对话; 单群令牌与只给了 Agent 的接法都进接入时那一个。 */
+export const ownSessions = (g: CtxGrant): boolean => g.scope.kind !== "room" && !!g.target?.accountId;
 const RE_SPECIAL = /[.*+?^${}()|[\]\\]/g;
-const IMAGE_RE = /^image\//i;
-const MARK_IMAGE = "[图片] ";
-const MARK_FILE = "[文件] ";
 // 桥接一回合正文那条消息的 dedupeKey 前缀 (加 @ 那条的 seq)
 const TURN_KEY = "bridge:";
 // 回合卡卡头: 那条 @ 开头的 @名字 去掉; 取不到正文时的标题
 const LEAD_MENTIONS = /^(@\S+\s*)+/;
 const TURN_TITLE = "回复";
-// String.fromCharCode 一次展开的字节数, 免得大图撑爆参数个数
-const B64_CHUNK = 0x8000;
 /** 转给它的正文: 只 @ 了它自己时去掉 "@名字" (按整个名字, 后面须是空白, 标点或结尾, "@Hark2" 与不带 @ 的同名文字都不算); 还 @ 了别人 (others) 时原样。 */
 export const dropSelfMention = (text: string, name: string, others = false): string => (others ? text : text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=$|[\\s,.!?，。:：])\\s*`, "g"), "").trim());
-
-const base64 = (u: Uint8Array): string => {
-  let s = "";
-  for (let i = 0; i < u.length; i += B64_CHUNK) s += String.fromCharCode(...u.subarray(i, i + B64_CHUNK));
-  return btoa(s);
-};
 
 /** 要随 @ 转过去的附件 (#691): 这条消息自带的, 加上它直接引用的同群那条带的 (客户端发图时不能同时 @, 引用图片再 @ 是带图的常见做法)。 */
 export function attachedFiles(core: Core, ev: Envelope): FileRef[] {
   const quoted = ev.reply ? core.store.bySeq(ev.reply.seq) : null;
   const refs = [fileOf(ev), quoted && groupOf(quoted) === groupOf(ev) ? fileOf(quoted) : undefined];
   return refs.filter((f): f is FileRef => Boolean(f));
-}
-
-/** 附件转成网关的 media (#691): 只收图片, 单张与张数有上限; 超限, 读不到或不是图片的不转, 正文留一行占位。 */
-export async function mediaOf(files: FileStore | undefined, refs: readonly FileRef[]): Promise<{ media: CloudAgentSendMedia[]; marks: string[] }> {
-  const media: CloudAgentSendMedia[] = [];
-  const marks: string[] = [];
-  for (const f of refs) {
-    const image = IMAGE_RE.test(f.mime);
-    const fits = image && media.length < CLOUD_AGENT_SEND_MEDIA_MAX_COUNT && f.size <= CLOUD_AGENT_SEND_MEDIA_MAX_BYTES;
-    const bytes = fits ? await (files?.bytes(f.id) ?? Promise.resolve(null)).catch(() => null) : null;
-    if (bytes && bytes.byteLength <= CLOUD_AGENT_SEND_MEDIA_MAX_BYTES) media.push({ name: f.name, mimeType: f.mime, data: base64(bytes) });
-    else marks.push(`${image ? MARK_IMAGE : MARK_FILE}${f.name}`);
-  }
-  return { media, marks };
 }
 
 /** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
@@ -90,6 +70,10 @@ export class CtxService {
   private readonly works = new Map<string, PresenceEntry[]>();
   private readonly workGen = new Map<string, number>();
   private warmed = false;
+  // 桥接调度 (#723): 每把令牌判坑位串行, 放行排队同时只跑一个
+  private readonly gates = new Map<string, Promise<unknown>>();
+  private readonly pumping = new Set<string>();
+  private readonly pumpAgain = new Set<string>();
 
   constructor(sql: SqlStorage, readonly host: WsHost | null, private readonly core: () => Core) {
     this.store = new CtxStore(sql);
@@ -135,12 +119,26 @@ export class CtxService {
     if (!handled) this.deliver(rd, ev);
   }
 
-  /** 切点 agent.mention.forward 的 core: 接了网关账号就以接入人身份发到它接入时的对话, 正文写明谁在哪个群 @ 它 (提示词 agent-mention-forward), 图片附件随 media 带上; 发不出去记失败。 */
+  /** 切点 agent.mention.forward 的 core: 接了网关账号就以接入人身份发过去, 正文写明谁在哪个群 @ 它 (提示词 agent-mention-forward), 图片附件随 media 带上; 发不出去记失败。先过调度 agent.bridge.admit (#723), 不放行就排队; 范围令牌每群一个对话。 */
   async forward(x: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[] }): Promise<{ handled: boolean; messageId?: string }> {
     const g = x.grant;
     const t = g.target;
     if (!t) return { handled: false };
     const core = this.core();
+    const own = ownSessions(g);
+    const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now(), done: 0 };
+    const was = this.store.bridgeOf(g.id, x.seq)?.state;
+    // 判坑位到占坑之间不让同一把令牌的别的转发插进来, 免得同时放过第 4 个
+    const admit = await this.serial(g.id, async () => {
+      const queue = [...new Set(this.store.queued(g.id).map((b) => b.room))];
+      const ok = (await bridgeAdmit(core, { grant: g, channel: x.channel, busy: this.store.busyRooms(g.id, row.at), queue, slots: own || g.scope.kind === "room" ? CTX_BRIDGE_SLOTS : 1 })).admit;
+      this.store.bridge({ ...row, state: ok ? "forwarded" : "queued", at: ok || was !== "queued" ? row.at : (this.store.bridgeOf(g.id, x.seq)?.at ?? row.at) });
+      return ok;
+    });
+    if (!admit) {
+      await this.requeue(g);
+      return { handled: true };
+    }
     const u = core.users.get(x.by);
     const name = await botName(core, g, x.channel);
     const { media, marks } = await mediaOf(core.files, x.files ?? []);
@@ -149,19 +147,84 @@ export class CtxService {
     const said = dropSelfMention(x.text, name, others);
     const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
     const workspaces = await workspacesToAgent(core, { grant: g, channel: x.channel });
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room: core.chats.chat(x.channel)?.title || x.channel, text: body, name, workspaces });
-    const row: Bridge = { gid: g.id, seq: x.seq, room: x.channel, gateway: t.gateway, mid: "", state: "forwarded", reason: "", at: Date.now(), done: 0 };
+    const room = core.chats.chat(x.channel)?.title || x.channel;
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces, roomId: x.channel, scope: g.scope.kind === "room" ? "" : scopeText(core, g.scope) });
+    // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话
+    const s = own ? this.store.session(g.id, x.channel) : null;
+    const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
     try {
-      const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text, ...(media.length ? { media } : {}) });
+      const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}) });
+      if (own && out.projectId && out.projectId !== s?.projectId) this.store.saveSession(g.id, x.channel, { accountId: out.accountId ?? t.accountId!, projectId: out.projectId });
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
+      // 排过队的: 回合卡上的 "排队中" 换回工作中
+      if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
       return { handled: true, ...(out.messageId ? { messageId: out.messageId } : {}) };
     } catch (e) {
       console.warn("桥接转发失败:", e);
       this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
+      void this.pump(g.id);
       return { handled: true };
     } finally {
       await this.rework(x.channel);
     }
+  }
+
+  /** 坑位空出来 (#723): 先来先到把排头的群转出去 (那个群排着的几条按顺序, 第一条开回合, 其余并进去), 直到坑满或队空, 再重排位次; 同一把令牌同时只跑一个。 */
+  async pump(gid: string): Promise<void> {
+    if (this.pumping.has(gid)) {
+      this.pumpAgain.add(gid);
+      return;
+    }
+    this.pumping.add(gid);
+    try {
+      for (;;) {
+        this.pumpAgain.delete(gid);
+        const g = this.store.grant(gid);
+        const q = this.store.queued(gid);
+        if (!g || !q.length) break;
+        const head = q.filter((b) => b.room === q[0]!.room);
+        for (const b of head) await this.resend(g, b);
+        if (this.store.bridgeOf(gid, head[0]!.seq)?.state === "queued" && !this.pumpAgain.has(gid)) break;
+      }
+      const g = this.store.grant(gid);
+      if (g) await this.requeue(g);
+    } catch (e) {
+      console.warn("桥接排队放行出错:", e);
+    } finally {
+      this.pumping.delete(gid);
+    }
+  }
+
+  // 排着的那条按原消息重走转发切点; 令牌结束或原消息没了就落定失败
+  private async resend(g: CtxGrant, b: Bridge): Promise<void> {
+    const core = this.core();
+    const ev = core.store.bySeq(b.seq);
+    if (g.expires <= Date.now() || !ev || ev.deleted) {
+      this.store.bridge({ ...b, state: "failed", reason: MENTION_REASON.gone, done: Date.now() });
+      await this.rework(b.room);
+      return;
+    }
+    const files = attachedFiles(core, ev);
+    await forwardMention(core, { grant: g, channel: b.room, seq: b.seq, by: senderUid(core, ev) ?? "", text: legacyText(ev), ...(files.length ? { files } : {}) });
+  }
+
+  /** 排队位次 (#723): 按群先来先到排第几, 变了才写进转发记录并改回合卡 (还没卡时开张) 与状态行。 */
+  private async requeue(g: CtxGrant): Promise<void> {
+    const q = this.store.queued(g.id);
+    const rooms = [...new Set(q.map((b) => b.room))];
+    for (const b of q) {
+      const live = ctxQueueText(rooms.indexOf(b.room) + 1);
+      if (b.live === live) continue;
+      this.store.bridgeDoing(b, live);
+      await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "live", text: live } }).catch((e: unknown) => console.warn("排队回合卡失败:", e));
+      await this.rework(b.room);
+    }
+  }
+
+  private serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const out = (this.gates.get(key) ?? Promise.resolve()).then(fn, fn);
+    this.gates.set(key, out.catch(() => undefined));
+    return out;
   }
 
   /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 回合卡 (#687) 以首段的部件开张, 工作中继续到 bridgeEnd; ok 为假时 err 是出错原因。 */
@@ -183,6 +246,7 @@ export class CtxService {
       if (!ok) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state: "error" } });
     } finally {
       await this.rework(b.room);
+      void this.pump(g.id);
     }
     return true;
   }
@@ -245,6 +309,7 @@ export class CtxService {
     if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e));
     this.store.bridgeEnd(b);
     await this.rework(b.room);
+    void this.pump(b.gid);
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */
@@ -262,6 +327,8 @@ export class CtxService {
     if (this.warmed) return;
     this.warmed = true;
     for (const room of this.store.bridgeRooms(now - CTX_BRIDGE_TIMEOUT_MS - CTX_WORK_SHOW_MS, now - CTX_WORK_SHOW_MS)) void this.refreshWork(room, now).catch((e: unknown) => console.warn("桥接工作状态重建失败:", e));
+    // 重启时坑位可能已因超时空出来
+    for (const gid of this.store.queuedGrants()) void this.pump(gid);
   }
 
   // 状态显示出错不影响转发与回发本身
@@ -345,6 +412,7 @@ export class CtxService {
     if (g.target) {
       const b = this.store.bridgeOf(g.id, x.seq);
       if (b?.state === "forwarded" && !ctxBridgeTurnOpen(b, Date.now())) return out("failed", MENTION_REASON.timeout);
+      if (b?.state === "queued") return out("forwarded", b.live ? `${b.live}, ${MENTION_REASON.queued}` : MENTION_REASON.queued);
       // 盯梢中首段已发回, 就是已回复
       const st = b?.state === "watching" ? "replied" : b?.state;
       return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, MENTION_REASON[st]);

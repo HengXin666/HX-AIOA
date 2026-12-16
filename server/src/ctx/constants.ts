@@ -36,6 +36,10 @@ export const NEWEST = "newest";
 export const ERR_CTX_TOKEN = "外接令牌无效或已过期";
 export const ERR_CTX_PERM = "外接令牌没有这个权限";
 export const ERR_CTX_ROOM = "群不在外接令牌的范围内, 或已关闭外接";
+// 跨群读防泄漏 (#723)
+export const ERR_CTX_TASK_ROOM = "--task 的群不在这把令牌的范围内";
+export const ERR_SCOPE_READ_OFF = "群主关掉了范围 Agent 读本群, 只有在本群 @ 它时能读";
+export const scopeLeak = (task: string, room: string): string => `群「${task}」里有人看不到群「${room}」, 不能把它的内容带进去`;
 export const ERR_CTX_GONE = "消息不存在";
 export const ERR_CTX_NAME_TAKEN = "已有同名的外接令牌";
 export const ERR_CTX_SCOPE = "范围不合法或看不到";

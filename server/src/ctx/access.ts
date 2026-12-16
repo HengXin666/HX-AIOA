@@ -2,7 +2,7 @@ import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KIND_LABEL, DOMAIN_TARGET_PREFIX, connect
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
-import { ERR_TARGET_KIND, ERR_TARGET_SHAPE } from "./constants";
+import { ERR_SCOPE_READ_OFF, ERR_TARGET_KIND, ERR_TARGET_SHAPE, scopeLeak } from "./constants";
 import { ownerSees } from "../room-access";
 
 /** 颁发账号看不看得到这个群: 主人同 ownerSees; 子号是成员, 或按 #259 看得到群所在项目。 */
@@ -120,4 +120,28 @@ export function issuerSeesScope(core: Core, uid: string, scope: CtxScope): boole
     case "workspace":
       return !!core.projects.workspace(scope.id) && (owner || core.projects.isSys(uid) || !!core.projects.workspaceRole(scope.id, uid));
   }
+}
+
+/** 看得到这个群的人 (#723 防泄漏): 候选是全部账号 (有账号表时), 否则主人, 成员与群所在工作区的成员; 逐个按 issuerSees 现算。 */
+function audience(core: Core, channel: string): string[] {
+  const p = core.projects.projectOf(channel);
+  const ws = p ? core.projects.project(p)?.workspace : undefined;
+  const all = core.users.list?.().map((u) => u.id) ?? [core.users.ownerId(), ...core.rooms.members(channel).map((m) => m.member), ...(ws ? core.projects.workspaceMembers(ws).map((m) => m.member) : [])];
+  return [...new Set(all)].filter((u) => issuerSees(core, u, channel));
+}
+
+/** 切点 agent.read.guard 的 core (#723): 单群令牌原样放行; 每个任务群 t 都要满足 t = 目标群, 或目标群没关 "范围 Agent 读本群" 且看得到 t 的人都看得到目标群; 没有任务群 (私下任务) 只拦关了读本群的。 */
+export function readGuardCore(core: Core, x: { grant: CtxGrant; tasks: string[]; rooms: string[] }): { rooms: string[]; denied: { room: string; reason: string }[] } {
+  if (x.grant.scope.kind === "room") return { rooms: x.rooms, denied: [] };
+  const title = (ch: string) => core.chats.chat(ch)?.title || ch;
+  const seers = new Map(x.tasks.map((t) => [t, audience(core, t)]));
+  const rooms: string[] = [];
+  const denied: { room: string; reason: string }[] = [];
+  for (const room of x.rooms) {
+    const off = core.chats.chat(room)?.scopeRead === false;
+    const why = !x.tasks.length ? (off ? ERR_SCOPE_READ_OFF : "") : (x.tasks.map((t) => (t === room ? "" : off ? ERR_SCOPE_READ_OFF : seers.get(t)!.every((u) => issuerSees(core, u, room)) ? "" : scopeLeak(title(t), title(room)))).find(Boolean) ?? "");
+    if (why) denied.push({ room, reason: why });
+    else rooms.push(room);
+  }
+  return { rooms, denied };
 }
