@@ -9,6 +9,10 @@ export const FEED_SIGNAL_LABELS = ["useful", "noise"] as const;
 export type FeedSignalLabel = (typeof FEED_SIGNAL_LABELS)[number];
 export const FEED_STATE_TEXT: Record<FeedSignalState, string> = { fav: "收藏", used: "用过", dead: "失效" };
 export const FEED_LABEL_TEXT: Record<FeedSignalLabel, string> = { useful: "有用", noise: "噪音" };
+/** 关联错了 (#732, 切点 feed.signal.rel): 条目可能有用, 只是挂错了事; 和有用 / 噪音互不影响。 */
+export const FEED_SIGNAL_RELS = ["wrong"] as const;
+export type FeedSignalRel = (typeof FEED_SIGNAL_RELS)[number];
+export const FEED_REL_WRONG = "关联错了";
 
 export const PATH_FEED_SIGNALS = `${API_V1}/feed/signals`;
 export const QUERY_FEED_GROUP = "group";
@@ -26,12 +30,13 @@ export type FeedSignal = {
   state?: FeedSignalState;
   label?: FeedSignalLabel;
   note?: string;
+  rel?: FeedSignalRel;
   openedAt?: number;
   at: number;
   cursor: number;
   by?: string;
 };
-export type FeedSignalFacts = Pick<FeedSignal, "state" | "label" | "note" | "openedAt">;
+export type FeedSignalFacts = Pick<FeedSignal, "state" | "label" | "note" | "rel" | "openedAt">;
 /** 一次改动: 不写的字段不变, null 清掉; opened 只在第一次记时间。 */
 export type FeedSignalPatch = {
   group: string;
@@ -39,6 +44,7 @@ export type FeedSignalPatch = {
   state?: FeedSignalState | null;
   label?: FeedSignalLabel | null;
   note?: string | null;
+  rel?: FeedSignalRel | null;
   opened?: true;
 };
 export type FeedSignalWrite = { patches: FeedSignalPatch[] };
@@ -56,6 +62,7 @@ const RULES: [keyof FeedSignalFacts, Rule][] = [
   ["state", (cur, p) => pick(cur.state, p.state)],
   ["label", (cur, p) => pick(cur.label, p.label)],
   ["note", (cur, p, next) => (next.label === "noise" ? pick(cur.note, p.note) : undefined)],
+  ["rel", (cur, p) => pick(cur.rel, p.rel)],
   ["openedAt", (cur, p, _next, now) => cur.openedAt ?? (p.opened ? now : undefined)],
 ];
 const KEYS = RULES.map(([k]) => k);
@@ -93,6 +100,10 @@ function parsePatch(r: unknown, at: string): FeedSignalPatch | string {
     if (note.length > MAX_FEED_SIGNAL_NOTE) return `${at}.note 不超过 ${MAX_FEED_SIGNAL_NOTE} 字`;
     p.note = note || null;
   }
+  if (r.rel !== undefined) {
+    if (r.rel !== null && !oneOf(FEED_SIGNAL_RELS, r.rel)) return `${at}.rel 只能是 ${FEED_SIGNAL_RELS.join(" / ")} 或 null`;
+    p.rel = r.rel;
+  }
   if (r.opened !== undefined) {
     if (r.opened !== true) return `${at}.opened 只能是 true`;
     p.opened = true;
@@ -102,7 +113,7 @@ function parsePatch(r: unknown, at: string): FeedSignalPatch | string {
 
 /** 客户端写信号的请求体: { patches: [...] }, 1 到 MAX_FEED_SIGNAL_BATCH 条。 */
 export function parseFeedSignalWrite(raw: unknown): FeedSignalWrite | string {
-  if (!isObj(raw) || !Array.isArray(raw.patches) || !raw.patches.length) return "需要 { patches: [{ group, item, state?, label?, note?, opened? }] }";
+  if (!isObj(raw) || !Array.isArray(raw.patches) || !raw.patches.length) return "需要 { patches: [{ group, item, state?, label?, note?, rel?, opened? }] }";
   if (raw.patches.length > MAX_FEED_SIGNAL_BATCH) return `一次最多 ${MAX_FEED_SIGNAL_BATCH} 条`;
   const patches: FeedSignalPatch[] = [];
   for (const [i, r] of raw.patches.entries()) {

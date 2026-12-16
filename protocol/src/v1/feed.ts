@@ -2,6 +2,7 @@
 // 放在事件 data.feed 里; text / title 仍是一句摘要, 给通知和列表用 (不写则由服务端按条目生成)。
 
 import { DEFAULT_FEED_TAGS, FEED_TAG_ID, tagLabel, type FeedTag } from "./feed-tags";
+import { parseFeedHeads, parseFeedRel, type FeedHead, type FeedRel } from "./feed-rel";
 import { checkPluginView, MAX_VIEW_SPARK, VIEW_TONES, VIEW_VERSION, type ViewNode, type ViewTone } from "./plugin-view";
 
 // kind 是群里声明过的标签 id (见 feed-tags.ts); 格式在这里查, 是否属于本群由服务端按群查
@@ -32,7 +33,8 @@ export type FeedAttention = (typeof FEED_ATTENTIONS)[number];
  * likes 点赞数, replies 评论 / 回复数, 拿不到就不写, 各端没有就不显示;
  * at 是原帖发布时间 (毫秒, 也收 ISO 字符串), 不写时各端用消息时间;
  * series 是一条数值走势 (价格, 指标), verdict 是一句判词, detail 是点开后的只读插件界面节点 (形状与上限见下面);
- * why 是 "为什么和你有关" 一句, quote 是金句与出处, attention 是注意力分层 (#663, 不写按内容推断, 见 feedShape)。
+ * why 是 "为什么和你有关" 一句, quote 是金句与出处, attention 是注意力分层 (#663, 不写按内容推断, 见 feedShape);
+ * rel 是挂在主人哪件事上与依据 (#732, 见 feed-rel.ts), 有 rel 时界面画关联胶囊, 不再画 why。
  */
 export type FeedItem = {
   title: string;
@@ -55,9 +57,10 @@ export type FeedItem = {
   why?: string;
   quote?: FeedQuote;
   attention?: FeedAttention;
+  rel?: FeedRel;
 };
-// source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名
-export type FeedData = { source?: string; items: FeedItem[] };
+// source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名; heads 是父 Agent 给每件事的一句结论 (#732, 首屏组头)
+export type FeedData = { source?: string; items: FeedItem[]; heads?: FeedHead[] };
 
 export const MAX_FEED_ITEMS = 50;
 const MAX_FEED_TITLE = 200;
@@ -142,6 +145,11 @@ function parseItem(r: unknown, i: number): FeedItem | string {
   if (r.attention !== undefined) {
     if (!(FEED_ATTENTIONS as readonly unknown[]).includes(r.attention)) return `${at}.attention 只能是 ${FEED_ATTENTIONS.join(" / ")}`;
     out.attention = r.attention as FeedAttention;
+  }
+  if (r.rel !== undefined) {
+    const v = parseFeedRel(r.rel, `${at}.rel`);
+    if (typeof v === "string") return v;
+    out.rel = v;
   }
   return out;
 }
@@ -256,6 +264,11 @@ export function parseFeed(v: unknown): FeedData | string {
   if (extra > MAX_FEED_EXTRA_BYTES) return `feed 里 series 与 detail 合计超过 ${MAX_FEED_EXTRA_BYTES} 字节`;
   const out: FeedData = { items };
   if (typeof v.source === "string" && v.source) out.source = v.source;
+  if (v.heads !== undefined) {
+    const heads = parseFeedHeads(v.heads);
+    if (typeof heads === "string") return heads;
+    if (heads.length) out.heads = heads;
+  }
   return out;
 }
 

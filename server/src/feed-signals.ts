@@ -1,8 +1,8 @@
-import { applyFeedSignal, FEED_READ_SCOPE, type FeedSignal, type FeedSignalFacts, type FeedSignalLabel, type FeedSignalPatch, type FeedSignalState } from "@hx-aioa/protocol";
+import { applyFeedSignal, FEED_READ_SCOPE, type FeedSignal, type FeedSignalFacts, type FeedSignalLabel, type FeedSignalPatch, type FeedSignalRel, type FeedSignalState } from "@hx-aioa/protocol";
 import type { Core } from "./core";
 
-type Row = { grp: string; item: string; account: string; state: string | null; label: string | null; note: string | null; opened: number | null; at: number; rev: number };
-const COLS = "grp, item, account, state, label, note, opened, at, rev";
+type Row = { grp: string; item: string; account: string; state: string | null; label: string | null; note: string | null; rel: string | null; opened: number | null; at: number; rev: number };
+const COLS = "grp, item, account, state, label, note, rel, opened, at, rev";
 const READ_DONE_KEY = "feed_read_v1";
 
 const signalOf = (r: Row): FeedSignal => ({
@@ -11,6 +11,7 @@ const signalOf = (r: Row): FeedSignal => ({
   ...(r.state ? { state: r.state as FeedSignalState } : {}),
   ...(r.label ? { label: r.label as FeedSignalLabel } : {}),
   ...(r.note ? { note: r.note } : {}),
+  ...(r.rel ? { rel: r.rel as FeedSignalRel } : {}),
   ...(r.opened ? { openedAt: r.opened } : {}),
   at: r.at,
   cursor: r.rev,
@@ -25,7 +26,9 @@ export class FeedSignals {
   private last = -1;
 
   constructor(private readonly sql: SqlStorage) {
-    sql.exec("CREATE TABLE IF NOT EXISTS feed_signal (grp TEXT NOT NULL, item TEXT NOT NULL, account TEXT NOT NULL, state TEXT, label TEXT, note TEXT, opened INTEGER, at INTEGER NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (grp, item, account)) WITHOUT ROWID");
+    sql.exec("CREATE TABLE IF NOT EXISTS feed_signal (grp TEXT NOT NULL, item TEXT NOT NULL, account TEXT NOT NULL, state TEXT, label TEXT, note TEXT, rel TEXT, opened INTEGER, at INTEGER NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY (grp, item, account)) WITHOUT ROWID");
+    // 关联错了 (#732, feed.signal.rel): 老库补一列
+    if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('feed_signal')").toArray().some((c) => c.name === "rel")) sql.exec("ALTER TABLE feed_signal ADD COLUMN rel TEXT");
   }
 
   private row(account: string, grp: string, item: string): Row | undefined {
@@ -44,15 +47,16 @@ export class FeedSignals {
     const facts: FeedSignalFacts | null = cur ? signalOf(cur) : null;
     const next = applyFeedSignal(facts, p, now);
     if (!next) return { signal: cur ? signalOf(cur) : null, changed: false };
-    const r: Row = { grp: p.group, item: p.item, account, state: next.state ?? null, label: next.label ?? null, note: next.note ?? null, opened: next.openedAt ?? null, at: now, rev: this.nextRev(now) };
+    const r: Row = { grp: p.group, item: p.item, account, state: next.state ?? null, label: next.label ?? null, note: next.note ?? null, rel: next.rel ?? null, opened: next.openedAt ?? null, at: now, rev: this.nextRev(now) };
     this.sql.exec(
-      `INSERT INTO feed_signal (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grp, item, account) DO UPDATE SET state = excluded.state, label = excluded.label, note = excluded.note, opened = excluded.opened, at = excluded.at, rev = excluded.rev`,
+      `INSERT INTO feed_signal (${COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (grp, item, account) DO UPDATE SET state = excluded.state, label = excluded.label, note = excluded.note, rel = excluded.rel, opened = excluded.opened, at = excluded.at, rev = excluded.rev`,
       r.grp,
       r.item,
       r.account,
       r.state,
       r.label,
       r.note,
+      r.rel,
       r.opened,
       r.at,
       r.rev,
