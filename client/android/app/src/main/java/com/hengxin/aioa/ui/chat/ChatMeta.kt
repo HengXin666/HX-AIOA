@@ -41,6 +41,8 @@ data class ChatMeta(
     val notify: NotifyMode? = null,
     /** 群主关掉外接令牌 (#266): false 时对所有外接令牌不可见; 没写为开。 */
     val ctx: Boolean = true,
+    // 范围 Agent 读本群 (#723), 没写为开
+    val scopeRead: Boolean = true,
 ) {
     val isDm get() = kind == KIND_DM
     val tags get() = feedTags.ifEmpty { com.hengxin.aioa.ui.feed.DEFAULT_TAGS }
@@ -185,6 +187,7 @@ fun parseChat(o: JSONObject): ChatMeta? {
             peer = o.optStr("peer"),
             notify = wireOf<NotifyMode>(o.optStr("notify")),
             ctx = o.optBoolean("ctx", true),
+            scopeRead = o.optBoolean("scopeRead", true),
         )
     }.getOrNull()
 }

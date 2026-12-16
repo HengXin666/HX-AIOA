@@ -1,10 +1,10 @@
-import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, switchTemplateKind, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, switchTemplateKind, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, type ConnectPlace } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Spin } from "@hx/ui/ui/spin";
 import { CircleCheck, MessageSquare, SquareTerminal } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
 import { caRotateProxy } from "../../../core/cloud-agent";
@@ -19,13 +19,14 @@ import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from 
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
 import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
+import { useProjects } from "../../../core/projects";
 import { FAMILIES, MAKE, PRODUCT_PICK, credOf, kindOf, kindOfSlot, pollLive, productBrand, productOfSlot, productTags, slotOf, tokenLive, unused, type Cred, type Family, type LiveGrant, type Slot } from "./connect-model";
 
 export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues; template?: string };
 const TAG_PX = 18;
 
-type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget };
-async function issue(channel: string, slot: Slot, { name, task, values, workspace, target }: Ask): Promise<Cred> {
+type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget; place: ConnectPlace };
+async function issue(channel: string, slot: Slot, { name, task, values, workspace, target, place }: Ask): Promise<Cred> {
   const kind = kindOfSlot(slot);
   const product = productOfSlot(slot);
   if (kind === "cloud-poll") {
@@ -35,7 +36,7 @@ async function issue(channel: string, slot: Slot, { name, task, values, workspac
     const live = r.delivered ? pollLive(r.agent) : undefined;
     return { slot, ref: r.agent.keyId, line: live ? "" : r.prompt, copied: !!live, ...(live ? { target: live.target, grant: live } : {}) };
   }
-  const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target, task));
+  const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target, task, place));
   // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
   const live = r.delivered ? tokenLive(r.grant) : undefined;
   return { slot, ref: r.grant.id, line: live ? "" : r.prompt, copied: !!live, ...(live ? { target: live.target, grant: live } : {}) };
@@ -129,6 +130,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const base = slot ? (typed ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
   const inRoom = [...room.filter((n) => !agentNameTaken(n, issued)), ...rejected];
   const opts = values[kind] ?? {};
+  // 范围 (#723) 只列这个群所在的域, 项目与工作区
+  const { view } = useProjects();
+  const place = useMemo(() => connectPlaceOf(view, channel), [view, channel]);
   // 接法表 (#693): 能直送的接法给接哪个账号, 任务框按接法给文案与是否必填
   const route = connectRoute(kind, opts.mode?.[0] as AgentMode | undefined);
   const direct = connectGateway(route);
@@ -157,7 +161,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
     const wasTyped = names[s] !== undefined;
     setNames((m) => ({ ...m, [s]: name.trim() }));
-    issue(channel, s, { name, task, values: opts, workspace: withWs, ...(target ? { target } : {}) }).then(
+    issue(channel, s, { name, task, values: opts, workspace: withWs, place, ...(target ? { target } : {}) }).then(
       (c) => {
         setIssued((l) => [...l, name.trim()]);
         if (live.current.slot === s) setCreds((m) => ({ ...m, [s]: c }));
@@ -361,7 +365,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       {chosen && <TemplateSample t={chosen} />}
       {viaRow}
       {targetRow}
-      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
+      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} place={place} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {line}
     </>
   );

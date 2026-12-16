@@ -186,8 +186,9 @@ fun GlyphBox(content: @Composable () -> Unit) {
 fun FlatSwitch(on: Boolean, enabled: Boolean = true, onChange: ((Boolean) -> Unit)? = null) {
     val c = Aioa.colors
     val dark = Aioa.tokens.dark
-    val track by animateColorAsState(if (on) (if (dark) c.text else c.success) else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
-    val knob by animateColorAsState(if (on && dark) c.background else Color.White, tween(AioaMotion.STATE_MS))
+    // 开启: 两种主题都是主色轨道 + 白圆钮, 同 Web 开关 (#723 评审: 不靠圆钮位置分辨)
+    val track by animateColorAsState(if (on) c.accent else (if (dark) Graphite.g4 else c.border), tween(AioaMotion.STATE_MS))
+    val knob by animateColorAsState(Color.White, tween(AioaMotion.STATE_MS))
     val x by animateDpAsState(if (on) SWITCH_ON_X else SWITCH_GAP, tween(AioaMotion.STATE_MS, easing = AioaMotion.easeOut))
     // 触控区只往上下补到 48: 左右补会让轨道右缘比同列文字缩进 2dp
     Box(Modifier.width(SWITCH_W).height(AioaSize.touch).alpha(if (enabled) 1f else DISABLED).pointerTap { if (enabled) onChange?.invoke(!on) }, contentAlignment = Alignment.Center) {

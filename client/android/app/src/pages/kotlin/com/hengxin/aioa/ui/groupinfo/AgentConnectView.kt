@@ -114,6 +114,8 @@ data class ConnectView(
     val joined: String = "",
     // 群的工作区映射 (#612 P8) 与 "同时接入工作区" 开关
     val workspace: ConnectWorkspace = ConnectWorkspace.NONE,
+    // 群所在的层级 (#723): 高级设置的 范围 只列这些
+    val place: AgentConnect.Place = AgentConnect.Place(),
     val wsOn: Boolean = ConnectWs.DEFAULT,
     // 映射还在读: 用户触发先不能生成
     val wsReading: Boolean = false,
@@ -155,21 +157,25 @@ data class ConnectView(
 fun ConnectSettings(
     kind: AgentKind, name: String, values: Map<String, List<String>>, enabled: Boolean, onName: (String) -> Unit, onValues: (Map<String, List<String>>) -> Unit,
     taken: List<String> = emptyList(), open: Boolean = false, product: AgentProduct? = null, workspace: Boolean = false, afterName: (@Composable () -> Unit)? = null,
+    place: AgentConnect.Place = AgentConnect.Place(),
 ) {
     val c = Aioa.colors
     Field(name, onName, Modifier.fillMaxWidth(), label = AgentConnect.NAME_LABEL, error = AgentConnect.nameError(name, taken), enabled = enabled)
     afterName?.invoke()
-    val options = AgentConnect.options(kind, product, workspace)
-    if (options.isNotEmpty()) KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values, product, workspace), initiallyOpen = open) {
+    val options = AgentConnect.options(kind, product, workspace, place)
+    if (options.isNotEmpty()) KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values, product, workspace, place), initiallyOpen = open) {
         val all = AgentConnect.values(kind, values)
         options.forEach { o ->
             val on = all.getValue(o.id)
             Text(o.label, c.textSecondary, 12)
-            if (o.multi) KitChips(o.choices, { it.first in on }, { it.second }, { ch ->
+            if (o.multi) KitChips(o.choices, { it.first in on }, { o.text(it) }, { ch ->
                 val next = if (ch.first in on) on - ch.first else on + ch.first
                 if (enabled && next.isNotEmpty()) onValues(values + (o.id to next))
             }, wrap = true)
-            else KitSegment(o.choices, o.choices.first { it.first == on.first() }, { it.second }, { ch -> if (enabled) onValues(values + (o.id to listOf(ch.first))) })
+            else if (o.wrap) KitChips(o.choices, { it.first == on.first() }, { o.text(it) }, { ch -> if (enabled && ch.first != on.first()) onValues(values + (o.id to listOf(ch.first))) }, wrap = true)
+            else KitSegment(o.choices, o.choices.first { it.first == on.first() }, { o.text(it) }, { ch -> if (enabled) onValues(values + (o.id to listOf(ch.first))) })
+            // 范围选了域, 项目或工作区时下面一句后果 (#723 评审, 同 Web ScopeHint): 本工作区是警告条
+            if (o.id == "scope") AgentConnect.scopeHint(on.firstOrNull(), place)?.let { h -> if (h.warn) KitNotice(h.text, KitTone.Warning) else Text(h.text, c.textSecondary, 12) }
         }
     }
 }
@@ -412,7 +418,7 @@ fun AgentConnectView(
                         if (v.route.gateway) {
                             if (v.targets == null) KitLoading(rows = 2) else if (v.targets.isEmpty() || v.viaNow == ConnectRoutes.VIA_SEND) TargetPick(v.targets, v.target, v.quotas, !v.locked, onTarget, onGo)
                         }
-                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() })
+                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() }, place = v.place)
                         line()
                     }
                 }

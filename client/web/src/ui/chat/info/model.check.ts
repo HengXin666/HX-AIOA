@@ -48,7 +48,7 @@ ok(!(infoRows(member) as string[]).includes("favorites"), "收藏不在群信息
 // 群管理按旧右栏的权限, 只给群主与管理员
 ok(settingItems(member).length === 0, "成员: 没有群管理项");
 ok(settingItems(admin).join() === "listening,typing", "管理员: 两项显示开关");
-ok(settingItems(owner).join() === "digest,listening,typing,feed,ctx", "主人全部");
+ok(settingItems(owner).join() === "digest,listening,typing,feed,ctx,scopeRead", "主人全部");
 ok(!settingItems(memo).includes("ctx"), "备忘没有本地 Agent 读取");
 ok(dangerItems(owner).join() === "clear,delete" && dangerItems(memo).join() === "clear", "主人清空与删群, 备忘只能清空");
 ok(dangerItems(member).join() === "leave" && dangerItems(dm).length === 0, "成员退群, 单聊没有危险操作");

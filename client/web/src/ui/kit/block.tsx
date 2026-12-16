@@ -64,7 +64,7 @@ export function KitFold({ title, summary, defaultOpen = false, children }: { tit
                   <ItemTrigger>{title}</ItemTrigger>
                 </CollapsibleTrigger>
               </ItemTitle>
-              {summary && <ItemDescription className="tabular-nums">{summary}</ItemDescription>}
+              {summary && !open && <ItemDescription className="tabular-nums">{summary}</ItemDescription>}
             </ItemContent>
             <ItemMeta>
               <KitChevron open={open} />

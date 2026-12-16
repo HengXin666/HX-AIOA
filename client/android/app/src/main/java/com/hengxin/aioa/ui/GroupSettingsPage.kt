@@ -180,6 +180,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 }
                 // 外接令牌 (#266): 只有群主能关, 关了所有外接令牌都读不到也发不进本群
                 if (owner && !memo) GiToggle(com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE, meta?.ctx != false, true, com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE_SUB) { dir.setCtx(group, it) }
+                // 范围 Agent 读本群 (#723): 只有群主能关, 关了别的群里干活的范围 Agent 读不到本群
+                if (owner && !memo && !dm) GiToggle(com.hengxin.aioa.proto.AgentKinds.SCOPE_READ_TOGGLE, meta?.scopeRead != false, true, com.hengxin.aioa.proto.AgentKinds.SCOPE_READ_TOGGLE_SUB) { dir.setScopeRead(group, it) }
                 if (!memo && !dm) MappingEntry(Workspace.scopeKey(MappingLevel.ROOM, group), { mappingOpen = true }) { placeName(projects, group, it) }
             }
             val leave = meta?.shared == true && meta.role != ROLE_OWNER

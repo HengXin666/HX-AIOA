@@ -48,7 +48,8 @@ fun <T> KitSegment(items: List<T>, selected: T?, label: (T) -> String, onPick: (
             val on = item == selected
             val spec = liuliSpec(tween<Color>(LiuliMotion.FAST_MS, easing = LiuliMotion.cssEase))
             val bg by animateColorAsState(if (on) c.primaryContainer else c.primaryContainer.copy(alpha = 0f), spec, label = "seg")
-            val fg by animateColorAsState(if (on) c.onPrimaryContainer else c.textSecondary, spec, label = "segText")
+            // 没选中的用正文色: 浅色下次要色压在淡底上对比度不够 (#723 评审)
+            val fg by animateColorAsState(if (on) c.onPrimaryContainer else c.text, spec, label = "segText")
             Box(
                 (if (fill) Modifier.weight(1f) else Modifier).height(SEG_ITEM_H).clip(RoundedCornerShape(SEG_ITEM_RADIUS)).background(bg)
                     .liuliPress { if (!on) onPick(item) }.padding(horizontal = SEG_ITEM_PAD),
