@@ -1,9 +1,11 @@
 // next: 一轮的入口。打印简报 (变了才有全文), 记忆 (本轮第一次), 待处理消息; 没有就用长连等人发的消息
 // 退出码: 0 有消息, 10 本次到点但窗口没满 (原样再跑), 2 idle 本轮结束, 11 idle 且服务端建议今天重算定时, 1 出错; 最后一行总是 "下一步: ..."
 // 有可用更新时在 "下一步" 之前多一行信息 (不安装, 见 updates.mjs)
+// 交出人发的新消息时顺带让本机 hxoa 会话记一条计划待修订 (#734), 尽力而为, 不影响输出与退出码
+import { spawnSync } from "node:child_process";
 import { formatBrief, getNext } from "./brief.mjs";
-import { loadConfig, loadState, saveRound } from "./config.mjs";
-import { block } from "./format.mjs";
+import { loadConfig, loadState, saveHxoaSeq, saveRound } from "./config.mjs";
+import { block, textOf } from "./format.mjs";
 import { ApiError } from "./http.mjs";
 import { updateNotice } from "./updates.mjs";
 import { watch } from "./watch.mjs";
@@ -19,8 +21,22 @@ const SLACK_MS = 1000;
 // 上一次调用之后这么久没再调, 当成上一轮半途断了, 这次重新开一轮
 const ROUND_STALE_MS = 60 * 60 * 1000;
 const EXPIRED = "skill_major_expired";
+const HXOA_MSG_CHARS = 80;
+const HXOA_TIMEOUT_MS = 5000;
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(v, 10));
+
+/** seq 比上次通知过的大时跑 hxoa plan input "aioa #seq: 前 80 字"; HXAIOA_HXOA 换命令, 设为空则关掉。 */
+function signalPlan(list) {
+  const bin = process.env.HXAIOA_HXOA ?? "hxoa";
+  const fresh = bin ? list.filter((ev) => ev.seq > loadState().hxoa) : [];
+  const last = fresh.at(-1);
+  if (!last) return;
+  const more = fresh.length > 1 ? ` (+${fresh.length - 1})` : "";
+  const text = textOf(last).replace(/\s+/g, " ").slice(0, HXOA_MSG_CHARS);
+  spawnSync(bin, ["plan", "input", `aioa #${last.seq}${more}: ${text}`], { stdio: "ignore", timeout: HXOA_TIMEOUT_MS });
+  saveHxoaSeq(last.seq);
+}
 
 function pendingText(list) {
   return [`== 待处理 ${list.length} 条`, ...list.map(block)];
@@ -58,6 +74,7 @@ export async function next(cfg, v) {
     return code;
   };
   const gotMsgs = (list) => {
+    signalPlan(list);
     out.push(...pendingText(list));
     return emit(EXIT_GOT, `按 skill 逐条处理; 回复用 hxaioa send <文字> --reply <seq> --covers <这条回复一并处理掉的其它 seq>, 不用回复的用 hxaioa done <seq...>; 全部处理完再跑 ${nextCmd(wait)}`);
   };
