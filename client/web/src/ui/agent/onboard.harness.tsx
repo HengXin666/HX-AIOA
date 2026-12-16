@@ -2,11 +2,13 @@ import { AGENT_NAME_TAKEN, DEFAULT_TEMPLATES, type AgentTemplate, FAMILY_PRODUCT
 import { useEffect, useState } from "react";
 import { ctx } from "../../core/ctx";
 import { link } from "../../core/link";
-import { MOCK_USERS } from "../../core/projects-mock";
+import { MOCK_PROJECTS, MOCK_USERS } from "../../core/projects-mock";
+import { projects } from "../../core/projects";
+import { PROJECTS_FRAME } from "../../core/projects-const";
 import { AgentConnect, type ConnectStart } from "../chat/connect/AgentConnect";
 import { mockApi, mockSignIn } from "../dev/harness";
 
-// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群 (有网关账号时也能选账号直送, #693), &task=... 预填任务 (所有种类都有任务框); 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删); &accounts=100 造多账号列表 (最多 300), 用来看列表内滚动; 额度按账号取 (#653): Hark 账号正常, Muse 账号低, 多出来的账号轮着 正常 / 偏低 / 出错 / 取不到, Grok 没绑账号取不到, &quota=slow 一直在读; &live=1 选了账号点 接入 后网关已送到, 进实时视图 (假对话与单账号额度), &live=1&quota=error 账号条上额度出错; 接入进度 (#653): &live=1 停在第 4 步 (已回复, 等打开链接), &stage=opened 停在第 5 步, &joined=1 (live 时 3 秒后) 全部完成; &deliverfail=1 网关没送到, 停在第 2 步给换 IP, 再加 &rotatefail=1 换 IP 也失败 (按钮留着能再试); &quota=empty 账号有额度接口但没有数据 (无额度数据); &via=copy 默认选复制提示词, &push=1 定时巡群干活方式选仅推送, &slow=1 颁发一直不回 (看颁发中); 任务模板 (#705) 用仓库自带的 agent-templates.json, &tpls=none 服务端没给模板, &tpls=wait 别的群读过, 本群在读一直不回 (产品照画, 模板区在读), &tpls=fail 模板切点第一次出错 (在读与产品照常, 重试后读到), &tpls=custom 插件按群改过的清单 (换序, 删减, 加一个群自己的); &tpl=<模板 id> 打开时选好这个模板 (配 &task= 看换回自己写的提示)
+// ?mock=onboard: 接入 Agent 的窗口 (#534 #571 #586); 默认 云 Agent · 用户触发; &family=local 本地 Agent, &product=<产品> 预选 (本地按 CTX_PRODUCTS, 云按 CLOUD_PRODUCTS, 群里已有一个 Hark, 默认名是 Hark 2); &mode=poll 定时巡群 (有网关账号时也能选账号直送, #693), &task=... 预填任务 (所有种类都有任务框); 都要点 生成一句话; &joined=1 复制后 1 秒假装接入; 名称填 早报 时假服务端回 AGENT_NAME_TAKEN (别人刚接的, 本地还没拉到); &featured=mine 主人改过单独展示清单, &featured=wait 在读一直没回来 (#603); &workspace=online|offline 群有工作区映射 (#612 P8, 默认没有), &wsfail=502|409 接工作区时颁发失败 (409 之后重读映射回没有, 同映射刚被删); &accounts=100 造多账号列表 (最多 300), 用来看列表内滚动; 额度按账号取 (#653): Hark 账号正常, Muse 账号低, 多出来的账号轮着 正常 / 偏低 / 出错 / 取不到, Grok 没绑账号取不到, &quota=slow 一直在读; &live=1 选了账号点 接入 后网关已送到, 进实时视图 (假对话与单账号额度), &live=1&quota=error 账号条上额度出错; 接入进度 (#653): &live=1 停在第 4 步 (已回复, 等打开链接), &stage=opened 停在第 5 步, &joined=1 (live 时 3 秒后) 全部完成; &deliverfail=1 网关没送到, 停在第 2 步给换 IP, 再加 &rotatefail=1 换 IP 也失败 (按钮留着能再试); &quota=empty 账号有额度接口但没有数据 (无额度数据); &via=copy 默认选复制提示词, &push=1 定时巡群干活方式选仅推送, &slow=1 颁发一直不回 (看颁发中); 任务模板 (#705) 用仓库自带的 agent-templates.json, &tpls=none 服务端没给模板, &tpls=wait 别的群读过, 本群在读一直不回 (产品照画, 模板区在读), &tpls=fail 模板切点第一次出错 (在读与产品照常, 重试后读到), &tpls=custom 插件按群改过的清单 (换序, 删减, 加一个群自己的); &tpl=<模板 id> 打开时选好这个模板 (配 &task= 看换回自己写的提示); 范围 (#723): 假群默认在 HX-OA 工作区 开发组 的 前端 域里, 高级设置最前是 范围 (本群 / 本域 / 本项目 / 本工作区), &place=project 群不在域里 (没有本域), &place=none 群不在任何项目 (不出范围)
 const CHANNEL = "c_demo";
 const OTHER_CHANNEL = "c_other";
 const REF = "ctx_demo";
@@ -56,6 +58,9 @@ const LIVE_MSGS: CloudMessage[] = [
 ];
 const extraAccounts = Array.from({ length: MANY }, (_, i) => ({ id: `acc_${i}`, name: `账号 ${i + 1}`, handle: `user${i + 1}@example.com`, status: i % 3 === 0 ? "working" : "idle" }));
 const ACCOUNT_LIST = { groups: [{ id: "g_work", name: "工作" }, { id: "g_spare", name: "备用" }], accounts: [{ id: "acc_hark", name: "Hark 账号", email: "hark@example.com", status: "working", groupId: "g_work" }, ...extraAccounts.map((a, i) => ({ id: a.id, name: a.name, email: a.handle, status: a.status, groupId: i % 2 ? "g_spare" : "g_work" }))] };
+// 范围 (#723): 把假群放进开发组, 默认在前端域里
+const PLACE = q.get("place");
+const PLACED = PLACE === "none" ? MOCK_PROJECTS : { ...MOCK_PROJECTS, projects: MOCK_PROJECTS.projects.map((p) => (p.id === "j:dev" ? { ...p, chats: [...p.chats, { channel: CHANNEL, ord: p.chats.length, ...(PLACE === "project" ? {} : { domain: "d_fe" }) }] } : p)) };
 let issued: CtxGrant | null = null;
 const WORKSPACE = { groups: [], accounts: [
   { id: "acc_hark", name: "Hark 账号", handle: "hark@example.com", status: "working" },
@@ -127,6 +132,7 @@ const primeFeatured = () =>
 export default function OnboardHarness() {
   const [ready, setReady] = useState(false);
   useEffect(() => void mockSignIn().then(async () => {
+    projects.receive({ t: PROJECTS_FRAME, full: PLACED });
     if (q.get("tpls") === "wait") await primeFeatured();
     setReady(true);
   }), []);

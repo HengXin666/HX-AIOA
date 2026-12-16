@@ -1,4 +1,4 @@
-import { CONNECT_ADVANCED, CONNECT_WORKSPACE, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, AGENT_NAME_MAX, agentNameError, connectOptionsOf, connectSummary, connectValues, type AgentKind, type AgentProduct, type ConnectOption, type ConnectValues, type ConnectWorkspace as WorkspaceState } from "@hx-aioa/protocol";
+import { CONNECT_ADVANCED, CONNECT_WORKSPACE, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, AGENT_NAME_MAX, agentNameError, connectOptionsOf, connectSummary, connectValues, type AgentKind, type AgentProduct, type ConnectOption, type ConnectValues, type ConnectPlace, type ConnectWorkspace as WorkspaceState } from "@hx-aioa/protocol";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Switch } from "@hx/ui/ui/switch";
@@ -20,13 +20,13 @@ function OptionPick({ o, value, disabled, onChange }: { o: ConnectOption; value:
   );
 }
 
-type SettingsProps = { kind: AgentKind; product?: AgentProduct; workspace?: boolean; afterName?: ReactNode; name: string; taken: readonly string[]; values: ConnectValues; disabled: boolean; onName: (v: string) => void; onValues: (v: ConnectValues) => void };
+type SettingsProps = { kind: AgentKind; product?: AgentProduct; workspace?: boolean; place?: ConnectPlace; afterName?: ReactNode; name: string; taken: readonly string[]; values: ConnectValues; disabled: boolean; onName: (v: string) => void; onValues: (v: ConnectValues) => void };
 
 /** 接入弹窗的名称与默认收起的高级设置 (#586): 名称与群里已有的 Agent (taken) 重名时就地提示; afterName 紧贴名称下面 (同时接入工作区那一行, 不随产品与开关挪位, #630), 高级设置一律在它下面; 项目照协议 connectOptionsOf 画 (接工作区时少几项, 一项不剩就不出折叠段), 与安卓 ConnectSettings 同一张表。 */
-export function ConnectSettings({ kind, product, workspace = false, afterName, name, taken, values, disabled, onName, onValues }: SettingsProps) {
+export function ConnectSettings({ kind, product, workspace = false, place = {}, afterName, name, taken, values, disabled, onName, onValues }: SettingsProps) {
   const all = connectValues(kind, values);
   const error = agentNameError(name, taken);
-  const options = connectOptionsOf(kind, product, workspace);
+  const options = connectOptionsOf(kind, product, workspace, place);
   return (
     <div className="flex flex-col gap-3" data-connect-settings="">
       <Field label={NAME_LABEL} error={error || undefined}>
@@ -34,7 +34,7 @@ export function ConnectSettings({ kind, product, workspace = false, afterName, n
       </Field>
       {afterName}
       {options.length > 0 && (
-        <KitFold title={CONNECT_ADVANCED} summary={connectSummary(kind, values, product, workspace)}>
+        <KitFold title={CONNECT_ADVANCED} summary={connectSummary(kind, values, product, workspace, place)}>
           <div className="flex flex-col gap-3" data-connect-advanced="">
             {options.map((o) => (
               <OptionPick key={o.id} o={o} value={all[o.id]} disabled={disabled} onChange={(v) => onValues({ ...values, [o.id]: v })} />

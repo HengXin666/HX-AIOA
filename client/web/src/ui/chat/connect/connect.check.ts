@@ -1,5 +1,5 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
-import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName } from "@hx-aioa/protocol";
+import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName, connectPlaceOf } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { CONNECT_QUOTA_ERROR, connectQuotaWarn, connectSendLabel } from "@hx-aioa/protocol";
@@ -132,5 +132,17 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   ok(connectQuotaWarn(used(92)).includes("只剩 8%") && connectQuotaWarn(used(41)) === "", "额度低于 30% 才提醒");
   ok(connectQuotaWarn(cloudQuotaChip({ accountId: "a", meters: [], error: "403" })) === CONNECT_QUOTA_ERROR && connectQuotaWarn(cloudQuotaChip(null)) === "" && connectQuotaWarn(cloudQuotaChip(undefined)) === "", "额度出错提醒, 取不到与读中不提醒");
   ok(connectSummary("cloud-poll", {}) === "干活方式 读群并发言" && connectSummary("cloud-poll", { mode: ["push"] }) === "干活方式 仅推送", "定时巡群的高级设置摘要用面向主人的说法");
+}
+{
+  // 范围 (#723): 只列群所在的层级, 选了就按它颁发, 层级没有退回本群
+  const place = { project: "j:dev" as const, workspace: "w:team" as const };
+  const view = { projects: [{ id: "j:dm", workspace: "", builtin: "dm" as const, chats: [{ channel: "1001" }] }, { id: "j:dev", workspace: "w:team", chats: [{ channel: "1001", domain: "fe" }, { channel: "1002" }] }] };
+  ok(same(connectPlaceOf(view as never, "1001"), { project: "j:dev", workspace: "w:team", domain: "d:fe" }) && same(connectPlaceOf(view as never, "1002"), place) && same(connectPlaceOf(view as never, "9"), {}), "群所在的域, 项目, 工作区; 私聊项目不算");
+  const opt = connectOptionsOf("cloud-user", "hark", false, place);
+  ok(opt[0]!.id === "scope" && same(opt[0]!.choices.map((c) => c.label), ["本群", "本项目", "本工作区"]), "范围在高级设置最前, 没有域就不列本域");
+  ok(connectOptionsOf("cloud-user", "hark", false).every((o) => o.id !== "scope") && connectOptionsOf("cloud-poll", undefined, false, place).every((o) => o.id !== "scope"), "只有本群或定时巡群时不出范围");
+  ok(same(connectTokenBody("cloud-user", "1002", "Hark", "hark", { scope: ["project"] }, false, undefined, "", place).scope, { kind: "project", id: "j:dev" }), "选本项目按项目颁发");
+  ok(same(connectTokenBody("cloud-user", "1002", "Hark", "hark", { scope: ["domain"] }, false, undefined, "", place).scope, { kind: "room", channel: "1002" }), "群不在域里退回本群");
+  ok(connectSummary("cloud-user", { scope: ["workspace"] }, "hark", false, place).startsWith("范围 本工作区 · "), "摘要带范围");
 }
 console.log(`connect.check: ${n} 项通过`);

@@ -50,6 +50,7 @@ private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
 private const val WALL_DIM = 0.35f
 private const val TALL = 1240
+private val SCOPE_PLACE = com.hengxin.aioa.proto.AgentConnect.Place(domain = "d:d_fe", project = "j:dev", workspace = "w:hxoa")
 
 // 接入 Agent (#534 #571 #572 #586): 渲染 App 的真页面 AgentConnectView (app/src/pages), 产品与图标直接读协议表与 kit, 不另抄清单
 const val AGENT_LINE = "帮我按照 https://oa.example.com/agent-setup/hxc_7Qm2xxxxxxxxxxxxxxxxxxxx 严格操作"
@@ -173,6 +174,10 @@ class AppShotsCtxTest {
     @Test fun 接入未选本地() = shot("41-agent-connect-local-pick") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL)) }
     @Test fun 接入云Agent用户触发() = shot("41-agent-connect-cloud") { AgentConnectView(CLOUD_USER) }
     @Test fun 接入云Agent用户触发浅色() = shot("41-agent-connect-cloud", dark = false) { AgentConnectView(CLOUD_USER) }
+    // 范围 (#723): 群在开发组的前端域里, 高级设置最前是 范围; 群不在域里不列本域
+    @Test fun 接入范围() = shot("41-agent-connect-scope", h = TALL) { AgentConnectView(CLOUD_USER.copy(place = SCOPE_PLACE, advanced = true)) }
+    @Test fun 接入范围浅色() = shot("41-agent-connect-scope", dark = false, h = TALL) { AgentConnectView(CLOUD_USER.copy(place = SCOPE_PLACE, advanced = true)) }
+    @Test fun 接入范围不在域里() = shot("41-agent-connect-scope-project", h = TALL) { AgentConnectView(CLOUD_USER.copy(place = SCOPE_PLACE.copy(domain = null), advanced = true)) }
     @Test fun 接入用户触发复制提示词() = shot("41-agent-connect-cloud-copy") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null)) }
     @Test fun 接入用户触发已生成() = shot("41-agent-connect-cloud-copy-line") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null, line = AGENT_LINE)) }
     @Test fun 接入仅推送直接发送() = shot("41-agent-connect-push-send") { AgentConnectView(POLL_SEND.copy(values = PUSH, advanced = true)) }

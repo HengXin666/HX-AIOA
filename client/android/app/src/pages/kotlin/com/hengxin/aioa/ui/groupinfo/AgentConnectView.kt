@@ -114,6 +114,8 @@ data class ConnectView(
     val joined: String = "",
     // 群的工作区映射 (#612 P8) 与 "同时接入工作区" 开关
     val workspace: ConnectWorkspace = ConnectWorkspace.NONE,
+    // 群所在的层级 (#723): 高级设置的 范围 只列这些
+    val place: AgentConnect.Place = AgentConnect.Place(),
     val wsOn: Boolean = ConnectWs.DEFAULT,
     // 映射还在读: 用户触发先不能生成
     val wsReading: Boolean = false,
@@ -155,12 +157,13 @@ data class ConnectView(
 fun ConnectSettings(
     kind: AgentKind, name: String, values: Map<String, List<String>>, enabled: Boolean, onName: (String) -> Unit, onValues: (Map<String, List<String>>) -> Unit,
     taken: List<String> = emptyList(), open: Boolean = false, product: AgentProduct? = null, workspace: Boolean = false, afterName: (@Composable () -> Unit)? = null,
+    place: AgentConnect.Place = AgentConnect.Place(),
 ) {
     val c = Aioa.colors
     Field(name, onName, Modifier.fillMaxWidth(), label = AgentConnect.NAME_LABEL, error = AgentConnect.nameError(name, taken), enabled = enabled)
     afterName?.invoke()
-    val options = AgentConnect.options(kind, product, workspace)
-    if (options.isNotEmpty()) KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values, product, workspace), initiallyOpen = open) {
+    val options = AgentConnect.options(kind, product, workspace, place)
+    if (options.isNotEmpty()) KitFold(AgentConnect.ADVANCED, AgentConnect.summary(kind, values, product, workspace, place), initiallyOpen = open) {
         val all = AgentConnect.values(kind, values)
         options.forEach { o ->
             val on = all.getValue(o.id)
@@ -412,7 +415,7 @@ fun AgentConnectView(
                         if (v.route.gateway) {
                             if (v.targets == null) KitLoading(rows = 2) else if (v.targets.isEmpty() || v.viaNow == ConnectRoutes.VIA_SEND) TargetPick(v.targets, v.target, v.quotas, !v.locked, onTarget, onGo)
                         }
-                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() })
+                        ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() }, place = v.place)
                         line()
                     }
                 }

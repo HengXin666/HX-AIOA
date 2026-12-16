@@ -4,7 +4,8 @@ import { CONNECT_SPECS, connectGateway, connectRoute, type ConnectRoute } from "
 import { MAX_AGENT_TASK, type AgentMode } from "./chat";
 import { parseFeed, type FeedData } from "./feed";
 import { DEFAULT_FEED_TAGS, parseFeedTag, type FeedTag } from "./feed-tags";
-import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
+import { domainTarget, type ProjectView } from "./projects";
+import { CTX_PERMS, CTX_TTL_MAX_DAYS, type CtxScope, type CtxScopeKind, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
 import { CLOUD_QUOTA_WARN, type CloudQuotaChip } from "./plugin-cloud-agent-account";
 
@@ -55,7 +56,7 @@ export const AGENT_MODE_LABEL: Record<AgentMode, string> = { full: "完整接入
 export const TTL_FOLLOW = "default";
 const TTL_DAYS = [1, 7, 30, 90, CTX_TTL_MAX_DAYS] as const;
 
-export type ConnectOptionId = "perms" | "mention" | "ttl" | "mode";
+export type ConnectOptionId = "scope" | "perms" | "mention" | "ttl" | "mode";
 export type ConnectChoice = { value: string; label: string };
 /** multi: 多选且至少一项; 否则单选。initial 是默认取值。 */
 export type ConnectOption = { id: ConnectOptionId; label: string; multi: boolean; choices: readonly ConnectChoice[]; initial: readonly string[] };
@@ -67,6 +68,28 @@ const TTL_OPTION: ConnectOption = { id: "ttl", label: "有效期", multi: false,
 // 接入面板里定时巡群的干活方式: 面向主人的说法, 不用内部的 "完整接入"
 export const CONNECT_MODE_CHOICE: Record<AgentMode, string> = { full: "读群并发言", push: "仅推送" };
 const MODE_OPTION: ConnectOption = { id: "mode", label: "干活方式", multi: false, choices: (["full", "push"] as const).map((m) => ({ value: m, label: CONNECT_MODE_CHOICE[m] })), initial: ["full"] };
+// 接入范围 (#723): 一次接入在所选范围的每个群都能 @; 只列这个群所在的层级, 没有上层时不出这一项
+export const CONNECT_SCOPE_CHOICE: Record<CtxScopeKind, string> = { room: "本群", domain: "本域", project: "本项目", workspace: "本工作区" };
+const SCOPE_KINDS: readonly CtxScopeKind[] = ["room", "domain", "project", "workspace"];
+const SCOPE_OPTION: ConnectOption = { id: "scope", label: "范围", multi: false, choices: SCOPE_KINDS.map((k) => ({ value: k, label: CONNECT_SCOPE_CHOICE[k] })), initial: ["room"] };
+/** 群所在的层级 (范围 id, 带前缀); 不在任何项目里 (单聊, 未归类) 为空。 */
+export type ConnectPlace = { domain?: `d:${string}`; project?: `j:${string}`; workspace?: `w:${string}` };
+/** 从项目视图找群所在的域, 项目与工作区; 私聊项目不算。 */
+export function connectPlaceOf(view: { projects: readonly Pick<ProjectView, "id" | "workspace" | "builtin" | "chats">[] }, channel: string): ConnectPlace {
+  for (const p of view.projects) {
+    const c = p.builtin ? undefined : p.chats.find((x) => x.channel === channel);
+    if (c) return { project: p.id as `j:${string}`, workspace: p.workspace as `w:${string}`, ...(c.domain ? { domain: domainTarget(c.domain) as `d:${string}` } : {}) };
+  }
+  return {};
+}
+/** 选的范围在这个群的位置里有才用, 否则本群。 */
+export function connectScopeOf(pick: string | undefined, channel: string, place: ConnectPlace = {}): CtxScope {
+  if (pick === "domain" && place.domain) return { kind: "domain", id: place.domain };
+  if (pick === "project" && place.project) return { kind: "project", id: place.project };
+  if (pick === "workspace" && place.workspace) return { kind: "workspace", id: place.workspace };
+  return { kind: "room", channel };
+}
+const tokenOptions = (k: AgentKind): readonly ConnectOption[] => (k === "cloud-poll" ? CONNECT_OPTIONS[k] : [SCOPE_OPTION, ...CONNECT_OPTIONS[k]]);
 
 export const CONNECT_OPTIONS: Record<AgentKind, readonly ConnectOption[]> = {
   local: [permsOption("local"), MENTION_OPTION, TTL_OPTION],
@@ -78,7 +101,7 @@ export const CONNECT_ADVANCED = "高级设置";
 /** 这种 Agent 的高级设置取值: 没动过的项取默认, 不认识的值丢掉, 多选至少留一项。 */
 export function connectValues(k: AgentKind, v: ConnectValues = {}): Record<ConnectOptionId, string[]> {
   const out = {} as Record<ConnectOptionId, string[]>;
-  for (const o of CONNECT_OPTIONS[k]) {
+  for (const o of tokenOptions(k)) {
     const ok = (v[o.id] ?? []).filter((x) => o.choices.some((c) => c.value === x));
     out[o.id] = ok.length && (o.multi || ok.length === 1) ? [...new Set(ok)] : [...o.initial];
   }
@@ -86,13 +109,13 @@ export function connectValues(k: AgentKind, v: ConnectValues = {}): Record<Conne
 }
 
 /** 收起时 "高级设置" 次行的一句: 每项取值的名字, 用 · 隔开; 项随 connectOptionsOf 变。 */
-export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: AgentProduct, workspace = false): string {
+export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: AgentProduct, workspace = false, place: ConnectPlace = {}): string {
   const all = connectValues(k, v);
-  return connectOptionsOf(k, product, workspace).map((o) => `${o.label} ${all[o.id].flatMap((x) => o.choices.find((c) => c.value === x)?.label ?? []).join(" ")}`).join(" · ");
+  return connectOptionsOf(k, product, workspace, place).map((o) => `${o.label} ${all[o.id].flatMap((x) => o.choices.find((c) => c.value === x)?.label ?? []).join(" ")}`).join(" · ");
 }
 
 /** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称, 高级设置与任务原话随请求提交; workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档); 网关账号只给能直送的接法 (#693)。 */
-export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false, target?: CtxGrantTarget, task = ""): CtxGrantCreate {
+export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false, target?: CtxGrantTarget, task = "", place: ConnectPlace = {}): CtxGrantCreate {
   const all = connectValues(k, v);
   const ws = workspace && offersWorkspace(k, "online");
   const tgt = connectGateway(connectRoute(k)) ? target : undefined;
@@ -104,7 +127,7 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
   return {
     kind: k,
     name: name.trim(),
-    scope: { kind: "room", channel },
+    scope: connectScopeOf(all.scope?.[0], channel, place),
     perms,
     mention: { mode: manual ? (tgt ? "all" : "self") : (all.mention[0] as CtxMentionMode) },
     ...(ttl > 0 ? { ttlDays: ttl } : {}),
@@ -139,11 +162,13 @@ const isManual = (p: AgentProduct | undefined): boolean => !!p && MANUAL_PRODUCT
 export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => k === "cloud-user" && isManual(product);
 
 /** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 也去掉权限与谁能 @ (同服务端)。 */
-export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false): readonly ConnectOption[] {
+export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false, place: ConnectPlace = {}): readonly ConnectOption[] {
   // 接工作区: 去掉有效期; Hark 权限固定 (读与归档用的发, 不领单, #612 Hark 的边界): 接不接工作区都去掉权限与谁能 @ (#635)
   const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(isManual(product) ? (["perms", "mention"] as const) : [])];
-  if (!drop.length) return CONNECT_OPTIONS[k];
-  return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id));
+  const base = drop.length ? CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id)) : CONNECT_OPTIONS[k];
+  // 范围 (#723): 只列这个群所在的层级, 只有本群时不出
+  const choices = SCOPE_OPTION.choices.filter((c) => c.value === "room" || !!place[c.value as keyof ConnectPlace]);
+  return k === "cloud-poll" || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices }, ...base];
 }
 
 /** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 定时巡群选了账号时说接入语直送; 别的没有。 */

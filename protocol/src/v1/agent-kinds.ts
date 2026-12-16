@@ -115,6 +115,9 @@ export const agentFamilyLabel = (k: AgentKind | undefined): string => (k ? AGENT
 // 群管理的外接读取开关 (#586): 只管成员拿外接令牌接入的两种, 标题只说它管到的那一类, 两端照这里写
 export const CTX_TOGGLE = "允许成员接入的 Agent 读取";
 export const CTX_TOGGLE_SUB = `关掉后${AGENT_FAMILY_LABEL.local} 与用户触发的${AGENT_FAMILY_LABEL.cloud} 都看不到也发不了这个群; 定时巡群不受影响`;
+// 范围 Agent 读本群 (#723, 群资料 scopeRead): 接入范围是域 / 项目 / 工作区的 Agent 在别的群干活时能不能读本群
+export const SCOPE_READ_TOGGLE = "范围 Agent 读本群";
+export const SCOPE_READ_TOGGLE_SUB = "接入整个域, 项目或工作区的 Agent 在别的群干活时能来读本群; 关掉后只有在本群 @ 它时能读";
 // 网关回复归档开关 (#641): 群资料里该 Agent 行的管理弹层, 默认开
 export const CTX_ARCHIVE = "回复归档到群";
 export const CTX_ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动";

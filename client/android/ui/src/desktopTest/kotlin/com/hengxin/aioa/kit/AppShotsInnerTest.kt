@@ -51,6 +51,7 @@ class AppShotsInnerTest {
     @Test fun 邮件详情() = shot("26-mail-detail") { MailDetailShot() }
     // 群信息整页 (#506): 群主与普通成员各一张, 拉长到看得见页底
     @Test fun 群信息_群主() = shot("27-group-settings", GROUP_INFO_H) { GroupSettingsShot() }
+    @Test fun 群信息_范围Agent读本群关() = shot("27-group-settings-scope-read-off", GROUP_INFO_H) { GroupSettingsShot(scopeRead = false) }
     @Test fun 群信息_成员() = shot("27-group-settings-member", GROUP_INFO_H) { GroupSettingsShot(owner = false) }
     @Test fun 群信息_成员_定时巡群不在听() = shot("27-group-settings-member-idle", GROUP_INFO_H) { GroupSettingsShot(owner = false, listening = false) }
     @Test fun 群成员() = shot("28-group-members") { GroupMembersShot() }

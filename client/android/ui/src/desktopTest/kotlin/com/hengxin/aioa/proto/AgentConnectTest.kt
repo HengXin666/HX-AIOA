@@ -351,4 +351,23 @@ class ConnectProgressTest {
         assertEquals("", ConnectWs.quotaWarn(ConnectQuota.MISSING))
         assertEquals("", ConnectWs.quotaWarn(null))
     }
+
+    @Test
+    fun scopeOption() {
+        // 范围 (#723, 同 Web connect.check): 只列群所在的层级, 只有本群或定时巡群不出; 选了按它颁发, 层级没有退回本群
+        val place = AgentConnect.Place(project = "j:dev", workspace = "w:team")
+        val opt = AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.HARK, false, place)
+        assertEquals("scope", opt.first().id)
+        assertEquals(listOf("本群", "本项目", "本工作区"), opt.first().choices.map { it.second })
+        assertTrue(AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.HARK, false).none { it.id == "scope" })
+        assertTrue(AgentConnect.options(AgentKind.CLOUD_POLL, null, false, place).none { it.id == "scope" })
+        assertEquals("project" to "j:dev", AgentConnect.scopeOf("project", "1002", place))
+        assertEquals("room" to "1002", AgentConnect.scopeOf("domain", "1002", place))
+        assertEquals("project", AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "Hark", mapOf("scope" to listOf("project")), CloudProduct.HARK).scope)
+        assertTrue(AgentConnect.summary(AgentKind.CLOUD_USER, mapOf("scope" to listOf("workspace")), CloudProduct.HARK, false, place).startsWith("范围 本工作区 · "))
+        val ts = protocol("agent-connect.ts")
+        assertTrue("id: \"scope\", label: \"范围\", multi: false" in ts, "范围选项与协议不一致")
+        AgentConnect.SCOPE_CHOICE.forEach { (k, v) -> assertTrue("$k: \"$v\"" in ts, "范围 $k 的名字与协议不一致") }
+        assertTrue("SCOPE_READ_TOGGLE = \"${AgentKinds.SCOPE_READ_TOGGLE}\";" in protocol("agent-kinds.ts") && "SCOPE_READ_TOGGLE_SUB = \"${AgentKinds.SCOPE_READ_TOGGLE_SUB}\";" in protocol("agent-kinds.ts"))
+    }
 }

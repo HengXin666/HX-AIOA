@@ -40,14 +40,33 @@ object AgentConnect {
     private val MENTION = Option("mention", "谁能 @ 它", false, listOf("self", "all").map { it to MENTION_LABEL.getValue(it) }, listOf("self"))
     private val TTL = Option("ttl", "有效期", false, listOf(TTL_FOLLOW to "默认") + TTL_DAYS.map { "$it" to "$it 天" }, listOf(TTL_FOLLOW))
     private val MODE = Option("mode", "干活方式", false, MODE_CHOICE.map { (k, v) -> k to v }, listOf("full"))
+    // 接入范围 (#723, 同协议 CONNECT_SCOPE_CHOICE): 只列这个群所在的层级, 只有本群时不出
+    val SCOPE_CHOICE = linkedMapOf("room" to "本群", "domain" to "本域", "project" to "本项目", "workspace" to "本工作区")
+    private val SCOPE = Option("scope", "范围", false, SCOPE_CHOICE.map { (k, v) -> k to v }, listOf("room"))
+
+    /** 群所在的层级 (范围 id, 带前缀, 同协议 ConnectPlace); 不在任何项目里为空。 */
+    data class Place(val domain: String? = null, val project: String? = null, val workspace: String? = null) {
+        fun of(level: String): String? = when (level) { "domain" -> domain; "project" -> project; "workspace" -> workspace; else -> null }
+    }
+
+    /** 同协议 connectPlaceOf: 私聊项目不算。 */
+    fun placeOf(view: ProjectsView, group: String): Place {
+        val p = view.projects.firstOrNull { it.builtin == null && it.chats.any { c -> c.channel == group } } ?: return Place()
+        return Place(p.chats.first { it.channel == group }.domain?.let { "d:$it" }, p.id, p.workspace)
+    }
+
+    /** 同协议 connectScopeOf: 选的层级在这个群的位置里有才用, 否则本群; 结果是 (种类, id 或群)。 */
+    fun scopeOf(pick: String?, group: String, place: Place = Place()): Pair<String, String> =
+        pick?.takeIf { it != "room" }?.let { k -> place.of(k)?.let { k to it } } ?: ("room" to group)
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
 
-    /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 权限固定 (读与归档用的发), 接不接都去掉权限与谁能 @ (#635)。 */
-    fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean): List<Option> {
+    /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 权限固定 (读与归档用的发), 接不接都去掉权限与谁能 @ (#635); 范围按群所在的层级 (#723)。 */
+    fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean, place: Place = Place()): List<Option> {
         val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (ConnectWs.manual(product)) setOf("perms", "mention") else emptySet())
-        if (drop.isEmpty()) return options(k)
-        return options(k).filterNot { it.id in drop }
+        val base = if (drop.isEmpty()) options(k) else options(k).filterNot { it.id in drop }
+        val choices = SCOPE.choices.filter { it.first == "room" || place.of(it.first) != null }
+        return if (!k.token || choices.size < 2) base else listOf(SCOPE.copy(choices = choices)) + base
     }
 
     /** 重名比较的键 (同协议 agentNameKey): 去首尾空白, 不分大小写。 */
@@ -80,20 +99,21 @@ object AgentConnect {
     fun roomNames(botLabels: List<String>, agents: List<String>): List<String> = botLabels + agents
 
     /** 高级设置取值: 没动过的取默认, 不认识的值丢掉, 多选至少留一项。 */
-    fun values(k: AgentKind, v: Map<String, List<String>> = emptyMap()): Map<String, List<String>> = options(k).associate { o ->
+    fun values(k: AgentKind, v: Map<String, List<String>> = emptyMap()): Map<String, List<String>> = (if (k.token) listOf(SCOPE) + options(k) else options(k)).associate { o ->
         val ok = v[o.id].orEmpty().filter { x -> o.choices.any { it.first == x } }.distinct()
         o.id to if (ok.isNotEmpty() && (o.multi || ok.size == 1)) ok else o.initial
     }
 
     /** 收起时 "高级设置" 次行的一句。 */
-    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false): String {
+    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false, place: Place = Place()): String {
         val all = values(k, v)
-        return options(k, product, workspace).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).mapNotNull { x -> o.choices.firstOrNull { it.first == x }?.second }.joinToString(" ") }
+        return options(k, product, workspace, place).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).mapNotNull { x -> o.choices.firstOrNull { it.first == x }?.second }.joinToString(" ") }
     }
 
     /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置), 是否同时接工作区, 接哪个账号, 任务原话 (#693, 没写为 null)。 */
     data class TokenAsk(
         val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?, val workspace: Boolean = false, val target: CtxGrantTarget? = null, val task: String? = null,
+        val scope: String = "room",
     )
 
     /** 同协议 connectTokenBody: workspace 只对用户触发生效, 这时不带有效期, Hark 只读; 选了账号的 Hark 只留读 (回复由网关归档, #640 #641); 账号只给能直送的接法 (#693)。 */
@@ -110,7 +130,7 @@ object AgentConnect {
             manual -> ConnectWs.MANUAL_PERMS
             else -> PERM_LABEL.keys.filter { it in all.getValue("perms") }
         }
-        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt, task.trim().ifEmpty { null })
+        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt, task.trim().ifEmpty { null }, all.getValue("scope").first())
     }
 
     data class PollAsk(val name: String, val mode: String, val task: String, val target: CtxGrantTarget? = null)

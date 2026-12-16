@@ -188,7 +188,7 @@ fun TodoBoardShot() {
 
 /** 群信息 (#506, 同 App GroupSettingsPage): 头部不放计数, 快捷 查找聊天记录 / 群文件 / 精选, 消息 (置顶聊天, 提醒) 就地改, 群管理只给群主与管理员, 底部 解散群聊 / 退出群聊。 */
 @Composable
-fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true) {
+fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRead: Boolean = true) {
     val c = Aioa.colors
     Column(Modifier.fillMaxSize()) {
         PageBar("群信息", {}, sub = "")
@@ -237,6 +237,7 @@ fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true) {
                 KitRow("显示 \"正在输入\"", end = { FlatSwitch(true) })
                 KitRow("显示云 Agent 正在监听", end = { FlatSwitch(true) })
                 KitRow(AgentKinds.CTX_TOGGLE, AgentKinds.CTX_TOGGLE_SUB, subLines = 2, end = { FlatSwitch(true) })
+                KitRow(AgentKinds.SCOPE_READ_TOGGLE, AgentKinds.SCOPE_READ_TOGGLE_SUB, subLines = 2, end = { FlatSwitch(scopeRead) })
             }
             ShotSection("") {
                 if (owner) {

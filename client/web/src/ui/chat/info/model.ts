@@ -121,7 +121,7 @@ export function memberActs(me: Pick<InfoWho, "accountOwner" | "role" | "dm">, ta
   return out;
 }
 
-export type SettingItem = "digest" | "listening" | "typing" | "feed" | "ctx";
+export type SettingItem = "digest" | "listening" | "typing" | "feed" | "ctx" | "scopeRead";
 const SETTINGS: Record<SettingItem, (w: InfoWho) => boolean> = {
   // 群类型 (日报 / 周报) 按账号存, 同安卓只给主人
   digest: (w) => w.accountOwner && !w.dm && !w.memo,
@@ -129,6 +129,7 @@ const SETTINGS: Record<SettingItem, (w: InfoWho) => boolean> = {
   typing: (w) => admin(w) && w.room,
   feed: (w) => w.accountOwner && !w.mail,
   ctx: (w) => chatOwner(w) && !w.dm && !w.memo,
+  scopeRead: (w) => chatOwner(w) && !w.dm && !w.memo,
 };
 /** 群管理子页的标题: 单聊里没有 "群"。 */
 export const settingsTitle = (w: Pick<InfoWho, "dm">): string => (w.dm ? DM_SETTINGS_TITLE : INFO_TITLE.settings);

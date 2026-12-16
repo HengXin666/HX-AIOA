@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -184,6 +185,9 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val base = slot?.let { typed ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
     // 接法表 (#693): 能直送的接法给 "怎么交给它" 与接哪个账号; 选了直接发送才有账号, 没手动选时按同名默认 (单个候选直接选)
     val opts = values[kind].orEmpty()
+    // 范围 (#723): 只列这个群所在的域, 项目与工作区
+    val projectsView by model.projects.view.collectAsState()
+    val place = remember(projectsView, group) { AgentConnect.placeOf(projectsView, group) }
     var via by remember { mutableStateOf<String?>(null) }
     val route = ConnectRoutes.of(kind, AgentConnect.values(kind, opts)["mode"]?.firstOrNull())
     val viaNow = via ?: ConnectRoutes.viaDefault(route, targets?.size ?: 0)
@@ -212,7 +216,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
             val wasTyped = names[s] != null
             names[s] = name.trim()
-            val ask = Ask(name, task, opts, withWs, target?.target)
+            val ask = Ask(name, task, opts, withWs, target?.target, place)
             model.viewModelScope.launch {
                 issue(model, api, group, s, ask).onSuccess { issued += ask.name.trim(); if (current == s) creds[s] = it else drop(it) }.onFailure {
                     // 没成: 名称回到跟账号走 (#645)
@@ -240,7 +244,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     }
     AgentConnectView(
         ConnectView(
-            family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured,
+            family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured, place = place,
             line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (route.gateway) targets else null, via = via, target = target?.value, quotas = quotas,
             templates = room?.templates?.takeIf { !roomReading && tplErr == null }, templatesErr = tplErr, template = tpl, draft = draft,
@@ -298,6 +302,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
 
 private class Ask(
     val name: String, val task: String, val values: Map<String, List<String>>, val workspace: Boolean = false, val target: CtxGrantTarget? = null,
+    val place: AgentConnect.Place = AgentConnect.Place(),
 )
 
 private const val HTTP_CONFLICT = 409
@@ -309,7 +314,9 @@ private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: St
     return if (kind.token) {
         val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace, ask.target, ask.task)
         val mention = CtxMentionMode.entries.firstOrNull { it.wire == t.mention }?.let { CtxMention(it, null) }
-        api.issue(CtxGrantCreate(t.name, CtxScope.Room(group), t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target, task = t.task)).map { r ->
+        val (sk, sid) = AgentConnect.scopeOf(t.scope, group, ask.place)
+        val scope = when (sk) { "domain" -> CtxScope.Domain(sid); "project" -> CtxScope.Project(sid); "workspace" -> CtxScope.Workspace(sid); else -> CtxScope.Room(group) }
+        api.issue(CtxGrantCreate(t.name, scope, t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target, task = t.task)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
             Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null, if (r.delivered) r.grant.progressState() else null).also { it.copied = r.delivered }
