@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -267,19 +268,24 @@ fun MiniSpark(
     val read = if (tip == null) Modifier else Modifier.pointerInput(values) { sparkTouch({ touch = it }) { tap?.invoke() } }
     val band = if (tip != null) SPARK_BAND else 0.dp
     val refInk = c.textSecondary
-    Canvas(modifier.height(height + band).then(read)) {
+    // 带名字的参考线在下半截就在图底多留一行写名字, 在上半截就在图顶留 (图加高, 曲线不压扁), 不然名字只能写进曲线里 (目标价低于整段走势时最常见)
+    val labelH = with(LocalDensity.current) { refs.mapNotNull { it.label }.maxOfOrNull { tm.measure(it, TextStyle(fontSize = SPARK_REF_SP)).size.height.toDp() + 1.dp } } ?: 0.dp
+    val labelLo = if (refs.any { it.label != null && it.value <= lo + span / 2 }) labelH else 0.dp
+    val labelHi = if (refs.any { it.label != null && it.value > lo + span / 2 }) labelH else 0.dp
+    Canvas(modifier.height(height + band + labelLo + labelHi).then(read)) {
         val top = band.toPx()
         val pad = 3.dp.toPx()
-        val h = size.height - top - pad * 2
+        val padHi = labelHi.toPx()
+        val h = size.height - top - pad * 2 - labelLo.toPx() - padHi
         val dx = size.width / (values.size - 1)
-        val yOf = { v: Float -> top + pad + (1 - (v - lo) / span) * h }
+        val yOf = { v: Float -> top + pad + padHi + (1 - (v - lo) / span) * h }
         val pts = values.mapIndexed { i, v -> Offset(i * dx, yOf(v)) }
         refs.forEach { r ->
             val y = yOf(r.value)
             drawLine(refInk.copy(alpha = SPARK_REF_ALPHA), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
             r.label?.let { l ->
                 // 名字放在曲线离得远的那一头, 曲线在线上方就写在线下, 反之写在线上 (同 Web)
-                val t = tm.measure(l, TextStyle(fontSize = 10.sp, color = refInk))
+                val t = tm.measure(l, TextStyle(fontSize = SPARK_REF_SP, color = refInk))
                 val atEnd = abs(pts.first().y - y) <= abs(pts.last().y - y)
                 // 写在线下会出图 (线贴着底) 时改写在线上
                 val below = (if (atEnd) pts.last() else pts.first()).y < y && y + t.size.height + 1.dp.toPx() <= size.height
@@ -312,6 +318,7 @@ data class SparkRef(val value: Float, val label: String? = null)
 // 读数气泡那一条的高: 11sp 字 + 上下 3dp, 同 Web KIT_SPARK_BAND
 val SPARK_BAND = 20.dp
 private const val SPARK_REF_ALPHA = 0.7f
+private val SPARK_REF_SP = 10.sp
 
 private const val SPARK_CURSOR_ALPHA = 0.8f
 

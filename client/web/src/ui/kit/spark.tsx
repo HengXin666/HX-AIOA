@@ -16,6 +16,8 @@ const CURSOR_W = 1.5;
 const CURSOR_DASH = "3 2";
 const REF_DASH = "4 3";
 const REF_FONT = 10;
+// 带名字的参考线在下半截就在图底多留一行写名字, 在上半截就在图顶留 (图加高, 曲线不压扁), 同安卓 MiniSpark
+const REF_LABEL_H = REF_FONT + 2;
 // 气泡那一条的高: 11px 字 + 上下 3px
 export const KIT_SPARK_BAND = 20;
 
@@ -78,12 +80,16 @@ export function KitSpark({
   const all = [...plot, ...refs.map((r) => r.value)];
   const lo = Math.min(...all);
   const span = Math.max(...all) - lo || 1;
+  const half = lo + span / 2;
+  const labelLo = refs.some((r) => r.label && r.value <= half) ? REF_LABEL_H : 0;
+  const labelHi = refs.some((r) => r.label && r.value > half) ? REF_LABEL_H : 0;
+  const total = band + labelHi + height + labelLo;
   const h = height - PAD * 2;
   const dx = n > 1 ? width / (n - 1) : 0;
-  const yOf = (v: number) => band + PAD + (1 - (v - lo) / span) * h;
+  const yOf = (v: number) => band + labelHi + PAD + (1 - (v - lo) / span) * h;
   const pts = plot.map((v, i) => [i * dx, yOf(v)] as const);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
-  const area = `${line}L${width},${band + height}L0,${band + height}Z`;
+  const area = `${line}L${width},${total}L0,${total}Z`;
   const read = (e: MouseEvent) => {
     if (!tip || !dx) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -93,9 +99,9 @@ export function KitSpark({
   const low = lowAt !== undefined && lowAt !== last ? pts[lowAt] : undefined;
   const at = active === null ? undefined : pts[active];
   return (
-    <div ref={box} className="relative w-full" style={{ height: band + height }} onMouseMove={read} onMouseLeave={() => setActive(null)} data-kit-spark>
+    <div ref={box} className="relative w-full" style={{ height: total }} onMouseMove={read} onMouseLeave={() => setActive(null)} data-kit-spark>
       {width > 0 && n > 1 && (
-        <svg width={width} height={band + height} className="absolute inset-0 overflow-visible" aria-hidden>
+        <svg width={width} height={total} className="absolute inset-0 overflow-visible" aria-hidden>
           <defs>
             <linearGradient id={`ks-${id}`} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={color} stopOpacity={FILL} />
@@ -107,7 +113,7 @@ export function KitSpark({
             // 名字放在曲线离得远的那一头, 曲线在线上方就写在线下, 反之写在线上
             const end = Math.abs(pts[0]![1] - y) > Math.abs(pts[n - 1]![1] - y) ? 0 : n - 1;
             // 写在线下会出图 (线贴着底) 时改写在线上
-            const below = pts[end]![1] < y && y + REF_FONT + 1 <= band + height;
+            const below = pts[end]![1] < y && y + REF_FONT + 1 <= total;
             return (
               <g key={`${r.value}-${r.label ?? ""}`}>
                 <line x1={0} x2={width} y1={y} y2={y} stroke="var(--sem-text-muted)" strokeOpacity={0.7} strokeDasharray={REF_DASH} strokeWidth={1} />
@@ -126,7 +132,7 @@ export function KitSpark({
           <circle cx={pts[last]![0]} cy={pts[last]![1]} r={DOT + 0.5} fill={color} stroke="var(--sem-card)" strokeWidth={1} />
           {at && (
             <>
-              <line x1={at[0]} x2={at[0]} y1={band} y2={band + height} stroke={color} strokeWidth={CURSOR_W} strokeDasharray={CURSOR_DASH} />
+              <line x1={at[0]} x2={at[0]} y1={band} y2={total} stroke={color} strokeWidth={CURSOR_W} strokeDasharray={CURSOR_DASH} />
               <circle cx={at[0]} cy={at[1]} r={ACTIVE_DOT} fill={color} stroke="var(--sem-card)" strokeWidth={HALO} />
             </>
           )}
