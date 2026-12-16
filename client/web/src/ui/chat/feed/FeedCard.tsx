@@ -5,7 +5,7 @@ import { Card } from "@hx/ui/ui/card";
 import { CalendarDays, ChevronDown, ChevronUp, ExternalLink, Heart, Link as LinkIcon, MessageCircle, MoreHorizontal, Star, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useEffect, useRef, type MouseEvent } from "react";
 import { EXTERNAL } from "../../../core/constants";
-import { countText, feedTime, labelOf, type FeedEntry } from "../../../core/feed-items";
+import { cardTime, countText, feedTime, labelOf, type FeedEntry } from "../../../core/feed-items";
 import { feedSignals } from "../../../core/feed-signals";
 import { shownStatus } from "../../../core/feed-signals-model";
 import { KIT_BADGE } from "../../kit";
@@ -65,7 +65,7 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
       {alert && <AlertHead until={e.until} />}
       <div className={`flex items-start gap-2 ${open ? "sticky top-0 z-10 -mx-3 -mt-3 rounded-t-xl border-b border-border bg-card px-3 pt-3 pb-2" : ""}`}>
         {deepCard && <DeepMark />}
-        {shape === "trend" && e.series && <TrendMark s={e.series} />}
+        {shape === "trend" && e.series && <TrendMark s={e.series} verdict={e.verdict} />}
         <h4 className={`min-w-0 flex-1 font-semibold break-words text-foreground ${judged ? "text-[15px] leading-snug" : "text-sm"}`}>{title}</h4>
         {act && (
           <>
@@ -113,7 +113,14 @@ export function FeedCard({ e, group, tags, open, onOpen, act }: { e: FeedEntry; 
       <div className="mt-auto flex items-center gap-3 text-xs text-muted-foreground [&_svg]:size-3.5">
         <span>
           {e.site || e.source}
-          {!sample && ` · ${feedTime(e.time)}`}
+          {!sample && (
+            <>
+              {" · "}
+              <time dateTime={new Date(e.time).toISOString()} title={feedTime(e.time)}>
+                {cardTime(e.time)}
+              </time>
+            </>
+          )}
         </span>
         {e.heat !== undefined && (
           <span className="flex items-center gap-0.5 opacity-70">

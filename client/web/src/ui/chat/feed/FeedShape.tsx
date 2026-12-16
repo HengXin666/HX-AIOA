@@ -1,4 +1,4 @@
-import { FEED_SHAPE_LABEL, feedSeriesStats, type FeedLink, type FeedQuote, type FeedSeries, type FeedShape, type FeedVerdict } from "@hx-aioa/protocol";
+import { FEED_SHAPE_LABEL, feedTrendTone, type FeedLink, type FeedQuote, type FeedSeries, type FeedShape, type FeedVerdict } from "@hx-aioa/protocol";
 import { Activity, BellRing, BookOpen, ListChecks, Quote, Target } from "lucide-react";
 import { KIT_TEXT, TONE, tint } from "../../kit";
 
@@ -42,11 +42,10 @@ export function VerdictLine({ v, note }: { v: FeedVerdict; note: boolean }) {
 /** 卡片内的行距按层: 一眼卡紧凑 (一屏多看几条), 打断与深读宽松些; 同安卓 feedShapeGap。 */
 export const ShapeGap: Record<FeedShape, string> = { interrupt: "gap-2.5", trend: "gap-2", verdict: "gap-2", deep: "gap-2.5", brief: "gap-1.5" };
 
-/** 走势卡标题前的走势标记, 颜色跟变化 (涨 warning, 跌 success, 平 muted), 同安卓 FeedTrendMark。 */
-export function TrendMark({ s }: { s: FeedSeries }) {
-  const ch = feedSeriesStats(s).change;
-  const tone = ch > 0 ? "text-sem-warning" : ch < 0 ? "text-sem-success" : "text-muted-foreground";
-  return <Activity aria-label={FEED_SHAPE_LABEL.trend} className={`mt-0.5 size-4 shrink-0 ${tone}`} />;
+/** 走势卡标题前的走势标记 (同安卓 FeedTrendMark): 颜色按协议 feedTrendTone, 近段回落绿, 否则跟判词语气 (持仓上涨配 "持有" 不是警示色), 没有判词是次要色。 */
+export function TrendMark({ s, verdict }: { s: FeedSeries; verdict?: FeedVerdict }) {
+  const tone = feedTrendTone(s, verdict);
+  return <Activity aria-label={FEED_SHAPE_LABEL.trend} className={`mt-0.5 size-4 shrink-0 ${KIT_TEXT[tone] || "text-muted-foreground"}`} />;
 }
 
 /** 卡片右下的链接: 第一个链接名, 多个时 "等 N 个链接" (同安卓 linkChipText)。 */

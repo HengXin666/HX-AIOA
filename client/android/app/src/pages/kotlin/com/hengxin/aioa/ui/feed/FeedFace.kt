@@ -216,6 +216,19 @@ fun feedTime(ms: Long, now: Long = System.currentTimeMillis()): String {
     return SimpleDateFormat(fmt, Locale.ROOT).format(Date(ms))
 }
 
+/** 卡片底部站点行的时间 (#727, 同 Web cardTime): 今天只写 "14:03", 今年内跨天只写 "11-25", 往年 "2025-11-25"; 完整时刻在过渡层。 */
+fun feedCardTime(ms: Long, now: Long = System.currentTimeMillis()): String {
+    val cal = { t: Long -> Calendar.getInstance().apply { timeInMillis = t } }
+    val a = cal(ms)
+    val b = cal(now)
+    val fmt = when {
+        a.get(Calendar.YEAR) != b.get(Calendar.YEAR) -> "yyyy-MM-dd"
+        a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR) -> "HH:mm"
+        else -> "MM-dd"
+    }
+    return SimpleDateFormat(fmt, Locale.ROOT).format(Date(ms))
+}
+
 @Composable
 fun Meta(icon: String, text: String, modifier: Modifier = Modifier) {
     val c = Aioa.colors

@@ -58,6 +58,14 @@ export function feedTime(ms: number, now = Date.now()): string {
   return d.getFullYear() === new Date(now).getFullYear() ? day : `${d.getFullYear()}-${day}`;
 }
 
+/** 卡片底部站点行的时间 (#727, 同安卓 feedCardTime): 今天只写 "14:03", 今年内跨天只写 "12-06", 往年 "2025-12-06"; 完整时刻悬停看 (feedTime)。 */
+export function cardTime(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  const n = new Date(now);
+  if (d.getFullYear() !== n.getFullYear()) return `${d.getFullYear()}-${monthDay(d)}`;
+  return d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? clock(d) : monthDay(d);
+}
+
 function entriesOf(m: Message): FeedEntry[] {
   const d = m.kind === "event" ? m.data : null;
   const feed = d?.feed;

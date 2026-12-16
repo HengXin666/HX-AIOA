@@ -37,8 +37,8 @@
             "label": "到手价",
             "currency": "CNY",
             "low": {
-              "value": 860,
-              "label": "最低"
+              "value": 900,
+              "label": "目标价"
             },
             "high": {
               "value": 1241,

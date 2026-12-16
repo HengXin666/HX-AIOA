@@ -29,6 +29,10 @@ object FeedDeep {
     private const val MIN_POINTS = 2
     private const val MAX_FRACTION = 2
     private const val PERCENT = 100
+    private const val PERMILLE = 1000
+    private const val TEN = 10L
+    private const val STEP_INT_FROM = 100L
+    private const val RECENT_PART = 4
     private const val DAY_MS = 86_400_000L
     private const val DAYS_FOR_DATE = 2
     private val SIGN = mapOf("CNY" to "¥", "USD" to "$", "EUR" to "€", "JPY" to "¥", "GBP" to "£", "HKD" to "HK$")
@@ -119,9 +123,33 @@ object FeedDeep {
     /** 第 i 个点比前一个点 (环比, 同协议 feedStepChange); 第一个点或前一个是 0 时为 null。 */
     fun stepChange(s: FeedSeries, i: Int): Double? = s.values.getOrNull(i - 1)?.takeIf { it != 0.0 }?.let { s.values[i] / it - 1 }
 
-    /** 读数一行 (同协议 feedPointTip): "12-03 · 到手价 ¥989 · 环比 -7%"。 */
+    /** 读数一行 (同协议 feedPointTip): "12-03 · 到手价 ¥989 · 环比 -6.8%"。 */
     fun pointTip(s: FeedSeries, i: Int, stamp: String?): String =
-        listOfNotNull(pointName(s.values.size, i, stamp), "${s.label ?: "数值"} ${valueText(s, s.values[i])}", stepChange(s, i)?.let { "环比 ${pct(it)}" }).joinToString(" · ")
+        listOfNotNull(pointName(s.values.size, i, stamp), "${s.label ?: "数值"} ${valueText(s, s.values[i])}", stepText(s, i)).joinToString(" · ")
+
+    /** 读数里的环比一段 (同协议 feedStepText): "环比 +0.6%", 第一个点没有; 卡片气泡与过渡层大图共用。 */
+    fun stepText(s: FeedSeries, i: Int): String? = stepChange(s, i)?.let { "环比 ${stepPct(it)}" }
+
+    /** 环比的写法 (#727, 同协议 feedStepPct): 10% 以内保留一位小数, 以上取整, 舍入后为 0 写 "持平"。 */
+    fun stepPct(x: Double): String {
+        val tenth = Math.round(x * PERMILLE)
+        if (tenth == 0L) return "持平"
+        val sign = if (tenth > 0) "+" else "-"
+        val abs = kotlin.math.abs(tenth)
+        return if (abs < STEP_INT_FROM) "$sign${abs / TEN}.${abs % TEN}%" else "$sign${Math.round(kotlin.math.abs(x) * PERCENT)}%"
+    }
+
+    /** 近段变化 (同协议 feedRecentChange): 最后一个点比四分之一长度之前的点 (至少前一个点)。 */
+    fun recentChange(s: FeedSeries): Double {
+        val v = s.values
+        val last = v.lastIndex
+        val from = v[maxOf(0, last - maxOf(1, (last + RECENT_PART - 1) / RECENT_PART))]
+        return if (from != 0.0) v[last] / from - 1 else 0.0
+    }
+
+    /** 走势标记的语气 (#727, 同协议 feedTrendTone): 近段回落是 success, 否则跟判词语气, 没有判词是 muted。 */
+    fun trendTone(s: FeedSeries, verdict: FeedVerdict?): String =
+        if (recentChange(s) < 0) "success" else verdict?.tone?.takeIf { it != "default" } ?: "muted"
 
     /** 0.09 -> "+9%"。 */
     fun pct(x: Double): String = (x * PERCENT).let { p -> "${if (p > 0) "+" else ""}${Math.round(p)}%" }

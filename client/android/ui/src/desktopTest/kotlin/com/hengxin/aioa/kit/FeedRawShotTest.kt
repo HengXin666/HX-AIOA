@@ -1,8 +1,15 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -13,6 +20,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,6 +41,8 @@ private const val SCALE = 2f
 private const val OUT = "build/outputs/roborazzi/feed"
 private const val SETTLE_MS = 1600L
 private const val TEXT_SP = 15
+private const val CODE_SP = 13
+private const val FENCE = "```"
 private const val TINT_ALPHA = 0.1f
 private const val WALL_DIM = 0.35f
 private val RAW = JSONObject(File("../../../protocol/fixtures/feed/raw-off.json").readText())
@@ -47,8 +57,19 @@ private val CARD = MsgCards.parse(
         .put("face", JSONObject().put("title", ASK.removePrefix("@${HARK.name} ")).put("state", JSONObject().put("label", "已完成").put("tone", "success")).put("series", 1)),
 )!!
 
+// 正文按 App 的 MarkdownText (app chat/Markdown.kt, 不在 desktopTest 源集里) 画: ``` 代码块是等宽字的淡底块, 不折行, 横向可滚; 其余段落用 LiuliText (#727, 同 Web 代码块)
 @Composable
-private fun Md(text: String, fg: Color) = LiuliText(text, TextStyle(color = fg, fontSize = TEXT_SP.sp), fg, Aioa.colors.accent, fg.copy(alpha = TINT_ALPHA))
+private fun Md(text: String, fg: Color) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    text.split(FENCE).forEachIndexed { i, part ->
+        val body = if (i % 2 == 1) part.substringAfter('\n').trimEnd('\n') else part.trim()
+        if (body.isEmpty()) return@forEachIndexed
+        if (i % 2 == 1) {
+            Box(Modifier.background(fg.copy(alpha = TINT_ALPHA), RoundedCornerShape(AioaShape.tag)).horizontalScroll(rememberScrollState()).padding(8.dp)) {
+                BasicText(body, style = TextStyle(color = fg, fontFamily = FontFamily.Monospace, fontSize = CODE_SP.sp), softWrap = false)
+            }
+        } else LiuliText(body, TextStyle(color = fg, fontSize = TEXT_SP.sp), fg, Aioa.colors.accent, fg.copy(alpha = TINT_ALPHA))
+    }
+}
 
 @Composable
 private fun RawRoom() {

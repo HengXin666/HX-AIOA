@@ -49,6 +49,9 @@ private const val VERDICT_ICON = "lightbulb"
 
 private fun toneOf(key: String?): KitTone = KitTone.entries.firstOrNull { it.key == key } ?: KitTone.Default
 
+/** 走势线色: 判词语气色, 没有判词是主色; 卡片迷你图与过渡层大图同一种 (#727, 同 Web seriesColor)。 */
+private fun seriesTone(verdict: FeedVerdict?): KitTone = toneOf(verdict?.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary
+
 /** detail 的 JSON 文本转成插件界面; 认不出的节点跳过 (同插件界面)。 */
 fun feedDetailView(detail: String?): PluginView? = detail?.let { runCatching { PluginView(null, PvJson.nodes(JSONArray(it))) }.getOrNull() }?.takeIf { it.nodes.isNotEmpty() }
 
@@ -76,7 +79,7 @@ fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Mo
     val stamps = remember(s) { FeedDeep.stamps(s) }
     val n = s.values.size
     val c = Aioa.colors
-    val tone = toneOf(verdict?.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary
+    val tone = seriesTone(verdict)
     // 参考线只画与最低 / 最高不重合的 (目标价一类), 同 Web
     val refs = listOfNotNull(s.low, s.high).filter { r -> r.value != st.min && r.value != st.max }.map { r -> SparkRef(r.value.toFloat(), listOfNotNull(r.label, FeedDeep.valueText(s, r.value)).joinToString(" ")) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -108,14 +111,14 @@ fun FeedDetailView(series: FeedSeries?, verdict: FeedVerdict?, detail: PluginVie
     Point(POINT_FEED_DETAIL) {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             verdict?.note?.let { KitNotice(it, toneOf(verdict.tone), title = "建议: ${verdict.text}", icon = VERDICT_ICON) }
-            series?.let { s -> SeriesBlock(s) }
+            series?.let { s -> SeriesBlock(s, verdict) }
             detail?.let { PluginViewBody(it, host) }
         }
     }
 }
 
 @Composable
-private fun SeriesBlock(s: FeedSeries) {
+private fun SeriesBlock(s: FeedSeries, verdict: FeedVerdict?) {
     val st = FeedDeep.stats(s)
     val stamps = FeedDeep.stamps(s)
     val at = { i: Int -> stamps?.getOrNull(i)?.let { " $it" }.orEmpty() }
@@ -141,5 +144,6 @@ private fun SeriesBlock(s: FeedSeries) {
         yFormat = text,
         nice = true,
         endLabel = FeedDeep.valueText(s, st.last),
+        color = seriesTone(verdict).color(),
     )
 }

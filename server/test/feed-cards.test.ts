@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { feedPointName, feedPointTip, feedSeriesStats, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
+import { feedPointName, feedPointTip, feedSeriesStats, feedStepPct, feedTrendTone, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
 import { EVENT_ROUTES } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CODE_FEED_REQUIRED, feedAsRaw } from "../src/feed-guard";
@@ -154,10 +154,24 @@ test("feed-cards: 卡片样子按注意力分层 (#710), 与样例 shapes 一致
 // 读数文字两端同一句 (#710, 安卓 FeedDeepTest 读数文字): 有日期写日期, 没日期不写 "第 N 个点", 第一个点没有环比
 test("迷你走势读数: 日期 · 数值 · 环比", () => {
   const s = { values: [1000, 1060, 989], label: "到手价", currency: "CNY" };
-  assert.equal(feedPointTip(s, 2, "12-03"), "12-03 · 到手价 ¥989 · 环比 -7%");
+  assert.equal(feedPointTip(s, 2, "12-03"), "12-03 · 到手价 ¥989 · 环比 -6.7%");
   assert.equal(feedPointTip(s, 0), "最早 · 到手价 ¥1,000");
-  assert.equal(feedPointTip(s, 1), "1 次前 · 到手价 ¥1,060 · 环比 +6%");
+  assert.equal(feedPointTip(s, 1), "1 次前 · 到手价 ¥1,060 · 环比 +6.0%");
   assert.equal(feedPointName(3, 2), "最新");
+});
+
+// 环比写法 (#727, 安卓 FeedDeepTest 环比写法): 10% 以内一位小数, 以上取整, 舍入后为 0 写 "持平"
+test("环比: 一位小数与持平", () => {
+  assert.deepEqual([0.006, -0.032, 0, 0.0004, -0.0004, 0.12, -0.0996, 0.0996].map(feedStepPct), ["+0.6%", "-3.2%", "持平", "持平", "持平", "+12%", "-10%", "+10%"]);
+  assert.equal(feedPointTip({ values: [100, 100.04], label: "价" }, 1), "最新 · 价 100.04 · 环比 持平");
+});
+
+// 走势标记的语气 (#727, 安卓 FeedDeepTest): 近段回落是 success, 否则跟判词语气, 没判词是 muted
+test("走势标记: 近段回落绿, 上涨跟判词", () => {
+  assert.equal(feedTrendTone(PRICE.series!, PRICE.verdict), "success", "DDR5 起点到现在 +9%, 但近段在回落");
+  assert.equal(feedTrendTone({ values: [60, 62, 66, 70, 75] }, { tone: "primary" }), "primary", "持仓上涨跟判词, 不用警示色");
+  assert.equal(feedTrendTone({ values: [60, 62, 66, 70, 75] }), "muted");
+  assert.equal(feedTrendTone({ values: [10, 11, 12] }, { tone: "warning" }), "warning");
 });
 
 // 关掉回复按信息流展示后的截图样例 (protocol/fixtures/feed/raw-off.json) 就是 feedAsRaw 的输出

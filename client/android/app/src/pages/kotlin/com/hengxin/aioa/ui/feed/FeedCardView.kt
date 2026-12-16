@@ -47,6 +47,8 @@ const val POINT_FEED_CARD = "ui.feed.card"
 const val POINT_FEED_BUBBLE = "ui.feed.bubble"
 private const val USED_ALPHA = 0.55f
 private const val COLLAPSED = 3
+// 右下链接最宽: 聊天气泡里的卡窄, 让位给站点与时间 (#727)
+private val LINK_MAX = 120.dp
 private val TAG = RoundedCornerShape(AioaShape.tag)
 
 /** 卡片右下的链接: 第一个链接名, 多个时写明 "等 N 个链接" (点了都先出过渡层, 那里列全)。 */
@@ -82,7 +84,7 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
         if (alert) FeedAlertHead(it.until, Modifier.padding(bottom = 6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             if (deep) FeedDeepMark(Modifier.padding(top = 2.dp, end = 6.dp))
-            if (shape == FeedDeep.SHAPE_TREND) it.series?.let { s -> FeedTrendMark(s, Modifier.padding(top = 2.dp, end = 6.dp)) }
+            if (shape == FeedDeep.SHAPE_TREND) it.series?.let { s -> FeedTrendMark(s, it.verdict, Modifier.padding(top = 2.dp, end = 6.dp)) }
             FeedTitle(it.title, if (judged != null) CARD_TITLE_SP + 1 else CARD_TITLE_SP, dead, Modifier.weight(1f), maxLines = 3)
             // 收藏固定在标题行最右, 热区 36dp 溢出这一行并右移贴齐卡片边
             if (!readOnly) Box(Modifier.padding(start = 4.dp).offset(x = 8.dp).size(22.dp), contentAlignment = Alignment.Center) {
@@ -105,18 +107,19 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
         it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = gap)) }
         it.todo?.let { s -> FeedTodo(s, alert, Modifier.liuliWash(TAG), Modifier.padding(top = gap + 2.dp)) }
         it.series?.let { s -> FeedSeriesMini(s, it.verdict, Modifier.padding(top = gap), pinned = sparkPin) { onOpen(null) } }
-        // 底部: 站点与时间, 计数 (拿不到的不画, 计数是次要色); 右下: 深读卡的 "读原文" (去原站), 否则链接
+        // 底部: 站点, 时间, 计数 (拿不到的不画, 计数是次要色) 各是一段, 放不下整段换行, 不截半个时间 (#727); 右下: 深读卡的 "读原文" (去原站), 否则链接 (窄卡里最先让位)
         Row(Modifier.padding(top = gap + 2.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     it.site?.let { site -> siteIcon(site, 16.dp, true); Spacer(Modifier.width(5.dp)) }
-                    KText(if (readOnly) it.site ?: it.source else "${it.site ?: it.source} · ${feedTime(it.time)}", c.textSecondary, 12)
+                    KText(it.site ?: it.source, c.textSecondary, 12)
                 }
+                if (!readOnly) KText(feedCardTime(it.time), c.textSecondary, 12)
                 FeedMetas(it, time = false, quiet = true, until = !alert)
             }
             val links = if (source != null && it.url == null) it.links.drop(1) else it.links
             if (source != null) FeedDeepOpen(Modifier.padding(start = 8.dp)) { onSource?.invoke(source) ?: onOpen(source) }
-            else linkChipText(links)?.let { l -> LinkChip(l, Modifier.padding(start = 8.dp).widthIn(max = 160.dp)) { onOpen(links.first()) } }
+            else linkChipText(links)?.let { l -> LinkChip(l, Modifier.padding(start = 8.dp).widthIn(max = LINK_MAX)) { onOpen(links.first()) } }
         }
     }
     // 长按出反馈菜单 (#678); 打断卡加语气色描边
