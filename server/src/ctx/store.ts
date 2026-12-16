@@ -23,6 +23,8 @@ const ALL_PRODUCTS = [...new Set<string>([...CTX_PRODUCTS, ...CLOUD_PRODUCTS])];
 const LEGACY_KIND: TokenAgentKind = "local";
 // 桥接 (#672) 上线时刻 (取 2026-12-14 00:00 +08, 晚于部署), 之前颁发的网关 Hark 要迁
 const BRIDGE_SINCE = 1797177600000;
+// 跨群读记录留一周, 够回看执行记录
+const READ_KEEP_MS = 7 * 86_400_000;
 
 // 外接令牌只存 hash (同 registry.ts), 过滤器按账号存; 两张表只在颁发, 吊销, 改过滤器时写
 export class CtxStore {
@@ -39,6 +41,9 @@ export class CtxStore {
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "turn")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN turn TEXT NOT NULL DEFAULT ''");
     if (!sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ctx_bridge')").toArray().some((c) => c.name === "live")) sql.exec("ALTER TABLE ctx_bridge ADD COLUMN live TEXT NOT NULL DEFAULT ''");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_bridge_room ON ctx_bridge (room, at)");
+    // 跨群读 (#723): 为 task 群的任务读了 room 群 (或被拦, denied 是原因), 进那一回合的执行记录; 只记跨群的
+    sql.exec("CREATE TABLE IF NOT EXISTS ctx_read (gid TEXT NOT NULL, task TEXT NOT NULL, room TEXT NOT NULL, what TEXT NOT NULL, denied TEXT NOT NULL, at INTEGER NOT NULL)");
+    sql.exec("CREATE INDEX IF NOT EXISTS ctx_read_task ON ctx_read (gid, task, at)");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_session (gid TEXT NOT NULL, room TEXT NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
     this.bridgeOld();
   }
@@ -67,6 +72,22 @@ export class CtxStore {
   /** 占着坑位的群 (#723): 有等回调且没过时限的转发。 */
   busyRooms(gid: string, now = Date.now()): string[] {
     return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE gid = ? AND state = 'forwarded' AND at > ?", gid, now - CTX_BRIDGE_TIMEOUT_MS).toArray().map((r) => r.room);
+  }
+
+  /** 它此刻在跑的群 (#723, 跨群读的任务群): 等回调或盯梢中的桥接转发, 加上 timeout 内送达过触发的群 (读写模式)。 */
+  activeRooms(gid: string, now: number, recent: (seq: number) => number): string[] {
+    const since = now - CTX_BRIDGE_TIMEOUT_MS;
+    const bridged = this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE gid = ? AND ((state = 'forwarded' AND at > ?) OR (state = 'watching' AND done > ?))", gid, since, since).toArray().map((r) => r.room);
+    const caused = this.sql.exec<{ room: string; seq: number }>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().filter((c) => recent(c.seq) > since).map((c) => c.room);
+    return [...new Set([...bridged, ...caused])];
+  }
+
+  noteRead(gid: string, task: string, room: string, what: string, denied: string, now = Date.now()): void {
+    this.sql.exec("INSERT INTO ctx_read (gid, task, room, what, denied, at) VALUES (?, ?, ?, ?, ?, ?)", gid, task, room, what, denied, now);
+  }
+
+  reads(gid: string, task: string, from: number, to: number): { room: string; what: string; denied: string; at: number }[] {
+    return this.sql.exec<{ room: string; what: string; denied: string; at: number }>("SELECT room, what, denied, at FROM ctx_read WHERE gid = ? AND task = ? AND at >= ? AND at <= ? ORDER BY at LIMIT 50", gid, task, from, to).toArray();
   }
 
   /** 排着队的转发, 先来先到。 */
@@ -216,6 +237,7 @@ export class CtxStore {
     this.sql.exec("DELETE FROM ctx_cause WHERE gid NOT IN (SELECT id FROM ctx_grant)");
     this.sql.exec("DELETE FROM ctx_bridge WHERE gid NOT IN (SELECT id FROM ctx_grant)");
     this.sql.exec("DELETE FROM ctx_session WHERE gid NOT IN (SELECT id FROM ctx_grant)");
+    this.sql.exec("DELETE FROM ctx_read WHERE gid NOT IN (SELECT id FROM ctx_grant) OR at < ?", now - READ_KEEP_MS);
     return n;
   }
 

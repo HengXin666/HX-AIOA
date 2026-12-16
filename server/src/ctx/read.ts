@@ -11,12 +11,13 @@ import {
   type Envelope,
 } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
+import { readGuard } from "./grant-points";
 import { ApiFail, clampInt, json } from "../http";
 import { cardRefOk } from "../room-access";
 import { workspaceContext } from "./grant-points";
 import { type EventStore, groupOf } from "../store";
 import { ctxRooms } from "./access";
-import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CTX_REPLY_SCAN, ERR_CTX_ANCHOR, ERR_CTX_GONE, ERR_CTX_ROOM, NEWEST } from "./constants";
+import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CTX_REPLY_SCAN, ERR_CTX_ANCHOR, ERR_CTX_GONE, ERR_CTX_ROOM, ERR_CTX_TASK_ROOM, NEWEST } from "./constants";
 import type { CtxReq } from "./route";
 import { CtxReader, outOf, textRes } from "./view";
 
@@ -24,10 +25,40 @@ const MAX_SEQ = Number.MAX_SAFE_INTEGER;
 // 小于它的纯数字是 seq, 大于等于是毫秒时间戳
 const MS_FLOOR = 1e12;
 const SEQ_RE = /^\d+$/;
+// 执行记录里写读了什么 (#723)
+const WHAT_READ = "读消息";
+const WHAT_THREAD = "看引用链";
+const WHAT_BUNDLE = "看合并转发";
 
 export const gone = () => new ApiFail(404, CODE_NOT_FOUND, ERR_CTX_GONE);
 export const roomDenied = () => new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_ROOM);
 export const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
+
+/** 读接口的读者 (#723): 任务群取 --task, 没给时取它此刻在跑的群 (都要满足, 最严), 再经切点 agent.read.guard 定这次能读哪些群。 */
+export async function guardedReader(c: CtxReq): Promise<CtxReader> {
+  const { core, grant: g } = c;
+  const task = c.url.searchParams.get(CTX_Q.task);
+  const all = ctxRooms(core, g);
+  if (task && !all.includes(task)) throw bad(ERR_CTX_TASK_ROOM);
+  const tasks = task ? [task] : core.ctx.store.activeRooms(g.id, Date.now(), (seq) => core.store.bySeq(seq)?.ts ?? 0);
+  const r = await readGuard(core, { grant: g, tasks, rooms: all });
+  return new CtxReader(core, g, { only: new Set(r.rooms), denied: new Map(r.denied.map((d) => [d.room, d.reason])), tasks });
+}
+
+/** 跨群读进执行记录 (#723): 读的不是任务群时, 给每个任务群记一行 (被拦的带原因); 私下任务不记。 */
+export function noteRead(rd: CtxReader, room: string, what: string, denied = ""): void {
+  const tasks = rd.guard?.tasks ?? [];
+  if (tasks.includes(room)) return;
+  for (const t of tasks) rd.core.ctx.store.noteRead(rd.grant.id, t, room, what, denied);
+}
+
+/** 读不到的群: 被防泄漏拦下的给原因 (并记下), 其余照旧。 */
+function deniedRoom(rd: CtxReader, room: string, what: string): ApiFail {
+  const why = rd.guard?.denied.get(room);
+  if (!why) return roomDenied();
+  noteRead(rd, room, what, why);
+  return new ApiFail(403, CODE_FORBIDDEN, why);
+}
 
 const optInt = (raw: string | null, max: number): number | undefined => (raw === null ? undefined : clampInt(raw, 0, max));
 
@@ -49,15 +80,17 @@ export async function me(c: CtxReq): Promise<Response> {
   return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: c.core.store.head(), ...(workspaces.length ? { workspaces } : {}) } satisfies CtxMe);
 }
 
-export function rooms(c: CtxReq): Response {
-  const rd = new CtxReader(c.core, c.grant);
-  const list: CtxRoom[] = ctxRooms(c.core, c.grant).map((room) => {
+export async function rooms(c: CtxReq): Promise<Response> {
+  const rd = await guardedReader(c);
+  const denied = [...(rd.guard?.denied ?? [])].map(([room, reason]) => ({ room, name: rd.roomName(room), reason }));
+  const list: CtxRoom[] = ctxRooms(c.core, c.grant).filter((room) => rd.sees(room)).map((room) => {
     const last = lastOf(c.core.store, room);
     return { room, name: rd.roomName(room), members: c.core.rooms.count(room) + 1, active: last?.ts ?? c.core.chats.chat(room)?.updated ?? 0, head: last?.seq ?? 0 };
   });
   list.sort((a, b) => b.active - a.active);
-  if (outOf(c.url).format === "json") return json({ rooms: list });
-  return textRes(list.map((r) => `${r.room} ${r.name} (${r.members} 人, 最近 ${new Date(r.active).toISOString()}, head ${r.head})`).join("\n"));
+  if (outOf(c.url).format === "json") return json({ rooms: list, ...(denied.length ? { denied } : {}) });
+  const lines = list.map((r) => `${r.room} ${r.name} (${r.members} 人, 最近 ${new Date(r.active).toISOString()}, head ${r.head})`);
+  return textRes([...lines, ...denied.map((d) => `不能读 ${d.room} ${d.name}: ${d.reason}`)].join("\n"));
 }
 
 function anchorSeq(store: EventStore, room: string, raw: string): number | null {
@@ -67,11 +100,12 @@ function anchorSeq(store: EventStore, room: string, raw: string): number | null 
   return store.inChannel(room, store.lastBefore(room, t) ?? 0, 1)[0]?.seq ?? null;
 }
 
-export function messages(c: CtxReq): Response {
+export async function messages(c: CtxReq): Promise<Response> {
   const sp = c.url.searchParams;
   const room = sp.get(CTX_Q.room) ?? "";
-  const rd = new CtxReader(c.core, c.grant);
-  if (!rd.sees(room)) throw roomDenied();
+  const rd = await guardedReader(c);
+  if (!rd.sees(room)) throw deniedRoom(rd, room, WHAT_READ);
+  noteRead(rd, room, WHAT_READ);
   const store = c.core.store;
   const limit = clampInt(sp.get(CTX_Q.limit), CTX_DEFAULT_LIMIT, CTX_MAX_LIMIT) || CTX_DEFAULT_LIMIT;
   const before = optInt(sp.get(CTX_Q.before), CTX_MAX_LIMIT);
@@ -91,11 +125,13 @@ export function messages(c: CtxReq): Response {
 }
 
 /** 一条可见消息: 不存在, 不可见, 被 drop 一律 404。 */
-function visibleAt(rd: CtxReader, seq: number): { ev: Envelope; msg: CtxMsg; room: string } {
+function visibleAt(rd: CtxReader, seq: number, what: string): { ev: Envelope; msg: CtxMsg; room: string } {
   const ev = Number.isSafeInteger(seq) && seq > 0 ? rd.core.store.bySeq(seq) : null;
   const room = ev ? groupOf(ev) : null;
+  if (room && rd.guard?.denied.has(room)) throw deniedRoom(rd, room, what);
   const msg = ev && room && rd.sees(room) ? rd.msg(ev) : null;
   if (!ev || !room || !msg) throw gone();
+  noteRead(rd, room, what);
   return { ev, msg, room };
 }
 
@@ -113,9 +149,9 @@ export function chainOf(rd: CtxReader, ev: Envelope, room: string): CtxMsg[] {
   return out;
 }
 
-export function thread(c: CtxReq): Response {
-  const rd = new CtxReader(c.core, c.grant);
-  const { ev, msg, room } = visibleAt(rd, Number(c.params[0]));
+export async function thread(c: CtxReq): Promise<Response> {
+  const rd = await guardedReader(c);
+  const { ev, msg, room } = visibleAt(rd, Number(c.params[0]), WHAT_THREAD);
   const store = c.core.store;
   const out = outOf(c.url);
   const n = clampInt(c.url.searchParams.get("around"), CTX_AROUND_DEFAULT, CTX_AROUND_MAX);
@@ -132,10 +168,10 @@ export function thread(c: CtxReq): Response {
   return json({ root: d([msg])[0]!, chain: d(chain), replies: d(replies), around: d(around) } satisfies CtxThread);
 }
 
-export function bundle(c: CtxReq): Response {
-  const rd = new CtxReader(c.core, c.grant);
+export async function bundle(c: CtxReq): Promise<Response> {
+  const rd = await guardedReader(c);
   const seq = Number(c.params[0]);
-  const { ev, room } = visibleAt(rd, seq);
+  const { ev, room } = visibleAt(rd, seq, WHAT_BUNDLE);
   const refs = ev.kind === "event" ? ev.data.bundle?.refs : undefined;
   if (!refs) throw gone();
   // 转发来的原消息可能在范围外的群: 不透露那个群的名字

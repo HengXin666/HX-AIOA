@@ -24,6 +24,8 @@ import { ctxSees } from "./access";
 import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
 
 export type CtxOut = { format: CtxFormat; maxChars: number };
+// 跨群读防泄漏 (#723): 这次读能读哪些群, 拦下的原因, 为哪些群的任务读
+export type CtxGuard = { only: Set<string>; denied: Map<string, string>; tasks: string[] };
 
 export function outOf(url: URL): CtxOut {
   const n = Number.parseInt(url.searchParams.get(CTX_Q.maxChars) ?? "", 10);
@@ -43,12 +45,16 @@ export class CtxReader {
   private readonly roomNames = new Map<string, string>();
   readonly filter: CtxFilter | null;
 
-  constructor(readonly core: Core, readonly grant: CtxGrant) {
+  constructor(
+    readonly core: Core,
+    readonly grant: CtxGrant,
+    readonly guard?: CtxGuard,
+  ) {
     this.filter = grant.filter ? core.ctx.store.filter(grant.uid, grant.filter) : null;
   }
 
   sees(channel: string | undefined): boolean {
-    return !!channel && ctxSees(this.core, this.grant, channel);
+    return !!channel && ctxSees(this.core, this.grant, channel) && (!this.guard || this.guard.only.has(channel));
   }
 
   roomName(ch: string): string {

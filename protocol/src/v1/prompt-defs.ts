@@ -219,7 +219,7 @@ export const PROMPT_DEFS = [
     title: "云 Agent 桥接: 群里 @ 转给它的一条",
     group: BOT,
     reader: "经网关接入的云 Agent (#672): 群里有人 @ 它时, 服务端以接入人身份经网关发到它的对话; 它的回复以它的身份发回原群",
-    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (去掉 @ 它自己, 别人的 @ 留着; 转不了的附件末尾每个一行 [图片] 名字 / [文件] 名字)", "帮看下这个报错", true), NAME, v("workspaces", "群映射的全部工作区 (agent-workspaces, 不带令牌), 没有映射时为空", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓")],
+    vars: [v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "后端", true), v("text", "群消息正文 (去掉 @ 它自己, 别人的 @ 留着; 转不了的附件末尾每个一行 [图片] 名字 / [文件] 名字)", "帮看下这个报错", true), NAME, v("workspaces", "群映射的全部工作区 (agent-workspaces, 不带令牌), 没有映射时为空", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("roomId", "群 id (#723), 读别的群时用 --task 带上", "1001"), v("scope", "范围 Agent (域 / 项目 / 工作区令牌, #723) 时为范围的中文说明, 单群令牌为空", "项目 \"产品组\"")],
   },
   {
     id: "agent-init",

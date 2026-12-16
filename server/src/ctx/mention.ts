@@ -10,6 +10,7 @@ import {
   TURN_RECORD_DENIED,
   TURN_RECORD_LIMIT,
   type TurnRecord,
+  type TurnRecordItem,
   parseDispatch,
   PATH_CTX_GRANT,
   ctxBotName,
@@ -60,6 +61,7 @@ export function mentionArg(core: Core, v: unknown): CtxMention {
   return { mode, users: users as string[] };
 }
 
+const READ_STEP = "读其他群";
 // 机器人发言者按机器人身份判断 (bots.ts)
 export const mentionAllowed = (core: Core, g: CtxGrant, ev: Envelope) => ctxMentionAllows(g, senderUid(core, ev));
 
@@ -177,7 +179,14 @@ async function turnRecordOf(c: ReqCtx): Promise<Response> {
   const out = await turnRecord(c.core, { grant: g, channel, seq, by: uid, mid: b.mid, allowed: uid === g.uid || ctxMentionAllows(g, uid), limit: TURN_RECORD_LIMIT, ...(session ? { session: { ...session } } : {}) });
   if (out.denied) throw new ApiFail(403, CODE_FORBIDDEN, TURN_RECORD_DENIED);
   const u = c.core.users.get(g.uid);
-  return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items: out.items ?? [], ...(out.note ? { note: out.note } : {}) } satisfies TurnRecord);
+  // 这一回合里读别的群 (#723) 并进记录, 按时间排
+  const end = b.state === "replied" || b.state === "failed" ? b.done : Date.now();
+  const reads = c.core.ctx.store.reads(g.id, channel, b.at, end).map((r): TurnRecordItem => {
+    const name = c.core.chats.chat(r.room)?.title || r.room;
+    return { id: `read:${r.at}:${r.room}`, role: "assistant", at: r.at, mine: true, text: r.denied ? `想读群「${name}」被拦: ${r.denied}` : `读了群「${name}」 (${r.what})`, steps: [{ name: READ_STEP, status: r.denied ? "error" : "done", summary: name }] };
+  });
+  const items = [...(out.items ?? []), ...reads].sort((a, z) => a.at - z.at);
+  return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items, ...(out.note && !reads.length ? { note: out.note } : {}) } satisfies TurnRecord);
 }
 
 async function patchGrant(c: ReqCtx): Promise<Response> {

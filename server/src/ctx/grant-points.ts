@@ -7,6 +7,7 @@ import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, connectDeliverTitle } from "./c
 import type { PluginContext } from "../plugins/sdk/types";
 import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
+import { readGuardCore } from "./access";
 
 // 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 切点运行时 (#578 P1) 落地前的最小版: 只下表这些点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
@@ -55,6 +56,8 @@ export type GrantPoints = {
   // session (#723): 这个群的上游对话 (范围令牌每群一个), 没有时按 grant.target
   "agent.turn.record": { in: { grant: CtxGrant; channel: string; seq: number; by: string; mid: string; allowed: boolean; limit: number; session?: { accountId: string; projectId: string } }; out: { items?: TurnRecordItem[]; note?: string; denied?: boolean } };
   // 桥接调度 (#723): 这条 @ 现在转不转; busy 是占着坑位的群 (有等回调的转发), queue 是排着队的群 (先来先到), slots 是坑位数; 不放行就排队, 坑位空出来再问
+  // 跨群读防泄漏 (#723): tasks 是这次读为哪些群的任务 (空 = 颁发人的私下任务), rooms 是范围内候选群; 结果放行的群与拦下的原因
+  "agent.read.guard": { in: { grant: CtxGrant; tasks: string[]; rooms: string[] }; out: { rooms: string[]; denied: { room: string; reason: string }[] } };
   "agent.bridge.admit": { in: { grant: CtxGrant; channel: string; busy: string[]; queue: string[]; slots: number }; out: { admit: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
@@ -106,6 +109,7 @@ const REPLY = "agent.mention.reply";
 const BUSY = "agent.mention.work";
 const RECORD = "agent.turn.record";
 const ADMIT = "agent.bridge.admit";
+const GUARD = "agent.read.guard";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
@@ -214,6 +218,9 @@ export const workMention = (core: Core, x: In<typeof BUSY>) => run(core, BUSY, x
 /** 桥接调度 (#723): core 同群在跑就放行 (话追加进正在跑的回合, 网关会并成一回合 #674); 坑满或前面有别的群排队就排队; 否则放行。 */
 export const bridgeAdmit = (core: Core, x: In<typeof ADMIT>) =>
   run(core, ADMIT, x, async (y) => ({ admit: y.busy.includes(y.channel) || (y.busy.length < y.slots && (!y.queue.length || y.queue[0] === y.channel)) }));
+
+/** 跨群读 (#723): core 见 access.ts readGuardCore (单群令牌原样; 群主关了读本群的拦; 有任务群时要等于任务群, 或任务群的人都看得到它)。 */
+export const readGuard = (core: Core, x: In<typeof GUARD>) => run(core, GUARD, x, async (y) => readGuardCore(core, y));
 
 /** 执行记录 (#712): core 只判权限, 不许看 denied; 许看但没有管会话的插件接时说没有记录 (网关对话由云 Agent 插件取)。 */
 export const turnRecord = (core: Core, x: In<typeof RECORD>) => run(core, RECORD, x, async (y) => (y.allowed ? { items: [], note: TURN_RECORD_NONE } : { denied: true }));
