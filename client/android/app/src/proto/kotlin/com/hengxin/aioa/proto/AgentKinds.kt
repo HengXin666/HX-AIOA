@@ -17,7 +17,7 @@ enum class CloudMode(val wire: String, val tab: String) {
 /** token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire)。 */
 enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>) {
     LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send")),
-    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "临时帮你干一件事, 用完就失效", true, listOf("read", "listen", "send")),
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send")),
     CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"));
 
     /** "本地 Agent" / "云 Agent · 用户触发" (同协议 kindTitle)。 */
@@ -169,6 +169,9 @@ object AgentKinds {
     // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
     const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
     const val CTX_TOGGLE_SUB = "关掉后$LOCAL 与用户触发的$CLOUD 都看不到也发不了这个群; 定时巡群不受影响"
+    // 范围 Agent 读本群 (#723), 照协议 SCOPE_READ_TOGGLE / SCOPE_READ_TOGGLE_SUB
+    const val SCOPE_READ_TOGGLE = "范围 Agent 读本群"
+    const val SCOPE_READ_TOGGLE_SUB = "关掉后, 其他群里的任务读不到本群; 在本群 @ 它不受影响; 上面「允许成员接入的 Agent 读取」关掉时这项不起作用 (Agent 都进不来本群)"
     // 网关回复归档开关 (#641), 逐字照协议 CTX_ARCHIVE / CTX_ARCHIVE_SUB
     const val ARCHIVE = "回复归档到群"
     const val ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动"

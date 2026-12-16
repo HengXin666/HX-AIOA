@@ -90,6 +90,13 @@ body {
   color: var(--aioa-accent);
 }
 /* 分段 KitSegment (照安卓 KitPicker.kt, 琉璃 panel.css .liuli-seg): 底板字色 8%, 项间不描边, 选中项是主色容器色 (同自己的气泡) + 中粗字, 切换 140ms */
+/* 开关开启 (#723 评审, 同安卓 FlatSwitch): 两种主题都是主色轨道 + 白圆钮, 不靠圆钮位置分辨 */
+[role="switch"][data-slot="switch"][data-state="checked"] {
+  background: var(--aioa-accent);
+}
+[role="switch"][data-slot="switch"][data-state="checked"] > [data-slot="switch-thumb"] {
+  background: #fff;
+}
 [data-aioa-seg] {
   --seg-on: color-mix(in oklab, var(--aioa-accent) 16%, var(--background));
   --seg-on-text: var(--foreground);
