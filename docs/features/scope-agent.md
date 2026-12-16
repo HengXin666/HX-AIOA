@@ -25,3 +25,20 @@
 - `agent.bridge.admit` (`server/src/ctx/grant-points.ts`): 入参 `{ grant, channel, busy, queue, slots }`, 结果 `{ admit }`。core: 同群在跑放行; 坑满或排头不是本群不放行; 否则放行。插件可改坑位, 插队或换掉规则, 不放行即排队, 坑位空出来再问。
 - `agent.mention.forward`: 每群对话与排队都在它的 core (`CtxService.forward`) 里, 插件包在外面仍能整段替换转发。
 - `agent.turn.record`: 入参带 `session` (这个群的上游对话), 云 Agent 插件按它取执行记录。
+
+## 4. 跨群读与防泄漏
+
+主人希望范围 Agent 能读到别的群的项目讨论, 但不确定该不该。辨析后支持, 只按需, 且不让内容从看得到的人少的群流进看得到的人多的群:
+
+- 按需: 服务端从不把别的群塞进转发正文, Agent 自己用 `hxaioa ctx search/read --task <当前群>` 去读; 转发正文对范围 Agent 多一行说明 (当前群 id, 怎么读, 只能读哪些群)。
+- 只在范围内, 颁发人看得到的群 (原有 `ctxSees`)。
+- 任务在群 B 时读群 A: A = B, 或看得到 B 的每个账号都看得到 A (可见性超集) 才放行, 否则 403 带原因 (例 "群「B」里有人看不到群「A」, 不能把它的内容带进去")。任务群取 `--task`, 没给时取它此刻在跑的全部群 (都要满足, 最严); 都没有时是接入人的私下任务, 范围内都能读。
+- 群主可在群资料关 "范围 Agent 读本群" (`scopeRead: false`): 别的群的任务与私下任务都读不到本群, 在本群 @ 它照常。
+- 跨群读 (含被拦) 记进 `ctx_read`, 并进那一回合的执行记录 (#712), 写明读了哪个群; 记录留一周。
+- 发言只在被 @ 的群 (桥接本来就只回原群)。
+
+被否掉的: 自动把相关群内容注入转发 (泄漏面大, 也浪费上游上下文)。
+
+### 切点
+
+- `agent.read.guard`: 入参 `{ grant, tasks, rooms }`, 结果 `{ rooms, denied }`。core 是 `server/src/ctx/access.ts` 的 `readGuardCore`, 插件可放宽 (如只看成员表) 或收紧 (如只许同一个域)。

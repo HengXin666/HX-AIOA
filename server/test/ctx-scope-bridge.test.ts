@@ -116,7 +116,7 @@ test(`调度: 最多 ${CTX_BRIDGE_SLOTS} 个群同时在跑, 第 4 个群排队 
   await t.ctx.bridged("gw", "m1", md("一好了"), true);
   await tick();
   assert.deepEqual(
-    t.sent.slice(4).map((s) => [s.title, s.text.split(": ").at(-1)]),
+    t.sent.slice(4).map((s) => [s.title, s.text.split("\n")[0]!.split(": ").at(-1)]),
     [
       [`Hark · ${G4}`, "四"],
       [`Hark · ${G4}`, "四补充"],

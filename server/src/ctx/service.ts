@@ -7,6 +7,7 @@ import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
 import { botName, mentionAllowed } from "./mention";
+import { scopeText } from "./access";
 import { chainOf } from "./read";
 import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesToAgent } from "./grant-points";
 import { postAsGrant, postTurn } from "./send";
@@ -147,7 +148,7 @@ export class CtxService {
     const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
     const workspaces = await workspacesToAgent(core, { grant: g, channel: x.channel });
     const room = core.chats.chat(x.channel)?.title || x.channel;
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces });
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces, roomId: x.channel, scope: g.scope.kind === "room" ? "" : scopeText(core, g.scope) });
     // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话
     const s = own ? this.store.session(g.id, x.channel) : null;
     const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };

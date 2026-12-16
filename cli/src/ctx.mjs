@@ -28,7 +28,8 @@ const USAGE = `用法:
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
   hxaioa ctx working --room <群> [--off]
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键]
-  通用: --json 结构化输出, --profile 名字 多个令牌分开存`;
+  通用: --json 结构化输出, --profile 名字 多个令牌分开存
+  范围 Agent 读别的群: 加 --task <群> 说明为哪个群的任务, 只给读那个群的人都看得到的群 (--exec 里默认触发的群)`;
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
@@ -97,7 +98,9 @@ const json = (r) => out(JSON.stringify(r, null, 2));
 /** text 格式响应体是纯文本, 游标在头里; json 格式原样解析。返回 { body, cursor, gap }。 */
 async function get(p, v, path, params = {}) {
   ready(p);
-  const url = `${PATH_CTX}${path}${query({ ...params, format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`;
+  // 范围 Agent 读别的群要说明为哪个群的任务 (#723): --task, --exec 里默认触发的群
+  const task = v.task ?? process.env.AIOA_CTX_ROOM;
+  const url = `${PATH_CTX}${path}${query({ ...params, ...(task ? { task } : {}), format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`;
   // 带 wait 的是长轮询, 超时按服务端挂起时长加余量
   const opt = params.wait === undefined ? {} : { timeoutMs: longPollTimeout(params.wait) };
   if (v.json) {

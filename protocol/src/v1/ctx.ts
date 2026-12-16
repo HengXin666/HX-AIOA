@@ -333,6 +333,8 @@ export const CTX_Q = {
   has: "has",
   cursor: "cursor",
   wait: "wait",
+  // 跨群读防泄漏 (#723): 这次读是为哪个群的任务, 没给时按它此刻在跑的群
+  task: "task",
 } as const;
 
 // 通用参数
@@ -343,7 +345,8 @@ export type CtxPage = { messages: CtxMsg[]; cursor?: number; omitted?: number };
 // workspaces: 范围映射的全部工作区 (#700), 不含令牌; 按任务自己挑
 export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number; workspaces?: CtxWorkspace[] };
 export type CtxRoom = { room: string; name: string; members: number; active: number; head: number };
-export type CtxRooms = { rooms: CtxRoom[] };
+// denied (#723): 范围内但这次任务不能读的群与原因
+export type CtxRooms = { rooms: CtxRoom[]; denied?: { room: string; name: string; reason: string }[] };
 
 // anchor: newest (默认) | seq 数字 | 时间 (毫秒或 ISO)
 export type CtxAnchor = "newest" | number | string;
