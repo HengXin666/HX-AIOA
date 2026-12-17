@@ -4,11 +4,12 @@ import { useTheme } from "@hx/ui/theme";
 import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
-import { Kbd } from "@hx/ui/ui/kbd";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
@@ -27,8 +28,8 @@ import {
 import {
   Activity,
   BellRing,
-  Bot,
   Check,
+  ChevronDown,
   ChevronRight,
   ChevronsUpDown,
   Cloud,
@@ -39,19 +40,18 @@ import {
   HardDrive,
   Heading,
   History,
+  Inbox,
   LayoutGrid,
   MessageSquare,
   Minus,
   Monitor,
   PanelLeft,
-  Radio,
+  Puzzle,
   RotateCcw,
-  Search,
   Server,
   Settings,
   SquareTerminal,
   UserRound,
-  Users,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -60,7 +60,7 @@ import { useUser } from "../../app/hooks";
 import { MOCK_ITEMS, MOCK_WAITING } from "../../core/bell-mock";
 import { chats } from "../../core/chats";
 import { overviewRoute } from "../../core/overview-mock";
-import { findProject, projects, useProjects } from "../../core/projects";
+import { findProject, projects, starredProjects, useProjects, workspaceTree } from "../../core/projects";
 import { MOCK_USERS } from "../../core/projects-mock";
 import { sendersRoute } from "../chat/senders-mock";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
@@ -69,8 +69,8 @@ import { promptsRoute } from "../me/prompts-mock";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { adminRoute } from "../project/admin-mock";
 import { CountBadge, NAV, useNavCounts } from "./nav";
-import { ProjectFace } from "./PlaceFace";
-import { ProjectTree } from "./ProjectTree";
+import { ProjectFace, WorkspaceFace } from "./PlaceFace";
+import { treeSections } from "./project-tree";
 import { Recent } from "./Recent";
 import { AppSidebar } from "./Sidebar";
 
@@ -78,18 +78,20 @@ import { AppSidebar } from "./Sidebar";
 // 视觉换成 multica 暗色 (token 取自 v3 1e3a1cfa: tokens.css .dark, PANEL_ROW_CLASS)。只画暗色。
 // 另有搭建器: 左边组件面板, 中间实时侧栏, 拖拽增删排序, 布局进 hash 路径, "复制配置" 拿 JSON。
 // 路径: #/proto/sidebar/<compare|before|after>/<expanded|icon>/dark/<去处>
-//       #/proto/sidebar/builder/<expanded|icon>/<块,块,...>   块: sw search status p:<去处> n:<区域> tree recent acct h:<标题> hr
+//       #/proto/sidebar/builder/<expanded|icon>/<块,块,...>   块: sw status p:<去处> n:<区域> tree recent acct h:<标题> hr
+// v5 (主人清单): 去掉搜索; 状态卡紧凑居中; 分组标题可折叠 (multica); 消息 → 收件箱 (带未读); 去掉参与者; 资源下加插件;
+// 顶部切换器列工作区 (新手村, HX-OA...), 项目段只列当前工作区的项目组。
 const VARIANTS = ["after", "compare", "before", "builder"] as const;
 const STATES = ["expanded", "icon"] as const;
-const PLACES = ["chat", "people", "res"] as const;
+const PLACES = ["chat", "res", "plugins"] as const;
 const AREAS = NAV.map((n) => n.area as string);
 type Token = string;
 type View = { variant: (typeof VARIANTS)[number]; state: (typeof STATES)[number]; at: string; layout: Token[] };
 const BASE = ["proto", "sidebar"];
 const pick = <T extends string>(list: readonly T[], v: string | undefined): T => list.find((x) => x === v) ?? list[0]!;
 
-// V1 原样: 项目切换 → 搜索 → 状态卡 → 去处 (工作台: 消息·参与者·资源) → 项目树 + 当前项目会话 → 头像行
-const V1: Token[] = ["sw", "search", "status", "h:工作台", "p:chat", "p:people", "p:res", "tree", "recent", "acct"];
+// 默认布局: 工作区切换 → 状态卡 → 工作台 (收件箱·资源·插件) → 当前工作区的项目组 + 当前项目会话 → 头像行
+const V1: Token[] = ["sw", "status", "h:工作台", "p:chat", "p:res", "p:plugins", "tree", "recent", "acct"];
 
 const encLayout = (l: Token[]) => l.map((t) => encodeURIComponent(t).replace(/%3A/g, ":")).join(",");
 function decLayout(s: string | undefined): Token[] {
@@ -145,20 +147,10 @@ const TODOS = MOCK_ITEMS.filter((i) => i.ev.priority === "need_me").length;
 const RUNNING = 2;
 
 type Sub = { label: string; icon: LucideIcon };
-type Entry = { at: string; label: string; icon: LucideIcon; count?: number; subs?: Sub[] };
-// V1 的去处 (消息·参与者·资源)
+type Entry = { at: string; label: string; icon: LucideIcon; count?: number; unread?: number; subs?: Sub[] };
+// 去处: 收件箱 (与我有关: 我派的 Agent (尤其群 Agent) 办完, 有人 @ 我; 同手机端消息, 未读是原型假数) · 资源 · 插件
 const ENTRIES: Entry[] = [
-  { at: "chat", label: "消息", icon: MessageSquare, count: 12 },
-  {
-    at: "people",
-    label: "参与者",
-    icon: Users,
-    subs: [
-      { label: "人", icon: UserRound },
-      { label: "Agent", icon: Bot },
-      { label: "来源", icon: Radio },
-    ],
-  },
+  { at: "chat", label: "收件箱", icon: Inbox, unread: 5 },
   {
     at: "res",
     label: "资源",
@@ -174,6 +166,7 @@ const ENTRIES: Entry[] = [
       { label: "插件空间", icon: LayoutGrid },
     ],
   },
+  { at: "plugins", label: "插件", icon: Puzzle },
 ];
 
 // multica 暗色 token (v3 抽出的 tokens.css .dark), 只覆盖 HX-UI 侧栏读的 CSS 变量
@@ -209,33 +202,34 @@ const SKIN = [
 ].join(" ");
 const TALL_HOVER = "rounded-lg transition-colors duration-150 hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent";
 
+// 顶部切换器列工作区 (新手村, HX-OA...): 切换在这里; 选中后进入该工作区的第一个项目
 function ProjectSwitcher() {
   const { view, current } = useProjects();
   const cur = current === DM_PROJECT_ID ? undefined : findProject(view, current);
   const ws = cur && view.workspaces.find((w) => w.id === cur.workspace);
-  const list = view.projects.filter((p) => p.workspace === cur?.workspace && p.id !== DM_PROJECT_ID);
+  const firstOf = (id: string) => view.projects.find((p) => p.workspace === id && p.id !== DM_PROJECT_ID && p.role !== undefined) ?? view.projects.find((p) => p.workspace === id);
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton data-tall size="lg" tooltip={`切换项目 (当前 ${cur?.name ?? DM_PROJECT_NAME})`} className={`h-12 gap-2.5 px-2 ${TALL_HOVER}`}>
-              {cur ? <ProjectFace p={cur} size={28} /> : <MessageSquare className="size-4" />}
+            <SidebarMenuButton data-tall size="lg" tooltip={`切换工作区 (当前 ${ws?.name ?? DM_PROJECT_NAME})`} className={`h-12 gap-2.5 px-2 ${TALL_HOVER}`}>
+              {ws ? <WorkspaceFace ws={ws} /> : <MessageSquare className="size-4" />}
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-sm font-semibold text-foreground">{cur?.name ?? DM_PROJECT_NAME}</span>
-                <span className="block truncate text-xs text-muted-foreground">{ws?.name ?? "单聊"}</span>
+                <span className="block truncate text-sm font-semibold text-foreground">{ws?.name ?? DM_PROJECT_NAME}</span>
+                <span className="block truncate text-xs text-muted-foreground">工作区</span>
               </span>
               <ChevronsUpDown className="size-4 text-muted-foreground" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           {/* multica 工作区菜单: w-64, 标题 12px 灰, 当前项打勾 */}
           <DropdownMenuContent align="start" sideOffset={6} className="w-64">
-            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{ws?.name ?? "工作区"}</DropdownMenuLabel>
-            {list.map((p) => (
-              <DropdownMenuItem key={p.id} onSelect={() => projects.enter(p.id)} className="gap-2.5">
-                <ProjectFace p={p} size={18} />
-                <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                {p.id === current && <Check className="size-4 text-muted-foreground" />}
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">工作区</DropdownMenuLabel>
+            {view.workspaces.map((w) => (
+              <DropdownMenuItem key={w.id} onSelect={() => { const p = firstOf(w.id); if (p) projects.enter(p.id); }} className="gap-2.5">
+                <WorkspaceFace ws={w} />
+                <span className="min-w-0 flex-1 truncate">{w.name}</span>
+                {w.id === ws?.id && <Check className="size-4 text-muted-foreground" />}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -245,36 +239,21 @@ function ProjectSwitcher() {
   );
 }
 
-function SearchRow() {
-  return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <SidebarMenuButton tooltip="搜索  Ctrl K" className="border border-sidebar-border">
-          <Search />
-          <span className="min-w-0 flex-1 truncate">搜索会话, 页面, 指令</span>
-          <Kbd className="h-5 bg-transparent px-1 text-[11px] text-muted-foreground">Ctrl K</Kbd>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  );
-}
-
+// 紧凑状态卡: 标签一行, 数字居中 (横竖都居中); 细目进提示
 function StatusCell({ icon: Icon, label, n, note, tone }: { icon: LucideIcon; label: string; n: number; note: string; tone: "destructive" | "success" }) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         data-tall
-        size="lg"
         tooltip={`${label} ${n}: ${note}`}
-        className={`h-auto flex-col items-start gap-0.5 border border-sidebar-border px-3 py-2 group-data-[collapsible=icon]:items-center ${TALL_HOVER}`}
+        className={`h-14 flex-col items-center justify-center gap-0.5 border border-sidebar-border px-2 py-1.5 text-center ${TALL_HOVER}`}
       >
-        <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <Icon className="size-4 stroke-2" />
+        <span className="flex items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <Icon className="size-3.5 stroke-2" />
           <span className="group-data-[collapsible=icon]:hidden">{label}</span>
           <LiveDot tone={tone} live={tone === "success"} />
         </span>
-        <span className={`text-lg font-semibold tabular-nums group-data-[collapsible=icon]:hidden ${tone === "destructive" ? "text-destructive" : "text-foreground"}`}>{n}</span>
-        <span className="truncate text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">{note}</span>
+        <span className={`text-base leading-5 font-semibold tabular-nums group-data-[collapsible=icon]:hidden text-foreground`}>{n}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -282,7 +261,7 @@ function StatusCell({ icon: Icon, label, n, note, tone }: { icon: LucideIcon; la
 
 function StatusPair() {
   return (
-    <SidebarMenu className="grid grid-cols-2 gap-2 group-data-[collapsible=icon]:grid-cols-1">
+    <SidebarMenu className="grid grid-cols-2 gap-3! group-data-[collapsible=icon]:grid-cols-1">
       <StatusCell icon={BellRing} label="需要我" n={CONFIRMS + TODOS} note={`${CONFIRMS} 确认 · ${TODOS} 待办`} tone="destructive" />
       <StatusCell icon={Activity} label="进行中" n={RUNNING} note="Agent 任务" tone="success" />
     </SidebarMenu>
@@ -303,7 +282,7 @@ function Branch({ e, active, go, badge }: { e: Entry; active: boolean; go: (at: 
       <SidebarMenu>
         <SidebarMenuItem>
           {head}
-          {count ? <SidebarMenuBadge>{count}</SidebarMenuBadge> : null}
+          {e.unread ? <UnreadBadge n={e.unread} /> : count ? <SidebarMenuBadge>{count}</SidebarMenuBadge> : null}
         </SidebarMenuItem>
       </SidebarMenu>
     );
@@ -329,6 +308,50 @@ function Branch({ e, active, go, badge }: { e: Entry; active: boolean; go: (at: 
         </SidebarMenuItem>
       </Collapsible>
     </SidebarMenu>
+  );
+}
+
+// 未读角标: multica 的蓝色小圆点数字 (盲审: 红色实心太跳)
+function UnreadBadge({ n }: { n: number }) {
+  return (
+    <SidebarMenuBadge aria-label={`${n} 条未读`} className="top-2! right-2 h-4 min-w-4 justify-center rounded-full bg-[oklch(0.623_0.214_259.815)] px-1 text-[10px]! font-medium! text-white!">
+      {n > 99 ? "99+" : n}
+    </SidebarMenuBadge>
+  );
+}
+
+// 项目段: 只列当前工作区的项目组 (星标与当前在前, 其余收进 "更多"); 切工作区在顶部切换器
+function CurrentGroups() {
+  const { view, current } = useProjects();
+  const [more, setMore] = useState(false);
+  const cur = findProject(view, current);
+  const node = workspaceTree(view).find((n) => n.workspace.id === cur?.workspace);
+  if (!node) return null;
+  const sec = treeSections([node], starredProjects(view), current, new Map(), more ? new Set([node.workspace.id]) : new Set())[0]!;
+  return (
+    <SidebarGroup className="px-2 py-0 group-data-[collapsible=icon]:hidden">
+      <SidebarGroupLabel className="mt-3">项目</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {sec.shown.map((p) => (
+            <SidebarMenuItem key={p.id}>
+              <SidebarMenuButton isActive={p.id === current} onClick={() => projects.enter(p.id)}>
+                <ProjectFace p={p} size={16} />
+                <span className="truncate">{p.name}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+          {(sec.hidden > 0 || more) && (
+            <SidebarMenuItem>
+              <SidebarMenuButton onClick={() => setMore(!more)} aria-expanded={more}>
+                <ChevronDown className={`transition-transform duration-150 ${more ? "rotate-180" : ""}`} />
+                <span>{more ? "收起" : `更多 (${sec.hidden})`}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
   );
 }
 
@@ -367,12 +390,11 @@ function Account() {
 // ---- 块: 布局里的一项 ----
 type Def = { token: Token; label: string; icon: LucideIcon; group: string };
 const PALETTE: Def[] = [
-  { token: "sw", label: "项目切换", icon: ChevronsUpDown, group: "头部" },
-  { token: "search", label: "搜索", icon: Search, group: "头部" },
+  { token: "sw", label: "工作区切换", icon: ChevronsUpDown, group: "头部" },
   { token: "status", label: "状态卡 需要我 / 进行中", icon: BellRing, group: "头部" },
-  ...ENTRIES.map((e) => ({ token: `p:${e.at}`, label: e.label, icon: e.icon, group: "去处 (V1)" })),
+  ...ENTRIES.map((e) => ({ token: `p:${e.at}`, label: e.label, icon: e.icon, group: "去处" })),
   ...NAV.map((n) => ({ token: `n:${n.area}`, label: n.label, icon: n.icon, group: "导航 (nav.tsx)" })),
-  { token: "tree", label: "项目树", icon: FolderTree, group: "列表" },
+  { token: "tree", label: "当前工作区的项目组", icon: FolderTree, group: "列表" },
   { token: "recent", label: "当前项目会话", icon: History, group: "列表" },
   { token: "acct", label: "头像行", icon: UserRound, group: "底部" },
   { token: "h:分组", label: "分组标题", icon: Heading, group: "结构" },
@@ -382,17 +404,28 @@ function known(t: Token): boolean {
   if (t.startsWith("h:")) return true;
   return PALETTE.some((d) => d.token === t);
 }
-const TOP = new Set(["sw", "search"]);
+const TOP = new Set(["sw"]);
 
-function Block({ t, at, go, first }: { t: Token; at: string; go: (at: string) => void; first: boolean }) {
+// 分组标题可折叠 (multica PanelSection): 12px 灰字, 收起时标题后露 ChevronDown -90°, 展开时悬停才露; 150ms
+function SectionHead({ label, first, shut, flip }: { label: string; first: boolean; shut: boolean; flip: () => void }) {
+  return (
+    <SidebarGroupLabel asChild className={`group/section mx-2 ${first ? "" : "mt-3"}`}>
+      <button type="button" aria-expanded={!shut} onClick={flip} className="flex w-auto items-center gap-1 transition-colors duration-150 hover:text-foreground">
+        <span className="truncate">{label}</span>
+        <ChevronDown className={`size-3.5! shrink-0 transition-[rotate,opacity] duration-150 ${shut ? "-rotate-90" : "opacity-0 group-hover/section:opacity-100"}`} />
+      </button>
+    </SidebarGroupLabel>
+  );
+}
+
+function Block({ t, at, go, first, shut, flip }: { t: Token; at: string; go: (at: string) => void; first: boolean; shut: boolean; flip: () => void }) {
   if (t === "sw") return <ProjectSwitcher />;
-  if (t === "search") return <SearchRow />;
   if (t === "status") return <div className="px-2 py-1">{<StatusPair />}</div>;
-  if (t === "tree") return <ProjectTree />;
+  if (t === "tree") return <CurrentGroups />;
   if (t === "recent") return <Recent />;
   if (t === "acct") return <Account />;
   if (t === "hr") return <SidebarSeparator className="mx-3 my-2" />;
-  if (t.startsWith("h:")) return <SidebarGroupLabel className={`mx-2 ${first ? "" : "mt-3"}`}>{t.slice(2)}</SidebarGroupLabel>;
+  if (t.startsWith("h:")) return <SectionHead label={t.slice(2)} first={first} shut={shut} flip={flip} />;
   if (t.startsWith("p:")) {
     const e = ENTRIES.find((x) => x.at === t.slice(2))!;
     return (
@@ -451,12 +484,22 @@ function Slot({ i, children }: { i: number; children: ReactNode }) {
 
 function ProposedSidebar({ layout, at, go }: { layout: Token[]; at: string; go: (at: string) => void }) {
   // 开头连续的 切换/搜索 进头部, 结尾连续的头像行进底部, 其余进内容区; V1 默认布局正好还原 V1
-  const items = layout.map((t, i) => ({ t, i })).filter(({ t }) => !(t === "recent" && at === "res"));
+  const [shut, setShut] = useState<ReadonlySet<number>>(new Set());
+  const flip = (i: number) => setShut((s) => { const n = new Set(s); if (!n.delete(i)) n.add(i); return n; });
+  // 收起的标题藏住它下面连续的去处 (p: / n:), 到下一个非去处块为止
+  const hidden = new Set<number>();
+  let owner = -1;
+  layout.forEach((t, i) => {
+    if (t.startsWith("h:")) owner = i;
+    else if (t.startsWith("p:") || t.startsWith("n:")) { if (owner >= 0 && shut.has(owner)) hidden.add(i); }
+    else owner = -1;
+  });
+  const items = layout.map((t, i) => ({ t, i })).filter(({ t, i }) => !hidden.has(i) && !(t === "recent" && at === "res"));
   let head = 0;
   while (head < items.length && TOP.has(items[head]!.t)) head++;
   let foot = items.length;
   while (foot > head && items[foot - 1]!.t === "acct") foot--;
-  const render = (xs: typeof items) => xs.map(({ t, i }, k) => <Slot key={`${i}:${t}`} i={i}>{<Block t={t} at={at} go={go} first={k === 0} />}</Slot>);
+  const render = (xs: typeof items) => xs.map(({ t, i }, k) => <Slot key={`${i}:${t}`} i={i}>{<Block t={t} at={at} go={go} first={k === 0} shut={shut.has(i)} flip={() => flip(i)} />}</Slot>);
   return (
     <Sidebar collapsible="icon" variant="inset" style={MC_DARK} className={`${SKIN} [&_[data-slot=sidebar-container]]:duration-200 [&_[data-slot=sidebar-container]]:ease-out`}>
       <SidebarHeader className="gap-1 px-2 pt-2 pb-1">{render(items.slice(0, head))}</SidebarHeader>
@@ -597,7 +640,7 @@ function Builder({ v, go }: { v: View; go: (patch: Partial<View>) => void }) {
             </Button>
             <Button variant="ghost" size="sm" className="rounded-lg text-muted-foreground hover:bg-sidebar-accent hover:text-foreground" onClick={() => set(V1)}>
               <RotateCcw className="size-4" />
-              重置为 V1
+              重置为默认
             </Button>
             <Button size="sm" className="rounded-lg" onClick={copy}>
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
