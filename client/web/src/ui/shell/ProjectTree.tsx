@@ -84,7 +84,7 @@ export function WorkspaceSwitcher() {
             <SidebarMenuButton data-tall size="lg" tooltip={`切换工作区 (当前 ${name})`} className={`h-12 gap-2.5 rounded-lg px-3 data-[state=open]:bg-sidebar-accent group-data-[collapsible=icon]:h-8 ${ICON_CENTER}`}>
               {dm || !ws ? <MessageCircle className="size-5!" /> : <WorkspaceFace ws={ws} />}
               <span className={`min-w-0 flex-1 leading-tight ${HIDE_IN_ICON}`}>
-                <span className="block truncate text-sm font-semibold text-foreground">{name}</span>
+                <span className="block truncate text-sm font-medium text-foreground">{name}</span>
                 <span className="block truncate text-xs text-muted-foreground">{dm ? "私聊" : (cur?.name ?? "工作区")}</span>
               </span>
               <ChevronsUpDown className={`size-4! text-muted-foreground ${HIDE_IN_ICON}`} />
