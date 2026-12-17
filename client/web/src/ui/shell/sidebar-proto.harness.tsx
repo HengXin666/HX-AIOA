@@ -21,7 +21,6 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarProvider,
-  SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
 } from "@hx/ui/ui/sidebar";
@@ -58,7 +57,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { MOCK_ITEMS, MOCK_WAITING } from "../../core/bell-mock";
 import { chats } from "../../core/chats";
@@ -84,6 +83,7 @@ import { AppSidebar } from "./Sidebar";
 //       #/proto/sidebar/builder/<expanded|icon>/<块,块,...>   块: sw status p:<去处> n:<区域> tree recent acct h:<标题> hr
 // v5 (主人清单): 去掉搜索; 状态卡紧凑居中; 分组标题可折叠 (multica); 消息 → 收件箱 (带未读); 去掉参与者; 资源下加插件;
 // 顶部切换器列工作区 (新手村, HX-OA...), 项目段只列当前工作区的项目组。
+// v7 (主人 12-17): 收起时切换器与头像回图标列中轴; 切换器菜单向右开; 提案栏右缘可拖宽 (200-400, 双击 240), 去掉只悬停不能拖的 SidebarRail。
 // v6 (主人清单): 状态卡按内容宽的紧凑芯片; 侧栏 240px (multica --sidebar-width 15rem); 所有行同一左缘 (12px 内边距, 16px 图标框);
 // 项目 / 最近会话 标题同工作台可折叠 (收起整段隐藏, 后面上移); 插件行带 chevron 竖排展开插件列表。
 const VARIANTS = ["after", "compare", "before", "builder"] as const;
@@ -195,7 +195,6 @@ const MC_DARK = {
   "--muted-foreground": "oklch(0.705 0.015 286.067)",
   "--background": "oklch(0.148 0.005 285.823)",
   "--radius": "0.5rem",
-  "--sidebar-width": "15rem",
 } as CSSProperties;
 const SIDEBAR_W = { "--sidebar-width": "15rem" } as CSSProperties;
 
@@ -216,6 +215,9 @@ const SKIN = [
   "[&_[data-slot=sidebar-menu-badge]]:text-xs [&_[data-slot=sidebar-menu-badge]]:font-normal [&_[data-slot=sidebar-menu-badge]]:tabular-nums [&_[data-slot=sidebar-menu-badge]]:text-[oklch(0.60_0.015_286.067)]",
   "[&_[data-slot=sidebar-menu]]:gap-px [&_[data-slot=sidebar-separator]]:bg-sidebar-border",
 ].join(" ");
+// 收起时 (#736 主人 12-17): 切换器与头像回到图标列中轴, 同其他图标 (multica)
+const ICON_AXIS = "group-data-[collapsible=icon]:h-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!";
+const HIDE_ICON = "group-data-[collapsible=icon]:hidden";
 const TALL_HOVER = "rounded-lg transition-colors duration-150 hover:bg-sidebar-accent data-[state=open]:bg-sidebar-accent";
 
 // 顶部切换器列工作区 (新手村, HX-OA...): 切换在这里; 选中后进入该工作区的第一个项目
@@ -229,17 +231,17 @@ function ProjectSwitcher() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton data-tall size="lg" tooltip={`切换工作区 (当前 ${ws?.name ?? DM_PROJECT_NAME})`} className={`h-12 gap-2.5 px-3 ${TALL_HOVER}`}>
+            <SidebarMenuButton data-tall size="lg" tooltip={`切换工作区 (当前 ${ws?.name ?? DM_PROJECT_NAME})`} className={`h-12 gap-2.5 px-3 ${TALL_HOVER} ${ICON_AXIS}`}>
               {ws ? <WorkspaceFace ws={ws} /> : <MessageSquare className="size-4" />}
-              <span className="min-w-0 flex-1 leading-tight">
+              <span className={`min-w-0 flex-1 leading-tight ${HIDE_ICON}`}>
                 <span className="block truncate text-sm font-semibold text-foreground">{ws?.name ?? DM_PROJECT_NAME}</span>
                 <span className="block truncate text-xs text-muted-foreground">工作区</span>
               </span>
-              <ChevronsUpDown className="size-4 text-muted-foreground" />
+              <ChevronsUpDown className={`size-4 text-muted-foreground ${HIDE_ICON}`} />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           {/* multica 工作区菜单: w-64, 标题 12px 灰, 当前项打勾 */}
-          <DropdownMenuContent align="start" sideOffset={6} className="w-64">
+          <DropdownMenuContent side="right" align="start" sideOffset={18} className="w-64">
             <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">工作区</DropdownMenuLabel>
             {view.workspaces.map((w) => (
               <DropdownMenuItem key={w.id} onSelect={() => { const p = firstOf(w.id); if (p) projects.enter(p.id); }} className="gap-2.5">
@@ -262,12 +264,14 @@ function StatusCell({ icon: Icon, label, n, note, tone }: { icon: LucideIcon; la
       <SidebarMenuButton
         data-tall
         tooltip={`${label} ${n}: ${note}`}
-        className={`h-7 w-auto gap-1 border border-sidebar-border px-1.5 text-xs ${TALL_HOVER}`}
+        className={`h-7 w-auto gap-1 border border-sidebar-border px-1.5 text-xs ${TALL_HOVER} group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:p-0!`}
       >
         <Icon className="size-3.5! stroke-2" />
         <span className="font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">{label}</span>
         <span className="font-semibold tabular-nums text-foreground group-data-[collapsible=icon]:hidden">{n}</span>
-        <LiveDot tone={tone} live={tone === "success"} />
+        <span className="flex group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1">
+          <LiveDot tone={tone} live={tone === "success"} />
+        </span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -391,12 +395,12 @@ function NavEntry({ area, active, go }: { area: string; active: boolean; go: (at
 function Account() {
   const user = useUser();
   return (
-    <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
-      <SidebarMenu className="min-w-0 flex-1">
+    <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center">
+      <SidebarMenu className="min-w-0 flex-1 group-data-[collapsible=icon]:flex-none">
         <SidebarMenuItem>
-          <SidebarMenuButton data-tall size="lg" tooltip={user?.display} className={`h-12 gap-2.5 px-3 ${TALL_HOVER}`}>
+          <SidebarMenuButton data-tall size="lg" tooltip={user?.display} className={`h-12 gap-2.5 px-3 ${TALL_HOVER} ${ICON_AXIS}`}>
             {user && <PersonAvatar uid={user.id} name={user.display} size="sm" online />}
-            <span className="min-w-0 leading-tight">
+            <span className={`min-w-0 leading-tight ${HIDE_ICON}`}>
               <span className="block truncate text-sm font-medium text-foreground">{user?.display}</span>
               <span className="block truncate text-xs text-muted-foreground">在线 · {user?.role === "owner" ? "主人" : "成员"}</span>
             </span>
@@ -546,16 +550,56 @@ function ProposedSidebar({ layout, at, go }: { layout: Token[]; at: string; go: 
       <SidebarHeader className="gap-1 px-2 pt-2 pb-1">{render(items.slice(0, head))}</SidebarHeader>
       <SidebarContent className="gap-1 px-0">{render(items.slice(head, foot))}</SidebarContent>
       <SidebarFooter className="px-2">{render(items.slice(foot))}</SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   );
 }
 
 // 每个侧栏装在自己的框里: transform 让 HX-UI Sidebar 的 fixed 定位相对框, 两栏才能并排
-function Frame({ title, note, open, onOpen, children }: { title: string; note: string; open: boolean; onOpen: (o: boolean) => void; children: ReactNode }) {
+// 提案栏可拖宽 (#736 主人 12-17): 右缘拖动 200 到 400, 双击复原 240, 存本机; 悬停或拖动时一条 2px 竖线 (multica)
+const PROTO_W_KEY = "aioa.proto.sidebarW";
+const W_MIN = 200;
+const W_MAX = 400;
+const W_BASE = 240;
+function Frame({ title, note, open, onOpen, resizable, children }: { title: string; note: string; open: boolean; onOpen: (o: boolean) => void; resizable?: boolean; children: ReactNode }) {
+  const [w, setW] = useState(() => Math.min(W_MAX, Math.max(W_MIN, Number(localStorage.getItem(PROTO_W_KEY)) || W_BASE)));
+  const [dragging, setDragging] = useState(false);
+  const save = (v: number) => {
+    setW(v);
+    localStorage.setItem(PROTO_W_KEY, String(v));
+  };
+  const down = (e: RPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const left = e.currentTarget.parentElement?.getBoundingClientRect().left ?? 0;
+    e.preventDefault();
+    setDragging(true);
+    const move = (ev: PointerEvent) => save(Math.round(Math.min(W_MAX, Math.max(W_MIN, ev.clientX - left))));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.style.removeProperty("cursor");
+      setDragging(false);
+    };
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const width = resizable ? ({ "--sidebar-width": `${w}px` } as CSSProperties) : SIDEBAR_W;
   return (
     <div style={MC_DARK} className="relative h-svh w-[25rem] shrink-0 overflow-hidden border-r border-border bg-background [transform:translateZ(0)]">
-      <SidebarProvider open={open} onOpenChange={onOpen} className="h-full min-h-0" style={SIDEBAR_W}>
+      {resizable && open && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖动调整侧栏宽度, 双击复原"
+          title="拖动调整宽度, 双击复原"
+          onPointerDown={down}
+          onDoubleClick={() => save(W_BASE)}
+          data-dragging={dragging || undefined}
+          style={{ left: w - 6 }}
+          className="absolute inset-y-0 z-30 w-3 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors after:duration-150 hover:after:bg-sidebar-ring data-dragging:after:bg-sidebar-ring"
+        />
+      )}
+      <SidebarProvider open={open} onOpenChange={onOpen} className={`h-full min-h-0 ${dragging ? "[&_[data-slot=sidebar-container]]:transition-none [&_[data-slot=sidebar-gap]]:transition-none" : ""}`} style={width}>
         {children}
         <SidebarInset className="min-w-0 justify-center">
           <KitQuiet hint={note}>{title}</KitQuiet>
@@ -719,7 +763,7 @@ export default function SidebarProtoHarness() {
     </Frame>
   );
   const after = (
-    <Frame key="after" title="提案" note="V1 布局 · multica 样式 · 我们的组件" open={open} onOpen={onOpen}>
+    <Frame key="after" title="提案" note="V1 布局 · multica 样式 · 我们的组件" open={open} onOpen={onOpen} resizable>
       <ProposedSidebar layout={V1} at={v.at} go={(at) => go({ at })} />
     </Frame>
   );
