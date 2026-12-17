@@ -60,7 +60,7 @@
 | 网盘文件 | `drive/DriveContext.tsx` | `drive/*` |
 | 终端文件 | `term/FileMenu.tsx` (经 `TreeMenu`) | `term/TermFiles.kt` |
 | Agent GUI 会话树 | `agent/gui/SidebarTree.tsx` (经 `TreeMenu`) | 只有 Web |
-| 云 Agent 账号 | `cloudagent/AccountMenu.tsx` `accountMenu` | `cloudagent/CaBoardSheets.kt` |
+| 云 Agent 账号 | `cloudagent/AccountMenu.tsx` `accountMenu`; 编辑项 (重命名账号 / 移动到分组 / 新建分组) 是其中的 `accountEditItems`, 接入窗口 "接哪个账号" 的行右键只放这三项 (#741) | `cloudagent/CaBoardSheets.kt` |
 | 插件 | `me/plugins/PluginMenu.tsx` | 插件页 |
 | 信息流条目 | `chat/feed/feed-actions.tsx` | `feed/FeedMenu.kt` `feedMenu` |
 

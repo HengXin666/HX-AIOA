@@ -1,11 +1,12 @@
 import type { CloudAccount, CloudAccountQuota, CloudAgentGroup } from "@hx-aioa/protocol";
-import { Copy, Dices, FolderInput, IdCard, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
+import { Copy, Dices, FolderInput, FolderPlus, IdCard, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
 import { copyText, type KitMenuItem } from "../kit/KitMenu";
 import { AVATARS, AccountAvatar, type AvatarMood, setAvatarIndex } from "./Avatar";
 import { KIT_AVATAR_PX, KitEntityHead, KIT_ENTITY_FACE, KitLoading } from "../kit";
 import { quotaState } from "./Quota";
 import { StatusPill } from "./Status";
 import { short, statusTone, when } from "./util";
+import { TXT_CA_MOVE, TXT_CA_NEW_GROUP, TXT_CA_RENAME } from "./constants";
 
 export type AccountActions = {
   open: (a: CloudAccount) => void;
@@ -14,7 +15,8 @@ export type AccountActions = {
   pin: (a: CloudAccount, pinned: boolean) => void;
   refreshQuota: (a: CloudAccount) => void;
   rotateIp: (a: CloudAccount) => void;
-  addGroup: () => void;
+  // 从账号菜单新建时带上账号: 建好把它移进去
+  addGroup: (a?: CloudAccount) => void;
   renameGroup: (g: CloudAgentGroup) => void;
   dropGroup: (g: CloudAgentGroup) => void;
   // 就地改名 (#535): 正在改的是 "a:<账号 id>" 或 "g:<分组 id>", 菜单 "改名" 打开
@@ -25,6 +27,17 @@ export type AccountActions = {
   // 分组折叠写回云端 (跨设备), 侧栏已防抖
   collapse: (g: CloudAgentGroup, collapsed: boolean) => void;
 };
+
+export type AccountEdit = { rename: () => void; move: (groupId: string) => void; addGroup: () => void };
+
+// 切点 ui.cloudagent.account-edit (列表型, #741): 账号的编辑项 重命名账号 (就地改) / 移动到分组 / 新建分组 (建好把这个账号移进去); 云 Agent 页菜单与接入窗口账号行 (ui.connect.target-menu) 共用这一份
+export function accountEditItems(groupId: string | undefined, groups: readonly CloudAgentGroup[], act: AccountEdit): KitMenuItem[] {
+  return [
+    { label: TXT_CA_RENAME, icon: Pencil, onSelect: act.rename },
+    ...(groups.length ? [{ label: TXT_CA_MOVE, icon: FolderInput, items: groups.map((g) => ({ label: g.name, checked: g.id === groupId, disabled: g.id === groupId, onSelect: () => act.move(g.id) })) }] : []),
+    { label: TXT_CA_NEW_GROUP, icon: FolderPlus, onSelect: act.addGroup },
+  ];
+}
 
 // 账号的全部操作: 右键菜单与行尾 "..." 菜单共用一份 (KitMenu, #535)
 export function accountMenu(a: CloudAccount, groups: CloudAgentGroup[], act: AccountActions): KitMenuItem[] {
@@ -37,12 +50,7 @@ export function accountMenu(a: CloudAccount, groups: CloudAgentGroup[], act: Acc
     { label: "复制邮箱", icon: Copy, onSelect: () => copyText(a.email, "邮箱"), disabled: !a.email },
     { label: "复制账号 ID", icon: IdCard, onSelect: () => copyText(a.id, "账号 ID") },
     "sep",
-    { label: "改名", icon: Pencil, onSelect: () => act.rename(a) },
-    {
-      label: "移到分组",
-      icon: FolderInput,
-      items: groups.map((g) => ({ label: g.name, checked: g.id === a.groupId, disabled: g.id === a.groupId, onSelect: () => act.move(a, g.id) })),
-    },
+    ...accountEditItems(a.groupId, groups, { rename: () => act.rename(a), move: (g) => act.move(a, g), addGroup: () => act.addGroup(a) }),
     { label: a.pinned ? "取消置顶" : "置顶", icon: a.pinned ? PinOff : Pin, onSelect: () => act.pin(a, !a.pinned) },
     { label: "随机换个头像", icon: Dices, onSelect: () => setAvatarIndex(a.id, Math.floor(Math.random() * AVATARS.length)) },
   ];

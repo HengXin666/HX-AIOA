@@ -10,7 +10,7 @@ import { useKitMenu } from "../kit/KitMenu";
 import { type AccountActions, accountMenu, AccountPeek } from "./AccountMenu";
 import { RunStatus } from "./Status";
 import { when } from "./util";
-import { TXT_CA_WORKING } from "./constants";
+import { TXT_CA_NEW_GROUP, TXT_CA_WORKING } from "./constants";
 import { KitInlineEdit } from "../kit";
 
 export type { AccountActions };
@@ -188,7 +188,7 @@ export function AccountList({
             className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
           />
         </label>
-        <Button size="icon-sm" variant="ghost" aria-label="新建分组" title="新建分组" onClick={act.addGroup}>
+        <Button size="icon-sm" variant="ghost" aria-label={TXT_CA_NEW_GROUP} title={TXT_CA_NEW_GROUP} onClick={() => act.addGroup()}>
           <FolderPlus />
         </Button>
       </div>
