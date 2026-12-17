@@ -1,12 +1,13 @@
 import type { SpaceWithState } from "@hx-aioa/protocol";
 import { LayoutGrid } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyPreload } from "../../core/cache";
 import { nav } from "../../app/router";
 import { spaceIcon } from "../../core/spaces";
 import { PageHeader } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 
-const TodoBoard = lazy(() => import("../todo/TodoBoard").then((m) => ({ default: m.TodoBoard })));
+const TodoBoard = lazyPreload(() => import("../todo/TodoBoard").then((m) => ({ default: m.TodoBoard })));
 
 // 空间里待办组件的整页看板 (#170): #/plugins/<空间>/board, 或整个空间只有一个待办组件时直接显示
 export const TODO_BOARD = "board";

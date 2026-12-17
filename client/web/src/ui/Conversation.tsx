@@ -1,7 +1,8 @@
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { AgentIcon } from "./kit";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazyPreload } from "../core/cache";
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
 import { go, nav } from "../app/router";
@@ -33,7 +34,7 @@ import { useInfoWho } from "./chat/info/who";
 import { useChatBots } from "../core/ctx";
 import { KitLoading } from "./kit";
 
-const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
+const ForwardDialog = lazyPreload(() => import("./chat/ForwardDialog"));
 // 回合卡 (#687) 自成一张, 前后都重新画头像与名字
 const isTurnCard = (m: Message): boolean => m.kind === "event" && Boolean((m.data?.card as { face?: unknown } | undefined)?.face);
 type Fwd = { items: Message[]; mode: ForwardMode };

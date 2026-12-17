@@ -8,6 +8,7 @@ import { useUser } from "../../app/hooks";
 import { logout } from "../../core/auth";
 import { changePassword, dropDevice, loadMe, patchMe } from "../../core/account";
 import { saveFace } from "../../core/face-save";
+import { useCached } from "../../core/cache";
 import { LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { PersonAvatarEdit } from "../people/PersonAvatar";
@@ -19,7 +20,7 @@ const MIN_PASSWORD = 8;
 // 账号 (对照安卓 me-account): 资料头 (KitEntityHead, 昵称就地改, #535), 改密码, 登录设备
 export default function Account() {
   const user = useUser();
-  const [me, setMe] = useState<Me | null>(null);
+  const [me, setMe] = useCached<Me | null>("me", null);
   const reload = () => void loadMe().then(setMe).catch((e) => kitToast.error(errText(e)));
   useEffect(reload, []);
   if (!user) return null;

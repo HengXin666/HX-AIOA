@@ -2,7 +2,8 @@ import type { SpaceWithState } from "@hx-aioa/protocol";
 import { Card } from "@hx/ui/ui/card";
 import { Switch } from "@hx/ui/ui/switch";
 import { LayoutGrid, Puzzle } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyPreload } from "../../core/cache";
 import { useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
 import { setSpaceState, spaceIcon, useSpaces } from "../../core/spaces";
@@ -16,7 +17,7 @@ import { isPluginId } from "../../core/nav";
 import { PluginRoute } from "./PluginRoute";
 import { KitLoading, KitQuiet } from "../kit";
 
-const Market = lazy(() => import("../me/Plugins"));
+const Market = lazyPreload(() => import("../me/Plugins"));
 
 // 插件栏 (#167): #/plugins 是插件首页 (空间列表 + 插件市场), #/plugins/<空间 id> 是一个插件空间; 与安卓 "空间" 一级页对齐
 export default function PluginsArea({ loc }: AreaProps) {

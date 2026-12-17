@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { lazyPreload } from "../../core/cache";
 import { setPane, useChats, usePane } from "../../app/hooks";
 import { nav } from "../../app/router";
 import { chats } from "../../core/chats";
@@ -13,14 +14,14 @@ import { SETTINGS_SEGS } from "../project/routes";
 import { parseInfo } from "./info/model";
 import { KitQuiet } from "../kit";
 
-const FeedView = lazy(() => import("./feed/FeedView"));
-const GroupTodo = lazy(() => import("../todo/GroupTodo"));
-const AgentPage = lazy(() => import("./AgentPage").then((m) => ({ default: m.AgentPage })));
-const MailView = lazy(() => import("./mail/MailView"));
-const InspectorPane = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
-const SettingsPane = lazy(() => import("../project/SettingsPane"));
-const InfoPage = lazy(() => import("./info/InfoPage"));
-const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
+const FeedView = lazyPreload(() => import("./feed/FeedView"));
+const GroupTodo = lazyPreload(() => import("../todo/GroupTodo"));
+const AgentPage = lazyPreload(() => import("./AgentPage").then((m) => ({ default: m.AgentPage })));
+const MailView = lazyPreload(() => import("./mail/MailView"));
+const InspectorPane = lazyPreload(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
+const SettingsPane = lazyPreload(() => import("../project/SettingsPane"));
+const InfoPage = lazyPreload(() => import("./info/InfoPage"));
+const InspectorSheet = lazyPreload(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
 
 // 会话列表宽: 随窗口夹在 260-320 (飞书 / 企业微信电脑版的列表宽), 可拖到 240-420, 记本机
 const LIST_RESIZE: PaneResize = { key: STORAGE_CHAT_LIST_W, css: CHAT_LIST_CSS, min: 240, max: 420 };

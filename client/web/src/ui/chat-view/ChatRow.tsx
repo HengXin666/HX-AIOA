@@ -76,7 +76,7 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
       {...swipe.handlers}
       data-point={onSwipe ? POINT_MESSAGE_SWIPE : undefined}
       style={onSwipe ? { touchAction: "pan-y" } : undefined}
-      className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2.5 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-3" : "mt-0.5"}`}
+      className={`aioa-msg group relative flex min-w-0 flex-1 gap-2.5 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-3" : "mt-0.5"}`}
     >
       {swipe.offset < 0 && (
         <span aria-hidden data-swipe={swipe.armed ? "armed" : "pull"} className={`absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full transition-colors ${swipe.armed ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`} style={{ opacity: Math.min(1, -swipe.offset / 48) }}>

@@ -1,14 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { lazyPreload } from "../core/cache";
 import { useLayout, type Layout } from "../app/hooks";
 import { useLoc, type AreaId, type Loc } from "../app/router";
 import { SHELL_INSET } from "../core/constants";
@@ -19,16 +12,16 @@ import { AppSidebar, TopBar } from "./shell/Sidebar";
 
 export type AreaProps = { loc: Loc; layout: Layout };
 
-// 每个栏一个包, 进栏才加载; 栏内的列表 / 详情 / 检查栏由栏自己排 (见 ui/kit/Panes.tsx)
+// 每个栏一个包, 登录后空闲时全部预载 (#738), 切栏不再等包; 栏内的列表 / 详情 / 检查栏由栏自己排 (见 ui/kit/Panes.tsx)
 const PAGES: Record<AreaId, ComponentType<AreaProps>> = {
-  overview: lazy(() => import("./overview")),
-  chat: lazy(() => import("./chat")),
-  agent: lazy(() => import("./agent")),
-  res: lazy(() => import("./res")),
-  plugins: lazy(() => import("./space")),
-  me: lazy(() => import("./me")),
+  overview: lazyPreload(() => import("./overview")),
+  chat: lazyPreload(() => import("./chat")),
+  agent: lazyPreload(() => import("./agent")),
+  res: lazyPreload(() => import("./res")),
+  plugins: lazyPreload(() => import("./space")),
+  me: lazyPreload(() => import("./me")),
 };
-const CommandPalette = lazy(() => import("./CommandPalette"));
+const CommandPalette = lazyPreload(() => import("./CommandPalette"));
 
 // 电脑: HX-UI 侧栏 + 顶栏 + 栏内容; 手机宽度在 App 层就换成了下载页 (AppGate)
 export function Shell() {
@@ -62,11 +55,8 @@ export function Shell() {
         <TopBar area={loc.area} onSearch={() => setPalette(true)} />
         <div className="flex min-h-0 flex-1">
           <Lazy>
-            {/* 切栏淡入 (#175) */}
-            <div
-              key={loc.area}
-              className="aioa-fade flex min-h-0 min-w-0 flex-1"
-            >
+            {/* 切栏直接换内容, 不从透明淡入 (#738: 淡入就是先空后有) */}
+            <div key={loc.area} className="flex min-h-0 min-w-0 flex-1">
               <Page loc={loc} layout={layout} />
             </div>
           </Lazy>

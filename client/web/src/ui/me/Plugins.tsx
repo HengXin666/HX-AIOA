@@ -4,6 +4,7 @@ import { Globe } from "lucide-react";
 import { useEffect, useState } from "react";
 import { kitToast } from "../kit/feedback";
 import * as plugins from "../../core/plugins";
+import { useCached } from "../../core/cache";
 import { Detail } from "./plugins/Detail";
 import { Sources } from "./plugins/Sources";
 import { MarketGrid } from "./plugins/Market";
@@ -15,7 +16,7 @@ import { KitLoading } from "../kit";
 export default function Plugins() {
   const [open, setOpen] = useState<string | null>(null);
   const [sources, setSources] = useState(false);
-  const [market, setMarket] = useState<Awaited<ReturnType<typeof plugins.list>> | null>(null);
+  const [market, setMarket] = useCached<Awaited<ReturnType<typeof plugins.list>> | null>("plugins.market", null);
   const [error, setError] = useState<string | null>(null);
   const [dev, setDev] = useState<boolean | null>(null);
   const [rev, bump] = plugins.usePluginRev();

@@ -6,6 +6,7 @@ import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { loadProfile } from "../../core/account";
 import { LOCALE } from "../../core/constants";
+import { useCached } from "../../core/cache";
 import { saveFace } from "../../core/face-save";
 import { PersonAvatarEdit, PersonAvatar } from "../people/PersonAvatar";
 import { KitEntityHead, KIT_ENTITY_FACE, KitLoading } from "../kit";
@@ -17,10 +18,9 @@ const ROLE: Record<string, string> = { owner: "主人", admin: "管理员", memb
 export default function Profile({ arg }: { owner: boolean; arg?: string }) {
   const me = useUser();
   const id = arg || me?.id || "";
-  const [p, setP] = useState<UserProfile | null>(null);
+  const [p, setP] = useCached<UserProfile | null>(`profile:${id}`, null);
   const [err, setErr] = useState("");
   useEffect(() => {
-    setP(null);
     setErr("");
     if (id) void loadProfile(id).then(setP, (e) => setErr(errText(e)));
   }, [id]);

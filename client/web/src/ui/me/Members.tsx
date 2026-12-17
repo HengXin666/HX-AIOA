@@ -11,6 +11,7 @@ import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { approveUser, createInvite, deleteUser, dropInvite, listInvites, listUsers, patchUser } from "../../core/account";
 import { LOCALE } from "../../core/constants";
+import { useCached } from "../../core/cache";
 import { useProjects } from "../../core/projects";
 import { inviteWorkspaces, workspaceName } from "../project/admin-model";
 import { PersonAvatar } from "../people/PersonAvatar";
@@ -24,8 +25,8 @@ const copy = (t: string) => void kitCopy(t, "邀请码已复制");
 // 成员与邀请 (对照安卓 me-members, 主人 / 管理员可见)
 export default function Members() {
   const me = useUser();
-  const [users, setUsers] = useState<UserPublic[] | null>(null);
-  const [invites, setInvites] = useState<InviteInfo[] | null>(null);
+  const [users, setUsers] = useCached<UserPublic[] | null>("users", null);
+  const [invites, setInvites] = useCached<InviteInfo[] | null>("invites", null);
   const [approval, setApproval] = useState(false);
   const { view } = useProjects();
   const wsChoices = inviteWorkspaces(view);

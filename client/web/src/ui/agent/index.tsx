@@ -2,7 +2,8 @@ import type { PromptOption, TaskSnapshot } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Code } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyPreload } from "../../core/cache";
 import { useInbox } from "../../agentgui/hooks";
 import { useFeed, useLinkState, useUser } from "../../app/hooks";
 import { feed } from "../../core/feed";
@@ -16,7 +17,7 @@ const rank = (t: TaskSnapshot) => (t.state === "waiting" ? 0 : t.state === "runn
 type Ask = { task: TaskSnapshot; option: PromptOption };
 
 // 编程工作台 (#126) 单独一个包, 进 #/agent/gui 才加载
-const AgentGui = lazy(() => import("./gui"));
+const AgentGui = lazyPreload(() => import("./gui"));
 
 export default function AgentArea(props: AreaProps) {
   if (props.loc.path[0] === "gui")

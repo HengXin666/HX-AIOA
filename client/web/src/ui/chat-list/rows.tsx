@@ -46,7 +46,7 @@ export function ConvRow({ c, last, active, pinned, ctx }: { c: ChatMeta; last?: 
   const mode = ctx.nv.modeOf(c.channel);
   const tags = tagsOf(c.channel);
   return (
-    <li className="aioa-rise group relative" data-chat={c.channel}>
+    <li className="group relative" data-chat={c.channel} onPointerEnter={() => chats.warm([c.channel])}>
       <a
         href={href({ name: "chat", channel: c.channel })}
         onContextMenu={menu.open(() => items(c, unread))}

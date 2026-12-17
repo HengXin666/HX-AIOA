@@ -17,7 +17,7 @@ import {
 } from "@hx-aioa/protocol";
 import { api, apiRaw, currentUser, fill } from "./auth";
 import { cacheGet, cachePut } from "./cache";
-import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, MEMO_GROUP, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
+import { CACHE_KEEP, CACHE_WRITE_DELAY_MS, DEVICE_PREFIX, WARM_CHATS, MEMO_GROUP, PAGE_SIZE, READ_DELAY_MS, RECENT_SIZE } from "./constants";
 import { Emitter } from "./emitter";
 import { link, type Frame } from "./link";
 import { upload } from "./files";
@@ -61,6 +61,7 @@ class ChatStore {
   private timers = new Map<string, ReturnType<typeof setTimeout>>();
   // 只在本机删掉的消息位置 (安卓 hideLocal): 翻页, 补拉, 推送都不再显示
   private hidden = new Set<number>();
+  private warming = new Set<string>();
 
   snapshot = (): Snapshot => this.snap;
   thread = (channel: string): Thread | undefined => this.threads.get(channel);
@@ -131,6 +132,17 @@ class ChatStore {
     this.threads.set(channel, { items: mergeSeq(got, keep), loaded: true, more: full, synced: true, ...(after !== undefined && n !== undefined ? { gap: { after, n } } : {}) });
     this.saveThread(channel);
     this.bump();
+  }
+
+  // 预取 (#738): 启动后最近几个群, 列表里悬停的那一个; 只取还没和服务端对过的, 打开时消息与页头一起出
+  warm(channels: string[] = this.ordered().slice(0, WARM_CHATS).map((c) => c.channel)): void {
+    for (const ch of channels) {
+      if (this.threads.get(ch)?.synced || this.warming.has(ch)) continue;
+      this.warming.add(ch);
+      void this.loadThread(ch)
+        .catch(() => undefined)
+        .finally(() => this.warming.delete(ch));
+    }
   }
 
   async patch(channel: string, p: ChatPatch): Promise<void> {

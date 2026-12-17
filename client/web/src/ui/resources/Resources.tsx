@@ -6,12 +6,13 @@ import { NavIcon } from "../shell/NavIcon";
 import { CfUsagePage } from "./CfUsage";
 import { GithubPage } from "./Github";
 import { HostsPage } from "./Hosts";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyPreload } from "../../core/cache";
 import { nav, useLoc } from "../../app/router";
 
-const DriveView = lazy(() => import("../drive/DriveView"));
-const TermPage = lazy(() => import("../term/TermPage"));
-const DockerPage = lazy(() => import("../docker/DockerPage"));
+const DriveView = lazyPreload(() => import("../drive/DriveView"));
+const TermPage = lazyPreload(() => import("../term/TermPage"));
+const DockerPage = lazyPreload(() => import("../docker/DockerPage"));
 
 // #/res/drive/<目录...>: 目录逐级成段, 刷新与收藏地址都能回到同一目录 (#186, 原在 #/overview/drive)
 function DriveTab() {

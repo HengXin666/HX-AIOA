@@ -9,6 +9,7 @@ import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { bindGithub, loadGithubBinding, setGithubShow, unbindGithub } from "../../core/account";
 import { LOCALE } from "../../core/constants";
+import { useCached } from "../../core/cache";
 import { errText, Group, Row } from "./parts";
 import { KitLoading, KitConfirm } from "../kit";
 
@@ -17,7 +18,7 @@ const NEW_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo,read:u
 // #189: 每个账号自己接入 GitHub; 令牌只上传一次, 服务端加密存库, 页面只看得到 login
 export default function GithubBind({ owner }: { owner: boolean }) {
   const user = useUser();
-  const [b, setB] = useState<GithubBinding | null>(null);
+  const [b, setB] = useCached<GithubBinding | null>("github", null);
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => void loadGithubBinding().then(setB, (e) => kitToast.error(errText(e))), []);

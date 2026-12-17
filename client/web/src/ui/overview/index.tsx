@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import { lazyPreload } from "../../core/cache";
 import { nav } from "../../app/router";
 import { PageHeader } from "../kit/Panes";
 import Overview from "./Overview";
 import type { AreaProps } from "../Shell";
 
-const TodoBoard = lazy(() =>
+const TodoBoard = lazyPreload(() =>
   import("../todo/TodoBoard").then((m) => ({ default: m.TodoBoard })),
 );
 

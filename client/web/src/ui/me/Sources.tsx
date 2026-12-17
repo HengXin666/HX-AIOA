@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
+import { useCached } from "../../core/cache";
 import { shortTime } from "../ChatList";
 import { errText, Group } from "./parts";
 import { KitLoading, KitConfirm, KitChips } from "../kit";
@@ -28,8 +29,8 @@ const withKey = (url: string, key: string) => `${url}${url.includes("?") ? "&" :
 
 // 数据源与接入总览 (对照安卓 me-src / me-src-add / me-src-done / me-integ, 主人可见)
 export default function Sources() {
-  const [sources, setSources] = useState<SourceInfo[] | null>(null);
-  const [integ, setInteg] = useState<Integration[]>([]);
+  const [sources, setSources] = useCached<SourceInfo[] | null>("sources", null);
+  const [integ, setInteg] = useCached<Integration[]>("integrations", []);
   const [adding, setAdding] = useState(false);
   const [done, setDone] = useState<SourceCreated | null>(null);
   const reload = () => {

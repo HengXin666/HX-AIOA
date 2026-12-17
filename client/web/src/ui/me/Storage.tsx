@@ -1,10 +1,10 @@
 import { FILE_THRESHOLD_MIN, PATH_FILES, PATH_FILES_MIGRATE, PATH_SETTINGS, SETTING_STORAGE, type FileStoreKind, type FileUsage, type MigrateJob, type StorageSettings } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { kitToast } from "../kit/feedback";
 import { api } from "../../core/auth";
-import { clearCache } from "../../core/cache";
+import { clearCache, useCached } from "../../core/cache";
 import { sizeText } from "../MessageParts";
 import { errText, Group, Row } from "./parts";
 import { KitLoading, KitConfirm, KitSegment } from "../kit";
@@ -31,8 +31,8 @@ export default function Storage({ owner }: { owner: boolean }) {
 }
 
 function Usage() {
-  const [u, setU] = useState<FileUsage | null>(null);
-  const [job, setJob] = useState<MigrateJob | null>(null);
+  const [u, setU] = useCached<FileUsage | null>("files", null);
+  const [job, setJob] = useCached<MigrateJob | null>("files.migrate", null);
   const reload = () => {
     void api<FileUsage>(PATH_FILES).then(setU, (e) => kitToast.error(errText(e)));
     void api<{ job: MigrateJob | null }>(PATH_FILES_MIGRATE).then((r) => setJob(r.job), () => undefined);

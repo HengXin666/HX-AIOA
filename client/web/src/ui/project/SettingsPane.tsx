@@ -1,11 +1,12 @@
 import { Button } from "@hx/ui/ui/button";
 import { X } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyPreload } from "../../core/cache";
 import { PageHeader } from "../kit/Panes";
 import { closeSettings, PROJECT_SETTINGS_SEG } from "./routes";
 
-const ProjectSettings = lazy(() => import("./ProjectSettings"));
-const WorkspaceSettings = lazy(() => import("./WorkspaceSettings"));
+const ProjectSettings = lazyPreload(() => import("./ProjectSettings"));
+const WorkspaceSettings = lazyPreload(() => import("./WorkspaceSettings"));
 
 /** 消息栏详情区里的项目设置 / 工作区设置 (#393): 对象名在第一组的标题上, 右上关掉回到列表。 */
 export default function SettingsPane({ seg, id }: { seg: string; id: string }) {

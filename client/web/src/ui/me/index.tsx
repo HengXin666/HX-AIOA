@@ -1,34 +1,35 @@
 import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users } from "lucide-react";
 import { useShares } from "../../core/shares";
-import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
+import { Suspense, type ComponentType, type ReactNode } from "react";
+import { lazyPreload } from "../../core/cache";
 import { useLinkState, useUser } from "../../app/hooks";
 import { link, nav } from "../../app/router";
 import { PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { KeyRound } from "lucide-react";
 import { PersonAvatar } from "../people/PersonAvatar";
-import { KitQuiet } from "../kit";
+import { KitLoading, KitQuiet } from "../kit";
 
 // hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
 type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
 // 对照安卓 "我的" (docs/client/android/settings-map.md): 代理, 保活, 系统权限, APK 更新在 Web 端去掉。
 // 这里只放账号与整个应用的设置; 项目, 工作区, 群的设置跟着对象走 (切换器, 群设置, #393)
 const PAGES: Page[] = [
-  { id: "account", label: "账号", icon: <UserRound />, group: "账号", load: lazy(() => import("./Account")) },
-  { id: "github", label: "GitHub", icon: <GitBranch />, group: "账号", load: lazy(() => import("./GithubBind")) },
-  { id: "profile", label: "个人信息", icon: <UserRound />, group: "账号", hidden: true, load: lazy(() => import("./Profile")) },
-  { id: "notify", label: "通知", icon: <Bell />, group: "常用", load: lazy(() => import("./Notify")) },
-  { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazy(() => import("./Look")) },
-  { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazy(() => import("./Sources")) },
-  { id: "senders", label: "系统发送者", icon: <Megaphone />, group: "数据", owner: true, load: lazy(() => import("./Senders")) },
-  { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", wide: true, load: lazy(() => import("./Plugins")) },
-  { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazy(() => import("./Shares")) },
-  { id: "ctx", label: "外接令牌", icon: <KeyRound />, group: "数据", load: lazy(() => import("./ctx/CtxPage")) },
-  { id: "storage", label: "存储", icon: <HardDrive />, group: "数据", load: lazy(() => import("./Storage")) },
-  { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazy(() => import("./Members")) },
-  { id: "prompts", label: "提示词", icon: <ScrollText />, group: "管理", owner: true, wide: true, load: lazy(() => import("./Prompts")) },
-  { id: "keys", label: "快捷键", icon: <Keyboard />, group: "系统", load: lazy(() => import("./About").then((m) => ({ default: m.Keys }))) },
-  { id: "about", label: "关于", icon: <Info />, group: "系统", load: lazy(() => import("./About")) },
+  { id: "account", label: "账号", icon: <UserRound />, group: "账号", load: lazyPreload(() => import("./Account")) },
+  { id: "github", label: "GitHub", icon: <GitBranch />, group: "账号", load: lazyPreload(() => import("./GithubBind")) },
+  { id: "profile", label: "个人信息", icon: <UserRound />, group: "账号", hidden: true, load: lazyPreload(() => import("./Profile")) },
+  { id: "notify", label: "通知", icon: <Bell />, group: "常用", load: lazyPreload(() => import("./Notify")) },
+  { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazyPreload(() => import("./Look")) },
+  { id: "sources", label: "数据源与接入", icon: <Database />, group: "数据", owner: true, load: lazyPreload(() => import("./Sources")) },
+  { id: "senders", label: "系统发送者", icon: <Megaphone />, group: "数据", owner: true, load: lazyPreload(() => import("./Senders")) },
+  { id: "plugins", label: "插件", icon: <Puzzle />, group: "数据", wide: true, load: lazyPreload(() => import("./Plugins")) },
+  { id: "shares", label: "共享", icon: <Share2 />, group: "数据", load: lazyPreload(() => import("./Shares")) },
+  { id: "ctx", label: "外接令牌", icon: <KeyRound />, group: "数据", load: lazyPreload(() => import("./ctx/CtxPage")) },
+  { id: "storage", label: "存储", icon: <HardDrive />, group: "数据", load: lazyPreload(() => import("./Storage")) },
+  { id: "members", label: "成员与邀请", icon: <Users />, group: "管理", admin: true, load: lazyPreload(() => import("./Members")) },
+  { id: "prompts", label: "提示词", icon: <ScrollText />, group: "管理", owner: true, wide: true, load: lazyPreload(() => import("./Prompts")) },
+  { id: "keys", label: "快捷键", icon: <Keyboard />, group: "系统", load: lazyPreload(() => import("./About").then((m) => ({ default: m.Keys }))) },
+  { id: "about", label: "关于", icon: <Info />, group: "系统", load: lazyPreload(() => import("./About")) },
 ];
 
 // 设置导航的宽度, 与 Agent GUI 设置导航 (w-52) 同宽; 右边内容占满剩下的宽度 (#393)
@@ -84,7 +85,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
       <PageHeader title={current.label} back={layout === "narrow" ? () => nav("me") : undefined} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={`flex w-full flex-col gap-4 p-3 pb-6 ${current.wide ? "" : "mx-auto max-w-2xl"}`}>
-          <Suspense fallback={null}>
+          <Suspense fallback={<KitLoading rows={6} />}>
             <Page owner={owner} arg={loc.path[1]} />
           </Suspense>
         </div>

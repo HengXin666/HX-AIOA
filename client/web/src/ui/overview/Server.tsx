@@ -141,7 +141,7 @@ function Device({
     <a
       href={href({ name: "res", tab: "hosts", id: h.subject })}
       onContextMenu={onContextMenu}
-      className={`aioa-rise group flex flex-col gap-2.5 rounded-xl border border-border bg-card/40 p-3 transition-all hover:-translate-y-px hover:border-foreground/15 hover:shadow-sm ${online ? "" : "opacity-60"}`}
+      className={`group flex flex-col gap-2.5 rounded-xl border border-border bg-card/40 p-3 transition-all hover:-translate-y-px hover:border-foreground/15 hover:shadow-sm ${online ? "" : "opacity-60"}`}
     >
       <div className="flex items-center gap-2">
         <span className="relative flex size-2 shrink-0">

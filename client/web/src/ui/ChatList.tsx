@@ -3,7 +3,8 @@ import { Button } from "@hx/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { CheckCheck, ChevronDown, ChevronRight, CircleDot, LogIn, MessageSquarePlus, Pin, Plus, Search, Star, Tag, Tags } from "lucide-react";
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
+import { lazyPreload } from "../core/cache";
 import { useChats, useLinkState, useUser } from "../app/hooks";
 import { chats, textOf, titleOf } from "../core/chats";
 import { TXT_EMPTY_CHATS, LOCALE } from "../core/constants";
@@ -16,7 +17,7 @@ import { ProjectSwitch } from "./chat-list/ProjectSwitch";
 import { ConvRow, DomainRow, type RowCtx } from "./chat-list/rows";
 import { KitChips, KitLoading } from "./kit";
 
-const Favorites = lazy(() => import("./chat/Favorites"));
+const Favorites = lazyPreload(() => import("./chat/Favorites"));
 
 const STATE_TEXT = { idle: "", connecting: "连接中", online: "", offline: "重连中" } as const;
 const OPEN_KEY = "aioa.chatList.open";

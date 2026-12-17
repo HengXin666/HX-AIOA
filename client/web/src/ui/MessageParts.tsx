@@ -1,14 +1,15 @@
 import { BUNDLE_VIA_DEPTH, fileSizeText, isCloudMediaHubUrl, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Download, ExternalLink, File as FileIcon, Layers, Maximize2 } from "lucide-react";
-import { createContext, lazy, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { lazyPreload } from "../core/cache";
 import { kitToast } from "./kit/feedback";
 import { downloadFile, fileUrl, openFile } from "../core/files";
 import { hubBlob, MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
 import { KitImageViewer, KitOverlay, type KitViewerAction } from "./kit";
 
-const BundleView = lazy(() => import("./chat/BundleView"));
+const BundleView = lazyPreload(() => import("./chat/BundleView"));
 
 const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
 export const MENTION_RE = /(@[^\s@,.!?，。!?]+)/g;

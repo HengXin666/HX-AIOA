@@ -10,7 +10,8 @@ import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
 import { convoEmpty } from "./ConvoEmpty";
 import { Copy, Info } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazyPreload } from "../../core/cache";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { landed, mergeLocal, settled, upsertEvent, withLive, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
 import { useUser, useVisible } from "../../app/hooks";
@@ -39,7 +40,7 @@ import { keepShown, useOlder, withOlder } from "./history";
 import { useCaEvents, useReplyPoll, useSafetyRefresh, useSettleReload, type CaEvents } from "./liveSync";
 import { err, without } from "./util";
 
-const ForwardDialog = lazy(() => import("../chat/ForwardDialog"));
+const ForwardDialog = lazyPreload(() => import("../chat/ForwardDialog"));
 
 // 会话列表 (含每个会话是否在工作) 页面开着时多久重取一次; 忙闲另由事件流实时给
 const PROJECTS_REFRESH_MS = 60_000;
