@@ -2,7 +2,7 @@
 @import "@hx/ui/tailwind.css";
 /* Agent GUI 工作台用 HX-UI 的 Agent 界面拓展包 (会话, 工具视图, 输入框) */
 @import "@hx/ui/agent.css";
-/* 字体: 拉丁与数字用 Geist (HX-UI 令牌首选), 中文用思源黑体可变字重; 两者都按 unicode-range 分片, 只下载页面用到的字 */
+/* 字体: 拉丁与数字用 Inter (multica 皮肤), 中文用思源黑体可变字重; 都按 unicode-range 分片, 只下载页面用到的字 */
 @import "@hx/ui/fonts.css";
 @import "@fontsource-variable/noto-sans-sc/wght.css";
 /* 皮肤覆盖与语义令牌 --sem-* 由 design/theme.json 生成 (#230) */
@@ -14,11 +14,14 @@
 @source not "../../../node_modules/@hx/ui/dist/interactions";
 @source not "../../../node_modules/@hx/ui/dist/blueprint";
 
-/* 字体与断点令牌: 全站只认这两套字体; 3xl 给 2K / 4K 大屏多排几列 */
+/* 断点令牌: 3xl 给 2K / 4K 大屏多排几列 */
 @theme {
-  --font-sans: "Geist Variable", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Noto Sans SC Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
   --breakpoint-3xl: 120rem;
+}
+/* 皮肤的 Inter 字体栈里插上思源黑体, 中文不落到系统字体; 写在皮肤令牌之后, 主题插件仍可在根元素上改 */
+:root {
+  --font-sans: "Inter Variable", "Inter", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* 只补 HX-UI 没有的: 全屏布局与安全区; 颜色一律用令牌类 */
@@ -30,7 +33,6 @@ body,
 body {
   overscroll-behavior: none;
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01";
 }
 /* AIOA Kit 特色背景的点阵色 (#214): 只用前景色的透明度, 暗色稍浓一点才看得见 */
 :root {
@@ -39,11 +41,10 @@ body {
 .dark {
   --kit-dot: color-mix(in oklab, var(--foreground) 9%, transparent);
 }
-/* 语义色作小字 (#727): 浅色底上 HX-UI 的橙 / 绿只有约 2:1 / 3.2:1, 文字加深到 >= 4.5:1 (同安卓 Minimal.light.warningText / successText);
-   只改文字类 text-sem-warning / text-sem-success, 曲线, 描边, 圆点仍用 --sem-*; 暗色同原色 */
+/* 语义色作小字 (#727): 浅色底上 HX-UI 的橙 / 绿太浅, 文字向前景色混深; 只改文字类 text-sem-warning / text-sem-success, 曲线, 描边, 圆点仍用 --sem-*; 暗色同原色 */
 :root {
-  --aioa-warning-text: #8b5909;
-  --aioa-success-text: #0f733c;
+  --aioa-warning-text: color-mix(in oklab, var(--sem-warning) 55%, var(--sem-text));
+  --aioa-success-text: color-mix(in oklab, var(--sem-success) 70%, var(--sem-text));
 }
 .dark {
   --aioa-warning-text: var(--sem-warning);
@@ -96,79 +97,10 @@ body {
     animation: none;
   }
 }
-/* 切换弹层的当前项目 (照安卓 WorkspaceTree 的 TreeLine, #437): 主色 16% 淡底 (Liuli.SELECTED_ALPHA), 不描边不发光, ✓ 用主色 */
-.aioa-current,
-[data-aioa-current] {
-  background: color-mix(in oklab, var(--aioa-accent) 16%, transparent);
-  box-shadow: none;
-}
-.aioa-current-mark {
-  color: var(--aioa-accent);
-}
-/* 分段 KitSegment (照安卓 KitPicker.kt, 琉璃 panel.css .liuli-seg): 底板字色 8%, 项间不描边, 选中项是主色容器色 (同自己的气泡) + 中粗字, 切换 140ms */
-/* 开关开启 (#723 评审, 同安卓 FlatSwitch): 两种主题都是主色轨道 + 白圆钮, 不靠圆钮位置分辨 */
-[role="switch"][data-slot="switch"][data-state="checked"] {
-  background: var(--aioa-accent);
-}
-[role="switch"][data-slot="switch"][data-state="checked"] > [data-slot="switch-thumb"] {
-  background: #fff;
-}
-[data-aioa-seg] {
-  --seg-on: color-mix(in oklab, var(--aioa-accent) 16%, var(--background));
-  --seg-on-text: var(--foreground);
-  gap: 2px;
-  padding: 3px;
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
-  box-shadow: none;
-}
-.dark [data-aioa-seg] {
-  --seg-on: color-mix(in oklab, var(--aioa-accent) 34%, var(--background));
-  --seg-on-text: color-mix(in oklab, var(--aioa-accent) 22%, var(--foreground));
-}
-[data-aioa-seg] > [data-slot="toggle-group-item"] {
-  height: 2rem;
-  border: 0;
-  border-radius: 9px;
-  box-shadow: none;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-weight: 400;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease;
-}
-[data-aioa-seg] > [data-slot="toggle-group-item"]:hover {
-  color: var(--foreground);
-}
-[data-aioa-seg] > [data-slot="toggle-group-item"][data-state="on"] {
-  background: var(--seg-on);
-  color: var(--seg-on-text);
-  font-weight: 500;
-}
-/* KitChips 选中态同安卓 Chip: 文字色实底 (深色白底黑字, 浅色黑底白字) + 中粗字, 不要描边; 悬停只是淡底, 与选中一眼分开 */
-[data-aioa-chips] [data-slot="chip"] {
-  font-weight: 400;
-}
-[data-aioa-chips] [data-slot="chip"][data-state="on"] {
-  color: var(--background);
-  font-weight: 600;
-}
-[data-aioa-chips] [data-slot="chip-indicator"] {
-  background: var(--foreground);
-  box-shadow: none;
-}
-[data-aioa-chips] [data-slot="chip-ring"] {
-  display: none;
-}
-[data-aioa-chips] [data-slot="chip"][data-state="on"] [data-slot="chip-count"] {
-  background: color-mix(in oklab, var(--background) 20%, transparent);
-  color: var(--background);
-}
 /* 复制框 KitCopy field: HX-UI 里面有焦点就亮边 (focus-within), 鼠标点了复制也亮; 只在键盘焦点 (:focus-visible) 时亮。
    复制成功不换成功色边 (反馈是按钮上的 "已复制" 与 KitGlow 扫一次, 见 patterns/feedback.md), 失败的警示边照旧 */
 [data-slot="copy-field"]:focus-within:not(:has(:focus-visible)) {
-  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-shadow: 0 0 transparent;
 }
 [data-slot="copy-field"]:focus-within:not(:has(:focus-visible)):not([data-status="error"]),
 [data-slot="copy-field"][data-status="copied"]:not(:has(:focus-visible)) {
@@ -181,17 +113,13 @@ body {
    对方是比底亮一档的面, 自己是主色容器色 */
 :root {
   --chat-accent: var(--aioa-accent);
-  --chat-shadow: oklch(0 0 0 / 0.1);
-}
-.dark {
-  --chat-shadow: oklch(0 0 0 / 0.32);
 }
 .aioa-msg-bubble {
   --chat-bg: var(--muted);
   border-radius: 1rem;
   background: var(--chat-bg);
   color: var(--foreground);
-  box-shadow: 0 1px 2px var(--chat-shadow);
+  box-shadow: var(--shadow-soft);
 }
 .aioa-msg-bubble[data-mine] {
   --chat-bg: color-mix(in oklab, var(--chat-accent) 16%, var(--background));
@@ -202,7 +130,7 @@ body {
 }
 .aioa-msg-bubble[data-hit] {
   background: color-mix(in oklab, var(--warning) 16%, var(--chat-bg));
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--warning) 45%, transparent), 0 1px 2px var(--chat-shadow);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--warning) 45%, transparent), var(--shadow-soft);
 }
 .aioa-msg-bubble:not([data-mine]) {
   border-top-left-radius: 6px;
@@ -247,11 +175,11 @@ body {
   line-height: 1.125rem;
 }
 .aioa-composer {
-  box-shadow: 0 0 0 1px var(--border), 0 6px 24px -8px var(--chat-shadow);
+  box-shadow: 0 0 0 1px var(--border), var(--shadow-soft);
   transition: box-shadow 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .aioa-composer:focus-within {
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--chat-accent) 40%, transparent), 0 0 18px color-mix(in oklab, var(--chat-accent) 16%, transparent), 0 6px 24px -8px var(--chat-shadow);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--chat-accent) 40%, transparent), 0 0 18px color-mix(in oklab, var(--chat-accent) 16%, transparent), var(--shadow-soft);
 }
 .aioa-send {
   background: var(--chat-accent);

@@ -84,7 +84,7 @@ export function AccountPeek({
       />
       {(activity || session) && (
         <div className="flex flex-col gap-0.5 rounded-lg bg-muted/60 px-2.5 py-2 text-xs">
-          {activity && <span className="font-medium text-sky-600 dark:text-sky-400">{activity}</span>}
+          {activity && <span className="font-medium text-info">{activity}</span>}
           {session && <span className="truncate text-muted-foreground">会话: {session}</span>}
           {running > 0 && <span className="text-muted-foreground">{running} 条回复进行中</span>}
         </div>
@@ -105,7 +105,7 @@ export function AccountPeek({
                   <span className="tabular-nums text-muted-foreground">{m.unit === "percent" ? `已用 ${Math.round(used)}%` : `${short(m.used)} / ${short(m.limit)} · ${Math.round(used)}%`}</span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                  <div className={`h-full rounded-full ${used >= 95 ? "bg-red-500" : used >= 80 ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${Math.max(used, 1.5)}%` }} />
+                  <div className={`h-full rounded-full ${used >= 95 ? "bg-destructive" : used >= 80 ? "bg-warning" : "bg-success"}`} style={{ width: `${Math.max(used, 1.5)}%` }} />
                 </div>
                 {m.resetAt ? (
                   <span className="text-[11px] tabular-nums text-muted-foreground">

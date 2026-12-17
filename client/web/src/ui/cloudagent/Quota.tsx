@@ -24,10 +24,10 @@ const BANDS: Array<[number, QuotaBand]> = [
   [5, "critical"],
 ];
 export const BAND_BAR: Record<QuotaBand, string> = {
-  healthy: "bg-emerald-500",
-  watch: "bg-amber-400/70",
-  low: "bg-amber-500",
-  critical: "bg-red-500",
+  healthy: "bg-success",
+  watch: "bg-warning/70",
+  low: "bg-warning",
+  critical: "bg-destructive",
   unavailable: "bg-muted-foreground/40",
 };
 const HOUR = 3_600_000;

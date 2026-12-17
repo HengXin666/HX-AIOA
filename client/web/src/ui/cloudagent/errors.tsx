@@ -23,10 +23,10 @@ export function friendly(e: unknown): string {
 /** 403 的提示条: 直接给换 IP 与重试 */
 export function ForbiddenNotice({ onRotate, onRetry, rotating }: { onRotate: () => void; onRetry: () => void; rotating?: boolean }) {
   return (
-    <Alert className="border-amber-500/30 bg-amber-500/10">
+    <Alert className="border-warning/30 bg-warning/10">
       <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2 text-foreground">
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          <ShieldAlert className="size-4 shrink-0 text-amber-500" />
+          <ShieldAlert className="size-4 shrink-0 text-warning" />
           <span>{FORBIDDEN_TEXT}, 换一个可用 IP 后重试。</span>
         </span>
         <span className="flex shrink-0 gap-2">

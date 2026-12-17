@@ -58,9 +58,9 @@ export function AvatarImage({ index, mood = "idle", size = 32 }: { index: number
       <img src={AVATARS[index]} alt="" draggable={false} loading="lazy" decoding="async" width={size} height={size} className={`relative size-full rounded-full object-cover ${RING[mood]}`} />
       {mood === "error" && <span aria-hidden className="absolute bottom-0 right-0 size-2.5 rounded-full bg-destructive ring-2 ring-background" />}
       {mood === "working" && size >= 36 && (
-        <span aria-hidden className="absolute -right-1 -top-1 flex items-center gap-[2px] rounded-full bg-sky-500 px-1 py-[3px] shadow ring-2 ring-background">
+        <span aria-hidden className="absolute -right-1 -top-1 flex items-center gap-[2px] rounded-full bg-info px-1 py-[3px] shadow ring-2 ring-background">
           {[0, 1, 2].map((i) => (
-            <span key={i} className="ca-dot block size-[3px] rounded-full bg-white" style={{ animationDelay: `${i * 0.15}s` }} />
+            <span key={i} className="ca-dot block size-[3px] rounded-full bg-background" style={{ animationDelay: `${i * 0.15}s` }} />
           ))}
         </span>
       )}

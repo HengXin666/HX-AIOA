@@ -37,7 +37,7 @@ const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <ThemeProvider defaultMode="system" defaultSkin="quiet">
+      <ThemeProvider defaultMode="system" defaultSkin="multica">
         {/* HX-UI 的动效组件 (图表, 骨架, 弹层) 一律用 m.*, 要根部的 MotionProvider 加载特性, 否则停在初始态 */}
         <MotionProvider>
           <ThemeHost />
