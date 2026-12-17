@@ -2,7 +2,7 @@ import { DM_PROJECT_ID, DM_PROJECT_NAME, PATH_AVATAR, PATH_SETTINGS } from "@hx-
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { useTheme } from "@hx/ui/theme";
 import { Button } from "@hx/ui/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
+import { Collapsible, CollapsibleContent } from "@hx/ui/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import {
   Sidebar,
@@ -34,6 +34,9 @@ import {
   ChevronsUpDown,
   Cloud,
   Container,
+  Bot,
+  GitPullRequest,
+  Languages,
   Copy,
   FolderGit2,
   FolderTree,
@@ -81,6 +84,8 @@ import { AppSidebar } from "./Sidebar";
 //       #/proto/sidebar/builder/<expanded|icon>/<块,块,...>   块: sw status p:<去处> n:<区域> tree recent acct h:<标题> hr
 // v5 (主人清单): 去掉搜索; 状态卡紧凑居中; 分组标题可折叠 (multica); 消息 → 收件箱 (带未读); 去掉参与者; 资源下加插件;
 // 顶部切换器列工作区 (新手村, HX-OA...), 项目段只列当前工作区的项目组。
+// v6 (主人清单): 状态卡按内容宽的紧凑芯片; 侧栏 240px (multica --sidebar-width 15rem); 所有行同一左缘 (12px 内边距, 16px 图标框);
+// 项目 / 最近会话 标题同工作台可折叠 (收起整段隐藏, 后面上移); 插件行带 chevron 竖排展开插件列表。
 const VARIANTS = ["after", "compare", "before", "builder"] as const;
 const STATES = ["expanded", "icon"] as const;
 const PLACES = ["chat", "res", "plugins"] as const;
@@ -132,6 +137,7 @@ mockApi(MOCK_USERS[0]!, (path, init, url) => {
 });
 
 async function boot(): Promise<void> {
+  localStorage.setItem("aioa.nav.recent.open", "1"); // 折叠由本原型的标题管
   if (!location.hash.startsWith(`#/${BASE.join("/")}`)) location.hash = hrefOf(parse(""));
   await mockSignIn();
   chats.attach();
@@ -166,7 +172,16 @@ const ENTRIES: Entry[] = [
       { label: "插件空间", icon: LayoutGrid },
     ],
   },
-  { at: "plugins", label: "插件", icon: Puzzle },
+  {
+    at: "plugins",
+    label: "插件",
+    icon: Puzzle,
+    subs: [
+      { label: "GitHub PR 助手", icon: GitPullRequest },
+      { label: "翻译", icon: Languages },
+      { label: "日报 Agent", icon: Bot },
+    ],
+  },
 ];
 
 // multica 暗色 token (v3 抽出的 tokens.css .dark), 只覆盖 HX-UI 侧栏读的 CSS 变量
@@ -180,8 +195,9 @@ const MC_DARK = {
   "--muted-foreground": "oklch(0.705 0.015 286.067)",
   "--background": "oklch(0.148 0.005 285.823)",
   "--radius": "0.5rem",
-  "--sidebar-width": "17.5rem",
+  "--sidebar-width": "15rem",
 } as CSSProperties;
+const SIDEBAR_W = { "--sidebar-width": "15rem" } as CSSProperties;
 
 // 整栏皮肤 = multica PANEL_ROW_CLASS, 作用到所有菜单行 (含 ProjectTree / Recent 里的): 32px 行, 8px 圆角, 14px 字, 常态灰,
 // 悬停 surface-hover 白字, 选中 surface-selected, 图标 16px stroke 2, 150ms; 分组标题 12px medium 灰; 计数 12px faint; 子菜单 multica 缩进线。
@@ -213,7 +229,7 @@ function ProjectSwitcher() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <SidebarMenuButton data-tall size="lg" tooltip={`切换工作区 (当前 ${ws?.name ?? DM_PROJECT_NAME})`} className={`h-12 gap-2.5 px-2 ${TALL_HOVER}`}>
+            <SidebarMenuButton data-tall size="lg" tooltip={`切换工作区 (当前 ${ws?.name ?? DM_PROJECT_NAME})`} className={`h-12 gap-2.5 px-3 ${TALL_HOVER}`}>
               {ws ? <WorkspaceFace ws={ws} /> : <MessageSquare className="size-4" />}
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-sm font-semibold text-foreground">{ws?.name ?? DM_PROJECT_NAME}</span>
@@ -239,21 +255,19 @@ function ProjectSwitcher() {
   );
 }
 
-// 紧凑状态卡: 标签一行, 数字居中 (横竖都居中); 细目进提示
+// 紧凑状态芯片 (multica 计数芯片): 按内容宽, 一行 图标 · 标签 · 数字 · 点; 细目进提示
 function StatusCell({ icon: Icon, label, n, note, tone }: { icon: LucideIcon; label: string; n: number; note: string; tone: "destructive" | "success" }) {
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem className="w-auto">
       <SidebarMenuButton
         data-tall
         tooltip={`${label} ${n}: ${note}`}
-        className={`h-14 flex-col items-center justify-center gap-0.5 border border-sidebar-border px-2 py-1.5 text-center ${TALL_HOVER}`}
+        className={`h-7 w-auto gap-1 border border-sidebar-border px-1.5 text-xs ${TALL_HOVER}`}
       >
-        <span className="flex items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <Icon className="size-3.5 stroke-2" />
-          <span className="group-data-[collapsible=icon]:hidden">{label}</span>
-          <LiveDot tone={tone} live={tone === "success"} />
-        </span>
-        <span className={`text-base leading-5 font-semibold tabular-nums group-data-[collapsible=icon]:hidden text-foreground`}>{n}</span>
+        <Icon className="size-3.5! stroke-2" />
+        <span className="font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">{label}</span>
+        <span className="font-semibold tabular-nums text-foreground group-data-[collapsible=icon]:hidden">{n}</span>
+        <LiveDot tone={tone} live={tone === "success"} />
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -261,7 +275,7 @@ function StatusCell({ icon: Icon, label, n, note, tone }: { icon: LucideIcon; la
 
 function StatusPair() {
   return (
-    <SidebarMenu className="grid grid-cols-2 gap-3! group-data-[collapsible=icon]:grid-cols-1">
+    <SidebarMenu className="flex-row flex-nowrap gap-1! group-data-[collapsible=icon]:flex-col">
       <StatusCell icon={BellRing} label="需要我" n={CONFIRMS + TODOS} note={`${CONFIRMS} 确认 · ${TODOS} 待办`} tone="destructive" />
       <StatusCell icon={Activity} label="进行中" n={RUNNING} note="Agent 任务" tone="success" />
     </SidebarMenu>
@@ -269,15 +283,26 @@ function StatusPair() {
 }
 
 // 一个可展开的条目: V1 去处 和 nav.tsx 条目共用
+// 不用 CollapsibleTrigger asChild: 它把 data-slot 换成 collapsible-trigger, 行丢了皮肤, 左缘错位 (v5 的资源行)
 function Branch({ e, active, go, badge }: { e: Entry; active: boolean; go: (at: string) => void; badge?: ReactNode }) {
+  const [open, setOpen] = useState(active);
+  const subs = e.subs ?? [];
   const head = (
-    <SidebarMenuButton isActive={active} tooltip={e.label} onClick={() => go(e.at)}>
+    <SidebarMenuButton
+      isActive={active && !subs.length}
+      tooltip={e.label}
+      aria-expanded={subs.length ? open : undefined}
+      onClick={() => {
+        if (subs.length) setOpen(!open);
+        go(e.at);
+      }}
+    >
       <e.icon />
       <span>{e.label}</span>
     </SidebarMenuButton>
   );
   const count = badge ?? e.count;
-  if (!e.subs?.length)
+  if (!subs.length)
     return (
       <SidebarMenu>
         <SidebarMenuItem>
@@ -288,18 +313,18 @@ function Branch({ e, active, go, badge }: { e: Entry; active: boolean; go: (at: 
     );
   return (
     <SidebarMenu>
-      <Collapsible asChild open={active} onOpenChange={(o) => go(o ? e.at : "chat")}>
+      <Collapsible asChild open={open}>
         <SidebarMenuItem>
-          <CollapsibleTrigger asChild>{head}</CollapsibleTrigger>
+          {head}
           {count ? <SidebarMenuBadge className="right-8">{count}</SidebarMenuBadge> : null}
-          <ChevronRight className={`pointer-events-none absolute top-2 right-2 size-4 text-muted-foreground transition-transform duration-150 group-data-[collapsible=icon]:hidden ${active ? "rotate-90" : ""}`} />
+          <ChevronRight className={`pointer-events-none absolute top-2 right-2 size-4 text-muted-foreground transition-transform duration-150 group-data-[collapsible=icon]:hidden ${open ? "rotate-90" : ""}`} />
           <CollapsibleContent>
             <SidebarMenuSub>
-              {e.subs.map((s, i) => (
+              {subs.map((s, i) => (
                 <SidebarMenuSubItem key={s.label}>
                   <SidebarMenuSubButton isActive={active && i === 0}>
                     <s.icon />
-                    <span>{s.label}</span>
+                    <span className="truncate">{s.label}</span>
                   </SidebarMenuSubButton>
                 </SidebarMenuSubItem>
               ))}
@@ -321,16 +346,15 @@ function UnreadBadge({ n }: { n: number }) {
 }
 
 // 项目段: 只列当前工作区的项目组 (星标与当前在前, 其余收进 "更多"); 切工作区在顶部切换器
-function CurrentGroups() {
+function CurrentGroups({ shut }: { shut: boolean }) {
   const { view, current } = useProjects();
   const [more, setMore] = useState(false);
   const cur = findProject(view, current);
   const node = workspaceTree(view).find((n) => n.workspace.id === cur?.workspace);
-  if (!node) return null;
+  if (!node || shut) return null;
   const sec = treeSections([node], starredProjects(view), current, new Map(), more ? new Set([node.workspace.id]) : new Set())[0]!;
   return (
     <SidebarGroup className="px-2 py-0 group-data-[collapsible=icon]:hidden">
-      <SidebarGroupLabel className="mt-3">项目</SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu>
           {sec.shown.map((p) => (
@@ -370,7 +394,7 @@ function Account() {
     <div className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
       <SidebarMenu className="min-w-0 flex-1">
         <SidebarMenuItem>
-          <SidebarMenuButton data-tall size="lg" tooltip={user?.display} className={`h-12 gap-2.5 px-2 ${TALL_HOVER}`}>
+          <SidebarMenuButton data-tall size="lg" tooltip={user?.display} className={`h-12 gap-2.5 px-3 ${TALL_HOVER}`}>
             {user && <PersonAvatar uid={user.id} name={user.display} size="sm" online />}
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-sm font-medium text-foreground">{user?.display}</span>
@@ -421,8 +445,25 @@ function SectionHead({ label, first, shut, flip }: { label: string; first: boole
 function Block({ t, at, go, first, shut, flip }: { t: Token; at: string; go: (at: string) => void; first: boolean; shut: boolean; flip: () => void }) {
   if (t === "sw") return <ProjectSwitcher />;
   if (t === "status") return <div className="px-2 py-1">{<StatusPair />}</div>;
-  if (t === "tree") return <CurrentGroups />;
-  if (t === "recent") return <Recent />;
+  if (t === "tree")
+    return (
+      <>
+        <SectionHead label="项目" first={first} shut={shut} flip={flip} />
+        <CurrentGroups shut={shut} />
+      </>
+    );
+  if (t === "recent")
+    return (
+      <>
+        <SectionHead label="最近会话" first={first} shut={shut} flip={flip} />
+        {/* Recent 自带的标题和 "列表" 藏掉, 用同款标题; 行仍是 Recent 的 */}
+        {!shut && (
+          <div className="group-data-[collapsible=icon]:hidden [&_[data-slot=sidebar-group-action]]:hidden [&_[data-slot=sidebar-group-label]]:hidden [&>[data-slot=sidebar-group]]:py-0">
+            <Recent />
+          </div>
+        )}
+      </>
+    );
   if (t === "acct") return <Account />;
   if (t === "hr") return <SidebarSeparator className="mx-3 my-2" />;
   if (t.startsWith("h:")) return <SectionHead label={t.slice(2)} first={first} shut={shut} flip={flip} />;
@@ -514,7 +555,7 @@ function ProposedSidebar({ layout, at, go }: { layout: Token[]; at: string; go: 
 function Frame({ title, note, open, onOpen, children }: { title: string; note: string; open: boolean; onOpen: (o: boolean) => void; children: ReactNode }) {
   return (
     <div style={MC_DARK} className="relative h-svh w-[25rem] shrink-0 overflow-hidden border-r border-border bg-background [transform:translateZ(0)]">
-      <SidebarProvider open={open} onOpenChange={onOpen} className="h-full min-h-0" style={{ "--sidebar-width": "17.5rem" } as CSSProperties}>
+      <SidebarProvider open={open} onOpenChange={onOpen} className="h-full min-h-0" style={SIDEBAR_W}>
         {children}
         <SidebarInset className="min-w-0 justify-center">
           <KitQuiet hint={note}>{title}</KitQuiet>
@@ -621,7 +662,7 @@ function Builder({ v, go }: { v: View; go: (patch: Partial<View>) => void }) {
               if (i >= 0 && layout[i]?.startsWith("h:")) rename(i);
             }}
           >
-            <SidebarProvider open={open} onOpenChange={(o) => go({ state: o ? "expanded" : "icon" })} className="h-full min-h-0" style={{ "--sidebar-width": "17.5rem" } as CSSProperties}>
+            <SidebarProvider open={open} onOpenChange={(o) => go({ state: o ? "expanded" : "icon" })} className="h-full min-h-0" style={SIDEBAR_W}>
               <EditCtx.Provider value={ed}>
                 <ProposedSidebar layout={layout} at="chat" go={() => undefined} />
               </EditCtx.Provider>
