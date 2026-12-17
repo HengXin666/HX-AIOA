@@ -1,5 +1,7 @@
 import type { AgentStatus, Envelope, Overview, OverviewItem, Priority, TaskSnapshot, UserActionKind } from "@hx-aioa/protocol";
-import { ACT_QUEUED, AID_LENGTH, LAYER_MAX, TXT_ACT_FAILED, TXT_ACT_OFFLINE, TXT_ACT_QUEUED } from "./constants";
+import { currentUser } from "./auth";
+import { cacheGet, cachePut } from "./cache";
+import { ACT_QUEUED, AID_LENGTH, CACHE_FEED, CACHE_WRITE_DELAY_MS, LAYER_MAX, TXT_ACT_FAILED, TXT_ACT_OFFLINE, TXT_ACT_QUEUED } from "./constants";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 import { noteChannels, placedEv, placedTask, taskOf } from "./task-channel";
@@ -20,16 +22,23 @@ export type FeedSnapshot = {
 };
 
 const EMPTY: FeedSnapshot = { loaded: false, generatedAt: 0, layers: {}, tasks: {}, agents: [], pending: {}, taskChannel: {}, notice: null, version: 0 };
+// 上次的快照按账号存本机: 侧栏 需要我 / 进行中 与总览首屏先画它, 服务端快照到了再换 (#736)
+type Cached = Pick<FeedSnapshot, "generatedAt" | "layers" | "tasks" | "taskChannel">;
 
 // 总览与 Agent 栏共用: overview 快照打底, 之后 ev / task / agents 帧实时合并 (对照安卓 FeedState.kt)
 class FeedStore {
   readonly changed = new Emitter<void>();
   private snap: FeedSnapshot = EMPTY;
   private actions = new Map<string, string>();
+  private uid = "";
+  private fresh = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
 
   snapshot = (): FeedSnapshot => this.snap;
 
   attach(): () => void {
+    this.uid = currentUser()?.id ?? "";
+    void this.restore();
     const off = link.frames.on((f) => {
       switch (f.t) {
         case "welcome":
@@ -53,6 +62,9 @@ class FeedStore {
     if (link.state === "online") link.write({ t: "overview" });
     return () => {
       off();
+      clearTimeout(this.timer);
+      this.fresh = false;
+      this.uid = "";
       this.actions.clear();
       this.snap = { ...EMPTY, version: this.snap.version + 1 };
     };
@@ -82,7 +94,26 @@ class FeedStore {
     const tasks: Record<string, TaskSnapshot> = {};
     for (const t of o.tasks) tasks[t.id] = t;
     const evs = Object.values(o.layers).flatMap((l) => (l ?? []).map((it) => placedEv(it.ev)));
+    this.fresh = true;
     this.set({ loaded: true, generatedAt: o.generatedAt, layers: o.layers, tasks, taskChannel: noteChannels(this.snap.taskChannel, [...evs, ...o.tasks.map(placedTask)]) });
+  }
+
+  private async restore(): Promise<void> {
+    const uid = this.uid;
+    if (!uid) return;
+    const c = await cacheGet<Cached>(`u:${uid}:${CACHE_FEED}`);
+    if (!c?.layers || !c.tasks || this.fresh || uid !== this.uid) return;
+    this.set({ loaded: true, generatedAt: c.generatedAt ?? 0, layers: c.layers, tasks: c.tasks, taskChannel: c.taskChannel ?? {} });
+  }
+
+  // 服务端快照到过之后才写, 合并一小段时间内的多次变化
+  private save(): void {
+    if (!this.fresh || !this.uid) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      const { generatedAt, layers, tasks, taskChannel } = this.snap;
+      void cachePut(`u:${this.uid}:${CACHE_FEED}`, { generatedAt, layers, tasks, taskChannel } satisfies Cached);
+    }, CACHE_WRITE_DELAY_MS);
   }
 
   private putTask(t: TaskSnapshot): void {
@@ -115,6 +146,7 @@ class FeedStore {
 
   private set(p: Partial<FeedSnapshot>): void {
     this.snap = { ...this.snap, ...p, version: this.snap.version + 1 };
+    if (p.layers || p.tasks) this.save();
     this.changed.emit();
   }
 }

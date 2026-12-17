@@ -1,6 +1,8 @@
-import { PATH_AVATAR, PATH_SETTINGS } from "@hx-aioa/protocol";
+import { PATH_AVATAR, PATH_SETTINGS, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
+import { MOCK_ITEMS, MOCK_WAITING } from "../../core/bell-mock";
 import { chats } from "../../core/chats";
+import { feed } from "../../core/feed";
 import { link } from "../../core/link";
 import { MOCK_HOSTS, overviewRoute, pinMockCard } from "../../core/overview-mock";
 import { projects } from "../../core/projects";
@@ -13,11 +15,13 @@ import { promptsRoute } from "./prompts-mock";
 import { sendersRoute } from "../chat/senders-mock";
 
 // ?mock=settings: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 #/me/prompts (#393 验收截图)。
+// &feed 灌一份总览快照 (需要我 / 进行中有数, #736), &side=icon 侧栏收起;
 // &hash=<地址> 看别的页 (如 %23/chat/_ws/w:hxoa; %23/res/gh 与 %23/overview 带 GitHub, 设备, CF 假数据), &open=switch 打开项目切换, &menu=<工作区 id> 再开该工作区头的菜单, &cards 勾上示例插件卡片
 const params = new URLSearchParams(location.search);
 const ENTER = "j:product";
 const OPEN_DELAY_MS = 700;
 const AVATAR_BASE = PATH_AVATAR.replace("{id}", "");
+const RUNNING = { id: "t2", title: "整理本周 issue", agent: "Claude Code", state: "running", updated: Date.now() - 60_000, progress: 0.4 } as unknown as TaskSnapshot;
 
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
@@ -33,6 +37,10 @@ async function boot(): Promise<void> {
   projects.attach();
   resources.attach();
   if (params.has("cards")) pinMockCard();
+  if (params.has("feed")) {
+    feed.attach();
+    link.frames.emit({ t: "overview", overview: { generatedAt: Date.now(), layers: { need_me: MOCK_ITEMS.filter((i) => i.ev.priority === "need_me") }, tasks: [...MOCK_WAITING, RUNNING] } });
+  }
   await projects.reload();
   link.frames.emit({ t: "hosts", hosts: MOCK_HOSTS });
   link.frames.emit({ t: "probes", subjects: MOCK_HOSTS.map((h) => h.subject) });
@@ -43,6 +51,7 @@ async function boot(): Promise<void> {
 
 // 侧栏展开时没有切换弹层, 工作区菜单在侧栏项目树的工作区行上 (点 ⋯ 出菜单)
 function openForShot(): void {
+  if (params.get("side") === "icon") window.dispatchEvent(new KeyboardEvent("keydown", { key: "b", ctrlKey: true }));
   if (params.get("open") !== "switch") return;
   document.querySelector<HTMLElement>("[aria-label='切换项目']")?.click();
   const ws = params.get("menu");

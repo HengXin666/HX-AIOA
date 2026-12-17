@@ -15,7 +15,7 @@ import { SHELL_INSET } from "../core/constants";
 import { newVersion, reloadFresh } from "../core/version";
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { PageAlerts } from "./shell/PageAlerts";
-import { AppSidebar, TopBar } from "./shell/Sidebar";
+import { AppSidebar, TopBar, useSidebarWidth } from "./shell/Sidebar";
 
 export type AreaProps = { loc: Loc; layout: Layout };
 
@@ -39,6 +39,7 @@ export function Shell() {
   const Page = PAGES[loc.area];
   // Agent 工作台自带会话栏 (同 t3code 只有一列侧栏): 进 Agent 栏时外壳侧栏收成图标条, 离开时恢复用户在别处的开关
   const [open, setOpen] = useState(layout === "wide");
+  const width = useSidebarWidth();
   const keep = useRef(open);
   useEffect(
     () => setOpen(loc.area === "agent" ? false : keep.current),
@@ -52,9 +53,10 @@ export function Shell() {
     <SidebarProvider
       open={open}
       onOpenChange={onOpen}
-      className="h-full min-h-0"
+      className={`h-full min-h-0 ${width.className}`}
+      style={width.style}
     >
-      <AppSidebar area={loc.area} />
+      <AppSidebar area={loc.area} resize={width.resize} />
       <SidebarInset
         className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}
       >
