@@ -168,4 +168,6 @@ export const HXOA_GRANT_TEXT = {
   orderSub: "同一仓库在几台上时连在线里最靠前的; 在 hxoa 页调整",
   guideTitle: "发给 Agent 的引导",
   put: "放进输入框",
+  loadFail: "读不到工作区授权",
+  loadFix: "确认各台机器的 hxoad 在运行, 再点重试",
 } as const;

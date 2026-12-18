@@ -1,15 +1,15 @@
-import { HXOA_GRANT_TEXT, HXOA_LOAD_FAIL, HXOA_LOAD_FIX, HXOA_PAGE_MOUNT, hxoaCandLine, hxoaOrderLine, type HxoaAgentWsItem, type HxoaAgentWsRead } from "@hx-aioa/protocol";
+import { HXOA_GRANT_TEXT, HXOA_PAGE_MOUNT, hxoaCandLine, hxoaOrderLine, type HxoaAgentWsItem, type HxoaAgentWsRead } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Switch } from "@hx/ui/ui/switch";
 import { FolderGit2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { link } from "../../app/router";
+import { nav } from "../../app/router";
 import * as hx from "../../core/hxoa";
 import { type KitBadge, KitError, KitLoading, KitNotice, KitRow, KitRowGroup, KitSection } from "../kit";
 import { KitCopy, kitToast } from "../kit/feedback";
 
-type Props = { gateway: string; accountId: string; agent: string; onPrompt: (prompt: string) => void };
+type Props = { gateway: string; accountId: string; agent: string; onPrompt: (prompt: string) => void; onLeave?: () => void };
 
 // 云 Agent 对话页输入框下的 "工作区" 浮窗 (#749 切片 2, 切点 ui.cloudagent.hxoa.grant): 给这个账号接入的 Agent 勾选授权哪些逻辑工作区 (同一仓库在几台机器上合成一项),
 // 与映射取并集, 取消即收回各台的连接令牌; 再把 "用 hxaioa workspaces 取连接" 的引导放进输入框。不再在这里选机器建令牌
@@ -30,19 +30,19 @@ export function HxoaLink(p: Props) {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="max-h-[70vh] w-[28rem] overflow-y-auto p-3">
-        {open && <Panel {...p} onPrompt={(t) => (p.onPrompt(t), setOpen(false))} />}
+        {open && <Panel {...p} onPrompt={(t) => (p.onPrompt(t), setOpen(false))} onLeave={() => setOpen(false)} />}
       </PopoverContent>
     </Popover>
   );
 }
 
-function Panel({ gateway, accountId, agent, onPrompt }: Props) {
+function Panel({ gateway, accountId, agent, onPrompt, onLeave }: Props) {
   const [data, setData] = useState<HxoaAgentWsRead | null>(null);
   const [loadErr, setLoadErr] = useState("");
   const [busy, setBusy] = useState("");
   const load = () => hx.agentWsRead(gateway, accountId).then((d) => (setData(d), setLoadErr("")), (e: unknown) => setLoadErr(e instanceof Error ? e.message : String(e)));
   useEffect(() => void load(), [gateway, accountId]);
-  if (!data) return loadErr ? <KitError title={HXOA_LOAD_FAIL} reason={loadErr} onRetry={() => (setLoadErr(""), void load())}>{HXOA_LOAD_FIX}</KitError> : <KitLoading />;
+  if (!data) return loadErr ? <KitError title={HXOA_GRANT_TEXT.loadFail} reason={loadErr} onRetry={() => (setLoadErr(""), void load())}>{HXOA_GRANT_TEXT.loadFix}</KitError> : <KitLoading />;
   // 乐观勾选: 先改界面, 存失败回滚并说原因 (feedback.md)
   const toggle = async (w: HxoaAgentWsItem, on: boolean) => {
     const before = data;
@@ -59,23 +59,30 @@ function Panel({ gateway, accountId, agent, onPrompt }: Props) {
       setBusy("");
     }
   };
-  const none = !data.grants.length;
+  const title = <span className="text-sm font-semibold">{HXOA_GRANT_TEXT.title(agent)}</span>;
+  // 账号还没接入过 (没有外接令牌): 无从授权, 只给接入提示
+  if (!data.grants.length)
+    return (
+      <div className="flex flex-col gap-3">
+        {title}
+        <KitNotice tone="warning" title={HXOA_GRANT_TEXT.noGrantTitle}>{HXOA_GRANT_TEXT.noGrant}</KitNotice>
+      </div>
+    );
   const any = data.workspaces.some((w) => w.on || w.mapped);
   return (
     <div className="flex flex-col gap-3">
-      <span className="text-sm font-semibold">{HXOA_GRANT_TEXT.title(agent)}</span>
-      {none && <KitNotice tone="warning" title={HXOA_GRANT_TEXT.noGrantTitle}>{HXOA_GRANT_TEXT.noGrant}</KitNotice>}
+      {title}
       <KitRowGroup empty={HXOA_GRANT_TEXT.empty}>
         {data.workspaces.map((w) => (
-          <WsRow key={w.key} w={w} disabled={none || !!busy} onToggle={(on) => void toggle(w, on)} />
+          <WsRow key={w.key} w={w} disabled={!!busy} onToggle={(on) => void toggle(w, on)} />
         ))}
       </KitRowGroup>
       <KitSection title={HXOA_GRANT_TEXT.orderTitle}>
         <KitRowGroup empty={false}>
-          <KitRow size="sm" title={hxoaOrderLine(data.order)} sub={HXOA_GRANT_TEXT.orderSub} href={link("plugins", "_page", HXOA_PAGE_MOUNT)} />
+          <KitRow size="sm" title={hxoaOrderLine(data.order)} sub={HXOA_GRANT_TEXT.orderSub} attrs={{ "data-hxoa-order": "" }} onOpen={() => (onLeave?.(), nav("plugins", "_page", HXOA_PAGE_MOUNT))} />
         </KitRowGroup>
       </KitSection>
-      {!none && any && (
+      {any && (
         <div className="flex flex-col gap-2">
           <KitCopy field title={HXOA_GRANT_TEXT.guideTitle} value={data.guide} multiline maxHeight={140} />
           <div className="flex justify-end">
@@ -89,19 +96,20 @@ function Panel({ gateway, accountId, agent, onPrompt }: Props) {
   );
 }
 
-/** 一个逻辑工作区: 名字, 各台候选与在线 (按机器顺序), 现在会连哪台; 经映射的锁住开着, 改映射去设置。 */
+/** 一个逻辑工作区: 名字, 各台候选与在线 (按机器顺序); 授权了才写现在连哪台; 经映射的不给开关 (改映射去设置), 只标 "经映射"。 */
 function WsRow({ w, disabled, onToggle }: { w: HxoaAgentWsItem; disabled: boolean; onToggle: (on: boolean) => void }) {
   const badges: KitBadge[] = w.mapped ? [{ text: HXOA_GRANT_TEXT.mapped, tone: "primary" }] : [];
+  const granted = w.on || w.mapped;
   return (
     <KitRow
       title={w.name}
       sub={hxoaCandLine(w.candidates)}
-      value={HXOA_GRANT_TEXT.pick(w.pick.host, w.pick.online)}
+      value={granted ? HXOA_GRANT_TEXT.pick(w.pick.host, w.pick.online) : undefined}
       tone={w.pick.online ? "success" : "muted"}
       badges={badges}
       lines={2}
       attrs={{ "data-hxoa-ws": w.key }}
-      actions={<Switch size="sm" checked={w.on || w.mapped} disabled={disabled || w.mapped} onCheckedChange={onToggle} aria-label={HXOA_GRANT_TEXT.switchLabel(w.name)} />}
+      actions={w.mapped ? undefined : <Switch size="sm" checked={w.on} disabled={disabled} onCheckedChange={onToggle} aria-label={HXOA_GRANT_TEXT.switchLabel(w.name)} />}
     />
   );
 }

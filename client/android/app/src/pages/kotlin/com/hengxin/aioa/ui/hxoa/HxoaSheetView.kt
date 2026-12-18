@@ -44,8 +44,8 @@ object HxoaGrantText {
     const val GUIDE_TITLE = "发给 Agent 的引导"
     const val PUT = "放进输入框"
 }
-const val HXOA_LOAD_FAIL = "读不到这台 hxoa 的工作区"
-const val HXOA_LOAD_FIX = "确认本机 hxoad 在运行, 再点重试"
+const val HXOA_LOAD_FAIL = "读不到工作区授权"
+const val HXOA_LOAD_FIX = "确认各台机器的 hxoad 在运行, 再点重试"
 
 /** 一台机器上的候选 (同协议 WsCandidate)。 */
 data class HxoaCand(val conn: String, val host: String, val ws: String, val name: String, val path: String, val online: Boolean)
@@ -77,14 +77,17 @@ fun ColumnScope.HxoaGrantBody(
         d == null && v.loadErr != null -> KitError("${v.loadErr}; $HXOA_LOAD_FIX", title = HXOA_LOAD_FAIL, onRetry = onRetry)
         d == null -> KitLoading(rows = 3)
         else -> {
-            val none = d.grants.isEmpty()
-            if (none) KitNotice(HxoaGrantText.NO_GRANT, KitTone.Warning, title = HxoaGrantText.NO_GRANT_TITLE)
+            // 账号还没接入过 (没有外接令牌): 无从授权, 只给接入提示
+            if (d.grants.isEmpty()) {
+                KitNotice(HxoaGrantText.NO_GRANT, KitTone.Warning, title = HxoaGrantText.NO_GRANT_TITLE)
+                return
+            }
             if (d.workspaces.isEmpty()) KitQuiet(HxoaGrantText.EMPTY, icon = "folder")
-            else KitRowGroup { d.workspaces.forEach { w -> WsRow(w, none || v.busy.isNotEmpty()) { on -> onToggle(w, on) } } }
+            else KitRowGroup { d.workspaces.forEach { w -> WsRow(w, v.busy.isNotEmpty()) { on -> onToggle(w, on) } } }
             HomeSection(HxoaGrantText.ORDER_TITLE) {
                 KitRow(d.order.joinToString(HxoaGrantText.ORDER_JOIN), HxoaGrantText.ORDER_SUB, subLines = 2, end = { MetaChevron() }, onClick = onOrder)
             }
-            if (!none && d.workspaces.any { it.on || it.mapped }) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (d.workspaces.any { it.on || it.mapped }) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(HxoaGrantText.GUIDE_TITLE, c.textSecondary, 12)
                 KitCopy(d.guide, field = true, multiline = true, write = write)
                 HxButton(HxoaGrantText.PUT, { onPrompt(d.guide) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm)
@@ -93,16 +96,16 @@ fun ColumnScope.HxoaGrantBody(
     }
 }
 
-/** 一个逻辑工作区: 名字, 各台候选与在线, 现在连哪台; 行尾开关, 经映射的锁住开着 (整行点也切换, 同 list-row.md)。 */
+/** 一个逻辑工作区: 名字, 各台候选与在线; 授权了才写现在连哪台; 行尾开关 (整行点也切换, 同 list-row.md), 经映射的不给开关只标 "经映射" (改映射去设置)。 */
 @Composable
 private fun WsRow(w: HxoaAgentWs, disabled: Boolean, onToggle: (Boolean) -> Unit) {
-    val checked = w.on || w.mapped
+    val granted = w.on || w.mapped
     val enabled = !disabled && !w.mapped
     KitRow(
         w.name, hxoaCandLine(w.candidates), subLines = 2,
-        value = HxoaGrantText.pick(w.pick.host, w.pick.online), valueTone = if (w.pick.online) KitTone.Success else KitTone.Muted,
+        value = if (granted) HxoaGrantText.pick(w.pick.host, w.pick.online) else null, valueTone = if (w.pick.online) KitTone.Success else KitTone.Muted,
         tags = if (w.mapped) listOf(KitTag(HxoaGrantText.MAPPED, KitTone.Primary)) else emptyList(),
-        onClick = if (enabled) ({ onToggle(!checked) }) else null,
-        end = { FlatSwitch(checked, enabled = enabled) { onToggle(it) } },
+        onClick = if (enabled) ({ onToggle(!w.on) }) else null,
+        end = if (w.mapped) null else ({ FlatSwitch(w.on, enabled = enabled) { onToggle(it) } }),
     )
 }

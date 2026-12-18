@@ -67,7 +67,7 @@ const AGENT_WS = {
   guide: "",
 };
 const agentGuide = () =>
-  `我给你授权了这些工作区 (同一个仓库在几台机器上时由 AIOA 按机器顺序挑在线的那台):\n${AGENT_WS.workspaces.filter((w) => w.on || w.mapped).map((w) => `- ${w.name}`).join("\n")}\n\n用 \`hxaioa workspaces\` 拿最新列表与每个工作区的登录命令 (示例)。`;
+  `我给你授权了这些工作区 (同一个仓库在几台机器上时由 AIOA 按机器顺序挑在线的那台):\n${AGENT_WS.workspaces.filter((w) => w.on || w.mapped).map((w) => `- ${w.name}${w.remote ? ` (${w.remote})` : ""}`).join("\n")}\n\n用 \`hxaioa workspaces\` 拿最新列表与每个工作区的登录命令 (每项一个 HXOA_PROFILE), 按它连。`;
 function agentWs(method: string, body: unknown): unknown {
   if (method === "PUT") {
     const keys = (body as { keys: string[] }).keys;
