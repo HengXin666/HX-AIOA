@@ -4,6 +4,10 @@ import { ApiError } from "./http.mjs";
 const PATH_WS = "/api/v1/ctx/workspaces";
 const NO_PROMPT = "这一项没有连接提示词: 名字不对, 这把令牌接入时没开工作区, 或那台机器现在连不上";
 
+// 老服务端原样回 hxoad 的远端地址, https://user:token@ 里的凭据不往外打
+const noCreds = (url) => url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, "$1").replace(/[?#].*$/, "");
+const safe = (r) => ({ ...r, workspaces: (r.workspaces ?? []).map((w) => (typeof w.remote === "string" ? { ...w, remote: noCreds(w.remote) } : w)) });
+
 const cand = (c) => `${c.host}${c.online ? "" : " (离线)"}`;
 
 /** 文字版: 每项一行 名字 / 机器 / 路径, 下一行登录; 没权限时只列。 */
@@ -26,5 +30,5 @@ export async function workspaces(call, p, v) {
     if (!hit?.prompt) throw new ApiError(0, NO_PROMPT);
     return hit.prompt;
   }
-  return v.json ? JSON.stringify(r, null, 2) : wsText(r);
+  return v.json ? JSON.stringify(safe(r), null, 2) : wsText(r);
 }

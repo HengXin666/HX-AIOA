@@ -387,7 +387,8 @@
     "server/src/hxoa/order.ts": "agent.workspaces",
     "server/src/hxoa/logical.ts": "agent.workspaces",
     "server/src/ctx/workspaces.ts": "agent.workspaces",
-    "cli/src/workspaces.mjs": "agent.workspaces"
+    "cli/src/workspaces.mjs": "agent.workspaces",
+    "server/src/hxoa/wire.ts": "写死: hxoad 回包 (state, 连接令牌, reach) 按白名单读成协议类型的纯函数, 从 service.ts 拆出, 无行为"
   },
   "raise": {
     "AGENT_KINDS": {

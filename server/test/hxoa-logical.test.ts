@@ -24,7 +24,7 @@ type FakeWs = { id: string; name: string; path: string; remotes?: unknown };
 /** 两台假 hxoad (按地址分): down 的连不上; 建连接令牌回一次密钥; withRemotes 为假时模拟老版本不返回 remotes。 */
 function fakeHosts(spaces: Record<string, FakeWs[]>) {
   const live = new Map<string, { host: string; secret: string }>();
-  const f = { down: new Set<string>(), n: 0, live, withRemotes: true };
+  const f = { down: new Set<string>(), stateFail: new Set<string>(), n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
   const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const u = new URL(String(input));
     const host = u.origin;
@@ -33,9 +33,11 @@ function fakeHosts(spaces: Record<string, FakeWs[]>) {
     const k = `${init?.method ?? "GET"} ${u.pathname.replace("/v1/admin", "")}`;
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.28.0", admin: "aioa", public_url: host });
     const ws = (spaces[host] ?? []).map((w) => ({ ...w, ...(f.withRemotes ? {} : { remotes: undefined }), workers: true, exec: true, git: true, online: 0, tokens: [] }));
+    if (k === "GET /state" && f.stateFail.has(host)) return Response.json({ ok: false, error: "忙" }, { status: 500 });
     if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.28.0", public_url: host, workspaces: ws });
     const mint = /^POST \/workspaces\/(\w+)\/tokens$/.exec(k);
     if (mint) {
+      await f.onMint?.();
       const id = `t${++f.n}`;
       const secret = `hx_conn_${id}_0123456789`;
       live.set(id, { host, secret });
@@ -186,4 +188,77 @@ test("关联里有一把没封存的连接令牌 (转发时补发, 明文只给�
   assert.match(a.body.workspaces[1]!.login!, /--login hx_conn_t\d+_/);
   assert.equal(t.f.live.has(old.tok), false);
   assert.equal(t.hub.mappings.linksByGrant(g.grant.id).filter((l) => l.ws === "a2").length, 1);
+});
+
+const vpsTok = (t: { f: { live: Map<string, { host: string }> } }) => [...t.f.live].filter(([, v]) => v.host === VPS).map(([id]) => id);
+
+test("冷启动 (没查过列表) 时本机离线: 按存下的远端键回落 VPS 并给登录, 再查不收回 VPS 那把", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue();
+  t.f.down.add(LOCAL);
+  const a = await t.list(g.token);
+  assert.equal(a.body.workspaces[0]!.pick.host, "VPS");
+  assert.match(a.body.workspaces[0]!.login!, new RegExp(`--base ${VPS} --login hx_conn_`));
+  const tok = vpsTok(t);
+  assert.equal(tok.length, 1);
+  await t.list(g.token);
+  assert.deepEqual(vpsTok(t), tok, "VPS 那把还在");
+});
+
+test("VPS 读状态失败 (超时或报错): 它上面的关联保留, Agent 正在用的令牌不收回", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue();
+  t.f.down.add(LOCAL);
+  await t.list(g.token);
+  const tok = vpsTok(t);
+  t.f.stateFail.add(VPS);
+  const b = await t.list(g.token);
+  assert.equal(b.body.granted, true);
+  assert.deepEqual(vpsTok(t), tok, "读不到状态不算撤权限");
+  assert.ok(t.hub.mappings.linksByGrant(g.grant.id).some((l) => l.tok === tok[0]));
+  t.f.stateFail.delete(VPS);
+  const c = await t.list(g.token);
+  assert.match(c.body.workspaces[0]!.login!, new RegExp(`--login hx_conn_${tok[0]}_`), "回来后复用, 不重建");
+});
+
+test("远端地址带凭据: 接口里只有去掉 userinfo 的地址", async () => {
+  const leak = "https://x:ghp_leak123@github.com/HengXin666/HX-AIOA.git";
+  const t = await setup({ ...SPACES, [LOCAL]: [{ id: "a1", name: "HX-AIOA", path: "/home/hx/HX-AIOA", remotes: [leak] }, SPACES[LOCAL][1]!] }, BINDS);
+  const g = await t.issue();
+  const a = await t.list(g.token);
+  assert.equal(JSON.stringify(a.body).includes("ghp_leak123"), false);
+  assert.equal(a.body.workspaces[0]!.remote, "https://github.com/HengXin666/HX-AIOA.git");
+  assert.deepEqual(a.body.workspaces[0]!.candidates.map((c) => c.host), ["本机", "VPS"], "照样和 VPS 合成一项");
+});
+
+test("建令牌时外接令牌正好被吊销: 新建的那把收回, 不留孤儿关联", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue();
+  t.f.down.add(LOCAL);
+  t.f.onMint = async () => {
+    t.f.onMint = null;
+    assert.equal((await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${g.grant.id}`)).status, 200);
+  };
+  await t.list(g.token).catch(() => null);
+  assert.deepEqual(vpsTok(t), []);
+  assert.deepEqual(t.hub.mappings.linksByGrant(g.grant.id), []);
+});
+
+test("封存的密钥解不开: 不悄悄换一把, 旧令牌留着, 这一项说明原因", async () => {
+  const t = await setup(SPACES, BINDS);
+  const g = await t.issue();
+  const minted = t.f.n;
+  const old = t.hub.mappings.linksByGrant(g.grant.id).find((l) => l.ws === "a2")!;
+  t.hub.mappings.link({ ...old, sealed: "broken" }, old.owner);
+  const a = await t.list(g.token);
+  assert.equal(a.body.workspaces[1]!.login, undefined);
+  assert.ok(a.body.workspaces[1]!.note);
+  assert.equal(t.f.n, minted);
+  assert.equal(t.f.live.has(old.tok), true);
+});
+
+test("列表的机器顺序只列候选里出现过的机器", async () => {
+  const t = await setup({ [LOCAL]: SPACES[LOCAL], [VPS]: [SPACES[VPS][1]!] }, BINDS);
+  const g = await t.issue();
+  assert.deepEqual((await t.list(g.token)).body.order, ["本机"]);
 });

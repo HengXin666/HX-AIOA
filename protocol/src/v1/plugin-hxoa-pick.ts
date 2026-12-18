@@ -39,9 +39,12 @@ const ID_RE = /^[0-9a-f]{1,32}$/;
 const REMOTES_MAX = 16;
 const URL_MAX = 512;
 
-/** hxoad 的 remotes 容错读: 字符串列表, {name, url} 列表, 或 {名: 地址} 对象都认; 缺省或认不出为空。 */
+/** 远端地址去掉 URL 写法里的 userinfo (https://user:token@...) 与查询串, 凭据不出 hxoad; scp 写法的用户名 (git@) 不是凭据, 原样留。 */
+export const hxoaSafeRemote = (url: string): string => url.trim().replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, "$1").replace(/[?#].*$/, "");
+
+/** hxoad 的 remotes 容错读: 字符串列表, {name, url} 列表, 或 {名: 地址} 对象都认; 缺省或认不出为空; 地址去掉凭据。 */
 export function parseHxoaRemotes(raw: unknown): HxoaRemote[] {
-  const ok = (name: unknown, url: unknown): HxoaRemote | null => (typeof url === "string" && url.trim() && url.length <= URL_MAX ? { name: typeof name === "string" ? name : "", url: url.trim() } : null);
+  const ok = (name: unknown, url: unknown): HxoaRemote | null => (typeof url === "string" && url.trim() && url.length <= URL_MAX ? { name: typeof name === "string" ? name : "", url: hxoaSafeRemote(url) } : null);
   const list = Array.isArray(raw) ? raw.map((r, i) => (typeof r === "string" ? ok(i === 0 ? HXOA_ORIGIN_REMOTE : "", r) : isObj(r) ? ok(r.name, r.url ?? r.fetch) : null)) : isObj(raw) ? Object.entries(raw).map(([k, v]) => ok(k, isObj(v) ? (v.url ?? v.fetch) : v)) : [];
   return list.filter((r): r is HxoaRemote => r !== null).slice(0, REMOTES_MAX);
 }
@@ -52,10 +55,11 @@ export function hxoaRemotesOf(raw: unknown): { remotes?: HxoaRemote[] } {
   return remotes.length ? { remotes } : {};
 }
 
-/** 远端地址归一成键: 去协议, 账号, 端口与 .git, 统一小写; git@host:a/b, ssh://, https:// 写法同键。认不出为 null。 */
+/** 远端地址归一成键: 去协议, 账号, 端口与 .git, 统一小写; git@host:a/b, host:a/b, ssh://, https:// 写法同键。认不出为 null。 */
 export function hxoaRemoteKey(url: string): string | null {
   let s = url.trim();
-  const scp = /^[^/@\s]+@([^:/\s]+):(?!\/)(.+)$/.exec(s);
+  // scp 写法: 用户名可省; 主机至少两个字, 免得把 C:\repo 这种盘符路径认成远端
+  const scp = /^(?:[^/@\s]+@)?([^:/\s\\]{2,}):(?![\\/])(.+)$/.exec(s);
   if (scp) s = `${scp[1]}/${scp[2]}`;
   else {
     const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+)$/i.exec(s);
@@ -86,10 +90,10 @@ export function hxoaRank(order: readonly string[], conns: readonly string[]): st
   return [...head, ...conns.filter((c) => !head.includes(c))];
 }
 
-/** 选机: 在线的候选里取机器顺序最靠前的; 都不在线取最靠前的 (标着离线)。candidates 按顺序排好返回。 */
-export function hxoaPick(cands: readonly WsCandidate[], rank: readonly string[]): { pick: WsCandidate; candidates: WsCandidate[] } | null {
+/** 选机: 在线的候选里取机器顺序最靠前的, 同一台上先取 bound (主人绑定的那个工作区); 都不在线取最靠前的 (标着离线)。candidates 按顺序排好返回。 */
+export function hxoaPick(cands: readonly WsCandidate[], rank: readonly string[], bound: (c: WsCandidate) => boolean = () => false): { pick: WsCandidate; candidates: WsCandidate[] } | null {
   const at = (c: WsCandidate) => (rank.includes(c.conn) ? rank.indexOf(c.conn) : rank.length);
-  const sorted = [...cands].sort((a, b) => at(a) - at(b));
+  const sorted = [...cands].sort((a, b) => at(a) - at(b) || Number(bound(b)) - Number(bound(a)));
   const pick = sorted.find((c) => c.online) ?? sorted[0];
   return pick ? { pick, candidates: sorted } : null;
 }

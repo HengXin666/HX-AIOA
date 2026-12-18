@@ -45,3 +45,18 @@ test("机器顺序请求体", () => {
   assert.equal(typeof parseHxoaOrder({ conns: ["../x"] }), "string");
   assert.equal(typeof parseHxoaOrder([]), "string");
 });
+
+test("scp 写法不带用户名也认; 远端地址去掉 userinfo 与查询串, 不把凭据带出去", () => {
+  assert.equal(hxoaRemoteKey("github.com:HengXin666/HX-AIOA.git"), KEY);
+  for (const u of ["C:\\repo\\x", "c:/repo/x"]) assert.equal(hxoaRemoteKey(u), null, u);
+  assert.deepEqual(parseHxoaRemotes(["https://x:ghp_xxx@github.com/a/b.git?t=1"]), [{ name: "origin", url: "https://github.com/a/b.git" }]);
+  assert.deepEqual(parseHxoaRemotes({ origin: "ssh://git:pw@host.example:22/a/b" }), [{ name: "origin", url: "ssh://host.example:22/a/b" }]);
+  assert.deepEqual(parseHxoaRemotes(["git@github.com:a/b.git"]), [{ name: "origin", url: "git@github.com:a/b.git" }], "scp 写法的用户名不是凭据, 原样留");
+});
+
+test("同一台机器上两个同远端的工作区: 选绑定的那个", () => {
+  const a = { ...cand("vps", true), ws: "w1" };
+  const b = { ...cand("vps", true), ws: "w2" };
+  assert.equal(hxoaPick([a, b], ["vps"], (c) => c.ws === "w2")?.pick.ws, "w2");
+  assert.deepEqual(hxoaPick([a, b], ["vps"], (c) => c.ws === "w2")?.candidates.map((c) => c.ws), ["w2", "w1"]);
+});

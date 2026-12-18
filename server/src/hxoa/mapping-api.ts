@@ -8,6 +8,7 @@ import {
   PATH_CHAT_WORKSPACE_AGENT_SESSION,
   PATH_MAPPING,
   canManageProject,
+  hxoaWsKey,
   isHxoaId,
   parseMappingScopeKey,
   parseMappingSet,
@@ -160,7 +161,7 @@ async function set(c: ReqCtx, uid: string): Promise<Response> {
     if (!ws) throw missing(ERR_NO_WS);
     if (!ws.workers) throw bad(ERR_NO_WORKERS);
     const host = conns.find((r) => r.id === b.conn)?.name;
-    return { ...b, name: ws.name, path: ws.path, ...(host ? { host } : {}) };
+    return { ...b, name: ws.name, path: ws.path, key: hxoaWsKey(b.conn, ws), ...(host ? { host } : {}) };
   });
   const old = hub.mappings.get(scope);
   if (old) hub.status.drop(old);

@@ -204,6 +204,17 @@ export const PROMPT_DEFS = [
     vars: [v("profile", "这个工作区的 HXOA_PROFILE", "hx-aioa", true), v("prompt", "hxoad 生成的连接提示词", "hxoa --base https://hxoa.example.com --login hx_xxx ...", true)],
   },
   {
+    id: "agent-workspace-notes",
+    title: "工作区列表命令: 说明",
+    group: BOT,
+    reader: "hxaioa workspaces (#749) 某一项拿不到登录时写给 Agent 的一句原因",
+    vars: [],
+    sections: [
+      sec("offline", "都连不上", "这个工作区的几台机器这次都读不到状态"),
+      sec("unsealed", "登录解不开", "关联里封存的连接令牌用这把外接令牌解不开; 不悄悄换新的, 请主人重新接入"),
+    ],
+  },
+  {
     id: "agent-connect-deliver",
     title: "云 Agent 用户触发: 经网关代发的接入说明",
     group: BOT,

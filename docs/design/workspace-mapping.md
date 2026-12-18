@@ -173,7 +173,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 
 主人 2026-12-18: Agent 要能自己列出它能用的全部工作区 (`hxaioa workspaces`), 主人加撤权限后再查就是新的; 同一工作区按 git 远端认, 可能同时在本机与 VPS 的 hxoad 上; 优先级是全局的一个机器顺序 (默认本机优先), 在 AIOA 里统一设, 不许单个工作区覆盖; 优先的离线回落下一台; 提示词沿用各 hxoad 生成的。
 
-- 数据: 逻辑工作区 = 远端键 → 各机器候选; 全局机器顺序 = 账号一份接入 id 列表; Agent 的可用集合 (切片 1) = 授权范围解析到的映射绑定换成键; 令牌在挑中的机器上按需建, 和第 5 节同一张关联表。
+- 数据: 逻辑工作区 = 远端键 → 各机器候选 (绑定的键存进映射 `WsBind.key`, 不靠进程内存); 全局机器顺序 = 账号一份接入 id 列表; Agent 的可用集合 (切片 1) = 授权范围解析到的映射绑定换成键; 令牌在挑中的机器上按需建, 和第 5 节同一张关联表。
 - 切点 `agent.workspaces` (外接令牌, 明文, `prompt?`) → `AgentWsList`; core 空, hxoa 切面填; 插件可在它外面改选机或增删项。
 - 工作区一段 (提示词 `agent-workspaces`) 末尾引导 Agent 随时用 `hxaioa workspaces` 查; 每项登录 `agent-workspace-login`, `--prompt` 时 `agent-workspace-prompt` 在 hxoad 提示词前只补一句用哪个 `HXOA_PROFILE`。
 - 切片 2: hxoa 页的机器顺序设置 (Web + 安卓), 云 Agent 对话页 "本机工作区" 浮窗改为给这个 Agent 授权逻辑工作区并引导列表命令, 授权集合可按 Agent 单独加 (不只经映射)。

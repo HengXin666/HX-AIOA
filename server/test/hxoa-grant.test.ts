@@ -267,8 +267,8 @@ test("多个工作区: 每个绑定一把连接令牌; 网页指引与 ctx me �
   assert.equal(put.status, 200);
   const m = (put.body as { mapping: Mapping }).mapping;
   assert.deepEqual(m.binds, [
-    { conn: t.conn, ws: WS_ID, note: "主仓", name: "HX-AIOA", path: "/x", host: "本机" },
-    { conn: vps, ws: WS2, name: "HX-Home", path: "/h", host: "VPS" },
+    { conn: t.conn, ws: WS_ID, note: "主仓", name: "HX-AIOA", path: "/x", host: "本机", key: `local:${t.conn}/${WS_ID}` },
+    { conn: vps, ws: WS2, name: "HX-Home", path: "/h", host: "VPS", key: `local:${vps}/${WS2}` },
   ]);
   assert.equal(m.conn, t.conn, "旧客户端读第一个绑定");
   const b = issued(await t.issue());

@@ -11,7 +11,8 @@ export const MAPPING_LEVEL_LABEL: Record<MappingLevel, string> = { room: "群", 
 export type MappingScope = Extract<CtxScope, { kind: MappingLevel }>;
 
 // 一个范围可绑多个工作区 (可在不同 hxoad 上), Agent 按任务自己挑; name / path / host (接入名) 是绑定时服务端记的快照, 注入上下文用
-export type WsBind = { conn: string; ws: string; note?: string; name?: string; path?: string; host?: string };
+// key: 工作区的逻辑键 (#749, 归一的远端, 不含凭据), 建映射与读到那台时记下, 那台离线时靠它认出同仓的别的机器
+export type WsBind = { conn: string; ws: string; note?: string; name?: string; path?: string; host?: string; key?: string };
 export const MAPPING_BINDS_MAX = 8;
 export const WS_BIND_NOTE_MAX = 60;
 // conn / ws 是第一个绑定, 只给旧客户端读; 新代码读 binds
@@ -212,7 +213,7 @@ function bindOf(v: unknown, at: string, snapshot = true): WsBind {
   for (const k of ["conn", "ws"]) need(isId(o[k]), key(k), "要是非空字符串");
   need(!opt(o, "note") || (typeof o.note === "string" && (o.note as string).length <= WS_BIND_NOTE_MAX), key("note"), `要是不超过 ${WS_BIND_NOTE_MAX} 字的字符串`);
   const note = typeof o.note === "string" ? o.note.trim() : "";
-  const snap = snapshot ? (["name", "path", "host"] as const).filter((k) => isText(o[k]) && (o[k] as string).length > 0) : [];
+  const snap = snapshot ? (["name", "path", "host", "key"] as const).filter((k) => isText(o[k]) && (o[k] as string).length > 0) : [];
   return { conn: o.conn as string, ws: o.ws as string, ...(note ? { note } : {}), ...Object.fromEntries(snap.map((k) => [k, o[k] as string])) };
 }
 

@@ -52,3 +52,17 @@ test("workspaces --prompt: 只打印那一项的提示词, 并把名字带给服
     await srv.close();
   }
 });
+
+test("workspaces --json: 老服务端回的远端地址带凭据时去掉 userinfo", async () => {
+  const leak = { ...LIST, workspaces: [{ ...LIST.workspaces[0], remote: "https://x:ghp_leak@github.com/a/hx-aioa.git" }] };
+  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/workspaces` ? { json: leak } : undefined));
+  const dir = home();
+  try {
+    assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"])).code, 0);
+    const j = await run(dir, srv.base, ["workspaces", "--json"]);
+    assert.equal(j.stdout.includes("ghp_leak"), false);
+    assert.equal(JSON.parse(j.stdout).workspaces[0].remote, "https://github.com/a/hx-aioa.git");
+  } finally {
+    await srv.close();
+  }
+});
