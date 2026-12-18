@@ -15,7 +15,7 @@ import { shortTime } from "./ChatList";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { MessageText } from "./chat/MessageText";
-import { ctxMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
+import { agentMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
 import { useMentionNames } from "./chat/Mentions";
 import { PendingFile } from "./chat/PendingFile";
 import { ProgressCardView } from "./chat/ProgressCard";
@@ -58,7 +58,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const absolute = useChatTimeAbsolute();
   // @ 按 mentions 对应的名字整段高亮 (#661), 自己发的 @ 了外接 Agent 时下面给投递状态
   const mentionNames = useMentionNames(m.channel ?? "", m.mentions);
-  const delivery = mine && !m.deleted && m.channel && ctxMentions(m.mentions).length > 0;
+  const delivery = mine && !m.deleted && m.channel && agentMentions(m.mentions).length > 0;
   if (m.deleted) {
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
   }

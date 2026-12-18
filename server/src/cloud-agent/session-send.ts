@@ -1,6 +1,7 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_TIMEOUT_MS, type CloudAgentSendMedia } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_TIMEOUT_MS, pollRelays, type CloudAgentSendMedia } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN } from "../constants";
-import type { GrantAdvices } from "../ctx/grant-points";
+import type { Core } from "../core";
+import { sendSession, type GrantAdvices } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { createProject, watchAccount } from "./account-ops";
 import { preWatchBridge } from "./bridge-watch";
@@ -38,6 +39,15 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
       await preWatchBridge(hub.bridges, hub.ctx, { uid: owner, gateway: x.gateway, mid: r.messageId, agentId: x.agentId, accountId: x.accountId, projectId });
     }
     return { accountId: x.accountId, projectId, ...(r.messageId ? { messageId: r.messageId } : {}) };
+  },
+  // 定时巡群被 @ (#752): 接入时选了本插件登记的网关账号, 以网关主人身份投进它建定时任务的那个对话 (再过一遍 agent.session.send); 没有账号与对话的交给下一层, 等下一轮 next
+  "agent.trigger.deliver": async (hub, jp, next, ctx) => {
+    const x = jp.input;
+    const t = x.agent.target;
+    const owner = t && pollRelays(x.agent) ? hub.ownerOf(t.gateway) : null;
+    if (!t || owner === null) return next();
+    await sendSession(ctx.core() as Core, { uid: owner, gateway: t.gateway, agentId: t.agentId, accountId: t.accountId!, projectId: t.projectId!, title: x.title, text: x.prompt });
+    return { handled: true };
   },
   // 执行记录 (#712): 本插件登记的网关, 且是颁发人接入的, 取这个对话最近的消息
   "agent.turn.record": async (hub, jp, next) => {

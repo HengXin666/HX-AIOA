@@ -71,6 +71,13 @@ export const PROMPT_DEFS = [
   { id: "push-setup-new", title: "仅推送接入语: 新接入", group: GROUP, reader: `仅推送接法 (#168) 新建或轮换密钥时; ${R_COPY}, 选了网关账号时服务端直送`, gate: true, vars: [...loose(COMMON), KEY, MARK, FILL, TASK, PUSH_DOC, FEED, ...PARTS] },
   { id: "push-setup-again", title: "仅推送接入语: 重新设置", group: GROUP, reader: `仅推送接法的 "复制接入语"; ${R_COPY}`, gate: true, vars: [...loose(COMMON), KEEP, TASK, PUSH_DOC, FEED, ...PARTS] },
   {
+    id: "agent-patrol-mention",
+    title: "定时巡群: 群里 @ 它时转进任务对话的一条",
+    group: GROUP,
+    reader: "接入时选了网关账号的定时巡群云 Agent (#752): 群里有人 @ 它时, 服务端以网关主人身份发到它建定时任务的那个对话; 这条记为已处理, 下一轮 next 不再给",
+    vars: [v("title", "任务标题: 接入时任务原话的第一行 (截短), 没写任务时为 Agent 名字", "每 2 小时看 v2ex 酷工作", true), v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "福利羊毛", true), v("text", "群消息正文 (去掉 @ 它自己)", "这个帖子还有效吗", true), v("seq", "这条群消息的 seq, 回复时引用它", "1024", true)],
+  },
+  {
     id: "connect-parts",
     title: "接入语片段",
     group: GROUP,
