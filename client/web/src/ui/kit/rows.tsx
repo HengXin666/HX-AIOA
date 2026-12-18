@@ -3,7 +3,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/c
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemMeta, ItemTitle, ItemTrigger } from "@hx/ui/ui/item";
 import { ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
-import { Children, useState, type ReactNode } from "react";
+import { Children, useState, type MouseEvent, type ReactNode } from "react";
 import { KitChevron } from "./block";
 import { EXTERNAL, KitFacts, type KitCell } from "./data";
 import { KIT_BADGE, KIT_TEXT, type KitTone } from "./tone";
@@ -61,6 +61,8 @@ export function KitRow({
   href,
   external,
   arrow = true,
+  edit,
+  onMenu,
 }: {
   title: string;
   sub?: ReactNode;
@@ -88,6 +90,10 @@ export function KitRow({
   external?: boolean;
   // 选中即切换的行 (切换器, 当前项打 ✓) 不画 ›: 不是进下一层
   arrow?: boolean;
+  // 就地改名时代替标题 (KitInlineEdit, #535 inline-edit.md)
+  edit?: ReactNode;
+  // 右键菜单 (useKitMenu 的 open(items), #535 context-menu.md)
+  onMenu?: (e: MouseEvent) => void;
 }) {
   const [on, setOn] = useState(false);
   const can = open !== undefined && open !== null && open !== false;
@@ -116,11 +122,11 @@ export function KitRow({
   const valued = value !== undefined && value !== null && value !== "";
   const mark2 = can ? <KitChevron open={on} /> : menu ? <ChevronDown aria-hidden className={ARROW} /> : href && external ? <ExternalLink aria-hidden className={ARROW} /> : onOpen && !danger && arrow ? <ChevronRight aria-hidden className={ARROW} /> : null;
   const row = (
-    <Item {...attrs} size={size} active={active} className={`${can || facts?.length ? "items-start" : ""} ${dim ? "opacity-60" : ""}`}>
+    <Item {...attrs} onContextMenu={onMenu} size={size} active={active} className={`${can || facts?.length ? "items-start" : ""} ${dim ? "opacity-60" : ""}`}>
       {media && <ItemMedia variant={icon ? "icon" : "default"}>{media}</ItemMedia>}
       <ItemContent>
         <ItemTitle title={title} className={danger ? "text-sem-danger" : undefined}>
-          {head}
+          {edit ?? head}
         </ItemTitle>
         {sub && <ItemDescription lines={lines}>{sub}</ItemDescription>}
         {!!facts?.length && (

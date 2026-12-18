@@ -1,36 +1,61 @@
 import { Button } from "@hx/ui/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@hx/ui/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@hx/ui/ui/sheet";
-import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 // 弹窗与抽屉 (#535 #536, docs/design/ui-spec/patterns/overlay-nav.md): 全站唯一的叠加层, 与安卓 KitOverlay 同参数。
 // 关闭一律四条路 (右上 X, 点遮罩, Esc, 底部 取消); xOnly 只给误触代价高的流程 (#534 接入 Agent), 只剩 X。
 export type KitOverlayKind = "dialog" | "drawer";
-export type KitOverlaySize = "sm" | "md" | "lg" | "full";
+// desk 是临时编辑台 (#741): 固定的大工作面, 选项与列表摊开不挤; 由小尺寸换过去时 "刷" 一下放大
+export type KitOverlaySize = "sm" | "md" | "lg" | "desk" | "full";
 export type KitOverlayAction = { label: string; onClick?: () => void; disabled?: boolean; danger?: boolean };
 
-const DIALOG_W: Record<KitOverlaySize, string> = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", full: "h-[90vh] w-[92vw] max-w-[92vw] sm:max-w-[92vw]" };
-const DRAWER_W: Record<KitOverlaySize, string> = { sm: "w-[320px] sm:max-w-[320px]", md: "w-[28rem] sm:max-w-[28rem]", lg: "w-[44rem] sm:max-w-[44rem]", full: "w-[min(92vw,1100px)] sm:max-w-none" };
+const DIALOG_W: Record<KitOverlaySize, string> = { sm: "sm:max-w-sm", md: "sm:max-w-lg", lg: "sm:max-w-2xl", desk: "h-[min(88vh,56rem)] w-[min(92vw,72rem)] max-w-[min(92vw,72rem)] sm:max-w-[min(92vw,72rem)]", full: "h-[90vh] w-[92vw] max-w-[92vw] sm:max-w-[92vw]" };
+const DRAWER_W: Record<KitOverlaySize, string> = { sm: "w-[320px] sm:max-w-[320px]", md: "w-[28rem] sm:max-w-[28rem]", lg: "w-[44rem] sm:max-w-[44rem]", desk: "w-[min(92vw,60rem)] sm:max-w-none", full: "w-[min(92vw,1100px)] sm:max-w-none" };
 const CANCEL = "取消";
 const EDGE_PX = 16;
+// 换尺寸的放大: 短, 末尾略冲过一点再落定; 只动 transform
+const GROW_MS = 220;
+const GROW_EASE = "cubic-bezier(0.2, 0.9, 0.25, 1.08)";
+const REDUCED = "(prefers-reduced-motion: reduce)";
+type Box = { size: KitOverlaySize; w: number; h: number; cy: number };
+
+// 从旧框缩放到新框 (FLIP): 横向都居中, 纵向按新框将落定的位置算, 不等定位状态回写; 减弱动效直接是终态
+function grow(el: HTMLElement, from: Box, to: Box) {
+  const done = () => void (el.style.transition = "");
+  if (!to.w || !to.h || window.matchMedia(REDUCED).matches) return void requestAnimationFrame(() => requestAnimationFrame(done));
+  const a = el.animate([{ transform: `translateY(${from.cy - to.cy}px) scale(${from.w / to.w}, ${from.h / to.h})` }, { transform: "none" }], { duration: GROW_MS, easing: GROW_EASE });
+  a.onfinish = a.oncancel = done;
+}
 const block = (e: Event) => e.preventDefault();
 const focusSelf = (e: Event) => {
   e.preventDefault();
   (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
 };
 
-// 对话框打开时居中, 之后顶边不动, 内容变高只往下长 (#572: 点了选项多出复制框时, 鼠标下的东西不被换掉); 放不下才往上让
-function useTopLock(open: boolean): { ref: (el: HTMLDivElement | null) => void; style?: CSSProperties } {
+// 对话框打开时居中, 之后顶边不动, 内容变高只往下长 (#572: 点了选项多出复制框时, 鼠标下的东西不被换掉); 放不下才往上让; 换尺寸时重新居中并放大过去
+function useTopLock(open: boolean, size: KitOverlaySize): { ref: (el: HTMLDivElement | null) => void; style?: CSSProperties } {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const [top, setTop] = useState<number | null>(null);
+  const box = useRef<Box | null>(null);
   useLayoutEffect(() => {
-    if (!open || !el) return setTop(null);
+    if (!open || !el) {
+      box.current = null;
+      return setTop(null);
+    }
     let anchor: number | null = null;
     const place = () => {
+      const from = box.current && box.current.size !== size ? box.current : null;
+      // 弹窗自带的过渡会让宽, 高, 位置慢慢挪 (布局动画); 换尺寸时先停掉直接到新框, 放大只靠 transform, 结束再还原
+      if (from) el.style.transition = "none";
       const vh = window.innerHeight;
       const h = el.offsetHeight;
       anchor ??= Math.max(EDGE_PX, (vh - h) / 2);
-      setTop(Math.max(EDGE_PX, Math.min(anchor, vh - h - EDGE_PX)));
+      const t = Math.max(EDGE_PX, Math.min(anchor, vh - h - EDGE_PX));
+      setTop(t);
+      const next = { size, w: el.offsetWidth, h, cy: t + h / 2 };
+      if (from) grow(el, from, next);
+      box.current = next;
     };
     const resize = () => {
       anchor = null;
@@ -44,7 +69,7 @@ function useTopLock(open: boolean): { ref: (el: HTMLDivElement | null) => void; 
       ro.disconnect();
       window.removeEventListener("resize", resize);
     };
-  }, [open, el]);
+  }, [open, el, size]);
   return { ref: setEl, style: top === null ? undefined : { top, translate: "-50% 0" } };
 }
 
@@ -90,7 +115,7 @@ function Foot({ action, footer, onClose, submit, xOnly, drawer }: { action?: Kit
 export function KitOverlay({ open, onClose, title, description, kind = "dialog", size = "md", action, footer, onSubmit, xOnly, focusBody, bodyClass = "", testId, children }: KitOverlayProps) {
   const drawer = kind === "drawer";
   const submit = !!onSubmit;
-  const lock = useTopLock(open && !drawer);
+  const lock = useTopLock(open && !drawer, size);
   const keep = { ...(xOnly ? { onInteractOutside: block, onPointerDownOutside: block, onEscapeKeyDown: block } : {}), ...(focusBody ? { onOpenAutoFocus: focusSelf } : {}) };
   const desc = description ? {} : { "aria-describedby": undefined };
   const inner = (

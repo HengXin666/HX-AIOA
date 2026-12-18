@@ -113,6 +113,12 @@ export const caWatch = (id: string, accountId: string, projectId?: string) =>
 export const caNewProject = (id: string, accountId: string, title?: string) => api<CloudAgentProject>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, id, accountId), json("POST", title ? { title } : {}));
 export const caRuns = async (id: string): Promise<CloudRun[]> => (await api<{ runs: CloudRun[] }>(fill(PATH_CLOUD_AGENT_RUNS, id))).runs ?? [];
 export const caAddGroup = (id: string, name: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name }));
+/** 新建分组, 给了账号就把它移进去 (#741, 从账号菜单新建时) */
+export const caAddGroupWith = async (id: string, name: string, accountId?: string): Promise<CloudAgentGroup> => {
+  const g = await caAddGroup(id, name);
+  if (accountId) await caPatchAccount(id, accountId, { groupId: g.id });
+  return g;
+};
 export const caRenameGroup = (id: string, groupId: string, name: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { name }));
 // 分组折叠跨设备同步 ("未分组" 服务端只回 ok, 不写回云端)
 export const caCollapseGroup = (id: string, groupId: string, collapsed: boolean) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { collapsed }));

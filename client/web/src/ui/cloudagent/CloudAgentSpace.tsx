@@ -15,7 +15,7 @@ import { NavIcon } from "../shell/NavIcon";
 import { AccountInfo } from "./AccountInfo";
 import { type AccountActions, AccountList, type Live, RunList, sidebarOrder } from "./AccountList";
 import { KitNameDialog, KitOverlay } from "../kit";
-import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_PICK } from "./constants";
+import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_NEW_GROUP, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
@@ -25,7 +25,7 @@ import { kitToast } from "../kit/feedback";
 import { err } from "./util";
 import { KitLoading, KitQuiet, KitConfirm } from "../kit";
 
-type Ask = { kind: "group" } | { kind: "drop"; group: CloudAgentGroup };
+type Ask = { kind: "group"; account?: CloudAccount } | { kind: "drop"; group: CloudAgentGroup };
 const ASIDE_WIDTH = 300;
 
 // 云 Agent 插件空间整页 (#187, 组件类型 cloud_agent), 对齐云端的三栏: 左栏账号 (分组, 邮箱, 剩余额度, 进行中),
@@ -206,7 +206,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     rename: (a) => setRenaming(`a:${a.id}`),
     move: (a, groupId) => void write(ca.caPatchAccount(gw, a.id, { groupId })).catch(() => undefined),
     pin: (a, pinned) => void write(ca.caPatchAccount(gw, a.id, { pinned })).catch(() => undefined),
-    addGroup: () => setAsk({ kind: "group" }),
+    addGroup: (a) => setAsk({ kind: "group", ...(a ? { account: a } : {}) }),
     renameGroup: (g) => setRenaming(`g:${g.id}`),
     renaming,
     endRename: () => setRenaming(null),
@@ -330,7 +330,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
           {infoPane}
         </KitOverlay>
       )}
-      <KitNameDialog open={ask?.kind === "group"} title="新建分组" maxLength={CA_LABEL_MAX} onSubmit={(v) => write(ca.caAddGroup(gw, v))} onClose={() => setAsk(null)} />
+      <KitNameDialog open={ask?.kind === "group"} title={TXT_CA_NEW_GROUP} description={ask?.kind === "group" && ask.account ? `建好后把 ${ask.account.name || ask.account.email} 移进去` : undefined} maxLength={CA_LABEL_MAX} onSubmit={(v) => write(ca.caAddGroupWith(gw, v, ask?.kind === "group" ? ask.account?.id : undefined))} onClose={() => setAsk(null)} />
       {ask?.kind === "drop" && (
         <KitConfirm
           open

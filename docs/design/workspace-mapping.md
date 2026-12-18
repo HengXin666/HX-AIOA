@@ -245,6 +245,9 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |
 | `ui.connect.templates` | 接入窗口 → 任务框上方的模板标签 (在读 / 没读到 + 重试) | "自己写" + 下发的模板, 选中填任务 (存下自己写的), 任务框下面的示例产物用信息流卡 (`ui.feed.card`) 只读画出; Web `connect/ConnectTemplates.tsx`, 安卓 `groupinfo/ConnectTemplatesView.kt` | #705 |
+| `ui.connect.target-menu` (列表型) | 接入窗口 → 接哪个账号 → 账号行右键 | 云 Agent 账号的编辑项 `ui.cloudagent.account-edit`: 重命名账号 (行上就地改), 移动到分组 (当前组打勾), 新建分组 (取名后把这个账号移进去); 写进网关的分组与账号名 (`caPatchAccount` / `caAddGroupWith`), 写完重读候选; 没绑账号的候选没有菜单; Web `connect/ConnectTargets.tsx`, 安卓待跟进 | #741 |
+| `ui.cloudagent.account-edit` (列表型) | 云 Agent 账号菜单的编辑项 | 重命名账号 / 移动到分组 / 新建分组; 云 Agent 页账号菜单与 `ui.connect.target-menu` 同一份 (Web `cloudagent/AccountMenu.tsx` `accountEditItems`) | #741 |
+| `ui.connect.desk` | 接入窗口 → 选了产品后的外框 | 小窗 (`lg`) 换成临时编辑台 (`KitOverlay size="desk"`), 只用 transform 放大; 任务, 模板, 名称与高级设置在左, 怎么交给它与接哪个账号在右并钉住; 没有账号栏时只有一列 | #741 |
 | `ui.connect.target-open` | 接入窗口 → 选中账号详情按钮 | 直达云 Agent 里这个账号 | #647 |
 | `ui.connect.rotate-retry` | 接入时网关没送到 (多半出口 IP 被拦) | 错误下给 "换一个可用 IP 再接入": 换该账号出口 IP, 换成就重新接入 | Web `AgentConnect.tsx`, 安卓 `groupinfo/AgentConnect.kt` (#651) |
 | `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 一列账号行 (头像带忙闲点, 名称, 邮箱 · 忙闲, 额度标签), 分组标题一行小字, 选中行高亮打勾, 标题行右侧直达云 Agent; 账号多时列表内搜索并滚动; 只有一个候选或同名时默认选中; 有网关必选 | #640 #653 |

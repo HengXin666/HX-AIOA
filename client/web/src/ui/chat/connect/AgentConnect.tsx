@@ -104,7 +104,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [rejected, setRejected] = useState<string[]>([]);
   // 同时接入工作区: 默认开, 只有用户触发的云 Agent 且群有映射时出这一行
   const [wsOn, setWsOn] = useState(CONNECT_WORKSPACE_DEFAULT);
-  const targets = useCloudTargets();
+  const [targets, targetEdit] = useCloudTargets();
   const [tpick, setTpick] = useState<string | null>(null);
   // 怎么交给它 (#693): 没选过时有候选账号就直接发送, 否则复制
   const [via, setVia] = useState<ConnectVia | null>(start?.via ?? null);
@@ -352,23 +352,32 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       {viaNow === "copy" ? <p className="text-sm text-muted-foreground">{CONNECT_VIA_COPY_NOTE}</p> : sendNote}
     </div>
   ) : undefined;
-  const targetRow = direct && (viaNow === "send" || targets === null || all.length === 0) ? <TargetPick list={tlist} value={tval} disabled={locked} loading={targets === null} reveal={err} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
+  const targetRow = direct && (viaNow === "send" || targets === null || all.length === 0) ? <TargetPick list={tlist} value={tval} disabled={locked} edit={targetEdit} loading={targets === null} reveal={err} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
-  const form = slot && (
-    <>
+  // 切点 ui.connect.desk (#741): 选了产品后窗口换成临时编辑台, 任务与设置在左, 怎么交给它与接哪个账号在右并钉在视野里; 没有账号这一栏时只有一列
+  const main = slot && (
+    <div className="flex min-w-0 flex-col gap-5">
       {noteLine}
       <ConnectTemplates list={fits ?? undefined} error={templates.error} retry={templates.retry} value={tplNow} draft={draft} disabled={locked} onChange={pickTemplate} />
       {/* 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放 */}
       <Field label={taskField.label}>
-        <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={taskField.hint} data-connect-task={taskField.required ? "required" : ""} />
+        <Textarea rows={4} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={taskField.hint} data-connect-task={taskField.required ? "required" : ""} />
       </Field>
       {chosen && <TemplateSample t={chosen} />}
-      {viaRow}
-      {targetRow}
       <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} place={place} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {line}
-    </>
+    </div>
   );
+  const side = viaRow || targetRow;
+  const form = slot && (side ? (
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] items-start gap-8" data-connect-desk="">
+      {main}
+      <div className="sticky top-0 flex min-w-0 flex-col gap-5" data-connect-side="">
+        {viaRow}
+        {targetRow}
+      </div>
+    </div>
+  ) : main);
 
   const cloud = (
     <div className="flex flex-col gap-4 pt-1" data-connect-pane="cloud">
@@ -387,7 +396,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   return (
-    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : "lg"} xOnly focusBody footer={primary} bodyClass={liveGrant ? "min-h-0 flex-1" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
+    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : slot || joined ? "desk" : "lg"} xOnly focusBody footer={primary} bodyClass={liveGrant ? "min-h-0 flex-1" : slot || joined ? "-mx-2 min-h-0 flex-1 gap-5 overflow-y-auto px-2" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
       <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : family}>
         {liveGrant ? (
           // 切点 ui.connect.live (#647 #653): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着 (第 5 步打勾), 底部给 完成

@@ -1,6 +1,8 @@
 // 云 Agent 网关整页 (#187) 的常量; 接口与轮询间隔以 protocol/src/v1/plugin-cloud-agent*.ts 为准
 export const STORAGE_CA_GATEWAY = "aioa.cloudAgent.gateway";
 export const STORAGE_CA_ACCOUNT = "aioa.cloudAgent.account";
+// 接哪个账号里收起的分组 (#741), 后接 ":<用户 id>"
+export const STORAGE_CA_TARGET_SHUT = "aioa.cloudAgent.targetShut";
 // 页面开着时选中账号的额度刷新间隔 (打云端); 其它账号按 CA_QUOTA_ALL_MS 补
 export const CA_QUOTA_POLL_MS = 5 * 60_000;
 // 进行中另由事件流的落定与发送触发重取, 定时只是兜底
@@ -34,3 +36,7 @@ export const PERCENT_MAX = 100;
 export const TXT_CA_NO_OLDER = "没有更早的消息";
 // 账号, 分组, 项目对话名字的上限
 export const CA_LABEL_MAX = 80;
+// 账号的编辑项 (#741): 云 Agent 页与接入窗口账号行同一份
+export const TXT_CA_NEW_GROUP = "新建分组";
+export const TXT_CA_RENAME = "重命名账号";
+export const TXT_CA_MOVE = "移动到分组";
