@@ -278,6 +278,10 @@ export const AGENT_CHAT_NOTE = {
   group: "它在群里回复, 没有单独的对话。",
   ask: "在群里 @ 它说事。",
 } as const;
+// 定时巡群接了网关账号 (#754): 群里 @ 它的消息转进它建定时任务的对话, 对话名同提示词 agent-patrol-mention 的 "关于<title>的任务"; delivered 是这条已转到
+export const pollTaskChat = (title: string): string => `「关于${title}的任务」`;
+export const pollChatNote = (title: string, delivered: boolean): string =>
+  delivered ? `已转进它的${pollTaskChat(title)}对话, 它会在群里回复。` : `群里 @ 它的消息会马上转进它的${pollTaskChat(title)}对话, 它在群里回复。`;
 export const agentChatNote = (bot: Pick<CtxChatBot, "canMention" | "target"> | undefined, failed: boolean): string =>
   failed ? "" : bot?.target ? AGENT_CHAT_NOTE.gateway : bot && !bot.canMention ? AGENT_CHAT_NOTE.noGroupAt : `${AGENT_CHAT_NOTE.group}${AGENT_CHAT_NOTE.ask}`;
 // 从投递状态打开临时对话时回显那条群消息 (两端都取被点的那条群消息正文, 过长截断), 让人核对送的是什么
@@ -308,7 +312,14 @@ export const ctxBotTag = (b: Pick<CtxChatBot, "joined" | "canMention" | "mode">)
 // 定时巡群被 @ (#752): 接入时选了网关账号 (有账号与对话) 的马上转进它建定时任务的对话 (切点 agent.trigger.deliver), 否则等下一轮巡群; 两端 @ 候选备注按它写
 export const pollRelays = (a: Pick<ChatAgent, "target">): boolean => !!(a.target?.accountId && a.target.projectId);
 export const POLL_AT_NOTE = { now: "即时收 @", next: "定时收 @" } as const;
-export const pollAtNote = (a: Pick<ChatAgent, "target">): string => POLL_AT_NOTE[pollRelays(a) ? "now" : "next"];
+export const pollAtNote = (relays: boolean): string => POLL_AT_NOTE[relays ? "now" : "next"];
+// 任务标题 (#752): AIOA 不存定时任务的标题, 网关也不给; 取接入时任务原话的第一行 (截短), 没写任务用名字; 提示词与成员可见名单 (CtxPollAgent.taskTitle) 同源
+export const POLL_TITLE_MAX = 30;
+export function pollTaskTitle(a: Pick<ChatAgent, "name" | "task">): string {
+  const line = a.task?.split("\n").map((l) => l.trim()).find(Boolean);
+  if (!line) return a.name;
+  return line.length > POLL_TITLE_MAX ? `${line.slice(0, POLL_TITLE_MAX)}…` : line;
+}
 // 转发要这么久还没记为已处理, 投递状态改说下一轮巡群处理 (没转成也会在下一轮处理)
 export const PATROL_RELAY_MS = 60_000;
 export const pollListening = (p: Pick<CtxPollAgent, "name">, listening: readonly { name: string }[]): boolean => listening.some((e) => e.name === p.name);
@@ -480,8 +491,9 @@ export type CtxFilters = { filters: CtxFilter[] };
 // face: 服务端解析好的头像 (#711), 两端只画它
 export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
-export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace };
-export const pollAgentView = ({ name, sourceId, product, plugin }: ChatAgent, face: AgentFace): CtxPollAgent => ({ name, sourceId, ...(product ? { product } : {}), ...(plugin ? { plugin } : {}), face });
+// taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
+export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };
+export const pollAgentView = (a: ChatAgent, face: AgentFace): CtxPollAgent => ({ name: a.name, sourceId: a.sourceId, ...(a.product ? { product: a.product } : {}), ...(a.plugin ? { plugin: a.plugin } : {}), face, ...(pollRelays(a) ? { taskTitle: pollTaskTitle(a) } : {}) });
 // featured: 接入弹窗与头像单独展示的产品 (实例设置 connectFeatured, 没设是默认), 成员读不了 /settings, 随这里下发 (#589); polls: 定时巡群名单 (#601), 不受外接读取开关与在听提示开关影响
 // templates: 接入弹窗的任务模板 (#705, 切点 agent.connect.templates, 实例设置 connectTemplates 没设是 agent-templates.json); 旧服务端没有这个字段, 两端按没有模板画
 // templatesError: 模板切点出错的原因 (此时 templates 为空); 只让模板区报错, 在读与单独展示的产品照常下发

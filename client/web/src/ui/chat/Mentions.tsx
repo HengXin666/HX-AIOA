@@ -1,4 +1,4 @@
-import { AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
+import { AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, pollRelays, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
@@ -14,7 +14,7 @@ const AT_RE = /(?:^|\s)@([^\s@]*)$/;
 /** 次行与备注按 " · " 分段换行, 段内不拆 (同安卓 keepWords)。 */
 export const keepWords = (s: string): string => s.split(" · ").map((seg) => seg.replace(/ /g, "\u00a0")).join(" · ");
 // 定时巡群自己在群里发言 (#672); 模式标写它怎么收 @ (#752, 协议 pollAtNote): 接了网关账号的即时收 (马上转进它的任务对话), 否则定时收 (下一轮巡群)
-const pollNote = (a: Parameters<typeof pollAtNote>[0]) => `${kindTitle("cloud-poll")} · ${pollAtNote(a)} · 群主接入`;
+export const pollNote = (relays: boolean) => `${kindTitle("cloud-poll")} · ${pollAtNote(relays)} · 群主接入`;
 // 段名, 全体与身份标同安卓 MentionOps (#661): "全体成员 · N 人", 成员写 群主 / 管理员 / 成员
 export const ALL_LABEL = "全体成员";
 const ROLE_NOTE: Record<RoomRole, string> = { owner: "群主", admin: "管理员", member: "成员" };
@@ -34,7 +34,7 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
       .then((r) => setUsers((r?.members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar, note: ROLE_NOTE[m.role] }))))
       .catch(() => setUsers([]));
   }, [active, users, room, channel]);
-  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", face: polls?.find((p) => p.sourceId === a.sourceId)?.face, note: pollNote(a) }));
+  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", face: polls?.find((p) => p.sourceId === a.sourceId)?.face, note: pollNote(pollRelays(a)) }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: ALL_LABEL, kind: "all", avatar: meta?.avatar, ...(meta?.members ? { note: `${meta.members} 人` } : {}) }] : [];
   // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类, 模式 (桥接 / 读写, #672) 与谁接入
   const mentionable = (bots ?? []).filter(ctxBotMentionable).map((b) => {
@@ -98,10 +98,10 @@ export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[
                   className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm [&_svg]:size-4 ${key === at ? "bg-accent" : "hover:bg-muted"}`}
                 >
                   {icon(c)}
-                  <span className="max-w-[45%] shrink-0 truncate text-foreground">{c.name}</span>
-                  {/* 备注一行, 放不下末尾省略, 行高一致 (#711); 全文在悬停提示 */}
-                  <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground" title={c.note}>
-                    {c.note}
+                  {/* 备注放名字下面, 按段整段换行不截 (#754): 卡只有 w-72, 放名字右边会把 "即时收 @" 这类关键段截掉 */}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-foreground">{c.name}</span>
+                    {c.note && <span className="text-xs text-muted-foreground">{keepWords(c.note)}</span>}
                   </span>
                 </button>
               </li>

@@ -24,6 +24,7 @@ import {
   MENTION_REASON,
   PATROL_RELAY_MS,
   pollRelays,
+  pollTaskTitle,
 } from "@hx-aioa/protocol";
 import { LEFT_MAX, advance, cursorOf, isHuman, parseEvery, pendingOf, sameCursor, type Cursor } from "./agent-cursor";
 import { agentOfKey } from "./agent-sync";
@@ -45,7 +46,6 @@ import { groupOf } from "./store";
 // 云 Agent 一轮的服务端接口 (docs/design/agent-skill.md 实现契约): next, done, trigger, 以及 POST /messages 的 covers
 const SEND_SCOPE: Scope = "messages:send";
 const PATROL_PROMPT = "agent-patrol-mention";
-const TITLE_MAX = 30;
 const ERR_SEQS = `seqs 必须是正整数数组, 最多 ${HANDLED_SET_MAX} 个`;
 
 const withCursor = (a: ChatAgent, c: Cursor): ChatAgent => {
@@ -142,13 +142,6 @@ export function coversOf(core: Core, who: Principal, raw: unknown): { channel: s
   return typeof seqs === "string" ? `covers: ${seqs}` : { channel: hit.meta.channel, keyId: hit.agent.keyId, seqs };
 }
 
-/** 任务标题 (#752): AIOA 不存定时任务的标题, 网关也不给; 取接入时任务原话的第一行 (截短), 没写任务用名字。 */
-export function taskTitle(a: Pick<ChatAgent, "name" | "task">): string {
-  const line = a.task?.split("\n").map((l) => l.trim()).find(Boolean);
-  if (!line) return a.name;
-  return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX)}…` : line;
-}
-
 /** 落库后 (#752): 人发的消息 @ 了本群的定时巡群 Agent, 逐个过切点 agent.trigger.deliver; 接了就记为已处理, 下一轮 next 不再给; 没接或出错照旧等下一轮。 */
 export async function relayMentions(core: Core, ev: Envelope): Promise<void> {
   const keys = [...new Set((ev.mentions ?? []).filter((m) => m.startsWith(MENTION_AGENT_PREFIX)).map((m) => m.slice(MENTION_AGENT_PREFIX.length)))];
@@ -161,7 +154,7 @@ export async function relayMentions(core: Core, ev: Envelope): Promise<void> {
   const others = (ev.mentions?.length ?? 0) > 1;
   for (const agent of meta.agents.filter((a) => keys.includes(a.keyId))) {
     const text = dropSelfMention(legacyText(ev), agent.name, others);
-    const title = taskTitle(agent);
+    const title = pollTaskTitle(agent);
     const prompt = say(core.prompts, PATROL_PROMPT, { title, from, room: meta.title || channel, text, seq: String(ev.seq) });
     try {
       if ((await deliverTrigger(core, { agent, channel, seq: ev.seq, by, text, title, prompt })).handled) markDone(core, channel, agent.keyId, [ev.seq]);
