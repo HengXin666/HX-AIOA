@@ -1,0 +1,117 @@
+import { HXOA_PLUGIN, PATH_HXOA_AGENT_WS, parseHxoaAgentWsPut, type CtxGrant, type HxoaAgentWsItem, type HxoaAgentWsRead, type HxoaGrantWs, type WsBind } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, GET, PUT } from "../constants";
+import { type Core, type Handler, ROOM, type ReqCtx, type Route, route } from "../core";
+import { ApiFail, json, readJson } from "../http";
+import { personOf } from "../plugins/who";
+import { say } from "../prompts/book";
+import { logicalOf, mappedKeys, reclaim } from "./logical";
+import type { HxoaHub } from "./plugin";
+
+const ERR_GONE = "这个工作区现在一台机器都没读到, 等它上线再勾";
+const GUIDE = "agent-workspaces-guide";
+const GUIDE_LINE = (w: HxoaAgentWsItem) => `- ${w.name}${w.remote ? ` (${w.remote})` : ""}`;
+
+type Row = HxoaGrantWs & { grant: string; u: string };
+
+/** 按 Agent 单独授权 (#749 切片 2): 一把外接令牌直授的逻辑工作区, 主键 (外接令牌, 远端键), 记勾选人 (机器主人) 与那时挑中那台的快照。 */
+export class GrantWsStore {
+  constructor(private readonly sql: SqlStorage) {
+    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_grant_ws (grant TEXT NOT NULL, key TEXT NOT NULL, conn TEXT NOT NULL, ws TEXT NOT NULL, name TEXT NOT NULL, host TEXT NOT NULL, path TEXT NOT NULL, u TEXT NOT NULL, ord INTEGER NOT NULL, PRIMARY KEY (grant, key)) WITHOUT ROWID");
+  }
+
+  rows(grant: string): Row[] {
+    return this.sql.exec<Row>("SELECT grant, key, conn, ws, name, host, path, u FROM hxoa_grant_ws WHERE grant = ? ORDER BY ord", grant).toArray();
+  }
+
+  /** 直授的换成映射绑定的形状 (带远端键), 交给 agent.workspaces 的并集。 */
+  binds(grant: string): { owner: string; bind: WsBind & { key: string } }[] {
+    return this.rows(grant).map((r) => ({ owner: r.u, bind: { conn: r.conn, ws: r.ws, key: r.key, name: r.name, host: r.host, path: r.path } }));
+  }
+
+  set(grant: string, uid: string, items: HxoaGrantWs[]): void {
+    this.sql.exec("DELETE FROM hxoa_grant_ws WHERE grant = ?", grant);
+    items.forEach((w, i) => this.sql.exec("INSERT INTO hxoa_grant_ws (grant, key, conn, ws, name, host, path, u, ord) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", grant, w.key, w.conn, w.ws, w.name, w.host, w.path, uid, i));
+  }
+
+  drop(grant: string): void {
+    this.sql.exec("DELETE FROM hxoa_grant_ws WHERE grant = ?", grant);
+  }
+
+  purge(uid: string): number {
+    return this.sql.exec("DELETE FROM hxoa_grant_ws WHERE u = ?", uid).rowsWritten;
+  }
+}
+
+const hubOf = (c: ReqCtx) => c.core.l2a.get(HXOA_PLUGIN) as HxoaHub;
+const arg = (c: ReqCtx, i: number) => decodeURIComponent(c.params[i] ?? "");
+
+/** 这个网关账号上自己颁发, 还没过期的用户触发云 Agent 外接令牌 (浮窗里的 "这个 Agent")。 */
+function grantsOf(core: Core, uid: string, gateway: string, account: string): CtxGrant[] {
+  const now = Date.now();
+  return core.ctx.store.grants(uid).filter((g) => g.kind === "cloud-user" && g.expires > now && g.target?.gateway === gateway && g.target.accountId === account);
+}
+
+async function read(core: Core, hub: HxoaHub, uid: string, grants: CtxGrant[]): Promise<HxoaAgentWsRead> {
+  const { machines, items } = await logicalOf(hub, uid);
+  const on = new Set(grants.flatMap((g) => hub.grantWs.rows(g.id).map((r) => r.key)));
+  const mapped = new Set(grants.flatMap((g) => mappedKeys(core, hub, g)));
+  const seen = new Set(items.map((w) => w.key));
+  // 直授了但这次一台都没读到的: 按快照补一项 (离线), 仍能取消
+  const offline = grants.flatMap((g) => hub.grantWs.rows(g.id)).filter((r, i, all) => !seen.has(r.key) && all.findIndex((x) => x.key === r.key) === i);
+  const workspaces: HxoaAgentWsItem[] = [
+    ...items.map((w) => ({ ...w, name: w.pick.name, on: on.has(w.key), mapped: mapped.has(w.key) })),
+    ...offline.map((r) => {
+      const pick = { conn: r.conn, host: machines.find((m) => m.id === r.conn)?.name ?? r.host, ws: r.ws, name: r.name, path: r.path, online: false };
+      return { key: r.key, name: r.name, pick, candidates: [pick], on: true, mapped: mapped.has(r.key) };
+    }),
+  ];
+  const lines = workspaces.filter((w) => w.on || w.mapped).map(GUIDE_LINE).join("\n");
+  return {
+    grants: grants.map((g) => ({ id: g.id, name: g.name })),
+    order: machines.map((m) => ({ id: m.id, name: m.name, online: !!m.state })),
+    workspaces,
+    guide: grants.length ? say(core.prompts, GUIDE, { lines }).trim() : "",
+  };
+}
+
+/** 勾选的远端键换成快照: 这次读到的取机器顺序挑中那台, 没读到的沿用原来的; 都没有就拒。 */
+async function snapshot(hub: HxoaHub, uid: string, grants: CtxGrant[], keys: string[]): Promise<HxoaGrantWs[]> {
+  const { items } = await logicalOf(hub, uid);
+  const old = grants.flatMap((g) => hub.grantWs.rows(g.id));
+  return keys.map((key) => {
+    const w = items.find((x) => x.key === key);
+    if (w) return { key, conn: w.pick.conn, ws: w.pick.ws, name: w.pick.name, host: w.pick.host, path: w.pick.path };
+    const r = old.find((x) => x.key === key);
+    if (!r) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_GONE);
+    return { key, conn: r.conn, ws: r.ws, name: r.name, host: r.host, path: r.path };
+  });
+}
+
+// 只有账号本人能调 (Agent 的 key 不行); 只动自己颁发的外接令牌, 只用自己的机器
+const mine = (h: (c: ReqCtx, uid: string, grants: CtxGrant[]) => Promise<Response>): Handler => (c) => {
+  const uid = personOf(c.core, c.who);
+  if (!uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
+  return h(c, uid, grantsOf(c.core, uid, arg(c, 0), arg(c, 1)));
+};
+
+export const GRANT_WS_ROUTES: Route[] = [
+  route(GET, PATH_HXOA_AGENT_WS, ROOM, mine(async (c, uid, grants) => json(await read(c.core, hubOf(c), uid, grants)))),
+  route(
+    PUT,
+    PATH_HXOA_AGENT_WS,
+    ROOM,
+    mine(async (c, uid, grants) => {
+      const input = parseHxoaAgentWsPut(await readJson(c.req));
+      if (typeof input === "string") throw new ApiFail(400, CODE_BAD_REQUEST, input);
+      const hub = hubOf(c);
+      const items = await snapshot(hub, uid, grants, input.keys);
+      for (const g of grants) {
+        hub.grantWs.set(g.id, uid, items);
+        // 主人亲手勾了工作区: 这把令牌从此给登录 (同接入时选了同时接入工作区)
+        if (items.length && !g.workspace) c.core.ctx.store.update({ ...g, workspace: true });
+        await reclaim(c.core, hub, { ...g, workspace: g.workspace || items.length > 0 });
+      }
+      return json(await read(c.core, hub, uid, grants));
+    }),
+  ),
+];

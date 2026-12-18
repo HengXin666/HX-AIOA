@@ -99,6 +99,7 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
   },
   "agent.grant.revoke": async (hub, jp, next) => {
     const out = await next();
+    hub.grantWs.drop(jp.input.grant.id);
     const links = hub.mappings.linksByGrant(jp.input.grant.id);
     if (!links.length) return out;
     let pending = false;

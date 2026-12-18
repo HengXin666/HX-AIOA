@@ -9,7 +9,7 @@ import {
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
 import { convoEmpty } from "./ConvoEmpty";
-import { Copy, Info } from "lucide-react";
+import { Copy } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { landed, mergeLocal, settled, upsertEvent, withLive, workingBubble, type Acct, type Failed, type Stopped, type Streaming, type Waiting } from "./convo";
@@ -21,19 +21,15 @@ import type { ForwardMode } from "../chat/ForwardDialog";
 import { CaComposer } from "./CaComposer";
 import { splitQuote, toRows, withQuote, type CaQuote, type CaRow } from "./chatRows";
 import * as ca from "../../core/cloud-agent";
-import { PageHeader } from "../kit/Panes";
 import { KitNameDialog } from "../kit";
 import { CA_HISTORY, CA_LABEL_MAX, CA_NO_AGENT, TXT_CA_NO_OLDER, TXT_CA_STOPPING, TXT_CA_WORKING } from "./constants";
 import { ForbiddenNotice, friendly, isForbidden, isMissing, msgOf } from "./errors";
-import { isWorking, pickDefault, SessionPicker } from "./SessionPicker";
+import { isWorking, pickDefault } from "./SessionPicker";
+import { ConvoHeader } from "./ConvoHeader";
 import { CaMessageRow, type CaRowActions } from "./Messages";
-import { AccountAvatar } from "./Avatar";
-import { StatusDot } from "./Status";
-import { QuotaBadge } from "./Quota";
 import type { Live } from "./AccountList";
 import { RUN_TEXT } from "./runs";
 import type { StreamState } from "./stream";
-import { NotifyToggle } from "./NotifyToggle";
 import { useGated } from "./gate";
 import { keepShown, useOlder, withOlder } from "./history";
 import { useCaEvents, useReplyPoll, useSafetyRefresh, useSettleReload, type CaEvents } from "./liveSync";
@@ -426,35 +422,7 @@ export function Conversation({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {!headless && <PageHeader
-        back={back}
-        title={
-          <span className="flex min-w-0 items-center gap-2">
-            <AccountAvatar accountId={account.id} mood={busyHere ? "working" : "idle"} size={28} />
-            <span className="truncate">{account.name || account.email}</span>
-          </span>
-        }
-        sub={
-          <span className="flex items-center gap-2">
-            <StatusDot tone={stream === "live" ? "success" : "muted"} live={stream === "live"}>
-              {stream === "live" ? "实时" : stream === "connecting" ? "连接中" : "回调"}
-            </StatusDot>
-            <QuotaBadge q={quota} />
-            {account.email && account.email !== account.name && <span className="truncate">{account.email}</span>}
-          </span>
-        }
-        actions={
-          <>
-            <NotifyToggle gateway={gateway} />
-            <SessionPicker projects={projects} session={session} liveText={liveText} onSession={onSession} onDelete={remove} onNew={() => setCreating(true)} />
-            {onInfo && (
-              <Button size="icon-sm" variant="ghost" aria-label="账号信息" onClick={onInfo}>
-                <Info />
-              </Button>
-            )}
-          </>
-        }
-      />}
+      {!headless && <ConvoHeader {...{ gateway, account, quota, stream, projects, session, liveText, onSession, back, onInfo }} busy={busyHere} onDelete={remove} onNew={() => setCreating(true)} />}
       {forbidden ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <ForbiddenNotice rotating={rotating} onRotate={() => void rotate()} onRetry={() => (setLoadErr(""), setProjErr(""), void loadProjects(), void load())} />
@@ -493,6 +461,8 @@ export function Conversation({
         <CaComposer
           key={key}
           draftKey={key}
+          gateway={gateway}
+          accountId={account.id}
           agent={account.name}
           session={session}
           reply={reply}

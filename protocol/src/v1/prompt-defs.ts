@@ -204,6 +204,13 @@ export const PROMPT_DEFS = [
     vars: [v("profile", "这个工作区的 HXOA_PROFILE", "hx-aioa", true), v("prompt", "hxoad 生成的连接提示词", "hxoa --base https://hxoa.example.com --login hx_xxx ...", true)],
   },
   {
+    id: "agent-workspaces-guide",
+    title: "工作区授权引导",
+    group: BOT,
+    reader: "云 Agent 对话页的本机工作区浮窗 (#749 切片 2) 放进输入框的一段: 主人给这个 Agent 授权了哪些工作区, 让它用 hxaioa workspaces 拿最新列表与登录",
+    vars: [v("lines", "授权了的工作区, 每行 - 名字 (远端), 经映射与直授的都在", "- HX-AIOA (https://github.com/HengXin666/HX-AIOA.git)")],
+  },
+  {
     id: "agent-workspace-notes",
     title: "工作区列表命令: 说明",
     group: BOT,

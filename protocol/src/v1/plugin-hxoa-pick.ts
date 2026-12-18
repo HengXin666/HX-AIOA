@@ -124,3 +124,50 @@ export function parseHxoaOrder(raw: unknown): HxoaOrder | string {
   if (raw.conns.length > 64 || !raw.conns.every((c) => typeof c === "string" && ID_RE.test(c))) return "conns 是接入 id 列表";
   return { conns: [...new Set(raw.conns as string[])] };
 }
+
+// 按 Agent 单独授权 (#749 切片 2): 主人在云 Agent 对话页给这个网关账号接入的外接令牌直接勾选逻辑工作区 (远端键), 与映射解析出的取并集; 取消勾选即收回各机器上的连接令牌
+export const PATH_HXOA_AGENT_WS = `${API_V1}/hxoa/agent-ws/{gateway}/{account}`;
+export const hxoaAgentWsPath = (gateway: string, account: string): string => PATH_HXOA_AGENT_WS.replace("{gateway}", encodeURIComponent(gateway)).replace("{account}", encodeURIComponent(account));
+export const HXOA_AGENT_WS_MAX = 32;
+const KEY_MAX = 300;
+// 直授的一项: 远端键 + 勾选时挑中那台的快照 (那台离线时补一个离线候选, 起 HXOA_PROFILE 名)
+export type HxoaGrantWs = { key: string; conn: string; ws: string; name: string; host: string; path: string };
+// 浮窗的一项: 账号全部机器上的工作区按远端合并; on = 直授了, mapped = 经映射已经能用 (开关锁住, 改映射去设置)
+export type HxoaAgentWsItem = { key: string; name: string; remote?: string; pick: WsCandidate; candidates: WsCandidate[]; on: boolean; mapped: boolean };
+// grants: 接到这个账号上的自己颁发的外接令牌, 空时浮窗提示先接入; order: 全局机器顺序与这次读到没有; guide: 放进输入框的引导 (提示词 agent-workspaces-guide)
+export type HxoaAgentWsRead = { grants: { id: string; name: string }[]; order: { id: string; name: string; online: boolean }[]; workspaces: HxoaAgentWsItem[]; guide: string };
+export type HxoaAgentWsPut = { keys: string[] };
+
+/** PUT 按 Agent 授权的请求体: {keys: 远端键列表}, 去重; 空列表 = 全部收回。 */
+export function parseHxoaAgentWsPut(raw: unknown): HxoaAgentWsPut | string {
+  if (!isObj(raw) || !Array.isArray(raw.keys)) return "需要 { keys: 远端键列表 }";
+  if (raw.keys.length > HXOA_AGENT_WS_MAX || !raw.keys.every((k) => typeof k === "string" && k.length > 0 && k.length <= KEY_MAX)) return `keys 是远端键列表, 最多 ${HXOA_AGENT_WS_MAX} 个`;
+  return { keys: [...new Set(raw.keys as string[])] };
+}
+
+/** 机器顺序写成一行, 这次没读到的标离线: 本机 > VPS 离线。 */
+export const hxoaOrderLine = (order: readonly { name: string; online: boolean }[]): string => order.map((m) => (m.online ? m.name : `${m.name} 离线`)).join(HXOA_GRANT_TEXT.orderJoin);
+
+/** 一项的候选写成一行: 本机 · 在线, VPS · 离线 (按机器顺序)。 */
+export const hxoaCandLine = (cands: readonly WsCandidate[]): string => cands.map((c) => `${c.host} · ${c.online ? "在线" : "离线"}`).join(", ");
+
+// 浮窗文案 (两端同, 安卓 HxoaGrantText 照抄)
+export const HXOA_GRANT_TEXT = {
+  button: "工作区",
+  title: (agent: string) => `给 ${agent} 授权工作区`,
+  noGrantTitle: "这个账号还没有接入",
+  noGrant: "先在群里点 + → 接入 Agent, 选这个账号接入一次, 再回来勾工作区。",
+  empty: "在线的机器上没有工作区",
+  mapped: "经映射",
+  pick: (host: string, online: boolean) => (online ? `连 ${host}` : `${host} 离线`),
+  switchLabel: (name: string) => `授权 ${name}`,
+  granted: (name: string) => `已授权 ${name}`,
+  revoked: (name: string) => `已收回 ${name}`,
+  orderTitle: "机器顺序",
+  orderJoin: " > ",
+  orderSub: "同一仓库在几台上时连在线里最靠前的; 在 hxoa 页调整",
+  guideTitle: "发给 Agent 的引导",
+  put: "放进输入框",
+  loadFail: "读不到工作区授权",
+  loadFix: "确认各台机器的 hxoad 在运行, 再点重试",
+} as const;

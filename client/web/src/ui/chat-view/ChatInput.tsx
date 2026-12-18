@@ -35,7 +35,7 @@ type Props = {
   overlay?: ReactNode;
   // 替换发送键 (云 Agent 运行中输入框空时的停止键)
   action?: ReactNode;
-  // 输入卡底部的一排 (云 Agent 的本机工作区)
+  // 输入卡底部的一排 (云 Agent 的工作区授权)
   toolbar?: ReactNode;
   // + 向上弹出的竖排 "更多" 菜单 (同安卓 ChatComposer extras); 空时不画 +
   extras?: RowAction[];
