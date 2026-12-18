@@ -1,13 +1,13 @@
-import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, isGroupId, type PlaceKind } from "@hx-aioa/protocol";
+import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, POINT_AVATAR_FALLBACK, animeFace, isGroupId, type PlaceKind } from "@hx-aioa/protocol";
 import { Building2, Hash, Layers, MessagesSquare, User, type LucideIcon } from "lucide-react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BRANDS, brandOf, type BrandId, type ClientLike } from "../../agentgui/brands";
 import { useAvatar } from "../../core/avatars";
 
-// 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形; 一律圆形。画什么由必填的 face 定 (#469)。
-// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457); 不按哈希配吉祥物, 两端画得一样。
-// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
+// 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 兜底; 一律圆形。画什么由必填的 face 定 (#469)。
+// 人, 认不出的 Agent, 非账号来源没图画按种子组合出的二次元头像 (#757, 切点 ui.avatar.fallback, 协议 animeFace, 两端同一套部件与挑法); 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457)。
+// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (pnpm run check:kit 的头像核对守着)。
 // 看板娘 12 张 (与安卓 ca_avatar_01..12 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用
 // 写成静态 new URL: Vite 照样打包成资源地址, 插件界面在 node 里静态渲染 (render.check) 也能加载这个模块
 export const MASCOTS: string[] = [
@@ -50,16 +50,19 @@ const GLASS = "grid size-full place-items-center rounded-full bg-sem-text/[0.07]
  * 人只经 PersonAvatar (src/ui/people/PersonAvatar.tsx, 按 uid 取账号头像) 造, 别处写 kind: "person" 头像核对会报。
  */
 export type Face =
-  /** 本站账号的人: photo 是账号头像 id, 没设画人形 */
-  | { kind: "person"; photo: string | undefined }
-  /** Agent / 外接机器人: 有图画图, 认得品牌画品牌, 否则人形; brand 为 false 时不认品牌 (归进 其他 的产品, 同安卓 Face.Agent(null)) */
-  | { kind: "agent"; brand: ClientLike | string | boolean; photo?: string | null }
+  /** 本站账号的人: photo 是账号头像 id, 没设画二次元头像; seed 是兜底的种子 (账号 uid, 没给按名字) */
+  | { kind: "person"; photo: string | undefined; seed?: string }
+  /** Agent / 外接机器人: 有图画图, 认得品牌画品牌, 否则二次元头像; brand 为 false 时不认品牌 (归进 其他 的产品, 同安卓 Face.Agent(null)) */
+  | { kind: "agent"; brand: ClientLike | string | boolean; photo?: string | null; seed?: string }
   /** 工作区 / 项目 / 域 / 群: 有图画图 (icon 是自选图标引用, 协议 isIconRef), 没设画该类图形 */
   | { kind: "place"; place: PlaceKind; photo?: string | null; icon?: string | null }
-  /** 会话: 数字群号按群, 其余 (单聊是服务端填的对方头像, 来源会话) 用会话资料上的头像, 没有画人形 */
+  /** 会话: 数字群号按群, 其余 (单聊是服务端填的对方头像, 来源会话) 用会话资料上的头像, 没有画二次元头像 (种子是会话 id) */
   | { kind: "chat"; channel: string; photo: string | null | undefined }
-  /** 不是本站账号: 外站图片 src (GitHub 头像, 网站图标) 或主人给系统发送者设的图 photo; 没有画人形 */
-  | { kind: "other"; photo?: string | null; src?: string | null };
+  /** 不是本站账号: 外站图片 src (GitHub 头像, 网站图标) 或主人给系统发送者设的图 photo; 没有画二次元头像 */
+  | { kind: "other"; photo?: string | null; src?: string | null; seed?: string };
+
+/** 兜底的种子: 调用方给的 (账号 uid, Agent 生成的种子或来源 id), 会话用会话 id, 都没有用名字。 */
+const seedOf = (who: Face, name: string): string => ("seed" in who && who.seed) || (who.kind === "chat" ? who.channel : "") || name;
 
 type Props = {
   face: Face;
@@ -118,7 +121,22 @@ function PlaceGlyph({ place, glyph, px }: { place: PlaceKind; glyph?: string; px
   );
 }
 
-/** 人与认不出的 Agent 没图: 琉璃圆里的人形, 撑满外层 (KitAvatar, Agent 客户端图标共用)。 */
+/**
+ * 没设头像的兜底 (#757, 切点 ui.avatar.fallback): 协议 animeFace 按种子组合出的二次元头像, 撑满外层; 同一个种子两端画得一样。
+ * P4 落地前插件的皮按 data-point 认这一处, 画法只调协议同一个函数。
+ */
+export function AnimeFace({ seed }: { seed: string }) {
+  const layers = useMemo(() => animeFace(seed), [seed]);
+  return (
+    <svg data-avatar="anime" data-seed={seed} data-point={POINT_AVATAR_FALLBACK} viewBox="0 0 100 100" aria-hidden className="block size-full rounded-full">
+      {layers.map((l, i) => (
+        <path key={i} d={l.d} fill={l.fill ?? "none"} stroke={l.stroke} strokeWidth={l.stroke ? (l.w ?? 1) : undefined} strokeLinecap={l.stroke ? "round" : undefined} strokeLinejoin={l.stroke ? "round" : undefined} opacity={l.o} />
+      ))}
+    </svg>
+  );
+}
+
+/** 琉璃圆里的人形, 撑满外层 (Agent 客户端图标等非头像处用; 头像的兜底是 AnimeFace)。 */
 export function FaceGlyph() {
   return (
     <span data-avatar="face" data-glyph={FACE_GLYPH} className={GLASS}>
@@ -160,7 +178,7 @@ export function KitAvatar({ face: who, name, size = "default", online, className
   ) : brand ? (
     <BrandFace id={brand} px={px} />
   ) : (
-    <FaceGlyph />
+    <AnimeFace seed={seedOf(who, name)} />
   );
   return (
     <span data-slot="kit-avatar" data-photo={id} className={`relative inline-block shrink-0 rounded-full ${className}`} style={{ width: px, height: px }}>

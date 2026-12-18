@@ -160,7 +160,7 @@ export function RailAgents({ channel }: { channel: string }) {
             size="sm"
             title={p.name}
             sub={keepWords(`${kindTitle("cloud-poll")} · 群主接入`)}
-            media={<AgentFaceView face={p.face} name={p.name} size="sm" />}
+            media={<AgentFaceView face={p.face} name={p.name} size="sm" seed={p.sourceId} />}
             badges={[live(false, pollListening(p, pres.listening)), { text: pollAtNote(!!p.taskTitle) }]}
             onOpen={() => setOpen({ poll: p, name: p.name })}
             attrs={{ "data-rail-agent": "poll" }}
@@ -173,7 +173,7 @@ export function RailAgents({ channel }: { channel: string }) {
             title={b.name}
             sub={keepWords(`${kindTitle(b.kind)} · ${b.issuer.name} 接入`)}
             facts={quota(b)}
-            media={<AgentFaceView face={b.face} name={b.name} size="sm" />}
+            media={<AgentFaceView face={b.face} name={b.name} size="sm" seed={b.id} />}
             badges={badges(b)}
             onOpen={() => setOpen({ bot: b, name: b.name })}
             attrs={{ "data-rail-agent": b.joined ? (b.mode ?? (ctxBotMentionable(b) ? "joined" : "readonly")) : "pending" }}

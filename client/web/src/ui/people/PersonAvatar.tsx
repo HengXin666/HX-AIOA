@@ -16,12 +16,12 @@ type Props = {
 export function PersonAvatar({ uid, name, avatar, size, online, className }: Props) {
   const version = () => faces.version;
   useSyncExternalStore((fn) => faces.changed.on(fn), version, version);
-  return <KitAvatar face={{ kind: "person", photo: avatar || faces.person(uid) }} name={name} size={size} online={online} className={className} />;
+  return <KitAvatar face={{ kind: "person", photo: avatar || faces.person(uid), seed: uid }} name={name} size={size} online={online} className={className} />;
 }
 
 /** 能点开看大图的人像 (#535): 本人传 onSave 就能长按更换, 别人只读; 同样只给 uid。 */
 export function PersonAvatarEdit({ uid, name, avatar, size, label = "头像", onSave }: Omit<Props, "online" | "className"> & { label?: string; onSave?: (img: KitPicked) => Promise<void> }) {
   const version = () => faces.version;
   useSyncExternalStore((fn) => faces.changed.on(fn), version, version);
-  return <KitAvatarEdit face={{ kind: "person", photo: avatar || faces.person(uid) }} name={name} label={label} size={size} onSave={onSave} />;
+  return <KitAvatarEdit face={{ kind: "person", photo: avatar || faces.person(uid), seed: uid }} name={name} label={label} size={size} onSave={onSave} />;
 }

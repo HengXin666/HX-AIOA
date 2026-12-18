@@ -94,7 +94,7 @@ export function AgentBasics({ channel, a, patch }: { channel: string; a: ChatAge
     <div className="flex flex-col divide-y divide-border/60 rounded-xl border border-border bg-card/40">
       <Line k="头像" sub="点头像换图; 群里 @ 候选, 消息, 成员栏都用这张, 没设时是产品图标。">
         <div className="flex items-center gap-2">
-          <KitAvatarEdit face={agentKitFace(face)} name={a.name} label="Agent 头像" size="lg" onSave={(img) => saveFace({ kind: "sender", sid: a.sourceId }, img)} />
+          <KitAvatarEdit face={agentKitFace(face, a.sourceId)} name={a.name} label="Agent 头像" size="lg" onSave={(img) => saveFace({ kind: "sender", sid: a.sourceId }, img)} />
           {face?.avatar && (
             <Button type="button" variant="ghost" size="sm" onClick={() => void faces.patchSender(a.sourceId, { avatar: null })}>
               恢复默认
