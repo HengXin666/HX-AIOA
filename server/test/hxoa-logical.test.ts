@@ -320,18 +320,18 @@ test("没封存的旧令牌正在用 (在线): 不换新的, 不收回, 这一�
   assert.equal(t.f.live.has(old.tok), true);
 });
 
-test("本 PR 之前建的映射绑定上没有远端键, 第一次查时本机就离线: 按同名仓库认出 VPS 那份并回落", async () => {
+test("本 PR 之前建的映射绑定上没有远端键, 第一次查时本机就离线: 不按名字猜, 不给 VPS 同名仓库建登录", async () => {
   const t = await setup(SPACES, BINDS);
   const g = await t.issue();
+  const minted = t.f.n;
   for (const r of t.sql.exec<{ skey: string; body: string }>("SELECT skey, body FROM hxoa_mapping").toArray()) {
     const m = JSON.parse(r.body) as Mapping;
     t.sql.exec("UPDATE hxoa_mapping SET body = ? WHERE skey = ?", JSON.stringify({ ...m, binds: m.binds.map(({ key: _, ...b }) => b) }), r.skey);
   }
   t.f.down.add(LOCAL);
   const a = await t.list(g.token);
-  assert.equal(a.body.workspaces[0]!.pick.host, "VPS");
-  assert.match(a.body.workspaces[0]!.login!, new RegExp(`--base ${VPS} --login hx_conn_`));
-  assert.equal(a.body.workspaces[1]!.pick.online, false, "HX-Home 在 VPS 上没有同名的, 照旧标离线");
+  assert.ok(a.body.workspaces.every((w) => w.pick.host !== "VPS"), "没记远端键的绑定离线时自成一组, 不回落到同名仓库");
+  assert.equal(t.f.n, minted, "不在 VPS 上给同名仓库建登录");
 });
 
 test("HXOA_PROFILE 接入说明与列表同一规则: 单个工作区也给, 名字一致", async () => {

@@ -1,4 +1,4 @@
-import { HXOA_LOCAL_KEY_PREFIX, hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaState, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
+import { hxoaBindProfiles, hxoaPick, hxoaPrimaryRemote, hxoaWsKey, withBinds, type AgentWsItem, type AgentWsList, type CtxGrant, type HxoaState, type Mapping, type WsCandidate, type WsBind } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { GrantAdvices } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
@@ -59,22 +59,16 @@ function learnKeys(hub: HxoaHub, m: Mapping, machines: Machine[]): Mapping {
 
 type Allowed = { key: string; bind: WsBind; cands: WsCandidate[] };
 
-const dirName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop()?.toLowerCase() ?? "";
-
-/** 绑定没记远端键 (#749 之前建的映射) 而那台这次没读到: 在线机器上同名 (工作区名或目录名) 的有远端仓库只有一个时认它, 否则自成一组; 猜的不写回映射。 */
-function keyOf(b: WsBind, read: Set<string>, byKey: Map<string, WsCandidate[]>): string {
-  const own = b.key ?? hxoaWsKey(b.conn, { id: b.ws });
-  if (b.key || read.has(b.conn)) return own;
-  const names = new Set([b.name?.toLowerCase(), dirName(b.path ?? "")].filter((n): n is string => !!n));
-  const hits = [...byKey].filter(([k, cs]) => !k.startsWith(HXOA_LOCAL_KEY_PREFIX) && cs.some((c) => names.has(c.name.toLowerCase()) || names.has(dirName(c.path))));
-  return hits.length === 1 ? hits[0]![0] : own;
+/** 绑定没记远端键 (#749 之前建的映射) 且那台这次没读到: 自成一组, 不按名字猜 (猜错会给没授权过的仓库建可写登录)。 */
+function keyOf(b: WsBind): string {
+  return b.key ?? hxoaWsKey(b.conn, { id: b.ws });
 }
 
 /** 可用集合 = 授权范围解析到的映射绑定, 换成逻辑键 (同仓去重); 绑定所在机器离线时按快照补一个离线候选。 */
-function allowed(m: Mapping, machines: Machine[], byKey: Map<string, WsCandidate[]>, read: Set<string>): Allowed[] {
+function allowed(m: Mapping, machines: Machine[], byKey: Map<string, WsCandidate[]>): Allowed[] {
   const out: Allowed[] = [];
   for (const b of m.binds) {
-    const key = keyOf(b, read, byKey);
+    const key = keyOf(b);
     const cands = byKey.get(key) ?? [];
     const host = machines.find((x) => x.id === b.conn)?.name ?? b.host ?? b.conn;
     const own = cands.some((c) => c.conn === b.conn && c.ws === b.ws) ? [] : [{ conn: b.conn, host, ws: b.ws, name: b.name ?? b.ws, path: b.path ?? "", online: false }];
@@ -149,7 +143,7 @@ export async function listFor(core: Core, hub: HxoaHub, x: { grant: CtxGrant; to
   const rank = machines.map((c) => c.id);
   const read = new Set(machines.filter((c) => c.state).map((c) => c.id));
   const { byKey, remote } = groups(machines);
-  const list = allowed(m, machines, byKey, read);
+  const list = allowed(m, machines, byKey);
   const bindProfiles = hxoaBindProfiles(m.binds);
   const bound = (c: WsCandidate) => m.binds.some((b) => b.conn === c.conn && b.ws === c.ws);
   // 和映射补发令牌同一条队: 同一把外接令牌同时查两次, 或查时正好在补发, 都不重复建令牌
