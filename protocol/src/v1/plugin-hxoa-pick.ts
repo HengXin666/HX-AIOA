@@ -145,5 +145,27 @@ export function parseHxoaAgentWsPut(raw: unknown): HxoaAgentWsPut | string {
   return { keys: [...new Set(raw.keys as string[])] };
 }
 
+/** 机器顺序写成一行, 这次没读到的标离线: 本机 > VPS 离线。 */
+export const hxoaOrderLine = (order: readonly { name: string; online: boolean }[]): string => order.map((m) => (m.online ? m.name : `${m.name} 离线`)).join(HXOA_GRANT_TEXT.orderJoin);
+
 /** 一项的候选写成一行: 本机 · 在线, VPS · 离线 (按机器顺序)。 */
 export const hxoaCandLine = (cands: readonly WsCandidate[]): string => cands.map((c) => `${c.host} · ${c.online ? "在线" : "离线"}`).join(", ");
+
+// 浮窗文案 (两端同, 安卓 HxoaGrantText 照抄)
+export const HXOA_GRANT_TEXT = {
+  button: "工作区",
+  title: (agent: string) => `给 ${agent} 授权工作区`,
+  noGrantTitle: "这个账号还没有接入",
+  noGrant: "先在群里点 + → 接入 Agent, 选这个账号接入一次, 再回来勾工作区。",
+  empty: "在线的机器上没有工作区",
+  mapped: "经映射",
+  pick: (host: string, online: boolean) => (online ? `连 ${host}` : `${host} 离线`),
+  switchLabel: (name: string) => `授权 ${name}`,
+  granted: (name: string) => `已授权 ${name}`,
+  revoked: (name: string) => `已收回 ${name}`,
+  orderTitle: "机器顺序",
+  orderJoin: " > ",
+  orderSub: "同一仓库在几台上时连在线里最靠前的; 在 hxoa 页调整",
+  guideTitle: "发给 Agent 的引导",
+  put: "放进输入框",
+} as const;

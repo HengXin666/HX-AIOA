@@ -143,7 +143,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 - 停止: 点停止立即结束本地等待并去掉 "工作中" 气泡, 再调停止接口, 随后立即重取消息与会话列表; 云端不支持时提示 "已停止等待, Agent 可能仍在后台跑完这一轮"。
 - 名字: 侧栏, 对话头, 最近的回复都是名字为主, 邮箱为副; 改名先在本地列表生效。分组折叠记在本机 `localStorage["ca.shut.<接入 id>"]`, 并防抖 1.5 秒写回云端 (`PATCH .../groups/{groupId}` `{collapsed}`)。
 - 接入管理: 新增 (先验证), 改名, 删除, 健康检查; 令牌只提交不回显。
-- 与 hxoa 联动: hxoa 插件启用且有在线的接入时, 输入框旁有 "本机工作区", 选工作区后在 hxoa 新建连接令牌, 连接提示放进输入框, 主人看过再发给 Agent。
+- 与 hxoa 联动 (#749 切片 2): hxoa 插件启用且有在线的接入时, 输入框旁有 "工作区": 给这个账号接入的 Agent 勾选授权哪些逻辑工作区 (同一仓库在几台机器上合成一项, 显示各台在线与现在连哪台; 经映射已能用的锁住), 取消即收回; 引导 (让它跑 `hxaioa workspaces`) 可复制或放进输入框, 主人看过再发。账号还没接入过群时提示先接入。机器顺序在 hxoa 插件页调。接口见 `docs/api/hxoa.md`。
 - 代码: Web `client/web/src/ui/cloudagent/` 与 `client/web/src/core/cloud-agent.ts`, 安卓 `client/android/app/src/main/java/com/hengxin/aioa/ui/cloudagent/`。
 
 ## 错误

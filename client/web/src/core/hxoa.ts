@@ -14,6 +14,8 @@ import {
   PATH_HXOA_WS_ONE,
   PATH_HXOA_WS_TOKENS,
   PATH_MAPPING,
+  hxoaAgentWsPath,
+  type HxoaAgentWsRead,
   mappingScopeKey,
   type AgentSessionReset,
   type ChatWorkspace,
@@ -56,6 +58,9 @@ export const hxoaDropToken = (id: string, tok: string) => api(fill(PATH_HXOA_TOK
 
 // 工作区映射 (#612 P5): 项目 / 域 / 群 对应哪台 hxoa 的哪个工作区; 群信息 "工作区" 段读状态, 吊销, 重置会话
 const scopePath = (s: MappingScope) => fill(PATH_MAPPING, mappingScopeKey(s));
+// 按 Agent 单独授权 (#749 切片 2): 这个网关账号的外接令牌直授哪些逻辑工作区
+export const agentWsRead = (gateway: string, account: string) => api<HxoaAgentWsRead>(hxoaAgentWsPath(gateway, account));
+export const agentWsSet = (gateway: string, account: string, keys: string[]) => api<HxoaAgentWsRead>(hxoaAgentWsPath(gateway, account), json("PUT", { keys }));
 export const mappingRead = (s: MappingScope) => api<MappingRead>(scopePath(s));
 export const mappingSet = async (s: MappingScope, input: MappingSetInput) => (await api<{ mapping: Mapping }>(scopePath(s), json("PUT", input))).mapping;
 export const mappingClear = (s: MappingScope) => api<{ ok: boolean }>(scopePath(s), json("DELETE"));

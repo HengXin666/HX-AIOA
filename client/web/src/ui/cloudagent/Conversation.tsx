@@ -493,6 +493,8 @@ export function Conversation({
         <CaComposer
           key={key}
           draftKey={key}
+          gateway={gateway}
+          accountId={account.id}
           agent={account.name}
           session={session}
           reply={reply}

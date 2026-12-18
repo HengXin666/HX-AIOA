@@ -177,7 +177,8 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 - 切点 `agent.workspaces` (外接令牌, 明文, `prompt?`) → `AgentWsList`; core 空, hxoa 切面填; 插件可在它外面改选机或增删项。
 - 工作区一段 (提示词 `agent-workspaces`) 末尾引导 Agent 随时用 `hxaioa workspaces` 查; 每项登录 `agent-workspace-login`, `--prompt` 时 `agent-workspace-prompt` 在 hxoad 提示词前只补一句用哪个 `HXOA_PROFILE`; 接入说明与列表的 `HXOA_PROFILE` 同一规则 (`hxoaBindProfiles`), 免得 Agent 同一工作区登录两次。
 - 能否给登录看授权上的 `workspace` 标记 (颁发时写), 不从关联数推; 关联一把登录都没给出时不删空。
-- 切片 2: hxoa 页的机器顺序设置 (Web + 安卓), 云 Agent 对话页 "本机工作区" 浮窗改为给这个 Agent 授权逻辑工作区并引导列表命令, 授权集合可按 Agent 单独加 (不只经映射)。
+- 切片 2 (按 Agent 单独授权): 主人在云 Agent 对话页的 "工作区" 浮窗里给这个网关账号接入的外接令牌直接勾远端键 (`hxoa_grant_ws`, 主键 (外接令牌, 远端键), 记勾选人与当时挑中那台的快照); Agent 的可用集合 = 映射解析出的 ∪ 直授的 (同一机器主人并成一组, 映射在前, 接入说明的 `HXOA_PROFILE` 不变); 取消勾选当场按上面的收回规则收各台的连接令牌 (主人亲手取消, 不留最后一把), 吊销外接令牌时清行; 勾了工作区的令牌补上 `workspace` 标记。浮窗只列, 不在这里选机器建令牌; 引导是提示词 `agent-workspaces-guide` (让 Agent 跑 `hxaioa workspaces`)。
+- 机器顺序在 hxoa 插件页 (views) 最前一段, 两台以上才出, 上移 / 下移即存 (`orderMove`), 各台按顺序排; 两端照 views 画, 只有全局一份。
 
 ## 12. 分期
 
