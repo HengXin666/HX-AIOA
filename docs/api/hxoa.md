@@ -54,6 +54,12 @@ home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的�
 
 会话 (P12, 表 `hxoa_session`, 主键 外接令牌 + `gen`, 每轮一行): 派活走服务端函数 `dispatchSession` (切点 `agent.session.dispatch`, 派活闭环 P11 调), 没有派活接口。第一次派活把初始化提示与活拼成一条: 网关接入的发到 Agent 当前对话 (要给 `target {gateway, agentId}`, 网关得是颁发人自己的), 记下回来的 `accountId` `projectId`; 之后都发到这个对话, 只带活本身; 初始化提示版本 (`AGENT_INIT_VERSION`) 升了只补一段 `agent-init-delta`。发送经切点 `agent.session.send` (云 Agent 插件接自己登记的网关)。发失败不记已初始化。吊销外接令牌时最新一轮标 `endedAt`, 记录都留着。群的工作区状态里经映射接入的 Agent 行带 `session` 与 `gen`。
 
+## 逻辑工作区与全局机器顺序 (#749)
+
+- 同一工作区按 git 远端认: hxoad 状态里工作区的 `remotes` (容错读字符串列表, `{name, url}` 列表或 `{名: 地址}` 对象; 老版本不给就当没有远端) 取 `origin`, 没有取第一个, 归一成 `host/owner/repo` 小写当键 (`plugin-hxoa-pick.ts` `hxoaRemoteKey`); 没有远端的工作区自成一组, 不跨机器合并。
+- 全局机器顺序: 每个账号一行 (`hxoa_order`, 接入 id 列表), `GET / PUT /api/v1/hxoa/order` (`{conns}`, 只能是自己的接入, 账号本人登录态); 没设过或没列进去的接入按添加先后排在后面 (主人最早接的是本机, 所以默认本机优先)。不提供按工作区覆盖。
+- 外接令牌的 `GET /api/v1/ctx/workspaces` (切点 `agent.workspaces`, `server/src/hxoa/logical.ts`): 用映射主人的管理令牌把他全部接入的状态各读一次 (每台最多等 6 秒, 读不到算离线), 可用集合是授权范围解析到的映射绑定换成键, 每项在线候选里取顺序最靠前的; 接入时开了工作区的授权在挑中的机器上没有连接令牌就建一把, 记进 `hxoa_links` (照颁发用外接令牌明文封好), 吊销外接令牌时一起收; 关联的 (接入, 工作区) 既不是现有绑定也不在任何可用项的候选里时, 下一次查列表时收回。和映射补发同一条队, 同时查不重复建。
+
 ## hxoad 推送 (#612 P10, #620)
 
 hxoa 侧见 HengXin666/hxoa#28 (`PUT /v1/admin/push`, 心跳与令牌事件)。建映射 (`PUT /api/v1/mappings/{scope}`) 时, 给这条接入生成一把 64 位十六进制签名密钥 (每个账号每台 hxoad 一把, 和管理令牌同法加密落库, 表 `hxoa_push`), 调 hxoad `PUT /v1/admin/push {url, secret, every: 60}`; hxoad 回 404 (版本没有推送) 记 `old`, 一天后再试; 其他失败记 `error`, 10 分钟后读状态时再试; 失败都不影响建映射, 状态照旧轮询。最后一条用这个接入的映射删掉时发 `{url: ""}` 关推送并删本地登记。

@@ -23,6 +23,8 @@ const G1 = "1001";
 const WS_ID = "a1b2";
 const WS2 = "b2c3";
 const DAY = 86_400_000;
+// 工作区一段末尾引导用列表命令 (#749)
+const WS_GUIDE = "- 工作区会变 (主人加或撤权限, 机器上下线): 随时用 `hxaioa workspaces` 查最新列表, 每项给出现在该连哪台和登录; `hxaioa workspaces --prompt <名字>` 拿那台 hxoad 的连接提示词。";
 
 /** 假 hxoad: 管理接口只认 ADMIN; 建连接令牌回一次密钥; 连接令牌调 /v1/hello, 删了回 401; down 时连不上。 */
 function fakeHxoad() {
@@ -286,7 +288,7 @@ test("多个工作区: 每个绑定一把连接令牌; 网页指引与 ctx me �
   ]);
   assert.equal(JSON.stringify(me).includes(s1!), false, "me 不带连接令牌");
   const ctxText = await workspacesFor(t.core, { channel: G1 });
-  assert.equal(ctxText, "- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · /x: 主仓, `HXOA_PROFILE=hx-aioa`\n  - HX-Home · VPS · /h, `HXOA_PROFILE=hx-home`", "群里 @ 转发与定时巡群 next 带的一段: 不带令牌");
+  assert.equal(ctxText, "- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · /x: 主仓, `HXOA_PROFILE=hx-aioa`\n  - HX-Home · VPS · /h, `HXOA_PROFILE=hx-home`\n" + WS_GUIDE, "群里 @ 转发与定时巡群 next 带的一段: 不带令牌");
   await t.req("u_in", CTX_GRANT_ROUTES, "DELETE", `/ctx-grants/${b.grant.id}`);
   assert.equal(await t.hxoaHello(s1!), 401);
   assert.equal(await t.hxoaHello(s2!), 401);
@@ -331,7 +333,7 @@ test("后加的绑定 (#700): 已接入的 Agent 下次转发 / 派活时补发�
   const vps = (await t.hub.of("u_pa").add({ name: "VPS", base: HXOA, token: ADMIN })).id;
   const put = await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: t.conn, ws: WS_ID }, { conn: vps, ws: WS2, note: "跨仓规则" }] });
   assert.equal(put.status, 200);
-  assert.equal(await workspacesFor(t.core, { grant: b.grant }), "- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · /x, `HXOA_PROFILE=hx-aioa`\n  - HX-Home · VPS · /h: 跨仓规则, `HXOA_PROFILE=hx-home`", "只看不补");
+  assert.equal(await workspacesFor(t.core, { grant: b.grant }), "- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · /x, `HXOA_PROFILE=hx-aioa`\n  - HX-Home · VPS · /h: 跨仓规则, `HXOA_PROFILE=hx-home`\n" + WS_GUIDE, "只看不补");
   assert.equal(t.hub.mappings.linksByGrant(b.grant.id).length, 1);
   const made = t.f.n;
   const [first, again] = await Promise.all([workspacesToAgent(t.core, { grant: b.grant, channel: G1 }), workspacesToAgent(t.core, { grant: b.grant, channel: G1 })]);

@@ -16,7 +16,7 @@ const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
 const MAPPED_KIND: TokenAgentKind = "cloud-user";
 // Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收: 换成它认的写法, 一个字不剩用产品名, 都没有才叫 agent; 重名由 issueToken 加后缀
-const labelOf = (g: CtxGrant) => hxoaLabelOf(g.name, hxoaLabelOf(g.product === OTHER_PRODUCT ? "" : (g.product ?? "")));
+export const labelOf = (g: CtxGrant) => hxoaLabelOf(g.name, hxoaLabelOf(g.product === OTHER_PRODUCT ? "" : (g.product ?? "")));
 
 /** 收回一条关联的连接令牌; 没收回成 (hxoad 离线, 管理令牌失效) 记进待删, 等群信息工作区段读到在线时补删 (P4 的机制)。 */
 async function dropLinked(hub: HxoaHub, link: { conn: string; tok: string; owner: string }): Promise<boolean> {
@@ -47,7 +47,7 @@ export function profilesOf(binds: readonly Pick<WsBind, "name" | "ws">[]): (stri
 const linkFor = (links: LinkRow[], b: WsBind, first: WsBind) => links.find((l) => l.conn === b.conn && (l.ws || first.ws) === b.ws);
 
 // 同一条授权的补发排队做, 同时到的转发不重复建令牌
-const topping = new Serial();
+export const topping = new Serial();
 
 /**
  * 授权颁发后映射才加的绑定, 给这个已接入的 Agent 补一把连接令牌 (幂等: 有关联的不再建; 哪把建失败就跳过, 下次再补)。

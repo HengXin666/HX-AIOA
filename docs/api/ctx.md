@@ -171,6 +171,10 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - 机器人在该群回帖 (`send`) 也会清除。
 - 群不可见 403, 没有 `read` 权限 403。
 
+### `GET /api/v1/ctx/workspaces?prompt=` (需 `read` 权限, #749)
+
+这把令牌能用的工作区, 结果 `AgentWsList {workspaces, order, granted}` (`protocol/src/v1/plugin-hxoa-pick.ts`), 由切点 `agent.workspaces` 给 (core 空, hxoa 插件填, 见 `docs/api/hxoa.md`): 范围按 群 > 域 > 项目 解析到的映射绑定, 同一 git 远端的工作区跨机器合成一项 (`key` 是归一后的远端, 没有远端时 `local:<接入>/<工作区>`), `pick` 是按全局机器顺序在线的第一台 (都离线给第一台, `online: false`), `candidates` 是全部机器; `granted` 为真 (接入时开了工作区) 才有 `login` (`HXOA_PROFILE=<profile> hxoa --base .. --login ..`, 挑中机器上没有它的连接令牌就当场建一把); `prompt=<profile>` 只给那一项带上那台 hxoad 生成的连接提示词。主人撤掉绑定后再查就没有, 那几把连接令牌同时收回。命令行 `hxaioa workspaces`。
+
 ### `GET /api/v1/ctx/file/{id}`
 
 预留, 未实现 (404)。

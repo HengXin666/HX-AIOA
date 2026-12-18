@@ -8,8 +8,10 @@ import { CardStore } from "./card-store";
 import { CARD_ASPECTS } from "./cards";
 import { DISPATCH_ASPECTS } from "./dispatch";
 import { GRANT_ASPECTS } from "./grant-link";
+import { LOGICAL_ASPECTS } from "./logical";
 import { MappingStore } from "./mapping";
 import { MAPPING_ROUTES } from "./mapping-api";
+import { HxoaOrderStore, ORDER_ROUTES } from "./order";
 import { StatusCache } from "./mapping-status";
 import { PUSH_ROUTES } from "./push-api";
 import { PushLive } from "./push-live";
@@ -34,6 +36,8 @@ export class HxoaHub {
   readonly live = new PushLive();
   // 派活进度卡 (#612 P11); origin 是最近一次读群工作区时 AIOA 的地址 (派活时初始化提示的服务地址兜底)
   readonly cards: CardStore;
+  // 全局机器顺序 (#749): 逻辑工作区在多台 hxoad 上时按它挑
+  readonly order: HxoaOrderStore;
   origin = "";
 
   constructor(
@@ -47,6 +51,7 @@ export class HxoaHub {
     this.mappings = new MappingStore(sql);
     this.push = new PushStore(sql);
     this.cards = new CardStore(sql);
+    this.order = new HxoaOrderStore(sql);
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
       conns: () => watchedConns(sql),
@@ -93,9 +98,9 @@ export const hxoaPlugin = defineServerPlugin({
   // 清单在私有源, 不随部署打包; 代码要连账号自己配置的任意 hxoa 地址, 随代码一起声明出网权限
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
-  routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
+  routes: () => [...ORDER_ROUTES, ...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
   // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡
-  aspects: { ...GRANT_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS },
+  aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
   boot: (hub) => void hub.arm(),
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
@@ -118,5 +123,5 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
   },
-  purge: async (hub, uid) => (await hub.purge(uid)) + hub.push.purge(uid) + hub.cards.purge(uid),
+  purge: async (hub, uid) => (await hub.purge(uid)) + hub.push.purge(uid) + hub.cards.purge(uid) + hub.order.purge(uid),
 });

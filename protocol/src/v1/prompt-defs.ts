@@ -171,7 +171,7 @@ export const PROMPT_DEFS = [
     id: "agent-workspaces",
     title: "工作区列表",
     group: BOT,
-    reader: "范围映射了工作区时 (#700): 接入说明, 网页指引, 初始化提示, 群里 @ 转来的消息, 定时巡群 next 都带这一段, 列出全部绑定, Agent 按任务自己挑",
+    reader: "范围映射了工作区时 (#700): 接入说明, 网页指引, 初始化提示, 群里 @ 转来的消息, 定时巡群 next 都带这一段, 列出全部绑定, Agent 按任务自己挑; 末尾引导它用 hxaioa workspaces 随时查最新列表与该连哪台 (#749)",
     vars: [v("lines", "每个工作区一行 (提示词 agent-workspace-line)", "  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓", true), v("count", "工作区个数", "2")],
   },
   {
@@ -188,6 +188,20 @@ export const PROMPT_DEFS = [
       v("token", "hxoa 连接令牌, 只在接入说明与网页指引里有", "hx_0123456789abcdef"),
       v("profile", "绑定多个时这个工作区的 HXOA_PROFILE", "hx-aioa"),
     ],
+  },
+  {
+    id: "agent-workspace-login",
+    title: "工作区列表命令: 登录",
+    group: BOT,
+    reader: "hxaioa workspaces (#749) 每个逻辑工作区的登录命令: 连到按全局机器顺序挑中的那台, 每个工作区一个 HXOA_PROFILE",
+    vars: [v("profile", "这个工作区的 HXOA_PROFILE", "hx-aioa", true), v("base", "挑中那台 hxoad 的地址", "https://hxoa.example.com", true), v("token", "那台上的 hxoa 连接令牌", "hx_0123456789abcdef", true)],
+  },
+  {
+    id: "agent-workspace-prompt",
+    title: "工作区列表命令: 连接提示词",
+    group: BOT,
+    reader: "hxaioa workspaces --prompt <名字> (#749): 挑中那台 hxoad 自己生成的连接提示词原样给, 前面只补一句用哪个 HXOA_PROFILE",
+    vars: [v("profile", "这个工作区的 HXOA_PROFILE", "hx-aioa", true), v("prompt", "hxoad 生成的连接提示词", "hxoa --base https://hxoa.example.com --login hx_xxx ...", true)],
   },
   {
     id: "agent-connect-deliver",

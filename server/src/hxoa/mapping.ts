@@ -96,6 +96,11 @@ export class MappingStore {
     this.sql.exec("DELETE FROM hxoa_links WHERE grant = ?", grant);
   }
 
+  /** 只删一把关联 (#749 撤权限时收回的那台)。 */
+  dropLink(grant: string, conn: string, tok: string): void {
+    this.sql.exec("DELETE FROM hxoa_links WHERE grant = ? AND conn = ? AND tok = ?", grant, conn, tok);
+  }
+
   markUnrevoked(conn: string, tok: string, owner: string): void {
     this.sql.exec("INSERT INTO hxoa_unrevoked (conn, tok, u) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", conn, tok, owner);
   }
