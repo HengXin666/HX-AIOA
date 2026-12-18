@@ -171,7 +171,7 @@ fun rememberSelfPhoto(): ImageBitmap? {
 @Composable
 fun SelfAvatar(size: Dp, modifier: Modifier = Modifier) {
     val face = rememberSelfFace()
-    KitAvatar(Me.label, size, face, modifier)
+    KitAvatar(Me.uid ?: Me.label, size, face, modifier)
 }
 
 /** 自己的 Face (账号页的 KitAvatarEdit 也用)。 */

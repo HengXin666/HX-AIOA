@@ -132,7 +132,8 @@ internal class GroupHandler(
         if (who.isMe) { size: Dp -> SelfAvatar(size) }
         else { size: Dp ->
             val f = agentFace(who)
-            SenderFace(who.id, who.name, size, avatar = f?.avatar ?: faces[who.id], agent = who.kind == com.hengxin.aioa.kit.WhoKind.Agent, brand = com.hengxin.aioa.ui.groupinfo.faceBrand(f))
+            // 接入 Agent 生成过头像 (#757) 时不画品牌, 兜底种子用它
+            SenderFace(who.id, who.name, size, avatar = f?.avatar ?: faces[who.id], agent = who.kind == com.hengxin.aioa.kit.WhoKind.Agent, brand = if (f?.seed != null) null else com.hengxin.aioa.ui.groupinfo.faceBrand(f), seed = f?.seed)
         }
 
     override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? {
