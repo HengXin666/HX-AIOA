@@ -110,6 +110,14 @@ export function hxoaProfiles(items: readonly { key: string; name: string }[]): s
   });
 }
 
+/** 映射绑定各自的 HXOA_PROFILE, 和 hxoaProfiles 同一规则 (接入说明与 hxaioa workspaces 一致): 同一逻辑键的绑定共用一个, 名字取这个键的第一个绑定。 */
+export function hxoaBindProfiles(binds: readonly { conn: string; ws: string; key?: string; name?: string }[]): string[] {
+  const keys = binds.map((b) => b.key ?? hxoaWsKey(b.conn, { id: b.ws }));
+  const uniq = [...new Set(keys)];
+  const profiles = hxoaProfiles(uniq.map((key) => ({ key, name: binds[keys.indexOf(key)]!.name ?? binds[keys.indexOf(key)]!.ws })));
+  return keys.map((k) => profiles[uniq.indexOf(k)]!);
+}
+
 /** PUT 机器顺序的请求体: {conns: 接入 id 列表}, 去重。 */
 export function parseHxoaOrder(raw: unknown): HxoaOrder | string {
   if (!isObj(raw) || !Array.isArray(raw.conns)) return "需要 { conns: 接入 id 列表 }";

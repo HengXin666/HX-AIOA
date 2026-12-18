@@ -22,7 +22,7 @@ export const withBinds = (m: Omit<Mapping, "binds" | "conn" | "ws">, binds: WsBi
 export const hasBind = (m: Pick<Mapping, "binds">, conn: string, ws?: string): boolean => m.binds.some((b) => b.conn === conn && (ws === undefined || b.ws === ws));
 /** 两条映射有没有同一个工作区 (同接入同工作区)。 */
 export const sharesBind = (a: Pick<Mapping, "binds">, b: Pick<Mapping, "binds">): boolean => a.binds.some((x) => hasBind(b, x.conn, x.ws));
-// 注入 Agent 上下文的一个工作区 (切点 workspace.context): host 是 hxoa 接入名 (如 本机 / VPS), profile 是同时登录多台时的 HXOA_PROFILE; 不含任何令牌
+// 注入 Agent 上下文的一个工作区 (切点 workspace.context): host 是 hxoa 接入名 (如 本机 / VPS), profile 是这个工作区的 HXOA_PROFILE (和 hxaioa workspaces 同一规则); 不含任何令牌
 export type CtxWorkspace = { name: string; host?: string; path?: string; note?: string; base?: string; profile?: string };
 export type MappingHit = { mapping: Mapping; level: MappingLevel };
 export type MappingPlace = { project: string; domain?: string; channel: string };

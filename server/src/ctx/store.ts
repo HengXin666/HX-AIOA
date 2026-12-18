@@ -193,6 +193,7 @@ export class CtxStore {
     if (req.filter) grant.filter = req.filter;
     if (req.mention) grant.mention = req.mention;
     if (req.task) grant.task = req.task;
+    if (req.workspace) grant.workspace = true;
     this.sql.exec("INSERT INTO ctx_grant (id, hash, uid, body) VALUES (?, ?, ?, ?)", grant.id, hash, uid, JSON.stringify(grant));
     return { grant, token };
   }

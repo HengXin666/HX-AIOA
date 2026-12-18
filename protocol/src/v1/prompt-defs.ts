@@ -178,7 +178,7 @@ export const PROMPT_DEFS = [
     id: "agent-workspace-line",
     title: "工作区列表: 一行",
     group: BOT,
-    reader: "工作区列表 (agent-workspaces) 里的一行: 名字, 主机, 路径, 用途; 有令牌明文时 (接入说明与网页指引) 带登录命令, 否则多台时带 HXOA_PROFILE",
+    reader: "工作区列表 (agent-workspaces) 里的一行: 名字, 主机, 路径, 用途; 有令牌明文时 (接入说明与网页指引) 带登录命令, 否则只带 HXOA_PROFILE (和 hxaioa workspaces 同一规则)",
     vars: [
       v("name", "工作区名", "HX-AIOA", true),
       v("host", "所在 hxoa 接入的名字", "VPS"),
@@ -212,6 +212,7 @@ export const PROMPT_DEFS = [
     sections: [
       sec("offline", "都连不上", "这个工作区的几台机器这次都读不到状态"),
       sec("unsealed", "登录解不开", "关联里封存的连接令牌用这把外接令牌解不开; 不悄悄换新的, 请主人重新接入"),
+      sec("inuse", "正在用", "没封存的那把 (转发, 派活时补发) hxoad 看它在线; 不换新的免得断掉会话, 下线后再查才换"),
     ],
   },
   {

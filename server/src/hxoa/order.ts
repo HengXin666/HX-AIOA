@@ -1,5 +1,5 @@
 import { HXOA_KIND_ADMIN, HXOA_PLUGIN, PATH_HXOA_ORDER, hxoaRank, parseHxoaOrder, type HxoaOrderRead } from "@hx-aioa/protocol";
-import { CODE_FORBIDDEN, ERR_FORBIDDEN, GET, PUT } from "../constants";
+import { CODE_BAD_REQUEST, CODE_FORBIDDEN, ERR_FORBIDDEN, GET, PUT } from "../constants";
 import { type Handler, ROOM, type Route, route } from "../core";
 import { ApiFail, fail, json, readJson } from "../http";
 import { personOf } from "../plugins/who";
@@ -38,7 +38,7 @@ export class HxoaOrderStore {
 
   set(uid: string, conns: string[]): HxoaOrderRead {
     const mine = new Set(this.machines(uid).map((m) => m.id));
-    if (!conns.every((c) => mine.has(c))) throw new ApiFail(400, "bad_request", NOT_MINE);
+    if (!conns.every((c) => mine.has(c))) throw new ApiFail(400, CODE_BAD_REQUEST, NOT_MINE);
     this.sql.exec("INSERT INTO hxoa_order (u, conns) VALUES (?, ?) ON CONFLICT (u) DO UPDATE SET conns = excluded.conns", uid, JSON.stringify(conns));
     return this.read(uid);
   }

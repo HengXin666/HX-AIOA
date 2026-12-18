@@ -64,8 +64,10 @@ export function toState(v: Obj): HxoaState {
         workers: w.workers === true,
         exec: w.exec === true,
         git: w.git === true,
-        ...(str(w, "branch") ? { branch: str(w, "branch") } : {}), ...(str(w, "home") ? { home: str(w, "home") } : {}),
-        ...(w.home_lib === true ? { homeLib: true } : {}), ...hxoaRemotesOf(w.remotes),
+        ...(str(w, "branch") ? { branch: str(w, "branch") } : {}),
+        ...(str(w, "home") ? { home: str(w, "home") } : {}),
+        ...(w.home_lib === true ? { homeLib: true } : {}),
+        ...hxoaRemotesOf(w.remotes),
         online: num(w, "online"),
         tokens: (Array.isArray(w.tokens) ? w.tokens : []).map(toToken),
       };
