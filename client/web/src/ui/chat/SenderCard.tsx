@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, kindTitle } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { AtSign, Copy, ImageUp, MessageCircle, PenLine, Settings2 } from "lucide-react";
@@ -63,11 +63,12 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
   useFaces();
   const menu = useKitMenu();
   const [editing, setEditing] = useState<"" | "open" | "name">("");
-  const who = whoOf(m, mine);
   const ch = groupOf(m) ?? "";
-  // 接入的 Agent (#757): 能不能改只看服务端在读名单的 canEdit (切点 agent.grant.profile, core 只有创建者)
+  // 接入的 Agent (#757): 资料卡同安卓 BotCard, 写种类与谁接入, 收 @ 的给 @TA; 能不能改只看服务端在读名单的 canEdit (切点 agent.grant.profile, core 只有创建者)
   const bots = useChatBots(ch);
-  const bot = m.source.type === CTX_SOURCE_TYPE ? bots?.find((b) => b.id === m.source.id && b.canEdit) : undefined;
+  const ctxBot = m.source.type === CTX_SOURCE_TYPE ? bots?.find((b) => b.id === m.source.id) : undefined;
+  const who: Who = ctxBot ? { kind: "source", ...(ctxBot.canMention ? { mention: ctxBot.id } : {}), sub: `${kindTitle(ctxBot.kind)} · ${ctxBot.issuer.name} 接入` } : whoOf(m, mine);
+  const bot = ctxBot?.canEdit ? ctxBot : undefined;
   // 主人改系统发送者与定时巡群的名字与头像 (对照安卓 ChatProfile "名字与头像")
   const canEdit = useUser()?.role === "owner" && Boolean(faces.sender(m.source.id));
   const editable = canEdit || Boolean(bot);
