@@ -1,0 +1,34 @@
+import { ApiError } from "./http.mjs";
+
+// hxaioa workspaces (#749): 外接令牌能用的工作区, 同一仓库在几台机器上的合成一项, 服务端按主人设的机器顺序与在线挑好该连哪台
+const PATH_WS = "/api/v1/ctx/workspaces";
+const NO_PROMPT = "这一项没有连接提示词: 名字不对, 这把令牌接入时没开工作区, 或那台机器现在连不上";
+
+// 老服务端原样回 hxoad 的远端地址, https://user:token@ 里的凭据不往外打
+const noCreds = (url) => url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, "$1").replace(/[?#].*$/, "");
+const safe = (r) => ({ ...r, workspaces: (r.workspaces ?? []).map((w) => (typeof w.remote === "string" ? { ...w, remote: noCreds(w.remote) } : w)) });
+
+const cand = (c) => `${c.host}${c.online ? "" : " (离线)"}`;
+
+/** 文字版: 每项一行 名字 / 机器 / 路径, 下一行登录; 没权限时只列。 */
+export function wsText(r) {
+  const list = r.workspaces ?? [];
+  if (!list.length) return "没有可用的工作区: 这把令牌的范围没有映射工作区, 请主人在项目, 域或群的设置里加";
+  const head = `可用工作区 ${list.length} 个 (机器顺序: ${(r.order ?? []).join(" > ") || "无"})${r.granted ? "" : "; 接入时没开工作区, 只列不给登录"}`;
+  const rows = list.flatMap((w) => {
+    const others = (w.candidates ?? []).filter((c) => c.conn !== w.pick.conn || c.ws !== w.pick.ws);
+    const line = `${w.profile}  ${w.name} · ${cand(w.pick)} · ${w.pick.path}${others.length ? `  备用: ${others.map(cand).join(", ")}` : ""}${w.note ? `  ${w.note}` : ""}`;
+    return [line, ...(w.login ? [`  ${w.login}`] : [])];
+  });
+  return [head, ...rows, "", "拿某个工作区那台 hxoad 的连接提示词: hxaioa workspaces --prompt <名字>"].join("\n");
+}
+
+export async function workspaces(call, p, v) {
+  const r = await call(p, "GET", `${PATH_WS}${v.prompt ? `?prompt=${encodeURIComponent(v.prompt)}` : ""}`);
+  if (v.prompt) {
+    const hit = (r.workspaces ?? []).find((w) => w.profile === v.prompt);
+    if (!hit?.prompt) throw new ApiError(0, NO_PROMPT);
+    return hit.prompt;
+  }
+  return v.json ? JSON.stringify(safe(r), null, 2) : wsText(r);
+}

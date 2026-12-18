@@ -43,7 +43,9 @@ export type HxoaWorker = { exists: boolean; branch: string; ahead?: string; behi
 // ro: 只读 (不能写, 执行, 合并); paths: 只开放工作区里这些目录 (hxoa#29); 老 hxoad 不给就当没有限制
 export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker; home?: string; auto?: boolean; ro?: boolean; paths?: string[] };
 // home 是关联的 home 库 (另一个工作区的 id); homeLib 表示它自己是登记过的 home 库 (hxoa 2.10.0+)
-export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; online: number; tokens: HxoaToken[] };
+// remotes: git 远端 (新版 hxoad 才给, #749 按它认不同机器上的同一工作区)
+export type HxoaRemote = { name: string; url: string };
+export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; remotes?: HxoaRemote[]; online: number; tokens: HxoaToken[] };
 export type HxoaTunnel = { mode: string; state: string; url?: string; error?: string };
 // hxoad 自己每分钟从公网探一次 /v1/hello (state.reach): last 是最近一次, downSince 是这一串失败的第一次; 老 hxoad 不给
 export type HxoaReachLast = { ok: boolean; at: string; ms: number; via?: string; detail?: string };

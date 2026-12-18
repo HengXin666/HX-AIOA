@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -71,6 +71,8 @@ export type GrantPoints = {
   // 接入 Agent 的头像 (#711): 本群在读的外接令牌与定时巡群各过一次, 结果随 GET /chats/{channel}/ctx 下发, 两端只画它; grant / sourceId 告诉切面是哪个
   "agent.face": { in: AgentFaceInput & { grant?: CtxGrant; sourceId?: string }; out: AgentFace };
   "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
+  // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): token 是外接令牌明文 (解出或封存连接令牌), prompt 是要带连接提示词的那项的 HXOA_PROFILE; core: 空
+  "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };
 };
 export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;
@@ -114,6 +116,7 @@ const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
 const WS_CTX = "workspace.context";
+const AGENT_WS = "agent.workspaces";
 const FACE = "agent.face";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
@@ -236,6 +239,9 @@ export const issueRead = (core: Core, x: In<typeof ISSUE_READ>) => run(core, ISS
 
 /** 注入上下文的工作区: core: 没有。 */
 export const workspaceContext = (core: Core, x: In<typeof WS_CTX>) => run(core, WS_CTX, x, async () => ({ list: [] }));
+
+/** 外接令牌的工作区列表 (#749): core: 没有; hxoa 插件按逻辑工作区与全局机器顺序填。 */
+export const agentWorkspaces = (core: Core, x: In<typeof AGENT_WS>) => run(core, AGENT_WS, x, async () => ({ workspaces: [], order: [], granted: false }));
 
 /** 工作区列表渲染成一段 (提示词 agent-workspaces, 每行 agent-workspace-line), 不替 Agent 选; 没有工作区回空串。 */
 export function workspacesText(book: PromptBook, list: readonly WsContext[]): string {

@@ -53,6 +53,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
 外接令牌 (本地 Agent 与用户触发的云 Agent, hxc_ 令牌, 不用群密钥)
   hxaioa ctx login <服务地址> <hxc_令牌>    之后 ctx me | rooms | read <群> | thread <seq> | bundle <seq> | search <词>
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll]   阻塞到被 @ (默认 WS, --poll 长轮询), 打印触发包后退出 (0 触发, 2 超时)
+  hxaioa workspaces [--prompt 名字] [--json]   能用的工作区: 每项现在该连哪台, 登录命令 (各用一个 HXOA_PROFILE); 主人加撤权限后再查就是新的
   hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
   hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键]   不带子命令看完整用法
@@ -68,7 +69,7 @@ const BOOL = { type: "boolean" };
 const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid"].map((k) => [k, STR])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt"].map((k) => [k, STR])),
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   help: { ...BOOL, short: "h" },
@@ -205,6 +206,7 @@ const COMMANDS = {
     out(await call(cfg, method.toUpperCase(), path, body === "-" ? stdin() : body));
   },
   ctx: (cfg, v, rest) => ctx(v, rest),
+  workspaces: (cfg, v, rest) => ctx(v, ["workspaces", ...rest]),
   version: async () => out(VERSION),
 };
 

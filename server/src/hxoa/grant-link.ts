@@ -1,5 +1,6 @@
-import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaLabelOf, type CtxGrant, type Mapping, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
+import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, type CtxGrant, type Mapping, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
+import type { Core } from "../core";
 import { workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
@@ -16,7 +17,7 @@ const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
 const MAPPED_KIND: TokenAgentKind = "cloud-user";
 // Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收: 换成它认的写法, 一个字不剩用产品名, 都没有才叫 agent; 重名由 issueToken 加后缀
-const labelOf = (g: CtxGrant) => hxoaLabelOf(g.name, hxoaLabelOf(g.product === OTHER_PRODUCT ? "" : (g.product ?? "")));
+export const labelOf = (g: CtxGrant) => hxoaLabelOf(g.name, hxoaLabelOf(g.product === OTHER_PRODUCT ? "" : (g.product ?? "")));
 
 /** 收回一条关联的连接令牌; 没收回成 (hxoad 离线, 管理令牌失效) 记进待删, 等群信息工作区段读到在线时补删 (P4 的机制)。 */
 async function dropLinked(hub: HxoaHub, link: { conn: string; tok: string; owner: string }): Promise<boolean> {
@@ -30,34 +31,33 @@ async function dropLinked(hub: HxoaHub, link: { conn: string; tok: string; owner
   }
 }
 
-/** 同时登录多台时每个工作区一个 HXOA_PROFILE (由工作区名得来, 重名加序号); 只有一个时不用。 */
-export function profilesOf(binds: readonly Pick<WsBind, "name" | "ws">[]): (string | undefined)[] {
-  if (binds.length < 2) return binds.map(() => undefined);
-  const seen = new Set<string>();
-  return binds.map((b, i) => {
-    const base = hxoaLabelOf(b.name ?? "", `ws${i + 1}`);
-    let p = base;
-    for (let n = 2; seen.has(p); n++) p = `${base}-${n}`;
-    seen.add(p);
-    return p;
-  });
+/**
+ * 这把外接令牌接入时开了工作区 (授权上的标记), 和关联还剩几把无关。
+ * 标记之前颁发的: 有关联就算开了, 顺手补上标记, 之后关联删空也认得。
+ */
+export function wsGranted(core: Core, grant: CtxGrant, links: readonly LinkRow[]): boolean {
+  if (grant.workspace) return true;
+  if (!links.length) return false;
+  const g = core.ctx.store.grant(grant.id);
+  if (g && !g.workspace) core.ctx.store.update({ ...g, workspace: true });
+  return true;
 }
 
 // #700 前迁来的关联没记工作区 (ws 空), 算映射的第一个绑定
 const linkFor = (links: LinkRow[], b: WsBind, first: WsBind) => links.find((l) => l.conn === b.conn && (l.ws || first.ws) === b.ws);
 
 // 同一条授权的补发排队做, 同时到的转发不重复建令牌
-const topping = new Serial();
+export const topping = new Serial();
 
 /**
  * 授权颁发后映射才加的绑定, 给这个已接入的 Agent 补一把连接令牌 (幂等: 有关联的不再建; 哪把建失败就跳过, 下次再补)。
  * 有外接令牌明文 (网页指引) 时照颁发一样封好, 之后网页指引里也有; 没有 (转发, 派活) 时不封, 明文只在这次给出。返回新令牌 绑定键 → 密钥。
  */
-async function topUp(hub: HxoaHub, m: Mapping, grant: CtxGrant, token?: string): Promise<Map<string, string>> {
+async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, token?: string): Promise<Map<string, string>> {
   return topping.run(grant.id, async () => {
     const out = new Map<string, string>();
     const links = hub.mappings.linksByGrant(grant.id);
-    if (!links.length) return out;
+    if (!wsGranted(core, grant, links)) return out;
     const svc = hub.of(m.owner);
     for (const b of m.binds) {
       if (linkFor(links, b, m.binds[0]!)) continue;
@@ -83,7 +83,7 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const place = grantPlace(core, x.req.scope);
     const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
     if (!m) throw new ApiFail(409, CODE_CONFLICT, ERR_NO_MAPPING);
-    const out = await next({ ...x, req: { ...x.req, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
+    const out = await next({ ...x, req: { ...x.req, workspace: true, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
     const svc = hub.of(m.owner);
     const issued: { b: WsBind; id: string; base: string; secret: string }[] = [];
     try {
@@ -129,15 +129,15 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const m = await withSnapshot(hub, hit);
     // 只补它授权范围解析到的那条映射 (群覆盖了别的工作区时不替它扩权)
     const own = x.mint && x.grant ? grantPlace(core, x.grant.scope) : null;
-    const fresh = own && x.grant && hub.mappings.resolve(own)?.mapping.id === m.id ? await topUp(hub, m, x.grant, x.token) : new Map<string, string>();
+    const fresh = own && x.grant && hub.mappings.resolve(own)?.mapping.id === m.id ? await topUp(core, hub, m, x.grant, x.token) : new Map<string, string>();
     const links = x.grant ? hub.mappings.linksByGrant(x.grant.id) : [];
-    const profiles = profilesOf(m.binds);
+    const profiles = hxoaBindProfiles(m.binds);
     const list = await Promise.all(
       m.binds.map(async (b, i): Promise<WsContext> => {
         const l = linkFor(links, b, m.binds[0]!);
         const token = fresh.get(bindKey(b)) ?? (x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null);
-        const p = profiles[i];
-        return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), ...(p ? { profile: p } : {}), ...(token ? { token } : {}) };
+        const p = profiles[i]!;
+        return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), profile: p, ...(token ? { token } : {}) };
       }),
     );
     return { list: [...out.list, ...list] };

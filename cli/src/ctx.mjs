@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
+import { workspaces } from "./workspaces.mjs";
 
 const FORMAT_TEXT = "text";
 const FORMAT_JSON = "json";
@@ -21,6 +22,7 @@ const NOT_LOGGED = "还没登录: 先运行 hxaioa ctx login <服务地址> <hxc
 const USAGE = `用法:
   hxaioa ctx login <服务地址> <hxc_令牌>
   hxaioa ctx me | rooms
+  hxaioa ctx workspaces [--prompt 名字]   能用的工作区与该连哪台 (同 hxaioa workspaces)
   hxaioa ctx done                  办完结束: 吊销这把令牌并清掉本档登录
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
@@ -186,6 +188,7 @@ const SUB = {
     if (v.json) return json(r);
     out(v.off ? `已清除 ${room} 的 "处理中"` : `已在 ${room} 显示 "处理中", 约 ${r.ttl ?? "?"} 秒后自动消失, 要续就再跑一次`);
   },
+  workspaces: async (p, v) => out(await workspaces(call, ready(p), v)),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
 

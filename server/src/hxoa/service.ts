@@ -14,11 +14,7 @@ import {
   type HxoaHello,
   type HxoaNewHome,
   type HxoaNewToken,
-  type HxoaReach,
   type HxoaState,
-  type HxoaToken,
-  type HxoaWorker,
-  type HxoaWorkspace,
   type HxoaWsInput,
   type HxoaWsPatch,
 } from "@hx-aioa/protocol";
@@ -26,6 +22,7 @@ import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { hxoaNet } from "./net";
+import { obj, str, toReach, toState, toToken, type Obj } from "./wire";
 
 export const HXOA_CODE = "hxoa";
 // 活动接口不存在: hxoa 低于 HXOA_ACTIVITY_SINCE
@@ -61,12 +58,8 @@ type Row = { id: string; name: string; base: string; token: string; at: number; 
 // 不连 hxoa 的接入列表 (活动页每几秒一刷, 不再逐台 hello); watch 为关键节点提醒是否开着
 export type HxoaConnRow = { id: string; name: string; kind: string; watch: boolean; down?: HxoaDownState };
 const COLS = "id, name, base, token, at, kind, watch, down_at, down_sent";
-type Obj = Record<string, unknown>;
 
 const hex = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
-const str = (o: Obj, k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
-const num = (o: Obj, k: string) => (typeof o[k] === "number" ? (o[k] as number) : 0);
-const obj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as Obj) : {});
 const SECRET_KEY = "secret";
 
 /** hxoad 的 state 与建令牌回应带连接令牌密钥 (tokView 内嵌 Token); 收到就原地删掉, 之后的存, 记, 回都碰不到。 */
@@ -78,47 +71,6 @@ export function dropSecrets<T>(v: T): T {
   }
   return v;
 }
-// hxoa 的零值时间是 0001-01-01, 当作没有
-const time = (o: Obj, k: string) => (str(o, k) && !str(o, k).startsWith("0001") ? { [k === "last_seen" ? "lastSeen" : k]: str(o, k) } : {});
-
-function worker(v: unknown): HxoaWorker | undefined {
-  if (v === undefined || v === null) return undefined;
-  const w = obj(v);
-  const dirty = Array.isArray(w.dirty) ? w.dirty.filter((d): d is string => typeof d === "string") : [];
-  return { exists: w.exists === true, branch: str(w, "branch"), ...(str(w, "ahead") ? { ahead: str(w, "ahead") } : {}), ...(str(w, "behind") ? { behind: str(w, "behind") } : {}), ...(dirty.length ? { dirty } : {}) };
-}
-
-const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-
-/** 连接令牌只留展示用字段 (白名单), 密钥在 call 收到时已删; ro / paths 是 hxoa#29 起才有。 */
-export function toToken(v: unknown): HxoaToken {
-  const t = obj(v);
-  const w = worker(t.worker);
-  const paths = strs(t.paths);
-  return {
-    id: str(t, "id"),
-    label: str(t, "label"),
-    online: t.online === true,
-    ...time(t, "last_seen"),
-    ...(str(t, "last_ip") ? { lastIp: str(t, "last_ip") } : {}),
-    ops: num(t, "ops"),
-    ...(w ? { worker: w } : {}),
-    ...(str(t, "home") ? { home: str(t, "home") } : {}),
-    ...(t.auto === true ? { auto: true } : {}),
-    ...(t.ro === true ? { ro: true } : {}),
-    ...(paths.length ? { paths } : {}),
-  };
-}
-
-/** hxoad 的 reach 简报 (state 与连接提示都带): 最近一次公网自测, 这一串失败从何时起, 公网地址。 */
-function toReach(v: unknown): HxoaReach | undefined {
-  if (v === undefined || v === null) return undefined;
-  const r = obj(v);
-  const l = obj(r.last);
-  const last = typeof l.ok === "boolean" ? { ok: l.ok, at: str(l, "at"), ms: num(l, "ms"), ...(str(l, "via") ? { via: str(l, "via") } : {}), ...(str(l, "detail") ? { detail: str(l, "detail") } : {}) } : undefined;
-  return { ...(last ? { last } : {}), ...(str(r, "down_since") ? { downSince: str(r, "down_since") } : {}), ...(str(r, "url") ? { url: str(r, "url") } : {}) };
-}
-
 // 一次公网探测的结论: detail 是一句人话的原因 (同 hxoad 的说法); ms 是真实用时, timeout 表示等满 PROBE_MS 没回
 export type HxoaReachCheck = { ok: boolean; ms: number; url: string; detail: string; timeout?: boolean };
 
@@ -147,33 +99,6 @@ const SEEN_COLS = "lane, at, ack, started, ckpts, fails, writes";
 
 /** 上次查看的基线: 没看过或这条活动重新开始了就从零算 (同 hxoa 本机面板 model.ts)。 */
 export const seenBase = (a: Pick<HxoaAgentActivity, "started">, s?: HxoaSeen): HxoaSeen => (!s || s.started !== a.started ? { at: 0, ack: 0, started: a.started, ckpts: 0, fails: 0, writes: 0 } : s);
-
-export function toState(v: Obj): HxoaState {
-  const ws = Array.isArray(v.workspaces) ? v.workspaces : [];
-  const tun = obj(v.tunnel);
-  return {
-    server: str(v, "server"),
-    publicUrl: str(v, "public_url"),
-    ...(str(tun, "mode") ? { tunnel: { mode: str(tun, "mode"), state: str(tun, "state"), ...(str(tun, "url") ? { url: str(tun, "url") } : {}), ...(str(tun, "error") ? { error: str(tun, "error") } : {}) } } : {}),
-    ...(toReach(v.reach) ? { reach: toReach(v.reach) } : {}),
-    workspaces: ws.map((raw): HxoaWorkspace => {
-      const w = obj(raw);
-      return {
-        id: str(w, "id"),
-        name: str(w, "name"),
-        path: str(w, "path"),
-        workers: w.workers === true,
-        exec: w.exec === true,
-        git: w.git === true,
-        ...(str(w, "branch") ? { branch: str(w, "branch") } : {}),
-        ...(str(w, "home") ? { home: str(w, "home") } : {}),
-        ...(w.home_lib === true ? { homeLib: true } : {}),
-        online: num(w, "online"),
-        tokens: (Array.isArray(w.tokens) ? w.tokens : []).map(toToken),
-      };
-    }),
-  };
-}
 
 /**
  * 建表与迁移, 插件服务第一次建时跑一次: #104 旧行是工作区令牌 (agent), 新行是管理令牌 (admin);

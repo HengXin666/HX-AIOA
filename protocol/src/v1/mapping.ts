@@ -11,7 +11,8 @@ export const MAPPING_LEVEL_LABEL: Record<MappingLevel, string> = { room: "群", 
 export type MappingScope = Extract<CtxScope, { kind: MappingLevel }>;
 
 // 一个范围可绑多个工作区 (可在不同 hxoad 上), Agent 按任务自己挑; name / path / host (接入名) 是绑定时服务端记的快照, 注入上下文用
-export type WsBind = { conn: string; ws: string; note?: string; name?: string; path?: string; host?: string };
+// key: 工作区的逻辑键 (#749, 归一的远端, 不含凭据), 建映射与读到那台时记下, 那台离线时靠它认出同仓的别的机器
+export type WsBind = { conn: string; ws: string; note?: string; name?: string; path?: string; host?: string; key?: string };
 export const MAPPING_BINDS_MAX = 8;
 export const WS_BIND_NOTE_MAX = 60;
 // conn / ws 是第一个绑定, 只给旧客户端读; 新代码读 binds
@@ -21,7 +22,7 @@ export const withBinds = (m: Omit<Mapping, "binds" | "conn" | "ws">, binds: WsBi
 export const hasBind = (m: Pick<Mapping, "binds">, conn: string, ws?: string): boolean => m.binds.some((b) => b.conn === conn && (ws === undefined || b.ws === ws));
 /** 两条映射有没有同一个工作区 (同接入同工作区)。 */
 export const sharesBind = (a: Pick<Mapping, "binds">, b: Pick<Mapping, "binds">): boolean => a.binds.some((x) => hasBind(b, x.conn, x.ws));
-// 注入 Agent 上下文的一个工作区 (切点 workspace.context): host 是 hxoa 接入名 (如 本机 / VPS), profile 是同时登录多台时的 HXOA_PROFILE; 不含任何令牌
+// 注入 Agent 上下文的一个工作区 (切点 workspace.context): host 是 hxoa 接入名 (如 本机 / VPS), profile 是这个工作区的 HXOA_PROFILE (和 hxaioa workspaces 同一规则); 不含任何令牌
 export type CtxWorkspace = { name: string; host?: string; path?: string; note?: string; base?: string; profile?: string };
 export type MappingHit = { mapping: Mapping; level: MappingLevel };
 export type MappingPlace = { project: string; domain?: string; channel: string };
@@ -212,7 +213,7 @@ function bindOf(v: unknown, at: string, snapshot = true): WsBind {
   for (const k of ["conn", "ws"]) need(isId(o[k]), key(k), "要是非空字符串");
   need(!opt(o, "note") || (typeof o.note === "string" && (o.note as string).length <= WS_BIND_NOTE_MAX), key("note"), `要是不超过 ${WS_BIND_NOTE_MAX} 字的字符串`);
   const note = typeof o.note === "string" ? o.note.trim() : "";
-  const snap = snapshot ? (["name", "path", "host"] as const).filter((k) => isText(o[k]) && (o[k] as string).length > 0) : [];
+  const snap = snapshot ? (["name", "path", "host", "key"] as const).filter((k) => isText(o[k]) && (o[k] as string).length > 0) : [];
   return { conn: o.conn as string, ws: o.ws as string, ...(note ? { note } : {}), ...Object.fromEntries(snap.map((k) => [k, o[k] as string])) };
 }
 
