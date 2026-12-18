@@ -4,7 +4,7 @@ import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
-import { watchBridge } from "./bridge-watch";
+import { nudgeBridge, watchBridge } from "./bridge-watch";
 import { bareId, listId, turnParts, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
@@ -32,6 +32,8 @@ type HookBody = {
   error?: string | null;
   preview?: string;
   toolCalls?: number;
+  // 逐条回调的网关才带 (#757): false 是一条回复写完, true 是这一回合结束 (不再有回复)
+  final?: boolean;
 };
 type Obj = Record<string, unknown>;
 
@@ -84,6 +86,8 @@ async function turnFirst(svc: CloudAgentService, gateway: string, sent: SentInpu
 
 /** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */
 async function archive(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent?: SentInput): Promise<void> {
+  // 回合结束标记不是新回复, 不再归档一遍 (#757)
+  if (body.final === true) return;
   const accountId = sent?.accountId || str(body.accountId);
   const projectId = sent?.projectId || str(body.projectId);
   if (!accountId || !projectId) return;
@@ -97,18 +101,25 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
 async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
   const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
   if (!core.ctx || !row) return false;
-  // 这一回合已发回过 (同一 replyTo 又来回调): 不再发, 也不归档
-  if (row.state !== "forwarded") return true;
+  // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #757): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
+  if (row.state !== "forwarded") {
+    if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true);
+    return true;
+  }
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
   const first = ok ? await turnFirst(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { parts: [], cur: "", media: [] };
   // 附件由盯梢 (闹钟, 不受回调超时) 存成群文件换掉卡上的占位; 盯不了的定稿时写取不到
   const watch = !!(first.cur && hub.bridges && hub.ctx);
+  // 带 final 字段的是逐条回调的网关: 后续回复等推送, 定时只兜底; 首条就是 final 时只剩附件要存
+  const push = typeof body.final === "boolean";
+  const final = body.final === true;
   try {
     const hit = await core.ctx.bridged(gateway, sent.message_id, first.parts, ok, ok ? "" : str(body.error) || status);
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
-    if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}) });
+    if (watch && final && !first.media.length) await core.ctx.bridgeEnd(gateway, sent.message_id);
+    else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) });
     else await core.ctx.bridgeEnd(gateway, sent.message_id);
     return true;
   } catch (e) {
