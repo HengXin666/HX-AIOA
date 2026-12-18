@@ -1,4 +1,5 @@
-import { AGENT_INIT_VERSION, agentFace, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent } from "@hx-aioa/protocol";
+import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -48,6 +49,8 @@ export type GrantPoints = {
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   // files 是要一起转过去的附件 (#691): 这条消息与它直接引用的那条带的; core 只转其中的图片
   "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[] }; out: { handled: boolean; messageId?: string } };
+  // 定时巡群被 @ (#752, aop.md 第 4 节, 盘点 H7): 人发的消息 @ 了本群的定时巡群 Agent; title 是任务标题, prompt 是渲染好的转发正文 (提示词 agent-patrol-mention); handled 为真时这条记为已处理, 下一轮 next 不再给
+  "agent.trigger.deliver": { in: { agent: ChatAgent; channel: string; seq: number; by: string; text: string; title: string; prompt: string }; out: { handled: boolean } };
   // 它对转发的回复以它的身份发回原群并引用 seq (#687): 一回合一张回合卡, step 是这次怎么改卡 (协议 TurnStep: 接部件, 换附件占位, 定稿); ok 为假时 text 是出错原因
   "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }; out: { posted: boolean } };
   // 桥接 Agent 在群里的工作状态 (#681): rows 是它在这个群最近的转发记录; 结果并进在线状态的 typing, until 是客户端留到什么时候; 没有 work 就不显示
@@ -107,6 +110,7 @@ const TEMPLATES = "agent.connect.templates";
 const STATUS = "agent.mention.status";
 const FORWARD = "agent.mention.forward";
 const MODE = "agent.grant.mode";
+const TRIGGER_DELIVER = "agent.trigger.deliver";
 const REPLY = "agent.mention.reply";
 const BUSY = "agent.mention.work";
 const RECORD = "agent.turn.record";
@@ -200,8 +204,8 @@ export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TAR
 /** 网关回复归档进群 (#641): core 不转, 由管会话的插件 (hxoa) 找到授权后发。 */
 export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARCHIVE, x, async () => ({ sent: 0 }));
 
-/** @ 投递状态: core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
-export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, (y) => core.ctx.status(y));
+/** @ 投递状态: id 带 agent: 的是定时巡群 (#752), core 按处理游标算 (api-agent-next pollStatus); 外接令牌 core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
+export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? pollStatus(core, y) : core.ctx.status(y)));
 
 /** Agent 模式 (#672): core 按接入方式推断 (协议 ctxAgentMode), 插件可按自己的通道改。 */
 /** 切点 agent.face (#711): core 是协议 agentFace (设的图 > 单独展示的产品 > 兜底)。 */
@@ -211,6 +215,9 @@ export const grantMode = (core: Core, grant: CtxGrant) => run(core, MODE, { gran
 
 /** 桥接转发 (#672): core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
 export const forwardMention = (core: Core, x: In<typeof FORWARD>) => run(core, FORWARD, x, (y) => core.ctx.forward(y));
+
+/** 定时巡群被 @ (#752): core 不接, 照旧等下一轮 next (这条带 mentioned); 云 Agent 插件把接了网关账号的投进它建定时任务的对话。 */
+export const deliverTrigger = (core: Core, x: In<typeof TRIGGER_DELIVER>) => run(core, TRIGGER_DELIVER, x, async () => ({ handled: false }));
 
 /** 桥接回发 (#672): core 见 CtxService.reply, 以它的身份发回原群并引用那条 @。 */
 export const replyMention = (core: Core, x: In<typeof REPLY>) => run(core, REPLY, x, (y) => core.ctx.reply(y));

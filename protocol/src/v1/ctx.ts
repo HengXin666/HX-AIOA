@@ -212,6 +212,8 @@ export const MENTION_REASON = {
   replyFail: `${BRIDGE_FAIL.replyFail[0]}, ${BRIDGE_FAIL.replyFail[1]}`,
   timeout: `${CTX_BRIDGE_TIMEOUT_MS / 60_000} 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次`,
   queued: "它正在别的群干活, 排着队, 轮到时自动转给它",
+  relaying: "正在转进它建定时任务的对话",
+  patrol: "它下一轮巡群时处理",
 } as const;
 const CAUSE_MAX = 80;
 /** 桥接失败的原因带上网关给的错误 (#681), 紧跟出了什么事: "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"; 状态行与投递状态同一句。 */
@@ -303,6 +305,12 @@ export const ctxBotMentionable = (b: Pick<CtxChatBot, "joined" | "canMention">):
 /** 右栏, 候选与弹窗的模式标 (#672): 未接入, 否则 只读 / 桥接 / 读写; 旧服务端没给 mode 时按能不能 @ 推。 */
 export const ctxBotTag = (b: Pick<CtxChatBot, "joined" | "canMention" | "mode">): string => (!b.joined ? AGENT_NOT_JOINED : CTX_AGENT_MODE_LABEL[b.mode ?? (b.canMention ? "readwrite" : "readonly")]);
 /** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
+// 定时巡群被 @ (#752): 接入时选了网关账号 (有账号与对话) 的马上转进它建定时任务的对话 (切点 agent.trigger.deliver), 否则等下一轮巡群; 两端 @ 候选备注按它写
+export const pollRelays = (a: Pick<ChatAgent, "target">): boolean => !!(a.target?.accountId && a.target.projectId);
+export const POLL_AT_NOTE = { now: "即时收 @", next: "定时收 @" } as const;
+export const pollAtNote = (a: Pick<ChatAgent, "target">): string => POLL_AT_NOTE[pollRelays(a) ? "now" : "next"];
+// 转发要这么久还没记为已处理, 投递状态改说下一轮巡群处理 (没转成也会在下一轮处理)
+export const PATROL_RELAY_MS = 60_000;
 export const pollListening = (p: Pick<CtxPollAgent, "name">, listening: readonly { name: string }[]): boolean => listening.some((e) => e.name === p.name);
 
 export type CtxFormat = "text" | "json";

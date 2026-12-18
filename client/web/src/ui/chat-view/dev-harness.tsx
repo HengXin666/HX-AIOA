@@ -161,6 +161,8 @@ if (MENTION) {
     ev(me, "@Claude Code 再跑一遍 e2e", 1, { mentions: ["ctx:ctx_claude"] }),
     ev(me, "@Hark 登录页报错帮看下原因", 0.8, { mentions: ["ctx:ctx_hark"] }),
     ev(src("ctx:ctx_hark", "Hark", "ctx"), "看了, 是登录接口返回 401 时没清旧令牌, 改 auth.ts 里的重试即可。", 0.5, { reply: { seq: 0, id: "e-hark", src: "HX", text: "@Hark 登录页报错帮看下原因" } }),
+    // #752: 定时巡群 构建机器人 接了网关账号, @ 它马上转进它建定时任务的对话, 记为已处理 (已送达)
+    ev(me, "@构建机器人 今晚的构建先跑一遍", 0.3, { mentions: ["agent:k1"] }),
   );
 }
 const DELIVERY: Record<string, { id: string; name: string; state: string; reason?: string }[]> = {
@@ -170,6 +172,7 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
   ],
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
   "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }],
+  "e-patrol": [{ id: "agent:k1", name: "构建机器人", state: "delivered" }],
 };
 const GROK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
@@ -256,13 +259,13 @@ function mockTasks(): void {
 function route(url: URL, init?: RequestInit): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
+  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN, ...(MENTION ? { target: GROK_TARGET } : {}) }] }] };
   if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
   if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: BOTS, polls: [{ name: "构建机器人", sourceId: "agent:k1" }] };
   const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
   if (status) {
     const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
-    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : "e-wait"] ?? [] };
+    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? [] };
   }
   if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {

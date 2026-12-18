@@ -1,4 +1,4 @@
-import { AGENT_NOT_JOINED, CTX_AGENT_MODE_LABEL, CTX_WORK_LABEL, ctxWorkOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, AGENT_NOT_JOINED, CTX_AGENT_MODE_LABEL, CTX_WORK_LABEL, ctxWorkOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -49,8 +49,8 @@ export function useMentionDeliveries(channel: string, seq: number, on: boolean):
   return items;
 }
 
-/** 消息上 @ 了哪些外接 Agent (ctx:<id>), 自己发的才查投递状态。 */
-export const ctxMentions = (mentions: readonly string[] | undefined): string[] => (mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX));
+/** 消息上 @ 了哪些外接 Agent (ctx:<id>) 与定时巡群 (agent:<keyId>, #752), 自己发的才查投递状态。 */
+export const agentMentions = (mentions: readonly string[] | undefined): string[] => (mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX) || m.startsWith(MENTION_AGENT_PREFIX));
 
 /** 切点 ui.chat.mention.status (#661): 自己发的 @ 消息下面, 每个 @ 的 Agent 一行 "@名字 · 已送达 / 等它来取 / 送达失败: 原因", 贴气泡右对齐, 过长在气泡宽度内换行 (原因整句不截); 点开临时对话, 顶上回显这条消息 (text)。 */
 export function MentionDeliveryLine({ channel, seq, text }: { channel: string; seq: number; text: string }) {

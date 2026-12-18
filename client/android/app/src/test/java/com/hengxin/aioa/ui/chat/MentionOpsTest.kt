@@ -20,7 +20,16 @@ class MentionOpsTest {
         val list = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf(Mentions.ALL, "agent:k1", "u2"), list.map { it.token })
         assertEquals(listOf(MentionKind.All, MentionKind.Cloud, MentionKind.Member), list.map { it.kind })
-        assertEquals("云 Agent · 定时巡群 · 读写 · 群主接入", list[1].sub)
+        assertEquals("云 Agent · 定时巡群 · 定时收 @ · 群主接入", list[1].sub)
+    }
+
+    // #752: 接了网关账号 (有账号与对话) 的定时巡群 @ 马上转给它, 同协议 pollAtNote; 投递状态也查 agent:
+    @Test
+    fun 定时巡群接了网关账号写马上转() {
+        val live = agent.copy(target = com.hengxin.aioa.proto.CtxGrantTarget("gw", "a1", "acc", "p1"))
+        assertEquals("云 Agent · 定时巡群 · 即时收 @ · 群主接入", MentionOps.agentTarget(live).sub)
+        assertEquals("云 Agent · 定时巡群 · 定时收 @ · 群主接入", MentionOps.agentTarget(agent.copy(target = com.hengxin.aioa.proto.CtxGrantTarget("gw", "a1", "acc"))).sub)
+        assertEquals(listOf("ctx:a", "agent:k1"), com.hengxin.aioa.proto.MentionDeliveries.tracked(listOf("ctx:a", "agent:k1", "u2", Mentions.ALL)))
     }
 
     // #661: @ 候选与成员栏同一批; 只读的只在成员栏 (标只读), 没接入的两处都不进候选; #672: 两处都标模式

@@ -225,7 +225,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         faces = faces,
         body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
         below = { m ->
-            if (!m.mine || m.deleted != null || m.seq <= 0 || com.hengxin.aioa.proto.MentionDeliveries.ctx(m.mentions).isEmpty()) null
+            if (!m.mine || m.deleted != null || m.seq <= 0 || com.hengxin.aioa.proto.MentionDeliveries.tracked(m.mentions).isEmpty()) null
             else ({ DeliveryLine(open, m.seq) { chatWith = it to m.text } })
         },
         onMoreMenu = { moreOpen = true },

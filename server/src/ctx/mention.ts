@@ -1,6 +1,7 @@
 import {
   CTX_MENTION_MODES,
   CTX_MENTION_PREFIX,
+  MENTION_AGENT_PREFIX,
   CTX_MENTION_USERS_MAX,
   CTX_SETTING_ISSUER_PREFIX,
   CTX_SOURCE_TYPE,
@@ -154,7 +155,7 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   return json({ bots, polls, featured, ...tpl } satisfies CtxChatBots);
 }
 
-/** 一条消息里 @ 到的外接 Agent 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */
+/** 一条消息里 @ 到的外接 Agent 与定时巡群 (#752) 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */
 async function mentionDeliveries(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
   const uid = readerOf(c, channel);
@@ -162,7 +163,8 @@ async function mentionDeliveries(c: ReqCtx): Promise<Response> {
   const ev = Number.isSafeInteger(seq) ? c.core.store.bySeq(seq) : null;
   if (!ev || groupOf(ev) !== channel) throw new ApiFail(404, CODE_NOT_FOUND, "消息不存在");
   if (senderUid(c.core, ev) !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
-  const ids = parseDispatch(legacyText(ev)) ? [] : [...new Set((ev.mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)))];
+  // 外接令牌按令牌 id 问; 定时巡群 (#752) 带着 agent: 前缀问, core 按处理游标答
+  const ids = parseDispatch(legacyText(ev)) ? [] : [...new Set((ev.mentions ?? []).flatMap((m) => (m.startsWith(CTX_MENTION_PREFIX) ? [m.slice(CTX_MENTION_PREFIX.length)] : m.startsWith(MENTION_AGENT_PREFIX) ? [m] : [])))];
   const items = await Promise.all(ids.map((id) => mentionStatus(c.core, { id, channel, seq, by: uid })));
   return json({ items } satisfies MentionDeliveries);
 }

@@ -18,9 +18,14 @@ import {
   type AgentTrigger,
   type ChatAgent,
   type Envelope,
+  type MentionDelivery,
+  type MentionDeliveryState,
   type Scope,
+  MENTION_REASON,
+  PATROL_RELAY_MS,
+  pollRelays,
 } from "@hx-aioa/protocol";
-import { LEFT_MAX, advance, cursorOf, parseEvery, pendingOf, sameCursor, type Cursor } from "./agent-cursor";
+import { LEFT_MAX, advance, cursorOf, isHuman, parseEvery, pendingOf, sameCursor, type Cursor } from "./agent-cursor";
 import { agentOfKey } from "./agent-sync";
 import { briefOf, expiredOf, putAgent } from "./agent-want";
 import { agentByKey } from "./api-chats";
@@ -30,10 +35,17 @@ import { type Core, type Principal, type ReqCtx, type Route, route } from "./cor
 import { fail, json, readJson } from "./http";
 import { sayPart } from "./prompts/book";
 import { plan } from "./api-agent-plan";
-import { workspacesFor } from "./ctx/grant-points";
+import { deliverTrigger, workspacesFor } from "./ctx/grant-points";
+import { dropSelfMention } from "./ctx/service";
+import { say } from "./prompts/book";
+import { senderUid } from "./bots";
+import { legacyText } from "./legacy";
+import { groupOf } from "./store";
 
 // 云 Agent 一轮的服务端接口 (docs/design/agent-skill.md 实现契约): next, done, trigger, 以及 POST /messages 的 covers
 const SEND_SCOPE: Scope = "messages:send";
+const PATROL_PROMPT = "agent-patrol-mention";
+const TITLE_MAX = 30;
 const ERR_SEQS = `seqs 必须是正整数数组, 最多 ${HANDLED_SET_MAX} 个`;
 
 const withCursor = (a: ChatAgent, c: Cursor): ChatAgent => {
@@ -128,6 +140,47 @@ export function coversOf(core: Core, who: Principal, raw: unknown): { channel: s
   if (!hit) return "covers 只给群里接入的 Agent 用";
   const seqs = parseSeqs(raw);
   return typeof seqs === "string" ? `covers: ${seqs}` : { channel: hit.meta.channel, keyId: hit.agent.keyId, seqs };
+}
+
+/** 任务标题 (#752): AIOA 不存定时任务的标题, 网关也不给; 取接入时任务原话的第一行 (截短), 没写任务用名字。 */
+export function taskTitle(a: Pick<ChatAgent, "name" | "task">): string {
+  const line = a.task?.split("\n").map((l) => l.trim()).find(Boolean);
+  if (!line) return a.name;
+  return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX)}…` : line;
+}
+
+/** 落库后 (#752): 人发的消息 @ 了本群的定时巡群 Agent, 逐个过切点 agent.trigger.deliver; 接了就记为已处理, 下一轮 next 不再给; 没接或出错照旧等下一轮。 */
+export async function relayMentions(core: Core, ev: Envelope): Promise<void> {
+  const keys = [...new Set((ev.mentions ?? []).filter((m) => m.startsWith(MENTION_AGENT_PREFIX)).map((m) => m.slice(MENTION_AGENT_PREFIX.length)))];
+  const channel = keys.length && isHuman(ev) ? groupOf(ev) : null;
+  const meta = channel ? core.chats.chat(channel) : null;
+  if (!channel || !meta?.agents?.length) return;
+  const by = senderUid(core, ev) ?? "";
+  const u = by ? core.users.get(by) : null;
+  const from = u ? u.display || u.name : ev.source.name;
+  const others = (ev.mentions?.length ?? 0) > 1;
+  for (const agent of meta.agents.filter((a) => keys.includes(a.keyId))) {
+    const text = dropSelfMention(legacyText(ev), agent.name, others);
+    const title = taskTitle(agent);
+    const prompt = say(core.prompts, PATROL_PROMPT, { title, from, room: meta.title || channel, text, seq: String(ev.seq) });
+    try {
+      if ((await deliverTrigger(core, { agent, channel, seq: ev.seq, by, text, title, prompt })).handled) markDone(core, channel, agent.keyId, [ev.seq]);
+    } catch (e) {
+      console.warn("定时巡群转发失败, 等下一轮:", e);
+    }
+  }
+}
+
+/** 定时巡群的 @ 投递状态 (#752, 切点 agent.mention.status 的 core): 已记为已处理 (转进对话或某一轮处理过) 是已送达; 否则等它来取, 接了网关账号且刚发的写正在转, 其余写下一轮巡群。 */
+export function pollStatus(core: Core, x: { id: string; channel: string; seq: number }): MentionDelivery {
+  const keyId = x.id.slice(MENTION_AGENT_PREFIX.length);
+  const a = core.chats.chat(x.channel)?.agents?.find((y) => y.keyId === keyId);
+  const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: x.id, name: a?.name ?? keyId, state, ...(reason ? { reason } : {}) });
+  if (!a) return out("failed", MENTION_REASON.gone);
+  const cur = cursorOf(core, x.channel, a);
+  if (x.seq <= cur.handled || cur.handledSet.includes(x.seq)) return out("delivered");
+  const ev = core.store.bySeq(x.seq);
+  return out("waiting", pollRelays(a) && ev && Date.now() - ev.ts < PATROL_RELAY_MS ? MENTION_REASON.relaying : MENTION_REASON.patrol);
 }
 
 export const AGENT_NEXT_ROUTES: Route[] = [

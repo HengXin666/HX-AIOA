@@ -68,8 +68,8 @@ object MentionDeliveries {
         }
     }
 
-    /** 消息上 @ 到的外接 Agent (ctx:<id>); 自己发的有这些才查投递状态。 */
-    fun ctx(mentions: List<String>): List<String> = mentions.filter { it.startsWith(CTX_PREFIX) }
+    /** 消息上 @ 到的外接 Agent (ctx:<id>) 与定时巡群 (agent:<keyId>, #752); 自己发的有这些才查投递状态。 */
+    fun tracked(mentions: List<String>): List<String> = mentions.filter { it.startsWith(CTX_PREFIX) || it.startsWith(Mentions.AGENT_PREFIX) }
 
     /** 还有会变的 (等它来取 / 已转发, 同协议 mentionPending), 且没问满次数时再问。 */
     fun again(items: List<MentionDelivery>, asked: Int): Boolean = asked < POLL_MAX && items.any { it.state == MentionState.WAITING || it.state == MentionState.FORWARDED }
