@@ -1,6 +1,5 @@
 package com.hengxin.aioa.ui.chat
 
-import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.MentionKind
 import com.hengxin.aioa.proto.Mentions
@@ -28,7 +27,7 @@ object MentionOps {
     /** 云 Agent 的显示名: 主人起的别名 > 群资料里的名字 > keyId。 */
     fun agentName(a: ChatAgent): String = Senders.aliasOf(a.sourceId) ?: a.name.ifEmpty { a.keyId }
 
-    fun agentTarget(a: ChatAgent): MentionTarget = MentionTarget(Mentions.agent(a.keyId), agentName(a), "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.pollAtNote(a.target)} · ${AgentKinds.CLOUD_NOTE}", MentionKind.Cloud, sid = a.sourceId)
+    fun agentTarget(a: ChatAgent): MentionTarget = MentionTarget(Mentions.agent(a.keyId), agentName(a), AgentKinds.pollSub(AgentKinds.pollRelays(a.target)), MentionKind.Cloud, sid = a.sourceId)
 
     // 带空格的查询 (#661): 有候选名以它开头才算, 手打 "@Hark 2" 不在空格处收起
     private val SPACED = Regex("(?:^|\\s)@([^\\n@]{1,40})$")

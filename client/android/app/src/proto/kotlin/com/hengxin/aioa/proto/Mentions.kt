@@ -41,6 +41,10 @@ object MentionDeliveries {
     const val GATEWAY_CHAT = "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 能 @ 它的群成员可在回合卡的执行记录里看网关里这个对话的完整记录。"
     const val GROUP_CHAT = "它在群里回复, 没有单独的对话。"
     const val ASK_IN_GROUP = "在群里 @ 它说事。"
+    // 定时巡群接了网关账号 (#754, 同协议 pollTaskChat / pollChatNote): @ 转进它建定时任务的对话, 对话名同提示词 "关于<title>的任务"
+    fun taskChat(title: String): String = "「关于${title}的任务」"
+    fun pollNote(title: String, delivered: Boolean): String =
+        if (delivered) "已转进它的${taskChat(title)}对话, 它会在群里回复。" else "群里 @ 它的消息会马上转进它的${taskChat(title)}对话, 它在群里回复。"
 
     /** canMention 为 null: 不是外接令牌 (定时巡群), 当收 @ 算。 */
     fun note(canMention: Boolean?, target: Boolean, failed: Boolean): String =

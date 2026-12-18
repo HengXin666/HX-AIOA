@@ -171,7 +171,7 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     }
     invite?.let { InviteDialog(it, meta?.title ?: group) { invite = null } }
     chatWith?.let { b -> AgentChatSheet(b, b.name, null) { chatWith = null } }
-    pollWith?.let { n -> AgentChatSheet(null, n, null) { pollWith = null } }
+    pollWith?.let { n -> AgentChatSheet(null, n, null, poll = ctxRoom?.polls?.firstOrNull { it.name == n }) { pollWith = null } }
 }
 
 /** 移出群确认 (#139): 说清楚移出后的后果。 */

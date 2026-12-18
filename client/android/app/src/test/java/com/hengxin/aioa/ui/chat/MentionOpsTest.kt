@@ -32,6 +32,15 @@ class MentionOpsTest {
         assertEquals(listOf("ctx:a", "agent:k1"), com.hengxin.aioa.proto.MentionDeliveries.tracked(listOf("ctx:a", "agent:k1", "u2", Mentions.ALL)))
     }
 
+    // #754: 右栏定时巡群标与候选同一说法 (不再写读写); 临时窗口说 @ 转进了哪个任务对话, 同协议 pollChatNote
+    @Test
+    fun 定时巡群右栏标与临时窗口说明() {
+        val room = com.hengxin.aioa.proto.CtxRoomBots(emptyList(), com.hengxin.aioa.proto.AgentFeatured(emptyList(), emptyList()), listOf(com.hengxin.aioa.proto.CtxPollAgent("构建机器人", "agent:k1", taskTitle = "盯显卡价格")))
+        assertEquals("即时收 @", com.hengxin.aioa.ui.ctx.railAgents(room, emptySet(), emptySet())[0].tag)
+        assertEquals("已转进它的「关于盯显卡价格的任务」对话, 它会在群里回复。", com.hengxin.aioa.proto.MentionDeliveries.pollNote("盯显卡价格", true))
+        assertEquals("群里 @ 它的消息会马上转进它的「关于盯显卡价格的任务」对话, 它在群里回复。", com.hengxin.aioa.proto.MentionDeliveries.pollNote("盯显卡价格", false))
+    }
+
     // #661: @ 候选与成员栏同一批; 只读的只在成员栏 (标只读), 没接入的两处都不进候选; #672: 两处都标模式
     @Test
     fun 候选与成员栏同一批() {
@@ -46,7 +55,7 @@ class MentionOpsTest {
         val room = com.hengxin.aioa.proto.CtxRoomBots(bots, com.hengxin.aioa.proto.AgentFeatured(emptyList(), emptyList()), listOf(com.hengxin.aioa.proto.CtxPollAgent("构建机器人", "agent:k1")))
         val rail = com.hengxin.aioa.ui.ctx.railAgents(room, setOf("构建机器人"), emptySet())
         assertEquals(listOf("构建机器人", "Hark", "Codex", "Gemini"), rail.map { it.name })
-        assertEquals(listOf("读写", "桥接", "只读", null), rail.map { it.tag })
+        assertEquals(listOf("定时收 @", "桥接", "只读", null), rail.map { it.tag })
         assertEquals(com.hengxin.aioa.proto.RailState.ONLINE, rail[0].state)
         assertTrue(rail[0].poll)
     }

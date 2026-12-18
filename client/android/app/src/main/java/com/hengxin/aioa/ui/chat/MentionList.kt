@@ -3,7 +3,6 @@ package com.hengxin.aioa.ui.chat
 import com.hengxin.aioa.kit.Liuli
 import com.hengxin.aioa.kit.overlayGlass
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +26,7 @@ import com.hengxin.aioa.proto.MentionGroups
 
 private val LIST_MAX = 280.dp
 private val FACE = 32.dp
+private const val SUB_LINES = 3
 
 /** 输入 "@" 弹出的选择卡, 分组同 Web (#661): 只列本群, 全体 (无组头), Agent (本群收 @ 的), 群成员; 整张卡是切点 ui.chat.mention.candidates。 */
 @Composable
@@ -58,7 +58,10 @@ private fun MentionItem(t: MentionTarget, onPick: (MentionTarget) -> Unit) {
             t.token == com.hengxin.aioa.proto.Mentions.ALL -> PlaceAvatar(com.hengxin.aioa.kit.PlaceKind.GROUP, t.token, t.avatar, FACE)
             else -> SenderFace(t.sid, t.label, FACE, avatar = t.avatar)
         }
-        Box(Modifier.weight(1f)) { Text(t.label, c.text, 15, weight = FontWeight.Medium) }
-        Text(t.sub, c.textSecondary, 12)
+        // 备注放名字下面, 按段整段换行不截 (#754, 同 Web MentionList): 放名字右边会把 "即时收 @" 这类关键段截掉
+        Column(Modifier.weight(1f)) {
+            Text(t.label, c.text, 15, weight = FontWeight.Medium)
+            if (t.sub.isNotEmpty()) Text(keepWords(t.sub), c.textSecondary, 12, maxLines = SUB_LINES)
+        }
     }
 }

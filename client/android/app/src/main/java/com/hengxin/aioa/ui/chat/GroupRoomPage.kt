@@ -367,7 +367,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         { moreOpen = false },
     )
     if (notifyOpen) GroupNotifySheet(model, open) { notifyOpen = false }
-    chatWith?.let { (d, text) -> AgentChatSheet(owners[d.id], d.name, d, text) { chatWith = null } }
+    // 定时巡群 (agent:<keyId>) 的名单不给 keyId, 按名字认 (#754)
+    chatWith?.let { (d, text) -> AgentChatSheet(owners[d.id], d.name, d, text, ctxRoom?.polls?.takeIf { d.id.startsWith(com.hengxin.aioa.proto.Mentions.AGENT_PREFIX) }?.firstOrNull { it.name == d.name }) { chatWith = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     profile?.let { m -> ProfileSheet(model, open, m, members, ::mention, if (isOwner) ({ profile = null; sender = m }) else null) { profile = null } }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }

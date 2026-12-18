@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENTION_AGENT_PREFIX, MENTION_REASON, POLL_AT_NOTE, pollAtNote, type ChatAgent, type CtxGrantTarget, type EventInput, type MentionDeliveries, type Project } from "@hx-aioa/protocol";
+import { MENTION_AGENT_PREFIX, MENTION_REASON, POLL_AT_NOTE, pollAgentView, pollAtNote, pollChatNote, pollRelays, pollTaskTitle, type ChatAgent, type CtxGrantTarget, type EventInput, type MentionDeliveries, type Project } from "@hx-aioa/protocol";
 import { cursorOf, pendingOf } from "../src/agent-cursor";
-import { taskTitle } from "../src/api-agent-next";
 import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
 import { messageInput } from "../src/api-events";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
@@ -100,13 +99,24 @@ test("只投 @ 它的: 没 @ 的, @全体的, 只有账号没有对话的都不�
 });
 
 test("任务标题: 取任务原话第一行, 过长截短, 没写任务用名字", () => {
-  assert.equal(taskTitle({ name: "巡群", task: "\n  盯显卡价格  \n第二行" }), "盯显卡价格");
-  assert.equal(taskTitle({ name: "巡群", task: "一".repeat(40) }), `${"一".repeat(30)}…`);
-  assert.equal(taskTitle({ name: "巡群" }), "巡群");
+  assert.equal(pollTaskTitle({ name: "巡群", task: "\n  盯显卡价格  \n第二行" }), "盯显卡价格");
+  assert.equal(pollTaskTitle({ name: "巡群", task: "一".repeat(40) }), `${"一".repeat(30)}…`);
+  assert.equal(pollTaskTitle({ name: "巡群" }), "巡群");
 });
 
 test("@ 候选备注 (两端同 pollAtNote): 有账号与对话写马上转, 其余写下一轮巡群", () => {
-  assert.equal(pollAtNote({ target: TARGET }), POLL_AT_NOTE.now);
-  assert.equal(pollAtNote({ target: { gateway: "gw", agentId: "a1", accountId: "acc" } }), POLL_AT_NOTE.next);
-  assert.equal(pollAtNote({}), POLL_AT_NOTE.next);
+  assert.equal(pollAtNote(pollRelays({ target: TARGET })), POLL_AT_NOTE.now);
+  assert.equal(pollAtNote(pollRelays({ target: { gateway: "gw", agentId: "a1", accountId: "acc" } })), POLL_AT_NOTE.next);
+  assert.equal(pollAtNote(pollRelays({})), POLL_AT_NOTE.next);
+});
+
+// #754: 成员可见名单只多给任务标题 (不给 target), 右栏模式标与临时窗口说明按它写
+test("定时巡群名单: 接了网关账号才给任务标题, 弹窗说明写进了哪个任务对话", () => {
+  const base = { keyId: KEY, name: "巡群", sourceId: "src_p", task: "盯显卡价格\n每小时" } as ChatAgent;
+  const live = pollAgentView({ ...base, target: TARGET }, {});
+  assert.equal(live.taskTitle, "盯显卡价格");
+  assert.equal("target" in live, false);
+  assert.equal(pollAgentView(base, {}).taskTitle, undefined);
+  assert.equal(pollChatNote("盯显卡价格", true), "已转进它的「关于盯显卡价格的任务」对话, 它会在群里回复。");
+  assert.match(pollChatNote("盯显卡价格", false), /会马上转进它的「关于盯显卡价格的任务」对话/);
 });

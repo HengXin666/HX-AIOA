@@ -50,6 +50,7 @@ import com.hengxin.aioa.ui.chat.AgentChatView
 import com.hengxin.aioa.ui.chat.MentionDeliveryLine
 import com.hengxin.aioa.ui.chat.RailAgent
 import com.hengxin.aioa.ui.chat.RailAgentsView
+import com.hengxin.aioa.ui.chat.keepWords
 import com.hengxin.aioa.ui.chat.railQuotaFacts
 import com.hengxin.aioa.ui.groupinfo.faceBrand
 import io.github.takahirom.roborazzi.captureRoboImage
@@ -111,7 +112,7 @@ private val MEMBERS = listOf("HX" to "在线", "林" to "在线", "小明" to "5
 
 private data class MPick(val id: String, val name: String, val sub: String, val kind: MentionKind)
 // 候选: 只列收 @ 的 (AgentKinds.mentionable), 只读的 Codex 与没接入的 Gemini 不在; 备注写种类与谁接入
-private val PICKS = listOf(MPick("all", "全体成员", "${MEMBERS.size} 人", MentionKind.All), MPick("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.MODE_LABEL.getValue("readwrite")} · ${AgentKinds.CLOUD_NOTE}", MentionKind.Cloud)) +
+private val PICKS = listOf(MPick("all", "全体成员", "${MEMBERS.size} 人", MentionKind.All), MPick("agent:k1", POLL, AgentKinds.pollSub(true), MentionKind.Cloud)) +
     BOTS.filter { AgentKinds.mentionable(it.joined, it.canMention) }.map { MPick(it.id, it.name, "${AgentKinds.familyLabel(it.kind)} · ${AgentKinds.railTag(it.joined, it.canMention, it.mode)} · ${it.issuer} 接入", AgentKinds.mentionKind(it.kind)) } +
     MEMBERS.filter { it.first != ME.name }.map { (n, _) -> MPick("u_$n", n, AgentKinds.MEMBERS, MentionKind.Member) }
 
@@ -162,8 +163,11 @@ private fun Picks() {
             items.forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     KitAvatar(p.name, 32.dp, brand(p.id, p.name)?.let { Face.Agent(it) } ?: Face.Person(null))
-                    Box(Modifier.weight(1f)) { Text(p.name, c.text, 15, weight = FontWeight.Medium) }
-                    Text(p.sub, c.textSecondary, 12)
+                    // 同 App MentionItem (#754): 备注在名字下面按段换行, 不截掉 "即时收 @"
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, c.text, 15, weight = FontWeight.Medium)
+                        Text(keepWords(p.sub), c.textSecondary, 12, maxLines = 3)
+                    }
                 }
             }
         }
@@ -244,9 +248,22 @@ private val QUOTA = mapOf(
     "ctx:h1" to railQuotaFacts(null),
 )
 private const val SWIPE_ON = "看了, 主按钮左右间距差 4dp"
+// 定时巡群接了网关账号 (#754): @ 已转进它的任务对话, 弹层说明写对话名 (同 Web &mention 的构建机器人)
+private const val POLL_TASK = "每晚跑一遍构建并报结果"
+private const val ASK_POLL = "@构建机器人 今晚的构建先跑一遍"
+private val POLL_DONE = MentionDelivery("agent:k1", POLL, MentionState.DELIVERED)
+
+@Composable
+private fun PollSheet() {
+    val shape = RoundedCornerShape(Liuli.radius)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = VEIL)))
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SheetSurface(Modifier.fillMaxWidth().padding(8.dp).overlayGlass(shape, OverlayTier.sheet)) {
+        AgentChatView(POLL, AgentKinds.pollSub(true), POLL_DONE, onOpenFull = null, onClose = {}, note = MentionDeliveries.pollNote(POLL_TASK, true), quote = ASK_POLL)
+    } }
+}
 
 // 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
-private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, com.hengxin.aioa.proto.AgentFace(), tag = AgentKinds.MODE_LABEL.getValue("readwrite"), poll = true)) +
+private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, com.hengxin.aioa.proto.AgentFace(), tag = AgentKinds.pollAtNote(true), poll = true)) +
     BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, faceOf(it.id), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }, quota = QUOTA[it.id].orEmpty()) }
 
 /** 成员页 (同 App RoomMembersPage): Agent 段在前, 再是一段群成员 (群主排前带身份标, 同 Web 右栏)。 */
@@ -301,6 +318,8 @@ class MentionShotTest {
 
     @Test fun 临时对话_桥接() = shot(true, "09-agent-chat-bridge", { onNodeWithText(MentionDeliveries.GATEWAY_CHAT, substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2) }) { DeliveryRoom(); AgentSheet(REPLIED, false, ASK_HARK) }
 
+    @Test fun 临时对话_定时巡群() = shot(true, "09-agent-chat-patrol", { onNodeWithText(MentionDeliveries.pollNote(POLL_TASK, true), substring = true).assertExists(); onAllNodesWithText(MentionDeliveries.GROUP_CHAT, substring = true).assertCountEquals(0) }) { DeliveryRoom(); PollSheet() }
+
     @Test fun 成员栏_额度_亮色() = shot(false, "09-rail-quota-light", { onNodeWithText("剩 72% · 00:00 刷新").assertExists(); onNodeWithText(QuotaLines.LOADING).assertExists() }) { MembersPage() }
 
     // 左滑引用 (#689, 切点 ui.chat.message.swipe): 拖到一半整行跟手, 右侧露出回复键; 松手后引用这条, 输入框带上 @
@@ -310,5 +329,5 @@ class MentionShotTest {
 
     @Test fun 左滑引用后_亮色() = shot(false, "09-swipe-quoted-light", { onNodeWithText(SWIPE_ON, substring = true).performTouchInput { down(center); moveBy(Offset(-24f, 0f)); moveBy(Offset(-180f, 0f)); up() }; mainClock.advanceTimeBy(SETTLE_MS) }) { DeliveryRoom(swipe = true) }
 
-    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); assertTrue(RAIL.none { r -> (AgentKinds.MODE_LABEL.values + AgentKinds.NOT_JOINED).any { it in r.sub } }, "次行不写模式, 只在胶囊 (#674)"); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
+    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); assertTrue(RAIL.none { r -> (AgentKinds.MODE_LABEL.values + AgentKinds.NOT_JOINED).any { it in r.sub } }, "次行不写模式, 只在胶囊 (#674)"); onNodeWithText(POLL).assertExists(); onNodeWithText(AgentKinds.POLL_AT_NOW).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
 }

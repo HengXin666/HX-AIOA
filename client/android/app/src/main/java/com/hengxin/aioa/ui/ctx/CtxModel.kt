@@ -104,7 +104,7 @@ fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>,
     val polls = room.polls.map { p ->
         com.hengxin.aioa.ui.chat.RailAgent(
             p.sourceId, p.name, "${com.hengxin.aioa.proto.AgentKind.CLOUD_POLL.title} · ${k.CLOUD_NOTE}", com.hengxin.aioa.proto.MentionDeliveries.rail(true, false, k.pollListening(p.name, listening)),
-            p.face, tag = k.MODE_LABEL.getValue("readwrite"), poll = true,
+            p.face, tag = k.pollAtNote(p.taskTitle != null), poll = true,
         )
     }
     return polls + room.bots.map { b ->

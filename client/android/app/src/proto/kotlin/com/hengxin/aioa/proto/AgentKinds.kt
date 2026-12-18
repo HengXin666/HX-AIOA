@@ -143,7 +143,11 @@ object AgentKinds {
     // 定时巡群被 @ (#752, 同协议 POLL_AT_NOTE / pollAtNote): 接了网关账号 (有账号与对话) 的马上转给它 (即时收), 否则下一轮巡群处理 (定时收); 候选备注里替代模式标 "读写"
     const val POLL_AT_NOW = "即时收 @"
     const val POLL_AT_NEXT = "定时收 @"
-    fun pollAtNote(target: CtxGrantTarget?): String = if (target?.accountId != null && target.projectId != null) POLL_AT_NOW else POLL_AT_NEXT
+    fun pollRelays(target: CtxGrantTarget?): Boolean = target?.accountId != null && target.projectId != null
+    fun pollAtNote(target: CtxGrantTarget?): String = pollAtNote(pollRelays(target))
+    fun pollAtNote(relays: Boolean): String = if (relays) POLL_AT_NOW else POLL_AT_NEXT
+    /** 定时巡群的次行 (#754, 同 Web pollNote): 种类 · 即时收 @ / 定时收 @ · 群主接入; @ 候选与临时窗口同一句。 */
+    fun pollSub(relays: Boolean): String = "${AgentKind.CLOUD_POLL.title} · ${pollAtNote(relays)} · $CLOUD_NOTE"
     // 群成员 + 菜单与接入页的标题
     const val CONNECT = "接入 Agent"
     // 群资料里群里的 Agent 一段 (#591, 定时巡群与外接令牌的合在一起), 同 Web BOTS_TITLE / BOTS_EMPTY / CTX_OFF_NOTE; 定时巡群行的接入人是 CLOUD_NOTE

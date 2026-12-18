@@ -248,7 +248,8 @@ data class CtxChatBot(
 data class CtxIssuer(val id: String, val name: String)
 
 /** 本群定时巡群的只读名单 (#601, 同协议 CtxPollAgent): 成员拿不到群资料里的 agents, 只给展示要的字段。 */
-data class CtxPollAgent(val name: String, val sourceId: String, val product: String? = null, val plugin: String? = null, val face: AgentFace = AgentFace())
+// taskTitle (#754, 同协议): 只在接了网关账号 (@ 马上转进它的任务对话) 时给, 右栏标与临时窗口说明按它写
+data class CtxPollAgent(val name: String, val sourceId: String, val product: String? = null, val plugin: String? = null, val face: AgentFace = AgentFace(), val taskTitle: String? = null)
 
 /** 本群在读的外接机器人, 加上弹窗与头像单独展示的产品 (服务端一起下发, #589) 与定时巡群名单 (#601)。 */
 // templates: 接入页的任务模板 (#705), 旧服务端没有时为空; templatesError: 模板切点出错的原因, 只让模板区报错 (同协议 CtxChatBots)
