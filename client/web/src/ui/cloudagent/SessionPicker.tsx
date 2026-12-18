@@ -34,7 +34,7 @@ function Row({ p, active, liveText, onPick, onDelete }: { p: CloudAgentProject; 
   return (
     <div className={`group/row flex items-center gap-1 rounded-lg pr-1 transition-colors ${active ? "bg-accent" : "hover:bg-muted/70"}`}>
       <button type="button" onClick={onPick} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg">
-        <Icon className={`size-4 shrink-0 ${isWorking(p) ? "text-sky-500" : "text-muted-foreground"}`} />
+        <Icon className={`size-4 shrink-0 ${isWorking(p) ? "text-info" : "text-muted-foreground"}`} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm text-foreground">{titleOf(p)}</span>
           <span className="truncate text-[11px] text-muted-foreground">{isWorking(p) && liveText ? liveText : main ? "聊天对话" : p.activityAt ? `${when(p.activityAt)} 更新` : "项目对话"}</span>
@@ -44,7 +44,7 @@ function Row({ p, active, liveText, onPick, onDelete }: { p: CloudAgentProject; 
             工作中
           </StatusPill>
         ) : p.status === "unread" ? (
-          <span aria-label="有未读" className="size-2 shrink-0 rounded-full bg-sky-500" />
+          <span aria-label="有未读" className="size-2 shrink-0 rounded-full bg-info" />
         ) : null}
       </button>
       {onDelete && (
@@ -109,9 +109,9 @@ export function SessionPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button size="sm" variant="outline" className="max-w-64 gap-2">
-          {cur && isWorking(cur) ? <Loader2 className="animate-spin text-sky-500" /> : <FolderKanban />}
+          {cur && isWorking(cur) ? <Loader2 className="animate-spin text-info" /> : <FolderKanban />}
           <span className="truncate">{projects === null ? "加载会话中" : cur ? titleOf(cur) : "选择会话"}</span>
-          {working > 0 && <span className="rounded bg-sky-500/15 px-1 text-[10px] font-semibold text-sky-600 dark:text-sky-400">{working}</span>}
+          {working > 0 && <span className="rounded bg-info/15 px-1 text-[10px] font-semibold text-info">{working}</span>}
           <ChevronDown className="opacity-60" />
         </Button>
       </PopoverTrigger>

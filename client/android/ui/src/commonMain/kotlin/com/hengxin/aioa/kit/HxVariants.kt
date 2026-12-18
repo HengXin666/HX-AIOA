@@ -152,6 +152,7 @@ enum class HxSidebarMenuButtonSize(val key: String) {
     Default("default"),
     Sm("sm"),
     Lg("lg"),
+    Md("md"),
 }
 
 /** HX-UI tabsList 的 variant。 */

@@ -1,11 +1,8 @@
 import { type CloudMedia, type CloudMessageBlock, cloudMediaIsImage, isCloudMediaHubUrl } from "@hx-aioa/protocol";
-import { Markdown, StatusPill, ToolCall } from "@hx/ui/agent";
-import type { ToolStatus } from "@hx/ui/agent";
-import { Alert, AlertDescription } from "@hx/ui/ui/alert";
+import { AgentParts, AgentProvider, type AgentPart, type ToolStatus } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
 import { type MouseEvent, memo, useState } from "react";
-import { KitGlow } from "../kit";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
@@ -17,33 +14,24 @@ import { AccountAvatar } from "./Avatar";
 import type { CaRow } from "./chatRows";
 import { TXT_CA_WORKING } from "./constants";
 
-const WORKING_CLASS = "w-fit text-[13px] font-medium text-muted-foreground";
 const TOOL_STATUS: Record<"running" | "done" | "error", ToolStatus> = { running: "running", done: "success", error: "error" };
 
-function Block({ b, id, streaming }: { b: CloudMessageBlock; id: string; streaming?: boolean }) {
-  switch (b.type) {
-    case "markdown":
-      return <Markdown streaming={streaming}>{b.text}</Markdown>;
-    case "tool":
-      return <ToolCall call={{ id, name: b.name, status: TOOL_STATUS[b.status], ...(b.summary ? { output: b.summary } : {}) }} />;
-    case "status":
-      // 正在工作中的实时动态 (思考 / 搜索 / 写作); 只有还在流式的那条常驻流光 (KitGlow), 历史与回显静止, 与安卓同
-      if (b.state === "working")
-        return streaming ? (
-          <KitGlow trigger="always" look="ink" className={WORKING_CLASS}>
-            {b.text || TXT_CA_WORKING}
-          </KitGlow>
-        ) : (
-          <div className={WORKING_CLASS}>{b.text || TXT_CA_WORKING}</div>
-        );
-      return <StatusPill tone="muted">{b.text ? `${b.state} · ${b.text}` : b.state}</StatusPill>;
-    case "error":
-      return (
-        <Alert variant="destructive">
-          <AlertDescription>{b.text}</AlertDescription>
-        </Alert>
-      );
-  }
+// 回复块 -> HX-UI Agent 部件, 交给 DSH 行画: 工作中的状态 (思考 / 搜索 / 写作) 是一段思考, 其他状态与错误是提示行
+function caParts(blocks: readonly CloudMessageBlock[], id: string, streaming: boolean): AgentPart[] {
+  return blocks.map((b, i): AgentPart => {
+    const pid = `${id}.${i}`;
+    switch (b.type) {
+      case "markdown":
+        return { type: "text", id: pid, text: b.text, streaming };
+      case "tool":
+        return { type: "tool", id: pid, call: { id: pid, name: b.name, status: TOOL_STATUS[b.status], ...(b.summary ? { output: b.summary } : {}) } };
+      case "status":
+        if (b.state === "working") return { type: "reasoning", id: pid, text: b.text || TXT_CA_WORKING, streaming };
+        return { type: "notice", id: pid, kind: "info", text: b.text ? `${b.state} · ${b.text}` : b.state };
+      case "error":
+        return { type: "notice", id: pid, kind: "error", text: b.text };
+    }
+  });
 }
 
 // 没说清类型的 Hub 附件: 先取回看响应类型, 是图片就进查看器, 否则存到本机 (已不在点击当下, 不能再开新标签)
@@ -107,7 +95,7 @@ type Props = {
 
 /**
  * 云 Agent 对话的一行: 群聊同款消息行 (chat-view/ChatRow), 操作是群聊的子集 (回复, 复制, 转发, 多选; 上游没有撤回 / 删除 / 收藏)。
- * 用户的按纯文本画 (链接可点, 同群聊); Agent 的按块画 (markdown, 工具卡, 状态, 错误); 临时气泡只给复制, 带 "生成中"。
+ * 用户的按纯文本画 (链接可点, 同群聊); Agent 的块转成 Agent 部件, 由 HX-UI 的 DSH 行画 (正文, 思考, 工具分组, 提示); 临时气泡只给复制, 带 "生成中"。
  */
 export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, myId, myName, act, selecting, selected }: Props) {
   const absolute = useChatTimeAbsolute();
@@ -160,11 +148,9 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
       ) : r.mine ? (
         richText(r.text)
       ) : (
-        <div className="flex min-w-0 flex-col gap-2">
-          {r.blocks.map((b, i) => (
-            <Block key={i} b={b} id={`${r.id}.${i}`} streaming={r.temp} />
-          ))}
-        </div>
+        <AgentProvider>
+          <AgentParts parts={caParts(r.blocks, r.id, r.temp)} streaming={r.temp} grouped={!r.temp} className="min-w-0" />
+        </AgentProvider>
       )}
     </ChatRow>
   );
