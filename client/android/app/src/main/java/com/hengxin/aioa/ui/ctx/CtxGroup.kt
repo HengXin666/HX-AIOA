@@ -38,7 +38,7 @@ private val FACE = 40.dp
  * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
  */
 @Composable
-fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, pollRows: @Composable (List<CtxPollAgent>) -> Unit = {}) {
+fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, onFace: ((String, String) -> Unit)? = null, pollRows: @Composable (List<CtxPollAgent>) -> Unit = {}) {
     val context = LocalContext.current
     val api = remember { CtxApi(context.applicationContext) }
     var ended by remember { mutableIntStateOf(0) }
@@ -83,6 +83,8 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
                 lead = { com.hengxin.aioa.ui.chat.AgentFaceAvatar(b.id, b.face, FACE) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
                 onClick = if (mine) ({ managing = b }) else null,
+                // 切点 ui.agent.face (#745 #747, 同 Web 群资料行右键): 群主长按 改名与头像, 存服务端发送者资料
+                onLong = onFace?.let { f -> { f(com.hengxin.aioa.proto.Ctx.sourceId(b.id), b.name) } },
             )
         }
     }

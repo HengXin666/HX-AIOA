@@ -9,15 +9,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,12 +21,9 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.BrandAvatar
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.FlatSwitch
-import com.hengxin.aioa.kit.KitLoading
-import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
 import com.hengxin.aioa.kit.HxButton
-import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitChips
@@ -49,7 +40,6 @@ import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.AgentConnect
-import com.hengxin.aioa.ui.cloudagent.CloudAccountAvatar
 import com.hengxin.aioa.proto.AgentFamily
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
@@ -65,7 +55,6 @@ import com.hengxin.aioa.proto.ConnectWorkspace
 import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.CtxProduct
 import com.hengxin.aioa.proto.picks
-import com.hengxin.aioa.proto.shown
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.AgentTemplate
 import com.hengxin.aioa.proto.ConnectTemplates
@@ -75,9 +64,8 @@ import com.hengxin.aioa.proto.ConnectTemplates
 private const val PRODUCT_PICK = "你用的是哪个"
 private const val DONE_TITLE = "接入成功"
 private val TAG_ICON = 18.dp
-// 账号列表限高 (#654 盲审): 100 个账号时名称输入仍在一屏内, 列表自己滚
-private val TARGET_LIST_MAX = 232.dp
-private val FAMILY_TABS = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL).map { KitTab(it.wire, it.label) }
+// 第三块 消息推送 (#745 #747), 与 云 Agent | 本地 Agent 并列
+private val FAMILY_TABS = listOf(AgentFamily.CLOUD, AgentFamily.LOCAL).map { KitTab(it.wire, it.label) } + KitTab(ConnectPush.TAB, ConnectPush.TITLE)
 
 // 产品与品牌标不同名的 (同 Web BRAND_OF): DSH 用 DeepSeek 的标, ChatGPT 用 OpenAI 的标 (同 Codex), Meta Muse 与 Muse Code 用 Meta 的标
 private val BRAND_OF: Map<AgentProduct, AgentBrand> = mapOf(CtxProduct.DSH to AgentBrand.DEEPSEEK, CtxProduct.MUSE to AgentBrand.META, CloudProduct.CHATGPT to AgentBrand.CODEX, CloudProduct.MUSE to AgentBrand.META)
@@ -133,6 +121,8 @@ data class ConnectView(
     val templatesErr: String? = null,
     val template: String? = null,
     val draft: String = "",
+    // 选中的是 消息推送 页签 (#747)
+    val push: Boolean = false,
 ) {
     val kind: AgentKind get() = if (family == AgentFamily.LOCAL) AgentKind.LOCAL else AgentKind.cloud(if (canPoll) mode else CloudMode.USER)
     // 接法表 (#693): 能不能直送, 任务框文案与是否必填
@@ -186,67 +176,6 @@ private fun SectionLabel(text: String, modifier: Modifier = Modifier) = Text(tex
 
 /** 切点 ui.connect.quota (#653): 账号行与实时条上的额度标签, 读中是行内骨架 (放行尾), 其余是带语气点的标签。 */
 fun quotaTags(q: ConnectQuota): List<KitTag> = if (q.state == ConnectQuota.State.LOADING) emptyList() else listOf(KitTag(q.text, KitTone.entries.first { it.key == q.tone }))
-
-/** 接哪个账号 (#640 #653, 同 Web TargetPick): 一列账号行 (头像, 名称, 邮箱 · 忙闲, 额度标签), 分组标题一行小字, 选中行高亮打勾; 账号多时列表内搜索并滚动; 选中后标题行右侧直达云 Agent。 */
-@Composable
-private fun TargetPick(list: List<ConnectTarget>, value: String?, quotas: Map<String, ConnectQuota>, enabled: Boolean, onChange: (String) -> Unit, onGo: (ConnectTarget?) -> Unit) {
-    val c = Aioa.colors
-    var query by remember { mutableStateOf("") }
-    if (list.isEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(ConnectWs.TARGET_PICK)
-            KitQuiet(ConnectWs.TARGET_NONE, icon = "cloud", action = { HxButton(ConnectWs.TARGET_GO, onClick = { onGo(null) }, variant = HxButtonVariant.Secondary) })
-        }
-        return
-    }
-    val needle = query.trim().lowercase()
-    val shown = list.filter { t ->
-        needle.isEmpty() || listOf(t.label, t.gatewayName, t.accountName, t.accountEmail, t.target.accountId).any { it?.lowercase()?.contains(needle) == true }
-    }
-    val groups = shown.map { it.gateway }.distinct()
-    val many = list.map { it.gateway }.distinct().size > 1
-    val selected = list.firstOrNull { it.value == value }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(ConnectWs.TARGET_PICK, Modifier.weight(1f))
-            selected?.let { t -> HxButton(ConnectWs.MANAGE, onClick = { onGo(t) }, variant = HxButtonVariant.Link, size = HxButtonSize.Xs) }
-        }
-        if (list.size > 5) Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索 ${list.size} 个账号", enabled = enabled)
-        if (shown.isEmpty()) KitQuiet("没有匹配的账号。")
-        else LazyColumn(Modifier.fillMaxWidth().heightIn(max = TARGET_LIST_MAX)) {
-            groups.forEach { g ->
-                val rows = shown.filter { it.gateway == g }
-                ConnectWs.sections(rows).forEach { (sec, items) ->
-                    val head = listOf(if (many) "${ConnectWs.TARGET_GATEWAY} · ${rows.first().gatewayName}" else "", sec).filter { it.isNotEmpty() }.joinToString(" · ")
-                    if (head.isNotEmpty()) item(key = "s_${g}_$sec") {
-                        Text("$head  ${items.size}", c.textSecondary, 12, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp))
-                    }
-                    items(items, key = { it.value }) { t ->
-                        val on = t.value == value
-                        val q = quotas[t.value] ?: ConnectQuota.LOADING
-                        KitRow(
-                            title = t.label,
-                            sub = listOfNotNull(t.accountEmail ?: t.accountName, ConnectWs.targetStatusLabel(t.status).takeIf { t.status == "working" || t.status == "busy" || t.status == "unread" }).joinToString(" · "),
-                            tags = quotaTags(q),
-                            selected = on,
-                            dim = !enabled && !on,
-                            lead = { CloudAccountAvatar(t.target.accountId ?: t.value, 32.dp) },
-                            end = {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (q.state == ConnectQuota.State.LOADING) KitLoading(inline = true)
-                                    if (on) Icon("circle-check", c.accent, 18.dp)
-                                }
-                            },
-                            onClick = { if (enabled && !on) onChange(t.value) },
-                        )
-                    }
-                }
-            }
-        }
-        // 选中账号额度偏低或出错: 列表下一条提醒, 不拦着发
-        ConnectWs.quotaWarn(value?.let { quotas[it] }).takeIf { it.isNotEmpty() }?.let { KitNotice(it, KitTone.Warning) }
-    }
-}
 
 /**
  * 切点 ui.connect.progress (#653, 同 Web ConnectProgress): 接入进度, 头上一句正在等哪一步与已等多久, 下面五步竖排, 每步 状态图标 + 名称 + 状态 · 时间 + 判断依据;
@@ -315,6 +244,14 @@ fun AgentConnectView(
     onVia: (String) -> Unit = {},
     onGo: (ConnectTarget?) -> Unit = {},
     onRotate: () -> Unit = {},
+    // 消息推送 (#747): 换到这个页签, 推送凭据的样子, 示例里的服务端地址, 生成 / 重新生成
+    onPush: (Boolean) -> Unit = {},
+    pushKey: PushKeyState = PushKeyState(),
+    origin: String = "",
+    onMakePush: () -> Unit = {},
+    // 账号列表的编辑 (#747): null 时不给菜单; menuOf 只给截图
+    edit: TargetEdit? = null,
+    menuOf: String? = null,
     // 切点 ui.connect.live (#647 #654): 自动接入后的实时视图 (ConnectLiveView), 给它占满页面的 Modifier; 有它时整页只画它
     live: (@Composable (Modifier) -> Unit)? = null,
     onMake: () -> Unit = {},
@@ -331,6 +268,7 @@ fun AgentConnectView(
     val joinLabel = if (v.retry != null) ConnectWs.RETRY else if (v.shownTargets.isNotEmpty()) ConnectWs.sendLabel(v.product?.title.orEmpty()) else AgentConnect.MAKE
     val rotating = v.rotating == true
     val primary: (@Composable () -> Unit)? = when {
+        v.push -> null
         v.joined.isNotEmpty() -> ({ HxButton("完成", onClick = onClose, modifier = Modifier.fillMaxWidth()) })
         v.retry == ConnectWs.RETRY_ROTATE && !v.busy -> ({ HxButton(if (rotating) ConnectWs.ROTATING else ConnectWs.ROTATE_RETRY, onClick = onRotate, modifier = Modifier.fillMaxWidth(), enabled = !rotating, loading = rotating) })
         v.line == null && !v.copied -> ({ HxButton(joinLabel, onClick = onMake, modifier = Modifier.fillMaxWidth(), enabled = v.ready && !v.busy, loading = v.busy) })
@@ -382,8 +320,8 @@ fun AgentConnectView(
                 Text(ConnectRoutes.WAIT_NOTE, c.textSecondary, 12)
             }
         })
-        KitTabs(FAMILY_TABS, v.family.wire, { id -> onFamily(AgentFamily.entries.first { it.wire == id }) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        KitTabs(FAMILY_TABS, if (v.push) ConnectPush.TAB else v.family.wire, { id -> if (id == ConnectPush.TAB) onPush(true) else { onPush(false); onFamily(AgentFamily.entries.first { it.wire == id }) } }) {
+            if (v.push) ConnectPushView(pushKey, origin, onMakePush, write) else Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val pick: @Composable () -> Unit = {
                     SectionLabel(PRODUCT_PICK)
                     if (v.featured == null) Spinner() else KitChips(
@@ -416,7 +354,7 @@ fun AgentConnectView(
                         }
                         // 先选账号再命名 (#645): 名称默认跟选中的账号走
                         if (v.route.gateway) {
-                            if (v.targets == null) KitLoading(rows = 2) else if (v.targets.isEmpty() || v.viaNow == ConnectRoutes.VIA_SEND) TargetPick(v.targets, v.target, v.quotas, !v.locked, onTarget, onGo)
+                            if (v.targets.isNullOrEmpty() || v.viaNow == ConnectRoutes.VIA_SEND) TargetPick(v.targets, v.target, v.quotas, !v.locked, onTarget, onGo, edit, menuOf)
                         }
                         ConnectSettings(kind, v.name, v.values, enabled = !v.locked, onName = onName, onValues = onValues, taken = v.taken, open = v.advanced, product = v.product, workspace = v.withWs, afterName = { wsRow?.invoke() }, place = v.place)
                         line()

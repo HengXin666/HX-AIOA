@@ -193,7 +193,7 @@ class ChatModel(app: Application) : AndroidViewModel(app), LinkSocket.Listener {
         // 共享邀请的角标 (#204): 连上就拉一次, 之后跟 share_sync
         if (frame is ServerFrame.Welcome) com.hengxin.aioa.ui.share.ShareState.refreshAsync(getApplication())
         if (frame is ServerFrame.Welcome && frame.resync && frame.floor > 0) groups.dropBefore(frame.floor)
-        if (frame is ServerFrame.Settings) runCatching { org.json.JSONObject(frame.raw) }.getOrNull()?.let(groups::applySettings)
+        if (frame is ServerFrame.Settings) runCatching { org.json.JSONObject(frame.raw) }.getOrNull()?.let { groups.applySettings(it); com.hengxin.aioa.ui.cloudagent.CaFaces.apply(it) }
         if (frame is ServerFrame.Ev) {
             sources.onEvent(frame.ev.source.id, frame.ev.title)
             github.onEvent(frame.ev.source)
