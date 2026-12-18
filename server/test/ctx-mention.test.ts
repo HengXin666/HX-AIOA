@@ -110,12 +110,13 @@ test("本群在读: 看得到本群的人都能看, 带颁发者与 canMention, 
   const g = await t.grant();
   await t.grant({ kind: "room", channel: G3 });
   const pending = await t.bots(memberWho(ISSUER));
-  assert.deepEqual(pending.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", face: {}, issuer: { id: ISSUER, name: ISSUER }, canMention: false, joined: false }], "没接入的只给颁发人, 不能 @ (#661)");
+  assert.deepEqual(pending.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", face: {}, issuer: { id: ISSUER, name: ISSUER }, canMention: false, canEdit: true, joined: false }], "没接入的只给颁发人, 不能 @ (#661)");
   assert.deepEqual((await t.bots(memberWho(PEER))).bots, [], "别人看不到没接入的");
   t.ctx.store.join(t.ctx.store.grant(g.grant.id)!);
   const mine = await t.bots(memberWho(ISSUER));
   assert.equal(mine.status, 200);
-  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", face: {}, issuer: { id: ISSUER, name: ISSUER }, canMention: true, joined: true }]);
+  assert.deepEqual(mine.bots, [{ id: ctxMention(g.grant.id), name: BOT, label: BOT, kind: "local", mode: "readwrite", face: {}, issuer: { id: ISSUER, name: ISSUER }, canMention: true, canEdit: true, joined: true }]);
+  assert.equal((await t.bots(memberWho(PEER))).bots[0]!.canEdit, undefined, "只有创建者能改名字与头像 (#757)");
   const peer = await t.bots(memberWho(PEER));
   assert.equal(peer.bots.length, 1);
   assert.equal(peer.bots[0]!.canMention, false);
@@ -193,4 +194,45 @@ test("头像 (#711): 接入人设的图 > 单独展示的产品 > 空; 只有接
   t.chats.replaceChat({ channel: G1, title: "群", updated: 1, ...t.chats.chat(G1), agents: [poll as never] });
   delete t.settings.connectFeatured;
   assert.deepEqual((await t.bots(memberWho(PEER))).polls![0]!.face, { product: "hark" });
+});
+
+test("改名 (#757, 切点 agent.grant.profile): 只有创建者能改, 校验同接入弹窗, 只在它读的群里判重名, 改完在读名单与新消息都是新名字", async () => {
+  const t = setup();
+  const g = await t.grant();
+  t.ctx.store.join(t.ctx.store.grant(g.grant.id)!);
+  const other = await t.ctx.store.issue(PEER, { kind: "local", name: "小D", scope: { kind: "project", id: "j:a" }, perms: ["read"], ttlMs: 86_400_000 });
+  t.ctx.store.join(t.ctx.store.grant(other.grant.id)!);
+  const path = `/api/v1/ctx-grants/${g.grant.id}`;
+  assert.equal((await t.api(memberWho(PEER), "PATCH", path, { name: "改名" })).status, 404, "别人改不了");
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", path, { name: "  " })).status, 400, "空名拒收");
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", path, { name: "x".repeat(33) })).status, 400, "超长拒收");
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", path, { name: "小d" })).status, 409, "与它读的群里别的 Agent 重名 (不分大小写)");
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", path, { name: "codex" })).status, 200, "只改大小写不判重名");
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", path, { name: " 小助手 " })).status, 200);
+  assert.equal(t.ctx.store.grant(g.grant.id)!.name, "小助手", "去掉首尾空白");
+  const names = (await t.bots(memberWho(PEER))).bots.map((b) => b.name).sort();
+  assert.deepEqual(names, ["小D", "小助手"]);
+  const r = await g.send({ room: G1, text: "改名后" });
+  assert.equal(t.store.bySeq(r.body.seq as number)!.source.name, "小助手", "新消息按新名字发");
+});
+
+test("首次接入生成头像 (#757, 切点 agent.face.generate): 第一次用令牌时存种子, 在读名单给 seed; 已设图的不生成, 再次调用不重生", async () => {
+  const t = setup();
+  const g = await t.grant();
+  assert.equal(t.ctx.store.grant(g.grant.id)!.faceSeed, undefined);
+  await g.fired(0);
+  const seed = t.ctx.store.grant(g.grant.id)!.faceSeed;
+  assert.ok(seed?.startsWith(`${g.grant.id}.`), `种子是令牌 id + 接入时间, 实为 ${seed}`);
+  assert.deepEqual((await t.bots(memberWho(PEER))).bots[0]!.face, { seed });
+  await g.fired(0);
+  assert.equal(t.ctx.store.grant(g.grant.id)!.faceSeed, seed, "只在第一次生成");
+  t.ctx.store.update({ ...t.ctx.store.grant(g.grant.id)!, avatar: "a1" });
+  assert.deepEqual((await t.bots(memberWho(PEER))).bots[0]!.face, { avatar: "a1" }, "用户设的图优先");
+  assert.equal((await t.api(memberWho(ISSUER), "PATCH", `/api/v1/ctx-grants/${g.grant.id}`, { avatar: null })).status, 200);
+  assert.deepEqual((await t.bots(memberWho(PEER))).bots[0]!.face, { seed }, "恢复默认回到生成的头像");
+  const preset = await t.grant();
+  const pg = t.ctx.store.grant(preset.grant.id)!;
+  t.ctx.store.update({ ...pg, avatar: "a1" });
+  await preset.fired(0);
+  assert.equal(t.ctx.store.grant(preset.grant.id)!.faceSeed, undefined, "接入前已设图的不生成");
 });
