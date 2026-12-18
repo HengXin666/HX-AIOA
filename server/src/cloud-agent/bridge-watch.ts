@@ -10,7 +10,7 @@ export const TIMER_BRIDGE = "cloud-agent:bridge";
 // 旧网关只在首条回复落定时回调一次, 后续回复只能取: 固定 60 秒一次, 30 分钟没新回复约查 30 次
 export const BRIDGE_POLL_MS = 60_000;
 const STEPS_S = [BRIDGE_POLL_MS / 1000] as const;
-// 逐条回调的网关 (回调带 final 字段, #757): 每条回复回调到就立即取, 定时只兜底投递丢了的情况
+// 逐条回调的网关 (回调带 final 字段, #756): 每条回复回调到就立即取, 定时只兜底投递丢了的情况
 export const BRIDGE_PUSH_POLL_MS = 5 * 60_000;
 const PUSH_STEPS_S = [BRIDGE_PUSH_POLL_MS / 1000] as const;
 const stepsOf = (w: { push?: boolean }) => (w.push ? PUSH_STEPS_S : STEPS_S);
@@ -44,7 +44,7 @@ export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginCon
   await rearm(store, ctx, TIMER_BRIDGE);
 }
 
-/** 首条之后的回调 (#757): 叫醒这一回合的盯梢马上取会话接上卡, final 时取完就停; 没在盯 (pre 或已停) 返回 false。 */
+/** 首条之后的回调 (#756): 叫醒这一回合的盯梢马上取会话接上卡, final 时取完就停; 没在盯 (pre 或已停) 返回 false。 */
 export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string, final: boolean, now = Date.now()): Promise<boolean> {
   const w = store.list().find((x) => x.id === idOf(gateway, mid));
   if (!w || w.pre) return false;

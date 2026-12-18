@@ -477,7 +477,7 @@ test("执行记录 (#712): 能 @ 它的群成员与接入人可看, 别人 403; 
   assert.equal(liveOf(list, "a1"), "", "到下一条用户消息为止");
 });
 
-test("逐条回调 (#757): 网关回调带 final 时定时只兜底 (5 分钟); 每条回调叫醒盯梢立即取并接上卡; final 回调取完就停", async () => {
+test("逐条回调 (#756): 网关回调带 final 时定时只兜底 (5 分钟); 每条回调叫醒盯梢立即取并接上卡; final 回调取完就停", async () => {
   const t = setup();
   const k = watchKit(t);
   const hark = await t.grant("Hark", ["read"], TARGET);

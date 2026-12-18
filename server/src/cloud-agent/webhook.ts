@@ -32,7 +32,7 @@ type HookBody = {
   error?: string | null;
   preview?: string;
   toolCalls?: number;
-  // 逐条回调的网关才带 (#757): false 是一条回复写完, true 是这一回合结束 (不再有回复)
+  // 逐条回调的网关才带 (#756): false 是一条回复写完, true 是这一回合结束 (不再有回复)
   final?: boolean;
 };
 type Obj = Record<string, unknown>;
@@ -86,7 +86,7 @@ async function turnFirst(svc: CloudAgentService, gateway: string, sent: SentInpu
 
 /** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */
 async function archive(svc: CloudAgentService, core: Core, gateway: string, body: HookBody, sent?: SentInput): Promise<void> {
-  // 回合结束标记不是新回复, 不再归档一遍 (#757)
+  // 回合结束标记不是新回复, 不再归档一遍 (#756)
   if (body.final === true) return;
   const accountId = sent?.accountId || str(body.accountId);
   const projectId = sent?.projectId || str(body.projectId);
@@ -101,7 +101,7 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
 async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
   const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
   if (!core.ctx || !row) return false;
-  // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #757): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
+  // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #756): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
   if (row.state !== "forwarded") {
     if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true);
     return true;
