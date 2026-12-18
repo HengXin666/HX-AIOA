@@ -2,13 +2,16 @@ import { type CloudAgentGroup, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_UNGROUPED,
 import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { Input } from "@hx/ui/ui/input";
-import { ChevronRight, CircleCheck, Cloud, Search } from "lucide-react";
+import { ChevronRight, CircleCheck, Cloud, FolderPlus, ImageOff, ImagePlus, Search } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { currentUser } from "../../../core/auth";
 import { caAccounts, caAddGroupWith, caGateways, caPatchAccount, caWorkspace } from "../../../core/cloud-agent";
 import { accountEditItems } from "../../cloudagent/AccountMenu";
 import { CA_LABEL_MAX, STORAGE_CA_TARGET_SHUT, TXT_CA_NEW_GROUP } from "../../cloudagent/constants";
-import { useKitMenu } from "../../kit/KitMenu";
+import { useKitMenu, type KitMenuItem } from "../../kit/KitMenu";
+import { useKitImagePicker } from "../../kit/image-picker";
+import { putAvatar } from "../../../core/account";
+import { setCaFace, useCaFaces } from "../../cloudagent/Avatar";
 import { kitToast } from "../../kit/feedback";
 import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
 import { KitInlineEdit, KitLoading, KitNameDialog, KitNotice, KitQuiet, KitRow, KitRowGroup } from "../../kit";
@@ -119,7 +122,11 @@ function useScrollEdges(dep: unknown): [RefObject<HTMLDivElement | null>, { up: 
 }
 
 /** 接哪个账号 (#640 #653): 一列账号行 (头像, 名称, 邮箱 · 状态, 额度徽标), 分组标题一行小字, 选中行高亮打勾; 账号多时顶部搜索; reveal 变成非空 (接入失败) 时把选中行滚回可见; 给了 edit 时右键账号行可改名, 移组, 新建分组 (#741)。 */
-export function TargetPick({ list, value, disabled, loading, reveal, edit, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; reveal?: string; edit?: TargetEdit; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
+export function TargetPick({ list, value, disabled, loading, reveal, edit, fill = false, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; reveal?: string; edit?: TargetEdit; fill?: boolean; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
+  const picker = useKitImagePicker();
+  const faces = useCaFaces();
+  // 空白处右键新建分组 (#745): 记下建在哪个网关
+  const [askGw, setAskGw] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const menu = useKitMenu("w-56");
   // 正在就地改名的候选与要新建分组的候选 (#741)
@@ -157,14 +164,20 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, onGo,
   const menuOf = (t: ConnectTarget) => {
     const acc = t.target.accountId;
     if (!edit || !acc || disabled) return undefined;
-    const items = () => accountEditItems(edit.groupOf.get(`${t.gateway}/${acc}`), edit.groups[t.gateway] ?? [], { rename: () => setRenaming(t.value), move: (groupId) => void save(caPatchAccount(t.gateway, acc, { groupId })), addGroup: () => setAsking(t) });
+    // 切点 ui.agent.face (#745): 编辑项后面接 更换头像 / 恢复默认头像, 头像存账号设置 caFaces, 各端同步
+    const face = async () => {
+      const [img] = await picker.pick({ crop: "avatar" }).catch((e: Error) => (kitToast.error(`没换成: ${e.message}`), []));
+      if (img) await putAvatar(img.blob).then((id) => setCaFace(acc, id)).catch((e: Error) => kitToast.error(`没换成: ${e.message}`));
+    };
+    const faceItems: KitMenuItem[] = ["sep", { label: "更换头像", icon: ImagePlus, onSelect: () => void face() }, { label: "恢复默认头像", icon: ImageOff, hidden: !faces[acc], onSelect: () => void setCaFace(acc, null).catch((e: Error) => kitToast.error(e.message)) }];
+    const items = () => [...accountEditItems(edit.groupOf.get(`${t.gateway}/${acc}`), edit.groups[t.gateway] ?? [], { rename: () => setRenaming(t.value), move: (groupId) => void save(caPatchAccount(t.gateway, acc, { groupId })), addGroup: () => setAsking(t) }), ...faceItems];
     return menu.open(items);
   };
   const rename = (t: ConnectTarget) => (v: string) => caPatchAccount(t.gateway, t.target.accountId!, { name: v }).then(edit?.reload);
   // 选中账号额度偏低或出错: 列表下一条提醒, 不拦着发
   const warn = selected ? connectQuotaWarn(connectQuota(quotaKey(selected), quotas).chip) : "";
   return (
-    <section className="flex flex-col gap-2" data-connect-target="">
+    <section className={`flex flex-col gap-2 ${fill ? "min-h-0 flex-1" : ""}`} data-connect-target="">
       <div className="flex items-center gap-2">
         <p className="flex-1 text-sm font-medium">{CONNECT_TARGET_PICK}</p>
         {selected && (
@@ -179,10 +192,13 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, onGo,
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
         </div>
       )}
-      <div ref={box} onScroll={measure} className={`-mx-2 max-h-[min(34rem,52vh)] overflow-y-auto border-t px-2 ${edge.up ? "border-border" : "border-transparent"} ${edge.down ? "mask-b-from-75%" : ""}`} data-connect-target-list="" data-scroll-more={edge.down ? "down" : edge.up ? "up" : "none"}>
+      <div ref={box} onScroll={measure} onContextMenu={edit && !disabled ? menu.open([{ label: TXT_CA_NEW_GROUP, icon: FolderPlus, onSelect: () => setAskGw(selected?.gateway ?? list[0]!.gateway) }]) : undefined} className={`-mx-2 overflow-y-auto border-t px-2 ${fill ? "min-h-0 flex-1" : "max-h-[min(34rem,52vh)]"} ${edge.up ? "border-border" : "border-transparent"} ${edge.down ? "mask-b-from-75%" : ""}`} data-connect-target-list="" data-scroll-more={edge.down ? "down" : edge.up ? "up" : "none"}>
         {gws.map((g) => {
           const items = shown.filter((t) => t.gateway === g);
-          return connectTargetSections(items).map((sec) => {
+          // 还没有账号的分组也成段 (#745: 右键新建后看得到)
+          const secs = connectTargetSections(items);
+          const empty = needle || !edit ? [] : (edit.groups[g] ?? []).filter((x) => !secs.some((sec) => sec.name === x.name)).map((x) => ({ name: x.name, items: [] as ConnectTarget[] }));
+          return [...(items.length ? secs : []), ...empty].map((sec) => {
             const key = shutKey(g, sec.name);
             const head = many || !!sec.name;
             // 搜索时全部展开; 没有组头的段不能收
@@ -195,20 +211,21 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, onGo,
               saveShut(next);
             };
             return (
-              <Collapsible key={`${g}:${sec.name || "_"}`} open={open} onOpenChange={flip} className="flex flex-col" data-connect-target-group={sec.name} data-connect-target-shut={open ? undefined : ""}>
+              <Collapsible key={`${g}:${sec.name || "_"}`} open={open} onOpenChange={flip} className="mt-2 flex flex-col border-t border-border pt-1 first:mt-0 first:border-t-0" data-connect-target-group={sec.name} data-connect-target-shut={open ? undefined : ""}>
                 {head && (
                   <div className="sticky top-0 z-10 bg-background pt-1" data-connect-target-head="">
                     <CollapsibleTrigger asChild>
-                      <Button type="button" variant="ghost" size="sm" className="h-7 w-full justify-start gap-1.5 px-2 text-xs font-normal text-muted-foreground" aria-label={`${open ? "收起" : "展开"} ${sec.name || items[0]!.gatewayName}, ${sec.items.length} 个账号`}>
+                      <Button type="button" variant="ghost" size="sm" className="h-8 w-full justify-start gap-1.5 px-2 text-xs font-semibold text-foreground" aria-label={`${open ? "收起" : "展开"} ${sec.name || items[0]!.gatewayName}, ${sec.items.length} 个账号`}>
                         <ChevronRight aria-hidden className={`size-3.5 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
                         <span className="truncate">{[many ? `${CONNECT_TARGET_GATEWAY} · ${items[0]!.gatewayName}` : "", sec.name].filter(Boolean).join(" · ")}</span>
-                        <span className="tabular-nums">{sec.items.length}</span>
+                        <span className="rounded-full bg-muted px-1.5 font-normal tabular-nums text-muted-foreground">{sec.items.length}</span>
                       </Button>
                     </CollapsibleTrigger>
                   </div>
                 )}
+                {!sec.items.length && <p className="px-2 py-2 text-xs text-muted-foreground" data-connect-target-empty="">空分组, 右键账号 移动到分组 把账号放进来</p>}
                 <CollapsibleContent className="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-top-1 duration-150 motion-reduce:animate-none">
-                  <KitRowGroup inset={false}>
+                  <KitRowGroup inset={false} empty={false}>
                     {sec.items.map((t) => {
                       const on = t.value === value;
                       const q = connectQuota(quotaKey(t), quotas);
@@ -245,6 +262,7 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, onGo,
         </div>
       )}
       {menu.node}
+      <KitNameDialog open={!!askGw} title={TXT_CA_NEW_GROUP} maxLength={CA_LABEL_MAX} onSubmit={(v) => askGw && caAddGroupWith(askGw, v).then(edit?.reload)} onClose={() => setAskGw(null)} />
       <KitNameDialog open={!!asking} title={TXT_CA_NEW_GROUP} description={asking ? `建好后把 ${asking.label} 移进去` : undefined} maxLength={CA_LABEL_MAX} onSubmit={(v) => asking && caAddGroupWith(asking.gateway, v, asking.target.accountId).then(edit?.reload)} onClose={() => setAsking(null)} />
     </section>
   );
