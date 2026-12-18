@@ -47,11 +47,13 @@
   "status": "done",
   "error": null,
   "preview": "回复正文前 200 字",
-  "toolCalls": 3
+  "toolCalls": 3,
+  "final": false
 }
 ```
 
-- 触发时机: Agent 的这条回复已经落定 (没有进行中的工具调用或状态块), 每条回复只触发一次; 失败或被中断也触发, `status` 为 `error` / `interrupted` 并带 `error`。
+- 触发时机: Agent 的这条回复已经落定 (没有进行中的工具调用或状态块), 每条回复只触发一次, 一回合有几条就投几次 (`replyTo` 都是同一条, #756); 失败或被中断也触发, `status` 为 `error` / `interrupted` 并带 `error`。
+- `final` (#756): `false` 是一条回复写完; 回合结束 (下一条用户消息, Hark 不再跑这个会话, 30 分钟没新回复或盯满 2 小时) 时网关再投一次 `final: true` 的结束标记, `messageId` 是最后一条回复, `preview` 为空。不带 `final` 的是只投首条的旧网关。
 - `replyTo` 是触发这次回复的用户消息 id, 即发送接口返回的 `messageId`, AIOA 用它对上自己发出的那条。
 - 不要带完整消息与工具输出, AIOA 收到后会用现有的消息接口取。
 
@@ -115,7 +117,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 | 现象 | 原因 | AIOA 兜底 | 请上游做 |
 | --- | --- | --- | --- |
 | 回调里的消息找不到, 推送退回 `preview`, 图片丢失; 桥接盯梢第一轮就 "对不上" 停掉, 后面的回复没回到群里 | 回调的 `messageId` / `replyTo` 是 `hark_<id>`, 消息接口里是 `<id>` | 先按原样找, 找不到去掉来源前缀再找 (`listId` / `bareId`); 盯梢游标对不上时从发出的那条续 | 回调, 发送接口与消息接口用同一套 id |
-| 先回几条, 做完操作再回的正文和图片迟迟不到群里 | 每次发送只在第一条回复落定时回调一次 (`scheduleReplyPoll`) | 定时跟进与盯梢接住后面的消息 (固定 60 秒) | 每条回复落定都回调, 整轮结束时再发一次带结束标记的回调 (如 `type: "run.completed"` 或 `final: true`) |
+| 先回几条, 做完操作再回的正文和图片迟迟不到群里 | 每次发送只在第一条回复落定时回调一次 (`scheduleReplyPoll`) | 旧网关: 定时跟进与盯梢接住后面的消息 (固定 60 秒) | 已做 (BotArk 1.8.6, #756): 每条回复落定都回调, 回合结束再投 `final: true` |
 | 偶尔把上一轮的回复当成这一轮的回调 | 回复监听没带发送前已有的消息 id | 按 `replyTo` 的位置切一轮, 不信回调里的单条 | 监听时带上发送前已有的消息 id, 只认之后新出现的 |
 
 ## 10. @ 转发带图 (#691) 与对上游的要求
@@ -148,7 +150,7 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 **上游动态从哪来** (#729 起): 只从取回复时游标之后还在生成的消息推: 进行中的工具写 "正在执行 X", 进行中的 `jobStatus` 写它的中文说明, 只是正文在写写 "正在写回复" (`render.ts` 的 `liveOf`)。不再单独 GET 网关工作区快照 (`/workspace` 的 `activityText`): 那是每 5 秒一次的纯轮询, 网关没有对应的推送事件 (见第 14 节)。转发时仍 `POST /accounts/{id}/watch` 请网关盯这个对话 (一次)。
 
-**节奏**: 转发发出后登记 pre 行, 回调前不取任何东西, 只在等回调的时限 (31 分钟) 过后醒一次, 还没回调就把回合卡写出错; 回调到了由 `watchBridge` 升成盯梢, 之后固定每 60 秒 (`BRIDGE_POLL_MS`) 取一次会话接后续回复并顺带推动态; 不是桥接的发送到点就丢掉。
+**节奏**: 转发发出后登记 pre 行, 回调前不取任何东西, 只在等回调的时限 (31 分钟) 过后醒一次, 还没回调就把回合卡写出错; 回调到了由 `watchBridge` 升成盯梢; 逐条回调的网关 (回调带 `final`, #756) 之后每条回调经 `nudgeBridge` 把闹钟拨到现在立即取会话接上卡, `final: true` 取完就停, 定时只每 5 分钟 (`BRIDGE_PUSH_POLL_MS`) 兜底一次; 旧网关固定每 60 秒 (`BRIDGE_POLL_MS`) 取一次会话接后续回复; 取的同时顺带推动态; 不是桥接的发送到点就丢掉。
 
 **写到哪**: `ctx.bridgeDoing` 记进转发记录 (`ctx_bridge.live`), 经切点 `agent.mention.reply` 以 `{ op: "live", text }` 一步改回合卡 (`face.live` + `face.liveAt`; 还没卡时开张, 所以回调前群里就看得到它在做什么; 落定后不写), 再经 `agent.mention.work` 重算在线状态 (`CtxWork.live`)。两端: 回合卡底部一行流光写它 (右侧它变的时间); 输入框上方的工作轨 (Web `ChatAgentRail`, 安卓 `ChatWorkRail`) 写 "名字: 动态", 头像套转动光环 (Web `KitOrbit`, 安卓 `OrbitAvatar`), 没有动态写 "名字 工作中"; 状态行只留出错, 超时与人。
 
@@ -165,22 +167,24 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 
 主人 2026-12-16: 上游通信要推送式 (网关处理完 POST 给我们, 我们经长连推给用户), 不要我们轮询; 省 Cloudflare 请求, CPU 与 DO 用量。
 
-**网关现在推什么**: BotArk (`src/main/web/webhookStore.ts`) 只有 `message.completed` 一种事件, 每次发送只在首条回复落定时投一次 (`scheduleReplyPoll`)。没有: 后续回复, 整轮结束, Agent 动态 (思考 / 正在执行), 附件可下载。
+**网关现在推什么**: BotArk (`src/main/web/webhookStore.ts`) 只有 `message.completed` 一种事件。1.8.6 起 (#756) 首条之后继续盯同一会话 (`followReplies`, 在 VPS 上跑, 不占 Cloudflare), 每条回复落定都投, 回合结束再投 `final: true`; 1.8.5 及以前只投首条。还没有: Agent 动态 (思考 / 正在执行), 附件可下载。原路径与现在路径的对比 (耗时与 Cloudflare 用量): [bridge-push.svg](../design/mockups/bridge-push/bridge-push.svg)。
 
 **AIOA 还剩的取**:
 
 | 谁 | 以前 | 现在 | 为什么还要 |
 | --- | --- | --- | --- |
 | 桥接回调前 (pre) | 每 5 秒 GET 一次动态 | 不取, 31 分钟时限醒一次 | 回调是推来的 |
-| 桥接回调后 | 每 5 秒 GET 动态 + 15/30/60 秒取会话, 盯 30 分钟 | 每 60 秒取会话 (动态从会话推), 30 分钟没新回复停 | 网关不推后续回复 |
+| 桥接回调后 | 每 5 秒 GET 动态 + 15/30/60 秒取会话, 盯 30 分钟 | 逐条回调的网关: 每条回调到立即取一次, 5 分钟兜底, `final` 就停; 旧网关: 每 60 秒取会话, 30 分钟没新回复停 (动态都从会话推) | 兜底投递丢失; 旧网关不推后续回复 |
 | 完成推送跟进 run.follow (`followNext`) | 发出起 10/20/30/60 秒取会话 30 分钟, 落定后再 10 分钟 | 回调前每 5 分钟兜底一次 (投递丢了时接住), 落定后每 60 秒取 10 分钟 | 网关不推后续回复 |
 | 附件重取 | 5/10/20/30/60 秒, 10 分钟放弃 | 不变, 只在有附件取不到时 | 网关不推 "附件可下载" |
 
 **估算** (一回合: 首条回复 2 分钟后回调, 之后 30 分钟静默才停; 每次醒 = 1 次 DO 闹钟 + 盯梢表 1 行写): 以前桥接约 24 (回调前动态) + 360 (回调后动态) + 32 (取会话) ≈ 416 次上游请求与约 390 次闹钟; run.follow 再约 50 次。现在桥接约 30 次, run.follow 回调前 0 到 1 次加落定后 10 次, 合计约 40 次, 降约 90%。回调后不取的话后续回复进不了群, 所以还剩这 30 次, 要靠上游补事件去掉。
 
+逐条回调后 (#756, 例: 3 条回复 6 分钟内回完): 后续每条进群从平均约 30 秒 (最坏约 61 秒) 降到约 2 到 3 秒; 桥接盯梢约 36 次唤醒与取会话降到约 5 次, 回调多 3 次; 只回一条的回合从约 30 次降到约 1 次。
+
 **请上游 (BotArk) 补的事件** (补上后 AIOA 删掉对应的取):
 
-1. `message.completed` 每条 assistant 回复落定都投一次 (现在每次发送只投首条), 带 `replyTo` 不变; 整轮结束再投一次 `run.completed` (或 `message.completed` 带 `final: true`)。有了它回调后的 60 秒取会话与 run.follow 都删掉。
+1. 已做 (BotArk 1.8.6, #756): `message.completed` 每条 assistant 回复落定都投一次 (现在每次发送只投首条), 带 `replyTo` 不变; 整轮结束再投一次 `run.completed` (或 `message.completed` 带 `final: true`)。有了它回调后的 60 秒取会话与 run.follow 都删掉。
 2. `agent.activity`: 账号 / 对话的动态变了就投 (`accountId`, `projectId`, `busy`, `text`, 节流到每 5 秒最多一次), 回合卡的 "正在执行" 由它推。
 3. 附件要等生成时 (`/artifacts?ref=` 先回 404), 生成好投 `artifact.ready` (`accountId`, `ref`), 附件重取删掉。
 4. 网关已修但 VPS 没部署: 附件缓存键丢查询串 (BotArk #41, f185dc2, v1.8.4), 1.8.3 下同一账号所有 `/api/files/<会话>/artifact?key=...` 回同一张图。

@@ -7,9 +7,13 @@ import type { CloudAgentService } from "./service";
 import { WatchStore, rearm, stepOf } from "./watch";
 
 export const TIMER_BRIDGE = "cloud-agent:bridge";
-// 网关只在首条回复落定时回调一次 (没有后续回复与动态事件), 后续回复只能取: 固定 60 秒一次, 30 分钟没新回复约查 30 次
+// 旧网关只在首条回复落定时回调一次, 后续回复只能取: 固定 60 秒一次, 30 分钟没新回复约查 30 次
 export const BRIDGE_POLL_MS = 60_000;
 const STEPS_S = [BRIDGE_POLL_MS / 1000] as const;
+// 逐条回调的网关 (回调带 final 字段, #756): 每条回复回调到就立即取, 定时只兜底投递丢了的情况
+export const BRIDGE_PUSH_POLL_MS = 5 * 60_000;
+const PUSH_STEPS_S = [BRIDGE_PUSH_POLL_MS / 1000] as const;
+const stepsOf = (w: { push?: boolean }) => (w.push ? PUSH_STEPS_S : STEPS_S);
 const MAX_ERRORS = 5;
 // 首段带着待存的附件时第一次很快就取, 回合卡上的占位尽快换成图
 const MEDIA_SOON_MS = 1000;
@@ -23,7 +27,7 @@ const PRE_WAKE_MS = CTX_BRIDGE_TIMEOUT_MS + 1000;
 // next 是 poll (下次取会话) 与 mediaAt (下次再取附件) 里早的那个; done 是回复已盯完, 只等附件取完再定稿
 // pre (#712): 转发后等回调, 不取任何东西; doing 是上次写上去的动态 (取回复时从还在生成的消息推)
 type PendingMedia = CloudMedia & { since?: number };
-export type BridgeWatch = { id: string; next: number; uid: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string };
+export type BridgeWatch = { id: string; next: number; uid: string; gateway: string; mid: string; agentId: string; accountId?: string; projectId?: string; cur: string; seen: number; tries: number; errors: number; media?: PendingMedia[]; mediaAt?: number; mediaTries?: number; poll?: number; done?: boolean; pre?: boolean; doing?: string; push?: boolean; final?: boolean };
 export type BridgeWatchInput = Omit<BridgeWatch, "id" | "next" | "tries" | "errors" | "pre" | "doing">;
 export type BridgePreInput = Pick<BridgeWatch, "uid" | "gateway" | "mid" | "agentId" | "accountId" | "projectId">;
 type Svc = Pick<CloudAgentService, "messages" | "direct" | "fetch">;
@@ -34,9 +38,19 @@ const idOf = (gateway: string, mid: string) => `${gateway}:${mid}`;
 export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, w: BridgeWatchInput, now = Date.now()): Promise<void> {
   const id = idOf(w.gateway, w.mid);
   const doing = store.list().find((x) => x.id === id)?.doing;
-  const poll = now + (w.media?.length ? MEDIA_SOON_MS : stepOf(0, STEPS_S));
-  store.put({ ...w, id, poll, next: poll, tries: 0, errors: 0, ...(doing ? { doing } : {}) });
+  const soon = now + (w.media?.length ? MEDIA_SOON_MS : stepOf(0, stepsOf(w)));
+  const poll = w.done ? undefined : soon;
+  store.put({ ...w, id, poll, next: soon, tries: 0, errors: 0, ...(doing ? { doing } : {}) });
   await rearm(store, ctx, TIMER_BRIDGE);
+}
+
+/** 首条之后的回调 (#756): 叫醒这一回合的盯梢马上取会话接上卡, final 时取完就停; 没在盯 (pre 或已停) 返回 false。 */
+export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, gateway: string, mid: string, final: boolean, now = Date.now()): Promise<boolean> {
+  const w = store.list().find((x) => x.id === idOf(gateway, mid));
+  if (!w || w.pre) return false;
+  store.put({ ...w, push: true, ...(final ? { final: true } : {}), tries: 0, ...(w.done ? {} : { poll: now }), next: w.done ? w.next : now });
+  await rearm(store, ctx, TIMER_BRIDGE);
+  return true;
 }
 
 /** 桥接转发发出后登记: 回调是推来的, 这里不轮询, 只在等回调的时限过后醒一次 (还没回调就把回合卡写出错); 不是桥接的发送到点就丢掉。 */
@@ -111,7 +125,7 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
             break;
           }
         }
-        if (r.user || r.lost || now - cur.seen >= CTX_BRIDGE_QUIET_MS) done = true;
+        if (r.user || r.lost || w.final || now - cur.seen >= CTX_BRIDGE_QUIET_MS) done = true;
         else doing ||= liveOf(list, cur.cur);
         tries = r.replies.length ? 0 : w.tries + 1;
       }
@@ -125,7 +139,7 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
         mediaAt = undefined;
         mediaTries = 0;
       } else mediaAt ??= now + stepOf(mediaTries, MEDIA_STEPS_S);
-      const poll = done ? undefined : pollDue ? now + stepOf(tries, STEPS_S) : (w.poll ?? w.next);
+      const poll = done ? undefined : pollDue ? now + stepOf(tries, stepsOf(w)) : (w.poll ?? w.next);
       const next = Math.min(poll ?? Infinity, mediaAt ?? Infinity);
       store.put({ ...cur, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next });
     } catch (e) {
@@ -134,7 +148,7 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
         console.warn("桥接盯梢连续取不到, 停止:", e);
         await end();
       } else {
-        const at = now + stepOf(w.tries + 1, STEPS_S);
+        const at = now + stepOf(w.tries + 1, stepsOf(w));
         const poll = w.done ? undefined : at;
         store.put({ ...cur, media: pending, errors, tries: w.tries + 1, poll, next: Math.min(poll ?? at, pending.length ? (cur.mediaAt ?? at) : at) });
       }
