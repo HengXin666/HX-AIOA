@@ -2,7 +2,7 @@ import { type CloudAgentGroup, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_UNGROUPED,
 import { Button } from "@hx/ui/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
 import { Input } from "@hx/ui/ui/input";
-import { ChevronRight, CircleCheck, Cloud, FolderPlus, ImageOff, ImagePlus, Search } from "lucide-react";
+import { ChevronRight, CircleCheck, Cloud, Folder, FolderOpen, FolderPlus, ImageOff, ImagePlus, Search } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { currentUser } from "../../../core/auth";
 import { caAccounts, caAddGroupWith, caGateways, caPatchAccount, caWorkspace } from "../../../core/cloud-agent";
@@ -121,6 +121,9 @@ function useScrollEdges(dep: unknown): [RefObject<HTMLDivElement | null>, { up: 
   return [box, edge, measure];
 }
 
+// 列表区的框 (#747): 令牌描边 + 卡片底, 空的, 在读的时候也看得出范围
+const TARGET_FRAME = "rounded-lg border border-border bg-card";
+
 /** 接哪个账号 (#640 #653): 一列账号行 (头像, 名称, 邮箱 · 状态, 额度徽标), 分组标题一行小字, 选中行高亮打勾; 账号多时顶部搜索; reveal 变成非空 (接入失败) 时把选中行滚回可见; 给了 edit 时右键账号行可改名, 移组, 新建分组 (#741)。 */
 export function TargetPick({ list, value, disabled, loading, reveal, edit, fill = false, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; reveal?: string; edit?: TargetEdit; fill?: boolean; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
   const picker = useKitImagePicker();
@@ -149,9 +152,9 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
     const id = requestAnimationFrame(() => box.current && revealRow(box.current));
     return () => cancelAnimationFrame(id);
   }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (loading) return <div data-connect-target="loading"><KitLoading rows={3} /></div>;
+  if (loading) return <div className={`${TARGET_FRAME} p-2`} data-connect-target="loading"><KitLoading rows={3} /></div>;
   if (!list.length) return (
-    <div data-connect-target="none">
+    <div className={`${TARGET_FRAME} p-2`} data-connect-target="none">
       <KitQuiet icon={<Cloud />} action={<Button type="button" size="sm" variant="outline" onClick={() => onGo()}>{CONNECT_TARGET_GO}</Button>}>{CONNECT_TARGET_NONE}</KitQuiet>
     </div>
   );
@@ -179,7 +182,10 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
   return (
     <section className={`flex flex-col gap-2 ${fill ? "min-h-0 flex-1" : ""}`} data-connect-target="">
       <div className="flex items-center gap-2">
-        <p className="flex-1 text-sm font-medium">{CONNECT_TARGET_PICK}</p>
+        <p className="flex flex-1 items-center gap-1.5 text-sm font-medium">
+          {CONNECT_TARGET_PICK}
+          <span className="rounded-full bg-muted px-1.5 text-xs font-normal tabular-nums text-muted-foreground" aria-label={`共 ${list.length} 个账号`} data-connect-target-total="">{list.length}</span>
+        </p>
         {selected && (
           <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => onGo(selected)} data-connect-target-open="">
             {CONNECT_TARGET_MANAGE}
@@ -192,7 +198,9 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
         </div>
       )}
-      <div ref={box} onScroll={measure} onContextMenu={edit && !disabled ? menu.open([{ label: TXT_CA_NEW_GROUP, icon: FolderPlus, onSelect: () => setAskGw(selected?.gateway ?? list[0]!.gateway) }]) : undefined} className={`-mx-2 overflow-y-auto border-t px-2 ${fill ? "min-h-0 flex-1" : "max-h-[min(34rem,52vh)]"} ${edge.up ? "border-border" : "border-transparent"} ${edge.down ? "mask-b-from-75%" : ""}`} data-connect-target-list="" data-scroll-more={edge.down ? "down" : edge.up ? "up" : "none"}>
+      {/* 框在外层, 底部渐隐只作用在里面滚动的内容上, 框的下边一直看得见 */}
+      <div className={`flex flex-col overflow-hidden ${TARGET_FRAME} ${fill ? "min-h-0 flex-1" : ""}`} data-connect-target-frame="">
+      <div ref={box} onScroll={measure} onContextMenu={edit && !disabled ? menu.open([{ label: TXT_CA_NEW_GROUP, icon: FolderPlus, onSelect: () => setAskGw(selected?.gateway ?? list[0]!.gateway) }]) : undefined} className={`overflow-y-auto px-1.5 pb-1.5 ${fill ? "min-h-0 flex-1" : "max-h-[min(34rem,52vh)]"} ${edge.down ? "mask-b-from-75%" : ""}`} data-connect-target-list="" data-scroll-more={edge.down ? "down" : edge.up ? "up" : "none"}>
         {gws.map((g) => {
           const items = shown.filter((t) => t.gateway === g);
           // 还没有账号的分组也成段 (#745: 右键新建后看得到)
@@ -213,10 +221,11 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
             return (
               <Collapsible key={`${g}:${sec.name || "_"}`} open={open} onOpenChange={flip} className="mt-2 flex flex-col border-t border-border pt-1 first:mt-0 first:border-t-0" data-connect-target-group={sec.name} data-connect-target-shut={open ? undefined : ""}>
                 {head && (
-                  <div className="sticky top-0 z-10 bg-background pt-1" data-connect-target-head="">
+                  <div className="sticky top-0 z-10 bg-card pt-1" data-connect-target-head="">
                     <CollapsibleTrigger asChild>
                       <Button type="button" variant="ghost" size="sm" className="h-8 w-full justify-start gap-1.5 px-2 text-xs font-semibold text-foreground" aria-label={`${open ? "收起" : "展开"} ${sec.name || items[0]!.gatewayName}, ${sec.items.length} 个账号`}>
                         <ChevronRight aria-hidden className={`size-3.5 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
+                        {sec.name ? open ? <FolderOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <Folder aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : <Cloud aria-hidden className="size-4 shrink-0 text-muted-foreground" />}
                         <span className="truncate">{[many ? `${CONNECT_TARGET_GATEWAY} · ${items[0]!.gatewayName}` : "", sec.name].filter(Boolean).join(" · ")}</span>
                         <span className="rounded-full bg-muted px-1.5 font-normal tabular-nums text-muted-foreground">{sec.items.length}</span>
                       </Button>
@@ -255,6 +264,7 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
           });
         })}
         {!shown.length && <KitQuiet>没有匹配的账号。</KitQuiet>}
+      </div>
       </div>
       {warn && (
         <div data-connect-quota-warn="">

@@ -124,6 +124,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     var invite by remember { mutableStateOf<RoomInvite?>(null) }
     var notifyOpen by remember { mutableStateOf(false) }
     var mappingOpen by remember { mutableStateOf(false) }
+    var facing by remember { mutableStateOf<Pair<String, String>?>(null) }
     val projects by model.projects.view.collectAsState()
     val canNotify = canNotifyGroup(model, group)
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度; 失败留着裁好的图, 点 "重试" 不用重新选图
@@ -149,10 +150,13 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 // 成员拿不到定时巡群资料 (群主私有), 按服务端给的只读名单列, 只看 (#601, 同 Web)
                 val polls = meta?.agents.orEmpty()
                 val open: ((String) -> Unit)? = if (owner) ({ push(GsPage.Agent(it)) }) else null
-                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size) { shared ->
-                    PollAgentRows(model, group, polls, open)
-                    MemberPollRows(model, group, shared)
+                // 每种 Agent 都能改名换头像 (#745 #747, 同 Web): 群主长按行, 打开发送者资料 (senders alias / avatar), 各端同步
+                val onFace: ((String, String) -> Unit)? = if (owner) ({ sid, n -> facing = sid to n }) else null
+                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size, onFace) { shared ->
+                    PollAgentRows(model, group, polls, open, onFace)
+                    MemberPollRows(model, group, shared, onFace)
                 }
+                facing?.let { (sid, n) -> com.hengxin.aioa.ui.chat.SenderEditSheet(sid, n, dir) { facing = null } }
                 // 工作区 (#612 P6): 映射的工作区在线否与连着的 Agent; 没有映射不画, 建映射在下面群管理
                 WorkspaceSection(model, group, if (manage) ({ mappingOpen = true }) else null)
             }

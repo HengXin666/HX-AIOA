@@ -2,6 +2,10 @@ package com.hengxin.aioa.ui.groupinfo
 
 import com.hengxin.aioa.ui.clipWrite
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.hengxin.aioa.ui.cloudagent.CaAccountList
+import com.hengxin.aioa.ui.cloudagent.LocalCaPhoto
+import com.hengxin.aioa.ui.cloudagent.caPhoto
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -94,6 +98,8 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val api = remember { CtxApi(context.applicationContext) }
     var family by remember { mutableStateOf(AgentFamily.CLOUD) }
     var mode by remember { mutableStateOf(CloudMode.USER) }
+    // 第三个页签 消息推送 (#747)
+    var push by remember { mutableStateOf(false) }
     // 两个 tab 各记各点的产品, 换 tab 回来还在; 名称按格记 (没改过是默认名), 高级设置按种类记
     val picked = remember { mutableStateMapOf<AgentFamily, AgentProduct>() }
     var task by remember { mutableStateOf("") }
@@ -134,12 +140,17 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val bots = room?.bots.orEmpty()
     // 接哪个账号 (#640): 进页读一次已接入的网关与工作区 Agent; 读完前不给生成, 读不到按空 (允许只接本群)
     var tpick by remember { mutableStateOf<String?>(null) }
-    val targets by produceState<List<ConnectTarget>?>(null, group) {
+    // 列表里改名, 移组, 新建分组后 tload 加一重读 (#747), 重读时列表留着不闪; caLists 给编辑菜单列分组
+    var tload by remember { mutableIntStateOf(0) }
+    var caLists by remember { mutableStateOf<Map<String, CaAccountList>>(emptyMap()) }
+    var targets by remember(group) { mutableStateOf<List<ConnectTarget>?>(null) }
+    LaunchedEffect(group, tload) {
         val ca = CloudAgentApi(context.applicationContext)
         val gws = runCatching { ca.gateways() }.getOrElse { emptyList() }
         val loaded = gws.map { g -> g to ca.workspaceAgents(g.id).getOrElse { emptyList() } }
         // 切点 ui.connect.target-group (#647, 同 Web): 分组照云 Agent 插件, 账号的分组换成组名, 候选按插件里的分组顺序排
         val lists = gws.associate { g -> g.id to runCatching { ca.accounts(g.id) }.getOrNull() }
+        caLists = lists.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
         val rows = ConnectWs.targetsOf(loaded.map { (g, agents) ->
             val al = lists[g.id]
             val order = al?.groups.orEmpty().map { it.name }
@@ -147,7 +158,7 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
             fun rank(n: String?) = if (n == null) order.size + 1 else order.indexOf(n).let { if (it < 0) order.size else it }
             ConnectGateway(g.id, g.name, agents.map { ConnectAgent(it.id, it.name, it.accountId, it.status, accountName = it.accountName, accountEmail = it.accountEmail, groupName = it.accountId?.let { id -> groupOf[id] }) }.sortedBy { rank(it.groupName) })
         })
-        value = rows
+        targets = rows
     }
     // 切点 ui.connect.quota (#653, 同 Web useAccountQuotas): 额度按账号取, 每个网关一个插件同款 CaQuotaQueue (共用进程内缓存, 两个两个补), 列表先出, 不挡选账号与生成
     val ca = remember { CloudAgentApi(context.applicationContext) }
@@ -242,8 +253,12 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         val f = AgentJoins.last ?: return@LaunchedEffect
         if (creds.values.any { it.ref == f.ref }) { joined = f.name; joinedAt = System.currentTimeMillis() }
     }
+    val pk = rememberPushKey(push)
+    val targetEdit = rememberTargetEdit(caLists) { tload++ }
+    CompositionLocalProvider(LocalCaPhoto provides { id -> caPhoto(id) }) {
     AgentConnectView(
         ConnectView(
+            push = push,
             family = family, mode = mode, canPoll = canPoll, product = product, task = task, name = name, values = opts, taken = roomNames, featured = room?.featured, place = place,
             line = cred?.line?.ifEmpty { null }, busy = slot != null && busy == slot, copied = cred?.copied == true, err = err, rotating = rotating.takeIf { slot != null && ConnectWs.canRotate(err, target?.target) }, rotateErr = rotateErr, joined = joined, workspace = workspace, wsOn = wsOn, wsReading = wsRead == null,
             targets = if (route.gateway) targets else null, via = via, target = target?.value, quotas = quotas,
@@ -297,7 +312,13 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
         onClose = close,
         write = { clipWrite(context, it, sensitive = true) },
         now = now,
+        onPush = { push = it },
+        pushKey = pk.first,
+        origin = pk.second,
+        onMakePush = pk.third,
+        edit = targetEdit,
     )
+    }
 }
 
 private class Ask(

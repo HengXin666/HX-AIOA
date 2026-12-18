@@ -218,6 +218,21 @@ class AppShotsCtxTest {
     @Test fun 接入高级设置() = shot("41-agent-connect-advanced") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", advanced = true, targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入接哪个账号() = shot("41-agent-connect-target") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark")) }
     @Test fun 接入接哪个账号多账号() = shot("41-agent-connect-target-many") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = MANY_TARGETS, target = "gw_home/a_hark", quotas = MANY_QUOTAS)) }
+    // 第三个页签 消息推送 (#747): 已有一把 (打码), 刚生成 (明文只给一次), 还没有; 亮暗
+    private fun pushShot(name: String, k: com.hengxin.aioa.ui.groupinfo.PushKeyState) = listOf(true, false).forEach { d ->
+        shot(name, dark = d) { AgentConnectView(ConnectView(featured = FEATURED, push = true), pushKey = k, origin = "https://aioa.example.com") }
+    }
+    @Test fun 接入消息推送已有() = pushShot("47-agent-connect-push-key", com.hengxin.aioa.ui.groupinfo.PushKeyState(false, "ak_3f9c"))
+    @Test fun 接入消息推送刚生成() = pushShot("47-agent-connect-push-new", com.hengxin.aioa.ui.groupinfo.PushKeyState(false, "ak_3f9c", "ak_3f9c2b7e11d04a8c9f6e"))
+    @Test fun 接入消息推送还没有() = pushShot("47-agent-connect-push-none", com.hengxin.aioa.ui.groupinfo.PushKeyState(false))
+    // 账号列表 (#747): 框, 标题总数, 组头文件夹与数量, 空分组 备用; 长按行的菜单
+    private val edit = com.hengxin.aioa.ui.groupinfo.TargetEdit(
+        groups = mapOf("gw_home" to listOf(com.hengxin.aioa.ui.groupinfo.TargetGroup("g1", "工作"), com.hengxin.aioa.ui.groupinfo.TargetGroup("g9", "备用"))),
+        groupOf = mapOf("gw_home/acc_hark" to "g1"),
+    )
+    @Test fun 接入账号列表分组() = listOf(true, false).forEach { d -> shot("47-agent-connect-target-groups", dark = d, h = TALL) { AgentConnectView(CLOUD_USER, edit = edit) } }
+    @Test fun 接入账号列表多账号框() = listOf(true, false).forEach { d -> shot("47-agent-connect-target-frame", dark = d, h = TALL) { AgentConnectView(CLOUD_USER.copy(targets = MANY_TARGETS, quotas = MANY_QUOTAS), edit = edit) } }
+    @Test fun 接入账号长按菜单() = shot("47-agent-connect-target-menu", h = TALL) { AgentConnectView(CLOUD_USER, edit = edit, menuOf = "gw_home/a_hark") }
     @Test fun 接入没有网关() = shot("41-agent-connect-target-none") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark", targets = emptyList())) }
     @Test fun 接入任务模板未选() = shot("44-agent-connect-templates") { AgentConnectView(POLL_SEND.copy(task = "", templates = TEMPLATES)) }
     @Test fun 接入任务模板未选用户触发() = shot("44-agent-connect-templates-user") { AgentConnectView(CLOUD_USER.copy(task = "", templates = TEMPLATES)) }
