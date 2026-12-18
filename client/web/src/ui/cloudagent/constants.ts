@@ -40,3 +40,5 @@ export const CA_LABEL_MAX = 80;
 export const TXT_CA_NEW_GROUP = "新建分组";
 export const TXT_CA_RENAME = "重命名账号";
 export const TXT_CA_MOVE = "移动到分组";
+// 账号设置里存云 Agent 自选头像的键 (#745): { 账号 id: 头像 id }, 服务端原样保存并经 settings 帧同步各端
+export const SETTING_CA_FACES = "caFaces";

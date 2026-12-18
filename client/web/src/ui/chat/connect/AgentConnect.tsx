@@ -18,12 +18,14 @@ import { oneTime } from "../../../core/onboard-cache";
 import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from "../../kit";
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
-import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
+import { ConnectSettings, ConnectWorkspace, PushKey } from "./ConnectSettings";
 import { useProjects } from "../../../core/projects";
 import { FAMILIES, MAKE, PRODUCT_PICK, credOf, kindOf, kindOfSlot, pollLive, productBrand, productOfSlot, productTags, slotOf, tokenLive, unused, type Cred, type Family, type LiveGrant, type Slot } from "./connect-model";
 
-export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues; template?: string };
+export type ConnectStart = { family: Family; push?: boolean; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues; template?: string };
 const TAG_PX = 18;
+// 第三块 (#745): 消息推送, 与 云 Agent | 本地 Agent 并列
+const PUSH_TAB = "push";
 
 type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget; place: ConnectPlace };
 async function issue(channel: string, slot: Slot, { name, task, values, workspace, target, place }: Ask): Promise<Cred> {
@@ -84,6 +86,7 @@ const tagsOf = (f: Family, featured: AgentFeatured): { value: AgentProduct; labe
  */
 export function AgentConnect({ channel, onClose, canPoll, start }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart }) {
   const [family, setFamily] = useState<Family>(start?.family ?? "cloud");
+  const [push, setPush] = useState(!!start?.push);
   const [mode, setMode] = useState<CloudMode>(start?.mode ?? "user");
   // 两个 tab 各记各点的产品, 换 tab 回来还在
   const [picked, setPicked] = useState<Partial<Record<Family, AgentProduct>>>(start?.product ? { [start.family]: start.product } : {});
@@ -352,7 +355,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       {viaNow === "copy" ? <p className="text-sm text-muted-foreground">{CONNECT_VIA_COPY_NOTE}</p> : sendNote}
     </div>
   ) : undefined;
-  const targetRow = direct && (viaNow === "send" || targets === null || all.length === 0) ? <TargetPick list={tlist} value={tval} disabled={locked} edit={targetEdit} loading={targets === null} reveal={err} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
+  const targetRow = direct && (viaNow === "send" || targets === null || all.length === 0) ? <TargetPick fill list={tlist} value={tval} disabled={locked} edit={targetEdit} loading={targets === null} reveal={err} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
   // 切点 ui.connect.desk (#741): 选了产品后窗口换成临时编辑台, 任务与设置在左, 怎么交给它与接哪个账号在右并钉在视野里; 没有账号这一栏时只有一列
   const main = slot && (
@@ -369,35 +372,53 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     </div>
   );
   const side = viaRow || targetRow;
-  const form = slot && (side ? (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] items-start gap-8" data-connect-desk="">
-      {main}
-      <div className="sticky top-0 flex min-w-0 flex-col gap-5" data-connect-side="">
+  // 右半整列 (#745 主人: "是给蚂蚁用的吗"): 账号列表占窗口右半, 撑满视野高度在栏内滚动; 选产品那几行也进左栏, 右栏从顶上开始
+  const desk = (top: ReactNode) => slot && side && (
+    <div className="grid grid-cols-2 items-start gap-8" data-connect-desk="">
+      <div className="flex min-w-0 flex-col gap-4">
+        {top}
+        {main}
+      </div>
+      <div className="sticky top-0 flex h-[calc(100vh-23rem)] min-h-0 min-w-0 flex-col gap-5 border-l border-border pl-8" data-connect-side="">
         {viaRow}
         {targetRow}
       </div>
     </div>
-  ) : main);
+  );
+  const form = slot && !side && main;
 
-  const cloud = (
-    <div className="flex flex-col gap-4 pt-1" data-connect-pane="cloud">
+  const cloudTop = (
+    <>
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
       {kind !== "cloud-user" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
       {pick}
-      {form}
+    </>
+  );
+  const cloud = (
+    <div className="flex flex-col gap-4 pt-1" data-connect-pane="cloud">
+      {desk(cloudTop) || (
+        <>
+          {cloudTop}
+          {form}
+        </>
+      )}
     </div>
   );
 
   const local = (
     <div className="flex flex-col gap-4 pt-1" data-connect-pane="local">
-      {pick}
-      {form}
+      {desk(pick) || (
+        <>
+          {pick}
+          {form}
+        </>
+      )}
     </div>
   );
 
   return (
-    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : slot || joined ? "desk" : "lg"} xOnly focusBody footer={primary} bodyClass={liveGrant ? "min-h-0 flex-1" : slot || joined ? "-mx-2 min-h-0 flex-1 gap-5 overflow-y-auto px-2" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
-      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : family}>
+    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : slot || joined ? "desk" : "lg"} xOnly focusBody footer={push ? undefined : primary} bodyClass={liveGrant ? "min-h-0 flex-1" : slot || joined ? "-mx-2 min-h-0 flex-1 gap-5 overflow-y-auto px-2" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
+      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : push ? PUSH_TAB : family}>
         {liveGrant ? (
           // 切点 ui.connect.live (#647 #653): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着 (第 5 步打勾), 底部给 完成
           <ConnectLive grant={liveGrant} reload={reloadLive(channel, cred!)} pick={target} {...(joinedAt ? { joinedAt } : {})} onOpen={(path) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path }); }} />
@@ -410,7 +431,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
             <div />
           </>
         ) : (
-          <KitTabs value={family} onChange={(id) => setFamily(id as Family)} items={FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local }))} />
+          <KitTabs value={push ? PUSH_TAB : family} onChange={(id) => (id === PUSH_TAB ? setPush(true) : (setPush(false), setFamily(id as Family)))} items={[...FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local })), { id: PUSH_TAB, title: "消息推送", content: <PushKey /> }]} />
         )}
       </div>
     </KitOverlay>
