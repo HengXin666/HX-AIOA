@@ -14,7 +14,7 @@ const STATE_MS = 6000;
 const NOT_FOUND = 404;
 const NOTES = "agent-workspace-notes";
 
-type Machine = { id: string; name: string; state: HxoaState | null };
+export type Machine = { id: string; name: string; state: HxoaState | null };
 
 async function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -64,10 +64,10 @@ function keyOf(b: WsBind): string {
   return b.key ?? hxoaWsKey(b.conn, { id: b.ws });
 }
 
-/** 可用集合 = 授权范围解析到的映射绑定, 换成逻辑键 (同仓去重); 绑定所在机器离线时按快照补一个离线候选。 */
-function allowed(m: Mapping, machines: Machine[], byKey: Map<string, WsCandidate[]>): Allowed[] {
+/** 可用集合 = 授权范围解析到的映射绑定加上直授的, 换成逻辑键 (同仓去重); 绑定所在机器离线时按快照补一个离线候选。 */
+function allowed(binds: readonly WsBind[], machines: Machine[], byKey: Map<string, WsCandidate[]>): Allowed[] {
   const out: Allowed[] = [];
-  for (const b of m.binds) {
+  for (const b of binds) {
     const key = keyOf(b);
     const cands = byKey.get(key) ?? [];
     const host = machines.find((x) => x.id === b.conn)?.name ?? b.host ?? b.conn;
@@ -79,8 +79,30 @@ function allowed(m: Mapping, machines: Machine[], byKey: Map<string, WsCandidate
   return out;
 }
 
+/**
+ * 一组机器主人的绑定: 映射 (它的主人) 与直授 (外接令牌的颁发人, #749 切片 2) 是同一人时并成一组, 映射在前 (接入说明的 HXOA_PROFILE 不变), 同键的直授不重复。
+ * binds 为空的一组只为收回: 这个人名下还有关联的连接令牌, 但已经没有可用的绑定。
+ */
+type Source = { owner: string; binds: WsBind[]; mapping?: Mapping; machines: Machine[] };
+
+async function sourcesOf(core: Core, hub: HxoaHub, grant: CtxGrant): Promise<Source[]> {
+  const place = grantPlace(core, grant.scope);
+  const hit = place ? hub.mappings.resolve(place)?.mapping : undefined;
+  const direct = hub.grantWs.binds(grant.id);
+  const owners = [...new Set([...(hit ? [hit.owner] : []), ...direct.map((d) => d.owner), ...hub.mappings.linksByGrant(grant.id).map((l) => l.owner)])];
+  return Promise.all(
+    owners.map(async (owner): Promise<Source> => {
+      const machines = await machinesOf(hub, owner);
+      const m = hit && hit.owner === owner ? learnKeys(hub, await withSnapshot(hub, hit), machines) : undefined;
+      const binds = [...(m?.binds ?? [])];
+      for (const d of direct) if (d.owner === owner && !binds.some((b) => keyOf(b) === d.bind.key)) binds.push(d.bind);
+      return { owner, binds, machines, ...(m ? { mapping: m } : {}) };
+    }),
+  );
+}
+
 // #700 前迁来的关联没记工作区 (ws 空), 算映射的第一个绑定
-const linkAt = (links: LinkRow[], c: Pick<WsCandidate, "conn" | "ws">, first: WsBind) => links.find((l) => l.conn === c.conn && (l.ws || first.ws) === c.ws);
+const linkAt = (links: LinkRow[], c: Pick<WsCandidate, "conn" | "ws">, first: WsBind | undefined) => links.find((l) => l.conn === c.conn && (l.ws || first?.ws) === c.ws);
 
 async function revokeLink(hub: HxoaHub, l: Pick<LinkRow, "grant" | "conn" | "tok" | "owner">): Promise<void> {
   await hub
@@ -92,12 +114,14 @@ async function revokeLink(hub: HxoaHub, l: Pick<LinkRow, "grant" | "conn" | "tok
 
 /**
  * 撤掉的才收回: 这次读到了那台的状态, 关联的 (接入, 工作区) 既不是现有绑定, 也不在可用集合的任何候选里; 读不到状态 (离线, 超时, 报错) 的那台一律保留。
- * 这次一把登录都没给出 (新机器离线, 建令牌失败) 时不把关联删空, 留最后一把, 等给出新登录的那次再收。
+ * keepLast: 这次一把登录都没给出 (新机器离线, 建令牌失败) 时不把关联删空, 留最后一把, 等给出新登录的那次再收; 主人取消勾选时不留。
  */
-async function prune(hub: HxoaHub, m: Mapping, links: LinkRow[], keep: Allowed[], read: Set<string>, gave: boolean): Promise<void> {
-  const used = (l: LinkRow) => m.binds.some((b) => b.conn === l.conn && b.ws === (l.ws || m.binds[0]!.ws)) || keep.some((a) => a.cands.some((c) => c.conn === l.conn && c.ws === l.ws));
+async function prune(hub: HxoaHub, s: Source, keep: Allowed[], keepLast: boolean, grant: string): Promise<void> {
+  const links = hub.mappings.linksByGrant(grant).filter((l) => l.owner === s.owner);
+  const read = new Set(s.machines.filter((c) => c.state).map((c) => c.id));
+  const used = (l: LinkRow) => s.binds.some((b) => b.conn === l.conn && b.ws === (l.ws || s.binds[0]!.ws)) || keep.some((a) => a.cands.some((c) => c.conn === l.conn && c.ws === l.ws));
   const gone = links.filter((l) => read.has(l.conn) && !used(l));
-  for (const l of !gave && gone.length === links.length ? gone.slice(0, -1) : gone) await revokeLink(hub, l);
+  for (const l of keepLast && gone.length === links.length ? gone.slice(0, -1) : gone) await revokeLink(hub, l);
 }
 
 /** 这把连接令牌 hxoad 现在看它在线 (Agent 正连着)。 */
@@ -109,20 +133,20 @@ type Login = { base: string; secret: string; tok: string };
  * 挑中的机器上没有它的连接令牌就建一把 (只在线时), 用外接令牌明文封好记进关联; 封存的解不开时不换新的, 返回 "unsealed" 让调用方说明。
  * 没封存的旧令牌 (转发, 派活时补发) 正连着时也不换: 换了它正在跑的会话当场断, 新令牌的身份名与工作树分支 (hxoad 按 标签-令牌 id 起) 也会变; 返回 "inuse", 等它下线再换。
  */
-async function loginAt(core: Core, hub: HxoaHub, m: Mapping, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate, machines: Machine[]): Promise<Login | "unsealed" | "inuse" | null> {
-  const l = linkAt(links, pick, m.binds[0]!);
+async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate): Promise<Login | "unsealed" | "inuse" | null> {
+  const l = linkAt(links, pick, s.binds[0]);
   if (l?.sealed) {
     const secret = await unseal(x.token, l.sealed).catch(() => null);
     if (secret) return { base: l.base, secret, tok: l.tok };
     console.warn(`hxoa: 授权 ${x.grant.id} 在接入 ${l.conn} 上封存的连接令牌解不开, 不换新的`);
     return "unsealed";
   }
-  if (l && inUse(machines, l)) return "inuse";
+  if (l && inUse(s.machines, l)) return "inuse";
   if (!pick.online) return null;
-  const t = await hub.of(m.owner).issueToken(pick.conn, pick.ws, labelOf(x.grant)).catch(() => null);
+  const t = await hub.of(s.owner).issueToken(pick.conn, pick.ws, labelOf(x.grant)).catch(() => null);
   if (!t) return null;
-  const row = { grant: x.grant.id, conn: pick.conn, tok: t.id, ws: pick.ws, owner: m.owner };
-  hub.mappings.link({ ...row, base: t.base, sealed: await seal(x.token, t.secret) }, m.owner);
+  const row = { grant: x.grant.id, conn: pick.conn, tok: t.id, ws: pick.ws, owner: s.owner };
+  hub.mappings.link({ ...row, base: t.base, sealed: await seal(x.token, t.secret) }, s.owner);
   // 建令牌那几秒里外接令牌被吊销了: 吊销读关联时还没有这一行, 这里收回
   if (!core.ctx.store.grant(x.grant.id)) {
     await revokeLink(hub, row);
@@ -133,56 +157,100 @@ async function loginAt(core: Core, hub: HxoaHub, m: Mapping, x: { grant: CtxGran
   return { base: t.base, secret: t.secret, tok: t.id };
 }
 
-/** 一把外接令牌能用的逻辑工作区 (#749): 范围解析到的映射, 同仓跨机器合一, 按全局机器顺序与在线挑一台; 有工作区权限的给登录, 点名的给 hxoad 提示词。 */
+/** 一组的可用集合与选机 (只读, 不建令牌)。 */
+function picksOf(s: Source) {
+  const { byKey, remote } = groups(s.machines);
+  const list = allowed(s.binds, s.machines, byKey);
+  const rank = s.machines.map((c) => c.id);
+  const bound = (c: WsCandidate) => s.binds.some((b) => b.conn === c.conn && b.ws === c.ws);
+  const picks = list.flatMap((a) => {
+    const p = hxoaPick(a.cands, rank, bound);
+    return p ? [{ a, ...p }] : [];
+  });
+  return { list, picks, remote };
+}
+
+async function itemsOf(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string; prompt?: string }, granted: boolean): Promise<{ items: AgentWsItem[]; shown: string[] }> {
+  const { list, picks, remote } = picksOf(s);
+  const links = hub.mappings.linksByGrant(x.grant.id).filter((l) => l.owner === s.owner);
+  const profiles = hxoaBindProfiles(s.binds);
+  const items = await Promise.all(
+    picks.map(async ({ a, pick, candidates }): Promise<AgentWsItem> => {
+      // 和接入说明同一规则 (hxoaBindProfiles), 按这一项的第一个绑定取
+      const profile = profiles[s.binds.indexOf(a.bind)]!;
+      const got = granted ? await loginAt(core, hub, s, x, links, pick) : null;
+      const login = typeof got === "object" ? got : null;
+      const prompt = login && x.prompt === profile ? (await hub.of(s.owner).prompt(pick.conn, login.tok).catch(() => null))?.prompt : undefined;
+      const r = remote.get(a.key);
+      const why = typeof got === "string" ? got : !candidates.some((c) => c.online) ? "offline" : null;
+      const note = [a.bind.note, why && sayPart(core.prompts, NOTES, why).trim()].filter(Boolean).join("; ");
+      return {
+        key: a.key,
+        name: pick.name,
+        profile,
+        ...(r ? { remote: r } : {}),
+        ...(note ? { note } : {}),
+        pick,
+        candidates,
+        ...(login ? { base: login.base, login: say(core.prompts, "agent-workspace-login", { profile, base: login.base, token: login.secret }).trim() } : {}),
+        ...(prompt ? { prompt: say(core.prompts, "agent-workspace-prompt", { profile, prompt }).trim() } : {}),
+      };
+    }),
+  );
+  // 新令牌落下之后再收旧的; 一把都没给出时 prune 留最后一把
+  if (granted) await prune(hub, s, list, !items.some((w) => w.login), x.grant.id);
+  if (granted && s.mapping) hub.status.drop(s.mapping);
+  const shown = new Set(picks.flatMap((p) => p.candidates.map((c) => c.conn)));
+  return { items, shown: s.machines.filter((c) => shown.has(c.id)).map((c) => c.name) };
+}
+
+/** 一把外接令牌能用的逻辑工作区 (#749): 范围解析到的映射与主人直授的取并集, 同仓跨机器合一, 按全局机器顺序与在线挑一台; 有工作区权限的给登录, 点名的给 hxoad 提示词。 */
 export async function listFor(core: Core, hub: HxoaHub, x: { grant: CtxGrant; token: string; prompt?: string }): Promise<AgentWsList> {
-  const place = grantPlace(core, x.grant.scope);
-  const hit = place ? hub.mappings.resolve(place)?.mapping : undefined;
-  if (!hit) return { workspaces: [], order: [], granted: false };
-  const machines = await machinesOf(hub, hit.owner);
-  const m = learnKeys(hub, await withSnapshot(hub, hit), machines);
-  const rank = machines.map((c) => c.id);
-  const read = new Set(machines.filter((c) => c.state).map((c) => c.id));
-  const { byKey, remote } = groups(machines);
-  const list = allowed(m, machines, byKey);
-  const bindProfiles = hxoaBindProfiles(m.binds);
-  const bound = (c: WsCandidate) => m.binds.some((b) => b.conn === c.conn && b.ws === c.ws);
+  const sources = await sourcesOf(core, hub, x.grant);
+  if (!sources.length) return { workspaces: [], order: [], granted: false };
   // 和映射补发令牌同一条队: 同一把外接令牌同时查两次, 或查时正好在补发, 都不重复建令牌
   return topping.run(x.grant.id, async () => {
-    const links = hub.mappings.linksByGrant(x.grant.id);
-    const granted = wsGranted(core, x.grant, links);
-    const picks = list.flatMap((a) => {
-      const p = hxoaPick(a.cands, rank, bound);
-      return p ? [{ a, ...p }] : [];
-    });
-    const workspaces = await Promise.all(
-      picks.map(async ({ a, pick, candidates }): Promise<AgentWsItem> => {
-        // 和接入说明同一规则 (hxoaBindProfiles), 按这一项的第一个绑定取
-        const profile = bindProfiles[m.binds.indexOf(a.bind)]!;
-        const got = granted ? await loginAt(core, hub, m, x, links, pick, machines) : null;
-        const login = typeof got === "object" ? got : null;
-        const prompt = login && x.prompt === profile ? (await hub.of(m.owner).prompt(pick.conn, login.tok).catch(() => null))?.prompt : undefined;
-        const r = remote.get(a.key);
-        const why = typeof got === "string" ? got : !candidates.some((c) => c.online) ? "offline" : null;
-        const note = [a.bind.note, why && sayPart(core.prompts, NOTES, why).trim()].filter(Boolean).join("; ");
-        return {
-          key: a.key,
-          name: pick.name,
-          profile,
-          ...(r ? { remote: r } : {}),
-          ...(note ? { note } : {}),
-          pick,
-          candidates,
-          ...(login ? { base: login.base, login: say(core.prompts, "agent-workspace-login", { profile, base: login.base, token: login.secret }).trim() } : {}),
-          ...(prompt ? { prompt: say(core.prompts, "agent-workspace-prompt", { profile, prompt }).trim() } : {}),
-        };
-      }),
-    );
-    // 新令牌落下之后再收旧的; 一把都没给出时 prune 留最后一把
-    if (granted) await prune(hub, m, hub.mappings.linksByGrant(x.grant.id), list, read, workspaces.some((w) => w.login));
-    if (granted) hub.status.drop(m);
-    const shown = new Set(picks.flatMap((p) => p.candidates.map((c) => c.conn)));
-    return { workspaces, order: machines.filter((c) => shown.has(c.id)).map((c) => c.name), granted };
+    const granted = wsGranted(core, x.grant, hub.mappings.linksByGrant(x.grant.id));
+    const workspaces: AgentWsItem[] = [];
+    const order: string[] = [];
+    for (const s of sources) {
+      const out = await itemsOf(core, hub, s, x, granted);
+      workspaces.push(...out.items.filter((w) => !workspaces.some((y) => y.key === w.key)));
+      order.push(...out.shown.filter((n) => !order.includes(n)));
+    }
+    return { workspaces, order, granted };
   });
+}
+
+/** 主人改了直授 (#749 切片 2): 不等 Agent 再查, 当场收回不再能用的连接令牌 (读不到状态的那台留着, 等下次)。 */
+export async function reclaim(core: Core, hub: HxoaHub, grant: CtxGrant): Promise<void> {
+  const sources = await sourcesOf(core, hub, grant);
+  await topping.run(grant.id, async () => {
+    for (const s of sources) {
+      await prune(hub, s, picksOf(s).list, false, grant.id);
+      if (s.mapping) hub.status.drop(s.mapping);
+    }
+  });
+}
+
+/** 浮窗用: 账号全部机器上的工作区按远端合并, 按全局机器顺序选机; 只读不建令牌。 */
+export async function logicalOf(hub: HxoaHub, uid: string): Promise<{ machines: Machine[]; items: { key: string; remote?: string; pick: WsCandidate; candidates: WsCandidate[] }[] }> {
+  const machines = await machinesOf(hub, uid);
+  const { byKey, remote } = groups(machines);
+  const rank = machines.map((c) => c.id);
+  const items = [...byKey].flatMap(([key, cands]) => {
+    const p = hxoaPick(cands, rank);
+    const r = remote.get(key);
+    return p ? [{ key, ...(r ? { remote: r } : {}), ...p }] : [];
+  });
+  return { machines, items };
+}
+
+/** 一把外接令牌经映射已经能用的逻辑键 (浮窗里锁住的那几项)。 */
+export function mappedKeys(core: Core, hub: HxoaHub, grant: CtxGrant): string[] {
+  const place = grantPlace(core, grant.scope);
+  const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
+  return m ? m.binds.map(keyOf) : [];
 }
 
 export const LOGICAL_ASPECTS: GrantAdvices<HxoaHub> = {

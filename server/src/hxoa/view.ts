@@ -1,6 +1,7 @@
 import { HXOA_PAGE_MOUNT, HXOA_VIEW, HXOA_HOME_SINCE, HXOA_KIND_AGENT, VIEW_CARD_STATE, hxoaAtLeast, hxoaHomeChoices, hxoaHomeLibs, hxoaIsHomeLib, hxoaSplit, type HxoaBrowse, type HxoaConn, type HxoaState, type HxoaToken, type HxoaWorkspace, type PluginView, type ViewBadge, type ViewCardState, type ViewCell, type ViewNode, type ViewRow } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { tokenStates } from "./activity-view";
+import { orderSection } from "./order";
 import { reachTook, type HxoaReachCheck, type HxoaService } from "./service";
 
 // hxoa 管理界面 (#216): 由服务端拼 plugin-view, 挂 app.page, 两端用 AIOA Kit 画; 原来两端手写的 hxoa 分组 (#144, #155) 退役
@@ -132,16 +133,18 @@ const addConnForm = (): ViewNode =>
     ], [ui.action("addConn", "接入", { tone: "primary", icon: "plug" })]),
   ], { fold: true, summary: "hxoa 面板 远程管理 里建的管理令牌" });
 
-/** 整页: 每台 hxoa 一段, 最后是接入表单; 连不上的那台只坏它自己那段。令牌的状态词取活动, 取不到就不标。 */
-export async function renderHxoa(svc: HxoaService): Promise<PluginView> {
-  const conns = await svc.list();
+/** 整页: 两台以上时先是机器顺序, 再每台 hxoa 一段, 最后是接入表单; 连不上的那台只坏它自己那段。令牌的状态词取活动, 取不到就不标。 */
+export async function renderHxoa(svc: HxoaService, order: readonly { id: string; name: string }[] = []): Promise<PluginView> {
+  // 各台按全局机器顺序排 (#749), 机器顺序一段放在最前
+  const at = (c: HxoaConn) => (order.some((m) => m.id === c.id) ? order.findIndex((m) => m.id === c.id) : order.length);
+  const conns = (await svc.list()).sort((a, b) => at(a) - at(b));
   const live = (c: HxoaConn) => c.hello && c.kind !== HXOA_KIND_AGENT;
   const [states, acts] = await Promise.all([
     Promise.all(conns.map((c) => (live(c) ? svc.state(c.id).catch((e: unknown) => (e instanceof Error ? e.message : STATE_FAIL)) : Promise.resolve(c.error ?? STATE_FAIL)))),
     Promise.all(conns.map((c) => (live(c) ? svc.activity(c.id).catch(() => undefined) : Promise.resolve(undefined)))),
   ]);
   const body = conns.length ? conns.map((c, i) => connSection(c, states[i]!, tokenStates(acts[i]))) : [ui.empty(HXOA_EMPTY)];
-  return ui.view([...body, addConnForm()]);
+  return ui.view([...orderSection(order), ...body, addConnForm()]);
 }
 
 /** 连接提示的公网检查没过 (同本机面板 PromptDialog): 一屏红色提示与原因, 只能 "返回" (左, 退路) 或 "仍然复制" (右, 动作, 同 confirm.md 第 4 条); made 是刚建好的令牌名。 */
