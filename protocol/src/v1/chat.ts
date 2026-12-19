@@ -45,6 +45,8 @@ export type ChatMeta = {
   deleted?: number;
   // 群公告 (#133), 群主与管理员可改
   notice?: string;
+  // 群关联的 Git 项目 (#830): 群里所有议题共用的整体上下文, 触发包头部带上
+  repo?: string;
   // 单聊 (#133): kind 为 dm, peer 为对方账号 id (按看的人算)
   kind?: "dm";
   peer?: string;
@@ -110,7 +112,7 @@ export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
 // 接入时可带任务; 任务存进 ChatAgent.task, 定时由 skill 自适应, 不再存 (#585)
 export type AgentJob = { task?: string };
 // digest 给 null 是改回普通群
-export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "read" | "hideListening" | "hideTyping" | "ctx" | "scopeRead" | "view" | "feedTags" | "notice">> & { digest?: DigestKind | null };
+export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "read" | "hideListening" | "hideTyping" | "ctx" | "scopeRead" | "view" | "feedTags" | "notice" | "repo">> & { digest?: DigestKind | null };
 export type AgentRequest = { name: string; reads?: string[]; mode?: AgentMode } & AgentJob;
 export const AGENT_ACTIVE_STEP_MS = 120_000;
 export const MAX_AGENT_TASK = 2000;

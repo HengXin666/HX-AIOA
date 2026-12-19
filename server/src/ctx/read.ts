@@ -112,14 +112,14 @@ export async function messages(c: CtxReq): Promise<Response> {
   const after = optInt(sp.get(CTX_Q.after), CTX_MAX_LIMIT);
   const raw = sp.get(CTX_Q.anchor) ?? NEWEST;
   let evs: Envelope[];
-  if (raw === NEWEST) evs = store.groupBefore(room, MAX_SEQ, before ?? limit);
+  if (raw === NEWEST) evs = store.groupBefore(room, MAX_SEQ, before ?? limit, true);
   else {
     const seq = anchorSeq(store, room, raw);
     const a = seq ? store.bySeq(seq) : null;
     if (!a || groupOf(a) !== room || !rd.msg(a)) throw gone();
     const half = Math.floor(limit / 2);
     const [b, f] = before === undefined && after === undefined ? [half, limit - half - 1] : [before ?? 0, after ?? 0];
-    evs = [...store.groupBefore(room, a.seq, b), a, ...store.inChannel(room, a.seq, f)];
+    evs = [...store.groupBefore(room, a.seq, b, true), a, ...store.inChannel(room, a.seq, f, true)];
   }
   return rd.page(rd.all(evs), outOf(c.url), { room, head: store.head() });
 }
@@ -157,7 +157,7 @@ export async function thread(c: CtxReq): Promise<Response> {
   const n = clampInt(c.url.searchParams.get("around"), CTX_AROUND_DEFAULT, CTX_AROUND_MAX);
   const chain = chainOf(rd, ev, room);
   const replies = rd.all(store.inChannel(room, ev.seq, CTX_REPLY_SCAN).filter((x) => x.reply?.seq === ev.seq));
-  const around = rd.all([...store.groupBefore(room, ev.seq, n), ...store.inChannel(room, ev.seq, n)]);
+  const around = rd.all([...store.groupBefore(room, ev.seq, n, true), ...store.inChannel(room, ev.seq, n, true)]);
   if (out.format === "text") {
     const seen = new Map<number, CtxMsg>();
     for (const m of [...chain, msg, ...replies, ...around]) seen.set(m.seq, m);

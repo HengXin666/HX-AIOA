@@ -55,7 +55,7 @@ function* newest(c: CtxReq, rooms: string[], floor: number): Generator<Envelope>
       const want = Math.min(l.page, CTX_SEARCH_SCAN - read);
       // 读行预算用完时还有群没读完, 再往下就不是严格从新到旧了
       if (want <= 0) return;
-      l.buf = c.core.store.groupBefore(l.room, l.before, want);
+      l.buf = c.core.store.groupBefore(l.room, l.before, want, true);
       read += l.buf.length;
       l.done = l.buf.length < want;
       l.before = l.buf[0]?.seq ?? 0;

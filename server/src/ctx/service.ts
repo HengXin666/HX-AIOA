@@ -15,6 +15,7 @@ import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { CtxReader } from "./view";
 import { postInTurn, routeSupplements, supplementText } from "./supplement";
+import { packetContext } from "../topic/service";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -53,14 +54,13 @@ export function fires(rd: CtxReader, ev: Envelope): boolean {
   return rd.sees(groupOf(ev) ?? undefined) && rd.msg(ev) !== null;
 }
 
-/** 触发包: 触发消息 + 引用链 + 该群前 30 条, 显示名整包一致。 */
-export function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): CtxTriggerPacket {
+/** 触发包: 触发消息 + 引用链 + 前文 30 条 (切点 agent.context.compose: 在议题里是议题卡与议题内的, #830), 显示名整包一致。 */
+export async function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): Promise<CtxTriggerPacket> {
   const room = groupOf(ev) ?? "";
   const d = (list: ReturnType<CtxReader["all"]>) => ctxDisplay(list, rd.names);
   const trigger = d(rd.all([ev]))[0]!;
-  const p: CtxTriggerPacket = { trigger, chain: d(chainOf(rd, ev, room)), context: d(rd.all(rd.core.store.groupBefore(room, ev.seq, CTX_CONTEXT_COUNT))), cursor: ev.seq };
-  if (gap) p.gap = true;
-  return p;
+  const c = await packetContext(rd.core, rd.grant, ev, room, CTX_CONTEXT_COUNT);
+  return { trigger, chain: d(chainOf(rd, ev, room)), context: d(rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}) };
 }
 
 // 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里
@@ -454,8 +454,7 @@ export class CtxService {
   private push(g: CtxGrant, rd: CtxReader, ev: Envelope): boolean {
     const socks = this.host?.getWebSockets(CTX_WS_TAG_PREFIX + g.id) ?? [];
     if (!socks.length) return false;
-    const frame: CtxTriggerFrame = { t: "ctx_trigger", packet: packetOf(rd, ev, false) };
-    for (const ws of socks) sendFrame(ws, frame);
+    void packetOf(rd, ev, false).then((packet) => socks.forEach((ws) => sendFrame(ws, { t: "ctx_trigger", packet } satisfies CtxTriggerFrame)));
     return true;
   }
 

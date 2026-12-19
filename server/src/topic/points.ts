@@ -1,0 +1,30 @@
+import { topicAnchor, topicConclusion, topicOrder, type Envelope, type Topic } from "@hx-aioa/protocol";
+import type { Core } from "../core";
+import { run, type GrantPoints } from "../ctx/grant-points";
+
+// 议题的切点 (#830): 业务代码只经这里调, core: 是最里层的默认实现, 插件在 aspects 里按同名切点包在外面
+type In<P extends keyof GrantPoints> = GrantPoints[P]["in"];
+
+/** 议题里 before 之前最近 limit 条: 发进议题的 (ev.topic) 与开议题时从群流收进来的, 按 seq 升序。 */
+export function topicMessages(core: Core, t: Topic, before: number, limit: number): Envelope[] {
+  const own = core.store.topicBefore(t.id, before, limit);
+  const got = core.store.bySeqs(t.collected.filter((s) => s < before).slice(-limit));
+  return [...got, ...own].filter((e) => !e.deleted).sort((a, b) => a.seq - b.seq).slice(-limit);
+}
+
+/** 切点 agent.context.compose: core: 触发在议题里给议题内最近 count 条, 在群流里给群流前 count 条 (议题里的消息不算群流)。 */
+export const composeContext = (core: Core, x: In<"agent.context.compose">) =>
+  run(core, "agent.context.compose", x, async (y) => ({
+    context: y.topic ? topicMessages(core, y.topic, y.seq, y.count) : core.store.groupBefore(y.room, y.seq, y.count, true),
+    ...(y.topic ? { topic: y.topic } : {}),
+    ...(y.repo ? { repo: y.repo } : {}),
+  }));
+
+/** 切点 topic.anchor.collect: core: 协议 topicAnchor (起点 anchor, 其次引用的那条, 都没有取最近 5 分钟分隔之后的第一条; 默认全收)。 */
+export const collectAnchor = (core: Core, x: In<"topic.anchor.collect">) => run(core, "topic.anchor.collect", x, async (y) => topicAnchor(y.msgs, y));
+
+/** 切点 topic.conclusion.card: core: 协议 topicConclusion。 */
+export const conclusionCard = (core: Core, x: In<"topic.conclusion.card">) => run(core, "topic.conclusion.card", x, async (y) => topicConclusion(y.topic, y.conclusion));
+
+/** 切点 topic.list.order: core: 协议 topicOrder (进行中在前, 按最近动静从新到旧, 默认不含已结)。 */
+export const orderTopics = (core: Core, x: In<"topic.list.order">) => run(core, "topic.list.order", x, async (y) => ({ topics: topicOrder(y.topics, y.all) }));
