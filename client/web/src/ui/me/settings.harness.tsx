@@ -12,12 +12,14 @@ import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
 import { newVersion } from "../../core/version";
+import { checkNotes, primeNotes } from "../../core/release-notes";
+import { mockNotes } from "../../core/release-notes-mock";
 import { promptsRoute } from "./prompts-mock";
 import { sendersRoute } from "../chat/senders-mock";
 
 // ?mock=settings: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 #/me/prompts (#393 验收截图)。
 // &update=auto|manual 顶部新版本条 (#760), &feed 灌一份总览快照 (需要我 / 进行中有数, #736), &side=icon 侧栏收起;
-// &hash=<地址> 看别的页 (如 %23/chat/_ws/w:hxoa; %23/res/gh 与 %23/overview 带 GitHub, 设备, CF 假数据), &open=switch 打开项目切换, &menu=<工作区 id> 再开该工作区头的菜单, &cards 勾上示例插件卡片
+// &notes=popup|entry|page 更新说明弹窗, 侧栏入口的版本号与更新页 (#787, page 配 &hash=%23/updates); &hash=<地址> 看别的页 (如 %23/chat/_ws/w:hxoa; %23/res/gh 与 %23/overview 带 GitHub, 设备, CF 假数据), &open=switch 打开项目切换, &menu=<工作区 id> 再开该工作区头的菜单, &cards 勾上示例插件卡片
 const params = new URLSearchParams(location.search);
 const ENTER = "j:product";
 const OPEN_DELAY_MS = 700;
@@ -51,6 +53,19 @@ async function boot(): Promise<void> {
   // &update=auto|manual: 顶部 "新版本已就绪" 条 (#760)
   const update = params.get("update");
   if (update) setTimeout(() => newVersion.emit(update !== "manual"), OPEN_DELAY_MS);
+  mockReleaseNotes(params.get("notes"));
+}
+
+// &notes=popup 打开时弹更新说明 (上次看到的是第 3 版, 弹新的两版, 侧栏 更新动态 标版本号), &notes=entry 只标侧栏, &notes=page 配 &hash=%23/updates 看更新页 (上次弹过的两版标 新) (#787)
+const NOTES_SEEN = "aioa.notes.seen";
+function mockReleaseNotes(mode: string | null): void {
+  if (!mode) return;
+  const data = mockNotes();
+  primeNotes(data);
+  const older = data.notes[2]?.at ?? 0;
+  const fresh = mode === "popup" || mode === "entry";
+  localStorage.setItem(NOTES_SEEN, JSON.stringify(fresh ? { at: older } : { at: data.notes[0]?.at ?? 0, prev: older }));
+  if (fresh) setTimeout(() => void checkNotes(mode === "popup"), OPEN_DELAY_MS);
 }
 
 // 侧栏展开时没有切换弹层, 工作区菜单在侧栏项目树的工作区行上 (点 ⋯ 出菜单)

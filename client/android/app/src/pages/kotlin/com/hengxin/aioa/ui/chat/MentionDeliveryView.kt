@@ -77,7 +77,7 @@ private fun tint(s: MentionState): Color = when (s) {
 fun MentionDeliveryLine(items: List<MentionDelivery>, onOpen: (MentionDelivery) -> Unit, modifier: Modifier = Modifier) {
     if (items.isEmpty()) return
     val c = Aioa.colors
-    // 贴气泡右对齐, 每个 Agent 一行; 失败原因在限宽内换行, 不截掉下一步
+    // 两种排法都靠右 (同 Web MentionDelivery.tsx items-end), 每个 Agent 一行; 失败原因在限宽内换行, 不截掉下一步
     Column(modifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.End) {
         items.forEach { d ->
             Row(Modifier.pointerTap { onOpen(d) }.padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

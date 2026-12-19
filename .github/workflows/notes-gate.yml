@@ -18,7 +18,9 @@ jobs:
         with:
           persist-credentials: false
       - name: 自测
-        run: python3 tools/notes_check.py --self-test
+        run: |
+          python3 tools/notes_check.py --self-test
+          python3 tools/release_notes.py --self-test
       - name: 核对 PR 的更新说明
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

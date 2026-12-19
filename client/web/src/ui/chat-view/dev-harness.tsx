@@ -134,16 +134,19 @@ if (Q.has("turn")) {
     MESSAGES.push(ev(hark, x.card.face.title, ago, { data: { title: x.card.face.title, severity: "info", card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
   }
 }
-// &turn 的执行记录 (#712): 网关里这个对话, 接入人私下说的在前, 这一回合标出, 最后一条还在跑
+// &turn 的执行记录 (#712): 网关里这个对话, 接入人私下说的在前 (抽屉只看这一回合, 它们不显示), 最后一条还在跑
+const REC_MEDIA = "/api/v1/cloud-agent/gateways/gw1/media?accountId=acc_h&ref=harkatt%3A%2F%2F";
 const TURN_RECORD = {
   agent: "Hark",
   owner: "HX",
   items: [
     { id: "r0", role: "user", text: "先帮我把 NAS 调研的大纲列一下", at: NOW - 40 * MIN },
-    { id: "r1", role: "assistant", text: "大纲: 1. 首页布局 2. 应用管理 3. 存储视图", at: NOW - 39 * MIN },
+    { id: "r1", role: "assistant", text: "大纲: 1. 首页布局 2. 应用管理 3. 存储视图", at: NOW - 39 * MIN, media: [{ kind: "image", name: "outline.png", url: `${REC_MEDIA}outline` }] },
     // 与工作中那张卡同一个钟: @ 在卡开张前半分钟, 首段 6.5 分钟前, 动态 30 秒前
     { id: "r2", role: "user", text: "HX 在群「AIOA 开发群」说: 调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局", at: NOW - 9 * MIN, mine: true },
     { id: "r3", role: "assistant", text: "收到, 开始做。", at: NOW - 6.5 * MIN, mine: true, steps: [{ name: "web_search", status: "done", summary: "群晖 DSM 7 桌面 · 8 条结果" }] },
+    // 记录里的图 (生成的截图) 与附件: 卡上已存成群文件的认名字用群文件, 其余走网关代理地址
+    { id: "r3b", role: "assistant", text: "先放两张桌面截图, 草稿附上。", at: NOW - 3 * MIN, mine: true, media: [{ kind: "image", name: "nas3-dsm.jpg", url: `${REC_MEDIA}dsm` }, { kind: "image", name: "nas3-fnos.jpg", url: `${REC_MEDIA}fnos` }, { kind: "file", name: "NAS 首页调研草稿.md", url: `${REC_MEDIA}draft`, mime: "text/markdown", size: 5120 }] },
     { id: "r4", role: "assistant", text: "", at: NOW - 0.5 * MIN, mine: true, steps: [{ name: "generate_image", status: "running" }], live: "正在执行 generate_image" },
   ],
 };
