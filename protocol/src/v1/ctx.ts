@@ -189,6 +189,8 @@ export const CTX_WORK_SHOW_MS = 2 * 60_000;
 export const CTX_BRIDGE_QUIET_MS = 30 * 60_000;
 // 逐条回调的网关 (#756, #776): 上游还在跑就会接着回调, 长任务的回复可能隔几十分钟, 不按 30 分钟静默停; 只在 final, 下一条用户消息, 或这么久没新回复时停
 export const CTX_BRIDGE_PUSH_QUIET_MS = 6 * 60 * 60_000;
+// 逐条回调的网关 final 丢了或迟迟不到时: 盯梢取会话见上游已不在跑 (没有进行中的块), 最后一条回复后安静这么久就落定回合, 不干等 final 或 6 小时
+export const CTX_BRIDGE_IDLE_MS = 2 * 60_000;
 // 桥接调度 (#723): 每把令牌最多这么多个群同时在跑 (有等回调的转发), 其余先来先到排队; 共用一个上游对话的接法只有 1 个
 export const CTX_BRIDGE_SLOTS = 3;
 export const ctxQueueText = (n: number): string => `排队中 第${n}`;
@@ -215,6 +217,7 @@ export const MENTION_REASON = {
   sendFail: `${BRIDGE_FAIL.sendFail[0]}, ${BRIDGE_FAIL.sendFail[1]}`,
   replyFail: `${BRIDGE_FAIL.replyFail[0]}, ${BRIDGE_FAIL.replyFail[1]}`,
   timeout: `${CTX_BRIDGE_TIMEOUT_MS / 60_000} 分钟没等到网关回调, 网关可能离线, 可以再 @ 一次`,
+  still: "它还在跑, 只是久没回调, 回复到了会发回本群",
   queued: "它正在别的群干活, 排着队, 轮到时自动转给它",
   relaying: "正在转进它建定时任务的对话",
   patrol: "它下一轮巡群时处理",
@@ -231,11 +234,11 @@ export const ctxWorkOf = (e: { work?: CtxWork }, now: number): CtxWork => {
   const w = e.work ?? { state: "working" };
   return w.state === "working" && w.due !== undefined && now >= w.due ? { state: "timeout", reason: MENTION_REASON.timeout } : w;
 };
-// 一把令牌在一个群的一次桥接转发: forwarded 等回调, watching 回调后盯会话 (首段已发回), replied 落定, failed 失败; done 是落定时间, watching 时是最近一条新回复的时间
+// 一把令牌在一个群的一次桥接转发: forwarded 等回调, watching 回调后盯会话 (首段已发回), replied 落定, failed 失败; done 是落定时间, watching 时是最近一条新回复的时间, forwarded 时是网关最近一次说会话还在跑的时间 (#790, 0 是没说过)
 // live 是盯梢最近取到的上游动态 (#712), 回合落定后不用; queued (#723) 是坑满排着队还没转, live 是 "排队中 第N"
 export type CtxBridgeRow = { state: "forwarded" | "watching" | "replied" | "failed" | "queued"; at: number; done: number; reason: string; live?: string };
-// 这一回合最晚到何时: 等回调 31 分钟; 盯梢由服务端在 30 分钟没新回复时结束, 这里从最近一条新回复起多给 1 分钟兜底
-const turnEnd = (r: CtxBridgeRow): number => (r.state === "forwarded" ? r.at : r.done) + (r.state === "forwarded" || r.state === "watching" ? CTX_BRIDGE_TIMEOUT_MS : 0);
+// 这一回合最晚到何时: 等回调 31 分钟 (网关说还在跑就从那时再算, #790); 盯梢由服务端在 30 分钟没新回复时结束, 这里从最近一条新回复起多给 1 分钟兜底
+const turnEnd = (r: CtxBridgeRow): number => (r.state === "forwarded" ? Math.max(r.at, r.done) : r.done) + (r.state === "forwarded" || r.state === "watching" ? CTX_BRIDGE_TIMEOUT_MS : 0);
 /** 一次转发的回合还在不在进行 (#681), 工作中何时结束只在这里判: 等回调没过 31 分钟, 或回调后还在盯会话。 */
 export const ctxBridgeTurnOpen = (r: CtxBridgeRow, now: number): boolean => (r.state === "forwarded" || r.state === "watching") && now < turnEnd(r);
 /** 切点 agent.mention.work 的 core (#681): 回合还在进行 (ctxBridgeTurnOpen) 就是工作中 (等回调的截止按最新一次); 否则最后落定的那次是失败或超时且不到 2 分钟就带原因显示; until 是这条状态在客户端留到什么时候。 */
@@ -247,7 +250,7 @@ export function ctxBridgeWork(rows: readonly CtxBridgeRow[], now: number): { wor
     // 最新一回合的上游动态 (#712)
     const doing = [...live].sort((a, b) => b.at - a.at).find((r) => r.live)?.live;
     // 只有等回调的才有截止 (到点客户端自己翻超时); 盯梢中的由服务端结束时推帧
-    const base: CtxWork = waiting.length ? { state: "working", due: Math.max(...waiting.map((r) => r.at)) + CTX_BRIDGE_TIMEOUT_MS } : { state: "working" };
+    const base: CtxWork = waiting.length ? { state: "working", due: Math.max(...waiting.map(turnEnd)) } : { state: "working" };
     return { work: doing ? { ...base, live: doing } : base, until };
   }
   // 排队的没有截止 (轮到才转), 状态行按工作中写排第几

@@ -2,7 +2,7 @@ import { CLOUD_QUOTA_TEXT, cloudQuotaLines, type CloudAccountQuota, type CtxChat
 import { useUser } from "../../app/hooks";
 import { KitLoading } from "../kit";
 import type { KitCell } from "../kit/data";
-import { useAccountQuotas, type QuotaKey } from "../cloudagent/quotaQueue";
+import { quotaWhy, useAccountQuotas, type QuotaKey } from "../cloudagent/quotaQueue";
 
 const keyOf = (b: CtxChatBot): QuotaKey | undefined => (b.joined && b.target?.accountId ? { gw: b.target.gateway, id: b.target.accountId } : undefined);
 
@@ -11,9 +11,13 @@ export function railQuotaKeys(bots: readonly CtxChatBot[], me: string | undefine
   return bots.flatMap((b) => (b.issuer.id === me ? (keyOf(b) ?? []) : []));
 }
 
-/** 切点 ui.chat.rail.agent.quota 的画法 (#688, 算法是协议 cloudQuotaLines): 读中一段骨架, 取不到不画, 每项一段 "今日 剩 72% · 00:00 刷新" */
-export function railQuotaFacts(q: CloudAccountQuota | null | undefined, now: number): KitCell[] | undefined {
+/**
+ * 切点 ui.chat.rail.agent.quota 的画法 (#688, 算法是协议 cloudQuotaLines): 读中一段骨架, 每项一段 "今日 剩 72% · 00:00 刷新";
+ * 取不到 (超时或请求失败, p12) 画一段 "额度取不到", 原因 why 放悬停, 不再一直转圈或悄悄空着。
+ */
+export function railQuotaFacts(q: CloudAccountQuota | null | undefined, now: number, why?: string): KitCell[] | undefined {
   if (q === undefined) return [{ label: "", value: <KitLoading inline label={CLOUD_QUOTA_TEXT.loading} /> }];
+  if (q === null) return [{ label: "", value: CLOUD_QUOTA_TEXT.missing, tone: "muted", ...(why ? { hint: why } : {}) }];
   const lines = cloudQuotaLines(q, now);
   return lines.length ? lines.map((l) => ({ label: l.label, value: l.value, tone: l.tone, hint: l.title })) : undefined;
 }
@@ -24,6 +28,7 @@ export function useRailQuota(bots: readonly CtxChatBot[]): (b: CtxChatBot) => Ki
   const quotas = useAccountQuotas(railQuotaKeys(bots, me));
   return (b) => {
     const k = b.issuer.id === me ? keyOf(b) : undefined;
-    return k ? railQuotaFacts(quotas[`${k.gw}/${k.id}`], Date.now()) : undefined;
+    const q = k ? quotas[`${k.gw}/${k.id}`] : undefined;
+    return k ? railQuotaFacts(q, Date.now(), q === null ? quotaWhy(k.gw, k.id) : undefined) : undefined;
   };
 }

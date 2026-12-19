@@ -31,6 +31,7 @@ export function AccountInfo({
   gateway,
   account,
   quota,
+  quotaWhy,
   onRefreshQuota,
   proxyRev,
   onRotate,
@@ -40,6 +41,8 @@ export function AccountInfo({
   gateway: string;
   account: CloudAccount;
   quota: CloudAccountQuota | null | undefined;
+  // 取不到时的原因 (超时, 网关回错), 放进出错块
+  quotaWhy?: string;
   onRefreshQuota: () => void;
   proxyRev: number;
   onRotate: () => Promise<void>;
@@ -112,7 +115,7 @@ export function AccountInfo({
           </Button>
         }
       >
-        <AccountQuota q={quota} />
+        <AccountQuota q={quota} why={quotaWhy} onRetry={onRefreshQuota} />
       </Section>
       <Section title="出口 IP">
         <p className="text-xs text-foreground">{proxy === undefined ? <KitLoading inline label="正在读取出口 IP" /> : proxy === null ? "取不到当前代理" : proxyText(proxy)}</p>

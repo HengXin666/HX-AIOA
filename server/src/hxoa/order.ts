@@ -68,7 +68,7 @@ export function orderSection(machines: readonly Machine[]): ViewNode[] {
       ...(i < machines.length - 1 ? [ui.action(ORDER_MOVE, "下移", { args: { conn: m.id, by: 1 }, icon: "arrow-down" })] : []),
     ],
   }));
-  return [ui.section(ORDER_TITLE, [ui.text(ORDER_NOTE), ui.list(rows)], { summary: machines.map((m) => m.name).join(NAMES_JOIN) })];
+  return [ui.section(ORDER_TITLE, [ui.text(ORDER_NOTE, { tone: "muted", size: "s" }), ui.list(rows)], { summary: machines.map((m) => m.name).join(NAMES_JOIN) })];
 }
 
 /** 上移 / 下移一台并存下整份顺序; 不是机器顺序的动作返回 null, 交给 hxoa 页的其余动作。 */

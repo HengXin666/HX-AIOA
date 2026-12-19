@@ -9,15 +9,21 @@ import { kitToast } from "../kit/feedback";
 import * as ca from "../../core/cloud-agent";
 import { TXT_CA_ADD, TXT_CA_MANAGE } from "./constants";
 import { err } from "./util";
-import { KitConfirm, KitInlineEdit, KitOverlay } from "../kit";
+import { KitConfirm, KitError, KitInlineEdit, KitLoading, KitOverlay } from "../kit";
+import { msgOf } from "./errors";
 
 const NAME_MAX = 40;
 
 // 接入管理: 新增 (先验证健康与令牌), 改名, 删除, 健康检查; 令牌只提交不回显
 export function Gateways({ onClose, onChanged, adding: startAdding = false }: { onClose: () => void; onChanged: () => void; adding?: boolean }) {
   const [list, setList] = useState<CloudAgentGateway[] | null>(null);
+  const [fail, setFail] = useState("");
   const [adding, setAdding] = useState(startAdding);
-  const load = () => void ca.caGateways(true).then(setList, err);
+  // 取失败不再停在 "检查中" (p12): 画出错块, 原因原样, 可重试
+  const load = () => {
+    setFail("");
+    void ca.caGateways(true).then(setList, (e) => setFail(msgOf(e)));
+  };
   useEffect(load, []);
   const changed = () => {
     load();
@@ -26,7 +32,7 @@ export function Gateways({ onClose, onChanged, adding: startAdding = false }: { 
   return (
     <KitOverlay open onClose={onClose} title={TXT_CA_MANAGE} description="每条接入是一台云 Agent 服务的地址与访问令牌, 令牌加密存服务端, 不会再显示。">
       <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
-        {list === null && <p className="text-sm text-muted-foreground">检查中</p>}
+        {list === null && (fail ? <KitError title="接入列表取不到" reason={fail} onRetry={load} /> : <KitLoading rows={2} />)}
         {list?.length === 0 && !adding && <p className="text-sm text-muted-foreground">还没有接入</p>}
         {list?.map((g) => <Row key={g.id} g={g} onChanged={changed} />)}
         {adding ? (

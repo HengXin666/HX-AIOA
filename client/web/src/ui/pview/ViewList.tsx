@@ -31,7 +31,8 @@ function Open({ r }: { r: ViewRow }) {
   const spark = r.spark ?? [];
   const color = spark.length > 1 && spark.at(-1)! < spark[0]! ? TONE.success : TONE.primary;
   return (
-    <div className="flex min-w-0 flex-col gap-2 px-2 pb-3">
+    // 点开的内容挂在行下一道弱竖线里, 和下一行分得开, 嵌套的令牌行也不像同级
+    <div className="mb-3 ml-2 flex min-w-0 flex-col gap-3 border-l border-border pr-2 pl-4">
       {spark.length > 1 && <Sparkline values={sparkShape(spark)} color={color} height={SPARK_OPEN_H} animate={false} />}
       <div className={`flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums ${MUTED}`}>
         {r.delta && <span className={KIT_TEXT[r.delta.tone ?? "muted"]}>{r.delta.text}</span>}

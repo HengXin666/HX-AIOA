@@ -149,7 +149,7 @@
 - hxoa 管理不在 Web 里手写 (#216): 服务端 `server/src/hxoa/view.ts` 给界面, 挂 `app.page` (`#/plugins/_page/hengxin666.hxoa.page`)。云 Agent 的 "工作区" 浮窗 (`ui/cloudagent/HxoaLink.tsx`, #749 切片 2) 是云 Agent 组件的一部分: 读写 `GET / PUT /api/v1/hxoa/agent-ws/{gateway}/{account}`, 每个逻辑工作区一行 (候选与在线, 现在连哪台, 行尾开关, 经映射的锁住), 机器顺序一行点进 hxoa 插件页, 引导可复制或放进输入框; 不在这里选机器建令牌; 截图自检 `/?camock` (`&grant=none` 账号没接入过, `&ws=offline` 本机离线)。
 - CF 额度按时段 (#215, `src/ui/resources/CfTimeline.tsx`): 存量类 (存储) 是折叠段顶上的数字格, 不画图; 图表网格最多两列, 落单的最后一张占满一行。截图自检开 `/?cfmock` (`src/ui/resources/cf-harness.tsx`, 假数据)。
 - 1.3 的 Agent 节点 (#612): `cards` `group` `rail` `chips` `attention` `digest` 画成 `ui/kit/agent.tsx` 的 `KitAgentCard` `KitGroup` `KitRail` `KitChipList` `KitAttention` `KitDigest`, 映射在 `pview/ViewAgent.tsx`; 状态词只读协议 `VIEW_CARD_STATE`; 行的 `pin` 把操作常显在行尾 (`ActionButton quiet`, 中性小按钮, 确认框按 `confirmParts` 拆标题与说明)。样例 `protocol/fixtures/plugin-view/agents.json` 与服务端单测, 安卓 `PluginViewAgentTest` 同一份。
-- 截图自检: `pnpm -C client/web dev --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); `&agents` 看 1.3 的 Agent 节点 (#612, 样例时刻平移到现在); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON。
+- 截图自检: `pnpm -C client/web dev --port 5741` 后打开 `/?pvmock` (`src/ui/pview/dev-harness.tsx`, 外框就是 `KitPage`, 左边总览同款列表对照, 右边慢慢买形状的假数据); `&agents` 看 1.3 的 Agent 节点 (#612, 样例时刻平移到现在); 加 `&pvsrc=<地址>` 预览任意插件界面 JSON; 整页插槽 (`#/plugins/_page/...`) 同款外框看 `/?mock=pvpage&pvsrc=<地址>&title=<页名>` (`pview/pvpage.harness.tsx`, 顶层段画成 `KitBlock`, 收起段是带框的 `KitFold`)。
 
 ## 提交
 
