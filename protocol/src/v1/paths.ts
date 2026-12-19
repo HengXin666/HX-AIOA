@@ -38,6 +38,8 @@ export const PATH_GITHUB_HEATMAP = `${API_V1}/github/heatmap`;
 export const PATH_GITHUB_TREND = `${API_V1}/github/trend`;
 export const PATH_GITHUB_BRANCHES = `${API_V1}/github/branches`;
 export const PATH_GITHUB_HISTORY = `${API_V1}/github/repos/{owner}/{name}/history`;
+// Actions 额度 (#766): 本月全局与分仓库, 服务端缓存 1 小时, fresh=1 最快 5 分钟刷新一次
+export const PATH_GITHUB_QUOTA = `${API_V1}/github/quota`;
 // #189: 每个账号自己的 GitHub 令牌 (GET 状态 / PUT 绑定或改展示开关 / DELETE 解绑), 永不回显明文
 export const PATH_ME_GITHUB = `${API_V1}/me/github`;
 // #189: 个人信息页, 主人和成员都能看任一账号

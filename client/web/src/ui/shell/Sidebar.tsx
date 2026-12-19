@@ -41,6 +41,7 @@ import { PAGE_SEG } from "../pview/Slot";
 import { NewProjectAction, ProjectTree, WorkspaceSwitcher } from "./ProjectTree";
 import { Recent } from "./Recent";
 import { InboxItem, StatusPair } from "./SidebarFly";
+import { GH_QUOTA_TAB, GhQuotaItem } from "./GhQuotaNav";
 import { NAV, useNavKeys, type NavItem, type NavSub } from "./nav";
 import { Bell } from "../bell/Bell";
 
@@ -51,7 +52,7 @@ const LINK_TEXT: Record<string, string> = {
   offline: "未连接, 正在重连",
 };
 
-// 电脑侧栏 (#736, 定稿原型 v6, multica 式): 工作区切换 → 需要我 / 进行中 → 工作台 (收件箱, 资源, 插件) → 项目 → 最近会话 → 头像行。
+// 电脑侧栏 (#736, 定稿原型 v6, multica 式): 工作区切换 → 需要我 / 进行中 → 工作台 (收件箱, GitHub 额度 #766, 资源, 插件) → 项目 → 最近会话 → 头像行。
 // HX-UI Sidebar (inset, Ctrl+B 收成图标栏); 宽度可拖 (右缘, 200 到 400, 双击复原 240, 存本机)。
 // 切点 (#578 P4 落地时按 id 包 withPoint): ui.shell.sidebar (整栏与分段顺序), ui.shell.nav (工作台各项与子项), ui.shell.account (头像行与菜单), ui.shell.resize (拖宽)
 type Save = (icon: string | null) => Promise<void>;
@@ -149,7 +150,8 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
   );
   const res = NAV.find((n) => n.area === "res")!;
   const plug = NAV.find((n) => n.area === "plugins")!;
-  const resSubs: Sub[] = [...(res.subs ?? []).map((s) => ({ ...s, area: res.area })), SERVERS].filter((s) => !s.owner || owner);
+  // GitHub 额度在工作台第一层 (GhQuotaItem), 资源子项里不再列一遍
+  const resSubs: Sub[] = [...(res.subs ?? []).map((s) => ({ ...s, area: res.area })), SERVERS].filter((s) => (!s.owner || owner) && s.path[0] !== GH_QUOTA_TAB);
   const plugSubs: Sub[] = [
     ...shown.map((s) => ({ id: SPACE_PREFIX + s.id, label: s.title, icon: LayoutGrid, path: [s.id], area: plug.area })),
     ...pages.map((m) => ({ id: PAGE_PREFIX + m.id, label: m.title, icon: LayoutGrid, path: [PAGE_SEG, m.id], area: plug.area })),
@@ -183,6 +185,7 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
         <Section id="work" label="工作台">
           <SidebarMenu>
             <InboxItem />
+            <GhQuotaItem />
             <Tree n={res} subs={resSubs} active={area === "res" || (area === "overview" && loc.path[0] === SERVERS.path[0])} icons={icons} onEdit={editOf} />
             <Tree n={plug} subs={plugSubs} active={area === "plugins"} icons={icons} onEdit={editOf} />
           </SidebarMenu>

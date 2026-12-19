@@ -12,6 +12,9 @@ import {
   PATH_GITHUB_DAILY,
   PATH_GITHUB_HEATMAP,
   PATH_GITHUB_REPOS,
+  PATH_GITHUB_QUOTA,
+  githubQuotaOf,
+  type GithubUsageItem,
   VIEW_VERSION,
   type HostCard,
   type PluginView,
@@ -91,12 +94,44 @@ const CARD: SlotItem = { id: "demo.backup.card", slot: "overview.card", view: "c
 /** 勾选示例插件卡片 (总览插件卡片的勾选记在本机)。 */
 export const pinMockCard = (): void => localStorage.setItem(PINNED_KEY, JSON.stringify([CARD.id]));
 
+// GitHub 额度 (#766): 本月到今天每天几个私有仓库跑 CI, 合起来过 70% (警告色), 公开仓库不计费
+const GH = "HengXin666";
+const quotaUse = (repo: string, perDay: number, sku = "Actions Linux"): GithubUsageItem[] =>
+  Array.from({ length: new Date(NOW).getUTCDate() }, (_, i) => ({
+    date: `${new Date(NOW).toISOString().slice(0, 8)}${String(i + 1).padStart(2, "0")}T00:00:00Z`,
+    product: "actions",
+    sku,
+    quantity: Math.round(perDay * (0.6 + ((i * 7) % 9) / 10)),
+    unitType: "Minutes",
+    netAmount: 0,
+    repositoryName: `${GH}/${repo}`,
+  }));
+const noBilling = { used: null, free: null, paid: null, storageGb: null, level: "unknown", days: [], needScope: "user" };
+const scopeless = () => { const q = mockQuota(); return { ...q, ...noBilling, repos: q.repos.map((r) => ({ ...r, minutes: null })) }; };
+const mockQuota = () =>
+  githubQuotaOf({
+    login: GH,
+    now: NOW,
+    plan: "free",
+    usage: [...quotaUse("HX-AIOA", 120), ...quotaUse("hx-private-notes", 52), ...quotaUse("HX-CF-Drive", 22), ...quotaUse("hx-mac-build", 1.2, "Actions macOS 3-core")],
+    privateRepos: [`${GH}/hx-private-notes`, `${GH}/HX-CF-Drive`, `${GH}/hx-mac-build`],
+    samples: [
+      { repo: `${GH}/HX-AIOA`, private: false, total: 1284, sampled: 100, failed: 9, wallMin: 712 },
+      { repo: `${GH}/hx-private-notes`, private: true, total: 211, sampled: 100, failed: 3, wallMin: 386 },
+      { repo: `${GH}/HX-CF-Drive`, private: true, total: 96, sampled: 96, failed: 12, wallMin: 401 },
+      { repo: "lolioa/HX-UI", private: false, total: 64, sampled: 64, failed: 1, wallMin: 210 },
+    ],
+    needScope: null,
+    billingError: null,
+  });
+
 /** 总览件用到的接口; 别的返回 undefined 交给调用方。 */
 export function overviewRoute(path: string): unknown {
   if (path.endsWith(PATH_GITHUB_REPOS)) return { repos: [repo("HX-AIOA", 3), repo("HX-UI", 1), repo("HX-Home", 0)], synced: true };
   if (path.endsWith(PATH_GITHUB_HEATMAP)) return { days: heatDays, updated: NOW, backfill: { done: true, repos: 3, pending: 0, oldest: "2021-03-02" } };
   if (path.endsWith(PATH_GITHUB_DAILY)) return { login: "HengXin666", days: dailyCommits.map((c, i) => day(i, c)), openPrs: 4, openIssues: 9, streak: STREAK, syncedAt: NOW };
   if (path.endsWith(PATH_GITHUB_BRANCHES)) return { at: NOW, days: 30, repos: [] };
+  if (path.split("?")[0]!.endsWith(PATH_GITHUB_QUOTA)) return location.search.includes("ghscope") ? scopeless() : mockQuota();
   if (path.endsWith(PATH_GITHUB_ACTIVITY))
     return {
       login: "HengXin666",

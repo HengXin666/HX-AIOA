@@ -8,13 +8,14 @@ import type {
   GithubHeatmap,
   GithubHistoryKind,
   GithubHistoryResult,
+  GithubQuotaResult,
   GithubRepoDetail,
   GithubReposResult,
   GithubSyncResult,
 } from "@hx-aioa/protocol";
 import { GITHUB_SYNC_MAX_REPOS, KV_GITHUB_ACTIVITY_ETAG, KV_GITHUB_ACTIVITY_SYNCED, KV_GITHUB_HEATMAP, KV_GITHUB_LOGIN, KV_GITHUB_PICKS, KV_GITHUB_SYNCED } from "../constants";
 import type { Registry } from "../registry";
-import { fetchActivity, fetchAvailable, fetchLogin } from "./account";
+import { fetchActivity, fetchAvailable, fetchLogin, fetchQuota } from "./account";
 import { ActivityStore, statsOf } from "./activity";
 import { applyGithubEvent } from "./apply";
 import { fetchBranches } from "./branches";
@@ -32,6 +33,9 @@ import { type Picks, syncGithub, trackedRepos } from "./sync";
 const NO_PICKS: Picks = { picks: [], hidden: [] };
 // 分支状况 10 分钟缓存 (内存 + 边缘), 下拉刷新可跳过
 const BRANCH_CACHE_MS = 10 * 60_000;
+// Actions 额度 (#766): 账单按小时出数, 缓存 1 小时 (内存 + 边缘, 不写 DO); 手动刷新也至少隔 5 分钟
+const QUOTA_CACHE_MS = 60 * 60_000;
+const QUOTA_FRESH_MS = 5 * 60_000;
 const GUESS_BASE = "main";
 const HEAT_SCAN_MS = 31 * 24 * 3600_000;
 const HEAT_LIVE_MS = 2 * 24 * 3600_000;
@@ -309,6 +313,13 @@ export class GithubAcct {
     const token = await this.tokenFn();
     if (!token) return null;
     return cfCached(`gh-branches${this.sfx}:${days}`, fresh ? 0 : BRANCH_CACHE_MS, now, () => this.loadBranches(token, days, now));
+  }
+
+  /** 本月 Actions 额度 (全局与分仓库)。没有令牌返回 null。 */
+  async quota(fresh: boolean, now = Date.now()): Promise<GithubQuotaResult | null> {
+    const token = await this.tokenFn();
+    if (!token) return null;
+    return cfCached(`gh-quota${this.sfx}`, fresh ? QUOTA_FRESH_MS : QUOTA_CACHE_MS, now, async () => fetchQuota(token, await this.tracked(), now));
   }
 
   private async loadBranches(token: string, days: number, now: number): Promise<GithubBranchesResult> {
