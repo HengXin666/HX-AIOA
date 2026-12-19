@@ -86,6 +86,11 @@ export class WfStore {
     return this.sql.exec<CountRow>("SELECT COUNT(*) AS n FROM wf_run WHERE at >= ?", since).one().n;
   }
 
+  /** 最近的运行, 新的在前 (工作流页, #806)。 */
+  list(limit: number): WfRun[] {
+    return this.sql.exec<BodyRow>("SELECT body FROM wf_run ORDER BY at DESC LIMIT ?", limit).toArray().map((r) => JSON.parse(r.body) as WfRun);
+  }
+
   private save(run: WfRun, from: WfRunState): boolean {
     const s = run.session;
     return this.sql.exec("UPDATE wf_run SET state = ?, gateway = ?, account = ?, project = ?, verdict = ?, body = ? WHERE key = ? AND state = ?", run.state, s.gateway, s.accountId, s.projectId, run.verdict ?? "", JSON.stringify(run), run.key, from).rowsWritten > 0;

@@ -69,7 +69,7 @@ import { stampGuide } from "./agent-sync";
 import { handleHook } from "./hooks";
 import { handleCloudAgentHook } from "./cloud-agent/webhook";
 import { handleHxoaPush } from "./hxoa/push";
-import { handleWorkflowHook, isWorkflowHook } from "./workflow/hook";
+import { handleWorkflowHook, isWorkflowHook, isWorkflowRuns, workflowRuns } from "./workflow/hook";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 import { toMsgFrame } from "./legacy";
 
@@ -105,6 +105,10 @@ async function legacy(core: Core, req: Request, url: URL, who: Principal): Promi
     const r = await writeEvent(core, who, input, originOf(core, who, payload.src || SRC_API_DEFAULT));
     const ev = core.store.get(r.id);
     return json({ seq: ev?.seq ?? 0, ts: ev?.ts ?? Date.now() });
+  }
+  if (isWorkflowRuns(req, url)) {
+    if (!who.owner) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
+    return json(workflowRuns(core));
   }
   if (url.pathname === API_MESSAGES_PATH && req.method === GET) {
     if (!who.owner) return fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
