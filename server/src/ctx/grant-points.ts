@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -73,8 +73,8 @@ export type GrantPoints = {
   "agent.workflow.route": { in: { run: WfRun; verdict: WfVerdict | null; review: string }; out: { route: WfRoute } };
   "vcs.pr.comment": { in: { uid: string; repo: string; number: number; body: string }; out: { posted: boolean; url?: string } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
-  // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的
-  "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard } };
+  // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的, 没有卡时可给它此刻的进度 (#807)
+  "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard; progress?: AgentProgress } };
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
   // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
   "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; at: number }; out: { cards: number } };

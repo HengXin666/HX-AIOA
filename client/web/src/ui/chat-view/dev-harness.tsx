@@ -32,7 +32,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
-// 进度卡 (#636): &progress 四张派活进度卡; &work (#779) 外接 Agent 带在做的进度卡, 看工作中胶囊弹层与右栏 Agent 行
+// 进度卡 (#636): &progress 四张派活进度卡; &work (#779) 外接 Agent 带在做的进度卡, 看工作中胶囊弹层与右栏 Agent 行; &hxoa (#807) 没有卡, 只有 hxoa 心跳拼的此刻进度
 // 聚合卡片 (#685): &card 云 Agent 通知群里两张完成推送卡片 (正在回复, 回完), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
 // 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
@@ -161,7 +161,12 @@ const WORK_CARDS: Record<string, CtxChatBot["card"]> = {
   [MOCK_BOTS[0]!.id]: { issue: 779, title: "胶囊与右栏显示 Agent 在做的活", url: "https://github.com/HengXin666/HX-AIOA/issues/779", agent: MOCK_BOTS[0]!.name, state: "working", origin: "group", step: { done: 3, total: 5, title: "两端渲染" }, ckpt: { phase: "impl", text: "胶囊弹层接上进度条", at: NOW - 2 * MIN }, pr: { number: 780, url: "https://github.com/HengXin666/HX-AIOA/pull/780" }, at: NOW - 2 * MIN },
   [MOCK_BOTS[1]!.id]: { issue: 612, title: "工作区映射 P11 进度卡", url: "https://github.com/HengXin666/HX-AIOA/issues/612", agent: MOCK_BOTS[1]!.name, state: "blocked", origin: "group", step: { done: 1, total: 4 }, blocker: "等你定右栏的配色", at: NOW - 6 * MIN },
 };
-const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : MOCK_BOTS;
+// &hxoa (#807): 两个外接 Agent 都没有进度卡, 服务端从 hxoa 心跳拼了此刻进度: 小明的助手分支认得出 #807, 小红的 Codex 认不出 issue (不在在线状态里, 靠进度进胶囊)
+const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
+  [MOCK_BOTS[0]!.id]: { issue: 807, state: "working", step: { done: 2, total: 5, title: "两端渲染" }, ckpt: { phase: "impl", text: "右栏次行接上无卡进度", at: NOW - MIN }, branch: "hxoa/aioa-807-progress", at: NOW - MIN },
+  [MOCK_BOTS[1]!.id]: { state: "working", step: { done: 3, total: 7, title: "跑单测" }, ckpt: { phase: "test", text: "hxoa-dispatch 9 条全过", at: NOW - 3 * MIN }, branch: "hxoa/codex-9a14e957", at: NOW - 3 * MIN },
+};
+const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS;
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),

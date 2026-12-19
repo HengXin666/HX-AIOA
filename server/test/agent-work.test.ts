@@ -34,3 +34,16 @@ test("接入任务框只属于定时巡群, 本地与用户触发的颁发请求
   assert.equal(connectTaskOf(connectRoute("cloud-poll", "push"))?.required, true);
   assert.equal("task" in connectTokenBody("cloud-user", "1001", "Grok", "grok"), false);
 });
+
+test("agentWorkOf: 没有卡时画服务端给的此刻进度 (#807); 卡优先; 没有 issue 时标题用当前那步, 次行不带 #", () => {
+  const progress = { state: "working" as const, step: { done: 1, total: 4, title: "服务端" }, ckpt: { phase: "impl", text: "接口写好", at: 9 }, branch: "hxoa/aioa-9a14e957", at: 9 };
+  const w = agentWorkOf({ bot: { id: BOT, progress }, cards: [] })!;
+  assert.deepEqual([w.issue, w.title, w.step, w.stepTitle, w.note, w.line, agentWorkBusy(w)], [undefined, "服务端", "第 2/4 步", undefined, "实现: 接口写好", "第 2/4 步 · 工作中", true]);
+  assert.equal(w.fresh, true, "心跳此刻的进度, 右栏不按在线状态写离线");
+  const n = agentWorkOf({ bot: { id: BOT, progress: { ...progress, issue: 807, title: "无卡进度", url: "https://x/807" } }, cards: [] })!;
+  assert.deepEqual([n.issue, n.title, n.url, n.stepTitle, n.line], [807, "#807 无卡进度", "https://x/807", "服务端", "#807 · 第 2/4 步 · 工作中"]);
+  const bare = agentWorkOf({ bot: { id: BOT, progress: { state: "working", ckpt: { phase: "test", text: "跑单测", at: 1 }, at: 1 } }, cards: [] })!;
+  assert.deepEqual([bare.title, bare.note, bare.line], ["跑单测", undefined, "工作中"], "标题就是检查点时不再重复一行");
+  const carded = agentWorkOf({ bot: { id: BOT, card: card(12, 1), progress }, cards: [] })!;
+  assert.deepEqual([carded.issue, carded.fresh], [12, undefined], "有卡用卡");
+});
