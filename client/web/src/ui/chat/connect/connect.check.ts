@@ -2,7 +2,7 @@
 import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName, connectPlaceOf, connectChoiceText, connectScopeHint } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
-import { CONNECT_QUOTA_ERROR, connectQuotaWarn, connectSendLabel } from "@hx-aioa/protocol";
+import { CONNECT_QUOTA_ERROR, connectQuotaWarn, connectSendLabel, connectRoute, connectTaskOf } from "@hx-aioa/protocol";
 import { CLOUD_QUOTA_TEXT, CONNECT_PROGRESS_STATUS, CONNECT_STEP_STATE_TEXT, cloudQuotaChip, cloudQuotaLeft, connectProgress, connectProgressLine, connectProgressStatus } from "@hx-aioa/protocol";
 import { targetQuota } from "../info/model";
 import { credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, slotOf, unused, type Cred } from "./connect-model";
@@ -16,6 +16,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 ok(kindOf("local", "poll") === "local", "本地 Agent 不看云的模式");
 ok(kindOf("cloud", "user") === "cloud-user" && kindOf("cloud", "poll") === "cloud-poll", "云 Agent 两种模式");
+// 任务框只属于定时巡群 (#779): 本地与用户触发接入后在群里 @ 它派活, 颁发请求不带任务
+ok(connectTaskOf(connectRoute("local")) === null && connectTaskOf(connectRoute("cloud-user")) === null, "本地与用户触发没有任务框");
+ok(connectTaskOf(connectRoute("cloud-poll"))?.required === true && connectTaskOf(connectRoute("cloud-poll", "push"))?.required === true, "定时巡群 (完整接入与仅推送) 任务必填");
+ok(!("task" in connectTokenBody("cloud-user", "1001", "Grok", "grok")), "用户触发的颁发请求不带任务");
 
 // 名称 (#586): 默认产品名, 避开群里已有的; 校验非空与长度
 ok(agentBaseName("cloud-user", "hark") === "Hark" && agentBaseName("local", "codex") === "Codex" && agentBaseName("local", "other") === "本地 Agent", "默认名的底是产品名, 其他用种类名");
@@ -65,7 +69,7 @@ ok(connectSummary("cloud-user", {}, "hark") === "有效期 默认", "Hark 不接
 ok(same(connectTokenBody("cloud-user", "1001", "Grok", "grok", { ttl: ["7"] }, true), { kind: "cloud-user", name: "Grok", scope: { kind: "room", channel: "1001" }, perms: ["read", "listen", "send"], mention: { mode: "self" }, product: "grok", workspace: true }), "接工作区: 带 workspace, 不带有效期");
 ok(same(connectTokenBody("cloud-user", "1001", "Hark", "hark", { perms: ["send", "read"] }, true).perms, ["read", "send"]), "Hark 接工作区只有读与发 (归档), 同服务端");
 ok(connectTokenBody("local", "1001", "Codex", "codex", {}, true).workspace === undefined, "本地 Agent 不带 workspace");
-ok(connectNoteOf("cloud-user", "hark") === "在 Hark 对话里发需求, 它在那里回复" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "", "Hark 标在 Hark 对话里发需求, 其他用户触发照旧");
+ok(connectNoteOf("cloud-user", "hark") === "在 Hark 对话里发需求, 它在那里回复" && connectNoteOf("cloud-user", "grok") === "接入后在群里 @ 它下指令" && connectNoteOf("local", "codex") === "接入后在群里 @ 它下指令", "Hark 标在 Hark 对话里发需求, 其他用户触发与本地 Agent 写在群里 @ 它 (#779)");
 ok(connectNoteIsLimit("cloud-user", "hark") && !connectNoteIsLimit("cloud-user", "grok") && !connectNoteIsLimit("local", "codex"), "只有 Hark 的说明画成提示条");
 ok(workspaceIssueError(502)?.includes("hxoad") && workspaceIssueError(409)?.includes("映射") && workspaceIssueError(500) === null, "502 / 409 就地说明, 其他照服务端原话");
 ok(connectCanRotate("网关没送到: Hark 拒绝了请求 (403)", { accountId: "a" }) && !connectCanRotate("网关没送到: x", {}) && !connectCanRotate("别的错", { accountId: "a" }), "网关没送到且有账号才给换 IP 再接入 (#651)");
@@ -153,8 +157,8 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   const opt = connectOptionsOf("cloud-user", "hark", false, place);
   ok(opt[0]!.id === "scope" && same(opt[0]!.choices.map((c) => c.label), ["本群", "本项目", "本工作区"]), "范围在高级设置最前, 没有域就不列本域");
   ok(connectOptionsOf("cloud-user", "hark", false).every((o) => o.id !== "scope") && connectOptionsOf("cloud-poll", undefined, false, place).every((o) => o.id !== "scope"), "只有本群或定时巡群时不出范围");
-  ok(same(connectTokenBody("cloud-user", "1002", "Hark", "hark", { scope: ["project"] }, false, undefined, "", place).scope, { kind: "project", id: "j:dev" }), "选本项目按项目颁发");
-  ok(same(connectTokenBody("cloud-user", "1002", "Hark", "hark", { scope: ["domain"] }, false, undefined, "", place).scope, { kind: "room", channel: "1002" }), "群不在域里退回本群");
+  ok(same(connectTokenBody("cloud-user", "1002", "Hark", "hark", { scope: ["project"] }, false, undefined, place).scope, { kind: "project", id: "j:dev" }), "选本项目按项目颁发");
+  ok(same(connectTokenBody("cloud-user", "1002", "Hark", "hark", { scope: ["domain"] }, false, undefined, place).scope, { kind: "room", channel: "1002" }), "群不在域里退回本群");
   ok(connectSummary("cloud-user", { scope: ["workspace"] }, "hark", false, place).startsWith("范围 本工作区 · "), "摘要带范围");
 }
 console.log(`connect.check: ${n} 项通过`);

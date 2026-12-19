@@ -5,6 +5,7 @@ import type { AgentFace } from "./agent-face";
 import type { AgentTemplate } from "./agent-connect";
 import type { ChatAgent } from "./chat";
 import type { PromptId } from "./prompts";
+import type { ProgressCard } from "./progress-card";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
 export const CTX_TOKEN_PREFIX = "hxc_";
@@ -497,8 +498,8 @@ export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
-// joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean };
+// joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者); card: 它在本群最新一张未完成的进度卡 (切点 agent.work.card, #779)
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 // taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };

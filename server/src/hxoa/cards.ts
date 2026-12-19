@@ -123,8 +123,13 @@ export function obsOfStatus(m: Mapping, s: MappingStatus, act: HxoaActivity | nu
   });
 }
 
-/** 切点 vcs.pr.event 上 hxoa 插件的一层: PR 正文 Closes #N 指向的开着的卡 (映射主人收得到这个仓库的事件) 填 PR, 合入收卡。 */
+/** 切点 vcs.pr.event 上 hxoa 插件的一层: PR 正文 Closes #N 指向的开着的卡 (映射主人收得到这个仓库的事件) 填 PR, 合入收卡; agent.work.card: 里层没给时取这把令牌在本群最新一张开着的卡。 */
 export const CARD_ASPECTS: GrantAdvices<HxoaHub> = {
+  "agent.work.card": async (hub, jp, next) => {
+    const r = await next();
+    const row = r.card ? null : hub.cards.openIn(jp.input.channel, jp.input.grant.id)[0];
+    return row ? { card: row.card } : r;
+  },
   "vcs.pr.event": async (hub, jp, next, ctx) => {
     const x = jp.input;
     const before = await next();

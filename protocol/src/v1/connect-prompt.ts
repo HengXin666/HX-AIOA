@@ -32,11 +32,10 @@ export const connectRouteOfPrompt = (id: string): ConnectRoute | undefined => SK
 /** 这种接法能不能选网关账号直送。 */
 export const connectGateway = (r: ConnectRoute): boolean => CONNECT_SPECS[r].gateway;
 
-// 面板里的任务框 (#693): 所有种类都有, 写的是主人原话, 原样嵌进接入语; 定时巡群必填, 其余可不写
+// 面板里的任务框 (#693): 只有定时巡群有, 写的是主人原话, 原样嵌进接入语, 必填; 本地与用户触发接入后在群里 @ 它派活, 不写任务 (#779)
 export type ConnectTaskField = { label: string; hint: string; required: boolean };
 const POLL_TASK: ConnectTaskField = { label: "每轮做什么", hint: "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声", required: true };
-const TOKEN_TASK: ConnectTaskField = { label: "要它做什么", hint: "比如: 帮我盯这个群里的报错, 有人 @ 你时先读前文再回复; 不写就只在被 @ 时按群里的话干活", required: false };
-export const connectTaskOf = (r: ConnectRoute): ConnectTaskField => (CONNECT_SPECS[r].taskRequired ? POLL_TASK : TOKEN_TASK);
+export const connectTaskOf = (r: ConnectRoute): ConnectTaskField | null => (CONNECT_SPECS[r].taskRequired ? POLL_TASK : null);
 
 // 怎么交给它 (#693): 有网关账号时两条路都给; 直接发送要选账号, 复制提示词就复制一句话并等接入
 export type ConnectVia = "send" | "copy";

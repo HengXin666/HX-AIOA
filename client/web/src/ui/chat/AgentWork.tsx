@@ -1,0 +1,82 @@
+import { agentWorkOf, parseProgressCard, POINT_AGENT_WORK, type AgentWork, type CtxChatBot, type ProgressCard } from "@hx-aioa/protocol";
+import { Button } from "@hx/ui/ui/button";
+import { Progress } from "@hx/ui/ui/progress";
+import { GitPullRequest } from "lucide-react";
+import { useMemo } from "react";
+import { chats } from "../../core/chats";
+import { EXTERNAL } from "../../core/constants";
+import type { KitBadge } from "../kit";
+import { KIT_BAR } from "../kit/tone";
+
+const PERCENT = 100;
+
+/** 本群已加载消息里的进度卡与发送者 (切点 ui.chat.agent.work 的入参之一); 卡换内容是同一条消息原地更新, 这里总是最新的。 */
+export function useThreadCards(channel: string): { from: string; card: ProgressCard }[] {
+  const items = chats.thread(channel)?.items;
+  return useMemo(
+    () =>
+      (items ?? []).flatMap((m) => {
+        const card = m.kind === "event" && !m.deleted && m.data?.progress ? parseProgressCard(m.data.progress) : null;
+        return card ? [{ from: m.source.id, card }] : [];
+      }),
+    [items],
+  );
+}
+
+/** 切点 ui.chat.agent.work (#779): 一个 Agent 在本群做的活, core 是协议 agentWorkOf。 */
+export const workOf = (bot: Pick<CtxChatBot, "id" | "card"> | undefined, id: string, cards: readonly { from: string; card: ProgressCard }[], live?: string): AgentWork | null =>
+  agentWorkOf({ bot: { id, ...(bot?.card ? { card: bot.card } : {}) }, cards, ...(live ? { live } : {}) });
+
+// HX-UI 进度条没有 info 档 (primary 落到前景色), 在做的条改用与状态词同一个语义令牌 text-sem-info 对应的 bg-sem-info
+const INFO_BAR = "[&>[data-slot=progress-indicator]]:bg-sem-info";
+
+/** 细进度条 (计划第几步), 颜色与状态词同色。 */
+function WorkProgress({ w, className }: { w: AgentWork; className: string }) {
+  const tone = w.state.tone;
+  return <Progress value={(w.ratio ?? 0) * PERCENT} size="sm" tone={KIT_BAR[tone]} aria-label={w.step} className={tone === "primary" ? `${className} ${INFO_BAR}` : className} />;
+}
+
+export function AgentWorkBar({ w }: { w: AgentWork }) {
+  if (w.ratio === undefined) return null;
+  return <WorkProgress w={w} className="mt-1.5" />;
+}
+
+/** 右栏 Agent 行的次行: "#12 · 第 3/4 步"; 状态只在行尾标签里说一次 (见 agentWorkBadge), 不与在线标签并排两个状态。 */
+export function AgentWorkSub({ w }: { w: AgentWork }) {
+  const head = w.line.slice(0, w.line.length - w.state.label.length).replace(/\s*·\s*$/, "");
+  return <span data-point={POINT_AGENT_WORK}>{head}</span>;
+}
+
+/** 右栏行尾标签: 需要你看一直显示; 其他状态在 Agent 在线或在干活时显示状态词, 离线时显示离线 (卡已经旧了)。 */
+export const agentWorkBadge = (w: AgentWork, online: boolean): KitBadge | null =>
+  w.state.key === "blocked" || online ? { text: w.state.label, tone: w.state.tone, ...(w.state.key === "working" ? { live: true } : {}) } : null;
+
+/** 工作中胶囊弹层里一行的下半: #N 标题 (最多两行, 点了开 issue), 细进度条, 第 n/m 步与 PR, 最近检查点或此刻动态。 */
+export function AgentWorkDetail({ w }: { w: AgentWork }) {
+  const title = <span className="line-clamp-2 min-w-0 break-words font-medium text-foreground">{w.title}</span>;
+  return (
+    <div className="mt-1 flex min-w-0 flex-col gap-1 text-xs" data-point={POINT_AGENT_WORK} data-agent-work={w.state.key}>
+      {w.url ? (
+        <a href={w.url} {...EXTERNAL} title={w.title} className="relative z-10 flex min-w-0 hover:underline" data-agent-work-issue="">
+          {title}
+        </a>
+      ) : (
+        title
+      )}
+      {(w.step || w.pr) && (
+        <div className="flex min-w-0 items-center gap-2">
+          {w.step && <WorkProgress w={w} className="min-w-0 flex-1" />}
+          {w.step && <span className="shrink-0 text-muted-foreground tabular-nums">{w.step}</span>}
+          {w.pr && (
+            <Button asChild size="xs" variant="outline" className="relative z-10 ml-auto shrink-0">
+              <a href={w.pr.url} {...EXTERNAL} data-agent-work-pr="">
+                <GitPullRequest />#{w.pr.number}
+              </a>
+            </Button>
+          )}
+        </div>
+      )}
+      {(w.stepTitle || w.note) && <span className="min-w-0 truncate text-muted-foreground">{w.note ?? w.stepTitle}</span>}
+    </div>
+  );
+}

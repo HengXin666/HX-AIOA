@@ -143,8 +143,8 @@ export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: Ag
   return connectOptionsOf(k, product, workspace, place).map((o) => `${o.label} ${all[o.id].flatMap((x) => o.choices.find((c) => c.value === x)?.label ?? []).join(" ")}`).join(" · ");
 }
 
-/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称, 高级设置与任务原话随请求提交; workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档); 网关账号只给能直送的接法 (#693)。 */
-export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false, target?: CtxGrantTarget, task = "", place: ConnectPlace = {}): CtxGrantCreate {
+/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交, 不带任务 (接入后在群里 @ 它派活, #779); workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档); 网关账号只给能直送的接法 (#693)。 */
+export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false, target?: CtxGrantTarget, place: ConnectPlace = {}): CtxGrantCreate {
   const all = connectValues(k, v);
   const ws = workspace && offersWorkspace(k, "online");
   const tgt = connectGateway(connectRoute(k)) ? target : undefined;
@@ -163,7 +163,6 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
     ...(product ? { product } : {}),
     ...(ws ? { workspace: true } : {}),
     ...(tgt ? { target: tgt } : {}),
-    ...(task.trim() ? { task: task.trim() } : {}),
   };
 }
 
@@ -206,9 +205,9 @@ export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace
   return k === "cloud-poll" || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices, wrap: true }, ...base];
 }
 
-/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 定时巡群选了账号时说接入语直送; 别的没有。 */
+/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发与本地 Agent 写在群里 @ 它 (没有任务框, #779); 定时巡群选了账号时说接入语直送。 */
 export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false): string =>
-  k === "cloud-poll" ? (picked ? CONNECT_TARGET_POLL_NOTE : "") : k !== "cloud-user" ? "" : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : CONNECT_USER_NOTE;
+  k === "cloud-poll" ? (picked ? CONNECT_TARGET_POLL_NOTE : "") : k === "local" ? CONNECT_USER_NOTE : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : CONNECT_USER_NOTE;
 
 // 接哪个账号 (#640): 主人已接入的网关里的云 Agent, 按网关分组; value 是 网关/Agent, 同名的默认选中
 export const CONNECT_TARGET_PICK = "接哪个账号";

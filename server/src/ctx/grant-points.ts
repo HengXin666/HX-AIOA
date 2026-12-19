@@ -73,6 +73,8 @@ export type GrantPoints = {
   "agent.workflow.route": { in: { run: WfRun; verdict: WfVerdict | null; review: string }; out: { route: WfRoute } };
   "vcs.pr.comment": { in: { uid: string; repo: string; number: number; body: string }; out: { posted: boolean; url?: string } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
+  // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的
+  "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard } };
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
   // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
   "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; at: number }; out: { cards: number } };
@@ -131,6 +133,7 @@ const RECORD = "agent.turn.record";
 const ADMIT = "agent.bridge.admit";
 const GUARD = "agent.read.guard";
 const CARD = "workspace.card.update";
+const WORK_CARD = "agent.work.card";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
 const WS_CTX = "workspace.context";
@@ -266,6 +269,9 @@ export const turnRecord = (core: Core, x: In<typeof RECORD>) => run(core, RECORD
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));
+
+/** 它在本群做什么 (#779): core: 没有卡。 */
+export const workCard = (core: Core, x: In<typeof WORK_CARD>) => run(core, WORK_CARD, x, async () => ({}));
 
 /** PR 事件: core: 什么也不改。 */
 export const prEvent = (core: Core, x: In<typeof PR>) => run(core, PR, x, async () => ({ cards: 0 }));

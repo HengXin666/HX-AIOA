@@ -63,6 +63,7 @@ export function KitRow({
   arrow = true,
   edit,
   onMenu,
+  below,
 }: {
   title: string;
   sub?: ReactNode;
@@ -94,6 +95,8 @@ export function KitRow({
   edit?: ReactNode;
   // 右键菜单 (useKitMenu 的 open(items), #535 context-menu.md)
   onMenu?: (e: MouseEvent) => void;
+  // 常驻次行下方 (同安卓 KitRow below, #779): 进度条与小链接; 里面要点的件自己加 relative z-10 盖过整行点击
+  below?: ReactNode;
 }) {
   const [on, setOn] = useState(false);
   const can = open !== undefined && open !== null && open !== false;
@@ -122,7 +125,7 @@ export function KitRow({
   const valued = value !== undefined && value !== null && value !== "";
   const mark2 = can ? <KitChevron open={on} /> : menu ? <ChevronDown aria-hidden className={ARROW} /> : href && external ? <ExternalLink aria-hidden className={ARROW} /> : onOpen && !danger && arrow ? <ChevronRight aria-hidden className={ARROW} /> : null;
   const row = (
-    <Item {...attrs} onContextMenu={onMenu} size={size} active={active} className={`${can || facts?.length ? "items-start" : ""} ${dim ? "opacity-60" : ""}`}>
+    <Item {...attrs} onContextMenu={onMenu} size={size} active={active} className={`${can || facts?.length || below ? "items-start" : ""} ${dim ? "opacity-60" : ""}`}>
       {media && <ItemMedia variant={icon ? "icon" : "default"}>{media}</ItemMedia>}
       <ItemContent>
         <ItemTitle title={title} className={danger ? "text-sem-danger" : undefined}>
@@ -134,6 +137,7 @@ export function KitRow({
             <KitFacts items={facts} inline />
           </ItemDescription>
         )}
+        {below}
       </ItemContent>
       {(valued || mark2 || !!badges?.length) && (
         <ItemMeta>
