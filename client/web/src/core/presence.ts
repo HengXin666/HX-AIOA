@@ -1,4 +1,4 @@
-import type { PresenceEntry } from "@hx-aioa/protocol";
+import { ctxWorkOf, type PresenceEntry } from "@hx-aioa/protocol";
 import { Emitter } from "./emitter";
 import { link } from "./link";
 
@@ -32,6 +32,16 @@ class PresenceStore {
   };
 
   stamp = (): number => this.version;
+
+  // 跨群此刻在工作的 Agent (#773, 侧栏左下角的全局进度): 只读推送帧里 typing 的工作状态; 快照按版本缓存, 给 useSyncExternalStore
+  private workCache: { v: number; list: { channel: string; entry: PresenceEntry }[] } = { v: -1, list: [] };
+  working = (): { channel: string; entry: PresenceEntry }[] => {
+    if (this.workCache.v === this.version) return this.workCache.list;
+    const now = Date.now();
+    const list = [...this.map].flatMap(([channel, p]) => p.typing.filter((e) => e.work && ctxWorkOf(e, now).state === "working").map((entry) => ({ channel, entry })));
+    this.workCache = { v: this.version, list };
+    return list;
+  };
 
   private bump(): void {
     const now = Date.now();

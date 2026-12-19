@@ -18,6 +18,9 @@ import { MessageText } from "./MessageText";
 // 带 face 的是回合卡 (#687): 整块画成 Agent 卡 (色条, 卡头状态, 常驻正文, 进行中一行, 小事实); 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段
 const STEP_STATUS: Record<MsgCardStep["status"], ToolStatus> = { running: "running", done: "success", error: "error" };
 const MEDIA_WAIT = "正在取";
+// 子消息头行 (#773): 正文按第几条数, 其余写种类
+const SUB_REPLY = "回复";
+const SUB_LABEL: Record<Exclude<MsgCardPart["type"], "markdown">, string> = { steps: "操作", media: "附件", note: "提示" };
 const MEDIA_GONE = "没取到";
 // 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次
 const NOW_TICK_MS = 30_000;
@@ -227,6 +230,32 @@ function Part({ p, turn }: { p: MsgCardPart; turn: boolean }) {
  * 回合卡 (#687, 切点 ui.message.card): 卡顶是引用 (回的哪条), 卡头首行是这回合回的那句 (至多两行), 次行状态词, 右侧 "更新于" 与 执行记录 (#712, 两端同位置), 正文按网关原始顺序 (每段左上淡色时间),
  * 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。时间与动态都是服务端盖的字段, 这里只读。
  */
+/**
+ * 回合卡里的多轮回复画成子消息 (#773): 左侧一条细线串起这一回合的每一段, 每段一个圆点 + 头行 (第几条回复 / 操作 / 附件 / 提示, 出现与更新时间);
+ * 还在做时最后一个圆点是强调色。数据仍是 MsgCard.parts, 不改形状。
+ */
+function TurnThread({ parts, live, now }: { parts: MsgCardPart[]; live: boolean; now: number }) {
+  let n = 0;
+  return (
+    <ol className="flex min-w-0 flex-col gap-3 border-l border-sem-border pl-4" data-slot="turn-thread">
+      {parts.map((p, i) => {
+        const head = p.type === "markdown" ? `${SUB_REPLY} ${++n}` : SUB_LABEL[p.type];
+        const last = i === parts.length - 1;
+        return (
+          <li key={i} className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub">
+            <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${last && live ? "bg-sem-info" : "bg-sem-text-muted"}`} />
+            <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
+              <span className="font-medium">{head}</span>
+              <PartTime t={p} now={now} />
+            </span>
+            <Part p={p} turn />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: MsgCardFace; quote?: ReactNode; channel?: string }) {
   const now = useNow(NOW_TICK_MS);
   const [record, setRecord] = useState(false);
@@ -252,12 +281,7 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
             )}
           </>
         }
-        body={card.parts.map((p, i) => (
-          <div key={i} className="flex min-w-0 flex-col gap-1">
-            <PartTime t={p} now={now} />
-            <Part p={p} turn />
-          </div>
-        ))}
+        body={<TurnThread parts={card.parts} live={!!face.live} now={now} />}
         now={
           face.live
             ? {

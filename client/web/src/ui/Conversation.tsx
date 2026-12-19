@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, type CtxChatBot } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { AgentIcon } from "./kit";
@@ -18,6 +18,7 @@ import { DeleteConfirm, SelectBar } from "./chat/SelectBar";
 import { canFavorite, deleteKind } from "./chat/msg-perms";
 import { railOf, tasksIn, waitingOf } from "./chat/chat-tasks";
 import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
+import { AgentChat } from "./chat/MentionDelivery";
 import { useAnswer } from "./agent/useAnswer";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
 import { ChatImages, isImage } from "./MessageParts";
@@ -121,7 +122,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 页头次行: 人数, 云 Agent 在听, 本地 Agent 在读 (#351)
   const bots = useChatBots(channel);
   // 输入框上方的工作轨 (#712): 工作中的桥接 / 读写 Agent 与它此刻在做什么; 头像只读服务端解析的 agent.face (#711)
-  const agentRail = workRail(typing).map((r) => ({ id: r.id, text: r.text, face: <AgentFaceView face={bots?.find((b) => b.id === r.id)?.face} name={r.name} size="sm" seed={r.id} /> }));
+  // 点胶囊里的一行打开和它的临时窗口 (#773): 看进展与回复
+  const [talk, setTalk] = useState<CtxChatBot | null>(null);
+  const agentRail = workRail(typing).map((r) => {
+    const bot = bots?.find((b) => b.id === r.id);
+    return { id: r.id, name: r.name, text: r.text, face: <AgentFaceView face={bot?.face} name={r.name} size="sm" seed={r.id} />, ...(bot ? { onOpen: () => setTalk(bot) } : {}) };
+  });
   const listeningNames = pres.listening.map((l) => l.name);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots?.filter((b) => b.joined))].filter(Boolean).join(" · ");
   // 操作权限按群身份 (#416, 对照安卓 GroupHandler.actions); 主账号在服务端也算所有群的管理员
@@ -232,6 +238,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           extras={extras}
         />
       )}
+      {talk && <AgentChat channel={channel} bot={talk} name={talk.name} onClose={() => setTalk(null)} />}
       {todoDetail}
       {answerDialog}
       {connect && who && <AgentConnect channel={channel} onClose={() => setConnect(false)} canPoll={who.accountOwner} />}

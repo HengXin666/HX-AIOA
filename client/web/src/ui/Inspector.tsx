@@ -10,7 +10,7 @@ import { RailAgents } from "./chat/MentionDelivery";
 import { MEMBERS_LABEL } from "./chat/mention-groups";
 import { useChatBots, useChatPolls } from "../core/ctx";
 import { MENTION_AGENTS_LABEL } from "@hx-aioa/protocol";
-import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
+import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_AGENTS, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { Hero } from "./chat/info/InfoPage";
 import { openInfo, useInfoWho } from "./chat/info/who";
 import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_FACE, KitOverlay } from "./kit";
@@ -91,8 +91,8 @@ function Members({ channel, total, who }: { channel: string; total: number; who:
   return (
     <>
       {agents > 0 && (
-        <Section title={MENTION_AGENTS_LABEL} count={String(agents)}>
-          <RailAgents channel={channel} />
+        <Section title={MENTION_AGENTS_LABEL} count={String(agents)} action={agents > RAIL_AGENTS ? <SeeAll channel={channel} page="agents" /> : undefined}>
+          <RailAgents channel={channel} limit={RAIL_AGENTS} />
         </Section>
       )}
       <Section title={MEMBERS_LABEL} count={`${total} 人${online !== undefined ? ` · ${online} 在线` : ""}`} action={

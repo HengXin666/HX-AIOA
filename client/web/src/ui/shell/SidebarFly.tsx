@@ -1,11 +1,11 @@
 import { DM_PROJECT_NAME, type TaskSnapshot } from "@hx-aioa/protocol";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
-import { Popover, PopoverAnchor, PopoverContent } from "@hx/ui/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
 import { Activity, AtSign, BellRing, CheckCheck, Inbox, ListChecks, type LucideIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { useAttention, useChats, useFeed } from "../../app/hooks";
+import { useAttention, useChats, useFeed, useWorkingAgents } from "../../app/hooks";
 import { link } from "../../app/router";
 import { chats, textOf, titleOf } from "../../core/chats";
 import { useNotifyView } from "../../core/notify";
@@ -17,7 +17,8 @@ import { useAnswer } from "../agent/useAnswer";
 import { choicesOf } from "../agent/task-opts";
 import { ago } from "../chat/agent-status";
 import { shortTime } from "../ChatList";
-import { KitAvatar, KitQuiet, KitRow, KitRowGroup } from "../kit";
+import { KitAvatar, KitOrbit, KitQuiet, KitRow, KitRowGroup } from "../kit";
+import { AgentFace } from "../chat/AgentFace";
 import { useBell } from "../bell/use-bell";
 
 // 侧栏的右侧弹层 (#736): 需要我 / 进行中 / 收件箱都从侧栏右缘向右弹出, 只列真数据, 不改当前页; 点里面的一条才跳转
@@ -306,3 +307,58 @@ export function UnreadBadge({ n }: { n: number }) {
   );
 }
 
+
+// 侧栏左下角头像行上方的全局进度 (#773): 各群此刻在工作的 Agent, 头像都转光环; 点开逐个列出 (哪个群, 在做什么), 点一行进那个群; 没有不画
+const WORK_FACES = 3;
+export function AgentWorkItem() {
+  const all = useWorkingAgents();
+  const [open, setOpen] = useState(false);
+  useChats();
+  if (!all.length) return null;
+  const label = `${all.length} 个 Agent 工作中`;
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <SidebarMenuButton tooltip={label} aria-label={label} className="gap-2" data-agent-work="">
+              <span className="flex shrink-0 items-center gap-1">
+                {all.slice(0, WORK_FACES).map(({ channel, entry }) => (
+                  <KitOrbit key={`${channel}:${entry.id}`} running>
+                    <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
+                  </KitOrbit>
+                ))}
+              </span>
+              <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{label}</span>
+            </SidebarMenuButton>
+          </PopoverTrigger>
+          <PopoverContent side="right" align="end" sideOffset={12} className="w-80 p-1" data-agent-work-pop="">
+            <KitRowGroup empty={false}>
+              {all.map(({ channel, entry }) => {
+                const meta = chats.meta(channel);
+                return (
+                  <KitRow
+                    key={`${channel}:${entry.id}`}
+                    size="sm"
+                    lines={2}
+                    title={entry.name}
+                    sub={[meta ? titleOf(meta) : "", entry.work?.live ?? ""].filter(Boolean).join(" · ")}
+                    media={
+                      <KitOrbit running>
+                        <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
+                      </KitOrbit>
+                    }
+                    onOpen={() => {
+                      setOpen(false);
+                      location.hash = link("chat", channel);
+                    }}
+                  />
+                );
+              })}
+            </KitRowGroup>
+          </PopoverContent>
+        </Popover>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}

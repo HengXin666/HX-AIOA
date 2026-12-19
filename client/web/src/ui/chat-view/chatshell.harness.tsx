@@ -1,4 +1,6 @@
-import { PATH_AVATAR, PATH_SETTINGS } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, PATH_AVATAR, PATH_SETTINGS } from "@hx-aioa/protocol";
+import { link } from "../../core/link";
+import { presence } from "../../core/presence";
 import { useEffect, useState } from "react";
 import { setPane } from "../../app/hooks";
 import { chats } from "../../core/chats";
@@ -8,7 +10,7 @@ import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
 
-// ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料
+// ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料; &work=1 本群两个与别的群一个 Agent 在工作 (#773 输入框左上角胶囊与侧栏左下角全局进度)
 const params = new URLSearchParams(location.search);
 const CH = "1001";
 const MIN = 60_000;
@@ -59,6 +61,13 @@ async function boot(): Promise<void> {
   projects.enter("j:product");
   await chats.loadChats().catch(() => undefined);
   location.hash = `#/chat/${CH}`;
+  if (params.has("work")) {
+    presence.attach();
+    const due = Date.now() + CTX_BRIDGE_TIMEOUT_MS;
+    const w = (id: string, name: string, live: string) => ({ id, name, until: due, work: { state: "working" as const, due, live } });
+    link.frames.emit({ t: "presence", channel: CH, listening: [], typing: [w("ctx:h1", "恒心的 Hark", "正在执行 读取群文件"), w("ctx:c1", "小明的 Claude Code", "正在写回复")] });
+    link.frames.emit({ t: "presence", channel: "1002", listening: [], typing: [w("ctx:g1", "小雨的 Gemini", "正在执行 跑测试")] });
+  }
 }
 
 export default function ChatShellHarness() {

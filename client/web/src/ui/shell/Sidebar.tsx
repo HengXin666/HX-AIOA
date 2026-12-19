@@ -40,7 +40,7 @@ import { useMounts } from "../../core/slots";
 import { PAGE_SEG } from "../pview/Slot";
 import { NewProjectAction, ProjectTree, WorkspaceSwitcher } from "./ProjectTree";
 import { Recent } from "./Recent";
-import { InboxItem, StatusPair } from "./SidebarFly";
+import { AgentWorkItem, InboxItem, StatusPair } from "./SidebarFly";
 import { NAV, useNavKeys, type NavItem, type NavSub } from "./nav";
 import { Bell } from "../bell/Bell";
 
@@ -207,6 +207,7 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
       {edit && <IconPicker id={edit.id} title={edit.title} current={icons[edit.id]} fallback={edit.fallback} save={edit.save} onClose={() => setEdit(null)} />}
       {menu.node}
       <SidebarFooter className="px-2 pb-2">
+        <AgentWorkItem />
         <Me />
       </SidebarFooter>
       {resize && <ResizeEdge resize={resize} />}
