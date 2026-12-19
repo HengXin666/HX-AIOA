@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,7 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
@@ -36,10 +39,8 @@ import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.HxUi
 import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KIT_ALBUM_MAX
-import com.hengxin.aioa.kit.KitAgentCard
 import com.hengxin.aioa.kit.KitAlbum
 import com.hengxin.aioa.kit.KitAlbumTile
-import com.hengxin.aioa.kit.KitFact
 import com.hengxin.aioa.kit.KitFold
 import com.hengxin.aioa.kit.KitGlow
 import com.hengxin.aioa.kit.KitGlowLook
@@ -47,9 +48,13 @@ import com.hengxin.aioa.kit.KitGlowTrigger
 import com.hengxin.aioa.kit.KitImage
 import com.hengxin.aioa.kit.KitImageViewer
 import com.hengxin.aioa.kit.KitNotice
-import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.ChatGroup
+import com.hengxin.aioa.kit.LiuliBubble
+import com.hengxin.aioa.kit.LiuliBubbleShape
 import com.hengxin.aioa.kit.LocalChatQuote
+import com.hengxin.aioa.kit.color
+import com.hengxin.aioa.kit.liuliBubbleMaterial
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
@@ -76,6 +81,10 @@ private val WAIT_W = 160.dp
 private val WAIT_H = 96.dp
 private val ICON = 14.dp
 private val ALBUM_W = 260.dp
+// 回合卡整列的宽 (同 Web 34rem 的手机版: 跟气泡最大宽), 子消息之间 4, 卡头各行 6
+private val SUB_GAP = 4.dp
+private val DOT = 8.dp
+private val LIVE_DOT = 12.dp
 private const val TIME_SP = 11
 // 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次, 同 Web
 private const val NOW_TICK_MS = 30_000L
@@ -122,7 +131,7 @@ fun MsgCardView(
 ) = Point(MsgCards.POINT) {
     val face = card.face
     if (face != null) {
-        TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap), modifier, onRecord, now ?: rememberTick())
+        TurnCard(card, face, TurnSlots(text, media, file, bitmap), modifier, onRecord, now ?: rememberTick())
     } else {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { card.parts.forEach { Part(it, fg, text, media) } }
     }
@@ -189,39 +198,73 @@ private fun TurnAlbum(run: List<MsgCardMedia>, slots: TurnSlots) {
     }
 }
 
+/** 一条子消息的气泡 (#782, 同 Web TurnSub): 连发组中间那种圆角 (靠头像一侧 6, 不接尾巴), 底与字取琉璃气泡材质。 */
 @Composable
-private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, now: Long) {
+private fun SubBubble(pad: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    val shape = remember { LiuliBubbleShape(ChatGroup.Mid, false) }
+    val mat = liuliBubbleMaterial(false)
+    Column(
+        Modifier.dropShadow(shape, LiuliBubble.shadow).background(mat.bg, shape).clip(shape)
+            .padding(horizontal = if (pad) LiuliBubble.padH else 6.dp, vertical = if (pad) LiuliBubble.padV else 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        content = content,
+    )
+}
+
+/** 每段一条子消息 (#773 #782): 正文, 操作, 图片画成连发的气泡, 出现 / 更新时间在气泡右下 (#712); 提示是气泡外的一行通知; 还在做时末尾一个气泡写此刻在做什么。 */
+@Composable
+private fun TurnBody(card: MsgCard, face: MsgCardFace, slots: TurnSlots, now: Long) {
     val c = Aioa.colors
-    // 默认展开最后两段与最后一条补充之后的段, 更早的收成一行预览, 点头行展开 / 收起 (#805, 同 Web)
+    val fg = liuliBubbleMaterial(false).fg
+    // 默认展开最后两段与最后一条补充之后的段, 更早的收成一行预览, 点了展开 / 收起 (#805, 同 Web)
     val lastIns = card.parts.indexOfLast { it is MsgCardPart.Note && it.ins != null }
     val openFrom = minOf(maxOf(0, card.parts.size - OPEN_LAST), if (lastIns < 0) card.parts.size else lastIns + 1)
-    card.parts.forEachIndexed { i, p ->
-        if (p is MsgCardPart.Note && p.ins != null) {
-            TurnInsert(p, now)
-            return@forEachIndexed
-        }
-        var open by rememberSaveable(i) { mutableStateOf(i >= openFrom) }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // 每段左上角一行淡色时间 (#712), 同 Web PartTime
-            Row(Modifier.clickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(if (open) "chevron-down" else "chevron-right", c.textSecondary, ICON)
-                MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
-                if (!open) Box(Modifier.weight(1f)) { Text(preview(p), c.textSecondary, SMALL_SP) }
+    Column(verticalArrangement = Arrangement.spacedBy(SUB_GAP)) {
+        card.parts.forEachIndexed { i, p ->
+            if (p is MsgCardPart.Note && p.ins != null) {
+                TurnInsert(p, now)
+                return@forEachIndexed
             }
-            if (open) when {
-                p is MsgCardPart.Md && p.fold -> FoldText { slots.text(p.text) }
-                p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
+            var open by rememberSaveable(i) { mutableStateOf(i >= openFrom) }
+            val time: @Composable () -> Unit = { MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) } }
+            if (!open) {
+                val row: @Composable () -> Unit = {
+                    Row(Modifier.clickable { open = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon("chevron-right", c.textSecondary, ICON)
+                        Box(Modifier.weight(1f, fill = false)) { Text(preview(p), c.textSecondary, SMALL_SP) }
+                        time()
+                    }
                 }
-                else -> Part(p, fg, slots.text, slots.media)
+                if (p is MsgCardPart.Note) row() else SubBubble { row() }
+                return@forEachIndexed
+            }
+            // 时间在气泡右下 (#712); 起初收起的段展开后旁边一个箭头收回去
+            val tail: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    time()
+                    if (i < openFrom) Box(Modifier.clickable { open = false }) { Icon("chevron-down", c.textSecondary, ICON) }
+                }
+            }
+            when (p) {
+                is MsgCardPart.Note -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Part(p, fg, slots.text, slots.media); tail() }
+                is MsgCardPart.Media -> SubBubble(pad = false) {
+                    MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
+                    Box(Modifier.align(Alignment.End).padding(horizontal = 6.dp)) { tail() }
+                }
+                else -> SubBubble {
+                    if (p is MsgCardPart.Md && p.fold) FoldText { slots.text(p.text) } else Part(p, fg, slots.text, slots.media)
+                    Box(Modifier.align(Alignment.End)) { tail() }
+                }
             }
         }
-    }
-    face.live?.let { live ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon("terminal", c.textSecondary, ICON)
-            Box(Modifier.weight(1f)) { KitGlow(trigger = KitGlowTrigger.Always, look = KitGlowLook.Ink) { Text(live, c.text, SMALL_SP) } }
-            face.liveAt?.let { Text(MsgCards.timeText(it, now), c.textSecondary, TIME_SP) }
+        face.live?.let { live ->
+            SubBubble {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spinner(LIVE_DOT, c.accent)
+                    Box(Modifier.weight(1f, fill = false)) { KitGlow(trigger = KitGlowTrigger.Always, look = KitGlowLook.Ink) { Text(live, fg, 14) } }
+                    face.liveAt?.let { Text(MsgCards.timeText(it, now), c.textSecondary, TIME_SP) }
+                }
+            }
         }
     }
 }
@@ -252,25 +295,33 @@ private fun TurnInsert(p: MsgCardPart.Note, now: Long) {
     }
 }
 
+/** 卡头次行 (#782, 同 Web): 状态点 + 状态词 · 更新于 X · 执行记录 (onRecord 给了才有)。 */
+@Composable
+private fun TurnHead(face: MsgCardFace, onRecord: (() -> Unit)?, now: Long) {
+    val c = Aioa.colors
+    val t = tone(face.tone)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (face.live != null) Spinner(LIVE_DOT, t.color(c.accent)) else Box(Modifier.size(DOT).clip(CircleShape).background(t.color(c.textSecondary)))
+        Text(face.label, t.color(c.text), SMALL_SP)
+        Text("· ${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", c.textSecondary, SMALL_SP)
+        if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
+    }
+}
+
 /**
- * 回合卡 (#687): 卡顶是引用 (消息行经 LocalChatQuote 交来), 卡头首行是这回合回的那句, 次行状态词, 右侧 "更新于" 与 执行记录 (#712, onRecord 给了才有, 同 Web),
- * 正文按网关原始顺序 (每段左上时间), 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。
+ * 回合卡 (#687 #782): 卡顶是引用 (消息行经 LocalChatQuote 交来, 发起人与原话; 没有引用时写这回合回的那句), 下一行状态与 "更新于" / 执行记录 (#712, 同 Web),
+ * 下面每段一条子消息气泡, 小事实一行淡字收尾。
  */
 @Composable
-private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, onRecord: (() -> Unit)?, now: Long) =
-    KitAgentCard(
-        face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = face.series,
-        facts = face.facts.map { (l, v) -> KitFact(l, v) },
-        // 卡头次行右侧 (同 Web head): 名字独占一行不截断, 次行 状态词 + "更新于" + 执行记录
-        head = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", Aioa.colors.textSecondary, TIME_SP)
-                if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
-            }
-        },
-        body = { TurnBody(card, face, fg, slots, now) },
-        quote = LocalChatQuote.current,
-    )
+private fun TurnCard(card: MsgCard, face: MsgCardFace, slots: TurnSlots, modifier: Modifier, onRecord: (() -> Unit)?, now: Long) {
+    val c = Aioa.colors
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LocalChatQuote.current?.invoke() ?: Text(face.title, c.textSecondary, SMALL_SP, maxLines = 2)
+        TurnHead(face, onRecord, now)
+        TurnBody(card, face, slots, now)
+        if (face.facts.isNotEmpty()) Text(face.facts.joinToString(" · ") { (l, v) -> "$l $v" }, c.textSecondary, TIME_SP)
+    }
+}
 
 private val RECORD_MAX_H = 560.dp
 

@@ -204,8 +204,8 @@ fun ChatMessage(
                         val body = content != null || msg.text.isNotEmpty()
                         if (agent && !body && status != null) AgentStatusLine(phase, status.batch, fg)
                         when {
-                            // 回合卡把引用画进卡顶: 只留发起人 (卡头已写回的那句), 点按同样跳回原消息
-                            content != null && msg.card -> CompositionLocalProvider(LocalChatQuote provides quote?.let { q -> @Composable { QuoteLine(q.copy(text = ""), fg, false, onQuote) } }) { content(fg) }
+                            // 回合卡把引用画进卡顶: 发起人与原话 (#782, 卡头不再重复回的那句), 点按同样跳回原消息
+                            content != null && msg.card -> CompositionLocalProvider(LocalChatQuote provides quote?.let { q -> @Composable { QuoteLine(q, fg, false, onQuote) } }) { content(fg) }
                             content != null -> content(fg)
                             msg.text.isEmpty() -> Unit
                             busy && phase is AgentPhase.Writing -> StreamText(msg.text, fg, true)
