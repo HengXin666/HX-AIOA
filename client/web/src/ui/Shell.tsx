@@ -15,6 +15,7 @@ import { SHELL_INSET } from "../core/constants";
 import { newVersion, reloadFresh, updateState } from "../core/version";
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { PageAlerts } from "./shell/PageAlerts";
+import { WhatsNew } from "./WhatsNew";
 import { AppSidebar, TopBar, useSidebarWidth } from "./shell/Sidebar";
 
 export type AreaProps = { loc: Loc; layout: Layout };
@@ -61,6 +62,7 @@ export function Shell() {
         className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}
       >
         <UpdateBar />
+        <WhatsNew />
         <TopBar area={loc.area} onSearch={() => setPalette(true)} />
         <div className="flex min-h-0 flex-1">
           <Lazy>

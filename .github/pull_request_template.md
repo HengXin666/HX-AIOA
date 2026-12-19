@@ -1,4 +1,3 @@
-<!-- hx-governance: managed v1 (由 HX-Workflows 仓库治理生成, 删掉这一行后不再自动覆盖) -->
 <!--
 PR 标题规则: `type(scope): 描述`, 例如 `feat(login): 支持扫码登录`.
 类型: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert. 标题行不超过 72 个字符.
@@ -9,6 +8,14 @@ PR 标题规则: `type(scope): 描述`, 例如 `feat(login): 支持扫码登录`
 ## 关联 Issue
 
 Closes #
+
+## 更新说明
+
+<!-- 写给用户看 (#787): 合入后自动弹给用户。1 到 3 条, "- " 开头, 每条 6 到 60 字, 写用户能感觉到的变化, 不写实现和内部用语 (反引号, 文件路径, #编号, feat(...) 前缀, 切点 / 接口 / 重构 等会被 notes-gate 拦下)。
+行首 "安卓:" / "Web:" 只给对应端, 不写给两端都发。没有用户能感知的变化写 "无"。
+例: - 引用一条 @ 了 Agent 的消息, 它也能收到你的补充 -->
+
+-
 
 ## 改动说明
 
