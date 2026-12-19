@@ -97,20 +97,11 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
   ];
   const quick = [reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
-  // 引用块: 普通消息在气泡里; 回合卡放进卡顶, 卡头已写这回合回的那句, 引用只留发起人
+  // 引用块: 普通消息在气泡里; 回合卡放在卡顶, 同样写发起人与原话 (#782: 卡头不再重复一遍回的那句)
   const quote = m.reply && (
     <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
-      {turn ? (
-        <span className="flex min-w-0 items-center gap-1">
-          <CornerUpLeft className="size-3 shrink-0" />
-          <span className="truncate">回复 {m.reply.src}</span>
-        </span>
-      ) : (
-        <>
-          <span className="truncate font-medium">{m.reply.src}</span>
-          <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
-        </>
-      )}
+      <span className="truncate font-medium">{m.reply.src}</span>
+      <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
     </button>
   );
   return (

@@ -1,5 +1,5 @@
 import { POINT_TURN_THREAD, PATH_CHAT_TURN_RECORD, TURN_RECORD_NONE, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes, type TurnRecord } from "@hx-aioa/protocol";
-import { ToolCall, type ToolStatus } from "@hx/ui/agent";
+import { StateDot, ToolCall, type StateDotState, type ToolStatus } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
@@ -9,20 +9,15 @@ import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
 import { openFile } from "../../core/files";
 import { useNow } from "../agent/gui/parts";
-import { KIT_ALBUM_MAX, KitAgentCard, KitAlbum, KitChevron, KitFold, KitGlow, KitImageViewer, KitLoading, KitNotice, KitOverlay, kitToast, type KitAlbumTile } from "../kit";
+import { KIT_ALBUM_MAX, KIT_TEXT, KitAlbum, KitChevron, KitFold, KitGlow, KitImageViewer, KitLoading, KitNotice, KitOverlay, kitToast, type KitAlbumTile, type KitTone } from "../kit";
 import { CloudMediaView } from "../cloudagent/Messages";
 import { FileView, useMediaSrcs } from "../MessageParts";
 import { MessageText } from "./MessageText";
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画: 正文, 折叠的操作, 图片与文件, 提示; 与安卓 chat/MsgCardView.kt 同排法
-// 带 face 的是回合卡 (#687): 整块画成 Agent 卡 (色条, 卡头状态, 常驻正文, 进行中一行, 小事实); 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段
+// 带 face 的是回合卡 (#687): 卡头 (引用, 状态, 更新于, 执行记录) 下面每段是一条子消息气泡 (#782); 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段
 const STEP_STATUS: Record<MsgCardStep["status"], ToolStatus> = { running: "running", done: "success", error: "error" };
 const MEDIA_WAIT = "正在取";
-// 子消息头行 (#773): 正文按第几条数, 其余写种类
-const SUB_REPLY = "回复";
-const SUB_LIVE = "进行中";
-const DOT_DONE = "bg-sem-text-muted";
-const SUB_LABEL: Record<Exclude<MsgCardPart["type"], "markdown">, string> = { steps: "操作", media: "附件", note: "提示" };
 const MEDIA_GONE = "没取到";
 // 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次
 const NOW_TICK_MS = 30_000;
@@ -228,74 +223,93 @@ function Part({ p, turn }: { p: MsgCardPart; turn: boolean }) {
   }
 }
 
+/** 状态词前的点 (DSH StateDot): 进行中转圈, 出错红, 完成绿, 其余灰。 */
+function stateDot(tone: KitTone, live: boolean): StateDotState {
+  if (live) return "ongoing";
+  return tone === "danger" ? "error" : tone === "warning" ? "warning" : tone === "success" ? "done" : "idle";
+}
+
 /**
- * 回合卡 (#687, 切点 ui.message.card): 卡顶是引用 (回的哪条), 卡头首行是这回合回的那句 (至多两行), 次行状态词, 右侧 "更新于" 与 执行记录 (#712, 两端同位置), 正文按网关原始顺序 (每段左上淡色时间),
- * 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。时间与动态都是服务端盖的字段, 这里只读。
+ * 一段就是一条子消息 (#773 #782): 正文, 操作, 图片照同一发送者连发的气泡画, 出现 / 更新时间在气泡右下 (#712); 提示是气泡外的一行通知。
+ * 不再画左侧细线, 圆点与 "回复 n / 附件" 头行。
  */
-/**
- * 回合卡里的多轮回复画成子消息 (#773): 左侧一条细线串起这一回合的每一段, 每段一个圆点 + 头行 (第几条回复 / 操作 / 附件 / 提示, 出现与更新时间);
- * 还在做时末尾多一条 进行中 (强调色圆点, 它此刻在做什么, 原来卡底那一行)。数据仍是 MsgCard.parts, 不改形状。切点 ui.chat.turn.thread 的 core。
- */
-function TurnThread({ parts, live, liveAt, now }: { parts: MsgCardPart[]; live?: string; liveAt?: number; now: number }) {
-  let n = 0;
+function TurnSub({ p, now }: { p: MsgCardPart; now: number }) {
+  const time = <PartTime t={p} now={now} />;
+  if (p.type === "note")
+    return (
+      <li className="flex w-full min-w-0 flex-col gap-1" data-slot="turn-sub" data-kind={p.type}>
+        <Part p={p} turn />
+        <span className="px-1">{time}</span>
+      </li>
+    );
+  const media = p.type === "media";
   return (
-    <ol className="flex min-w-0 flex-col gap-3 border-l border-sem-border pl-4" data-slot="turn-thread" data-point={POINT_TURN_THREAD}>
-      {parts.map((p, i) => {
-        const head = p.type === "markdown" ? `${SUB_REPLY} ${++n}` : SUB_LABEL[p.type];
-        return (
-          <li key={i} className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub">
-            <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
-            <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
-              <span className="font-medium">{head}</span>
-              <PartTime t={p} now={now} />
-            </span>
-            <Part p={p} turn />
-          </li>
-        );
-      })}
+    <li className={`aioa-msg-bubble relative flex w-fit max-w-full min-w-0 flex-col gap-1 text-sm leading-relaxed break-words ${media ? "p-1.5" : "px-3.5 py-2"}`} data-slot="turn-sub" data-kind={p.type}>
+      <Part p={p} turn />
+      <span className={`self-end ${media ? "px-1.5 pb-0.5" : ""}`}>{time}</span>
+    </li>
+  );
+}
+
+/** 子消息串 (切点 ui.chat.turn.thread 的 core): 还在做时末尾多一个气泡写上游此刻在做什么 (原卡底那一行), 右侧它变的时间。数据仍是 MsgCard.parts, 不改形状。 */
+function TurnThread({ parts, live, liveAt, now }: { parts: MsgCardPart[]; live?: string; liveAt?: number; now: number }) {
+  return (
+    <ol className="flex min-w-0 flex-col items-start gap-1" data-slot="turn-thread" data-point={POINT_TURN_THREAD}>
+      {parts.map((p, i) => (
+        <TurnSub key={i} p={p} now={now} />
+      ))}
       {live && (
-        <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-live">
-          <span aria-hidden className="absolute top-0.5 -left-[1.3rem] size-2 animate-pulse rounded-full bg-sem-info ring-2 ring-sem-card" />
-          <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
-            <span className="font-medium">{SUB_LIVE}</span>
-            {liveAt ? <span className="tabular-nums">{turnTime(liveAt, now)}</span> : null}
-          </span>
-          <KitGlow trigger="always" look="ink" className="text-sm">
+        <li className="aioa-msg-bubble flex w-fit max-w-full min-w-0 items-center gap-2 px-3.5 py-2 text-sm" data-slot="turn-live">
+          <StateDot state="ongoing" size={14} className="shrink-0" />
+          <KitGlow trigger="always" look="ink" className="min-w-0 truncate">
             {live}
           </KitGlow>
+          {liveAt ? <span className="shrink-0 text-[11px] text-sem-text-muted tabular-nums">{turnTime(liveAt, now)}</span> : null}
         </li>
       )}
     </ol>
   );
 }
 
+/**
+ * 回合卡 (#687 #782, 切点 ui.message.card): 顶上是引用 (回的哪条, 点了跳回; 没有引用时写这回合回的那句), 下一行 状态点 + 状态词 · 更新于 · 执行记录 (#712);
+ * 下面每段一条子消息气泡, 小事实一行淡字收尾。时间与动态都是服务端盖的字段, 这里只读。
+ */
 function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: MsgCardFace; quote?: ReactNode; channel?: string }) {
   const now = useNow(NOW_TICK_MS);
   const [record, setRecord] = useState(false);
   const upd = face.upd ?? face.at;
+  const live = !!face.live;
+  const tone = face.state.tone as KitTone;
   return (
-    <div className="w-[34rem] max-w-full" data-slot="turn-card">
-      <KitAgentCard
-        quote={quote}
-        title={face.title}
-        state={{ label: face.state.label, tone: face.state.tone, live: !!face.live }}
-        series={face.series}
-        facts={face.facts}
-        head={
-          <>
-            <time dateTime={new Date(upd).toISOString()} className="text-xs text-sem-text-muted tabular-nums" data-slot="turn-updated">
-              {TURN_UPDATED} {turnTime(upd, now)}
-            </time>
-            {channel && face.src && (
-              <Button variant="ghost" size="xs" className="text-sem-text-muted" onClick={() => setRecord(true)}>
-                <ScrollText />
-                {TURN_RECORD_TITLE}
-              </Button>
-            )}
-          </>
-        }
-        body={<TurnThread parts={card.parts} live={face.live} liveAt={face.liveAt} now={now} />}
-      />
+    <div className="flex w-[34rem] max-w-full min-w-0 flex-col gap-1.5" data-slot="turn-card">
+      <header className="flex min-w-0 flex-col gap-1.5" data-slot="turn-head">
+        {quote ?? (
+          <p className="aioa-msg-quote line-clamp-2 min-w-0 self-start" title={face.title}>
+            {face.title}
+          </p>
+        )}
+        <div className="flex min-w-0 items-center gap-1.5 px-0.5 text-xs text-sem-text-muted">
+          <StateDot state={stateDot(tone, live)} size={live ? 14 : 10} className="shrink-0" />
+          <span className={`shrink-0 font-medium ${KIT_TEXT[tone] || "text-sem-text"}`}>{face.state.label}</span>
+          <span aria-hidden>·</span>
+          <time dateTime={new Date(upd).toISOString()} className="truncate tabular-nums" data-slot="turn-updated">
+            {TURN_UPDATED} {turnTime(upd, now)}
+          </time>
+          {channel && face.src && (
+            <Button variant="ghost" size="xs" className="shrink-0 text-sem-text-muted" onClick={() => setRecord(true)}>
+              <ScrollText />
+              {TURN_RECORD_TITLE}
+            </Button>
+          )}
+        </div>
+      </header>
+      <TurnThread parts={card.parts} live={face.live} liveAt={face.liveAt} now={now} />
+      {!!face.facts.length && (
+        <p className="px-1 text-[11px] text-sem-text-muted tabular-nums" data-slot="turn-facts">
+          {face.facts.map((f) => `${f.label} ${f.value}`).join(" · ")}
+        </p>
+      )}
       {record && channel && face.src && <TurnRecordView channel={channel} seq={face.src} onClose={() => setRecord(false)} />}
     </div>
   );
