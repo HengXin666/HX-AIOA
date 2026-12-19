@@ -5,6 +5,8 @@ import { ActCtx, NowCtx, OpenCtx, useNowTicker, type PvOpen } from "./ctx";
 import { Nodes } from "./nodes";
 
 const MUTED = "py-3 text-xs text-muted-foreground";
+// 只有整页插槽的顶层段画成区块卡片; 别的插槽外框本身已是卡片
+const PAGE_SLOT = "app.page";
 
 function Board({ plugin, view, opts, bare }: { plugin: string; view: string; opts: ViewOpts; bare?: boolean }) {
   const v = usePluginView(plugin, view, opts);
@@ -17,7 +19,7 @@ function Board({ plugin, view, opts, bare }: { plugin: string; view: string; opt
         <div className="@container flex min-w-0 flex-col gap-3">
           {!bare && v.view.title && <h3 className="text-sm font-medium">{v.view.title}</h3>}
           {v.error && <p className="text-xs text-destructive">{v.error}</p>}
-          <Nodes nodes={v.view.nodes} />
+          <Nodes nodes={v.view.nodes} top={opts.slot === PAGE_SLOT} />
         </div>
       </NowCtx.Provider>
     </ActCtx.Provider>

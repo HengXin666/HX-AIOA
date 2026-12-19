@@ -50,10 +50,10 @@ export function KitBlock({
   );
 }
 
-/** 次要信息折叠段: 组头是一行 Item (标题, 摘要在次行), 点开看全部; 默认收起。 */
-export function KitFold({ title, summary, defaultOpen = false, children }: { title: ReactNode; summary?: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
+/** 次要信息折叠段: 组头是一行 Item (标题, 摘要在次行), 点开看全部; 默认收起。boxed: 页面顶层与 KitBlock 并排时自己是一张卡片。 */
+export function KitFold({ title, summary, defaultOpen = false, boxed, children }: { title: ReactNode; summary?: ReactNode; defaultOpen?: boolean; boxed?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
-  return (
+  const fold = (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <section className="min-w-0">
         <ItemGroup className="-mx-2">
@@ -75,6 +75,7 @@ export function KitFold({ title, summary, defaultOpen = false, children }: { tit
       </section>
     </Collapsible>
   );
+  return boxed ? <Card className="min-w-0 gap-0 px-5 py-2">{fold}</Card> : fold;
 }
 
 /** 不折叠的小节: 小标题 + 一行说明 + 内容 (区块里再分段用, 不再套卡片)。 */

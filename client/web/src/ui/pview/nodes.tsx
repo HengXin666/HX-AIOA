@@ -1,5 +1,5 @@
 import type { ViewCell, ViewNode } from "@hx-aioa/protocol";
-import { KitActions, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
+import { KitActions, KitBlock, KitFacts, KitFold, KitLink, KitMedia, KitNotice, KitQuiet, KitSection, KitStats, KitSteps, KitTable, KitTabs, KitText, type KitCell } from "../kit";
 import { useContext } from "react";
 import { ActionButton, OpenCtx, TimeText } from "./ctx";
 import { ViewForm } from "./ViewForm";
@@ -12,12 +12,23 @@ import { ViewAttention, ViewCards, ViewChips, ViewDigest, ViewGroup, ViewRail } 
 /** 协议的格子转成 Kit 的格子: 时刻按 fmt 每秒走。 */
 export const cellsOf = (items: ViewCell[]): KitCell[] => items.map((c) => ({ label: c.label, value: c.time ? <TimeText t={c.time} /> : (c.value ?? "-"), tone: c.tone, hint: c.hint }));
 
-function Node({ n }: { n: ViewNode }) {
+// 自己就是卡片的节点: 段里有它们时段不再套 KitBlock, 免得卡片套卡片
+const CARDISH = new Set<ViewNode["t"]>(["cards", "group", "attention", "digest"]);
+const blocky = (n: Extract<ViewNode, { t: "section" }>) => !!n.title && !n.nodes.some((x) => CARDISH.has(x.t));
+
+/** top: 页面 (app.page) 的顶层; 这一层的段画成区块卡片 (KitBlock, 收起的是带框的 KitFold), 段里再分段才是 KitSection。 */
+function Node({ n, top }: { n: ViewNode; top?: boolean }) {
   const open = useContext(OpenCtx);
   switch (n.t) {
     case "section":
+      if (top && !n.fold && blocky(n))
+        return (
+          <KitBlock title={n.title} hint={n.summary}>
+            <Nodes nodes={n.nodes} />
+          </KitBlock>
+        );
       return n.fold ? (
-        <KitFold title={n.title} summary={n.summary}>
+        <KitFold title={n.title} summary={n.summary} boxed={top}>
           <Nodes nodes={n.nodes} />
         </KitFold>
       ) : (
@@ -85,12 +96,12 @@ function Node({ n }: { n: ViewNode }) {
   }
 }
 
-/** 一串节点, 竖排。 */
-export function Nodes({ nodes }: { nodes: ViewNode[] }) {
+/** 一串节点, 竖排; top 见 Node。 */
+export function Nodes({ nodes, top }: { nodes: ViewNode[]; top?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {nodes.map((n, i) => (
-        <Node key={`${n.t}-${i}`} n={n} />
+        <Node key={`${n.t}-${i}`} n={n} top={top} />
       ))}
     </div>
   );
