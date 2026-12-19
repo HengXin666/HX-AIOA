@@ -125,6 +125,11 @@ export class CtxStore {
     return this.sql.exec<{ gid: string }>("SELECT DISTINCT gid FROM ctx_bridge WHERE state = 'queued'").toArray().map((r) => r.gid);
   }
 
+  /** 本群在 seq 之前最近的一次转发 (#827): 新 @ 并不并进上一回合看它。 */
+  bridgeBefore(gid: string, room: string, seq: number): Bridge | null {
+    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND room = ? AND seq < ? ORDER BY seq DESC LIMIT 1", gid, room, seq).toArray()[0] ?? null;
+  }
+
   bridgeOf(gid: string, seq: number): Bridge | null {
     return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE gid = ? AND seq = ?", gid, seq).toArray()[0] ?? null;
   }

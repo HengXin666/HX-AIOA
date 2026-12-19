@@ -168,7 +168,7 @@ const WORK_CARDS: Record<string, CtxChatBot["card"]> = {
 };
 // &hxoa (#807): 两个外接 Agent 都没有进度卡, 服务端从 hxoa 心跳拼了此刻进度: 小明的助手分支认得出 #807, 小红的 Codex 认不出 issue (不在在线状态里, 靠进度进胶囊)
 const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
-  [MOCK_BOTS[0]!.id]: { issue: 807, state: "working", step: { done: 2, total: 5, title: "两端渲染" }, ckpt: { phase: "impl", text: "右栏次行接上无卡进度", at: NOW - MIN }, branch: "hxoa/aioa-807-progress", at: NOW - MIN },
+  [MOCK_BOTS[0]!.id]: { issue: 807, state: "working", step: { done: 2, total: 5, title: "两端渲染", items: ["读协议与切点", "服务端拼无卡进度", "两端渲染", "截图对照", "开 PR"] }, ckpt: { phase: "impl", text: "右栏次行接上无卡进度", at: NOW - MIN }, branch: "hxoa/aioa-807-progress", at: NOW - MIN },
   [MOCK_BOTS[1]!.id]: { state: "working", step: { done: 3, total: 7, title: "跑单测" }, ckpt: { phase: "test", text: "hxoa-dispatch 9 条全过", at: NOW - 3 * MIN }, branch: "hxoa/codex-9a14e957", at: NOW - 3 * MIN },
 };
 const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS;

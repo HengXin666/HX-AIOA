@@ -321,7 +321,7 @@ test("桥接盯梢: 两个回合各盯各的, 新回合先停不会连带结束�
   k.add("r1b", "assistant", "一的后续");
   await k.fire(k.store, t0 + BRIDGE_POLL_MS);
   const mine = t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`).map(legacyText);
-  assert.deepEqual(mine, ["二的首段", "一的首段\n\n一的后续"], "第一回合的后续接在第一回合那条上 (更新后排到最新), 不漏, 不串到第二回合");
+  assert.deepEqual(mine, ["一的首段\n\n@Hark 二\n\n二的首段\n\n一的后续"], "#827: 一还在跑时再 @ 并进同一张卡, 后续按顺序接上, 不漏");
 });
 
 // #691: R2 只实现 get; 行登记后按 size 造字节, keep=false 表示对象不在 (读不到)

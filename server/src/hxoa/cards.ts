@@ -8,6 +8,7 @@ import {
   ctxSourceId,
   issueOfBranch,
   issueOfText,
+  progressItems,
   progressText,
   sameCard,
   sessionViaOf,
@@ -34,7 +35,7 @@ import { laneState } from "./push-live";
 const CARD_ID_PREFIX = "card_";
 
 // Agent 的一次进度: 群工作区状态的一行, 加上 activity 才有的当前步骤标题与卡点; ws 用来核对 Hark 的群映射的是不是这个工作区
-export type AgentObs = MappedAgent & { ws: string; stepTitle?: string; blocker?: string };
+export type AgentObs = MappedAgent & { ws: string; stepTitle?: string; stepItems?: string[]; blocker?: string };
 
 async function sourceOf(core: Core, row: CardRow): Promise<SourceRef> {
   const g = core.ctx.store.grant(row.grant);
@@ -86,7 +87,7 @@ function agentEvent(a: AgentObs, since: number, now: number): ProgressAgentEvent
     kind: "agent",
     at: now,
     ...(a.state === "working" ? { working: true } : {}),
-    ...(a.planTotal ? { step: { done: a.planStep ?? 0, total: a.planTotal, ...(a.stepTitle ? { title: a.stepTitle } : {}) } } : {}),
+    ...(a.planTotal ? { step: { done: a.planStep ?? 0, total: a.planTotal, ...(a.stepTitle ? { title: a.stepTitle } : {}), ...(a.stepItems ? { items: a.stepItems } : {}) } } : {}),
     ...(ckpt ? { ckpt } : {}),
     ...(a.branch ? { branch: a.branch } : {}),
     ...(a.blocker ? { blocker: a.blocker } : {}),
@@ -110,7 +111,7 @@ async function harkCard(core: Core, hub: HxoaHub, conn: string, a: AgentObs, now
 /** 一批 Agent 进度 (推送心跳或轮询的群工作区状态): 每个连接令牌只有最新一张开着的卡跟进度; 没有卡的看是不是 Hark 的活。 */
 export async function observeAgents(core: Core, hub: HxoaHub, conn: string, obs: readonly AgentObs[], now: number): Promise<void> {
   for (const a of obs) {
-    if (a.stepTitle && a.planStep !== undefined) hub.live.stepTitle(conn, a.tok, a.planStep, a.stepTitle);
+    if (a.stepTitle && a.planStep !== undefined) hub.live.stepTitle(conn, a.tok, a.planStep, a.stepTitle, a.stepItems);
     const row = hub.cards.openOf(conn, a.tok)[0];
     if (!row) await harkCard(core, hub, conn, a, now);
     else if (a.last === undefined || a.last >= row.created) await applyCard(core, hub, row, agentEvent(a, row.created, now), now);
@@ -123,7 +124,8 @@ export function obsOfStatus(m: Mapping, s: MappingStatus, act: HxoaActivity | nu
     const lane = act?.agents.filter((l) => l.tok === a.tok && l.ws === m.ws).sort((x, y) => Date.parse(y.last) - Date.parse(x.last))[0];
     const title = lane?.plan?.steps[Math.min(lane.plan.done, lane.plan.steps.length - 1)];
     const blocker = lane?.attention[0]?.text;
-    return { ...a, ws: m.ws, ...(title ? { stepTitle: title } : {}), ...(blocker ? { blocker } : {}) };
+    const items = progressItems(lane?.plan?.steps);
+    return { ...a, ws: m.ws, ...(title ? { stepTitle: title } : {}), ...(items ? { stepItems: items } : {}), ...(blocker ? { blocker } : {}) };
   });
 }
 
@@ -140,7 +142,7 @@ export function liveProgress(hub: HxoaHub, grant: string, now: number): AgentPro
     })
     .sort((a, b) => b.at - a.at)[0];
   if (!hit) return null;
-  const { lane, at, branch, title } = hit;
+  const { lane, at, branch, title, items } = hit;
   const ck = lane.ckpt;
   const issue = issueOfBranch(branch) ?? issueOfText(ck?.decision);
   const known = issue ? hub.cards.openByIssue(issue)[0]?.card : undefined;
@@ -151,7 +153,7 @@ export function liveProgress(hub: HxoaHub, grant: string, now: number): AgentPro
     ...(known?.url ? { url: known.url } : {}),
     ...(known?.pr ? { pr: known.pr } : {}),
     state: block ? "blocked" : "working",
-    ...(lane.step && lane.step.total > 0 ? { step: { ...lane.step, ...(title ? { title } : {}) } } : {}),
+    ...(lane.step && lane.step.total > 0 ? { step: { ...lane.step, ...(title ? { title } : {}), ...(items ? { items } : {}) } } : {}),
     ...(ck ? { ckpt: { phase: ck.phase, text: ck.decision, at } } : {}),
     ...(branch ? { branch } : {}),
     ...(block ? { blocker: block } : {}),

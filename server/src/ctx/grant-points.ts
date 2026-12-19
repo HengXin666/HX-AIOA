@@ -55,6 +55,9 @@ export type GrantPoints = {
   // 补充 (#778): 人引用了一条消息 (ref) 没 @ 这把令牌, 算不算给它的补充; mentioned 是被引用那条 @ 了它, own 是那条就是它发的, hop 是这条的接力层数
   // core: hop 为 0 且 (mentioned 或 own); 算补充的再走 agent.mention.forward 转过去 (正文标 "补充"), 插件可放宽或收紧 (如只认它自己的回复)
   "agent.mention.supplement": { in: { grant: CtxGrant; channel: string; seq: number; by: string; hop: number; ref: { seq: number; mentioned: boolean; own: boolean } }; out: { supplement: boolean } };
+  // 新 @ 并进上一回合 (#827): 没有引用链可接时, turn 是本 Agent 在本群上一回合 (卡的去重键里那条 seq); running 是这条 @ 发出时它还在跑 (卡进行中或落定晚于这条),
+  // reset 是两者之间重置过接入 (#811); core: hop 为 0 且 running 且没 reset 才并进 turn (时间线插一条), 否则另开一回合
+  "agent.turn.merge": { in: { grant: CtxGrant; channel: string; seq: number; by: string; hop: number; turn: number; running: boolean; reset: boolean }; out: { merge: boolean } };
   // 定时巡群被 @ (#752, aop.md 第 4 节, 盘点 H7): 人发的消息 @ 了本群的定时巡群 Agent; title 是任务标题, prompt 是渲染好的转发正文 (提示词 agent-patrol-mention); handled 为真时这条记为已处理, 下一轮 next 不再给
   "agent.trigger.deliver": { in: { agent: ChatAgent; channel: string; seq: number; by: string; text: string; title: string; prompt: string }; out: { handled: boolean } };
   // 它对转发的回复以它的身份发回原群并引用 seq (#687): 一回合一张回合卡, step 是这次怎么改卡 (协议 TurnStep: 接部件, 换附件占位, 定稿); ok 为假时 text 是出错原因
@@ -127,6 +130,7 @@ const TEMPLATES = "agent.connect.templates";
 const STATUS = "agent.mention.status";
 const FORWARD = "agent.mention.forward";
 const SUPPLEMENT = "agent.mention.supplement";
+const MERGE = "agent.turn.merge";
 const MODE = "agent.grant.mode";
 const BRIDGE_RESET = "agent.bridge.reset";
 const TRIGGER_DELIVER = "agent.trigger.deliver";
@@ -253,6 +257,9 @@ export const forwardMention = (core: Core, x: In<typeof FORWARD>) => run(core, F
 
 /** 补充判定 (#778): core 只认人说的, 被引用那条 @ 了它或是它发的。 */
 export const supplementMention = (core: Core, x: In<typeof SUPPLEMENT>) => run(core, SUPPLEMENT, x, async (y) => ({ supplement: y.hop === 0 && (y.ref.mentioned || y.ref.own) }));
+
+/** 新 @ 并进还在跑的上一回合 (#827): core 只认人说的, 在跑且之间没重置。 */
+export const mergeTurn = (core: Core, x: In<typeof MERGE>) => run(core, MERGE, x, async (y) => ({ merge: y.hop === 0 && y.running && !y.reset }));
 
 /** 定时巡群被 @ (#752): core 不接, 照旧等下一轮 next (这条带 mentioned); 云 Agent 插件把接了网关账号的投进它建定时任务的对话。 */
 export const deliverTrigger = (core: Core, x: In<typeof TRIGGER_DELIVER>) => run(core, TRIGGER_DELIVER, x, async () => ({ handled: false }));
