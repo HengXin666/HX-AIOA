@@ -38,7 +38,8 @@ import java.util.Locale
 const val GH_QUOTA_TITLE = "GitHub 额度"
 private const val PATH = "api/v1/github/quota"
 private const val CACHE = "gh-quota"
-private const val PCT = 100
+// ResPins.kt 已有同包 internal PCT (100.0), 这里换名免得冲突
+private const val GH_PCT = 100
 private const val DAY_MS = 86_400_000L
 private const val HOUR_MS = 3_600_000L
 private const val METER_TICKS = 40
@@ -83,7 +84,7 @@ fun levelColor(level: String, c: AioaColors): Color = when (level) {
 private fun num(v: Double): String = String.format(Locale.US, if (v % 1.0 == 0.0) "%,.0f" else "%,.1f", v)
 
 /** 读数: 百分比, 缺权限 "?"。 */
-fun quotaPct(q: GhQuota): String = q.ratio?.let { "${(it * PCT).toInt()}%" } ?: "?"
+fun quotaPct(q: GhQuota): String = q.ratio?.let { "${(it * GH_PCT).toInt()}%" } ?: "?"
 
 fun quotaSub(q: GhQuota): String = when {
     q.used != null -> "本月 ${num(q.used)} / ${num(q.included.toDouble())} 分钟"
