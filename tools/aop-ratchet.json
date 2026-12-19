@@ -402,6 +402,7 @@
     "server/src/workflow/points.ts": "agent.workflow.start",
     "server/src/workflow/hook.ts": "agent.workflow.start",
     "server/src/gh/pr-comment.ts": "vcs.pr.comment",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TurnFolds.kt": "ui.chat.turn.fold",
     "protocol/src/v1/topic.ts": "topic.list.order",
     "protocol/src/v1/aop.ts": "agent.context.compose",
     "server/src/topic/store.ts": "topic.list.order",

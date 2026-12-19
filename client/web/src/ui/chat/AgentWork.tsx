@@ -1,8 +1,8 @@
-import { agentWorkOf, parseProgressCard, POINT_AGENT_WORK, type AgentWork, type CtxChatBot, type ProgressCard } from "@hx-aioa/protocol";
+import { agentWorkOf, parseProgressCard, POINT_AGENT_WORK, type AgentTodoState, type AgentWork, type CtxChatBot, type ProgressCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
-import { GitPullRequest } from "lucide-react";
-import { useMemo } from "react";
+import { Check, Circle, GitPullRequest, LoaderCircle } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
 import { chats } from "../../core/chats";
 import { EXTERNAL } from "../../core/constants";
 import type { KitBadge } from "../kit";
@@ -80,7 +80,35 @@ export function AgentWorkDetail({ w }: { w: AgentWork }) {
           )}
         </div>
       )}
-      {(w.stepTitle || w.note) && <span className="min-w-0 truncate text-muted-foreground">{w.note ?? w.stepTitle}</span>}
+      {w.todo ? <AgentTodo items={w.todo} /> : (w.stepTitle || w.note) && <span className="min-w-0 truncate text-muted-foreground">{w.note ?? w.stepTitle}</span>}
+      {w.todo && w.note && <span className="min-w-0 truncate text-muted-foreground">{w.note}</span>}
     </div>
+  );
+}
+
+// To Do 清单 (#827): 已做打勾变淡, 正在做的转圈加粗, 待做空心圈; 项多时只露正在做的前后几项
+const TODO_AROUND = 3;
+const TODO_ICON: Record<AgentTodoState, ReactNode> = {
+  done: <Check aria-hidden className="size-3.5 shrink-0 text-sem-success" />,
+  now: <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin text-sem-info motion-reduce:animate-none" />,
+  todo: <Circle aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />,
+};
+const TODO_TEXT: Record<AgentTodoState, string> = { done: "text-muted-foreground", now: "font-medium text-foreground", todo: "text-muted-foreground" };
+
+function AgentTodo({ items }: { items: NonNullable<AgentWork["todo"]> }) {
+  const at = Math.max(0, items.findIndex((t) => t.state === "now"));
+  const from = Math.max(0, at - TODO_AROUND);
+  const to = Math.min(items.length, at + TODO_AROUND + 1);
+  return (
+    <ol className="flex min-w-0 flex-col gap-1" data-agent-todo="">
+      {from > 0 && <li className="pl-5 text-muted-foreground">{`已做 ${from} 项`}</li>}
+      {items.slice(from, to).map((t, i) => (
+        <li key={from + i} className="flex min-w-0 items-center gap-1.5" data-todo={t.state}>
+          {TODO_ICON[t.state]}
+          <span className={`min-w-0 truncate ${TODO_TEXT[t.state]}`}>{t.text}</span>
+        </li>
+      ))}
+      {to < items.length && <li className="pl-5 text-muted-foreground">{`还有 ${items.length - to} 项`}</li>}
+    </ol>
   );
 }

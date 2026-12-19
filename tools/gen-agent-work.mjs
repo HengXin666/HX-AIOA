@@ -36,6 +36,8 @@ const CASES = [
   ["此刻进度只有检查点: 标题是检查点, 不重复写", { bot: { id: BOT, progress: { state: "working", ckpt: { phase: "test", text: "跑单测", at: 1 }, at: 1 } }, cards: [] }],
   ["有卡时卡优先, 不算此刻进度", { bot: { id: BOT, card: card(12, 1), progress: prog }, cards: [] }],
   ["此刻进度做完了不画", { bot: { id: BOT, progress: { ...prog, state: "done" } }, cards: [] }],
+  ["计划项画成 To Do: 前 done 项已做, 第 done 项正在做, 其余待做 (#827)", { bot: { id: BOT, card: card(827, 1, { step: { done: 2, total: 5, title: "写清单", items: ["读 issue", "改协议", "写清单", "补单测", "出截图"] } }) }, cards: [] }],
+  ["没有卡时此刻进度的计划项也画 (#827)", { bot: { id: BOT, progress: { ...prog, step: { done: 0, total: 2, title: "跑单测", items: ["跑单测", "推分支"] } } }, cards: [] }],
 ];
 
 const clean = (v) => JSON.parse(JSON.stringify(v));

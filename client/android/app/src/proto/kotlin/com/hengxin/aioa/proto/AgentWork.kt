@@ -17,9 +17,15 @@ data class AgentProgress(
     val at: Long = 0,
 )
 
+/** To Do 清单一项 (#827, 同协议 AgentWork.todo): state 是 done 已做, now 正在做, todo 待做。 */
+data class AgentTodo(val text: String, val state: String)
+
+/** 清单露出的一段 (同 Web AgentTodo): before 是上面收起的项数, after 是下面收起的项数。 */
+data class TodoWindow(val items: List<AgentTodo>, val before: Int, val after: Int)
+
 /**
  * 一行的显示模型 (同协议 AgentWork): title 是 "#12 标题", 没有 issue 时是当前那步, 检查点或分支; state 的 key 是进度卡状态;
- * step 是 "第 2/5 步", ratio 是协议的已完成比例 (done/total, 与样例逐例核对); fill 是安卓进度条填到哪 (正在做的第 n 步 n/m, 与 step 文字一致, #823 评审); note 是卡点, 最近检查点或此刻动态; line 是 "#12 · 第 2/5 步 · 工作中"; fresh 是服务端此刻的 hxoa 心跳 (不是卡)。
+ * step 是 "第 2/5 步", ratio 是协议的已完成比例 (done/total, 与样例逐例核对); fill 是安卓进度条填到哪 (正在做的第 n 步 n/m, 与 step 文字一致, #823 评审); note 是卡点, 最近检查点或此刻动态; line 是 "#12 · 第 2/5 步 · 工作中"; todo 是计划各项 (#827, 没上报计划项时为空); fresh 是服务端此刻的 hxoa 心跳 (不是卡)。
  */
 data class AgentWork(
     val title: String,
@@ -36,6 +42,7 @@ data class AgentWork(
     val note: String? = null,
     val pr: ProgressPr? = null,
     val fresh: Boolean = false,
+    val todo: List<AgentTodo> = emptyList(),
 )
 
 object AgentWorks {
@@ -44,6 +51,12 @@ object AgentWorks {
     private const val WORKING = "working"
     private const val BLOCKED = "blocked"
     private const val SEP = " · "
+    // To Do 清单各项状态 (同协议 AgentTodoState)
+    const val TODO_DONE = DONE
+    const val TODO_NOW = "now"
+    const val TODO_TODO = "todo"
+    // 项多时只露正在做的前后几项 (同 Web TODO_AROUND)
+    const val TODO_AROUND = 3
 
     fun of(c: ProgressCard): AgentProgress = AgentProgress(c.state, c.issue, c.title, c.url, c.step, c.branch, c.pr, c.ckpt, c.blocker, c.at)
 
@@ -70,7 +83,23 @@ object AgentWorks {
             ratio = s?.takeIf { step.isNotEmpty() }?.let { minOf(it.done, it.total).toFloat() / it.total },
             fill = s?.takeIf { step.isNotEmpty() }?.let { minOf(it.done + 1, it.total).toFloat() / it.total },
             note = note, pr = c.pr,
+            todo = s?.let { st -> st.items.orEmpty().mapIndexed { i, t -> AgentTodo(t, todoState(i, st.done, c.state)) } }.orEmpty(),
         )
+    }
+
+    // 同协议 workLine: 前 done 项与收了的卡算已做, 第 done 项正在做, 其余待做
+    private fun todoState(i: Int, done: Int, state: String): String = when {
+        i < done || state == DONE -> TODO_DONE
+        i == done -> TODO_NOW
+        else -> TODO_TODO
+    }
+
+    /** 同 Web AgentTodo: 只露正在做的前后 around 项, 没有正在做的从头露; 上下收起的项数另给。 */
+    fun window(todo: List<AgentTodo>, around: Int = TODO_AROUND): TodoWindow {
+        val at = todo.indexOfFirst { it.state == TODO_NOW }.coerceAtLeast(0)
+        val from = maxOf(0, at - around)
+        val to = minOf(todo.size, at + around + 1)
+        return TodoWindow(todo.subList(from, to), from, todo.size - to)
     }
 
     /**

@@ -32,6 +32,7 @@ const TURN_KEY = "bridge:";
 // 回合卡卡头: 那条 @ 开头的 @名字 去掉; 取不到正文时的标题
 const LEAD_MENTIONS = /^(@\S+\s*)+/;
 const TURN_TITLE = "回复";
+const titleOf = (ev?: Envelope | null): string => (ev && !ev.deleted ? legacyText(ev) : "").split("\n")[0]!.replace(LEAD_MENTIONS, "").trim() || TURN_TITLE;
 /** 转给它的正文: 只 @ 了它自己时去掉 "@名字" (按整个名字, 后面须是空白, 标点或结尾, "@Hark2" 与不带 @ 的同名文字都不算); 还 @ 了别人 (others) 时原样。 */
 export const dropSelfMention = (text: string, name: string, others = false): string => (others ? text : text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=$|[\\s,.!?，。:：])\\s*`, "g"), "").trim());
 
@@ -363,12 +364,11 @@ export class CtxService {
     core.presence.touch(room, now);
   }
 
-  /** 切点 agent.mention.reply 的 core (#687): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是那条 @ 的正文, 同一任务的补充并进原卡 (#805); 出错不往群里发 (状态行已写原因)。 */
+  /** 切点 agent.mention.reply 的 core (#687): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是起回合那条 @ 的正文, 同一任务的补充与在跑时再 @ 并进原卡 (#805 #827); 出错不往群里发 (状态行已写原因)。 */
   async reply(x: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }): Promise<{ posted: boolean }> {
     if (!x.ok) return { posted: false };
     const core = this.core();
-    const ask = core.store.bySeq(x.seq);
-    const title = (ask && !ask.deleted ? legacyText(ask) : "").split("\n")[0]!.replace(LEAD_MENTIONS, "").trim() || TURN_TITLE;
+    const title = (seq: number) => titleOf(core.store.bySeq(seq));
     // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文; 这个 Agent 关了 "回复按信息流展示" (#710) 就按原文
     const feeds: FeedData[] = [];
     const step: TurnStep = x.step.op !== "append" || x.grant.feed === false ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {

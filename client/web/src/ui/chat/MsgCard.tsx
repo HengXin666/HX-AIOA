@@ -1,4 +1,4 @@
-import { POINT_TURN_THREAD, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes } from "@hx-aioa/protocol";
+import { POINT_TURN_FOLD, POINT_TURN_THREAD, turnFoldLine, type TurnFoldBrief, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
@@ -21,9 +21,11 @@ const MEDIA_WAIT = "正在取";
 // 子消息头行 (#773): 正文按第几条数, 其余写种类
 const SUB_REPLY = "回复";
 const TURN_INSERT = "补充";
+const TURN_INSERT_WHO = "有人";
 const OPEN_LAST = 2;
 const SUB_LIVE = "进行中";
 const TURN_FOLD_CLOSE = "收起过程";
+const TURN_FOLD_CLOSE_ALL = "收起更早的回合";
 const DOT_DONE = "bg-sem-text-muted";
 const SUB_LABEL: Record<Exclude<MsgCardPart["type"], "markdown">, string> = { steps: "操作", media: "附件", note: "提示" };
 const MEDIA_GONE = "没取到";
@@ -205,15 +207,19 @@ function preview(p: MsgCardPart): string {
 }
 
 // 主人在回合中途的补充 (#805): 时间线上一个强调色的点, 写谁补充了什么, 一直展开
+// 用户补充靠右画成和自己发言同色的气泡, 与 Agent 的步骤分开 (#827)
 function TurnInsert({ p, now }: { p: Extract<MsgCardPart, { type: "note" }>; now: number }) {
   return (
-    <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-insert">
+    <li className="relative flex min-w-0 flex-col items-end gap-1.5 pl-8" data-slot="turn-insert">
       <span aria-hidden className="absolute top-0.5 -left-[1.35rem] size-2.5 rounded-full bg-sem-info ring-2 ring-sem-card" />
-      <span className="flex items-center gap-2 text-[11px] leading-none text-sem-info">
-        <span className="font-medium">{`${p.by || "有人"} ${TURN_INSERT}`}</span>
+      <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
+        <span className="font-medium text-sem-text">{p.by || TURN_INSERT_WHO}</span>
+        <span>{TURN_INSERT}</span>
         <PartTime t={p} now={now} />
       </span>
-      <p className="rounded-lg bg-sem-info/10 px-3 py-2 text-sm break-words text-sem-text">{p.text}</p>
+      <p data-mine="" className="aioa-msg-bubble max-w-[85%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words">
+        {p.text}
+      </p>
     </li>
   );
 }
@@ -313,6 +319,18 @@ export function MsgCardView({ card, quote, channel }: { card: MsgCard; quote?: R
       {card.parts.map((p, i) => (
         <Part key={i} p={p} turn={false} />
       ))}
+    </div>
+  );
+}
+
+/** 同一 Agent 更早的已结束回合收成一行 (#827): 收起时写个数与最近的标题, 点开在原位置展开 */
+export function TurnFoldRow({ briefs, open, onToggle }: { briefs: TurnFoldBrief[]; open: boolean; onToggle: () => void }) {
+  return (
+    <div className="flex min-w-0 justify-center px-4 py-1" data-slot="turn-fold-row" data-point={POINT_TURN_FOLD}>
+      <Button variant="ghost" size="xs" className="max-w-full min-w-0 text-sem-text-muted" aria-expanded={open} onClick={onToggle}>
+        <KitChevron open={open} />
+        <span className="truncate">{open ? TURN_FOLD_CLOSE_ALL : turnFoldLine(briefs)}</span>
+      </Button>
     </div>
   );
 }

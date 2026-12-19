@@ -49,7 +49,10 @@ private const val REPO = "https://github.com/HengXin666/HX-AIOA"
 private fun card(issue: Int, title: String, agent: String, state: String, step: ProgressStep?, at: Long, ckpt: ProgressCkpt? = null, pr: ProgressPr? = null, blocker: String? = null) =
     ProgressCard(issue, agent, state, title = title, url = "$REPO/issues/$issue", step = step, ckpt = ckpt, pr = pr, blocker = blocker, at = at)
 
-private val CODEX = card(789, "安卓: 接入窗口只给定时巡群任务框, 胶囊与 Agent 行显示进度", "Codex", "working", ProgressStep(3, 6, "画胶囊弹层"), NOW - 2 * MIN, ProgressCkpt("verify", "跑 AgentWorkTest", NOW - 2 * MIN), ProgressPr(820, "$REPO/pull/820"))
+// 计划项 (#827): 弹层行里画成 To Do 清单
+private val CODEX_PLAN = listOf("读 issue 与评论", "协议加 todo", "安卓显示模型", "画胶囊弹层", "补单测与样例", "出截图")
+private val LONG_PLAN = (1..12).map { "计划第 $it 项" }
+private val CODEX = card(789, "安卓: 接入窗口只给定时巡群任务框, 胶囊与 Agent 行显示进度", "Codex", "working", ProgressStep(3, 6, "画胶囊弹层", CODEX_PLAN), NOW - 2 * MIN, ProgressCkpt("verify", "跑 AgentWorkTest", NOW - 2 * MIN), ProgressPr(820, "$REPO/pull/820"))
 private val CLAUDE = card(775, "群文件按类型分组", "Claude Code", "blocked", ProgressStep(2, 4, "定分组规则"), NOW - 9 * MIN, blocker = "等你定压缩包算不算文档")
 private val HARK_NOW = AgentProgress("working", step = ProgressStep(0, 3, "读 issue 与评论"), ckpt = ProgressCkpt("research", "读 issue 与评论", NOW - MIN), at = NOW - MIN)
 
@@ -119,6 +122,13 @@ class AgentWorkShotTest {
     }
 
     @Test fun 胶囊弹层() = listOf(true, false).forEach { d -> shot("11-agent-work-pill", d) { WorkPillView(PILL, {}, {}) } }
+
+    /** To Do 清单 (#827): 项多时只露正在做的前后 3 项, 上下各一行收起。 */
+    @Test fun 计划清单() = listOf(true, false).forEach { d ->
+        val long = card(827, "安卓: 工作中弹层显示 Agent 计划清单", "Codex", "working", ProgressStep(6, 12, LONG_PLAN[6], LONG_PLAN), NOW - MIN)
+        val rows = listOf(PILL[0], WorkPillRow("ctx:codex2", "Codex", "", AgentWorks.of("ctx:codex2", long, null, emptyList()), true, AgentFace(product = "codex")))
+        shot("11-agent-work-todo", d) { WorkPillView(rows, {}, {}) }
+    }
 
     @Test fun 成员页Agent行() = listOf(true, false).forEach { d ->
         shot("11-agent-work-rail", d) { Column(Modifier.padding(horizontal = 12.dp, vertical = 16.dp)) { SectionTitle("Agent"); RailAgentsView(RAIL, {}) } }

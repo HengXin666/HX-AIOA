@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, agentWorkBusy, type CtxChatBot } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, agentWorkBusy, parseMsgCard, turnFoldBrief, turnFolds, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { AgentIcon } from "./kit";
@@ -35,10 +35,16 @@ import { isGroupChat } from "./chat/info/model";
 import { useInfoWho } from "./chat/info/who";
 import { useChatBots } from "../core/ctx";
 import { KitLoading } from "./kit";
+import { TurnFoldRow } from "./chat/MsgCard";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 // 回合卡 (#687) 自成一张, 前后都重新画头像与名字
 const isTurnCard = (m: Message): boolean => m.kind === "event" && Boolean((m.data?.card as { face?: unknown } | undefined)?.face);
+const turnCardOf = (m: Message): MsgCard | null => {
+  if (!isTurnCard(m) || m.deleted) return null;
+  const c = parseMsgCard((m.data as { card?: unknown } | undefined)?.card);
+  return c && typeof c !== "string" ? c : null;
+};
 type Fwd = { items: Message[]; mode: ForwardMode };
 
 // focus: 打开时要定位的消息 seq (收藏, 总览跳来)
@@ -54,6 +60,10 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [fwd, setFwd] = useState<Fwd | null>(null);
   const [removing, setRemoving] = useState<Message | null>(null);
+  // 同一 Agent 已结束的旧回合卡收在最新那张上面 (#827, 切点 ui.chat.turn.fold), 点开的那组记下最新卡的 seq
+  const [unfold, setUnfold] = useState<Set<number>>(() => new Set());
+  const folds = useMemo(() => turnFolds((thread?.items ?? []).map((m) => ({ seq: m.seq, from: m.source.id, card: turnCardOf(m) }))), [thread?.items]);
+  const foldOwner = useMemo(() => new Map([...folds.under].flatMap(([last, olds]) => olds.map((s) => [s, last] as const))), [folds]);
 
   useFaces();
   useEffect(() => {
@@ -206,9 +216,19 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined, card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
             const made = bySrc.get(m.seq);
             const mine = Boolean(me && m.by === me.id);
+            const foldLast = foldOwner.get(m.seq);
+            if (foldLast !== undefined && !unfold.has(foldLast)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
+            const olds = folds.under.get(m.seq);
             return (
               <Fragment key={m.id}>
                 {m.seq === jump.line && <UnreadLine />}
+                {olds && (
+                  <TurnFoldRow
+                    briefs={olds.flatMap((s) => { const c = turnCardOf(thread.items.find((x) => x.seq === s)!); return c ? [turnFoldBrief(c)] : []; })}
+                    open={unfold.has(m.seq)}
+                    onToggle={() => setUnfold((u) => (u.has(m.seq) ? new Set([...u].filter((x) => x !== m.seq)) : new Set([...u, m.seq])))}
+                  />
+                )}
                 <MessageItem
                   m={m}
                   mine={mine}

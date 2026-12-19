@@ -30,11 +30,13 @@ import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.ProgressBar
 import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.color
 import com.hengxin.aioa.kit.pointerTap
 import com.hengxin.aioa.proto.AgentFace
+import com.hengxin.aioa.proto.AgentTodo
 import com.hengxin.aioa.proto.AgentWork
 import com.hengxin.aioa.proto.AgentWorks
 import com.hengxin.aioa.proto.FaceTag
@@ -50,6 +52,14 @@ private const val CLOSE = "关闭"
 // 行尾 › (同成员页 Agent 行): 让人看出能点
 private const val CHEVRON = "chevron-right"
 private val CHEVRON_SIZE = 12.dp
+// 次行字号: 第几步, 检查点, 清单
+private const val SUB_SP = 12
+// To Do 清单 (#827, 同 Web AgentTodo): 已做打勾, 待做空心虚线圈 (kit 图标表没有 circle), 正在做转圈; 收起行与项文字对齐
+private const val TODO_CHECK = "check"
+private const val TODO_OPEN = "circle-dashed"
+private val TODO_ICON = 14.dp
+private val TODO_GAP = 6.dp
+private val TODO_ROW_GAP = 4.dp
 
 /** 胶囊里的一个 Agent: text 是在线状态的一行 ("名字: 此刻动态" / "名字 工作中", 只有卡时为空), work 是它在本群做的活, running 是此刻在干活。 */
 data class WorkPillRow(val id: String, val name: String, val text: String, val work: AgentWork?, val running: Boolean, val face: AgentFace = AgentFace())
@@ -70,7 +80,7 @@ fun AgentWorkBar(w: AgentWork, modifier: Modifier = Modifier, offline: Boolean =
     Box(modifier.width(BAR_W)) { ProgressBar(r, tone.color(Aioa.colors.text)) }
 }
 
-/** 弹层一行的下半: #N 标题 (最多两行, 点了开 issue), 细进度条与第 n/m 步, 有 PR 时行尾 #PR (点了开 PR), 最下一行最近检查点或此刻动态。 */
+/** 弹层一行的下半: #N 标题 (最多两行, 点了开 issue), 细进度条与第 n/m 步, 有 PR 时行尾 #PR (点了开 PR); 有计划项时下面是 To Do 清单 (#827, 代替当前那步一行), 最下一行最近检查点或此刻动态。 */
 @Composable
 fun AgentWorkDetail(w: AgentWork) {
     val c = Aioa.colors
@@ -80,12 +90,36 @@ fun AgentWorkDetail(w: AgentWork) {
             Text(w.title, c.text, 13, w.url?.let { u -> Modifier.pointerTap { uri.openUri(u) } } ?: Modifier, weight = FontWeight.Medium, maxLines = 2)
             if (w.step != null || w.pr != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AgentWorkBar(w)
-                w.step?.let { Text(it, c.textSecondary, 12) }
+                w.step?.let { Text(it, c.textSecondary, SUB_SP) }
                 Spacer(Modifier.weight(1f))
                 w.pr?.let { p -> HxButton("#${p.number}", { uri.openUri(p.url) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Xs, icon = "git-pull-request") }
             }
-            (w.note ?: w.stepTitle)?.let { Text(it, c.textSecondary, 12) }
+            if (w.todo.isNotEmpty()) AgentTodoList(w.todo)
+            (if (w.todo.isEmpty()) w.note ?: w.stepTitle else w.note)?.let { Text(it, c.textSecondary, SUB_SP) }
         }
+    }
+}
+
+/** To Do 清单: 已做打勾成功色, 字淡; 正在做转圈, 字加粗; 待做空心圈, 字淡; 项多时上下各一行 "已做 N 项" / "还有 N 项"。 */
+@Composable
+fun AgentTodoList(todo: List<AgentTodo>) {
+    val c = Aioa.colors
+    val win = AgentWorks.window(todo)
+    val fold = Modifier.padding(start = TODO_ICON + TODO_GAP)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(TODO_ROW_GAP)) {
+        if (win.before > 0) Text("已做 ${win.before} 项", c.textSecondary, SUB_SP, fold)
+        win.items.forEach { t ->
+            val now = t.state == AgentWorks.TODO_NOW
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TODO_GAP)) {
+                when (t.state) {
+                    AgentWorks.TODO_DONE -> Icon(TODO_CHECK, c.success, TODO_ICON)
+                    AgentWorks.TODO_NOW -> Spinner(TODO_ICON, c.info)
+                    else -> Icon(TODO_OPEN, c.textSecondary, TODO_ICON)
+                }
+                Text(t.text, if (now) c.text else c.textSecondary, SUB_SP, weight = if (now) FontWeight.Medium else FontWeight.Normal)
+            }
+        }
+        if (win.after > 0) Text("还有 ${win.after} 项", c.textSecondary, SUB_SP, fold)
     }
 }
 

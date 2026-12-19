@@ -368,3 +368,46 @@ export function turnText(card: MsgCard): string {
 
 /** 卡还装得下 (JSON 不超过 MAX_CARD_BYTES, 部件不超过 MAX_CARD_PARTS); 装不下时调用方另起下一张。 */
 export const turnFits = (card: MsgCard): boolean => card.parts.length <= MAX_CARD_PARTS && JSON.stringify(card).length <= MAX_CARD_BYTES;
+
+// 同一 Agent 已完成的回合卡只留最新一张 (#827), 具名切点 ui.chat.turn.fold: 入参 { items }, 结果 TurnFolds, core: turnFolds; 两端同规则
+export const POINT_TURN_FOLD = "ui.chat.turn.fold";
+export const TURN_FOLD_EARLIER = "更早";
+const TURN_FOLD_RESULT = 28;
+export const TURN_FOLD_STATE: Record<Exclude<MsgCardState, "going">, string> = { done: "完成", error: "出错" };
+export const TURN_FOLD_LAST = "最近";
+export type TurnFoldItem = { seq: number; from: string; card: MsgCard | null };
+/** hidden: 收起的卡; under: 最新那张卡的 seq -> 收在它上面的旧卡 (旧到新) */
+export type TurnFolds = { hidden: Set<number>; under: Map<number, number[]> };
+
+/** 每个 Agent 最新一张回合卡之前已结束 (完成或出错) 的回合卡收起来; 还在跑的旧卡照常显示。 */
+export function turnFolds(items: readonly TurnFoldItem[]): TurnFolds {
+  const by = new Map<string, TurnFoldItem[]>();
+  for (const it of items) if (it.card?.face) by.set(it.from, [...(by.get(it.from) ?? []), it]);
+  const hidden = new Set<number>();
+  const under = new Map<number, number[]>();
+  for (const list of by.values()) {
+    const last = list[list.length - 1]!;
+    const done = list.slice(0, -1).filter((it) => it.card!.state !== "going").map((it) => it.seq);
+    if (!done.length) continue;
+    done.forEach((s) => hidden.add(s));
+    under.set(last.seq, done);
+  }
+  return { hidden, under };
+}
+
+/** 收起的一回合: 标题, 结局, 结果一句 (最后一段文字或提示的首行, 截短; 主人插的补充不算)。 */
+export type TurnFoldBrief = { title: string; state: MsgCardState; result?: string };
+export function turnFoldBrief(c: MsgCard): TurnFoldBrief {
+  const last = [...c.parts].reverse().find((p): p is Extract<MsgCardPart, { type: "markdown" | "note" }> => (p.type === "markdown" || p.type === "note") && !(p.type === "note" && p.ins));
+  const line = last?.text.split("\n").map((x) => x.trim()).find(Boolean);
+  const result = line ? (line.length > TURN_FOLD_RESULT ? `${line.slice(0, TURN_FOLD_RESULT)}…` : line) : undefined;
+  return { title: c.face?.title ?? "", state: c.state, ...(result ? { result } : {}) };
+}
+
+/** 收起那一行 (#827): 个数, 完成几个出错几个, 最近一回合的结果 (没有就写标题)。 */
+export function turnFoldLine(briefs: readonly TurnFoldBrief[]): string {
+  const count = (["done", "error"] as const).map((k) => [TURN_FOLD_STATE[k], briefs.filter((b) => b.state === k).length] as const).filter(([, n]) => n > 0).map(([t, n]) => `${t} ${n}`);
+  const last = briefs[briefs.length - 1];
+  const tail = last ? `${TURN_FOLD_LAST}${last.state === "error" ? TURN_FOLD_STATE.error : ""}: ${last.result ?? last.title}` : "";
+  return [`${TURN_FOLD_EARLIER} ${briefs.length} 个回合`, count.join(", "), tail].filter(Boolean).join(" · ");
+}
