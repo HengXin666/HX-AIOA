@@ -97,7 +97,7 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
     ) : uid ? (
       <PersonAvatar uid={uid} name={name} size={CHAT_AVATAR_PX} />
     ) : (
-      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar, seed: m.source.id }} name={name} size={CHAT_AVATAR_PX} />
+      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={CHAT_AVATAR_PX} />
     );
   const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
   // 头像自己的菜单 (context-menu.md): 右键在指针处, 不会被当成右键消息

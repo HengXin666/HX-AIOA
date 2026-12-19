@@ -20,7 +20,7 @@ export const senderName = (s: SenderMeta) => s.alias ?? s.name;
 export const hasFace = (s: SenderMeta) => Boolean(s.avatar) || (Boolean(s.agent) && brandOf(agentKey(s)) !== null);
 const agentKey = (s: SenderMeta) => `${senderName(s)} ${s.name} ${s.sid}`;
 
-const senderFace = (s: SenderMeta): Face => (s.agent ? { kind: "agent", brand: agentKey(s), photo: s.avatar } : { kind: "other", photo: s.avatar });
+const senderFace = (s: SenderMeta): Face => (s.agent ? { kind: "agent", brand: agentKey(s), photo: s.avatar, seed: s.sid } : { kind: "other", photo: s.avatar });
 
 export function SenderFace({ s, size }: { s: SenderMeta; size: number }) {
   if (!hasFace(s)) return null;

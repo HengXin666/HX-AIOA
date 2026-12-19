@@ -73,7 +73,7 @@ export type GrantPoints = {
   // mint: 要发给这个 Agent 的 (网页指引, 转发, 派活), 授权颁发后才加的绑定补发连接令牌, 新令牌的明文放进结果
   // 接入 Agent 的头像 (#711): 本群在读的外接令牌与定时巡群各过一次, 结果随 GET /chats/{channel}/ctx 下发, 两端只画它; grant / sourceId 告诉切面是哪个
   "agent.face": { in: AgentFaceInput & { grant?: CtxGrant; sourceId?: string }; out: AgentFace };
-  // 第一次接入时给自己生成头像: 结果的 seed 存进令牌 (二次元头像种子, 协议 animeFace 画), avatar 是现成的图 id; 用户设过图的不调; 都不给就不生成
+  // 第一次接入时给自己生成头像: 结果的 seed 存进令牌 (头像种子, 两端按协议 animeAvatarIndex 选一张内置二次元头像), avatar 是现成的图 id; 用户设过图的不调; 都不给就不生成
   "agent.face.generate": { in: { grant: CtxGrant; now: number }; out: { seed?: string; avatar?: string } };
   // 谁能改接入 Agent 的名字与头像: by 是操作人; 结果随在读名单的 canEdit 下发, PATCH 只改名字与头像时也按它放行
   "agent.grant.profile": { in: { grant: CtxGrant; by: string }; out: { editable: boolean } };

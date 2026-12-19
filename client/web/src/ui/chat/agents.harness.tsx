@@ -35,6 +35,9 @@ const AT = q.has("at");
 const TURN = q.has("turn");
 // rawfeed=1 (#710): 两个 Agent 都关了 "回复按信息流展示" 之后的新回复: 恒心的 Hark 的回合卡里留着代码块原文, Codex 早报那条正文是推送的原文 (protocol/fixtures/feed/raw-off.json, 安卓截图同一份)
 const RAW = q.get("rawfeed") === "1";
+// noface (#757): 群里的人都没设头像, 截图对照真人画人形, 没头像的 Agent 画内置二次元头像
+const NOFACE = q.has("noface");
+const USER_FACE = "av_u";
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -111,7 +114,10 @@ mockApi(ME, (path, init) => {
     const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean };
     return { grant: { ...GRANT, ...p } };
   }
-  if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
+  if (path.startsWith(AVATAR_BASE)) {
+    const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
+    return NOFACE && id.startsWith(USER_FACE) ? undefined : mockAvatar(id);
+  }
   const at = path.indexOf(CHAT_SEG);
   if (at < 0) return undefined;
   const tail = path.slice(at + CHAT_SEG.length).split("/").slice(1).join("/");

@@ -80,7 +80,7 @@ private const val SKELETONS = 4
 private const val RECONNECT_MS = 5_000L
 private const val PERCENT = 100
 
-/** 进行中一条的头像: @我 用会话头像, 认得出的 Agent 用品牌, 其余用吉祥物。 */
+/** 进行中一条的头像: @我 用会话头像, Agent 任务认得出品牌用品牌, 认不出画二次元头像 (#757); 通知类事件画中性人形。 */
 @Composable
 private fun NeedFace(n: Need, size: Dp) {
     val brand = when (n) {
@@ -90,7 +90,8 @@ private fun NeedFace(n: Need, size: Dp) {
     when {
         n is Need.AtMe -> GroupAvatar(n.row.key, n.row.meta, size)
         brand != null -> BrandAvatar(brand, size)
-        else -> com.hengxin.aioa.kit.KitAvatar(n.id, size, com.hengxin.aioa.kit.Face.Agent(brand))
+        n is Need.Task -> com.hengxin.aioa.kit.KitAvatar(n.task.agent, size, com.hengxin.aioa.kit.Face.Agent(null))
+        else -> com.hengxin.aioa.kit.KitAvatar(n.id, size, com.hengxin.aioa.kit.Face.Other())
     }
 }
 
@@ -146,7 +147,7 @@ fun BusRoot(chat: ChatModel, needs: List<Need>, system: List<SystemItem>, sheet:
     }
     CompositionLocalProvider(LocalLiuli provides true) { Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().glassBackdrop(backdrop, CONTENT_LAYER)) {
-            HomeTopBar(view.titleOf(project), { open(BusPage.Me) }, rememberSelfPhoto(), Me.label, overline = view.workspaceOf(project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } }, seed = Me.uid ?: Me.label)
+            HomeTopBar(view.titleOf(project), { open(BusPage.Me) }, rememberSelfPhoto(), Me.label, overline = view.workspaceOf(project), lead = entered?.let { p -> { WsFace(p.icon.orEmpty(), p.name, TOP_FACE) } })
             Box(Modifier.padding(horizontal = PAGE_MARGIN)) { SearchCapsule("搜索会话, 文件, 指令", onSearch) }
             if (!chat.online && chat.loaded) Offline(chat)
             val err = g.error ?: g.directory.error ?: g.tags.error
