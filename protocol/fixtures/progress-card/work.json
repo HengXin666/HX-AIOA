@@ -656,5 +656,125 @@
     },
     "expect": null,
     "busy": false
+  },
+  {
+    "name": "计划项画成 To Do: 前 done 项已做, 第 done 项正在做, 其余待做 (#827)",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 827,
+          "title": "标题 827",
+          "url": "https://github.com/o/r/issues/827",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 2,
+            "total": 5,
+            "title": "写清单",
+            "items": [
+              "读 issue",
+              "改协议",
+              "写清单",
+              "补单测",
+              "出截图"
+            ]
+          },
+          "at": 1
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "issue": 827,
+      "title": "#827 标题 827",
+      "url": "https://github.com/o/r/issues/827",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 3/5 步",
+      "ratio": 0.4,
+      "stepTitle": "写清单",
+      "todo": [
+        {
+          "text": "读 issue",
+          "state": "done"
+        },
+        {
+          "text": "改协议",
+          "state": "done"
+        },
+        {
+          "text": "写清单",
+          "state": "now"
+        },
+        {
+          "text": "补单测",
+          "state": "todo"
+        },
+        {
+          "text": "出截图",
+          "state": "todo"
+        }
+      ],
+      "line": "#827 · 第 3/5 步 · 工作中",
+      "at": 1
+    },
+    "busy": true
+  },
+  {
+    "name": "没有卡时此刻进度的计划项也画 (#827)",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "progress": {
+          "state": "working",
+          "step": {
+            "done": 0,
+            "total": 2,
+            "title": "跑单测",
+            "items": [
+              "跑单测",
+              "推分支"
+            ]
+          },
+          "ckpt": {
+            "phase": "test",
+            "text": "跑单测",
+            "at": 5
+          },
+          "branch": "hxoa/oa_3-x",
+          "at": 5
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "title": "跑单测",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 1/2 步",
+      "ratio": 0,
+      "todo": [
+        {
+          "text": "跑单测",
+          "state": "now"
+        },
+        {
+          "text": "推分支",
+          "state": "todo"
+        }
+      ],
+      "line": "第 1/2 步 · 工作中",
+      "at": 5,
+      "fresh": true
+    },
+    "busy": true
   }
 ]

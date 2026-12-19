@@ -34,6 +34,7 @@ private fun AgentWork.toJson(): JSONObject = JSONObject().apply {
     put("line", line)
     put("at", at)
     if (fresh) put("fresh", true)
+    if (todo.isNotEmpty()) put("todo", JSONArray(todo.map { JSONObject().put("text", it.text).put("state", it.state) }))
 }
 
 class AgentWorkTest {
@@ -80,6 +81,22 @@ class AgentWorkTest {
         assertEquals("第 2/3 步 · 跑单测", AgentWorks.sub(p), "没有 issue 时次行带当前那步")
         assertEquals(2.0 / 3, p.fill!!.toDouble(), RATIO_EPS, "第 2/3 步填三分之二")
         assertEquals("工作中", AgentWorks.badge(p, online = false)?.text, "此刻进度一直显示")
+    }
+
+    @Test
+    fun 计划项画成ToDo() {
+        val items = (1..10).map { "第 $it 项" }
+        val w = AgentWorks.of("ctx:a", ProgressCard(827, "Codex", "working", step = ProgressStep(5, 10, items = items), at = 1), null, emptyList())!!
+        assertEquals(List(5) { AgentWorks.TODO_DONE } + AgentWorks.TODO_NOW + List(4) { AgentWorks.TODO_TODO }, w.todo.map { it.state })
+        val win = AgentWorks.window(w.todo)
+        assertEquals(listOf("第 3 项", "第 4 项", "第 5 项", "第 6 项", "第 7 项", "第 8 项", "第 9 项"), win.items.map { it.text }, "只露正在做的前后 3 项")
+        assertEquals(2, win.before, "上面收起已做 2 项")
+        assertEquals(1, win.after, "下面收起还有 1 项")
+        val short = AgentWorks.window(w.todo.take(4))
+        assertEquals(0, short.before)
+        assertEquals(0, short.after)
+        val none = AgentWorks.of("ctx:a", ProgressCard(1, "Codex", "working", step = ProgressStep(1, 3), at = 1), null, emptyList())!!
+        assertTrue(none.todo.isEmpty(), "没上报计划项时没有清单")
     }
 
     @Test
