@@ -91,7 +91,7 @@
                     "items": [
                       {
                         "label": "用在",
-                        "value": "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 兜底 (人与 Agent 是按种子组合的二次元头像 animeFace, 切点 ui.avatar.fallback; 群与工作区 / 项目 / 域是 PLACE_GLYPH); 一律圆形"
+                        "value": "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 兜底 (认不出品牌的 Agent 是按种子选的内置二次元头像 animeAvatarIndex, 切点 ui.avatar.fallback; 人与非账号来源是人形 FACE_GLYPH; 群与工作区 / 项目 / 域是 PLACE_GLYPH); 一律圆形"
                       },
                       {
                         "label": "别这样",
