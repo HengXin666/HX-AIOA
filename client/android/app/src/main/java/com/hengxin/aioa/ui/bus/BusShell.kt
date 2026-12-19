@@ -157,6 +157,7 @@ private fun Page(chat: ChatModel, page: BusPage, push: (BusPage) -> Unit, back: 
         }
         BusPage.Kind.SYSTEM -> SystemPage(system, back)
         BusPage.Kind.CLOUD -> CloudStation(back)
+        BusPage.Kind.GH_QUOTA -> com.hengxin.aioa.ui.res.GhQuotaPage(back)
         BusPage.Kind.PROJECT -> ProjectSettingsPage(chat, page.arg, back)
         BusPage.Kind.WORKSPACE -> {
             val context = LocalContext.current
