@@ -1,12 +1,12 @@
 import { composeTheme, type ThemeToken } from "@hx-aioa/protocol";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
-/** 群聊消息行的排法 (只有 Web): qq = 左右琉璃气泡 (#417, 默认, 主人要群聊氛围 #803), multica = 时间线 (头像 + 名字与时间一行, 正文不套气泡, 可选)。 */
+/** 群聊消息行的排法 (安卓 AppearancePrefs.chat 同名同值): qq = 左右琉璃气泡 (#417, 默认, 主人要群聊氛围 #803), multica = 时间线 (头像 + 名字与时间一行, 正文不套气泡, 可选)。 */
 export const CHAT_LOOKS = ["qq", "multica"] as const;
 export type ChatLook = (typeof CHAT_LOOKS)[number];
 export const CHAT_LOOK_DEFAULT: ChatLook = "qq";
 
-/** 用户外观 (#230), 前三个字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的; chat 只有 Web, null = 默认排法。 */
+/** 用户外观 (#230), 字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的; chat 为 null = 默认排法。 */
 export type Appearance = { accent: string | null; radius: number | null; compact: boolean; chat: ChatLook | null };
 export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false, chat: null };
 /** 生效的主题插件 (core.theme.base): 亮暗各一份, 契约 1.0 令牌名 -> 颜色。 */

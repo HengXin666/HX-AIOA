@@ -306,6 +306,14 @@ class MentionShotTest {
 
     @Test fun 投递状态_亮色() = shot(false, "09-mention-delivery-light") { DeliveryRoom() }
 
+    // Multica 排法下自己发的 @ 的投递状态也靠右 (同 Web MentionDelivery.tsx 两种排法都 items-end)
+    @Test fun 投递状态_Multica靠右() = shot(true, "09-mention-delivery-multica", {
+        onNodeWithText(FAILED.line).assertExists()
+        // 短的一行 (等它来取) 才看得出左右: 靠右时 "@名字 · " 在屏幕右半边, 跟正文靠左时贴着正文左缘
+        val chip = onNodeWithText("@${WAITING.name} · ").fetchSemanticsNode().boundsInRoot
+        assertTrue(chip.left > W * SCALE / 2, "投递状态靠右, 不跟正文靠左: left=${chip.left}")
+    }) { CompositionLocalProvider(LocalChatLook provides ChatLook.Multica) { DeliveryRoom() } }
+
     @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists(); onNodeWithText("Hark: 正在执行 generate_image · 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING, rail = BRIDGE_RAIL) }
 
     @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错: $FAIL_REASON", substring = true).assertExists(); onNodeWithText("${MentionState.FAILED.label}: $FAIL_REASON", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED, hark7(FAIL_REASON)) }

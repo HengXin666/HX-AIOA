@@ -78,6 +78,12 @@ object MsgCards {
     const val RECORD_DENIED = "只有接入它的人与能 @ 它的群成员能看执行记录"
     const val RECORD_OWNER = "接入人"
     const val RECORD_TURN = "这一回合"
+    // Multica 排法收起的过程 (#797, 同 Web MsgCard.tsx SUB_REPLY / SUB_LABEL / TURN_FOLD_CLOSE)
+    const val SUB_REPLY = "回复"
+    const val SUB_STEPS = "操作"
+    const val SUB_MEDIA = "附件"
+    const val SUB_NOTE = "提示"
+    const val TURN_FOLD_CLOSE = "收起过程"
     const val SEG_TURNS = "turns"
     const val SEG_RECORD = "record"
     private const val MINUTE = 60_000L
@@ -109,6 +115,18 @@ object MsgCards {
 
     private fun stamp(o: JSONObject?, k: String): Long? = (o?.opt(k) as? Number)?.toLong()?.takeIf { it > 0 }
     private fun times(o: JSONObject): MsgCardTimes = MsgCardTimes(stamp(o, "at"), stamp(o, "upd"))
+
+    /** Multica 排法收起的过程一行 (同 Web turnFoldSummary): 回复 N 段 · 操作 N 步 · 附件 · 提示, 没有的不写。 */
+    fun turnFoldSummary(parts: List<MsgCardPart>): String {
+        val replies = parts.count { it is MsgCardPart.Md }
+        val steps = parts.sumOf { (it as? MsgCardPart.Steps)?.steps?.size ?: 0 }
+        return listOfNotNull(
+            "$SUB_REPLY $replies 段".takeIf { replies > 0 },
+            "$SUB_STEPS $steps 步".takeIf { steps > 0 },
+            SUB_MEDIA.takeIf { parts.any { it is MsgCardPart.Media } },
+            SUB_NOTE.takeIf { parts.any { it is MsgCardPart.Note } },
+        ).joinToString(" · ")
+    }
 
     /** 相对时间 (同协议 turnAgo): 1 分钟内 "刚刚", 1 小时内 "N 分钟前", 更久 null。 */
     fun ago(at: Long, now: Long): String? {
