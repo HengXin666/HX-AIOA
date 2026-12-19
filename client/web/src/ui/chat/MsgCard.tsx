@@ -276,12 +276,12 @@ function TurnSub({ p, head, now, start }: { p: MsgCardPart; head: string; now: n
   return (
     <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub" data-open={open ? "" : undefined}>
       <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
-      <button type="button" className="flex min-w-0 items-center gap-2 text-left text-[11px] leading-none text-sem-text-muted hover:text-sem-text" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button variant="ghost" size="xs" className="-ml-2 h-auto max-w-full min-w-0 justify-start gap-2 py-0.5 text-[11px] leading-none font-normal text-sem-text-muted" aria-expanded={open} onClick={() => setOpen(!open)}>
         <KitChevron open={open} />
         <span className="font-medium">{head}</span>
         <PartTime t={p} now={now} />
         {!open && <span className="min-w-0 truncate text-sem-text-muted" data-slot="turn-preview">{preview(p)}</span>}
-      </button>
+      </Button>
       {open && <Part p={p} turn />}
     </li>
   );
