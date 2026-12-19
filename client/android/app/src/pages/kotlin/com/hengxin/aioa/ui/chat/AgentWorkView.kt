@@ -21,6 +21,7 @@ import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.Icon
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
@@ -46,6 +47,9 @@ private val FACE = 40.dp
 private val BAR_W = 128.dp
 private const val TITLE = "工作中"
 private const val CLOSE = "关闭"
+// 行尾 › (同成员页 Agent 行): 让人看出能点
+private const val CHEVRON = "chevron-right"
+private val CHEVRON_SIZE = 12.dp
 
 /** 胶囊里的一个 Agent: text 是在线状态的一行 ("名字: 此刻动态" / "名字 工作中", 只有卡时为空), work 是它在本群做的活, running 是此刻在干活。 */
 data class WorkPillRow(val id: String, val name: String, val text: String, val work: AgentWork?, val running: Boolean, val face: AgentFace = AgentFace())
@@ -58,11 +62,12 @@ private fun toneOf(t: FaceTag): KitTone = KitTone.entries.firstOrNull { it.key =
 /** 状态标签 (工作中 蓝且呼吸, 需要你看 黄)。 */
 fun workTag(w: AgentWork, t: FaceTag = w.state): KitTag = KitTag(t.text, toneOf(t), live = AgentWorks.live(w))
 
-/** 细进度条, 与状态同色, 各行同宽。 */
+/** 细进度条, 按正在做的第 n/m 步填 (与文字一致), 与状态同色, 各行同宽; offline 时行尾写离线, 条用中性色。 */
 @Composable
-fun AgentWorkBar(w: AgentWork, modifier: Modifier = Modifier) {
-    val r = w.ratio ?: return
-    Box(modifier.width(BAR_W)) { ProgressBar(r, toneOf(w.state).color(Aioa.colors.text)) }
+fun AgentWorkBar(w: AgentWork, modifier: Modifier = Modifier, offline: Boolean = false) {
+    val r = w.fill ?: return
+    val tone = if (offline) KitTone.Muted else toneOf(w.state)
+    Box(modifier.width(BAR_W)) { ProgressBar(r, tone.color(Aioa.colors.text)) }
 }
 
 /** 弹层一行的下半: #N 标题 (最多两行, 点了开 issue), 细进度条与第 n/m 步, 有 PR 时行尾 #PR (点了开 PR), 最下一行最近检查点或此刻动态。 */
@@ -86,7 +91,7 @@ fun AgentWorkDetail(w: AgentWork) {
 
 /**
  * 切点 ui.chat.work.pill 的弹层内容 (#773 #789, 同 Web ChatAgentRail): 每个在干活或卡在做 / 需要你看的 Agent 一行, 头像, 名字, 行尾状态标签;
- * 有活时下面是 AgentWorkDetail, 没有时次行写此刻动态; 点一行开和它的临时对话。App 用 KitOverlay 底部弹层包它。
+ * 有活时下面是 AgentWorkDetail, 没有时次行写此刻动态; 行尾 ›, 点一行开和它的临时对话。App 用 KitOverlay 底部弹层包它。
  */
 @Composable
 fun WorkPillView(rows: List<WorkPillRow>, onOpen: ((WorkPillRow) -> Unit)?, onClose: () -> Unit, modifier: Modifier = Modifier, photo: @Composable (String?) -> ImageBitmap? = { null }) {
@@ -102,6 +107,7 @@ fun WorkPillView(rows: List<WorkPillRow>, onOpen: ((WorkPillRow) -> Unit)?, onCl
                         r.name, if (w == null) r.text.removePrefix(r.name).trimStart(':', '：', ' ').ifEmpty { TITLE } else "",
                         subLines = 2, tags = listOfNotNull(w?.let(::workTag)),
                         lead = { KitAvatar(r.id, FACE, Face.Agent(faceBrand(r.face), photo(r.face.avatar))) },
+                        end = if (open == null) null else ({ Icon(CHEVRON, Aioa.colors.textSecondary, CHEVRON_SIZE) }),
                         below = detail,
                         onClick = open,
                     )

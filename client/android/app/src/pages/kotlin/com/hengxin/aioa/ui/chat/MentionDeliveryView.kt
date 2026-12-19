@@ -145,9 +145,11 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
         rows.sortedBy { it.state == RailState.NOT_JOINED }.forEach { r ->
             // 有活 (#789, 切点 ui.chat.agent.work): 次行换成 #N · 第 n/m 步, 下面细进度条, 行尾只一个标签 (需要你看与此刻进度总显示, 其余在线写状态词, 离线写离线)
             val w = r.work
+            val badge = w?.let { AgentWorks.badge(it, r.state == RailState.BUSY || r.state == RailState.ONLINE) }
             val tags = if (w == null) listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) })
-            else listOf(AgentWorks.badge(w, r.state == RailState.BUSY || r.state == RailState.ONLINE)?.let { workTag(w, it) } ?: railTag(r.state))
-            val bar: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = if (w == null || w.ratio == null) null else ({ Point(AgentWorks.POINT) { AgentWorkBar(w) } })
+            else listOf(badge?.let { workTag(w, it) } ?: railTag(r.state))
+            // 行尾写离线 (没有状态词) 时进度条用中性色, 与标签同色
+            val bar: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = if (w == null || w.fill == null) null else ({ Point(AgentWorks.POINT) { AgentWorkBar(w, offline = badge == null) } })
             KitRow(
                 r.name, if (w == null) keepWords(r.sub) else AgentWorks.sub(w), subLines = 2, tags = tags, facts = r.quota, dim = r.state == RailState.NOT_JOINED, below = bar,
                 lead = { KitAvatar(r.id, FACE, Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(r.face), photo(r.face.avatar))) },

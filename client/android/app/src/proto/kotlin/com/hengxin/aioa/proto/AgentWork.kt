@@ -19,7 +19,7 @@ data class AgentProgress(
 
 /**
  * 一行的显示模型 (同协议 AgentWork): title 是 "#12 标题", 没有 issue 时是当前那步, 检查点或分支; state 的 key 是进度卡状态;
- * step 是 "第 2/5 步", ratio 是进度条 0 到 1; note 是卡点, 最近检查点或此刻动态; line 是 "#12 · 第 2/5 步 · 工作中"; fresh 是服务端此刻的 hxoa 心跳 (不是卡)。
+ * step 是 "第 2/5 步", ratio 是协议的已完成比例 (done/total, 与样例逐例核对); fill 是安卓进度条填到哪 (正在做的第 n 步 n/m, 与 step 文字一致, #823 评审); note 是卡点, 最近检查点或此刻动态; line 是 "#12 · 第 2/5 步 · 工作中"; fresh 是服务端此刻的 hxoa 心跳 (不是卡)。
  */
 data class AgentWork(
     val title: String,
@@ -32,6 +32,7 @@ data class AgentWork(
     val step: String? = null,
     val stepTitle: String? = null,
     val ratio: Float? = null,
+    val fill: Float? = null,
     val note: String? = null,
     val pr: ProgressPr? = null,
     val fresh: Boolean = false,
@@ -67,6 +68,7 @@ object AgentWorks {
             issue = n, url = c.url,
             step = step.ifEmpty { null }, stepTitle = s?.title?.takeIf { step.isNotEmpty() && it.isNotEmpty() && it != title },
             ratio = s?.takeIf { step.isNotEmpty() }?.let { minOf(it.done, it.total).toFloat() / it.total },
+            fill = s?.takeIf { step.isNotEmpty() }?.let { minOf(it.done + 1, it.total).toFloat() / it.total },
             note = note, pr = c.pr,
         )
     }
