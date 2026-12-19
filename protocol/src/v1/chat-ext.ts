@@ -296,7 +296,7 @@ export function turnFace(card: MsgCard, head: TurnHead, end?: number, t: TurnLiv
   return { title: head.title.slice(0, MAX_CARD_SHORT), state: { label: TURN_STATE_LABEL[card.state], tone: TURN_STATE_TONE[card.state] }, series: viewSeriesOf(head.who), at: head.at, ...(end !== undefined ? { end } : {}), ...(t.upd ? { upd: t.upd } : {}), ...(card.state === "going" ? { live: t.live || TURN_LIVE, ...(t.live && t.liveAt ? { liveAt: t.liveAt } : {}) } : {}), ...(head.src ? { src: head.src } : {}), facts };
 }
 
-/** 回合卡走一步 (纯函数, 不改入参): 没有卡时从空卡开始; 落定后再 append 也照接 (迟到的回复), 状态不回退。 */
+/** 回合卡走一步 (纯函数, 不改入参): 没有卡时从空卡开始; 落定后再 append 也照接 (迟到的回复), 已完成不回退, 出错的回到进行中。 */
 export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, now: number): MsgCard {
   const parts: MsgCardPart[] = (prev?.parts ?? []).map((p) => (p.type === "media" ? { ...p, media: p.media.map((m) => ({ ...m })) } : p.type === "steps" ? { ...p, steps: [...p.steps] } : { ...p }));
   let state: MsgCardState = prev?.state ?? "going";
@@ -315,6 +315,8 @@ export function turnApply(prev: MsgCard | null, step: TurnStep, head: TurnHead, 
       } else pushPart(parts, stamped(p, now), parts.length, now);
     }
     if (step.parts.length) live.upd = now;
+    // 判了出错之后上游真回了 (#790): 回合没完, 卡回到进行中, 由盯梢再定稿; 已完成的不回退
+    if (step.parts.length && state === "error") [state, end] = ["going", undefined];
   } else if (step.op === "media") {
     for (const p of parts)
       if (p.type === "media" && p.media.some((m) => m.id === step.id)) {
