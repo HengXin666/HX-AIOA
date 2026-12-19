@@ -232,8 +232,7 @@ export class CtxService {
 
   /** 网关回调: replyTo 对上一次桥接转发就经切点 agent.mention.reply 发回原群, 返回 true (不再归档); 对不上返回 false。回调只说明第一条回复写完 (#681), 成功时进盯梢 (watching), 回合卡 (#687) 以首段的部件开张, 工作中继续到 bridgeEnd; ok 为假时 err 是出错原因。 */
   async bridged(gateway: string, mid: string, parts: MsgCardPart[], ok: boolean, err = ""): Promise<boolean> {
-    const b = this.store.bridgeByMid(gateway, mid);
-    const g = b && this.store.grant(b.gid);
+    const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g) return false;
     // 令牌已结束: 不再以它的身份发, 回合直接落定
     if (g.expires <= Date.now()) {
@@ -256,8 +255,7 @@ export class CtxService {
 
   /** 盯梢改回合卡 (#681 #687): 后续回复接在后面, 或首段的附件存好后换掉占位; 同首段走切点 agent.mention.reply; 回合已不在盯梢或令牌结束返回 false。 */
   async bridgeMore(gateway: string, mid: string, step: TurnStep): Promise<boolean> {
-    const b = this.store.bridgeByMid(gateway, mid);
-    const g = b && this.store.grant(b.gid);
+    const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || b.state !== "watching" || g.expires <= Date.now()) return false;
     try {
       if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step })).posted && step.op === "append") console.warn("桥接后续回复没发出去:", b.gid, b.seq);
@@ -270,8 +268,7 @@ export class CtxService {
 
   /** 回合还开着 (#712, 等回调或盯梢中, 没过时限) 且令牌没结束: 转发后看动态的 pre 盯梢每轮先问它。 */
   bridgeOpen(gateway: string, mid: string, now = Date.now()): boolean {
-    const b = this.store.bridgeByMid(gateway, mid);
-    const g = b && this.store.grant(b.gid);
+    const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     return !!b && !!g && g.expires > now && ctxBridgeTurnOpen(b, now);
   }
 
@@ -283,8 +280,7 @@ export class CtxService {
 
   /** 上游此刻在做什么 (#712): 记进转发记录 (进在线状态的 work.live), 经切点 agent.mention.reply 以 live 一步写到回合卡 (还没卡时开张); 回合不开着返回 false。 */
   async bridgeDoing(gateway: string, mid: string, live: string): Promise<boolean> {
-    const b = this.store.bridgeByMid(gateway, mid);
-    const g = b && this.store.grant(b.gid);
+    const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b || !g || g.expires <= Date.now() || !ctxBridgeTurnOpen(b, Date.now())) return false;
     if ((b.live ?? "") === live) return true;
     this.store.bridgeDoing(b, live);
@@ -296,18 +292,25 @@ export class CtxService {
     return true;
   }
 
+  /** 网关说会话还在跑 (#790): 等回调的截止从 now 再算 (已判出错的重开), 动态写它在做什么, 状态行仍是工作中不翻超时; 令牌结束或回合已不在等回调返回 false。 */
+  async bridgeAlive(gateway: string, mid: string, live: string, now = Date.now()): Promise<boolean> {
+    const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
+    if (!b || !g || g.expires <= now || (b.state !== "forwarded" && b.state !== "failed")) return false;
+    this.store.bridgeAlive(b, now);
+    if (!live || (b.live ?? "") === live || !(await this.bridgeDoing(gateway, mid, live))) await this.rework(b.room);
+    return true;
+  }
+
   /** 这一回合还在盯梢且令牌没结束: 盯梢每轮先问它, 否则就停。 */
   bridgeLive(gateway: string, mid: string): boolean {
-    const b = this.store.bridgeByMid(gateway, mid);
-    const g = b && this.store.grant(b.gid);
+    const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     return !!b && !!g && b.state === "watching" && g.expires > Date.now();
   }
 
   /** 盯梢停了 (下一条用户消息, 30 分钟没新回复, 取不到): 回合卡定稿 (state), 回合落定, 状态行里它消失。 */
   async bridgeEnd(gateway: string, mid: string, state: "done" | "error" = "done"): Promise<void> {
-    const b = this.store.bridgeByMid(gateway, mid);
+    const b = this.store.bridgeByMid(gateway, mid), g = b && this.store.grant(b.gid);
     if (!b) return;
-    const g = this.store.grant(b.gid);
     // 定稿只改已有的卡, 令牌结束了也改, 免得卡一直写着工作中
     if (g) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state } }).catch((e: unknown) => console.warn("回合卡定稿失败:", e));
     this.store.bridgeEnd(b);
@@ -418,7 +421,7 @@ export class CtxService {
       if (b?.state === "queued") return out("forwarded", b.live ? `${b.live}, ${MENTION_REASON.queued}` : MENTION_REASON.queued);
       // 盯梢中首段已发回, 就是已回复
       const st = b?.state === "watching" ? "replied" : b?.state;
-      return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, MENTION_REASON[st]);
+      return !st ? out("forwarded", MENTION_REASON.forwarding) : st === "failed" ? out("failed", b!.reason) : out(st, st === "forwarded" && b!.done ? MENTION_REASON.still : MENTION_REASON[st]);
     }
     const cause = this.store.causeOf(g.id, x.channel);
     return cause && cause.seq >= x.seq ? out("delivered") : out("waiting", MENTION_REASON.waiting);

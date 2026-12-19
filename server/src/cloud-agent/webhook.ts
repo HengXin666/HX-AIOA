@@ -4,7 +4,7 @@ import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
 import { pluginOff } from "../plugins/sdk/gate";
-import { nudgeBridge, watchBridge } from "./bridge-watch";
+import { nudgeBridge, sessionLive, watchBridge } from "./bridge-watch";
 import { bareId, listId, turnParts, turnReplies, watchCursor } from "./render";
 import type { CloudAgentHub } from "./plugin";
 import type { CloudAgentService, SentInput } from "./service";
@@ -98,17 +98,22 @@ async function archive(svc: CloudAgentService, core: Core, gateway: string, body
 }
 
 /** 回复对上一次桥接转发 (#672) 时以它的身份发回原群; 对不上返回 false。回调只说明第一条回复写完 (#681): 首段开张回合卡 (#687) 后登记盯梢, 后续回复由闹钟取回陆续接上卡; 登记不了就当场定稿。 */
-async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
+export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, gateway: string, body: HookBody, sent: { message_id: string; agent_id: string; account_id: string | null; project_id: string | null; text: string }): Promise<boolean> {
   const row = core.ctx?.store.bridgeByMid(gateway, sent.message_id);
   if (!core.ctx || !row) return false;
+  const status = str(body.status) || "done";
+  const ok = status !== "error" && status !== "interrupted";
+  // 已判出错的又回调成功 (#790): 上游其实没停, 重开回合, 下面按首段接上卡
+  const reopened = row.state === "failed" && ok && (await core.ctx.bridgeAlive(gateway, sent.message_id, ""));
   // 这一回合已开张 (同一 replyTo 又来回调, 逐条回调的网关 #756): 不在回调里取, 叫醒盯梢马上取并接上卡, 也不归档
-  if (row.state !== "forwarded") {
+  if (row.state !== "forwarded" && !reopened) {
     if (hub.bridges && hub.ctx) await nudgeBridge(hub.bridges, hub.ctx, gateway, sent.message_id, body.final === true);
     return true;
   }
-  const status = str(body.status) || "done";
-  const ok = status !== "error" && status !== "interrupted";
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
+  // 网关自己等不及回了 interrupted / error, 会话却还在跑 (#790): 不判出错, 续等它后面的回调
+  const live = ok ? "" : sessionLive((await listOf(svc, gateway, at, body)) ?? [], sent.message_id);
+  if (live && (await core.ctx.bridgeAlive(gateway, sent.message_id, live))) return true;
   const first = ok ? await turnFirst(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { parts: [], cur: "", media: [] };
   // 附件由盯梢 (闹钟, 不受回调超时) 存成群文件换掉卡上的占位; 盯不了的定稿时写取不到
   const watch = !!(first.cur && hub.bridges && hub.ctx);

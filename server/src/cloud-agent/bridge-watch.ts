@@ -1,8 +1,8 @@
-import { CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, type CloudMedia } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, type CloudMedia, type CloudMessage } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
-import { liveOf, mediaKey, repliesAfter, turnParts } from "./render";
+import { listId, liveOf, mediaKey, repliesAfter, turnParts } from "./render";
 import type { CloudAgentService } from "./service";
 import { WatchStore, rearm, stepOf } from "./watch";
 
@@ -20,8 +20,9 @@ const MEDIA_SOON_MS = 1000;
 // 附件暂时取不到 (上游还在生成时回 404, 超时): 占位留着 "正在取", 按这个节奏再取, 从第一次取算起 10 分钟还取不到才写没取到
 const MEDIA_STEPS_S = [5, 10, 20, 30, 60] as const;
 export const MEDIA_GIVE_UP_MS = 10 * 60_000;
-// 回调前不轮询, 只在等回调的时限过后醒一次, 把回合卡写出错
-const PRE_WAKE_MS = CTX_BRIDGE_TIMEOUT_MS + 1000;
+// 回调前不轮询 (#790): 只在客户端自己翻超时前 (网关 30 分钟的 interrupted 之后) 醒一次问网关会话, 还在跑就再等一个时限 (最多 6 小时), 不在跑到时限后把回合卡写出错
+const ASK_LEAD_MS = 30_000;
+const PRE_ASK_MS = CTX_BRIDGE_TIMEOUT_MS - ASK_LEAD_MS;
 
 // 一回合的盯梢 (#681 方案 A): mid 是那次转发的网关消息 id (对上 ctx_bridge), cur 是上次发回群的那条回复 (游标, 重启后从它续), seen 是最近一条新回复的时间, media 是还没存成群文件的附件 (since 第一次取的时间);
 // next 是 poll (下次取会话) 与 mediaAt (下次再取附件) 里早的那个; done 是回复已盯完, 只等附件取完再定稿
@@ -53,11 +54,17 @@ export async function nudgeBridge(store: WatchStore<BridgeWatch>, ctx: PluginCon
   return true;
 }
 
-/** 桥接转发发出后登记: 回调是推来的, 这里不轮询, 只在等回调的时限过后醒一次 (还没回调就把回合卡写出错); 不是桥接的发送到点就丢掉。 */
+/** 网关会话里 mid 那次转发之后还在生成的那条在做什么 (#790): 非空就是上游还在跑; 认不出那次转发或没在跑为空。 */
+export function sessionLive(list: CloudMessage[], mid: string): string {
+  const id = listId(list, mid);
+  return id ? liveOf(list, id) : "";
+}
+
+/** 桥接转发发出后登记: 回调是推来的, 这里不轮询, 只在等回调的时限前醒一次问网关会话 (还在跑就续等, 否则到时限把回合卡写出错); 不是桥接的发送到点就丢掉。 */
 export async function preWatchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, w: BridgePreInput, now = Date.now()): Promise<void> {
   const id = idOf(w.gateway, w.mid);
   if (store.list().some((x) => x.id === id)) return;
-  store.put({ ...w, id, cur: "", seen: now, tries: 0, errors: 0, pre: true, next: now + PRE_WAKE_MS });
+  store.put({ ...w, id, cur: "", seen: now, tries: 0, errors: 0, pre: true, next: now + PRE_ASK_MS });
   await rearm(store, ctx, TIMER_BRIDGE);
 }
 
@@ -75,20 +82,25 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
     };
     let cur = w;
     let pending: PendingMedia[] = w.media ?? [];
+    const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
+    const svc = svcOf(w.uid);
     try {
       if (w.pre) {
         // 回调已到 (盯梢接手前的空隙) 或失败: 只丢 pre 行; 转发记录还开着却过了时限: 回合卡写出错
-        if (!core.ctx.bridgeOpen(w.gateway, w.mid)) {
+        if (!core.ctx.bridgeOpen(w.gateway, w.mid, now)) {
           if (core.ctx.bridgeStale(w.gateway, w.mid, now)) await end("error");
           else store.remove(w.id);
-        } else store.put({ ...w, next: now + BRIDGE_POLL_MS });
+        } else {
+          // 截止前问一次网关会话 (#790): 还在跑就续一个时限, 不说超时离线; 不在跑或问不到, 过了截止再醒来写出错
+          const live = now - w.seen < CTX_BRIDGE_PUSH_QUIET_MS ? await svc.messages(w.gateway, w.agentId, scope).then((l) => sessionLive(l, w.mid), () => "") : "";
+          const alive = !!live && (await core.ctx.bridgeAlive(w.gateway, w.mid, live, now));
+          store.put({ ...w, next: now + (alive ? PRE_ASK_MS : ASK_LEAD_MS + 1000) });
+        }
         continue;
       } else if (!core.ctx.bridgeLive(w.gateway, w.mid)) {
         await end();
         continue;
       }
-      const scope = w.accountId && w.projectId ? { accountId: w.accountId, projectId: w.projectId } : {};
-      const svc = svcOf(w.uid);
       let doing = "";
       const pollDue = !w.done && (w.poll ?? w.next) <= now;
       const mediaDue = pending.length > 0 && (w.mediaAt ?? w.next) <= now;

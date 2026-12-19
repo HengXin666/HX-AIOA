@@ -71,13 +71,13 @@ export class CtxStore {
 
   /** 占着坑位的群 (#723): 有等回调且没过时限的转发。 */
   busyRooms(gid: string, now = Date.now()): string[] {
-    return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE gid = ? AND state = 'forwarded' AND at > ?", gid, now - CTX_BRIDGE_TIMEOUT_MS).toArray().map((r) => r.room);
+    return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE gid = ? AND state = 'forwarded' AND max(at, done) > ?", gid, now - CTX_BRIDGE_TIMEOUT_MS).toArray().map((r) => r.room);
   }
 
   /** 它此刻在跑的群 (#723, 跨群读的任务群): 等回调或盯梢中的桥接转发, 加上 timeout 内送达过触发的群 (读写模式)。 */
   activeRooms(gid: string, now: number, recent: (seq: number) => number): string[] {
     const since = now - CTX_BRIDGE_TIMEOUT_MS;
-    const bridged = this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE gid = ? AND ((state = 'forwarded' AND at > ?) OR (state = 'watching' AND done > ?))", gid, since, since).toArray().map((r) => r.room);
+    const bridged = this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE gid = ? AND ((state = 'forwarded' AND max(at, done) > ?) OR (state = 'watching' AND done > ?))", gid, since, since).toArray().map((r) => r.room);
     const caused = this.sql.exec<{ room: string; seq: number }>("SELECT room, seq FROM ctx_cause WHERE gid = ?", gid).toArray().filter((c) => recent(c.seq) > since).map((c) => c.room);
     return [...new Set([...bridged, ...caused])];
   }
@@ -128,6 +128,11 @@ export class CtxStore {
     this.sql.exec("UPDATE ctx_bridge SET state = ?, reason = ?, done = ?, turn = ? WHERE gid = ? AND gateway = ? AND room = ? AND state = 'forwarded' AND at <= ?", state, reason, now, b.mid, b.gid, b.gateway, b.room, b.at);
   }
 
+  /** 网关说会话还在跑 (#790): 这一回合 (等回调的这行, 或已判出错的几行) 回到等回调, 截止从 now 再算 (协议 ctxBridgeTurnOpen 看 done)。 */
+  bridgeAlive(b: Bridge, now = Date.now()): void {
+    this.sql.exec("UPDATE ctx_bridge SET state = 'forwarded', reason = '', done = ? WHERE gid = ? AND gateway = ? AND ((state = 'forwarded' AND mid = ?) OR (state = 'failed' AND turn = ?))", now, b.gid, b.gateway, b.mid, b.turn || b.mid);
+  }
+
   /** 盯梢 (#681) 发回一段新回复: 这一回合 (b 那次回调落定的几行) 的最近动静记到 done; 更早还在盯的别的回合不动。 */
   bridgeSeen(b: Bridge, now = Date.now()): void {
     this.sql.exec("UPDATE ctx_bridge SET done = ? WHERE gid = ? AND gateway = ? AND state = 'watching' AND turn = ?", now, b.gid, b.gateway, b.turn || b.mid);
@@ -140,12 +145,12 @@ export class CtxStore {
 
   /** 本群转发晚于 at 或落定晚于 done 的, 加上最近 at 之后还有动静的盯梢 (#681 工作状态只看最近的)。 */
   bridgeRoom(room: string, at: number, done: number): Bridge[] {
-    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND (at > ? OR done > ? OR (state = 'watching' AND done > ?) OR state = 'queued') ORDER BY at", room, at, done, at).toArray();
+    return this.sql.exec<Bridge>("SELECT * FROM ctx_bridge WHERE room = ? AND (at > ? OR done > ? OR (state IN ('watching', 'forwarded') AND done > ?) OR state = 'queued') ORDER BY at", room, at, done, at).toArray();
   }
 
   /** 有最近转发或落定的群: DO 重启后按它重建工作状态。 */
   bridgeRooms(at: number, done: number): string[] {
-    return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE at > ? OR done > ? OR (state = 'watching' AND done > ?) OR state = 'queued'", at, done, at).toArray().map((r) => r.room);
+    return this.sql.exec<{ room: string }>("SELECT DISTINCT room FROM ctx_bridge WHERE at > ? OR done > ? OR (state IN ('watching', 'forwarded') AND done > ?) OR state = 'queued'", at, done, at).toArray().map((r) => r.room);
   }
 
   /** 记下送达的触发; 重连补发的旧触发不回写。 */

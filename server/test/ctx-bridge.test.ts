@@ -431,7 +431,7 @@ test("上游动态 (#712, #729): 回调前不轮询只在时限醒; 回调后取
   const card = () => mine()[0]!.data.card as MsgCard;
   const t0 = Date.now();
   await preWatchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1" }, t0);
-  assert.ok(alarms[TIMER_BRIDGE]! > t0 + CTX_BRIDGE_TIMEOUT_MS, "回调前不轮询, 只在等回调的时限后醒一次");
+  assert.ok(alarms[TIMER_BRIDGE]! > t0 + CTX_BRIDGE_TIMEOUT_MS - BRIDGE_POLL_MS && alarms[TIMER_BRIDGE]! < t0 + CTX_BRIDGE_TIMEOUT_MS, "回调前不轮询, 只在客户端翻超时前醒一次问网关 (p9)");
   msgs.push(normalizeMessage({ id: "m1", role: "user", text: "转发", createdAt: 1 }), normalizeMessage({ id: "r1", role: "assistant", text: "先看日志", createdAt: 2 }));
   await t.ctx.bridged("gw", "m1", md("先看日志"), true);
   await watchBridge(store, pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", accountId: "acc", projectId: "p1", cur: "r1", seen: t0 }, t0);
