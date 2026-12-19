@@ -43,6 +43,8 @@ import { Recent } from "./Recent";
 import { AgentWorkItem, InboxItem, StatusPair } from "./SidebarFly";
 import { NAV, useNavKeys, type NavItem, type NavSub } from "./nav";
 import { Bell } from "../bell/Bell";
+import { UpdatesItem } from "../updates/UpdatesItem";
+import { UPDATES_TITLE } from "../updates/parts";
 
 const LINK_TEXT: Record<string, string> = {
   idle: "准备连接",
@@ -208,6 +210,7 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
       {edit && <IconPicker id={edit.id} title={edit.title} current={icons[edit.id]} fallback={edit.fallback} save={edit.save} onClose={() => setEdit(null)} />}
       {menu.node}
       <SidebarFooter className="px-2 pb-2">
+        <UpdatesItem />
         <AgentWorkItem />
         <Me />
       </SidebarFooter>
@@ -363,7 +366,7 @@ function Me() {
 export function TopBar({ area, onSearch, extra }: { area: AreaId; onSearch: () => void; extra?: ReactNode }) {
   const state = useLinkState();
   const online = state === "online";
-  const label = NAV.find((n) => n.area === area)?.label;
+  const label = NAV.find((n) => n.area === area)?.label ?? (area === "updates" ? UPDATES_TITLE : undefined);
   // 栏可接管: 内容 portal 进槽, 搜索换成栏自己的面板; 自带连接状态 (Agent 栏的连接面板含 Hub 一行) 时这里不再显示 Hub 状态
   const own = useTopBar();
   const slot = useCallback((el: HTMLDivElement | null) => topBar.set({ node: el }), []);

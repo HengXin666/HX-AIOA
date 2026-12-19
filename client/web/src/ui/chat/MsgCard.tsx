@@ -1,19 +1,18 @@
-import { POINT_TURN_THREAD, PATH_CHAT_TURN_RECORD, TURN_RECORD_NONE, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes, type TurnRecord } from "@hx-aioa/protocol";
+import { POINT_TURN_THREAD, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes } from "@hx-aioa/protocol";
 import { StateDot, ToolCall, type StateDotState, type ToolStatus } from "@hx/ui/agent";
-import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
 import { Bell, Download, ScrollText, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
-import { api } from "../../core/auth";
+import { type ReactNode, useState } from "react";
 import { useChatLook } from "../../core/appearance";
 import { LOCALE } from "../../core/constants";
 import { openFile } from "../../core/files";
 import { useNow } from "../agent/gui/parts";
-import { KIT_ALBUM_MAX, KIT_TEXT, KitAlbum, KitChevron, KitFold, KitGlow, KitImageViewer, KitLoading, KitNotice, KitOverlay, kitToast, type KitAlbumTile, type KitTone } from "../kit";
+import { KIT_ALBUM_MAX, KIT_TEXT, KitAlbum, KitChevron, KitFold, KitGlow, KitImageViewer, KitNotice, kitToast, type KitAlbumTile, type KitTone } from "../kit";
 import { CloudMediaView } from "../cloudagent/Messages";
 import { FileView, useMediaSrcs } from "../MessageParts";
 import { MessageText } from "./MessageText";
+import { TurnRecordView } from "./TurnRecord";
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画: 正文, 折叠的操作, 图片与文件, 提示; 与安卓 chat/MsgCardView.kt 同排法
 // 带 face 的是回合卡 (#687): 卡头 (引用, 状态, 更新于, 执行记录) 下面每段是一条子消息气泡 (#782); 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段
@@ -32,8 +31,6 @@ const MEDIA_GONE = "没取到";
 // 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次
 const NOW_TICK_MS = 30_000;
 
-const RECORD_OWNER = "接入人";
-const RECORD_TURN = "这一回合";
 
 /** 卡上的时间 (#712): 1 小时内相对 (刚刚, N 分钟前), 更久写 HH:mm (同消息时间); 跨天写 月/日 HH:mm。 */
 export function turnTime(at: number, now: number): string {
@@ -54,55 +51,6 @@ function PartTime({ t, now }: { t: MsgCardTimes; now: number }) {
       {at}
       {upd !== at ? ` · 更新 ${upd}` : ""}
     </time>
-  );
-}
-
-/** 执行记录 (#712): 网关里这个对话的完整记录, 这一回合左侧色条标出; 能 @ 它的群成员与接入人可看 (服务端判, 切点 agent.turn.record)。 */
-function TurnRecordView({ channel, seq, onClose }: { channel: string; seq: number; onClose: () => void }) {
-  const [rec, setRec] = useState<TurnRecord | null>(null);
-  const [err, setErr] = useState("");
-  const now = useNow(NOW_TICK_MS);
-  useEffect(() => {
-    let on = true;
-    api<TurnRecord>(PATH_CHAT_TURN_RECORD.replace("{channel}", encodeURIComponent(channel)).replace("{seq}", String(seq))).then(
-      (r) => on && setRec(r),
-      (e: Error) => on && setErr(e.message),
-    );
-    return () => void (on = false);
-  }, [channel, seq]);
-  return (
-    <KitOverlay open onClose={onClose} kind="drawer" size="lg" title={TURN_RECORD_TITLE} description={rec ? `${rec.agent} 在网关里的对话${rec.owner ? `, ${rec.owner} 接入` : ""}` : undefined}>
-      {err ? (
-        <KitNotice tone="danger">{err}</KitNotice>
-      ) : !rec ? (
-        <KitLoading />
-      ) : !rec.items.length ? (
-        <KitNotice tone="primary">{rec.note ?? TURN_RECORD_NONE}</KitNotice>
-      ) : (
-        <ol className="flex min-w-0 flex-col gap-3" data-slot="turn-record">
-          {rec.items.map((it) => (
-            <li key={it.id} className={`flex min-w-0 flex-col gap-1.5 border-l-2 pl-3 ${it.mine ? "border-sem-info" : "border-transparent"}`}>
-              <div className="flex items-center gap-2 text-xs text-sem-text-muted">
-                <span className="font-medium text-sem-text">{it.role === "user" ? rec.owner || RECORD_OWNER : rec.agent}</span>
-                {it.at > 0 && <span className="tabular-nums">{turnTime(it.at, now)}</span>}
-                {it.mine && (
-                  <Badge variant="outline" dot="info">
-                    {RECORD_TURN}
-                  </Badge>
-                )}
-              </div>
-              {it.text.trim() && <MessageText text={it.text} />}
-              {it.steps?.map((s, i) => <ToolCall key={i} className="w-fit max-w-full" call={{ id: `${it.id}-${i}`, name: s.name, status: STEP_STATUS[s.status], ...(s.summary ? { output: s.summary } : {}) }} />)}
-              {it.live && (
-                <KitGlow trigger="always" look="ink" className="w-fit text-xs">
-                  {it.live}
-                </KitGlow>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-    </KitOverlay>
   );
 }
 
@@ -382,7 +330,7 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
           {face.facts.map((f) => `${f.label} ${f.value}`).join(" · ")}
         </p>
       )}
-      {record && channel && face.src && <TurnRecordView channel={channel} seq={face.src} onClose={() => setRecord(false)} />}
+      {record && channel && face.src && <TurnRecordView channel={channel} seq={face.src} parts={card.parts} time={turnTime} onClose={() => setRecord(false)} />}
     </div>
   );
 }
