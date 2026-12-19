@@ -32,6 +32,8 @@ enum class Tab(val label: String, val icon: String) {
 
 // GitHub 叠层里的 "选择仓库" 页, 不会与 owner/repo 冲突
 private const val GH_PICK = "#pick"
+// GitHub 里的 Actions 额度子页 (#780)
+private const val GH_QUOTA = "#quota"
 // 手机宽度上限, 与组件库 Adaptive 的 Compact 一致
 private val COMPACT_MAX = 600.dp
 
@@ -87,8 +89,10 @@ private fun TabletShell(chat: ChatModel, settings: () -> SettingsModel, actions:
             if (gh != null) KeepState("gh:$gh") {
                 if (gh == GH_PICK) {
                     GithubPickPage(chat.github) { github = "" }
+                } else if (gh == GH_QUOTA) {
+                    com.hengxin.aioa.ui.res.GhQuotaPage { github = "" }
                 } else if (gh.isEmpty()) {
-                    GithubPage(chat.github, { github = null }, { github = it }, { github = GH_PICK }) {
+                    GithubPage(chat.github, { github = null }, { github = it }, { github = GH_PICK }, { github = GH_QUOTA }) {
                         github = null
                         chat.sources.startAdd(Constants.SOURCE_GITHUB)
                         meFromGithub = true

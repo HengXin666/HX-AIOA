@@ -1,4 +1,4 @@
-import type { GithubBinding } from "@hx-aioa/protocol";
+import { GITHUB_QUOTA_FINE, GITHUB_TOKEN_URLS, type GithubBinding } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Input } from "@hx/ui/ui/input";
 import { Label } from "@hx/ui/ui/label";
@@ -8,11 +8,10 @@ import { kitToast } from "../kit/feedback";
 import { useUser } from "../../app/hooks";
 import { link } from "../../app/router";
 import { bindGithub, loadGithubBinding, setGithubShow, unbindGithub } from "../../core/account";
-import { LOCALE } from "../../core/constants";
+import { EXTERNAL, LOCALE } from "../../core/constants";
 import { errText, Group, Row } from "./parts";
 import { KitLoading, KitConfirm } from "../kit";
 
-const NEW_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo,read:user&description=HX-AIOA";
 
 // #189: 每个账号自己接入 GitHub; 令牌只上传一次, 服务端加密存库, 页面只看得到 login
 export default function GithubBind({ owner }: { owner: boolean }) {
@@ -40,7 +39,7 @@ export default function GithubBind({ owner }: { owner: boolean }) {
         {b.set ? (
           <>
             <Row label="GitHub 账号" value={`@${b.login}`} />
-            <Row label="权限" value={b.scopes?.length ? b.scopes.join(", ") : "细粒度令牌"} />
+            <Row label="权限" value={b.scopes?.length ? b.scopes.join(", ") : "没有 scope 头 (细粒度或 App 令牌, 权限在 GitHub 上看)"} />
             {b.at && <Row label="绑定时间" value={new Date(b.at).toLocaleString(LOCALE)} />}
           </>
         ) : (
@@ -53,7 +52,7 @@ export default function GithubBind({ owner }: { owner: boolean }) {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          在 GitHub <a className="underline" href={NEW_TOKEN_URL} target="_blank" rel="noreferrer">新建令牌</a> (勾 repo 和 read:user)。令牌加密存在服务端, 之后谁都看不到明文。
+          两种令牌都能用 (#780): <a className="underline" href={GITHUB_TOKEN_URLS.fineNew} {...EXTERNAL}>新建细粒度令牌</a>, Repository access 选 {GITHUB_QUOTA_FINE.access}, 仓库权限 {GITHUB_QUOTA_FINE.repo}, 账号权限 {GITHUB_QUOTA_FINE.account} (读 Actions 额度要它); 或 <a className="underline" href={GITHUB_TOKEN_URLS.classicNew} {...EXTERNAL}>新建经典令牌</a>, 勾 repo 与 user。令牌加密存在服务端, 之后谁都看不到明文。
         </p>
       </Group>
       {b.set && (

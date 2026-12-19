@@ -84,8 +84,8 @@ class ResActions(
  */
 class ResNav(val openCloud: (() -> Unit)? = null, val openBoard: ((String) -> Unit)? = null, val addSource: () -> Unit = {})
 
-// GitHub 额度子页 (#766)
-private const val R_GH_QUOTA = "ghq"
+// GitHub 里的 Actions 额度子页 (#780, 返回回 GitHub 页)
+private const val R_GH_QUOTA = "gh#quota"
 
 private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), BOARDS("看板"), SPACES("空间") }
 
@@ -112,15 +112,15 @@ fun ResourceStation(chat: ChatModel, act: ResActions, nav: ResNav = ResNav()) {
         }
         route == R_GH_PICK -> GithubPickPage(chat.github, back)
         route.startsWith(R_GH_REPO) -> GithubRepoPage(chat.github, route.removePrefix(R_GH_REPO), back)
-        route == R_GH -> GithubPage(chat.github, back, { route = R_GH_REPO + it }, { route = R_GH_PICK }) { route = ""; act.addSource() }
+        route == R_GH -> GithubPage(chat.github, back, { route = R_GH_REPO + it }, { route = R_GH_PICK }, { route = R_GH_QUOTA }) { route = ""; act.addSource() }
         route.startsWith(R_SPACE) -> SpacePage(chat, route.removePrefix(R_SPACE), back)
         else -> StationRoot(chat, act, pins, nav) { route = it }
     }
 }
 
-/** 子页返回到哪: GitHub 仓库与选仓库回 GitHub 列表, 其余回站根。 */
+/** 子页返回到哪: GitHub 仓库, 选仓库与额度回 GitHub 列表, 其余回站根。 */
 internal fun parentOf(route: String): String = when {
-    route.startsWith(R_GH_REPO) || route == R_GH_PICK -> R_GH
+    route.startsWith(R_GH_REPO) || route == R_GH_PICK || route == R_GH_QUOTA -> R_GH
     else -> ""
 }
 
@@ -165,7 +165,6 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
                 KitRowGroup {
                     val sub = if (gh.repos.isEmpty()) "还没关注仓库" else "${gh.repos.size} 个仓库 · ${gh.openPrs} PR 待看 · ${gh.openIssues} issue"
                     KitRow("GitHub", sub, lead = { GlassGlyph("github") }, end = { Go() }, onClick = { go(R_GH) })
-                    GhQuotaEntry({ go(R_GH_QUOTA) })
                 }
             }
             nav.openBoard?.let { open -> Column(mark(Part.BOARDS).enter(4)) { Boards(open) } }

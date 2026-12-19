@@ -5,7 +5,6 @@ import { NAV } from "../shell/nav";
 import { NavIcon } from "../shell/NavIcon";
 import { CfUsagePage } from "./CfUsage";
 import { GithubPage } from "./Github";
-import { GhQuotaPage } from "./GhQuota";
 import { HostsPage } from "./Hosts";
 import { lazy, Suspense } from "react";
 import { nav, useLoc } from "../../app/router";
@@ -30,7 +29,7 @@ function DriveTab() {
 // 分栏与侧栏 "资源" 的子项同一份 (图标, 名字, 只给主人), 自选图标也跟着侧栏走 (#167)
 const TABS = (NAV.find((n) => n.area === "res")?.subs ?? []).map((s) => ({ ...s, tab: s.path[0] as ResTab }));
 
-// 资源页: 主机 / CF 额度 (只主人) / GitHub / GitHub 额度 / 网盘 / 终端 / Docker (只主人) / hxoa 分栏, 各自懒加载在这一个包里 (图表层只在这里用)
+// 资源页: 主机 / CF 额度 (只主人) / GitHub (含 Actions 额度子页, #780) / 网盘 / 终端 / Docker (只主人) / hxoa 分栏, 各自懒加载在这一个包里 (图表层只在这里用)
 export default function Resources({ route, layout }: { route: Extract<Route, { name: "res" }>; layout: Layout }) {
   const user = useUser();
   const icons = useNavIcons();
@@ -60,7 +59,6 @@ export default function Resources({ route, layout }: { route: Extract<Route, { n
         {tab === "hosts" && <HostsPage subject={route.id} layout={layout} />}
         {tab === "cf" && <CfUsagePage />}
         {tab === "gh" && <GithubPage repo={route.id} />}
-        {tab === "ghq" && <GhQuotaPage />}
         {tab === "drive" && <DriveTab />}
         {tab === "term" && (
           <Suspense fallback={null}>

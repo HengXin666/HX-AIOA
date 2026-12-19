@@ -1,4 +1,4 @@
-import { type GithubActivityItem, type GithubAvailableRepo, type GithubQuotaResult, type GithubRunSample, type GithubUsageItem, githubQuotaMonth, githubQuotaOf } from "@hx-aioa/protocol";
+import { type GithubActivityItem, type GithubAuthHelp, type GithubAvailableRepo, type GithubQuotaResult, type GithubRunSample, type GithubTokenSource, type GithubUsageItem, GITHUB_QUOTA_SCOPES, githubAuthHelp, githubQuotaMonth, githubQuotaOf, githubTokenKind } from "@hx-aioa/protocol";
 import { s } from "../adapters/types";
 import { GITHUB_API, GITHUB_USER_AGENT } from "../constants";
 import { activityOf } from "./activity";
@@ -66,15 +66,17 @@ export async function fetchActivity(token: string, login: string, etag?: string)
 // Actions 额度 (#766): 账单 1 次, 私有仓库 1 次, 关注仓库每个 1 次运行抽样 (最多 QUOTA_REPOS 个), 一次刷新约 23 个子请求
 const QUOTA_REPOS = 20;
 const SCOPE_HEADER = "x-oauth-scopes";
-// 经典令牌要 user; 细粒度令牌没有 scopes 头, 要给账号权限 Plan 只读
-const NEED_CLASSIC = "user";
+// 有 scopes 头的 (经典, OAuth) 缺什么直接读出来; 没有头的 (细粒度, App) 照文档要账号权限 Plan 只读 (#780)
 const NEED_FINE = "Plan (只读)";
+const WANT_SCOPES = [GITHUB_QUOTA_SCOPES.billing, GITHUB_QUOTA_SCOPES.privateRepos];
 const MIN_MS = 60_000;
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-async function usageOf(token: string, login: string, now: number): Promise<{ usage: GithubUsageItem[] | null; needScope: string | null; billingError: string | null }> {
+type Bill = { usage: GithubUsageItem[] | null; needScope: string | null; auth: GithubAuthHelp | null; billingError: string | null };
+
+async function usageOf(token: string, login: string, now: number, source: GithubTokenSource): Promise<Bill> {
   const d = new Date(now);
   const res = await raw(token, `/users/${encodeURIComponent(login)}/settings/billing/usage?year=${d.getUTCFullYear()}&month=${d.getUTCMonth() + 1}`);
   if (res.ok) {
@@ -84,15 +86,22 @@ async function usageOf(token: string, login: string, now: number): Promise<{ usa
       const repo = s(o.repositoryName);
       return { date: s(o.date), product: s(o.product), sku: s(o.sku), quantity: num(o.quantity), unitType: s(o.unitType), netAmount: num(o.netAmount), ...(repo ? { repositoryName: repo } : {}) };
     });
-    return { usage, needScope: null, billingError: null };
+    return { usage, needScope: null, auth: null, billingError: null };
   }
-  const scopes = res.headers.get(SCOPE_HEADER);
-  await res.body?.cancel();
+  const header = res.headers.get(SCOPE_HEADER);
+  const msg = s(obj(await res.json().catch(() => null)).message);
+  const kind = githubTokenKind(token);
   if (res.status === 403 || res.status === 404) {
-    if (scopes === null) return { usage: null, needScope: NEED_FINE, billingError: null };
-    if (!scopes.split(",").some((x) => x.trim() === NEED_CLASSIC)) return { usage: null, needScope: NEED_CLASSIC, billingError: null };
+    if (header === null) return { usage: null, needScope: NEED_FINE, auth: githubAuthHelp(kind, source, []), billingError: null };
+    const have = header.split(",").map((x) => x.trim());
+    if (!have.includes(GITHUB_QUOTA_SCOPES.billing)) {
+      const missing = WANT_SCOPES.filter((x) => !have.includes(x));
+      return { usage: null, needScope: missing.join(", "), auth: githubAuthHelp(kind, source, missing), billingError: null };
+    }
   }
-  return { usage: null, needScope: null, billingError: `GitHub 账单接口 ${res.status}` };
+  // 权限齐了还失败: 原样写 GitHub 的状态码与说明; 404 多半是账号还没用上新版账单平台 (这个接口只对它开放)
+  const why = res.status === 404 ? ", 这个接口只对用上 GitHub 新版账单平台的账号开放" : "";
+  return { usage: null, needScope: null, auth: null, billingError: `GitHub 账单接口 ${res.status}${msg ? `: ${msg}` : ""}${why}` };
 }
 
 async function sampleOf(token: string, repo: string, since: string): Promise<GithubRunSample> {
@@ -123,11 +132,11 @@ async function privateRepos(token: string): Promise<string[] | null> {
 }
 
 /** 本月 Actions 额度: 账单 (要 user 权限) 给全局与分仓库分钟, 运行抽样给次数, 失败与平均时长。 */
-export async function fetchQuota(token: string, repos: string[], now: number): Promise<GithubQuotaResult> {
+export async function fetchQuota(token: string, repos: string[], now: number, source: GithubTokenSource = "bound"): Promise<GithubQuotaResult> {
   const me = obj((await gh(token, "/user")).body);
   const login = s(me.login);
   if (!login) throw new Error("GitHub /user 没有返回 login");
   const since = new Date(githubQuotaMonth(now).from).toISOString().slice(0, 10);
-  const [bill, priv, samples] = await Promise.all([usageOf(token, login, now), privateRepos(token), Promise.all(repos.slice(0, QUOTA_REPOS).map((r) => sampleOf(token, r, since)))]);
+  const [bill, priv, samples] = await Promise.all([usageOf(token, login, now, source), privateRepos(token), Promise.all(repos.slice(0, QUOTA_REPOS).map((r) => sampleOf(token, r, since)))]);
   return githubQuotaOf({ login, now, plan: s(obj(me.plan).name) || null, privateRepos: priv, samples, ...bill });
 }

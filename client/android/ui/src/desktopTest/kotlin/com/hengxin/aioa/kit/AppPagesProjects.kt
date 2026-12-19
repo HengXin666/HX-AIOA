@@ -86,7 +86,7 @@ private val PLUGINS = listOf(
 )
 
 /**
- * 同 App SwitchSheet: 标题下 GitHub 额度行卡 (#766); 顶部一行 左 KitTabs 项目 | 插件, 右 筛选 (项目页签); 项目页签 工作区 → 项目 的树 (closed 收起的工作区, expanded 点开了更多的);
+ * 同 App SwitchSheet: 顶部一行 左 KitTabs 项目 | 插件, 右 筛选 (项目页签); 项目页签 工作区 → 项目 的树 (closed 收起的工作区, expanded 点开了更多的);
  * long 把名字换成超长的, 看截断。
  */
 @Composable
@@ -94,7 +94,6 @@ fun ColumnScope.SwitchSheetBody(
     tab: WsTab, current: String, closed: Set<String> = emptySet(), expanded: Set<String> = emptySet(), filter: WsFilter = WsFilter.ALL, long: Boolean = false,
 ) {
     SheetHeader(SWITCH_TITLE, action = if (tab == WsTab.PROJECTS) ({ TopBarSquare("key-round", {}) }) else null)
-    GhQuotaEntryShot(Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     KitTabs(
         WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, {}, Modifier.padding(horizontal = 20.dp),
         trailing = { if (tab == WsTab.PROJECTS) KitSegment(WsFilter.entries, filter, { it.label }, {}) },
