@@ -1,0 +1,47 @@
+diff --git a/server/src/hxoa/mapping.ts b/server/src/hxoa/mapping.ts
+index f19403d40..268202694 100644
+--- a/server/src/hxoa/mapping.ts
++++ b/server/src/hxoa/mapping.ts
+@@ -1,23 +1,36 @@
+ import { domainTarget, mappingScopeKey, parseMapping, resolveMapping, type AgentLink, type AgentSession, type Mapping, type MappingHit, type MappingPlace, type MappingScope } from "@hx-aioa/protocol";
+ 
+ type Body = { body: string };
+-type LinkRow = { grant: string; conn: string; tok: string };
+-// 经映射接入的 hxoa 登录: 连接令牌密钥用外接令牌明文加密 (库里没有外接令牌明文, 库泄露也解不开), 只在打开网页指引时现解
++// 经映射接入的 hxoa 登录: 连接令牌密钥用外接令牌明文加密 (库里没有外接令牌明文, 库泄露也解不开), 只在打开网页指引时现解; 一条授权每个绑定一行, ws 空是 #700 前迁来的 (映射的第一个绑定)
+ export type HxoaLogin = { base: string; sealed: string };
++export type LinkRow = AgentLink & HxoaLogin & { ws: string; owner: string };
++const LINK_COLS = "grant, conn, tok, ws, base, sealed, u AS owner";
+ 
+ /**
+  * 工作区映射的存储 (#612 P4, 设计 docs/design/workspace-mapping.md 第 2 到 5 节), 和 hxoa 接入同一个库:
+- * 一个范围一条映射, 记录归建映射的账号 (u); AgentLink 与 hxoa 登录由 P7 颁发时写; hxoad 离线时没删成的连接令牌记在 unrevoked 等补删;
++ * 一个范围一条映射 (可绑多个工作区, #700), 记录归建映射的账号 (u); AgentLink 与 hxoa 登录由 P7 颁发时写, 每个绑定一行; hxoad 离线时没删成的连接令牌记在 unrevoked 等补删;
+  * 云 Agent 会话 (P12) 每轮一行, 主键 (外接令牌, gen), 重置只插新行, 旧行不改不删, 记录归颁发人。
+  */
+ export class MappingStore {
+   constructor(private readonly sql: SqlStorage) {
+     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_mapping (skey TEXT PRIMARY KEY, u TEXT NOT NULL, body TEXT NOT NULL)");
+-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_link (grant TEXT PRIMARY KEY, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL)");
+-    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_link_tok ON hxoa_link (conn, tok)");
+-    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_login (grant TEXT PRIMARY KEY, base TEXT NOT NULL, sealed TEXT NOT NULL, u TEXT NOT NULL)");
++    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_links (grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, ws TEXT NOT NULL, base TEXT NOT NULL, sealed TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, conn, tok)) WITHOUT ROWID");
++    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_links_tok ON hxoa_links (conn, tok)");
+     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_unrevoked (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID");
+     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_session (grant TEXT NOT NULL, gen INTEGER NOT NULL, body TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, gen)) WITHOUT ROWID");
++    this.migrate();
++  }
++
++  /** 一个范围一个工作区时的旧数据 (#700 前): 映射补上单元素 binds; 一条授权一行的 hxoa_link + hxoa_login 并进 hxoa_links (ws 空 = 映射的第一个绑定)。只在有旧数据时写。 */
++  private migrate(): void {
++    this.sql.exec("UPDATE hxoa_mapping SET body = json_set(body, '$.binds', json_array(json_object('conn', json_extract(body, '$.conn'), 'ws', json_extract(body, '$.ws')))) WHERE json_extract(body, '$.binds') IS NULL");
++    const old = this.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('hxoa_link', 'hxoa_login')").toArray().map((r) => r.name);
++    if (old.includes("hxoa_link")) {
++      const login = old.includes("hxoa_login");
++      this.sql.exec(`INSERT OR IGNORE INTO hxoa_links (grant, conn, tok, ws, base, sealed, u) SELECT l.grant, l.conn, l.tok, '', ${login ? "COALESCE(g.base, ''), COALESCE(g.sealed, '')" : "'', ''"}, l.u FROM hxoa_link l ${login ? "LEFT JOIN hxoa_login g ON g.grant = l.grant" : ""}`);
++      this.sql.exec("DROP TABLE hxoa_link");
++    }
++    if (old.includes("hxoa_login")) this.sql.exec("DROP TABLE hxoa_login");
+   }
+ 
+   /** 这一层自己的映射; 库里的坏行当没有。 */
