@@ -1,0 +1,11 @@
+diff --git a/server/wrangler.toml b/server/wrangler.toml
+index 1111111..2222222 100644
+--- a/server/wrangler.toml
++++ b/server/wrangler.toml
+@@ -22,7 +22,7 @@ new_sqlite_classes = ["Hub"]
+ # 有 GITHUB_TOKEN 时每 30 分钟回填一次 GitHub 页面状态; 每天 03:00 (UTC+8) 清理临时邮箱超期邮件
+ [triggers]
+-crons = ["*/30 * * * *", "0 19 * * *"]
++crons = ["*/30 * * * *", "0 19 * * *", "*/5 * * * *"]
+ 
+ # 临时邮箱 (cloudflare_temp_email) 的库, 只用于定期清理超期邮件
