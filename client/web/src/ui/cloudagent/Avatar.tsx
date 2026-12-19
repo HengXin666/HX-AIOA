@@ -23,7 +23,8 @@ const read = (accountId: string): number => {
   return Number.isInteger(v) && v >= 0 && v < AVATARS.length ? v : mascotIndex(accountId);
 };
 export function useAvatarIndex(accountId: string): number {
-  return useSyncExternalStore(subscribe, () => read(accountId));
+  // 第三个参数给服务端渲染 (自测用 renderToStaticMarkup), 同客户端读法
+  return useSyncExternalStore(subscribe, () => read(accountId), () => read(accountId));
 }
 export function setAvatarIndex(accountId: string, index: number): void {
   if (index === mascotIndex(accountId)) localStorage.removeItem(STORAGE + accountId);
@@ -57,11 +58,11 @@ function startFaces(): void {
 }
 export function useCaFace(accountId: string): string | undefined {
   startFaces();
-  return useSyncExternalStore(subscribe, () => faces[accountId]);
+  return useSyncExternalStore(subscribe, () => faces[accountId], () => faces[accountId]);
 }
 export function useCaFaces(): Record<string, string> {
   startFaces();
-  return useSyncExternalStore(subscribe, () => faces);
+  return useSyncExternalStore(subscribe, () => faces, () => faces);
 }
 /** 换或清掉自选头像 (photo 为 null 回到看板娘), 写回账号设置。 */
 export async function setCaFace(accountId: string, photo: string | null): Promise<void> {

@@ -1,9 +1,9 @@
-import type { CloudAccount, CloudAccountQuota, CloudAgentGroup } from "@hx-aioa/protocol";
+import { cloudQuotaOf, type CloudAccount, type CloudAccountQuota, type CloudAgentGroup } from "@hx-aioa/protocol";
 import { Copy, Dices, FolderInput, FolderPlus, IdCard, MessageSquare, Pencil, Pin, PinOff, RefreshCw, Shuffle } from "lucide-react";
 import { copyText, type KitMenuItem } from "../kit/KitMenu";
 import { AVATARS, AccountAvatar, type AvatarMood, setAvatarIndex } from "./Avatar";
 import { KIT_AVATAR_PX, KitEntityHead, KIT_ENTITY_FACE, KitLoading } from "../kit";
-import { quotaState } from "./Quota";
+import { quotaState, TXT_QUOTA_MISSING } from "./Quota";
 import { StatusPill } from "./Status";
 import { short, statusTone, when } from "./util";
 import { TXT_CA_MOVE, TXT_CA_NEW_GROUP, TXT_CA_RENAME } from "./constants";
@@ -65,7 +65,7 @@ const left = (at: number, now: number) => {
 // 悬停侧栏账号时的详情: 身份, 正在做什么, 每项额度用了多少与何时重置
 export function AccountPeek({
   a,
-  quota,
+  quota: raw,
   mood,
   activity,
   session,
@@ -80,6 +80,8 @@ export function AccountPeek({
   groupName: string;
   running: number;
 }) {
+  // undefined 是还在读, 其余先整理形状 (p12: meters 不是数组, error 是对象时不崩)
+  const quota = raw === undefined ? undefined : cloudQuotaOf(raw);
   const q = quotaState(quota);
   const now = Date.now();
   return (
@@ -100,7 +102,7 @@ export function AccountPeek({
       <div className="flex flex-col gap-2">
         <span className="text-[11px] font-semibold tracking-wide text-muted-foreground">套餐与额度</span>
         {quota === undefined && <KitLoading inline label="正在读取额度" />}
-        {quota === null && <span className="text-xs text-muted-foreground">额度暂时取不到</span>}
+        {quota === null && <span className="text-xs text-muted-foreground">{TXT_QUOTA_MISSING}</span>}
         {quota?.error && <span className="text-xs text-destructive">{quota.error}</span>}
         {quota &&
           !quota.error &&

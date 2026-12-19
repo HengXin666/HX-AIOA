@@ -50,6 +50,8 @@ const PROJECTS = [
 const Q = new URLSearchParams(location.search);
 const NONE = Q.get("grant") === "none";
 const LOCAL_UP = Q.get("ws") !== "offline";
+// &quota=bad: 额度回包是怪形状 (出口代理回了非 JSON 被读成 {}), 看取不到的说法与不崩
+const QUOTA_BAD = Q.get("quota") === "bad";
 const cand = (host: string, conn: string, path: string, online = true) => ({ conn, host, ws: `${conn}-w`, name: path.split("/").pop()!, path, online });
 const AIOA_C = [cand("本机", "h1", "/home/loli/code/HX-AIOA", LOCAL_UP), cand("VPS", "h2", "/root/ws/HX-AIOA")];
 const HOME_C = cand("本机", "h1", "/home/loli/code/HX-Home", LOCAL_UP);
@@ -131,6 +133,7 @@ function route(path: string, method: string, body?: unknown): unknown {
       ],
       accounts: ACCOUNTS,
     };
+  if (p.endsWith("/quota") && QUOTA_BAD) return {};
   if (p.endsWith("/quota") && p.includes("/accounts/")) return QUOTA[p.split("/")[4] ?? ""] ?? { accountId: "", meters: [] };
   if (p.endsWith("/quota")) return { accounts: Object.values(QUOTA), totals: [] };
   if (p.endsWith("/runs")) return { runs: RUNS };
