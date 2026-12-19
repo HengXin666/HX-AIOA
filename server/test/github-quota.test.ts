@@ -98,3 +98,36 @@ test("细粒度令牌 (没有 scopes 头) 缺权限时报 Plan 只读; 有账单
   const q = await fetchQuota("t", [], NOW);
   assert.deepEqual([q.used, q.included, q.level, q.needScope], [120, 3000, "ok", null]);
 });
+
+test("令牌按前缀认种类 (#780): gho_ 不说成经典令牌, 指引带直达链接, 部署令牌先说来源", async () => {
+  const bill = (scopes: string | null) => mockGithub([
+    [/\/user$/, { body: { login: "HengXin666" } }],
+    [/billing\/usage/, { status: 403, body: { message: "Resource not accessible" }, scopes }],
+  ]);
+  bill("repo, gist, read:org, workflow");
+  const o = (await fetchQuota("gho_abc", [], NOW)).auth!;
+  assert.equal(o.kind, "oauth");
+  assert.ok(o.title.startsWith("OAuth 令牌") && !o.title.includes("经典"));
+  assert.ok(o.steps[0]!.includes("gh auth refresh -h github.com -s user"));
+  bill("read:user");
+  const c = await fetchQuota("ghp_abc", [], NOW, "deploy");
+  assert.equal(c.needScope, "user, repo");
+  assert.equal(c.auth!.kind, "classic");
+  assert.ok(c.auth!.steps[0]!.includes("GITHUB_TOKEN"));
+  assert.ok(c.auth!.links.some((l) => l.url === "https://github.com/settings/tokens"));
+  bill(null);
+  const f = (await fetchQuota("github_pat_abc", [], NOW)).auth!;
+  assert.equal(f.kind, "fine");
+  assert.ok(f.steps.some((x) => x.includes("Plan: Read-only")));
+  assert.ok(f.links.some((l) => l.url === "https://github.com/settings/personal-access-tokens"));
+});
+
+test("权限齐了还读不到账单: 原样报 GitHub 的状态码与说明, 不给授权指引", async () => {
+  mockGithub([
+    [/\/user$/, { body: { login: "HengXin666" } }],
+    [/billing\/usage/, { status: 404, body: { message: "Not Found" }, scopes: "repo, user" }],
+  ]);
+  const q = await fetchQuota("ghp_abc", [], NOW);
+  assert.equal(q.auth, null);
+  assert.ok(q.billingError!.startsWith("GitHub 账单接口 404: Not Found"));
+});

@@ -77,14 +77,14 @@
 
 | 令牌 | Web 浅 | 安卓 浅 | Web 深 | 安卓 深 | 不同的原因 |
 | --- | --- | --- | --- | --- | --- |
-| `background` | #FFFFFF | 同 | #000000 | #0B0B0B | 深: 安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web 暗色走 HX-UI multica 皮肤的锌灰 (data-skin, 本表 Web 列按 ink 强调色计算, 未叠 multica) |
-| `card` | #FFFFFF | #F4F4F4 | #212121 | #1C1C1E | 浅: 安卓浅色沿用 HX-UI 接入时 (#121) 的映射: 卡片取 HX-UI muted, 次要底取 HX-UI accent; 安卓已只剩深色 (#230), 浅色去留待主人定; 深: 安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web 暗色走 HX-UI multica 皮肤的锌灰 (data-skin, 本表 Web 列按 ink 强调色计算, 未叠 multica) |
-| `popover` | #F9F9F9 | 同 | #212121 | #1C1C1E | 深: 安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web 暗色走 HX-UI multica 皮肤的锌灰 (data-skin, 本表 Web 列按 ink 强调色计算, 未叠 multica) |
-| `sidebar` | #F9F9F9 | 同 | #0D0D0D | #0E0E10 | 深: 安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web 暗色走 HX-UI multica 皮肤的锌灰 (data-skin, 本表 Web 列按 ink 强调色计算, 未叠 multica) |
-| `muted` | #F4F4F4 | #ECECEC | #212121 | #2C2C2E | 浅: 安卓浅色沿用 HX-UI 接入时 (#121) 的映射: 卡片取 HX-UI muted, 次要底取 HX-UI accent; 安卓已只剩深色 (#230), 浅色去留待主人定; 深: 安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web 暗色走 HX-UI multica 皮肤的锌灰 (data-skin, 本表 Web 列按 ink 强调色计算, 未叠 multica) |
-| `border` | #E4E4E4 | 同 | #373737 | #2A2A2D | 深: 安卓石墨分隔线是不透明色 (Graphite.line), Web ink 暗色是 8% 白 |
-| `text` | #0D0D0D | 同 | #FFFFFF | #F5F5F7 | 深: 安卓主文字是石墨 ink (#F5F5F7), Web ink 暗色是纯白 |
-| `textMuted` | #838286 | #6B6B70 | #AFAFAF | #8E8E93 | 浅: HX-UI muted-foreground 在白底只有 3.8:1, 安卓手机上次要字更小, 压到 #6B6B70; 深: 安卓深色是石墨灰阶 + 琉璃底 (android.palette.Graphite / LiuliColor, #255 §4), Web 暗色走 HX-UI multica 皮肤的锌灰 (data-skin, 本表 Web 列按 ink 强调色计算, 未叠 multica) |
+| `background` | #FFFFFF | 同 | #1D2127 | 同 |  |
+| `card` | #FFFFFF | #F4F4F4 | #25292F | 同 | 浅: 安卓浅色沿用 HX-UI 接入时 (#121) 的映射: 卡片取 HX-UI muted, 次要底取 HX-UI accent; 安卓已只剩深色 (#230), 浅色去留待主人定 |
+| `popover` | #F9F9F9 | 同 | #25292F | 同 |  |
+| `sidebar` | #F9F9F9 | 同 | #181C22 | 同 |  |
+| `muted` | #F4F4F4 | #ECECEC | #2F333A | 同 | 浅: 安卓浅色沿用 HX-UI 接入时 (#121) 的映射: 卡片取 HX-UI muted, 次要底取 HX-UI accent; 安卓已只剩深色 (#230), 浅色去留待主人定 |
+| `border` | #E4E4E4 | 同 | #363940 | 同 |  |
+| `text` | #0D0D0D | 同 | #EDEEF2 | 同 |  |
+| `textMuted` | #838286 | #6B6B70 | #ACB1BA | 同 | 浅: HX-UI muted-foreground 在白底只有 3.8:1, 安卓手机上次要字更小, 压到 #6B6B70 |
 | `accent` | #0D0D0D | 同 | #FFFFFF | #5ED3C3 | 深: 安卓深色主色是琉璃青 (LiuliColor.primary, 有壁纸或系统取色时跟取色), Web ink 主色是黑白 |
 | `onAccent` | #FFFFFF | 同 | #000000 | #0D0D0D | 深: 安卓强调上的字统一用近黑 (MatColor.onAccent), Web ink 是纯黑 |
 | `success` | #16A356 | 同 | #42C070 | #3DD68C | 深: 安卓深色语义色降一档饱和 (android.palette.MatColor, material.md 3.1), Web 取 HX-UI ink 暗色 |

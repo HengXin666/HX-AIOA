@@ -215,6 +215,8 @@ export type GithubQuotaResult = {
   days: GithubQuotaDay[];
   repos: GithubQuotaRepo[];
   needScope: string | null;
+  // 读不到账单时的授权指引 (#780), 读得到时为 null
+  auth: GithubAuthHelp | null;
   billingError: string | null;
 };
 export type GithubQuotaInput = {
@@ -225,6 +227,7 @@ export type GithubQuotaInput = {
   privateRepos: string[] | null;
   samples: GithubRunSample[];
   needScope: string | null;
+  auth?: GithubAuthHelp | null;
   billingError: string | null;
 };
 export const GITHUB_QUOTA_MAX_REPOS = 30;
@@ -317,6 +320,76 @@ export function githubQuotaOf(x: GithubQuotaInput): GithubQuotaResult {
     days: [...byDay].sort(([a], [b]) => a.localeCompare(b)).map(([date, minutes]) => ({ date, minutes: round(minutes) })),
     repos: repos.slice(0, GITHUB_QUOTA_MAX_REPOS),
     needScope: x.needScope,
+    auth: x.auth ?? null,
     billingError: x.billingError,
   };
+}
+
+/** 令牌种类 (#780): 按前缀认, 不按有没有 scopes 头猜; gh 命令行与 OAuth 应用给的是 gho_, 不是经典令牌。 */
+export type GithubTokenKind = "classic" | "fine" | "oauth" | "app" | "unknown";
+/** 令牌来源: 自己在 我的 → GitHub 绑定的, 或主人没绑定时兜底的部署 GITHUB_TOKEN。 */
+export type GithubTokenSource = "bound" | "deploy";
+export type GithubAuthLink = { label: string; url: string };
+/** 读不到账单时的授权指引: 服务端认出种类与缺的权限, 两端照着画, 不各写一份。 */
+export type GithubAuthHelp = { kind: GithubTokenKind; source: GithubTokenSource; title: string; steps: string[]; links: GithubAuthLink[] };
+
+const TOKEN_PREFIX: [string, GithubTokenKind][] = [["github_pat_", "fine"], ["ghp_", "classic"], ["gho_", "oauth"], ["ghu_", "app"]];
+export const githubTokenKind = (token: string): GithubTokenKind => TOKEN_PREFIX.find(([p]) => token.startsWith(p))?.[1] ?? "unknown";
+
+/** 额度用到的权限: 经典 / OAuth 令牌的 scope, 细粒度令牌的权限 (GitHub 文档 "Get billing usage report for a user" 要 Plan 用户权限只读)。 */
+export const GITHUB_QUOTA_SCOPES = { billing: "user", privateRepos: "repo" } as const;
+export const GITHUB_QUOTA_FINE = { account: "Plan: Read-only", repo: "Actions: Read-only, Metadata: Read-only", access: "All repositories" } as const;
+export const GITHUB_TOKEN_URLS = {
+  classic: "https://github.com/settings/tokens",
+  classicNew: "https://github.com/settings/tokens/new?scopes=repo,user&description=HX-AIOA",
+  fine: "https://github.com/settings/personal-access-tokens",
+  fineNew: "https://github.com/settings/personal-access-tokens/new",
+} as const;
+
+const KIND_TEXT: Record<GithubTokenKind, string> = {
+  classic: "经典令牌 (ghp_)",
+  fine: "细粒度令牌 (github_pat_)",
+  oauth: "OAuth 令牌 (gho_, 多半来自 gh 命令行或某个 OAuth 应用)",
+  app: "GitHub App 用户令牌 (ghu_)",
+  unknown: "认不出种类的令牌",
+};
+const STEP_FINE = `细粒度令牌: Account permissions 里 ${GITHUB_QUOTA_FINE.account}; 要看私有仓库的运行, Repository access 选 ${GITHUB_QUOTA_FINE.access}, Repository permissions 里 ${GITHUB_QUOTA_FINE.repo}`;
+const STEP_CLASSIC = `经典令牌: 勾 ${GITHUB_QUOTA_SCOPES.billing} (读账单分钟) 与 ${GITHUB_QUOTA_SCOPES.privateRepos} (私有仓库与它们的运行)`;
+const STEP_BIND = "新令牌在 我的 → GitHub 粘贴绑定, 回到这里点 刷新";
+const LINK_NEW_FINE = { label: "新建细粒度令牌", url: GITHUB_TOKEN_URLS.fineNew };
+const LINK_NEW_CLASSIC = { label: "新建经典令牌 (已预勾 repo, user)", url: GITHUB_TOKEN_URLS.classicNew };
+
+/** 按令牌种类与来源给一份补权限的步骤; missing 是缺的 scope (经典 / OAuth 能从响应头读出), 细粒度读不出时为空。 */
+export function githubAuthHelp(kind: GithubTokenKind, source: GithubTokenSource, missing: string[]): GithubAuthHelp {
+  const lack = missing.length ? missing.join(", ") : GITHUB_QUOTA_FINE.account;
+  const head = source === "deploy" ? ["现在用的是部署配置的 GITHUB_TOKEN; 建议在 我的 → GitHub 绑定你自己的令牌, 或改部署里这个令牌的权限"] : [];
+  const by: Record<GithubTokenKind, { title: string; steps: string[]; links: GithubAuthLink[] }> = {
+    classic: {
+      title: `${KIND_TEXT.classic} 缺 ${lack} 权限`,
+      steps: ["打开经典令牌列表, 点这个令牌进去编辑", STEP_CLASSIC, "点 Update token 保存, 令牌本身不变, 回到这里点 刷新"],
+      links: [{ label: "经典令牌列表", url: GITHUB_TOKEN_URLS.classic }],
+    },
+    fine: {
+      title: `${KIND_TEXT.fine} 没给 ${GITHUB_QUOTA_FINE.account} 权限`,
+      steps: ["打开细粒度令牌列表, 点这个令牌 → Edit", STEP_FINE, "保存 (令牌本身不变), 回到这里点 刷新"],
+      links: [{ label: "细粒度令牌列表", url: GITHUB_TOKEN_URLS.fine }],
+    },
+    oauth: {
+      title: `${KIND_TEXT.oauth} 缺 ${lack} 权限`,
+      steps: [`gh 命令行的令牌: 运行 gh auth refresh -h github.com -s ${missing.join(",") || GITHUB_QUOTA_SCOPES.billing}, 再用 gh auth token 取出新令牌`, `或者自己新建一个令牌 (两种都行): ${STEP_FINE}; ${STEP_CLASSIC}`, STEP_BIND],
+      links: [LINK_NEW_FINE, LINK_NEW_CLASSIC],
+    },
+    app: {
+      title: `${KIND_TEXT.app} 没有 ${GITHUB_QUOTA_FINE.account} 权限`,
+      steps: [`在这个 GitHub App 的设置里给账号权限 ${GITHUB_QUOTA_FINE.account} 并重新授权; 或者自己新建一个令牌: ${STEP_FINE}`, STEP_BIND],
+      links: [LINK_NEW_FINE],
+    },
+    unknown: {
+      title: `${KIND_TEXT.unknown}读不到账单`,
+      steps: [`两种令牌都能用, 任选其一: ${STEP_FINE}; ${STEP_CLASSIC}`, STEP_BIND],
+      links: [LINK_NEW_FINE, LINK_NEW_CLASSIC],
+    },
+  };
+  const h = by[kind];
+  return { kind, source, title: h.title, steps: [...head, ...h.steps], links: h.links };
 }

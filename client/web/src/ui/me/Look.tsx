@@ -1,5 +1,5 @@
 import { Button } from "@hx/ui/ui/button";
-import { THEME_ACCENTS, useTheme, type ThemeAccent, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
+import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
 import { appearance, useAppearance } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
@@ -14,7 +14,6 @@ const MODES: { value: ThemeMode; label: string }[] = [
 // 皮肤按这里的顺序列, multica 是默认放第一个; Record 保证 HX-UI 每个皮肤都有名字
 const SKIN_TEXT: Record<ThemeSkin, string> = { multica: "Multica", quiet: "安静", default: "原样" };
 const SKINS = Object.keys(SKIN_TEXT) as ThemeSkin[];
-const ACCENT_TEXT: Record<ThemeAccent, string> = { ink: "墨", indigo: "靛蓝", emerald: "翠绿", rose: "玫红", amber: "琥珀", zinc: "石墨" };
 const DEFAULT = "default";
 
 function Choice({ value, set, items }: { value: string; set: (v: string) => void; items: { value: string; label: ReactNode }[] }) {
@@ -23,11 +22,13 @@ function Choice({ value, set, items }: { value: string; set: (v: string) => void
   );
 }
 
-const Swatch = ({ color, preset }: { color?: string; preset?: ThemeAccent }) => <span aria-hidden data-theme={preset} className="size-3 rounded-full bg-brand" style={color ? { background: color } : undefined} />;
+// 默认是前景色 (黑 / 白), 不写死色值
+const Swatch = ({ color }: { color?: string }) => <span aria-hidden className="size-3 rounded-full bg-foreground" style={color ? { background: color } : undefined} />;
 
-// 外观 (对照安卓 AppearancePage): 合成顺序 HX-UI 皮肤 (默认 multica) 与配色 -> 主题插件 -> 这里的强调色 / 圆角 / 紧凑 (#230)
+// 外观 (对照安卓 AppearancePage): 合成顺序 HX-UI 皮肤 (默认 multica) -> 主题插件 -> 这里的强调色 / 圆角 / 紧凑 (#230);
+// 颜色只在 "强调色" 一处选 (#780): HX-UI 的配色预设在 multica 下只改得到 --brand, 又会被强调色盖掉, 已删, data-theme 由 ThemeHost 固定
 export default function Look() {
-  const { mode, setMode, skin, setSkin, accent, setAccent } = useTheme();
+  const { mode, setMode, skin, setSkin } = useTheme();
   const user = useAppearance();
   return (
     <>
@@ -37,14 +38,11 @@ export default function Look() {
       <Group title="皮肤">
         <Choice value={skin} set={(v) => setSkin(v as ThemeSkin)} items={SKINS.map((k) => ({ value: k, label: SKIN_TEXT[k] }))} />
       </Group>
-      <Group title="配色">
-        <Choice value={accent} set={(v) => setAccent(v as ThemeAccent)} items={THEME_ACCENTS.map((a) => ({ value: a, label: <><Swatch preset={a} />{ACCENT_TEXT[a] ?? a}</> }))} />
-      </Group>
       <Group title="强调色">
         <Choice
           value={user.accent ?? DEFAULT}
           set={(v) => appearance.set({ accent: v === DEFAULT ? null : v })}
-          items={[{ value: DEFAULT, label: "跟随皮肤" }, ...APPEARANCE.accents.map((c) => ({ value: c, label: <Swatch color={c} /> }))]}
+          items={[{ value: DEFAULT, label: <><Swatch />默认</> }, ...APPEARANCE.accents.map((c) => ({ value: c, label: <Swatch color={c} /> }))]}
         />
       </Group>
       <Group title="圆角">

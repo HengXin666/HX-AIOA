@@ -74,8 +74,6 @@ fun SwitchSheet(
     SheetBody {
         // 右上钥匙: 凭项目邀请码加入 (#366), 只在项目页签
         SheetHeader(SWITCH_TITLE, action = if (tab == WsTab.PROJECTS) ({ TopBarSquare(INVITE_ICON, { joining = true }) }) else null)
-        // GitHub Actions 额度 (#766): 底部中间岛一点就看到本月用量与等级色, 点进整页
-        if (chat.github.enabled) com.hengxin.aioa.ui.res.GhQuotaEntry({ onSpace(BusPage(BusPage.Kind.GH_QUOTA)) }, Modifier.padding(horizontal = TAB_PAD, vertical = 4.dp), card = true)
         KitTabs(
             WsTab.entries.map { KitTab(it.name, it.label) }, tab.name, { tab = WsTab.valueOf(it) }, Modifier.padding(horizontal = TAB_PAD),
             trailing = { if (tab == WsTab.PROJECTS) KitSegment(WsFilter.entries, filter, { it.label }, { filter = it }) },

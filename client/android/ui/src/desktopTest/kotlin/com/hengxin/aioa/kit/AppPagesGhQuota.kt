@@ -11,10 +11,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-// 复刻 app/.../ui/res/GhQuotaPage (#766) 的排法: 入口行 (切换岛弹层顶部, 资源站), 整页 (本月, 按天, 分仓库); 数字同 Web overview-mock
+// 复刻 app/.../ui/res/GhQuotaPage (#766 #780) 的排法: 入口行 (GitHub 页顶部), 额度子页 (授权指引, 本月, 按天, 分仓库); 数字同 Web overview-mock
 private const val TICKS = 40
 private val METER = 14.dp
 private val DAYS = List(19) { i -> Point("12-%02d".format(i + 1), (52f + 120f + 38f) * (0.6f + ((i * 7) % 9) / 10f) * 0.55f) }
+
+// 同协议 githubAuthHelp("oauth", "bound", ["user"])
+private const val SCOPE_TITLE = "OAuth 令牌 (gho_, 多半来自 gh 命令行或某个 OAuth 应用) 缺 user 权限"
+private val SCOPE_STEPS = listOf(
+    "gh 命令行的令牌: 运行 gh auth refresh -h github.com -s user, 再用 gh auth token 取出新令牌",
+    "或者自己新建一个令牌 (两种都行): 细粒度令牌: Account permissions 里 Plan: Read-only; 要看私有仓库的运行, Repository access 选 All repositories, Repository permissions 里 Actions: Read-only, Metadata: Read-only; 经典令牌: 勾 user (读账单分钟) 与 repo (私有仓库与它们的运行)",
+    "新令牌在 我的 → GitHub 粘贴绑定, 回到这里点 刷新",
+)
 
 private class RepoShot(val name: String, val sub: String, val value: String, val share: Float?)
 private val REPOS = listOf(
@@ -46,23 +54,25 @@ fun GhQuotaRowShot(pct: Float? = 0.803f, tone: Color = Aioa.colors.warning, sub:
     )
 }
 
-/** 切换岛弹层顶部的那张行卡。 */
+/** GitHub 页顶部的那张行卡。 */
 @Composable
 fun GhQuotaEntryShot(modifier: Modifier = Modifier) = KitRowGroup(modifier) { GhQuotaRowShot() }
 
-/** 整页; scope 时是令牌缺 user 权限的样子。 */
+/** 整页; scope 时是 gh 命令行令牌 (gho_) 缺 user 权限, 服务端给授权指引的样子 (#780)。 */
 @Composable
 fun GhQuotaPageShot(scope: Boolean = false) {
     val c = Aioa.colors
     val tone = if (scope) c.textSecondary else c.warning
     PageFrame("GitHub 额度", {}) {
-        if (scope) QuotaGroup("读不到账单分钟") {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Paragraph("令牌缺 user 权限: 经典令牌勾上 user, 细粒度令牌在 账号权限 给 Plan 只读, 在 我的 → GitHub 重新绑定。补上之前分钟显示 -, 运行次数与时长照常。", c.warning, 13)
+        if (scope) QuotaGroup(SCOPE_TITLE, "补上之前分钟显示 -, 运行次数与时长照常。") {
+            SCOPE_STEPS.forEachIndexed { i, s ->
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Paragraph("${i + 1}. $s", c.warning, 13) }
             }
+            KitRow("新建细粒度令牌", lead = { GlassGlyph("external-link") }, onClick = {})
+            KitRow("新建经典令牌 (已预勾 repo, user)", lead = { GlassGlyph("external-link") }, onClick = {})
         }
         QuotaGroup("本月 Actions 分钟 · 2026-12", "数据 16:07 · 服务端缓存 1 小时; 只有私有仓库计入额度, Windows 2 倍, macOS 10 倍。") {
-            if (scope) GhQuotaRowShot(null, sub = "令牌缺 user 权限, 读不到账单", open = false) else GhQuotaRowShot(open = false)
+            if (scope) GhQuotaRowShot(null, sub = SCOPE_TITLE, open = false) else GhQuotaRowShot(open = false)
             KitRow("剩余", status = if (scope) "-" else "394 分钟", statusColor = tone)
             KitRow("距重置 (每月 1 日 UTC)", status = "12 天 15 小时")
             KitRow("计划 · HengXin666", status = "free")

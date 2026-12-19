@@ -41,7 +41,7 @@ export class GithubService {
     if (a) return a;
     const owner = uid === this.ownerId();
     const sfx = acctSuffix(uid, this.ownerId());
-    a = new GithubAcct(this.sql, nsKv(this.storage, sfx), owner ? this.registry : null, uid, () => this.tokenOf(uid), sfx);
+    a = new GithubAcct(this.sql, nsKv(this.storage, sfx), owner ? this.registry : null, uid, () => this.tokenOf(uid), sfx, () => (this.secrets.binding(uid).set ? "bound" : "deploy"));
     this.accts.set(uid, a);
     return a;
   }
