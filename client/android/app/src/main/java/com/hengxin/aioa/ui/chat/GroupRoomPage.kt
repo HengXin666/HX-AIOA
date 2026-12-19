@@ -309,6 +309,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val working = if (model.online) g.presence.workRail(open, now) else emptyList()
     // 卡在做 / 需要你看的 Agent 这会儿没在线动态也进胶囊 (#789, 切点 ui.chat.agent.work)
     val pill = if (model.online) com.hengxin.aioa.ui.ctx.workPill(working, ctxBots, com.hengxin.aioa.ui.ctx.threadCards(g.messages)) else emptyList()
+    // 胶囊没了就收起弹层, 否则下次有进度时弹层会自己弹出
+    LaunchedEffect(pill.isEmpty()) { if (pill.isEmpty()) pillOpen = false }
     val workRail = pill.takeIf { it.isNotEmpty() }?.let { p -> ChatRail(p.map { Who(it.id, it.name, WhoKind.Agent, colorOf(it.id)) }, workPillText(p), p.firstOrNull { it.running }?.id) }
     val rail = railOf(agentsHere, listening, typingWho?.takeIf { t -> working.none { it.id == t.id } }, tasks.firstOrNull { it.state == com.hengxin.aioa.Constants.TASK_RUNNING })
     bench?.let { id -> TaskBench(model, id) { bench = null }; return }
