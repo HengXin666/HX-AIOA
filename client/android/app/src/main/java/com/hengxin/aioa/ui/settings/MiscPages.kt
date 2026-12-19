@@ -37,7 +37,7 @@ private val CHECK_DP = 18.dp
 private const val NAME_SP = 20
 private val ART_MAX = 320.dp
 
-/** 外观: 强调色, 圆角, 密度与恢复默认 (组件库编辑器)。 */
+/** 外观: 聊天样式 (#797), 强调色, 圆角, 密度与恢复默认 (组件库编辑器)。 */
 @Composable
 fun AppearancePage(prefs: AppearancePrefs, setPrefs: (AppearancePrefs) -> Unit, onBack: (() -> Unit)?) {
     SettingsPageFrame(SettingsPage.APPEARANCE.title, onBack) {

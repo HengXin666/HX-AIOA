@@ -26,6 +26,8 @@ import com.hengxin.aioa.ui.cloudagent.MediaList
 import com.hengxin.aioa.ui.agents.rememberNow
 import org.json.JSONObject
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.kit.ChatLook
+import com.hengxin.aioa.kit.LocalChatLook
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatMsg
@@ -164,7 +166,8 @@ internal class GroupHandler(
 internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, todo: Boolean) {
     val c = Aioa.colors
     val muted = fg.copy(alpha = MUTED)
-    val md = MdColors(fg, muted, if (m.mine) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
+    // 自己的链接跟气泡字色只在 QQ 排法 (主色容器气泡); Multica 排法不套气泡, 链接同别人用主色 (#797)
+    val md = MdColors(fg, muted, if (m.mine && LocalChatLook.current == ChatLook.Qq) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         m.fwd?.let { Text("转发自 ${it.src}", muted, 12) }
         val bundle = m.bundle

@@ -279,7 +279,7 @@ private fun TurnInsert(p: MsgCardPart.Note, now: Long) {
 @Composable
 private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, onRecord: (() -> Unit)?, now: Long) =
     KitAgentCard(
-        face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = face.series,
+        face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = null /* 侧色条任何排法都不画 (#808, 主人: 侧边黄/绿色条不要) */,
         facts = face.facts.map { (l, v) -> KitFact(l, v) },
         // 卡头次行右侧 (同 Web head): 名字独占一行不截断, 次行 状态词 + "更新于" + 执行记录
         head = {

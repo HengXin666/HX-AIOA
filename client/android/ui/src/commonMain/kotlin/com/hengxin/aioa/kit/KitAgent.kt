@@ -89,7 +89,7 @@ private fun PlanLine(i: Int, n: Int, step: String) {
     }
 }
 
-/** 一张 Agent 卡: 色条, 卡顶引用 quote (卡是一条回复时被回复的那条), 名字 + 状态词 + 新变化 (+ 卡头右侧的外链, head), 常驻正文 body, 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
+/** 一张 Agent 卡: 色条 (series 为 null 不画, 同 Web 不给 series; 回合卡任何排法都不画 (#808), 进度卡只在 QQ 排法画, #797), 卡顶引用 quote (卡是一条回复时被回复的那条), 名字 + 状态词 + 新变化 (+ 卡头右侧的外链, head), 常驻正文 body, 计划, 检查点, 正在做, 最后错误, 小事实, 右下动作, 收起的详情 (点 fold 展开)。 */
 @Composable
 fun KitAgentCard(
     title: String,
@@ -97,7 +97,7 @@ fun KitAgentCard(
     modifier: Modifier = Modifier,
     prefix: String? = null,
     fresh: KitTag? = null,
-    series: Int = 0,
+    series: Int? = 0,
     plan: Triple<Int, Int, String>? = null,
     ckpt: KitLine? = null,
     now: KitLine? = null,
@@ -112,11 +112,11 @@ fun KitAgentCard(
 ) {
     val c = Aioa.colors
     var open by rememberSaveable(title, prefix) { mutableStateOf(false) }
-    val stripe = c.series(series)
+    val stripe = series?.let { c.series(it) }
     Card(modifier) {
         // 色条画在背后, 高度跟内容走; 不用 IntrinsicSize 量高 (图片的固有高度比画出来的高, 卡底会多出一截空白)
         Row(
-            Modifier.fillMaxWidth().drawBehind { drawRoundRect(stripe, size = Size(STRIPE.toPx(), size.height), cornerRadius = CornerRadius(STRIPE.toPx() / 2)) }.padding(start = STRIPE + STRIPE_GAP),
+            if (stripe == null) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().drawBehind { drawRoundRect(stripe, size = Size(STRIPE.toPx(), size.height), cornerRadius = CornerRadius(STRIPE.toPx() / 2)) }.padding(start = STRIPE + STRIPE_GAP),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 quote?.invoke()

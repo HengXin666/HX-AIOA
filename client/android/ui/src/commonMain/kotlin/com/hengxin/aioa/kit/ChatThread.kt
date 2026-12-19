@@ -124,6 +124,8 @@ fun ChatThread(
     val bubbles = remember { mutableMapOf<String, LayoutCoordinates>() }
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) onMenu(null) }
     val dividers = chatDividers(msgs)
+    // Multica 排法 (#797): 时间写在每组头部那一行, 不再自动出居中的时间分隔, 只画插件给的 ("昨天 20:15")
+    val flat = LocalChatLook.current == ChatLook.Multica
     val groups = chatGroups(msgs, dividers)
     // 打开会话 (列表从空到有) 时屏上最新的几条; 播过的不再播 (滚出去再回来的行)
     val opened = remember(msgs.isEmpty()) { msgs.takeLast(LiuliMsgMotion.MAX).asReversed().map { it.id } }
@@ -145,7 +147,8 @@ fun ChatThread(
                 SideEffect { played += m.id }
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
                     if (m.id == unreadLine) UnreadLine()
-                    if (!divider.isNullOrEmpty()) TimeDivider(divider)
+                    val shown = if (flat) m.divider else divider
+                    if (!shown.isNullOrEmpty()) TimeDivider(shown)
                     if (!m.notice) before(m)?.invoke()
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
@@ -169,9 +172,10 @@ fun ChatThread(
                     }
                     // 气泡下面一行 (自己发的 @ 的投递状态, #661), 靠气泡那一侧
                     val below = if (m.notice) null else after(m)
-                    below?.let { a -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
+                    // 两种排法都靠气泡那一侧 (自己发的靠右, 同 Web MentionDelivery items-end); Multica 下别人的对齐到正文左缘
+                    below?.let { a -> Box(Modifier.fillMaxWidth().padding(start = if (flat) CHAT_FLAT_INDENT else 0.dp), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
                     // 下面已有投递状态时不再叠一行 "已发送" (发送中 / 失败照常显示)
-                    if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state)
+                    if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state, CHAT_FLAT_INDENT.takeIf { flat })
                 }
             }
         }
