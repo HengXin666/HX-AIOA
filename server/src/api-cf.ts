@@ -1,5 +1,5 @@
 import { CF_BUCKET_QUERY, type CfUsage, isCfBucket, PATH_CF_SQL, PATH_CF_USAGE } from "@hx-aioa/protocol";
-import { GET, WORKER_DAY_LIMIT } from "./constants";
+import { GET, ROWS_READ_DAY_LIMIT, ROWS_WRITE_DAY_LIMIT, WORKER_DAY_LIMIT } from "./constants";
 import { cfCached } from "./cf-cache";
 import { rest } from "./api-cf-storage";
 import { cfTimeline } from "./api-cf-timeline";
@@ -17,8 +17,11 @@ export const CF_LIMITS = [
   { key: "workerRequests", label: "Worker 请求", limit: WORKER_DAY_LIMIT, unit: "次" },
   { key: "doRequests", label: "DO 请求 (原始计数, 偏保守)", limit: 100_000, unit: "次" },
   { key: "doDuration", label: "DO 时长", limit: 13_000, unit: "GB-s" },
-  { key: "rowsWritten", label: "行写入", limit: 100_000, unit: "行" },
-  { key: "rowsRead", label: "行读取", limit: 5_000_000, unit: "行" },
+  { key: "rowsWritten", label: "行写入", limit: ROWS_WRITE_DAY_LIMIT, unit: "行" },
+  { key: "rowsRead", label: "行读取", limit: ROWS_READ_DAY_LIMIT, unit: "行" },
+  // D1 是整个账号共用的另一份行额度 (#762): HX-AIOA 不用 D1, 但别的 Worker 能把它用满
+  { key: "d1RowsWritten", label: "D1 行写入 (全账号)", limit: ROWS_WRITE_DAY_LIMIT, unit: "行" },
+  { key: "d1RowsRead", label: "D1 行读取 (全账号)", limit: ROWS_READ_DAY_LIMIT, unit: "行" },
 ] as const;
 
 // DO 存储: 免费计划共 5 GB, 不按天重置
@@ -45,6 +48,12 @@ const SPLIT_QUERY = `query($a: String!, $s: Time!, $e: Time!) { viewer { account
 } } }`;
 const NS_SHORT = 6;
 
+// D1 另查一次: 失败只缺 D1 两项, 不影响上面五项
+const D1_QUERY = `query($a: String!, $s: Time!, $e: Time!) { viewer { accounts(filter: {accountTag: $a}) {
+  d1AnalyticsAdaptiveGroups(limit: ${ROWS}, filter: {datetime_geq: $s, datetime_leq: $e}) { sum { rowsRead rowsWritten } dimensions { databaseId } }
+} } }`;
+const D1_SET = "d1AnalyticsAdaptiveGroups";
+
 type Sum = Record<string, number | undefined>;
 type DimGroups = { sum: Sum; dimensions?: Record<string, string | undefined> }[] | undefined;
 
@@ -62,6 +71,19 @@ function byDim(g: DimGroups, k: string, dim: string, nameOf: (v: string) => stri
 }
 
 type Namespace = { id: string; script?: string; name?: string };
+type D1Db = { uuid: string; name?: string };
+
+async function d1Groups(env: Env, vars: Record<string, string>): Promise<DimGroups> {
+  const d = await gql<{ viewer?: { accounts?: Record<string, DimGroups>[] } }>(env, D1_QUERY, vars);
+  return d.viewer?.accounts?.[0]?.[D1_SET] ?? [];
+}
+
+/** D1 按库拆分, 库名取不到时写 "库 xxxxxx"。 */
+async function d1Split(env: Env, g: DimGroups): Promise<Record<string, { name: string; used: number }[]>> {
+  const dbs = await rest<D1Db[]>(env, `/accounts/${env.CF_ACCOUNT_ID}/d1/database?per_page=100`).catch(() => [] as D1Db[]);
+  const name = (v: string) => dbs.find((d) => d.uuid === v)?.name ?? (v ? `库 ${v.slice(0, NS_SHORT)}` : "其他");
+  return { d1RowsWritten: byDim(g, "rowsWritten", "databaseId", name), d1RowsRead: byDim(g, "rowsRead", "databaseId", name) };
+}
 
 async function splitUsage(env: Env, vars: Record<string, string>): Promise<Record<string, { name: string; used: number }[]>> {
   const [data, ns] = await Promise.all([
@@ -119,7 +141,9 @@ export async function cfUsage(env: Env, now = Date.now(), hubBytes?: number): Pr
 }
 
 function usedOf(acc: Record<string, Groups>): Record<string, number> {
+  const d1 = acc[D1_SET];
   return {
+    ...(d1 ? { d1RowsWritten: total(d1, "rowsWritten"), d1RowsRead: total(d1, "rowsRead") } : {}),
     workerRequests: total(acc.workersInvocationsAdaptive, "requests"),
     doRequests: total(acc.durableObjectsInvocationsAdaptiveGroups, "requests"),
     doDuration: Math.round(total(acc.durableObjectsPeriodicGroups, "duration")),
@@ -131,23 +155,25 @@ function usedOf(acc: Record<string, Groups>): Record<string, number> {
 /** [start, end) 之间的各项用量 (整个账号), 每日记录用; 不走缓存。 */
 export async function cfUsageBetween(env: Env, start: number, end: number): Promise<Record<string, number>> {
   const vars = { a: env.CF_ACCOUNT_ID!, s: new Date(start).toISOString(), e: new Date(end - 1).toISOString() };
-  const data = await gql<{ viewer?: { accounts?: Record<string, Groups>[] } }>(env, QUERY, vars);
-  return usedOf(data.viewer?.accounts?.[0] ?? {});
+  const [data, d1] = await Promise.all([gql<{ viewer?: { accounts?: Record<string, Groups>[] } }>(env, QUERY, vars), d1Groups(env, vars).catch(() => undefined)]);
+  return usedOf({ ...data.viewer?.accounts?.[0], ...(d1 ? { [D1_SET]: d1 } : {}) });
 }
 
 async function loadUsage(env: Env, now: number): Promise<CfUsage> {
   const start = new Date(Math.floor(now / DAY_MS) * DAY_MS);
   const vars = { a: env.CF_ACCOUNT_ID!, s: start.toISOString(), e: new Date(now).toISOString() };
   let split: string | undefined;
-  const [data, stored, parts] = await Promise.all([
+  const [data, stored, parts, d1] = await Promise.all([
     gql<{ viewer?: { accounts?: Record<string, Groups>[] } }>(env, QUERY, vars),
     storedBytes(env, now),
     // 拆分失败不影响总量
     splitUsage(env, vars).catch((e) => ((split = e instanceof Error ? e.message : String(e)), undefined)),
+    d1Groups(env, vars).catch((e) => void console.error("D1 用量查询失败:", e)),
   ]);
-  const used = usedOf(data.viewer?.accounts?.[0] ?? {});
-  const items = CF_LIMITS.map((l) => {
-    const by = parts?.[l.key];
+  const used = usedOf({ ...data.viewer?.accounts?.[0], ...(d1 ? { [D1_SET]: d1 } : {}) });
+  const d1Parts = d1 ? await d1Split(env, d1) : {};
+  const items = CF_LIMITS.filter((l) => l.key in used).map((l) => {
+    const by = parts?.[l.key] ?? d1Parts[l.key];
     return { ...l, used: used[l.key] ?? 0, ...(by?.length ? { by } : {}) };
   });
   const out: CfUsage = { configured: true, at: now, day: start.toISOString().slice(0, 10), items, storage: { limit: CF_STORAGE_LIMIT, ...stored } };
