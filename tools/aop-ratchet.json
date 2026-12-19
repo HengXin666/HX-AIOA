@@ -338,6 +338,7 @@
     "protocol/src/v1/plugin-hxoa-push.ts": "workspace.presence",
     "server/src/hxoa/mapping-api.ts": "perm.check",
     "server/src/ctx/grant-points.ts": "agent.grant.revoke",
+    "server/src/ctx/supplement.ts": "agent.mention.supplement",
     "server/src/hxoa/grant-link.ts": "agent.grant.issue",
     "server/src/hxoa/mapping-status.ts": "workspace.status.read",
     "server/src/hxoa/mapping.ts": "workspace.mapping.resolve",
