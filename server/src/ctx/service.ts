@@ -14,7 +14,7 @@ import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { CtxReader } from "./view";
-import { heardSupplement, supplementIds, supplementText } from "./supplement";
+import { routeSupplements, supplementText } from "./supplement";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -105,11 +105,8 @@ export class CtxService {
       if (cmd && !hopOf(ev) && ctxTriggered(ev, id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
       else if (hit) void this.route(rd, ev);
     }
-    // 引用一条 @ 它 (或它回复) 的消息算补充 (#778), 也转给它
-    for (const id of supplementIds(this.core(), ev, ids)) {
-      const g = this.store.grant(id);
-      if (g && g.expires > Date.now() && this.core().users.get(g.uid) && heardSupplement(new CtxReader(this.core(), g), ev)) void this.route(new CtxReader(this.core(), g), ev, true);
-    }
+    // 引用一条 @ 它 (或它回复) 的消息算补充 (#778, 切点 agent.mention.supplement), 也转给它
+    void routeSupplements(this.core(), ev, ids, (rd) => this.route(rd, ev, true));
   }
 
   /** 送给它: 先过桥接切点 (#672), 网关接入的经网关转过去; 没人接再照 listen 送达。 */

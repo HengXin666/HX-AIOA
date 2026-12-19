@@ -261,9 +261,7 @@ function TurnThread({ parts, live, liveAt, now }: { parts: MsgCardPart[]; live?:
             <span className="font-medium">{SUB_LIVE}</span>
             {liveAt ? <span className="tabular-nums">{turnTime(liveAt, now)}</span> : null}
           </span>
-          <KitGlow trigger="always" look="ink" className="text-sm">
-            {live}
-          </KitGlow>
+          <p className="text-sm text-sem-text">{live}</p>
         </li>
       )}
     </ol>

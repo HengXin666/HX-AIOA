@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ctxMention, ctxSupplement, type CtxGrantTarget, type CtxPerm, type EventInput, type Project, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
+import { ctxMention, type CtxGrantTarget, type CtxPerm, type EventInput, type Project, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CtxService } from "../src/ctx/service";
+import { supplementMention } from "../src/ctx/grant-points";
 import { OWNER_UID, call, chatCore } from "./chat-core";
 import type { MentionDeliveries } from "@hx-aioa/protocol";
 
@@ -72,13 +73,15 @@ test("补充 (#778): 引用 @ 它的消息转给它, 正文标补充并带引用
   assert.doesNotMatch(t.sent[2]!.text, /补充/);
 });
 
-test("补充 (#778): 引用无关的消息不转; 判定只认 @ 了它或它发的那条", async () => {
+test("补充 (#778): 引用无关的消息不转; 引用它的回复也算; 切点核心按 hop 与 mentioned/own 判", async () => {
   const t = setup();
-  await t.grant("Hark", ["read"], TARGET);
+  const hark = await t.grant("Hark", ["read"], TARGET);
   const plain = await t.say(PEER, [], "今天开会");
   await t.say(ISSUER, [], "收到", { reply: plain });
   assert.equal(t.sent.length, 0);
-  assert.equal(ctxSupplement({ from: "u" }, { source: { id: ctxMention("g1") } }, "g1"), true, "引用它的回复");
-  assert.equal(ctxSupplement({ from: "u" }, { mentions: [ctxMention("g2")] }, "g1"), false);
-  assert.equal(ctxSupplement({ source: { id: ctxMention("g1") } }, { mentions: [ctxMention("g1")] }, "g1"), false, "它自己引用不算");
+  const g = t.ctx.store.grant(hark)!;
+  const ask = (hop: number, mentioned: boolean, own: boolean) => supplementMention(t.core, { grant: g, channel: G1, seq: 1, by: PEER, hop, ref: { seq: 1, mentioned, own } });
+  assert.equal((await ask(0, false, true)).supplement, true, "引用它的回复");
+  assert.equal((await ask(0, false, false)).supplement, false);
+  assert.equal((await ask(1, true, false)).supplement, false, "机器人接力的不算");
 });
