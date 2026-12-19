@@ -6,9 +6,8 @@ import { link, useLoc } from "../../app/router";
 import { api, ApiError } from "../../core/auth";
 import { tint, TONE } from "../kit";
 
-// GitHub Actions 额度 (#766): 侧栏与额度页共用一份; 服务端缓存 1 小时, 这里 30 分钟才再取, 只在页面可见时取, 不轮询
+// GitHub Actions 额度 (#766): 侧栏与额度页共用一份; 服务端缓存 1 小时, 这里过期 30 分钟后等页面重新可见或得到焦点才再取, 没有定时器
 const STALE_MS = 30 * 60_000;
-const CHECK_MS = 5 * 60_000;
 const PCT = 100;
 export const GH_QUOTA_TITLE = "GitHub 额度";
 export const GH_QUOTA_TAB = "ghq";
@@ -43,9 +42,14 @@ export function useGhQuota(): GhQuotaState {
     () => state,
   );
   useEffect(() => {
-    if (stale()) loadGhQuota();
-    const t = setInterval(() => stale() && loadGhQuota(), CHECK_MS);
-    return () => clearInterval(t);
+    const check = () => stale() && loadGhQuota();
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
   }, []);
   return s;
 }

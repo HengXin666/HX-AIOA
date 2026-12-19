@@ -26,7 +26,7 @@ private val REPOS = listOf(
 )
 
 @Composable
-private fun Group(title: String?, footer: String? = null, content: @Composable () -> Unit) {
+private fun QuotaGroup(title: String?, footer: String? = null, content: @Composable () -> Unit) {
     val c = Aioa.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         title?.let { Box(Modifier.padding(start = 16.dp)) { Text(it, c.textSecondary, 13, weight = FontWeight.Medium) } }
@@ -56,12 +56,12 @@ fun GhQuotaPageShot(scope: Boolean = false) {
     val c = Aioa.colors
     val tone = if (scope) c.textSecondary else c.warning
     PageFrame("GitHub 额度", {}) {
-        if (scope) Group("读不到账单分钟") {
+        if (scope) QuotaGroup("读不到账单分钟") {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Paragraph("令牌缺 user 权限: 经典令牌勾上 user, 细粒度令牌在 账号权限 给 Plan 只读, 在 我的 → GitHub 重新绑定。补上之前分钟显示 -, 运行次数与时长照常。", c.warning, 13)
             }
         }
-        Group("本月 Actions 分钟 · 2026-12", "数据 16:07 · 服务端缓存 1 小时; 只有私有仓库计入额度, Windows 2 倍, macOS 10 倍。") {
+        QuotaGroup("本月 Actions 分钟 · 2026-12", "数据 16:07 · 服务端缓存 1 小时; 只有私有仓库计入额度, Windows 2 倍, macOS 10 倍。") {
             if (scope) GhQuotaRowShot(null, sub = "令牌缺 user 权限, 读不到账单", open = false) else GhQuotaRowShot(open = false)
             KitRow("剩余", status = if (scope) "-" else "394 分钟", statusColor = tone)
             KitRow("距重置 (每月 1 日 UTC)", status = "12 天 15 小时")
@@ -70,10 +70,10 @@ fun GhQuotaPageShot(scope: Boolean = false) {
             KitRow("存储 / 0.5 GB", status = "-")
             KitRow("本月已付", status = if (scope) "-" else "$0.00")
         }
-        if (!scope) Group("按天 · 计入额度的分钟") {
+        if (!scope) QuotaGroup("按天 · 计入额度的分钟") {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { LineChart(DAYS, "分钟", nice = true, color = tone) }
         }
-        Group("分仓库 · ${REPOS.size}", "分钟来自账单; 次数准, 失败与平均时长按最近 100 次运行抽样。") {
+        QuotaGroup("分仓库 · ${REPOS.size}", "分钟来自账单; 次数准, 失败与平均时长按最近 100 次运行抽样。") {
             REPOS.forEach { r ->
                 KitRow(r.name, r.sub, value = if (scope) "-" else r.value, subLines = 2,
                     below = { if (!scope) r.share?.let { TickMeter(listOf(TickPart(it, c.text)), ticks = TICKS, height = METER) } })
