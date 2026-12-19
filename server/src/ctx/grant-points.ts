@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -9,6 +9,7 @@ import type { PluginContext } from "../plugins/sdk/types";
 import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
 import { readGuardCore } from "./access";
+import { reviewArchive } from "../workflow/points";
 
 // 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 切点运行时 (#578 P1) 落地前的最小版: 只下表这些点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
@@ -63,6 +64,11 @@ export type GrantPoints = {
   "agent.read.guard": { in: { grant: CtxGrant; tasks: string[]; rooms: string[] }; out: { rooms: string[]; denied: { room: string; reason: string }[] } };
   "agent.bridge.admit": { in: { grant: CtxGrant; channel: string; busy: string[]; queue: string[]; slots: number }; out: { admit: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
+  // 独立评审节点 (#769): start 开评审会话并记运行; verdict 切段发评论再定去向; route 回滚作者会话或告警群; vcs.pr.comment 以 uid 的代码托管授权发 PR 评论
+  "agent.workflow.start": { in: { handoff: WfHandoff; now: number }; out: { run?: WfRun; duplicate?: boolean; error?: string } };
+  "agent.workflow.verdict": { in: { run: WfRun; text: string; status: string }; out: { verdict: WfVerdict | null; posted: number } };
+  "agent.workflow.route": { in: { run: WfRun; verdict: WfVerdict | null; review: string }; out: { route: WfRoute } };
+  "vcs.pr.comment": { in: { uid: string; repo: string; number: number; body: string }; out: { posted: boolean; url?: string } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
   // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
@@ -132,7 +138,7 @@ const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
 
-function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
+export function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
   // 没有插件宿主的 Core (单测, 工具) 只跑 core:
   const chain = core.l2a?.aspects(point) ?? [];
   const at = (i: number, x: In<P>): Promise<Out<P>> => {
@@ -207,8 +213,12 @@ export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WOR
 // core: 接入时选了网关账号 (#640) 就用它; 没选交给插件 (同名匹配)
 export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TARGET, x, async (y) => (y.grant.target ? { target: y.grant.target } : {}));
 
-/** 网关回复归档进群 (#641): core 不转, 由管会话的插件 (hxoa) 找到授权后发。 */
-export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARCHIVE, x, async () => ({ sent: 0 }));
+/** 网关回复归档进群 (#641): core 不转群 (由管会话的插件 hxoa 找到授权后发); 是评审运行的对话就交给 agent.workflow.verdict (#769)。 */
+export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) =>
+  run(core, ARCHIVE, x, async (y) => {
+    await reviewArchive(core, y);
+    return { sent: 0 };
+  });
 
 /** @ 投递状态: id 带 agent: 的是定时巡群 (#752), core 按处理游标算 (api-agent-next pollStatus); 外接令牌 core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
 export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? pollStatus(core, y) : core.ctx.status(y)));
