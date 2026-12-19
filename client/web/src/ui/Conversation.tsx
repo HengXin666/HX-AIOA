@@ -224,6 +224,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 {m.seq === jump.line && <UnreadLine />}
                 {olds && (
                   <TurnFoldRow
+                    who={(m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m)}
                     briefs={olds.flatMap((s) => { const c = turnCardOf(thread.items.find((x) => x.seq === s)!); return c ? [turnFoldBrief(c)] : []; })}
                     open={unfold.has(m.seq)}
                     onToggle={() => setUnfold((u) => (u.has(m.seq) ? new Set([...u].filter((x) => x !== m.seq)) : new Set([...u, m.seq])))}

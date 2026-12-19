@@ -404,10 +404,10 @@ export function turnFoldBrief(c: MsgCard): TurnFoldBrief {
   return { title: c.face?.title ?? "", state: c.state, ...(result ? { result } : {}) };
 }
 
-/** 收起那一行 (#827): 个数, 完成几个出错几个, 最近一回合的结果 (没有就写标题)。 */
-export function turnFoldLine(briefs: readonly TurnFoldBrief[]): string {
+/** 收起那一行 (#827, #829 行首写是哪个 Agent): 个数, 完成几个出错几个, 最近一回合的结果 (没有就写标题)。 */
+export function turnFoldLine(briefs: readonly TurnFoldBrief[], who?: string): string {
   const count = (["done", "error"] as const).map((k) => [TURN_FOLD_STATE[k], briefs.filter((b) => b.state === k).length] as const).filter(([, n]) => n > 0).map(([t, n]) => `${t} ${n}`);
   const last = briefs[briefs.length - 1];
   const tail = last ? `${TURN_FOLD_LAST}${last.state === "error" ? TURN_FOLD_STATE.error : ""}: ${last.result ?? last.title}` : "";
-  return [`${TURN_FOLD_EARLIER} ${briefs.length} 个回合`, count.join(", "), tail].filter(Boolean).join(" · ");
+  return [`${who ? `${who} ` : ""}${TURN_FOLD_EARLIER} ${briefs.length} 个回合`, count.join(", "), tail].filter(Boolean).join(" · ");
 }

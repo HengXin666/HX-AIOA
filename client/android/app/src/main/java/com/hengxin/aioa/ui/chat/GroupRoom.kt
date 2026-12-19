@@ -88,7 +88,7 @@ internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): St
 internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val tint: (String) -> Color)
 
 /** 同一 Agent 更早的已结束回合收成的一行 (#827): 画在最新那张卡 (seq) 上方, briefs 旧到新。 */
-internal data class TurnFoldRowData(val seq: Long, val briefs: List<TurnFoldBrief>)
+internal data class TurnFoldRowData(val seq: Long, val briefs: List<TurnFoldBrief>, val who: String? = null)
 
 private fun cardOf(m: ServerFrame.Msg): MsgCard? =
     if (m.deleted != null) null else m.card?.let { runCatching { MsgCards.parse(org.json.JSONObject(it)) }.getOrNull() }
@@ -139,8 +139,9 @@ internal class GroupRoom(val room: ChatRoomState) {
             foldOwner[m.seq]?.let { last -> if (!unfold.containsKey(last)) return@forEach }
             val id = roomId(m, alias)
             next[id] = m
-            f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.mapNotNull { s -> cards[s]?.let { TurnFold.brief(it) } }) }
-            out += toMsg(m, id, me, look, dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
+            val chat = toMsg(m, id, me, look, dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
+            f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.mapNotNull { s -> cards[s]?.let { TurnFold.brief(it) } }, chat.who.name) }
+            out += chat
             prev = m.ts
         }
         folds.keys.filter { it !in rows }.forEach { folds.remove(it) }
