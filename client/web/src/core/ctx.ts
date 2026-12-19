@@ -22,6 +22,7 @@ import {
 import { useEffect, useSyncExternalStore } from "react";
 import { api, authChanged, fill } from "./auth";
 import { Emitter } from "./emitter";
+import { presence } from "./presence";
 import { link } from "./link";
 
 // 外接令牌 (#266) 的账号侧接口: 令牌与过滤器归颁发账号自己管, 群里在读的机器人按群缓存; 类型全用协议的
@@ -158,6 +159,7 @@ class CtxStore {
     await this.revoke(id);
     const room = this.rooms.get(channel);
     if (room) this.rooms.set(channel, { ...room, bots: room.bots.filter((b) => b.id !== `${CTX_MENTION_PREFIX}${id}`) });
+    presence.drop(channel, `${CTX_MENTION_PREFIX}${id}`);
     this.set({});
   }
 

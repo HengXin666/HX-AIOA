@@ -14,6 +14,7 @@ export const useChats = () => useSyncExternalStore((fn) => chats.changed.on(fn),
 export const useLinkState = () => useSyncExternalStore((fn) => link.states.on(fn), () => link.state);
 export const useUser = () => useSyncExternalStore((fn) => authChanged.on(fn), currentUser);
 export const usePresence = (channel: string) => useSyncExternalStore((fn) => presence.changed.on(fn), () => presence.get(channel));
+export const useWorkingAgents = () => useSyncExternalStore((fn) => presence.changed.on(fn), presence.working);
 export const useFeed = () => useSyncExternalStore((fn) => feed.changed.on(fn), feed.snapshot);
 // 需要我: 依赖总览快照, 群已读位置和本机划掉记录, 三者任一变化都重算
 export function useAttention() {

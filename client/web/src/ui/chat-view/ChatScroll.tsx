@@ -2,11 +2,14 @@ import { Button } from "@hx/ui/ui/button";
 import { Separator } from "@hx/ui/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { KitGlow, KitOrbit } from "../kit";
+import { POINT_WORK_PILL } from "@hx-aioa/protocol";
+import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
+import { KitGlow, KitOrbit, KitRow, KitRowGroup } from "../kit";
 import { CHAT_COLUMN, NEAR_BOTTOM_PX, TXT_NEW_BELOW, UNREAD_LINE_ID } from "./model";
 
 // 工作轨最多画几个头像 (同安卓 RAIL_MAX_FACES)
 const RAIL_FACES = 3;
+const RAIL_WORKING = "工作中";
 
 /**
  * 消息列表的滚动: 新消息到达时只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶加载更早的一页并保持位置。
@@ -124,28 +127,48 @@ export function ChatStatusLine({ children, live }: { children?: ReactNode; live?
   );
 }
 
-export type ChatAgentRailItem = { id: string; text: string; face: ReactNode };
+export type ChatAgentRailItem = { id: string; name: string; text: string; face: ReactNode; onOpen?: () => void };
 
-/** 输入框上方的工作轨 (#712, 同安卓 ChatWorkRail): 一条带框的轨, 正在工作的 Agent 头像套转动光环 (KitOrbit), 后面一行它此刻在做什么 (服务端给的动态, 正文色), 右侧绿点; 没有不画。 */
+/**
+ * 输入框左上角的工作中胶囊 (#773, 取代 #712 的整条轨, 同安卓 ChatWorkRail 跟进): 每个在工作的 Agent 头像都套转动光环 (KitOrbit),
+ * 后写 "名字 工作中" 或 "N 个 Agent 工作中"; 点开弹层逐个列出它此刻在做什么, 点一行打开和它的窗口看进展与回复。没有不画。切点 ui.chat.work.pill 的 core。
+ */
 export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
+  const [open, setOpen] = useState(false);
   if (!items.length) return null;
+  const label = items.length === 1 ? `${items[0]!.name} ${RAIL_WORKING}` : `${items.length} 个 Agent ${RAIL_WORKING}`;
   return (
-    <div className={`px-3 pb-1 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail">
-      <div className="flex h-10 min-w-0 items-center gap-2.5 rounded-lg border border-sem-border bg-sem-card px-2.5">
-        {/* 头像并排留空, 不叠压 (光环要整圈露出); 只有第一个 (最新动态的那个) 转光环 */}
-        <span className="flex shrink-0 items-center gap-1.5">
-          {items.slice(0, RAIL_FACES).map((x, i) => (
-            <KitOrbit key={x.id} running={i === 0}>
-              {x.face}
-            </KitOrbit>
-          ))}
-        </span>
-        {/* 一行一种颜色: 正文色, 不用多色流光 */}
-        <span className="min-w-0 flex-1 truncate text-xs text-sem-text" title={items.map((x) => x.text).join(" · ")}>
-          {items.map((x) => x.text).join(" · ")}
-        </span>
-        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-sem-success" />
-      </div>
+    <div className={`flex px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail" data-point={POINT_WORK_PILL}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" size="sm" className="h-8 max-w-full gap-2 rounded-full pr-3 pl-1" data-agent-rail-pill="">
+            <span className="flex shrink-0 items-center gap-1">
+              {items.slice(0, RAIL_FACES).map((x) => (
+                <KitOrbit key={x.id} running>
+                  {x.face}
+                </KitOrbit>
+              ))}
+            </span>
+            {items.length > RAIL_FACES && <span className="text-xs text-muted-foreground tabular-nums">+{items.length - RAIL_FACES}</span>}
+            <span className="min-w-0 truncate text-xs">{label}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" side="top" className="w-80 p-1" data-agent-rail-pop="">
+          <KitRowGroup empty={false}>
+            {items.map((x) => (
+              <KitRow
+                key={x.id}
+                size="sm"
+                lines={2}
+                title={x.name}
+                sub={x.text.startsWith(x.name) ? x.text.slice(x.name.length).replace(/^[:：\s]+/, "") || RAIL_WORKING : x.text}
+                media={<KitOrbit running>{x.face}</KitOrbit>}
+                onOpen={x.onOpen ? () => (setOpen(false), x.onOpen!()) : undefined}
+              />
+            ))}
+          </KitRowGroup>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
