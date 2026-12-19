@@ -2,7 +2,7 @@ name: 切面棘轮
 
 # 处处可切面 (#578): 跑 PR 自带的 check-aop 与 ixd-gate 自测和核对, 给作者早看到问题; 不是放行依据。
 # 放行依据是必需检查 ixd-gate: 它用 base 分支的 check-aop 核 PR 合进 base 后的树 (pull_request_target),
-# PR 改松脚本, 棘轮或 workflow 都绕不过; 新的 raise 与 registered 要主人在 PR 上发 "## 切面放行" 才过
+# PR 改松脚本, 棘轮或 workflow 都绕不过; 新的 raise 与 registered 默认写理由即可; PR 打 "需评审" 标签时才要主人发 "## 切面放行"
 on:
   pull_request:
     paths: ["protocol/src/**", "server/src/**", "client/web/src/**", "cli/src/**", "client/android/app/src/proto/**", "client/android/app/src/main/java/**", "tools/check-aop.mjs", "tools/check-aop-selftest.mjs", "tools/aop-ratchet.json", "tools/ixd-gate.mjs", ".github/workflows/aop.yml", ".github/workflows/ixd-gate.yml"]

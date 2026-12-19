@@ -9,7 +9,7 @@
 //   node tools/check-aop.mjs --json [--base <ref>]   核对结果打成 JSON { errors, review, notes } (ixd-gate 用, 退出 0)
 //   node tools/check-aop.mjs --self-test             规则自测
 // 确实要提高某个文件的次数: 在棘轮 raise 写 { "<名字>": { "<文件>": { "to": n, "理由": "..." } } };
-// 新的 raise 与 registered 只写理由不放行, 必需检查 ixd-gate 要主人在 PR 上发 "## 切面放行" 逐行贴出 (Agent 不得代发)
+// 新的 raise 与 registered 默认写理由即可合入; PR 打 "需评审" 标签时 ixd-gate 才要主人发 "## 切面放行" 逐行贴出 (Agent 不得代发)
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
