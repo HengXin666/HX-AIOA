@@ -6,6 +6,7 @@ import type { AgentTemplate } from "./agent-connect";
 import type { ChatAgent } from "./chat";
 import type { PromptId } from "./prompts";
 import type { AgentProgress, ProgressCard } from "./progress-card";
+import type { Topic } from "./topic";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
 export const CTX_TOKEN_PREFIX = "hxc_";
@@ -403,7 +404,8 @@ export type CtxSearch = CtxPage & { q?: string };
 
 // 监听: 游标 = 消息 seq, 只在客户端存; 漏太多给 gap
 export type CtxListenQuery = { cursor?: number; wait?: number; format?: CtxFormat };
-export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean };
+// topic: 触发在议题里时的议题卡 (含关联), context 换成议题内最近的消息; repo: 群关联的 Git 项目 (#830, 切点 agent.context.compose)
+export type CtxTriggerPacket = { trigger: CtxMsg; chain: CtxMsg[]; context: CtxMsg[]; cursor: number; gap?: boolean; topic?: Topic; repo?: string };
 export type CtxListenIdle = { idle: true; cursor: number; gap?: boolean };
 export type CtxListenResult = CtxTriggerPacket | CtxListenIdle;
 export const isCtxIdle = (r: CtxListenResult): r is CtxListenIdle => "idle" in r && r.idle === true;
@@ -414,7 +416,8 @@ export type CtxAckFrame = { t: "ctx_ack"; cursor: number };
 // mentions 是机器人显式写的 @ (账号 id 或 ctx:<id>), 只有它们能触发别的机器人; 引用回复只自动 @ 被引用的人 (#321)
 // cause: 这条回帖回应的触发 seq (#330), 接力深度按它算; 不给时按本令牌在本群最近一次送达的触发
 // cid: 超时重发的去重键 (#332), 同一机器人同一群窗口内同 cid 只落一条, 重复的回原来那条
-export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[]; cid?: string };
+// topic: 发进哪个议题 (#830); 不给时取它回应的那条触发所在的议题
+export type CtxSendRequest = { room: string; text: string; reply?: number; cause?: number; mentions?: string[]; cid?: string; topic?: number };
 export const CTX_CID_MAX = 128;
 export type CtxSendResult = { seq: number; ts: number };
 // 处理中 (#321): 触发包送达监听即在群里标记机器人在处理, on=false 清除, 机器人在该群回帖也清除; ttl 单位秒, 关掉时为 0

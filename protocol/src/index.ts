@@ -25,6 +25,8 @@ export * from "./v1/cf-usage";
 export * from "./v1/github";
 export * from "./v1/chat";
 export * from "./v1/chat-ext";
+export * from "./v1/topic";
+export * from "./v1/aop";
 export * from "./v1/room";
 export * from "./v1/projects";
 export * from "./v1/lane";
@@ -134,7 +136,8 @@ export type Body = TextBody;
 
 // reply / fwd 为被引用 / 被转发消息的 seq, channel 为目标群 (不写为备忘)
 // file: 已上传文件的 id, 作为这条消息的附件; mentions: @ 的人 (#131); bundle: 合并转发 (#132)
-export type SendFrame = { t: "send"; cid: string; body: Body; reply?: number; fwd?: number; channel?: string; file?: string; mentions?: string[]; bundle?: BundleRequest };
+// topic: 发进议题 (#830, 议题根 seq)
+export type SendFrame = { t: "send"; cid: string; body: Body; reply?: number; fwd?: number; channel?: string; file?: string; mentions?: string[]; bundle?: BundleRequest; topic?: number };
 export type AckFrame = { t: "ack"; seq: number };
 export type RegFrame = { t: "reg"; pushToken: string };
 // 懒更新指标: 客户端声明在看哪些主体, 探针声明能提供哪些主体, 服务端只在有人看时向探针要数据
@@ -218,6 +221,7 @@ export function parseClientFrame(raw: string): ClientFrame | null {
         ...(typeof f.file === "string" && f.file ? { file: f.file } : {}),
         ...(mentions ? { mentions } : {}),
         ...(bundle ? { bundle } : {}),
+        ...(typeof f.topic === "number" && Number.isSafeInteger(f.topic) && f.topic > 0 ? { topic: f.topic } : {}),
       };
     }
     case "ack":
