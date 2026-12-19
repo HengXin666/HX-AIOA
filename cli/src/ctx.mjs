@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
+import { ago } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
+import { TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
 import { workspaces } from "./workspaces.mjs";
 
 const FORMAT_TEXT = "text";
@@ -17,6 +19,13 @@ const CTX_MENTION = "ctx:";
 const CTX_ID_PREFIX = "ctx_";
 // 与服务端 CTX_CID_MAX 一致 (#332)
 const CID_MAX = 128;
+const PATH_TOPICS = "/topics";
+const TOPIC_KIND = [
+  [/^https?:\/\/github\.com\/[^/]+\/[^/]+\/issues\/\d+/, "issue"],
+  [/^https?:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/, "pr"],
+];
+const URL_RE = /^https?:\/\/\S+$/;
+const EDIT_CLIP = 60;
 const NOT_LOGGED = "还没登录: 先运行 hxaioa ctx login <服务地址> <hxc_令牌>";
 
 const USAGE = `用法:
@@ -29,7 +38,11 @@ const USAGE = `用法:
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
   hxaioa ctx working --room <群> [--off]
-  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键]
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id]
+  hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
+  hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条
+  hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--link url] [--close 结论]
+  hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
   通用: --json 结构化输出, --profile 名字 多个令牌分开存
   范围 Agent 读别的群: 加 --task <群> 说明为哪个群的任务, 只给读那个群的人都看得到的群 (--exec 里默认触发的群)`;
 
@@ -61,6 +74,13 @@ function causeOf(p, v) {
   const env = num(process.env.AIOA_CTX_SEQ);
   if (Number.isInteger(env) && env > 0) return env;
   return Number.isInteger(p.trigger) && p.trigger > 0 ? p.trigger : undefined;
+}
+
+// 发进哪个议题 (#830): --topic, 其次 --exec 里同群触发所在的议题 (AIOA_CTX_TOPIC); 都没有由服务端按 cause 定
+function topicOf(v, room) {
+  if (v.topic !== undefined) return seqArg(v.topic);
+  const env = num(process.env.AIOA_CTX_TOPIC);
+  return Number.isInteger(env) && env > 0 && process.env.AIOA_CTX_ROOM === room ? env : undefined;
 }
 
 // 去重键 (#332): 每次调用一个, call 的重试沿用同一个请求体; 脚本重跑要幂等就传同一个 --cid
@@ -131,6 +151,66 @@ function meLine(me) {
   return `${me.name} (${me.id}) 范围 ${scope} 权限 ${(me.perms ?? []).join(",")} 到期 ${exp} head #${me.head}`;
 }
 
+const stdinOr = (s) => (s === "-" ? readFileSync(0, "utf8") : s);
+const clip = (x) => {
+  const s = (typeof x === "string" ? x : JSON.stringify(x ?? "")).replace(/\s+/g, " ");
+  return s.length > EDIT_CLIP ? `${s.slice(0, EDIT_CLIP)}…` : s || "(空)";
+};
+
+/** 列表一行, 顺序与过滤以服务端 (切点 topic.list.order) 为准。 */
+const topicRow = (t) => `#${t.id} [${TOPIC_STATUS_TEXT[t.status] ?? t.status}] ${t.title}  ${t.count} 条  ${ago(t.last)}`;
+const editRow = (e) => `#${e.id} ${new Date(e.at).toLocaleString("zh-CN", { hour12: false })} ${e.name} ${TOPIC_FIELD_TEXT[e.field] ?? e.field}: ${clip(e.before)} -> ${clip(e.after)}${e.reverted ? ` (回退 #${e.reverted})` : ""}`;
+
+function linkOf(url) {
+  if (!URL_RE.test(url)) throw new ApiError(0, "--link 要是 http(s) 链接");
+  return { kind: TOPIC_KIND.find(([re]) => re.test(url))?.[1] ?? "url", url };
+}
+
+/** 改卡参数 -> TopicPatch; --link 要先读现有关联再追加 (PATCH 的 links 是整份替换)。 */
+async function topicPatch(p, v, path) {
+  const patch = {};
+  for (const [flag, field] of [["set-now", "now"], ["set-story", "story"], ["set-goal", "goal"]]) if (v[flag] !== undefined) patch[field] = stdinOr(v[flag]);
+  if (v.link !== undefined) {
+    const link = linkOf(v.link);
+    const cur = (await get(p, { ...v, json: true }, path, { limit: 1 })).body.topic?.links ?? [];
+    patch.links = cur.some((l) => l.url === link.url) ? cur : [...cur, link];
+  }
+  return patch;
+}
+
+function savedText(id, r) {
+  const fields = [...new Set((r.edits ?? []).map((e) => TOPIC_FIELD_TEXT[e.field] ?? e.field))];
+  return fields.length ? `已更新议题 #${id}: ${fields.join(", ")}` : `议题 #${id} 没有变化`;
+}
+
+/** hxaioa ctx topic <id>: 不带改卡参数是读; 改卡, 结议题, 记录, 回退都交给服务端 (权限与留痕在那边)。 */
+async function topic(p, v, [raw]) {
+  const id = seqArg(raw);
+  const path = `${PATH_TOPICS}/${id}`;
+  ready(p);
+  if (v.revert !== undefined) {
+    const r = await call(p, "POST", `${PATH_CTX}${path}/edits/${seqArg(v.revert)}/revert`, {});
+    return v.json ? json(r) : out(savedText(id, r));
+  }
+  if (v.edits) {
+    const r = (await get(p, { ...v, json: true }, `${path}/edits`)).body;
+    if (v.json) return json(r);
+    return out(r.edits?.length ? r.edits.map(editRow).join("\n") : `议题 #${id} 还没有改卡记录`);
+  }
+  const patch = await topicPatch(p, v, path);
+  if (!Object.keys(patch).length && v.close === undefined) {
+    const r = await get(p, v, path, { before: num(v.before), limit: num(v.limit) });
+    show(r, v);
+    if (!v.json && r.cursor) note(`更早的已省略: hxaioa ctx topic ${id} --before ${r.cursor}`);
+    return;
+  }
+  const done = [];
+  if (Object.keys(patch).length) done.push(await call(p, "PATCH", `${PATH_CTX}${path}`, patch));
+  if (v.close !== undefined) done.push(await call(p, "POST", `${PATH_CTX}${path}/close`, { conclusion: stdinOr(need(v.close, "结论")) }));
+  if (v.json) return json(done.length === 1 ? done[0] : done);
+  for (const r of done) out(r.conclusion ? `已结议题 #${id}, 结论卡 #${r.conclusion}` : savedText(id, r));
+}
+
 const SUB = {
   async login(p, v, [server, token]) {
     need(server, "服务地址");
@@ -177,10 +257,12 @@ const SUB = {
     if (mentions.length) body.mentions = mentions;
     const cause = causeOf(p, v);
     if (cause) body.cause = cause;
+    const topic = topicOf(v, room);
+    if (topic) body.topic = topic;
     body.cid = cidOf(v);
     const r = await call(ready(p), "POST", `${PATH_CTX}/send`, body);
     if (v.json) return json(r);
-    out(`已发送 #${r.seq}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}`);
+    out(`已发送 #${r.seq}${topic ? ` 到议题 #${topic}` : ""}${body.reply ? ` (引用 #${body.reply})` : ""}${mentions.length ? ` @ ${mentions.join(" ")}` : ""}`);
   },
   async working(p, v) {
     const room = need(v.room, " --room 群");
@@ -188,6 +270,15 @@ const SUB = {
     if (v.json) return json(r);
     out(v.off ? `已清除 ${room} 的 "处理中"` : `已在 ${room} 显示 "处理中", 约 ${r.ttl ?? "?"} 秒后自动消失, 要续就再跑一次`);
   },
+  async topics(p, v, [room]) {
+    need(room, "群");
+    const r = await get(p, { ...v, json: true }, PATH_TOPICS, { room, all: v.all ? 1 : undefined });
+    if (v.json) return json(r.body);
+    const rows = (r.body.topics ?? []).map(topicRow);
+    if (r.body.hidden) rows.push(`已结 ${r.body.hidden} 个, 加 --all 列出`);
+    out(rows.length ? rows.join("\n") : "(本群还没有议题)");
+  },
+  topic,
   workspaces: async (p, v) => out(await workspaces(call, ready(p), v)),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
