@@ -303,7 +303,7 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
         quote={quote}
         title={face.title}
         state={{ label: face.state.label, tone: face.state.tone, live: !!face.live }}
-        series={fold ? undefined : face.series /* Multica 排法不画侧色条 (#797) */}
+        /* 任何排法都不画系列色侧条 (#797 #808, 主人: 侧边黄/绿色条不要) */
         facts={face.facts}
         head={
           <>

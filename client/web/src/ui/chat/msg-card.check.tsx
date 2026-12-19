@@ -44,7 +44,9 @@ const quoted = renderToStaticMarkup(<MsgCardView card={FX[1]!.card} quote={<span
 ok(order(quoted, ['data-slot="turn-card"', "回复 HX", "已完成"]), "引用块在卡里, 卡头之上");
 const old = renderToStaticMarkup(<MsgCardView card={{ state: "done", parts: [{ type: "markdown", text: "好" }] }} />);
 ok(!old.includes('data-slot="turn-card"') && old.includes("好"), "旧卡 (#685) 没有 face 照旧画");
+ok(!html("done").includes("inset-y-0 left-0 w-1"), "QQ 排法回合卡没有侧色条 (#808)");
 appearance.set({ chat: "multica" });
+ok(!html("done").includes("inset-y-0 left-0 w-1"), "时间线排法回合卡没有侧色条");
 const folded = html("done");
 const doneParts = FX[1]!.card.parts;
 ok(folded.includes('data-slot="turn-fold"') && folded.includes(turnFoldSummary(doneParts.slice(0, -1))), "Multica 排法: 最后一段之前的过程收成一行");
