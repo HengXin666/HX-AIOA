@@ -24,6 +24,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -132,7 +133,7 @@ jobs:
             git fetch --quiet origin "refs/tags/$prev:refs/tags/$prev" || prev=""
           fi
           python tools/release_notes.py --since "$prev" --out "$RUNNER_TEMP/changes.json" | tee "$RUNNER_TEMP/notes.md"
-          [ -s "$RUNNER_TEMP/notes.md" ] || git log -1 --pretty='- %s' > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || echo '- 体验优化与问题修复' > "$RUNNER_TEMP/notes.md"
 
       - name: 生成补丁与 update.json
         if: github.event_name != 'pull_request'
