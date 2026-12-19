@@ -2,6 +2,9 @@ import { API_V1 } from "./constants";
 
 // Agent 工作流 (#768) 的第一个节点: 独立评审 (#769); Actions 组交接物签名 POST 一次, 服务端新开评审会话, 回复切段发 PR 评论, 需改回滚或告警
 export const PATH_WORKFLOW_REVIEW = `${API_V1}/workflow/review`;
+/** GET 主人看工作流运行记录 (#806): 最近的评审运行与是否启用。 */
+export const PATH_WORKFLOW_RUNS = `${API_V1}/workflow/runs`;
+export const WF_RUNS_LIMIT = 30;
 // 签的是 `${秒级时间戳}.${原始正文}`, 签名头写 sha256=<hex>
 export const WF_TS_HEADER = "X-Workflow-Timestamp";
 export const WF_SIG_HEADER = "X-Workflow-Signature";
@@ -60,6 +63,9 @@ export type WfRun = {
   at: number;
   doneAt?: number;
 };
+/** GET /api/v1/workflow/runs 的回包: enabled = 服务端配了验签密钥 (Actions 能把 PR 事件送进来)。 */
+export type WfRunsResp = { enabled: boolean; runs: WfRun[] };
+
 export type WfReview = { sections: { name: WfSection; body: string }[]; verdict: WfVerdict | null };
 
 // 给蓝图编辑器 (#768 后续) 留的图: 与 @hx/ui/blueprint 图 JSON 同构, exec 引脚是控制流, data 引脚是交接物; 现在只有类型
