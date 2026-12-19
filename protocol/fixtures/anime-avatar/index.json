@@ -1,0 +1,50 @@
+{
+  "说明": "协议 animeAvatarIndex 的对照样例 (#757): 种子 -> 第几张内置二次元头像 (0 起, 共 count 张); Web avatar.check 与安卓 AnimeAvatarTest 逐条核对",
+  "count": 61,
+  "rows": [
+    {
+      "seed": "u1",
+      "index": 58
+    },
+    {
+      "seed": "小明",
+      "index": 20
+    },
+    {
+      "seed": "codex",
+      "index": 9
+    },
+    {
+      "seed": "ctx:ctx_hk1",
+      "index": 7
+    },
+    {
+      "seed": "ctx:g1",
+      "index": 20
+    },
+    {
+      "seed": "ctx_hk1.mj0k2x",
+      "index": 11
+    },
+    {
+      "seed": "poll_build",
+      "index": 52
+    },
+    {
+      "seed": "巡检",
+      "index": 35
+    },
+    {
+      "seed": "开发群",
+      "index": 53
+    },
+    {
+      "seed": "Hark 🐱",
+      "index": 31
+    },
+    {
+      "seed": "",
+      "index": 31
+    }
+  ]
+}

@@ -13,6 +13,7 @@ import {
   PATH_GITHUB_HEATMAP,
   PATH_GITHUB_REPOS,
   PATH_GITHUB_QUOTA,
+  githubAuthHelp,
   githubQuotaOf,
   type GithubUsageItem,
   VIEW_VERSION,
@@ -106,7 +107,7 @@ const quotaUse = (repo: string, perDay: number, sku = "Actions Linux"): GithubUs
     netAmount: 0,
     repositoryName: `${GH}/${repo}`,
   }));
-const noBilling = { used: null, free: null, paid: null, storageGb: null, level: "unknown", days: [], needScope: "user" };
+const noBilling = { used: null, free: null, paid: null, storageGb: null, level: "unknown", days: [], needScope: "user", auth: githubAuthHelp("oauth", "deploy", ["user"]) };
 const scopeless = () => { const q = mockQuota(); return { ...q, ...noBilling, repos: q.repos.map((r) => ({ ...r, minutes: null })) }; };
 const mockQuota = () =>
   githubQuotaOf({

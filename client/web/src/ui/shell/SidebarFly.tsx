@@ -342,7 +342,7 @@ function WorkRows({ items, done }: { items: { channel: string; entry: PresenceEn
 }
 
 // 侧栏左下角头像行上方的全局进度 (#773, 切点 ui.shell.work.global 的 core): 各群此刻在工作的 Agent, 头像都转光环; 点开逐个列出, 点一行进那个群; 没有不画
-const WORK_FACES = 3;
+const WORK_FACES = 2;
 export function AgentWorkItem() {
   const all = useWorkingAgents();
   const [open, setOpen] = useState(false);
@@ -353,8 +353,8 @@ export function AgentWorkItem() {
       <SidebarMenuItem>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <SidebarMenuButton tooltip={label} aria-label={label} className="gap-2" data-agent-work="">
-              <span className="flex shrink-0 items-center gap-1">
+            <SidebarMenuButton tooltip={label} aria-label={label} className="h-10 gap-2.5 pl-2.5" data-agent-work="">
+              <span className="flex shrink-0 items-center gap-2.5">
                 {all.slice(0, WORK_FACES).map(({ channel, entry }) => (
                   <KitOrbit key={`${channel}:${entry.id}`} running>
                     <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />

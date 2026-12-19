@@ -181,6 +181,17 @@ jobs:
           fi
           printf '%s' "$AIOA_GITHUB_TOKEN" | pnpm exec wrangler secret put GITHUB_TOKEN
 
+      # 可选: 独立评审节点 (#769) 的验签密钥, 与 review-node workflow 用同一个仓库 secret
+      - name: 同步评审节点验签密钥
+        env:
+          AIOA_WF_SECRET: ${{ secrets.WORKFLOW_HOOK_SECRET }}
+        run: |
+          if [ -z "$AIOA_WF_SECRET" ]; then
+            echo "未配置 WORKFLOW_HOOK_SECRET secret, 跳过, 评审节点入口返回 503"
+            exit 0
+          fi
+          printf '%s' "$AIOA_WF_SECRET" | pnpm exec wrangler secret put WORKFLOW_HOOK_SECRET
+
       # gh 插件设备码授权: 仓库变量 AIOA_GH_CLIENT_ID 和 secret AIOA_GH_CLIENT_SECRET 必须一起配 (令牌 8 小时过期, 没 secret 续不了), 见 docs/deploy/env.md
       - name: 同步 GitHub 设备码凭据
         env:

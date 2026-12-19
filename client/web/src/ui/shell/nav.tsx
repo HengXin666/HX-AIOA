@@ -1,4 +1,4 @@
-import { Activity, Cloud, Container, FolderGit2, Gauge, HardDrive, LayoutDashboard, MessageSquare, Monitor, Puzzle, Server, SquareTerminal, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, Cloud, Container, FolderGit2, HardDrive, LayoutDashboard, MessageSquare, Monitor, Puzzle, Server, SquareTerminal, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useAttention } from "../../app/hooks";
 import { nav, type AreaId } from "../../app/router";
@@ -53,8 +53,6 @@ export const NAV: NavItem[] = [
       { id: "#hosts", label: "主机", icon: Monitor, path: ["hosts"] },
       { id: "#cf", label: "CF 额度", icon: Cloud, path: ["cf"], owner: true },
       { id: "#github", label: "GitHub", icon: FolderGit2, path: ["gh"] },
-      // Actions 额度 (#766): 工作台第一层另有常显百分比的入口 (GhQuotaNav), 这里是资源分栏
-      { id: "#ghquota", label: "GitHub 额度", icon: Gauge, path: ["ghq"] },
       // 网盘从总览挪到资源 (#186); id 仍是 #drive, 与安卓的 homeTabs 对得上
       // 成员也显示 (#188): 主人授权了文件夹才看得到内容
       { id: "#drive", label: "网盘", icon: HardDrive, path: ["drive"] },

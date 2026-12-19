@@ -1,0 +1,38 @@
+name: review-node
+
+# 独立评审节点 (#769, 总览 #768): PR 打开, 推新提交, 重新打开, 草稿转可评审时组交接物, 签名 POST 一次给 AIOA 就结束, 不等评审回复
+# 评审者与告警群来自仓库变量 AIOA_REVIEW_GRANT / AIOA_ALERT_CHANNEL, 删掉 AIOA_REVIEW_GRANT 就关掉; 草稿不跑; 令牌只读
+# fork 来的 PR 拿不到 secret, 脚本发现没配就跳过
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  review-node:
+    name: 独立评审节点
+    if: github.event.pull_request.draft == false && vars.AIOA_REVIEW_GRANT != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: review-node-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 组交接物并发给 AIOA
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AIOA_BASE: ${{ vars.AIOA_BASE }}
+          AIOA_REVIEW_GRANT: ${{ vars.AIOA_REVIEW_GRANT }}
+          AIOA_ALERT_CHANNEL: ${{ vars.AIOA_ALERT_CHANNEL }}
+          WORKFLOW_HOOK_SECRET: ${{ secrets.WORKFLOW_HOOK_SECRET }}
+        run: node tools/review-node.mjs

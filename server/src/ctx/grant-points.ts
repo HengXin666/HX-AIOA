@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -9,6 +9,7 @@ import type { PluginContext } from "../plugins/sdk/types";
 import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
 import { readGuardCore } from "./access";
+import { reviewArchive } from "../workflow/points";
 
 // 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 切点运行时 (#578 P1) 落地前的最小版: 只下表这些点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
@@ -49,6 +50,9 @@ export type GrantPoints = {
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   // files 是要一起转过去的附件 (#691): 这条消息与它直接引用的那条带的; core 只转其中的图片
   "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[] }; out: { handled: boolean; messageId?: string } };
+  // 补充 (#778): 人引用了一条消息 (ref) 没 @ 这把令牌, 算不算给它的补充; mentioned 是被引用那条 @ 了它, own 是那条就是它发的, hop 是这条的接力层数
+  // core: hop 为 0 且 (mentioned 或 own); 算补充的再走 agent.mention.forward 转过去 (正文标 "补充"), 插件可放宽或收紧 (如只认它自己的回复)
+  "agent.mention.supplement": { in: { grant: CtxGrant; channel: string; seq: number; by: string; hop: number; ref: { seq: number; mentioned: boolean; own: boolean } }; out: { supplement: boolean } };
   // 定时巡群被 @ (#752, aop.md 第 4 节, 盘点 H7): 人发的消息 @ 了本群的定时巡群 Agent; title 是任务标题, prompt 是渲染好的转发正文 (提示词 agent-patrol-mention); handled 为真时这条记为已处理, 下一轮 next 不再给
   "agent.trigger.deliver": { in: { agent: ChatAgent; channel: string; seq: number; by: string; text: string; title: string; prompt: string }; out: { handled: boolean } };
   // 它对转发的回复以它的身份发回原群并引用 seq (#687): 一回合一张回合卡, step 是这次怎么改卡 (协议 TurnStep: 接部件, 换附件占位, 定稿); ok 为假时 text 是出错原因
@@ -63,6 +67,11 @@ export type GrantPoints = {
   "agent.read.guard": { in: { grant: CtxGrant; tasks: string[]; rooms: string[] }; out: { rooms: string[]; denied: { room: string; reason: string }[] } };
   "agent.bridge.admit": { in: { grant: CtxGrant; channel: string; busy: string[]; queue: string[]; slots: number }; out: { admit: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
+  // 独立评审节点 (#769): start 开评审会话并记运行; verdict 切段发评论再定去向; route 回滚作者会话或告警群; vcs.pr.comment 以 uid 的代码托管授权发 PR 评论
+  "agent.workflow.start": { in: { handoff: WfHandoff; now: number }; out: { run?: WfRun; duplicate?: boolean; error?: string } };
+  "agent.workflow.verdict": { in: { run: WfRun; text: string; status: string }; out: { verdict: WfVerdict | null; posted: number } };
+  "agent.workflow.route": { in: { run: WfRun; verdict: WfVerdict | null; review: string }; out: { route: WfRoute } };
+  "vcs.pr.comment": { in: { uid: string; repo: string; number: number; body: string }; out: { posted: boolean; url?: string } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的
   "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard } };
@@ -75,7 +84,7 @@ export type GrantPoints = {
   // mint: 要发给这个 Agent 的 (网页指引, 转发, 派活), 授权颁发后才加的绑定补发连接令牌, 新令牌的明文放进结果
   // 接入 Agent 的头像 (#711): 本群在读的外接令牌与定时巡群各过一次, 结果随 GET /chats/{channel}/ctx 下发, 两端只画它; grant / sourceId 告诉切面是哪个
   "agent.face": { in: AgentFaceInput & { grant?: CtxGrant; sourceId?: string }; out: AgentFace };
-  // 第一次接入时给自己生成头像: 结果的 seed 存进令牌 (二次元头像种子, 协议 animeFace 画), avatar 是现成的图 id; 用户设过图的不调; 都不给就不生成
+  // 第一次接入时给自己生成头像: 结果的 seed 存进令牌 (头像种子, 两端按协议 animeAvatarIndex 选一张内置二次元头像), avatar 是现成的图 id; 用户设过图的不调; 都不给就不生成
   "agent.face.generate": { in: { grant: CtxGrant; now: number }; out: { seed?: string; avatar?: string } };
   // 谁能改接入 Agent 的名字与头像: by 是操作人; 结果随在读名单的 canEdit 下发, PATCH 只改名字与头像时也按它放行
   "agent.grant.profile": { in: { grant: CtxGrant; by: string }; out: { editable: boolean } };
@@ -115,6 +124,7 @@ const DELIVER = "agent.connect.deliver";
 const TEMPLATES = "agent.connect.templates";
 const STATUS = "agent.mention.status";
 const FORWARD = "agent.mention.forward";
+const SUPPLEMENT = "agent.mention.supplement";
 const MODE = "agent.grant.mode";
 const TRIGGER_DELIVER = "agent.trigger.deliver";
 const REPLY = "agent.mention.reply";
@@ -135,7 +145,7 @@ const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
 
-function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
+export function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
   // 没有插件宿主的 Core (单测, 工具) 只跑 core:
   const chain = core.l2a?.aspects(point) ?? [];
   const at = (i: number, x: In<P>): Promise<Out<P>> => {
@@ -210,8 +220,12 @@ export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WOR
 // core: 接入时选了网关账号 (#640) 就用它; 没选交给插件 (同名匹配)
 export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TARGET, x, async (y) => (y.grant.target ? { target: y.grant.target } : {}));
 
-/** 网关回复归档进群 (#641): core 不转, 由管会话的插件 (hxoa) 找到授权后发。 */
-export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARCHIVE, x, async () => ({ sent: 0 }));
+/** 网关回复归档进群 (#641): core 不转群 (由管会话的插件 hxoa 找到授权后发); 是评审运行的对话就交给 agent.workflow.verdict (#769)。 */
+export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) =>
+  run(core, ARCHIVE, x, async (y) => {
+    await reviewArchive(core, y);
+    return { sent: 0 };
+  });
 
 /** @ 投递状态: id 带 agent: 的是定时巡群 (#752), core 按处理游标算 (api-agent-next pollStatus); 外接令牌 core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
 export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? pollStatus(core, y) : core.ctx.status(y)));
@@ -230,6 +244,9 @@ export const grantMode = (core: Core, grant: CtxGrant) => run(core, MODE, { gran
 
 /** 桥接转发 (#672): core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
 export const forwardMention = (core: Core, x: In<typeof FORWARD>) => run(core, FORWARD, x, (y) => core.ctx.forward(y));
+
+/** 补充判定 (#778): core 只认人说的, 被引用那条 @ 了它或是它发的。 */
+export const supplementMention = (core: Core, x: In<typeof SUPPLEMENT>) => run(core, SUPPLEMENT, x, async (y) => ({ supplement: y.hop === 0 && (y.ref.mentioned || y.ref.own) }));
 
 /** 定时巡群被 @ (#752): core 不接, 照旧等下一轮 next (这条带 mentioned); 云 Agent 插件把接了网关账号的投进它建定时任务的对话。 */
 export const deliverTrigger = (core: Core, x: In<typeof TRIGGER_DELIVER>) => run(core, TRIGGER_DELIVER, x, async () => ({ handled: false }));

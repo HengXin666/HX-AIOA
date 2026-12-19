@@ -1,19 +1,26 @@
-import { GITHUB_QUOTA_DANGER, GITHUB_QUOTA_WARN, type GithubQuotaRepo, type GithubQuotaResult } from "@hx-aioa/protocol";
+import { GITHUB_QUOTA_DANGER, GITHUB_QUOTA_WARN, PATH_GITHUB_QUOTA, type GithubAuthHelp, type GithubQuotaLevel, type GithubQuotaRepo, type GithubQuotaResult } from "@hx-aioa/protocol";
 import { AreaTrend, Gauge } from "@hx/ui/data";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { BarChart3, FolderGit2, Gauge as GaugeIcon, KeyRound, RefreshCw } from "lucide-react";
+import { ArrowLeft, BarChart3, ChevronRight, ExternalLink, FolderGit2, Gauge as GaugeIcon, KeyRound, RefreshCw } from "lucide-react";
+import { useEffect, useSyncExternalStore } from "react";
 import { link } from "../../app/router";
-import { LOCALE } from "../../core/constants";
+import { api, ApiError } from "../../core/auth";
+import { EXTERNAL, LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { KitBlock, KitLoading, KitNotice, KitQuiet, KitStats, KitTable, TONE } from "../kit";
-import { levelColor, loadGhQuota, useGhQuota } from "../shell/GhQuotaNav";
 
 const PCT = 100;
 const DAY_MS = 24 * 3600_000;
 const HOUR_MS = 3600_000;
 const CHART_H = 200;
+// 服务端缓存 1 小时; 这里过期 30 分钟后等页面重新可见或得到焦点才再取, 没有定时器
+const STALE_MS = 30 * 60_000;
 const ME_GITHUB = link("me", "github");
+/** 额度是 资源 → GitHub 的子页 (#780): #/res/gh/quota; 仓库名带 "/", 不会撞名。 */
+export const GH_QUOTA_SEG = "quota";
+const GH_HOME = link("res", "gh");
+const QUOTA_HREF = link("res", "gh", GH_QUOTA_SEG);
 const BANDS = [
   { to: GITHUB_QUOTA_WARN * PCT, color: TONE.success },
   { to: GITHUB_QUOTA_DANGER * PCT, color: TONE.warning },
@@ -22,30 +29,121 @@ const BANDS = [
 const num = (n: number) => n.toLocaleString(LOCALE, { maximumFractionDigits: 1 });
 const minText = (n: number | null) => (n === null ? "-" : `${num(n)} 分钟`);
 
+type GhQuotaState = { data: GithubQuotaResult | null; error: string | null; status: number; busy: boolean };
+let state: GhQuotaState = { data: null, error: null, status: 0, busy: false };
+let fetchedAt = 0;
+const subs = new Set<() => void>();
+const set = (next: Partial<GhQuotaState>) => {
+  state = { ...state, ...next };
+  subs.forEach((f) => f());
+};
+
+/** 取一次; fresh 让服务端跳过 1 小时缓存 (服务端仍限 5 分钟一次)。 */
+function loadGhQuota(fresh = false): void {
+  if (state.busy) return;
+  fetchedAt = Date.now();
+  set({ busy: true });
+  api<GithubQuotaResult>(fresh ? `${PATH_GITHUB_QUOTA}?fresh=1` : PATH_GITHUB_QUOTA)
+    .then((data) => set({ data, error: null, status: 200, busy: false }))
+    .catch((e: unknown) => set({ error: e instanceof Error ? e.message : String(e), status: e instanceof ApiError ? e.status : 0, busy: false }));
+}
+
+const stale = () => Date.now() - fetchedAt > STALE_MS && !document.hidden;
+
+// 额度条与额度页共用一份, 只在 GitHub 页开着时取
+function useGhQuota(): GhQuotaState {
+  const s = useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => state,
+  );
+  useEffect(() => {
+    const check = () => stale() && loadGhQuota();
+    check();
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, []);
+  return s;
+}
+
+/** 等级 → 颜色; 读不到账单是中性色。 */
+const levelColor = (l: GithubQuotaLevel): string => ({ ok: TONE.success, warn: TONE.warning, danger: TONE.danger, unknown: TONE.muted })[l];
+const pctOf = (d: GithubQuotaResult) => (d.used === null ? null : (d.used / Math.max(1, d.included)) * PCT);
+
 function resetIn(at: number): string {
   const left = Math.max(0, at - Date.now());
   return `${Math.floor(left / DAY_MS)} 天 ${Math.floor((left % DAY_MS) / HOUR_MS)} 小时`;
 }
 
-// GitHub 额度页 (#766, 对照安卓 GhQuotaPage): 本月全局仪表与数字, 缺权限说明, 按天走势, 分仓库排行
+// GitHub 页顶部的额度条 (切点 ui.res.github.quota, #780): 本月百分比, 用量, 距重置; 读不到账单时写出认出的令牌与缺的权限; 插件没启用 (404) 不显示
+export function GhQuotaBrief() {
+  const q = useGhQuota();
+  const d = q.data;
+  if (q.status === 404) return null;
+  const pct = d ? pctOf(d) : null;
+  return (
+    <KitBlock
+      title={d ? `Actions 额度 · ${d.month}` : "Actions 额度"}
+      icon={<GaugeIcon />}
+      danger={d?.level === "danger"}
+      action={
+        <Button asChild size="xs" variant="ghost">
+          <a href={QUOTA_HREF}>
+            详情
+            <ChevronRight />
+          </a>
+        </Button>
+      }
+    >
+      {q.error && !d && (q.status === 400 ? <NoToken /> : <p className="text-sm text-destructive">{q.error}</p>)}
+      {!d && !q.error && <KitLoading height={56} />}
+      {d &&
+        (d.used === null ? (
+          <p className="text-sm text-warning">{d.auth ? `${d.auth.title}, 点 详情 看怎么授权` : (d.billingError ?? "读不到账单")}</p>
+        ) : (
+          <KitStats
+            items={[
+              { label: "本月已用", value: <span style={{ color: levelColor(d.level) }}>{`${Math.round(pct ?? 0)}%`}</span> },
+              { label: "分钟", value: `${num(d.used)} / ${num(d.included)}` },
+              { label: "距重置", value: resetIn(d.resetAt), tone: "muted" },
+            ]}
+          />
+        ))}
+    </KitBlock>
+  );
+}
+
+// GitHub 额度页 (#766, 对照安卓 GhQuotaPage): 本月全局仪表与数字, 授权指引, 按天走势, 分仓库排行; 返回回 GitHub
 export function GhQuotaPage() {
   const q = useGhQuota();
   const d = q.data;
   return (
-    <div className="h-full w-full overflow-y-auto">
-      <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
-        {q.error && !d && (q.status === 400 ? <NoToken /> : <p className="text-sm text-destructive">{q.error}</p>)}
-        {!d && !q.error && <KitLoading height={240} />}
-        {d && (
-          <>
-            {d.needScope && <NeedScope scope={d.needScope} />}
-            {d.billingError && <KitNotice tone="warning" title="账单暂时读不到">{d.billingError}, 下面只有运行抽样。</KitNotice>}
-            <Overview d={d} busy={q.busy} />
-            <Days d={d} />
-            <Repos d={d} />
-          </>
-        )}
-      </div>
+    <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
+      <header className="flex items-center gap-2">
+        <Button asChild size="icon-sm" variant="ghost" aria-label="返回">
+          <a href={GH_HOME}>
+            <ArrowLeft />
+          </a>
+        </Button>
+        <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">GitHub 额度</h3>
+      </header>
+      {q.error && !d && (q.status === 400 ? <NoToken /> : <p className="text-sm text-destructive">{q.error}</p>)}
+      {!d && !q.error && <KitLoading height={240} />}
+      {d && (
+        <>
+          {d.auth && <AuthHelp help={d.auth} />}
+          {d.billingError && <KitNotice tone="warning" title="账单暂时读不到">{d.billingError}; 下面只有运行抽样。</KitNotice>}
+          <Overview d={d} busy={q.busy} />
+          <Days d={d} />
+          <Repos d={d} />
+        </>
+      )}
     </div>
   );
 }
@@ -58,17 +156,37 @@ function NoToken() {
   );
 }
 
-function NeedScope({ scope }: { scope: string }) {
+// 授权指引 (#780): 服务端认出令牌种类, 来源与缺的权限, 这里照着画步骤与直达链接
+function AuthHelp({ help }: { help: GithubAuthHelp }) {
   return (
-    <KitNotice tone="warning" icon={<KeyRound />} title={`令牌缺 ${scope} 权限, 读不到账单分钟`} action={<Button asChild size="sm" variant="secondary"><a href={ME_GITHUB}>重新绑定</a></Button>}>
-      经典令牌勾上 user; 细粒度令牌在 账号权限 给 Plan 只读。补上之前全局分钟与分仓库分钟显示 -, 运行次数与时长照常。
+    <KitNotice
+      tone="warning"
+      icon={<KeyRound />}
+      title={help.title}
+      action={<Button asChild size="sm" variant="secondary"><a href={ME_GITHUB}>去 我的 → GitHub</a></Button>}
+    >
+      <ol className="list-decimal space-y-1 pl-4">
+        {help.steps.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <span className="mt-2 flex flex-wrap gap-2">
+        {help.links.map((l) => (
+          <Button key={l.url} asChild size="xs" variant="outline">
+            <a href={l.url} {...EXTERNAL}>
+              <ExternalLink />
+              {l.label}
+            </a>
+          </Button>
+        ))}
+      </span>
     </KitNotice>
   );
 }
 
 function Overview({ d, busy }: { d: GithubQuotaResult; busy: boolean }) {
   const color = levelColor(d.level);
-  const pct = d.used === null ? null : (d.used / Math.max(1, d.included)) * PCT;
+  const pct = pctOf(d);
   return (
     <KitBlock
       title={`本月 Actions 分钟 · ${d.month}`}

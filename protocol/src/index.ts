@@ -91,6 +91,7 @@ export * from "./v1/ctx";
 export * from "./v1/ctx-filter";
 export * from "./v1/ctx-msg";
 export * from "./v1/ctx-render";
+export * from "./v1/workflow";
 import { parseTermFrame, type TermFrame } from "./v1/term";
 import { FS_FRAME_PREFIX, parseFsFrame, type FsFrame } from "./v1/term-fs";
 import { DK_FRAME_PREFIX, parseDkFrame, type DkFrame } from "./v1/term-docker";

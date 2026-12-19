@@ -139,7 +139,7 @@
 | 邮件群 | 筛选 / 厂商 / 点开一封 | 筛选态 / 详情 | 详情 → 列表 → 清筛选 → 群列表 |
 | 信息流 | 点卡片或链接 | 过渡层 FeedPeek | 关闭过渡层 |
 | 资源站 (S12) | 主机砖 / CF 额度数据卡 / 网盘 / GitHub / 空间小砖 | 主机详情, CF 额度, 网盘, GitHub (→ 仓库 / 选仓库), 空间面板 (状态切整页, `res/ResStation.kt` 的 `route`); 钉住的终端 / Docker 砖直接开终端弹层 / Docker 页 | 子页 → 站根 (GitHub 仓库与选仓库先回 GitHub 列表, `parentOf`, `ResRouteTest`); 网盘子目录先由 `DrivePage` 逐级退 |
-| 底部中间岛 (切换项目) 弹层 / 资源站 代码段 | GitHub 额度行 (#766) | GitHub 额度整页 (`BusPage.Kind.GH_QUOTA` 推入; 资源站里是 route `ghq`) | 整页 → 首页 (推入页 pop); 资源站里 → 站根 |
+| GitHub 页顶部 | GitHub 额度行 (#766, #780 起只此一处) | 额度子页 (资源站 route `gh#quota`, 总线外壳 `BusPage(GITHUB, "#quota")`, 平板 `#quota`) | 子页 → GitHub 页 (`parentOf`) |
 | 资源 | Docker (#206, 有开了终端的在线主机时才显示; 站顶钉住砖或主机详情) | Docker 页 (状态切整页, `MetricsPage` 的 `docker`); 手机上点容器推入详情, 平板左列表右详情; 详情里 "进入终端" 开终端弹层的新标签 | 详情 → 容器列表 → 资源页 (`DockerPage` 的 `BackHandler` 只在详情时启用); 终端弹层关闭回 Docker 页 |
 | 总览 | 重点待办卡片 / 点子待办 "打开看板" | 全部待办看板 (全屏 Dialog), 详情与编辑是底部弹层 | 弹层 → 看板 → 总览; 详情里 "来源消息" 进所在群 |
 | 消息 | 待办群 → 待办 → 本群 / 全部 | 看板 (同一页切换) | 详情弹层 → 看板 → 聊天 |

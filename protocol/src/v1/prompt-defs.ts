@@ -41,6 +41,8 @@ const TASK_PART = PARTS[1]!;
 // 骨架 (#693) 的正文只用五段, 原来的必填变量放宽, 主人改过的旧正文照样认
 const loose = (vs: readonly PromptVar[]): PromptVar[] => vs.map(({ required: _r, ...x }) => x);
 const PUSH_DOC = v("pushDoc", "仅推送接法的说明文档地址", "https://github.com/HengXin666/HX-AIOA/blob/main/docs/agent-push.md");
+// 独立评审节点 (#769) 几份提示词共用的 PR 变量
+const WF_PR_VARS = [v("repo", "仓库 owner/name", "HengXin666/HX-AIOA"), v("number", "PR 号", "770", true), v("sha", "head 提交前 7 位", "0123456", true), v("url", "PR 地址", "https://github.com/HengXin666/HX-AIOA/pull/770"), v("title", "PR 标题", "feat(agent): 独立评审节点")];
 const sec = (key: string, title: string, reader: string, vars: PromptVar[] = []): PromptSection => ({ key, title, reader, vars });
 const R_GROUP_MSG = "群里的 Agent 与主人, 服务端以系统消息发到群里";
 const R_MCP = "用扩展密钥连待办 MCP 的客户端";
@@ -281,6 +283,24 @@ export const PROMPT_DEFS = [
     group: BOT,
     reader: "群里 @ 经映射接入的云 Agent 说 \"做 #N\" 时 (#612 P11) 发到它固定对话里的那件活; 第一次或初始化提示升版本时前面拼上初始化提示或增量说明; Hark 这类手动产品交给主人贴进 Hark 对话",
     vars: [NAME, v("issue", "issue 号", "12", true), v("title", "issue 标题, 读不到时为空", "群里派活出进度卡"), v("url", "issue 地址, 读不到时为空", "https://github.com/o/r/issues/12"), v("note", "群里那句 @ 的原文", "做 #12 先看能不能复用卡件")],
+  },
+  {
+    id: "workflow-review",
+    title: "独立评审节点: 交接物",
+    group: BOT,
+    reader: "PR 打开或推了新提交时 (#769), 服务端在评审 Agent 的网关账号下新开对话发这一条, 它只按这里的交接物评审; 回复按段名切开发成 PR 评论",
+    vars: [...WF_PR_VARS, v("author", "PR 作者", "HengXin666"), v("body", "PR 正文", "Closes #769"), v("files", "改动文件, 每行一个", "server/src/workflow/points.ts", true), v("issues", "关联 issue 的正文与功能阐述", "#769 独立评审节点\n...", true), v("shots", "PR 里的截图链接, 每行一个, 没有为空", "https://github.com/user-attachments/assets/a.png"), v("diff", "PR diff (截断到 60 KB)", "diff --git a/x b/x", true), v("truncated", "diff 截断了为 1, 否则为空", ""), v("ui", "改了两端界面为 1, 否则为空", ""), v("billing", "碰了 CF 计费面为 1, 否则为空", "1"), v("newFiles", "新增的行为文件, 每行一个, 没有为空", "server/src/workflow/points.ts")],
+  },
+  {
+    id: "workflow-rollback",
+    title: "独立评审节点: 需改发回作者与告警",
+    group: BOT,
+    reader: "评审结论需改时 (#769)",
+    vars: [],
+    sections: [
+      sec("rollback", "发回作者会话", "PR 正文写了作者会话 (桥接 Agent 的令牌 id) 时, 经网关发到它的对话", [...WF_PR_VARS, v("count", "这是这个 PR 第几次需改", "1", true), v("review", "评审全文", "## 代码评审\n...\n结论: 需改", true)]),
+      sec("warn", "告警群", "同一 PR 需改超过回滚上限 (或认不出结论) 时发进告警群的一条", [...WF_PR_VARS, v("count", "这是这个 PR 第几次需改", "3", true), v("verdict", "评审结论, 认不出时为空", "需改")]),
+    ],
   },
   {
     id: "group-notices",

@@ -1,4 +1,3 @@
-import { useTheme } from "@hx/ui/theme";
 import { Spin } from "@hx/ui/ui/spin";
 import { KitToaster } from "../ui/kit/feedback";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -27,21 +26,12 @@ import { KitImagePicker } from "../ui/kit/image-picker";
 const TermPage = lazy(() => import("../ui/term/TermPage"));
 const DockerPage = lazy(() => import("../ui/docker/DockerPage"));
 
-const SKIN = "ink";
-
 export function App() {
   const user = useUser();
   const narrow = useLayout() === "narrow";
   const loc = useLoc();
   const termOnly = narrow && loc.area === "res" && (loc.path[0] === "term" || loc.path[0] === "docker");
   const [booting, setBooting] = useState(hasRefresh);
-  const { accent, setAccent } = useTheme();
-
-  // 默认皮肤与安卓一致 (ink); 用户在设置里换过就不动
-  useEffect(() => {
-    if (!localStorage.getItem("hx-theme") && accent !== SKIN) setAccent(SKIN);
-  }, [accent, setAccent]);
-
   useEffect(() => {
     if (booting) void refresh().finally(() => setBooting(false));
   }, [booting]);

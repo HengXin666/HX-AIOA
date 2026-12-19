@@ -39,4 +39,6 @@ export interface Env {
   TRANSLATE_MONTH_LIMIT?: string;
   // 可选, 强制翻译通道: azure | google; 不填时有微软密钥用微软, 否则用谷歌免费通道
   TRANSLATE_PROVIDER?: string;
+  // 可选, 独立评审节点 (#769): Actions 签交接物用的密钥, 与仓库 secret 同值; 没配时评审入口 503
+  WORKFLOW_HOOK_SECRET?: string;
 }
