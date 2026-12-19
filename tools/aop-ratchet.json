@@ -359,6 +359,7 @@
     "server/src/github/vcs-points.ts": "vcs.pr.event",
     "server/src/cloud-agent/session-target.ts": "agent.session.target",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ProgressCard.kt": "ui.chat.card.progress",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentWork.kt": "ui.chat.agent.work",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/FeedDeep.kt": "ui.feed.detail",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgCard.kt": "ui.message.card",
     "client/web/src/core/feed-expand.ts": "ui.feed.expand",

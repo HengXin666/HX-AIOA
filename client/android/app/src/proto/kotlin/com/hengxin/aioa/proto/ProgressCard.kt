@@ -84,9 +84,16 @@ object ProgressCards {
 
     /** 读 data.progress: 认不出的字段丢掉, 缺 issue / agent / 状态的整张当没有 (退回普通消息)。 */
     fun parse(o: JSONObject?): ProgressCard? {
+        val p = progress(o) ?: return null
+        val issue = p.issue ?: return null
+        val agent = str(o!!, "agent") ?: return null
+        val origin = (o.opt("origin") as? String)?.takeIf { it in ORIGINS } ?: ORIGIN_GROUP
+        return ProgressCard(issue, agent, p.state, origin, p.title, p.url, p.step, p.branch, p.pr, p.ckpt, p.blocker, p.at)
+    }
+
+    /** 读没有卡时的此刻进度 (#807, 同协议 AgentProgress): 进度卡去掉 agent 与 origin, issue 可缺; 状态认不出当没有。 */
+    fun progress(o: JSONObject?): AgentProgress? {
         o ?: return null
-        val issue = count(o, "issue") ?: return null
-        val agent = str(o, "agent") ?: return null
         val state = (o.opt("state") as? String)?.takeIf { it in STATES } ?: return null
         val pr = o.optJSONObject("pr")?.let { p -> count(p, "number")?.let { n -> (p.opt("url") as? String)?.let { ProgressPr(n.toInt(), it) } } }
         val ck = o.optJSONObject("ckpt")?.let { c ->
@@ -95,9 +102,11 @@ object ProgressCards {
             val at = count(c, "at")
             if (phase != null && text != null && at != null) ProgressCkpt(phase, text, at) else null
         }
-        val origin = (o.opt("origin") as? String)?.takeIf { it in ORIGINS } ?: ORIGIN_GROUP
-        return ProgressCard(issue.toInt(), agent, state, origin, str(o, "title"), str(o, "url"), stepOf(o.optJSONObject("step")), str(o, "branch"), pr, ck, str(o, "blocker"), count(o, "at") ?: 0)
+        return AgentProgress(state, count(o, "issue")?.toInt(), str(o, "title"), str(o, "url"), stepOf(o.optJSONObject("step")), str(o, "branch"), pr, ck, str(o, "blocker"), count(o, "at") ?: 0)
     }
+
+    /** 状态词与语气 (同协议 PROGRESS_STATE_LABEL / PROGRESS_STATE_TONE)。 */
+    fun tag(state: String): FaceTag = STATES.getValue(state)
 
     /** 同协议 viewSeriesOf: 同一个名字永远同一号系列色 (FNV-1a 取模)。 */
     fun seriesOf(id: String): Int {

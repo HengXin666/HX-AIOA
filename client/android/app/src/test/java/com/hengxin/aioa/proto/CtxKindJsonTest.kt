@@ -42,4 +42,18 @@ class CtxKindJsonTest {
         assertEquals(listOf(CtxPollAgent("Codex 早报", "src_codex", "codex"), CtxPollAgent("待办", "src_todo", plugin = "hengxin666.todo"), CtxPollAgent("无来源", "")), CtxJson.polls(body), "没名字的跳过, 没来源为空 (#601)")
         assertEquals(emptyList(), CtxJson.polls(JSONObject("""{"bots":[]}""")), "旧服务端没有 polls 时为空")
     }
+
+    @Test
+    fun 在读的Agent带进度卡与此刻进度_缺了为空() {
+        val body = JSONObject(
+            """{"bots":[{"id":"ctx:1","name":"Codex","issuer":{"id":"u1","name":"恒心"},"canMention":true,""" +
+                """"card":{"issue":789,"title":"安卓对齐","agent":"Codex","state":"working","step":{"done":1,"total":4},"at":5}},""" +
+                """{"id":"ctx:2","name":"Hark","issuer":{"id":"u1","name":"恒心"},"canMention":true,"progress":{"state":"working","step":{"done":0,"total":3,"title":"读 issue"},"at":6}},""" +
+                """{"id":"ctx:3","name":"旧","issuer":{"id":"u1","name":"恒心"},"canMention":true,"card":{"issue":1}}]}""",
+        )
+        val bots = CtxJson.bots(body)
+        assertEquals(789, bots[0].card?.issue)
+        assertEquals(ProgressStep(0, 3, "读 issue"), bots[1].progress?.step)
+        assertEquals(null to null, bots[2].card to bots[2].progress, "卡缺 agent 与状态当没有, 旧服务端不给也为空")
+    }
 }

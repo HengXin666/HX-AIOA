@@ -333,11 +333,11 @@ private const val TICK_MS = 1000L
 private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: String, ask: Ask): Result<Cred> {
     val kind = kindOf(slot)
     return if (kind.token) {
-        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace, ask.target, ask.task)
+        val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace, ask.target)
         val mention = CtxMentionMode.entries.firstOrNull { it.wire == t.mention }?.let { CtxMention(it, null) }
         val (sk, sid) = AgentConnect.scopeOf(t.scope, group, ask.place)
         val scope = when (sk) { "domain" -> CtxScope.Domain(sid); "project" -> CtxScope.Project(sid); "workspace" -> CtxScope.Workspace(sid); else -> CtxScope.Room(group) }
-        api.issue(CtxGrantCreate(t.name, scope, t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target, task = t.task)).map { r ->
+        api.issue(CtxGrantCreate(t.name, scope, t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
             Cred(slot, r.grant.id, if (r.delivered) "" else r.prompt, if (r.delivered) r.grant.target else null, if (r.delivered) r.grant.progressState() else null).also { it.copied = r.delivered }
