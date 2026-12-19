@@ -1,5 +1,7 @@
 package com.hengxin.aioa.ui.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatToolCard
@@ -189,11 +192,23 @@ private fun TurnAlbum(run: List<MsgCardMedia>, slots: TurnSlots) {
 @Composable
 private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, now: Long) {
     val c = Aioa.colors
-    card.parts.forEach { p ->
-        // 每段左上角一行淡色时间 (#712), 同 Web PartTime
+    // 默认展开最后两段与最后一条补充之后的段, 更早的收成一行预览, 点头行展开 / 收起 (#805, 同 Web)
+    val lastIns = card.parts.indexOfLast { it is MsgCardPart.Note && it.ins != null }
+    val openFrom = minOf(maxOf(0, card.parts.size - OPEN_LAST), if (lastIns < 0) card.parts.size else lastIns + 1)
+    card.parts.forEachIndexed { i, p ->
+        if (p is MsgCardPart.Note && p.ins != null) {
+            TurnInsert(p, now)
+            return@forEachIndexed
+        }
+        var open by rememberSaveable(i) { mutableStateOf(i >= openFrom) }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
-            when {
+            // 每段左上角一行淡色时间 (#712), 同 Web PartTime
+            Row(Modifier.clickable { open = !open }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(if (open) "chevron-down" else "chevron-right", c.textSecondary, ICON)
+                MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
+                if (!open) Box(Modifier.weight(1f)) { Text(preview(p), c.textSecondary, SMALL_SP) }
+            }
+            if (open) when {
                 p is MsgCardPart.Md && p.fold -> FoldText { slots.text(p.text) }
                 p is MsgCardPart.Media -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
@@ -208,6 +223,32 @@ private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, sl
             Box(Modifier.weight(1f)) { KitGlow(trigger = KitGlowTrigger.Always, look = KitGlowLook.Ink) { Text(live, c.text, SMALL_SP) } }
             face.liveAt?.let { Text(MsgCards.timeText(it, now), c.textSecondary, TIME_SP) }
         }
+    }
+}
+
+private const val OPEN_LAST = 2
+private const val PREVIEW_MAX = 60
+private const val INSERT = "补充"
+private const val INSERT_ALPHA = 0.12f
+
+/** 收起时的一行预览 (#805): 正文取第一行, 操作写步数与最后一步, 附件写几项。 */
+private fun preview(p: MsgCardPart): String = when (p) {
+    is MsgCardPart.Md -> p.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(PREVIEW_MAX).orEmpty()
+    is MsgCardPart.Note -> p.text.take(PREVIEW_MAX)
+    is MsgCardPart.Steps -> "${p.steps.size} 步 · ${p.steps.lastOrNull()?.name.orEmpty()}"
+    is MsgCardPart.Media -> "${p.media.size} 项"
+}
+
+/** 主人在回合中途的补充 (#805): 强调色一行写谁补充, 下面浅底一块原话, 一直展开。 */
+@Composable
+private fun TurnInsert(p: MsgCardPart.Note, now: Long) {
+    val c = Aioa.colors
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${p.by ?: "有人"} $INSERT", c.info, TIME_SP, weight = FontWeight.Medium)
+            MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
+        }
+        Box(Modifier.background(c.info.copy(alpha = INSERT_ALPHA), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) { Text(p.text, c.text, SMALL_SP, maxLines = Int.MAX_VALUE) }
     }
 }
 

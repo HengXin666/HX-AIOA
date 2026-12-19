@@ -129,6 +129,8 @@ if (Q.has("turn")) {
     const x = fx.find((f) => f.name === name)!;
     const open = NOW - ago * MIN;
     const card = JSON.parse(JSON.stringify(x.card), (k, v) => (TURN_STAMPS.has(k) && typeof v === "number" ? open + (v - x.card.face.at) * TURN_STRETCH : v));
+    // &ins: 工作中那张卡在第一段回复后插一条主人的补充 (#805)
+    if (name === "going" && Q.has("ins")) card.parts.splice(1, 0, { type: "note", tone: "info", text: "顺便把飞牛那张换成深色模式的截图", ins: 99, by: "HX", at: open + 2 * MIN });
     MESSAGES.push(ev(hark, x.card.face.title, ago, { data: { title: x.card.face.title, severity: "info", card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
   }
 }

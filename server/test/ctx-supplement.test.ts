@@ -85,3 +85,25 @@ test("补充 (#778): 引用无关的消息不转; 引用它的回复也算; 切�
   assert.equal((await ask(0, false, false)).supplement, false);
   assert.equal((await ask(1, true, false)).supplement, false, "机器人接力的不算");
 });
+
+test("同一任务一张卡 (#805): 补充的回复并进原回合卡, 时间线插一条补充, 只插一次", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const g = t.ctx.store.grant(hark)!;
+  const first = await t.say(PEER, [hark], "@Hark 修一下 @ 菜单");
+  await t.ctx.reply({ grant: g, channel: G1, seq: first, ok: true, step: { op: "append", parts: [{ type: "markdown", text: "收到, 开始改" }] } });
+  const more = await t.say(ISSUER, [], "记得用最新主线", { reply: first });
+  await t.ctx.reply({ grant: g, channel: G1, seq: more, ok: true, step: { op: "append", parts: [{ type: "markdown", text: "好, 切到最新主线" }] } });
+  await t.ctx.reply({ grant: g, channel: G1, seq: more, ok: true, step: { op: "live", text: "正在跑测试" } });
+  const sid = `ctx:${hark}`;
+  assert.ok(!t.core.store.byDedupe(`${sid}|bridge:${more}`), "补充不另开卡");
+  const card = (t.core.store.byDedupe(`${sid}|bridge:${first}`)!.data as { card: { parts: { type: string; ins?: number; text?: string }[] } }).card;
+  assert.deepEqual(card.parts.map((p) => p.type), ["markdown", "note", "markdown"], "补充插在两段回复之间");
+  const ins = card.parts.filter((p) => p.ins === more);
+  assert.equal(ins.length, 1, "同一条补充只插一次");
+  assert.match(ins[0]!.text ?? "", /记得用最新主线/);
+  const chained = await t.say(ISSUER, [], "还有安卓", { reply: more });
+  await t.ctx.reply({ grant: g, channel: G1, seq: chained, ok: true, step: { op: "append", parts: [{ type: "markdown", text: "安卓也改" }] } });
+  const again = (t.core.store.byDedupe(`${sid}|bridge:${first}`)!.data as { card: { parts: { ins?: number }[] } }).card;
+  assert.ok(again.parts.some((p) => p.ins === chained), "引用补充的补充也并进同一张卡");
+});

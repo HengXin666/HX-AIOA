@@ -14,7 +14,7 @@ import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { CtxReader } from "./view";
-import { routeSupplements, supplementText } from "./supplement";
+import { postInTurn, routeSupplements, supplementText } from "./supplement";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -363,7 +363,7 @@ export class CtxService {
     core.presence.touch(room, now);
   }
 
-  /** 切点 agent.mention.reply 的 core (#687): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是那条 @ 的正文; 出错不往群里发 (状态行已写原因)。 */
+  /** 切点 agent.mention.reply 的 core (#687): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是那条 @ 的正文, 同一任务的补充并进原卡 (#805); 出错不往群里发 (状态行已写原因)。 */
   async reply(x: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }): Promise<{ posted: boolean }> {
     if (!x.ok) return { posted: false };
     const core = this.core();
@@ -377,7 +377,7 @@ export class CtxService {
       feeds.push(split.feed);
       return split.rest.trim() ? [{ ...p, text: split.rest } as MsgCardPart] : [];
     }) };
-    let posted = step.op !== "append" || step.parts.length > 0 ? await postTurn(core, x.grant, x.channel, `${TURN_KEY}${x.seq}`, step, { title, who: ctxSourceId(x.grant.id), src: x.seq }, x.seq) : false;
+    let posted = step.op !== "append" || step.parts.length > 0 ? await postInTurn(core, x.grant, x.channel, x.seq, title, TURN_KEY, step) : false;
     for (const feed of feeds) if (await postAsGrant(core, x.grant, x.channel, feedText(feed), feed, posted ? undefined : x.seq)) posted = true;
     return { posted };
   }
