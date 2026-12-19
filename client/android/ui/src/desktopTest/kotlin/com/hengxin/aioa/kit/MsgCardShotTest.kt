@@ -84,7 +84,7 @@ private val MSGS = listOf(
 )
 private val CARD_OF = mapOf("m2" to "done", "m4" to "going")
 
-// 回合卡 (#687): 群里 @ 桥接的 Hark 后转回的卡, 样例 turns.json (协议 turnApply 的输出); 卡自带外框不套气泡, 头像与名字在卡上方, 引用块在卡顶 (只留发起人)
+// 回合卡 (#687): 群里 @ 桥接的 Hark 后转回的卡, 样例 turns.json (协议 turnApply 的输出); 卡自带外框不套气泡, 头像与名字在卡上方, 引用块在卡顶 (发起人与原话, #782), 每段一个子消息气泡
 // 样例的时间是一次真实回合 (秒级); 截图搬到同一个钟 TURN_NOW 附近并拉开 TURN_STRETCH 倍, 消息头, 卡里每段, 弹层时间一致 (同 Web dev-harness &turn):
 // 卡开张 = 消息时间, 已完成 40 分钟前, 出错 20 分钟前, 工作中 8.5 分钟前 (动态落在 "刚刚", 每段 "N 分钟前")
 private const val TURN_STRETCH = 6
@@ -240,7 +240,7 @@ class MsgCardShotTest {
     @Test fun 回合卡_进行中_暗色() = shot(true, "11-turn-going-dark", { TurnRoom(listOf("going"), workRail(TURNS.getValue("going").face!!.live)) }, TURN_H) {
         onNodeWithText("工作中").assertExists()
         onNodeWithText(MsgCards.MEDIA_WAIT).assertExists()
-        onNodeWithText("回复 HX").assertExists()
+        onAllNodesWithText("HX")[0].assertExists()
         onNodeWithText(MsgCards.RECORD).assertExists()
         onNodeWithText("${MsgCards.UPDATED} 2 分钟前").assertExists()
         onNodeWithText("6 分钟前").assertExists()
@@ -269,7 +269,7 @@ class MsgCardShotTest {
     // 出错: 取不到的图写明, 底部提示, 引用块在卡顶
     @Test fun 回合卡_出错_暗色() = shot(true, "11-turn-error-dark", { TurnRoom(listOf("error")) }, TURN_H) {
         onNodeWithText("网关断开, 后面的内容没取到").assertExists()
-        onNodeWithText("回复 HX").assertExists()
+        onAllNodesWithText("HX")[0].assertExists()
         onNodeWithText(MsgCards.MEDIA_GONE).assertExists()
     }
 

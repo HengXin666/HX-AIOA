@@ -48,6 +48,7 @@ import com.hengxin.aioa.kit.KitGlowTrigger
 import com.hengxin.aioa.kit.KitImage
 import com.hengxin.aioa.kit.KitImageViewer
 import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.ChatGroup
 import com.hengxin.aioa.kit.LiuliBubble
@@ -72,7 +73,7 @@ import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.delay
 
 // 聚合卡片 (#685, 切点 ui.message.card): 一轮回复按顺序画在气泡里: 正文, 折叠的操作, 图片与文件, 提示; 与 Web chat/MsgCard.tsx 同排法.
-// 带 face 的是回合卡 (#687): 整块画成 KitAgentCard, 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段.
+// 带 face 的是回合卡 (#687 #782): 卡头 + 子消息气泡串, 排序, 折叠, 状态与小事实都由服务端算好, 这里只读字段.
 // 只依赖 kit 与 proto; 正文, 附件与群文件由调用方给 (App 用 MarkdownText, 云 Agent 的 MediaList 与 FileCard), 截图测试直接渲染它
 private const val SMALL_SP = 12
 // 收起的长正文露约 6 行, 同 Web line-clamp-6
@@ -303,7 +304,8 @@ private fun TurnHead(face: MsgCardFace, onRecord: (() -> Unit)?, now: Long) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (face.live != null) Spinner(LIVE_DOT, t.color(c.accent)) else Box(Modifier.size(DOT).clip(CircleShape).background(t.color(c.textSecondary)))
         Text(face.label, t.color(c.text), SMALL_SP)
-        Text("· ${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", c.textSecondary, SMALL_SP)
+        Text("·", c.textSecondary, SMALL_SP)
+        Text("${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", c.textSecondary, SMALL_SP)
         if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
     }
 }
