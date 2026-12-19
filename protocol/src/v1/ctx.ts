@@ -174,8 +174,8 @@ export const TURN_RECORD_LIMIT = 100;
 export const TURN_RECORD_TITLE = "执行记录";
 export const TURN_RECORD_DENIED = "只有接入它的人与能 @ 它的群成员能看执行记录";
 export const TURN_RECORD_NONE = "它没有经网关的对话, 没有执行记录";
-// 记录里每条: role 是谁说的, who 是显示名 (用户消息写发起人或 "接入人"), text 是正文 (Markdown), steps 是这条里的操作, at 是时间; mine 是这一回合内的
-export type TurnRecordItem = { id: string; role: "user" | "assistant"; text: string; at: number; steps?: { name: string; status: "running" | "done" | "error"; summary?: string }[]; live?: string; mine?: boolean };
+// 记录里每条: role 是谁说的, text 是正文 (Markdown), steps 是这条里的操作, media 是这条里的图片与文件 (生成的图, 附件), at 是时间; mine 是这一回合内的
+export type TurnRecordItem = { id: string; role: "user" | "assistant"; text: string; at: number; steps?: { name: string; status: "running" | "done" | "error"; summary?: string }[]; media?: import("./plugin-cloud-agent").CloudMedia[]; live?: string; mine?: boolean };
 export type TurnRecord = { agent: string; owner: string; items: TurnRecordItem[]; note?: string };
 // forwarded / replied (#672): 经网关接入的, 服务端以接入人身份转给它, 它的回复发回本群
 // 桥接 Agent 的工作状态 (#681): 它不上报, 服务端按转发记录替它算, 并进在线状态 typing 的 work; 读写模式 Agent 的 typing 没有 work, 当工作中

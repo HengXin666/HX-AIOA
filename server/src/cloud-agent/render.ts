@@ -187,7 +187,7 @@ export function liveOf(list: CloudMessage[], cur: string): string {
   return "";
 }
 
-/** 执行记录 (#712): 网关会话按时间排成记录条目; mid (转发的那条, 认来源前缀) 起到下一条用户消息前的是这一回合 (mine)。 */
+/** 执行记录 (#712): 网关会话按时间排成记录条目; mid (转发的那条, 认来源前缀) 起到下一条用户消息前的是这一回合 (mine); 图片与文件原样带上, 只有附件时正文不写占位。 */
 export function recordItems(list: CloudMessage[], mid: string): TurnRecordItem[] {
   const sorted = [...list].sort((a, b) => a.createdAt - b.createdAt);
   const id = listId(sorted, mid);
@@ -196,7 +196,7 @@ export function recordItems(list: CloudMessage[], mid: string): TurnRecordItem[]
     if (m.role === "user") inTurn = !!id && m.id === id;
     const steps = m.blocks.flatMap((b) => (b.type === "tool" ? [{ name: b.name, status: b.status, ...(b.summary ? { summary: b.summary } : {}) }] : []));
     const live = stillRunning(m) ? liveOf([m], "") || LIVE_WRITE : "";
-    return { id: m.id, role: m.role, text: m.text, at: m.createdAt, ...(steps.length ? { steps } : {}), ...(live ? { live } : {}), ...(inTurn ? { mine: true } : {}) };
+    return { id: m.id, role: m.role, text: m.media ? saidText(m) : m.text, at: m.createdAt, ...(steps.length ? { steps } : {}), ...(m.media ? { media: m.media } : {}), ...(live ? { live } : {}), ...(inTurn ? { mine: true } : {}) };
   });
 }
 
