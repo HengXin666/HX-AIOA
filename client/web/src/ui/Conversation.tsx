@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, agentWorkBusy, parseMsgCard, turnFolds, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, agentWorkBusy, parseMsgCard, turnFoldBrief, turnFolds, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { AgentIcon } from "./kit";
@@ -224,7 +224,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 {m.seq === jump.line && <UnreadLine />}
                 {olds && (
                   <TurnFoldRow
-                    titles={olds.map((s) => turnCardOf(thread.items.find((x) => x.seq === s)!)?.face?.title ?? "")}
+                    briefs={olds.flatMap((s) => { const c = turnCardOf(thread.items.find((x) => x.seq === s)!); return c ? [turnFoldBrief(c)] : []; })}
                     open={unfold.has(m.seq)}
                     onToggle={() => setUnfold((u) => (u.has(m.seq) ? new Set([...u].filter((x) => x !== m.seq)) : new Set([...u, m.seq])))}
                   />

@@ -32,8 +32,12 @@ class TurnFoldsTest {
     }
 
     @Test
-    fun 收起那行写个数与最近两个标题() {
-        assertEquals("更早 3 个回合 · 丙, 乙 …", TurnFold.line(listOf("甲", "乙", "丙")))
-        assertEquals("更早 1 个回合 · 甲", TurnFold.line(listOf("甲")))
+    fun 收起那行写个数_完成出错各几个_最近一回合的结果() {
+        val ok = MsgCard("done", listOf(MsgCardPart.Md("做完了\n第二行"), MsgCardPart.Note(false, "补一句", ins = 9)), card("done", "甲").face)
+        val bad = MsgCard("error", listOf(MsgCardPart.Note(true, "网关断开, 后面的内容没取到")), card("error", "乙").face)
+        assertEquals(TurnFoldBrief("甲", "done", "做完了"), TurnFold.brief(ok))
+        assertEquals("更早 2 个回合 · 完成 1, 出错 1 · 最近出错: 网关断开, 后面的内容没取到", TurnFold.line(listOf(TurnFold.brief(ok), TurnFold.brief(bad))))
+        assertEquals("更早 1 个回合 · 完成 1 · 最近: 丙", TurnFold.line(listOf(TurnFold.brief(card("done", "丙")))))
+        assertEquals("y".repeat(28) + "…", TurnFold.brief(MsgCard("done", listOf(MsgCardPart.Md("y".repeat(40))), card("done", "x").face)).result)
     }
 }

@@ -87,7 +87,7 @@ internal class GroupHandler(
     // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
     override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
         val r = gr.folds[msg.id] ?: return null
-        return { TurnFoldRow(r.titles, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
+        return { TurnFoldRow(r.briefs, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
     }
 
     override suspend fun send(msg: ChatMsg): Boolean {

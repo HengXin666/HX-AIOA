@@ -186,15 +186,15 @@ private val FOLD_NAMES = listOf("done", "error", "going")
 private val FOLD_TITLES = mapOf("done" to "画一只橘猫, 顺便查下橘猫的性格", "error" to "对比三家云的价格", "going" to TURN_ASK)
 private val FOLD_TURNS: Map<String, MsgCard> = FOLD_NAMES.associateWith { n -> TURNS.getValue(n).let { c -> c.copy(face = c.face!!.copy(title = FOLD_TITLES.getValue(n))) } }
 private val FOLDS = TurnFold.of(FOLD_NAMES.mapIndexed { i, n -> TurnFoldItem(i + 1L, HARK_SID, FOLD_TURNS[n]) })
-private val FOLD_LINE = TurnFold.line(FOLDS.under.values.first().map { FOLD_TITLES.getValue(FOLD_NAMES[(it - 1).toInt()]) })
+private val FOLD_BRIEFS = FOLDS.under.values.first().map { TurnFold.brief(FOLD_TURNS.getValue(FOLD_NAMES[(it - 1).toInt()])) }
+private val FOLD_LINE = TurnFold.line(FOLD_BRIEFS)
 
 @Composable
 private fun FoldRoom(start: Boolean) {
     var open by remember { mutableStateOf(start) }
     val shown = FOLD_NAMES.filterIndexed { i, _ -> open || (i + 1L) !in FOLDS.hidden }
     val last = "t-" + FOLD_NAMES[(FOLDS.under.keys.first() - 1).toInt()]
-    val titles = FOLDS.under.values.first().map { FOLD_TITLES.getValue(FOLD_NAMES[(it - 1).toInt()]) }
-    key(open) { TurnRoom(shown, turns = FOLD_TURNS, above = { m -> if (m.id == last) ({ TurnFoldRow(titles, open) { open = !open } }) else null }) }
+    key(open) { TurnRoom(shown, turns = FOLD_TURNS, above = { m -> if (m.id == last) ({ TurnFoldRow(FOLD_BRIEFS, open) { open = !open } }) else null }) }
 }
 
 @Composable

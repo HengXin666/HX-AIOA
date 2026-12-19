@@ -7,6 +7,7 @@ import com.hengxin.aioa.proto.MsgCard
 import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.NotifyMode
 import com.hengxin.aioa.proto.TurnFold
+import com.hengxin.aioa.proto.TurnFoldBrief
 import com.hengxin.aioa.proto.TurnFoldItem
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.Pending
@@ -86,8 +87,8 @@ internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): St
 /** 发送者的样子: 群里的身份 (群主 / 管理员, 成员不标), 是不是 Agent, 本地 Agent 的颁发人 (ctx:<id> -> 名字), 头像底色。 */
 internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val tint: (String) -> Color)
 
-/** 同一 Agent 更早的已结束回合收成的一行 (#827): 画在最新那张卡 (seq) 上方, titles 旧到新。 */
-internal data class TurnFoldRowData(val seq: Long, val titles: List<String>)
+/** 同一 Agent 更早的已结束回合收成的一行 (#827): 画在最新那张卡 (seq) 上方, briefs 旧到新。 */
+internal data class TurnFoldRowData(val seq: Long, val briefs: List<TurnFoldBrief>)
 
 private fun cardOf(m: ServerFrame.Msg): MsgCard? =
     if (m.deleted != null) null else m.card?.let { runCatching { MsgCards.parse(org.json.JSONObject(it)) }.getOrNull() }
@@ -138,7 +139,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             foldOwner[m.seq]?.let { last -> if (!unfold.containsKey(last)) return@forEach }
             val id = roomId(m, alias)
             next[id] = m
-            f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.map { s -> cards[s]?.face?.title.orEmpty() }) }
+            f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.mapNotNull { s -> cards[s]?.let { TurnFold.brief(it) } }) }
             out += toMsg(m, id, me, look, dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
             prev = m.ts
         }
