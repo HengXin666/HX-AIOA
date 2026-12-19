@@ -12,10 +12,12 @@ import { bad, gone, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 import { ctxSource } from "./mention";
 import { CtxReader } from "./view";
+import { topicForSend } from "../topic/service";
 
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "外接回帖" };
 const ERR_MENTIONS = "mentions 需为账号 id 或 ctx:<id> 的列表";
+const ERR_TOPIC = "topic 须是议题 id";
 // 一回合最多几张卡 (一张装满 MAX_CARD_BYTES 另起); 卡里还没有正文时的摘要
 const TURN_CARDS_MAX = 20;
 const TURN_EMPTY = "…";
@@ -30,9 +32,17 @@ function parse(raw: unknown): CtxSendRequest {
   if (b.cause !== undefined && !seqOk(b.cause)) throw bad(ERR_CTX_CAUSE);
   if (b.mentions !== undefined && !Array.isArray(b.mentions)) throw bad(ERR_MENTIONS);
   if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
+  if (b.topic !== undefined && !seqOk(b.topic)) throw bad(ERR_TOPIC);
   // 机器人不能 @全体
   const mentions = parseMentions(b.mentions)?.filter((m) => m !== MENTION_ALL);
-  return { room: b.room, text: b.text, ...(seqOk(b.reply) ? { reply: b.reply } : {}), ...(seqOk(b.cause) ? { cause: b.cause } : {}), ...(mentions?.length ? { mentions } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
+  return { room: b.room, text: b.text, ...(seqOk(b.reply) ? { reply: b.reply } : {}), ...(seqOk(b.cause) ? { cause: b.cause } : {}), ...(mentions?.length ? { mentions } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}), ...(seqOk(b.topic) ? { topic: b.topic } : {}) };
+}
+
+/** 回帖默认进它回应的那条触发所在的议题 (#830): 原因取 cause, 没给取本令牌在本群最近一次送达的触发。 */
+function causeTopic(c: CtxReq, room: string, cause: number | undefined): number | undefined {
+  const seq = cause ?? c.core.ctx.store.causeOf(c.grant.id, room)?.seq;
+  const t = seq ? c.core.store.bySeq(seq)?.topic : undefined;
+  return t && c.core.chats.topics.get(t)?.room === room ? t : undefined;
 }
 
 /**
@@ -80,6 +90,8 @@ export async function send(c: CtxReq): Promise<Response> {
   mentions.delete(source.id);
   if (mentions.size) input.mentions = [...mentions];
   input.hop = hopFor(c, body.room, body.cause, ref);
+  const topic = body.topic ? topicForSend(core, body.room, body.topic) : causeTopic(c, body.room, body.cause);
+  if (topic) input.topic = topic;
   if (!core.rooms.member(body.room, g.uid)) joinOnSend(core, body.room, g.uid);
   const shared = core.rooms.shared(body.room);
   const ev = await core.pipeline.fromInput(input, { source, ...(body.cid ? { cid: body.cid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
@@ -93,7 +105,7 @@ export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room
   const source = await ctxSource(core, g, room);
   const input = messageInput({ text: text.slice(0, CTX_TEXT_MAX), ...(feed ? { feed } : {}) });
   const ref = reply === undefined ? null : core.store.bySeq(reply);
-  if (typeof input !== "string" && ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
+  if (typeof input !== "string" && ref && groupOf(ref) === room && !ref.deleted) Object.assign(input, { reply: refOf(ref) }, ref.topic ? { topic: ref.topic } : {});
   if (typeof input === "string") return false;
   input.channel = room;
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
@@ -151,6 +163,8 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     input.channel = room;
     input.dedupeKey = w.key;
     input.data = { ...input.data, card: w.card };
+    const topic = w.prev ? w.prev.topic : ref && groupOf(ref) === room ? ref.topic : undefined;
+    if (topic) input.topic = topic;
     if (w.prev?.reply) input.reply = w.prev.reply;
     else if (w.key === key && ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);
     await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF);

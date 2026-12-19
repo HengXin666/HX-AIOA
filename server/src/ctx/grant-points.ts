@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type Topic, type TopicAnchor, type TopicCandidate } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -93,6 +93,13 @@ export type GrantPoints = {
   "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
   // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): token 是外接令牌明文 (解出或封存连接令牌), prompt 是要带连接提示词的那项的 HXOA_PROFILE; core: 空
   "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };
+  // 议题 (#830, 入参与结果契约登记在协议 aop.ts 的 AOP_POINTS, core: 在 server/src/topic/points.ts)
+  // 触发包的前文: topic 是触发所在的议题, count 是条数; core: 在议题里给议题内最近 count 条, 否则群流前 count 条
+  "agent.context.compose": { in: { grant: CtxGrant; room: string; seq: number; topic?: Topic; repo?: string; count: number }; out: { context: Envelope[]; topic?: Topic; repo?: string } };
+  // 开议题时从群流收哪些消息: msgs 是候选 (升序), anchor / quote / seqs 是请求给的起点, 引用与勾选
+  "topic.anchor.collect": { in: { room: string; by: string; msgs: TopicCandidate[]; anchor?: number; quote?: number; seqs?: number[] }; out: TopicAnchor };
+  "topic.conclusion.card": { in: { topic: Topic; conclusion: string; by: string }; out: { title: string; text: string; refs: number[] } };
+  "topic.list.order": { in: { room: string; viewer: string; all: boolean; topics: Topic[] }; out: { topics: Topic[] } };
 };
 export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;

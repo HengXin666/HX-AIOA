@@ -2,6 +2,7 @@ import { HANDLED_SET_MAX, NEXT_LIMIT, SOURCE_TYPE_USER, parseInterval, type Chat
 import type { Core } from "./core";
 
 // 云 Agent 的处理游标 (docs/design/agent-skill.md 实现契约): handled 之前的人发消息都处理过, handledSet 是之后零散处理过的
+// 只走群流 (#830): 发进议题的消息不给巡群 Agent, 也不挡游标
 const SYSTEM_PREFIX = "system:";
 const SCAN_BATCH = 200;
 // 数 "还剩几条" 时最多数到这里
@@ -21,7 +22,7 @@ export function pendingOf(core: Core, channel: string, cur: Cursor, limit = NEXT
   const out: Envelope[] = [];
   let after = cur.handled;
   for (;;) {
-    const batch = core.store.inChannel(channel, after, SCAN_BATCH);
+    const batch = core.store.inChannel(channel, after, SCAN_BATCH, true);
     for (const ev of batch) {
       if (!isHuman(ev) || skip.has(ev.seq)) continue;
       out.push(ev);
@@ -56,7 +57,7 @@ export function advance(core: Core, channel: string, cur: Cursor, seqs: number[]
     for (const s of set) if (s <= end) set.delete(s);
   }
   for (let more = true; more; ) {
-    const batch = core.store.inChannel(channel, handled, SCAN_BATCH);
+    const batch = core.store.inChannel(channel, handled, SCAN_BATCH, true);
     more = batch.length === SCAN_BATCH;
     for (const ev of batch) {
       if (isHuman(ev) && !set.has(ev.seq)) {

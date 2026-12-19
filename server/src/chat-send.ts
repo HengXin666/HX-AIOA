@@ -10,6 +10,7 @@ import { type Attachment, sendFrame } from "./sockets";
 import { groupOf } from "./store";
 import { joinOnSend } from "./projects/sync";
 import { cardRefOk, mustSee } from "./room-access";
+import { topicForSend } from "./topic/service";
 
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "本人发送" };
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "群聊" };
@@ -46,6 +47,7 @@ export async function chatSend(core: Core, ws: WebSocket, att: Attachment, frame
   const shared = !!grp && core.rooms.shared(grp);
   // 母号不在成员表里, 也算本群的人
   if (input.mentions) input.mentions = roomMentions(input.mentions, (uid) => uid === core.users.ownerId() || !!core.rooms.member(grp, uid));
+  if (frame.topic) input.topic = topicForSend(core, grp, frame.topic);
   const ev = await core.pipeline.fromInput(input, { source, cid: frame.cid, ...(att.uid ? { by: att.uid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
   sendFrame(ws, { t: "sent", cid: frame.cid, seq: ev.seq, ts: ev.ts });
   if (grp) core.presence.sent(grp, source.id);

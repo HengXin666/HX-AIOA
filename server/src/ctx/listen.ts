@@ -25,8 +25,8 @@ export function findTrigger(rd: CtxReader, cursor: number): Found {
   return { gap, head };
 }
 
-function packetRes(c: CtxReq, rd: CtxReader, ev: Envelope, gap: boolean): Response {
-  const p = packetOf(rd, ev, gap);
+async function packetRes(c: CtxReq, rd: CtxReader, ev: Envelope, gap: boolean): Promise<Response> {
+  const p = await packetOf(rd, ev, gap);
   if (outOf(c.url).format === "json") return json(p);
   const headers: Record<string, string> = { "Content-Type": TEXT_PLAIN, [CTX_HEADER_CURSOR]: String(p.cursor), [HEADER_CTX_ROOM]: groupOf(ev) ?? "" };
   if (gap) headers[HEADER_CTX_GAP] = "1";
@@ -46,7 +46,7 @@ function cursorOf(c: CtxReq): number {
 }
 
 /** WS 监听: 休眠 API, 连上先补发积压, 之后由 CtxService.onSaved 推。 */
-function listenWs(c: CtxReq, rd: CtxReader): Response {
+async function listenWs(c: CtxReq, rd: CtxReader): Promise<Response> {
   const host = c.core.ctx.host;
   if (!host) throw new ApiFail(400, CODE_BAD_REQUEST, "不支持 WS");
   const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
@@ -57,7 +57,7 @@ function listenWs(c: CtxReq, rd: CtxReader): Response {
   for (let i = 0; i < CTX_WS_BACKLOG; i++) {
     const f = findTrigger(rd, cur);
     if (!f.ev) break;
-    sendFrame(server, { t: "ctx_trigger", packet: packetOf(rd, f.ev, f.gap) });
+    sendFrame(server, { t: "ctx_trigger", packet: await packetOf(rd, f.ev, f.gap) });
     c.core.ctx.delivered(c.grant, f.ev);
     cur = f.ev.seq;
   }
