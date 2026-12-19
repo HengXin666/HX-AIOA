@@ -50,7 +50,8 @@ sealed interface MsgCardPart {
     data class Md(val text: String, val fold: Boolean = false, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
     data class Steps(val steps: List<MsgCardStep>, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
     data class Media(val media: List<MsgCardMedia>, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
-    data class Note(val danger: Boolean, val text: String, override val t: MsgCardTimes = MsgCardTimes()) : MsgCardPart
+    // ins / by (#805): 主人在回合进行中的补充, ins 是那条补充消息的 seq, 时间线上高亮
+    data class Note(val danger: Boolean, val text: String, override val t: MsgCardTimes = MsgCardTimes(), val ins: Long? = null, val by: String? = null) : MsgCardPart
 }
 
 // 执行记录 (#712, 同协议 TurnRecord): GET chats/{ch}/turns/{seq}/record; mine 是这一回合内的
@@ -160,7 +161,7 @@ object MsgCards {
 
     private fun part(p: JSONObject): MsgCardPart? = when (p.optString("type")) {
         "markdown" -> (p.opt("text") as? String)?.takeIf { it.isNotBlank() }?.let { MsgCardPart.Md(it, p.opt("fold") == true, times(p)) }
-        "note" -> str(p, "text")?.let { MsgCardPart.Note(p.optString("tone") == "danger", it, times(p)) }
+        "note" -> str(p, "text")?.let { MsgCardPart.Note(p.optString("tone") == "danger", it, times(p), p.optLong("ins").takeIf { n -> n > 0 }, str(p, "by")) }
         "steps" -> objs(p.optJSONArray("steps")).mapNotNull { s ->
             str(s, "name")?.let { MsgCardStep(it, str(s, "status")?.takeIf { st -> st in STEP_STATUSES } ?: "done", str(s, "summary")) }
         }.ifEmpty { null }?.let { MsgCardPart.Steps(it, times(p)) }

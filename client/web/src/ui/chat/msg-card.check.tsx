@@ -30,7 +30,7 @@ ok(going.includes("正在取"), "还在取的图是宫格里转圈的一格");
 const done = html("done");
 ok(done.includes("已完成") && !done.includes("正在执行"), "完成后没有进行中一行");
 ok(done.includes("展开全文"), "长结论默认折叠");
-ok(done.includes("2 分") && done.includes("3 步操作"), "小事实用时与操作折叠");
+ok(done.includes("2 分") && (done.includes("3 步操作") || done.includes("3 步 · ")), "小事实用时与操作折叠 (较早的段收成一行预览, #805)");
 ok(order(done, ["做完了", "群晖 DSM 7 桌面", "飞牛 fnOS 桌面", "Unraid 7 首页", "三家布局对比", "NAS 首页调研.pdf"]), "完成卡顺序同样例");
 ok((done.match(/<figure/g) ?? []).length === 4 && !done.includes(">+"), "四张图一组 2x2, 没有 +N");
 ok(done.includes("下载 NAS 首页调研.pdf"), "文件卡带下载键");
@@ -53,4 +53,9 @@ ok(folded.includes('data-slot="turn-fold"') && folded.includes(turnFoldSummary(d
 ok((folded.match(/data-slot="turn-sub"/g) ?? []).length === 1 && folded.includes("NAS 首页调研.pdf") && !folded.includes("做完了"), "收起时只露最后一段");
 ok(html("going").includes("正在执行 generate_image"), "收起时进行中一行照样在");
 ok(turnFoldSummary([{ type: "markdown", text: "a" }, { type: "steps", steps: [{ name: "x", status: "done" }, { name: "y", status: "done" }] }, { type: "note", text: "n" }] as MsgCard["parts"]) === "回复 1 段 · 操作 2 步 · 提示", "过程一行按种类数");
+appearance.set({ chat: "qq" });
+const withIns = renderToStaticMarkup(<MsgCardView card={{ ...FX[1]!.card, parts: [{ type: "markdown", text: "早先的一段说明\n第二行", at: 1 }, { type: "markdown", text: "收到, 开始改", at: 2 }, { type: "note", tone: "info", text: "记得用最新主线", ins: 9, by: "HX", at: 3 }, { type: "markdown", text: "好, 切到最新主线", at: 4 }] }} />);
+ok((withIns.match(/data-slot="turn-insert"/g) ?? []).length === 1 && withIns.includes("HX 补充") && withIns.includes("记得用最新主线"), "补充插在时间线上 (#805)");
+ok(order(withIns, ["收到, 开始改", "记得用最新主线", "好, 切到最新主线"]), "补充按插入位置排");
+ok(withIns.includes('data-slot="turn-preview"') && withIns.includes("早先的一段说明") && !withIns.includes("第二行"), "补充之前更早的段收成一行预览");
 console.log(`msg-card.check: ${n} 项通过`);

@@ -21,6 +21,8 @@ const STEP_STATUS: Record<MsgCardStep["status"], ToolStatus> = { running: "runni
 const MEDIA_WAIT = "正在取";
 // 子消息头行 (#773): 正文按第几条数, 其余写种类
 const SUB_REPLY = "回复";
+const TURN_INSERT = "补充";
+const OPEN_LAST = 2;
 const SUB_LIVE = "进行中";
 const TURN_FOLD_CLOSE = "收起过程";
 const DOT_DONE = "bg-sem-text-muted";
@@ -246,15 +248,41 @@ export function turnFoldSummary(parts: readonly MsgCardPart[]): string {
   return out.filter(Boolean).join(" · ");
 }
 
-function TurnSub({ p, head, now }: { p: MsgCardPart; head: string; now: number }) {
+// 收起时的一行预览 (#805): 正文取第一行, 操作写步数与最后一步, 附件写几项
+const PREVIEW_MAX = 60;
+function preview(p: MsgCardPart): string {
+  if (p.type === "markdown" || p.type === "note") return p.text.split("\n").find((l) => l.trim())?.trim().slice(0, PREVIEW_MAX) ?? "";
+  if (p.type === "steps") return `${p.steps.length} 步 · ${p.steps.at(-1)?.name ?? ""}`;
+  return `${p.media.length} 项`;
+}
+
+// 主人在回合中途的补充 (#805): 时间线上一个强调色的点, 写谁补充了什么, 一直展开
+function TurnInsert({ p, now }: { p: Extract<MsgCardPart, { type: "note" }>; now: number }) {
   return (
-    <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub">
-      <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
-      <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
-        <span className="font-medium">{head}</span>
+    <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-insert">
+      <span aria-hidden className="absolute top-0.5 -left-[1.35rem] size-2.5 rounded-full bg-sem-info ring-2 ring-sem-card" />
+      <span className="flex items-center gap-2 text-[11px] leading-none text-sem-info">
+        <span className="font-medium">{`${p.by || "有人"} ${TURN_INSERT}`}</span>
         <PartTime t={p} now={now} />
       </span>
-      <Part p={p} turn />
+      <p className="rounded-lg bg-sem-info/10 px-3 py-2 text-sm break-words text-sem-text">{p.text}</p>
+    </li>
+  );
+}
+
+// 每段点头行展开 / 收起 (#805), 收起时只留一行预览
+function TurnSub({ p, head, now, start }: { p: MsgCardPart; head: string; now: number; start: boolean }) {
+  const [open, setOpen] = useState(start);
+  return (
+    <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub" data-open={open ? "" : undefined}>
+      <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
+      <button type="button" className="flex min-w-0 items-center gap-2 text-left text-[11px] leading-none text-sem-text-muted hover:text-sem-text" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <KitChevron open={open} />
+        <span className="font-medium">{head}</span>
+        <PartTime t={p} now={now} />
+        {!open && <span className="min-w-0 truncate text-sem-text-muted" data-slot="turn-preview">{preview(p)}</span>}
+      </button>
+      {open && <Part p={p} turn />}
     </li>
   );
 }
@@ -265,6 +293,9 @@ function TurnThread({ parts, live, liveAt, now, fold }: { parts: MsgCardPart[]; 
   let n = 0;
   const heads = parts.map((p) => (p.type === "markdown" ? `${SUB_REPLY} ${++n}` : SUB_LABEL[p.type]));
   const hide = fold && !open && parts.length > 1 ? parts.length - 1 : 0;
+  // 默认展开最后两段与补充之后的那段; 更早的收成一行, 点开再看 (#805)
+  const lastIns = parts.reduce((at, p, i) => (p.type === "note" && p.ins ? i : at), -1);
+  const openFrom = Math.min(Math.max(0, parts.length - OPEN_LAST), lastIns < 0 ? parts.length : lastIns + 1);
   return (
     <ol className="flex min-w-0 flex-col gap-3 border-l border-sem-border pl-4" data-slot="turn-thread" data-point={POINT_TURN_THREAD}>
       {fold && parts.length > 1 && (
@@ -276,7 +307,7 @@ function TurnThread({ parts, live, liveAt, now, fold }: { parts: MsgCardPart[]; 
           </Button>
         </li>
       )}
-      {parts.map((p, i) => (i < hide ? null : <TurnSub key={i} p={p} head={heads[i]!} now={now} />))}
+      {parts.map((p, i) => (i < hide ? null : p.type === "note" && p.ins ? <TurnInsert key={i} p={p} now={now} /> : <TurnSub key={i} p={p} head={heads[i]!} now={now} start={i >= openFrom} />))}
       {live && (
         <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-live">
           <span aria-hidden className="absolute top-0.5 -left-[1.3rem] size-2 animate-pulse rounded-full bg-sem-info ring-2 ring-sem-card" />

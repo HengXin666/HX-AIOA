@@ -1,10 +1,11 @@
-import { CTX_MENTION_PREFIX, ctxHearsMention, ctxMention, type Envelope } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxHearsMention, ctxMention, ctxSourceId, parseMsgCard, type CtxGrant, type Envelope, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import type { Core } from "../core";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
 import { supplementMention } from "./grant-points";
 import { mentionAllowed } from "./mention";
+import { postTurn } from "./send";
 import { CtxReader } from "./view";
 
 // 补充 (#778): 人引用了一条 @ 外接 Agent 的消息 (或它自己的回复), 没再 @ 它, 也转给它; 算不算过切点 agent.mention.supplement,
@@ -40,4 +41,52 @@ export function supplementText(core: Core, ev: Envelope): string {
   const quote = ref ? legacyText(ref).replace(/\s+/g, " ").trim() : "";
   const cut = quote.length > QUOTE_MAX ? `${quote.slice(0, QUOTE_MAX)}…` : quote;
   return `${SUPPLEMENT_MARK}${cut ? ` (引用: ${cut})` : ""}: ${legacyText(ev)}`;
+}
+
+// 同一任务只留一张回合卡 (#805): 补充往上找它接的是哪一回合, 最多找这么多层引用; 卡最多拆这么多张 (同 send.ts)
+const ANCHOR_HOPS = 6;
+const CARD_SLOTS = 5;
+
+/** 这条消息并进哪一回合: 引用链往上, 引用的是本 Agent 的回合卡取那回合, 引用的消息自己起了回合取它; 都不是就是自己。 */
+export function turnAnchor(core: Core, sid: string, seq: number, prefix: string): number {
+  let cur = seq;
+  for (let i = 0; i < ANCHOR_HOPS; i++) {
+    const ev = core.store.bySeq(cur);
+    const ref = ev?.reply ? core.store.bySeq(ev.reply.seq) : undefined;
+    if (!ref || ref.deleted) break;
+    if (ref.source?.id === sid && ref.dedupeKey?.startsWith(prefix)) {
+      const n = Number(ref.dedupeKey.slice(prefix.length).split("#")[0]);
+      return n > 0 ? n : seq;
+    }
+    if (core.store.byDedupe(`${sid}|${prefix}${ref.seq}`)) return ref.seq;
+    cur = ref.seq;
+  }
+  return seq;
+}
+
+/** 回合卡写到哪: 并进原回合时卡头沿用原卡标题, 第一次先在时间线插这条补充 (已插过不再写, 省一次写库)。 */
+export async function turnTarget(core: Core, g: CtxGrant, room: string, seq: number, title: string, prefix: string): Promise<{ key: string; head: Omit<TurnHead, "at">; anchor: number }> {
+  const sid = ctxSourceId(g.id);
+  const anchor = turnAnchor(core, sid, seq, prefix);
+  const key = `${prefix}${anchor}`;
+  if (anchor === seq) return { key, head: { title, who: sid, src: seq }, anchor };
+  const cards = Array.from({ length: CARD_SLOTS }, (_, i) => core.store.byDedupe(`${sid}|${i ? `${key}#${i + 1}` : key}`)).flatMap((ev) => {
+    const c = ev && !ev.deleted && ev.kind === "event" && ev.data.card ? parseMsgCard(ev.data.card) : null;
+    return c && typeof c !== "string" ? [c] : [];
+  });
+  const head = { title: cards[0]?.face?.title || title, who: sid, src: anchor };
+  const ask = core.store.bySeq(seq);
+  const done = cards.some((c) => c.parts.some((p) => p.type === "note" && p.ins === seq));
+  if (ask && !ask.deleted && !done) {
+    const uid = senderUid(core, ask);
+    const by = (uid && core.users.get(uid)?.display) || "";
+    await postTurn(core, g, room, key, { op: "insert", seq, by, text: legacyText(ask), at: ask.ts }, head, anchor);
+  }
+  return { key, head, anchor };
+}
+
+/** 回合卡走一步, 写进它该并进的那一回合 (service.reply 用)。 */
+export async function postInTurn(core: Core, g: CtxGrant, room: string, seq: number, title: string, prefix: string, step: TurnStep): Promise<boolean> {
+  const t = await turnTarget(core, g, room, seq, title, prefix);
+  return postTurn(core, g, room, t.key, step, t.head, t.anchor);
 }

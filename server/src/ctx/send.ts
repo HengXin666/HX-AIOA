@@ -131,7 +131,7 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
   const writes: { key: string; card: MsgCard; prev?: Envelope }[] = [];
   // 动态 (#712): 写在最后一张; 还没有卡时开张 (回调前就看得到它在做什么), 清空动态不开张
   if (step.op === "live" && !slots.length && !step.text) return false;
-  if (step.op === "append" || (step.op === "live" && !slots.length)) {
+  if (step.op === "append" || step.op === "insert" || (step.op === "live" && !slots.length)) {
     const last = slots.at(-1);
     const next = turnApply(last?.card ?? null, step, h, now);
     if (!last || turnFits(next)) writes.push({ key: last?.key ?? key, card: next, ...(last ? { prev: last.ev } : {}) });
