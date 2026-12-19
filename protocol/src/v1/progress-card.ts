@@ -192,3 +192,55 @@ export function progressFace(c: ProgressCard): ProgressFace {
     links: [...(c.url ? [{ label: `Issue #${c.issue}`, url: c.url }] : []), ...(pr ? [{ label: `PR #${pr.number}`, url: pr.url }] : [])],
   };
 }
+
+// ---- 切点 ui.chat.agent.work (#779): 群里一个 Agent 此刻在做的活 = 它在本群最新一张未完成的进度卡; 输入框上方工作中胶囊的弹层与右栏 Agent 行都读它 ----
+// 入参: bot (id 与服务端随 GET /chats/{channel}/ctx 给的 card), cards (已加载消息里的进度卡与发送者 id), live (在线状态里它此刻在做什么); 结果: 一行的显示模型, 没有在做的活为 null
+export const POINT_AGENT_WORK = "ui.chat.agent.work";
+export type AgentWork = {
+  issue: number;
+  // "#12 标题", 没标题时 "#12"
+  title: string;
+  url?: string;
+  state: { key: ProgressState; label: string; tone: ViewTone };
+  // "第 2/5 步" 与当前那步的标题; ratio 是进度条 0 到 1
+  step?: string;
+  stepTitle?: string;
+  ratio?: number;
+  // 最近检查点 (阶段: 文字), 卡点优先; 都没有时是此刻动态
+  note?: string;
+  pr?: ProgressPr;
+  // 右栏次行: "#12 · 第 2/5 步 · 在做"
+  line: string;
+  at: number;
+};
+export type AgentWorkInput = { bot: { id: string; card?: ProgressCard }; cards: readonly { from: string; card: ProgressCard }[]; live?: string };
+
+/** 这张卡算不算 "正在干活" (胶囊里没在线动态也列出它): 在做与需要你看。 */
+export const agentWorkBusy = (w: Pick<AgentWork, "state">): boolean => w.state.key === "working" || w.state.key === "blocked";
+
+/** 切点 ui.chat.agent.work 的 core: 服务端的卡与消息流里同一个发送者的卡按 issue 合并 (at 新的赢), 去掉已完成的, 取最新的一张画成一行; 没有返回 null。 */
+export function agentWorkOf({ bot, cards, live }: AgentWorkInput): AgentWork | null {
+  const by = new Map<number, ProgressCard>();
+  for (const c of [...(bot.card ? [bot.card] : []), ...cards.filter((x) => x.from === bot.id).map((x) => x.card)]) {
+    const had = by.get(c.issue);
+    if (!had || c.at >= had.at) by.set(c.issue, c);
+  }
+  const c = [...by.values()].filter((x) => x.state !== "done").sort((a, b) => b.at - a.at)[0];
+  if (!c) return null;
+  const s = c.step;
+  const step = s ? progressStepText({ done: s.done, total: s.total }) : "";
+  const ck = c.ckpt;
+  const note = c.blocker ?? (ck ? `${ckptPhaseText(ck.phase)}: ${ck.text || ckptPhaseText(ck.phase)}` : live?.trim() || undefined);
+  const label = PROGRESS_STATE_LABEL[c.state];
+  return {
+    issue: c.issue,
+    title: c.title ? `#${c.issue} ${c.title}` : `#${c.issue}`,
+    ...(c.url ? { url: c.url } : {}),
+    state: { key: c.state, label, tone: PROGRESS_STATE_TONE[c.state] },
+    ...(s && step ? { step, ratio: Math.min(s.done, s.total) / s.total, ...(s.title ? { stepTitle: s.title } : {}) } : {}),
+    ...(note ? { note } : {}),
+    ...(c.pr ? { pr: c.pr } : {}),
+    line: [`#${c.issue}`, step, label].filter(Boolean).join(" · "),
+    at: c.at,
+  };
+}

@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, type CtxChatBot } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, agentWorkBusy, type CtxChatBot } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { AgentIcon } from "./kit";
@@ -28,6 +28,7 @@ import { TodoChips, todosBySrc } from "./todo/TodoChips";
 import { ChatAgentRail, ChatScroll, ChatStatusLine, JumpPill, startsRun, type RowAction, UNREAD_MAX_PAGES, UnreadLine, useChatScroll, useUnreadJump } from "./chat-view";
 import { readersLine, typingLine, workRail } from "./chat/bot-presence";
 import { AgentFaceView } from "./chat/AgentFace";
+import { useThreadCards, workOf } from "./chat/AgentWork";
 import { agentTag, CONNECT_AGENT } from "./chat/agent-kinds";
 import { AgentConnect } from "./chat/connect/AgentConnect";
 import { isGroupChat } from "./chat/info/model";
@@ -124,9 +125,16 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 输入框上方的工作轨 (#712): 工作中的桥接 / 读写 Agent 与它此刻在做什么; 头像只读服务端解析的 agent.face (#711)
   // 点胶囊里的一行打开和它的临时窗口 (#773): 看进展与回复
   const [talk, setTalk] = useState<CtxChatBot | null>(null);
-  const agentRail = workRail(typing).map((r) => {
-    const bot = bots?.find((b) => b.id === r.id);
-    return { id: r.id, name: r.name, text: r.text, face: <AgentFaceView face={bot?.face} name={r.name} size="sm" seed={r.id} />, ...(bot ? { onOpen: () => setTalk(bot) } : {}) };
+  // 每行带它在本群做的活 (#779, 切点 ui.chat.agent.work); 有在做或需要你看的进度卡, 在线状态里没它也列进来
+  const threadCards = useThreadCards(channel);
+  const railRows = workRail(typing);
+  const agentRail = [
+    ...railRows.map((r) => ({ ...r, bot: bots?.find((b) => b.id === r.id), running: true })),
+    ...(bots ?? []).filter((b) => b.joined && !railRows.some((r) => r.id === b.id)).map((b) => ({ id: b.id, name: b.name, text: "", live: false, bot: b, running: false })),
+  ].flatMap(({ bot, running, ...r }) => {
+    const work = workOf(bot, r.id, threadCards, r.live ? r.text.slice(r.name.length).replace(/^[:：\s]+/, "") : "");
+    if (!running && !(work && agentWorkBusy(work))) return [];
+    return [{ id: r.id, name: r.name, text: r.text, work, running: running || work?.state.key === "working", face: <AgentFaceView face={bot?.face} name={r.name} size="sm" seed={r.id} />, ...(bot ? { onOpen: () => setTalk(bot) } : {}) }];
   });
   const listeningNames = pres.listening.map((l) => l.name);
   const subline = [meta?.members ? `${meta.members} 人` : "", pres.listening.length ? `${pres.listening.map((l) => l.name).join(", ")} 在听` : "", readersLine(bots?.filter((b) => b.joined))].filter(Boolean).join(" · ");

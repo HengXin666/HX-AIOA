@@ -42,7 +42,7 @@
 | 尾部 | `actions` (+ `reveal`) | `end` |
 | 点法 | `onOpen` / `menu` / `open` / `href` (链接行, `external` 新窗口) | `onClick` / `onLong` / `open` + `detail` |
 | 状态 | `danger` `dim` `active` `size` | `titleColor` `dim` `selected` `indent` `pressTint` |
-| 常驻下方 | 无 (放进 `sub`) | `below` (进度, 按钮) |
+| 常驻下方 | `below` (细进度条与小链接, #779; 里面要点的件自己盖过整行点击) | `below` (进度, 按钮) |
 | 自测标记 | `mark` (主操作) / `attrs` (整行 data-*) | 无 |
 
 便捷写法只转给 KitRow, 自己不画东西: Web `MenuRow` (`ui/project/parts.tsx`, 选项表 -> `menu`), 安卓 `MenuRow` (`SettingMenus.kt`), 安卓设置页 `NavRow` / `ActionRow` / `SwitchRow` / `InfoRow` (`ui/settings/SettingsKit.kt`, 迁移中, 逐页换成 KitRow 后删掉)。

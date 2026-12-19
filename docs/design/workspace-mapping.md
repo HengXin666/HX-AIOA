@@ -231,6 +231,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ingest.adapt` 来源 `hxoa` | (hxoad 推送) → 心跳 / 令牌事件 | HMAC 校验后更新在线与进度 | P10 |
 | `workspace.presence` | (最后心跳, 现在) → 在线 / 离线 / 未知 | `presenceOf`: 没收到过心跳未知 (轮询), 3 分钟没心跳离线 | P10 |
 | `workspace.card.update` | (卡片, 事件: ckpt / PR 开 / PR 合入) → 新卡片内容或收卡 | 第 8 节的表 | P11 |
+| `agent.work.card` | (外接令牌, 群) → `{ card? }` | core: 没有; hxoa 切面给这把令牌在本群最新一张未完成的进度卡 (`CardStore.openIn`); `GET /chats/{channel}/ctx` 给本群在读且已接入的每个 bot 跑一次, 结果是 `CtxChatBot.card` | #779 |
 | `agent.reply.notify` | (hxoa Agent 动态) → 提醒 | 现有 `hxoa/watch.ts` 文案, 卡点进 "需要你看" | P11 |
 | `ui.pview.cards` `ui.pview.rail` `ui.pview.chips` `ui.pview.attention` | 节点 → 画法 | 两端通用渲染器 (`withPoint` / `Point`) | P2 |
 | `ui.pview.row.actions` (列表型) | 行 → 常显动作 | 连接提示 / 合并 / 删除, 删除带确认 | P2 |
@@ -245,6 +246,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.chat.agent.chat` | 临时窗口: 与一个外接 Agent 的直接对话 | 从投递状态或右栏 Agent 成员打开, 右上 X 关; 头下一行种类, 接入人与网关账号; 接了网关账号且是我接入的就地嵌云 Agent 插件的对话组件 (同 `ui.connect.live`), 另给 "打开完整对话"; 没有单独对话的一句说明 (协议 `agentChatNote`: 不收群 @ 的说去对话里说, 送达失败时不叫人再去群里 @) | #661 |
 | `ui.chat.rail.agents` | 群右栏成员段 → Agent 成员 | 最前面列本群全部 Agent (定时巡群 + 外接令牌), 与 @ 候选同一批 (协议 `ctxBotMentionable` / `ctxBotTag`): 头像, 显示名, 工作中 (桥接 Agent 由 `agent.mention.work` 算, #681) / 在线 / 离线, 种类与接入人; 不收 @ 的另标 "只读" (不进候选), 我接入但没接入成功的标 "未接入"; 点一行开 `ui.chat.agent.chat` | #661 |
 | `ui.chat.rail.agent.quota` | 右栏 / 成员页的云 Agent 行 → 额度段 | 只对我接入且接了网关账号的: 与插件同一来源 (按账号取, 共用缓存与并发), 协议 `cloudQuotaLines` (安卓 `proto/QuotaLines.kt`): 每项一段 "今日 剩 72%" + 刷新时刻 (Web 放悬停, 安卓接在后面), 读中一段 "读额度", 取不到不画, 云端回错一段 "额度出错" | #688 |
+| `ui.chat.agent.work` | 输入框上方工作中胶囊的弹层每行, 右栏 Agent 行的次行 → 它在做的活 | (bot 与服务端的 `card`, 已加载消息里的进度卡与发送者, 此刻动态) → 一行的显示模型 `AgentWork` 或 null; core: 协议 `agentWorkOf` (按 issue 合并, at 新的赢, 已完成不显示, 取最新一张); 胶囊弹层画 `#N 标题` (点了开 issue), 状态词, `第 n/m 步` 细进度条, 最近检查点或动态, PR; 右栏次行换成 `#N · 第 n/m 步 · 状态` 加细进度条; 在做与需要你看的卡没在线动态也进胶囊; Web 先落, 安卓跟进 | #779 |
 | `ui.chat.avatar.long` | 群消息头像 → 长按 | 直接往输入框插 "@名字 " 并把光标放在后面 (Web 按住 500ms, 触屏与鼠标都认, 吞掉松手的点击; 安卓长按震一下); 两端常量 `POINT_AVATAR_LONG` | #689 |
 | `ui.chat.message.swipe` | 群消息行 → 左滑 | 整行跟手, 右侧露出回复键, 过 64 (px / dp) 松手即引用这条 (引用即 @, 光标在 "@名字 " 后面), 没过弹回, 上限 96 且过阈值后阻尼; Web 认触屏, 触控笔与触控板双指左滑, 鼠标拖动留给选字; 两端常量 `POINT_MESSAGE_SWIPE` `SWIPE_QUOTE_AT` `SWIPE_QUOTE_MAX` | #689 |
 | `ui.chat.mention.candidates` | 群输入框 → @ 候选卡 | (本群成员, 本群外接 Agent `CtxChatBot[]`, 定时巡群, 本人, 输入的词) → 分段候选 (全体 / Agent / 群成员); core: 只列本群, Agent 只取收 @ 的 (协议 `ctxBotMentionable`, 只读与未接入不进), 按 id 去重, 每段最多 6 个 (Web `Mentions.tsx` `useCandidates` + `mention-groups.ts`, 安卓 `CtxModel.botTargets` + `MentionGroups`); 两端常量 `POINT_MENTION_CANDIDATES` | #661 |

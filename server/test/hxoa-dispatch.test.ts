@@ -13,6 +13,7 @@ import {
   issueOfBranch,
   parseDispatch,
   progressStepText,
+  type CtxChatBots,
   type CtxGrantIssued,
   type Envelope,
   type EventEnvelope,
@@ -26,6 +27,7 @@ import { SESSION_TARGET_ASPECTS } from "../src/cloud-agent/session-target";
 import type { Core } from "../src/core";
 import type { GrantAdvices } from "../src/ctx/grant-points";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import { CTX_MENTION_ROUTES } from "../src/ctx/mention";
 import { CtxService } from "../src/ctx/service";
 import { emitPr } from "../src/github/vcs-points";
 import { ApiFail } from "../src/http";
@@ -240,6 +242,11 @@ test("闭环: 群里 @ 做 #12 → 派到网关并出卡 → 心跳推进 (节�
   await t.beat(T + 95_000, [t.lane(link.tok, T + 95_000, "2/3", "block: 等你定配色")]);
   const m3 = t.cardMsg(g.id, row.id)!.data.progress!;
   assert.deepEqual([m3.state, m3.blocker], ["blocked", "等你定配色"]);
+  // 群在读名单 (GET /chats/{channel}/ctx) 带它在本群最新一张开着的卡 (切点 agent.work.card, #779)
+  t.core.ctx.store.join(t.core.ctx.store.grant(g.id)!);
+  const bots = async () => ((await t.req("u_x", CTX_MENTION_ROUTES, "GET", `/chats/${G1}/ctx`)).body as unknown as CtxChatBots).bots;
+  const live = (await bots()).find((b) => b.id === ctxMention(g.id))!;
+  assert.deepEqual([live.card?.issue, live.card?.state, live.card?.blocker], [12, "blocked", "等你定配色"]);
 
   // PR: 正文 Closes #12 的打开时填链接, 合入时收卡; 别的 PR 不碰
   await t.pr("opened", false, "Refs #99", T + 100_000);
@@ -249,6 +256,7 @@ test("闭环: 群里 @ 做 #12 → 派到网关并出卡 → 心跳推进 (节�
   await t.pr("closed", true, "Closes #12\nRefs #612", T + 102_000);
   const end = t.cardMsg(g.id, row.id)!;
   assert.deepEqual([end.id, end.data.progress?.state], [first.id, "done"]);
+  assert.equal((await bots()).find((b) => b.id === ctxMention(g.id))?.card, undefined, "合入收卡后右栏与胶囊不再有这张 (#779)");
   assert.equal(t.hub.cards.get(row.id)!.done, true);
   await t.beat(T + 200_000, [t.lane(link.tok, T + 200_000, "3/3", "ship: 收尾")]);
   assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.state, "done", "收了的卡心跳不再动");

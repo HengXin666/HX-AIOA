@@ -12,6 +12,7 @@ import { TargetChat } from "./connect/ConnectLive";
 import { keepWords, pollNote } from "./Mentions";
 import { AgentFaceView } from "./AgentFace";
 import { useRailQuota } from "./RailQuota";
+import { AgentWorkBar, AgentWorkSub, agentWorkBadge, useThreadCards, workOf } from "./AgentWork";
 
 // 右栏 Agent 行菜单的两个动词 (#773)
 const RAIL_TALK = "和它对话";
@@ -153,6 +154,7 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
   const [open, setOpen] = useState<{ bot?: CtxChatBot; poll?: CtxPollAgent; name: string } | null>(null);
   const [ending, setEnding] = useState<CtxChatBot | null>(null);
   const quota = useRailQuota(bots);
+  const cards = useThreadCards(channel);
   if (!bots.length && !polls.length) return null;
   const busy = new Set(pres.typing.filter((p) => ctxWorkOf(p, Date.now()).state === "working").map((p) => p.id));
   const on = new Set(pres.listening.map((p) => p.id));
@@ -196,16 +198,20 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
         const talk = () => setOpen({ bot: b, name: b.name });
         const list = items(b.name, talk, b);
         const q = quota(b);
+        // 在做的活 (#779, 切点 ui.chat.agent.work): 次行换成 #N · 第 n/m 步, 下面细进度条, 行尾一个标签说状态
+        const w = b.joined ? workOf(b, b.id, cards) : null;
+        const wb = w ? agentWorkBadge(w, busy.has(b.id) || on.has(b.id)) : null;
         return (
           <KitRow
             key={b.id}
             size="sm"
             lines={1}
             title={b.name}
-            sub={keepWords(`${b.issuer.id === me ? "我" : b.issuer.name} 接入${b.joined ? ` · ${ctxBotTag(b)}` : ""} · ${kindTitle(b.kind)}`)}
+            sub={w ? <AgentWorkSub w={w} /> : keepWords(`${b.issuer.id === me ? "我" : b.issuer.name} 接入${b.joined ? ` · ${ctxBotTag(b)}` : ""} · ${kindTitle(b.kind)}`)}
             facts={q?.slice(0, 1)}
+            below={w ? <AgentWorkBar w={w} /> : undefined}
             media={<AgentFaceView face={b.face} name={b.name} size="sm" seed={b.id} />}
-            badges={b.joined ? [live(busy.has(b.id), on.has(b.id))] : [{ text: AGENT_NOT_JOINED }]}
+            badges={b.joined ? [wb ?? live(busy.has(b.id), on.has(b.id))] : [{ text: AGENT_NOT_JOINED }]}
             onOpen={talk}
             onMenu={menu.open(list)}
             actions={more(list)}
