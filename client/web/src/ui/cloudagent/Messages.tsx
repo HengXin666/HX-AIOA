@@ -7,7 +7,8 @@ import { kitCopy, kitToast } from "../kit/feedback";
 import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
 import { fullTime, useChatTimeAbsolute } from "../../core/plugin-ext";
 import { shortTime } from "../ChatList";
-import { CHAT_AVATAR_PX, ChatRow, type RowAction } from "../chat-view";
+import { chatAvatarPx, ChatRow, type RowAction } from "../chat-view";
+import { useChatLook } from "../../core/appearance";
 import { MediaLink, MediaViewer, richText, sizeText } from "../MessageParts";
 import { PersonAvatar } from "../people/PersonAvatar";
 import { AccountAvatar } from "./Avatar";
@@ -99,6 +100,10 @@ type Props = {
  */
 export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, myId, myName, act, selecting, selected }: Props) {
   const absolute = useChatTimeAbsolute();
+  const look = useChatLook();
+  // Multica 排法所有人靠左, 自己的也写名字; QQ 排法自己的靠右不写名字
+  const flat = look !== "qq";
+  const px = chatAvatarPx(look);
   const copy = () => void kitCopy(r.text);
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
   const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(r) };
@@ -108,7 +113,7 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
   // 只有附件 (没有正文与块) 时附件直接放, 不套空气泡; 否则附件在气泡下方, 同群聊
   const bare = !(r.mine ? r.text : r.blocks.length) && r.media.length > 0;
   const media = r.media.length > 0 && (
-    <div className={`flex flex-col gap-1 ${r.mine ? "items-end" : "items-start"}`}>
+    <div className={`flex flex-col gap-1 ${r.mine && !flat ? "items-end" : "items-start"}`}>
       {r.media.map((x, i) => (
         <CloudMediaView key={i} x={x} />
       ))}
@@ -119,11 +124,11 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
       id={`ca-${r.id}`}
       mine={r.mine}
       head={r.head}
-      avatar={r.mine ? <PersonAvatar uid={myId} name={myName} size={CHAT_AVATAR_PX} /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={CHAT_AVATAR_PX} />}
+      avatar={r.mine ? <PersonAvatar uid={myId} name={myName} size={px} /> : <AccountAvatar accountId={accountId} mood={r.temp ? "working" : "idle"} size={px} />}
       meta={
         <>
-          {!r.mine && <span className="aioa-msg-name">{agent}</span>}
-          <span>{absolute ? fullTime(r.ts) : shortTime(r.ts)}</span>
+          {(flat || !r.mine) && <span className="aioa-msg-name">{r.mine ? myName : agent}</span>}
+          <span title={flat ? fullTime(r.ts) : undefined}>{absolute ? fullTime(r.ts) : shortTime(r.ts)}</span>
         </>
       }
       quote={r.quote && <span className="line-clamp-2 opacity-80">{r.quote}</span>}

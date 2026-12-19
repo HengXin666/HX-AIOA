@@ -1,4 +1,5 @@
 // 聊天视图 (群聊与云 Agent 对话共用, 见 ChatRow / ChatScroll / ChatInput) 的纯逻辑与常量
+import type { ChatLook } from "../../core/appearance-model";
 
 // 离底部多近算 "在底部": 新消息到达时只有在底部才跟着滚
 export const NEAR_BOTTOM_PX = 80;
@@ -6,6 +7,11 @@ export const NEAR_BOTTOM_PX = 80;
 export const CHAT_COLUMN = "mx-auto w-full max-w-4xl";
 // 消息行头像 (安卓 40dp, 电脑上收一点); ChatRow 头像列 w-9 与它同宽
 export const CHAT_AVATAR_PX = 36;
+// Multica 排法的头像 (对照 Multica 评论的 md 头像 24px, 名字行 28px 高, 头像与它同高)
+export const CHAT_AVATAR_PX_FLAT = 28;
+export const chatAvatarPx = (look: ChatLook): number => (look === "qq" ? CHAT_AVATAR_PX : CHAT_AVATAR_PX_FLAT);
+// 本地还没确认的消息 (发送中, 上传中) 摆在哪: qq 靠右让出头像列; multica 靠左接在正文那一列 (头像 28 + 间距 10)
+export const pendingSide = (look: ChatLook): string => (look === "qq" ? "items-end pr-[2.875rem]" : "items-start pl-[2.375rem]");
 // 同一发送者这么久内连发只在第一条画头像与名字
 export const GROUP_GAP_MS = 5 * 60_000;
 

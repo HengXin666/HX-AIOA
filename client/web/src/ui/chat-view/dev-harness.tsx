@@ -3,6 +3,7 @@ import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { appearance } from "../../core/appearance";
 import { refresh } from "../../core/auth";
 import { chats } from "../../core/chats";
 import { faces } from "../../core/faces";
@@ -84,6 +85,8 @@ if (new URLSearchParams(location.search).has("md")) {
   );
 }
 const Q = new URLSearchParams(location.search);
+// &look=qq: 消息行用 QQ 排法 (外观 → 聊天样式); 不带是默认的 Multica 排法
+if (Q.get("look") === "qq") appearance.set({ chat: "qq" });
 const CARD_HTML = "<div style='padding:12px'><h3>构建 #259 周报</h3><p>通过 41 次, 失败 3 次, 平均 2 分 05 秒。</p><ol>" + Array.from({ length: 14 }, (_, i) => `<li>第 ${i + 1} 项: 回归用例全部通过</li>`).join("") + "</ol></div>";
 if (Q.has("media")) {
   MESSAGES.push(

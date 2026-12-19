@@ -1,9 +1,14 @@
 import { composeTheme, type ThemeToken } from "@hx-aioa/protocol";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
-/** 用户外观 (#230), 字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的。 */
-export type Appearance = { accent: string | null; radius: number | null; compact: boolean };
-export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false };
+/** 群聊消息行的排法 (只有 Web): multica = 时间线 (头像 + 名字与时间一行, 正文不套气泡), qq = 琉璃气泡 (#417, 原来的样子)。 */
+export const CHAT_LOOKS = ["multica", "qq"] as const;
+export type ChatLook = (typeof CHAT_LOOKS)[number];
+export const CHAT_LOOK_DEFAULT: ChatLook = "multica";
+
+/** 用户外观 (#230), 前三个字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的; chat 只有 Web, null = 默认排法。 */
+export type Appearance = { accent: string | null; radius: number | null; compact: boolean; chat: ChatLook | null };
+export const APPEARANCE_DEFAULT: Appearance = { accent: null, radius: null, compact: false, chat: null };
 /** 生效的主题插件 (core.theme.base): 亮暗各一份, 契约 1.0 令牌名 -> 颜色。 */
 export type ThemePlugin = { light?: Partial<Record<string, string>>; dark?: Partial<Record<string, string>> };
 
@@ -19,8 +24,12 @@ export function parseAppearance(raw: unknown): Appearance {
     accent: typeof o.accent === "string" && HEX.test(o.accent) ? o.accent : null,
     radius: typeof o.radius === "number" && RADIUS.includes(o.radius) ? o.radius : null,
     compact: o.compact === true,
+    chat: CHAT_LOOKS.includes(o.chat as ChatLook) ? (o.chat as ChatLook) : null,
   };
 }
+
+/** 生效的消息行排法: 用户没选按默认。 */
+export const chatLookOf = (a: Appearance): ChatLook => a.chat ?? CHAT_LOOK_DEFAULT;
 
 /**
  * 写在根元素上的变量: 颜色按协议 composeTheme (与安卓同一个合成顺序与字色规则), 再加圆角与紧凑。
