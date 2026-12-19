@@ -102,7 +102,6 @@ object CtxJson {
             c.product?.let { put(K_PRODUCT, it.wire) }
             if (c.workspace) put("workspace", true)
             c.target?.let { put(K_TARGET, targetJson(it)) }
-            c.task?.let { put("task", it) }
         }
 
     fun mention(o: JSONObject): CtxMention? =

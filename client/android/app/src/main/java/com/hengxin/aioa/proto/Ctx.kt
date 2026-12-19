@@ -222,8 +222,6 @@ data class CtxGrantCreate(
     val workspace: Boolean = false,
     /** 接哪个网关账号 (#640): 只给能直送的接法 (#693)。 */
     val target: CtxGrantTarget? = null,
-    /** 主人在面板写的任务原话 (#693), 网页指引与直送的接入说明原样嵌进去。 */
-    val task: String? = null,
 )
 
 // delivered: 选了网关账号时服务端已把接入说明经网关发出 (#645), 不再给那一句话
