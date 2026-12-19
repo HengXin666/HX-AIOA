@@ -1,0 +1,25 @@
+name: notes-gate
+
+# 更新说明 (#787): PR 正文要有写给用户看的 "## 更新说明"; 检出 base 的脚本, PR 正文只当数据读
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  notes:
+    name: 更新说明
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 自测
+        run: python3 tools/notes_check.py --self-test
+      - name: 核对 PR 的更新说明
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python3 tools/notes_check.py
