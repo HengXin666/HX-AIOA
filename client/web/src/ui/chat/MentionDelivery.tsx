@@ -1,6 +1,6 @@
-import { MENTION_AGENT_PREFIX, AGENT_NOT_JOINED, CTX_WORK_LABEL, pollAtNote, pollChatNote, ctxWorkOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { POINT_RAIL_AGENT_MENU, MENTION_AGENT_PREFIX, AGENT_NOT_JOINED, CTX_WORK_LABEL, pollAtNote, pollChatNote, ctxWorkOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronRight, CircleAlert, CircleCheck, Clock, Copy, Ellipsis, ExternalLink, Forward, MessageCircle, Power, Reply } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, Clock, Copy, Ellipsis, ExternalLink, Forward, MessageCircle, Reply, UserMinus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
@@ -15,7 +15,8 @@ import { useRailQuota } from "./RailQuota";
 
 // 右栏 Agent 行菜单的两个动词 (#773)
 const RAIL_TALK = "和它对话";
-const RAIL_END = "结束";
+const RAIL_END = "移出群";
+const RAIL_END_VERB = "移出";
 // 等它来取时隔多久再问一次, 最多问几次 (#661); 只在消息还在屏上时问
 const POLL_MS = 4000;
 const POLL_MAX = 8;
@@ -142,7 +143,7 @@ export function AgentChat({ channel, bot, poll, name, status, quote, onClose }: 
  * 切点 ui.chat.rail.agents (#661, 对标企业微信 / QQ 群成员栏里的机器人): 右栏成员段最前面列本群全部 Agent (定时巡群 + 外接令牌, 与 @ 候选同一批),
  * 头像, 显示名, 工作中 / 在线 / 离线 (出错与超时的桥接 Agent 不算工作中, #681), 模式标 只读 / 桥接 / 读写 (#672), 定时巡群标 即时收 @ / 定时收 @ (#754, 同候选备注), 我接入但还没接入成功的标 "未接入" (协议 ctxBotTag); 点一行弹出临时对话 (AgentChat)。
  */
-/** 右栏 群里的 Agent (#773): 一行两行字 (名字 + 种类 · 接入人 · 可 @), 标签只留状态, 额度只留最紧的一项; 默认列 RAIL_AGENTS 个, 多的进 全部; 行右键与悬停 ⋯ 是同一份菜单, 我接入的多 结束 (最后, 红字, 二次确认, 吊销令牌)。 */
+/** 右栏 群里的 Agent (#773): 一行两行字 (名字 + 种类 · 接入人 · 可 @), 标签只留状态, 额度只留最紧的一项; 默认列 RAIL_AGENTS 个, 多的进 全部; 行右键与悬停 ⋯ 是同一份菜单, 我接入的多 移出群 (最后, 红字, 二次确认, 吊销令牌); 菜单是切点 ui.chat.rail.agent.menu 的 core。 */
 export function RailAgents({ channel, limit }: { channel: string; limit?: number }) {
   const bots = useChatBots(channel) ?? [];
   const polls = useChatPolls(channel) ?? [];
@@ -160,7 +161,7 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
   const items = (name: string, talk: () => void, b?: CtxChatBot): KitMenuItem[] => [
     { label: RAIL_TALK, icon: MessageCircle, onSelect: talk },
     { label: "复制名字", icon: Copy, onSelect: () => void copyText(name, "名字") },
-    ...(b && b.issuer.id === me ? (["sep", { label: RAIL_END, icon: Power, danger: true, onSelect: () => setEnding(b) }] as KitMenuItem[]) : []),
+    ...(b && b.issuer.id === me ? (["sep", { label: RAIL_END, icon: UserMinus, danger: true, onSelect: () => setEnding(b) }] as KitMenuItem[]) : []),
   ];
   const more = (list: KitMenuItem[]) => (
     <Button size="icon-xs" variant="ghost" aria-label="更多" className="text-muted-foreground" onClick={menu.openFrom(list)} data-rail-agent-more="">
@@ -177,14 +178,15 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
           size="sm"
           lines={1}
           title={p.name}
-          sub={keepWords(`${kindTitle("cloud-poll")} · 群主接入 · ${pollAtNote(!!p.taskTitle)}`)}
+          sub={keepWords(`群主接入 · ${kindTitle("cloud-poll")} · ${pollAtNote(!!p.taskTitle)}`)}
           media={<AgentFaceView face={p.face} name={p.name} size="sm" seed={p.sourceId} />}
           badges={[live(false, pollListening(p, pres.listening))]}
           onOpen={talk}
           onMenu={menu.open(list)}
           actions={more(list)}
           reveal="hover"
-          attrs={{ "data-rail-agent": "poll" }}
+          attrs={{ "data-rail-agent": "poll", "data-point": POINT_RAIL_AGENT_MENU }}
+          arrow={false}
         />
       );
     }),
@@ -200,7 +202,7 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
             size="sm"
             lines={1}
             title={b.name}
-            sub={keepWords(`${kindTitle(b.kind)} · ${b.issuer.name} 接入${b.joined ? ` · ${ctxBotTag(b)}` : ""}`)}
+            sub={keepWords(`${b.issuer.id === me ? "我" : b.issuer.name} 接入 · ${kindTitle(b.kind)}${b.joined ? ` · ${ctxBotTag(b)}` : ""}`)}
             facts={q?.slice(0, 1)}
             media={<AgentFaceView face={b.face} name={b.name} size="sm" seed={b.id} />}
             badges={b.joined ? [live(busy.has(b.id), on.has(b.id))] : [{ text: AGENT_NOT_JOINED }]}
@@ -208,7 +210,8 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
             onMenu={menu.open(list)}
             actions={more(list)}
             reveal="hover"
-            attrs={{ "data-rail-agent": b.joined ? (b.mode ?? (ctxBotMentionable(b) ? "joined" : "readonly")) : "pending" }}
+            attrs={{ "data-rail-agent": b.joined ? (b.mode ?? (ctxBotMentionable(b) ? "joined" : "readonly")) : "pending", "data-point": POINT_RAIL_AGENT_MENU }}
+            arrow={false}
           />
         );
       }),
@@ -221,9 +224,9 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
         <KitConfirm
           open
           onOpenChange={(v) => !v && setEnding(null)}
-          title={`${RAIL_END} ${ending.name}?`}
-          description="它马上读不到这个群, 也发不了消息"
-          action={RAIL_END}
+          title={`${RAIL_END_VERB} ${ending.name}?`}
+          description="会吊销它的令牌: 它马上读不到这个群, 也发不了消息; 要用得重新接入"
+          action={RAIL_END_VERB}
           danger
           onConfirm={() => end(ending)}
         />

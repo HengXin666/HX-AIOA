@@ -1,4 +1,4 @@
-import { DM_PROJECT_NAME, type TaskSnapshot } from "@hx-aioa/protocol";
+import { DM_PROJECT_NAME, POINT_WORK_GLOBAL, type PresenceEntry, type TaskSnapshot } from "@hx-aioa/protocol";
 import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
@@ -79,18 +79,20 @@ export function StatusPair() {
   const [fly, setFly] = useState<Fly>(null);
   const need = useBell().collab;
   const running = useRunning();
+  // 进行中 = 在跑的 Agent 任务 + 各群此刻在工作的 Agent (#773), 与左下角同一份, 两处数字一致
+  const working = useWorkingAgents();
   const toggle = (f: Exclude<Fly, null>) => setFly(fly === f ? null : f);
   return (
     <Popover open={fly !== null} onOpenChange={(o) => !o && setFly(null)}>
       <PopoverAnchor asChild>
         <SidebarMenu data-fly-anchor="status" className="flex-row flex-wrap gap-1 group-data-[collapsible=icon]:flex-col">
           <Chip icon={BellRing} label="需要我" n={need.length} tone="destructive" on={() => toggle("need")} />
-          <Chip icon={Activity} label="进行中" n={running.length} tone="success" on={() => toggle("run")} />
+          <Chip icon={Activity} label="进行中" n={running.length + working.length} tone="success" on={() => toggle("run")} />
         </SidebarMenu>
       </PopoverAnchor>
       <PopoverContent side="right" align="start" sideOffset={FLY_OFFSET} className={FLY_CLASS} onInteractOutside={keepOn("status")}>
         {fly === "need" && <NeedList items={need} done={() => setFly(null)} />}
-        {fly === "run" && <RunList tasks={running} done={() => setFly(null)} />}
+        {fly === "run" && <RunList tasks={running} working={working} done={() => setFly(null)} />}
       </PopoverContent>
     </Popover>
   );
@@ -173,7 +175,7 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
   );
 }
 
-function RunList({ tasks, done }: { tasks: TaskSnapshot[]; done: () => void }) {
+function RunList({ tasks, working, done }: { tasks: TaskSnapshot[]; working: { channel: string; entry: PresenceEntry }[]; done: () => void }) {
   const snap = useFeed();
   const open = (t: TaskSnapshot) => {
     const ch = snap.taskChannel[t.id];
@@ -184,13 +186,14 @@ function RunList({ tasks, done }: { tasks: TaskSnapshot[]; done: () => void }) {
   return (
     <>
       <FlyHead
-        title={`进行中 · ${tasks.length}`}
+        title={`进行中 · ${tasks.length + working.length}`}
         action={
           <Button asChild size="xs" variant="ghost" onClick={done}>
             <a href={link("agent")}>Agent 工作台</a>
           </Button>
         }
       />
+      {working.length > 0 && <WorkRows items={working} done={done} />}
       {tasks.length ? (
         <KitRowGroup>
           {tasks.map((t) => (
@@ -206,7 +209,7 @@ function RunList({ tasks, done }: { tasks: TaskSnapshot[]; done: () => void }) {
             />
           ))}
         </KitRowGroup>
-      ) : (
+      ) : working.length ? null : (
         <KitQuiet icon={<Activity />}>没有在跑的 Agent 任务</KitQuiet>
       )}
     </>
@@ -308,16 +311,46 @@ export function UnreadBadge({ n }: { n: number }) {
 }
 
 
-// 侧栏左下角头像行上方的全局进度 (#773): 各群此刻在工作的 Agent, 头像都转光环; 点开逐个列出 (哪个群, 在做什么), 点一行进那个群; 没有不画
+// 各群此刻在工作的 Agent 一行一个 (#773): 侧栏左下角与 进行中 弹层共用; 点一行进那个群
+function WorkRows({ items, done }: { items: { channel: string; entry: PresenceEntry }[]; done: () => void }) {
+  useChats();
+  return (
+    <KitRowGroup empty={false}>
+      {items.map(({ channel, entry }) => {
+        const meta = chats.meta(channel);
+        return (
+          <KitRow
+            key={`${channel}:${entry.id}`}
+            size="sm"
+            lines={2}
+            title={entry.name}
+            sub={[meta ? titleOf(meta) : "", entry.work?.live ?? "工作中"].filter(Boolean).join(" · ")}
+            media={
+              <KitOrbit running>
+                <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
+              </KitOrbit>
+            }
+            arrow={false}
+            onOpen={() => {
+              done();
+              location.hash = link("chat", channel);
+            }}
+          />
+        );
+      })}
+    </KitRowGroup>
+  );
+}
+
+// 侧栏左下角头像行上方的全局进度 (#773, 切点 ui.shell.work.global 的 core): 各群此刻在工作的 Agent, 头像都转光环; 点开逐个列出, 点一行进那个群; 没有不画
 const WORK_FACES = 3;
 export function AgentWorkItem() {
   const all = useWorkingAgents();
   const [open, setOpen] = useState(false);
-  useChats();
   if (!all.length) return null;
   const label = `${all.length} 个 Agent 工作中`;
   return (
-    <SidebarMenu>
+    <SidebarMenu data-point={POINT_WORK_GLOBAL}>
       <SidebarMenuItem>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
@@ -333,29 +366,7 @@ export function AgentWorkItem() {
             </SidebarMenuButton>
           </PopoverTrigger>
           <PopoverContent side="right" align="end" sideOffset={12} className="w-80 p-1" data-agent-work-pop="">
-            <KitRowGroup empty={false}>
-              {all.map(({ channel, entry }) => {
-                const meta = chats.meta(channel);
-                return (
-                  <KitRow
-                    key={`${channel}:${entry.id}`}
-                    size="sm"
-                    lines={2}
-                    title={entry.name}
-                    sub={[meta ? titleOf(meta) : "", entry.work?.live ?? ""].filter(Boolean).join(" · ")}
-                    media={
-                      <KitOrbit running>
-                        <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
-                      </KitOrbit>
-                    }
-                    onOpen={() => {
-                      setOpen(false);
-                      location.hash = link("chat", channel);
-                    }}
-                  />
-                );
-              })}
-            </KitRowGroup>
+            <WorkRows items={all} done={() => setOpen(false)} />
           </PopoverContent>
         </Popover>
       </SidebarMenuItem>

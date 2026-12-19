@@ -105,6 +105,8 @@ mockApi(ME, (path, init) => {
   if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_hark")) return WORKSPACE;
   if (path === PATH_CLOUD_AGENT_QUOTA.replace("{id}", "gw_hark")) return { accounts: [{ accountId: "acc_hark", meters: [{ id: "daily", label: "今日额度", used: 20, limit: 100, unit: "token", percent: 20 }] }], totals: [] };
+  // 右栏行菜单 移出群 (#773): 吊销令牌
+  if (path.startsWith(PATH_CTX_GRANT.replace("{id}", "")) && init?.method === "DELETE") return {};
   if (path === PATH_CTX_GRANT.replace("{id}", GRANT.id) && init?.method === "PATCH") {
     const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean };
     return { grant: { ...GRANT, ...p } };
@@ -151,7 +153,7 @@ function workTyping(): PresenceEntry[] {
   if (WORK === "failed") return [{ ...hark, until: now + CTX_WORK_SHOW_MS, work: { state: "failed", reason: bridgeFailReason("replyFail", "超过 30 分钟仍未回完") } }];
   // 超时: 截止已过, 客户端按 due 自己翻
   const due = WORK === "timeout" ? now - MIN : now + CTX_BRIDGE_TIMEOUT_MS;
-  return [{ ...hark, until: due + CTX_WORK_SHOW_MS, work: { state: "working", due } }, ...(WORK === "working" ? [local] : [])];
+  return [{ ...hark, until: due + CTX_WORK_SHOW_MS, work: { state: "working", due, live: "正在执行 读取群文件" } }, ...(WORK === "working" ? [local] : [])];
 }
 
 function typeAt(): void {

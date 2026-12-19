@@ -2,6 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Separator } from "@hx/ui/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { POINT_WORK_PILL } from "@hx-aioa/protocol";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { KitGlow, KitOrbit, KitRow, KitRowGroup } from "../kit";
 import { CHAT_COLUMN, NEAR_BOTTOM_PX, TXT_NEW_BELOW, UNREAD_LINE_ID } from "./model";
@@ -130,14 +131,14 @@ export type ChatAgentRailItem = { id: string; name: string; text: string; face: 
 
 /**
  * 输入框左上角的工作中胶囊 (#773, 取代 #712 的整条轨, 同安卓 ChatWorkRail 跟进): 每个在工作的 Agent 头像都套转动光环 (KitOrbit),
- * 后写 "名字 工作中" 或 "N 个 Agent 工作中"; 点开弹层逐个列出它此刻在做什么, 点一行打开和它的窗口看进展与回复。没有不画。
+ * 后写 "名字 工作中" 或 "N 个 Agent 工作中"; 点开弹层逐个列出它此刻在做什么, 点一行打开和它的窗口看进展与回复。没有不画。切点 ui.chat.work.pill 的 core。
  */
 export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
   const [open, setOpen] = useState(false);
   if (!items.length) return null;
   const label = items.length === 1 ? `${items[0]!.name} ${RAIL_WORKING}` : `${items.length} 个 Agent ${RAIL_WORKING}`;
   return (
-    <div className={`flex px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail">
+    <div className={`flex px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail" data-point={POINT_WORK_PILL}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="h-8 max-w-full gap-2 rounded-full pr-3 pl-1" data-agent-rail-pill="">

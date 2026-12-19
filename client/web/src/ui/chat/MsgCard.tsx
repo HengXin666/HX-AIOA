@@ -1,4 +1,4 @@
-import { PATH_CHAT_TURN_RECORD, TURN_RECORD_NONE, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes, type TurnRecord } from "@hx-aioa/protocol";
+import { POINT_TURN_THREAD, PATH_CHAT_TURN_RECORD, TURN_RECORD_NONE, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes, type TurnRecord } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
@@ -20,6 +20,8 @@ const STEP_STATUS: Record<MsgCardStep["status"], ToolStatus> = { running: "runni
 const MEDIA_WAIT = "正在取";
 // 子消息头行 (#773): 正文按第几条数, 其余写种类
 const SUB_REPLY = "回复";
+const SUB_LIVE = "进行中";
+const DOT_DONE = "bg-sem-text-muted";
 const SUB_LABEL: Record<Exclude<MsgCardPart["type"], "markdown">, string> = { steps: "操作", media: "附件", note: "提示" };
 const MEDIA_GONE = "没取到";
 // 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次
@@ -232,18 +234,17 @@ function Part({ p, turn }: { p: MsgCardPart; turn: boolean }) {
  */
 /**
  * 回合卡里的多轮回复画成子消息 (#773): 左侧一条细线串起这一回合的每一段, 每段一个圆点 + 头行 (第几条回复 / 操作 / 附件 / 提示, 出现与更新时间);
- * 还在做时最后一个圆点是强调色。数据仍是 MsgCard.parts, 不改形状。
+ * 还在做时末尾多一条 进行中 (强调色圆点, 它此刻在做什么, 原来卡底那一行)。数据仍是 MsgCard.parts, 不改形状。切点 ui.chat.turn.thread 的 core。
  */
-function TurnThread({ parts, live, now }: { parts: MsgCardPart[]; live: boolean; now: number }) {
+function TurnThread({ parts, live, liveAt, now }: { parts: MsgCardPart[]; live?: string; liveAt?: number; now: number }) {
   let n = 0;
   return (
-    <ol className="flex min-w-0 flex-col gap-3 border-l border-sem-border pl-4" data-slot="turn-thread">
+    <ol className="flex min-w-0 flex-col gap-3 border-l border-sem-border pl-4" data-slot="turn-thread" data-point={POINT_TURN_THREAD}>
       {parts.map((p, i) => {
         const head = p.type === "markdown" ? `${SUB_REPLY} ${++n}` : SUB_LABEL[p.type];
-        const last = i === parts.length - 1;
         return (
           <li key={i} className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub">
-            <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${last && live ? "bg-sem-info" : "bg-sem-text-muted"}`} />
+            <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
             <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
               <span className="font-medium">{head}</span>
               <PartTime t={p} now={now} />
@@ -252,6 +253,18 @@ function TurnThread({ parts, live, now }: { parts: MsgCardPart[]; live: boolean;
           </li>
         );
       })}
+      {live && (
+        <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-live">
+          <span aria-hidden className="absolute top-0.5 -left-[1.3rem] size-2 animate-pulse rounded-full bg-sem-info ring-2 ring-sem-card" />
+          <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
+            <span className="font-medium">{SUB_LIVE}</span>
+            {liveAt ? <span className="tabular-nums">{turnTime(liveAt, now)}</span> : null}
+          </span>
+          <KitGlow trigger="always" look="ink" className="text-sm">
+            {live}
+          </KitGlow>
+        </li>
+      )}
     </ol>
   );
 }
@@ -281,19 +294,7 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
             )}
           </>
         }
-        body={<TurnThread parts={card.parts} live={!!face.live} now={now} />}
-        now={
-          face.live
-            ? {
-                text: (
-                  <KitGlow trigger="always" look="ink">
-                    {face.live}
-                  </KitGlow>
-                ),
-                ...(face.liveAt ? { end: turnTime(face.liveAt, now) } : {}),
-              }
-            : undefined
-        }
+        body={<TurnThread parts={card.parts} live={face.live} liveAt={face.liveAt} now={now} />}
       />
       {record && channel && face.src && <TurnRecordView channel={channel} seq={face.src} onClose={() => setRecord(false)} />}
     </div>
