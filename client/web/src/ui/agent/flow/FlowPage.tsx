@@ -14,9 +14,9 @@ const when = (at: number) => new Date(at).toLocaleString("zh-CN", { month: "nume
 function RunRow({ r }: { r: WfRun }) {
   const s = runState(r);
   return (
-    <a href={r.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-muted" data-testid="flow-run">
-      <Badge variant={TONE[s]}>{STATE_TEXT[s]}</Badge>
-      <span className="min-w-0 flex-1 truncate text-sm">
+    <a href={r.url} target="_blank" rel="noreferrer" className="group flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-muted" data-testid="flow-run">
+      <Badge variant={TONE[s]} className={s === "pass" ? "bg-sem-success text-white" : undefined}>{STATE_TEXT[s]}</Badge>
+      <span className="min-w-0 flex-1 truncate text-sm group-hover:underline">
         #{r.number} {r.title}
       </span>
       <span className="shrink-0 text-xs text-muted-foreground">
