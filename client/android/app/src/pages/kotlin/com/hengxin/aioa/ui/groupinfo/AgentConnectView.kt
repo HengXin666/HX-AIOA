@@ -139,7 +139,7 @@ data class ConnectView(
     val fits: List<AgentTemplate>? get() = templates?.let { ConnectTemplates.fits(it, kind) }
     val templateNow: String? get() = template?.takeIf { id -> fits?.any { it.id == id } == true }
     val targetReady: Boolean get() = !route.gateway || (targets != null && (shownTargets.isEmpty() || target != null))
-    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (!ConnectRoutes.task(route).required || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
+    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (ConnectRoutes.task(route)?.required != true || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
 }
 
 /** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): afterName 紧贴名称下面 (同时接入工作区那一行, 不随产品与开关挪位, #630), 高级设置一律在它下面; 项目照 AgentConnect.options 画, 接工作区时少几项, 一项不剩就不出折叠段。 */
@@ -338,11 +338,13 @@ fun AgentConnectView(
                         if (note.isNotEmpty() && v.target == null) {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(note, KitTone.Primary, icon = "message-square") else KitText(note, color = c.textSecondary)
                         }
-                        ConnectTemplatesView(v.fits, v.templatesErr, v.templateNow, v.draft, !v.locked, onTemplate, onTemplatesRetry)
-                        // 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放
-                        val tf = ConnectRoutes.task(v.route)
-                        Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
-                        v.fits?.firstOrNull { it.id == v.templateNow }?.let { ConnectTemplateSample(it) }
+                        // 任务框与模板只给定时巡群 (同协议 connectTaskOf, #779): 本地与用户触发接入后在群里 @ 它下指令, 上面那句说明就是全部
+                        ConnectRoutes.task(v.route)?.let { tf ->
+                            ConnectTemplatesView(v.fits, v.templatesErr, v.templateNow, v.draft, !v.locked, onTemplate, onTemplatesRetry)
+                            // 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放
+                            Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
+                            v.fits?.firstOrNull { it.id == v.templateNow }?.let { ConnectTemplateSample(it) }
+                        }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
                         // 怎么交给它 (#693): 能直送且有候选时两条路都给; 复制时不画账号列表, 没有网关照旧给 "去接入网关"

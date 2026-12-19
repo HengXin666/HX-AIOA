@@ -33,6 +33,8 @@ import com.hengxin.aioa.kit.SheetHeader
 import com.hengxin.aioa.kit.TopBarSquare
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.kit.Point
+import com.hengxin.aioa.proto.AgentWorks
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
@@ -114,8 +116,11 @@ fun AgentChatView(
     }
 }
 
-/** 成员栏里的一个 Agent: 状态按 MentionDeliveries.rail 算; tag 是附加标 (只读, AgentKinds.railTag); poll 是定时巡群; quota 是我接入的云 Agent 的额度 (railQuotaFacts)。 */
-data class RailAgent(val id: String, val name: String, val sub: String, val state: RailState, val face: com.hengxin.aioa.proto.AgentFace, val tag: String? = null, val poll: Boolean = false, val quota: List<KitFact> = emptyList())
+/** 成员栏里的一个 Agent: 状态按 MentionDeliveries.rail 算; tag 是附加标 (只读, AgentKinds.railTag); poll 是定时巡群; quota 是我接入的云 Agent 的额度 (railQuotaFacts); work 是它在本群做的活 (#789)。 */
+data class RailAgent(
+    val id: String, val name: String, val sub: String, val state: RailState, val face: com.hengxin.aioa.proto.AgentFace, val tag: String? = null, val poll: Boolean = false,
+    val quota: List<KitFact> = emptyList(), val work: com.hengxin.aioa.proto.AgentWork? = null,
+)
 
 /** 切点 ui.chat.rail.agent.quota 的画法 (#688, 算法 QuotaLines, 同 Web RailQuota): 读中 (null) 一段 "读额度", 每项一段 "今日 剩 72% · 00:00 刷新"。 */
 fun railQuotaFacts(lines: List<QuotaLine>?): List<KitFact> =
@@ -138,8 +143,15 @@ fun RailAgentsView(rows: List<RailAgent>, onOpen: (RailAgent) -> Unit, modifier:
     if (rows.isEmpty()) return
     KitRowGroup(modifier) {
         rows.sortedBy { it.state == RailState.NOT_JOINED }.forEach { r ->
+            // 有活 (#789, 切点 ui.chat.agent.work): 次行换成 #N · 第 n/m 步, 下面细进度条, 行尾只一个标签 (需要你看与此刻进度总显示, 其余在线写状态词, 离线写离线)
+            val w = r.work
+            val badge = w?.let { AgentWorks.badge(it, r.state == RailState.BUSY || r.state == RailState.ONLINE) }
+            val tags = if (w == null) listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) })
+            else listOf(badge?.let { workTag(w, it) } ?: railTag(r.state))
+            // 行尾写离线 (没有状态词) 时进度条用中性色, 与标签同色
+            val bar: (@Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)? = if (w == null || w.fill == null) null else ({ Point(AgentWorks.POINT) { AgentWorkBar(w, offline = badge == null) } })
             KitRow(
-                r.name, keepWords(r.sub), subLines = 2, tags = listOf(railTag(r.state)) + listOfNotNull(r.tag?.let { KitTag(it) }), facts = r.quota, dim = r.state == RailState.NOT_JOINED,
+                r.name, if (w == null) keepWords(r.sub) else AgentWorks.sub(w), subLines = 2, tags = tags, facts = r.quota, dim = r.state == RailState.NOT_JOINED, below = bar,
                 lead = { KitAvatar(r.id, FACE, Face.Agent(com.hengxin.aioa.ui.groupinfo.faceBrand(r.face), photo(r.face.avatar))) },
                 end = { Icon("chevron-right", Aioa.colors.textSecondary, CHIP_ICON) },
                 onClick = { onOpen(r) },

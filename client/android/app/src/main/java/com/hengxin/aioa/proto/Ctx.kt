@@ -222,8 +222,6 @@ data class CtxGrantCreate(
     val workspace: Boolean = false,
     /** 接哪个网关账号 (#640): 只给能直送的接法 (#693)。 */
     val target: CtxGrantTarget? = null,
-    /** 主人在面板写的任务原话 (#693), 网页指引与直送的接入说明原样嵌进去。 */
-    val task: String? = null,
 )
 
 // delivered: 选了网关账号时服务端已把接入说明经网关发出 (#645), 不再给那一句话
@@ -246,6 +244,9 @@ data class CtxChatBot(
     val feed: Boolean? = null,
     // 我能不能改它的名字与头像 (#757, 服务端切点 agent.grant.profile, core 只有创建者); 入口只照它出
     val canEdit: Boolean = false,
+    // 它在本群最新一张未完成的进度卡, 没有卡时它在 hxoa 里此刻的进度 (服务端切点 agent.work.card, #779 #807); 胶囊弹层与成员行经 AgentWorks.of 读
+    val card: ProgressCard? = null,
+    val progress: AgentProgress? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 
