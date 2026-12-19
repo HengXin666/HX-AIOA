@@ -73,7 +73,6 @@ import com.hengxin.aioa.proto.Mentions
 import com.hengxin.aioa.proto.notifyLabel
 import com.hengxin.aioa.proto.quoteMention
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -83,7 +82,6 @@ import java.io.File
 private const val MENTION_PAGES = 20
 private const val NOTICE_LINES = 8
 private const val ME_ID = "me"
-private const val CTX_REFRESH_MS = 60_000L
 // 待办插件迁移后群里 Agent 的 plugin 是新 id, 没升级的服务端仍是旧 id
 private val TODO_PLUGINS = setOf(com.hengxin.aioa.Constants.TODO_PLUGIN, "todo")
 private val KNOWN_VIEWS = setOf(VIEW_CHAT, VIEW_MAIL, VIEW_FEED)
@@ -124,8 +122,6 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, open, meta?.updated, meta?.ctx, ctxVersion) {
         value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull() ?: value
     }
-    // 在读名单里的此刻进度 (#807) 不随消息推来: 页面开着时每分钟重读一次 (同 Web), 读失败留着上一份
-    LaunchedEffect(open) { while (true) { delay(CTX_REFRESH_MS); ctxVersion++ } }
     val ctxBots = ctxRoom?.bots.orEmpty()
     // 定时巡群的候选也带服务端解析的 face (#711), 与消息头像同一个
     val candidates = remember(meta, members, ctxRoom) {
@@ -191,6 +187,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 工作中胶囊的弹层 (#789) 与从弹层一行开的临时对话
     var pillOpen by remember { mutableStateOf(false) }
     var talkWith by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
+    // 在读名单里的此刻进度 (#807) 不随消息推来: 点开工作中胶囊时重读一次, 不轮询; 读失败留着上一份
+    LaunchedEffect(pillOpen) { if (pillOpen) ctxVersion++ }
     BackHandler(enabled = room.picked != null) { room.picked = null }
     BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
 
