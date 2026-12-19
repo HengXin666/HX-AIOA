@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../../core/auth";
 import { KitLoading, KitQuiet } from "../../kit";
 import { PageHeader } from "../../kit/Panes";
-import { FlowGraph } from "./FlowGraph";
-import { ROUTE_TEXT, STATE_TEXT, runState, stageStates } from "./flow-model";
+import { FlowGraph, ROUTE_TEXT, STATE_TEXT, runState, stageStates } from "./FlowGraph";
 
 // 云 Agent 工作流 (#768 #806): 阶段图 + 评审节点的每次运行; 启用要在仓库配评审 Agent 与签名密钥
 const TONE = { pass: "default", changes: "destructive", failed: "destructive", going: "secondary", idle: "outline", off: "outline" } as const;
