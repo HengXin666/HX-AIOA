@@ -85,8 +85,8 @@ if (new URLSearchParams(location.search).has("md")) {
   );
 }
 const Q = new URLSearchParams(location.search);
-// &look=qq: 消息行用 QQ 排法 (外观 → 聊天样式); 不带是默认的 Multica 排法
-if (Q.get("look") === "qq") appearance.set({ chat: "qq" });
+// &look=multica: 消息行用时间线排法 (外观 → 聊天样式); 不带是默认的 QQ 气泡 (#803)
+if (Q.get("look") === "multica") appearance.set({ chat: "multica" });
 const CARD_HTML = "<div style='padding:12px'><h3>构建 #259 周报</h3><p>通过 41 次, 失败 3 次, 平均 2 分 05 秒。</p><ol>" + Array.from({ length: 14 }, (_, i) => `<li>第 ${i + 1} 项: 回归用例全部通过</li>`).join("") + "</ol></div>";
 if (Q.has("media")) {
   MESSAGES.push(

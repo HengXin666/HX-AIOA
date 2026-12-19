@@ -15,8 +15,8 @@ const MODES: { value: ThemeMode; label: string }[] = [
 const SKIN_TEXT: Record<ThemeSkin, string> = { multica: "Multica", quiet: "安静", default: "原样" };
 const SKINS = Object.keys(SKIN_TEXT) as ThemeSkin[];
 const DEFAULT = "default";
-// 消息行排法: Multica 是默认 (头像 + 名字与时间一行, 正文不套气泡), QQ 是原来的琉璃气泡
-const CHAT_LOOK_TEXT: Record<ChatLook, string> = { multica: "Multica", qq: "QQ" };
+// 消息行排法: QQ 左右气泡是默认 (#803), 时间线 (Multica: 头像 + 名字与时间一行, 正文不套气泡) 可选
+const CHAT_LOOK_TEXT: Record<ChatLook, string> = { qq: "QQ 气泡", multica: "时间线" };
 
 function Choice({ value, set, items }: { value: string; set: (v: string) => void; items: { value: string; label: ReactNode }[] }) {
   return (

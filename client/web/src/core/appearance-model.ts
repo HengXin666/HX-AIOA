@@ -1,10 +1,10 @@
 import { composeTheme, type ThemeToken } from "@hx-aioa/protocol";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
-/** 群聊消息行的排法 (只有 Web): multica = 时间线 (头像 + 名字与时间一行, 正文不套气泡), qq = 琉璃气泡 (#417, 原来的样子)。 */
-export const CHAT_LOOKS = ["multica", "qq"] as const;
+/** 群聊消息行的排法 (只有 Web): qq = 左右琉璃气泡 (#417, 默认, 主人要群聊氛围 #803), multica = 时间线 (头像 + 名字与时间一行, 正文不套气泡, 可选)。 */
+export const CHAT_LOOKS = ["qq", "multica"] as const;
 export type ChatLook = (typeof CHAT_LOOKS)[number];
-export const CHAT_LOOK_DEFAULT: ChatLook = "multica";
+export const CHAT_LOOK_DEFAULT: ChatLook = "qq";
 
 /** 用户外观 (#230), 前三个字段与安卓 AppearancePrefs 同名, 只存相对默认的覆盖: null / false = 用皮肤自己的; chat 只有 Web, null = 默认排法。 */
 export type Appearance = { accent: string | null; radius: number | null; compact: boolean; chat: ChatLook | null };

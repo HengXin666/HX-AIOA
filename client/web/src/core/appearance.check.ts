@@ -31,8 +31,8 @@ ok(same(obj(themeVars(undefined, false, { ...APPEARANCE_DEFAULT, radius: 20, com
 ok(same(parseAppearance({ accent: "red", radius: 7, compact: "yes" }), APPEARANCE_DEFAULT), "本机存的非法值按默认");
 ok(same(parseAppearance({ accent: "#10A37F", radius: 16, compact: true, chat: "qq" }), { accent: "#10A37F", radius: 16, compact: true, chat: "qq" }), "合法值原样读回");
 ok(parseAppearance({ chat: "wechat" }).chat === null, "认不出的聊天样式按默认");
-ok(chatLookOf(APPEARANCE_DEFAULT) === "multica", "默认消息行是 Multica 排法");
-ok(chatLookOf(parseAppearance({ chat: "qq" })) === "qq", "选了 QQ 保持琉璃气泡");
+ok(chatLookOf(APPEARANCE_DEFAULT) === "qq", "默认消息行是 QQ 左右气泡 (#803)");
+ok(chatLookOf(parseAppearance({ chat: "multica" })) === "multica", "选了时间线保持时间线");
 ok(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, chat: "qq" }).size === 0, "聊天样式不写主题变量");
 ok(same(parseAppearance(null), APPEARANCE_DEFAULT), "没存过按默认");
 
