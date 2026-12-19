@@ -8,6 +8,7 @@ import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
 import { favorite, forward, removeOnServer } from "../core/msg-actions";
 import { fullTime, useChatTimeAbsolute } from "../core/plugin-ext";
+import { useChatLook } from "../core/appearance";
 import { EXTERNAL, FILE_TEXT_PREFIX } from "../core/constants";
 import { openTarget } from "../core/nav";
 import type { Pending } from "../core/outbox";
@@ -56,6 +57,8 @@ function jump(seq: number): void {
 export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
+  // 消息行排法 (外观 → 聊天样式): Multica 排法自己的也写名字, 引用收成一行 "回复 谁: 原文"
+  const flat = useChatLook() !== "qq";
   // @ 按 mentions 对应的名字整段高亮 (#661), 自己发的 @ 了外接 Agent 时下面给投递状态
   const mentionNames = useMentionNames(m.channel ?? "", m.mentions);
   const delivery = mine && !m.deleted && m.channel && agentMentions(m.mentions).length > 0;
@@ -100,10 +103,13 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   // 引用块: 普通消息在气泡里; 回合卡放进卡顶, 卡头已写这回合回的那句, 引用只留发起人
   const quote = m.reply && (
     <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
-      {turn ? (
+      {turn || flat ? (
         <span className="flex min-w-0 items-center gap-1">
           <CornerUpLeft className="size-3 shrink-0" />
-          <span className="truncate">回复 {m.reply.src}</span>
+          <span className="truncate">
+            回复 {m.reply.src}
+            {!turn && `: ${m.reply.text}`}
+          </span>
         </span>
       ) : (
         <>
@@ -121,14 +127,14 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
       avatar={<SenderAvatar m={m} mine={mine} name={name} />}
       meta={
         <>
-          {!mine && <span className="aioa-msg-name">{name}</span>}
+          {(flat || !mine) && <span className="aioa-msg-name">{name}</span>}
           {/* 两种 Agent 各标各的 (#399): 云 Agent / 本地 Agent · 谁的 (本地 Agent 的名字是服务端给的 "颁发者的令牌名") */}
           {tag && (
             <Badge variant="secondary">
               {tag}
             </Badge>
           )}
-          <span>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
+          <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }
       quote={turn ? undefined : quote}
