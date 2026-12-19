@@ -62,7 +62,7 @@
 
 ## 4. 接口 (外接令牌)
 
-议题 (#830) 的列, 读, 开, 改, 结接口与触发包里的议题上下文见 [topics.md](topics.md)。
+议题 (#830) 的列, 读, 开, 改, 结接口与触发包里的议题上下文见 [topics.md](topics.md)。`messages`, `search`, `thread` 与群流 @ 的触发包只走群流, 不含发进议题的消息。
 
 ### `GET /api/v1/ctx/me`
 

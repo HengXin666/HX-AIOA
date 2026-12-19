@@ -15,7 +15,7 @@ export function topicMessages(core: Core, t: Topic, before: number, limit: numbe
 /** 切点 agent.context.compose: core: 触发在议题里给议题内最近 count 条, 在群流里给群流前 count 条 (议题里的消息不算群流)。 */
 export const composeContext = (core: Core, x: In<"agent.context.compose">) =>
   run(core, "agent.context.compose", x, async (y) => ({
-    context: y.topic ? topicMessages(core, y.topic, y.seq, y.count) : core.store.groupBefore(y.room, y.seq, y.count).filter((e) => !e.topic),
+    context: y.topic ? topicMessages(core, y.topic, y.seq, y.count) : core.store.groupBefore(y.room, y.seq, y.count, true),
     ...(y.topic ? { topic: y.topic } : {}),
     ...(y.repo ? { repo: y.repo } : {}),
   }));

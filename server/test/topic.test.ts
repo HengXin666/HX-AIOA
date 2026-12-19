@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ctxMention, type CtxScope, type Envelope, type EventInput, type Topic, type TopicEdit, type TopicList } from "@hx-aioa/protocol";
+import { cursorOf, pendingOf } from "../src/agent-cursor";
+import { deleteGroup } from "../src/api-chat-delete";
 import { messageInput } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { handleCtx } from "../src/ctx/route";
@@ -162,4 +164,58 @@ test("触发包: 议题里 @ 只给议题卡与议题内消息, 群流 @ 给群�
   assert.equal(t.store.bySeq(sent.body.seq)!.topic, id);
   const other = await g.req("POST", "/send", { room: G, text: "指定议题", topic: 999_999 });
   assert.equal(other.status, 400);
+});
+
+test("群流读不含议题里的消息: ctx read, 搜索, 引用前后文, 群流 @ 的触发包, 巡群 pending 与游标都只走群流; 议题卡与结论照给", async () => {
+  const t = setup();
+  t.chats.replaceChat({ channel: G, title: `群${G}`, updated: 1, agents: [{ keyId: "k1", sourceId: "agent:k1", name: "巡群", reads: [G], created: 1, handled: 0 }] });
+  const g = await t.grant({ kind: "room", channel: G });
+  const before = await t.post("群里 甲");
+  const id = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏" })).id;
+  const inside: Envelope[] = [];
+  for (let i = 0; i < 40; i++) inside.push(await t.post(`议题里 ${i}`, { topic: id }));
+  const end = (await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics/${id}/close`, { conclusion: "好了" })).body.conclusion as number;
+  const after = await t.post("群里 乙");
+  const hidden = new Set(inside.map((e) => e.seq));
+  const leaks = (seqs: number[]) => seqs.filter((s) => hidden.has(s));
+
+  const read = (await g.req("GET", `/messages?room=${G}`)).body.messages as { seq: number }[];
+  const seqs = read.map((m) => m.seq);
+  assert.deepEqual(leaks(seqs), [], "ctx read 不含议题里的");
+  assert.ok(seqs.includes(before.seq) && seqs.includes(after.seq) && seqs.includes(end), "群消息与结论照给");
+  assert.ok(t.cards(id).some((c) => seqs.includes(c.seq)), "议题卡照给");
+
+  const found = (await g.req("GET", `/search?q=${encodeURIComponent("议题里")}`)).body.messages as { seq: number }[];
+  assert.deepEqual(found, [], "搜索默认不含议题里的");
+  const around = (await g.req("GET", `/thread/${after.seq}?around=50`)).body.around as { seq: number }[];
+  assert.deepEqual(leaks(around.map((m) => m.seq)), []);
+  assert.ok(around.some((m) => m.seq === before.seq), "议题消息再多也不挤掉群流前文");
+
+  const at = await t.post("@助手 群里问", { mentions: [ctxMention(g.id)] });
+  const p = await packetOf(new CtxReader(t.core, t.ctx.store.grant(g.id)!), at, false);
+  assert.deepEqual(leaks(p.context.map((m) => m.seq)), []);
+  assert.ok(p.context.some((m) => m.seq === before.seq), "前文条数不被议题消息占掉");
+
+  const agent = t.chats.chat(G)!.agents![0]!;
+  const pending = pendingOf(t.core, G, cursorOf(t.core, G, agent)).map((e) => e.seq);
+  assert.deepEqual(leaks(pending), [], "巡群不拿议题里的");
+  assert.deepEqual(pending, [before.seq, after.seq, at.seq]);
+});
+
+test("删群与清空带走议题与改卡记录", async () => {
+  const t = setup();
+  Object.assign(t.core, { plugins: { list: () => [] }, l2a: { aspects: () => [], publish() {} }, files: { dropGroup: async () => {} } });
+  const keep = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${OTHER}/topics`, { title: "别的群" })).id;
+  const id = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "要删的" })).id;
+  await t.api(ownerWho, "PATCH", `/api/v1/chats/${G}/topics/${id}`, { now: "进行中" });
+  assert.equal(t.chats.topics.edits(id).length, 1);
+  await deleteGroup(t.core, G);
+  assert.equal(t.chats.topics.get(id), null);
+  assert.deepEqual(t.chats.topics.edits(id), []);
+  assert.deepEqual(t.chats.topics.list(G), []);
+  assert.ok(t.chats.topics.get(keep), "别的群的议题不动");
+  const old = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${OTHER}/topics`, { title: "清空点之后的" })).id;
+  t.chats.topics.dropRoom(OTHER, old);
+  assert.equal(t.chats.topics.get(keep), null, "清空点之前开的删掉");
+  assert.ok(t.chats.topics.get(old), "清空点之后开的留着");
 });

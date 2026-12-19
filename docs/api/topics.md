@@ -22,6 +22,8 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 ```
 
 - 消息信封 `Envelope.topic?: number`: 发进议题的消息。群流不显示它们, 只在议题里。
+- 给 Agent 的群流读都不含发进议题的消息 (议题卡与结论消息是群消息, 照给): 外接令牌的 `messages` (含 `anchor` 前后), `search`, `thread` 的 `around`, 群流 @ 的触发包前文, 云 Agent 巡群 `next` 的 `pending` 与 `done` 推游标 (议题里人发的消息不给, 也不挡游标)。议题里的消息只经议题接口读。
+- 删群时本群议题与改卡记录一并删掉; 清空聊天记录 (`before`) 删掉清空点之前开的议题 (议题 id < `before`) 与它们的改卡记录。
 - 群资料 `ChatMeta.repo?: string`: 群关联的 Git 项目 (http(s) 链接), 群主与管理员经 `PATCH /api/v1/chats/{channel}` 改, `null` 或空串去掉。群里所有议题共用, 触发包头部带上。
 - 群流里每个议题只占一张议题卡: `kind: "event"`, `data.topic` 是整份 `Topic`, 去重键 `topic:<id>`; 改卡, 改状态都同 id 原地重发 (新 seq, 旧 seq 消失), 不新增消息。结议题时另发一条结论消息: `data.topic` 同样是议题, 去重键 `topic:<id>:end`, 引用议题卡。两者用协议 `topicMsgKind(ev)` 区分 (`card` / `end`)。
 

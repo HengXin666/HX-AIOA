@@ -7,7 +7,7 @@ import { fail, json } from "./http";
 import { seenRoom } from "./room-access";
 
 /**
- * 删除群 (母号): 消息, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请一并删掉,
+ * 删除群 (母号): 消息, 议题与改卡记录, 文件, 接入的 Agent (key 作废), 插件安装与工作台, 待办, 多人群成员与邀请一并删掉,
  * 群资料只留一行墓碑 (deleted + cleared), 各端据此删本地记录并隐藏这个群。
  */
 export async function deleteGroup(core: Core, channel: string, now = Date.now()): Promise<ChatCleared> {
@@ -26,6 +26,7 @@ export async function deleteGroup(core: Core, channel: string, now = Date.now())
   core.chats.signals.dropChannel(channel);
   const head = core.store.head();
   const deleted = core.store.clearGroup(channel, head + 1);
+  core.chats.topics.dropRoom(channel);
   await core.files.dropGroup(channel);
   const cleared = Math.max(meta?.cleared ?? 0, head);
   core.chats.replaceChat({ channel, cleared, deleted: now, updated: now });

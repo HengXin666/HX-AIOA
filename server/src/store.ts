@@ -6,6 +6,9 @@ type Row = { seq: number; body: string };
 
 const COLS = "seq, body";
 const META_FLOOR = "floor";
+// 群流 (#830): 发进议题的消息 (topic 列非空) 不算; 议题卡与结论是群消息, 只在 data.topic 里带议题, topic 列为空
+const STREAM_ONLY = " AND topic IS NULL";
+const only = (groupOnly: boolean) => (groupOnly ? STREAM_ONLY : "");
 // 只在一次性回填旧行时用; 新行在写入时用 groupOf 算好存进 grp 列
 const GROUP_KEY = `COALESCE(NULLIF(json_extract(body, '$.channel'), ''), CASE WHEN json_extract(body, '$.source.id') LIKE '${DEVICE_PREFIX}%' THEN '${MEMO_GROUP}' ELSE COALESCE(NULLIF(json_extract(body, '$.source.name'), ''), json_extract(body, '$.source.id')) END)`;
 
@@ -113,10 +116,10 @@ export class EventStore {
     return first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE id = ?`, id).toArray());
   }
 
-  // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息
-  inChannel(channel: string, since: number, limit: number): Envelope[] {
+  // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息; groupOnly 只要群流 (不含发进议题的)
+  inChannel(channel: string, since: number, limit: number, groupOnly = false): Envelope[] {
     return this.sql
-      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq > ? ORDER BY seq LIMIT ?`, channel, since, limit)
+      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq > ?${only(groupOnly)} ORDER BY seq LIMIT ?`, channel, since, limit)
       .toArray()
       .map(parse);
   }
@@ -149,10 +152,10 @@ export class EventStore {
     return this.sql.exec("DELETE FROM ev WHERE grp = ? AND seq < ?", key, before).rowsWritten;
   }
 
-  // 群里 before 之前的一页 (升序), 客户端本地翻到头后向云端要更早的
-  groupBefore(key: string, before: number, limit: number): Envelope[] {
+  // 群里 before 之前的一页 (升序), 客户端本地翻到头后向云端要更早的; groupOnly 同 inChannel
+  groupBefore(key: string, before: number, limit: number, groupOnly = false): Envelope[] {
     return this.sql
-      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, key, before, limit)
+      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq < ?${only(groupOnly)} ORDER BY seq DESC LIMIT ?`, key, before, limit)
       .toArray()
       .map(parse)
       .reverse();

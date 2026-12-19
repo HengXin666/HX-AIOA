@@ -45,6 +45,13 @@ export class TopicStore {
     this.db().exec("INSERT INTO topic (id, room, status, body) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, body = excluded.body", t.id, t.room, t.status, JSON.stringify({ ...t, count: 0 }));
   }
 
+  /** 删群或清空 (#830): 本群在 before 之前开的议题 (id 是议题卡的根 seq) 与它们的改卡记录; 返回删掉的议题数。 */
+  dropRoom(room: string, before = Number.MAX_SAFE_INTEGER): number {
+    const db = this.db();
+    db.exec("DELETE FROM topic_edit WHERE topic IN (SELECT id FROM topic WHERE room = ? AND id < ?)", room, before);
+    return db.exec("DELETE FROM topic WHERE room = ? AND id < ?", room, before).rowsWritten;
+  }
+
   addEdits(edits: Omit<TopicEdit, "id">[]): TopicEdit[] {
     return edits.map((e) => {
       const id = this.db().exec<{ id: number }>("INSERT INTO topic_edit (topic, body) VALUES (?, ?) RETURNING id", e.topic, JSON.stringify(e)).one().id;
