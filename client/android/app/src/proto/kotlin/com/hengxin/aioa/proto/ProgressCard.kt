@@ -53,7 +53,7 @@ object ProgressCards {
 
     fun phaseText(p: String): String = PHASE[p.lowercase()] ?: p
     private const val WARNING = "warning"
-    private val STATES = mapOf("queued" to FaceTag("待开工", "muted"), "working" to FaceTag("在做", "primary"), "blocked" to FaceTag("需要你看", WARNING), DONE to FaceTag("已完成", "success"))
+    private val STATES = mapOf("queued" to FaceTag("待开工", "muted"), "working" to FaceTag("工作中", "primary"), "blocked" to FaceTag("需要你看", WARNING), DONE to FaceTag("已完成", "success"))
     private val ORIGINS = setOf(ORIGIN_GROUP, ORIGIN_HARK)
     private val BLOCK_PHASES = setOf("block", "blocked", "stuck", "卡住")
     // 协议 THEME_SERIES 的个数, viewSeriesOf 取模用 (ProgressCardTest 核对 kit THEME_SERIES)

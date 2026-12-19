@@ -11,8 +11,8 @@ test("agentWorkOf: 服务端的卡与消息流里同一发送者的卡按 issue 
   const server = card(12, 10, { title: "进度卡", url: "https://x/12", step: { done: 1, total: 4, title: "协议" } });
   const fresh = card(12, 20, { title: "进度卡", url: "https://x/12", step: { done: 2, total: 4, title: "服务端" }, ckpt: { phase: "impl", text: "接口写好", at: 20 }, pr: { number: 40, url: "https://x/pull/40" } });
   const w = agentWorkOf({ bot: { id: BOT, card: server }, cards: [{ from: BOT, card: fresh }, { from: "ctx:other", card: card(99, 30) }] })!;
-  assert.deepEqual([w.issue, w.title, w.step, w.stepTitle, w.ratio, w.note, w.pr?.number, w.line], [12, "#12 进度卡", "第 3/4 步", "服务端", 0.5, "实现: 接口写好", 40, "#12 · 第 3/4 步 · 在做"]);
-  assert.deepEqual(w.state, { key: "working", label: "在做", tone: "primary" });
+  assert.deepEqual([w.issue, w.title, w.step, w.stepTitle, w.ratio, w.note, w.pr?.number, w.line], [12, "#12 进度卡", "第 3/4 步", "服务端", 0.5, "实现: 接口写好", 40, "#12 · 第 3/4 步 · 工作中"]);
+  assert.deepEqual(w.state, { key: "working", label: "工作中", tone: "primary" });
   assert.equal(agentWorkOf({ bot: { id: BOT, card: fresh }, cards: [{ from: BOT, card: server }] })!.step, "第 3/4 步", "消息流里旧的不盖过服务端新的");
   assert.equal(agentWorkOf({ bot: { id: BOT, card: server }, cards: [{ from: BOT, card: { ...fresh, state: "done" } }] }), null, "同一个 issue 合入收卡后消失");
   const other = agentWorkOf({ bot: { id: BOT, card: card(7, 5) }, cards: [{ from: BOT, card: card(12, 50, { state: "done" }) }] })!;
