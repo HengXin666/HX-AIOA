@@ -3,7 +3,7 @@ import { ToolCall, type ToolStatus } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { Download, ScrollText } from "lucide-react";
+import { Download, ScrollText, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
@@ -256,7 +256,8 @@ function TurnThread({ parts, live, liveAt, now }: { parts: MsgCardPart[]; live?:
       {live && (
         <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-live">
           <span aria-hidden className="absolute top-0.5 -left-[1.3rem] size-2 animate-pulse rounded-full bg-sem-info ring-2 ring-sem-card" />
-          <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
+          <span className="flex items-center gap-1.5 text-[11px] leading-none text-sem-text-muted">
+            <Loader2 aria-hidden className="size-3 animate-spin text-sem-info motion-reduce:animate-none" data-turn-spin="" />
             <span className="font-medium">{SUB_LIVE}</span>
             {liveAt ? <span className="tabular-nums">{turnTime(liveAt, now)}</span> : null}
           </span>

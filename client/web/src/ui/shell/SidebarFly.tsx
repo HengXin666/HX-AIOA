@@ -353,15 +353,15 @@ export function AgentWorkItem() {
       <SidebarMenuItem>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <SidebarMenuButton tooltip={label} aria-label={label} className="gap-2" data-agent-work="">
-              <span className="flex shrink-0 items-center gap-1">
+            <SidebarMenuButton tooltip={label} aria-label={label} className="h-10 gap-2.5 pl-2.5" data-agent-work="">
+              <span className="flex shrink-0 items-center gap-2.5">
                 {all.slice(0, WORK_FACES).map(({ channel, entry }) => (
                   <KitOrbit key={`${channel}:${entry.id}`} running>
                     <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
                   </KitOrbit>
                 ))}
               </span>
-              <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{label}</span>
+              <span className="min-w-0 truncate text-xs group-data-[collapsible=icon]:hidden">{all.length} 个工作中</span>
             </SidebarMenuButton>
           </PopoverTrigger>
           <PopoverContent side="right" align="end" sideOffset={12} className="w-80 p-1" data-agent-work-pop="">

@@ -14,6 +14,7 @@ import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { CtxReader } from "./view";
+import { heardSupplement, supplementIds, supplementText } from "./supplement";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -104,15 +105,20 @@ export class CtxService {
       if (cmd && !hopOf(ev) && ctxTriggered(ev, id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
       else if (hit) void this.route(rd, ev);
     }
+    // 引用一条 @ 它 (或它回复) 的消息算补充 (#778), 也转给它
+    for (const id of supplementIds(this.core(), ev, ids)) {
+      const g = this.store.grant(id);
+      if (g && g.expires > Date.now() && this.core().users.get(g.uid) && heardSupplement(new CtxReader(this.core(), g), ev)) void this.route(new CtxReader(this.core(), g), ev, true);
+    }
   }
 
   /** 送给它: 先过桥接切点 (#672), 网关接入的经网关转过去; 没人接再照 listen 送达。 */
-  private async route(rd: CtxReader, ev: Envelope): Promise<void> {
+  private async route(rd: CtxReader, ev: Envelope, supplement = false): Promise<void> {
     const core = this.core();
     let handled = false;
     try {
       const files = attachedFiles(core, ev);
-      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: legacyText(ev), ...(files.length ? { files } : {}) })).handled;
+      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: supplement ? supplementText(core, ev) : legacyText(ev), ...(files.length ? { files } : {}) })).handled;
     } catch (e) {
       console.error("桥接转发出错:", e);
     }

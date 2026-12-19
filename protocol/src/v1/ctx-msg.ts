@@ -71,3 +71,12 @@ export function ctxTriggered(msg: Mentionable, grantId: string): boolean {
   const sender = msg.source?.id ?? msg.from;
   return sender !== me && sender !== grantId;
 }
+
+/** 补充 (#778): 没 @ 它, 但引用的那条 @ 了它或就是它发的; 自己发的不算。ref 是被引用的那条。 */
+export function ctxSupplement(msg: Mentionable, ref: Mentionable | undefined, grantId: string): boolean {
+  if (!ref || msg.mentions?.includes(ctxMention(grantId))) return false;
+  const me = ctxMention(grantId);
+  const sender = msg.source?.id ?? msg.from;
+  if (sender === me || sender === grantId) return false;
+  return !!ref.mentions?.includes(me) || (ref.source?.id ?? ref.from) === me;
+}

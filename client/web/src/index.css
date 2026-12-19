@@ -306,10 +306,11 @@ body {
 }
 
 /* Agent 头像的行星光环 KitOrbit (#712, 同安卓 kit/Orbit.kt 的 OrbitAvatar): 头像外一圈 2px 的三段色弧 (颜色同 KitGlow 三个令牌, 留一段空), 2600ms 转一圈 (presence.md 头像环) */
+/* 光环离头像留 2px 空隙 (#778): 贴着头像看着挤 */
 .aioa-orbit[data-running]::before {
   content: "";
   position: absolute;
-  inset: -3px;
+  inset: -4px;
   border-radius: 9999px;
   border: 2px solid transparent;
   border-top-color: var(--sem-info);

@@ -141,8 +141,8 @@ export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
     <div className={`flex px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail" data-point={POINT_WORK_PILL}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8 max-w-full gap-2 rounded-full pr-3 pl-1" data-agent-rail-pill="">
-            <span className="flex shrink-0 items-center gap-1">
+          <Button variant="outline" size="sm" className="h-10 max-w-full gap-2.5 rounded-full pr-4 pl-2" data-agent-rail-pill="">
+            <span className="flex shrink-0 items-center gap-3">
               {items.slice(0, RAIL_FACES).map((x) => (
                 <KitOrbit key={x.id} running>
                   {x.face}
