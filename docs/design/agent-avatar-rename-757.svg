@@ -21,7 +21,7 @@
 </defs>
 
 <text x="30" y="38" class="h" style="font-size:20px">#757 接入的 Agent 改名与换头像: 这次改了哪里, 数据怎么流</text>
-<text x="30" y="62" class="s">蓝框 = 本次新增或改动的代码; 橙框 = 具名切点 (插件与内核同一套 around 改写); 绿框 = 两端渲染。实线是改名换头像主线, 橙虚线是首次接入, 紫虚线是默认头像。</text>
+<text x="30" y="62" class="s">蓝框 = 本次新增或改动的代码; 橙框 = 具名切点 (插件与内核同一套 around 改写); 绿框 = 两端渲染。实线是改名换头像主线, 橙虚线是首次接入, 紫虚线是默认头像 (只给 Agent)。</text>
 
 <!-- 主线: 入口 -->
 <rect class="new" x="276" y="86" width="304" height="128" rx="10"/>
@@ -66,7 +66,7 @@
 
 <rect class="ok" x="330" y="736" width="520" height="132" rx="10"/>
 <text x="346" y="760" class="h">两端渲染 KitAvatar (同值同画法)</text>
-<text x="346" y="784" class="t">有图画图; 认得出产品画品牌; 都没有画二次元组合头像</text>
+<text x="346" y="784" class="t">有图画图; 认得出产品画品牌; 都没有选一张内置二次元头像</text>
 <text x="346" y="806" class="t">资料卡: 创建者看到改名框与可换的头像, 别人只读</text>
 <text x="346" y="830" class="c">Web  ui/kit/avatar.tsx  ·  ui/chat/AgentFace.tsx</text>
 <text x="346" y="850" class="c">安卓 kit/KitAvatar.kt  ·  kit/AnimeFace.kt</text>
@@ -95,21 +95,21 @@
 <path class="g" d="M170 458 V479 H388"/>
 <text x="196" y="472" class="lab">写 faceSeed</text>
 
-<!-- 支线 B: 默认头像生成器 -->
+<!-- 支线 B: 默认头像 (内置图, 只给 Agent) -->
 <rect class="new" x="880" y="450" width="290" height="132" rx="10"/>
-<text x="896" y="474" class="h">二次元组合头像 (协议唯一真源)</text>
-<text x="896" y="496" class="c">protocol/src/v1/anime-face.json</text>
-<text x="896" y="514" class="t">部件 (发型, 眼, 嘴, 饰品...) + 调色板</text>
+<text x="896" y="474" class="h">内置二次元头像 61 张 (两端同一份)</text>
+<text x="896" y="496" class="c">Web  ui/kit/anime/01..61.webp</text>
+<text x="896" y="514" class="c">安卓 drawable/anime_avatar_NN</text>
 <text x="896" y="536" class="c">protocol/src/v1/agent-face.ts</text>
-<text x="896" y="556" class="t">animePick: 种子逐槽取部件与配色</text>
-<text x="896" y="574" class="t">animeFace / animeFaceSvg</text>
+<text x="896" y="556" class="t">animeAvatarIndex: 种子 FNV 取模</text>
+<text x="896" y="574" class="t">ANIME_AVATAR_COUNT = 61</text>
 
 <rect class="new" x="880" y="614" width="290" height="124" rx="10"/>
-<text x="896" y="638" class="h">生成与核对</text>
-<text x="896" y="660" class="c">tools/gen-anime-face.ts</text>
-<text x="896" y="680" class="t">→ 安卓 AnimeFaceParts.kt</text>
-<text x="896" y="700" class="t">→ fixtures/anime-face/picks.json</text>
-<text x="896" y="724" class="s">AnimeFaceTest 与 avatar.check 核对两端一致</text>
+<text x="896" y="638" class="h">种子 → 图序号 → 内置图 (仅 Agent)</text>
+<text x="896" y="660" class="t">种子: 生成的 faceSeed, 否则来源 id</text>
+<text x="896" y="680" class="t">人, 群, 系统来源, 邮件: 中性图形</text>
+<text x="896" y="702" class="c">fixtures/anime-avatar/index.json</text>
+<text x="896" y="724" class="s">AnimeAvatarTest 与 avatar.check 核对同号</text>
 
 <rect class="pt" x="880" y="770" width="290" height="80" rx="10"/>
 <text x="896" y="794" class="h">切点 ui.avatar.fallback</text>
