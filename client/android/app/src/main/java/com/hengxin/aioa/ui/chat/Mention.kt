@@ -13,7 +13,7 @@ data class MentionTarget(val token: String, val label: String, val sub: String, 
 object MentionOps {
     const val ALL_LABEL = "全体成员"
     // "@" 要在开头或空白后, 免得输邮箱也弹
-    private val QUERY = Regex("(?:^|\\s)@([^\\s@]{0,20})$")
+    private val QUERY = Regex("(?:^|[^A-Za-z0-9._%+-])[@＠]([^\\s@＠]{0,20})$")
 
     /** 先全体, 再 Agent, 再真人; 单聊没有全体与 Agent (#133), 自己不在里面。 */
     fun candidates(meta: ChatMeta?, members: List<RoomMember>, me: String?): List<MentionTarget> {
@@ -30,7 +30,7 @@ object MentionOps {
     fun agentTarget(a: ChatAgent): MentionTarget = MentionTarget(Mentions.agent(a.keyId), agentName(a), AgentKinds.pollSub(AgentKinds.pollRelays(a.target)), MentionKind.Cloud, sid = a.sourceId)
 
     // 带空格的查询 (#661): 有候选名以它开头才算, 手打 "@Hark 2" 不在空格处收起
-    private val SPACED = Regex("(?:^|\\s)@([^\\n@]{1,40})$")
+    private val SPACED = Regex("(?:^|[^A-Za-z0-9._%+-])[@＠]([^\\n@＠]{1,40})$")
 
     /** 光标前的 "@xx" 里的 xx; 没在输 @ 时为 null。names 是候选名, 有以它开头的时 xx 可以带空格。 */
     fun query(beforeCursor: String, names: List<String> = emptyList()): String? {

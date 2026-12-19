@@ -5,7 +5,8 @@ import { AtSign, Plus, RotateCcw, SendHorizontal, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type UIEvent } from "react";
 import { tagRanges } from "../chat/quote-mention";
 import type { RowAction } from "./ChatRow";
-import { CHAT_COLUMN } from "./model";
+import { useChatLook } from "../../core/appearance";
+import { CHAT_COLUMN, pendingSide } from "./model";
 
 /** 草稿存本地 (刷新, 版本更新不丢), key 为空串时只在内存。 */
 export function useDraft(key: string): [string, (v: string) => void] {
@@ -157,9 +158,12 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
 
 /** 本地还没确认的消息: 发送中淡显, 失败时给重试与放弃。群聊发件箱与云 Agent 本地消息共用。 */
 export function PendingBubble({ text, quote, failed, onRetry, onDiscard }: { text: string; quote?: string; failed: boolean; onRetry: () => void; onDiscard: () => void }) {
+  const look = useChatLook();
+  // Multica 排法正文不套气泡, 接在上一条的正文列下面
+  const box = look === "qq" ? "aioa-msg-bubble max-w-[78%] px-3.5 py-2" : "aioa-msg-body max-w-full py-0.5";
   return (
-    <div className="mt-0.5 flex flex-col items-end gap-1 pr-[2.875rem]">
-      <div data-mine className={`aioa-msg-bubble max-w-[78%] whitespace-pre-wrap break-words px-3.5 py-2 text-sm leading-relaxed ${failed ? "" : "opacity-60"}`}>
+    <div className={`mt-0.5 flex flex-col gap-1 ${pendingSide(look)}`} data-chat-look={look}>
+      <div data-mine className={`${box} whitespace-pre-wrap break-words text-sm leading-relaxed ${failed ? "" : "opacity-60"}`}>
         {quote && <div className="aioa-msg-quote mb-1.5 truncate">{quote}</div>}
         {text}
       </div>

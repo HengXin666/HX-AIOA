@@ -13,7 +13,8 @@ import { composeBus } from "../../core/compose-bus";
 import { agentBus } from "../../core/agent-bus";
 import { KitAvatar, KitEntityHead, useKitImagePicker } from "../kit";
 import { useKitMenu, type KitMenuItem } from "../kit/KitMenu";
-import { CHAT_AVATAR_PX } from "../chat-view/model";
+import { chatAvatarPx } from "../chat-view/model";
+import { useChatLook } from "../../core/appearance";
 import { useLongPress } from "../chat-view/useLongPress";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
@@ -90,14 +91,16 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
   const copy = () => void kitCopy(name, "已复制名字");
   const dm = who.kind === "user" && who.mention ? () => void openDm(who.mention!) : undefined;
   const uid = faces.uidOf(m);
+  // 头像大小随消息行排法 (Multica 28, QQ 36)
+  const px = chatAvatarPx(useChatLook());
   const face0 =
     // 定时巡群与外接令牌都画服务端解析好的头像 (#711), 与 @ 候选, 右栏, 群资料同一个字段
     who.kind === "agent" || (m.source.type === CTX_SOURCE_TYPE && ch) ? (
-      <AgentFace channel={ch} sourceId={m.source.id} name={name} size={CHAT_AVATAR_PX} />
+      <AgentFace channel={ch} sourceId={m.source.id} name={name} size={px} />
     ) : uid ? (
-      <PersonAvatar uid={uid} name={name} size={CHAT_AVATAR_PX} />
+      <PersonAvatar uid={uid} name={name} size={px} />
     ) : (
-      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={CHAT_AVATAR_PX} />
+      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={px} />
     );
   const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
   // 头像自己的菜单 (context-menu.md): 右键在指针处, 不会被当成右键消息

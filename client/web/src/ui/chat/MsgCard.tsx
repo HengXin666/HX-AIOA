@@ -6,6 +6,7 @@ import { Spin } from "@hx/ui/ui/spin";
 import { Download, ScrollText, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../../core/auth";
+import { useChatLook } from "../../core/appearance";
 import { LOCALE } from "../../core/constants";
 import { openFile } from "../../core/files";
 import { useNow } from "../agent/gui/parts";
@@ -21,6 +22,7 @@ const MEDIA_WAIT = "正在取";
 // 子消息头行 (#773): 正文按第几条数, 其余写种类
 const SUB_REPLY = "回复";
 const SUB_LIVE = "进行中";
+const TURN_FOLD_CLOSE = "收起过程";
 const DOT_DONE = "bg-sem-text-muted";
 const SUB_LABEL: Record<Exclude<MsgCardPart["type"], "markdown">, string> = { steps: "操作", media: "附件", note: "提示" };
 const MEDIA_GONE = "没取到";
@@ -236,23 +238,45 @@ function Part({ p, turn }: { p: MsgCardPart; turn: boolean }) {
  * 回合卡里的多轮回复画成子消息 (#773): 左侧一条细线串起这一回合的每一段, 每段一个圆点 + 头行 (第几条回复 / 操作 / 附件 / 提示, 出现与更新时间);
  * 还在做时末尾多一条 进行中 (强调色圆点, 它此刻在做什么, 原来卡底那一行)。数据仍是 MsgCard.parts, 不改形状。切点 ui.chat.turn.thread 的 core。
  */
-function TurnThread({ parts, live, liveAt, now }: { parts: MsgCardPart[]; live?: string; liveAt?: number; now: number }) {
+/** Multica 排法收起的过程一行 (对照 Multica Agent 消息的 "▸ N steps · 最近一步"): 回复 N 段 · 操作 N 步 · 附件 · 提示。 */
+export function turnFoldSummary(parts: readonly MsgCardPart[]): string {
+  const replies = parts.filter((p) => p.type === "markdown").length;
+  const steps = parts.reduce((n, p) => n + (p.type === "steps" ? p.steps.length : 0), 0);
+  const out = [replies && `${SUB_REPLY} ${replies} 段`, steps && `${SUB_LABEL.steps} ${steps} 步`, parts.some((p) => p.type === "media") && SUB_LABEL.media, parts.some((p) => p.type === "note") && SUB_LABEL.note];
+  return out.filter(Boolean).join(" · ");
+}
+
+function TurnSub({ p, head, now }: { p: MsgCardPart; head: string; now: number }) {
+  return (
+    <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub">
+      <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
+      <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
+        <span className="font-medium">{head}</span>
+        <PartTime t={p} now={now} />
+      </span>
+      <Part p={p} turn />
+    </li>
+  );
+}
+
+// fold: Multica 排法把最后一段之前的过程收成一行, 点开再看; QQ 排法照旧全部摊开
+function TurnThread({ parts, live, liveAt, now, fold }: { parts: MsgCardPart[]; live?: string; liveAt?: number; now: number; fold: boolean }) {
+  const [open, setOpen] = useState(false);
   let n = 0;
+  const heads = parts.map((p) => (p.type === "markdown" ? `${SUB_REPLY} ${++n}` : SUB_LABEL[p.type]));
+  const hide = fold && !open && parts.length > 1 ? parts.length - 1 : 0;
   return (
     <ol className="flex min-w-0 flex-col gap-3 border-l border-sem-border pl-4" data-slot="turn-thread" data-point={POINT_TURN_THREAD}>
-      {parts.map((p, i) => {
-        const head = p.type === "markdown" ? `${SUB_REPLY} ${++n}` : SUB_LABEL[p.type];
-        return (
-          <li key={i} className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-sub">
-            <span aria-hidden className={`absolute top-0.5 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
-            <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
-              <span className="font-medium">{head}</span>
-              <PartTime t={p} now={now} />
-            </span>
-            <Part p={p} turn />
-          </li>
-        );
-      })}
+      {fold && parts.length > 1 && (
+        <li className="relative flex min-w-0" data-slot="turn-fold">
+          <span aria-hidden className={`absolute top-2 -left-[1.3rem] size-2 rounded-full ring-2 ring-sem-card ${DOT_DONE}`} />
+          <Button variant="ghost" size="xs" className="-ml-2 max-w-full text-sem-text-muted" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <KitChevron open={open} />
+            <span className="truncate">{open ? TURN_FOLD_CLOSE : turnFoldSummary(parts.slice(0, -1))}</span>
+          </Button>
+        </li>
+      )}
+      {parts.map((p, i) => (i < hide ? null : <TurnSub key={i} p={p} head={heads[i]!} now={now} />))}
       {live && (
         <li className="relative flex min-w-0 flex-col gap-1.5" data-slot="turn-live">
           <span aria-hidden className="absolute top-0.5 -left-[1.3rem] size-2 animate-pulse rounded-full bg-sem-info ring-2 ring-sem-card" />
@@ -272,13 +296,14 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
   const now = useNow(NOW_TICK_MS);
   const [record, setRecord] = useState(false);
   const upd = face.upd ?? face.at;
+  const fold = useChatLook() !== "qq";
   return (
     <div className="w-[34rem] max-w-full" data-slot="turn-card">
       <KitAgentCard
         quote={quote}
         title={face.title}
         state={{ label: face.state.label, tone: face.state.tone, live: !!face.live }}
-        series={face.series}
+        series={fold ? undefined : face.series /* Multica 排法不画侧色条 (#797) */}
         facts={face.facts}
         head={
           <>
@@ -293,7 +318,7 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
             )}
           </>
         }
-        body={<TurnThread parts={card.parts} live={face.live} liveAt={face.liveAt} now={now} />}
+        body={<TurnThread parts={card.parts} live={face.live} liveAt={face.liveAt} now={now} fold={fold} />}
       />
       {record && channel && face.src && <TurnRecordView channel={channel} seq={face.src} onClose={() => setRecord(false)} />}
     </div>

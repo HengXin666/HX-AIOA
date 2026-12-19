@@ -6,7 +6,10 @@ import TURNS from "../../../../../protocol/fixtures/msg-card/turns.json";
 // MsgCard 经 FileView 引到读本机存储的模块, 先垫一个内存版
 const kv = new Map<string, string>();
 globalThis.localStorage ??= { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, String(v)), removeItem: (k: string) => void kv.delete(k) } as Storage;
-const { MsgCardView } = await import("./MsgCard");
+// 下面先按 QQ 排法核全部摊开的样子, 末尾再切回默认的 Multica 排法核过程收起
+kv.set("aioa.appearance", JSON.stringify({ chat: "qq" }));
+const { MsgCardView, turnFoldSummary } = await import("./MsgCard");
+const { appearance } = await import("../../core/appearance");
 
 const FX = TURNS as unknown as { name: string; card: MsgCard }[];
 let n = 0;
@@ -41,4 +44,11 @@ const quoted = renderToStaticMarkup(<MsgCardView card={FX[1]!.card} quote={<span
 ok(order(quoted, ['data-slot="turn-card"', "回复 HX", "已完成"]), "引用块在卡里, 卡头之上");
 const old = renderToStaticMarkup(<MsgCardView card={{ state: "done", parts: [{ type: "markdown", text: "好" }] }} />);
 ok(!old.includes('data-slot="turn-card"') && old.includes("好"), "旧卡 (#685) 没有 face 照旧画");
+appearance.set({ chat: "multica" });
+const folded = html("done");
+const doneParts = FX[1]!.card.parts;
+ok(folded.includes('data-slot="turn-fold"') && folded.includes(turnFoldSummary(doneParts.slice(0, -1))), "Multica 排法: 最后一段之前的过程收成一行");
+ok((folded.match(/data-slot="turn-sub"/g) ?? []).length === 1 && folded.includes("NAS 首页调研.pdf") && !folded.includes("做完了"), "收起时只露最后一段");
+ok(html("going").includes("正在执行 generate_image"), "收起时进行中一行照样在");
+ok(turnFoldSummary([{ type: "markdown", text: "a" }, { type: "steps", steps: [{ name: "x", status: "done" }, { name: "y", status: "done" }] }, { type: "note", text: "n" }] as MsgCard["parts"]) === "回复 1 段 · 操作 2 步 · 提示", "过程一行按种类数");
 console.log(`msg-card.check: ${n} 项通过`);

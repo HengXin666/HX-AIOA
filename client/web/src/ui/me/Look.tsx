@@ -1,7 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { useTheme, type ThemeMode, type ThemeSkin } from "@hx/ui/theme";
 import type { ReactNode } from "react";
-import { appearance, useAppearance } from "../../core/appearance";
+import { appearance, CHAT_LOOK_DEFAULT, CHAT_LOOKS, chatLookOf, useAppearance, type ChatLook } from "../../core/appearance";
 import { APPEARANCE } from "../../core/theme.gen";
 import { Group } from "./parts";
 import { KitSegment } from "../kit";
@@ -15,6 +15,8 @@ const MODES: { value: ThemeMode; label: string }[] = [
 const SKIN_TEXT: Record<ThemeSkin, string> = { multica: "Multica", quiet: "安静", default: "原样" };
 const SKINS = Object.keys(SKIN_TEXT) as ThemeSkin[];
 const DEFAULT = "default";
+// 消息行排法: QQ 左右气泡是默认 (#803), 时间线 (Multica: 头像 + 名字与时间一行, 正文不套气泡) 可选
+const CHAT_LOOK_TEXT: Record<ChatLook, string> = { qq: "QQ 气泡", multica: "时间线" };
 
 function Choice({ value, set, items }: { value: string; set: (v: string) => void; items: { value: string; label: ReactNode }[] }) {
   return (
@@ -37,6 +39,13 @@ export default function Look() {
       </Group>
       <Group title="皮肤">
         <Choice value={skin} set={(v) => setSkin(v as ThemeSkin)} items={SKINS.map((k) => ({ value: k, label: SKIN_TEXT[k] }))} />
+      </Group>
+      <Group title="聊天样式">
+        <Choice
+          value={chatLookOf(user)}
+          set={(v) => appearance.set({ chat: v === CHAT_LOOK_DEFAULT ? null : (v as ChatLook) })}
+          items={CHAT_LOOKS.map((k) => ({ value: k, label: CHAT_LOOK_TEXT[k] }))}
+        />
       </Group>
       <Group title="强调色">
         <Choice

@@ -1,3 +1,4 @@
+import { appearance } from "../../core/appearance";
 import type { SpaceWithState } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
@@ -48,6 +49,8 @@ const PROJECTS = [
 ];
 // 工作区授权浮窗 (#749 切片 2): 本机与 VPS 上同一仓库合成一项; &grant=none 是这个账号还没接入过群 (没有外接令牌), &ws=offline 是本机离线 (HX-AIOA 回落 VPS)
 const Q = new URLSearchParams(location.search);
+// &look=multica: 消息行用时间线排法 (外观 → 聊天样式); 不带是默认的 QQ 气泡 (#803)
+if (Q.get("look") === "multica") appearance.set({ chat: "multica" });
 const NONE = Q.get("grant") === "none";
 const LOCAL_UP = Q.get("ws") !== "offline";
 // &quota=bad: 额度回包是怪形状 (出口代理回了非 JSON 被读成 {}), 看取不到的说法与不崩
