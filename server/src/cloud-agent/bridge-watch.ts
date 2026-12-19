@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, type CloudMedia } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, type CloudMedia } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
@@ -64,7 +64,7 @@ export async function preWatchBridge(store: WatchStore<BridgeWatch>, ctx: Plugin
 /**
  * 闹钟到点: 先把待存的附件存成群文件换掉回合卡上的占位 (暂时取不到的留着占位退避再取, 10 分钟取不到才写没取到),
  * 再逐条取会话, 游标之后写完的回复经 ctx.bridgeMore 按顺序接上回合卡 (#687, 每接一条先记游标, 不重复), 还在生成的那条推成动态经 ctx.bridgeDoing 写上 (#712);
- * 碰到下一条用户消息, 30 分钟没新回复或游标对不上就不再取会话, 附件都有结果后停 (ctx.bridgeEnd); 回合已不在盯梢 (令牌结束) 或连续取不到立即停, 否则退避。pre 行回合落定或超时就停。
+ * 碰到下一条用户消息, 30 分钟没新回复 (逐条回调的网关 6 小时, 等它的 final) 或游标对不上就不再取会话, 附件都有结果后停 (ctx.bridgeEnd); 回合已不在盯梢 (令牌结束) 或连续取不到立即停, 否则退避。pre 行回合落定或超时就停。
  */
 export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<BridgeWatch>, ctx: PluginContext, now = Date.now()): Promise<void> {
   const core = ctx.core() as Core;
@@ -125,7 +125,8 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
             break;
           }
         }
-        if (r.user || r.lost || w.final || now - cur.seen >= CTX_BRIDGE_QUIET_MS) done = true;
+        // 逐条回调的网关不按 30 分钟静默停: 它还在跑就会再回调, 停了会把隔很久的回复丢掉 (#776)
+        if (r.user || r.lost || w.final || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
         else doing ||= liveOf(list, cur.cur);
         tries = r.replies.length ? 0 : w.tries + 1;
       }
