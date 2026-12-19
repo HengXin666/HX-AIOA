@@ -17,7 +17,7 @@ export type KitEntry = {
 export const UI_KIT: readonly KitEntry[] = [
   { name: "KitPage", use: "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框", avoid: "页面里自己写大标题和背景", nodes: [] },
   { name: "KitBackdrop", use: "特色背景: 单色点阵, 只在页头, 边缘淡出", avoid: "卡片, 列表, 弹层里用; 换成彩色或发光", nodes: [] },
-  { name: "KitAvatar", use: "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 中性图形 (人与 Agent 是 FACE_GLYPH, 群与工作区 / 项目 / 域是 PLACE_GLYPH), 画在琉璃圆里; 一律圆形", avoid: "首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像; 按哈希随机配吉祥物图", nodes: [] },
+  { name: "KitAvatar", use: "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 兜底 (人与 Agent 是按种子组合的二次元头像 animeFace, 切点 ui.avatar.fallback; 群与工作区 / 项目 / 域是 PLACE_GLYPH); 一律圆形", avoid: "首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像; 按哈希随机配吉祥物图", nodes: [] },
   { name: "KitAvatarEdit", use: "账号, 工作区, 项目, 域, 群, 发送者 / 成员的头像: 点开看大图 (能改时带更换), 长按直接更换; 设置页也用它 (docs/design/ui-spec/patterns/image.md)", avoid: "只在设置页才能换; 菜单里另放一个换头像入口; 自己拼选图与裁剪", nodes: [] },
   { name: "KitImagePicker", use: "唯一选图入口: 选图 → 本地裁剪 (头像 1:1 圆, 壁纸按屏幕, 消息图可跳过) → 压缩, 交出图片; 上传由调用方做", avoid: "自己写 input file / Dropzone accept / GetContent / PickVisualMedia; 上传原图", nodes: [] },
   { name: "KitImageViewer", use: "看大图: 缩放, 拖动, 底部动作 (更换, 保存), 返回或点空白关闭", avoid: "每个页面自己写一个看图层", nodes: [] },
@@ -68,7 +68,7 @@ export const KIT_NAMES: readonly string[] = UI_KIT.map((k) => k.name);
 export const PLACE_KINDS = ["workspace", "project", "domain", "group"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export const PLACE_GLYPH: Record<PlaceKind, string> = { workspace: "building-2", project: "layers", domain: "hash", group: "messages-square" };
-// 人与认不出品牌的 Agent 没设头像时的唯一兜底 (#462): 琉璃圆 + 这个人形; 不按哈希配吉祥物, 两端同值 (安卓 KitAvatar.kt FACE_GLYPH)
+// 琉璃圆里的人形 (#462), 两端同值 (安卓 KitAvatar.kt FACE_GLYPH); 头像的兜底自 #757 起是二次元头像 (agent-face.ts animeFace), 人形只留给 Agent 客户端图标这类非头像处
 export const FACE_GLYPH = "user";
 
 /** 每种插件界面节点都要有对应的 Kit 件; 返回缺了的节点 (协议单测里查)。 */

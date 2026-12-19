@@ -121,12 +121,12 @@ object CtxJson {
         CtxChatBot(
             id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o),
             o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE), o.optBoolean("joined", true), o.str("mode"), face(o),
-            feed = o.bool(K_FEED),
+            feed = o.bool(K_FEED), canEdit = o.optBoolean("canEdit"),
         )
     }
 
-    /** 服务端解析好的头像 (#711, 协议 AgentFace); 旧服务端没有时为空, 画兜底人形。 */
-    fun face(o: JSONObject): AgentFace = o.optJSONObject("face").let { f -> AgentFace(f?.str("avatar"), f?.str(K_PRODUCT)) }
+    /** 服务端解析好的头像 (#711, 协议 AgentFace); seed 是它第一次接入时生成的头像种子 (#757); 旧服务端没有时为空, 画兜底。 */
+    fun face(o: JSONObject): AgentFace = o.optJSONObject("face").let { f -> AgentFace(f?.str("avatar"), f?.str(K_PRODUCT), f?.str("seed")) }
 
     /** 定时巡群名单 (#601): 没名字的跳过, 旧服务端没有这个字段时为空。 */
     fun polls(body: JSONObject?): List<CtxPollAgent> = objects(body?.optJSONArray("polls")).mapNotNull { o ->

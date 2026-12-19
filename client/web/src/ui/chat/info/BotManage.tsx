@@ -118,7 +118,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
       <KitEntityHead
         avatar={
           <KitAvatarEdit
-            face={agentKitFace(bot.face)}
+            face={agentKitFace(bot.face, bot.id)}
             name={bot.name}
             label="Agent 头像"
             size={KIT_ENTITY_FACE.card}

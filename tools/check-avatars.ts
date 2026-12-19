@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
-// 头像核对 (#394, #462, #469): 两端头像只走 KitAvatar, 兜底只有协议定的中性图形 (FACE_GLYPH / PLACE_GLYPH); 首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆, 按哈希配吉祥物都不许回来;
+// 头像核对 (#394, #462, #469, #757): 两端头像只走 KitAvatar, 兜底只有协议定的两种 (人与 Agent 是按种子组合的二次元头像 animeFace, 群与工作区 / 项目 / 域是 PLACE_GLYPH); 首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆, 按哈希配吉祥物都不许回来;
 // KitAvatar 必须给 face, 画人只经 PersonAvatar(uid) / PersonFace(uid) (按 uid 取账号头像)。
 // 由 pnpm run check:kit 调用; --self-test 用埋好的反例自测守卫本身; --rev <提交> 扫那个提交的代码 (证明守卫抓得到当时的错)。
 export const WEB_SCOPE = "client/web/src";

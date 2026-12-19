@@ -6,7 +6,7 @@ import type { Core } from "../core";
 import { ApiFail, fail, json } from "../http";
 import { attOf } from "../sockets";
 import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
-import { revokeGrant } from "./grant-points";
+import { generateFace, revokeGrant } from "./grant-points";
 import { listen } from "./listen";
 import { ctxSource } from "./mention";
 import { bundle, me, messages, rooms, thread } from "./read";
@@ -42,13 +42,24 @@ async function end(c: CtxReq): Promise<Response> {
   return json({ ok: true });
 }
 
-/** 第一次用上令牌: 范围是单群时在群里说 "已接入", 并告诉颁发人 (接入弹窗等的就是它)。 */
+/** 第一次用上令牌: 先给自己生成头像, 范围是单群时在群里说 "已接入", 并告诉颁发人 (接入弹窗等的就是它)。 */
 async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   if (!core.ctx.store.join(g)) return;
+  await selfFace(core, g);
   const channel = g.scope.kind === "room" ? g.scope.channel : "";
   const source = await ctxSource(core, g, channel);
   if (channel) await agentJoined(core, channel, g.uid, g.id, source);
   else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
+}
+
+/** 切点 agent.face.generate: 用户设过图或已生成过的不再生成; 切面出错不挡接入。 */
+async function selfFace(core: Core, g: CtxGrant): Promise<void> {
+  if (g.avatar || g.faceSeed) return;
+  const out = await generateFace(core, { grant: g, now: g.joined ?? Date.now() }).catch(() => ({}) as { seed?: string; avatar?: string });
+  if (out.avatar) g.avatar = out.avatar;
+  else if (out.seed) g.faceSeed = out.seed;
+  else return;
+  core.ctx.store.update(g);
 }
 
 const CTX_PATH_PREFIX = `${PATH_CTX}/`;

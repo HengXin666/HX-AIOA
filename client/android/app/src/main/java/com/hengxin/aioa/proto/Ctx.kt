@@ -244,6 +244,8 @@ data class CtxChatBot(
     val face: AgentFace = AgentFace(),
     // 回复按信息流展示 (#710): 只有显式 false 是关
     val feed: Boolean? = null,
+    // 我能不能改它的名字与头像 (#757, 服务端切点 agent.grant.profile, core 只有创建者); 入口只照它出
+    val canEdit: Boolean = false,
 )
 data class CtxIssuer(val id: String, val name: String)
 

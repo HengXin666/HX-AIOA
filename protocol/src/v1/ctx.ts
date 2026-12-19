@@ -64,8 +64,9 @@ export type CtxGrant = {
   uid: string;
   kind: TokenAgentKind;
   product?: AgentProduct;
-  // 接入人给它设的头像 id (#711), 解析见 agent-face.ts
+  // 接入人给它设的头像 id (#711); faceSeed: 第一次接入时给自己生成的二次元头像种子 (切点 agent.face.generate), 解析见 agent-face.ts
   avatar?: string;
+  faceSeed?: string;
   scope: CtxScope;
   perms: CtxPerm[];
   triggers: CtxTrigger[];
@@ -478,8 +479,8 @@ export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
 /** 云 Agent 指引里写的产品名; 兜底的 "其他云 Agent" 不写。 */
 export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
 export type AgentProduct = CtxProduct | CloudProduct;
-// PATCH /ctx-grants/{id}: 谁能 @, 回复归档, 回复按信息流展示 (#710), 接的账号, 头像 (#711, null 去掉)
-export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null };
+// PATCH /ctx-grants/{id}: 谁能 @, 回复归档, 回复按信息流展示 (#710), 接的账号, 头像 (#711, null 去掉), 名字; 名字与头像由切点 agent.grant.profile 判谁能改, 其余只有颁发人
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null; name?: string };
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
 // delivered: 选了网关账号时服务端已把接入说明经网关发给 Agent (#645), 客户端不再给那一句话, 直接等接入
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string }; delivered?: boolean };
@@ -487,9 +488,8 @@ export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
-// joined: 令牌已被 Agent 用上 (#661); 没接入的只给颁发人列, 不占名, 不能 @
-// face: 服务端解析好的头像 (#711), 两端只画它
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean };
+// joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者)
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 // taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };

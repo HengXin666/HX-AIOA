@@ -104,8 +104,8 @@ val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOC
  * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发; 回应里缺这个字段时按协议默认 DEFAULT (#603)。
  * 两边是产品 id; 认不出的 id 与 other 跳过。
  */
-/** 接入 Agent 的头像 (#711, 同协议 AgentFace): 服务端经切点 agent.face 解析好随本群在读下发, 两端只画; avatar 是设的图 id, product 是单独展示的产品, 都空画兜底人形。 */
-data class AgentFace(val avatar: String? = null, val product: String? = null)
+/** 接入 Agent 的头像 (#711, 同协议 AgentFace): 服务端经切点 agent.face 解析好随本群在读下发, 两端只画; avatar 是设的图 id, seed 是它生成的二次元头像种子 (#757, 有它不画品牌), product 是单独展示的产品, 都空画兜底。 */
+data class AgentFace(val avatar: String? = null, val product: String? = null, val seed: String? = null)
 
 data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
     fun wires(f: AgentFamily): List<String> = if (f == AgentFamily.LOCAL) local else cloud
