@@ -99,12 +99,12 @@ fun GhQuotaEntry(onOpen: () -> Unit, modifier: Modifier = Modifier, card: Boolea
 }
 
 @Composable
-fun GhQuotaRow(q: GhQuota, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun GhQuotaRow(q: GhQuota, onOpen: (() -> Unit)?, modifier: Modifier = Modifier) {
     val c = Aioa.colors
     val tone = levelColor(q.level, c)
     KitRow(
         GH_QUOTA_TITLE, quotaSub(q), modifier, value = quotaPct(q), valueColor = tone,
-        lead = { GlassGlyph("gauge", if (q.level == "warn" || q.level == "danger") tone else c.text) }, end = { MetaChevron() }, onClick = onOpen,
+        lead = { GlassGlyph("gauge", if (q.level == "warn" || q.level == "danger") tone else c.text) }, end = if (onOpen != null) ({ MetaChevron() }) else null, onClick = onOpen,
         below = { q.ratio?.let { TickMeter(listOf(TickPart(it.coerceIn(0f, 1f), tone)), ticks = METER_TICKS, height = METER_H) } },
     )
 }
@@ -140,7 +140,8 @@ fun GhQuotaBody(q: GhQuota, onRefresh: () -> Unit) {
     }
     val at = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date(q.at))
     SettingsGroup("本月 Actions 分钟 · ${q.month}", footer = "数据 $at · 服务端缓存 1 小时; 只有私有仓库计入额度, Windows 2 倍, macOS 10 倍。") {
-        GhQuotaRow(q, {}, Modifier)
+        // 页内这一行只是读数, 不再可点
+        GhQuotaRow(q, null)
         InfoRow("剩余", q.used?.let { "${num((q.included - it).coerceAtLeast(0.0))} 分钟" } ?: "-", tone)
         InfoRow("距重置 (每月 1 日 UTC)", resetIn(q.resetAt))
         InfoRow("计划 · ${q.login}", q.plan)

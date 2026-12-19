@@ -31,17 +31,17 @@ private fun Group(title: String?, footer: String? = null, content: @Composable (
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         title?.let { Box(Modifier.padding(start = 16.dp)) { Text(it, c.textSecondary, 13, weight = FontWeight.Medium) } }
         ListGroup { content() }
-        footer?.let { Box(Modifier.padding(horizontal = 16.dp)) { Text(it, c.textSecondary, 12) } }
+        footer?.let { Box(Modifier.padding(horizontal = 16.dp)) { Paragraph(it, c.textSecondary, 12) } }
     }
 }
 
 /** 同 App GhQuotaRow: 图标与百分比按等级上色, 下面一条刻度条。 */
 @Composable
-fun GhQuotaRowShot(pct: Float? = 0.803f, tone: Color = Aioa.colors.warning, sub: String = "本月 1,606 / 2,000 分钟") {
+fun GhQuotaRowShot(pct: Float? = 0.803f, tone: Color = Aioa.colors.warning, sub: String = "本月 1,606 / 2,000 分钟", open: Boolean = true) {
     val c = Aioa.colors
     KitRow(
         "GitHub 额度", sub, value = pct?.let { "${(it * 100).toInt()}%" } ?: "?", valueColor = if (pct == null) c.textSecondary else tone,
-        lead = { GlassGlyph("gauge", if (pct == null) c.text else tone) }, end = { MetaChevron() }, onClick = {},
+        lead = { GlassGlyph("gauge", if (pct == null) c.text else tone) }, end = if (open) ({ MetaChevron() }) else null, onClick = if (open) ({}) else null,
         below = { pct?.let { TickMeter(listOf(TickPart(it, tone)), ticks = TICKS, height = METER) } },
     )
 }
@@ -58,11 +58,11 @@ fun GhQuotaPageShot(scope: Boolean = false) {
     PageFrame("GitHub 额度", {}) {
         if (scope) Group("读不到账单分钟") {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text("令牌缺 user 权限: 经典令牌勾上 user, 细粒度令牌在 账号权限 给 Plan 只读, 在 我的 → GitHub 重新绑定。补上之前分钟显示 -, 运行次数与时长照常。", c.warning, 13)
+                Paragraph("令牌缺 user 权限: 经典令牌勾上 user, 细粒度令牌在 账号权限 给 Plan 只读, 在 我的 → GitHub 重新绑定。补上之前分钟显示 -, 运行次数与时长照常。", c.warning, 13)
             }
         }
         Group("本月 Actions 分钟 · 2026-12", "数据 16:07 · 服务端缓存 1 小时; 只有私有仓库计入额度, Windows 2 倍, macOS 10 倍。") {
-            if (scope) GhQuotaRowShot(null, sub = "令牌缺 user 权限, 读不到账单") else GhQuotaRowShot()
+            if (scope) GhQuotaRowShot(null, sub = "令牌缺 user 权限, 读不到账单", open = false) else GhQuotaRowShot(open = false)
             KitRow("剩余", status = if (scope) "-" else "394 分钟", statusColor = tone)
             KitRow("距重置 (每月 1 日 UTC)", status = "12 天 15 小时")
             KitRow("计划 · HengXin666", status = "free")
