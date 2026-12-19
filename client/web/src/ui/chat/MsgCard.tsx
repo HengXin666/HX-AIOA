@@ -3,7 +3,7 @@ import { StateDot, ToolCall, type StateDotState, type ToolStatus } from "@hx/ui/
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { Download, ScrollText } from "lucide-react";
+import { Bell, Download, ScrollText, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../../core/auth";
 import { useChatLook } from "../../core/appearance";
@@ -24,8 +24,9 @@ const SUB_REPLY = "回复";
 const TURN_INSERT = "补充";
 const OPEN_LAST = 2;
 const TURN_FOLD_CLOSE = "收起过程";
-const SUB_OPEN = "展开";
-const SUB_CLOSE = "收起";
+const TURN_EARLIER = "更早";
+// 更早的只有一段时不收, 收成一行省不了地方
+const FOLD_MIN = 2;
 const SUB_LABEL: Record<Exclude<MsgCardPart["type"], "markdown">, string> = { steps: "操作", media: "附件", note: "提示" };
 const MEDIA_GONE = "没取到";
 // 相对时间 (刚刚, N 分钟前) 每 30 秒重算一次
@@ -241,17 +242,18 @@ function stateDot(tone: KitTone, live: boolean): StateDotState {
 /** Multica 排法收起的过程一行 (对照 Multica Agent 消息的 "▸ N steps · 最近一步"): 回复 N 段 · 操作 N 步 · 附件 · 提示。 */
 export function turnFoldSummary(parts: readonly MsgCardPart[]): string {
   const replies = parts.filter((p) => p.type === "markdown").length;
-  const steps = parts.reduce((n, p) => n + (p.type === "steps" ? p.steps.length : 0), 0);
-  const out = [replies && `${SUB_REPLY} ${replies} 段`, steps && `${SUB_LABEL.steps} ${steps} 步`, parts.some((p) => p.type === "media") && SUB_LABEL.media, parts.some((p) => p.type === "note") && SUB_LABEL.note];
-  return out.filter(Boolean).join(" · ");
+  return foldLine(replies ? `${SUB_REPLY} ${replies} 段` : "", parts);
 }
 
-// 收起时的一行预览 (#805): 正文取第一行, 操作写步数与最后一步, 附件写几项
-const PREVIEW_MAX = 60;
-function preview(p: MsgCardPart): string {
-  if (p.type === "markdown" || p.type === "note") return p.text.split("\n").find((l) => l.trim())?.trim().slice(0, PREVIEW_MAX) ?? "";
-  if (p.type === "steps") return `${p.steps.length} 步 · ${p.steps.at(-1)?.name ?? ""}`;
-  return `${p.media.length} 项`;
+/** QQ 排法更早的段合成一行 (#782, 同 Slack "N 条回复"): 更早 N 段 · 操作 N 步 · 附件 · 提示; 安卓 MsgCardView 同写法。 */
+export function turnEarlier(parts: readonly MsgCardPart[]): string {
+  return foldLine(`${TURN_EARLIER} ${parts.length} 段`, parts);
+}
+
+function foldLine(head: string, parts: readonly MsgCardPart[]): string {
+  const steps = parts.reduce((n, p) => n + (p.type === "steps" ? p.steps.length : 0), 0);
+  const out = [head, steps && `${SUB_LABEL.steps} ${steps} 步`, parts.some((p) => p.type === "media") && SUB_LABEL.media, parts.some((p) => p.type === "note") && SUB_LABEL.note];
+  return out.filter(Boolean).join(" · ");
 }
 
 // 主人在回合中途的补充 (#805): 气泡外一行通知 (#782), 写谁补充了什么, 一直展开
@@ -267,64 +269,65 @@ function TurnInsert({ p, now }: { p: Extract<MsgCardPart, { type: "note" }>; now
   );
 }
 
-/**
- * 一段就是一条子消息 (#773 #782): 正文, 操作, 图片照同一发送者连发的气泡画, 时间在气泡右下 (#712); 提示是气泡外的一行通知。
- * 收起时 (#805) 只留一行预览, 点了展开; 展开后时间旁的箭头收起。不画细线, 圆点与 "回复 n / 附件" 头行。
- */
-function TurnSub({ p, now, start }: { p: MsgCardPart; now: number; start: boolean }) {
-  const [open, setOpen] = useState(start);
-  const note = p.type === "note";
-  const media = p.type === "media";
-  const time = <PartTime t={p} now={now} />;
-  const shell = note ? "flex w-full min-w-0 flex-col gap-1" : "aioa-msg-bubble relative flex w-fit max-w-full min-w-0 flex-col gap-1 text-sm leading-relaxed break-words";
-  if (!open)
-    return (
-      <li className={`${shell} ${note ? "" : "px-2 py-1"}`} data-slot="turn-sub" data-kind={p.type}>
-        <Button variant="ghost" size="xs" className="h-auto max-w-full min-w-0 justify-start gap-2 py-0.5 text-[11px] leading-none font-normal text-sem-text-muted" aria-expanded={false} aria-label={SUB_OPEN} onClick={() => setOpen(true)}>
-          <KitChevron open={false} />
-          <span className="min-w-0 truncate" data-slot="turn-preview">
-            {preview(p)}
-          </span>
-          {time}
-        </Button>
-      </li>
-    );
+// 提示 (#782): 气泡外一行通知, 图标 + 语义色字, 时间在行尾; 不画框与底色, 同安卓 TurnNote
+function TurnNote({ p, now }: { p: Extract<MsgCardPart, { type: "note" }>; now: number }) {
+  const danger = p.tone === "danger";
+  const Glyph = danger ? TriangleAlert : Bell;
   return (
-    <li className={`${shell} ${note ? "" : media ? "p-1.5" : "px-3.5 py-2"}`} data-slot="turn-sub" data-kind={p.type} data-open="">
-      <Part p={p} turn />
-      <span className={`flex items-center gap-1 ${note ? "px-1" : "self-end"} ${media ? "px-1.5 pb-0.5" : ""}`}>
-        {time}
-        {!start && (
-          <Button variant="ghost" size="icon-xs" className="size-4 text-sem-text-muted" aria-expanded aria-label={SUB_CLOSE} onClick={() => setOpen(false)}>
-            <KitChevron open />
-          </Button>
-        )}
+    <li className="flex max-w-full min-w-0 items-center gap-1.5 px-1 text-xs" data-slot="turn-note" data-tone={p.tone ?? "info"}>
+      <Glyph aria-hidden className={`size-3.5 shrink-0 ${danger ? KIT_TEXT.danger : "text-sem-text-muted"}`} />
+      <span className={`min-w-0 break-words ${danger ? KIT_TEXT.danger : "text-sem-text-muted"}`}>{p.text}</span>
+      <span className="shrink-0">
+        <PartTime t={p} now={now} />
       </span>
     </li>
   );
 }
 
+/** 一段就是一条子消息 (#773 #782): 正文, 操作, 图片照同一发送者连发的气泡画, 时间在气泡右下 (#712)。不画细线, 圆点与 "回复 n / 附件" 头行。 */
+function TurnSub({ p, now }: { p: Exclude<MsgCardPart, { type: "note" }>; now: number }) {
+  const media = p.type === "media";
+  return (
+    <li className={`aioa-msg-bubble relative flex w-fit max-w-full min-w-0 flex-col gap-1 text-sm leading-relaxed break-words ${media ? "p-1.5" : "px-3.5 py-2"}`} data-slot="turn-sub" data-kind={p.type}>
+      <Part p={p} turn />
+      <span className={`self-end ${media ? "px-1.5 pb-0.5" : ""}`}>
+        <PartTime t={p} now={now} />
+      </span>
+    </li>
+  );
+}
+
+/** 更早的段收起后的一行, 点了展开, 展开后同一行 "收起过程" (两种排法同一个箭头, 安卓同)。 */
+function FoldRow({ open, label, onToggle }: { open: boolean; label: string; onToggle: () => void }) {
+  return (
+    <li className="flex min-w-0" data-slot="turn-fold">
+      <Button variant="ghost" size="xs" className="max-w-full font-normal text-sem-text-muted" aria-expanded={open} onClick={onToggle}>
+        <KitChevron open={open} />
+        <span className="truncate">{open ? TURN_FOLD_CLOSE : label}</span>
+      </Button>
+    </li>
+  );
+}
+
+/** 默认露出的第一段: 最后两段与最后一条补充起; 更早的至少两段才收成一行 (#805 #782)。 */
+export function turnOpenFrom(parts: readonly MsgCardPart[]): number {
+  const lastIns = parts.reduce((at, p, i) => (p.type === "note" && p.ins ? i : at), -1);
+  const at = Math.min(Math.max(0, parts.length - OPEN_LAST), lastIns < 0 ? parts.length : lastIns);
+  return at >= FOLD_MIN ? at : 0;
+}
+
 /**
  * 子消息串 (切点 ui.chat.turn.thread 的 core): 气泡间距 4px; 还在做时末尾多一个气泡, 转圈 + 流光字写上游此刻在做什么, 右侧它变的时间。数据仍是 MsgCard.parts, 不改形状。
- * fold: Multica 排法把最后一段之前的过程收成一行, 点开再看; QQ 排法照旧全部摊开
+ * fold: Multica 排法把最后一段之前的过程收成一行 turnFoldSummary; QQ 排法把更早的段收成一行 turnEarlier, 点开全是气泡
  */
 function TurnThread({ parts, live, liveAt, now, fold }: { parts: MsgCardPart[]; live?: string; liveAt?: number; now: number; fold: boolean }) {
   const [open, setOpen] = useState(false);
-  const hide = fold && !open && parts.length > 1 ? parts.length - 1 : 0;
-  // 默认展开最后两段与补充之后的那段; 更早的收成一行, 点开再看 (#805)
-  const lastIns = parts.reduce((at, p, i) => (p.type === "note" && p.ins ? i : at), -1);
-  const openFrom = Math.min(Math.max(0, parts.length - OPEN_LAST), lastIns < 0 ? parts.length : lastIns + 1);
+  const cut = fold ? (parts.length > 1 ? parts.length - 1 : 0) : turnOpenFrom(parts);
+  const hide = open ? 0 : cut;
   return (
     <ol className="flex min-w-0 flex-col items-start gap-1" data-slot="turn-thread" data-point={POINT_TURN_THREAD}>
-      {fold && parts.length > 1 && (
-        <li className="flex min-w-0" data-slot="turn-fold">
-          <Button variant="ghost" size="xs" className="max-w-full text-sem-text-muted" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <KitChevron open={open} />
-            <span className="truncate">{open ? TURN_FOLD_CLOSE : turnFoldSummary(parts.slice(0, -1))}</span>
-          </Button>
-        </li>
-      )}
-      {parts.map((p, i) => (i < hide ? null : p.type === "note" && p.ins ? <TurnInsert key={i} p={p} now={now} /> : <TurnSub key={i} p={p} now={now} start={i >= openFrom} />))}
+      {cut > 0 && <FoldRow open={open} label={(fold ? turnFoldSummary : turnEarlier)(parts.slice(0, cut))} onToggle={() => setOpen(!open)} />}
+      {parts.map((p, i) => (i < hide ? null : p.type === "note" ? p.ins ? <TurnInsert key={i} p={p} now={now} /> : <TurnNote key={i} p={p} now={now} /> : <TurnSub key={i} p={p} now={now} />))}
       {live && (
         <li className="aioa-msg-bubble flex w-fit max-w-full min-w-0 items-center gap-2 px-3.5 py-2 text-sm" data-slot="turn-live">
           <StateDot state="ongoing" size={14} className="shrink-0" />
@@ -366,7 +369,7 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
             {TURN_UPDATED} {turnTime(upd, now)}
           </time>
           {channel && face.src && (
-            <Button variant="ghost" size="xs" className="shrink-0 text-sem-text-muted" onClick={() => setRecord(true)}>
+            <Button variant="ghost" size="xs" className="shrink-0 font-normal text-sem-text-muted" onClick={() => setRecord(true)}>
               <ScrollText />
               {TURN_RECORD_TITLE}
             </Button>
@@ -375,7 +378,7 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
       </header>
       <TurnThread parts={card.parts} live={face.live} liveAt={face.liveAt} now={now} fold={fold} />
       {!!face.facts.length && (
-        <p className="px-1 text-[11px] text-sem-text-muted tabular-nums" data-slot="turn-facts">
+        <p className="mt-1 px-1 text-[11px] text-sem-text-muted tabular-nums" data-slot="turn-facts">
           {face.facts.map((f) => `${f.label} ${f.value}`).join(" · ")}
         </p>
       )}

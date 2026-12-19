@@ -8,7 +8,7 @@ const kv = new Map<string, string>();
 globalThis.localStorage ??= { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, String(v)), removeItem: (k: string) => void kv.delete(k) } as Storage;
 // 下面先按 QQ 排法核全部摊开的样子, 末尾再切回默认的 Multica 排法核过程收起
 kv.set("aioa.appearance", JSON.stringify({ chat: "qq" }));
-const { MsgCardView, turnFoldSummary } = await import("./MsgCard");
+const { MsgCardView, turnEarlier, turnFoldSummary } = await import("./MsgCard");
 const { appearance } = await import("../../core/appearance");
 
 const FX = TURNS as unknown as { name: string; card: MsgCard }[];
@@ -30,12 +30,22 @@ ok(going.includes("正在取"), "还在取的图是宫格里转圈的一格");
 const done = html("done");
 ok(done.includes("已完成") && !done.includes("正在执行"), "完成后没有进行中一行");
 ok(done.includes("展开全文"), "长结论默认折叠");
-ok(done.includes("2 分") && (done.includes("3 步操作") || done.includes("3 步 · ")), "小事实用时与操作折叠 (较早的段收成一行预览, #805)");
-ok(order(done, ["做完了", "群晖 DSM 7 桌面", "飞牛 fnOS 桌面", "Unraid 7 首页", "三家布局对比", "NAS 首页调研.pdf"]), "完成卡顺序同样例");
+ok(done.includes("2 分") && done.includes(`>${turnEarlier(FX[1]!.card.parts.slice(0, 3))}<`) && turnEarlier(FX[1]!.card.parts.slice(0, 3)) === "更早 3 段 · 操作 3 步", "小事实用时; 更早的三段合成一行 更早 3 段 · 操作 3 步 (#782)");
+ok((done.match(/data-slot="turn-fold"/g) ?? []).length === 1 && !done.includes("3 步操作") && !done.includes("做完了"), "收起的更早段只占一行, 不再每段一行预览");
+const bubbles = (h: string) => [...h.matchAll(/<li class="([^"]*)" data-slot="turn-sub"/g)].map((m) => m[1]!);
+for (const name of ["going", "done", "error"]) {
+  const h = html(name);
+  ok(bubbles(h).length > 0 && bubbles(h).every((c) => c.split(" ").includes("aioa-msg-bubble")), `${name}: 每段都是一个 aioa-msg-bubble 气泡`);
+  ok(!/>回复 \d+</.test(h) && !h.includes('data-slot="turn-preview"'), `${name}: 没有 "回复 n" 头行与逐段预览`);
+}
+ok(order(done, ["展开全文", "群晖 DSM 7 桌面", "飞牛 fnOS 桌面", "Unraid 7 首页", "三家布局对比", "NAS 首页调研.pdf"]), "完成卡顺序同样例");
 ok((done.match(/<figure/g) ?? []).length === 4 && !done.includes(">+"), "四张图一组 2x2, 没有 +N");
 ok(done.includes("下载 NAS 首页调研.pdf"), "文件卡带下载键");
 const error = html("error");
 ok(error.includes("出错") && error.includes("网关断开") && error.includes("没取到"), "出错: 提示一行, 没取到的附件写明");
+const note = error.match(/<li class="([^"]*)" data-slot="turn-note"[^>]*>(.*?)<\/li>/);
+ok(note && note[2]!.includes("网关断开") && !note[1]!.includes("aioa-msg-bubble") && !/(^| )(border|bg-)/.test(note[1]!) && note[2]!.includes('data-slot="part-time"'), "提示在气泡外一行, 无边框底色, 时间在行尾 (#782)");
+ok(error.split("网关断开").length === 2, "提示只出现一次, 不在任何气泡里");
 ok(!error.includes('data-kit="album"') && error.includes("群晖 DSM 7 桌面"), "单张图不成宫格, 说明写在下面");
 const six = { state: "done", parts: [{ type: "media", media: Array.from({ length: 6 }, (_, i) => ({ kind: "image", name: `p${i}.png`, id: `p${i}` })) }], face: FX[1]!.card.face } as MsgCard;
 const more = renderToStaticMarkup(<MsgCardView card={six} />);
@@ -56,6 +66,6 @@ ok(turnFoldSummary([{ type: "markdown", text: "a" }, { type: "steps", steps: [{ 
 appearance.set({ chat: "qq" });
 const withIns = renderToStaticMarkup(<MsgCardView card={{ ...FX[1]!.card, parts: [{ type: "markdown", text: "早先的一段说明\n第二行", at: 1 }, { type: "markdown", text: "收到, 开始改", at: 2 }, { type: "note", tone: "info", text: "记得用最新主线", ins: 9, by: "HX", at: 3 }, { type: "markdown", text: "好, 切到最新主线", at: 4 }] }} />);
 ok((withIns.match(/data-slot="turn-insert"/g) ?? []).length === 1 && withIns.includes("HX 补充") && withIns.includes("记得用最新主线"), "补充插在时间线上 (#805)");
-ok(order(withIns, ["收到, 开始改", "记得用最新主线", "好, 切到最新主线"]), "补充按插入位置排");
-ok(withIns.includes('data-slot="turn-preview"') && withIns.includes("早先的一段说明") && !withIns.includes("第二行"), "补充之前更早的段收成一行预览");
+ok(order(withIns, ["更早 2 段", "记得用最新主线", "好, 切到最新主线"]), "补充按插入位置排, 补充本身一直露出");
+ok(withIns.includes(">更早 2 段<") && !withIns.includes("早先的一段说明"), "补充之前更早的段收成一行 更早 N 段");
 console.log(`msg-card.check: ${n} 项通过`);

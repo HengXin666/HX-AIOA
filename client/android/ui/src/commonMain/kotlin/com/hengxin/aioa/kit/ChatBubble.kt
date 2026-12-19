@@ -205,7 +205,7 @@ fun ChatMessage(
                         if (agent && !body && status != null) AgentStatusLine(phase, status.batch, fg)
                         when {
                             // 回合卡把引用画进卡顶: 发起人与原话 (#782, 卡头不再重复回的那句), 点按同样跳回原消息
-                            content != null && msg.card -> CompositionLocalProvider(LocalChatQuote provides quote?.let { q -> @Composable { QuoteLine(q, fg, false, onQuote) } }) { content(fg) }
+                            content != null && msg.card -> CompositionLocalProvider(LocalChatQuote provides quote?.let { q -> @Composable { QuoteLine(q, fg, false, onQuote, CARD_QUOTE_LINES) } }) { content(fg) }
                             content != null -> content(fg)
                             msg.text.isEmpty() -> Unit
                             busy && phase is AgentPhase.Writing -> StreamText(msg.text, fg, true)
@@ -223,6 +223,9 @@ fun ChatMessage(
 }
 
 /** 回合卡 (ChatMsg.card) 的引用块: 消息行把它交给卡, 卡画在卡顶; 别处为 null。 */
+// 回合卡卡顶的引用写两行, 同 Web line-clamp-2
+private const val CARD_QUOTE_LINES = 2
+
 val LocalChatQuote = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
 private const val REPLY_TO = "回复"
 
@@ -245,7 +248,7 @@ private fun FaceSlot(who: Who, show: Boolean, busy: Boolean, face: (@Composable 
 
 /** 气泡里的引用 (bubbles.css §5): 左边一条 3 宽主色 72% 竖线 + 主色 9% 淡底, 名字主色 12, 摘要次要色 12 单行; 自己的浅底气泡里线, 底, 字都改用气泡文字色。点按跳回原消息。 */
 @Composable
-private fun QuoteLine(q: ChatMsg, fg: Color, mine: Boolean, onClick: () -> Unit) {
+private fun QuoteLine(q: ChatMsg, fg: Color, mine: Boolean, onClick: () -> Unit, lines: Int = 1) {
     val c = Aioa.colors
     val brand = if (mine) fg else c.accent
     Column(
@@ -254,7 +257,7 @@ private fun QuoteLine(q: ChatMsg, fg: Color, mine: Boolean, onClick: () -> Unit)
             .pointerInput(q.id) { detectTapGestures { onClick() } }.padding(start = 13.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
     ) {
         Text(if (q.text.isEmpty()) "$REPLY_TO ${q.who.name}" else q.who.name, brand, 12)
-        if (q.text.isNotEmpty()) Text(q.text, if (mine) fg else c.textSecondary, 12)
+        if (q.text.isNotEmpty()) Text(q.text, if (mine) fg else c.textSecondary, 12, maxLines = lines)
     }
 }
 

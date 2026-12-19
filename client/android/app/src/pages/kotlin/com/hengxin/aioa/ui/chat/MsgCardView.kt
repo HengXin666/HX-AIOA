@@ -212,49 +212,67 @@ private fun SubBubble(pad: Boolean = true, content: @Composable ColumnScope.() -
     )
 }
 
+/** 提示 (#782, 同 Web TurnNote): 气泡外一行通知, 图标 + 语义色字, 时间在行尾; 不画框与底色。 */
+@Composable
+private fun TurnNote(p: MsgCardPart.Note, now: Long) {
+    val c = Aioa.colors
+    val tone = if (p.danger) c.danger else c.textSecondary
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(if (p.danger) "alert-triangle" else "bell", tone, ICON)
+        Box(Modifier.weight(1f, fill = false)) { Text(p.text, tone, SMALL_SP, maxLines = Int.MAX_VALUE) }
+        MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
+    }
+}
+
+/** 更早的段收起后的一行 (同 Web FoldRow): 点了展开, 展开后同一行 "收起过程"; 箭头同 Web KitChevron, 收起向下, 展开向上。 */
+@Composable
+private fun FoldRow(open: Boolean, label: String, toggle: () -> Unit) {
+    val c = Aioa.colors
+    Row(Modifier.clickable(onClick = toggle).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(if (open) "chevron-up" else "chevron-down", c.textSecondary, ICON)
+        Text(if (open) FOLD_CLOSE else label, c.textSecondary, SMALL_SP)
+    }
+}
+
+/** 默认露出的第一段: 最后两段与最后一条补充起; 更早的至少两段才收成一行 (#805 #782, 同 Web turnOpenFrom)。 */
+internal fun turnOpenFrom(parts: List<MsgCardPart>): Int {
+    val lastIns = parts.indexOfLast { it is MsgCardPart.Note && it.ins != null }
+    val at = minOf(maxOf(0, parts.size - OPEN_LAST), if (lastIns < 0) parts.size else lastIns)
+    return if (at >= FOLD_MIN) at else 0
+}
+
+/** 更早的段合成一行 (#782, 同 Web turnEarlier): 更早 N 段 · 操作 N 步 · 附件 · 提示。 */
+internal fun turnEarlier(parts: List<MsgCardPart>): String {
+    val steps = parts.sumOf { if (it is MsgCardPart.Steps) it.steps.size else 0 }
+    return listOfNotNull(
+        "$EARLIER ${parts.size} 段",
+        if (steps > 0) "操作 $steps 步" else null,
+        if (parts.any { it is MsgCardPart.Media }) "附件" else null,
+        if (parts.any { it is MsgCardPart.Note }) "提示" else null,
+    ).joinToString(" · ")
+}
+
 /** 每段一条子消息 (#773 #782): 正文, 操作, 图片画成连发的气泡, 出现 / 更新时间在气泡右下 (#712); 提示是气泡外的一行通知; 还在做时末尾一个气泡写此刻在做什么。 */
 @Composable
 private fun TurnBody(card: MsgCard, face: MsgCardFace, slots: TurnSlots, now: Long) {
     val c = Aioa.colors
     val fg = liuliBubbleMaterial(false).fg
-    // 默认展开最后两段与最后一条补充之后的段, 更早的收成一行预览, 点了展开 / 收起 (#805, 同 Web)
-    val lastIns = card.parts.indexOfLast { it is MsgCardPart.Note && it.ins != null }
-    val openFrom = minOf(maxOf(0, card.parts.size - OPEN_LAST), if (lastIns < 0) card.parts.size else lastIns + 1)
+    val cut = turnOpenFrom(card.parts)
+    var open by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(SUB_GAP)) {
+        if (cut > 0) FoldRow(open, turnEarlier(card.parts.take(cut))) { open = !open }
         card.parts.forEachIndexed { i, p ->
-            if (p is MsgCardPart.Note && p.ins != null) {
-                TurnInsert(p, now)
-                return@forEachIndexed
-            }
-            var open by rememberSaveable(i) { mutableStateOf(i >= openFrom) }
+            if (i < cut && !open) return@forEachIndexed
             val time: @Composable () -> Unit = { MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) } }
-            if (!open) {
-                val row: @Composable () -> Unit = {
-                    Row(Modifier.clickable { open = true }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon("chevron-right", c.textSecondary, ICON)
-                        Box(Modifier.weight(1f, fill = false)) { Text(preview(p), c.textSecondary, SMALL_SP) }
-                        time()
-                    }
-                }
-                if (p is MsgCardPart.Note) row() else SubBubble { row() }
-                return@forEachIndexed
-            }
-            // 时间在气泡右下 (#712); 起初收起的段展开后旁边一个箭头收回去
-            val tail: @Composable () -> Unit = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    time()
-                    if (i < openFrom) Box(Modifier.clickable { open = false }) { Icon("chevron-down", c.textSecondary, ICON) }
-                }
-            }
             when (p) {
-                is MsgCardPart.Note -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Part(p, fg, slots.text, slots.media); tail() }
+                is MsgCardPart.Note -> if (p.ins != null) TurnInsert(p, now) else TurnNote(p, now)
                 is MsgCardPart.Media -> SubBubble(pad = false) {
                     MsgCards.runs(p.media).forEach { run -> if (run.size > 1) TurnAlbum(run, slots) else TurnMedia(run.first(), slots) }
-                    Box(Modifier.align(Alignment.End).padding(horizontal = 6.dp)) { tail() }
+                    Box(Modifier.align(Alignment.End).padding(horizontal = 6.dp)) { time() }
                 }
                 else -> SubBubble {
                     if (p is MsgCardPart.Md && p.fold) FoldText { slots.text(p.text) } else Part(p, fg, slots.text, slots.media)
-                    Box(Modifier.align(Alignment.End)) { tail() }
+                    Box(Modifier.align(Alignment.End)) { time() }
                 }
             }
         }
@@ -271,17 +289,12 @@ private fun TurnBody(card: MsgCard, face: MsgCardFace, slots: TurnSlots, now: Lo
 }
 
 private const val OPEN_LAST = 2
-private const val PREVIEW_MAX = 60
+// 更早的只有一段时不收, 收成一行省不了地方
+private const val FOLD_MIN = 2
+private const val EARLIER = "更早"
+private const val FOLD_CLOSE = "收起过程"
 private const val INSERT = "补充"
 private const val INSERT_ALPHA = 0.12f
-
-/** 收起时的一行预览 (#805): 正文取第一行, 操作写步数与最后一步, 附件写几项。 */
-private fun preview(p: MsgCardPart): String = when (p) {
-    is MsgCardPart.Md -> p.text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(PREVIEW_MAX).orEmpty()
-    is MsgCardPart.Note -> p.text.take(PREVIEW_MAX)
-    is MsgCardPart.Steps -> "${p.steps.size} 步 · ${p.steps.lastOrNull()?.name.orEmpty()}"
-    is MsgCardPart.Media -> "${p.media.size} 项"
-}
 
 /** 主人在回合中途的补充 (#805): 强调色一行写谁补充, 下面浅底一块原话, 一直展开。 */
 @Composable
@@ -306,7 +319,11 @@ private fun TurnHead(face: MsgCardFace, onRecord: (() -> Unit)?, now: Long) {
         Text(face.label, t.color(c.text), SMALL_SP)
         Text("·", c.textSecondary, SMALL_SP)
         Text("${MsgCards.UPDATED} ${MsgCards.timeText(face.upd ?: face.at, now)}", c.textSecondary, SMALL_SP)
-        if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
+        // 执行记录同 Web: 图标 + 常规字次要色
+        if (onRecord != null && face.src != null) Row(Modifier.clickable(onClick = onRecord).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon("scroll-text", c.textSecondary, ICON)
+            Text(MsgCards.RECORD, c.textSecondary, SMALL_SP)
+        }
     }
 }
 
@@ -321,7 +338,8 @@ private fun TurnCard(card: MsgCard, face: MsgCardFace, slots: TurnSlots, modifie
         LocalChatQuote.current?.invoke() ?: Text(face.title, c.textSecondary, SMALL_SP, maxLines = 2)
         TurnHead(face, onRecord, now)
         TurnBody(card, face, slots, now)
-        if (face.facts.isNotEmpty()) Text(face.facts.joinToString(" · ") { (l, v) -> "$l $v" }, c.textSecondary, TIME_SP)
+        // 小事实与上方多留一点距离, 不和提示的时间读成一块
+        if (face.facts.isNotEmpty()) Box(Modifier.padding(top = 4.dp)) { Text(face.facts.joinToString(" · ") { (l, v) -> "$l $v" }, c.textSecondary, TIME_SP) }
     }
 }
 

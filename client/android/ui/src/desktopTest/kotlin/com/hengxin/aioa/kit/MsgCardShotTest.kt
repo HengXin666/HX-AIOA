@@ -65,6 +65,8 @@ private const val TEXT_SP = 15
 private const val TINT_ALPHA = 0.1f
 private const val TURN_H = 1000
 private const val TURN_DONE_H = 1500
+// 已完成卡更早三段合成的一行 (#782, 同 Web turnEarlier)
+private const val EARLIER_DONE = "更早 3 段 · 操作 3 步"
 
 private class Fx(val title: String, val card: MsgCard)
 private val FX: Map<String, Fx> = JSONArray(File("$FX_DIR/cards.json").readText()).let { a ->
@@ -266,23 +268,30 @@ class MsgCardShotTest {
         onNodeWithText(MsgCards.RECORD_DENIED).assertExists()
     }
 
-    // 出错: 取不到的图写明, 底部提示, 引用块在卡顶
+    // 出错: 取不到的图写明, 提示是气泡外一行 (图标 + 字 + 时间), 引用块在卡顶
     @Test fun 回合卡_出错_暗色() = shot(true, "11-turn-error-dark", { TurnRoom(listOf("error")) }, TURN_H) {
         onNodeWithText("网关断开, 后面的内容没取到").assertExists()
+        onNodeWithText("文字 1 段", substring = true).assertExists()
         onAllNodesWithText("HX")[0].assertExists()
         onNodeWithText(MsgCards.MEDIA_GONE).assertExists()
     }
 
-    // 已完成整卡: 头像与名字, 引用, 已完成卡头, "3 步操作" 折叠, 长结论 "展开全文", 四张图 2x2 宫格, 文件, 小事实; 暗色与亮色
+    // 已完成整卡: 头像与名字, 引用, 已完成卡头, 更早三段收成一行, 长结论 "展开全文", 四张图 2x2 宫格, 文件, 小事实; 暗色与亮色
+    // 暗色照用户看到的点: 先只见 "更早 3 段 · 操作 3 步" 一行, 点开后三段都是气泡, 操作组 "3 步操作" 在其中
     @Test fun 回合卡_已完成_暗色() = shot(true, "11-turn-done-dark", { TurnRoom(listOf("done")) }, TURN_DONE_H) {
         onNodeWithText("已完成").assertExists()
-        onNodeWithText("3 步操作").assertExists()
         onNodeWithText(MsgCards.FOLD_OPEN).assertExists()
         onNodeWithText("三家布局对比").assertExists()
         onNodeWithText("1.1 MB").assertExists()
+        onNodeWithText("3 步操作").assertDoesNotExist()
+        onNodeWithText(EARLIER_DONE).performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("3 步操作").assertExists()
+        onNodeWithText("收起过程").assertExists()
     }
 
     @Test fun 回合卡_已完成_亮色() = shot(false, "11-turn-done-light", { TurnRoom(listOf("done")) }, TURN_DONE_H) {
+        onNodeWithText(EARLIER_DONE).assertExists()
         onNodeWithText(MsgCards.FOLD_OPEN).assertExists()
         onNodeWithText("已完成").assertExists()
         onNodeWithText(MsgCards.RECORD).assertExists()
