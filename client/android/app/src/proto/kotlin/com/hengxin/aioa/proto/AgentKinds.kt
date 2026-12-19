@@ -189,7 +189,7 @@ object AgentKinds {
     // 桥接 Agent 重置 (#811), 逐字照协议 BRIDGE_RESET* / bridgeResetTitle
     const val BRIDGE_RESET = "重置"
     const val BRIDGE_RESET_SUB = "新开一个对话并重发接入语, 避免旧任务的记忆混进来"
-    const val BRIDGE_RESET_DESC = "新开一个对话并重发接入语, 旧对话保留, 之后群里交给它的事发到新对话。"
+    const val BRIDGE_RESET_DESC = "新开一个对话并重发接入语, 旧对话保留, 之后群里交给它的事发到新对话"
     const val BRIDGE_RESET_DONE = "已重置, 接入语已发到新对话"
     fun bridgeResetTitle(name: String): String = "重置 $name?"
 
