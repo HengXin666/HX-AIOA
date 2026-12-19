@@ -244,6 +244,9 @@ data class CtxChatBot(
     val feed: Boolean? = null,
     // 我能不能改它的名字与头像 (#757, 服务端切点 agent.grant.profile, core 只有创建者); 入口只照它出
     val canEdit: Boolean = false,
+    // 它在本群最新一张未完成的进度卡, 没有卡时它在 hxoa 里此刻的进度 (服务端切点 agent.work.card, #779 #807); 胶囊弹层与成员行经 AgentWorks.of 读
+    val card: ProgressCard? = null,
+    val progress: AgentProgress? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 
