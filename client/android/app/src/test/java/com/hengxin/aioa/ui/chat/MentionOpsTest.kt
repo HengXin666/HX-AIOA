@@ -92,6 +92,11 @@ class MentionOpsTest {
         assertEquals("", MentionOps.query("@"))
         assertNull(MentionOps.query("a@b c"))
         assertNull(MentionOps.query("mail a@b"))
+        // #801: 任意位置打 @ 都弹, 紧跟中文与标点, 连续 @ 第二个人, 全角
+        assertEquals("", MentionOps.query("你好@"))
+        assertEquals("o", MentionOps.query("@小明 和@o"))
+        assertEquals("", MentionOps.query("你好，@"))
+        assertEquals("", MentionOps.query("问＠"))
         val picked = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf("agent:k1"), MentionOps.tokens("@oa_1 看下", picked))
     }

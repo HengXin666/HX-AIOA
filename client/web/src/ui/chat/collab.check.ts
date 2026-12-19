@@ -92,5 +92,10 @@ ok(typedTags("@Claude Code 看下 @Hark", [{ id: "ctx:c", name: "Claude Code" },
 ok(typedQuery("问 @Hark ", ["Hark 2", "Codex"]) === "Hark ", "候选名以它开头时可以带空格");
 ok(typedQuery("问 @Hark 看", ["Hark 2"]) === null, "对不上候选就收起");
 ok(typedQuery("问 @Co", ["Codex"]) === "Co", "普通的照旧");
+ok(typedQuery("你好@", []) === "", "紧跟中文也弹 (#801)");
+ok(typedQuery("@小明 和@Co", ["Codex"]) === "Co", "连续 @ 第二个人 (#801)");
+ok(typedQuery("你好，@", []) === "", "紧跟标点也弹 (#801)");
+ok(typedQuery("问＠", []) === "", "全角 ＠ 也弹 (#801)");
+ok(typedQuery("发到 a@b", []) === null, "邮箱不弹 (#801)");
 
 console.log(`collab.check: ${n} 条通过`);
