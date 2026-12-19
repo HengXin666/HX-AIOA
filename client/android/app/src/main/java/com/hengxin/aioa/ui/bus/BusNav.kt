@@ -14,6 +14,8 @@ data class BusPage(val kind: Kind, val arg: String = "") {
         PEOPLE, RESOURCES, ME,
         // 参与者里的 Agent 任务, 资源里的看板与 GitHub, 托盘全屏逐条, 系统会话, 云 Agent 整页 (总线行 / 参与者 / 资源空间进), 项目设置 (arg 是项目 id), 工作区设置 (arg 是工作区 id)
         AGENTS, BOARD, GITHUB, TRAY, SYSTEM, CLOUD, PROJECT, WORKSPACE,
+        // GitHub Actions 额度 (#766): 底部切换岛弹层顶部与资源站都推它
+        GH_QUOTA,
     }
 
     companion object {

@@ -33,6 +33,7 @@
 | [translate.md](features/translate.md) | 翻译: 微软 F0, 分段, 缓存, 每月自动停止 |
 | [sharing.md](features/sharing.md) | 共享: 插件资源按邀请给别的账号 (待办分区), 内核共享面板, 限额与安全边界 (#204) |
 | [gh.md](features/gh.md) | GitHub 授权插件: 服务端保管令牌, 仓库范围, Agent 代办 issue, 待办与 issue 同步, 外部接入 (MCP) |
+| [github-quota.md](features/github-quota.md) | GitHub Actions 额度: 本月全局与分仓库分钟, 侧栏 / 底部岛入口, 缺权限说明, 缓存与成本 (#766) |
 | [feed.md](features/feed.md) | 统一推送卡片: feed 格式, 信息流展示, 用过 / 失效标记 |
 | [files.md](features/files.md) | 文件: R2 存储, 票据, 额度 |
 | [drive.md](features/drive.md) | 网盘: 接入 HX-CF-Drive 浏览, 上传下载, 分享 (#154) |

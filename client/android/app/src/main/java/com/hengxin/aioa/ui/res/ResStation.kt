@@ -84,6 +84,9 @@ class ResActions(
  */
 class ResNav(val openCloud: (() -> Unit)? = null, val openBoard: ((String) -> Unit)? = null, val addSource: () -> Unit = {})
 
+// GitHub 额度子页 (#766)
+private const val R_GH_QUOTA = "ghq"
+
 private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), BOARDS("看板"), SPACES("空间") }
 
 /**
@@ -102,6 +105,7 @@ fun ResourceStation(chat: ChatModel, act: ResActions, nav: ResNav = ResNav()) {
             if (h == null) LaunchedEffect(Unit) { route = "" } else ResHostPage(chat, h, act, pins, back)
         }
         route == R_CF -> CfUsagePage(back)
+        route == R_GH_QUOTA -> GhQuotaPage(back)
         route == R_DRIVE -> Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
             PageBar(TXT_DRIVE, back)
             DrivePage(chat, Modifier.weight(1f))
@@ -161,6 +165,7 @@ private fun StationRoot(chat: ChatModel, act: ResActions, pins: ResPins, nav: Re
                 KitRowGroup {
                     val sub = if (gh.repos.isEmpty()) "还没关注仓库" else "${gh.repos.size} 个仓库 · ${gh.openPrs} PR 待看 · ${gh.openIssues} issue"
                     KitRow("GitHub", sub, lead = { GlassGlyph("github") }, end = { Go() }, onClick = { go(R_GH) })
+                    GhQuotaEntry({ go(R_GH_QUOTA) })
                 }
             }
             nav.openBoard?.let { open -> Column(mark(Part.BOARDS).enter(4)) { Boards(open) } }
