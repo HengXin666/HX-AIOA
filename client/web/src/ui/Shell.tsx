@@ -12,7 +12,7 @@ import {
 import { useLayout, type Layout } from "../app/hooks";
 import { useLoc, type AreaId, type Loc } from "../app/router";
 import { SHELL_INSET } from "../core/constants";
-import { newVersion, reloadFresh } from "../core/version";
+import { newVersion, reloadFresh, updateState } from "../core/version";
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { PageAlerts } from "./shell/PageAlerts";
 import { AppSidebar, TopBar, useSidebarWidth } from "./shell/Sidebar";
@@ -115,7 +115,7 @@ function Lazy({ children }: { children: ReactNode }) {
 
 function UpdateBar() {
   // 切点 web.update.notice (#760): auto = 空闲时会自己换, 否则只能手动刷新
-  const [auto, setAuto] = useState<boolean | null>(null);
+  const [auto, setAuto] = useState<boolean | null>(updateState);
   useEffect(() => newVersion.on(setAuto), []);
   if (auto === null) return null;
   return (

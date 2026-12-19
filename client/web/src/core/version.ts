@@ -17,6 +17,10 @@ let target = "";
 let lastInput = Date.now();
 let gate: ReturnType<typeof setTimeout> | undefined;
 let busy: () => boolean = () => false;
+let state: boolean | null = null;
+
+/** 已发现的新版 (null = 没有); 顶部条可能比发现晚挂载, 先读它再订阅。 */
+export const updateState = (): boolean | null => state;
 
 export type GateInput = { hidden: boolean; idleMs: number; editing: boolean; dialog: boolean; pending: boolean; tried: boolean };
 export type GateResult = "now" | "wait" | "manual";
@@ -41,6 +45,7 @@ function found(sha: string): void {
   if (target === sha) return;
   target = sha;
   const auto = sessionStorage.getItem(TRIED_KEY) !== sha;
+  state = auto;
   newVersion.emit(auto);
   if (auto) tick();
 }
