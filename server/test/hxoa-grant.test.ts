@@ -326,6 +326,15 @@ test("迁移: 一个范围一个工作区时的旧库 (映射只有 conn / ws, �
   assert.equal(store.linksByGrant("ctx_1").length, 1, "再起一次不重复迁");
 });
 
+test("迁移完的库: 每次唤醒构造映射存储不扫 sqlite_master, 不写映射表 (#764)", () => {
+  const t = chatCore([]);
+  new MappingStore(t.sql);
+  const seen: string[] = [];
+  const spy = { exec: (q: string, ...b: unknown[]) => (seen.push(q), t.sql.exec(q, ...b)) } as unknown as SqlStorage;
+  new MappingStore(spy);
+  assert.deepEqual(seen.filter((q) => /sqlite_master|UPDATE hxoa_mapping/.test(q)), []);
+});
+
 test("后加的绑定 (#700): 已接入的 Agent 下次转发 / 派活时补发连接令牌并带上登录, 只补一次; 同时到的两次不重复建", async () => {
   const t = await setup();
   const b = issued(await t.issue());
