@@ -1,0 +1,15 @@
+diff --git a/client/android/app/src/main/java/com/hengxin/aioa/link/Link.kt b/client/android/app/src/main/java/com/hengxin/aioa/link/Link.kt
+index 1111111..2222222 100644
+--- a/client/android/app/src/main/java/com/hengxin/aioa/link/Link.kt
++++ b/client/android/app/src/main/java/com/hengxin/aioa/link/Link.kt
+@@ -80,6 +80,10 @@ internal class Link(private val http: OkHttpClient, private val url: String) : WebSocketListener() {
+     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+         state.value = LinkState.Down
++        scope.launch { delay(backoff.next()); reconnect() }
++    }
++
++    private fun reconnect() {
++        ws = http.newWebSocket(Request.Builder().url(url).build(), this)
+     }
+ 
+     override fun onMessage(webSocket: WebSocket, text: String) = frames.tryEmit(text)
