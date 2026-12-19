@@ -67,6 +67,7 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 - 合入 (当前协作模式, 严格执行): 需求完成并验证后, 直接合入 main, 推到远程并部署; 推到远程的改动都必须合入主线。只有用户明确说不合入时例外。
 - 派子 agent 与验收 (#336): 任务说明原样引用用户原话与需求里的例子, 并单列 "不能做"; 验收清单从需求逐条抄出, 合入前对着产物 (界面看截图) 逐条勾, 不以 CI 绿代替。派生文档 (如 `navigation.md`) 与需求或用户原话冲突时以后者为准。PR 的 Tradeoffs 里有与需求冲突的 "保留 X", 先问用户, 不合。界面 PR 合入前的盲审见 `client/android/AGENTS.md` "界面改动"。
 - 交互门禁 (#502, 强制): 每个 PR 正文写 `Closes #N` / `Refs #N`, 该 issue 上先发首行为 `## 功能阐述` 的评论 (含 `### 切点`: 这次改动的行为挂在哪些切点上, 第 0 节); 改了两端界面的 PR 还要有首行为 `## 交互评审`, 末行 `结论: 通过` 的评论。CI `ixd-gate` (`tools/ixd-gate.mjs`, 跑 base 分支的脚本, 同时核切面棘轮与 `## 切面放行`, 第 0 节) 是 main 的必需检查, 不过不准合; 格式与评审做法见 skill `.agents/skills/hx-aioa-ixd-review/SKILL.md`。
+- CF 额度评审 (#767, 强制): 每个增量功能 PR 触发 CF 额度评审。主人原话: "我觉得需要有一个CF额度评审。对于每一个增量功能, 对一个 PR, 我们需要去触发评审。" 碰到 CF 计费面的 PR (服务端 Worker / DO / D1 / KV 代码, `server/wrangler.toml`, 客户端新加的请求, 长连接, 轮询, 重连; 规则只在 `tools/cf-gate-rules.json`) 要在 PR 上发首行为 `## CF 额度评审` 的评论: 每项指标 (Worker 请求, DO 请求, DO 时长, DO 与 D1 行读写, KV) 按当前用量估本 PR 每天增加多少, 对照免费额度, 写最费路径 (每次唤醒 / 每个连接 / 每条消息的乘数) 与缓解, 逐条回应检测标出的费钱写法, 末行 `结论: 通过` 或 `结论: 需改`。先跑 `node tools/cf-review.mjs --pr <N>` 出带基线的草稿; Agent 可写, 与实现同一会话要在 `评审人` 行写 `同会话: 是`, 不要主人签字。CI `cf-gate` (`tools/cf-gate.mjs`, 跑 base 分支的脚本与规则) 是 main 的必需检查, 不过不准合; 只改文档, 测试, 样式的 PR 自动跳过; 写法见 skill `.agents/skills/hx-aioa-cf-review/SKILL.md`。
 - issue 冷读格式 (强制): 开或改 issue 前读 skill `.agents/skills/hx-aioa-issue/SKILL.md`; 正文按 `> 状态` `## 现状` `## 为什么要改` `## 方案` `## 不做` `## 验收` `## 关联` 写, 让没有上下文的人读完就能开工, 结论回写正文; CI `issue-lint` 检查, 不过打 `需补上下文` 标签。
 - 提交标题写 `type(scope): 描述`, 不超过 72 字, 细节放正文, 类型见 `.github/commit-convention.yml`; PR 标题同样, 合并按 squash。
 
@@ -96,6 +97,7 @@ pnpm run check:theme        # 主题令牌 (#230): design/theme.json 与锁定�
 node tools/ixd-gate.mjs --self-test  # 交互门禁规则自测; 核对某个 PR: GH_TOKEN=$(gh auth token) node tools/ixd-gate.mjs --pr <N> (#502)
 pnpm run check:aop          # 处处可切面棘轮 (#578): 对照 origin/main 的棘轮 (--base 可换), 默认实现的直调与固定路由不超过 base, 新行为文件要在 tools/aop-ratchet.json 登记; 改小后 node tools/check-aop.mjs --write (只降不升); 放行依据是 ixd-gate
 pnpm run check:kit          # AIOA Kit 两端齐全, 插件界面文档最新, 页面原生控件只减不增 (#214)
+node tools/cf-gate.mjs --self-test  # CF 额度评审门禁 (#767) 的规则自测, 改 tools/cf-gate-rules.json 后跑; 评审草稿 node tools/cf-review.mjs --pr <N>
 node tools/e2e-ctx.mjs     # 外接令牌端到端 (#473): 自己起本地 wrangler dev, 真 CLI 走颁发, @ 触发, 过滤器, 回帖, 吊销
 pnpm run e2e:agent          # Agent GUI 探针 e2e (假 ACP Agent, 不需要服务端): 主流程, 排队, 运行时语义 (串行, 停止超时, 重启补中断)
 node tools/e2e-agent-xplat.mjs  # 跨平台 Agent e2e: 回放录制的真 Agent 流量 (经 npm bin / Windows .cmd 包装起); CI agent-xplat.yml 跑三平台, 只在 Agent 相关改动时触发, 录制 / 回放 / 手动触发见 docs/features/agent-gui.md 第 8 节

@@ -60,6 +60,10 @@ D1 行写入 / 行读取 (#762) 也进每日记录与周报, 但不设目标与�
 - 同一次唤醒里反复读的整表 (走势) 放内存。
 - 反馈信号表 `feed_signal` 每个账号 × 每条条目一行, 行数随标记增长; 群里条目很多后若 Agent 读增量变贵, 再加 `(grp, rev)` 索引 (每次写多一行)。
 
+## 合入前评审 (#767)
+
+上面是线上回看; 合入前由必需检查 `cf-gate` 拦: 碰到计费面的 PR 要有 `## CF 额度评审` 评论, 按每项指标估本 PR 每天增加多少, 对照免费额度, 写最费路径与缓解。检测规则在 `tools/cf-gate-rules.json`, 草稿用 `node tools/cf-review.mjs --pr <N>`, 写法见 skill `.agents/skills/hx-aioa-cf-review/SKILL.md`。估算时上面的 "代码层面的指标" 与 "规则" 就是单价表。
+
 ## 定期回看
 
 每周一看系统通知群里的周报 (或 `GET /api/v1/cf/history?days=7`): 有超线的天就按当天的 `top` 去 `GET /api/v1/cf/sql?prev=1` (只保留前一天) 或代码里找对应入口。
