@@ -292,8 +292,13 @@ export function workspacesText(book: PromptBook, list: readonly WsContext[]): st
   return say(book, "agent-workspaces", { lines: list.map(line).join("\n"), count: String(list.length) }).trimEnd();
 }
 
-/** 要发给某个已接入 Agent 的工作区一段 (转发, 派活): 补发后来加的绑定, 只有这次新建的带登录; 外接令牌明文不在手上, 旧的解不出也不带。 */
-export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, { ...x, mint: true })).list);
+/** 要发给某个已接入 Agent 的工作区一段 (转发, 派活): 补发后来加的绑定, 只有这次新建的带登录; 外接令牌明文不在手上, 旧的解不出也不带。key 是去掉令牌的同一段 (比较变没变用), fresh 表示这次新建了绑定带着登录。 */
+export async function workspacesDraft(core: Core, x: { grant: CtxGrant; channel?: string }): Promise<{ text: string; key: string; fresh: boolean }> {
+  const list = (await workspaceContext(core, { ...x, mint: true })).list;
+  return { text: workspacesText(core.prompts, list), key: workspacesText(core.prompts, list.map(({ token: _t, ...w }) => w)), fresh: list.some((w) => !!w.token) };
+}
+
+export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => (await workspacesDraft(core, x)).text;
 
 /** 某个 Agent 或群看到的工作区一段, 不带令牌。 */
 export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));

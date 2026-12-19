@@ -1,5 +1,6 @@
 import { CTX_BRIDGE_TIMEOUT_MS, CLOUD_PRODUCTS, MANUAL_PRODUCTS, CTX_ID_PREFIX, CTX_PRODUCTS, CTX_TOKEN_PREFIX, TOKEN_AGENT_KINDS, tokenKindOf, type CtxFilter, type CtxGrant, type CtxGrantCreate, type TokenAgentKind } from "@hx-aioa/protocol";
 import { mintSecret, randomId, sha256, type Minted } from "../auth";
+import { fnv } from "../agent-prompt";
 import { CTX_PREFIX_SHOWN, CTX_USED_GAP_MS } from "./constants";
 
 type BodyRow = { body: string };
@@ -10,6 +11,10 @@ export type CtxCause = { seq: number; hop: number };
 export type BridgeState = "forwarded" | "watching" | "replied" | "failed" | "queued";
 // 范围令牌在某群的上游对话 (#723): 第一次在该群转发时新开, 之后该群都进它
 export type BridgeSession = { accountId: string; projectId: string };
+// 转发带的工作区与范围两段 (提示词 agent-mention-forward): 接入说明给过, 工作区随时 hxaioa workspaces 查, 同一上游对话只在第一次或变了时再带
+// conv 是 "网关/对话 id" (还没有对话时为空, 算第一次); key 是这次两段的指纹, last 是这个对话上次记下的
+type SaidKey = { ws: string; scope: string };
+export type Said = { gid: string; conv: string; gateway: string; ws: string; scope: string; full: boolean; key: SaidKey; last?: SaidKey };
 // done: 落定 (回复或失败) 的时间, 状态行的出错只留一会儿按它算 (#681); watching 时是最近一条新回复的时间
 // turn: 落定它的那次回调的 mid (插话并成一回合的几行同一个), 盯梢只动自己这一回合的行
 // live: 盯梢最近取到的上游动态 (#712), 进工作状态
@@ -45,6 +50,7 @@ export class CtxStore {
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_read (gid TEXT NOT NULL, task TEXT NOT NULL, room TEXT NOT NULL, what TEXT NOT NULL, denied TEXT NOT NULL, at INTEGER NOT NULL)");
     sql.exec("CREATE INDEX IF NOT EXISTS ctx_read_task ON ctx_read (gid, task, at)");
     sql.exec("CREATE TABLE IF NOT EXISTS ctx_session (gid TEXT NOT NULL, room TEXT NOT NULL, account TEXT NOT NULL, project TEXT NOT NULL, PRIMARY KEY (gid, room)) WITHOUT ROWID");
+    sql.exec("CREATE TABLE IF NOT EXISTS ctx_said (gid TEXT NOT NULL, conv TEXT NOT NULL, ws TEXT NOT NULL, scope TEXT NOT NULL, PRIMARY KEY (gid, conv)) WITHOUT ROWID");
     this.bridgeOld();
   }
 
@@ -67,6 +73,25 @@ export class CtxStore {
 
   saveSession(gid: string, room: string, s: BridgeSession): void {
     this.sql.exec("INSERT OR REPLACE INTO ctx_session (gid, room, account, project) VALUES (?, ?, ?, ?)", gid, room, s.accountId, s.projectId);
+  }
+
+  /** 这次转发带哪两段: 对话还没有 (要新开) 或指纹变了才带, 新建了绑定 (带登录) 总带; 范围一段连群 id 算 (同一对话收几个群时换群再带)。 */
+  toSay(gid: string, gateway: string, projectId: string | undefined, ws: { text: string; key: string; fresh: boolean }, scope: string, room: string): Said {
+    const conv = projectId ? `${gateway}/${projectId}` : "";
+    const key = { ws: fnv(ws.key), scope: fnv(`${scope}\n${room}`) };
+    const last = conv ? this.sql.exec<SaidKey>("SELECT ws, scope FROM ctx_said WHERE gid = ? AND conv = ?", gid, conv).toArray()[0] : undefined;
+    const withWs = ws.fresh || last?.ws !== key.ws;
+    const withScope = last?.scope !== key.scope;
+    return { gid, conv, gateway, key, ...(last ? { last: { ws: last.ws, scope: last.scope } } : {}), ws: withWs ? ws.text : "", scope: withScope ? scope : "", full: withWs && withScope };
+  }
+
+  /** 发成功后: 范围令牌该群的对话换了就记 (session); 记下落到的对话这次的两段指纹, 落进了别的对话而有一段没带就不记 (下次再带), 没变不写。 */
+  landed(said: Said, projectId: string | undefined, session?: { room: string; accountId: string; was?: string }): void {
+    if (session && projectId && projectId !== session.was) this.saveSession(said.gid, session.room, { accountId: session.accountId, projectId });
+    const conv = projectId ? `${said.gateway}/${projectId}` : "";
+    if (!conv || (conv !== said.conv && !said.full)) return;
+    if (conv === said.conv && said.last?.ws === said.key.ws && said.last.scope === said.key.scope) return;
+    this.sql.exec("INSERT OR REPLACE INTO ctx_said (gid, conv, ws, scope) VALUES (?, ?, ?, ?)", said.gid, conv, said.key.ws, said.key.scope);
   }
 
   /** 占着坑位的群 (#723): 有等回调且没过时限的转发。 */
@@ -243,6 +268,7 @@ export class CtxStore {
     this.sql.exec("DELETE FROM ctx_cause WHERE gid NOT IN (SELECT id FROM ctx_grant)");
     this.sql.exec("DELETE FROM ctx_bridge WHERE gid NOT IN (SELECT id FROM ctx_grant)");
     this.sql.exec("DELETE FROM ctx_session WHERE gid NOT IN (SELECT id FROM ctx_grant)");
+    this.sql.exec("DELETE FROM ctx_said WHERE gid NOT IN (SELECT id FROM ctx_grant)");
     this.sql.exec("DELETE FROM ctx_read WHERE gid NOT IN (SELECT id FROM ctx_grant) OR at < ?", now - READ_KEEP_MS);
     return n;
   }

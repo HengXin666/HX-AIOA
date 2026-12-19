@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { CTX_BRIDGE_SLOTS, ctxMention, ctxQueueText, ctxWorkOf, type CtxGrantTarget, type CtxScope, type EventInput, type MentionDeliveries, type MsgCardPart, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import type { WsContext } from "../src/ctx/grant-points";
 import { CtxService } from "../src/ctx/service";
 import { OWNER_UID, call, chatCore, memberWho } from "./chat-core";
 
@@ -20,14 +21,18 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
 type Sent = { gateway: string; accountId?: string; projectId?: string; title: string; text: string; mid: string };
 type Admit = { plugin: string; run: (x: { channel: string; busy: string[]; slots: number }, next: () => Promise<{ admit: boolean }>) => Promise<{ admit: boolean }> };
 
-function setup(admit: Admit[] = []) {
+type WsAspect = { plugin: string; run: () => Promise<{ list: WsContext[] }> };
+
+function setup(admit: Admit[] = [], ws: WsAspect[] = []) {
   const t = chatCore([ISSUER]);
   const ctx = new CtxService(t.sql, null, () => t.core);
   const sent: Sent[] = [];
+  const gw = { fail: false };
   let n = 0;
   const gateway = {
     plugin: "test",
     run: async (x: Omit<Sent, "mid">) => {
+      if (gw.fail) throw new Error("网关挂了");
       const mid = `m${++n}`;
       // 只给账号不给对话时网关新开一个, 对话 id 按标题
       const projectId = x.projectId ?? (x.accountId ? `p:${x.title}` : undefined);
@@ -35,7 +40,7 @@ function setup(admit: Admit[] = []) {
       return { accountId: x.accountId, projectId, messageId: mid };
     },
   };
-  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: { aspects: (p: string) => (p === "agent.session.send" ? [gateway] : p === "agent.bridge.admit" ? admit : []) } });
+  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: { aspects: (p: string) => (p === "agent.session.send" ? [gateway] : p === "agent.bridge.admit" ? admit : p === "workspace.context" ? ws : []) } });
   t.core.pipeline.onSaved = (ev) => ctx.onSaved(ev);
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   t.projects.joinWorkspace(WS, ISSUER, "member");
@@ -57,7 +62,7 @@ function setup(admit: Admit[] = []) {
   const state = (id: string, seq: number) => ctx.store.bridgeOf(id, seq)?.state;
   const status = async (channel: string, seq: number) => ((await call(t.core, CTX_GRANT_ROUTES, memberWho(ISSUER), "GET", `/api/v1/chats/${channel}/mentions/${seq}`)).body as MentionDeliveries).items[0]!;
   const roomText = (channel: string) => JSON.stringify(t.store.groupBefore(channel, Number.MAX_SAFE_INTEGER, 50));
-  return { ...t, ctx, sent, grant, say, state, status, roomText };
+  return { ...t, ctx, sent, gw, grant, say, state, status, roomText };
 }
 
 test("范围令牌: 范围内各群都能 @, 每群在同一账号下各开一个对话 (标题带群名), 再 @ 进同一个", async () => {
@@ -154,6 +159,69 @@ test("共用一个对话的接法 (没选账号) 只有 1 个坑位", async () =
   const q = await t.say(G2, id, "二");
   assert.equal(t.sent.length, 1);
   assert.equal(t.state(id, q), "queued");
+});
+
+// 主人 (2026-12-19): 工作区一段 "你就不用让它每次都注入了"; 范围一段同理, 同一上游对话只在第一次, 变了或新开对话时带
+const WS_HEAD = "- 工作区, 按任务自己挑:";
+const SCOPE_MARK = "的范围 Agent";
+const AIOA: WsContext = { name: "HX-AIOA", host: "本机", path: "/x", profile: "hx-aioa" };
+const HOME: WsContext = { name: "HX-Home", host: "VPS", path: "/h", profile: "hx-home" };
+function wsSetup() {
+  const list = { cur: [AIOA] };
+  const t = setup([], [{ plugin: "test", run: async () => ({ list: list.cur }) }]);
+  const has = (i: number) => [t.sent[i]!.text.includes(WS_HEAD), t.sent[i]!.text.includes(SCOPE_MARK)];
+  return { ...t, list, has };
+}
+
+test("工作区与范围两段: 同一对话第一次带, 再 @ 不带, 列表变了只带工作区, 新开对话 (别的群) 两段都带", async () => {
+  const t = wsSetup();
+  const id = await t.grant(ACCOUNT);
+  await t.say(G1, id, "一");
+  await t.say(G1, id, "二");
+  t.list.cur = [AIOA, HOME];
+  await t.say(G1, id, "三");
+  await t.say(G2, id, "四");
+  await t.say(G1, id, "五");
+  assert.deepEqual(
+    [0, 1, 2, 3, 4].map(t.has),
+    [
+      [true, true],
+      [false, false],
+      [true, false],
+      [true, true],
+      [false, false],
+    ],
+  );
+  assert.equal(t.sent[1]!.text.split("\n").length, 1, "没变时只剩一行群消息");
+  assert.ok(t.sent[2]!.text.includes("HX-Home"), "变了带的是新列表");
+});
+
+test("工作区一段: 新建了绑定带登录时总带, 之后没变不带; 发送失败不记, 下次再带", async () => {
+  const t = wsSetup();
+  const id = await t.grant(ACCOUNT);
+  await t.say(G1, id, "一");
+  t.list.cur = [{ ...AIOA, token: "hx_conn_1" }];
+  await t.say(G1, id, "二");
+  t.list.cur = [AIOA];
+  await t.say(G1, id, "三");
+  assert.deepEqual([1, 2].map(t.has), [[true, false], [false, false]]);
+  assert.ok(t.sent[1]!.text.includes("hx_conn_1"), "登录随这次带上");
+  t.list.cur = [AIOA, HOME];
+  t.gw.fail = true;
+  await t.say(G1, id, "四");
+  t.gw.fail = false;
+  await t.say(G1, id, "五");
+  assert.deepEqual(t.has(t.sent.length - 1), [true, false], "上次没发出去, 这次照带");
+});
+
+test("单群令牌: 接入时的对话第一次带工作区, 再 @ 不带, 改了目标 (新对话) 再带; 没有范围一段", async () => {
+  const t = wsSetup();
+  const id = await t.grant(ACCOUNT, { kind: "room", channel: G1 });
+  await t.say(G1, id, "一");
+  await t.say(G1, id, "二");
+  t.ctx.store.update({ ...t.ctx.store.grant(id)!, target: { ...ACCOUNT, projectId: "p_new" } });
+  await t.say(G1, id, "三");
+  assert.deepEqual([0, 1, 2].map(t.has), [[true, false], [false, false], [true, false]]);
 });
 
 test("切点 agent.bridge.admit: 插件能改坑位, 别的令牌交给下一层", async () => {

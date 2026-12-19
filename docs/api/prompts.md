@@ -28,7 +28,7 @@
 | `cloud-user` | 云 Agent 用户触发: 网页指引 (#534 #657); 变量与 `ctx-grant` 同, 另有 workspace (经工作区映射接入时的 hxoa 登录段, #612), expires (到期时间, 不过期为空), mention (谁的 @ 送到它), gateway / manual (主人交代的事走网关对话 / 手动对话), archive (服务端把回复转进群) | 本地 Agent 与用户触发 |
 | `agent-connect-deliver` | 云 Agent 用户触发: 选了网关账号时服务端经网关代发的第一条 (#645 #659), 主人口吻, 只写身份, 工作区与群消息两样持久工具怎么接好并记进长期记忆 (容器会回收, 登录状态在 `HXAIOA_HOME`), 开归档时一句 "你每轮的回复会归档到这个群"; 不附链接, 不写限制条款; 变量 name, base, scope, token, install, roomId (群范围时), workspace / workspaces / hxoaBase / hxoaToken (经映射接入时, 由切点 `agent.grant.login` 的 vars 给; workspaces 是全部绑定的一段, #700), archive | 本地 Agent 与用户触发 |
 | `agent-setup-hxoa` | 云 Agent 用户触发: 工作区登录段 (#612), 拼进 `cloud-user` 的 workspace; 变量 name, workspaces (全部绑定的一段, 带各自登录, #700), hxoaBase / hxoaToken (第一个) | 本地 Agent 与用户触发 |
-| `agent-workspaces` | 工作区列表 (#700): 范围映射了工作区时接入说明, 网页指引, 初始化提示, 群里 @ 转发, 定时巡群 `next` 都带这一段, 一句 "按任务自己挑", 不替 Agent 选; 变量 lines, count | 本地 Agent 与用户触发 |
+| `agent-workspaces` | 工作区列表 (#700): 范围映射了工作区时接入说明, 网页指引, 初始化提示, 群里 @ 转发 (同一上游对话只在第一次, 列表变了或新开对话时带, 指纹记在 `ctx_said`), 定时巡群 `next` 都带这一段, 一句 "按任务自己挑", 不替 Agent 选; 变量 lines, count | 本地 Agent 与用户触发 |
 | `agent-workspace-line` | 工作区列表的一行 (#700): 名字 · 主机 · 路径: 用途, 有令牌明文时 (接入说明与网页指引) 带登录命令, 总带 `HXOA_PROFILE` (和 `hxaioa workspaces` 同一规则); 变量 name, host, path, note, base, token, profile | 本地 Agent 与用户触发 |
 | `agent-init` | 云 Agent 会话: 初始化提示 (#612 P12), 第一次派活与重置会话时发 (接了什么, 有哪些工具, 怎么回报), 不含令牌; 变量 name, base, scope, workspaces (全部绑定的一段, 不带令牌, #700), send | 本地 Agent 与用户触发 |
 | `agent-init-delta` | 云 Agent 会话: 初始化增量说明 (#612 P12), 协议 `AGENT_INIT_VERSION` 升了以后已初始化的会话只补这一段; 变量 name, from, to | 本地 Agent 与用户触发 |

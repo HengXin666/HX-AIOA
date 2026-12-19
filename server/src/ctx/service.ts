@@ -9,7 +9,7 @@ import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR
 import { botName, mentionAllowed } from "./mention";
 import { scopeText } from "./access";
 import { chainOf } from "./read";
-import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesToAgent } from "./grant-points";
+import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesDraft } from "./grant-points";
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
@@ -149,15 +149,15 @@ export class CtxService {
     const others = (core.store.bySeq(x.seq)?.mentions ?? []).some((m) => m !== ctxMention(g.id));
     const said = dropSelfMention(x.text, name, others);
     const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
-    const workspaces = await workspacesToAgent(core, { grant: g, channel: x.channel });
-    const room = core.chats.chat(x.channel)?.title || x.channel;
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces, roomId: x.channel, scope: g.scope.kind === "room" ? "" : scopeText(core, g.scope) });
-    // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话
+    // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段 (parts) 同一对话只在第一次或变了时带
     const s = own ? this.store.session(g.id, x.channel) : null;
     const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
+    const parts = this.store.toSay(g.id, t.gateway, to.projectId, await workspacesDraft(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope), x.channel);
+    const room = core.chats.chat(x.channel)?.title || x.channel;
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: parts.ws, roomId: x.channel, scope: parts.scope });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}) });
-      if (own && out.projectId && out.projectId !== s?.projectId) this.store.saveSession(g.id, x.channel, { accountId: out.accountId ?? t.accountId!, projectId: out.projectId });
+      this.store.landed(parts, out.projectId ?? to.projectId, own ? { room: x.channel, accountId: out.accountId ?? t.accountId!, ...(s ? { was: s.projectId } : {}) } : undefined);
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
       // 排过队的: 回合卡上的 "排队中" 换回工作中
       if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
