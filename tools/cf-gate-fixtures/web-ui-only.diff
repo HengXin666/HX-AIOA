@@ -1,0 +1,14 @@
+diff --git a/client/web/src/ui/chat/Composer.tsx b/client/web/src/ui/chat/Composer.tsx
+index 1111111..2222222 100644
+--- a/client/web/src/ui/chat/Composer.tsx
++++ b/client/web/src/ui/chat/Composer.tsx
+@@ -40,6 +40,9 @@ export function Composer({ onSend }: Props) {
+   return (
+     <div className="flex gap-2">
+       <Textarea value={text} onChange={setText} />
++      <Button variant="ghost" onClick={() => setText("")}>
++        清空
++      </Button>
+       <Button onClick={() => onSend(text)}>发送</Button>
+     </div>
+   );

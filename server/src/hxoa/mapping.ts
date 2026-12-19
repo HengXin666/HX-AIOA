@@ -21,16 +21,18 @@ export class MappingStore {
     this.migrate();
   }
 
-  /** 一个范围一个工作区时的旧数据 (#700 前): 映射补上单元素 binds; 一条授权一行的 hxoa_link + hxoa_login 并进 hxoa_links (ws 空 = 映射的第一个绑定)。只在有旧数据时写。 */
+  /**
+   * 一个范围一个工作区时的旧数据 (#700 前): 映射补上单元素 binds; 一条授权一行的 hxoa_link + hxoa_login 并进 hxoa_links (ws 空 = 映射的第一个绑定)。
+   * 每次唤醒都会构造, 所以先用 pragma_table_info 看旧表在不在 (只读几行, 不扫 sqlite_master, 不扫映射表, #764); 迁完旧表就删了。
+   */
   private migrate(): void {
+    const has = (t: string) => this.sql.exec(`SELECT 1 FROM pragma_table_info('${t}') LIMIT 1`).toArray().length > 0;
+    if (!has("hxoa_link")) return;
     this.sql.exec("UPDATE hxoa_mapping SET body = json_set(body, '$.binds', json_array(json_object('conn', json_extract(body, '$.conn'), 'ws', json_extract(body, '$.ws')))) WHERE json_extract(body, '$.binds') IS NULL");
-    const old = this.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('hxoa_link', 'hxoa_login')").toArray().map((r) => r.name);
-    if (old.includes("hxoa_link")) {
-      const login = old.includes("hxoa_login");
-      this.sql.exec(`INSERT OR IGNORE INTO hxoa_links (grant, conn, tok, ws, base, sealed, u) SELECT l.grant, l.conn, l.tok, '', ${login ? "COALESCE(g.base, ''), COALESCE(g.sealed, '')" : "'', ''"}, l.u FROM hxoa_link l ${login ? "LEFT JOIN hxoa_login g ON g.grant = l.grant" : ""}`);
-      this.sql.exec("DROP TABLE hxoa_link");
-    }
-    if (old.includes("hxoa_login")) this.sql.exec("DROP TABLE hxoa_login");
+    const login = has("hxoa_login");
+    this.sql.exec(`INSERT OR IGNORE INTO hxoa_links (grant, conn, tok, ws, base, sealed, u) SELECT l.grant, l.conn, l.tok, '', ${login ? "COALESCE(g.base, ''), COALESCE(g.sealed, '')" : "'', ''"}, l.u FROM hxoa_link l ${login ? "LEFT JOIN hxoa_login g ON g.grant = l.grant" : ""}`);
+    this.sql.exec("DROP TABLE hxoa_link");
+    if (login) this.sql.exec("DROP TABLE hxoa_login");
   }
 
   /** 这一层自己的映射; 库里的坏行当没有。 */

@@ -20,6 +20,9 @@ import {
   ctxSourceId,
   ctxPrefixOn,
   agentNameTaken,
+  agentNameError,
+  agentNameKey,
+  AGENT_NAME_TAKEN,
   featuredOf,
   SETTING_CONNECT_FEATURED,
   SETTING_CONNECT_TEMPLATES,
@@ -40,12 +43,12 @@ import {
 import { canRead } from "../api-chats";
 import { syncChat } from "../chat-sync";
 import { senderUid } from "../bots";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
+import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { connectTemplates, grantMode, mentionStatus, turnRecord, resolveFace } from "./grant-points";
+import { connectTemplates, grantMode, grantProfile, mentionStatus, turnRecord, resolveFace } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { checkTarget, ctxRooms, ctxSees } from "./access";
@@ -136,8 +139,9 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     const joined = !!g.joined;
     const { mode } = await grantMode(c.core, g);
     const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
-    const face = await resolveFace(c.core, { grant: g, family: AGENT_KINDS[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.product ? { product: g.product } : {}) });
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
+    const face = await resolveFace(c.core, { grant: g, family: AGENT_KINDS[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.faceSeed ? { seed: g.faceSeed } : {}), ...(g.product ? { product: g.product } : {}) });
+    const { editable } = await grantProfile(c.core, { grant: g, by: uid });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined });
   }
   // 定时巡群的图是群主在 Agent 设置里换的发送者头像 (#711)
   const senders = c.core.pipeline.senders;
@@ -191,12 +195,28 @@ async function turnRecordOf(c: ReqCtx): Promise<Response> {
   return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items, ...(out.note && !reads.length ? { note: out.note } : {}) } satisfies TurnRecord);
 }
 
+// 只改这几项时按切点 agent.grant.profile 放行 (core 只有创建者), 其余项只有颁发人
+const PROFILE_KEYS = new Set(["name", "avatar"]);
+
+/** 改名 (#757): 校验同接入弹窗, 只在它读的群里判重名; 只改大小写不判重名。 */
+function renamed(core: Core, g: CtxGrant, v: unknown): string {
+  const name = typeof v === "string" ? v.trim() : "";
+  const same = agentNameKey(name) === agentNameKey(g.name);
+  const err = agentNameError(name, same ? [] : ctxRooms(core, g).flatMap((ch) => roomNames(core, ch)));
+  if (err === AGENT_NAME_TAKEN) throw new ApiFail(409, CODE_CONFLICT, err);
+  if (err) throw bad(err);
+  return name;
+}
+
 async function patchGrant(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const g = c.core.ctx.store.grant(idParam(c));
-  if (!g || g.uid !== uid) throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
-  const p = await body(c);
+  const p = g ? await body(c) : {};
+  const profileOnly = Object.keys(p).every((k) => PROFILE_KEYS.has(k));
+  const allowed = g && (g.uid === uid || (profileOnly && (await grantProfile(c.core, { grant: g, by: uid })).editable));
+  if (!g || !allowed) throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
   const next: CtxGrant = { ...g };
+  if ("name" in p) next.name = renamed(c.core, g, p.name);
   if ("mention" in p) next.mention = mentionArg(c.core, p.mention);
   // #641: 只收布尔; 缺省按开, 不想存 true
   if ("archive" in p) {
@@ -224,8 +244,8 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
     else throw bad(ERR_AVATAR_MISSING);
   }
   c.core.ctx.store.update(next);
-  // 头像变了让看得到它的群重读在读名单, 两端各处跟着换
-  if (next.avatar !== g.avatar) for (const ch of ctxRooms(c.core, next)) syncChat(c.core, ch);
+  // 头像或名字变了让看得到它的群重读在读名单, 两端各处跟着换
+  if (next.avatar !== g.avatar || next.name !== g.name) for (const ch of ctxRooms(c.core, next)) syncChat(c.core, ch);
   return json({ grant: next });
 }
 

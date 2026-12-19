@@ -91,6 +91,10 @@ class CtxApi(private val context: Context) {
     suspend fun patchAvatar(id: String, avatar: String?): Result<CtxGrant> =
         patchGrant(id, org.json.JSONObject().put("avatar", avatar ?: org.json.JSONObject.NULL))
 
+    /** 创建者改接入 Agent 的名字 (#757, 切点 agent.grant.profile): 重名 409 照服务端原话 (群里已有同名的 Agent)。 */
+    suspend fun patchName(id: String, name: String): Result<CtxGrant> =
+        patchGrant(id, org.json.JSONObject().put("name", name))
+
     private suspend fun patchGrant(id: String, body: org.json.JSONObject): Result<CtxGrant> =
         call("PATCH", listOf(Ctx.SEG_GRANTS, id), body).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 

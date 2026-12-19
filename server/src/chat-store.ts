@@ -141,7 +141,7 @@ export class ChatStore {
   // 主账号 id 要等账号目录就绪才拿得到, 所以迁移放到第一次用收藏时; 重跑只多一次查表
   private favs(): SqlStorage {
     if (this.favMigrated) return this.sql;
-    if (this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", LEGACY_FAV).toArray().length) {
+    if (this.sql.exec(`SELECT 1 FROM pragma_table_info('${LEGACY_FAV}') LIMIT 1`).toArray().length) {
       this.sql.exec(`INSERT OR IGNORE INTO favorite (account, seq, saved, body) SELECT ?, seq, saved, body FROM ${LEGACY_FAV}`, this.ownerId());
       this.sql.exec(`DROP TABLE ${LEGACY_FAV}`);
     }

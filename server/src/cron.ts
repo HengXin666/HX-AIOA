@@ -1,3 +1,4 @@
+import type { CfUsageItem } from "@hx-aioa/protocol";
 import { cfUsage } from "./api-cf";
 import { budgetCheck, recordDay } from "./cf-budget";
 import { flushActive } from "./api-presence";
@@ -14,6 +15,12 @@ const KEY_CF_ALERT = "cf_alert_day";
 const CF_ALERT_RATIO = 0.8;
 const PCT = 100;
 
+/** 80% 提醒的正文: 每项带占比与用得最多的那个 Worker / 库 (#762), 一眼看出是谁。 */
+export function cfAlertText(hot: Pick<CfUsageItem, "label" | "used" | "limit" | "by">[]): string {
+  const one = (i: (typeof hot)[number]) => `${i.label} ${Math.round((i.used / i.limit) * PCT)}%${i.by?.[0] ? ` (最多: ${i.by[0].name} ${i.by[0].used})` : ""}`;
+  return `今天 (UTC) 的 CF 免费额度已用超过 80%: ${hot.map(one).join(", ")}`;
+}
+
 /** 任一 CF 额度用到 80% 时提醒一次, 每天最多一条。 */
 async function cfCheck(core: Core, storage: DurableObjectStorage): Promise<void> {
   const u = await cfUsage(core.env);
@@ -21,8 +28,7 @@ async function cfCheck(core: Core, storage: DurableObjectStorage): Promise<void>
   const hot = (u.items ?? []).filter((i) => i.used >= i.limit * CF_ALERT_RATIO);
   if (!hot.length || !u.day || (await storage.get<string>(KEY_CF_ALERT)) === u.day) return;
   await storage.put(KEY_CF_ALERT, u.day);
-  const text = `今天 (UTC) 的 CF 免费额度已用超过 80%: ${hot.map((i) => `${i.label} ${Math.round((i.used / i.limit) * PCT)}%`).join(", ")}`;
-  const input = messageInput({ text });
+  const input = messageInput({ text: cfAlertText(hot) });
   if (typeof input !== "string") await systemNotice(core, input, { id: "system:cf", name: CF_SOURCE, icon: "cloud" });
 }
 

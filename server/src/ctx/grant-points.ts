@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -73,6 +73,10 @@ export type GrantPoints = {
   // mint: 要发给这个 Agent 的 (网页指引, 转发, 派活), 授权颁发后才加的绑定补发连接令牌, 新令牌的明文放进结果
   // 接入 Agent 的头像 (#711): 本群在读的外接令牌与定时巡群各过一次, 结果随 GET /chats/{channel}/ctx 下发, 两端只画它; grant / sourceId 告诉切面是哪个
   "agent.face": { in: AgentFaceInput & { grant?: CtxGrant; sourceId?: string }; out: AgentFace };
+  // 第一次接入时给自己生成头像: 结果的 seed 存进令牌 (二次元头像种子, 协议 animeFace 画), avatar 是现成的图 id; 用户设过图的不调; 都不给就不生成
+  "agent.face.generate": { in: { grant: CtxGrant; now: number }; out: { seed?: string; avatar?: string } };
+  // 谁能改接入 Agent 的名字与头像: by 是操作人; 结果随在读名单的 canEdit 下发, PATCH 只改名字与头像时也按它放行
+  "agent.grant.profile": { in: { grant: CtxGrant; by: string }; out: { editable: boolean } };
   "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
   // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): token 是外接令牌明文 (解出或封存连接令牌), prompt 是要带连接提示词的那项的 HXOA_PROFILE; core: 空
   "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };
@@ -122,6 +126,8 @@ const ISSUE_READ = "vcs.issue.read";
 const WS_CTX = "workspace.context";
 const AGENT_WS = "agent.workspaces";
 const FACE = "agent.face";
+const FACE_GEN = "agent.face.generate";
+const PROFILE = "agent.grant.profile";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
@@ -210,6 +216,12 @@ export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STA
 /** Agent 模式 (#672): core 按接入方式推断 (协议 ctxAgentMode), 插件可按自己的通道改。 */
 /** 切点 agent.face (#711): core 是协议 agentFace (设的图 > 单独展示的产品 > 兜底)。 */
 export const resolveFace = (core: Core, x: In<typeof FACE>) => run(core, FACE, x, async (y) => agentFace(y));
+
+/** 切点 agent.face.generate: core 按令牌 id 与接入时间出一个二次元头像种子 (协议 animeSeedOf)。 */
+export const generateFace = (core: Core, x: In<typeof FACE_GEN>) => run(core, FACE_GEN, x, async (y) => ({ seed: animeSeedOf(y.grant.id, y.now) }));
+
+/** 切点 agent.grant.profile: core 只有颁发令牌的人 (创建者) 能改名字与头像; 插件可放宽 (如群主) 或收紧。 */
+export const grantProfile = (core: Core, x: In<typeof PROFILE>) => run(core, PROFILE, x, async (y) => ({ editable: y.by === y.grant.uid }));
 
 export const grantMode = (core: Core, grant: CtxGrant) => run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
 

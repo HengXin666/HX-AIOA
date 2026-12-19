@@ -50,7 +50,7 @@ export function CtxBotRow({ channel, bot: b, onManage, targetName }: { channel: 
     <KitRow
       size="sm"
       title={b.name}
-      media={<AgentFaceView face={b.face} name={b.name} size="sm" />}
+      media={<AgentFaceView face={b.face} name={b.name} size="sm" seed={b.id} />}
       sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入${targetName ? ` · ${targetName}` : ""}`}
       badges={[{ text: ctxBotTag(b) }]}
       onOpen={mine ? onManage : undefined}

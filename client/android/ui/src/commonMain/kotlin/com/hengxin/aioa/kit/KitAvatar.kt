@@ -1,5 +1,5 @@
-// HX-UI: Avatar (只有图, 没有首字 Fallback)。头像件 (#394, 与 Web src/ui/kit/avatar.tsx 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形, 一律圆形。
-// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PlaceKind 的图形 (#457); 不按哈希配吉祥物, 与 Web 画得一样; 画什么由必填的 Face 定 (#469)。
+// HX-UI: Avatar (只有图, 没有首字 Fallback)。头像件 (#394, 与 Web src/ui/kit/avatar.tsx 同名): 真头像 > Agent 品牌 > 兜底, 一律圆形。
+// 人, 认不出的 Agent, 非账号来源没图画按 seed 组合的二次元头像 (#757, AnimeFace, 切点 ui.avatar.fallback), 群与工作区 / 项目 / 域没设画 PlaceKind 的图形 (#457); 与 Web 画得一样; 画什么由必填的 Face 定 (#469)。
 // 看板娘 12 张 (composeResources/drawable/ca_avatar_01..12, 与 Web ui/kit/mascot 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用;
 // 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
 package com.hengxin.aioa.kit
@@ -79,7 +79,7 @@ const val FACE_GLYPH = "user"
 /** 中性人形的测试标记。 */
 const val FACE_TAG = "kit-face"
 
-/** 人与认不出的 Agent 没图: 琉璃圆里的人形, 不分人, 两端一样。 */
+/** 琉璃圆里的人形 (非头像处用; 头像的兜底自 #757 起是 [AnimeFace])。 */
 @Composable
 fun FaceGlyph(size: Dp, modifier: Modifier = Modifier) {
     Box(modifier.testTag(FACE_TAG).size(size).liuliWash(CircleShape), contentAlignment = Alignment.Center) { Icon(FACE_GLYPH, Aioa.colors.text, size * GLYPH_RATIO) }
@@ -115,7 +115,7 @@ sealed interface Face {
 /** 聊天室没给头像画法时 (画廊, 截图): Agent 认品牌, 人只能画人形; App 的聊天室由 ChatRoomHandler.avatar 全部接管。 */
 fun fallbackFace(who: Who): Face = if (who.kind == WhoKind.Agent) Face.Agent(brandOf(who.name, who.id)) else Face.Person(null)
 
-/** 头像: 有图画图, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 其余 (人, 认不出的 Agent, 非账号来源) 画中性人形; seed 只当图片说明; 一律圆形。 */
+/** 头像: 有图画图, 认得出的 Agent 画品牌, 群与工作区 / 项目 / 域画该类图形, 其余 (人, 认不出的 Agent, 非账号来源) 按 seed 画二次元头像 (人给 uid, Agent 给生成的种子或来源 id, 与 Web 同); 一律圆形。 */
 @Composable
 fun KitAvatar(seed: String, size: Dp, face: Face, modifier: Modifier = Modifier) {
     val photo = face.photo
@@ -123,6 +123,6 @@ fun KitAvatar(seed: String, size: Dp, face: Face, modifier: Modifier = Modifier)
         photo != null -> Image(photo, seed, modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
         face is Face.Agent && face.brand != null -> BrandAvatar(face.brand, size, modifier)
         face is Face.Place -> PlaceGlyph(face.kind, size, modifier = modifier)
-        else -> FaceGlyph(size, modifier)
+        else -> AnimeFace(seed, size, modifier)
     }
 }

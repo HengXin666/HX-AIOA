@@ -1,0 +1,15 @@
+diff --git a/client/web/src/core/presence.ts b/client/web/src/core/presence.ts
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/client/web/src/core/presence.ts
+@@ -0,0 +1,9 @@
++// 在线状态: 每 5 秒问一次服务端
++import { api } from "./api";
++
++export function watchPresence(chat: string, show: (n: number) => void): () => void {
++  const timer = setInterval(async () => {
++    show((await api(`/api/v1/chats/${chat}/presence`)).online);
++  }, 5000);
++  return () => clearInterval(timer);
++}

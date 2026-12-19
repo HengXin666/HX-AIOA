@@ -57,7 +57,7 @@ export function useMentionNames(channel: string, mentions: readonly string[] | u
 
 // 人 = 其头像, Agent = 服务端解析的 face (#711, 与消息, 右栏, 群资料同一个), 全体 = 群头像或群图形 (与安卓 MentionList 同)
 const icon = (c: Candidate) =>
-  c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : c.kind === "all" ? <KitAvatar face={{ kind: "place", place: "group", photo: c.avatar }} name={c.name} size="sm" /> : <AgentFaceView face={c.face} name={c.name} size="sm" />;
+  c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : c.kind === "all" ? <KitAvatar face={{ kind: "place", place: "group", photo: c.avatar }} name={c.name} size="sm" /> : <AgentFaceView face={c.face} name={c.name} size="sm" seed={c.id} />;
 
 // 卡比内容矮时底部提示还能往下滚, 免得以为候选只有看得到的这些
 const MORE_HINT = "向下滚动看更多";

@@ -117,8 +117,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             }
         }
     }
-    // 外接令牌 (#266): 本群在读的外接机器人 (服务端按可见, 过期与群开关筛过); 群资料变了重拉
-    val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, open, meta?.updated, meta?.ctx) {
+    // 外接令牌 (#266): 本群在读的外接机器人 (服务端按可见, 过期与群开关筛过); 群资料变了重拉, 资料卡里改了名字或头像 (#757) 也重拉
+    var ctxVersion by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, open, meta?.updated, meta?.ctx, ctxVersion) {
         value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull()
     }
     val ctxBots = ctxRoom?.bots.orEmpty()
@@ -370,7 +371,10 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 定时巡群 (agent:<keyId>) 的名单不给 keyId, 按名字认 (#754)
     chatWith?.let { (d, text) -> AgentChatSheet(owners[d.id], d.name, d, text, ctxRoom?.polls?.takeIf { d.id.startsWith(com.hengxin.aioa.proto.Mentions.AGENT_PREFIX) }?.firstOrNull { it.name == d.name }) { chatWith = null } }
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
-    profile?.let { m -> ProfileSheet(model, open, m, members, ::mention, if (isOwner) ({ profile = null; sender = m }) else null) { profile = null } }
+    profile?.let { m ->
+        val bot = m.sid?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(it) }?.let(owners::get)
+        ProfileSheet(model, open, m, members, ::mention, if (isOwner && bot == null) ({ profile = null; sender = m }) else null, { profile = null }, bot, candidates.firstOrNull { it.sid == bot?.id && bot != null }) { ctxVersion++ }
+    }
     bundle?.let { m -> m.bundle?.let { b -> BundleView(b, m.seq) { bundle = null } } }
     sender?.let { m -> SenderEditSheet(m.sid.orEmpty(), Names.of(m), dir) { sender = null } }
     digestFor?.let { m ->
