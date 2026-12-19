@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseFeed, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
+import { parseFeed, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, MENTION_REASON, agentWorkParts, bridgeFailReason, ctxBridgeWork, ctxMention, ctxWorkOf, type CtxChatBots, type CtxGrantTarget, type CloudMessage, type CtxPerm, type EventInput, type MentionDeliveries, type Project, type CloudAgentSendMedia, type FileRef, type MsgCard, type MsgCardPart, type TurnRecord, TURN_RECORD_NONE } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import { BRIDGE_POLL_MS, BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, fireBridge, nudgeBridge, preWatchBridge, watchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { WatchStore } from "../src/cloud-agent/watch";
@@ -501,4 +501,25 @@ test("逐条回调 (#756): 网关回调带 final 时定时只兜底 (5 分钟); 
   assert.equal(k.store.list().length, 0, "final: 取完就停, 不再盯 30 分钟");
   assert.equal(k.alarms[TIMER_BRIDGE], undefined);
   assert.equal(await nudgeBridge(k.store, k.pctx, "gw", "m1", false, t0 + 10_000), false, "已停的回合不再叫醒");
+});
+
+test("逐条回调 (#776): 隔 40 分钟才来的回复照样接上卡, 不因 30 分钟静默停盯", async () => {
+  const t = setup();
+  const k = watchKit(t);
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  await t.say(PEER, [hark], "@Hark 做个大活");
+  k.add("m1", "user", "转发"); k.add("r1", "assistant", "收到, 开始做");
+  const t0 = Date.now();
+  await t.ctx.bridged("gw", "m1", md("收到, 开始做"), true);
+  await watchBridge(k.store, k.pctx, { uid: ISSUER, gateway: "gw", mid: "m1", agentId: "a1", cur: "r1", seen: t0, push: true }, t0);
+  const mine = () => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${hark}`);
+  for (let i = 1; i <= 8; i++) await k.fire(k.store, t0 + i * BRIDGE_PUSH_POLL_MS);
+  assert.equal(k.store.list().length, 1, "40 分钟没新回复, 上游还会回调: 接着盯");
+  const late = t0 + 41 * 60_000;
+  k.add("r2", "assistant", "做完了");
+  assert.equal(await nudgeBridge(k.store, k.pctx, "gw", "m1", false, late), true);
+  await k.fire(k.store, late);
+  assert.equal(legacyText(mine()[0]!), "收到, 开始做\n\n做完了", "迟到的回复接上卡");
+  await k.fire(k.store, t0 + CTX_BRIDGE_PUSH_QUIET_MS + 60 * 60_000);
+  assert.equal(k.store.list().length, 0, "6 小时没新回复才停");
 });
