@@ -62,6 +62,8 @@ data class MsgCard(val state: String, val parts: List<MsgCardPart>, val face: Ms
 
 object MsgCards {
     const val POINT = "ui.message.card"
+    // 回合卡里的多段回复与补充 (同协议 POINT_TURN_THREAD)
+    const val POINT_THREAD = "ui.chat.turn.thread"
     const val IMAGE = "image"
     const val RUNNING = "running"
     const val ERROR = "error"

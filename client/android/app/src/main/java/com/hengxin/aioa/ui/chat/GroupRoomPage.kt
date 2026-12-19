@@ -139,11 +139,14 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val look = GroupLook(roles, agentSids, owners) { colorOf(it) }
     val now = rememberNow()
     LaunchedEffect(gr, roles, agentSids, owners) {
-        snapshotFlow { g.messages.toList() to g.pendingHere() }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
+        // 点开 / 收起更早的回合 (#827) 也重排一次
+        snapshotFlow { Triple(g.messages.toList(), g.pendingHere(), gr.unfold.keys.toSet()) }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
     }
     // 引用 / 待办 / 别处定位: ChatGroups 翻到那条后给 seq, 这里滚过去闪一下
     LaunchedEffect(g.jump, room.messages.size) {
         val seq = g.jump ?: return@LaunchedEffect
+        // 那条收在更早的回合里: 先展开, 列表重排后这里再跑一次
+        if (gr.reveal(seq)) return@LaunchedEffect
         val id = gr.idOfSeq(seq) ?: return@LaunchedEffect
         room.focus(id)
         g.jump = null

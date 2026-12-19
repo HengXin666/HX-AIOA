@@ -97,6 +97,7 @@ fun ChatThread(
     onRetry: (ChatMsg) -> Unit = {},
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
     after: (ChatMsg) -> (@Composable () -> Unit)? = { null },
+    before: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
@@ -145,6 +146,7 @@ fun ChatThread(
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
                     if (m.id == unreadLine) UnreadLine()
                     if (!divider.isNullOrEmpty()) TimeDivider(divider)
+                    if (!m.notice) before(m)?.invoke()
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
                     if (m.notice) NoticeLine(m.text)

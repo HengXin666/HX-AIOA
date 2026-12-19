@@ -82,6 +82,11 @@ internal class GroupHandler(
     private val below: (ServerFrame.Msg) -> (@Composable () -> Unit)? = { null },
 ) : ChatRoomHandler {
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? = gr.source[msg.id]?.let(below)
+    // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
+    override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
+        val r = gr.folds[msg.id] ?: return null
+        return { TurnFoldRow(r.titles, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
+    }
 
     override suspend fun send(msg: ChatMsg): Boolean {
         // 点 ! 重发: 认领过的待发按 cid 重发 (上传的重新上传)
