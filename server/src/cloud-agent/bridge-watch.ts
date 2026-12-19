@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, type CloudMedia, type CloudMessage } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_PUSH_QUIET_MS, CTX_BRIDGE_QUIET_MS, CTX_BRIDGE_TIMEOUT_MS, type CloudMedia, type CloudMessage } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import type { PluginContext } from "../plugins/sdk/types";
 import { fillMedia, keepTurnMedia } from "./media";
@@ -39,7 +39,8 @@ const idOf = (gateway: string, mid: string) => `${gateway}:${mid}`;
 export async function watchBridge(store: WatchStore<BridgeWatch>, ctx: PluginContext, w: BridgeWatchInput, now = Date.now()): Promise<void> {
   const id = idOf(w.gateway, w.mid);
   const doing = store.list().find((x) => x.id === id)?.doing;
-  const soon = now + (w.media?.length ? MEDIA_SOON_MS : stepOf(0, stepsOf(w)));
+  // 逐条回调的网关第一次 2 分钟就取: final 丢了时上游不在跑就能落定, 不等 5 分钟兜底
+  const soon = now + (w.media?.length ? MEDIA_SOON_MS : w.push ? CTX_BRIDGE_IDLE_MS : stepOf(0, stepsOf(w)));
   const poll = w.done ? undefined : soon;
   store.put({ ...w, id, poll, next: soon, tries: 0, errors: 0, ...(doing ? { doing } : {}) });
   await rearm(store, ctx, TIMER_BRIDGE);
@@ -71,7 +72,7 @@ export async function preWatchBridge(store: WatchStore<BridgeWatch>, ctx: Plugin
 /**
  * 闹钟到点: 先把待存的附件存成群文件换掉回合卡上的占位 (暂时取不到的留着占位退避再取, 10 分钟取不到才写没取到),
  * 再逐条取会话, 游标之后写完的回复经 ctx.bridgeMore 按顺序接上回合卡 (#687, 每接一条先记游标, 不重复), 还在生成的那条推成动态经 ctx.bridgeDoing 写上 (#712);
- * 碰到下一条用户消息, 30 分钟没新回复 (逐条回调的网关 6 小时, 等它的 final) 或游标对不上就不再取会话, 附件都有结果后停 (ctx.bridgeEnd); 回合已不在盯梢 (令牌结束) 或连续取不到立即停, 否则退避。pre 行回合落定或超时就停。
+ * 碰到下一条用户消息, 30 分钟没新回复 (逐条回调的网关等它的 final, 上游不在跑时安静 2 分钟, 在跑时 6 小时) 或游标对不上就不再取会话, 附件都有结果后停 (ctx.bridgeEnd); 回合已不在盯梢 (令牌结束) 或连续取不到立即停, 否则退避。pre 行回合落定或超时就停。
  */
 export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<BridgeWatch>, ctx: PluginContext, now = Date.now()): Promise<void> {
   const core = ctx.core() as Core;
@@ -123,6 +124,7 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
       }
       let done = !!w.done;
       let tries = w.tries;
+      let idleAt: number | undefined;
       if (pollDue && !gone) {
         const list = await svc.messages(w.gateway, w.agentId, scope);
         const r = repliesAfter(list, w.cur);
@@ -137,9 +139,12 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
             break;
           }
         }
-        // 逐条回调的网关不按 30 分钟静默停: 它还在跑就会再回调, 停了会把隔很久的回复丢掉 (#776)
-        if (r.user || r.lost || w.final || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
-        else doing ||= liveOf(list, cur.cur);
+        // 逐条回调的网关不按 30 分钟静默停: 它还在跑就会再回调, 停了会把隔很久的回复丢掉 (#776); 不在跑时 final 丢了也不干等, 安静 2 分钟就落定
+        const live = liveOf(list, cur.cur);
+        const idle = !!w.push && !live;
+        if (r.user || r.lost || w.final || (idle && now - cur.seen >= CTX_BRIDGE_IDLE_MS) || now - cur.seen >= (w.push ? CTX_BRIDGE_PUSH_QUIET_MS : CTX_BRIDGE_QUIET_MS)) done = true;
+        else doing ||= live;
+        if (idle) idleAt = cur.seen + CTX_BRIDGE_IDLE_MS;
         tries = r.replies.length ? 0 : w.tries + 1;
       }
       if (gone || (done && !pending.length)) {
@@ -152,7 +157,7 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
         mediaAt = undefined;
         mediaTries = 0;
       } else mediaAt ??= now + stepOf(mediaTries, MEDIA_STEPS_S);
-      const poll = done ? undefined : pollDue ? now + stepOf(tries, stepsOf(w)) : (w.poll ?? w.next);
+      const poll = done ? undefined : pollDue ? Math.min(now + stepOf(tries, stepsOf(w)), idleAt ?? Infinity) : (w.poll ?? w.next);
       const next = Math.min(poll ?? Infinity, mediaAt ?? Infinity);
       store.put({ ...cur, media: pending, tries, errors: 0, poll, mediaAt, mediaTries, done, next });
     } catch (e) {
@@ -161,7 +166,8 @@ export async function fireBridge(svcOf: (uid: string) => Svc, store: WatchStore<
         console.warn("桥接盯梢连续取不到, 停止:", e);
         await end();
       } else {
-        const at = now + stepOf(w.tries + 1, stepsOf(w));
+        // final 已到只差取最后几条: 按 1 分钟重取, 连续取不到就落定, 不按 5 分钟退避让卡转半小时
+        const at = now + stepOf(w.tries + 1, w.final ? STEPS_S : stepsOf(w));
         const poll = w.done ? undefined : at;
         store.put({ ...cur, media: pending, errors, tries: w.tries + 1, poll, next: Math.min(poll ?? at, pending.length ? (cur.mediaAt ?? at) : at) });
       }

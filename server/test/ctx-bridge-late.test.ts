@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_BRIDGE_TIMEOUT_MS, ctxBridgeTurnOpen, ctxBridgeWork, ctxMention, ctxWorkOf, type CloudMessage, type CtxGrantTarget, type EventInput, type MentionDeliveries, type MsgCard, type Project } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_IDLE_MS, CTX_BRIDGE_TIMEOUT_MS, ctxBridgeTurnOpen, ctxBridgeWork, ctxMention, ctxWorkOf, type CloudMessage, type CtxGrantTarget, type EventInput, type MentionDeliveries, type MsgCard, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
-import { TIMER_BRIDGE, fireBridge, preWatchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
+import { BRIDGE_PUSH_POLL_MS, TIMER_BRIDGE, fireBridge, preWatchBridge, type BridgeWatch } from "../src/cloud-agent/bridge-watch";
 import { normalizeMessage } from "../src/cloud-agent/render";
 import { WatchStore } from "../src/cloud-agent/watch";
 import { bridge as bridgeHook } from "../src/cloud-agent/webhook";
@@ -57,7 +57,7 @@ function setup() {
   const hook = (body: Record<string, unknown>) => bridgeHook(svc as never, hub as never, t.core as never, "gw", { type: "message.completed", replyTo: "m1", botId: "a1", ...body }, sent);
   const mine = (id: string) => t.store.groupBefore(G1, Number.MAX_SAFE_INTEGER, 50).filter((e) => e.source?.id === `ctx:${id}`);
   const work = (now = Date.now()) => ctx.workEntries(G1).map((e) => ctxWorkOf(e, now));
-  return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
+  return { ...t, ctx, grant, say, status, wstore: store, alarms, pctx, add, msgs, svc, hook, mine, work, fire: (at: number) => fireBridge(() => svc as never, store, pctx, at) };
 }
 
 test("协议: 网关说还在跑 (forwarded 的 done) 时等回调的截止从那时再算, 不翻超时", () => {
@@ -123,4 +123,94 @@ test("已判出错 (网关 interrupted 且当时没在跑) 后同一 replyTo 又
   assert.match(JSON.stringify(cards.map((e) => e.data.card)), /其实做完了/, "迟到的回复不再被吞掉");
   assert.ok(cards.every((e) => (e.data.card as MsgCard).state !== "error"), "卡不再挂着出错");
   assert.equal((await t.status(seq))[0]!.state, "replied");
+});
+
+// 网关的 final 丢了或迟迟不到: 盯梢见上游不在跑且安静 2 分钟就落定, 不转圈 6 小时
+const cardOf = (t: ReturnType<typeof setup>, id: string) => t.mine(id)[0]!.data.card as MsgCard;
+
+test("逐条回调没等到 final: 上游已不在跑, 最后一条回复后安静 2 分钟就落定回合, 群里不再工作中", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  const seq = await t.say(hark, "@Hark 查一下");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "做完了");
+  const t0 = Date.now();
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  assert.deepEqual(t.work().map((w) => w.state), ["working"], "首条回调后进盯梢");
+  const wake = t.alarms[TIMER_BRIDGE]!;
+  assert.ok(wake <= Date.now() + CTX_BRIDGE_IDLE_MS && wake >= t0 + CTX_BRIDGE_IDLE_MS, "2 分钟后就取一次看上游还在不在跑, 不等 5 分钟兜底");
+  await t.fire(wake);
+  assert.equal(t.wstore.list().length, 0, "上游不在跑且安静 2 分钟: 落定, 不等 final");
+  assert.deepEqual(t.work(), [], "状态行里它消失");
+  assert.equal(cardOf(t, hark).state, "done", "回合卡定稿");
+  assert.equal((await t.status(seq))[0]!.state, "replied");
+  assert.equal(t.alarms[TIMER_BRIDGE], undefined);
+});
+
+test("逐条回调: 上游还在跑 (有进行中的块) 时不按 2 分钟落定, 照旧等; 跑完写完最后一条后安静 2 分钟才落定", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 做个大活");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "收到, 开始做");
+  t.add("r2", "assistant", "", true);
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  const t1 = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(t1);
+  assert.equal(t.wstore.list().length, 1, "还在跑: 接着盯");
+  assert.deepEqual(t.work(t1).map((w) => w.state), ["working"]);
+  assert.match(t.work(t1)[0]!.live ?? "", /web_search/);
+  assert.equal(t.alarms[TIMER_BRIDGE], t1 + BRIDGE_PUSH_POLL_MS, "还在跑时只按 5 分钟兜底取");
+  const t2 = t1 + BRIDGE_PUSH_POLL_MS;
+  await t.fire(t2);
+  assert.equal(t.wstore.list().length, 1, "过了 2 分钟仍在跑也不落定");
+  t.msgs[2] = normalizeMessage({ id: "r2", role: "assistant", text: "做完了", createdAt: 3 });
+  const t3 = t.alarms[TIMER_BRIDGE]!;
+  await t.fire(t3);
+  assert.match(JSON.stringify(cardOf(t, hark).parts), /做完了/, "最后一条接上卡");
+  assert.equal(t.wstore.list().length, 1, "刚写完还不落定 (留 2 分钟给紧跟着的下一条)");
+  assert.equal(t.alarms[TIMER_BRIDGE], t3 + CTX_BRIDGE_IDLE_MS, "不在跑时 2 分钟后再看一次");
+  await t.fire(t3 + CTX_BRIDGE_IDLE_MS);
+  assert.equal(t.wstore.list().length, 0, "安静 2 分钟且不在跑: 落定");
+  assert.equal(cardOf(t, hark).state, "done");
+});
+
+test("逐条回调: final 到了照旧马上落定, 不等 2 分钟", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 查一下");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "先看");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  t.add("r2", "assistant", "好了");
+  const now = Date.now() + 1000;
+  assert.equal(await t.hook({ status: "done", messageId: "r2", final: true }), true);
+  assert.ok(t.alarms[TIMER_BRIDGE]! <= now, "final 叫醒盯梢立即取");
+  await t.fire(now);
+  assert.match(JSON.stringify(cardOf(t, hark).parts), /好了/);
+  assert.equal(t.wstore.list().length, 0, "final: 取完就停");
+  assert.equal(cardOf(t, hark).state, "done");
+});
+
+test("final 到了但取会话失败 (网关读上游出错): 1 分钟一次重取, 连续取不到就落定, 不按 5 分钟退避转圈半小时", async () => {
+  const t = setup();
+  const hark = await t.grant();
+  await t.say(hark, "@Hark 查一下");
+  t.add("m1", "user", "转发");
+  t.add("r1", "assistant", "先看");
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: false }), true);
+  t.svc.messages = async () => {
+    throw new Error("网关读上游失败");
+  };
+  let at = Date.now() + 1000;
+  assert.equal(await t.hook({ status: "done", messageId: "r1", final: true }), true);
+  for (let i = 0; i < 4; i++) {
+    await t.fire(at);
+    assert.equal(t.wstore.list().length, 1, "还在重取");
+    assert.equal(t.alarms[TIMER_BRIDGE], at + 60_000, "final 之后 1 分钟一次");
+    at = t.alarms[TIMER_BRIDGE]!;
+  }
+  await t.fire(at);
+  assert.equal(t.wstore.list().length, 0, "连续取不到: 落定");
+  assert.equal(cardOf(t, hark).state, "done");
 });

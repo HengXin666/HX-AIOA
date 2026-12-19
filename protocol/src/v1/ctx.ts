@@ -188,6 +188,8 @@ export const CTX_WORK_SHOW_MS = 2 * 60_000;
 export const CTX_BRIDGE_QUIET_MS = 30 * 60_000;
 // 逐条回调的网关 (#756, #776): 上游还在跑就会接着回调, 长任务的回复可能隔几十分钟, 不按 30 分钟静默停; 只在 final, 下一条用户消息, 或这么久没新回复时停
 export const CTX_BRIDGE_PUSH_QUIET_MS = 6 * 60 * 60_000;
+// 逐条回调的网关 final 丢了或迟迟不到时: 盯梢取会话见上游已不在跑 (没有进行中的块), 最后一条回复后安静这么久就落定回合, 不干等 final 或 6 小时
+export const CTX_BRIDGE_IDLE_MS = 2 * 60_000;
 // 桥接调度 (#723): 每把令牌最多这么多个群同时在跑 (有等回调的转发), 其余先来先到排队; 共用一个上游对话的接法只有 1 个
 export const CTX_BRIDGE_SLOTS = 3;
 export const ctxQueueText = (n: number): string => `排队中 第${n}`;
