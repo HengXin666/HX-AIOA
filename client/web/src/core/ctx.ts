@@ -5,6 +5,7 @@ import {
   PATH_CTX_FILTER,
   PATH_CTX_FILTERS,
   PATH_CTX_GRANT,
+  PATH_CTX_GRANT_RESET,
   PATH_CTX_GRANTS,
   type AgentFeatured,
   type AgentTemplate,
@@ -17,6 +18,7 @@ import {
   type CtxGrantCreate,
   type CtxGrantIssued,
   type CtxGrantPatch,
+  type CtxGrantReset,
   type CtxGrants,
 } from "@hx-aioa/protocol";
 import { useEffect, useSyncExternalStore } from "react";
@@ -68,6 +70,14 @@ class CtxStore {
   }
 
   /** 群资料里管理已接入的 Agent (#641): 改回复归档或接的账号, 本群在读缓存跟着换。 */
+  /** 桥接 Agent 重置 (#811): 新开对话重发接入语, 本地令牌表换成新的; 群里在读名单的目标跟着换。 */
+  async resetBot(channel: string, id: string): Promise<CtxGrant> {
+    const { grant } = await api<CtxGrantReset>(fill(PATH_CTX_GRANT_RESET, id), body("POST", {}));
+    this.set({ grants: (this.snap.grants ?? []).map((g) => (g.id === id ? grant : g)) });
+    this.rooms.delete(channel);
+    return grant;
+  }
+
   async patchBot(channel: string, id: string, p: CtxGrantPatch): Promise<void> {
     await this.patchGrant(id, p);
     // 头像由服务端解析 (#711), 显示名由服务端消歧 (#757): 换了重读本群在读拿新的 face 与 name

@@ -1,4 +1,4 @@
-import { CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget } from "@hx-aioa/protocol";
+import { BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
@@ -60,6 +60,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
   const [ask, setAsk] = useState<CtxGrantTarget | null | undefined>(undefined);
   const [on, setOn] = useState(archiveOn(bot));
   const [feed, setFeed] = useState(feedOn(bot));
+  const [resetting, setResetting] = useState(false);
   useEffect(() => {
     setTarget(bot.target);
     setOn(archiveOn(bot));
@@ -161,8 +162,35 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
         {bot.kind === "cloud-user" && (
           <KitRow size="sm" lines={2} title={CTX_FEED} sub={CTX_FEED_SUB} actions={<Switch size="sm" className={SWITCH_ON} aria-label={CTX_FEED} checked={feed} onCheckedChange={flipFeed} />} />
         )}
+        {/* 桥接 Agent 重置 (#811): 新开对话重发接入语, 旧对话保留 */}
+        {bot.mode === "bridge" && !!target?.accountId && (
+          <KitRow
+            size="sm"
+            lines={2}
+            title={BRIDGE_RESET}
+            sub={BRIDGE_RESET_SUB}
+            actions={
+              <Button type="button" size="sm" variant="outline" onClick={() => setResetting(true)}>
+                {BRIDGE_RESET}
+              </Button>
+            }
+          />
+        )}
       </KitRowGroup>
     </KitOverlay>
+    <KitConfirm
+      open={resetting}
+      onOpenChange={setResetting}
+      title={bridgeResetTitle(bot.name)}
+      description={BRIDGE_RESET_DESC}
+      action={BRIDGE_RESET}
+      onConfirm={async () => {
+        const g = await ctx.resetBot(channel, id);
+        if (g.target) setTarget(g.target);
+        setResetting(false);
+        kitToast.success(BRIDGE_RESET_DONE);
+      }}
+    />
     <KitConfirm
       open={ask !== undefined}
       onOpenChange={(open) => !open && setAsk(undefined)}
