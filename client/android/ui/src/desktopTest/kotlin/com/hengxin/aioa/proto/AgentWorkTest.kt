@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -41,13 +42,13 @@ class AgentWorkTest {
         assertTrue(FX.length() > 0)
         for (c in FX.objects()) {
             val name = c.getString("name")
-            val got = workOf(c.getJSONObject("input"))
+            val found = workOf(c.getJSONObject("input"))
             val want = c.optJSONObject("expect")
             if (want == null) {
-                assertNull(got, name)
+                assertNull(found, name)
                 continue
             }
-            assertTrue(got != null, name)
+            val got = assertNotNull(found, name)
             val ratio = want.opt("ratio") as? Number
             assertEquals(ratio == null, got.ratio == null, "$name: ratio 有无")
             if (ratio != null) assertEquals(ratio.toDouble(), got.ratio!!.toDouble(), RATIO_EPS, "$name: ratio")
@@ -60,7 +61,7 @@ class AgentWorkTest {
     @Test
     fun 卡收了回到原样() {
         val open = ProgressCard(12, "Codex", "working", step = ProgressStep(1, 4), at = 10)
-        assertTrue(AgentWorks.of("ctx:a", open, null, emptyList()) != null)
+        assertNotNull(AgentWorks.of("ctx:a", open, null, emptyList()))
         assertNull(AgentWorks.of("ctx:a", open, null, listOf("ctx:a" to open.copy(state = "done", at = 20))), "同一个 issue 合入收卡后不再显示")
         assertNull(AgentWorks.of("ctx:a", open.copy(state = "done"), null, emptyList()))
     }

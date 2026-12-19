@@ -73,6 +73,7 @@ import com.hengxin.aioa.proto.Mentions
 import com.hengxin.aioa.proto.notifyLabel
 import com.hengxin.aioa.proto.quoteMention
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -82,6 +83,7 @@ import java.io.File
 private const val MENTION_PAGES = 20
 private const val NOTICE_LINES = 8
 private const val ME_ID = "me"
+private const val CTX_REFRESH_MS = 60_000L
 // 待办插件迁移后群里 Agent 的 plugin 是新 id, 没升级的服务端仍是旧 id
 private val TODO_PLUGINS = setOf(com.hengxin.aioa.Constants.TODO_PLUGIN, "todo")
 private val KNOWN_VIEWS = setOf(VIEW_CHAT, VIEW_MAIL, VIEW_FEED)
@@ -120,8 +122,10 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 外接令牌 (#266): 本群在读的外接机器人 (服务端按可见, 过期与群开关筛过); 群资料变了重拉, 资料卡里改了名字或头像 (#757) 也重拉
     var ctxVersion by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, open, meta?.updated, meta?.ctx, ctxVersion) {
-        value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull()
+        value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull() ?: value
     }
+    // 在读名单里的此刻进度 (#807) 不随消息推来: 页面开着时每分钟重读一次 (同 Web), 读失败留着上一份
+    LaunchedEffect(open) { while (true) { delay(CTX_REFRESH_MS); ctxVersion++ } }
     val ctxBots = ctxRoom?.bots.orEmpty()
     // 定时巡群的候选也带服务端解析的 face (#711), 与消息头像同一个
     val candidates = remember(meta, members, ctxRoom) {
@@ -184,6 +188,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var bench by rememberSaveable(open) { mutableStateOf<String?>(null) }
     // 点投递状态开的临时对话 (#661)
     var chatWith by remember { mutableStateOf<Pair<com.hengxin.aioa.proto.MentionDelivery, String>?>(null) }
+    // 工作中胶囊的弹层 (#789) 与从弹层一行开的临时对话
+    var pillOpen by remember { mutableStateOf(false) }
+    var talkWith by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
     BackHandler(enabled = room.picked != null) { room.picked = null }
     BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
 
@@ -302,7 +309,9 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val tasks = model.tasksIn(open)
     // 输入框上方的工作轨 (#712, 同 Web ChatAgentRail): 工作中的桥接 Agent 与它此刻在做什么; 画在这里的不再进上面的工作轨
     val working = if (model.online) g.presence.workRail(open, now) else emptyList()
-    val workRail = working.takeIf { it.isNotEmpty() }?.let { w -> ChatRail(w.map { Who(it.id, it.name, WhoKind.Agent, colorOf(it.id)) }, w.joinToString(" · ") { it.text }, w.first().id) }
+    // 卡在做 / 需要你看的 Agent 这会儿没在线动态也进胶囊 (#789, 切点 ui.chat.agent.work)
+    val pill = if (model.online) com.hengxin.aioa.ui.ctx.workPill(working, ctxBots, com.hengxin.aioa.ui.ctx.threadCards(g.messages)) else emptyList()
+    val workRail = pill.takeIf { it.isNotEmpty() }?.let { p -> ChatRail(p.map { Who(it.id, it.name, WhoKind.Agent, colorOf(it.id)) }, workPillText(p), p.firstOrNull { it.running }?.id) }
     val rail = railOf(agentsHere, listening, typingWho?.takeIf { t -> working.none { it.id == t.id } }, tasks.firstOrNull { it.state == com.hengxin.aioa.Constants.TASK_RUNNING })
     bench?.let { id -> TaskBench(model, id) { bench = null }; return }
     val todoGroup = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true
@@ -339,7 +348,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             },
             composerTop = {
                 val q = atQuery
-                if (q == null && picked == null && other == null) workRail?.let { ChatWorkRail(it, { ctxOpen = true }, face = { w -> rememberAgentFace(owners[w.id]?.face) }) }
+                if (q == null && picked == null && other == null) workRail?.let { ChatWorkRail(it, { pillOpen = true }, face = { w -> rememberAgentFace(owners[w.id]?.face) }) }
                 // 等你批准的任务 (归到本会话的): 卡在坞上方, 一次一张
                 if (q == null && picked == null && other == null) tasks.firstOrNull { it.approval(null) != null }?.let { t ->
                     TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
@@ -358,6 +367,10 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         )
     }
     if (ctxOpen) ContextSheet(model, open, agentsHere, ctxItems, meta?.canTune != false) { ctxOpen = false }
+    if (pillOpen && pill.isNotEmpty()) com.hengxin.aioa.kit.KitOverlay({ pillOpen = false }, com.hengxin.aioa.kit.KitOverlayKind.Sheet) {
+        WorkPillView(pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
+    }
+    talkWith?.let { b -> AgentChatSheet(b, b.name, null) { talkWith = null } }
     if (moreOpen) ActionSheet(
         meta?.title ?: open,
         listOfNotNull(

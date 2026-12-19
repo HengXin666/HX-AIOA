@@ -8,6 +8,13 @@ import com.hengxin.aioa.proto.CtxPerm
 import com.hengxin.aioa.proto.CtxScope
 import com.hengxin.aioa.proto.CtxScopeKind
 import com.hengxin.aioa.ui.chat.MentionTarget
+import com.hengxin.aioa.proto.AgentWorks
+import com.hengxin.aioa.proto.ProgressCard
+import com.hengxin.aioa.proto.ProgressCards
+import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.proto.WorkRailItem
+import com.hengxin.aioa.ui.chat.WorkPillRow
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -21,6 +28,7 @@ const val TEXT_FILTER = "过滤器"
 const val TEXT_TOKEN = "令牌"
 const val TEXT_NO_FILTER = "不过滤"
 private const val DAY_MS = 86_400_000L
+private const val WORKING = "working"
 
 /** 外接令牌页里的一层: 根是两个页签, 上面叠过滤器编辑; 颁发在会话输入卡 + 与群成员的 + (#534 #565)。 */
 sealed interface CtxView {
@@ -97,9 +105,9 @@ fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentK
 
 /**
  * 成员栏里的 Agent (#661, 同 Web RailAgents): 群里全部, 与 @ 候选同一批: 定时巡群在前 (按名字认在听), 再是外接令牌 (没接入的只给接入人);
- * 状态按在听 / 处理中, 不收 @ 的另标只读 (AgentKinds.railTag)。listening 是在听的 id 与名字。
+ * 状态按在听 / 处理中, 不收 @ 的另标只读 (AgentKinds.railTag)。listening 是在听的 id 与名字; cards 是已加载消息里的进度卡, 已接入的带它在做的活 (#789)。
  */
-fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>, busy: Set<String>): List<com.hengxin.aioa.ui.chat.RailAgent> {
+fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>, busy: Set<String>, cards: List<Pair<String, ProgressCard>> = emptyList()): List<com.hengxin.aioa.ui.chat.RailAgent> {
     val k = com.hengxin.aioa.proto.AgentKinds
     val polls = room.polls.map { p ->
         com.hengxin.aioa.ui.chat.RailAgent(
@@ -111,6 +119,26 @@ fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>,
         com.hengxin.aioa.ui.chat.RailAgent(
             b.id, b.name, k.railSub(b.kind, b.issuer.name), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, b.id in busy, b.id in listening),
             b.face, tag = k.railTag(b.joined, b.canMention, b.mode).takeIf { b.joined },
+            work = if (b.joined) AgentWorks.of(b.id, b.card, b.progress, cards) else null,
         )
+    }
+}
+
+/** 已加载消息里的进度卡与发送者 (切点 ui.chat.agent.work 的入参之一, 同 Web useThreadCards); 卡换内容是同一条消息原地更新, 这里总是最新的。 */
+fun threadCards(msgs: List<ServerFrame.Msg>): List<Pair<String, ProgressCard>> =
+    msgs.mapNotNull { m -> m.sid?.takeIf { m.deleted == null && m.progress != null }?.let { sid -> runCatching { ProgressCards.parse(JSONObject(m.progress!!)) }.getOrNull()?.let { sid to it } } }
+
+/**
+ * 工作中胶囊的行 (#789, 同 Web Conversation agentRail): 在线状态里在干活的 Agent, 加上卡在做 / 需要你看的已接入 Agent (这会儿没在线动态也列);
+ * 每行带它在本群做的活, live 动态去掉名字后交给 agentWorkOf。
+ */
+fun workPill(working: List<WorkRailItem>, bots: List<CtxChatBot>, cards: List<Pair<String, ProgressCard>>): List<WorkPillRow> {
+    val idle = bots.filter { b -> b.joined && working.none { it.id == b.id } }.map { WorkRailItem(it.id, it.name, "", false) }
+    return (working.map { it to true } + idle.map { it to false }).mapNotNull { (r, running) ->
+        val bot = bots.firstOrNull { it.id == r.id }
+        val live = if (r.live) r.text.removePrefix(r.name).trimStart(':', '：', ' ') else null
+        val work = AgentWorks.of(r.id, bot?.card, bot?.progress, cards, live)
+        if (!running && (work == null || !AgentWorks.busy(work))) null
+        else WorkPillRow(r.id, r.name, r.text, work, running || work?.key == WORKING, bot?.face ?: com.hengxin.aioa.proto.AgentFace())
     }
 }

@@ -1,0 +1,112 @@
+package com.hengxin.aioa.ui.chat
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.KitRow
+import com.hengxin.aioa.kit.KitRowGroup
+import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.Point
+import com.hengxin.aioa.kit.ProgressBar
+import com.hengxin.aioa.kit.SheetHeader
+import com.hengxin.aioa.kit.Text
+import com.hengxin.aioa.kit.TopBarSquare
+import com.hengxin.aioa.kit.color
+import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.proto.AgentFace
+import com.hengxin.aioa.proto.AgentWork
+import com.hengxin.aioa.proto.AgentWorks
+import com.hengxin.aioa.proto.FaceTag
+import com.hengxin.aioa.ui.groupinfo.faceBrand
+
+// 工作中胶囊的弹层与成员行里 Agent 在做的活 (#789, 切点 ui.chat.agent.work, 同 Web chat/AgentWork.tsx): 只依赖 kit 与 proto, App 与截图测试画同一份
+const val POINT_WORK_PILL = "ui.chat.work.pill"
+private val FACE = 40.dp
+// 进度条定宽 (同 Web #799): 各行同长, 不随行尾标签变
+private val BAR_W = 128.dp
+private const val TITLE = "工作中"
+private const val CLOSE = "关闭"
+
+/** 胶囊里的一个 Agent: text 是在线状态的一行 ("名字: 此刻动态" / "名字 工作中", 只有卡时为空), work 是它在本群做的活, running 是此刻在干活。 */
+data class WorkPillRow(val id: String, val name: String, val text: String, val work: AgentWork?, val running: Boolean, val face: AgentFace = AgentFace())
+
+/** 胶囊上那一行字: 有在线动态写动态, 只有卡的写 "名字 状态词"。 */
+fun workPillText(rows: List<WorkPillRow>): String = rows.joinToString(" · ") { r -> r.text.ifEmpty { "${r.name} ${r.work?.state?.text ?: TITLE}" } }
+
+private fun toneOf(t: FaceTag): KitTone = KitTone.entries.firstOrNull { it.key == t.tone } ?: KitTone.Default
+
+/** 状态标签 (工作中 蓝且呼吸, 需要你看 黄)。 */
+fun workTag(w: AgentWork, t: FaceTag = w.state): KitTag = KitTag(t.text, toneOf(t), live = AgentWorks.live(w))
+
+/** 细进度条, 与状态同色, 各行同宽。 */
+@Composable
+fun AgentWorkBar(w: AgentWork, modifier: Modifier = Modifier) {
+    val r = w.ratio ?: return
+    Box(modifier.width(BAR_W)) { ProgressBar(r, toneOf(w.state).color(Aioa.colors.text)) }
+}
+
+/** 弹层一行的下半: #N 标题 (最多两行, 点了开 issue), 细进度条与第 n/m 步, 有 PR 时行尾 #PR (点了开 PR), 最下一行最近检查点或此刻动态。 */
+@Composable
+fun AgentWorkDetail(w: AgentWork) {
+    val c = Aioa.colors
+    val uri = LocalUriHandler.current
+    Point(AgentWorks.POINT) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(w.title, c.text, 13, w.url?.let { u -> Modifier.pointerTap { uri.openUri(u) } } ?: Modifier, weight = FontWeight.Medium, maxLines = 2)
+            if (w.step != null || w.pr != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AgentWorkBar(w)
+                w.step?.let { Text(it, c.textSecondary, 12) }
+                Spacer(Modifier.weight(1f))
+                w.pr?.let { p -> HxButton("#${p.number}", { uri.openUri(p.url) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Xs, icon = "git-pull-request") }
+            }
+            (w.note ?: w.stepTitle)?.let { Text(it, c.textSecondary, 12) }
+        }
+    }
+}
+
+/**
+ * 切点 ui.chat.work.pill 的弹层内容 (#773 #789, 同 Web ChatAgentRail): 每个在干活或卡在做 / 需要你看的 Agent 一行, 头像, 名字, 行尾状态标签;
+ * 有活时下面是 AgentWorkDetail, 没有时次行写此刻动态; 点一行开和它的临时对话。App 用 KitOverlay 底部弹层包它。
+ */
+@Composable
+fun WorkPillView(rows: List<WorkPillRow>, onOpen: ((WorkPillRow) -> Unit)?, onClose: () -> Unit, modifier: Modifier = Modifier, photo: @Composable (String?) -> ImageBitmap? = { null }) {
+    Point(POINT_WORK_PILL) {
+        Column(modifier.fillMaxWidth()) {
+            SheetHeader(TITLE, action = { TopBarSquare("x", onClose, label = CLOSE) })
+            KitRowGroup(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                rows.forEach { r ->
+                    val w = r.work
+                    val detail: (@Composable ColumnScope.() -> Unit)? = if (w == null) null else ({ AgentWorkDetail(w) })
+                    val open: (() -> Unit)? = if (onOpen == null) null else ({ onOpen(r) })
+                    KitRow(
+                        r.name, if (w == null) r.text.removePrefix(r.name).trimStart(':', '：', ' ').ifEmpty { TITLE } else "",
+                        subLines = 2, tags = listOfNotNull(w?.let(::workTag)),
+                        lead = { KitAvatar(r.id, FACE, Face.Agent(faceBrand(r.face), photo(r.face.avatar))) },
+                        below = detail,
+                        onClick = open,
+                    )
+                }
+            }
+        }
+    }
+}
