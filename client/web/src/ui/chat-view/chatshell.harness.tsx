@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, PATH_AVATAR, PATH_SETTINGS, PATH_WORKFLOW_RUNS } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, PATH_AVATAR, PATH_SETTINGS } from "@hx-aioa/protocol";
 import { link } from "../../core/link";
 import { presence } from "../../core/presence";
 import { useEffect, useState } from "react";
@@ -9,7 +9,6 @@ import { MOCK_ME, MOCK_NOW, MOCK_USERS } from "../../core/projects-mock";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
-import { mockFlowRuns } from "../agent/flow/flow-mock";
 
 // ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料; &work=1 本群两个与别的群一个 Agent 在工作 (#773 输入框左上角胶囊与侧栏左下角全局进度)
 const params = new URLSearchParams(location.search);
@@ -45,7 +44,6 @@ const MESSAGES = [
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
-  if (path === PATH_WORKFLOW_RUNS) return mockFlowRuns(params.get("flow") !== "off");
   if (path.includes(`/chats/${CH}/messages`)) return { messages: MESSAGES, head: seq };
   // 与服务端 brief 同形: 设了头像才带 avatar; 小雨没设头像 (#462 看中性人形)
   if (path.includes(`/chats/${CH}/members`)) return { members: MEMBERS.map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: MOCK_NOW, ...(u.id === NO_FACE ? {} : { avatar: u.avatar }) })) };
@@ -62,7 +60,7 @@ async function boot(): Promise<void> {
   await projects.reload();
   projects.enter("j:product");
   await chats.loadChats().catch(() => undefined);
-  location.hash = params.has("flow") ? "#/agent/flow" : `#/chat/${CH}`;
+  location.hash = `#/chat/${CH}`;
   if (params.has("work")) {
     presence.attach();
     const due = Date.now() + CTX_BRIDGE_TIMEOUT_MS;

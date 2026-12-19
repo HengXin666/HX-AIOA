@@ -16,6 +16,7 @@ import { checkNotes, primeNotes } from "../../core/release-notes";
 import { mockNotes } from "../../core/release-notes-mock";
 import { promptsRoute } from "./prompts-mock";
 import { sendersRoute } from "../chat/senders-mock";
+import { flowsRoute } from "../workflow/flows-mock";
 
 // ?mock=settings: 整个外壳 (应用侧栏 + 栏), 主人账号, 默认 #/me/prompts (#393 验收截图)。
 // &update=auto|manual 顶部新版本条 (#760), &feed 灌一份总览快照 (需要我 / 进行中有数, #736), &side=icon 侧栏收起;
@@ -29,7 +30,7 @@ const RUNNING = { id: "t2", title: "整理本周 issue", agent: "Claude Code", s
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
-  const r = promptsRoute(path, init, url) ?? sendersRoute(path, init) ?? adminRoute(path, init, url) ?? overviewRoute(path);
+  const r = promptsRoute(path, init, url) ?? flowsRoute(path) ?? sendersRoute(path, init) ?? adminRoute(path, init, url) ?? overviewRoute(path);
   if (r === undefined && (init?.method === "PUT" || init?.method === "PATCH")) return {};
   return r;
 });

@@ -60,7 +60,10 @@ export type EventData = {
   remind?: RemindInfo;
   // 派活进度卡 (#612 P11, progress-card.ts): 只由服务端填写, 同一张卡换内容时同 id 重发
   progress?: ProgressCard;
+  // 工作流步骤 (#819, workflow.ts): 只由服务端填写; fresh 表示这一步 @ 的 Agent 在新对话里做
+  flow?: FlowMark;
 };
+export type FlowMark = { run: string; node: string; fresh?: boolean };
 export type ReportData = {
   title: string;
   summary?: string;

@@ -17,20 +17,12 @@ type Ask = { task: TaskSnapshot; option: PromptOption };
 
 // 编程工作台 (#126) 单独一个包, 进 #/agent/gui 才加载
 const AgentGui = lazy(() => import("./gui"));
-// 云 Agent 工作流 (#806) 带蓝图编辑器, 单独一个包, 进 #/agent/flow 才加载
-const FlowPage = lazy(() => import("./flow/FlowPage"));
 
 export default function AgentArea(props: AreaProps) {
   if (props.loc.path[0] === "gui")
     return (
       <Suspense fallback={null}>
         <AgentGui {...props} />
-      </Suspense>
-    );
-  if (props.loc.path[0] === "flow")
-    return (
-      <Suspense fallback={null}>
-        <FlowPage />
       </Suspense>
     );
   return <AgentHome />;

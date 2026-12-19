@@ -26,7 +26,7 @@ import {
   useSidebar,
 } from "@hx/ui/ui/sidebar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
-import { Activity, ChevronDown, ChevronRight, LayoutDashboard, LayoutGrid, MessageSquare, Moon, Search, Server, Settings, Sun, UserRound, Workflow, type LucideIcon } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, LayoutDashboard, LayoutGrid, MessageSquare, Moon, Search, Server, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useCallback, useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useLinkState, useUser } from "../../app/hooks";
 import { topBar, useTopBar } from "../../core/topbar";
@@ -185,7 +185,6 @@ export function AppSidebar({ area, resize }: { area: AreaId; resize?: SidebarRes
         <Section id="work" label="工作台">
           <SidebarMenu>
             <InboxItem />
-            <FlowItem active={area === "agent" && loc.path[0] === "flow"} />
             <Tree n={res} subs={resSubs} active={area === "res" || (area === "overview" && loc.path[0] === SERVERS.path[0])} icons={icons} onEdit={editOf} />
             <Tree n={plug} subs={plugSubs} active={area === "plugins"} icons={icons} onEdit={editOf} />
           </SidebarMenu>
@@ -291,20 +290,6 @@ function Tree({ n, subs, active, icons, onEdit }: { n: NavItem; subs: Sub[]; act
         </CollapsibleContent>
       </SidebarMenuItem>
     </Collapsible>
-  );
-}
-
-// 工作流 (#806): 云 Agent 的阶段图与评审运行, 进 Agent 栏的 flow 页
-function FlowItem({ active }: { active: boolean }) {
-  return (
-    <SidebarMenuItem>
-      <SidebarMenuButton asChild tooltip="工作流" isActive={active}>
-        <a href={link("agent", "flow")}>
-          <Workflow />
-          <span>工作流</span>
-        </a>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
   );
 }
 

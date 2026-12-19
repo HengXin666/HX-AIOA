@@ -400,6 +400,12 @@
     "server/src/workflow/store.ts": "agent.workflow.start",
     "server/src/workflow/points.ts": "agent.workflow.start",
     "server/src/workflow/hook.ts": "agent.workflow.start",
+    "server/src/workflow/flow-store.ts": "workflow.run.start",
+    "server/src/workflow/flow-api.ts": "workflow.run.start",
+    "server/src/workflow/flow-run.ts": "workflow.step.dispatch",
+    "client/web/src/core/flows.ts": "workflow.run.start",
+    "client/web/src/ui/workflow/flow-model.ts": "workflow.step.dispatch",
+    "client/web/src/ui/workflow/flows-mock.ts": "workflow.run.start",
     "server/src/gh/pr-comment.ts": "vcs.pr.comment"
   },
   "raise": {

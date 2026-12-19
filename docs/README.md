@@ -34,6 +34,7 @@
 | [translate.md](features/translate.md) | 翻译: 微软 F0, 分段, 缓存, 每月自动停止 |
 | [sharing.md](features/sharing.md) | 共享: 插件资源按邀请给别的账号 (待办分区), 内核共享面板, 限额与安全边界 (#204) |
 | [review-node.md](features/review-node.md) | 独立评审节点: PR 打开或推新提交时新开桥接云 Agent 会话评审, 评论回 PR, 需改回滚作者, 第 3 次告警 (#769) |
+| [workflow.md](features/workflow.md) | 用户工作流: 群资料或设置里编排, 每个 Agent 节点选本群桥接云 Agent 写提示词, 运行时在群里依次 @, 上一步回复传给下一步 (#819) |
 | [gh.md](features/gh.md) | GitHub 授权插件: 服务端保管令牌, 仓库范围, Agent 代办 issue, 待办与 issue 同步, 外部接入 (MCP) |
 | [github-quota.md](features/github-quota.md) | GitHub Actions 额度: 本月全局与分仓库分钟, 侧栏 / 底部岛入口, 缺权限说明, 缓存与成本 (#766) |
 | [feed.md](features/feed.md) | 统一推送卡片: feed 格式, 信息流展示, 用过 / 失效标记 |

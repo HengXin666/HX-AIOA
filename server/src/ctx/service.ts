@@ -2,7 +2,7 @@ import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedO
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
-import { fileOf, mediaOf } from "../files/store";
+import { mediaOf } from "../files/store";
 import { sendFrame } from "../sockets";
 import { groupOf } from "../store";
 import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR_CTX_TOKEN, SECOND_MS } from "./constants";
@@ -14,7 +14,9 @@ import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { CtxReader } from "./view";
-import { postInTurn, routeSupplements, supplementText } from "./supplement";
+import { TURN_KEY, attachedFiles, dropSelfMention, ownSessions, postInTurn, routeSupplements, supplementText } from "./supplement";
+export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
+import { flowSettled } from "../workflow/flow-run";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -23,23 +25,11 @@ const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
 // 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
 const SESSION_TITLE_SEP = " · ";
-/** 范围令牌接了账号才能每群新开对话; 单群令牌与只给了 Agent 的接法都进接入时那一个。 */
-export const ownSessions = (g: CtxGrant): boolean => g.scope.kind !== "room" && !!g.target?.accountId;
-const RE_SPECIAL = /[.*+?^${}()|[\]\\]/g;
-// 桥接一回合正文那条消息的 dedupeKey 前缀 (加 @ 那条的 seq)
-const TURN_KEY = "bridge:";
 // 回合卡卡头: 那条 @ 开头的 @名字 去掉; 取不到正文时的标题
 const LEAD_MENTIONS = /^(@\S+\s*)+/;
 const TURN_TITLE = "回复";
-/** 转给它的正文: 只 @ 了它自己时去掉 "@名字" (按整个名字, 后面须是空白, 标点或结尾, "@Hark2" 与不带 @ 的同名文字都不算); 还 @ 了别人 (others) 时原样。 */
-export const dropSelfMention = (text: string, name: string, others = false): string => (others ? text : text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=$|[\\s,.!?，。:：])\\s*`, "g"), "").trim());
-
-/** 要随 @ 转过去的附件 (#691): 这条消息自带的, 加上它直接引用的同群那条带的 (客户端发图时不能同时 @, 引用图片再 @ 是带图的常见做法)。 */
-export function attachedFiles(core: Core, ev: Envelope): FileRef[] {
-  const quoted = ev.reply ? core.store.bySeq(ev.reply.seq) : null;
-  const refs = [fileOf(ev), quoted && groupOf(quoted) === groupOf(ev) ? fileOf(quoted) : undefined];
-  return refs.filter((f): f is FileRef => Boolean(f));
-}
+// 工作流 (#819) 发的 @ 带 flow 标记, fresh 的进新对话
+const flowMark = (ev: Envelope) => (ev.kind === "event" ? ev.data.flow : undefined);
 
 /** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function fires(rd: CtxReader, ev: Envelope): boolean {
@@ -92,8 +82,9 @@ export class CtxService {
     return cur.count <= max;
   }
 
-  /** 落库后调用: 只看 mentions 里的 ctx:<id>, 其余消息直接返回; 正文是 "做 #N" 的先过派活切点 (#612 P11), 没人接再照普通 @ 送达。 */
-  onSaved(ev: Envelope): void {
+  /** 落库后调用: 只看 mentions 里的 ctx:<id>, 其余消息直接返回; 正文是 "做 #N" 的先过派活切点 (#612 P11), 没人接再照普通 @ 送达。工作流的 @ (带 flow 标记, #819) 由工作流记下等待后以 flow 为真再调。 */
+  onSaved(ev: Envelope, flow = false): void {
+    if (flowMark(ev) && !flow) return;
     const ids = new Set((ev.mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)));
     const cmd = ids.size && !ev.deleted ? parseDispatch(legacyText(ev)) : null;
     for (const id of ids) {
@@ -115,7 +106,7 @@ export class CtxService {
     let handled = false;
     try {
       const files = attachedFiles(core, ev);
-      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: supplement ? supplementText(core, ev) : legacyText(ev), ...(files.length ? { files } : {}) })).handled;
+      handled = (await forwardMention(core, { grant: rd.grant, channel: groupOf(ev) ?? "", seq: ev.seq, by: senderUid(core, ev) ?? "", text: supplement ? supplementText(core, ev) : legacyText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) })).handled;
     } catch (e) {
       console.error("桥接转发出错:", e);
     }
@@ -123,7 +114,7 @@ export class CtxService {
   }
 
   /** 切点 agent.mention.forward 的 core: 接了网关账号就以接入人身份发过去, 正文写明谁在哪个群 @ 它 (提示词 agent-mention-forward), 图片附件随 media 带上; 发不出去记失败。先过调度 agent.bridge.admit (#723), 不放行就排队; 范围令牌每群一个对话。 */
-  async forward(x: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[] }): Promise<{ handled: boolean; messageId?: string }> {
+  async forward(x: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[]; fresh?: boolean }): Promise<{ handled: boolean; messageId?: string }> {
     const g = x.grant;
     const t = g.target;
     if (!t) return { handled: false };
@@ -151,13 +142,14 @@ export class CtxService {
     const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
     // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段 (parts) 同一对话只在第一次或变了时带
     const s = own ? this.store.session(g.id, x.channel) : null;
-    const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
+    // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合
+    const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
     const parts = this.store.toSay(g.id, t.gateway, to.projectId, await workspacesDraft(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope), x.channel);
     const room = core.chats.chat(x.channel)?.title || x.channel;
     const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: parts.ws, roomId: x.channel, scope: parts.scope });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}) });
-      this.store.landed(parts, out.projectId ?? to.projectId, own ? { room: x.channel, accountId: out.accountId ?? t.accountId!, ...(s ? { was: s.projectId } : {}) } : undefined);
+      if (!x.fresh || own) this.store.landed(parts, out.projectId ?? to.projectId, own ? { room: x.channel, accountId: out.accountId ?? t.accountId!, ...(s ? { was: s.projectId } : {}) } : undefined);
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
       // 排过队的: 回合卡上的 "排队中" 换回工作中
       if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
@@ -166,6 +158,7 @@ export class CtxService {
       console.warn("桥接转发失败:", e);
       this.store.bridge({ ...row, state: "failed", reason: bridgeFailReason("sendFail", e instanceof Error ? e.message : String(e)), done: Date.now() });
       void this.pump(g.id);
+      await flowSettled(this.core(), row, "error");
       return { handled: true };
     } finally {
       await this.rework(x.channel);
@@ -205,10 +198,11 @@ export class CtxService {
     if (g.expires <= Date.now() || !ev || ev.deleted) {
       this.store.bridge({ ...b, state: "failed", reason: MENTION_REASON.gone, done: Date.now() });
       await this.rework(b.room);
+      await flowSettled(this.core(), b, "error");
       return;
     }
     const files = attachedFiles(core, ev);
-    await forwardMention(core, { grant: g, channel: b.room, seq: b.seq, by: senderUid(core, ev) ?? "", text: legacyText(ev), ...(files.length ? { files } : {}) });
+    await forwardMention(core, { grant: g, channel: b.room, seq: b.seq, by: senderUid(core, ev) ?? "", text: legacyText(ev), ...(files.length ? { files } : {}), ...(flowMark(ev)?.fresh ? { fresh: true } : {}) });
   }
 
   /** 排队位次 (#723): 按群先来先到排第几, 变了才写进转发记录并改回合卡 (还没卡时开张) 与状态行。 */
@@ -238,14 +232,18 @@ export class CtxService {
     if (g.expires <= Date.now()) {
       this.store.bridgeDone(b, "replied", "");
       await this.rework(b.room);
+      await flowSettled(this.core(), b, "error");
       return true;
     }
     this.store.bridgeDone(b, ok ? "watching" : "failed", ok ? "" : bridgeFailReason("replyFail", err));
     try {
       // 首段没发出去就不盯 (免得群里只见后续不见开头)
-      if (!(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok) this.store.bridgeEnd(b);
+      const lost = !(await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok, step: { op: "append", parts }, ...(ok ? {} : { text: err }) })).posted && ok;
+      if (lost) this.store.bridgeEnd(b);
       // 出错: 回调前因动态开张的回合卡 (#712) 落定成出错, 没有卡什么也不发
       if (!ok) await replyMention(this.core(), { grant: g, channel: b.room, seq: b.seq, ok: true, step: { op: "settle", state: "error" } });
+      // 首段没发出或出错, 这一回合就此落定 (工作流 #819 跟着推进)
+      if (lost || !ok) await flowSettled(this.core(), b, "error");
     } finally {
       await this.rework(b.room);
       void this.pump(g.id);
@@ -316,6 +314,7 @@ export class CtxService {
     this.store.bridgeEnd(b);
     await this.rework(b.room);
     void this.pump(b.gid);
+    await flowSettled(this.core(), b, state);
   }
 
   /** 在线状态推帧时取本群桥接 Agent 的工作状态条目 (#681); DO 刚起来第一次取时按表重建, 重建完再推。 */

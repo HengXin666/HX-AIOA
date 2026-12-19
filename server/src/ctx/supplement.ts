@@ -1,4 +1,5 @@
-import { CTX_MENTION_PREFIX, ctxHearsMention, ctxMention, ctxSourceId, parseMsgCard, type CtxGrant, type Envelope, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxHearsMention, ctxMention, ctxSourceId, parseMsgCard, type CtxGrant, type Envelope, type FileRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
+import { fileOf } from "../files/store";
 import { hopOf, senderUid } from "../bots";
 import type { Core } from "../core";
 import { legacyText } from "../legacy";
@@ -12,6 +13,22 @@ import { CtxReader } from "./view";
 // 转过去走 agent.mention.forward, 正文开头标明是补充并带上引用的那条
 export const SUPPLEMENT_MARK = "补充";
 const QUOTE_MAX = 80;
+
+/** 范围令牌接了账号才能每群新开对话; 单群令牌与只给了 Agent 的接法都进接入时那一个。 */
+export const ownSessions = (g: CtxGrant): boolean => g.scope.kind !== "room" && !!g.target?.accountId;
+const RE_SPECIAL = /[.*+?^${}()|[\]\\]/g;
+// 桥接一回合正文那条消息的 dedupeKey 前缀 (加 @ 那条的 seq)
+export const TURN_KEY = "bridge:";
+
+/** 转给它的正文: 只 @ 了它自己时去掉 "@名字" (按整个名字, 后面须是空白, 标点或结尾, "@Hark2" 与不带 @ 的同名文字都不算); 还 @ 了别人 (others) 时原样。 */
+export const dropSelfMention = (text: string, name: string, others = false): string => (others ? text : text.replace(new RegExp(`@${name.replace(RE_SPECIAL, "\\$&")}(?=$|[\\s,.!?，。:：])\\s*`, "g"), "").trim());
+
+/** 要随 @ 转过去的附件 (#691): 这条消息自带的, 加上它直接引用的同群那条带的 (客户端发图时不能同时 @, 引用图片再 @ 是带图的常见做法)。 */
+export function attachedFiles(core: Core, ev: Envelope): FileRef[] {
+  const quoted = ev.reply ? core.store.bySeq(ev.reply.seq) : null;
+  const refs = [fileOf(ev), quoted && groupOf(quoted) === groupOf(ev) ? fileOf(quoted) : undefined];
+  return refs.filter((f): f is FileRef => Boolean(f));
+}
 
 /** 落库后: 被引用那条里 @ 的与发它的外接令牌 (去掉这条已 @ 的 skip), 逐个问切点, 算补充且照 @ 的门槛听得到的交给 route。 */
 export async function routeSupplements(core: Core, ev: Envelope, skip: Set<string>, route: (rd: CtxReader) => Promise<void>): Promise<void> {
@@ -89,4 +106,16 @@ export async function turnTarget(core: Core, g: CtxGrant, room: string, seq: num
 export async function postInTurn(core: Core, g: CtxGrant, room: string, seq: number, title: string, prefix: string, step: TurnStep): Promise<boolean> {
   const t = await turnTarget(core, g, room, seq, title, prefix);
   return postTurn(core, g, room, t.key, step, t.head, t.anchor);
+}
+
+/** 一回合的最后一条回复: 回合卡 (含拆出的几张) 里最后一段正文。 */
+export function turnOutput(core: Core, gid: string, seq: number, prefix: string): string {
+  const key = `${ctxSourceId(gid)}|${prefix}${seq}`;
+  let last = "";
+  for (let i = 0; i < CARD_SLOTS; i++) {
+    const ev = core.store.byDedupe(i ? `${key}#${i + 1}` : key);
+    const card = ev && !ev.deleted && ev.kind === "event" ? ev.data.card : undefined;
+    for (const p of card?.parts ?? []) if (p.type === "markdown" && p.text.trim()) last = p.text;
+  }
+  return last;
 }
