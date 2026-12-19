@@ -40,9 +40,6 @@ import com.hengxin.aioa.kit.KIT_ALBUM_MAX
 import com.hengxin.aioa.kit.KitAlbum
 import com.hengxin.aioa.kit.KitAlbumTile
 import com.hengxin.aioa.kit.KitFold
-import com.hengxin.aioa.kit.KitGlow
-import com.hengxin.aioa.kit.KitGlowLook
-import com.hengxin.aioa.kit.KitGlowTrigger
 import com.hengxin.aioa.kit.KitImage
 import com.hengxin.aioa.kit.KitImageViewer
 import com.hengxin.aioa.kit.KitNotice
@@ -234,7 +231,7 @@ private fun TurnBody(card: MsgCard, face: MsgCardFace, slots: TurnSlots, now: Lo
             SubBubble {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Spinner(LIVE_DOT, c.accent)
-                    Box(Modifier.weight(1f, fill = false)) { KitGlow(trigger = KitGlowTrigger.Always, look = KitGlowLook.Ink) { Text(live, fg, 14) } }
+                    Box(Modifier.weight(1f, fill = false)) { Text(live, fg, 14) }
                     face.liveAt?.let { Text(MsgCards.timeText(it, now), c.textSecondary, TIME_SP) }
                 }
             }

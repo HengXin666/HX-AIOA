@@ -9,6 +9,7 @@ import type {
   GithubHistoryKind,
   GithubHistoryResult,
   GithubQuotaResult,
+  GithubTokenSource,
   GithubRepoDetail,
   GithubReposResult,
   GithubSyncResult,
@@ -73,6 +74,8 @@ export class GithubAcct {
     readonly uid: string,
     private readonly tokenFn: () => Promise<string | undefined>,
     private readonly sfx = "",
+    // 令牌来源 (#780): 额度读不到账单时指引不同 (自己绑定的 / 部署兜底的)
+    private readonly sourceFn: () => GithubTokenSource = () => "bound",
   ) {
     this.store = new GithubStore(sql, sfx);
     this.activityStore = new ActivityStore(sql, sfx);
@@ -319,7 +322,7 @@ export class GithubAcct {
   async quota(fresh: boolean, now = Date.now()): Promise<GithubQuotaResult | null> {
     const token = await this.tokenFn();
     if (!token) return null;
-    return cfCached(`gh-quota${this.sfx}`, fresh ? QUOTA_FRESH_MS : QUOTA_CACHE_MS, now, async () => fetchQuota(token, await this.tracked(), now));
+    return cfCached(`gh-quota${this.sfx}`, fresh ? QUOTA_FRESH_MS : QUOTA_CACHE_MS, now, async () => fetchQuota(token, await this.tracked(), now, this.sourceFn()));
   }
 
   private async loadBranches(token: string, days: number, now: number): Promise<GithubBranchesResult> {

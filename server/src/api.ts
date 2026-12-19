@@ -69,6 +69,7 @@ import { stampGuide } from "./agent-sync";
 import { handleHook } from "./hooks";
 import { handleCloudAgentHook } from "./cloud-agent/webhook";
 import { handleHxoaPush } from "./hxoa/push";
+import { handleWorkflowHook, isWorkflowHook } from "./workflow/hook";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 import { toMsgFrame } from "./legacy";
 
@@ -129,6 +130,8 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     if (cloudHook && req.method === POST) return await handleCloudAgentHook(core, req, cloudHook[1] ?? "");
     const hxoaPush = HXOA_PUSH_RE.exec(url.pathname);
     if (hxoaPush && req.method === POST) return await handleHxoaPush(core, req, decodeURIComponent(hxoaPush[1] ?? ""));
+    // 评审节点 (#769) 同理: 不认 bearer, 按 WORKFLOW_HOOK_SECRET 验签
+    if (isWorkflowHook(req, url)) return await handleWorkflowHook(core, req);
     if (isCtxPath(url.pathname)) return await handleCtx(core, req, url);
     const who = pre ?? (await principalOf(core, req, url));
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));

@@ -3,7 +3,7 @@ import { StateDot, ToolCall, type StateDotState, type ToolStatus } from "@hx/ui/
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
-import { Download, ScrollText } from "lucide-react";
+import { Download, ScrollText, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../../core/auth";
 import { LOCALE } from "../../core/constants";
@@ -260,10 +260,9 @@ function TurnThread({ parts, live, liveAt, now }: { parts: MsgCardPart[]; live?:
       ))}
       {live && (
         <li className="aioa-msg-bubble flex w-fit max-w-full min-w-0 items-center gap-2 px-3.5 py-2 text-sm" data-slot="turn-live">
-          <StateDot state="ongoing" size={14} className="shrink-0" />
-          <KitGlow trigger="always" look="ink" className="min-w-0 truncate">
-            {live}
-          </KitGlow>
+          {/* 进行中转圈 (#778) */}
+          <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-sem-info motion-reduce:animate-none" data-turn-spin="" />
+          <span className="min-w-0 truncate text-sem-text">{live}</span>
           {liveAt ? <span className="shrink-0 text-[11px] text-sem-text-muted tabular-nums">{turnTime(liveAt, now)}</span> : null}
         </li>
       )}

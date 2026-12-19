@@ -115,8 +115,7 @@ fun PersonFace(uid: String, name: String, size: Dp, modifier: Modifier = Modifie
         val id = known ?: sid.takeIf { !mine }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) ?: UserFaces.of(context, it) } }
         value = id?.let { Avatars.load(context, it) }
     }
-    // 没设头像按 uid 组合二次元头像 (#757, 同 Web PersonAvatar 的 seed)
-    KitAvatar(uid, size, Face.Person(img), modifier)
+    KitAvatar(name, size, Face.Person(img), modifier)
 }
 
 /**

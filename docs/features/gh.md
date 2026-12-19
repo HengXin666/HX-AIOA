@@ -36,6 +36,7 @@ GitHub 上授权的仓库是上限, `PUT /api/v1/gh/rules` 再收窄 (`GhRules`)
 - 插件清单在 `requires` / `optional` 里声明了 `service:gh.issues` (旧清单的 `deps` 写了 `gh` 也算) 的插件, 其 Agent 默认可用; 其他 Agent 默认不可用。`PUT /api/v1/gh/agents/{keyId} { "allowed": bool }` 单独开关。子号与外部接入密钥一律不可用。
 - 接口 (主人或获准的 Agent): `GET|POST /api/v1/gh/issues/{owner}/{name}` (列出 / 新建, 新建可带 `parent` 挂到父 issue, 带 `todo: { channel, id }` 顺手关联待办), `GET|PATCH .../{number}`, `POST .../{number}/comments`, `POST .../{number}/sub`。
 - 每次操作记一笔 (`GET /api/v1/gh` 的 `ops`, 最近 50 条)。没授权 409, 仓库没放行或没权限 403, 错误里写明怎么放行。
+- 切点 `vcs.pr.comment` (#769) 上挂一层: 这个账号授权了, 启用了插件且仓库在放行范围里就以它的令牌发 PR 评论, 否则 `next()`; 独立评审节点以评审令牌颁发人的授权发评审 ([review-node.md](review-node.md))。
 
 ## 待办与 issue 同步
 

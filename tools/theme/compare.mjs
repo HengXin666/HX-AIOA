@@ -2,6 +2,11 @@
 const entries = (o) => Object.entries(o).filter(([k]) => !k.startsWith("$"));
 export const MODES = ["light", "dark"];
 // 两端色值每个通道差不超过这个算相同 (oklch 换算的舍入)
+const PAL_REF = /^([A-Z]\w*)\.(\w+)$/;
+const pal = (theme, v) => {
+  const m = PAL_REF.exec(v);
+  return m ? (theme.android.palette[m[1]]?.[m[2]] ?? v) : v;
+};
 const TOLERANCE = 2;
 
 const hex2 = (n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0").toUpperCase();
@@ -36,7 +41,7 @@ function resolver(vars) {
 /** Web: HX-UI 皮肤的变量, 叠 AIOA 自己的变量与皮肤覆盖, 语义令牌取 web.vars 的第一个变量。 */
 export function webColors(theme, hx, skin, mode) {
   const vars = { ...hx.skins[skin][mode] };
-  const put = (o) => entries(o ?? {}).forEach(([k, v]) => (vars[k.replace(/^--/, "")] = v));
+  const put = (o) => entries(o ?? {}).forEach(([k, v]) => (vars[k.replace(/^--/, "")] = pal(theme, v)));
   put(theme.web.root);
   put(theme.web.skins[skin]?.all);
   put(theme.web.skins[skin]?.[mode]);

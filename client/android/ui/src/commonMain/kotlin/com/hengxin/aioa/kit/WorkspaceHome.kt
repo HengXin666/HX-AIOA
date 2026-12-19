@@ -59,10 +59,10 @@ private const val TRACK_ALPHA = 0.12f
 
 /**
  * 首页顶栏: 左边写当前项目名 (overline 是它上方的小字, 如所在工作区), 右边圆形头像 (点进我)。
- * 头像只收账号头像图 photo; 没有时按 seed (账号 uid, 没给用 name) 画二次元头像 (#757, 同 KitAvatar 兜底), 不收别的内容, 免得又塞回首字或图标占位。lead 是项目名左边的项目图标 (#411, 私聊不给)。
+ * 头像只收账号头像图 photo; 没有时画中性人形 (#462), 不收别的内容, 免得又塞回首字或图标占位。lead 是项目名左边的项目图标 (#411, 私聊不给)。
  */
 @Composable
-fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, name: String, modifier: Modifier = Modifier, overline: String? = null, lead: (@Composable () -> Unit)? = null, seed: String = name) {
+fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, name: String, modifier: Modifier = Modifier, overline: String? = null, lead: (@Composable () -> Unit)? = null) {
     Row(modifier.fillMaxWidth().height(HEAD_H).padding(horizontal = PAGE_MARGIN), verticalAlignment = Alignment.CenterVertically) {
         if (lead != null) {
             lead()
@@ -74,7 +74,7 @@ fun HomeTopBar(title: String, onAvatar: () -> Unit, photo: ImageBitmap?, name: S
         }
         Box(Modifier.testTag(HOME_AVATAR_TAG).size(AVATAR).clip(CircleShape).iconButton("我", onAvatar, keepChildren = true).liuliPress(onAvatar)) {
             if (photo != null) Image(photo, name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else AnimeFace(seed, AVATAR)
+            else FaceGlyph(AVATAR)
         }
     }
 }

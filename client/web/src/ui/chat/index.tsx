@@ -12,6 +12,8 @@ import type { AgentTab } from "./AgentPage";
 import { SETTINGS_SEGS } from "../project/routes";
 import { parseInfo } from "./info/model";
 import { KitQuiet } from "../kit";
+// 群信息页 ("更多", #412 #784) 不懒加载: 右栏已静态引它 (Hero), 懒加载只换来点 "更多" 时详情区整块空着等一帧再整页弹出
+import InfoPage from "./info/InfoPage";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
@@ -19,7 +21,6 @@ const AgentPage = lazy(() => import("./AgentPage").then((m) => ({ default: m.Age
 const MailView = lazy(() => import("./mail/MailView"));
 const InspectorPane = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
 const SettingsPane = lazy(() => import("../project/SettingsPane"));
-const InfoPage = lazy(() => import("./info/InfoPage"));
 const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
 
 // 会话列表宽: 随窗口夹在 260-320 (飞书 / 企业微信电脑版的列表宽), 可拖到 240-420, 记本机
@@ -75,11 +76,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
     </Suspense>
   );
   const info = channel ? parseInfo(loc.path) : null;
-  const infoView = info && (
-    <Suspense fallback={null}>
-      <InfoPage key={info.channel} channel={info.channel} page={info.page} />
-    </Suspense>
-  );
+  const infoView = info && <InfoPage key={info.channel} channel={info.channel} page={info.page} />;
   const settingsView = settings && (
     <Suspense fallback={null}>
       <SettingsPane key={settings.id} seg={settings.seg} id={settings.id} />

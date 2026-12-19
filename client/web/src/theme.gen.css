@@ -49,3 +49,24 @@
 :root {
   --aioa-accent: var(--brand);
 }
+/* 深色 (#780): 不再用纯黑, 与安卓同一组冷调深灰 (色板名指 android.palette, 生成时解析), 任何皮肤下都生效 */
+.dark[data-theme="ink"],
+.dark [data-theme="ink"] {
+  --background: #1D2127;
+  --sidebar: #181C22;
+  --card: #25292F;
+  --popover: #25292F;
+  --muted: #2F333A;
+  --secondary: #2F333A;
+  --accent: #2F333A;
+  --sidebar-accent: #2F333A;
+  --multica-hover: #2F333A;
+  --multica-selected: #3B3F45;
+  --border: #363940;
+  --sidebar-border: #363940;
+  --multica-edge: #363940;
+  --input: #3B3F45;
+  --ring: #4F535A;
+  --foreground: #EDEEF2;
+  --muted-foreground: #ACB1BA;
+}

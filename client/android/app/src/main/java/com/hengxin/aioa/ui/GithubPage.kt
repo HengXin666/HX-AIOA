@@ -35,9 +35,9 @@ fun GhRefreshBox(refreshing: Boolean, onRefresh: () -> Unit, content: @Composabl
     PullToRefreshBox(refreshing, onRefresh, Modifier.fillMaxSize()) { content() }
 }
 
-/** GitHub 列表页: 汇总 + 每个仓库一张卡; 右上角同步, 下拉刷新, 返回键回上一页。 */
+/** GitHub 列表页: 顶部 Actions 额度行 (#780, 点进额度子页), 汇总 + 每个仓库一张卡; 右上角同步, 下拉刷新, 返回键回上一页。 */
 @Composable
-fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Unit, onPick: () -> Unit, onAddSource: () -> Unit) {
+fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Unit, onPick: () -> Unit, openQuota: (() -> Unit)? = null, onAddSource: () -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         state.refreshIfStale(withRecent = true)
@@ -50,6 +50,7 @@ fun GithubPage(state: GithubState, onBack: () -> Unit, openRepo: (String) -> Uni
     GhRefreshBox(state.refreshing && state.loaded, { state.refresh(withRecent = true); state.mine.loadToday(); state.mine.loadDaily(); state.branches.load(true) }) {
         SubPage(GITHUB_TITLE, onBack, (if (state.syncing) "同步中..." else "同步") to sync, icon = "refresh-cw", busy = state.syncing) {
             state.error?.let { ErrorCard(it) }
+            openQuota?.let { com.hengxin.aioa.ui.res.GhQuotaEntry(it, card = true) }
             GithubHeatCard(state)
             if (state.repos.isNotEmpty()) {
                 CiRateCard(

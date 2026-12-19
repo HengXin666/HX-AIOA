@@ -6,6 +6,7 @@ import { GH_ROUTES } from "./api";
 import { ghExpiryCheck } from "./expiry";
 import { ghUsers } from "./gate";
 import { GhHub } from "./hub";
+import { GH_ASPECTS } from "./pr-comment";
 import { ghNet } from "./net";
 import type { GhService } from "./service";
 
@@ -41,5 +42,7 @@ export const ghPlugin = defineServerPlugin({
       return { auth: () => svc.auth(), token: () => svc.token(), call: (path, init) => svc.call(path, init), withToken: <T>(fn: (token: string) => Promise<T>) => svc.withToken(fn) };
     },
   },
+  // PR 评论 (#769): 独立评审节点以评审令牌颁发人的授权发
+  aspects: GH_ASPECTS,
   purge: (hub, uid) => hub.purge(uid),
 });
