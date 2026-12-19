@@ -23,7 +23,8 @@ import { useQuotaQueue } from "./quotaQueue";
 import { useCloudStream } from "./stream";
 import { kitToast } from "../kit/feedback";
 import { err } from "./util";
-import { KitLoading, KitQuiet, KitConfirm } from "../kit";
+import { CaBoundary, friendly, msgOf } from "./errors";
+import { KitError, KitLoading, KitQuiet, KitConfirm } from "../kit";
 
 type Ask = { kind: "group"; account?: CloudAccount } | { kind: "drop"; group: CloudAgentGroup };
 const ASIDE_WIDTH = 300;
@@ -42,6 +43,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const [off, setOff] = useState(false);
   const [gw, setGw] = useState(() => localStorage.getItem(STORAGE_CA_GATEWAY) ?? "");
   const [list, setList] = useState<CloudAccountList | null>(null);
+  // 取不到时的原因 (p12): 网关列表 / 账号列表失败不再当成 "还没有" 或一直转圈, 画出错块带重试
+  const [gwFail, setGwFail] = useState("");
+  const [listFail, setListFail] = useState("");
   const [runs, setRuns] = useState<CloudRun[]>([]);
   const [picked, setPicked] = useState(() => localStorage.getItem(STORAGE_CA_ACCOUNT) ?? "");
   const [session, setSession] = useState("");
@@ -57,7 +61,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const liveSig = useRef("");
   const account = list?.accounts.find((a) => a.id === picked) ?? null;
   // 账号列表先出; 额度按侧栏顺序逐个补, 缓存 15 分钟
-  const { quotas, refresh: loadQuota } = useQuotaQueue(gw, list ? sidebarOrder(list) : [], picked, visible);
+  const { quotas, whys, refresh: loadQuota } = useQuotaQueue(gw, list ? sidebarOrder(list) : [], picked, visible);
 
   const pickGw = (id: string) => {
     setGw(id);
@@ -71,12 +75,20 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
   const loadGws = () =>
     void ca.caGateways().then(
       (l) => {
+        setGwFail("");
         setGws(l);
         if (!l.some((g) => g.id === gw)) pickGw(l[0]?.id ?? "");
       },
-      (e) => (e instanceof ApiError && CA_HIDDEN_STATUS.includes(e.status) ? setOff(true) : (setGws([]), err(e))),
+      (e) => (e instanceof ApiError && CA_HIDDEN_STATUS.includes(e.status) ? setOff(true) : (setGws((g) => g ?? []), setGwFail(msgOf(e)))),
     );
-  const loadList = () => void (gw && ca.caAccounts(gw).then(setList, (e) => (setList({ groups: [], accounts: [] }), err(e))));
+  const loadList = () =>
+    void (
+      gw &&
+      ca.caAccounts(gw).then(
+        (l) => (setListFail(""), setList(l)),
+        (e) => (setList((l) => l ?? { groups: [], accounts: [] }), setListFail(msgOf(e))),
+      )
+    );
   // 一阵 message 事件只重取一两次进行中
   const runsNow = useGated(() => (gw ? ca.caRuns(gw).then(setRuns, () => undefined) : Promise.resolve()), RUNS_GAP_MS, gw);
   const loadRuns = () => void runsNow();
@@ -251,26 +263,43 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
           </SelectContent>
         </Select>
       )}
-      {list && <RunList runs={runs} list={list} onOpen={openRun} />}
-      {list ? <AccountList gateway={gw} list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} /> : <KitLoading />}
+      {list && (
+        <CaBoundary title="最近的回复画不出来" resetKey={runs}>
+          <RunList runs={runs} list={list} onOpen={openRun} />
+        </CaBoundary>
+      )}
+      {listFail && !list?.accounts.length ? (
+        <KitError title="账号列表取不到" reason={friendly(listFail)} onRetry={loadList} />
+      ) : list ? (
+        <CaBoundary title="账号列表画不出来" resetKey={list}>
+          <AccountList gateway={gw} list={list} quotas={quotas} runs={runs} live={live} picked={picked} act={act} />
+        </CaBoundary>
+      ) : (
+        <KitLoading />
+      )}
     </div>
   );
   const infoPane = account && (
-    <AccountInfo
-      gateway={gw}
-      account={account}
-      quota={quotas[account.id]}
-      onRefreshQuota={() => loadQuota(account.id)}
-      proxyRev={proxyRev}
-      onRotate={() => rotateIp(account)}
-      runs={runs}
-      onOpenRun={openRun}
-    />
+    <CaBoundary title="账号信息画不出来" resetKey={`${gw}|${account.id}`}>
+      <AccountInfo
+        gateway={gw}
+        account={account}
+        quota={quotas[account.id]}
+        quotaWhy={whys[account.id]}
+        onRefreshQuota={() => loadQuota(account.id)}
+        proxyRev={proxyRev}
+        onRotate={() => rotateIp(account)}
+        runs={runs}
+        onOpenRun={openRun}
+      />
+    </CaBoundary>
   );
   const wide = layout === "wide";
   const body =
     gws === null ? (
       <KitLoading />
+    ) : gwFail && gws.length === 0 ? (
+      <KitError title="云 Agent 接入取不到" reason={gwFail} onRetry={loadGws} />
     ) : gws.length === 0 ? (
       <KitQuiet
         action={
@@ -296,23 +325,25 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
         }
         detail={
           account ? (
-            <Conversation
-              key={`${gw}|${account.id}`}
-              gateway={gw}
-              account={account}
-              quota={quotas[account.id]}
-              runs={runs}
-              live={live[account.id]}
-              events={events}
-              stream={stream}
-              session={session}
-              onSession={setSession}
-              back={layout === "narrow" ? () => pick("") : undefined}
-              onInfo={wide ? undefined : () => setInfo(true)}
-              onSent={loadRuns}
-              onSettled={() => (loadRuns(), loadQuota(account.id))}
-              onRotate={() => rotateIp(account)}
-            />
+            <CaBoundary title="对话画不出来" resetKey={`${gw}|${account.id}`}>
+              <Conversation
+                key={`${gw}|${account.id}`}
+                gateway={gw}
+                account={account}
+                quota={quotas[account.id]}
+                runs={runs}
+                live={live[account.id]}
+                events={events}
+                stream={stream}
+                session={session}
+                onSession={setSession}
+                back={layout === "narrow" ? () => pick("") : undefined}
+                onInfo={wide ? undefined : () => setInfo(true)}
+                onSent={loadRuns}
+                onSettled={() => (loadRuns(), loadQuota(account.id))}
+                onRotate={() => rotateIp(account)}
+              />
+            </CaBoundary>
           ) : (
             <KitQuiet>{TXT_CA_PICK}</KitQuiet>
           )
@@ -324,7 +355,11 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
       {!(layout === "narrow" && account) && <PageHeader back={back} title={title} sub={current?.base} actions={actions} />}
       <div className="flex min-h-0 flex-1">{body}</div>
-      {manage && <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />}
+      {manage && (
+        <CaBoundary title="接入管理画不出来">
+          <Gateways adding={manage === "add"} onClose={() => setManage("")} onChanged={loadGws} />
+        </CaBoundary>
+      )}
       {!wide && (
         <KitOverlay open={info && Boolean(account)} onClose={() => setInfo(false)} kind="drawer" size="sm" title="账号信息" bodyClass="-mx-4">
           {infoPane}

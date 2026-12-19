@@ -1,17 +1,17 @@
-import { CLOUD_QUOTA_CRIT, CLOUD_QUOTA_WARN, cloudQuotaChip, type CloudAccountQuota, type CloudQuotaMeter } from "@hx-aioa/protocol";
+import { CLOUD_QUOTA_CRIT, CLOUD_QUOTA_WARN, cloudQuotaChip, cloudQuotaOf, type CloudAccountQuota, type CloudQuotaMeter } from "@hx-aioa/protocol";
 import { Gauge } from "lucide-react";
 import { Progress } from "@hx/ui/ui/progress";
 import { PERCENT_MAX } from "./constants";
 import { StatusPill } from "./Status";
 import { short, when } from "./util";
-import { KitLoading } from "../kit";
+import { KitError, KitLoading, KitQuiet } from "../kit";
 
 const usedOf = (m: CloudQuotaMeter) => Math.min(PERCENT_MAX, Math.max(0, m.percent ?? (m.limit > 0 ? (m.used / m.limit) * PERCENT_MAX : 0)));
 const toneOf = (left: number) => (left <= CLOUD_QUOTA_CRIT ? "destructive" : left <= CLOUD_QUOTA_WARN ? "warning" : "default");
 
 /** 最近的重置时间 */
-export function resetOf(q?: CloudAccountQuota | null): number | undefined {
-  const list = (q?.meters ?? []).map((m) => m.resetAt).filter((t): t is number => Boolean(t));
+export function resetOf(raw?: CloudAccountQuota | null): number | undefined {
+  const list = (cloudQuotaOf(raw)?.meters ?? []).map((m) => m.resetAt).filter((t): t is number => Boolean(t));
   return list.length ? Math.min(...list) : undefined;
 }
 
@@ -41,7 +41,9 @@ export type QuotaState = {
 };
 
 /** 侧栏要的: 最紧那项的剩余与分档, 多久后刷新 (短), 悬停时每项的用量与重置时间 */
-export function quotaState(q?: CloudAccountQuota | null, now = Date.now()): QuotaState | null {
+export function quotaState(raw?: CloudAccountQuota | null, now = Date.now()): QuotaState | null {
+  // 网关回的怪形状先整理 (p12), 不然 meters 不是数组时整页崩
+  const q = cloudQuotaOf(raw);
   if (!q || q.error || !q.meters.length) return null;
   const left = (m: CloudQuotaMeter) => (m.resetAt && m.resetAt <= now ? PERCENT_MAX : PERCENT_MAX - usedOf(m));
   const binding = q.meters.reduce((a, b) => (left(b) < left(a) ? b : a));
@@ -83,12 +85,15 @@ function Meter({ m }: { m: CloudQuotaMeter }) {
   );
 }
 
-// 单个账号的套餐与额度; undefined 加载中, null 取不到
-export function AccountQuota({ q }: { q: CloudAccountQuota | null | undefined }) {
-  if (q === undefined) return <KitLoading />;
-  if (q === null) return <p className="text-xs text-muted-foreground">额度暂时取不到</p>;
-  if (q.error) return <p className="text-xs text-destructive">{q.error}</p>;
-  if (!q.meters.length) return <p className="text-xs text-muted-foreground">云端没有给出额度</p>;
+export const TXT_QUOTA_MISSING = "额度暂时取不到";
+export const TXT_QUOTA_ERROR = "云端查额度出错";
+// 单个账号的套餐与额度; undefined 加载中, null 取不到 (why 是原因, 如超时), 三态按 states.md 用 Kit 件
+export function AccountQuota({ q: raw, why, onRetry }: { q: CloudAccountQuota | null | undefined; why?: string; onRetry?: () => void }) {
+  if (raw === undefined) return <KitLoading rows={1} />;
+  const q = cloudQuotaOf(raw);
+  if (q === null) return <KitError title={TXT_QUOTA_MISSING} reason={why} onRetry={onRetry} />;
+  if (q.error) return <KitError title={TXT_QUOTA_ERROR} reason={q.error} onRetry={onRetry} />;
+  if (!q.meters.length) return <KitQuiet>云端没有给出额度。</KitQuiet>;
   return (
     <div className="flex flex-col gap-3">
       {q.meters.map((m) => (
