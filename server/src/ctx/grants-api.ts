@@ -23,6 +23,8 @@ import {
   PATH_CTX_FILTERS,
   PATH_CTX_GRANT,
   PATH_CTX_GRANTS,
+  PATH_CTX_GRANT_RESET,
+  type CtxGrantReset,
   agentSetupLine,
   AGENT_KINDS,
   agentSetupUrl,
@@ -60,10 +62,10 @@ import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
 import { sayConnect, tidy } from "../prompts/connect";
 import { checkTarget, issuerSeesScope, scopeText } from "./access";
-import { grantLogins, grantScope, issueGrant, revokeGrant, deliverConnect } from "./grant-points";
+import { grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, resetBridge } from "./grant-points";
 import type { GrantReq } from "./store";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
-import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_DELIVER, ERR_CTX_TASK } from "./constants";
+import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_DELIVER, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
 const ID_MAX = 64;
@@ -232,6 +234,32 @@ async function deliver(c: ReqCtx, g: CtxGrant, prompt: string): Promise<CtxGrant
   }
 }
 
+/** 桥接重置 (#811, 切点 agent.bridge.reset): 只有接入人; core 要是桥接且记了网关账号, 现铸新令牌渲染接入语, 发到同一账号的新对话, 送到才换令牌与对话并清每群对话; 送不到什么都不改, 502。 */
+async function reset(c: ReqCtx): Promise<Response> {
+  const uid = uidOf(c);
+  const g = c.core.ctx.store.grant(idParam(c));
+  if (!g) throw notFound("外接令牌不存在");
+  if (g.uid !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_RESET_OWNER);
+  const out = await resetBridge(c.core, { grant: g, by: uid, base: baseOf(c.url), now: Date.now() }, (x) => resetCore(c, x.grant, x.now));
+  return json(out satisfies CtxGrantReset);
+}
+
+async function resetCore(c: ReqCtx, g: CtxGrant, now: number): Promise<{ grant: CtxGrant }> {
+  const { mode } = await grantMode(c.core, g);
+  if (mode !== "bridge" || !g.target?.accountId) throw conflict(ERR_CTX_RESET_BRIDGE);
+  const { projectId: _old, ...target } = g.target;
+  const minted = await mintSecret(CTX_TOKEN_PREFIX);
+  let at: { accountId?: string; projectId?: string };
+  try {
+    at = await deliverConnect(c.core, { uid: g.uid, name: g.name, target, prompt: await deliverText(c, g, minted.secret), grant: g });
+  } catch (e) {
+    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const next: CtxGrant = { ...g, target: { ...target, ...at }, delivered: now };
+  c.core.ctx.store.rekey(next, minted.hash);
+  return { grant: next };
+}
+
 function list(c: ReqCtx): Response {
   return json({ grants: c.core.ctx.store.grants(uidOf(c)) });
 }
@@ -288,6 +316,7 @@ export const CTX_GRANT_ROUTES: Route[] = [
   route(GET, PATH_CTX_GRANTS, ROOM, list),
   route(POST, PATH_CTX_GRANTS, ROOM, issue),
   route(DELETE, PATH_CTX_GRANT, ROOM, revoke),
+  route(POST, PATH_CTX_GRANT_RESET, ROOM, reset),
   route(GET, PATH_CTX_FILTERS, ROOM, (c) => json({ filters: c.core.ctx.store.filters(uidOf(c)) })),
   route(PUT, PATH_CTX_FILTER, ROOM, putFilter),
   route(DELETE, PATH_CTX_FILTER, ROOM, delFilter),

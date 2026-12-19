@@ -62,6 +62,8 @@ export const ERR_CTX_NO_WORKSPACE = "这里接不了工作区: 没有可用的�
 export const ERR_CTX_NO_SESSION = "这个 Agent 没有可派活的会话: 只有经工作区映射接入的云 Agent 有";
 // 自动接入 (#645): 网关送不到时的报错前缀与发过去的对话标题
 export const ERR_CTX_DELIVER = "网关没送到";
+export const ERR_CTX_RESET_OWNER = "只有接入它的人能重置";
+export const ERR_CTX_RESET_BRIDGE = "只有接了网关账号的桥接 Agent 能重置";
 export const ERR_CTX_TASK = "任务要是一段文字";
 export const ERR_TARGET_SHAPE = "接入目标要给网关与 Agent";
 export const ERR_TARGET_KIND = "这种 Agent 不能经网关直送, 只能复制一句话";

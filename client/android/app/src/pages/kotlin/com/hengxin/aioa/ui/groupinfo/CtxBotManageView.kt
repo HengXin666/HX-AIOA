@@ -50,6 +50,8 @@ data class CtxBotManageData(
     val archive: Boolean,
     // 回复按信息流展示 (#710), 默认开
     val feed: Boolean = true,
+    // 桥接且记了网关账号 (#811): 出 重置 一行
+    val canReset: Boolean = false,
 )
 
 @Composable
@@ -65,6 +67,7 @@ fun CtxBotManageView(
     face: Face = Face.Agent(null),
     onAvatar: (suspend (KitPicked) -> Unit)? = null,
     onUnface: (() -> Unit)? = null,
+    onReset: () -> Unit = {},
 ) {
     val nameOf = { t: CtxGrantTarget ->
         data.targets.firstOrNull { it.target.gateway == t.gateway && it.target.agentId == t.agentId }
@@ -95,6 +98,7 @@ fun CtxBotManageView(
                 }
                 if (data.cloud) KitRow(AgentKinds.ARCHIVE, AgentKinds.ARCHIVE_SUB, subLines = 2, end = { FlatSwitch(data.archive, !busy, Aioa.colors.info) { onFlip(it) } })
                 if (data.cloud) FeedReplyRow(data.feed, !busy, onFeed)
+                if (data.canReset) KitRow(AgentKinds.BRIDGE_RESET, AgentKinds.BRIDGE_RESET_SUB, subLines = 2, end = { HxButton(AgentKinds.BRIDGE_RESET, onClick = onReset, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, enabled = !busy) })
             }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

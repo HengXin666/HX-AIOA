@@ -46,6 +46,8 @@ export type GrantPoints = {
   // @ 投递状态 (#661): 某群第 seq 条消息 @ 到的外接令牌 id 送没送到; by 是发消息的人 (只有他能查)
   "agent.mention.status": { in: { id: string; channel: string; seq: number; by: string }; out: MentionDelivery };
   // Agent 模式 (#672): 只读 / 桥接 / 读写; 两端右栏, 候选与临时对话的标签, 能不能被 @ 都按它
+  // 桥接 Agent 重置 (#811): by 是操作人, base 是 AIOA 地址; core 换令牌, 同一网关账号新开对话重发接入语, 送到才落库
+  "agent.bridge.reset": { in: { grant: CtxGrant; by: string; base: string; now: number }; out: { grant: CtxGrant } };
   "agent.grant.mode": { in: { grant: CtxGrant }; out: { mode: CtxAgentMode } };
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   // files 是要一起转过去的附件 (#691): 这条消息与它直接引用的那条带的; core 只转其中的图片
@@ -126,6 +128,7 @@ const STATUS = "agent.mention.status";
 const FORWARD = "agent.mention.forward";
 const SUPPLEMENT = "agent.mention.supplement";
 const MODE = "agent.grant.mode";
+const BRIDGE_RESET = "agent.bridge.reset";
 const TRIGGER_DELIVER = "agent.trigger.deliver";
 const REPLY = "agent.mention.reply";
 const BUSY = "agent.mention.work";
@@ -239,6 +242,9 @@ export const generateFace = (core: Core, x: In<typeof FACE_GEN>) => run(core, FA
 
 /** 切点 agent.grant.profile: core 只有颁发令牌的人 (创建者) 能改名字与头像; 插件可放宽 (如群主) 或收紧。 */
 export const grantProfile = (core: Core, x: In<typeof PROFILE>) => run(core, PROFILE, x, async (y) => ({ editable: y.by === y.grant.uid }));
+
+/** 桥接重置 (#811): core 由调用方给 (要渲染接入语, 在 grants-api)。 */
+export const resetBridge = (core: Core, x: In<typeof BRIDGE_RESET>, inner: (y: In<typeof BRIDGE_RESET>) => Promise<Out<typeof BRIDGE_RESET>>) => run(core, BRIDGE_RESET, x, inner);
 
 export const grantMode = (core: Core, grant: CtxGrant) => run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
 

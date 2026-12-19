@@ -46,7 +46,7 @@ const CHAT_SEG = "/chats/";
 const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
 
 const BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, ...(FEED_OFF ? { feed: false } : {}), mode: "bridge", ...(MEMBER ? {} : { canEdit: true }) },
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark", accountId: "acc_hark" }, archive: true, ...(FEED_OFF ? { feed: false } : {}), mode: "bridge", ...(MEMBER ? {} : { canEdit: true }) },
   { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
@@ -110,6 +110,8 @@ mockApi(ME, (path, init) => {
   if (path === PATH_CLOUD_AGENT_QUOTA.replace("{id}", "gw_hark")) return { accounts: [{ accountId: "acc_hark", meters: [{ id: "daily", label: "今日额度", used: 20, limit: 100, unit: "token", percent: 20 }] }], totals: [] };
   // 右栏行菜单 移出群 (#773): 吊销令牌
   if (path.startsWith(PATH_CTX_GRANT.replace("{id}", "")) && init?.method === "DELETE") return {};
+  // 桥接 Agent 重置 (#811): 等一会儿再回, 看得到确认键转圈
+  if (path === `${PATH_CTX_GRANT.replace("{id}", GRANT.id)}/reset` && init?.method === "POST") return new Promise((r) => setTimeout(() => r({ grant: { ...GRANT, target: { ...GRANT.target, projectId: "p_new" } } }), 1500));
   if (path === PATH_CTX_GRANT.replace("{id}", GRANT.id) && init?.method === "PATCH") {
     const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean };
     return { grant: { ...GRANT, ...p } };

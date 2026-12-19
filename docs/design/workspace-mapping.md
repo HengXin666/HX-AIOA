@@ -228,6 +228,7 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.kinds` | 账号 → 种类与产品表 | Hark 标 "在 Hark 对话里发需求, 它在那里回复", `via: manual` | P8 |
 | `agent.session.dispatch` | (会话, 任务, `DispatchMode`) → 发到哪个对话, 先补什么 | `sessionStep`: init / delta / reuse; gateway 发同一 `projectId`, manual 出一行 | P12 |
 | `agent.session.reset` | (会话, 发起人) → 新会话 | `resetSession` (gen + 1), 旧对话保留; gateway 下次派活新开对话发初始化提示; manual 给 "新开一个对话, 发这段初始化提示" | P12 |
+| `agent.bridge.reset` | (授权, 操作人) → 新授权 | core 在 grants-api: 只有接入人, 要桥接且记了网关账号; 新令牌渲染接入语发到同一账号新对话, 送到才换令牌 hash 与 `target.projectId`, 清每群对话; 旧对话保留 | #811 |
 | `ingest.adapt` 来源 `hxoa` | (hxoad 推送) → 心跳 / 令牌事件 | HMAC 校验后更新在线与进度 | P10 |
 | `workspace.presence` | (最后心跳, 现在) → 在线 / 离线 / 未知 | `presenceOf`: 没收到过心跳未知 (轮询), 3 分钟没心跳离线 | P10 |
 | `workspace.card.update` | (卡片, 事件: ckpt / PR 开 / PR 合入) → 新卡片内容或收卡 | 第 8 节的表 | P11 |

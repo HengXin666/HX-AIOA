@@ -125,6 +125,13 @@ export const CTX_ARCHIVE_SUB = "网关回复落定后自动以它的身份发进
 export const CTX_FEED = "回复按信息流展示";
 export const CTX_FEED_SUB = "回复里的条目显示成卡片; 关掉后按原文显示, 已发的不动";
 
+// 桥接 Agent 重置 (#811): 管理弹层一行 + 确认框, 两端照这里写
+export const BRIDGE_RESET = "重置";
+export const BRIDGE_RESET_SUB = "新开一个对话并重发接入语, 避免旧任务的记忆混进来";
+export const BRIDGE_RESET_DESC = "新开一个对话并重发接入语, 旧对话保留, 之后群里交给它的事发到新对话";
+export const BRIDGE_RESET_DONE = "已重置, 接入语已发到新对话";
+export const bridgeResetTitle = (name: string): string => `重置 ${name}?`;
+
 // 一句话接入 (#534): 三种 Agent 都只收这一句, 网页指引由服务端按凭据现算 (种类, 模式, 范围)
 export const PATH_AGENT_SETUP = "/agent-setup/{secret}";
 export const agentSetupUrl = (base: string, secret: string): string => `${base}${PATH_AGENT_SETUP.replace("{secret}", encodeURIComponent(secret))}`;

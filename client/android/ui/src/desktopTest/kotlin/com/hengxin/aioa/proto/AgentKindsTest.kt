@@ -101,6 +101,12 @@ class AgentKindsTest {
         assertTrue("CTX_ARCHIVE_SUB = \"${AgentKinds.ARCHIVE_SUB}\";" in ts, "CTX_ARCHIVE_SUB 与协议不一致")
         assertTrue("CTX_FEED = \"${AgentKinds.FEED}\";" in ts, "CTX_FEED 与协议不一致")
         assertTrue("CTX_FEED_SUB = \"${AgentKinds.FEED_SUB}\";" in ts, "CTX_FEED_SUB 与协议不一致")
+        // 桥接 Agent 重置 (#811)
+        assertTrue("BRIDGE_RESET = \"${AgentKinds.BRIDGE_RESET}\";" in ts, "BRIDGE_RESET 与协议不一致")
+        assertTrue("BRIDGE_RESET_SUB = \"${AgentKinds.BRIDGE_RESET_SUB}\";" in ts, "BRIDGE_RESET_SUB 与协议不一致")
+        assertTrue("BRIDGE_RESET_DESC = \"${AgentKinds.BRIDGE_RESET_DESC}\";" in ts, "BRIDGE_RESET_DESC 与协议不一致")
+        assertTrue("BRIDGE_RESET_DONE = \"${AgentKinds.BRIDGE_RESET_DONE}\";" in ts, "BRIDGE_RESET_DONE 与协议不一致")
+        assertTrue("bridgeResetTitle = (name: string): string => `${AgentKinds.bridgeResetTitle("\${name}")}`;" in ts, "bridgeResetTitle 与协议不一致")
     }
 
     // @ 候选与右栏同一批 (#661, 同协议 ctxBotMentionable / ctxBotTag): 右栏 = 候选 + 只读 + 未接入, 不漏人

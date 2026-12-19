@@ -273,6 +273,13 @@ export class CtxStore {
     return n;
   }
 
+  /** 重置 (#811): 换令牌 hash 与授权体, 清掉每群对话与已带段记录, 下一句 @ 在各群重新开。 */
+  rekey(g: CtxGrant, hash: string): void {
+    this.sql.exec("UPDATE ctx_grant SET hash = ?, body = ? WHERE id = ?", hash, JSON.stringify(g), g.id);
+    this.sql.exec("DELETE FROM ctx_session WHERE gid = ?", g.id);
+    this.sql.exec("DELETE FROM ctx_said WHERE gid = ?", g.id);
+  }
+
   update(g: CtxGrant): void {
     this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
   }

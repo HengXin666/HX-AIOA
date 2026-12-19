@@ -34,6 +34,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
     var busy by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<CtxGrantTarget?>(null) }
     var asking by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
     val id = bot.id.removePrefix(Ctx.MENTION_PREFIX)
     fun apply(t: CtxGrantTarget?) {
         if (busy) return
@@ -82,6 +83,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             target = target,
             archive = archive,
             feed = feed,
+            canReset = bot.mode == "bridge" && target?.accountId != null,
         ),
         busy = busy,
         err = err,
@@ -89,6 +91,7 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
         onPick = { pick(it) },
         onFlip = { flip(it) },
         onFeed = { flipFeed(it) },
+        onReset = { if (!busy) resetting = true },
         // #711: 接入人换头像, 先上传拿 id 再改令牌; 全群 @ 候选, 消息, 成员栏同一张
         face = com.hengxin.aioa.ui.chat.rememberAgentFace(bot.face),
         onAvatar = { img ->
@@ -106,6 +109,20 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
                 }
             }
         },
+    )
+    // 桥接 Agent 重置 (#811): 确认后转圈等服务端新开对话发接入语, 失败原因留在框里可重试
+    KitConfirm(
+        resetting,
+        AgentKinds.bridgeResetTitle(bot.name),
+        {
+            val g = api.reset(id).getOrThrow()
+            target = g.target
+            onChanged()
+            com.hengxin.aioa.kit.kitToast(AgentKinds.BRIDGE_RESET_DONE)
+        },
+        { resetting = false },
+        action = AgentKinds.BRIDGE_RESET,
+        description = AgentKinds.BRIDGE_RESET_DESC,
     )
     if (asking) {
         KitConfirm(

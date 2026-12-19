@@ -159,6 +159,9 @@ export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
 // 颁发账号自己管理 (账号登录态): 令牌与过滤器
 export const PATH_CTX_GRANTS = `${API_V1}/ctx-grants`;
 export const PATH_CTX_GRANT = `${API_V1}/ctx-grants/{id}`;
+// 桥接 Agent 重置 (#811, 切点 agent.bridge.reset): 同一网关账号新开对话重发接入语, 令牌换新; 只有接入人
+export const PATH_CTX_GRANT_RESET = `${PATH_CTX_GRANT}/reset`;
+export type CtxGrantReset = { grant: CtxGrant };
 export const PATH_CTX_FILTERS = `${API_V1}/ctx-filters`;
 export const PATH_CTX_FILTER = `${API_V1}/ctx-filters/{id}`;
 // 群成员看本群有哪些外接机器人在读 (在读提示与 @ 选择器), 账号登录态

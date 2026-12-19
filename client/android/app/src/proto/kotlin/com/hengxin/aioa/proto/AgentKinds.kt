@@ -186,6 +186,12 @@ object AgentKinds {
     // 回复按信息流展示 (#710), 逐字照协议 CTX_FEED / CTX_FEED_SUB
     const val FEED = "回复按信息流展示"
     const val FEED_SUB = "回复里的条目显示成卡片; 关掉后按原文显示, 已发的不动"
+    // 桥接 Agent 重置 (#811), 逐字照协议 BRIDGE_RESET* / bridgeResetTitle
+    const val BRIDGE_RESET = "重置"
+    const val BRIDGE_RESET_SUB = "新开一个对话并重发接入语, 避免旧任务的记忆混进来"
+    const val BRIDGE_RESET_DESC = "新开一个对话并重发接入语, 旧对话保留, 之后群里交给它的事发到新对话"
+    const val BRIDGE_RESET_DONE = "已重置, 接入语已发到新对话"
+    fun bridgeResetTitle(name: String): String = "重置 $name?"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {
