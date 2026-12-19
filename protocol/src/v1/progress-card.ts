@@ -5,7 +5,7 @@ import { viewSeriesOf, type ViewCell, type ViewLine, type ViewLink, type ViewPla
 // 卡片换内容时同一个消息 id 重发 (dedupeKey), 两端都用 Agent 卡件 (KitAgentCard) 画
 export const PROGRESS_STATES = ["queued", "working", "blocked", "done"] as const;
 export type ProgressState = (typeof PROGRESS_STATES)[number];
-export const PROGRESS_STATE_LABEL: Record<ProgressState, string> = { queued: "待开工", working: "在做", blocked: "需要你看", done: "已完成" };
+export const PROGRESS_STATE_LABEL: Record<ProgressState, string> = { queued: "待开工", working: "工作中", blocked: "需要你看", done: "已完成" };
 // group: 群里 @ 派的; hark: 在 Hark 对话里派的, 按分支名或检查点里的 #N 认出来
 export const PROGRESS_ORIGINS = ["group", "hark"] as const;
 export type ProgressOrigin = (typeof PROGRESS_ORIGINS)[number];

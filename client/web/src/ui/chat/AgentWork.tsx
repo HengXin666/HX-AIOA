@@ -29,11 +29,14 @@ export const workOf = (bot: Pick<CtxChatBot, "id" | "card"> | undefined, id: str
 
 // HX-UI 进度条没有 info 档 (primary 落到前景色), 在做的条改用与状态词同一个语义令牌 text-sem-info 对应的 bg-sem-info
 const INFO_BAR = "[&>[data-slot=progress-indicator]]:bg-sem-info";
+// 进度条定宽 (#799): 条在行的文字列里, 文字列随行尾标签 (工作中 / 需要你看) 变宽变窄, 不定宽几行就一长一短; 放不下时按可用宽度收
+const BAR_WIDTH = "w-32 max-w-full shrink";
 
-/** 细进度条 (计划第几步), 颜色与状态词同色。 */
+/** 细进度条 (计划第几步), 颜色与状态词同色, 各行同宽。 */
 function WorkProgress({ w, className }: { w: AgentWork; className: string }) {
   const tone = w.state.tone;
-  return <Progress value={(w.ratio ?? 0) * PERCENT} size="sm" tone={KIT_BAR[tone]} aria-label={w.step} className={tone === "primary" ? `${className} ${INFO_BAR}` : className} />;
+  const cls = `${BAR_WIDTH} ${className}`;
+  return <Progress value={(w.ratio ?? 0) * PERCENT} size="sm" tone={KIT_BAR[tone]} aria-label={w.step} className={tone === "primary" ? `${cls} ${INFO_BAR}` : cls} />;
 }
 
 export function AgentWorkBar({ w }: { w: AgentWork }) {
@@ -65,7 +68,7 @@ export function AgentWorkDetail({ w }: { w: AgentWork }) {
       )}
       {(w.step || w.pr) && (
         <div className="flex min-w-0 items-center gap-2">
-          {w.step && <WorkProgress w={w} className="min-w-0 flex-1" />}
+          {w.step && <WorkProgress w={w} className="min-w-0" />}
           {w.step && <span className="shrink-0 text-muted-foreground tabular-nums">{w.step}</span>}
           {w.pr && (
             <Button asChild size="xs" variant="outline" className="relative z-10 ml-auto shrink-0">
