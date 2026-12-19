@@ -330,7 +330,6 @@ function WorkRows({ items, done }: { items: { channel: string; entry: PresenceEn
                 <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
               </KitOrbit>
             }
-            arrow={false}
             onOpen={() => {
               done();
               location.hash = link("chat", channel);

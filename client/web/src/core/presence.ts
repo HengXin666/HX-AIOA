@@ -33,6 +33,14 @@ class PresenceStore {
 
   stamp = (): number => this.version;
 
+  // 移出群 (#773) 后马上从本群的在听 / 工作中里去掉它, 不等服务端下一帧
+  drop = (channel: string, id: string): void => {
+    const p = this.map.get(channel);
+    if (!p) return;
+    this.map.set(channel, { listening: p.listening.filter((e) => e.id !== id), typing: p.typing.filter((e) => e.id !== id) });
+    this.bump();
+  };
+
   // 跨群此刻在工作的 Agent (#773, 侧栏左下角的全局进度): 只读推送帧里 typing 的工作状态; 快照按版本缓存, 给 useSyncExternalStore
   private workCache: { v: number; list: { channel: string; entry: PresenceEntry }[] } = { v: -1, list: [] };
   working = (): { channel: string; entry: PresenceEntry }[] => {

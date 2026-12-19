@@ -202,7 +202,7 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
             size="sm"
             lines={1}
             title={b.name}
-            sub={keepWords(`${b.issuer.id === me ? "我" : b.issuer.name} 接入 · ${kindTitle(b.kind)}${b.joined ? ` · ${ctxBotTag(b)}` : ""}`)}
+            sub={keepWords(`${b.issuer.id === me ? "我" : b.issuer.name} 接入${b.joined ? ` · ${ctxBotTag(b)}` : ""} · ${kindTitle(b.kind)}`)}
             facts={q?.slice(0, 1)}
             media={<AgentFaceView face={b.face} name={b.name} size="sm" seed={b.id} />}
             badges={b.joined ? [live(busy.has(b.id), on.has(b.id))] : [{ text: AGENT_NOT_JOINED }]}
