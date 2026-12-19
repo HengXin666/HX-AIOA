@@ -194,7 +194,7 @@ private fun FoldRoom(start: Boolean) {
     var open by remember { mutableStateOf(start) }
     val shown = FOLD_NAMES.filterIndexed { i, _ -> open || (i + 1L) !in FOLDS.hidden }
     val last = "t-" + FOLD_NAMES[(FOLDS.under.keys.first() - 1).toInt()]
-    key(open) { TurnRoom(shown, turns = FOLD_TURNS, above = { m -> if (m.id == last) ({ TurnFoldRow(FOLD_BRIEFS, open) { open = !open } }) else null }) }
+    key(open) { TurnRoom(shown, turns = FOLD_TURNS, above = { m -> if (m.id == last) ({ TurnFoldRow(FOLD_BRIEFS, null, open) { open = !open } }) else null }) }
 }
 
 @Composable

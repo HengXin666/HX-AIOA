@@ -211,7 +211,7 @@ function preview(p: MsgCardPart): string {
 function TurnInsert({ p, now }: { p: Extract<MsgCardPart, { type: "note" }>; now: number }) {
   return (
     <li className="relative flex min-w-0 flex-col items-end gap-1.5 pl-8" data-slot="turn-insert">
-      <span aria-hidden className="absolute top-0.5 -left-[1.35rem] size-2.5 rounded-full bg-sem-info ring-2 ring-sem-card" />
+      <span aria-hidden className="absolute top-0.5 -left-[1.35rem] size-2.5 rounded-full border-2 border-sem-info bg-sem-card ring-2 ring-sem-card" />
       <span className="flex items-center gap-2 text-[11px] leading-none text-sem-text-muted">
         <span className="font-medium text-sem-text">{p.by || TURN_INSERT_WHO}</span>
         <span>{TURN_INSERT}</span>
@@ -324,12 +324,12 @@ export function MsgCardView({ card, quote, channel }: { card: MsgCard; quote?: R
 }
 
 /** 同一 Agent 更早的已结束回合收成一行 (#827): 收起时写个数与最近的标题, 点开在原位置展开 */
-export function TurnFoldRow({ briefs, open, onToggle }: { briefs: TurnFoldBrief[]; open: boolean; onToggle: () => void }) {
+export function TurnFoldRow({ briefs, who, open, onToggle }: { briefs: TurnFoldBrief[]; who?: string; open: boolean; onToggle: () => void }) {
   return (
     <div className="flex min-w-0 justify-center px-4 py-1" data-slot="turn-fold-row" data-point={POINT_TURN_FOLD}>
       <Button variant="ghost" size="xs" className="max-w-full min-w-0 text-sem-text-muted" aria-expanded={open} onClick={onToggle}>
         <KitChevron open={open} />
-        <span className="truncate">{open ? TURN_FOLD_CLOSE_ALL : turnFoldLine(briefs)}</span>
+        <span className="truncate">{open ? TURN_FOLD_CLOSE_ALL : turnFoldLine(briefs, who)}</span>
       </Button>
     </div>
   );

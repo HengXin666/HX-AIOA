@@ -51,10 +51,10 @@ object TurnFold {
     }
 
     /** 收起那一行: 个数, 完成几个出错几个, 最近一回合的结果 (没有就写标题), 同协议 turnFoldLine。 */
-    fun line(briefs: List<TurnFoldBrief>): String {
+    fun line(briefs: List<TurnFoldBrief>, who: String? = null): String {
         val count = listOf(DONE to STATE_DONE, ERROR to STATE_ERROR).mapNotNull { (k, t) -> briefs.count { it.state == k }.takeIf { it > 0 }?.let { "$t $it" } }
         val last = briefs.lastOrNull()
         val tail = last?.let { "$LAST${if (it.state == ERROR) STATE_ERROR else ""}: ${it.result ?: it.title}" } ?: ""
-        return listOf("$EARLIER ${briefs.size} 个回合", count.joinToString(", "), tail).filter { it.isNotEmpty() }.joinToString(" · ")
+        return listOf("${who?.let { "$it " } ?: ""}$EARLIER ${briefs.size} 个回合", count.joinToString(", "), tail).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 }

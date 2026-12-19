@@ -19,10 +19,10 @@ import com.hengxin.aioa.proto.TurnFoldBrief
  * 收起时写个数与最近的标题 ("更早 3 个回合 · 丙, 乙 …"), 点开在原位置展开, 展开后写 "收起更早的回合"。
  */
 @Composable
-fun TurnFoldRow(briefs: List<TurnFoldBrief>, open: Boolean, onToggle: () -> Unit) = Point(TurnFold.POINT) {
+fun TurnFoldRow(briefs: List<TurnFoldBrief>, who: String?, open: Boolean, onToggle: () -> Unit) = Point(TurnFold.POINT) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
         HxButton(
-            if (open) TurnFold.CLOSE_ALL else TurnFold.line(briefs), onToggle,
+            if (open) TurnFold.CLOSE_ALL else TurnFold.line(briefs, who), onToggle,
             variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs, icon = if (open) "chevron-down" else "chevron-right",
         )
     }
