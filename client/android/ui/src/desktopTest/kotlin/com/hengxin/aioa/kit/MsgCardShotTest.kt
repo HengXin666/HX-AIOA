@@ -274,10 +274,10 @@ class MsgCardShotTest {
         onNodeWithText(MsgCards.MEDIA_GONE).assertExists()
     }
 
-    // 已完成整卡: 头像与名字, 引用, 已完成卡头, "3 步操作" 折叠, 长结论 "展开全文", 四张图 2x2 宫格, 文件, 小事实; 暗色与亮色
+    // 已完成整卡: 头像与名字, 引用, 已完成卡头, 操作组收成 "3 步 · 最后一步" 一行, 长结论 "展开全文", 四张图 2x2 宫格, 文件, 小事实; 暗色与亮色
     @Test fun 回合卡_已完成_暗色() = shot(true, "11-turn-done-dark", { TurnRoom(listOf("done")) }, TURN_DONE_H) {
         onNodeWithText("已完成").assertExists()
-        onNodeWithText("3 步操作").assertExists()
+        onNodeWithText("3 步 · generate_image").assertExists()
         onNodeWithText(MsgCards.FOLD_OPEN).assertExists()
         onNodeWithText("三家布局对比").assertExists()
         onNodeWithText("1.1 MB").assertExists()
