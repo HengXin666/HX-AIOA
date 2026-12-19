@@ -114,14 +114,15 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 
 function UpdateBar() {
-  const [show, setShow] = useState(false);
-  useEffect(() => newVersion.on(() => setShow(true)), []);
-  if (!show) return null;
+  // 切点 web.update.notice (#760): auto = 空闲时会自己换, 否则只能手动刷新
+  const [auto, setAuto] = useState<boolean | null>(null);
+  useEffect(() => newVersion.on(setAuto), []);
+  if (auto === null) return null;
   return (
     <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm">
-      <span className="text-foreground">有新版本</span>
+      <span className="text-foreground">{auto ? "新版本已就绪, 空闲时自动更新" : "有新版本"}</span>
       <Button size="sm" onClick={() => void reloadFresh()}>
-        刷新
+        {auto ? "立即更新" : "刷新"}
       </Button>
     </div>
   );

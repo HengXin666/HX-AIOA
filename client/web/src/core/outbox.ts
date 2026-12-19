@@ -35,6 +35,11 @@ export class Outbox {
     private readonly deps: OutboxDeps,
   ) {}
 
+  /** 还有没发完或失败待重试的 (只在内存, 重载会丢), 自动更新等它清空 (#760)。 */
+  busy(): boolean {
+    return this.items.length > 0;
+  }
+
   of(channel: string): Pending[] {
     return this.items.filter((p) => p.channel === channel);
   }
