@@ -1,4 +1,5 @@
 import {
+  PROGRESS_BLOCK_PHASES,
   hasBind,
   CTX_SOURCE_TYPE,
   PROGRESS_DEDUPE_PREFIX,
@@ -14,6 +15,7 @@ import {
   type HxoaActivity,
   type MappedAgent,
   type Mapping,
+  type AgentProgress,
   type MappingStatus,
   type ProgressAgentEvent,
   type ProgressCard,
@@ -27,6 +29,7 @@ import { ctxSource } from "../ctx/mention";
 import type { CardRow } from "./card-store";
 import { roomMapping } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
+import { laneState } from "./push-live";
 
 const CARD_ID_PREFIX = "card_";
 
@@ -107,6 +110,7 @@ async function harkCard(core: Core, hub: HxoaHub, conn: string, a: AgentObs, now
 /** 一批 Agent 进度 (推送心跳或轮询的群工作区状态): 每个连接令牌只有最新一张开着的卡跟进度; 没有卡的看是不是 Hark 的活。 */
 export async function observeAgents(core: Core, hub: HxoaHub, conn: string, obs: readonly AgentObs[], now: number): Promise<void> {
   for (const a of obs) {
+    if (a.stepTitle && a.planStep !== undefined) hub.live.stepTitle(conn, a.tok, a.planStep, a.stepTitle);
     const row = hub.cards.openOf(conn, a.tok)[0];
     if (!row) await harkCard(core, hub, conn, a, now);
     else if (a.last === undefined || a.last >= row.created) await applyCard(core, hub, row, agentEvent(a, row.created, now), now);
@@ -123,12 +127,47 @@ export function obsOfStatus(m: Mapping, s: MappingStatus, act: HxoaActivity | nu
   });
 }
 
-/** 切点 vcs.pr.event 上 hxoa 插件的一层: PR 正文 Closes #N 指向的开着的卡 (映射主人收得到这个仓库的事件) 填 PR, 合入收卡; agent.work.card: 里层没给时取这把令牌在本群最新一张开着的卡。 */
+/**
+ * 没有进度卡的 Agent 此刻在 hxoa 里的进度 (#807): 这把外接令牌关联的连接令牌里, 心跳新鲜且正在干活的最新一条; 计划第几步, 检查点, 分支,
+ * 分支名或检查点里认得出的 issue 号 (本服务端有这个 issue 开着的卡时借它的标题, 链接与 PR)。只读内存与本库, 不发请求, 不发消息, 不落库。
+ */
+export function liveProgress(hub: HxoaHub, grant: string, now: number): AgentProgress | null {
+  const hit = hub.mappings
+    .linksByGrant(grant)
+    .flatMap((l) => {
+      const x = hub.live.lane(l.conn, l.tok, now);
+      return x && laneState(x.lane) === "working" ? [x] : [];
+    })
+    .sort((a, b) => b.at - a.at)[0];
+  if (!hit) return null;
+  const { lane, at, branch, title } = hit;
+  const ck = lane.ckpt;
+  const issue = issueOfBranch(branch) ?? issueOfText(ck?.decision);
+  const known = issue ? hub.cards.openByIssue(issue)[0]?.card : undefined;
+  const block = ck && (PROGRESS_BLOCK_PHASES as readonly string[]).includes(ck.phase.toLowerCase()) ? ck.decision || ck.phase : undefined;
+  return {
+    ...(issue ? { issue } : {}),
+    ...(known?.title ? { title: known.title } : {}),
+    ...(known?.url ? { url: known.url } : {}),
+    ...(known?.pr ? { pr: known.pr } : {}),
+    state: block ? "blocked" : "working",
+    ...(lane.step && lane.step.total > 0 ? { step: { ...lane.step, ...(title ? { title } : {}) } } : {}),
+    ...(ck ? { ckpt: { phase: ck.phase, text: ck.decision, at } } : {}),
+    ...(branch ? { branch } : {}),
+    ...(block ? { blocker: block } : {}),
+    at,
+  };
+}
+
+/** 切点 vcs.pr.event 上 hxoa 插件的一层: PR 正文 Closes #N 指向的开着的卡 (映射主人收得到这个仓库的事件) 填 PR, 合入收卡; agent.work.card: 里层没给时取这把令牌在本群最新一张开着的卡, 没有卡时给它在 hxoa 里此刻的进度 (#807)。 */
 export const CARD_ASPECTS: GrantAdvices<HxoaHub> = {
   "agent.work.card": async (hub, jp, next) => {
     const r = await next();
-    const row = r.card ? null : hub.cards.openIn(jp.input.channel, jp.input.grant.id)[0];
-    return row ? { card: row.card } : r;
+    if (r.card || r.progress) return r;
+    const row = hub.cards.openIn(jp.input.channel, jp.input.grant.id)[0];
+    if (row) return { ...r, card: row.card };
+    const progress = liveProgress(hub, jp.input.grant.id, Date.now());
+    return progress ? { ...r, progress } : r;
   },
   "vcs.pr.event": async (hub, jp, next, ctx) => {
     const x = jp.input;

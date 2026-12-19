@@ -27,6 +27,8 @@ import { link } from "./link";
 
 // 外接令牌 (#266) 的账号侧接口: 令牌与过滤器归颁发账号自己管, 群里在读的机器人按群缓存; 类型全用协议的
 const DELETE = { method: "DELETE" } as const;
+// 在读名单里带 Agent 此刻在做的活 (#807, 进度卡与 hxoa 心跳拼的进度): 打开着的群在页面重画时 (在线状态帧, 新消息, 点开工作中胶囊) 超过这么久就在后台重读, 不另起轮询
+const BOTS_STALE_MS = 60_000;
 const body = (method: "POST" | "PATCH" | "PUT", v: unknown): RequestInit => ({ method, body: JSON.stringify(v) });
 
 // null = 还没读过
@@ -36,7 +38,8 @@ class CtxStore {
   readonly changed = new Emitter<void>();
   private snap: CtxSnapshot = { grants: null, filters: null, version: 0 };
   // templates: 本群的任务模板 (#705, 切点 agent.connect.templates); 旧服务端不带时是空, 两端不写模板文本; 没读到时不填, 原因记在 failed, 只是模板切点出错记在 templatesError
-  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls" | "templatesError"> & { templates?: AgentTemplate[] }>();
+  // at: 读到的时刻, 过了 BOTS_STALE_MS 在后台重读 (旧的先留着画)
+  private rooms = new Map<string, Pick<CtxChatBots, "bots" | "polls" | "templatesError"> & { templates?: AgentTemplate[]; at?: number }>();
   private failed = new Map<string, string>();
   // 实例设置 connectFeatured (#589), 随本群在读下发; null = 还没读到, 不先按协议默认画 (#603, 同安卓)
   private shown: AgentFeatured | null = null;
@@ -118,9 +121,10 @@ class CtxStore {
   /** 本群在读的外接机器人; undefined = 正在读, 读完发 changed。 */
   chatBots(channel: string): CtxChatBot[] | undefined {
     this.start();
-    const have = this.rooms.get(channel)?.bots;
-    if (!have && !this.loading.has(channel)) void this.loadBots(channel);
-    return have;
+    const room = this.rooms.get(channel);
+    const stale = !room || (room.at !== undefined && Date.now() - room.at > BOTS_STALE_MS && document.visibilityState === "visible");
+    if (stale && !this.loading.has(channel)) void this.loadBots(channel);
+    return room?.bots;
   }
 
   /** 本群定时巡群的只读名单 (#601), 与在读一起读。 */
@@ -167,11 +171,14 @@ class CtxStore {
     this.loading.add(channel);
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
-      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [], templates: r?.templates ?? [], ...(r?.templatesError ? { templatesError: r.templatesError } : {}) });
+      this.rooms.set(channel, { bots: r?.bots ?? [], polls: r?.polls ?? [], templates: r?.templates ?? [], ...(r?.templatesError ? { templatesError: r.templatesError } : {}), at: Date.now() });
       this.failed.delete(channel);
       // 旧服务端不带 featured 时按协议默认, 同安卓 CtxJson.featured
       this.shown = r?.featured ?? FEATURED_PRODUCTS;
     } catch (e) {
+      // 后台重读失败: 留着上次读到的
+      const had = this.rooms.get(channel);
+      if (had?.at !== undefined) return void this.rooms.set(channel, { ...had, at: Date.now() });
       this.rooms.set(channel, { bots: [], polls: [] });
       this.failed.set(channel, e instanceof Error ? e.message : String(e));
       // 读不到时单独展示的产品只剩 其他, 同安卓; 不留在读的转圈

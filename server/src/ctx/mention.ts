@@ -141,8 +141,8 @@ async function chatBots(c: ReqCtx): Promise<Response> {
     const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
     const face = await resolveFace(c.core, { grant: g, family: AGENT_KINDS[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.faceSeed ? { seed: g.faceSeed } : {}), ...(g.product ? { product: g.product } : {}) });
     const { editable } = await grantProfile(c.core, { grant: g, by: uid });
-    const { card } = joined ? await workCard(c.core, { grant: g, channel }) : {};
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(card ? { card } : {}) });
+    const { card, progress } = joined ? await workCard(c.core, { grant: g, channel }) : {};
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(card ? { card } : progress ? { progress } : {}) });
   }
   // 定时巡群的图是群主在 Agent 设置里换的发送者头像 (#711)
   const senders = c.core.pipeline.senders;

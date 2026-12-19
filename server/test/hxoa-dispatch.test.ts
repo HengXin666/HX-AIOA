@@ -304,3 +304,29 @@ test("Hark 对话里派的活: 按分支名 hxoa/<身份>-<N>-... 在它接入�
   const said = groupMsgs(t.store).filter((e) => e.source.id === ctxSourceId(g.id)).at(-1) as EventEnvelope;
   assert.match(said.data.summary ?? said.data.title, /Hark 只在主人的 Hark 对话里接活/);
 });
+
+test("没有进度卡的 Agent: 群在读名单带它在 hxoa 里此刻的进度 (第几步, 步骤标题, 检查点, 认得出的 issue), 不出卡不发消息; 不干活或离线就没有 (#807)", async () => {
+  const t = await setup();
+  const g = await t.issue({ product: "muse", name: "Muse" });
+  const link = t.hub.mappings.linkByGrant(g.id)!;
+  t.core.ctx.store.join(t.core.ctx.store.grant(g.id)!);
+  const bot = async () => ((await t.req("u_x", CTX_MENTION_ROUTES, "GET", `/chats/${G1}/ctx`)).body as unknown as CtxChatBots).bots.find((b) => b.id === ctxMention(g.id))!;
+  assert.equal((await bot()).progress, undefined, "没心跳就没有");
+  const T = Date.now();
+  const before = groupMsgs(t.store).length;
+  await t.beat(T, [t.lane(link.tok, T, "1/3", "impl: 改 #31 的协议")]);
+  const p = (await bot()).progress!;
+  assert.deepEqual([p.state, p.step, p.ckpt?.phase, p.ckpt?.text, p.issue, (await bot()).card], ["working", { done: 1, total: 3 }, "impl", "改 #31 的协议", 31, undefined]);
+  assert.equal(t.hub.cards.openOf(link.conn, link.tok).length, 0, "不出卡");
+  assert.equal(groupMsgs(t.store).length, before, "不往群里发消息");
+  // 轮询读到 activity 的计划: 同一步带上标题, 并记住给之后的心跳
+  t.f.lanes = [{ tok: link.tok, ws: WS_ID, label: "Muse", state: "working", last: new Date(T + 1000).toISOString(), plan: { steps: ["协议", "服务端", "两端"], done: 1, at: new Date(T).toISOString() } }];
+  await readMapped(t.hub, t.m, ORIGIN, T + 2000);
+  await t.beat(T + 3000, [t.lane(link.tok, T + 3000, "1/3", "impl: 接口写好")]);
+  assert.deepEqual((await bot()).progress?.step, { done: 1, total: 3, title: "服务端" });
+  await t.beat(T + 4000, [t.lane(link.tok, T + 4000, "2/3", "block: 等你定配色")]);
+  const b = (await bot()).progress!;
+  assert.deepEqual([b.state, b.blocker, b.step?.title], ["blocked", "等你定配色", undefined], "换步后旧标题不再用, block 阶段算卡住");
+  await t.beat(T + 5000, [t.lane(link.tok, T + 5000, "2/3", "impl: x", "idle")]);
+  assert.equal((await bot()).progress, undefined, "不在干活就没有");
+});
