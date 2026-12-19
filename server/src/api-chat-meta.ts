@@ -3,6 +3,7 @@ import {
   MAX_ID_LENGTH,
   MAX_NOTICE_LENGTH,
   MAX_TITLE_LENGTH,
+  parseRepo,
   PATH_CHAT,
   PATH_CHATS,
   PATH_DMS,
@@ -28,7 +29,7 @@ const ERR_TITLE_EMPTY = "群名不能为空";
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 // 只影响自己的字段: 子号存在成员表, 主人存在群资料 (子号视图会去掉)
 const PERSONAL = ["pinned", "digest"];
-const SHARED = ["title", "avatar", "hideListening", "hideTyping", "notice"] as const;
+const SHARED = ["title", "avatar", "hideListening", "hideTyping", "notice", "repo"] as const;
 
 /** 当前请求者的账号 id; key 没有。 */
 function uidOf(c: ReqCtx): string | null {
@@ -83,6 +84,12 @@ function parsePatch(raw: unknown): ChatPatch | string {
   if ("notice" in raw) {
     if (raw.notice !== null && !(typeof raw.notice === "string" && raw.notice.length <= MAX_NOTICE_LENGTH)) return `notice 最多 ${MAX_NOTICE_LENGTH} 字`;
     out.notice = (raw.notice as string | null) ?? "";
+  }
+  if ("repo" in raw) {
+    // 群关联的 Git 项目 (#830), 群里议题共用的整体上下文
+    const r = parseRepo(raw.repo);
+    if (!r.ok) return r.error;
+    out.repo = r.value;
   }
   for (const k of ["pinned", "hideListening", "hideTyping", "ctx", "scopeRead"] as const) if (k in raw) out[k] = raw[k] === true;
   if ("read" in raw) {

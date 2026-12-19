@@ -49,6 +49,11 @@ export class EventStore {
       this.sql.exec("ALTER TABLE ev ADD COLUMN cid TEXT");
       this.sql.exec("UPDATE ev SET cid = json_extract(body, '$.cid') WHERE seq > (SELECT COALESCE(MAX(seq), 0) FROM ev) - ? AND json_extract(body, '$.cid') IS NOT NULL", CID_BACKFILL);
     }
+    // topic: 议题里的消息 (#830); 旧行都不在议题里, 不用回填, 索引只在补列时建一次
+    if (!cols.includes("topic")) {
+      this.sql.exec("ALTER TABLE ev ADD COLUMN topic INTEGER");
+      this.sql.exec("CREATE INDEX IF NOT EXISTS ev_topic ON ev (topic, seq) WHERE topic IS NOT NULL");
+    }
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_cid ON ev (cid) WHERE cid IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_grp ON ev (grp, seq) WHERE grp IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_gone ON ev (gone) WHERE gone IS NOT NULL");
@@ -82,7 +87,7 @@ export class EventStore {
     this.sql.exec("DELETE FROM ev WHERE id = ?", ev.id);
     const row = this.sql
       .exec<{ seq: number }>(
-        "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
+        "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
         ev.id,
         ev.ts,
         ev.kind,
@@ -91,6 +96,7 @@ export class EventStore {
         groupOf(ev),
         ev.deleted?.at ?? null,
         ev.cid ?? null,
+        ev.topic ?? null,
       )
       .one();
     const saved = { ...ev, seq: row.seq };
@@ -122,6 +128,19 @@ export class EventStore {
 
   lastBefore(grp: string, ts: number): number | null {
     return this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE grp = ? AND ts < ?", grp, ts).one().m ?? null;
+  }
+
+  // 议题里 before 之前的一页 (升序), 走 ev_topic 索引
+  topicBefore(topic: number, before: number, limit: number): Envelope[] {
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, topic, before, limit).toArray().map(parse).reverse();
+  }
+
+  // 每个议题里的消息条数与最新一条的时间 (列表的 count / last), 只读索引覆盖的行
+  topicStats(ids: number[]): Map<number, { count: number; last: number }> {
+    if (!ids.length) return new Map();
+    const marks = ids.map(() => "?").join(", ");
+    const rows = this.sql.exec<{ topic: number; n: number; last: number }>(`SELECT topic, COUNT(*) AS n, MAX(ts) AS last FROM ev WHERE topic IN (${marks}) AND gone IS NULL GROUP BY topic`, ...ids).toArray();
+    return new Map(rows.map((r) => [r.topic, { count: r.n, last: r.last }]));
   }
 
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数

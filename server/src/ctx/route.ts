@@ -1,7 +1,7 @@
-import { PATH_CTX, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
-import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
+import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, fail, json } from "../http";
 import { attOf } from "../sockets";
@@ -12,6 +12,7 @@ import { ctxSource } from "./mention";
 import { bundle, me, messages, rooms, thread } from "./read";
 import { search } from "./search";
 import { send } from "./send";
+import { topicAnchor, topicClose, topicCreate, topicEdits, topicPatch, topicRead, topicRevert, topics } from "./topics";
 import { working } from "./working";
 import { workspaces } from "./workspaces";
 
@@ -34,6 +35,14 @@ const ROUTES: CtxRoute[] = [
   r(POST, PATH_CTX_WORKING, working),
   r(GET, PATH_CTX_WORKSPACES, workspaces),
   r(GET, PATH_CTX_FILE, notImpl),
+  r(GET, PATH_CTX_TOPICS, topics),
+  r(POST, PATH_CTX_TOPICS, topicCreate),
+  r(GET, PATH_CTX_TOPIC, topicRead),
+  r(PATCH, PATH_CTX_TOPIC, topicPatch),
+  r(POST, PATH_CTX_TOPIC_CLOSE, topicClose),
+  r(GET, PATH_CTX_TOPIC_EDITS, topicEdits),
+  r(POST, PATH_CTX_TOPIC_REVERT, topicRevert),
+  r(GET, PATH_CTX_TOPIC_ANCHOR, topicAnchor),
 ];
 
 /** 干完活自行结束: 走吊销切点 (关联的代码权限一起收回), 放掉监听; 之后这把令牌与网页指引都失效。 */
