@@ -1,6 +1,7 @@
 import {
   BUNDLE_HEAD,
   CTX_DEFAULT_MAX_CHARS,
+  CTX_FULL_CHARS,
   CTX_HEADER_CURSOR,
   CTX_Q,
   CtxNames,
@@ -30,7 +31,8 @@ export type CtxGuard = { only: Set<string>; denied: Map<string, string>; tasks: 
 
 export function outOf(url: URL): CtxOut {
   const n = Number.parseInt(url.searchParams.get(CTX_Q.maxChars) ?? "", 10);
-  const maxChars = Number.isFinite(n) && n > 0 ? Math.min(n, CTX_MAX_CHARS_CAP) : CTX_DEFAULT_MAX_CHARS;
+  // 0 是全文 (#872), 正数截到它 (上限 CTX_MAX_CHARS_CAP), 不给或乱写按默认
+  const maxChars = n === CTX_FULL_CHARS ? CTX_FULL_CHARS : Number.isFinite(n) && n > 0 ? Math.min(n, CTX_MAX_CHARS_CAP) : CTX_DEFAULT_MAX_CHARS;
   return { format: url.searchParams.get(CTX_Q.format) === "json" ? "json" : "text", maxChars };
 }
 

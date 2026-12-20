@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   applyCtxFilter,
   applyCtxFilterAll,
+  CTX_DEFAULT_MAX_CHARS,
+  CTX_FULL_CHARS,
   CTX_MASK_TEXT,
   ctxFromEnvelope,
   ctxMention,
@@ -13,6 +15,7 @@ import {
   type CtxMsg,
   type Envelope,
 } from "@hx-aioa/protocol";
+import { outOf } from "../src/ctx/view";
 
 // 2026-12-04 00:59 UTC+8
 const T0 = Date.UTC(2026, 11, 3, 16, 59);
@@ -129,6 +132,21 @@ test("渲染: 跨天再写日期头, 单条截断, 总量超出省略最早的�
   assert.equal(r.cursor, r.omitted + 1);
   assert.ok(r.text.includes(`续读 anchor=${r.cursor}&before=${r.omitted}`));
   assert.ok(!r.text.includes("#1 "));
+});
+
+test("全文 (#872): max_chars=0 不截单条, 触发包的触发消息总是全文, 前文照旧", () => {
+  const long = "长".repeat(3000);
+  assert.ok(renderCtx([msg(1, { text: long })], { maxChars: CTX_FULL_CHARS }).text.endsWith(long));
+  const ctx = msg(2, { text: "前".repeat(800) });
+  const p = renderCtxPacket({ trigger: msg(3, { text: long }), chain: [], context: [ctx], cursor: 3 });
+  assert.ok(p.includes(long), "触发消息全文");
+  assert.ok(p.includes(`${"前".repeat(CTX_DEFAULT_MAX_CHARS)}…`), "前文仍按默认截");
+  const q = (v: string) => outOf(new URL(`https://x/api/v1/ctx/messages?max_chars=${v}`)).maxChars;
+  assert.equal(q("0"), CTX_FULL_CHARS);
+  assert.equal(q("300"), 300);
+  assert.equal(q("99999"), 8000);
+  assert.equal(q(""), CTX_DEFAULT_MAX_CHARS);
+  assert.equal(q("-1"), CTX_DEFAULT_MAX_CHARS);
 });
 
 test("触发: 结构化 @ ctx:<id>, 自己发的不算, @全体 不算", () => {
