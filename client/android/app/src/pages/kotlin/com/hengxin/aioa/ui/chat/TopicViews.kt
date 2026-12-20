@@ -72,7 +72,7 @@ fun TopicCardView(t: Topic, end: Boolean, now: Long, unfolded: Boolean, onOpen: 
     Card(Modifier.fillMaxWidth(), onClick = onOpen) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(if (end && t.status == TopicStatus.Done) "circle-check" else if (end) "ban" else "messages-square", topicTone(t.status), 18.dp)
+                Icon(if (end && t.status == TopicStatus.Done) "circle-check" else if (end) "ban" else "topic", topicTone(t.status), 18.dp)
                 Text(t.title, c.text, 15, Modifier.weight(1f), weight = FontWeight.SemiBold, maxLines = 2)
                 TopicStatusTag(t.status)
             }
@@ -108,7 +108,7 @@ private fun TopicLine(label: String, text: String) = Row(horizontalArrangement =
 /** 群顶栏的 "议题 N" 胶囊 (N 为进行中的个数), 点了进议题列表。 */
 @Composable
 fun TopicEntry(open: Int, onClick: () -> Unit) =
-    HxButton(Topics.entryText(open), onClick, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "messages-square")
+    HxButton(Topics.entryText(open), onClick, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, icon = "topic")
 
 /**
  * 切点 ui.chat.topic.list 的 core: 议题列表 (群顶栏 "议题 N" 与群信息 "议题" 行进来是同一页)。顶上筛选 进行中 / 已结 / 全部 带个数;
@@ -122,10 +122,10 @@ fun TopicListView(topics: List<Topic>?, error: String?, filter: TopicFilter, onF
         when {
             topics == null && error != null -> KitError(error, title = "议题没取到", onRetry = onRetry)
             topics == null -> KitLoading(rows = 4)
-            all.isEmpty() -> KitQuiet("这个群还没有议题。在群里 @Agent 时打开 开成议题, 或点右上 新议题", icon = "messages-square", action = { HxButton("新议题", onNew, size = HxButtonSize.Sm, icon = "plus") })
+            all.isEmpty() -> KitQuiet("这个群还没有议题。在群里 @Agent 时打开 开成议题, 或点右上 新议题", icon = "topic", action = { HxButton("新议题", onNew, size = HxButtonSize.Sm, icon = "plus") })
             else -> {
                 val shown = Topics.filter(all, filter)
-                if (shown.isEmpty()) KitQuiet(if (filter == TopicFilter.Open) "没有进行中的议题" else "还没有结束的议题", icon = "messages-square", action = { HxButton("看全部", { onFilter(TopicFilter.All) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) })
+                if (shown.isEmpty()) KitQuiet(if (filter == TopicFilter.Open) "没有进行中的议题" else "还没有结束的议题", icon = "topic", action = { HxButton("看全部", { onFilter(TopicFilter.All) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm) })
                 else KitRowGroup { shown.forEach { t -> TopicRow(t, now) { onOpen(t) } } }
             }
         }

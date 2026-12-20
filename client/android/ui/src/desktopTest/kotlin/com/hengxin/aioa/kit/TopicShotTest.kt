@@ -165,7 +165,7 @@ private fun TopicRoom() {
         room, handler, WHITE.title,
         banner = { TopicPanelView(WHITE, true, {}, true, { _, _ -> }, {}, {}, face, edits, NOW, {}) },
         composerTop = { TopicSendLabel(WHITE.title) },
-        actions = { HxButton("结议题", {}, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "check") },
+        actions = { HxButton("结议题", {}, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done") },
     )
 }
 

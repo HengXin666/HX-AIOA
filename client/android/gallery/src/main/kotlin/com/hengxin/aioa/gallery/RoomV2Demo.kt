@@ -165,7 +165,7 @@ fun LongPressDemo() {
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Act("copy", "复制"); Act("forward", "转发"); Act("star", "收藏"); Act("corner-up-left", "回复")
+                    Act("copy", "复制"); Act("forward", "转发"); Act("star", "收藏"); Act("message-square-reply", "回复")
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Act("list-checks", "多选"); Act("sparkles", "精选"); Act("undo-2", "撤回"); Act("trash-2", "删除", c.danger)

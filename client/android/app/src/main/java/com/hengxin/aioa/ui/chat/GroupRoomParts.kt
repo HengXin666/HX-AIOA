@@ -113,7 +113,7 @@ internal class GroupHandler(
         return buildList {
             add(ChatAction("forward", "转发") { onForward(m) })
             add(ChatAction("star", if (dir.isFavorite(m.seq)) "取消收藏" else "收藏") { dir.toggleFavorite(m) })
-            add(ChatAction("list-checks", "多选") { gr.room.picked = setOf(msg.id) })
+            add(ChatAction("square-check", "多选") { gr.room.picked = setOf(msg.id) })
             addAll(topicActions(m))
             if (digests.size == 1) add(ChatAction("sparkles", "精选") { g.forward(m, digests[0].first) })
             else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选") { onDigest(m) })

@@ -1,12 +1,12 @@
 import { CLIENT_ANY, CLIENT_ANY_LABEL, CLIENT_LABELS, FALLBACK_ICON, isClientKind, type ClientDecl, type ClientFit, type PluginFacets } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
-import { Cloud, FolderGit2, KeyRound, ListChecks, Puzzle, Tag, Terminal, type LucideIcon } from "lucide-react";
+import { Cloud, KeyRound, ListChecks, Puzzle, Tag, Terminal, type LucideIcon } from "lucide-react";
 import { outdated, useAsset, type PluginItem } from "../../../core/plugins";
-import { seriesOf, tint } from "../../kit";
+import { GithubIcon, seriesOf, tint } from "../../kit";
 
-// 清单里的 Lucide 图标名 -> 组件; 品牌图标 Lucide 1.x 已移除, 用相近的代替, 没登记的用拼图
+// 清单里的 Lucide 图标名 -> 组件; 品牌图标 Lucide 1.x 已移除, GitHub 用 kit 的同形标志 (#846), 没登记的用拼图
 const ICONS: Record<string, LucideIcon> = {
-  github: FolderGit2,
+  github: GithubIcon,
   "list-checks": ListChecks,
   [FALLBACK_ICON]: Puzzle,
   tag: Tag,

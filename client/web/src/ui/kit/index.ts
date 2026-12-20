@@ -26,4 +26,4 @@ export { KitInlineEdit, KitNameDialog } from "./inline-edit";
 export { KitCopy, kitCopy, kitShare, kitToast, KitToaster, type KitToastOptions } from "./feedback";
 export { KitGlow, type KitGlowLook, type KitGlowTrigger } from "./glow";
 export { inlineCommit, NAME_MAX } from "./inline-edit-model";
-export { AgentIcon } from "./agent-icon";
+export { AgentIcon, GithubIcon, TopicDoneIcon, TopicIcon, TopicNewIcon, TopicPutIcon } from "./agent-icon";

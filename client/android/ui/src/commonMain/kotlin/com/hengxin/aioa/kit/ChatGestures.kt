@@ -101,7 +101,7 @@ fun SwipeQuote(onSwipe: (() -> Unit)?, modifier: Modifier = Modifier, content: @
                     Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(REPLY_KEY).alpha(minOf(1f, -shown / (SWIPE_QUOTE_AT * .75f)))
                         .clip(CircleShape).background(if (step.armed && dx != 0f) c.accent else c.text.copy(alpha = .1f)),
                     contentAlignment = Alignment.Center,
-                ) { Icon("corner-up-left", if (step.armed && dx != 0f) c.onAccent else c.textSecondary, 16.dp) }
+                ) { Icon("message-square-reply", if (step.armed && dx != 0f) c.onAccent else c.textSecondary, 16.dp) }
             }
             Box(Modifier.offset { IntOffset(with(density) { shown.dp.roundToPx() }, 0) }) { content() }
         }

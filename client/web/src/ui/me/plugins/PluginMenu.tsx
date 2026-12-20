@@ -6,7 +6,7 @@ import {
   ExternalLink,
   Info,
   LayoutGrid,
-  MessageCircle,
+  MessagesSquare,
   ShieldCheck,
   ShieldOff,
 } from "lucide-react";
@@ -113,7 +113,7 @@ export function usePluginMenu({
       { title: `${p.name} v${p.installed?.version ?? p.version}` },
       { label: "打开详情", icon: Info, onSelect: () => onOpen(id) },
       { label: "打开空间", icon: LayoutGrid, hidden: !space, onSelect: () => space && nav("plugins", space.id) },
-      { label: "打开群", icon: MessageCircle, hidden: !channel, onSelect: () => channel && nav("chat", channel) },
+      { label: "打开群", icon: MessagesSquare, hidden: !channel, onSelect: () => channel && nav("chat", channel) },
       SEP,
       { label: "在我的账号启用", checked: Boolean(p.enabled), hidden: !toggle, onSelect: () => enable(!p.enabled) },
       { label: "安装 (在详情里)", icon: Download, hidden: !(owner && agent && allowed && !p.installed && !dev), onSelect: () => onOpen(id) },

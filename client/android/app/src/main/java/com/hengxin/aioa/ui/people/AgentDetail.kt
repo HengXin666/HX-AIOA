@@ -50,7 +50,7 @@ fun AgentDetail(e: AgentEntry, metas: Map<String, ChatMeta>, onBack: () -> Unit,
             SectionTitle("可读的群", a.reads.size)
             KitRowGroup {
                 val reads = a.reads.ifEmpty { listOf(e.group) }
-                reads.forEach { ch -> KitRow(groupTitle(metas, ch), if (ch == e.group) "所在群" else "", lead = { GlassGlyph("message-circle") }) }
+                reads.forEach { ch -> KitRow(groupTitle(metas, ch), if (ch == e.group) "所在群" else "", lead = { GlassGlyph("messages-square") }) }
             }
         }
         Column {

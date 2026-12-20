@@ -1,6 +1,5 @@
 import { CTX_SOURCE_TYPE, turnAgo, type Topic, type TopicStatus } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
-import { MessagesSquare } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { nav } from "../../../app/router";
 import { Emitter } from "../../../core/emitter";
@@ -8,12 +7,12 @@ import type { Message } from "../../../core/chats";
 import { participants, TOPIC_TONE, topicStatusText, type Who } from "../../../core/topic-model";
 import { topics } from "../../../core/topics";
 import { shortTime } from "../../ChatList";
-import { KIT_BADGE } from "../../kit";
+import { KIT_BADGE, TopicIcon } from "../../kit";
 import { PersonAvatar } from "../../people/PersonAvatar";
 import { AgentFace } from "../AgentFace";
 
 // 议题 (#832) 各处共用的小件: 状态胶囊, 参与者头像排, 时间, 进入议题
-export const TOPIC_ICON = MessagesSquare;
+export const TOPIC_ICON = TopicIcon;
 export const TOPIC_POINT = {
   stream: "ui.chat.topic.stream",
   card: "ui.chat.topic.card",
