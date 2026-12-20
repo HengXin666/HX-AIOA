@@ -6,7 +6,8 @@ import { AgentIcon } from "./kit";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
-import { go, nav } from "../app/router";
+import { NavLink } from "../app/nav-link";
+import { link, nav } from "../app/router";
 import { chats, textOf, titleOf, type Message } from "../core/chats";
 import { HARNESS } from "../core/constants";
 import { faces } from "../core/faces";
@@ -293,8 +294,10 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     <>
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         {narrow && (
-          <Button size="icon-sm" variant="ghost" aria-label="返回" onClick={() => go({ name: "chats" })}>
-            <ArrowLeft />
+          <Button asChild size="icon-sm" variant="ghost" aria-label="返回">
+            <NavLink href={link("chat")}>
+              <ArrowLeft />
+            </NavLink>
           </Button>
         )}
         <div className="min-w-0 flex-1">
@@ -314,9 +317,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           </Button>
         )}
         {hasTodo && (
-          <Button size="sm" variant="ghost" onClick={() => nav("chat", channel, "todo")}>
-            <ListChecks />
-            待办
+          <Button asChild size="sm" variant="ghost">
+            <NavLink href={link("chat", channel, "todo")}>
+              <ListChecks />
+              待办
+            </NavLink>
           </Button>
         )}
         <Button size="icon-sm" variant={pane ? "secondary" : "ghost"} aria-label={meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP} title={meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP} aria-pressed={pane} onClick={onPane} data-profile-toggle="">

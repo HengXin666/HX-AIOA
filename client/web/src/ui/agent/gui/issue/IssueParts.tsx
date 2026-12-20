@@ -1,6 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { CircleDot, SearchX } from "lucide-react";
 import { m } from "motion/react";
+import { NavLink } from "../../../../app/nav-link";
 import { spring } from "@hx/ui/motion";
 import { kindOf, type IssueRow as Row } from "../../../../agentgui/issue";
 import { KitQuiet } from "../../../kit";
@@ -10,18 +11,15 @@ import { CommentCount, IssueGlyph, LabelChip, People } from "./IssueGlyph";
 const LABELS_IN_ROW = 4;
 
 /** 列表一行: 状态图标, 标题, 标签; 第二行 #号 · 作者 · 时间; 右侧指派人头像与评论数。选中行左侧有色条 (layoutId 平滑移动) */
-export function IssueItem({ issue, active, onOpen }: { issue: Row; active: boolean; onOpen: () => void }) {
+export function IssueItem({ issue, active, href }: { issue: Row; active: boolean; href: string }) {
   const kind = kindOf(issue);
   return (
     <m.li layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -8 }} transition={spring.smooth} className="relative">
       {active && <m.span layoutId="issue-active" className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-primary" transition={spring.snappy} />}
-      <div
-        role="button"
-        tabIndex={0}
+      <NavLink
+        href={href}
         aria-current={active || undefined}
         aria-label={`Issue #${issue.number} ${issue.title}`}
-        onClick={onOpen}
-        onKeyDown={(e) => e.key === "Enter" && onOpen()}
         className={`group flex cursor-pointer items-start gap-2.5 border-b px-3 py-2.5 outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent ${active ? "bg-accent/70" : ""}`}
       >
         <IssueGlyph kind={kind} className="mt-0.5 size-4" />
@@ -45,7 +43,7 @@ export function IssueItem({ issue, active, onOpen }: { issue: Row; active: boole
           <People names={issue.assignees} />
           <CommentCount n={issue.comments} />
         </div>
-      </div>
+      </NavLink>
     </m.li>
   );
 }

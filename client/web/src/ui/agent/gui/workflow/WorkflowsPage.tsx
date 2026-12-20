@@ -3,6 +3,7 @@ import { Plus, RefreshCw, X } from "lucide-react";
 import { AnimatePresence, LayoutGroup, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { NavLink } from "../../../../app/nav-link";
 import { kitToast } from "../../../kit/feedback";
 import { useConn } from "../../../../agentgui/hooks";
 import { STORAGE_ISSUE_CWD } from "../../../../agentgui/issue";
@@ -84,8 +85,10 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
     [c.c, here, open],
   );
 
-  const go = (id: string | null) => (location.hash = id ? guiLink(WORKFLOWS, id) : guiLink(WORKFLOWS));
-  const goEdit = (file?: string) => (location.hash = file ? guiLink(WORKFLOWS, EDIT_SEG, fileName(file)) : guiLink(WORKFLOWS, EDIT_SEG));
+  const hrefOf = (id: string | null) => (id ? guiLink(WORKFLOWS, id) : guiLink(WORKFLOWS));
+  const editHref = (file?: string) => (file ? guiLink(WORKFLOWS, EDIT_SEG, fileName(file)) : guiLink(WORKFLOWS, EDIT_SEG));
+  const go = (id: string | null) => (location.hash = hrefOf(id));
+  const goEdit = (file?: string) => (location.hash = editHref(file));
   const pick = (d: string) => {
     localStorage.setItem(STORAGE_ISSUE_CWD, d);
     setCwd(d);
@@ -114,7 +117,7 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
   const counts = useMemo(() => Object.fromEntries(RUN_FILTERS.map((f) => [f.value, runs ? filterRuns(runs, f.value, only).length : 0])), [runs, only]);
 
   if (!on) return <p className="p-6 text-sm text-muted-foreground">{c.state === "ready" ? "探针版本旧, 在主机页重装或更新探针后可用工作流" : "正在连接主机"}</p>;
-  if (!here) return <KitQuiet size="page" action={<Button size="sm" variant="outline" onClick={() => (location.hash = guiLink())}>开一个会话</Button>}>这台主机上还没有会话用过的目录, 先开一个会话</KitQuiet>;
+  if (!here) return <KitQuiet size="page" action={<Button asChild size="sm" variant="outline"><NavLink href={guiLink()}>开一个会话</NavLink></Button>}>这台主机上还没有会话用过的目录, 先开一个会话</KitQuiet>;
 
   const editor = editing && (
     <DefEditor
@@ -126,7 +129,7 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
       onClose={() => go(null)}
     />
   );
-  const detailPane = editor || (open !== null && <RunDetail key={open} host={host} run={detail} err={detailErr} onRetry={loadDetail} act={act} onBack={wide ? undefined : () => go(null)} />);
+  const detailPane = editor || (open !== null && <RunDetail key={open} host={host} run={detail} err={detailErr} onRetry={loadDetail} act={act} backHref={wide ? undefined : hrefOf(null)} />);
   const onlyDef = defs?.find((d) => d.name === only);
   const listPane = (
     <div className="flex min-h-0 flex-col">
@@ -144,9 +147,11 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
             <div className="flex items-center">
               <h4 className="text-xs font-medium text-muted-foreground">工作流</h4>
               {canEdit && (
-                <Button size="xs" variant="ghost" className="ml-auto" aria-current={editing && !edit ? "page" : undefined} onClick={() => goEdit()}>
-                  <Plus />
-                  新建
+                <Button asChild size="xs" variant="ghost" className="ml-auto">
+                  <NavLink href={editHref()} aria-current={editing && !edit ? "page" : undefined}>
+                    <Plus />
+                    新建
+                  </NavLink>
                 </Button>
               )}
             </div>
@@ -197,7 +202,7 @@ export function WorkflowsPage({ host, focus, edit }: { host: string; focus?: str
                 <ul className="flex flex-col border-t" aria-label="运行列表">
                   <AnimatePresence initial={false}>
                     {shown.map((r) => (
-                      <RunItem key={r.runId} run={r} active={r.runId === open} onOpen={() => go(r.runId)} />
+                      <RunItem key={r.runId} run={r} active={r.runId === open} href={hrefOf(r.runId)} />
                     ))}
                   </AnimatePresence>
                 </ul>
