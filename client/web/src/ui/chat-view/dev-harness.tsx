@@ -388,8 +388,10 @@ function incoming(): void {
 // &conv=open / menu / jump (#861): 列表画好后点开串, 右键串里林那条, 或点最新一条的引用 (跳到收着的那条, 展开并亮一下)
 // 开发模式下效果会跑两遍, 只点一次
 let shotDone = false;
-function convShot(): void {
+function convShot(tries = 20): void {
   if (shotDone) return;
+  // 群流的第一页还没画出来就等一会儿再点
+  if (!document.querySelector("[data-conv-toggle]")) return void (tries > 0 && setTimeout(() => convShot(tries - 1), 500));
   shotDone = true;
   const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
   if (CONV === "jump") return void [...document.querySelectorAll<HTMLElement>(".aioa-msg-quote button")].at(-1)?.click();
@@ -433,7 +435,7 @@ export default function ChatHarness() {
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
-        if (CONV) setTimeout(convShot, 2500);
+        if (CONV) setTimeout(convShot, 1000);
       });
     return () => {
       off();
