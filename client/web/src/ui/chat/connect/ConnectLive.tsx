@@ -10,6 +10,7 @@ import { AccountAvatar } from "../../cloudagent/Avatar";
 import { Conversation } from "../../cloudagent/Conversation";
 import { caEvents } from "../../cloudagent/liveSync";
 import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
+import { invalidateQuota } from "../../cloudagent/quotaBus";
 import { useCloudStream } from "../../cloudagent/stream";
 import type { LiveGrant } from "./connect-model";
 
@@ -179,8 +180,8 @@ export function ConnectLive({ grant, reload, pick, joinedAt }: { grant: LiveGran
             stream={stream}
             session={session}
             onSession={setSession}
-            onSent={() => void caRuns(target.gateway).then(setRuns, () => undefined)}
-            onSettled={() => void caRuns(target.gateway).then(setRuns, () => undefined)}
+            onSent={() => (void caRuns(target.gateway).then(setRuns, () => undefined), invalidateQuota(target.gateway, target.accountId ?? ""))}
+            onSettled={() => (void caRuns(target.gateway).then(setRuns, () => undefined), invalidateQuota(target.gateway, target.accountId ?? ""))}
             onRotate={async () => void (target.accountId && (await caRotateProxy(target.gateway, target.accountId)))}
           />
         )}
@@ -226,8 +227,8 @@ export function TargetChat({ target, onAccount }: { target: NonNullable<CtxGrant
       stream={stream}
       session={session}
       onSession={setSession}
-      onSent={reload}
-      onSettled={reload}
+      onSent={() => (reload(), invalidateQuota(target.gateway, target.accountId ?? ""))}
+      onSettled={() => (reload(), invalidateQuota(target.gateway, target.accountId ?? ""))}
       onRotate={async () => void (target.accountId && (await caRotateProxy(target.gateway, target.accountId)))}
     />
   );

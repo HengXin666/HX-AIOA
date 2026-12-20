@@ -287,6 +287,8 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `agent.patrol.next` | (群, 群密钥) → 这一轮的消息 | 否 | `api-agent-next.ts` | P3 |
 | `sched.tick` | (节拍) → 要跑的任务列表 | 否 | `cron.ts` (H9) | P3 |
 | `sched.alarm` | (闹钟名) → 处理 | 否 | `timer-jobs.ts` `runTimer` 的分派: 兜底, 聚合, 确认超时, 迁移, 插件闹钟 (H19) | P3 |
+| `cloud-agent.forbidden.retry` | (颁发人, 网关, 账号, 第几次换, 上游原话) → 换 IP 重试与否 | 否 | `cloud-agent/rotate.ts` `rotateCore` (#861, 表见 `docs/design/workspace-mapping.md` 切点段) | #861 |
+| `ctx.dispatch.agents` `ctx.dispatch.send` `ctx.dispatch.reply` | (外接令牌, 请求) → 可调度的网关 Agent / 发出的 messageId / 回复 | 否 | `ctx/dispatch.ts` 的 core (#861, 表见 `docs/design/workspace-mapping.md` 切点段) | #861 |
 | `ingest.adapt` | (来源 id, 请求) → 事件 | 否 | `adapters/index.ts` `runAdapter`, `hooks.ts` `isHookAdapter` (H20); 插件加适配器 = 认领自己来源 id 的 `around` | P3 |
 
 推送只有一条路:

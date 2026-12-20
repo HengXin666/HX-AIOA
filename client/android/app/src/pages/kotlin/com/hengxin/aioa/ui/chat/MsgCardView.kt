@@ -64,6 +64,7 @@ import com.hengxin.aioa.proto.MsgCardFace
 import com.hengxin.aioa.proto.MsgCardFile
 import com.hengxin.aioa.proto.MsgCardMedia
 import com.hengxin.aioa.proto.MsgCardPart
+import com.hengxin.aioa.proto.MsgCardSeg
 import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.TurnRecord
 import com.hengxin.aioa.kit.KitTagChip
@@ -125,10 +126,15 @@ fun MsgCardView(
     bitmap: @Composable (MsgCardMedia) -> ImageBitmap? = { null },
     onRecord: (() -> Unit)? = null,
     now: Long? = null,
+    // 分段卡片 (#861) 每段的头像与时间, 由调用方画 (我那段是账号头像, Agent 段是品牌)
+    segAvatar: @Composable (MsgCardSeg) -> Unit = {},
+    segTime: (Long) -> String? = { null },
 ) = Point(MsgCards.POINT) {
     val face = card.face
     if (face != null) {
         TurnCard(card, face, fg, TurnSlots(text, media, file, bitmap), modifier, onRecord, now ?: rememberTick())
+    } else if (card.segs.isNotEmpty()) {
+        ConvView(card.segs.map { g -> ConvSeg(g.id, g.who ?: if (g.user) "我" else "Agent", g.at?.let(segTime), g.user, { segAvatar(g) }) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { g.parts.forEach { Part(it, fg, text, media) } } } }, fg, modifier)
     } else {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { card.parts.forEach { Part(it, fg, text, media) } }
     }

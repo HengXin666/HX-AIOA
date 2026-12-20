@@ -1,0 +1,16 @@
+{
+  "说明": "网关接入的云 Agent 在线判定 (#861) 的共用用例: 协议 ctxOnlineOf, 服务端单测, Web check 与安卓 GatewayOnlineTest 读同一份; now 固定, 时间都是毫秒",
+  "now": 10000000,
+  "cases": [
+    { "name": "连通未工作 = 在线待命", "in": { "reach": { "ok": true, "at": 9990000 } }, "out": { "state": "standby", "label": "在线 · 待命" } },
+    { "name": "工作中 = 工作中 (连通也一样)", "in": { "typing": { "work": { "state": "working", "due": 10600000 } }, "reach": { "ok": true, "at": 9990000 } }, "out": { "state": "working", "label": "工作中" } },
+    { "name": "读写 Agent 自报处理中 (没有 work) 也是工作中", "in": { "typing": {} }, "out": { "state": "working", "label": "工作中" } },
+    { "name": "上游不通 = 离线带原因", "in": { "reach": { "ok": false, "at": 9990000, "reason": "连不上网关 (connect timeout)" } }, "out": { "state": "offline", "label": "离线", "reason": "连不上网关 (connect timeout)" } },
+    { "name": "出口被拦 = 离线带原因", "in": { "reach": { "ok": false, "at": 9990000, "reason": "出口被上游拦了 (403)" } }, "out": { "state": "offline", "label": "离线", "reason": "出口被上游拦了 (403)" } },
+    { "name": "上一回合出错但网关连得上 = 在线待命", "in": { "typing": { "work": { "state": "failed", "reason": "它回复出错" } }, "reach": { "ok": true, "at": 9990000 } }, "out": { "state": "standby", "label": "在线 · 待命" } },
+    { "name": "等回调过了截止 (超时) 且网关不通 = 离线带原因", "in": { "typing": { "work": { "state": "working", "due": 9000000 } }, "reach": { "ok": false, "at": 9990000, "reason": "网关出错 (502)" } }, "out": { "state": "offline", "label": "离线", "reason": "网关出错 (502)" } },
+    { "name": "连通结论过期 = 离线, 写很久没连上", "in": { "reach": { "ok": true, "at": 9600000 } }, "out": { "state": "offline", "label": "离线", "reason": "很久没连上网关" } },
+    { "name": "长连在听 = 在线待命", "in": { "listening": true }, "out": { "state": "standby", "label": "在线 · 待命" } },
+    { "name": "什么都不知道 = 离线, 不编原因", "in": {}, "out": { "state": "offline", "label": "离线" } }
+  ]
+}

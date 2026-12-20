@@ -2,6 +2,8 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
+import { DISPATCH_SUB } from "./ctx-dispatch.mjs";
+import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { ago } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
@@ -43,6 +45,11 @@ const USAGE = `用法:
   hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--link url] [--close 结论]
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
+  调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
+  hxaioa ctx agents [--quota]       列出可调度的网关 Agent (忙闲, --quota 带额度)
+  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒]   发活, --wait 时每 3 秒取一次回复 (没等到退出码 2)
+  hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
+  hxaioa ctx mcp                    以上三样包成 stdio MCP 服务 (工具 gateway_agents / gateway_ask / gateway_reply)
   通用: --json 结构化输出, --profile 名字 多个令牌分开存, --max-chars n 每条正文截到 n 字 (默认全文)
   范围 Agent 读别的群: 加 --task <群> 说明为哪个群的任务, 只给读那个群的人都看得到的群 (--exec 里默认触发的群)`;
 
@@ -287,6 +294,8 @@ const SUB = {
   },
   topic,
   workspaces: async (p, v) => out(await workspaces(call, ready(p), v)),
+  ...Object.fromEntries(Object.entries(DISPATCH_SUB).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  mcp: (p) => mcp(ready(p)),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
 

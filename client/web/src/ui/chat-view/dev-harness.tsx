@@ -39,7 +39,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
 // 进度卡 (#636): &progress 四张派活进度卡; &work (#779) 外接 Agent 带在做的进度卡, 看工作中胶囊弹层与右栏 Agent 行; &hxoa (#807) 没有卡, 只有 hxoa 心跳拼的此刻进度
-// 聚合卡片 (#685): &card 云 Agent 通知群里两张完成推送卡片 (正在回复, 回完), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
+// 聚合卡片 (#685): &card 云 Agent 通知群里三张完成推送卡片 (正在回复, 回完, 分段的一段对话 #861), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
 // 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json
 // 议题 (#832, 样图 docs/design/mockups/topic.html): &topic=1 群流里的议题卡 (收进的两条折在卡底) 与结论卡, &topic=2 加右栏 议题 页签,
 //   &topic=3 议题内页 (钉着的议题卡, 改卡记录, 发到议题), &topic=4 输入框里 @小明的助手 且记住了开成议题 (起点线与勾选, 去掉一条闲聊); 假接口在 topic-mock.ts
@@ -115,7 +115,7 @@ if (TOPIC === 4) {
 }
 // &progress (#636): 派活进度卡, 同安卓截图的三张样例
 if (Q.has("progress")) {
-  // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 在做, Claude Code 卡点, Hark 对话里派的
+  // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 上一步与最近动作 (#861), Claude Code 卡点, Hark 对话里派的
   const who = { Codex: src("ctx:g-codex", "Codex", "ctx"), "Claude Code": src("ctx:g-claude", "Claude Code", "ctx"), Hark: src("ctx:g-hark", "Hark", "ctx") } as Record<string, { id: string; name: string }>;
   const fx = (name: string) => (PROGRESS_FX as { name: string; card: { agent: string; at: number } }[]).find((x) => x.name === name)!.card;
   const card = (name: string, at: number) => {
@@ -124,7 +124,7 @@ if (Q.has("progress")) {
     const shifted = JSON.parse(JSON.stringify(c), (k, v) => (k === "at" && typeof v === "number" ? v + d : v));
     return ev(who[c.agent]!, "", at, { data: { title: "进度卡", severity: "info", progress: shifted } });
   };
-  MESSAGES.push(card("在做", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
+  MESSAGES.push(card("上一步与最近动作", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
 }
 // &card (#685): 云 Agent 的完成推送卡片, Hub 代理的图片由下面的 fetch 回样例图
 if (Q.has("card")) {
@@ -166,13 +166,38 @@ const TURN_RECORD = {
     { id: "r4", role: "assistant", text: "", at: NOW - 0.5 * MIN, mine: true, steps: [{ name: "generate_image", status: "running" }], live: "正在执行 generate_image" },
   ],
 };
-// &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
+// &conv (#861, 同安卓 BridgeThreadShotTest): 我 @ 桥接的 Grok (带一张截图), 中间林说了别的, Grok 分段回复 (一条带图), 林引用它的回复补充, 我引用林的补充再补充:
+// 根留在原位, 补充与回复挂在根下, 默认只露最新一条; &conv=open 展开, &conv=menu 展开后右键串里林那条, &conv=jump 点最新一条的引用跳到收着的那条;
+// &conv=multi 一条 @ Grok 和 Codex, 根只出现一次, 各挂一串
+const CONV = Q.get("conv");
+if (CONV !== null) {
+  const grok = src("ctx:ctx_grok", "Grok", "ctx");
+  const codex = src("ctx:ctx_codex", "Codex", "ctx");
+  const G = ["ctx:ctx_grok"];
+  const ref = (m: { seq: number; id: string; data: { title: string } }, who: string) => ({ reply: { seq: m.seq, id: m.id, src: who, text: m.data.title } });
+  const pic = (title: string, id: string, name: string) => ({ data: { title, severity: "info", file: { id, name, size: 182_000, mime: "image/png" } } });
+  if (CONV === "multi") {
+    const ask = ev(me, "@Grok @Codex 帮看下 #661 的截图哪里不对", 3, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] });
+    const g1 = ev(grok, "配色对比度不够, 次要文字看不清。", 2.6, ref(ask, "HX"));
+    const c1 = ev(codex, "输入栏底色发灰, 占位字也淡。", 2.4, ref(ask, "HX"));
+    MESSAGES.push(ask, ev(lin, "我先去吃饭", 2.5), g1, c1, ev(grok, "我出一版对比度调高的。", 2.2));
+  } else {
+    const ask = ev(me, "@Grok 帮我看下内联对话为什么不折叠", 3, { mentions: G, ...pic("@Grok 帮我看下内联对话为什么不折叠", "p0", "折叠前.png") });
+    const r1 = ev(grok, "看了: 整轮回复被合成了一条, 卡片也没有分段。", 2.6, ref(ask, "HX"));
+    const r2 = ev(grok, "我把每条回复拆成一条普通消息, 默认只露最新一条, 点开看全部。", 2.4, pic("我把每条回复拆成一条普通消息, 默认只露最新一条, 点开看全部。", "p1", "改后.png"));
+    const s1 = ev(lin, "@Grok 顺便把回复者的头像也带上", 2.2, { mentions: G, ...ref(r2, "Grok") });
+    const s2 = ev(me, "@Grok 引用引用也要算补充", 2, { mentions: G, ...ref(s1, "林") });
+    const r3 = ev(grok, "好, 每条都带头像与菜单; 引用链最多沿 20 层找回这一回合。", 1.6, ref(s2, "HX"));
+    MESSAGES.push(ask, ev(lin, "我先去开会, 回来看", 2.8), r1, r2, s1, s2, r3);
+  }
+}
+// &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (#861: Grok 网关连通是待命, Hark 网关被拦是离线并写原因) (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
 const MENTION = Q.has("mention");
 const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
-  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", face: { product: "grok" }, product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET },
-  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" } },
+  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", face: { product: "grok" }, product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET, reach: { ok: true, at: NOW } },
+  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" }, reach: { ok: false, at: NOW, reason: "出口被上游拦了 (403)" } },
   { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
   { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
   { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
@@ -209,6 +234,11 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
   "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }],
   "e-patrol": [{ id: "agent:k1", name: "构建机器人", state: "delivered" }],
+  // &conv: 根下挂着谁的回复, 谁就是已回复 (没有 "送达失败" 底下却有回复的自相矛盾)
+  "e-conv": [
+    { id: "ctx:ctx_grok", name: "Grok", state: "replied", reason: MENTION_REASON.replied },
+    ...(CONV === "multi" ? [{ id: "ctx:ctx_codex", name: "Codex", state: "replied", reason: MENTION_REASON.replied }] : []),
+  ],
 };
 const GROK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
@@ -303,7 +333,7 @@ function route(url: URL, init?: RequestInit): unknown {
   const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
   if (status) {
     const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
-    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? [] };
+    return { items: DELIVERY[CONV !== null ? "e-conv" : m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? [] };
   }
   if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {
@@ -360,6 +390,26 @@ function incoming(): void {
   }, 300);
 }
 
+// &conv=open / menu / jump (#861): 列表画好后点开串, 右键串里林那条, 或点最新一条的引用 (跳到收着的那条, 展开并亮一下)
+// 开发模式下效果会跑两遍, 只点一次
+let shotDone = false;
+function convShot(tries = 20): void {
+  if (shotDone) return;
+  // 群流的第一页还没画出来就等一会儿再点
+  if (!document.querySelector("[data-conv-toggle]")) return void (tries > 0 && setTimeout(() => convShot(tries - 1), 500));
+  shotDone = true;
+  const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
+  if (CONV === "jump") return void [...document.querySelectorAll<HTMLElement>(".aioa-msg-quote button")].at(-1)?.click();
+  if (CONV !== "open" && CONV !== "menu") return;
+  q<HTMLElement>("[data-conv-toggle]")?.click();
+  if (CONV === "menu")
+    setTimeout(() => {
+      const el = [...document.querySelectorAll<HTMLElement>(".aioa-msg")].find((m) => m.textContent?.includes("顺便把回复者的头像"));
+      const r = el?.getBoundingClientRect();
+      el?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: (r?.left ?? 0) + 200, clientY: (r?.top ?? 0) + 30 }));
+    }, 400);
+}
+
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
   const { setMode, setAccent } = useTheme();
@@ -390,6 +440,7 @@ export default function ChatHarness() {
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
+        if (CONV) setTimeout(convShot, 1000);
       });
     return () => {
       off();

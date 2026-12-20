@@ -7,7 +7,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.9.1
+V=0.9.2
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -134,6 +134,11 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx topic <id> [--before seq] [--limit n]` | 议题卡 + 议题里 `--before` 之前最近 `--limit` 条 (默认 30); 超了总字数时 stderr 提示续读命令 |
 | `hxaioa ctx topic <id> [--set-now 文字] [--set-story 文字] [--set-goal 文字] [--link url] [--close 结论]` | 改议题卡 (`PATCH /api/v1/ctx/topics/{id}`, 要 `send` 权限), 文字写 `-` 从标准输入读, 空串清掉; `--link` 追加一条关联, github 的 `/issues/N` 认作 issue, `/pull/N` 认作 pr, 其余 url; `--close` 结议题, 结论卡发回群流; 打印改了哪些字段 |
 | `hxaioa ctx topic <id> --edits` / `--revert <记录 id>` | 改卡记录 (一行 `#记录 id 时间 谁 字段: 改前 -> 改后`); 回退那一项, 另记一行 |
+
+| `hxaioa ctx agents [--quota]` | 令牌有 `dispatch` 权限 (#861) 时列出颁发人网关里可调度的云 Agent: 一行一个 `名字 (网关/agentId) 网关 名 空闲 \| 忙: 动态`, `--quota` 带账号额度剩余 % |
+| `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒]` | 给网关 Agent 发活: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了每 3 秒取一次回复, 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取) |
+| `hxaioa ctx reply <messageId> [--wait 秒]` | 按 messageId 取回复, 还没回退出 2 |
+| `hxaioa ctx mcp` | 把 agents / ask / reply 包成 stdio MCP 服务 (每行一条 JSON-RPC, 工具 `gateway_agents` `gateway_ask` `gateway_reply`), 用当前档的令牌; 给支持 MCP 的 Agent 挂成工具 |
 
 - 默认打印服务端渲染好的纯文本 (一行一条, `#seq` 开头, 可 `grep "^#4512"`); `--json` 改要结构化字段并原样打印。
 - 游标只存在本地 `ctx.json`, 触发包打印 (或 `--exec` 退出 0) 之后才前进, 命令失败时下次 listen 还会收到同一条; 离线太久服务端只补最近一段, 这时 stderr 与触发包前多一行 "注意: 离线期间消息太多...", 需要时用 `read` / `search` 补看。

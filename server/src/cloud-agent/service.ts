@@ -35,6 +35,7 @@ import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
 import { matchReply, normalizerOf, stillRunning } from "./render";
+import { type ForbiddenRetry, withRotate } from "./rotate";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
 
 type Row = {
@@ -108,6 +109,7 @@ export { matchReply };
 export class CloudAgentService {
   private readonly sentTable: string;
   private readonly deliveryTable: string;
+  retry?: ForbiddenRetry; // 切点 cloud-agent.forbidden.retry 绑好宿主的一层 (#861); 没绑时用 core
 
   constructor(
     private readonly env: Env,
@@ -468,7 +470,7 @@ export class CloudAgentService {
   }
 
   async sendToProject(id: string, accountId: string, projectId: string, text: string, extra: Obj = {}, ms?: number): Promise<{ accepted: true; projectId: string; messageId?: string }> {
-    const body = await this.call(id, "POST", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages`, { ...extra, text }, ms);
+    const body = await withRotate(this, id, accountId, () => this.call(id, "POST", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages`, { ...extra, text }, ms));
     const sent: { accepted: true; projectId: string; messageId?: string } = { accepted: true, projectId, ...pick(body, "messageId") };
     if (sent.messageId) this.recordSent(id, { messageId: sent.messageId, accountId, projectId, text });
     return sent;
@@ -484,7 +486,7 @@ export class CloudAgentService {
 
   /** 只等远端受理就返回; 回复由调用方拿 messageId 轮询 reply。extra 是随消息的其它字段 (如 media, #691), 带图时 ms 放宽。 */
   async send(id: string, agentId: string, text: string, projectId?: string, extra: Obj = {}, ms?: number): Promise<CloudAgentSent> {
-    const body = await this.call(id, "POST", `/bots/${enc(agentId)}/messages`, { ...extra, text, ...(projectId ? { projectId } : {}) }, ms);
+    const body = await withRotate(this, id, async () => (await this.agent(id, agentId)).accountId, () => this.call(id, "POST", `/bots/${enc(agentId)}/messages`, { ...extra, text, ...(projectId ? { projectId } : {}) }, ms));
     const sent: CloudAgentSent = { accepted: true, agentId, ...pick(body, "messageId", "accountId", "projectId") };
     if (sent.messageId) this.recordSent(id, { messageId: sent.messageId, agentId, accountId: sent.accountId, projectId: sent.projectId, text });
     return sent;

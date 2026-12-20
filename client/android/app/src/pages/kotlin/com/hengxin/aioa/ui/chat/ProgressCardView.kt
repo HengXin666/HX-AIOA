@@ -37,7 +37,7 @@ fun progressAgo(at: Long, now: Long): String {
     }
 }
 
-private fun line(l: FaceLine?, now: Long): KitLine? = l?.let { KitLine(it.text, it.label, tone = tone(it.tone), end = it.at?.let { at -> progressAgo(at, now) }) }
+private fun line(l: FaceLine?, now: Long): KitLine? = l?.let { KitLine(it.text, it.label, it.note, tone(it.tone), it.at?.let { at -> progressAgo(at, now) }) }
 
 @Composable
 fun ProgressCardView(card: ProgressCard, now: Long, modifier: Modifier = Modifier) {
@@ -46,7 +46,7 @@ fun ProgressCardView(card: ProgressCard, now: Long, modifier: Modifier = Modifie
     KitAgentCard(
         // Multica 排法不画侧色条 (#797, 同 Web), 状态只看状态词
         f.title, tag(f.state), modifier, prefix = f.prefix, series = f.series.takeIf { LocalChatLook.current == ChatLook.Qq },
-        plan = f.plan?.let { Triple(it.i, it.n, it.step) }, ckpt = line(f.ckpt, now), err = line(f.err, now),
+        plan = f.plan?.let { Triple(it.i, it.n, it.step) }, ckpt = line(f.ckpt, now), now = line(f.now, now), err = line(f.err, now),
         facts = f.facts.map { KitFact(it.label, it.value) },
         // issue 与 PR 外链在卡头右侧, 同 Web (#636)
         head = if (f.links.isEmpty()) null else ({ f.links.forEach { l -> HxButton(l.label, { uri.openUri(l.url) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "external-link") } }),

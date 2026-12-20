@@ -1,4 +1,4 @@
-import { agentAccess, AGENT_NOT_JOINED, CTX_MENTION_PREFIX, CTX_WORK_LABEL, ctxBotMentionable, ctxBotTag, ctxSourceId, ctxWorkOf, kindTitle, pollAtNote, pollListening, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
+import { agentAccess, AGENT_NOT_JOINED, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, ctxSourceId, ctxWorkOf, ctxOnlineOf, kindTitle, pollAtNote, pollListening, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { VirtualList } from "@hx/ui/ui/virtual-list";
 import { Copy, Ellipsis, MessageCircle, Pencil, Settings2, UserMinus } from "lucide-react";
@@ -7,11 +7,13 @@ import { usePresence, useUser } from "../../app/hooks";
 import { agentBus } from "../../core/agent-bus";
 import { chats } from "../../core/chats";
 import { ctx, useChatBots, useChatPolls } from "../../core/ctx";
-import { AgentIcon, KitConfirm, KitLoading, KitQuiet, KitRow, KitRowGroup, useKitMenu, copyText, type KitBadge, type KitMenuItem } from "../kit";
+import { AgentIcon, KitConfirm, KitLoading, KitQuiet, KitRow, KitRowGroup, useKitMenu, copyText, type KitMenuItem } from "../kit";
 import { kitToast } from "../kit/feedback";
 import { AgentFaceView } from "./AgentFace";
 import { AgentWorkBar, AgentWorkSub, agentWorkBadge, useThreadCards, workOf } from "./AgentWork";
 import { BOTS_EMPTY, CTX_OFF_NOTE } from "./agent-kinds";
+import { botOnline, onlineBadge, onlineNote } from "./rail-model";
+import { useReachPoll } from "./rail-online";
 import { AGENT_PAGE, AGENT_ROW_GAP, AGENT_ROW_PX, AGENT_VIEW_PX, agentEntries, agentPage, agentsEndLine, type AgentEntry, type AgentListVariant } from "./agent-list-model";
 import { BotManage } from "./info/BotManage";
 import { canManageAgents, type InfoWho } from "./info/model";
@@ -43,7 +45,7 @@ type Open = { bot?: CtxChatBot; poll?: CtxPollAgent; name: string };
 /**
  * 群里的 Agent 列表 (切点 ui.chat.agents.list, 行是 ui.chat.rail.agents, 菜单是 ui.chat.rail.agent.menu): 右栏 Agent 段与 群里的 Agent 子页是同一个件, 同一种行, 点了处处一样 (list-row 原则 1);
  * 段内固定最大高度的虚拟列表 (HX-UI VirtualList, 只挂视口附近的行), 每页 AGENT_PAGE 个, 滚到底展开下一页, 末尾一行骨架是加载中, 到底写总数。
- * 点一行 = 和它对话 (临时窗口 AgentChat); 右键与悬停 ⋯ 同一份菜单: 和它对话, 管理 (我接入的外接 / 群主的定时巡群), 复制名字, 改名与头像 (主人), 移出群 (我接入的, 二次确认, 吊销令牌)。
+ * 行尾 工作中 / 在线 · 待命 / 离线 (协议 ctxOnlineOf, 桥接 Agent 按网关连通 #861), 离线原因接在次行; 点一行 = 和它对话 (临时窗口 AgentChat); 右键与悬停 ⋯ 同一份菜单: 和它对话, 管理 (我接入的外接 / 群主的定时巡群), 复制名字, 改名与头像 (主人), 移出群 (我接入的, 二次确认, 吊销令牌)。
  */
 export function AgentList({ channel, who, variant }: { channel: string; who: InfoWho; variant: AgentListVariant }) {
   const entries = useAgentEntries(channel);
@@ -57,7 +59,8 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
   const [facing, setFacing] = useState<string | null>(null);
   const [pages, setPages] = useState(1);
   const bots = useMemo(() => entries.flatMap((e) => (e.type === "bot" ? [e.bot] : [])), [entries]);
-  const quota = useRailQuota(bots);
+  const quota = useRailQuota(bots, pres);
+  useReachPoll(channel, bots);
   const cards = useThreadCards(channel);
   const page = agentPage(entries.length, pages);
   // 数据已在手, 下一页放到下一帧再挂: 这一帧末尾的骨架行就是加载中, 不假装等网络
@@ -77,8 +80,8 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
     ) : null;
   const now = Date.now();
   const busy = new Set(pres.typing.filter((p) => ctxWorkOf(p, now).state === "working").map((p) => p.id));
-  const on = new Set(pres.listening.map((p) => p.id));
-  const live = (busyNow: boolean, onNow: boolean): KitBadge => (busyNow ? { text: CTX_WORK_LABEL.working, tone: "primary", live: true } : onNow ? { text: "在线", tone: "success" } : { text: "离线" });
+  // 在线判定 (#861): 协议 ctxOnlineOf, 桥接 Agent 另看网关连通 reach; 离线的原因接在次行
+  const online = (b: CtxChatBot) => botOnline(b, pres, now);
   const end = (b: CtxChatBot) => ctx.dropBot(channel, b.id.slice(CTX_MENTION_PREFIX.length)).catch((e: unknown) => void kitToast.error(e instanceof Error ? e.message : String(e)));
   const owner = user?.role === "owner";
   const manager = canManageAgents(who);
@@ -112,7 +115,7 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
         title={p.plugin ? `${p.name} · 插件` : p.name}
         sub={issue ? <>{line}<span className={`block ${issue.level === "error" ? "text-sem-danger" : "text-sem-warning"}`}>{issue.title}</span></> : line}
         media={<AgentFaceView face={p.face} name={p.name} size="sm" seed={p.sourceId} />}
-        badges={[live(false, listening)]}
+        badges={[onlineBadge(ctxOnlineOf({ listening }, now))]}
         onOpen={talk}
         onMenu={menu.open(list)}
         actions={more(list)}
@@ -129,17 +132,17 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
     const q = quota(b);
     // 在做的活 (#779, 切点 ui.chat.agent.work): 次行换成 #N · 第 n/m 步, 下面细进度条, 行尾一个标签说状态
     const w = b.joined ? workOf(b, b.id, cards) : null;
-    const wb = w ? agentWorkBadge(w, busy.has(b.id) || on.has(b.id)) : null;
+    const wb = w ? agentWorkBadge(w, busy.has(b.id) || online(b).state !== "offline") : null;
     return (
       <KitRow
         size="sm"
         lines={1}
         title={b.name}
-        sub={w ? <AgentWorkSub w={w} /> : keepWords(`${mine ? "我" : b.issuer.name} 接入${b.joined ? ` · ${ctxBotTag(b)}` : ""} · ${kindTitle(b.kind)}`)}
+        sub={w ? <AgentWorkSub w={w} /> : keepWords([`${mine ? "我" : b.issuer.name} 接入${b.joined ? ` · ${ctxBotTag(b)}` : ""} · ${kindTitle(b.kind)}`, b.joined ? onlineNote(online(b)) : ""].filter(Boolean).join(" · "))}
         facts={q?.slice(0, 1)}
         below={w ? <AgentWorkBar w={w} /> : undefined}
         media={<AgentFaceView face={b.face} name={b.name} size="sm" seed={b.id} />}
-        badges={b.joined ? [wb ?? live(busy.has(b.id), on.has(b.id))] : [{ text: AGENT_NOT_JOINED }]}
+        badges={b.joined ? [wb ?? onlineBadge(online(b))] : [{ text: AGENT_NOT_JOINED }]}
         onOpen={talk}
         onMenu={menu.open(list)}
         actions={more(list)}

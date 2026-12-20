@@ -8,6 +8,9 @@ import org.json.JSONObject
 data class ProgressStep(val done: Int, val total: Int, val title: String? = null, val items: List<String>? = null)
 data class ProgressPr(val number: Int, val url: String)
 data class ProgressCkpt(val phase: String, val text: String, val at: Long)
+// 上一个计划项做完了什么, 最近一个动作的人话 (#861, 协议 progress-digest.ts)
+data class ProgressPrev(val title: String, val note: String? = null)
+data class ProgressAct(val text: String, val note: String? = null, val ok: Boolean? = null, val at: Long = 0)
 data class ProgressCard(
     val issue: Int,
     val agent: String,
@@ -20,12 +23,14 @@ data class ProgressCard(
     val pr: ProgressPr? = null,
     val ckpt: ProgressCkpt? = null,
     val blocker: String? = null,
+    val prev: ProgressPrev? = null,
+    val act: ProgressAct? = null,
     val at: Long = 0,
 )
 
 // 显示模型: 语气 (tone) 用协议 ViewTone 的名字, 时刻 at 由页面画成 "多久前"
 data class FaceTag(val text: String, val tone: String)
-data class FaceLine(val text: String, val label: String? = null, val tone: String? = null, val at: Long? = null)
+data class FaceLine(val text: String, val label: String? = null, val tone: String? = null, val at: Long? = null, val note: String? = null)
 data class FacePlan(val i: Int, val n: Int, val step: String)
 data class FaceCell(val label: String, val value: String)
 data class FaceLink(val label: String, val url: String)
@@ -36,6 +41,7 @@ data class ProgressFace(
     val prefix: String? = null,
     val plan: FacePlan? = null,
     val ckpt: FaceLine? = null,
+    val now: FaceLine? = null,
     val err: FaceLine? = null,
     val facts: List<FaceCell> = emptyList(),
     val links: List<FaceLink> = emptyList(),
@@ -49,10 +55,22 @@ object ProgressCards {
     private const val DONE = "done"
     private const val BLOCKER_LABEL = "卡点"
     private const val PLAN_DONE = "计划做完"
-    // 同协议 ckptPhaseText: 检查点常见阶段写中文, 认不出的原样
-    private val PHASE = mapOf("mode" to "选流程", "plan" to "计划", "research" to "调研", "investigate" to "调研", "design" to "设计", "impl" to "实现", "implement" to "实现", "fix" to "修复", "test" to "测试", "verify" to "验证", "review" to "评审", "ship" to "提交", "pr" to "提交", "done" to "完成", "block" to "卡住", "blocked" to "卡住", "stuck" to "卡住")
+    private const val PREV_LABEL = "上一步"
+    private const val ACT_LABEL = "最近"
+    // 同协议 ckptPhaseLabel (progress-digest.ts): 检查点常见阶段写中文, 认不出的原样
+    private val PHASE = mapOf("mode" to "选流程", "plan" to "计划", "research" to "调研", "investigate" to "调研", "design" to "设计", "impl" to "实现", "implement" to "实现", "code" to "实现", "fix" to "修复", "test" to "测试", "verify" to "验证", "review" to "评审", "ship" to "提交", "pr" to "提交", "done" to "完成", "block" to "卡住", "blocked" to "卡住", "stuck" to "卡住", "step" to "进展", "input" to "新要求", "start" to "开工", "entry" to "开工", "playbook" to "选流程")
+    // 同协议 CKPT_NOISE 与记账阶段: hxoa step a5 start 这类只有状态词的检查点不显示
+    private val NOISE = setOf("start", "done", "blocked", "step", "input")
+    private val BOOKKEEPING = setOf("step", "input", "plan", "mode", "entry", "playbook")
 
     fun phaseText(p: String): String = PHASE[p.lowercase()] ?: p
+    private fun noise(s: String?) = s.isNullOrBlank() || s.trim().lowercase() in NOISE
+
+    /** 同协议 ckptHuman: 阶段中文 + 决定; 只有状态词没有说明的返回 null 不显示。 */
+    fun ckptHuman(phase: String, decision: String): Pair<String, String>? {
+        if (noise(decision) && (phase.lowercase() in BOOKKEEPING || noise(phase))) return null
+        return phaseText(phase) to (if (noise(decision)) phaseText(phase) else decision)
+    }
     private const val WARNING = "warning"
     private val STATES = mapOf("queued" to FaceTag("待开工", "muted"), "working" to FaceTag("工作中", "primary"), "blocked" to FaceTag("需要你看", WARNING), DONE to FaceTag("已完成", "success"))
     private val ORIGINS = setOf(ORIGIN_GROUP, ORIGIN_HARK)
@@ -88,7 +106,10 @@ object ProgressCards {
         val issue = p.issue ?: return null
         val agent = str(o!!, "agent") ?: return null
         val origin = (o.opt("origin") as? String)?.takeIf { it in ORIGINS } ?: ORIGIN_GROUP
-        return ProgressCard(issue, agent, p.state, origin, p.title, p.url, p.step, p.branch, p.pr, p.ckpt, p.blocker, p.at)
+        // 上一步与最近动作 (#861, 协议 progress-digest.ts) 只在卡上有
+        val prev = o.optJSONObject("prev")?.let { q -> str(q, "title")?.let { ProgressPrev(it, str(q, "note")) } }
+        val act = o.optJSONObject("act")?.let { a -> str(a, "text")?.let { ProgressAct(it, str(a, "note"), a.opt("ok") as? Boolean, count(a, "at") ?: 0) } }
+        return ProgressCard(issue, agent, p.state, origin, p.title, p.url, p.step, p.branch, p.pr, p.ckpt, p.blocker, prev, act, p.at)
     }
 
     /** 读没有卡时的此刻进度 (#807, 同协议 AgentProgress): 进度卡去掉 agent 与 origin, issue 可缺; 状态认不出当没有。 */
@@ -121,7 +142,19 @@ object ProgressCards {
         return FacePlan(i, s.total, s.title ?: if (i >= s.total) PLAN_DONE else "")
     }
 
-    /** 同协议 progressFace: 标题 "#12 标题", 状态词与语气, 计划, 检查点 (block 阶段警示色), 卡点 (与检查点同文不重复), 小事实 (Hark 卡多一格说明), issue 与 PR 外链。 */
+    /** 同协议 ckptLineOf: 卡住的警示色排第一, 否则上一步, 再否则翻成人话的检查点。 */
+    private fun ckptLine(c: ProgressCard): FaceLine? {
+        val ck = c.ckpt
+        if (ck != null && ck.phase.lowercase() in BLOCK_PHASES) return FaceLine(ck.text.ifEmpty { phaseText(ck.phase) }, phaseText(ck.phase), WARNING, ck.at)
+        c.prev?.let { return FaceLine(it.title, PREV_LABEL, note = it.note) }
+        if (ck == null) return null
+        val h = ckptHuman(ck.phase, ck.text) ?: return null
+        return FaceLine(h.second, h.first, at = ck.at)
+    }
+
+    private fun actLine(a: ProgressAct?): FaceLine? = a?.let { FaceLine(it.text, ACT_LABEL, if (it.ok == false) WARNING else null, it.at.takeIf { at -> at > 0 }, it.note) }
+
+    /** 同协议 progressFace: 标题 "#12 标题", 状态词与语气, 计划 (正在做的计划项), 上一步或检查点 (block 阶段警示色), 最近动作, 卡点 (与检查点同文不重复), 小事实 (Hark 卡多一格说明), issue 与 PR 外链。 */
     fun face(c: ProgressCard): ProgressFace {
         val ck = c.ckpt
         val pr = c.pr
@@ -131,7 +164,8 @@ object ProgressCards {
             state = STATES.getValue(c.state),
             series = seriesOf(c.agent),
             plan = planOf(c),
-            ckpt = ck?.let { FaceLine(it.text.ifEmpty { phaseText(it.phase) }, phaseText(it.phase), if (it.phase.lowercase() in BLOCK_PHASES) WARNING else null, it.at) },
+            ckpt = ckptLine(c),
+            now = if (c.state == DONE) null else actLine(c.act),
             err = c.blocker?.takeIf { it != ck?.text }?.let { FaceLine(it, BLOCKER_LABEL, WARNING) },
             facts = listOfNotNull(if (c.origin == ORIGIN_HARK) FaceCell(HARK_LABEL, HARK_ONLY) else null, c.branch?.let { FaceCell("分支", it) }, pr?.let { FaceCell("PR", "#${it.number}") }),
             links = listOfNotNull(c.url?.let { FaceLink("Issue #${c.issue}", it) }, pr?.let { FaceLink("PR #${it.number}", it.url) }),

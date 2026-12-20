@@ -64,7 +64,11 @@ test("一轮: 文本 → 工具 → 文本加图片, 回调一条条到, 同一�
   assert.equal(await syncRun(s, core, row(), {}, T0 + 10), "going");
   assert.equal(posted.length, 1);
   assert.deepEqual(live(posted[0]!), { ongoing: true, silent: true });
-  assert.deepEqual(posted[0]!.input.data.card, { state: "going", parts: [{ type: "markdown", text: "我先找找参考图" }] });
+  const c0 = posted[0]!.input.data.card;
+  assert.deepEqual({ state: c0.state, parts: c0.parts }, { state: "going", parts: [{ type: "markdown", text: "我先找找参考图" }] });
+  // 段 (#861): 我发的那条一段, 它每条回复各一段 (带 id, 谁, 时间), 不再并成一段
+  assert.deepEqual(c0.segs.map((g: any) => [g.id, g.role, g.who.name]), [["ask", "user", "我"], [c0.segs[1].id, "assistant", c0.segs[1].who.name]]);
+  assert.deepEqual(c0.segs[0].parts, [{ type: "markdown", text: "画一只猫" }]);
 
   cloud.msgs.push({ id: "r2", role: "assistant", text: "", createdAt: T0 + 2, toolCalls: [{ name: "web_search", status: "completed", summary: "3 条结果" }, { name: "generate_image", status: "running" }] });
   // 上游在第一条落定时就回调了 (messageId 带 hark_ 前缀, 对不上消息 id): 整轮还在跑, 不算完成, 内容也已画过, 不再写
@@ -86,6 +90,7 @@ test("一轮: 文本 → 工具 → 文本加图片, 回调一条条到, 同一�
   assert.deepEqual(parts.map((p: any) => p.type), ["markdown", "steps", "markdown", "media"]);
   assert.equal(parts[3].media[0].url, P.cloudMediaProxyUrl(id, "a1", "harkatt://cat.png"));
   assert.equal(parts[3].media[0].kind, "image");
+  assert.deepEqual(done.input.data.card.segs.map((g: any) => [g.id, g.parts.map((p: any) => p.type)]), [["ask", ["markdown"]], ["r1", ["markdown"]], ["r2", ["steps"]], ["r3", ["markdown", "media"]]], "每条回复一段");
   assert.match(done.input.data.summary, /^云 Agent 「云端」回复了 "画一只猫":\n我先找找参考图\n画好了, 橘猫\n\[图片\] cat.png · 2 步操作$/);
   assert.equal(s.runs(id)[0]!.status, "done");
   assert.equal(s.runs(id)[0]!.replyId, "r3");

@@ -1,4 +1,4 @@
-import { POINT_TURN_FOLD, POINT_TURN_THREAD, turnFoldLine, type TurnFoldBrief, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardStep, type MsgCardTimes } from "@hx-aioa/protocol";
+import { POINT_TURN_FOLD, POINT_TURN_THREAD, turnFoldLine, type TurnFoldBrief, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, msgCardSegs, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep, type MsgCardTimes } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
@@ -8,7 +8,12 @@ import { useChatLook } from "../../core/appearance";
 import { LOCALE } from "../../core/constants";
 import { openFile } from "../../core/files";
 import { useNow } from "../agent/gui/parts";
-import { KIT_ALBUM_MAX, KitAgentCard, KitAlbum, KitChevron, KitFold, KitImageViewer, KitNotice, kitToast, type KitAlbumTile } from "../kit";
+import { KIT_ALBUM_MAX, KitAgentCard, KitAvatar, KitAlbum, KitChevron, KitFold, KitImageViewer, KitNotice, kitToast, type KitAlbumTile } from "../kit";
+import { useUser } from "../../app/hooks";
+import { PersonAvatar } from "../people/PersonAvatar";
+import { CONV_AVATAR_PX } from "../chat-view";
+import { shortTime } from "../ChatList";
+import { ConvView, type ConvSeg } from "./ConvView";
 import { CloudMediaView } from "../cloudagent/Messages";
 import { FileView, useMediaSrcs } from "../MessageParts";
 import { MessageText } from "./MessageText";
@@ -182,6 +187,32 @@ function Part({ p, turn }: { p: MsgCardPart; turn: boolean }) {
   }
 }
 
+const Parts = ({ parts }: { parts: MsgCardPart[] }) => (
+  <div className="flex min-w-0 flex-col gap-2">
+    {parts.map((p, i) => (
+      <Part key={i} p={p} turn={false} />
+    ))}
+  </div>
+);
+
+// 卡片分段 (#861): 我那段画我的头像, Agent 每段画它的品牌头像
+function useSegs(segs: MsgCardSeg[]): ConvSeg[] {
+  const me = useUser();
+  return segs.map((g) => {
+    const name = g.who?.name ?? (g.role === "user" ? "我" : "Agent");
+    const avatar = g.role === "user" && me ? <PersonAvatar uid={me.id} name={name} size={CONV_AVATAR_PX} /> : <KitAvatar face={{ kind: "agent", brand: name }} name={name} size={CONV_AVATAR_PX} />;
+    return { key: g.id, name, avatar, mine: g.role === "user", ...(g.at ? { time: shortTime(g.at) } : {}), body: <Parts parts={g.parts} /> };
+  });
+}
+
+function SegCard({ segs }: { segs: MsgCardSeg[] }) {
+  return (
+    <div className="mt-1.5 min-w-0">
+      <ConvView segs={useSegs(segs)} />
+    </div>
+  );
+}
+
 /**
  * 回合卡 (#687, 切点 ui.message.card): 卡顶是引用 (回的哪条), 卡头首行是这回合回的那句 (至多两行), 次行状态词, 右侧 "更新于" 与 执行记录 (#712, 两端同位置), 正文按网关原始顺序 (每段左上淡色时间),
  * 进行中时底部一行流光写上游此刻在做什么 (右侧它变的时间), 小事实收尾。时间与动态都是服务端盖的字段, 这里只读。
@@ -313,6 +344,8 @@ function TurnCardView({ card, face, quote, channel }: { card: MsgCard; face: Msg
 /** quote: 回合卡把引用块画在卡顶 (群聊 MessageItem 给, 不再画在卡外); channel 给了才有 执行记录 键。 */
 export function MsgCardView({ card, quote, channel }: { card: MsgCard; quote?: ReactNode; channel?: string }) {
   if (card.face) return <TurnCardView card={card} face={card.face} quote={quote} channel={channel} />;
+  const segs = msgCardSegs(card);
+  if (segs) return <SegCard segs={segs} />;
   if (!card.parts.length) return null;
   return (
     <div className="mt-1.5 flex min-w-0 flex-col gap-2">

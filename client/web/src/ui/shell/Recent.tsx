@@ -13,6 +13,8 @@ import { useNotifyView } from "../../core/notify";
 import { useProjects } from "../../core/projects";
 import { shortTime } from "../ChatList";
 import { KitAvatar, useKitMenu } from "../kit";
+import { TopicTree } from "./TopicTree";
+import { flipOpenTopic, readOpenTopics, useTopicNodes } from "./topic-tree";
 
 const FEW = 6;
 const MANY = 20;
@@ -33,6 +35,7 @@ export function Recent() {
   const loc = useLoc();
   const [more, setMore] = useState(() => flag(KEY_MORE, false));
   const [dialog, setDialog] = useState<ListDialog | null>(null);
+  const [topics, setTopics] = useState(readOpenTopics);
   const scope = useMemo(() => scopeOf(view, current, metas), [view, current, metas]);
   const all = useMemo(() => {
     const mine = new Set(scope.rows.map((c) => c.channel));
@@ -50,7 +53,7 @@ export function Recent() {
     <>
       <SidebarMenu className="gap-0.5">
         {list.map((c) => (
-          <Row key={c.channel} c={c} last={last[c.channel]} active={c.channel === active} ctx={ctx} />
+          <Row key={c.channel} c={c} last={last[c.channel]} active={c.channel === active} ctx={ctx} topicsOpen={topics.has(c.channel)} onTopics={() => setTopics((t) => flipOpenTopic(t, c.channel))} />
         ))}
       </SidebarMenu>
       {all.length > FEW && (
@@ -69,18 +72,23 @@ export function Recent() {
   return rows;
 }
 
-// 右键出和消息列表同一份会话菜单 (#175): 置顶, 提醒三态, 标签, 重命名, 删除
+// 右键出和消息列表同一份会话菜单 (#175): 置顶, 提醒三态, 标签, 重命名, 删除; 群里有 Agent 在跑时行下多一棵议题树 (#861)
 function Row({
   c,
   last,
   active,
   ctx,
+  topicsOpen,
+  onTopics,
 }: {
   c: ChatMeta;
   last?: Message;
   active: boolean;
   ctx: RowCtx;
+  topicsOpen: boolean;
+  onTopics: () => void;
 }) {
+  const nodes = useTopicNodes(c.channel);
   const menu = useKitMenu("w-52");
   const items = useChatMenu(ctx);
   const title = titleOf(c);
@@ -128,6 +136,7 @@ function Row({
           </span>
         </a>
       </SidebarMenuButton>
+      <TopicTree channel={c.channel} nodes={nodes} open={topicsOpen} onToggle={onTopics} />
       {menu.node}
     </SidebarMenuItem>
   );

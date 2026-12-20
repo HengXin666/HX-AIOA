@@ -51,6 +51,7 @@ import com.hengxin.aioa.ui.todo.TodoChips
 
 private const val MUTED = 0.65f
 private const val CODE_BG = 0.1f
+private val CONV_AVATAR = 24.dp
 
 /** 能不能撤回: 自己的 2 分钟内, 管理员随时 (服务端再校验)。 */
 fun canRecall(msg: ServerFrame.Msg, admin: Boolean, now: Long = System.currentTimeMillis()): Boolean =
@@ -86,8 +87,12 @@ internal class GroupHandler(
     private val below: (ServerFrame.Msg) -> (@Composable () -> Unit)? = { null },
 ) : ChatRoomHandler {
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? = gr.source[msg.id]?.let(below)
+    // 桥接线程 (#861) 里的各条缩进并画竖线, 与群流分开
+    override fun inThread(msg: ChatMsg): Boolean = gr.threadMsgs.containsKey(msg.id)
     // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
     override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
+        // 桥接线程的开合行 (#861) 画在那串第一条露出的回复上方
+        gr.threadRows[msg.id]?.let { t -> return { ThreadFoldRow(t.label, t.open) { gr.toggleThread(t.key) } } }
         val r = gr.folds[msg.id] ?: return null
         return { TurnFoldRow(r.briefs, r.who, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
     }
@@ -200,6 +205,9 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
                     file = { f -> FileCard(FileRef(f.id, f.name, f.size, f.mime), cardFg) },
                     bitmap = { x -> x.file?.let { f -> cardBitmap(FileRef(f.id, f.name, f.size, f.mime)) } },
                     onRecord = card.face?.src?.let { src -> { record = src } },
+                    // 分段卡片 (#861): 我那段是账号头像, Agent 段按名字认品牌
+                    segAvatar = { s -> if (s.user) SelfAvatar(CONV_AVATAR) else com.hengxin.aioa.kit.KitAvatar(s.who.orEmpty(), CONV_AVATAR, com.hengxin.aioa.kit.Face.Agent(com.hengxin.aioa.kit.brandOf(s.who.orEmpty(), ""))) },
+                    segTime = ::hhmm,
                 )
                 record?.let { TurnRecordSheet(group, it) { record = null } }
             }

@@ -132,6 +132,8 @@ interface ChatRoomHandler {
     fun after(msg: ChatMsg): (@Composable () -> Unit)? = null
     /** 某条上方的一行 (同一 Agent 更早回合收起的那一行, #827); null 不画。 */
     fun before(msg: ChatMsg): (@Composable () -> Unit)? = null
+    /** 这条挂在桥接线程里 (#861, 切点 ui.chat.message.fold-into-card): 缩进并画从根引下来的竖线, 与群流分开。 */
+    fun inThread(msg: ChatMsg): Boolean = false
     /** 翻到最早几条附近 (该翻上一页了); 会连着调多次, 插件自己去重。翻到的历史用 prepend 放进来。 */
     fun onReachTop() {}
     /** 点的引用不在列表里 ([ChatMsg.quote] 兜底画的): 插件去翻页, 找到后调 [ChatRoomState.focus]。 */
@@ -244,6 +246,7 @@ fun ChatRoom(
                     content = handler::content,
                     after = handler::after,
                     before = handler::before,
+                    inThread = handler::inThread,
                     picked = state.picked,
                     onPick = { state.pick(it.id) },
                     onAvatarLong = handler.onAvatarLong,

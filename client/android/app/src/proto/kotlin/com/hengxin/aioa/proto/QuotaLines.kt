@@ -52,3 +52,17 @@ object QuotaLines {
         }
     }
 }
+
+/** 额度什么时候重取 (#861, 同协议 CLOUD_QUOTA_WATCH_MS / CLOUD_QUOTA_STALE_MS / CLOUD_QUOTA_SETTLE_MS / cloudQuotaDue / cloudQuotaTouched)。 */
+object QuotaRefresh {
+    // 有界面在看的账号 (选中的, 成员页我接入的) 每 2 分钟, 其余 10 分钟; 发出, 回合开始或落定后 3 秒再取一次 (上游记账有延迟)
+    const val WATCH_MS = 2 * 60_000L
+    const val STALE_MS = 10 * 60_000L
+    const val SETTLE_MS = 3_000L
+
+    /** 从没取过 (at 为 null 或失效记成 0), 或超过在看 / 不在看各自的间隔。 */
+    fun due(at: Long?, now: Long, watched: Boolean): Boolean = now - (at ?: 0L) >= if (watched) WATCH_MS else STALE_MS
+
+    /** 两次在线状态之间开始或停止工作的 id: 它们的额度要失效重取。 */
+    fun touched(before: Set<String>, after: Set<String>): Set<String> = (after - before) + (before - after)
+}

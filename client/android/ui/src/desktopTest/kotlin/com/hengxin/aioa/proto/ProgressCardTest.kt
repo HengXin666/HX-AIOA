@@ -14,6 +14,7 @@ private val FX = JSONArray(File("../../../protocol/fixtures/progress-card/faces.
 
 private fun line(l: FaceLine) = JSONObject().put("text", l.text).apply {
     l.label?.let { put("label", it) }
+    l.note?.let { put("note", it) }
     l.tone?.let { put("tone", it) }
     l.at?.let { put("time", JSONObject().put("at", it).put("fmt", "ago")) }
 }
@@ -26,6 +27,7 @@ private fun ProgressFace.toJson(): JSONObject = JSONObject().apply {
     put("series", series)
     plan?.let { put("plan", JSONObject().put("i", it.i).put("n", it.n).put("step", it.step)) }
     ckpt?.let { put("ckpt", line(it)) }
+    now?.let { put("now", line(it)) }
     err?.let { put("err", line(it)) }
     put("facts", JSONArray(facts.map { JSONObject().put("label", it.label).put("value", it.value) }))
     put("links", JSONArray(links.map { JSONObject().put("label", it.label).put("url", it.url) }))
@@ -41,6 +43,12 @@ class ProgressCardTest {
             val got = ProgressCards.face(card).toJson()
             assertTrue(got.similar(want), "${c.getString("name")}: $got != $want")
         }
+    }
+
+    @Test
+    fun 只有状态词的检查点不显示() {
+        assertNull(ProgressCards.ckptHuman("step", "start"))
+        assertEquals("进展" to "读出 hxoad 字段", ProgressCards.ckptHuman("step", "读出 hxoad 字段"))
     }
 
     @Test

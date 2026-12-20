@@ -177,7 +177,12 @@ class CtxStore {
     this.set({});
   }
 
-  private async loadBots(channel: string): Promise<void> {
+  /** 右栏开着时重读本群在读 (#861 网关连通): 读到才换, 失败留着旧的。 */
+  refreshBots(channel: string): void {
+    if (this.rooms.has(channel) && !this.loading.has(channel)) void this.loadBots(channel, true);
+  }
+
+  private async loadBots(channel: string, keep = false): Promise<void> {
     this.loading.add(channel);
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
@@ -188,7 +193,7 @@ class CtxStore {
     } catch (e) {
       // 后台重读失败: 留着上次读到的
       const had = this.rooms.get(channel);
-      if (had?.at !== undefined) return void this.rooms.set(channel, { ...had, at: Date.now() });
+      if (had?.at !== undefined || (keep && had)) return void this.rooms.set(channel, { ...had, at: Date.now() });
       this.rooms.set(channel, { bots: [], polls: [] });
       this.failed.set(channel, e instanceof Error ? e.message : String(e));
       // 读不到时单独展示的产品只剩 其他, 同安卓; 不留在读的转圈

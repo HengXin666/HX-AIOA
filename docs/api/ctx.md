@@ -175,6 +175,16 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - 机器人在该群回帖 (`send`) 也会清除。
 - 群不可见 403, 没有 `read` 权限 403。
 
+### 调度网关 Agent (需 `dispatch` 权限, #861)
+
+外接令牌勾了 `dispatch` (颁发时选, 默认不给, 协议 `CTX_PERMS_OPT_IN`) 就能看见并调度颁发人自己云 Agent 网关里的 Agent, 相当于给颁发人加一个队友; 只碰颁发人的网关, 颁发人没开云 Agent 插件或网关不是他的 403, 没有 `dispatch` 403。三个接口各过一个切点 (`ctx.dispatch.agents` / `ctx.dispatch.send` / `ctx.dispatch.reply`, core 在 `server/src/ctx/dispatch.ts`), 插件可收紧, 换说法或接到自己的通道。不自动派活 (谁闲派给谁), 调度由调用方显式发起。
+
+- `GET /api/v1/ctx/agents[?quota=1]` → `CtxAgents` = `{ agents: [{gateway, gatewayName, agentId, name, accountId?, busy, activity?, quotaLeft?}], errors? }`: 颁发人每条网关的 Agent; `busy` 是网关侧栏在忙 (有实时动态); `quota=1` 时每个账号多查一次额度, `quotaLeft` 是最紧一项剩余 %; 取不到工作区的网关进 `errors` (`{gateway, error}`), 其余照常列出。
+- `POST /api/v1/ctx/dispatch` `CtxDispatchReq` = `{gateway, agentId, text, projectId?, fresh?, title?}` → `CtxDispatched` = `{messageId, gateway, agentId, accountId?, projectId?}`: 默认发到 Agent 当前对话; `projectId` 发到它账号下的那个对话; `fresh: true` 在它账号下新开对话 (标题 `title`, 默认令牌名)。经切点 `agent.session.send` 发 (与桥接 @ 同一条路), 被上游 403 时自动换 IP 重试 (`cloud-agent.forbidden.retry`, 见 [cloud-agent.md](cloud-agent.md)); `text` 1 到 8000 字。
+- `GET /api/v1/ctx/dispatch/{messageId}` → `CtxDispatchReply` = `{messageId, pending, text?, status?, error?}`: 在颁发人的网关发送记录里找这条, 再取那个会话里对它的回复; `pending` 为真是还在生成或还没回, `status` 是网关回调记下的完成情况 (`running` / `done` / `error` / `interrupted`), 出错或中断时 `pending` 为假并带 `error`; 找不到 404。
+
+调用入口: CLI `hxaioa ctx agents | ask | reply` 与 `hxaioa ctx mcp` (stdio MCP, 工具 `gateway_agents` / `gateway_ask` / `gateway_reply`), 见 [docs/client/cli.md](../client/cli.md)。
+
 ### `GET /api/v1/ctx/workspaces?prompt=` (需 `read` 权限, #749)
 
 这把令牌能用的工作区, 结果 `AgentWsList {workspaces, order, granted}` (`protocol/src/v1/plugin-hxoa-pick.ts`), 由切点 `agent.workspaces` 给 (core 空, hxoa 插件填, 见 `docs/api/hxoa.md`): 范围按 群 > 域 > 项目 解析到的映射绑定, 同一 git 远端的工作区跨机器合成一项 (`key` 是归一后的远端, 没有远端时 `local:<接入>/<工作区>`), `pick` 是按全局机器顺序在线的第一台 (都离线给第一台, `online: false`), `candidates` 是全部机器; `granted` 为真 (接入时开了工作区, 看授权上的 `workspace` 标记) 才有 `login` (`HXOA_PROFILE=<profile> hxoa --base .. --login ..`, 挑中机器上没有它的连接令牌就当场建一把); `prompt=<profile>` 只给那一项带上那台 hxoad 生成的连接提示词。主人撤掉绑定后再查就没有, 那几把连接令牌同时收回。命令行 `hxaioa workspaces`。
@@ -235,6 +245,8 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - `id` 是 @ 目标, 写进消息的 `mentions`。
 - `canMention`: 调用者 @ 它会不会触发 (令牌有 `listen` 权限且调用者在 `mention` 允许内)。@ 选择器可以只列 `canMention` 的, 在读提示列全部。
 - 不返回令牌前缀, 范围, 过滤器, `mention` 名单等颁发者私有设置。
+- `reach` (#861): 接了网关账号 (`target`) 且已接入的桥接 Agent 带网关连通 `CtxReach` = `{"ok", "at", "reason"?}`, 经切点 `agent.gateway.online` 取 (core 给空; 云 Agent 插件按最近一次对该网关的请求有没有拿到回应, 结论过了一半新鲜期 `CTX_REACH_FRESH_MS` 就探一次 `/health`, 同一网关同时只探一次; 账号路径上的 403 只记在该账号上, 写 "出口被上游拦了"); 只在内存, 不落库。两端右栏 / 成员页按协议 `ctxOnlineOf` 判: 在干活是 工作中, 长连在听或连通在新鲜期内是 在线 · 待命, 连不上离线并在次行写原因; 有桥接 Agent 时右栏开着每 `CTX_REACH_POLL_MS` (1 分钟) 重读本接口。
+- `polls` (#601): 本群定时巡群的云 Agent 只读名单 `CtxPollAgent` = `{"name", "sourceId", "product"?, "plugin"?}` (协议 `pollAgentView`), 成员拿不到群资料的 `agents`, 两端群资料 "群里的 Agent" 照它列成员视角的定时巡群, 在不在听另看 presence。不给 `keyId`, 可读群 `reads`, 任务 `task`, 触发器与活跃时间; 群关外接或关了 "显示云 Agent 正在监听" 也照给。名单里的字段变了 (加, 删, 改名, 换产品) 服务端给群成员推 `chat_sync` 让两端重拉, 只是报到或活跃时间变了不推给成员。
 - `polls` (#601): 本群定时巡群的云 Agent 只读名单 `CtxPollAgent` = `{"name", "sourceId", "product"?, "plugin"?, "taskTitle"?}` (协议 `pollAgentView`; `taskTitle` 只在接了网关账号, 群里 @ 它会马上转进任务对话时给, 值同提示词 `agent-patrol-mention` 的 `title`, 两端右栏标 `即时收 @` 与临时窗口说明 "已转进它的「关于<taskTitle>的任务」对话" 按它写, #754), 成员拿不到群资料的 `agents`, 两端群资料 "群里的 Agent" 照它列成员视角的定时巡群, 在不在听另看 presence。不给 `keyId`, 可读群 `reads`, 任务 `task`, 触发器与活跃时间; 群关外接或关了 "显示云 Agent 正在监听" 也照给。名单里的字段变了 (加, 删, 改名, 换产品) 服务端给群成员推 `chat_sync` 让两端重拉, 只是报到或活跃时间变了不推给成员。
 
 ### 显示名

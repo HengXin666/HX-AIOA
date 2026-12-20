@@ -46,14 +46,14 @@ private val ME = Who("me", "HX", WhoKind.Me, Color.Unspecified)
 
 // 消息 id -> 进度卡; 其余是普通消息
 private val MSGS = listOf(
-    ChatMsg("m1", ME, "@Codex 做 #12 两端都画上", "15:30", divider = "今天 15:30"),
+    ChatMsg("m1", ME, "@Codex 做 #861 进度写成人话", "15:30", divider = "今天 15:30"),
     ChatMsg("m2", CODEX, "进度卡", "15:31", bare = true),
     ChatMsg("m3", LIN, "#7 卡住了? 我去看看", "15:33"),
     ChatMsg("m4", CLAUDE, "进度卡", "15:34", bare = true),
     // Hark 的活是主人在 Hark 对话里派的, 群里没有 @Hark 那一句, 它开工后自动出卡
     ChatMsg("m6", HARK, "进度卡", "15:35", bare = true),
 )
-private val CARD_OF = mapOf("m2" to "在做", "m4" to "卡点与检查点不同", "m6" to "Hark 对话里派的")
+private val CARD_OF = mapOf("m2" to "上一步与最近动作", "m4" to "卡点与检查点不同", "m6" to "Hark 对话里派的")
 
 @Composable
 private fun ProgressRoom() {
@@ -90,10 +90,14 @@ class ProgressCardShotTest {
 
     @Test fun 进度卡_暗色() = shot(true, "08-progress-dark") {
         onNodeWithText("需要你看").assertExists()
+        // #861: 每一步写正在做的计划项, 上一步与最近动作, 不出 start 这类原始事件名
+        onNodeWithText("进度卡写成人话", substring = true).assertExists()
+        onNodeWithText("跑了 pnpm -C client/web build", substring = true).assertExists()
+        onNodeWithText("start").assertDoesNotExist()
         onNodeWithText(ProgressCards.HARK_ONLY, substring = true).assertExists()
     }
 
     @Test fun 进度卡_亮色() = shot(false, "08-progress-light")
 
-    @Test fun 样例齐全() = assertEquals(6, CARDS.size)
+    @Test fun 样例齐全() = assertEquals(9, CARDS.size)
 }

@@ -65,7 +65,8 @@ function sourceLook(m: Message) {
  * 消息左边的头像 (仿 QQ): 点一下出资料卡 (头像, 名字, 身份, 本群发言与共同群, Agent 的可读群与下次触发, @TA / 复制名字 / Agent 设置);
  * 右键出头像自己的菜单, 不会被当成右键消息。
  */
-export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; name: string }) {
+// size: 内联对话里每段用小头像 (#861)
+export function SenderAvatar({ m, mine, name, size }: { m: Message; mine: boolean; name: string; size?: number }) {
   useFaces();
   const menu = useKitMenu();
   const [editing, setEditing] = useState<"" | "open" | "name">("");
@@ -96,8 +97,9 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
   const copy = () => void kitCopy(name, "已复制名字");
   const dm = who.kind === "user" && who.mention ? () => void openDm(who.mention!) : undefined;
   const uid = faces.uidOf(m);
-  // 头像大小随消息行排法 (Multica 28, QQ 36)
-  const px = chatAvatarPx(useChatLook());
+  // 头像大小随消息行排法 (Multica 28, QQ 36); 内联对话给了 size 就用它
+  const look = chatAvatarPx(useChatLook());
+  const px = size ?? look;
   const face0 =
     // 定时巡群与外接令牌都画服务端解析好的头像 (#711), 与 @ 候选, 右栏, 群资料同一个字段
     who.kind === "agent" || (m.source.type === CTX_SOURCE_TYPE && ch) ? (

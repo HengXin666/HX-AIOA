@@ -232,10 +232,11 @@ class AgentConnectTest {
             assertTrue("  $key: [$row]," in ts, "CONNECT_OPTIONS.${k.wire} 与协议不一致")
             AgentConnect.options(k).firstOrNull { it.id == "perms" }?.let { p ->
                 assertEquals(k.perms, p.choices.map { it.first })
-                assertEquals(k.perms, p.initial)
+                assertEquals(k.perms.filter { it !in AgentConnect.PERMS_OPT_IN }, p.initial)
             }
         }
-        assertTrue("choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: [...AGENT_KINDS[k].perms]" in ts, "权限选项与协议不一致")
+        assertTrue("choices: all.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: all.filter((p) => !CTX_PERMS_OPT_IN.includes(p))" in ts, "权限选项与协议不一致")
+        assertTrue("export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = [${AgentConnect.PERMS_OPT_IN.joinToString(", ") { "\"$it\"" }}];" in protocol("ctx.ts"), "颁发时要显式勾选的权限与协议不一致")
         fun quoted(l: List<String>) = l.joinToString(", ") { "\"$it\"" }
         val opt = AgentKind.entries.flatMap { AgentConnect.options(it) }.associateBy { it.id }
         val mention = opt.getValue("mention")

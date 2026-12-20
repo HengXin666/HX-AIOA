@@ -120,9 +120,6 @@ sealed interface ServerFrame {
     data class Prompts(val item: PromptItem) : ServerFrame
 }
 
-// work: 桥接 Agent 的工作状态 (#681), 只在 typing 里
-data class PresenceEntry(val id: String, val name: String, val until: Long, val work: CtxWork? = null)
-
 data class MetricPoint(val ts: Long, val values: Map<String, Double>)
 
 /** 主机卡片: 探针每 10 分钟的快照, online=false 时 seen 为最后在线时间。 */

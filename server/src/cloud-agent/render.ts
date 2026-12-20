@@ -1,4 +1,4 @@
-import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock, type CloudRun, type MsgCard, type MsgCardPart, type MsgCardState, type TurnRecordItem } from "@hx-aioa/protocol";
+import { parseCloudMedia, type CloudMedia, type CloudMediaAt, type CloudMessage, type CloudMessageBlock, type CloudRun, MAX_CARD_BYTES, type MsgCard, type MsgCardPart, type MsgCardSeg, type MsgCardState, type TurnRecordItem } from "@hx-aioa/protocol";
 
 type Obj = Record<string, unknown>;
 
@@ -237,7 +237,10 @@ export function collectRun(list: CloudMessage[], sentId: string, replyId?: strin
 /** 这一轮回完了没有: 有消息, 且没有进行中的工具或状态。 */
 export const runSettled = (run: CloudMessage[]): boolean => run.length > 0 && !run.some(stillRunning);
 
-export type RunNoticeInput = { messages: CloudMessage[]; state: MsgCardState; who: string; quote: string; head?: string; error?: string; fallback?: string };
+// ask: 发出的那条全文 (卡片里 "我" 那一段), 没给用 quote
+export type RunNoticeInput = { messages: CloudMessage[]; state: MsgCardState; who: string; quote: string; ask?: string; head?: string; error?: string; fallback?: string };
+const ASK_SEG = "ask";
+const ME = "我";
 const SUMMARY_TEXT = 300;
 const HEAD: Record<MsgCardState, string> = { going: "正在回复", done: "回复了", error: "回复出错" };
 
@@ -270,23 +273,36 @@ export const mediaKey = (m: CloudMedia): string => m.url || `${m.kind}:${m.name 
 /** 一轮画成一张卡片: 正文按顺序, 相邻的工具调用并成一组操作, 附件成图片 / 文件组, 出错一行; text 是系统通知用的摘要。 */
 export function runNotice(input: RunNoticeInput): { text: string; card: MsgCard } {
   const parts: MsgCardPart[] = [];
+  const segs: MsgCardSeg[] = [{ id: ASK_SEG, role: "user", who: { name: ME }, parts: [{ type: "markdown", text: input.ask || input.quote }] }];
   for (const m of input.messages) {
+    const own: MsgCardPart[] = [];
+    const both = (p: MsgCardPart) => (push(parts, p), push(own, structuredClone(p)));
     for (const b of m.blocks) {
-      if (b.type === "markdown") push(parts, { type: "markdown", text: b.text });
-      else if (b.type === "tool") push(parts, { type: "steps", steps: [{ name: b.name, status: b.status, ...(b.summary ? { summary: b.summary } : {}) }] });
-      else if (b.type === "error") push(parts, { type: "note", tone: "danger", text: b.text });
+      if (b.type === "markdown") both({ type: "markdown", text: b.text });
+      else if (b.type === "tool") both({ type: "steps", steps: [{ name: b.name, status: b.status, ...(b.summary ? { summary: b.summary } : {}) }] });
+      else if (b.type === "error") both({ type: "note", tone: "danger", text: b.text });
     }
-    if (m.media?.length) push(parts, { type: "media", media: m.media.map((x) => ({ ...x })) });
+    if (m.media?.length) both({ type: "media", media: m.media.map((x) => ({ ...x })) });
+    if (own.length) segs.push({ id: m.id || `m${segs.length}`, role: "assistant", who: { name: input.who }, ...(m.createdAt ? { at: m.createdAt } : {}), parts: own });
   }
-  if (!parts.length && input.fallback) parts.push({ type: "markdown", text: input.fallback });
-  if (input.error) parts.push({ type: "note", tone: "danger", text: input.error });
+  const extra: MsgCardPart[] = [];
+  if (!parts.length && input.fallback) extra.push({ type: "markdown", text: input.fallback });
+  if (input.error) extra.push({ type: "note", tone: "danger", text: input.error });
+  if (extra.length) {
+    parts.push(...extra);
+    const last = segs[segs.length - 1]!;
+    if (last.role === "assistant" && !input.fallback) last.parts.push(...structuredClone(extra));
+    else segs.push({ id: input.error ? "error" : "fallback", role: "assistant", who: { name: input.who }, parts: structuredClone(extra) });
+  }
   const body = parts.flatMap((p) => (p.type === "markdown" || p.type === "note" ? [p.text] : [])).join("\n").slice(0, SUMMARY_TEXT);
   const media = mediaText(parts.flatMap((p) => (p.type === "media" ? p.media : [])));
   const steps = parts.reduce((n, p) => n + (p.type === "steps" ? p.steps.length : 0), 0);
   const tail = [media, steps ? `${steps} 步操作` : ""].filter(Boolean).join(" · ");
   const head = `云 Agent 「${input.who}」${input.head ?? HEAD[input.state]} "${input.quote}"`;
   const text = [body || tail ? `${head}:` : head, body, tail].filter(Boolean).join("\n");
-  return { text, card: { state: input.state, parts } };
+  // 段与平铺的 parts 各一份 (旧客户端只认 parts); 合起来超过上限时只留段
+  const card: MsgCard = { state: input.state, parts, segs };
+  return { text, card: JSON.stringify(card).length > MAX_CARD_BYTES ? { ...card, parts: [] } : card };
 }
 
 // 网关回调里的 id 可能比消息接口多一段来源前缀 (Hark 回调 hark_<id>, 列表里是 <id>, #685)

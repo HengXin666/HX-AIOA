@@ -58,7 +58,11 @@ sealed interface MsgCardPart {
 data class TurnRecordItem(val id: String, val user: Boolean, val text: String, val at: Long, val steps: List<MsgCardStep>, val live: String?, val mine: Boolean)
 data class TurnRecord(val agent: String, val owner: String, val items: List<TurnRecordItem>, val note: String?)
 
-data class MsgCard(val state: String, val parts: List<MsgCardPart>, val face: MsgCardFace? = null)
+// 一段对话 (#861): 我那条 (user) 与 Agent 每条回复 (assistant) 各一段; 旧卡片没有段, 照 parts 画
+data class MsgCardSeg(val id: String, val role: String, val who: String?, val at: Long?, val parts: List<MsgCardPart>) {
+    val user get() = role == MsgCards.USER
+}
+data class MsgCard(val state: String, val parts: List<MsgCardPart>, val face: MsgCardFace? = null, val segs: List<MsgCardSeg> = emptyList())
 
 object MsgCards {
     const val POINT = "ui.message.card"
@@ -67,6 +71,8 @@ object MsgCards {
     const val IMAGE = "image"
     const val RUNNING = "running"
     const val ERROR = "error"
+    const val USER = "user"
+    private val ROLES = setOf(USER, "assistant")
     // 回合卡 (#687) 的文案, 同 Web MsgCard.tsx
     const val MEDIA_WAIT = "正在取"
     const val MEDIA_GONE = "没取到"
@@ -189,11 +195,18 @@ object MsgCards {
         else -> null
     }
 
-    /** 读 data.card: 形状不对给 null (退回普通消息), 认不出的部件丢掉。 */
+    private fun seg(s: JSONObject): MsgCardSeg? {
+        val id = str(s, "id") ?: return null
+        val role = str(s, "role")?.takeIf { it in ROLES } ?: return null
+        val parts = s.optJSONArray("parts") ?: return null
+        return MsgCardSeg(id, role, str(s.optJSONObject("who"), "name"), (s.opt("at") as? Number)?.toLong(), objs(parts).mapNotNull(::part))
+    }
+
+    /** 读 data.card: 形状不对给 null (退回普通消息), 认不出的部件与段丢掉。 */
     fun parse(o: JSONObject?): MsgCard? {
         val state = str(o, "state")?.takeIf { it in STATES } ?: return null
         val parts = o?.optJSONArray("parts") ?: return null
-        return MsgCard(state, objs(parts).mapNotNull(::part), face(o.optJSONObject("face")))
+        return MsgCard(state, objs(parts).mapNotNull(::part), face(o.optJSONObject("face")), objs(o.optJSONArray("segs")).mapNotNull(::seg))
     }
 
     /** 一个附件部件按顺序切段 (同 Web MsgCard.tsx mediaRuns): 连着的图成一段 (两张以上画宫格), 文件各自一段。 */

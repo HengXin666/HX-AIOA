@@ -5,6 +5,7 @@ import { mentionsAgent } from "../core/topic-model";
 import { TopicNewIcon } from "./kit";
 import { MentionList, useCandidates, type Candidate } from "./chat/Mentions";
 import { flatten, groupCandidates } from "./chat/mention-groups";
+import { quoteChain } from "./chat/quote-chain";
 import { backspaceTag, insertMention, pickMention, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagOf, typedQuery, typedTags, type Edit } from "./chat/quote-mention";
 import { currentUser } from "../core/auth";
 import { chats, textOf, type Message } from "../core/chats";
@@ -80,7 +81,7 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
   };
 
   useEffect(() => {
-    const target = reply && meta?.kind !== "dm" ? quoteMention(reply, currentUser()?.id, meta?.agents) : null;
+    const target = reply && meta?.kind !== "dm" ? quoteMention(reply, currentUser()?.id, meta?.agents, quoteChain(channel)) : null;
     if (target) picked.current.set(target.tag, target.id);
     const next = swapQuoteTag(box.current?.value ?? text, quoteTag.current, target?.tag ?? null);
     quoteTag.current = target?.tag ?? null;

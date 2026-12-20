@@ -1,7 +1,9 @@
-import { PATH_AVATAR, PATH_CHATS, PATH_SETTINGS, dmChannel, type ChatMeta, type Envelope } from "@hx-aioa/protocol";
+import { PATH_AVATAR, PATH_CHATS, PATH_SETTINGS, dmChannel, type ChatMeta, type Envelope, type ProgressCard } from "@hx-aioa/protocol";
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { useEffect, useState } from "react";
+import TOPICS_FX from "../../../../../protocol/fixtures/topic-agents/cases.json";
 import { chats } from "../../core/chats";
+import { ctx } from "../../core/ctx";
 import { link } from "../../core/link";
 import { PATH_PROJECTS, PATH_STARS } from "../../core/projects-const";
 import { MOCK_CHATS, MOCK_ME, MOCK_NOW, MOCK_PROJECTS, MOCK_USERS } from "../../core/projects-mock";
@@ -62,6 +64,23 @@ MOCK_CHATS.forEach((c, i) => {
   if (u) for (let k = u.n - 1; k >= 0; k--) items.push(msg(c.channel, k ? `${u.text} (${k})` : u.text, u.from, 5 + i * 9 + k, u.at && k === 0));
   THREADS.set(c.channel, items);
 });
+// &topics=1 (#861): 群 1101 (配 &enter=j:dev) 里两个议题的进度卡加一个正在回群里 @ 的桥接 Agent, 侧栏议题树展开; &agent=1 再点开第一个 Agent 的临时对话
+const TOPIC_CH = "1101";
+const TOPIC_BOTS = [
+  { id: "ctx:g_codex", name: "Codex", label: "Codex", kind: "local", product: "codex", issuer: { id: MOCK_ME, name: "恒心" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:g_claude", name: "Claude", label: "Claude", kind: "local", product: "claude", issuer: { id: MOCK_ME, name: "恒心" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:g_hark", name: "Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: MOCK_ME, name: "恒心" }, canMention: false, joined: true, mode: "readonly" },
+  { id: "ctx:g_muse", name: "Muse", label: "Muse", kind: "cloud-user", product: "muse", issuer: { id: MOCK_ME, name: "恒心" }, canMention: true, joined: true, mode: "bridge" },
+] as const;
+if (params.get("topics")) {
+  const fx = (TOPICS_FX as unknown as { msgs: { id: string; seq: number; source: string; card: ProgressCard }[]; now: number }[])[0]!;
+  const shift = Date.now() - fx.now;
+  for (const m of [...fx.msgs].sort((a, b) => a.seq - b.seq)) {
+    const card = { ...m.card, at: m.card.at + shift };
+    const base = msg(TOPIC_CH, "进度卡", MOCK_ME, 1);
+    THREADS.get(TOPIC_CH)!.push({ ...base, id: m.id, source: { type: "ctx", id: m.source, name: m.card.agent }, data: { title: "进度卡", severity: "info", progress: card } } as Envelope);
+  }
+}
 const READ = new Map(MOCK_CHATS.map((c) => [c.channel, THREADS.get(c.channel)![0]!.seq]));
 const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => ({ ...c, read: READ.get(c.channel) }));
 
@@ -88,15 +107,21 @@ async function boot(): Promise<void> {
   await projects.reload();
   projects.enter(ENTER);
   localStorage.setItem("aioa.chatList.open", JSON.stringify(MOCK_PROJECTS.projects.flatMap((p) => p.domains.map((d) => d.id))));
+  localStorage.setItem("aioa.nav.topics.open", JSON.stringify(params.get("topics") ? [TOPIC_CH] : []));
   localStorage.setItem("aioa.nav.ws.more", JSON.stringify(params.get("more") ? MOCK_PROJECTS.workspaces.map((w) => w.id) : []));
   await chats.loadChats();
   await Promise.all(CHATS.map((c) => chats.loadThread(c.channel)));
   for (const items of THREADS.values()) link.frames.emit({ t: "ev", ev: items[items.length - 1] });
+  if (params.get("topics")) {
+    ctx.seedBots(TOPIC_CH, TOPIC_BOTS as unknown as Parameters<typeof ctx.seedBots>[1]);
+    link.frames.emit({ t: "presence", channel: TOPIC_CH, listening: [], typing: [{ id: "ctx:g_muse", name: "Muse", work: { state: "working" } }] });
+  }
 }
 
 // 截图要弹层或菜单开着: 等列表画好后模拟一次点按 / 右键
 function openForShot(): void {
   const menu = params.get("menu");
+  if (params.get("agent")) document.querySelector<HTMLElement>("[data-topic-agent]")?.click();
   if (params.get("open") === "switch") document.querySelector<HTMLElement>("[aria-label='切换项目']")?.click();
   if (!menu) return;
   const el = document.querySelector<HTMLElement>(menu.startsWith("p:") ? `[data-project='${menu.slice(2)}'] button` : menu.startsWith("d:") ? `[data-domain='${menu.slice(2)}'] button` : `[data-chat='${menu}'] a`);

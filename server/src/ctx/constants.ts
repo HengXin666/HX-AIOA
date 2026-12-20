@@ -43,7 +43,7 @@ export const scopeLeak = (task: string, room: string): string => `群「${task}�
 export const ERR_CTX_GONE = "消息不存在";
 export const ERR_CTX_NAME_TAKEN = "已有同名的外接令牌";
 export const ERR_CTX_SCOPE = "范围不合法或看不到";
-export const ERR_CTX_PERMS = "权限需为 read / listen / send 的非空组合";
+export const ERR_CTX_PERMS = "权限需为 read / listen / send / dispatch 的非空组合";
 export const ERR_CTX_KIND = "种类需为 local / cloud-user 之一";
 export const ERR_CTX_PRODUCT = "产品不认识, 可选值见协议 CTX_PRODUCTS (本地 Agent) 与 CLOUD_PRODUCTS (云 Agent)";
 export const ERR_CTX_FILTER = "过滤器不存在";

@@ -27,7 +27,9 @@ object AgentConnect {
     const val TTL_FOLLOW = "default"
     private const val OTHER = "other"
     private val TTL_DAYS = listOf(1, 7, 30, 90, 365)
-    val PERM_LABEL = linkedMapOf("read" to "读消息", "listen" to "被 @ 时开工", "send" to "发消息")
+    val PERM_LABEL = linkedMapOf("read" to "读消息", "listen" to "被 @ 时开工", "send" to "发消息", "dispatch" to "调度网关 Agent")
+    // 同协议 CTX_PERMS_OPT_IN (#861): 颁发时显式勾选才给
+    val PERMS_OPT_IN = setOf("dispatch")
     val MENTION_LABEL = linkedMapOf("self" to "只有我", "all" to "群里所有人", "list" to "指定成员")
     val MODE_LABEL = linkedMapOf("full" to "完整接入", "push" to "仅推送")
     // 接入面板里定时巡群的干活方式 (同协议 CONNECT_MODE_CHOICE): 面向主人的说法, 不用内部的 "完整接入"
@@ -39,7 +41,7 @@ object AgentConnect {
         fun text(ch: Pair<String, String>): String = notes[ch.first]?.let { "${ch.second} · $it" } ?: ch.second
     }
 
-    private fun perms(k: AgentKind) = Option("perms", "权限", true, k.perms.map { it to PERM_LABEL.getValue(it) }, k.perms)
+    private fun perms(k: AgentKind) = Option("perms", "权限", true, k.perms.map { it to PERM_LABEL.getValue(it) }, k.perms.filter { it !in PERMS_OPT_IN })
     private val MENTION = Option("mention", "谁能 @ 它", false, listOf("self", "all").map { it to MENTION_LABEL.getValue(it) }, listOf("self"))
     private val TTL = Option("ttl", "有效期", false, listOf(TTL_FOLLOW to "默认") + TTL_DAYS.map { "$it" to "$it 天" }, listOf(TTL_FOLLOW))
     private val MODE = Option("mode", "干活方式", false, MODE_CHOICE.map { (k, v) -> k to v }, listOf("full"))

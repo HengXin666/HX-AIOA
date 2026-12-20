@@ -12,6 +12,8 @@ export const CHAT_AVATAR_PX_FLAT = 28;
 export const chatAvatarPx = (look: ChatLook): number => (look === "qq" ? CHAT_AVATAR_PX : CHAT_AVATAR_PX_FLAT);
 // 本地还没确认的消息 (发送中, 上传中) 摆在哪: qq 靠右让出头像列; multica 靠左接在正文那一列 (头像 28 + 间距 10)
 export const pendingSide = (look: ChatLook): string => (look === "qq" ? "items-end pr-[2.875rem]" : "items-start pl-[2.375rem]");
+// 内联对话 (#861) 每段前的小头像
+export const CONV_AVATAR_PX = 24;
 // 同一发送者这么久内连发只在第一条画头像与名字
 export const GROUP_GAP_MS = 5 * 60_000;
 

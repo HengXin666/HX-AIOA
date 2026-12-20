@@ -51,6 +51,14 @@ export type CloudAccountList = { groups: CloudAgentGroup[]; accounts: CloudAccou
 
 export type CloudProxy = { mode: string; host?: string; port?: number | null };
 export type CloudProxyRotated = { proxy: CloudProxy; probed: number; removed: number };
+// 按账号调上游被拒 (403, 多半出口 IP 被拦) 时服务端自动换 IP 重试的上限 (#861, 切点 cloud-agent.forbidden.retry)
+export const CLOUD_AGENT_ROTATE_MAX = 3;
+// 自动换过仍被拒时追加在上游原话后面; 客户端据此不再叫人先手动换 IP
+export const CLOUD_AGENT_ROTATED_MARK = "自动换 IP";
+export const cloudAgentRotatedNote = (n: number, rotateError?: string): string =>
+  ` (${n ? `已${CLOUD_AGENT_ROTATED_MARK} ${n} 次${rotateError ? `, 再换失败: ${rotateError}` : ""}` : `${CLOUD_AGENT_ROTATED_MARK} 失败: ${rotateError ?? ""}`})`;
+export const cloudAgentAutoRotated = (message: string): boolean => message.includes(CLOUD_AGENT_ROTATED_MARK);
+export const CLOUD_AGENT_FORBIDDEN_ROTATED = "已自动换过 IP 仍被拒";
 export type CloudAccountQuota = CloudQuotaAccount;
 
 // 账号额度徽标 (#653, 切点 ui.connect.quota): 云 Agent 插件的侧栏 / 对话头与群里接入窗口同一算法, 安卓 proto ConnectQuota 同表
@@ -161,3 +169,17 @@ export type CloudRun = {
   error?: string;
   replyId?: string;
 };
+
+// 额度什么时候重取 (#861, 两端同表, 安卓 proto QuotaLines.kt): 有界面在看的账号 (插件里选中的, 右栏我接入的) 每 2 分钟, 其余 10 分钟补一次;
+// 发出消息, 回合开始或落定后 3 秒再取一次 (上游记账有延迟), 同一账号这期间的多次合成一次; 只在页面在前台时取
+export const CLOUD_QUOTA_WATCH_MS = 2 * 60_000;
+export const CLOUD_QUOTA_STALE_MS = 10 * 60_000;
+export const CLOUD_QUOTA_SETTLE_MS = 3_000;
+/** 这条额度该不该重取: 从没取过, 或上次取到的超过在看 / 不在看各自的间隔; 失效 (发出, 落定) 时把 at 记成 0。 */
+export const cloudQuotaDue = (at: number | undefined, now: number, watched: boolean): boolean => now - (at ?? 0) >= (watched ? CLOUD_QUOTA_WATCH_MS : CLOUD_QUOTA_STALE_MS);
+/** 两次在线状态之间开始或停止工作的 Agent (回合开始 = 刚发出, 停止 = 落定): 它们的额度要失效重取。 */
+export function cloudQuotaTouched(before: readonly string[], after: readonly string[]): string[] {
+  const a = new Set(before);
+  const b = new Set(after);
+  return [...[...b].filter((id) => !a.has(id)), ...[...a].filter((id) => !b.has(id))];
+}
