@@ -334,7 +334,7 @@ fun AgentConnectView(
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
                         // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 其他用户触发是一行说明; 选了账号后的说明只跟着 直接发送
-                        val note = ConnectWs.noteOf(kind, v.product, v.target != null)
+                        val note = ConnectWs.noteOf(kind, v.product, v.target != null, v.values["scope"]?.firstOrNull() == "topic" && v.place.topic != null)
                         if (note.isNotEmpty() && v.target == null) {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(note, KitTone.Primary, icon = "message-square") else KitText(note, color = c.textSecondary)
                         }

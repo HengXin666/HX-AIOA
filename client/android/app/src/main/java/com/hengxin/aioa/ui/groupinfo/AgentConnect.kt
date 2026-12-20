@@ -93,7 +93,7 @@ private class Cred(val slot: String, val ref: String, val line: String, val targ
  * 状态与颁发在这里, 画法在 AgentConnectView (截图测试同一份)。返回键不关 (GsStack.back), 只有右上的关闭。canPoll: 只有群主能接定时巡群。
  */
 @Composable
-internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean, onClose: () -> Unit, onGo: () -> Unit = {}) {
+internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean, onClose: () -> Unit, onGo: () -> Unit = {}, topic: AgentConnect.Topic? = null) {
     val context = LocalContext.current
     val api = remember { CtxApi(context.applicationContext) }
     var family by remember { mutableStateOf(AgentFamily.CLOUD) }
@@ -195,10 +195,10 @@ internal fun AgentConnectPage(model: ChatModel, group: String, canPoll: Boolean,
     val typed = slot?.let { names[it] }
     val base = slot?.let { typed ?: AgentConnect.defaultName(AgentConnect.baseName(kind, product), inRoom) }.orEmpty()
     // 接法表 (#693): 能直送的接法给 "怎么交给它" 与接哪个账号; 选了直接发送才有账号, 没手动选时按同名默认 (单个候选直接选)
-    val opts = values[kind].orEmpty()
-    // 范围 (#723): 只列这个群所在的域, 项目与工作区
+    // 范围 (#723): 只列这个群所在的域, 项目与工作区; 从议题里打开时多 本议题 并默认选它 (#844)
     val projectsView by model.projects.view.collectAsState()
-    val place = remember(projectsView, group) { AgentConnect.placeOf(projectsView, group) }
+    val place = remember(projectsView, group, topic) { AgentConnect.placeOf(projectsView, group).copy(topic = topic) }
+    val opts = values[kind] ?: AgentConnect.topicValues(place)
     var via by remember { mutableStateOf<String?>(null) }
     val route = ConnectRoutes.of(kind, AgentConnect.values(kind, opts)["mode"]?.firstOrNull())
     val viaNow = via ?: ConnectRoutes.viaDefault(route, targets?.size ?: 0)
@@ -336,7 +336,7 @@ private suspend fun issue(model: ChatModel, api: CtxApi, group: String, slot: St
         val t = AgentConnect.tokenAsk(kind, ask.name, ask.values, productOf(slot), ask.workspace, ask.target)
         val mention = CtxMentionMode.entries.firstOrNull { it.wire == t.mention }?.let { CtxMention(it, null) }
         val (sk, sid) = AgentConnect.scopeOf(t.scope, group, ask.place)
-        val scope = when (sk) { "domain" -> CtxScope.Domain(sid); "project" -> CtxScope.Project(sid); "workspace" -> CtxScope.Workspace(sid); else -> CtxScope.Room(group) }
+        val scope = when (sk) { "domain" -> CtxScope.Domain(sid); "project" -> CtxScope.Project(sid); "workspace" -> CtxScope.Workspace(sid); "topic" -> CtxScope.Room(group, sid.toLong()); else -> CtxScope.Room(group) }
         api.issue(CtxGrantCreate(t.name, scope, t.perms.mapNotNull { CtxPerm.of(it) }, ttlDays = t.ttlDays, mention = mention, kind = kind, product = productOf(slot), workspace = t.workspace, target = t.target)).map { r ->
             CtxGrants.mine?.let { CtxGrants.set(it + r.grant) }
             // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入

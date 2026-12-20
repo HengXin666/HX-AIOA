@@ -160,7 +160,8 @@ object AgentKinds {
     const val NOT_JOINED = "未接入"
 
     // @ 候选与右栏同一批 Agent (#661, 同协议 ctxBotMentionable / ctxBotTag / pollListening): 右栏列全部, 不收 @ 的标只读, 没接入的标未接入; 候选只取收 @ 的, 加定时巡群
-    fun mentionable(joined: Boolean, canMention: Boolean): Boolean = joined && canMention
+    // 议题范围的 (#844) 只进它那个议题的候选: botTopic 是它接在哪个议题, here 是输入框所在的议题
+    fun mentionable(joined: Boolean, canMention: Boolean, botTopic: Long? = null, here: Long? = null): Boolean = joined && canMention && (botTopic == null || botTopic == here)
 
     // 三种模式 (#672, 同协议 CTX_AGENT_MODE_LABEL): 只读不收 @; 桥接经网关以接入人身份转发, 回复发回群; 读写自己收 @ 并发言
     val MODE_LABEL = linkedMapOf("readonly" to READ_ONLY, "bridge" to "桥接", "readwrite" to "读写")

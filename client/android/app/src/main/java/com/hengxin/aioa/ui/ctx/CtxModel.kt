@@ -66,8 +66,12 @@ fun permLabel(p: CtxPerm): String = when (p) {
 /** 范围的可选项: 工作区 / 项目 / 域来自项目视图, 单群来自会话列表。 */
 data class CtxScopeOption(val scope: CtxScope, val title: String, val sub: String = "")
 
-fun scopeLabel(s: CtxScope, options: List<CtxScopeOption>): String =
-    "${scopeKindLabel(s.kind)} ${options.firstOrNull { it.scope == s }?.title ?: s.target}"
+// 议题范围 (#844, 同 Web): "群 开发组 · 议题 #123", 令牌页拿不到议题标题
+fun scopeLabel(s: CtxScope, options: List<CtxScopeOption>): String {
+    val room = (s as? CtxScope.Room)?.copy(topic = null) ?: s
+    val text = "${scopeKindLabel(s.kind)} ${options.firstOrNull { it.scope == room }?.title ?: s.target}"
+    return (s as? CtxScope.Room)?.topic?.let { "$text · 议题 #$it" } ?: text
+}
 
 fun ctxDay(ms: Long) = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date(ms))
 
@@ -95,8 +99,9 @@ fun mentionLabel(m: CtxMention?): String {
  * @ 候选: 只取收 @ 的 (#661, AgentKinds.mentionable, 同 Web), 只读的在成员栏标只读, 不进候选; 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名;
  * 都在 Agent 一段, 备注写种类与谁接入。
  */
-fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
-    bots.filter { com.hengxin.aioa.proto.AgentKinds.mentionable(it.joined, it.canMention) }.map {
+// topic: 输入框所在的议题 (#844), 议题范围的 Agent 只进它那个议题的候选
+fun botTargets(bots: List<CtxChatBot>, topic: Long? = null): List<MentionTarget> =
+    bots.filter { com.hengxin.aioa.proto.AgentKinds.mentionable(it.joined, it.canMention, it.topic, topic) }.map {
         MentionTarget(it.id, it.name, "${com.hengxin.aioa.proto.AgentKinds.familyLabel(it.kind)} · ${com.hengxin.aioa.proto.AgentKinds.railTag(it.joined, it.canMention, it.mode)} · ${it.issuer.name} 接入", com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id, face = it.face)
     }
 

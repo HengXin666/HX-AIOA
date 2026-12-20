@@ -386,4 +386,22 @@ class ConnectProgressTest {
         AgentConnect.SCOPE_CHOICE.forEach { (k, v) -> assertTrue("$k: \"$v\"" in ts, "范围 $k 的名字与协议不一致") }
         assertTrue("SCOPE_READ_TOGGLE = \"${AgentKinds.SCOPE_READ_TOGGLE}\";" in protocol("agent-kinds.ts") && "SCOPE_READ_TOGGLE_SUB = \"${AgentKinds.SCOPE_READ_TOGGLE_SUB}\";" in protocol("agent-kinds.ts"))
     }
+
+    // 从议题里打开 (#844, 同协议 connect.check): 范围多 本议题 并默认选它, 按群加议题颁发; 议题 Agent 只进它的议题的 @ 候选
+    @Test
+    fun 本议题范围() {
+        val place = AgentConnect.Place(topic = AgentConnect.Topic(42, "登录页白屏"))
+        val scope = AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.GROK, false, place).first { it.id == "scope" }
+        assertEquals(listOf("topic", "room"), scope.choices.map { it.first })
+        assertEquals(listOf("topic"), scope.initial)
+        assertEquals("本议题 · 登录页白屏", scope.text(scope.choices[0]))
+        assertEquals("topic" to "42", AgentConnect.scopeOf("topic", "1003", place))
+        assertEquals("room" to "1003", AgentConnect.scopeOf("topic", "1003"))
+        assertEquals(mapOf("scope" to listOf("topic")), AgentConnect.topicValues(place))
+        assertTrue(AgentConnect.scopeHint("topic", place)!!.text.contains("登录页白屏"))
+        assertEquals("接入后在议题里 @ 它下指令", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.GROK, topic = true))
+        assertTrue(AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.GROK, false).none { it.id == "scope" })
+        assertTrue(AgentKinds.mentionable(true, true, 7, 7) && !AgentKinds.mentionable(true, true, 7, null) && !AgentKinds.mentionable(true, true, 7, 8))
+        assertTrue(AgentKinds.mentionable(true, true, null, 7))
+    }
 }

@@ -63,6 +63,8 @@ class ChatGroups(
     var settingsAgent by mutableStateOf<String?>(null)
     /** 会话输入卡 + 菜单点 "接入 Agent" (#565): 群设置直接叠上接入页, 关掉回会话。 */
     var settingsConnect by mutableStateOf(false)
+    /** 议题页 + 菜单点 "接入 Agent" (#844): 接入页预选本议题, 群设置用完置空。 */
+    var connectTopic by mutableStateOf<com.hengxin.aioa.proto.AgentConnect.Topic?>(null)
     var favoritesOpen by mutableStateOf(false)
     // 从邀请链接拉起 App 时带来的邀请码, 群列表看到后弹出加入框
     var pendingInvite by mutableStateOf<String?>(null)
