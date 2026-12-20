@@ -161,19 +161,20 @@ test("共用一个对话的接法 (没选账号) 只有 1 个坑位", async () =
   assert.equal(t.state(id, q), "queued");
 });
 
-// 主人 (2026-12-19): 工作区一段 "你就不用让它每次都注入了"; 范围一段同理, 同一上游对话只在第一次, 变了或新开对话时带
+// 主人 (2026-12-20, #854): "我希望不再每次都注入, 而是只在开头第一次初始化的时候才注入, 特别是桥接模式这一块。" 工作区与范围两段只在新开上游对话时带
 const WS_HEAD = "- 工作区, 按任务自己挑:";
 const SCOPE_MARK = "的范围 Agent";
 const AIOA: WsContext = { name: "HX-AIOA", host: "本机", path: "/x", profile: "hx-aioa" };
 const HOME: WsContext = { name: "HX-Home", host: "VPS", path: "/h", profile: "hx-home" };
 function wsSetup() {
   const list = { cur: [AIOA] };
-  const t = setup([], [{ plugin: "test", run: async () => ({ list: list.cur }) }]);
+  const mints: boolean[] = [];
+  const t = setup([], [{ plugin: "test", run: async (x?: { mint?: boolean }) => (mints.push(!!x?.mint), { list: list.cur }) } as unknown as WsAspect]);
   const has = (i: number) => [t.sent[i]!.text.includes(WS_HEAD), t.sent[i]!.text.includes(SCOPE_MARK)];
-  return { ...t, list, has };
+  return { ...t, list, mints, has };
 }
 
-test("工作区与范围两段: 同一对话第一次带, 再 @ 不带, 列表变了只带工作区, 新开对话 (别的群) 两段都带", async () => {
+test("工作区与范围两段: 新开对话 (群里第一次 @) 两段都带, 同一对话再 @ 只有一行; 加了工作区也不再带; 别的群新开对话两段都带", async () => {
   const t = wsSetup();
   const id = await t.grant(ACCOUNT);
   await t.say(G1, id, "一");
@@ -187,41 +188,47 @@ test("工作区与范围两段: 同一对话第一次带, 再 @ 不带, 列表�
     [
       [true, true],
       [false, false],
-      [true, false],
+      [false, false],
       [true, true],
       [false, false],
     ],
   );
-  assert.equal(t.sent[1]!.text.split("\n").length, 1, "没变时只剩一行群消息");
-  assert.ok(t.sent[2]!.text.includes("HX-Home"), "变了带的是新列表");
+  assert.deepEqual([1, 2, 4].map((i) => t.sent[i]!.text.split("\n").length), [1, 1, 1], "同一对话只剩一行群消息");
+  assert.ok(t.sent[3]!.text.includes("HX-Home"), "新开对话带的是当时的列表");
+  assert.deepEqual([t.sent[1]!.projectId, t.sent[4]!.projectId], [t.sent[2]!.projectId, t.sent[2]!.projectId], "G1 一直是同一对话");
+  assert.deepEqual(t.mints, [false, false], "只有两次新开对话读列表, 都不铸绑定");
 });
 
-test("工作区一段: 新建了绑定带登录时总带, 之后没变不带; 发送失败不记, 下次再带", async () => {
+test("新开对话那次发送失败: 没记下对话, 下次仍是新开, 照带两段", async () => {
   const t = wsSetup();
   const id = await t.grant(ACCOUNT);
-  await t.say(G1, id, "一");
-  t.list.cur = [{ ...AIOA, token: "hx_conn_1" }];
-  await t.say(G1, id, "二");
-  t.list.cur = [AIOA];
-  await t.say(G1, id, "三");
-  assert.deepEqual([1, 2].map(t.has), [[true, false], [false, false]]);
-  assert.ok(t.sent[1]!.text.includes("hx_conn_1"), "登录随这次带上");
-  t.list.cur = [AIOA, HOME];
   t.gw.fail = true;
-  await t.say(G1, id, "四");
+  await t.say(G1, id, "一");
   t.gw.fail = false;
-  await t.say(G1, id, "五");
-  assert.deepEqual(t.has(t.sent.length - 1), [true, false], "上次没发出去, 这次照带");
+  await t.say(G1, id, "二");
+  assert.deepEqual(t.has(t.sent.length - 1), [true, true]);
 });
 
-test("单群令牌: 接入时的对话第一次带工作区, 再 @ 不带, 改了目标 (新对话) 再带; 没有范围一段", async () => {
+test("单群令牌: 进接入时的对话不带工作区; 改了目标 (还没对话) 下一句新开对话带一次, 之后进它不带; 没有范围一段", async () => {
   const t = wsSetup();
   const id = await t.grant(ACCOUNT, { kind: "room", channel: G1 });
   await t.say(G1, id, "一");
   await t.say(G1, id, "二");
-  t.ctx.store.update({ ...t.ctx.store.grant(id)!, target: { ...ACCOUNT, projectId: "p_new" } });
+  const { projectId: _p, ...moved } = { ...ACCOUNT, accountId: "acc2" };
+  t.ctx.store.update({ ...t.ctx.store.grant(id)!, target: moved });
   await t.say(G1, id, "三");
-  assert.deepEqual([0, 1, 2].map(t.has), [[true, false], [false, false], [true, false]]);
+  await t.say(G1, id, "四");
+  assert.deepEqual([0, 1, 2, 3].map(t.has), [[false, false], [false, false], [true, false], [false, false]]);
+  assert.deepEqual([t.sent[0]!.projectId, t.sent[3]!.projectId], ["p_connect", t.ctx.store.grant(id)!.target!.projectId], "新对话记进接入目标");
+  assert.equal(t.sent[3]!.accountId, "acc2");
+});
+
+test("只给了 Agent 没有账号 (发到 Agent 当前对话): 接入时已初始化, 不带两段", async () => {
+  const t = wsSetup();
+  const id = await t.grant({ gateway: "gw", agentId: "a1" });
+  await t.say(G1, id, "一");
+  assert.deepEqual(t.has(0), [false, false]);
+  assert.deepEqual(t.mints, [], "不读列表");
 });
 
 test("切点 agent.bridge.admit: 插件能改坑位, 别的令牌交给下一层", async () => {

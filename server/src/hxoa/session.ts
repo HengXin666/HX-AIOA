@@ -2,7 +2,7 @@ import { MANUAL_PASTE_LINE, resetSession, sessionStep, sessionViaOf, type AgentD
 import { CODE_CONFLICT, CODE_FORBIDDEN, ERR_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { scopeText } from "../ctx/access";
-import { sendSession, workspaceContext, workspacesText, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
+import { sendSession, workspacesToAgent, type GrantAdvices, type GrantPoints } from "../ctx/grant-points";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
 import { postAsGrant } from "../ctx/send";
@@ -50,13 +50,10 @@ async function initText(o: Op): Promise<string> {
   return say(o.core.prompts, INIT, { name: o.grant.name, base: o.base, scope: scopeText(o.core, o.grant.scope), workspaces, send: o.grant.perms.includes(SEND_PERM) && !manual ? SEND_PERM : "", archive: o.grant.perms.includes(SEND_PERM) && manual ? "1" : "" });
 }
 
+// 工作区一段只随初始化提示给 (#854): 同一轮对话里再派活不补, 后加的绑定与登录 Agent 自己 hxaioa workspaces 查
 async function lead(o: Op, s: AgentSession, step: SessionStep): Promise<string[]> {
   if (step === "init") return [await initText(o)];
-  // 初始化之后映射才加的绑定 (#700): 这次补发了连接令牌才带上工作区一段
-  const list = (await workspaceContext(o.core, { grant: o.grant, mint: true })).list;
-  const fresh = list.some((w) => w.token) ? [workspacesText(o.core.prompts, list)] : [];
-  if (step === "delta") return [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version) }), ...fresh];
-  return fresh;
+  return step === "delta" ? [say(o.core.prompts, DELTA, { name: o.grant.name, from: String(s.initVersion), to: String(o.version) })] : [];
 }
 
 const pasteLine = (s: AgentSession, step: SessionStep): string => (step !== "init" ? MANUAL_PASTE_LINE.reuse : s.gen > 1 ? MANUAL_PASTE_LINE.reset : MANUAL_PASTE_LINE.init);
