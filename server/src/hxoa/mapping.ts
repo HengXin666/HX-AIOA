@@ -18,7 +18,21 @@ export class MappingStore {
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_links_tok ON hxoa_links (conn, tok)");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_unrevoked (conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (conn, tok)) WITHOUT ROWID");
     sql.exec("CREATE TABLE IF NOT EXISTS hxoa_session (grant TEXT NOT NULL, gen INTEGER NOT NULL, body TEXT NOT NULL, u TEXT NOT NULL, PRIMARY KEY (grant, gen)) WITHOUT ROWID");
+    sql.exec("CREATE TABLE IF NOT EXISTS hxoa_flag (k TEXT PRIMARY KEY) WITHOUT ROWID");
     this.migrate();
+  }
+
+  /** 全部映射 (一次性补算用)。 */
+  all(): Mapping[] {
+    return this.parse(this.sql.exec<Body>("SELECT body FROM hxoa_mapping").toArray());
+  }
+
+  flagged(k: string): boolean {
+    return this.sql.exec("SELECT 1 FROM hxoa_flag WHERE k = ?", k).toArray().length > 0;
+  }
+
+  flag(k: string): void {
+    this.sql.exec("INSERT INTO hxoa_flag (k) VALUES (?) ON CONFLICT DO NOTHING", k);
   }
 
   /**
@@ -157,7 +171,10 @@ export class MappingStore {
   }
 
   private byKeys(keys: string[]): Mapping[] {
-    const rows = this.sql.exec<Body>(`SELECT body FROM hxoa_mapping WHERE skey IN (${keys.map(() => "?").join(", ")})`, ...keys).toArray();
+    return this.parse(this.sql.exec<Body>(`SELECT body FROM hxoa_mapping WHERE skey IN (${keys.map(() => "?").join(", ")})`, ...keys).toArray());
+  }
+
+  private parse(rows: Body[]): Mapping[] {
     return rows.flatMap((r) => {
       const m = parseMapping(JSON.parse(r.body));
       return typeof m === "string" ? [] : [m];
