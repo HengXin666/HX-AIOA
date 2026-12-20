@@ -88,6 +88,20 @@ class NotifyRulesTest {
     }
 
     @Test
+    fun 发进议题的与群消息同一套分级提醒() {
+        // 议题里的消息不另判, 照群 / 域 / 全局的 全部消息 / 仅 @ (默认) / 不通知
+        val def = NotifyRules.of(view(), emptyMap(), false, me, setOf(bot))
+        assertTrue(def.notifies(g1, "u_a", "user:u_a", listOf(me)))
+        assertFalse(def.notifies(g1, "u_a", "user:u_a", emptyList()))
+        assertTrue(def.notifies(g1, null, bot, emptyList()))
+        val all = NotifyRules.of(view(), mapOf(g1 to NotifyMode.ALL), false, me, setOf(bot))
+        assertTrue(all.notifies(g1, "u_a", "user:u_a", emptyList()))
+        val mute = NotifyRules.of(view(), mapOf(g1 to NotifyMode.MUTE), false, me, setOf(bot))
+        assertFalse(mute.notifies(g1, "u_a", "user:u_a", emptyList()))
+        assertFalse(mute.notifies(g1, null, bot, emptyList()))
+    }
+
+    @Test
     fun 引用即at_自己不带_外接机器人用ctx() {
         assertEquals("u_a", quoteMention("user:u_a", me, false, null))
         assertNull(quoteMention("user:$me", me, false, null))

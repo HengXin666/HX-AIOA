@@ -43,6 +43,8 @@ data class ChatMeta(
     val ctx: Boolean = true,
     // 范围 Agent 读本群 (#723), 没写为开
     val scopeRead: Boolean = true,
+    // 群关联的 Git 项目 (#833, 议题共用), 群主与管理员改
+    val repo: String? = null,
 ) {
     val isDm get() = kind == KIND_DM
     val tags get() = feedTags.ifEmpty { com.hengxin.aioa.ui.feed.DEFAULT_TAGS }
@@ -188,6 +190,7 @@ fun parseChat(o: JSONObject): ChatMeta? {
             notify = wireOf<NotifyMode>(o.optStr("notify")),
             ctx = o.optBoolean("ctx", true),
             scopeRead = o.optBoolean("scopeRead", true),
+            repo = o.optStr("repo"),
         )
     }.getOrNull()
 }

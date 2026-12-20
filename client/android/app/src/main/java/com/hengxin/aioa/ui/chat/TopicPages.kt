@@ -1,0 +1,191 @@
+package com.hengxin.aioa.ui.chat
+
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.data.Me
+import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.ChatMsg
+import com.hengxin.aioa.kit.ChatRoom
+import com.hengxin.aioa.kit.ChatRoomHandler
+import com.hengxin.aioa.kit.ChatRoomState
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.KitConfirm
+import com.hengxin.aioa.kit.KitError
+import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.PageAction
+import com.hengxin.aioa.kit.PageFrame
+import com.hengxin.aioa.kit.TextDialog
+import com.hengxin.aioa.kit.Who
+import com.hengxin.aioa.kit.WhoKind
+import com.hengxin.aioa.proto.ServerFrame
+import com.hengxin.aioa.ui.ChatModel
+import com.hengxin.aioa.ui.ChatPage
+import com.hengxin.aioa.ui.ForwardDialog
+import com.hengxin.aioa.ui.agents.rememberNow
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+// 议题列表页与议题内页 (#833): 取数在 TopicState, 画法在 pages 的 TopicViews / TopicRoomViews, 消息行复用群聊的 GroupRoom / GroupHandler / GroupBody
+
+/**
+ * 议题列表 (群顶栏 "议题 N" 与群信息 "议题" 行进来同一页): 右上 新议题; 点行进议题内页。
+ * onBack 回来处; onOpened 在点开议题后调 (群信息里打开时先退出群信息)。
+ */
+@Composable
+fun TopicListPage(model: ChatModel, group: String, onBack: () -> Unit, onOpened: () -> Unit = { model.groups.page = ChatPage.CHAT }) {
+    val g = model.groups
+    val t = g.topics
+    val scope = rememberCoroutineScope()
+    var filter by rememberSaveable(group) { mutableStateOf(TopicFilter.Open) }
+    var error by remember(group) { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    val load: () -> Unit = { error = null; scope.launch { t.load(group).onFailure { error = it.message } } }
+    LaunchedEffect(group) { load() }
+    val meta = g.directory.metas[group]
+    val open: (Long) -> Unit = { id -> t.show(group, id); onOpened() }
+    PageFrame("议题", onBack, sub = meta?.title ?: group, action = PageAction("新议题", "plus") { creating = true }) {
+        TopicListView(t.lists[group], error, filter, { filter = it }, rememberNow(), { open(it.id) }, load) { creating = true }
+    }
+    if (creating) TopicCreateSheet("新议题", "", meta?.repo, "开议题", { creating = false }) { title, links ->
+        val created = t.create(group, Topics.createBody(title, links)).getOrThrow()
+        creating = false
+        open(created.id)
+    }
+}
+
+/** 议题内页: 顶部议题卡 (可收起, 就地改, 改动记录与回退), 议题里的消息, 输入框发到议题; 右上 结议题。 */
+@Composable
+fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
+    val g = model.groups
+    val tps = g.topics
+    val context = LocalContext.current
+    val uri = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    val meta = g.directory.metas[group]
+    val me = Who("me", Me.label, WhoKind.Me, Aioa.colors.accent)
+    val room = remember(id) { ChatRoomState(me) { hhmm(System.currentTimeMillis()) } }
+    val gr = remember(room) { GroupRoom(room) }
+    val composer = remember(id) { g.composerOf("$group#topic:$id") }
+    var topic by remember(id) { mutableStateOf(tps.lists[group]?.firstOrNull { it.id == id }) }
+    var loaded by remember(id) { mutableStateOf<List<ServerFrame.Msg>>(emptyList()) }
+    var head by remember(id) { mutableStateOf(false) }
+    var error by remember(id) { mutableStateOf<String?>(null) }
+    var edits by remember(id) { mutableStateOf<List<TopicEdit>?>(null) }
+    var panelOpen by rememberSaveable(id) { mutableStateOf(true) }
+    var closing by remember { mutableStateOf(false) }
+    var forwarding by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
+    val reload: suspend () -> Unit = {
+        tps.page(group, id).onSuccess { (t, msgs) -> topic = t; loaded = msgs; head = msgs.isEmpty(); error = null }.onFailure { error = it.message }
+        tps.edits(group, id).onSuccess { edits = it }
+    }
+    LaunchedEffect(id) { reload() }
+    // 回群流定位: 关掉议题 (也离开列表) 再翻到那条
+    fun toGroup(seq: Long) { tps.close(); g.page = ChatPage.CHAT; g.jumpTo(seq) }
+    // 群流里同 id 的议题卡换了新版 (别人或 Agent 改卡, 结议题): 换上并重读改动记录
+    LaunchedEffect(id) {
+        snapshotFlow { g.messages.lastOrNull { m -> m.topicCard != null && !m.topicEnd && topicOf(m)?.first?.id == id }?.topicCard }.collect { raw ->
+            val t = raw?.let { Topics.parse(JSONObject(it)) } ?: return@collect
+            if (t != topic) { topic = t; tps.edits(group, id).onSuccess { edits = it } }
+        }
+    }
+    val ctxBots by produceState(emptyList<com.hengxin.aioa.proto.CtxChatBot>(), group) { value = com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull()?.bots.orEmpty() }
+    // @ 候选同群聊: 群成员与在读的 Agent
+    val members = rememberRoomMembers(group, meta)
+    val candidates = remember(meta, members, ctxBots) { MentionOps.candidates(meta, members, Me.uid) + com.hengxin.aioa.ui.ctx.botTargets(ctxBots) }
+    val atNames = remember(candidates) { MentionOps.names(candidates) }
+    val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
+    val look = GroupLook(emptyMap(), meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty(), owners) { colorOf(it) }
+    LaunchedEffect(gr, owners) {
+        snapshotFlow { (loaded + g.messages.filter { it.topic == id }) to g.pendingHere(id) }.collect { (msgs, wait) ->
+            gr.sync(msgs.distinctBy { it.seq }.sortedBy { it.seq }, wait, me, look, System.currentTimeMillis(), stream = false)
+        }
+    }
+    val base = GroupHandler(
+        g, gr, composer, meta?.canManage == true, emptyList(),
+        onForward = { forwarding = it }, onDigest = {}, onRemove = { removing = it }, onSaveDrive = null,
+        onFace = {}, onFaceLong = {}, faces = emptyMap(),
+        body = { m, fg -> GroupBody(model, group, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = {}, todo = false) },
+        extras = emptyList(), onMoreMenu = { g.page = ChatPage.SETTINGS },
+        mention = { if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") },
+    )
+    val handler = object : ChatRoomHandler by base {
+        override suspend fun send(msg: ChatMsg): Boolean {
+            gr.cidOf(msg.id)?.let { cid -> g.pending.firstOrNull { it.cid == cid } }?.let { p -> g.retry(p); return g.pending.firstOrNull { it.cid == p.cid }?.failed != true }
+            g.replyTo = msg.replyTo?.let { gr.source[it] }
+            val tokens = MentionOps.tokens(msg.text, composer.picked)
+            composer.picked.clear()
+            val before = g.pending.size
+            val ok = g.send(msg.text, tokens, id)
+            if (g.pending.size > before) g.pending.lastOrNull()?.let { gr.claim(msg.id, it.cid) }
+            return ok
+        }
+        override fun onBack() { if (room.picked != null) room.picked = null else tps.close() }
+        override fun onTitle() { panelOpen = !panelOpen }
+        override fun onReachTop() {
+            val first = loaded.firstOrNull()?.seq ?: return
+            if (head) return
+            scope.launch { tps.page(group, id, first).onSuccess { (_, older) -> head = older.isEmpty(); loaded = (older + loaded).distinctBy { it.seq } } }
+        }
+        override fun onQuote(quoted: String) { seqOf(quoted)?.let(::toGroup) }
+    }
+    val t = topic
+    val now = rememberNow()
+    val atQuery = MentionOps.query(room.draft, candidates.map { it.label })
+    androidx.compose.runtime.SideEffect {
+        room.hint = Topics.ROOM_HINT
+        room.subtitle = t?.let { Topics.roomSub(meta?.title ?: group, it) } ?: (meta?.title ?: group)
+    }
+    ChatRoom(
+        room, handler, t?.title ?: "议题", modifier = Modifier.imePadding(),
+        banner = {
+            when {
+                t != null -> TopicPanelView(
+                    t, panelOpen, { panelOpen = !panelOpen }, true,
+                    { f, v -> tps.patch(group, id, JSONObject().put(f.wire, v.ifBlank { JSONObject.NULL })).onSuccess { topic = it; tps.edits(group, id).onSuccess { e -> edits = e } }.getOrThrow() },
+                    ::toGroup, { l -> runCatching { uri.openUri(l.url) } }, topicFace, edits, now,
+                    { e -> tps.revert(group, id, e.id).onSuccess { topic = it; tps.edits(group, id).onSuccess { x -> edits = x } }.getOrThrow() },
+                    people = loaded.map { Names.of(it) }.distinct().joinToString(", "),
+                )
+                error != null -> KitError(error.orEmpty(), Modifier.padding(horizontal = 16.dp), title = "议题没取到", onRetry = { scope.launch { reload() } })
+                else -> KitLoading(Modifier.padding(horizontal = 16.dp), rows = 2)
+            }
+        },
+        composerTop = {
+            val q = atQuery
+            if (q != null && candidates.isNotEmpty()) MentionList(MentionOps.filter(candidates, q)) { c ->
+                room.draft = room.draft.dropLast(q.length + 1) + "@${c.label} "
+                if (composer.picked.none { it.token == c.token }) composer.picked.add(c)
+            }
+            else if (t != null) TopicSendLabel(t.title)
+        },
+        actions = {
+            if (t?.open == true) HxButton("结议题", { closing = true }, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "check")
+        },
+    )
+    if (t != null) TextDialog(
+        closing, Topics.closeTitle(t), "", { c -> tps.close(group, id, c).onSuccess { topic = it; tps.edits(group, id).onSuccess { e -> edits = e } }.getOrThrow(); closing = false },
+        { closing = false }, label = "结论", placeholder = "这件事最后怎么样了", confirmLabel = "结议题", description = "结论作为一条消息发回群流, 议题标为已结。",
+    )
+    forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
+    removing?.let { m ->
+        KitConfirm(true, "删除这条消息?", onConfirm = { g.remove(m, MessageDb.LOCAL_MODE); removing = null }, onDismiss = { removing = null }, description = "只从本机删除, 议题里其他人仍能看到。", action = "删除", danger = true)
+    }
+}

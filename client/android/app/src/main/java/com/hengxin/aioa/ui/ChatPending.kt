@@ -19,6 +19,8 @@ data class Pending(
     val error: String? = null,
     val mentions: List<String> = emptyList(),
     val sentAt: Long = 0L,
+    // 发到议题 (#833): 带 topic 的待发只在议题内页显示
+    val topic: Long? = null,
 )
 
 /** 交出后超时还没回显的标为失败, 界面显示 "!" 可点重发。 */
