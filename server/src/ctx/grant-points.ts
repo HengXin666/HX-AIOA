@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxAgentPatchReq, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -126,9 +126,12 @@ export type GrantPoints = {
   // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, error 是换 IP 自己失败的原因
   "cloud-agent.forbidden.retry": { in: { uid: string; gateway: string; accountId: string; attempt: number; error: string }; out: { retry: boolean; error?: string } };
   // 外接令牌调度颁发人网关里的云 Agent (#861): 列出, 发活, 按 messageId 取回复; core 要 dispatch 权限, 只碰颁发人自己的网关
-  "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean }; out: CtxAgents };
+  // group: 只列这个分组 (名或 id); full: 只列额度满的 (#877)
+  "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean; group?: string; full?: boolean }; out: CtxAgents };
   "ctx.dispatch.send": { in: { grant: CtxGrant; req: CtxDispatchReq }; out: CtxDispatched };
   "ctx.dispatch.reply": { in: { grant: CtxGrant; messageId: string }; out: CtxDispatchReply };
+  // 改网关 Agent 的名字与分组 (#877): core 经网关工作区元数据接口改, 只碰颁发人自己的网关
+  "ctx.dispatch.patch": { in: { grant: CtxGrant; gateway: string; agentId: string; patch: CtxAgentPatchReq }; out: CtxGatewayAgent };
 };
 export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;
@@ -352,6 +355,6 @@ export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?:
 /** 网关被拒后要不要换 IP 重试 (#861): core 由云 Agent 插件给 (换这个账号的代理, 最多 CLOUD_AGENT_ROTATE_MAX 次), 插件可收紧, 改次数或换做法。 */
 export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => run(core, RETRY, x, inner);
 
-export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.dispatch.reply";
+export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch";
 /** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
 export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);

@@ -56,8 +56,35 @@ test("ctx mcp: stdio JSON-RPC, initialize / tools/list / tools/call gateway_agen
     const res = stdout.trim().split("\n").map((l) => JSON.parse(l));
     assert.deepEqual(res.map((r) => r.id), [1, 2, 3]);
     assert.equal(res[0].result.serverInfo.name, "hxaioa-ctx");
-    assert.deepEqual(res[1].result.tools.map((t) => t.name), ["gateway_agents", "gateway_ask", "gateway_reply"]);
+    assert.deepEqual(res[1].result.tools.map((t) => t.name), ["gateway_agents", "gateway_agent_rename", "gateway_agent_move", "gateway_ask", "gateway_reply"]);
     assert.match(res[2].result.content[0].text, /^助理 \(gw1\/bot1\)/);
+  } finally {
+    await srv.close();
+  }
+});
+
+const RICH = { gateway: "gw1", gatewayName: "VPS", agentId: "bot3", name: "研究员", accountId: "a3", groupId: "g2", group: "[工作区]", busy: true, busySource: "run", quotaLeft: 100, quotaFull: true, quotaMeters: [{ label: "今日", used: 0, limit: 100, unit: "count" }] };
+
+test("#877 ctx agents: [分组] 前缀, 额度满与 已用/总量, 派的活在跑; --group --full 进查询; agent rename / move 发 PATCH", async () => {
+  const { srv, dir } = await logged((r) => {
+    if (r.method === "PATCH" && r.path === `${CTX}/agents/gw1/bot1`) return { json: { ...AGENTS.agents[0], ...(r.body.name ? { name: r.body.name } : {}), ...(r.body.group ? { group: r.body.group } : {}) } };
+    return undefined;
+  });
+  srv.reqs.length = 0;
+  try {
+    const { agentLine } = await import("../src/ctx-dispatch.mjs");
+    assert.equal(agentLine(RICH), "[工作区] 研究员 (gw1/bot3) 网关 VPS 忙 (派的活在跑) 额度满 (今日 0/100)");
+    assert.equal(agentLine({ ...RICH, busy: false, quotaFull: false, quotaLeft: 40, quotaMeters: [{ label: "今日", used: 60, limit: 100, unit: "count" }] }), "[工作区] 研究员 (gw1/bot3) 网关 VPS 空闲 额度剩 40% (今日 60/100)");
+    const list = await run(dir, srv.base, ["ctx", "agents", "--group", "[工作区]", "--full"]);
+    assert.equal(list.code, 0, list.stderr);
+    assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/agents`).query, { quota: "1", full: "1", group: "[工作区]" });
+    const ren = await run(dir, srv.base, ["ctx", "agent", "rename", "gw1/bot1", "助理 2"]);
+    assert.equal(ren.code, 0, ren.stderr);
+    assert.deepEqual(srv.reqs.find((r) => r.method === "PATCH").body, { name: "助理 2" });
+    const mv = await run(dir, srv.base, ["ctx", "agent", "move", "助理", "新组", "--create"]);
+    assert.equal(mv.code, 0, mv.stderr);
+    assert.deepEqual(srv.reqs.filter((r) => r.method === "PATCH").at(-1).body, { group: "新组", create: true });
+    assert.match(mv.stdout, /已改: \[新组\] 助理/);
   } finally {
     await srv.close();
   }

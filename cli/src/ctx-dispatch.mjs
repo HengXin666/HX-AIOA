@@ -1,4 +1,4 @@
-// hxaioa ctx agents | ask | reply (#861): 外接令牌有 dispatch 权限时调度颁发人网关里的云 Agent, 服务端切点 ctx.dispatch.*
+// hxaioa ctx agents | agent | ask | reply (#861 #877): 外接令牌有 dispatch 权限时列出 (分组, 额度), 改名移组与调度颁发人网关里的云 Agent, 服务端切点 ctx.dispatch.*
 import { readFileSync } from "node:fs";
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { ApiError, call, enc } from "./http.mjs";
@@ -16,9 +16,34 @@ const note = (s) => process.stderr.write(`${s}\n`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+const meterText = (m) => (m.unit === "percent" ? `${m.label} 用了 ${m.used}%` : `${m.label} ${m.used}/${m.limit}`);
+
+/** 额度一段: 满 / 剩 n% (各项 已用/总量); 取不到写原因; 没查额度时为空。 */
+export function quotaText(a) {
+  if (a.quotaLeft === undefined) return a.quotaError ? ` 额度取不到: ${a.quotaError}` : "";
+  const detail = a.quotaMeters?.length ? ` (${a.quotaMeters.map(meterText).join(", ")})` : "";
+  return a.quotaFull ? ` 额度满${detail}` : ` 额度剩 ${a.quotaLeft}%${detail}`;
+}
+
 export function agentLine(a) {
-  const quota = a.quotaLeft === undefined ? "" : ` 额度剩 ${a.quotaLeft}%`;
-  return `${a.name} (${a.gateway}/${a.agentId}) 网关 ${a.gatewayName} ${a.busy ? `忙${a.activity ? `: ${a.activity}` : ""}` : "空闲"}${quota}`;
+  // 网关里本来就叫 "[工作区]" 这类带方括号的名字不再套一层
+  const group = a.group ? `${/^\[.*\]$/.test(a.group) ? a.group : `[${a.group}]`} ` : "";
+  const busy = a.busy ? `忙${a.busySource === "run" ? " (派的活在跑)" : ""}${a.activity ? `: ${a.activity}` : ""}` : "空闲";
+  return `${group}${a.name} (${a.gateway}/${a.agentId}) 网关 ${a.gatewayName} ${busy}${quotaText(a)}`;
+}
+
+/** GET /ctx/agents 的查询: --group 分组, --full 只要额度满的, --quota 带额度。 */
+export function agentsQuery(v) {
+  const q = [v.quota || v.full ? "quota=1" : "", v.full ? "full=1" : "", v.group ? `group=${enc(v.group)}` : ""].filter(Boolean);
+  return q.length ? `?${q.join("&")}` : "";
+}
+
+const listAgents = (p, v = {}) => call(p, "GET", `${PATH_AGENTS}${agentsQuery(v)}`);
+
+/** 改名 / 移组 (#877): ref 同 ask 的写法, body 是 {name} 或 {group, create}。 */
+export async function patchAgent(p, ref, body) {
+  const a = ref.includes("/") ? { gateway: ref.split("/", 2)[0], agentId: ref.split("/", 2)[1] } : pickAgent((await listAgents(p)).agents, ref);
+  return call(p, "PATCH", `${PATH_AGENTS}/${enc(a.gateway)}/${enc(a.agentId)}`, body);
 }
 
 /** <agent> 可写 网关/agentId, agentId 或名字 (不分大小写); 对不上或不止一个就报错。 */
@@ -53,10 +78,20 @@ function settle(r, v) {
 
 export const DISPATCH_SUB = {
   async agents(p, v) {
-    const r = await call(p, "GET", `${PATH_AGENTS}${v.quota ? "?quota=1" : ""}`);
+    const r = await listAgents(p, v);
     if (v.json) return out(JSON.stringify(r, null, 2));
-    out(r.agents.length ? r.agents.map(agentLine).join("\n") : "颁发人的网关里没有 Agent");
+    const none = v.group || v.full ? `没有符合条件的 Agent${v.group ? `; 分组有: ${[...new Set((r.groups ?? []).map((g) => g.name))].join(", ")}` : ""}` : "颁发人的网关里没有 Agent";
+    out(r.agents.length ? r.agents.map(agentLine).join("\n") : none);
+    if (r.agents.length > 1) note(`共 ${r.agents.length} 个, 忙 ${r.agents.filter((a) => a.busy).length} 个`);
     for (const e of r.errors ?? []) note(`网关 ${e.gateway} 取不到: ${e.error}`);
+  },
+  async agent(p, v, [op, ref, value]) {
+    const body = op === "rename" ? { name: value } : op === "move" ? { group: value, ...(v.create ? { create: true } : {}) } : null;
+    if (!body) throw new ApiError(0, "用法: hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]");
+    if (!ref || !value) throw new ApiError(0, `缺少 Agent 或${op === "rename" ? "新名字" : "分组"}; ${ASK_HINT}`);
+    const a = await patchAgent(p, ref, body);
+    if (v.json) return out(JSON.stringify(a, null, 2));
+    out(`已改: ${agentLine(a)}`);
   },
   async ask(p, v, [ref, text]) {
     if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);

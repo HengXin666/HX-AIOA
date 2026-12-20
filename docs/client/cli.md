@@ -135,7 +135,8 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx topic <id> [--set-now 文字] [--set-story 文字] [--set-goal 文字] [--link url] [--close 结论]` | 改议题卡 (`PATCH /api/v1/ctx/topics/{id}`, 要 `send` 权限), 文字写 `-` 从标准输入读, 空串清掉; `--link` 追加一条关联, github 的 `/issues/N` 认作 issue, `/pull/N` 认作 pr, 其余 url; `--close` 结议题, 结论卡发回群流; 打印改了哪些字段 |
 | `hxaioa ctx topic <id> --edits` / `--revert <记录 id>` | 改卡记录 (一行 `#记录 id 时间 谁 字段: 改前 -> 改后`); 回退那一项, 另记一行 |
 
-| `hxaioa ctx agents [--quota]` | 令牌有 `dispatch` 权限 (#861) 时列出颁发人网关里可调度的云 Agent: 一行一个 `名字 (网关/agentId) 网关 名 空闲 \| 忙: 动态`, `--quota` 带账号额度剩余 % |
+| `hxaioa ctx agents [--quota] [--group 分组] [--full]` | 令牌有 `dispatch` 权限 (#861) 时列出颁发人网关里可调度的云 Agent: 一行一个 `[分组] 名字 (网关/agentId) 网关 名 空闲 \| 忙 (派的活在跑): 动态`, `--quota` 带额度 (`额度满` 或 `额度剩 n%`, 括号里各项 已用/总量), `--group` 只列网关侧栏的这一组, `--full` 只列额度满的 (#877) |
+| `hxaioa ctx agent rename <Agent> <新名字>` / `hxaioa ctx agent move <Agent> <分组> [--create]` | 改网关 Agent 的名字 / 分组 (#877, 要 `dispatch`), 经网关工作区元数据接口改, 侧栏同步; `--create` 没有这组时新建 |
 | `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒]` | 给网关 Agent 发活: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了每 3 秒取一次回复, 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取) |
 | `hxaioa ctx reply <messageId> [--wait 秒]` | 按 messageId 取回复, 还没回退出 2 |
 | `hxaioa ctx mcp` | 把 agents / ask / reply 包成 stdio MCP 服务 (每行一条 JSON-RPC, 工具 `gateway_agents` `gateway_ask` `gateway_reply`), 用当前档的令牌; 给支持 MCP 的 Agent 挂成工具 |
