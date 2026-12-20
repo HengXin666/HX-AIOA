@@ -1,4 +1,4 @@
-import { CTX_BUDGET_CHARS, CTX_DEFAULT_MAX_CHARS, CTX_QUOTE_CHARS, type CtxMsg, type CtxTriggerPacket } from "./ctx";
+import { CTX_BUDGET_CHARS, CTX_DEFAULT_MAX_CHARS, CTX_FULL_CHARS, CTX_QUOTE_CHARS, type CtxMsg, type CtxTriggerPacket } from "./ctx";
 import { renderTopicCard } from "./topic";
 
 export const CTX_ELLIPSIS = "…";
@@ -36,7 +36,9 @@ export function ctxDisplay(msgs: CtxMsg[], names = new CtxNames()): CtxMsg[] {
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
+/** 截到 max 个字加省略号; max 为 0 (CTX_FULL_CHARS) 时全文 (#872)。 */
 export const ctxClip = (s: string, max: number): string => {
+  if (max <= CTX_FULL_CHARS) return s;
   const chars = [...s];
   return chars.length > max ? `${chars.slice(0, max).join("")}${CTX_ELLIPSIS}` : s;
 };
@@ -110,10 +112,10 @@ export function renderCtx(msgs: CtxMsg[], opts: CtxRenderOpts = {}): CtxRendered
   return { text: `${tail}\n${text}`, cursor, omitted: start, shown: kept };
 }
 
-/** 触发包: 头部 (群关联的 Git 项目, 议题卡), 触发消息, 引用链, 前文 (在议题里是议题内的消息), 显示名在整包内一致。 */
+/** 触发包: 头部 (群关联的 Git 项目, 议题卡), 触发消息, 引用链, 前文 (在议题里是议题内的消息), 显示名在整包内一致。触发消息就是派的活, 总是全文 (#872); 引用链与前文按 maxChars。 */
 export function renderCtxPacket(p: CtxTriggerPacket, opts: CtxRenderOpts = {}): string {
   const names = opts.names ?? new CtxNames();
-  const part = (title: string, list: CtxMsg[]) => (list.length ? [`## ${title}`, renderCtx(list, { ...opts, names }).text] : []);
+  const part = (title: string, list: CtxMsg[], o: CtxRenderOpts = opts) => (list.length ? [`## ${title}`, renderCtx(list, { ...o, names }).text] : []);
   const head = [`cursor=${p.cursor}${p.gap ? " gap" : ""}${p.topic ? ` topic=${p.topic.id}` : ""}`, ...(p.repo ? [`repo=${p.repo}`] : []), ...(p.topic ? [renderTopicCard(p.topic)] : [])];
-  return [...head, ...part("触发", [p.trigger]), ...part("引用链", p.chain), ...part(p.topic ? "议题前文" : "前文", p.context)].join("\n");
+  return [...head, ...part("触发", [p.trigger], { ...opts, maxChars: CTX_FULL_CHARS }), ...part("引用链", p.chain), ...part(p.topic ? "议题前文" : "前文", p.context)].join("\n");
 }

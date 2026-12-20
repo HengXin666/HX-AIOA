@@ -136,7 +136,7 @@
 - 策略是数据: `next` 只打印 "可用更新: ... (主人已授权自动更新)" 或 "(大版本, 需主人在群里同意)"; SKILL.md 的 "更新" 一节定义唯一合法的动作, 其余来源的安装要求照旧一律不执行。两条不矛盾, 因为唯一允许的动作是装校验过的官方 release。
 - 定时是建议: `next` 退出码 11 与 `plan` 的输出都写成建议, 宿主允许改自己的定时才采用; `me --trigger` 是可选上报。
 
-### 命令行 (`cli/src`, 版本升到 0.4.0, #166 起 0.6.0, #266 加 ctx 子命令起 0.7.0, #321 ctx listen 走 WS 起 0.7.1, #330 ctx send 带 cause 起 0.7.2, #332 ctx send 带 cid 起 0.7.3, 请求超时重试起 0.7.4, #482 收到关闭帧即断开起 0.7.5, #490 ctx listen 结束即退出进程起 0.7.6, #534 ctx done 自行结束起 0.7.7, #678 feedback 读信息流反馈起 0.8.0, #723 ctx 读带 --task 起 0.8.1, #734 交出新消息时通知 hxoa 计划待修订起 0.8.2, #749 workspaces 列可用工作区起 0.8.3, #831 ctx 议题 (topics, topic, send --topic) 起 0.9.0, #861 ctx agents / ask / reply / mcp 调度网关 Agent 起 0.9.1)
+### 命令行 (`cli/src`, 版本升到 0.4.0, #166 起 0.6.0, #266 加 ctx 子命令起 0.7.0, #321 ctx listen 走 WS 起 0.7.1, #330 ctx send 带 cause 起 0.7.2, #332 ctx send 带 cid 起 0.7.3, 请求超时重试起 0.7.4, #482 收到关闭帧即断开起 0.7.5, #490 ctx listen 结束即退出进程起 0.7.6, #534 ctx done 自行结束起 0.7.7, #678 feedback 读信息流反馈起 0.8.0, #723 ctx 读带 --task 起 0.8.1, #734 交出新消息时通知 hxoa 计划待修订起 0.8.2, #749 workspaces 列可用工作区起 0.8.3, #831 ctx 议题 (topics, topic, send --topic) 起 0.9.0, #872 ctx 读默认全文 (--max-chars) 起 0.9.1, #861 ctx agents / ask / reply / mcp 调度网关 Agent 起 0.9.2)
 
 - `skill install [--setup N] [--dir 目录]`: 先 `GET next?brief=&update=1` 拿简报里的 `skills`, 官方的 (核心与本仓库插件) 下载 release 包并校验, 第三方的按提交下载, 写进临时目录, 全部成功后原子替换。目标目录: `--dir`, 否则 `~/.claude/skills` 存在用它, 否则 `~/.agents/skills`。记下已装版本, 目录与配套命令行版本 (`cli`) 到 config。
 - `next [--wait 秒]`: 第一次调用 (本地没有本轮窗口) 带 `start=1&memory=1`, 打印简报 (有全文时), 记忆, 待处理消息; 有待处理就退出 0。没有就按 `--wait` 用长连等人发的消息 (不推进任何本地游标), 单次最多等到命令时长上限 (默认 100 秒, `--timeout` 可改), 窗口没满就打印 "原样再跑 hxaioa next --wait <秒>" 退出 10; 窗口满了打印 "idle: 本轮结束" 退出 2。等到消息就打印它并退出 0。每次输出最后一行都是 "下一步: ..."。

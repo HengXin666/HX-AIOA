@@ -76,11 +76,16 @@ test("ctx read / thread / bundle / search / rooms: 默认 format=text 原样打�
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout, "#4510 00:59 小明: 帮我看下\n");
     assert.match(r.stderr, /ctx read g1 --around 4400 --before 50/);
-    assert.deepEqual(srv.reqs.at(-1).query, { room: "g1", anchor: "4512", before: "5", after: "3", format: "text" });
+    assert.deepEqual(srv.reqs.at(-1).query, { room: "g1", anchor: "4512", before: "5", after: "3", max_chars: "0", format: "text" });
+
+    // 默认全文 (#872), --max-chars n 才截
+    await run(dir, srv.base, ["ctx", "read", "g1", "--max-chars", "300"]);
+    assert.equal(srv.reqs.at(-1).query.max_chars, "300");
+    assert.equal((await run(dir, srv.base, ["ctx", "read", "g1", "--max-chars", "-3"])).code, 1);
 
     await run(dir, srv.base, ["ctx", "thread", "#4512", "--around", "8"]);
     assert.equal(srv.reqs.at(-1).path, `${CTX}/thread/4512`);
-    assert.deepEqual(srv.reqs.at(-1).query, { around: "8", format: "text" });
+    assert.deepEqual(srv.reqs.at(-1).query, { around: "8", max_chars: "0", format: "text" });
 
     const b = await run(dir, srv.base, ["ctx", "bundle", "4514", "--json"]);
     assert.equal(srv.reqs.at(-1).query.format, "json");
@@ -88,7 +93,7 @@ test("ctx read / thread / bundle / search / rooms: 默认 format=text 原样打�
 
     const s = await run(dir, srv.base, ["ctx", "search", "CI -挂了", "--room", "g1,-g2", "--from", "小明", "--after", "2026-12-01", "--has", "file"]);
     assert.equal(s.stdout, "搜到的\n");
-        assert.deepEqual(srv.reqs.at(-1).query, { q: "CI -挂了", room: "g1,-g2", from: "小明", has: "file", after: "2026-12-01", format: "text" });
+        assert.deepEqual(srv.reqs.at(-1).query, { q: "CI -挂了", room: "g1,-g2", from: "小明", has: "file", after: "2026-12-01", max_chars: "0", format: "text" });
 
     assert.equal((await run(dir, srv.base, ["ctx", "rooms"])).stdout, "g1 后端开发 (5 人)\n");
     assert.equal((await run(dir, srv.base, ["ctx", "thread", "abc"])).code, 1);

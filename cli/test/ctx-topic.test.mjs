@@ -31,7 +31,7 @@ test("ctx topics: 按服务端顺序打印, 相对时间; 有隐藏的末行提�
     const r = await go(["topics", "g1"]);
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout, "#4513 [进行中] 登录页白屏  14 条  2 分钟前\n#4590 [进行中] 发版前回归  2 条  刚刚\n已结 7 个, 加 --all 列出\n");
-    assert.deepEqual(last(srv, `${CTX}/topics`).query, { room: "g1", format: "json" });
+    assert.deepEqual(last(srv, `${CTX}/topics`).query, { room: "g1", max_chars: "0", format: "json" });
     const a = await go(["topics", "g1", "--all"]);
     assert.equal(a.code, 0, a.stderr);
     assert.deepEqual(a.stdout.trim().split("\n").at(-1), "#4400 [已结] 旧事  5 条  3 天前");
@@ -64,7 +64,7 @@ test("ctx topic <id>: 读卡与消息原样打印, --before / --limit 翻页, �
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout, "## 议题 #4513 [进行中] 登录页白屏\n#4520 小明: 白屏了\n");
     assert.match(r.stderr, /hxaioa ctx topic 4513 --before 4520/);
-    assert.deepEqual(last(srv, `${CTX}/topics/4513`).query, { before: "4600", limit: "10", format: "text" });
+    assert.deepEqual(last(srv, `${CTX}/topics/4513`).query, { before: "4600", limit: "10", max_chars: "0", format: "text" });
   } finally {
     await srv.close();
   }

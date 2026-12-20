@@ -53,7 +53,7 @@ async function viaPoll(p, v, st, deadline, io) {
     const left = Math.ceil((deadline - Date.now()) / 1000);
     if (left <= 0) return null;
     const t0 = Date.now();
-    const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: Math.min(wait, left) });
+    const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: Math.min(wait, left), max_chars: v["max-chars"] });
     gapSeen(st, r.gap);
     if (r.idle || r.body?.idle || !r.body) {
       st.cursor = r.cursor ?? st.cursor;
@@ -160,7 +160,7 @@ function viaWs(p, st, deadline) {
 async function wsHit(p, v, st, pk, io) {
   const hit = { seq: pk.trigger?.seq ?? pk.cursor, room: pk.trigger?.room, topic: packetTopic(pk), cursor: pk.cursor };
   if (v.json) return { ...hit, input: `${JSON.stringify(pk)}\n` };
-  const r = await io.get(p, v, PATH_LISTEN, { cursor: pk.cursor - 1, wait: 0 }).catch(() => null);
+  const r = await io.get(p, v, PATH_LISTEN, { cursor: pk.cursor - 1, wait: 0, max_chars: v["max-chars"] }).catch(() => null);
   const body = r && r.cursor === pk.cursor && r.body ? r.body : JSON.stringify(pk, null, 2);
   return { ...hit, room: hit.room ?? r?.room, input: textOf(st, body) };
 }
@@ -205,7 +205,7 @@ function runExec(p, cmd, hit) {
 
 /** WS 到点: 用一次 wait=0 把游标推到服务端 head, 免得游标越落越远; 这时恰好来了触发就不推, 下次 listen 拿。 */
 async function wsTimeout(p, v, st, io) {
-  const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: 0 }).catch(() => null);
+  const r = await io.get(p, v, PATH_LISTEN, { cursor: st.cursor, wait: 0, max_chars: v["max-chars"] }).catch(() => null);
   if (r && (r.idle || r.body?.idle || !r.body) && Number.isInteger(r.cursor)) io.save(r.cursor);
   return EXIT_TIMEOUT;
 }
