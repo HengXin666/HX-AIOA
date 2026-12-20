@@ -453,7 +453,9 @@
     "client/web/src/ui/cloudagent/quotaBus.ts": "ui.chat.rail.agent.quota",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/GatewayOnline.kt": "agent.gateway.online",
     "protocol/src/v1/sender-look.ts": "ui.sender.face",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SenderLook.kt": "ui.sender.face"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SenderLook.kt": "ui.sender.face",
+    "client/web/src/ui/chat/AgentList.tsx": "ui.chat.agents.list",
+    "client/web/src/ui/chat/agent-list-model.ts": "ui.chat.agents.list"
   },
   "raise": {
     "AGENT_KINDS": {

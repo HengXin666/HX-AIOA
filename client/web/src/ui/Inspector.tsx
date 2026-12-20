@@ -6,11 +6,10 @@ import { chats, titleOf } from "../core/chats";
 import { AddMenu } from "./chat/connect/AddMenu";
 import { FileList, FILES_EMPTY, useGroupFiles } from "./chat/info/files";
 import { MemberList, useMembers } from "./chat/info/members";
-import { RailAgents } from "./chat/MentionDelivery";
+import { AgentList, useAgentEntries } from "./chat/AgentList";
 import { MEMBERS_LABEL } from "./chat/mention-groups";
-import { useChatBots, useChatPolls } from "../core/ctx";
 import { MENTION_AGENTS_LABEL } from "@hx-aioa/protocol";
-import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_AGENTS, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
+import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { Hero } from "./chat/info/InfoPage";
 import { infoHref, useInfoWho } from "./chat/info/who";
 import { NavLink } from "../app/nav-link";
@@ -100,15 +99,16 @@ function SeeAll({ channel, page, label = "全部" }: { channel: string; page: In
 }
 
 // Agent 与人分两段各自计数 (#661, 同安卓成员页): "Agent 7" 在前, "群成员 5 人 · 3 在线" 只数人
+// Agent 段就是全部 Agent: 段内虚拟滚动, 滚到底展开下一页, 不再有 "全部" 进另一套交互的子页 (群信息页 → 群里的 Agent 是同一个件)
 function Members({ channel, total, who }: { channel: string; total: number; who: InfoWho }) {
   const ms = useMembers(channel, RAIL_MEMBERS);
   const online = ms.online?.online.length;
-  const agents = (useChatBots(channel)?.length ?? 0) + (useChatPolls(channel)?.length ?? 0);
+  const agents = useAgentEntries(channel).length;
   return (
     <>
       {agents > 0 && (
-        <Section title={MENTION_AGENTS_LABEL} count={String(agents)} action={agents > RAIL_AGENTS ? <SeeAll channel={channel} page="agents" /> : undefined}>
-          <RailAgents channel={channel} limit={RAIL_AGENTS} />
+        <Section title={MENTION_AGENTS_LABEL} count={String(agents)}>
+          <AgentList channel={channel} who={who} variant="rail" />
         </Section>
       )}
       <Section title={MEMBERS_LABEL} count={`${total} 人${online !== undefined ? ` · ${online} 在线` : ""}`} action={
