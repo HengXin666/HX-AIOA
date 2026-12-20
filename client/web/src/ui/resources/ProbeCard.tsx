@@ -21,6 +21,7 @@ import {
   Thermometer,
 } from "lucide-react";
 import { useSyncExternalStore, type ReactNode } from "react";
+import { CHART_FROM_ZERO } from "../../core/constants";
 import { resources } from "../../core/resources";
 import { shortTime } from "../ChatList";
 import { TONE } from "../kit";
@@ -207,7 +208,7 @@ export function ProbeCard({
       {!compact && (
         <div className="h-10">
           {cpuTrend.length >= 2 ? (
-            <Sparkline values={cpuTrend} color={level(cpu)} height={40} />
+            <Sparkline values={cpuTrend} color={level(cpu)} domain={CHART_FROM_ZERO} height={40} />
           ) : (
             <div className="grid h-full place-items-center text-[11px] text-muted-foreground">
               {online ? "等探针推送" : "离线, 没有实时数据"}

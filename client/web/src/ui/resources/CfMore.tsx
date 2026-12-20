@@ -4,7 +4,7 @@ import { Badge } from "@hx/ui/ui/badge";
 import { Database, Globe } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../core/auth";
-import { LOCALE } from "../../core/constants";
+import { CHART_FROM_ZERO, LOCALE } from "../../core/constants";
 import { sizeText } from "../MessageParts";
 import { GStorage, GTraffic } from "../overview/glyphs";
 import { KitBlock, KitQuiet, KitSegment, TONE, KitLoading } from "../kit";
@@ -155,6 +155,7 @@ export function CfZonesPanel() {
                 { key: "req", label: "请求", color: TONE.primary },
                 { key: "cached", label: "命中缓存", color: TONE.success },
               ]}
+              domain={CHART_FROM_ZERO}
               height={140}
             />
             <div className="flex flex-wrap gap-1">

@@ -57,9 +57,9 @@ data class HxPalette(
     val hxOverlayBg: Color,
 )
 
-/** HX-UI 2.23.0, 皮肤 ink。 */
+/** HX-UI 2.27.0, 皮肤 ink。 */
 object HxUi {
-    const val VERSION = "2.23.0"
+    const val VERSION = "2.27.0"
     const val SKIN = "ink"
     val light = HxPalette(
         background = Color(0xFFFFFFFF),

@@ -4,7 +4,7 @@ import { Activity } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useChats, useUser } from "../../app/hooks";
 import { chats } from "../../core/chats";
-import { CLOUD_AGENT_LABEL } from "../../core/constants";
+import { CHART_FROM_ZERO, CLOUD_AGENT_LABEL } from "../../core/constants";
 import { buildPulse, lifetime, streakOf, type PulseSpan } from "../../core/pulse";
 import { useActivity } from "../shell/activity";
 import { KitBlock, KitQuiet, KitSegment, KitStat, TONE, KitLoading } from "../kit";
@@ -72,6 +72,7 @@ export function Pulse({ className }: { className?: string }) {
             { key: "agent", label: `${CLOUD_AGENT_LABEL} ${data.agent}`, color: TONE.amber },
           ]}
           stacked
+          domain={CHART_FROM_ZERO}
           height={CHART_H}
         />
       )}
