@@ -21,13 +21,14 @@
 
 | 点了做什么 | 写法 | 箭头 |
 | --- | --- | --- |
-| 进下一层 (子页, 详情, 弹层) | Web `onOpen`, 安卓 `onClick` + `end = { MetaChevron() }` | › |
+| 去另一个地址 (子页, 会话, 详情页) | Web `href` (站内地址, 左键前要关弹层就再给 `onOpen`; 中键与 Ctrl / Cmd 点开新标签页, #856), 安卓 `onClick` + `end = { MetaChevron() }` | › |
+| 进不换地址的下一层 (弹层, 抽屉) | Web `onOpen`, 安卓同上 | › |
 | 改一个选项 | Web `menu` (菜单内容), 安卓 `MenuRow` (内部就是 KitRow) | ⌄ / ⇅ |
 | 就地展开看详情 | Web `open` (展开内容), 安卓 `open` + `detail` | ⌄ / ⌃ |
 | 开关 | 尾部放开关 (Web `actions={<Switch/>}`, 安卓 `end = { FlatSwitch(..) }`), 安卓整行点也切换 | 无 |
 | 只看 | 什么都不给 | 无 |
 
-同一个对象在任何页面都是同一种行, 点它的结果处处一样 (原则 1)。不要一行里既能点开又放一排按钮; 次要操作收进 ⋯。
+同一个对象在任何页面都是同一种行, 点它的结果处处一样 (原则 1)。Web 上凡是换地址的点击都是真链接 (`<a href="#/...">`, 行用 `href`, 按钮用 `Button asChild` 包 `NavLink`, `client/web/src/app/nav-link.tsx`, 切点 `ui.nav.link`), 不在 `onClick` / `onOpen` 里调 `nav` / `go` / `location.hash`; `tools/check-nav-links.ts` (`check:kit`) 守, 先建再进 (新建会话, 私聊) 这类动作在它的 `ALLOW` 里写理由。不要一行里既能点开又放一排按钮; 次要操作收进 ⋯。
 
 ## 组件
 
