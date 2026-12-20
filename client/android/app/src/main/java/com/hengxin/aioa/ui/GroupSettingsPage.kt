@@ -98,6 +98,7 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpe
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Album -> GroupAlbumPage(model, group, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
+        GsPage.Topics -> com.hengxin.aioa.ui.chat.TopicListPage(model, group, pop) { stack = GsStack(); onBack() }
         // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
         GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), if (fromChat) ({ fromChat = false; stack = GsStack(); onBack() }) else pop, onGo = { fromChat = false; stack = GsStack(); onBack(); onOpenPlugins() })
     }
@@ -163,6 +164,11 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
             GiSection("资料") {
                 GiEdit(if (dm) "备注名" else "群名称", meta?.title ?: group, manage, g.editName) { dir.rename(group, it) }
                 if (!dm && !memo) GiNotice(g, group, meta?.notice.orEmpty(), manage)
+                // 议题 (#833) 与群关联的 Git 项目 (切点 ui.group.repo, 群里议题共用, 群主与管理员就地改)
+                if (!dm && !memo) {
+                    GiValue("议题", g.topics.openCount(group).let { if (it > 0) "进行中 $it" else "" }, true) { push(GsPage.Topics) }
+                    com.hengxin.aioa.kit.Point(com.hengxin.aioa.ui.chat.Topics.POINT_REPO) { GiEdit("Git 项目", meta?.repo.orEmpty(), manage, allowEmpty = true, placeholder = "仓库链接, 清空即解除", validate = { r -> if (r.isBlank() || Regex("""^https?://\S+$""").matches(r.trim())) null else "要粘贴 http(s) 链接" }) { dir.setRepo(group, it) } }
+                }
                 if (!memo && !dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { GiValue("所属项目", it, true, null) }
             }
             // 同微信 "消息免打扰" "置顶聊天": 就地改 (#506)

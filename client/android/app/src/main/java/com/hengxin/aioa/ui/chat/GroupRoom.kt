@@ -100,6 +100,8 @@ private fun cardOf(m: ServerFrame.Msg): MsgCard? =
 internal class GroupRoom(val room: ChatRoomState) {
     val source = mutableStateMapOf<String, ServerFrame.Msg>()
     val pendingOf = mutableStateMapOf<String, Pending>()
+    // 议题卡与展开在卡下的被收进消息 (#833): 显示 id -> 群流里那一格
+    val topicSlots = mutableStateMapOf<String, TopicSlot<ServerFrame.Msg>>()
     // cid -> 本地气泡 id, 与反查
     private val alias = mutableMapOf<String, String>()
     private val claimed = mutableMapOf<String, String>()
@@ -125,8 +127,14 @@ internal class GroupRoom(val room: ChatRoomState) {
 
     fun idOfSeq(seq: Long): String? = source.entries.firstOrNull { it.value.seq == seq }?.key
 
-    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long) {
-        val list = messages.distinctBy { it.seq }
+    /**
+     * stream 为真是群流: 照切点 ui.chat.topic.stream 的 core 排 (发进议题的不出现, 议题卡放在根 seq, 收进的折在卡下);
+     * 为假是议题内页, 消息已是这个议题的。anchor 是开成议题选择态的起点, 那条上方画 "从这里开始"。
+     */
+    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null) {
+        val uniq = messages.distinctBy { it.seq }
+        val slots = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
+        val list = slots.map { it.item }
         val out = ArrayList<ChatMsg>(list.size + pending.size)
         var prev: Long? = null
         val next = HashMap<String, ServerFrame.Msg>()
@@ -134,18 +142,23 @@ internal class GroupRoom(val room: ChatRoomState) {
         val f = TurnFold.of(list.map { TurnFoldItem(it.seq, it.sid ?: it.src, cards[it.seq]) })
         foldOwner = f.owner
         val rows = HashMap<String, TurnFoldRowData>()
-        list.forEach { m ->
+        val tops = HashMap<String, TopicSlot<ServerFrame.Msg>>()
+        slots.forEach { s ->
+            val m = s.item
             // 收起的旧回合卡不进列表, 那组点开了才画
             foldOwner[m.seq]?.let { last -> if (!unfold.containsKey(last)) return@forEach }
             val id = roomId(m, alias)
             next[id] = m
-            val chat = toMsg(m, id, me, look, dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
-            f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.mapNotNull { s -> cards[s]?.let { TurnFold.brief(it) } }, chat.who.name) }
+            if (s.topic != null || s.under != null) tops[id] = s
+            val chat = toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
+            f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.mapNotNull { q -> cards[q]?.let { TurnFold.brief(it) } }, chat.who.name) }
             out += chat
             prev = m.ts
         }
         folds.keys.filter { it !in rows }.forEach { folds.remove(it) }
         rows.forEach { (k, v) -> if (folds[k] != v) folds[k] = v }
+        topicSlots.keys.filter { it !in tops }.forEach { topicSlots.remove(it) }
+        tops.forEach { (k, v) -> if (topicSlots[k] != v) topicSlots[k] = v }
         // 回执和本地那行同时在的一瞬间只留回执
         val sent = list.mapNotNullTo(HashSet()) { it.cid }
         val waiting = HashMap<String, Pending>()
@@ -189,7 +202,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             id, who, copyText(m), hhmm(m.ts),
             replyTo = m.reply?.let { MSG_PREFIX + it.seq }, quote = m.reply?.let { ChatQuote(it.src, plainPreview(it.text)) }, divider = divider,
             // 派活进度卡自带外框, 不再套气泡 (#636); 回合卡同样不套气泡, 且自成一张 (头像名字, 引用进卡顶, #687)
-            bare = m.progress != null,
+            bare = m.progress != null || m.topicCard != null,
             card = turn,
         )
     }
@@ -211,6 +224,10 @@ internal class GroupRoom(val room: ChatRoomState) {
         next.drop(at + ids.size).forEach { room.append(it) }
     }
 }
+
+/** 群流里一条消息是不是议题卡 / 结论卡: (议题, 是不是结论卡)。 */
+internal fun topicOf(m: ServerFrame.Msg): Pair<Topic, Boolean>? =
+    m.topicCard?.let { runCatching { Topics.parse(org.json.JSONObject(it)) }.getOrNull() }?.let { it to m.topicEnd }
 
 /** 待发那条的进度说明: 上传中 n% / 失败原因; 都没有给 null。 */
 internal fun pendingNote(p: Pending): String? = when {

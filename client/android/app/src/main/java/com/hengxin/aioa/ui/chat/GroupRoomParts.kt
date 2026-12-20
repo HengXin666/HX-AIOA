@@ -72,6 +72,8 @@ internal class GroupHandler(
     private val onSaveDrive: ((ServerFrame.Msg) -> Unit)?,
     private val onFace: (Who) -> Unit,
     private val onFaceLong: (Who) -> Unit,
+    // 议题 (#833, 切点 ui.chat.topic.menu): 拉出议题, 放进议题…
+    private val topicActions: (ServerFrame.Msg) -> List<ChatAction> = { emptyList() },
     private val faces: Map<String, String>,
     private val body: @Composable (ServerFrame.Msg, Color) -> Unit,
     private val extras: List<ChatAction>,
@@ -112,6 +114,7 @@ internal class GroupHandler(
             add(ChatAction("forward", "转发") { onForward(m) })
             add(ChatAction("star", if (dir.isFavorite(m.seq)) "取消收藏" else "收藏") { dir.toggleFavorite(m) })
             add(ChatAction("list-checks", "多选") { gr.room.picked = setOf(msg.id) })
+            addAll(topicActions(m))
             if (digests.size == 1) add(ChatAction("sparkles", "精选") { g.forward(m, digests[0].first) })
             else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选") { onDigest(m) })
             if (m.file != null) onSaveDrive?.let { save -> add(ChatAction("hard-drive", "存到网盘") { save(m) }) }
@@ -179,7 +182,13 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         // 回调前因动态开张的回合卡 (#712) 还没有部件, 有 face 照画
         val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() || it.face != null }
         var record by remember(m.seq) { mutableStateOf<Long?>(null) }
+        val topic = remember(m.topicCard, m.topicEnd) { topicOf(m) }
         when {
+            topic != null -> {
+                val (t, end) = topic
+                val tp = model.groups.topics
+                TopicCardView(t, end, rememberNow(), t.id in tp.unfoldedIn(group), { tp.show(group, t.id) }, { tp.toggleFold(group, t.id) }, topicFace)
+            }
             progress != null -> ProgressCardView(progress, rememberNow())
             card != null -> {
                 val turn = card.face != null

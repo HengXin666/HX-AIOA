@@ -1,0 +1,287 @@
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.ui.chat.Topic
+import com.hengxin.aioa.ui.chat.TopicCard
+import com.hengxin.aioa.ui.chat.TopicCardView
+import com.hengxin.aioa.ui.chat.TopicChooseBody
+import com.hengxin.aioa.ui.chat.TopicCreateBody
+import com.hengxin.aioa.ui.chat.TopicEdit
+import com.hengxin.aioa.ui.chat.TopicEntry
+import com.hengxin.aioa.ui.chat.TopicFace
+import com.hengxin.aioa.ui.chat.TopicField
+import com.hengxin.aioa.ui.chat.TopicFilter
+import com.hengxin.aioa.ui.chat.TopicLink
+import com.hengxin.aioa.ui.chat.TopicListView
+import com.hengxin.aioa.ui.chat.TopicPanelView
+import com.hengxin.aioa.ui.chat.TopicPerson
+import com.hengxin.aioa.ui.chat.TopicPickBar
+import com.hengxin.aioa.ui.chat.TopicSendLabel
+import com.hengxin.aioa.ui.chat.TopicSlot
+import com.hengxin.aioa.ui.chat.TopicStatus
+import com.hengxin.aioa.ui.chat.TopicSwitchRow
+import com.hengxin.aioa.ui.chat.Topics
+import io.github.takahirom.roborazzi.captureRoboImage
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+// 议题 (#833) 的真画法 (pages 的 TopicViews / TopicRoomViews + 群流排法 Topics.arrange), 假数据照样图 docs/design/mockups/topic.html 四帧;
+// 412x915 dp 2 倍, 暗色铺内置壁纸, 亮色对照 (同 ProgressCardShotTest)
+private const val W = 412
+private const val H = 915
+private const val SCALE = 2f
+private const val OUT = "build/outputs/roborazzi/topic"
+private const val SETTLE_MS = 1600L
+private const val WALL_DIM = 0.35f
+private const val VEIL = 0.32f
+private const val MIN = 60_000L
+private const val NOW = 1765500000000L
+
+private val LIN = Who("lin", "林", WhoKind.Person, Color.Unspecified, role = "群主")
+private val HONG = Who("hong", "小红", WhoKind.Person, Color.Unspecified)
+private val MING = Who("ming", "小明", WhoKind.Person, Color.Unspecified)
+private val BOT = Who("bot", "小明的助手", WhoKind.Agent, Color.Unspecified, role = "本地 Agent · 小明 接入")
+private val ME = Who("me", "HX", WhoKind.Me, Color.Unspecified)
+private val FACES = mapOf("lin" to 1, "hong" to 2, "ming" to 3, "me" to 4)
+
+private val TOPIC_PEOPLE = listOf(TopicPerson("hong", "小红"), TopicPerson("ming", "小明"), TopicPerson("bot", "小明的助手", agent = true))
+private val WHITE = Topic(
+    4512, "g1", "登录页白屏", TopicStatus.Open,
+    TopicCard("找到登录页白屏的原因并修掉, 刷新不再需要", now = "小明的助手 定位到 Service Worker 缓存了旧 index.html", story = "小红 12:31 报告, 小明复现", refs = listOf(4512, 4380)),
+    links = listOf(TopicLink(Topics.KIND_ISSUE, "https://github.com/HengXin666/HX-AIOA/issues/831", "登录页白屏")),
+    by = "hong", at = NOW - 8 * MIN, last = NOW - 2 * MIN, count = 14, collected = listOf(4513, 4514), people = TOPIC_PEOPLE,
+)
+private val BUILD = Topic(
+    4400, "g1", "构建慢了一分钟", TopicStatus.Done,
+    TopicCard("构建回到 3 分钟内", conclusion = "依赖缓存键带了时间戳, 改按 lockfile 算, 构建回到 2 分 10 秒。PR #812 已合入。"),
+    by = "lin", last = NOW - 30 * MIN, count = 9, people = TOPIC_PEOPLE.take(1) + TopicPerson("lin", "林"),
+)
+private val REGRESS = Topic(4600, "g1", "发版前回归", TopicStatus.Open, TopicCard("发版前回归跑一遍", now = "小明: 发版前回归要不要再跑一遍"), last = NOW - 10_000, count = 2, people = listOf(TopicPerson("ming", "小明"), TopicPerson("me", "HX")))
+private val DROPPED = Topic(4300, "g1", "换掉图标库", TopicStatus.Dropped, TopicCard("评估 lucide 之外的图标库", conclusion = "成本太高, 先不换"), last = NOW - 3 * 24 * 60 * MIN, count = 5)
+
+/** 群流里的一条: topic 非空是议题卡 (end 为结论卡), inTopic 是发进议题的 (群流不出)。 */
+private data class Line(val seq: Long, val who: Who, val text: String, val time: String, val topic: Topic? = null, val end: Boolean = false, val inTopic: Boolean = false)
+
+private val STREAM = listOf(
+    Line(4500, LIN, "今晚谁去吃烧烤", "12:30"),
+    Line(4512, HONG, "登录页又白屏了, 刷新才好", "12:31"),
+    Line(4513, MING, "我这也复现了, 控制台一堆 404", "12:32"),
+    Line(4514, HONG, "上周 #4380 那张截图也是这样", "12:32"),
+    Line(4520, ME, "烧烤算我一个", "12:35"),
+    Line(4521, BOT, "原因: Service Worker 缓存了旧 index.html", "12:38", inTopic = true),
+    // 同一张卡改过之后同 id 新 seq 重发: 只留最新一版, 放在根 seq 4512 的位置
+    Line(4530, HONG, "议题卡", "12:39", topic = WHITE.copy(card = WHITE.card.copy(now = "旧的一版"))),
+    Line(4540, LIN, "议题卡", "12:40", topic = BUILD, end = true),
+    Line(4541, HONG, "议题卡", "12:40", topic = WHITE),
+    Line(4545, MING, "发版前回归要不要再跑一遍", "12:41"),
+)
+
+private fun lineId(l: Line) = "m${l.seq}"
+
+private val face: TopicFace = { p: TopicPerson, size: Dp ->
+    KitAvatar(p.name, size, FACES[p.id]?.let { Face.Person(samplePhoto(it)) } ?: if (p.agent) Face.Agent(brandOf(p.name, p.id)) else Face.Person(null))
+}
+
+private fun whoFace(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, FACES[who.id]?.let { Face.Person(samplePhoto(it)) } ?: fallbackFace(who)) }
+
+private fun arranged(unfolded: Set<Long>): List<TopicSlot<Line>> =
+    Topics.arrange(STREAM, { it.seq }, { it.inTopic }, { l -> l.topic?.let { it to l.end } }, unfolded)
+
+/** 群流 (同 App GroupRoom.sync): 卡不套气泡, 展开时收进的消息接在卡下。 */
+@Composable
+private fun StreamRoom(unfolded: Set<Long>) {
+    val slots = remember(unfolded) { arranged(unfolded) }
+    val room = remember(unfolded) {
+        ChatRoomState(ME) { "12:42" }.apply {
+            slots.forEachIndexed { i, s ->
+                val l = s.item
+                append(ChatMsg(lineId(l), l.who, l.text, l.time, bare = s.topic != null, divider = if (i == 0) "今天 12:30" else ""), animate = false)
+            }
+            names = true
+            subtitle = "5 人 · 小明的助手 在读 · 2 个议题进行中"
+        }
+    }
+    val byId = slots.associateBy { lineId(it.item) }
+    val handler = remember(unfolded) {
+        object : ChatRoomHandler {
+            override suspend fun send(msg: ChatMsg) = true
+            override fun avatar(who: Who) = whoFace(who)
+            override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = byId[msg.id]?.takeIf { it.topic != null }?.let { s ->
+                { _: Color -> TopicCardView(s.topic!!, s.end, NOW, s.topic.id in unfolded, {}, {}, face) }
+            }
+        }
+    }
+    ChatRoom(room, handler, "AIOA 开发群", count = 5, actions = { TopicEntry(2) {} })
+}
+
+/** 议题内页: 顶上议题卡 (展开, 带改动记录), 议题里的消息, 输入框上方 "发到议题"。 */
+@Composable
+private fun TopicRoom() {
+    val room = remember {
+        ChatRoomState(ME) { "12:40" }.apply {
+            listOf(
+                ChatMsg("t1", MING, "派活给 @小明的助手 查清为什么登录页白屏; 输入: 引用里两条; 算完: 给出原因和修复 PR", "12:33", divider = "今天 12:33", at = listOf("小明的助手")),
+                ChatMsg("t2", BOT, "原因: Service Worker 缓存了旧 index.html, 新版资源 404。已更新议题卡, 接着提修复 PR。", "12:38"),
+                ChatMsg("t3", ME, "修的时候顺手把 SW 的版本号改成跟构建号走", "12:39"),
+            ).forEach { append(it, animate = false) }
+            names = true
+            hint = Topics.ROOM_HINT
+            subtitle = Topics.roomSub("AIOA 开发群", WHITE)
+        }
+    }
+    val edits = listOf(
+        TopicEdit(2, WHITE.id, "bot", "小明的助手", NOW - 4 * MIN, TopicField.Now, "小明 复现中", WHITE.card.now!!),
+        TopicEdit(1, WHITE.id, "hong", "小红", NOW - 9 * MIN, TopicField.Goal, "修白屏", WHITE.card.goal),
+    )
+    val handler = remember {
+        object : ChatRoomHandler {
+            override suspend fun send(msg: ChatMsg) = true
+            override fun avatar(who: Who) = whoFace(who)
+        }
+    }
+    ChatRoom(
+        room, handler, WHITE.title,
+        banner = { TopicPanelView(WHITE, true, {}, true, { _, _ -> }, {}, {}, face, edits, NOW, {}) },
+        composerTop = { TopicSendLabel(WHITE.title) },
+        actions = { HxButton("结议题", {}, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "check") },
+    )
+}
+
+/** @ 开成议题的选择态: 起点线, 勾选 (闲聊 "烧烤算我一个" 已去掉), 输入框上方开关, 底栏; sheet 为真时盖上开议题弹层。 */
+@Composable
+private fun PickRoom(sheet: Boolean) {
+    val lines = listOf(
+        Line(4500, LIN, "今晚谁去吃烧烤", "12:20"),
+        Line(4512, HONG, "登录页又白屏了, 刷新才好", "12:31"),
+        Line(4513, MING, "我这也复现了, 控制台一堆 404", "12:32"),
+        Line(4520, ME, "烧烤算我一个", "12:33"),
+        Line(4514, HONG, "上周 #4380 那张截图也是这样", "12:34"),
+    )
+    val room = remember {
+        ChatRoomState(ME) { "12:35" }.apply {
+            lines.forEachIndexed { i, l -> append(ChatMsg(lineId(l), l.who, l.text, l.time, divider = if (l.seq == 4512L) Topics.ANCHOR_LINE else if (i == 0) "今天 12:20" else ""), animate = false) }
+            names = true
+            draft = "@小明的助手 查一下为什么白屏, 给个修复 PR"
+            picked = setOf("m4512", "m4513", "m4514")
+        }
+    }
+    val handler = remember {
+        object : ChatRoomHandler {
+            override suspend fun send(msg: ChatMsg) = true
+            override fun avatar(who: Who) = whoFace(who)
+        }
+    }
+    ChatRoom(room, handler, "开成议题 · 已选 3 条", count = 5, composerTop = { TopicSwitchRow(true) {} }, bottom = { TopicPickBar(4, 3, "下一步", {}, {}) })
+    if (sheet) SheetShot {
+        TopicCreateBody(
+            "开成议题", "查一下为什么白屏, 给个修复 PR", {}, listOf(TopicLink(Topics.KIND_ISSUE, "https://github.com/HengXin666/HX-AIOA/issues/831", "登录页白屏")),
+            { null }, {}, "https://github.com/HengXin666/HX-AIOA", "发送并开议题", false, null, {},
+        )
+    }
+}
+
+/** 底部弹层 (同 App KitOverlay Sheet: 弹层在单独窗口里, 截图按 MentionShotTest 画同一张琉璃面与遮罩)。 */
+@Composable
+private fun SheetShot(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(Liuli.radius)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = VEIL)))
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        SheetSurface(Modifier.fillMaxWidth().padding(8.dp).overlayGlass(shape, OverlayTier.sheet), content)
+    }
+}
+
+@Composable
+private fun ListPage(filter: TopicFilter) = PageFrame("议题", {}, sub = "AIOA 开发群", action = PageAction("新议题", "plus") {}) {
+    TopicListView(listOf(WHITE, BUILD, REGRESS, DROPPED), null, filter, {}, NOW, {}, {}, {})
+}
+
+@OptIn(ExperimentalTestApi::class)
+class TopicShotTest {
+    private fun shot(name: String, dark: Boolean = true, look: ChatLook = ChatLook.Qq, test: DesktopComposeUiTest.() -> Unit = {}, content: @Composable () -> Unit) =
+        runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
+            val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalReduceMotion provides true) {
+                    if (dark) {
+                        AioaTheme(Appearance(dark = true, liuli = liuliPalette(liuliSource(wall)), chat = look)) {
+                            WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { content() } }
+                        }
+                    } else {
+                        AioaTheme(Appearance(dark = false, chat = look)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { content() } }
+                    }
+                }
+            }
+            mainClock.advanceTimeBy(SETTLE_MS)
+            test()
+            onRoot().captureRoboImage("$OUT/$name.png")
+        }
+
+    // 卡在根 seq (小红那条之后), 只留最新一版; 收进的两条与发进议题的那条都不在群流; 结论卡在原位
+    @Test fun 群流_QQ_暗色() = shot("01-stream-qq-dark", test = {
+        onAllNodesWithText("登录页白屏").assertCountEquals(1)
+        onNodeWithText("2 条已收进议题, 展开").assertExists()
+        onNodeWithText("我这也复现了, 控制台一堆 404").assertDoesNotExist()
+        onNodeWithText("原因: Service Worker 缓存了旧 index.html").assertDoesNotExist()
+        onNodeWithText("看过程").assertExists()
+    }) { StreamRoom(emptySet()) }
+
+    @Test fun 群流_QQ_亮色_展开() = shot("02-stream-qq-light-open", dark = false, test = {
+        onNodeWithText("收起 2 条收进议题的消息").assertExists()
+        onNodeWithText("我这也复现了, 控制台一堆 404").assertExists()
+    }) { StreamRoom(setOf(WHITE.id)) }
+
+    @Test fun 群流_Multica_暗色_展开() = shot("03-stream-multica-dark", look = ChatLook.Multica) { StreamRoom(setOf(WHITE.id)) }
+
+    @Test fun 议题列表_暗色() = shot("04-list-dark", test = {
+        onNodeWithText("登录页白屏").assertExists()
+        onNodeWithText("构建慢了一分钟").assertDoesNotExist()
+    }) { ListPage(TopicFilter.Open) }
+
+    @Test fun 议题列表_全部_亮色() = shot("05-list-all-light", dark = false) { ListPage(TopicFilter.All) }
+
+    @Test fun 议题内页_暗色() = shot("06-room-dark", test = {
+        onNodeWithText(Topics.SEND_LABEL).assertExists()
+        onNodeWithText("改动记录").assertExists()
+    }) { TopicRoom() }
+
+    @Test fun 议题内页_亮色() = shot("07-room-light", dark = false) { TopicRoom() }
+
+    @Test fun 选择态_起点线_暗色() = shot("08-pick-dark", test = {
+        onNodeWithText(Topics.ANCHOR_LINE).assertExists()
+        onNodeWithText(Topics.pickNote(4, 3)).assertExists()
+    }) { PickRoom(false) }
+
+    @Test fun 开议题弹层_暗色() = shot("09-create-sheet-dark", test = { onNodeWithText("发送并开议题").assertExists() }) { PickRoom(true) }
+
+    @Test fun 放进议题弹层_亮色() = shot("10-choose-sheet-light", dark = false) {
+        StreamRoom(emptySet())
+        SheetShot { TopicChooseBody(listOf(WHITE, BUILD, REGRESS), NOW) {} }
+    }
+
+    @Test fun 群流排法_卡在根seq() = assertEquals(
+        listOf(4500L, 4512L, WHITE.id, 4520L, 4540L, 4545L),
+        arranged(emptySet()).map { s -> s.topic?.takeIf { !s.end }?.id ?: s.item.seq },
+    )
+}
