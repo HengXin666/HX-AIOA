@@ -60,12 +60,13 @@ export function useBridge(items: readonly Message[] | undefined, me: string | un
  * 根下的一串画成一块 (左缩进 + 竖线, 开合行在块里), 与群流分得开; 一串里默认只露最新一条, 上方开合行 (切点 ui.message.card.fold, core 协议 convFold) "展开前面 N 条" / "收起"; 一条 @ 了几个 Agent 时开合行带名字 (协议 threadFoldLine)。
  */
 export function BridgeReplies({ list, open, onToggle, name, draw }: { list: readonly BridgeThread[]; open: ReadonlySet<string>; onToggle: (key: string) => void; name: (agent: string) => string; draw: (seq: number) => ReactNode }) {
-  return list.map((t) => {
+  return list.map((t, i) => {
     const key = threadKey(t);
     const f = convFold(t.replies.length, open.has(key));
     return (
       // 一串包成一块 (同 Slack / 飞书 / Discord 的线程): 左缩进, 从根头像下引一条竖线到这串最后一条, 开合行在块里; 只有一条回复也一样, 块结束后群流照常
-      <div key={key} className="ml-3.5 min-w-0 border-l-2 border-border pl-3" data-thread-block={key}>
+      // 一条 @ 了几个 Agent 时各串之间留一道空, 竖线断开, 不读成同一串 (#867 评审 r3)
+      <div key={key} className={`ml-3.5 min-w-0 border-l-2 border-border pl-3${i > 0 ? " mt-2" : ""}`} data-thread-block={key}>
         {f.toggle && (
           <div className="flex min-w-0 justify-start py-0.5" data-point={FOLD_INTO_CARD_POINT} data-thread={key}>
             <Button variant="ghost" size="xs" className="-ml-1.5 max-w-full min-w-0 text-sem-text-muted" data-point={CARD_FOLD_POINT} aria-expanded={open.has(key)} onClick={() => onToggle(key)} data-conv-toggle="">
