@@ -1,5 +1,6 @@
 // 选图管线规格与头像手势自测 (#535): node --import tsx client/web/src/ui/kit/image-pick-model.check.ts (不进应用包)
-import { allowMultiple, aspectOf, CROP_SPEC, faceAction, fitWithin, outputType } from "./image-pick-model";
+import { clampOffset, cropArea } from "@hx/ui/ui/image-cropper-model";
+import { allowMultiple, aspectOf, CROP_SPEC, CROP_ZOOM, cropBehavior, cropViewStyle, faceAction, fitWithin, outputType } from "./image-pick-model";
 
 let n = 0;
 function eq(got: unknown, want: unknown, what: string): void {
@@ -26,4 +27,16 @@ eq(faceAction("press", true, true), "change", "能改: 长按直接更换");
 eq(faceAction("tap", false, true), "view", "不能改有图: 点看大图");
 eq(faceAction("press", false, true), "view", "不能改: 长按同点");
 eq(faceAction("tap", false, false), null, "不能改没图: 不响应");
+eq(cropBehavior(1), { dragMode: "image", resizable: false, zoomSlider: true }, "头像: 拖动交给图片, 框不能拉, 有缩放滑块 (#860)");
+eq(cropBehavior(aspectOf("screen", { width: 1440, height: 900 })).dragMode, "image", "壁纸固定比例也拖图片");
+eq(cropBehavior("free"), { dragMode: "auto", resizable: true, zoomSlider: false }, "消息图自由裁剪不变");
+eq(cropViewStyle(1)?.aspectRatio, "1", "头像取景容器是方形");
+eq(cropViewStyle("free"), null, "自由裁剪沿用原容器");
+// 放大 2 倍后把图片往右下拖 (60, 40) 显示 px: 圆里看到的是原图偏左上的一块, 不是居中 (#860)
+const geom = { frame: { width: 240, height: 240 }, image: { width: 1000, height: 1000 } };
+const centered = cropArea({ x: 0, y: 0, zoom: 2, rotation: 0 }, geom);
+const moved = cropArea({ x: 60, y: 40, zoom: 2, rotation: 0 }, geom);
+eq(centered, { x: 250, y: 250, width: 500, height: 500 }, "不拖时裁居中");
+eq(moved, { x: 125, y: 167, width: 500, height: 500 }, "拖动后裁剪区域跟着偏移, 宽高不变");
+eq(cropArea(clampOffset({ x: 999, y: 0, zoom: CROP_ZOOM.max, rotation: 0 }, geom), geom), { x: 0, y: 375, width: 250, height: 250 }, "拖过头停在原图左边缘, 不出空角");
 console.log(`选图管线与头像手势自测通过 (${n} 项)`);

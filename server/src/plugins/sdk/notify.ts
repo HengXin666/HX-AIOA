@@ -19,6 +19,8 @@ export type NoticeAction = { call: string; label: string; view: string; style?: 
 export type NoticeLook = { group?: string; source?: { id: string; name: string; icon?: string } };
 
 const WS = "ws";
+// 插件清单没给图标时插件通知的发送者图形 (#859, 协议 SENDER_GLYPH_PREFIX)
+const PLUGIN_ICON = "puzzle";
 export const PLUGIN_NOTICE_ROUTE: RouteInfo = { action: "push", channels: [WS, "mipush", "wxpusher", "webpush"], reason: "插件提醒" };
 
 /** 宿主校验跳转目标: 形状合法, plugin 目标只能是调用插件自己 (防越权跳进别的插件界面)。 */
@@ -71,10 +73,11 @@ export async function notifyPlugin(core: Core, plugin: string, uid: string, n: P
   // 子号只走长连; 静默的实时更新与定时提醒也只走长连, 免得离线推送现在就响
   const quiet = !owner || n.live?.silent || n.at !== undefined;
   const via: RouteInfo = quiet ? { ...route, channels: route.channels.filter((c) => c === WS) } : route;
-  await core.pipeline.fromInput({ ...input, channel }, { source: sourceOf(plugin, look, name), sourceInfo: null }, via);
+  const icon = core.kernel?.get(plugin)?.manifest.icon ?? PLUGIN_ICON;
+  await core.pipeline.fromInput({ ...input, channel }, { source: sourceOf(plugin, look, name, icon), sourceInfo: null }, via);
 }
 
-const sourceOf = (plugin: string, look: NoticeLook, name: string) => look.source ?? { id: `system:${plugin}`, name };
+const sourceOf = (plugin: string, look: NoticeLook, name: string, icon?: string) => look.source ?? { id: `system:${plugin}`, name, ...(icon ? { icon } : {}) };
 
 /** key 对应的那条现在的样子 (没删的), 调用方据此判断内容变没变; 没有返回 undefined。 */
 export function currentNotice(core: Core, plugin: string, uid: string, key: string, look: NoticeLook = {}) {

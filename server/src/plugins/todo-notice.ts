@@ -9,7 +9,7 @@ import { TodoRemind, type Due } from "./todo-remind";
 const MIN_MS = 60_000;
 const HOUR_MIN = 60;
 const DAY_MIN = 1440;
-export const TODO_REMIND_SOURCE = { id: "system:todo", name: "待办提醒", icon: "alarm-clock" };
+export const TODO_REMIND_SOURCE = { id: "system:todo", name: "待办提醒", icon: "list-todo" };
 const ALARM_SUFFIX = ":alarm";
 
 const pad = (n: number) => String(n).padStart(2, "0");

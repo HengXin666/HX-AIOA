@@ -365,6 +365,8 @@
     "client/web/src/ui/chat-view/swipe.ts": "ui.chat.message.swipe",
     "client/web/src/ui/chat-view/useSwipe.ts": "ui.chat.message.swipe",
     "client/web/src/ui/chat-view/useLongPress.ts": "ui.chat.avatar.long",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/QuotaLines.kt": "ui.chat.rail.agent.quota"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/QuotaLines.kt": "ui.chat.rail.agent.quota",
+    "protocol/src/v1/sender-look.ts": "ui.sender.face",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SenderLook.kt": "ui.sender.face"
   }
 }

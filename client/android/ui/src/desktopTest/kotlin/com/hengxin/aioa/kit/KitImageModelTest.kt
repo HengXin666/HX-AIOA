@@ -67,6 +67,22 @@ class KitImageModelTest {
     }
 
     @Test
+    fun 裁剪区域_拖动后不居中且方框严格正方() {
+        val frame = Size(400f, 400f)
+        // 放大到 2 倍 (cover 0.5) 后图往右下拖: 取的是偏左上的一块
+        assertEquals(IntRect(100, 150, 500, 550), kitCropRect(IntSize(800, 800), 1f, Offset(100f, 50f), frame))
+        // 缩放比 cover 略小 (浮点误差): 宽被图宽夹住时高也要跟着, 不能出 333x334
+        val r = kitCropRect(IntSize(333, 500), 400f / 333.6f, Offset.Zero, frame)
+        assertEquals(r.width, r.height)
+        assertEquals(333, r.width)
+        assertTrue(r.left >= 0 && r.top >= 0 && r.right <= 333 && r.bottom <= 500)
+        // 高先碰到图边时宽跟着收
+        val t = kitCropRect(IntSize(500, 333), 400f / 333.6f, Offset.Zero, frame)
+        assertEquals(IntSize(333, 333), IntSize(t.width, t.height))
+        assertTrue(t.right <= 500 && t.bottom <= 333)
+    }
+
+    @Test
     fun 看图缩放() {
         assertEquals(KIT_ZOOM_DOUBLE, kitDoubleTapScale(1f))
         assertEquals(1f, kitDoubleTapScale(2f))

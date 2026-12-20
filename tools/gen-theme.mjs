@@ -113,6 +113,15 @@ function ktValue(mode, v) {
   return HEX.test(v) ? ktColor(v) : v;
 }
 
+// 默认深色主题里能落到色值的语义令牌 (十六进制或色板引用), 给不能用 Compose 的地方 (#859 通知头像)
+function darkArgb(theme) {
+  const hexOf = (v) => (HEX.test(v) ? v : theme.android.palette[v.split(".")[0]]?.[v.split(".")[1]]);
+  return entries(theme.android.fields)
+    .map(([t, f]) => [t, hexOf(theme.android.dark[f] ?? "")])
+    .filter(([, h]) => typeof h === "string" && HEX.test(h))
+    .map(([t, h]) => `    const val ${kebab(t).toUpperCase().replaceAll("-", "_")} = 0xFF${h.slice(1).toUpperCase()}.toInt()`);
+}
+
 function kotlin(theme) {
   const fields = entries(theme.android.fields);
   const enumRows = fields.map(([t, f]) => `    ${pascal(t)}("${t}", "${f}"),`);
@@ -159,6 +168,7 @@ function kotlin(theme) {
     const note = (k) => (colors.$notes?.[k] ? ` // ${colors.$notes[k]}` : "");
     out.push("", `/** ${colors.$comment}。 */`, `object ${group} {`, ...entries(colors).map(([k, v]) => `    val ${k} = ${ktColor(v)}${note(k)}`), "}");
   }
+  out.push("", "/** 默认深色主题的语义令牌色值 (ARGB), 给不能用 Compose 的地方 (:link 进程画通知头像); const 编译期内联, 不加载 Compose 类。 */", "object ThemeDarkArgb {", ...darkArgb(theme), "}");
   out.push("", "/** 默认主题: 外观没有取色与主题插件时的令牌。 */", "object Minimal {");
   for (const mode of ["light", "dark"]) {
     const rows = entries(theme.android[mode]).map(([f, v]) => `        ${f} = ${ktValue(mode, v)},`);

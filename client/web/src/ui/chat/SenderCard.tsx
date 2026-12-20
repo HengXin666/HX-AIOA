@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, sourceAgentKind } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, senderLook, sourceAgentKind } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { AtSign, Copy, MessageCircle, PenLine, Settings2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { groupOf, type Message } from "../../core/chats";
 import { chats } from "../../core/chats";
 import { composeBus } from "../../core/compose-bus";
 import { agentBus } from "../../core/agent-bus";
-import { KitAvatar, KitEntityHead } from "../kit";
+import { KitAvatar, KitEntityHead, lookFace } from "../kit";
 import { useKitMenu, type KitMenuItem } from "../kit/KitMenu";
 import { CHAT_AVATAR_PX } from "../chat-view/model";
 import { useLongPress } from "../chat-view/useLongPress";
@@ -54,6 +54,12 @@ function whoOf(m: Message, mine: boolean): Who {
   return { kind: "source", sub: `推送来源 · ${m.source.id}` };
 }
 
+/** 系统来源与认不出的来源 (#859, 切点 ui.sender.face): 登记表里的图标是服务端最新的, 消息上的是发出时的。 */
+function sourceLook(m: Message) {
+  const s = faces.sender(m.source.id);
+  return senderLook({ sid: m.source.id, icon: s?.icon ?? m.source.icon, type: m.source.type, image: s?.avatar });
+}
+
 /** 外接令牌 Agent 的消息头像: 产品从本群在读列表查, 种类看消息来源上盖的, 规则同群资料的行 (botBrand); 主人设过图先用图。 */
 function CtxFace({ m, channel, name }: { m: Message; channel: string; name: string }) {
   const bot = useChatBots(channel)?.find((b) => b.id === m.source.id);
@@ -87,7 +93,7 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
     ) : uid ? (
       <PersonAvatar uid={uid} name={name} size={CHAT_AVATAR_PX} />
     ) : (
-      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={CHAT_AVATAR_PX} />
+      <KitAvatar face={lookFace(sourceLook(m))} name={name} size={CHAT_AVATAR_PX} />
     );
   const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
   // 头像自己的菜单 (context-menu.md): 右键在指针处, 不会被当成右键消息

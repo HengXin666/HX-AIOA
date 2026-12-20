@@ -41,7 +41,7 @@
 根上挂一次, 页面用钩子取。
 
 - Web: `client/web/src/ui/kit/image-picker.tsx`, 从 `kit/index.ts` 导出。
-  - `<KitImagePicker>{app}</KitImagePicker>`: 持有隐藏的文件输入与裁剪对话框 (HX-UI `ImageCropper`)。
+  - `<KitImagePicker>{app}</KitImagePicker>`: 持有隐藏的文件输入与裁剪对话框 (HX-UI `ImageCropper`)。固定比例 (头像, 壁纸) 的取景容器与框同比例, 框不能拉, 拖动与方向键挪的是图片, 下方缩放滑块与滚轮 / 双指同步, 保存的是框里看到的那块 (#860); 消息图片自由裁剪照旧拖边角。规则在 `image-pick-model.ts` 的 `cropBehavior`。
   - `useKitImagePicker(): { pick(o: KitPickOptions): Promise<KitPicked[]>; prepare(files: File[], o: KitPickOptions): Promise<KitPicked[]> }`, 取消时给 `[]`。
 - 安卓: kit 包 (`client/android/ui/.../kit/KitImagePicker.kt`, 裁剪页 `KitImageCrop.kt`, 规格表 `KitImageModel.kt`) 放裁剪界面与接口, 系统选图与 WebP / JPEG 编码在 App 的 `ui/ImagePickerHost.kt` (kit 是 commonMain, 碰不到 ActivityResult), 根上 `ImagePickerRoot` 挂一次。消息图片的 "裁剪" 没有拖边角, 用比例键换 原比例 / 1:1 / 4:3 / 3:4 / 16:9 再拖动缩放。
   - `@Composable fun KitImagePicker(host: KitImageSource, content: @Composable () -> Unit)`: 提供 `LocalKitImagePicker`; App 根上传 `ImagePickerHost` 的实现, 画廊传假实现。

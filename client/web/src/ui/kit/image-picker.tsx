@@ -1,9 +1,10 @@
 import { Button } from "@hx/ui/ui/button";
 import { ImageCropper, type ImageCropperHandle } from "@hx/ui/ui/image-cropper";
-import { Crop, X } from "lucide-react";
+import { Slider } from "@hx/ui/ui/slider";
+import { Crop, X, ZoomIn, ZoomOut } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { KitOverlay } from "./overlay";
-import { allowMultiple, aspectOf, CROP_SPEC, fitWithin, isPickable, outputType, type KitCrop, type KitPicked, type KitPickOptions } from "./image-pick-model";
+import { allowMultiple, aspectOf, CROP_SPEC, CROP_ZOOM, cropBehavior, cropViewStyle, fitWithin, isPickable, outputType, type KitCrop, type KitPicked, type KitPickOptions } from "./image-pick-model";
 
 export type { KitCrop, KitPicked, KitPickOptions } from "./image-pick-model";
 
@@ -23,8 +24,8 @@ export const useKitImagePicker = (): KitImagePickerApi => useContext(Ctx);
 
 const TITLE: Record<KitCrop, string> = { avatar: "裁剪头像", screen: "裁剪壁纸", optional: "裁剪图片", none: "裁剪图片" };
 const HINT: Record<KitCrop, string> = {
-  avatar: "拖动与缩放选好范围, 圆圈里的就是头像。",
-  screen: "拖动与缩放, 框里的部分铺满屏幕。",
+  avatar: "拖动图片挪位置, 滑块或滚轮缩放, 圆圈里的就是头像。",
+  screen: "拖动图片挪位置, 滑块或滚轮缩放, 框里的部分铺满屏幕。",
   optional: "拖动边角选范围。",
   none: "拖动边角选范围。",
 };
@@ -133,7 +134,10 @@ export function KitImagePicker({ children }: { children: ReactNode }) {
 function CropDialog({ ask, close }: { ask: CropAsk; close: () => void }) {
   const cropper = useRef<ImageCropperHandle>(null);
   const [busy, setBusy] = useState(false);
+  const [zoom, setZoom] = useState<number>(CROP_ZOOM.min);
   const spec = CROP_SPEC[ask.crop];
+  const how = cropBehavior(ask.aspect);
+  const view = cropViewStyle(ask.aspect);
   const finish = (b: Blob | null) => {
     ask.done(b);
     close();
@@ -147,7 +151,27 @@ function CropDialog({ ask, close }: { ask: CropAsk; close: () => void }) {
   };
   return (
     <KitOverlay open onClose={() => !busy && finish(null)} title={TITLE[ask.crop]} description={HINT[ask.crop]} action={{ label: busy ? "处理中…" : "确定", disabled: busy, onClick: () => void ok() }} testId="image-cropper">
-      <ImageCropper ref={cropper} src={ask.src} aspect={ask.aspect} cropShape={spec.round ? "round" : "rect"} className="h-72" />
+      <ImageCropper
+        ref={cropper}
+        src={ask.src}
+        aspect={ask.aspect}
+        cropShape={spec.round ? "round" : "rect"}
+        dragMode={how.dragMode}
+        resizable={how.resizable}
+        zoom={zoom}
+        onZoomChange={setZoom}
+        minZoom={CROP_ZOOM.min}
+        maxZoom={CROP_ZOOM.max}
+        className={view ? "mx-auto" : "h-72"}
+        style={view ?? undefined}
+      />
+      {how.zoomSlider && (
+        <div className="flex items-center gap-3 text-sem-text-muted">
+          <ZoomOut className="size-4 shrink-0" aria-hidden />
+          <Slider aria-label="缩放" min={CROP_ZOOM.min} max={CROP_ZOOM.max} step={CROP_ZOOM.step} value={[zoom]} formatValue={(v) => `${Math.round(v * 100)}%`} onValueChange={([v]) => v != null && setZoom(v)} disabled={busy} />
+          <ZoomIn className="size-4 shrink-0" aria-hidden />
+        </div>
+      )}
     </KitOverlay>
   );
 }

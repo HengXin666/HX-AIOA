@@ -46,6 +46,24 @@ export const aspectOf = (crop: KitCrop, viewport: { width: number; height: numbe
   return a === "screen" ? viewport.width / Math.max(1, viewport.height) : a;
 };
 
+/** 裁剪弹窗的缩放范围: 1 = 恰好盖满取景框, 与 HX-UI ImageCropper 默认一致。 */
+export const CROP_ZOOM = { min: 1, max: 4, step: 0.01 } as const;
+/** 取景区最高占视口多少 (vh), 免得方形取景把弹窗顶出屏幕。 */
+export const CROP_VIEW_MAX_VH = 55;
+
+export type CropBehavior = { dragMode: "auto" | "image"; resizable: boolean; zoomSlider: boolean };
+/** 固定比例 (头像, 壁纸) 的框本来就是定死的, 拖动只能交给图片, 否则放大后只能裁居中那块 (#860); 自由比例保留拖框调范围。 */
+export function cropBehavior(aspect: number | "free"): CropBehavior {
+  const fixed = aspect !== "free";
+  return { dragMode: fixed ? "image" : "auto", resizable: !fixed, zoomSlider: fixed };
+}
+
+/** 取景容器的 CSS: 固定比例时容器与取景框同比例, 宽度受视口高度约束; 自由比例沿用原来的矮宽容器 (返回 null)。 */
+export function cropViewStyle(aspect: number | "free"): { aspectRatio: string; width: string } | null {
+  if (aspect === "free") return null;
+  return { aspectRatio: String(aspect), width: `min(100%, calc(${CROP_VIEW_MAX_VH}vh * ${aspect}))` };
+}
+
 /** 头像手势表 (image.md 第 1 节): 点 / 长按 x 能不能改 x 有没有图 → 看大图, 直接更换, 或不响应。 */
 export type FaceGesture = "tap" | "press";
 export type FaceAct = "view" | "change" | null;

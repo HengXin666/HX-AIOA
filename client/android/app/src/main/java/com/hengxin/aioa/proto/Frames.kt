@@ -61,6 +61,9 @@ sealed interface ServerFrame {
         val progress: String? = null,
         // 聚合卡片 data.card 原文 (#685), 同一个去重键原地换内容时同 id 换新 seq
         val card: String? = null,
+        // 来源自带的图形与来源类型 (#859): 系统发送者与 Webhook 的头像图形 (proto/SenderLook)
+        val srcIcon: String? = null,
+        val srcType: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame

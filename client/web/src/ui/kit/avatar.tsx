@@ -1,4 +1,4 @@
-import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, isGroupId, type PlaceKind } from "@hx-aioa/protocol";
+import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, isGroupId, senderLook, type PlaceKind, type SenderLook } from "@hx-aioa/protocol";
 import { Building2, Hash, Layers, MessagesSquare, User, type LucideIcon } from "lucide-react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { useEffect, useState } from "react";
@@ -6,7 +6,7 @@ import { BRANDS, brandOf, type BrandId, type ClientLike } from "../../agentgui/b
 import { useAvatar } from "../../core/avatars";
 
 // 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形; 一律圆形。画什么由必填的 face 定 (#469)。
-// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457); 不按哈希配吉祥物, 两端画得一样。
+// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457), 系统发送者画来源图形 (#859, 协议 senderLook); 不按哈希配吉祥物, 不按来源上色, 两端画得一样。
 // 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
 // 看板娘 12 张 (与安卓 ca_avatar_01..12 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用
 // 写成静态 new URL: Vite 照样打包成资源地址, 插件界面在 node 里静态渲染 (render.check) 也能加载这个模块
@@ -58,8 +58,17 @@ export type Face =
   | { kind: "place"; place: PlaceKind; photo?: string | null; icon?: string | null }
   /** 会话: 数字群号按群, 其余 (单聊是服务端填的对方头像, 来源会话) 用会话资料上的头像, 没有画人形 */
   | { kind: "chat"; channel: string; photo: string | null | undefined }
+  /** 系统发送者与系统会话 (#859): 主人设的图 photo > 认得的品牌 brand (名字提示, 如发件人) > 来源图形 glyph (协议 senderLook 给的 lucide 名), 画在琉璃圆里 */
+  | { kind: "system"; glyph: string; photo?: string | null; brand?: string }
   /** 不是本站账号: 外站图片 src (GitHub 头像, 网站图标) 或主人给系统发送者设的图 photo; 没有画人形 */
   | { kind: "other"; photo?: string | null; src?: string | null };
+
+/** 切点 ui.sender.face 的结果 (协议 senderLook) 转成 Face: 来源图形画琉璃圆, 品牌画品牌, 认不出的来源画人形; 不在组件里按来源分支。hint 是认品牌用的名字 (发件人)。 */
+export function lookFace(look: SenderLook, hint?: string): Face {
+  if (look.kind === "agent") return { kind: "agent", brand: look.brand ?? false, photo: look.image };
+  if (look.kind === "system" && look.glyph) return { kind: "system", glyph: look.glyph, photo: look.image, ...(hint ? { brand: hint } : {}) };
+  return { kind: "other", photo: look.image };
+}
 
 type Props = {
   face: Face;
@@ -92,6 +101,14 @@ function brandFor(agent: ClientLike | string | boolean, name: string): BrandId |
 
 const placeOf = (face: Face): PlaceKind | undefined => (face.kind === "place" ? face.place : face.kind === "chat" && isGroupId(face.channel) ? "group" : undefined);
 
+/** 系统来源图形: 系统发送者自带, 会话按协议 senderLook 认 (如 "系统通知" 群)。 */
+function systemOf(face: Face): string | undefined {
+  if (face.kind === "system") return face.glyph;
+  if (face.kind !== "chat") return undefined;
+  const look = senderLook({ channel: face.channel });
+  return look.kind === "system" ? look.glyph : undefined;
+}
+
 /** 圆形品牌头像: 有品牌色铺品牌色 + 白字形, 没有的铺白 + 黑字形 (同安卓 BrandAvatar)。 */
 function BrandFace({ id, px }: { id: BrandId; px: number }) {
   const b = BRANDS[id];
@@ -114,6 +131,16 @@ function PlaceGlyph({ place, glyph, px }: { place: PlaceKind; glyph?: string; px
   return (
     <span data-avatar="place" data-place={place} data-glyph={glyph ?? PLACE_GLYPH[place]} className={GLASS}>
       {glyph ? <DynamicIcon name={glyph as IconName} size={s} fallback={() => <Fallback size={s} />} /> : <Fallback size={s} />}
+    </span>
+  );
+}
+
+/** 系统发送者没设图: 琉璃圆里的来源图形, 单色取前景色; 本端没有这个图形时画人形。 */
+function SystemGlyph({ glyph, px }: { glyph: string; px: number }) {
+  const s = Math.round(px * GLYPH_RATIO);
+  return (
+    <span data-avatar="system" data-glyph={glyph} className={GLASS}>
+      <DynamicIcon name={glyph as IconName} size={s} fallback={() => <User size={s} />} />
     </span>
   );
 }
@@ -145,10 +172,12 @@ export function KitAvatar({ face: who, name, size = "default", online, className
   const fetched = useAvatar(id);
   const real = fetched ?? (who.kind === "other" ? who.src : null) ?? null;
   const place = placeOf(who);
+  const sys = place ? undefined : systemOf(who);
   const [broken, setBroken] = useState<string | null>(null);
   useEffect(() => setBroken(null), [real]);
   const photo = real && broken !== real ? real : null;
-  const brand = photo || place || who.kind !== "agent" ? null : brandFor(who.brand, name);
+  const hint = who.kind === "agent" || who.kind === "system" ? who.brand : undefined;
+  const brand = photo || place || hint === undefined ? null : brandFor(hint, name);
   const face = photo ? (
     parts.mono ? (
       <MonoFace url={photo} px={px} />
@@ -159,6 +188,8 @@ export function KitAvatar({ face: who, name, size = "default", online, className
     <PlaceGlyph place={place} glyph={parts.glyph} px={px} />
   ) : brand ? (
     <BrandFace id={brand} px={px} />
+  ) : sys ? (
+    <SystemGlyph glyph={sys} px={px} />
   ) : (
     <FaceGlyph />
   );

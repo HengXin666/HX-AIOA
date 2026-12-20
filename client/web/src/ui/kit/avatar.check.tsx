@@ -1,7 +1,7 @@
 // 头像件自测 (#394, #457, #462, #469): 有图画图, 认得的 Agent 画品牌; 人与 Agent 没图画 FACE_GLYPH, 群与工作区 / 项目 / 域没设画 PLACE_GLYPH; 都不配吉祥物, 不写首字; 人经 PersonAvatar 按 uid 取到真头像 (含自己)。node --import tsx client/web/src/ui/kit/avatar.check.tsx
 import { renderToStaticMarkup } from "react-dom/server";
-import { FACE_GLYPH, PLACE_GLYPH, PLACE_KINDS } from "@hx-aioa/protocol";
-import { KitAvatar, KitAvatarStack, mascotIndex, type Face } from "./avatar";
+import { FACE_GLYPH, PLACE_GLYPH, PLACE_KINDS, SENDER_GLYPH, senderLook } from "@hx-aioa/protocol";
+import { KitAvatar, KitAvatarStack, lookFace, mascotIndex, type Face } from "./avatar";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -52,7 +52,16 @@ for (const k of PLACE_KINDS) {
 }
 ok(renderToStaticMarkup(<KitAvatar face={{ kind: "place", place: "project", icon: "rocket" }} name="产品组" />).includes('data-glyph="rocket"'), "选了图标库名字就画它");
 const chatGlyph = (channel: string) => /data-glyph="([^"]+)"/.exec(renderToStaticMarkup(<KitAvatar face={{ kind: "chat", channel, photo: null }} name="会话" />))?.[1];
-ok(chatGlyph("1001") === PLACE_GLYPH.group && chatGlyph("dm:u1:u2") === FACE_GLYPH && chatGlyph("system") === FACE_GLYPH, "会话只有数字群号按群画");
+ok(chatGlyph("1001") === PLACE_GLYPH.group && chatGlyph("dm:u1:u2") === FACE_GLYPH && chatGlyph("system") === "bell", "会话只有数字群号按群画, 系统通知群画铃铛 (#859)");
+
+// 系统发送者 (#859): 琉璃圆 + 来源图形, 经协议 senderLook 取, 不上色不写字; 主人设了图画图; 认不出的来源仍是人形
+for (const [sid, g] of Object.entries(SENDER_GLYPH)) {
+  const html = renderToStaticMarkup(<KitAvatar face={lookFace(senderLook({ sid }))} name={sid} />);
+  ok(html.includes('data-avatar="system"') && html.includes(`data-glyph="${g}"`), `${sid}: 画 ${g}`);
+  ok(textOf(html) === "" && html.includes("rounded-full") && !html.includes("style=\"background"), `${sid}: 圆形, 不写字, 不按来源上色`);
+}
+ok(renderToStaticMarkup(<KitAvatar face={lookFace(senderLook({ sid: "system:cloud-agent", icon: "bot" }))} name="云 Agent" />).includes('data-glyph="sparkles"'), "来源自带的机器人图标不当头像");
+ok(renderToStaticMarkup(<KitAvatar face={lookFace(senderLook({ sid: "src_x" }))} name="来源" />).includes(`data-glyph="${FACE_GLYPH}"`), "认不出的来源画人形");
 
 // 有图画图, 认得的 Agent 画品牌
 const photo = renderToStaticMarkup(<KitAvatar face={{ kind: "other", src: "https://example.com/a.png" }} name="小明" />);

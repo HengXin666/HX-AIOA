@@ -2,7 +2,7 @@ import { selfChannel, type EventInput, type Project, type RouteInfo } from "@hx-
 import type { Core } from "../core";
 import { APPROVAL_ROOM, APPROVAL_TITLE, ROLE_ADMIN } from "./constants";
 
-const SOURCE = { id: "system:project-approval", name: APPROVAL_TITLE, icon: "list-checks" };
+const SOURCE = { id: "system:project-approval", name: APPROVAL_TITLE, icon: "stamp" };
 // 要审批人拍板, 响一下; 子号只走长连, 厂商推送与 Web Push 只发到母号的设备
 const ROUTE: RouteInfo = { action: "push", channels: ["ws", "mipush", "wxpusher", "webpush"], reason: APPROVAL_TITLE };
 const QUIET: RouteInfo = { action: "silent", channels: ["ws"], reason: APPROVAL_TITLE };

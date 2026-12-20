@@ -1,6 +1,6 @@
 # 处处可切面: 现状盘点 (#578)
 
-`docs/design/aop.md` 的附表 (H1 到 H24)。对照 main `3d10533e` (2026-12-10) 的代码: 哪些行为写死在核心, 插件改不了, 内部源码自己也绕开了扩展点。行号以当时为准, 动手前重新 `rg` 一遍
+`docs/design/aop.md` 的附表 (H1 到 H25)。对照 main `3d10533e` (2026-12-10) 的代码: 哪些行为写死在核心, 插件改不了, 内部源码自己也绕开了扩展点。行号以当时为准, 动手前重新 `rg` 一遍
 
 ## 1. 现有插件机制 (能切的部分)
 
@@ -43,8 +43,9 @@
 | H22 | 两端各算一遍的纯逻辑 (同 H5 处理) | 未读: 安卓 `proto/Unread.kt`, Web `client/web/src/core/unread.ts`; "需要我": Web `client/web/src/core/attention.ts`; 撤回时限见 H16 | 改两端源码 | 不能; 服务端改了两端会不一致 |
 | H23 | 固定路由: 调用方带了 `fixed`, 规则引擎与 `push.route` 插件整段跳过 | `server/src/pipeline.ts:130` `if (fixed) ev.route = fixed`; 带固定路由的调用方: 插件提醒 `server/src/plugins/sdk/notify.ts:21` `PLUGIN_NOTICE_ROUTE` (插件发的提醒别的插件切不到), 共享邀请 `plugins/share-notice.ts:7`, 审批 `projects/approval-notice.ts:7-8`, 邮件转发 `mail/rules.ts:34`, GitHub 同步 `gh/todo-sync.ts:14`, 指令更新 `agent-sync.ts:14`, Agent 接入 `agent-joined.ts:7`, 外接回帖 `ctx/send.ts:16-17`, 群里发消息 `chat-send.ts:14-15`, 云 Agent `cloud-agent/notify.ts:8` `:10` `CLOUD_AGENT_QUIET_ROUTE`, 终端关闭 `term-audit.ts:11`, 聚合窗口结束 `pipeline.ts:241` `:253` | 改源码 | 不能; 设计改成 `push.decide` 的入参 `hint`, 不再跳过链 (`aop.md` 第 4 节); 迁之前 `check-aop` 的 "固定路由" 棘轮拦新增 |
 | H24 | 接入 Agent 窗口 "你用的是哪个" 的产品清单, 名字与品牌图标 | `protocol/src/v1/ctx.ts` `CTX_PRODUCTS` / `CTX_PRODUCT_TITLE` (本地 35 项) 与 `CLOUD_PRODUCTS` / `CLOUD_PRODUCT_TITLE` (云 16 项); 安卓照抄 `proto/AgentKinds.kt` `enum CtxProduct` / `CloudProduct`; 图标 Web `client/web/src/agentgui/brands.ts` `BRANDS` / `brandOf`, 安卓 `kit/AgentBrand.kt` `enum AgentBrand` (单测 `AgentBrandParityTest`); 产品到图标 Web `ui/chat/connect/connect-model.ts` `productBrand`, 安卓 `ui/groupinfo/AgentConnectView.kt` `productBrand` | 改源码 | 不能加一个产品, 换图标或名字; 服务端按清单校验 `product` (别的值 400)。收口到 `agent.kinds` (设计第 4 节) |
+| H25 | 头像画什么: 发送者 / 会话没设图时按来源画的图形 (系统发送者琉璃圆 + 单色 lucide, 品牌, 人形), 哪些来源图形不当头像 | 协议 `protocol/src/v1/sender-look.ts` `senderLook` 与表 `SENDER_GLYPH` `SENDER_GLYPH_PREFIX` `SENDER_TYPE_GLYPH` `CHANNEL_GLYPH` `AVATAR_BANNED_GLYPHS` (#859), 安卓照抄 `proto/SenderLook.kt` (`tools/check-avatars.ts` `senderParity` 核对); 两端只经它取: Web `ui/kit/avatar.tsx` `lookFace` (会话 `kind: "chat"` 在件内调), `ui/chat/SenderCard.tsx` `SenderEdit.tsx` `mail/MailAvatar.tsx`; 安卓 `ui/chat/Senders.kt` `lookFace` `Avatars.kt` `MailIcons.kt`, `ui/bus/SystemConv.kt`, `:link` `link/NotifyFaces.kt`; 服务端各来源的 `SourceRef.icon` | 改源码; 插件只能给自己的通知清单 `icon` | 不能; 收口到切点 `ui.sender.face` (结果 `{ kind, glyph?, image?, brand? }`, 默认 `core:sender-look` 就是 `senderLook`), P1 起两端经 `aop.run` 调, 插件能按来源换图形或整个换掉 |
 
-行号以 main `3d10533e` 为准 (H23 与 H6 H13 的补充以 main `ce3fee39` 为准)。H13 到 H22 是第一轮盲审 (#580) 补的, H23, `ctx-render.ts`, `hxoa/watch.ts` 是第二轮补的; H24 来自 #572 的盲审, 以 main `e82ba2d0` 为准。新增的写死点由必需检查 `ixd-gate` 用 base 分支的 `tools/check-aop.mjs` 拦: 直调名单 `DIRECT` 收本表里能按名字数的默认实现 (按编号分组, 每组第一项注了编号); H11 界面部位归 `check:kit`, 安卓照抄的 (H5 H12 H15 H17 H22 的安卓部分) 只按行为文件棘轮防新增, 已有文件里多用一次数不到, 靠评审第 7 问; 固定路由, 路由常量, 定义文件里的别名, 行为文件棘轮与 `## 切面放行` 见 `aop.md` 第 7 节
+行号以 main `3d10533e` 为准 (H23 与 H6 H13 的补充以 main `ce3fee39` 为准)。H13 到 H22 是第一轮盲审 (#580) 补的, H23, `ctx-render.ts`, `hxoa/watch.ts` 是第二轮补的; H24 来自 #572 的盲审, 以 main `e82ba2d0` 为准; H25 是 #859 登记的。新增的写死点由必需检查 `ixd-gate` 用 base 分支的 `tools/check-aop.mjs` 拦: 直调名单 `DIRECT` 收本表里能按名字数的默认实现 (按编号分组, 每组第一项注了编号); H11 界面部位归 `check:kit`, 安卓照抄的 (H5 H12 H15 H17 H22 的安卓部分) 只按行为文件棘轮防新增, 已有文件里多用一次数不到, 靠评审第 7 问; 固定路由, 路由常量, 定义文件里的别名, 行为文件棘轮与 `## 切面放行` 见 `aop.md` 第 7 节
 
 ## 3. 相关 issue
 

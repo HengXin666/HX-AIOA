@@ -141,6 +141,23 @@ object LiuliColor {
     val tertiary = Color(0xFFF2B866)
 }
 
+/** 默认深色主题的语义令牌色值 (ARGB), 给不能用 Compose 的地方 (:link 进程画通知头像); const 编译期内联, 不加载 Compose 类。 */
+object ThemeDarkArgb {
+    const val BACKGROUND = 0xFF0B0B0B.toInt()
+    const val CARD = 0xFF1C1C1E.toInt()
+    const val POPOVER = 0xFF1C1C1E.toInt()
+    const val SIDEBAR = 0xFF0E0E10.toInt()
+    const val MUTED = 0xFF2C2C2E.toInt()
+    const val BORDER = 0xFF2A2A2D.toInt()
+    const val TEXT = 0xFFF5F5F7.toInt()
+    const val TEXT_MUTED = 0xFF8E8E93.toInt()
+    const val ACCENT = 0xFF5ED3C3.toInt()
+    const val ON_ACCENT = 0xFF0D0D0D.toInt()
+    const val SUCCESS = 0xFF3DD68C.toInt()
+    const val WARNING = 0xFFEFB513.toInt()
+    const val DANGER = 0xFFFF5C8A.toInt()
+}
+
 /** 默认主题: 外观没有取色与主题插件时的令牌。 */
 object Minimal {
     // 浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70

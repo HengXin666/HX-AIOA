@@ -61,12 +61,15 @@ import { mustSee, ownerFeed, ownerPage, ownerSeesEv } from "./room-access";
 import { resolveChannel } from "./chat-ids";
 
 const REPORT_LIST_LIMIT = 20;
+// 主人自己调接口与脚本令牌的发送者图形 (#859, 协议 SENDER_GLYPH)
+const API_ICON = "plug";
+const KEY_ICON = "file-code";
 
 export function originOf(core: Core, who: Principal, fallbackName = SRC_API_DEFAULT): { source: SourceRef; sourceInfo: SourceInfo | null } {
-  if (who.owner) return { source: { id: fallbackName, name: fallbackName }, sourceInfo: null };
+  if (who.owner) return { source: { id: fallbackName, name: fallbackName, icon: API_ICON }, sourceInfo: null };
   const info = who.key.sourceId ? core.registry.source(who.key.sourceId) : null;
   if (info) return { source: sourceOf(info, info.name), sourceInfo: info };
-  return { source: { id: `key:${who.key.id}`, name: who.key.name, type: "script" }, sourceInfo: null };
+  return { source: { id: `key:${who.key.id}`, name: who.key.name, type: "script", icon: KEY_ICON }, sourceInfo: null };
 }
 
 // 写入事件的公共入口: 频道白名单, key 绑定的默认 subject, 然后进入处理管线

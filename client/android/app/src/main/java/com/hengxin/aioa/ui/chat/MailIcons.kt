@@ -23,7 +23,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.kit.BrandAvatar
+import com.hengxin.aioa.kit.Icons
 import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.proto.SenderLook
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.liuli
 import com.hengxin.aioa.net.ApiCache
@@ -63,7 +65,7 @@ object MailIcons {
 }
 
 /**
- * 发件人头像, 不画首字或通用图标占位: 有网站图标画图标 (琉璃底), 认得出 Agent 品牌画品牌头像, 都没有画吉祥物 (按地址固定一张)。
+ * 发件人头像, 不画首字或通用图标占位: 有网站图标画图标 (琉璃底), 认得出 Agent 品牌画品牌头像, 都没有画邮件图形 (#859, 切点 ui.sender.face 的 [SenderLook])。
  * fill: 图标铺满圆角方块 (信息流卡片用, 小尺寸下底边很显眼)。
  */
 @Composable
@@ -80,7 +82,7 @@ fun MailAvatar(addr: String, label: String, size: Dp, modifier: Modifier = Modif
             icon != null && fill -> Image(icon, label, Modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
             icon != null -> Box(Modifier.size(size).liuli(shape), contentAlignment = Alignment.Center) { Image(icon, label, Modifier.size(size * ICON_RATIO)) }
             brand != null -> BrandAvatar(brand, size)
-            else -> KitAvatar(addr.ifEmpty { label }, size, com.hengxin.aioa.kit.Face.Other())
+            else -> KitAvatar(addr.ifEmpty { label }, size, face = lookFace(SenderLook.of(Icons.names::contains, type = SenderLook.EMAIL), null, null))
         }
     }
 }

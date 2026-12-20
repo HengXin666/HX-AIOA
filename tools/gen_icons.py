@@ -33,6 +33,8 @@ ICONS = [
     "building-2", "hash", "messages-square",
     # 接入 Agent 选种类: 云 Agent / 本地 Agent (#534), 与 Web lucide-react 同名
     "cloud", "laptop",
+    # 系统发送者按来源的图形 (#859, protocol ui-kit.ts SENDER_GLYPH)
+    "compass", "share-2", "list-todo", "stamp", "file-code", "webhook",
 ]
 # Lucide 已移除品牌图标, 这些名字借用相近图标的路径
 ALIASES = {"github": "git-branch"}
@@ -85,8 +87,8 @@ def main() -> int:
         "// 由 tools/gen_icons.py 生成, 请勿手改。图标来自 Lucide (ISC 许可)。",
         "package com.hengxin.aioa.kit",
         "",
-        "/** 图标名到 SVG 路径的映射, 由 [Icons] 转成 ImageVector。 */",
-        "internal object LucidePaths {",
+        "/** 图标名到 SVG 路径的映射, 由 [Icons] 转成 ImageVector; 只有字符串, :link 进程画通知头像也读它 (不加载 Compose 类)。 */",
+        "object LucidePaths {",
         "    val all: Map<String, List<String>> = mapOf(",
     ]
     bodies = {}
