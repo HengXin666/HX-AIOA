@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, agentWorkBusy, parseMsgCard, turnFoldBrief, turnFolds, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, agentWorkBusy, chatRepo, parseMsgCard, turnFoldBrief, turnFolds, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Badge } from "@hx/ui/ui/badge";
@@ -19,6 +19,7 @@ import { AnchorLine } from "./chat/topic/AnchorLine";
 import { PutInto } from "./chat/topic/PutInto";
 import { openTopic, setRailTab, TOPIC_ICON, TOPIC_POINT, useRailTab } from "./chat/topic/parts";
 import { useAttach } from "./chat/Attach";
+import { RepoChip, REPO_POINT } from "./chat/RepoChip";
 import type { ForwardMode } from "./chat/ForwardDialog";
 import { PROFILE_DM, PROFILE_GROUP } from "./chat/ProfileParts";
 import { DeleteConfirm, SelectBar } from "./chat/SelectBar";
@@ -250,7 +251,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     if (on) void begin("at", reply?.seq, prefill());
     else setTray((t) => t && { ...t, pick: null });
   };
-  const body = (text?: string) => ({ title: tray?.draft.title.trim() || titleFrom(text ?? ""), links: withRepo(tray?.draft.links ?? [], meta?.repo), anchor: pick?.anchor, seqs: chosen });
+  const body = (text?: string) => ({ title: tray?.draft.title.trim() || titleFrom(text ?? ""), links: withRepo(tray?.draft.links ?? [], chatRepo(meta)?.url), anchor: pick?.anchor, seqs: chosen });
   const submit = async () => {
     if (!tray?.pick) return;
     if (tray.mode === "at") return composer.current?.send();
@@ -298,7 +299,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         )}
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold text-foreground">{meta ? titleOf(meta) : channel}</h2>
-          <p className="truncate text-xs text-muted-foreground" title={subline}>{subline}</p>
+          {/* 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副标题前 */}
+          <div className="flex min-w-0 items-center gap-2">
+            <RepoChip repo={chatRepo(meta)} point={REPO_POINT.header} />
+            <p className="min-w-0 truncate text-xs text-muted-foreground" title={subline}>{subline}</p>
+          </div>
         </div>
         {/* 议题 N (#832): 打开右栏并切到 议题 页签 */}
         {canConnect && (
@@ -386,7 +391,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
       <ChatStatusLine>{typingLine(typing, Date.now(), true)}</ChatStatusLine>
       {!selected && <ChatApprovals tasks={waiting} pending={snap.pending} notice={snap.notice} onOption={answer} />}
       {!selected && tray && (
-        <TopicTray mode={tray.mode} on={Boolean(tray.pick)} onToggle={toggleOpen} draft={tray.draft} onDraft={(d) => setTray((t) => t && { ...t, draft: d })} total={total} chosen={chosen.length} repo={meta?.repo} busy={busy} onCancel={() => setTray((t) => (t?.mode === "pull" ? null : t && { ...t, pick: null }))} onSubmit={() => void submit()} />
+        <TopicTray mode={tray.mode} on={Boolean(tray.pick)} onToggle={toggleOpen} draft={tray.draft} onDraft={(d) => setTray((t) => t && { ...t, draft: d })} total={total} chosen={chosen.length} repo={chatRepo(meta)?.url} busy={busy} onCancel={() => setTray((t) => (t?.mode === "pull" ? null : t && { ...t, pick: null }))} onSubmit={() => void submit()} />
       )}
       {selected ? (
         <SelectBar channel={channel} items={picked} can={{ favorite: canFavorite(), delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
