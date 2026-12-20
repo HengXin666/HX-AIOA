@@ -1,4 +1,4 @@
-import { FEED_ASIDE_PEEK, FEED_ASIDE_TITLE, FEED_CHIP_INTERRUPTS, FEED_MOVED_TEXT, FEED_REL_KIND_TEXT, feedAsideSub, feedGroupMore, feedHomeChipText, feedHomeIsNew, feedHomeLine, feedHomeOverview, feedHomeSince, type FeedHome, type FeedHomeGroup } from "@hx-aioa/protocol";
+import { FEED_ASIDE_PEEK, FEED_ASIDE_TITLE, FEED_CHIP_INTERRUPTS, FEED_MOVED_TEXT, FEED_REL_KIND_TEXT, feedAsideSub, feedHomeChipText, feedHomeIsNew, feedHomeLine, feedHomeOverview, feedHomeSince, type FeedHome, type FeedHomeGroup } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Card } from "@hx/ui/ui/card";
 import { ChevronDown, ChevronRight, ChevronUp, Eye, Folder, Lightbulb, Undo2 } from "lucide-react";
@@ -81,22 +81,6 @@ function PeekRow({ e, since }: { e: FeedEntry; since: number }) {
         {cardTime(e.time)}
       </span>
     </p>
-  );
-}
-
-/** 组里没露的几条: 一张卡里列标题行, 底部 "还有 N 条" 展开成完整卡片。 */
-export function FeedGroupRest({ items, since, onOpen }: { items: FeedEntry[]; since: number; onOpen: () => void }) {
-  if (!items.length) return null;
-  return (
-    <Card className="gap-1.5 p-3">
-      {items.slice(0, FEED_ASIDE_PEEK).map((e) => (
-        <PeekRow key={e.key} e={e} since={since} />
-      ))}
-      <Button size="xs" variant="ghost" className="self-start" aria-expanded={false} onClick={onOpen}>
-        <ChevronDown />
-        {feedGroupMore(items.length)}
-      </Button>
-    </Card>
   );
 }
 

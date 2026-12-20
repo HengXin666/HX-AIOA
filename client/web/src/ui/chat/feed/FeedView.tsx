@@ -5,18 +5,17 @@ import { Check } from "lucide-react";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
-import { nav, useLoc } from "../../../app/router";
+import { useLoc } from "../../../app/router";
 import { feedExpand, feedExpandedKey } from "../../../core/feed-expand";
-import { chats, titleOf } from "../../../core/chats";
+import { chats } from "../../../core/chats";
 import { TXT_LOAD_MORE } from "../../../core/constants";
 import { feedEntries, feedHeads, labelOf, type FeedEntry } from "../../../core/feed-items";
 import { feedSeenTake } from "../../../core/feed-seen";
 import { feedSignals } from "../../../core/feed-signals";
 import { feedInTab, shownStatus } from "../../../core/feed-signals-model";
-import { PageHeader } from "../../kit/Panes";
 import { KitLoading, KitChips } from "../../kit";
 import { FeedCard } from "./FeedCard";
-import { feedAnchor, FeedAside, FeedGroupHead, FeedGroupRest, FeedHomeBar, FeedMovedRow } from "./FeedHome";
+import { feedAnchor, FeedAside, FeedGroupHead, FeedHomeBar, FeedMovedRow } from "./FeedHome";
 import { useFeedActions } from "./feed-actions";
 import { useFeedFilter, type FeedTab } from "./feed-filter";
 
@@ -37,30 +36,22 @@ const GROUPED = new Set<FeedTab>(["today", "all"]);
 const startOfDay = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 const useSignals = () => useSyncExternalStore((fn) => feedSignals.changed.on(fn), () => feedSignals.version);
 
-// 信息流群 (对照安卓 feed/FeedView.kt): 今天 / 全部 / 收藏 / 用过 / 噪音, 类别筛选, 只看有效 (筛选记在查询串, feed-filter.ts)
+// 信息流群的看板 (对照安卓 feed/FeedView.kt): 页头, 输入框, 右栏由会话页给 (#851, 看板只是群的一个视图); 今天 / 全部 / 收藏 / 用过 / 噪音, 类别筛选, 只看有效 (筛选记在查询串, feed-filter.ts)
 // 今天 / 全部是首屏编排 (#732): 顶上 "上次打开之后新增 N 条" + 概览 (各格只算新到的, 点了跳过去), 新到的卡标 "新"; 打断卡置顶占满一行;
-// 强关联按事分组, 组头可折叠, 每组露前 FEED_GROUP_PEEK 张, 其余收成标题行 + "还有 N 条"; 刚标关联错了的原位留一行可撤销; 其余进关系不大的 (默认收起); 一条强关联都没有时平铺
+// 强关联按事分组, 组头可折叠, 组里的卡全部露出 (#851 一层看全); 刚标关联错了的原位留一行可撤销; 其余进关系不大的 (默认展开); 一条强关联都没有时平铺
 // 网格 items-start: 一张卡展开依据只拉高自己, 不把同一行别的卡拉成空卡
 // 标记是本人存服务端的反馈信号 (#678, core/feed-signals.ts), 打开群时取, 本机旧标记顺手搬上去
 // 展开哪一条记在地址里 (切点 ui.feed.expand, #666): #/chat/<群>/<条目 key>, 刷新, 前进后退, 发链接都能回到展开状态
-export default function FeedView({ channel, narrow, onPane }: { channel: string; narrow: boolean; onPane?: () => void }) {
+export default function FeedView({ channel }: { channel: string }) {
   useChats();
   useSignals();
   const act = useFeedActions(channel);
   const meta = chats.meta(channel);
   const thread = chats.thread(channel);
   const tags = feedTagsOf(meta).tags;
-  const { tab, kind, live, aside, gopen, gfold, set } = useFeedFilter();
+  const { tab, kind, live, aside, gfold, set } = useFeedFilter();
   const since = useMemo(() => feedSeenTake(channel), [channel]);
   const open = feedExpandedKey(useLoc());
-
-  useEffect(() => {
-    void chats.loadThread(channel).catch((e: Error) => kitToast.error(e.message));
-  }, [channel]);
-  const top = thread?.items[thread.items.length - 1]?.seq ?? 0;
-  useEffect(() => {
-    if (meta) chats.markRead(channel);
-  }, [channel, top, meta]);
 
   const all = useMemo(() => feedEntries(thread?.items ?? []), [thread?.items]);
   const keys = all.map((e) => e.key).join("\n");
@@ -92,8 +83,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title={meta ? titleOf(meta) : channel} sub="信息流" back={narrow ? () => nav("chat") : undefined} actions={onPane && <Button size="sm" variant="ghost" onClick={onPane}>群资料</Button>} />
+    <div className="flex min-h-0 flex-1 flex-col" data-feed-board="">
       <Tabs value={tab} onValueChange={(v) => set({ tab: v as FeedTab })} className="px-3 pt-2">
         <TabsList variant="line">
           {TABS.map(([t, label]) => (
@@ -122,15 +112,11 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
               {home.interrupts.map((e) => card(e, { wide: true }))}
               {home.groups.map((g) => {
                 const folded = gfold.includes(g.id);
-                const p = feedGroupPeek(g, gopen.includes(g.id));
+                // 一层看全 (#851): 组里的卡全部露出, 不再收成 "还有 N 条"
+                const p = feedGroupPeek(g, true);
                 return [
                   <FeedGroupHead key={`g:${g.id}`} g={g} folded={folded} onFold={(v) => fold(g.id, v)} />,
-                  ...(folded
-                    ? []
-                    : [
-                        ...p.shown.map((s) => (s.moved ? <FeedMovedRow key={`m:${s.it.key}`} e={s.it} onUndo={() => act.toggleRel(s.it.key)} /> : card(s.it, { grouped: true }))),
-                        <FeedGroupRest key={`r:${g.id}`} items={p.rest} since={home.since} onOpen={() => set({ gopen: [...gopen, g.id] })} />,
-                      ]),
+                  ...(folded ? [] : p.shown.map((s) => (s.moved ? <FeedMovedRow key={`m:${s.it.key}`} e={s.it} onUndo={() => act.toggleRel(s.it.key)} /> : card(s.it, { grouped: true })))),
                 ];
               })}
               <FeedAside items={home.aside} since={home.since} open={aside} onOpen={(v) => set({ aside: v })} card={(e) => card(e)} />

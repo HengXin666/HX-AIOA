@@ -10,17 +10,18 @@ import { feedSignals } from "../../../core/feed-signals";
 import { shownStatus } from "../../../core/feed-signals-model";
 import { KIT_BADGE } from "../../kit";
 import { FeedDetail, SeriesMini } from "./FeedDetail";
-import { useFeedFilter } from "./feed-filter";
 import { FeedNewMark } from "./FeedHome";
 import { FeedRelBlock } from "./FeedRel";
 import { AlertHead, DeepMark, FeedQuoteBlock, FeedTodo, FeedWhy, linkChipText, shapeFrame, ShapeGap, TrendMark, VerdictLine } from "./FeedShape";
 import type { FeedActions } from "./feed-actions";
 
 const STATUS_DOT = { ok: "success", go: "info", doubt: "warning", dead: "muted" } as const;
+// 摘要超过这么多字时卡片上会截断, 也算 "点进去看全"
+const SUMMARY_FULL = 80;
 
 // 一条推送 (切点 ui.feed.card); 判词是 ui.feed.verdict, 迷你走势是 ui.feed.series (#666)。Web 的 withPoint 属于 #578 P4, 落地时按这些 id 包上
 // 内容顺序两端一致 (#663): 标题 → 与你有关 → 金句 (带楼层) → 站点与时间; 判词在标题下一行, 不挤窄标题
-// 带 rel (#732) 时 "与你有关" 换成关联胶囊 (切点 ui.feed.rel), 依据展开记在查询串 frel
+// 带 rel (#732) 时 "与你有关" 换成关联胶囊 (切点 ui.feed.rel), 依据随卡片展开一起出, 展开里不再有二次折叠 (#851)
 // 展开开关只有底部一个 ("详情" / 深读卡的 "依据"); 展开后标题行吸顶并多一个收起, 读到哪里都能收起
 // 打断卡: 描边 + 要你处理, "要做" 是唯一动作; 走势卡: 标题前走势标记; 深读卡: 左侧色条 + 书本, 底部 "读原文" 直接去原站 (#663 不做二次总结); 一眼卡更紧凑
 // 反馈 (有用 / 噪音… / 收藏 / 用过了 / 标失效) 两端都只在同一份菜单里: Web 右键与悬停 ⋯, 安卓长按 (#678, context-menu.md, feed-actions.tsx); 收藏另有星标快捷;
@@ -35,7 +36,7 @@ export function FeedCard({ e, group, tags, open, onOpen, act, fresh, grouped, wi
   const alert = shape === "interrupt";
   const judged = shape === "verdict" && e.verdict;
   const deepCard = shape === "deep";
-  const expandable = !sample && Boolean(e.series || e.verdict?.note || e.detail);
+  const expandable = !sample && Boolean(e.series || e.verdict?.note || e.detail || e.rel || (e.summary?.length ?? 0) > SUMMARY_FULL);
   const source = deepCard ? (e.url ?? e.links[0]?.url) : undefined;
   // 深读卡的原站链接已在底部 "读原文", 右下不再重复
   const links = source && !e.url ? e.links.slice(1) : e.links;
@@ -44,7 +45,6 @@ export function FeedCard({ e, group, tags, open, onOpen, act, fresh, grouped, wi
     if (open) ref.current?.scrollIntoView({ block: "nearest" });
   }, [open]);
   const f = feedSignals.get(group, e.key);
-  const view = useFeedFilter();
   const status = shownStatus(e.status, f);
   const used = f.state === "used";
   const star = f.state === "fav";
@@ -111,9 +111,9 @@ export function FeedCard({ e, group, tags, open, onOpen, act, fresh, grouped, wi
           </Badge>
         )}
       </div>
-      {e.rel ? <FeedRelBlock rel={e.rel} open={view.rel === e.key} wrong={f.rel === "wrong"} grouped={grouped} onOpen={(v) => view.set({ rel: v ? e.key : null })} onWrong={act && (() => act.toggleRel(e.key))} /> : e.why && <FeedWhy text={e.why} />}
+      {e.rel ? <FeedRelBlock rel={e.rel} open={open} wrong={f.rel === "wrong"} grouped={grouped} onOpen={sample ? () => undefined : expand} onWrong={act && (() => act.toggleRel(e.key))} /> : e.why && <FeedWhy text={e.why} />}
       {e.quote && <FeedQuoteBlock q={e.quote} />}
-      {e.summary && <p className={`${e.why || e.rel || e.quote || alert ? "line-clamp-2" : "line-clamp-4"} text-sm break-words whitespace-pre-wrap text-muted-foreground`}>{e.summary}</p>}
+      {e.summary && <p className={`${open ? "" : e.why || e.rel || e.quote || alert ? "line-clamp-2" : "line-clamp-4"} text-sm break-words whitespace-pre-wrap text-muted-foreground`}>{e.summary}</p>}
       {e.todo && <FeedTodo text={e.todo} alert={alert} />}
       {e.series && !open && <SeriesMini s={e.series} verdict={e.verdict} />}
       {open && <FeedDetail itemKey={e.key} series={e.series} verdict={e.verdict} detail={e.detail} />}

@@ -3,12 +3,13 @@ import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Badge } from "@hx/ui/ui/badge";
 import { AgentIcon } from "./kit";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { kitToast } from "./kit/feedback";
 import { useChats, useFaces, useFeed, usePresence, useUser, useVisible } from "../app/hooks";
 import { go, nav } from "../app/router";
 import { chats, textOf, titleOf, type Message } from "../core/chats";
 import { HARNESS } from "../core/constants";
+import { openChatView } from "../core/feed-expand";
 import { faces } from "../core/faces";
 import { seenOf } from "../core/unread";
 import { Composer, type ComposerHandle } from "./Composer";
@@ -45,6 +46,8 @@ import { KitLoading } from "./kit";
 import { TurnFoldRow } from "./chat/MsgCard";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
+const SENT_TO_CHAT = "已发到聊天";
+const SEE_CHAT = "去看";
 // 回合卡 (#687) 与议题卡, 结论卡 (#832) 自成一张; 只有回合卡 (带 face) 参与旧回合折叠
 const isFaceCard = (m: Message): boolean => m.kind === "event" && Boolean((m.data?.card as { face?: unknown } | undefined)?.face);
 const isTurnCard = (m: Message): boolean => isFaceCard(m) || (m.kind === "event" && Boolean(m.data?.topic));
@@ -56,7 +59,8 @@ const turnCardOf = (m: Message): MsgCard | null => {
 type Fwd = { items: Message[]; mode: ForwardMode };
 
 // focus: 打开时要定位的消息 seq (收藏, 总览跳来)
-export function Conversation({ channel, focus, narrow, pane, onPane }: { channel: string; focus?: number; narrow: boolean; pane: boolean; onPane: () => void }) {
+// board: 信息流群的看板视图 (#851), 给了就把消息流换成看板, views 是页头的 信息流 | 聊天 分段; 页头, 输入框, 右栏, 议题入口两个视图共用
+export function Conversation({ channel, focus, narrow, pane, onPane, board, views }: { channel: string; focus?: number; narrow: boolean; pane: boolean; onPane: () => void; board?: ReactNode; views?: ReactNode }) {
   useChats();
   const meta = chats.meta(channel);
   const thread = chats.thread(channel);
@@ -285,6 +289,14 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
             }
           })()
       : undefined;
+  // 切点 ui.chat.composer.send 的 core: (#851): 看板里发的话照常进群流, 提示一句并给 "去看" 切到聊天
+  const toChat = board
+    ? (text: string, mentions: string[], rep: Message | null) => {
+        chats.send(channel, text, { mentions, ...(rep ? { reply: rep } : {}) });
+        kitToast.success(SENT_TO_CHAT, { action: { label: SEE_CHAT, onClick: () => openChatView(channel, "chat") } });
+        return Promise.resolve();
+      }
+    : intercept;
   const topicsShown = pane && railTab === "topics";
   const extras: RowAction[] = canConnect ? [...attach.extras, { id: "agent", label: CONNECT_AGENT, icon: <AgentIcon />, run: () => setConnect(true) }] : attach.extras;
 
@@ -300,6 +312,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           <h2 className="truncate text-base font-semibold text-foreground">{meta ? titleOf(meta) : channel}</h2>
           <p className="truncate text-xs text-muted-foreground" title={subline}>{subline}</p>
         </div>
+        {views}
         {/* 议题 N (#832): 打开右栏并切到 议题 页签 */}
         {canConnect && (
           <Button size="sm" variant={topicsShown ? "secondary" : "ghost"} aria-pressed={topicsShown} onClick={() => (setRailTab("topics"), !pane && onPane())} data-topic-header="">
@@ -318,6 +331,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           <PanelRight />
         </Button>
       </header>
+      {board ?? (<>
       {!selected && <ChatWorkRail rail={rail} onPick={toCard} />}
       <ChatImages.Provider value={images}>
       <ChatScroll
@@ -382,6 +396,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           ))}
       </ChatScroll>
       </ChatImages.Provider>
+      </>)}
       <ChatAgentRail items={agentRail} />
       <ChatStatusLine>{typingLine(typing, Date.now(), true)}</ChatStatusLine>
       {!selected && <ChatApprovals tasks={waiting} pending={snap.pending} notice={snap.notice} onOption={answer} />}
@@ -398,8 +413,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           reply={reply}
           onClearReply={() => setReply(null)}
           extras={extras}
-          onAgentAt={setAgentAt}
-          intercept={intercept}
+          onAgentAt={board ? undefined : setAgentAt}
+          intercept={toChat}
           handle={composer}
         />
       )}

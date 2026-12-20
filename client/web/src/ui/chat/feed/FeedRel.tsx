@@ -1,11 +1,11 @@
 import { FEED_BASIS_TEXT, FEED_REL_KIND_TEXT, FEED_REL_STRENGTH_TEXT, FEED_REL_WRONG, feedRelBasisLabel, feedRelStrength, type FeedBasis, type FeedRel } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronDown, ChevronUp, CircleDot, ExternalLink, FileText, Target, ThumbsUp, Undo2, Unlink } from "lucide-react";
+import { ChevronDown, CircleDot, ExternalLink, FileText, Target, ThumbsUp, Undo2, Unlink } from "lucide-react";
 import { EXTERNAL } from "../../../core/constants";
 import { TONE, tint } from "../../kit";
 
-// 关联与依据 (切点 ui.feed.rel 的 core:, #732): 胶囊 "关联 事 · 子域 · 强 / 可能相关 · 依据 N" + 一句为什么; 点胶囊就地展开依据 (#536 两步可达),
+// 关联与依据 (切点 ui.feed.rel 的 core:, #732): 胶囊 "关联 事 · 子域 · 强 / 可能相关 · 依据 N" + 一句为什么; 依据跟着卡片展开一起出 (#851 一层看全), 点胶囊等于点卡片,
 // 底部 "关联错了" 写反馈信号 (feed.signal.rel); 标了之后胶囊划掉, 强弱徽标去掉, 前面标出; 同安卓 FeedRelView.kt
 // 组里 (grouped) 组头已写了事的名字, 胶囊只留 "子域 · 依据 N" 这个入口
 const BASIS_ICON = { repo: FileText, issue: CircleDot, signal: ThumbsUp, src: ExternalLink } as const;
@@ -28,7 +28,7 @@ export function FeedRelBlock({ rel, open, wrong, grouped, onOpen, onWrong }: Pro
         variant="outline"
         aria-expanded={open}
         title={`${FEED_REL_KIND_TEXT[rel.kind]}: ${rel.goal}`}
-        onClick={() => onOpen(!open)}
+        onClick={() => !open && onOpen(true)}
         className="h-auto w-fit max-w-full justify-start gap-1.5 rounded-full py-0.5 font-normal [&_svg]:size-3.5"
       >
         <Target className={wrong ? "text-muted-foreground" : "text-sem-info"} />
@@ -49,7 +49,7 @@ export function FeedRelBlock({ rel, open, wrong, grouped, onOpen, onWrong }: Pro
           </>
         )}
         <span className="text-muted-foreground">{feedRelBasisLabel(rel)}</span>
-        {open ? <ChevronUp className="text-muted-foreground" /> : <ChevronDown className="text-muted-foreground" />}
+        {!open && <ChevronDown className="text-muted-foreground" />}
       </Button>
       <p className={`text-sm break-words ${wrong ? "text-muted-foreground" : "text-foreground"}`}>
         {wrong && <Badge variant="outline" className="mr-1.5 align-text-bottom">{FEED_REL_WRONG}</Badge>}

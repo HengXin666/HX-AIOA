@@ -11,7 +11,8 @@ import type { AreaProps } from "../Shell";
 import type { AgentTab } from "./AgentPage";
 import { SETTINGS_SEGS } from "../project/routes";
 import { parseInfo } from "./info/model";
-import { KitQuiet } from "../kit";
+import { KitQuiet, KitSegment } from "../kit";
+import { CHAT_VIEWS, chatViewOf, FEED_TALK, openChatView } from "../../core/feed-expand";
 // 群信息页 ("更多", #412 #784) 不懒加载: 右栏已静态引它 (Hero), 懒加载只换来点 "更多" 时详情区整块空着等一帧再整页弹出
 import InfoPage from "./info/InfoPage";
 
@@ -27,7 +28,7 @@ const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default:
 // 会话列表宽: 随窗口夹在 260-320 (飞书 / 企业微信电脑版的列表宽), 可拖到 240-420, 记本机
 const LIST_RESIZE: PaneResize = { key: STORAGE_CHAT_LIST_W, css: CHAT_LIST_CSS, min: 240, max: 420 };
 
-// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/<群>/topic/<id> (议题内页, #832) · #/chat/<群>/info[/<子页>] (群信息页, #412) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
+// 消息栏: #/chat (列表) · #/chat/<群> (会话; 信息流群是看板, #/chat/<群>/talk 是聊天, #851) · #/chat/<群>/todo (本群待办看板) · #/chat/<群>/topic/<id> (议题内页, #832) · #/chat/<群>/info[/<子页>] (群信息页, #412) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
 export default function ChatArea({ loc, layout }: AreaProps) {
   const head = loc.path[0] ?? null;
   const settings = head && SETTINGS_SEGS.includes(head) && loc.path[1] ? { seg: head, id: loc.path[1] } : null;
@@ -66,11 +67,15 @@ export default function ChatArea({ loc, layout }: AreaProps) {
     );
     return <TwoPane layout={layout} showDetail list={<ChatList active={channel} />} detail={mail} resize={LIST_RESIZE} />;
   }
-  const feedView = channel && view === "feed" && (
+  // 信息流群 (#851): 看板与聊天是同一个会话页的两个视图 (切点 ui.chat.view.switch), 页头, 输入框, 右栏共用
+  const chatView = channel ? chatViewOf(view, loc) : null;
+  const board = channel && chatView === "feed" && (
     <Suspense fallback={null}>
-      <FeedView key={channel} channel={channel} narrow={layout === "narrow"} onPane={togglePane} />
+      <FeedView key={channel} channel={channel} />
     </Suspense>
   );
+  const views = channel && chatView && <KitSegment label="视图" options={CHAT_VIEWS} value={chatView} onChange={(v) => openChatView(channel, v)} />;
+  const focus = Number(chatView === "chat" && loc.path[1] === FEED_TALK ? loc.path[2] : chatView ? undefined : loc.path[1]) || undefined;
   const todoView = channel && loc.path[1] === "todo" && (
     <Suspense fallback={null}>
       <GroupTodo key={channel} channel={channel} />
@@ -90,7 +95,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
       <SettingsPane key={settings.id} seg={settings.seg} id={settings.id} />
     </Suspense>
   );
-  const detail = settingsView ? settingsView : infoView ? infoView : topicView ? topicView : todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <KitQuiet>{TXT_PICK_CHAT}</KitQuiet>;
+  const detail = settingsView ? settingsView : infoView ? infoView : topicView ? topicView : todoView ? todoView : channel ? <Conversation key={channel} channel={channel} focus={focus} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} board={board || undefined} views={views || undefined} /> : <KitQuiet>{TXT_PICK_CHAT}</KitQuiet>;
   const aside =
     channel && !info && layout === "wide" && pane ? (
       <Suspense fallback={null}>

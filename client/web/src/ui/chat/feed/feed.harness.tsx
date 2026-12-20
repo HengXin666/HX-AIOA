@@ -3,17 +3,20 @@ import { useEffect, useState } from "react";
 import FX from "../../../../../../protocol/fixtures/feed/cards.json";
 import HOME from "../../../../../../protocol/fixtures/feed/home.json";
 import { link } from "../../../app/router";
+import { FEED_TALK } from "../../../core/feed-expand";
+import { projects } from "../../../core/projects";
+import { adminRoute } from "../../project/admin-mock";
+import { Shell } from "../../Shell";
 import { chats } from "../../../core/chats";
 import { LEGACY_MARKS_KEY } from "../../../core/feed-signals-model";
 import { FEED_SEEN_PREFIX } from "../../../core/feed-seen";
 import { MOCK_USERS } from "../../../core/projects-mock";
 import { mockApi, mockSignIn } from "../../dev/harness";
-import FeedView from "./FeedView";
 
 // ?mock=feed (#666): 信息流群带走势, 判词与详情的条目; 样例与服务端单测, 安卓截图同一份 protocol/fixtures/feed/cards.json, 时刻平移到现在
 // ch=price | oss | care 换群 (默认 price), open=<条目 id> 直接展开那一条 (等于地址 #/chat/<群>/<条目 id>)
 // ch=home (#732 首屏按事分组): 样例 protocol/fixtures/feed/home.json (四批推送, 与服务端单测, 安卓 FeedHomeTest 同一份), "上次打开" 在 sinceMin 分钟前;
-// 再加 faside=1 展开关系不大的, frel=<条目 id> 展开那条的依据, wrong=<条目 id,...> 预先标了关联错了, fgopen=<组 id> 组里全部展开, fgfold=<组 id> 折起
+// 再加 faside=0 收起关系不大的, wrong=<条目 id,...> 预先标了关联错了, fgfold=<组 id> 折起; talk=1 停在聊天视图 (#851, 等于地址 #/chat/<群>/talk); 整个消息栏 (会话列表, 页头分段, 输入框, 右栏) 一起画
 // 反馈信号 (#678) 走假服务端: 第一条已收藏, 第二条标了有用, 第四条标了噪音带理由 (在噪音页, 关照群的 "冬季进补"); signals=fail 写入一律失败 (看回滚与重试); legacy=1 本机留一条旧标记 (第三条用过), 打开后搬上服务端
 type Fixture = { base: number; tags: FeedTag[]; feeds: { source: string; agoMin: number; items: FeedItem[]; heads?: { goal: string; text: string }[] }[] };
 const DATA = FX as unknown as Fixture;
@@ -89,22 +92,30 @@ mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path === PATH_CHATS) return { chats: CHATS };
   if (path.startsWith(PATH_FEED_SIGNALS)) return signals(init, url);
   const at = path.indexOf(CHAT_SEG);
-  if (at < 0) return undefined;
+  if (at < 0) return adminRoute(path, init, url);
   const [ch, tail] = path.slice(at + CHAT_SEG.length).split("/");
+  if (tail === "topics") return { topics: [] };
+  if (tail === "members") return { members: MOCK_USERS.slice(0, 3).map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: NOW })) };
   if (tail === "messages") {
     const list = MESSAGES.get(decodeURIComponent(ch ?? "")) ?? [];
     return { messages: list, head: ch === HOME_CH ? list.length : DATA.feeds.length };
   }
   return {};
 });
-if (OPEN) location.hash = link("chat", CH, OPEN);
+const hash = () => (OPEN ? link("chat", CH, OPEN) : q.get("talk") === "1" ? link("chat", CH, FEED_TALK) : link("chat", CH));
 
 export default function FeedHarness() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    void mockSignIn()
-      .then(() => chats.loadChats())
-      .then(() => setReady(true));
+    void (async () => {
+      await mockSignIn();
+      chats.attach();
+      projects.attach();
+      await projects.reload().catch(() => undefined);
+      await chats.loadChats().catch(() => undefined);
+      location.hash = hash();
+      setReady(true);
+    })();
   }, []);
-  return <div className="flex h-dvh w-full">{ready && <div className="min-w-0 flex-1"><FeedView channel={CH} narrow={false} /></div>}</div>;
+  return ready ? <div className="h-screen w-full bg-background"><Shell /></div> : null;
 }

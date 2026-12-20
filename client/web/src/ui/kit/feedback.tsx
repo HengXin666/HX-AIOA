@@ -11,13 +11,13 @@ import { KitGlow } from "./glow";
 // 页面不直接引 sonner 与剪贴板, tools/check-feedback.ts 守。
 
 type Msg = Parameters<typeof toast.success>[0];
-/** retry: 失败时带 "重试"; undo: 可撤销的成功带 "撤销"; 其余同 sonner */
+/** retry: 失败时带 "重试"; undo: 可撤销的成功带 "撤销"; 带别的 action (如 "去看") 时同样多留一会儿; 其余同 sonner */
 export type KitToastOptions = ExternalToast & { retry?: () => unknown; undo?: () => unknown };
 
 function opts(o?: KitToastOptions): ExternalToast {
   const { retry, undo, ...rest } = o ?? {};
   const act = retry ? { label: RETRY, onClick: () => void retry() } : undo ? { label: UNDO, onClick: () => void undo() } : undefined;
-  return act ? { duration: TOAST_ACTION_MS, ...rest, action: act } : rest;
+  return act ? { duration: TOAST_ACTION_MS, ...rest, action: act } : rest.action ? { duration: TOAST_ACTION_MS, ...rest } : rest;
 }
 
 /** 轻量提示: 底部居中, 2 秒自动消失, 一句话; 失败 `kitToast.error(原因, { retry })`, 可撤销 `kitToast.success("已删除", { undo })`。 */
