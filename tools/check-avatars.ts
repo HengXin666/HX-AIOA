@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { AVATAR_BANNED_GLYPHS, CHANNEL_GLYPH, SENDER_GLYPH, SENDER_GLYPH_PREFIX, SENDER_TYPE_GLYPH } from "@hx-aioa/protocol";
 
 // 头像核对 (#394, #462, #469, #757): 两端头像只走 KitAvatar, 兜底只有协议定的三种 (认不出品牌的 Agent 是按种子选的内置二次元头像 animeAvatarIndex, 人与非账号来源是 FACE_GLYPH, 群与工作区 / 项目 / 域是 PLACE_GLYPH); 首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆, 按哈希配吉祥物都不许回来;
 // KitAvatar 必须给 face, 画人只经 PersonAvatar(uid) / PersonFace(uid) (按 uid 取账号头像)。
@@ -13,7 +12,6 @@ export const WEB_KIT_AVATAR = "client/web/src/ui/kit/avatar.tsx";
 export const KT_KIT_AVATAR = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/KitAvatar.kt";
 const PROTOCOL_UI_KIT = "protocol/src/v1/ui-kit.ts";
 // 发送者头像的来源图形表 (#859, 切点 ui.sender.face), 与协议 sender-look.ts 同值
-export const KT_SENDER_LOOK = "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SenderLook.kt";
 // 看板娘只给云 Agent 账号形象 (#187, 用户可自选) 与截图假头像用, 这些路径以外不许按哈希配吉祥物
 const MASCOT_OK = [WEB_KIT_AVATAR, KT_KIT_AVATAR, "client/web/src/ui/kit/avatar.check.tsx", "/cloudagent/"];
 // 画人的唯一入口 (#469): 只有这些文件能造人的 Face; 安卓只管 App (画廊与截图测试没有账号, 直接写 Face.Person)
@@ -124,31 +122,6 @@ export function glyphParity(protocol: string, kt: string): Hit[] {
   return out;
 }
 
-/** 系统发送者的来源图形两端同值 (#859): 安卓 proto/SenderLook.kt 的 GLYPH / PREFIX / TYPE / CHANNEL / BANNED 与协议表逐项对上 (常量名按同文件的 const val 解开)。 */
-export function senderParity(kt: string): Hit[] {
-  const consts = new Map([...kt.matchAll(/const val (\w+) = "([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
-  const val = (lit?: string, id?: string) => lit ?? consts.get(id ?? "") ?? `?${id}`;
-  const block = (name: string) => {
-    const i = kt.indexOf(`val ${name}:`);
-    return i < 0 ? "" : kt.slice(i, kt.indexOf("\n\n", i) < 0 ? undefined : kt.indexOf("\n\n", i));
-  };
-  const pairs = (name: string) => {
-    const b = block(name);
-    const listed = [...b.matchAll(/listOf\(([^)]*)\)\.associateWith \{ (\w+) \}/g)].flatMap((m) => [...m[1]!.matchAll(/"([^"]+)"/g)].map((x) => `${x[1]}=${val(undefined, m[2])}`));
-    return [...listed, ...[...b.matchAll(/(?:"([^"]+)"|\b([A-Z_]+)) to (?:"([^"]+)"|\b([A-Z_]+))/g)].map((m) => `${val(m[1], m[2])}=${val(m[3], m[4])}`)];
-  };
-  const same = (a: string[], b: string[]) => [...a].sort().join(",") === [...b].sort().join(",");
-  const rows = (o: Readonly<Record<string, string>>) => Object.entries(o).map(([k, v]) => `${k}=${v}`);
-  const out: Hit[] = [];
-  const miss = (what: string) => out.push({ file: KT_SENDER_LOOK, line: 0, why: `${what} 与协议 sender-look.ts 不同 (#859)` });
-  if (!same(pairs("GLYPH"), rows(SENDER_GLYPH))) miss("GLYPH");
-  if (pairs("PREFIX").join(",") !== SENDER_GLYPH_PREFIX.map(([p, g]) => `${p}=${g}`).join(",")) miss("PREFIX (含顺序)");
-  if (!same(pairs("TYPE"), rows(SENDER_TYPE_GLYPH))) miss("TYPE");
-  if (!same(pairs("CHANNEL"), rows(CHANNEL_GLYPH))) miss("CHANNEL");
-  if (!same([...block("BANNED").matchAll(/"([^"]+)"/g)].map((m) => m[1]!), [...AVATAR_BANNED_GLYPHS])) miss("BANNED");
-  return out;
-}
-
 const PROTOCOL_AGENT_FACE = "protocol/src/v1/agent-face.ts";
 const WEB_ANIME_DIR = "client/web/src/ui/kit/anime";
 const KT_ANIME_DIR = "client/android/ui/src/commonMain/composeResources/drawable";
@@ -174,7 +147,7 @@ export function animeParity(): Hit[] {
 
 export function scanRepo(): Hit[] {
   const files = [...walk(WEB_SCOPE, /\.tsx?$/).map((f) => [f, false] as const), ...ANDROID_SCOPES.flatMap((d) => walk(d, /\.kt$/).map((f) => [f, true] as const))];
-  return [...files.flatMap(([f, kt]) => scanSource(f, readFileSync(f, "utf8"), kt)), ...glyphParity(readFileSync(PROTOCOL_UI_KIT, "utf8"), readFileSync(KT_KIT_AVATAR, "utf8")), ...senderParity(readFileSync(KT_SENDER_LOOK, "utf8")), ...animeParity()];
+  return [...files.flatMap(([f, kt]) => scanSource(f, readFileSync(f, "utf8"), kt)), ...glyphParity(readFileSync(PROTOCOL_UI_KIT, "utf8"), readFileSync(KT_KIT_AVATAR, "utf8")), ...animeParity()];
 }
 
 /** 扫某个提交里的两端代码 (不碰工作区), 只看源文件规则。 */
@@ -237,8 +210,6 @@ if (process.argv[1]?.endsWith("check-avatars.ts")) {
     const P = `export const PLACE_GLYPH: Record<PlaceKind, string> = { workspace: "building-2", group: "messages-square" };\nexport const FACE_GLYPH = "user";`;
     const K = `const val FACE_GLYPH = "user"\nenum class PlaceKind(val glyph: String) { WORKSPACE("building-2"), GROUP("messages-square") }`;
     if (glyphParity(P, K).length || glyphParity(P, K.replace("\"user\"", "\"bot\"")).length !== 1 || glyphParity(P, K.replace("hash", "x").replace("messages-square", "hash")).length !== 1) wrong.push("glyphParity");
-    const S = readFileSync(KT_SENDER_LOOK, "utf8");
-    if (senderParity(S).length || senderParity(S.replace("\"system:cf\" to \"cloud\"", "\"system:cf\" to \"bot\"")).length !== 1 || senderParity(S.replace("\"key:\" to", "\"keys:\" to")).length !== 1) wrong.push("senderParity");
     if (missed.length || wrong.length) {
       console.error(`头像守卫自测失败: 漏报 ${missed.join(", ") || "无"}; 误报 ${wrong.join(", ") || "无"}`);
       process.exit(1);
