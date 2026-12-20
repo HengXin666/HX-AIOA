@@ -254,7 +254,15 @@ export const PROMPT_DEFS = [
       v("gateway", "经工作区映射走网关, 群里派 issue 会转到这个对话时为 1", "1"),
       v("bridge", "桥接 (#672): 接了网关账号, 群里 @ 它会转到这个对话, 回复发回群时为 1", "1"),
       TASK_PART,
+      v("handoff", "上一段对话留下的交接包 (agent-handoff 渲染好的一段, #877), 没有时为空", "上一段对话留下的交接包 ..."),
     ],
+  },
+  {
+    id: "agent-handoff",
+    title: "云 Agent: 接入语里的交接包",
+    group: BOT,
+    reader: "代发接入说明与桥接重置 (#811) 时拼在接入语末尾 (#877, 切点 agent.handoff.inject): 这个 Agent 在服务端存的交接包 (进度, 结论, 待办, 长期记忆), 让新对话接着做; 只进新开对话的接入语, 不进桥接转发",
+    vars: [NAME, v("updated", "交接包最后更新时间 (UTC)", "2026-12-20 17:00 UTC"), v("body", "有内容的段, 每段 ### 小标题", "### 当前进度\n做到第 3 步"), v("reset", "因重置 (#811) 新开对话时为 1", "1")],
   },
   {
     id: "agent-mention-forward",

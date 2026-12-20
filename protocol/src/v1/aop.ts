@@ -124,6 +124,43 @@ export const AOP_POINTS = {
     core: "core:palette (protocol flowPalette)",
     issue: "#819",
   },
+  // 云 Agent 自助接入与交接包 (#877): 注册放不放行与子令牌的范围权限, 分组规则, 交接包怎么存, 拼进接入语的正文; core: 在 server/src/ctx/register.ts
+  "agent.register.allow": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { parent: ctx("CtxGrant"), req: ctx("CtxRegisterReq"), now: ctx("number") },
+    output: { allow: scalar("boolean"), reason: scalar("string?"), scope: scalar("CtxScope"), perms: list("CtxPerm[]"), mention: scalar("CtxMention?") },
+    core: "core:register-within-parent (server/src/ctx/register.ts)",
+    issue: "#877",
+  },
+  "agent.register.group": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { parent: ctx("CtxGrant"), req: ctx("CtxRegisterReq") },
+    output: { group: scalar("CtxAgentGroup") },
+    core: "core:self-reported-group (server/src/ctx/register.ts)",
+    issue: "#877",
+  },
+  "agent.handoff.save": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), patch: ctx("CtxHandoffPatch"), now: ctx("number") },
+    output: { handoff: scalar("CtxHandoff") },
+    core: "core:merge-into-agent-memory (server/src/ctx/register.ts)",
+    issue: "#877",
+  },
+  "agent.handoff.inject": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), handoff: ctx("CtxHandoff?"), cause: ctx("HandoffCause") },
+    output: { text: scalar("string") },
+    core: "core:prompt-agent-handoff (server/src/ctx/register.ts)",
+    issue: "#877",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];
