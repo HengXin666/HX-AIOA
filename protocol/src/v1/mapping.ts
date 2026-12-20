@@ -60,7 +60,7 @@ export const AGENT_SESSION_STATES = ["ready", "pending", "stale"] as const;
 export type AgentSessionState = (typeof AGENT_SESSION_STATES)[number];
 export const AGENT_SESSION_STATE_LABEL: Record<AgentSessionState, string> = { ready: "已初始化", pending: "待初始化", stale: "待补说明" };
 // 初始化提示 (提示词 agent-init) 的版本: 改了要 Agent 重新知道的内容时加一, 已初始化的会话下一次派活只补增量说明 (agent-init-delta)
-export const AGENT_INIT_VERSION = 1;
+export const AGENT_INIT_VERSION = 2;
 
 // 手动产品 (Hark) 不经网关, 主人自己把 text 贴进对话; line 说贴到哪
 export type ManualPaste = { line: string; text: string };
