@@ -1,5 +1,4 @@
-import { FLOW_CHANGES, FLOW_KINDS, FLOW_OTHER, FLOW_OUTPUT_MAX, FLOW_SOURCE_TYPE, FLOW_STEPS_MAX, FLOW_THEN, ctxMention, flowKeywordHit, flowNext, flowRunOpen, flowSourceId, flowSourceName, flowSpec, flowTriggerNode, judgeExit, renderFlowText, type Envelope, type Flow, type FlowMark, type FlowNode, type FlowRun, type FlowRunState, type FlowStep, type FlowTriggerInfo } from "@hx-aioa/protocol";
-import { messageInput } from "../api-events";
+import { FLOW_CHANGES, FLOW_KINDS, FLOW_OTHER, FLOW_OUTPUT_MAX, FLOW_PASS, FLOW_SOURCE_TYPE, FLOW_STEPS_MAX, FLOW_THEN, ctxMention, flowNext, flowRunOpen, flowSpec, flowTriggerNode, renderFlowText, type Envelope, type Flow, type FlowConfirm, type FlowConfirmState, type FlowNode, type FlowRun, type FlowRunState, type FlowStep, type FlowTriggerInfo } from "@hx-aioa/protocol";
 import { isBotSource, senderUid } from "../bots";
 import type { Core } from "../core";
 import { grantMode, run, type GrantPoints } from "../ctx/grant-points";
@@ -8,7 +7,8 @@ import { TURN_KEY, turnOutput } from "../ctx/supplement";
 import { legacyText } from "../legacy";
 import { CtxReader } from "../ctx/view";
 import { groupOf } from "../store";
-import { ERR_FLOW_AGENT_GONE, ERR_FLOW_BUSY, ERR_FLOW_EMPTY, ERR_FLOW_NO_AGENT, ERR_FLOW_STORE, FLOW_NOTE_STEPS, FLOW_NOTE_TURN, FLOW_RUN_START, FLOW_STEP_DISPATCH, FLOW_STEP_DONE, flowConfirmText, flowFailText, flowNoteLoops, flowNoteOther } from "./constants";
+import { ERR_FLOW_AGENT_GONE, ERR_FLOW_BUSY, ERR_FLOW_EMPTY, ERR_FLOW_NO_AGENT, ERR_FLOW_STORE, FLOW_NOTE_STEPS, FLOW_NOTE_TURN, FLOW_RUN_START, FLOW_STEP_DISPATCH, FLOW_STEP_DONE, flowFailText, flowNoteLoops, flowNoteOther } from "./constants";
+import { confirmCard, judgeExitOf, matchTrigger, postAs, postStep } from "./flow-points";
 
 type In<P extends keyof GrantPoints> = GrantPoints[P]["in"];
 // 一次推进停在哪: 等 Agent 回合 (wait 是 @ 那条的 seq), 停在确认, 或落定
@@ -21,12 +21,12 @@ const who = (core: Core, uid: string) => {
   return u ? u.display || u.name : uid;
 };
 
-/** 以 "工作流 <名字>" 的身份往群里发一条; mark 记着是哪次运行哪一步。 */
-async function post(core: Core, flow: Flow, text: string, more: { mentions?: string[]; mark: FlowMark }): Promise<Envelope | null> {
-  const input = messageInput({ text });
-  if (typeof input === "string") return null;
-  Object.assign(input.data as object, { flow: more.mark });
-  return core.pipeline.fromInput({ ...input, channel: flow.channel, ...(more.mentions ? { mentions: more.mentions } : {}) }, { source: { id: flowSourceId(flow.id), name: flowSourceName(flow.name), type: FLOW_SOURCE_TYPE }, sourceInfo: null, by: flow.owner } as never);
+/** 等我确认那张卡的内容: 提示文字按进确认前的输入与触发渲染; by 是点了的人。 */
+function confirmOf(core: Core, flow: Flow, r: FlowRun, step: Pick<FlowStep, "node" | "output">, state: FlowConfirmState, by?: string): FlowConfirm {
+  const n = flow.graph.nodes.find((x) => x.id === step.node);
+  const s = n ? flowSpec(n) : null;
+  const text = s?.kind === "confirm" ? renderFlowText(s.text, { input: step.output ?? "", trigger: r.trigger.text }) : "";
+  return { state, owner: flow.owner, ownerName: who(core, flow.owner), text, ...(by ? { by, byName: who(core, by) } : {}) };
 }
 
 /** 写下这次推进停在哪; 停在 Agent 步骤时再把那条 @ 交给桥接转发 (先记等待再转, 回合落定一定认领得到)。 */
@@ -53,7 +53,7 @@ export async function flowProblem(core: Core, flow: Flow): Promise<string | null
 /** 落定: 写最后一次, 出错的在群里说明。 */
 async function finish(core: Core, flow: Flow, r: FlowRun, state: FlowRunState, note?: string): Promise<Halt> {
   const done: FlowRun = { ...r, state, end: Date.now(), ...(note ? { note } : {}) };
-  if (note && state === "failed") await post(core, flow, flowFailText(note), { mark: { run: r.id, node: "" } }).catch((e: unknown) => console.warn("工作流停下的说明没发出:", e));
+  if (note && state === "failed") await postAs(core, flow, flowFailText(note), { mark: { run: r.id, node: "" } }).catch((e: unknown) => console.warn("工作流停下的说明没发出:", e));
   return { run: done, wait: 0 };
 }
 
@@ -83,13 +83,14 @@ async function advance(core: Core, flow: Flow, start: FlowRun, from: string, exi
         return { run: r, wait: out.seq };
       }
       case "post": {
-        const ev = await post(core, flow, renderFlowText(s.text, { input: cur, trigger: r.trigger.text }), { mark: { run: r.id, node: n.id } });
-        add(stepOf(n, { state: "done", end: Date.now(), exit: FLOW_THEN, output: cur, ...(ev ? { seq: ev.seq } : {}) }));
+        const ev = await postStep(core, { run: r, flow, node: n.id, text: renderFlowText(s.text, { input: cur, trigger: r.trigger.text }) });
+        add(stepOf(n, { state: "done", end: Date.now(), exit: FLOW_THEN, output: cur, ...(ev.seq ? { seq: ev.seq } : {}) }));
         pin = FLOW_THEN;
         break;
       }
       case "judge": {
-        const e = judgeExit(s, cur);
+        const got = (await judgeExitOf(core, { run: r, node: n.id, spec: s, input: cur })).exit;
+        const e = got === FLOW_PASS || got === FLOW_CHANGES ? got : FLOW_OTHER;
         const loops = e === FLOW_CHANGES ? (r.loops[n.id] ?? 0) + 1 : (r.loops[n.id] ?? 0);
         r = { ...r, loops: { ...r.loops, [n.id]: loops } };
         if (e === FLOW_CHANGES && loops > s.maxLoops) {
@@ -105,8 +106,8 @@ async function advance(core: Core, flow: Flow, start: FlowRun, from: string, exi
         break;
       }
       case "confirm": {
-        const ev = await post(core, flow, flowConfirmText(who(core, flow.owner), renderFlowText(s.text, { input: cur, trigger: r.trigger.text })), { mark: { run: r.id, node: n.id } });
-        add(stepOf(n, { state: "waiting", output: cur, ...(ev ? { seq: ev.seq } : {}) }));
+        const card = await confirmCard(core, { run: r, flow, node: n.id, confirm: confirmOf(core, flow, r, { node: n.id, output: cur }, "waiting") });
+        add(stepOf(n, { state: "waiting", output: cur, ...(card.seq ? { seq: card.seq } : {}) }));
         return { run: { ...r, state: "waiting" }, wait: 0 };
       }
       case "trigger":
@@ -137,7 +138,7 @@ export const dispatchStep = (core: Core, x: In<typeof FLOW_STEP_DISPATCH>) =>
     const g = agent ? core.ctx.store.grant(agent) : null;
     if (!g) return { error: agent ? ERR_FLOW_AGENT_GONE : ERR_FLOW_NO_AGENT };
     if (g.expires <= Date.now() || !new CtxReader(core, g).sees(flow.channel) || (await grantMode(core, g)).mode !== "bridge") return { error: ERR_FLOW_AGENT_GONE };
-    const ev = await post(core, flow, `@${await botName(core, g, flow.channel)} ${text}`, { mentions: [ctxMention(g.id)], mark: { run: r.id, node, ...(session === "fresh" ? { fresh: true } : {}) } });
+    const ev = await postAs(core, flow, `@${await botName(core, g, flow.channel)} ${text}`, { mentions: [ctxMention(g.id)], mark: { run: r.id, node, ...(session === "fresh" ? { fresh: true } : {}) } });
     return ev ? { seq: ev.seq } : { error: ERR_FLOW_AGENT_GONE };
   });
 
@@ -166,8 +167,8 @@ async function settleTurn(core: Core, x: { seq: number; state: "done" | "error";
   await persist(core, h);
 }
 
-/** 停在确认的运行: 继续从确认节点往下走 (把进确认前的输入传下去)。 */
-export async function continueFlow(core: Core, r: FlowRun, flow: Flow): Promise<FlowRun> {
+/** 停在确认的运行: 卡换成 "已继续", 从确认节点往下走 (把进确认前的输入传下去); by 是点继续的人。 */
+export async function continueFlow(core: Core, r: FlowRun, flow: Flow, by: string): Promise<FlowRun> {
   const store = core.flows!;
   const i = r.steps.findIndex((s) => s.state === "waiting");
   const step = r.steps[i]!;
@@ -175,17 +176,21 @@ export async function continueFlow(core: Core, r: FlowRun, flow: Flow): Promise<
   steps[i] = { ...step, state: "done", end: Date.now(), exit: FLOW_THEN };
   const next: FlowRun = { ...r, state: "running", steps };
   if (!store.put(next, 0, { state: "waiting", wait: 0 })) return store.run(r.id) ?? r;
+  await confirmCard(core, { run: next, flow, node: step.node, confirm: confirmOf(core, flow, r, step, "continued", by) }).catch((e: unknown) => console.warn("确认卡没换成已继续:", e));
   const h = await advance(core, flow, next, step.node, FLOW_THEN, step.output ?? "").catch((e: unknown) => finish(core, flow, next, "failed", e instanceof Error ? e.message : String(e)));
   await persist(core, h);
   return h.run;
 }
 
-/** 停止: 开着的运行落定为 stopped, 在跑的那步标失败; 之后它的回合落定认领不到。 */
-export function stopFlow(core: Core, r: FlowRun, note: string): FlowRun | null {
+/** 停止: 开着的运行落定为 stopped, 在跑的那步标失败, 停在确认时卡换成 "已停止"; 之后它的回合落定认领不到。 */
+export async function stopFlow(core: Core, r: FlowRun, flow: Flow, by: string, note: string): Promise<FlowRun | null> {
   if (!flowRunOpen(r)) return null;
   const done: FlowRun = { ...r, state: "stopped", end: Date.now(), note, steps: r.steps.map((s) => (s.state === "running" || s.state === "waiting" ? { ...s, state: "failed", end: Date.now() } : s)) };
   const wait = r.steps.find((s) => s.state === "running")?.seq ?? 0;
-  return core.flows?.put(done, 0, { state: r.state, wait }) ? done : null;
+  if (!core.flows?.put(done, 0, { state: r.state, wait })) return null;
+  const asking = r.state === "waiting" ? r.steps.find((s) => s.state === "waiting" && s.kind === "confirm") : undefined;
+  if (asking) await confirmCard(core, { run: done, flow, node: asking.node, confirm: confirmOf(core, flow, r, asking, "stopped", by) }).catch((e: unknown) => console.warn("确认卡没换成已停止:", e));
+  return done;
 }
 
 /** 落库后: 人说的话 (不是机器人, 不是工作流自己发的) 含本群某个开着的工作流的关键词, 就以关键词触发它。 */
@@ -196,9 +201,9 @@ export async function flowKeyword(core: Core, ev: Envelope): Promise<void> {
   if (!flows.length) return;
   const said = legacyText(ev);
   for (const flow of flows) {
-    const t = flowTriggerNode(flow.graph);
-    if (!t || !flowKeywordHit(flowSpec(t), said)) continue;
-    const trigger: FlowTriggerInfo = { mode: "keyword", text: said, by: senderUid(core, ev) ?? "", seq: ev.seq };
+    const by = senderUid(core, ev) ?? "";
+    if (!(await matchTrigger(core, { flow, channel, seq: ev.seq, by, text: said })).hit) continue;
+    const trigger: FlowTriggerInfo = { mode: "keyword", text: said, by, seq: ev.seq };
     await startFlow(core, { flow, trigger, now: Date.now() }).catch((e: unknown) => console.warn("关键词触发工作流出错:", e));
   }
 }

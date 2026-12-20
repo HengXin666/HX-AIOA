@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowRun, type FlowSession, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicCandidate, type MappingPlace, type RepoRef } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicCandidate, type MappingPlace, type RepoRef } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -84,6 +84,13 @@ export type GrantPoints = {
   "workflow.run.start": { in: { flow: Flow; trigger: FlowTriggerInfo; now: number }; out: { run?: FlowRun; error?: string } };
   "workflow.step.dispatch": { in: { run: FlowRun; flow: Flow; node: string; agent: string; text: string; session: FlowSession }; out: { seq?: number; error?: string } };
   "workflow.step.done": { in: { run: FlowRun; node: string; state: "done" | "error"; text: string }; out: { ok: boolean; output: string } };
+  // 契约登记在协议 AOP_POINTS, core: 在 server/src/workflow/flow-points.ts: 关键词触发怎么匹配, 判断选哪个出口, 等我确认的卡 (发与换状态) 与谁能放行, 发到群, 节点库种类
+  "workflow.trigger.match": { in: { flow: Flow; channel: string; seq: number; by: string; text: string }; out: { hit: boolean } };
+  "workflow.judge.exit": { in: { run: FlowRun; node: string; spec: Extract<FlowSpec, { kind: "judge" }>; input: string }; out: { exit: string } };
+  "workflow.confirm.card": { in: { run: FlowRun; flow: Flow; node: string; confirm: FlowConfirm }; out: { seq?: number } };
+  "workflow.confirm.answer": { in: { run: FlowRun; flow: Flow; by: string; act: FlowRunAct }; out: { allowed: boolean; reason?: string } };
+  "workflow.post.send": { in: { run: FlowRun; flow: Flow; node: string; text: string }; out: { seq?: number } };
+  "workflow.node.kinds": { in: { uid: string; channel: string; kinds: FlowKindInfo[] }; out: { kinds: FlowKindInfo[] } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的, 没有卡时可给它此刻的进度 (#807)
   "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard; progress?: AgentProgress } };

@@ -1,3 +1,5 @@
+import type { FlowConfirm } from "@hx-aioa/protocol";
+
 // 独立评审节点 (#769) 的服务端常量与报错
 export const WF_START = "agent.workflow.start";
 export const WF_VERDICT = "agent.workflow.verdict";
@@ -41,5 +43,6 @@ export const FLOW_NOTE_STEPS = "走的步数到上限, 停下";
 export const flowNoteLoops = (title: string, word: string, n: number) => `「${title}」判为「${word}」已回线 ${n} 次, 到上限停下`;
 export const flowNoteOther = (title: string, pass: string, changes: string) => `「${title}」: 上一步的输出里既没有「${pass}」也没有「${changes}」, 停下`;
 export const flowNoteStopped = (who: string) => `${who} 停止了这次运行`;
-export const flowConfirmText = (who: string, text: string) => `等 ${who} 确认${text ? `: ${text}` : ""}。在工作流的运行记录里点 继续 或 停止`;
+export const flowConfirmText = (c: FlowConfirm) =>
+  c.state === "waiting" ? `等 ${c.ownerName} 确认${c.text ? `: ${c.text}` : ""}。点这张卡上的 继续 或 停止` : `${c.byName ?? c.ownerName} ${c.state === "continued" ? "点了继续" : "停止了这次运行"}${c.text ? `: ${c.text}` : ""}`;
 export const flowFailText = (note: string) => `运行停下: ${note}`;

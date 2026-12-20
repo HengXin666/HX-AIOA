@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FLOW_SOURCE_TYPE, ctxMention, flowNext, flowSpec, judgeExit, parseFlowGraph, renderFlowText, type CtxGrantTarget, type EventInput, type FlowGraph, type FlowItem, type MsgCardPart, type Project } from "@hx-aioa/protocol";
+import { FLOW_SOURCE_TYPE, ctxMention, flowConfirmOf, flowNext, flowSpec, judgeExit, parseFlowGraph, renderFlowText, type CtxGrantTarget, type EventInput, type FlowGraph, type FlowItem, type MsgCardPart, type Project } from "@hx-aioa/protocol";
 import { messageInput } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CtxService } from "../src/ctx/service";
@@ -206,12 +206,19 @@ test("关键词触发, 等我确认停住后继续, 停止后迟到的回合不�
   const run = t.runOf(id);
   assert.equal(run.state, "waiting", "停在等我确认");
   assert.equal(run.trigger.by, PEER);
-  assert.match(legacyText(t.fromFlow().at(-1)!), /^等 u_in 确认: 看一眼/);
+  const card = t.fromFlow().at(-1)!;
+  assert.match(legacyText(card), /^等 u_in 确认: 看一眼。点这张卡上的 继续 或 停止/);
+  const asked = flowConfirmOf(card.kind === "event" ? card.data.flow : null);
+  assert.deepEqual(asked && [asked.run, asked.node, asked.confirm.state, asked.confirm.owner], [run.id, "c", "waiting", ISSUER], "群里是一张带按钮的确认卡, 记着运行与能点的人");
   await t.say(PEER, "开工 再来");
   assert.equal(t.flows.runs(id, 5).length, 1, "同一工作流同时只跑一次");
   assert.equal((await t.req(memberWho(PEER), "POST", `/api/v1/flow-runs/${run.id}/continue`)).status, 403, "只有创建者点继续");
   assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flow-runs/${run.id}/continue`)).status, 200);
   await tick();
+  const cards = t.group().filter((e) => e.id === card.id);
+  assert.equal(cards.length, 1, "卡同 id 重发, 群里只留一张");
+  const done = flowConfirmOf(cards[0]!.kind === "event" ? cards[0]!.data.flow : null);
+  assert.deepEqual(done && [done.confirm.state, done.confirm.by], ["continued", ISSUER], "点了继续, 卡换成已继续");
   assert.equal(legacyText(t.fromFlow().at(-1)!), "@开发 开工: 修登录");
   assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flow-runs/${run.id}/stop`)).status, 200);
   assert.equal(t.runOf(id).state, "stopped");
@@ -219,6 +226,42 @@ test("关键词触发, 等我确认停住后继续, 停止后迟到的回合不�
   await t.reply(1, "做完了");
   assert.equal(t.fromFlow().length, n, "停止后迟到的回合不推进");
   assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flow-runs/${run.id}/stop`)).status, 409, "落定的不能再停");
+});
+
+test("等我确认停住时点停止: 卡换成已停止; 切点可放宽谁能放行, 可改关键词怎么匹配", async () => {
+  const t = setup();
+  const graph = { nodes: [node("trigger", "wf.trigger", { mode: "keyword", keyword: "开工" }), node("c", "wf.confirm"), node("p", "wf.post", { text: "放行了" })], edges: [edge("trigger", "then", "c"), edge("c", "then", "p")] };
+  const id = await t.make(graph);
+  await t.say(PEER, "开工");
+  const run = t.runOf(id);
+  assert.equal((await t.req(memberWho(ISSUER), "POST", `/api/v1/flow-runs/${run.id}/stop`)).status, 200);
+  const card = t.fromFlow().find((e) => e.kind === "event" && flowConfirmOf(e.data.flow));
+  const c = flowConfirmOf(card?.kind === "event" ? card.data.flow : null);
+  assert.equal(c?.confirm.state, "stopped");
+  assert.match(legacyText(card!), /^u_in 停止了这次运行/);
+  // 插件切面: 群里谁都能放行; 正文以 "go" 开头也算触发
+  const aspects: Record<string, unknown[]> = {
+    "workflow.confirm.answer": [{ plugin: "x", run: async () => ({ allowed: true }) }],
+    "workflow.trigger.match": [{ plugin: "x", run: async (x: { text: string }, next: () => Promise<{ hit: boolean }>) => (x.text.startsWith("go") ? { hit: true } : next()) }],
+  };
+  const base = (t.core as unknown as { l2a: { aspects: (p: string) => unknown[] } }).l2a.aspects;
+  Object.assign(t.core, { l2a: { aspects: (p: string) => aspects[p] ?? base(p) } });
+  await t.say(PEER, "go 修登录");
+  const run2 = t.runOf(id);
+  assert.notEqual(run2.id, run.id, "切面改了匹配, 关键词以外也触发");
+  assert.equal((await t.req(memberWho(PEER), "POST", `/api/v1/flow-runs/${run2.id}/continue`)).status, 200, "切面放宽后群成员也能点继续");
+  await tick();
+  assert.equal(legacyText(t.fromFlow().at(-1)!), "放行了");
+});
+
+test("节点库种类经切点下发: core 除触发外每种一项, 插件可删减", async () => {
+  const t = setup();
+  const id = await t.make({ nodes: [node("trigger", "wf.trigger")], edges: [] });
+  const kinds = (await t.req(memberWho(ISSUER), "GET", `/api/v1/flows/${id}`)).body.kinds as { type: string }[];
+  assert.deepEqual(kinds.map((k) => k.type), ["wf.agent", "wf.judge", "wf.post", "wf.confirm"]);
+  Object.assign(t.core, { l2a: { aspects: (p: string) => (p === "workflow.node.kinds" ? [{ plugin: "x", run: async (x: { kinds: { type: string }[] }, next: (y: unknown) => Promise<unknown>) => next({ ...x, kinds: x.kinds.filter((k) => k.type !== "wf.judge") }) }] : []) } });
+  const fewer = (await t.req(memberWho(ISSUER), "GET", `/api/v1/flows/${id}`)).body.kinds as { type: string }[];
+  assert.deepEqual(fewer.map((k) => k.type), ["wf.agent", "wf.post", "wf.confirm"]);
 });
 
 test("起跑前检查: 没连节点, Agent 没选或不在本群都 409", async () => {

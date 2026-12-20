@@ -231,9 +231,27 @@ export type FlowStepState = "running" | "waiting" | "done" | "failed";
 export type FlowStep = { node: string; kind: FlowKind; title: string; state: FlowStepState; at: number; end?: number; agent?: string; seq?: number; exit?: string; output?: string; note?: string };
 export type FlowTriggerInfo = { mode: FlowTriggerMode; text: string; by: string; seq?: number };
 export type FlowRun = { id: string; flow: string; name: string; channel: string; trigger: FlowTriggerInfo; state: FlowRunState; steps: FlowStep[]; loops: Record<string, number>; at: number; end?: number; note?: string };
+// 等我确认的卡 (#819): owner 是能点的人 (创建者, 切点 workflow.confirm.answer 可改), by 是点了的人
+export const FLOW_CONFIRM_STATES = ["waiting", "continued", "stopped"] as const;
+export type FlowConfirmState = (typeof FLOW_CONFIRM_STATES)[number];
+export type FlowConfirm = { state: FlowConfirmState; owner: string; ownerName: string; text: string; by?: string; byName?: string };
+export const FLOW_CONFIRM_DEDUPE_PREFIX = "flow-confirm:";
+export const flowConfirmKey = (run: string, node: string): string => `${FLOW_CONFIRM_DEDUPE_PREFIX}${run}:${node}`;
+// 节点库一项 (切点 workflow.node.kinds): 种类, 标题, 一句说明
+export type FlowKindInfo = { type: FlowNodeType; title: string; hint: string };
+export const FLOW_KIND_HINT: Record<FlowNodeType, string> = {
+  "wf.trigger": "手动运行或群里有人说关键词",
+  "wf.agent": "在群里 @ 一个云 Agent, 带上提示词",
+  "wf.judge": "看上一步的回复走 通过 / 需改",
+  "wf.post": "把一段文字发进群",
+  "wf.confirm": "停住, 群里出一张卡, 你点 继续 或 停止",
+};
+/** 节点库的默认项 (切点 workflow.node.kinds 的 core:): 触发每张图只有一个, 不在库里。 */
+export const flowPalette = (): FlowKindInfo[] => FLOW_NODE_TYPES.filter((t) => t !== FLOW_TRIGGER).map((t) => ({ type: t, title: FLOW_KINDS[t].title, hint: FLOW_KIND_HINT[t] }));
+
 export type FlowItem = Flow & { trigger: FlowTriggerMode; keyword?: string; canEdit: boolean; last?: Pick<FlowRun, "id" | "state" | "at" | "end"> };
 export type FlowsResp = { flows: FlowItem[] };
-export type FlowResp = { flow: FlowItem; runs: FlowRun[] };
+export type FlowResp = { flow: FlowItem; runs: FlowRun[]; kinds?: FlowKindInfo[] };
 
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const text = (v: unknown, fallback: string): string => (typeof v === "string" ? v.slice(0, FLOW_TEXT_MAX) : fallback);
@@ -321,6 +339,15 @@ export const renderFlowText = (tpl: string, vars: { input: string; trigger: stri
 
 /** 关键词触发: 消息正文含关键词 (关键词非空)。 */
 export const flowKeywordHit = (spec: FlowSpec, said: string): boolean => spec.kind === "trigger" && spec.mode === "keyword" && !!spec.keyword && said.includes(spec.keyword);
+
+/** 消息 data.flow 读成确认卡: 认不出的当没有。 */
+export function flowConfirmOf(v: unknown): { run: string; node: string; confirm: FlowConfirm } | null {
+  const m = objOf(v);
+  const c = m && objOf(m.confirm);
+  if (!m || !c || !str(m.run, 200) || !str(m.node, 200) || !(FLOW_CONFIRM_STATES as readonly unknown[]).includes(c.state) || !str(c.owner, 200)) return null;
+  const opt = (k: string) => (typeof c[k] === "string" ? { [k]: c[k] as string } : {});
+  return { run: m.run, node: m.node, confirm: { state: c.state as FlowConfirmState, owner: c.owner, ownerName: typeof c.ownerName === "string" ? c.ownerName : c.owner, text: typeof c.text === "string" ? c.text : "", ...opt("by"), ...opt("byName") } };
+}
 
 /** 运行开着 (还会变)。 */
 export const flowRunOpen = (r: Pick<FlowRun, "state">): boolean => FLOW_RUN_OPEN.includes(r.state);

@@ -6,6 +6,7 @@ import { ApiFail, json } from "../http";
 import { bad, body, idParam, isIn, uidOf } from "../projects/access";
 import { ERR_FLOW_GONE, ERR_FLOW_NAME, ERR_FLOW_OFF, ERR_FLOW_OWNER, ERR_FLOW_RUN_GONE, ERR_FLOW_RUN_STATE, ERR_FLOW_STORE, flowNoteStopped } from "./constants";
 import type { FlowStore } from "./flow-store";
+import { answerConfirm, nodeKinds } from "./flow-points";
 import { continueFlow, flowProblem, startFlow, stopFlow } from "./flow-run";
 
 // 用户工作流 (#819) 的接口: 只有创建者改 (保存, 开关, 删除, 运行, 停止, 继续), 看得到那个群的人能看; 页面打开时取一次, 不轮询
@@ -68,9 +69,10 @@ async function create(c: ReqCtx): Promise<Response> {
   return json({ flow: itemOf(store, flow, uid), runs: [] } satisfies FlowResp);
 }
 
-function read(c: ReqCtx): Response {
+async function read(c: ReqCtx): Promise<Response> {
   const { store, flow, uid } = seen(c);
-  return json({ flow: itemOf(store, flow, uid), runs: store.runs(flow.id, FLOW_RUNS_SHOWN) } satisfies FlowResp);
+  const { kinds } = await nodeKinds(c.core, { uid, channel: flow.channel });
+  return json({ flow: itemOf(store, flow, uid), runs: store.runs(flow.id, FLOW_RUNS_SHOWN), kinds } satisfies FlowResp);
 }
 
 async function save(c: ReqCtx): Promise<Response> {
@@ -116,10 +118,11 @@ async function act(c: ReqCtx): Promise<Response> {
   const what = c.params[1];
   const flow = r && store.flow(r.flow);
   if (!r || !flow || (flow.owner !== uid && !canRead(c.core, c.who, flow.channel))) throw gone(ERR_FLOW_RUN_GONE);
-  if (flow.owner !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FLOW_OWNER);
   if (!isIn(FLOW_RUN_ACTS, what)) throw gone(ERR_FLOW_RUN_GONE);
+  const ok = await answerConfirm(c.core, { run: r, flow, by: uid, act: what });
+  if (!ok.allowed) throw new ApiFail(403, CODE_FORBIDDEN, ok.reason ?? ERR_FLOW_OWNER);
   const u = c.core.users.get(uid);
-  const out = what === "stop" ? stopFlow(c.core, r, flowNoteStopped(u ? u.display || u.name : uid)) : r.state === "waiting" ? await continueFlow(c.core, r, flow) : null;
+  const out = what === "stop" ? await stopFlow(c.core, r, flow, uid, flowNoteStopped(u ? u.display || u.name : uid)) : r.state === "waiting" ? await continueFlow(c.core, r, flow, uid) : null;
   if (!out) throw conflict(ERR_FLOW_RUN_STATE);
   return json({ run: out });
 }

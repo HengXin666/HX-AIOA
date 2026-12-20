@@ -2,6 +2,7 @@ import { feedText, parseFeed, type FeedData } from "./feed";
 import type { BundleInfo, MsgCard } from "./chat-ext";
 import type { FileRef } from "./files";
 import type { ActTarget, LiveInfo, RemindInfo } from "./live";
+import type { FlowConfirm } from "./workflow";
 import type { MailInfo } from "./mail";
 import type { NavTarget } from "./nav";
 import {
@@ -66,7 +67,8 @@ export type EventData = {
   // 群流里的议题卡与结论消息 (#830, topic.ts): 只由服务端填写, 卡随议题改动同 id 重发
   topic?: Topic;
 };
-export type FlowMark = { run: string; node: string; fresh?: boolean };
+// confirm (#819): 等我确认节点在群里那张卡, 放行后同 id 重发换状态
+export type FlowMark = { run: string; node: string; fresh?: boolean; confirm?: FlowConfirm };
 export type ReportData = {
   title: string;
   summary?: string;
