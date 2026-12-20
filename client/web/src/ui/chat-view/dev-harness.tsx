@@ -234,6 +234,11 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
   "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }],
   "e-patrol": [{ id: "agent:k1", name: "构建机器人", state: "delivered" }],
+  // &conv: 根下挂着谁的回复, 谁就是已回复 (没有 "送达失败" 底下却有回复的自相矛盾)
+  "e-conv": [
+    { id: "ctx:ctx_grok", name: "Grok", state: "replied", reason: MENTION_REASON.replied },
+    ...(CONV === "multi" ? [{ id: "ctx:ctx_codex", name: "Codex", state: "replied", reason: MENTION_REASON.replied }] : []),
+  ],
 };
 const GROK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
@@ -328,7 +333,7 @@ function route(url: URL, init?: RequestInit): unknown {
   const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
   if (status) {
     const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
-    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? [] };
+    return { items: DELIVERY[CONV !== null ? "e-conv" : m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? [] };
   }
   if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {

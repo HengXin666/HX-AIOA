@@ -298,6 +298,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 工作流 (#819) 以创建者的账号发, 但说话的是工作流, 不算我发的
   const mineOf = (m: Message) => Boolean(me && m.by === me.id && m.source.type !== FLOW_SOURCE_TYPE);
   const nameOf = (m: Message) => (m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m);
+  // 线程里引用根的那条不再画引用块 (根就在这串正上方, #861), 同一个根下各串样子一致
+  const unquoted = (x: Message): Message => {
+    const { reply, ...rest } = x;
+    void reply;
+    return rest;
+  };
   // 一条消息照群流画 (桥接线程里的也是, #861): 选择态 (#832) 起点之前淡显, 起点及之后能收的带勾选框
   const draw = (m: Message, head: boolean, folded?: readonly Message[]) => {
     const inPick = pick && cands.includes(m.seq) && m.seq >= pick.anchor;
@@ -398,7 +404,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                     )}
                     {draw(m, head, folded)}
                     {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mineOf(m)} open={openTodo} />}
-                    {under && <BridgeReplies list={under} open={bridge.open} onToggle={bridge.toggle} name={(id) => nameOf(under.flatMap((t) => t.replies).map((s) => bySeq.get(s)).find((x) => x?.source.id === id) ?? m)} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} />}
+                    {under && <BridgeReplies list={under} open={bridge.open} onToggle={bridge.toggle} name={(id) => nameOf(under.flatMap((t) => t.replies).map((s) => bySeq.get(s)).find((x) => x?.source.id === id) ?? m)} draw={(s) => { const x = bySeq.get(s); return x && draw(x.reply?.seq === m.seq ? unquoted(x) : x, true); }} />}
                   </Fragment>
                 );
               })}

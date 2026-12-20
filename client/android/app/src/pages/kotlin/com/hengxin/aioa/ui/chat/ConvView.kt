@@ -54,12 +54,12 @@ fun ConvView(segs: List<ConvSeg>, fg: Color, modifier: Modifier = Modifier) = Po
 }
 
 /**
- * 切点 ui.chat.message.fold-into-card (#861, 同 Web BridgeReplies): 根下一串回复上方的开合行, 居中幽灵小按钮 (同 TurnFoldRow 的样子);
+ * 切点 ui.chat.message.fold-into-card (#861, 同 Web BridgeReplies): 根下一串回复上方的开合行, 画在线程块里 (随那条缩进, 竖线左边), 靠左的幽灵小按钮;
  * 文案是 MsgConv.fold 的 "展开前面 N 条" / "收起", 一条 @ 了几个 Agent 时带名字 (MsgConv.threadFoldLine)。
  */
 @Composable
 fun ThreadFoldRow(label: String, open: Boolean, onToggle: () -> Unit) = Point(MsgConv.INTO_CARD_POINT) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.CenterStart) {
         HxButton(label, onToggle, variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs, icon = if (open) "chevron-down" else "chevron-right")
     }
 }

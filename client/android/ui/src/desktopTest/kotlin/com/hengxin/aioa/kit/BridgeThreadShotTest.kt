@@ -28,7 +28,7 @@ import com.hengxin.aioa.ui.chat.ThreadFoldRow
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 
-// 桥接线程 (#861, 同 Web &conv / &conv=multi): 根 (我 @ 它的那条) 留在原位, 补充与回复挂在根下, 每条是普通消息 (长按菜单同群流), 默认只露最新一条; 排法与 App GroupRoom.sync 同 (协议 bridgeConvs / convFold)
+// 桥接线程 (#861, 同 Web &conv / &conv=multi): 根 (我 @ 它的那条) 留在原位, 补充与回复挂在根下 (缩进 + 从根引下来的竖线, 开合行在块里), 每条是普通消息 (长按菜单同群流), 默认只露最新一条; 排法与 App GroupRoom.sync 同 (协议 bridgeConvs / convFold)
 private const val W = 412
 private const val H = 915
 private const val SCALE = 2f
@@ -67,37 +67,45 @@ private val MULTI = listOf(
 )
 
 // 同 App GroupRoom.sync: 被挂进线程的不在原位, 根后面依次是各 Agent 的一串 (开合行画在串里第一条露出的那条上)
-private fun arrange(list: List<M>, open: Set<String>): Pair<List<ChatMsg>, Map<String, Pair<String, String>>> {
+private class Arranged(val msgs: List<ChatMsg>, val rows: Map<String, Pair<String, String>>, val thread: Set<String>)
+
+private fun arrange(list: List<M>, open: Set<String>): Arranged {
     val all = list.associateBy { it.seq }
     val b = MsgConv.bridgeConvs(list.map { ConvMsg(it.seq, it.seq * 60_000, it.who == ME, it.who.id, it.mentions, it.reply) })
     val out = ArrayList<ChatMsg>()
     val rows = HashMap<String, Pair<String, String>>()
+    val thread = HashSet<String>()
     list.filter { it.seq !in b.hidden }.forEach { m ->
         out += msgOf(m, all)
         val under = b.threads[m.seq].orEmpty()
         under.forEach { t ->
             val f = MsgConv.fold(t.replies.size, t.key in open)
             t.replies.drop(f.from).forEachIndexed { i, s ->
-                val x = msgOf(all.getValue(s), all)
+                // 引用根的那条不画引用块 (根就在这串正上方, 同 App GroupRoom.sync)
+                val x = msgOf(all.getValue(s), all).let { if (all.getValue(s).reply == m.seq) it.copy(replyTo = null, quote = null) else it }
+                thread += x.id
                 if (i == 0) f.toggle?.let { rows[x.id] = t.key to MsgConv.threadFoldLine(it, all.getValue(t.replies.last { r -> all.getValue(r).who.id == t.agent }).who.name, under.size > 1) }
                 out += x
             }
         }
     }
-    return out to rows
+    return Arranged(out, rows, thread)
 }
 
 @Composable
 private fun ThreadRoom(list: List<M>, opened: Set<String> = emptySet(), menu: String? = null) {
     var open by remember { mutableStateOf(opened) }
     val room = remember { ChatRoomState(ME) { "20:30" } }
-    val (msgs, rows) = remember(open) { arrange(list, open) }
+    val a = remember(open) { arrange(list, open) }
+    val msgs = a.msgs
+    val rows = a.rows
     LaunchedEffect(msgs) { room.messages.clear(); room.messages.addAll(msgs); if (menu != null) room.menuFor = menu }
     val h = object : ChatRoomHandler {
         override suspend fun send(msg: ChatMsg) = true
         override fun avatar(who: Who): @Composable (Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) }
         // 同 App GroupHandler.actions 里与这条有关的几项 (复制, 选择文本, 回复由 ChatRoom 内置)
         override fun actions(msg: ChatMsg) = listOf(ChatAction("forward", "转发") {}, ChatAction("star", "收藏") {}, ChatAction("undo-2", "撤回") {}, ChatAction("trash-2", "删除", danger = true) {})
+        override fun inThread(msg: ChatMsg) = msg.id in a.thread
         override fun before(msg: ChatMsg): (@Composable () -> Unit)? = rows[msg.id]?.let { (key, label) -> { ThreadFoldRow(label, key in open) { open = if (key in open) open - key else open + key } } }
     }
     ChatRoom(room, h, "HX-AIOA 反馈", count = 6)

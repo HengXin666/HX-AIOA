@@ -57,17 +57,18 @@ export function useBridge(items: readonly Message[] | undefined, me: string | un
 
 /**
  * 切点 ui.chat.message.fold-into-card 的界面 (#861, core 是协议 bridgeConvs): 根 (我 @ 它的那条) 照常画在原位, 下面挂各 Agent 的一串; 每条都是普通消息 (draw, 附件, 菜单, 跳转同群流);
- * 一串里默认只露最新一条, 上方开合行 (切点 ui.message.card.fold, core 协议 convFold) "展开前面 N 条" / "收起"; 一条 @ 了几个 Agent 时开合行带名字 (协议 threadFoldLine)。
+ * 根下的一串画成一块 (左缩进 + 竖线, 开合行在块里), 与群流分得开; 一串里默认只露最新一条, 上方开合行 (切点 ui.message.card.fold, core 协议 convFold) "展开前面 N 条" / "收起"; 一条 @ 了几个 Agent 时开合行带名字 (协议 threadFoldLine)。
  */
 export function BridgeReplies({ list, open, onToggle, name, draw }: { list: readonly BridgeThread[]; open: ReadonlySet<string>; onToggle: (key: string) => void; name: (agent: string) => string; draw: (seq: number) => ReactNode }) {
   return list.map((t) => {
     const key = threadKey(t);
     const f = convFold(t.replies.length, open.has(key));
     return (
-      <Fragment key={key}>
+      // 一串包成一块 (同 Slack / 飞书 / Discord 的线程): 左缩进, 从根头像下引一条竖线到这串最后一条, 开合行在块里; 只有一条回复也一样, 块结束后群流照常
+      <div key={key} className="ml-3.5 min-w-0 border-l-2 border-border pl-3" data-thread-block={key}>
         {f.toggle && (
-          <div className="flex min-w-0 justify-center px-4 py-1" data-point={FOLD_INTO_CARD_POINT} data-thread={key}>
-            <Button variant="ghost" size="xs" className="max-w-full min-w-0 text-sem-text-muted" data-point={CARD_FOLD_POINT} aria-expanded={open.has(key)} onClick={() => onToggle(key)} data-conv-toggle="">
+          <div className="flex min-w-0 justify-start py-0.5" data-point={FOLD_INTO_CARD_POINT} data-thread={key}>
+            <Button variant="ghost" size="xs" className="-ml-1.5 max-w-full min-w-0 text-sem-text-muted" data-point={CARD_FOLD_POINT} aria-expanded={open.has(key)} onClick={() => onToggle(key)} data-conv-toggle="">
               <KitChevron open={open.has(key)} />
               <span className="truncate">{threadFoldLine(f.toggle, name(t.agent), list.length > 1)}</span>
             </Button>
@@ -76,7 +77,7 @@ export function BridgeReplies({ list, open, onToggle, name, draw }: { list: read
         {t.replies.slice(f.from).map((s) => (
           <Fragment key={s}>{draw(s)}</Fragment>
         ))}
-      </Fragment>
+      </div>
     );
   });
 }
