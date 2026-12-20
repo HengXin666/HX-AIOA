@@ -1,4 +1,4 @@
-import { CTX_TOGGLE, CTX_TOGGLE_SUB, DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest } from "@hx-aioa/protocol";
+import { CTX_TOGGLE, CTX_TOGGLE_SUB, SCOPE_READ_TOGGLE, SCOPE_READ_TOGGLE_SUB, DIGEST_KINDS, NOVICE_WORKSPACE_ID, PATH_CHAT, PATH_CHAT_INVITES, PATH_CHAT_MEMBER, PATH_CHAT_MESSAGES, type ChatMeta, type ChatPatch, type RoomInviteCreated, type RoomInviteRequest, parseRepo, repoLabel, repoSourceLine, REPO_TEXT, TOPIC_URL_MAX } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
@@ -13,6 +13,7 @@ import { chats, titleOf } from "../../../core/chats";
 import { projectKeyOf, useProjects } from "../../../core/projects";
 import { UNSORTED_PROJECT } from "../../../core/projects-const";
 import { KitBlock, KitRow, KitRowGroup, KitConfirm, KitInlineEdit } from "../../kit";
+import { GitRepoIcon, REPO_POINT } from "../RepoChip";
 import { canEditProfile, settingItems, settingsTitle, type DangerItem, type InfoWho, type SettingItem } from "./model";
 
 // 群信息页的子页 (#412): 群资料, 群管理, 邀请成员, 以及页底的危险操作; 权限只看 model.ts 的可见性函数
@@ -20,6 +21,15 @@ const err = (e: unknown) => kitToast.error(e instanceof Error ? e.message : Stri
 const patch = (channel: string, p: ChatPatch) => chats.patch(channel, p).catch(err);
 const UNSET = "未设置";
 const NOTICE_MAX = 2000;
+const repoHint = (meta: ChatMeta): string => {
+  const inherit = meta.repoInherit;
+  if (!inherit) return "开议题时自动带进关联, 清空即去掉";
+  return meta.repo ? `已覆盖继承的 ${repoLabel(inherit.url)} (${repoSourceLine(inherit)}), 清空回到它` : `${repoSourceLine(inherit)}, ${REPO_TEXT.overrideHint}`;
+};
+const repoError = (v: string): string | null => {
+  const r = parseRepo(v.trim());
+  return r.ok ? null : "填 http(s) 开头的仓库地址";
+};
 
 function ToggleRow({ title, sub, on, set }: { title: string; sub?: string; on: boolean; set: (v: boolean) => void }) {
   return (
@@ -69,20 +79,22 @@ export function SettingsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
     typing: <ToggleRow key="typing" title={`显示 "正在输入"`} sub="输入框上方显示谁在输入" on={!meta.hideTyping} set={(v) => patch(ch, { hideTyping: !v })} />,
     feed: <ToggleRow key="feed" title="信息流展示" sub="按卡片流展示推送, 不按聊天气泡" on={meta.view === "feed"} set={(v) => patch(ch, { view: v ? "feed" : "chat" })} />,
     ctx: <ToggleRow key="ctx" title={CTX_TOGGLE} sub={CTX_TOGGLE_SUB} on={meta.ctx !== false} set={(v) => patch(ch, { ctx: v })} />,
+    scopeRead: <ToggleRow key="scopeRead" title={SCOPE_READ_TOGGLE} sub={SCOPE_READ_TOGGLE_SUB} on={meta.scopeRead !== false} set={(v) => patch(ch, { scopeRead: v })} />,
   };
   return (
-    <KitBlock title={settingsTitle(who)} icon={<ShieldCheck />} hint={who.dm ? undefined : "群主与管理员可改, 对所有成员生效"}>
+    <KitBlock title={settingsTitle(who)} icon={<ShieldCheck />} hint={who.dm ? undefined : settingItems(who).includes("scopeRead") ? "对所有成员生效; Agent 读取的两项只有群主能改" : "群主与管理员可改, 对所有成员生效"}>
       <KitRowGroup empty={false}>{settingItems(who).map((s) => rows[s])}</KitRowGroup>
     </KitBlock>
   );
 }
 
 // 群名与群公告就地改 (#535): 点值就变成输入框, 规则同 KitInlineEdit
-function Field({ label, value, multiline, edit, onSave }: { label: string; value: string; multiline?: boolean; edit: boolean; onSave: (v: string) => Promise<unknown> }) {
+function Field({ label, value, multiline, edit, onSave, clearable, maxLength, validate, hint, point, placeholder, lead }: { label: string; value: string; multiline?: boolean; edit: boolean; onSave: (v: string) => Promise<unknown>; clearable?: boolean; maxLength?: number; validate?: (v: string) => string | null; hint?: string; point?: string; placeholder?: string; lead?: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <KitInlineEdit label={label} value={value} placeholder={UNSET} multiline={multiline} allowEmpty={multiline} maxLength={multiline ? NOTICE_MAX : undefined} disabled={!edit} onSave={onSave} optimistic className="text-sm text-foreground" />
+    <div className="flex min-w-0 flex-col gap-1" data-point={point}>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">{lead}{label}</p>
+      <KitInlineEdit label={label} value={value} placeholder={placeholder ?? UNSET} multiline={multiline} allowEmpty={multiline || clearable} maxLength={maxLength ?? (multiline ? NOTICE_MAX : undefined)} validate={validate} disabled={!edit} onSave={onSave} optimistic className="text-sm text-foreground" />
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -96,6 +108,8 @@ export function ProfilePage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
       <div className="flex flex-col gap-5">
         <Field label="群聊名称" value={titleOf(meta)} edit={edit} onSave={(v) => chats.patch(ch, { title: v })} />
         <Field label="群公告" value={meta.notice ?? ""} multiline edit={edit} onSave={(v) => chats.patch(ch, { notice: v })} />
+        {/* 群的 Git 项目 (#832 #845, 切点 ui.chat.group.repo): 没填时灰显映射的 hxoa 工作区继承来的仓库与来源, 填了覆盖; 开议题时自动带进关联 */}
+        <Field label="Git 项目" lead={<GitRepoIcon className="size-3.5" />} value={meta.repo ?? ""} placeholder={meta.repoInherit?.url} clearable maxLength={TOPIC_URL_MAX} validate={repoError} hint={repoHint(meta)} point={REPO_POINT.group} edit={edit} onSave={(v) => chats.patch(ch, { repo: v.trim() })} />
       </div>
     </KitBlock>
   );

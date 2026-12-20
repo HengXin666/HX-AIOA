@@ -9,9 +9,9 @@ import type { ChatView } from "./mail";
 
 export const CORE_SKILL = "hx-aioa";
 // 必须和 skills/hx-aioa/manifest.json 的 version 一致 (check:plugins 校验)
-export const CORE_SKILL_VERSION = "9.1";
+export const CORE_SKILL_VERSION = "10.7";
 // 接入语钉死的命令行版本: 必须与 cli/package.json, 核心 skill manifest.json 的 cli 一致 (check:plugins 校验)
-export const CLI_VERSION = "0.7.7";
+export const CLI_VERSION = "0.9.0";
 // 官方 release (#166): 命令行 cli-v<版本>/hxaioa.mjs, skill skill-<id>-v<版本>/<id>.skill.json, 各带一份 SHA256SUMS
 export const GITHUB_BASE = "https://github.com";
 export const CLI_FILE = "hxaioa.mjs";
@@ -69,7 +69,8 @@ export type AgentBrief = {
 export type AgentPending = Envelope & { mentioned?: true };
 // replan: 建议今天重算定时 (agent-plan.ts), 空闲时命令行以退出码 11 交给 Agent, 宿主允许改定时才采用
 // GET next?update=1: hxaioa update 用, 大版本过了兼容期也给简报 (不给待处理消息), 好让 Agent 自己更新
-export type AgentNext = { pending: AgentPending[]; head: number; cursor: number; briefVersion: string; brief?: AgentBrief; memory?: string; replan?: true };
+// workspaces: 群映射的全部工作区, 渲染好的一段 (提示词 agent-workspaces, #700), 没有映射不带
+export type AgentNext = { pending: AgentPending[]; head: number; cursor: number; briefVersion: string; brief?: AgentBrief; memory?: string; replan?: true; workspaces?: string };
 // POST done 与 POST /messages 的 covers: 把这些 seq 记为已处理
 export type AgentDoneInput = { seqs: number[] };
 export type AgentDoneResult = { cursor: number; left: number };

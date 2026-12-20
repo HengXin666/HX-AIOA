@@ -1,6 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ChevronRight, CircleDot, ExternalLink, Hourglass, MessageCircleQuestion, Play, Square, SquareTerminal } from "lucide-react";
 import { AgentIcon } from "../../../kit";
+import { NavLink } from "../../../../app/nav-link";
 import { AnimatePresence, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
 import { useState, type ReactNode } from "react";
@@ -16,7 +17,7 @@ const RESULT_PREVIEW = 4000;
 type Act = (m: string, p?: object) => Promise<WfRun>;
 
 /** 运行详情: 头部 (状态, 进度环, 触发来源), 等回答的问题卡, 竖向步骤轨 (节点 + 连线, 走过的连线着色), 继续 / 取消 */
-export function RunDetail({ host, run, err, onRetry, act, onBack }: { host: string; run: WfRun | null; err: string; onRetry: () => void; act: Act; onBack?: () => void }) {
+export function RunDetail({ host, run, err, onRetry, act, backHref }: { host: string; run: WfRun | null; err: string; onRetry: () => void; act: Act; backHref?: string }) {
   const [busy, setBusy] = useState("");
   if (err) return <KitError size="page" title="读不到这次运行" reason={err} onRetry={onRetry} />;
   if (!run) return <DetailSkeleton />;
@@ -37,9 +38,11 @@ export function RunDetail({ host, run, err, onRetry, act, onBack }: { host: stri
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
       <header className="flex items-start gap-3">
-        {onBack && (
-          <Button size="icon-sm" variant="ghost" aria-label="返回列表" onClick={onBack}>
-            <ArrowLeft />
+        {backHref && (
+          <Button asChild size="icon-sm" variant="ghost" aria-label="返回列表">
+            <NavLink href={backHref}>
+              <ArrowLeft />
+            </NavLink>
           </Button>
         )}
         <ProgressRing done={done} total={total} status={run.status} size={44} />

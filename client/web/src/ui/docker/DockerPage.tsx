@@ -75,13 +75,13 @@ export default function DockerPage({ narrow = false }: { narrow?: boolean }) {
     </div>
   );
   const detail = cur ? (
-    <DockerDetail dk={view!.dk} c={cur} live={list.live} onExec={() => nav("res", "term", subject, "exec", cur.name)} onChanged={() => void list.load()} />
+    <DockerDetail dk={view!.dk} c={cur} live={list.live} execHref={link("res", "term", subject, "exec", cur.name)} onChanged={() => void list.load()} />
   ) : (
     <KitQuiet icon={cid && list.data ? <Container /> : <MousePointerClick />}>{cid && list.data ? "这个容器已经不在了" : "在左边选一个容器看详情"}</KitQuiet>
   );
   const detailPane = (
     <div className="flex h-full min-h-0 flex-col">
-      {narrow && <PageHeader title={cur?.service ?? cur?.name ?? WHAT} sub={host?.name} back={() => nav("res", "docker", subject)} />}
+      {narrow && <PageHeader title={cur?.service ?? cur?.name ?? WHAT} sub={host?.name} back={link("res", "docker", subject)} />}
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col p-4">{detail}</div>
       </div>

@@ -8,9 +8,11 @@ import { CHAT_ROUTES } from "./api-chats";
 import { LEGACY_GUIDE_ROUTES } from "./agent-guide-legacy";
 import { ownerPage } from "./room-access";
 import { CHAT_META_ROUTES } from "./api-chat-meta";
+import { TOPIC_ROUTES } from "./topic/api";
 import { BUNDLE_ROUTES } from "./api-bundle";
 import { SENDER_ROUTES } from "./api-senders";
 import { FEED_TAG_ROUTES } from "./api-feed-tags";
+import { FEED_SIGNAL_ROUTES } from "./api-feed-signals";
 import { PRESENCE_ROUTES } from "./api-presence";
 import { MEMORY_ROUTES } from "./api-agent-memory";
 import { AGENT_NEXT_ROUTES } from "./api-agent-next";
@@ -68,10 +70,12 @@ import { stampGuide } from "./agent-sync";
 import { handleHook } from "./hooks";
 import { handleCloudAgentHook } from "./cloud-agent/webhook";
 import { handleHxoaPush } from "./hxoa/push";
+import { handleWorkflowHook, isWorkflowHook } from "./workflow/hook";
+import { FLOW_ROUTES } from "./workflow/flow-api";
 import { ApiFail, clampInt, fail, json, readJson } from "./http";
 import { toMsgFrame } from "./legacy";
 
-const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...LEGACY_GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES];
+const ROUTES: Route[] = [...EVENT_ROUTES, ...CONFIG_ROUTES, ...AGENT_ROUTES, ...SPACE_ROUTES, ...CHAT_ROUTES, ...LEGACY_GUIDE_ROUTES, ...CHAT_META_ROUTES, ...BUNDLE_ROUTES, ...SENDER_ROUTES, ...FEED_TAG_ROUTES, ...FEED_SIGNAL_ROUTES, ...PRESENCE_ROUTES, ...MEMORY_ROUTES, ...AGENT_NEXT_ROUTES, ...CHAT_DELETE_ROUTES, ...ROOM_ROUTES, ...FILE_ROUTES, ...DRIVE_ROUTES, ...PLUGIN_ROUTES, ...ALLOW_ROUTES, ...SOURCE_ROUTES, ...DEV_ROUTES, ...COMPAT_ROUTES, ...PDATA_ROUTES, ...SHARE_ROUTES, ...MAIL_RULE_ROUTES, ...MAIL_ROUTES, ...TRANSLATE_ROUTES, ...RECALL_ROUTES, ...INTEGRATION_ROUTES, ...RELAY_ROUTES, ...PROBE_ROUTES, ...CF_ROUTES, ...CF_BUDGET_ROUTES, ...CF_ZONE_ROUTES, ...CF_STORAGE_ROUTES, ...WEBPUSH_ROUTES, ...AGENT_GUI_ROUTES, ...PROFILE_ROUTES, ...PROJECTS_ROUTES, ...CTX_GRANT_ROUTES, ...PROMPT_ROUTES, ...FLOW_ROUTES, ...TOPIC_ROUTES];
 // 内核路由 + 服务端插件的路由 (门控已由插件宿主包好); 每个 Hub 算一次
 const routesOf = new WeakMap<Core, Route[]>();
 function routes(core: Core): Route[] {
@@ -128,6 +132,8 @@ export async function handleHttp(core: Core, req: Request, pre?: Principal): Pro
     if (cloudHook && req.method === POST) return await handleCloudAgentHook(core, req, cloudHook[1] ?? "");
     const hxoaPush = HXOA_PUSH_RE.exec(url.pathname);
     if (hxoaPush && req.method === POST) return await handleHxoaPush(core, req, decodeURIComponent(hxoaPush[1] ?? ""));
+    // 评审节点 (#769) 同理: 不认 bearer, 按 WORKFLOW_HOOK_SECRET 验签
+    if (isWorkflowHook(req, url)) return await handleWorkflowHook(core, req);
     if (isCtxPath(url.pathname)) return await handleCtx(core, req, url);
     const who = pre ?? (await principalOf(core, req, url));
     if (!who) return await early(req, fail(401, ERR_UNAUTHORIZED, CODE_UNAUTHORIZED));

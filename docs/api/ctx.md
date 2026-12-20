@@ -31,7 +31,9 @@
 
 - 颁发账号能看到: 主人看得到的群 (别人之间的单聊与别人的通知群除外); 子号是自己所在的群, 加上按 #259 看得到的项目里的群。每次请求实时判定, 退群或失去项目可见权限立刻生效。
 - 范围 `scope`: `workspace` (`w:` 工作区下看得到的全部项目), `project` (`j:` 项目内全部群, 含域), `domain` (`d:` 一个域), `room` (单群, 含单聊)。按 `chat_place` 实时展开, 新加的群自动在范围内。
+- 议题范围 (#844): `room` 再带 `topic` (议题 id, 要在这个群, 否则 400), 是这个议题的成员: 读 (`messages` 给议题里的, 不给群流), 搜, 引用链, 议题接口 (列表只有它的议题, 别的议题 404, 不能开新议题 403), @ 触发 (只有议题里的 @, 群流里 @ 它投递状态失败并说去议题里 @) 与发言 (没写 `topic` 进它的议题, 写别的议题 403) 都只在这个议题; "已接入" 也说在议题里。读得到哪些议题, 能不能读群流由切点 `agent.topic.reach` 定 (入参 `{grant, topic}`, 结果 `{topics, stream}`, core 只这个议题, 不读群流; 读者 `CtxReader` 每条消息按它过滤, 没经切点算的同步路径按最严)。`CtxChatBot.topic` 写明它在哪个议题, 两端 @ 候选按协议 `ctxBotMentionable(b, topic)` 只在这个议题列它。
 - 群主在群资料设 `ctx: false` (`PATCH /api/v1/chats/{channel}`, 只有群主) 后, 该群对所有令牌不可见, 不可发。
+- 跨群读防泄漏 (#723, 切点 `agent.read.guard`, 只管范围令牌的读接口 `rooms` `messages` `thread` `bundle` `search`): 读为哪个群的任务取 `task` 参数, 没给时取令牌此刻在跑的群 (等回调或盯梢中的桥接转发, 31 分钟内送达过触发的群), 都要满足。目标群等于任务群放行; 否则目标群要没关 `scopeRead` (群资料 `scopeRead: false`, 只有群主), 且看得到任务群的每个账号都看得到目标群, 不满足 403 并写明原因 (`rooms` 的 JSON 多一个 `denied` 列表, 文本末尾 "不能读" 行)。一个任务群都没有是颁发人的私下任务, 只拦关了 `scopeRead` 的群。`task` 不在范围内 400。跨群读 (含被拦) 写进那一回合的执行记录。
 - 过滤器 (颁发账号在设置里声明, 令牌按 id 引用) 在每个出口执行: 消息, 引用摘要, 合并转发展开, 搜索 (先过滤再匹配), 触发包。被 `drop` 的消息像没发过, 以它为锚点或目标时返回 404。
 - 每条规则要有命中条件 (#398): `drop` / `mask` / `alias` 的 `when` 至少一项非空 (`text` 能匹配空串的不算), `redact` 的 `pattern` 本身是条件, 不能为空也不能匹配空串; 正则写错也不收。`PUT /api/v1/ctx-filters/{id}` 不合格时 400, 校验与两端编辑器同一套 (`ctxRuleProblem`)。
 - 撤回 / 删除的消息不出现。
@@ -61,6 +63,8 @@
 
 ## 4. 接口 (外接令牌)
 
+议题 (#830) 的列, 读, 开, 改, 结接口与触发包里的议题上下文见 [topics.md](topics.md)。`messages`, `search`, `thread` 与群流 @ 的触发包只走群流, 不含发进议题的消息。
+
 ### `GET /api/v1/ctx/me`
 
 `CtxMe`:
@@ -70,7 +74,7 @@
   "perms": ["read", "listen", "send"], "triggers": ["mention"], "expires": 1772557200000, "head": 4515 }
 ```
 
-`head`: 当前全局消息 seq, 首次 `listen` 可用它当 `cursor`。`format` 对本接口无效, 总是 JSON。
+`head`: 当前全局消息 seq, 首次 `listen` 可用它当 `cursor`。`workspaces` (#700): 令牌范围映射了工作区时有, 列全部绑定 `CtxWorkspace {name, host?, path?, note?, base?, profile?}` (`profile` 是这个工作区的 `HXOA_PROFILE`, 和 `hxaioa workspaces` 同一规则: 有远端用仓库名, 否则工作区名, 同远端的绑定共用一个), 不含任何令牌, 由切点 `workspace.context` 给, Agent 按任务自己挑。`format` 对本接口无效, 总是 JSON。
 
 ### `DELETE /api/v1/ctx/me`
 
@@ -147,6 +151,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 - 以机器人身份发: 来源 `ctx:<id>`, 来源类型 `ctx`, 显示名见第 7 节 (默认 `颁发者显示名的令牌名`)。
 - `mentions` 是机器人显式写的 @ (账号 id 或 `ctx:<id>`, 去重, `all` 丢掉, @ 自己丢掉), 只有它们能触发别的机器人。CLI: `hxaioa ctx send <群> <文字> --mention ctx:<id>[,...]` (0.7.1 起)。
+- `topic` (#830) 是发进的议题, 须在同一群 (否则 400); 不给时默认进它回应的那条触发所在的议题, 见 [topics.md](topics.md)。
 - `reply` 是引用的消息 seq, 必须可见且在同一群; 被引用的是人 (消息带 `by`) 时自动补上他的 @ 用于提醒, 被引用的是机器人时不补 (隐式 @ 不交接, #321)。
 - 消息带 `hop` (机器人接力深度, #330 起按因果记录): 原因是 `cause` (这条回帖回应的触发 seq, 必须是 @ 过本令牌且看得见的消息, 可以在别的群) 或本令牌在本群最近一次送达的触发, 再与被引用消息取深的 + 1; 人发的算 0, 机器人 (外接机器人与 Agent) 老消息没有 `hop` 算 1, 规则统一在 `server/src/bots.ts`。不合格的 `cause` 当没给, 不报错; 不是正整数 400。
 - 送达记录: 触发包送到监听者 (WS 推出, 补发积压, 长轮询返回) 时 upsert 一行 `ctx_cause (gid, room) → (seq, hop)`, 补发的旧触发不回写; DO 卸载后仍在。吊销令牌时删掉它的行, 每天的清理 cron 删掉已不在的令牌的行。
@@ -161,7 +166,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 "处理中" 反馈: 触发包送达监听者 (长轮询返回或 WS 推出) 时, 服务端就在该群把机器人标成处理中, 走在线状态的 "输入中" (`presence` 帧的 `typing`, `id` 为 `ctx:<id>`, 名字同回帖显示名), 群成员都看得到, 群设置 `hideTyping` 时不显示; 只在内存, 不落库。两端状态行与右栏都写 "工作中" (协议 `CTX_WORK_LABEL`, `agentWorkParts`)。
 
-桥接 Agent (#681) 不调本接口, 服务端按 `ctx_bridge` 替它算 (切点 `agent.mention.work`, core 协议 `ctxBridgeWork`), 条目同样进 `typing` 且多带 `work: { state, reason?, due? }`: 转发成功是 `working` (`due` = 最新一次转发 + 31 分钟 `CTX_BRIDGE_TIMEOUT_MS`, 回合中它先回的话网关不回调, 不会提前结束); 网关回调 (`message.completed`) 只说明第一条回复写完 (#681 方案 A): done 时发回首段, 条目仍是 `working` (没有 `due`), 服务端接着盯网关会话 (`cloud-agent/bridge-watch.ts`, 插件闹钟按 15 / 30 / 60 / 120 秒退避, 有新回复回到第一档), 后续写完的回复以普通消息 (同读写模式 Agent 发群消息, 不引用) 陆续发回, 游标记在 DO SQLite, 重启续盯不重复; 碰到下一条用户消息或 30 分钟 (`CTX_BRIDGE_QUIET_MS`) 没新回复就停, 条目消失; 回合是否还在进行只由协议 `ctxBridgeTurnOpen` 判; error / interrupted 或转发时网关发不出去是 `failed` 带网关给的原因; 到 `due` 还没回调客户端自己翻成 `timeout` (`ctxWorkOf`), 投递状态同时现算为失败。出错与超时留 2 分钟 (`CTX_WORK_SHOW_MS`)。网关没有回合进行中的回调, 所以不显示中途进度。条目只在内存, 转发与回调时重算并推一帧, DO 重启后第一次推帧时按表重建。
+桥接 Agent (#681) 不调本接口, 服务端按 `ctx_bridge` 替它算 (切点 `agent.mention.work`, core 协议 `ctxBridgeWork`), 条目同样进 `typing` 且多带 `work: { state, reason?, due? }`: 转发成功是 `working` (`due` = 最新一次转发 + 31 分钟 `CTX_BRIDGE_TIMEOUT_MS`, 回合中它先回的话网关不回调, 不会提前结束); 网关回调 (`message.completed`) 只说明第一条回复写完 (#681 方案 A): done 时发回首段, 条目仍是 `working` (没有 `due`), 服务端接着盯网关会话 (`cloud-agent/bridge-watch.ts`, 插件闹钟按 15 / 30 / 60 / 120 秒退避, 有新回复回到第一档), 后续写完的回复以普通消息 (同读写模式 Agent 发群消息, 不引用) 陆续发回, 游标记在 DO SQLite, 重启续盯不重复; 碰到下一条用户消息或 30 分钟 (`CTX_BRIDGE_QUIET_MS`) 没新回复就停, 条目消失; 回合是否还在进行只由协议 `ctxBridgeTurnOpen` 判; error / interrupted 或转发时网关发不出去是 `failed` 带网关给的原因; 到 `due` 还没回调客户端自己翻成 `timeout` (`ctxWorkOf`), 投递状态同时现算为失败; 截止前 30 秒服务端问一次网关会话 (p9), 还有在生成的消息就记进转发记录的 `done` (`ctxBridgeTurnOpen` 从它再算 31 分钟, 最多到转发后 6 小时), 条目仍是 `working` 带它在做什么, 投递状态写 "它还在跑"; 网关回 `interrupted` / `error` 时会话还在跑同样不判出错; 判了出错或超时后同一 `replyTo` 再回调成功, 回合重开, 回复接上原回合卡 (出错的卡回到进行中) 并照常推送。出错与超时留 2 分钟 (`CTX_WORK_SHOW_MS`)。网关没有回合进行中的回调, 所以不显示中途进度。条目只在内存, 转发与回调时重算并推一帧, DO 重启后第一次推帧时按表重建。
 
 请求 `CtxWorkingRequest` = `{"room": "g_xxx", "on"?: true}`, 返回 `CtxWorkingResult` = `{"ok": true, "ttl": 120}`。
 
@@ -169,6 +174,10 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - `on: false`: 立刻清除, 返回 `ttl: 0`。
 - 机器人在该群回帖 (`send`) 也会清除。
 - 群不可见 403, 没有 `read` 权限 403。
+
+### `GET /api/v1/ctx/workspaces?prompt=` (需 `read` 权限, #749)
+
+这把令牌能用的工作区, 结果 `AgentWsList {workspaces, order, granted}` (`protocol/src/v1/plugin-hxoa-pick.ts`), 由切点 `agent.workspaces` 给 (core 空, hxoa 插件填, 见 `docs/api/hxoa.md`): 范围按 群 > 域 > 项目 解析到的映射绑定, 同一 git 远端的工作区跨机器合成一项 (`key` 是归一后的远端, 没有远端时 `local:<接入>/<工作区>`), `pick` 是按全局机器顺序在线的第一台 (都离线给第一台, `online: false`), `candidates` 是全部机器; `granted` 为真 (接入时开了工作区, 看授权上的 `workspace` 标记) 才有 `login` (`HXOA_PROFILE=<profile> hxoa --base .. --login ..`, 挑中机器上没有它的连接令牌就当场建一把); `prompt=<profile>` 只给那一项带上那台 hxoad 生成的连接提示词。主人撤掉绑定后再查就没有, 那几把连接令牌同时收回。命令行 `hxaioa workspaces`。
 
 ### `GET /api/v1/ctx/file/{id}`
 
@@ -192,8 +201,9 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/ctx-grants` | `CtxGrants` = `{"grants": CtxGrant[]}`, 只列自己颁发的 (含已过期, 带 `expires`) |
-| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{kind?, name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?, workspace?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt, workspace?}`; `kind` 是 `local` / `cloud-user`; 没给时按 `product` 推导 (只在一张清单里的产品, 协议 `tokenKindOf`), 认不出或别的值 400, 不兜底成本地 (#586); `name` 去首尾空白后 1 到 `AGENT_NAME_MAX` (32) 字, 空白或超长 400; 范围是群时只与这个群里的 Agent (在读的令牌, 含别人的与覆盖本群的项目 / 工作区 / 域令牌, 与本群定时巡群) 判重名, 409 `AGENT_NAME_TAKEN`; 其它范围与范围内它读得到的每个群里的 Agent 判重名, 同样 409 `AGENT_NAME_TAKEN` (#593), 与我在同一范围没过期的令牌重名也 409; 我在范围外的群用过的名字不算; 判重名与落库之间没有 await, 同名请求并发时只成一个 (#592); 重名按协议 `agentNameKey` (去首尾空白, 不分大小写) 判; 不给时用产品名 (点 其他 用种类名) 并避开这些名字 (加序号); `perms` 超出种类上限 (`permsAllowed`) 400; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 是主人在接入窗口里点的产品 (#413 #571): 本地 Agent 取 `CTX_PRODUCTS`, 决定网页指引用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不传按 `other` (`ctx-grant`); 用户触发的云 Agent 取 `CLOUD_PRODUCTS`, 指引都用 `cloud-user`; 两种都在指引开头与网页标题写产品名 (`other` 不写), 不在该种类清单里的值 400; `workspace: true` (#612) 同时经范围的工作区映射 (群 > 域 > 项目) 颁发 hxoa 连接令牌: 只收用户触发的云 Agent (否则 400), 工作区层或没有映射 409, hxoad 建令牌失败照它的错误回 (连不上 502) 且外接令牌收回; 成功时两把都不过期 (`expires` = `MAPPING_TOKEN_EXPIRES`), 回应多 `workspace: {tok}` (连接令牌 id), 连接令牌密钥不在任何回应里, 只出现在 `prompt` 指向的网页指引 (提示词 `agent-setup-hxoa`); 只在自己对话里派活的产品 (`MANUAL_PRODUCTS`, 即 Hark) 经映射接入时 `perms` 只留 `read`, 一项不剩 400; 不是布尔 400 |
-| `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention}` 改谁能 @, 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
+| `POST /api/v1/ctx-grants` | `CtxGrantCreate` = `{kind?, name, scope, perms, triggers?, filter?, ttlDays?, mention?, product?, workspace?, target?, task?}` → `CtxGrantIssued` = `{grant, token: "hxc_...", prompt, workspace?}`; `kind` 是 `local` / `cloud-user`; 没给时按 `product` 推导 (只在一张清单里的产品, 协议 `tokenKindOf`), 认不出或别的值 400, 不兜底成本地 (#586); `name` 去首尾空白后 1 到 `AGENT_NAME_MAX` (32) 字, 空白或超长 400; 范围是群时只与这个群里的 Agent (在读的令牌, 含别人的与覆盖本群的项目 / 工作区 / 域令牌, 与本群定时巡群) 判重名, 409 `AGENT_NAME_TAKEN`; 其它范围与范围内它读得到的每个群里的 Agent 判重名, 同样 409 `AGENT_NAME_TAKEN` (#593), 与我在同一范围没过期的令牌重名也 409; 我在范围外的群用过的名字不算; 判重名与落库之间没有 await, 同名请求并发时只成一个 (#592); 重名按协议 `agentNameKey` (去首尾空白, 不分大小写) 判; 不给时用产品名 (点 其他 用种类名) 并避开这些名字 (加序号); `perms` 超出种类上限 (`permsAllowed`) 400; `ttlDays` 默认取设置键 `ctxTtlDays` (默认 90, 上限 365, 见下); `product` 是主人在接入窗口里点的产品 (#413 #571): 本地 Agent 取 `CTX_PRODUCTS`, 决定网页指引用哪条提示词 (`CTX_PRODUCT_PROMPT`), 不传按 `other` (`ctx-grant`); 用户触发的云 Agent 取 `CLOUD_PRODUCTS`, 指引都用 `cloud-user`; 两种都在指引开头与网页标题写产品名 (`other` 不写), 不在该种类清单里的值 400; `workspace: true` (#612) 同时经范围的工作区映射 (群 > 域 > 项目) 颁发 hxoa 连接令牌: 只收用户触发的云 Agent (否则 400), 工作区层或没有映射 409, hxoad 建令牌失败照它的错误回 (连不上 502) 且外接令牌收回; 成功时两把都不过期 (`expires` = `MAPPING_TOKEN_EXPIRES`), 回应多 `workspace: {tok}` (连接令牌 id), 连接令牌密钥不在任何回应里, 只出现在 `prompt` 指向的网页指引 (提示词 `agent-setup-hxoa`); 只在自己对话里派活的产品 (`MANUAL_PRODUCTS`, 即 Hark) 经映射接入时 `perms` 只留 `read`, 一项不剩 400; 不是布尔 400 |
+| `PATCH /api/v1/ctx-grants/{id}` | `CtxGrantPatch` = `{mention?, archive?, target?, avatar?}` 改谁能 @, 回复归档, 接的账号, 头像 (#711: `avatar` 是先 `PUT /avatars` 拿到的 id, 没上传 400, `null` 去掉回到产品品牌; 改了给看得到它的群推 `chat_sync`), 立刻生效 → `{"grant"}`; 不是自己的令牌 404 |
+| `POST /api/v1/ctx-grants/{id}/reset` | 桥接 Agent 重置 (#811, 切点 `agent.bridge.reset`): 同一网关账号新开对话, 现铸新令牌重发接入语, 送到才换令牌与 `target.projectId` 并清每群对话 → `{"grant"}`; 旧对话保留, 旧令牌作废; 不是接入人 403, 不是桥接或没记网关账号 409, 网关送不到 502 且什么都不改 |
 | `DELETE /api/v1/ctx-grants/{id}` | 吊销, 立刻断开它的监听连接 → `{"ok": true, pending?}`; 经映射接入的连接令牌一起删 (切点 `agent.grant.revoke`, `hxaioa ctx done` 与每天清理同一条路), hxoad 离线时 `pending: true`, 连接令牌等它在线补删 |
 | `GET /api/v1/ctx-filters` | `CtxFilters` = `{"filters": CtxFilter[]}` 自己的过滤器 |
 | `PUT /api/v1/ctx-filters/{id}` | 整体写入一个过滤器 (`CtxFilter`, `id` 与路径一致) → `{"filter"}` |
@@ -205,6 +215,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - `prompt` 是一句话接入 `帮我按照 <服务地址>/agent-setup/<hxc_令牌> 严格操作` (`agentSetupLine`)。网页指引每次打开现算, 是 Markdown (`text/markdown; charset=utf-8`; Accept 带 `text/html` 时同一份正文用 `text/plain`, #657), 让 Agent 安装 `hxaioa`, 设好服务端地址与令牌; 本地 Agent 再后台循环 `hxaioa ctx listen`。令牌吊销或过期后指引 404。
 - `mention` 不给时是 `{"mode": "self"}`; 格式不对或名单里有不存在的账号 400。我 → 外接令牌 的列表里改 "谁能 @": 仅自己 / 所有人 / 指定成员。
 - 实例设置键 `connectFeatured` (`SETTING_CONNECT_FEATURED`, #589): 接入弹窗单独展示的产品 `{ local: CtxProduct[], cloud: CloudProduct[] }`, 两边只收该边清单里的 id (不含 `other`, 协议 `parseFeatured`, 重复去掉), 否则 400, `null` 删除恢复协议默认 `FEATURED_PRODUCTS`。走 `PATCH /api/v1/settings` (主人); 成员读不了设置, 由 `GET /chats/{channel}/ctx` 的 `featured` 下发, 两端照它画 tag 与在读头像, 其余产品归 其他。
+- 实例设置键 `connectTemplates` (`SETTING_CONNECT_TEMPLATES`, #705): 接入弹窗的任务模板, 整份覆盖仓库自带的 `protocol/src/v1/agent-templates.json` (数组顺序即显示顺序, 常用的在前)。每项 `{ id, name, line, routes, cadence?, task?, once?, tag?, sample }`: `id` 小写字母开头; `name` 不超过 8 字; `line` 两种接法共用, 不写节奏; `routes` 是 `local` / `cloud-user` / `cloud-poll` / `cloud-push` 里的一个或几个, 第一个定时巡群接法是选中后切到的干活方式 (`cloud-push` 为仅推送); 有定时巡群接法的必填 `cadence` (节奏) 与 `task` (每轮做什么, 不写节奏), 两端拼成 `节奏: <cadence>。<task>` 填进任务框交给 Agent; 有 `local` / `cloud-user` 的必填 `once` (被 @ 时干一次的原话, 不写节奏); `task` 与 `once` 只认占位 `{群名}`; `tag` 是示例条目用的信息流标签 (默认四类以外时给, 过 `parseFeedTag`); `sample` 是示例产物, 过 `parseFeed`, 条目的 `kind` 要在默认标签与 `tag` 里。1 到 12 个 (`AGENT_TEMPLATES_MAX`), id 不重复 (协议 `parseTemplates`), 否则 400, `null` 删除恢复仓库自带。走 `PATCH /api/v1/settings` (主人); 由 `GET /chats/{channel}/ctx` 的 `templates` 下发, 中间过切点 `agent.connect.templates` (插件可按群或按人增删改), 两端只照它画, 不写模板文本。
 - 实例设置键 `ctxTtlDays` (`CTX_SETTING_TTL`): 颁发不带 `ttlDays` 时的有效期天数, 不设是 90 (`CTX_TTL_DEFAULT_DAYS`)。走 `PATCH /api/v1/settings`, 只有系统管理员 (主人) 能改, 必须是 1 到 365 的整数 (协议 `ctxTtlValid`), 否则 400, `null` 删除恢复默认; 只影响之后颁发的令牌。Web 在 我 → 外接令牌 的 "实例设置" 区块改。
 
 ## 7. 群里的外接机器人 (在读提示与 @ 选择器)
@@ -213,22 +224,24 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 账号登录态, 看得到这个群的人都能调 (主人按主人可见规则, 子号是成员或按 #259 看得到群所在项目); 读不到的群与只有接入 key 的调用 403。
 
-`CtxChatBots` = `{"bots": CtxChatBot[], "polls": CtxPollAgent[], "featured": AgentFeatured}` (`featured` 是生效的单独展示清单, 见上面 `connectFeatured`), `bots` 列出范围覆盖本群, 没过期, 颁发账号仍看得到本群, 且群没关外接 (`ctx: false`) 的令牌:
+头像 (#711): 每个 `CtxChatBot` 与 `CtxPollAgent` 带 `face` = `AgentFace` `{avatar?, product?}`, 服务端经切点 `agent.face` (core 协议 `agentFace`: 接入人设的图 > 单独展示的产品 > 空) 算好; 两端 @ 候选, @ 胶囊, 消息, 回合卡头, 成员与 Agent 列表只画它, 空时画同一个兜底人形 (`FACE_GLYPH`)。外接令牌的图存在 `CtxGrant.avatar` (接入人在群资料 Agent 管理里换), 定时巡群的图是发送者头像 (群主在 Agent 设置里换)。
+
+`CtxChatBots` = `{"bots": CtxChatBot[], "polls": CtxPollAgent[], "featured": AgentFeatured, "templates": AgentTemplate[], "templatesError"?: string}` (`featured` 是生效的单独展示清单, 见上面 `connectFeatured`; `templates` 是生效的任务模板, 见上面 `connectTemplates`, 旧服务端没有这个字段时两端不画模板; 切点 `agent.connect.templates` 出错时 `templates` 为空并带 `templatesError` (原因), 其余字段照常, 两端只让模板区报错), `bots` 列出范围覆盖本群, 没过期, 颁发账号仍看得到本群, 且群没关外接 (`ctx: false`) 的令牌:
 
 ```json
-{ "bots": [{ "id": "ctx:ctx_ab12", "name": "小明的助手", "issuer": { "id": "u_abc", "name": "小明" }, "canMention": true }] }
+{ "bots": [{ "id": "ctx:ctx_ab12", "name": "小明的助手", "face": { "avatar": "9f2c...", "product": "hark" }, "issuer": { "id": "u_abc", "name": "小明" }, "canMention": true }] }
 ```
 
 - `id` 是 @ 目标, 写进消息的 `mentions`。
 - `canMention`: 调用者 @ 它会不会触发 (令牌有 `listen` 权限且调用者在 `mention` 允许内)。@ 选择器可以只列 `canMention` 的, 在读提示列全部。
 - 不返回令牌前缀, 范围, 过滤器, `mention` 名单等颁发者私有设置。
-- `polls` (#601): 本群定时巡群的云 Agent 只读名单 `CtxPollAgent` = `{"name", "sourceId", "product"?, "plugin"?}` (协议 `pollAgentView`), 成员拿不到群资料的 `agents`, 两端群资料 "群里的 Agent" 照它列成员视角的定时巡群, 在不在听另看 presence。不给 `keyId`, 可读群 `reads`, 任务 `task`, 触发器与活跃时间; 群关外接或关了 "显示云 Agent 正在监听" 也照给。名单里的字段变了 (加, 删, 改名, 换产品) 服务端给群成员推 `chat_sync` 让两端重拉, 只是报到或活跃时间变了不推给成员。
+- `polls` (#601): 本群定时巡群的云 Agent 只读名单 `CtxPollAgent` = `{"name", "sourceId", "product"?, "plugin"?, "taskTitle"?}` (协议 `pollAgentView`; `taskTitle` 只在接了网关账号, 群里 @ 它会马上转进任务对话时给, 值同提示词 `agent-patrol-mention` 的 `title`, 两端右栏标 `即时收 @` 与临时窗口说明 "已转进它的「关于<taskTitle>的任务」对话" 按它写, #754), 成员拿不到群资料的 `agents`, 两端群资料 "群里的 Agent" 照它列成员视角的定时巡群, 在不在听另看 presence。不给 `keyId`, 可读群 `reads`, 任务 `task`, 触发器与活跃时间; 群关外接或关了 "显示云 Agent 正在监听" 也照给。名单里的字段变了 (加, 删, 改名, 换产品) 服务端给群成员推 `chat_sync` 让两端重拉, 只是报到或活跃时间变了不推给成员。
 
 ### 显示名
 
 - 机器人在群里的显示名就是主人起的令牌名 (#661), 颁发者由两端另起一行写 ("小明 接入"); 由服务端给出: 回帖消息的来源名, 本接口的 `name`, 两端直接展示, 不自己拼。
 - 实例设置键 `ctxIssuerPrefix` (`CTX_SETTING_ISSUER_PREFIX`, 布尔, 默认关, 协议 `ctxPrefixOn`): 显式设成 `true` 后显示 `{颁发者显示名}的{令牌名}` (连接字 `CTX_NAME_JOIN`), 如 "小明的助手"。设置走 `PATCH /api/v1/settings`, 只有系统管理员 (主人) 能改。已发出的消息保留发出时的名字。
 - 只有接入成功 (令牌第一次被用上, `joined`) 的才占名 (#661): 判重名, 默认名避让与显示名序号都只看已接入的; 本接口只给颁发人列他没接入的令牌 (`joined: false`, `canMention: false`), 别人看不到。
-- @ 投递状态 (#661, 切点 `agent.mention.status`): `GET /api/v1/chats/{channel}/mentions/{seq}` 只给发这条消息的人, 回 `{ items: [{ id, name, state, reason? }] }`; `state` 是 `delivered` (送达记录已到这条), `waiting` (它没在听), `failed` (`reason` 见协议 `MENTION_REASON`: 已结束, 没接入, 只读, 只接主人对话, 不收你的 @, 没触发); "做 #N" 走派活, 这里不给, 进度看进度卡。
-- 桥接 (#672, 切点 `agent.mention.forward` / `agent.mention.reply`): Agent 分三种模式 (协议 `ctxAgentMode`, 按接入方式推断, 不落库): 只读 (不收 @), 桥接 (接了网关账号 `target`), 读写 (有 `listen`)。群里 @ 桥接的 Agent, 群里照常一条给全员, 服务端同时以接入人的身份经 `agent.session.send` 发到 `target` 的对话 (提示词 `agent-mention-forward`, 一行 "小明 在群「X」说: <正文>", 正文去掉 @ 它自己, 别人的 @ 留着, 不加别的话, #674), 网关消息 id 记进 `ctx_bridge`; 网关回调 `replyTo` 对上时以它的身份发回原群并引用那条 @, 不再走归档。首段在网关回调时发回 (不另设聚合窗口): 从同一令牌最早还没回的那次转发 (插话并成一回合) 起, 到这次回调那条为止, 已写完的回复按顺序并成一条 (空一行分隔, `render.ts` `turnReplies`); 网关在第一条回复写完就回调, 所以之后由盯梢 (#681, `repliesAfter`) 把后续回复逐条以普通消息发回, 到下一条用户消息或 30 分钟没新回复为止; 同一回合再来的回调不重复发。投递状态多 `forwarded` (已转发) 与 `replied` (已回复, 首段发回即是), 网关发不出去或回复出错是 `failed`。桥接上线前颁发的网关 Hark (当时固定 "只有我能 @") 启动时改成群里所有人, 每把只改一次。
+- @ 投递状态 (#661, 切点 `agent.mention.status`): `GET /api/v1/chats/{channel}/mentions/{seq}` 只给发这条消息的人, 回 `{ items: [{ id, name, state, reason? }] }`; 定时巡群 (`agent:<keyId>`, #752) 按处理游标算: 记为已处理是 `delivered`, 否则 `waiting`, 原因写正在转进它的定时任务对话 (接了网关账号, 刚发 1 分钟内) 或下一轮巡群时处理; `state` 是 `delivered` (送达记录已到这条), `waiting` (它没在听), `failed` (`reason` 见协议 `MENTION_REASON`: 已结束, 没接入, 只读, 只接主人对话, 不收你的 @, 没触发); "做 #N" 走派活, 这里不给, 进度看进度卡。
+- 桥接 (#672, 切点 `agent.mention.forward` / `agent.mention.reply`): Agent 分三种模式 (协议 `ctxAgentMode`, 按接入方式推断, 不落库): 只读 (不收 @), 桥接 (接了网关账号 `target`), 读写 (有 `listen`)。群里 @ 桥接的 Agent, 群里照常一条给全员, 服务端同时以接入人的身份经 `agent.session.send` 发到 `target` 的对话 (提示词 `agent-mention-forward`, 一行 "小明 在群「X」说: <正文>", 正文去掉 @ 它自己, 别人的 @ 留着, 不加别的话, #674; 工作区一段与范围 Agent 的范围一段只在初始化时附在后面, 即这次转发新开上游对话 (有账号没对话 id: 范围令牌在一个群第一次, 改了目标或重置后第一次), 不铸绑定, 不带登录; 进已有对话或 Agent 当前对话 (只给了 Agent, 接入时已初始化) 的只有那一行, 主人加撤权限, 机器上下线也不追加, Agent 随时 `hxaioa workspaces` 查最新列表与登录, #854; 新开的对话记下 (范围令牌 `ctx_session`, 其余记进 `target.projectId`), 之后进它), 网关消息 id 记进 `ctx_bridge`; 网关回调 `replyTo` 对上时以它的身份发回原群并引用那条 @, 不再走归档。首段在网关回调时发回 (不另设聚合窗口): 从同一令牌最早还没回的那次转发 (插话并成一回合) 起, 到这次回调那条为止, 已写完的回复 (`render.ts` `turnReplies`) 按网关顺序装进一张回合卡 (#687, `turnParts`, 卡与改法见 `docs/features/cloud-agent-webhook.md` 第 12 节); 网关在第一条回复写完就回调, 所以之后由盯梢 (#681, `repliesAfter`) 把后续回复接在同一张卡后面原地更新, 到下一条用户消息或 30 分钟没新回复为止定稿; 同一回合再来的回调不重复发。投递状态多 `forwarded` (已转发) 与 `replied` (已回复, 首段发回即是), 网关发不出去或回复出错是 `failed`。桥接上线前颁发的网关 Hark (当时固定 "只有我能 @") 启动时改成群里所有人, 每把只改一次。
 - 同群不重名 (#599): 范围令牌颁发后群被移进项目或域, 颁发人多看到一些群, 或群重新开放外接, 都可能让同群两把令牌显示名一样 (前缀关掉时两个颁发人的同名令牌, 或同一颁发人两把同名范围令牌)。服务端按群消歧: 本群已接入的令牌按接入先后 (`joined`, 同时按 `created` 与 id) 排, 与本群定时巡群 Agent 或更早的令牌撞名 (`agentNameKey`) 时加序号 ("Hark 2"), 先颁发的保留原名; 本接口的 `name`, 回帖来源名与 "处理中" 名字都按它, 令牌本身的名字 (`label`) 与定时巡群 Agent 不改。@ 按 `id` 送达, 不看名字。

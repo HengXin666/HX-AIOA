@@ -139,10 +139,12 @@ internal fun AvatarImage(index: Int, size: Dp, mood: AvatarMood = AvatarMood.Idl
     }
 }
 
-/** 账号头像: 按本机选择或账号 id。 */
+/** 账号头像: 自选图 (账号设置 caFaces, #747) 优先, 其次本机选的看板娘, 最后按账号 id。 */
 @Composable
 internal fun AccountAvatar(accountId: String, size: Dp, mood: AvatarMood = AvatarMood.Idle) {
-    AvatarImage(CaAvatars.index(LocalContext.current, accountId), size, mood)
+    val photo = caPhoto(accountId)
+    if (photo != null) com.hengxin.aioa.kit.KitAvatar(accountId, size, com.hengxin.aioa.kit.Face.Agent(null, photo))
+    else AvatarImage(CaAvatars.index(LocalContext.current, accountId), size, mood)
 }
 
 internal fun moodOf(a: CaAccount, working: Boolean, quotaError: Boolean) = when {

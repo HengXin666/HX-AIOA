@@ -30,22 +30,82 @@ object AgentConnect {
     val PERM_LABEL = linkedMapOf("read" to "读消息", "listen" to "被 @ 时开工", "send" to "发消息")
     val MENTION_LABEL = linkedMapOf("self" to "只有我", "all" to "群里所有人", "list" to "指定成员")
     val MODE_LABEL = linkedMapOf("full" to "完整接入", "push" to "仅推送")
+    // 接入面板里定时巡群的干活方式 (同协议 CONNECT_MODE_CHOICE): 面向主人的说法, 不用内部的 "完整接入"
+    val MODE_CHOICE = linkedMapOf("full" to "读群并发言", "push" to "仅推送")
 
     /** multi: 多选且至少一项; 否则单选。choices 是 (值, 名字), initial 是默认取值。 */
-    data class Option(val id: String, val label: String, val multi: Boolean, val choices: List<Pair<String, String>>, val initial: List<String>)
+    data class Option(val id: String, val label: String, val multi: Boolean, val choices: List<Pair<String, String>>, val initial: List<String>, val notes: Map<String, String> = emptyMap(), val wrap: Boolean = false) {
+        /** 同协议 connectChoiceText: 有说明时 "本项目 · 开发组 · 5 个群", 摘要只用名字。 */
+        fun text(ch: Pair<String, String>): String = notes[ch.first]?.let { "${ch.second} · $it" } ?: ch.second
+    }
 
     private fun perms(k: AgentKind) = Option("perms", "权限", true, k.perms.map { it to PERM_LABEL.getValue(it) }, k.perms)
     private val MENTION = Option("mention", "谁能 @ 它", false, listOf("self", "all").map { it to MENTION_LABEL.getValue(it) }, listOf("self"))
     private val TTL = Option("ttl", "有效期", false, listOf(TTL_FOLLOW to "默认") + TTL_DAYS.map { "$it" to "$it 天" }, listOf(TTL_FOLLOW))
-    private val MODE = Option("mode", "接法", false, MODE_LABEL.map { (k, v) -> k to v }, listOf("full"))
+    private val MODE = Option("mode", "干活方式", false, MODE_CHOICE.map { (k, v) -> k to v }, listOf("full"))
+    // 接入范围 (#723, 同协议 CONNECT_SCOPE_CHOICE): 只列这个群所在的层级, 只有本群时不出; 本议题 (#844) 只在从议题里打开时列, 且默认选它
+    val SCOPE_CHOICE = linkedMapOf("topic" to "本议题", "room" to "本群", "domain" to "本域", "project" to "本项目", "workspace" to "本工作区")
+    private val SCOPE = Option("scope", "范围", false, SCOPE_CHOICE.map { (k, v) -> k to v }, listOf("room"))
+
+    /** 从议题里打开时的那个议题 (#844, 同协议 ConnectTopic)。 */
+    data class Topic(val id: Long, val title: String)
+
+    /** 群所在的层级 (范围 id, 带前缀, 同协议 ConnectPlace); 不在任何项目里为空; topic 是从议题里打开时的议题 (#844)。 */
+    data class Place(
+        val domain: String? = null, val project: String? = null, val workspace: String? = null,
+        val names: Map<String, String> = emptyMap(), val rooms: Map<String, Int> = emptyMap(), val topic: Topic? = null,
+    ) {
+        fun of(level: String): String? = when (level) { "domain" -> domain; "project" -> project; "workspace" -> workspace; "topic" -> topic?.id?.toString(); else -> null }
+        /** 同协议 scopeNote: 层级名与群数; 本议题写议题名。 */
+        fun note(level: String): String? = if (level == "topic") topic?.title else listOfNotNull(names[level], rooms[level]?.takeIf { it > 0 }?.let { "$it 个群" }).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+
+    /** 同协议 connectTopicValues: 从议题里打开时范围预选本议题。 */
+    fun topicValues(place: Place): Map<String, List<String>> = if (place.topic != null) mapOf("scope" to listOf("topic")) else emptyMap()
+
+    /** 同协议 connectPlaceOf: 私聊项目不算; 带各层名字与群数 (按我看得到的项目视图数)。 */
+    fun placeOf(view: ProjectsView, group: String): Place {
+        val p = view.projects.firstOrNull { it.builtin == null && it.chats.any { c -> c.channel == group } } ?: return Place()
+        val d = p.chats.first { it.channel == group }.domain
+        val names = buildMap {
+            view.workspaces.firstOrNull { it.id == p.workspace }?.name?.let { put("workspace", it) }
+            put("project", p.name)
+            d?.let { id -> p.domains.firstOrNull { it.id == id }?.name?.let { put("domain", it) } }
+        }
+        val rooms = buildMap {
+            put("project", p.chats.size)
+            put("workspace", view.projects.filter { it.builtin == null && it.workspace == p.workspace }.sumOf { it.chats.size })
+            d?.let { id -> put("domain", p.chats.count { it.domain == id }) }
+        }
+        return Place(d?.let { "d:$it" }, p.id, p.workspace, names, rooms)
+    }
+
+    /** 同协议 connectScopeHint: 选了域, 项目或工作区时选项下面的一句; 本工作区 warn (画成警告条)。 */
+    data class ScopeHint(val text: String, val warn: Boolean)
+    const val BRIDGE_SLOTS = 3
+    fun scopeHint(pick: String?, place: Place = Place()): ScopeHint? {
+        if (pick == "topic") return place.topic?.let { ScopeHint("只在议题「${it.title}」里被 @ 时开工, 只读这个议题的卡和消息, 回复进这个议题; 读不到群里别的消息", false) }
+        if (pick !in listOf("domain", "project", "workspace") || place.of(pick!!) == null) return null
+        val n = place.rooms[pick]?.takeIf { it > 0 }
+        val where = SCOPE_CHOICE.getValue(pick) + (place.names[pick]?.let { "「$it」" } ?: "") + (n?.let { "的 $it 个群" } ?: "里的群")
+        val text = "${where}都能 @ 它; 它会按需读范围内别的群 (各群群主可关, 也不会读给看不到那个群的人); 最多 $BRIDGE_SLOTS 个群同时干活, 其余排队"
+        return if (pick == "workspace") ScopeHint("影响${n?.let { " $it 个群" } ?: "整个工作区"}: $text", true) else ScopeHint(text, false)
+    }
+
+    /** 同协议 connectScopeOf: 选的层级在这个群的位置里有才用, 否则本群; 结果是 (种类, id 或群)。 */
+    fun scopeOf(pick: String?, group: String, place: Place = Place()): Pair<String, String> =
+        pick?.takeIf { it != "room" }?.let { k -> place.of(k)?.let { k to it } } ?: ("room" to group)
 
     fun options(k: AgentKind): List<Option> = if (k.token) listOf(perms(k), MENTION, TTL) else listOf(MODE)
 
-    /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 权限固定 (读与归档用的发), 接不接都去掉权限与谁能 @ (#635)。 */
-    fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean): List<Option> {
+    /** 同协议 connectOptionsOf: 接工作区时去掉有效期; Hark 权限固定 (读与归档用的发), 接不接都去掉权限与谁能 @ (#635); 范围按群所在的层级 (#723)。 */
+    fun options(k: AgentKind, product: AgentProduct?, workspace: Boolean, place: Place = Place()): List<Option> {
         val drop = (if (workspace) setOf("ttl") else emptySet()) + (if (ConnectWs.manual(product)) setOf("perms", "mention") else emptySet())
-        if (drop.isEmpty()) return options(k)
-        return options(k).filterNot { it.id in drop }
+        val base = if (drop.isEmpty()) options(k) else options(k).filterNot { it.id in drop }
+        val choices = SCOPE.choices.filter { it.first == "room" || place.of(it.first) != null }
+        val notes = choices.mapNotNull { (k, _) -> place.note(k)?.takeIf { k != "room" }?.let { k to it } }.toMap()
+        val initial = if (place.topic != null) listOf("topic") else SCOPE.initial
+        return if (!k.token || choices.size < 2) base else listOf(SCOPE.copy(choices = choices, notes = notes, wrap = true, initial = initial)) + base
     }
 
     /** 重名比较的键 (同协议 agentNameKey): 去首尾空白, 不分大小写。 */
@@ -78,23 +138,24 @@ object AgentConnect {
     fun roomNames(botLabels: List<String>, agents: List<String>): List<String> = botLabels + agents
 
     /** 高级设置取值: 没动过的取默认, 不认识的值丢掉, 多选至少留一项。 */
-    fun values(k: AgentKind, v: Map<String, List<String>> = emptyMap()): Map<String, List<String>> = options(k).associate { o ->
+    fun values(k: AgentKind, v: Map<String, List<String>> = emptyMap()): Map<String, List<String>> = (if (k.token) listOf(SCOPE) + options(k) else options(k)).associate { o ->
         val ok = v[o.id].orEmpty().filter { x -> o.choices.any { it.first == x } }.distinct()
         o.id to if (ok.isNotEmpty() && (o.multi || ok.size == 1)) ok else o.initial
     }
 
     /** 收起时 "高级设置" 次行的一句。 */
-    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false): String {
+    fun summary(k: AgentKind, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false, place: Place = Place()): String {
         val all = values(k, v)
-        return options(k, product, workspace).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).mapNotNull { x -> o.choices.firstOrNull { it.first == x }?.second }.joinToString(" ") }
+        return options(k, product, workspace, place).joinToString(" · ") { o -> "${o.label} " + all.getValue(o.id).mapNotNull { x -> o.choices.firstOrNull { it.first == x }?.second }.joinToString(" ") }
     }
 
-    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置), 是否同时接工作区, 接哪个账号。 */
+    /** 外接令牌颁发要带的: 名称, 权限 (按 read listen send 排), 谁能 @, 有效期天数 (null 跟随设置), 是否同时接工作区, 接哪个账号, 任务原话 (#693, 没写为 null)。 */
     data class TokenAsk(
         val name: String, val perms: List<String>, val mention: String, val ttlDays: Int?, val workspace: Boolean = false, val target: CtxGrantTarget? = null,
+        val scope: String = "room",
     )
 
-    /** 同协议 connectTokenBody: workspace 只对用户触发生效, 这时不带有效期, Hark 只读; 选了账号的 Hark 只留读 (回复由网关归档, #640 #641)。 */
+    /** 同协议 connectTokenBody: workspace 只对用户触发生效, 这时不带有效期, Hark 只读; 选了账号的 Hark 只留读 (回复由网关归档, #640 #641); 账号只给能直送的接法 (#693)。 */
     fun tokenAsk(
         k: AgentKind, name: String, v: Map<String, List<String>> = emptyMap(), product: AgentProduct? = null, workspace: Boolean = false,
         target: CtxGrantTarget? = null,
@@ -102,19 +163,125 @@ object AgentConnect {
         val all = values(k, v)
         val ws = workspace && ConnectWs.offers(k, ConnectWorkspace.ONLINE)
         val manual = k == AgentKind.CLOUD_USER && ConnectWs.manual(product)
-        val tgt = target?.takeIf { k == AgentKind.CLOUD_USER }
+        val tgt = target?.takeIf { ConnectRoutes.of(k).gateway }
         val perms = when {
             manual && tgt != null -> listOf("read")
             manual -> ConnectWs.MANUAL_PERMS
             else -> PERM_LABEL.keys.filter { it in all.getValue("perms") }
         }
-        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt)
+        return TokenAsk(name.trim(), perms, if (manual) "self" else all.getValue("mention").first(), if (ws) null else all.getValue("ttl").first().toIntOrNull(), ws, tgt, all.getValue("scope").first())
     }
 
-    data class PollAsk(val name: String, val mode: String, val task: String)
+    data class PollAsk(val name: String, val mode: String, val task: String, val target: CtxGrantTarget? = null)
 
-    fun pollAsk(name: String, task: String, v: Map<String, List<String>> = emptyMap()): PollAsk =
-        PollAsk(name.trim(), values(AgentKind.CLOUD_POLL, v).getValue("mode").first(), task.trim())
+    /** 同协议 connectPollBody: 接法, 任务原话; 选了网关账号时带上它, 服务端直送整段接入语 (#693)。 */
+    fun pollAsk(name: String, task: String, v: Map<String, List<String>> = emptyMap(), target: CtxGrantTarget? = null): PollAsk =
+        PollAsk(name.trim(), values(AgentKind.CLOUD_POLL, v).getValue("mode").first(), task.trim(), target)
+}
+
+// 接入语骨架的接法表 (#693, 照协议 connect-prompt.ts 的 CONNECT_SPECS 移植): 能不能经网关直送, 有没有任务框; 单测 AgentConnectTest 逐字核对
+object ConnectRoutes {
+    enum class Route(val wire: String, val gateway: Boolean, val taskRequired: Boolean) {
+        LOCAL("local", false, false), CLOUD_USER("cloud-user", true, false), CLOUD_POLL("cloud-poll", true, true), CLOUD_PUSH("cloud-push", true, true),
+    }
+
+    /** 种类与接法 -> 接法表的行 (同协议 connectRoute): 定时巡群按 mode 分完整接入与仅推送。 */
+    fun of(k: AgentKind, mode: String? = null): Route = when (k) {
+        AgentKind.LOCAL -> Route.LOCAL
+        AgentKind.CLOUD_USER -> Route.CLOUD_USER
+        AgentKind.CLOUD_POLL -> if (mode == "push") Route.CLOUD_PUSH else Route.CLOUD_POLL
+    }
+
+    data class TaskField(val label: String, val hint: String, val required: Boolean)
+    val POLL_TASK = TaskField("每轮做什么", "比如: 看 linux.do 最新帖子, 挑出福利, 开源项目和 AI 资讯发到本群, 跳过广告; 没有新的就不出声", true)
+    /** 同协议 connectTaskOf: 只有定时巡群有任务框, 本地与用户触发接入后在群里 @ 它派活, 没有 (#779)。 */
+    fun task(r: Route): TaskField? = if (r.taskRequired) POLL_TASK else null
+
+    // 怎么交给它 (同协议 CONNECT_VIA_*): 有网关账号时两条路都给; 直接发送要选账号, 复制提示词就复制一句话并等接入
+    const val VIA_LABEL = "怎么交给它"
+    const val VIA_SEND = "send"
+    const val VIA_COPY = "copy"
+    val VIA_TEXT = linkedMapOf(VIA_SEND to "直接发送", VIA_COPY to "复制提示词")
+    const val VIA_COPY_NOTE = "点生成一句话后复制发给任意 Agent, 它照做接上后这里会变成已接入"
+    // 复制后面板在听 (同协议 CONNECT_WAIT): 等待接入 · 监听中, 接上变成 <名字> 已接入
+    const val WAIT = "等待接入 · 监听中"
+    const val WAIT_NOTE = "把复制的那句发给 Agent, 它一接上这里就变成已接入"
+    fun viaDefault(r: Route, targets: Int): String = if (r.gateway && targets > 0) VIA_SEND else VIA_COPY
+    const val TARGET_POLL_NOTE = "整段接入语发到这个账号的新对话, 它照着装好并建定时任务"
+}
+
+/**
+ * 任务模板 (#705, 同协议 AgentTemplate): 服务端经切点 agent.connect.templates 随本群在读下发, App 不写模板文本;
+ * task + cadence 给定时巡群, once 给被 @ 干活的 (本地, 用户触发); tag 是示例条目的信息流标签, sample 是 FeedData, 都是 JSON 原样, 由信息流解析。
+ */
+data class AgentTemplate(
+    val id: String,
+    val name: String,
+    val line: String,
+    val routes: List<String>,
+    val task: String?,
+    val cadence: String?,
+    val once: String?,
+    val tag: org.json.JSONObject?,
+    val sample: org.json.JSONObject,
+)
+
+/** 选模板时任务框的状态 (同协议 TemplatePick): draft 是换成模板前自己写的。 */
+data class TemplatePick(val id: String?, val task: String, val draft: String)
+
+// 照协议 agent-connect.ts 的 templatesFor / templateRoute / templateValues / templateTask / pickTemplate / switchTemplateKind 移植, 单测 ConnectTemplatesTest 核对文案与协议同值
+object ConnectTemplates {
+    const val PICK = "任务模板"
+    const val NONE = "自己写"
+    const val SAMPLE = "示例产物 · 演示数据"
+    const val VAR_ROOM = "{群名}"
+    const val CADENCE_LEAD = "节奏: "
+    const val DRAFT_KEPT = "你原来写的已存下, 点「自己写」换回"
+    const val LOAD_FAIL = "任务模板没取到"
+    private const val ROOM_FALLBACK = "本群"
+    private const val PUSH_ROUTE = "cloud-push"
+    // 同协议 templateOnce: CONNECT_SPECS 里带 listen 的接法
+    private val ONCE_ROUTES = setOf(AgentKind.LOCAL.wire, AgentKind.CLOUD_USER.wire)
+    private fun kindOf(route: String): String = if (route == PUSH_ROUTE) AgentKind.CLOUD_POLL.wire else route
+
+    /** 这种 Agent 能用的模板, 保持服务端给的顺序。 */
+    fun fits(list: List<AgentTemplate>, k: AgentKind): List<AgentTemplate> = list.filter { t -> t.routes.any { kindOf(it) == k.wire } }
+
+    /** 选中后这种 Agent 用的接法: 模板列的第一个属于这一种的。 */
+    fun route(t: AgentTemplate, k: AgentKind): String = t.routes.firstOrNull { kindOf(it) == k.wire } ?: ConnectRoutes.of(k).wire
+
+    /** 选中后的高级设置: 定时巡群按模板切干活方式 (cloud-push 是仅推送), 其余原样。 */
+    fun values(t: AgentTemplate, k: AgentKind, v: Map<String, List<String>>): Map<String, List<String>> =
+        if (k == AgentKind.CLOUD_POLL) v + ("mode" to listOf(if (route(t, k) == PUSH_ROUTE) "push" else "full")) else v
+
+    /** 填进任务框的原话: 被 @ 干活的是 once, 定时的是 "节奏: <cadence>。" + task; {群名} 换成当前群名, 没有时写 本群。 */
+    fun task(t: AgentTemplate, k: AgentKind, room: String): String {
+        val text = if (route(t, k) in ONCE_ROUTES) t.once.orEmpty() else "$CADENCE_LEAD${t.cadence.orEmpty()}。${t.task.orEmpty()}"
+        return text.replace(VAR_ROOM, room.trim().ifEmpty { ROOM_FALLBACK })
+    }
+
+    /** 从 s 选到 id (null = 自己写): 任务框是没改过的模板原话时不算自己写的, 改过的算, 选回 自己写 时留着。 */
+    fun pick(s: TemplatePick, list: List<AgentTemplate>, id: String?, k: AgentKind, room: String): TemplatePick {
+        val was = list.firstOrNull { it.id == s.id }
+        val pristine = was != null && s.task == task(was, k, room)
+        val next = list.firstOrNull { it.id == id } ?: return TemplatePick(null, if (pristine) s.draft else s.task, "")
+        return TemplatePick(next.id, task(next, k, room), if (pristine) s.draft else s.task)
+    }
+
+    /** 换了 Agent 种类: 任务框还是没改过的模板原话时换成新种类的, 改过的不动。 */
+    fun switchKind(s: TemplatePick, list: List<AgentTemplate>, from: AgentKind, to: AgentKind, room: String): TemplatePick {
+        val t = list.firstOrNull { it.id == s.id } ?: return s
+        return if (s.task == task(t, from, room)) s.copy(task = task(t, to, room)) else s
+    }
+
+    /** 本群在读回应里的 templates (服务端已校验); 缺字段 (旧服务端) 或坏项跳过, 不补默认。 */
+    fun parse(a: org.json.JSONArray?): List<AgentTemplate> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
+        val o = a?.optJSONObject(i) ?: return@mapNotNull null
+        val routes = o.optJSONArray("routes")?.let { r -> (0 until r.length()).map { r.optString(it) } }.orEmpty()
+        val sample = o.optJSONObject("sample") ?: return@mapNotNull null
+        fun str(k: String): String? = o.optString(k).ifEmpty { null }
+        AgentTemplate(str("id") ?: return@mapNotNull null, o.optString("name"), o.optString("line"), routes, str("task"), str("cadence"), str("once"), o.optJSONObject("tag"), sample)
+    }
 }
 
 /** 群的工作区映射对接入窗口的三种样子 (#612 P8, 同协议 ConnectWorkspace): 没有 / 在线 / 离线; 读不到按没有。 */
@@ -128,8 +295,16 @@ object ConnectWs {
     const val TARGET_GATEWAY = "网关"
     const val TARGET_NONE = "先在 云 Agent 里接入网关, 就能把接入说明直接发给它"
     const val TARGET_GO = "去接入网关"
-    // 选了网关账号 (#645, 同协议 CONNECT_JOIN / connectTargetName): 按钮直接接入, 名称默认跟账号名 (群里重名加序号)
-    const val JOIN = "接入"
+    // 选了网关账号 (#645, 同协议 connectSendLabel / connectTargetName): 主按钮写明发到哪个产品的账号, 名称默认跟账号名 (群里重名加序号)
+    fun sendLabel(product: String): String = "发送到 $product"
+    // 选中账号额度偏低或出错时的提醒 (同协议 connectQuotaWarn): 只提醒不拦
+    const val QUOTA_ERROR = "这个账号额度出错, 可能发不出去或干到一半停下; 换一个账号, 或先去云 Agent 里看看"
+    fun quotaWarn(q: ConnectQuota?): String = when {
+        q == null -> ""
+        q.state == ConnectQuota.State.ERROR -> QUOTA_ERROR
+        q.state == ConnectQuota.State.OK && q.left != null && q.left <= ConnectQuota.WARN -> "这个账号额度只剩 ${q.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看"
+        else -> ""
+    }
     const val JOINING = "正在接入"
     // #647 同协议 CONNECT_TARGET_UNGROUPED / connectTargetSections / connectTargetPath / CONNECT_LIVE_*
     const val UNGROUPED = "未分组"
@@ -156,10 +331,11 @@ object ConnectWs {
     fun path(t: CtxGrantTarget): List<String> = listOf(t.gateway) + (t.accountId?.let { listOf(it) + listOfNotNull(t.projectId) } ?: emptyList())
     fun targetName(t: ConnectTarget, room: Collection<String>): String = AgentConnect.defaultName(t.label, room)
     const val TARGET_NOTE = "接入说明发到这个账号的新对话, 群里交给它的事也发到那里"
-    const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回"
+    const val NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时两把都不过期, 吊销一次一起收回"
     const val OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」"
     const val DEFAULT = true
     const val USER_NOTE = "接入后在群里 @ 它下指令"
+    const val TOPIC_NOTE = "接入后在议题里 @ 它下指令"
     // 同协议 mapping.ts MANUAL_PRODUCTS / MANUAL_PERMS: 只在自己对话里派活, 读群, 发只用来归档每轮回复
     val MANUAL_PRODUCTS = setOf("hark")
     val MANUAL_PERMS = listOf("read", "send")
@@ -202,11 +378,13 @@ object ConnectWs {
     /** 只在自己对话里派活的产品 (Hark): 说明画成名称上方的提示条 (同协议 connectNoteIsLimit, #630)。 */
     fun noteIsLimit(k: AgentKind, p: AgentProduct?): Boolean = k == AgentKind.CLOUD_USER && manual(p)
 
-    /** 选中产品后紧跟的一句 (名称上方): Hark 写在 Hark 对话里发需求, 选了账号改为接入说明发到新对话; 其他用户触发写在群里 @ 它; 别的种类没有。 */
-    fun noteOf(k: AgentKind, p: AgentProduct?, picked: Boolean = false): String = when {
-        k != AgentKind.CLOUD_USER -> ""
+    /** 同协议 connectNoteOf: 选中产品后紧跟的一句 (名称上方): Hark 写在 Hark 对话里发需求, 选了账号改为接入说明发到新对话; 其他用户触发与本地 Agent 写在群里 @ 它 (没有任务框, #779)。 */
+    // topic: 范围选了本议题 (#844), 写在议题里 @ 它
+    fun noteOf(k: AgentKind, p: AgentProduct?, picked: Boolean = false, topic: Boolean = false): String = when {
+        k == AgentKind.CLOUD_POLL -> if (picked) ConnectRoutes.TARGET_POLL_NOTE else ""
+        k == AgentKind.LOCAL -> if (topic) TOPIC_NOTE else USER_NOTE
         manual(p) -> if (picked) TARGET_NOTE else manualLine(AgentConnect.baseName(k, p))
-        else -> USER_NOTE
+        else -> if (topic) TOPIC_NOTE else USER_NOTE
     }
 
     /** 接工作区时颁发失败的就地说明 (502 / 409); 别的状态照服务端原话。 */

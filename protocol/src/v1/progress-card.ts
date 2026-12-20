@@ -5,7 +5,7 @@ import { viewSeriesOf, type ViewCell, type ViewLine, type ViewLink, type ViewPla
 // 卡片换内容时同一个消息 id 重发 (dedupeKey), 两端都用 Agent 卡件 (KitAgentCard) 画
 export const PROGRESS_STATES = ["queued", "working", "blocked", "done"] as const;
 export type ProgressState = (typeof PROGRESS_STATES)[number];
-export const PROGRESS_STATE_LABEL: Record<ProgressState, string> = { queued: "待开工", working: "在做", blocked: "需要你看", done: "已完成" };
+export const PROGRESS_STATE_LABEL: Record<ProgressState, string> = { queued: "待开工", working: "工作中", blocked: "需要你看", done: "已完成" };
 // group: 群里 @ 派的; hark: 在 Hark 对话里派的, 按分支名或检查点里的 #N 认出来
 export const PROGRESS_ORIGINS = ["group", "hark"] as const;
 export type ProgressOrigin = (typeof PROGRESS_ORIGINS)[number];
@@ -18,7 +18,15 @@ export const PROGRESS_FROM_HARK = "在 Hark 对话里派的活";
 // 群里 @ Hark 派活不接 (Hark 不常驻群领单): 只回这一句, 不出卡
 export const PROGRESS_HARK_GROUP = "Hark 只在主人的 Hark 对话里接活, 这次没有派出去。去 Hark 对话里说, 它开工后这里会自动出进度卡。";
 
-export type ProgressStep = { done: number; total: number; title?: string };
+// items: 计划的各项标题 (#827, hxoa 计划), 前端画成 To Do 清单; 至多 PROGRESS_STEP_ITEMS 项, 每项至多 PROGRESS_STEP_ITEM_MAX 字
+export type ProgressStep = { done: number; total: number; title?: string; items?: string[] };
+export const PROGRESS_STEP_ITEMS = 20;
+export const PROGRESS_STEP_ITEM_MAX = 60;
+/** 计划项整理成能上卡的样子: 去空, 截长, 限条数。 */
+export const progressItems = (v: unknown): string[] | undefined => {
+  const out = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, PROGRESS_STEP_ITEMS).map((x) => x.trim().slice(0, PROGRESS_STEP_ITEM_MAX)) : [];
+  return out.length ? out : undefined;
+};
 export type ProgressPr = { number: number; url: string };
 export type ProgressCkpt = { phase: string; text: string; at: number };
 export type ProgressCard = {
@@ -53,7 +61,10 @@ export function cardStep(card: ProgressCard, ev: ProgressEvent): ProgressCard {
     return card.pr?.number === ev.pr.number ? { ...card, pr: ev.pr, at: ev.at } : card;
   }
   const next: ProgressCard = { ...card, at: ev.at };
-  if (ev.step) next.step = ev.step.title || ev.step.done !== card.step?.done || !card.step?.title ? ev.step : { ...ev.step, title: card.step.title };
+  if (ev.step) {
+    const s = ev.step.title || ev.step.done !== card.step?.done || !card.step?.title ? ev.step : { ...ev.step, title: card.step.title };
+    next.step = s.items || !card.step?.items || s.total !== card.step.total ? s : { ...s, items: card.step.items };
+  }
   if (ev.ckpt) next.ckpt = ev.ckpt;
   if (ev.branch) next.branch = ev.branch;
   const block = ev.blocker ?? (blocked(ev.ckpt) ? ev.ckpt!.text || ev.ckpt!.phase : undefined);
@@ -115,7 +126,8 @@ const optStr = (o: Obj, k: string) => (isStr(o[k]) && o[k] ? { [k]: o[k] as stri
 
 function stepOf(v: unknown): ProgressStep | undefined {
   if (!isObj(v) || !isCount(v.done) || !isCount(v.total) || v.total <= 0) return undefined;
-  return { done: Math.min(v.done, v.total), total: v.total, ...optStr(v, "title") };
+  const items = progressItems(v.items);
+  return { done: Math.min(v.done, v.total), total: v.total, ...optStr(v, "title"), ...(items ? { items } : {}) };
 }
 
 /** 客户端读 data.progress: 认不出的字段丢掉, 缺 issue / agent / 状态的整张当没有 (退回普通消息)。 */
@@ -191,4 +203,75 @@ export function progressFace(c: ProgressCard): ProgressFace {
     facts: [...(c.origin === "hark" ? [{ label: PROGRESS_HARK_LABEL, value: PROGRESS_HARK_ONLY }] : []), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],
     links: [...(c.url ? [{ label: `Issue #${c.issue}`, url: c.url }] : []), ...(pr ? [{ label: `PR #${pr.number}`, url: pr.url }] : [])],
   };
+}
+
+// ---- 切点 ui.chat.agent.work (#779): 群里一个 Agent 此刻在做的活 = 它在本群最新一张未完成的进度卡, 没有卡时是它在 hxoa 里此刻的进度 (#807); 输入框上方工作中胶囊的弹层与右栏 Agent 行都读它 ----
+// 入参: bot (id 与服务端随 GET /chats/{channel}/ctx 给的 card 与 progress), cards (已加载消息里的进度卡与发送者 id), live (在线状态里它此刻在做什么); 结果: 一行的显示模型, 没有在做的活为 null
+export const POINT_AGENT_WORK = "ui.chat.agent.work";
+// 没有进度卡的 Agent 在 hxoa 里此刻的进度 (#807, 切点 agent.work.card): 形状是进度卡去掉 agent 与 origin, issue 认得出才有 (分支名或检查点里的 #N); 服务端从内存心跳拼, 不落库
+export type AgentProgress = Omit<ProgressCard, "issue" | "agent" | "origin"> & { issue?: number };
+export type AgentWork = {
+  issue?: number;
+  // "#12 标题", 没标题时 "#12"; 没有 issue 时是当前那步, 检查点或分支
+  title: string;
+  url?: string;
+  state: { key: ProgressState; label: string; tone: ViewTone };
+  // "第 2/5 步" 与当前那步的标题; ratio 是进度条 0 到 1
+  step?: string;
+  stepTitle?: string;
+  ratio?: number;
+  // To Do 清单 (#827): 计划各项, done 已做, now 正在做, todo 待做; 没上报计划项时没有
+  todo?: { text: string; state: AgentTodoState }[];
+  // 最近检查点 (阶段: 文字), 卡点优先; 都没有时是此刻动态
+  note?: string;
+  pr?: ProgressPr;
+  // 右栏次行: "#12 · 第 2/5 步 · 在做"; 没有 issue 时 "第 2/5 步 · 在做"
+  line: string;
+  at: number;
+  // 来自服务端此刻的 hxoa 心跳 (#807, 不是可能已旧的卡): 它此刻就在干活
+  fresh?: boolean;
+};
+export type AgentTodoState = "done" | "now" | "todo";
+export type AgentWorkInput = { bot: { id: string; card?: ProgressCard; progress?: AgentProgress }; cards: readonly { from: string; card: ProgressCard }[]; live?: string };
+
+/** 这张卡算不算 "正在干活" (胶囊里没在线动态也列出它): 在做与需要你看。 */
+export const agentWorkBusy = (w: Pick<AgentWork, "state">): boolean => w.state.key === "working" || w.state.key === "blocked";
+
+/** 一张卡或一份无卡进度画成一行。 */
+function workLine(c: AgentProgress, live?: string): AgentWork {
+  const s = c.step;
+  const step = s ? progressStepText({ done: s.done, total: s.total }) : "";
+  const ck = c.ckpt;
+  const ckText = ck ? `${ckptPhaseText(ck.phase)}: ${ck.text || ckptPhaseText(ck.phase)}` : undefined;
+  const label = PROGRESS_STATE_LABEL[c.state];
+  const n = c.issue;
+  const title = n !== undefined ? (c.title ? `#${n} ${c.title}` : `#${n}`) : s?.title || ck?.text || c.branch || label;
+  const rawNote = c.blocker ?? ckText ?? (live?.trim() || undefined);
+  const note = n === undefined && rawNote && (rawNote === title || rawNote.endsWith(`: ${title}`)) ? undefined : rawNote;
+  const stepTitle = s?.title && s.title !== title ? s.title : undefined;
+  const todo = s?.items?.map((text, i): { text: string; state: AgentTodoState } => ({ text, state: i < s.done || c.state === "done" ? "done" : i === s.done ? "now" : "todo" }));
+  return {
+    ...(n !== undefined ? { issue: n } : {}),
+    title,
+    ...(c.url ? { url: c.url } : {}),
+    state: { key: c.state, label, tone: PROGRESS_STATE_TONE[c.state] },
+    ...(s && step ? { step, ratio: Math.min(s.done, s.total) / s.total, ...(stepTitle ? { stepTitle } : {}) } : {}),
+    ...(note ? { note } : {}),
+    ...(todo?.length ? { todo } : {}),
+    ...(c.pr ? { pr: c.pr } : {}),
+    line: [n !== undefined ? `#${n}` : "", step, label].filter(Boolean).join(" · "),
+    at: c.at,
+  };
+}
+
+/** 切点 ui.chat.agent.work 的 core: 服务端的卡与消息流里同一个发送者的卡按 issue 合并 (at 新的赢), 去掉已完成的, 取最新的一张画成一行; 没有卡时画服务端给的此刻进度; 都没有返回 null。 */
+export function agentWorkOf({ bot, cards, live }: AgentWorkInput): AgentWork | null {
+  const by = new Map<number, ProgressCard>();
+  for (const c of [...(bot.card ? [bot.card] : []), ...cards.filter((x) => x.from === bot.id).map((x) => x.card)]) {
+    const had = by.get(c.issue);
+    if (!had || c.at >= had.at) by.set(c.issue, c);
+  }
+  const c = [...by.values()].filter((x) => x.state !== "done").sort((a, b) => b.at - a.at)[0];
+  if (c) return workLine(c, live);
+  return bot.progress && bot.progress.state !== "done" ? { ...workLine(bot.progress, live), fresh: true } : null;
 }

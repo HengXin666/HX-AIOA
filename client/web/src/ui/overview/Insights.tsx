@@ -2,11 +2,12 @@ import { GInbox } from "./glyphs";
 import type { Envelope } from "@hx-aioa/protocol";
 import { m } from "motion/react";
 import { Inbox } from "lucide-react";
-import { useMemo } from "react";
-import { nav } from "../../app/router";
+import { useMemo, type ReactNode } from "react";
+import { link } from "../../app/router";
 import { chats, groupOf, titleOf } from "../../core/chats";
 import { useActivity } from "../shell/activity";
 import { KitBlock, KitQuiet, seriesOf, KitLoading } from "../kit";
+import { NavLink } from "../../app/nav-link";
 
 const TOP = 8;
 const HUNDRED = 100;
@@ -44,12 +45,7 @@ export function Sources({ className }: { className?: string }) {
         <ul className="-mx-2 flex flex-col">
           {rows.map((r, i) => (
             <li key={r.key}>
-              <button
-                type="button"
-                disabled={!r.chat}
-                onClick={() => nav("chat", r.key)}
-                className="flex w-full flex-col gap-1.5 rounded-md px-2 py-2 text-left text-sm transition-colors enabled:hover:bg-muted/60"
-              >
+              <RowLink href={r.chat ? link("chat", r.key) : undefined}>
                 <span className="flex w-full items-baseline gap-2">
                   <span aria-hidden className="size-2 shrink-0 self-center rounded-sm" style={{ background: seriesOf(i) }} />
                   <span className="min-w-0 flex-1 truncate">{r.label}</span>
@@ -65,11 +61,24 @@ export function Sources({ className }: { className?: string }) {
                     transition={{ delay: 0.1 + i * 0.04, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
                   />
                 </span>
-              </button>
+              </RowLink>
             </li>
           ))}
         </ul>
       )}
     </KitBlock>
+  );
+}
+
+const ROW = "flex w-full flex-col gap-1.5 rounded-md px-2 py-2 text-left text-sm transition-colors";
+
+/** 一行排行: 是会话时是链接 (中键新标签页, #856), 不是时只读。 */
+function RowLink({ href, children }: { href?: string; children: ReactNode }) {
+  return href ? (
+    <NavLink href={href} className={`${ROW} hover:bg-muted/60`}>
+      {children}
+    </NavLink>
+  ) : (
+    <div className={ROW}>{children}</div>
   );
 }

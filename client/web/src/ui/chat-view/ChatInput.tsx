@@ -5,7 +5,8 @@ import { AtSign, Plus, RotateCcw, SendHorizontal, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type UIEvent } from "react";
 import { tagRanges } from "../chat/quote-mention";
 import type { RowAction } from "./ChatRow";
-import { CHAT_COLUMN } from "./model";
+import { useChatLook } from "../../core/appearance";
+import { CHAT_COLUMN, pendingSide } from "./model";
 
 /** 草稿存本地 (刷新, 版本更新不丢), key 为空串时只在内存。 */
 export function useDraft(key: string): [string, (v: string) => void] {
@@ -35,7 +36,7 @@ type Props = {
   overlay?: ReactNode;
   // 替换发送键 (云 Agent 运行中输入框空时的停止键)
   action?: ReactNode;
-  // 输入卡底部的一排 (云 Agent 的本机工作区)
+  // 输入卡底部的一排 (云 Agent 的工作区授权)
   toolbar?: ReactNode;
   // + 向上弹出的竖排 "更多" 菜单 (同安卓 ChatComposer extras); 空时不画 +
   extras?: RowAction[];
@@ -45,6 +46,8 @@ type Props = {
   marks?: readonly string[];
   // 光标或选区变了 (@ 实体: 光标不落进实体中间)
   onSelect?: () => void;
+  // 输入框左侧的范围标 (议题里是 "发到议题", #832)
+  scope?: ReactNode;
 };
 
 /** 切点 ui.chat.composer.mention (#661): 垫在输入框文字下面的一层, 只画 @ 实体的底色 (文字本身仍是输入框画的), 随输入框滚动。 */
@@ -71,7 +74,7 @@ const ROUND_KEY = "size-8 rounded-full bg-foreground/8 text-muted-foreground hov
  * 聊天输入区 (照安卓 ChatComposer.kt 的琉璃浮动输入卡): 圆角卡片浮在消息区底部, 聚焦时主色微光; 左边圆形 + (弹出竖排更多菜单) 与 @,
  * 中间多行输入 (Enter 发送, Shift+Enter 换行, Esc 取消引用), 右边圆形发送键; 引用条在卡内顶部。群聊与云 Agent 对话共用。
  */
-export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention, marks, onSelect }: Props) {
+export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention, marks, onSelect, scope }: Props) {
   const [more, setMore] = useState(false);
   const [top, setTop] = useState(0);
   const lastTop = useRef(0);
@@ -127,6 +130,7 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
                 <AtSign />
               </Button>
             )}
+            {scope && <span className="mb-1.5 shrink-0 self-end">{scope}</span>}
             <div className="relative min-w-0 flex-1">
               {marks && marks.length > 0 && <MarkLayer value={value} marks={marks} top={top} />}
               <Textarea
@@ -157,9 +161,12 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
 
 /** 本地还没确认的消息: 发送中淡显, 失败时给重试与放弃。群聊发件箱与云 Agent 本地消息共用。 */
 export function PendingBubble({ text, quote, failed, onRetry, onDiscard }: { text: string; quote?: string; failed: boolean; onRetry: () => void; onDiscard: () => void }) {
+  const look = useChatLook();
+  // Multica 排法正文不套气泡, 接在上一条的正文列下面
+  const box = look === "qq" ? "aioa-msg-bubble max-w-[78%] px-3.5 py-2" : "aioa-msg-body max-w-full py-0.5";
   return (
-    <div className="mt-0.5 flex flex-col items-end gap-1 pr-[2.875rem]">
-      <div data-mine className={`aioa-msg-bubble max-w-[78%] whitespace-pre-wrap break-words px-3.5 py-2 text-sm leading-relaxed ${failed ? "" : "opacity-60"}`}>
+    <div className={`mt-0.5 flex flex-col gap-1 ${pendingSide(look)}`} data-chat-look={look}>
+      <div data-mine className={`${box} whitespace-pre-wrap break-words text-sm leading-relaxed ${failed ? "" : "opacity-60"}`}>
         {quote && <div className="aioa-msg-quote mb-1.5 truncate">{quote}</div>}
         {text}
       </div>

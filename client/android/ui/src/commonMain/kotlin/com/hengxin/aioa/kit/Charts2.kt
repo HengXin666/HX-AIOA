@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -29,10 +30,23 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import kotlin.math.abs
 
 // 热力格四档的不透明度 (0 档是暗格), 格间距占格宽的比例
 private val HEAT_ALPHA = listOf(0.28f, 0.5f, 0.75f, 1f)
@@ -219,20 +233,65 @@ fun RingMeter(parts: List<TickPart>, modifier: Modifier = Modifier, size: Dp = 7
     }
 }
 
-/** 迷你火花线: 只有一条线 + 末端点 + 淡填充, 不画轴; 行尾或大读数旁边看个走向。深色用荧光线; plain 只画实线与末端点 (琉璃行里不加光晕与渐变)。 */
+/**
+ * 迷你火花线: 只有一条线 + 末端点 + 淡填充, 不画轴; 行尾或大读数旁边看个走向。深色用荧光线; plain 只画实线与末端点 (琉璃行里不加光晕与渐变)。
+ * 给了 [tip] 可以读数 (#710, 同 Web KitSpark): 鼠标悬停, 手指按住或横向拖动出竖线, 放大的点与单行气泡 (tip 给第 i 个点的文字), 松手 / 移开消失;
+ * 气泡在图顶另留的一条 ([SPARK_BAND]) 里, 居中在点上方, 左右不出图, 不盖图外的字; 竖着滑交给外层滚动; 这时按下由它接管, 没按住也没横拖就松手算点一下 ([onTap]);
+ * [pinned] 固定读第几个点 (截图用)。[refs] 是参考线 (目标价等, 虚线, 纵向范围撑到能看见), [lowAt] 标出最低点 (语义绿), 给了 tip 时起点画空心。
+ */
 @Composable
-fun MiniSpark(values: List<Float>, accent: Color, modifier: Modifier = Modifier, height: Dp = 28.dp, delayMs: Int = 0, plain: Boolean = false) {
+fun MiniSpark(
+    values: List<Float>,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 28.dp,
+    delayMs: Int = 0,
+    plain: Boolean = false,
+    tip: ((Int) -> String)? = null,
+    pinned: Int? = null,
+    onTap: (() -> Unit)? = null,
+    refs: List<SparkRef> = emptyList(),
+    lowAt: Int? = null,
+) {
     if (values.size < 2) return
     val accent = chartInk().fix(accent)
+    val c = Aioa.colors
     val neon = Aioa.tokens.dark && !plain
-    val p = rememberReveal(delayMs)
-    val lo = values.min()
-    val span = (values.max() - lo).takeIf { it > 0f } ?: 1f
-    Canvas(modifier.height(height)) {
+    val reveal = rememberReveal(delayMs)
+    val p = if (LocalReduceMotion.current) 1f else reveal
+    val all = values + refs.map { it.value }
+    val lo = all.min()
+    val span = (all.max() - lo).takeIf { it > 0f } ?: 1f
+    val tm = rememberTextMeasurer()
+    var touch by remember { mutableStateOf<Float?>(null) }
+    val tap by rememberUpdatedState(onTap)
+    val read = if (tip == null) Modifier else Modifier.pointerInput(values) { sparkTouch({ touch = it }) { tap?.invoke() } }
+    val band = if (tip != null) SPARK_BAND else 0.dp
+    val refInk = c.textSecondary
+    // 带名字的参考线在下半截就在图底多留一行写名字, 在上半截就在图顶留 (图加高, 曲线不压扁), 不然名字只能写进曲线里 (目标价低于整段走势时最常见)
+    val labelH = with(LocalDensity.current) { refs.mapNotNull { it.label }.maxOfOrNull { tm.measure(it, TextStyle(fontSize = SPARK_REF_SP)).size.height.toDp() + 1.dp } } ?: 0.dp
+    val labelLo = if (refs.any { it.label != null && it.value <= lo + span / 2 }) labelH else 0.dp
+    val labelHi = if (refs.any { it.label != null && it.value > lo + span / 2 }) labelH else 0.dp
+    Canvas(modifier.height(height + band + labelLo + labelHi).then(read)) {
+        val top = band.toPx()
         val pad = 3.dp.toPx()
-        val h = size.height - pad * 2
+        val padHi = labelHi.toPx()
+        val h = size.height - top - pad * 2 - labelLo.toPx() - padHi
         val dx = size.width / (values.size - 1)
-        val pts = values.mapIndexed { i, v -> Offset(i * dx, pad + (1 - (v - lo) / span) * h) }
+        val yOf = { v: Float -> top + pad + padHi + (1 - (v - lo) / span) * h }
+        val pts = values.mapIndexed { i, v -> Offset(i * dx, yOf(v)) }
+        refs.forEach { r ->
+            val y = yOf(r.value)
+            drawLine(refInk.copy(alpha = SPARK_REF_ALPHA), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+            r.label?.let { l ->
+                // 名字放在曲线离得远的那一头, 曲线在线上方就写在线下, 反之写在线上 (同 Web)
+                val t = tm.measure(l, TextStyle(fontSize = SPARK_REF_SP, color = refInk))
+                val atEnd = abs(pts.first().y - y) <= abs(pts.last().y - y)
+                // 写在线下会出图 (线贴着底) 时改写在线上
+                val below = (if (atEnd) pts.last() else pts.first()).y < y && y + t.size.height + 1.dp.toPx() <= size.height
+                drawText(t, topLeft = Offset(if (atEnd) size.width - t.size.width else 0f, if (below) y + 1.dp.toPx() else y - t.size.height - 1.dp.toPx()))
+            }
+        }
         val line = Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
         val area = Path().apply { addPath(line); lineTo(pts.last().x, size.height); lineTo(0f, size.height); close() }
         clipRect(right = size.width * p) {
@@ -241,7 +300,101 @@ fun MiniSpark(values: List<Float>, accent: Color, modifier: Modifier = Modifier,
             else drawPath(line, accent, style = Stroke(1.5f.dp.toPx(), cap = StrokeCap.Round))
         }
         if (p >= 1f) {
+            if (tip != null) {
+                drawCircle(c.background, 2.dp.toPx(), pts.first())
+                drawCircle(accent, 2.dp.toPx(), pts.first(), style = Stroke(1.25f.dp.toPx()))
+            }
+            lowAt?.takeIf { it in values.indices && it != values.lastIndex }?.let { drawCircle(c.success, 2.75f.dp.toPx(), pts[it]) }
             if (neon) neonDot(pts.last(), accent, 2.5f.dp.toPx()) else drawCircle(accent, 2.5f.dp.toPx(), pts.last())
         }
+        val active = touch?.let { ((it / dx) + 0.5f).toInt().coerceIn(0, values.lastIndex) } ?: pinned?.coerceIn(0, values.lastIndex)
+        if (tip != null && active != null) sparkTip(tm, pts[active], tip(active), accent, c.text, c.background, top)
     }
 }
+
+/** 迷你走势的参考线: 值与名字 (如 "目标价 ¥900")。 */
+data class SparkRef(val value: Float, val label: String? = null)
+
+// 读数气泡那一条的高: 11sp 字 + 上下 3dp, 同 Web KIT_SPARK_BAND
+val SPARK_BAND = 20.dp
+private const val SPARK_REF_ALPHA = 0.7f
+private val SPARK_REF_SP = 10.sp
+
+private const val SPARK_CURSOR_ALPHA = 0.8f
+
+/** 读数: 竖线从气泡条下沿贯穿图高, 点 (底色描边), 单行气泡 (正文色底, 底色字, 两主题对比都够) 在图顶那一条里居中于点, 左右不出图。 */
+private fun DrawScope.sparkTip(tm: TextMeasurer, at: Offset, text: String, accent: Color, ink: Color, halo: Color, top: Float) {
+    drawLine(accent.copy(alpha = SPARK_CURSOR_ALPHA), Offset(at.x, top), Offset(at.x, size.height), 1.5f.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
+    drawCircle(halo, 5.dp.toPx(), at)
+    drawCircle(accent, 3.5f.dp.toPx(), at)
+    val t = tm.measure(text, TextStyle(fontSize = 11.sp, color = halo, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"))
+    val padX = 8.dp.toPx()
+    val padY = 3.dp.toPx()
+    val bw = t.size.width + padX * 2
+    val bh = t.size.height + padY * 2
+    val bx = (at.x - bw / 2).coerceIn(0f, (size.width - bw).coerceAtLeast(0f))
+    val by = ((top - bh) / 2).coerceAtLeast(0f)
+    drawRoundRect(ink, Offset(bx, by), Size(bw, bh), CornerRadius(bh / 2))
+    drawText(t, topLeft = Offset(bx + padX, by + padY))
+}
+
+/**
+ * 迷你图的手势: 鼠标只看悬停; 手指按下先接管 (卡片不再当成点按), 按住到长按时长或横向先过手势阈值就开始读数并跟手, 松手清掉;
+ * 竖向先过阈值就放手给外层滚动; 都没有就松手算 [onTap]。
+ */
+private suspend fun PointerInputScope.sparkTouch(set: (Float?) -> Unit, onTap: () -> Unit) = awaitEachGesture {
+    val first = awaitPointerEvent()
+    val ch = first.changes.first()
+    if (ch.type == PointerType.Mouse) {
+        when (first.type) {
+            PointerEventType.Move, PointerEventType.Enter -> set(ch.position.x)
+            PointerEventType.Exit -> set(null)
+        }
+        return@awaitEachGesture
+    }
+    if (first.type != PointerEventType.Press) return@awaitEachGesture
+    ch.consume()
+    val slop = viewConfiguration.touchSlop
+    var total = Offset.Zero
+    var last = ch.position
+    // 按住到时 (超时) 也是读数; 松手是点按; 竖向先过阈值或被别人吃掉是让给外层
+    val mode = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        var m = TOUCH_WAIT
+        while (m == TOUCH_WAIT) {
+            val c = awaitPointerEvent().changes.firstOrNull { it.id == ch.id }
+            m = when {
+                c == null || c.isConsumed -> TOUCH_YIELD
+                !c.pressed -> { c.consume(); TOUCH_TAP }
+                else -> {
+                    total += c.positionChange()
+                    last = c.position
+                    when {
+                        abs(total.x) > slop && abs(total.x) >= abs(total.y) -> { c.consume(); TOUCH_READ }
+                        abs(total.y) > slop -> TOUCH_YIELD
+                        else -> TOUCH_WAIT
+                    }
+                }
+            }
+        }
+        m
+    } ?: TOUCH_READ
+    when (mode) {
+        TOUCH_TAP -> onTap()
+        TOUCH_READ -> {
+            set(last.x)
+            while (true) {
+                val c = awaitPointerEvent().changes.firstOrNull { it.id == ch.id } ?: break
+                c.consume()
+                if (!c.pressed) break
+                set(c.position.x)
+            }
+            set(null)
+        }
+        else -> set(null)
+    }
+}
+
+private const val TOUCH_WAIT = 0
+private const val TOUCH_TAP = 1
+private const val TOUCH_READ = 2
+private const val TOUCH_YIELD = 3

@@ -3,7 +3,12 @@ package com.hengxin.aioa.ui.chat
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.Color
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.MsgCard
+import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.NotifyMode
+import com.hengxin.aioa.proto.TurnFold
+import com.hengxin.aioa.proto.TurnFoldBrief
+import com.hengxin.aioa.proto.TurnFoldItem
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.Pending
 import com.hengxin.aioa.kit.ChatMsg
@@ -82,6 +87,12 @@ internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): St
 /** 发送者的样子: 群里的身份 (群主 / 管理员, 成员不标), 是不是 Agent, 本地 Agent 的颁发人 (ctx:<id> -> 名字), 头像底色。 */
 internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val tint: (String) -> Color)
 
+/** 同一 Agent 更早的已结束回合收成的一行 (#827): 画在最新那张卡 (seq) 上方, briefs 旧到新。 */
+internal data class TurnFoldRowData(val seq: Long, val briefs: List<TurnFoldBrief>, val who: String? = null)
+
+private fun cardOf(m: ServerFrame.Msg): MsgCard? =
+    if (m.deleted != null) null else m.card?.let { runCatching { MsgCards.parse(org.json.JSONObject(it)) }.getOrNull() }
+
 /**
  * 一个群的 ChatRoomState 与 ChatGroups 的消息 / 待发对齐。
  * source: 显示 id -> 服务端消息 (菜单, 资料卡, 自定义正文都按它); pendingOf: 显示 id -> 待发 (上传进度, 失败原因)。
@@ -89,9 +100,25 @@ internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>
 internal class GroupRoom(val room: ChatRoomState) {
     val source = mutableStateMapOf<String, ServerFrame.Msg>()
     val pendingOf = mutableStateMapOf<String, Pending>()
+    // 议题卡与展开在卡下的被收进消息 (#833): 显示 id -> 群流里那一格
+    val topicSlots = mutableStateMapOf<String, TopicSlot<ServerFrame.Msg>>()
     // cid -> 本地气泡 id, 与反查
     private val alias = mutableMapOf<String, String>()
     private val claimed = mutableMapOf<String, String>()
+    // 回合卡收起 (#827, 切点 ui.chat.turn.fold 的 core: 协议 turnFolds): 显示 id -> 上方那一行; 点开的那组记最新卡的 seq
+    val folds = mutableStateMapOf<String, TurnFoldRowData>()
+    val unfold = mutableStateMapOf<Long, Boolean>()
+    private var foldOwner: Map<Long, Long> = emptyMap()
+
+    fun toggleFold(seq: Long) { if (unfold.remove(seq) == null) unfold[seq] = true }
+
+    /** 要跳到的那条收在别的卡上面时先展开那组; 展开了返回 true (列表重排后再跳)。 */
+    fun reveal(seq: Long): Boolean {
+        val last = foldOwner[seq] ?: return false
+        if (unfold.containsKey(last)) return false
+        unfold[last] = true
+        return true
+    }
 
     fun claim(localId: String, cid: String) { alias[cid] = localId; claimed[localId] = cid }
 
@@ -100,17 +127,38 @@ internal class GroupRoom(val room: ChatRoomState) {
 
     fun idOfSeq(seq: Long): String? = source.entries.firstOrNull { it.value.seq == seq }?.key
 
-    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long) {
-        val list = messages.distinctBy { it.seq }
+    /**
+     * stream 为真是群流: 照切点 ui.chat.topic.stream 的 core 排 (发进议题的不出现, 议题卡放在根 seq, 收进的折在卡下);
+     * 为假是议题内页, 消息已是这个议题的。anchor 是开成议题选择态的起点, 那条上方画 "从这里开始"。
+     */
+    fun sync(messages: List<ServerFrame.Msg>, pending: List<Pending>, me: Who, look: GroupLook, now: Long, unfolded: Set<Long> = emptySet(), stream: Boolean = true, anchor: Long? = null) {
+        val uniq = messages.distinctBy { it.seq }
+        val slots = if (stream) Topics.arrange(uniq, { it.seq }, { it.topic != null }, ::topicOf, unfolded) else uniq.map { TopicSlot(it) }
+        val list = slots.map { it.item }
         val out = ArrayList<ChatMsg>(list.size + pending.size)
         var prev: Long? = null
         val next = HashMap<String, ServerFrame.Msg>()
-        list.forEach { m ->
+        val cards = list.associate { it.seq to cardOf(it) }
+        val f = TurnFold.of(list.map { TurnFoldItem(it.seq, it.sid ?: it.src, cards[it.seq]) })
+        foldOwner = f.owner
+        val rows = HashMap<String, TurnFoldRowData>()
+        val tops = HashMap<String, TopicSlot<ServerFrame.Msg>>()
+        slots.forEach { s ->
+            val m = s.item
+            // 收起的旧回合卡不进列表, 那组点开了才画
+            foldOwner[m.seq]?.let { last -> if (!unfold.containsKey(last)) return@forEach }
             val id = roomId(m, alias)
             next[id] = m
-            out += toMsg(m, id, me, look, dividerOf(m.ts, prev, now))
+            if (s.topic != null || s.under != null) tops[id] = s
+            val chat = toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
+            f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.mapNotNull { q -> cards[q]?.let { TurnFold.brief(it) } }, chat.who.name) }
+            out += chat
             prev = m.ts
         }
+        folds.keys.filter { it !in rows }.forEach { folds.remove(it) }
+        rows.forEach { (k, v) -> if (folds[k] != v) folds[k] = v }
+        topicSlots.keys.filter { it !in tops }.forEach { topicSlots.remove(it) }
+        tops.forEach { (k, v) -> if (topicSlots[k] != v) topicSlots[k] = v }
         // 回执和本地那行同时在的一瞬间只留回执
         val sent = list.mapNotNullTo(HashSet()) { it.cid }
         val waiting = HashMap<String, Pending>()
@@ -134,8 +182,9 @@ internal class GroupRoom(val room: ChatRoomState) {
         apply(out)
     }
 
-    private fun toMsg(m: ServerFrame.Msg, id: String, me: Who, look: GroupLook, divider: String): ChatMsg {
-        val name = Names.of(m)
+    private fun toMsg(m: ServerFrame.Msg, id: String, me: Who, look: GroupLook, divider: String, turn: Boolean): ChatMsg {
+        // 外接令牌的 Agent 改名后旧消息也按在读名单的名字 (#757, 同 Web Conversation)
+        val name = look.owners[m.sid]?.name?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) } ?: Names.of(m)
         if (m.deleted != null) return ChatMsg(id, SYSTEM, "${if (m.mine) "你" else name} 撤回了一条消息", hhmm(m.ts), divider = divider, notice = true)
         val sid = m.sid ?: m.src
         // 外接令牌的 Agent (#266 #399 #534): 来源 ctx:<id>, 名字用服务端给的 (带颁发者), 身份标按种类 "本地 Agent · 谁 接入" / "云 Agent · 谁 接入"; 种类先看消息上盖的 (#586), 再查在读列表, 认不出写 Agent
@@ -152,8 +201,9 @@ internal class GroupRoom(val room: ChatRoomState) {
         return ChatMsg(
             id, who, copyText(m), hhmm(m.ts),
             replyTo = m.reply?.let { MSG_PREFIX + it.seq }, quote = m.reply?.let { ChatQuote(it.src, plainPreview(it.text)) }, divider = divider,
-            // 派活进度卡自带外框, 不再套气泡 (#636)
-            bare = m.progress != null,
+            // 派活进度卡自带外框, 不再套气泡 (#636); 回合卡同样不套气泡, 且自成一张 (头像名字, 引用进卡顶, #687)
+            bare = m.progress != null || m.topicCard != null,
+            card = turn,
         )
     }
 
@@ -174,6 +224,10 @@ internal class GroupRoom(val room: ChatRoomState) {
         next.drop(at + ids.size).forEach { room.append(it) }
     }
 }
+
+/** 群流里一条消息是不是议题卡 / 结论卡: (议题, 是不是结论卡)。 */
+internal fun topicOf(m: ServerFrame.Msg): Pair<Topic, Boolean>? =
+    m.topicCard?.let { runCatching { Topics.parse(org.json.JSONObject(it)) }.getOrNull() }?.let { it to m.topicEnd }
 
 /** 待发那条的进度说明: 上传中 n% / 失败原因; 都没有给 null。 */
 internal fun pendingNote(p: Pending): String? = when {

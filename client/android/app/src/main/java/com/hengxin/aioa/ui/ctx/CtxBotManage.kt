@@ -19,7 +19,7 @@ import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
 import kotlinx.coroutines.launch
 
 /**
- * 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档开关乐观更新, 失败回滚;
+ * 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档与回复按信息流展示 (#710) 两个开关乐观更新, 失败回滚;
  * 结束不在这里 (行尾那个按钮). 画法在 pages 的 CtxBotManageView, 这里只接状态与接口.
  */
 @Composable
@@ -29,10 +29,12 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
     val scope = rememberCoroutineScope()
     var target by remember(bot.id, bot.target) { mutableStateOf(bot.target) }
     var archive by remember(bot.id, bot.archive) { mutableStateOf(bot.archive != false) }
+    var feed by remember(bot.id, bot.feed) { mutableStateOf(bot.feed != false) }
     var err by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<CtxGrantTarget?>(null) }
     var asking by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
     val id = bot.id.removePrefix(Ctx.MENTION_PREFIX)
     fun apply(t: CtxGrantTarget?) {
         if (busy) return
@@ -61,6 +63,16 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             busy = false
         }
     }
+    fun flipFeed(on: Boolean) {
+        if (busy) return
+        feed = on
+        err = ""
+        busy = true
+        scope.launch {
+            api.patchBotFeed(id, on).onSuccess { feed = it.feed != false; onChanged() }.onFailure { feed = !on; err = it.message ?: "没存上, 已恢复" }
+            busy = false
+        }
+    }
     CtxBotManageView(
         data = CtxBotManageData(
             name = bot.name,
@@ -70,12 +82,47 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
             targets = targets,
             target = target,
             archive = archive,
+            feed = feed,
+            canReset = bot.mode == "bridge" && target?.accountId != null,
         ),
         busy = busy,
         err = err,
         onClose = onClose,
         onPick = { pick(it) },
         onFlip = { flip(it) },
+        onFeed = { flipFeed(it) },
+        onReset = { if (!busy) resetting = true },
+        // #711: 接入人换头像, 先上传拿 id 再改令牌; 全群 @ 候选, 消息, 成员栏同一张
+        face = com.hengxin.aioa.ui.chat.rememberAgentFace(bot.face),
+        onAvatar = { img ->
+            val aid = com.hengxin.aioa.ui.chat.Avatars.upload(context, img.bytes).getOrThrow()
+            com.hengxin.aioa.ui.chat.Avatars.put(context, aid, img.bytes)
+            api.patchAvatar(id, aid).getOrThrow()
+            onChanged()
+        },
+        onUnface = bot.face.avatar?.let {
+            {
+                busy = true
+                scope.launch {
+                    api.patchAvatar(id, null).onSuccess { onChanged() }.onFailure { err = it.message ?: "没存上" }
+                    busy = false
+                }
+            }
+        },
+    )
+    // 桥接 Agent 重置 (#811): 确认后转圈等服务端新开对话发接入语, 失败原因留在框里可重试
+    KitConfirm(
+        resetting,
+        AgentKinds.bridgeResetTitle(bot.name),
+        {
+            val g = api.reset(id).getOrThrow()
+            target = g.target
+            onChanged()
+            com.hengxin.aioa.kit.kitToast(AgentKinds.BRIDGE_RESET_DONE)
+        },
+        { resetting = false },
+        action = AgentKinds.BRIDGE_RESET,
+        description = AgentKinds.BRIDGE_RESET_DESC,
     )
     if (asking) {
         KitConfirm(

@@ -5,7 +5,7 @@ type Msg = Exclude<Envelope, { kind: "metric" }>;
 // 附件: 传了多少字节; 传完才发消息
 export type Upload = { file: File; done: number };
 // 还没确认的发送: 连不上或超时没回 sent 就标失败, 用户点重试再发一次 (新 cid); 带附件的重试会重新上传
-export type Pending = { cid: string; channel: string; text: string; reply?: Msg; mentions?: string[]; at: number; failed: boolean; error?: string; upload?: Upload };
+export type Pending = { cid: string; channel: string; text: string; reply?: Msg; mentions?: string[]; topic?: number; at: number; failed: boolean; error?: string; upload?: Upload };
 export type PendingPhase = { s: "uploading"; ratio: number } | { s: "sending" } | { s: "failed"; error?: string };
 export type OutboxDeps = {
   // 交给连接发送, 返回 cid; 连不上返回 null
@@ -35,11 +35,16 @@ export class Outbox {
     private readonly deps: OutboxDeps,
   ) {}
 
+  /** 还有没发完或失败待重试的 (只在内存, 重载会丢), 自动更新等它清空 (#760)。 */
+  busy(): boolean {
+    return this.items.length > 0;
+  }
+
   of(channel: string): Pending[] {
     return this.items.filter((p) => p.channel === channel);
   }
 
-  send(channel: string, text: string, extra: { reply?: Msg; mentions?: string[] }): void {
+  send(channel: string, text: string, extra: { reply?: Msg; mentions?: string[]; topic?: number }): void {
     const cid = this.post(channel, text, extra) ?? `x${Date.now().toString(36)}`;
     const failed = cid.startsWith("x");
     this.items = [...this.items, { cid, channel, text, ...extra, at: Date.now(), failed }];
@@ -86,7 +91,7 @@ export class Outbox {
     if (!p) return;
     this.drop(cid);
     if (p.upload) return this.sendFile(p.channel, p.upload.file, { reply: p.reply });
-    this.send(p.channel, p.text, { reply: p.reply, mentions: p.mentions });
+    this.send(p.channel, p.text, { reply: p.reply, mentions: p.mentions, topic: p.topic });
   }
 
   // 放弃: 还在传的一并取消
@@ -113,12 +118,13 @@ export class Outbox {
     this.items = [];
   }
 
-  private post(channel: string, text: string, extra: { reply?: Msg; mentions?: string[] }, file?: string): string | null {
+  private post(channel: string, text: string, extra: { reply?: Msg; mentions?: string[]; topic?: number }, file?: string): string | null {
     return this.deps.send({
       body: { kind: "text", text },
       channel: channelOf(channel),
       ...(extra.reply ? { reply: extra.reply.seq } : {}),
       ...(extra.mentions?.length ? { mentions: extra.mentions } : {}),
+      ...(extra.topic ? { topic: extra.topic } : {}),
       ...(file ? { file } : {}),
     });
   }

@@ -1,4 +1,6 @@
 import {
+  PROGRESS_BLOCK_PHASES,
+  hasBind,
   CTX_SOURCE_TYPE,
   PROGRESS_DEDUPE_PREFIX,
   PROGRESS_THROTTLE_MS,
@@ -6,6 +8,7 @@ import {
   ctxSourceId,
   issueOfBranch,
   issueOfText,
+  progressItems,
   progressText,
   sameCard,
   sessionViaOf,
@@ -13,6 +16,7 @@ import {
   type HxoaActivity,
   type MappedAgent,
   type Mapping,
+  type AgentProgress,
   type MappingStatus,
   type ProgressAgentEvent,
   type ProgressCard,
@@ -26,11 +30,12 @@ import { ctxSource } from "../ctx/mention";
 import type { CardRow } from "./card-store";
 import { roomMapping } from "./mapping-api";
 import type { HxoaHub } from "./plugin";
+import { laneState } from "./push-live";
 
 const CARD_ID_PREFIX = "card_";
 
 // Agent 的一次进度: 群工作区状态的一行, 加上 activity 才有的当前步骤标题与卡点; ws 用来核对 Hark 的群映射的是不是这个工作区
-export type AgentObs = MappedAgent & { ws: string; stepTitle?: string; blocker?: string };
+export type AgentObs = MappedAgent & { ws: string; stepTitle?: string; stepItems?: string[]; blocker?: string };
 
 async function sourceOf(core: Core, row: CardRow): Promise<SourceRef> {
   const g = core.ctx.store.grant(row.grant);
@@ -82,7 +87,7 @@ function agentEvent(a: AgentObs, since: number, now: number): ProgressAgentEvent
     kind: "agent",
     at: now,
     ...(a.state === "working" ? { working: true } : {}),
-    ...(a.planTotal ? { step: { done: a.planStep ?? 0, total: a.planTotal, ...(a.stepTitle ? { title: a.stepTitle } : {}) } } : {}),
+    ...(a.planTotal ? { step: { done: a.planStep ?? 0, total: a.planTotal, ...(a.stepTitle ? { title: a.stepTitle } : {}), ...(a.stepItems ? { items: a.stepItems } : {}) } } : {}),
     ...(ckpt ? { ckpt } : {}),
     ...(a.branch ? { branch: a.branch } : {}),
     ...(a.blocker ? { blocker: a.blocker } : {}),
@@ -96,7 +101,7 @@ async function harkCard(core: Core, hub: HxoaHub, conn: string, a: AgentObs, now
   if (!issue || !g || sessionViaOf(g.product, g.target) !== "manual" || g.scope.kind !== "room") return;
   const channel = g.scope.channel;
   const hit = roomMapping(core, hub, channel);
-  if (!hit || hit.mapping.conn !== conn || hit.mapping.ws !== a.ws || hub.cards.find(channel, issue, g.id)) return;
+  if (!hit || !hasBind(hit.mapping, conn, a.ws) || hub.cards.find(channel, issue, g.id)) return;
   const info = await issueRead(core, { uid: g.uid, number: issue });
   const card: ProgressCard = { issue, ...(info.title ? { title: info.title } : {}), ...(info.url ? { url: info.url } : {}), agent: g.name, state: "queued", origin: "hark", at: now };
   const first = await cardUpdate(core, { card, event: agentEvent(a, 0, now) });
@@ -106,6 +111,7 @@ async function harkCard(core: Core, hub: HxoaHub, conn: string, a: AgentObs, now
 /** 一批 Agent 进度 (推送心跳或轮询的群工作区状态): 每个连接令牌只有最新一张开着的卡跟进度; 没有卡的看是不是 Hark 的活。 */
 export async function observeAgents(core: Core, hub: HxoaHub, conn: string, obs: readonly AgentObs[], now: number): Promise<void> {
   for (const a of obs) {
+    if (a.stepTitle && a.planStep !== undefined) hub.live.stepTitle(conn, a.tok, a.planStep, a.stepTitle, a.stepItems);
     const row = hub.cards.openOf(conn, a.tok)[0];
     if (!row) await harkCard(core, hub, conn, a, now);
     else if (a.last === undefined || a.last >= row.created) await applyCard(core, hub, row, agentEvent(a, row.created, now), now);
@@ -118,12 +124,53 @@ export function obsOfStatus(m: Mapping, s: MappingStatus, act: HxoaActivity | nu
     const lane = act?.agents.filter((l) => l.tok === a.tok && l.ws === m.ws).sort((x, y) => Date.parse(y.last) - Date.parse(x.last))[0];
     const title = lane?.plan?.steps[Math.min(lane.plan.done, lane.plan.steps.length - 1)];
     const blocker = lane?.attention[0]?.text;
-    return { ...a, ws: m.ws, ...(title ? { stepTitle: title } : {}), ...(blocker ? { blocker } : {}) };
+    const items = progressItems(lane?.plan?.steps);
+    return { ...a, ws: m.ws, ...(title ? { stepTitle: title } : {}), ...(items ? { stepItems: items } : {}), ...(blocker ? { blocker } : {}) };
   });
 }
 
-/** 切点 vcs.pr.event 上 hxoa 插件的一层: PR 正文 Closes #N 指向的开着的卡 (映射主人收得到这个仓库的事件) 填 PR, 合入收卡。 */
+/**
+ * 没有进度卡的 Agent 此刻在 hxoa 里的进度 (#807): 这把外接令牌关联的连接令牌里, 心跳新鲜且正在干活的最新一条; 计划第几步, 检查点, 分支,
+ * 分支名或检查点里认得出的 issue 号 (本服务端有这个 issue 开着的卡时借它的标题, 链接与 PR)。只读内存与本库, 不发请求, 不发消息, 不落库。
+ */
+export function liveProgress(hub: HxoaHub, grant: string, now: number): AgentProgress | null {
+  const hit = hub.mappings
+    .linksByGrant(grant)
+    .flatMap((l) => {
+      const x = hub.live.lane(l.conn, l.tok, now);
+      return x && laneState(x.lane) === "working" ? [x] : [];
+    })
+    .sort((a, b) => b.at - a.at)[0];
+  if (!hit) return null;
+  const { lane, at, branch, title, items } = hit;
+  const ck = lane.ckpt;
+  const issue = issueOfBranch(branch) ?? issueOfText(ck?.decision);
+  const known = issue ? hub.cards.openByIssue(issue)[0]?.card : undefined;
+  const block = ck && (PROGRESS_BLOCK_PHASES as readonly string[]).includes(ck.phase.toLowerCase()) ? ck.decision || ck.phase : undefined;
+  return {
+    ...(issue ? { issue } : {}),
+    ...(known?.title ? { title: known.title } : {}),
+    ...(known?.url ? { url: known.url } : {}),
+    ...(known?.pr ? { pr: known.pr } : {}),
+    state: block ? "blocked" : "working",
+    ...(lane.step && lane.step.total > 0 ? { step: { ...lane.step, ...(title ? { title } : {}), ...(items ? { items } : {}) } } : {}),
+    ...(ck ? { ckpt: { phase: ck.phase, text: ck.decision, at } } : {}),
+    ...(branch ? { branch } : {}),
+    ...(block ? { blocker: block } : {}),
+    at,
+  };
+}
+
+/** 切点 vcs.pr.event 上 hxoa 插件的一层: PR 正文 Closes #N 指向的开着的卡 (映射主人收得到这个仓库的事件) 填 PR, 合入收卡; agent.work.card: 里层没给时取这把令牌在本群最新一张开着的卡, 没有卡时给它在 hxoa 里此刻的进度 (#807)。 */
 export const CARD_ASPECTS: GrantAdvices<HxoaHub> = {
+  "agent.work.card": async (hub, jp, next) => {
+    const r = await next();
+    if (r.card || r.progress) return r;
+    const row = hub.cards.openIn(jp.input.channel, jp.input.grant.id)[0];
+    if (row) return { ...r, card: row.card };
+    const progress = liveProgress(hub, jp.input.grant.id, Date.now());
+    return progress ? { ...r, progress } : r;
+  },
   "vcs.pr.event": async (hub, jp, next, ctx) => {
     const x = jp.input;
     const before = await next();

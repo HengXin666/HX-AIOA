@@ -4,11 +4,21 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.hengxin.aioa.proto.TurnRecord
+import com.hengxin.aioa.ui.ctx.CtxApi
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.Constants
+import com.hengxin.aioa.proto.FileRef
 import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.ProgressCards
 import com.hengxin.aioa.ui.cloudagent.CaMedia
@@ -16,6 +26,8 @@ import com.hengxin.aioa.ui.cloudagent.MediaList
 import com.hengxin.aioa.ui.agents.rememberNow
 import org.json.JSONObject
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.kit.ChatLook
+import com.hengxin.aioa.kit.LocalChatLook
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatMsg
@@ -40,10 +52,6 @@ import com.hengxin.aioa.ui.todo.TodoChips
 private const val MUTED = 0.65f
 private const val CODE_BG = 0.1f
 
-/** 消息头像的品牌: 本群在读里查到的外接令牌按 botBrand (产品与单独展示清单), 其余 (令牌已结束, 定时巡群, 系统来源) 按名字认。 */
-internal fun ctxBrand(who: Who, bot: com.hengxin.aioa.proto.CtxChatBot?, featured: com.hengxin.aioa.proto.AgentFeatured?): com.hengxin.aioa.kit.AgentBrand? =
-    if (bot != null && featured != null) com.hengxin.aioa.ui.groupinfo.botBrand(bot.product, bot.kind, featured, who.name, who.id) else com.hengxin.aioa.kit.brandOf(who.name, who.id)
-
 /** 能不能撤回: 自己的 2 分钟内, 管理员随时 (服务端再校验)。 */
 fun canRecall(msg: ServerFrame.Msg, admin: Boolean, now: Long = System.currentTimeMillis()): Boolean =
     msg.seq > 0 && (admin || (msg.mine && now - msg.ts <= Constants.RECALL_WINDOW_MS))
@@ -64,17 +72,25 @@ internal class GroupHandler(
     private val onSaveDrive: ((ServerFrame.Msg) -> Unit)?,
     private val onFace: (Who) -> Unit,
     private val onFaceLong: (Who) -> Unit,
+    // 议题 (#833, 切点 ui.chat.topic.menu): 拉出议题, 放进议题…
+    private val topicActions: (ServerFrame.Msg) -> List<ChatAction> = { emptyList() },
     private val faces: Map<String, String>,
     private val body: @Composable (ServerFrame.Msg, Color) -> Unit,
     private val extras: List<ChatAction>,
     private val onMoreMenu: () -> Unit = {},
     private val mention: (() -> Unit)? = null,
     private val unreadAbove: () -> Unit = {},
-    private val agentBrand: (Who) -> com.hengxin.aioa.kit.AgentBrand? = { com.hengxin.aioa.kit.brandOf(it.name, it.id) },
+    // 接入 Agent 的头像 (#711): 本群在读名单里服务端解析好的 face, 查不到 (已结束, 系统来源) 为 null
+    private val agentFace: (Who) -> com.hengxin.aioa.proto.AgentFace? = { null },
     // 气泡下面一行 (#661): 自己发的 @ 的投递状态
     private val below: (ServerFrame.Msg) -> (@Composable () -> Unit)? = { null },
 ) : ChatRoomHandler {
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? = gr.source[msg.id]?.let(below)
+    // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
+    override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
+        val r = gr.folds[msg.id] ?: return null
+        return { TurnFoldRow(r.briefs, r.who, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
+    }
 
     override suspend fun send(msg: ChatMsg): Boolean {
         // 点 ! 重发: 认领过的待发按 cid 重发 (上传的重新上传)
@@ -97,7 +113,8 @@ internal class GroupHandler(
         return buildList {
             add(ChatAction("forward", "转发") { onForward(m) })
             add(ChatAction("star", if (dir.isFavorite(m.seq)) "取消收藏" else "收藏") { dir.toggleFavorite(m) })
-            add(ChatAction("list-checks", "多选") { gr.room.picked = setOf(msg.id) })
+            add(ChatAction("square-check", "多选") { gr.room.picked = setOf(msg.id) })
+            addAll(topicActions(m))
             if (digests.size == 1) add(ChatAction("sparkles", "精选") { g.forward(m, digests[0].first) })
             else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选") { onDigest(m) })
             if (m.file != null) onSaveDrive?.let { save -> add(ChatAction("hard-drive", "存到网盘") { save(m) }) }
@@ -123,7 +140,11 @@ internal class GroupHandler(
     // 每条都由 App 画 (#462): 自己是账号头像, 别人是主人设的图 > 成员头像 > 品牌 > 中性人形; 不落回组件库只认 id 的默认
     override fun avatar(who: Who): (@Composable (Dp) -> Unit) =
         if (who.isMe) { size: Dp -> SelfAvatar(size) }
-        else { size: Dp -> SenderFace(who.id, who.name, size, avatar = faces[who.id], agent = who.kind == com.hengxin.aioa.kit.WhoKind.Agent, brand = agentBrand(who)) }
+        else { size: Dp ->
+            val f = agentFace(who)
+            // 接入 Agent 生成过头像 (#757) 时不画品牌, 兜底种子用它
+            SenderFace(who.id, who.name, size, avatar = f?.avatar ?: faces[who.id], agent = who.kind == com.hengxin.aioa.kit.WhoKind.Agent, brand = if (f?.seed != null) null else com.hengxin.aioa.ui.groupinfo.faceBrand(f), seed = f?.seed)
+        }
 
     override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? {
         gr.pendingOf[msg.id]?.let { p ->
@@ -148,23 +169,42 @@ internal class GroupHandler(
 internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, todo: Boolean) {
     val c = Aioa.colors
     val muted = fg.copy(alpha = MUTED)
-    val md = MdColors(fg, muted, if (m.mine) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
+    // 自己的链接跟气泡字色只在 QQ 排法 (主色容器气泡); Multica 排法不套气泡, 链接同别人用主色 (#797)
+    val md = MdColors(fg, muted, if (m.mine && LocalChatLook.current == ChatLook.Qq) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         m.fwd?.let { Text("转发自 ${it.src}", muted, 12) }
         val bundle = m.bundle
         val html = m.html
         // 派活进度卡 (#636): 卡片顶替那一行文字
         val progress = m.progress?.let { runCatching { ProgressCards.parse(JSONObject(it)) }.getOrNull() }
-        // 聚合卡片 (#685): 正文只留标题那一行 (摘要里的正文与附件说法给通知与列表), 下面按顺序画卡片, 同 Web MessageItem
-        val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() }
+        // 聚合卡片 (#685): 正文只留标题那一行 (摘要里的正文与附件说法给通知与列表), 下面按顺序画卡片, 同 Web MessageItem;
+        // 回合卡 (#687, 带 face) 自己是一张卡, 不写标题行, 不套气泡 (GroupRoom 的 bare), 字色按卡面
+        // 回调前因动态开张的回合卡 (#712) 还没有部件, 有 face 照画
+        val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() || it.face != null }
+        var record by remember(m.seq) { mutableStateOf<Long?>(null) }
+        val topic = remember(m.topicCard, m.topicEnd) { topicOf(m) }
         when {
+            topic != null -> {
+                val (t, end) = topic
+                val tp = model.groups.topics
+                TopicCardView(t, end, rememberNow(), t.id in tp.unfoldedIn(group), { tp.show(group, t.id) }, { tp.toggleFold(group, t.id) }, topicFace)
+            }
             progress != null -> ProgressCardView(progress, rememberNow())
             card != null -> {
-                MarkdownText(m.text.substringBefore('\n'), md)
-                MsgCardView(card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) })
+                val turn = card.face != null
+                val cardFg = if (turn) c.text else fg
+                val cardMd = if (turn) MdColors(c.text, c.textSecondary, c.accent, c.text.copy(alpha = CODE_BG), atNames) else md
+                if (!turn) MarkdownText(m.text.substringBefore('\n'), md)
+                MsgCardView(
+                    card, cardFg, { MarkdownText(it, cardMd) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
+                    file = { f -> FileCard(FileRef(f.id, f.name, f.size, f.mime), cardFg) },
+                    bitmap = { x -> x.file?.let { f -> cardBitmap(FileRef(f.id, f.name, f.size, f.mime)) } },
+                    onRecord = card.face?.src?.let { src -> { record = src } },
+                )
+                record?.let { TurnRecordSheet(group, it) { record = null } }
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
-            m.feed != null -> { FeedBubble(m) {}; m.acts?.let { NoticeActs(it) } }
+            m.feed != null -> { FeedBubble(m, group) {}; m.acts?.let { NoticeActs(it) } }
             html != null -> HtmlCard(html)
             else -> {
                 m.file?.let { FileCard(it, fg) }
@@ -177,4 +217,20 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         }
         if (todo) TodoChips(model.spaces, group, m.seq, m.mine) { seq -> model.groups.jumpTo(seq) }
     }
+}
+
+/** 回合卡宫格里一张群图的缩略位图 (小图自动下载, 同聊天里的缩略图)。 */
+@Composable
+private fun cardBitmap(f: FileRef): ImageBitmap? {
+    val context = LocalContext.current.applicationContext
+    val b by produceState<ImageBitmap?>(null, f.id) { value = imageOf(context, f, THUMB_PX, autoImage(f)) }
+    return b
+}
+
+/** 执行记录 (#712): 取 GET chats/{ch}/turns/{seq}/record (服务端判权限, 切点 agent.turn.record), 弹层是 pages 的 TurnRecordPanel。 */
+@Composable
+internal fun TurnRecordSheet(channel: String, seq: Long, close: () -> Unit) {
+    val context = LocalContext.current
+    val rec by produceState<Result<TurnRecord>?>(null, channel, seq) { value = CtxApi(context).turnRecord(channel, seq) }
+    TurnRecordPanel(rec, rememberNow(), close)
 }

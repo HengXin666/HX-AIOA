@@ -3,6 +3,7 @@ import {
   CLOUD_AGENT_EVENTS,
   CLOUD_AGENT_HEALTH_MS,
   CLOUD_AGENT_HOOK_EVENT,
+  CLOUD_AGENT_HOOK_STALE_MS,
   CLOUD_AGENT_MAX_GATEWAYS,
   CLOUD_AGENT_MAX_MESSAGE_LIMIT,
   CLOUD_AGENT_MESSAGE_LIMIT,
@@ -292,9 +293,11 @@ export class CloudAgentService {
     return secrets.length ? { hookId: row.hook_id, secrets } : null;
   }
 
-  claimDelivery(gateway: string, delivery: string, now = Date.now()): boolean {
+  /** 认领一次投递: 新的, 或处理中超过 CLOUD_AGENT_HOOK_STALE_MS (上次处理被网关超时掐断) 的归这次; 处理完的是 done, 还在处理的是 busy。 */
+  claimDelivery(gateway: string, delivery: string, now = Date.now()): "claimed" | "done" | "busy" {
     this.sql.exec(`DELETE FROM ${this.deliveryTable} WHERE at < ?`, now - KEEP_MS);
-    return this.sql.exec(`INSERT OR IGNORE INTO ${this.deliveryTable} (gateway, delivery, status, at) VALUES (?, ?, 'pending', ?)`, gateway, delivery, now).rowsWritten > 0;
+    if (this.sql.exec(`INSERT INTO ${this.deliveryTable} (gateway, delivery, status, at) VALUES (?, ?, 'pending', ?) ON CONFLICT (gateway, delivery) DO UPDATE SET at = excluded.at WHERE status = 'pending' AND at < ?`, gateway, delivery, now, now - CLOUD_AGENT_HOOK_STALE_MS).rowsWritten > 0) return "claimed";
+    return this.sql.exec<{ status: string }>(`SELECT status FROM ${this.deliveryTable} WHERE gateway = ? AND delivery = ?`, gateway, delivery).one().status === "done" ? "done" : "busy";
   }
 
   finishDelivery(gateway: string, delivery: string): void {
@@ -309,7 +312,7 @@ export class CloudAgentService {
     this.sql.exec(`UPDATE ${this.table} SET hook_last_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, status, id, this.uid);
   }
 
-  /** 发送成功且 notify 开着时登记, 回调靠它把 replyTo 对回发出的那条。 */
+  /** 发出的每条都登记: 页面靠它显示进行中, 回调靠它把 replyTo 对回发出的那条。 */
   recordSent(gateway: string, sent: SentInput, now = Date.now()): void {
     this.sql.exec(`DELETE FROM ${this.sentTable} WHERE at < ?`, now - KEEP_MS);
     this.sql.exec(
@@ -366,11 +369,6 @@ export class CloudAgentService {
         this.sql.exec(`UPDATE ${this.table} SET hook_at = ?, hook_last_status = ? WHERE id = ? AND u = ?`, now, `注册失败: ${(e instanceof Error ? e.message : String(e)).slice(0, ERR_MAX)}`, row.id, this.uid);
       }
     }
-  }
-
-  private recordIfNotify(id: string, sent: SentInput, now = Date.now()): void {
-    // 发出的每条都登记: 页面靠它显示进行中, 回调靠它对回原话
-    this.recordSent(id, sent, now);
   }
 
   async add(input: CloudAgentGatewayInput, now = Date.now()): Promise<CloudAgentGateway> {
@@ -472,7 +470,7 @@ export class CloudAgentService {
   async sendToProject(id: string, accountId: string, projectId: string, text: string, extra: Obj = {}, ms?: number): Promise<{ accepted: true; projectId: string; messageId?: string }> {
     const body = await this.call(id, "POST", `/accounts/${enc(accountId)}/projects/${enc(projectId)}/messages`, { ...extra, text }, ms);
     const sent: { accepted: true; projectId: string; messageId?: string } = { accepted: true, projectId, ...pick(body, "messageId") };
-    if (sent.messageId) this.recordIfNotify(id, { messageId: sent.messageId, accountId, projectId, text });
+    if (sent.messageId) this.recordSent(id, { messageId: sent.messageId, accountId, projectId, text });
     return sent;
   }
 
@@ -488,7 +486,7 @@ export class CloudAgentService {
   async send(id: string, agentId: string, text: string, projectId?: string, extra: Obj = {}, ms?: number): Promise<CloudAgentSent> {
     const body = await this.call(id, "POST", `/bots/${enc(agentId)}/messages`, { ...extra, text, ...(projectId ? { projectId } : {}) }, ms);
     const sent: CloudAgentSent = { accepted: true, agentId, ...pick(body, "messageId", "accountId", "projectId") };
-    if (sent.messageId) this.recordIfNotify(id, { messageId: sent.messageId, agentId, accountId: sent.accountId, projectId: sent.projectId, text });
+    if (sent.messageId) this.recordSent(id, { messageId: sent.messageId, agentId, accountId: sent.accountId, projectId: sent.projectId, text });
     return sent;
   }
 

@@ -97,13 +97,8 @@ fun naturalCompare(a: String, b: String): Int {
     return compareValues(x.size, y.size).takeIf { it != 0 } ?: a.compareTo(b)
 }
 
-/** 字节数给人看: 1023 B, 1.5 KB, 12.3 MB, 1.20 GB。 */
-fun sizeText(bytes: Long): String = when {
-    bytes < KB -> "$bytes B"
-    bytes < KB * KB -> "%.1f KB".format(bytes / KB.toDouble())
-    bytes < KB * KB * KB -> "%.1f MB".format(bytes / (KB * KB).toDouble())
-    else -> "%.2f GB".format(bytes / (KB * KB * KB).toDouble())
-}
+/** 字节数给人看: 1023 B, 1.5 KB, 12.3 MB, 1.20 GB (协议 fileSizeText 同一套)。 */
+fun sizeText(bytes: Long): String = com.hengxin.aioa.proto.fileSizeText(bytes)
 
 /** 预览方式 (#158): 点文件先进预览页, 不进下载目录; INFO 只显示信息卡。 */
 enum class Preview { IMAGE, TEXT, PDF, AUDIO, VIDEO, INFO }

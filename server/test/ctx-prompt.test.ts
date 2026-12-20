@@ -100,10 +100,11 @@ test("云 Agent 选产品 (#571): 用户触发按 CLOUD_PRODUCTS 收并存下, �
   await assert.rejects(post(["read"], "云产品给本地", { product: "manus" }), { status: 400 });
 });
 
-test("本地与用户触发不交代任务 (#571): 请求里带 task 也不存, 指引里没有职责一行", async () => {
-  const r = await post(["read"], "不存", { task: "整理纪要" });
-  assert.equal(r.body.grant.task, undefined);
-  assert.doesNotMatch(await issue(["read", "listen", "send"], "用户触发", { kind: "cloud-user", task: "整理纪要" }), /职责|整理纪要/);
+test("所有种类都带任务 (#693): 本地与用户触发的任务原话存在授权上, 网页指引里原样嵌入; 不写就没有任务段", async () => {
+  const r = await post(["read"], "存", { task: "整理纪要" });
+  assert.equal(r.body.grant.task, "整理纪要");
+  assert.match(await issue(["read", "listen", "send"], "用户触发", { kind: "cloud-user", task: "整理纪要" }), /整理纪要/);
+  assert.doesNotMatch(await issue(["read", "listen", "send"], "不写", { kind: "cloud-user" }), /整理纪要/);
 });
 
 test("网页指引 (#534): 认不出或已吊销的凭据给不出指引", async () => {

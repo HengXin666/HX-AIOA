@@ -1,4 +1,4 @@
-import { type RouteInfo, type TodoGh, type TodoItem, type TodoState } from "@hx-aioa/protocol";
+import { FN_ICON, type RouteInfo, type TodoGh, type TodoItem, type TodoState } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import type { Core } from "../core";
 import { syncTodos } from "../plugins/api-todos";
@@ -10,7 +10,7 @@ import { todoSvc } from "../plugins/todo-svc";
 // GitHub issue -> 待办状态: 关闭 = 已完成; 有评论 = 进行中; 重新打开 = 回到待进行。挂起由人定, 同步不动它
 const CHUNK = 40;
 const SYNC_GAP = 5 * 60_000;
-const NOTICE_SOURCE = { id: "system:gh", name: "GitHub 同步", icon: "git-pull-request" };
+const NOTICE_SOURCE = { id: "system:gh", name: "GitHub 同步", icon: FN_ICON.github };
 const NOTICE_ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "GitHub 同步" };
 const FIELDS = "state title comments { totalCount } parent { number } subIssuesSummary { total }";
 const FIELDS_LITE = "state title comments { totalCount }";

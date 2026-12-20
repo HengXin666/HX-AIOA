@@ -12,10 +12,11 @@ import {
 import { useLayout, type Layout } from "../app/hooks";
 import { useLoc, type AreaId, type Loc } from "../app/router";
 import { SHELL_INSET } from "../core/constants";
-import { newVersion, reloadFresh } from "../core/version";
+import { newVersion, reloadFresh, updateState } from "../core/version";
 import { SidebarInset, SidebarProvider } from "@hx/ui/ui/sidebar";
 import { PageAlerts } from "./shell/PageAlerts";
-import { AppSidebar, TopBar } from "./shell/Sidebar";
+import { ReleaseNotesDialog } from "./ReleaseNotesDialog";
+import { AppSidebar, TopBar, useSidebarWidth } from "./shell/Sidebar";
 
 export type AreaProps = { loc: Loc; layout: Layout };
 
@@ -27,6 +28,7 @@ const PAGES: Record<AreaId, ComponentType<AreaProps>> = {
   res: lazy(() => import("./res")),
   plugins: lazy(() => import("./space")),
   me: lazy(() => import("./me")),
+  updates: lazy(() => import("./updates/Updates")),
 };
 const CommandPalette = lazy(() => import("./CommandPalette"));
 
@@ -39,6 +41,7 @@ export function Shell() {
   const Page = PAGES[loc.area];
   // Agent 工作台自带会话栏 (同 t3code 只有一列侧栏): 进 Agent 栏时外壳侧栏收成图标条, 离开时恢复用户在别处的开关
   const [open, setOpen] = useState(layout === "wide");
+  const width = useSidebarWidth();
   const keep = useRef(open);
   useEffect(
     () => setOpen(loc.area === "agent" ? false : keep.current),
@@ -52,13 +55,15 @@ export function Shell() {
     <SidebarProvider
       open={open}
       onOpenChange={onOpen}
-      className="h-full min-h-0"
+      className={`h-full min-h-0 ${width.className}`}
+      style={width.style}
     >
-      <AppSidebar area={loc.area} />
+      <AppSidebar area={loc.area} resize={width.resize} />
       <SidebarInset
         className={`min-h-0 min-w-0 overflow-hidden ${SHELL_INSET}`}
       >
         <UpdateBar />
+        <ReleaseNotesDialog />
         <TopBar area={loc.area} onSearch={() => setPalette(true)} />
         <div className="flex min-h-0 flex-1">
           <Lazy>
@@ -112,14 +117,15 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 
 function UpdateBar() {
-  const [show, setShow] = useState(false);
-  useEffect(() => newVersion.on(() => setShow(true)), []);
-  if (!show) return null;
+  // 切点 web.update.notice (#760): auto = 空闲时会自己换, 否则只能手动刷新
+  const [auto, setAuto] = useState<boolean | null>(updateState);
+  useEffect(() => newVersion.on(setAuto), []);
+  if (auto === null) return null;
   return (
     <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm">
-      <span className="text-foreground">有新版本</span>
+      <span className="text-foreground">{auto ? "新版本已就绪, 空闲时自动更新" : "有新版本"}</span>
       <Button size="sm" onClick={() => void reloadFresh()}>
-        刷新
+        {auto ? "立即更新" : "刷新"}
       </Button>
     </div>
   );

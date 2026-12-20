@@ -1,7 +1,13 @@
 import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
-import type { AgentMode } from "./chat";
-import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
+import TEMPLATES_FILE from "./agent-templates.json";
+import { CONNECT_SPECS, connectGateway, connectRoute, type ConnectRoute } from "./connect-prompt";
+import { MAX_AGENT_TASK, type AgentMode } from "./chat";
+import { parseFeed, type FeedData } from "./feed";
+import { DEFAULT_FEED_TAGS, parseFeedTag, type FeedTag } from "./feed-tags";
+import { domainTarget, type ProjectView, type WorkspaceView } from "./projects";
+import { CTX_BRIDGE_SLOTS, CTX_PERMS, CTX_TTL_MAX_DAYS, type CtxScope, type CtxScopeKind, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
+import { CLOUD_QUOTA_WARN, type CloudQuotaChip } from "./plugin-cloud-agent-account";
 
 // 接入弹窗 (#586): 名称与高级设置; 两端只照这张表画, 加一项设置只动表与 connectTokenBody / connectPollBody
 
@@ -50,16 +56,76 @@ export const AGENT_MODE_LABEL: Record<AgentMode, string> = { full: "完整接入
 export const TTL_FOLLOW = "default";
 const TTL_DAYS = [1, 7, 30, 90, CTX_TTL_MAX_DAYS] as const;
 
-export type ConnectOptionId = "perms" | "mention" | "ttl" | "mode";
-export type ConnectChoice = { value: string; label: string };
-/** multi: 多选且至少一项; 否则单选。initial 是默认取值。 */
-export type ConnectOption = { id: ConnectOptionId; label: string; multi: boolean; choices: readonly ConnectChoice[]; initial: readonly string[] };
+export type ConnectOptionId = "scope" | "perms" | "mention" | "ttl" | "mode";
+/** note: 选项后面的说明 (范围的层级名与群数), 两端画成 "label · note", 摘要只用 label。 */
+export type ConnectChoice = { value: string; label: string; note?: string };
+/** multi: 多选且至少一项; 否则单选。initial 是默认取值。wrap: 选项带说明, 画成换行的单选标签而不是分段。 */
+export type ConnectOption = { id: ConnectOptionId; label: string; multi: boolean; choices: readonly ConnectChoice[]; initial: readonly string[]; wrap?: boolean };
+/** 选项在两端显示的字: 有说明时 "本项目 · 开发组 · 5 个群"。 */
+export const connectChoiceText = (c: ConnectChoice): string => (c.note ? `${c.label} · ${c.note}` : c.label);
 export type ConnectValues = Partial<Record<ConnectOptionId, readonly string[]>>;
 
 const permsOption = (k: TokenAgentKind): ConnectOption => ({ id: "perms", label: "权限", multi: true, choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: [...AGENT_KINDS[k].perms] });
 const MENTION_OPTION: ConnectOption = { id: "mention", label: "谁能 @ 它", multi: false, choices: (["self", "all"] as const).map((m) => ({ value: m, label: CTX_MENTION_LABEL[m] })), initial: ["self"] };
 const TTL_OPTION: ConnectOption = { id: "ttl", label: "有效期", multi: false, choices: [{ value: TTL_FOLLOW, label: "默认" }, ...TTL_DAYS.map((d) => ({ value: String(d), label: `${d} 天` }))], initial: [TTL_FOLLOW] };
-const MODE_OPTION: ConnectOption = { id: "mode", label: "接法", multi: false, choices: (["full", "push"] as const).map((m) => ({ value: m, label: AGENT_MODE_LABEL[m] })), initial: ["full"] };
+// 接入面板里定时巡群的干活方式: 面向主人的说法, 不用内部的 "完整接入"
+export const CONNECT_MODE_CHOICE: Record<AgentMode, string> = { full: "读群并发言", push: "仅推送" };
+const MODE_OPTION: ConnectOption = { id: "mode", label: "干活方式", multi: false, choices: (["full", "push"] as const).map((m) => ({ value: m, label: CONNECT_MODE_CHOICE[m] })), initial: ["full"] };
+// 接入范围 (#723): 一次接入在所选范围的每个群都能 @; 只列这个群所在的层级, 没有上层时不出这一项
+// 本议题 (#844): 只在从议题里打开时列, 且默认选它
+export type ConnectScopeKind = CtxScopeKind | "topic";
+export const CONNECT_SCOPE_CHOICE: Record<ConnectScopeKind, string> = { topic: "本议题", room: "本群", domain: "本域", project: "本项目", workspace: "本工作区" };
+const SCOPE_KINDS: readonly ConnectScopeKind[] = ["topic", "room", "domain", "project", "workspace"];
+const SCOPE_OPTION: ConnectOption = { id: "scope", label: "范围", multi: false, choices: SCOPE_KINDS.map((k) => ({ value: k, label: CONNECT_SCOPE_CHOICE[k] })), initial: ["room"] };
+type ScopeLevel = Exclude<CtxScopeKind, "room">;
+/** 群所在的层级 (范围 id, 带前缀) 与每层的名字, 群数; 不在任何项目里 (单聊, 未归类) 为空; topic: 从议题里打开时的那个议题 (#844)。 */
+export type ConnectPlace = { domain?: `d:${string}`; project?: `j:${string}`; workspace?: `w:${string}`; names?: Partial<Record<ScopeLevel, string>>; rooms?: Partial<Record<ScopeLevel, number>>; topic?: ConnectTopic };
+export type ConnectTopic = { id: number; title: string };
+/** 从议题里打开接入窗口 (#844): 范围预选本议题。 */
+export const connectTopicValues = (place: ConnectPlace): ConnectValues => (place.topic ? { scope: ["topic"] } : {});
+type PlaceProject = Pick<ProjectView, "id" | "workspace" | "builtin" | "chats"> & Partial<Pick<ProjectView, "name" | "domains">>;
+/** 从项目视图找群所在的域, 项目与工作区, 带名字与各层的群数 (按我看得到的项目视图数); 私聊项目不算。 */
+export function connectPlaceOf(view: { workspaces?: readonly Pick<WorkspaceView, "id" | "name">[]; projects: readonly PlaceProject[] }, channel: string): ConnectPlace {
+  for (const p of view.projects) {
+    const c = p.builtin ? undefined : p.chats.find((x) => x.channel === channel);
+    if (!c) continue;
+    const wsRooms = view.projects.filter((x) => !x.builtin && x.workspace === p.workspace).reduce((n, x) => n + x.chats.length, 0);
+    const names: Partial<Record<ScopeLevel, string>> = {};
+    const ws = view.workspaces?.find((w) => w.id === p.workspace)?.name;
+    if (ws) names.workspace = ws;
+    if (p.name) names.project = p.name;
+    const dn = c.domain ? p.domains?.find((d) => d.id === c.domain)?.name : undefined;
+    if (dn) names.domain = dn;
+    const rooms: Partial<Record<ScopeLevel, number>> = { project: p.chats.length, workspace: wsRooms, ...(c.domain ? { domain: p.chats.filter((x) => x.domain === c.domain).length } : {}) };
+    return { project: p.id as `j:${string}`, workspace: p.workspace as `w:${string}`, ...(c.domain ? { domain: domainTarget(c.domain) as `d:${string}` } : {}), names, rooms };
+  }
+  return {};
+}
+const scopeNote = (k: ScopeLevel, place: ConnectPlace): string | undefined => {
+  const n = place.rooms?.[k];
+  const parts = [place.names?.[k], n ? `${n} 个群` : undefined].filter(Boolean);
+  return parts.length ? parts.join(" · ") : undefined;
+};
+/** 选了范围后选项下面的一句 (#723 评审): 本群没有; 域与项目是普通说明, 本工作区影响面最大, warn 时画成警告条。 */
+export function connectScopeHint(pick: string | undefined, place: ConnectPlace = {}): { text: string; warn: boolean } | null {
+  if (pick === "topic" && place.topic) return { text: `只在议题「${place.topic.title}」里被 @ 时开工, 只读这个议题的卡和消息, 回复进这个议题; 读不到群里别的消息`, warn: false };
+  if (pick !== "domain" && pick !== "project" && pick !== "workspace") return null;
+  if (!place[pick]) return null;
+  const n = place.rooms?.[pick];
+  const name = place.names?.[pick];
+  const where = `${CONNECT_SCOPE_CHOICE[pick]}${name ? `「${name}」` : ""}${n ? `的 ${n} 个群` : "里的群"}`;
+  const text = `${where}都能 @ 它; 它会按需读范围内别的群 (各群群主可关, 也不会读给看不到那个群的人); 最多 ${CTX_BRIDGE_SLOTS} 个群同时干活, 其余排队`;
+  return pick === "workspace" ? { text: `影响${n ? ` ${n} 个群` : "整个工作区"}: ${text}`, warn: true } : { text, warn: false };
+}
+/** 选的范围在这个群的位置里有才用, 否则本群。 */
+export function connectScopeOf(pick: string | undefined, channel: string, place: ConnectPlace = {}): CtxScope {
+  if (pick === "domain" && place.domain) return { kind: "domain", id: place.domain };
+  if (pick === "project" && place.project) return { kind: "project", id: place.project };
+  if (pick === "workspace" && place.workspace) return { kind: "workspace", id: place.workspace };
+  if (pick === "topic" && place.topic) return { kind: "room", channel, topic: place.topic.id };
+  return { kind: "room", channel };
+}
+const tokenOptions = (k: AgentKind): readonly ConnectOption[] => (k === "cloud-poll" ? CONNECT_OPTIONS[k] : [SCOPE_OPTION, ...CONNECT_OPTIONS[k]]);
 
 export const CONNECT_OPTIONS: Record<AgentKind, readonly ConnectOption[]> = {
   local: [permsOption("local"), MENTION_OPTION, TTL_OPTION],
@@ -71,7 +137,7 @@ export const CONNECT_ADVANCED = "高级设置";
 /** 这种 Agent 的高级设置取值: 没动过的项取默认, 不认识的值丢掉, 多选至少留一项。 */
 export function connectValues(k: AgentKind, v: ConnectValues = {}): Record<ConnectOptionId, string[]> {
   const out = {} as Record<ConnectOptionId, string[]>;
-  for (const o of CONNECT_OPTIONS[k]) {
+  for (const o of tokenOptions(k)) {
     const ok = (v[o.id] ?? []).filter((x) => o.choices.some((c) => c.value === x));
     out[o.id] = ok.length && (o.multi || ok.length === 1) ? [...new Set(ok)] : [...o.initial];
   }
@@ -79,16 +145,16 @@ export function connectValues(k: AgentKind, v: ConnectValues = {}): Record<Conne
 }
 
 /** 收起时 "高级设置" 次行的一句: 每项取值的名字, 用 · 隔开; 项随 connectOptionsOf 变。 */
-export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: AgentProduct, workspace = false): string {
+export function connectSummary(k: AgentKind, v: ConnectValues = {}, product?: AgentProduct, workspace = false, place: ConnectPlace = {}): string {
   const all = connectValues(k, v);
-  return connectOptionsOf(k, product, workspace).map((o) => `${o.label} ${all[o.id].flatMap((x) => o.choices.find((c) => c.value === x)?.label ?? []).join(" ")}`).join(" · ");
+  return connectOptionsOf(k, product, workspace, place).map((o) => `${o.label} ${all[o.id].flatMap((x) => o.choices.find((c) => c.value === x)?.label ?? []).join(" ")}`).join(" · ");
 }
 
-/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交; workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档)。 */
-export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false, target?: CtxGrantTarget): CtxGrantCreate {
+/** 本地 Agent 与用户触发的云 Agent 的颁发请求: 范围是这个群, 名称与高级设置随请求提交, 不带任务 (接入后在群里 @ 它派活, #779); workspace 时带上它, 不带有效期, Hark 只有读与发 (发只归档); 网关账号只给能直送的接法 (#693)。 */
+export function connectTokenBody(k: TokenAgentKind, channel: string, name: string, product?: AgentProduct, v: ConnectValues = {}, workspace = false, target?: CtxGrantTarget, place: ConnectPlace = {}): CtxGrantCreate {
   const all = connectValues(k, v);
   const ws = workspace && offersWorkspace(k, "online");
-  const tgt = k === "cloud-user" ? target : undefined;
+  const tgt = connectGateway(connectRoute(k)) ? target : undefined;
   // 选了网关账号的 Hark 走网关 (#640): 令牌只读, 群里 @ 它由服务端经网关转过去, 回复发回群 (#672), 谁能 @ 默认群里所有人
   const manual = k === "cloud-user" && isManual(product);
   // Hark 读群, 发只用来归档每轮回复, 不收群消息, 谁能 @ 固定只有我 (#612 Hark 的边界, #635)
@@ -97,7 +163,7 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
   return {
     kind: k,
     name: name.trim(),
-    scope: { kind: "room", channel },
+    scope: connectScopeOf(all.scope?.[0], channel, place),
     perms,
     mention: { mode: manual ? (tgt ? "all" : "self") : (all.mention[0] as CtxMentionMode) },
     ...(ttl > 0 ? { ttlDays: ttl } : {}),
@@ -107,20 +173,21 @@ export function connectTokenBody(k: TokenAgentKind, channel: string, name: strin
   };
 }
 
-export type ConnectPollBody = { name: string; reads: string[]; mode: AgentMode; task: string; product?: CloudProduct };
-/** 定时巡群的接入请求: 可读本群, 名称, 接法与主人写的每轮任务。 */
-export function connectPollBody(channel: string, name: string, task: string, product?: CloudProduct, v: ConnectValues = {}): ConnectPollBody {
+export type ConnectPollBody = { name: string; reads: string[]; mode: AgentMode; task: string; product?: CloudProduct; target?: CtxGrantTarget };
+/** 定时巡群的接入请求: 可读本群, 名称, 接法与主人写的每轮任务; 选了网关账号时带上它, 服务端直送整段接入语 (#693)。 */
+export function connectPollBody(channel: string, name: string, task: string, product?: CloudProduct, v: ConnectValues = {}, target?: CtxGrantTarget): ConnectPollBody {
   const all = connectValues("cloud-poll", v);
-  return { name: name.trim(), reads: [channel], mode: all.mode[0] as AgentMode, task: task.trim(), ...(product ? { product } : {}) };
+  return { name: name.trim(), reads: [channel], mode: all.mode[0] as AgentMode, task: task.trim(), ...(product ? { product } : {}), ...(target ? { target } : {}) };
 }
 
 // 同时接入工作区 (#612 P8, 设计 workspace-mapping.md 第 5 节): 群有映射时用户触发的云 Agent 多一行开关, 默认开; 两端照这几项画
 export const CONNECT_WORKSPACE = "同时接入工作区";
-// 开着时它常驻, 顶部用户触发的 "用完就失效" 不再适用, 这句当场说破 (#630 交互评审 r2)
-export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时不再用完就失效, 两把都不过期, 吊销一次一起收回";
+// 开着时两把都不过期 (不开时按有效期), 这句当场说破 (#630 交互评审 r2, #723 评审后顶部不再写 "用完就失效")
+export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本群消息, 也进映射的代码工作区; 开着时两把都不过期, 吊销一次一起收回";
 export const CONNECT_WORKSPACE_OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」";
 export const CONNECT_WORKSPACE_DEFAULT = true;
 export const CONNECT_USER_NOTE = "接入后在群里 @ 它下指令";
+export const CONNECT_TOPIC_NOTE = "接入后在议题里 @ 它下指令";
 /** 群的工作区映射对接入窗口来说的三种样子: 没有 / 在线 / 离线; 读不到映射按没有算。 */
 export type ConnectWorkspace = "none" | "online" | "offline";
 export const connectWorkspaceOf = (w: ChatWorkspace | null | undefined): ConnectWorkspace => (!w?.mapping ? "none" : w.status.online ? "online" : "offline");
@@ -131,27 +198,45 @@ const isManual = (p: AgentProduct | undefined): boolean => !!p && MANUAL_PRODUCT
 export const connectNoteIsLimit = (k: AgentKind, product?: AgentProduct): boolean => k === "cloud-user" && isManual(product);
 
 /** 这一格的高级设置项: 接工作区时去掉有效期 (两把都不过期); 只在自己对话里派活的产品 (Hark) 也去掉权限与谁能 @ (同服务端)。 */
-export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false): readonly ConnectOption[] {
+export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace = false, place: ConnectPlace = {}): readonly ConnectOption[] {
   // 接工作区: 去掉有效期; Hark 权限固定 (读与归档用的发, 不领单, #612 Hark 的边界): 接不接工作区都去掉权限与谁能 @ (#635)
   const drop: ConnectOptionId[] = [...(workspace ? (["ttl"] as const) : []), ...(isManual(product) ? (["perms", "mention"] as const) : [])];
-  if (!drop.length) return CONNECT_OPTIONS[k];
-  return CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id));
+  const base = drop.length ? CONNECT_OPTIONS[k].filter((o) => !drop.includes(o.id)) : CONNECT_OPTIONS[k];
+  // 范围 (#723): 只列这个群所在的层级, 只有本群时不出
+  const choices = SCOPE_OPTION.choices.flatMap((c): ConnectChoice[] => {
+    if (c.value === "room") return [c];
+    if (c.value === "topic") return place.topic ? [{ ...c, note: place.topic.title }] : [];
+    const lv = c.value as ScopeLevel;
+    if (!place[lv]) return [];
+    const note = scopeNote(lv, place);
+    return [note ? { ...c, note } : c];
+  });
+  return k === "cloud-poll" || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices, wrap: true, ...(place.topic ? { initial: ["topic"] } : {}) }, ...base];
 }
 
-/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发写在群里 @ 它; 别的种类没有。 */
-export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false): string => (k !== "cloud-user" ? "" : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : CONNECT_USER_NOTE);
+/** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发与本地 Agent 写在群里 @ 它 (没有任务框, #779); 定时巡群选了账号时说接入语直送。 */
+// topic: 范围选了本议题 (#844), 写在议题里 @ 它
+export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false, topic = false): string => {
+  const at = topic ? CONNECT_TOPIC_NOTE : CONNECT_USER_NOTE;
+  return k === "cloud-poll" ? (picked ? CONNECT_TARGET_POLL_NOTE : "") : k === "local" ? at : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : at;
+};
 
 // 接哪个账号 (#640): 主人已接入的网关里的云 Agent, 按网关分组; value 是 网关/Agent, 同名的默认选中
 export const CONNECT_TARGET_PICK = "接哪个账号";
 export const CONNECT_TARGET_GATEWAY = "网关";
 export const CONNECT_TARGET_NONE = "先在 云 Agent 里接入网关, 就能把接入说明直接发给它";
 export const CONNECT_TARGET_GO = "去接入网关";
-// 选了网关账号 (#645): 按钮直接接入, 名称默认跟账号名走 (群里重名加序号), 主人改过就不再跟
-export const CONNECT_JOIN = "接入";
+// 选了网关账号 (#645): 主按钮写明发到哪个产品的账号, 名称默认跟账号名走 (群里重名加序号), 主人改过就不再跟
+export const connectSendLabel = (product: string): string => `发送到 ${product}`;
 export const CONNECT_JOINING = "正在接入";
 export const connectTargetName = (t: { label: string }, room: Iterable<string>): string => defaultAgentName(t.label, room);
 export const CONNECT_TARGET_NOTE = "接入说明发到这个账号的新对话, 群里交给它的事也发到那里";
+export const CONNECT_TARGET_POLL_NOTE = "整段接入语发到这个账号的新对话, 它照着装好并建定时任务";
 /** 候选后面的忙闲 (#640): 云端 working / unread, 没有就是空闲。 */
+// 选中账号额度偏低或出错时的提醒, 照 cloudQuotaChip; 只提醒不拦
+export const CONNECT_QUOTA_ERROR = "这个账号额度出错, 可能发不出去或干到一半停下; 换一个账号, 或先去云 Agent 里看看";
+export const connectQuotaWarn = (chip: Pick<CloudQuotaChip, "state" | "left">): string =>
+  chip.state === "error" ? CONNECT_QUOTA_ERROR : chip.state === "ok" && chip.left !== undefined && chip.left <= CLOUD_QUOTA_WARN ? `这个账号额度只剩 ${chip.left}%, 可能干到一半用完; 换一个账号, 或先去云 Agent 里看看` : "";
 export const connectTargetStatus = (status?: string): string => (status === "working" || status === "busy" ? "工作中" : status === "unread" ? "有未读" : "空闲");
 // groupName: 云 Agent 插件里账号所在的分组 (#647), 候选列表按它分段; 没分组的放最后 (CONNECT_TARGET_UNGROUPED)
 export type ConnectTarget = { value: string; gateway: string; gatewayName: string; label: string; target: CtxGrantTarget; status?: string; quota?: string; accountName?: string; accountEmail?: string; groupName?: string };
@@ -270,3 +355,124 @@ const waitText = (ms: number): string => {
   const s = Math.max(0, Math.round(ms / 1000));
   return s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`;
 };
+
+// 任务模板 (#705): 数据在 agent-templates.json (数组顺序即显示顺序), 实例设置 connectTemplates 可整份覆盖; 服务端经切点 agent.connect.templates 随本群在读下发, 两端只照它画, 不写模板文本
+// 定时巡群的接法用 task + cadence (节奏拼在任务开头交给 Agent), 被 @ 干活的 (本地, 用户触发) 用 once (干一次, 不带节奏); tag 是示例条目的信息流标签 (默认四类以外时给)
+export type AgentTemplate = { id: string; name: string; line: string; routes: ConnectRoute[]; task?: string; cadence?: string; once?: string; tag?: FeedTag; sample: FeedData };
+export const SETTING_CONNECT_TEMPLATES = "connectTemplates";
+export const AGENT_TEMPLATES_MAX = 12;
+// 两端把它换成当前群名; 别的花括号占位一律拒收, 接入语里不留要手改的占位 (#693)
+export const TEMPLATE_VAR_ROOM = "{群名}";
+const TEMPLATE_ID = /^[a-z][a-z0-9-]{0,31}$/;
+const TEMPLATE_NAME_MAX = 8;
+const TEMPLATE_LINE_MAX = 60;
+const TEMPLATE_CADENCE_MAX = 16;
+const PLACEHOLDER = /\{[^{}\s]*\}/g;
+const CONNECT_ROUTES = Object.keys(CONNECT_SPECS) as ConnectRoute[];
+const TEMPLATE_ROOM_FALLBACK = "本群";
+// 定时接法交给 Agent 的原话 = 节奏 + 每轮做什么; 接入语的 schedule / push 段按开头的节奏定多久跑一次
+export const TEMPLATE_CADENCE_LEAD = "节奏: ";
+
+const textOk = (v: unknown, max: number): v is string => typeof v === "string" && !!v.trim() && [...v].length <= max;
+/** 被 @ 才干活的接法 (本地 Agent, 用户触发): 模板给它们一次性的 once。 */
+export const templateOnce = (r: ConnectRoute): boolean => CONNECT_SPECS[r].modes.includes("listen");
+/** 示例条目用的标签: 默认四类, 模板给了 tag 就加上 (同 id 以模板的为准)。 */
+export const templateTags = (t: Pick<AgentTemplate, "tag">): FeedTag[] => (t.tag ? [...DEFAULT_FEED_TAGS.filter((x) => x.id !== t.tag?.id), t.tag] : DEFAULT_FEED_TAGS);
+
+function parseText(o: Record<string, unknown>, k: "task" | "once", at: string): string | null {
+  const v = o[k];
+  if (!textOk(v, MAX_AGENT_TASK)) return `${at}.${k} 必填 (不超过 ${MAX_AGENT_TASK} 字)`;
+  const bad = (v.match(PLACEHOLDER) ?? []).find((p) => p !== TEMPLATE_VAR_ROOM);
+  return bad ? `${at}.${k} 只能用占位 ${TEMPLATE_VAR_ROOM}, 不认 ${bad}` : null;
+}
+
+function parseTemplate(r: unknown, i: number): AgentTemplate | string {
+  const at = `templates[${i}]`;
+  if (typeof r !== "object" || r === null || Array.isArray(r)) return `${at} 需要是对象`;
+  const o = r as Record<string, unknown>;
+  if (typeof o.id !== "string" || !TEMPLATE_ID.test(o.id)) return `${at}.id 需要小写字母开头, 只含 a-z 0-9 -, 最多 32 位`;
+  if (!textOk(o.name, TEMPLATE_NAME_MAX)) return `${at}.name 必填 (不超过 ${TEMPLATE_NAME_MAX} 字)`;
+  if (!textOk(o.line, TEMPLATE_LINE_MAX)) return `${at}.line 必填 (不超过 ${TEMPLATE_LINE_MAX} 字)`;
+  if (!Array.isArray(o.routes) || !o.routes.length || !o.routes.every((x) => (CONNECT_ROUTES as unknown[]).includes(x))) return `${at}.routes 需要是 ${CONNECT_ROUTES.join(" / ")} 里的一个或几个`;
+  const routes = [...new Set(o.routes as ConnectRoute[])];
+  const out: AgentTemplate = { id: o.id, name: o.name.trim(), line: o.line.trim(), routes, sample: { items: [] } };
+  if (routes.some((x) => !templateOnce(x))) {
+    if (!textOk(o.cadence, TEMPLATE_CADENCE_MAX)) return `${at}.cadence 必填 (有定时巡群接法, 不超过 ${TEMPLATE_CADENCE_MAX} 字)`;
+    const bad = parseText(o, "task", at);
+    if (bad) return bad;
+    out.cadence = o.cadence.trim();
+    out.task = (o.task as string).trim();
+  }
+  if (routes.some(templateOnce)) {
+    const bad = parseText(o, "once", at);
+    if (bad) return `${bad} (有本地或用户触发接法)`;
+    out.once = (o.once as string).trim();
+  }
+  if (o.tag !== undefined) {
+    const tag = parseFeedTag(o.tag, `${at}.tag`);
+    if (typeof tag === "string") return tag;
+    out.tag = tag;
+  }
+  const sample = parseFeed(o.sample);
+  if (typeof sample === "string") return `${at}.sample: ${sample}`;
+  const tags = templateTags(out);
+  const odd = sample.items.find((it) => it.kind !== undefined && !tags.some((t) => t.id === it.kind));
+  if (odd) return `${at}.sample 的 kind ${odd.kind} 不在默认标签与 tag 里`;
+  out.sample = sample;
+  return out;
+}
+
+/** 模板清单校验 (配置文件与实例设置共用): 1 到 AGENT_TEMPLATES_MAX 个, id 不重复, 每项按接法字段齐全, sample 过 parseFeed; 通过返回规整后的清单, 否则返回原因。 */
+export function parseTemplates(v: unknown): AgentTemplate[] | string {
+  if (!Array.isArray(v) || !v.length || v.length > AGENT_TEMPLATES_MAX) return `需要 1 到 ${AGENT_TEMPLATES_MAX} 个模板的数组`;
+  const out: AgentTemplate[] = [];
+  for (let i = 0; i < v.length; i++) {
+    const t = parseTemplate(v[i], i);
+    if (typeof t === "string") return t;
+    if (out.some((x) => x.id === t.id)) return `templates[${i}].id 重复: ${t.id}`;
+    out.push(t);
+  }
+  return out;
+}
+
+/** 仓库自带的模板 (agent-templates.json); 文件坏了是空清单, 单测会拦。 */
+export const DEFAULT_TEMPLATES: readonly AgentTemplate[] = ((t) => (typeof t === "string" ? [] : t))(parseTemplates(TEMPLATES_FILE.templates));
+/** 生效的模板: 实例设置没设或不合法时用仓库自带的。 */
+export const templatesOf = (setting: unknown): AgentTemplate[] => {
+  const t = setting === undefined ? null : parseTemplates(setting);
+  return t === null || typeof t === "string" ? [...DEFAULT_TEMPLATES] : t;
+};
+const kindOfRoute = (r: ConnectRoute): AgentKind => (r === "cloud-push" ? "cloud-poll" : r);
+/** 这种 Agent 能用的模板, 保持清单顺序。 */
+export const templatesFor = (list: readonly AgentTemplate[], kind: AgentKind): AgentTemplate[] => list.filter((t) => t.routes.some((r) => kindOfRoute(r) === kind));
+/** 选中模板后这种 Agent 用的接法: 模板列的第一个属于这一种的; 定时巡群据此切干活方式 (cloud-push 是仅推送)。 */
+export const templateRoute = (t: AgentTemplate, kind: AgentKind): ConnectRoute => t.routes.find((r) => kindOfRoute(r) === kind) ?? connectRoute(kind);
+/** 选中模板后高级设置里的干活方式: 只有定时巡群有, 其余原样。 */
+export const templateValues = (t: AgentTemplate, kind: AgentKind, v: ConnectValues = {}): ConnectValues => (kind === "cloud-poll" ? { ...v, mode: [templateRoute(t, kind) === "cloud-push" ? "push" : "full"] } : v);
+/** 填进任务框的原话: 被 @ 干活的是 once, 定时的是 "节奏: <cadence>。" + task; {群名} 换成当前群名 (没有时写 本群)。 */
+export const templateTask = (t: AgentTemplate, kind: AgentKind, room = ""): string => {
+  const text = templateOnce(templateRoute(t, kind)) ? (t.once ?? "") : `${TEMPLATE_CADENCE_LEAD}${t.cadence ?? ""}。${t.task ?? ""}`;
+  return text.split(TEMPLATE_VAR_ROOM).join(room.trim() || TEMPLATE_ROOM_FALLBACK);
+};
+
+// 选模板时任务框的规则 (两端同): draft 是用户自己写的字, 换成模板时存下, 选回 自己写 换回
+export type TemplatePick = { id: string | null; task: string; draft: string };
+/** 从 s 选到 id (null = 自己写): 任务框是没改过的模板原话时不算自己写的; 改过的模板原话算, 选回 自己写 时留着。 */
+export function pickTemplate(s: TemplatePick, list: readonly AgentTemplate[], id: string | null, kind: AgentKind, room = ""): TemplatePick {
+  const was = list.find((t) => t.id === s.id);
+  const pristine = was !== undefined && s.task === templateTask(was, kind, room);
+  const next = list.find((t) => t.id === id);
+  if (!next) return { id: null, task: pristine ? s.draft : s.task, draft: "" };
+  return { id: next.id, task: templateTask(next, kind, room), draft: pristine ? s.draft : s.task };
+}
+/** 换了 Agent 种类: 任务框还是没改过的模板原话时换成新种类的 (定时带节奏, 被 @ 的是一次性的), 改过的不动。 */
+export function switchTemplateKind(s: TemplatePick, list: readonly AgentTemplate[], from: AgentKind, to: AgentKind, room = ""): TemplatePick {
+  const t = list.find((x) => x.id === s.id);
+  return t && s.task === templateTask(t, from, room) ? { ...s, task: templateTask(t, to, room) } : s;
+}
+export const TEMPLATE_PICK = "任务模板";
+// 模板标签的第一个: 不用模板, 任务框自己写 (默认选中)
+export const TEMPLATE_NONE = "自己写";
+export const TEMPLATE_SAMPLE = "示例产物 · 演示数据";
+export const TEMPLATE_DRAFT_KEPT = "你原来写的已存下, 点「自己写」换回";
+export const TEMPLATE_LOAD_FAIL = "任务模板没取到";

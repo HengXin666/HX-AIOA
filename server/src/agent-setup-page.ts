@@ -1,5 +1,5 @@
 import { CTX_TOKEN_PREFIX, KEY_PREFIX, PATH_AGENT_SETUP, kindTitle, productName, type AgentKind } from "@hx-aioa/protocol";
-import { baseOf, setupText } from "./api-chats";
+import { baseOf, saveAgents, setupText } from "./api-chats";
 import { GET } from "./constants";
 import type { Core } from "./core";
 import { scopeText } from "./ctx/access";
@@ -21,12 +21,14 @@ export async function setupGuide(core: Core, base: string, secret: string, ua: s
     // 产品由主人在接入窗口里选 (#571), 不让 Agent 自己挑; 没存产品的旧令牌走通用写法; 经映射接入的再加工作区登录段 (#612), 密钥按这把外接令牌现解
     const { logins } = await grantLogins(core, g, secret);
     const workspace = logins.join("\n");
-    const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(g.product ? { product: g.product } : {}), workspace, vars: grantVars(g, !!workspace) }, core.prompts);
+    const text = promptOf({ base, name: g.name, token: secret, perms: g.perms, scope: scopeText(core, g.scope), kind: g.kind, ...(g.product ? { product: g.product } : {}), ...(g.task ? { task: g.task } : {}), workspace, vars: grantVars(g, !!workspace) }, core.prompts);
     return { kind: g.kind, product: productName(g.kind, g.product), text };
   }
   if (!secret.startsWith(KEY_PREFIX)) return null;
   const info = await core.registry.keyBySecret(secret);
   const hit = info ? core.chats.byKey(info.id) : null;
+  // 接入进度第 4 步的依据 (#693): 群密钥的接入链接第一次被读取, 记在群资料的这个 Agent 上 (只写一次)
+  if (hit && !hit.agent.opened) saveAgents(core, hit.meta.channel, (hit.meta.agents ?? []).map((a) => (a.keyId === hit.agent.keyId ? { ...a, opened: Date.now() } : a)));
   return hit ? { kind: "cloud-poll", product: productName("cloud-poll", hit.agent.product), text: setupText(core, base, hit.meta.channel, hit.agent, secret) } : null;
 }
 

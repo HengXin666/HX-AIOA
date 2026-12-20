@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { AVATAR_BANNED_GLYPHS, CHANNEL_GLYPH, SENDER_GLYPH, SENDER_GLYPH_PREFIX, SENDER_TYPE_GLYPH } from "@hx-aioa/protocol";
 
-// 头像核对 (#394, #462, #469): 两端头像只走 KitAvatar, 兜底只有协议定的中性图形 (FACE_GLYPH / PLACE_GLYPH); 首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆, 按哈希配吉祥物都不许回来;
+// 头像核对 (#394, #462, #469, #757): 两端头像只走 KitAvatar, 兜底只有协议定的三种 (认不出品牌的 Agent 是按种子选的内置二次元头像 animeAvatarIndex, 人与非账号来源是 FACE_GLYPH, 群与工作区 / 项目 / 域是 PLACE_GLYPH); 首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆, 按哈希配吉祥物都不许回来;
 // KitAvatar 必须给 face, 画人只经 PersonAvatar(uid) / PersonFace(uid) (按 uid 取账号头像)。
 // 由 pnpm run check:kit 调用; --self-test 用埋好的反例自测守卫本身; --rev <提交> 扫那个提交的代码 (证明守卫抓得到当时的错)。
 export const WEB_SCOPE = "client/web/src";
@@ -149,9 +149,32 @@ export function senderParity(kt: string): Hit[] {
   return out;
 }
 
+const PROTOCOL_AGENT_FACE = "protocol/src/v1/agent-face.ts";
+const WEB_ANIME_DIR = "client/web/src/ui/kit/anime";
+const KT_ANIME_DIR = "client/android/ui/src/commonMain/composeResources/drawable";
+const KT_ANIME = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/AnimeFace.kt";
+
+/** 内置二次元头像两端同一份 (#757): 协议 ANIME_AVATAR_COUNT 张, Web anime/NN.webp 与安卓 anime_avatar_NN.webp 从 01 连号且同字节, 两端清单都列满。 */
+export function animeParity(): Hit[] {
+  const count = Number(/ANIME_AVATAR_COUNT = (\d+)/.exec(readFileSync(PROTOCOL_AGENT_FACE, "utf8"))?.[1]);
+  const nn = Array.from({ length: count }, (_, i) => String(i + 1).padStart(2, "0"));
+  const out: Hit[] = [];
+  const web = readdirSync(WEB_ANIME_DIR).filter((f) => f.endsWith(".webp"));
+  const kt = readdirSync(KT_ANIME_DIR).filter((f) => f.startsWith("anime_avatar_"));
+  if (web.length !== count || kt.length !== count) out.push({ file: WEB_ANIME_DIR, line: 0, why: `内置二次元头像张数不齐: 协议 ${count}, Web ${web.length}, 安卓 ${kt.length}` });
+  for (const n of nn) {
+    const w = join(WEB_ANIME_DIR, `${n}.webp`);
+    const k = join(KT_ANIME_DIR, `anime_avatar_${n}.webp`);
+    if (!existsSync(w) || !existsSync(k) || !readFileSync(w).equals(readFileSync(k))) out.push({ file: k, line: 0, why: `第 ${n} 张两端不是同一份图` });
+  }
+  if ((readFileSync(WEB_KIT_AVATAR, "utf8").match(/"\.\/anime\/\d+\.webp"/g) ?? []).length !== count) out.push({ file: WEB_KIT_AVATAR, line: 0, why: `ANIME_AVATARS 没列满 ${count} 张` });
+  if ((readFileSync(KT_ANIME, "utf8").match(/Res\.drawable\.anime_avatar_\d+/g) ?? []).length !== count) out.push({ file: KT_ANIME, line: 0, why: `ANIME_AVATARS 没列满 ${count} 张` });
+  return out;
+}
+
 export function scanRepo(): Hit[] {
   const files = [...walk(WEB_SCOPE, /\.tsx?$/).map((f) => [f, false] as const), ...ANDROID_SCOPES.flatMap((d) => walk(d, /\.kt$/).map((f) => [f, true] as const))];
-  return [...files.flatMap(([f, kt]) => scanSource(f, readFileSync(f, "utf8"), kt)), ...glyphParity(readFileSync(PROTOCOL_UI_KIT, "utf8"), readFileSync(KT_KIT_AVATAR, "utf8")), ...senderParity(readFileSync(KT_SENDER_LOOK, "utf8"))];
+  return [...files.flatMap(([f, kt]) => scanSource(f, readFileSync(f, "utf8"), kt)), ...glyphParity(readFileSync(PROTOCOL_UI_KIT, "utf8"), readFileSync(KT_KIT_AVATAR, "utf8")), ...senderParity(readFileSync(KT_SENDER_LOOK, "utf8")), ...animeParity()];
 }
 
 /** 扫某个提交里的两端代码 (不碰工作区), 只看源文件规则。 */

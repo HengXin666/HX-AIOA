@@ -63,5 +63,6 @@ class MentionDeliveryTest {
         assertTrue("POINT_MESSAGE_MENTION = \"${com.hengxin.aioa.kit.POINT_MESSAGE_MENTION}\"" in proto)
     }
 
-    @Test fun 只查外接Agent的at() = assertEquals(listOf("ctx:1"), MentionDeliveries.ctx(listOf("u1", "ctx:1", "agent:k", "all")))
+    // #752: 定时巡群 (agent:) 也查投递状态
+    @Test fun 只查外接Agent与定时巡群的at() = assertEquals(listOf("ctx:1", "agent:k"), MentionDeliveries.tracked(listOf("u1", "ctx:1", "agent:k", "all")))
 }

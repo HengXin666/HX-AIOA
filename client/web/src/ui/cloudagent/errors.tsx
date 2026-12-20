@@ -1,6 +1,8 @@
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
 import { RefreshCw, ShieldAlert, Shuffle } from "lucide-react";
+import { Component, type ReactNode } from "react";
+import { KitError } from "../kit";
 
 export const msgOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -23,10 +25,10 @@ export function friendly(e: unknown): string {
 /** 403 的提示条: 直接给换 IP 与重试 */
 export function ForbiddenNotice({ onRotate, onRetry, rotating }: { onRotate: () => void; onRetry: () => void; rotating?: boolean }) {
   return (
-    <Alert className="border-amber-500/30 bg-amber-500/10">
+    <Alert className="border-warning/30 bg-warning/10">
       <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2 text-foreground">
         <span className="flex min-w-0 flex-1 items-center gap-2">
-          <ShieldAlert className="size-4 shrink-0 text-amber-500" />
+          <ShieldAlert className="size-4 shrink-0 text-warning" />
           <span>{FORBIDDEN_TEXT}, 换一个可用 IP 后重试。</span>
         </span>
         <span className="flex shrink-0 gap-2">
@@ -42,4 +44,29 @@ export function ForbiddenNotice({ onRotate, onRetry, rotating }: { onRotate: () 
       </AlertDescription>
     </Alert>
   );
+}
+
+type BoundaryProps = { title: string; children: ReactNode; resetKey?: unknown };
+type BoundaryState = { failed: { error: unknown } | null };
+
+/**
+ * 局部错误边界 (p12): 云 Agent 页的一块 (账号列表, 对话, 账号信息, 接入管理) 渲染出错时只这一块画 KitError (哪块 + 原因 + 重试),
+ * 别的块照常用; 为什么: 网关回怪形状时以前一处 throw 整页白屏。resetKey 变了 (换账号, 换接入) 自动再试。
+ */
+export class CaBoundary extends Component<BoundaryProps, BoundaryState> {
+  override state: BoundaryState = { failed: null };
+  static getDerivedStateFromError(error: unknown): BoundaryState {
+    return { failed: { error } };
+  }
+  override componentDidCatch(error: unknown) {
+    console.error(`[云 Agent] ${this.props.title}`, error);
+  }
+  override componentDidUpdate(prev: BoundaryProps) {
+    if (this.state.failed && !Object.is(prev.resetKey, this.props.resetKey)) this.setState({ failed: null });
+  }
+  override render() {
+    const f = this.state.failed;
+    if (!f) return this.props.children;
+    return <KitError title={this.props.title} reason={msgOf(f.error)} onRetry={() => this.setState({ failed: null })} />;
+  }
 }

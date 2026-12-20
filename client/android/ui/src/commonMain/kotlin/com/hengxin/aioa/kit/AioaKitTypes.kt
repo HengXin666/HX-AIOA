@@ -10,6 +10,14 @@ import androidx.compose.ui.graphics.Color
 @Composable
 fun KitTone.color(fallback: Color = Aioa.colors.text): Color = text?.let { Aioa.colors[it] } ?: fallback
 
+/** 语气色作小字时 (数值, 标签字): 成功 / 警告取 [AioaColors.successText] / [AioaColors.warningText] (浅色加深到 >= 4.5:1, #727), 其余同 [color]; 曲线与圆点用 [color]。 */
+@Composable
+fun KitTone.textColor(fallback: Color = Aioa.colors.text): Color = when (this) {
+    KitTone.Success -> Aioa.colors.successText
+    KitTone.Warning -> Aioa.colors.warningText
+    else -> color(fallback)
+}
+
 /** 一格小事实 (标签 值), KitFacts 横排。 */
 @Immutable
 data class KitFact(val label: String, val value: String, val tone: KitTone = KitTone.Default)

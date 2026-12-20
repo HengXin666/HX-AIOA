@@ -15,7 +15,7 @@
 - 多个切面按层与声明的先后叠成一条链, 外层包内层; **有条件短路的切面可以任意叠** (`mine ? 自己处理 : next()`), 只有声明了 "无条件替换" 的切面互斥 (第 3.3 节); 插件能包住内核, 也能包住别的插件 (插件覆盖插件)
 - 每个切点写明 "哪些账号启用的切面进链" (第 3.5 节), 所以群主装的插件能切到群成员的推送
 - 服务端切点与 UI 切点同一语义; UI 的切面叫 "皮", 一层包一层; 一组操作 (菜单, 左滑) 是列表型切点, 插件能增, 删, 改其中一项 (第 3.6 节)
-- 规则: 新功能不登记切点就是写死, CI 与评审打回; 本 PR 起必需检查 `ixd-gate` 查 `### 切点`, 并用 base 分支的 `check-aop` 对照 base 的棘轮拦新增的直调, 固定路由与未登记的行为文件, 新的 `raise` / `registered` 要主人发 `## 切面放行` (第 7 节)
+- 规则: 新功能不登记切点就是写死, CI 与评审打回; 本 PR 起必需检查 `ixd-gate` 查 `### 切点`, 并用 base 分支的 `check-aop` 对照 base 的棘轮拦新增的直调, 固定路由与未登记的行为文件, 新的 `raise` / `registered` 默认写理由即可合入, PR 打 `需评审` 标签时才要主人发 `## 切面放行` (第 7 节)
 
 和现在的差别: 现在是在 11 个预先挑好的位置 "接插件" (`EXT_POINTS`), 其余写死, 内核自己也绕开扩展点直接调用。现在要求反过来, 默认处处可切, 不可切才要说理由
 
@@ -264,7 +264,20 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `push.decide` | (消息或事件, `mentioned`, 收件账号, 来源 `kind`, 调用方建议的路由 `hint`) → `{ ring, channels, reason, title, body, delayMs, bucket }`; `channels` 是 `list`, `reason` 是 `trail` | 是 | `notifyOf` + 规则引擎 + `push.route` (H4); 固定路由 `pipeline.ts:130` `fixed` (H23); 标题正文 `PUSH_TITLE` `notify.ts` `N 条新消息: ...`, 兜底表 `FALLBACK` 与 `FALLBACK_DELAY_MS`, 聚合窗口 `aggregateWindowSec` (H14) | P2 |
 | `push.deliver` | 推送任务 (通道, 收件人, 标题, 正文) → 送达与否 | 否 | `core.push.transport` + 内置通道 (mipush, wxpusher, webpush, ws) | P1 |
 | `agent.trigger.fire` | (消息, Agent 凭据) → 触发与否 + 触发包 | 是 | `ctx/service.ts` `fires` `packetOf`; 触发包正文怎么排 `protocol/src/v1/ctx-render.ts` 经 `prompt.render` (H6) | P2 |
-| `agent.trigger.deliver` | (触发包, Agent 含 `plugin`) → 已送达 | 否 | 长轮询 / WS 推包, 巡群等 `next` (H7) | P2 |
+| `agent.trigger.deliver` | (触发包, Agent 含 `plugin`) → 已送达 | 否 | 外接令牌: 长轮询 / WS 推包 (H7); 定时巡群已登记 (#752, `server/src/ctx/grant-points.ts`): 入参 (Agent, 群, seq, 发消息的人, 正文, 任务标题, 渲染好的提示词 `agent-patrol-mention`) → `{ handled }`, `core:` 不接 (等下一轮 `next`), 云 Agent 插件对有账号与对话的投进任务对话 | P2 |
+| `agent.workflow.start` | (交接物 `WfHandoff`, now) → `{ run?, duplicate?, error? }` | 否 | 独立评审节点 (#769, `server/src/workflow/points.ts`): `core:` 同一 `repo#pr@sha` 只评一次 (失败的可重来), 每天上限 `WF_DAILY_MAX`, 按评审令牌的网关账号经 `agent.session.send` 新开对话 `评审 PR #N @sha` (正文提示词 `workflow-review`), 写运行记录 `wf_run`; 入口 `POST /api/v1/workflow/review` 按 `WORKFLOW_HOOK_SECRET` 验签 | 已登记 |
+| `agent.workflow.verdict` | (运行, 回复正文, 状态) → `{ verdict: 通过 / 需改 / null, posted }` | 否 | `core:` 协议 `parseReview` 切出三段与结论, 没有 `## 代码评审` 不落定; 落定一次后每段过 `vcs.pr.comment`, 再过 `agent.workflow.route`; `agent.reply.archive` 的 `core:` 先认评审运行的对话交给它 | 已登记 |
+| `agent.workflow.route` | (运行, 结论, 评审全文) → `{ route: done / rollback / alert }` | 否 | `core:` 协议 `reviewRoute` (之前需改 < 2 回滚): 回滚经 `agent.session.send` 发回作者会话 (提示词 `workflow-rollback` 的 rollback 节), 告警经 pipeline 进告警群 (warn 节) | 已登记 |
+| `workflow.run.start` | (工作流 `Flow`, 触发 `FlowTriggerInfo`, now) → `{ run?, error? }` | 否 | 用户工作流 (#819, `server/src/workflow/flow-run.ts`): `core:` 同一工作流同时只跑一次, 写运行 `flow_run`, 从触发往下推进到第一个要等的地方 (Agent 回合或等我确认); 入口手动运行接口与群消息关键词 | 已登记 |
+| `workflow.step.dispatch` | (运行, 工作流, 节点, 令牌 id, 渲染好的提示词, 对话 resume / fresh) → `{ seq?, error? }` | 否 | `core:` 以 "工作流 <名字>" 的身份在群里发 `@<Agent> <提示词>` (带 `data.flow` 标记), 运行记下等这条之后交给桥接转发 (`agent.mention.forward`, fresh 时只给账号新开对话) | 已登记 |
+| `workflow.step.done` | (运行, 节点, 回合 done / error, 最后一段回复) → `{ ok, output }` | 否 | `core:` 回合正常落定且有回复才算做完, 输出截到 `FLOW_OUTPUT_MAX`; 由 `CtxService` 回合定稿, 出错, 转发失败时按 seq 认领后调 | 已登记 |
+| `workflow.trigger.match` | (工作流, 群, seq, 发消息的人, 正文) → `{ hit }` | 否 | 用户工作流 (#819, 契约在协议 `AOP_POINTS`, `core:` 在 `server/src/workflow/flow-points.ts`): `core:` 触发是关键词模式且正文含关键词 (协议 `flowKeywordHit`); 人发的每条群消息对本群开着的关键词工作流各问一次 | 已登记 |
+| `workflow.judge.exit` | (运行, 节点, 判断参数, 上一步输出) → `{ exit }` | 否 | `core:` 协议 `judgeExit` (通过 / 需改都出现取最后出现的, 都没有走 other); 认不出的出口按 other | 已登记 |
+| `workflow.confirm.card` | (运行, 工作流, 节点, 卡 `FlowConfirm`: 等确认 / 已继续 / 已停止, 能点的人, 提示, 点的人) → `{ seq? }` | 否 | `core:` 以 "工作流 <名字>" 在群里发卡 (`data.flow.confirm`), 去重键 `flow-confirm:<运行>:<节点>`, 放行或停止后同 id 重发换状态; Web 画成带 继续 / 停止 的卡 (界面部位 `ui.chat.card.flow-confirm`) | 已登记 |
+| `workflow.confirm.answer` | (运行, 工作流, 操作人, continue / stop) → `{ allowed, reason? }` | 否 | `core:` 只有创建者能点; 群里卡上的按钮与运行记录抽屉都走它 | 已登记 |
+| `workflow.post.send` | (运行, 工作流, 节点, 渲染好的文字) → `{ seq? }` | 否 | `core:` 以 "工作流 <名字>" 的身份把文字发进群 (带 `data.flow` 标记) | 已登记 |
+| `workflow.node.kinds` | (账号, 群, 种类表 `FlowKindInfo[]`) → `{ kinds }` | 否 | `core:` 协议 `flowPalette` (除触发外每种一项); 随 `GET /flows/{id}` 下发, 编排器节点库只画它; 插件可删减, 改名, 换说明, 排序 (加新种类要先有节点执行切点, 不在本期) | 已登记 |
+| `vcs.pr.comment` | (uid, 仓库, PR 号, 正文) → `{ posted, url? }` | 否 | `core:` 不发; GitHub 授权插件 `hengxin666.gh` 一层以 uid 的授权发 issue 评论, 没授权 `next()` | 已登记 |
 | `agent.kinds` | 账号 → `AgentKindInfo[]` (每种带可选的产品清单: 名字, 图标, 网页指引) | 是 | `AGENT_KINDS` (H1), 放开见第 3.11 节; 接入窗口的产品清单与品牌图标 `CTX_PRODUCTS` `CLOUD_PRODUCTS` `BRANDS` `productBrand` (H24) 成为它的默认值, 插件追加产品是对列表字段 `add` | P2 |
 | `agent.reply.notify` | (云 Agent 回复或超时, hxoa Agent 动态) → 提醒 (正文, 时机, 路由) | 否 | `cloud-agent/watch.ts` `notifyPluginGroup` 的文案与 30 分钟超时, `CLOUD_AGENT_ROUTE` (H8 H13); `hxoa/watch.ts` 的提醒标题与 `WATCH_EVERY_MS` (H13) | P3 |
 | `prompt.render` | (提示词 id, 变量) → 正文 | 是 | 提示词书与拼装, 接入语 (H2 H3); 触发包与巡群给 Agent 读的聊天记录正文 `ctx-render.ts` (`[bot]` 标记, `CTX_TZ_OFFSET_MIN`, "聊天记录", H6) 的 id 是 `ctx.render`; 核心 skill `skills/hx-aioa` 的文件也是它的 id (`skill:hx-aioa/<文件>`), CLI 装 skill 时经它取 (H18) | P3 |
@@ -403,7 +416,7 @@ aspects: {
   - 定义文件也数: 除了它自己的声明, 同名导出 `export { name }`, `typeof`, 对象键以外的用法都算 (`export const decide = notifyOf`, `export { notifyOf as decide }`, `export default`, 放进对象, 包一层函数, 内部再调一次), 不超过 base; 防 "在定义文件里起别名, 别处按新名字调"
   - 路由棘轮 (盘点 H23), 在 `server/src` 与 `protocol/src` 数, 不超过 base: "固定路由" 是 `{ action: "push" | "silent" ... }` 与 `x.action = "push"` (三种引号); "路由常量" 是整个值就是路由动作的常量 (`const QUIET = "silent"`, 带类型, 三目), 防 "写成常量再传"; 比较与判断 (`=== "push"`) 不算
   - "行为文件" 的判定: `server/src`, `protocol/src` (不只 `v1`), `client/web/src` (含 `agentgui/`), `cli/src` 下的 `.ts` `.mts` `.cts` `.js` `.mjs` `.cjs`, 安卓 `app/src/proto/kotlin/**/*.kt` 与 `app/src/main/java/**/*.kt` (界面 `ui/` 下归 UI 切点), 测试, 自测, mock, 生成物, `.d.ts` 不算, 还没 `git add` 的也算。base 已有的记在 `files`; 新增的必须在 `registered` 写它挂的切点 id 或 `写死: <理由>`
-  - **新的 `raise` 与 `registered` 要主人放行**: 只写理由不算。`ixd-gate` 核对 PR 上最新一条首行为 `## 切面放行` 的评论或 review (只认主人与协作者), 逐行写出 `check-aop` 列的每一项 (`提高 <文件> 的 <名字> 到 <n> 次, 理由: <理由>` / `新登记行为文件 <文件>: <登记>`), 一字不差; 漏一项或内容改了就红。Agent 不得代发这条评论, 只能把要放行的项列给主人
+  - **新的 `raise` 与 `registered`**: 默认敏捷直接合入 (2026-12-19 主人定), 写清理由即可, ixd-gate 只把它们列在日志里。主人明确要走 review 时给 PR 打 `需评审` (或 `review`) 标签, 这时才要主人放行, 只写理由不算:`ixd-gate` 核对 PR 上最新一条首行为 `## 切面放行` 的评论或 review (只认主人与协作者), 逐行写出 `check-aop` 列的每一项 (`提高 <文件> 的 <名字> 到 <n> 次, 理由: <理由>` / `新登记行为文件 <文件>: <登记>`), 一字不差; 漏一项或内容改了就红。Agent 不得代发这条评论, 只能把要放行的项列给主人
   - `node tools/check-aop.mjs --write` 只往下收紧: 次数取 min(现在, base 上限), 不收没登记的新文件, 写不进去的列出来, 之后核对照样失败
   - 跟上 main 后棘轮 `files` 里两边都已删除的旧条目只提示收掉, 不算 "混进新文件"; 要从名单删名字 (默认实现迁成切点后删定义), 先在一个 PR 里迁完调用方并删名单项, 定义文件下一个 PR 再删
   - 拦不住的, 靠评审第 7 问: 已有文件里新写的常量或分支 (不是名单上的名字, 也不是路由字面量); 路由动作藏在别的对象键里 (`{ quiet: "silent" }` 再 `action: T.quiet`); 安卓的直调 (只数行为文件)。PR 若故意改 workflow 让自己的代码也写 `ixd-gate` 状态, 门禁防不住 (同一个 GitHub Actions 身份), 改 `.github/workflows/` 的 PR 由评审看

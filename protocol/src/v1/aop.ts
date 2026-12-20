@@ -1,0 +1,129 @@
+// 内置切点登记表 (#578, 设计 docs/design/aop.md 第 3.1 节): 每个切点写明运行端, 主体账号, 入参与结果契约, 默认 core: 切面
+// 本表从议题 (#830) 起登记; 服务端链由 server/src/ctx/grant-points.ts 的 run 按插件 id 排, 插件在 aspects 里按同名切点挂切面
+export type AopField = "ctx" | "list" | "scalar" | "trail";
+export type AopFieldDef = { type: string; kind: AopField };
+export type AopSubject = "sender" | "recipient" | "issuer" | "viewer" | "resource-owner" | "deploy";
+export type AopPointDef = {
+  run: "server" | "client" | "both";
+  sync: boolean;
+  subject: AopSubject;
+  input: Record<string, AopFieldDef>;
+  output: Record<string, AopFieldDef>;
+  // 默认实现 (最里层的 core: 切面) 与它的出处
+  core: string;
+  issue: string;
+};
+
+const ctx = (type: string): AopFieldDef => ({ type, kind: "ctx" });
+const list = (type: string): AopFieldDef => ({ type, kind: "list" });
+const scalar = (type: string): AopFieldDef => ({ type, kind: "scalar" });
+
+export const AOP_POINTS = {
+  // Agent 被 @ 时触发包的前文放什么: 在议题里给议题卡与议题内最近 count 条, 在群流里给群流前 count 条; repo 是群关联的 Git 项目
+  "agent.context.compose": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), seq: ctx("number"), topic: ctx("Topic?"), repo: ctx("string?"), count: scalar("number") },
+    output: { context: list("Envelope[]"), topic: scalar("Topic?"), repo: scalar("string?") },
+    core: "core:topic-context (server/src/topic/points.ts)",
+    issue: "#830",
+  },
+  // 开议题时从群流收哪些消息: 默认起点与默认勾选
+  "topic.anchor.collect": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { room: ctx("string"), by: ctx("string"), msgs: ctx("TopicCandidate[]"), anchor: scalar("number?"), quote: scalar("number?"), seqs: list("number[]?") },
+    output: { anchor: scalar("number"), seqs: list("number[]") },
+    core: "core:topic-anchor (protocol topicAnchor)",
+    issue: "#830",
+  },
+  // 结议题时发回群流的结论消息长什么样
+  "topic.conclusion.card": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { topic: ctx("Topic"), conclusion: ctx("string"), by: ctx("string") },
+    output: { title: scalar("string"), text: scalar("string"), refs: list("number[]") },
+    core: "core:topic-conclusion (protocol topicConclusion)",
+    issue: "#830",
+  },
+  // 议题列表的排序与筛选 (人与外接令牌同一套)
+  "topic.list.order": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    input: { room: ctx("string"), viewer: ctx("string"), all: ctx("boolean"), topics: list("Topic[]") },
+    output: { topics: list("Topic[]") },
+    core: "core:topic-order (protocol topicOrder)",
+    issue: "#830",
+  },
+  // 群 / 项目继承的 Git 仓库 (#845): place 是群所在位置 (项目层时 channel 为空); core: 不给 (内核不点名插件), hxoa 插件按映射 (群 > 域 > 项目) 给 GitHub 远端
+  "repo.inherit": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    input: { place: ctx("MappingPlace") },
+    output: { repo: scalar("RepoRef?") },
+    core: "core:repo-none (server/src/repo/points.ts)",
+    issue: "#845",
+  },
+  // 用户工作流 (#819) 的行为: 关键词触发怎么匹配, 判断怎么选出口, 等我确认的卡与谁能放行, 发到群发什么, 节点库有哪些种类; core: 都在 server/src/workflow/flow-points.ts
+  "workflow.trigger.match": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { flow: ctx("Flow"), channel: ctx("string"), seq: ctx("number"), by: ctx("string"), text: ctx("string") },
+    output: { hit: scalar("boolean") },
+    core: "core:keyword-includes (protocol flowKeywordHit)",
+    issue: "#819",
+  },
+  "workflow.judge.exit": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    input: { run: ctx("FlowRun"), node: ctx("string"), spec: ctx("FlowSpec"), input: ctx("string") },
+    output: { exit: scalar("string") },
+    core: "core:judge-last-word (protocol judgeExit)",
+    issue: "#819",
+  },
+  "workflow.confirm.card": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    input: { run: ctx("FlowRun"), flow: ctx("Flow"), node: ctx("string"), confirm: ctx("FlowConfirm") },
+    output: { seq: scalar("number?") },
+    core: "core:confirm-card (server/src/workflow/flow-points.ts)",
+    issue: "#819",
+  },
+  "workflow.confirm.answer": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { run: ctx("FlowRun"), flow: ctx("Flow"), by: ctx("string"), act: ctx("FlowRunAct") },
+    output: { allowed: scalar("boolean"), reason: scalar("string?") },
+    core: "core:owner-only (server/src/workflow/flow-points.ts)",
+    issue: "#819",
+  },
+  "workflow.post.send": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    input: { run: ctx("FlowRun"), flow: ctx("Flow"), node: ctx("string"), text: ctx("string") },
+    output: { seq: scalar("number?") },
+    core: "core:post-as-flow (server/src/workflow/flow-points.ts)",
+    issue: "#819",
+  },
+  "workflow.node.kinds": {
+    run: "server",
+    sync: false,
+    subject: "viewer",
+    input: { uid: ctx("string"), channel: ctx("string"), kinds: list("FlowKindInfo[]") },
+    output: { kinds: list("FlowKindInfo[]") },
+    core: "core:palette (protocol flowPalette)",
+    issue: "#819",
+  },
+} as const satisfies Record<string, AopPointDef>;
+export type AopPointId = keyof typeof AOP_POINTS;
+export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

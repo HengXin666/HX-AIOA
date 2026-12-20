@@ -109,6 +109,7 @@ function NavRow({ href, title, active, mark, sub }: { href: string; title: strin
       size="sm"
       title={title}
       href={href}
+      arrow={false}
       active={active}
       sub={sub && <span className="font-mono">{sub}</span>}
       lines={1}

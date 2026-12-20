@@ -2,8 +2,7 @@
 /* 语义令牌: 皮肤, 明暗与局部作用域里重新取值 */
 :root,
 .dark,
-[data-theme],
-.aioa-shell-inset {
+[data-theme] {
   --sem-background: var(--background);
   --sem-card: var(--card);
   --sem-popover: var(--popover);
@@ -50,12 +49,24 @@
 :root {
   --aioa-accent: var(--brand);
 }
-/* 外壳内容区与侧栏同一底色: 内容区里的 background 令牌改指 sidebar, 卡片 / 输入框 / 气泡照常浮起 */
-.aioa-shell-inset {
-  --background: var(--sidebar);
-}
-/* ink 把 brand 设成黑白, 图表第一系列与琉璃主色按安卓 chartPalette 改用 info 蓝 */
-[data-theme="ink"] {
-  --chart-1: var(--info);
-  --aioa-accent: var(--info);
+/* 深色 (#780): 不再用纯黑, 与安卓同一组冷调深灰 (色板名指 android.palette, 生成时解析), 任何皮肤下都生效 */
+.dark[data-theme="ink"],
+.dark [data-theme="ink"] {
+  --background: #1D2127;
+  --sidebar: #181C22;
+  --card: #25292F;
+  --popover: #25292F;
+  --muted: #2F333A;
+  --secondary: #2F333A;
+  --accent: #2F333A;
+  --sidebar-accent: #2F333A;
+  --multica-hover: #2F333A;
+  --multica-selected: #3B3F45;
+  --border: #363940;
+  --sidebar-border: #363940;
+  --multica-edge: #363940;
+  --input: #3B3F45;
+  --ring: #4F535A;
+  --foreground: #EDEEF2;
+  --muted-foreground: #ACB1BA;
 }

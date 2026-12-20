@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.groupinfo
 
+import com.hengxin.aioa.proto.fileSizeText
 import com.hengxin.aioa.kit.META_LEAD
 import com.hengxin.aioa.kit.Field
 import com.hengxin.aioa.kit.GlassGlyph
@@ -56,7 +57,6 @@ import java.util.Locale
 // 查找与群文件都只读本地库 (打开不请求); 更早的消息在群里上翻时才从云端补
 private const val SCAN = 3000
 private const val SHOWN = 200
-private const val KB = 1024L
 // 和 KitRow 行首图标块一样大
 private val FACE = META_LEAD
 private val TIME = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)
@@ -72,7 +72,7 @@ private fun open(model: ChatModel, group: String, m: ServerFrame.Msg) {
     model.groups.openAt(group, m.seq)
 }
 
-private fun sizeText(n: Long): String = if (n < KB * KB) "${(n / KB).coerceAtLeast(1)} KB" else "${"%.1f".format(n.toDouble() / KB / KB)} MB"
+private fun sizeText(n: Long): String = fileSizeText(n)
 
 /** 查找记录 (files = false) 或群文件 (= 群历史里带非图片附件的消息, 切点 ui.chat.info.files; 图片在群相册, #691)。点一条回群里定位。 */
 @Composable

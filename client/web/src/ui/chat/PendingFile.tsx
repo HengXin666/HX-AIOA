@@ -2,7 +2,9 @@ import { Button } from "@hx/ui/ui/button";
 import { Progress } from "@hx/ui/ui/progress";
 import { RotateCcw, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useChatLook } from "../../core/appearance";
 import { phaseOf, type Pending } from "../../core/outbox";
+import { pendingSide } from "../chat-view/model";
 import { FileFace, sizeText, THUMB_BOX, THUMB_IMG, FILE_CARD } from "../MessageParts";
 
 // 自己选的图片直接用本机副本预览, 不等上传
@@ -24,8 +26,9 @@ export function PendingFile({ p, onRetry, onDiscard }: { p: Pending; onRetry: ()
   const src = useLocalUrl(file, image);
   const ph = phaseOf(p);
   const pct = ph.s === "uploading" ? Math.round(ph.ratio * 100) : 100;
+  const side = pendingSide(useChatLook());
   return (
-    <div className="mt-0.5 flex flex-col items-end gap-1 pr-[2.875rem]" data-pending={ph.s}>
+    <div className={`mt-0.5 flex flex-col gap-1 ${side}`} data-pending={ph.s}>
       <div className={`relative ${ph.s === "failed" ? "" : "opacity-80"}`}>
         {image && src ? (
           <span className={THUMB_BOX}>

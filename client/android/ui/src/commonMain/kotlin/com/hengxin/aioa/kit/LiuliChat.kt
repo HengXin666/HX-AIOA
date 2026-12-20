@@ -44,7 +44,7 @@ fun chatDividers(msgs: List<ChatMsg>): List<String?> = msgs.mapIndexed { i, m ->
 }
 
 /**
- * 分组 (index.js groupMessages): 相邻两条同一发言方才连成组; 系统行与中间有分隔行的断开。
+ * 分组 (index.js groupMessages): 相邻两条同一发言方才连成组; 系统行, 回合卡与中间有分隔行的断开。
  * 前后都连 = Mid, 只连后 = First, 只连前 = Last, 都不连 = Single。
  */
 fun chatGroups(msgs: List<ChatMsg>, dividers: List<String?> = chatDividers(msgs)): List<ChatGroup> {
@@ -52,7 +52,7 @@ fun chatGroups(msgs: List<ChatMsg>, dividers: List<String?> = chatDividers(msgs)
         if (i <= 0 || i >= msgs.size) return false
         val a = msgs[i - 1]
         val b = msgs[i]
-        return !a.notice && !b.notice && dividers[i].isNullOrEmpty() && a.who.id == b.who.id
+        return !a.notice && !b.notice && !a.card && !b.card && dividers[i].isNullOrEmpty() && a.who.id == b.who.id
     }
     return msgs.indices.map { i ->
         val prev = joins(i)

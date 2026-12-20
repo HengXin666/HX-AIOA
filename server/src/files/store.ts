@@ -1,4 +1,4 @@
-import { FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, type CloudAgentSendMedia, FILE_ID_PREFIX, FILE_MAX_BYTES, type Envelope, type FileRef, type FileStoreKind, type FileDirect, type FileUsage, FILES_TOTAL_MAX_BYTES, type StorageSettings } from "@hx-aioa/protocol";
 import { randomId } from "../auth";
 import type { Drive } from "./drive";
 
@@ -28,7 +28,42 @@ const ORPHAN_MS = 24 * 3600_000;
 const LINK_CACHE_MS = 12 * 3600_000;
 const LINK_TTL_MS = 24 * 3600_000;
 
+const IMAGE_RE = /^image\//i;
+const MARK_IMAGE = "[图片] ";
+const MARK_FILE = "[文件] ";
+// String.fromCharCode 一次展开的字节数, 免得大图撑爆参数个数
+const B64_CHUNK = 0x8000;
+
+const base64 = (u: Uint8Array): string => {
+  let s = "";
+  for (let i = 0; i < u.length; i += B64_CHUNK) s += String.fromCharCode(...u.subarray(i, i + B64_CHUNK));
+  return btoa(s);
+};
+
+/** 附件转成网关的 media (#691): 只收图片, 单张与张数有上限; 超限, 读不到或不是图片的不转, 正文留一行占位。 */
+export async function mediaOf(files: FileStore | undefined, refs: readonly FileRef[]): Promise<{ media: CloudAgentSendMedia[]; marks: string[] }> {
+  const media: CloudAgentSendMedia[] = [];
+  const marks: string[] = [];
+  for (const f of refs) {
+    const image = IMAGE_RE.test(f.mime);
+    const fits = image && media.length < CLOUD_AGENT_SEND_MEDIA_MAX_COUNT && f.size <= CLOUD_AGENT_SEND_MEDIA_MAX_BYTES;
+    const bytes = fits ? await (files?.bytes(f.id) ?? Promise.resolve(null)).catch(() => null) : null;
+    if (bytes && bytes.byteLength <= CLOUD_AGENT_SEND_MEDIA_MAX_BYTES) media.push({ name: f.name, mimeType: f.mime, data: base64(bytes) });
+    else marks.push(`${image ? MARK_IMAGE : MARK_FILE}${f.name}`);
+  }
+  return { media, marks };
+}
+
 export const fileOf = (ev: Envelope | null | undefined): FileRef | undefined => (ev && ev.kind === "event" && !ev.deleted ? ev.data.file : undefined);
+
+/** 消息引用的全部文件 id: data.file 与回合卡 (#687) 里存成群文件的附件。 */
+export function fileIdsOf(ev: Envelope | null | undefined): Set<string> {
+  const out = new Set<string>();
+  const f = fileOf(ev);
+  if (f) out.add(f.id);
+  if (ev && ev.kind === "event" && !ev.deleted) for (const p of ev.data.card?.parts ?? []) if (p.type === "media") for (const m of p.media) if (m.file) out.add(m.file.id);
+  return out;
+}
 
 /** Drive 里的目录: 按月分, 免得一个目录里堆太多文件。 */
 export const driveDir = (now = Date.now()) => `/${new Date(now).toISOString().slice(0, 7)}`;
@@ -113,14 +148,14 @@ export class FileStore {
     return r?.done ? { id: r.id, name: r.name, size: r.size, mime: r.mime } : null;
   }
 
-  /** 服务端自己产生的内容 (如邮件原文), 按路由的 small 后端直接写, 不走上传票据。哪个后端都没有返回 null。 */
-  async save(grp: string, name: string, body: string, mime: string, by: string, storage: StorageSettings): Promise<FileRef | null> {
-    const size = new TextEncoder().encode(body).length;
+  /** 服务端自己产生的内容 (如邮件原文, 云 Agent 回复里的图片), 按路由选后端直接写, 不走上传票据。选不出后端返回 null。 */
+  async save(grp: string, name: string, body: string | Uint8Array, mime: string, by: string, storage: StorageSettings): Promise<FileRef | null> {
+    const size = typeof body === "string" ? new TextEncoder().encode(body).length : body.byteLength;
     const k = this.pick(size, storage);
     if (Array.isArray(k)) return null;
     const ref = this.create(grp, name, size, mime, by, k);
     if (k === "cfd") {
-      const n = await (this.drive as Drive).upload(await (this.drive as Drive).dir(), driveName(ref.id, name), size, mime, body);
+      const n = await (this.drive as Drive).upload(await (this.drive as Drive).dir(), driveName(ref.id, name), size, mime, typeof body === "string" ? body : new Response(body).body!);
       this.done(ref.id, n.size, n.id);
       return { ...ref, size: n.size };
     }
@@ -260,13 +295,13 @@ export class FileStore {
     return this.sql.exec("UPDATE file SET done = 1, size = ?, ext = COALESCE(?, ext) WHERE id = ?", size, ext ?? null, id).rowsWritten > 0;
   }
 
-  /** 消息入库 / 撤回后调整引用: 新版本带的 +1, 旧版本带的 -1。 */
+  /** 消息入库 / 撤回 / 原地更新后调整引用: 新版本多出的 +1, 旧版本有而新版本没有的 -1。 */
   async track(prev: Envelope | null | undefined, next: Envelope): Promise<void> {
-    const a = fileOf(prev)?.id;
-    const b = fileOf(next)?.id;
-    if (a === b) return;
-    if (b) this.sql.exec("UPDATE file SET refs = refs + 1 WHERE id = ?", b);
-    if (a) {
+    const before = fileIdsOf(prev);
+    const after = fileIdsOf(next);
+    for (const b of after) if (!before.has(b)) this.sql.exec("UPDATE file SET refs = refs + 1 WHERE id = ?", b);
+    for (const a of before) {
+      if (after.has(a)) continue;
       this.sql.exec("UPDATE file SET refs = refs - 1 WHERE id = ?", a);
       const r = this.row(a);
       if (r && r.refs <= 0) await this.remove(a);

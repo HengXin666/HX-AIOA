@@ -34,6 +34,7 @@ import { shortTime } from "../ChatList";
 import { KitBlock, KitLoading, type Tone, TONE, KitSegment } from "../kit";
 import { useOnce } from "./useOnce";
 import { DevBoard } from "../overview/Dev";
+import { GH_QUOTA_SEG, GhQuotaBrief, GhQuotaPage } from "./GhQuota";
 import { Trend } from "../overview/DevTrend";
 import { CI_COLOR } from "../overview/gh/parts";
 import {
@@ -43,6 +44,7 @@ import {
   type GithubBranchesResult,
   type GithubTrendResult,
 } from "@hx-aioa/protocol";
+import { NavLink } from "../../app/nav-link";
 
 const CI_TEXT: Record<GithubCiStatus, string> = {
   success: "通过",
@@ -61,16 +63,17 @@ const KIND_TEXT: Record<GithubHistoryKind, string> = {
 export function GithubPage({ repo }: { repo?: string }) {
   return (
     <div className="h-full overflow-y-auto">
-      {repo ? <RepoDetail key={repo} repo={repo} /> : <RepoList />}
+      {repo === GH_QUOTA_SEG ? <GhQuotaPage /> : repo ? <RepoDetail key={repo} repo={repo} /> : <RepoList />}
     </div>
   );
 }
 
 // 仓库列表 (#155): 提交热力格在上, 仓库卡片按宽度自动多列; 配色同总览 (每个仓库一个序列色)
-// GitHub 页 (#167): 与开发看板同一套卡 (今天, 热力, 全景, 走势, 分支, 仓库与选择仓库, 足迹), 不含 harness 任务
+// GitHub 页 (#167): 与开发看板同一套卡 (今天, 热力, 全景, 走势, 分支, 仓库与选择仓库, 足迹), 不含 harness 任务; 顶部是 Actions 额度条 (#780)
 function RepoList() {
   return (
     <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
+      <GhQuotaBrief />
       <DevBoard tasks={false} />
     </div>
   );
@@ -97,13 +100,10 @@ function RepoDetail({ repo }: { repo: string }) {
   return (
     <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
       <header className="flex items-center gap-2">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="返回"
-          onClick={() => go({ name: "res", tab: "gh" })}
-        >
-          <ArrowLeft />
+        <Button size="icon-sm" variant="ghost" aria-label="返回" asChild>
+          <NavLink href={href({ name: "res", tab: "gh" })}>
+            <ArrowLeft />
+          </NavLink>
         </Button>
         <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">
           {repo}

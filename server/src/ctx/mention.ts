@@ -1,11 +1,17 @@
 import {
   CTX_MENTION_MODES,
   CTX_MENTION_PREFIX,
+  MENTION_AGENT_PREFIX,
   CTX_MENTION_USERS_MAX,
   CTX_SETTING_ISSUER_PREFIX,
   CTX_SOURCE_TYPE,
   PATH_CHAT_CTX,
   PATH_CHAT_MENTION_STATUS,
+  PATH_CHAT_TURN_RECORD,
+  TURN_RECORD_DENIED,
+  TURN_RECORD_LIMIT,
+  type TurnRecord,
+  type TurnRecordItem,
   parseDispatch,
   PATH_CTX_GRANT,
   ctxBotName,
@@ -14,10 +20,16 @@ import {
   ctxSourceId,
   ctxPrefixOn,
   agentNameTaken,
+  agentNameError,
+  agentNameKey,
+  AGENT_NAME_TAKEN,
   featuredOf,
   SETTING_CONNECT_FEATURED,
+  SETTING_CONNECT_TEMPLATES,
+  templatesOf,
   pollAgentView,
   roomAgentNames,
+  AGENT_KINDS,
   type CtxChatBot,
   type CtxChatBots,
   type CtxGrant,
@@ -29,17 +41,18 @@ import {
   type SourceRef,
 } from "@hx-aioa/protocol";
 import { canRead } from "../api-chats";
+import { syncChat } from "../chat-sync";
 import { senderUid } from "../bots";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
+import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_FORBIDDEN, GET, PATCH } from "../constants";
 import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { grantMode, mentionStatus } from "./grant-points";
+import { connectTemplates, grantMode, grantProfile, mentionStatus, turnRecord, resolveFace, workCard } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { checkTarget, ctxRooms, ctxSees } from "./access";
-import { ERR_CTX_MENTION } from "./constants";
+import { ERR_AVATAR_MISSING, ERR_CTX_MENTION } from "./constants";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -52,6 +65,7 @@ export function mentionArg(core: Core, v: unknown): CtxMention {
   return { mode, users: users as string[] };
 }
 
+const READ_STEP = "读其他群";
 // 机器人发言者按机器人身份判断 (bots.ts)
 export const mentionAllowed = (core: Core, g: CtxGrant, ev: Envelope) => ctxMentionAllows(g, senderUid(core, ev));
 
@@ -118,18 +132,35 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   // 没接入的只给颁发人看 (#661), 标未接入, 不进显示名排序
   const grants = roomGrants(c.core, channel, Date.now()).filter((g) => g.joined || g.uid === uid);
   const names = await roomBotNames(c.core, channel, grants.filter((g) => g.joined));
+  const settings = await c.core.config.settings();
+  const featured = featuredOf(settings[SETTING_CONNECT_FEATURED]);
   for (const g of grants) {
     const u = c.core.users.get(g.uid)!;
     const joined = !!g.joined;
     const { mode } = await grantMode(c.core, g);
     const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
+    const face = await resolveFace(c.core, { grant: g, family: AGENT_KINDS[g.kind].family, featured, ...(g.avatar ? { avatar: g.avatar } : {}), ...(g.faceSeed ? { seed: g.faceSeed } : {}), ...(g.product ? { product: g.product } : {}) });
+    const { editable } = await grantProfile(c.core, { grant: g, by: uid });
+    const { card, progress } = joined ? await workCard(c.core, { grant: g, channel }) : {};
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, face, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(g.feed === false ? { feed: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, ...(editable ? { canEdit: true } : {}), joined, ...(g.scope.kind === "room" && g.scope.topic ? { topic: g.scope.topic } : {}), ...(card ? { card } : progress ? { progress } : {}) });
   }
-  const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
-  return json({ bots, polls, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);
+  // 定时巡群的图是群主在 Agent 设置里换的发送者头像 (#711)
+  const senders = c.core.pipeline.senders;
+  const polls = await Promise.all(
+    (c.core.chats.chat(channel)?.agents ?? []).map(async (a) => {
+      const avatar = senders?.get(a.sourceId)?.avatar;
+      return pollAgentView(a, await resolveFace(c.core, { sourceId: a.sourceId, family: "cloud", featured, ...(avatar ? { avatar } : {}), ...(a.product ? { product: a.product } : {}) }));
+    }),
+  );
+  // 模板切面出错只让模板区报错 (#705), 不拖垮在读与产品清单
+  const tpl = await connectTemplates(c.core, { uid, channel, templates: templatesOf(settings[SETTING_CONNECT_TEMPLATES]) }).then(
+    (r) => ({ templates: r.templates }),
+    (e: unknown) => ({ templates: [], templatesError: e instanceof Error ? e.message : String(e) }),
+  );
+  return json({ bots, polls, featured, ...tpl } satisfies CtxChatBots);
 }
 
-/** 一条消息里 @ 到的外接 Agent 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */
+/** 一条消息里 @ 到的外接 Agent 与定时巡群 (#752) 各自送没送到 (#661): 只给发消息的人; "做 #N" 走派活, 进度看进度卡, 这里不给。 */
 async function mentionDeliveries(c: ReqCtx): Promise<Response> {
   const channel = decodeURIComponent(c.params[0] ?? "");
   const uid = readerOf(c, channel);
@@ -137,23 +168,68 @@ async function mentionDeliveries(c: ReqCtx): Promise<Response> {
   const ev = Number.isSafeInteger(seq) ? c.core.store.bySeq(seq) : null;
   if (!ev || groupOf(ev) !== channel) throw new ApiFail(404, CODE_NOT_FOUND, "消息不存在");
   if (senderUid(c.core, ev) !== uid) throw new ApiFail(403, CODE_FORBIDDEN, ERR_FORBIDDEN);
-  const ids = parseDispatch(legacyText(ev)) ? [] : [...new Set((ev.mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)))];
+  // 外接令牌按令牌 id 问; 定时巡群 (#752) 带着 agent: 前缀问, core 按处理游标答
+  const ids = parseDispatch(legacyText(ev)) ? [] : [...new Set((ev.mentions ?? []).flatMap((m) => (m.startsWith(CTX_MENTION_PREFIX) ? [m.slice(CTX_MENTION_PREFIX.length)] : m.startsWith(MENTION_AGENT_PREFIX) ? [m] : [])))];
   const items = await Promise.all(ids.map((id) => mentionStatus(c.core, { id, channel, seq, by: uid })));
   return json({ items } satisfies MentionDeliveries);
+}
+
+/** 回合卡的完整执行记录 (#712, 切点 agent.turn.record): 群里看得到这条 @ 的人才能问; 接入人与能 @ 它的群成员可看, 其余 403。 */
+async function turnRecordOf(c: ReqCtx): Promise<Response> {
+  const channel = decodeURIComponent(c.params[0] ?? "");
+  const uid = readerOf(c, channel);
+  const seq = Number(c.params[1]);
+  const b = Number.isSafeInteger(seq) ? c.core.ctx.store.bridgeAt(channel, seq) : null;
+  const g = b && c.core.ctx.store.grant(b.gid);
+  if (!b || !g) throw new ApiFail(404, CODE_NOT_FOUND, "这一回合没有执行记录");
+  const session = c.core.ctx.store.session(g.id, channel);
+  const out = await turnRecord(c.core, { grant: g, channel, seq, by: uid, mid: b.mid, allowed: uid === g.uid || ctxMentionAllows(g, uid), limit: TURN_RECORD_LIMIT, ...(session ? { session: { ...session } } : {}) });
+  if (out.denied) throw new ApiFail(403, CODE_FORBIDDEN, TURN_RECORD_DENIED);
+  const u = c.core.users.get(g.uid);
+  // 这一回合里读别的群 (#723) 并进记录, 按时间排
+  const end = b.state === "replied" || b.state === "failed" ? b.done : Date.now();
+  const reads = c.core.ctx.store.reads(g.id, channel, b.at, end).map((r): TurnRecordItem => {
+    const name = c.core.chats.chat(r.room)?.title || r.room;
+    return { id: `read:${r.at}:${r.room}`, role: "assistant", at: r.at, mine: true, text: r.denied ? `想读群「${name}」被拦: ${r.denied}` : `读了群「${name}」 (${r.what})`, steps: [{ name: READ_STEP, status: r.denied ? "error" : "done", summary: name }] };
+  });
+  const items = [...(out.items ?? []), ...reads].sort((a, z) => a.at - z.at);
+  return json({ agent: await botName(c.core, g, channel), owner: u ? u.display || u.name : "", items, ...(out.note && !reads.length ? { note: out.note } : {}) } satisfies TurnRecord);
+}
+
+// 只改这几项时按切点 agent.grant.profile 放行 (core 只有创建者), 其余项只有颁发人
+const PROFILE_KEYS = new Set(["name", "avatar"]);
+
+/** 改名 (#757): 校验同接入弹窗, 只在它读的群里判重名; 只改大小写不判重名。 */
+function renamed(core: Core, g: CtxGrant, v: unknown): string {
+  const name = typeof v === "string" ? v.trim() : "";
+  const same = agentNameKey(name) === agentNameKey(g.name);
+  const err = agentNameError(name, same ? [] : ctxRooms(core, g).flatMap((ch) => roomNames(core, ch)));
+  if (err === AGENT_NAME_TAKEN) throw new ApiFail(409, CODE_CONFLICT, err);
+  if (err) throw bad(err);
+  return name;
 }
 
 async function patchGrant(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const g = c.core.ctx.store.grant(idParam(c));
-  if (!g || g.uid !== uid) throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
-  const p = await body(c);
+  const p = g ? await body(c) : {};
+  const profileOnly = Object.keys(p).every((k) => PROFILE_KEYS.has(k));
+  const allowed = g && (g.uid === uid || (profileOnly && (await grantProfile(c.core, { grant: g, by: uid })).editable));
+  if (!g || !allowed) throw new ApiFail(404, CODE_NOT_FOUND, "外接令牌不存在");
   const next: CtxGrant = { ...g };
+  if ("name" in p) next.name = renamed(c.core, g, p.name);
   if ("mention" in p) next.mention = mentionArg(c.core, p.mention);
   // #641: 只收布尔; 缺省按开, 不想存 true
   if ("archive" in p) {
     if (typeof p.archive !== "boolean") throw bad("archive 要是布尔值");
     if (p.archive) delete next.archive;
     else next.archive = false;
+  }
+  // #710: 同上, 只存 false
+  if ("feed" in p) {
+    if (typeof p.feed !== "boolean") throw bad("feed 要是布尔值");
+    if (p.feed) delete next.feed;
+    else next.feed = false;
   }
   // #640: null 清掉, 回到同名匹配
   if ("target" in p) {
@@ -162,8 +238,16 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
     else if (p.target === null) next.target = null;
     else delete next.target;
   }
+  // #711: 接入人换头像, 先上传拿 id; null 去掉回到产品品牌
+  if ("avatar" in p) {
+    if (p.avatar === null) delete next.avatar;
+    else if (typeof p.avatar === "string" && c.core.chats.avatar(p.avatar)) next.avatar = p.avatar;
+    else throw bad(ERR_AVATAR_MISSING);
+  }
   c.core.ctx.store.update(next);
+  // 头像或名字变了让看得到它的群重读在读名单, 两端各处跟着换
+  if (next.avatar !== g.avatar || next.name !== g.name) for (const ch of ctxRooms(c.core, next)) syncChat(c.core, ch);
   return json({ grant: next });
 }
 
-export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];
+export const CTX_MENTION_ROUTES: Route[] = [route(GET, PATH_CHAT_CTX, ROOM, chatBots), route(GET, PATH_CHAT_MENTION_STATUS, ROOM, mentionDeliveries), route(GET, PATH_CHAT_TURN_RECORD, ROOM, turnRecordOf), route(PATCH, PATH_CTX_GRANT, ROOM, patchGrant)];

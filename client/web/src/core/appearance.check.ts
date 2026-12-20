@@ -1,6 +1,6 @@
 // 用户外观的合成 (#230 #497): node --import tsx client/web/src/core/appearance.check.ts (不进应用包)
 import { THEME_ON_ACCENT } from "@hx-aioa/protocol";
-import { APPEARANCE_DEFAULT, parseAppearance, themeVars } from "./appearance-model";
+import { APPEARANCE_DEFAULT, chatLookOf, parseAppearance, themeVars } from "./appearance-model";
 import { APPEARANCE, THEME_VARS } from "./theme.gen";
 
 let n = 0;
@@ -26,10 +26,14 @@ ok(all(obj(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, accent: "#F43A10"
 ok(all(obj(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, accent: "#3B0764" })), THEME_VARS.onAccent, white), "深紫强调色上的字是白");
 ok(all(obj(themeVars({ dark: { accent: "#3B0764" } }, true, APPEARANCE_DEFAULT)), THEME_VARS.onAccent, white), "主题插件只给强调色时也补字色");
 
-ok(same(obj(themeVars(undefined, false, { accent: null, radius: 20, compact: true })), { "--radius": "20px", "--spacing": APPEARANCE.compactSpacing }), "圆角与紧凑");
+ok(same(obj(themeVars(undefined, false, { ...APPEARANCE_DEFAULT, radius: 20, compact: true })), { "--radius": "20px", "--spacing": APPEARANCE.compactSpacing }), "圆角与紧凑");
 
 ok(same(parseAppearance({ accent: "red", radius: 7, compact: "yes" }), APPEARANCE_DEFAULT), "本机存的非法值按默认");
-ok(same(parseAppearance({ accent: "#10A37F", radius: 16, compact: true }), { accent: "#10A37F", radius: 16, compact: true }), "合法值原样读回");
+ok(same(parseAppearance({ accent: "#10A37F", radius: 16, compact: true, chat: "qq" }), { accent: "#10A37F", radius: 16, compact: true, chat: "qq" }), "合法值原样读回");
+ok(parseAppearance({ chat: "wechat" }).chat === null, "认不出的聊天样式按默认");
+ok(chatLookOf(APPEARANCE_DEFAULT) === "qq", "默认消息行是 QQ 左右气泡 (#803)");
+ok(chatLookOf(parseAppearance({ chat: "multica" })) === "multica", "选了时间线保持时间线");
+ok(themeVars(undefined, true, { ...APPEARANCE_DEFAULT, chat: "qq" }).size === 0, "聊天样式不写主题变量");
 ok(same(parseAppearance(null), APPEARANCE_DEFAULT), "没存过按默认");
 
 console.log(`appearance.check 通过 ${n} 项`);

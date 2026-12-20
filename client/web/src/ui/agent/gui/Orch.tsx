@@ -10,6 +10,7 @@ import { useOrch } from "../../../agentgui/orch-hooks";
 import type { Tool } from "../../../agentgui/reduce";
 import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
+import { NavLink } from "../../../app/nav-link";
 import { sessionLink } from "./parts";
 
 // 跨 CLI 编排 (#192) 的界面, 对齐 t3code:
@@ -19,7 +20,6 @@ const DOT_BG: Record<string, string> = { info: "bg-info", warning: "bg-warning",
 const BAR = "flex h-9 shrink-0 items-center gap-2 border-b px-3 text-xs";
 export const TXT_OPEN_CHILD = "打开子会话";
 
-export const openSession = (host: string, sid: string): void => void (location.hash = sessionLink(host, sid));
 const spawnOf = (call: ToolViewProps["call"]) => {
   const t = call.meta?.acp as Tool | undefined;
   return t ? spawnInfo(t) : {};
@@ -40,9 +40,8 @@ export function OrchBadge({ status }: { status: AgOrchStatus }) {
 function KidChip({ kid }: { kid: OrchChild }) {
   const { host } = useGui();
   return (
-    <button
-      type="button"
-      onClick={() => openSession(host, kid.id)}
+    <NavLink
+      href={sessionLink(host, kid.id)}
       title={`${kid.agent} · ${kid.title} · ${ORCH_LABEL[kid.status]}`}
       className="flex h-6 max-w-64 shrink-0 items-center gap-1.5 rounded-md border bg-card px-2 text-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
@@ -51,7 +50,7 @@ function KidChip({ kid }: { kid: OrchChild }) {
       <span className="shrink-0 font-medium">{kid.agent}</span>
       {kid.title && <span className="min-w-0 truncate text-muted-foreground">{kid.title}</span>}
       <span className={`shrink-0 ${kid.status === "waiting_approval" ? "text-warning" : kid.status === "error" ? "text-destructive" : "text-muted-foreground"}`}>{ORCH_LABEL[kid.status]}</span>
-    </button>
+    </NavLink>
   );
 }
 
@@ -71,9 +70,11 @@ function DelegatedBar() {
       </span>
       {p.info?.title && <span className="min-w-0 truncate text-muted-foreground">· {p.info.title}</span>}
       <span className="hidden shrink-0 text-muted-foreground lg:inline">自己干活, 做完结果交回父会话</span>
-      <Button size="sm" variant="ghost" className="ml-auto h-7 shrink-0 text-xs" onClick={() => openSession(host, p.sid)}>
-        <ArrowUpLeft />
-        回到父会话
+      <Button asChild size="sm" variant="ghost" className="ml-auto h-7 shrink-0 text-xs">
+        <NavLink href={sessionLink(host, p.sid)}>
+          <ArrowUpLeft />
+          回到父会话
+        </NavLink>
       </Button>
     </div>
   );
@@ -129,9 +130,11 @@ function SpawnBody({ call }: ToolViewProps) {
       {kid?.result && status === "done" && <p className="line-clamp-2 text-xs text-foreground">结果: {kid.result.split("\n").find((l) => l.trim())}</p>}
       {err && <p className="line-clamp-2 text-xs text-destructive">{err}</p>}
       {kid && (
-        <Button size="sm" variant="outline" className="h-7 self-start text-xs" onClick={() => openSession(host, kid.id)}>
-          {TXT_OPEN_CHILD}
-          <ChevronRight />
+        <Button asChild size="sm" variant="outline" className="h-7 self-start text-xs">
+          <NavLink href={sessionLink(host, kid.id)}>
+            {TXT_OPEN_CHILD}
+            <ChevronRight />
+          </NavLink>
         </Button>
       )}
     </div>
@@ -213,9 +216,11 @@ export function ChildReadOnly({ onTakeOver }: { onTakeOver: () => void }) {
         由 <span className="font-medium text-foreground">{p.agent || TXT_SUBAGENT}</span> 指挥的子会话, 做完结果自动交回父会话
       </span>
       {self && <OrchBadge status={self.status} />}
-      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => openSession(host, p.sid)}>
-        <ArrowUpLeft />
-        回到父会话
+      <Button asChild size="sm" variant="ghost" className="h-7 text-xs">
+        <NavLink href={sessionLink(host, p.sid)}>
+          <ArrowUpLeft />
+          回到父会话
+        </NavLink>
       </Button>
       <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onTakeOver} data-testid="orch-takeover">
         接管

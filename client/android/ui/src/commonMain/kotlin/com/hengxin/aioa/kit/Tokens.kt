@@ -53,6 +53,9 @@ data class AioaColors(
     val onSecondaryContainer: Color = text,
     val tertiaryContainer: Color = tertiary.copy(alpha = 0.24f),
     val onTertiaryContainer: Color = text,
+    // 语义色作小字 (#727): 浅色底上 HX-UI 的橙 / 绿只有约 2:1 / 3.2:1, 浅色默认主题加深到 >= 4.5:1 (同 Web --aioa-*-text); 曲线, 描边, 圆点仍用 success / warning; 深色同原色
+    val successText: Color = success,
+    val warningText: Color = warning,
 )
 
 /** 尺寸令牌: 圆角, 间距, 是否紧凑。 */
@@ -79,6 +82,8 @@ data class Appearance(
     val dynamic: DynamicPalette? = null,
     // 壁纸取色 (琉璃, #256); 有它时盖过系统取色
     val liuli: LiuliPalette? = null,
+    // 聊天消息行的排法 (#797, 同 Web 外观的 chat)
+    val chat: ChatLook = ChatLook.DEFAULT,
 )
 
 /** 系统动态取色给的两色: 主色 (选中, 主按钮, 进度) 与第三色 (名字, 角标)。 */
@@ -175,5 +180,5 @@ object Aioa {
 
 @Composable
 fun AioaTheme(appearance: Appearance, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalTokens provides tokensOf(appearance), LocalFonts provides aioaFonts(), content = content)
+    CompositionLocalProvider(LocalTokens provides tokensOf(appearance), LocalFonts provides aioaFonts(), LocalChatLook provides appearance.chat, content = content)
 }

@@ -1,7 +1,8 @@
-// 头像件自测 (#394, #457, #462, #469): 有图画图, 认得的 Agent 画品牌; 人与 Agent 没图画 FACE_GLYPH, 群与工作区 / 项目 / 域没设画 PLACE_GLYPH; 都不配吉祥物, 不写首字; 人经 PersonAvatar 按 uid 取到真头像 (含自己)。node --import tsx client/web/src/ui/kit/avatar.check.tsx
+// 头像件自测 (#394, #457, #462, #469, #757): 有图画图, 认得的 Agent 画品牌; 认不出品牌的 Agent 没图画按种子选的内置二次元头像, 人, 会话与非账号来源没图画 FACE_GLYPH, 群与工作区 / 项目 / 域没设画 PLACE_GLYPH, 系统发送者画协议 senderLook 的来源图形 (#859); 都不配吉祥物, 不写首字; 人经 PersonAvatar 按 uid 取到真头像 (含自己)。node --import tsx client/web/src/ui/kit/avatar.check.tsx
 import { renderToStaticMarkup } from "react-dom/server";
-import { FACE_GLYPH, PLACE_GLYPH, PLACE_KINDS, SENDER_GLYPH, senderLook } from "@hx-aioa/protocol";
-import { KitAvatar, KitAvatarStack, lookFace, mascotIndex, type Face } from "./avatar";
+import { ANIME_AVATAR_COUNT, FACE_GLYPH, PLACE_GLYPH, PLACE_KINDS, POINT_AVATAR_FALLBACK, SENDER_GLYPH, animeAvatarIndex, senderLook } from "@hx-aioa/protocol";
+import FIXTURE from "../../../../../protocol/fixtures/anime-avatar/index.json";
+import { ANIME_AVATARS, KitAvatar, KitAvatarStack, lookFace, mascotIndex, type Face } from "./avatar";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -22,21 +23,39 @@ for (const [seed, i] of PARITY) ok(mascotIndex(seed) === i, `mascotIndex("${seed
 const srcOf = (html: string) => /<img[^>]*src="([^"]+)"/.exec(html)?.[1] ?? "";
 const textOf = (html: string) => html.replace(/<[^>]*>/g, "");
 
-// 人, 头像 id 还没拉到, 不认识的 Agent: 都是同一个中性人形, 没有图也没有字, 换名字画得一样 (不按种子挑)
+// 内置二次元头像 (#757): 张数与协议同值, 连号, 种子 -> 图序号与安卓 AnimeAvatarTest 同一份样例
+ok(ANIME_AVATARS.length === ANIME_AVATAR_COUNT && FIXTURE.count === ANIME_AVATAR_COUNT, `内置二次元头像 ${ANIME_AVATARS.length} 张, 协议 ${ANIME_AVATAR_COUNT}, 样例 ${FIXTURE.count}`);
+ok(ANIME_AVATARS.every((u, i) => u.endsWith(`/anime/${String(i + 1).padStart(2, "0")}.webp`)), "内置二次元头像从 01 连号 (文件在不在与两端同字节由 check-avatars 核对)");
+for (const r of FIXTURE.rows) ok(animeAvatarIndex(r.seed) === r.index, `animeAvatarIndex("${r.seed}") 应为 ${r.index}, 实为 ${animeAvatarIndex(r.seed)}`);
+
+// 只有认不出品牌的 Agent 没图画内置二次元头像: 种子是调用方给的 seed (生成的种子或来源 id), 没给是名字
+const animeOf = (seed: string) => ANIME_AVATARS[animeAvatarIndex(seed)]!;
+for (const [what, el, seed] of [
+  ["认不出品牌的 Agent", <KitAvatar face={{ kind: "agent", brand: true, seed: "ctx:g1" }} name="巡检" />, "ctx:g1"],
+  ["不认品牌的接入 Agent 没给种子", <KitAvatar face={{ kind: "agent", brand: false }} name="某 Agent" />, "某 Agent"],
+] as const) {
+  const html = renderToStaticMarkup(el);
+  ok(html.includes('data-avatar="anime"') && !html.includes('data-avatar="mascot"') && !html.includes(`data-glyph="${FACE_GLYPH}"`), `${what}: 兜底是二次元头像, 不配吉祥物, 不画人形`);
+  ok(html.includes(`data-seed="${seed}"`) && html.includes(`data-point="${POINT_AVATAR_FALLBACK}"`), `${what}: 种子是 ${seed}, 挂在切点 ${POINT_AVATAR_FALLBACK}`);
+  ok(srcOf(html) === animeOf(seed) && textOf(html) === "" && html.includes("rounded-full"), `${what}: 画第 ${animeAvatarIndex(seed)} 张内置图, 圆形, 不写字`);
+}
+const agentOf = (seed: string) => srcOf(renderToStaticMarkup(<KitAvatar face={{ kind: "agent", brand: false, seed }} name="同名" />));
+ok(agentOf("ctx:ctx_hk1") === agentOf("ctx:ctx_hk1") && agentOf("ctx:ctx_hk1") !== agentOf("ctx:g1"), "同一个种子同一张, 不同的 Agent 不同张");
+
+// 人, 头像 id 还没拉到, 单聊, 系统发送者 / 推送来源: 都是同一个中性人形, 不套二次元头像, 没有图也没有字, 换名字画得一样
 const PERSON: Face = { kind: "person", photo: undefined };
 const glyphs = [
   ["没设头像的人", <KitAvatar face={PERSON} name="小明" />],
   ["头像 id 未拉到", <KitAvatar face={{ kind: "person", photo: "hash1" }} name="小红" />],
-  ["认不出品牌的 Agent", <KitAvatar face={{ kind: "agent", brand: true }} name="巡检" />],
   ["单聊会话没头像", <KitAvatar face={{ kind: "chat", channel: "dm:u1:u2", photo: null }} name="阿杰" />],
   ["系统来源", <KitAvatar face={{ kind: "other" }} name="系统" />],
+  ["认不出品牌的邮件发件方", <KitAvatar face={{ kind: "other", brand: "某某商城" }} name="某某商城" />],
 ] as const;
 for (const [what, el] of glyphs) {
   const html = renderToStaticMarkup(el);
-  ok(html.includes('data-avatar="face"') && !html.includes('data-avatar="mascot"'), `${what}: 兜底是中性人形, 不配吉祥物`);
+  ok(html.includes('data-avatar="face"') && !html.includes('data-avatar="anime"') && !html.includes('data-avatar="mascot"'), `${what}: 兜底是中性人形, 不套二次元头像, 不配吉祥物`);
   ok(html.includes(`data-glyph="${FACE_GLYPH}"`), `${what}: 图形是 ${FACE_GLYPH}`);
-  ok(srcOf(html) === "", `${what}: 没有图片`);
-  ok(html.includes("lucide") && textOf(html) === "", `${what}: 不写字 (实为 "${textOf(html)}")`);
+  ok(srcOf(html) === "" && html.includes("lucide") && textOf(html) === "", `${what}: 没有图片, 不写字 (实为 "${textOf(html)}")`);
   ok(html.includes("rounded-full"), `${what}: 圆形`);
 }
 const plain = (name: string) => renderToStaticMarkup(<KitAvatar face={PERSON} name={name} />);
@@ -52,16 +71,18 @@ for (const k of PLACE_KINDS) {
 }
 ok(renderToStaticMarkup(<KitAvatar face={{ kind: "place", place: "project", icon: "rocket" }} name="产品组" />).includes('data-glyph="rocket"'), "选了图标库名字就画它");
 const chatGlyph = (channel: string) => /data-glyph="([^"]+)"/.exec(renderToStaticMarkup(<KitAvatar face={{ kind: "chat", channel, photo: null }} name="会话" />))?.[1];
-ok(chatGlyph("1001") === PLACE_GLYPH.group && chatGlyph("dm:u1:u2") === FACE_GLYPH && chatGlyph("system") === "bell", "会话只有数字群号按群画, 系统通知群画铃铛 (#859)");
+ok(chatGlyph("1001") === PLACE_GLYPH.group && chatGlyph("dm:u1:u2") === FACE_GLYPH && chatGlyph("system") === "bell", "会话只有数字群号按群画, 系统通知群画铃铛 (#859), 其余画人形");
 
-// 系统发送者 (#859): 琉璃圆 + 来源图形, 经协议 senderLook 取, 不上色不写字; 主人设了图画图; 认不出的来源仍是人形
+// 系统发送者 (#859): 琉璃圆 + 来源图形, 经协议 senderLook 取, 不上色不写字; 认不出的来源仍是人形; 认不出品牌的 Agent 是二次元兜底 (#757)
 for (const [sid, g] of Object.entries(SENDER_GLYPH)) {
   const html = renderToStaticMarkup(<KitAvatar face={lookFace(senderLook({ sid }))} name={sid} />);
-  ok(html.includes('data-avatar="system"') && html.includes(`data-glyph="${g}"`), `${sid}: 画 ${g}`);
+  ok(html.includes('data-avatar="system"') && html.includes(`data-glyph="${g}"`) && html.includes("<svg"), `${sid}: 画 ${g}`);
   ok(textOf(html) === "" && html.includes("rounded-full") && !html.includes("style=\"background"), `${sid}: 圆形, 不写字, 不按来源上色`);
 }
-ok(renderToStaticMarkup(<KitAvatar face={lookFace(senderLook({ sid: "system:cloud-agent", icon: "bot" }))} name="云 Agent" />).includes('data-glyph="sparkles"'), "来源自带的机器人图标不当头像");
+ok(renderToStaticMarkup(<KitAvatar face={lookFace(senderLook({ sid: "system:cloud-agent", icon: "bot" }))} name="云 Agent" />).includes('data-glyph="agent"'), "来源自带的机器人图标不当头像, 画 Agent 图标 (FN_ICON.agent)");
 ok(renderToStaticMarkup(<KitAvatar face={lookFace(senderLook({ sid: "src_x" }))} name="来源" />).includes(`data-glyph="${FACE_GLYPH}"`), "认不出的来源画人形");
+const lookAgent = renderToStaticMarkup(<KitAvatar face={lookFace(senderLook({ sid: "ctx:g1", agent: true, icon: "bot" }))} name="巡检" />);
+ok(lookAgent.includes('data-avatar="anime"') && lookAgent.includes('data-seed="ctx:g1"'), "senderLook 认不出品牌的 Agent 按来源 id 画二次元兜底");
 
 // 有图画图, 认得的 Agent 画品牌
 const photo = renderToStaticMarkup(<KitAvatar face={{ kind: "other", src: "https://example.com/a.png" }} name="小明" />);
@@ -69,6 +90,7 @@ ok(photo.includes('data-avatar="photo"') && srcOf(photo) === "https://example.co
 const brand = renderToStaticMarkup(<KitAvatar face={{ kind: "agent", brand: "codex" }} name="Codex" />);
 ok(brand.includes('data-avatar="brand"') && !brand.includes('data-avatar="face"'), "认得的 Agent 画品牌");
 ok(!renderToStaticMarkup(<KitAvatar face={{ kind: "agent", brand: false }} name="Codex" />).includes('data-avatar="brand"'), "brand 为 false 时不按名字认品牌 (归进 其他 的产品)");
+ok(renderToStaticMarkup(<KitAvatar face={{ kind: "other", brand: "Codex" }} name="Codex" />).includes('data-avatar="brand"'), "邮件发件方认得品牌画品牌");
 
 // 叠放 (Issue 指派人): 每个都是头像, 只有 +n 是字
 const stack = renderToStaticMarkup(<KitAvatarStack people={["甲", "乙", "丙", "丁"].map((name) => ({ name, face: PERSON }))} max={3} />);

@@ -44,12 +44,13 @@ private fun CiCard(ok: Int, failed: Int, scope: String, caption: String) {
     }
 }
 
-/** GitHub 列表页上半: 热力卡, CI 成功率, 未合入分支, 走势数据卡。 */
+/** GitHub 列表页上半: Actions 额度行 (#780, 点进额度子页), 热力卡, CI 成功率, 未合入分支, 走势数据卡。 */
 @Composable
 fun GithubListTopPage() {
     val c = Aioa.colors
     val p = chartPalette()
     PageFrame("GitHub", {}, action = PageAction("同步", "refresh-cw") {}) {
+        GhQuotaEntryShot()
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon("flame", p.green, 15.dp)

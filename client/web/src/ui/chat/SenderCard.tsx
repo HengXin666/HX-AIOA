@@ -1,7 +1,7 @@
-import { CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, senderLook, sourceAgentKind } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, kindTitle, senderLook } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
-import { AtSign, Copy, MessageCircle, PenLine, Settings2 } from "lucide-react";
+import { AtSign, Copy, ImageUp, MessageCircle, PenLine, Settings2 } from "lucide-react";
 import { PATH_DMS, type DmCreated } from "@hx-aioa/protocol";
 import { api } from "../../core/auth";
 import { nav } from "../../app/router";
@@ -11,19 +11,20 @@ import { groupOf, type Message } from "../../core/chats";
 import { chats } from "../../core/chats";
 import { composeBus } from "../../core/compose-bus";
 import { agentBus } from "../../core/agent-bus";
-import { KitAvatar, KitEntityHead, lookFace } from "../kit";
+import { KitAvatar, KitEntityHead, lookFace, useKitImagePicker } from "../kit";
 import { useKitMenu, type KitMenuItem } from "../kit/KitMenu";
-import { CHAT_AVATAR_PX } from "../chat-view/model";
+import { chatAvatarPx } from "../chat-view/model";
+import { useChatLook } from "../../core/appearance";
 import { useLongPress } from "../chat-view/useLongPress";
 import { AgentFace } from "./AgentFace";
 import { agentStatus } from "./agent-status";
 import { SenderFacts } from "./SenderFacts";
-import { SenderEditDialog } from "./SenderEdit";
+import { BotEditDialog, SenderEditDialog } from "./SenderEdit";
 import { faces } from "../../core/faces";
+import { useChatBots } from "../../core/ctx";
+import { saveFace, type FaceTarget } from "../../core/face-save";
 import { useFaces, useUser } from "../../app/hooks";
 import { PersonAvatar } from "../people/PersonAvatar";
-import { useChatBots, useFeatured } from "../../core/ctx";
-import { botBrand } from "./connect/connect-model";
 
 const USER_PREFIX = "user:";
 
@@ -60,13 +61,6 @@ function sourceLook(m: Message) {
   return senderLook({ sid: m.source.id, icon: s?.icon ?? m.source.icon, type: m.source.type, image: s?.avatar });
 }
 
-/** 外接令牌 Agent 的消息头像: 产品从本群在读列表查, 种类看消息来源上盖的, 规则同群资料的行 (botBrand); 主人设过图先用图。 */
-function CtxFace({ m, channel, name }: { m: Message; channel: string; name: string }) {
-  const bot = useChatBots(channel)?.find((b) => b.id === m.source.id);
-  const featured = useFeatured(channel);
-  return <KitAvatar face={{ kind: "agent", brand: botBrand(bot?.product, sourceAgentKind(m.source) ?? bot?.kind, featured), photo: faces.sender(m.source.id)?.avatar }} name={name} size={CHAT_AVATAR_PX} />;
-}
-
 /**
  * 消息左边的头像 (仿 QQ): 点一下出资料卡 (头像, 名字, 身份, 本群发言与共同群, Agent 的可读群与下次触发, @TA / 复制名字 / Agent 设置);
  * 右键出头像自己的菜单, 不会被当成右键消息。
@@ -74,26 +68,44 @@ function CtxFace({ m, channel, name }: { m: Message; channel: string; name: stri
 export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; name: string }) {
   useFaces();
   const menu = useKitMenu();
-  const [editing, setEditing] = useState(false);
-  // 主人改系统发送者与云 Agent 的名字与头像 (对照安卓 ChatProfile "名字与头像")
-  const canEdit = useUser()?.role === "owner" && Boolean(faces.sender(m.source.id));
-  const who = whoOf(m, mine);
+  const [editing, setEditing] = useState<"" | "open" | "name">("");
   const ch = groupOf(m) ?? "";
+  // 接入的 Agent (#757): 资料卡同安卓 BotCard, 写种类与谁接入, 收 @ 的给 @TA; 能不能改只看服务端在读名单的 canEdit (切点 agent.grant.profile, core 只有创建者)
+  const bots = useChatBots(ch);
+  const ctxBot = m.source.type === CTX_SOURCE_TYPE ? bots?.find((b) => b.id === m.source.id) : undefined;
+  const who: Who = ctxBot ? { kind: "source", ...(ctxBot.canMention ? { mention: ctxBot.id } : {}), sub: `${kindTitle(ctxBot.kind)} · ${ctxBot.issuer.name} 接入` } : whoOf(m, mine);
+  const bot = ctxBot?.canEdit ? ctxBot : undefined;
+  // 主人改系统发送者与定时巡群的名字与头像 (对照安卓 ChatProfile "名字与头像")
+  const canEdit = useUser()?.role === "owner" && Boolean(faces.sender(m.source.id));
+  const editable = canEdit || Boolean(bot);
+  const picker = useKitImagePicker();
+  const faceTarget: FaceTarget = bot ? { kind: "bot", channel: ch, id: bot.id.slice(CTX_MENTION_PREFIX.length) } : { kind: "sender", sid: m.source.id };
+  // 菜单里的 "更换头像" 与 KitAvatarEdit 同一条管线 (image.md): 选图裁圆, 上传, 改资料
+  const changeFace = async () => {
+    const [img] = await picker.pick({ crop: "avatar" }).catch(() => []);
+    if (!img) return;
+    await saveFace(faceTarget, img).then(
+      () => kitToast.success("头像已更新"),
+      (e: unknown) => kitToast.error(`没换成: ${e instanceof Error ? e.message : String(e)}`),
+    );
+    URL.revokeObjectURL(img.preview);
+  };
   const at = () => who.mention && composeBus.emit({ channel: ch, name, id: who.mention });
   // 切点 ui.chat.avatar.long 的 core (#689): 长按别人的头像直接 @ 他, 自己与推送来源不 @ (同右键菜单的 "@名字")
   const long = useLongPress(who.mention && !mine ? at : undefined);
   const copy = () => void kitCopy(name, "已复制名字");
   const dm = who.kind === "user" && who.mention ? () => void openDm(who.mention!) : undefined;
   const uid = faces.uidOf(m);
+  // 头像大小随消息行排法 (Multica 28, QQ 36)
+  const px = chatAvatarPx(useChatLook());
   const face0 =
-    who.kind === "agent" ? (
-      <AgentFace sourceId={m.source.id} name={name} size={CHAT_AVATAR_PX} />
-    ) : m.source.type === CTX_SOURCE_TYPE && ch ? (
-      <CtxFace m={m} channel={ch} name={name} />
+    // 定时巡群与外接令牌都画服务端解析好的头像 (#711), 与 @ 候选, 右栏, 群资料同一个字段
+    who.kind === "agent" || (m.source.type === CTX_SOURCE_TYPE && ch) ? (
+      <AgentFace channel={ch} sourceId={m.source.id} name={name} size={px} />
     ) : uid ? (
-      <PersonAvatar uid={uid} name={name} size={CHAT_AVATAR_PX} />
+      <PersonAvatar uid={uid} name={name} size={px} />
     ) : (
-      <KitAvatar face={lookFace(sourceLook(m))} name={name} size={CHAT_AVATAR_PX} />
+      <KitAvatar face={lookFace(sourceLook(m))} name={name} size={px} />
     );
   const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
   // 头像自己的菜单 (context-menu.md): 右键在指针处, 不会被当成右键消息
@@ -102,6 +114,9 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
     { label: "私聊", icon: MessageCircle, hidden: !dm, onSelect: () => dm?.() },
     { label: "复制名字", icon: Copy, onSelect: copy },
     { label: "Agent 设置", icon: Settings2, hidden: who.kind !== "agent", onSelect: agentSettings },
+    "sep",
+    { label: "修改名称", icon: PenLine, hidden: !editable, onSelect: () => setEditing("name") },
+    { label: "更换头像", icon: ImageUp, hidden: !editable, onSelect: () => void changeFace() },
   ];
   return (
     <Popover>
@@ -135,8 +150,8 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
               Agent 设置
             </Button>
           )}
-          {canEdit && (
-            <Button size="sm" variant="outline" className="flex-1" onClick={() => setEditing(true)}>
+          {editable && (
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => setEditing("open")}>
               <PenLine />
               名字与头像
             </Button>
@@ -147,7 +162,8 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
           </Button>
         </div>
       </PopoverContent>
-      {canEdit && <SenderEditDialog sid={editing ? m.source.id : null} onClose={() => setEditing(false)} />}
+      {bot && <BotEditDialog channel={ch} bot={editing ? bot : null} rename={editing === "name"} onClose={() => setEditing("")} />}
+      {canEdit && !bot && <SenderEditDialog sid={editing ? m.source.id : null} onClose={() => setEditing("")} />}
     </Popover>
   );
 }

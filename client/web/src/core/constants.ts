@@ -28,8 +28,8 @@ export const VERSION_URL = "/version.json";
 // 外链一律新标签页打开, 不带来源也不让新页面拿到 window.opener
 export const EXTERNAL = { target: "_blank", rel: "noopener noreferrer" } as const;
 
-// 外壳内容区与侧栏同一底色 (aioa-shell-inset 见 design/theme.json)
-export const SHELL_INSET = "aioa-shell-inset md:peer-data-[variant=inset]:border";
+// 外壳内容区: 皮肤的画布浮在侧栏底上, 加一圈描边
+export const SHELL_INSET = "md:peer-data-[variant=inset]:border";
 
 // 断点 (px): 与 docs/design/web-arch.md 第 4 节一致
 export const BP_WIDE = 1280;
@@ -49,6 +49,7 @@ export const TOKEN_WAIT_MS = 10_000;
 export const CACHE_DB = "aioa";
 export const CACHE_KEEP = 100;
 export const CACHE_WRITE_DELAY_MS = 800;
+export const CACHE_FEED = "feed";
 export const SEND_TIMEOUT_MS = 10_000;
 // 只有附件的消息的正文 (与安卓 FILE_TEXT_PREFIX 同)
 export const FILE_TEXT_PREFIX = "[文件] ";

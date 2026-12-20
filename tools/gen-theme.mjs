@@ -29,6 +29,7 @@ const P = {
   tokensKt: `${KIT}/Tokens.kt`,
   liuliKt: `${KIT}/Liuli.kt`,
   chartKt: `${KIT}/ChartPalette.kt`,
+  controlsKt: `${KIT}/Controls.kt`,
   webSrc: "client/web/src",
   doc: "docs/api/theme.md",
 };
@@ -38,9 +39,15 @@ const AIOA_VAR = /^--aioa-/;
 // 只该出现在 ThemeTokens.kt 的默认主题, 色板与 tone 表
 const KT_OWNED = ["Graphite", "MatColor", "LiuliColor", "Minimal", "KitTone"];
 // 组合默认主题的文件: 色值只从生成物取, 不写死, 不直接取 HX-UI 变量
-const KT_GUARDED = [P.tokensKt, P.liuliKt, P.chartKt];
+const KT_GUARDED = [P.tokensKt, P.liuliKt, P.chartKt, P.controlsKt];
 
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
+// Web 覆盖的值可写 android.palette 的色板名 (Graphite.g2), 两端同一份色值 (#780)
+const PAL_REF = /^([A-Z]\w*)\.(\w+)$/;
+export const palValue = (theme, v) => {
+  const m = PAL_REF.exec(v);
+  return m && !m[2].startsWith("$") ? (theme.android.palette[m[1]]?.[m[2]] ?? v) : v;
+};
 const entries = (o) => Object.entries(o).filter(([k]) => !k.startsWith("$"));
 const camel = (s) => s.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 const pascal = (s) => s.replace(/^./, (c) => c.toUpperCase());
@@ -76,8 +83,14 @@ export function validate(theme, ctx) {
   for (const [sel, vars] of entries(theme.web.scopes)) for (const [v] of entries(vars)) webVar(`web.scopes.${sel}`, v);
   for (const [skin, modes] of Object.entries(theme.web.skins)) {
     if (!ctx.webSkins.has(skin)) errs.push(`web.skins.${skin}: HX-UI 没有这个皮肤`);
-    for (const [mode, vars] of Object.entries(modes)) for (const [v] of entries(vars)) webVar(`web.skins.${skin}.${mode}`, v);
+    for (const [mode, vars] of Object.entries(modes)) {
+      for (const [v, val] of entries(vars)) {
+        webVar(`web.skins.${skin}.${mode}`, v);
+        if (PAL_REF.test(val) && palValue(theme, val) === val) errs.push(`web.skins.${skin}.${mode}.${v}: ${val} 不在 android.palette 里`);
+      }
+    }
   }
+  if (!ctx.webSkins.has(theme.web.accentPreset)) errs.push(`web.accentPreset: HX-UI 没有 ${theme.web.accentPreset} 这个强调色预设`);
   const tones = theme.tones;
   for (const [tone, t] of entries(tones.palette)) if (!isToken(t)) errs.push(`tones.palette.${tone} 指向不存在的语义令牌 ${t}`);
   for (const tone of tones.series.order) if (!tones.palette[tone]) errs.push(`tones.series 里的 ${tone} 不在 tones.palette`);
@@ -169,6 +182,8 @@ function kotlin(theme) {
     out.push("", `/** ${colors.$comment}。 */`, `object ${group} {`, ...entries(colors).map(([k, v]) => `    val ${k} = ${ktColor(v)}${note(k)}`), "}");
   }
   out.push("", "/** 默认深色主题的语义令牌色值 (ARGB), 给不能用 Compose 的地方 (:link 进程画通知头像); const 编译期内联, 不加载 Compose 类。 */", "object ThemeDarkArgb {", ...darkArgb(theme), "}");
+  const ap = theme.appearance;
+  out.push("", `/** ${ap.$comment}; 与 Web APPEARANCE 同表。 */`, `val APPEARANCE_ACCENTS: List<Color> = listOf(${ap.accents.map(ktColor).join(", ")})`, `val APPEARANCE_RADIUS: List<Int> = listOf(${ap.radius.join(", ")})`);
   out.push("", "/** 默认主题: 外观没有取色与主题插件时的令牌。 */", "object Minimal {");
   for (const mode of ["light", "dark"]) {
     const rows = entries(theme.android[mode]).map(([f, v]) => `        ${f} = ${ktValue(mode, v)},`);
@@ -190,7 +205,7 @@ function css(theme) {
     const sel = `[data-theme="${skin}"]`;
     for (const [mode, vars] of Object.entries(modes)) {
       if (vars.$comment) out.push(`/* ${vars.$comment} */`);
-      out.push(...block(mode === "all" ? [sel] : [`.${mode}${sel}`, `.${mode} ${sel}`], entries(vars)));
+      out.push(...block(mode === "all" ? [sel] : [`.${mode}${sel}`, `.${mode} ${sel}`], entries(vars).map(([k, v]) => [k, palValue(theme, v)])));
     }
   }
   return out.join("\n") + "\n";
@@ -242,6 +257,9 @@ function webTs(theme) {
     `  radius: [${ap.radius.join(", ")}],`,
     `  compactSpacing: "${ap.compactSpacing}",`,
     "} as const;",
+    "",
+    "/** HX-UI 的 data-theme 固定成这一个 (#780): 颜色只在 外观 → 强调色 选, 不再有第二处。 */",
+    `export const HX_ACCENT = "${theme.web.accentPreset}" as const;`,
     "",
   ].join("\n");
 }
@@ -354,7 +372,7 @@ function selfTest(theme, ctx, files) {
     ["锁版本与 Web 依赖不一致", withHx((hx) => (hx.lock.version = "2.3.0")), "client/web/package.json 的 @hx/ui"],
     ["装上的 HX-UI 不是锁定版本", withHx((hx) => (hx.tokens.version = "2.3.0")), "运行 pnpm install"],
     ["Web 指向不存在的 HX-UI 变量", (t) => (t.web.vars.card = ["--crad"]), "--crad 不是 HX-UI 的变量"],
-    ["皮肤覆盖不存在的 HX-UI 变量", (t) => (t.web.skins.ink.all["--bakground"] = "#000"), "--bakground 不是 HX-UI 的变量"],
+    ["皮肤覆盖不存在的 HX-UI 变量", (t) => (t.web.skins.ink = { all: { "--bakground": "#000" } }), "--bakground 不是 HX-UI 的变量"],
     ["安卓指向不存在的 HX-UI 变量", (t) => (t.android.light.border = "hx.boder"), "hx.boder 不是 HX-UI 的变量"],
     ["安卓指向不存在的字段", (t) => (t.android.fields.card = "surfce"), "AioaColors 没有字段 surfce"],
     ["语义名两端不齐", (t) => delete t.web.vars.info, "web.vars 的令牌与 tokens 不一致"],
@@ -367,6 +385,8 @@ function selfTest(theme, ctx, files) {
     ["tone 指向不存在的语义令牌", (t) => (t.tones.palette.primary = "infoo"), "tones.palette.primary 指向不存在的语义令牌 infoo"],
     ["默认主题写死颜色", (t, f) => f.set(P.tokensKt, f.get(P.tokensKt) + "\nval x = Color(0xFF000000)\n"), "Tokens.kt: 默认主题写死了颜色"],
     ["琉璃写死颜色", (t, f) => f.set(P.liuliKt, f.get(P.liuliKt) + "\nval x = Color(0xFF0B0B0B)\n"), "Liuli.kt: 默认主题写死了颜色"],
+    ["外观色表写死颜色", (t, f) => f.set(P.controlsKt, f.get(P.controlsKt) + "\nval x = Color(0xFF10A37F)\n"), "Controls.kt: 默认主题写死了颜色"],
+    ["Web 覆盖指向不存在的色板", (t) => (t.web.skins.ink.dark["--card"] = "Graphite.g9"), "Graphite.g9 不在 android.palette 里"],
     ["图表直接取 HX-UI 变量", (t, f) => f.set(P.chartKt, f.get(P.chartKt) + "\nval x = HxUi.dark.chart2\n"), "ChartPalette.kt: 默认主题直接取了 HX-UI 变量"],
     ["安卓字段缺了", (t) => (t.android.fields.info = null), "AioaColors 没有字段 null"],
     ["端内另写色板", (t, f) => f.set(`${KIT}/Material.kt`, "object Graphite { }"), "Graphite 只能由 design/theme.json 生成"],

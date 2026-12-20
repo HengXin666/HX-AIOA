@@ -26,6 +26,24 @@ enum class ChatMotion { Spring, Soft, Off }
 
 val LocalChatMotion = staticCompositionLocalOf { ChatMotion.Soft }
 
+/**
+ * 群聊消息行的排法 (#797, 同 Web core/appearance-model 的 CHAT_LOOKS, key 同值同序): Qq (默认, #803 主人要 QQ 那种左右布局, 有群聊氛围) 是琉璃气泡 (#417);
+ * Multica 是可选的时间线 (头像 28 与 "名字 时间" 同一行, 正文不套气泡, 所有人靠左)。由外观 ([Appearance.chat]) 经 [AioaTheme] 下发, 皮肤可在外面再盖一层 [LocalChatLook] 改排法 (#578)。
+ */
+enum class ChatLook(val key: String, val label: String) {
+    Qq("qq", "QQ"),
+    Multica("multica", "Multica");
+
+    companion object {
+        val DEFAULT = Qq
+
+        /** 存下的 key 认不出或没有时按默认。 */
+        fun of(key: String?): ChatLook = entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
+
+val LocalChatLook = staticCompositionLocalOf { ChatLook.DEFAULT }
+
 /** 我方消息的投递状态; 只有失败会在每条上挂, 其余只挂在我方最后一条下面。 */
 enum class SendState { Sending, Sent, Failed }
 
@@ -47,6 +65,8 @@ data class ChatMsg(
     val notice: Boolean = false,
     // 自带外框的卡片消息 (派活进度卡): 不画气泡底, 阴影与内边距, 卡片直接占气泡的位置
     val bare: Boolean = false,
+    // 回合卡 (#687): 同 bare 不画气泡, 且自成一张 (前后都重新画头像与名字), 引用由卡画在卡顶 (LocalChatQuote)
+    val card: Boolean = false,
     // 消息 mentions 对应的名字 (#661): 这些 "@名字" 整段高亮, 含带空格的名字; 空时按空白切
     val at: List<String> = emptyList(),
 )

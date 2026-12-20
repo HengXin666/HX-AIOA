@@ -25,6 +25,7 @@ const AIOA = "https://aioa.test";
 const WS = "w:team";
 const G1 = "1001";
 const WS_ID = "a1b2";
+const WS2 = "c3d4";
 const BOT = "bot1";
 const ACCOUNT = "a1";
 const INIT_MARK = "以后我要你做的事都发在这个对话里";
@@ -40,10 +41,10 @@ function fakeHxoad() {
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: HXOA });
     if (k === "GET /state") {
       const tokens = [...live.entries()].map(([id, label]) => ({ id, label, online: true, last_seen: "", ops: 0, worker: { exists: true, branch: `hxoa/${label}-${id}` } }));
-      return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens }] });
+      return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens }, { id: WS2, name: "HX-Home", path: "/h", workers: true, exec: true, git: true, online: 0, tokens: [] }] });
     }
     if (k === "GET /activity") return Response.json({ now: new Date(0).toISOString(), agents: [] });
-    if (k === `POST /workspaces/${WS_ID}/tokens`) {
+    if (k === `POST /workspaces/${WS_ID}/tokens` || k === `POST /workspaces/${WS2}/tokens`) {
       const id = `c${(++n).toString(16)}`;
       const label = (JSON.parse(String(init?.body)) as { label: string }).label;
       live.set(id, label);
@@ -131,7 +132,7 @@ async function setup() {
   const send = (grant: CtxGrant, text: string, more: Partial<Parameters<typeof dispatchSession>[1]> = {}) => dispatchSession(t.core, { grant, by: "u_in", text, base: AIOA, ...more });
   const agentPath = (tok: string) => `/chats/${G1}/workspace/agents/${tok}`;
   const fail = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => (e instanceof ApiFail ? e.status : e));
-  return { ...t, hub, cloud, g, gw, req, issue, send, agentPath, fail, target: { gateway: gw, agentId: BOT } };
+  return { ...t, hub, cloud, g, gw, conn, req, issue, send, agentPath, fail, target: { gateway: gw, agentId: BOT } };
 }
 
 test("网关: 第一次发初始化并记下对话, 第二次同一对话不带初始化, 版本升级只补增量", async () => {
@@ -144,7 +145,7 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   assert.match(msg1!, new RegExp(INIT_MARK));
   assert.match(msg1!, /做 #1$/);
   assert.match(msg1!, /hxoa ckpt/, "初始化里讲了怎么回报");
-  assert.match(msg1!, new RegExp(HXOA), "初始化里讲了接了哪个工作区");
+  assert.match(msg1!, /- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · \/x/, "初始化里列了工作区");
   assert.doesNotMatch(msg1!, /hxc_|hx_conn_/, "初始化提示不带任何令牌");
 
   const second = await t.send(grant, "做 #2");
@@ -278,6 +279,19 @@ test("吊销: 会话标结束, 记录全留着, 再派活 409", async () => {
   assert.equal(await t.fail(t.send(b.grant, "做 #2")), 409, "吊销后不再派活");
 });
 
+test("初始化之后映射加了工作区 (#854): 同一对话再派活只有活本身, 不补工作区也不铸新令牌", async () => {
+  const t = await setup();
+  const { grant } = await t.issue();
+  await t.send(grant, "做 #1", { target: t.target });
+  const links = t.hub.mappings.linksByGrant(grant.id).length;
+  const put = await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: t.conn, ws: WS_ID }, { conn: t.conn, ws: WS2 }] });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const again = await t.send(grant, "做 #2");
+  assert.equal(again.step, "reuse");
+  assert.deepEqual(t.g.convs.get("p0")!.slice(1), ["做 #2"]);
+  assert.equal(t.hub.mappings.linksByGrant(grant.id).length, links, "没有补发连接令牌");
+});
+
 test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活发到那个账号", async () => {
   const t = await setup();
   const target = { ...t.target, accountId: ACCOUNT };
@@ -291,7 +305,7 @@ test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活�
   assert.ok(!sent.includes("/agent-setup/"), "不附链接");
   assert.ok(sent.startsWith('你以 "Hark" 的身份帮我做事'), sent.slice(0, 40));
   assert.ok(sent.includes(`hxaioa ctx login https://`) && sent.includes(b.token), "登录命令带令牌");
-  assert.match(sent, /- 工作区: 我的 hxoa 工作区, 像挂上一块新磁盘/);
+  assert.match(sent, /- 工作区, 按任务自己挑:/);
   assert.match(sent, /hxoa --base \S+ --login hx_/, "工作区登录");
   assert.match(sent, /`hxaioa ctx read c_\w+`|`hxaioa ctx read \S+`/, "群 ID 看上下文");
   assert.match(sent, /HXAIOA_HOME.+长期记忆|长期记忆.+HXAIOA_HOME/s, "登录状态与重新接上的办法持久化");
@@ -380,6 +394,19 @@ test("回复归档开关 (#641): 关掉后不再转, 重新打开继续转", asy
   assert.deepEqual(await replyArchive(t.core, x), { sent: 1 }, "打开后继续转");
 });
 
+test("回复按信息流展示 (#710): PATCH 只收布尔, 关掉存 false, 打开不存字段", async () => {
+  const t = await setup();
+  const b = await t.issue({ product: "hark", name: "Hark", target: { ...t.target, accountId: ACCOUNT } });
+  const bad = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { feed: "off" });
+  assert.equal(bad.status, 400);
+  const off = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { feed: false });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.equal((off.body as { grant: CtxGrant }).grant.feed, false);
+  assert.equal(t.core.ctx.store.grant(b.grant.id)!.feed, false, "存进令牌");
+  const on = await t.req("u_in", CTX_GRANT_ROUTES, "PATCH", `/ctx-grants/${b.grant.id}`, { feed: true });
+  assert.equal((on.body as { grant: CtxGrant }).grant.feed, undefined, "打开不存字段");
+});
+
 test("自动接入送不到 (#645): 报 502, 刚发的令牌收回", async () => {
   const t = await setup();
   t.g.sendDown = true;
@@ -387,4 +414,15 @@ test("自动接入送不到 (#645): 报 502, 刚发的令牌收回", async () =>
   assert.equal(r.status, 502, JSON.stringify(r.body));
   assert.match((r.body as { error: string }).error, /网关没送到/);
   assert.ok(!t.core.ctx.store.grants("u_in").some((g) => g.name === "Hark" && !g.revokedAt), "不留半条");
+});
+
+test("直接发送带任务 (#693): 经网关送到新对话的接入说明里有主人在面板写的任务原话", async () => {
+  const t = await setup();
+  const task = "盯后端群的报错, 有人 @ 你时先读前文再回复";
+  const b = await t.issue({ product: "hark", name: "Hark", target: { ...t.target, accountId: ACCOUNT }, task });
+  assert.equal(b.delivered, true);
+  const sent = [...t.g.convs.values()].flat();
+  assert.equal(sent.length, 1, "只发了一段接入说明");
+  assert.ok(sent[0]!.includes(task), "接入说明带着任务原话");
+  assert.equal(b.grant.task, task, "任务记在授权上, 之后的初始化也能带");
 });

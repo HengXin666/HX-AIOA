@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { feedSeriesStats, feedSeriesTimes, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
+import { feedPointName, feedPointTip, feedSeriesStats, feedStepPct, feedTrendTone, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
 import { EVENT_ROUTES } from "../src/api-events";
 import type { Principal } from "../src/core";
-import { CODE_FEED_REQUIRED } from "../src/feed-guard";
+import { CODE_FEED_REQUIRED, feedAsRaw } from "../src/feed-guard";
 import type { ApiFail } from "../src/http";
 import { call, chatCore } from "./chat-core";
 
 // #666: 条目带走势 (series), 判词 (verdict), 只读详情 (detail); 样例与两端截图同一份
-type Fixture = { base: number; tags: FeedTag[]; feeds: { source: string; items: FeedItem[] }[] };
+type Fixture = { base: number; tags: FeedTag[]; feeds: { source: string; items: FeedItem[] }[]; shapes: Record<string, string> };
 const FX = JSON.parse(readFileSync(new URL("../../protocol/fixtures/feed/cards.json", import.meta.url), "utf8")) as Fixture;
 const PRICE = FX.feeds[0]!.items[0]!;
 const OSS = FX.feeds[1]!.items[0]!;
@@ -110,10 +110,75 @@ test("feed-cards: 信息流群收带 series / detail 的 feed, 存下的条目�
   assert.match(saved.title, /价格 Agent 新到 2 条/);
 });
 
+test("feed-cards: 定时巡群关了 回复按信息流展示 (#710) 时按原文存, 开着照旧拆卡; 主人发的不受影响", async () => {
+  const { t, post } = feedHub();
+  const agent = { keyId: "k1", sourceId: SRC, name: "价格 Agent", reads: [G], created: 1 };
+  const meta = t.chats.chat(G)!;
+  t.chats.replaceChat({ ...meta, agents: [{ ...agent, feed: false }] });
+  const off = await post({ feed: { source: "价格 Agent", items: [PRICE] } });
+  const raw = (t.store.get(off.body.id as string) as Envelope & { data: { feed?: FeedData; summary?: string } }).data;
+  assert.equal(raw.feed, undefined, "不画成卡片");
+  assert.ok(raw.summary?.startsWith("```json\n") && raw.summary.includes(PRICE.title), "正文是推送的原文");
+  t.chats.replaceChat({ ...meta, agents: [agent] });
+  const on = await post({ feed: { source: "价格 Agent", items: [PRICE] } });
+  assert.ok((t.store.get(on.body.id as string) as Envelope & { data: { feed?: FeedData } }).data.feed, "默认开");
+});
+
 test("feed-cards: 信息流群照旧拒收 HTML 卡片, 详情带动作报 400", async () => {
   const { post } = feedHub();
   await assert.rejects(post({ text: "快报", html: "<div>x</div>" }), (e: ApiFail) => e.status === 422 && e.code === CODE_FEED_REQUIRED);
   const act = await post({ feed: { items: [{ ...OSS, detail: [{ t: "actions", items: [{ call: "star", label: "加星" }] }] }] } });
   assert.equal(act.status, 400);
   assert.match(String(act.body.error ?? act.body.message ?? JSON.stringify(act.body)), /只读/);
+});
+
+test("feed-cards: why / quote / attention (#710) 原样保留, 超长或取值不对拒收", () => {
+  const r = one({ why: " 你说过等到 ¥900 ", quote: { text: " 金句 ", where: " 23 楼 " }, attention: "interrupt" }) as FeedData;
+  assert.deepEqual(r.items[0], { title: "x", why: "你说过等到 ¥900", quote: { text: "金句", where: "23 楼" }, attention: "interrupt" });
+  assert.match(err({ why: "长".repeat(201) }), /items\[0\]\.why/);
+  assert.match(err({ quote: "金句" }), /items\[0\]\.quote/);
+  assert.match(err({ quote: { text: "" } }), /\.quote/);
+  assert.match(err({ quote: { text: "x", where: "楼".repeat(21) } }), /\.quote/);
+  assert.match(err({ attention: "urgent" }), /attention 只能是 interrupt \/ glance \/ deep/);
+});
+
+test("feed-cards: 卡片样子按注意力分层 (#710), 与样例 shapes 一致 (安卓 FeedDeepTest 核对同一张表)", () => {
+  const all = FX.feeds.flatMap((f) => f.items);
+  assert.equal(Object.keys(FX.shapes).length, all.length, "样例里每条都写了样子");
+  for (const it of all) assert.equal(feedShape(it), FX.shapes[it.id!], it.id);
+  assert.equal(feedShape({ attention: "deep" }), "deep");
+  assert.equal(feedShape({ attention: "interrupt", series: PRICE.series }), "interrupt", "打断优先于走势");
+  assert.equal(feedShape({}), "brief");
+});
+
+// 读数文字两端同一句 (#710, 安卓 FeedDeepTest 读数文字): 有日期写日期, 没日期不写 "第 N 个点", 第一个点没有环比
+test("迷你走势读数: 日期 · 数值 · 环比", () => {
+  const s = { values: [1000, 1060, 989], label: "到手价", currency: "CNY" };
+  assert.equal(feedPointTip(s, 2, "12-03"), "12-03 · 到手价 ¥989 · 环比 -6.7%");
+  assert.equal(feedPointTip(s, 0), "最早 · 到手价 ¥1,000");
+  assert.equal(feedPointTip(s, 1), "1 次前 · 到手价 ¥1,060 · 环比 +6.0%");
+  assert.equal(feedPointName(3, 2), "最新");
+});
+
+// 环比写法 (#727, 安卓 FeedDeepTest 环比写法): 10% 以内一位小数, 以上取整, 舍入后为 0 写 "持平"
+test("环比: 一位小数与持平", () => {
+  assert.deepEqual([0.006, -0.032, 0, 0.0004, -0.0004, 0.12, -0.0996, 0.0996].map(feedStepPct), ["+0.6%", "-3.2%", "持平", "持平", "持平", "+12%", "-10%", "+10%"]);
+  assert.equal(feedPointTip({ values: [100, 100.04], label: "价" }, 1), "最新 · 价 100.04 · 环比 持平");
+});
+
+// 走势标记的语气 (#727, 安卓 FeedDeepTest): 近段回落是 success, 否则跟判词语气, 没判词是 muted
+test("走势标记: 近段回落绿, 上涨跟判词", () => {
+  assert.equal(feedTrendTone(PRICE.series!, PRICE.verdict), "success", "DDR5 起点到现在 +9%, 但近段在回落");
+  assert.equal(feedTrendTone({ values: [60, 62, 66, 70, 75] }, { tone: "primary" }), "primary", "持仓上涨跟判词, 不用警示色");
+  assert.equal(feedTrendTone({ values: [60, 62, 66, 70, 75] }), "muted");
+  assert.equal(feedTrendTone({ values: [10, 11, 12] }, { tone: "warning" }), "warning");
+});
+
+// 关掉回复按信息流展示后的截图样例 (protocol/fixtures/feed/raw-off.json) 就是 feedAsRaw 的输出
+test("raw-off 样例与 feedAsRaw 一致", () => {
+  const fx = JSON.parse(readFileSync(new URL("../../protocol/fixtures/feed/raw-off.json", import.meta.url), "utf8")) as { poll: string };
+  const feed = JSON.parse(fx.poll.slice("```json\n".length, -"\n```".length)) as FeedData;
+  const data = { title: "x", severity: "info", feed } as unknown as Parameters<typeof feedAsRaw>[1];
+  feedAsRaw({ feed: false }, data);
+  assert.equal((data as { summary?: string }).summary, fx.poll);
 });

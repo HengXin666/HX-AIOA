@@ -20,12 +20,14 @@ type Props = {
   /** 大图地址; 不给就用头像本身那张 */
   src?: string | null;
   onSave?: (img: KitPicked) => Promise<void>;
+  /** 有图时也画可换角标 (管理弹层等入口, 同安卓 KitAvatarEdit badge); 默认只在没图时画 */
+  badge?: boolean;
   className?: string;
 };
 
 type Optimistic = { img: KitPicked; saving: boolean; base: string | null };
 
-export function KitAvatarEdit({ face, name, label, size = "default", src, onSave, className = "" }: Props) {
+export function KitAvatarEdit({ face, name, label, size = "default", src, onSave, badge = false, className = "" }: Props) {
   const picker = useKitImagePicker();
   const own = useFaceSrc(face);
   const big = src ?? own;
@@ -116,7 +118,7 @@ export function KitAvatarEdit({ face, name, label, size = "default", src, onSave
             <Spin />
           </span>
         )}
-        {editable && !opt && !shown && (
+        {editable && !opt && (badge || !shown) && (
           <span aria-hidden className="absolute right-0 bottom-0 grid size-1/3 min-h-3.5 min-w-3.5 place-items-center rounded-full bg-sem-accent text-sem-on-accent ring-2 ring-sem-background [&_svg]:size-2/3">
             <ImagePlus />
           </span>

@@ -1,8 +1,9 @@
 import { API_V1 } from "./constants";
 import type { AgentPlanState } from "./agent-plan";
 import type { AgentTrigger, SkillReport } from "./agent-skill";
-import type { CloudProduct } from "./ctx";
+import type { CloudProduct, CtxGrantTarget } from "./ctx";
 import type { Envelope } from "./event";
+import type { RepoRef } from "./repo";
 import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
 import type { RoomRole } from "./room";
@@ -39,10 +40,16 @@ export type ChatMeta = {
   hideTyping?: boolean;
   // 群主关掉外接令牌 (#266): false 时该群对所有外接令牌不可见, 不可发
   ctx?: boolean;
+  // 群主关掉 "范围 Agent 读本群" (#723): false 时别的群发起的任务与私下任务都读不到本群, 在本群 @ 它照常
+  scopeRead?: boolean;
   // 群被删除的时间: 只留这一行墓碑让各端删本地记录并隐藏; 之后再有消息进来群会重新出现
   deleted?: number;
   // 群公告 (#133), 群主与管理员可改
   notice?: string;
+  // 群关联的 Git 项目 (#830): 群里所有议题共用的整体上下文, 触发包头部带上
+  repo?: string;
+  // 继承的 Git 仓库 (#845): 服务端经切点 repo.inherit (映射的 hxoa 工作区) 算出落库, 只读; 生效值用 repo.ts 的 chatRepo
+  repoInherit?: RepoRef;
   // 单聊 (#133): kind 为 dm, peer 为对方账号 id (按看的人算)
   kind?: "dm";
   peer?: string;
@@ -83,6 +90,8 @@ export type ChatAgent = {
   // 接入版本: 插件 skill 升大号时加 1, Agent 下次 hxaioa update 时一并记上; 拨大更新自动执行开关不再改它 (#166)
   setup?: number;
   autoMajor?: boolean;
+  // 推送里的信息流是否显示成卡片 (#710, 同令牌的 feed): 没存按开, 显式 false 才按原文
+  feed?: boolean;
   trigger?: AgentTrigger;
   lastRun?: number;
   // 自适应定时 (#161): 上次重算与之后的触发次数, 每轮开始时与 lastRun 一起写
@@ -95,13 +104,18 @@ export type ChatAgent = {
   task?: string;
   // 接入时主人点的云 Agent 产品 (#571), 网页指引写上产品名
   product?: CloudProduct;
+  // 接入时选的网关账号 (#693): 服务端把整段接入语直送到这里, projectId 是送到的对话
+  target?: CtxGrantTarget;
+  // 接入语经网关送到的时间, 与网页指引第一次被读取的时间; 接入进度第 2, 4 步的依据
+  delivered?: number;
+  opened?: number;
 };
 export type AgentMode = "full" | "push";
 export const AGENT_MODES: readonly AgentMode[] = ["full", "push"];
 // 接入时可带任务; 任务存进 ChatAgent.task, 定时由 skill 自适应, 不再存 (#585)
 export type AgentJob = { task?: string };
 // digest 给 null 是改回普通群
-export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "read" | "hideListening" | "hideTyping" | "ctx" | "view" | "feedTags" | "notice">> & { digest?: DigestKind | null };
+export type ChatPatch = Partial<Pick<ChatMeta, "title" | "avatar" | "pinned" | "read" | "hideListening" | "hideTyping" | "ctx" | "scopeRead" | "view" | "feedTags" | "notice" | "repo">> & { digest?: DigestKind | null };
 export type AgentRequest = { name: string; reads?: string[]; mode?: AgentMode } & AgentJob;
 export const AGENT_ACTIVE_STEP_MS = 120_000;
 export const MAX_AGENT_TASK = 2000;
@@ -109,7 +123,8 @@ export type AgentAck = { version: string };
 // 收藏按账号存, 按引用: ev 是原消息的当前版本; gone 表示原消息已撤回 / 删除 / 清空, ev 只剩收藏时的摘要
 export type Favorite = { seq: number; saved: number; ev: Envelope; gone?: boolean };
 // 接入 / 重新接入结果, 只给这一次: prompt 是一句话接入 (网页指引地址里带密钥), key 另给一份方便单独复制
-export type OnboardResult = { agent: ChatAgent; prompt: string; key: string };
+// delivered: 选了网关账号, 服务端已把整段接入语送到 (#693), 不用复制
+export type OnboardResult = { agent: ChatAgent; prompt: string; key: string; delivered?: boolean };
 export type ChatMessages = { messages: Envelope[]; head: number };
 export type ChatCleared = { deleted: number; cleared: number };
 // 资料 / 收藏变化时广播, 客户端据此增量拉取

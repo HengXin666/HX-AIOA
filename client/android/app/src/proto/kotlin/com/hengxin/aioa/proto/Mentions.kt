@@ -38,9 +38,13 @@ object MentionDeliveries {
     const val OPEN_FULL = "打开完整对话"
     // 临时对话没嵌对话时的一句说明, 同协议 AGENT_CHAT_NOTE / agentChatNote: 送达失败时不写 (空串), 先照失败原因处理
     const val NO_GROUP_AT = "它不收群里的 @, 只接接入它的人在对话里说的需求。"
-    const val GATEWAY_CHAT = "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 网关里的对话只有接入它的人能看。"
+    const val GATEWAY_CHAT = "群里 @ 它的消息经网关以接入它的人的身份转给它, 回复发回本群; 能 @ 它的群成员可在回合卡的执行记录里看网关里这个对话的完整记录。"
     const val GROUP_CHAT = "它在群里回复, 没有单独的对话。"
     const val ASK_IN_GROUP = "在群里 @ 它说事。"
+    // 定时巡群接了网关账号 (#754, 同协议 pollTaskChat / pollChatNote): @ 转进它建定时任务的对话, 对话名同提示词 "关于<title>的任务"
+    fun taskChat(title: String): String = "「关于${title}的任务」"
+    fun pollNote(title: String, delivered: Boolean): String =
+        if (delivered) "已转进它的${taskChat(title)}对话, 它会在群里回复。" else "群里 @ 它的消息会马上转进它的${taskChat(title)}对话, 它在群里回复。"
 
     /** canMention 为 null: 不是外接令牌 (定时巡群), 当收 @ 算。 */
     fun note(canMention: Boolean?, target: Boolean, failed: Boolean): String =
@@ -68,8 +72,8 @@ object MentionDeliveries {
         }
     }
 
-    /** 消息上 @ 到的外接 Agent (ctx:<id>); 自己发的有这些才查投递状态。 */
-    fun ctx(mentions: List<String>): List<String> = mentions.filter { it.startsWith(CTX_PREFIX) }
+    /** 消息上 @ 到的外接 Agent (ctx:<id>) 与定时巡群 (agent:<keyId>, #752); 自己发的有这些才查投递状态。 */
+    fun tracked(mentions: List<String>): List<String> = mentions.filter { it.startsWith(CTX_PREFIX) || it.startsWith(Mentions.AGENT_PREFIX) }
 
     /** 还有会变的 (等它来取 / 已转发, 同协议 mentionPending), 且没问满次数时再问。 */
     fun again(items: List<MentionDelivery>, asked: Int): Boolean = asked < POLL_MAX && items.any { it.state == MentionState.WAITING || it.state == MentionState.FORWARDED }

@@ -65,8 +65,9 @@ class NotifyRulesTest {
         assertEquals(NotifyMode.MUTE, rules.inherited(g2))
         assertEquals(NotifyMode.ALL, rules.mode(loose))
         assertEquals(NotifyMode.ALL, rules.global)
-        assertTrue(rules.notifies(g1, "u_a", "user:u_a", listOf(Mentions.ALL)))
+        assertFalse(rules.notifies(g1, "u_a", "user:u_a", listOf(Mentions.ALL)))
         assertFalse(rules.notifies(g1, "u_a", "user:u_a", emptyList()))
+        assertTrue(rules.notifies(g2, "u_a", "user:u_a", listOf(Mentions.ALL)))
     }
 
     @Test
@@ -85,6 +86,22 @@ class NotifyRulesTest {
         assertTrue(rules.notifiesStored(g1, "user:u_a", listOf(me)))
         assertTrue(rules.notifiesStored(g1, bot, emptyList()))
         assertTrue(rules.notifiesStored(dm, "user:u_a", emptyList()))
+    }
+
+    @Test
+    fun 发进议题的与群消息同一套分级提醒() {
+        // 议题里的消息不另判, 照群 / 域 / 全局的 全部消息 / 仅 @ (默认) / 不通知
+        val def = NotifyRules.of(view(), emptyMap(), false, me, setOf(bot))
+        assertTrue(def.notifies(g1, "u_a", "user:u_a", listOf(me)))
+        assertFalse(def.notifies(g1, "u_a", "user:u_a", emptyList()))
+        assertTrue(def.notifies(g1, null, bot, emptyList()))
+        val all = NotifyRules.of(view(), mapOf(g1 to NotifyMode.ALL), false, me, setOf(bot))
+        assertTrue(all.notifies(g1, "u_a", "user:u_a", emptyList()))
+        val mute = NotifyRules.of(view(), mapOf(g1 to NotifyMode.MUTE), false, me, setOf(bot))
+        assertFalse(mute.notifies(g1, "u_a", "user:u_a", emptyList()))
+        assertFalse(mute.notifies(g1, "u_a", "user:u_a", listOf(me)))
+        assertFalse(mute.notifies(g1, "u_a", "user:u_a", listOf(Mentions.ALL)))
+        assertFalse(mute.notifies(g1, null, bot, emptyList()))
     }
 
     @Test

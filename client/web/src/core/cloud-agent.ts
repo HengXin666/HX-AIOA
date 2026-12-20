@@ -48,6 +48,9 @@ import {
   type CloudMessage,
   type CloudMessagePage,
   type CloudQuotaReport,
+  cloudQuotaOf,
+  CLOUD_AGENT_UNGROUPED,
+  CLOUD_AGENT_UNGROUPED_NAME,
 } from "@hx-aioa/protocol";
 import { api, fill } from "./auth";
 
@@ -62,8 +65,82 @@ const query = (q: Record<string, string | number | undefined>) => {
   return out ? `?${out}` : "";
 };
 
-export const caGateways = async (health = false): Promise<CloudAgentGateway[]> =>
-  (await api<{ gateways: CloudAgentGateway[] }>(`${PATH_CLOUD_AGENT_GATEWAYS}${health ? "?health=1" : ""}`)).gateways ?? [];
+// 网关或出口代理出错时可能回 {} / null / 字段类型不对 (p12): 进页面前整理成合法形状, 页面渲染不再读到 undefined 白屏
+type Raw = Record<string, unknown>;
+const rec = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const txt = (v: unknown): string => (typeof v === "string" ? v : "");
+const numOf = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const opt = <K extends string>(k: K, v: unknown): Partial<Record<K, string>> => (typeof v === "string" && v ? ({ [k]: v } as Record<K, string>) : {});
+const hasId = (v: unknown): v is Raw => rec(v) && typeof v.id === "string" && v.id !== "";
+const RUN_STATES: readonly CloudRun["status"][] = ["running", "done", "error", "interrupted", "timeout"];
+
+export const gatewaysOf = (raw: unknown): CloudAgentGateway[] =>
+  arr(rec(raw) ? raw.gateways : undefined)
+    .filter(hasId)
+    .map((g) => ({ ...(g as unknown as CloudAgentGateway), name: txt(g.name) || txt(g.id), base: txt(g.base), at: numOf(g.at) ?? 0, ...opt("error", g.error) }));
+
+export function accountListOf(raw: unknown): CloudAccountList {
+  const r = rec(raw) ? raw : {};
+  const groups = arr(r.groups).filter(hasId).map((g) => ({ id: g.id as string, name: txt(g.name), ...(g.collapsed === true ? { collapsed: true } : {}) }));
+  const accounts = arr(r.accounts)
+    .filter(hasId)
+    .map((a) => ({
+      ...(a as unknown as CloudAccount),
+      email: txt(a.email),
+      name: txt(a.name),
+      status: txt(a.status),
+      groupId: txt(a.groupId),
+      lastActivityAt: numOf(a.lastActivityAt),
+      pinned: a.pinned === true,
+      busy: a.busy === true,
+      sessionTitle: txt(a.sessionTitle) || undefined,
+      activity: txt(a.activity) || undefined,
+    }));
+  // 分组对不上的账号归 "未分组", 不然侧栏按分组列时整个账号看不见
+  const known = new Set(groups.map((g) => g.id));
+  const loose = accounts.filter((a) => !known.has(a.groupId));
+  for (const a of loose) a.groupId = CLOUD_AGENT_UNGROUPED;
+  if (loose.length && !known.has(CLOUD_AGENT_UNGROUPED)) groups.push({ id: CLOUD_AGENT_UNGROUPED, name: CLOUD_AGENT_UNGROUPED_NAME });
+  return { groups, accounts };
+}
+
+export const runsOf = (raw: unknown): CloudRun[] =>
+  arr(rec(raw) ? raw.runs : undefined)
+    .filter((x): x is Raw => rec(x) && typeof x.messageId === "string")
+    .map((x) => ({ ...(x as unknown as CloudRun), text: txt(x.text), at: numOf(x.at) ?? 0, status: RUN_STATES.includes(x.status as CloudRun["status"]) ? (x.status as CloudRun["status"]) : "error", ...opt("error", x.error) }));
+
+// 代理没给时报原因, 不让右栏一直停在读取
+export const TXT_CA_NO_PROXY = "云端没有给出代理信息";
+export function proxyOf(raw: unknown): CloudProxy {
+  const p = rec(raw) ? raw.proxy : undefined;
+  if (!rec(p) || typeof p.mode !== "string") throw new Error(TXT_CA_NO_PROXY);
+  return { mode: p.mode, ...opt("host", p.host), ...(numOf(p.port) !== undefined ? { port: numOf(p.port)! } : {}) };
+}
+
+/** 给请求一个时限: 到点先报 why, 再中止底下的请求 (不让额度这类经代理打上游的请求一直转圈)。 */
+export async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, why: string): Promise<T> {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(why));
+      ctl.abort();
+    }, ms);
+  });
+  try {
+    return await Promise.race([run(ctl.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 额度经账号代理打上游, 出口代理坏了会挂很久 (p12); 超过这个就当取不到
+export const CA_QUOTA_TIMEOUT_MS = 20_000;
+export const TXT_CA_QUOTA_TIMEOUT = `额度请求 ${CA_QUOTA_TIMEOUT_MS / 1000} 秒没有回应, 多半是网关的出口代理不通`;
+export const TXT_CA_QUOTA_BAD = "云端回的额度读不出来";
+
+export const caGateways = async (health = false): Promise<CloudAgentGateway[]> => gatewaysOf(await api<unknown>(`${PATH_CLOUD_AGENT_GATEWAYS}${health ? "?health=1" : ""}`));
 export const caAddGateway = (g: CloudAgentGatewayInput) => api<CloudAgentGateway>(PATH_CLOUD_AGENT_GATEWAYS, json("POST", g));
 export const caRenameGateway = (id: string, name: string) => api(fill(PATH_CLOUD_AGENT_GATEWAY, id), json("PATCH", { name }));
 export const caDropGateway = (id: string) => api(fill(PATH_CLOUD_AGENT_GATEWAY, id), json("DELETE"));
@@ -102,17 +179,29 @@ export const caDropWatch = (watchId: string) => api(fill(PATH_CLOUD_AGENT_WATCH,
 
 // 按账号 (#187): 名称与分组写回云端; 账号只有查额度与换 IP 两种操作
 export type ChatTarget = { gateway: string; accountId: string; projectId: string };
-export const caAccounts = (id: string) => api<CloudAccountList>(fill(PATH_CLOUD_AGENT_ACCOUNTS, id));
+export const caAccounts = async (id: string): Promise<CloudAccountList> => accountListOf(await api<unknown>(fill(PATH_CLOUD_AGENT_ACCOUNTS, id)));
 export const caPatchAccount = (id: string, accountId: string, p: CloudAgentAgentPatch) => api<CloudAccount>(fill(PATH_CLOUD_AGENT_ACCOUNT, id, accountId), json("PATCH", p));
-export const caAccountQuota = (id: string, accountId: string) => api<CloudAccountQuota>(fill(PATH_CLOUD_AGENT_ACCOUNT_QUOTA, id, accountId));
-export const caProxy = async (id: string, accountId: string): Promise<CloudProxy> => (await api<{ proxy: CloudProxy }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY, id, accountId))).proxy;
+/** 一个账号的额度: 有时限, 回来的形状整理过; 超时或读不出来抛带原因的错, 调用方记成取不到。 */
+export async function caAccountQuota(id: string, accountId: string): Promise<CloudAccountQuota> {
+  const raw = await withTimeout((signal) => api<unknown>(fill(PATH_CLOUD_AGENT_ACCOUNT_QUOTA, id, accountId), { signal }), CA_QUOTA_TIMEOUT_MS, TXT_CA_QUOTA_TIMEOUT);
+  const q = cloudQuotaOf(raw);
+  if (!q) throw new Error(TXT_CA_QUOTA_BAD);
+  return { ...q, accountId: q.accountId || accountId };
+}
+export const caProxy = async (id: string, accountId: string): Promise<CloudProxy> => proxyOf(await api<unknown>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY, id, accountId)));
 export const caRotateProxy = (id: string, accountId: string) => api<CloudProxyRotated>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROXY_ROTATE, id, accountId), json("POST", {}));
 export const caDeleteProject = (id: string, accountId: string, projectId: string) => api<{ deleted: true }>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECT, id, accountId, projectId), { method: "DELETE" });
 export const caWatch = (id: string, accountId: string, projectId?: string) =>
   api<{ watching: boolean; projectId?: string }>(fill(PATH_CLOUD_AGENT_ACCOUNT_WATCH, id, accountId), json("POST", projectId ? { projectId } : {}));
 export const caNewProject = (id: string, accountId: string, title?: string) => api<CloudAgentProject>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, id, accountId), json("POST", title ? { title } : {}));
-export const caRuns = async (id: string): Promise<CloudRun[]> => (await api<{ runs: CloudRun[] }>(fill(PATH_CLOUD_AGENT_RUNS, id))).runs ?? [];
+export const caRuns = async (id: string): Promise<CloudRun[]> => runsOf(await api<unknown>(fill(PATH_CLOUD_AGENT_RUNS, id)));
 export const caAddGroup = (id: string, name: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name }));
+/** 新建分组, 给了账号就把它移进去 (#741, 从账号菜单新建时) */
+export const caAddGroupWith = async (id: string, name: string, accountId?: string): Promise<CloudAgentGroup> => {
+  const g = await caAddGroup(id, name);
+  if (accountId) await caPatchAccount(id, accountId, { groupId: g.id });
+  return g;
+};
 export const caRenameGroup = (id: string, groupId: string, name: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { name }));
 // 分组折叠跨设备同步 ("未分组" 服务端只回 ok, 不写回云端)
 export const caCollapseGroup = (id: string, groupId: string, collapsed: boolean) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { collapsed }));

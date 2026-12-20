@@ -1,4 +1,4 @@
-import { PROGRESS_HARK_GROUP, sessionViaOf, type CtxGrant, type EventInput, type PromptId, type ProgressCard } from "@hx-aioa/protocol";
+import { PROGRESS_HARK_GROUP, hasBind, sessionViaOf, type CtxGrant, type EventInput, type PromptId, type ProgressCard } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
 import { refOf } from "../chat";
 import type { Core } from "../core";
@@ -51,11 +51,11 @@ async function send(core: Core, hub: HxoaHub, conn: string, x: In, card: Progres
 export const DISPATCH_ASPECTS: GrantAdvices<HxoaHub> = {
   "workspace.dispatch": async (hub, jp, next, ctx) => {
     const x = jp.input;
-    const link = hub.mappings.linkByGrant(x.grant.id);
     const core = ctx.core();
-    const hit = link ? roomMapping(core, hub, x.channel) : null;
-    // 本群映射的不是它的授权范围解析到的那个工作区 (同 P12 会话接口的 404): 不当派活, 照普通 @
-    if (!link || !hit || hit.mapping.conn !== link.conn || !sameWorkspace(core, hub, hit.mapping, x.grant)) return next();
+    const hit = roomMapping(core, hub, x.channel);
+    // 进度卡跟它在本群映射里的第一把连接令牌; 本群映射和它的授权范围解析到的没有同一个工作区 (同 P12 会话接口的 404): 不当派活, 照普通 @
+    const link = hit ? hub.mappings.linksByGrant(x.grant.id).find((l) => hasBind(hit.mapping, l.conn)) : undefined;
+    if (!link || !hit || !sameWorkspace(core, hub, hit.mapping, x.grant)) return next();
     if (!mappingAllowed(core, x.by, { act: SESSION, owner: link.owner, issuer: x.grant.uid })) {
       await reply(core, x.grant, x, denied(x.grant.name));
       return { handled: true };

@@ -80,12 +80,16 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpe
     }
     // 从会话 + 菜单来的接入 (#565): 直接叠上接入页, 关掉回会话而不是群信息
     var fromChat by remember(group) { mutableStateOf(false) }
+    // 从议题页来的 (#844): 接入页预选本议题, 不给定时巡群
+    var connectTopic by remember(group) { mutableStateOf<com.hengxin.aioa.proto.AgentConnect.Topic?>(null) }
     val connectWanted = model.groups.settingsConnect
     LaunchedEffect(connectWanted) {
         if (connectWanted) {
             stack = GsStack().push(GsPage.Connect)
             fromChat = true
+            connectTopic = model.groups.connectTopic
             model.groups.settingsConnect = false
+            model.groups.connectTopic = null
         }
     }
     // 长按 "重命名" 直达时名字行已按 editName 进了编辑态, 这里只把标记还原
@@ -98,8 +102,12 @@ fun GroupSettingsPage(model: ChatModel, group: String, onBack: () -> Unit, onOpe
         GsPage.Files -> GroupSearchPage(model, group, true, pop)
         GsPage.Album -> GroupAlbumPage(model, group, pop)
         GsPage.Picks -> GroupPicksPage(model, group, pop)
+        GsPage.Topics -> com.hengxin.aioa.ui.chat.TopicListPage(model, group, pop) { stack = GsStack(); onBack() }
         // 定时巡群用群密钥, 只有群主能接 (同群资料的云 Agent 段)
-        GsPage.Connect -> AgentConnectPage(model, group, isGroupOwner(model.groups.directory.metas[group]), if (fromChat) ({ fromChat = false; stack = GsStack(); onBack() }) else pop, onGo = { fromChat = false; stack = GsStack(); onBack(); onOpenPlugins() })
+        GsPage.Connect -> AgentConnectPage(
+            model, group, connectTopic == null && isGroupOwner(model.groups.directory.metas[group]), if (fromChat) ({ fromChat = false; connectTopic = null; stack = GsStack(); onBack() }) else pop,
+            onGo = { fromChat = false; connectTopic = null; stack = GsStack(); onBack(); onOpenPlugins() }, topic = connectTopic,
+        )
     }
 }
 
@@ -124,6 +132,7 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
     var invite by remember { mutableStateOf<RoomInvite?>(null) }
     var notifyOpen by remember { mutableStateOf(false) }
     var mappingOpen by remember { mutableStateOf(false) }
+    var facing by remember { mutableStateOf<Pair<String, String>?>(null) }
     val projects by model.projects.view.collectAsState()
     val canNotify = canNotifyGroup(model, group)
     // 上传在应用级作用域里跑 (#125): 离开页面继续, 回来接着看进度; 失败留着裁好的图, 点 "重试" 不用重新选图
@@ -149,16 +158,26 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 // 成员拿不到定时巡群资料 (群主私有), 按服务端给的只读名单列, 只看 (#601, 同 Web)
                 val polls = meta?.agents.orEmpty()
                 val open: ((String) -> Unit)? = if (owner) ({ push(GsPage.Agent(it)) }) else null
-                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size) { shared ->
-                    PollAgentRows(model, group, polls, open)
-                    MemberPollRows(model, group, shared)
+                // 每种 Agent 都能改名换头像 (#745 #747, 同 Web): 群主长按行, 打开发送者资料 (senders alias / avatar), 各端同步
+                val onFace: ((String, String) -> Unit)? = if (owner) ({ sid, n -> facing = sid to n }) else null
+                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size, onFace) { shared ->
+                    PollAgentRows(model, group, polls, open, onFace)
+                    MemberPollRows(model, group, shared, onFace)
                 }
+                facing?.let { (sid, n) -> com.hengxin.aioa.ui.chat.SenderEditSheet(sid, n, dir) { facing = null } }
                 // 工作区 (#612 P6): 映射的工作区在线否与连着的 Agent; 没有映射不画, 建映射在下面群管理
                 WorkspaceSection(model, group, if (manage) ({ mappingOpen = true }) else null)
             }
             GiSection("资料") {
                 GiEdit(if (dm) "备注名" else "群名称", meta?.title ?: group, manage, g.editName) { dir.rename(group, it) }
                 if (!dm && !memo) GiNotice(g, group, meta?.notice.orEmpty(), manage)
+                // 议题 (#833) 与群关联的 Git 项目 (切点 ui.group.repo, 群里议题共用, 群主与管理员就地改)
+                if (!dm && !memo) {
+                    GiValue("议题", g.topics.openCount(group).let { if (it > 0) "进行中 $it" else "" }, true) { push(GsPage.Topics) }
+                    // 没填时灰显映射的 hxoa 工作区继承来的仓库, 次行写来源 (#845, 同 Web 群资料)
+                    val inherit = meta?.repoInherit
+                    com.hengxin.aioa.kit.Point(com.hengxin.aioa.ui.chat.Topics.POINT_REPO) { GiEdit("Git 项目", meta?.repo.orEmpty(), manage, allowEmpty = true, placeholder = inherit?.url ?: "仓库链接, 清空即解除", validate = { r -> if (r.isBlank() || Regex("""^https?://\S+$""").matches(r.trim())) null else "要粘贴 http(s) 链接" }, ghost = inherit?.let { com.hengxin.aioa.proto.Repo.label(it.url) }.orEmpty(), sub = if (inherit != null) com.hengxin.aioa.proto.Repo.hint(meta?.repo, inherit) else "", shown = com.hengxin.aioa.proto.Repo::label) { dir.setRepo(group, it) } }
+                }
                 if (!memo && !dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { GiValue("所属项目", it, true, null) }
             }
             // 同微信 "消息免打扰" "置顶聊天": 就地改 (#506)
@@ -180,6 +199,8 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 }
                 // 外接令牌 (#266): 只有群主能关, 关了所有外接令牌都读不到也发不进本群
                 if (owner && !memo) GiToggle(com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE, meta?.ctx != false, true, com.hengxin.aioa.proto.AgentKinds.CTX_TOGGLE_SUB) { dir.setCtx(group, it) }
+                // 范围 Agent 读本群 (#723): 只有群主能关, 关了别的群里干活的范围 Agent 读不到本群
+                if (owner && !memo && !dm) GiToggle(com.hengxin.aioa.proto.AgentKinds.SCOPE_READ_TOGGLE, meta?.scopeRead != false, true, com.hengxin.aioa.proto.AgentKinds.SCOPE_READ_TOGGLE_SUB) { dir.setScopeRead(group, it) }
                 if (!memo && !dm) MappingEntry(Workspace.scopeKey(MappingLevel.ROOM, group), { mappingOpen = true }) { placeName(projects, group, it) }
             }
             val leave = meta?.shared == true && meta.role != ROLE_OWNER

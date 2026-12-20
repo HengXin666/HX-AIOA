@@ -7,7 +7,7 @@ import { memSql } from "./sql";
 const subtle = crypto.subtle as SubtleCrypto & { timingSafeEqual?: (a: ArrayBufferView, b: ArrayBufferView) => boolean };
 subtle.timingSafeEqual ??= (a, b) => Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 
-const { CLOUD_AGENT_PLUGIN, parseCloudAgentAgentPatch, parseCloudAgentGateway, parseCloudAgentNotify, parseCloudAgentText, parseCloudAgentWorkspacePatch, parseManifest, isRisky } = await import("@hx-aioa/protocol");
+const { CLOUD_AGENT_HOOK_STALE_MS, CLOUD_AGENT_PLUGIN, parseCloudAgentAgentPatch, parseCloudAgentGateway, parseCloudAgentNotify, parseCloudAgentText, parseCloudAgentWorkspacePatch, parseManifest, isRisky } = await import("@hx-aioa/protocol");
 const { CloudAgentService, matchReply } = await import("../src/cloud-agent/service");
 const { cloudAgentPlugin } = await import("../src/cloud-agent/plugin");
 const { handleCloudAgentHook } = await import("../src/cloud-agent/webhook");
@@ -434,6 +434,9 @@ test("回调: 验签与时间戳, 按 delivery 去重, 取回复并推送, error
   const state = s.notifyState(id);
   assert.equal(state.lastStatus, "error");
   assert.ok(state.lastDeliveryAt);
+  const T = Date.now(), claims = [s.claimDelivery(id, "dx", T), s.claimDelivery(id, "dx", T + 1000), await handleCloudAgentHook(core as never, await make({ ...body, id: "evt_x" }, "dx"), id).then(() => 200, (e: ApiFail) => e.status), s.claimDelivery(id, "dx", T + CLOUD_AGENT_HOOK_STALE_MS + 1)];
+  s.finishDelivery(id, "dx");
+  assert.deepEqual([...claims, s.claimDelivery(id, "dx", T + 2 * CLOUD_AGENT_HOOK_STALE_MS)], ["claimed", "busy", 409, "claimed", "done"], "处理途中被网关超时掐断的投递: 还在处理时重投回 409 让网关再投, 超时后接过来, 处理完才算重复");
   // 轮换期: 逗号分隔的多个签名任意一个对就能过
   const raw4 = JSON.stringify(body);
   const ts4 = Math.floor(Date.now() / 1000);

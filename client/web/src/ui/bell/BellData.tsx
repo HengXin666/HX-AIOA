@@ -13,7 +13,7 @@ import {
 import { AlertTriangle, ChartNoAxesColumn, CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { useResources, useUser } from "../../app/hooks";
-import { nav } from "../../app/router";
+import { link } from "../../app/router";
 import { api } from "../../core/auth";
 import type { DataItem, DataLane } from "../../core/bell-model";
 import { seen } from "../../core/seen";
@@ -65,10 +65,11 @@ export function BellData({ lane, onDone }: { lane: DataLane; onDone: () => void 
 }
 
 /** 点一行: 记已看, 先就地关弹层 (不留弹层开着的历史), 有群再跳到那条消息。 */
-function openAlert(d: DataItem, onDone: () => void): void {
+// 告警跳到它所在的群 (有 seq 时定位到那条); 左键先记已看并收起铃铛, 中键在新标签页开
+const alertHref = (d: DataItem): string | undefined => (d.channel ? link("chat", ...(d.seq > 0 ? [d.channel, String(d.seq)] : [d.channel])) : undefined);
+function seeAlert(d: DataItem, onDone: () => void): void {
   seen.mark(d.ids.length ? d.ids : [d.id]);
   onDone();
-  if (d.channel) nav("chat", ...(d.seq > 0 ? [d.channel, String(d.seq)] : [d.channel]));
 }
 
 function AlertRows({ alerts, onDone }: { alerts: DataItem[]; onDone: () => void }) {
@@ -84,7 +85,8 @@ function AlertRows({ alerts, onDone }: { alerts: DataItem[]; onDone: () => void 
           value={caption(d.sub)}
           media={<AlertTriangle className={KIT_TEXT[TONE_OF[d.severity] ?? "muted"]} />}
           icon
-          onOpen={() => openAlert(d, onDone)}
+          href={alertHref(d)}
+          onOpen={() => seeAlert(d, onDone)}
           attrs={{ "data-alert": d.id }}
         />
       ))}

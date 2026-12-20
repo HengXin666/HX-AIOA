@@ -22,6 +22,7 @@ import {
   globMatch,
   parseEventInput,
   type Envelope,
+  type EventData,
   type EventInput,
   type IngestResult,
   type Kind,
@@ -53,7 +54,7 @@ import { canRead } from "./api-chats";
 import { touchAgent } from "./api-presence";
 import { checkIn } from "./agent-checkin";
 import { coversOf, markDone } from "./api-agent-next";
-import { feedGuard } from "./feed-guard";
+import { feedAsRaw, feedGuard } from "./feed-guard";
 import { hopAfter, isBotSource } from "./bots";
 import { refOf } from "./chat";
 import { groupOf } from "./store";
@@ -89,6 +90,7 @@ export async function writeEvent(core: Core, who: Principal, input: EventInput, 
   if (target && input.kind === "event") {
     const bad = feedGuard(core.chats.chat(target), input.data as Record<string, unknown> | undefined, who.owner, core.prompts);
     if (bad) throw new ApiFail(bad.status, bad.code, bad.text);
+    if (!who.owner) feedAsRaw(core.chats.byKey(who.key.id)?.agent, input.data as EventData | undefined);
   }
   const ev = await core.pipeline.fromInput(input, origin);
   const out: IngestResult = { id: ev.id, delivered: ev.route?.action === "drop" || ev.kind === "metric" ? 0 : 1 };

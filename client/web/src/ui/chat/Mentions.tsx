@@ -1,20 +1,20 @@
-import { AGENT_KINDS, CTX_AGENT_MODE_LABEL, kindTitle, ctxBotMentionable, ctxBotTag, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
+import { AGENT_KINDS, kindTitle, ctxBotMentionable, ctxBotTag, pollAtNote, pollRelays, MENTION_AGENT_PREFIX, MENTION_ALL, MEMBERS_DEFAULT_LIMIT, PATH_CHAT_MEMBERS, POINT_MENTION_CANDIDATES, QUERY_LIMIT, type ChatMeta, type RoomMembers, type RoomRole } from "@hx-aioa/protocol";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, currentUser, fill } from "../../core/auth";
 import { chats } from "../../core/chats";
-import { useChatBots } from "../../core/ctx";
-import { faces } from "../../core/faces";
+import { useChatBots, useChatPolls } from "../../core/ctx";
 import { KitAvatar } from "../kit";
 import { PersonAvatar } from "../people/PersonAvatar";
+import { AgentFaceView } from "./AgentFace";
 import { flatten, type Candidate, type CandidateGroup, type CandidateInput } from "./mention-groups";
 
 export type { Candidate } from "./mention-groups";
 // 输入框里光标前的 "@词": 只在行首或空白后才算
 const AT_RE = /(?:^|\s)@([^\s@]*)$/;
-// 定时巡群自己收 @ 并在群里发言, 模式是读写 (#672)
 /** 次行与备注按 " · " 分段换行, 段内不拆 (同安卓 keepWords)。 */
 export const keepWords = (s: string): string => s.split(" · ").map((seg) => seg.replace(/ /g, "\u00a0")).join(" · ");
-const POLL_NOTE = `${kindTitle("cloud-poll")} · ${CTX_AGENT_MODE_LABEL.readwrite} · 群主接入`;
+// 定时巡群自己在群里发言 (#672); 模式标写它怎么收 @ (#752, 协议 pollAtNote): 接了网关账号的即时收 (马上转进它的任务对话), 否则定时收 (下一轮巡群)
+export const pollNote = (relays: boolean) => `${kindTitle("cloud-poll")} · ${pollAtNote(relays)} · 群主接入`;
 // 段名, 全体与身份标同安卓 MentionOps (#661): "全体成员 · N 人", 成员写 群主 / 管理员 / 成员
 export const ALL_LABEL = "全体成员";
 const ROLE_NOTE: Record<RoomRole, string> = { owner: "群主", admin: "管理员", member: "成员" };
@@ -22,10 +22,11 @@ const ROLE_NOTE: Record<RoomRole, string> = { owner: "群主", admin: "管理员
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 
 // 切点 ui.chat.mention.candidates 的 core: 候选来源 (对照安卓 ch-mention, #131 #351 #661), 分段与去重在 mention-groups.ts: 只列本群: 全体, 本群收 @ 的 Agent (与右栏同一批, 备注写种类与谁接入), 本群成员; 成员只在第一次弹出时取一页
-export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean): CandidateInput {
+export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean, topic?: number): CandidateInput {
   const [users, setUsers] = useState<Candidate[] | null>(null);
   const room = Boolean(meta?.members);
   const bots = useChatBots(channel);
+  const polls = useChatPolls(channel);
   useEffect(() => {
     if (!active || users || !room) return;
     const me = currentUser()?.id;
@@ -33,12 +34,13 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
       .then((r) => setUsers((r?.members ?? []).filter((m) => m.id !== me).map((m) => ({ id: m.id, name: m.display || m.name, kind: "user", avatar: m.avatar, note: ROLE_NOTE[m.role] }))))
       .catch(() => setUsers([]));
   }, [active, users, room, channel]);
-  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", avatar: faces.sender(a.sourceId)?.avatar, note: POLL_NOTE }));
+  const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", face: polls?.find((p) => p.sourceId === a.sourceId)?.face, note: pollNote(pollRelays(a)) }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: ALL_LABEL, kind: "all", avatar: meta?.avatar, ...(meta?.members ? { note: `${meta.members} 人` } : {}) }] : [];
   // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类, 模式 (桥接 / 读写, #672) 与谁接入
-  const mentionable = (bots ?? []).filter(ctxBotMentionable).map((b) => {
+  // 议题范围的 (#844) 只进它那个议题的候选
+  const mentionable = (bots ?? []).filter((b) => ctxBotMentionable(b, topic)).map((b) => {
     const k = AGENT_KINDS[b.kind];
-    return { id: b.id, name: b.name, cloud: k.family === "cloud", note: `${k.label} · ${ctxBotTag(b)} · ${b.issuer.name} 接入` };
+    return { id: b.id, name: b.name, face: b.face, cloud: k.family === "cloud", note: `${k.label} · ${ctxBotTag(b)} · ${b.issuer.name} 接入` };
   });
   const cloud: Candidate[] = mentionable.filter((b) => b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "agent" }));
   const local: Candidate[] = mentionable.filter((b) => !b.cloud).map(({ cloud: _c, ...b }) => ({ ...b, kind: "bot" }));
@@ -54,9 +56,9 @@ export function useMentionNames(channel: string, mentions: readonly string[] | u
   return names.length ? names : undefined;
 }
 
-// 人 = 其头像, 云 Agent = 主人设的头像或品牌, 全体 = 群头像或群图形, 其余没图是中性人形 (与安卓 MentionList 同)
+// 人 = 其头像, Agent = 服务端解析的 face (#711, 与消息, 右栏, 群资料同一个), 全体 = 群头像或群图形 (与安卓 MentionList 同)
 const icon = (c: Candidate) =>
-  c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : <KitAvatar face={c.kind === "all" ? { kind: "place", place: "group", photo: c.avatar } : { kind: "agent", brand: true, photo: c.avatar }} name={c.name} size="sm" />;
+  c.kind === "user" ? <PersonAvatar uid={c.id} avatar={c.avatar} name={c.name} size="sm" /> : c.kind === "all" ? <KitAvatar face={{ kind: "place", place: "group", photo: c.avatar }} name={c.name} size="sm" /> : <AgentFaceView face={c.face} name={c.name} size="sm" seed={c.id} />;
 
 // 卡比内容矮时底部提示还能往下滚, 免得以为候选只有看得到的这些
 const MORE_HINT = "向下滚动看更多";
@@ -97,10 +99,10 @@ export function MentionList({ groups, index, onPick }: { groups: CandidateGroup[
                   className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm [&_svg]:size-4 ${key === at ? "bg-accent" : "hover:bg-muted"}`}
                 >
                   {icon(c)}
-                  <span className="max-w-[45%] shrink-0 truncate text-foreground">{c.name}</span>
-                  {/* 备注最多两行, 只在 " · " 处换行, 接入人不被截掉也不拆开 (#674, 同安卓 keepWords) */}
-                  <span className="line-clamp-2 min-w-0 flex-1 break-keep text-right text-xs text-muted-foreground" title={c.note}>
-                    {keepWords(c.note ?? "")}
+                  {/* 备注放名字下面, 按段整段换行不截 (#754): 卡只有 w-72, 放名字右边会把 "即时收 @" 这类关键段截掉 */}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-foreground">{c.name}</span>
+                    {c.note && <span className="text-xs text-muted-foreground">{keepWords(c.note)}</span>}
                   </span>
                 </button>
               </li>

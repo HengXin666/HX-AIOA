@@ -1,6 +1,7 @@
 import {
   AGENT_NAME_EMPTY,
   AGENT_NAME_TAKEN,
+  FEED_READ_SCOPE,
   agentBaseName,
   agentNameError,
   agentNameKey,
@@ -31,6 +32,7 @@ import {
   CLOUD_PRODUCTS,
   isFamilyProduct,
   type CloudProduct,
+  type CtxGrantTarget,
   type AgentJob,
   agentSetupLine,
   agentSetupUrl,
@@ -56,10 +58,15 @@ import { authorOf, closedRoom, ownerSees, roleIn, seenRoom } from "./room-access
 import { notePoll } from "./api-presence";
 import { ApiFail, clampInt, etagged, fail, json, readJson } from "./http";
 import { roomNames } from "./ctx/mention";
+import { checkTarget } from "./ctx/access";
+import { ERR_CTX_DELIVER } from "./ctx/constants";
+import { deliverConnect } from "./ctx/grant-points";
+import { uidOf } from "./projects/access";
 import { syncChat, syncFavorites } from "./chat-sync";
 import { groupOf } from "./store";
 
-const AGENT_SCOPES: Scope[] = ["messages:send", "events:write"];
+// 读反馈 (#678) 与推送分开授权, 群里接入的 Agent 默认都给
+const AGENT_SCOPES: Scope[] = ["messages:send", "events:write", FEED_READ_SCOPE];
 const READ_SCOPE: Scope = "events:read";
 const AVATAR_ID_HEX = 24;
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -117,13 +124,14 @@ function chatMessages(c: ReqCtx): Response {
   return json({ messages: out(messages), head: messages.at(-1)?.seq ?? since });
 }
 
-// 清空聊天记录: 删服务端存档, 并把位置记进群资料, 各端据此删本地
+// 清空聊天记录: 删服务端存档 (连同清空点之前开的议题), 并把位置记进群资料, 各端据此删本地
 async function clearChat(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
   if (!channel || channel.length > MAX_ID_LENGTH) return fail(400, "群名不合法");
   const head = c.core.store.head();
   const before = clampInt(c.url.searchParams.get(QUERY_BEFORE), head + 1, head + 1);
   const deleted = c.core.store.clearGroup(channel, before);
+  c.core.chats.topics.dropRoom(channel, before);
   await c.core.files.dropGroup(channel);
   const meta = c.core.chats.patchChat(channel, {});
   const cleared = Math.max(meta.cleared ?? 0, before - 1);
@@ -132,9 +140,9 @@ async function clearChat(c: ReqCtx): Promise<Response> {
   return json({ deleted, cleared } satisfies ChatCleared);
 }
 
-type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; mode?: AgentMode; product?: CloudProduct };
+type AgentInput = { name: string; reads: string[]; job?: AgentJob; autoMajor?: boolean; feed?: boolean; mode?: AgentMode; product?: CloudProduct };
 // 只在新建时生效; 旧客户端 PATCH 时还会带, 收下但不改, 绝不 400 (#585)
-const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product"] as const;
+const CREATE_ONLY_FIELDS = ["task", "interval", "mode", "product", "target"] as const;
 
 function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | string {
   if (!isObj(raw)) return "需要 JSON 对象";
@@ -152,6 +160,11 @@ function parseAgent(raw: unknown, partial: boolean): Partial<AgentInput> | strin
   const task = typeof raw.task === "string" && raw.task.trim() ? raw.task.trim().slice(0, MAX_AGENT_TASK) : undefined;
   if (task) out.job = { task };
   if (typeof raw.autoMajor === "boolean") out.autoMajor = raw.autoMajor;
+  // 推送按信息流显示 (#710): 同令牌只存 false, 打开即清掉
+  if (raw.feed !== undefined) {
+    if (typeof raw.feed !== "boolean") return "feed 要是布尔值";
+    out.feed = raw.feed ? undefined : false;
+  }
   // 接法只在新建时定 (#168), 不写为完整接入; PATCH 里带的一律忽略, 不校验也不报错 (#585)
   if (!partial && raw.mode !== undefined) {
     if (!AGENT_MODES.includes(raw.mode as AgentMode)) return `mode 只能是 ${AGENT_MODES.join(" / ")}`;
@@ -171,7 +184,7 @@ function agentOf(meta: ChatMeta | null, keyId: string): ChatAgent {
   return a;
 }
 
-const rosterOf = (agents?: ChatAgent[]) => JSON.stringify((agents ?? []).map(pollAgentView));
+const rosterOf = (agents?: ChatAgent[]) => JSON.stringify((agents ?? []).map((a) => pollAgentView(a, {})));
 
 export function saveAgents(core: Core, channel: string, agents: ChatAgent[]): ChatMeta {
   const meta = core.chats.patchChat(channel, {});
@@ -200,13 +213,13 @@ export async function createAgent(core: Core, channel: string, base: string, rea
 }
 
 // 新建接入: 来源 + key + 群资料里的一项; 同步落库, 调用方判完重名直接调 (#592)
-function placeAgent(core: Core, channel: string, minted: Minted, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string, product?: CloudProduct): { agent: ChatAgent; key: string } {
+function placeAgent(core: Core, channel: string, minted: Minted, name: string, reads: string[], plugin?: string, mode?: AgentMode, task?: string, product?: CloudProduct, target?: CtxGrantTarget): { agent: ChatAgent; key: string } {
   const src = core.registry.createSource({ name, type: "agent", channel });
   const draft = { name, sourceId: src.id, reads };
   const { info, key } = issueKey(core, channel, draft, minted);
   src.keyId = info.id;
   core.registry.saveSource(src);
-  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}), ...(task ? { task } : {}), ...(product ? { product } : {}) };
+  const agent: ChatAgent = { ...draft, keyId: info.id, created: Date.now(), pending: true, setup: 1, ...(plugin ? { plugin } : {}), ...(mode === "push" ? { mode } : {}), ...(task ? { task } : {}), ...(product ? { product } : {}), ...(target ? { target } : {}) };
   saveAgents(core, channel, [...(core.chats.chat(channel)?.agents ?? []), agent]);
   return { agent, key };
 }
@@ -223,8 +236,11 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
   const closed = closedRoom(channel);
   if (closed) return fail(400, `${closed}接入 Agent`);
-  const p = parseAgent(await readJson(c.req), false);
+  const raw = await readJson(c.req);
+  const p = parseAgent(raw, false);
   if (typeof p === "string") return fail(400, p);
+  // 选了网关账号 (#693): 先验接法与归属, 颁发后把整段接入语直送过去
+  const target = await checkTarget(c.core, uidOf(c), "cloud-poll", isObj(raw) ? raw.target : undefined, p.mode);
   const minted = await mintSecret(KEY_PREFIX);
   // 从这里到落库不能有 await, 否则同名请求并发时都能通过 (#592)
   if ((c.core.chats.chat(channel)?.agents ?? []).length >= MAX_CHAT_AGENTS) return fail(400, `每个群最多 ${MAX_CHAT_AGENTS} 个 Agent`);
@@ -233,8 +249,24 @@ async function addAgent(c: ReqCtx): Promise<Response> {
   const bad = p.name === undefined ? "" : agentNameError(p.name, room);
   if (bad) return bad === AGENT_NAME_TAKEN ? fail(409, bad, CODE_CONFLICT) : fail(400, bad);
   const name = p.name ?? defaultAgentName(agentBaseName("cloud-poll", p.product), room);
-  const { agent, key } = placeAgent(c.core, channel, minted, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product);
-  return json({ agent, prompt: setupLine(c, key), key } satisfies OnboardResult);
+  const { agent, key } = placeAgent(c.core, channel, minted, name, p.reads ?? [], undefined, p.mode, p.job?.task, p.product, target);
+  const prompt = setupLine(c, key);
+  if (!target) return json({ agent, prompt, key } satisfies OnboardResult);
+  return json({ agent: await deliverPoll(c, channel, agent, key, target), prompt, key, delivered: true } satisfies OnboardResult);
+}
+
+/** 定时巡群直送 (#693): 整段接入语 (含密钥与任务原话) 经切点 agent.connect.deliver 发到所选账号的新对话; 送不到就删掉刚建的, 不留半条。 */
+async function deliverPoll(c: ReqCtx, channel: string, agent: ChatAgent, key: string, target: CtxGrantTarget): Promise<ChatAgent> {
+  const text = setupText(c.core, baseOf(c.url), channel, agent, key);
+  try {
+    const at = await deliverConnect(c.core, { uid: uidOf(c), name: agent.name, target, prompt: text, key: { channel, keyId: agent.keyId } });
+    const next: ChatAgent = { ...agent, target: { ...target, ...at }, delivered: Date.now() };
+    saveAgents(c.core, channel, (c.core.chats.chat(channel)?.agents ?? []).map((x) => (x.keyId === agent.keyId ? next : x)));
+    return next;
+  } catch (e) {
+    dropAgent(c.core, channel, agent.keyId);
+    throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 // 重新接入: 作废旧 key, 发新 key, 来源与历史消息不变
@@ -304,8 +336,8 @@ export function setupText(core: Core, base: string, channel: string, agent: Chat
   const meta = core.chats.chat(channel);
   // 触发语里的群只给人看 (命令行按密钥认群): channel 是建群时的名字, 改名后再写进括号就成了旧名 (#201), 只写当前群名
   const title = meta?.title || channel;
-  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, plugin: setupPlugin(core, agent.plugin) };
-  return setupFor(base, { ...o, ...(key ? { key, task: agent.task } : {}) }, core.prompts);
+  const o = { title, channel: title, setup: agent.setup ?? 1, auto: agent.autoMajor, mode: agent.mode, view: meta?.view, plugin: setupPlugin(core, agent.plugin), ...(agent.task ? { task: agent.task } : {}) };
+  return setupFor(base, { ...o, ...(key ? { key } : {}) }, core.prompts);
 }
 
 // 插件 Agent 的接入语用插件自己的名字与任务, 不留给主人填
@@ -335,12 +367,12 @@ function seqParam(c: ReqCtx): number {
   return n;
 }
 
-// 收藏按账号存: 主人与子号各有各的, Agent key 不收藏
-const favAccount = (c: ReqCtx): string | undefined => (c.who.owner || c.who.member ? authorOf(c.core, c.who) : undefined);
+// 收藏与信息流反馈 (#678) 按账号存: 主人与子号各有各的, Agent key 没有账号
+export const ownAccount = (c: ReqCtx): string | undefined => (c.who.owner || c.who.member ? authorOf(c.core, c.who) : undefined);
 const forbidden = () => fail(403, ERR_FORBIDDEN, CODE_FORBIDDEN);
 
 function listFavorites(c: ReqCtx): Response {
-  const account = favAccount(c);
+  const account = ownAccount(c);
   if (!account) return forbidden();
   return etagged(c.req, c.core.chats.favoritesTag(account, c.core.store.head()), () => ({
     favorites: c.core.chats.favorites(account, (id, seq, channel) => {
@@ -352,7 +384,7 @@ function listFavorites(c: ReqCtx): Response {
 }
 
 function putFavorite(c: ReqCtx): Response {
-  const account = favAccount(c);
+  const account = ownAccount(c);
   if (!account) return forbidden();
   const ev = c.core.store.bySeq(seqParam(c));
   if (!ev) return notFound();
@@ -364,7 +396,7 @@ function putFavorite(c: ReqCtx): Response {
 }
 
 function deleteFavorite(c: ReqCtx): Response {
-  const account = favAccount(c);
+  const account = ownAccount(c);
   if (!account) return forbidden();
   const ok = c.core.chats.removeFavorite(account, seqParam(c));
   if (ok) syncFavorites(c.core, [account]);

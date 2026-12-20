@@ -23,3 +23,17 @@ export function print(ev, json) {
 
 /** 是不是自己 (这把 key 的来源) 发的。 */
 export const isMine = (ev, me) => !!me?.sourceId && ev.source?.id === me.sourceId;
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** 相对时间: 刚刚 / N 分钟前 / N 小时前 / N 天前, 超过 30 天给日期。 */
+export function ago(ts, now = Date.now()) {
+  const d = Math.max(0, now - ts);
+  if (d < MINUTE_MS) return "刚刚";
+  if (d < HOUR_MS) return `${Math.floor(d / MINUTE_MS)} 分钟前`;
+  if (d < DAY_MS) return `${Math.floor(d / HOUR_MS)} 小时前`;
+  if (d < 30 * DAY_MS) return `${Math.floor(d / DAY_MS)} 天前`;
+  return new Date(ts).toLocaleDateString("zh-CN");
+}

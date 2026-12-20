@@ -1,5 +1,6 @@
-import { checkPrompt, promptDef, promptPreview, PROMPT_DEFS, type PromptDef, type PromptId, type PromptItem, type PromptOverride, type PromptStale } from "@hx-aioa/protocol";
+import { checkPrompt, connectRouteOfPrompt, promptDef, promptPreview, PROMPT_DEFS, type PromptDef, type PromptId, type PromptItem, type PromptOverride, type PromptStale } from "@hx-aioa/protocol";
 import type { PromptBook } from "./book";
+import { sayConnect } from "./connect";
 import { PROMPT_DEFAULTS } from "./defaults";
 
 const KV_PROMPT_OVERRIDES = "prompt_overrides";
@@ -45,7 +46,15 @@ export class PromptStore implements PromptBook {
   item(def: PromptDef): PromptItem {
     const override = this.live(def.id);
     const effective = this.text(def.id);
-    return { def, default: PROMPT_DEFAULTS[def.id], ...(override ? { override } : {}), effective, preview: promptPreview(effective, def) };
+    return { def, default: PROMPT_DEFAULTS[def.id], ...(override ? { override } : {}), effective, preview: this.preview(def, effective) };
+  }
+
+  // 骨架 (#693) 的预览按接法拼上片段, 示例值来自注册表
+  private preview(def: PromptDef, effective: string): string {
+    const route = connectRouteOfPrompt(def.id);
+    if (!route) return promptPreview(effective, def);
+    const book: PromptBook = { text: (id) => (id === def.id ? effective : this.text(id)) };
+    return sayConnect(book, def.id, route, Object.fromEntries(def.vars.map((x) => [x.name, x.sample])), { feed: true });
   }
 
   items(): PromptItem[] {

@@ -84,6 +84,9 @@ class ResActions(
  */
 class ResNav(val openCloud: (() -> Unit)? = null, val openBoard: ((String) -> Unit)? = null, val addSource: () -> Unit = {})
 
+// GitHub 里的 Actions 额度子页 (#780, 返回回 GitHub 页)
+private const val R_GH_QUOTA = "gh#quota"
+
 private enum class Part(val label: String) { PINNED("钉住"), HOSTS("主机"), STORAGE("存储"), CODE("代码"), BOARDS("看板"), SPACES("空间") }
 
 /**
@@ -102,21 +105,22 @@ fun ResourceStation(chat: ChatModel, act: ResActions, nav: ResNav = ResNav()) {
             if (h == null) LaunchedEffect(Unit) { route = "" } else ResHostPage(chat, h, act, pins, back)
         }
         route == R_CF -> CfUsagePage(back)
+        route == R_GH_QUOTA -> GhQuotaPage(back)
         route == R_DRIVE -> Column(Modifier.fillMaxSize().background(Aioa.colors.page)) {
             PageBar(TXT_DRIVE, back)
             DrivePage(chat, Modifier.weight(1f))
         }
         route == R_GH_PICK -> GithubPickPage(chat.github, back)
         route.startsWith(R_GH_REPO) -> GithubRepoPage(chat.github, route.removePrefix(R_GH_REPO), back)
-        route == R_GH -> GithubPage(chat.github, back, { route = R_GH_REPO + it }, { route = R_GH_PICK }) { route = ""; act.addSource() }
+        route == R_GH -> GithubPage(chat.github, back, { route = R_GH_REPO + it }, { route = R_GH_PICK }, { route = R_GH_QUOTA }) { route = ""; act.addSource() }
         route.startsWith(R_SPACE) -> SpacePage(chat, route.removePrefix(R_SPACE), back)
         else -> StationRoot(chat, act, pins, nav) { route = it }
     }
 }
 
-/** 子页返回到哪: GitHub 仓库与选仓库回 GitHub 列表, 其余回站根。 */
+/** 子页返回到哪: GitHub 仓库, 选仓库与额度回 GitHub 列表, 其余回站根。 */
 internal fun parentOf(route: String): String = when {
-    route.startsWith(R_GH_REPO) || route == R_GH_PICK -> R_GH
+    route.startsWith(R_GH_REPO) || route == R_GH_PICK || route == R_GH_QUOTA -> R_GH
     else -> ""
 }
 
@@ -192,8 +196,8 @@ private fun driveSub(): String = when {
 private fun Boards(open: (String) -> Unit) {
     SectionTitle(Part.BOARDS.label)
     KitRowGroup {
-        KitRow("日常总览", "需要我, 正在发生, 值得一看", lead = { GlassGlyph("gauge") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
-        KitRow("服务器看板", "设备与 CF 额度一览", lead = { GlassGlyph("server") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
+        KitRow("日常总览", "需要我, 正在发生, 值得一看", lead = { GlassGlyph("layout-dashboard") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
+        KitRow("服务器看板", "设备与 CF 额度一览", lead = { GlassGlyph("chart-column") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
     }
 }
 

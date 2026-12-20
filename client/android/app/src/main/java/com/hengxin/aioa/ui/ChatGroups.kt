@@ -30,8 +30,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
-/** 群列表的一行: 有消息的群与只建了资料还没消息的群合在一起。 */
-/** alerts: 未读里会提醒的条数, muted: 生效的提醒是免打扰 (群 > 域 > 全局, #259)。 */
+/** 群列表的一行: 有消息的群与只建了资料还没消息的群合在一起; alerts: 未读里会提醒的条数, muted: 生效的提醒是免打扰 (群 > 域 > 全局, #259)。 */
 data class GroupRowData(val key: String, val meta: ChatMeta?, val last: ServerFrame.Msg?, val unread: Int, val atMe: Boolean = false, val alerts: Int = 0, val muted: Boolean = false) {
     val pinned get() = meta?.pinned == true
     val order get() = last?.ts ?: meta?.updated ?: 0L
@@ -40,9 +39,6 @@ data class GroupRowData(val key: String, val meta: ChatMeta?, val last: ServerFr
 private const val PROGRESS_STEP = 0.02f
 // 只发文件时的正文, 通知和列表预览用它; 气泡里有文件卡时不再重复显示
 const val FILE_TEXT_PREFIX = "[文件] "
-
-/** 消息栏当前在看什么。 */
-enum class ChatPage { CHAT, SETTINGS }
 
 // 群来自消息自带的 channel (推送方决定); 归哪个项目与域看服务端的 ProjectsView (#259)
 class ChatGroups(
@@ -54,6 +50,7 @@ class ChatGroups(
     val directory = ChatDirectory(context, scope)
     val presence = com.hengxin.aioa.ui.chat.ChatPresence()
     val tags = com.hengxin.aioa.ui.chat.ChatTags(context, scope)
+    val topics = com.hengxin.aioa.ui.chat.TopicState(context)
     private var typedAt = 0L
     var summaries by mutableStateOf<List<GroupSummary>>(emptyList())
         private set
@@ -66,6 +63,8 @@ class ChatGroups(
     var settingsAgent by mutableStateOf<String?>(null)
     /** 会话输入卡 + 菜单点 "接入 Agent" (#565): 群设置直接叠上接入页, 关掉回会话。 */
     var settingsConnect by mutableStateOf(false)
+    /** 议题页 + 菜单点 "接入 Agent" (#844): 接入页预选本议题, 群设置用完置空。 */
+    var connectTopic by mutableStateOf<com.hengxin.aioa.proto.AgentConnect.Topic?>(null)
     var favoritesOpen by mutableStateOf(false)
     // 从邀请链接拉起 App 时带来的邀请码, 群列表看到后弹出加入框
     var pendingInvite by mutableStateOf<String?>(null)
@@ -84,7 +83,7 @@ class ChatGroups(
     val messages = mutableStateListOf<ServerFrame.Msg>()
     // 各群的待发都在这里, 离开群不清, 回显或超时才变
     val pending = mutableStateListOf<Pending>()
-    fun pendingHere(): List<Pending> = open?.let { k -> pending.filter { it.group == k } }.orEmpty()
+    fun pendingHere(topic: Long? = null): List<Pending> = open?.let { k -> pending.filter { it.group == k && it.topic == topic } }.orEmpty()
     var replyTo by mutableStateOf<ServerFrame.Msg?>(null)
     var hasMore by mutableStateOf(false)
         private set
@@ -357,17 +356,17 @@ class ChatGroups(
     }
 
     /** 发到当前群: 本地先显示, 服务端回来同 cid 的消息后替换。 */
-    fun send(text: String, mentions: List<String> = emptyList()): Boolean {
+    fun send(text: String, mentions: List<String> = emptyList(), topic: Long? = null): Boolean {
         val key = open ?: return false
         val body = text.trim()
         if (body.isEmpty()) return false
         val cid = UUID.randomUUID().toString()
         val reply = replyTo
         val ref = reply?.let { MsgRef(it.seq, it.src, plainPreview(it.text).take(REPLY_EXCERPT)) }
-        val ok = socketSend(Frames.send(cid, body, channelOf(key), reply?.seq, mentions = mentions))
+        val ok = socketSend(Frames.send(cid, body, channelOf(key), reply?.seq, mentions = mentions, topic = topic))
         typedAt = 0L
         val now = System.currentTimeMillis()
-        pending.add(Pending(cid, key, body, now, ref, failed = !ok, mentions = mentions, sentAt = if (ok) now else 0L))
+        pending.add(Pending(cid, key, body, now, ref, failed = !ok, mentions = mentions, sentAt = if (ok) now else 0L, topic = topic))
         if (ok) watchAck()
         sendTick += 1
         if (ok) replyTo = null
@@ -407,7 +406,7 @@ class ChatGroups(
         val key = p.group
         if (p.upload != null) return sendFile(p.upload, if (p.text.startsWith(FILE_TEXT_PREFIX)) "" else p.text, p)
         pending.remove(p)
-        val ok = socketSend(Frames.send(p.cid, p.text, channelOf(key), p.reply?.seq, mentions = p.mentions))
+        val ok = socketSend(Frames.send(p.cid, p.text, channelOf(key), p.reply?.seq, mentions = p.mentions, topic = p.topic))
         val now = System.currentTimeMillis()
         pending.add(p.copy(failed = !ok, ts = now, sentAt = if (ok) now else 0L))
         if (ok) watchAck()

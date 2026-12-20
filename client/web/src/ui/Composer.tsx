@@ -1,5 +1,8 @@
 import { TYPING_THROTTLE_MS, type ChatMeta } from "@hx-aioa/protocol";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
+import { Button } from "@hx/ui/ui/button";
+import { mentionsAgent } from "../core/topic-model";
+import { TopicNewIcon } from "./kit";
 import { MentionList, useCandidates, type Candidate } from "./chat/Mentions";
 import { flatten, groupCandidates } from "./chat/mention-groups";
 import { backspaceTag, insertMention, pickMention, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagOf, typedQuery, typedTags, type Edit } from "./chat/quote-mention";
@@ -14,7 +17,22 @@ import { ChatInput, useDraft, type RowAction } from "./chat-view";
 const DRAFT = "aioa.draft.";
 
 // extras: + 弹出的竖排菜单, 发送内容的入口 (图片, 文件), 群里另有 接入 Agent (#565)
-type Props = { channel: string; meta: ChatMeta | undefined; reply: Message | null; onClearReply: () => void; extras?: RowAction[] };
+// 议题 (#832): topic 发进这个议题 (scope 是输入卡左侧的 "发到议题"); onAgentAt 报文字里有没有 @Agent (开成议题开关);
+// intercept 接管这一次发送 (开成议题: 先开议题再发进去), 失败时草稿放回; handle 给托盘上的 "发送并开议题" 键与标题预填用
+export type ComposerHandle = { send: () => void; draft: () => { text: string; tags: string[] } };
+type Props = {
+  channel: string;
+  meta: ChatMeta | undefined;
+  reply: Message | null;
+  onClearReply: () => void;
+  extras?: RowAction[];
+  topic?: number;
+  scope?: ReactNode;
+  placeholder?: string;
+  onAgentAt?: (has: boolean) => void;
+  intercept?: (text: string, mentions: string[], reply: Message | null) => Promise<void> | null;
+  handle?: MutableRefObject<ComposerHandle | null>;
+};
 
 // 未加入项目的群 (服务端 role 为空): 输入框提示发言即加入
 function useJoinHint(channel: string): string | undefined {
@@ -25,8 +43,8 @@ function useJoinHint(channel: string): string | undefined {
 }
 
 // 输入框 (外观与按键在 chat-view/ChatInput, 与云 Agent 对话共用): 草稿存本地 (刷新, 版本更新不丢); 输入时最多每 4 秒报一次 "正在输入"; @ 候选; 引用即 @
-export function Composer({ channel, meta, reply, onClearReply, extras }: Props) {
-  const [text, setDraft] = useDraft(DRAFT + channel);
+export function Composer({ channel, meta, reply, onClearReply, extras, topic, scope, placeholder, onAgentAt, intercept, handle }: Props) {
+  const [text, setDraft] = useDraft(DRAFT + channel + (topic ? `.t${topic}` : ""));
   const lastTyping = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
   // @ 选择: 光标前有 "@词" 时弹出; picked 记 "@名字" 对应的 id, 发送时只带还留在文字里的
@@ -35,7 +53,7 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
   const picked = useRef(new Map<string, string>());
   // 引用时自动带上的 "@名字": 换引用或取消引用时换掉 (用户改过就不动)
   const quoteTag = useRef<string | null>(null);
-  const input = useCandidates(channel, meta, at !== null);
+  const input = useCandidates(channel, meta, at !== null, topic);
   const groups = groupCandidates(input, at ?? "");
   // 手打 @名字 也认 (#661, 含空格的名字): 全部候选, 不按当前输入过滤
   const every = [...input.head, ...input.bots, ...input.users];
@@ -121,10 +139,17 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
     }
   };
 
+  // 开成议题开关只在 @ 到 Agent 时出 (切点 ui.chat.topic.open)
+  const hasAgent = mentionsAgent(sentMentions(text, new Map([...typedTags(text, every), ...picked.current])));
+  useEffect(() => onAgentAt?.(hasAgent), [hasAgent]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const send = () => {
     const t = text.trim();
     if (!t) return;
-    chats.send(channel, t, { reply: reply ?? undefined, mentions: sentMentions(t, new Map([...typedTags(t, every), ...picked.current])) });
+    const mentions = sentMentions(t, new Map([...typedTags(t, every), ...picked.current]));
+    const taken = intercept?.(t, mentions, reply);
+    if (taken) void taken.catch(() => setDraft(t));
+    else chats.send(channel, t, { reply: reply ?? undefined, mentions, ...(topic ? { topic } : {}) });
     picked.current.clear();
     quoteTag.current = null;
     lastTyping.current = 0;
@@ -132,6 +157,8 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
     onClearReply();
     box.current?.focus();
   };
+
+  if (handle) handle.current = { send, draft: () => ({ text, tags: tags() }) };
 
   // @ 候选开着时上下键选, 回车 / Tab 选中, Esc 收起; 其余交给 ChatInput (回车发送, Esc 取消引用)
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
@@ -173,9 +200,18 @@ export function Composer({ channel, meta, reply, onClearReply, extras }: Props) 
         caret(v);
       }}
       onSend={send}
+      // 开成议题打开时 (#832), 发送键与回车就是 "发送并开议题": 换成议题图标与同名提示, 不与托盘上的键各说各的
+      action={
+        intercept && (
+          <Button size="icon" aria-label="发送并开议题" title="发送并开议题 (Enter)" disabled={!text.trim()} onClick={send} className="aioa-send mb-0.5 size-8 shrink-0 rounded-full disabled:opacity-100" data-topic-send="">
+            <TopicNewIcon />
+          </Button>
+        )
+      }
       quote={reply && `引用 ${reply.source.name}: ${textOf(reply).split("\n")[0]}`}
       onClearQuote={onClearReply}
-      placeholder={joinHint && `${joinHint} (Enter 发送, Shift+Enter 换行)`}
+      placeholder={placeholder ?? (joinHint && `${joinHint} (Enter 发送, Shift+Enter 换行)`)}
+      scope={scope}
       inputRef={box}
       onKeyDown={onKey}
       onBlur={() => setAt(null)}

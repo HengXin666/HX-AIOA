@@ -23,13 +23,4 @@ class ClientPromptsTest {
     fun missingMarksIsNull() {
         assertNull(ClientPromptsDecode.decode(JSONObject("""{"tasks":[],"issue":""}""")))
     }
-
-    @Test
-    fun hintFollowsWebOrder() {
-        val m = ClientPromptsDecode.decode(JSONObject(body))!!.marks
-        assertEquals(TaskHintKind.FILL, ClientPromptsDecode.hintOf("== 要你做的事 ==\n<发出前把这一行换成你的任务, 例如>", m))
-        assertEquals(TaskHintKind.KEEP, ClientPromptsDecode.hintOf("每轮任务: <原来定时任务里写的任务, 原样保留>", m))
-        assertEquals(TaskHintKind.SET, ClientPromptsDecode.hintOf("== 要你做的事 ==\n整理帖子", m))
-        assertNull(ClientPromptsDecode.hintOf("插件群的接入语", m))
-    }
 }

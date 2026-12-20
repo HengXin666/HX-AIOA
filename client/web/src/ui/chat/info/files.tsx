@@ -4,12 +4,13 @@ import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, FolderOpe
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
-import { nav } from "../../../app/router";
+import { NavLink } from "../../../app/nav-link";
+import { link, nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
-import { fileUrl, openFile } from "../../../core/files";
+import { openFile } from "../../../core/files";
 import { shortTime } from "../../ChatList";
-import { KitQuiet, KitRow, KitRowGroup } from "../../kit";
-import { ChatImages, GalleryViewer, sizeText } from "../../MessageParts";
+import { KitAlbum, KitQuiet, KitRow, KitRowGroup } from "../../kit";
+import { ChatImages, GalleryViewer, sizeText, useMediaSrcs } from "../../MessageParts";
 import { filesOf, photosOf, type GroupFile } from "./model";
 
 const EMPTY = "还没有人发过文件";
@@ -70,12 +71,14 @@ export function FileRow({ channel, g, compact }: { channel: string; g: GroupFile
       actions={
         // 整行点开文件; 行尾写明 "在聊天中查看" (右栏窄, 只留图标与悬停提示)
         compact ? (
-          <Button size="icon-xs" variant="ghost" aria-label={IN_CHAT} title={IN_CHAT} onClick={() => nav("chat", channel, String(g.seq))}>
-            <MessageSquareText />
+          <Button size="icon-xs" variant="ghost" aria-label={IN_CHAT} title={IN_CHAT} asChild>
+            <NavLink href={link("chat", channel, String(g.seq))}>
+              <MessageSquareText />
+            </NavLink>
           </Button>
         ) : (
-          <Button size="xs" variant="ghost" onClick={() => nav("chat", channel, String(g.seq))}>
-            {IN_CHAT}
+          <Button size="xs" variant="ghost" asChild>
+            <NavLink href={link("chat", channel, String(g.seq))}>{IN_CHAT}</NavLink>
           </Button>
         )
       }
@@ -108,27 +111,11 @@ export function FilesPage({ channel }: { channel: string }) {
   );
 }
 
-/** 相册里的一格: 方形缩略图 (下载地址带票据, img 直接用), 点开交给调用方。 */
-function Thumb({ f, onOpen }: { f: FileRef; onOpen: () => void }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void fileUrl(f.id).then((u) => live && setSrc(u));
-    return () => {
-      live = false;
-    };
-  }, [f.id]);
-  return (
-    <Button variant="ghost" className="aspect-square h-auto w-full overflow-hidden rounded-md! border border-border p-0" aria-label={`查看 ${f.name}`} title={f.name} onClick={onOpen}>
-      {src ? <img src={src} alt={f.name} loading="lazy" className="size-full object-cover" /> : <FileImage className="text-muted-foreground" />}
-    </Button>
-  );
-}
-
 /** 子页 album (切点 ui.chat.info.album, #691): 群相册, 群里发过的图片按新到旧排成网格; 点开看大图可左右翻, 底部 "在聊天中查看" 回到那一条。 */
 export function AlbumPage({ channel }: { channel: string }) {
   const { photos, more } = useGroupFiles(channel);
   const [at, setAt] = useState<number | null>(null);
+  const srcs = useMediaSrcs(photos.map((g) => ({ key: g.file.id, fileId: g.file.id })));
   const cur = at === null ? undefined : photos[at];
   const back = { label: IN_CHAT, icon: <MessageSquareText />, onSelect: (i: number) => (setAt(null), nav("chat", channel, String(photos[i]!.seq))) };
   return (
@@ -136,11 +123,7 @@ export function AlbumPage({ channel }: { channel: string }) {
       {photos.length > 0 && <Hint>{`${photos.length} 张 · 新的在前`}</Hint>}
       {photos.length ? (
         <ChatImages.Provider value={photos.map((g) => g.file)}>
-          <div className="grid grid-cols-4 gap-1.5">
-            {photos.map((g, i) => (
-              <Thumb key={g.file.id} f={g.file} onOpen={() => setAt(i)} />
-            ))}
-          </div>
+          <KitAlbum cols={4} tiles={photos.map((g) => ({ key: g.file.id, src: srcs[g.file.id], alt: g.file.name }))} onOpen={setAt} />
           {cur && <GalleryViewer start={cur.file} onClose={() => setAt(null)} extra={[back]} />}
         </ChatImages.Provider>
       ) : (

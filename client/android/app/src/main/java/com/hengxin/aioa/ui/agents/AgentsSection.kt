@@ -73,7 +73,7 @@ fun AgentsSection(model: ChatModel, group: String, agents: List<ChatAgent>, open
 
 /** 群资料 "群里的 Agent" 里定时巡群的行 (#591, 同 Web AgentRow): 与外接令牌的行同一种 KitRow, 次行写种类与谁接入, 再接胶囊放不下的状态说明 (在听只在胶囊里, #600), 状态标签在行尾; 群主 (openAgent 非空) 点进 Agent 设置, 行尾 ›, 其余人只看。 */
 @Composable
-fun PollAgentRows(model: ChatModel, group: String, agents: List<ChatAgent>, openAgent: ((String) -> Unit)?) {
+fun PollAgentRows(model: ChatModel, group: String, agents: List<ChatAgent>, openAgent: ((String) -> Unit)?, onFace: ((String, String) -> Unit)? = null) {
     val now = rememberNow()
     val listening = model.groups.presence.listening(group, now)
     agents.forEach { a ->
@@ -87,19 +87,21 @@ fun PollAgentRows(model: ChatModel, group: String, agents: List<ChatAgent>, open
             lead = { AgentGlyph(name, POLL_FACE, a.sourceId) },
             end = { AgentStateTag(a, state, bad != null); if (openAgent != null) MetaChevron() },
             onClick = openAgent?.let { o -> { o(a.keyId) } },
+            onLong = a.sourceId?.let { sid -> onFace?.let { f -> { f(sid, name) } } },
         )
     }
 }
 
 /** 成员看到的定时巡群 (#601, 同 Web AgentsPage 的 MemberPollRow): 服务端给的只读名单, 只看; 在听 (presence 按名字认) 时行尾 "在听", 不在听不标。 */
 @Composable
-fun MemberPollRows(model: ChatModel, group: String, polls: List<CtxPollAgent>) {
+fun MemberPollRows(model: ChatModel, group: String, polls: List<CtxPollAgent>, onFace: ((String, String) -> Unit)? = null) {
     if (polls.isEmpty()) return
     val heard = model.groups.presence.listeners(group, rememberNow()).map { it.name }.toSet()
     polls.forEach { p ->
         KitRow(
-            if (p.plugin != null) "${p.name} · 插件" else p.name, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", lead = { AgentGlyph(p.name, POLL_FACE, p.sourceId) },
+            if (p.plugin != null) "${p.name} · 插件" else p.name, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", lead = { com.hengxin.aioa.ui.chat.AgentFaceAvatar(p.sourceId, p.face, POLL_FACE.dp) },
             end = if (p.name in heard) ({ KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), Aioa.colors.success) }) else null,
+            onLong = onFace?.let { f -> { f(p.sourceId, p.name) } },
         )
     }
 }

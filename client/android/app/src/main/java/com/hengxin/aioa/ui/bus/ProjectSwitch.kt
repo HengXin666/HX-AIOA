@@ -111,7 +111,7 @@ private fun ProjectMenu(chat: ChatModel, view: ProjectsView, id: String, close: 
             val targets = muteTargets(p)
             val muted = targets.isNotEmpty() && p.domains.all { it.notify == NotifyMode.MUTE } &&
                 p.chats.filter { it.domain == null }.all { metas[it.channel]?.notify == NotifyMode.MUTE }
-            if (targets.isNotEmpty()) add(SheetAction("bell-off", if (muted) "取消免打扰" else "免打扰", "作用于项目里所有域和群, @ 你仍会提醒") {
+            if (targets.isNotEmpty()) add(SheetAction("bell-off", if (muted) "取消免打扰" else "免打扰", "作用于项目里所有域和群, @ 你也不提醒") {
                 setNotify(context, chat.viewModelScope, targets, if (muted) NotifyMode.DEFAULT else NotifyMode.MUTE, toast)
                 close()
             })

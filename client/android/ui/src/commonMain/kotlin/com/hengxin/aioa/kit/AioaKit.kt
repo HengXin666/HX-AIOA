@@ -138,7 +138,7 @@ fun KitFacts(items: List<KitFact>, modifier: Modifier = Modifier) {
         items.forEach { f ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (f.label.isNotEmpty()) Text(f.label, c.textSecondary, FACT_SP)
-                Text(f.value, f.tone.color(c.text), FACT_SP)
+                Text(f.value, f.tone.textColor(c.text), FACT_SP)
             }
         }
     }
@@ -175,7 +175,7 @@ fun KitNotice(text: String, tone: KitTone, modifier: Modifier = Modifier, title:
         Row(Modifier.fillMaxWidth().padding(INSET), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(glyph, color, 16.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                title?.let { Text(it, color, 14, weight = FontWeight.SemiBold) }
+                title?.let { Text(it, tone.textColor(c.accent), 14, weight = FontWeight.SemiBold) }
                 Paragraph(text, c.text, BODY_SP)
                 action?.invoke()
             }

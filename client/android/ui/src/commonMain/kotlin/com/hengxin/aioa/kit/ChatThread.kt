@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -97,6 +99,7 @@ fun ChatThread(
     onRetry: (ChatMsg) -> Unit = {},
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
     after: (ChatMsg) -> (@Composable () -> Unit)? = { null },
+    before: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
@@ -123,6 +126,8 @@ fun ChatThread(
     val bubbles = remember { mutableMapOf<String, LayoutCoordinates>() }
     LaunchedEffect(state.isScrollInProgress) { if (state.isScrollInProgress) onMenu(null) }
     val dividers = chatDividers(msgs)
+    // Multica 排法 (#797): 时间写在每组头部那一行, 不再自动出居中的时间分隔, 只画插件给的 ("昨天 20:15")
+    val flat = LocalChatLook.current == ChatLook.Multica
     val groups = chatGroups(msgs, dividers)
     // 打开会话 (列表从空到有) 时屏上最新的几条; 播过的不再播 (滚出去再回来的行)
     val opened = remember(msgs.isEmpty()) { msgs.takeLast(LiuliMsgMotion.MAX).asReversed().map { it.id } }
@@ -144,7 +149,9 @@ fun ChatThread(
                 SideEffect { played += m.id }
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
                     if (m.id == unreadLine) UnreadLine()
-                    if (!divider.isNullOrEmpty()) TimeDivider(divider)
+                    val shown = if (flat) m.divider else divider
+                    if (!shown.isNullOrEmpty()) TimeDivider(shown)
+                    if (!m.notice) before(m)?.invoke()
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
                     if (m.notice) NoticeLine(m.text)
@@ -167,9 +174,10 @@ fun ChatThread(
                     }
                     // 气泡下面一行 (自己发的 @ 的投递状态, #661), 靠气泡那一侧
                     val below = if (m.notice) null else after(m)
-                    below?.let { a -> Box(Modifier.fillMaxWidth(), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
+                    // 两种排法都靠气泡那一侧 (自己发的靠右, 同 Web MentionDelivery items-end); Multica 下别人的对齐到正文左缘
+                    below?.let { a -> Box(Modifier.fillMaxWidth().padding(start = if (flat) CHAT_FLAT_INDENT else 0.dp), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
                     // 下面已有投递状态时不再叠一行 "已发送" (发送中 / 失败照常显示)
-                    if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state)
+                    if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state, CHAT_FLAT_INDENT.takeIf { flat })
                 }
             }
         }
@@ -342,10 +350,11 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
 
 /**
  * 标题栏 (群聊), 与首页顶栏同一套: 56dp 高, 左边 44dp 圆角方块按钮, 标题左对齐, 右上一颗描边圆钮 ([TopBarRound])。
- * 点标题 = 会话资料 (onTitle)。副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。badge: 返回钮旁的别处未读数; back: 返回钮图标 (多选时 "x")。
+ * 点标题 = 会话资料 (onTitle)。副标题是 "谁在做什么", 切换时上下淡入淡出, 有人在输入时用强调色。badge: 返回钮旁的别处未读数; back: 返回钮图标 (多选时 "x");
+ * actions: ⋯ 左边的会话级入口 (群的 "议题 N", 议题内页的 "结议题", #833)。
  */
 @Composable
-fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null) {
+fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null, subLead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(RoundedCornerShape(AioaShape.control)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -359,11 +368,16 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
                 Text(title, c.text, HEADER_SP, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
                 if (count > 0) Text("($count)", c.text, HEADER_SP, weight = FontWeight.Medium)
             }
-            AnimatedContent(sub to live, transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
-                // 状态行可能带出错原因与下一步 (#681): 放宽到两行不截原因, 行高同单行, 平时一行时版面不变
-                Text(s, if (l) c.accent else c.textSecondary, 11, maxLines = 2, tight = true)
+            // 副行前可放一段 (#845: 群的 Git 仓库胶囊), 没有时版面不变
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (subLead != null) { subLead(); Spacer(Modifier.width(6.dp)) }
+                AnimatedContent(sub to live, Modifier.weight(1f, fill = false), transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
+                    // 状态行可能带出错原因与下一步 (#681): 放宽到两行不截原因, 行高同单行, 平时一行时版面不变
+                    Text(s, if (l) c.accent else c.textSecondary, 11, maxLines = 2, tight = true)
+                }
             }
         }
+        actions()
         TopBarRound("ellipsis", false, "会话设置", onMore)
     }
 }

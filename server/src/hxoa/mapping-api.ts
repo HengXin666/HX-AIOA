@@ -8,6 +8,8 @@ import {
   PATH_CHAT_WORKSPACE_AGENT_SESSION,
   PATH_MAPPING,
   canManageProject,
+  hxoaPrimaryRemote,
+  hxoaWsKey,
   isHxoaId,
   parseMappingScopeKey,
   parseMappingSet,
@@ -20,6 +22,9 @@ import {
   type MappingRead,
   type MappingScope,
   type WorkspaceRevoke,
+  type WsBind,
+  sharesBind,
+  withBinds,
 } from "@hx-aioa/protocol";
 import { baseOf } from "../api-chats";
 import { randomId } from "../auth";
@@ -31,6 +36,7 @@ import { resetAgentSession, revokeGrant } from "../ctx/grant-points";
 import { ApiFail, json, readJson } from "../http";
 import type { PluginRoute } from "../plugins/sdk/types";
 import { personOf } from "../plugins/who";
+import { refreshScope } from "../repo/points";
 import { readMapped, sessionRead } from "./mapping-status";
 import type { HxoaHub } from "./plugin";
 import { dropPush, ensurePush } from "./push";
@@ -111,6 +117,8 @@ function placeOf(core: Core, s: MappingScope): MappingPlace {
 }
 
 const roomScope = (channel: string): MappingScope => ({ kind: "room", channel });
+/** 群在库里的位置 (群 > 域 > 项目)。 */
+export const roomPlace = (core: Core, channel: string): MappingPlace => placeOf(core, roomScope(channel));
 /** 群按继承生效的映射 (派活与进度卡用, #612 P11)。 */
 export const roomMapping = (core: Core, hub: HxoaHub, channel: string): MappingHit | null => hub.mappings.resolve(placeOf(core, roomScope(channel)));
 
@@ -146,18 +154,45 @@ async function set(c: ReqCtx, uid: string): Promise<Response> {
   if (typeof input === "string") throw bad(input);
   const hub = hubOf(c);
   const svc = hub.of(uid);
-  if (!svc.conns().some((r) => r.id === input.conn && r.kind === HXOA_KIND_ADMIN)) throw bad(ERR_NOT_MINE);
-  const ws = (await svc.state(input.conn)).workspaces.find((w) => w.id === input.ws);
-  if (!ws) throw missing(ERR_NO_WS);
-  if (!ws.workers) throw bad(ERR_NO_WORKERS);
+  const conns = svc.conns();
+  if (!input.binds.every((b) => conns.some((r) => r.id === b.conn && r.kind === HXOA_KIND_ADMIN))) throw bad(ERR_NOT_MINE);
+  const states = new Map(await Promise.all([...new Set(input.binds.map((b) => b.conn))].map(async (id) => [id, await svc.state(id)] as const)));
+  // 名字, 路径与接入名 (主机) 记成快照, 注入 Agent 上下文时不用再打 hxoad
+  const binds: WsBind[] = input.binds.map((b) => {
+    const ws = states.get(b.conn)?.workspaces.find((w) => w.id === b.ws);
+    if (!ws) throw missing(ERR_NO_WS);
+    if (!ws.workers) throw bad(ERR_NO_WORKERS);
+    const host = conns.find((r) => r.id === b.conn)?.name;
+    const remote = hxoaPrimaryRemote(ws.remotes ?? [])?.url;
+    return { ...b, name: ws.name, path: ws.path, key: hxoaWsKey(b.conn, ws), ...(host ? { host } : {}), ...(remote ? { remote } : {}) };
+  });
   const old = hub.mappings.get(scope);
   if (old) hub.status.drop(old);
-  const mapping: Mapping = { id: randomId(MAPPING_ID_PREFIX), scope, conn: input.conn, ws: input.ws, owner: uid, created: Date.now() };
+  const mapping = withBinds({ id: randomId(MAPPING_ID_PREFIX), scope, owner: uid, created: Date.now() }, binds);
   hub.mappings.put(mapping);
   // 推送登记失败不影响建映射: 记下状态, 照旧轮询
-  await ensurePush(hub, uid, input.conn, c.url.origin, mapping.created, true);
-  if (old && old.conn !== input.conn) await dropPush(hub, old);
+  for (const conn of new Set(binds.map((b) => b.conn))) await ensurePush(hub, uid, conn, c.url.origin, mapping.created, true);
+  if (old) await dropPush(hub, old);
+  await refreshScope(c.core, scope);
   return json({ mapping });
+}
+
+/** #700 前建的绑定没有名字, 路径与主机的快照: 用建映射人的管理令牌补一次并存下; 读不到就照旧 (名字用工作区 id)。 */
+export async function withSnapshot(hub: HxoaHub, m: Mapping): Promise<Mapping> {
+  if (m.binds.every((b) => b.name)) return m;
+  const svc = hub.of(m.owner);
+  const conns = svc.conns();
+  const binds = await Promise.all(
+    m.binds.map(async (b) => {
+      if (b.name) return b;
+      const ws = (await svc.state(b.conn).catch(() => null))?.workspaces.find((w) => w.id === b.ws);
+      const host = conns.find((r) => r.id === b.conn)?.name;
+      return ws ? { ...b, name: ws.name, path: ws.path, ...(host ? { host } : {}) } : b;
+    }),
+  );
+  const out = withBinds(m, binds);
+  if (binds.some((b, i) => b !== m.binds[i])) hub.mappings.put(out);
+  return out;
 }
 
 async function clear(c: ReqCtx, uid: string): Promise<Response> {
@@ -168,6 +203,7 @@ async function clear(c: ReqCtx, uid: string): Promise<Response> {
   if (old) hub.status.drop(old);
   const ok = hub.mappings.clear(scope);
   if (old) await dropPush(hub, old);
+  await refreshScope(c.core, scope);
   return json({ ok });
 }
 
@@ -194,22 +230,31 @@ async function revoke(c: ReqCtx, uid: string): Promise<Response> {
   const hit = hub.mappings.resolve(placeOf(c.core, roomScope(channel)));
   if (!hit) throw missing(ERR_NO_MAPPING);
   const m = hit.mapping;
-  const link = hub.mappings.linkOf(m.conn, tok);
+  const conn = await connOfTok(c, hub, m, tok);
+  const link = conn ? hub.mappings.linkOf(conn, tok) : null;
   const grant = link ? c.core.ctx.store.grant(link.grant) : null;
   if (grant && !sameWorkspace(c.core, hub, m, grant)) throw missing(ERR_OTHER_WS);
   must(c.core, uid, { act: REVOKE, owner: m.owner, ...(grant ? { issuer: grant.uid } : {}) });
-  // 经映射接入的走吊销切点 (外接令牌与连接令牌一起收回, #612 P7); 主人本机直接连的只删连接令牌
-  const pending = grant ? !!(await revokeGrant(c.core, grant, "workspace")).pending : await dropToken(hub, m, tok);
+  // 经映射接入的走吊销切点 (外接令牌与每个绑定的连接令牌一起收回, #612 P7); 主人本机直接连的只删连接令牌
+  const pending = grant ? !!(await revokeGrant(c.core, grant, "workspace")).pending : conn ? await dropToken(hub, m, conn, tok) : false;
   if (link && !grant) hub.mappings.unlink(link.grant);
   hub.status.drop(m);
   return json({ ok: true, pending } satisfies WorkspaceRevoke);
 }
 
-/** 连接令牌只记了接入不记工作区: 授权范围现在解析到的映射要和这个群的同接入同工作区, 否则别处的 Agent 能经这个群被读会话, 重置与吊销。 */
+/** 令牌在映射的哪条接入上: 经映射颁发的看关联, 别的 (主人本机直接连的) 看状态里那一行; 都找不到为 null。 */
+async function connOfTok(c: ReqCtx, hub: HxoaHub, m: Mapping, tok: string): Promise<string | null> {
+  const linked = m.binds.find((b) => hub.mappings.linkOf(b.conn, tok));
+  if (linked || m.binds.length === 1) return (linked ?? m.binds[0]!).conn;
+  const status = await hub.status.get(m, () => readMapped(hub, m, c.url.origin, Date.now()));
+  return status.agents.find((a) => a.tok === tok)?.conn ?? null;
+}
+
+/** 授权范围现在解析到的映射要和这个群的有同一个工作区, 否则别处的 Agent 能经这个群被读会话, 重置与吊销。 */
 export function sameWorkspace(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant): boolean {
   const place = grantPlace(core, grant.scope);
   const g = place ? hub.mappings.resolve(place)?.mapping : undefined;
-  return !!g && g.conn === m.conn && g.ws === m.ws;
+  return !!g && sharesBind(g, m);
 }
 
 /** 群工作区里经映射接入的某个 Agent 与它的外接令牌; 看得到这个群才行。 */
@@ -221,7 +266,7 @@ function mappedAgent(c: ReqCtx, uid: string) {
   const hub = hubOf(c);
   const hit = hub.mappings.resolve(placeOf(c.core, roomScope(channel)));
   if (!hit) throw missing(ERR_NO_MAPPING);
-  const link = hub.mappings.linkOf(hit.mapping.conn, tok);
+  const link = hit.mapping.binds.map((b) => hub.mappings.linkOf(b.conn, tok)).find((l) => l) ?? null;
   const grant = link ? c.core.ctx.store.grant(link.grant) : null;
   if (!grant) throw missing(ERR_NOT_MAPPED);
   if (!sameWorkspace(c.core, hub, hit.mapping, grant)) throw missing(ERR_OTHER_WS);
@@ -241,12 +286,12 @@ async function resetOne(c: ReqCtx, uid: string): Promise<Response> {
 }
 
 /** 删连接令牌; hxoad 离线返回 true 并记进待删, 等它在线补删。 */
-async function dropToken(hub: HxoaHub, m: Mapping, tok: string): Promise<boolean> {
+async function dropToken(hub: HxoaHub, m: Mapping, conn: string, tok: string): Promise<boolean> {
   try {
-    await hub.of(m.owner).deleteToken(m.conn, tok);
+    await hub.of(m.owner).deleteToken(conn, tok);
   } catch (e) {
     if (e instanceof HxoaDown) {
-      hub.mappings.markUnrevoked(m.conn, tok, m.owner);
+      hub.mappings.markUnrevoked(conn, tok, m.owner);
       return true;
     }
     if (!(e instanceof ApiFail && e.status === NOT_FOUND)) throw e;

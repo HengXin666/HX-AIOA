@@ -53,7 +53,8 @@ export function insertMention(text: string, pos: number, name: string): Edit {
 /** 选中候选: 光标前最近的 "@词" 换成 "@名字 "; 光标前没有 @ 时当作在光标处插入。 */
 export function pickMention(text: string, caret: number, name: string): Edit {
   const end = Math.max(0, Math.min(caret, text.length));
-  const start = text.slice(0, end).lastIndexOf("@");
+  const head = text.slice(0, end);
+  const start = Math.max(head.lastIndexOf("@"), head.lastIndexOf("＠"));
   if (start < 0) return insertMention(text, end, name);
   const tag = `${tagOf(name)} `;
   const rest = text.slice(end).replace(/^ /, "");
@@ -103,9 +104,10 @@ export function typedTags(text: string, candidates: readonly { id: string; name:
 
 /** 光标前正在打的 @词: 普通的到空白为止; 有候选名以它开头时可以带空格 (手打 "@Hark 2")。 */
 export function typedQuery(before: string, names: readonly string[]): string | null {
-  const plain = /(?:^|\s)@([^\s@]*)$/.exec(before)?.[1];
+  // @ 前面不是英文字母数字与邮箱符号就算在 @ 人 (#801): "你好@", "@小明 和@" 都弹, "a@b.com" 不弹; 全角 ＠ 同 @
+  const plain = /(?:^|[^A-Za-z0-9._%+-])[@＠]([^\s@＠]*)$/.exec(before)?.[1];
   if (plain !== undefined) return plain;
-  const m = /(?:^|\s)@([^\n@]{1,40})$/.exec(before);
+  const m = /(?:^|[^A-Za-z0-9._%+-])[@＠]([^\n@＠]{1,40})$/.exec(before);
   if (!m) return null;
   const q = m[1]!.toLowerCase();
   return names.some((n) => n.toLowerCase().startsWith(q) && n.length > q.length) ? m[1]! : null;

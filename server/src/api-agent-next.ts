@@ -18,9 +18,15 @@ import {
   type AgentTrigger,
   type ChatAgent,
   type Envelope,
+  type MentionDelivery,
+  type MentionDeliveryState,
   type Scope,
+  MENTION_REASON,
+  PATROL_RELAY_MS,
+  pollRelays,
+  pollTaskTitle,
 } from "@hx-aioa/protocol";
-import { LEFT_MAX, advance, cursorOf, parseEvery, pendingOf, sameCursor, type Cursor } from "./agent-cursor";
+import { LEFT_MAX, advance, cursorOf, isHuman, parseEvery, pendingOf, sameCursor, type Cursor } from "./agent-cursor";
 import { agentOfKey } from "./agent-sync";
 import { briefOf, expiredOf, putAgent } from "./agent-want";
 import { agentByKey } from "./api-chats";
@@ -30,9 +36,16 @@ import { type Core, type Principal, type ReqCtx, type Route, route } from "./cor
 import { fail, json, readJson } from "./http";
 import { sayPart } from "./prompts/book";
 import { plan } from "./api-agent-plan";
+import { deliverTrigger, workspacesFor } from "./ctx/grant-points";
+import { dropSelfMention } from "./ctx/service";
+import { say } from "./prompts/book";
+import { senderUid } from "./bots";
+import { legacyText } from "./legacy";
+import { groupOf } from "./store";
 
 // 云 Agent 一轮的服务端接口 (docs/design/agent-skill.md 实现契约): next, done, trigger, 以及 POST /messages 的 covers
 const SEND_SCOPE: Scope = "messages:send";
+const PATROL_PROMPT = "agent-patrol-mention";
 const ERR_SEQS = `seqs 必须是正整数数组, 最多 ${HANDLED_SET_MAX} 个`;
 
 const withCursor = (a: ChatAgent, c: Cursor): ChatAgent => {
@@ -65,6 +78,8 @@ async function next(c: ReqCtx): Promise<Response> {
   const meta = c.core.chats.chat(channel);
   const fresh = meta?.agents?.find((a) => a.keyId === agent.keyId) ?? agent;
   const brief = meta ? briefOf(c.core, meta, fresh, have, now) : null;
+  // 群映射的全部工作区 (#700), 让它按任务自己挑
+  const workspaces = await workspacesFor(c.core, { channel });
   const body: AgentNext = {
     pending: dead ? [] : pendingOf(c.core, channel, cur).map((ev) => (mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev)),
     head: c.core.store.head(),
@@ -73,6 +88,7 @@ async function next(c: ReqCtx): Promise<Response> {
     ...(brief && q.get(QUERY_BRIEF) !== brief.version ? { brief } : {}),
     ...(q.get(QUERY_MEMORY) === FLAG_ON ? { memory: c.core.chats.memory(agent.sourceId).text } : {}),
     ...(fresh.trigger && replanDue(fresh.plan?.at, now, fresh.trigger.tz ?? PLAN_DEFAULT_TZ) ? { replan: true as const } : {}),
+    ...(workspaces ? { workspaces } : {}),
   };
   return json(body);
 }
@@ -124,6 +140,40 @@ export function coversOf(core: Core, who: Principal, raw: unknown): { channel: s
   if (!hit) return "covers 只给群里接入的 Agent 用";
   const seqs = parseSeqs(raw);
   return typeof seqs === "string" ? `covers: ${seqs}` : { channel: hit.meta.channel, keyId: hit.agent.keyId, seqs };
+}
+
+/** 落库后 (#752): 人发的消息 @ 了本群的定时巡群 Agent, 逐个过切点 agent.trigger.deliver; 接了就记为已处理, 下一轮 next 不再给; 没接或出错照旧等下一轮。 */
+export async function relayMentions(core: Core, ev: Envelope): Promise<void> {
+  const keys = [...new Set((ev.mentions ?? []).filter((m) => m.startsWith(MENTION_AGENT_PREFIX)).map((m) => m.slice(MENTION_AGENT_PREFIX.length)))];
+  const channel = keys.length && isHuman(ev) ? groupOf(ev) : null;
+  const meta = channel ? core.chats.chat(channel) : null;
+  if (!channel || !meta?.agents?.length) return;
+  const by = senderUid(core, ev) ?? "";
+  const u = by ? core.users.get(by) : null;
+  const from = u ? u.display || u.name : ev.source.name;
+  const others = (ev.mentions?.length ?? 0) > 1;
+  for (const agent of meta.agents.filter((a) => keys.includes(a.keyId))) {
+    const text = dropSelfMention(legacyText(ev), agent.name, others);
+    const title = pollTaskTitle(agent);
+    const prompt = say(core.prompts, PATROL_PROMPT, { title, from, room: meta.title || channel, text, seq: String(ev.seq) });
+    try {
+      if ((await deliverTrigger(core, { agent, channel, seq: ev.seq, by, text, title, prompt })).handled) markDone(core, channel, agent.keyId, [ev.seq]);
+    } catch (e) {
+      console.warn("定时巡群转发失败, 等下一轮:", e);
+    }
+  }
+}
+
+/** 定时巡群的 @ 投递状态 (#752, 切点 agent.mention.status 的 core): 已记为已处理 (转进对话或某一轮处理过) 是已送达; 否则等它来取, 接了网关账号且刚发的写正在转, 其余写下一轮巡群。 */
+export function pollStatus(core: Core, x: { id: string; channel: string; seq: number }): MentionDelivery {
+  const keyId = x.id.slice(MENTION_AGENT_PREFIX.length);
+  const a = core.chats.chat(x.channel)?.agents?.find((y) => y.keyId === keyId);
+  const out = (state: MentionDeliveryState, reason?: string): MentionDelivery => ({ id: x.id, name: a?.name ?? keyId, state, ...(reason ? { reason } : {}) });
+  if (!a) return out("failed", MENTION_REASON.gone);
+  const cur = cursorOf(core, x.channel, a);
+  if (x.seq <= cur.handled || cur.handledSet.includes(x.seq)) return out("delivered");
+  const ev = core.store.bySeq(x.seq);
+  return out("waiting", pollRelays(a) && ev && Date.now() - ev.ts < PATROL_RELAY_MS ? MENTION_REASON.relaying : MENTION_REASON.patrol);
 }
 
 export const AGENT_NEXT_ROUTES: Route[] = [

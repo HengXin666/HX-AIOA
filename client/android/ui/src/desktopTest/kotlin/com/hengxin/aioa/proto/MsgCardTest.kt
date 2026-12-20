@@ -6,9 +6,13 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 // 聚合卡片 (#685): 解码照协议 parseMsgCard, 与 Web 读同一份样例
 private val FX = JSONArray(File("../../../protocol/fixtures/msg-card/cards.json").readText())
+// 回合卡 (#687): 服务端单测 turn-card.test.ts 由协议 turnApply 生成的样例
+private val TURNS = JSONArray(File("../../../protocol/fixtures/msg-card/turns.json").readText())
+private fun turn(name: String) = (0 until TURNS.length()).map(TURNS::getJSONObject).first { it.getString("name") == name }.let { MsgCards.parse(it.getJSONObject("card"))!! }
 
 class MsgCardTest {
     @Test
@@ -27,6 +31,46 @@ class MsgCardTest {
     }
 
     @Test
+    fun 回合卡读出显示模型_部件按网关顺序() {
+        val going = turn("going")
+        val face = going.face!!
+        assertEquals("工作中", face.label)
+        assertEquals("primary", face.tone)
+        assertEquals("正在执行 generate_image", face.live, "上游此刻在做什么 (#712)")
+        assertEquals(1201L, face.src)
+        assertTrue(face.upd != null && face.liveAt != null && going.parts.all { it.t.at != null }, "每段与卡头带时间 (#712)")
+        assertEquals(listOf("文字" to "1 段", "图片" to "2 张"), face.facts)
+        assertEquals(listOf("Md", "Media"), going.parts.map { it::class.simpleName }, "首段在图片前, 两张带说明的图在同一组")
+        val pics = (going.parts[1] as MsgCardPart.Media).media
+        assertEquals(MsgCardFile("p1", "nas3-dsm.jpg", 204373L, "image/jpeg"), pics[0].file)
+        assertEquals("a1", pics[0].id)
+        assertEquals(listOf("群晖 DSM 7 桌面", "飞牛 fnOS 桌面"), pics.map { it.caption }, "图前一行说明收进图里")
+        assertTrue(pics[1].wait, "还在取的附件带 wait")
+        val done = turn("done")
+        assertEquals("已完成", done.face!!.label)
+        assertNull(done.face!!.live)
+        assertEquals("用时" to "2 分", done.face!!.facts.last())
+        assertTrue(done.parts.any { it is MsgCardPart.Md && it.fold }, "长结论默认折叠")
+        assertEquals("danger", turn("error").face!!.tone)
+        assertNull(MsgCards.parse(FX.getJSONObject(0).getJSONObject("card"))!!.face, "旧卡没有 face")
+    }
+
+    @Test
+    fun 附件切段_连着的图一段_文件各自一段() {
+        val img = { n: String -> MsgCardMedia(MsgCards.IMAGE, n) }
+        val file = { n: String -> MsgCardMedia("file", n) }
+        val runs = MsgCards.runs(listOf(img("a"), img("b"), file("f"), img("c"), file("g"), file("h")))
+        assertEquals(listOf(listOf("a", "b"), listOf("f"), listOf("c"), listOf("g"), listOf("h")), runs.map { r -> r.map { it.name } })
+        val done = (turn("done").parts.last() as MsgCardPart.Media).media
+        assertEquals(listOf(4, 1), MsgCards.runs(done).map { it.size }, "完成卡: 四张图一组宫格, 一个文件")
+    }
+
+    @Test
+    fun 文件大小_两端同一套写法() {
+        assertEquals(listOf("512 B", "1.5 KB", "1.1 MB", "2.00 GB"), listOf(512L, 1536L, 1_204_224L, 2L * 1024 * 1024 * 1024).map(::fileSizeText))
+    }
+
+    @Test
     fun 认不出的部件丢掉_形状不对给空() {
         val c = MsgCards.parse(JSONObject("""{"state":"error","parts":[{"type":"x"},{"type":"media","media":[{"kind":"image","url":"//evil"},{"kind":"file","name":"a.txt"}]},{"type":"note","tone":"danger","text":"出错了"},{"type":"steps","steps":[{"name":"t","status":"weird"}]}]}"""))!!
         assertEquals(listOf(MsgCardMedia("file", "a.txt")), (c.parts[0] as MsgCardPart.Media).media)
@@ -34,5 +78,28 @@ class MsgCardTest {
         assertEquals("done", (c.parts[2] as MsgCardPart.Steps).steps[0].status)
         assertNull(MsgCards.parse(JSONObject("""{"state":"nope","parts":[]}""")))
         assertNull(MsgCards.parse(null))
+    }
+
+    @Test
+    fun 卡上时间同协议_1小时内相对_更久钟点_改过写更新() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        val at = java.time.ZonedDateTime.of(2026, 12, 15, 21, 46, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals("刚刚", MsgCards.timeText(at, at + 30_000, zone))
+        assertEquals("5 分钟前", MsgCards.timeText(at, at + 5 * 60_000, zone))
+        assertEquals("21:46", MsgCards.timeText(at, at + 2 * 3_600_000, zone))
+        assertEquals("12/15 21:46", MsgCards.timeText(at, at + 30 * 3_600_000, zone))
+        assertEquals("21:46 · 更新 刚刚", MsgCards.partTime(MsgCardTimes(at, at + 2 * 3_600_000), at + 2 * 3_600_000 + 1, zone))
+        assertEquals("刚刚", MsgCards.partTime(MsgCardTimes(at, at + 1000), at + 2000, zone), "写法一样不重复")
+        val rec = MsgCards.record(JSONObject("""{"agent":"Hark","owner":"HX","items":[{"id":"a","role":"user","text":"x","at":1,"mine":true},{"id":"b","role":"assistant","text":"","at":2,"steps":[{"name":"web_search","status":"running"}],"live":"正在执行 web_search"}]}"""))
+        assertEquals(listOf(true, false), rec.items.map { it.user })
+        assertEquals("正在执行 web_search", rec.items[1].live)
+    }
+
+    @Test
+    fun Multica收起的过程一行_按种类数() {
+        val parts = listOf(MsgCardPart.Md("a"), MsgCardPart.Steps(listOf(MsgCardStep("x", "done"), MsgCardStep("y", "done"))), MsgCardPart.Note(false, "n"))
+        assertEquals("回复 1 段 · 操作 2 步 · 提示", MsgCards.turnFoldSummary(parts), "同 Web msg-card.check 的样例")
+        assertEquals("附件", MsgCards.turnFoldSummary(listOf(MsgCardPart.Media(emptyList()))))
+        assertEquals("", MsgCards.turnFoldSummary(emptyList()))
     }
 }

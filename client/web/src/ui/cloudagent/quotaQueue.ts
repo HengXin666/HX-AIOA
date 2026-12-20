@@ -1,4 +1,4 @@
-import type { CloudAccountQuota } from "@hx-aioa/protocol";
+import { cloudQuotaOf, type CloudAccountQuota } from "@hx-aioa/protocol";
 import { useEffect, useRef, useState } from "react";
 import * as ca from "../../core/cloud-agent";
 import { CA_QUOTA_ALL_MS, CA_QUOTA_CONCURRENCY, CA_QUOTA_POLL_MS } from "./constants";
@@ -6,20 +6,38 @@ import { CA_QUOTA_ALL_MS, CA_QUOTA_CONCURRENCY, CA_QUOTA_POLL_MS } from "./const
 // 额度按账号逐个取 (#187): 账号列表先出, 额度再按侧栏顺序两个两个补上, 不再一次打全部账号。
 // 云端查一次额度要经该账号的代理打上游, 一次并发几十个既慢又容易被上游拒 (403)。
 // 上次取到的放在 sessionStorage, 回到页面先显示旧值, 过期的才重取。
-type Entry = { at: number; q: CloudAccountQuota | null };
+// why: 取不到 (q 为 null) 时的原因, 如超时或网关回错, 界面放在 "额度暂时取不到" 的提示里
+type Entry = { at: number; q: CloudAccountQuota | null; why?: string };
 const KEY = "aioa.cloudAgent.quota.";
+const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** 缓存读回来先整理 (p12): 旧版本或别处写坏的条目 (null, 没有 at, q 是怪形状) 丢掉或整理, 渲染不再读到 undefined。 */
+export function cleanQuotaCache(raw: unknown): Record<string, Entry> {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, Entry> = {};
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v !== "object" || v === null) continue;
+    const e = v as Record<string, unknown>;
+    if (typeof e.at !== "number" || !Number.isFinite(e.at)) continue;
+    out[id] = { at: e.at, q: cloudQuotaOf(e.q), ...(typeof e.why === "string" && e.why ? { why: e.why } : {}) };
+  }
+  return out;
+}
 
 function readCache(gw: string): Record<string, Entry> {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY + gw) ?? "{}") as Record<string, Entry>;
+    return cleanQuotaCache(JSON.parse(sessionStorage.getItem(KEY + gw) ?? "{}"));
   } catch {
     return {};
   }
 }
 
+/** 某个账号上次取不到的原因 (群右栏的悬停提示用); 取到了或还没取过是 undefined */
+export const quotaWhy = (gw: string, id: string): string | undefined => readCache(gw)[id]?.why;
+
 // 写一条: 先并上存着的, 侧栏与接入窗口 (#653) 各自写的不互相盖掉
-function saveEntry(gw: string, id: string, q: CloudAccountQuota | null): Entry {
-  const e = { at: Date.now(), q };
+function saveEntry(gw: string, id: string, q: CloudAccountQuota | null, why?: string): Entry {
+  const e: Entry = { at: Date.now(), q, ...(q === null && why ? { why } : {}) };
   sessionStorage.setItem(KEY + gw, JSON.stringify({ ...readCache(gw), [id]: e }));
   return e;
 }
@@ -32,8 +50,8 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
   orderRef.current = order;
   const inflight = useRef(new Set<string>());
 
-  const put = (id: string, q: CloudAccountQuota | null) => {
-    const e = saveEntry(gw, id, q);
+  const put = (id: string, q: CloudAccountQuota | null, why?: string) => {
+    const e = saveEntry(gw, id, q, why);
     setCache((m) => ({ ...m, [id]: e }));
   };
 
@@ -42,8 +60,8 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
     inflight.current.add(id);
     try {
       put(id, await ca.caAccountQuota(gw, id));
-    } catch {
-      put(id, null);
+    } catch (e) {
+      put(id, null, reasonOf(e));
     } finally {
       inflight.current.delete(id);
     }
@@ -86,7 +104,8 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
   }, [gw, picked, visible]);
 
   const quotas: Record<string, CloudAccountQuota | null> = Object.fromEntries(Object.entries(cache).map(([k, v]) => [k, v.q]));
-  return { quotas, refresh: (id: string) => void fetchOne(id) };
+  const whys: Record<string, string | undefined> = Object.fromEntries(Object.entries(cache).map(([k, v]) => [k, v.why]));
+  return { quotas, whys, refresh: (id: string) => void fetchOne(id) };
 }
 
 export type QuotaKey = { gw: string; id: string };
@@ -115,14 +134,16 @@ export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey): 
     if (inflight.current.has(key)) return;
     inflight.current.add(key);
     let q: CloudAccountQuota | null = null;
+    let why: string | undefined;
     try {
       q = await ca.caAccountQuota(k.gw, k.id);
-    } catch {
+    } catch (err) {
       q = null;
+      why = reasonOf(err);
     } finally {
       inflight.current.delete(key);
     }
-    const e = saveEntry(k.gw, k.id, q);
+    const e = saveEntry(k.gw, k.id, q, why);
     if (mounted.current) setCache((m) => ({ ...m, [key]: e }));
   };
   useEffect(() => {

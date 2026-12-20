@@ -1,10 +1,19 @@
 name: 服务端部署
 
 on:
+  # 合入 main 就部署 (#841); 只改文档或安卓的不部署 (安卓有自己的发版)
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "client/android/**"
+      - "**/*.md"
+  # 手动重跑 (改了仓库 secret / variable 后同步到 Worker)
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: deploy-server
@@ -76,6 +85,13 @@ jobs:
           node ../tools/probe-files.mjs copy public/
           # Agent 命令行也随服务端发一份: <服务地址>/hxaioa.mjs
           pnpm exec esbuild ../cli/src/main.mjs --bundle --platform=node --format=esm --target=node22 --outfile=public/hxaioa.mjs
+
+      # 更新说明 (#787): 最近合入 PR 写给用户的说明, 按合入日成版, 每条带功能区; Web 侧栏 更新动态, 更新页与新版弹窗读它; 读不到就发空表, 不挡部署
+      - name: 生成 Web 更新说明
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_notes.py --web --out client/web/public/release-notes.json || echo '{"versions":[]}' > client/web/public/release-notes.json
 
       # Web 端 (#155): 与 Worker 同源部署, 页面与静态资源请求不进 Worker, 不计额度
       - name: 构建 Web 端到静态资源
@@ -180,6 +196,17 @@ jobs:
             exit 0
           fi
           printf '%s' "$AIOA_GITHUB_TOKEN" | pnpm exec wrangler secret put GITHUB_TOKEN
+
+      # 可选: 独立评审节点 (#769) 的验签密钥, 与 review-node workflow 用同一个仓库 secret
+      - name: 同步评审节点验签密钥
+        env:
+          AIOA_WF_SECRET: ${{ secrets.WORKFLOW_HOOK_SECRET }}
+        run: |
+          if [ -z "$AIOA_WF_SECRET" ]; then
+            echo "未配置 WORKFLOW_HOOK_SECRET secret, 跳过, 评审节点入口返回 503"
+            exit 0
+          fi
+          printf '%s' "$AIOA_WF_SECRET" | pnpm exec wrangler secret put WORKFLOW_HOOK_SECRET
 
       # gh 插件设备码授权: 仓库变量 AIOA_GH_CLIENT_ID 和 secret AIOA_GH_CLIENT_SECRET 必须一起配 (令牌 8 小时过期, 没 secret 续不了), 见 docs/deploy/env.md
       - name: 同步 GitHub 设备码凭据

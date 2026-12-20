@@ -60,7 +60,7 @@ sealed interface CardState {
 }
 
 /** 按下微缩 (0.96, 120ms, 不回弹; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
-fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
+fun Modifier.pressable(onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null): Modifier = this.then(
     Modifier.composed {
         var pressed by remember { mutableStateOf(false) }
         val still = LocalReduceMotion.current
@@ -69,9 +69,10 @@ fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
             tween(AioaMotion.PRESS_MS, easing = AioaMotion.easeOut),
         )
         graphicsLayer { scaleX = scale; scaleY = scale }
-            .pointerInput(onClick) {
+            .pointerInput(onClick, onLongClick) {
                 detectTapGestures(
                     onPress = { pressed = true; tryAwaitRelease(); pressed = false },
+                    onLongPress = onLongClick?.let { f -> { _ -> f() } },
                     onTap = { onClick?.invoke() },
                 )
             }
@@ -80,12 +81,12 @@ fun Modifier.pressable(onClick: (() -> Unit)? = null): Modifier = this.then(
 
 /** 卡片外壳: 浅色是浅底加 0.5 极细描边 (同 ListGroup); 深色是石墨板 (T1: 比底亮一档 + 顶亮底暗的亮边), 不用阴影。 */
 @Composable
-fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Aioa.colors
     val m = Aioa.metrics
     val shape = RoundedCornerShape(m.radius)
     val backdrop = LocalBackdrop.current
-    val base = modifier.fillMaxWidth().pressable(onClick)
+    val base = modifier.fillMaxWidth().pressable(onClick, onLongClick)
     // 有壁纸时卡片是玻璃, 否则是实色面; 琉璃首页与岛弹层里是内嵌小卡 (dsh style-guide 6.2.2: 圆角 10, acrylic 50%)
     val liuli = LocalLiuli.current
     val skin = when {

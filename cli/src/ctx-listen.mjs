@@ -24,6 +24,9 @@ const CLOSE_GRACE_MS = 1000;
 const FRAME_TRIGGER = "ctx_trigger";
 export const GAP_NOTICE = "注意: 离线期间消息太多, 只补了最近一段里的触发, 更早的可能漏了; 需要时用 hxaioa ctx read / search 补看。";
 
+// 文本触发包首行 "cursor=<seq>[ gap][ topic=<id>]" (#830): 触发在议题里时带议题 id
+const HEAD_TOPIC = /^cursor=\d+\b[^\n]*?\btopic=(\d+)/;
+
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v), 10));
 const out = (s) => process.stdout.write(s);
 const note = (s) => process.stderr.write(`${s}\n`);
@@ -32,6 +35,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function gapSeen(st, gap) {
   if (gap && !st.gap) note(GAP_NOTICE);
   st.gap = st.gap || !!gap;
+}
+
+/** 触发所在的议题: json 取 topic.id, 文本取首行的 topic=。 */
+function packetTopic(pk) {
+  if (typeof pk !== "string") return Number.isInteger(pk?.topic?.id) ? pk.topic.id : undefined;
+  const m = HEAD_TOPIC.exec(pk);
+  return m ? Number(m[1]) : undefined;
 }
 
 const textOf = (st, body) => `${st.gap ? `${GAP_NOTICE}\n\n` : ""}${body}\n`;
@@ -52,8 +62,9 @@ async function viaPoll(p, v, st, deadline, io) {
       if (spent < IDLE_GAP_MS) await sleep(IDLE_GAP_MS - spent);
       continue;
     }
-    if (v.json) return { input: `${JSON.stringify(r.body)}\n`, seq: r.body.trigger?.seq ?? r.cursor, room: r.body.trigger?.room, cursor: r.cursor ?? st.cursor };
-    return { input: textOf(st, r.body), seq: r.cursor, room: r.room, cursor: r.cursor ?? st.cursor };
+    const topic = packetTopic(r.body);
+    if (v.json) return { input: `${JSON.stringify(r.body)}\n`, seq: r.body.trigger?.seq ?? r.cursor, room: r.body.trigger?.room, topic, cursor: r.cursor ?? st.cursor };
+    return { input: textOf(st, r.body), seq: r.cursor, room: r.room, topic, cursor: r.cursor ?? st.cursor };
   }
 }
 
@@ -147,7 +158,7 @@ function viaWs(p, st, deadline) {
 
 /** WS 帧总是 JSON; 文本模式用 wait=0 的 HTTP 请求取同一条触发的服务端渲染。 */
 async function wsHit(p, v, st, pk, io) {
-  const hit = { seq: pk.trigger?.seq ?? pk.cursor, room: pk.trigger?.room, cursor: pk.cursor };
+  const hit = { seq: pk.trigger?.seq ?? pk.cursor, room: pk.trigger?.room, topic: packetTopic(pk), cursor: pk.cursor };
   if (v.json) return { ...hit, input: `${JSON.stringify(pk)}\n` };
   const r = await io.get(p, v, PATH_LISTEN, { cursor: pk.cursor - 1, wait: 0 }).catch(() => null);
   const body = r && r.cursor === pk.cursor && r.body ? r.body : JSON.stringify(pk, null, 2);
@@ -175,7 +186,7 @@ function workingPinger(p, room) {
 }
 
 function runExec(p, cmd, hit) {
-  const env = { ...process.env, AIOA_CTX_SEQ: String(hit.seq ?? ""), AIOA_CTX_ROOM: hit.room ?? "" };
+  const env = { ...process.env, AIOA_CTX_SEQ: String(hit.seq ?? ""), AIOA_CTX_ROOM: hit.room ?? "", AIOA_CTX_TOPIC: hit.topic ? String(hit.topic) : "" };
   const working = workingPinger(p, hit.room);
   return working(true).then(async () => {
     const timer = setInterval(() => working(true), WORKING_MS);

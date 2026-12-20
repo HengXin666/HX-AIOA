@@ -1,13 +1,15 @@
-import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, isGroupId, senderLook, type PlaceKind, type SenderLook } from "@hx-aioa/protocol";
+import { FACE_GLYPH, ICON_IMG_PREFIX, ICON_MONO_PREFIX, PLACE_GLYPH, POINT_AVATAR_FALLBACK, animeAvatarIndex, fnv32, isGroupId, senderLook, type PlaceKind, type SenderLook } from "@hx-aioa/protocol";
 import { Building2, Hash, Layers, MessagesSquare, User, type LucideIcon } from "lucide-react";
 import { DynamicIcon, type IconName } from "lucide-react/dynamic";
 import { useEffect, useState } from "react";
 import { BRANDS, brandOf, type BrandId, type ClientLike } from "../../agentgui/brands";
+import { customIcon } from "./agent-icon";
 import { useAvatar } from "../../core/avatars";
 
-// 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 琉璃圆里的中性图形; 一律圆形。画什么由必填的 face 定 (#469)。
-// 人与认不出的 Agent 没图画 FACE_GLYPH (#462), 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457), 系统发送者画来源图形 (#859, 协议 senderLook); 不按哈希配吉祥物, 不按来源上色, 两端画得一样。
-// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (npm run check:kit 的头像核对守着)。
+// 头像件 (#394, 与安卓 kit KitAvatar 同名): 真头像 > Agent 品牌 > 兜底; 一律圆形。画什么由必填的 face 定 (#469)。
+// 认不出品牌的 Agent 没图画按种子选的内置二次元头像 (#757, 切点 ui.avatar.fallback, 协议 animeAvatarIndex, 图与安卓 anime_avatar_01..61 同一份); 人与非账号来源 (推送来源, 邮件, 通知) 画 FACE_GLYPH (#462); 群与工作区 / 项目 / 域没设画 PLACE_GLYPH (#457)。
+// 系统发送者与 "系统通知" 群画琉璃圆 + 来源图形 (#859, 只经协议 senderLook 取, 切点 ui.sender.face), 不按来源上色, 两端画得一样。
+// 没有首字, 别的人形 / 机器人, 灰圆分支, 也不留开关 (pnpm run check:kit 的头像核对守着)。
 // 看板娘 12 张 (与安卓 ca_avatar_01..12 同一份) 只给云 Agent 账号形象 (#187) 与截图假头像用
 // 写成静态 new URL: Vite 照样打包成资源地址, 插件界面在 node 里静态渲染 (render.check) 也能加载这个模块
 export const MASCOTS: string[] = [
@@ -25,13 +27,74 @@ export const MASCOTS: string[] = [
   new URL("./mascot/12.webp", import.meta.url).href,
 ];
 
-const FNV_OFFSET = 2166136261;
-const FNV_PRIME = 16777619;
+// 内置二次元头像 61 张 (#757, 协议 ANIME_AVATAR_COUNT, 与安卓 anime_avatar_01..61 同一份), 只给没设头像的 Agent; 写法同 MASCOTS
+export const ANIME_AVATARS: string[] = [
+  new URL("./anime/01.webp", import.meta.url).href,
+  new URL("./anime/02.webp", import.meta.url).href,
+  new URL("./anime/03.webp", import.meta.url).href,
+  new URL("./anime/04.webp", import.meta.url).href,
+  new URL("./anime/05.webp", import.meta.url).href,
+  new URL("./anime/06.webp", import.meta.url).href,
+  new URL("./anime/07.webp", import.meta.url).href,
+  new URL("./anime/08.webp", import.meta.url).href,
+  new URL("./anime/09.webp", import.meta.url).href,
+  new URL("./anime/10.webp", import.meta.url).href,
+  new URL("./anime/11.webp", import.meta.url).href,
+  new URL("./anime/12.webp", import.meta.url).href,
+  new URL("./anime/13.webp", import.meta.url).href,
+  new URL("./anime/14.webp", import.meta.url).href,
+  new URL("./anime/15.webp", import.meta.url).href,
+  new URL("./anime/16.webp", import.meta.url).href,
+  new URL("./anime/17.webp", import.meta.url).href,
+  new URL("./anime/18.webp", import.meta.url).href,
+  new URL("./anime/19.webp", import.meta.url).href,
+  new URL("./anime/20.webp", import.meta.url).href,
+  new URL("./anime/21.webp", import.meta.url).href,
+  new URL("./anime/22.webp", import.meta.url).href,
+  new URL("./anime/23.webp", import.meta.url).href,
+  new URL("./anime/24.webp", import.meta.url).href,
+  new URL("./anime/25.webp", import.meta.url).href,
+  new URL("./anime/26.webp", import.meta.url).href,
+  new URL("./anime/27.webp", import.meta.url).href,
+  new URL("./anime/28.webp", import.meta.url).href,
+  new URL("./anime/29.webp", import.meta.url).href,
+  new URL("./anime/30.webp", import.meta.url).href,
+  new URL("./anime/31.webp", import.meta.url).href,
+  new URL("./anime/32.webp", import.meta.url).href,
+  new URL("./anime/33.webp", import.meta.url).href,
+  new URL("./anime/34.webp", import.meta.url).href,
+  new URL("./anime/35.webp", import.meta.url).href,
+  new URL("./anime/36.webp", import.meta.url).href,
+  new URL("./anime/37.webp", import.meta.url).href,
+  new URL("./anime/38.webp", import.meta.url).href,
+  new URL("./anime/39.webp", import.meta.url).href,
+  new URL("./anime/40.webp", import.meta.url).href,
+  new URL("./anime/41.webp", import.meta.url).href,
+  new URL("./anime/42.webp", import.meta.url).href,
+  new URL("./anime/43.webp", import.meta.url).href,
+  new URL("./anime/44.webp", import.meta.url).href,
+  new URL("./anime/45.webp", import.meta.url).href,
+  new URL("./anime/46.webp", import.meta.url).href,
+  new URL("./anime/47.webp", import.meta.url).href,
+  new URL("./anime/48.webp", import.meta.url).href,
+  new URL("./anime/49.webp", import.meta.url).href,
+  new URL("./anime/50.webp", import.meta.url).href,
+  new URL("./anime/51.webp", import.meta.url).href,
+  new URL("./anime/52.webp", import.meta.url).href,
+  new URL("./anime/53.webp", import.meta.url).href,
+  new URL("./anime/54.webp", import.meta.url).href,
+  new URL("./anime/55.webp", import.meta.url).href,
+  new URL("./anime/56.webp", import.meta.url).href,
+  new URL("./anime/57.webp", import.meta.url).href,
+  new URL("./anime/58.webp", import.meta.url).href,
+  new URL("./anime/59.webp", import.meta.url).href,
+  new URL("./anime/60.webp", import.meta.url).href,
+  new URL("./anime/61.webp", import.meta.url).href,
+];
+
 /** 云 Agent 账号的默认形象: 账号 id 固定选一张, 与安卓 mascotIndex 同一个哈希; 不当人与 Agent 的头像兜底。 */
 export function mascotIndex(seed: string): number {
-  let h = FNV_OFFSET;
-  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), FNV_PRIME);
-  return (h >>> 0) % MASCOTS.length;
+  return fnv32(seed) % MASCOTS.length;
 }
 export const mascotOf = (seed: string): string => MASCOTS[mascotIndex(seed)]!;
 
@@ -52,20 +115,20 @@ const GLASS = "grid size-full place-items-center rounded-full bg-sem-text/[0.07]
 export type Face =
   /** 本站账号的人: photo 是账号头像 id, 没设画人形 */
   | { kind: "person"; photo: string | undefined }
-  /** Agent / 外接机器人: 有图画图, 认得品牌画品牌, 否则人形; brand 为 false 时不认品牌 (归进 其他 的产品, 同安卓 Face.Agent(null)) */
-  | { kind: "agent"; brand: ClientLike | string | boolean; photo?: string | null }
+  /** Agent / 外接机器人: 有图画图, 认得品牌画品牌, 否则按 seed (生成的种子或来源 id, 没给按名字) 画内置二次元头像; brand 为 false 时不认品牌 (归进 其他 的产品, 同安卓 Face.Agent(null)) */
+  | { kind: "agent"; brand: ClientLike | string | boolean; photo?: string | null; seed?: string }
   /** 工作区 / 项目 / 域 / 群: 有图画图 (icon 是自选图标引用, 协议 isIconRef), 没设画该类图形 */
   | { kind: "place"; place: PlaceKind; photo?: string | null; icon?: string | null }
   /** 会话: 数字群号按群, 其余 (单聊是服务端填的对方头像, 来源会话) 用会话资料上的头像, 没有画人形 */
   | { kind: "chat"; channel: string; photo: string | null | undefined }
-  /** 系统发送者与系统会话 (#859): 主人设的图 photo > 认得的品牌 brand (名字提示, 如发件人) > 来源图形 glyph (协议 senderLook 给的 lucide 名), 画在琉璃圆里 */
+  /** 系统发送者与系统会话 (#859): 主人设的图 photo > 认得的品牌 brand (名字提示, 如发件人) > 来源图形 glyph (协议 senderLook 给的图标名), 画在琉璃圆里 */
   | { kind: "system"; glyph: string; photo?: string | null; brand?: string }
-  /** 不是本站账号: 外站图片 src (GitHub 头像, 网站图标) 或主人给系统发送者设的图 photo; 没有画人形 */
-  | { kind: "other"; photo?: string | null; src?: string | null };
+  /** 不是本站账号: 外站图片 src (GitHub 头像, 网站图标) 或主人给系统发送者设的图 photo; brand 是按名字认品牌 (邮件发件方); 都没有画人形, 不套二次元头像 */
+  | { kind: "other"; photo?: string | null; src?: string | null; brand?: string };
 
-/** 切点 ui.sender.face 的结果 (协议 senderLook) 转成 Face: 来源图形画琉璃圆, 品牌画品牌, 认不出的来源画人形; 不在组件里按来源分支。hint 是认品牌用的名字 (发件人)。 */
+/** 切点 ui.sender.face 的结果 (协议 senderLook) 转成 Face: 来源图形画琉璃圆, 品牌画品牌, 认不出品牌的 Agent 按 seed 画二次元兜底 (#757), 认不出的来源画人形; 不在组件里按来源分支。hint 是认品牌用的名字 (发件人)。 */
 export function lookFace(look: SenderLook, hint?: string): Face {
-  if (look.kind === "agent") return { kind: "agent", brand: look.brand ?? false, photo: look.image };
+  if (look.kind === "agent") return { kind: "agent", brand: look.brand ?? false, photo: look.image, ...(look.seed ? { seed: look.seed } : {}) };
   if (look.kind === "system" && look.glyph) return { kind: "system", glyph: look.glyph, photo: look.image, ...(hint ? { brand: hint } : {}) };
   return { kind: "other", photo: look.image };
 }
@@ -135,17 +198,27 @@ function PlaceGlyph({ place, glyph, px }: { place: PlaceKind; glyph?: string; px
   );
 }
 
-/** 系统发送者没设图: 琉璃圆里的来源图形, 单色取前景色; 本端没有这个图形时画人形。 */
+/** 系统发送者没设图: 琉璃圆里的来源图形, 单色取前景色; 自绘图标 (协议 CUSTOM_GLYPHS, 如 FN_ICON 的 agent / github) 先查, 本端没有这个图形时画人形。 */
 function SystemGlyph({ glyph, px }: { glyph: string; px: number }) {
   const s = Math.round(px * GLYPH_RATIO);
+  const Custom = customIcon(glyph);
   return (
     <span data-avatar="system" data-glyph={glyph} className={GLASS}>
-      <DynamicIcon name={glyph as IconName} size={s} fallback={() => <User size={s} />} />
+      {Custom ? <Custom size={s} /> : <DynamicIcon name={glyph as IconName} size={s} fallback={() => <User size={s} />} />}
     </span>
   );
 }
 
-/** 人与认不出的 Agent 没图: 琉璃圆里的人形, 撑满外层 (KitAvatar, Agent 客户端图标共用)。 */
+/**
+ * Agent 没设头像的兜底 (#757, 切点 ui.avatar.fallback): 按种子选一张内置二次元头像, 撑满外层裁圆; 同一个种子两端是同一张。
+ * P4 落地前插件的皮按 data-point 认这一处, 选法只调协议 animeAvatarIndex。
+ */
+export function AnimeFace({ seed }: { seed: string }) {
+  const i = animeAvatarIndex(seed);
+  return <img data-avatar="anime" data-seed={seed} data-index={i} data-point={POINT_AVATAR_FALLBACK} src={ANIME_AVATARS[i]} alt="" aria-hidden draggable={false} className="block size-full rounded-full object-cover" />;
+}
+
+/** 人与非账号来源没图: 琉璃圆里的人形, 撑满外层 (KitAvatar, Agent 客户端图标共用)。 */
 export function FaceGlyph() {
   return (
     <span data-avatar="face" data-glyph={FACE_GLYPH} className={GLASS}>
@@ -176,8 +249,8 @@ export function KitAvatar({ face: who, name, size = "default", online, className
   const [broken, setBroken] = useState<string | null>(null);
   useEffect(() => setBroken(null), [real]);
   const photo = real && broken !== real ? real : null;
-  const hint = who.kind === "agent" || who.kind === "system" ? who.brand : undefined;
-  const brand = photo || place || hint === undefined ? null : brandFor(hint, name);
+  const brandKey = who.kind === "agent" || who.kind === "other" || who.kind === "system" ? who.brand : undefined;
+  const brand = photo || place || brandKey === undefined ? null : brandFor(brandKey, name);
   const face = photo ? (
     parts.mono ? (
       <MonoFace url={photo} px={px} />
@@ -190,6 +263,8 @@ export function KitAvatar({ face: who, name, size = "default", online, className
     <BrandFace id={brand} px={px} />
   ) : sys ? (
     <SystemGlyph glyph={sys} px={px} />
+  ) : who.kind === "agent" ? (
+    <AnimeFace seed={who.seed || name} />
   ) : (
     <FaceGlyph />
   );

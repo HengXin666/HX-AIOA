@@ -53,7 +53,7 @@
       "prefix": "#12 ",
       "title": "进度卡两端渲染",
       "state": {
-        "label": "在做",
+        "label": "工作中",
         "tone": "primary"
       },
       "series": 3,
@@ -274,7 +274,7 @@
       "prefix": "#636 ",
       "title": "派活进度卡",
       "state": {
-        "label": "在做",
+        "label": "工作中",
         "tone": "primary"
       },
       "series": 1,

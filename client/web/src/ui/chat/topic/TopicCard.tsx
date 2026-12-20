@@ -1,0 +1,58 @@
+import type { Topic } from "@hx-aioa/protocol";
+import { Button } from "@hx/ui/ui/button";
+import { ChevronRight } from "lucide-react";
+import { NavLink } from "../../../app/nav-link";
+import { useTopics } from "../../../core/topics";
+import { textOf, type Message } from "../../../core/chats";
+import { TOPIC_TONE, topicCount, topicFace, topicStatusText } from "../../../core/topic-model";
+import { KitAgentCard, KitRow, KitRowGroup } from "../../kit";
+import { shortTime } from "../../ChatList";
+import { topicHref, TOPIC_POINT, topicPeople, topicPeopleCount, topicWhen, WhoStack } from "./parts";
+
+/**
+ * 切点 ui.chat.topic.card 的 core (#832): 群流里的议题卡 (目标与现在, 参与者, 条数, 进入议题) 与结论卡 (结论, 看过程);
+ * 开议题时从群流收进来的消息折在卡底 ("N 条已收进议题, 展开"), 原消息不动。画成 KitAgentCard, 不画气泡。
+ */
+export function TopicCard({ m, topic: t, kind, folded }: { m: Message; topic: Topic; kind: "card" | "end"; folded: readonly Message[] }) {
+  useTopics();
+  const face = topicFace(t, kind);
+  const people = topicPeople(t, [m, ...folded]);
+  const status = kind === "end" ? (t.status === "open" ? "done" : t.status) : t.status;
+  return (
+    <div className="w-[26rem] max-w-full" data-point={TOPIC_POINT.card} data-topic={t.id} data-topic-kind={kind}>
+      <KitAgentCard
+        title={t.title}
+        state={{ label: topicStatusText(status), tone: TOPIC_TONE[status] }}
+        body={
+          <>
+            {face.lines.map((l) => (
+              <p key={l.label} className="line-clamp-3 text-sm text-muted-foreground">
+                {l.label}: <span className="text-foreground">{l.text}</span>
+              </p>
+            ))}
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <WhoStack room={t.room} people={people} />
+              <span className="min-w-0 truncate">
+                {topicCount(topicPeopleCount(t, people), t.count)}
+                {kind === "card" && t.status === "open" ? ` · ${topicWhen(t.last)}` : ""}
+              </span>
+              <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-info" asChild data-topic-go="">
+                <NavLink href={topicHref(t.room, t.id)}>
+                  {face.go}
+                  <ChevronRight />
+                </NavLink>
+              </Button>
+            </div>
+          </>
+        }
+        fold={kind === "card" && folded.length ? `${folded.length} 条已收进议题, 展开` : undefined}
+      >
+        <KitRowGroup empty={false}>
+          {folded.map((f) => (
+            <KitRow key={f.id} size="sm" title={textOf(f).split("\n")[0] ?? ""} sub={`${f.source.name} · ${shortTime(f.ts)}`} lines={1} />
+          ))}
+        </KitRowGroup>
+      </KitAgentCard>
+    </div>
+  );
+}

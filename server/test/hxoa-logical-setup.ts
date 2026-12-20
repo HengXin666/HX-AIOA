@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { PATH_CTX_WORKSPACES, type AgentWsList, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
+import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import { handleCtx } from "../src/ctx/route";
+import { CtxService } from "../src/ctx/service";
+import { ApiFail } from "../src/http";
+import { MAPPING_ROUTES } from "../src/hxoa/mapping-api";
+import { HxoaHub } from "../src/hxoa/plugin";
+import { hxoaHost } from "./hxoa-aspects";
+import { BASE as HUB, OWNER_UID, call, chatCore, memberWho } from "./chat-core";
+
+// #749 单测共用: 两台假 hxoad (本机, VPS), 项目 j:a 下的群 G1, 映射与外接令牌
+export const env = { TOKEN_SECRET: "s3cret" } as never;
+export const ADMIN = "hxadm_abcdefgh12345678";
+export const LOCAL = "https://l.example";
+export const VPS = "https://v.example";
+export const WS = "w:team";
+export const G1 = "1001";
+export const AIOA = { name: "HX-AIOA", remotes: [{ name: "origin", url: "https://github.com/HengXin666/HX-AIOA.git" }] };
+
+export type FakeWs = { id: string; name: string; path: string; remotes?: unknown };
+/** 两台假 hxoad (按地址分): down 的连不上; 建连接令牌回一次密钥; withRemotes 为假时模拟老版本不返回 remotes; online 里的令牌在 state 里标在线。 */
+export function fakeHosts(spaces: Record<string, FakeWs[]>) {
+  const live = new Map<string, { host: string; secret: string; ws: string }>();
+  const f = { down: new Set<string>(), stateFail: new Set<string>(), online: new Set<string>(), n: 0, live, withRemotes: true, onMint: null as null | (() => Promise<void>) };
+  const net = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const u = new URL(String(input));
+    const host = u.origin;
+    if (f.down.has(host)) throw new TypeError("fetch failed");
+    if (new Headers(init?.headers).get("Authorization") !== `Bearer ${ADMIN}`) return Response.json({ ok: false, error: "管理令牌无效" }, { status: 401 });
+    const k = `${init?.method ?? "GET"} ${u.pathname.replace("/v1/admin", "")}`;
+    if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.28.0", admin: "aioa", public_url: host });
+    const ws = (spaces[host] ?? []).map((w) => ({ ...w, ...(f.withRemotes ? {} : { remotes: undefined }), workers: true, exec: true, git: true, online: 0, tokens: [...live].filter(([, v]) => v.host === host && v.ws === w.id).map(([id]) => ({ id, label: "x", online: f.online.has(id), ops: 0 })) }));
+    if (k === "GET /state" && f.stateFail.has(host)) return Response.json({ ok: false, error: "忙" }, { status: 500 });
+    if (k === "GET /state") return Response.json({ ok: true, server: "hxoad/2.28.0", public_url: host, workspaces: ws });
+    const mint = /^POST \/workspaces\/(\w+)\/tokens$/.exec(k);
+    if (mint) {
+      await f.onMint?.();
+      const id = `t${++f.n}`;
+      const secret = `hx_conn_${id}_0123456789`;
+      live.set(id, { host, secret, ws: mint[1]! });
+      return Response.json({ ok: true, token: { id, label: "x", secret }, prompt: `hxoa --base ${host} --login ${secret}` });
+    }
+    const pr = /^GET \/tokens\/(\w+)\/prompt$/.exec(k);
+    if (pr) return Response.json({ ok: true, prompt: `在容器副本里干活\nhxoa --base ${host} --login ${live.get(pr[1]!)?.secret}` });
+    const del = /^DELETE \/tokens\/(\w+)$/.exec(k);
+    if (del) return live.delete(del[1]!) ? Response.json({ ok: true }) : Response.json({ ok: false, error: "没有这个令牌" }, { status: 404 });
+    return Response.json({ ok: false, error: "not found" }, { status: 404 });
+  };
+  return { f, net: net as typeof fetch };
+}
+
+export const proj = (id: string): Project => ({ id, workspace: WS, name: id, access: "invite", status: "active", createdBy: OWNER_UID, created: 1, ord: 0 });
+
+export async function setup(spaces: Record<string, FakeWs[]>, binds: { host: string; ws: string }[]) {
+  const t = chatCore(["u_pa", "u_in"]);
+  const ctx = new CtxService(t.sql, null, () => t.core);
+  const { f, net } = fakeHosts(spaces);
+  const hub = new HxoaHub(env, t.sql, OWNER_UID, net);
+  Object.assign(t.core, { ctx, config: { settings: async () => ({}) }, l2a: hxoaHost(hub, () => t.core) });
+  t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
+  for (const u of ["u_pa", "u_in"]) t.projects.joinWorkspace(WS, u, "member");
+  t.projects.ensureProject(proj("j:a"));
+  t.projects.joinProject("j:a", "u_pa", "admin");
+  t.projects.joinProject("j:a", "u_in", "member");
+  t.projects.place(G1, "j:a", 0);
+  const conn: Record<string, string> = {};
+  for (const [name, base] of [["本机", LOCAL], ["VPS", VPS]] as const) conn[base] = (await hub.of("u_pa").add({ name, base, token: ADMIN })).id;
+  const req = (uid: string, routes: typeof CTX_GRANT_ROUTES, method: string, path: string, body?: unknown) =>
+    call(t.core, routes, memberWho(uid), method, `/api/v1${path}`, body).catch((e: unknown) => {
+      if (e instanceof ApiFail) return { status: e.status, etag: null, body: { error: e.message } as Record<string, unknown> };
+      throw e;
+    });
+  const bind = async (list: { host: string; ws: string }[]) => assert.equal((await req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: list.map((b) => ({ conn: conn[b.host], ws: b.ws })) })).status, 200);
+  await bind(binds);
+  const issue = async (body: Record<string, unknown> = {}) => (await req("u_in", CTX_GRANT_ROUTES, "POST", "/ctx-grants", { kind: "cloud-user", product: "muse", scope: { kind: "room", channel: G1 }, perms: ["read", "listen", "send"], workspace: true, ...body })).body as unknown as CtxGrantIssued;
+  const list = async (token: string, q = "") => {
+    const url = new URL(HUB + PATH_CTX_WORKSPACES + q);
+    const res = await handleCtx(t.core, new Request(url, { headers: { Authorization: `Bearer ${token}` } }), url);
+    return { status: res.status, body: (await res.json()) as AgentWsList };
+  };
+  return { ...t, hub, f, conn, req, bind, issue, list };
+}
+
+export const SPACES = {
+  [LOCAL]: [
+    { id: "a1", path: "/home/hx/HX-AIOA", ...AIOA },
+    { id: "a2", name: "HX-Home", path: "/home/hx/HX-Home", remotes: ["git@github.com:HengXin666/HX-Home.git"] },
+  ],
+  [VPS]: [
+    { id: "b1", name: "aioa", path: "/root/ws/HX-AIOA", remotes: { origin: "git@github.com:hengxin666/hx-aioa.git" } },
+    { id: "b9", name: "别的仓", path: "/root/ws/other", remotes: ["https://github.com/x/other"] },
+  ],
+};
+export const BINDS = [
+  { host: LOCAL, ws: "a1" },
+  { host: LOCAL, ws: "a2" },
+];

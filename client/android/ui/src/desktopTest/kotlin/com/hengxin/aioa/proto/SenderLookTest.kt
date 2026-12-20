@@ -22,10 +22,10 @@ class SenderLookTest {
             if (input.has("place")) continue
             val got = SenderLook.of(
                 LucidePaths.all::containsKey, input.str("sid"), input.str("icon"), input.str("type"), input.str("channel"),
-                input.str("image"), input.str("brand"), input.optBoolean("agent"),
+                input.str("image"), input.str("brand"), input.optBoolean("agent"), input.str("seed"),
             )
             val out = c.getJSONObject("out")
-            assertEquals(SenderLook.Look(out.getString("kind"), out.str("glyph"), out.str("image"), out.str("brand")), got, c.getString("name"))
+            assertEquals(SenderLook.Look(out.getString("kind"), out.str("glyph"), out.str("image"), out.str("brand"), out.str("seed")), got, c.getString("name"))
         }
     }
 

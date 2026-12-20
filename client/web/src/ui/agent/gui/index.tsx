@@ -328,7 +328,7 @@ function Workbench({
                 <button
                   type="button"
                   aria-label="收起左栏"
-                  className="absolute inset-0 z-30 bg-black/40"
+                  className="absolute inset-0 z-30 bg-(--hx-overlay-bg)"
                   onClick={() => setSheet(false)}
                 />
                 <div className="absolute inset-y-0 left-0 z-40 shadow-float">

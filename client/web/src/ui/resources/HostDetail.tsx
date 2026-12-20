@@ -4,7 +4,7 @@ import { Button } from "@hx/ui/ui/button";
 import { Container, Copy, Info, LineChart, RefreshCw, Server, Settings2, SquareTerminal, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useUser } from "../../app/hooks";
-import { go, nav } from "../../app/router";
+import { go, link } from "../../app/router";
 import { LIVE_WINDOW_MS, LOCALE } from "../../core/constants";
 import { nameOf, resources, unitOf } from "../../core/resources";
 import { TimeSeries } from "../../charts/TimeSeries";
@@ -104,7 +104,7 @@ export function HostDetail({ subject, h, online, actions }: { subject: string; h
           <KitRowGroup empty={false}>
             <HostAutoUpdate h={h} />
             {online && h.info.shell && (
-              <KitRow title="Docker" media={<Container />} icon sub="按 compose 项目看容器, 日志与配置文件" onOpen={() => nav("res", "docker")} />
+              <KitRow title="Docker" media={<Container />} icon sub="按 compose 项目看容器, 日志与配置文件" href={link("res", "docker")} />
             )}
             {del && (
               <KitRow

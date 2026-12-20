@@ -7,14 +7,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.CheckItem
 import com.hengxin.aioa.kit.FlatSwitch
 import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.KitAvatarEdit
+import com.hengxin.aioa.kit.KitEntityHead
+import com.hengxin.aioa.kit.KitEntitySize
 import com.hengxin.aioa.kit.KitNotice
+import com.hengxin.aioa.kit.KitPicked
 import com.hengxin.aioa.kit.KitOverlay
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitRowGroup
@@ -31,6 +36,10 @@ private const val TARGET_SUB = "改目标会重置它的会话"
 private const val ACCOUNT = "接的账号"
 
 /** 群资料里我接入的 Agent 管理弹层的画法 (#641), 数据与动作由 App 侧 CtxBotManage 接。 */
+private const val AVATAR_LABEL = "Agent 头像"
+private const val AVATAR_HINT = "点头像看大图并更换, 长按直接换; 全群看到同一张"
+private const val AVATAR_RESET = "头像恢复默认"
+
 data class CtxBotManageData(
     val name: String,
     val kindTitle: String,
@@ -39,6 +48,10 @@ data class CtxBotManageData(
     val targets: List<ConnectTarget>,
     val target: CtxGrantTarget?,
     val archive: Boolean,
+    // 回复按信息流展示 (#710), 默认开
+    val feed: Boolean = true,
+    // 桥接且记了网关账号 (#811): 出 重置 一行
+    val canReset: Boolean = false,
 )
 
 @Composable
@@ -49,6 +62,12 @@ fun CtxBotManageView(
     onClose: () -> Unit,
     onPick: (CtxGrantTarget?) -> Unit,
     onFlip: (Boolean) -> Unit,
+    onFeed: (Boolean) -> Unit = {},
+    // 头像 (#711): face 是服务端解析好的画法, onAvatar 是接入人换图, onUnface 是恢复默认: 只在设过图 (face.avatar 有值) 时传, 没设图不出这个按钮
+    face: Face = Face.Agent(null),
+    onAvatar: (suspend (KitPicked) -> Unit)? = null,
+    onUnface: (() -> Unit)? = null,
+    onReset: () -> Unit = {},
 ) {
     val nameOf = { t: CtxGrantTarget ->
         data.targets.firstOrNull { it.target.gateway == t.gateway && it.target.agentId == t.agentId }
@@ -56,8 +75,11 @@ fun CtxBotManageView(
     }
     KitOverlay(onClose) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("管理${data.name}", Aioa.colors.text, 17, weight = FontWeight.SemiBold)
-            Text("${data.kindTitle} · ${data.issuer} 接入", Aioa.colors.textSecondary, 12)
+            // 开关点了即生效, 没有 "取消" (同 Web: 右上 ✕ + 底部 完成)
+            KitEntityHead("管理${data.name}", sub = "${data.kindTitle} · ${data.issuer} 接入", end = { HxButton(onClick = onClose, icon = "x", variant = HxButtonVariant.Ghost, size = HxButtonSize.IconSm) }) {
+                KitAvatarEdit(face, KitEntitySize.Card.face, AVATAR_LABEL, onSave = onAvatar, seed = data.name, badge = true)
+            }
+            if (onAvatar != null) Text(AVATAR_HINT, Aioa.colors.textSecondary, 12)
             KitRowGroup {
                 MenuRow(
                     title = ACCOUNT,
@@ -74,13 +96,20 @@ fun CtxBotManageView(
                         )
                     }
                 }
-                if (data.cloud) KitRow(AgentKinds.ARCHIVE, AgentKinds.ARCHIVE_SUB, subLines = 2, end = { FlatSwitch(data.archive, !busy) { onFlip(it) } })
+                if (data.cloud) KitRow(AgentKinds.ARCHIVE, AgentKinds.ARCHIVE_SUB, subLines = 2, end = { FlatSwitch(data.archive, !busy, Aioa.colors.info) { onFlip(it) } })
+                if (data.cloud) FeedReplyRow(data.feed, !busy, onFeed)
+                if (data.canReset) KitRow(AgentKinds.BRIDGE_RESET, AgentKinds.BRIDGE_RESET_SUB, subLines = 2, end = { HxButton(AgentKinds.BRIDGE_RESET, onClick = onReset, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, enabled = !busy) })
             }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                HxButton("取消", onClick = onClose, variant = HxButtonVariant.Secondary)
+                onUnface?.let { HxButton(AVATAR_RESET, onClick = it, variant = HxButtonVariant.Secondary, enabled = !busy) }
                 HxButton("完成", onClose)
             }
         }
     }
 }
+
+/** 回复按信息流展示 (#710): 用户触发的 Agent 管理弹层与定时巡群的设置页共用这一行, 点了即生效; 开态蓝轨 (同 Web SWITCH_ON)。 */
+@Composable
+fun FeedReplyRow(on: Boolean, enabled: Boolean, onFlip: (Boolean) -> Unit) =
+    KitRow(AgentKinds.FEED, AgentKinds.FEED_SUB, subLines = 2, end = { FlatSwitch(on, enabled, Aioa.colors.info) { onFlip(it) } })

@@ -63,7 +63,7 @@ export function TabStrip({ tabs, active, hosts, onNew, trailing }: { tabs: Tab[]
 function TabChip({ tab, active, over, onOver, onClose }: { tab: Tab; active: boolean; over: boolean; onOver: (id: string | null) => void; onClose: () => void }) {
   const s = useSession(tab.session);
   const [edit, setEdit] = useState(false);
-  const dot = s.status === "live" ? "bg-emerald-500" : s.status === "closed" ? "bg-muted-foreground/40" : "animate-pulse bg-amber-500";
+  const dot = s.status === "live" ? "bg-success" : s.status === "closed" ? "bg-muted-foreground/40" : "animate-pulse bg-warning";
   return (
     <div
       role="tab"

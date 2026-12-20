@@ -5,6 +5,7 @@ import { Textarea } from "@hx/ui/ui/textarea";
 import { ArrowDownWideNarrow, ChevronDown, CircleDot, ExternalLink, FolderGit2, Plus, RefreshCw, Search, Tag, UserRound } from "lucide-react";
 import { AnimatePresence, LayoutGroup, m } from "motion/react";
 import { spring } from "@hx/ui/motion";
+import { NavLink } from "../../../../app/nav-link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { kitToast } from "../../../kit/feedback";
 import { GIT_NET_TIMEOUT_MS } from "../../../../agentgui/constants";
@@ -77,16 +78,17 @@ export function IssuesPage({ host, focus }: { host: string; focus?: string }) {
     setCwd(d);
     go(null);
   };
-  const go = (n: number | null) => (location.hash = (n ? guiLink(ISSUES, String(n)) : guiLink(ISSUES)));
+  const hrefOf = (n: number | null) => (n ? guiLink(ISSUES, String(n)) : guiLink(ISSUES));
+  const go = (n: number | null) => (location.hash = hrefOf(n));
   const set = (p: Partial<IssueQuery>) => setQ((v) => ({ ...v, ...p }));
   const toggleLabel = (name: string, want = !q.labels.includes(name)) => set({ labels: want ? [...new Set([...q.labels, name])] : q.labels.filter((l) => l !== name) });
   const filtered = q.state !== DEFAULT_QUERY.state || q.involve !== "all" || q.labels.length > 0 || Boolean(q.search.trim());
   const shown = list?.filter((i) => matches(i, q.search)) ?? null;
 
   if (!on) return <p className="p-6 text-sm text-muted-foreground">{c.state === "ready" ? "探针版本旧, 在主机页重装或更新探针后可看 issue" : "正在连接主机"}</p>;
-  if (!here) return <KitQuiet size="page" action={<Button size="sm" variant="outline" onClick={() => (location.hash = guiLink())}>开一个会话</Button>}>这台主机上还没有项目目录, 先开一个会话</KitQuiet>;
+  if (!here) return <KitQuiet size="page" action={<Button asChild size="sm" variant="outline"><NavLink href={guiLink()}>开一个会话</NavLink></Button>}>这台主机上还没有项目目录, 先开一个会话</KitQuiet>;
 
-  const detail = open !== null && <IssueDetailView key={`${here}/${open}`} host={host} cwd={here} repo={repo?.repo ?? here} number={open} call={call} labels={labels} onBack={wide ? undefined : () => go(null)} onChanged={load} />;
+  const detail = open !== null && <IssueDetailView key={`${here}/${open}`} host={host} cwd={here} repo={repo?.repo ?? here} number={open} call={call} labels={labels} backHref={wide ? undefined : hrefOf(null)} onChanged={load} />;
   const listPane = (
     <div className="flex min-h-0 flex-col">
       <div className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background/95 p-3 backdrop-blur">
@@ -151,7 +153,7 @@ export function IssuesPage({ host, focus }: { host: string; focus?: string }) {
           <ul className="flex flex-col" aria-label="Issue 列表">
             <AnimatePresence initial={false}>
               {shown.map((i) => (
-                <IssueItem key={i.number} issue={i} active={i.number === open} onOpen={() => go(i.number)} />
+                <IssueItem key={i.number} issue={i} active={i.number === open} href={hrefOf(i.number)} />
               ))}
             </AnimatePresence>
           </ul>

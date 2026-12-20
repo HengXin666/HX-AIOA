@@ -1,0 +1,1 @@
+  - {{name}}{{#if host}} · {{host}}{{/if}}{{#if path}} · {{path}}{{/if}}{{#if note}}: {{note}}{{/if}}{{#if token}}, 登录 `{{#if profile}}HXOA_PROFILE={{profile}} {{/if}}hxoa --base {{base}} --login {{token}}`{{/if}}{{#if !token}}{{#if profile}}, `HXOA_PROFILE={{profile}}`{{/if}}{{/if}}

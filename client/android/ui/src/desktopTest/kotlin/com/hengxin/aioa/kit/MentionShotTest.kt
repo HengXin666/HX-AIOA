@@ -50,8 +50,9 @@ import com.hengxin.aioa.ui.chat.AgentChatView
 import com.hengxin.aioa.ui.chat.MentionDeliveryLine
 import com.hengxin.aioa.ui.chat.RailAgent
 import com.hengxin.aioa.ui.chat.RailAgentsView
+import com.hengxin.aioa.ui.chat.keepWords
 import com.hengxin.aioa.ui.chat.railQuotaFacts
-import com.hengxin.aioa.ui.groupinfo.botBrand
+import com.hengxin.aioa.ui.groupinfo.faceBrand
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,7 +75,9 @@ private val LIN = Who("lin", "林", WhoKind.Person, Color.Unspecified)
 private val GROK = Who("ctx:k1", "Grok", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.CLOUD_USER, "HX"))
 private val CLAUDE = Who("ctx:c1", "Claude Code", WhoKind.Agent, Color.Unspecified, role = AgentKinds.botTag(AgentKind.LOCAL, "小明"))
 private val BRAND = mapOf(GROK.id to ("grok" to AgentKind.CLOUD_USER), CLAUDE.id to ("claude" to AgentKind.LOCAL), "ctx:h1" to ("hark" to AgentKind.CLOUD_USER), "ctx:g1" to ("gemini" to AgentKind.LOCAL), "ctx:x1" to ("codex" to AgentKind.LOCAL))
-private fun brand(id: String, name: String) = BRAND[id]?.let { (p, k) -> botBrand(p, k, FEATURED, name, id) }
+// 同服务端切点 agent.face (#711): 只有单独展示的产品进 face
+private fun faceOf(id: String) = com.hengxin.aioa.proto.AgentFace(product = BRAND[id]?.first?.takeIf { it in FEATURED.local + FEATURED.cloud })
+private fun brand(id: String, @Suppress("UNUSED_PARAMETER") name: String) = faceBrand(faceOf(id))
 
 // 同协议 MENTION_REASON.waiting / .missed (服务端给原因, 两端只显示)
 // Grok 接了网关账号, 也是桥接 (#672): 它在群里回了, 状态是已回复
@@ -109,7 +112,7 @@ private val MEMBERS = listOf("HX" to "在线", "林" to "在线", "小明" to "5
 
 private data class MPick(val id: String, val name: String, val sub: String, val kind: MentionKind)
 // 候选: 只列收 @ 的 (AgentKinds.mentionable), 只读的 Codex 与没接入的 Gemini 不在; 备注写种类与谁接入
-private val PICKS = listOf(MPick("all", "全体成员", "${MEMBERS.size} 人", MentionKind.All), MPick("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.MODE_LABEL.getValue("readwrite")} · ${AgentKinds.CLOUD_NOTE}", MentionKind.Cloud)) +
+private val PICKS = listOf(MPick("all", "全体成员", "${MEMBERS.size} 人", MentionKind.All), MPick("agent:k1", POLL, AgentKinds.pollSub(true), MentionKind.Cloud)) +
     BOTS.filter { AgentKinds.mentionable(it.joined, it.canMention) }.map { MPick(it.id, it.name, "${AgentKinds.familyLabel(it.kind)} · ${AgentKinds.railTag(it.joined, it.canMention, it.mode)} · ${it.issuer} 接入", AgentKinds.mentionKind(it.kind)) } +
     MEMBERS.filter { it.first != ME.name }.map { (n, _) -> MPick("u_$n", n, AgentKinds.MEMBERS, MentionKind.Member) }
 
@@ -120,7 +123,12 @@ private val LIVE = PresenceLine.of(listOf("ctx:m1" to "小明的助手"), emptyL
 private const val NOW = 1_000_000L
 private val BRIDGE = "ctx:h1" to "Hark"
 private fun bridgeLine(w: CtxWork) = PresenceLine.of(listOf(BRIDGE, "ctx:m1" to "小明的助手"), emptyList(), mapOf(BRIDGE.first to w), NOW)!!
-private val BRIDGE_WORKING = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW + 1))
+private val BRIDGE_WORK = CtxWork(CtxWork.WORKING, due = NOW + 1, live = "正在执行 generate_image")
+private val BRIDGE_WORKING = bridgeLine(BRIDGE_WORK)
+// 输入框上方的工作轨 (#712, 同 App GroupRoomPage workRail / Web ChatAgentRail): Hark 写上游此刻在做什么, 小明的助手 (读写模式, 没有动态) 写工作中
+private val BRIDGE_RAIL = PresenceLine.rail(listOf(BRIDGE, "ctx:m1" to "小明的助手"), mapOf(BRIDGE.first to BRIDGE_WORK), NOW).let { w ->
+    ChatRail(w.map { Who(it.id, it.name, WhoKind.Agent, Color.Unspecified) }, w.joinToString(" · ") { it.text }, w.first().id)
+}
 private const val FAIL_REASON = "它回复出错 (超过 30 分钟仍未回完), 可以稍后再 @ 一次"
 private val BRIDGE_FAILED = bridgeLine(CtxWork(CtxWork.FAILED, FAIL_REASON))
 private val BRIDGE_TIMEOUT = bridgeLine(CtxWork(CtxWork.WORKING, due = NOW - 1))
@@ -155,8 +163,11 @@ private fun Picks() {
             items.forEach { p ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     KitAvatar(p.name, 32.dp, brand(p.id, p.name)?.let { Face.Agent(it) } ?: Face.Person(null))
-                    Box(Modifier.weight(1f)) { Text(p.name, c.text, 15, weight = FontWeight.Medium) }
-                    Text(p.sub, c.textSecondary, 12)
+                    // 同 App MentionItem (#754): 备注在名字下面按段换行, 不截掉 "即时收 @"
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, c.text, 15, weight = FontWeight.Medium)
+                        Text(keepWords(p.sub), c.textSecondary, 12, maxLines = 3)
+                    }
                 }
             }
         }
@@ -172,7 +183,7 @@ private const val ASK_HARK = "@Hark 登录页报错帮看下原因"
 private fun hark7(reason: String) = DELIVERY + ("m7" to listOf(MentionDelivery("ctx:h1", "Hark", MentionState.FAILED, reason)))
 
 @Composable
-private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY, swipe: Boolean = false) {
+private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<MentionDelivery>> = DELIVERY, swipe: Boolean = false, rail: ChatRail? = null) {
     val room = remember {
         ChatRoomState(ME) { "20:16" }.apply {
             (baseMsgs() + listOf(
@@ -189,7 +200,7 @@ private fun DeliveryRoom(status: String = LIVE, delivery: Map<String, List<Menti
     }
     // 左滑引用即 @ (#689, 同 App GroupHandler.onSwipe + replyTo 监听): 引用这条, 输入框带上 "@名字 "
     val h = remember { handler(if (swipe) { m -> room.replyTo = m; room.draft = "@${m.who.name} " } else null) { m -> delivery[m.id]?.let { items -> { MentionDeliveryLine(items, {}) } } } }
-    ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size)
+    ChatRoom(room, h, "HX-AIOA 反馈", count = MEMBERS.size, composerTop = { rail?.let { ChatWorkRail(it, {}) } })
 }
 
 @Composable
@@ -237,10 +248,23 @@ private val QUOTA = mapOf(
     "ctx:h1" to railQuotaFacts(null),
 )
 private const val SWIPE_ON = "看了, 主按钮左右间距差 4dp"
+// 定时巡群接了网关账号 (#754): @ 已转进它的任务对话, 弹层说明写对话名 (同 Web &mention 的构建机器人)
+private const val POLL_TASK = "每晚跑一遍构建并报结果"
+private const val ASK_POLL = "@构建机器人 今晚的构建先跑一遍"
+private val POLL_DONE = MentionDelivery("agent:k1", POLL, MentionState.DELIVERED)
+
+@Composable
+private fun PollSheet() {
+    val shape = RoundedCornerShape(Liuli.radius)
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = VEIL)))
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { SheetSurface(Modifier.fillMaxWidth().padding(8.dp).overlayGlass(shape, OverlayTier.sheet)) {
+        AgentChatView(POLL, AgentKinds.pollSub(true), POLL_DONE, onOpenFull = null, onClose = {}, note = MentionDeliveries.pollNote(POLL_TASK, true), quote = ASK_POLL)
+    } }
+}
 
 // 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
-private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, null, tag = AgentKinds.MODE_LABEL.getValue("readwrite"), poll = true)) +
-    BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, brand(it.id, it.name), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }, quota = QUOTA[it.id].orEmpty()) }
+private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, com.hengxin.aioa.proto.AgentFace(), tag = AgentKinds.pollAtNote(true), poll = true)) +
+    BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, faceOf(it.id), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }, quota = QUOTA[it.id].orEmpty()) }
 
 /** 成员页 (同 App RoomMembersPage): Agent 段在前, 再是一段群成员 (群主排前带身份标, 同 Web 右栏)。 */
 @Composable
@@ -282,7 +306,15 @@ class MentionShotTest {
 
     @Test fun 投递状态_亮色() = shot(false, "09-mention-delivery-light") { DeliveryRoom() }
 
-    @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING) }
+    // Multica 排法下自己发的 @ 的投递状态也靠右 (同 Web MentionDelivery.tsx 两种排法都 items-end)
+    @Test fun 投递状态_Multica靠右() = shot(true, "09-mention-delivery-multica", {
+        onNodeWithText(FAILED.line).assertExists()
+        // 短的一行 (等它来取) 才看得出左右: 靠右时 "@名字 · " 在屏幕右半边, 跟正文靠左时贴着正文左缘
+        val chip = onNodeWithText("@${WAITING.name} · ").fetchSemanticsNode().boundsInRoot
+        assertTrue(chip.left > W * SCALE / 2, "投递状态靠右, 不跟正文靠左: left=${chip.left}")
+    }) { CompositionLocalProvider(LocalChatLook provides ChatLook.Multica) { DeliveryRoom() } }
+
+    @Test fun 桥接工作中() = shot(true, "09-bridge-working", { onNodeWithText("Hark, 小明的助手 工作中").assertExists(); onNodeWithText("Hark: 正在执行 generate_image · 小明的助手 工作中").assertExists() }) { DeliveryRoom(BRIDGE_WORKING, rail = BRIDGE_RAIL) }
 
     @Test fun 桥接出错() = shot(true, "09-bridge-failed", { onNodeWithText("Hark 出错: $FAIL_REASON", substring = true).assertExists(); onNodeWithText("${MentionState.FAILED.label}: $FAIL_REASON", substring = true).assertExists() }) { DeliveryRoom(BRIDGE_FAILED, hark7(FAIL_REASON)) }
 
@@ -294,6 +326,8 @@ class MentionShotTest {
 
     @Test fun 临时对话_桥接() = shot(true, "09-agent-chat-bridge", { onNodeWithText(MentionDeliveries.GATEWAY_CHAT, substring = true).assertExists(); assertTrue(onAllNodesWithText(MentionState.REPLIED.label, substring = true).fetchSemanticsNodes().size >= 2) }) { DeliveryRoom(); AgentSheet(REPLIED, false, ASK_HARK) }
 
+    @Test fun 临时对话_定时巡群() = shot(true, "09-agent-chat-patrol", { onNodeWithText(MentionDeliveries.pollNote(POLL_TASK, true), substring = true).assertExists(); onAllNodesWithText(MentionDeliveries.GROUP_CHAT, substring = true).assertCountEquals(0) }) { DeliveryRoom(); PollSheet() }
+
     @Test fun 成员栏_额度_亮色() = shot(false, "09-rail-quota-light", { onNodeWithText("剩 72% · 00:00 刷新").assertExists(); onNodeWithText(QuotaLines.LOADING).assertExists() }) { MembersPage() }
 
     // 左滑引用 (#689, 切点 ui.chat.message.swipe): 拖到一半整行跟手, 右侧露出回复键; 松手后引用这条, 输入框带上 @
@@ -303,5 +337,5 @@ class MentionShotTest {
 
     @Test fun 左滑引用后_亮色() = shot(false, "09-swipe-quoted-light", { onNodeWithText(SWIPE_ON, substring = true).performTouchInput { down(center); moveBy(Offset(-24f, 0f)); moveBy(Offset(-180f, 0f)); up() }; mainClock.advanceTimeBy(SETTLE_MS) }) { DeliveryRoom(swipe = true) }
 
-    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); assertTrue(RAIL.none { r -> (AgentKinds.MODE_LABEL.values + AgentKinds.NOT_JOINED).any { it in r.sub } }, "次行不写模式, 只在胶囊 (#674)"); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
+    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); assertTrue(RAIL.none { r -> (AgentKinds.MODE_LABEL.values + AgentKinds.NOT_JOINED).any { it in r.sub } }, "次行不写模式, 只在胶囊 (#674)"); onNodeWithText(POLL).assertExists(); onNodeWithText(AgentKinds.POLL_AT_NOW).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
 }

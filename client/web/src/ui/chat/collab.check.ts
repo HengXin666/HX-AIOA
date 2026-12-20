@@ -1,7 +1,7 @@
 // 群内 Agent 协作纯逻辑自测 (#351): node --import tsx client/web/src/ui/chat/collab.check.ts (不进应用包)
 import { MENTION_REASON, ctxAgentMode, ctxBotMentionable, ctxBotTag, pollListening, type CtxAgentMode, type CtxGrantTarget, type CtxPerm } from "@hx-aioa/protocol";
 import { MOCK_BOTS } from "../../core/projects-mock";
-import { readersLine, typingLine } from "./bot-presence";
+import { readersLine, typingLine, workRail } from "./bot-presence";
 import { AGENTS_LABEL, flatten, groupCandidates, MEMBERS_LABEL, type Candidate } from "./mention-groups";
 import { backspaceTag, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagRanges, typedQuery, typedTags } from "./quote-mention";
 
@@ -45,14 +45,19 @@ ok(typingLine([hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout}`, "到�
 ok(typingLine([{ id: "ctx:ctx_hk1", name: "Hark", work: { state: "failed", reason: "网关没送到" } }, { id: "user:u_xh", name: "小红" }], 0) === "Hark 出错: 网关没送到 · 小红 正在输入", "出错带原因");
 ok(typingLine([{ id: "ctx:ctx_xm01", name: "小明的助手" }, hark], 1000) === `Hark 超时: ${MENTION_REASON.timeout} · 小明的助手 工作中`, "出错与超时排在工作中前面");
 ok(typingLine([]) === "", "没人时为空");
-ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 颁发), 小红的 Codex (本地 Agent, 小红 颁发) 在读", "在读列全部本地 Agent, 带颁发者");
+// 工作轨 (#712): 工作中的 Agent 进轨, 文字是服务端给的动态; 状态行只留出错, 超时与人
+const busy = { id: "ctx:ctx_hk1", name: "Hark", work: { state: "working" as const, live: "正在执行 web_search" } };
+ok(JSON.stringify(workRail([busy, { id: "ctx:ctx_xm01", name: "小明的助手" }, { id: "user:u_xh", name: "小红" }], 0).map((r) => r.text)) === JSON.stringify(["Hark: 正在执行 web_search", "小明的助手 工作中"]), "轨上写它在做什么, 没有动态写工作中, 人不进轨");
+ok(typingLine([busy, { id: "ctx:ctx_f", name: "坏的", work: { state: "failed", reason: "网关没送到" } }, { id: "user:u_xh", name: "小红" }], 0, true) === "坏的 出错: 网关没送到 · 小红 正在输入", "有轨时状态行不重复工作中");
+ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 接入), 小红的 Codex (本地 Agent, 小红 接入) 在读", "在读列全部本地 Agent, 带接入人 (#711 同安卓)");
 ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不写");
+ok(readersLine([{ ...MOCK_BOTS[0]!, topic: 3 }]) === "小明的助手 (议题 #3, 本地 Agent, 小明 接入) 在读", "议题范围的写出议题号 (#844)");
 
 // @ 选择器分组
 const u = (id: string, name: string): Candidate => ({ id, name, kind: "user" });
 const users = [u("u_xm", "小明"), u("u_xh", "小红"), u("u_zy", "张宇")];
 const head: Candidate[] = [{ id: "all", name: "全体", kind: "all" }, { id: "agent:k1", name: "构建机器人", kind: "agent" }];
-const bots: Candidate[] = MOCK_BOTS.filter(ctxBotMentionable).map((b) => ({ id: b.id, name: b.name, kind: "bot" }));
+const bots: Candidate[] = MOCK_BOTS.filter((b) => ctxBotMentionable(b)).map((b) => ({ id: b.id, name: b.name, kind: "bot" }));
 // #661: 只列本群, 三段 全体 / Agent / 群成员, 不按工作区分, 同一个人只出现一次
 const g = groupCandidates({ head, bots, users: [...users, u("u_xm", "小明")] }, "");
 ok(AGENTS_LABEL === "Agent", "Agent 段不叫云 Agent: 本地 Agent 也在这段");
@@ -74,7 +79,7 @@ const grant = (perms: CtxPerm[], target?: CtxGrantTarget) => ({ perms, triggers:
 ok(ctxAgentMode(grant(["read"], { gateway: "g", agentId: "a" })) === "bridge" && ctxAgentMode(grant(["read", "listen", "send"])) === "readwrite" && ctxAgentMode(grant(["read"])) === "readonly", "三种模式按接入方式推断, 旧网关令牌就是桥接");
 ok(!ctxBotMentionable(bot(true, false)) && ctxBotTag(bot(true, false)) === "只读", "只读的不进候选, 右栏标只读");
 ok(!ctxBotMentionable(bot(false, true)) && ctxBotTag(bot(false, true)) === "未接入", "没接入的不进候选, 右栏标未接入");
-ok(MOCK_BOTS.filter(ctxBotMentionable).length + MOCK_BOTS.filter((b) => b.joined && ctxBotTag(b) === "只读").length === MOCK_BOTS.length, "右栏 = 候选 + 只读, 不漏人");
+ok(MOCK_BOTS.filter((b) => ctxBotMentionable(b)).length + MOCK_BOTS.filter((b) => b.joined && ctxBotTag(b) === "只读").length === MOCK_BOTS.length, "右栏 = 候选 + 只读, 不漏人");
 ok(pollListening({ name: "构建机器人" }, [{ name: "构建机器人" }]) && !pollListening({ name: "构建机器人" }, [{ name: "Claude Code" }]), "定时巡群按名字认在听");
 
 // @ 实体 (#661): 含空格的名字整段算一个, 退格整删, 光标进不去, 手打也认
@@ -88,5 +93,14 @@ ok(typedTags("@Claude Code 看下 @Hark", [{ id: "ctx:c", name: "Claude Code" },
 ok(typedQuery("问 @Hark ", ["Hark 2", "Codex"]) === "Hark ", "候选名以它开头时可以带空格");
 ok(typedQuery("问 @Hark 看", ["Hark 2"]) === null, "对不上候选就收起");
 ok(typedQuery("问 @Co", ["Codex"]) === "Co", "普通的照旧");
+ok(typedQuery("你好@", []) === "", "紧跟中文也弹 (#801)");
+ok(typedQuery("@小明 和@Co", ["Codex"]) === "Co", "连续 @ 第二个人 (#801)");
+ok(typedQuery("你好，@", []) === "", "紧跟标点也弹 (#801)");
+ok(typedQuery("问＠", []) === "", "全角 ＠ 也弹 (#801)");
+ok(typedQuery("发到 a@b", []) === null, "邮箱不弹 (#801)");
+// 议题范围 (#844): 只进它那个议题的候选, 群流与别的议题不列; 群级的照旧哪里都列
+const inTopic = { ...bot(true, true), topic: 7 };
+ok(!ctxBotMentionable(inTopic) && ctxBotMentionable(inTopic, 7) && !ctxBotMentionable(inTopic, 8), "议题 Agent 只在它的议题里进候选");
+ok(ctxBotMentionable(bot(true, true), 7), "群级 Agent 在议题里照旧进候选");
 
 console.log(`collab.check: ${n} 条通过`);

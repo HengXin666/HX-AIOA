@@ -54,11 +54,12 @@ data class HxPalette(
     val sidebarAccentForeground: Color,
     val sidebarBorder: Color,
     val sidebarRing: Color,
+    val hxOverlayBg: Color,
 )
 
-/** HX-UI 2.19.0, 皮肤 ink。 */
+/** HX-UI 2.23.0, 皮肤 ink。 */
 object HxUi {
-    const val VERSION = "2.19.0"
+    const val VERSION = "2.23.0"
     const val SKIN = "ink"
     val light = HxPalette(
         background = Color(0xFFFFFFFF),
@@ -105,6 +106,7 @@ object HxUi {
         sidebarAccentForeground = Color(0xFF0D0D0D),
         sidebarBorder = Color(0xFFE4E4E4),
         sidebarRing = Color(0xFFB4B4B4),
+        hxOverlayBg = Color(0x80000000),
     )
     val dark = HxPalette(
         background = Color(0xFF000000),
@@ -151,6 +153,7 @@ object HxUi {
         sidebarAccentForeground = Color(0xFFFFFFFF),
         sidebarBorder = Color(0xFF373737),
         sidebarRing = Color(0xFF4D4D4D),
+        hxOverlayBg = Color(0x80000000),
     )
     object Radius {
         val sm = 8.dp

@@ -6,10 +6,10 @@ import type { Tone } from "./util";
 
 // 状态小标签 (#187): 不要描边徽章, 用淡底色 + 同色字 + 小图标, 深浅色都清楚
 const TONE: Record<Tone, string> = {
-  success: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  info: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
-  warning: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  destructive: "bg-red-500/10 text-red-600 dark:text-red-400",
+  success: "bg-success/10 text-success",
+  info: "bg-info/10 text-info",
+  warning: "bg-warning/10 text-warning",
+  destructive: "bg-destructive/10 text-destructive",
   muted: "bg-muted text-muted-foreground",
 };
 

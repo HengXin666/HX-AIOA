@@ -6,7 +6,8 @@ const { HXOA_HOME_SINCE, HXOA_PLUGIN, HXOA_KIND_AGENT, hxoaAtLeast, hxoaHomeChoi
 const { HxoaHub } = await import("../src/hxoa/plugin");
 const { renderHxoa } = await import("../src/hxoa/view");
 const { actHxoa } = await import("../src/hxoa/view-act");
-const { toState, dropSecrets, reachTook, PROBE_MS } = await import("../src/hxoa/service");
+const { dropSecrets, reachTook, PROBE_MS } = await import("../src/hxoa/service");
+const { toState } = await import("../src/hxoa/wire");
 const { expectView } = await import("./expect-view");
 const OWNER = "u-owner";
 const hxoa = (sql: SqlStorage, uid = OWNER) => new HxoaHub(env, sql, OWNER).of(uid);

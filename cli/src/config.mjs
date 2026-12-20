@@ -42,7 +42,7 @@ export const dataDir = DIR;
 
 export function loadState() {
   const s = readJson(STATE);
-  return { heads: s.heads ?? {}, last: s.last ?? 0, until: s.until ?? 0, round: s.round ?? null };
+  return { heads: s.heads ?? {}, last: s.last ?? 0, until: s.until ?? 0, round: s.round ?? null, feedback: s.feedback ?? {}, hxoa: s.hxoa ?? 0 };
 }
 
 /** watch --window 的截止时间 (ms): 跨多次调用累计等待, 0 清掉。 */
@@ -59,6 +59,18 @@ export function saveRound(round) {
   if (round) s.round = round;
   else delete s.round;
   writeJson(STATE, s);
+}
+
+/** feedback --new 的游标: 按 服务地址|群 存, 只在打印之后前进。 */
+export function saveFeedbackCursor(key, cursor) {
+  const s = readJson(STATE);
+  s.feedback = { ...(s.feedback ?? {}), [key]: String(cursor) };
+  writeJson(STATE, s);
+}
+
+/** 已通知过 hxoa 的最大 seq (#734), 同一条重复交付不再通知。 */
+export function saveHxoaSeq(seq) {
+  writeJson(STATE, { ...readJson(STATE), hxoa: seq });
 }
 
 /** 记下读到的位置: 每个群一个 head, last 为见过的最大 seq (长连补发用)。 */

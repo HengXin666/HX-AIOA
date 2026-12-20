@@ -29,6 +29,9 @@ import com.hengxin.aioa.ui.chat.GroupRoomPage
 internal val PAD = 12.dp
 private const val BACK_ROTATE = 90f
 
+/** 消息栏当前在看什么: 群的消息 / 群设置 / 议题列表 (#833)。 */
+enum class ChatPage { CHAT, SETTINGS, TOPICS }
+
 /** 消息栏: 群列表 / 收藏 / 某个群的消息 / 群设置。 */
 @Composable
 fun ChatScreen(model: ChatModel, onOpenPlugins: () -> Unit = {}) {
@@ -46,6 +49,17 @@ fun ChatScreen(model: ChatModel, onOpenPlugins: () -> Unit = {}) {
     if (g.page == ChatPage.SETTINGS) {
         BackHandler { g.page = ChatPage.CHAT }
         KeepState("chat:set:$open") { GroupSettingsPage(model, open, { g.page = ChatPage.CHAT }, onOpenPlugins) }
+        return
+    }
+    // 议题 (#833): 列表与议题内页都是群里的整页; 内页盖在来处上 (从列表进的返回回列表, 从群流进的回群聊)
+    g.topics.openIn(open)?.let { id ->
+        BackHandler { g.topics.close() }
+        com.hengxin.aioa.ui.chat.TopicRoomPage(model, open, id)
+        return
+    }
+    if (g.page == ChatPage.TOPICS) {
+        BackHandler { g.page = ChatPage.CHAT }
+        KeepState("chat:topics:$open") { com.hengxin.aioa.ui.chat.TopicListPage(model, open, { g.page = ChatPage.CHAT }, onOpened = {}) }
         return
     }
     BackHandler { g.close() }

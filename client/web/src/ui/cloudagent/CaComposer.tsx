@@ -12,6 +12,8 @@ const DRAFT = "aioa.cadraft.";
 type Props = {
   // 接入|账号|会话; 换会话时由父组件用 key 重建
   draftKey: string;
+  gateway: string;
+  accountId: string;
   agent: string;
   session: string;
   reply: CaQuote | null;
@@ -25,10 +27,10 @@ type Props = {
 
 /**
  * 云 Agent 的输入框: 群聊同款 (chat-view/ChatInput: 引用条, Enter 发送, Shift+Enter 换行, Esc 取消引用, 草稿存本地)。
- * 云 Agent 特有: 运行中照样能发 (插话); 输入框空时发送键换成停止键; 下方一排是本机工作区 (hxoa)。
+ * 云 Agent 特有: 运行中照样能发 (插话); 输入框空时发送键换成停止键; 下方一排是工作区授权 (hxoa, #749)。
  * 附件: 上游 REST 不收附件, + 菜单里的 "上传附件" 只提示 "云端暂不支持上传" (与安卓一致)。
  */
-export function CaComposer({ draftKey, agent, session, reply, onClearReply, busy, stopping, onStop, onSend }: Props) {
+export function CaComposer({ draftKey, gateway, accountId, agent, session, reply, onClearReply, busy, stopping, onStop, onSend }: Props) {
   const [draft, setDraft] = useDraft(DRAFT + draftKey);
   const idle = !draft.trim();
   const send = () => {
@@ -55,7 +57,7 @@ export function CaComposer({ draftKey, agent, session, reply, onClearReply, busy
         ) : undefined
       }
       extras={[{ id: "attach", label: "上传附件", icon: <Paperclip />, run: () => kitToast(TXT_CA_NO_UPLOAD) }]}
-      toolbar={<HxoaLink agent={agent} onPrompt={(p) => setDraft(draft ? `${draft}\n\n${p}` : p)} />}
+      toolbar={<HxoaLink gateway={gateway} accountId={accountId} agent={agent} onPrompt={(p) => setDraft(draft ? `${draft}\n\n${p}` : p)} />}
     />
   );
 }

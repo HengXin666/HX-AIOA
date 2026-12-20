@@ -11,12 +11,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.kit.KitConfirm
-import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.GlassGlyph
 import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
-import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.proto.AgentKinds
@@ -29,7 +27,6 @@ import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.proto.CtxRoomBots
 import com.hengxin.aioa.ui.cloudagent.CloudAgentApi
 import com.hengxin.aioa.ui.cloudagent.quotaLabel
-import com.hengxin.aioa.ui.groupinfo.botBrand
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.ui.groupinfo.AgentJoins
 import com.hengxin.aioa.ui.groupinfo.GiSection
@@ -41,7 +38,7 @@ private val FACE = 40.dp
  * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
  */
 @Composable
-fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, pollRows: @Composable (List<CtxPollAgent>) -> Unit = {}) {
+fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, onFace: ((String, String) -> Unit)? = null, pollRows: @Composable (List<CtxPollAgent>) -> Unit = {}) {
     val context = LocalContext.current
     val api = remember { CtxApi(context.applicationContext) }
     var ended by remember { mutableIntStateOf(0) }
@@ -51,7 +48,6 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
     val room by produceState<CtxRoomBots?>(null, group, off, key, ended, changed, AgentJoins.version) {
         value = api.room(group).getOrNull()
     }
-    val featured = room?.featured
     val list = if (off) emptyList() else room?.bots.orEmpty()
     // 群资料行与 "接的账号" 共用同一张网关 / Agent 名字表 (#641): 有行接了账号才读, 读不到就省略
     val needTargets = managing != null || list.any { it.target != null }
@@ -84,9 +80,11 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
             KitRow(
                 b.name, AgentKinds.railSub(b.kind, b.issuer.name) + targetNameOf(b)?.let { " · $it" }.orEmpty(),
                 tags = listOf(KitTag(AgentKinds.railTag(b.joined, b.canMention, b.mode))),
-                lead = { KitAvatar(b.id, FACE, Face.Agent(featured?.let { botBrand(b.product, b.kind, it, b.name, b.id) })) },
+                lead = { com.hengxin.aioa.ui.chat.AgentFaceAvatar(b.id, b.face, FACE) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
                 onClick = if (mine) ({ managing = b }) else null,
+                // 切点 ui.agent.face (#745 #747, 同 Web 群资料行右键): 群主长按 改名与头像, 存服务端发送者资料
+                onLong = onFace?.let { f -> { f(com.hengxin.aioa.proto.Ctx.sourceId(b.id), b.name) } },
             )
         }
     }
@@ -96,7 +94,8 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, p
             ended++
         }, { ending = null }, description = "它马上读不到这个群, 也发不了消息", action = "结束", danger = true)
     }
-    managing?.let { b ->
-        CtxBotManage(b, targets.values.toList(), onClose = { managing = null }, onChanged = { changed++ })
+    // 改完 (如换头像, #711) 用重读后的那一行, 弹层里跟着换
+    managing?.let { m ->
+        CtxBotManage(list.firstOrNull { it.id == m.id } ?: m, targets.values.toList(), onClose = { managing = null }, onChanged = { changed++ })
     }
 }

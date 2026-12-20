@@ -1,0 +1,177 @@
+{
+  "$comment": "CF 额度评审 (#767) 的唯一规则表: tools/cf-gate.mjs (CI 必需检查 cf-gate) 与 tools/cf-review.mjs (评审草稿) 都只读这里",
+  "metrics": [
+    {
+      "key": "workerRequests",
+      "name": "Worker 请求",
+      "quota": 100000
+    },
+    {
+      "key": "doRequests",
+      "name": "DO 请求",
+      "quota": 100000
+    },
+    {
+      "key": "doDuration",
+      "name": "DO 时长 (GB-s)",
+      "quota": 13000
+    },
+    {
+      "key": "doRowsRead",
+      "name": "DO 行读取",
+      "quota": 5000000
+    },
+    {
+      "key": "doRowsWritten",
+      "name": "DO 行写入",
+      "quota": 100000
+    },
+    {
+      "key": "d1RowsRead",
+      "name": "D1 行读取",
+      "quota": 5000000
+    },
+    {
+      "key": "d1RowsWritten",
+      "name": "D1 行写入",
+      "quota": 100000
+    },
+    {
+      "key": "kvReads",
+      "name": "KV 读取",
+      "quota": 100000
+    },
+    {
+      "key": "kvWrites",
+      "name": "KV 写删列",
+      "quota": 1000
+    }
+  ],
+  "skip": [
+    "**/*.md",
+    "docs/**",
+    "**/AGENTS.md",
+    "server/test/**",
+    "**/*.test.ts",
+    "**/*.test.mts",
+    "**/*.check.ts",
+    "**/*.check.tsx",
+    "**/*.harness.tsx",
+    "**/*-mock.ts",
+    "**/*.css",
+    "server/src/prompts/defaults.ts",
+    "client/android/**/src/test/**",
+    "client/android/**/src/desktopTest/**",
+    "client/android/**/src/androidTest/**",
+    "client/android/**/res/**",
+    "client/android/**/src/pages/**",
+    "client/android/**/src/pvjson/**"
+  ],
+  "surfaces": [
+    {
+      "glob": "server/src/**",
+      "why": "Worker 与 Durable Object 代码: 每个请求, 每次唤醒, 每条 WS 消息都计费"
+    },
+    {
+      "glob": "server/wrangler.toml",
+      "why": "Worker 配置: 绑定, cron, 路由, DO 迁移"
+    },
+    {
+      "glob": "server/package.json",
+      "why": "服务端依赖与构建"
+    }
+  ],
+  "clients": {
+    "globs": ["client/web/src/**", "client/android/**/*.kt", "cli/src/**", "tools/probe*.mjs", "plugins/**/*.ts", "plugins/**/*.mjs"],
+    "why": "客户端连服务端: 每次请求, 轮询, 重连都落到 Worker / DO 上",
+    "patterns": [
+      {
+        "id": "fetch",
+        "re": "\\bfetch\\s*\\(|/api/v1/"
+      },
+      {
+        "id": "websocket",
+        "re": "new WebSocket\\s*\\(|newWebSocket\\s*\\(|EventSource\\s*\\("
+      },
+      {
+        "id": "timer",
+        "re": "setInterval\\s*\\(|scheduleAtFixedRate|PeriodicWorkRequest|while\\s*\\(\\s*(true|isActive)\\s*\\)"
+      },
+      {
+        "id": "retry",
+        "re": "(?i)\\b(re-?connect\\w*|retry\\w*|poll\\w*)\\b"
+      },
+      {
+        "id": "http",
+        "re": "\\.newCall\\s*\\(|Request\\.Builder\\s*\\("
+      }
+    ]
+  },
+  "risks": [
+    {
+      "id": "sqlite-master",
+      "re": "sqlite_master",
+      "why": "扫整张 schema 表, 放在唤醒路径上每次唤醒都算一遍行读取 (#701 / #764)",
+      "fix": "判断表在不在用 pragma_table_info('x'), 迁移先查标记再跑"
+    },
+    {
+      "id": "wake-query",
+      "re": "\\.exec\\s*[<(]|\\.migrate\\w*\\s*\\(|\\bSELECT\\b",
+      "context": "constructor\\s*\\(|blockConcurrencyWhile",
+      "why": "DO 每次唤醒都跑构造函数, 这里的查询按唤醒次数乘",
+      "fix": "构造函数里不放随数据量变大的查询; 一次性迁移先查标记, 其余惰性到第一次用时"
+    },
+    {
+      "id": "full-scan",
+      "re": "(?i)\\bSELECT\\b(?![^\\n]*\\b(WHERE|LIMIT)\\b)[^\\n]*\\bFROM\\b",
+      "why": "没有 WHERE / LIMIT 的 SELECT 每次读整张表, 行读取随数据量涨",
+      "fix": "加条件或 LIMIT, 或同一次唤醒内放内存"
+    },
+    {
+      "id": "message-write",
+      "re": "(?i)storage\\.put\\s*\\(|\\b(INSERT|UPDATE|REPLACE)\\b",
+      "context": "webSocketMessage|onMessage|on\\(\\s*[\"']message|addEventListener\\(\\s*[\"']message",
+      "why": "每条 WS 消息写一次存储, 行写入按消息数乘 (免费 10 万 / 天)",
+      "fix": "没变不写, 合并到批量或放内存, 只记必要的那一行"
+    },
+    {
+      "id": "short-alarm",
+      "re": "setAlarm\\s*\\(\\s*Date\\.now\\(\\)\\s*\\+\\s*\\d{1,4}\\b",
+      "why": "10 秒内的 alarm 让 DO 一直醒着: 每次是一次 DO 请求, 还计 DO 时长",
+      "fix": "拉长间隔, 或改成有事件时才排 alarm"
+    },
+    {
+      "id": "interval-poll",
+      "re": "setInterval\\s*\\(|scheduleAtFixedRate|PeriodicWorkRequest",
+      "why": "定时轮询的请求数 = 在线端数 × 频率; 服务端 DO 里的定时器还让 DO 不能休眠",
+      "fix": "改成服务端推送 (长连接帧), 或拉长间隔并在后台 / 隐藏时停"
+    },
+    {
+      "id": "loop-delay",
+      "re": "while\\s*\\(\\s*(true|isActive)\\s*\\)",
+      "context": "delay\\s*\\(",
+      "why": "协程里 while + delay 就是轮询, 次数 = 在线端数 × 频率",
+      "fix": "改成长连接推送, 或拉长间隔并在后台停"
+    },
+    {
+      "id": "reconnect-no-backoff",
+      "re": "(?i)re-?connect\\w*\\s*\\(|new WebSocket\\s*\\(|newWebSocket\\s*\\(",
+      "context": "(?i)onclose|onfailure|onclosed|onerror|addEventListener\\(\\s*[\"']close",
+      "unless": "(?i)backoff|jitter|退避|Math\\.min\\(|\\*\\s*2\\b|shl\\s*1|retryDelay|delayMs\\s*\\*",
+      "why": "断线立刻重连没有退避, 服务端出错时所有端一起刷 Worker 请求与 DO 唤醒",
+      "fix": "指数退避加抖动, 设上限"
+    },
+    {
+      "id": "kv-write",
+      "re": "\\b\\w*(KV|Kv|kv)\\w*\\.(put|delete|list)\\s*\\(",
+      "why": "KV 写, 删, 列各只有 1,000 次 / 天 (全账号)",
+      "fix": "改存 DO SQLite, 或先比较没变不写"
+    },
+    {
+      "id": "cron",
+      "re": "^\\s*crons\\s*=|\"crons\"\\s*:",
+      "why": "每次 cron 触发是一次 Worker 请求, 多半还唤醒 Hub",
+      "fix": "并进已有的 */30 cron (Hub.halfHourly), 不新开触发"
+    }
+  ]
+}

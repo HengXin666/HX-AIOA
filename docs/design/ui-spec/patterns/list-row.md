@@ -14,20 +14,21 @@
 - 次行: 灰色小字, 默认 1 行 (说明类给 2 到 3 行); 数据行可换成一排小事实 `facts`。
 - 右侧当前值: 设置项是灰色的当前选择 ("跟随系统", "90 天"); 数据行是带语气色的数值 (tone)。
 - 标签 badges / tags: 状态 ("已过期", "在听", 身份), 至多两个; 行尾有 › 时标签与当前值同一行, 排在 › 前 (两端一致)。样式两端同一种胶囊 (#600): 中性描边, 正文色字, 语义色只在字前的圆点上 (Web HX-UI `Badge variant="outline" dot`, 安卓 `KitTagChip`); 状态已在胶囊里时次行不再写一遍 (如 "在听" 不在次行写 "正在监听")。
-- 尾部 actions: 开关, ⋯ 菜单, 少量图标按钮; 设置页常显, 列表里悬停才出 (Web `reveal="hover"`)。例外 (#612): 插件界面的行写了 `row.pin` 时, 至多 3 个操作常显, 位置按端: Web 在行尾 (`actions`), 安卓在行下 (`below`, 手机宽度放不下一排); 一律中性小按钮, 危险的先 `KitConfirm`; 这种行不再就地展开 (两端都不画 ⌄, 协议拒收 pin 行再带 `detail` / `links` / `toggle`), 所以仍是一行一种点法; 用于对齐 hxoa 本机面板的令牌行 (连接提示 / 合并 / 删除), 别的行仍收进点开或 ⋯。切点 `ui.pview.row.pin`。
+- 尾部 actions: 开关, ⋯ 菜单, 少量图标按钮; 设置页常显, 列表里悬停才出 (Web `reveal="hover"`); 行右侧有状态标签又要悬停 ⋯ 时用 `reveal="swap"` (⋯ 悬停时盖在标签位置, 平时不占位, 标签与别的行同一列, 如右栏 Agent 行)。例外 (#612): 插件界面的行写了 `row.pin` 时, 至多 3 个操作常显, 位置按端: Web 在行尾 (`actions`), 安卓在行下 (`below`, 手机宽度放不下一排); 一律中性小按钮, 危险的先 `KitConfirm`; 这种行不再就地展开 (两端都不画 ⌄, 协议拒收 pin 行再带 `detail` / `links` / `toggle`), 所以仍是一行一种点法; 用于对齐 hxoa 本机面板的令牌行 (连接提示 / 合并 / 删除), 别的行仍收进点开或 ⋯。切点 `ui.pview.row.pin`。
 - 色条与系列色: 一行或一张卡代表一个对象 (Agent, 主机, 群) 时可以带一条系列色, 插件界面写 `series` (第几号, 超出循环); 两端按同一张表取令牌 (协议 `THEME_SERIES`, Web `SERIES`, 安卓 `THEME_SERIES` / `AioaColors.series`, 都由 `design/theme.json` 的 `tones.series` 生成), 同一个对象各处同色就用协议 `viewSeriesOf(id)` 算号。
 
 ## 一行只有一种点法
 
 | 点了做什么 | 写法 | 箭头 |
 | --- | --- | --- |
-| 进下一层 (子页, 详情, 弹层) | Web `onOpen`, 安卓 `onClick` + `end = { MetaChevron() }` | › |
+| 去另一个地址 (子页, 会话, 详情页) | Web `href` (站内地址, 左键前要关弹层就再给 `onOpen`; 中键与 Ctrl / Cmd 点开新标签页, #856), 安卓 `onClick` + `end = { MetaChevron() }` | › |
+| 进不换地址的下一层 (弹层, 抽屉) | Web `onOpen`, 安卓同上 | › |
 | 改一个选项 | Web `menu` (菜单内容), 安卓 `MenuRow` (内部就是 KitRow) | ⌄ / ⇅ |
 | 就地展开看详情 | Web `open` (展开内容), 安卓 `open` + `detail` | ⌄ / ⌃ |
 | 开关 | 尾部放开关 (Web `actions={<Switch/>}`, 安卓 `end = { FlatSwitch(..) }`), 安卓整行点也切换 | 无 |
 | 只看 | 什么都不给 | 无 |
 
-同一个对象在任何页面都是同一种行, 点它的结果处处一样 (原则 1)。不要一行里既能点开又放一排按钮; 次要操作收进 ⋯。
+同一个对象在任何页面都是同一种行, 点它的结果处处一样 (原则 1)。Web 上凡是换地址的点击都是真链接 (`<a href="#/...">`, 行用 `href`, 按钮用 `Button asChild` 包 `NavLink`, `client/web/src/app/nav-link.tsx`, 切点 `ui.nav.link`), 不在 `onClick` / `onOpen` 里调 `nav` / `go` / `location.hash`; `tools/check-nav-links.ts` (`check:kit`) 守, 先建再进 (新建会话, 私聊) 这类动作在它的 `ALLOW` 里写理由。不要一行里既能点开又放一排按钮; 次要操作收进 ⋯。
 
 ## 组件
 
@@ -39,10 +40,10 @@
 | 行首 | `media` (+ `icon` 表示线条图标) | `lead` |
 | 当前值 | `value` + `tone` (给 tone 才是数据色) | `value` + `valueTone` / `valueColor`, 右下小字 `status` |
 | 标签 / 小事实 | `badges` / `facts` | `tags` / `facts` |
-| 尾部 | `actions` (+ `reveal`) | `end` |
+| 尾部 | `actions` (+ `reveal`: `always` / `hover` / `swap`) | `end` |
 | 点法 | `onOpen` / `menu` / `open` / `href` (链接行, `external` 新窗口) | `onClick` / `onLong` / `open` + `detail` |
 | 状态 | `danger` `dim` `active` `size` | `titleColor` `dim` `selected` `indent` `pressTint` |
-| 常驻下方 | 无 (放进 `sub`) | `below` (进度, 按钮) |
+| 常驻下方 | `below` (细进度条与小链接, #779; 里面要点的件自己盖过整行点击) | `below` (进度, 按钮) |
 | 自测标记 | `mark` (主操作) / `attrs` (整行 data-*) | 无 |
 
 便捷写法只转给 KitRow, 自己不画东西: Web `MenuRow` (`ui/project/parts.tsx`, 选项表 -> `menu`), 安卓 `MenuRow` (`SettingMenus.kt`), 安卓设置页 `NavRow` / `ActionRow` / `SwitchRow` / `InfoRow` (`ui/settings/SettingsKit.kt`, 迁移中, 逐页换成 KitRow 后删掉)。

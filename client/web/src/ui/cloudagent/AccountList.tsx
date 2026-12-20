@@ -10,7 +10,7 @@ import { useKitMenu } from "../kit/KitMenu";
 import { type AccountActions, accountMenu, AccountPeek } from "./AccountMenu";
 import { RunStatus } from "./Status";
 import { when } from "./util";
-import { TXT_CA_WORKING } from "./constants";
+import { TXT_CA_NEW_GROUP, TXT_CA_WORKING } from "./constants";
 import { KitInlineEdit } from "../kit";
 
 export type { AccountActions };
@@ -85,7 +85,7 @@ function Row({
                   </span>
                 </span>
                 {working ? (
-                  <span className="truncate text-xs font-medium text-sky-600 animate-pulse dark:text-sky-400">{activity}</span>
+                  <span className="truncate text-xs font-medium text-info animate-pulse">{activity}</span>
                 ) : (
                   <span className="truncate text-xs text-muted-foreground">
                     {[session, a.email && a.email !== a.name ? a.email : ""].filter(Boolean).join(" · ") || (a.status === "offline" ? "离线" : "空闲")}
@@ -188,7 +188,7 @@ export function AccountList({
             className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
           />
         </label>
-        <Button size="icon-sm" variant="ghost" aria-label="新建分组" title="新建分组" onClick={act.addGroup}>
+        <Button size="icon-sm" variant="ghost" aria-label={TXT_CA_NEW_GROUP} title={TXT_CA_NEW_GROUP} onClick={() => act.addGroup()}>
           <FolderPlus />
         </Button>
       </div>
@@ -206,7 +206,7 @@ export function AccountList({
                 {closed ? <ChevronRight /> : <ChevronDown />}
                 <KitInlineEdit open="none" label="分组名" value={g.name} editing={act.renaming === `g:${g.id}`} onEditingChange={(on) => (on ? act.renameGroup(g) : act.endRename())} onSave={(v) => act.saveGroup(g, v)} className="truncate text-left" />
                 <span className="rounded-full bg-muted px-1.5 text-[10px] font-medium tabular-nums">{all.length}</span>
-                {busyCount > 0 && <span className="rounded-full bg-sky-500/10 px-1.5 text-[10px] font-medium text-sky-600 dark:text-sky-400">{busyCount} 工作中</span>}
+                {busyCount > 0 && <span className="rounded-full bg-info/10 px-1.5 text-[10px] font-medium text-info">{busyCount} 工作中</span>}
               </div>
               {g.id !== CLOUD_AGENT_UNGROUPED && (
                 <DropdownMenu>
@@ -254,7 +254,7 @@ export function RunList({ runs, list, onOpen }: { runs: CloudRun[]; list: CloudA
       <button type="button" onClick={() => setOpen(!open)} className="flex h-6 items-center gap-1.5 px-1 text-[11px] font-semibold tracking-wide text-muted-foreground [&_svg]:size-3.5">
         {open ? <ChevronDown /> : <ChevronRight />}
         <span className="flex-1 text-left">最近的回复</span>
-        {live.length > 0 && <span className="rounded-full bg-sky-500/10 px-1.5 text-[10px] font-medium text-sky-600 dark:text-sky-400">{live.length} 进行中</span>}
+        {live.length > 0 && <span className="rounded-full bg-info/10 px-1.5 text-[10px] font-medium text-info">{live.length} 进行中</span>}
       </button>
       {open &&
         show.map((r) => (

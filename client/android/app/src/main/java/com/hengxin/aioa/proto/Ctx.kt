@@ -40,7 +40,8 @@ sealed class CtxScope(val kind: CtxScopeKind) {
     data class Workspace(val id: String) : CtxScope(CtxScopeKind.WORKSPACE)
     data class Project(val id: String) : CtxScope(CtxScopeKind.PROJECT)
     data class Domain(val id: String) : CtxScope(CtxScopeKind.DOMAIN)
-    data class Room(val channel: String) : CtxScope(CtxScopeKind.ROOM)
+    // topic: 议题范围 (#844), 只是这个议题的成员
+    data class Room(val channel: String, val topic: Long? = null) : CtxScope(CtxScopeKind.ROOM)
 
     /** 工作区 / 项目 / 域给 id, 单群给 channel。 */
     val target: String get() = when (this) {
@@ -129,6 +130,8 @@ data class CtxGrant(
     val target: CtxGrantTarget? = null,
     /** 网关回复归档到群 (#641): 只有显式 false 是关。 */
     val archive: Boolean? = null,
+    /** 回复按信息流展示 (#710): 桥接回复里的信息流显示成卡片; 只有显式 false 是关。 */
+    val feed: Boolean? = null,
 ) {
     fun expired(now: Long) = expires <= now
 }
@@ -218,7 +221,7 @@ data class CtxGrantCreate(
     val product: AgentProduct? = null,
     /** 同时经工作区映射颁发 hxoa 连接令牌 (#612 P7 P8): 只给用户触发的云 Agent, 两把都不过期。 */
     val workspace: Boolean = false,
-    /** 接哪个网关账号 (#640): 只给用户触发的云 Agent。 */
+    /** 接哪个网关账号 (#640): 只给能直送的接法 (#693)。 */
     val target: CtxGrantTarget? = null,
 )
 
@@ -236,11 +239,24 @@ data class CtxChatBot(
     val joined: Boolean = true,
     // 模式 (#672, 同协议 CtxAgentMode): readonly / bridge / readwrite; 旧服务端没给时按能不能 @ 推
     val mode: String? = null,
+    // 服务端解析好的头像 (#711), 各处只画它
+    val face: AgentFace = AgentFace(),
+    // 回复按信息流展示 (#710): 只有显式 false 是关
+    val feed: Boolean? = null,
+    // 我能不能改它的名字与头像 (#757, 服务端切点 agent.grant.profile, core 只有创建者); 入口只照它出
+    val canEdit: Boolean = false,
+    // 它在本群最新一张未完成的进度卡, 没有卡时它在 hxoa 里此刻的进度 (服务端切点 agent.work.card, #779 #807); 胶囊弹层与成员行经 AgentWorks.of 读
+    val card: ProgressCard? = null,
+    val progress: AgentProgress? = null,
+    // 议题范围 (#844, 同协议): 只在这个议题里能 @
+    val topic: Long? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 
 /** 本群定时巡群的只读名单 (#601, 同协议 CtxPollAgent): 成员拿不到群资料里的 agents, 只给展示要的字段。 */
-data class CtxPollAgent(val name: String, val sourceId: String, val product: String? = null, val plugin: String? = null)
+// taskTitle (#754, 同协议): 只在接了网关账号 (@ 马上转进它的任务对话) 时给, 右栏标与临时窗口说明按它写
+data class CtxPollAgent(val name: String, val sourceId: String, val product: String? = null, val plugin: String? = null, val face: AgentFace = AgentFace(), val taskTitle: String? = null)
 
 /** 本群在读的外接机器人, 加上弹窗与头像单独展示的产品 (服务端一起下发, #589) 与定时巡群名单 (#601)。 */
-data class CtxRoomBots(val bots: List<CtxChatBot>, val featured: AgentFeatured, val polls: List<CtxPollAgent> = emptyList())
+// templates: 接入页的任务模板 (#705), 旧服务端没有时为空; templatesError: 模板切点出错的原因, 只让模板区报错 (同协议 CtxChatBots)
+data class CtxRoomBots(val bots: List<CtxChatBot>, val featured: AgentFeatured, val polls: List<CtxPollAgent> = emptyList(), val templates: List<AgentTemplate> = emptyList(), val templatesError: String? = null)

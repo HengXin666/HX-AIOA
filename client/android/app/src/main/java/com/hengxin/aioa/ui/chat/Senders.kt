@@ -127,15 +127,15 @@ fun PersonFace(uid: String, name: String, size: Dp, modifier: Modifier = Modifie
  */
 @Composable
 fun SenderFace(
-    sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid), brand: AgentBrand? = brandOf(name, sid),
+    sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid), brand: AgentBrand? = brandOf(name, sid), seed: String? = null,
     icon: String? = null, type: String? = null,
 ) {
     val uid = sid?.takeIf { !agent && it.startsWith(MentionOps.USER_PREFIX) }?.removePrefix(MentionOps.USER_PREFIX)
     if (uid != null) PersonFace(uid, name, size, modifier, avatar)
-    else SourceFace(sid, name, size, modifier, avatar, agent, brand, icon, type)
+    else SourceFace(sid, name, size, modifier, avatar, agent, brand, seed, icon, type)
 }
 
-/** [SenderLook] 的结果转成 Face: 来源图形画琉璃圆, 品牌画品牌, 认不出的来源画人形; bmp 是已取到的图。 */
+/** [SenderLook] 的结果转成 Face: 来源图形画琉璃圆, 品牌画品牌, 认不出品牌的 Agent 交给 KitAvatar 按 seed 画二次元兜底 (#757), 认不出的来源画人形; bmp 是已取到的图。 */
 fun lookFace(look: SenderLook.Look, brand: AgentBrand?, bmp: ImageBitmap?): Face = when (look.kind) {
     SenderLook.AGENT -> Face.Agent(brand, bmp)
     SenderLook.SYSTEM -> Face.System(look.glyph ?: SenderLook.FACE_GLYPH, bmp)
@@ -143,17 +143,33 @@ fun lookFace(look: SenderLook.Look, brand: AgentBrand?, bmp: ImageBitmap?): Face
 }
 
 @Composable
-private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier, avatar: String?, agent: Boolean, brand: AgentBrand?, icon: String?, type: String?) {
+private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier, avatar: String?, agent: Boolean, brand: AgentBrand?, seed: String?, icon: String?, type: String?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val known = Senders.avatarOf(sid) ?: avatar
     val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
         val id = known ?: sid?.takeIf { !agent }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) } }
         value = id?.let { Avatars.load(context, it) }
     }
-    // 品牌只认 Agent: 系统来源的名字撞上品牌词 (如 "GitHub 同步") 也画来源图形
-    val look = SenderLook.of(Icons.names::contains, sid, Senders.iconOf(sid) ?: icon, type, brand = brand?.takeIf { agent }?.name, agent = agent)
-    KitAvatar(sid ?: name, size, face = lookFace(look, brand?.takeIf { agent }, img), modifier = modifier)
+    // 品牌只认 Agent: 系统来源的名字撞上品牌词 (如 "GitHub 同步") 也画来源图形; Agent 的图也是圆形 (#859)
+    val look = SenderLook.of(Icons.names::contains, sid, Senders.iconOf(sid) ?: icon, type, brand = brand?.takeIf { agent }?.name, agent = agent, seed = seed)
+    KitAvatar(look.seed ?: sid ?: name, size, face = lookFace(look, brand?.takeIf { agent }, img), modifier = modifier)
 }
+
+/** 头像 id 的位图: 先给缓存, 没有就后台读 (本地文件或下载); id 为空给 null。 */
+@Composable
+fun rememberAvatarBitmap(id: String?): androidx.compose.ui.graphics.ImageBitmap? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val img by androidx.compose.runtime.produceState(id?.let { Avatars.cached(it) }, id) { value = id?.let { Avatars.load(context, it) } }
+    return img
+}
+
+/** 接入 Agent 的头像 (#711, 同 Web AgentFace.tsx): 只画服务端解析好的 face (设的图 > 它生成的头像 seed > 产品品牌 > 按 key 组合的兜底, #757); @ 候选, 消息, 成员栏, 群资料同一个。 */
+@Composable
+fun rememberAgentFace(face: com.hengxin.aioa.proto.AgentFace?): Face.Agent = Face.Agent(if (face?.seed != null) null else com.hengxin.aioa.ui.groupinfo.faceBrand(face), rememberAvatarBitmap(face?.avatar))
+
+/** key 是来源 id (ctx:<令牌 id> / 定时巡群的 sourceId); 兜底的种子先用它生成的 seed。 */
+@Composable
+fun AgentFaceAvatar(key: String, face: com.hengxin.aioa.proto.AgentFace?, size: Dp, modifier: Modifier = Modifier) = KitAvatar(face?.seed ?: key, size, rememberAgentFace(face), modifier)
 
 /** 改系统发送者与 Agent 的名字和头像 (消息里点头像, Agent 资料卡的 "名字与头像", 或系统发送者页点一行)。 */
 @Composable

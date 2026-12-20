@@ -2,7 +2,7 @@ package com.hengxin.aioa.proto
 
 /**
  * 发送者 / 会话头像画什么 (#859): 切点 ui.sender.face 的默认实现 core:sender-look, 与协议 sender-look.ts 同表同序 (样例 protocol/fixtures/sender-look/cases.json, SenderLookTest);
- * 主人设的图 > Agent 品牌 > 来源图形 > 人形; 不按来源上色, 不按哈希配色, 不写首字。纯 Kotlin, :link 进程画通知头像也用它。
+ * 主人设的图 > Agent 品牌 > 来源图形 > (Agent: 二次元兜底的 seed, #757; 其余: 人形); 不按来源上色, 不写首字。纯 Kotlin, :link 进程画通知头像也用它。
  * 群与工作区 / 项目 / 域的图形在 kit PlaceKind, 不经这里。
  */
 object SenderLook {
@@ -19,18 +19,18 @@ object SenderLook {
     // 邮件的来源类型 (服务端 mail/ingest)
     const val EMAIL = "email"
 
-    /** 来源 id -> 图形, 与协议 SENDER_GLYPH 同值 (check:kit 核对)。 */
+    /** 来源 id -> 图形, 与协议 SENDER_GLYPH 同值 (check:kit 核对); 待办, GitHub, Agent 用功能图标表 FN_ICON 的值 (#846)。 */
     val GLYPH: Map<String, String> = mapOf(
         SYSTEM to "inbox",
         "system:cf" to "cloud",
         "system:gh-auth" to "key-round",
-        "system:gh" to "git-pull-request",
+        "system:gh" to "github",
         "system:guide" to "compass",
         "system:share" to "share-2",
-        "system:todo" to "list-todo",
+        "system:todo" to "list-checks",
         "system:plugin-trust" to "shield-check",
         "system:project-approval" to "stamp",
-        "system:cloud-agent" to "sparkles",
+        "system:cloud-agent" to "agent",
         "终端" to "square-terminal",
         "api" to "plug",
     )
@@ -48,8 +48,8 @@ object SenderLook {
     /** 来源自带的这些图形不当头像, 与协议 AVATAR_BANNED_GLYPHS 同值。 */
     val BANNED: Set<String> = setOf("bot", "user", "users", "settings", "folder")
 
-    /** kind: person / agent / system; glyph 是没有图与品牌时画的图形, 有图时也给 (加载失败退回它)。 */
-    data class Look(val kind: String, val glyph: String? = null, val image: String? = null, val brand: String? = null)
+    /** kind: person / agent / system; glyph 是没有图与品牌时画的图形, 有图时也给 (加载失败退回它); Agent 不给 glyph, 给二次元兜底的 seed (#757)。 */
+    data class Look(val kind: String, val glyph: String? = null, val image: String? = null, val brand: String? = null, val seed: String? = null)
 
     /** 来源图形: 自带的本端有的图形 > 来源 id > 前缀 > 来源类型; 都没有给 null (不是系统来源)。known 为本端画得出的图标名。 */
     fun sourceGlyph(sid: String?, icon: String?, type: String?, known: (String) -> Boolean): String? {
@@ -64,16 +64,17 @@ object SenderLook {
     /** 与协议 senderLook 同规则 (不含群与工作区 / 项目 / 域)。 */
     fun of(
         known: (String) -> Boolean, sid: String? = null, icon: String? = null, type: String? = null, channel: String? = null,
-        image: String? = null, brand: String? = null, agent: Boolean = false,
+        image: String? = null, brand: String? = null, agent: Boolean = false, seed: String? = null,
     ): Look {
         val own = channel?.let { CHANNEL[it] }
         val sys = if (agent) null else own ?: sourceGlyph(sid, icon, type, known)
         val kind = if (agent) AGENT else if (sys != null) SYSTEM else PERSON
-        val glyph = own ?: sys ?: FACE_GLYPH
+        val glyph = if (agent) null else own ?: sys ?: FACE_GLYPH
+        val face = if (agent) (seed?.ifEmpty { null } ?: sid?.ifEmpty { null }) else null
         return when {
-            image != null -> Look(kind, glyph, image = image)
+            image != null -> Look(kind, glyph, image = image, seed = face)
             brand != null -> Look(AGENT, brand = brand)
-            else -> Look(kind, glyph)
+            else -> Look(kind, glyph, seed = face)
         }
     }
 }

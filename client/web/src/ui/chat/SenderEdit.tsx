@@ -1,4 +1,4 @@
-import { senderLook, type SenderMeta } from "@hx-aioa/protocol";
+import { AGENT_NAME_MAX, CTX_MENTION_PREFIX, kindTitle, senderLook, type CtxChatBot, type SenderMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { useEffect, useState } from "react";
 import { kitToast } from "../kit/feedback";
@@ -6,6 +6,8 @@ import { useFaces } from "../../app/hooks";
 import { faces } from "../../core/faces";
 import { brandOf } from "../../agentgui/brands";
 import { saveFace } from "../../core/face-save";
+import { ctx } from "../../core/ctx";
+import { agentKitFace } from "./AgentFace";
 import { KIT_ENTITY_FACE, KitAvatar, KitAvatarEdit, KitEntityHead, KitInlineEdit, KitOverlay, lookFace, type Face } from "../kit";
 
 // 主人改发送者的名字与头像 (#416, 对照安卓 Senders.kt SenderEditSheet; 资料头 KitEntityHead, 名字就地改, #535): 云 Agent 只有一个名字 (#139), 直接改; 系统发送者改的是别名, 留空用默认名
@@ -23,11 +25,48 @@ export const hasFace = (s: SenderMeta) => {
   return Boolean(look.image || look.brand || look.kind === "system");
 };
 
+// Agent 认不出品牌时 KitAvatar 按 seed (来源 id) 画二次元兜底 (#757)
 const senderFace = (s: SenderMeta): Face => lookFace(lookOf(s));
 
 export function SenderFace({ s, size }: { s: SenderMeta; size: number }) {
   if (!hasFace(s)) return null;
   return <KitAvatar face={senderFace(s)} name={senderName(s)} size={size} />;
+}
+
+/**
+ * 创建者改自己接入的 Agent 的名字与头像 (#757, 对照安卓 ChatProfile 的 Agent 资料卡): 名字就地改 (rename 为真时打开就在改), 头像点开换;
+ * 能不能改由服务端在读名单的 canEdit 定 (切点 agent.grant.profile), 存经 PATCH ctx-grants, 全群 @ 候选, 消息, 成员栏跟着换。
+ */
+export function BotEditDialog({ channel, bot, rename, onClose }: { channel: string; bot: CtxChatBot | null; rename?: boolean; onClose: () => void }) {
+  const [naming, setNaming] = useState(false);
+  useEffect(() => setNaming(Boolean(bot && rename)), [bot, rename]);
+  const id = bot ? bot.id.slice(CTX_MENTION_PREFIX.length) : "";
+  const unface = () =>
+    void ctx.patchBot(channel, id, { avatar: null }).then(
+      () => kitToast.success("头像已恢复默认"),
+      (e: unknown) => kitToast.error(errText(e)),
+    );
+  return (
+    <KitOverlay
+      open={bot !== null}
+      onClose={onClose}
+      title="名字与头像"
+      description="点名字就地改, 点头像换图; 群里的 @ 候选, 消息, 成员栏都跟着换, 其它设备同步。"
+      size="sm"
+      footer={bot?.face.avatar ? <Button variant="ghost" onClick={unface}>头像恢复默认</Button> : undefined}
+    >
+      {bot && (
+        <KitEntityHead
+          avatar={<KitAvatarEdit face={agentKitFace(bot.face, bot.id)} name={bot.name} label="Agent 头像" size={KIT_ENTITY_FACE.card} onSave={async (img) => {
+            await saveFace({ kind: "bot", channel, id }, img);
+            kitToast.success("头像已更新");
+          }} />}
+          name={<KitInlineEdit value={bot.label} label="名称 (只在它读的群里判重名)" maxLength={AGENT_NAME_MAX} editing={naming} onEditingChange={setNaming} onSave={(v) => ctx.patchBot(channel, id, { name: v })} />}
+          sub={`${kindTitle(bot.kind)} · ${bot.issuer.name} 接入`}
+        />
+      )}
+    </KitOverlay>
+  );
 }
 
 export function SenderEditDialog({ sid, onClose }: { sid: string | null; onClose: () => void }) {

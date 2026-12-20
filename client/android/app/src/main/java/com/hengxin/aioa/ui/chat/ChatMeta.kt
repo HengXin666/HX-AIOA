@@ -41,7 +41,14 @@ data class ChatMeta(
     val notify: NotifyMode? = null,
     /** 群主关掉外接令牌 (#266): false 时对所有外接令牌不可见; 没写为开。 */
     val ctx: Boolean = true,
+    // 范围 Agent 读本群 (#723), 没写为开
+    val scopeRead: Boolean = true,
+    // 群关联的 Git 项目 (#833, 议题共用), 群主与管理员改
+    val repo: String? = null,
+    // 映射的 hxoa 工作区继承来的仓库 (#845), 服务端算好只读; 生效值用 effectiveRepo
+    val repoInherit: com.hengxin.aioa.proto.RepoRef? = null,
 ) {
+    val effectiveRepo get() = com.hengxin.aioa.proto.Repo.chat(repo, repoInherit)
     val isDm get() = kind == KIND_DM
     val tags get() = feedTags.ifEmpty { com.hengxin.aioa.ui.feed.DEFAULT_TAGS }
     val isMail get() = view == VIEW_MAIL
@@ -75,6 +82,8 @@ data class ChatAgent(
     val skills: com.hengxin.aioa.ui.agents.SkillReport? = null,
     val setup: Int? = null,
     val autoMajor: Boolean = false,
+    /** 推送里的信息流显示成卡片 (#710), 只有服务端显式 false 是关。 */
+    val feed: Boolean = true,
     val trigger: com.hengxin.aioa.ui.agents.AgentTrigger? = null,
     val lastRun: Long? = null,
     /** 已在群里提醒过的大版本缺失, 如 "hengxin666.todo@2:new"。 */
@@ -83,6 +92,10 @@ data class ChatAgent(
     val client: String? = null,
     /** 接法 (#168): null 为完整接入, "push" 为仅推送。 */
     val mode: String? = null,
+    /** 接入时选的网关账号 (#693): 整段接入语直送到这里; 送达与接入链接第一次被读取的时间是接入进度的依据。 */
+    val target: com.hengxin.aioa.proto.CtxGrantTarget? = null,
+    val delivered: Long? = null,
+    val opened: Long? = null,
 )
 
 /** 收藏: 按引用取到的原消息当前版本; gone 表示原消息已没了, msg 只剩收藏时的摘要。 */
@@ -135,11 +148,15 @@ fun parseAgent(o: JSONObject): ChatAgent = ChatAgent(
     skills = com.hengxin.aioa.ui.agents.parseSkillReport(o.optJSONObject("skills")),
     setup = if (o.has("setup")) o.optInt("setup") else null,
     autoMajor = o.optBoolean("autoMajor"),
+    feed = o.optBoolean("feed", true),
     trigger = com.hengxin.aioa.ui.agents.parseTrigger(o.optJSONObject("trigger")),
     lastRun = optLongOrNull(o, "lastRun"),
     warned = strings(o.optJSONArray("warned")),
     client = o.optStr("client"),
     mode = o.optStr("mode"),
+    target = com.hengxin.aioa.proto.CtxJson.target(o.optJSONObject("target")),
+    delivered = optLongOrNull(o, "delivered"),
+    opened = optLongOrNull(o, "opened"),
 )
 
 private fun optLongOrNull(o: JSONObject, k: String): Long? = if (o.has(k) && !o.isNull(k)) o.optLong(k) else null
@@ -175,6 +192,9 @@ fun parseChat(o: JSONObject): ChatMeta? {
             peer = o.optStr("peer"),
             notify = wireOf<NotifyMode>(o.optStr("notify")),
             ctx = o.optBoolean("ctx", true),
+            scopeRead = o.optBoolean("scopeRead", true),
+            repo = o.optStr("repo"),
+            repoInherit = com.hengxin.aioa.proto.Repo.parse(o.optJSONObject("repoInherit")),
         )
     }.getOrNull()
 }

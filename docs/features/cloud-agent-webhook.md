@@ -47,11 +47,13 @@
   "status": "done",
   "error": null,
   "preview": "回复正文前 200 字",
-  "toolCalls": 3
+  "toolCalls": 3,
+  "final": false
 }
 ```
 
-- 触发时机: Agent 的这条回复已经落定 (没有进行中的工具调用或状态块), 每条回复只触发一次; 失败或被中断也触发, `status` 为 `error` / `interrupted` 并带 `error`。
+- 触发时机: Agent 的这条回复已经落定 (没有进行中的工具调用或状态块), 每条回复只触发一次, 一回合有几条就投几次 (`replyTo` 都是同一条, #756); 失败或被中断也触发, `status` 为 `error` / `interrupted` 并带 `error`。
+- `final` (#756): `false` 是一条回复写完; 回合结束 (下一条用户消息, Hark 不再跑这个会话, 30 分钟没新回复或盯满 2 小时) 时网关再投一次 `final: true` 的结束标记, `messageId` 是最后一条回复, `preview` 为空。不带 `final` 的是只投首条的旧网关。
 - `replyTo` 是触发这次回复的用户消息 id, 即发送接口返回的 `messageId`, AIOA 用它对上自己发出的那条。
 - 不要带完整消息与工具输出, AIOA 收到后会用现有的消息接口取。
 
@@ -108,14 +110,14 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 - 一轮 = 发出的那条用户消息之后, 下一条用户消息之前的全部 `assistant` 消息 (按 `createdAt`); 发出那条不在这页时用回调的 `messageId` 定位。切点 `hengxin666.cloud-agent.run.collect`, 默认实现 `collectRun` (`server/src/cloud-agent/render.ts`)。
 - 用到的消息字段: `text` 与 `blocks` 里的正文 (`markdown`), 工具调用 (`tool`: `name` / `status` / `summary`, 相邻的并成一组 "N 步操作"), 出错 (`error`); `media` / `artifacts` (图片与文件, 地址经第 8 节的 Hub 代理); 进行中的工具或状态 (`jobStatus` / `status` 块) 判断这一轮回完没有 (`runSettled`)。
 - 画成协议 `MsgCard` (`protocol/src/v1/chat-ext.ts`, 切点 `hengxin666.cloud-agent.run.render`), 同一轮用同一个去重键原地更新那条群消息 (切点 `run.push`), 只在第一次落定时响铃, 之后补来的内容静默更新; 回调漏了或提前到, 由定时跟进 (`run.follow`) 再取。两端画法: Web `client/web/src/ui/chat/MsgCard.tsx`, 安卓 `ui/chat/MsgCardView.kt`, 切点 `ui.message.card`。
-- 桥接回群 (#672 #681): 首段发回后从回调那条起盯梢, 后续回复陆续发群。
+- 桥接回群 (#672 #681 #687): 一回合是一张回合卡 (第 12 节), 首段在回调时开张, 盯梢取回的后续回复按网关顺序接在后面, 附件先占位, 存成群文件后原地换上。回调里只取正文与附件清单不取附件字节 (网关回调 10 秒超时), 首段的附件交给盯梢 1 秒后存; 附件暂时取不到 (#713) (上游还在生成时附件接口回 404, 连不上, 超时, 5xx) 时占位留着 "正在取", 按 5, 10, 20, 30, 60 秒退避再取 (待取清单记在盯梢表里, 重启照样续), 从第一次取算起 10 分钟还取不到才写没取到; 类型不允许或超限立即写没取到; 回复已盯完 (下一条用户消息, 30 分钟没新回复) 也等附件都有结果再定稿; 同一投递还在处理时重投回 409, 处理中超过 50 秒 (上次处理被掐断) 的重投接过来重做。
 
 已知的上游问题与 AIOA 的兜底:
 
 | 现象 | 原因 | AIOA 兜底 | 请上游做 |
 | --- | --- | --- | --- |
 | 回调里的消息找不到, 推送退回 `preview`, 图片丢失; 桥接盯梢第一轮就 "对不上" 停掉, 后面的回复没回到群里 | 回调的 `messageId` / `replyTo` 是 `hark_<id>`, 消息接口里是 `<id>` | 先按原样找, 找不到去掉来源前缀再找 (`listId` / `bareId`); 盯梢游标对不上时从发出的那条续 | 回调, 发送接口与消息接口用同一套 id |
-| 先回几条, 做完操作再回的正文和图片迟迟不到群里 | 每次发送只在第一条回复落定时回调一次 (`scheduleReplyPoll`) | 定时跟进与盯梢接住后面的消息 (退避最长 60 秒) | 每条回复落定都回调, 整轮结束时再发一次带结束标记的回调 (如 `type: "run.completed"` 或 `final: true`) |
+| 先回几条, 做完操作再回的正文和图片迟迟不到群里 | 每次发送只在第一条回复落定时回调一次 (`scheduleReplyPoll`) | 旧网关: 定时跟进与盯梢接住后面的消息 (固定 60 秒) | 已做 (BotArk 1.8.6, #756): 每条回复落定都回调, 回合结束再投 `final: true` |
 | 偶尔把上一轮的回复当成这一轮的回调 | 回复监听没带发送前已有的消息 id | 按 `replyTo` 的位置切一轮, 不信回调里的单条 | 监听时带上发送前已有的消息 id, 只认之后新出现的 |
 
 ## 10. @ 转发带图 (#691) 与对上游的要求
@@ -128,3 +130,63 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 - 图片要上传进这次发送的会话, 作为附件随这条用户消息发出; 没有指定会话时先确定会话 (取主会话或新开), 再上传。
 - 不认识 `media` 的旧版本会忽略它: Agent 只收到正文, 看不到图, AIOA 不另外报错。BotArk 的实现见 HengXin666/botark#33。
 
+## 11. 回复里的图片与文件进群 (#696)
+
+桥接回发 (回调首段 `webhook.ts` 只用 `turnBody` 取正文与附件清单, 附件由盯梢 `bridge-watch.ts` 经 `keepMedia` 存; 盯梢的后续经 `replyParts`, 都在 `server/src/cloud-agent/media.ts`): 回复正文按顺序并成一条 (正文里的 Markdown 图片 `![名字](http(s) 或 scheme:// 地址)` 由 `normalizeMessage` 抽成附件并从正文删掉) (只有附件的消息不再贡献 `[图片] 名字` 占位); 每个附件 (`normalizeMessage` 解析出的 `media`) 经这条接入的附件代理 (`proxyMedia`, 上游 `GET <base>/api/v1/accounts/{accountId}/artifacts?ref=`) 取字节, 别处的 https 签名直链直接取; 限类型 (`cloudMediaTypeOk`) 与大小 (图片 ≤10 MB `CLOUD_AGENT_REPLY_IMAGE_MAX_BYTES`, 其它 ≤20 MB `CLOUD_AGENT_MEDIA_MAX_BYTES`), 用 `FileStore.save` 存进本群 (上传者记 `ctx:<令牌 id>`)。存好的文件按附件 id 换进回合卡 (第 12 节) 的占位, 两端照群图片画 (可预览, 进群相册) 或可下载的文件卡片。同一回合同一地址只存一次, 同一群同一地址存过且文件还在就复用。取不到, 超限, 类型不允许或没有存储后端的, 卡上那一格写 "没取到"。
+
+
+## 12. 桥接回合卡 (#687)
+
+群里 @ 桥接的云 Agent 后, 这一回合转回群的内容是一条带 `data.card.face` 的消息 (回合卡), 进行中原地长, 落定后定稿; 两端只画字段 (切点 `ui.message.card`: Web `client/web/src/ui/chat/MsgCard.tsx` 的 `TurnCardView`, 安卓 `ui/chat/MsgCardView.kt` 的 `TurnCard`, 都是 `KitAgentCard`, 不套气泡; 卡上方是 Agent 的头像, 名字与身份标 (回合卡自成一张, 前后都重新起头), 引用块在卡里顶部, 只写 "回复 发起人" (卡头已写回的那句); 连着的图画 `KitAlbum` 宫格, 点开左右翻)。
+
+- 数据形状 (`protocol/src/v1/chat-ext.ts`): `MsgCard { state, parts, face? }`; 部件同 #685 (正文 / 操作 / 附件 / 提示), 回合卡多出: 正文 `fold` (超过 `TURN_FOLD_CHARS` 默认收起), 附件 `id` (来源里的键, `render.mediaKey`), `file` (存进本群的文件), `wait` (还在取), `caption` (同一条回复里紧挨在图前, 不超过 `TURN_CAPTION_CHARS` 字的一行正文, 收成图的说明, 摘要里仍在图前); `face` 是服务端每次改卡时按 `turnFace` 算好的显示模型: 标题 (回的是哪句), 状态词与语气 (工作中 / 已完成 / 出错), 色条 `series` (按 Agent 来源), 开始与定稿时间, 进行中一行 `live`, 小事实 (几段文字, 几张图, 几个文件, 几步操作, 用时)。没有 `face` 的旧卡照 #685 画。
+- 改卡只经协议纯函数 `turnApply(prev, step, head, now)` (`TurnStep`: `append` 按网关原始顺序接部件, 附件按 id 去重, 图前的一行说明收进图, 连着的附件并成一个部件 (两端把其中连着两张以上的图画成宫格); `media` 把占位按 id 原地换成文件, 位置不动; `settle` 落定, 去掉转圈, 出错加一行提示, 状态不回退, 迟到的 append 照接)。顺序只由网关决定: 首段在回调时以 `append` 开张, 之后的回复与附件都接在后面, 不按 "首段原地更新" 重排, 图片不会跑到首段前面。
+- 服务端 (`server/src/ctx/send.ts` `postTurn`, 切点 `agent.mention.reply` 的 core, 入参 `step: TurnStep`): 同一回合用去重键 `bridge:<seq>` 原地更新并保留对那条 @ 的引用, 一张装不下 (`turnFits`: 40 段或 64 KB) 另起 `bridge:<seq>#2`, 最多 20 张; 正文 `text` 是 `turnText` 摘要 (通知, 会话列表, 复制, 搜索用)。部件来自 `render.ts` `turnParts` (每条网关消息: 正文, 相邻工具调用并成一组, 出错一行, 它的附件占位); 盯梢 (`bridge-watch.ts`) 经 `keepTurnMedia` 把附件存成本群文件 (进群相册) 后发 `media` 步, 后续回复先 `fillMedia` 填好再 `append`; 盯梢停 (下一条用户消息, 30 分钟静默, 对不上, 取不到) 时 `ctx.bridgeEnd` 发 `settle`。
+- 样例 `protocol/fixtures/msg-card/turns.json` (工作中, 已完成, 出错) 由服务端单测 `server/test/turn-card.test.ts` 用 `turnApply` 生成并核对 (`UPDATE_FIXTURES=1` 重写); Web 自测 `client/web/src/ui/chat/msg-card.check.tsx`, 截图 `/?chatmock&turn`; 安卓 `MsgCardTest` 与截图 `MsgCardShotTest` (`roborazzi/chat/11-turn-*`) 读同一份。
+
+## 13. 实时动态, 每段时间与执行记录 (#712)
+
+主人 2026-12-16: 群里看不到云 Agent 的完整执行记录; 群里时要主动抓上游 "思考" "正在执行" 推进群; Web 左下只写 "XX 工作中"; 每段输出要有出现 / 更新时间, 不然分不清新旧。
+
+**上游动态从哪来** (#729 起): 只从取回复时游标之后还在生成的消息推: 进行中的工具写 "正在执行 X", 进行中的 `jobStatus` 写它的中文说明, 只是正文在写写 "正在写回复" (`render.ts` 的 `liveOf`)。不再单独 GET 网关工作区快照 (`/workspace` 的 `activityText`): 那是每 5 秒一次的纯轮询, 网关没有对应的推送事件 (见第 14 节)。转发时仍 `POST /accounts/{id}/watch` 请网关盯这个对话 (一次)。
+
+**节奏**: 转发发出后登记 pre 行, 回调前不取任何东西, 只在等回调的时限 (31 分钟) 过后醒一次, 还没回调就把回合卡写出错; 回调到了由 `watchBridge` 升成盯梢; 逐条回调的网关 (回调带 `final`, #756) 之后每条回调经 `nudgeBridge` 把闹钟拨到现在立即取会话接上卡, `final: true` 取完就停; final 丢了或迟迟不到时, 取会话见上游已不在跑 (没有进行中的块) 且最后一条回复后安静 2 分钟 (`CTX_BRIDGE_IDLE_MS`) 就落定回合 (登记后与每条回复后 2 分钟看一次), 上游还在跑定时只每 5 分钟 (`BRIDGE_PUSH_POLL_MS`) 兜底, 最长 6 小时; final 之后取会话失败按 1 分钟重取, 连续 5 次取不到就落定; 旧网关固定每 60 秒 (`BRIDGE_POLL_MS`) 取一次会话接后续回复; 取的同时顺带推动态; 不是桥接的发送到点就丢掉。
+
+**写到哪**: `ctx.bridgeDoing` 记进转发记录 (`ctx_bridge.live`), 经切点 `agent.mention.reply` 以 `{ op: "live", text }` 一步改回合卡 (`face.live` + `face.liveAt`; 还没卡时开张, 所以回调前群里就看得到它在做什么; 落定后不写), 再经 `agent.mention.work` 重算在线状态 (`CtxWork.live`)。两端: 回合卡底部一行流光写它 (右侧它变的时间); 输入框上方的工作轨 (安卓 `ChatWorkRail`) 写 "名字: 动态", 头像套转动光环 (安卓 `OrbitAvatar`), 没有动态写 "名字 工作中"; Web (#773) 改成输入框左上角一个胶囊 (`ChatAgentRail`), 每个工作中的头像都转 (`KitOrbit`), 点开逐个列出动态, 点一行开它的窗口, 侧栏左下角另有跨群的 "N 个 Agent 工作中" (`AgentWorkItem`, 读 `presence.working()`); 回合卡里每段画成子消息 (细线, 圆点, 第几条与时间); 状态行只留出错, 超时与人。
+
+**每段时间**: 协议 `turnApply` 给每个部件, 步骤, 附件盖 `at` (第一次出现在卡上) 与 `upd` (原地改动: 占位换成文件, 同一组接了新项), `face.upd` 是卡上内容最近一次变的时间 (动态变了不算)。写法协议 `turnAgo`: 1 分钟内 "刚刚", 1 小时内 "N 分钟前", 更久两端按本地时区写 HH:mm, 跨天 月/日 HH:mm (同消息时间); 两端每 30 秒重算。卡头右上 "更新于 X", 每段左上一行淡色时间, 改过且写法不同再加 " · 更新 X"。
+
+**执行记录**: 卡上 `face.src` 是发起这回合的那条 @ 的 seq; "执行记录" 键调 `GET /api/v1/chats/{channel}/turns/{seq}/record` → `TurnRecord { agent, owner, items[], note? }`, 条目是网关这个对话最近 100 条 (用户消息, 回复, 操作, 还在跑的动态), 这一回合的标 `mine`。
+
+权限 (切点 `agent.turn.record`, 入参 `{ grant, channel, seq, by, mid, allowed, limit }`, 结果 `{ items?, note?, denied? }`):
+- 先要能读这个群 (同 `GET /chats/{channel}/ctx`)。
+- core 算 `allowed` = 接入人本人, 或按令牌的 "谁能 @ 它" (`ctxMentionAllows`) 能 @ 它的人。理由: 能 @ 它的人发的话本来就进这个对话, 它的回复也回到群里; 不能 @ 的人不该看到接入人私下跟它说的。core 不许看给 `denied` (403 "只有接入它的人与能 @ 它的群成员能看执行记录"), 许看但没有管会话的插件接时给 `note` (没有记录)。
+- 云 Agent 插件的切面: 网关是本插件登记且是颁发人接入的, 取 `messages` 给 `items`。插件可改 `allowed` 收紧 (比如只给接入人) 或放宽, 也可整个换成自己的记录; 接入人单独的开关另开 issue。
+
+## 14. 推送为主, 轮询只兜底 (#729)
+
+主人 2026-12-16: 上游通信要推送式 (网关处理完 POST 给我们, 我们经长连推给用户), 不要我们轮询; 省 Cloudflare 请求, CPU 与 DO 用量。
+
+**网关现在推什么**: BotArk (`src/main/web/webhookStore.ts`) 只有 `message.completed` 一种事件。1.8.6 起 (#756) 首条之后继续盯同一会话 (`followReplies`, 在 VPS 上跑, 不占 Cloudflare), 每条回复落定都投, 回合结束再投 `final: true`; 1.8.5 及以前只投首条。还没有: Agent 动态 (思考 / 正在执行), 附件可下载。原路径与现在路径的对比 (耗时与 Cloudflare 用量): [bridge-push.svg](../design/mockups/bridge-push/bridge-push.svg)。
+
+**AIOA 还剩的取**:
+
+| 谁 | 以前 | 现在 | 为什么还要 |
+| --- | --- | --- | --- |
+| 桥接回调前 (pre) | 每 5 秒 GET 一次动态 | 不取, 31 分钟时限醒一次 | 回调是推来的 |
+| 桥接回调后 | 每 5 秒 GET 动态 + 15/30/60 秒取会话, 盯 30 分钟 | 逐条回调的网关: 每条回调到立即取一次, `final` 就停, 上游不在跑安静 2 分钟也停, 在跑时 5 分钟兜底; 旧网关: 每 60 秒取会话, 30 分钟没新回复停 (动态都从会话推) | 兜底投递丢失; 旧网关不推后续回复 |
+| 完成推送跟进 run.follow (`followNext`) | 发出起 10/20/30/60 秒取会话 30 分钟, 落定后再 10 分钟 | 回调前每 5 分钟兜底一次 (投递丢了时接住), 落定后每 60 秒取 10 分钟 | 网关不推后续回复 |
+| 附件重取 | 5/10/20/30/60 秒, 10 分钟放弃 | 不变, 只在有附件取不到时 | 网关不推 "附件可下载" |
+
+**估算** (一回合: 首条回复 2 分钟后回调, 之后 30 分钟静默才停; 每次醒 = 1 次 DO 闹钟 + 盯梢表 1 行写): 以前桥接约 24 (回调前动态) + 360 (回调后动态) + 32 (取会话) ≈ 416 次上游请求与约 390 次闹钟; run.follow 再约 50 次。现在桥接约 30 次, run.follow 回调前 0 到 1 次加落定后 10 次, 合计约 40 次, 降约 90%。回调后不取的话后续回复进不了群, 所以还剩这 30 次, 要靠上游补事件去掉。
+
+逐条回调后 (#756, 例: 3 条回复 6 分钟内回完): 后续每条进群从平均约 30 秒 (最坏约 61 秒) 降到约 2 到 3 秒; 桥接盯梢约 36 次唤醒与取会话降到约 5 次, 回调多 3 次; 只回一条的回合从约 30 次降到约 1 次。
+
+**请上游 (BotArk) 补的事件** (补上后 AIOA 删掉对应的取):
+
+1. 已做 (BotArk 1.8.6, #756): `message.completed` 每条 assistant 回复落定都投一次 (现在每次发送只投首条), 带 `replyTo` 不变; 整轮结束再投一次 `run.completed` (或 `message.completed` 带 `final: true`)。有了它回调后的 60 秒取会话与 run.follow 都删掉。
+2. `agent.activity`: 账号 / 对话的动态变了就投 (`accountId`, `projectId`, `busy`, `text`, 节流到每 5 秒最多一次), 回合卡的 "正在执行" 由它推。
+3. 附件要等生成时 (`/artifacts?ref=` 先回 404), 生成好投 `artifact.ready` (`accountId`, `ref`), 附件重取删掉。
+4. 网关已修但 VPS 没部署: 附件缓存键丢查询串 (BotArk #41, f185dc2, v1.8.4), 1.8.3 下同一账号所有 `/api/files/<会话>/artifact?key=...` 回同一张图。
+
+**附件**: 回调后 1 秒取字节存进本群存储 (R2 或 Drive, `FileStore.save`), 卡上只引用本群文件, 之后不再依赖上游地址。上游 media 里的网页链接 (GitHub PR / 提交: http(s), 文件类, 没有类型, 不是签名直链, 末段无扩展名, `render.ts` 的 `isPageLink`) 归一时变成正文链接, 不当附件去取。

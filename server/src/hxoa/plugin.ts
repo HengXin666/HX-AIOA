@@ -8,10 +8,14 @@ import { CardStore } from "./card-store";
 import { CARD_ASPECTS } from "./cards";
 import { DISPATCH_ASPECTS } from "./dispatch";
 import { GRANT_ASPECTS } from "./grant-link";
+import { GRANT_WS_ROUTES, GrantWsStore } from "./grant-ws";
+import { LOGICAL_ASPECTS } from "./logical";
 import { MappingStore } from "./mapping";
 import { MAPPING_ROUTES } from "./mapping-api";
+import { HxoaOrderStore, ORDER_ROUTES, actOrder } from "./order";
 import { StatusCache } from "./mapping-status";
 import { PUSH_ROUTES } from "./push-api";
+import { REPO_ASPECTS, backfillRepos } from "./repo";
 import { PushLive } from "./push-live";
 import { PushStore } from "./push-store";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
@@ -34,6 +38,10 @@ export class HxoaHub {
   readonly live = new PushLive();
   // 派活进度卡 (#612 P11); origin 是最近一次读群工作区时 AIOA 的地址 (派活时初始化提示的服务地址兜底)
   readonly cards: CardStore;
+  // 全局机器顺序 (#749): 逻辑工作区在多台 hxoad 上时按它挑
+  readonly order: HxoaOrderStore;
+  // 按 Agent 单独授权的逻辑工作区 (#749 切片 2), 与映射取并集
+  readonly grantWs: GrantWsStore;
   origin = "";
 
   constructor(
@@ -47,6 +55,8 @@ export class HxoaHub {
     this.mappings = new MappingStore(sql);
     this.push = new PushStore(sql);
     this.cards = new CardStore(sql);
+    this.order = new HxoaOrderStore(sql);
+    this.grantWs = new GrantWsStore(sql);
     const svc = (c: { u: string; id: string }) => this.of(c.u);
     this.watch = new HxoaWatch({
       conns: () => watchedConns(sql),
@@ -93,18 +103,22 @@ export const hxoaPlugin = defineServerPlugin({
   // 清单在私有源, 不随部署打包; 代码要连账号自己配置的任意 hxoa 地址, 随代码一起声明出网权限
   manifest: { permissions: ["net:*"], contributes: { views: [{ id: HXOA_VIEW }, { id: HXOA_ACTIVITY_VIEW }], mounts: [{ id: HXOA_MOUNT }, { id: HXOA_ACTIVITY_MOUNT }] } },
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
-  routes: () => [...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
+  routes: () => [...ORDER_ROUTES, ...GRANT_WS_ROUTES, ...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
   // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡
-  aspects: { ...GRANT_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS },
+  aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS, ...REPO_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
-  boot: (hub) => void hub.arm(),
+  // 群的 Git 仓库 (#845): 上线前建的映射补算一次继承仓库
+  boot: (hub, ctx) => {
+    void hub.arm();
+    void backfillRepos(ctx.core(), hub).catch((e) => console.warn("补算群的 Git 仓库失败:", e));
+  },
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
   // 管理界面 (#216) 与活动页 (#438): 服务端拼 plugin-view, 挂 app.page; 两端不手写 hxoa 界面
   views: {
     [HXOA_VIEW]: {
-      render: (hub, uid) => renderHxoa(hub.of(uid)),
+      render: (hub, uid) => renderHxoa(hub.of(uid), hub.order.rank(uid)),
       act: async (hub, uid, call, args) => {
-        const r = await actHxoa(hub.of(uid), call, args);
+        const r = actOrder(hub.order, uid, call, args) ?? (await actHxoa(hub.of(uid), call, args));
         await hub.arm();
         return r;
       },
@@ -118,5 +132,5 @@ export const hxoaPlugin = defineServerPlugin({
       },
     },
   },
-  purge: async (hub, uid) => (await hub.purge(uid)) + hub.push.purge(uid) + hub.cards.purge(uid),
+  purge: async (hub, uid) => (await hub.purge(uid)) + hub.push.purge(uid) + hub.cards.purge(uid) + hub.order.purge(uid) + hub.grantWs.purge(uid),
 });

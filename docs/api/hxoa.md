@@ -25,7 +25,7 @@
 
 `base` 必须是 https (本机调试可用 `http://localhost` / `http://127.0.0.1`), 不带账号和参数。`{ws}` / `{tok}` 只收十六进制 id。hxoa 的 400 / 401 / 403 / 404 / 409 / 429 原样透传 (错误信息带 `hxoa <状态>:` 前缀), 其余为 502, `code` 为 `hxoa`; 旧版接入的操作返回 409。
 
-关联 home 库 (hxoa 2.9.0+): 工作区关联一个 home 库后, 它的每个连接令牌在 home 库里自动配一个同名令牌 (`auto`), 连接提示 (`prompt`) 同时带上两条登录; 规则同 hxoa: 不能关联自己, 被别人当 home 库的不能再关联, 已关联 home 库的不能当别人的 home 库 (`hxoaHomeChoices`)。只有一个工作区时也能用上面的接口一键新建 (默认名 `<工作区名>-home`, `hxoaHomeDefault`)。两端 (资源页的 hxoa 与云 Agent 对话里的 "本机工作区") 只在 `hello.server` 不低于 `HXOA_HOME_SINCE` 时给这个选项, 自动建的令牌不单独列出, 在配对的连接上标注。
+关联 home 库 (hxoa 2.9.0+): 工作区关联一个 home 库后, 它的每个连接令牌在 home 库里自动配一个同名令牌 (`auto`), 连接提示 (`prompt`) 同时带上两条登录; 规则同 hxoa: 不能关联自己, 被别人当 home 库的不能再关联, 已关联 home 库的不能当别人的 home 库 (`hxoaHomeChoices`)。只有一个工作区时也能用上面的接口一键新建 (默认名 `<工作区名>-home`, `hxoaHomeDefault`)。hxoa 插件页只在 `hello.server` 不低于 `HXOA_HOME_SINCE` 时给这个选项, 自动建的令牌不单独列出, 在配对的连接上标注。
 
 停用时带 `?purge=1` 清空全部接入。
 
@@ -37,22 +37,30 @@ home 库单独登记 (hxoa 2.10.0+, `HXOA_HOMELIB_SINCE`): 只有 `homeLib` 的�
 
 ## 工作区映射 (#612 P4, 设计 `docs/design/workspace-mapping.md`)
 
-项目, 域或群对应哪台 hxoa 的哪个工作区; 群 > 域 > 项目, 近的覆盖远的 (`resolveMapping`)。记录存在建映射账号名下 (表 `hxoa_mapping`, 一个范围一条), 读状态用他的管理令牌, 别人只拿到只读状态, 不含接入地址与任何令牌。`{scope}` 是 `mappingScopeKey`: 项目 `j:...`, 域 `d:<域 id>`, 群 `r:<群 id>`; 工作区 (`w:`) 层不挂映射。只有账号本人 (主人或子号) 能调, Agent 的 key 返回 403。
+项目, 域或群对应哪些 hxoa 工作区 (#700 起一层可绑多个, 最多 `MAPPING_BINDS_MAX` 8 个, 可来自不同接入, 每个可带一句用途 `note`); 群 > 域 > 项目, 近的整层覆盖远的 (`resolveMapping`, 不跨层合并)。记录存在建映射账号名下 (表 `hxoa_mapping`, 一个范围一条, `binds` 是全部绑定, `conn` / `ws` 是第一个, 给旧客户端读; #700 前的行启动时补成单元素 `binds`), 读状态用他的管理令牌, 别人只拿到只读状态, 不含接入地址与任何令牌。`{scope}` 是 `mappingScopeKey`: 项目 `j:...`, 域 `d:<域 id>`, 群 `r:<群 id>`; 工作区 (`w:`) 层不挂映射。只有账号本人 (主人或子号) 能调, Agent 的 key 返回 403。
 
 | 方法 路径 | 说明 |
 | --- | --- |
 | `GET /api/v1/mappings/{scope}` | `MappingRead`: `mapping` 是这一层自己的, `effective` 是按继承生效的 (`{mapping, level}`); 看不到这个范围 403 (看法同颁发外接令牌) |
-| `PUT /api/v1/mappings/{scope}` | `{conn, ws}` 建或替换 → `{mapping}`; 项目与域要项目管理员, 群要群管理员 (主人是群主); `conn` 必须是调用者自己的管理令牌接入 (否则 400), `ws` 必须在那台 hxoa 上 (否则 404) 且开了 workers (否则 400); 要调用者自己启用 hxoa |
+| `PUT /api/v1/mappings/{scope}` | `{binds: [{conn, ws, note?}]}` 建或替换整张列表 → `{mapping}` (旧客户端的 `{conn, ws}` 照收, 当一个绑定); 1 到 8 个, 同一个工作区不能绑两次, `note` 最多 `WS_BIND_NOTE_MAX` 60 字 (否则 400); 服务端给每个绑定记下工作区名, 路径与接入名 (`name` `path` `host`, 注入 Agent 上下文用); 项目与域要项目管理员, 群要群管理员 (主人是群主); 每个 `conn` 必须是调用者自己的管理令牌接入 (否则 400), `ws` 必须在那台 hxoa 上 (否则 404) 且开了 workers (否则 400); 要调用者自己启用 hxoa |
 | `DELETE /api/v1/mappings/{scope}` | 删这一层的映射 → `{ok}`, 权限同 PUT, 不要求自己启用 hxoa |
-| `GET /api/v1/chats/{channel}/workspace` | `ChatWorkspace`: 没有映射 `{mapping: null}`; 有则 `{mapping, level, status}`, 建映射的人已看不到这个范围 (退出项目或被移出群) 时多 `ownerGone: true` (映射照用, 群主或管理员可删或改成自己的)。`status.wsName` 是工作区在 hxoa 上的名字。`status` 并行读 hxoa 的 `state` 与 `activity`, 只留映射工作区的连接令牌, 每个一行 (`MappedAgent`: 身份名, 状态 在做 / 等待 / 空闲 / 已结束 (同 hxoa 本机面板), 计划第几步 / 共几步, 最近检查点, 分支, 最后活动, `online` 为 hxoa 算的 3 分钟内有请求, 经映射接入的带 `grant` 与主人点的 `product`, Hark 这类 `MANUAL_PRODUCTS` 界面标 "在 Hark 对话里发需求, 它在那里回复"); `state` 读不到或工作区没了 `online: false`; activity 读不到只少计划与检查点。同一映射 5 秒内只读一次 hxoa; 看不到这个群 403 |
+| `GET /api/v1/chats/{channel}/workspace` | `ChatWorkspace`: 没有映射 `{mapping: null}`; 有则 `{mapping, level, status}`, 建映射的人已看不到这个范围 (退出项目或被移出群) 时多 `ownerGone: true` (映射照用, 群主或管理员可删或改成自己的)。`status.wsName` 是第一个工作区在 hxoa 上的名字, `status.binds` 是每个绑定 (`conn` `ws` `name` `host` `note` `online`), `online` 是至少一个在线。`status` 按绑定并行读 hxoa 的 `state` 与 `activity`, 只留映射工作区的连接令牌, 每个一行 (带所在的 `conn` `ws`) (`MappedAgent`: 身份名, 状态 在做 / 等待 / 空闲 / 已结束 (同 hxoa 本机面板), 计划第几步 / 共几步, 最近检查点, 分支, 最后活动, `online` 为 hxoa 算的 3 分钟内有请求, 经映射接入的带 `grant` 与主人点的 `product`, Hark 这类 `MANUAL_PRODUCTS` 界面标 "在 Hark 对话里发需求, 它在那里回复"); `state` 读不到或工作区没了 `online: false`; activity 读不到只少计划与检查点。同一映射 5 秒内只读一次 hxoa; 看不到这个群 403 |
 | `DELETE /api/v1/chats/{channel}/workspace/agents/{tok}` | 吊销一个 Agent → `WorkspaceRevoke {ok, pending}`; 映射主人或该授权 (`hxoa_link`) 的颁发人可调。先删 hxoa 连接令牌 (之后它调 hxoa 得 401), 再删关联的外接令牌并断开它的长连; hxoa 连不上时外接令牌照删, 连接令牌记进 `hxoa_unrevoked`, 回 `pending: true`, 下次读到在线时补删, 补删前不再列出 |
 
 | `GET /api/v1/chats/{channel}/workspace/agents/{tok}/session` | 经映射接入的云 Agent 的会话 (#612 P12) → `AgentSessionRead {via, state, gen, initVersion, version, ended, current, history}`: `state` 已初始化 / 待初始化 / 待补说明, `gen` 第几轮 (没派过活为 0), `history` 全部轮次新的在前 (旧的一律保留, 网关会话带 `accountId` `projectId` 可切回去看); 看不到这个群 403, 不是经映射接入的 404 |
 | `POST /api/v1/chats/{channel}/workspace/agents/{tok}/reset` | 重置会话 (切点 `agent.session.reset`) → `AgentSessionReset {session, manual?}`: 新开一轮 (`gen + 1`, `resetAt`), 网关接入的在同一账号下新开对话, 只发初始化提示 (提示词 `agent-init`); Hark 这类手动产品不发, 回 `manual {line: "新开一个对话, 发这段初始化提示", text}`。旧对话与旧记录不删不归档。映射主人或该授权的颁发人可调 (否则 403), 没派过活或已吊销 409 |
 
-`hxoa_link` (`AgentLink`: 外接令牌 id → 接入 + 连接令牌 id) 由一句话接入 (P7) 颁发时写; 令牌页, `ctx done` 与每日清理三条吊销路的级联也在 P7。删账号时清掉他建的映射, 关联与待删。
+`hxoa_links` (`AgentLink`: 外接令牌 id → 接入 + 工作区 + 连接令牌 id, 连同用外接令牌明文封好的密钥; #700 起每个绑定一行, 旧表 `hxoa_link` `hxoa_login` 启动时并进来, 工作区记空 = 映射的第一个) 由一句话接入 (P7) 颁发时写, 映射绑了几个工作区就建几把连接令牌, 哪把建失败就收回已建的与外接令牌; 授权颁发后才加的绑定 (只算它授权范围解析到的那条映射) 在下次初始化时补发一把: 网页指引, 派活会话的初始化提示 (切点 `workspace.context` 的 `mint`), 新令牌的登录随那次带上, 网页指引补的照颁发封好, 初始化提示补的只给这一次; 群里 @ 转发与同一对话里再派活不补 (#854), Agent 用 `hxaioa workspaces` 拿; 令牌页, `ctx done` 与每日清理三条吊销路的级联也在 P7。删账号时清掉他建的映射, 关联与待删。
 
-会话 (P12, 表 `hxoa_session`, 主键 外接令牌 + `gen`, 每轮一行): 派活走服务端函数 `dispatchSession` (切点 `agent.session.dispatch`, 派活闭环 P11 调), 没有派活接口。第一次派活把初始化提示与活拼成一条: 网关接入的发到 Agent 当前对话 (要给 `target {gateway, agentId}`, 网关得是颁发人自己的), 记下回来的 `accountId` `projectId`; 之后都发到这个对话, 只带活本身; 初始化提示版本 (`AGENT_INIT_VERSION`) 升了只补一段 `agent-init-delta`。发送经切点 `agent.session.send` (云 Agent 插件接自己登记的网关)。发失败不记已初始化。吊销外接令牌时最新一轮标 `endedAt`, 记录都留着。群的工作区状态里经映射接入的 Agent 行带 `session` 与 `gen`。
+会话 (P12, 表 `hxoa_session`, 主键 外接令牌 + `gen`, 每轮一行): 派活走服务端函数 `dispatchSession` (切点 `agent.session.dispatch`, 派活闭环 P11 调), 没有派活接口。第一次派活把初始化提示与活拼成一条: 网关接入的发到 Agent 当前对话 (要给 `target {gateway, agentId}`, 网关得是颁发人自己的), 记下回来的 `accountId` `projectId`; 之后都发到这个对话, 只带活本身 (后加的工作区也不补, #854); 初始化提示版本 (`AGENT_INIT_VERSION`) 升了只补一段 `agent-init-delta`。发送经切点 `agent.session.send` (云 Agent 插件接自己登记的网关)。发失败不记已初始化。吊销外接令牌时最新一轮标 `endedAt`, 记录都留着。群的工作区状态里经映射接入的 Agent 行带 `session` 与 `gen`。
+
+## 逻辑工作区与全局机器顺序 (#749)
+
+- 同一工作区按 git 远端认: hxoad 状态里工作区的 `remotes` (容错读字符串列表, `{name, url}` 列表或 `{名: 地址}` 对象; 老版本不给就当没有远端) 取 `origin`, 没有取第一个, 归一成 `host/owner/repo` 小写当键 (`plugin-hxoa-pick.ts` `hxoaRemoteKey`, scp 写法用户名可省); 没有远端的工作区自成一组, 不跨机器合并。读进来时地址就去掉 userinfo 与查询串 (`hxoaSafeRemote`), 接口与 `hxaioa workspaces --json` 都不带凭据。绑定的键记在映射里 (`WsBind.key`, 建映射与读到那台时写), 那台离线或服务端重启后照样认得出同仓的别的机器。
+- 按 Agent 单独授权 (切片 2): `GET / PUT /api/v1/hxoa/agent-ws/{gateway}/{account}` (`hxoaAgentWsPath`, 账号本人登录态), 读写这个网关账号上自己颁发, 没过期的用户触发云 Agent 外接令牌直授的远端键; GET 回 `HxoaAgentWsRead` (`grants` 空表示这个账号还没接入过; `workspaces` 是账号全部机器上的工作区按远端合并, 按机器顺序选机, `on` 直授, `mapped` 经映射已能用; 直授了但这次一台都没读到的按快照补一项; `order` 机器顺序与这次读到没有; `guide` 提示词 `agent-workspaces-guide`), PUT `{keys}` 整份替换 (这次读不到也没存过的键 400), 之后当场收回不再能用的连接令牌并回新的 `HxoaAgentWsRead`。`GET /api/v1/ctx/workspaces` 的可用集合是映射与直授的并集。
+- hxoa 插件页: 两台以上接入时最前一段 "机器顺序" (`order.ts` 的 `orderSection`), 每台一行 pin 行, 上移 / 下移 (`orderMove`, `{conn, by: -1 | 1}`) 即存, 下面各台按这个顺序排。
+- 全局机器顺序: 每个账号一行 (`hxoa_order`, 接入 id 列表), `GET / PUT /api/v1/hxoa/order` (`{conns}`, 只能是自己的接入, 账号本人登录态); 没设过或没列进去的接入按添加先后排在后面 (主人最早接的是本机, 所以默认本机优先)。不提供按工作区覆盖。
+- 外接令牌的 `GET /api/v1/ctx/workspaces` (切点 `agent.workspaces`, `server/src/hxoa/logical.ts`): 用映射主人的管理令牌把他全部接入的状态各读一次 (每台最多等 6 秒, 读不到算离线), 可用集合是授权范围解析到的映射绑定换成键, 并上主人直授的 (切片 2; 直授的用颁发人的机器, 与映射主人不是同一人时各自一组); 每项在线候选里取顺序最靠前的; 接入时开了工作区的授权 (授权上的 `workspace` 标记, 颁发时写; 标记之前颁发的有关联就算, 顺手补上) 在挑中的机器上没有连接令牌就建一把, 记进 `hxoa_links` (照颁发用外接令牌明文封好), 吊销外接令牌时一起收; 关联的 (接入, 工作区) 既不是现有绑定也不在任何可用项的候选里, 且这次读到了那台的状态时, 才在新令牌落下之后收回; 读不到 (离线, 超时, 报错) 的那台一律保留; 这次一把登录都没给出 (新机器离线, 建令牌失败) 时不把关联删空, 留最后一把等下次。关联里没封存的那把 (派活初始化时补发, #854 前也有转发补的) 只在 hxoad 看它不在线时才换新的, 在线时不换 (换了会断掉正在跑的会话, 新令牌的身份名与工作树分支也会变), `note` 说明。绑定没记远端键 (#749 之前的映射) 而那台没读到时自成一组, 不按名字猜 (猜错会给没授权过的仓库建可写登录); 读到那台时按它现在的远端写回映射。同一台上两个同远端的工作区先选绑定的那个。建令牌时外接令牌刚好被吊销, 新的那把当场收回。封存的密钥解不开时不换新的, 这一项不给登录并在 `note` 说明 (提示词 `agent-workspace-notes`)。`order` 只列候选里出现过的机器。和映射补发同一条队, 同时查不重复建。
 
 ## hxoad 推送 (#612 P10, #620)
 
