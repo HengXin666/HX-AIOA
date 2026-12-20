@@ -119,3 +119,15 @@ test("补算: 上线前建的映射 (没有继承值) 唤醒时补一次, 有标
   await backfillRepos(t.core, t.hub);
   assert.equal(t.meta("1001").repoInherit, undefined, "标记过就不再扫");
 });
+
+test("补算: 老绑定只有小写逻辑键时读那台补上原始远端, 显示原样大小写", async () => {
+  const t = await setup();
+  await t.put("j:a", "a1b2");
+  const m = t.hub.mappings.get({ kind: "project", id: "j:a" })!;
+  t.hub.mappings.put({ ...m, binds: m.binds.map(({ remote: _r, ...b }) => b) });
+  const { repoInherit: _i, ...bare } = t.meta("1001");
+  t.chats.replaceChat(bare);
+  await backfillRepos(t.core, t.hub);
+  assert.equal(t.hub.mappings.get({ kind: "project", id: "j:a" })?.binds[0]?.remote, "git@github.com:HengXin666/HX-AIOA.git");
+  assert.equal(t.meta("1001").repoInherit?.url, URL_AIOA);
+});
