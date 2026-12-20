@@ -22,10 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -46,7 +42,6 @@ import com.hengxin.aioa.kit.Text as KText
 const val POINT_FEED_CARD = "ui.feed.card"
 const val POINT_FEED_BUBBLE = "ui.feed.bubble"
 private const val USED_ALPHA = 0.55f
-private const val COLLAPSED = 3
 // 右下链接最宽: 聊天气泡里的卡窄, 让位给站点与时间 (#727)
 private val LINK_MAX = 120.dp
 private val TAG = RoundedCornerShape(AioaShape.tag)
@@ -81,7 +76,6 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
     val source = if (deep) it.url?.let { u -> it.title to u } ?: it.links.firstOrNull() else null
     val label = marks.facts(it.key).label
     val gap = feedShapeGap(shape)
-    var relOpen by androidx.compose.runtime.saveable.rememberSaveable(it.key) { mutableStateOf(relPin == it.key) }
     // 首屏 (#732) 给的位置: 新到的标 "新", 组里的关联胶囊不重复事名
     val slot = LocalFeedSlot.current
     val body: @Composable ColumnScope.() -> Unit = {
@@ -107,9 +101,9 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
             if (used) SoftTag("用过了", c.textSecondary)
             label?.let { l -> SoftTag(LABEL_TEXT.getValue(l), c.textSecondary) }
         }
-        // 带 rel (#732) 时 "与你有关" 换成关联胶囊 (切点 ui.feed.rel), 点开就地展开依据
+        // 带 rel (#732) 时 "与你有关" 换成关联胶囊 (切点 ui.feed.rel); 点胶囊等于点卡片, 依据在过渡层里一次看全 (#851)
         val rel = it.rel
-        if (rel != null) FeedRelBlock(rel, marks.relWrong(it.key), relOpen, { o -> relOpen = o }, Modifier.padding(top = gap), grouped = slot.grouped, onWrong = if (readOnly) null else ({ marks.toggleRel(it.key) }))
+        if (rel != null) FeedRelBlock(rel, marks.relWrong(it.key), relPin == it.key, { onOpen(null) }, Modifier.padding(top = gap), grouped = slot.grouped, onWrong = if (readOnly) null else ({ marks.toggleRel(it.key) }))
         else it.why?.let { w -> FeedWhy(w, Modifier.padding(top = gap)) }
         it.quote?.let { q -> FeedQuoteBlock(q, Modifier.padding(top = gap + 2.dp)) }
         it.summary?.let { s -> Paragraph(s, c.textSecondary, 13, maxLines = if (it.why != null || it.rel != null || it.quote != null || alert) 2 else 4, modifier = Modifier.padding(top = gap)) }
@@ -139,11 +133,10 @@ fun FeedCardBody(it: FeedItem, marks: FeedMarkStore, modifier: Modifier = Modifi
     }
 }
 
-/** 聊天里的推送卡: 头部 "来源 · N 条" 和类别计数, 先露 3 条, 其余点开; 每条由 [card] 画 (App 给带过渡层的卡片)。 */
+/** 聊天里的推送卡: 头部 "来源 · N 条" 和类别计数, 条目全部露出 (#851 一层看全); 每条由 [card] 画 (App 给带过渡层的卡片)。 */
 @Composable
 fun FeedBubbleBody(items: List<FeedItem>, footer: @Composable () -> Unit, card: @Composable (FeedItem) -> Unit) = Point(POINT_FEED_BUBBLE) {
     val c = Aioa.colors
-    var all by remember { mutableStateOf(false) }
     if (items.isEmpty()) return@Point
     Column(Modifier.padding(top = 2.dp).animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -152,15 +145,9 @@ fun FeedBubbleBody(items: List<FeedItem>, footer: @Composable () -> Unit, card: 
             items.groupingBy { it.kind }.eachCount().filterKeys { it != TAG_OTHER }.forEach { (k, n) -> SoftTag("${tags.labelOf(k)} $n", kindColor(k)) }
         }
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            (if (all) items else items.take(COLLAPSED)).forEach { card(it) }
+            items.forEach { card(it) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (items.size > COLLAPSED) {
-                Row(Modifier.clip(TAG).clickable { all = !all }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Paragraph(if (all) "收起" else "展开其余 ${items.size - COLLAPSED} 条", c.accent, 13)
-                    Icon(if (all) "chevron-up" else "chevron-down", c.accent, 15.dp)
-                }
-            }
             Spacer(Modifier.weight(1f))
             footer()
         }

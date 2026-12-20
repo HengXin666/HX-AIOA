@@ -170,6 +170,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var digestFor by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var todo by rememberSaveable(open) { mutableStateOf(false) }
+    // 信息流群的视图 (#851, 切点 ui.chat.view.switch): 看板 / 聊天, 默认看板; 输入框, 议题入口两个视图共用
+    var feedChat by rememberSaveable(open) { mutableStateOf(false) }
     // 布局 v2 S04: 可读范围 sheet, ⋯ 会话菜单, 任务工作台 (S05, 状态切整页, 返回退回会话)
     var ctxOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
@@ -182,7 +184,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var talkWith by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
     // 在读名单里的此刻进度 (#807) 不随消息推来: 点开工作中胶囊时重读一次, 不轮询; 读失败留着上一份
     LaunchedEffect(pillOpen) { if (pillOpen) ctxVersion++ }
-    val tp = rememberGroupTopics(model, open, room, gr, composer, meta?.isDm != true && open != MessageDb.MEMO_GROUP && meta?.isMail != true && meta?.isFeed != true)
+    val tp = rememberGroupTopics(model, open, room, gr, composer, meta?.isDm != true && open != MessageDb.MEMO_GROUP && meta?.isMail != true)
     BackHandler(enabled = room.picked != null) { room.picked = null }
     BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
 
@@ -230,6 +232,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             else ({ DeliveryLine(open, m.seq) { chatWith = it to m.text } })
         },
         onMoreMenu = { moreOpen = true },
+        onSent = { if (meta?.isFeed == true) feedChat = true },
         // 接入 Agent 的头像只画服务端解析的 face (#711, 同 @ 候选, 成员栏与 Web)
         agentFace = { who -> owners[who.id]?.face ?: ctxRoom?.polls?.firstOrNull { it.sourceId == who.id }?.face },
         mention = if (dm) null else ({ if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") }),
@@ -313,7 +316,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val other: (@Composable BoxScope.() -> Unit)? = when {
         // 进群设置再回来时停在原来的位置; 换群或退出群后是新的一页
         meta?.isMail == true -> ({ KeepState("chat:mail:${g.visit}") { MailView(g.messages.lastOrNull()?.seq, Modifier.fillMaxSize()) } })
-        meta?.isFeed == true -> ({ KeepState("chat:feed:$open:${g.visit}") { FeedView(g.messages, open, Modifier.fillMaxSize()) } })
+        meta?.isFeed == true && !feedChat -> ({ KeepState("chat:feed:$open:${g.visit}") { FeedView(g.messages, open, Modifier.fillMaxSize()) } })
         todoGroup && todo -> ({
             KeepState("chat:todo:$open") {
                 // 看 "全部待办" 时来源消息可能在别的群: 本群就地定位, 别的群进去再定位
@@ -335,6 +338,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 unknownView?.let { v -> Text("这个群的展示方式 \"$v\" 需要新版 App 或插件, 先按聊天显示。", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2) }
                 // 装了待办插件的群: 顶上切 聊天 / 待办
                 if (todoGroup && meta?.isMail != true && meta?.isFeed != true) com.hengxin.aioa.ui.todo.ChatTodoTabs(todo) { todo = it }
+                // 信息流群: 顶上切 信息流 / 聊天 (#851, 同 Web 页头分段)
+                if (meta?.isFeed == true && picked == null) com.hengxin.aioa.ui.feed.FeedViewTabs(feedChat) { feedChat = it }
                 if (picked == null && other == null && ctxItems.isNotEmpty()) {
                     ChatContextBar(ctxItems, { ctxOpen = true })
                     // 点工作轨: 有任务进工作台, 否则是 Agent 资料 (同一张可读范围表)
@@ -355,7 +360,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 }
             },
             bottom = when {
-                other != null -> ({})
+                // 信息流看板下面照样是输入框 (#851): 群聊就是群聊
+                other != null && meta?.isFeed != true -> ({})
                 picked != null && tp.picking -> ({ tp.Bar() })
                 picked != null -> ({ SelectBar(model, open, picked.mapNotNull { id -> gr.source[id]?.seq }.toSet()) { room.picked = null } })
                 else -> null

@@ -84,6 +84,8 @@ internal class GroupHandler(
     private val agentFace: (Who) -> com.hengxin.aioa.proto.AgentFace? = { null },
     // 气泡下面一行 (#661): 自己发的 @ 的投递状态
     private val below: (ServerFrame.Msg) -> (@Composable () -> Unit)? = { null },
+    // 发出一句之后 (#851, 切点 ui.chat.composer.send): 信息流群从看板切到聊天, 看到自己的话和 Agent 的回复
+    private val onSent: () -> Unit = {},
 ) : ChatRoomHandler {
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? = gr.source[msg.id]?.let(below)
     // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
@@ -104,6 +106,7 @@ internal class GroupHandler(
         val before = g.pending.size
         val ok = g.send(msg.text, tokens)
         if (g.pending.size > before) g.pending.lastOrNull()?.let { gr.claim(msg.id, it.cid) }
+        onSent()
         return ok
     }
 

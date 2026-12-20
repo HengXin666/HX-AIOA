@@ -14,6 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.KitSegment
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.kit.RevealAction
 import com.hengxin.aioa.kit.SwipeQuick
@@ -60,4 +63,13 @@ private fun SwipeItem(it: FeedItem, marks: FeedMarkStore, swiped: String?, modif
     Box(modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.container))) {
         SwipeReveal(open, { o -> onSwiped(if (o) it.key else if (open) null else swiped) }, listOf(mark), used) { FeedItemCard(it, marks, Modifier.fillMaxWidth()) }
     }
+}
+
+private const val VIEW_FEED = "信息流"
+private const val VIEW_CHAT = "聊天"
+
+/** 信息流群顶上的视图分段 (#851, 切点 ui.chat.view.switch, 同 Web 页头 信息流 | 聊天): 看板与聊天是同一个群的两个视图。 */
+@Composable
+fun FeedViewTabs(chat: Boolean, onPick: (Boolean) -> Unit) {
+    KitSegment(listOf(false, true), chat, { if (it) VIEW_CHAT else VIEW_FEED }, onPick, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), fill = true)
 }

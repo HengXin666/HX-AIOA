@@ -79,13 +79,12 @@ private sealed class Row(val key: String) {
     class Item(val it: FeedItem, val slot: FeedSlot) : Row(it.key)
     class Head(val g: FeedHomeGroup, val folded: Boolean) : Row("g:${g.id}")
     class Moved(val it: FeedItem) : Row("m:${it.key}")
-    class Rest(val g: FeedHomeGroup, val items: List<FeedItem>, val since: Long) : Row("r:${g.id}")
     class AsideHead(val n: Int) : Row("aside")
     class AsideCard(val items: List<FeedItem>, val since: Long) : Row("aside")
     class Empty(val text: String) : Row("empty")
 }
 
-private fun rowsOf(home: FeedHome?, shown: List<FeedItem>, aside: Boolean, open: List<String>, fold: List<String>, empty: String): List<Row> {
+private fun rowsOf(home: FeedHome?, shown: List<FeedItem>, aside: Boolean, fold: List<String>, empty: String): List<Row> {
     if (shown.isEmpty()) return listOf(Row.Empty(empty))
     if (home == null) return shown.map { Row.Item(it, FeedSlot()) }
     val out = ArrayList<Row>()
@@ -96,9 +95,8 @@ private fun rowsOf(home: FeedHome?, shown: List<FeedItem>, aside: Boolean, open:
         val folded = g.id in fold
         out += Row.Head(g, folded)
         if (folded) continue
-        val (slots, rest) = g.peek(g.id in open)
-        slots.forEach { s -> out += if (s.moved) Row.Moved(s.it) else Row.Item(s.it, FeedSlot(fresh = home.isNew(s.it), grouped = true)) }
-        if (rest.isNotEmpty()) out += Row.Rest(g, rest, home.since)
+        // 一层看全 (#851): 组里的卡全部露出, 不再收成 "还有 N 条"
+        g.peek(true).first.forEach { s -> out += if (s.moved) Row.Moved(s.it) else Row.Item(s.it, FeedSlot(fresh = home.isNew(s.it), grouped = true)) }
     }
     if (home.aside.isNotEmpty()) {
         if (aside) { out += Row.AsideHead(home.aside.size); home.aside.forEach { out += Row.Item(it, FeedSlot(fresh = home.isNew(it))) } }
@@ -109,7 +107,7 @@ private fun rowsOf(home: FeedHome?, shown: List<FeedItem>, aside: Boolean, open:
 
 /**
  * 信息流页: 页签, 类别与只看有效, 列表 (今天 / 全部走首屏编排)。App 的 FeedView 给 [card] 带滑动与过渡层的卡, 截图给 FeedCardBody;
- * [moved] 是这次打开里刚标关联错了的 (原组留占位), [initTab] / [initAside] / [initOpen] 只给截图预设。
+ * [moved] 是这次打开里刚标关联错了的 (原组留占位), [initTab] / [initAside] 只给截图预设; 关系不大的默认展开 (#851 一层看全)。
  */
 @Composable
 fun FeedPage(
@@ -120,8 +118,7 @@ fun FeedPage(
     today: Long,
     modifier: Modifier = Modifier,
     initTab: FeedTab = FeedTab.TODAY,
-    initAside: Boolean = false,
-    initOpen: List<String> = emptyList(),
+    initAside: Boolean = true,
     list: LazyListState = rememberLazyListState(),
     card: @Composable LazyItemScope.(FeedItem) -> Unit,
 ) {
@@ -130,7 +127,6 @@ fun FeedPage(
     var kind by rememberSaveable { mutableStateOf<String?>(null) }
     var live by rememberSaveable { mutableStateOf(false) }
     var aside by rememberSaveable { mutableStateOf(initAside) }
-    var open by rememberSaveable { mutableStateOf(initOpen) }
     var fold by rememberSaveable { mutableStateOf(listOf<String>()) }
     val scope = rememberCoroutineScope()
     val tags = LocalFeedTags.current
@@ -142,7 +138,7 @@ fun FeedPage(
     val shown = inTab.filter { (kind == null || it.kind == kind) && (!live || marks.status(it).let { s -> s == ST_OK || s == ST_GO }) }
         .sortedByDescending { it.shape == FeedDeep.SHAPE_ALERT }
     val home = if (tab == FeedTab.TODAY || tab == FeedTab.ALL) feedHome(shown, since, heads, { marks.relMoved(it) }) { k -> marks.relWrong(k) } else null
-    val rows = rowsOf(home, shown, aside, open, fold, EMPTY[tab] ?: "这里还没有内容")
+    val rows = rowsOf(home, shown, aside, fold, EMPTY[tab] ?: "这里还没有内容")
     val jump: (String) -> Unit = { id ->
         fold = fold - id
         if (id == FEED_CHIP_ASIDE) aside = true
@@ -152,7 +148,7 @@ fun FeedPage(
             else -> "g:$id"
         }
         scope.launch {
-            val i = rowsOf(home, shown, aside, open, fold, "").indexOfFirst { it.key == target }
+            val i = rowsOf(home, shown, aside, fold, "").indexOfFirst { it.key == target }
             if (i >= 0) list.animateScrollToItem(i)
         }
     }
@@ -169,7 +165,6 @@ fun FeedPage(
                     is Row.Item -> CompositionLocalProvider(LocalFeedSlot provides r.slot) { card(r.it) }
                     is Row.Head -> FeedGroupHead(r.g, r.folded) { f -> fold = if (f) fold + r.g.id else fold - r.g.id }
                     is Row.Moved -> FeedMovedRow(r.it) { marks.toggleRel(r.it.key) }
-                    is Row.Rest -> FeedGroupRest(r.items, r.since) { open = open + r.g.id }
                     is Row.AsideHead -> FeedAsideHead(r.n, true) { aside = false }
                     is Row.AsideCard -> FeedAsideCard(r.items, r.since) { aside = true }
                     is Row.Empty -> FeedEmpty(r.text)
@@ -242,20 +237,6 @@ private fun PeekRow(e: FeedItem, since: Long) {
         if (feedHomeIsNew(since, e.ts)) FeedNewMark(Modifier.padding(end = 6.dp))
         KText(e.title, c.text, 13, Modifier.weight(1f))
         KText("${e.site ?: e.source}$SEP${feedCardTime(e.time)}", c.textSecondary, 12, Modifier.padding(start = 8.dp))
-    }
-}
-
-/** 组里没露的几条: 一张卡列标题行, 底部 "还有 N 条" 展开成完整卡片。 */
-@Composable
-fun FeedGroupRest(items: List<FeedItem>, since: Long, onOpen: () -> Unit) {
-    val c = Aioa.colors
-    Card(Modifier.fillMaxWidth(), onClick = onOpen) {
-        items.take(FEED_ASIDE_PEEK).forEach { PeekRow(it, since) }
-        CRow(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon("chevron-down", c.accent, 15.dp)
-            Spacer(Modifier.width(4.dp))
-            KText(feedGroupMore(items.size), c.accent, 13)
-        }
     }
 }
 

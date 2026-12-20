@@ -60,7 +60,7 @@ fun FeedRelBlock(rel: FeedRel, wrong: Boolean, open: Boolean, onOpen: (Boolean) 
     val strong = rel.strong && !wrong
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
-            Modifier.clip(PILL).border(1.dp, c.border, PILL).clickable { onOpen(!open) }.padding(horizontal = 8.dp, vertical = 3.dp),
+            Modifier.clip(PILL).border(1.dp, c.border, PILL).clickable { if (!open) onOpen(true) }.padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -81,7 +81,7 @@ fun FeedRelBlock(rel: FeedRel, wrong: Boolean, open: Boolean, onOpen: (Boolean) 
                 if (!wrong) KText(FeedRels.strength(rel), if (strong) c.success else c.textSecondary, 11, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background((if (strong) c.success else c.textSecondary).copy(alpha = STRENGTH_ALPHA)).padding(horizontal = 4.dp))
             }
             KText(FeedRels.basisLabel(rel), c.textSecondary, 12)
-            Icon(if (open) "chevron-up" else "chevron-down", c.textSecondary, 13.dp)
+            if (!open) Icon("chevron-down", c.textSecondary, 13.dp)
         }
         if (wrong) KitTagChip(KitTag(FeedRels.WRONG), c.textSecondary)
         Paragraph(rel.because, if (wrong) c.textSecondary else c.text, 13, maxLines = 3)
