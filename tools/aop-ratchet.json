@@ -441,6 +441,8 @@
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TopicAgents.kt": "ui.chat.topic.agents",
     "server/src/cloud-agent/rotate.ts": "cloud-agent.forbidden.retry",
     "server/src/ctx/dispatch.ts": "ctx.dispatch.send",
+    "server/src/ctx/register.ts": "agent.register.allow",
+    "protocol/src/v1/agent-handoff.ts": "ui.chat.agents.group",
     "cli/src/ctx-dispatch.mjs": "ctx.dispatch.send",
     "cli/src/ctx-mcp.mjs": "ctx.dispatch.send",
     "protocol/src/v1/msg-conv.ts": "ui.chat.message.fold-into-card",

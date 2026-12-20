@@ -19,3 +19,8 @@
 {{#if archive}}
 你每轮的回复会归档到这个群。
 {{/if}}
+每轮结束, 或额度快用完时, 用 `hxaioa ctx handoff set --progress "..." --conclusions "..." --todos "..."` 把进度, 结论和待办存到 HX-AIOA (长期记忆用 `--memory`); 换对话或换人接手时会带给下一位。
+{{#if handoff}}
+
+{{handoff}}
+{{/if}}
