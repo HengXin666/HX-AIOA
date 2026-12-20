@@ -13,11 +13,13 @@ import type { CtxReq } from "./route";
 import { ctxSource } from "./mention";
 import { CtxReader } from "./view";
 import { topicForSend } from "../topic/service";
+import { homeTopic, topicReach, topicReachStrict } from "./topic-scope";
 
 const ROUTE_ROOM: RouteInfo = { action: "push", channels: ["ws"], reason: "外接回帖" };
 const ROUTE_SELF: RouteInfo = { action: "silent", channels: ["ws"], reason: "外接回帖" };
 const ERR_MENTIONS = "mentions 需为账号 id 或 ctx:<id> 的列表";
 const ERR_TOPIC = "topic 须是议题 id";
+const ERR_TOPIC_OUT = "它只能发进接入它的议题";
 // 一回合最多几张卡 (一张装满 MAX_CARD_BYTES 另起); 卡里还没有正文时的摘要
 const TURN_CARDS_MAX = 20;
 const TURN_EMPTY = "…";
@@ -68,7 +70,7 @@ export async function send(c: CtxReq): Promise<Response> {
   const g = c.grant;
   if (!g.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
   const body = parse(await readJson(c.req));
-  const rd = new CtxReader(c.core, g);
+  const rd = new CtxReader(c.core, g, undefined, await topicReach(c.core, g));
   if (!rd.sees(body.room)) throw roomDenied();
   // 超时重发: 原样回原来那条, 不再落库, 触发与接力深度都不动
   const dup = body.cid ? resent(c.core, body.room, ctxSourceId(g.id), body.cid) : undefined;
@@ -90,7 +92,9 @@ export async function send(c: CtxReq): Promise<Response> {
   mentions.delete(source.id);
   if (mentions.size) input.mentions = [...mentions];
   input.hop = hopFor(c, body.room, body.cause, ref);
-  const topic = body.topic ? topicForSend(core, body.room, body.topic) : causeTopic(c, body.room, body.cause);
+  // 议题范围 (#844): 没写议题进它的议题, 写了别的议题或要发群流拒收
+  const topic = (body.topic ? topicForSend(core, body.room, body.topic) : causeTopic(c, body.room, body.cause)) ?? homeTopic(rd.reach, g);
+  if (rd.topicsOnly && !(topic && rd.reach?.topics.has(topic))) throw new ApiFail(403, CODE_FORBIDDEN, ERR_TOPIC_OUT);
   if (topic) input.topic = topic;
   if (!core.rooms.member(body.room, g.uid)) joinOnSend(core, body.room, g.uid);
   const shared = core.rooms.shared(body.room);
@@ -107,6 +111,8 @@ export async function postAsGrant(core: CtxReq["core"], g: CtxReq["grant"], room
   const ref = reply === undefined ? null : core.store.bySeq(reply);
   if (typeof input !== "string" && ref && groupOf(ref) === room && !ref.deleted) Object.assign(input, { reply: refOf(ref) }, ref.topic ? { topic: ref.topic } : {});
   if (typeof input === "string") return false;
+  const home = homeTopic(topicReachStrict(core, g), g);
+  if (home && !input.topic) input.topic = home;
   input.channel = room;
   if (!core.rooms.member(room, g.uid)) joinOnSend(core, room, g.uid);
   await core.pipeline.fromInput(input, { source }, core.rooms.shared(room) ? ROUTE_ROOM : ROUTE_SELF);
@@ -163,7 +169,7 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     input.channel = room;
     input.dedupeKey = w.key;
     input.data = { ...input.data, card: w.card };
-    const topic = w.prev ? w.prev.topic : ref && groupOf(ref) === room ? ref.topic : undefined;
+    const topic = (w.prev ? w.prev.topic : ref && groupOf(ref) === room ? ref.topic : undefined) ?? homeTopic(topicReachStrict(core, g), g);
     if (topic) input.topic = topic;
     if (w.prev?.reply) input.reply = w.prev.reply;
     else if (w.key === key && ref && groupOf(ref) === room && !ref.deleted) input.reply = refOf(ref);

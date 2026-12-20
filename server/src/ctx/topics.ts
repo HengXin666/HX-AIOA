@@ -7,10 +7,12 @@ import { ERR_CTX_PERM } from "./constants";
 import { gone, guardedReader, noteRead, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 import { CtxReader, outOf, textRes } from "./view";
+import { topicReach } from "./topic-scope";
 
 // 外接令牌的议题接口 (#830, docs/api/topics.md): 范围覆盖本群就能列和读 (过 agent.read.guard), 开, 改, 结要有 send 权限
 const WHAT_TOPIC = "读议题";
 const HIDDEN_HINT = (n: number) => `已结 ${n} 个, 加 all=1 列出`;
+const ERR_TOPIC_ONLY = "它只在接入它的议题里, 不能开新议题";
 
 function writer(c: CtxReq, room: string): TopicWho {
   if (!c.grant.perms.includes("send")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
@@ -18,10 +20,18 @@ function writer(c: CtxReq, room: string): TopicWho {
   return { by: ctxSourceId(c.grant.id), name: c.grant.name };
 }
 
-/** 议题本身: 不存在或看不到它的群都当不存在。 */
-function topicOf(c: CtxReq): Topic {
+/** 开新议题与取起点: 议题范围 (#844) 读不到群流的不行。 */
+async function opener(c: CtxReq, room: string): Promise<TopicWho> {
+  const r = await topicReach(c.core, c.grant);
+  if (r && !r.stream) throw new ApiFail(403, CODE_FORBIDDEN, ERR_TOPIC_ONLY);
+  return writer(c, room);
+}
+
+/** 议题本身: 不存在, 看不到它的群, 或不在议题范围 (#844) 里都当不存在。 */
+async function topicOf(c: CtxReq): Promise<Topic> {
   const t = c.core.chats.topics.get(Number(c.params[0]));
-  if (!t || !new CtxReader(c.core, c.grant).sees(t.room)) throw topicGone();
+  const r = await topicReach(c.core, c.grant);
+  if (!t || !new CtxReader(c.core, c.grant, undefined, r).sees(t.room) || (r && !r.topics.has(t.id))) throw topicGone();
   return t;
 }
 
@@ -31,7 +41,9 @@ export async function topics(c: CtxReq): Promise<Response> {
   if (!rd.sees(room)) throw roomDenied();
   noteRead(rd, room, WHAT_TOPIC);
   const me = ctxSourceId(c.grant.id);
-  const r = await listTopics(c.core, room, me, c.url.searchParams.get(TOPIC_Q.all) === "1", me);
+  const all = await listTopics(c.core, room, me, c.url.searchParams.get(TOPIC_Q.all) === "1", me);
+  const reach = rd.reach;
+  const r = reach && !reach.stream ? { topics: all.topics.filter((t) => reach.topics.has(t.id)), hidden: 0 } : all;
   if (outOf(c.url).format === "json") return json(r);
   return textRes([...r.topics.map(topicLine), ...(r.hidden ? [HIDDEN_HINT(r.hidden)] : [])].join("\n"));
 }
@@ -39,12 +51,12 @@ export async function topics(c: CtxReq): Promise<Response> {
 export async function topicCreate(c: CtxReq): Promise<Response> {
   const req = parsed(parseTopicCreate(await readJson(c.req), true));
   const room = req.room ?? "";
-  return json(await createTopic(c.core, room, req, writer(c, room)));
+  return json(await createTopic(c.core, room, req, await opener(c, room)));
 }
 
 /** 议题卡 + 议题里最近的消息 (翻页同 read: before=<seq>&limit=N); text 格式卡在前。 */
 export async function topicRead(c: CtxReq): Promise<Response> {
-  const t = topicOf(c);
+  const t = await topicOf(c);
   const rd = await guardedReader(c);
   if (!rd.sees(t.room)) throw gone();
   noteRead(rd, t.room, WHAT_TOPIC);
@@ -58,27 +70,27 @@ export async function topicRead(c: CtxReq): Promise<Response> {
 }
 
 export async function topicPatch(c: CtxReq): Promise<Response> {
-  const t = topicOf(c);
+  const t = await topicOf(c);
   return json(await patchTopic(c.core, t, parsed(parseTopicPatch(await readJson(c.req))), writer(c, t.room)));
 }
 
 export async function topicClose(c: CtxReq): Promise<Response> {
-  const t = topicOf(c);
+  const t = await topicOf(c);
   return json(await closeTopic(c.core, t, parsed(parseTopicClose(await readJson(c.req))), writer(c, t.room)));
 }
 
-export function topicEdits(c: CtxReq): Response {
-  return json({ edits: c.core.chats.topics.edits(topicOf(c).id) });
+export async function topicEdits(c: CtxReq): Promise<Response> {
+  return json({ edits: c.core.chats.topics.edits((await topicOf(c)).id) });
 }
 
 export async function topicRevert(c: CtxReq): Promise<Response> {
-  const t = topicOf(c);
+  const t = await topicOf(c);
   return json(await revertEdit(c.core, t, Number(c.params[1]), writer(c, t.room)));
 }
 
 export async function topicAnchor(c: CtxReq): Promise<Response> {
   const room = c.url.searchParams.get(TOPIC_Q.room) ?? "";
-  const who = writer(c, room);
+  const who = await opener(c, room);
   const q = Number(c.url.searchParams.get(TOPIC_Q.quote));
   return json(await anchorOf(c.core, room, who.by, Number.isSafeInteger(q) && q > 0 ? { quote: q } : {}));
 }

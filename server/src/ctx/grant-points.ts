@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type Topic, type TopicAnchor, type TopicCandidate } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicCandidate } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -70,6 +70,8 @@ export type GrantPoints = {
   // 桥接调度 (#723): 这条 @ 现在转不转; busy 是占着坑位的群 (有等回调的转发), queue 是排着队的群 (先来先到), slots 是坑位数; 不放行就排队, 坑位空出来再问
   // 跨群读防泄漏 (#723): tasks 是这次读为哪些群的任务 (空 = 颁发人的私下任务), rooms 是范围内候选群; 结果放行的群与拦下的原因
   "agent.read.guard": { in: { grant: CtxGrant; tasks: string[]; rooms: string[] }; out: { rooms: string[]; denied: { room: string; reason: string }[] } };
+  // 议题范围 (#844): 只在议题里接入的令牌能读哪些议题, 能不能读群流; core 只它那个议题, 不读群流 (协议 ctxTopicReachCore)
+  "agent.topic.reach": { in: { grant: CtxGrant; topic: Topic }; out: CtxTopicReach };
   "agent.bridge.admit": { in: { grant: CtxGrant; channel: string; busy: string[]; queue: string[]; slots: number }; out: { admit: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 独立评审节点 (#769): start 开评审会话并记运行; verdict 切段发评论再定去向; route 回滚作者会话或告警群; vcs.pr.comment 以 uid 的代码托管授权发 PR 评论

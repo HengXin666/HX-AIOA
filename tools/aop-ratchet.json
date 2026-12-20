@@ -418,7 +418,8 @@
     "client/web/src/ui/chat/topic/TopicTray.tsx": "ui.chat.topic.open",
     "client/web/src/ui/chat/topic/AnchorLine.tsx": "ui.chat.topic.anchor",
     "client/web/src/ui/chat/topic/PutInto.tsx": "ui.chat.topic.menu",
-    "client/web/src/ui/chat/topic/TopicView.tsx": "ui.chat.topic.view"
+    "client/web/src/ui/chat/topic/TopicView.tsx": "ui.chat.topic.view",
+    "server/src/ctx/topic-scope.ts": "agent.topic.reach"
   },
   "raise": {
     "AGENT_KINDS": {

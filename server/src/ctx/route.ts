@@ -14,6 +14,7 @@ import { search } from "./search";
 import { send } from "./send";
 import { topicAnchor, topicClose, topicCreate, topicEdits, topicPatch, topicRead, topicRevert, topics } from "./topics";
 import { working } from "./working";
+import { homeTopic, topicReachStrict } from "./topic-scope";
 import { workspaces } from "./workspaces";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
@@ -57,7 +58,8 @@ async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   await selfFace(core, g);
   const channel = g.scope.kind === "room" ? g.scope.channel : "";
   const source = await ctxSource(core, g, channel);
-  if (channel) await agentJoined(core, channel, g.uid, g.id, source);
+  // 议题范围 (#844) 的 "已接入" 说在它的议题里
+  if (channel) await agentJoined(core, channel, g.uid, g.id, source, homeTopic(topicReachStrict(core, g), g));
   else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
 }
 
