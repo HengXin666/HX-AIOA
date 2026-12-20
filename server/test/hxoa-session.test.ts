@@ -25,6 +25,7 @@ const AIOA = "https://aioa.test";
 const WS = "w:team";
 const G1 = "1001";
 const WS_ID = "a1b2";
+const WS2 = "c3d4";
 const BOT = "bot1";
 const ACCOUNT = "a1";
 const INIT_MARK = "以后我要你做的事都发在这个对话里";
@@ -40,10 +41,10 @@ function fakeHxoad() {
     if (k === "GET /hello") return Response.json({ ok: true, server: "hxoad/2.15.0", admin: "aioa", public_url: HXOA });
     if (k === "GET /state") {
       const tokens = [...live.entries()].map(([id, label]) => ({ id, label, online: true, last_seen: "", ops: 0, worker: { exists: true, branch: `hxoa/${label}-${id}` } }));
-      return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens }] });
+      return Response.json({ ok: true, server: "hxoad/2.15.0", public_url: HXOA, workspaces: [{ id: WS_ID, name: "HX-AIOA", path: "/x", workers: true, exec: true, git: true, online: 0, tokens }, { id: WS2, name: "HX-Home", path: "/h", workers: true, exec: true, git: true, online: 0, tokens: [] }] });
     }
     if (k === "GET /activity") return Response.json({ now: new Date(0).toISOString(), agents: [] });
-    if (k === `POST /workspaces/${WS_ID}/tokens`) {
+    if (k === `POST /workspaces/${WS_ID}/tokens` || k === `POST /workspaces/${WS2}/tokens`) {
       const id = `c${(++n).toString(16)}`;
       const label = (JSON.parse(String(init?.body)) as { label: string }).label;
       live.set(id, label);
@@ -131,7 +132,7 @@ async function setup() {
   const send = (grant: CtxGrant, text: string, more: Partial<Parameters<typeof dispatchSession>[1]> = {}) => dispatchSession(t.core, { grant, by: "u_in", text, base: AIOA, ...more });
   const agentPath = (tok: string) => `/chats/${G1}/workspace/agents/${tok}`;
   const fail = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => (e instanceof ApiFail ? e.status : e));
-  return { ...t, hub, cloud, g, gw, req, issue, send, agentPath, fail, target: { gateway: gw, agentId: BOT } };
+  return { ...t, hub, cloud, g, gw, conn, req, issue, send, agentPath, fail, target: { gateway: gw, agentId: BOT } };
 }
 
 test("网关: 第一次发初始化并记下对话, 第二次同一对话不带初始化, 版本升级只补增量", async () => {
@@ -276,6 +277,19 @@ test("吊销: 会话标结束, 记录全留着, 再派活 409", async () => {
   assert.ok(rows[0]!.endedAt, "最新一轮标结束");
   assert.equal(rows[1]!.endedAt, undefined);
   assert.equal(await t.fail(t.send(b.grant, "做 #2")), 409, "吊销后不再派活");
+});
+
+test("初始化之后映射加了工作区 (#854): 同一对话再派活只有活本身, 不补工作区也不铸新令牌", async () => {
+  const t = await setup();
+  const { grant } = await t.issue();
+  await t.send(grant, "做 #1", { target: t.target });
+  const links = t.hub.mappings.linksByGrant(grant.id).length;
+  const put = await t.req("u_pa", MAPPING_ROUTES, "PUT", "/mappings/j%3Aa", { binds: [{ conn: t.conn, ws: WS_ID }, { conn: t.conn, ws: WS2 }] });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const again = await t.send(grant, "做 #2");
+  assert.equal(again.step, "reuse");
+  assert.deepEqual(t.g.convs.get("p0")!.slice(1), ["做 #2"]);
+  assert.equal(t.hub.mappings.linksByGrant(grant.id).length, links, "没有补发连接令牌");
 });
 
 test("Hark 选了网关账号 (#640): 走网关, 令牌只读, 第一次派活发到那个账号", async () => {

@@ -335,7 +335,7 @@ test("迁移完的库: 每次唤醒构造映射存储不扫 sqlite_master, 不�
   assert.deepEqual(seen.filter((q) => /sqlite_master|UPDATE hxoa_mapping/.test(q)), []);
 });
 
-test("后加的绑定 (#700): 已接入的 Agent 下次转发 / 派活时补发连接令牌并带上登录, 只补一次; 同时到的两次不重复建", async () => {
+test("后加的绑定 (#700): 已接入的 Agent 下一轮派活初始化时补发连接令牌并带上登录, 只补一次; 同时到的两次不重复建", async () => {
   const t = await setup();
   const b = issued(await t.issue());
   assert.equal(t.hub.mappings.linksByGrant(b.grant.id).length, 1);
