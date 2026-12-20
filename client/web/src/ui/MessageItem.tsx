@@ -23,7 +23,7 @@ import { FlowConfirmCardView } from "./chat/FlowConfirmCard";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
-import { BridgeConv, type ConvItem } from "./chat/BridgeConv";
+import { goToMsg } from "./chat/BridgeConv";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
 import { topicKind, topicOf } from "../core/topic-model";
@@ -46,8 +46,8 @@ export type MessageActions = {
 // role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
 // picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)
 export type PickTarget = { channel: string; title: string };
-// folded: 议题卡底下折着的、开议题时从群流收进去的消息 (#832); conv: 这条是桥接回合的锚点 (不是回合卡) 时整段对话 (#861, 协议 bridgeConvs), 气泡里画对话不画正文与引用
-type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; folded?: readonly Message[]; dim?: boolean; conv?: ConvItem[] };
+// folded: 议题卡底下折着的、开议题时从群流收进去的消息 (#832)
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; folded?: readonly Message[]; dim?: boolean };
 
 const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => kitToast.error(e.message));
 
@@ -58,15 +58,14 @@ const star = (m: Message) =>
 
 const pick = (m: Message, t: PickTarget) => (forward([m], t.channel) ? kitToast.success(`已收录到 ${t.title}`) : kitToast.error("没连上, 稍后再试"));
 
+// 引用的那条收在桥接线程里时先展开那串 (#861)
 function jump(seq: number): void {
-  const el = document.getElementById(`m-${seq}`);
-  if (!el) return void kitToast("原消息不在已加载的记录里");
-  el.scrollIntoView({ block: "center" });
+  if (!goToMsg(seq)) kitToast("原消息不在已加载的记录里");
 }
 
 const NO_FOLD: readonly Message[] = [];
 
-export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, folded = NO_FOLD, dim, conv }: Props) {
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, folded = NO_FOLD, dim }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   // 消息行排法 (外观 → 聊天样式): Multica 排法自己的也写名字, 引用收成一行 "回复 谁: 原文"
@@ -159,7 +158,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }
-      quote={turn || conv ? undefined : quote}
+      quote={turn ? undefined : quote}
       hit={hit}
       bare={fileOnly || !!progress || !!asked || turn || !!topic}
       dim={dim}
@@ -187,7 +186,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {conv ? <BridgeConv items={conv} /> : topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : asked ? <FlowConfirmCardView run={asked.run} confirm={asked.confirm} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
+      {topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : asked ? <FlowConfirmCardView run={asked.run} confirm={asked.confirm} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
       {card && <MsgCardView card={card} channel={m.channel} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">

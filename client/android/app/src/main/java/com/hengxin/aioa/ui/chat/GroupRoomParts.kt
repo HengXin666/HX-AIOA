@@ -40,7 +40,6 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.isMe
 import com.hengxin.aioa.kit.pointerTap
-import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.link.NavCodec
 import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.proto.ServerFrame
@@ -90,6 +89,8 @@ internal class GroupHandler(
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? = gr.source[msg.id]?.let(below)
     // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
     override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
+        // 桥接线程的开合行 (#861) 画在那串第一条露出的回复上方
+        gr.threadRows[msg.id]?.let { t -> return { ThreadFoldRow(t.label, t.open) { gr.toggleThread(t.key) } } }
         val r = gr.folds[msg.id] ?: return null
         return { TurnFoldRow(r.briefs, r.who, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
     }
@@ -159,13 +160,7 @@ internal class GroupHandler(
             }
         }
         val m = gr.source[msg.id] ?: return null
-        val conv = gr.convOf[msg.id] ?: return { fg: Color -> body(m, fg) }
-        // 切点 ui.chat.message.fold-into-card (#861): 我 @ 桥接 Agent 的那条, 补充与它的回复一段一段画, 默认只露最新一段
-        return { fg: Color ->
-            Point(com.hengxin.aioa.proto.MsgConv.INTO_CARD_POINT) {
-                ConvView(conv.map { (c, x) -> ConvSeg(c.id, if (c.who.isMe) "我" else c.who.name, c.time, c.who.isMe, { avatar(c.who)(CONV_AVATAR) }) { body(x, fg) } }, fg)
-            }
-        }
+        return { fg: Color -> body(m, fg) }
     }
 }
 

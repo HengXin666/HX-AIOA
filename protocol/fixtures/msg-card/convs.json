@@ -105,11 +105,11 @@
           ]
         }
       ],
-      "convs": [],
+      "threads": [],
       "hidden": []
     },
     {
-      "name": "多段回复并进一段对话, 画在最新那条",
+      "name": "多段回复挂在根下成一串, 根留原位",
       "msgs": [
         {
           "seq": 1,
@@ -146,21 +146,21 @@
           "from": "ctx:hk"
         }
       ],
-      "convs": [
-        [
-          5,
-          [
-            1,
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
             3,
             4,
             5
           ]
-        ]
+        }
       ],
       "hidden": [
-        1,
         3,
-        4
+        4,
+        5
       ]
     },
     {
@@ -210,27 +210,27 @@
           "replySeq": 4
         }
       ],
-      "convs": [
-        [
-          5,
-          [
-            1,
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
             2,
             3,
             4,
             5
           ]
-        ]
+        }
       ],
       "hidden": [
-        1,
         2,
         3,
-        4
+        4,
+        5
       ]
     },
     {
-      "name": "最新的是我的补充: 对话仍画在它最新那条回复的位置",
+      "name": "最新的是我的补充: 仍在根下那串里",
       "msgs": [
         {
           "seq": 1,
@@ -259,18 +259,18 @@
           "replySeq": 1
         }
       ],
-      "convs": [
-        [
-          2,
-          [
-            1,
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
             2,
             3
           ]
-        ]
+        }
       ],
       "hidden": [
-        1,
+        2,
         3
       ]
     },
@@ -304,19 +304,19 @@
           "replySeq": 1
         }
       ],
-      "convs": [
-        [
-          3,
-          [
-            1,
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
             2,
             3
           ]
-        ]
+        }
       ],
       "hidden": [
-        1,
-        2
+        2,
+        3
       ]
     },
     {
@@ -354,17 +354,17 @@
           "from": "ctx:hk"
         }
       ],
-      "convs": [
-        [
-          2,
-          [
-            1,
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
             2
           ]
-        ]
+        }
       ],
       "hidden": [
-        1
+        2
       ]
     },
     {
@@ -419,17 +419,93 @@
           "from": "ctx:hk"
         }
       ],
-      "convs": [
-        [
-          5,
-          [
-            4,
+      "threads": [
+        {
+          "root": 4,
+          "agent": "ctx:hk",
+          "replies": [
             5
           ]
-        ]
+        }
       ],
       "hidden": [
-        4
+        5
+      ]
+    },
+    {
+      "name": "一条 @ 两个 Agent: 根只出现一次, 各挂一串, 同时 @ 两个的补充只进先认领的那串",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:a",
+            "ctx:b"
+          ]
+        },
+        {
+          "seq": 2,
+          "ts": 10,
+          "mine": false,
+          "from": "ctx:a",
+          "replySeq": 1
+        },
+        {
+          "seq": 3,
+          "ts": 20,
+          "mine": false,
+          "from": "u:lin"
+        },
+        {
+          "seq": 4,
+          "ts": 30,
+          "mine": false,
+          "from": "ctx:b",
+          "replySeq": 1
+        },
+        {
+          "seq": 5,
+          "ts": 40,
+          "mine": false,
+          "from": "ctx:a"
+        },
+        {
+          "seq": 6,
+          "ts": 50,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:a",
+            "ctx:b"
+          ],
+          "replySeq": 2
+        }
+      ],
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:a",
+          "replies": [
+            2,
+            5,
+            6
+          ]
+        },
+        {
+          "root": 1,
+          "agent": "ctx:b",
+          "replies": [
+            4
+          ]
+        }
+      ],
+      "hidden": [
+        2,
+        4,
+        5,
+        6
       ]
     }
   ],

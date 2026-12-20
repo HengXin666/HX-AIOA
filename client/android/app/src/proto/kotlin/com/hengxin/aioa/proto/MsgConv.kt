@@ -8,7 +8,10 @@ open class ChainMsg(val from: String, val mentions: List<String> = emptyList(), 
 
 class ConvMsg(val seq: Long, val ts: Long, val mine: Boolean, from: String, mentions: List<String> = emptyList(), replySeq: Long? = null, val deleted: Boolean = false) : ChainMsg(from, mentions, replySeq)
 
-data class BridgeConvs(val convs: Map<Long, List<Long>>, val hidden: Set<Long>)
+// 根下的一串: root 是我 @ 它的那条 (留在原位), replies 是补充与它的回复, 按 seq
+data class BridgeThread(val root: Long, val agent: String, val replies: List<Long>) { val key get() = "$root:$agent" }
+
+data class BridgeConvs(val threads: Map<Long, List<BridgeThread>>, val hidden: Set<Long>)
 
 object MsgConv {
     const val FOLD_POINT = "ui.message.card.fold"
@@ -47,9 +50,12 @@ object MsgConv {
         return null
     }
 
-    private class Turn(val agent: String, val seqs: MutableList<Long>, var last: Long, var replied: Boolean = false, var anchor: Long = 0)
+    /** 根下一串的开合行, 同协议 threadFoldLine: 一条 @ 了几个 Agent 时前面带它的名字。 */
+    fun threadFoldLine(toggle: String, name: String, multi: Boolean): String = if (multi) "$name · $toggle" else toggle
 
-    /** 切点 ui.chat.message.fold-into-card 的 core, 规则同协议 bridgeConvs。 */
+    private class Turn(val agent: String, val seqs: MutableList<Long>, var last: Long, var replied: Boolean = false)
+
+    /** 切点 ui.chat.message.fold-into-card 的 core, 规则同协议 bridgeConvs: 根留原位, 补充与回复挂在根下各 Agent 一串。 */
     fun bridgeConvs(list: List<ConvMsg>): BridgeConvs {
         val sorted = list.filterNot { it.deleted }.sortedBy { it.seq }
         val bySeq = sorted.associateBy { it.seq }
@@ -62,7 +68,7 @@ object MsgConv {
             if (isCtx(m.from)) {
                 val t = if (m.replySeq != null) find(m.from, m.replySeq) else cur[m.from]
                 if (t != null && (m.replySeq != null || m.ts - t.last <= QUIET_MS)) {
-                    t.seqs += m.seq; t.last = m.ts; t.replied = true; t.anchor = m.seq
+                    t.seqs += m.seq; t.last = m.ts; t.replied = true
                     cur[m.from] = t
                 } else if (m.replySeq != null) cur.remove(m.from)
                 continue
@@ -73,13 +79,17 @@ object MsgConv {
                 else if (m.mine) { turns += Turn(id, mutableListOf(m.seq), m.ts); cur.remove(id) }
             }
         }
-        val convs = LinkedHashMap<Long, List<Long>>()
+        val replied = turns.filter { it.replied }
+        val roots = replied.map { it.seqs.first() }.toSet()
+        val threads = LinkedHashMap<Long, List<BridgeThread>>()
         val hidden = HashSet<Long>()
-        turns.filter { it.replied }.forEach { t ->
-            val seqs = t.seqs.distinct().sorted()
-            convs[t.anchor] = seqs
-            seqs.filter { it != t.anchor }.forEach { hidden += it }
+        replied.forEach { t ->
+            val root = t.seqs.first()
+            val replies = t.seqs.distinct().filter { it !in roots && it !in hidden }.sorted()
+            if (replies.isEmpty()) return@forEach
+            hidden += replies
+            threads[root] = threads[root].orEmpty() + BridgeThread(root, t.agent, replies)
         }
-        return BridgeConvs(convs, hidden)
+        return BridgeConvs(threads, hidden)
     }
 }

@@ -166,18 +166,30 @@ const TURN_RECORD = {
     { id: "r4", role: "assistant", text: "", at: NOW - 0.5 * MIN, mine: true, steps: [{ name: "generate_image", status: "running" }], live: "正在执行 generate_image" },
   ],
 };
-// &conv (#861, 同安卓 MsgCardShotTest 的 11-conv): 我 @ 桥接的 Grok, 它分段回复, 林引用它的回复补充, 我引用林的补充再补充: 并成一段对话, 默认只露最新一段
-if (Q.has("conv")) {
+// &conv (#861, 同安卓 BridgeThreadShotTest): 我 @ 桥接的 Grok (带一张截图), 中间林说了别的, Grok 分段回复 (一条带图), 林引用它的回复补充, 我引用林的补充再补充:
+// 根留在原位, 补充与回复挂在根下, 默认只露最新一条; &conv=open 展开, &conv=menu 展开后右键串里林那条, &conv=jump 点最新一条的引用跳到收着的那条;
+// &conv=multi 一条 @ Grok 和 Codex, 根只出现一次, 各挂一串
+const CONV = Q.get("conv");
+if (CONV !== null) {
   const grok = src("ctx:ctx_grok", "Grok", "ctx");
+  const codex = src("ctx:ctx_codex", "Codex", "ctx");
   const G = ["ctx:ctx_grok"];
   const ref = (m: { seq: number; id: string; data: { title: string } }, who: string) => ({ reply: { seq: m.seq, id: m.id, src: who, text: m.data.title } });
-  const ask = ev(me, "@Grok 帮我看下内联对话为什么不折叠", 3, { mentions: G });
-  const r1 = ev(grok, "看了: 整轮回复被合成了一条, 卡片也没有分段。", 2.6, ref(ask, "HX"));
-  const r2 = ev(grok, "我把每条回复拆成一段, 默认只露最新一段, 点开看全部。", 2.4);
-  const s1 = ev(lin, "@Grok 顺便把回复者的头像也带上", 2.2, { mentions: G, ...ref(r2, "Grok") });
-  const s2 = ev(me, "@Grok 引用引用也要算补充", 2, { mentions: G, ...ref(s1, "林") });
-  const r3 = ev(grok, "好, 每段都带头像; 引用链最多沿 20 层找回这一回合。", 1.6, ref(s2, "HX"));
-  MESSAGES.push(ask, r1, r2, s1, s2, r3);
+  const pic = (title: string, id: string, name: string) => ({ data: { title, severity: "info", file: { id, name, size: 182_000, mime: "image/png" } } });
+  if (CONV === "multi") {
+    const ask = ev(me, "@Grok @Codex 帮看下 #661 的截图哪里不对", 3, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] });
+    const g1 = ev(grok, "配色对比度不够, 次要文字看不清。", 2.6, ref(ask, "HX"));
+    const c1 = ev(codex, "输入栏底色发灰, 占位字也淡。", 2.4, ref(ask, "HX"));
+    MESSAGES.push(ask, ev(lin, "我先去吃饭", 2.5), g1, c1, ev(grok, "我出一版对比度调高的。", 2.2));
+  } else {
+    const ask = ev(me, "@Grok 帮我看下内联对话为什么不折叠", 3, { mentions: G, ...pic("@Grok 帮我看下内联对话为什么不折叠", "p0", "折叠前.png") });
+    const r1 = ev(grok, "看了: 整轮回复被合成了一条, 卡片也没有分段。", 2.6, ref(ask, "HX"));
+    const r2 = ev(grok, "我把每条回复拆成一条普通消息, 默认只露最新一条, 点开看全部。", 2.4, pic("我把每条回复拆成一条普通消息, 默认只露最新一条, 点开看全部。", "p1", "改后.png"));
+    const s1 = ev(lin, "@Grok 顺便把回复者的头像也带上", 2.2, { mentions: G, ...ref(r2, "Grok") });
+    const s2 = ev(me, "@Grok 引用引用也要算补充", 2, { mentions: G, ...ref(s1, "林") });
+    const r3 = ev(grok, "好, 每条都带头像与菜单; 引用链最多沿 20 层找回这一回合。", 1.6, ref(s2, "HX"));
+    MESSAGES.push(ask, ev(lin, "我先去开会, 回来看", 2.8), r1, r2, s1, s2, r3);
+  }
 }
 // &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (#861: Grok 网关连通是待命, Hark 网关被拦是离线并写原因) (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话
@@ -373,6 +385,24 @@ function incoming(): void {
   }, 300);
 }
 
+// &conv=open / menu / jump (#861): 列表画好后点开串, 右键串里林那条, 或点最新一条的引用 (跳到收着的那条, 展开并亮一下)
+// 开发模式下效果会跑两遍, 只点一次
+let shotDone = false;
+function convShot(): void {
+  if (shotDone) return;
+  shotDone = true;
+  const q = <T extends Element>(sel: string) => document.querySelector<T>(sel);
+  if (CONV === "jump") return void [...document.querySelectorAll<HTMLElement>(".aioa-msg-quote button")].at(-1)?.click();
+  if (CONV !== "open" && CONV !== "menu") return;
+  q<HTMLElement>("[data-conv-toggle]")?.click();
+  if (CONV === "menu")
+    setTimeout(() => {
+      const el = [...document.querySelectorAll<HTMLElement>(".aioa-msg")].find((m) => m.textContent?.includes("顺便把回复者的头像"));
+      const r = el?.getBoundingClientRect();
+      el?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: (r?.left ?? 0) + 200, clientY: (r?.top ?? 0) + 30 }));
+    }, 400);
+}
+
 export default function ChatHarness() {
   const [ready, setReady] = useState(false);
   const { setMode, setAccent } = useTheme();
@@ -403,6 +433,7 @@ export default function ChatHarness() {
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
+        if (CONV) setTimeout(convShot, 2500);
       });
     return () => {
       off();

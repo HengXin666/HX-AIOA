@@ -2,6 +2,9 @@ package com.hengxin.aioa.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
@@ -9,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -46,5 +50,16 @@ fun ConvView(segs: List<ConvSeg>, fg: Color, modifier: Modifier = Modifier) = Po
                 }
             }
         }
+    }
+}
+
+/**
+ * 切点 ui.chat.message.fold-into-card (#861, 同 Web BridgeReplies): 根下一串回复上方的开合行, 居中幽灵小按钮 (同 TurnFoldRow 的样子);
+ * 文案是 MsgConv.fold 的 "展开前面 N 条" / "收起", 一条 @ 了几个 Agent 时带名字 (MsgConv.threadFoldLine)。
+ */
+@Composable
+fun ThreadFoldRow(label: String, open: Boolean, onToggle: () -> Unit) = Point(MsgConv.INTO_CARD_POINT) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        HxButton(label, onToggle, variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs, icon = if (open) "chevron-down" else "chevron-right")
     }
 }

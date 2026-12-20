@@ -183,6 +183,22 @@ body {
   background: color-mix(in oklab, var(--warning) 9%, transparent);
   box-shadow: inset 2px 0 0 color-mix(in oklab, var(--warning) 70%, transparent);
 }
+/* 跳到一条 (#861 goToMsg: 点引用, 搜索, 通知, 展开的桥接线程) 时亮一下再褪掉 */
+@keyframes aioa-flash {
+  from {
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
+  }
+}
+.aioa-msg[data-flash] {
+  animation: aioa-flash 1600ms ease-out;
+  border-radius: var(--radius);
+}
+@media (prefers-reduced-motion: reduce) {
+  .aioa-msg[data-flash] {
+    animation: none;
+    background: color-mix(in oklab, var(--primary) 12%, transparent);
+  }
+}
 .aioa-msg[data-chat-look="multica"] .aioa-msg-name {
   font-size: 0.875rem;
   color: var(--foreground);

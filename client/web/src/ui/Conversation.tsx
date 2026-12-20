@@ -30,7 +30,7 @@ import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { AgentChat } from "./chat/MentionDelivery";
 import { useAnswer } from "./agent/useAnswer";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
-import { threadConvs } from "./chat/BridgeConv";
+import { BridgeReplies, goToMsg, useBridge } from "./chat/BridgeConv";
 import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
@@ -121,10 +121,11 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
 
   // 定位: 消息已在本地就滚过去; 打开会话后第一页到了再试一次
   const loaded = Boolean(thread?.synced);
+  // 收在桥接线程里的先展开那串, 滚过去亮一下 (#861)
   useEffect(() => {
     if (!focus) return;
     stick.current = false;
-    requestAnimationFrame(() => document.getElementById(`m-${focus}`)?.scrollIntoView({ block: "center" }));
+    requestAnimationFrame(() => goToMsg(focus));
   }, [focus, loaded]);
 
   // 选择态下点消息切换勾选 (起点之后的才有勾选框); 菜单 "拉出议题" 进选择态 (act 不随状态换, 经 ref 取最新)
@@ -179,9 +180,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
   const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
-  // 桥接 @ 与它的回复并成一段对话 (#861, 切点 ui.chat.message.fold-into-card)
-  // 回合卡锚点只藏不另画: 卡顶引用与时间线上的补充已画出我那条与补充
-  const convs = useMemo(() => threadConvs(thread?.items ?? [], me?.id), [thread?.items, me?.id]);
+  // 桥接线程 (#861, 切点 ui.chat.message.fold-into-card): 我 @ 它的那条留在原位, 补充与它的回复挂在下面
+  const bridge = useBridge(thread?.items, me?.id);
   const bySeq = useMemo(() => new Map((thread?.items ?? []).map((m) => [m.seq, m])), [thread?.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
   const [openTodo, , todoDetail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
@@ -205,8 +205,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 议题 (#832): 群流排法 (切点 ui.chat.topic.stream), 开成议题 / 拉出议题的选择态 (起点与勾选取服务端 topic-anchor)
   const items = thread?.items;
   const rows = useMemo(() => topicStream(items ?? []), [items]);
-  // 折叠只看群流里画出来的回合卡 (议题内的不算)
-  const folds = useMemo(() => turnFolds(rows.map(({ m }) => ({ seq: m.seq, from: m.source.id, card: turnCardOf(m) }))), [rows]);
+  // 折叠只看群流里画出来的回合卡 (议题内与挂在桥接线程里的不算)
+  const folds = useMemo(() => turnFolds(rows.filter(({ m }) => !bridge.hidden.has(m.seq)).map(({ m }) => ({ seq: m.seq, from: m.source.id, card: turnCardOf(m) }))), [rows, bridge.hidden]);
   const foldOwner = useMemo(() => new Map([...folds.under].flatMap(([last, olds]) => olds.map((s) => [s, last] as const))), [folds]);
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
   const cands = useMemo(() => rows.filter((r) => collectable(r.m, taken)).map((r) => r.m.seq), [rows, taken]);
@@ -295,6 +295,31 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const topicsShown = pane && railTab === "topics";
   const extras: RowAction[] = canConnect ? [...attach.extras, { id: "agent", label: CONNECT_AGENT, icon: <AgentIcon />, run: () => setConnect(true) }] : attach.extras;
 
+  // 工作流 (#819) 以创建者的账号发, 但说话的是工作流, 不算我发的
+  const mineOf = (m: Message) => Boolean(me && m.by === me.id && m.source.type !== FLOW_SOURCE_TYPE);
+  const nameOf = (m: Message) => (m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m);
+  // 一条消息照群流画 (桥接线程里的也是, #861): 选择态 (#832) 起点之前淡显, 起点及之后能收的带勾选框
+  const draw = (m: Message, head: boolean, folded?: readonly Message[]) => {
+    const inPick = pick && cands.includes(m.seq) && m.seq >= pick.anchor;
+    return (
+      <MessageItem
+        m={m}
+        mine={mineOf(m)}
+        role={role}
+        owner={owner}
+        act={act}
+        selecting={pick ? Boolean(inPick) : selected !== null}
+        selected={pick ? Boolean(inPick && !pick.off.has(m.seq)) : Boolean(selected?.has(m.seq))}
+        head={head}
+        name={nameOf(m)}
+        tag={agentTag(m.source, meta?.agents, listeningNames, bots)}
+        picks={picks}
+        folded={folded}
+        dim={Boolean(pick && !inPick)}
+      />
+    );
+  };
+
   return attach.wrap(
     <>
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
@@ -349,51 +374,31 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           {thread && (
             <div className="contents" data-point={TOPIC_POINT.stream}>
               {rows.map(({ m, folded }, i) => {
-                // 桥接 @ 与它的回复并成一段 (#861, 切点 ui.chat.message.fold-into-card): 并进去的几条不单独显示
-                if (convs.hidden.has(m.seq)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
+                // 挂在桥接线程里的 (#861) 画在根下面, 不在自己的时间位置画
+                if (bridge.hidden.has(m.seq)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
                 const prev = rows[i - 1]?.m;
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined, card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
                 const made = bySrc.get(m.seq);
-                // 工作流 (#819) 以创建者的账号发, 但说话的是工作流, 不算我发的
-                const mine = Boolean(me && m.by === me.id && m.source.type !== FLOW_SOURCE_TYPE);
                 const foldLast = foldOwner.get(m.seq);
                 if (foldLast !== undefined && !unfold.has(foldLast)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
                 const olds = folds.under.get(m.seq);
-                // 选择态 (#832): 起点之前淡显, 起点及之后能收的带勾选框
-                const inPick = pick && cands.includes(m.seq) && m.seq >= pick.anchor;
+                const under = bridge.threads.get(m.seq);
                 return (
                   <Fragment key={m.id}>
                     {m.seq === jump.line && <UnreadLine />}
                     {pick && m.seq === pick.anchor && <AnchorLine cands={cands} anchor={pick.anchor} onMove={(a) => setTray((t) => (t?.pick ? { ...t, pick: { ...t.pick, anchor: a } } : t))} />}
                     {olds && (
                       <TurnFoldRow
-                        who={(m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m)}
+                        who={nameOf(m)}
                         briefs={olds.flatMap((s) => { const c = turnCardOf(thread.items.find((x) => x.seq === s)!); return c ? [turnFoldBrief(c)] : []; })}
                         open={unfold.has(m.seq)}
                         onToggle={() => setUnfold((u) => (u.has(m.seq) ? new Set([...u].filter((x) => x !== m.seq)) : new Set([...u, m.seq])))}
                       />
                     )}
-                    <MessageItem
-                      m={m}
-                      mine={mine}
-                      role={role}
-                      owner={owner}
-                      act={act}
-                      selecting={pick ? Boolean(inPick) : selected !== null}
-                      selected={pick ? Boolean(inPick && !pick.off.has(m.seq)) : Boolean(selected?.has(m.seq))}
-                      head={head}
-                      name={(m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m)}
-                      tag={agentTag(m.source, meta?.agents, listeningNames, bots)}
-                      picks={picks}
-                      folded={folded}
-                      dim={Boolean(pick && !inPick)}
-                      conv={isFaceCard(m) ? undefined : convs.convs.get(m.seq)?.flatMap((s) => {
-                        const x = bySeq.get(s);
-                        return x ? [{ m: x, mine: Boolean(me && x.by === me.id), name: faces.name(x) }] : [];
-                      })}
-                    />
-                    {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mine} open={openTodo} />}
+                    {draw(m, head, folded)}
+                    {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mineOf(m)} open={openTodo} />}
+                    {under && <BridgeReplies list={under} open={bridge.open} onToggle={bridge.toggle} name={(id) => nameOf(under.flatMap((t) => t.replies).map((s) => bySeq.get(s)).find((x) => x?.source.id === id) ?? m)} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} />}
                   </Fragment>
                 );
               })}
