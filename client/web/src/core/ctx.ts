@@ -5,8 +5,11 @@ import {
   PATH_CTX_FILTER,
   PATH_CTX_FILTERS,
   PATH_CTX_GRANT,
+  PATH_CTX_GRANT_RELEASE,
   PATH_CTX_GRANT_RESET,
   PATH_CTX_GRANTS,
+  type CtxGrantReleased,
+  type TopicAgentRelease,
   type AgentFeatured,
   type AgentTemplate,
   type CtxChatBot,
@@ -76,6 +79,15 @@ class CtxStore {
     this.set({ grants: (this.snap.grants ?? []).map((g) => (g.id === id ? grant : g)) });
     this.rooms.delete(channel);
     return grant;
+  }
+
+  /** 结议题时议题里的 Agent (#881): 一起删除, 或回到群里 (同一令牌, 范围放宽到群); 本群在读名单重读。 */
+  async releaseBot(channel: string, id: string, action: TopicAgentRelease): Promise<void> {
+    await api<CtxGrantReleased>(fill(PATH_CTX_GRANT_RELEASE, id), body("POST", { action }));
+    const grants = this.snap.grants ?? [];
+    this.set({ grants: action === "revoke" ? grants.filter((g) => g.id !== id) : grants.map((g) => (g.id === id && g.scope.kind === "room" ? { ...g, scope: { kind: "room", channel: g.scope.channel } } : g)) });
+    this.rooms.delete(channel);
+    this.chatBots(channel);
   }
 
   async patchBot(channel: string, id: string, p: CtxGrantPatch): Promise<void> {

@@ -1,3 +1,4 @@
+import { dropTopicGrants } from "./ctx/topic-release";
 import { MAX_ID_LENGTH, PATH_CHAT, type ChatCleared } from "@hx-aioa/protocol";
 import { syncChat } from "./chat-sync";
 import { dropAgent } from "./api-chats";
@@ -27,6 +28,7 @@ export async function deleteGroup(core: Core, channel: string, now = Date.now())
   const head = core.store.head();
   const deleted = core.store.clearGroup(channel, head + 1);
   core.chats.topics.dropRoom(channel);
+  await dropTopicGrants(core, channel);
   await core.files.dropGroup(channel);
   const cleared = Math.max(meta?.cleared ?? 0, head);
   core.chats.replaceChat({ channel, cleared, deleted: now, updated: now });

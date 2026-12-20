@@ -1,3 +1,4 @@
+import { dropTopicGrants } from "./ctx/topic-release";
 import {
   AGENT_NAME_EMPTY,
   AGENT_NAME_TAKEN,
@@ -132,6 +133,7 @@ async function clearChat(c: ReqCtx): Promise<Response> {
   const before = clampInt(c.url.searchParams.get(QUERY_BEFORE), head + 1, head + 1);
   const deleted = c.core.store.clearGroup(channel, before);
   c.core.chats.topics.dropRoom(channel, before);
+  await dropTopicGrants(c.core, channel);
   await c.core.files.dropGroup(channel);
   const meta = c.core.chats.patchChat(channel, {});
   const cleared = Math.max(meta.cleared ?? 0, before - 1);
