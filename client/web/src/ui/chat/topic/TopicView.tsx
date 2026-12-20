@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, type Topic, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, type CtxChatBot, type Topic, type TopicAgentRelease, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -26,6 +26,7 @@ import { workRail } from "../bot-presence";
 import type { ForwardMode } from "../ForwardDialog";
 import { canFavorite, deleteKind } from "../msg-perms";
 import { DeleteConfirm, SelectBar } from "../SelectBar";
+import { CloseAgents, releasable, releaseAll } from "./CloseAgents";
 import { setTopicPinOpen, TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, useTopicPinOpen, WhoStack } from "./parts";
 
 const ForwardDialog = lazy(() => import("../ForwardDialog"));
@@ -209,7 +210,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
         </>
       )}
       {t && connect && <AgentConnect channel={channel} topic={{ id, title: t.title }} onClose={() => setConnect(false)} canPoll={false} />}
-      {t && closing && <CloseTopic topic={t} onClose={() => setClosing(false)} onDone={close} />}
+      {t && closing && <CloseTopic topic={t} channel={channel} agents={releasable(bots, id, me?.id, owner)} onClose={() => setClosing(false)} onDone={close} />}
       {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}
       {fwd && (
         <Suspense fallback={null}>
@@ -228,9 +229,10 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
   );
 }
 
-/** 结议题: 写一句结论 (发回群里成为结论卡), 议题标为已结。 */
-function CloseTopic({ topic: t, onClose, onDone }: { topic: Topic; onClose: () => void; onDone: (conclusion: string) => Promise<void> }) {
+/** 结议题: 写一句结论 (发回群里成为结论卡), 议题标为已结; 议题里我能处理的 Agent 选一起删除或回到群里 (#881)。 */
+function CloseTopic({ topic: t, channel, agents, onClose, onDone }: { topic: Topic; channel: string; agents: CtxChatBot[]; onClose: () => void; onDone: (conclusion: string) => Promise<void> }) {
   const [text, setText] = useState(t.card.conclusion ?? t.card.now ?? "");
+  const [picks, setPicks] = useState<Record<string, TopicAgentRelease>>({});
   return (
     <KitConfirm
       open
@@ -241,12 +243,14 @@ function CloseTopic({ topic: t, onClose, onDone }: { topic: Topic; onClose: () =
         <span className="flex flex-col gap-2">
           <span>结论会作为一条新消息发回群里, 没跟进的人也看得到; 议题标为已结。</span>
           <Textarea autoFocus value={text} maxLength={TOPIC_TEXT_MAX} rows={4} placeholder="结论: 这件事最后怎么样了" aria-label="结论" onChange={(e) => setText(e.target.value)} data-topic-conclusion="" />
+          <CloseAgents agents={agents} picks={picks} onPick={(bid, a) => setPicks((p) => ({ ...p, [bid]: a }))} />
         </span>
       }
       onConfirm={async () => {
         const c = text.trim();
         if (!c) throw new Error("写一句结论再结");
         await onDone(c);
+        await releaseAll(channel, agents, picks);
         onClose();
       }}
     />

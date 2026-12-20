@@ -64,6 +64,11 @@ export const ERR_CTX_NO_SESSION = "这个 Agent 没有可派活的会话: 只有
 export const ERR_CTX_DELIVER = "网关没送到";
 export const ERR_CTX_RESET_OWNER = "只有接入它的人能重置";
 export const ERR_CTX_RESET_BRIDGE = "只有接了网关账号的桥接 Agent 能重置";
+// 结议题时议题里的 Agent (#881)
+export const ERR_CTX_RELEASE_ACTION = "action 只能是 revoke (一起删除) 或 room (回到群里)";
+export const ERR_CTX_RELEASE_SCOPE = "它不是接在议题里的 Agent";
+export const ERR_CTX_RELEASE_OPEN = "议题还在进行中, 结了再处理里面的 Agent";
+export const ERR_CTX_RELEASE_WHO = "只有接入它的人或群主能处理";
 export const ERR_CTX_TASK = "任务要是一段文字";
 export const ERR_TARGET_SHAPE = "接入目标要给网关与 Agent";
 export const ERR_TARGET_KIND = "这种 Agent 不能经网关直送, 只能复制一句话";

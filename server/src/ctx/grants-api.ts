@@ -67,6 +67,7 @@ import { grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverCon
 import type { GrantReq } from "./store";
 import { handoffForPrompt } from "./register";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
+import { CTX_RELEASE_ROUTES } from "./topic-release";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_DELIVER, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
 
 const SCOPE_PREFIX: Record<Exclude<CtxScope["kind"], "room">, string> = { workspace: "w:", project: "j:", domain: "d:" };
@@ -325,6 +326,7 @@ export const CTX_GRANT_ROUTES: Route[] = [
   route(POST, PATH_CTX_GRANTS, ROOM, issue),
   route(DELETE, PATH_CTX_GRANT, ROOM, revoke),
   route(POST, PATH_CTX_GRANT_RESET, ROOM, reset),
+  ...CTX_RELEASE_ROUTES,
   route(GET, PATH_CTX_FILTERS, ROOM, (c) => json({ filters: c.core.ctx.store.filters(uidOf(c)) })),
   route(PUT, PATH_CTX_FILTER, ROOM, putFilter),
   route(DELETE, PATH_CTX_FILTER, ROOM, delFilter),

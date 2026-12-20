@@ -82,6 +82,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 - 群有生效仓库 (`chatRepo`: 本群 `repo` > 映射继承的 `repoInherit`) 时两种都带 `repo`。
 - text 格式: 首行 `cursor=<seq> topic=<id>`, 接着 `repo=<链接>` 与 `## 议题 #id [状态] 标题` 卡, 前文段名为 `## 议题前文`。
 - 桥接 Agent (不走 listen, #862, #875): 议题里 @ 它时, 转发正文 (提示词 `agent-mention-forward` 的 `topic`) 只多一行事实 `(这句话在议题 #N「标题」里)` (协议 `topicForwardLine`), 不带议题卡, 仓库与用法; 群流里 @ 不带。议题怎么用 (`hxaioa ctx topic <id>` 读卡, `--set-now / --link / --set-story` 更新, 回帖 `--topic`) 只在初始化提示 `agent-init` 里说一次 (已初始化的会话经 `AGENT_INIT_VERSION` 2 补增量 `agent-init-delta`), 核心 skill `references/ctx.md` 也写。桥接转发只传信息, 见根 `AGENTS.md` 4.9。
+- 结议题时议题里的 Agent (#881, 切点 `agent.topic.release`): 结 / 放弃议题的确认框列出接在这个议题的 Agent (只列我接入的, 群主看全部), 每个选 "回到群里" (默认) 或 "一起删除"; 结完逐个调 `POST /api/v1/ctx-grants/{id}/release {"action": "room" | "revoke"}` (协议 `PATH_CTX_GRANT_RELEASE`)。回到群里: 同一令牌 (同一 `ctx:<id>`, 网关账号, 坑位), `scope` 去掉 `topic` 成群级 (能读群流与本群议题, 权限位不变), 记 `released {by, at, topic}`, 清掉 `target.projectId` 与每群对话; 不在后台发任何东西, 下一次群里 @ 它时在同一网关账号下新开对话, 转发多一行 `(你现在接在群「X」(群 id N) 里, 之前所在的议题 #T 已结束; 群里 @ 你时接活)` (提示词 `agent-mention-forward` 的 `scene`, 只在新开对话那次)。一起删除走吊销 (原因 `topic`)。两种都在议题里发一条系统消息。议题还在进行中 409, 不是议题范围 409, 不是接入人也不是群主 403。群资料里 Agent 管理弹层 (接入人) 对接在议题里的也给这两个操作。连带删除: 删群或清空删掉议题后, 范围指着已不在的议题的令牌一并吊销 (`dropTopicGrants`)。
 
 ## 5. 增量推送
 
@@ -98,3 +99,4 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 | `topic.conclusion.card` | (议题, 结论, 谁) → (标题, 正文, refs) | 协议 `topicConclusion` |
 | `topic.list.order` | (群, 看的人, all, 议题们) → 议题们 | 协议 `topicOrder` |
 | `agent.topic.write` | (令牌, 群, 操作, 议题?, 改动?, mine) → allow | 协议 `ctxTopicWriteCore` (#862) |
+| `agent.topic.release` | (令牌, 谁, 议题, revoke \| room, issuer, owner) → (allow, reason?) | 协议 `topicReleaseCore`: 只有接入人与群主 (#881) |

@@ -112,6 +112,8 @@ export type CtxGrant = {
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string;
+  // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
+  released?: { by: string; at: number; topic: number };
 };
 // projectId 由服务端自动接入时写入 (#645): 接入说明发到的那个对话, 之后派活进同一个对话
 export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
