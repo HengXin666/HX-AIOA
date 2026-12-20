@@ -381,7 +381,8 @@ class MsgCardShotTest {
     @Test fun 分段卡片_展开_亮色() = shot(false, "11-conv-light-open", room = { CardRoom(CONV_MSGS, CONV_OF) }) {
         onNodeWithText("展开前面 3 条").performClick()
         mainClock.advanceTimeBy(SETTLE_MS)
-        onNodeWithText("帮我对比", substring = true).assertExists()
+        // 卡上方的标题也引了这句: 展开后多出我那段, 至少两处
+        kotlin.test.assertTrue(onAllNodesWithText("帮我对比", substring = true).fetchSemanticsNodes().size >= 2)
         onNodeWithText("收起").assertExists()
     }
 }
