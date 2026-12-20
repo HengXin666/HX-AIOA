@@ -1,11 +1,11 @@
-import { POINT_RAIL_AGENT_MENU, MENTION_AGENT_PREFIX, AGENT_NOT_JOINED, CTX_WORK_LABEL, pollAtNote, pollChatNote, ctxWorkOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { POINT_RAIL_AGENT_MENU, MENTION_AGENT_PREFIX, AGENT_NOT_JOINED, CTX_WORK_LABEL, pollAtNote, pollChatNote, ctxWorkOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, navHref, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, Copy, Ellipsis, ExternalLink, Forward, MessageCircle, Reply, UserMinus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
 import { ctx, useChatBots, useChatPolls } from "../../core/ctx";
-import { openTarget } from "../../core/nav";
+import { NavLink } from "../../app/nav-link";
 import { KitAvatar, KitConfirm, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, useKitMenu, copyText, type KitBadge, type KitMenuItem } from "../kit";
 import { kitToast } from "../kit/feedback";
 import { TargetChat } from "./connect/ConnectLive";
@@ -86,7 +86,7 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
 
 /**
  * 切点 ui.chat.agent.chat (#661, 对标企业微信 / QQ 点群里的机器人): 临时窗口, 顶上是投递状态 (从 @ 进来时), 接了网关账号且是我接入的就地嵌和它的直接对话,
- * 另给 "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话 (协议 agentChatNote, 送达失败时不写); quote 是被点的那条群消息, 回显在状态下面 (协议 mentionEcho, 同安卓)。
+ * 另给 "打开完整对话" 在新标签页开云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话 (协议 agentChatNote, 送达失败时不写); quote 是被点的那条群消息, 回显在状态下面 (协议 mentionEcho, 同安卓)。
  * poll 是定时巡群 (#754): 接了网关账号的写 @ 转进了它哪个任务对话 (协议 pollChatNote); 任务对话在群主的网关账号里, 成员打不开, 不给跳转。
  */
 export function AgentChat({ channel, bot, poll, name, status, quote, onClose }: { channel: string; bot?: CtxChatBot; poll?: CtxPollAgent; name?: string; status?: MentionDelivery; quote?: string; onClose: () => void }) {
@@ -95,7 +95,8 @@ export function AgentChat({ channel, bot, poll, name, status, quote, onClose }: 
   const title = bot?.name ?? name ?? "";
   // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号, 免得以为是另一个 Agent
   const [account, setAccount] = useState<string | null>(null);
-  const open = target ? () => (onClose(), openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: connectTargetPath(target) })) : undefined;
+  // 完整对话是另一个页面: 新标签页打开, 群聊与这个窗口都留着 (#856)
+  const full = target ? navHref({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: connectTargetPath(target) }) : "";
   const failed = status?.state === "failed";
   const note = poll?.taskTitle && !failed ? pollChatNote(poll.taskTitle, status?.state === "delivered" || status?.state === "replied") : agentChatNote(bot, failed);
   return (
@@ -109,10 +110,12 @@ export function AgentChat({ channel, bot, poll, name, status, quote, onClose }: 
       bodyClass={target ? "h-[70vh] min-h-0 flex-1 gap-3" : "gap-3"}
       testId="agent-chat"
       footer={
-        open && (
-          <Button type="button" variant="ghost" size="sm" onClick={open} data-agent-chat-open="">
-            <ExternalLink />
-            打开完整对话
+        full && (
+          <Button asChild variant="ghost" size="sm">
+            <NavLink href={full} newTab data-agent-chat-open="">
+              <ExternalLink />
+              打开完整对话
+            </NavLink>
           </Button>
         )
       }
@@ -186,7 +189,7 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
           onOpen={talk}
           onMenu={menu.open(list)}
           actions={more(list)}
-          reveal="hover"
+          reveal="swap"
           attrs={{ "data-rail-agent": "poll", "data-point": POINT_RAIL_AGENT_MENU }}
           arrow={false}
         />
@@ -215,7 +218,7 @@ export function RailAgents({ channel, limit }: { channel: string; limit?: number
             onOpen={talk}
             onMenu={menu.open(list)}
             actions={more(list)}
-            reveal="hover"
+            reveal="swap"
             attrs={{ "data-rail-agent": b.joined ? (b.mode ?? (ctxBotMentionable(b) ? "joined" : "readonly")) : "pending", "data-point": POINT_RAIL_AGENT_MENU }}
             arrow={false}
           />

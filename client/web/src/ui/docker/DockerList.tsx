@@ -36,6 +36,7 @@ export function DockerList({ list, selected, hrefOf }: { list: DkContainer[]; se
                 size="sm"
                 title={c.service ?? c.name}
                 href={hrefOf(c)}
+                arrow={false}
                 active={c.id === selected}
                 sub={<span className="font-mono">{c.image}</span>}
                 lines={1}
