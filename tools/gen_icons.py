@@ -13,6 +13,8 @@ ICONS = [
     "thermometer", "user", "wifi-off",
     "bot", "chevron-down", "chevron-up", "file-text", "layout-dashboard", "maximize-2", "minimize-2", "send", "shield-check",
     "git-branch", "git-pull-request", "circle-dot", "git-commit-horizontal", "tag", "star", "message-square",
+    # 群与项目的 Git 仓库 (#845, 功能图标表 #846 FN_ICON.repo)
+    "book-marked",
     "circle-play", "external-link", "puzzle", "list-checks", "square", "square-check", "download", "trash-2", "copy",
     "chevron-left", "chevron-right", "x", "globe", "shield-off",
     "search", "mail", "mail-open", "inbox", "check-check", "flame", "archive", "at-sign", "corner-up-left", "users", "calendar-days", "link", "ban", "circle-check",

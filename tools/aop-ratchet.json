@@ -410,6 +410,7 @@
     "protocol/src/v1/repo.ts": "repo.inherit",
     "server/src/repo/points.ts": "repo.inherit",
     "server/src/hxoa/repo.ts": "repo.inherit",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/Repo.kt": "repo.inherit",
     "server/src/topic/service.ts": "topic.conclusion.card",
     "server/src/topic/api.ts": "topic.anchor.collect",
     "server/src/ctx/topics.ts": "agent.read.guard",
