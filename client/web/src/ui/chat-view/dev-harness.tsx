@@ -33,6 +33,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
 // 群信息 (#412): &rail 右栏 (成员, 群公告, 群文件), &info 群信息页, &info=<子页> 子页 (settings, files, members ...)
+// 只有自己的群 (#864): &solo 群资料不给成员数与身份, 看右栏照样分页签
 // 附件 (#416): &upload 时上传与发送走假服务端 (upload-mock.ts), 文件名带 slow 卡在中途, 带 fail 传到一半失败
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
@@ -307,7 +308,7 @@ function mockTasks(): void {
 function route(url: URL, init?: RequestInit): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(TOPIC ? { repo: "https://github.com/HengXin666/HX-AIOA" } : {}), ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN, ...(MENTION ? { target: GROK_TARGET } : {}) }] }] };
+  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", ...(Q.has("solo") ? {} : { members: 5, role: AS_MEMBER ? "member" : "owner" }), notice: NOTICE, read: READ, updated: NOW, ...(TOPIC ? { repo: "https://github.com/HengXin666/HX-AIOA" } : {}), ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN, ...(MENTION ? { target: GROK_TARGET } : {}) }] }] };
   const topicHit = TOPICS?.route(path, init);
   if (topicHit !== undefined) return topicHit;
   if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };

@@ -27,6 +27,7 @@ import { BridgeConv, type ConvItem } from "./chat/BridgeConv";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
 import { topicKind, topicOf } from "../core/topic-model";
+import { topicOpenerMsg } from "./chat/topic/parts";
 import { TopicCard } from "./chat/topic/TopicCard";
 import { TopicNewIcon, TopicPutIcon } from "./kit";
 
@@ -95,6 +96,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   // 议题卡与结论卡 (#832): 画成卡, 不画气泡; 头部写 "开了议题" / "结了议题"
   const tk = topicKind(m);
   const topic = tk ? topicOf(m) : undefined;
+  const opener = tk === "card" ? topicOpenerMsg(m, topic) : null;
+  const shown = opener?.source.name ?? name;
   const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
   const reply: RowAction = { id: "reply", label: "回复", icon: <MessageSquareReply />, run: () => act.onReply(m) };
@@ -142,10 +145,10 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
       id={`m-${m.seq}`}
       mine={mine}
       head={head}
-      avatar={<SenderAvatar m={m} mine={mine} name={name} />}
+      avatar={<SenderAvatar m={opener ?? m} mine={mine} name={shown} />}
       meta={
         <>
-          {(flat || !mine) && <span className="aioa-msg-name">{name}</span>}
+          {(flat || !mine) && <span className="aioa-msg-name">{shown}</span>}
           {/* 两种 Agent 各标各的 (#399): 云 Agent / 本地 Agent · 谁的 (本地 Agent 的名字是服务端给的 "颁发者的令牌名") */}
           {tag && (
             <Badge variant="secondary">

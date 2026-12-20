@@ -35,9 +35,12 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
     },
     links: [{ kind: "issue", url: issue, title: "登录页白屏" }],
     by: "u_xm", at: now - 2.5 * MIN, last: now - 0.4 * MIN, count: 5, collected: [r1.seq, r2.seq],
-    people: [{ id: "user:u_xh", name: "小红" }, { id: "user:u_xm", name: "小明" }, { id: helper.id, name: helper.name, agent: true }, { id: "user:u1", name: "HX" }, { ...TOPIC_AGENT, agent: true }],
+    people: [{ id: "user:u_xm", name: "小明" }, { id: "user:u_xh", name: "小红" }, { id: helper.id, name: helper.name, agent: true }, { id: "user:u1", name: "HX" }, { ...TOPIC_AGENT, agent: true }],
   };
-  Object.assign(card, { dedupeKey: topicCardKey(open.id), data: { title: "议题: 登录页白屏", severity: "info", topic: open } });
+  // 线上的卡 (#864): &sys 卡由系统 "议题" 发 (快照带服务端算的参与者); &nopeople 再去掉快照里的参与者 (#864 之前的服务端)
+  const q = new URLSearchParams(location.search);
+  const sys = q.has("sys") || q.has("nopeople");
+  Object.assign(card, { dedupeKey: topicCardKey(open.id), data: { title: "议题: 登录页白屏", severity: "info", topic: q.has("nopeople") ? { ...open, people: undefined } : open }, ...(sys ? { source: { id: "system:topic", name: "议题" } } : {}) });
   // 议题里的消息: 带 topic, 群流不显示
   const inside = [
     ev(xm, `派活给 @${helper.name} 查清为什么登录页白屏; 输入: 引用里两条; 算完: 给出原因和修复 PR`, 2.4, { topic: open.id, mentions: [helper.id] }),
