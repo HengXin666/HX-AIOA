@@ -1,5 +1,5 @@
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@hx/ui/ui/command";
-import { Activity, Archive, BookOpen, Check, CircleDot, Copy, FileDiff, FolderTree, Globe, Inbox, Keyboard, LayoutDashboard, MessageSquare, Monitor, Moon, PanelLeft, PanelRight, Pin, Plus, Server, Settings, Sun, Workflow } from "lucide-react";
+import { Archive, BookOpen, Check, CircleDot, Copy, FileDiff, FolderTree, Globe, Inbox, Keyboard, LayoutDashboard, MessageSquare, Monitor, Moon, PanelLeft, PanelRight, Pin, Plus, Server, Settings, Stethoscope, Sun, Workflow } from "lucide-react";
 import { useTheme, type ThemeMode } from "@hx/ui/theme";
 import { go, type Route } from "../../../app/router";
 import type { ReactNode } from "react";
@@ -60,7 +60,7 @@ export function Palette({ open, onOpenChange, inSession, run, onHost }: { open: 
     { cmd: "rightPanel.toggleMaximized", label: "右栏最大化 / 还原", icon: <PanelRight />, run: () => run("rightPanel.toggleMaximized"), session: true },
     { label: "审批模式 (收件箱)", icon: <Inbox />, run: () => (location.hash = guiLink(INBOX)) },
     { label: "设置: Agent 实例 · 设备 · 配对", icon: <Settings />, run: () => (location.hash = guiLink(SETTINGS)) },
-    { label: "本地诊断", icon: <Activity />, run: () => (location.hash = guiLink(SETTINGS, DIAG)) },
+    { label: "本地诊断", icon: <Stethoscope />, run: () => (location.hash = guiLink(SETTINGS, DIAG)) },
     { label: "使用指引", icon: <BookOpen />, run: () => (location.hash = guiLink(GUIDE)) },
     { label: "Issue (项目仓库)", icon: <CircleDot />, run: () => (location.hash = guiLink(ISSUES)) },
     { label: "工作流 (项目定义)", icon: <Workflow />, run: () => (location.hash = guiLink(WORKFLOWS)) },

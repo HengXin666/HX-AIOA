@@ -18,10 +18,10 @@
 | 群 | `messages-square` | 群头像没设时的兜底 (`PLACE_GLYPH.group`), 项目设置 "群" 段, 插件菜单 "打开群", Agent 详情 "所在群" |
 | 私聊 | `message-circle` | 发送者卡片 "私聊", 单聊行 |
 | 消息 (一级导航) | `message-square` | Web 侧栏 消息, 安卓 消息 页签 |
-| 议题 | `topic` (自绘: 三行由长到短) | 群聊页头 "议题" 按钮, 右栏议题页签空态, 议题卡, 议题列表行, 议题内页 "议题卡" 段, 安卓群聊里的议题入口 |
-| 开议题 | `topic-new` (三行 + 加号) | 消息菜单 "拉出议题", 开成议题打开时的 "发送并开议题" 键 |
-| 放进议题 | `topic-put` (三行 + 收进箭头) | 消息菜单 "放进议题…" |
-| 结议题 | `topic-done` (三行 + 对勾) | 议题内页 "结议题" |
+| 议题 | `topic` (自绘: 方气泡里一个 #) | 群聊页头 "议题" 按钮, 右栏议题页签空态, 议题卡, 议题列表行, 议题内页 "议题卡" 段, 安卓群聊里的议题入口 |
+| 开议题 | `topic-new` (气泡让出右下角 + 加号) | 消息菜单 "拉出议题", 开成议题打开时的 "发送并开议题" 键 |
+| 放进议题 | `topic-put` (气泡让出右下角 + 收进箭头) | 消息菜单 "放进议题…" |
+| 结议题 | `topic-done` (气泡让出右下角 + 对勾) | 议题内页 "结议题" |
 | Git 项目 (群关联的仓库) | `book-marked` | 群资料 "Git 项目", 群头与议题关联里的仓库 (由展示仓库的分支采用) |
 | Agent / 接入 Agent | `agent` (自绘, #569) | 群成员 Agent 行, 输入卡 + 里 "接入 Agent", 群资料 "接入 Agent" |
 | 多选 | `square-check` | 消息菜单 "多选" |
@@ -40,6 +40,10 @@
 | 分支 | `git-branch` | 分支行, 分支切换 |
 | Fork | `git-fork` | 仓库来源是 fork |
 
+## 议题图标为什么是气泡加 #
+
+第一版画的是三行由长到短, 小尺寸像 "排序 / 筛选"。改成方气泡里一个 #: 气泡说明是聊天里的东西, # 说明是一个话题; 与群 (两个气泡), 消息 (空气泡), 私聊 (圆气泡), 回复 (气泡加回弯箭头), Agent GUI 对话 (气泡加三行) 都不同形。变体把气泡右下角断开放角标, 底形不变。
+
 ## 盘点: 改之前的一图多义 (2026-12-20, main 37dda381)
 
 扫 Web `client/web/src` 的 `lucide-react` 导入 (268 个图标) 与安卓全部图标名 (130 个), 去掉通用动作, 按 "同一屏或同一类位置" 挑出来的:
@@ -56,12 +60,17 @@
 | `message-circle` / `message-square` | 消息 = `message-square`; 私聊 = `message-circle`; 插件菜单 "打开群" = `message-circle` | 消息 = `message-circle` = 私聊; 打开群, 所在群 = `message-circle` | 安卓 消息 与 私聊 同形; 群被画成私聊 | 安卓消息改 `message-square`; 打开群 / 所在群改 `messages-square` |
 | `folder-git-2` / `git-branch` / `github` | GitHub = `folder-git-2` (= 工作区); 我 → GitHub = `git-branch` (= 分支) | GitHub = GitHub 标志; fork = `git-branch` (= 分支) | Web GitHub 与工作区同形, GitHub 绑定与分支同形; 安卓 fork 与分支同形 | GitHub 两端用同一个自绘标志; 安卓 fork 改 `git-fork` |
 
+## 顺手收掉的 (不进 `FN_ICON`, 一处一换)
+
+- Web 总览 GitHub 卡仓库行: `folder-git-2` → `book-marked` (fork 仍 `git-fork`), 与工作区分开。
+- Web 总览 GitHub 趋势与动态的 "评论": `message-square` → `message-square-more`, 与 消息 导航分开。
+- Web Agent GUI "本地诊断" (命令面板, 设置页签): `activity` → `stethoscope`, 与侧栏 "Agent" 分开。
+- 安卓消息左滑引用的提示: `corner-up-left` → `message-square-reply`, 与消息菜单 "回复" 同形 (同一个动作)。
+
 ## 还没收的 (这次不改, 记着)
 
-- `folder-git-2`: Web 总览 GitHub 卡里的仓库行也用它, 与工作区同形; 仓库行将来随 "Git 项目" 改 `book-marked`。
-- `activity`: Web 侧栏 "Agent" 与 Agent GUI "本地诊断", 主机 "活动" 同形 (不在同一屏)。
-- `message-square`: Web 总览 GitHub 趋势的 "评论" 与 消息 导航同形。
-- `corner-up-left`: 安卓消息左滑引用的提示箭头, 收藏页 "定位", 待办 "撤销上次完成" 仍是它 (不是消息菜单)。
+- `corner-up-left`: 安卓收藏页 "定位", 待办 "撤销上次完成", 引用行的小箭头仍是它 (不是消息菜单, 不与回复同屏)。
+- `activity`: Web 侧栏 "Agent", 主机 "活动", 总览脉搏空态仍共用 (都是 "在动的东西", 不在同一屏)。
 - `star`: 消息 "收藏" 与项目 "星标" 同形, 意思相近, 保留。
 
 ## 并行分支该用的图标
