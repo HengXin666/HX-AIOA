@@ -17,6 +17,7 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.proto.AgentGroups
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectAgent
 import com.hengxin.aioa.proto.ConnectGateway
@@ -33,6 +34,12 @@ import com.hengxin.aioa.ui.groupinfo.GiSection
 
 private val FACE = 40.dp
 
+/** 分组组头 (#877, 同 Web AgentList headRow): 项目 · 用途 · 账号 (N), 行尾上下箭头 (KitRow open), 点了折叠 / 展开。 */
+@Composable
+internal fun AgentGroupHead(head: String, open: Boolean, onToggle: () -> Unit) {
+    KitRow(head, open = open, onClick = onToggle)
+}
+
 /**
  * 群资料里群里的 Agent (同 Web AgentsPage, #399 #534 #591): 定时巡群的行 (群主 polls 个, 成员按服务端的只读名单 #601, 都由 pollRows 画) 在前, 外接令牌的本地 Agent 与用户触发的云 Agent 按种类写在后, 我接入的可以就地结束 (吊销);
  * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
@@ -45,6 +52,7 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
     var ending by remember { mutableStateOf<CtxChatBot?>(null) }
     var managing by remember { mutableStateOf<CtxChatBot?>(null) }
     var changed by remember { mutableIntStateOf(0) }
+    var folded by remember { mutableStateOf(emptySet<String>()) }
     val room by produceState<CtxRoomBots?>(null, group, off, key, ended, changed, AgentJoins.version) {
         value = api.room(group).getOrNull()
     }
@@ -75,7 +83,9 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
         pollRows(shared)
         if (off) KitRow(AgentKinds.CTX_OFF_NOTE, lead = { GlassGlyph(CTX_ICON) })
         else if (n == 0 && list.isEmpty()) KitRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
-        list.forEach { b ->
+        // 自助接入的按分组折叠 (#877, 切点 ui.chat.agents.group, core 是协议 agentGroups): 组头在前, 点一下收起; 没分组的在后不加组头
+        val grouped = AgentGroups.of(list) { it.group }
+        val botRow: @Composable (CtxChatBot) -> Unit = { b ->
             val mine = b.issuer.id == Me.uid
             KitRow(
                 b.name, AgentKinds.railSub(b.kind, b.issuer.name) + targetNameOf(b)?.let { " · $it" }.orEmpty(),
@@ -87,6 +97,12 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
                 onLong = onFace?.let { f -> { f(com.hengxin.aioa.proto.Ctx.sourceId(b.id), b.name) } },
             )
         }
+        grouped.groups.forEach { g ->
+            val open = g.key !in folded
+            AgentGroupHead(g.head, open) { folded = if (open) folded + g.key else folded - g.key }
+            if (open) g.items.forEach { botRow(it) }
+        }
+        grouped.rest.forEach { botRow(it) }
     }
     ending?.let { b ->
         KitConfirm(true, "结束 ${b.name}?", {

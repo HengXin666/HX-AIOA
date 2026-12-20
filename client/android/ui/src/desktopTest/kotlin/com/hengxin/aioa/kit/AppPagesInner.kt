@@ -16,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.AgentGroups
 import com.hengxin.aioa.proto.AgentKind
+import com.hengxin.aioa.proto.CtxAgentGroup
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.NotifyMode
@@ -37,6 +39,13 @@ private val READERS = listOf(
     // 没单独展示的产品画通用图形 (#589 #590)
     Reader("小雨的 Gemini", AgentKind.LOCAL, "小雨", null, at = false),
 )
+// 自助接入的分组 (#877): 两个 Hark 一组展开, Claude Code 一组折叠, Gemini 没分组排在后面
+private val READER_GROUPS = mapOf(
+    "恒心的 Hark" to CtxAgentGroup("HX-AIOA", "写代码", "主账号"),
+    "小红的 Hark 2" to CtxAgentGroup("HX-AIOA", "写代码", "主账号"),
+    "小明的 Claude Code" to CtxAgentGroup("HX-OA", "评审", "未注明"),
+)
+private val READER_FOLDED = setOf(READER_GROUPS.getValue("小明的 Claude Code").key)
 
 /** 小标题 + KitRowGroup (App 里的 GiSection / 搜索结果分组)。 */
 @Composable
@@ -188,7 +197,7 @@ fun TodoBoardShot() {
 
 /** 群信息 (#506, 同 App GroupSettingsPage): 头部不放计数, 快捷 查找聊天记录 / 群文件 / 精选, 消息 (置顶聊天, 提醒) 就地改, 群管理只给群主与管理员, 底部 解散群聊 / 退出群聊。 */
 @Composable
-fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRead: Boolean = true) {
+fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRead: Boolean = true, grouped: Boolean = false) {
     val c = Aioa.colors
     Column(Modifier.fillMaxSize()) {
         PageBar("群信息", {}, sub = "")
@@ -213,13 +222,21 @@ fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRea
                     "Codex 早报", poll, lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) },
                     end = { if (listening) KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), c.success); if (owner) MetaChevron() }, onClick = if (owner) ({}) else null,
                 )
-                READERS.forEach { (name, kind, issuer, brand, at) ->
+                val readerRow: @Composable (Reader) -> Unit = { (name, kind, issuer, brand, at) ->
                     KitRow(
                         name, AgentKinds.railSub(kind, issuer), tags = listOf(KitTag(AgentKinds.railTag(true, at))),
                         lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) },
                         end = if (issuer == me) ({ HxButton("结束", {}, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
                     )
                 }
+                // 同 App CtxGroup.kt: 按分组折叠 (#877, 切点 ui.chat.agents.group), 组头是 KitRow open
+                val g = AgentGroups.of(READERS) { if (grouped) READER_GROUPS[it.name] else null }
+                g.groups.forEach { b ->
+                    val open = b.key !in READER_FOLDED
+                    KitRow(b.head, open = open, onClick = {})
+                    if (open) b.items.forEach { readerRow(it) }
+                }
+                g.rest.forEach { readerRow(it) }
             }
             ShotSection("资料") {
                 KitRow("群名称", status = "HX-AIOA 开发", end = if (owner) ({ MetaChevron() }) else null)
