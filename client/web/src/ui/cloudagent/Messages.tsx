@@ -1,7 +1,7 @@
 import { type CloudMedia, type CloudMessageBlock, cloudMediaIsImage, isCloudMediaHubUrl } from "@hx-aioa/protocol";
 import { AgentParts, AgentProvider, type AgentPart, type ToolStatus } from "@hx/ui/agent";
 import { Badge } from "@hx/ui/ui/badge";
-import { CheckSquare, Copy, CornerUpLeft, Forward } from "lucide-react";
+import { CheckSquare, Copy, Forward, MessageSquareReply } from "lucide-react";
 import { type MouseEvent, memo, useState } from "react";
 import { kitCopy, kitToast } from "../kit/feedback";
 import { hubBlob, MEDIA_GONE } from "../../core/hubmedia";
@@ -106,7 +106,7 @@ export const CaMessageRow = memo(function CaMessageRow({ r, agent, accountId, my
   const px = chatAvatarPx(look);
   const copy = () => void kitCopy(r.text);
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
-  const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(r) };
+  const reply: RowAction = { id: "reply", label: "回复", icon: <MessageSquareReply />, run: () => act.onReply(r) };
   const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(r) };
   const menu: RowAction[] = r.temp ? [copyA] : [copyA, fwd, reply, { id: "select", label: "多选", icon: <CheckSquare />, run: () => act.onSelect(r) }];
   const quick: RowAction[] = r.temp ? [copyA] : [reply, copyA, fwd];

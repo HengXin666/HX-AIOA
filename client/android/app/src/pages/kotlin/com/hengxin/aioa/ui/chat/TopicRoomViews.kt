@@ -214,7 +214,7 @@ fun ColumnScope.TopicChooseBody(topics: List<Topic>?, now: Long, onPick: (Topic)
         val open = topics?.filter { it.open }
         when {
             open == null -> com.hengxin.aioa.kit.KitLoading(rows = 3)
-            open.isEmpty() -> KitQuiet("没有进行中的议题。长按消息用 拉出议题 新开一个", icon = "messages-square")
+            open.isEmpty() -> KitQuiet("没有进行中的议题。长按消息用 拉出议题 新开一个", icon = "topic")
             else -> KitRowGroup { open.forEach { t -> TopicRow(t, now) { onPick(t) } } }
         }
     }

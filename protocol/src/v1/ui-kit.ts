@@ -95,3 +95,47 @@ export const AGENT_GLYPH: readonly string[] = [
   "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
   "M12 7c.45 2.5 1.5 3.55 4 4-2.5.45-3.55 1.5-4 4-.45-2.5-1.5-3.55-4-4 2.5-.45 3.55-1.5 4-4Z",
 ];
+
+// 议题一族的自绘图标 (#846): 三行由长到短 (样图 docs/design/mockups/topic.html 的议题图标), 加号 = 开, 收进箭头 = 放进, 对勾 = 结; 规格同 AGENT_GLYPH
+export const TOPIC_GLYPHS = {
+  topic: ["M4 6h16", "M4 12h10", "M4 18h7"],
+  "topic-new": ["M4 6h16", "M4 12h8", "M4 18h7", "M18 13v8", "M14 17h8"],
+  "topic-put": ["M4 6h16", "M4 12h7", "M4 18h7", "M21 15h-7", "m17 12-3 3 3 3"],
+  "topic-done": ["M4 6h16", "M4 12h8", "M4 18h6", "m14 17 2 2 4-4"],
+} as const satisfies Record<string, readonly string[]>;
+// GitHub 标志: Lucide 1.x 去掉了品牌图标, 沿用安卓一直画的旧版 Lucide github 路径 (ISC)
+export const GITHUB_GLYPH: readonly string[] = [
+  "M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4",
+  "M9 18c-4.51 2-5-2-7-2",
+];
+/** Lucide 之外的自绘图标: 名字 → 路径; Web 由 createLucideIcon 生成, 安卓 gen_icons.py 写进 LucideIcons.kt, check-kit 核对两端同路径。 */
+export const CUSTOM_GLYPHS: Readonly<Record<string, readonly string[]>> = { agent: AGENT_GLYPH, github: GITHUB_GLYPH, ...TOPIC_GLYPHS };
+
+// 功能 → 图标 (#846, 主人: "很多图标都重复了"): 一个功能一个图标, 两端同名同形; check-kit 查值不重复且两端都画得出; 表与盘点见 docs/design/ui-spec/icons.md
+export const FN_ICON = {
+  group: "messages-square",
+  dm: "message-circle",
+  messages: "message-square",
+  topic: "topic",
+  topicNew: "topic-new",
+  topicPut: "topic-put",
+  topicDone: "topic-done",
+  repo: "book-marked",
+  agent: "agent",
+  multiSelect: "square-check",
+  todo: "list-checks",
+  reply: "message-square-reply",
+  recall: "undo-2",
+  forward: "forward",
+  favorite: "star",
+  pick: "sparkles",
+  overview: "layout-dashboard",
+  space: "layout-grid",
+  serverBoard: "chart-column",
+  resources: "server",
+  github: "github",
+  workspace: "folder-git-2",
+  branch: "git-branch",
+  fork: "git-fork",
+} as const;
+export type IconFn = keyof typeof FN_ICON;

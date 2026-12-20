@@ -37,11 +37,22 @@ ICONS = [
     "target", "quote", "book-open",
     # 关联错了 (#732), 与 Web lucide-react Unlink 同名
     "unlink",
+    # 之前手加进 LucideIcons.kt 的 (信息流踩)
+    "thumbs-down",
+    # 功能图标表 (#846, 协议 FN_ICON): 工作区, 插件空间, 服务器看板, fork, 群的 Git 项目, 回复
+    "folder-git-2", "layout-grid", "chart-column", "git-fork", "book-marked", "message-square-reply",
 ]
-# Lucide 已移除品牌图标, 这些名字借用相近图标的路径
-ALIASES = {"github": "git-branch"}
-# 自绘图标 (不在 Lucide 里), 路径与协议 ui-kit.ts AGENT_GLYPH 同 (#569), check-kit 核对
-CUSTOM = {"agent": ['M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719', 'M12 7c.45 2.5 1.5 3.55 4 4-2.5.45-3.55 1.5-4 4-.45-2.5-1.5-3.55-4-4 2.5-.45 3.55-1.5 4-4Z']}
+# 借用别的图标路径的名字 (品牌图标 Lucide 已移除, github 改为下面自绘)
+ALIASES: dict[str, str] = {}
+# 自绘图标 (不在 Lucide 里), 路径与协议 ui-kit.ts CUSTOM_GLYPHS 同 (Agent #569, GitHub 与议题一族 #846), check-kit 核对
+CUSTOM = {
+    "agent": ['M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719', 'M12 7c.45 2.5 1.5 3.55 4 4-2.5.45-3.55 1.5-4 4-.45-2.5-1.5-3.55-4-4 2.5-.45 3.55-1.5 4-4Z'],
+    "github": ['M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4', 'M9 18c-4.51 2-5-2-7-2'],
+    "topic": ["M4 6h16", "M4 12h10", "M4 18h7"],
+    "topic-new": ["M4 6h16", "M4 12h8", "M4 18h7", "M18 13v8", "M14 17h8"],
+    "topic-put": ["M4 6h16", "M4 12h7", "M4 18h7", "M21 15h-7", "m17 12-3 3 3 3"],
+    "topic-done": ["M4 6h16", "M4 12h8", "M4 18h6", "m14 17 2 2 4-4"],
+}
 OUT = Path(__file__).resolve().parent.parent / "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/LucideIcons.kt"
 
 

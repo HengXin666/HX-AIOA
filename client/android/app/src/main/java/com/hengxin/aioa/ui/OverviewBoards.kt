@@ -12,7 +12,7 @@ const val BOARD_DRIVE = "#drive"
 private val DRIVE_SPACE = HomeSpace(BOARD_DRIVE, "网盘", "hard-drive")
 val BOARDS = listOf(BOARD_DAILY to "日常", BOARD_SERVERS to "服务器")
 private const val OVERVIEW_TITLE = "总览"
-private const val SPACE_ICON = "layout-dashboard"
+private const val SPACE_ICON = "layout-grid"
 
 /** 插件 / Agent 下发的空间 (点子待办, HX OA...), 用户藏起来的不列。 */
 fun pluginSpaces(spaces: List<Space>): List<HomeSpace> = spaces.filter { !it.layout.hidden }.map(::pluginTab)
@@ -29,8 +29,8 @@ fun isTodoSpace(s: Space): Boolean =
 
 /** 标题下的空间切换: 总览 (日常), 服务器, 网盘 (可用时), 再接插件空间。 */
 fun boardSpaces(spaces: List<Space>, drive: Boolean = false): List<HomeSpace> = listOfNotNull(
-    HomeSpace(BOARD_DAILY, OVERVIEW_TITLE, "gauge"),
-    HomeSpace(BOARD_SERVERS, "服务器", "server"),
+    HomeSpace(BOARD_DAILY, OVERVIEW_TITLE, "layout-dashboard"),
+    HomeSpace(BOARD_SERVERS, "服务器", "chart-column"),
     DRIVE_SPACE.takeIf { drive },
 ) + pluginSpaces(spaces)
 

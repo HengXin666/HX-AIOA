@@ -118,6 +118,7 @@
 | [ui-spec/patterns/feedback.md](design/ui-spec/patterns/feedback.md) | 反馈与复制分享: 一个 toast (`kitToast`, 底部 2 秒, 失败带重试), 一个复制按钮 (`KitCopy`), 乐观保存失败回滚, `tools/check-feedback.ts` 守 (#549) |
 | [ui-spec/patterns/glow.md](design/ui-spec/patterns/glow.md) | 流光着色: 光效只经 `KitGlow` (两端同名, 颜色取令牌, 浅色 lighten 深色 darken, 常驻 / 悬停 / 一次性), `tools/check-glow.ts` 守 (#577) |
 | [ui-spec/patterns/README.md](design/ui-spec/patterns/README.md) | 界面模式索引: 三条原则 (一个对象一个入口一种操作, 复用 Kit 不许第二套, 改界面先查索引), 每个模式一个文件用到才读 (#535 #536) |
+| [ui-spec/icons.md](design/ui-spec/icons.md) | 功能图标: 一个功能一个图标, 两端同形; 协议 `FN_ICON` 是唯一真源, 议题一族自绘, 盘点与并行分支该用的图标, `tools/check-kit.ts` 守 (#846) |
 | [ui-spec/liuli-audit.md](design/ui-spec/liuli-audit.md) | 琉璃审计: 材质之外拼出的玻璃 / 半透明 / 表面, 档位表与该换的 Kit 件 (#281) |
 | [ui-spec/home-spaces.md](design/ui-spec/home-spaces.md) | 新总览: ChatGPT 式侧栏, 空间切换, 插件的空间与区块怎么挂 (#121) |
 | [ui-spec/hx-ui-sync.md](design/ui-spec/hx-ui-sync.md) | 安卓端如何跟随 HX-UI: 令牌导出, 组件对照, 版本锁定 (#121) |
