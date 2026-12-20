@@ -42,6 +42,8 @@ type Props = {
   onToggle: () => void;
   // 左滑过阈值 (切点 ui.chat.message.swipe, #689): 群聊是引用这条; 不给就不能滑
   onSwipe?: () => void;
+  // 淡显 (开成议题选择态里起点之前的消息, #832)
+  dim?: boolean;
 };
 
 // 触屏没有悬停: 操作按钮常显
@@ -55,7 +57,7 @@ const HOVER_REVEAL = "pointer-events-none opacity-0 group-hover:pointer-events-a
  * 两种都有悬停快捷条, 右键与 ⋯ 同一个菜单, 多选勾选框。群聊 (MessageItem) 与云 Agent 对话 (cloudagent/Messages) 共用, 各自只给内容与操作。
  * 行上的 data-chat-look 让皮肤与插件的样式能按排法再盖一层 (#578)。
  */
-export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, plain = true, bare, badge, after, quick, menu, selecting, selected, onToggle, onSwipe }: Props) {
+export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, plain = true, bare, badge, after, quick, menu, selecting, selected, onToggle, onSwipe, dim }: Props) {
   const look = useChatLook();
   const flat = look !== "qq";
   // Multica 排法不分左右: 自己的也靠左
@@ -135,7 +137,7 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
       data-chat-look={look}
       data-hit={flat && hit ? "" : undefined}
       style={onSwipe ? { touchAction: "pan-y" } : undefined}
-      className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 ${flat ? "-mx-2 gap-2.5 rounded-lg px-2 transition-colors" : "gap-2.5"} ${right ? "flex-row-reverse" : ""} ${gap}`}
+      className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 ${dim ? "opacity-40" : ""} ${flat ? "-mx-2 gap-2.5 rounded-lg px-2 transition-colors" : "gap-2.5"} ${right ? "flex-row-reverse" : ""} ${gap}`}
     >
       {swipe.offset < 0 && (
         <span aria-hidden data-swipe={swipe.armed ? "armed" : "pull"} className={`absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full transition-colors ${swipe.armed ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`} style={{ opacity: Math.min(1, -swipe.offset / 48) }}>
