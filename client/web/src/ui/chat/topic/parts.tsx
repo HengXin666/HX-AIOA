@@ -85,3 +85,11 @@ export function setRailTab(t: RailTab): void {
   railTabChanged.emit();
 }
 export const useRailTab = (): RailTab => useSyncExternalStore((fn) => railTabChanged.on(fn), () => railTabNow);
+
+/** 群流议题卡由系统 "议题" 发 (#864): 头部名字与头像换成开议题的人, 服务端快照的参与者第一个就是他; 没有快照参与者时照旧。 */
+export function topicOpenerMsg(m: Message, t: Topic | undefined): Message | null {
+  const p = (t as (Topic & ServerPeople) | undefined)?.people?.[0];
+  if (!p) return null;
+  const w = serverWho(p);
+  return { ...m, source: { ...m.source, id: w.id, name: w.name, type: w.uid ? "user" : CTX_SOURCE_TYPE }, ...(w.uid ? { by: w.uid } : {}) };
+}
