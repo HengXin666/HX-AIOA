@@ -44,17 +44,17 @@ const ev = (m: Msg = {}): Message => {
 {
   ok(nv().alerts(DM, ev()) && !nv().alerts(DM, ev({ by: ME })), "单聊没免打扰每条都提醒, 自己发的不提醒");
   const v = nv({ modes: { [DM]: "mute" } });
-  ok(!v.alerts(DM, ev()) && v.alerts(DM, ev({ mentions: [ME] })) && v.alerts(DM, ev({ mentions: [MENTION_ALL] })), "单聊免打扰只提醒 @ 我与 @全体");
+  ok(!v.alerts(DM, ev()) && !v.alerts(DM, ev({ mentions: [ME] })) && !v.alerts(DM, ev({ mentions: [MENTION_ALL] })), "单聊免打扰: @ 我与 @全体也不提醒");
 }
 {
   const v = nv({ modes: { [G1]: "mute" } });
-  ok(v.alerts(G1, ev({ mentions: [ME] })) && v.alerts(G1, ev({ mentions: [MENTION_ALL] })), "群免打扰: @ 我与 @全体仍提醒");
+  ok(!v.alerts(G1, ev({ mentions: [ME] })) && !v.alerts(G1, ev({ mentions: [MENTION_ALL] })), "群免打扰: @ 我与 @全体也不提醒");
   ok(!v.alerts(G1, ev()) && !v.alerts(G1, ev({ agent: true })), "群免打扰: 其余 (含自己的 Agent) 不提醒");
 }
 {
   const modes = { [G2]: "default" as const };
   const v = nv({ modes, domain: "mute" });
-  ok(!v.alerts(G1, ev({ agent: true })) && v.alerts(G1, ev({ mentions: [MENTION_ALL] })), "域免打扰管到域下的群");
+  ok(!v.alerts(G1, ev({ agent: true })) && !v.alerts(G1, ev({ mentions: [MENTION_ALL] })), "域免打扰管到域下的群");
   ok(v.alerts(G2, ev({ agent: true })) && v.modeOf(G2) === "default" && v.modeOf(G1) === "mute", "群显式 default 盖住域");
   const all = nv({ modes, domain: "mute", all: true });
   ok(!all.alerts(G1, ev()) && !all.alerts(G2, ev()), "全局全部提醒排在域与群显式之后");
@@ -64,7 +64,7 @@ const ev = (m: Msg = {}): Message => {
 {
   ok(!nv().alerts(G1, ev({ ctx: true })) && nv().alerts(G1, ev({ ctx: true, mentions: [ME] })), "外接机器人: 默认只提醒 @ 我");
   const mute = nv({ modes: { [G1]: "mute" } });
-  ok(!mute.alerts(G1, ev({ ctx: true })) && mute.alerts(G1, ev({ ctx: true, mentions: [MENTION_ALL] })), "外接机器人: 免打扰只提醒 @");
+  ok(!mute.alerts(G1, ev({ ctx: true })) && !mute.alerts(G1, ev({ ctx: true, mentions: [MENTION_ALL] })), "外接机器人: 免打扰 @ 也不提醒");
   ok(nv({ modes: { [G1]: "all" } }).alerts(G1, ev({ ctx: true })) && !nv().alerts(G3, ev({ ctx: true, mentions: [ME] })), "外接机器人: 全部提醒都提醒, 非成员不提醒");
 }
 ok(!nv({ all: true }).alerts(G3, ev({ mentions: [ME] })), "看得到但不是项目成员不提醒, @ 了也不");
@@ -85,7 +85,7 @@ ok(!nv({ all: true }).alerts(G3, ev({ mentions: [ME] })), "看得到但不是项
   const v = nv({ modes: { [G1]: "mute" } });
   const c: ChatMeta = { channel: G1, updated: 1, read: 0, notify: "mute" };
   const b = v.badge(c, [ev(), ev({ mentions: [ME] }), ev({ by: ME })]);
-  ok(b.unread === 0 && b.alerts === 1, "免打扰群: 不计未读, @ 我仍计提醒, 自己发的不算");
+  ok(b.unread === 0 && b.alerts === 0, "免打扰群: 不计未读, @ 我也不计提醒");
   ok(nv().badge({ channel: G2, updated: 1, read: seq }, [ev()]).unread === 1 && nv().badge({ channel: G2, updated: 1, read: seq }, []).unread === 0, "已读之后的才算");
 }
 console.log(`notify.check: ${n} 项通过`);

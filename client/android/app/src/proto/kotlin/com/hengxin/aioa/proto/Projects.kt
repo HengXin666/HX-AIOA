@@ -171,12 +171,12 @@ fun pushNotifies(msg: PushNotifyMsg, prefs: NotifyPrefs): Boolean = when (notify
     NotifyMode.MUTE -> msg.remind
 }
 
-/** 要不要提醒我; 自己发的不提醒, 单聊没免打扰时每条都提醒, 免打扰时 (含单聊) 只有 @ 我与 @全体。 */
+/** 要不要提醒我; 自己发的不提醒, 单聊没免打扰时每条都提醒, 免打扰时 (含单聊) 什么都不提醒, @ 我与 @全体也不。 */
 fun notifyOf(msg: NotifyMsg, me: NotifyMe, prefs: NotifyPrefs): Boolean {
     if (msg.by == me.uid) return false
     return when (notifyModeOf(msg, prefs)) {
         NotifyMode.ALL -> true
         NotifyMode.DEFAULT -> msg.channel.startsWith(DM_PREFIX) || mentionsMe(msg, me.uid) || (msg.src != null && msg.src in me.agents)
-        NotifyMode.MUTE -> mentionsMe(msg, me.uid)
+        NotifyMode.MUTE -> false
     }
 }

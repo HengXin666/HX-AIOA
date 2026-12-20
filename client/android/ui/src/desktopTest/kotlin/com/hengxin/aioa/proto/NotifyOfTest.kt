@@ -77,23 +77,23 @@ class NotifyOfTest {
     }
 
     @Test
-    fun 单聊没免打扰每条都推_免打扰只推at我与全体() {
+    fun 单聊没免打扰每条都推_免打扰at我与全体也不推() {
         val v = view()
         val dm = "dm:u_a:$me"
         assertTrue(v.notifies(msg(dm), self, emptyMap(), false))
         assertFalse(v.notifies(msg(dm, by = me), self, emptyMap(), false))
         val muted = mapOf(dm to NotifyMode.MUTE)
         assertFalse(v.notifies(msg(dm), self, muted, false))
-        assertTrue(v.notifies(msg(dm, listOf(me)), self, muted, false))
-        assertTrue(v.notifies(msg(dm, listOf(Mentions.ALL)), self, muted, false))
+        assertFalse(v.notifies(msg(dm, listOf(me)), self, muted, false))
+        assertFalse(v.notifies(msg(dm, listOf(Mentions.ALL)), self, muted, false))
     }
 
     @Test
-    fun 群免打扰_at我与全体仍推_其余不推() {
+    fun 群免打扰_什么都不推_at我与全体也不推() {
         val v = view()
         val muted = mapOf(g1 to NotifyMode.MUTE)
-        assertTrue(v.notifies(msg(g1, listOf(me)), self, muted, false))
-        assertTrue(v.notifies(msg(g1, listOf(Mentions.ALL)), self, muted, false))
+        assertFalse(v.notifies(msg(g1, listOf(me)), self, muted, false))
+        assertFalse(v.notifies(msg(g1, listOf(Mentions.ALL)), self, muted, false))
         assertFalse(v.notifies(msg(g1), self, muted, false))
         assertFalse(v.notifies(msg(g1, agent = true), self, muted, false))
     }
@@ -103,7 +103,7 @@ class NotifyOfTest {
         val v = view(NotifyMode.MUTE)
         val modes = mapOf(g2 to NotifyMode.DEFAULT)
         assertFalse(v.notifies(msg(g1, agent = true), self, modes, false))
-        assertTrue(v.notifies(msg(g1, listOf(Mentions.ALL)), self, modes, false))
+        assertFalse(v.notifies(msg(g1, listOf(Mentions.ALL)), self, modes, false))
         assertTrue(v.notifies(msg(g2, agent = true), self, modes, false))
         assertFalse(v.notifies(msg(g1), self, modes, true))
         assertFalse(v.notifies(msg(g2), self, modes, true))
