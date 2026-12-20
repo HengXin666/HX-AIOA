@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, PATH_AVATAR, PATH_SETTINGS, PATH_WORKFLOW_RUNS } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, PATH_AVATAR, PATH_CHATS, PATH_SETTINGS, PATH_WORKFLOW_RUNS, type ChatMeta, type ProjectsView } from "@hx-aioa/protocol";
 import { link } from "../../core/link";
 import { presence } from "../../core/presence";
 import { useEffect, useState } from "react";
@@ -42,6 +42,16 @@ const MESSAGES = [
   ev(MOCK_ME, "好, 截图发群里看看", 6),
 ];
 
+// &repo=hxoa: 群与所在项目继承映射的 hxoa 工作区仓库; &repo=own: 群主另填了仓库 (#845)
+const REPO = params.get("repo");
+const INHERIT = { url: "https://github.com/HengXin666/HX-AIOA", from: "hxoa", ws: "HX-AIOA", level: "project" } as const;
+function withRepos(path: string, r: unknown): unknown {
+  if (!REPO || !r) return r;
+  if (path === PATH_CHATS) return { chats: (r as { chats: ChatMeta[] }).chats.map((c) => (c.channel === CH ? { ...c, repoInherit: INHERIT, ...(REPO === "own" ? { repo: "https://github.com/lolioa/HX-UI" } : {}) } : c)) };
+  const v = r as ProjectsView;
+  return Array.isArray(v.projects) ? { ...v, projects: v.projects.map((p) => (p.id === "j:product" ? { ...p, repoInherit: INHERIT } : p)) } : r;
+}
+
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
@@ -49,7 +59,7 @@ mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.includes(`/chats/${CH}/messages`)) return { messages: MESSAGES, head: seq };
   // 与服务端 brief 同形: 设了头像才带 avatar; 小雨没设头像 (#462 看中性人形)
   if (path.includes(`/chats/${CH}/members`)) return { members: MEMBERS.map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: MOCK_NOW, ...(u.id === NO_FACE ? {} : { avatar: u.avatar }) })) };
-  const r = adminRoute(path, init, url);
+  const r = withRepos(path, adminRoute(path, init, url));
   if (r === undefined && (init?.method === "PUT" || init?.method === "PATCH")) return {};
   return r;
 });

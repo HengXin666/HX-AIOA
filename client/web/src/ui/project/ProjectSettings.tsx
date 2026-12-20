@@ -8,6 +8,7 @@ import { addDomain, addProjectMember, deleteDomain, deleteProject, patchProject,
 import { MemberGroup, type MemberApi } from "./ProjectMembers";
 import { MappingEditor, MappingRow, MAPPING_TITLE } from "./MappingRow";
 import { MoveChats } from "./MoveChats";
+import { RepoChip, REPO_POINT } from "../chat/RepoChip";
 import { InviteGroup } from "./ProjectInvite";
 import { errText, MenuRow, MoreMenu, PageError, SettingsGroup } from "./parts";
 import { closeSettings } from "./routes";
@@ -55,7 +56,8 @@ function Settings({ p, wsName }: { p: ProjectView; wsName: string }) {
     <>
       <PageError text={err} />
       {p.status === "pending" && <KitNotice tone="warning">等工作区管理员审批, 通过后别人才看得到</KitNotice>}
-      <SettingsGroup title={p.name} icon={<Settings2 />} hint={`工作区 ${wsName}`}>
+      {/* 项目层映射的 hxoa 工作区的 Git 仓库 (#845, 切点 ui.project.repo) 排在页头说明行 */}
+      <SettingsGroup title={p.name} icon={<Settings2 />} hint={<span className="flex min-w-0 items-center gap-2">工作区 {wsName}<RepoChip repo={p.repoInherit ?? null} point={REPO_POINT.project} /></span>}>
         <KitRow size="sm" lines={1} title="名称" value={<KitInlineEdit label="项目名称" value={p.name} onSave={(name) => patchProject(p.id, { name })} className="text-sm text-muted-foreground" />} />
         <KitRow size="sm" lines={1} title="头像" sub={p.icon ? "点开看大图, 长按更换" : "还没设, 点头像设置"} value={<ProjectFaceEdit p={p} size="lg" />} />
         <MenuRow title="可见性" value={p.access} choices={ACCESS_CHOICES} onPick={(access: ProjectAccess) => run(patchProject(p.id, { access }))} />

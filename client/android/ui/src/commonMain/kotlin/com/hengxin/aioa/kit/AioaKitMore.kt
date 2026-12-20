@@ -1,6 +1,7 @@
 package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -169,3 +170,24 @@ fun KitLink(label: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
         Icon("external-link", c.textSecondary, 13.dp)
     }
 }
+
+/** Git 仓库胶囊 (#845, 对齐 HX-UI Badge outline, 同 Web RepoChip): 中性描边胶囊, 仓库图标 + owner/name; 点了打开仓库。会话头副行, 群资料头, 项目页用。 */
+@Composable
+fun KitRepoChip(label: String, onOpen: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val c = Aioa.colors
+    Row(
+        modifier.widthIn(max = REPO_CHIP_MAX).clip(androidx.compose.foundation.shape.CircleShape)
+            .border(1.dp, c.border, androidx.compose.foundation.shape.CircleShape)
+            .then(if (onOpen != null) Modifier.pressable(onOpen) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(REPO_ICON, c.textSecondary, 11.dp)
+        Text(label, c.textSecondary, 11, Modifier.weight(1f, fill = false))
+    }
+}
+
+/** 仓库图标 (#846 功能图标表 FN_ICON.repo): book-marked; github 标志留给 GitHub 功能。 */
+const val REPO_ICON = "book-marked"
+private val REPO_CHIP_MAX = 180.dp

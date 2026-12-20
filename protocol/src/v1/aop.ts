@@ -59,6 +59,16 @@ export const AOP_POINTS = {
     core: "core:topic-order (protocol topicOrder)",
     issue: "#830",
   },
+  // 群 / 项目继承的 Git 仓库 (#845): place 是群所在位置 (项目层时 channel 为空); core: 不给 (内核不点名插件), hxoa 插件按映射 (群 > 域 > 项目) 给 GitHub 远端
+  "repo.inherit": {
+    run: "server",
+    sync: false,
+    subject: "resource-owner",
+    input: { place: ctx("MappingPlace") },
+    output: { repo: scalar("RepoRef?") },
+    core: "core:repo-none (server/src/repo/points.ts)",
+    issue: "#845",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];

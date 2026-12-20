@@ -2,6 +2,7 @@ import { canManageProject, checkPlace, parseProjectStars, selfOwnerOf, type Chat
 import { CODE_NOT_FOUND, DELETE, GET, PATCH, POST, PUT } from "../constants";
 import { ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json, readJson } from "../http";
+import { refreshChatRepo } from "../repo/points";
 import { mustSee, rank, roleIn } from "../room-access";
 import { bad, body, forbidden, iconArg, idParam, mustManageProject, mustOpenProject, nameArg, newId, ordArg, pending, uidOf } from "./access";
 import { DOMAIN_ID_PREFIX, ERR_NO_DOMAIN, MY_PROJECT_ID, PATH_CHAT_PLACE, PATH_PROJECT_DOMAIN, PATH_PROJECT_DOMAINS, PATH_PROJECT_STARS, STATUS_ACTIVE } from "./constants";
@@ -70,6 +71,7 @@ async function putPlace(c: ReqCtx): Promise<Response> {
   const before = membersOf(c.core, [channel]);
   c.core.projectFeed.change({ projects: [cur?.project, next?.project] }, () => (next ? store.setPlace(next) : store.unplace(channel)));
   chatsMoved(c.core, before);
+  await refreshChatRepo(c.core, channel);
   return json({ place: next });
 }
 

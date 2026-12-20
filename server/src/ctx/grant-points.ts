@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type Topic, type TopicAnchor, type TopicCandidate } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type Topic, type TopicAnchor, type TopicCandidate, type MappingPlace, type RepoRef } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -103,6 +103,8 @@ export type GrantPoints = {
   "topic.anchor.collect": { in: { room: string; by: string; msgs: TopicCandidate[]; anchor?: number; quote?: number; seqs?: number[] }; out: TopicAnchor };
   "topic.conclusion.card": { in: { topic: Topic; conclusion: string; by: string }; out: { title: string; text: string; refs: number[] } };
   "topic.list.order": { in: { room: string; viewer: string; all: boolean; topics: Topic[] }; out: { topics: Topic[] } };
+  // 群 / 项目继承的 Git 仓库 (#845, 契约登记在协议 AOP_POINTS, core: 在 server/src/repo/points.ts): core: 不给, hxoa 插件按映射给
+  "repo.inherit": { in: { place: MappingPlace }; out: { repo?: RepoRef } };
 };
 export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;

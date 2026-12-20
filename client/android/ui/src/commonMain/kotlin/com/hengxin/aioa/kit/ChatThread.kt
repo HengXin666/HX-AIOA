@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -353,7 +354,7 @@ private fun JumpCapsule(visible: Boolean, modifier: Modifier, icon: String, labe
  * actions: ⋯ 左边的会话级入口 (群的 "议题 N", 议题内页的 "结议题", #833)。
  */
 @Composable
-fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, onBack: () -> Unit = {}, onMore: () -> Unit = {}, badge: Int = 0, back: String = "chevron-left", onTitle: (() -> Unit)? = null, subLead: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     val c = Aioa.colors
     Row(Modifier.fillMaxWidth().height(BAR_HEIGHT).padding(horizontal = BAR_EDGE), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.clip(RoundedCornerShape(AioaShape.control)).pressable(onBack).padding(end = if (badge > 0) 6.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -367,9 +368,13 @@ fun ChatHeader(title: String, count: Int, sub: String, live: Boolean = false, on
                 Text(title, c.text, HEADER_SP, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
                 if (count > 0) Text("($count)", c.text, HEADER_SP, weight = FontWeight.Medium)
             }
-            AnimatedContent(sub to live, transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
-                // 状态行可能带出错原因与下一步 (#681): 放宽到两行不截原因, 行高同单行, 平时一行时版面不变
-                Text(s, if (l) c.accent else c.textSecondary, 11, maxLines = 2, tight = true)
+            // 副行前可放一段 (#845: 群的 Git 仓库胶囊), 没有时版面不变
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (subLead != null) { subLead(); Spacer(Modifier.width(6.dp)) }
+                AnimatedContent(sub to live, Modifier.weight(1f, fill = false), transitionSpec = { (slideInVertically { it / 2 } + fadeIn(tween(150, 50))) togetherWith (slideOutVertically { -it / 2 } + fadeOut(tween(100))) }) { (s, l) ->
+                    // 状态行可能带出错原因与下一步 (#681): 放宽到两行不截原因, 行高同单行, 平时一行时版面不变
+                    Text(s, if (l) c.accent else c.textSecondary, 11, maxLines = 2, tight = true)
+                }
             }
         }
         actions()
