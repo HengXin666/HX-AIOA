@@ -1,4 +1,4 @@
-import { FLOW_KINDS, FLOW_LOOPS_MAX, FLOW_VAR_INPUT, FLOW_VAR_TRIGGER, ctxMention, flowSpec, type CtxChatBot, type FlowNodeType, type FlowSession, type FlowSpec, type FlowTriggerMode } from "@hx-aioa/protocol";
+import { FLOW_KINDS, FLOW_KIND_HINT, FLOW_LOOPS_MAX, FLOW_VAR_INPUT, FLOW_VAR_TRIGGER, ctxMention, flowSpec, type CtxChatBot, type FlowNodeType, type FlowSession, type FlowSpec, type FlowTriggerMode } from "@hx-aioa/protocol";
 import type { BlueprintNode } from "@hx/ui/blueprint";
 import type { BlueprintHandle } from "@hx/ui/blueprint/ui";
 import { Button } from "@hx/ui/ui/button";
@@ -8,7 +8,7 @@ import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { useRef, type ReactNode } from "react";
 import { KitQuiet, KitSegment } from "../kit";
-import { PALETTE_HINT, SESSION_TEXT, TRIGGER_TEXT } from "./flow-model";
+import { SESSION_TEXT, TRIGGER_TEXT } from "./flow-model";
 
 // 编排器右侧的节点详情 (#819): 选中节点的参数按种类排, 改动经蓝图 setValue 进历史 (Ctrl+Z 撤回), 同一字段连续输入并成一步
 const TRIGGERS: FlowTriggerMode[] = ["manual", "keyword"];
@@ -109,7 +109,7 @@ function Body({ spec, put, bots, readOnly }: { spec: FlowSpec; put: Put; bots: C
     case "post":
       return <Template label="发到群的文字" field="text" value={spec.text} put={put} readOnly={readOnly} />;
     case "confirm":
-      return <Template label="确认时说什么" field="text" value={spec.text} put={put} readOnly={readOnly} hint="跑到这里停住, 群里说一句, 你在运行记录里点 继续 或 停止" />;
+      return <Template label="确认时说什么" field="text" value={spec.text} put={put} readOnly={readOnly} hint="跑到这里停住, 群里出一张卡, 你在卡上点 继续 或 停止 (运行记录里也能点); 可写 {{输入}} 带上上一步的输出" />;
   }
 }
 
@@ -124,7 +124,7 @@ export function FlowDetails({ bp, bots, readOnly }: { bp: BlueprintHandle; bots:
     <div className="flex flex-col gap-4" data-testid="flow-details">
       <div className="flex flex-col gap-1">
         <span className="text-sm font-medium">{FLOW_KINDS[type].title}</span>
-        <span className="text-xs text-muted-foreground">{PALETTE_HINT[type]}</span>
+        <span className="text-xs text-muted-foreground">{FLOW_KIND_HINT[type]}</span>
       </div>
       <Field label="名称">
         <Input value={node.title ?? ""} placeholder={FLOW_KINDS[type].title} readOnly={readOnly} onChange={(e) => bp.apply([{ op: "updateNode", id: node.id, title: e.target.value || null }], { tag: `${node.id}:title`, label: "改名称" })} />

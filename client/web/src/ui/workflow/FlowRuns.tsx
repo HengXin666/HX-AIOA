@@ -5,7 +5,7 @@ import { useState } from "react";
 import { nav } from "../../app/router";
 import { actRun } from "../../core/flows";
 import { KitOverlay, KitQuiet, KitRow, KitRowGroup, kitToast } from "../kit";
-import { RUN_BADGE, RUN_TEXT, STEP_TEXT, TRIGGER_TEXT, took, when } from "./flow-model";
+import { FLOW_POINT, RUN_BADGE, RUN_TEXT, STEP_TEXT, TRIGGER_TEXT, took, when } from "./flow-model";
 
 // 运行记录抽屉 (#819): 每次运行一段, 每步谁做, 状态, 耗时; 点一步跳到群里那条; 开着的运行可 停止, 停在确认的可 继续
 const OUTPUT_SHOWN = 120;
@@ -61,7 +61,7 @@ function Run({ r, canEdit, onChange }: { r: FlowRun; canEdit: boolean; onChange:
 export function FlowRuns({ open, onClose, runs, canEdit, onChange }: { open: boolean; onClose: () => void; runs: FlowRun[]; canEdit: boolean; onChange: (r: FlowRun) => void }) {
   return (
     <KitOverlay open={open} onClose={onClose} kind="drawer" size="lg" title="运行记录" description="每步谁做, 状态与耗时; 点一步跳到群里那条" testId="flow-runs">
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5" data-point={FLOW_POINT.runs}>
         {runs.length ? runs.map((r) => <Run key={r.id} r={r} canEdit={canEdit} onChange={onChange} />) : <KitQuiet hint="点 运行 跑一次, 群里会一步步出现">还没运行过</KitQuiet>}
       </div>
     </KitOverlay>

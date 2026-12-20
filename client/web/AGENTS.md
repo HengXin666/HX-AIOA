@@ -49,7 +49,8 @@
 ## 用户工作流 (#819, `src/ui/workflow`, 设计 `docs/features/workflow.md`)
 
 - 两个入口共用列表 `FlowList.tsx`: 群资料 → 工作流 (`#/chat/<群>/info/workflows`, 本群的, 新建用 `KitNameDialog`) 与设置 → 工作流 (`#/me/workflows`, 我建的全部, 新建用 `KitOverlay` 选群); 点一条进编排器 `#/me/workflows/<id>` (`FlowEditor.tsx`)。侧栏不放工作流页 (#813 的只读阶段图已删)
-- 编排器: 左节点库 (点一下放到画布), 中间 HX-UI `Blueprint` (节点表由协议 `FLOW_KINDS` 生成, `flow-model.ts` 的 `FLOW_REGISTRY`), 右节点详情 `FlowDetails.tsx` (参数改动经蓝图 `setValue` 进历史, Ctrl+Z 撤回); 运行记录抽屉 `FlowRuns.tsx` 开着记在 `?runs=1`; 能不能改只看服务端下发的 `canEdit`; 数据层 `core/flows.ts`, 页面打开取一次不轮询
+- 编排器: 左节点库 `FlowPalette.tsx` (种类读接口下发的 `kinds`, 切点 `workflow.node.kinds`; 按住拖到画布放在松手处, 拖用指针事件自己做 (蓝图的放下只认变量与子图); 点一下接在选中节点后面并连上空出口, 没选放视口中央; 放哪的纯逻辑 `flow-place.ts`, 自测 `flow-place.check.ts`), 中间 HX-UI `Blueprint` (节点表由协议 `FLOW_KINDS` 生成, `flow-model.ts` 的 `flowRegistry(bots)`: 节点头按种类分色, Agent 节点体上是谁做的下拉, 打开时缩放不低于 85%), 右节点详情 `FlowDetails.tsx` (参数改动经蓝图 `setValue` 进历史, Ctrl+Z 撤回); 运行记录抽屉 `FlowRuns.tsx` 开着记在 `?runs=1`; 能不能改只看服务端下发的 `canEdit`; 数据层 `core/flows.ts`, 页面打开取一次不轮询
+- 等我确认在群里是一张卡 (`ui/chat/FlowConfirmCard.tsx`, 消息 `data.flow.confirm`, 协议 `flowConfirmOf`): 能点的人看到 继续 / 停止 (调 `/flow-runs/{id}/{act}`), 别人看到等谁点; 截图 `?mock=chatshell&flow=1`。工作流发的消息以创建者账号发, 但不算 "我发的" (`Conversation.tsx` 的 `mine` 排除 `FLOW_SOURCE_TYPE`)
 
 ## 群聊与云 Agent 对话共用聊天视图 (`src/ui/chat-view`)
 

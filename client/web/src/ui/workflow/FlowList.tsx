@@ -11,7 +11,7 @@ import { nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { createFlow, listFlows } from "../../core/flows";
 import { KitError, KitLoading, KitNameDialog, KitOverlay, KitQuiet, KitRow, KitRowGroup, kitToast } from "../kit";
-import { RUN_TEXT, TRIGGER_TEXT, when } from "./flow-model";
+import { FLOW_POINT, RUN_TEXT, TRIGGER_TEXT, when } from "./flow-model";
 
 // 工作流列表 (#819): 群资料 → 工作流 (channel 给了: 本群的), 设置 → 工作流 (我建的全部); 点一条进编排器 #/me/workflows/<id>
 const NAME_MAX = 40;
@@ -81,7 +81,7 @@ export function FlowList({ channel }: { channel?: string }) {
     </Button>
   );
   return (
-    <div className="flex flex-col gap-3" data-testid="flow-list">
+    <div className="flex flex-col gap-3" data-testid="flow-list" data-point={FLOW_POINT.list}>
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{channel ? "本群的工作流: 跑起来在群里一步步 @ 云 Agent, 上一步的回复传给下一步" : "我建的全部工作流, 每个在选的群里跑"}</p>
         {add}
