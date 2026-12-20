@@ -17,8 +17,9 @@ export const TOPIC_WORKING_LINE = "正在回复";
 export type TopicCardMsg = { id: string; seq: number; source: string; card: ProgressCard };
 // presence 里工作中的桥接 Agent
 export type TopicWorker = { id: string; name: string };
-export type TopicAgent = { id: string; name: string; line: string; tone: ViewTone };
-export type TopicNode = { key: string; issue?: number; title: string; url?: string; agents: TopicAgent[] };
+// seq: 进度卡那条消息 (议题取最新一张, Agent 取它这张), 点了进群定位到它; 回复群里的 @ 那组没有卡, 不给
+export type TopicAgent = { id: string; name: string; line: string; tone: ViewTone; seq?: number };
+export type TopicNode = { key: string; issue?: number; title: string; url?: string; agents: TopicAgent[]; seq?: number };
 
 /** presence 的 typing 里哪些是工作中的外接 Agent (真人在输入不算, 过期的不算, 出错与超时的不算)。 */
 export function topicWorkersOf(typing: readonly { id: string; name: string; until?: number; work?: CtxWork }[], now: number): TopicWorker[] {
@@ -30,7 +31,7 @@ const lineOf = (c: ProgressCard): string => {
   return progressStepText(c.step) || c.act?.text || PROGRESS_STATE_LABEL[c.state];
 };
 
-/** 切点 ui.chat.topic.agents 的 core: 每张卡取最新一版, 留在跑且不太旧的, 按议题 (issue 号) 分组, 新动静的议题在前; 工作中的桥接 Agent 没在任何议题里的单列一组, 放最后。 */
+/** 切点 ui.chat.topic.agents 的 core: 每张卡取最新一版 (议题与 Agent 带卡那条的 seq, 点了定位), 留在跑且不太旧的, 按议题 (issue 号) 分组, 新动静的议题在前; 工作中的桥接 Agent 没在任何议题里的单列一组, 放最后。 */
 export function topicAgents(msgs: readonly TopicCardMsg[], working: readonly TopicWorker[], now: number): TopicNode[] {
   const latest = new Map<string, TopicCardMsg>();
   for (const m of msgs) if ((latest.get(m.id)?.seq ?? -1) < m.seq) latest.set(m.id, m);
@@ -40,8 +41,8 @@ export function topicAgents(msgs: readonly TopicCardMsg[], working: readonly Top
     const c = m.card;
     if (!TOPIC_RUNNING.includes(c.state) || (c.at > 0 && now - c.at > TOPIC_STALE_MS) || seen.has(`${c.issue}|${m.source}`)) continue;
     seen.add(`${c.issue}|${m.source}`);
-    const t = topics.get(c.issue) ?? { key: `#${c.issue}`, issue: c.issue, title: c.title ? `#${c.issue} ${c.title}` : `#${c.issue}`, ...(c.url ? { url: c.url } : {}), agents: [], at: 0 };
-    t.agents.push({ id: m.source, name: c.agent, line: lineOf(c), tone: c.state === "blocked" ? "warning" : "primary" });
+    const t = topics.get(c.issue) ?? { key: `#${c.issue}`, issue: c.issue, title: c.title ? `#${c.issue} ${c.title}` : `#${c.issue}`, ...(c.url ? { url: c.url } : {}), agents: [], seq: m.seq, at: 0 };
+    t.agents.push({ id: m.source, name: c.agent, line: lineOf(c), tone: c.state === "blocked" ? "warning" : "primary", seq: m.seq });
     t.at = Math.max(t.at, c.at);
     topics.set(c.issue, t);
   }

@@ -96,15 +96,18 @@
             "id": "ctx:g_codex",
             "name": "Codex",
             "line": "第 3/4 步 · 进度卡写成人话",
-            "tone": "primary"
+            "tone": "primary",
+            "seq": 14
           },
           {
             "id": "ctx:g_claude",
             "name": "Claude",
             "line": "需要你看 · 等你定配色",
-            "tone": "warning"
+            "tone": "warning",
+            "seq": 12
           }
-        ]
+        ],
+        "seq": 14
       },
       {
         "key": "#684",
@@ -116,9 +119,11 @@
             "id": "ctx:g_hark",
             "name": "Hark",
             "line": "改了 shell/Recent.tsx",
-            "tone": "primary"
+            "tone": "primary",
+            "seq": 11
           }
-        ]
+        ],
+        "seq": 11
       },
       {
         "key": "chat",

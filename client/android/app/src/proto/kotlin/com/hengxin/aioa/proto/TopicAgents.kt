@@ -6,8 +6,9 @@ import org.json.JSONObject
 // 与 Web topic-agents.check.ts 读同一份样例 protocol/fixtures/topic-agents/cases.json (TopicAgentsTest)
 data class TopicCardMsg(val id: String, val seq: Long, val source: String, val card: ProgressCard)
 data class TopicWorker(val id: String, val name: String)
-data class TopicAgent(val id: String, val name: String, val line: String, val tone: String)
-data class TopicNode(val key: String, val title: String, val agents: List<TopicAgent>, val issue: Int? = null, val url: String? = null)
+// seq: 进度卡那条消息 (议题取最新一张, Agent 取它这张), 同协议; 回复群里的 @ 那组没有
+data class TopicAgent(val id: String, val name: String, val line: String, val tone: String, val seq: Long? = null)
+data class TopicNode(val key: String, val title: String, val agents: List<TopicAgent>, val issue: Int? = null, val url: String? = null, val seq: Long? = null)
 
 object TopicAgents {
     const val CHAT_KEY = "chat"
@@ -45,8 +46,8 @@ object TopicAgents {
             val key = "${c.issue}|${m.source}"
             if (c.state !in RUNNING || (c.at > 0 && now - c.at > STALE_MS) || key in seen) continue
             seen += key
-            val (t, at) = topics[c.issue] ?: (TopicNode("#${c.issue}", c.title?.let { "#${c.issue} $it" } ?: "#${c.issue}", emptyList(), c.issue, c.url) to 0L)
-            val a = TopicAgent(m.source, c.agent, lineOf(c), if (c.state == BLOCKED) "warning" else "primary")
+            val (t, at) = topics[c.issue] ?: (TopicNode("#${c.issue}", c.title?.let { "#${c.issue} $it" } ?: "#${c.issue}", emptyList(), c.issue, c.url, m.seq) to 0L)
+            val a = TopicAgent(m.source, c.agent, lineOf(c), if (c.state == BLOCKED) "warning" else "primary", m.seq)
             topics[c.issue] = t.copy(agents = t.agents + a) to maxOf(at, c.at)
         }
         val out = topics.values.sortedByDescending { it.second }.map { it.first }.toMutableList()

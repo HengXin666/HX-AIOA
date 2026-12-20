@@ -3,17 +3,20 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/c
 import { SidebarMenuButton, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem } from "@hx/ui/ui/sidebar";
 import { Bot, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { href } from "../../app/router";
+import { href, link } from "../../app/router";
+import { NavLink } from "../../app/nav-link";
+import { goToMsg } from "../chat/BridgeConv";
 import { useChatBots } from "../../core/ctx";
 import { AgentChat } from "../chat/MentionDelivery";
 import { AgentFaceView } from "../chat/AgentFace";
 import { KIT_DOT } from "../kit";
 
-type Open = { bot?: CtxChatBot; name: string };
+type Open = { bot?: CtxChatBot; name: string; at?: number };
 
 /**
  * 切点 ui.chat.topic.agents (#861): 侧栏群行下的树, 第一行 "N 个 Agent 在跑" 点开, 下面是进行中的议题 (#号 标题) 与议题里在跑的 Agent
- * (头像, 名字, 第几步或卡点); 点 Agent 与点群成员栏里的 Agent 一样开临时对话 (ui.chat.agent.chat)。数据是协议 topicAgents 的结果。
+ * (头像, 名字, 第几步或卡点); 点议题标题进群定位到它的进度卡并亮一下; 点 Agent 与点群右栏里的 Agent 一样开临时对话 (ui.chat.agent.chat),
+ * 弹层里 "在群里查看" 定位到它在这个议题的进度卡。数据是协议 topicAgents 的结果。
  */
 export function TopicTree({ channel, nodes, open, onToggle }: { channel: string; nodes: TopicNode[]; open: boolean; onToggle: () => void }) {
   const [chat, setChat] = useState<Open | null>(null);
@@ -34,7 +37,7 @@ export function TopicTree({ channel, nodes, open, onToggle }: { channel: string;
         <CollapsibleContent asChild>
           <li className="list-none">{open && <Topics channel={channel} nodes={nodes} onOpen={setChat} />}</li>
         </CollapsibleContent>
-        {chat && <AgentChat channel={channel} bot={chat.bot} name={chat.name} onClose={() => setChat(null)} />}
+        {chat && <AgentChat channel={channel} bot={chat.bot} name={chat.name} at={chat.at} onClose={() => setChat(null)} />}
       </SidebarMenuSub>
     </Collapsible>
   );
@@ -47,9 +50,15 @@ function Topics({ channel, nodes, onOpen }: { channel: string; nodes: TopicNode[
     <ul className="flex flex-col gap-0.5">
       {nodes.map((t) => (
         <li key={t.key} className="flex flex-col gap-0.5" data-topic={t.key}>
-          <span className="truncate px-2 pt-1 text-[11px] text-muted-foreground" title={t.title}>
-            {t.title}
-          </span>
+          {t.seq === undefined ? (
+            <span className="truncate px-2 pt-1 text-[11px] text-muted-foreground" title={t.title}>
+              {t.title}
+            </span>
+          ) : (
+            <NavLink href={link("chat", channel, String(t.seq))} onClick={() => requestAnimationFrame(() => goToMsg(t.seq!))} className="truncate rounded-sm px-2 pt-1 text-[11px] text-muted-foreground hover:text-sidebar-foreground hover:underline" title={`${t.title} · 在群里查看进度卡`} data-topic-open={t.key}>
+              {t.title}
+            </NavLink>
+          )}
           <ul className="ml-2 flex flex-col gap-0.5 border-l border-sidebar-border pl-1.5">
             {t.agents.map((a) => {
               const bot = bots.find((b) => b.id === a.id);
@@ -63,7 +72,7 @@ function Topics({ channel, nodes, onOpen }: { channel: string; nodes: TopicNode[
                     data-topic-agent={a.id}
                     onClick={(e) => {
                       e.preventDefault();
-                      onOpen({ bot, name: bot?.name ?? a.name });
+                      onOpen({ bot, name: bot?.name ?? a.name, ...(a.seq !== undefined ? { at: a.seq } : {}) });
                     }}
                   >
                     <span className="relative shrink-0">
