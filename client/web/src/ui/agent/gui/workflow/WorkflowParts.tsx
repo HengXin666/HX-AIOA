@@ -1,6 +1,7 @@
 import { Button } from "@hx/ui/ui/button";
 import { CalendarClock, CircleDot, FilePen, FileWarning, GitPullRequest, Hand, Play, Plus, Workflow } from "lucide-react";
 import { m } from "motion/react";
+import { NavLink } from "../../../../app/nav-link";
 import { spring } from "@hx/ui/motion";
 import type { ReactNode } from "react";
 import { progress, STATUS_ZH, TRIGGER_ZH, type WfDef, type WfProblem, type WfRun } from "../../../../agentgui/workflow";
@@ -82,13 +83,13 @@ export function ProblemList({ problems, onEdit }: { problems: WfProblem[]; onEdi
 }
 
 /** 运行一行: 状态图标, 标题, 每步一格的进度; 第二行 状态 · 当前步 / 说明 · 时间。选中有左侧色条 */
-export function RunItem({ run, active, onOpen }: { run: WfRun; active: boolean; onOpen: () => void }) {
+export function RunItem({ run, active, href }: { run: WfRun; active: boolean; href: string }) {
   const { done, total } = progress(run);
   const note = run.status === "running" && run.step ? `在跑 ${run.step}` : run.detail;
   return (
     <m.li layout="position" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, x: -8 }} transition={spring.smooth} className="relative">
       {active && <m.span layoutId="wf-active" className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-primary" transition={spring.snappy} />}
-      <div role="button" tabIndex={0} aria-current={active || undefined} aria-label={`${run.title}, ${STATUS_ZH[run.status]}`} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && onOpen()} className={`group flex cursor-pointer items-start gap-2.5 border-b px-3 py-2.5 outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent ${active ? "bg-accent/70" : ""}`}>
+      <NavLink href={href} aria-current={active || undefined} aria-label={`${run.title}, ${STATUS_ZH[run.status]}`} className={`group flex cursor-pointer items-start gap-2.5 border-b px-3 py-2.5 outline-none transition-colors hover:bg-accent/60 focus-visible:bg-accent ${active ? "bg-accent/70" : ""}`}>
         <RunGlyph status={run.status} className="mt-0.5 size-4" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-2">
@@ -107,7 +108,7 @@ export function RunItem({ run, active, onOpen }: { run: WfRun; active: boolean; 
             <span className="shrink-0">{ago(run.updatedAt)}前</span>
           </div>
         </div>
-      </div>
+      </NavLink>
     </m.li>
   );
 }

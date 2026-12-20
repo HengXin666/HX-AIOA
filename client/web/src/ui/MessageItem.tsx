@@ -1,4 +1,4 @@
-import { parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
+import { navHref, parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
@@ -10,7 +10,7 @@ import { favorite, forward, removeOnServer } from "../core/msg-actions";
 import { fullTime, useChatTimeAbsolute } from "../core/plugin-ext";
 import { useChatLook } from "../core/appearance";
 import { EXTERNAL, FILE_TEXT_PREFIX } from "../core/constants";
-import { openTarget } from "../core/nav";
+import { NavLink } from "../app/nav-link";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
 import { NoticeActs } from "./chat/NoticeActs";
@@ -188,10 +188,12 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         </a>
       )}
       {/* 跳转目标 (core/nav.ts): 通知点开直达, 如云 Agent 的那个会话 */}
-      {d?.open && (
-        <Button size="xs" variant="outline" className="mt-1.5 flex" onClick={() => openTarget(d.open!)}>
-          <ArrowUpRight />
-          打开
+      {d?.open && navHref(d.open) && (
+        <Button asChild size="xs" variant="outline" className="mt-1.5 flex w-fit">
+          <NavLink href={navHref(d.open)} newTab={d.open.to === "url"}>
+            <ArrowUpRight />
+            打开
+          </NavLink>
         </Button>
       )}
       <NoticeActs actions={m.actions} />

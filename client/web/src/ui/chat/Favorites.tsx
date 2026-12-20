@@ -1,9 +1,10 @@
 import type { Favorite } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { kitToast } from "../kit/feedback";
-import { nav } from "../../app/router";
+import { NavLink } from "../../app/nav-link";
+import { link as hrefTo } from "../../app/router";
 import { groupOf, textOf, type Message } from "../../core/chats";
 import { link } from "../../core/link";
 import { favorites, unfavorite } from "../../core/msg-actions";
@@ -23,11 +24,10 @@ export default function Favorites({ channel, onClose }: { channel?: string; onCl
     return link.frames.on((f) => f.t === "chat_sync" && f.topic === "favorites" && load());
   }, []);
 
-  const open = (f: Favorite) => {
+  // 原消息还在才是链接 (左键先关抽屉, 中键新标签页); 不在了只读
+  const hrefOf = (f: Favorite): string | undefined => {
     const g = groupOf(f.ev);
-    if (!g || f.gone) return;
-    onClose();
-    nav("chat", g, String(f.seq));
+    return g && !f.gone ? hrefTo("chat", g, String(f.seq)) : undefined;
   };
   const remove = (seq: number) => {
     setItems((old) => old?.filter((x) => x.seq !== seq) ?? null);
@@ -47,13 +47,13 @@ export default function Favorites({ channel, onClose }: { channel?: string; onCl
         {items?.length === 0 && <li className="p-6 text-center text-sm text-muted-foreground">还没有收藏</li>}
         {items?.map((f) => (
           <li key={f.seq} className="group flex items-start gap-2 rounded-lg px-2 py-2 hover:bg-muted">
-            <button type="button" className="min-w-0 flex-1 text-left disabled:opacity-60" disabled={f.gone} onClick={() => open(f)}>
+            <FavBody href={hrefOf(f)} onNav={onClose}>
               <p className="line-clamp-3 text-sm break-words whitespace-pre-wrap text-foreground">{f.ev.kind === "metric" ? f.ev.source.name : textOf(f.ev as Message)}</p>
               <p className="text-xs text-muted-foreground">
                 {f.ev.source.name} · {shortTime(f.ev.ts)}
                 {f.gone ? " · 原消息已不在" : ""}
               </p>
-            </button>
+            </FavBody>
             <Button size="icon-xs" variant="ghost" aria-label="取消收藏" onClick={() => remove(f.seq)}>
               <Trash2 />
             </Button>
@@ -61,5 +61,18 @@ export default function Favorites({ channel, onClose }: { channel?: string; onCl
         ))}
       </ul>
     </KitOverlay>
+  );
+}
+
+const FAV_BODY = "min-w-0 flex-1 text-left";
+
+/** 一条收藏的正文: 原消息还在是链接, 不在了只读变淡 */
+function FavBody({ href, onNav, children }: { href?: string; onNav: () => void; children: ReactNode }) {
+  return href ? (
+    <NavLink href={href} onNav={onNav} className={FAV_BODY}>
+      {children}
+    </NavLink>
+  ) : (
+    <div className={`${FAV_BODY} opacity-60`}>{children}</div>
   );
 }

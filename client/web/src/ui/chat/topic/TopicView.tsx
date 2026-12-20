@@ -5,7 +5,8 @@ import { Textarea } from "@hx/ui/ui/textarea";
 import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useChats, useFaces, usePresence, useUser } from "../../../app/hooks";
-import { nav } from "../../../app/router";
+import { NavLink } from "../../../app/nav-link";
+import { link } from "../../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../../core/chats";
 import { faces } from "../../../core/faces";
 import { editValueText, linkLabel, topicEditLine } from "../../../core/topic-model";
@@ -105,15 +106,17 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
     await topics.close(channel, id, conclusion);
     kitToast.success("议题已结, 结论发回群里");
   };
-  const back = () => nav("chat", channel);
+  const back = link("chat", channel);
   const open = t?.status === "open";
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-point={TOPIC_POINT.view} data-topic-view={id}>
       <header className="flex items-center gap-2 border-b border-border px-3 py-2">
         <nav className="flex min-w-0 flex-1 items-center gap-1.5 text-base" aria-label="位置">
-          <Button size="sm" variant="ghost" className="min-w-0 shrink px-1.5 text-muted-foreground" onClick={back}>
-            <span className="truncate">{meta ? titleOf(meta) : channel}</span>
+          <Button size="sm" variant="ghost" className="min-w-0 shrink px-1.5 text-muted-foreground" asChild>
+            <NavLink href={back}>
+              <span className="truncate">{meta ? titleOf(meta) : channel}</span>
+            </NavLink>
           </Button>
           <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           {t ? (
@@ -125,9 +128,11 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
           )}
           {t && <TopicPill status={t.status} />}
         </nav>
-        <Button size="sm" variant="ghost" onClick={back} data-topic-back="">
-          <ChevronLeft />
-          回群聊
+        <Button size="sm" variant="ghost" asChild data-topic-back="">
+          <NavLink href={back}>
+            <ChevronLeft />
+            回群聊
+          </NavLink>
         </Button>
         {open && (
           <Button size="sm" variant="secondary" className="text-success" onClick={() => setClosing(true)} data-topic-close="">
@@ -289,8 +294,10 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
           <Line label="引用">
             <span className="flex flex-wrap gap-1.5">
               {t.card.refs.map((s) => (
-                <Button key={s} size="xs" variant="secondary" className="max-w-80" onClick={() => nav("chat", channel, String(s))} title="在群聊中查看">
-                  <span className="truncate">{refText(s)}</span>
+                <Button key={s} size="xs" variant="secondary" className="max-w-80" title="在群聊中查看" asChild>
+                  <NavLink href={link("chat", channel, String(s))}>
+                    <span className="truncate">{refText(s)}</span>
+                  </NavLink>
                 </Button>
               ))}
             </span>

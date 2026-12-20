@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
-import { nav } from "../../app/router";
+import { link, nav } from "../../app/router";
 import { PageHeader } from "../kit/Panes";
 import Overview from "./Overview";
 import type { AreaProps } from "../Shell";
@@ -13,7 +13,7 @@ export default function OverviewArea({ loc }: AreaProps) {
   if (loc.path[0] === "todo") {
     return (
       <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-        <PageHeader title="点子待办" back={() => nav("overview")} />
+        <PageHeader title="点子待办" back={link("overview")} />
         <Suspense fallback={null}>
           <TodoBoard onJump={(ch, seq) => nav("chat", ch, String(seq))} />
         </Suspense>

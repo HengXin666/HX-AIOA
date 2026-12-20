@@ -1,7 +1,7 @@
 import { CTX_SOURCE_TYPE, turnAgo, type Topic, type TopicStatus } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { useSyncExternalStore } from "react";
-import { nav } from "../../../app/router";
+import { link, nav } from "../../../app/router";
 import { Emitter } from "../../../core/emitter";
 import type { Message } from "../../../core/chats";
 import { participants, TOPIC_TONE, topicStatusText, type Who } from "../../../core/topic-model";
@@ -25,6 +25,8 @@ export const TOPIC_POINT = {
 } as const;
 
 export const openTopic = (room: string, id: number) => nav("chat", room, "topic", String(id));
+/** 议题页的链接, 入口给 href 才能中键开新标签页 (#856)。 */
+export const topicHref = (room: string, id: number): string => link("chat", room, "topic", String(id));
 export const topicWhen = (at: number, now = Date.now()) => turnAgo(at, now) || shortTime(at);
 
 export function TopicPill({ status, live }: { status: TopicStatus; live?: boolean }) {

@@ -12,6 +12,7 @@ import InfoPage from "./info/InfoPage";
 import { BotManage } from "./info/BotManage";
 import { AgentPage } from "./AgentPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
+import { AGENT_CHAT_SESSION, agentChatMock } from "./agent-chat-mock";
 import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 import RAW_FX from "../../../../../protocol/fixtures/feed/raw-off.json";
 
@@ -38,6 +39,8 @@ const RAW = q.get("rawfeed") === "1";
 // noface (#757): 群里的人都没设头像, 截图对照真人画人形, 没头像的 Agent 画内置二次元头像
 const NOFACE = q.has("noface");
 const USER_FACE = "av_u";
+// chat=busy: 恒心的 Hark 的网关账号在干活, 点右栏它那一行看临时对话里输入框上方的工作状态行 (agent-chat-mock.ts)
+const CHAT_BUSY = q.get("chat") === "busy";
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -46,7 +49,7 @@ const CHAT_SEG = "/chats/";
 const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
 
 const BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark", accountId: "acc_hark" }, archive: true, ...(FEED_OFF ? { feed: false } : {}), mode: "bridge", ...(MEMBER ? {} : { canEdit: true }) },
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark", accountId: "acc_hark", ...(CHAT_BUSY ? { projectId: AGENT_CHAT_SESSION } : {}) }, archive: true, ...(FEED_OFF ? { feed: false } : {}), mode: "bridge", ...(MEMBER ? {} : { canEdit: true }) },
   { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
@@ -106,6 +109,8 @@ mockApi(ME, (path, init) => {
   if (path === PATH_SETTINGS) return { settings: {} };
   if (path === PATH_FAVORITES) return { favorites: [] };
   if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
+  const busy = CHAT_BUSY ? agentChatMock(path) : undefined;
+  if (busy) return busy;
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_hark")) return WORKSPACE;
   if (path === PATH_CLOUD_AGENT_QUOTA.replace("{id}", "gw_hark")) return { accounts: [{ accountId: "acc_hark", meters: [{ id: "daily", label: "今日额度", used: 20, limit: 100, unit: "token", percent: 20 }] }], totals: [] };
   // 右栏行菜单 移出群 (#773): 吊销令牌

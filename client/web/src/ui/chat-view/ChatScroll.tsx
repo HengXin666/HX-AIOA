@@ -116,7 +116,7 @@ export function UnreadLine() {
 /** 列表下方那一行: 群聊里 "某某 正在输入", 云 Agent 里忙闲与实时动态; live = Agent 正在工作, 文字常驻流光 (KitGlow, 与安卓气泡里的 "思考中" 同件)。 */
 export function ChatStatusLine({ children, live }: { children?: ReactNode; live?: boolean }) {
   return (
-    <div className={`h-5 truncate px-5 text-xs text-muted-foreground ${CHAT_COLUMN}`} aria-live="polite">
+    <div className={`h-5 shrink-0 truncate px-5 text-xs text-muted-foreground ${CHAT_COLUMN}`} aria-live="polite">
       {live ? (
         <KitGlow trigger="always" look="ink" className="w-fit max-w-full truncate">
           {children}

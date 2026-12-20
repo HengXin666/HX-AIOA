@@ -9,6 +9,8 @@ import { areaOf, countdown, dueText, everyText, PRIO_LABEL, PRIOS, remindText, S
 import { TodoLine, useNow } from "./TodoLine";
 import { finished, forest, TodoIndex, uid } from "./tree";
 import { KitConfirm, KitSegment, KitOverlay } from "../kit";
+import { NavLink } from "../../app/nav-link";
+import { link } from "../../app/router";
 
 const GITHUB = "https://github.com";
 
@@ -138,18 +140,13 @@ export function TodoSheet({ t, all, onClose, onEdit, onAddSub, onOpen, onJump }:
             <TodoLine key={uid(k.t)} n={k} open={onOpen} opts={{}} now={now} />
           ))}
         </section>
+        {/* 来源消息是链接 (中键新标签页, #856); 给了 onJump 的看板才显示 */}
         {t.src && onJump && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="self-start"
-            onClick={() => {
-              onClose();
-              onJump(t.channel, t.src!);
-            }}
-          >
-            <MessageSquare />
-            跳到来源消息
+          <Button size="sm" variant="ghost" className="self-start" asChild>
+            <NavLink href={link("chat", t.channel, String(t.src))} onNav={onClose}>
+              <MessageSquare />
+              跳到来源消息
+            </NavLink>
           </Button>
         )}
       </div>
