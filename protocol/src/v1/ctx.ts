@@ -18,14 +18,21 @@ export const ctxMention = (id: string): string => `${CTX_MENTION_PREFIX}${id}`;
 export const ctxSourceId = ctxMention;
 
 // 范围跟 #259 的层级走: 工作区 w:, 项目 j:, 域 d:, 单群 channel; 服务端实时展开, 新群自动可见
+// 单群再带 topic (#844): 只是这个议题的成员, 只读议题卡与议题里的消息, 只在议题里被 @ 时开工 (切点 agent.topic.reach)
 export type CtxScope =
   | { kind: "workspace"; id: `w:${string}` }
   | { kind: "project"; id: `j:${string}` }
   | { kind: "domain"; id: `d:${string}` }
-  | { kind: "room"; channel: string };
+  | { kind: "room"; channel: string; topic?: number };
 export type CtxScopeKind = CtxScope["kind"];
 export const CTX_SCOPE_KINDS: readonly CtxScopeKind[] = ["workspace", "project", "domain", "room"];
 export const CTX_SCOPE_KIND_LABEL: Record<CtxScopeKind, string> = { workspace: "工作区", project: "项目", domain: "域", room: "群" };
+export const CTX_TOPIC_LABEL = "议题";
+/** 议题范围 (#844) 的议题 id; 别的范围没有。 */
+export const ctxScopeTopic = (s: CtxScope): number | undefined => (s.kind === "room" ? s.topic : undefined);
+// 切点 agent.topic.reach 的结果 (#844): 议题范围的令牌能读哪些议题, 能不能读群流; core 只这个议题, 不读群流
+export type CtxTopicReach = { topics: number[]; stream: boolean };
+export const ctxTopicReachCore = (topic: number): CtxTopicReach => ({ topics: [topic], stream: false });
 export type CtxPerm = "read" | "listen" | "send";
 export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send"];
 export type CtxTrigger = "mention";
@@ -214,6 +221,7 @@ export const MENTION_REASON = {
   readonly: "它只读群消息, 不收 @",
   denied: "它只收接入它的人的 @, 请对方放开谁能 @ 它",
   missed: "它读不到本群或被过滤, 请接入它的人放开后再 @",
+  topic: "它只在接入它的那个议题里干活, 去议题里 @ 它",
   waiting: "它现在没在听, 上线后会收到",
   forwarding: "正在经网关转给它",
   forwarded: "已经网关以接入它的人的身份转给它, 回复会发回本群",
@@ -323,7 +331,8 @@ export const SWIPE_QUOTE_MAX = 96;
 export const MENTION_AGENTS_LABEL = "Agent";
 export const AGENT_READ_ONLY = CTX_AGENT_MODE_LABEL.readonly;
 export const AGENT_NOT_JOINED = "未接入";
-export const ctxBotMentionable = (b: Pick<CtxChatBot, "joined" | "canMention">): boolean => b.joined && b.canMention;
+/** 议题范围的 (#844) 只进它那个议题的候选, 群流与别的议题不列; topic 是输入框所在的议题。 */
+export const ctxBotMentionable = (b: Pick<CtxChatBot, "joined" | "canMention" | "topic">, topic?: number): boolean => b.joined && b.canMention && (b.topic === undefined || b.topic === topic);
 /** 右栏, 候选与弹窗的模式标 (#672): 未接入, 否则 只读 / 桥接 / 读写; 旧服务端没给 mode 时按能不能 @ 推。 */
 export const ctxBotTag = (b: Pick<CtxChatBot, "joined" | "canMention" | "mode">): string => (!b.joined ? AGENT_NOT_JOINED : CTX_AGENT_MODE_LABEL[b.mode ?? (b.canMention ? "readwrite" : "readonly")]);
 /** 定时巡群在听: presence 里它的 id 是群密钥 id (名单里不给), 按名字认。 */
@@ -507,8 +516,8 @@ export type CtxGrants = { grants: CtxGrant[] };
 export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
-// joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者); card: 它在本群最新一张未完成的进度卡 (切点 agent.work.card, #779); progress: 没有卡时它在 hxoa 里此刻的进度 (同一切点, #807)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress };
+// topic: 议题范围 (#844) 的议题 id, 只在这个议题里能 @; joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者); card: 它在本群最新一张未完成的进度卡 (切点 agent.work.card, #779); progress: 没有卡时它在 hxoa 里此刻的进度 (同一切点, #807)
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 // taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };

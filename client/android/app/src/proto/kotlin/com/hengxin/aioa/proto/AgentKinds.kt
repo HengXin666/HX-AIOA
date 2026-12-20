@@ -160,7 +160,8 @@ object AgentKinds {
     const val NOT_JOINED = "未接入"
 
     // @ 候选与右栏同一批 Agent (#661, 同协议 ctxBotMentionable / ctxBotTag / pollListening): 右栏列全部, 不收 @ 的标只读, 没接入的标未接入; 候选只取收 @ 的, 加定时巡群
-    fun mentionable(joined: Boolean, canMention: Boolean): Boolean = joined && canMention
+    // 议题范围的 (#844) 只进它那个议题的候选: botTopic 是它接在哪个议题, here 是输入框所在的议题
+    fun mentionable(joined: Boolean, canMention: Boolean, botTopic: Long? = null, here: Long? = null): Boolean = joined && canMention && (botTopic == null || botTopic == here)
 
     // 三种模式 (#672, 同协议 CTX_AGENT_MODE_LABEL): 只读不收 @; 桥接经网关以接入人身份转发, 回复发回群; 读写自己收 @ 并发言
     val MODE_LABEL = linkedMapOf("readonly" to READ_ONLY, "bridge" to "桥接", "readwrite" to "读写")
@@ -226,9 +227,15 @@ object AgentKinds {
         return owner?.let { "$label · $it 接入" } ?: label
     }
 
-    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 接入), 小红的 Hark (云 Agent, 小红 接入) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
-    fun readersLine(bots: List<Triple<String, AgentKind?, String>>): String? =
-        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${familyLabel(kind)}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
+    /**
+     * 群顶的一行: "小明的助手 (本地 Agent, 小明 接入), 小红的 Hark (云 Agent, 小红 接入) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。
+     * topics 与 bots 按位对应: 议题范围的 (#844, 同 Web readersLine) 括号里先写 "议题 #N"。
+     */
+    fun readersLine(bots: List<Triple<String, AgentKind?, String>>, topics: List<Long?> = emptyList()): String? =
+        bots.takeIf { it.isNotEmpty() }?.withIndex()?.joinToString(", ") { (i, b) ->
+            val where = topics.getOrNull(i)?.let { "议题 #$it, " }.orEmpty()
+            "${b.first} ($where${familyLabel(b.second)}, ${issuedBy(b.third)})"
+        }?.let { "$it 在读" }
 
     /** 外接令牌的种类 (同协议 tokenKindOf): 产品只在一张清单里时由产品定, 否则用存的种类; 认不出是 null。 */
     fun tokenKindOf(kind: String?, product: String?): AgentKind? {

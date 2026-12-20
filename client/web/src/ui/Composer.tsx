@@ -53,7 +53,7 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
   const picked = useRef(new Map<string, string>());
   // 引用时自动带上的 "@名字": 换引用或取消引用时换掉 (用户改过就不动)
   const quoteTag = useRef<string | null>(null);
-  const input = useCandidates(channel, meta, at !== null);
+  const input = useCandidates(channel, meta, at !== null, topic);
   const groups = groupCandidates(input, at ?? "");
   // 手打 @名字 也认 (#661, 含空格的名字): 全部候选, 不按当前输入过滤
   const every = [...input.head, ...input.bots, ...input.users];

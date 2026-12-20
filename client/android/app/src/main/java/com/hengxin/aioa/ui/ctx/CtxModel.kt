@@ -66,8 +66,12 @@ fun permLabel(p: CtxPerm): String = when (p) {
 /** 范围的可选项: 工作区 / 项目 / 域来自项目视图, 单群来自会话列表。 */
 data class CtxScopeOption(val scope: CtxScope, val title: String, val sub: String = "")
 
-fun scopeLabel(s: CtxScope, options: List<CtxScopeOption>): String =
-    "${scopeKindLabel(s.kind)} ${options.firstOrNull { it.scope == s }?.title ?: s.target}"
+// 议题范围 (#844, 同 Web): "群 开发组 · 议题 #123", 令牌页拿不到议题标题
+fun scopeLabel(s: CtxScope, options: List<CtxScopeOption>): String {
+    val room = (s as? CtxScope.Room)?.copy(topic = null) ?: s
+    val text = "${scopeKindLabel(s.kind)} ${options.firstOrNull { it.scope == room }?.title ?: s.target}"
+    return (s as? CtxScope.Room)?.topic?.let { "$text · 议题 #$it" } ?: text
+}
 
 fun ctxDay(ms: Long) = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date(ms))
 
@@ -95,13 +99,14 @@ fun mentionLabel(m: CtxMention?): String {
  * @ 候选: 只取收 @ 的 (#661, AgentKinds.mentionable, 同 Web), 只读的在成员栏标只读, 不进候选; 记号就是 bot.id (ctx:<id>), 名字是服务端给的显示名;
  * 都在 Agent 一段, 备注写种类与谁接入。
  */
-fun botTargets(bots: List<CtxChatBot>): List<MentionTarget> =
-    bots.filter { com.hengxin.aioa.proto.AgentKinds.mentionable(it.joined, it.canMention) }.map {
+// topic: 输入框所在的议题 (#844), 议题范围的 Agent 只进它那个议题的候选
+fun botTargets(bots: List<CtxChatBot>, topic: Long? = null): List<MentionTarget> =
+    bots.filter { com.hengxin.aioa.proto.AgentKinds.mentionable(it.joined, it.canMention, it.topic, topic) }.map {
         MentionTarget(it.id, it.name, "${com.hengxin.aioa.proto.AgentKinds.familyLabel(it.kind)} · ${com.hengxin.aioa.proto.AgentKinds.railTag(it.joined, it.canMention, it.mode)} · ${it.issuer.name} 接入", com.hengxin.aioa.proto.AgentKinds.mentionKind(it.kind), sid = it.id, face = it.face)
     }
 
 /** 群顶的一行, 列全部, 不只我能 @ 的 (同 Web bot-presence.ts)。 */
-fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentKinds.readersLine(bots.filter { it.joined }.map { Triple(it.name, it.kind, it.issuer.name) })
+fun readersLine(bots: List<CtxChatBot>): String? = bots.filter { it.joined }.let { on -> com.hengxin.aioa.proto.AgentKinds.readersLine(on.map { Triple(it.name, it.kind, it.issuer.name) }, on.map { it.topic }) }
 
 /**
  * 成员栏里的 Agent (#661, 同 Web RailAgents): 群里全部, 与 @ 候选同一批: 定时巡群在前 (按名字认在听), 再是外接令牌 (没接入的只给接入人);

@@ -82,7 +82,9 @@ function scopeArg(v: unknown): CtxScope {
   if (!CTX_SCOPE_KINDS.includes(kind)) throw bad(ERR_CTX_SCOPE);
   if (kind === "room") {
     if (typeof s.channel !== "string" || !s.channel || s.channel.length > ID_MAX) throw bad(ERR_CTX_SCOPE);
-    return { kind, channel: s.channel };
+    if (s.topic === undefined) return { kind, channel: s.channel };
+    if (typeof s.topic !== "number" || !Number.isSafeInteger(s.topic) || s.topic <= 0) throw bad(ERR_CTX_SCOPE);
+    return { kind, channel: s.channel, topic: s.topic };
   }
   if (typeof s.id !== "string" || !s.id.startsWith(SCOPE_PREFIX[kind]) || s.id.length > ID_MAX) throw bad(ERR_CTX_SCOPE);
   return { kind, id: s.id } as CtxScope;
@@ -170,6 +172,8 @@ async function issue(c: ReqCtx): Promise<Response> {
   const b = await body(c);
   const scope = scopeArg(b.scope);
   if (!issuerSeesScope(c.core, uid, scope)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_SCOPE);
+  // 议题范围 (#844): 议题要在这个群
+  if (scope.kind === "room" && scope.topic && c.core.chats.topics.get(scope.topic)?.room !== scope.channel) throw bad(ERR_CTX_SCOPE);
   const kind = kindArg(b.kind, b.product);
   const named = b.name === undefined ? undefined : nameArg(b.name);
   if (!subset<CtxPerm>(b.perms, CTX_PERMS) || !permsAllowed(kind, b.perms)) throw bad(ERR_CTX_PERMS);

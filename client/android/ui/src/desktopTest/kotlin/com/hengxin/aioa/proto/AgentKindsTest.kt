@@ -54,6 +54,7 @@ class AgentKindsTest {
         val bots = listOf(Triple("小明的助手", AgentKind.LOCAL, "小明"), Triple("小红的 Hark", AgentKind.CLOUD_USER, "小红"))
         assertEquals("小明的助手 (本地 Agent, 小明 接入), 小红的 Hark (云 Agent, 小红 接入) 在读", AgentKinds.readersLine(bots))
         assertNull(AgentKinds.readersLine(emptyList()))
+        assertEquals("小明的助手 (议题 #3, 本地 Agent, 小明 接入) 在读", AgentKinds.readersLine(bots.take(1), listOf(3L)), "议题范围的写出议题号 (#844, 同 Web)")
     }
 
     // 三种 Agent (#534): 名字, tab 名, 一句话说明, 权限上限与产品逐字照协议 agent-kinds.ts / ctx.ts, 两端入口不另写文案

@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KIND_LABEL, DOMAIN_TARGET_PREFIX, connectGateway, connectRoute, type AgentKind, type AgentMode, type CtxGrant, type CtxGrantTarget, type CtxScope } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KIND_LABEL, CTX_TOPIC_LABEL, DOMAIN_TARGET_PREFIX, connectGateway, connectRoute, type AgentKind, type AgentMode, type CtxGrant, type CtxGrantTarget, type CtxScope } from "@hx-aioa/protocol";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
@@ -30,7 +30,10 @@ export function scopeText(core: Core, scope: CtxScope): string {
         return core.projects.workspace(scope.id)?.name ?? scope.id;
     }
   })();
-  return `${CTX_SCOPE_KIND_LABEL[scope.kind]} "${name}"`;
+  const text = `${CTX_SCOPE_KIND_LABEL[scope.kind]} "${name}"`;
+  // 议题范围 (#844): 议题 "登录页白屏" (群 "开发组")
+  if (scope.kind !== "room" || !scope.topic) return text;
+  return `${CTX_TOPIC_LABEL} "${core.chats.topics.get(scope.topic)?.title ?? scope.topic}" (${text})`;
 }
 
 /** 群在不在范围里: 按 chat_place 实时算, 新放进来的群自动算。 */

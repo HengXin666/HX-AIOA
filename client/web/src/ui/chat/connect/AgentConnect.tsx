@@ -1,4 +1,4 @@
-import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, type ConnectPlace } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, connectTopicValues, type ConnectPlace, type ConnectTopic } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -84,7 +84,7 @@ const tagsOf = (f: Family, featured: AgentFeatured): { value: AgentProduct; labe
  * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565 #571 #586, 主人: "接入的时候你也没有这个名称给我选择 ... 权限的话, 你就在更多或者高级设置里面展开嘛, 也是在这个弹窗里面"):
  * 顶部 云 Agent | 本地 Agent; 点产品后给名称 (预填产品名, 避开重名) 与默认收起的高级设置, 定时巡群再写每轮任务; 点 生成一句话 才颁发, 复制后等接入。start: 截图入口预选。
  */
-export function AgentConnect({ channel, onClose, canPoll, start }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart }) {
+export function AgentConnect({ channel, onClose, canPoll, start, topic }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart; topic?: ConnectTopic }) {
   const [family, setFamily] = useState<Family>(start?.family ?? "cloud");
   const [push, setPush] = useState(!!start?.push);
   const [mode, setMode] = useState<CloudMode>(start?.mode ?? "user");
@@ -129,10 +129,10 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const typed = slot ? names[slot] : undefined;
   const base = slot ? (typed ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
   const inRoom = [...room.filter((n) => !agentNameTaken(n, issued)), ...rejected];
-  const opts = values[kind] ?? {};
-  // 范围 (#723) 只列这个群所在的域, 项目与工作区
+  // 范围 (#723) 只列这个群所在的域, 项目与工作区; 从议题里打开时多 本议题 并默认选它 (#844)
   const { view } = useProjects();
-  const place = useMemo(() => connectPlaceOf(view, channel), [view, channel]);
+  const place = useMemo<ConnectPlace>(() => ({ ...connectPlaceOf(view, channel), ...(topic ? { topic } : {}) }), [view, channel, topic]);
+  const opts = values[kind] ?? connectTopicValues(place);
   // 接法表 (#693): 能直送的接法给接哪个账号; 任务框与模板只有定时巡群有 (#779), 本地与用户触发接入后在群里 @ 它派活
   const route = connectRoute(kind, opts.mode?.[0] as AgentMode | undefined);
   const direct = connectGateway(route);
@@ -315,7 +315,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 其他用户触发是一行说明; 选了账号后的说明只跟着 直接发送
-  const note = connectNoteOf(kind, product ?? undefined, !!target);
+  const note = connectNoteOf(kind, product ?? undefined, !!target, opts.scope?.[0] === "topic" && !!place.topic);
   const limit = connectNoteIsLimit(kind, product ?? undefined);
   const noteLine =
     note && !target ? (

@@ -138,7 +138,7 @@ private fun StreamRoom(unfolded: Set<Long>) {
 
 /** 议题内页: 顶上议题卡 (展开, 带改动记录), 议题里的消息, 输入框上方 "发到议题"。 */
 @Composable
-private fun TopicRoom() {
+private fun TopicRoom(plus: Boolean = false) {
     val room = remember {
         ChatRoomState(ME) { "12:40" }.apply {
             listOf(
@@ -149,6 +149,7 @@ private fun TopicRoom() {
             names = true
             hint = Topics.ROOM_HINT
             subtitle = Topics.roomSub("AIOA 开发群", WHITE)
+            extrasOpen = plus
         }
     }
     val edits = listOf(
@@ -159,6 +160,8 @@ private fun TopicRoom() {
         object : ChatRoomHandler {
             override suspend fun send(msg: ChatMsg) = true
             override fun avatar(who: Who) = whoFace(who)
+            // 接入 Agent (#844): 议题页 + 里, 与群聊页同一处 (TopicPages 的 extras)
+            override fun extras() = listOf(ChatAction("agent", "接入 Agent") {})
         }
     }
     ChatRoom(
@@ -267,6 +270,8 @@ class TopicShotTest {
     }) { TopicRoom() }
 
     @Test fun 议题内页_亮色() = shot("07-room-light", dark = false) { TopicRoom() }
+
+    @Test fun 议题内页_加号接入Agent() = shot("11-room-plus-agent", test = { onNodeWithText("接入 Agent").assertExists() }) { TopicRoom(plus = true) }
 
     @Test fun 选择态_起点线_暗色() = shot("08-pick-dark", test = {
         onNodeWithText(Topics.ANCHOR_LINE).assertExists()

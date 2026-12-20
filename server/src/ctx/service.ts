@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -16,6 +16,7 @@ import { say } from "../prompts/book";
 import { CtxReader } from "./view";
 import { postInTurn, routeSupplements, supplementText } from "./supplement";
 import { packetContext } from "../topic/service";
+import { topicReach } from "./topic-scope";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -100,14 +101,19 @@ export class CtxService {
     for (const id of ids) {
       const g = this.store.grant(id);
       if (!g || g.expires <= Date.now() || !this.core().users.get(g.uid)) continue;
-      const rd = new CtxReader(this.core(), g);
-      const hit = fires(rd, ev);
-      // 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活
-      if (cmd && !hopOf(ev) && ctxTriggered(ev, id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
-      else if (hit) void this.route(rd, ev);
+      // 议题范围 (#844) 先经切点 agent.topic.reach 定读得到哪些议题, 别的照旧同步判
+      if (ctxScopeTopic(g.scope) === undefined) this.hear(new CtxReader(this.core(), g), ev, cmd);
+      else void topicReach(this.core(), g).then((r) => this.hear(new CtxReader(this.core(), g, undefined, r), ev, cmd));
     }
     // 引用一条 @ 它 (或它回复) 的消息算补充 (#778, 切点 agent.mention.supplement), 也转给它
     void routeSupplements(this.core(), ev, ids, (rd) => this.route(rd, ev, true));
+  }
+
+  /** 一把令牌听这条消息: 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活; 否则触发了就送。 */
+  private hear(rd: CtxReader, ev: Envelope, cmd: ReturnType<typeof parseDispatch>): void {
+    const hit = fires(rd, ev);
+    if (cmd && !hopOf(ev) && ctxTriggered(ev, rd.grant.id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
+    else if (hit) void this.route(rd, ev);
   }
 
   /** 送给它: 先过桥接切点 (#672), 网关接入的经网关转过去; 没人接再照 listen 送达。 */
@@ -414,7 +420,8 @@ export class CtxService {
     if ((await grantMode(core, g)).mode === "readonly") return out("failed", sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
     if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
     // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
-    const rd = new CtxReader(core, g);
+    const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
+    if (!ev.deleted && rd.topicsOnly && !rd.msg(ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", MENTION_REASON.topic);
     if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
     if (g.target) {
       const b = this.store.bridgeOf(g.id, x.seq);

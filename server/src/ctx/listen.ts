@@ -7,6 +7,7 @@ import { CTX_LISTEN_SCAN, CTX_WS_BACKLOG, CTX_WS_DEVICE, CTX_WS_TAG_PREFIX, ERR_
 import type { CtxReq } from "./route";
 import { fires, packetOf } from "./service";
 import { CtxReader, outOf } from "./view";
+import { topicReach } from "./topic-scope";
 
 export const HEADER_CTX_GAP = "X-Ctx-Gap";
 export const HEADER_CTX_ROOM = "X-Ctx-Room";
@@ -66,7 +67,8 @@ async function listenWs(c: CtxReq, rd: CtxReader): Promise<Response> {
 
 export async function listen(c: CtxReq): Promise<Response> {
   if (!c.grant.perms.includes("listen")) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_PERM);
-  const rd = new CtxReader(c.core, c.grant);
+  const reach = await topicReach(c.core, c.grant);
+  const rd = new CtxReader(c.core, c.grant, undefined, reach);
   if (c.req.headers.get(HEADER_UPGRADE) === UPGRADE_WS) return listenWs(c, rd);
   const found = findTrigger(rd, cursorOf(c));
   if (found.ev) {
@@ -75,5 +77,5 @@ export async function listen(c: CtxReq): Promise<Response> {
   }
   const wait = clampInt(c.url.searchParams.get(CTX_Q.wait), CTX_DEFAULT_WAIT_S, CTX_MAX_WAIT_S);
   const ev = wait ? await c.core.ctx.wait(c.grant.id, wait * SECOND_MS) : null;
-  return ev ? packetRes(c, new CtxReader(c.core, c.grant), ev, found.gap) : idleRes(c, c.core.store.head(), found.gap);
+  return ev ? packetRes(c, new CtxReader(c.core, c.grant, undefined, reach), ev, found.gap) : idleRes(c, c.core.store.head(), found.gap);
 }

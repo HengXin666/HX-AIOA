@@ -6,10 +6,11 @@ import type { Core } from "./core";
 const ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "Agent 接入" };
 
 /** 这条 "已接入" 由 Agent 以自己的身份发 (#585): 来源与它平时发消息时相同, 名字取来源名。 */
-export async function agentJoined(core: Core, channel: string, uid: string, ref: string, source: SourceRef): Promise<void> {
+export async function agentJoined(core: Core, channel: string, uid: string, ref: string, source: SourceRef, topic?: number): Promise<void> {
   const input = messageInput({ text: agentJoinedText(source.name) });
   if (typeof input !== "string") {
     input.channel = channel;
+    if (topic) input.topic = topic;
     await core.pipeline.fromInput(input, { source }, ROUTE);
   }
   core.sockets.toUser(uid, core.users.ownerId(), { t: "agent_joined", channel, ref, name: source.name } satisfies AgentJoinedFrame);

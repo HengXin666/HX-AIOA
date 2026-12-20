@@ -203,6 +203,14 @@ class AppShotsCtxTest {
     @Test fun 接入范围本工作区() = scopeShots("41-agent-connect-scope-workspace", scoped("workspace"))
     @Test fun 接入范围不在域里() = scopeShots("41-agent-connect-scope-project", CLOUD_USER.copy(place = SCOPE_PLACE.copy(domain = null), advanced = true))
     @Test fun 接入范围不在项目里() = scopeShots("41-agent-connect-scope-none", CLOUD_USER.copy(advanced = true))
+    // 从议题里打开 (#844, 同 Web): 不给定时巡群 (App 传 canPoll = false), 范围最前多 本议题 (带议题名) 并选中, 下面一句说清只读这个议题; 名称上方写在议题里 @ 它
+    @Test fun 接入范围本议题() = scopeShots(
+        "41-agent-connect-scope-topic",
+        CLOUD_USER.copy(
+            canPoll = false, product = CloudProduct.GROK, name = "Grok Bot", via = ConnectRoutes.VIA_COPY, target = null,
+            place = SCOPE_PLACE.copy(topic = com.hengxin.aioa.proto.AgentConnect.Topic(42, "登录页白屏")), advanced = true, values = CLOUD_USER.values + ("scope" to listOf("topic")),
+        ),
+    )
     @Test fun 接入范围收起() = scopeShots("41-agent-connect-scope-collapsed", CLOUD_USER.copy(place = SCOPE_PLACE))
     @Test fun 接入用户触发复制提示词() = shot("41-agent-connect-cloud-copy") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null)) }
     @Test fun 接入用户触发已生成() = shot("41-agent-connect-cloud-copy-line") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null, line = AGENT_LINE)) }

@@ -40,7 +40,8 @@ sealed class CtxScope(val kind: CtxScopeKind) {
     data class Workspace(val id: String) : CtxScope(CtxScopeKind.WORKSPACE)
     data class Project(val id: String) : CtxScope(CtxScopeKind.PROJECT)
     data class Domain(val id: String) : CtxScope(CtxScopeKind.DOMAIN)
-    data class Room(val channel: String) : CtxScope(CtxScopeKind.ROOM)
+    // topic: 议题范围 (#844), 只是这个议题的成员
+    data class Room(val channel: String, val topic: Long? = null) : CtxScope(CtxScopeKind.ROOM)
 
     /** 工作区 / 项目 / 域给 id, 单群给 channel。 */
     val target: String get() = when (this) {
@@ -247,6 +248,8 @@ data class CtxChatBot(
     // 它在本群最新一张未完成的进度卡, 没有卡时它在 hxoa 里此刻的进度 (服务端切点 agent.work.card, #779 #807); 胶囊弹层与成员行经 AgentWorks.of 读
     val card: ProgressCard? = null,
     val progress: AgentProgress? = null,
+    // 议题范围 (#844, 同协议): 只在这个议题里能 @
+    val topic: Long? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 

@@ -22,7 +22,7 @@ const ROLE_NOTE: Record<RoomRole, string> = { owner: "群主", admin: "管理员
 export const queryAt = (before: string): string | null => AT_RE.exec(before)?.[1] ?? null;
 
 // 切点 ui.chat.mention.candidates 的 core: 候选来源 (对照安卓 ch-mention, #131 #351 #661), 分段与去重在 mention-groups.ts: 只列本群: 全体, 本群收 @ 的 Agent (与右栏同一批, 备注写种类与谁接入), 本群成员; 成员只在第一次弹出时取一页
-export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean): CandidateInput {
+export function useCandidates(channel: string, meta: ChatMeta | undefined, active: boolean, topic?: number): CandidateInput {
   const [users, setUsers] = useState<Candidate[] | null>(null);
   const room = Boolean(meta?.members);
   const bots = useChatBots(channel);
@@ -37,7 +37,8 @@ export function useCandidates(channel: string, meta: ChatMeta | undefined, activ
   const agents: Candidate[] = (meta?.agents ?? []).map((a) => ({ id: MENTION_AGENT_PREFIX + a.keyId, name: a.name, kind: "agent", face: polls?.find((p) => p.sourceId === a.sourceId)?.face, note: pollNote(pollRelays(a)) }));
   const all: Candidate[] = room || agents.length ? [{ id: MENTION_ALL, name: ALL_LABEL, kind: "all", avatar: meta?.avatar, ...(meta?.members ? { note: `${meta.members} 人` } : {}) }] : [];
   // 只列收 @ 的 (#661, 协议 ctxBotMentionable): 只读的在右栏标只读, 不进候选; 备注写种类, 模式 (桥接 / 读写, #672) 与谁接入
-  const mentionable = (bots ?? []).filter(ctxBotMentionable).map((b) => {
+  // 议题范围的 (#844) 只进它那个议题的候选
+  const mentionable = (bots ?? []).filter((b) => ctxBotMentionable(b, topic)).map((b) => {
     const k = AGENT_KINDS[b.kind];
     return { id: b.id, name: b.name, face: b.face, cloud: k.family === "cloud", note: `${k.label} · ${ctxBotTag(b)} · ${b.issuer.name} 接入` };
   });

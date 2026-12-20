@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxScopeTopic, ctxSourceId, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
 import { isBotSource } from "../bots";
 import { refOf } from "../chat";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
@@ -52,7 +52,9 @@ function peopleOf(core: Core, t: Topic, rows: TopicStatRow[]): Pick<Topic, "peop
     const agent = r ? isBotSource({ type: r.type ?? undefined }) : id.startsWith(CTX_MENTION_PREFIX);
     return { id, name: r?.name || nameOf(core, id), ...(agent ? { agent } : {}) };
   };
-  const all = [person(t.by, opener), ...[...firsts].map(([id, r]) => person(id, r))];
+  // 接在这个议题里的 Agent (#844) 还没发言也算参与者
+  const members = core.ctx.store.live(Date.now()).filter((g) => g.joined && ctxScopeTopic(g.scope) === t.id && core.users.get(g.uid)).map((g) => ctxSourceId(g.id));
+  const all = [person(t.by, opener), ...[...firsts].map(([id, r]) => person(id, r)), ...members.filter((id) => id !== t.by && !firsts.has(id)).map((id) => person(id))];
   return { people: all.slice(0, TOPIC_PEOPLE_MAX), ...(all.length > TOPIC_PEOPLE_MAX ? { peopleMore: all.length - TOPIC_PEOPLE_MAX } : {}) };
 }
 

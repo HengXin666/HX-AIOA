@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.data.Me
 import com.hengxin.aioa.data.MessageDb
 import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatMsg
 import com.hengxin.aioa.kit.ChatRoom
 import com.hengxin.aioa.kit.ChatRoomHandler
@@ -109,7 +110,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
     val ctxBots by produceState(emptyList<com.hengxin.aioa.proto.CtxChatBot>(), group) { value = com.hengxin.aioa.ui.ctx.CtxApi(context).room(group).getOrNull()?.bots.orEmpty() }
     // @ 候选同群聊: 群成员与在读的 Agent
     val members = rememberRoomMembers(group, meta)
-    val candidates = remember(meta, members, ctxBots) { MentionOps.candidates(meta, members, Me.uid) + com.hengxin.aioa.ui.ctx.botTargets(ctxBots) }
+    val candidates = remember(meta, members, ctxBots) { MentionOps.candidates(meta, members, Me.uid) + com.hengxin.aioa.ui.ctx.botTargets(ctxBots, id) }
     val atNames = remember(candidates) { MentionOps.names(candidates) }
     val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
     val look = GroupLook(emptyMap(), meta?.agents?.mapNotNull { it.sourceId }?.toSet().orEmpty(), owners) { colorOf(it) }
@@ -123,7 +124,15 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
         onForward = { forwarding = it }, onDigest = {}, onRemove = { removing = it }, onSaveDrive = null,
         onFace = {}, onFaceLong = {}, faces = emptyMap(),
         body = { m, fg -> GroupBody(model, group, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = {}, todo = false) },
-        extras = emptyList(), onMoreMenu = { g.page = ChatPage.SETTINGS },
+        // 接入 Agent (#844): + 里, 与群聊页同一处; 接入页预选本议题
+        extras = if (meta?.isDm == true) emptyList() else listOf(
+            ChatAction("agent", com.hengxin.aioa.Constants.CONNECT_AGENT) {
+                g.connectTopic = com.hengxin.aioa.proto.AgentConnect.Topic(id, topic?.title.orEmpty())
+                g.settingsConnect = true
+                g.page = ChatPage.SETTINGS
+            },
+        ),
+        onMoreMenu = { g.page = ChatPage.SETTINGS },
         mention = { if (!room.draft.endsWith("@")) room.draft = room.draft + (if (room.draft.isEmpty() || room.draft.endsWith(" ")) "@" else " @") },
     )
     val handler = object : ChatRoomHandler by base {

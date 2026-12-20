@@ -1,62 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ctxMention, type CtxScope, type Envelope, type EventInput, type Topic, type TopicEdit, type TopicList } from "@hx-aioa/protocol";
+import { ctxMention, type Envelope, type Topic, type TopicEdit, type TopicList } from "@hx-aioa/protocol";
 import { cursorOf, pendingOf } from "../src/agent-cursor";
 import { deleteGroup } from "../src/api-chat-delete";
-import { messageInput } from "../src/api-events";
-import type { Principal } from "../src/core";
-import { handleCtx } from "../src/ctx/route";
-import { CtxService, packetOf } from "../src/ctx/service";
+import { packetOf } from "../src/ctx/service";
 import { CtxReader } from "../src/ctx/view";
-import { ApiFail } from "../src/http";
-import { Pipeline } from "../src/pipeline";
-import { TOPIC_ROUTES } from "../src/topic/api";
-import { BASE, OWNER_UID, call, chatCore, memberWho, ownerWho } from "./chat-core";
+import { OWNER_UID, memberWho, ownerWho } from "./chat-core";
+import { G, MIN, OTHER, STRANGER, T0, setup, topicOf } from "./topic-core";
 
 // #830: 议题的服务端: 开议题收消息, 列表排序, 改卡留痕与回退, 结议题发结论, 看不到群的拿不到, 议题里 @ 的触发包只给议题上下文
-const G = "1001";
-const OTHER = "1002";
-const STRANGER = "u_out";
-const MIN = 60_000;
-const T0 = 1_700_000_000_000;
-
-function setup() {
-  const t = chatCore([STRANGER]);
-  const ctx = new CtxService(t.sql, null, () => t.core);
-  const config = { rules: async () => [], settings: async () => ({}), tz: async () => "Asia/Shanghai" };
-  const pipeline = new Pipeline({} as never, {} as never, t.store, config as never, {} as never, t.core.sockets, {} as never);
-  pipeline.onSaved = (ev) => ctx.onSaved(ev);
-  Object.assign(t.core, { ctx, config, pipeline });
-  for (const ch of [G, OTHER]) t.chats.patchChat(ch, { title: `群${ch}` });
-  const post = async (text: string, x: { ts?: number; topic?: number; mentions?: string[]; channel?: string; from?: { id: string; name: string; type: string; by?: string } } = {}) => {
-    const input = messageInput({ text }) as EventInput;
-    Object.assign(input, { channel: x.channel ?? G, ...(x.ts ? { ts: x.ts } : {}), ...(x.topic ? { topic: x.topic } : {}), ...(x.mentions ? { mentions: x.mentions } : {}) });
-    const f = x.from ?? { id: `user:${OWNER_UID}`, name: "主人", type: "user", by: OWNER_UID };
-    return pipeline.fromInput(input, { source: { id: f.id, name: f.name, type: f.type }, ...(f.by ? { by: f.by } : {}) } as never);
-  };
-  const api = async (who: Principal, method: string, path: string, body?: unknown) => {
-    try {
-      return await call(t.core, TOPIC_ROUTES, who, method, path, body);
-    } catch (e) {
-      if (e instanceof ApiFail) return { status: e.status, etag: null, body: { error: e.message } as Record<string, unknown> };
-      throw e;
-    }
-  };
-  const grant = async (scope: CtxScope, perms: ("read" | "listen" | "send")[] = ["read", "listen", "send"]) => {
-    const r = await ctx.store.issue(OWNER_UID, { kind: "local", name: "助手", scope, perms, ttlMs: 86_400_000 });
-    ctx.store.join(ctx.store.grant(r.grant.id)!);
-    const req = async (method: string, path: string, body?: unknown) => {
-      const url = new URL(`${BASE}/api/v1/ctx${path}${path.includes("?") ? "&" : "?"}format=json`);
-      const res = await handleCtx(t.core, new Request(url, { method, headers: { Authorization: `Bearer ${r.token}` }, ...(body ? { body: JSON.stringify(body) } : {}) }), url);
-      return { status: res.status, body: (await res.json()) as Record<string, any> };
-    };
-    return { id: r.grant.id, req };
-  };
-  const cards = (id: number) => t.store.groupBefore(G, Number.MAX_SAFE_INTEGER, 500).filter((e) => e.kind === "event" && e.data.topic?.id === id);
-  return { ...t, ctx, post, api, grant, cards };
-}
-
-const topicOf = (r: { body: Record<string, unknown> }) => r.body.topic as Topic;
 
 test("开议题: 默认起点在 5 分钟分隔之后, 勾掉的闲聊不收; 收走的原消息留在群流, 群流只有一张议题卡", async () => {
   const t = setup();
