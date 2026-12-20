@@ -93,7 +93,8 @@ export async function anchorOf(core: Core, room: string, by: string, pick: Pick<
 /** 群流里的议题卡: 同一个去重键原地更新 (改卡与状态变化不新增消息); 第一次没有去重键, 落库拿到根 seq。 */
 async function postCard(core: Core, t: Topic, id = ""): Promise<Envelope> {
   const { title, summary } = topicCardText(t);
-  const data: EventData = { ...textToEventData(`${title}\n${summary}`), ...(t.id ? { topic: t } : {}) };
+  // 卡里的快照带上读时现算的参与者 (#864), 端上不用再按消息推 (推时会把卡这条系统消息算成一个人)
+  const data: EventData = { ...textToEventData(`${title}\n${summary}`), ...(t.id ? { topic: fresh(core, t) } : {}) };
   const draft = { id, seq: 0, ts: Date.now(), kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, ...(t.id ? { dedupeKey: topicCardKey(t.id) } : {}) } as Envelope;
   return core.pipeline.ingest(draft, null);
 }
