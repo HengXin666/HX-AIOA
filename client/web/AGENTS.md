@@ -46,6 +46,12 @@
 - Issue 与工作流 (#221): Issue 页 `ui/agent/gui/issue/` (数据 `agentgui/issue.ts`, 探针 `tools/probe-agent-issue.mjs`); 输入框 `@#号` 引用 issue (`agentgui/issue-mention.ts` + `issue/IssueMention.tsx`): 候选走会话仓库的 hx `issue/list` (缓存一分钟, `@` 后没打字时文件后面带几个最近的), 发送时取 `issue/view` 带成 resource 块, 读不到整条不发并把字放回输入框; 自测在 `issue.check.ts`。工作流页 `ui/agent/gui/workflow/` (数据 `agentgui/workflow.ts`), 定义编辑器 `DefEditor.tsx` + `DefPreview.tsx` (路由 `#/agent/gui/workflows/edit/<文件名>`, 新建不带文件名; 编辑时占满整页), 表单按钮的纯逻辑 `agentgui/workflow-edit.ts` (自测 `workflow-edit.check.ts`); 探针 hx `workflow/source` `check` `save` `delete` (`tools/probe-agent-workflow-edit.mjs`, 能力位 `caps.workflowEdit`), 校验与运行时同一套 (`parseDef`), 保存带打开时的原文 `base`, 别处改过就拒; 自测 `tools/e2e-agent-workflow-edit.mjs`, 模拟 `agentgui/dev-mock-workflow-edit.ts`。
 - 真机联调用 `tools/dev-agent-real.mjs` (数据放临时目录, 不动正在跑的探针) 加 web dev `?agmock&agpair=<配对地址>`。测试只用主人指定的免费模型, 工作目录用 `/tmp` 下的一次性仓库, 不碰有用的工作区。
 
+## 用户工作流 (#819, `src/ui/workflow`, 设计 `docs/features/workflow.md`)
+
+- 两个入口共用列表 `FlowList.tsx`: 群资料 → 工作流 (`#/chat/<群>/info/workflows`, 本群的, 新建用 `KitNameDialog`) 与设置 → 工作流 (`#/me/workflows`, 我建的全部, 新建用 `KitOverlay` 选群); 点一条进编排器 `#/me/workflows/<id>` (`FlowEditor.tsx`)。侧栏不放工作流页 (#813 的只读阶段图已删)
+- 编排器: 左节点库 `FlowPalette.tsx` (种类读接口下发的 `kinds`, 切点 `workflow.node.kinds`; 按住拖到画布放在松手处, 拖用指针事件自己做 (蓝图的放下只认变量与子图); 点一下接在选中节点后面并连上空出口, 没选放视口中央; 放哪的纯逻辑 `flow-place.ts`, 自测 `flow-place.check.ts`), 中间 HX-UI `Blueprint` (节点表由协议 `FLOW_KINDS` 生成, `flow-model.ts` 的 `flowRegistry(bots)`: 节点头按种类分色, Agent 节点体上是谁做的下拉, 打开时缩放不低于 85%), 右节点详情 `FlowDetails.tsx` (参数改动经蓝图 `setValue` 进历史, Ctrl+Z 撤回); 运行记录抽屉 `FlowRuns.tsx` 开着记在 `?runs=1`; 能不能改只看服务端下发的 `canEdit`; 数据层 `core/flows.ts`, 页面打开取一次不轮询
+- 等我确认在群里是一张卡 (`ui/chat/FlowConfirmCard.tsx`, 消息 `data.flow.confirm`, 协议 `flowConfirmOf`): 能点的人看到 继续 / 停止 (调 `/flow-runs/{id}/{act}`), 别人看到等谁点; 截图 `?mock=chatshell&flow=1`。工作流发的消息以创建者账号发, 但不算 "我发的" (`Conversation.tsx` 的 `mine` 排除 `FLOW_SOURCE_TYPE`)
+
 ## 群聊与云 Agent 对话共用聊天视图 (`src/ui/chat-view`)
 
 - 消息行两种排法, 外观 → 聊天样式 选 (`core/appearance-model.ts` 的 `chat`, 存本机外观; `useChatLook`; 安卓同名同值 `AppearancePrefs.chat`, 见 `client/android/AGENTS.md` 聊天整页): 默认 QQ 左右气泡 (#803, 主人: 要 QQ 那种左右布局, 有群聊氛围); 可选时间线 Multica (对照 Multica 评论时间线: 所有人靠左, 头像 28 与 "名字 时间" 同一行, 正文接在名字下不套气泡, 连发只画正文, 悬停整行淡底, 快捷条在行右上, 被 @ 到整行淡警示底加左边线, 引用收成一行 "回复 谁: 原文", 回合卡把最后一段之前的过程收成一行 `turnFoldSummary`); QQ 是下面的琉璃气泡。行上 `data-chat-look` 标排法 (样式在 `index.css` 的 `.aioa-msg[data-chat-look="multica"]`; `data-look` 留给 KitGlow); 截图 `&look=multica` 看时间线排法。

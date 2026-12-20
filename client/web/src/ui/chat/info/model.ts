@@ -3,13 +3,14 @@ import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTarget
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "workspace", "settings", "invite", "files", "album", "search", "mail"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "workspace", "workflows", "settings", "invite", "files", "album", "search", "mail"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
   profile: "群资料",
   agents: "群里的 Agent",
   workspace: "工作区映射",
+  workflows: "工作流",
   settings: "群管理",
   invite: "邀请成员",
   files: "群文件",
@@ -73,7 +74,7 @@ export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm 
 /** 群主 (主人算) 与群管理员能改本群的工作区映射, 同服务端 perm.check mapping.set (#612 P5)。 */
 export const canEditMapping = (w: InfoWho): boolean => admin(w) && isGroupChat(w);
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "album" | "agents" | "workspace" | "notify" | "pinned" | "settings" | "mail";
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "album" | "agents" | "workspace" | "workflows" | "notify" | "pinned" | "settings" | "mail";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -85,6 +86,8 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   agents: (w) => !w.dm || w.hasAgents,
   // 有映射时群成员都看得到; 没有时只有能建映射的人看得到入口 (设计第 3 节: 没有映射不出 "工作区" 段)
   workspace: (w) => isGroupChat(w) && (Boolean(w.mapped) || canEditMapping(w)),
+  // 工作流 (#819): 群里的成员都看得到本群的, 只有创建者改 (服务端判)
+  workflows: (w) => isGroupChat(w) && w.signedIn,
   notify: (w) => w.canNotify,
   pinned: () => true,
   settings: (w) => settingItems(w).length > 0,
@@ -102,6 +105,7 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   album: "album",
   agents: "agents",
   workspace: "workspace",
+  workflows: "workflows",
   notify: null,
   pinned: null,
   settings: "settings",

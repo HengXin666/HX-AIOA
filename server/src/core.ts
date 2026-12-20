@@ -31,6 +31,7 @@ import type { ProjectStore } from "./projects/store";
 import type { RoomStore } from "./rooms";
 import type { CtxService } from "./ctx/service";
 import type { WfStore } from "./workflow/store";
+import type { FlowStore } from "./workflow/flow-store";
 import type { EventStore } from "./store";
 import type { WebPush } from "./webpush/service";
 
@@ -63,6 +64,8 @@ export type Core = {
   ctx: CtxService;
   // 独立评审节点的运行记录 (#769); 单测里的假 Core 可以不给
   workflow?: WfStore;
+  // 用户工作流与运行 (#819); 单测里的假 Core 可以不给
+  flows?: FlowStore;
   // 浏览器订阅与 Web Push 发送 (W3)
   webpush: WebPush;
   files: FileStore;

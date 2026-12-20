@@ -1,4 +1,4 @@
-import { navHref, parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
+import { flowConfirmOf, navHref, parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
@@ -19,6 +19,7 @@ import { MessageText } from "./chat/MessageText";
 import { agentMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
 import { useMentionNames } from "./chat/Mentions";
 import { PendingFile } from "./chat/PendingFile";
+import { FlowConfirmCardView } from "./chat/FlowConfirmCard";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
@@ -83,6 +84,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const fileOnly = Boolean(d?.file) && text.startsWith(FILE_TEXT_PREFIX) && !m.fwd;
   // 派活进度卡 (#636): 卡片顶替那一行文字, 同只有附件的消息不画气泡
   const progress = d?.progress ? parseProgressCard(d.progress) : null;
+  // 工作流等我确认的卡 (#819): 卡上 继续 / 停止, 不画气泡
+  const asked = d?.flow ? flowConfirmOf(d.flow) : null;
   // 聚合卡片 (#685): 气泡里首行是标题 (谁回复了什么), 下面按顺序画整轮内容, 正文不再重复一遍
   const parsed = d?.card ? parseMsgCard(d.card) : null;
   const card = parsed && typeof parsed === "object" ? parsed : null;
@@ -154,7 +157,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
       }
       quote={turn ? undefined : quote}
       hit={hit}
-      bare={fileOnly || !!progress || turn || !!topic}
+      bare={fileOnly || !!progress || !!asked || turn || !!topic}
       dim={dim}
       after={
         <>
@@ -180,7 +183,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
+      {topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : asked ? <FlowConfirmCardView run={asked.run} confirm={asked.confirm} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
       {card && <MsgCardView card={card} channel={m.channel} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">

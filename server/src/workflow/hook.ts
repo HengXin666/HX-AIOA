@@ -1,19 +1,12 @@
-import { PATH_WORKFLOW_REVIEW, PATH_WORKFLOW_RUNS, WF_RUNS_LIMIT, type WfRunsResp, WF_MAX_SKEW_MS, WF_SIG_HEADER, WF_SIG_PREFIX, WF_TS_HEADER, parseWfHandoff, wfSignText } from "@hx-aioa/protocol";
+import { PATH_WORKFLOW_REVIEW, WF_MAX_SKEW_MS, WF_SIG_HEADER, WF_SIG_PREFIX, WF_TS_HEADER, parseWfHandoff, wfSignText } from "@hx-aioa/protocol";
 import { hmac, safeEqual } from "../auth";
-import { CODE_CONFLICT, CODE_NOT_CONFIGURED, CODE_UNAUTHORIZED, GET, POST } from "../constants";
+import { CODE_CONFLICT, CODE_NOT_CONFIGURED, CODE_UNAUTHORIZED, POST } from "../constants";
 import type { Core } from "../core";
 import { fail, json } from "../http";
 import { ERR_WF_BODY, ERR_WF_JSON, ERR_WF_OFF, ERR_WF_SIG, WF_BODY_MAX } from "./constants";
 import { startWorkflow } from "./points";
 
 const TS_RE = /^\d{1,12}$/;
-
-export const isWorkflowRuns = (req: Request, url: URL): boolean => req.method === GET && url.pathname === PATH_WORKFLOW_RUNS;
-
-/** GET /api/v1/workflow/runs (#806): 只给主人; 一次 SQLite 读, 页面打开时取一次, 不轮询。 */
-export function workflowRuns(core: Core): WfRunsResp {
-  return { enabled: !!core.env.WORKFLOW_HOOK_SECRET, runs: core.workflow?.list(WF_RUNS_LIMIT) ?? [] };
-}
 
 export const isWorkflowHook = (req: Request, url: URL): boolean => req.method === POST && url.pathname === PATH_WORKFLOW_REVIEW;
 

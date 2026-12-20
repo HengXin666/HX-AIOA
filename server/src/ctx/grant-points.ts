@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicCandidate, type MappingPlace, type RepoRef } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicCandidate, type MappingPlace, type RepoRef } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -51,7 +51,8 @@ export type GrantPoints = {
   "agent.grant.mode": { in: { grant: CtxGrant }; out: { mode: CtxAgentMode } };
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   // files 是要一起转过去的附件 (#691): 这条消息与它直接引用的那条带的; core 只转其中的图片
-  "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[] }; out: { handled: boolean; messageId?: string } };
+  // fresh (#819): 这一回合进新对话 (工作流的 "新开对话"), 接了账号时才行
+  "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[]; fresh?: boolean }; out: { handled: boolean; messageId?: string } };
   // 补充 (#778): 人引用了一条消息 (ref) 没 @ 这把令牌, 算不算给它的补充; mentioned 是被引用那条 @ 了它, own 是那条就是它发的, hop 是这条的接力层数
   // core: hop 为 0 且 (mentioned 或 own); 算补充的再走 agent.mention.forward 转过去 (正文标 "补充"), 插件可放宽或收紧 (如只认它自己的回复)
   "agent.mention.supplement": { in: { grant: CtxGrant; channel: string; seq: number; by: string; hop: number; ref: { seq: number; mentioned: boolean; own: boolean } }; out: { supplement: boolean } };
@@ -79,6 +80,17 @@ export type GrantPoints = {
   "agent.workflow.verdict": { in: { run: WfRun; text: string; status: string }; out: { verdict: WfVerdict | null; posted: number } };
   "agent.workflow.route": { in: { run: WfRun; verdict: WfVerdict | null; review: string }; out: { route: WfRoute } };
   "vcs.pr.comment": { in: { uid: string; repo: string; number: number; body: string }; out: { posted: boolean; url?: string } };
+  // 用户工作流 (#819): run.start 开一次运行并推进到第一个要等的地方; step.dispatch 派一个 Agent 步骤 (core 以 "工作流 <名字>" 在群里 @ 它), 回 @ 那条的 seq; step.done 回合落定后取这一步的输出
+  "workflow.run.start": { in: { flow: Flow; trigger: FlowTriggerInfo; now: number }; out: { run?: FlowRun; error?: string } };
+  "workflow.step.dispatch": { in: { run: FlowRun; flow: Flow; node: string; agent: string; text: string; session: FlowSession }; out: { seq?: number; error?: string } };
+  "workflow.step.done": { in: { run: FlowRun; node: string; state: "done" | "error"; text: string }; out: { ok: boolean; output: string } };
+  // 契约登记在协议 AOP_POINTS, core: 在 server/src/workflow/flow-points.ts: 关键词触发怎么匹配, 判断选哪个出口, 等我确认的卡 (发与换状态) 与谁能放行, 发到群, 节点库种类
+  "workflow.trigger.match": { in: { flow: Flow; channel: string; seq: number; by: string; text: string }; out: { hit: boolean } };
+  "workflow.judge.exit": { in: { run: FlowRun; node: string; spec: Extract<FlowSpec, { kind: "judge" }>; input: string }; out: { exit: string } };
+  "workflow.confirm.card": { in: { run: FlowRun; flow: Flow; node: string; confirm: FlowConfirm }; out: { seq?: number } };
+  "workflow.confirm.answer": { in: { run: FlowRun; flow: Flow; by: string; act: FlowRunAct }; out: { allowed: boolean; reason?: string } };
+  "workflow.post.send": { in: { run: FlowRun; flow: Flow; node: string; text: string }; out: { seq?: number } };
+  "workflow.node.kinds": { in: { uid: string; channel: string; kinds: FlowKindInfo[] }; out: { kinds: FlowKindInfo[] } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
   // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的, 没有卡时可给它此刻的进度 (#807)
   "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard; progress?: AgentProgress } };

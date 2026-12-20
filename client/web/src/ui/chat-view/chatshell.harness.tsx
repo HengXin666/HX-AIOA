@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, PATH_AVATAR, PATH_CHATS, PATH_SETTINGS, PATH_WORKFLOW_RUNS, type ChatMeta, type ProjectsView } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, PATH_AVATAR, PATH_CHATS, PATH_SETTINGS, type ChatMeta, type ProjectsView } from "@hx-aioa/protocol";
 import { link } from "../../core/link";
 import { presence } from "../../core/presence";
 import { useEffect, useState } from "react";
@@ -9,7 +9,6 @@ import { MOCK_ME, MOCK_NOW, MOCK_USERS } from "../../core/projects-mock";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
 import { adminRoute } from "../project/admin-mock";
 import { Shell } from "../Shell";
-import { mockFlowRuns } from "../agent/flow/flow-mock";
 
 // ?mock=chatshell: 整个外壳打开一个群 (#417 看列表与消息区的比例); &pane=1 打开右栏群资料; &work=1 本群两个与别的群一个 Agent 在工作 (#773 输入框左上角胶囊与侧栏左下角全局进度)
 const params = new URLSearchParams(location.search);
@@ -42,6 +41,12 @@ const MESSAGES = [
   ev(MOCK_ME, "好, 截图发群里看看", 6),
 ];
 
+// &flow=1: 工作流 "需求到 PR" 停在等我确认, 群里一张待点的卡与一张早先已继续的卡 (#819)
+const FLOW_SRC = { id: "workflow:fl_demo", name: "工作流 需求到 PR", type: "workflow" };
+const confirmMsg = (state: string, text: string, at: number, by?: string) =>
+  ev(MOCK_ME, `等 恒心 确认: ${text}`, at, { source: FLOW_SRC, data: { title: text, severity: "info", flow: { run: `fr_${at}`, node: "c", confirm: { state, owner: MOCK_ME, ownerName: "恒心", text, ...(by ? { by, byName: who(by).display } : {}) } } } });
+if (params.has("flow")) MESSAGES.push(confirmMsg("continued", "登录页文案的调研看一眼", 5, MOCK_ME), ev(MOCK_ME, "@恒心的 Hark 调研这个需求, 列出要改的地方:\n列表页加暗色主题", 4, { source: FLOW_SRC }), confirmMsg("waiting", "调研结果: 要改三处 (列表底色, 卡片边框, 分割线), 没问题再开发", 1));
+
 // &repo=hxoa: 群与所在项目继承映射的 hxoa 工作区仓库; &repo=own: 群主另填了仓库 (#845)
 const REPO = params.get("repo");
 const INHERIT = { url: "https://github.com/HengXin666/HX-AIOA", from: "hxoa", ws: "HX-AIOA", level: "project" } as const;
@@ -55,7 +60,7 @@ function withRepos(path: string, r: unknown): unknown {
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
   if (path === PATH_SETTINGS) return { settings: {} };
-  if (path === PATH_WORKFLOW_RUNS) return mockFlowRuns(params.get("flow") !== "off");
+  if (path.startsWith("/api/v1/flow-runs/")) return { run: { id: path.split("/")[4], state: "running" } };
   if (path.includes(`/chats/${CH}/messages`)) return { messages: MESSAGES, head: seq };
   // 与服务端 brief 同形: 设了头像才带 avatar; 小雨没设头像 (#462 看中性人形)
   if (path.includes(`/chats/${CH}/members`)) return { members: MEMBERS.map((u) => ({ id: u.id, name: u.name, display: u.display, role: "member", joined: MOCK_NOW, ...(u.id === NO_FACE ? {} : { avatar: u.avatar }) })) };
@@ -72,7 +77,7 @@ async function boot(): Promise<void> {
   await projects.reload();
   projects.enter("j:product");
   await chats.loadChats().catch(() => undefined);
-  location.hash = params.has("flow") ? "#/agent/flow" : `#/chat/${CH}`;
+  location.hash = `#/chat/${CH}`;
   if (params.has("work")) {
     presence.attach();
     const due = Date.now() + CTX_BRIDGE_TIMEOUT_MS;
