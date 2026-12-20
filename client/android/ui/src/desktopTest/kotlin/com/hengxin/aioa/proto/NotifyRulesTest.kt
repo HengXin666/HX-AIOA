@@ -65,8 +65,9 @@ class NotifyRulesTest {
         assertEquals(NotifyMode.MUTE, rules.inherited(g2))
         assertEquals(NotifyMode.ALL, rules.mode(loose))
         assertEquals(NotifyMode.ALL, rules.global)
-        assertTrue(rules.notifies(g1, "u_a", "user:u_a", listOf(Mentions.ALL)))
+        assertFalse(rules.notifies(g1, "u_a", "user:u_a", listOf(Mentions.ALL)))
         assertFalse(rules.notifies(g1, "u_a", "user:u_a", emptyList()))
+        assertTrue(rules.notifies(g2, "u_a", "user:u_a", listOf(Mentions.ALL)))
     }
 
     @Test
@@ -98,6 +99,8 @@ class NotifyRulesTest {
         assertTrue(all.notifies(g1, "u_a", "user:u_a", emptyList()))
         val mute = NotifyRules.of(view(), mapOf(g1 to NotifyMode.MUTE), false, me, setOf(bot))
         assertFalse(mute.notifies(g1, "u_a", "user:u_a", emptyList()))
+        assertFalse(mute.notifies(g1, "u_a", "user:u_a", listOf(me)))
+        assertFalse(mute.notifies(g1, "u_a", "user:u_a", listOf(Mentions.ALL)))
         assertFalse(mute.notifies(g1, null, bot, emptyList()))
     }
 

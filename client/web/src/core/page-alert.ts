@@ -4,7 +4,6 @@ import { currentUser } from "./auth";
 import {
   chats,
   groupOf,
-  mentionsMe,
   textOf,
   titleOf,
   type Message,
@@ -117,7 +116,6 @@ class PageAlert {
       deleted: Boolean(m.deleted),
       alerts: nv.alerts(channel, m),
       mode: nv.modeOf(channel),
-      mentioned: mentionsMe(m),
       ts: m.ts,
       now: Date.now(),
       open: loc.area === "chat" ? (loc.path[0] ?? null) : null,

@@ -163,10 +163,10 @@ const isDm = (msg: NotifyMsg) => msg.channel.startsWith(DM_PREFIX);
 const PUSH_BY_MODE: Record<NotifyMode, (msg: NotifyMsg, me: NotifyMe) => boolean> = {
   all: () => true,
   default: (msg, me) => isDm(msg) || mentionsMe(msg, me.uid) || (msg.src !== undefined && me.agents.has(msg.src)),
-  mute: (msg, me) => mentionsMe(msg, me.uid),
+  mute: () => false,
 };
 
-/** 要不要推给我; 自己发的不推, 单聊没免打扰时每条都推, 免打扰时 (含单聊) 只有 @ 我与 @全体推, 自己 Agent 的消息不推。 */
+/** 要不要推给我; 自己发的不推, 单聊没免打扰时每条都推, 免打扰时 (含单聊) 什么都不推, @ 我与 @全体也不推。 */
 export function notifyOf(msg: NotifyMsg, me: NotifyMe, prefs: NotifyPrefs): boolean {
   if (msg.by === me.uid) return false;
   return PUSH_BY_MODE[notifyModeOf(msg, prefs)](msg, me);

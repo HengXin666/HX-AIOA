@@ -75,7 +75,7 @@
 | 正在输入 / 正在监听 | `typing` 帧 (人与 Agent 都能发, 约 6 秒过期), `presence` 帧 (监听名单, 输入名单), 群可关 | `presence.ts`, `../../api/stream.md` |
 | 群里的 Agent | 每群最多 8 个 (`MAX_CHAT_AGENTS`), 一把 key 一个来源, `reads` 授权可读群, 专属指令带版本 (`guide` 帧), 长期记忆 4000 字 (`AGENT_MEMORY_MAX`), `agent_active` (只推给主人); 长连 `role=chat` 推可读群里的全部消息 | `protocol/src/v1/chat.ts`, `chat-ext.ts`, `presence.ts`, `../../api/chat.md`, `../../api/stream.md` |
 | Agent 处理游标 | `chat-agent/next` 返回游标之后没处理的人发消息 (`isHuman`), @ 它或 @全体的带 `mentioned: true`; `done` / `covers` 记为已处理 | `server/src/api-agent-next.ts`, `server/src/agent-cursor.ts` |
-| @ | `mentions`: 账号 id, `agent:<keyId>`, `all`; 免打扰也提醒 | `../../api/chat.md` |
+| @ | `mentions`: 账号 id, `agent:<keyId>`, `all`; 默认档提醒, 免打扰时 @ 也不提醒 (#843) | `../../api/chat.md` |
 | 引用 / 转发 / 合并转发 | `reply` 快照, `fwd`, `bundle.refs` (最多 100 条) + `via` 跨群读取 | `../../api/chat.md` |
 | 撤回 / 删除 | 墓碑: 同 id 换新 seq 下发 | `event.ts` `DeletedInfo` |
 | 任务与审批 | `task` 快照, `Prompt` 选项, 用户动作 `reply / approve / reject / cancel / ask`, `act` 帧排队投递给交互 Agent; 任务信封没有 `channel`, 不在任何会话里 | `protocol/src/v1/task.ts`, `frames.ts`, `server/src/agents.ts` |

@@ -24,7 +24,6 @@ const base: AlertInput = {
   deleted: false,
   alerts: true,
   mode: "default",
-  mentioned: true,
   ts: NOW,
   now: NOW,
   open: "g2",
@@ -47,10 +46,9 @@ eq(k({ mine: true }), "none");
 eq(k({ deleted: true }), "none");
 eq(k({ ts: NOW - ALERT_FRESH_MS - 1 }), "none");
 eq(k({ ts: NOW - ALERT_FRESH_MS }), "banner");
-// 免打扰: 只有 @ 我; 告警类来源 alerts 恒真时也要守住
-eq(k({ mode: "mute", mentioned: false }), "none");
-eq(k({ mode: "mute", mentioned: true }), "banner");
-eq(k({ mode: "all", mentioned: false }), "banner");
+// 免打扰: 什么都不放, @ 我也不; 告警类来源 alerts 恒真时也要守住
+eq(k({ mode: "mute" }), "none");
+eq(k({ mode: "all" }), "banner");
 
 // 标题 (n)
 eq(countTitle("HX-AIOA", 3), "(3) HX-AIOA");

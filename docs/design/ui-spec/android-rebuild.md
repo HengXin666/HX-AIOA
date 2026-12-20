@@ -30,7 +30,7 @@
 | 标签 | 无 | 新设置键 `chatTags`, 走现有设置同步, 不加接口 |
 | 置顶折叠 | `ChatMeta.pinned` | 够用 (折叠是纯客户端) |
 | @ 选择列表 | 成员 `GET /chats/{c}/members` + `ChatMeta.agents` | 能用, 但成员要分页与缓存 |
-| @ 提醒 (免打扰也响) | 无, 服务端不认识 @ | **缺**: 消息带 `mentions: [uid | keyId | "all"]`, 服务端按它决定推送与通知; Agent 的 `next` 里标出被 @ |
+| @ 提醒 (默认档响, 免打扰不响, #843) | 无, 服务端不认识 @ | **缺**: 消息带 `mentions: [uid | keyId | "all"]`, 服务端按它决定推送与通知; Agent 的 `next` 里标出被 @ |
 | 撤回 / 删除 | `recall.ts` 墓碑 | 够用; 撤回时限按 QQ 定 (自己 2 分钟, 管理员随时) 需服务端校验 |
 | 逐条转发 | WS `send` 的 `fwd` | 够用 |
 | 合并转发 | 无 | **缺**: 一条消息带 `bundle: { from, count, refs: [seq], head }`, 只存引用; 批量取 `GET /events/seq?seqs=` (**缺**, 现在只能一条一条) |
@@ -69,7 +69,7 @@
 | --- | --- |
 | #129 | `ChatMeta` 不再因已读改 `updated`; 已读存 `chat_read`, 推 `{ t: "chat_read", channel, read }` 给本人其它设备。`chat_sync` 帧可带 `chat: ChatMeta` (按收帧人的视图), 只发给该群成员 (主人总收)。`GET /chats` 的 ETag 用版本号。Agent 活跃: 推 `{ t: "agent_active", channel, keyId, active }`, 内存记录, 最多每 30 分钟落库一次 |
 | #130 | `GET /chats/{c}/members?cursor=&limit=&q=` → `{ members, next? }`, 带 ETag; `RoomMember.avatar?`; `room_member` 加 `member` 索引 |
-| #131 | WS `send` 帧可带 `mentions: string[]` (uid, `agent:<keyId>`, `all`); 消息 (Envelope) 带 `mentions`; 被 @ 的人即使免打扰也提醒; Agent `next` 的条目带 `mentioned: true` |
+| #131 | WS `send` 帧可带 `mentions: string[]` (uid, `agent:<keyId>`, `all`); 消息 (Envelope) 带 `mentions`; 被 @ 的人按默认档提醒 (免打扰时不提醒, #843); Agent `next` 的条目带 `mentioned: true` |
 | #132 | WS `send` 帧可带 `bundle: { from: string, seqs: number[] }` (最多 100 条) → 新消息 `data.bundle = { from, count, refs: number[], head: [{ src, text }] }` (head 最多 4 条, text 截 60 字), 正文 `[聊天记录] <from>`; `GET /api/v1/events/seq?seqs=1,2,3` 批量取 (最多 100) → `{ events: [Envelope] }` |
 | #133 | `ChatMeta.notice` (≤500 字), `PATCH /chats/{c}` 群主 / 管理员可改; 单聊 `POST /api/v1/dms { peer }` → `{ chat }`, channel `dm:<小 uid>:<大 uid>`, `kind: "dm"`, `peer` 为对方; dm 群不能接 Agent, 不能邀请, 不能加人 (400) |
 | #134 | `GET /api/v1/github/heatmap` → `{ days: [{ date: "YYYY-MM-DD", commits }], updated }` 最近 140 天, 每日 cron 里算好存一行, 带 ETag |
