@@ -1,4 +1,4 @@
-import { Bell, ChevronRight, Database, GitBranch, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users } from "lucide-react";
+import { Bell, ChevronRight, Database, HardDrive, Info, Keyboard, Megaphone, Palette, Puzzle, ScrollText, Share2, UserRound, Users } from "lucide-react";
 import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { useLinkState, useUser } from "../../app/hooks";
@@ -7,7 +7,7 @@ import { PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { KeyRound } from "lucide-react";
 import { PersonAvatar } from "../people/PersonAvatar";
-import { KitQuiet } from "../kit";
+import { GithubIcon, KitQuiet } from "../kit";
 
 // hidden: 不进列表, 只能从链接进 (个人信息页 #/me/profile/<账号>), arg 为路径第二段; wide: 内容区放宽 (插件市场的卡片网格)
 type Page = { id: string; label: string; icon: ReactNode; group: string; admin?: boolean; owner?: boolean; hidden?: boolean; wide?: boolean; load: ComponentType<{ owner: boolean; arg?: string }> };
@@ -15,7 +15,7 @@ type Page = { id: string; label: string; icon: ReactNode; group: string; admin?:
 // 这里只放账号与整个应用的设置; 项目, 工作区, 群的设置跟着对象走 (切换器, 群设置, #393)
 const PAGES: Page[] = [
   { id: "account", label: "账号", icon: <UserRound />, group: "账号", load: lazy(() => import("./Account")) },
-  { id: "github", label: "GitHub", icon: <GitBranch />, group: "账号", load: lazy(() => import("./GithubBind")) },
+  { id: "github", label: "GitHub", icon: <GithubIcon />, group: "账号", load: lazy(() => import("./GithubBind")) },
   { id: "profile", label: "个人信息", icon: <UserRound />, group: "账号", hidden: true, load: lazy(() => import("./Profile")) },
   { id: "notify", label: "通知", icon: <Bell />, group: "常用", load: lazy(() => import("./Notify")) },
   { id: "look", label: "外观", icon: <Palette />, group: "常用", load: lazy(() => import("./Look")) },

@@ -234,7 +234,7 @@ fun ChatRoom(
                         listOf(
                             ChatAction("copy", "复制") { copy(m.text) },
                             ChatAction("file-text", "选择文本") { selecting = m },
-                            ChatAction("corner-up-left", "回复") { state.replyTo = m },
+                            ChatAction("message-square-reply", "回复") { state.replyTo = m },
                         ) + handler.actions(m)
                     },
                     onQuote = { q -> if (state.messages.any { it.id == q.id }) state.focus(q.id) else handler.onQuote(q.id) },

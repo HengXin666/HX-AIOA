@@ -1,7 +1,7 @@
 import { parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Sparkles, Star, Trash2, Undo2, ListPlus } from "lucide-react";
+import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { kitCopy, kitToast } from "./kit/feedback";
 import { mentionsMe, textOf, type Message } from "../core/chats";
@@ -26,7 +26,7 @@ import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
 import { topicKind, topicOf } from "../core/topic-model";
 import { TopicCard } from "./chat/topic/TopicCard";
-import { TOPIC_ICON } from "./chat/topic/parts";
+import { TopicNewIcon, TopicPutIcon } from "./kit";
 
 export type MessageActions = {
   onReply: (m: Message) => void;
@@ -93,7 +93,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const topic = tk ? topicOf(m) : undefined;
   const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
-  const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
+  const reply: RowAction = { id: "reply", label: "回复", icon: <MessageSquareReply />, run: () => act.onReply(m) };
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
   const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(m) };
   const starA: RowAction = { id: "star", label: "收藏", icon: <Star />, run: () => star(m) };
@@ -101,8 +101,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const menu: RowAction[] = [
     copyA,
     fwd,
-    ...(!tk && act.onPull ? [{ id: "topic-pull", label: "拉出议题", icon: <TOPIC_ICON />, run: () => act.onPull!(m) }] : []),
-    ...(!tk && act.onPutInto ? [{ id: "topic-put", label: "放进议题…", icon: <ListPlus />, run: () => act.onPutInto!(m) }] : []),
+    ...(!tk && act.onPull ? [{ id: "topic-pull", label: "拉出议题", icon: <TopicNewIcon />, run: () => act.onPull!(m) }] : []),
+    ...(!tk && act.onPutInto ? [{ id: "topic-put", label: "放进议题…", icon: <TopicPutIcon />, run: () => act.onPutInto!(m) }] : []),
     ...picksA,
     ...(can.drive && d?.file
       ? [{ id: "drive", label: "存到网盘", icon: <HardDrive />, run: () => void saveFile(d.file!).then((dir) => kitToast.success(`已存到网盘 ${dir}`), (e: Error) => kitToast.error(e.message)) }]

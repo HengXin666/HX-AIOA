@@ -164,7 +164,7 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
                 }
                 if (installed.channel.isNotEmpty()) {
                     RowDivider(false)
-                    ActionRow("打开群", "message-circle") { openGroup(installed.channel) }
+                    ActionRow("打开群", "messages-square") { openGroup(installed.channel) }
                 }
                 RowDivider()
                 ActionRow("卸载", "trash-2", danger = true, enabled = !busy) { confirm = true }

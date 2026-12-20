@@ -186,7 +186,7 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
             else if (t != null) TopicSendLabel(t.title)
         },
         actions = {
-            if (t?.open == true) HxButton("结议题", { closing = true }, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "check")
+            if (t?.open == true) HxButton("结议题", { closing = true }, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done")
         },
     )
     if (t != null) TextDialog(

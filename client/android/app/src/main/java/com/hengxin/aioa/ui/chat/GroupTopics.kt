@@ -56,8 +56,8 @@ internal class GroupTopics(
     fun actions(m: ServerFrame.Msg): List<ChatAction> {
         if (!enabled || m.seq <= 0 || m.deleted != null || m.topicCard != null || m.topic != null) return emptyList()
         return listOf(
-            ChatAction("messages-square", "拉出议题") { start(m.seq, false) },
-            ChatAction("corner-down-right", "放进议题…") { choosing = m; scopeLoad() },
+            ChatAction("topic-new", "拉出议题") { start(m.seq, false) },
+            ChatAction("topic-put", "放进议题…") { choosing = m; scopeLoad() },
         )
     }
 

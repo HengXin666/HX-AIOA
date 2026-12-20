@@ -67,12 +67,12 @@ private val GROUP = listOf(
 )
 
 // 同 App GroupRoomPage 的 + (#506): 只放发内容的入口; 云 Agent 对话只有文件
-private val MORE = listOf(ChatAction("image", "图片") {}, ChatAction("camera", "拍照") {}, ChatAction("folder", "文件") {}, ChatAction("bot", "接入 Agent") {})
+private val MORE = listOf(ChatAction("image", "图片") {}, ChatAction("camera", "拍照") {}, ChatAction("folder", "文件") {}, ChatAction("agent", "接入 Agent") {})
 private val CA_MORE = listOf(ChatAction("file", "文件") {})
 
-// 同 App GroupRoomParts 的长按菜单: 多选在这里, 不在 + 里
+// 同 App GroupRoomParts 与 GroupTopics 的长按菜单: 多选在这里, 不在 + 里; 图标同协议 FN_ICON (#846)
 private fun msgMenu(m: ChatMsg) = listOfNotNull(
-    ChatAction("forward", "转发") {}, ChatAction("star", "收藏") {}, ChatAction("list-checks", "多选") {}, ChatAction("sparkles", "精选") {},
+    ChatAction("forward", "转发") {}, ChatAction("topic-new", "拉出议题") {}, ChatAction("topic-put", "放进议题…") {}, ChatAction("star", "收藏") {}, ChatAction("square-check", "多选") {}, ChatAction("sparkles", "精选") {},
     if (m.who.isMe) ChatAction("undo-2", "撤回") {} else null, ChatAction("trash-2", "删除", danger = true) {},
 )
 

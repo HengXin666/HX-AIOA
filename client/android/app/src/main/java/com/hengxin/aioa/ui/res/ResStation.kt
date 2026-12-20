@@ -196,8 +196,8 @@ private fun driveSub(): String = when {
 private fun Boards(open: (String) -> Unit) {
     SectionTitle(Part.BOARDS.label)
     KitRowGroup {
-        KitRow("日常总览", "需要我, 正在发生, 值得一看", lead = { GlassGlyph("gauge") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
-        KitRow("服务器看板", "设备与 CF 额度一览", lead = { GlassGlyph("server") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
+        KitRow("日常总览", "需要我, 正在发生, 值得一看", lead = { GlassGlyph("layout-dashboard") }, end = { Go() }, onClick = { open(BOARD_DAILY) })
+        KitRow("服务器看板", "设备与 CF 额度一览", lead = { GlassGlyph("chart-column") }, end = { Go() }, onClick = { open(BOARD_SERVERS) })
     }
 }
 

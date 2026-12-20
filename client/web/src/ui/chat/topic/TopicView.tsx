@@ -2,7 +2,7 @@ import { CTX_SOURCE_TYPE, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, type Topic, type Topi
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { Check, ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useChats, useFaces, usePresence, useUser } from "../../../app/hooks";
 import { nav } from "../../../app/router";
@@ -14,7 +14,7 @@ import { useChatBots } from "../../../core/ctx";
 import { Composer } from "../../Composer";
 import { MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
 import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type ChatAgentRailItem, type RowAction } from "../../chat-view";
-import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast } from "../../kit";
+import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
 import { CHAT_COLUMN } from "../../chat-view/model";
 import { agentTag, CONNECT_AGENT } from "../agent-kinds";
 import { AgentConnect } from "../connect/AgentConnect";
@@ -131,7 +131,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
         </Button>
         {open && (
           <Button size="sm" variant="secondary" className="text-success" onClick={() => setClosing(true)} data-topic-close="">
-            <Check />
+            <TopicDoneIcon />
             结议题
           </Button>
         )}
