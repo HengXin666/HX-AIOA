@@ -2,6 +2,9 @@ package com.hengxin.aioa.proto
 
 import org.json.JSONObject
 
+// work: 桥接 Agent 的工作状态 (#681), 只在 typing 里; 放这里让 :ui 截图测试编 proto 时也有它
+data class PresenceEntry(val id: String, val name: String, val until: Long, val work: CtxWork? = null)
+
 /** 桥接 Agent 的工作状态 (#681, 同协议 ctx.ts 的 CtxWork): 服务端替它算, 跟在在线状态 typing 那一项上; due 到了还是工作中就当超时; live 是上游此刻在做什么 (#712)。 */
 data class CtxWork(val state: String, val reason: String? = null, val due: Long = 0L, val live: String? = null) {
     companion object {
