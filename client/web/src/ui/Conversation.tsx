@@ -19,6 +19,7 @@ import { railOf, tasksIn, waitingOf } from "./chat/chat-tasks";
 import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { useAnswer } from "./agent/useAnswer";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
+import { threadConvs } from "./chat/BridgeConv";
 import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
@@ -124,6 +125,9 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
   const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
+  // 桥接 @ 与它的回复并成一段对话 (#861, 切点 ui.chat.message.fold-into-card)
+  const folded = useMemo(() => threadConvs(thread?.items ?? [], me?.id), [thread?.items, me?.id]);
+  const bySeq = useMemo(() => new Map((thread?.items ?? []).map((m) => [m.seq, m])), [thread?.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
   const [openTodo, , todoDetail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
   // 本群的 Agent 任务 (#416 P0-5, 对照安卓 ChatWorkRail / TaskApproval): 页头工作轨, 输入框上方等你确认的卡
@@ -181,6 +185,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
         }
       >
           {thread?.items.map((m, i) => {
+            if (folded.hidden.has(m.seq)) return null;
             const prev = thread.items[i - 1];
             // 同一发送者 5 分钟内连发只在第一条画头像与名字
             const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined }, { sender: m.source.id, ts: m.ts });
@@ -201,6 +206,10 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                   name={faces.name(m)}
                   tag={agentTag(m.source, meta?.agents, listeningNames, bots)}
                   picks={picks}
+                  conv={folded.convs.get(m.seq)?.flatMap((s) => {
+                    const x = bySeq.get(s);
+                    return x ? [{ m: x, mine: Boolean(me && x.by === me.id), name: faces.name(x) }] : [];
+                  })}
                 />
                 {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mine} open={openTodo} />}
               </Fragment>

@@ -67,6 +67,10 @@ private val MSGS = listOf(
     ChatMsg("m4", HARK, "卡片", "15:34"),
 )
 private val CARD_OF = mapOf("m2" to "done", "m4" to "going")
+// 分段卡片 (#861): 一段对话, 默认只露最新一段
+private val CONV_MSGS = listOf(ChatMsg("c1", HARK, "卡片", "15:31", divider = "今天 15:31"))
+private val CONV_OF = mapOf("c1" to "conv")
+private val SEG_AVATAR = 24.dp
 
 @Composable
 private fun Md(text: String, fg: Color) = LiuliText(text, TextStyle(color = fg, fontSize = TEXT_SP.sp), fg, Aioa.colors.accent, fg.copy(alpha = TINT_ALPHA))
@@ -87,18 +91,22 @@ private fun Media(list: List<MsgCardMedia>) = Column(verticalArrangement = Arran
 }
 
 @Composable
-private fun CardRoom() {
-    val room = remember { ChatRoomState(ME) { "15:36" }.apply { MSGS.forEach { append(it, animate = false) }; names = true; subtitle = "3 人在线" } }
+private fun CardRoom(msgs: List<ChatMsg> = MSGS, cardOf: Map<String, String> = CARD_OF) {
+    val room = remember { ChatRoomState(ME) { "15:36" }.apply { msgs.forEach { append(it, animate = false) }; names = true; subtitle = "3 人在线" } }
     val handler = remember {
         object : ChatRoomHandler {
             override suspend fun send(msg: ChatMsg) = true
             override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, fallbackFace(who)) }
-            override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = CARD_OF[msg.id]?.let { k ->
+            override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = cardOf[msg.id]?.let { k ->
                 { fg: Color ->
                     val fx = FX.getValue(k)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Md(fx.title, fg)
-                        MsgCardView(fx.card, fg, { Md(it, fg) }, { Media(it) })
+                        MsgCardView(
+                            fx.card, fg, { Md(it, fg) }, { Media(it) },
+                            segAvatar = { g -> KitAvatar(g.who ?: "", SEG_AVATAR, fallbackFace(if (g.user) ME else HARK)) },
+                            segTime = { "15:3${(it / 60_000 % 10)}" },
+                        )
                     }
                 }
             }
@@ -109,16 +117,16 @@ private fun CardRoom() {
 
 @OptIn(ExperimentalTestApi::class)
 class MsgCardShotTest {
-    private fun shot(dark: Boolean, name: String, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit = {}) = runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
+    private fun shot(dark: Boolean, name: String, conv: Boolean = false, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit = {}) = runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
         val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(SCALE), LocalReduceMotion provides true) {
                 if (dark) {
                     AioaTheme(Appearance(dark = true, liuli = liuliPalette(liuliSource(wall)))) {
-                        WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { CardRoom() } }
+                        WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { if (conv) CardRoom(CONV_MSGS, CONV_OF) else CardRoom() } }
                     }
                 } else {
-                    AioaTheme(Appearance(dark = false)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { CardRoom() } }
+                    AioaTheme(Appearance(dark = false)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { if (conv) CardRoom(CONV_MSGS, CONV_OF) else CardRoom() } }
                 }
             }
         }
@@ -137,5 +145,18 @@ class MsgCardShotTest {
 
     @Test fun 聚合卡片_亮色() = shot(false, "10-card-light") {
         onNodeWithText("橘猫资料.pdf").assertExists()
+    }
+
+    // 分段卡片 (#861): 默认只露最新一段, 点 "展开前面 3 条" 看全部 (我那段在最前)
+    @Test fun 分段卡片_折叠_暗色() = shot(true, "11-conv-dark", conv = true) {
+        onNodeWithText("展开前面 3 条").assertExists()
+        onNodeWithText("结论", substring = true).assertExists()
+    }
+
+    @Test fun 分段卡片_展开_亮色() = shot(false, "11-conv-light-open", conv = true) {
+        onNodeWithText("展开前面 3 条").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        onNodeWithText("帮我对比", substring = true).assertExists()
+        onNodeWithText("收起").assertExists()
     }
 }

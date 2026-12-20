@@ -277,7 +277,7 @@ test("分组与卡片: 每个工作区一组 (home 库标签, n 个 Agent), 卡�
   const c = card(v, "c3d4:impl");
   assert.deepEqual([c.prefix, c.title, c.state], ["hark/", "impl", "doing"]);
   assert.deepEqual(c.plan, { i: 1, n: 3, step: "服务端" });
-  assert.deepEqual([c.ckpt?.label, c.ckpt?.text, c.ckpt?.time?.fmt], ["impl", "协议写完", "ago"]);
+  assert.deepEqual([c.ckpt?.label, c.ckpt?.text, c.ckpt?.time?.fmt], ["实现", "协议写完", "ago"]);
   assert.deepEqual([c.now?.text, c.now?.time?.fmt, c.now?.time?.label, c.now?.tone], ["npm test", "span", "已跑 ", "default"]);
   assert.deepEqual([c.err?.label, c.err?.tone, c.err?.note], ["命令失败", "muted", "已解决"], "已不在 attention 里的错误是已解决");
   assert.deepEqual(c.facts?.map((f) => f.label), ["开始", "改了", "操作"]);

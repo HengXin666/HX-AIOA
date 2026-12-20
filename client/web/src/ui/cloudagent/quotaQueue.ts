@@ -1,27 +1,30 @@
-import type { CloudAccountQuota } from "@hx-aioa/protocol";
+import { cloudQuotaDue, type CloudAccountQuota } from "@hx-aioa/protocol";
 import { useEffect, useRef, useState } from "react";
 import * as ca from "../../core/cloud-agent";
-import { CA_QUOTA_ALL_MS, CA_QUOTA_CONCURRENCY, CA_QUOTA_POLL_MS } from "./constants";
+import { CA_QUOTA_CONCURRENCY, CA_QUOTA_POLL_MS } from "./constants";
+import { onQuotaStale, quotaKey, readCache, saveEntry, type QuotaEntry } from "./quotaBus";
 
 // 额度按账号逐个取 (#187): 账号列表先出, 额度再按侧栏顺序两个两个补上, 不再一次打全部账号。
 // 云端查一次额度要经该账号的代理打上游, 一次并发几十个既慢又容易被上游拒 (403)。
-// 上次取到的放在 sessionStorage, 回到页面先显示旧值, 过期的才重取。
-type Entry = { at: number; q: CloudAccountQuota | null };
-const KEY = "aioa.cloudAgent.quota.";
+// 何时重取 (#861): 在看的账号每 CA_QUOTA_POLL_MS, 其余按协议 cloudQuotaDue; 发出与落定后经 quotaBus 失效重取; 页面在后台不取。
+type Entry = QuotaEntry;
+const shown = () => typeof document === "undefined" || document.visibilityState === "visible";
 
-function readCache(gw: string): Record<string, Entry> {
-  try {
-    return JSON.parse(sessionStorage.getItem(KEY + gw) ?? "{}") as Record<string, Entry>;
-  } catch {
-    return {};
-  }
-}
-
-// 写一条: 先并上存着的, 侧栏与接入窗口 (#653) 各自写的不互相盖掉
-function saveEntry(gw: string, id: string, q: CloudAccountQuota | null): Entry {
-  const e = { at: Date.now(), q };
-  sessionStorage.setItem(KEY + gw, JSON.stringify({ ...readCache(gw), [id]: e }));
-  return e;
+/** 隔 ms 跑一次, 页面在后台时跳过, 回到前台马上补一次。 */
+function useTicker(on: boolean, ms: number, run: () => void, deps: unknown[]): void {
+  useEffect(() => {
+    if (!on) return;
+    const tick = () => {
+      if (shown()) run();
+    };
+    const t = setInterval(tick, ms);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, ms, ...deps]);
 }
 
 export function useQuotaQueue(gw: string, order: string[], picked: string, visible: boolean) {
@@ -51,7 +54,7 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
 
   // 按侧栏顺序补齐过期的, 同时最多 CA_QUOTA_CONCURRENCY 个
   const sweep = async (alive: () => boolean) => {
-    const stale = orderRef.current.filter((id) => Date.now() - (cacheRef.current[id]?.at ?? 0) > CA_QUOTA_ALL_MS);
+    const stale = orderRef.current.filter((id) => cloudQuotaDue(cacheRef.current[id]?.at, Date.now(), false));
     let i = 0;
     const worker = async () => {
       while (alive() && i < stale.length) await fetchOne(stale[i++]!);
@@ -66,23 +69,30 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
   }, [gw]);
 
   const ready = order.length > 0;
+  const live = useRef(true);
   useEffect(() => {
     if (!gw || !ready || !visible) return;
-    let on = true;
-    void sweep(() => on);
-    const t = setInterval(() => void sweep(() => on), CA_QUOTA_ALL_MS);
+    live.current = true;
+    void sweep(() => live.current);
     return () => {
-      on = false;
-      clearInterval(t);
+      live.current = false;
     };
   }, [gw, ready, visible]);
+  useTicker(Boolean(gw && ready && visible), CA_QUOTA_POLL_MS, () => void sweep(() => live.current), [gw]);
 
-  // 选中的账号: 马上取一次, 之后每分钟
+  // 选中的账号: 马上取一次, 之后每 CA_QUOTA_POLL_MS
   useEffect(() => {
-    if (!gw || !picked || !visible) return;
-    void fetchOne(picked);
-    const t = setInterval(() => void fetchOne(picked), CA_QUOTA_POLL_MS);
-    return () => clearInterval(t);
+    if (gw && picked && visible) void fetchOne(picked);
+  }, [gw, picked, visible]);
+  useTicker(Boolean(gw && picked && visible), CA_QUOTA_POLL_MS, () => void fetchOne(picked), [gw, picked]);
+
+  // 失效 (#861): 发出或落定的是本接入列表里的账号就重取
+  useEffect(() => {
+    if (!gw || !visible) return;
+    return onQuotaStale((key) => {
+      const id = orderRef.current.find((x) => quotaKey(gw, x) === key) ?? (quotaKey(gw, picked) === key ? picked : "");
+      if (id) void fetchOne(id);
+    });
   }, [gw, picked, visible]);
 
   const quotas: Record<string, CloudAccountQuota | null> = Object.fromEntries(Object.entries(cache).map(([k, v]) => [k, v.q]));
@@ -90,17 +100,19 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
 }
 
 export type QuotaKey = { gw: string; id: string };
-const keyOf = (k: QuotaKey) => `${k.gw}/${k.id}`;
+const keyOf = (k: QuotaKey) => quotaKey(k.gw, k.id);
 
 /**
- * 群里接入窗口 (#653, 切点 ui.connect.quota): 跨网关的一批账号, 同侧栏一样按账号逐个取 (caAccountQuota), 共用 sessionStorage 缓存与并发上限;
- * 结果按 "网关/账号" 给, undefined 是还在读, null 是取不到。picked 先取, 之后每 CA_QUOTA_POLL_MS 刷一次。
+ * 群里接入窗口 (#653, 切点 ui.connect.quota) 与右栏 (ui.chat.rail.agent.quota): 跨网关的一批账号, 同侧栏一样按账号逐个取 (caAccountQuota), 共用缓存与并发上限;
+ * 结果按 "网关/账号" 给, undefined 是还在读, null 是取不到。picked 与 watch (右栏我接入的那几个) 算在看: 每 CA_QUOTA_POLL_MS 刷一次, 其余按协议 cloudQuotaDue 补; 失效时重取。
  */
-export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey): Record<string, CloudAccountQuota | null | undefined> {
+export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey, watch = false): Record<string, CloudAccountQuota | null | undefined> {
   const sig = keys.map(keyOf).join("|");
   const [cache, setCache] = useState<Record<string, Entry>>({});
   const cacheRef = useRef(cache);
   cacheRef.current = cache;
+  const keysRef = useRef(keys);
+  keysRef.current = keys;
   const inflight = useRef(new Set<string>());
   // 取到的结果按组件是否还在写回, 不按发起它的那次 effect: effect 重跑 (StrictMode, 账号列表变了) 时同一个账号还在路上, 新的一轮不再重发
   const mounted = useRef(true);
@@ -110,7 +122,7 @@ export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey): 
       mounted.current = false;
     };
   }, []);
-  const fetchOne = async (k: QuotaKey, _alive: () => boolean): Promise<void> => {
+  const fetchOne = async (k: QuotaKey): Promise<void> => {
     const key = keyOf(k);
     if (inflight.current.has(key)) return;
     inflight.current.add(key);
@@ -125,40 +137,42 @@ export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey): 
     const e = saveEntry(k.gw, k.id, q);
     if (mounted.current) setCache((m) => ({ ...m, [key]: e }));
   };
+  const on = useRef(true);
+  const sweep = async () => {
+    const stale = keysRef.current.filter((k) => cloudQuotaDue(cacheRef.current[keyOf(k)]?.at, Date.now(), watch));
+    let i = 0;
+    const worker = async () => {
+      while (on.current && i < stale.length) await fetchOne(stale[i++]!);
+    };
+    await Promise.all(Array.from({ length: CA_QUOTA_CONCURRENCY }, worker));
+  };
   useEffect(() => {
-    let on = true;
-    const alive = () => on;
+    on.current = true;
     const stored = Object.fromEntries(keys.flatMap((k) => (readCache(k.gw)[k.id] ? [[keyOf(k), readCache(k.gw)[k.id]!]] : [])));
     setCache((m) => ({ ...stored, ...m }));
     cacheRef.current = { ...stored, ...cacheRef.current };
-    const sweep = async () => {
-      const stale = keys.filter((k) => Date.now() - (cacheRef.current[keyOf(k)]?.at ?? 0) > CA_QUOTA_ALL_MS);
-      let i = 0;
-      const worker = async () => {
-        while (on && i < stale.length) await fetchOne(stale[i++]!, alive);
-      };
-      await Promise.all(Array.from({ length: CA_QUOTA_CONCURRENCY }, worker));
-    };
     void sweep();
-    const t = setInterval(() => void sweep(), CA_QUOTA_ALL_MS);
     return () => {
-      on = false;
-      clearInterval(t);
+      on.current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
+  useTicker(keys.length > 0, CA_QUOTA_POLL_MS, () => void sweep(), [sig, watch]);
   const pk = picked ? keyOf(picked) : "";
   useEffect(() => {
-    if (!picked) return;
-    let on = true;
-    const alive = () => on;
-    if (Date.now() - (cacheRef.current[pk]?.at ?? readCache(picked.gw)[picked.id]?.at ?? 0) > CA_QUOTA_POLL_MS) void fetchOne(picked, alive);
-    const t = setInterval(() => void fetchOne(picked, alive), CA_QUOTA_POLL_MS);
-    return () => {
-      on = false;
-      clearInterval(t);
-    };
+    if (picked && cloudQuotaDue(cacheRef.current[pk]?.at ?? readCache(picked.gw)[picked.id]?.at, Date.now(), true)) void fetchOne(picked);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pk]);
+  useTicker(Boolean(picked), CA_QUOTA_POLL_MS, () => picked && void fetchOne(picked), [pk]);
+  // 失效 (#861): 是这批里的账号就重取
+  useEffect(
+    () =>
+      onQuotaStale((key) => {
+        const k = [...keysRef.current, ...(picked ? [picked] : [])].find((x) => keyOf(x) === key);
+        if (k && shown()) void fetchOne(k);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pk],
+  );
   return Object.fromEntries(keys.map((k) => [keyOf(k), cache[keyOf(k)]?.q]));
 }

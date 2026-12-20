@@ -232,6 +232,7 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - `id` 是 @ 目标, 写进消息的 `mentions`。
 - `canMention`: 调用者 @ 它会不会触发 (令牌有 `listen` 权限且调用者在 `mention` 允许内)。@ 选择器可以只列 `canMention` 的, 在读提示列全部。
 - 不返回令牌前缀, 范围, 过滤器, `mention` 名单等颁发者私有设置。
+- `reach` (#861): 接了网关账号 (`target`) 且已接入的桥接 Agent 带网关连通 `CtxReach` = `{"ok", "at", "reason"?}`, 经切点 `agent.gateway.online` 取 (core 给空; 云 Agent 插件按最近一次对该网关的请求有没有拿到回应, 结论过了一半新鲜期 `CTX_REACH_FRESH_MS` 就探一次 `/health`, 同一网关同时只探一次; 账号路径上的 403 只记在该账号上, 写 "出口被上游拦了"); 只在内存, 不落库。两端右栏 / 成员页按协议 `ctxOnlineOf` 判: 在干活是 工作中, 长连在听或连通在新鲜期内是 在线 · 待命, 连不上离线并在次行写原因; 有桥接 Agent 时右栏开着每 `CTX_REACH_POLL_MS` (1 分钟) 重读本接口。
 - `polls` (#601): 本群定时巡群的云 Agent 只读名单 `CtxPollAgent` = `{"name", "sourceId", "product"?, "plugin"?}` (协议 `pollAgentView`), 成员拿不到群资料的 `agents`, 两端群资料 "群里的 Agent" 照它列成员视角的定时巡群, 在不在听另看 presence。不给 `keyId`, 可读群 `reads`, 任务 `task`, 触发器与活跃时间; 群关外接或关了 "显示云 Agent 正在监听" 也照给。名单里的字段变了 (加, 删, 改名, 换产品) 服务端给群成员推 `chat_sync` 让两端重拉, 只是报到或活跃时间变了不推给成员。
 
 ### 显示名

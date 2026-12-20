@@ -55,17 +55,18 @@ function whoOf(m: Message, mine: boolean): Who {
 }
 
 /** 外接令牌 Agent 的消息头像: 产品从本群在读列表查, 种类看消息来源上盖的, 规则同群资料的行 (botBrand); 主人设过图先用图。 */
-function CtxFace({ m, channel, name }: { m: Message; channel: string; name: string }) {
+function CtxFace({ m, channel, name, size }: { m: Message; channel: string; name: string; size: number }) {
   const bot = useChatBots(channel)?.find((b) => b.id === m.source.id);
   const featured = useFeatured(channel);
-  return <KitAvatar face={{ kind: "agent", brand: botBrand(bot?.product, sourceAgentKind(m.source) ?? bot?.kind, featured), photo: faces.sender(m.source.id)?.avatar }} name={name} size={CHAT_AVATAR_PX} />;
+  return <KitAvatar face={{ kind: "agent", brand: botBrand(bot?.product, sourceAgentKind(m.source) ?? bot?.kind, featured), photo: faces.sender(m.source.id)?.avatar }} name={name} size={size} />;
 }
 
 /**
  * 消息左边的头像 (仿 QQ): 点一下出资料卡 (头像, 名字, 身份, 本群发言与共同群, Agent 的可读群与下次触发, @TA / 复制名字 / Agent 设置);
  * 右键出头像自己的菜单, 不会被当成右键消息。
  */
-export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; name: string }) {
+// size: 内联对话里每段用小头像 (#861)
+export function SenderAvatar({ m, mine, name, size = CHAT_AVATAR_PX }: { m: Message; mine: boolean; name: string; size?: number }) {
   useFaces();
   const menu = useKitMenu();
   const [editing, setEditing] = useState(false);
@@ -81,13 +82,13 @@ export function SenderAvatar({ m, mine, name }: { m: Message; mine: boolean; nam
   const uid = faces.uidOf(m);
   const face0 =
     who.kind === "agent" ? (
-      <AgentFace sourceId={m.source.id} name={name} size={CHAT_AVATAR_PX} />
+      <AgentFace sourceId={m.source.id} name={name} size={size} />
     ) : m.source.type === CTX_SOURCE_TYPE && ch ? (
-      <CtxFace m={m} channel={ch} name={name} />
+      <CtxFace m={m} channel={ch} name={name} size={size} />
     ) : uid ? (
-      <PersonAvatar uid={uid} name={name} size={CHAT_AVATAR_PX} />
+      <PersonAvatar uid={uid} name={name} size={size} />
     ) : (
-      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={CHAT_AVATAR_PX} />
+      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={size} />
     );
   const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
   // 头像自己的菜单 (context-menu.md): 右键在指针处, 不会被当成右键消息

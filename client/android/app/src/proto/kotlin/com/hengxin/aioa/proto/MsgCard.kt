@@ -17,13 +17,20 @@ sealed interface MsgCardPart {
     data class Note(val danger: Boolean, val text: String) : MsgCardPart
 }
 
-data class MsgCard(val state: String, val parts: List<MsgCardPart>)
+// 一段对话 (#861): 我那条 (user) 与 Agent 每条回复 (assistant) 各一段; 旧卡片没有段, 照 parts 画
+data class MsgCardSeg(val id: String, val role: String, val who: String?, val at: Long?, val parts: List<MsgCardPart>) {
+    val user get() = role == MsgCards.USER
+}
+
+data class MsgCard(val state: String, val parts: List<MsgCardPart>, val segs: List<MsgCardSeg> = emptyList())
 
 object MsgCards {
     const val POINT = "ui.message.card"
     const val IMAGE = "image"
     const val RUNNING = "running"
     const val ERROR = "error"
+    const val USER = "user"
+    private val ROLES = setOf(USER, "assistant")
     private val STATES = setOf("going", "done", ERROR)
     private val STEP_STATUSES = setOf(RUNNING, "done", ERROR)
     private val URL = Regex("^(https?://|/(?!/))", RegexOption.IGNORE_CASE)
@@ -49,11 +56,18 @@ object MsgCards {
         else -> null
     }
 
-    /** 读 data.card: 形状不对给 null (退回普通消息), 认不出的部件丢掉。 */
+    private fun seg(s: JSONObject): MsgCardSeg? {
+        val id = str(s, "id") ?: return null
+        val role = str(s, "role")?.takeIf { it in ROLES } ?: return null
+        val parts = s.optJSONArray("parts") ?: return null
+        return MsgCardSeg(id, role, str(s.optJSONObject("who"), "name"), (s.opt("at") as? Number)?.toLong(), objs(parts).mapNotNull(::part))
+    }
+
+    /** 读 data.card: 形状不对给 null (退回普通消息), 认不出的部件与段丢掉。 */
     fun parse(o: JSONObject?): MsgCard? {
         val state = str(o, "state")?.takeIf { it in STATES } ?: return null
         val parts = o?.optJSONArray("parts") ?: return null
-        return MsgCard(state, objs(parts).mapNotNull(::part))
+        return MsgCard(state, objs(parts).mapNotNull(::part), objs(o?.optJSONArray("segs")).mapNotNull(::seg))
     }
 
     /** 折叠的操作组标题, 同 Web MsgCard.tsx。 */

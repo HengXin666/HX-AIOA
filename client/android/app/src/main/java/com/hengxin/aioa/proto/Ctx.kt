@@ -236,6 +236,8 @@ data class CtxChatBot(
     val joined: Boolean = true,
     // 模式 (#672, 同协议 CtxAgentMode): readonly / bridge / readwrite; 旧服务端没给时按能不能 @ 推
     val mode: String? = null,
+    // 桥接 Agent 的网关连通 (#861, 切点 agent.gateway.online), 判定看 GatewayOnline
+    val reach: CtxReach? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 

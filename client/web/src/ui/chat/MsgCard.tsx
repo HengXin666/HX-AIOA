@@ -1,6 +1,11 @@
-import type { MsgCard, MsgCardPart, MsgCardStep } from "@hx-aioa/protocol";
+import { msgCardSegs, type MsgCard, type MsgCardPart, type MsgCardSeg, type MsgCardStep } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
-import { KitFold, KitNotice } from "../kit";
+import { KitAvatar, KitFold, KitNotice } from "../kit";
+import { useUser } from "../../app/hooks";
+import { PersonAvatar } from "../people/PersonAvatar";
+import { CONV_AVATAR_PX } from "../chat-view";
+import { shortTime } from "../ChatList";
+import { ConvView, type ConvSeg } from "./ConvView";
 import { CloudMediaView } from "../cloudagent/Messages";
 import { MessageText } from "./MessageText";
 
@@ -40,13 +45,39 @@ function Part({ p }: { p: MsgCardPart }) {
   }
 }
 
+const Parts = ({ parts }: { parts: MsgCardPart[] }) => (
+  <div className="flex min-w-0 flex-col gap-2">
+    {parts.map((p, i) => (
+      <Part key={i} p={p} />
+    ))}
+  </div>
+);
+
+// 卡片分段 (#861): 我那段画我的头像, Agent 每段画它的品牌头像
+function useSegs(segs: MsgCardSeg[]): ConvSeg[] {
+  const me = useUser();
+  return segs.map((g) => {
+    const name = g.who?.name ?? (g.role === "user" ? "我" : "Agent");
+    const avatar = g.role === "user" && me ? <PersonAvatar uid={me.id} name={name} size={CONV_AVATAR_PX} /> : <KitAvatar face={{ kind: "agent", brand: name }} name={name} size={CONV_AVATAR_PX} />;
+    return { key: g.id, name, avatar, mine: g.role === "user", ...(g.at ? { time: shortTime(g.at) } : {}), body: <Parts parts={g.parts} /> };
+  });
+}
+
+function SegCard({ segs }: { segs: MsgCardSeg[] }) {
+  return (
+    <div className="mt-1.5 min-w-0">
+      <ConvView segs={useSegs(segs)} />
+    </div>
+  );
+}
+
 export function MsgCardView({ card }: { card: MsgCard }) {
+  const segs = msgCardSegs(card);
+  if (segs) return <SegCard segs={segs} />;
   if (!card.parts.length) return null;
   return (
-    <div className="mt-1.5 flex min-w-0 flex-col gap-2">
-      {card.parts.map((p, i) => (
-        <Part key={i} p={p} />
-      ))}
+    <div className="mt-1.5">
+      <Parts parts={card.parts} />
     </div>
   );
 }

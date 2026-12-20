@@ -35,7 +35,7 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { grantMode, mentionStatus } from "./grant-points";
+import { gatewayOnline, grantMode, mentionStatus } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { checkTarget, ctxRooms, ctxSees } from "./access";
@@ -118,12 +118,15 @@ async function chatBots(c: ReqCtx): Promise<Response> {
   // 没接入的只给颁发人看 (#661), 标未接入, 不进显示名排序
   const grants = roomGrants(c.core, channel, Date.now()).filter((g) => g.joined || g.uid === uid);
   const names = await roomBotNames(c.core, channel, grants.filter((g) => g.joined));
+  const now = Date.now();
+  // 网关连通 (#861) 各把并行取, 同一网关的探测由插件合并
+  const reach = new Map(await Promise.all(grants.filter((g) => g.joined && g.target).map(async (g) => [g.id, (await gatewayOnline(c.core, { grant: g, channel, now }).catch(() => ({}) as { reach?: undefined })).reach] as const)));
   for (const g of grants) {
     const u = c.core.users.get(g.uid)!;
     const joined = !!g.joined;
     const { mode } = await grantMode(c.core, g);
     const canMention = joined && mode !== "readonly" && ctxMentionAllows(g, uid);
-    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
+    bots.push({ id: ctxMention(g.id), name: names.get(g.id) ?? g.name, label: g.name, kind: g.kind, mode, ...(g.product ? { product: g.product } : {}), ...(g.target ? { target: g.target } : {}), ...(g.archive === false ? { archive: false } : {}), ...(reach.get(g.id) ? { reach: reach.get(g.id) } : {}), issuer: { id: u.id, name: u.display || u.name }, canMention, joined });
   }
   const polls = (c.core.chats.chat(channel)?.agents ?? []).map(pollAgentView);
   return json({ bots, polls, featured: featuredOf((await c.core.config.settings())[SETTING_CONNECT_FEATURED]) } satisfies CtxChatBots);

@@ -1,4 +1,4 @@
-import { AGENT_NOT_JOINED, CTX_AGENT_MODE_LABEL, CTX_WORK_LABEL, ctxWorkOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
+import { AGENT_NOT_JOINED, CTX_AGENT_MODE_LABEL, ctxOnlineOf, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, pollListening, PATH_CHAT_MENTION_STATUS, connectTargetPath, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -12,6 +12,8 @@ import { TargetChat } from "./connect/ConnectLive";
 import { keepWords } from "./Mentions";
 import { botBrand } from "./connect/connect-model";
 import { useRailQuota } from "./RailQuota";
+import { botOnline, onlineBadge, onlineNote } from "./rail-model";
+import { useReachPoll } from "./rail-online";
 
 // 等它来取时隔多久再问一次, 最多问几次 (#661); 只在消息还在屏上时问
 const POLL_MS = 4000;
@@ -132,7 +134,7 @@ export function AgentChat({ channel, bot, name, status, quote, onClose }: { chan
 
 /**
  * 切点 ui.chat.rail.agents (#661, 对标企业微信 / QQ 群成员栏里的机器人): 右栏成员段最前面列本群全部 Agent (定时巡群 + 外接令牌, 与 @ 候选同一批),
- * 头像, 显示名, 工作中 / 在线 / 离线 (出错与超时的桥接 Agent 不算工作中, #681), 模式标 只读 / 桥接 / 读写 (#672), 我接入但还没接入成功的标 "未接入" (协议 ctxBotTag); 点一行弹出临时对话 (AgentChat)。
+ * 头像, 显示名, 工作中 / 在线 · 待命 / 离线带原因 (协议 ctxOnlineOf, 桥接 Agent 按网关连通, #861), 模式标 只读 / 桥接 / 读写 (#672), 我接入但还没接入成功的标 "未接入" (协议 ctxBotTag); 点一行弹出临时对话 (AgentChat)。
  */
 export function RailAgents({ channel }: { channel: string }) {
   const bots = useChatBots(channel) ?? [];
@@ -140,14 +142,12 @@ export function RailAgents({ channel }: { channel: string }) {
   const featured = useFeatured(channel);
   const pres = usePresence(channel);
   const [open, setOpen] = useState<{ bot?: CtxChatBot; name: string } | null>(null);
-  const quota = useRailQuota(bots);
+  const quota = useRailQuota(bots, pres);
+  useReachPoll(channel, bots);
   if (!bots.length && !polls.length) return null;
-  const busy = new Set(pres.typing.filter((p) => ctxWorkOf(p, Date.now()).state === "working").map((p) => p.id));
-  const on = new Set(pres.listening.map((p) => p.id));
-  const live = (busyNow: boolean, onNow: boolean): KitBadge => (busyNow ? { text: CTX_WORK_LABEL.working, tone: "primary" } : onNow ? { text: "在线", tone: "success" } : { text: "离线" });
-  const badges = (b: CtxChatBot): KitBadge[] => {
-    return b.joined ? [live(busy.has(b.id), on.has(b.id)), { text: ctxBotTag(b) }] : [{ text: AGENT_NOT_JOINED }];
-  };
+  const now = Date.now();
+  const badges = (b: CtxChatBot): KitBadge[] => (b.joined ? [onlineBadge(botOnline(b, pres, now)), { text: ctxBotTag(b) }] : [{ text: AGENT_NOT_JOINED }]);
+  const sub = (b: CtxChatBot) => [`${kindTitle(b.kind)} · ${b.issuer.name} 接入`, b.joined ? onlineNote(botOnline(b, pres, now)) : ""].filter(Boolean).join(" · ");
   return (
     <>
       <KitRowGroup empty={false}>
@@ -158,7 +158,7 @@ export function RailAgents({ channel }: { channel: string }) {
             title={p.name}
             sub={keepWords(`${kindTitle("cloud-poll")} · 群主接入`)}
             media={<KitAvatar face={{ kind: "agent", brand: true, photo: faces.sender(p.sourceId)?.avatar }} name={p.name} size="sm" />}
-            badges={[live(false, pollListening(p, pres.listening)), { text: CTX_AGENT_MODE_LABEL.readwrite }]}
+            badges={[onlineBadge(ctxOnlineOf({ listening: pollListening(p, pres.listening) }, now)), { text: CTX_AGENT_MODE_LABEL.readwrite }]}
             onOpen={() => setOpen({ name: p.name })}
             attrs={{ "data-rail-agent": "poll" }}
           />
@@ -168,7 +168,7 @@ export function RailAgents({ channel }: { channel: string }) {
             key={b.id}
             size="sm"
             title={b.name}
-            sub={keepWords(`${kindTitle(b.kind)} · ${b.issuer.name} 接入`)}
+            sub={keepWords(sub(b))}
             facts={quota(b)}
             media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
             badges={badges(b)}

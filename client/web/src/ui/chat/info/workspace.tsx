@@ -1,4 +1,4 @@
-import { domainTarget, productName, type ChatMeta, type ChatWorkspace, type ManualPaste, type MappedAgent, type MappingHit, type MappingScope, type MappingStatus } from "@hx-aioa/protocol";
+import { ckptHuman, domainTarget, productName, type ChatMeta, type ChatWorkspace, type ManualPaste, type MappedAgent, type MappingHit, type MappingScope, type MappingStatus } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { FolderGit2, Pencil, RotateCcw, Unplug, X } from "lucide-react";
@@ -25,7 +25,6 @@ import {
   ownerGoneNote,
   PENDING_LINE,
   PENDING_NOTE,
-  phaseText,
   planText,
   RESET_NOTE,
   REVOKE_NOTE,
@@ -142,14 +141,16 @@ function Head({ ws, view, agents, name, onEdit }: { ws: Hit; view: WorkspaceView
 
 const ACT_LABEL: Record<WorkspaceAct, string> = { reset: "重置会话", revoke: "吊销" };
 
-/** 检查点一格: 阶段写中文, 后面是决定与多久前; 不画图标, 状态只看卡片头的胶囊。 */
-function ckptCell(c: NonNullable<MappedAgent["ckpt"]>): KitCell {
+/** 检查点一格: 协议 ckptHuman 翻成人话 (只有状态词的 start 不画), 后面是多久前; 不画图标, 状态只看卡片头的胶囊。 */
+function ckptCell(c: NonNullable<MappedAgent["ckpt"]>): KitCell | null {
+  const h = ckptHuman(c.phase, c.decision);
+  if (!h) return null;
   const at = Date.parse(c.at);
   return {
     label: "检查点",
     value: (
       <>
-        {phaseText(c.phase)}: {c.decision}
+        {h.label}: {h.text}
         {Number.isFinite(at) && <span className="text-muted-foreground"> · {ago(at)}</span>}
       </>
     ),
@@ -164,7 +165,7 @@ function AgentCard({ a, stale, acts, onAct }: { a: MappedAgent; stale: boolean; 
   const facts: KitCell[] = [
     ...(line ? [{ label: "用法", value: line }] : []),
     ...(plan ? [{ label: "计划", value: plan }] : []),
-    ...(a.ckpt ? [ckptCell(a.ckpt)] : []),
+    ...(a.ckpt ? [ckptCell(a.ckpt)].filter((x): x is KitCell => x !== null) : []),
     ...(a.branch ? [{ label: "分支", value: <span className="font-mono">{a.branch}</span> }] : []),
     ...(session ? [{ label: "会话", value: session, tone: a.session === "ready" ? ("default" as const) : ("warning" as const) }] : []),
     ...(a.last ? [{ label: "最后活动", value: ago(a.last) }] : []),

@@ -140,7 +140,12 @@ class CtxStore {
     this.set({});
   }
 
-  private async loadBots(channel: string): Promise<void> {
+  /** 右栏开着时重读本群在读 (#861 网关连通): 读到才换, 失败留着旧的。 */
+  refreshBots(channel: string): void {
+    if (this.rooms.has(channel) && !this.loading.has(channel)) void this.loadBots(channel, true);
+  }
+
+  private async loadBots(channel: string, keep = false): Promise<void> {
     this.loading.add(channel);
     try {
       const r = await api<CtxChatBots>(fill(PATH_CHAT_CTX, channel));
@@ -148,7 +153,7 @@ class CtxStore {
       // 旧服务端不带 featured 时按协议默认, 同安卓 CtxJson.featured
       this.shown = r?.featured ?? FEATURED_PRODUCTS;
     } catch {
-      this.rooms.set(channel, { bots: [], polls: [] });
+      if (!keep) this.rooms.set(channel, { bots: [], polls: [] });
     } finally {
       this.loading.delete(channel);
       this.set({});

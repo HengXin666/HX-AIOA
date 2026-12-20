@@ -98,9 +98,9 @@ fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentK
 
 /**
  * 成员栏里的 Agent (#661, 同 Web RailAgents): 群里全部, 与 @ 候选同一批: 定时巡群在前 (按名字认在听), 再是外接令牌 (没接入的只给接入人);
- * 状态按在听 / 处理中, 不收 @ 的另标只读 (AgentKinds.railTag)。listening 是在听的 id 与名字。
+ * 状态按在听 / 处理中 / 网关连通 (#861, GatewayOnline), 不收 @ 的另标只读 (AgentKinds.railTag)。listening 是在听的 id 与名字。
  */
-fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>, busy: Set<String>): List<com.hengxin.aioa.ui.chat.RailAgent> {
+fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>, busy: Set<String>, now: Long = System.currentTimeMillis()): List<com.hengxin.aioa.ui.chat.RailAgent> {
     val k = com.hengxin.aioa.proto.AgentKinds
     val polls = room.polls.map { p ->
         com.hengxin.aioa.ui.chat.RailAgent(
@@ -109,8 +109,11 @@ fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>,
         )
     }
     return polls + room.bots.map { b ->
+        // 桥接 Agent 按网关连通判在线 · 待命, 不通的次行带原因 (#861)
+        val o = com.hengxin.aioa.proto.GatewayOnline.of(b.id in busy, b.id in listening, b.reach, now)
+        val why = o.reason?.takeIf { b.joined && o.state == com.hengxin.aioa.proto.GatewayOnline.OFFLINE }
         com.hengxin.aioa.ui.chat.RailAgent(
-            b.id, b.name, k.railSub(b.kind, b.issuer.name), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, b.id in busy, b.id in listening),
+            b.id, b.name, listOfNotNull(k.railSub(b.kind, b.issuer.name), why).joinToString(" · "), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, o),
             com.hengxin.aioa.ui.groupinfo.botBrand(b.product, b.kind, room.featured, b.name, b.id), tag = k.railTag(b.joined, b.canMention, b.mode).takeIf { b.joined },
         )
     }

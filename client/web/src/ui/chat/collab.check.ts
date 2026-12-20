@@ -21,6 +21,22 @@ ok(quoteMention(msg("ctx:ctx_xm01", "小明的助手"), ME, agents)?.id === "ctx
 ok(quoteMention(msg("ctx:ctx_xm01", "小明的助手"), ME, agents)?.tag === "@小明的助手", "机器人名字用服务端给的来源名");
 ok(quoteMention(msg("agent:k1", "构建机器人"), ME, agents)?.id === "agent:k1", "定时巡群的云 Agent带 agent:<keyId>");
 ok(quoteMention(msg("probe:x", "主机探针"), ME, agents) === null, "插件与探针等来源不带");
+// 引用即补充 (#861): 沿引用链找到 @ 过的桥接 Agent, 引用引用也不断
+const CHAIN: Record<number, { from: string; mentions?: string[]; replySeq?: number }> = {
+  1: { from: "user:u_hx", mentions: ["ctx:hk"] },
+  2: { from: "ctx:hk", replySeq: 1 },
+  3: { from: "user:u_xm", replySeq: 2 },
+  4: { from: "user:u_hx", replySeq: 3 },
+  8: { from: "user:u_a", replySeq: 9 },
+  9: { from: "user:u_b", replySeq: 8 },
+};
+const chain = { get: (s: number) => CHAIN[s], name: (id: string) => (id === "ctx:hk" ? "Hark" : undefined) };
+const qc = (seq: number, id: string, name: string, by?: string) => quoteMention({ seq, ...msg(id, name, by) }, ME, agents, chain);
+ok(qc(1, "user:u_hx", "恒心", ME)?.id === "ctx:hk", "单层: 引用我 @ 它的那条带它");
+ok(qc(4, "user:u_hx", "恒心", ME)?.tag === "@Hark", "多层: 引用引用我补充的那条也带它");
+ok(qc(3, "user:u_xm", "小明", "u_xm")?.id === "ctx:hk", "引用别人的补充带它, 不带那人");
+ok(qc(2, "ctx:hk", "Hark 2")?.tag === "@Hark 2", "引用它的回复用消息上的来源名");
+ok(qc(8, "user:u_a", "阿", "u_a")?.id === "u_a", "成环不卡死, 照旧带那人");
 
 // 输入框里的 @: 可见, 可删, 换引用时换掉
 ok(swapQuoteTag("", null, "@小明的助手") === "@小明的助手 ", "引用时插到最前面");

@@ -6,6 +6,8 @@ export const NEAR_BOTTOM_PX = 80;
 export const CHAT_COLUMN = "mx-auto w-full max-w-4xl";
 // 消息行头像 (安卓 40dp, 电脑上收一点); ChatRow 头像列 w-9 与它同宽
 export const CHAT_AVATAR_PX = 36;
+// 内联对话 (#861) 每段前的小头像
+export const CONV_AVATAR_PX = 24;
 // 同一发送者这么久内连发只在第一条画头像与名字
 export const GROUP_GAP_MS = 5 * 60_000;
 

@@ -19,7 +19,6 @@ const MAX_SKEW_MS = 300_000;
 const PREVIEW_MAX = 300;
 const NO_TEXT = "(没有内容)";
 // 一回合几条回复并成一条时的分隔: 空一行, 像连着发的几段
-const TURN_SEP = "\n\n";
 
 type HookBody = {
   id?: string;
@@ -76,12 +75,12 @@ async function replyText(svc: CloudAgentService, gateway: string, sent: SentInpu
   return found?.text?.trim() || preview || NO_TEXT;
 }
 
-/** 桥接回发的首段 (#674): 这次回调时把 from 那次转发起它已写完的回复按顺序并成一条; 一条都对不上退回 replyText。cur 是并进去的最后一条 (盯梢的游标, #681), 不知道时为空。 */
-async function turnText(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ text: string; cur: string }> {
+/** 桥接回发 (#674 #861): 这次回调时 from 那次转发起它已写完的每条回复, 按顺序一条一段 (不再并成一条); 一条都对不上退回 replyText 一段。cur 是最后一段 (盯梢的游标, #681), 不知道时为空。 */
+async function turnTexts(svc: CloudAgentService, gateway: string, sent: SentInput, body: HookBody, from: string): Promise<{ texts: string[]; cur: string }> {
   const list = await listOf(svc, gateway, sent, body);
   const all = list ? turnReplies(list, from, sent.messageId, listId(list, str(body.messageId)) || undefined) : [];
-  if (all.length) return { text: all.map((m) => m.text.trim()).join(TURN_SEP), cur: all.at(-1)!.id };
-  return { text: await replyText(svc, gateway, sent, body), cur: watchCursor(list, str(body.messageId), sent.messageId) };
+  if (all.length) return { texts: all.map((m) => m.text.trim()), cur: all.at(-1)!.id };
+  return { texts: [await replyText(svc, gateway, sent, body)], cur: watchCursor(list, str(body.messageId), sent.messageId) };
 }
 
 /** 回复落定后转进绑定这个对话的群归档 (#641, 切点 agent.reply.archive); 对不上任何授权就什么都不发。 */
@@ -104,10 +103,14 @@ async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: Core, ga
   const status = str(body.status) || "done";
   const ok = status !== "error" && status !== "interrupted";
   const at: SentInput = { messageId: sent.message_id, agentId: sent.agent_id, accountId: sent.account_id ?? undefined, projectId: sent.project_id ?? undefined, text: sent.text };
-  const first = ok ? await turnText(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { text: str(body.error) || status, cur: "" };
+  const turn = ok ? await turnTexts(svc, gateway, at, body, core.ctx.store.bridgeFirst(row).mid) : { texts: [str(body.error) || status], cur: "" };
+  const [head = "", ...rest] = turn.texts;
+  const first = { text: head, cur: turn.cur };
   try {
     const hit = await core.ctx.bridged(gateway, sent.message_id, first.text, ok);
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
+    // 多段回复各发一条 (#861): 首段引用那条 @, 其余同盯梢的后续
+    for (const t of rest) if (!(await core.ctx.bridgeMore(gateway, sent.message_id, t))) return true;
     if (first.cur && hub.bridges && hub.ctx) await watchBridge(hub.bridges, hub.ctx, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now() });
     else await core.ctx.bridgeEnd(gateway, sent.message_id);
     return true;

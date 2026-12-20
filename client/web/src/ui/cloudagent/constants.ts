@@ -1,11 +1,12 @@
 // 云 Agent 网关整页 (#187) 的常量; 接口与轮询间隔以 protocol/src/v1/plugin-cloud-agent*.ts 为准
+import { CLOUD_QUOTA_STALE_MS, CLOUD_QUOTA_WATCH_MS } from "@hx-aioa/protocol";
 export const STORAGE_CA_GATEWAY = "aioa.cloudAgent.gateway";
 export const STORAGE_CA_ACCOUNT = "aioa.cloudAgent.account";
-// 页面开着时选中账号的额度刷新间隔 (打云端); 其它账号按 CA_QUOTA_ALL_MS 补
-export const CA_QUOTA_POLL_MS = 5 * 60_000;
+// 页面开着时在看的账号 (选中的, 右栏我接入的) 的额度刷新间隔 (打云端); 其它账号按 CA_QUOTA_ALL_MS 补; 两端同协议 (#861)
+export const CA_QUOTA_POLL_MS = CLOUD_QUOTA_WATCH_MS;
 // 进行中另由事件流的落定与发送触发重取, 定时只是兜底
 export const CA_RUNS_POLL_MS = 30_000;
-export const CA_QUOTA_ALL_MS = 15 * 60_000;
+export const CA_QUOTA_ALL_MS = CLOUD_QUOTA_STALE_MS;
 // 额度同时最多取几个账号 (每个都要经该账号的代理打上游)
 export const CA_QUOTA_CONCURRENCY = 2;
 // 会话里一次取多少条

@@ -199,6 +199,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 引用即 @ (#259): 回复别人时自动 @ 他 (可删), 外接机器人用 ctx:<id> 让回复触发它; 引用自己的不带, 单聊没有 @
     LaunchedEffect(room.replyTo?.id) {
         val m = room.replyTo?.let { gr.source[it.id] } ?: return@LaunchedEffect
+        // 引用即补充 (#861): 引用链 (最多 20 层) 里有外接 Agent 发的或 @ 它的, 带那个 Agent, 自己的与别人的补充都算
+        quoteChainTarget(g.messages, m.seq, ctxBots)?.let { if (!dm) mention(it); return@LaunchedEffect }
         val agent = meta?.agents?.firstOrNull { it.sourceId == m.sid }
         val token = quoteMention(m.sid, Me.uid, m.mine, agent?.let { Mentions.agent(it.keyId) }) ?: return@LaunchedEffect
         if (!dm) mention(targetOf(meta, members, m)?.takeIf { it.token == token } ?: quoteTarget(token, Names.of(m), m.sid, m.agentKind))

@@ -82,5 +82,114 @@
         }
       ]
     }
+  },
+  {
+    "name": "conv",
+    "title": "云 Agent 「Hark」回复了 \"帮我对比一下三家云的价格, 按 4 核 8G 算\":",
+    "summary": "云 Agent 「Hark」回复了 \"帮我对比一下三家云的价格, 按 4 核 8G 算\":\n好的, 我先查三家的官网价格。\n阿里云与腾讯云按月都在 200 元上下, 华为云稍贵。\n结论: 短期用选腾讯云, 长期包年选阿里云。\n2 步操作",
+    "card": {
+      "state": "done",
+      "parts": [
+        {
+          "type": "markdown",
+          "text": "好的, 我先查三家的官网价格。"
+        },
+        {
+          "type": "steps",
+          "steps": [
+            {
+              "name": "web_search",
+              "status": "done",
+              "summary": "阿里云 4 核 8G 价格"
+            },
+            {
+              "name": "web_search",
+              "status": "done",
+              "summary": "腾讯云 4 核 8G 价格"
+            }
+          ]
+        },
+        {
+          "type": "markdown",
+          "text": "阿里云与腾讯云按月都在 200 元上下, 华为云稍贵。"
+        },
+        {
+          "type": "markdown",
+          "text": "结论: 短期用选腾讯云, 长期包年选阿里云。"
+        }
+      ],
+      "segs": [
+        {
+          "id": "ask",
+          "role": "user",
+          "who": {
+            "name": "我"
+          },
+          "parts": [
+            {
+              "type": "markdown",
+              "text": "帮我对比一下三家云的价格, 按 4 核 8G 算"
+            }
+          ]
+        },
+        {
+          "id": "r1",
+          "role": "assistant",
+          "who": {
+            "name": "Hark"
+          },
+          "at": 1765000000000,
+          "parts": [
+            {
+              "type": "markdown",
+              "text": "好的, 我先查三家的官网价格。"
+            },
+            {
+              "type": "steps",
+              "steps": [
+                {
+                  "name": "web_search",
+                  "status": "done",
+                  "summary": "阿里云 4 核 8G 价格"
+                },
+                {
+                  "name": "web_search",
+                  "status": "done",
+                  "summary": "腾讯云 4 核 8G 价格"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "r2",
+          "role": "assistant",
+          "who": {
+            "name": "Hark"
+          },
+          "at": 1765000060000,
+          "parts": [
+            {
+              "type": "markdown",
+              "text": "阿里云与腾讯云按月都在 200 元上下, 华为云稍贵。"
+            }
+          ]
+        },
+        {
+          "id": "r3",
+          "role": "assistant",
+          "who": {
+            "name": "Hark"
+          },
+          "at": 1765000120000,
+          "parts": [
+            {
+              "type": "markdown",
+              "text": "结论: 短期用选腾讯云, 长期包年选阿里云。"
+            }
+          ]
+        }
+      ]
+    }
   }
 ]

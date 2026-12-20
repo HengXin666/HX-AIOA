@@ -20,6 +20,7 @@ import { Conversation } from "./Conversation";
 import { useGated } from "./gate";
 import { Gateways } from "./Gateways";
 import { useQuotaQueue } from "./quotaQueue";
+import { invalidateQuota } from "./quotaBus";
 import { useCloudStream } from "./stream";
 import { kitToast } from "../kit/feedback";
 import { err } from "./util";
@@ -118,6 +119,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     const done = (e.type === "message" && e.role !== "user") || (e.type === "delta" && e.done);
     const owner = done ? e.accountId || list?.accounts.find((a) => a.botId && a.botId === e.agentId)?.id : undefined;
     if (owner) setLive((m) => (m[owner]?.busy ? { ...m, [owner]: { ...m[owner]!, busy: false, text: undefined } } : m));
+    // 落定后上游记账有延迟, 隔一会儿再取一次额度 (#861)
+    if (owner && gw) invalidateQuota(gw, owner);
     events.emit(e);
     if (e.type === "message") loadRuns();
   });
@@ -309,8 +312,8 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
               onSession={setSession}
               back={layout === "narrow" ? () => pick("") : undefined}
               onInfo={wide ? undefined : () => setInfo(true)}
-              onSent={loadRuns}
-              onSettled={() => (loadRuns(), loadQuota(account.id))}
+              onSent={() => (loadRuns(), invalidateQuota(gw, account.id))}
+              onSettled={() => (loadRuns(), loadQuota(account.id), invalidateQuota(gw, account.id))}
               onRotate={() => rotateIp(account)}
             />
           ) : (

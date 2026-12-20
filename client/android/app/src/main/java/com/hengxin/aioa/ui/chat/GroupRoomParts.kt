@@ -28,6 +28,7 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.Who
 import com.hengxin.aioa.kit.isMe
 import com.hengxin.aioa.kit.pointerTap
+import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.link.NavCodec
 import com.hengxin.aioa.link.NavRouter
 import com.hengxin.aioa.proto.ServerFrame
@@ -39,6 +40,7 @@ import com.hengxin.aioa.ui.todo.TodoChips
 
 private const val MUTED = 0.65f
 private const val CODE_BG = 0.1f
+private val CONV_AVATAR = 24.dp
 
 /** 消息头像的品牌: 本群在读里查到的外接令牌按 botBrand (产品与单独展示清单), 其余 (令牌已结束, 定时巡群, 系统来源) 按名字认。 */
 internal fun ctxBrand(who: Who, bot: com.hengxin.aioa.proto.CtxChatBot?, featured: com.hengxin.aioa.proto.AgentFeatured?): com.hengxin.aioa.kit.AgentBrand? =
@@ -136,7 +138,13 @@ internal class GroupHandler(
             }
         }
         val m = gr.source[msg.id] ?: return null
-        return { fg: Color -> body(m, fg) }
+        val conv = gr.convOf[msg.id] ?: return { fg: Color -> body(m, fg) }
+        // 切点 ui.chat.message.fold-into-card (#861): 我 @ 桥接 Agent 的那条, 补充与它的回复一段一段画, 默认只露最新一段
+        return { fg: Color ->
+            Point(com.hengxin.aioa.proto.MsgConv.INTO_CARD_POINT) {
+                ConvView(conv.map { (c, x) -> ConvSeg(c.id, if (c.who.isMe) "我" else c.who.name, c.time, c.who.isMe, { avatar(c.who)(CONV_AVATAR) }) { body(x, fg) } }, fg)
+            }
+        }
     }
 }
 
@@ -161,7 +169,12 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
             progress != null -> ProgressCardView(progress, rememberNow())
             card != null -> {
                 MarkdownText(m.text.substringBefore('\n'), md)
-                MsgCardView(card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) })
+                MsgCardView(
+                    card, fg, { MarkdownText(it, md) }, { list -> MediaList(list.map { CaMedia(it.kind, it.name, it.url, it.mime, it.size) }) },
+                    // 分段卡片 (#861): 我那段是账号头像, Agent 段按名字认品牌
+                    segAvatar = { s -> if (s.user) SelfAvatar(CONV_AVATAR) else com.hengxin.aioa.kit.KitAvatar(s.who.orEmpty(), CONV_AVATAR, com.hengxin.aioa.kit.Face.Agent(com.hengxin.aioa.kit.brandOf(s.who.orEmpty(), ""))) },
+                    segTime = ::hhmm,
+                )
             }
             bundle != null -> Box(Modifier.pointerTap(onBundle)) { BundleCard(bundle) }
             m.feed != null -> { FeedBubble(m) {}; m.acts?.let { NoticeActs(it) } }

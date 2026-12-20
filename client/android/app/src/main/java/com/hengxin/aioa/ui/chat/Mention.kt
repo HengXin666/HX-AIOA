@@ -95,3 +95,12 @@ fun quoteTarget(token: String, label: String, sid: String?, agentKind: String? =
     val kind = AgentKinds.mentionKind(AgentKinds.sourceKind(if (ctx) AgentKinds.SOURCE_CTX else AgentKinds.SOURCE_AGENT, agentKind))
     return MentionTarget(token, label, AgentKinds.label(kind), kind, sid = sid)
 }
+
+/** 引用即补充 (#861, 同 Web quote-chain.ts): 沿引用链找桥接 Agent (MsgConv.chainAgent), 候选里有就用候选, 否则按它发过的消息上的名字; 没有给 null。 */
+fun quoteChainTarget(msgs: List<com.hengxin.aioa.proto.ServerFrame.Msg>, seq: Long, bots: List<com.hengxin.aioa.proto.CtxChatBot>): MentionTarget? {
+    val bySeq = msgs.associateBy { it.seq }
+    val via = com.hengxin.aioa.proto.MsgConv.chainAgent(seq, { s -> bySeq[s]?.takeIf { it.deleted == null }?.let { com.hengxin.aioa.proto.ChainMsg(it.sid ?: it.src, it.mentions, it.reply?.seq) } }) ?: return null
+    com.hengxin.aioa.ui.ctx.botTargets(bots).firstOrNull { it.token == via }?.let { return it }
+    val said = msgs.lastOrNull { it.sid == via } ?: return null
+    return quoteTarget(via, Names.of(said), via, said.agentKind)
+}

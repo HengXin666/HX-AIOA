@@ -21,6 +21,7 @@ import { PendingFile } from "./chat/PendingFile";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
+import { BridgeConv, type ConvItem } from "./chat/BridgeConv";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
 
@@ -36,7 +37,8 @@ export type MessageActions = {
 // role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
 // picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)
 export type PickTarget = { channel: string; title: string };
-type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[] };
+// conv: 这条是桥接回合的锚点时整段对话 (#861, 协议 bridgeConvs), 气泡里画对话不画正文与引用
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; conv?: ConvItem[] };
 
 const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => kitToast.error(e.message));
 
@@ -53,7 +55,7 @@ function jump(seq: number): void {
   el.scrollIntoView({ block: "center" });
 }
 
-export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks }: Props) {
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, conv }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   // @ 按 mentions 对应的名字整段高亮 (#661), 自己发的 @ 了外接 Agent 时下面给投递状态
@@ -114,6 +116,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
         </>
       }
       quote={
+        !conv &&
         m.reply && (
           <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
             <span className="truncate font-medium">{m.reply.src}</span>
@@ -147,7 +150,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={card ? d!.title : text} names={mentionNames} />}
+      {conv ? <BridgeConv items={conv} /> : progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={card ? d!.title : text} names={mentionNames} />}
       {card && <MsgCardView card={card} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">

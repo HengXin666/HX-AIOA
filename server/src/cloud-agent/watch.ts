@@ -115,7 +115,7 @@ export async function syncRun(svc: CloudAgentService, core: Core, r: RunRow, opt
   const run = collectRun(list, r.message_id, hook?.messageId);
   const shown = runShown(core, svc.uid, r.message_id);
   const quote = r.text.slice(0, QUOTE_MAX);
-  const base = { messages: run, who: r.agent_name || r.agent_id || "云端", quote };
+  const base = { messages: run, who: r.agent_name || r.agent_id || "云端", quote, ask: r.text };
   const failed = hook && hook.status !== "done" ? hook : undefined;
   const finalBefore = r.status !== "running";
   let state: MsgCardState = "going";

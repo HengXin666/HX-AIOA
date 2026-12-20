@@ -300,5 +300,182 @@
         }
       ]
     }
+  },
+  {
+    "name": "只有状态词的检查点",
+    "card": {
+      "issue": 861,
+      "title": "进度展示改成看得懂的",
+      "url": "https://github.com/HengXin666/HX-AIOA/issues/861",
+      "agent": "Codex",
+      "state": "working",
+      "origin": "group",
+      "step": {
+        "done": 1,
+        "total": 3,
+        "title": "观测页支持部分移除"
+      },
+      "ckpt": {
+        "phase": "step",
+        "text": "start",
+        "at": 1765499940000
+      },
+      "at": 1765500000000
+    },
+    "face": {
+      "prefix": "#861 ",
+      "title": "进度展示改成看得懂的",
+      "state": {
+        "label": "在做",
+        "tone": "primary"
+      },
+      "series": 3,
+      "plan": {
+        "i": 1,
+        "n": 3,
+        "step": "观测页支持部分移除"
+      },
+      "facts": [],
+      "links": [
+        {
+          "label": "Issue #861",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/861"
+        }
+      ]
+    }
+  },
+  {
+    "name": "上一步与最近动作",
+    "card": {
+      "issue": 861,
+      "title": "进度展示改成看得懂的",
+      "url": "https://github.com/HengXin666/HX-AIOA/issues/861",
+      "agent": "Codex",
+      "state": "working",
+      "origin": "group",
+      "step": {
+        "done": 2,
+        "total": 4,
+        "title": "进度卡写成人话"
+      },
+      "branch": "hxoa/codex-861-progress",
+      "ckpt": {
+        "phase": "step",
+        "text": "活动解析补上 steps",
+        "at": 1765499880000
+      },
+      "prev": {
+        "title": "读出 hxoad 的进度字段",
+        "note": "活动解析补上 steps"
+      },
+      "act": {
+        "text": "跑了 pnpm -C client/web build",
+        "note": "通过 · 38 秒",
+        "ok": true,
+        "at": 1765499970000
+      },
+      "at": 1765500000000
+    },
+    "face": {
+      "prefix": "#861 ",
+      "title": "进度展示改成看得懂的",
+      "state": {
+        "label": "在做",
+        "tone": "primary"
+      },
+      "series": 3,
+      "plan": {
+        "i": 2,
+        "n": 4,
+        "step": "进度卡写成人话"
+      },
+      "ckpt": {
+        "label": "上一步",
+        "text": "读出 hxoad 的进度字段",
+        "note": "活动解析补上 steps"
+      },
+      "now": {
+        "label": "最近",
+        "text": "跑了 pnpm -C client/web build",
+        "note": "通过 · 38 秒",
+        "time": {
+          "at": 1765499970000,
+          "fmt": "ago"
+        }
+      },
+      "facts": [
+        {
+          "label": "分支",
+          "value": "hxoa/codex-861-progress"
+        }
+      ],
+      "links": [
+        {
+          "label": "Issue #861",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/861"
+        }
+      ]
+    }
+  },
+  {
+    "name": "最近命令失败",
+    "card": {
+      "issue": 861,
+      "title": "进度展示改成看得懂的",
+      "url": "https://github.com/HengXin666/HX-AIOA/issues/861",
+      "agent": "Claude",
+      "state": "working",
+      "origin": "group",
+      "step": {
+        "done": 3,
+        "total": 4,
+        "title": "侧栏议题展开运行中 Agent"
+      },
+      "prev": {
+        "title": "进度卡写成人话"
+      },
+      "act": {
+        "text": "跑了 node --import tsx src/ui/shell/topic-agents.check.ts",
+        "note": "失败 · 2 秒",
+        "ok": false,
+        "at": 1765499990000
+      },
+      "at": 1765500000000
+    },
+    "face": {
+      "prefix": "#861 ",
+      "title": "进度展示改成看得懂的",
+      "state": {
+        "label": "在做",
+        "tone": "primary"
+      },
+      "series": 0,
+      "plan": {
+        "i": 3,
+        "n": 4,
+        "step": "侧栏议题展开运行中 Agent"
+      },
+      "ckpt": {
+        "label": "上一步",
+        "text": "进度卡写成人话"
+      },
+      "now": {
+        "label": "最近",
+        "text": "跑了 node --import tsx src/ui/shell/topic-agents.check.ts",
+        "note": "失败 · 2 秒",
+        "tone": "warning",
+        "time": {
+          "at": 1765499990000,
+          "fmt": "ago"
+        }
+      },
+      "facts": [],
+      "links": [
+        {
+          "label": "Issue #861",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/861"
+        }
+      ]
+    }
   }
 ]

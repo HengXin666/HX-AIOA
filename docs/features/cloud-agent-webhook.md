@@ -108,7 +108,8 @@ AIOA 侧: Hub 代理 `GET /api/v1/cloud-agent/gateways/{接入}/media?accountId=
 - 一轮 = 发出的那条用户消息之后, 下一条用户消息之前的全部 `assistant` 消息 (按 `createdAt`); 发出那条不在这页时用回调的 `messageId` 定位。切点 `hengxin666.cloud-agent.run.collect`, 默认实现 `collectRun` (`server/src/cloud-agent/render.ts`)。
 - 用到的消息字段: `text` 与 `blocks` 里的正文 (`markdown`), 工具调用 (`tool`: `name` / `status` / `summary`, 相邻的并成一组 "N 步操作"), 出错 (`error`); `media` / `artifacts` (图片与文件, 地址经第 8 节的 Hub 代理); 进行中的工具或状态 (`jobStatus` / `status` 块) 判断这一轮回完没有 (`runSettled`)。
 - 画成协议 `MsgCard` (`protocol/src/v1/chat-ext.ts`, 切点 `hengxin666.cloud-agent.run.render`), 同一轮用同一个去重键原地更新那条群消息 (切点 `run.push`), 只在第一次落定时响铃, 之后补来的内容静默更新; 回调漏了或提前到, 由定时跟进 (`run.follow`) 再取。两端画法: Web `client/web/src/ui/chat/MsgCard.tsx`, 安卓 `ui/chat/MsgCardView.kt`, 切点 `ui.message.card`。
-- 桥接回群 (#672 #681): 首段发回后从回调那条起盯梢, 后续回复陆续发群。
+- 分段 (#861): 卡片另带 `segs` (`MsgCardSeg`: `id`, `role` user / assistant, `who.name`, `at`, `parts`), 第一段是发出的那条 (我), 之后 Agent 每条回复一段, 不再并成一段; 两端画成一段对话, 默认只露最新一段 (切点 `ui.message.card.fold`); 平铺的 `parts` 照旧给旧客户端, 段与平铺合起来超过 64KB 时只留段。
+- 桥接回群 (#672 #681 #861): 回调时已写完的每条回复各发一条 (首段引用那条 @, 其余同盯梢的后续), 不再并成一条; 之后从最后一条起盯梢, 后续回复陆续发群; 群里由客户端并成一段对话 (切点 `ui.chat.message.fold-into-card`)。
 
 已知的上游问题与 AIOA 的兜底:
 

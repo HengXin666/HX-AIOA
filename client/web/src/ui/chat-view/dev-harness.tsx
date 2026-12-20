@@ -31,7 +31,7 @@ import CARD_IMG from "../../../../../protocol/fixtures/msg-card/orange-cat.png?u
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
 // 进度卡 (#636): &progress 四张派活进度卡
-// 聚合卡片 (#685): &card 云 Agent 通知群里两张完成推送卡片 (正在回复, 回完), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
+// 聚合卡片 (#685): &card 云 Agent 通知群里三张完成推送卡片 (正在回复, 回完, 分段的一段对话 #861), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
@@ -94,7 +94,7 @@ const ALBUM_HUES = ["%23e0a33a", "%2322c55e", "%23ef4444", "%23a855f7", "%2306b6
 if (Q.has("album")) MESSAGES.push(...ALBUM_HUES.map((_, i) => ev([lin, xm, me][i % 3]!, "", 2 - i * 0.2, { data: { title: "截图", severity: "info", file: { id: `p${i}`, name: `截图-${i + 1}.png`, size: 180_000 + i * 1000, mime: "image/png" } } })));
 // &progress (#636): 派活进度卡, 同安卓截图的三张样例
 if (Q.has("progress")) {
-  // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 在做, Claude Code 卡点, Hark 对话里派的
+  // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 上一步与最近动作 (#861), Claude Code 卡点, Hark 对话里派的
   const who = { Codex: src("ctx:g-codex", "Codex", "ctx"), "Claude Code": src("ctx:g-claude", "Claude Code", "ctx"), Hark: src("ctx:g-hark", "Hark", "ctx") } as Record<string, { id: string; name: string }>;
   const fx = (name: string) => (PROGRESS_FX as { name: string; card: { agent: string; at: number } }[]).find((x) => x.name === name)!.card;
   const card = (name: string, at: number) => {
@@ -103,13 +103,26 @@ if (Q.has("progress")) {
     const shifted = JSON.parse(JSON.stringify(c), (k, v) => (k === "at" && typeof v === "number" ? v + d : v));
     return ev(who[c.agent]!, "", at, { data: { title: "进度卡", severity: "info", progress: shifted } });
   };
-  MESSAGES.push(card("在做", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
+  MESSAGES.push(card("上一步与最近动作", 2.5), card("卡点与检查点不同", 1.5), card("Hark 对话里派的", 1));
 }
 // &card (#685): 云 Agent 的完成推送卡片, Hub 代理的图片由下面的 fetch 回样例图
 if (Q.has("card")) {
   const ca = src("system:cloud-agent", "云 Agent");
   const open = { to: "plugin", plugin: "hengxin666.cloud-agent", path: ["gw1", "a1", "p1"] };
   for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
+}
+// &conv (#861, 同安卓 MsgCardShotTest 的 11-conv): 我 @ 桥接的 Grok, 它分段回复, 林引用它的回复补充, 我引用林的补充再补充: 并成一段对话, 默认只露最新一段
+if (Q.has("conv")) {
+  const grok = src("ctx:ctx_grok", "Grok", "ctx");
+  const G = ["ctx:ctx_grok"];
+  const ref = (m: { seq: number; id: string; data: { title: string } }, who: string) => ({ reply: { seq: m.seq, id: m.id, src: who, text: m.data.title } });
+  const ask = ev(me, "@Grok 帮我看下内联对话为什么不折叠", 3, { mentions: G });
+  const r1 = ev(grok, "看了: 整轮回复被合成了一条, 卡片也没有分段。", 2.6, ref(ask, "HX"));
+  const r2 = ev(grok, "我把每条回复拆成一段, 默认只露最新一段, 点开看全部。", 2.4);
+  const s1 = ev(lin, "@Grok 顺便把回复者的头像也带上", 2.2, { mentions: G, ...ref(r2, "Grok") });
+  const s2 = ev(me, "@Grok 引用引用也要算补充", 2, { mentions: G, ...ref(s1, "林") });
+  const r3 = ev(grok, "好, 每段都带头像; 引用链最多沿 20 层找回这一回合。", 1.6, ref(s2, "HX"));
+  MESSAGES.push(ask, r1, r2, s1, s2, r3);
 }
 // &mention (#661 #672, 同安卓 MentionShotTest): 我接入的 Grok 与 Hark 接了网关账号, 是桥接 (进候选, @ 经网关转给它, 回复发回群); Claude Code (小明, 离线) 与 Codex (小红) 收 @; 我接入还没接入成功的 Gemini;
 // 我 @ 它们的消息下面有投递状态 (Grok 已送达, Codex 读不到这条, Claude Code 等它来取), 点开是临时对话

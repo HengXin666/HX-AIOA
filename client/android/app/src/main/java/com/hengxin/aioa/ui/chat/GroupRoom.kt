@@ -89,6 +89,8 @@ internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>
 internal class GroupRoom(val room: ChatRoomState) {
     val source = mutableStateMapOf<String, ServerFrame.Msg>()
     val pendingOf = mutableStateMapOf<String, Pending>()
+    // 桥接对话 (#861, 切点 ui.chat.message.fold-into-card): 锚点那条的显示 id -> 整段 (气泡与原消息), 其余几条不单独显示
+    val convOf = mutableStateMapOf<String, List<Pair<ChatMsg, ServerFrame.Msg>>>()
     // cid -> 本地气泡 id, 与反查
     private val alias = mutableMapOf<String, String>()
     private val claimed = mutableMapOf<String, String>()
@@ -105,12 +107,21 @@ internal class GroupRoom(val room: ChatRoomState) {
         val out = ArrayList<ChatMsg>(list.size + pending.size)
         var prev: Long? = null
         val next = HashMap<String, ServerFrame.Msg>()
+        val folded = com.hengxin.aioa.proto.MsgConv.bridgeConvs(list.map { com.hengxin.aioa.proto.ConvMsg(it.seq, it.ts, it.mine, it.sid ?: it.src, it.mentions, it.reply?.seq, it.deleted != null) })
+        val bySeq = list.associateBy { it.seq }
+        val convs = HashMap<String, List<Pair<ChatMsg, ServerFrame.Msg>>>()
         list.forEach { m ->
+            if (m.seq in folded.hidden) return@forEach
             val id = roomId(m, alias)
             next[id] = m
-            out += toMsg(m, id, me, look, dividerOf(m.ts, prev, now))
+            val conv = folded.convs[m.seq]?.mapNotNull { s -> bySeq[s]?.let { x -> toMsg(x, roomId(x, alias), me, look, "") to x } }
+            if (conv != null) convs[id] = conv
+            // 锚点的气泡里画整段对话, 不再画引用
+            out += toMsg(m, id, me, look, dividerOf(m.ts, prev, now)).let { if (conv != null) it.copy(replyTo = null, quote = null) else it }
             prev = m.ts
         }
+        convOf.keys.filter { it !in convs }.forEach { convOf.remove(it) }
+        convs.forEach { (k, v) -> if (convOf[k] != v) convOf[k] = v }
         // 回执和本地那行同时在的一瞬间只留回执
         val sent = list.mapNotNullTo(HashSet()) { it.cid }
         val waiting = HashMap<String, Pending>()

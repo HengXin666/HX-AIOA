@@ -10,6 +10,7 @@ import { AccountAvatar } from "../../cloudagent/Avatar";
 import { Conversation } from "../../cloudagent/Conversation";
 import { caEvents } from "../../cloudagent/liveSync";
 import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
+import { invalidateQuota } from "../../cloudagent/quotaBus";
 import { useCloudStream } from "../../cloudagent/stream";
 
 // 等待接入时每隔多久重读授权, 账号忙闲与接入对话 (#647 #653): 只给进度用, 对话本身由插件的对话组件自己读与收实时事件
@@ -176,8 +177,8 @@ export function ConnectLive({ grant, pick, joinedAt, onOpen }: { grant: CtxGrant
             stream={stream}
             session={session}
             onSession={setSession}
-            onSent={() => void caRuns(target.gateway).then(setRuns, () => undefined)}
-            onSettled={() => void caRuns(target.gateway).then(setRuns, () => undefined)}
+            onSent={() => (void caRuns(target.gateway).then(setRuns, () => undefined), invalidateQuota(target.gateway, target.accountId ?? ""))}
+            onSettled={() => (void caRuns(target.gateway).then(setRuns, () => undefined), invalidateQuota(target.gateway, target.accountId ?? ""))}
             onRotate={async () => void (target.accountId && (await caRotateProxy(target.gateway, target.accountId)))}
           />
         )}
@@ -223,8 +224,8 @@ export function TargetChat({ target, onAccount }: { target: NonNullable<CtxGrant
       stream={stream}
       session={session}
       onSession={setSession}
-      onSent={reload}
-      onSettled={reload}
+      onSent={() => (reload(), invalidateQuota(target.gateway, target.accountId ?? ""))}
+      onSettled={() => (reload(), invalidateQuota(target.gateway, target.accountId ?? ""))}
       onRotate={async () => void (target.accountId && (await caRotateProxy(target.gateway, target.accountId)))}
     />
   );

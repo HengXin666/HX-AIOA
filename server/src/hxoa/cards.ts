@@ -2,10 +2,12 @@ import {
   CTX_SOURCE_TYPE,
   PROGRESS_DEDUPE_PREFIX,
   PROGRESS_THROTTLE_MS,
+  ckptHuman,
   closesIssues,
   ctxSourceId,
   issueOfBranch,
   issueOfText,
+  laneDigest,
   progressText,
   sameCard,
   sessionViaOf,
@@ -16,6 +18,7 @@ import {
   type MappingStatus,
   type ProgressAgentEvent,
   type ProgressCard,
+  type ProgressDigest,
   type ProgressEvent,
   type SourceRef,
 } from "@hx-aioa/protocol";
@@ -29,8 +32,8 @@ import type { HxoaHub } from "./plugin";
 
 const CARD_ID_PREFIX = "card_";
 
-// Agent 的一次进度: 群工作区状态的一行, 加上 activity 才有的当前步骤标题与卡点; ws 用来核对 Hark 的群映射的是不是这个工作区
-export type AgentObs = MappedAgent & { ws: string; stepTitle?: string; blocker?: string };
+// Agent 的一次进度: 群工作区状态的一行, 加上 activity 才有的人话进度 (切点 workspace.progress.digest) 与卡点; ws 用来核对 Hark 的群映射的是不是这个工作区
+export type AgentObs = MappedAgent & { ws: string; stepTitle?: string; blocker?: string; digest?: ProgressDigest };
 
 async function sourceOf(core: Core, row: CardRow): Promise<SourceRef> {
   const g = core.ctx.store.grant(row.grant);
@@ -77,12 +80,17 @@ export async function applyCard(core: Core, hub: HxoaHub, row: CardRow, event: P
 /** 一行进度换成卡片事件; 派活之前的检查点不算 (那是上一件活的)。 */
 function agentEvent(a: AgentObs, since: number, now: number): ProgressAgentEvent {
   const ckAt = a.ckpt ? Date.parse(a.ckpt.at) : NaN;
-  const ckpt = a.ckpt && Number.isFinite(ckAt) && ckAt >= since ? { phase: a.ckpt.phase, text: a.ckpt.decision, at: ckAt } : undefined;
+  // 只有状态词的检查点 (hxoa step a5 start) 不进卡片
+  const ckpt = a.ckpt && Number.isFinite(ckAt) && ckAt >= since && ckptHuman(a.ckpt.phase, a.ckpt.decision) ? { phase: a.ckpt.phase, text: a.ckpt.decision, at: ckAt } : undefined;
+  const d = a.digest;
+  const step = d?.step ?? (a.planTotal ? { done: a.planStep ?? 0, total: a.planTotal, ...(a.stepTitle ? { title: a.stepTitle } : {}) } : undefined);
   return {
     kind: "agent",
     at: now,
     ...(a.state === "working" ? { working: true } : {}),
-    ...(a.planTotal ? { step: { done: a.planStep ?? 0, total: a.planTotal, ...(a.stepTitle ? { title: a.stepTitle } : {}) } } : {}),
+    ...(step ? { step } : {}),
+    ...(d?.prev ? { prev: d.prev } : {}),
+    ...(d?.act && d.act.at >= since ? { act: d.act } : {}),
     ...(ckpt ? { ckpt } : {}),
     ...(a.branch ? { branch: a.branch } : {}),
     ...(a.blocker ? { blocker: a.blocker } : {}),
@@ -112,13 +120,14 @@ export async function observeAgents(core: Core, hub: HxoaHub, conn: string, obs:
   }
 }
 
-/** 轮询的群工作区状态加上 activity: 当前步骤标题取计划里正在做的那步, 卡点取 hxoa 还开着的第一条 attention。 */
+/** 轮询的群工作区状态加上 activity: 人话进度经切点 workspace.progress.digest (core: laneDigest), 卡点取 hxoa 还开着的第一条 attention。 */
 export function obsOfStatus(m: Mapping, s: MappingStatus, act: HxoaActivity | null): AgentObs[] {
   return s.agents.map((a) => {
     const lane = act?.agents.filter((l) => l.tok === a.tok && l.ws === m.ws).sort((x, y) => Date.parse(y.last) - Date.parse(x.last))[0];
     const title = lane?.plan?.steps[Math.min(lane.plan.done, lane.plan.steps.length - 1)];
     const blocker = lane?.attention[0]?.text;
-    return { ...a, ws: m.ws, ...(title ? { stepTitle: title } : {}), ...(blocker ? { blocker } : {}) };
+    const digest = lane ? laneDigest(lane) : undefined;
+    return { ...a, ws: m.ws, ...(title ? { stepTitle: title } : {}), ...(blocker ? { blocker } : {}), ...(digest ? { digest } : {}) };
   });
 }
 

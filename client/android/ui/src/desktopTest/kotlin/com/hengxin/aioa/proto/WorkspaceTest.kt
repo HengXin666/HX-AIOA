@@ -92,7 +92,7 @@ class WorkspaceTest {
     @Test
     fun 行的文字() {
         val a = WorkspaceDecode.chat(JSONObject(chatJson)).status!!.agents[0]
-        assertEquals(listOf("第 2/5 步 · verify 单测过", "hxoa/oa_2-612-p6 · 第 2 轮"), Workspace.agentLines(a, false, 1765500090000))
+        assertEquals(listOf("第 2/5 步 · 验证: 单测过", "hxoa/oa_2-612-p6 · 第 2 轮"), Workspace.agentLines(a, false, 1765500090000))
         assertEquals(emptyList(), Workspace.agentLines(MappedAgent("t", "x", "idle"), false, 0), "不是经映射接入又没进度: 没有次行")
         assertEquals(listOf("第 1 轮"), Workspace.agentLines(MappedAgent("t", "x", "idle", grant = "g"), false, 0), "经映射接入没派过活也写第几轮")
         assertEquals("离线前: 在做 · 2 分钟前", Workspace.staleLine(a, 1765500090000 + 2 * 60_000))

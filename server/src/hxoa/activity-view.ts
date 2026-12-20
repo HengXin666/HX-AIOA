@@ -1,4 +1,4 @@
-import { HXOA_KIND_ADMIN, VIEW_CARD_STATE, hxoaAgentName, viewSeriesOf, hxoaPlanNext, type HxoaActivity, type HxoaAgentActivity, type HxoaAttn, type HxoaAttnKind, type HxoaOp, type PluginView, type ViewAttnRow, type ViewCard, type ViewCardState, type ViewLine, type ViewNode, type ViewRailItem, type ViewTone } from "@hx-aioa/protocol";
+import { HXOA_KIND_ADMIN, VIEW_CARD_STATE, ckptHuman, hxoaAgentName, viewSeriesOf, hxoaPlanNext, type HxoaActivity, type HxoaAgentActivity, type HxoaAttn, type HxoaAttnKind, type HxoaOp, type PluginView, type ViewAttnRow, type ViewCard, type ViewCardState, type ViewLine, type ViewNode, type ViewRailItem, type ViewTone } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { HxoaDown, HXOA_OLD_CODE, seenBase, type HxoaConnRow, type HxoaSeen, type HxoaService } from "./service";
 import { downFor, STUCK_MS } from "./watch";
@@ -134,6 +134,8 @@ export function agentCard(conn: string, a: HxoaAgentActivity, at: Clock, local: 
   const parts = [f.ckpts && `${f.ckpts} 检查点`, f.fails && `${f.fails} 失败`, f.writes && `${f.writes} 改动`].filter(Boolean);
   const next = a.plan ? hxoaPlanNext(a.plan) : null;
   const c = a.ckpt;
+  // 只有状态词的检查点 (hxoa step a5 start) 不画, 阶段写中文 (#861)
+  const ch = c ? ckptHuman(c.phase, c.decision) : null;
   const err = errLine(a, at);
   const unseen = parts.length > 0 || openAttn(a, s).some((x) => ATTN[x.kind].event);
   const detail: ViewNode[] = [ui.rail(a.recent.slice(0, TIMELINE).map((r, i) => railItem(r, i, at, s)), { empty: "还没有操作" })];
@@ -145,7 +147,7 @@ export function agentCard(conn: string, a: HxoaAgentActivity, at: Clock, local: 
     ...(parts.length ? { fresh: ui.badge(`新 ${parts.join(" · ")}`, f.fails ? "danger" : "primary") } : {}),
     series: viewSeriesOf(a.id),
     ...(a.plan && a.plan.steps.length ? { plan: { i: a.plan.done, n: a.plan.steps.length, step: clip(next ?? "计划已全部完成", 80) } } : {}),
-    ...(c ? { ckpt: { label: clip(c.phase, 24), text: clip(c.decision), ...(c.result ? { note: clip(c.result, 60) } : {}), time: ui.time(at(c.at), "ago") } } : {}),
+    ...(c && ch ? { ckpt: { label: clip(ch.label, 24), text: clip(ch.text), ...(c.result ? { note: clip(c.result, 60) } : {}), time: ui.time(at(c.at), "ago") } } : {}),
     now: nowLine(a, at, local),
     ...(err ? { err } : {}),
     facts: [{ label: "开始", time: ui.time(at(a.started), "clock") }, ui.cell("改了", `${a.files.length} 个文件`), ui.cell("操作", `${a.ops} 次`)],
