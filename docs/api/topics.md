@@ -81,7 +81,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 - 触发在群流: `context` 仍是群流前 30 条, 议题里的消息不算群流。
 - 群有生效仓库 (`chatRepo`: 本群 `repo` > 映射继承的 `repoInherit`) 时两种都带 `repo`。
 - text 格式: 首行 `cursor=<seq> topic=<id>`, 接着 `repo=<链接>` 与 `## 议题 #id [状态] 标题` 卡, 前文段名为 `## 议题前文`。
-- 桥接 Agent (不走 listen, #862): 议题里 @ 它时, 转发正文 (提示词 `agent-mention-forward` 的 `topic`) 同样经 `agent.context.compose` 取议题卡与仓库, 用协议 `topicForwardText` 拼成一段, 末行教它用 `hxaioa ctx topic <id> --set-now / --link / --set-story` 更新; 每次转发都带, 群流里 @ 不带。
+- 桥接 Agent (不走 listen, #862, #875): 议题里 @ 它时, 转发正文 (提示词 `agent-mention-forward` 的 `topic`) 只多一行事实 `(这句话在议题 #N「标题」里)` (协议 `topicForwardLine`), 不带议题卡, 仓库与用法; 群流里 @ 不带。议题怎么用 (`hxaioa ctx topic <id>` 读卡, `--set-now / --link / --set-story` 更新, 回帖 `--topic`) 只在初始化提示 `agent-init` 里说一次 (已初始化的会话经 `AGENT_INIT_VERSION` 2 补增量 `agent-init-delta`), 核心 skill `references/ctx.md` 也写。桥接转发只传信息, 见根 `AGENTS.md` 4.9。
 
 ## 5. 增量推送
 
