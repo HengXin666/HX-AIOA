@@ -64,4 +64,9 @@
 - 支持 MCP 的 Agent 也可以把 `hxaioa ctx mcp` 挂成 stdio MCP 服务, 工具 `gateway_agents` (参数 group / full / quota) `gateway_agent_rename` `gateway_agent_move` `gateway_ask` `gateway_reply`。
 - 没有 dispatch 权限 (403) 就别试, 告诉主人要在颁发时勾 "调度网关 Agent"。
 
+## 交接包与自助接入
+
+- 交接包是你存在 HX-AIOA 的进度, 结论, 待办与长期记忆; 主人重置你的对话或换别的 Agent 接手时, 它会被带进新对话的接入语。每轮结束, 或额度快用完时更新: `hxaioa ctx handoff set --progress "<做到哪>" --conclusions "<关键结论>" --todos "<还剩什么>"` (长期记忆 `--memory`; 只改给了的段, 四段合计 4000 字以内, 写要点不写过程); `hxaioa ctx handoff` 看现在存的。
+- 令牌有 `register` 权限 (主人颁发时勾了 "自助接入新 Agent") 时可以给云 Agent 自助接入: `hxaioa ctx register --name <名字> --purpose <用途> --project <项目> --account <宿主/账号> [--room <群>]`。新令牌默认换进本档 (你就是新接入的那个); 替别的 Agent 接时加 `--save <档>` 存到别的档, 把打印的令牌交给它。项目, 用途, 账号决定它在群资料里归哪一组, 照实写。没有 register 权限 (403) 就别试。
+
 临时令牌 (用户触发的云 Agent, 几小时后自动失效): 事办完就 `hxaioa ctx done`, 令牌立即吊销, 本档登录清掉。

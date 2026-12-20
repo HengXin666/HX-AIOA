@@ -184,6 +184,11 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - `POST /api/v1/ctx/dispatch` `CtxDispatchReq` = `{gateway, agentId, text, projectId?, fresh?, title?}` → `CtxDispatched` = `{messageId, gateway, agentId, accountId?, projectId?}`: 默认发到 Agent 当前对话; `projectId` 发到它账号下的那个对话; `fresh: true` 在它账号下新开对话 (标题 `title`, 默认令牌名)。经切点 `agent.session.send` 发 (与桥接 @ 同一条路), 被上游 403 时自动换 IP 重试 (`cloud-agent.forbidden.retry`, 见 [cloud-agent.md](cloud-agent.md)); `text` 1 到 8000 字。
 - `GET /api/v1/ctx/dispatch/{messageId}` → `CtxDispatchReply` = `{messageId, pending, text?, status?, error?}`: 在颁发人的网关发送记录里找这条, 再取那个会话里对它的回复; `pending` 为真是还在生成或还没回, `status` 是网关回调记下的完成情况 (`running` / `done` / `error` / `interrupted`), 出错或中断时 `pending` 为假并带 `error`; 找不到 404。
 
+### 自助接入与交接包 (#877)
+
+- `POST /api/v1/ctx/register` `CtxRegisterReq` = `{name, purpose?, project?, account?, product?, room?}` → `CtxRegistered` = `{grant, token, group}`: 令牌要有 `register` 权限 (颁发时勾 "自助接入新 Agent", 默认不给); 经切点 `agent.register.allow` 判 (core: 父令牌有 `register`; `room` 要在父令牌范围内, 父令牌是单群时只能是同一个群且范围原样沿用; 子令牌权限 = 父令牌去掉 `register` `dispatch`, 谁能 @ 沿用) 与 `agent.register.group` 定分组 (core: 自报字段去空白截 32 字, 没报项目用父令牌范围的中文名, 没报用途用产品名, 没报账号 `未注明`); 子令牌是用户触发的云 Agent, 颁发人同父令牌, 有效期不超过父令牌, `group` 与 `parent` 记在令牌上; 不给权限 403, 出范围 403, 本群重名 409。群里在读名单 (`GET /chats/{channel}/ctx`) 的每项带 `group`, 两端按它折叠 (切点 `ui.chat.agents.group`)。
+- `GET /api/v1/ctx/handoff` → `CtxHandoff` = `{progress, conclusions, todos, memory, updated}`; `PUT` 同路径收其中若干段 (`CtxHandoffPatch`, 只改给了的, 空字符串清掉那段), 经切点 `agent.handoff.save` 存 (core: 按令牌 id 存进 Agent 记忆表, 键 `handoff:<令牌 id>`, 四段合计上限 4000 字, 超了 400)。代发接入说明与桥接重置 (#811, 令牌换新但 id 不变) 时经切点 `agent.handoff.inject` 渲染提示词 `agent-handoff` 拼进接入语末尾; 桥接转发不带 (根 AGENTS.md 第 4 节第 9 条)。
+
 调用入口: CLI `hxaioa ctx agents [--quota] [--group 分组] [--full] | agent rename|move | ask | reply` 与 `hxaioa ctx mcp` (stdio MCP, 工具 `gateway_agents` (group / full / quota) / `gateway_agent_rename` / `gateway_agent_move` / `gateway_ask` / `gateway_reply`), 见 [docs/client/cli.md](../client/cli.md)。
 
 ### `GET /api/v1/ctx/workspaces?prompt=` (需 `read` 权限, #749)
