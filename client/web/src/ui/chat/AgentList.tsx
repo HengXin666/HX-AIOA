@@ -1,4 +1,4 @@
-import { agentAccess, AGENT_NOT_JOINED, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, ctxSourceId, ctxWorkOf, ctxOnlineOf, kindTitle, pollAtNote, pollListening, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
+import { agentAccess, AGENT_NOT_JOINED, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, ctxSourceId, ctxWorkOf, ctxOnlineOf, kindTitle, pollAtNote, pollListening, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { VirtualList } from "@hx/ui/ui/virtual-list";
 import { Copy, Ellipsis, MessageCircle, Pencil, Settings2, UserMinus } from "lucide-react";
@@ -7,14 +7,14 @@ import { usePresence, useUser } from "../../app/hooks";
 import { agentBus } from "../../core/agent-bus";
 import { chats } from "../../core/chats";
 import { ctx, useChatBots, useChatPolls } from "../../core/ctx";
-import { AgentIcon, KitConfirm, KitLoading, KitQuiet, KitRow, KitRowGroup, useKitMenu, copyText, type KitMenuItem } from "../kit";
+import { AgentIcon, KitChevron, KitConfirm, KitLoading, KitQuiet, KitRow, KitRowGroup, useKitMenu, copyText, type KitMenuItem } from "../kit";
 import { kitToast } from "../kit/feedback";
 import { AgentFaceView } from "./AgentFace";
 import { AgentWorkBar, AgentWorkSub, agentWorkBadge, useThreadCards, workOf } from "./AgentWork";
 import { BOTS_EMPTY, CTX_OFF_NOTE } from "./agent-kinds";
 import { botOnline, onlineBadge, onlineNote } from "./rail-model";
 import { useReachPoll } from "./rail-online";
-import { AGENT_PAGE, AGENT_ROW_GAP, AGENT_ROW_PX, AGENT_VIEW_PX, agentEntries, agentPage, agentsEndLine, type AgentEntry, type AgentListVariant } from "./agent-list-model";
+import { AGENT_PAGE, AGENT_ROW_GAP, AGENT_ROW_PX, AGENT_VIEW_PX, agentEntries, agentPage, agentRows, agentsEndLine, type AgentEntry, type AgentHead, type AgentListVariant } from "./agent-list-model";
 import { BotManage } from "./info/BotManage";
 import { canManageAgents, type InfoWho } from "./info/model";
 import { keepWords } from "./Mentions";
@@ -58,11 +58,15 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
   const [managing, setManaging] = useState<CtxChatBot | null>(null);
   const [facing, setFacing] = useState<string | null>(null);
   const [pages, setPages] = useState(1);
+  // 折叠了的分组 (#877, 切点 ui.chat.agents.group): 默认都展开, 组头点一下收起
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const rows = useMemo(() => agentRows(entries, folded), [entries, folded]);
+  const toggle = (key: string) => setFolded((f) => (f.has(key) ? new Set([...f].filter((k) => k !== key)) : new Set([...f, key])));
   const bots = useMemo(() => entries.flatMap((e) => (e.type === "bot" ? [e.bot] : [])), [entries]);
   const quota = useRailQuota(bots, pres);
   useReachPoll(channel, bots);
   const cards = useThreadCards(channel);
-  const page = agentPage(entries.length, pages);
+  const page = agentPage(rows.length, pages);
   // 数据已在手, 下一页放到下一帧再挂: 这一帧末尾的骨架行就是加载中, 不假装等网络
   const next = useCallback(() => new Promise<void>((done) => requestAnimationFrame(() => (setPages((p) => p + 1), done()))), []);
   const off = chats.meta(channel)?.ctx === false;
@@ -152,6 +156,12 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
       />
     );
   };
+  const headRow = (h: AgentHead): ReactNode => (
+    <Button variant="ghost" size="sm" className="w-full justify-start gap-1.5 px-2 text-xs font-medium text-muted-foreground" aria-expanded={h.open} onClick={() => toggle(h.key)} data-agents-group={h.open ? "open" : "folded"} data-point={POINT_AGENTS_GROUP}>
+      <KitChevron open={h.open} />
+      <span className="truncate">{h.label}</span>
+    </Button>
+  );
   const footer = page.more ? (
     <KitLoading rows={1} label="正在展开更多 Agent" />
   ) : page.paged ? (
@@ -163,7 +173,7 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
     <div ref={box} className="flex flex-col gap-3" data-agents-list={variant} data-point={POINT_AGENTS_LIST} data-agents-shown={page.shown}>
       <KitRowGroup empty={false}>
         <VirtualList
-          items={entries.slice(0, page.shown)}
+          items={rows.slice(0, page.shown)}
           getKey={(e) => e.key}
           estimateSize={AGENT_ROW_PX}
           gap={AGENT_ROW_GAP}
@@ -172,7 +182,7 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
           style={scroller ? undefined : { maxHeight: AGENT_VIEW_PX[variant] }}
           onEndReached={page.more ? next : undefined}
           footer={footer}
-          renderItem={(e) => (e.type === "poll" ? pollRow(e.poll, e.agent) : botRow(e.bot))}
+          renderItem={(e) => (e.type === "head" ? headRow(e) : e.type === "poll" ? pollRow(e.poll, e.agent) : botRow(e.bot))}
         />
       </KitRowGroup>
       {variant === "page" && off && <p className="text-xs text-muted-foreground">{CTX_OFF_NOTE}</p>}
