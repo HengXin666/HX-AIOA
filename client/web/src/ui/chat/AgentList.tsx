@@ -2,7 +2,7 @@ import { agentAccess, AGENT_NOT_JOINED, CTX_MENTION_PREFIX, CTX_WORK_LABEL, ctxB
 import { Button } from "@hx/ui/ui/button";
 import { VirtualList } from "@hx/ui/ui/virtual-list";
 import { Copy, Ellipsis, MessageCircle, Pencil, Settings2, UserMinus } from "lucide-react";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePresence, useUser } from "../../app/hooks";
 import { agentBus } from "../../core/agent-bus";
 import { chats } from "../../core/chats";
@@ -63,6 +63,11 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
   // 数据已在手, 下一页放到下一帧再挂: 这一帧末尾的骨架行就是加载中, 不假装等网络
   const next = useCallback(() => new Promise<void>((done) => requestAnimationFrame(() => (setPages((p) => p + 1), done()))), []);
   const off = chats.meta(channel)?.ctx === false;
+  // 子页是整页: 列表跟着页面的滚动容器滚, 不再套一个限高的框 (右栏才限高, 不把群成员挤出首屏)
+  const box = useRef<HTMLDivElement | null>(null);
+  const [scroller, setScroller] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setScroller(variant === "page" ? scrollerOf(box.current) : null), [variant, entries.length > 0]);
+  const outer = useMemo(() => ({ current: scroller }), [scroller]);
   if (!entries.length)
     return variant === "page" ? (
       <div className="flex flex-col gap-3">
@@ -152,7 +157,7 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
     </p>
   ) : undefined;
   return (
-    <div className="flex flex-col gap-3" data-agents-list={variant} data-point={POINT_AGENTS_LIST} data-agents-shown={page.shown}>
+    <div ref={box} className="flex flex-col gap-3" data-agents-list={variant} data-point={POINT_AGENTS_LIST} data-agents-shown={page.shown}>
       <KitRowGroup empty={false}>
         <VirtualList
           items={entries.slice(0, page.shown)}
@@ -160,7 +165,8 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
           estimateSize={AGENT_ROW_PX}
           gap={AGENT_ROW_GAP}
           overscan={AGENT_PAGE / 4}
-          style={{ maxHeight: AGENT_VIEW_PX[variant] }}
+          scrollParent={scroller ? outer : "self"}
+          style={scroller ? undefined : { maxHeight: AGENT_VIEW_PX[variant] }}
           onEndReached={page.more ? next : undefined}
           footer={footer}
           renderItem={(e) => (e.type === "poll" ? pollRow(e.poll, e.agent) : botRow(e.bot))}
@@ -184,4 +190,10 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
       <SenderEditDialog sid={facing} onClose={() => setFacing(null)} />
     </div>
   );
+}
+
+/** 最近的会滚动的祖先: 子页列表借它滚动 */
+function scrollerOf(el: HTMLElement | null): HTMLElement | null {
+  for (let p = el?.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+  return null;
 }
