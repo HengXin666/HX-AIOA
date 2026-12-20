@@ -34,7 +34,7 @@ export function VerdictLine({ v, note }: { v: FeedVerdict; note: boolean }) {
       <span className={`shrink-0 rounded-md px-2 py-1 text-base leading-none font-semibold ${KIT_TEXT[tone] || "text-foreground"}`} style={{ background: tint(TONE[tone === "default" ? "muted" : tone], VERDICT_TINT) }}>
         {v.text}
       </span>
-      {note && v.note && <p className="line-clamp-2 min-w-0 pt-0.5 text-sm text-foreground">{v.note}</p>}
+      {note && v.note && <p className="min-w-0 pt-0.5 text-sm break-words text-foreground">{v.note}</p>}
     </div>
   );
 }

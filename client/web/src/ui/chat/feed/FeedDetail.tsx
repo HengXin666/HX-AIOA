@@ -9,7 +9,7 @@ import { StaticNodes } from "../../pview/PluginView";
 // 信息流条目的依据 (#666): 卡片上一条迷你走势与三个数 (切点 ui.feed.series), 展开后 (切点 ui.feed.detail) 判词, 关键数字, 带坐标的折线与只读详情节点;
 // 低点 / 高点处处叫 "最低" / "最高", 推送方给的参考线名 (如 "目标价") 只画在图里
 const SPARK_H = 36;
-const CHART_H = 220;
+const CHART_H = 180;
 const AXIS_W = 64;
 const X_TICKS = 6;
 const LINE = "v";
@@ -20,6 +20,8 @@ const LOW = "最低";
 const HIGH = "最高";
 const pct = feedPct;
 const toneOfChange = (x: number) => (x > 0 ? "warning" : x < 0 ? "success" : "muted");
+/** 变化写明基准 (#851 盲审: 标题写 "比高点回落", 指标写 "+5%" 却不说比谁, 看着自相矛盾): 有日期写 "比 12-07", 否则 "比起点"。 */
+const changeLabel = (stamps: string[] | null | undefined) => (stamps?.[0] ? `比 ${stamps[0]}` : "比起点");
 
 /** 时刻标签: 跨两天以上写月-日, 否则写时:分; 都补零, 同安卓 FeedDeep.stamps。 */
 function stampsOf(s: FeedSeries): string[] | null {
@@ -57,7 +59,7 @@ export function SeriesMini({ s, verdict }: { s: FeedSeries; verdict?: FeedVerdic
           { label: s.label ?? "现在", value: feedValueText(s, st.last) },
           { label: LOW, value: feedValueText(s, st.min), tone: "success" },
           { label: HIGH, value: feedValueText(s, st.max) },
-          { label: "变化", value: pct(st.change), tone: toneOfChange(st.change) },
+          { label: changeLabel(stamps), value: pct(st.change), tone: toneOfChange(st.change) },
         ]}
       />
     </div>
@@ -120,7 +122,7 @@ export function FeedDetail({ itemKey, series, verdict, detail }: { itemKey: stri
               { label: series.label ?? "现在", value: feedValueText(series, st.last) },
               { label: `${LOW}${when(st.minAt)}`, value: feedValueText(series, st.min), tone: "success" },
               { label: `${HIGH}${when(st.maxAt)}`, value: feedValueText(series, st.max), tone: "danger" },
-              { label: "比起点", value: pct(st.change), tone: toneOfChange(st.change) },
+              { label: changeLabel(stamps), value: pct(st.change), tone: toneOfChange(st.change) },
             ]}
           />
           <SeriesChart s={series} verdict={verdict} />

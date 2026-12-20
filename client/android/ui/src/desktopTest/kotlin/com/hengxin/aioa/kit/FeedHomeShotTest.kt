@@ -9,12 +9,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -94,7 +96,8 @@ class FeedHomeShotTest {
         // 概览各格只算新到的: 1 + 2 + 1 + 3 = 7 (r1 评审)
         onNodeWithText("上次打开", substring = true).assertTextContains("新增 7 条", substring = true)
         listOf("要你处理 1", "HX-AIOA 2", "$IDEA 1", "$FEED_ASIDE_TITLE 3").forEach { onNodeWithText(it).assertExists() }
-        onNodeWithText(feedGroupMore(1)).assertExists()
+        // 一层看全 (#851): 组里的卡全部露出, 没有 "还有 N 条"
+        onNodeWithText(feedGroupMore(1)).assertDoesNotExist()
         onNodeWithText("推送类开源没有新秀", substring = true).assertExists()
         onNodeWithText("新 1 条 · 判词「等」", substring = true).assertExists()
     }
@@ -107,7 +110,8 @@ class FeedHomeShotTest {
     private fun pageShot(name: String, dark: Boolean) {
         val marks = MemMarks()
         shot(name, 1500, dark, test = {
-            onNodeWithText(IDEA).performClick()
+            // 组里卡片全露后 (#851) 页变长, 组头可能在视口外: 直接触发点击动作, 不靠坐标
+            onNodeWithText(IDEA).performSemanticsAction(SemanticsActions.OnClick)
             runOnIdle { marks.toggleRel(WM) }
             mainClock.advanceTimeBy(TOAST_SETTLE_MS)
             onNodeWithText(FEED_MOVED_TEXT, substring = true).assertExists()

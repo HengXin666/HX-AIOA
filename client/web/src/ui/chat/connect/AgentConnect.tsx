@@ -1,4 +1,4 @@
-import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, type ConnectPlace } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_KINDS, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, type ConnectPlace } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -15,17 +15,23 @@ import { ctx, useChatBots, useFeatured, useTemplates } from "../../../core/ctx";
 import { ConnectTemplates, TemplateSample } from "./ConnectTemplates";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
-import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from "../../kit";
+import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment } from "../../kit";
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
-import { ConnectSettings, ConnectWorkspace, PushKey } from "./ConnectSettings";
+import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
 import { useProjects } from "../../../core/projects";
 import { FAMILIES, MAKE, PRODUCT_PICK, credOf, kindOf, kindOfSlot, pollLive, productBrand, productOfSlot, productTags, slotOf, tokenLive, unused, type Cred, type Family, type LiveGrant, type Slot } from "./connect-model";
 
-export type ConnectStart = { family: Family; push?: boolean; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues; template?: string };
+export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues; template?: string };
 const TAG_PX = 18;
-// 第三块 (#745): 消息推送, 与 云 Agent | 本地 Agent 并列
-const PUSH_TAB = "push";
+// 一张 Agent 列表 (#851 盲审): 云与本机的放在同一排, 本机的带小 tag; 触发方式选中后才问, 默认 有人 @ 时回复; 消息推送不在这里 (群信息 → Agent 页)
+const PICK_TITLE = "选一个接进这个群的 Agent";
+const LOCAL_TAG = "本机";
+const TRIGGER_LABEL = "触发方式";
+const TRIGGER_TEXT: Record<CloudMode, string> = { user: "有人 @ 时回复", poll: "定时巡群" };
+type PickId = `${Family}:${AgentProduct}`;
+const pickId = (f: Family, p: AgentProduct): PickId => `${f}:${p}`;
+const pickOf = (id: PickId): [Family, AgentProduct] => [id.slice(0, id.indexOf(":")) as Family, id.slice(id.indexOf(":") + 1) as AgentProduct];
 
 type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget; place: ConnectPlace };
 async function issue(channel: string, slot: Slot, { name, task, values, workspace, target, place }: Ask): Promise<Cred> {
@@ -78,15 +84,31 @@ const tagIcon = (p: AgentProduct, name: string): ReactNode => {
   const b = productBrand(p);
   return b ? <KitAvatar face={{ kind: "agent", brand: b }} name={name} size={TAG_PX} /> : <SquareTerminal className="size-4" />;
 };
-const tagsOf = (f: Family, featured: AgentFeatured): { value: AgentProduct; label: string; icon: ReactNode }[] => productTags(f, featured).map((t) => ({ ...t, icon: tagIcon(t.value, t.label) }));
+const tagsOf = (featured: AgentFeatured): { value: PickId; label: ReactNode; icon: ReactNode }[] =>
+  FAMILIES.flatMap((f) =>
+    productTags(f, featured).map((t) => ({
+      value: pickId(f, t.value),
+      icon: tagIcon(t.value, t.label),
+      label:
+        f === "local" ? (
+          <span className="inline-flex items-center gap-1">
+            {t.label}
+            <span className="rounded border border-border px-1 text-[10px] leading-4 text-muted-foreground" data-connect-local="">
+              {LOCAL_TAG}
+            </span>
+          </span>
+        ) : (
+          t.label
+        ),
+    })),
+  );
 
 /**
  * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565 #571 #586, 主人: "接入的时候你也没有这个名称给我选择 ... 权限的话, 你就在更多或者高级设置里面展开嘛, 也是在这个弹窗里面"):
- * 顶部 云 Agent | 本地 Agent; 点产品后给名称 (预填产品名, 避开重名) 与默认收起的高级设置, 定时巡群再写每轮任务; 点 生成一句话 才颁发, 复制后等接入。start: 截图入口预选。
+ * 直接一张 Agent 列表 (#851 盲审, 对标飞书 / Slack 加机器人: 云与本机同排, 本机带小 tag), 选中后才有触发方式 (默认 有人 @ 时回复); 点产品后给名称 (预填产品名, 避开重名) 与默认收起的高级设置, 定时巡群再写每轮任务; 点 生成一句话 才颁发, 复制后等接入。start: 截图入口预选。
  */
 export function AgentConnect({ channel, onClose, canPoll, start }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart }) {
   const [family, setFamily] = useState<Family>(start?.family ?? "cloud");
-  const [push, setPush] = useState(!!start?.push);
   const [mode, setMode] = useState<CloudMode>(start?.mode ?? "user");
   // 两个 tab 各记各点的产品, 换 tab 回来还在
   const [picked, setPicked] = useState<Partial<Record<Family, AgentProduct>>>(start?.product ? { [start.family]: start.product } : {});
@@ -303,9 +325,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
 
   const pick = (
     <section className="flex flex-col gap-2">
-      <p className="text-sm font-medium">{PRODUCT_PICK}</p>
+      <p className="text-sm font-medium">{PICK_TITLE}</p>
       {featured ? (
-        <KitChips label={PRODUCT_PICK} wrap options={tagsOf(family, featured)} value={product} onChange={(p) => p && setPicked((m) => ({ ...m, [family]: p }))} />
+        <KitChips label={PRODUCT_PICK} wrap options={tagsOf(featured)} value={product ? pickId(family, product) : null} onChange={(id) => { if (!id) return; const [f, p] = pickOf(id); setFamily(f); setPicked((m) => ({ ...m, [f]: p })); }} />
       ) : (
         <div className="flex h-8 items-center" data-connect-featured="loading">
           <Spin size="md" variant="ring" />
@@ -349,8 +371,17 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const targetRow = direct && (viaNow === "send" || targets === null || all.length === 0) ? <TargetPick fill list={tlist} value={tval} disabled={locked} edit={targetEdit} loading={targets === null} reveal={err} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
   // 切点 ui.connect.desk (#741): 选了产品后窗口换成临时编辑台, 任务与设置在左, 怎么交给它与接哪个账号在右并钉在视野里; 没有账号这一栏时只有一列
+  // 触发方式 (次级, 默认 有人 @ 时回复): 只有云 Agent 且你能接定时巡群时出, 说明取 AGENT_KINDS
+  const trigger = family === "cloud" && canPoll && (
+    <div className="flex flex-col gap-1.5" data-connect-trigger={mode}>
+      <p className="text-sm font-medium">{TRIGGER_LABEL}</p>
+      <KitSegment label={TRIGGER_LABEL} value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: TRIGGER_TEXT[m] }))} />
+      <p className="text-xs text-muted-foreground">{AGENT_KINDS[kind].line}</p>
+    </div>
+  );
   const main = slot && (
     <div className="flex min-w-0 flex-col gap-5">
+      {trigger}
       {noteLine}
       {/* 定时巡群的任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放 */}
       {taskField && (
@@ -382,26 +413,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
   const form = slot && !side && main;
 
-  const cloudTop = (
-    <>
-      {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
-      {kind !== "cloud-user" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
-      {pick}
-    </>
-  );
-  const cloud = (
-    <div className="flex flex-col gap-4 pt-1" data-connect-pane="cloud">
-      {desk(cloudTop) || (
-        <>
-          {cloudTop}
-          {form}
-        </>
-      )}
-    </div>
-  );
-
-  const local = (
-    <div className="flex flex-col gap-4 pt-1" data-connect-pane="local">
+  const list = (
+    <div className="flex flex-col gap-4 pt-1" data-connect-pane={family}>
       {desk(pick) || (
         <>
           {pick}
@@ -412,8 +425,8 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   );
 
   return (
-    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : slot || joined ? "desk" : "lg"} xOnly focusBody footer={push ? undefined : primary} bodyClass={liveGrant ? "min-h-0 flex-1" : slot || joined ? "-mx-2 min-h-0 flex-1 gap-5 overflow-y-auto px-2" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
-      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : push ? PUSH_TAB : family}>
+    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : slot || joined ? "desk" : "lg"} xOnly focusBody footer={primary} bodyClass={liveGrant ? "min-h-0 flex-1" : slot || joined ? "-mx-2 min-h-0 flex-1 gap-5 overflow-y-auto px-2" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
+      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : family}>
         {liveGrant ? (
           // 切点 ui.connect.live (#647 #653): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着 (第 5 步打勾), 底部给 完成
           <ConnectLive grant={liveGrant} reload={reloadLive(channel, cred!)} pick={target} {...(joinedAt ? { joinedAt } : {})} onOpen={(path) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path }); }} />
@@ -426,7 +439,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
             <div />
           </>
         ) : (
-          <KitTabs value={push ? PUSH_TAB : family} onChange={(id) => (id === PUSH_TAB ? setPush(true) : (setPush(false), setFamily(id as Family)))} items={[...FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local })), { id: PUSH_TAB, title: "消息推送", content: <PushKey /> }]} />
+          list
         )}
       </div>
     </KitOverlay>

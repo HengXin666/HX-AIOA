@@ -21,9 +21,12 @@ import org.json.JSONObject
 
 private fun JSONObject.s(k: String) = optString(k).trim().ifEmpty { null }
 
-/** 解析一条消息的 data.feed; 没有 feed 的旧格式消息交给 legacyItems 拆条, 让信息流里样式也统一。 */
+/** 群里聊的话 (#851 信息流是群的一个视图): 人发的与接入的对话 Agent (外接令牌) 回的只在聊天里, 不当推送拆进看板; 同 Web isChatTalk。 */
+fun isChatTalk(m: ServerFrame.Msg): Boolean = m.mine || m.sid?.startsWith("user:") == true || m.agentKind != null
+
+/** 解析一条消息的 data.feed; 没有 feed 的旧格式消息交给 legacyItems 拆条, 让信息流里样式也统一; 群里聊的话不拆。 */
 fun feedOf(m: ServerFrame.Msg, tags: List<FeedTag> = DEFAULT_TAGS): List<FeedItem> {
-    val raw = m.feed?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return legacyItems(m, tags)
+    val raw = m.feed?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return if (isChatTalk(m)) emptyList() else legacyItems(m, tags)
     val source = raw.s("source") ?: m.src
     val arr = raw.optJSONArray("items") ?: return emptyList()
     return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { feedItemOf(it, source, m.ts, m.seq) } }

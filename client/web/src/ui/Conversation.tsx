@@ -45,10 +45,9 @@ import { useInfoWho } from "./chat/info/who";
 import { useChatBots } from "../core/ctx";
 import { KitLoading } from "./kit";
 import { TurnFoldRow } from "./chat/MsgCard";
+import { FeedSendStrip } from "./chat/feed/FeedSendStrip";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
-const SENT_TO_CHAT = "已发到聊天";
-const SEE_CHAT = "去看";
 // 回合卡 (#687) 与议题卡, 结论卡 (#832) 自成一张; 只有回合卡 (带 face) 参与旧回合折叠
 const isFaceCard = (m: Message): boolean => m.kind === "event" && Boolean((m.data?.card as { face?: unknown } | undefined)?.face);
 const isTurnCard = (m: Message): boolean => isFaceCard(m) || (m.kind === "event" && Boolean(m.data?.topic));
@@ -290,15 +289,21 @@ export function Conversation({ channel, focus, narrow, pane, onPane, board, view
             }
           })()
       : undefined;
-  // 切点 ui.chat.composer.send 的 core: (#851): 看板里发的话照常进群流, 提示一句并给 "去看" 切到聊天
+  // 切点 ui.chat.composer.send 的 core: (#851): 看板里发的话照常进群流; 输入框正上方一条照实说 发送中 / 没发出去 (重试) / 已发到聊天 与回复 (FeedSendStrip), 不用浮层盖住输入框
+  const [boardSent, setBoardSent] = useState(0);
   const toChat = board
     ? (text: string, mentions: string[], rep: Message | null) => {
+        setBoardSent((t) => t || Date.now());
         chats.send(channel, text, { mentions, ...(rep ? { reply: rep } : {}) });
-        kitToast.success(SENT_TO_CHAT, { action: { label: SEE_CHAT, onClick: () => openChatView(channel, "chat") } });
         return Promise.resolve();
       }
     : intercept;
-  const topicsShown = pane && railTab === "topics";
+  // 右栏只有一个入口 (#851 盲审: 原来 "议题" 与面板图标并排, 分不清各开什么): 带文字 "群信息", 有进行中的议题带数; 右栏顶上页签切 议题 / 成员 / 公告 / 文件; 打开时是选中态
+  const paneLabel = meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP;
+  const togglePane = () => {
+    if (!pane && openCount && canConnect && railTab !== "topics") setRailTab("topics");
+    onPane();
+  };
   const extras: RowAction[] = canConnect ? [...attach.extras, { id: "agent", label: CONNECT_AGENT, icon: <AgentIcon />, run: () => setConnect(true) }] : attach.extras;
 
   return attach.wrap(
@@ -318,22 +323,21 @@ export function Conversation({ channel, focus, narrow, pane, onPane, board, view
           </div>
         </div>
         {views}
-        {/* 议题 N (#832): 打开右栏并切到 议题 页签 */}
-        {canConnect && (
-          <Button size="sm" variant={topicsShown ? "secondary" : "ghost"} aria-pressed={topicsShown} onClick={() => (setRailTab("topics"), !pane && onPane())} data-topic-header="">
-            <TOPIC_ICON />
-            议题
-            {!!openCount && <Badge className="h-4 min-w-4 px-1 tabular-nums">{openCount}</Badge>}
-          </Button>
-        )}
         {hasTodo && (
           <Button size="sm" variant="ghost" onClick={() => nav("chat", channel, "todo")}>
             <ListChecks />
             待办
           </Button>
         )}
-        <Button size="icon-sm" variant={pane ? "secondary" : "ghost"} aria-label={meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP} title={meta?.kind === "dm" ? PROFILE_DM : PROFILE_GROUP} aria-pressed={pane} onClick={onPane} data-profile-toggle="">
+        <Button size="sm" variant={pane ? "secondary" : "ghost"} aria-label={pane ? `收起${paneLabel}` : paneLabel} title={canConnect ? `${paneLabel}: 议题 · 成员 · 公告 · 文件` : paneLabel} aria-pressed={pane} onClick={togglePane} data-profile-toggle="">
           <PanelRight />
+          {!narrow && paneLabel}
+          {canConnect && !!openCount && (
+            <Badge className="h-4 min-w-4 gap-0.5 px-1 tabular-nums" title={`${openCount} 个议题进行中`} data-topic-header="">
+              <TOPIC_ICON className="size-3" />
+              {openCount}
+            </Badge>
+          )}
         </Button>
       </header>
       {board ?? (<>
@@ -405,6 +409,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane, board, view
       <ChatAgentRail items={agentRail} />
       <ChatStatusLine>{typingLine(typing, Date.now(), true)}</ChatStatusLine>
       {!selected && <ChatApprovals tasks={waiting} pending={snap.pending} notice={snap.notice} onOption={answer} />}
+      {board && !selected && boardSent > 0 && <FeedSendStrip channel={channel} since={boardSent} me={me?.id} pending={pending} onSee={() => openChatView(channel, "chat")} onClose={() => setBoardSent(0)} />}
       {!selected && tray && (
         <TopicTray mode={tray.mode} on={Boolean(tray.pick)} onToggle={toggleOpen} draft={tray.draft} onDraft={(d) => setTray((t) => t && { ...t, draft: d })} total={total} chosen={chosen.length} repo={chatRepo(meta)?.url} busy={busy} onCancel={() => setTray((t) => (t?.mode === "pull" ? null : t && { ...t, pick: null }))} onSubmit={() => void submit()} />
       )}

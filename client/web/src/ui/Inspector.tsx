@@ -97,7 +97,7 @@ function SeeAll({ channel, page, label = "全部" }: { channel: string; page: In
 // Agent 与人分两段各自计数 (#661, 同安卓成员页): "Agent 7" 在前, "群成员 5 人 · 3 在线" 只数人
 function Members({ channel, total, who }: { channel: string; total: number; who: InfoWho }) {
   const ms = useMembers(channel, RAIL_MEMBERS);
-  const online = ms.online?.online.length;
+  const online = ms.online?.online?.length;
   const agents = (useChatBots(channel)?.length ?? 0) + (useChatPolls(channel)?.length ?? 0);
   return (
     <>

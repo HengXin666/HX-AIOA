@@ -1,4 +1,4 @@
-import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, type FeedAttention, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, type FeedAttention, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 
 export const TAG_OTHER = "other";
@@ -68,10 +68,14 @@ export function cardTime(ms: number, now = Date.now()): string {
   return d.getMonth() === n.getMonth() && d.getDate() === n.getDate() ? clock(d) : monthDay(d);
 }
 
+/** 群里聊的话 (#851 信息流是群的一个视图): 人发的与接入的对话 Agent (外接令牌, ctx) 回的只在聊天里, 不当推送拆进看板。 */
+export const isChatTalk = (m: Message): boolean => Boolean(m.by) || m.source.id.startsWith("user:") || m.source.type === CTX_SOURCE_TYPE;
+
 function entriesOf(m: Message): FeedEntry[] {
   const d = m.kind === "event" ? m.data : null;
   const feed = d?.feed;
   if (!feed) {
+    if (isChatTalk(m)) return [];
     const [title = "", ...rest] = textOf(m).split("\n");
     if (!title.trim()) return [];
     return [{ key: `m:${m.id}`, title, url: d?.url, kind: TAG_OTHER, summary: rest.join("\n").trim() || undefined, links: [], source: m.source.name, time: m.ts, ts: m.ts, seq: m.seq }];

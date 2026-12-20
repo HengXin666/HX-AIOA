@@ -18,7 +18,7 @@ export function TemplateSample({ t }: { t: AgentTemplate }) {
     <KitSection title={TEMPLATE_SAMPLE} summary={t.line}>
       <div className="grid gap-2" data-connect-sample={t.id}>
         {entries.map((e) => (
-          <FeedCard key={e.key} e={e} group={SAMPLE_GROUP} tags={tags} open={false} onOpen={() => undefined} />
+          <FeedCard key={e.key} e={e} group={SAMPLE_GROUP} tags={tags} onOpen={() => undefined} />
         ))}
       </div>
     </KitSection>

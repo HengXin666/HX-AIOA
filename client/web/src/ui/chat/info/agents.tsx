@@ -14,6 +14,7 @@ import { BOTS_EMPTY, CTX_OFF_NOTE, POLL_BY } from "../agent-kinds";
 import { CtxBotRow } from "../ProfileParts";
 import { BotManage, useTargetNames } from "./BotManage";
 import { canManageAgents, targetFallback, targetNameOf, type InfoWho } from "./model";
+import { PushKey } from "../connect/ConnectSettings";
 
 const POLL_KIND = `${kindTitle("cloud-poll")} · ${POLL_BY}`;
 
@@ -79,6 +80,13 @@ export function AgentsPage({ meta, who }: { meta: ChatMeta; who: InfoWho }) {
         ))}
       </KitRowGroup>
       {off && <p className="text-xs text-muted-foreground">{CTX_OFF_NOTE}</p>}
+      {/* 消息推送 (#745) 不是接入 Agent, 从接入窗口挪到这里 (#851 盲审): 脚本带一把只能发消息的凭据推到你这里, 只有主账号有 */}
+      {who.accountOwner && (
+        <section className="flex flex-col gap-1 pt-2" data-info-push="">
+          <h3 className="text-sm font-semibold text-foreground">消息推送</h3>
+          <PushKey />
+        </section>
+      )}
       {menu.node}
       <SenderEditDialog sid={facing} onClose={() => setFacing(null)} />
       {managed && <BotManage channel={ch} bot={managed} onClose={() => setManaging(null)} />}
