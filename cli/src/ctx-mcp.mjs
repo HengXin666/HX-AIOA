@@ -1,6 +1,6 @@
 // hxaioa ctx mcp (#861): 把调度网关 Agent 包成 stdio MCP 服务, 给支持 MCP 的 Agent 直接挂; 每行一条 JSON-RPC
 import { createInterface } from "node:readline";
-import { PATH_AGENTS, PATH_DISPATCH, agentLine, pickAgent, replyText, waitReply } from "./ctx-dispatch.mjs";
+import { PATH_AGENTS, PATH_DISPATCH, agentLine, agentsQuery, patchAgent, pickAgent, postDispatch, replyText, waitReply } from "./ctx-dispatch.mjs";
 import { call, enc } from "./http.mjs";
 import { CLI_VERSION } from "./proto.mjs";
 
@@ -8,22 +8,35 @@ const MCP_VERSION = "2024-11-05";
 const RPC = "2.0";
 const NO_METHOD = -32601;
 const STR = { type: "string" };
+const AGENT_REF = "名字, agentId 或 网关/agentId";
 const TOOLS = [
-  { name: "gateway_agents", description: "列出颁发人网关里可调度的云 Agent (名字, 网关/agentId, 忙闲)", inputSchema: { type: "object", properties: {} } },
+  {
+    name: "gateway_agents",
+    description: "列出颁发人网关里可调度的云 Agent ([分组] 名字, 网关/agentId, 忙闲, 额度); group 只列这个分组, full 只列额度满的, quota 带额度",
+    inputSchema: { type: "object", properties: { group: { ...STR, description: "网关侧栏的分组名或 id, 如 [工作区]" }, full: { type: "boolean" }, quota: { type: "boolean" } } },
+  },
+  { name: "gateway_agent_rename", description: "给网关里的一个云 Agent 改名 (网关侧栏同步)", inputSchema: { type: "object", properties: { agent: { ...STR, description: AGENT_REF }, name: STR }, required: ["agent", "name"] } },
+  {
+    name: "gateway_agent_move",
+    description: "把网关里的一个云 Agent 移到另一个分组; create 为真时没有这个分组就新建",
+    inputSchema: { type: "object", properties: { agent: { ...STR, description: AGENT_REF }, group: STR, create: { type: "boolean" } }, required: ["agent", "group"] },
+  },
   {
     name: "gateway_ask",
     description: "给网关里的一个云 Agent 发活; wait 秒内每 3 秒取一次回复, 没等到返回 messageId 之后用 gateway_reply 取",
-    inputSchema: { type: "object", properties: { agent: { ...STR, description: "名字, agentId 或 网关/agentId" }, text: STR, projectId: STR, fresh: { type: "boolean" }, wait: { type: "number" } }, required: ["agent", "text"] },
+    inputSchema: { type: "object", properties: { agent: { ...STR, description: AGENT_REF }, text: STR, projectId: STR, fresh: { type: "boolean" }, wait: { type: "number" } }, required: ["agent", "text"] },
   },
   { name: "gateway_reply", description: "按 messageId 取网关 Agent 的回复", inputSchema: { type: "object", properties: { messageId: STR }, required: ["messageId"] } },
 ];
 
 async function runTool(p, name, a = {}) {
-  if (name === "gateway_agents") return (await call(p, "GET", PATH_AGENTS)).agents.map(agentLine).join("\n") || "颁发人的网关里没有 Agent";
+  if (name === "gateway_agents") return (await call(p, "GET", `${PATH_AGENTS}${agentsQuery(a)}`)).agents.map(agentLine).join("\n") || "没有符合条件的 Agent";
+  if (name === "gateway_agent_rename") return `已改: ${agentLine(await patchAgent(p, String(a.agent ?? ""), { name: String(a.name ?? "") }))}`;
+  if (name === "gateway_agent_move") return `已改: ${agentLine(await patchAgent(p, String(a.agent ?? ""), { group: String(a.group ?? ""), ...(a.create ? { create: true } : {}) }))}`;
   if (name === "gateway_reply") return replyText(await call(p, "GET", `${PATH_DISPATCH}/${enc(String(a.messageId ?? ""))}`));
   if (name !== "gateway_ask") throw new Error(`没有工具 ${name}`);
   const ag = pickAgent((await call(p, "GET", PATH_AGENTS)).agents, String(a.agent ?? ""));
-  const sent = await call(p, "POST", PATH_DISPATCH, { gateway: ag.gateway, agentId: ag.agentId, text: String(a.text ?? ""), ...(a.projectId ? { projectId: a.projectId } : {}), ...(a.fresh ? { fresh: true } : {}) });
+  const sent = await postDispatch(p, { gateway: ag.gateway, agentId: ag.agentId, text: String(a.text ?? ""), ...(a.projectId ? { projectId: a.projectId } : {}), ...(a.fresh ? { fresh: true } : {}) });
   const wait = Number(a.wait) || 0;
   return wait > 0 ? replyText(await waitReply(p, sent.messageId, wait)) : `已发出, messageId ${sent.messageId}`;
 }

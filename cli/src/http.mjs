@@ -1,7 +1,7 @@
 // HTTP: 统一带密钥与 UA (默认 UA 会被防火墙拦), 429 / 5xx 指数退避
 import { HEADER_SKILL, HEADER_SKILL_WANT, formatSkillHeader } from "./proto.mjs";
 
-export const VERSION = "0.9.2";
+export const VERSION = "0.9.3";
 // 本命令行按哪个协议大版本写的; 握手时带上, 服务端据此给出兼容档位
 export const PROTOCOL = 2;
 export const USER_AGENT = `hx-aioa-agent/1 hxaioa-cli/${VERSION}`;
@@ -52,8 +52,11 @@ function skillHeader(cfg) {
   return s?.skills ? { [HEADER_SKILL]: formatSkillHeader({ setup: s.setup ?? 0, skills: s.skills }) } : {};
 }
 
-/** 调接口; 返回 JSON (或 raw=true 时返回 Response)。timeoutMs 是单次请求超时, 长轮询传 longPollTimeout(wait)。 */
-export async function call(cfg, method, path, body, { raw = false, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+/**
+ * 调接口; 返回 JSON (或 raw=true 时返回 Response)。timeoutMs 是单次请求超时, 长轮询传 longPollTimeout(wait)。
+ * retry5xx=false 给服务端已经动手的非幂等请求 (发活, #880): 5xx 不再重发, 只重试断网与 429。
+ */
+export async function call(cfg, method, path, body, { raw = false, timeoutMs = REQUEST_TIMEOUT_MS, retry5xx = true } = {}) {
   if (!cfg.server || !cfg.key) throw new ApiError(0, "还没登录: 先运行 hxaioa login <服务地址> <密钥>");
   const extra = { ...skillHeader(cfg), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
   const init = { method, headers: headers(cfg.key, extra) };
@@ -67,7 +70,7 @@ export async function call(cfg, method, path, body, { raw = false, timeoutMs = R
       await sleep(BASE_DELAY_MS * 2 ** i);
       continue;
     }
-    if ((res.status === 429 || res.status >= 500) && i < RETRIES) {
+    if ((res.status === 429 || (retry5xx && res.status >= 500)) && i < RETRIES) {
       await sleep(BASE_DELAY_MS * 2 ** i);
       continue;
     }

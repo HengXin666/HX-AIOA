@@ -217,7 +217,7 @@ test("对话: 发送只等受理并带回 messageId; 回复按 messageId 精确�
   assert.equal(done.reply?.text, "收到");
   assert.equal((await s.reply(id, "bot1", "m4", scope)).reply?.id, "m4", "messageId 本身是回复时直接用它");
   assert.equal((await s.reply(id, "bot1", "nope", scope)).pending, true);
-  const msgs = [{ id: "u1", role: "user" }, { id: "u2", role: "user" }, { id: "a1", role: "assistant" }].map((m, i) => normalizeMessage({ ...m, text: "t", createdAt: i + 1 }));
+  const msgs = [{ id: "u1", role: "user", text: "t1" }, { id: "u2", role: "user", text: "t2" }, { id: "a1", role: "assistant", text: "t" }].map((m, i) => normalizeMessage({ ...m, createdAt: i + 1 }));
   assert.equal(matchReply(msgs, "u1"), undefined, "中间隔着别的用户消息就不算");
   assert.ok(cloud.calls.every((c) => !c.path.startsWith("/events")));
 });

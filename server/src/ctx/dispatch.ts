@@ -1,11 +1,13 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, cloudQuotaLeft, type CtxAgents, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
+import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
+import { bareId } from "../cloud-agent/render";
+import { CID_DEDUPE_MS, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
-import { CTX_TEXT_MAX, ERR_CTX_PERM, ERR_CTX_TEXT } from "./constants";
+import { CTX_TEXT_MAX, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_TEXT } from "./constants";
 import { type GrantPoints, dispatchPoint, sendSession } from "./grant-points";
 import { bad } from "./read";
 import type { CtxReq } from "./route";
@@ -19,6 +21,9 @@ const ERR_NOT_MINE = "网关不属于颁发人";
 const ERR_NO_MESSAGE = "网关没有回消息 id";
 const ERR_NO_RUN = "颁发人的网关里没有这条派活";
 const ERR_ID = "gateway 与 agentId 必填";
+const ERR_NO_GROUP = "网关里没有这个分组";
+const ERR_PATCH = "要给 name 或 group (名字最多 64 字)";
+const NAME_MAX = 64;
 const FAILED = ["error", "interrupted"];
 const forbidden = (t: string) => new ApiFail(403, CODE_FORBIDDEN, t);
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -37,32 +42,102 @@ async function mineOf(svc: CloudAgentService, gateway: string): Promise<void> {
 
 type P<K extends keyof GrantPoints> = GrantPoints[K];
 
-/** ctx.dispatch.agents 的 core: 颁发人每条网关的 Agent, 取不到工作区的网关记进 errors; quota 时每个账号查一次额度。 */
+const QUOTA_MS = 60_000;
+// 网关没有整份 GET /quota 时才逐个账号查, 超过这么多个不查 (Worker 子请求有上限, #877 主人 619 个 Agent 时额度全空就是逐个查超限)
+const QUOTA_FANOUT_MAX = 20;
+const FULL = 100;
+const norm = (v: string) => v.trim().toLowerCase();
+
+function meters(q: CloudQuotaAccount): CtxQuotaMeter[] {
+  return q.meters.map((m) => ({ label: m.label, used: m.unit === "percent" ? (m.percent ?? m.used) : m.used, limit: m.unit === "percent" ? FULL : m.limit, unit: m.unit }));
+}
+
+/** 一个网关的额度: 一次 GET /quota 取全部账号; 网关不给整份时账号少才逐个查。 */
+async function quotaMap(svc: CloudAgentService, gateway: string, accounts: string[]): Promise<Map<string, CloudQuotaAccount>> {
+  const report = normalizeQuotaReport(await svc.call(gateway, "GET", "/quota", undefined, QUOTA_MS));
+  const map = new Map(report.accounts.filter((a) => a.accountId).map((a) => [a.accountId, a]));
+  if (map.size || accounts.length > QUOTA_FANOUT_MAX) return map;
+  await Promise.all(accounts.map(async (id) => map.set(id, await accountQuota(svc, gateway, id).catch((e: unknown) => ({ accountId: id, meters: [], error: errText(e) })))));
+  return map;
+}
+
+function withQuota(a: CtxGatewayAgent, q: CloudQuotaAccount | undefined): void {
+  if (!q) return;
+  if (q.error) a.quotaError = q.error;
+  const left = cloudQuotaLeft(q);
+  if (left === undefined) return;
+  a.quotaLeft = left;
+  a.quotaFull = left >= FULL;
+  a.quotaMeters = meters(q);
+}
+
+/** 经本服务发给它的活还在跑的 Agent (没超时的 running): 网关快照只在它的桌面界面开着时才报忙, 这里兜底。 */
+function runningOf(svc: CloudAgentService, gateway: string): Set<string> {
+  return new Set(svc.runs(gateway).flatMap((r) => (r.status === "running" ? [r.agentId ?? "", r.accountId ?? ""] : [])).filter(Boolean));
+}
+
+/** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
+async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: string }, group?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
+  const ws = await svc.workspace(gw.id);
+  const names = new Map(ws.groups.map((g) => [g.id, g.name]));
+  const running = runningOf(svc, gw.id);
+  const want = group ? ws.groups.filter((g) => norm(g.name) === norm(group) || g.id === group.trim()).map((g) => g.id) : null;
+  const rows = ws.agents
+    .filter((a) => !want || want.includes(a.groupId))
+    .map((a): CtxGatewayAgent => {
+      const live = a.status === BUSY || !!a.activity;
+      const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
+      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}) };
+    });
+  const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, count: ws.agents.filter((a) => a.groupId === g.id).length }));
+  return { rows, groups };
+}
+
+/** ctx.dispatch.agents 的 core: 颁发人每条网关的 Agent (分组名, 忙闲), 取不到的网关记进 errors; quota / full 时每个网关一次 GET /quota; full 只留额度满的。 */
 export const agentsCore =
   (core: Core) =>
-  async ({ grant, quota }: P<"ctx.dispatch.agents">["in"]): Promise<CtxAgents> => {
+  async ({ grant, quota, group, full }: P<"ctx.dispatch.agents">["in"]): Promise<CtxAgents> => {
     const svc = serviceOf(core, grant);
     const errors: NonNullable<CtxAgents["errors"]> = [];
+    const groups: NonNullable<CtxAgents["groups"]> = [];
     const lists = await Promise.all(
       (await svc.list()).map(async (gw) => {
         try {
-          const ws = await svc.workspace(gw.id);
-          return ws.agents.map((a): CtxGatewayAgent => ({ gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), busy: a.status === BUSY || !!a.activity, ...(a.activity ? { activity: a.activity } : {}) }));
+          const r = await gatewayRows(svc, gw, group);
+          groups.push(...r.groups);
+          if (!quota && !full) return r.rows;
+          const accounts = [...new Set(r.rows.flatMap((a) => (a.accountId ? [a.accountId] : [])))];
+          const map = await quotaMap(svc, gw.id, accounts).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), new Map<string, CloudQuotaAccount>()));
+          for (const a of r.rows) withQuota(a, a.accountId ? map.get(a.accountId) : undefined);
+          return r.rows;
         } catch (e) {
           errors.push({ gateway: gw.id, error: errText(e) });
           return [];
         }
       }),
     );
-    const agents = lists.flat();
-    if (quota)
-      await Promise.all(
-        agents.map(async (a) => {
-          const left = a.accountId ? cloudQuotaLeft(await accountQuota(svc, a.gateway, a.accountId).catch(() => null)) : undefined;
-          if (left !== undefined) a.quotaLeft = left;
-        }),
-      );
-    return { agents, ...(errors.length ? { errors } : {}) };
+    const agents = lists.flat().filter((a) => !full || a.quotaFull === true);
+    return { agents, ...(groups.length ? { groups } : {}), ...(errors.length ? { errors } : {}) };
+  };
+
+/** ctx.dispatch.patch 的 core: 分组按 id 或名字找, create 时没有就建; 经网关工作区元数据接口改名字与分组。 */
+export const patchCore =
+  (core: Core) =>
+  async ({ grant, gateway, agentId, patch }: P<"ctx.dispatch.patch">["in"]): Promise<CtxGatewayAgent> => {
+    const svc = serviceOf(core, grant);
+    await mineOf(svc, gateway);
+    const ws = await svc.workspace(gateway);
+    let groupId: string | undefined;
+    if (patch.group) {
+      const hit = ws.groups.find((g) => g.id === patch.group!.trim()) ?? ws.groups.find((g) => norm(g.name) === norm(patch.group!));
+      if (hit) groupId = hit.id;
+      else if (patch.create) groupId = (await svc.addGroup(gateway, patch.group.trim())).id;
+      else throw new ApiFail(404, CODE_NOT_FOUND, `${ERR_NO_GROUP}: ${patch.group}; 现有 ${ws.groups.map((g) => g.name).join(", ")}`);
+    }
+    const a = await svc.patchAgent(gateway, agentId, { ...(patch.name ? { name: patch.name } : {}), ...(groupId ? { groupId } : {}) });
+    const gwName = (await svc.list()).find((g) => g.id === gateway)?.name ?? gateway;
+    const group = groupId ? (ws.groups.find((g) => g.id === groupId)?.name ?? patch.group!.trim()) : ws.groups.find((g) => g.id === a.groupId)?.name;
+    return { gateway, gatewayName: gwName, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(group ? { group } : {}), busy: a.status === BUSY || !!a.activity };
   };
 
 /** ctx.dispatch.send 的 core: 经 agent.session.send 发 (被拒自动换 IP, #861 a1); 给 projectId 或 fresh 时按 Agent 的账号发。 */
@@ -85,18 +160,19 @@ export const sendCore =
     return { messageId: out.messageId, gateway: req.gateway, agentId: req.agentId, ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   };
 
-/** ctx.dispatch.reply 的 core: 在颁发人的网关里按 messageId 找发送记录, 再取那个会话里对它的回复。 */
+/** ctx.dispatch.reply 的 core: 在颁发人的网关里按 messageId 找发送记录 (认来源前缀), 再取那个会话里这一回合的全部回复 (#880)。 */
 export const replyCore =
   (core: Core) =>
   async ({ grant, messageId }: P<"ctx.dispatch.reply">["in"]) => {
     const svc = serviceOf(core, grant);
     for (const gw of await svc.list()) {
-      const row = svc.sentOf(gw.id, messageId);
+      const row = svc.sentOf(gw.id, messageId) ?? (bareId(messageId) !== messageId ? svc.sentOf(gw.id, bareId(messageId)) : undefined);
       if (!row) continue;
       const scope = row.account_id && row.project_id ? { accountId: row.account_id, projectId: row.project_id } : {};
-      const r = await svc.reply(gw.id, row.agent_id, messageId, scope);
+      const r = await svc.replyRun(gw.id, row.agent_id, row.message_id, scope);
       const failed = FAILED.includes(row.status);
-      return { messageId, pending: !failed && r.pending, ...(r.reply ? { text: r.reply.text } : {}), status: row.status, ...(row.error ? { error: row.error } : {}) };
+      const text = r.turn.map((m) => m.text.trim()).filter(Boolean).join("\n\n");
+      return { messageId, pending: !failed && r.pending, ...(text ? { text } : {}), status: row.status, ...(row.error ? { error: row.error } : {}) };
     }
     throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RUN);
   };
@@ -106,15 +182,70 @@ function parse(raw: unknown): CtxDispatchReq {
   if (!idOk(b.gateway) || !idOk(b.agentId)) throw bad(ERR_ID);
   if (typeof b.text !== "string" || !b.text.trim() || b.text.length > CTX_TEXT_MAX) throw bad(ERR_CTX_TEXT);
   if (b.projectId !== undefined && !idOk(b.projectId)) throw bad("projectId 不对");
+  if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
   const title = typeof b.title === "string" && b.title.trim() ? b.title.trim().slice(0, ID_MAX) : undefined;
-  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), text: b.text, ...(idOk(b.projectId) ? { projectId: b.projectId.trim() } : {}), ...(b.fresh === true ? { fresh: true } : {}), ...(title ? { title } : {}) };
+  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), text: b.text, ...(idOk(b.projectId) ? { projectId: b.projectId.trim() } : {}), ...(b.fresh === true ? { fresh: true } : {}), ...(title ? { title } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
 }
 
-export const agents = async (c: CtxReq) => json(await dispatchPoint(c.core, "ctx.dispatch.agents", { grant: c.grant, quota: c.url.searchParams.get("quota") === "1" }, agentsCore(c.core)));
+export function agents(c: CtxReq): Promise<Response> {
+  const q = c.url.searchParams;
+  const group = q.get(CTX_AGENTS_QUERY.group)?.trim();
+  const input = { grant: c.grant, quota: q.get(CTX_AGENTS_QUERY.quota) === "1", ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === "1" ? { full: true } : {}) };
+  return dispatchPoint(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(json);
+}
+
+function patchArg(raw: unknown): CtxAgentPatchReq {
+  const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  const group = typeof b.group === "string" ? b.group.trim() : "";
+  if ((!name && !group) || name.length > NAME_MAX || group.length > NAME_MAX) throw bad(ERR_PATCH);
+  return { ...(name ? { name } : {}), ...(group ? { group } : {}), ...(b.create === true ? { create: true } : {}) };
+}
+
+/** PATCH /ctx/agents/{gateway}/{agentId}: 改名与移组 (#877)。 */
+export async function patchAgent(c: CtxReq): Promise<Response> {
+  const [gateway, agentId] = c.params.map((x) => decodeURIComponent(x ?? ""));
+  if (!idOk(gateway) || !idOk(agentId)) throw bad(ERR_ID);
+  const patch = patchArg(await readJson(c.req));
+  return json(await dispatchPoint(c.core, "ctx.dispatch.patch", { grant: c.grant, gateway, agentId, patch }, patchCore(c.core)));
+}
+
+/**
+ * 发活去重 (#880): 同一令牌同一 cid 10 分钟内只真发一次。还在发时重试等同一次的结果, 发成了原样回结果;
+ * 上游明确拒了 (4xx, 没送达) 删掉记录可再发; 结果不明 (连不上 / 超时 / 上游 5xx, 网关可能已收下) 记下这个失败原样回, 不再重发。
+ * 全站一个 Hub DO, 放内存够用 (CLI 的重试都在一两分钟内); DO 换实例后记录丢失, 同一 cid 会再发一次。
+ */
+type Sent = { at: number; done: Promise<CtxDispatched>; settled?: boolean };
+const sentByCid = new Map<string, Sent>();
+const ERR_UNSURE = "; 网关可能已经收下, 同一 cid 不再重发, 先看网关会话确认";
+const unsure = (e: unknown) => !(e instanceof ApiFail) || e.status >= 500;
+
+export function dedupeSend(key: string | undefined, send: () => Promise<CtxDispatched>, now = Date.now()): Promise<CtxDispatched> {
+  for (const [k, v] of sentByCid) if (v.settled && now - v.at > CID_DEDUPE_MS) sentByCid.delete(k);
+  if (!key) return send();
+  const hit = sentByCid.get(key);
+  if (hit) return hit.done;
+  const entry: Sent = { at: now, done: send() };
+  entry.done = entry.done.then(
+    (r) => ((entry.settled = true), r),
+    (e: unknown) => {
+      entry.settled = true;
+      if (!unsure(e)) {
+        sentByCid.delete(key);
+        throw e;
+      }
+      const msg = (e instanceof Error ? e.message : String(e)) + ERR_UNSURE;
+      throw e instanceof ApiFail ? new ApiFail(e.status, e.code, msg) : new ApiFail(502, CLOUD_AGENT_CODE, msg);
+    },
+  );
+  sentByCid.set(key, entry);
+  return entry.done;
+}
 
 export async function dispatch(c: CtxReq): Promise<Response> {
-  const req = parse(await readJson(c.req));
-  return json(await dispatchPoint(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core)));
+  const { cid, ...req } = parse(await readJson(c.req));
+  const key = cid ? `${c.grant.id}\n${cid}` : undefined;
+  return json(await dedupeSend(key, () => dispatchPoint(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core))));
 }
 
 export const dispatchReply = async (c: CtxReq) => json(await dispatchPoint(c.core, "ctx.dispatch.reply", { grant: c.grant, messageId: decodeURIComponent(c.params[0] ?? "") }, replyCore(c.core)));
