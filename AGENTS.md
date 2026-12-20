@@ -83,6 +83,7 @@ issue 按端打标签: `安卓` (`client/android`), `Web` (`client/web`), `后�
 6. 代码中禁止出现任何绝对路径, 包括拼接出来的绝对路径。
 7. 密钥只放环境变量或 secret, 不进仓库。新增, 改名, 删除环境变量 / 仓库 secret / wrangler 绑定, 必须同一个提交更新 `docs/deploy/env.md` (写清级别和归属插件), CI 会核对。
 8. 文档放进 `docs/` 对应子目录 (api, features, deploy, client, design), 新增时在 `docs/README.md` 登记一行; `docs/agent-guide.md` 地址已写进各 Agent, 不得移动。
+9. 桥接转发只传信息, 永远不注入提示词 (硬性, #875, 主人 2026-12-20: "这个要固化为规则, 桥接模式, 永远禁止任何的注入提示词, 只能穿信息."): 经网关转给桥接 Agent 的每一条 (`agent-mention-forward`) 只能是谁在哪说了什么, 加事实性的标注 (如 `(这句话在议题 #N「标题」里)`); 不得附议题卡, 用法, 命令示例, "顺手做某事" 一类指示。要 Agent 知道怎么做, 写进初始化提示 `agent-init` (新开对话发一次; 已初始化的会话升 `AGENT_INIT_VERSION` 经 `agent-init-delta` 补一次) 或核心 skill。测试 `server/test/topic-bridge.test.ts` 守着议题转发。
 
 ## 5. 验证命令
 
