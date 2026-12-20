@@ -37,6 +37,7 @@ export function TopicPill({ status, live }: { status: TopicStatus; live?: boolea
   );
 }
 
+const SYSTEM_PREFIX = "system:";
 // 服务端读时现算的参与者 (#830 后续, 并行加进 Topic): 有就用它, 没有退回按消息推
 type ServerPeople = { people?: { id: string; name: string; agent?: boolean }[]; peopleMore?: number };
 const serverWho = (p: { id: string; name: string; agent?: boolean }): Who => {
@@ -86,9 +87,10 @@ export function setRailTab(t: RailTab): void {
 }
 export const useRailTab = (): RailTab => useSyncExternalStore((fn) => railTabChanged.on(fn), () => railTabNow);
 
-/** 群流议题卡由系统 "议题" 发 (#864): 头部名字与头像换成开议题的人, 服务端快照的参与者第一个就是他; 没有快照参与者时照旧。 */
+/** 群流议题卡由系统 "议题" 发 (#864): 头部名字与头像换成开议题的人 (按 t.by 在服务端快照的参与者里找, 不靠顺序); 卡不是系统发的或找不到时照旧。 */
 export function topicOpenerMsg(m: Message, t: Topic | undefined): Message | null {
-  const p = (t as (Topic & ServerPeople) | undefined)?.people?.[0];
+  if (!t || !m.source.id.startsWith(SYSTEM_PREFIX)) return null;
+  const p = (t as Topic & ServerPeople).people?.find((x) => x.id === t.by || x.id === `user:${t.by}`);
   if (!p) return null;
   const w = serverWho(p);
   return { ...m, source: { ...m.source, id: w.id, name: w.name, type: w.uid ? "user" : CTX_SOURCE_TYPE }, ...(w.uid ? { by: w.uid } : {}) };
