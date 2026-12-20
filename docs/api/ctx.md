@@ -45,7 +45,7 @@
 | 参数 | 说明 |
 | --- | --- |
 | `format` | `text` (默认): 响应体是渲染好的纯文本 (`text/plain`), 续读游标放响应头 `X-Ctx-Cursor`; `json`: 结构化 JSON |
-| `max_chars` | 单条正文截断, 默认 500 (`CTX_DEFAULT_MAX_CHARS`), 上限 8000 |
+| `max_chars` | 单条正文截断, 默认 500 (`CTX_DEFAULT_MAX_CHARS`), 上限 8000; `0` 是全文不截 (`CTX_FULL_CHARS`, #872), `hxaioa` 读命令默认带它, `--max-chars n` 才截。触发包里的触发消息总是全文, 引用链与前文按它 |
 
 每个响应的渲染文本总长上限 24000 字 (`CTX_BUDGET_CHARS`); 超了从最早的消息开始省略, `CtxPage.cursor` (或 `X-Ctx-Cursor`) 是保留部分最早一条的 seq, 用 `anchor=<cursor>&before=N` 往前翻; `omitted` 是省略条数。
 

@@ -5,7 +5,7 @@ import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { ago } from "./format.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
-import { TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
+import { CTX_FULL_CHARS, TOPIC_FIELD_TEXT, TOPIC_STATUS_TEXT } from "./proto.mjs";
 import { workspaces } from "./workspaces.mjs";
 
 const FORMAT_TEXT = "text";
@@ -43,7 +43,7 @@ const USAGE = `用法:
   hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--link url] [--close 结论]
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
-  通用: --json 结构化输出, --profile 名字 多个令牌分开存
+  通用: --json 结构化输出, --profile 名字 多个令牌分开存, --max-chars n 每条正文截到 n 字 (默认全文)
   范围 Agent 读别的群: 加 --task <群> 说明为哪个群的任务, 只给读那个群的人都看得到的群 (--exec 里默认触发的群)`;
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
@@ -122,7 +122,10 @@ async function get(p, v, path, params = {}) {
   ready(p);
   // 范围 Agent 读别的群要说明为哪个群的任务 (#723): --task, --exec 里默认触发的群
   const task = v.task ?? process.env.AIOA_CTX_ROOM;
-  const url = `${PATH_CTX}${path}${query({ ...params, ...(task ? { task } : {}), format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`;
+  // 读到的每条默认全文 (#872); --max-chars n 才截; 调用方在 params 里给了 max_chars (含 undefined = 服务端默认) 就照它
+  const maxChars = v["max-chars"] === undefined ? CTX_FULL_CHARS : num(v["max-chars"]);
+  if (!Number.isInteger(maxChars) || maxChars < 0) throw new ApiError(0, "--max-chars 要是非负整数, 0 是全文");
+  const url = `${PATH_CTX}${path}${query({ max_chars: maxChars, ...params, ...(task ? { task } : {}), format: v.json ? FORMAT_JSON : FORMAT_TEXT })}`;
   // 带 wait 的是长轮询, 超时按服务端挂起时长加余量
   const opt = params.wait === undefined ? {} : { timeoutMs: longPollTimeout(params.wait) };
   if (v.json) {
