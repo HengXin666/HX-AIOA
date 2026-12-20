@@ -18,7 +18,7 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
-import { topicScenario } from "./topic-mock";
+import { TOPIC_AGENT, topicScenario } from "./topic-mock";
 import { topics } from "../../core/topics";
 import { topicOpenKey } from "../../core/topic-model";
 import { setRailTab } from "../chat/topic/parts";
@@ -186,7 +186,9 @@ const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
   [MOCK_BOTS[0]!.id]: { issue: 807, state: "working", step: { done: 2, total: 5, title: "两端渲染", items: ["读协议与切点", "服务端拼无卡进度", "两端渲染", "截图对照", "开 PR"] }, ckpt: { phase: "impl", text: "右栏次行接上无卡进度", at: NOW - MIN }, branch: "hxoa/aioa-807-progress", at: NOW - MIN },
   [MOCK_BOTS[1]!.id]: { state: "working", step: { done: 3, total: 7, title: "跑单测" }, ckpt: { phase: "test", text: "hxoa-dispatch 9 条全过", at: NOW - 3 * MIN }, branch: "hxoa/codex-9a14e957", at: NOW - 3 * MIN },
 };
-const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS;
+// 议题里接的 Agent (#844, &topic 时): 只在它的议题里进 @ 候选, 议题卡 参与 一行有它
+const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
+const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),

@@ -5,6 +5,8 @@ import { topicCardKey, topicEndKey, type Topic, type TopicEdit, type TopicPatch 
 type Who = { id: string; name: string };
 type Ev = (who: Who, title: string, at: number, extra?: Record<string, unknown>) => { id: string; seq: number; ts: number; [k: string]: unknown };
 const MIN = 60_000;
+// 接在 登录页白屏 议题里的 Agent (#844)
+export const TOPIC_AGENT = { id: "ctx:ctx_topic", name: "白屏排查" };
 
 // fresh (&topic=4): 还没开 "登录页白屏", 两条现象与闲聊都在群流里, 等 @ 时开成议题
 export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev: Ev; ch: string; now: number; me: Who; lin: Who; xm: Who; helper: Who; fresh?: boolean }) {
@@ -33,7 +35,7 @@ export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev:
     },
     links: [{ kind: "issue", url: issue, title: "登录页白屏" }],
     by: "u_xm", at: now - 2.5 * MIN, last: now - 0.4 * MIN, count: 5, collected: [r1.seq, r2.seq],
-    people: [{ id: "user:u_xh", name: "小红" }, { id: "user:u_xm", name: "小明" }, { id: helper.id, name: helper.name, agent: true }, { id: "user:u1", name: "HX" }],
+    people: [{ id: "user:u_xh", name: "小红" }, { id: "user:u_xm", name: "小明" }, { id: helper.id, name: helper.name, agent: true }, { id: "user:u1", name: "HX" }, { ...TOPIC_AGENT, agent: true }],
   };
   Object.assign(card, { dedupeKey: topicCardKey(open.id), data: { title: "议题: 登录页白屏", severity: "info", topic: open } });
   // 议题里的消息: 带 topic, 群流不显示

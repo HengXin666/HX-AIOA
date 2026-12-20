@@ -1,5 +1,5 @@
 // 群里接入 Agent 的请求自测: node --import tsx client/web/src/ui/chat/connect/connect.check.ts (不进应用包)
-import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName, connectPlaceOf, connectChoiceText, connectScopeHint } from "@hx-aioa/protocol";
+import { connectCanRotate, connectRetryOf, CONNECT_RETRY, CONNECT_ROTATE_RETRY, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CLOUD_PRODUCTS, CTX_TOGGLE, roomAgentNames, CONNECT_OPTIONS, CTX_PRODUCTS, agentBaseName, agentNameError, connectPollBody, connectSummary, connectTokenBody, connectValues, defaultAgentName, connectPlaceOf, connectChoiceText, connectScopeHint, connectTopicValues } from "@hx-aioa/protocol";
 import { FEATURED_PRODUCTS, tokenKindOf, connectTargetName, connectTargetSections, connectTargetPath, connectTargetsOf, connectTargetDefault, CONNECT_TARGET_NOTE } from "@hx-aioa/protocol";
 import { AGENT_KINDS, CONNECT_WORKSPACE, CONNECT_WORKSPACE_DEFAULT, CONNECT_WORKSPACE_NOTE, CONNECT_WORKSPACE_OFFLINE, connectNoteIsLimit, connectNoteOf, connectOptionsOf, connectWorkspaceOf, offersWorkspace, workspaceIssueError, type ChatWorkspace } from "@hx-aioa/protocol";
 import { CONNECT_QUOTA_ERROR, connectQuotaWarn, connectSendLabel, connectRoute, connectTaskOf } from "@hx-aioa/protocol";
@@ -160,5 +160,18 @@ ok(connectTargetName({ label: "Hark 工作号" }, []) === "Hark 工作号" && co
   ok(same(connectTokenBody("cloud-user", "1002", "Hark", "hark", { scope: ["project"] }, false, undefined, place).scope, { kind: "project", id: "j:dev" }), "选本项目按项目颁发");
   ok(same(connectTokenBody("cloud-user", "1002", "Hark", "hark", { scope: ["domain"] }, false, undefined, place).scope, { kind: "room", channel: "1002" }), "群不在域里退回本群");
   ok(connectSummary("cloud-user", { scope: ["workspace"] }, "hark", false, place).startsWith("范围 本工作区 · "), "摘要带范围");
+}
+// 从议题里打开 (#844): 范围多 本议题 并默认选它, 按群加议题颁发; 群里打开没有这一项
+{
+  const topic = { ...connectPlaceOf({ projects: [] }, "1003"), topic: { id: 42, title: "登录页白屏" } };
+  const scope = connectOptionsOf("cloud-user", "grok", false, topic).find((o) => o.id === "scope");
+  ok(same(scope?.choices.map((c) => c.value), ["topic", "room"]) && same(scope?.initial, ["topic"]), "议题里: 本议题 (默认) 与 本群");
+  ok(connectChoiceText(scope!.choices[0]!) === "本议题 · 登录页白屏", "本议题带议题名");
+  ok(same(connectTokenBody("cloud-user", "1003", "Grok", "grok", connectTopicValues(topic), false, undefined, topic).scope, { kind: "room", channel: "1003", topic: 42 }), "按群加议题颁发");
+  ok(same(connectTokenBody("cloud-user", "1003", "Grok", "grok", { scope: ["topic"] }).scope, { kind: "room", channel: "1003" }), "群里没有议题时退回本群");
+  ok(connectSummary("cloud-user", connectTopicValues(topic), "grok", false, topic).startsWith("范围 本议题 · "), "摘要写本议题");
+  ok(connectScopeHint("topic", topic)?.text.includes("登录页白屏") === true, "选本议题时说清只读这个议题");
+  ok(connectNoteOf("cloud-user", "grok", false, true) === "接入后在议题里 @ 它下指令", "选本议题时写在议题里 @ 它");
+  ok(!connectOptionsOf("cloud-user", "grok", false, connectPlaceOf({ projects: [] }, "1003")).some((o) => o.id === "scope"), "群里打开不出范围");
 }
 console.log(`connect.check: ${n} 项通过`);

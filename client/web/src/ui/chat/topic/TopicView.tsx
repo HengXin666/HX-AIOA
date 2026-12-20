@@ -13,10 +13,13 @@ import { topics, useTopics } from "../../../core/topics";
 import { useChatBots } from "../../../core/ctx";
 import { Composer } from "../../Composer";
 import { MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
-import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type ChatAgentRailItem } from "../../chat-view";
-import { KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast } from "../../kit";
+import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type ChatAgentRailItem, type RowAction } from "../../chat-view";
+import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast } from "../../kit";
 import { CHAT_COLUMN } from "../../chat-view/model";
-import { agentTag } from "../agent-kinds";
+import { agentTag, CONNECT_AGENT } from "../agent-kinds";
+import { AgentConnect } from "../connect/AgentConnect";
+import { isGroupChat } from "../info/model";
+import { useInfoWho } from "../info/who";
 import { AgentFace } from "../AgentFace";
 import { workRail } from "../bot-presence";
 import type { ForwardMode } from "../ForwardDialog";
@@ -65,6 +68,10 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
   const [fwd, setFwd] = useState<{ items: Message[]; mode: ForwardMode } | null>(null);
   const [removing, setRemoving] = useState<Message | null>(null);
   const [closing, setClosing] = useState(false);
+  // 接入 Agent (#844): 输入框 + 里, 与群聊页同一处; 接入窗口预选 本议题, 不给定时巡群 (它按群巡)
+  const [connect, setConnect] = useState(false);
+  const who = useInfoWho(channel);
+  const extras: RowAction[] = who && isGroupChat(who) ? [{ id: "agent", label: CONNECT_AGENT, icon: <AgentIcon />, run: () => setConnect(true) }] : [];
   const act = useMemo<MessageActions>(
     () => ({
       onReply: (m) => setReply(m),
@@ -186,6 +193,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
               reply={reply}
               onClearReply={() => setReply(null)}
               topic={id}
+              extras={extras}
               scope={
                 <Badge variant="secondary" className="text-info" data-topic-scope="">
                   发到议题
@@ -196,6 +204,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
           )}
         </>
       )}
+      {t && connect && <AgentConnect channel={channel} topic={{ id, title: t.title }} onClose={() => setConnect(false)} canPoll={false} />}
       {t && closing && <CloseTopic topic={t} onClose={() => setClosing(false)} onDone={close} />}
       {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}
       {fwd && (

@@ -56,7 +56,7 @@ ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不�
 const u = (id: string, name: string): Candidate => ({ id, name, kind: "user" });
 const users = [u("u_xm", "小明"), u("u_xh", "小红"), u("u_zy", "张宇")];
 const head: Candidate[] = [{ id: "all", name: "全体", kind: "all" }, { id: "agent:k1", name: "构建机器人", kind: "agent" }];
-const bots: Candidate[] = MOCK_BOTS.filter(ctxBotMentionable).map((b) => ({ id: b.id, name: b.name, kind: "bot" }));
+const bots: Candidate[] = MOCK_BOTS.filter((b) => ctxBotMentionable(b)).map((b) => ({ id: b.id, name: b.name, kind: "bot" }));
 // #661: 只列本群, 三段 全体 / Agent / 群成员, 不按工作区分, 同一个人只出现一次
 const g = groupCandidates({ head, bots, users: [...users, u("u_xm", "小明")] }, "");
 ok(AGENTS_LABEL === "Agent", "Agent 段不叫云 Agent: 本地 Agent 也在这段");
@@ -78,7 +78,7 @@ const grant = (perms: CtxPerm[], target?: CtxGrantTarget) => ({ perms, triggers:
 ok(ctxAgentMode(grant(["read"], { gateway: "g", agentId: "a" })) === "bridge" && ctxAgentMode(grant(["read", "listen", "send"])) === "readwrite" && ctxAgentMode(grant(["read"])) === "readonly", "三种模式按接入方式推断, 旧网关令牌就是桥接");
 ok(!ctxBotMentionable(bot(true, false)) && ctxBotTag(bot(true, false)) === "只读", "只读的不进候选, 右栏标只读");
 ok(!ctxBotMentionable(bot(false, true)) && ctxBotTag(bot(false, true)) === "未接入", "没接入的不进候选, 右栏标未接入");
-ok(MOCK_BOTS.filter(ctxBotMentionable).length + MOCK_BOTS.filter((b) => b.joined && ctxBotTag(b) === "只读").length === MOCK_BOTS.length, "右栏 = 候选 + 只读, 不漏人");
+ok(MOCK_BOTS.filter((b) => ctxBotMentionable(b)).length + MOCK_BOTS.filter((b) => b.joined && ctxBotTag(b) === "只读").length === MOCK_BOTS.length, "右栏 = 候选 + 只读, 不漏人");
 ok(pollListening({ name: "构建机器人" }, [{ name: "构建机器人" }]) && !pollListening({ name: "构建机器人" }, [{ name: "Claude Code" }]), "定时巡群按名字认在听");
 
 // @ 实体 (#661): 含空格的名字整段算一个, 退格整删, 光标进不去, 手打也认
@@ -97,5 +97,9 @@ ok(typedQuery("@小明 和@Co", ["Codex"]) === "Co", "连续 @ 第二个人 (#80
 ok(typedQuery("你好，@", []) === "", "紧跟标点也弹 (#801)");
 ok(typedQuery("问＠", []) === "", "全角 ＠ 也弹 (#801)");
 ok(typedQuery("发到 a@b", []) === null, "邮箱不弹 (#801)");
+// 议题范围 (#844): 只进它那个议题的候选, 群流与别的议题不列; 群级的照旧哪里都列
+const inTopic = { ...bot(true, true), topic: 7 };
+ok(!ctxBotMentionable(inTopic) && ctxBotMentionable(inTopic, 7) && !ctxBotMentionable(inTopic, 8), "议题 Agent 只在它的议题里进候选");
+ok(ctxBotMentionable(bot(true, true), 7), "群级 Agent 在议题里照旧进候选");
 
 console.log(`collab.check: ${n} 条通过`);
