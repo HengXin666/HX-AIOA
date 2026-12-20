@@ -44,6 +44,7 @@ import {
   type GithubBranchesResult,
   type GithubTrendResult,
 } from "@hx-aioa/protocol";
+import { NavLink } from "../../app/nav-link";
 
 const CI_TEXT: Record<GithubCiStatus, string> = {
   success: "通过",
@@ -99,13 +100,10 @@ function RepoDetail({ repo }: { repo: string }) {
   return (
     <div className="flex w-full flex-col gap-4 p-4 md:p-6 3xl:px-8">
       <header className="flex items-center gap-2">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="返回"
-          onClick={() => go({ name: "res", tab: "gh" })}
-        >
-          <ArrowLeft />
+        <Button size="icon-sm" variant="ghost" aria-label="返回" asChild>
+          <NavLink href={href({ name: "res", tab: "gh" })}>
+            <ArrowLeft />
+          </NavLink>
         </Button>
         <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">
           {repo}

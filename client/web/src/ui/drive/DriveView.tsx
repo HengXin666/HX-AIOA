@@ -36,6 +36,7 @@ import { Toolbar, type Cat, type View } from "./DriveToolbar";
 import { Preview } from "./Preview";
 import { DriveGrants } from "./DriveGrants";
 import { useUser } from "../../app/hooks";
+import { NavLink } from "../../app/nav-link";
 
 // 搜索结果多带一个网盘内路径
 type Row = DriveNode & { path?: string };
@@ -70,9 +71,12 @@ const SORTS: Record<Sort, (a: DriveNode, b: DriveNode) => number> = {
 export default function DriveView({
   path,
   onPath,
+  pathHref,
 }: {
   path: string;
   onPath: (p: string) => void;
+  // 目录的站内地址: 路径条与上一级是链接 (中键新标签页, #856)
+  pathHref: (p: string) => string;
 }) {
   const [items, setItems] = useState<DriveNode[] | null>(
     () => drive.cachedList(path)?.items ?? null,
@@ -208,24 +212,22 @@ export default function DriveView({
         aria-label="路径"
         className="flex min-w-0 items-center gap-0.5 border-b border-border px-4 py-2 text-sm text-muted-foreground"
       >
-        <button
-          type="button"
+        <NavLink
+          href={pathHref("/")}
           aria-label="全部文件"
-          onClick={() => onPath("/")}
           className={`rounded-md p-1 hover:bg-muted ${segs.length ? "" : "text-brand"}`}
         >
           <Home className="size-4" />
-        </button>
+        </NavLink>
         {segs.map((s, i) => (
           <span key={i} className="flex min-w-0 items-center gap-0.5">
             <ChevronRight className="size-3.5 opacity-50" />
-            <button
-              type="button"
-              onClick={() => onPath(`/${segs.slice(0, i + 1).join("/")}`)}
+            <NavLink
+              href={pathHref(`/${segs.slice(0, i + 1).join("/")}`)}
               className={`min-w-0 truncate rounded-md px-1.5 py-0.5 hover:bg-muted ${i === segs.length - 1 ? "text-foreground" : ""}`}
             >
               {s}
-            </button>
+            </NavLink>
           </span>
         ))}
       </nav>
@@ -247,13 +249,10 @@ export default function DriveView({
         >
           <header className="flex flex-wrap items-center gap-3">
             {segs.length > 0 && (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label="上一级"
-                onClick={() => onPath(`/${segs.slice(0, -1).join("/")}`)}
-              >
-                <ArrowLeft />
+              <Button size="icon-sm" variant="ghost" aria-label="上一级" asChild>
+                <NavLink href={pathHref(`/${segs.slice(0, -1).join("/")}`)}>
+                  <ArrowLeft />
+                </NavLink>
               </Button>
             )}
             <span className="grid size-10 place-items-center rounded-xl border border-border bg-card">

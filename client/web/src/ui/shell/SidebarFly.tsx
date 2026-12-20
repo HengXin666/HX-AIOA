@@ -106,8 +106,8 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
   const openEvent = (it: CollabItem) => {
     const hit = att.items.find((x) => x.ev.id === it.id);
     seen.mark([...(hit?.ids ?? []), it.id]);
+    // 地址在行的 href 上 (中键新标签页, #856); 这里只做左键在本页打开前的事: 记已读, 切到会话所在项目, 收起浮层
     if (it.channel) pageAlert.open(it.channel);
-    else location.hash = link("overview");
     done();
   };
   const row = (it: CollabItem) => {
@@ -152,6 +152,7 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
         media={chat ? <AtSign /> : <BellRing />}
         icon
         value={ago(it.ts)}
+        href={it.channel ? link("chat", it.channel) : chat ? undefined : link("overview")}
         onOpen={() => {
           if (!chat) return openEvent(it);
           if (it.channel) pageAlert.open(it.channel);
@@ -177,10 +178,14 @@ function NeedList({ items, done }: { items: CollabItem[]; done: () => void }) {
 
 function RunList({ tasks, working, done }: { tasks: TaskSnapshot[]; working: { channel: string; entry: PresenceEntry }[]; done: () => void }) {
   const snap = useFeed();
-  const open = (t: TaskSnapshot) => {
+  // 任务在哪个会话就链到哪, 不知道就链到 Agent 工作台 (中键新标签页, #856); 左键先切项目再收起浮层
+  const taskHref = (t: TaskSnapshot) => {
+    const ch = snap.taskChannel[t.id];
+    return ch ? link("chat", ch) : link("agent");
+  };
+  const beforeTask = (t: TaskSnapshot) => {
     const ch = snap.taskChannel[t.id];
     if (ch) pageAlert.open(ch);
-    else location.hash = link("agent");
     done();
   };
   return (
@@ -205,7 +210,8 @@ function RunList({ tasks, working, done }: { tasks: TaskSnapshot[]; working: { c
               media={<Activity />}
               icon
               value={ago(t.updated)}
-              onOpen={() => open(t)}
+              href={taskHref(t)}
+              onOpen={() => beforeTask(t)}
             />
           ))}
         </KitRowGroup>
@@ -330,10 +336,8 @@ function WorkRows({ items, done }: { items: { channel: string; entry: PresenceEn
                 <AgentFace channel={channel} sourceId={entry.id} name={entry.name} size="sm" />
               </KitOrbit>
             }
-            onOpen={() => {
-              done();
-              location.hash = link("chat", channel);
-            }}
+            href={link("chat", channel)}
+            onOpen={done}
           />
         );
       })}

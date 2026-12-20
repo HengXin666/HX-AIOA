@@ -4,6 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/c
 import { Input } from "@hx/ui/ui/input";
 import { ChevronRight, CircleCheck, Cloud, Folder, FolderOpen, FolderPlus, ImageOff, ImagePlus, Search } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { NavLink } from "../../../app/nav-link";
 import { currentUser } from "../../../core/auth";
 import { caAccounts, caAddGroupWith, caGateways, caPatchAccount, caWorkspace } from "../../../core/cloud-agent";
 import { accountEditItems } from "../../cloudagent/AccountMenu";
@@ -125,7 +126,7 @@ function useScrollEdges(dep: unknown): [RefObject<HTMLDivElement | null>, { up: 
 const TARGET_FRAME = "rounded-lg border border-border bg-card";
 
 /** 接哪个账号 (#640 #653): 一列账号行 (头像, 名称, 邮箱 · 状态, 额度徽标), 分组标题一行小字, 选中行高亮打勾; 账号多时顶部搜索; reveal 变成非空 (接入失败) 时把选中行滚回可见; 给了 edit 时右键账号行可改名, 移组, 新建分组 (#741)。 */
-export function TargetPick({ list, value, disabled, loading, reveal, edit, fill = false, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; reveal?: string; edit?: TargetEdit; fill?: boolean; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
+export function TargetPick({ list, value, disabled, loading, reveal, edit, fill = false, goHref, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; reveal?: string; edit?: TargetEdit; fill?: boolean; goHref: (t?: ConnectTarget) => string; onChange: (v: string) => void }) {
   const picker = useKitImagePicker();
   const faces = useCaFaces();
   // 空白处右键新建分组 (#745): 记下建在哪个网关
@@ -155,7 +156,7 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
   if (loading) return <div className={`${TARGET_FRAME} p-2`} data-connect-target="loading"><KitLoading rows={3} /></div>;
   if (!list.length) return (
     <div className={`${TARGET_FRAME} p-2`} data-connect-target="none">
-      <KitQuiet icon={<Cloud />} action={<Button type="button" size="sm" variant="outline" onClick={() => onGo()}>{CONNECT_TARGET_GO}</Button>}>{CONNECT_TARGET_NONE}</KitQuiet>
+      <KitQuiet icon={<Cloud />} action={<Button asChild size="sm" variant="outline"><NavLink href={goHref()} newTab>{CONNECT_TARGET_GO}</NavLink></Button>}>{CONNECT_TARGET_NONE}</KitQuiet>
     </div>
   );
   const needle = query.trim().toLowerCase();
@@ -187,8 +188,10 @@ export function TargetPick({ list, value, disabled, loading, reveal, edit, fill 
           <span className="rounded-full bg-muted px-1.5 text-xs font-normal tabular-nums text-muted-foreground" aria-label={`共 ${list.length} 个账号`} data-connect-target-total="">{list.length}</span>
         </p>
         {selected && (
-          <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => onGo(selected)} data-connect-target-open="">
-            {CONNECT_TARGET_MANAGE}
+          <Button asChild variant="link" size="sm" className="h-auto p-0 text-xs">
+            <NavLink href={goHref(selected)} newTab data-connect-target-open="">
+              {CONNECT_TARGET_MANAGE}
+            </NavLink>
           </Button>
         )}
       </div>

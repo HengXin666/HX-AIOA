@@ -2,7 +2,7 @@ import { Bell, ChevronRight, Database, HardDrive, Info, Keyboard, Megaphone, Pal
 import { useShares } from "../../core/shares";
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { useLinkState, useUser } from "../../app/hooks";
-import { link, nav } from "../../app/router";
+import { link } from "../../app/router";
 import { PageHeader, TwoPane } from "../kit/Panes";
 import type { AreaProps } from "../Shell";
 import { KeyRound } from "lucide-react";
@@ -82,7 +82,7 @@ export default function MeArea({ loc, layout }: AreaProps) {
   const Page = current?.load;
   const detail = current && Page ? (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title={current.label} back={layout === "narrow" ? () => nav("me") : undefined} />
+      <PageHeader title={current.label} back={layout === "narrow" ? link("me") : undefined} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={`flex w-full flex-col gap-4 p-3 pb-6 ${current.wide ? "" : "mx-auto max-w-2xl"}`}>
           <Suspense fallback={null}>

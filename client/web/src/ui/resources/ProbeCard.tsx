@@ -24,6 +24,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { resources } from "../../core/resources";
 import { shortTime } from "../ChatList";
 import { TONE } from "../kit";
+import { NavLink } from "../../app/nav-link";
 
 const PCT = 100;
 const GIB = 1024 ** 3;
@@ -89,13 +90,14 @@ export function ProbeCard({
   h,
   online,
   compact,
-  onOpen,
+  href,
   extra,
 }: {
   h: HostCard;
   online: boolean;
   compact?: boolean;
-  onOpen?: () => void;
+  // 点开主机详情: 整张卡是链接 (中键新标签页, #856); 卡里只有标签, 没有别的可点件
+  href?: string;
   extra?: ReactNode;
 }) {
   const { last, cpuTrend } = useHostValues(h);
@@ -113,13 +115,11 @@ export function ProbeCard({
       ? (disk / PCT) * info.diskTotal
       : undefined;
   const beats = h.beats ?? "";
+  const Shell = href ? NavLink : "div";
   return (
-    <div
-      role={onOpen ? "button" : undefined}
-      tabIndex={onOpen ? 0 : undefined}
-      onClick={onOpen}
-      onKeyDown={(e) => e.key === "Enter" && onOpen?.()}
-      className={`@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-colors ${onOpen ? "cursor-pointer hover:border-ring/60" : ""} ${online ? "" : "opacity-70"}`}
+    <Shell
+      href={href as string}
+      className={`@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 transition-colors ${href ? "cursor-pointer hover:border-ring/60" : ""} ${online ? "" : "opacity-70"}`}
     >
       <div className="flex items-center gap-2">
         <LiveDot tone={online ? "success" : "muted"} live={online} />
@@ -237,7 +237,7 @@ export function ProbeCard({
         </div>
       )}
       {extra}
-    </div>
+    </Shell>
   );
 }
 

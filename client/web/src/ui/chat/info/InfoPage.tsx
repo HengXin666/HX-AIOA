@@ -3,7 +3,8 @@ import { Button } from "@hx/ui/ui/button";
 import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { FlowList } from "../../workflow/FlowList";
 import { useEffect, type ReactNode } from "react";
-import { nav } from "../../../app/router";
+import { NavLink } from "../../../app/nav-link";
+import { link, nav } from "../../../app/router";
 import { chats, titleOf } from "../../../core/chats";
 import { useChatBots, useChatPolls } from "../../../core/ctx";
 import { saveFace } from "../../../core/face-save";
@@ -23,7 +24,7 @@ import { MembersPage, useMembers } from "./members";
 import { RepoChip, REPO_POINT } from "../RepoChip";
 import { canEditFace, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, isGroupChat, noticeSummary, pageAllowed, settingsTitle, workspaceValue, type InfoPage as Page, type InfoWho } from "./model";
 import { DangerZone, InvitePage, PinnedRow, ProfilePage, SettingsPage } from "./settings";
-import { openInfo, useInfoWho } from "./who";
+import { infoHref, useInfoWho } from "./who";
 import { useChatWorkspace, WorkspacePage } from "./workspace";
 
 const GRID = 10;
@@ -58,9 +59,11 @@ function MemberGrid({ channel, count, who }: { channel: string; count: number; w
   const all = (
     <div className="flex items-center gap-1">
       <AddMenu channel={channel} who={who} />
-      <Button size="xs" variant="ghost" className="text-muted-foreground" onClick={() => openInfo(channel, "members")}>
-        查看全部
-        <ChevronRight />
+      <Button size="xs" variant="ghost" className="text-muted-foreground" asChild>
+        <NavLink href={infoHref(channel, "members")}>
+          查看全部
+          <ChevronRight />
+        </NavLink>
       </Button>
     </div>
   );
@@ -87,7 +90,7 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
   const bots = useChatBots(ch);
   const polls = useChatPolls(ch)?.length ?? 0;
   const { files, photos } = useGroupFiles(ch);
-  const go = (p: Page) => () => openInfo(ch, p);
+  const go = (p: Page) => infoHref(ch, p);
   const notice = noticeSummary(meta.notice);
   const repo = chatRepo(meta);
   const group = (title: string, icon: ReactNode, items: ReactNode[]) => {
@@ -103,28 +106,28 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
       <Hero meta={meta} who={who} />
       {rows.has("members") && <MemberGrid channel={ch} count={meta.members ?? 0} who={who} />}
       {group("群资料", <Info />, [
-        rows.has("profile") && <KitRow size="sm" lines={1} key="profile" title="群聊名称" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{titleOf(meta)}</span>} onOpen={go("profile")} />,
-        rows.has("notice") && <KitRow size="sm" lines={1} key="notice" title="群公告" sub={notice || "未设置"} onOpen={go("profile")} />,
+        rows.has("profile") && <KitRow size="sm" lines={1} key="profile" title="群聊名称" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{titleOf(meta)}</span>} href={go("profile")} />,
+        rows.has("notice") && <KitRow size="sm" lines={1} key="notice" title="群公告" sub={notice || "未设置"} href={go("profile")} />,
         // 群的 Git 仓库 (#845): 本群填的或映射的 hxoa 工作区继承的, 次行写来源, 点开群资料子页改
-        rows.has("profile") && repo && <KitRow size="sm" lines={1} key="repo" title="Git 项目" sub={repoSourceLine(repo)} value={<span className="max-w-48 truncate text-sm text-muted-foreground">{repoLabel(repo.url)}</span>} onOpen={go("profile")} />,
+        rows.has("profile") && repo && <KitRow size="sm" lines={1} key="repo" title="Git 项目" sub={repoSourceLine(repo)} value={<span className="max-w-48 truncate text-sm text-muted-foreground">{repoLabel(repo.url)}</span>} href={go("profile")} />,
       ])}
       {group("聊天记录", <MessageSquareText />, [
-        rows.has("search") && <KitRow size="sm" lines={1} key="search" title="查找聊天记录" sub="按关键词找本群的消息与文件" onOpen={go("search")} />,
-        rows.has("files") && <KitRow size="sm" lines={1} key="files" title="群文件" value={<span className="text-sm text-muted-foreground tabular-nums">{files.length}</span>} onOpen={go("files")} />,
+        rows.has("search") && <KitRow size="sm" lines={1} key="search" title="查找聊天记录" sub="按关键词找本群的消息与文件" href={go("search")} />,
+        rows.has("files") && <KitRow size="sm" lines={1} key="files" title="群文件" value={<span className="text-sm text-muted-foreground tabular-nums">{files.length}</span>} href={go("files")} />,
         // 群相册是群文件下的次级入口 (#691, 切点 ui.chat.info.album.entry): 不加次行与图标, 只给张数
-        rows.has("album") && <KitRow size="sm" lines={1} key="album" attrs={{ "data-point": POINT_INFO_ALBUM_ENTRY }} title={INFO_TITLE.album} value={<span className="text-sm text-muted-foreground tabular-nums">{photos.length}</span>} onOpen={go("album")} />,
-        rows.has("invite") && !rows.has("members") && <KitRow size="sm" lines={1} key="invite" title="邀请成员" onOpen={go("invite")} />,
+        rows.has("album") && <KitRow size="sm" lines={1} key="album" attrs={{ "data-point": POINT_INFO_ALBUM_ENTRY }} title={INFO_TITLE.album} value={<span className="text-sm text-muted-foreground tabular-nums">{photos.length}</span>} href={go("album")} />,
+        rows.has("invite") && !rows.has("members") && <KitRow size="sm" lines={1} key="invite" title="邀请成员" href={go("invite")} />,
       ])}
       {group("Agent", <Plug />, [
-        rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={BOTS_TITLE} sub="本地 Agent 与云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{(meta.agents?.length || polls) + (meta.ctx === false ? 0 : (bots?.length ?? 0))}</span>} onOpen={go("agents")} />,
-        rows.has("workflows") && <KitRow size="sm" lines={1} key="workflows" title={INFO_TITLE.workflows} sub="在群里一步步 @ 云 Agent, 上一步的回复传给下一步" onOpen={go("workflows")} />,
-        rows.has("workspace") && <KitRow size="sm" lines={1} key="workspace" title={INFO_TITLE.workspace} sub="映射的 hxoa 工作区与连着的 Agent" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{workspaceValue(ws, last)}</span>} onOpen={go("workspace")} />,
+        rows.has("agents") && <KitRow size="sm" lines={1} key="agents" title={BOTS_TITLE} sub="本地 Agent 与云 Agent" value={<span className="text-sm text-muted-foreground tabular-nums">{(meta.agents?.length || polls) + (meta.ctx === false ? 0 : (bots?.length ?? 0))}</span>} href={go("agents")} />,
+        rows.has("workflows") && <KitRow size="sm" lines={1} key="workflows" title={INFO_TITLE.workflows} sub="在群里一步步 @ 云 Agent, 上一步的回复传给下一步" href={go("workflows")} />,
+        rows.has("workspace") && <KitRow size="sm" lines={1} key="workspace" title={INFO_TITLE.workspace} sub="映射的 hxoa 工作区与连着的 Agent" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{workspaceValue(ws, last)}</span>} href={go("workspace")} />,
       ])}
       {group("消息", <BellRing />, [
         rows.has("notify") && <NotifyRow key="notify" channel={ch} />,
         rows.has("pinned") && <PinnedRow key="pinned" meta={meta} />,
-        rows.has("settings") && <KitRow size="sm" lines={1} key="settings" title={settingsTitle(who)} sub={who.dm ? undefined : "群主与管理员可改, 对所有成员生效"} onOpen={go("settings")} />,
-        rows.has("mail") && <KitRow size="sm" lines={1} key="mail" title={INFO_TITLE.mail} sub="远程图片, 按发件人的偏好, 自动转发规则" onOpen={go("mail")} />,
+        rows.has("settings") && <KitRow size="sm" lines={1} key="settings" title={settingsTitle(who)} sub={who.dm ? undefined : "群主与管理员可改, 对所有成员生效"} href={go("settings")} />,
+        rows.has("mail") && <KitRow size="sm" lines={1} key="mail" title={INFO_TITLE.mail} sub="远程图片, 按发件人的偏好, 自动转发规则" href={go("mail")} />,
       ])}
       <DangerZone meta={meta} items={dangerItems(who)} />
     </>
@@ -172,13 +175,15 @@ export default function InfoPage({ channel, page }: { channel: string; page: Pag
   const cur = denied ? null : page;
   const title = cur === "settings" && who ? settingsTitle(who) : cur ? INFO_TITLE[cur] : who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE;
   const close = (
-    <Button size="icon-sm" variant="ghost" aria-label="回到聊天" title="回到聊天" onClick={() => nav("chat", channel)}>
-      <X />
+    <Button size="icon-sm" variant="ghost" aria-label="回到聊天" title="回到聊天" asChild>
+      <NavLink href={link("chat", channel)}>
+        <X />
+      </NavLink>
     </Button>
   );
   return (
     <div className="flex h-full min-h-0 flex-col" data-chat-info={cur ?? "root"}>
-      <PageHeader title={title} sub={meta ? titleOf(meta) : undefined} back={() => nav("chat", ...infoBack(channel, cur))} actions={close} />
+      <PageHeader title={title} sub={meta ? titleOf(meta) : undefined} back={link("chat", ...infoBack(channel, cur))} actions={close} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4 pb-8">
           {!meta || !who ? <KitLoading /> : cur ? <Sub page={cur} meta={meta} who={who} /> : <Root meta={meta} who={who} ws={ws} last={last} />}

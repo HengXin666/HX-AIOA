@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
-import { nav, useLoc } from "../../../app/router";
+import { link, useLoc } from "../../../app/router";
 import { feedExpand, feedExpandedKey } from "../../../core/feed-expand";
 import { chats, titleOf } from "../../../core/chats";
 import { TXT_LOAD_MORE } from "../../../core/constants";
@@ -93,7 +93,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title={meta ? titleOf(meta) : channel} sub="信息流" back={narrow ? () => nav("chat") : undefined} actions={onPane && <Button size="sm" variant="ghost" onClick={onPane}>群资料</Button>} />
+      <PageHeader title={meta ? titleOf(meta) : channel} sub="信息流" back={narrow ? link("chat") : undefined} actions={onPane && <Button size="sm" variant="ghost" onClick={onPane}>群资料</Button>} />
       <Tabs value={tab} onValueChange={(v) => set({ tab: v as FeedTab })} className="px-3 pt-2">
         <TabsList variant="line">
           {TABS.map(([t, label]) => (

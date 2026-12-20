@@ -1,5 +1,6 @@
 import { Markdown } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
+import { NavLink } from "../../../../app/nav-link";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@hx/ui/ui/dropdown-menu";
 import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
@@ -21,7 +22,7 @@ type Call = <T>(m: string, p?: object) => Promise<T>;
 const openUrl = (url: string) => void window.open(url, "_blank", "noopener");
 
 // 照 t3code IssueDetailPanel: 标题 (可改), 状态 (关闭为完成 / 不打算做, 重新打开), 标签, 指派, 正文, 评论; 交给 Agent 开会话
-export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack, onChanged }: { host: string; cwd: string; repo: string; number: number; call: Call; labels: () => Promise<IssueLabel[]>; onBack?: () => void; onChanged: () => void }) {
+export function IssueDetailView({ host, cwd, repo, number, call, labels, backHref, onChanged }: { host: string; cwd: string; repo: string; number: number; call: Call; labels: () => Promise<IssueLabel[]>; backHref?: string; onChanged: () => void }) {
   const c = useConn(host);
   const [it, setIt] = useState<IssueDetail | null>(null);
   const [err, setErr] = useState("");
@@ -69,10 +70,12 @@ export function IssueDetailView({ host, cwd, repo, number, call, labels, onBack,
 
   const head = (
     <div className="sticky top-0 z-10 flex items-center gap-1 border-b bg-background/95 px-2 py-1.5 backdrop-blur">
-      {onBack && (
-        <Button size="xs" variant="ghost" onClick={onBack}>
-          <ArrowLeft />
-          全部 issue
+      {backHref && (
+        <Button asChild size="xs" variant="ghost">
+          <NavLink href={backHref}>
+            <ArrowLeft />
+            全部 issue
+          </NavLink>
         </Button>
       )}
       <span className="num px-1 text-xs text-muted-foreground">#{number}</span>
