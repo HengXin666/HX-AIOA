@@ -316,13 +316,15 @@ export const POINT_MESSAGE_MENTION = "ui.chat.message.mention";
 // 对标 QQ 的两个手势 (#689): 长按头像直接 @ 他; 消息左滑引用 (引用即 @)。安卓 kit 同值 (ChatGestures.kt)
 export const POINT_AVATAR_LONG = "ui.chat.avatar.long";
 export const POINT_MESSAGE_SWIPE = "ui.chat.message.swipe";
-// 具名切点 (#773, Web 先落): 右栏 Agent 行的菜单 (入参 { channel, agent, mine }, 结果 菜单项; core: 和它对话, 复制名字, 我接入的加 移出群);
+// 具名切点 (#773, Web 先落): Agent 行的菜单, 右栏与子页同一份 (入参 { channel, agent, mine, manage, owner }, 结果 菜单项; core: 和它对话, 管理, 改名与头像, 复制名字, 我接入的加 移出群);
 // 输入框左上角工作中胶囊与弹层 (入参 { channel, items }, core: ChatAgentRail); 侧栏全局工作中 (入参 { items }, core: AgentWorkItem);
 // 回合卡多轮回复的画法 (入参 { parts, live }, core: TurnThread)
 export const POINT_RAIL_AGENT_MENU = "ui.chat.rail.agent.menu";
 export const POINT_WORK_PILL = "ui.chat.work.pill";
 export const POINT_WORK_GLOBAL = "ui.shell.work.global";
 export const POINT_TURN_THREAD = "ui.chat.turn.thread";
+// 群里的 Agent 列表 (右栏 Agent 段与 群里的 Agent 子页同一件): 入参 { channel, polls, bots, agents, ctxOff, pages }, 结果 { rows, more }; core: Web agent-list-model 的 agentEntries + agentPage
+export const POINT_AGENTS_LIST = "ui.chat.agents.list";
 export const LONG_PRESS_MS = 500;
 // 左滑多远算引用, 最多跟手多远 (像素 / dp)
 export const SWIPE_QUOTE_AT = 64;

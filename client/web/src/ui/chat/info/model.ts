@@ -23,8 +23,6 @@ export const INFO_DM_TITLE = "聊天信息";
 export const MORE_LABEL = "更多";
 const DM_SETTINGS_TITLE = "聊天管理";
 // 右栏里群文件只列最近几个, 其余在子页
-// 右栏 群里的 Agent 默认列几个, 多的进 全部 (#773)
-export const RAIL_AGENTS = 4;
 export const RAIL_FILES = 4;
 // 右栏成员先列这么多, 再 "加载更多"
 export const RAIL_MEMBERS = 12;
