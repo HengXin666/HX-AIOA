@@ -4,7 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { Switch } from "@hx/ui/ui/switch";
 import { FolderGit2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { nav } from "../../app/router";
+import { link } from "../../app/router";
 import * as hx from "../../core/hxoa";
 import { type KitBadge, KitError, KitLoading, KitNotice, KitRow, KitRowGroup, KitSection } from "../kit";
 import { KitCopy, kitToast } from "../kit/feedback";
@@ -79,7 +79,7 @@ function Panel({ gateway, accountId, agent, onPrompt, onLeave }: Props) {
       </KitRowGroup>
       <KitSection title={HXOA_GRANT_TEXT.orderTitle}>
         <KitRowGroup empty={false}>
-          <KitRow size="sm" title={hxoaOrderLine(data.order)} sub={HXOA_GRANT_TEXT.orderSub} attrs={{ "data-hxoa-order": "" }} onOpen={() => (onLeave?.(), nav("plugins", "_page", HXOA_PAGE_MOUNT))} />
+          <KitRow size="sm" title={hxoaOrderLine(data.order)} sub={HXOA_GRANT_TEXT.orderSub} attrs={{ "data-hxoa-order": "" }} href={link("plugins", "_page", HXOA_PAGE_MOUNT)} onOpen={onLeave} />
         </KitRowGroup>
       </KitSection>
       {any && (

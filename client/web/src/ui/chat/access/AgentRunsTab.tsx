@@ -2,7 +2,8 @@ import { triggerView, PATH_CHAT_MESSAGES, QUERY_BEFORE, QUERY_LIMIT, type ChatAg
 import { Badge } from "@hx/ui/ui/badge";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { nav } from "../../../app/router";
+import { NavLink } from "../../../app/nav-link";
+import { link } from "../../../app/router";
 import { api, fill } from "../../../core/auth";
 import { chats, textOf, type Message } from "../../../core/chats";
 import { shortTime } from "../../ChatList";
@@ -35,18 +36,19 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
-function Row({ k, v, onClick }: { k: string; v: ReactNode; onClick?: () => void }) {
+// href 行是链接 (左键先 onNav 再本页走, 中键新标签页, #856)
+function Row({ k, v, href, onNav }: { k: string; v: ReactNode; href?: string; onNav?: () => void }) {
   const body = (
     <>
       <span className="w-24 shrink-0 text-muted-foreground">{k}</span>
       <span className="min-w-0 flex-1 break-words text-foreground">{v}</span>
-      {onClick && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
+      {href && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
     </>
   );
-  return onClick ? (
-    <button type="button" onClick={onClick} className="flex items-center gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/60">
+  return href ? (
+    <NavLink href={href} onNav={onNav} className="flex items-center gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted/60">
       {body}
-    </button>
+    </NavLink>
   ) : (
     <div className="flex items-center gap-3 px-3 py-2.5 text-sm">{body}</div>
   );
@@ -158,10 +160,8 @@ export function AgentRunsTab({ channel, a, now, onLeave }: { channel: string; a:
               key={m.id}
               k={shortTime(m.ts)}
               v={<span className="line-clamp-2">{textOf(m)}</span>}
-              onClick={() => {
-                onLeave();
-                nav("chat", channel, String(m.seq));
-              }}
+              href={link("chat", channel, String(m.seq))}
+              onNav={onLeave}
             />
           ))}
         </Section>

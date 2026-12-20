@@ -4,7 +4,7 @@ import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
-import { nav } from "../../../app/router";
+import { link } from "../../../app/router";
 import { chats } from "../../../core/chats";
 import { SEARCH_MIN, searchMessages } from "../../../core/msg-search";
 import { shortTime } from "../../ChatList";
@@ -37,7 +37,7 @@ export function SearchPage({ channel }: { channel: string }) {
       ) : hits.length ? (
         <KitRowGroup>
           {hits.map((h) => (
-            <KitRow key={h.seq} size="sm" title={h.snippet} sub={`${h.from} · ${shortTime(h.ts)}`} lines={1} onOpen={() => nav("chat", channel, String(h.seq))} />
+            <KitRow key={h.seq} size="sm" title={h.snippet} sub={`${h.from} · ${shortTime(h.ts)}`} lines={1} href={link("chat", channel, String(h.seq))} />
           ))}
         </KitRowGroup>
       ) : (

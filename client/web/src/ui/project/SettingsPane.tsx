@@ -2,7 +2,9 @@ import { Button } from "@hx/ui/ui/button";
 import { X } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { PageHeader } from "../kit/Panes";
-import { closeSettings, PROJECT_SETTINGS_SEG } from "./routes";
+import { link } from "../../app/router";
+import { PROJECT_SETTINGS_SEG } from "./routes";
+import { NavLink } from "../../app/nav-link";
 
 const ProjectSettings = lazy(() => import("./ProjectSettings"));
 const WorkspaceSettings = lazy(() => import("./WorkspaceSettings"));
@@ -11,8 +13,10 @@ const WorkspaceSettings = lazy(() => import("./WorkspaceSettings"));
 export default function SettingsPane({ seg, id }: { seg: string; id: string }) {
   const project = seg === PROJECT_SETTINGS_SEG;
   const close = (
-    <Button size="icon-sm" variant="ghost" aria-label="关闭" title="关闭" onClick={closeSettings}>
-      <X />
+    <Button size="icon-sm" variant="ghost" aria-label="关闭" title="关闭" asChild>
+      <NavLink href={link("chat")}>
+        <X />
+      </NavLink>
     </Button>
   );
   return (

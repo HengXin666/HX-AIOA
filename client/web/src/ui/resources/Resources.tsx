@@ -7,7 +7,7 @@ import { CfUsagePage } from "./CfUsage";
 import { GithubPage } from "./Github";
 import { HostsPage } from "./Hosts";
 import { lazy, Suspense } from "react";
-import { nav, useLoc } from "../../app/router";
+import { link, nav, useLoc } from "../../app/router";
 
 const DriveView = lazy(() => import("../drive/DriveView"));
 const TermPage = lazy(() => import("../term/TermPage"));
@@ -20,7 +20,7 @@ function DriveTab() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Suspense fallback={null}>
-        <DriveView path={path} onPath={(p) => nav("res", "drive", ...p.split("/").filter(Boolean))} />
+        <DriveView path={path} onPath={(p) => nav("res", "drive", ...p.split("/").filter(Boolean))} pathHref={(p) => link("res", "drive", ...p.split("/").filter(Boolean))} />
       </Suspense>
     </div>
   );

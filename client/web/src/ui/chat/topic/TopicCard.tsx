@@ -1,12 +1,13 @@
 import type { Topic } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ChevronRight } from "lucide-react";
+import { NavLink } from "../../../app/nav-link";
 import { useTopics } from "../../../core/topics";
 import { textOf, type Message } from "../../../core/chats";
 import { TOPIC_TONE, topicCount, topicFace, topicStatusText } from "../../../core/topic-model";
 import { KitAgentCard, KitRow, KitRowGroup } from "../../kit";
 import { shortTime } from "../../ChatList";
-import { openTopic, TOPIC_POINT, topicPeople, topicPeopleCount, topicWhen, WhoStack } from "./parts";
+import { topicHref, TOPIC_POINT, topicPeople, topicPeopleCount, topicWhen, WhoStack } from "./parts";
 
 /**
  * 切点 ui.chat.topic.card 的 core (#832): 群流里的议题卡 (目标与现在, 参与者, 条数, 进入议题) 与结论卡 (结论, 看过程);
@@ -35,9 +36,11 @@ export function TopicCard({ m, topic: t, kind, folded }: { m: Message; topic: To
                 {topicCount(topicPeopleCount(t, people), t.count)}
                 {kind === "card" && t.status === "open" ? ` · ${topicWhen(t.last)}` : ""}
               </span>
-              <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-info" onClick={() => openTopic(t.room, t.id)} data-topic-go="">
-                {face.go}
-                <ChevronRight />
+              <Button size="xs" variant="ghost" className="ml-auto shrink-0 text-info" asChild data-topic-go="">
+                <NavLink href={topicHref(t.room, t.id)}>
+                  {face.go}
+                  <ChevronRight />
+                </NavLink>
               </Button>
             </div>
           </>

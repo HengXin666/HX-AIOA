@@ -6,7 +6,7 @@ import { topicFilter, TOPIC_FILTERS, TOPIC_TONE, type TopicFilter } from "../../
 import { topics, useTopics } from "../../../core/topics";
 import { textOf } from "../../../core/chats";
 import { KitChips, KitError, KitLoading, KitNameDialog, KitQuiet, KitRow, KitRowGroup, kitToast, KIT_DOT } from "../../kit";
-import { openTopic, TOPIC_ICON, TOPIC_POINT, topicPeople, topicWhen, WhoStack, workingIn } from "./parts";
+import { openTopic, topicHref, TOPIC_ICON, TOPIC_POINT, topicPeople, topicWhen, WhoStack, workingIn } from "./parts";
 
 // 列表里每个进行中的议题先取一页消息 (最新一句, 参与者, 未读); 最多这么多个
 const PREVIEW_MAX = 10;
@@ -82,7 +82,7 @@ export function TopicRail({ channel, current }: { channel: string; current?: num
                   </span>
                 }
                 badges={unread > 0 ? [{ text: String(unread), tone: "primary" }] : unread < 0 ? [{ text: "新", tone: "primary" }] : undefined}
-                onOpen={() => openTopic(channel, t.id)}
+                href={topicHref(channel, t.id)}
                 arrow={false}
                 attrs={{ "data-topic-row": String(t.id) }}
               />

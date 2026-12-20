@@ -4,7 +4,8 @@ import { File, FileArchive, FileAudio, FileImage, FileText, FileVideo, FolderOpe
 import { useEffect, useState } from "react";
 import { kitToast } from "../../kit/feedback";
 import { useChats } from "../../../app/hooks";
-import { nav } from "../../../app/router";
+import { NavLink } from "../../../app/nav-link";
+import { link, nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
 import { openFile } from "../../../core/files";
 import { shortTime } from "../../ChatList";
@@ -70,12 +71,14 @@ export function FileRow({ channel, g, compact }: { channel: string; g: GroupFile
       actions={
         // 整行点开文件; 行尾写明 "在聊天中查看" (右栏窄, 只留图标与悬停提示)
         compact ? (
-          <Button size="icon-xs" variant="ghost" aria-label={IN_CHAT} title={IN_CHAT} onClick={() => nav("chat", channel, String(g.seq))}>
-            <MessageSquareText />
+          <Button size="icon-xs" variant="ghost" aria-label={IN_CHAT} title={IN_CHAT} asChild>
+            <NavLink href={link("chat", channel, String(g.seq))}>
+              <MessageSquareText />
+            </NavLink>
           </Button>
         ) : (
-          <Button size="xs" variant="ghost" onClick={() => nav("chat", channel, String(g.seq))}>
-            {IN_CHAT}
+          <Button size="xs" variant="ghost" asChild>
+            <NavLink href={link("chat", channel, String(g.seq))}>{IN_CHAT}</NavLink>
           </Button>
         )
       }
