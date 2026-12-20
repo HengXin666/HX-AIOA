@@ -262,7 +262,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** 收起时的议题卡 (#868): 一行现在 (没有写目标), 参与者与条数, 点整行展开。 */
+/** 收起时的议题卡 (#868): 一行现在 (没有写目标), 参与者, 消息数与最近更新, 点整行展开。 */
 function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnType<typeof topicPeople> }) {
   const line = t.card.now ? `现在: ${t.card.now}` : `目标: ${t.card.goal}`;
   return (
@@ -271,7 +271,9 @@ function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnType<typ
       <span className="shrink-0 text-sm font-medium">议题卡</span>
       <span className="min-w-0 flex-1 truncate text-left text-sm text-muted-foreground">{line}</span>
       <WhoStack room={t.room} people={people} />
-      <span className="shrink-0 text-xs text-muted-foreground">{t.count} 条</span>
+      <span className="ml-1 shrink-0 text-xs text-muted-foreground">
+        {t.count} 条消息 · {topicWhen(t.last)}
+      </span>
       <span className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground">
         展开
         <ChevronDown />
