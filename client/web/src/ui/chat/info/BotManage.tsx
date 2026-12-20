@@ -1,10 +1,11 @@
-import { BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget } from "@hx-aioa/protocol";
+import { BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type TopicAgentRelease } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
 import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { ctx } from "../../../core/ctx";
+import { RELEASE_HINT, RELEASE_LABEL } from "../topic/CloseAgents";
 import { KIT_ENTITY_FACE, KitAvatarEdit, KitConfirm, KitEntityHead, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
 import { saveFace } from "../../../core/face-save";
 import { agentKitFace } from "../AgentFace";
@@ -67,6 +68,11 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
     setFeed(feedOn(bot));
   }, [bot]);
   const id = bot.id.slice(CTX_MENTION_PREFIX.length);
+  const release = (a: TopicAgentRelease) =>
+    ctx.releaseBot(channel, id, a).then(
+      () => (kitToast.success(a === "room" ? `${bot.name} 回到群里了` : `已删除 ${bot.name}`), a === "revoke" && onClose()),
+      (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e)),
+    );
   const flipper = (set: (v: boolean) => void, key: "archive" | "feed") => (v: boolean) => {
     set(v);
     void ctx.patchBot(channel, id, { [key]: v }).catch((e: unknown) => {
@@ -161,6 +167,25 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
         )}
         {bot.kind === "cloud-user" && (
           <KitRow size="sm" lines={2} title={CTX_FEED} sub={CTX_FEED_SUB} actions={<Switch size="sm" className={SWITCH_ON} aria-label={CTX_FEED} checked={feed} onCheckedChange={flipFeed} />} />
+        )}
+        {/* 接在议题里的 (#881): 议题结了以后回到群里或删除; 议题还在进行中时服务端拒绝并说原因 */}
+        {bot.topic !== undefined && (
+          <KitRow
+            size="sm"
+            lines={2}
+            title={`接在议题 #${bot.topic}`}
+            sub={RELEASE_HINT}
+            actions={
+              <span className="flex gap-1.5">
+                <Button type="button" size="sm" variant="outline" onClick={() => void release("room")} data-release="room">
+                  {RELEASE_LABEL.room}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => void release("revoke")} data-release="revoke">
+                  删除
+                </Button>
+              </span>
+            }
+          />
         )}
         {/* 桥接 Agent 重置 (#811): 新开对话重发接入语, 旧对话保留 */}
         {bot.mode === "bridge" && !!target?.accountId && (

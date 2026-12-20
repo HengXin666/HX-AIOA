@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxAgentPatchReq, type CtxGatewayAgent } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxAgentPatchReq, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -13,7 +13,7 @@ import { reviewArchive } from "../workflow/points";
 
 // 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 切点运行时 (#578 P1) 落地前的最小版: 只下表这些点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
-export type GrantCause = "revoke" | "end" | "prune" | "workspace";
+export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic";
 export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
@@ -77,6 +77,8 @@ export type GrantPoints = {
   "agent.topic.reach": { in: { grant: CtxGrant; topic: Topic }; out: CtxTopicReach };
   // 外接令牌开 / 改 / 结议题 (#862): mine 是议题里有消息 @ 了它; core: 有 send 放行, 只读的只能改 @ 过它的议题的卡且不改状态 (协议 ctxTopicWriteCore)
   "agent.topic.write": { in: { grant: CtxGrant; room: string; op: TopicWriteOp; topic?: Topic; patch?: TopicPatch; mine: boolean }; out: { allow: boolean } };
+  // 结议题时议题里的 Agent 删除或回到群里 (#881): issuer 是接入人在操作, owner 是群主; core 只放行这两者 (协议 topicReleaseCore)
+  "agent.topic.release": { in: { grant: CtxGrant; by: string; topic: number; action: TopicAgentRelease; issuer: boolean; owner: boolean }; out: { allow: boolean; reason?: string } };
   "agent.bridge.admit": { in: { grant: CtxGrant; channel: string; busy: string[]; queue: string[]; slots: number }; out: { admit: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 独立评审节点 (#769): start 开评审会话并记运行; verdict 切段发评论再定去向; route 回滚作者会话或告警群; vcs.pr.comment 以 uid 的代码托管授权发 PR 评论

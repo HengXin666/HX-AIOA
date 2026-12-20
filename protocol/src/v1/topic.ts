@@ -301,3 +301,14 @@ export type TopicWriteOp = "create" | "anchor" | "patch" | "close" | "revert";
 /** 切点 agent.topic.write 的 core (#862): 有 send 都放行; 只读令牌只能改 @ 过它的议题 (mine) 的卡, 不改状态。 */
 export const ctxTopicWriteCore = (x: { perms: readonly string[]; op: TopicWriteOp; patch?: TopicPatch; mine: boolean }): boolean =>
   x.perms.includes("send") || (x.op === "patch" && x.mine && x.patch?.status === undefined);
+
+/** 结议题时议题里接入的 Agent 怎么办 (#881): revoke 一起删除; room 回到群里 (同一令牌, 范围放宽到群, 下一次群里 @ 时新开对话初始化)。 */
+export type TopicAgentRelease = "revoke" | "room";
+export const TOPIC_AGENT_RELEASES: readonly TopicAgentRelease[] = ["revoke", "room"];
+export const PATH_CTX_GRANT_RELEASE = `${API_V1}/ctx-grants/{id}/release`;
+export type CtxGrantRelease = { action: TopicAgentRelease };
+export type CtxGrantReleased = { action: TopicAgentRelease; revoked?: boolean };
+/** 切点 agent.topic.release 的 core (#881): 只有接入人与群主 (放宽读权限与删除都是权限变更)。 */
+export const topicReleaseCore = (x: { issuer: boolean; owner: boolean }): boolean => x.issuer || x.owner;
+/** 回到群里的 Agent 新开上游对话时的场景一行 (#881): 只是事实, 跟着群里 @ 它的那条一起送。 */
+export const topicReleasedScene = (room: string, roomId: string, topic: number): string => `(你现在接在群「${room}」(群 id ${roomId}) 里, 之前所在的议题 #${topic} 已结束; 群里 @ 你时接活)`;

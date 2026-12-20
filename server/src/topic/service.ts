@@ -166,3 +166,10 @@ export function forwardTopic(core: Core, seq: number): string {
   const id = core.store.bySeq(seq)?.topic;
   return id ? topicForwardLine(id, core.chats.topics.get(id)?.title) : "";
 }
+
+/** 议题里的一条系统消息 (#881 审计: 结议题时 Agent 删除或回到群里), 以 "议题" 身份发进议题。 */
+export async function topicNote(core: Core, t: Topic, text: string): Promise<void> {
+  const data: EventData = textToEventData(text);
+  const draft = { id: "", seq: 0, ts: Date.now(), kind: "event", source: SOURCE, channel: t.room, topic: t.id, priority: defaultPriority("event", data), data } as Envelope;
+  await core.pipeline.ingest(draft, null);
+}

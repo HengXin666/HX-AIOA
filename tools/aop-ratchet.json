@@ -334,6 +334,7 @@
     "server/src/webpush": "api.ts crypto.ts service.ts store.ts"
   },
   "registered": {
+    "server/src/ctx/topic-release.ts": "agent.topic.release",
     "protocol/src/v1/mapping.ts": "workspace.mapping.resolve",
     "protocol/src/v1/plugin-hxoa-push.ts": "workspace.presence",
     "server/src/hxoa/mapping-api.ts": "perm.check",
