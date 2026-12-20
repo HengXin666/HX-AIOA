@@ -66,6 +66,8 @@ data class ProjectView(
     val domains: List<DomainView>,
     val chats: List<PlaceView>,
     val icon: String? = null,
+    /** 项目层映射的 hxoa 工作区的 GitHub 仓库 (#845), 服务端算好只读。 */
+    val repoInherit: RepoRef? = null,
 ) {
     val joined get() = role != null
 }

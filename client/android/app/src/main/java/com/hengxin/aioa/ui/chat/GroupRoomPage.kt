@@ -368,9 +368,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             },
             body = other,
             actions = { if (tp.enabled && picked == null) TopicEntry(g.topics.openCount(open)) { g.page = ChatPage.TOPICS } },
+            // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副行前, 点了用浏览器打开
+            subLead = meta?.effectiveRepo?.takeIf { picked == null && !dm }?.let { r -> @Composable { com.hengxin.aioa.kit.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.aioa.kit.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.ui.openUrl(context, r.url) }) } } },
         )
     }
-    tp.Overlays(meta?.repo, candidates)
+    tp.Overlays(meta?.effectiveRepo?.url, candidates)
     if (ctxOpen) ContextSheet(model, open, agentsHere, ctxItems, meta?.canTune != false) { ctxOpen = false }
     if (pillOpen && pill.isNotEmpty()) com.hengxin.aioa.kit.KitOverlay({ pillOpen = false }, com.hengxin.aioa.kit.KitOverlayKind.Sheet) {
         WorkPillView(pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })

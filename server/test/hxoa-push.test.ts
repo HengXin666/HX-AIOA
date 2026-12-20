@@ -53,7 +53,7 @@ async function setup(old = false) {
   const { f, net } = fakeHxoad();
   f.old = old;
   const hub = new HxoaHub(env, t.sql, "u_owner", net);
-  Object.assign(t.core, { l2a: { get: () => hub, on: () => true } });
+  Object.assign(t.core, { l2a: { get: () => hub, on: () => true, aspects: () => [] } });
   t.projects.ensureWorkspace({ id: WS, name: "团队", createProject: "anyone", builtin: false, ord: 1 });
   for (const u of ["u_pa", "u_in"]) t.projects.joinWorkspace(WS, u, "member");
   t.projects.ensureProject({ id: "j:a", workspace: WS, name: "a", access: "invite", status: "active", createdBy: "u_owner", created: 1, ord: 0 } satisfies Project);

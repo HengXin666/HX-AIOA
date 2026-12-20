@@ -167,6 +167,7 @@ fun ChatRoom(
     header: Boolean = true,
     body: (@Composable BoxScope.() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    subLead: (@Composable () -> Unit)? = null,
 ) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -221,7 +222,7 @@ fun ChatRoom(
     // 有壁纸时壁纸就是底 (琉璃: 每一层都是压在壁纸上的玻璃), 不再铺聊天底色
     Box(modifier.fillMaxSize().then(if (LocalWallpaper.current == null) Modifier.chatBackdrop() else Modifier)) {
         Column(Modifier.fillMaxSize()) {
-            if (header) ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle, actions = actions)
+            if (header) ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle, subLead = subLead, actions = actions)
             banner()
             if (body != null) Box(Modifier.weight(1f)) { body() }
             else Box(Modifier.weight(1f)) {

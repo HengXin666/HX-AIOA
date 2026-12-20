@@ -3,6 +3,7 @@ import type { AgentPlanState } from "./agent-plan";
 import type { AgentTrigger, SkillReport } from "./agent-skill";
 import type { CloudProduct, CtxGrantTarget } from "./ctx";
 import type { Envelope } from "./event";
+import type { RepoRef } from "./repo";
 import type { FeedTag } from "./feed-tags";
 import type { ChatView } from "./mail";
 import type { RoomRole } from "./room";
@@ -47,6 +48,8 @@ export type ChatMeta = {
   notice?: string;
   // 群关联的 Git 项目 (#830): 群里所有议题共用的整体上下文, 触发包头部带上
   repo?: string;
+  // 继承的 Git 仓库 (#845): 服务端经切点 repo.inherit (映射的 hxoa 工作区) 算出落库, 只读; 生效值用 repo.ts 的 chatRepo
+  repoInherit?: RepoRef;
   // 单聊 (#133): kind 为 dm, peer 为对方账号 id (按看的人算)
   kind?: "dm";
   peer?: string;
