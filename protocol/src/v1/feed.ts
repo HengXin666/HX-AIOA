@@ -2,6 +2,7 @@
 // 放在事件 data.feed 里; text / title 仍是一句摘要, 给通知和列表用 (不写则由服务端按条目生成)。
 
 import { DEFAULT_FEED_TAGS, FEED_TAG_ID, tagLabel, type FeedTag } from "./feed-tags";
+import { parseFeedHeads, parseFeedRel, type FeedHead, type FeedRel } from "./feed-rel";
 import { checkPluginView, MAX_VIEW_SPARK, VIEW_TONES, VIEW_VERSION, type ViewNode, type ViewTone } from "./plugin-view";
 
 // kind 是群里声明过的标签 id (见 feed-tags.ts); 格式在这里查, 是否属于本群由服务端按群查
@@ -21,12 +22,19 @@ export type FeedRef = { value: number; label?: string };
 export type FeedSeries = { values: number[]; at?: number[]; from?: number; to?: number; label?: string; unit?: string; currency?: string; low?: FeedRef; high?: FeedRef };
 /** 判词: text 是一个结论 (如 "等" "现在买"), tone 给语气色, note 是一句理由。 */
 export type FeedVerdict = { text: string; tone?: ViewTone; note?: string };
+/** 金句 (#663): 原帖或回复里最有用的一句原话, where 是出处位置 (如 "12 楼" "README")。 */
+export type FeedQuote = { text: string; where?: string };
+// 注意力分层 (#663): interrupt 打断 (少用, 要主人现在处理), glance 一眼, deep 深读 (有依据可点开)
+export const FEED_ATTENTIONS = ["interrupt", "glance", "deep"] as const;
+export type FeedAttention = (typeof FEED_ATTENTIONS)[number];
 /**
  * 一条: title 必填; id 用于跨批次去重 (不写用 url); site 为来源站点域名 (不写取 url 的域名, 用来显示网站图标);
  * todo 是 "要做什么才能拿到"; until 是截止日期 (如 2026-11-30); heat 是热度 (站点给的综合热度或浏览数);
  * likes 点赞数, replies 评论 / 回复数, 拿不到就不写, 各端没有就不显示;
  * at 是原帖发布时间 (毫秒, 也收 ISO 字符串), 不写时各端用消息时间;
- * series 是一条数值走势 (价格, 指标), verdict 是一句判词, detail 是点开后的只读插件界面节点 (形状与上限见下面)。
+ * series 是一条数值走势 (价格, 指标), verdict 是一句判词, detail 是点开后的只读插件界面节点 (形状与上限见下面);
+ * why 是 "为什么和你有关" 一句, quote 是金句与出处, attention 是注意力分层 (#663, 不写按内容推断, 见 feedShape);
+ * rel 是挂在主人哪件事上与依据 (#732, 见 feed-rel.ts), 有 rel 时界面画关联胶囊, 不再画 why。
  */
 export type FeedItem = {
   title: string;
@@ -46,9 +54,13 @@ export type FeedItem = {
   series?: FeedSeries;
   verdict?: FeedVerdict;
   detail?: ViewNode[];
+  why?: string;
+  quote?: FeedQuote;
+  attention?: FeedAttention;
+  rel?: FeedRel;
 };
-// source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名
-export type FeedData = { source?: string; items: FeedItem[] };
+// source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名; heads 是父 Agent 给每件事的一句结论 (#732, 首屏组头)
+export type FeedData = { source?: string; items: FeedItem[]; heads?: FeedHead[] };
 
 export const MAX_FEED_ITEMS = 50;
 const MAX_FEED_TITLE = 200;
@@ -61,6 +73,7 @@ const URL_RE = /^https?:\/\//i;
 const SECONDS_LIMIT = 1e11;
 const MAX_FEED_VERDICT = 12;
 const MAX_FEED_UNIT = 8;
+const MAX_FEED_WHERE = 20;
 // detail 每条与一条消息里 series + detail 合计的上限, 不让一批推送撑大单行存储
 export const MAX_FEED_DETAIL_BYTES = 32_000;
 export const MAX_FEED_EXTRA_BYTES = 128_000;
@@ -122,7 +135,41 @@ function parseItem(r: unknown, i: number): FeedItem | string {
     if (typeof v === "string") return v;
     out.detail = v;
   }
+  if (!optStr(r.why, MAX_FEED_TODO)) return `${at}.why 过长 (不超过 ${MAX_FEED_TODO} 字)`;
+  if (typeof r.why === "string" && r.why.trim()) out.why = r.why.trim();
+  if (r.quote !== undefined) {
+    const q = r.quote;
+    if (!isObj(q) || typeof q.text !== "string" || !q.text.trim() || q.text.length > MAX_FEED_TODO || !optStr(q.where, MAX_FEED_WHERE)) return `${at}.quote 需要 {text: ${MAX_FEED_TODO} 字内, where?: ${MAX_FEED_WHERE} 字内}`;
+    out.quote = typeof q.where === "string" && q.where.trim() ? { text: q.text.trim(), where: q.where.trim() } : { text: q.text.trim() };
+  }
+  if (r.attention !== undefined) {
+    if (!(FEED_ATTENTIONS as readonly unknown[]).includes(r.attention)) return `${at}.attention 只能是 ${FEED_ATTENTIONS.join(" / ")}`;
+    out.attention = r.attention as FeedAttention;
+  }
+  if (r.rel !== undefined) {
+    const v = parseFeedRel(r.rel, `${at}.rel`);
+    if (typeof v === "string") return v;
+    out.rel = v;
+  }
   return out;
+}
+
+// 卡片样子 (#663 按注意力分层): 打断 > 走势 > 判词 > 深读 > 一眼; 两端照它排版, 与样例 protocol/fixtures/feed/cards.json 的 shape 核对
+// 打断卡叫 interrupt (同 attention), 不叫 alert: alert 是推送路由的动作名 (check-aop)
+export const FEED_SHAPES = ["interrupt", "trend", "verdict", "deep", "brief"] as const;
+export type FeedShape = (typeof FEED_SHAPES)[number];
+export const FEED_SHAPE_LABEL: Record<FeedShape, string> = { interrupt: "要你处理", trend: "走势", verdict: "判断", deep: "深读", brief: "一眼" };
+// 深读 (#663) 点开直接去原站, 不做二次总结; 推送方给的依据 (detail) 是次要的折叠
+export const FEED_DEEP_OPEN = "读原文";
+export const feedBasisLabel = (n: number): string => (n > 0 ? `依据 · ${n} 段` : "依据");
+
+/** 一条该画成哪种卡: attention 写了 interrupt 是打断; 否则有走势是走势卡, 有判词是判断卡, 有详情或写了 deep 是深读卡, 其余是一眼看完的简讯。 */
+export function feedShape(it: Pick<FeedItem, "attention" | "series" | "verdict" | "detail">): FeedShape {
+  if (it.attention === "interrupt") return "interrupt";
+  if (it.series) return "trend";
+  if (it.verdict) return "verdict";
+  if (it.detail?.length || it.attention === "deep") return "deep";
+  return "brief";
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -217,6 +264,11 @@ export function parseFeed(v: unknown): FeedData | string {
   if (extra > MAX_FEED_EXTRA_BYTES) return `feed 里 series 与 detail 合计超过 ${MAX_FEED_EXTRA_BYTES} 字节`;
   const out: FeedData = { items };
   if (typeof v.source === "string" && v.source) out.source = v.source;
+  if (v.heads !== undefined) {
+    const heads = parseFeedHeads(v.heads);
+    if (typeof heads === "string") return heads;
+    if (heads.length) out.heads = heads;
+  }
   return out;
 }
 
@@ -246,6 +298,57 @@ export function feedSeriesTimes(s: FeedSeries): number[] | null {
   return s.values.map((_, i) => Math.round(from + ((to - from) * i) / last));
 }
 
+/** 第 i 个点叫什么 (#710 读数): 有时刻写时刻 (各端按本机时区排好的 stamp), 没有就按离最新几次写 ("最新" "最早" "3 次前"), 不写 "第 N 个点"。 */
+export function feedPointName(n: number, i: number, stamp?: string): string {
+  if (stamp) return stamp;
+  if (i === n - 1) return "最新";
+  if (i === 0) return "最早";
+  return `${n - 1 - i} 次前`;
+}
+
+/** 第 i 个点比前一个点 (环比): 0.03 = +3%, 第一个点或前一个是 0 时为 null。 */
+export function feedStepChange(s: Pick<FeedSeries, "values">, i: number): number | null {
+  const prev = i > 0 ? s.values[i - 1] : undefined;
+  return prev ? s.values[i]! / prev - 1 : null;
+}
+
+/** 0.09 -> "+9%", -0.031 -> "-3%"; 两端读数与卡片上的 "变化" 同一种写法。 */
+export const feedPct = (x: number): string => `${x > 0 ? "+" : ""}${Math.round(x * 100)}%`;
+
+/** 环比的写法 (#727): 10% 以内保留一位小数 ("+0.6%" "-3.2%"), 以上取整 ("+12%"), 舍入后为 0 写 "持平"; 日更的相邻两点多在 ±1% 以内, 取整看不出差别。 */
+export function feedStepPct(x: number): string {
+  const tenth = Math.round(x * 1000);
+  if (tenth === 0) return "持平";
+  const sign = tenth > 0 ? "+" : "-";
+  return Math.abs(tenth) < 100 ? `${sign}${(Math.abs(tenth) / 10).toFixed(1)}%` : `${sign}${Math.round(Math.abs(x) * 100)}%`;
+}
+
+/** 读数一行 (两端同一句): "12-03 · 到手价 ¥989 · 环比 -6.8%"; 第一个点没有环比。 */
+export function feedPointTip(s: FeedSeries, i: number, stamp?: string): string {
+  return [feedPointName(s.values.length, i, stamp), `${s.label ?? "数值"} ${feedValueText(s, s.values[i]!)}`, ...feedStepText(s, i)].join(" · ");
+}
+
+/** 读数里的环比一段 ("环比 +0.6%"), 第一个点没有; 卡片气泡与展开后的大图共用。 */
+export function feedStepText(s: Pick<FeedSeries, "values">, i: number): string[] {
+  const step = feedStepChange(s, i);
+  return step === null ? [] : [`环比 ${feedStepPct(step)}`];
+}
+
+/** 走势标记的语气 (#727): 近段 (最后四分之一的点) 回落是 success; 否则跟判词语气 (持仓上涨配 "持有" 就不是警示色), 没有判词是 muted。 */
+export function feedTrendTone(s: Pick<FeedSeries, "values">, verdict?: Pick<FeedVerdict, "tone">): ViewTone {
+  const dir = feedRecentChange(s);
+  if (dir < 0) return "success";
+  return verdict?.tone && verdict.tone !== "default" ? verdict.tone : "muted";
+}
+
+/** 近段变化: 最后一个点比四分之一长度之前的点 (至少前一个点); 0.03 = +3%。 */
+export function feedRecentChange(s: Pick<FeedSeries, "values">): number {
+  const v = s.values;
+  const last = v.length - 1;
+  const from = v[Math.max(0, last - Math.max(1, Math.ceil(last / 4)))]!;
+  return from ? v[last]! / from - 1 : 0;
+}
+
 export type FeedSeriesStats = { first: number; last: number; min: number; minAt: number; max: number; maxAt: number; change: number };
 
 /** 卡片上的几个数: 现价 (最后一个), 区间低点 / 高点与下标, 相对第一个点的变化 (0.09 = +9%)。 */
@@ -256,4 +359,28 @@ export function feedSeriesStats(s: FeedSeries): FeedSeriesStats {
   const min = Math.min(...v);
   const max = Math.max(...v);
   return { first, last, min, minAt: v.indexOf(min), max, maxAt: v.lastIndexOf(max), change: first ? last / first - 1 : 0 };
+}
+
+// 回复正文里的信息流 (#705): 整段 JSON 或一个代码块; 开头那行的语言与属性 (如 ```json title="x") 不看
+const FENCED = /```[^\n`]*\n([\s\S]*?)\n?```/g;
+const feedOfJson = (raw: string): FeedData | null => {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const f = parseFeed(isObj(v) && v.feed !== undefined ? v.feed : v);
+  return typeof f === "string" ? null : f;
+};
+
+/** 桥接回复 (Agent 回到群里的正文) 里的一段信息流: 整段是, 或某个代码块是 {feed: FeedData} / FeedData 且过 parseFeed 时拆出来, rest 是去掉它后的正文; 都不是返回 null, 正文照旧当文字发。 */
+export function feedOfReply(text: string): { feed: FeedData; rest: string } | null {
+  const whole = feedOfJson(text.trim());
+  if (whole) return { feed: whole, rest: "" };
+  for (const m of text.matchAll(FENCED)) {
+    const f = feedOfJson(m[1] ?? "");
+    if (f) return { feed: f, rest: (text.slice(0, m.index) + text.slice((m.index ?? 0) + m[0].length)).replace(/\n{3,}/g, "\n\n").trim() };
+  }
+  return null;
 }

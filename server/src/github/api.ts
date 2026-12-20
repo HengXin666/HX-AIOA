@@ -1,4 +1,4 @@
-import { GITHUB_BRANCH_DEFAULT_DAYS, GITHUB_BRANCH_MAX_DAYS, PATH_GITHUB_BRANCHES, GITHUB_DAILY_DEFAULT_DAYS, GITHUB_DAILY_MAX_DAYS, PATH_GITHUB_ACTIVITY, PATH_GITHUB_AVAILABLE, PATH_GITHUB_DAILY, GITHUB_HISTORY_KINDS, type GithubHistoryKind, PATH_GITHUB_HEATMAP, PATH_GITHUB_HISTORY, PATH_GITHUB_TREND, PATH_GITHUB_REPO, PATH_GITHUB_REPOS, PATH_GITHUB_SYNC, PATH_GITHUB_TRACKED } from "@hx-aioa/protocol";
+import { GITHUB_BRANCH_DEFAULT_DAYS, GITHUB_BRANCH_MAX_DAYS, PATH_GITHUB_BRANCHES, GITHUB_DAILY_DEFAULT_DAYS, GITHUB_DAILY_MAX_DAYS, PATH_GITHUB_ACTIVITY, PATH_GITHUB_AVAILABLE, PATH_GITHUB_DAILY, GITHUB_HISTORY_KINDS, type GithubHistoryKind, PATH_GITHUB_HEATMAP, PATH_GITHUB_HISTORY, PATH_GITHUB_QUOTA, PATH_GITHUB_TREND, PATH_GITHUB_REPO, PATH_GITHUB_REPOS, PATH_GITHUB_SYNC, PATH_GITHUB_TRACKED } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN, CODE_NOT_CONFIGURED, CODE_NOT_FOUND, ERR_NO_GITHUB_TOKEN, ERR_NO_RESOURCE, GET, POST, PUT } from "../constants";
 import { type Handler, type Need, OWNER, ROOM, type Route, route } from "../core";
 import { personOf } from "../plugins/who";
@@ -83,6 +83,11 @@ export const GITHUB_ROUTES: Route[] = [
   gh(GET, PATH_GITHUB_BRANCHES, READ, async (c) => {
     const days = Math.min(GITHUB_BRANCH_MAX_DAYS, Math.max(1, Number(c.url.searchParams.get("days")) || GITHUB_BRANCH_DEFAULT_DAYS));
     const r = await githubFor(c.core, c.who).branches(days, c.url.searchParams.get("fresh") === "1");
+    return r ? json(r) : noToken();
+  }),
+  // Actions 额度 (#766): 本月全局与分仓库; fresh=1 跳过 1 小时缓存 (仍至少隔 5 分钟)
+  gh(GET, PATH_GITHUB_QUOTA, READ, async (c) => {
+    const r = await githubFor(c.core, c.who).quota(c.url.searchParams.get("fresh") === "1");
     return r ? json(r) : noToken();
   }),
   // 仓库历史 (#134): kind=commit|pr|issue|release, before 为上一页的 next, 一直往前翻到 next 为空

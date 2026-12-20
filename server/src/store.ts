@@ -6,8 +6,18 @@ type Row = { seq: number; body: string };
 
 const COLS = "seq, body";
 const META_FLOOR = "floor";
+// 群流 (#830): 发进议题的消息 (topic 列非空) 不算; 议题卡与结论是群消息, 只在 data.topic 里带议题, topic 列为空
+const STREAM_ONLY = " AND topic IS NULL";
+const only = (groupOnly: boolean) => (groupOnly ? STREAM_ONLY : "");
 // 只在一次性回填旧行时用; 新行在写入时用 groupOf 算好存进 grp 列
 const GROUP_KEY = `COALESCE(NULLIF(json_extract(body, '$.channel'), ''), CASE WHEN json_extract(body, '$.source.id') LIKE '${DEVICE_PREFIX}%' THEN '${MEMO_GROUP}' ELSE COALESCE(NULLIF(json_extract(body, '$.source.name'), ''), json_extract(body, '$.source.id')) END)`;
+
+// 议题参与者 (#830): 人按账号, 机器人与别的来源按来源 id; mine 是这一组里有没有 @ 了给定的人 (提及列表里带引号精确找)
+const WHO = "COALESCE(json_extract(body, '$.by'), json_extract(body, '$.source.id'))";
+const WHO_NAME = "json_extract(body, '$.source.name')";
+const WHO_TYPE = "json_extract(body, '$.source.type')";
+const MENTIONED = "instr(COALESCE(json_extract(body, '$.mentions'), ''), ?) > 0";
+export type TopicStatRow = { topic: number | null; who: string; name: string | null; type: string | null; n: number; last: number; first: number; mine: number | null };
 
 // 收件箱: 每条事件一行; 覆盖更新 = 删旧行 + 插新行 (id 不变, seq 变新), 便于客户端按 since 补拉
 export class EventStore {
@@ -49,6 +59,11 @@ export class EventStore {
       this.sql.exec("ALTER TABLE ev ADD COLUMN cid TEXT");
       this.sql.exec("UPDATE ev SET cid = json_extract(body, '$.cid') WHERE seq > (SELECT COALESCE(MAX(seq), 0) FROM ev) - ? AND json_extract(body, '$.cid') IS NOT NULL", CID_BACKFILL);
     }
+    // topic: 议题里的消息 (#830); 旧行都不在议题里, 不用回填, 索引只在补列时建一次
+    if (!cols.includes("topic")) {
+      this.sql.exec("ALTER TABLE ev ADD COLUMN topic INTEGER");
+      this.sql.exec("CREATE INDEX IF NOT EXISTS ev_topic ON ev (topic, seq) WHERE topic IS NOT NULL");
+    }
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_cid ON ev (cid) WHERE cid IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_grp ON ev (grp, seq) WHERE grp IS NOT NULL");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ev_gone ON ev (gone) WHERE gone IS NOT NULL");
@@ -82,7 +97,7 @@ export class EventStore {
     this.sql.exec("DELETE FROM ev WHERE id = ?", ev.id);
     const row = this.sql
       .exec<{ seq: number }>(
-        "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
+        "INSERT INTO ev (id, ts, kind, dedupe, body, grp, gone, cid, topic) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq",
         ev.id,
         ev.ts,
         ev.kind,
@@ -91,6 +106,7 @@ export class EventStore {
         groupOf(ev),
         ev.deleted?.at ?? null,
         ev.cid ?? null,
+        ev.topic ?? null,
       )
       .one();
     const saved = { ...ev, seq: row.seq };
@@ -107,10 +123,10 @@ export class EventStore {
     return first(this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE id = ?`, id).toArray());
   }
 
-  // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息
-  inChannel(channel: string, since: number, limit: number): Envelope[] {
+  // 某个群 (channel) 的消息, 给 Agent 读群用; 指标不算消息; groupOnly 只要群流 (不含发进议题的)
+  inChannel(channel: string, since: number, limit: number, groupOnly = false): Envelope[] {
     return this.sql
-      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq > ? ORDER BY seq LIMIT ?`, channel, since, limit)
+      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq > ?${only(groupOnly)} ORDER BY seq LIMIT ?`, channel, since, limit)
       .toArray()
       .map(parse);
   }
@@ -124,16 +140,37 @@ export class EventStore {
     return this.sql.exec<{ m: number | null }>("SELECT MAX(seq) AS m FROM ev WHERE grp = ? AND ts < ?", grp, ts).one().m ?? null;
   }
 
+  // 议题里 before 之前的一页 (升序), 走 ev_topic 索引
+  topicBefore(topic: number, before: number, limit: number): Envelope[] {
+    return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, topic, before, limit).toArray().map(parse).reverse();
+  }
+
+  // 议题读时现算 (#830): 一条查询, 发进议题的按 (议题, 发送者) 分组出条数, 最新时间, 首条 seq; 收进来的 (collected) 逐条出发送者; mention 给了时标出 @ 了它的
+  topicStats(ids: number[], collected: number[], mention: string | null): TopicStatRow[] {
+    if (!ids.length) return [];
+    const m = mention === null ? null : JSON.stringify(mention);
+    return this.sql
+      .exec<TopicStatRow>(
+        `SELECT topic, ${WHO} AS who, ${WHO_NAME} AS name, ${WHO_TYPE} AS type, COUNT(*) AS n, MAX(ts) AS last, MIN(seq) AS first, MAX(${MENTIONED}) AS mine FROM ev WHERE topic IN (SELECT value FROM json_each(?)) AND gone IS NULL GROUP BY topic, who
+         UNION ALL SELECT NULL, ${WHO}, ${WHO_NAME}, ${WHO_TYPE}, 0, 0, seq, ${MENTIONED} FROM ev WHERE seq IN (SELECT value FROM json_each(?)) AND gone IS NULL`,
+        m,
+        JSON.stringify(ids),
+        m,
+        JSON.stringify(collected),
+      )
+      .toArray();
+  }
+
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数
   clearGroup(key: string, before: number): number {
     this.tail = null;
     return this.sql.exec("DELETE FROM ev WHERE grp = ? AND seq < ?", key, before).rowsWritten;
   }
 
-  // 群里 before 之前的一页 (升序), 客户端本地翻到头后向云端要更早的
-  groupBefore(key: string, before: number, limit: number): Envelope[] {
+  // 群里 before 之前的一页 (升序), 客户端本地翻到头后向云端要更早的; groupOnly 同 inChannel
+  groupBefore(key: string, before: number, limit: number, groupOnly = false): Envelope[] {
     return this.sql
-      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, key, before, limit)
+      .exec<Row>(`SELECT ${COLS} FROM ev WHERE grp = ? AND seq < ?${only(groupOnly)} ORDER BY seq DESC LIMIT ?`, key, before, limit)
       .toArray()
       .map(parse)
       .reverse();

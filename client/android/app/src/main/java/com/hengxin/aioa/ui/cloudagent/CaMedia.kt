@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.proto.fileSizeText
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -46,7 +47,6 @@ import java.io.File
 // Hub 代理地址 (以 / 开头) 带 AIOA 凭据取, 点开时下到本机交给系统打开; 代理取不到 (云端 404) 时与没给地址同样说 "云端暂未提供下载"
 private const val THUMB_MAX = 240
 private const val MEM_ITEMS = 24
-private const val KB = 1024.0
 private const val MAX_BYTES = 8 * 1024 * 1024
 private const val DIR = "att/ca"
 private const val DEFAULT_MIME = "application/octet-stream"
@@ -112,13 +112,7 @@ internal object CaMediaLoader {
     }
 }
 
-internal fun sizeText(n: Long?): String? = n?.takeIf { it > 0 }?.let {
-    when {
-        it < KB -> "$it B"
-        it < KB * KB -> "%.0f KB".format(it / KB)
-        else -> "%.1f MB".format(it / KB / KB)
-    }
-}
+internal fun sizeText(n: Long?): String? = n?.takeIf { it > 0 }?.let(::fileSizeText)
 
 /** 一条消息的附件: 图片缩略 (拉不到退回成一行), 文件卡片。 */
 @Composable

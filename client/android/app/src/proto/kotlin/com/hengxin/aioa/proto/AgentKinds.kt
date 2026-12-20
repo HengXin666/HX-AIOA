@@ -17,7 +17,7 @@ enum class CloudMode(val wire: String, val tab: String) {
 /** token: 拿外接令牌 (hxc_), 否则拿群密钥 (hxk_); perms 是这种 Agent 的权限上限 (CtxPerm 的 wire)。 */
 enum class AgentKind(val wire: String, val family: AgentFamily, val mode: CloudMode?, val line: String, val token: Boolean, val perms: List<String>) {
     LOCAL("local", AgentFamily.LOCAL, null, "被 @ 时干活, 用你电脑上的命令行", true, listOf("read", "listen", "send", "dispatch")),
-    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "临时帮你干一件事, 用完就失效", true, listOf("read", "listen", "send", "dispatch")),
+    CLOUD_USER("cloud-user", AgentFamily.CLOUD, CloudMode.USER, "被 @ 才干活, 范围内的群都能用", true, listOf("read", "listen", "send", "dispatch")),
     CLOUD_POLL("cloud-poll", AgentFamily.CLOUD, CloudMode.POLL, "长期定时看群, 自己接活处理", false, listOf("read", "send"));
 
     /** "本地 Agent" / "云 Agent · 用户触发" (同协议 kindTitle)。 */
@@ -104,6 +104,9 @@ val AgentFamily.products: List<AgentProduct> get() = if (this == AgentFamily.LOC
  * 接入弹窗与头像单独展示的产品 (#589): 实例设置 connectFeatured, 服务端随本群在读下发; 回应里缺这个字段时按协议默认 DEFAULT (#603)。
  * 两边是产品 id; 认不出的 id 与 other 跳过。
  */
+/** 接入 Agent 的头像 (#711, 同协议 AgentFace): 服务端经切点 agent.face 解析好随本群在读下发, 两端只画; avatar 是设的图 id, seed 是它生成的二次元头像种子 (#757, 有它不画品牌), product 是单独展示的产品, 都空画兜底。 */
+data class AgentFace(val avatar: String? = null, val product: String? = null, val seed: String? = null)
+
 data class AgentFeatured(val local: List<String>, val cloud: List<String>) {
     fun wires(f: AgentFamily): List<String> = if (f == AgentFamily.LOCAL) local else cloud
     fun of(f: AgentFamily): List<AgentProduct> = f.products.featured(wires(f))
@@ -137,6 +140,14 @@ object AgentKinds {
     const val LOCAL = "本地 Agent"
     const val MEMBERS = "成员"
     const val CLOUD_NOTE = "群主接入"
+    // 定时巡群被 @ (#752, 同协议 POLL_AT_NOTE / pollAtNote): 接了网关账号 (有账号与对话) 的马上转给它 (即时收), 否则下一轮巡群处理 (定时收); 候选备注里替代模式标 "读写"
+    const val POLL_AT_NOW = "即时收 @"
+    const val POLL_AT_NEXT = "定时收 @"
+    fun pollRelays(target: CtxGrantTarget?): Boolean = target?.accountId != null && target.projectId != null
+    fun pollAtNote(target: CtxGrantTarget?): String = pollAtNote(pollRelays(target))
+    fun pollAtNote(relays: Boolean): String = if (relays) POLL_AT_NOW else POLL_AT_NEXT
+    /** 定时巡群的次行 (#754, 同 Web pollNote): 种类 · 即时收 @ / 定时收 @ · 群主接入; @ 候选与临时窗口同一句。 */
+    fun pollSub(relays: Boolean): String = "${AgentKind.CLOUD_POLL.title} · ${pollAtNote(relays)} · $CLOUD_NOTE"
     // 群成员 + 菜单与接入页的标题
     const val CONNECT = "接入 Agent"
     // 群资料里群里的 Agent 一段 (#591, 定时巡群与外接令牌的合在一起), 同 Web BOTS_TITLE / BOTS_EMPTY / CTX_OFF_NOTE; 定时巡群行的接入人是 CLOUD_NOTE
@@ -149,7 +160,8 @@ object AgentKinds {
     const val NOT_JOINED = "未接入"
 
     // @ 候选与右栏同一批 Agent (#661, 同协议 ctxBotMentionable / ctxBotTag / pollListening): 右栏列全部, 不收 @ 的标只读, 没接入的标未接入; 候选只取收 @ 的, 加定时巡群
-    fun mentionable(joined: Boolean, canMention: Boolean): Boolean = joined && canMention
+    // 议题范围的 (#844) 只进它那个议题的候选: botTopic 是它接在哪个议题, here 是输入框所在的议题
+    fun mentionable(joined: Boolean, canMention: Boolean, botTopic: Long? = null, here: Long? = null): Boolean = joined && canMention && (botTopic == null || botTopic == here)
 
     // 三种模式 (#672, 同协议 CTX_AGENT_MODE_LABEL): 只读不收 @; 桥接经网关以接入人身份转发, 回复发回群; 读写自己收 @ 并发言
     val MODE_LABEL = linkedMapOf("readonly" to READ_ONLY, "bridge" to "桥接", "readwrite" to "读写")
@@ -166,9 +178,21 @@ object AgentKinds {
     // 群管理的外接读取开关, 照协议 CTX_TOGGLE / CTX_TOGGLE_SUB: 只管成员拿外接令牌接入的两种, 定时巡群不受影响 (#586)
     const val CTX_TOGGLE = "允许成员接入的 Agent 读取"
     const val CTX_TOGGLE_SUB = "关掉后$LOCAL 与用户触发的$CLOUD 都看不到也发不了这个群; 定时巡群不受影响"
+    // 范围 Agent 读本群 (#723), 照协议 SCOPE_READ_TOGGLE / SCOPE_READ_TOGGLE_SUB
+    const val SCOPE_READ_TOGGLE = "范围 Agent 读本群"
+    const val SCOPE_READ_TOGGLE_SUB = "关掉后, 其他群里的任务读不到本群; 在本群 @ 它不受影响; 上面「允许成员接入的 Agent 读取」关掉时这项不起作用 (Agent 都进不来本群)"
     // 网关回复归档开关 (#641), 逐字照协议 CTX_ARCHIVE / CTX_ARCHIVE_SUB
     const val ARCHIVE = "回复归档到群"
     const val ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动"
+    // 回复按信息流展示 (#710), 逐字照协议 CTX_FEED / CTX_FEED_SUB
+    const val FEED = "回复按信息流展示"
+    const val FEED_SUB = "回复里的条目显示成卡片; 关掉后按原文显示, 已发的不动"
+    // 桥接 Agent 重置 (#811), 逐字照协议 BRIDGE_RESET* / bridgeResetTitle
+    const val BRIDGE_RESET = "重置"
+    const val BRIDGE_RESET_SUB = "新开一个对话并重发接入语, 避免旧任务的记忆混进来"
+    const val BRIDGE_RESET_DESC = "新开一个对话并重发接入语, 旧对话保留, 之后群里交给它的事发到新对话"
+    const val BRIDGE_RESET_DONE = "已重置, 接入语已发到新对话"
+    fun bridgeResetTitle(name: String): String = "重置 $name?"
 
     /** @ 选择的组头: 全体不画组头 (空串)。 */
     fun label(kind: MentionKind): String = when (kind) {
@@ -186,8 +210,8 @@ object AgentKinds {
         null -> MentionKind.Agent
     }
 
-    /** 本地 Agent 那一行的备注: 组头已写种类, 只写谁颁发。 */
-    fun issuedBy(issuer: String): String = "$issuer 颁发"
+    /** @ 候选与在读行的备注: 组头已写种类, 只写谁接入 (#711, 同 Web 候选与消息头的 "X 接入")。 */
+    fun issuedBy(issuer: String): String = "$issuer 接入"
 
     // 认不出种类时 (旧消息, 令牌已结束) 只写 Agent, 不冒充本地 (#586, 同协议 AGENT_UNKNOWN_LABEL)
     const val UNKNOWN = "Agent"
@@ -203,9 +227,15 @@ object AgentKinds {
         return owner?.let { "$label · $it 接入" } ?: label
     }
 
-    /** 群顶的一行: "小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。 */
-    fun readersLine(bots: List<Triple<String, AgentKind?, String>>): String? =
-        bots.takeIf { it.isNotEmpty() }?.joinToString(", ") { (name, kind, issuer) -> "$name (${familyLabel(kind)}, ${issuedBy(issuer)})" }?.let { "$it 在读" }
+    /**
+     * 群顶的一行: "小明的助手 (本地 Agent, 小明 接入), 小红的 Hark (云 Agent, 小红 接入) 在读"; 没有就是 null。bots 是 (显示名, 种类, 颁发人)。
+     * topics 与 bots 按位对应: 议题范围的 (#844, 同 Web readersLine) 括号里先写 "议题 #N"。
+     */
+    fun readersLine(bots: List<Triple<String, AgentKind?, String>>, topics: List<Long?> = emptyList()): String? =
+        bots.takeIf { it.isNotEmpty() }?.withIndex()?.joinToString(", ") { (i, b) ->
+            val where = topics.getOrNull(i)?.let { "议题 #$it, " }.orEmpty()
+            "${b.first} ($where${familyLabel(b.second)}, ${issuedBy(b.third)})"
+        }?.let { "$it 在读" }
 
     /** 外接令牌的种类 (同协议 tokenKindOf): 产品只在一张清单里时由产品定, 否则用存的种类; 认不出是 null。 */
     fun tokenKindOf(kind: String?, product: String?): AgentKind? {

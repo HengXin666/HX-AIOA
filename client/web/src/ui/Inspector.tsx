@@ -10,19 +10,33 @@ import { RailAgents } from "./chat/MentionDelivery";
 import { MEMBERS_LABEL } from "./chat/mention-groups";
 import { useChatBots, useChatPolls } from "../core/ctx";
 import { MENTION_AGENTS_LABEL } from "@hx-aioa/protocol";
-import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
+import { canEditProfile, INFO_DM_TITLE, INFO_ROOT_TITLE, MORE_LABEL, RAIL_AGENTS, RAIL_FILES, RAIL_MEMBERS, railSlots, type InfoPage, type InfoWho, type RailSlot } from "./chat/info/model";
 import { Hero } from "./chat/info/InfoPage";
-import { openInfo, useInfoWho } from "./chat/info/who";
-import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_FACE, KitOverlay } from "./kit";
+import { infoHref, useInfoWho } from "./chat/info/who";
+import { NavLink } from "../app/nav-link";
+import { KitAvatar, KitLoading, KitEntityHead, KitRow, KitRowGroup, KIT_ENTITY_FACE, KitOverlay, KitSegment } from "./kit";
+import { TopicRail } from "./chat/topic/TopicRail";
+import { setRailTab, useRailTab, type RailTab } from "./chat/topic/parts";
+import { topics, useTopics } from "../core/topics";
+
+// 右栏页签 (#832, 样图 docs/design/mockups/topic.html 第 2 帧): 群里分 议题 / 成员 / 公告 / 文件, 每个页签放哪些插槽; 单聊不分页签
+const RAIL_TABS: { value: RailTab; label: string; slots: RailSlot[] }[] = [
+  { value: "topics", label: "议题", slots: [] },
+  { value: "members", label: "成员", slots: ["head", "members"] },
+  { value: "notice", label: "公告", slots: ["notice"] },
+  { value: "files", label: "文件", slots: ["files"] },
+];
 
 // 右栏 (#412, 对标企业微信): 只放成员用得到的群信息 (成员, 群公告, 群文件), 设置都在页头 "更多" 进的群信息页; 段落按 model.ts 的 railSlots 登记
 const railTitle = (who: InfoWho | null) => (who?.dm ? INFO_DM_TITLE : INFO_ROOT_TITLE);
 
 function More({ channel }: { channel: string }) {
   return (
-    <Button size="sm" variant="ghost" onClick={() => openInfo(channel)} data-chat-more="">
-      <Ellipsis />
-      {MORE_LABEL}
+    <Button asChild size="sm" variant="ghost">
+      <NavLink href={infoHref(channel)} data-chat-more="">
+        <Ellipsis />
+        {MORE_LABEL}
+      </NavLink>
     </Button>
   );
 }
@@ -76,9 +90,11 @@ function Section({ title, count, action, children }: { title: string; count?: Re
 
 function SeeAll({ channel, page, label = "全部" }: { channel: string; page: InfoPage; label?: string }) {
   return (
-    <Button size="xs" variant="ghost" className="-mr-2 text-muted-foreground" onClick={() => openInfo(channel, page)} data-rail-all={page}>
-      {label}
-      <ChevronRight />
+    <Button asChild size="xs" variant="ghost" className="-mr-2 text-muted-foreground">
+      <NavLink href={infoHref(channel, page)} data-rail-all={page}>
+        {label}
+        <ChevronRight />
+      </NavLink>
     </Button>
   );
 }
@@ -91,8 +107,8 @@ function Members({ channel, total, who }: { channel: string; total: number; who:
   return (
     <>
       {agents > 0 && (
-        <Section title={MENTION_AGENTS_LABEL} count={String(agents)}>
-          <RailAgents channel={channel} />
+        <Section title={MENTION_AGENTS_LABEL} count={String(agents)} action={agents > RAIL_AGENTS ? <SeeAll channel={channel} page="agents" /> : undefined}>
+          <RailAgents channel={channel} limit={RAIL_AGENTS} />
         </Section>
       )}
       <Section title={MEMBERS_LABEL} count={`${total} 人${online !== undefined ? ` · ${online} 在线` : ""}`} action={
@@ -110,14 +126,13 @@ function Members({ channel, total, who }: { channel: string; total: number; who:
 
 function Notice({ channel, who }: { channel: string; who: InfoWho }) {
   const text = chats.meta(channel)?.notice?.trim();
-  const open = () => openInfo(channel, "profile");
   // 公告首行当名称, 其余进次行 (至多 3 行); 点一行看全文
   const [head = "", ...rest] = text?.split("\n").filter((l) => l.trim()) ?? [];
   return (
     <Section title="群公告" action={text ? <SeeAll channel={channel} page="profile" label="查看" /> : undefined}>
       {text ? (
         <KitRowGroup empty={false}>
-          <KitRow size="sm" title={head} sub={rest.length ? <span className="whitespace-pre-wrap">{rest.join("\n")}</span> : undefined} lines={3} onOpen={open} attrs={{ "data-rail-notice": "" }} />
+          <KitRow size="sm" title={head} sub={rest.length ? <span className="whitespace-pre-wrap">{rest.join("\n")}</span> : undefined} lines={3} href={infoHref(channel, "profile")} attrs={{ "data-rail-notice": "" }} />
         </KitRowGroup>
       ) : (
         <p className="text-xs text-muted-foreground">{canEditProfile(who) ? "暂无公告, 在 \"更多\" → 群资料 里发布" : "暂无公告"}</p>
@@ -147,8 +162,10 @@ function Peer({ channel }: { channel: string }) {
 
 function Rail({ channel }: { channel: string }) {
   useChats();
+  useTopics();
   const who = useInfoWho(channel);
   const meta = chats.meta(channel);
+  const tab = useRailTab();
   if (!meta || !who) return <KitLoading />;
   const slot: Record<RailSlot, ReactNode> = {
     peer: <Peer key="peer" channel={channel} />,
@@ -162,5 +179,17 @@ function Rail({ channel }: { channel: string }) {
     notice: <Notice key="notice" channel={channel} who={who} />,
     files: <Files key="files" channel={channel} />,
   };
-  return <div className="flex flex-col divide-y divide-border">{railSlots(who).map((s) => slot[s])}</div>;
+  const slots = railSlots(who);
+  if (who.dm || !who.room) return <div className="flex flex-col divide-y divide-border">{slots.map((s) => slot[s])}</div>;
+  const open = topics.openCount(channel);
+  const tabs = RAIL_TABS.filter((t) => t.value === "topics" || t.slots.some((x) => slots.includes(x)));
+  const cur = tabs.find((t) => t.value === tab) ?? tabs[0]!;
+  return (
+    <div className="flex flex-col">
+      <div className="px-4 pt-3">
+        <KitSegment label="右栏页签" fill options={tabs.map((t) => ({ value: t.value, label: t.value === "topics" && open ? `${t.label} ${open}` : t.label }))} value={cur.value} onChange={setRailTab} />
+      </div>
+      {cur.value === "topics" ? <TopicRail channel={channel} /> : <div className="flex flex-col divide-y divide-border">{cur.slots.filter((x) => slots.includes(x)).map((s) => slot[s])}</div>}
+    </div>
+  );
 }

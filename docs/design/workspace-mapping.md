@@ -24,9 +24,10 @@
 
 | 类型 (`mapping.ts`) | 字段 | 存在哪 | 说明 |
 | --- | --- | --- | --- |
-| `Mapping` | `id`, `scope` (`CtxScope` 里的 project / domain / room), `conn` (hxoa 接入 id), `ws` (hxoa 工作区 id), `owner` (建映射的账号), `created` | 建映射账号的 hxoa 插件数据 (`ctx.table`) | 一个范围最多一条; 强制 worker 模式 (每个 Agent 一个工作树与分支 `hxoa/<名字>-<令牌id>`) |
+| `Mapping` | `id`, `scope` (`CtxScope` 里的 project / domain / room), `binds: WsBind[]` (#700, 1 到 8 个), `conn` `ws` (第一个绑定, 只给旧客户端读), `owner` (建映射的账号), `created` | 建映射账号的 hxoa 插件数据 (`ctx.table`) | 一个范围最多一条; 强制 worker 模式 (每个 Agent 一个工作树与分支 `hxoa/<名字>-<令牌id>`) |
+| `WsBind` | `conn` (hxoa 接入 id), `ws` (hxoa 工作区 id), `note?` (一句用途, 最多 60 字), `name?` `path?` `host?` (服务端绑定时记的快照, host 是接入名) | 同上 | 主人 2026-12-15: "像工作区这种也应该允许一个项目绑定多个工作区, 然后由上下文直接注入 AI 这边, 让它自己去选取"; 可来自不同接入 (如本机与 VPS) |
 | `MappingLevel` | `room` / `domain` / `project` | 协议常量 `MAPPING_LEVELS` | 顺序即优先级, 近的在前 |
-| `AgentLink` | `grant` (外接令牌 id `ctx_...`, 主键), `conn`, `tok` (hxoa 连接令牌 id) | 同上 | 一条授权的两半, 第 5 节 |
+| `AgentLink` | `grant` (外接令牌 id `ctx_...`), `conn`, `tok` (hxoa 连接令牌 id), `ws` | 同上, 表 `hxoa_links` 主键 (`grant`, `conn`, `tok`) | 一条授权 = 外接令牌 + 每个绑定一把连接令牌, 第 5 节 |
 | `AgentSession` | `grant`, `via` (`gateway` / `manual`), `gateway` `agentId` `accountId?` `projectId?` (只 gateway 有), `gen`, `initVersion`, `initAt?`, `resetAt?`, `endedAt?` | 同上, 表 `hxoa_session` 每轮一行 (主键 外接令牌 + `gen`) | 云 Agent 的对话绑定, 第 7 节 |
 | `MappingStatus` | `online`, `checkedAt`, `agents: MappedAgent[]` | 不落库, 现算 (5 秒缓存) | 群信息 "工作区" 段读它 |
 | `MappedAgent` | `tok`, `grant?`, `product?` (经映射接入时主人点的产品), `name`, `state` (`working` 在做 / `waiting` 等待 / `idle` 空闲 / `ended` 已结束), `planStep?` `planTotal?`, `ckpt?`, `branch?`, `last?`, `online?` (hxoa 算的 3 分钟内有请求), `session?` (已初始化 / 待初始化 / 待补说明) | 不落库 | `grant` 为空 = 不是经映射接入的 (如主人本机直接连的 hxoa 令牌), 照样列出 |
@@ -49,6 +50,8 @@
 
 同一范围出现两条 (存储保证不该有) 时取 `created` 最新的, 结果不随列表顺序变。界面写明继承来源: "继承自项目 X" / "本群覆盖"。
 
+群的 Git 仓库跟着这条继承走 (#845): 生效那条映射里第一个 GitHub 远端 (建映射时记下主远端原始地址 `WsBind.remote`, 老映射用逻辑键 `key` 兜底) 就是群与项目的 `repoInherit`, 群资料自己填的 `repo` 优先; 就近一层没有 GitHub 远端时不越层去取远的。经切点 `repo.inherit` (core: 不给, hxoa 插件给) 算, 映射建删, 挪群, 新群归入项目时重算落库, 读路径不再打 hxoad。
+
 ## 4. 租户与权限
 
 hxoa 插件按账号存数据 (`data:"own"`): hxoa 接入, 管理令牌 `hxadm_`, 工作区都是某个账号自己的。映射要跨过这条规则挂到多人可见的项目 / 域 / 群上, 规则如下:
@@ -67,7 +70,7 @@ hxoa 插件按账号存数据 (`data:"own"`): hxoa 接入, 管理令牌 `hxadm_`
 不建第三套令牌。云 Agent 经映射接入时, 一次颁发两把, 以外接令牌 id 为主键记 `AgentLink`:
 
 1. 接入窗口选了云 Agent 且群有映射, 名称正下方多一行 "同时接入工作区" (默认开); 这一行不随产品与开关挪位, 高级设置一律在它下面 (#630)。
-2. 服务端颁发外接令牌 (`CtxGrantCreate` 带 `workspace: true`, `expires = MAPPING_TOKEN_EXPIRES`), 再用 `owner` 的管理令牌在 hxoad 建连接令牌 (名字 = Agent 名, worker 模式), 记 `AgentLink`。第二步失败就收回第一步, 不留半条。
+2. 服务端颁发外接令牌 (`CtxGrantCreate` 带 `workspace: true`, `expires = MAPPING_TOKEN_EXPIRES`), 再用 `owner` 的管理令牌在每个绑定的 hxoad 上各建一把连接令牌 (名字 = Agent 名, worker 模式, #700), 每把记一行 `AgentLink`。哪把失败就收回已建的与外接令牌, 不留半条。颁发后才加的绑定在下次初始化 (网页指引, 派活会话的初始化提示) 时补发, 登录随那次带上, 群里 @ 转发与同一对话里再派活不补也不带 (#854), Agent 用 `hxaioa workspaces` 自己拿; 建失败的下次再补, 同一条授权的补发排队, 不重复建。
 3. 本地 Agent 本来就在本机目录里, 只拿外接令牌, 不经映射。
 
 吊销级联: 外接令牌现在有三条删除路, 都改成走同一个切点 `agent.grant.revoke`, 它的 `core:` 实现删外接令牌, 再按 `AgentLink` 调 hxoa `DELETE tokens/{tok}`:
@@ -168,6 +171,17 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `POST /api/v1/hxoa/{id}/push` | P10 | hxoad 推送, HMAC |
 | `GET /api/v1/hxoa/{id}/audit` | P10 | 推送状态与令牌事件, 只给接入主人 |
 
+## 11.1 逻辑工作区与机器优先级 (#749)
+
+主人 2026-12-18: Agent 要能自己列出它能用的全部工作区 (`hxaioa workspaces`), 主人加撤权限后再查就是新的; 同一工作区按 git 远端认, 可能同时在本机与 VPS 的 hxoad 上; 优先级是全局的一个机器顺序 (默认本机优先), 在 AIOA 里统一设, 不许单个工作区覆盖; 优先的离线回落下一台; 提示词沿用各 hxoad 生成的。
+
+- 数据: 逻辑工作区 = 远端键 → 各机器候选 (绑定的键存进映射 `WsBind.key`, 不靠进程内存); 全局机器顺序 = 账号一份接入 id 列表; Agent 的可用集合 (切片 1) = 授权范围解析到的映射绑定换成键; 令牌在挑中的机器上按需建, 和第 5 节同一张关联表。
+- 切点 `agent.workspaces` (外接令牌, 明文, `prompt?`) → `AgentWsList`; core 空, hxoa 切面填; 插件可在它外面改选机或增删项。
+- 工作区一段 (提示词 `agent-workspaces`) 末尾引导 Agent 随时用 `hxaioa workspaces` 查; 每项登录 `agent-workspace-login`, `--prompt` 时 `agent-workspace-prompt` 在 hxoad 提示词前只补一句用哪个 `HXOA_PROFILE`; 接入说明与列表的 `HXOA_PROFILE` 同一规则 (`hxoaBindProfiles`), 免得 Agent 同一工作区登录两次。
+- 能否给登录看授权上的 `workspace` 标记 (颁发时写), 不从关联数推; 关联一把登录都没给出时不删空。
+- 切片 2 (按 Agent 单独授权): 主人在云 Agent 对话页的 "工作区" 浮窗里给这个网关账号接入的外接令牌直接勾远端键 (`hxoa_grant_ws`, 主键 (外接令牌, 远端键), 记勾选人与当时挑中那台的快照); Agent 的可用集合 = 映射解析出的 ∪ 直授的 (同一机器主人并成一组, 映射在前, 接入说明的 `HXOA_PROFILE` 不变); 取消勾选当场按上面的收回规则收各台的连接令牌 (主人亲手取消, 不留最后一把), 吊销外接令牌时清行; 勾了工作区的令牌补上 `workspace` 标记。浮窗只列, 不在这里选机器建令牌; 引导是提示词 `agent-workspaces-guide` (让 Agent 跑 `hxaioa workspaces`)。
+- 机器顺序在 hxoa 插件页 (views) 最前一段, 两台以上才出, 上移 / 下移即存 (`orderMove`), 各台按顺序排; 两端照 views 画, 只有全局一份。
+
 ## 12. 分期
 
 | PR | 做什么 | 依赖 |
@@ -191,15 +205,21 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 
 | 切点 | 入参 → 结果 | `core:` 实现 | 期 |
 | --- | --- | --- | --- |
+| `workspace.context` (#700) | (看的 Agent `grant?`, 群 `channel?`, 外接令牌明文 `token?`, 补发 `mint?`) → `WsContext[]` (名字, 主机, 路径, 用途, hxoad 地址, `HXOA_PROFILE`, 有明文时的连接令牌) | core: 空; hxoa 切面按群 (没有时按授权范围) 解析映射, 列全部绑定, 有明文时解出它那把的连接令牌; 提示词 `agent-workspaces` / `agent-workspace-line` 渲染, 接入说明, 网页指引, 初始化提示, @ 转发新开对话的那一条, 定时巡群 `next` 与 `ctx/me` 都带, 不替 Agent 选 | #700 |
 | `workspace.mapping.resolve` | (映射列表, 群的位置) → `MappingHit` 或 null | `resolveMapping` (群 > 域 > 项目) | P0 登记, P4 接上 |
 | `perm.check` 动作 `mapping.set` `mapping.view` `workspace.agent.revoke` `workspace.session.reset` | (谁, 动作, 范围) → 允许 / 拒绝 | 第 4 节的表 | P4 P12 |
 | `workspace.status.read` | (映射, 看的人) → `MappingStatus` | 用 `owner` 管理令牌聚合 hello / state / activity, 5 秒缓存 | P4 |
 | `agent.connect.deliver` | (授权, 接入说明) → 送到的账号与对话 | 接入说明由提示词 `agent-connect-deliver` 渲染 (主人口吻, 身份与两样持久工具的登录, 令牌直接给, 不附链接, #659); core 经 `agent.session.send` 发到授权目标账号的新对话 (标题 "接入 名称"), 对话记进授权目标, 第一次派活进同一个对话; 送不到颁发 502 并收回令牌 | #645 |
 | `agent.reply.archive` | (颁发人, 网关, 账号, 对话, 回复全文, 状态) → 转了几条 | core 不转; hxoa 插件找到绑定这个对话的授权, 以它的身份发进它接入的群 ("归档 · 名字 回复"); 网关回调落定时调 | #641 |
 | `agent.mention.status` | (令牌 id, 群, 消息 seq, 发消息的人) → `MentionDelivery` (已送达 / 等它来取 / 送达失败 + 原因) | `CtxService.status`: 令牌没了, 没接入, 不收 @ (只读, 或 Hark 这类只接主人对话), 不收这人的 @, 没触发是失败; 送达记录到了这条是已送达, 否则等它来取; 两端在自己发的 @ 消息下显示, 点开临时对话 | #661 |
-| `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文, 附件 `files?`) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target` (附件里的图片读成 base64 放进 `media`, 转不了的在正文留占位, #691), 记 `ctx_bridge`, 发不出去记失败; 否则不接, 照 listen 送达 | #672 |
-| `agent.mention.reply` | (令牌, 群, seq, 回复正文, ok, more?) → `{ posted }` | `CtxService.reply`: 网关回调对上桥接转发时以它的身份发回原群并引用 seq; 之后盯网关会话取回的后续回复 (more, #681) 是普通消息不引用; 出错不发, 状态行写原因 | #672 #681 |
-| `agent.mention.work` | (令牌, 群, 它在本群最近的转发记录, 现在) → `{ work?, until? }` | 协议 `ctxBridgeWork`: 回合还在进行 (`ctxBridgeTurnOpen`: 等回调没过 31 分钟, 或回调后还在盯会话) 是工作中, 等回调的截止按最新一次; 否则 2 分钟内落定的失败或超时带原因; 结果并进在线状态 `typing`, 两端状态行与右栏显示; 转发与回调落定时重算 | #681 |
+| `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文, 附件 `files?`) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target` (这条只结构化 @ 了它自己时正文删掉 `@它的名字`, 还 @ 了别人时原样) (附件里的图片读成 base64 放进 `media`, 转不了的在正文留占位, #691), 记 `ctx_bridge`, 发不出去记失败; 先过 `agent.bridge.admit`, 不放行就排队; 范围令牌接了账号时每群在同一账号下新开一个对话 (`ctx_session`, #723); 工作区与范围两段只在新开上游对话 (初始化) 时带, 不铸绑定, 新开的对话记下之后进它 (#854); 否则不接, 照 listen 送达 | #672 #723 |
+| `agent.connect.templates` | (接入人, 群, 模板清单) → 模板清单 | core 原样给; 入参是实例设置 `connectTemplates` 或仓库自带的 `agent-templates.json`, 随 `GET /chats/{channel}/ctx` 的 `templates` 下发 | #705 |
+| `agent.mention.reply` | (令牌, 群, seq, ok, 改卡的一步 `step: TurnStep`, 出错原因 `text?`) → `{ posted }` | `postTurn`: 网关回调对上桥接转发时以它的身份在原群开一张回合卡并引用 seq; 盯网关会话取回的后续回复 (#681) 按网关顺序 `append`, 附件存成本群文件后 `media` 按 id 换上 (#696), 上游此刻在做什么变了时 `live` (#712, 回调前就开张), 盯梢停时 `settle`; 卡按协议 `turnApply` 改, dedupeKey `bridge:<seq>` 原地更新, 装不下另起 `#2`, 群里一回合一条 (#687); 正文里整段或一个代码块是信息流 JSON 时从卡里拆出, 另发一条信息流消息 (`feedOfReply`, #705); 出错不发, 状态行写原因 | #672 #681 #687 #705 |
+| `agent.mention.work` | (令牌, 群, 它在本群最近的转发记录, 现在) → `{ work?, until? }` | 协议 `ctxBridgeWork`: 回合还在进行 (`ctxBridgeTurnOpen`: 等回调没过 31 分钟, 或回调后还在盯会话) 是工作中, 等回调的截止按最新一次; 否则 2 分钟内落定的失败或超时带原因; 最新一回合盯梢取到的上游动态写进 `work.live` (#712, 两端工作轨显示); 结果并进在线状态 `typing`, 两端状态行与右栏显示; 转发, 回调落定与动态变时重算 | #681 #712 |
+| `agent.turn.record` | (令牌, 群, 发起这回合的 seq, 要看的人 by, 网关消息 id mid, core 算的 allowed, 条数上限, 这个群的上游对话 session?) → `{ items?, note?, denied? }` | 回合卡的执行记录 (#712): core 只判权限 (接入人, 或按谁能 @ 它能 @ 它的群成员), 不许看 `denied` (403), 许看给 "没有记录"; 云 Agent 插件的切面取网关这个对话最近 100 条, 这一回合标 `mine`; 插件可改 allowed 收紧或放宽 | #712 |
+| `agent.bridge.admit` | (令牌, 群, 占着坑位的群 busy, 排队的群 queue, 坑位数 slots) → `{ admit }` | 桥接调度 (#723): core 同群在跑放行 (话并进正在跑的回合), 坑满或排头不是本群不放行 (记 queued 排队, 回合卡与工作轨写 "排队中 第N"), 否则放行; 坑位 core 给 3 (`CTX_BRIDGE_SLOTS`), 共用一个对话的接法给 1; 坑位空出来先来先到再问; 插件可改坑位或插队, 见 `docs/features/scope-agent.md` | #723 |
+| `agent.read.guard` | (令牌, 任务群 tasks, 候选群 rooms) → `{ rooms, denied }` | 跨群读防泄漏 (#723): core `readGuardCore`: 单群令牌原样; 每个任务群要等于目标群, 或目标群没关 `scopeRead` 且看得到任务群的人都看得到目标群; 没有任务群只拦关了 `scopeRead` 的; 读接口 rooms / messages / thread / bundle / search 都过它, 跨群读记进执行记录 | #723 |
+| `agent.face` | (设的图, 产品, 种类, 单独展示清单, 令牌 / 来源) → `AgentFace {avatar?, product?}` | 协议 `agentFace`: 接入人设的图 > 单独展示的产品 > 空 (两端兜底人形); 随 `GET /chats/{channel}/ctx` 的每个 bot 与 poll 下发, 两端所有画接入 Agent 头像的地方只读它 | #711 |
 | `agent.gateway.online` | (令牌, 群, 现在) → `{ reach? }` | core 给空 (内核不认识网关, 离线); 云 Agent 插件 (`cloud-agent/reach.ts`) 按最近一次对网关的请求或 `/health` 探测给连通, 只在内存; 判定是协议 `ctxOnlineOf`: 工作中 / 在线 · 待命 / 离线带原因, 两端右栏同一份 (`protocol/fixtures/gateway-online/cases.json`) | #861 |
 | `cloud-agent.forbidden.retry` | (颁发人, 网关, 账号, 第几次换 `attempt`, 上游原话) → `{ retry, error? }` | 云 Agent 插件 `rotate.ts` `rotateCore`: 按账号的发送 / 新开对话 (`send` `sendToProject` `createProject`, 桥接 @, 接入送达, 插件发消息都经它们) 被上游 403 时, 没到 `CLOUD_AGENT_ROTATE_MAX` (3) 就换这个账号的代理 (`POST /accounts/{id}/proxy/rotate`) 并重发同一请求; 到上限或换 IP 失败就停, 抛上游原话加 "(已自动换 IP N 次)"; 换 IP 本身与非 403 不走这里 | #861 |
 | `ctx.dispatch.agents` `ctx.dispatch.send` `ctx.dispatch.reply` | (外接令牌, 是否带额度) → `CtxAgents`; (令牌, `CtxDispatchReq`) → `CtxDispatched`; (令牌, messageId) → `CtxDispatchReply` | `server/src/ctx/dispatch.ts`: 要 `dispatch` 权限 (颁发时勾, 默认不给), 颁发人开着云 Agent 插件, 只碰颁发人自己的网关 (否则 403); 列出每条网关工作区的 Agent 与忙闲 (取不到的网关进 errors); 发活经 `agent.session.send` (被拒自动换 IP 同 `cloud-agent.forbidden.retry`), 给 projectId 或 fresh 时按 Agent 的账号发到那个对话或新开对话; 取回复按颁发人网关的发送记录对上会话再 `matchReply` | #861 |
@@ -213,25 +233,28 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `agent.kinds` | 账号 → 种类与产品表 | Hark 标 "在 Hark 对话里发需求, 它在那里回复", `via: manual` | P8 |
 | `agent.session.dispatch` | (会话, 任务, `DispatchMode`) → 发到哪个对话, 先补什么 | `sessionStep`: init / delta / reuse; gateway 发同一 `projectId`, manual 出一行 | P12 |
 | `agent.session.reset` | (会话, 发起人) → 新会话 | `resetSession` (gen + 1), 旧对话保留; gateway 下次派活新开对话发初始化提示; manual 给 "新开一个对话, 发这段初始化提示" | P12 |
+| `agent.bridge.reset` | (授权, 操作人) → 新授权 | core 在 grants-api: 只有接入人, 要桥接且记了网关账号; 新令牌渲染接入语发到同一账号新对话, 送到才换令牌 hash 与 `target.projectId`, 清每群对话; 旧对话保留 | #811 |
 | `ingest.adapt` 来源 `hxoa` | (hxoad 推送) → 心跳 / 令牌事件 | HMAC 校验后更新在线与进度 | P10 |
 | `workspace.presence` | (最后心跳, 现在) → 在线 / 离线 / 未知 | `presenceOf`: 没收到过心跳未知 (轮询), 3 分钟没心跳离线 | P10 |
 | `workspace.card.update` | (卡片, 事件: ckpt / PR 开 / PR 合入) → 新卡片内容或收卡 | 第 8 节的表 | P11 |
+| `agent.work.card` | (外接令牌, 群) → `{ card?, progress? }` | core: 没有; hxoa 切面给这把令牌在本群最新一张未完成的进度卡 (`CardStore.openIn`), 没有卡时给它此刻的 hxoa 进度 `AgentProgress` (`liveProgress`: 关联的连接令牌里心跳新鲜且在干活的最新一条, 第几步, 轮询记下的同一步标题, 检查点, 分支, 分支名或检查点里的 `#N`, 有这个 issue 开着的卡时借标题, 链接, PR; 只读内存与本库, 不发请求不落库, #807); `GET /chats/{channel}/ctx` 给本群在读且已接入的每个 bot 跑一次, 结果是 `CtxChatBot.card` 或 `CtxChatBot.progress`; Web 打开着的群在页面重画时超过 60 秒在后台重读 | #779 #807 |
 | `agent.reply.notify` | (hxoa Agent 动态) → 提醒 | 现有 `hxoa/watch.ts` 文案, 卡点进 "需要你看" | P11 |
 | `ui.pview.cards` `ui.pview.rail` `ui.pview.chips` `ui.pview.attention` | 节点 → 画法 | 两端通用渲染器 (`withPoint` / `Point`) | P2 |
 | `ui.pview.row.actions` (列表型) | 行 → 常显动作 | 连接提示 / 合并 / 删除, 删除带确认 | P2 |
-| `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区映射" 段; Agent 行 → 吊销 / 重置会话 | 第 10 节 | P5 P6 P12 |
+| `ui.group.workspace` `ui.group.workspace.agent.actions` (列表型) | 群 → "工作区映射" 段; Agent 行 → 吊销 / 重置会话; 多个绑定时每个工作区一组 (组头 名字 · 接入 + 各自在线, Agent 按所在的接入与工作区归组, 协议 `bindGroups`, #700) | 第 10 节 | P5 P6 P12 #700 |
 | `ui.group.agent.actions` (列表型) | 群资料 → 外接 Agent 行 → 管理弹层 (接的账号与 "回复归档到群" 开关) | 只有颁发人能打开; 开关默认开, 关掉后网关回复不再转进群 | #641 |
-| `ui.project.mapping` | 项目 / 域设置 → 映射行 | 选接入与工作区, 显示继承来源 | P5 P6 |
+| `ui.project.mapping` | 项目 / 域设置 → 映射行与弹层 | 弹层是绑定列表 (每行 工作区名 · 接入名, 次行用途, 行尾移除) + 添加工作区 (接入, 工作区, 可选用途, 加入), 保存整张; 行上一个写名字, 多个写个数, 显示继承来源 (#700) | P5 P6 #700 |
 | `ui.project.domain.actions` (列表型) | 域行 → ⋯ 菜单项 | 重命名, 更换头像 \| 工作区映射 \| 删除 | P5 |
 | `ui.connect.workspace` | 接入窗口 → "同时接入工作区" 行 | 默认开 | P8 |
 | `ui.connect.live` | 接入窗口 → 自动接入后 | 窗口加大, 上面接入进度, 下面就地嵌云 Agent 插件的对话组件 (历史, 实时消息, 输入框发消息; Web `cloudagent/Conversation.tsx`, 安卓 `cloudagent/CloudAgentChat.kt`), 不再跳去云 Agent 页 | #647 #653 |
 | `ui.chat.composer.mention` | 群输入框 → @ 实体 | 候选分 全体 / Agent (收 @ 的, 云与本地都在这段, 备注写种类与接入人) / 群成员; 选中候选或手打对上候选名的 "@名字" (含空格) 整段垫一层高亮, 光标不落进中间, 退格整段删; 发送带成员 id (`mentions`), 不靠文本匹配 | #661 |
 | `ui.chat.mention.status` | 自己发的 @ 消息 → 下面一行投递状态 | 每个 @ 到的外接 Agent 一颗 "@名字 · 已送达 / 等它来取 / 送达失败: 原因" (数据经 `agent.mention.status`), 有等它来取的隔 4 秒再问, 最多 8 次; 点开 `ui.chat.agent.chat` | #661 |
-| `ui.chat.message.fold-into-card` | 群消息流 → 桥接回合 | 我 @ 桥接 Agent 的那条, 引用链 (最多 20 层) 落进这一回合并 @ 它的补充 (谁发的都算), 它这一回合的回复 (引用回合里某条的, 与之后不引用别的消息的后续, 隔 30 分钟不并) 并成一段对话, 画在它最新那条回复的位置, 其余不单独显示; 它还没回时照常显示; 我再 @ 它 (不是补充) 开新回合。core: 协议 `bridgeConvs` (`msg-conv.ts`, 安卓 `MsgConv.bridgeConvs`, 样例 `protocol/fixtures/msg-card/convs.json`); 引用即补充 `chainAgent` 给输入框带上那个 Agent 的 @ (`ui.chat.composer.mention`) | #861 |
+| `ui.chat.message.fold-into-card` | 群消息流 → 桥接回合 | 我 @ 桥接 Agent 的那条, 引用链 (最多 20 层) 落进这一回合并 @ 它的补充 (谁发的都算), 它这一回合的回复 (引用回合里某条的, 与之后不引用别的消息的后续, 隔 30 分钟不并) 并成一段对话, 画在它最新那条回复的位置, 其余不单独显示 (那条是回合卡时卡顶引用与时间线上的补充已画出它们, 只藏不另画); 它还没回时照常显示; 我再 @ 它 (不是补充) 开新回合。core: 协议 `bridgeConvs` (`msg-conv.ts`, 安卓 `MsgConv.bridgeConvs`, 样例 `protocol/fixtures/msg-card/convs.json`); 引用即补充 `chainAgent` 给输入框带上那个 Agent 的 @ (`ui.chat.composer.mention`) | #861 |
 | `ui.message.card.fold` | 内联对话 / 分段卡片 → 开合 | 每段带回复者头像与名字 (· 时间), 默认只露最新一段, 上方 "展开前面 N 条", 展开后 "收起", 不落库; core: 协议 `convFold`; 卡片 `data.card.segs` (我那段 + Agent 每条回复一段, 旧卡片没有 segs 照 parts 画) | #861 |
 | `ui.chat.agent.chat` | 临时窗口: 与一个外接 Agent 的直接对话 | 从投递状态或右栏 Agent 成员打开, 右上 X 关; 头下一行种类, 接入人与网关账号; 接了网关账号且是我接入的就地嵌云 Agent 插件的对话组件 (同 `ui.connect.live`), 另给 "打开完整对话"; 没有单独对话的一句说明 (协议 `agentChatNote`: 不收群 @ 的说去对话里说, 送达失败时不叫人再去群里 @) | #661 |
 | `ui.chat.rail.agents` | 群右栏成员段 → Agent 成员 | 最前面列本群全部 Agent (定时巡群 + 外接令牌), 与 @ 候选同一批 (协议 `ctxBotMentionable` / `ctxBotTag`): 头像, 显示名, 工作中 (桥接 Agent 由 `agent.mention.work` 算, #681) / 在线 · 待命 / 离线带原因 (协议 `ctxOnlineOf`, 桥接 Agent 按 `agent.gateway.online` 的网关连通, #861), 种类与接入人; 不收 @ 的另标 "只读" (不进候选), 我接入但没接入成功的标 "未接入"; 点一行开 `ui.chat.agent.chat` | #661 |
 | `ui.chat.rail.agent.quota` | 右栏 / 成员页的云 Agent 行 → 额度段 | 只对我接入且接了网关账号的: 与插件同一来源 (按账号取, 共用缓存与并发; 右栏开着算在看, 每 2 分钟刷, 回合开始与落定后 3 秒失效重取, 协议 `cloudQuotaDue` / `cloudQuotaTouched`, #861), 协议 `cloudQuotaLines` (安卓 `proto/QuotaLines.kt`): 每项一段 "今日 剩 72%" + 刷新时刻 (Web 放悬停, 安卓接在后面), 读中一段 "读额度", 取不到不画, 云端回错一段 "额度出错" | #688 |
+| `ui.chat.agent.work` | 输入框上方工作中胶囊的弹层每行, 右栏 Agent 行的次行 → 它在做的活 | (bot 与服务端的 `card`, 已加载消息里的进度卡与发送者, 此刻动态) → 一行的显示模型 `AgentWork` 或 null; core: 协议 `agentWorkOf` (按 issue 合并, at 新的赢, 已完成不显示, 取最新一张; 没有卡时画服务端的 `progress`, 标 `fresh`, 没有 issue 时标题是当前那步或检查点, 右栏行尾照写工作中, #807); 胶囊弹层画 `#N 标题` (点了开 issue), 状态词, `第 n/m 步` 细进度条, 最近检查点或动态, PR; 右栏次行换成 `#N · 第 n/m 步 · 状态` 加细进度条; 在做与需要你看的卡没在线动态也进胶囊; Web 先落, 安卓跟进 | #779 |
 | `ui.chat.avatar.long` | 群消息头像 → 长按 | 直接往输入框插 "@名字 " 并把光标放在后面 (Web 按住 500ms, 触屏与鼠标都认, 吞掉松手的点击; 安卓长按震一下); 两端常量 `POINT_AVATAR_LONG` | #689 |
 | `ui.chat.message.swipe` | 群消息行 → 左滑 | 整行跟手, 右侧露出回复键, 过 64 (px / dp) 松手即引用这条 (引用即 @, 光标在 "@名字 " 后面), 没过弹回, 上限 96 且过阈值后阻尼; Web 认触屏, 触控笔与触控板双指左滑, 鼠标拖动留给选字; 两端常量 `POINT_MESSAGE_SWIPE` `SWIPE_QUOTE_AT` `SWIPE_QUOTE_MAX` | #689 |
 | `ui.chat.mention.candidates` | 群输入框 → @ 候选卡 | (本群成员, 本群外接 Agent `CtxChatBot[]`, 定时巡群, 本人, 输入的词) → 分段候选 (全体 / Agent / 群成员); core: 只列本群, Agent 只取收 @ 的 (协议 `ctxBotMentionable`, 只读与未接入不进), 按 id 去重, 每段最多 6 个 (Web `Mentions.tsx` `useCandidates` + `mention-groups.ts`, 安卓 `CtxModel.botTargets` + `MentionGroups`); 两端常量 `POINT_MENTION_CANDIDATES` | #661 |
@@ -242,6 +265,10 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.connect.progress` | 接入窗口 → 接入进度时间线 | 五步 (令牌已颁发, 接入说明已经网关送达, Agent 已回复 / 在处理, Agent 已打开接入链接, 已登录并在听), 每步 完成 / 进行中 / 失败 / 等待 + 时间 + 判断依据, 头上写正在等哪一步与已等多久; 送达失败给原话与换 IP; 表在协议 `connectProgress` | #653 |
 | `ui.connect.quota` | 接入窗口 → 账号行与实时视图的额度 | 与云 Agent 插件同一来源 (按账号 `caAccountQuota`, 共用缓存与并发) 同一算法 (协议 `cloudQuotaChip`): 读中 / 取不到 / 出错 / 无额度数据 / 剩 N% | #653 |
 | `ui.connect.target-group` | 接入窗口 → 接哪个账号 | 按云 Agent 插件分组分段 | #647 |
+| `ui.connect.templates` | 接入窗口 → 任务框上方的模板标签 (在读 / 没读到 + 重试) | "自己写" + 下发的模板, 选中填任务 (存下自己写的), 任务框下面的示例产物用信息流卡 (`ui.feed.card`) 只读画出; Web `connect/ConnectTemplates.tsx`, 安卓 `groupinfo/ConnectTemplatesView.kt` | #705 |
+| `ui.connect.target-menu` (列表型) | 接入窗口 → 接哪个账号 → 账号行右键 | 云 Agent 账号的编辑项 `ui.cloudagent.account-edit`: 重命名账号 (行上就地改), 移动到分组 (当前组打勾), 新建分组 (取名后把这个账号移进去); 写进网关的分组与账号名 (`caPatchAccount` / `caAddGroupWith`), 写完重读候选; 没绑账号的候选没有菜单; Web `connect/ConnectTargets.tsx`, 安卓待跟进 | #741 |
+| `ui.cloudagent.account-edit` (列表型) | 云 Agent 账号菜单的编辑项 | 重命名账号 / 移动到分组 / 新建分组; 云 Agent 页账号菜单与 `ui.connect.target-menu` 同一份 (Web `cloudagent/AccountMenu.tsx` `accountEditItems`) | #741 |
+| `ui.connect.desk` | 接入窗口 → 选了产品后的外框 | 小窗 (`lg`) 换成临时编辑台 (`KitOverlay size="desk"`), 只用 transform 放大; 任务, 模板, 名称与高级设置在左, 怎么交给它与接哪个账号在右并钉住; 没有账号栏时只有一列 | #741 |
 | `ui.connect.target-open` | 接入窗口 → 选中账号详情按钮 | 直达云 Agent 里这个账号 | #647 |
 | `ui.connect.rotate-retry` | 接入时网关没送到 (多半出口 IP 被拦) | 错误下给 "换一个可用 IP 再接入": 换该账号出口 IP, 换成就重新接入 | Web `AgentConnect.tsx`, 安卓 `groupinfo/AgentConnect.kt` (#651) |
 | `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 一列账号行 (头像带忙闲点, 名称, 邮箱 · 忙闲, 额度标签), 分组标题一行小字, 选中行高亮打勾, 标题行右侧直达云 Agent; 账号多时列表内搜索并滚动; 只有一个候选或同名时默认选中; 有网关必选 | #640 #653 |

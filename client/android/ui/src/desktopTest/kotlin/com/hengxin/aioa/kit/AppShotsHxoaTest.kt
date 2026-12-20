@@ -19,20 +19,16 @@ import com.hengxin.aioa.ui.cloudagent.CaGateway
 import com.hengxin.aioa.ui.cloudagent.GatewaysBody
 import com.hengxin.aioa.ui.cloudagent.GatewaysView
 import com.hengxin.aioa.ui.cloudagent.caGatewayDropTitle
-import com.hengxin.aioa.ui.hxoa.HXOA_DROP_NOTE
-import com.hengxin.aioa.ui.hxoa.HxoaConn
-import com.hengxin.aioa.ui.hxoa.HxoaReach
-import com.hengxin.aioa.ui.hxoa.HxoaSheetBody
-import com.hengxin.aioa.ui.hxoa.HxoaSheetView
-import com.hengxin.aioa.ui.hxoa.HxoaState
-import com.hengxin.aioa.ui.hxoa.HxoaToken
-import com.hengxin.aioa.ui.hxoa.HxoaWs
-import com.hengxin.aioa.ui.hxoa.hxoaDropTitle
+import com.hengxin.aioa.ui.hxoa.HxoaAgentWs
+import com.hengxin.aioa.ui.hxoa.HxoaAgentWsRead
+import com.hengxin.aioa.ui.hxoa.HxoaCand
+import com.hengxin.aioa.ui.hxoa.HxoaGrantBody
+import com.hengxin.aioa.ui.hxoa.HxoaGrantView
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
 import kotlin.test.Test
 
-// 云 Agent 对话页 + 号托盘的 "本机工作区" 浮层与 "管理接入" 叠加层 (#626 #630): 渲染 App 的真画法 HxoaSheetBody / GatewaysBody (app/src/pages), 状态是假的; 出图参数同 AppShotsCtxTest
+// 云 Agent 对话页 + 号托盘的 "工作区" 授权浮层 (#749) 与 "管理接入" 叠加层 (#626 #630): 渲染 App 的真画法 HxoaGrantBody / GatewaysBody (app/src/pages), 状态是假的; 出图参数同 AppShotsCtxTest
 private const val W = 412
 private const val H = 915
 private const val SCALE = 2f
@@ -41,36 +37,55 @@ private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
 private const val WALL_DIM = 0.35f
 
-private val CONN = HxoaConn("h1", "本机", "http://127.0.0.1:7788", "hxoad/2.10.0", "https://fs.example.com", null, false)
-private val TOKENS = listOf(
-    HxoaToken("t1", "zhu-li-hao", true, null, 12, "hxoa/zhu-li-hao", null, 0, home = "w9"),
-    HxoaToken("t2", "writer", false, "11-29 18:30", 3, null, null, 0),
-)
-private val STATE = HxoaState(
-    "hxoad/2.10.0", "https://fs.example.com", "cf · up",
-    listOf(
-        HxoaWs("w1", "HX-AIOA", "/home/loli/code/HX-AIOA", true, true, true, "main", 1, TOKENS, home = "w9"),
-        HxoaWs("w2", "HX-Home", "/home/loli/code/HX-Home", true, true, true, "main", 0, emptyList()),
-        HxoaWs("w9", "HX-AIOA-home", "/home/loli/code/HX-AIOA-home", false, true, false, null, 0, emptyList(), homeLib = true),
-    ),
-)
-private const val PROMPT = "按照下面连接本机工作区: hxoa --base https://fs.example.com --login hx_7Qm2xxxxxxxxxxxxxxxx (zhu-li-hao)"
-private val OPEN = HxoaSheetView(listOf(CONN), state = STATE, ws = "w1", label = "zhu-li-hao")
+private fun cand(host: String, conn: String, path: String, online: Boolean = true) = HxoaCand(conn, host, "$conn-w", path.substringAfterLast('/'), path, online)
+private val AIOA_LOCAL = cand("本机", "h1", "/home/loli/code/HX-AIOA")
+private val AIOA = HxoaAgentWs("github.com/hengxin666/hx-aioa", "HX-AIOA", AIOA_LOCAL, listOf(AIOA_LOCAL, cand("VPS", "h2", "/root/ws/HX-AIOA")), on = true, mapped = false)
+private val HOME = cand("本机", "h1", "/home/loli/code/HX-Home").let { HxoaAgentWs("github.com/hengxin666/hx-home", "HX-Home", it, listOf(it), on = false, mapped = true) }
+private val NOTES = cand("VPS", "h2", "/root/ws/notes").let { HxoaAgentWs("github.com/hengxin666/notes", "notes", it, listOf(it), on = false, mapped = false) }
+private const val GUIDE = "我给你授权了这些工作区 (同一个仓库在几台机器上时由 AIOA 按机器顺序挑在线的那台):\n- HX-AIOA (https://github.com/HengXin666/HX-AIOA.git)\n- HX-Home\n\n用 `hxaioa workspaces` 拿最新列表与每个工作区的登录命令 (每项一个 HXOA_PROFILE), 按它连。"
+private val DATA = HxoaAgentWsRead(listOf("g1"), listOf("本机", "VPS"), listOf(AIOA, HOME, NOTES), GUIDE)
+private val OPEN = HxoaGrantView("主力号", DATA)
 private val GATEWAYS = listOf(
     CaGateway("g1", "公司云 Agent", "https://agent.example.com", "v1.8.2", null, true),
     CaGateway("g2", "家里 NAS", "https://nas.example.com:8443", null, "连不上: 连接超时", true),
 )
 
-/** 同 App HxoaSheet: 对话页上的底部琉璃浮层 (ShotSheet 同窗口摆, 确认框才能叠在它上面), 内容是 App 真画法。 */
+/** 同 App HxoaSheet: 对话页上的底部琉璃浮层 (ShotSheet 同窗口摆), 内容是 App 真画法。 */
 @Composable
-private fun HxoaShot(v: HxoaSheetView) {
+private fun HxoaShot(v: HxoaGrantView) {
     ShotSheet({}) {
         Column(Modifier.padding(horizontal = 14.dp).padding(top = 14.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // home 库那行在 App 里是可改的 HomePickRow (要接口), 这里画它收起时的样子
-            HxoaSheetBody(v, homeRow = { cur, st -> KitRow("关联 home 库", st.workspaces.firstOrNull { it.id == cur.home }?.name ?: "不关联", status = if (cur.home != null) "已关联" else "", subLines = 2) })
+            HxoaGrantBody(v)
         }
     }
 }
+
+// hxoa 插件页的机器顺序一段 (#749 切片 2): 服务端 order.ts orderSection 拼的 views 形状, 两端用通用插件界面渲染器画
+private object NoHost : PvHost {
+    override fun now() = 0L
+    override fun local(ts: Long, fmt: String) = ""
+    override fun act(action: PvAction, form: Map<String, Any>?, done: (Boolean) -> Unit) = done(true)
+    override fun open(url: String) {}
+}
+private fun orderRow(id: String, name: String, i: Int, n: Int) = PvRow(
+    "o:$id", name, value = "第 ${i + 1} 优先", pin = true,
+    actions = listOfNotNull(
+        PvAction("orderMove", "上移", mapOf("conn" to id, "by" to -1), icon = "arrow-up").takeIf { i > 0 },
+        PvAction("orderMove", "下移", mapOf("conn" to id, "by" to 1), icon = "arrow-down").takeIf { i < n - 1 },
+    ),
+)
+private val ORDER_VIEW = PluginView(
+    null, listOf(
+        PvNode.Section(
+            "机器顺序",
+            listOf(
+                PvNode.Text("同一个仓库在几台机器上时, Agent 连在线的里最靠前的那台, 靠前的不在线就回落下一台。全局一份, 不按工作区单设。"),
+                PvNode.Rows(listOf(orderRow("a1", "本机", 0, 2), orderRow("b2", "VPS", 1, 2))),
+            ),
+            "本机 > VPS",
+        ),
+    ),
+)
 
 /** 同 App KitConfirm 打开时: 遮罩 + 居中确认卡 (Dialog 窗口画不进场景, 用 KitConfirmPreview 同窗口摆)。 */
 @Composable
@@ -100,13 +115,16 @@ class AppShotsHxoaTest {
         scene.close()
     }
 
-    // 本机工作区: 工作区一列 (项目与 home 库分开), 展开 HX-AIOA 的令牌; 看连接提示后正在验证 / 公网可达 / 不通 (仍然复制, 仍然放进输入框); 删令牌确认; 读不到工作区 (重试)
-    @Test fun 本机工作区列表() = shot("45-ca-hxoa-list") { HxoaShot(OPEN) }
-    @Test fun 本机工作区正在验证() = shot("45-ca-hxoa-checking") { HxoaShot(OPEN.copy(prompt = PROMPT, reach = HxoaReach.Checking)) }
-    @Test fun 本机工作区公网可达() = shot("45-ca-hxoa-ok") { HxoaShot(OPEN.copy(prompt = PROMPT, reach = HxoaReach.Ok(12))) }
-    @Test fun 本机工作区公网不通() = shot("45-ca-hxoa-bad") { HxoaShot(OPEN.copy(prompt = PROMPT, reach = HxoaReach.Bad("https://fs.example.com: Unable to resolve host"))) }
-    @Test fun 本机工作区删令牌确认() = shot("45-ca-hxoa-drop") { ConfirmOver({ HxoaShot(OPEN) }, hxoaDropTitle("zhu-li-hao"), HXOA_DROP_NOTE) }
-    @Test fun 本机工作区读失败() = shot("45-ca-hxoa-error") { HxoaShot(HxoaSheetView(listOf(CONN), loadErr = "hxoad 没有回应 (502)", label = "zhu-li-hao")) }
+    // 工作区授权 (#749 切片 2): 本机与 VPS 上的同一仓库合成一项, 经映射的锁住; 本机离线回落 VPS; 账号还没接入; 读失败 (重试)
+    @Test fun 工作区授权() = shot("45-ca-hxoa-grant") { HxoaShot(OPEN) }
+    @Test fun 工作区授权本机离线() = shot("45-ca-hxoa-grant-offline") {
+        val vps = AIOA.candidates[1]
+        HxoaShot(OPEN.copy(data = DATA.copy(order = listOf("本机 离线", "VPS"), workspaces = listOf(AIOA.copy(pick = vps, candidates = listOf(AIOA_LOCAL.copy(online = false), vps)), HOME.copy(pick = HOME.pick.copy(online = false), candidates = listOf(HOME.pick.copy(online = false))), NOTES))))
+    }
+    @Test fun 工作区授权未接入() = shot("45-ca-hxoa-grant-none") { HxoaShot(OPEN.copy(data = DATA.copy(grants = emptyList(), workspaces = DATA.workspaces.map { it.copy(on = false, mapped = false) }, guide = ""))) }
+    @Test fun 工作区授权读失败() = shot("45-ca-hxoa-grant-error") { HxoaShot(HxoaGrantView("主力号", loadErr = "hxoad 没有回应 (502)")) }
+
+    @Test fun hxoa页机器顺序() = shot("46-hxoa-order") { Column(Modifier.padding(16.dp)) { PluginViewBody(ORDER_VIEW, NoHost) } }
 
     // 管理接入: 两条接入 (一条连不上标红), 改名就地编辑, 删接入确认
     @Test fun 管理接入() = shot("46-ca-gateways") { ShotDialog({}) { GatewaysBody(GatewaysView(GATEWAYS)) } }

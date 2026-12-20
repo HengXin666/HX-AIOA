@@ -15,6 +15,8 @@ const SPEC_MARK = "## 功能阐述";
 const REVIEW_MARK = "## 交互评审";
 // 切面放行 (#578): check-aop 的 review 项 (新 raise, 新 registered) 要主人或协作者在 PR 上发首行为它的评论, 逐行贴出每一项
 const AOP_MARK = "## 切面放行";
+// 敏捷默认 (2026-12-19 主人): 切面放行只在主人明确要走 review 时才要, PR 打这些标签之一才核; 没打标签 review 项只列出, 不拦合入
+const REVIEW_LABELS = new Set(["需评审", "review"]);
 const SPEC_SECTIONS = ["### 做什么", "### 入口", "### 交互步骤", "### 对标", "### 不做", "### 切点"];
 // 切点段 (#578): 写出切点 id (`push.decide`, `ui.msg.actions`), 或整段以 "无, 理由: <非空>" 开头; "不涉及" "暂无" "N/A" 这类都不算
 const POINT_SECTION = "### 切点";
@@ -133,9 +135,10 @@ const bare = (l) => l.trim().replace(/^[-*]\s+/, "").replaceAll("`", "");
  * 切面棘轮的结论; aop 为 null 表示 base 还没有 check-aop (引入它的那个 PR), 不核。
  * review 项不能只靠理由放行: 最新一条 "## 切面放行" 要逐行写出每一项 (次数, 文件, 理由一字不差), 改了内容就要重新放行。
  */
-function checkAop(aop, notes) {
+function checkAop(aop, notes, review = false) {
   if (!aop) return [];
   const errs = aop.errors.map((e) => `切面棘轮: ${e}`);
+  if (!review) return errs;
   const note = latest(notes, AOP_MARK);
   const ok = new Set(note ? lines(note.body).map(bare) : []);
   const miss = aop.review.filter((r) => !ok.has(bare(r)));
@@ -144,7 +147,7 @@ function checkAop(aop, notes) {
 }
 
 /** 纯规则: 输入 PR 的正文, 改动文件, 引用的 issue 及其评论, PR 上的评论与 review, base 版 check-aop 的结果。 */
-export function evaluate({ body, files, issues, prNotes, aop = null }) {
+export function evaluate({ body, files, issues, prNotes, aop = null, review = false }) {
   const refs = issueRefs(body);
   const ui = files.some(isUiFile);
   const problems = [];
@@ -154,8 +157,9 @@ export function evaluate({ body, files, issues, prNotes, aop = null }) {
     problems.push(...(issue ? checkSpec(issue, ui) : [`#${n} 不存在`]));
   }
   if (ui) problems.push(...checkReview(prNotes));
-  problems.push(...checkAop(aop, prNotes));
-  return { ok: problems.length === 0, ui, refs, problems };
+  problems.push(...checkAop(aop, prNotes, review));
+  const notices = !review && aop?.review.length ? [`切面棘轮有 ${aop.review.length} 项新登记/提高 (没打 "需评审" 标签, 默认不拦): ${aop.review.join("; ")}`] : [];
+  return { ok: problems.length === 0, ui, refs, problems, notices };
 }
 
 async function gh(path, init = {}) {
@@ -230,12 +234,14 @@ async function judge(number) {
   const reviews = await all(`/repos/${REPO}/pulls/${number}/reviews`);
   const prNotes = [...comments.map((c) => note(c, c.updated_at)), ...reviews.map((r) => note(r, r.submitted_at))];
   const aop = pr.state === "open" ? aopOf(pr) : null;
-  return { pr, verdict: evaluate({ body: pr.body, files, issues, prNotes, aop }) };
+  const review = (pr.labels ?? []).some((l) => REVIEW_LABELS.has(l.name));
+  return { pr, verdict: evaluate({ body: pr.body, files, issues, prNotes, aop, review }) };
 }
 
-function report(number, { ok, ui, refs, problems }) {
+function report(number, { ok, ui, refs, problems, notices = [] }) {
   console.log(`PR #${number}: ${ok ? "通过" : "不通过"} (引用 ${refs.map((n) => `#${n}`).join(" ") || "无"}, ${ui ? "改了界面" : "没改界面"})`);
   for (const p of problems) console.log(`  - ${p}`);
+  for (const n of notices) console.log(`  · ${n}`);
 }
 
 async function affectedPrs(name, event) {
@@ -328,13 +334,15 @@ function selfTest() {
       const ok = (body, association = "OWNER") => ({ body, association, at: at(4) });
       const approve = (...items) => ["## 切面放行", ...items.map((i) => `- \`${i}\``)].join("\n");
       return [
-        ["raise 只写理由没放行拦下", { ...base, aop }, false],
-        ["主人逐行放行通过", { ...base, aop, prNotes: [ok(approve(item, item2))] }, true],
-        ["放行漏了一项拦下", { ...base, aop, prNotes: [ok(approve(item))] }, false],
-        ["放行的次数和现在的不一样拦下", { ...base, aop, prNotes: [ok(approve(item.replace("2 次", "1 次"), item2))] }, false],
-        ["路人发的放行不算", { ...base, aop, prNotes: [ok(approve(item, item2), "NONE")] }, false],
-        ["首行不是切面放行不算", { ...base, aop, prNotes: [ok(`放行\n${approve(item, item2)}`)] }, false],
-        ["只认最新一条放行", { ...base, aop, prNotes: [ok(approve(item, item2)), { ...ok(approve(item)), at: at(5) }] }, false],
+        ["没打需评审标签: review 项不拦", { ...base, aop }, true],
+        ["没打标签但棘轮报错仍拦", { ...base, aop: { ...aop, errors: ["server/src/c.ts 写了路由常量 1 次 (base 0)"] } }, false],
+        ["打了需评审标签没放行拦下", { ...base, aop, review: true }, false],
+        ["主人逐行放行通过", { ...base, aop, review: true, prNotes: [ok(approve(item, item2))] }, true],
+        ["放行漏了一项拦下", { ...base, aop, review: true, prNotes: [ok(approve(item))] }, false],
+        ["放行的次数和现在的不一样拦下", { ...base, aop, review: true, prNotes: [ok(approve(item.replace("2 次", "1 次"), item2))] }, false],
+        ["路人发的放行不算", { ...base, aop, review: true, prNotes: [ok(approve(item, item2), "NONE")] }, false],
+        ["首行不是切面放行不算", { ...base, aop, review: true, prNotes: [ok(`放行\n${approve(item, item2)}`)] }, false],
+        ["只认最新一条放行", { ...base, aop, review: true, prNotes: [ok(approve(item, item2)), { ...ok(approve(item)), at: at(5) }] }, false],
       ];
     })(),
     ["自测文件不算界面", { ...base, files: ["client/web/src/ui/chat/collab.check.tsx", "client/web/src/core/outbox.ts"] }, true],

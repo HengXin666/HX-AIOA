@@ -61,6 +61,10 @@ sealed interface ServerFrame {
         val progress: String? = null,
         // 聚合卡片 data.card 原文 (#685), 同一个去重键原地换内容时同 id 换新 seq
         val card: String? = null,
+        // 议题 (#833): topic 是发进议题的消息所在议题 (群流不显示); topicCard 是议题卡 / 结论卡的 data.topic 原文, topicEnd 为结论卡
+        val topic: Long? = null,
+        val topicCard: String? = null,
+        val topicEnd: Boolean = false,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame
@@ -264,7 +268,7 @@ object Frames {
     fun watch(subjects: List<String>): String = JSONObject().put(KEY_T, "watch").put("subjects", JSONArray(subjects)).toString()
 
     /** 发消息: channel 为目标群 (备忘不写), reply / fwd 为被引用 / 被转发消息的 seq; mentions 为 @ 记号, bundle 为合并转发。 */
-    fun send(cid: String, text: String, channel: String? = null, reply: Long? = null, fwd: Long? = null, file: String? = null, mentions: List<String> = emptyList(), bundle: BundleSend? = null): String {
+    fun send(cid: String, text: String, channel: String? = null, reply: Long? = null, fwd: Long? = null, file: String? = null, mentions: List<String> = emptyList(), bundle: BundleSend? = null, topic: Long? = null): String {
         val o = JSONObject()
             .put(KEY_T, "send")
             .put(KEY_CID, cid)
@@ -275,6 +279,7 @@ object Frames {
         file?.let { o.put("file", it) }
         if (mentions.isNotEmpty()) o.put("mentions", JSONArray(mentions))
         bundle?.let { o.put("bundle", JSONObject().put("from", it.from).put("seqs", JSONArray(it.seqs))) }
+        topic?.let { o.put("topic", it) }
         return o.toString()
     }
 

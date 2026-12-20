@@ -20,7 +20,25 @@ class MentionOpsTest {
         val list = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf(Mentions.ALL, "agent:k1", "u2"), list.map { it.token })
         assertEquals(listOf(MentionKind.All, MentionKind.Cloud, MentionKind.Member), list.map { it.kind })
-        assertEquals("云 Agent · 定时巡群 · 读写 · 群主接入", list[1].sub)
+        assertEquals("云 Agent · 定时巡群 · 定时收 @ · 群主接入", list[1].sub)
+    }
+
+    // #752: 接了网关账号 (有账号与对话) 的定时巡群 @ 马上转给它, 同协议 pollAtNote; 投递状态也查 agent:
+    @Test
+    fun 定时巡群接了网关账号写马上转() {
+        val live = agent.copy(target = com.hengxin.aioa.proto.CtxGrantTarget("gw", "a1", "acc", "p1"))
+        assertEquals("云 Agent · 定时巡群 · 即时收 @ · 群主接入", MentionOps.agentTarget(live).sub)
+        assertEquals("云 Agent · 定时巡群 · 定时收 @ · 群主接入", MentionOps.agentTarget(agent.copy(target = com.hengxin.aioa.proto.CtxGrantTarget("gw", "a1", "acc"))).sub)
+        assertEquals(listOf("ctx:a", "agent:k1"), com.hengxin.aioa.proto.MentionDeliveries.tracked(listOf("ctx:a", "agent:k1", "u2", Mentions.ALL)))
+    }
+
+    // #754: 右栏定时巡群标与候选同一说法 (不再写读写); 临时窗口说 @ 转进了哪个任务对话, 同协议 pollChatNote
+    @Test
+    fun 定时巡群右栏标与临时窗口说明() {
+        val room = com.hengxin.aioa.proto.CtxRoomBots(emptyList(), com.hengxin.aioa.proto.AgentFeatured(emptyList(), emptyList()), listOf(com.hengxin.aioa.proto.CtxPollAgent("构建机器人", "agent:k1", taskTitle = "盯显卡价格")))
+        assertEquals("即时收 @", com.hengxin.aioa.ui.ctx.railAgents(room, emptySet(), emptySet())[0].tag)
+        assertEquals("已转进它的「关于盯显卡价格的任务」对话, 它会在群里回复。", com.hengxin.aioa.proto.MentionDeliveries.pollNote("盯显卡价格", true))
+        assertEquals("群里 @ 它的消息会马上转进它的「关于盯显卡价格的任务」对话, 它在群里回复。", com.hengxin.aioa.proto.MentionDeliveries.pollNote("盯显卡价格", false))
     }
 
     // #661: @ 候选与成员栏同一批; 只读的只在成员栏 (标只读), 没接入的两处都不进候选; #672: 两处都标模式
@@ -37,7 +55,7 @@ class MentionOpsTest {
         val room = com.hengxin.aioa.proto.CtxRoomBots(bots, com.hengxin.aioa.proto.AgentFeatured(emptyList(), emptyList()), listOf(com.hengxin.aioa.proto.CtxPollAgent("构建机器人", "agent:k1")))
         val rail = com.hengxin.aioa.ui.ctx.railAgents(room, setOf("构建机器人"), emptySet())
         assertEquals(listOf("构建机器人", "Hark", "Codex", "Gemini"), rail.map { it.name })
-        assertEquals(listOf("读写", "桥接", "只读", null), rail.map { it.tag })
+        assertEquals(listOf("定时收 @", "桥接", "只读", null), rail.map { it.tag })
         assertEquals(com.hengxin.aioa.proto.RailState.ONLINE, rail[0].state)
         assertTrue(rail[0].poll)
     }
@@ -74,6 +92,11 @@ class MentionOpsTest {
         assertEquals("", MentionOps.query("@"))
         assertNull(MentionOps.query("a@b c"))
         assertNull(MentionOps.query("mail a@b"))
+        // #801: 任意位置打 @ 都弹, 紧跟中文与标点, 连续 @ 第二个人, 全角
+        assertEquals("", MentionOps.query("你好@"))
+        assertEquals("o", MentionOps.query("@小明 和@o"))
+        assertEquals("", MentionOps.query("你好，@"))
+        assertEquals("", MentionOps.query("问＠"))
         val picked = MentionOps.candidates(meta(), members, "me")
         assertEquals(listOf("agent:k1"), MentionOps.tokens("@oa_1 看下", picked))
     }

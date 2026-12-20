@@ -6,7 +6,6 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { KitCopy, kitToast } from "../../kit/feedback";
 import { api, fill } from "../../../core/auth";
 import { oneTime } from "../../../core/onboard-cache";
-import { TaskHint } from "../../agent/TaskHint";
 import { AccessSteps } from "./AccessSteps";
 import { KitConfirm } from "../../kit";
 
@@ -99,7 +98,6 @@ export function AccessPanel({ channel, a, listening, now, onSettings }: { channe
         {fresh ? (
           <>
             <p className="text-xs text-muted-foreground">新密钥只在这里显示; 本标签页内关掉弹窗或刷新都还在, Agent 用它报到后自动清掉。把整段接入语原样发给 Agent。</p>
-            <TaskHint prompt={fresh.prompt} />
             <KitCopy field title="接入语 (含密钥)" value={fresh.prompt} multiline maxHeight={PROMPT_MAX_H} />
             <KitCopy field title="密钥" value={fresh.key} masked maskPeek={KEY_PEEK} />
             <Button size="sm" variant="ghost" className="self-start" onClick={() => oneTime.drop(a.sourceId)}>
@@ -109,7 +107,6 @@ export function AccessPanel({ channel, a, listening, now, onSettings }: { channe
         ) : update ? (
           <>
             <p className="text-xs text-muted-foreground">更新用接入语, 不含密钥: 给已经拿着当前密钥的 Agent。它没有密钥 (或密钥丢了) 就只能重新接入。</p>
-            <TaskHint prompt={update} />
             <KitCopy field title="接入语 (不含密钥)" value={update} multiline maxHeight={PROMPT_MAX_H} />
           </>
         ) : (

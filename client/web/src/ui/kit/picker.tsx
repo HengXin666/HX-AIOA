@@ -3,16 +3,18 @@ import { ToggleGroup, ToggleGroupItem } from "@hx/ui/ui/toggle-group";
 import type { ReactNode } from "react";
 
 // 选择器 (#535, docs/design/ui-spec/patterns/picker.md): 与安卓 kit 同名。
-// KitSegment = 2 到 5 个互斥选项, 总有一个选中 (切换视图或一个值), 观感同安卓 (index.css 的 data-aioa-seg); KitChips = 筛选标签 (单选可回到 "全部", 或多选, 带计数), 选中是文字色实底 + 中粗字, 同安卓 Chip (index.css 的 data-aioa-chips)。
+// KitSegment = 2 到 5 个互斥选项, 总有一个选中 (切换视图或一个值), 选中项主色实底 (同安卓 KitSegment 的 primaryContainer), 其余观感取 HX-UI 皮肤; KitChips = 筛选标签 (单选可回到 "全部", 或多选, 带计数), 观感同样取皮肤。
 export type KitChoice<V extends string = string> = { value: V; label: ReactNode; icon?: ReactNode; count?: number; disabled?: boolean };
 
 const COUNT_MAX = 99;
+// HX-UI ToggleGroup 选中只换 accent 底, 暗色皮肤下与没选的几乎一样 (#799); 选中项改主色实底, 悬停不褪
+const SEG_ON = "data-[state=on]:bg-sem-accent data-[state=on]:text-sem-on-accent data-[state=on]:hover:bg-sem-accent data-[state=on]:hover:text-sem-on-accent";
 
 export function KitSegment<V extends string>({ label, options, value, onChange, fill, className }: { label: string; options: readonly KitChoice<V>[]; value: V | null; onChange: (v: V) => void; fill?: boolean; className?: string }) {
   return (
-    <ToggleGroup data-aioa-seg="" type="single" variant="outline" size="sm" aria-label={label} value={value ?? ""} onValueChange={(v) => v && v !== value && onChange(v as V)} className={[fill ? "w-full" : "", className ?? ""].join(" ").trim() || undefined}>
+    <ToggleGroup type="single" variant="outline" size="sm" aria-label={label} value={value ?? ""} onValueChange={(v) => v && v !== value && onChange(v as V)} className={[fill ? "w-full" : "", className ?? ""].join(" ").trim() || undefined}>
       {options.map((o) => (
-        <ToggleGroupItem key={o.value} value={o.value} disabled={o.disabled} className={fill ? "flex-1 gap-1.5" : "gap-1.5"}>
+        <ToggleGroupItem key={o.value} value={o.value} disabled={o.disabled} className={fill ? `flex-1 gap-1.5 ${SEG_ON}` : `gap-1.5 ${SEG_ON}`}>
           {o.icon}
           {o.label}
         </ToggleGroupItem>
@@ -38,12 +40,12 @@ export function KitChips<V extends string>(p: ChipsOne<V> | ChipsMany<V>) {
   const animation = p.wrap ? "fade" : undefined;
   if (p.multiple)
     return (
-      <ChipGroup data-aioa-chips="" aria-label={p.label} type="multiple" size="sm" variant="soft" animation={animation} countMax={COUNT_MAX} all={p.all} allCount={p.allCount} value={[...p.value]} onValueChange={(v) => p.onChange(v as V[])} className={cls}>
+      <ChipGroup aria-label={p.label} type="multiple" size="sm" variant="soft" animation={animation} countMax={COUNT_MAX} all={p.all} allCount={p.allCount} value={[...p.value]} onValueChange={(v) => p.onChange(v as V[])} className={cls}>
         {items}
       </ChipGroup>
     );
   return (
-    <ChipGroup data-aioa-chips="" aria-label={p.label} type="single" size="sm" variant="soft" animation={animation} countMax={COUNT_MAX} all={p.all} allCount={p.allCount} deselectable={Boolean(p.all)} value={p.value} onValueChange={(v, d) => (d.all || v === "" ? p.all && p.onChange(null) : p.onChange(v as V))} className={cls}>
+    <ChipGroup aria-label={p.label} type="single" size="sm" variant="soft" animation={animation} countMax={COUNT_MAX} all={p.all} allCount={p.allCount} deselectable={Boolean(p.all)} value={p.value} onValueChange={(v, d) => (d.all || v === "" ? p.all && p.onChange(null) : p.onChange(v as V))} className={cls}>
       {items}
     </ChipGroup>
   );

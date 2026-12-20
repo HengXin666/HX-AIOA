@@ -36,6 +36,10 @@ export const NEWEST = "newest";
 export const ERR_CTX_TOKEN = "外接令牌无效或已过期";
 export const ERR_CTX_PERM = "外接令牌没有这个权限";
 export const ERR_CTX_ROOM = "群不在外接令牌的范围内, 或已关闭外接";
+// 跨群读防泄漏 (#723)
+export const ERR_CTX_TASK_ROOM = "--task 的群不在这把令牌的范围内";
+export const ERR_SCOPE_READ_OFF = "群主关掉了范围 Agent 读本群, 其他群里的任务读不到这个群";
+export const scopeLeak = (task: string, room: string): string => `群「${task}」里有人看不到群「${room}」, 不能把它的内容带进去`;
 export const ERR_CTX_GONE = "消息不存在";
 export const ERR_CTX_NAME_TAKEN = "已有同名的外接令牌";
 export const ERR_CTX_SCOPE = "范围不合法或看不到";
@@ -52,11 +56,17 @@ export const ERR_CTX_CID = `cid 需为 1 到 ${CTX_CID_MAX} 字的字符串`;
 export const ERR_CTX_ANCHOR = "anchor 需为 newest, 消息 seq 或时间";
 export const ERR_CTX_NOT_IMPL = "暂未实现";
 export const ERR_CTX_MENTION = "mention 需为 {mode: self | all} 或 {mode: list, users: 账号 id 列表}";
+export const ERR_AVATAR_MISSING = "头像不存在, 先上传";
 export const ERR_CTX_WORKSPACE = "workspace 只能是 true / false";
 export const ERR_CTX_NO_WORKSPACE = "这里接不了工作区: 没有可用的工作区映射, 先在项目, 域或群的设置里建一条";
 export const ERR_CTX_NO_SESSION = "这个 Agent 没有可派活的会话: 只有经工作区映射接入的云 Agent 有";
 // 自动接入 (#645): 网关送不到时的报错前缀与发过去的对话标题
 export const ERR_CTX_DELIVER = "网关没送到";
+export const ERR_CTX_RESET_OWNER = "只有接入它的人能重置";
+export const ERR_CTX_RESET_BRIDGE = "只有接了网关账号的桥接 Agent 能重置";
+export const ERR_CTX_TASK = "任务要是一段文字";
+export const ERR_TARGET_SHAPE = "接入目标要给网关与 Agent";
+export const ERR_TARGET_KIND = "这种 Agent 不能经网关直送, 只能复制一句话";
 export const connectDeliverTitle = (name: string) => `接入 ${name}`;
 export const ERR_CTX_NO_GATEWAY = "没有可用的云 Agent 网关: 先在云 Agent 页接入它所在的网关";
 export const ERR_CTX_NO_OWNER = "还没有主人账号, 发出的外接令牌用不了。先注册主人账号再颁发";

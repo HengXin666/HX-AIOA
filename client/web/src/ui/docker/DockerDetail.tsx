@@ -11,6 +11,7 @@ import { ACTION_TEXT, portText, RUNNING, stateText, stateTone, STOP_HINT } from 
 import { ComposeView } from "./ComposeView";
 import { DockerLogs } from "./DockerLogs";
 import type { DkApi } from "./source";
+import { NavLink } from "../../app/nav-link";
 
 const NONE = "无";
 const MASK = "••••••";
@@ -18,7 +19,7 @@ const START_HINT = "按容器原来的配置启动。";
 
 // 容器详情 (#206): 页头 (名字, 镜像, 状态, 进入终端与启停), 下面分页: 概览, 端口, 挂载, 环境变量, 日志 (大的跟随视图), Compose 文件
 // 启动 / 停止 / 重启都先确认; 安卓同名 (ui/docker/DockerDetail.kt)
-export function DockerDetail({ dk, c, workdir, live, onExec, onChanged }: { dk: DkApi; c: DkContainer; workdir?: string; live: boolean; onExec: () => void; onChanged: () => void }) {
+export function DockerDetail({ dk, c, workdir, live, execHref, onChanged }: { dk: DkApi; c: DkContainer; workdir?: string; live: boolean; execHref: string; onChanged: () => void }) {
   const [info, setInfo] = useState<DkInspect | null>(null);
   const [ask, setAsk] = useState<DkAction | null>(null);
   useEffect(() => {
@@ -57,10 +58,19 @@ export function DockerDetail({ dk, c, workdir, live, onExec, onChanged }: { dk: 
           </p>
         </div>
         <KitActions>
-          <Button size="sm" disabled={!live || !up} onClick={onExec}>
-            <SquareTerminal />
-            进入终端
-          </Button>
+          {live && up ? (
+            <Button size="sm" asChild>
+              <NavLink href={execHref}>
+                <SquareTerminal />
+                进入终端
+              </NavLink>
+            </Button>
+          ) : (
+            <Button size="sm" disabled>
+              <SquareTerminal />
+              进入终端
+            </Button>
+          )}
           {up ? (
             <>
               <Button size="sm" variant="outline" disabled={!live} onClick={() => setAsk("restart")}>

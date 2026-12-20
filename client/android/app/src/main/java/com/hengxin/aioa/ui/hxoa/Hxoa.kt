@@ -11,7 +11,7 @@ import com.hengxin.aioa.kit.PageAction
 import com.hengxin.aioa.kit.PageBar
 
 // hxoa 管理的手写页 (#142 #144) 已退役, 改由插件服务端给界面挂到插件页面 (#216); 这里只留网盘还在用的全屏页外壳,
-// 云 Agent 的 "本机工作区" (CaHxoa.kt) 仍直接调 hxoa 接口 (HxoaApi.kt)
+// 云 Agent 的 "工作区" 授权浮层 (CaHxoa.kt, #749) 读写 hxoa/agent-ws 接口
 
 /** 页面栈里的一页: 统一顶栏 (返回方块, 标题与副标题左对齐, 右上圆钮) + 内容 (内容自己排边距与滚动); 网盘各子页共用。 */
 @Composable

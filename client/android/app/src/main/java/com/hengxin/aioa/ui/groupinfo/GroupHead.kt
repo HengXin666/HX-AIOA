@@ -65,11 +65,15 @@ internal fun GroupHead(
     val dm = meta?.isDm == true
     val big = KitEntitySize.Page.face
     val place = if (dm) null else model.projects.view.collectAsState().value.placeLabel(group)
+    val repo = if (dm) null else meta?.effectiveRepo
+    val context = LocalContext.current
     KitEntityHead(meta?.title ?: group, modifier, sub = if (onAvatar != null) "$group · 长按头像更换" else group, size = KitEntitySize.Page, tags = {
         if (dm) SoftTag("单聊", pal.chart3)
         place?.let { SoftTag(it, pal.chart2) }
         digestLabel(meta?.digest)?.let { SoftTag(it, pal.chart3) }
         if (meta?.isFeed == true || meta?.isMail == true) SoftTag(viewLabel(meta), pal.chart4)
+        // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo, 同 Web 群信息头): 跟在位置后面, 点了用浏览器打开
+        repo?.let { r -> com.hengxin.aioa.kit.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.aioa.kit.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.ui.openUrl(context, r.url) }) } }
     }) {
         // #535: 点开看大图, 能改时长按更换 (KitAvatarEdit, 必经 1:1 圆形裁剪); 上传在应用级续传, 回到页面接着看进度
         val kind = groupPlace(group)

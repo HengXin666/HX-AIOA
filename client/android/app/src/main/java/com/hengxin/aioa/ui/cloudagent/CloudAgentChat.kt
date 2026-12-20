@@ -1,5 +1,6 @@
 package com.hengxin.aioa.ui.cloudagent
 
+import com.hengxin.aioa.ui.hxoa.HxoaGrantText
 import com.hengxin.aioa.kit.KitError
 import com.hengxin.aioa.kit.KitNameDialog
 import com.hengxin.aioa.kit.KitQuiet
@@ -413,12 +414,12 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
             SheetAction("message-square-plus", "新建对话") { menuOpen = false; creating = true },
             SheetAction("layers", "会话") { menuOpen = false; if (projects != null) picking = true },
             SheetAction("user", "账号信息") { menuOpen = false; h.onInfo() },
-            if (conns.isNotEmpty()) SheetAction("folder", "本机工作区") { menuOpen = false; linking = true } else null,
+            if (conns.isNotEmpty()) SheetAction("folder", HxoaGrantText.BUTTON) { menuOpen = false; linking = true } else null,
             SheetAction(if (notify.on) "bell" else "bell-off", if (notify.on) "提醒已开" else "提醒已关") { menuOpen = false; notify.toggle() },
         ),
         { menuOpen = false },
     )
-    if (linking) HxoaSheet(conns, account.label, { linking = false }) { p ->
+    if (linking) HxoaSheet(h.gateway, account.id, account.label, { linking = false }) { p ->
         room.draft = if (room.draft.isBlank()) p else "${room.draft}\n\n$p"
         linking = false
     }

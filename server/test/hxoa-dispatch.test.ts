@@ -13,6 +13,7 @@ import {
   issueOfBranch,
   parseDispatch,
   progressStepText,
+  type CtxChatBots,
   type CtxGrantIssued,
   type Envelope,
   type EventEnvelope,
@@ -26,6 +27,7 @@ import { SESSION_TARGET_ASPECTS } from "../src/cloud-agent/session-target";
 import type { Core } from "../src/core";
 import type { GrantAdvices } from "../src/ctx/grant-points";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
+import { CTX_MENTION_ROUTES } from "../src/ctx/mention";
 import { CtxService } from "../src/ctx/service";
 import { emitPr } from "../src/github/vcs-points";
 import { ApiFail } from "../src/http";
@@ -240,6 +242,11 @@ test("闭环: 群里 @ 做 #12 → 派到网关并出卡 → 心跳推进 (节�
   await t.beat(T + 95_000, [t.lane(link.tok, T + 95_000, "2/3", "block: 等你定配色")]);
   const m3 = t.cardMsg(g.id, row.id)!.data.progress!;
   assert.deepEqual([m3.state, m3.blocker], ["blocked", "等你定配色"]);
+  // 群在读名单 (GET /chats/{channel}/ctx) 带它在本群最新一张开着的卡 (切点 agent.work.card, #779)
+  t.core.ctx.store.join(t.core.ctx.store.grant(g.id)!);
+  const bots = async () => ((await t.req("u_x", CTX_MENTION_ROUTES, "GET", `/chats/${G1}/ctx`)).body as unknown as CtxChatBots).bots;
+  const live = (await bots()).find((b) => b.id === ctxMention(g.id))!;
+  assert.deepEqual([live.card?.issue, live.card?.state, live.card?.blocker], [12, "blocked", "等你定配色"]);
 
   // PR: 正文 Closes #12 的打开时填链接, 合入时收卡; 别的 PR 不碰
   await t.pr("opened", false, "Refs #99", T + 100_000);
@@ -249,6 +256,7 @@ test("闭环: 群里 @ 做 #12 → 派到网关并出卡 → 心跳推进 (节�
   await t.pr("closed", true, "Closes #12\nRefs #612", T + 102_000);
   const end = t.cardMsg(g.id, row.id)!;
   assert.deepEqual([end.id, end.data.progress?.state], [first.id, "done"]);
+  assert.equal((await bots()).find((b) => b.id === ctxMention(g.id))?.card, undefined, "合入收卡后右栏与胶囊不再有这张 (#779)");
   assert.equal(t.hub.cards.get(row.id)!.done, true);
   await t.beat(T + 200_000, [t.lane(link.tok, T + 200_000, "3/3", "ship: 收尾")]);
   assert.equal(t.cardMsg(g.id, row.id)!.data.progress?.state, "done", "收了的卡心跳不再动");
@@ -295,4 +303,30 @@ test("Hark 对话里派的活: 按分支名 hxoa/<身份>-<N>-... 在它接入�
   assert.equal(t.hub.cards.find(G1, 12, g.id), null, "群里 @ Hark 不出卡");
   const said = groupMsgs(t.store).filter((e) => e.source.id === ctxSourceId(g.id)).at(-1) as EventEnvelope;
   assert.match(said.data.summary ?? said.data.title, /Hark 只在主人的 Hark 对话里接活/);
+});
+
+test("没有进度卡的 Agent: 群在读名单带它在 hxoa 里此刻的进度 (第几步, 步骤标题, 检查点, 认得出的 issue), 不出卡不发消息; 不干活或离线就没有 (#807)", async () => {
+  const t = await setup();
+  const g = await t.issue({ product: "muse", name: "Muse" });
+  const link = t.hub.mappings.linkByGrant(g.id)!;
+  t.core.ctx.store.join(t.core.ctx.store.grant(g.id)!);
+  const bot = async () => ((await t.req("u_x", CTX_MENTION_ROUTES, "GET", `/chats/${G1}/ctx`)).body as unknown as CtxChatBots).bots.find((b) => b.id === ctxMention(g.id))!;
+  assert.equal((await bot()).progress, undefined, "没心跳就没有");
+  const T = Date.now();
+  const before = groupMsgs(t.store).length;
+  await t.beat(T, [t.lane(link.tok, T, "1/3", "impl: 改 #31 的协议")]);
+  const p = (await bot()).progress!;
+  assert.deepEqual([p.state, p.step, p.ckpt?.phase, p.ckpt?.text, p.issue, (await bot()).card], ["working", { done: 1, total: 3 }, "impl", "改 #31 的协议", 31, undefined]);
+  assert.equal(t.hub.cards.openOf(link.conn, link.tok).length, 0, "不出卡");
+  assert.equal(groupMsgs(t.store).length, before, "不往群里发消息");
+  // 轮询读到 activity 的计划: 同一步带上标题, 并记住给之后的心跳
+  t.f.lanes = [{ tok: link.tok, ws: WS_ID, label: "Muse", state: "working", last: new Date(T + 1000).toISOString(), plan: { steps: ["协议", "服务端", "两端"], done: 1, at: new Date(T).toISOString() } }];
+  await readMapped(t.hub, t.m, ORIGIN, T + 2000);
+  await t.beat(T + 3000, [t.lane(link.tok, T + 3000, "1/3", "impl: 接口写好")]);
+  assert.deepEqual((await bot()).progress?.step, { done: 1, total: 3, title: "服务端", items: ["协议", "服务端", "两端"] });
+  await t.beat(T + 4000, [t.lane(link.tok, T + 4000, "2/3", "block: 等你定配色")]);
+  const b = (await bot()).progress!;
+  assert.deepEqual([b.state, b.blocker, b.step?.title], ["blocked", "等你定配色", undefined], "换步后旧标题不再用, block 阶段算卡住");
+  await t.beat(T + 5000, [t.lane(link.tok, T + 5000, "2/3", "impl: x", "idle")]);
+  assert.equal((await bot()).progress, undefined, "不在干活就没有");
 });

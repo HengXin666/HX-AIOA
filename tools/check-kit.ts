@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGENT_GLYPH, CLIENT_CAPS, CLIENT_KINDS, KIT_NAMES, NATIVE_FROZEN, UI_ICONS, UI_KIT } from "@hx-aioa/protocol";
+import { CLIENT_CAPS, CLIENT_KINDS, CUSTOM_GLYPHS, FN_ICON, KIT_NAMES, NATIVE_FROZEN, UI_ICONS, UI_KIT } from "@hx-aioa/protocol";
 
 // AIOA Kit 两端核对 (#214): 目录里每个件两端都有, 插件图标两端都内置, 手写插件界面不新增, 页面里的原生控件只减不增 (棘轮)。
 // pnpm run check:kit; --update-debt 在原生控件减少后刷新 design/ui-debt.json (只能变少)。
@@ -8,6 +8,9 @@ const WEB_KIT = "client/web/src/ui/kit/index.ts";
 const ANDROID_KIT = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit";
 const ANDROID_ICONS = `${ANDROID_KIT}/LucideIcons.kt`;
 const WEB_SRC = "client/web/src/ui";
+const WEB_TOPIC = "client/web/src/ui/chat/topic";
+const LUCIDE_WEB = "client/web/node_modules/lucide-react/dist/esm/icons";
+const ANDROID_SRC = "client/android/app/src";
 const DEBT = "design/ui-debt.json";
 // 原生控件与写死颜色: kit 目录本身, 终端 (xterm 自绘), dev 截图入口与自测不算
 const RAW = /<(button|input|select|textarea)\b|#[0-9a-fA-F]{6}\b|#(?=[0-9a-fA-F]{0,2}[a-fA-F])[0-9a-fA-F]{3}\b|\b(rgba?|hsla?)\(|\b(bg|text|border)-(zinc|slate|neutral|gray|stone)-\d/g;
@@ -48,9 +51,20 @@ if (existsSync(ANDROID_KIT)) {
   for (const n of built) if (!new RegExp(`fun (<[^>]+> )?${n}\\(`).test(kt)) errs.push(`安卓 kit 包里没有 @Composable fun ${n}(...)`);
   const icons = read(ANDROID_ICONS);
   for (const i of UI_ICONS) if (!icons.includes(`"${i}" to`)) errs.push(`安卓 LucideIcons.kt 缺图标 ${i} (tools/gen_icons.py 加上再生成)`);
-  const agent = `"agent" to listOf(${AGENT_GLYPH.map((d) => `"${d}"`).join(", ")})`;
-  if (!icons.includes(agent)) errs.push("安卓 LucideIcons.kt 的 agent 与协议 AGENT_GLYPH 不一致 (#569)");
+  for (const [name, paths] of Object.entries(CUSTOM_GLYPHS))
+    if (!icons.includes(`"${name}" to listOf(${paths.map((d) => `"${d}"`).join(", ")})`)) errs.push(`安卓 LucideIcons.kt 的 ${name} 与协议 CUSTOM_GLYPHS 不一致 (#569 #846)`);
+  for (const i of Object.values(FN_ICON)) if (!icons.includes(`"${i}" to`)) errs.push(`安卓 LucideIcons.kt 缺功能图标 ${i} (#846, tools/gen_icons.py 加上)`);
 }
+
+// 功能图标 (#846): 一个功能一个图标, Web 要么是自绘 (CUSTOM_GLYPHS) 要么 lucide-react 有; 议题文件不许借群的图标
+const fnSeen = new Map<string, string>();
+for (const [fn, icon] of Object.entries(FN_ICON)) {
+  if (fnSeen.has(icon)) errs.push(`FN_ICON 里 ${fnSeen.get(icon)} 与 ${fn} 是同一个图标 ${icon}: 一个功能一个图标 (#846)`);
+  fnSeen.set(icon, fn);
+  if (existsSync(LUCIDE_WEB) && !(icon in CUSTOM_GLYPHS) && !existsSync(join(LUCIDE_WEB, `${icon}.mjs`))) errs.push(`FN_ICON.${fn} = ${icon}: lucide-react 没有这个图标, 自绘的登记进 CUSTOM_GLYPHS (#846)`);
+}
+for (const f of [...walk(WEB_TOPIC, /\.tsx?$/), ...walk(ANDROID_SRC, /^(Topic|GroupTopics).*\.kt$/, [], [/\/build\//])])
+  if (/\bMessagesSquare\b|"messages-square"/.test(read(f))) errs.push(`${f}: 议题不用群的图标 messages-square, 用 kit 的 TopicIcon / "topic" (#846)`);
 
 for (const k of CLIENT_KINDS) for (const id of Object.keys(CLIENT_CAPS[k].native)) if (!NATIVE_FROZEN[k].includes(id)) errs.push(`能力表 ${k}.native 新增了手写插件界面 ${id}: 插件界面走 views + 插槽 (#214)`);
 

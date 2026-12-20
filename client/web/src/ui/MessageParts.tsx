@@ -1,10 +1,10 @@
-import { BUNDLE_VIA_DEPTH, isCloudMediaHubUrl, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
+import { BUNDLE_VIA_DEPTH, fileSizeText, isCloudMediaHubUrl, type BundleInfo, type FileRef } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Download, ExternalLink, File as FileIcon, Layers, Maximize2 } from "lucide-react";
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { kitToast } from "./kit/feedback";
-import { fileUrl, openFile } from "../core/files";
-import { MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
+import { downloadFile, fileUrl, openFile } from "../core/files";
+import { hubBlob, MEDIA_GONE, openHubMedia, useMediaSrc } from "../core/hubmedia";
 import { EXTERNAL } from "../core/constants";
 import { KitImageViewer, KitOverlay, type KitViewerAction } from "./kit";
 
@@ -98,12 +98,28 @@ export function MediaViewer({ url, name, onClose }: { url: string; name: string;
   return <KitImageViewer open images={[{ src, alt: name }]} onClose={onClose} gone={MEDIA_GONE} actions={[{ label: "新标签页打开", icon: <ExternalLink />, onSelect: tab }]} />;
 }
 
-export function sizeText(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
-  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+/** 一组图的地址 (宫格用): 群文件换带票据的下载地址, Hub 代理取成 blob; 按 key 给, 还没取到不在表里, 取不到是 null。 */
+export type MediaSrcItem = { key: string; fileId?: string; url?: string };
+export function useMediaSrcs(items: MediaSrcItem[]): Record<string, string | null> {
+  const [srcs, setSrcs] = useState<Record<string, string | null>>({});
+  const keys = items.map((x) => x.key).join("|");
+  useEffect(() => {
+    let live = true;
+    for (const x of items) {
+      const p = x.fileId ? fileUrl(x.fileId) : x.url ? (isCloudMediaHubUrl(x.url) ? hubBlob(x.url) : Promise.resolve(x.url)) : null;
+      void p?.then((u) => live && setSrcs((s) => ({ ...s, [x.key]: u })));
+    }
+    return () => {
+      live = false;
+    };
+    // keys 已涵盖 items 的变化
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys]);
+  return srcs;
 }
+
+// 文件大小两端同一套写法 (协议 fileSizeText, 安卓 proto MsgCard.kt fileSizeText)
+export { fileSizeText as sizeText };
 
 const open = (f: FileRef) => void openFile(f.id, f.name).catch((e: Error) => kitToast.error(e.message));
 
@@ -134,10 +150,16 @@ export function FileView({ file }: { file: FileRef }) {
       </>
     );
   }
+  // 点卡片新标签页打开, 右侧下载键按原名存到本机 (同安卓文件卡)
   return (
-    <button type="button" onClick={() => open(file)} className={FILE_CARD}>
-      <FileFace name={file.name} sub={sizeText(file.size)} />
-    </button>
+    <div className={`${FILE_CARD} pr-1`}>
+      <button type="button" onClick={() => open(file)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <FileFace name={file.name} sub={fileSizeText(file.size)} />
+      </button>
+      <Button size="icon-sm" variant="ghost" aria-label={`下载 ${file.name}`} title="下载" onClick={() => void downloadFile(file.id, file.name).catch((e: Error) => kitToast.error(e.message))}>
+        <Download />
+      </Button>
+    </div>
   );
 }
 

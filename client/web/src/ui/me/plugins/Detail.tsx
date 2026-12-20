@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { KitCopy, kitToast } from "../../kit/feedback";
-import { nav } from "../../../app/router";
+import { link } from "../../../app/router";
 import * as plugins from "../../../core/plugins";
 import { Markdown } from "@hx/ui/agent";
 import { errText, Group } from "../parts";
@@ -254,7 +254,7 @@ export function Detail({
             {installed.channel && (
               <Act
                 icon={<MessageCircle />}
-                onClick={() => nav("chat", installed.channel)}
+                href={link("chat", installed.channel)}
               >
                 打开群
               </Act>

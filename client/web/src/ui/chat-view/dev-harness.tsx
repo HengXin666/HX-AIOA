@@ -1,8 +1,9 @@
-import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { appearance } from "../../core/appearance";
 import { refresh } from "../../core/auth";
 import { chats } from "../../core/chats";
 import { faces } from "../../core/faces";
@@ -17,11 +18,17 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
+import { TOPIC_AGENT, topicScenario } from "./topic-mock";
+import { topics } from "../../core/topics";
+import { topicOpenKey } from "../../core/topic-model";
+import { setRailTab } from "../chat/topic/parts";
+import { TopicView } from "../chat/topic/TopicView";
 import { sendersRoute } from "../chat/senders-mock";
 import { KitImagePicker } from "../kit/image-picker";
 import PROGRESS_FX from "../../../../../protocol/fixtures/progress-card/faces.json";
 import CARD_FX from "../../../../../protocol/fixtures/msg-card/cards.json";
 import CARD_IMG from "../../../../../protocol/fixtures/msg-card/orange-cat.png?url";
+import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 
 // 只在 vite dev 且地址带 ?chatmock 时由 main.tsx 加载: 不登录, 用内存假数据看群聊页 (截图自检, 与 ?camock 的云 Agent 对话对照), 生产包里剔除
 // 场景 (#351): 外接机器人回帖 (外接标记), 人引用机器人, 页头 "在听" 与 "在读", 状态行 "处理中"; 加 &join 时本群在未加入的项目里 (输入框 "发言即加入")
@@ -30,8 +37,11 @@ import CARD_IMG from "../../../../../protocol/fixtures/msg-card/orange-cat.png?u
 // 大图与卡片 (#416): &media 再来一张图和一张 HTML 卡片, 查看大图可左右翻; &picks 多一个日报群, 消息菜单有 "精选"
 // 搜索 (#416): &palette 打开 Ctrl+K 面板 (消息组搜已加载的消息), &info=search 群内查找记录
 // 邮件设置 (#416): &mail 本群当邮件会话, &info=mail 看显示偏好与自动转发规则
-// 进度卡 (#636): &progress 四张派活进度卡
+// 进度卡 (#636): &progress 四张派活进度卡; &work (#779) 外接 Agent 带在做的进度卡, 看工作中胶囊弹层与右栏 Agent 行; &hxoa (#807) 没有卡, 只有 hxoa 心跳拼的此刻进度
 // 聚合卡片 (#685): &card 云 Agent 通知群里三张完成推送卡片 (正在回复, 回完, 分段的一段对话 #861), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
+// 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json
+// 议题 (#832, 样图 docs/design/mockups/topic.html): &topic=1 群流里的议题卡 (收进的两条折在卡底) 与结论卡, &topic=2 加右栏 议题 页签,
+//   &topic=3 议题内页 (钉着的议题卡, 改卡记录, 发到议题), &topic=4 输入框里 @小明的助手 且记住了开成议题 (起点线与勾选, 去掉一条闲聊); 假接口在 topic-mock.ts
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
@@ -82,6 +92,8 @@ if (new URLSearchParams(location.search).has("md")) {
   );
 }
 const Q = new URLSearchParams(location.search);
+// &look=multica: 消息行用时间线排法 (外观 → 聊天样式); 不带是默认的 QQ 气泡 (#803)
+if (Q.get("look") === "multica") appearance.set({ chat: "multica" });
 const CARD_HTML = "<div style='padding:12px'><h3>构建 #259 周报</h3><p>通过 41 次, 失败 3 次, 平均 2 分 05 秒。</p><ol>" + Array.from({ length: 14 }, (_, i) => `<li>第 ${i + 1} 项: 回归用例全部通过</li>`).join("") + "</ol></div>";
 if (Q.has("media")) {
   MESSAGES.push(
@@ -92,6 +104,14 @@ if (Q.has("media")) {
 // 群相册 (#691): &album 再来几张图 (配 &info=album 看网格, &info 看群文件与群相册两行)
 const ALBUM_HUES = ["%23e0a33a", "%2322c55e", "%23ef4444", "%23a855f7", "%2306b6d4", "%23f97316"];
 if (Q.has("album")) MESSAGES.push(...ALBUM_HUES.map((_, i) => ev([lin, xm, me][i % 3]!, "", 2 - i * 0.2, { data: { title: "截图", severity: "info", file: { id: `p${i}`, name: `截图-${i + 1}.png`, size: 180_000 + i * 1000, mime: "image/png" } } })));
+const TOPIC = Number(Q.get("topic")) || 0;
+const TOPICS = TOPIC ? topicScenario({ ev, ch: CH, now: NOW, me, lin, xm, helper, fresh: TOPIC === 4 }) : null;
+if (TOPICS) MESSAGES.push(...(TOPICS.messages as typeof MESSAGES));
+if (TOPIC === 2) setRailTab("topics");
+if (TOPIC === 4) {
+  localStorage.setItem(topicOpenKey("u1", CH), "1");
+  localStorage.setItem(`aioa.draft.${CH}`, `@${MOCK_BOTS[0]!.name} 查清登录页为什么白屏, 引用里两条是现象`);
+}
 // &progress (#636): 派活进度卡, 同安卓截图的三张样例
 if (Q.has("progress")) {
   // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 上一步与最近动作 (#861), Claude Code 卡点, Hark 对话里派的
@@ -111,6 +131,40 @@ if (Q.has("card")) {
   const open = { to: "plugin", plugin: "hengxin666.cloud-agent", path: ["gw1", "a1", "p1"] };
   for (const [i, x] of (CARD_FX as { title: string; summary: string; card: unknown }[]).entries()) MESSAGES.push(ev(ca, x.title, 2 - i, { data: { title: x.title, summary: x.summary, severity: "info", card: x.card, open } }));
 }
+const TURN_STRETCH = 6;
+const TURN_STAMPS = new Set(["at", "upd", "liveAt"]);
+const TURN_AGO: [string, number][] = [["done", 40], ["error", 20], ["going", 8.5]];
+if (Q.has("turn")) {
+  // 来源带服务端盖上的种类, 身份标写 "云 Agent"
+  const hark = { ...src("ctx:ctx_hark", "Hark", "ctx"), kind: "cloud-user" };
+  // 样例的时间是一次真实回合 (秒级), 截图前搬到 "现在" 附近并拉开 TURN_STRETCH 倍, 让消息头, 卡里每段, 抽屉同一个钟 (同安卓 MsgCardShotTest turnAt):
+  // 卡开张 = 消息时间, 已完成 40 分钟前, 出错 20 分钟前, 工作中 8.5 分钟前 (它的动态落在 "刚刚", 每段是 "N 分钟前")
+  const fx = TURN_FX as { name: string; quote: string; card: { face: { title: string; at: number } } }[];
+  for (const [name, ago] of TURN_AGO) {
+    const x = fx.find((f) => f.name === name)!;
+    const open = NOW - ago * MIN;
+    const card = JSON.parse(JSON.stringify(x.card), (k, v) => (TURN_STAMPS.has(k) && typeof v === "number" ? open + (v - x.card.face.at) * TURN_STRETCH : v));
+    // &ins: 工作中那张卡在第一段回复后插一条主人的补充 (#805)
+    if (name === "going" && Q.has("ins")) card.parts.splice(1, 0, { type: "note", tone: "info", text: "顺便把飞牛那张换成深色模式的截图", ins: 99, by: "HX", at: open + 2 * MIN });
+    MESSAGES.push(ev(hark, x.card.face.title, ago, { data: { title: x.card.face.title, severity: "info", card }, reply: { seq: 0, id: `e-turn-${x.name}`, src: "HX", text: `@Hark ${x.quote}` } }));
+  }
+}
+// &turn 的执行记录 (#712): 网关里这个对话, 接入人私下说的在前 (抽屉只看这一回合, 它们不显示), 最后一条还在跑
+const REC_MEDIA = "/api/v1/cloud-agent/gateways/gw1/media?accountId=acc_h&ref=harkatt%3A%2F%2F";
+const TURN_RECORD = {
+  agent: "Hark",
+  owner: "HX",
+  items: [
+    { id: "r0", role: "user", text: "先帮我把 NAS 调研的大纲列一下", at: NOW - 40 * MIN },
+    { id: "r1", role: "assistant", text: "大纲: 1. 首页布局 2. 应用管理 3. 存储视图", at: NOW - 39 * MIN, media: [{ kind: "image", name: "outline.png", url: `${REC_MEDIA}outline` }] },
+    // 与工作中那张卡同一个钟: @ 在卡开张前半分钟, 首段 6.5 分钟前, 动态 30 秒前
+    { id: "r2", role: "user", text: "HX 在群「AIOA 开发群」说: 调研群晖 DSM, 飞牛 fnOS, Unraid 三家 NAS 的首页布局", at: NOW - 9 * MIN, mine: true },
+    { id: "r3", role: "assistant", text: "收到, 开始做。", at: NOW - 6.5 * MIN, mine: true, steps: [{ name: "web_search", status: "done", summary: "群晖 DSM 7 桌面 · 8 条结果" }] },
+    // 记录里的图 (生成的截图) 与附件: 卡上已存成群文件的认名字用群文件, 其余走网关代理地址
+    { id: "r3b", role: "assistant", text: "先放两张桌面截图, 草稿附上。", at: NOW - 3 * MIN, mine: true, media: [{ kind: "image", name: "nas3-dsm.jpg", url: `${REC_MEDIA}dsm` }, { kind: "image", name: "nas3-fnos.jpg", url: `${REC_MEDIA}fnos` }, { kind: "file", name: "NAS 首页调研草稿.md", url: `${REC_MEDIA}draft`, mime: "text/markdown", size: 5120 }] },
+    { id: "r4", role: "assistant", text: "", at: NOW - 0.5 * MIN, mine: true, steps: [{ name: "generate_image", status: "running" }], live: "正在执行 generate_image" },
+  ],
+};
 // &conv (#861, 同安卓 MsgCardShotTest 的 11-conv): 我 @ 桥接的 Grok, 它分段回复, 林引用它的回复补充, 我引用林的补充再补充: 并成一段对话, 默认只露最新一段
 if (Q.has("conv")) {
   const grok = src("ctx:ctx_grok", "Grok", "ctx");
@@ -129,13 +183,25 @@ if (Q.has("conv")) {
 const MENTION = Q.has("mention");
 const GROK_TARGET = { gateway: "abcd1234", agentId: "a_grok", accountId: "acc_g", projectId: "p_g" };
 const CLOUD_BOTS: typeof MOCK_BOTS = [
-  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET },
-  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" } },
-  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
-  { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
-  { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
+  { id: "ctx:ctx_grok", name: "Grok", label: "Grok", kind: "cloud-user", face: { product: "grok" }, product: "grok", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "bridge", target: GROK_TARGET },
+  { id: "ctx:ctx_hark", name: "Hark", label: "Hark", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_lin", name: "林" }, canMention: true, joined: true, mode: "bridge", target: { ...GROK_TARGET, agentId: "a_hark" } },
+  { id: "ctx:ctx_claude", name: "Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:ctx_codex", name: "Codex", label: "Codex", kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true, mode: "readwrite" },
+  { id: "ctx:ctx_gemini", name: "Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u1", name: "HX" }, canMention: false, joined: false },
 ];
-const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : MOCK_BOTS;
+// &work (#779): 两个外接 Agent 带服务端给的进度卡: 小明的助手在做 (在线状态里也在干活, 有 PR), 小红的 Codex 卡住等你看 (不在在线状态里, 靠卡进胶囊)
+const WORK_CARDS: Record<string, CtxChatBot["card"]> = {
+  [MOCK_BOTS[0]!.id]: { issue: 779, title: "胶囊与右栏显示 Agent 在做的活", url: "https://github.com/HengXin666/HX-AIOA/issues/779", agent: MOCK_BOTS[0]!.name, state: "working", origin: "group", step: { done: 3, total: 5, title: "两端渲染" }, ckpt: { phase: "impl", text: "胶囊弹层接上进度条", at: NOW - 2 * MIN }, pr: { number: 780, url: "https://github.com/HengXin666/HX-AIOA/pull/780" }, at: NOW - 2 * MIN },
+  [MOCK_BOTS[1]!.id]: { issue: 612, title: "工作区映射 P11 进度卡", url: "https://github.com/HengXin666/HX-AIOA/issues/612", agent: MOCK_BOTS[1]!.name, state: "blocked", origin: "group", step: { done: 1, total: 4 }, blocker: "等你定右栏的配色", at: NOW - 6 * MIN },
+};
+// &hxoa (#807): 两个外接 Agent 都没有进度卡, 服务端从 hxoa 心跳拼了此刻进度: 小明的助手分支认得出 #807, 小红的 Codex 认不出 issue (不在在线状态里, 靠进度进胶囊)
+const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
+  [MOCK_BOTS[0]!.id]: { issue: 807, state: "working", step: { done: 2, total: 5, title: "两端渲染", items: ["读协议与切点", "服务端拼无卡进度", "两端渲染", "截图对照", "开 PR"] }, ckpt: { phase: "impl", text: "右栏次行接上无卡进度", at: NOW - MIN }, branch: "hxoa/aioa-807-progress", at: NOW - MIN },
+  [MOCK_BOTS[1]!.id]: { state: "working", step: { done: 3, total: 7, title: "跑单测" }, ckpt: { phase: "test", text: "hxoa-dispatch 9 条全过", at: NOW - 3 * MIN }, branch: "hxoa/codex-9a14e957", at: NOW - 3 * MIN },
+};
+// 议题里接的 Agent (#844, &topic 时): 只在它的议题里进 @ 候选, 议题卡 参与 一行有它
+const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
+const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),
@@ -143,6 +209,8 @@ if (MENTION) {
     ev(me, "@Claude Code 再跑一遍 e2e", 1, { mentions: ["ctx:ctx_claude"] }),
     ev(me, "@Hark 登录页报错帮看下原因", 0.8, { mentions: ["ctx:ctx_hark"] }),
     ev(src("ctx:ctx_hark", "Hark", "ctx"), "看了, 是登录接口返回 401 时没清旧令牌, 改 auth.ts 里的重试即可。", 0.5, { reply: { seq: 0, id: "e-hark", src: "HX", text: "@Hark 登录页报错帮看下原因" } }),
+    // #752: 定时巡群 构建机器人 接了网关账号, @ 它马上转进它建定时任务的对话, 记为已处理 (已送达)
+    ev(me, "@构建机器人 今晚的构建先跑一遍", 0.3, { mentions: ["agent:k1"] }),
   );
 }
 const DELIVERY: Record<string, { id: string; name: string; state: string; reason?: string }[]> = {
@@ -152,6 +220,7 @@ const DELIVERY: Record<string, { id: string; name: string; state: string; reason
   ],
   "e-wait": [{ id: "ctx:ctx_claude", name: "Claude Code", state: "waiting", reason: MENTION_REASON.waiting }],
   "e-hark": [{ id: "ctx:ctx_hark", name: "Hark", state: "replied", reason: MENTION_REASON.replied }],
+  "e-patrol": [{ id: "agent:k1", name: "构建机器人", state: "delivered" }],
 };
 const GROK_MSGS = [
   { id: "h1", role: "user", text: "你以 \"Grok\" 的身份帮我做事: 需求只来自我在这个对话里说的话, 怎么做按你自己的判断。我给你接上持久的工具: …", blocks: [], createdAt: NOW - 30 * MIN },
@@ -193,7 +262,7 @@ const MEMBERS = [
   ["u_zy", "张宇"],
 ].map(([id, display], i) => ({ id, name: id, display, role: i === 0 ? "owner" : "member", joined: NOW }));
 const NOTICE = "周五 20:00 发版, 发版前把 PR 合进 main。\n回归清单在群文件里, 跑完在群里回一句。\n有阻塞直接 @HX。";
-const RAIL = Q.has("rail");
+const RAIL = Q.has("rail") || TOPIC === 2;
 const INFO = Q.has("info") ? parseInfo([CH, "info", Q.get("info") ?? ""]) : null;
 const WS_MEMBERS: Record<string, string[]> = { "w:novice": ["u1", "u2", "u_xm", "u_xh"], "w:hxoa": ["u1", "u2", "u_xm"] };
 // &join: 本群放进 "测试组" (我没加入, 服务端不给 role)
@@ -238,13 +307,15 @@ function mockTasks(): void {
 function route(url: URL, init?: RequestInit): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN }] }] };
+  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(TOPIC ? { repo: "https://github.com/HengXin666/HX-AIOA" } : {}), ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN, ...(MENTION ? { target: GROK_TARGET } : {}) }] }] };
+  const topicHit = TOPICS?.route(path, init);
+  if (topicHit !== undefined) return topicHit;
   if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
-  if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: BOTS, polls: [{ name: "构建机器人", sourceId: "agent:k1" }] };
+  if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: BOTS, polls: [{ name: "构建机器人", sourceId: "agent:k1", ...(MENTION ? { taskTitle: "每晚跑一遍构建并报结果" } : {}) }] };
   const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
   if (status) {
     const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
-    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : "e-wait"] ?? [] };
+    return { items: DELIVERY[m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? [] };
   }
   if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {
@@ -261,6 +332,7 @@ function route(url: URL, init?: RequestInit): unknown {
   if (ws) return { members: (WS_MEMBERS[decodeURIComponent(ws[1]!)] ?? []).map((member) => ({ member, role: "member", joined: NOW })) };
   if (path.includes("/members")) return { members: MEMBERS };
   if (/\/users\/[^/]+\/rooms$/.test(path)) return { channels: [CH, "dev-other"] };
+  if (path.includes("/turns/")) return TURN_RECORD;
   // &mention 同安卓 MentionShotTest: 在线的是我, 林, 小红; 小明 5 分钟前, 张宇 昨天
   if (path.endsWith("/presence")) return MENTION ? { online: ["u1", "u2", "u_xh"], seen: { u_xm: NOW - 5 * MIN, u_zy: NOW - 24 * 60 * MIN } } : { online: ["u2", "u_xm"], seen: { u_xh: NOW - 90 * MIN } };
   if (path.endsWith("/mail/prefs")) return { images: "known", known: ["github.com", "google.com", "apple.com"], senders: { "noreply@github.com": { images: "show" }, "news.example.com": { images: "block", style: "text" } } };
@@ -314,17 +386,19 @@ export default function ChatHarness() {
     const offFeed = feed.attach();
     const offFaces = faces.attach();
     let offChats = () => undefined as void;
+    let offTopics = () => undefined as void;
     void refresh()
       .then(() => {
         // 收 ev 帧 (&incoming 的新消息走真实的推送路径)
         offChats = chats.attach();
+        offTopics = topics.attach();
         return chats.loadChats();
       })
       .then(() => {
         projects.receive({ t: "projects", full: VIEW });
         projects.enter(JOIN ? "j:qa" : "j:dev");
         // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
-        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }] });
+        link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }, ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : [])] });
         mockTasks();
         setReady(true);
         if (INCOMING) setTimeout(incoming, 800);
@@ -334,13 +408,14 @@ export default function ChatHarness() {
       offFeed();
       offFaces();
       offChats();
+      offTopics();
     };
   }, []);
   return (
     <TooltipProvider>
     <KitImagePicker>
     <div className="flex h-dvh w-full">
-      <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
+      <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : TOPIC === 3 && TOPICS ? <TopicView channel={CH} id={TOPICS.open} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
       {ready && RAIL && !INFO && <InspectorPane channel={CH} onClose={() => undefined} />}
       {ready && Q.has("palette") && (
         <Suspense fallback={null}>

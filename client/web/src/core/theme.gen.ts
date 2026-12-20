@@ -24,9 +24,12 @@ export const THEME_VARS = {
   chart5: ["--chart-5"],
 } as const satisfies Record<ThemeToken, readonly string[]>;
 
-/** 用户外观 (#230 合成顺序的最后一层), 字段与安卓 AppearancePrefs 同名: 强调色 (不选 = 皮肤自己的), 圆角, 紧凑。 */
+/** 用户外观 (#230 合成顺序的最后一层), 字段与安卓 AppearancePrefs 同名: 强调色 (两端唯一的一组颜色选择, #780; 不选 = 皮肤自己的), 圆角, 紧凑。 */
 export const APPEARANCE = {
   accents: ["#10A37F", "#3A7BF6", "#D97757", "#A86BFF"],
   radius: [8, 12, 16, 20, 24],
   compactSpacing: "0.21875rem",
 } as const;
+
+/** HX-UI 的 data-theme 固定成这一个 (#780): 颜色只在 外观 → 强调色 选, 不再有第二处。 */
+export const HX_ACCENT = "ink" as const;

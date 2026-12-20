@@ -21,9 +21,12 @@ import { json } from "../http";
 import { cardRefOk } from "../room-access";
 import { groupOf } from "../store";
 import { ctxSees } from "./access";
+import { reachHas, topicReachStrict, type TopicReach } from "./topic-scope";
 import { CTX_MAX_CHARS_CAP, TEXT_PLAIN } from "./constants";
 
 export type CtxOut = { format: CtxFormat; maxChars: number };
+// 跨群读防泄漏 (#723): 这次读能读哪些群, 拦下的原因, 为哪些群的任务读
+export type CtxGuard = { only: Set<string>; denied: Map<string, string>; tasks: string[] };
 
 export function outOf(url: URL): CtxOut {
   const n = Number.parseInt(url.searchParams.get(CTX_Q.maxChars) ?? "", 10);
@@ -42,13 +45,26 @@ export class CtxReader {
   readonly names = new CtxNames();
   private readonly roomNames = new Map<string, string>();
   readonly filter: CtxFilter | null;
+  // 议题范围 (#844, 切点 agent.topic.reach): 只读得到这些议题; 没经切点算的按最严
+  readonly reach: TopicReach | null;
 
-  constructor(readonly core: Core, readonly grant: CtxGrant) {
+  constructor(
+    readonly core: Core,
+    readonly grant: CtxGrant,
+    readonly guard?: CtxGuard,
+    reach?: TopicReach | null,
+  ) {
     this.filter = grant.filter ? core.ctx.store.filter(grant.uid, grant.filter) : null;
+    this.reach = reach === undefined ? topicReachStrict(core, grant) : reach;
+  }
+
+  /** 只读议题 (不读群流) 时的那些议题; 否则 null。 */
+  get topicsOnly(): number[] | null {
+    return this.reach && !this.reach.stream ? [...this.reach.topics.keys()] : null;
   }
 
   sees(channel: string | undefined): boolean {
-    return !!channel && ctxSees(this.core, this.grant, channel);
+    return !!channel && ctxSees(this.core, this.grant, channel) && (!this.guard || this.guard.only.has(channel));
   }
 
   roomName(ch: string): string {
@@ -77,6 +93,7 @@ export class CtxReader {
 
   /** 归一 + 过滤; 引用摘要与合并转发摘要按原消息再过一遍 (快照里只有显示名, 认不出账号)。 */
   msg(ev: Envelope): CtxMsg | null {
+    if (this.reach && !reachHas(this.reach, ev)) return null;
     const out = this.norm(ev);
     if (!out || out.masked || !this.filter?.rules.length) return out;
     if (ev.reply) {

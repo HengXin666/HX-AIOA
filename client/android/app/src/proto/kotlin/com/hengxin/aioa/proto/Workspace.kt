@@ -32,12 +32,24 @@ data class MappedAgent(
     val gen: Int? = null,
     // 产品 (如 hark); 服务端还没下发, 有了就认, 没有时 App 用自己颁发的令牌或名字补
     val product: String? = null,
+    // 所在的绑定 (#700): 接入与工作区, 多个绑定时按它分组
+    val conn: String? = null,
+    val ws: String? = null,
 )
 
-data class MappingStatus(val online: Boolean, val checkedAt: Long, val agents: List<MappedAgent>)
+/** 一个绑定此刻在不在线 (#700, 同协议 WsBindStatus); name / host / note 同 WsBind。 */
+data class WsBindStatus(val conn: String, val ws: String, val name: String? = null, val host: String? = null, val note: String? = null, val online: Boolean = false)
 
-/** scope: 项目与域是自己的 id (j: / d:), 群是频道名。 */
-data class WsMapping(val id: String, val level: MappingLevel, val scope: String, val conn: String, val ws: String, val owner: String, val created: Long)
+/** 群信息 "工作区" 段的一组: 一个绑定与连在它上面的 Agent (同协议 WsBindGroup)。 */
+data class WsBindGroup(val bind: WsBindStatus, val agents: List<MappedAgent>)
+
+data class MappingStatus(val online: Boolean, val checkedAt: Long, val agents: List<MappedAgent>, val binds: List<WsBindStatus> = emptyList())
+
+/** 一层绑的一个工作区 (#700): name / host (接入名) / path 是服务端绑定时记的快照, 旧映射没有; note 是绑定时写的一句用途。 */
+data class WsBind(val conn: String, val ws: String, val note: String? = null, val name: String? = null, val host: String? = null, val path: String? = null)
+
+/** scope: 项目与域是自己的 id (j: / d:), 群是频道名; conn / ws 是第一个绑定, binds 是全部 (旧服务端没有时就是这一个)。 */
+data class WsMapping(val id: String, val level: MappingLevel, val scope: String, val conn: String, val ws: String, val owner: String, val created: Long, val binds: List<WsBind> = listOf(WsBind(conn, ws)))
 
 /** GET 群的工作区; wsName 与 ownerGone 是服务端后加的可选字段 (P5), 没给时按缺省画。 */
 data class ChatWorkspace(val mapping: WsMapping?, val level: MappingLevel? = null, val status: MappingStatus? = null, val wsName: String? = null, val ownerGone: Boolean = false)
@@ -60,6 +72,7 @@ object Workspace {
     const val UNKNOWN = "未知"
     const val EMPTY = "还没有 Agent 连着这个工作区"
     const val EMPTY_SUB = "在群成员的 + 接入云 Agent"
+    const val GROUP_EMPTY = "还没有 Agent"
     const val PENDING_TAG = "代码权限待收回"
     const val STALE = "离线前"
     const val READ_FAIL = "工作区状态没取到"
@@ -74,7 +87,6 @@ object Workspace {
     const val REVOKE = "吊销"
     const val REVOKE_LINKED = "工作区令牌与外接令牌一起作废, 它马上读不到群, 也调不了 hxoa。不能恢复。"
     const val REVOKE_TOKEN = "工作区令牌作废, 之后它调 hxoa 得 401。不能恢复。"
-    const val DROP = "删除本层映射"
     const val NO_CONN = "你还没有 hxoa 接入。先在 资源 → hxoa 接一台, 再回来选工作区"
     const val NO_WORKERS = "没开 workers"
     const val SHORT_ID = 8
@@ -84,7 +96,29 @@ object Workspace {
     const val PICK_WS_NONE = "选一个"
     const val CONN_LEGACY = "旧版, 不能映射"
     const val SAVE = "保存"
+    // 一层可绑多个工作区 (#700, 同协议 MAPPING_BINDS_MAX / WS_BIND_NOTE_MAX)
+    const val BINDS_MAX = 8
+    const val NOTE_MAX = 60
+    const val BIND_ADD = "添加工作区"
+    const val BIND_ADD_FOLD = "收起"
+    const val CANCEL = "取消"
+    const val BIND_NOTE = "用途 (可选)"
+    const val BIND_NOTE_HINT = "一句话, Agent 挑工作区时看"
+    const val BIND_NOTE_PLACEHOLDER = "如: 主仓 / 跨仓规则"
+    const val BIND_EMPTY = "还没有工作区"
+    const val BIND_REMOVE = "移除"
+    const val BINDS_FULL = "最多 $BINDS_MAX 个工作区"
+    const val BINDS_LABEL = "已绑定的工作区"
+    const val BINDS_PICK = "Agent 看得到全部工作区, 按任务自己挑"
     const val DROP_ACTION = "删除"
+    const val NOTE_PENDING = "用途还没加进列表: 先选工作区, 或点 收起 不要它"
+
+    /** 删除按钮与确认框按层写 (同 Web): "删除项目映射" / "删除本域映射" / "删除本群映射"。 */
+    fun drop(level: MappingLevel): String = "$DROP_ACTION" + when (level) {
+        MappingLevel.PROJECT -> "项目"
+        MappingLevel.DOMAIN -> "本域"
+        MappingLevel.ROOM -> "本群"
+    } + "映射"
 
     /** 只在自己对话里派活的产品 (协议 MANUAL_PRODUCTS): 不在群里领单。 */
     val MANUAL_PRODUCTS = setOf("hark")
@@ -101,6 +135,57 @@ object Workspace {
 
     /** 别人看不到真名时的工作区名: "工作区 0a1b2c3d", 不单出一串字符。 */
     fun fallbackName(id: String): String = "$TITLE ${shortId(id)}"
+
+    /** 绑定列表里的一行标题: 工作区名 · 接入名。 */
+    fun bindTitle(b: WsBind): String = listOfNotNull(b.name ?: fallbackName(b.ws), b.host).joinToString(" · ")
+
+    /** 分组头: 工作区名 · 接入名 (同 Web bindTitle)。 */
+    fun bindTitle(b: WsBindStatus): String = bindTitle(WsBind(b.conn, b.ws, name = b.name, host = b.host))
+
+    /** 分组头的次行: 用途, 没有 Agent 时说一句。 */
+    fun groupSub(g: WsBindGroup): String = listOfNotNull(g.bind.note, if (g.agents.isEmpty()) GROUP_EMPTY else null).joinToString(" · ")
+
+    /**
+     * 按绑定分组 (#700, 照协议 bindGroups): 状态没带 binds (旧服务端) 时按映射的绑定, 都算 status.online;
+     * Agent 按所在的接入与工作区归组, 认不出的归第一组。
+     */
+    fun groups(w: ChatWorkspace): List<WsBindGroup> {
+        val m = w.mapping ?: return emptyList()
+        val st = w.status
+        val heads = st?.binds?.takeIf { it.isNotEmpty() } ?: m.binds.mapIndexed { i, b ->
+            WsBindStatus(b.conn, b.ws, (if (i == 0) w.wsName else null) ?: b.name, b.host, b.note, st?.online == true)
+        }
+        val agents = st?.agents.orEmpty()
+        fun at(a: MappedAgent) = heads.indexOfFirst { it.conn == a.conn && it.ws == a.ws }.coerceAtLeast(0)
+        return heads.mapIndexed { i, h -> WsBindGroup(h, agents.filter { at(it) == i }) }
+    }
+
+    /** 头部汇总里离线的个数 (#700): 整体离线算全部, 一个绑定时只看整体, 多个时数各自的 (同 Web onlineState)。 */
+    fun offlineCount(groups: List<WsBindGroup>, online: Boolean): Int {
+        val total = maxOf(groups.size, 1)
+        return if (!online) total else if (total > 1) groups.count { !it.bind.online } else 0
+    }
+
+    /** 头部汇总一词: 全在线 "在线", 全离线 "离线", 部分离线 "1 个离线"; 一个在线不盖住别的。 */
+    fun healthLabel(off: Int, total: Int): String = when {
+        off <= 0 -> ONLINE
+        off >= maxOf(total, 1) -> OFFLINE
+        else -> "$off 个$OFFLINE"
+    }
+
+    /** 行上的当前值: 一个写名字, 多个写个数 (同 Web bindsLabel)。 */
+    fun bindsLabel(m: WsMapping): String? = if (m.binds.size > 1) "${m.binds.size} 个$TITLE" else m.binds.firstOrNull()?.name
+
+    /**
+     * 设置里 "工作区映射" 行的当前值 (同 Web mappingLine): 本层一个写名字, 多个写 "已映射 N 个工作区";
+     * 继承来的写 "继承自项目 X", 上层多个时再加 " · N 个"; 都没有 "未设置"。wsName 是一个绑定没有名字快照时读到的真名。
+     */
+    fun entryValue(read: MappingRead, wsName: String?, place: (MappingLevel) -> String?): String {
+        read.mapping?.let { m -> return if (m.binds.size > 1) "已映射 ${m.binds.size} 个$TITLE" else m.binds.firstOrNull()?.name ?: wsName ?: fallbackName(m.ws) }
+        val e = read.effective ?: return NONE
+        val level = read.level ?: e.level
+        return inherit(level, place(level)) + if (e.binds.size > 1) " · ${e.binds.size} 个" else ""
+    }
 
     /** 同协议 manualDispatchLine: Hark 行的标注。 */
     fun manualLine(productName: String) = "在 $productName 对话里发需求, 它在那里回复"
@@ -204,7 +289,13 @@ object WorkspaceDecode {
         val level = MappingLevel.of(s.str("kind")) ?: return null
         val scope = (if (level == MappingLevel.ROOM) s.str("channel") else s.str("id")) ?: return null
         val id = o.str("id") ?: return null
-        return WsMapping(id, level, scope, o.str("conn") ?: return null, o.str("ws") ?: return null, o.str("owner") ?: return null, o.optLong("created"))
+        val conn = o.str("conn") ?: return null
+        val ws = o.str("ws") ?: return null
+        val binds = objects(o.optJSONArray("binds")).mapNotNull { b ->
+            val c = b.str("conn") ?: return@mapNotNull null
+            WsBind(c, b.str("ws") ?: return@mapNotNull null, b.str("note"), b.str("name"), b.str("host"), b.str("path"))
+        }.ifEmpty { listOf(WsBind(conn, ws)) }
+        return WsMapping(id, level, scope, conn, ws, o.str("owner") ?: return null, o.optLong("created"), binds)
     }
 
     fun agent(o: JSONObject): MappedAgent? {
@@ -216,12 +307,17 @@ object WorkspaceDecode {
             o.num("planStep")?.toInt(), o.num("planTotal")?.toInt(),
             c?.let { WsCkpt(it.optString("phase"), it.optString("decision"), it.str("result"), it.optString("at")) },
             o.str("branch"), o.num("last"), if (o.has("online") && !o.isNull("online")) o.optBoolean("online") else null,
-            o.str("session"), o.num("gen")?.toInt(), o.str("product"),
+            o.str("session"), o.num("gen")?.toInt(), o.str("product"), o.str("conn"), o.str("ws"),
         )
     }
 
+    private fun bindStatus(b: JSONObject): WsBindStatus? {
+        val c = b.str("conn") ?: return null
+        return WsBindStatus(c, b.str("ws") ?: return null, b.str("name"), b.str("host"), b.str("note"), b.optBoolean("online"))
+    }
+
     fun status(o: JSONObject?): MappingStatus? =
-        o?.let { MappingStatus(it.optBoolean("online"), it.optLong("checkedAt"), objects(it.optJSONArray("agents")).mapNotNull(::agent)) }
+        o?.let { MappingStatus(it.optBoolean("online"), it.optLong("checkedAt"), objects(it.optJSONArray("agents")).mapNotNull(::agent), objects(it.optJSONArray("binds")).mapNotNull(::bindStatus)) }
 
     /** wsName / ownerGone 可能在顶层也可能在 status 里, 两处都认。 */
     fun chat(o: JSONObject): ChatWorkspace {

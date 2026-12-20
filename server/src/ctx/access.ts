@@ -1,7 +1,8 @@
-import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KIND_LABEL, DOMAIN_TARGET_PREFIX, type CtxGrant, type CtxGrantTarget, type CtxScope, type TokenAgentKind } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_PLUGIN, CTX_SCOPE_KIND_LABEL, CTX_TOPIC_LABEL, DOMAIN_TARGET_PREFIX, connectGateway, connectRoute, type AgentKind, type AgentMode, type CtxGrant, type CtxGrantTarget, type CtxScope } from "@hx-aioa/protocol";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
+import { ERR_SCOPE_READ_OFF, ERR_TARGET_KIND, ERR_TARGET_SHAPE, scopeLeak } from "./constants";
 import { ownerSees } from "../room-access";
 
 /** 颁发账号看不看得到这个群: 主人同 ownerSees; 子号是成员, 或按 #259 看得到群所在项目。 */
@@ -29,7 +30,10 @@ export function scopeText(core: Core, scope: CtxScope): string {
         return core.projects.workspace(scope.id)?.name ?? scope.id;
     }
   })();
-  return `${CTX_SCOPE_KIND_LABEL[scope.kind]} "${name}"`;
+  const text = `${CTX_SCOPE_KIND_LABEL[scope.kind]} "${name}"`;
+  // 议题范围 (#844): 议题 "登录页白屏" (群 "开发组")
+  if (scope.kind !== "room" || !scope.topic) return text;
+  return `${CTX_TOPIC_LABEL} "${core.chats.topics.get(scope.topic)?.title ?? scope.topic}" (${text})`;
 }
 
 /** 群在不在范围里: 按 chat_place 实时算, 新放进来的群自动算。 */
@@ -48,9 +52,9 @@ export function inScope(core: Core, scope: CtxScope, channel: string): boolean {
   }
 }
 
-/** 接入时选的网关账号 (#640): 先验形状, 再验网关属于颁发人, Agent 与账号存在。 */
-export async function checkTarget(core: Core, uid: string, kind: TokenAgentKind, v: unknown): Promise<CtxGrantTarget | undefined> {
-  const target = targetArg(kind, v);
+/** 接入时选的网关账号 (#640 #693): 先验形状与接法, 再验网关属于颁发人, Agent 与账号存在。 */
+export async function checkTarget(core: Core, uid: string, kind: AgentKind, v: unknown, mode?: AgentMode): Promise<CtxGrantTarget | undefined> {
+  const target = targetArg(kind, v, mode);
   if (!target) return target;
   if (!core.l2a.on(CLOUD_AGENT_PLUGIN, uid)) throw new ApiFail(403, "forbidden", "没有云 Agent 网关");
   const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(uid);
@@ -62,12 +66,13 @@ export async function checkTarget(core: Core, uid: string, kind: TokenAgentKind,
   return target;
 }
 
-/** 只验形状 (纯函数, 供不查网关的调用方复用)。 */
-export function targetArg(kind: TokenAgentKind, v: unknown): CtxGrantTarget | undefined {
+/** 只验形状与接法 (纯函数, 供不查网关的调用方复用): 能不能直送看协议接法表 CONNECT_SPECS (#693), 本地 Agent 不行。 */
+export function targetArg(kind: AgentKind, v: unknown, mode?: AgentMode): CtxGrantTarget | undefined {
   if (v === undefined || v === null) return undefined;
+  if (!connectGateway(connectRoute(kind, mode))) throw new ApiFail(400, "bad_request", ERR_TARGET_KIND);
   const t = v as Record<string, unknown>;
   const ok = (x: unknown) => typeof x === "string" && x.trim().length > 0 && x.length <= 128;
-  if (kind !== "cloud-user" || typeof v !== "object" || !ok(t.gateway) || !ok(t.agentId) || (t.accountId !== undefined && !ok(t.accountId))) throw new ApiFail(400, "bad_request", "接入目标要给网关与 Agent");
+  if (typeof v !== "object" || !ok(t.gateway) || !ok(t.agentId) || (t.accountId !== undefined && !ok(t.accountId))) throw new ApiFail(400, "bad_request", ERR_TARGET_SHAPE);
   return { gateway: String(t.gateway).trim(), agentId: String(t.agentId).trim(), ...(t.accountId ? { accountId: String(t.accountId).trim() } : {}) };
 }
 
@@ -118,4 +123,28 @@ export function issuerSeesScope(core: Core, uid: string, scope: CtxScope): boole
     case "workspace":
       return !!core.projects.workspace(scope.id) && (owner || core.projects.isSys(uid) || !!core.projects.workspaceRole(scope.id, uid));
   }
+}
+
+/** 看得到这个群的人 (#723 防泄漏): 候选是全部账号 (有账号表时), 否则主人, 成员与群所在工作区的成员; 逐个按 issuerSees 现算。 */
+function audience(core: Core, channel: string): string[] {
+  const p = core.projects.projectOf(channel);
+  const ws = p ? core.projects.project(p)?.workspace : undefined;
+  const all = core.users.list?.().map((u) => u.id) ?? [core.users.ownerId(), ...core.rooms.members(channel).map((m) => m.member), ...(ws ? core.projects.workspaceMembers(ws).map((m) => m.member) : [])];
+  return [...new Set(all)].filter((u) => issuerSees(core, u, channel));
+}
+
+/** 切点 agent.read.guard 的 core (#723): 单群令牌原样放行; 每个任务群 t 都要满足 t = 目标群, 或目标群没关 "范围 Agent 读本群" 且看得到 t 的人都看得到目标群; 没有任务群 (私下任务) 只拦关了读本群的。 */
+export function readGuardCore(core: Core, x: { grant: CtxGrant; tasks: string[]; rooms: string[] }): { rooms: string[]; denied: { room: string; reason: string }[] } {
+  if (x.grant.scope.kind === "room") return { rooms: x.rooms, denied: [] };
+  const title = (ch: string) => core.chats.chat(ch)?.title || ch;
+  const seers = new Map(x.tasks.map((t) => [t, audience(core, t)]));
+  const rooms: string[] = [];
+  const denied: { room: string; reason: string }[] = [];
+  for (const room of x.rooms) {
+    const off = core.chats.chat(room)?.scopeRead === false;
+    const why = !x.tasks.length ? (off ? ERR_SCOPE_READ_OFF : "") : (x.tasks.map((t) => (t === room ? "" : off ? ERR_SCOPE_READ_OFF : seers.get(t)!.every((u) => issuerSees(core, u, room)) ? "" : scopeLeak(title(t), title(room)))).find(Boolean) ?? "");
+    if (why) denied.push({ room, reason: why });
+    else rooms.push(room);
+  }
+  return { rooms, denied };
 }

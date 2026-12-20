@@ -187,7 +187,7 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
       size="sm"
       title={dm ? DM_PROJECT_NAME : p.name}
       active={current}
-      attrs={{ "data-project": p.id, ...(current ? { "data-aioa-current": "" } : {}) }}
+      attrs={{ "data-project": p.id }}
       media={dm ? <MessageCircle className="size-4 text-muted-foreground" /> : <ProjectFace p={p} size={24} />}
       sub={dm ? undefined : [`${p.chats.length} 个群`, ...tags].join(" · ")}
       arrow={false}
@@ -195,7 +195,7 @@ function ProjectRow({ p, current, starred, badge, enter, leave }: { p: ProjectVi
         n > 0 || current ? (
           <span className="flex items-center gap-1.5">
             {n > 0 && <span className={`min-w-5 rounded-full px-1.5 text-center text-[11px] leading-5 font-medium ${badge.alerts ? "bg-brand text-brand-foreground" : "bg-muted text-muted-foreground"}`}>{n > MAX_BADGE ? `${MAX_BADGE}+` : n}</span>}
-            {current && <Check className="aioa-current-mark size-4" aria-label="当前项目" />}
+            {current && <Check className="size-4" aria-label="当前项目" />}
           </span>
         ) : undefined
       }

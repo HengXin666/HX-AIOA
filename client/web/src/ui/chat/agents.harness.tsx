@@ -10,7 +10,11 @@ import { Conversation } from "../Conversation";
 import { InspectorPane } from "../Inspector";
 import InfoPage from "./info/InfoPage";
 import { BotManage } from "./info/BotManage";
+import { AgentPage } from "./AgentPage";
 import { mockApi, mockAvatar, mockSignIn } from "../dev/harness";
+import { AGENT_CHAT_SESSION, agentChatMock } from "./agent-chat-mock";
+import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
+import RAW_FX from "../../../../../protocol/fixtures/feed/raw-off.json";
 
 // ?mock=agents (#586 #590 #641 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌; 恒心的 Hark 接了网关账号 (行下次行带 网关 / Agent 名, 管理弹层有 接的账号 与 回复归档到群)
 // open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听; manage 自动打开恒心的 Hark 的管理弹层
@@ -21,6 +25,22 @@ const MEMBER = q.get("as") === "member";
 const IDLE = q.has("idle");
 // work=working|failed|timeout (#681): 恒心的 Hark (桥接) 的工作状态, 同时小明的 Claude Code (读写模式) 在处理
 const WORK = q.get("work");
+// feed=off (#710): 恒心的 Hark 关了 "回复按信息流展示"; poll=settings 打开定时巡群 Codex 早报的设置页, pollfeed=off 时它关了同一个开关
+const FEED_OFF = q.get("feed") === "off";
+const POLL_SETTINGS = q.get("poll") === "settings";
+const POLL_FEED_OFF = q.get("pollfeed") === "off";
+// face (#711): 恒心的 Hark 由接入人设了头像, 消息, @ 候选, 右栏, 群资料都画这张; at: 打开后在输入框敲一个 @ 弹出候选
+const FACE_ID = q.has("face") ? "av_agent_hark" : undefined;
+const AT = q.has("at");
+// turn (#711): 恒心的 Hark 回一张回合卡 (已完成), 卡头头像与别处同一张
+const TURN = q.has("turn");
+// rawfeed=1 (#710): 两个 Agent 都关了 "回复按信息流展示" 之后的新回复: 恒心的 Hark 的回合卡里留着代码块原文, Codex 早报那条正文是推送的原文 (protocol/fixtures/feed/raw-off.json, 安卓截图同一份)
+const RAW = q.get("rawfeed") === "1";
+// noface (#757): 群里的人都没设头像, 截图对照真人画人形, 没头像的 Agent 画内置二次元头像
+const NOFACE = q.has("noface");
+const USER_FACE = "av_u";
+// chat=busy: 恒心的 Hark 的网关账号在干活, 点右栏它那一行看临时对话里输入框上方的工作状态行 (agent-chat-mock.ts)
+const CHAT_BUSY = q.get("chat") === "busy";
 const OWNER = MOCK_USERS[0]!;
 const ME = MOCK_USERS[MEMBER ? 2 : 0]!;
 const MIN = 60_000;
@@ -29,10 +49,10 @@ const CHAT_SEG = "/chats/";
 const ctxSrc = (id: string, name: string, kind?: string) => ({ type: "ctx", id, name, ...(kind ? { kind } : {}) });
 
 const BOTS: CtxChatBot[] = [
-  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark" }, archive: true, mode: "bridge" },
-  { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
-  { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
-  { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
+  { id: "ctx:ctx_hk1", name: "恒心的 Hark", label: "Hark", kind: "cloud-user", face: { ...(FACE_ID ? { avatar: FACE_ID } : {}), product: "hark" }, product: "hark", issuer: { id: OWNER.id, name: "恒心" }, canMention: true, joined: true, target: { gateway: "gw_hark", agentId: "agent_hark", accountId: "acc_hark", ...(CHAT_BUSY ? { projectId: AGENT_CHAT_SESSION } : {}) }, archive: true, ...(FEED_OFF ? { feed: false } : {}), mode: "bridge", ...(MEMBER ? {} : { canEdit: true }) },
+  { id: "ctx:ctx_hk2", name: "小红的 Hark 2", label: "Hark 2", kind: "cloud-user", face: { product: "hark" }, product: "hark", issuer: { id: "u_xh", name: "小红" }, canMention: true, joined: true },
+  { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
+  { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
 ];
 // 网关与工作区 (#641): 管理弹层按 target.gateway / agentId 解析 "接的账号"; 改归档开关时回 grant
 const GATEWAYS = [{ id: "gw_hark", name: "家里", base: "https://hark.example", at: MOCK_NOW }];
@@ -53,7 +73,7 @@ const GRANT = {
   archive: BOTS[0]!.archive,
 };
 // 定时巡群的云 Agent (群密钥) 一个, 群资料里与外接令牌的合在一段 (#591)
-const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN };
+const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN, ...(POLL_FEED_OFF ? { feed: false } : {}) };
 const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel !== CH ? c : MEMBER ? { ...c, role: "member" } : { ...c, role: "owner", agents: [POLL] }));
 const MEMBERS: RoomMember[] = MOCK_USERS.slice(0, 6).map((u, i) => ({ id: u.id, name: u.name, display: u.display, role: i === 0 ? "owner" : "member", joined: MOCK_NOW, avatar: u.avatar }));
 let seq = 200;
@@ -66,6 +86,22 @@ const MESSAGES = [
   ev(ctxSrc("ctx:ctx_xy01", "小雨的 Gemini", "local"), "测试用例跑完了, 两条按时钟的跳过", 10),
   ev(ctxSrc("ctx:ctx_old", "老周的助手"), "上周的构建日志我归档了 (这把令牌已结束)", 8),
 ];
+if (TURN) {
+  const x = (TURN_FX as { name: string; quote: string; card: { face: { title: string } } }[]).find((t) => t.name !== "going") ?? (TURN_FX as { card: { face: { title: string } } }[])[0]!;
+  const e = ev(ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user"), x.card.face.title, 2);
+  MESSAGES.push({ ...e, data: { ...e.data, card: x.card } } as typeof e);
+}
+
+if (RAW) {
+  const done = (TURN_FX as { name: string; card: { face: Record<string, unknown> } }[]).find((t) => t.name === "done")!;
+  MESSAGES.push(ev({ type: "user", id: `user:${OWNER.id}`, name: OWNER.display ?? OWNER.name }, RAW_FX.ask, 6));
+  const t = ev(ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user"), RAW_FX.ask, 5);
+  const at = MOCK_NOW - 5 * MIN;
+  const card = { state: "done", parts: [{ type: "markdown", text: RAW_FX.reply, at }], face: { ...done.card.face, title: RAW_FX.ask.replace(`@${BOTS[0]!.name} `, ""), at, end: at + MIN, upd: at + MIN, facts: [{ label: "文字", value: "1 段" }, { label: "用时", value: "1 分" }] } };
+  MESSAGES.push({ ...t, data: { ...t.data, card } } as typeof t);
+  const p = ev({ type: "agent", id: POLL.sourceId, name: POLL.name }, RAW_FX.pollTitle, 2);
+  MESSAGES.push({ ...p, data: { ...p.data, summary: RAW_FX.poll } } as typeof p);
+}
 
 mockApi(ME, (path, init) => {
   if (path === PATH_CHATS) return { chats: CHATS };
@@ -73,17 +109,27 @@ mockApi(ME, (path, init) => {
   if (path === PATH_SETTINGS) return { settings: {} };
   if (path === PATH_FAVORITES) return { favorites: [] };
   if (path === PATH_CLOUD_AGENT_GATEWAYS) return { gateways: GATEWAYS };
+  const busy = CHAT_BUSY ? agentChatMock(path) : undefined;
+  if (busy) return busy;
   if (path === PATH_CLOUD_AGENT_WORKSPACE.replace("{id}", "gw_hark")) return WORKSPACE;
   if (path === PATH_CLOUD_AGENT_QUOTA.replace("{id}", "gw_hark")) return { accounts: [{ accountId: "acc_hark", meters: [{ id: "daily", label: "今日额度", used: 20, limit: 100, unit: "token", percent: 20 }] }], totals: [] };
+  // 右栏行菜单 移出群 (#773): 吊销令牌
+  if (path.startsWith(PATH_CTX_GRANT.replace("{id}", "")) && init?.method === "DELETE") return {};
+  // 桥接 Agent 重置 (#811): 等一会儿再回, 看得到确认键转圈
+  if (path === `${PATH_CTX_GRANT.replace("{id}", GRANT.id)}/reset` && init?.method === "POST") return new Promise((r) => setTimeout(() => r({ grant: { ...GRANT, target: { ...GRANT.target, projectId: "p_new" } } }), 1500));
   if (path === PATH_CTX_GRANT.replace("{id}", GRANT.id) && init?.method === "PATCH") {
     const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean };
     return { grant: { ...GRANT, ...p } };
   }
-  if (path.startsWith(AVATAR_BASE)) return mockAvatar(decodeURIComponent(path.slice(AVATAR_BASE.length)));
+  if (path.startsWith(AVATAR_BASE)) {
+    const id = decodeURIComponent(path.slice(AVATAR_BASE.length));
+    return NOFACE && id.startsWith(USER_FACE) ? undefined : mockAvatar(id);
+  }
   const at = path.indexOf(CHAT_SEG);
   if (at < 0) return undefined;
   const tail = path.slice(at + CHAT_SEG.length).split("/").slice(1).join("/");
   if (tail === "members") return { members: MEMBERS };
+  if (tail === `agents/${POLL.keyId}` && init?.method === "PATCH") return { agent: { ...POLL, ...(JSON.parse(String(init.body ?? "{}")) as object) } };
   if (tail === "presence") return { online: [MOCK_USERS[1]!.id], seen: {} };
   if (tail === "ctx") return { bots: BOTS, polls: [{ name: POLL.name, sourceId: POLL.sourceId }] };
   if (tail === "messages") return { messages: MESSAGES, head: seq };
@@ -107,6 +153,7 @@ function Page() {
         <InspectorPane channel={CH} onClose={() => undefined} />
       )}
       {page === "agents" && manage && <BotManage channel={CH} bot={BOTS[0]!} onClose={() => setManage(false)} />}
+      {POLL_SETTINGS && <AgentPage channel={CH} sourceId={POLL.sourceId} tab="settings" onClose={() => undefined} />}
     </div>
   );
 }
@@ -119,7 +166,16 @@ function workTyping(): PresenceEntry[] {
   if (WORK === "failed") return [{ ...hark, until: now + CTX_WORK_SHOW_MS, work: { state: "failed", reason: bridgeFailReason("replyFail", "超过 30 分钟仍未回完") } }];
   // 超时: 截止已过, 客户端按 due 自己翻
   const due = WORK === "timeout" ? now - MIN : now + CTX_BRIDGE_TIMEOUT_MS;
-  return [{ ...hark, until: due + CTX_WORK_SHOW_MS, work: { state: "working", due } }, ...(WORK === "working" ? [local] : [])];
+  return [{ ...hark, until: due + CTX_WORK_SHOW_MS, work: { state: "working", due, live: "正在执行 读取群文件" } }, ...(WORK === "working" ? [local] : [])];
+}
+
+function typeAt(): void {
+  const box = document.querySelector("textarea");
+  if (!box) return;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "@");
+  box.setSelectionRange(1, 1);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.focus();
 }
 
 export default function AgentsHarness() {
@@ -132,6 +188,7 @@ export default function AgentsHarness() {
       await chats.loadChats();
       if (!IDLE) link.frames.emit({ t: "presence", channel: CH, listening: [{ id: POLL.keyId, name: POLL.name }], typing: workTyping() });
       setReady(true);
+      if (AT) setTimeout(typeAt, 1200);
     });
   }, []);
   return <div className="h-screen w-full bg-background">{ready && <Page />}</div>;

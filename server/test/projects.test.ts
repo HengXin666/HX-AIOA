@@ -84,21 +84,21 @@ test("effectiveNotify: 显式 default 盖住上一级, 没设跟上一级", () =
   assert.equal(effectiveNotify("all", undefined, false), "all");
 });
 
-test("notifyOf: 免打扰时 @ 我与 @全体仍推, 其余不推", () => {
+test("notifyOf: 免打扰时什么都不推, @ 我与 @全体也不推", () => {
   const muted = { modes: { "1": "mute" as const } };
-  assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["me"] }, me, muted), true);
-  assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["all"] }, me, muted), true);
+  assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["me"] }, me, muted), false);
+  assert.equal(notifyOf({ channel: "1", by: "b", mentions: ["all"] }, me, muted), false);
   assert.equal(notifyOf({ channel: "1", by: "b" }, me, muted), false);
   assert.equal(notifyOf({ channel: "1", src: "src-bot" }, me, muted), false);
 });
 
-test("notifyOf: 单聊没免打扰每条都推; 免打扰只有 @ 我与 @全体推; 自己发的不推", () => {
+test("notifyOf: 单聊没免打扰每条都推; 免打扰 @ 我与 @全体也不推; 自己发的不推", () => {
   const dm = "dm:b:me";
   const muted = { modes: { [dm]: "mute" as const } };
   assert.equal(notifyOf({ channel: dm, by: "b" }, me, none), true);
   assert.equal(notifyOf({ channel: dm, by: "b" }, me, muted), false);
-  assert.equal(notifyOf({ channel: dm, by: "b", mentions: ["me"] }, me, muted), true);
-  assert.equal(notifyOf({ channel: dm, by: "b", mentions: ["all"] }, me, muted), true);
+  assert.equal(notifyOf({ channel: dm, by: "b", mentions: ["me"] }, me, muted), false);
+  assert.equal(notifyOf({ channel: dm, by: "b", mentions: ["all"] }, me, muted), false);
   assert.equal(notifyOf({ channel: dm, by: "me" }, me, none), false);
   assert.equal(notifyOf({ channel: dm, by: "me" }, me, { all: true, modes: {} }), false);
 });

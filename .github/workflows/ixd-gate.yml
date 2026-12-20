@@ -5,7 +5,7 @@ name: ixd-gate
 # pull_request_review 跑的是 PR 分支上的本文件: 改了本文件或新增 workflow 的 PR 能自己写出 ixd-gate 状态, 这类 PR 由评审看
 on:
   pull_request_target:
-    types: [opened, edited, synchronize, reopened, ready_for_review]
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
   pull_request_review:
     types: [submitted, edited, dismissed]
   issue_comment:

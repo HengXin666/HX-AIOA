@@ -1,3 +1,7 @@
+{{#if taskPart}}
+{{taskPart}}
+
+{{/if}}
 ## 令牌权限
 你以 "{{name}}" 的身份帮我做事, 怎么做按你自己的判断。下面是这把令牌给你接上的持久工具 (HX-AIOA {{scope}}, {{base}}); 本页含令牌, 留给你自己用。
 {{#if workspace}}

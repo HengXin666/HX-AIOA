@@ -2,7 +2,9 @@ import { cloudQuotaDue, type CloudAccountQuota } from "@hx-aioa/protocol";
 import { useEffect, useRef, useState } from "react";
 import * as ca from "../../core/cloud-agent";
 import { CA_QUOTA_CONCURRENCY, CA_QUOTA_POLL_MS } from "./constants";
-import { onQuotaStale, quotaKey, readCache, saveEntry, type QuotaEntry } from "./quotaBus";
+import { onQuotaStale, quotaKey, readCache, reasonOf, saveEntry, type QuotaEntry } from "./quotaBus";
+
+export { cleanQuotaCache, quotaWhy } from "./quotaBus";
 
 // 额度按账号逐个取 (#187): 账号列表先出, 额度再按侧栏顺序两个两个补上, 不再一次打全部账号。
 // 云端查一次额度要经该账号的代理打上游, 一次并发几十个既慢又容易被上游拒 (403)。
@@ -35,8 +37,8 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
   orderRef.current = order;
   const inflight = useRef(new Set<string>());
 
-  const put = (id: string, q: CloudAccountQuota | null) => {
-    const e = saveEntry(gw, id, q);
+  const put = (id: string, q: CloudAccountQuota | null, why?: string) => {
+    const e = saveEntry(gw, id, q, why);
     setCache((m) => ({ ...m, [id]: e }));
   };
 
@@ -45,8 +47,8 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
     inflight.current.add(id);
     try {
       put(id, await ca.caAccountQuota(gw, id));
-    } catch {
-      put(id, null);
+    } catch (e) {
+      put(id, null, reasonOf(e));
     } finally {
       inflight.current.delete(id);
     }
@@ -96,7 +98,8 @@ export function useQuotaQueue(gw: string, order: string[], picked: string, visib
   }, [gw, picked, visible]);
 
   const quotas: Record<string, CloudAccountQuota | null> = Object.fromEntries(Object.entries(cache).map(([k, v]) => [k, v.q]));
-  return { quotas, refresh: (id: string) => void fetchOne(id) };
+  const whys: Record<string, string | undefined> = Object.fromEntries(Object.entries(cache).map(([k, v]) => [k, v.why]));
+  return { quotas, whys, refresh: (id: string) => void fetchOne(id) };
 }
 
 export type QuotaKey = { gw: string; id: string };
@@ -127,14 +130,16 @@ export function useAccountQuotas(keys: readonly QuotaKey[], picked?: QuotaKey, w
     if (inflight.current.has(key)) return;
     inflight.current.add(key);
     let q: CloudAccountQuota | null = null;
+    let why: string | undefined;
     try {
       q = await ca.caAccountQuota(k.gw, k.id);
-    } catch {
+    } catch (err) {
       q = null;
+      why = reasonOf(err);
     } finally {
       inflight.current.delete(key);
     }
-    const e = saveEntry(k.gw, k.id, q);
+    const e = saveEntry(k.gw, k.id, q, why);
     if (mounted.current) setCache((m) => ({ ...m, [key]: e }));
   };
   const on = useRef(true);

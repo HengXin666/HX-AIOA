@@ -61,25 +61,21 @@ export async function rearm(store: WatchStore<{ id: string; next: number }>, ctx
 export const TIMER_FOLLOW = "cloud-agent:follow";
 const MIN = 60 * SEC;
 const QUOTE_MAX = 80;
-// 发出后按年龄退避 (不到 1 分钟每 10 秒, 3 分钟内每 20 秒, 10 分钟内每 30 秒, 之后每分钟)
-const FOLLOW_STEPS: readonly (readonly [number, number])[] = [
-  [MIN, 10 * SEC],
-  [3 * MIN, 20 * SEC],
-  [10 * MIN, 30 * SEC],
-];
 export const FOLLOW_MAX_MS = 30 * MIN;
 export const FOLLOW_AFTER_DONE_MS = 10 * MIN;
+export const FOLLOW_STALE_MS = 5 * MIN;
 const TOO_LONG = "超过 30 分钟还没回完";
 
 export type RunRow = NonNullable<ReturnType<CloudAgentService["sentOf"]>>;
 export type HookSignal = { status: "done" | "error" | "interrupted"; error?: string; messageId?: string; preview?: string };
 
 // 切点 hengxin666.cloud-agent.run.follow 的 core: 实现 (#685): 下次跟进的时刻, 不再跟返回 undefined
+// 跟进只在开着回调时有: 回调前等推送, 每 5 分钟兜底查一次 (回调投递丢了时接住); 网关只回调首条回复, 落定后每分钟取一次接住后续消息, 10 分钟停
 export function followNext(run: Pick<RunRow, "at" | "status" | "done_at">, now: number): number | undefined {
-  const age = now - run.at;
-  if (age >= FOLLOW_MAX_MS) return undefined;
-  if (run.status !== "running" && (run.done_at ?? now) + FOLLOW_AFTER_DONE_MS <= now) return undefined;
-  return now + (FOLLOW_STEPS.find(([a]) => age < a)?.[1] ?? MIN);
+  if (now - run.at >= FOLLOW_MAX_MS) return undefined;
+  if (run.status === "running") return Math.min(now + FOLLOW_STALE_MS, run.at + FOLLOW_MAX_MS);
+  if ((run.done_at ?? now) + FOLLOW_AFTER_DONE_MS <= now) return undefined;
+  return now + MIN;
 }
 
 const sameCard = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

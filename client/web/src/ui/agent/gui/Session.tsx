@@ -3,7 +3,7 @@ import { LiveDot } from "@hx/ui/effects/live-dot";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
-import { ChevronRight, CircleAlert, Folder, Gauge, MessagesSquare, PanelRight, RotateCcw, Rows3 } from "lucide-react";
+import { ChevronRight, CircleAlert, Folder, Gauge, MessageSquareText, PanelRight, RotateCcw, Rows3 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { kitToast } from "../../kit/feedback";
 import { PAGE_TURNS, TXT_AUTH_FAIL, TXT_NO_ROUTE, TXT_SEND_FAIL, TXT_UNPAIRED } from "../../../agentgui/constants";
@@ -48,7 +48,7 @@ type Tab = "chat" | "trajectory" | "context";
 // 正文 markdown: 单个换行照写的显示 (t3code 同)
 const MD = { remarkPlugins: [remarkSoftBreaks] };
 const TABS: { value: Tab; label: string; icon: ReactNode }[] = [
-  { value: "chat", label: "对话", icon: <MessagesSquare className="size-3.5" /> },
+  { value: "chat", label: "对话", icon: <MessageSquareText className="size-3.5" /> },
   { value: "trajectory", label: "轨迹", icon: <Rows3 className="size-3.5" /> },
   { value: "context", label: "上下文", icon: <Gauge className="size-3.5" /> },
 ];

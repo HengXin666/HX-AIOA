@@ -4,10 +4,10 @@ import { SidebarMenuButton, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSub
 import { Bot, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { href } from "../../app/router";
-import { useChatBots, useFeatured } from "../../core/ctx";
+import { useChatBots } from "../../core/ctx";
 import { AgentChat } from "../chat/MentionDelivery";
-import { botBrand } from "../chat/connect/connect-model";
-import { KIT_DOT, KitAvatar } from "../kit";
+import { AgentFaceView } from "../chat/AgentFace";
+import { KIT_DOT } from "../kit";
 
 type Open = { bot?: CtxChatBot; name: string };
 
@@ -43,7 +43,6 @@ export function TopicTree({ channel, nodes, open, onToggle }: { channel: string;
 /** 展开后才读本群的 Agent 名单 (头像品牌与临时对话要它)。 */
 function Topics({ channel, nodes, onOpen }: { channel: string; nodes: TopicNode[]; onOpen: (o: Open) => void }) {
   const bots = useChatBots(channel) ?? [];
-  const featured = useFeatured(channel);
   return (
     <ul className="flex flex-col gap-0.5">
       {nodes.map((t) => (
@@ -68,7 +67,7 @@ function Topics({ channel, nodes, onOpen }: { channel: string; nodes: TopicNode[
                     }}
                   >
                     <span className="relative shrink-0">
-                      <KitAvatar face={{ kind: "agent", brand: bot ? botBrand(bot.product, bot.kind, featured) : a.name }} name={a.name} size="xs" />
+                      <AgentFaceView face={bot?.face} name={a.name} size="xs" seed={bot?.id ?? a.name} />
                       <span aria-hidden className="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-2 ring-sidebar" style={{ background: KIT_DOT[a.tone] }} />
                     </span>
                     <span className="flex min-w-0 flex-col leading-tight">

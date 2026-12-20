@@ -1,42 +1,58 @@
-import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, CONNECT_TARGET_GATEWAY, CONNECT_TARGET_GO, CONNECT_JOIN, CONNECT_JOINING, connectTargetName, CONNECT_TARGET_MANAGE, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetSections, CONNECT_TARGET_NONE, CONNECT_TARGET_PICK, connectTargetDefault, connectTargetsOf, connectTargetStatus, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type OnboardResult } from "@hx-aioa/protocol";
+import { connectProgress, CONNECT_RETRY, CONNECT_ROTATE_RETRY, CONNECT_ROTATING, connectRetryOf, AGENT_FAMILY_LABEL, AGENT_KINDS, CLOUD_MODE_TAB, CLOUD_MODES, CONNECT_WORKSPACE_DEFAULT, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_CHAT_WORKSPACE, PATH_CTX_GRANTS, AGENT_NAME_TAKEN, connectNoteIsLimit, connectNoteOf, connectWorkspaceOf, offersWorkspace, connectSendLabel, CONNECT_WAIT, CONNECT_WAIT_NOTE, connectJoinedText, CONNECT_JOINING, connectTargetName, CLOUD_AGENT_PLUGIN, connectTargetPath, connectTargetDefault, navHref, type ConnectTarget, workspaceIssueError, type ChatWorkspace, type ConnectWorkspace as WorkspaceState, agentBaseName, agentNameError, agentNameTaken, connectPollBody, roomAgentNames, connectTokenBody, defaultAgentName, connectGateway, connectRoute, connectTaskOf, connectViaDefault, pickTemplate as pickTpl, templatesFor, templateValues, CONNECT_VIA_COPY_NOTE, CONNECT_VIA_LABEL, CONNECT_VIA_TEXT, CONNECT_VIAS, type AgentFeatured, type AgentJoinedFrame, type AgentKind, type AgentMode, type AgentProduct, type CloudMode, type CloudProduct, type ConnectValues, type ConnectVia, type CtxGrant, type OnboardResult, connectPlaceOf, connectTopicValues, type ConnectPlace, type ConnectTopic } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Field } from "@hx/ui/ui/field";
-import { Input } from "@hx/ui/ui/input";
 import { Textarea } from "@hx/ui/ui/textarea";
 import { Spin } from "@hx/ui/ui/spin";
-import { CircleCheck, Cloud, MessageSquare, Search, SquareTerminal } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { CircleCheck, MessageSquare, SquareTerminal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, fill } from "../../../core/auth";
 import { chats } from "../../../core/chats";
-import { caAccounts, caGateways, caRotateProxy, caWorkspace } from "../../../core/cloud-agent";
-import { openTarget } from "../../../core/nav";
-import { ConnectLive, ConnectProgress, StatusAvatar, connectQuota, quotaKeyOf } from "./ConnectLive";
-import { useAccountQuotas, type QuotaKey } from "../../cloudagent/quotaQueue";
-import { ctx, useChatBots, useFeatured } from "../../../core/ctx";
+import { caRotateProxy } from "../../../core/cloud-agent";
+import { ConnectLive, ConnectProgress } from "./ConnectLive";
+import { TargetPick, useCloudTargets } from "./ConnectTargets";
+import { ctx, useChatBots, useFeatured, useTemplates } from "../../../core/ctx";
+import { ConnectTemplates, TemplateSample } from "./ConnectTemplates";
 import { link } from "../../../core/link";
 import { oneTime } from "../../../core/onboard-cache";
-import { KitAvatar, KitChips, KitLoading, KitNotice, KitOverlay, KitQuiet, KitRow, KitRowGroup, KitSegment, KitTabs } from "../../kit";
+import { KitAvatar, KitChips, KitNotice, KitOverlay, KitSegment, KitTabs } from "../../kit";
 import { KitCopy } from "../../kit/feedback";
 import { CONNECT_AGENT } from "../agent-kinds";
-import { ConnectSettings, ConnectWorkspace } from "./ConnectSettings";
-import { FAMILIES, MAKE, POLL_HINT, POLL_TASK, PRODUCT_PICK, credOf, kindOf, kindOfSlot, productBrand, productOfSlot, productTags, slotOf, unused, type Cred, type Family, type Slot } from "./connect-model";
+import { ConnectSettings, ConnectWorkspace, PushKey } from "./ConnectSettings";
+import { useProjects } from "../../../core/projects";
+import { FAMILIES, MAKE, PRODUCT_PICK, credOf, kindOf, kindOfSlot, pollLive, productBrand, productOfSlot, productTags, slotOf, tokenLive, unused, type Cred, type Family, type LiveGrant, type Slot } from "./connect-model";
 
-export type ConnectStart = { family: Family; mode?: CloudMode; product?: AgentProduct; task?: string };
+export type ConnectStart = { family: Family; push?: boolean; mode?: CloudMode; product?: AgentProduct; task?: string; via?: ConnectVia; values?: ConnectValues; template?: string };
 const TAG_PX = 18;
+// 第三块 (#745): 消息推送, 与 云 Agent | 本地 Agent 并列
+const PUSH_TAB = "push";
 
-type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget };
-async function issue(channel: string, slot: Slot, { name, task, values, workspace, target }: Ask): Promise<Cred> {
+type Ask = { name: string; task: string; values: ConnectValues; workspace: boolean; target?: ConnectTarget; place: ConnectPlace };
+async function issue(channel: string, slot: Slot, { name, task, values, workspace, target, place }: Ask): Promise<Cred> {
   const kind = kindOfSlot(slot);
   const product = productOfSlot(slot);
   if (kind === "cloud-poll") {
-    const r = await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(connectPollBody(channel, name, task, product as CloudProduct, values)) });
+    const r = await api<OnboardResult>(fill(PATH_CHAT_AGENTS, channel), { method: "POST", body: JSON.stringify(connectPollBody(channel, name, task, product as CloudProduct, values, target?.target)) });
     oneTime.put(r.agent.sourceId, r);
-    return { slot, ref: r.agent.keyId, line: r.prompt, copied: false };
+    // 服务端已经网关直送整段接入语 (#693): 同用户触发, 不给那一句话, 直接看进度
+    const live = r.delivered ? pollLive(r.agent) : undefined;
+    return { slot, ref: r.agent.keyId, line: live ? "" : r.prompt, copied: !!live, ...(live ? { target: live.target, grant: live } : {}) };
   }
-  const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target));
+  const r = await ctx.issue(connectTokenBody(kind, channel, name, product, values, workspace, target?.target, place));
   // 服务端已经网关送到 (#645): 不给那一句话, 直接等接入
-  return { slot, ref: r.grant.id, line: r.delivered ? "" : r.prompt, copied: !!r.delivered, ...(r.delivered && r.grant.target ? { target: r.grant.target, grant: r.grant } : {}) };
+  const live = r.delivered ? tokenLive(r.grant) : undefined;
+  return { slot, ref: r.grant.id, line: live ? "" : r.prompt, copied: !!live, ...(live ? { target: live.target, grant: live } : {}) };
 }
+
+/** 接入进度重读 (#653 #693): 外接令牌读授权列表, 定时巡群读群资料里的这个 Agent (服务端改了会同步过来)。 */
+const reloadLive = (channel: string, c: Cred) => async (): Promise<LiveGrant | undefined> => {
+  if (kindOfSlot(c.slot) === "cloud-poll") {
+    const a = chats.meta(channel)?.agents?.find((x) => x.keyId === c.ref);
+    return a ? pollLive(a) : undefined;
+  }
+  const r = await api<{ grants: CtxGrant[] }>(PATH_CTX_GRANTS);
+  const g = r.grants.find((x) => x.id === c.ref);
+  return g ? tokenLive(g) : undefined;
+};
 
 // 生成了却没复制的凭据, 关窗或换格时收回, 不留没人用的令牌或 Agent
 const drop = (channel: string, c: Cred) => (kindOfSlot(c.slot) === "cloud-poll" ? api(fill(PATH_CHAT_AGENT, channel, c.ref), { method: "DELETE" }) : ctx.revoke(c.ref));
@@ -67,15 +83,16 @@ const tagsOf = (f: Family, featured: AgentFeatured): { value: AgentProduct; labe
  * 会话输入卡 + 或群成员的 + → 接入 Agent (#534 #565 #571 #586, 主人: "接入的时候你也没有这个名称给我选择 ... 权限的话, 你就在更多或者高级设置里面展开嘛, 也是在这个弹窗里面"):
  * 顶部 云 Agent | 本地 Agent; 点产品后给名称 (预填产品名, 避开重名) 与默认收起的高级设置, 定时巡群再写每轮任务; 点 生成一句话 才颁发, 复制后等接入。start: 截图入口预选。
  */
-export function AgentConnect({ channel, onClose, canPoll, start }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart }) {
+export function AgentConnect({ channel, onClose, canPoll, start, topic }: { channel: string; onClose: () => void; canPoll: boolean; start?: ConnectStart; topic?: ConnectTopic }) {
   const [family, setFamily] = useState<Family>(start?.family ?? "cloud");
+  const [push, setPush] = useState(!!start?.push);
   const [mode, setMode] = useState<CloudMode>(start?.mode ?? "user");
   // 两个 tab 各记各点的产品, 换 tab 回来还在
   const [picked, setPicked] = useState<Partial<Record<Family, AgentProduct>>>(start?.product ? { [start.family]: start.product } : {});
   const [task, setTask] = useState(start?.task ?? "");
   // 名称按格记 (没改过就是默认名), 高级设置按种类记
   const [names, setNames] = useState<Partial<Record<Slot, string>>>({});
-  const [values, setValues] = useState<Partial<Record<AgentKind, ConnectValues>>>({});
+  const [values, setValues] = useState<Partial<Record<AgentKind, ConnectValues>>>(start?.values ? { [kindOf(start.family, start.mode ?? "user")]: start.values } : {});
   const [creds, setCreds] = useState<Partial<Record<Slot, Cred>>>({});
   const [busy, setBusy] = useState<Slot | null>(null);
   const [err, setErr] = useState("");
@@ -89,12 +106,19 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const [rejected, setRejected] = useState<string[]>([]);
   // 同时接入工作区: 默认开, 只有用户触发的云 Agent 且群有映射时出这一行
   const [wsOn, setWsOn] = useState(CONNECT_WORKSPACE_DEFAULT);
-  const targets = useCloudTargets();
+  const [targets, targetEdit] = useCloudTargets();
   const [tpick, setTpick] = useState<string | null>(null);
+  // 怎么交给它 (#693): 没选过时有候选账号就直接发送, 否则复制
+  const [via, setVia] = useState<ConnectVia | null>(start?.via ?? null);
   const [ws, reloadWs] = useWorkspace(channel);
   const bots = useChatBots(channel);
   const featured = useFeatured(channel);
+  const templates = useTemplates(channel);
+  // 选中的任务模板 (#705): 只认这种 Agent 能用的, 换种类后不适用就当没选; draft 是换成模板前自己写的
+  const [tpl, setTpl] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   const kind = kindOf(family, canPoll ? mode : "user");
+  const roomTitle = chats.meta(channel)?.title ?? "";
   const product = picked[family] ?? null;
   const slot = slotOf(kind, product);
   const cred = slot ? creds[slot] : undefined;
@@ -104,9 +128,21 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
   const typed = slot ? names[slot] : undefined;
   const base = slot ? (typed ?? defaultAgentName(agentBaseName(kind, product ?? undefined), room)) : "";
   const inRoom = [...room.filter((n) => !agentNameTaken(n, issued)), ...rejected];
-  const opts = values[kind] ?? {};
-  // 接哪个账号 (#640): 只给用户触发; 没手动选时按同名默认
-  const tlist = kind === "cloud-user" ? (targets ?? []) : [];
+  // 范围 (#723) 只列这个群所在的域, 项目与工作区; 从议题里打开时多 本议题 并默认选它 (#844)
+  const { view } = useProjects();
+  const place = useMemo<ConnectPlace>(() => ({ ...connectPlaceOf(view, channel), ...(topic ? { topic } : {}) }), [view, channel, topic]);
+  const opts = values[kind] ?? connectTopicValues(place);
+  // 接法表 (#693): 能直送的接法给接哪个账号; 任务框与模板只有定时巡群有 (#779), 本地与用户触发接入后在群里 @ 它派活
+  const route = connectRoute(kind, opts.mode?.[0] as AgentMode | undefined);
+  const direct = connectGateway(route);
+  const taskField = connectTaskOf(route);
+  const fits = taskField && templates.list ? templatesFor(templates.list, kind) : undefined;
+  const tplNow = fits?.some((t) => t.id === tpl) ? tpl : null;
+  const chosen = fits?.find((t) => t.id === tplNow);
+  const all = direct ? (targets ?? []) : [];
+  const viaNow = via ?? connectViaDefault(route, all.length);
+  // 接哪个账号 (#640): 选了直接发送才有; 没手动选时按同名默认
+  const tlist = viaNow === "send" ? all : [];
   const tval = tpick ?? connectTargetDefault(tlist, base);
   const target = tlist.find((t) => t.value === tval);
   // 选了账号 (#645): 名称默认跟账号名, 主人改过就用他的
@@ -127,7 +163,7 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     // 默认名定下来, 颁发后自己那把令牌不再把它挤成 "Hark 2"
     const wasTyped = names[s] !== undefined;
     setNames((m) => ({ ...m, [s]: name.trim() }));
-    issue(channel, s, { name, task, values: opts, workspace: withWs, ...(target ? { target } : {}) }).then(
+    issue(channel, s, { name, task, values: opts, workspace: withWs, place, ...(target ? { target } : {}) }).then(
       (c) => {
         setIssued((l) => [...l, name.trim()]);
         if (live.current.slot === s) setCreds((m) => ({ ...m, [s]: c }));
@@ -184,8 +220,26 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     apply();
   };
   const locked = !!cred?.copied || busy === slot;
+  // 选模板 (协议 pickTemplate): 任务框填节奏与每轮原话, 自己写的存进 draft, 选回 自己写 换回; 按它切干活方式
+  const pickTemplate = (id: string | null) =>
+    edit(() => {
+      const s = pickTpl({ id: tplNow, task, draft }, fits ?? [], id, kind, roomTitle);
+      setTpl(s.id);
+      setTask(s.task);
+      setDraft(s.draft);
+      const t = fits?.find((x) => x.id === s.id);
+      if (t) setValues((m) => ({ ...m, [kind]: templateValues(t, kind, m[kind]) }));
+    });
+  // 截图入口预选模板: 模板读到后选一次
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !start?.template || !fits?.length || !slot) return;
+    seeded.current = true;
+    pickTemplate(start.template);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fits, slot]);
   // 映射读到前用户触发先不能生成, 免得按没有映射发出去
-  const ready = !!slot && !agentNameError(name, inRoom) && (kind !== "cloud-poll" || !!task.trim()) && (kind !== "cloud-user" || (ws !== null && targets !== null && (tlist.length === 0 || !!target)));
+  const ready = !!slot && !agentNameError(name, inRoom) && (!taskField?.required || !!task.trim()) && (kind !== "cloud-user" || ws !== null) && (!direct || (targets !== null && (tlist.length === 0 || !!target)));
 
   const rotateRetry = async () => {
     const t = target?.target;
@@ -220,9 +274,12 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       ) : null}
       {err && <KitNotice tone="danger">{err}</KitNotice>}
       {cred?.copied && !cred.target && (
-        <div className="flex items-center justify-center gap-3 py-6 text-sm text-muted-foreground" role="status" data-connect-wait="">
-          <Spin size="md" />
-          正在等待接入
+        <div className="flex flex-col items-center gap-1.5 py-6" role="status" data-connect-wait="listening">
+          <span className="flex items-center gap-3 text-sm">
+            <Spin size="md" />
+            {CONNECT_WAIT}
+          </span>
+          <span className="text-xs text-muted-foreground">{CONNECT_WAIT_NOTE}</span>
         </div>
       )}
     </>
@@ -237,9 +294,9 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
       {rotating ? CONNECT_ROTATING : CONNECT_ROTATE_RETRY}
     </Button>
   ) : !cred && busy !== slot ? (
-    // 有网关账号可选时按钮叫 接入 (#654 盲审: 不随选没选账号换名), 失败后叫 重试接入
+    // 直接发送时按钮写明发到哪个产品的账号, 与复制路径的 生成一句话 区分; 失败后叫 重试接入
     <Button disabled={!ready} onClick={() => slot && make(slot)} data-connect-make={retry ?? ""}>
-      {retry ? CONNECT_RETRY : tlist.length ? CONNECT_JOIN : MAKE}
+      {retry ? CONNECT_RETRY : tlist.length ? connectSendLabel(agentBaseName(kind, product ?? undefined)) : MAKE}
     </Button>
   ) : undefined;
 
@@ -256,223 +313,121 @@ export function AgentConnect({ channel, onClose, canPoll, start }: { channel: st
     </section>
   );
 
-  // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 选了账号后只是一行说明 (#654 盲审); 其他用户触发是一行说明
-  const note = connectNoteOf(kind, product ?? undefined, !!target);
+  // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活是选它前最该知道的限制, 画成提示条; 其他用户触发是一行说明; 选了账号后的说明只跟着 直接发送
+  const note = connectNoteOf(kind, product ?? undefined, !!target, opts.scope?.[0] === "topic" && !!place.topic);
+  const limit = connectNoteIsLimit(kind, product ?? undefined);
   const noteLine =
-    note &&
-    (!connectNoteIsLimit(kind, product ?? undefined) || !!target) &&
-    (connectNoteIsLimit(kind, product ?? undefined) && !target ? (
-      <div data-connect-note="limit">
-        <KitNotice tone="primary" icon={<MessageSquare />}>
+    note && !target ? (
+      limit ? (
+        <div data-connect-note="limit">
+          <KitNotice tone="primary" icon={<MessageSquare />}>
+            {note}
+          </KitNotice>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground" data-connect-note="">
           {note}
-        </KitNotice>
-      </div>
-    ) : (
-      <p className="text-sm text-muted-foreground" data-connect-note="">
-        {note}
-      </p>
-    ));
+        </p>
+      )
+    ) : undefined;
+  const sendNote = note && target ? (
+    <p className="text-sm text-muted-foreground" data-connect-note="send">
+      {note}
+    </p>
+  ) : undefined;
   // 切点 ui.connect.target-open (#647): 详情按钮直达云 Agent 里这个账号
   // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
-  const targetRow = kind === "cloud-user" ? <TargetPick list={tlist} value={tval} disabled={locked} loading={targets === null} reveal={err} onGo={(t) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) }); }} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
+  // 有候选时先选怎么交给它; 复制时不画账号列表, 没有网关时照旧给 "去接入网关"
+  const viaRow = direct && all.length > 0 ? (
+    <div className="flex flex-col gap-2" data-connect-via={viaNow}>
+      <p className="text-sm font-medium">{CONNECT_VIA_LABEL}</p>
+      <KitSegment label={CONNECT_VIA_LABEL} value={viaNow} onChange={(v) => edit(() => (setVia(v), setErr("")))} options={CONNECT_VIAS.map((v) => ({ value: v, label: CONNECT_VIA_TEXT[v] }))} />
+      {viaNow === "copy" ? <p className="text-sm text-muted-foreground">{CONNECT_VIA_COPY_NOTE}</p> : sendNote}
+    </div>
+  ) : undefined;
+  const targetRow = direct && (viaNow === "send" || targets === null || all.length === 0) ? <TargetPick fill list={tlist} value={tval} disabled={locked} edit={targetEdit} loading={targets === null} reveal={err} goHref={(t) => navHref({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, ...(t ? { path: connectTargetPath(t.target) } : {}) })} onChange={(v) => edit(() => (setTpick(v), setErr("")))} /> : undefined;
   const wsRow = offered && ws ? <ConnectWorkspace state={ws} on={wsOn} disabled={locked} onChange={(v) => edit(() => (setWsOn(v), setErr("")))} /> : undefined;
-  const form = slot && (
-    <>
+  // 切点 ui.connect.desk (#741): 选了产品后窗口换成临时编辑台, 任务与设置在左, 怎么交给它与接哪个账号在右并钉在视野里; 没有账号这一栏时只有一列
+  const main = slot && (
+    <div className="flex min-w-0 flex-col gap-5">
       {noteLine}
-      {targetRow}
-      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
-      {kind === "cloud-poll" && (
-        <Field label={POLL_TASK}>
-          <Textarea rows={3} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={POLL_HINT} data-connect-task="" />
-        </Field>
+      {/* 定时巡群的任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放 */}
+      {taskField && (
+        <>
+          <ConnectTemplates list={fits} error={templates.error} retry={templates.retry} value={tplNow} draft={draft} disabled={locked} onChange={pickTemplate} />
+          <Field label={taskField.label}>
+            <Textarea rows={4} value={task} disabled={locked} onChange={(e) => edit(() => setTask(e.target.value))} placeholder={taskField.hint} data-connect-task="required" />
+          </Field>
+          {chosen && <TemplateSample t={chosen} />}
+        </>
       )}
+      <ConnectSettings kind={kind} product={product ?? undefined} workspace={withWs} place={place} afterName={wsRow} name={name} taken={inRoom} values={opts} disabled={locked} onName={(v) => edit(() => setNames((m) => ({ ...m, [slot]: v })))} onValues={(v) => edit(() => setValues((m) => ({ ...m, [kind]: v })))} />
       {line}
-    </>
+    </div>
   );
+  const side = viaRow || targetRow;
+  // 右半整列 (#745 主人: "是给蚂蚁用的吗"): 账号列表占窗口右半, 撑满视野高度在栏内滚动; 选产品那几行也进左栏, 右栏从顶上开始
+  const desk = (top: ReactNode) => slot && side && (
+    <div className="grid grid-cols-2 items-start gap-8" data-connect-desk="">
+      <div className="flex min-w-0 flex-col gap-4">
+        {top}
+        {main}
+      </div>
+      <div className="sticky top-0 flex h-[calc(100vh-23rem)] min-h-0 min-w-0 flex-col gap-5 border-l border-border pl-8" data-connect-side="">
+        {viaRow}
+        {targetRow}
+      </div>
+    </div>
+  );
+  const form = slot && !side && main;
 
-  const cloud = (
-    <div className="flex flex-col gap-4 pt-1" data-connect-pane="cloud">
+  const cloudTop = (
+    <>
       {canPoll && <KitSegment label="云 Agent 怎么干活" value={mode} onChange={setMode} options={CLOUD_MODES.map((m) => ({ value: m, label: CLOUD_MODE_TAB[m] }))} />}
       {kind !== "cloud-user" && <p className="text-sm text-muted-foreground">{AGENT_KINDS[kind].line}</p>}
       {pick}
-      {form}
+    </>
+  );
+  const cloud = (
+    <div className="flex flex-col gap-4 pt-1" data-connect-pane="cloud">
+      {desk(cloudTop) || (
+        <>
+          {cloudTop}
+          {form}
+        </>
+      )}
     </div>
   );
 
   const local = (
     <div className="flex flex-col gap-4 pt-1" data-connect-pane="local">
-      {pick}
-      {form}
+      {desk(pick) || (
+        <>
+          {pick}
+          {form}
+        </>
+      )}
     </div>
   );
 
   return (
-    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : "lg"} xOnly focusBody footer={primary} bodyClass={liveGrant ? "min-h-0 flex-1" : "gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto"}>
-      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : family}>
+    <KitOverlay open onClose={close} title={joined && !liveGrant ? "接入成功" : joined ? `${joined} 已接入` : CONNECT_AGENT} size={liveGrant ? "full" : slot || joined ? "desk" : "lg"} xOnly focusBody footer={push ? undefined : primary} bodyClass={liveGrant ? "min-h-0 flex-1" : slot || joined ? "-mx-2 min-h-0 flex-1 gap-5 overflow-y-auto px-2" : "-mx-2 gap-5 max-h-[calc(90vh-7rem)] overflow-y-auto px-2"}>
+      <div className="flex min-h-0 flex-1 flex-col gap-5" data-agent-connect={joined ? "done" : liveGrant ? "live" : push ? PUSH_TAB : family}>
         {liveGrant ? (
           // 切点 ui.connect.live (#647 #653): 已自动接入就只留接入进度与内嵌对话, Agent 登录后也留着 (第 5 步打勾), 底部给 完成
-          <ConnectLive grant={liveGrant} pick={target} {...(joinedAt ? { joinedAt } : {})} onOpen={(path) => { onClose(); openTarget({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path }); }} />
+          <ConnectLive grant={liveGrant} reload={reloadLive(channel, cred!)} pick={target} {...(joinedAt ? { joinedAt } : {})} />
         ) : joined ? (
           <>
             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-base" role="status" data-connect-done="">
               <CircleCheck className="size-12 text-success" />
-              {joined} 已接入
+              {connectJoinedText(joined)}
             </div>
             <div />
           </>
         ) : (
-          <KitTabs value={family} onChange={(id) => setFamily(id as Family)} items={FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local }))} />
+          <KitTabs value={push ? PUSH_TAB : family} onChange={(id) => (id === PUSH_TAB ? setPush(true) : (setPush(false), setFamily(id as Family)))} items={[...FAMILIES.map((f) => ({ id: f, title: AGENT_FAMILY_LABEL[f], content: f === "cloud" ? cloud : local })), { id: PUSH_TAB, title: "消息推送", content: <PushKey /> }]} />
         )}
       </div>
     </KitOverlay>
-  );
-}
-
-type GatewayAgents = { id: string; name: string; agents: { id: string; name: string; accountId?: string; status?: string; accountName?: string; accountEmail?: string; groupName?: string }[] };
-
-/** 主人已接入的网关里的云 Agent (#640); 读完前为 null, 读不到当作没有。额度不在这里读, 由 TargetPick 按账号取 (#653)。 */
-function useCloudTargets(): ConnectTarget[] | null {
-  const [list, setList] = useState<ConnectTarget[] | null>(null);
-  useEffect(() => {
-    let on = true;
-    void (async () => {
-      const gws = await caGateways().catch(() => []);
-      if (!on) return;
-      if (!gws.length) {
-        setList([]);
-        return;
-      }
-      const loaded = new Map<string, GatewayAgents>();
-      await Promise.all(gws.map(async (g) => {
-        const [ws, al] = await Promise.all([caWorkspace(g.id).catch(() => null), caAccounts(g.id).catch(() => null)]);
-        if (!on) return;
-        const accounts = new Map((ws?.accounts ?? []).map((a) => [a.id, a]));
-        // 切点 ui.connect.target-group (#647): 分组照云 Agent 插件, 账号的 groupId 换成组名, 候选按插件里的分组顺序排
-        const groupOf = new Map((al?.accounts ?? []).map((a) => [a.id, al!.groups.find((x) => x.id === a.groupId)?.name]));
-        const order = (al?.groups ?? []).map((x) => x.name);
-        const rank = (n?: string) => (n ? (order.includes(n) ? order.indexOf(n) : order.length) : order.length + 1);
-        const agents = (ws?.agents ?? []).map((a) => {
-          const account = a.accountId ? accounts.get(a.accountId) : undefined;
-          const groupName = a.accountId ? groupOf.get(a.accountId) : undefined;
-          return { ...a, ...(account?.name ? { accountName: account.name } : {}), ...(account?.handle ? { accountEmail: account.handle } : {}), ...(groupName ? { groupName } : {}) };
-        }).sort((x, y) => rank(x.groupName) - rank(y.groupName));
-        loaded.set(g.id, { id: g.id, name: g.name, agents });
-        if (on) setList(connectTargetsOf([...loaded.values()]));
-      }));
-    })();
-    return () => {
-      on = false;
-    };
-  }, []);
-  return list;
-}
-
-const quotaKey = (t: ConnectTarget): QuotaKey | undefined => quotaKeyOf(t.target);
-
-/** 选中行滚回列表可见处 (不被吸顶的分组标题压住), 再让外层弹窗把它滚进眼前。 */
-function revealRow(box: HTMLElement) {
-  const row = box.querySelector<HTMLElement>("[data-connect-target-on]");
-  if (!row) return;
-  const head = row.closest("[data-connect-target-group]")?.querySelector("p")?.offsetHeight ?? 0;
-  const top = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-  if (top - head < box.scrollTop) box.scrollTop = top - head;
-  else if (top + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + row.offsetHeight - box.clientHeight;
-  // 分组标题也一起露出来, 看得出是哪个网关哪一组
-  row.style.scrollMarginTop = `${head}px`;
-  row.scrollIntoView({ block: "nearest" });
-}
-
-/** 列表上下还有没露出的行: 下面有就渐隐下沿, 上面有就画一条分隔线 (#654 盲审: 只露几行时看得出能滚)。 */
-function useScrollEdges(dep: unknown): [RefObject<HTMLDivElement | null>, { up: boolean; down: boolean }, () => void] {
-  const box = useRef<HTMLDivElement>(null);
-  const [edge, setEdge] = useState({ up: false, down: false });
-  const measure = () => {
-    const el = box.current;
-    if (!el) return;
-    const up = el.scrollTop > 1;
-    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
-    setEdge((e) => (e.up === up && e.down === down ? e : { up, down }));
-  };
-  useEffect(measure, [dep]); // eslint-disable-line react-hooks/exhaustive-deps
-  return [box, edge, measure];
-}
-
-/** 接哪个账号 (#640 #653): 一列账号行 (头像, 名称, 邮箱 · 状态, 额度徽标), 分组标题一行小字, 选中行高亮打勾; 账号多时顶部搜索; reveal 变成非空 (接入失败) 时把选中行滚回可见。 */
-function TargetPick({ list, value, disabled, loading, reveal, onGo, onChange }: { list: ConnectTarget[]; value: string; disabled: boolean; loading: boolean; reveal?: string; onGo: (t?: ConnectTarget) => void; onChange: (v: string) => void }) {
-  const [query, setQuery] = useState("");
-  const keys = [...new Map(list.flatMap((t) => (t.target.accountId ? [[`${t.gateway}/${t.target.accountId}`, { gw: t.gateway, id: t.target.accountId }] as const] : []))).values()];
-  const selected = list.find((t) => t.value === value);
-  const quotas = useAccountQuotas(keys, selected && quotaKey(selected));
-  const [box, edge, measure] = useScrollEdges(`${loading}/${list.length}/${query}`);
-  useEffect(() => {
-    if (!reveal) return;
-    // 等接入进度先滚到眼前 (同一轮的 effect) 再滚选中行
-    const id = requestAnimationFrame(() => box.current && revealRow(box.current));
-    return () => cancelAnimationFrame(id);
-  }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (loading) return <div data-connect-target="loading"><KitLoading rows={3} /></div>;
-  if (!list.length) return (
-    <div data-connect-target="none">
-      <KitQuiet icon={<Cloud />} action={<Button type="button" size="sm" variant="outline" onClick={() => onGo()}>{CONNECT_TARGET_GO}</Button>}>{CONNECT_TARGET_NONE}</KitQuiet>
-    </div>
-  );
-  const needle = query.trim().toLowerCase();
-  const shown = list.filter((t) => !needle || [t.label, t.gatewayName, t.accountName, t.accountEmail, t.target.accountId].some((v) => v?.toLowerCase().includes(needle)));
-  const gws = [...new Set(shown.map((t) => t.gateway))];
-  const many = gws.length > 1 || new Set(list.map((t) => t.gateway)).size > 1;
-  return (
-    <section className="flex flex-col gap-2" data-connect-target="">
-      <div className="flex items-center gap-2">
-        <p className="flex-1 text-sm font-medium">{CONNECT_TARGET_PICK}</p>
-        {selected && (
-          <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => onGo(selected)} data-connect-target-open="">
-            {CONNECT_TARGET_MANAGE}
-          </Button>
-        )}
-      </div>
-      {list.length > 5 && (
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`搜索 ${list.length} 个账号`} aria-label="搜索账号" className="h-8 pl-8" />
-        </div>
-      )}
-      <div ref={box} onScroll={measure} className={`-mx-2 max-h-[min(24rem,34vh)] overflow-y-auto border-t px-2 ${edge.up ? "border-border" : "border-transparent"} ${edge.down ? "mask-b-from-75%" : ""}`} data-connect-target-list="" data-scroll-more={edge.down ? "down" : edge.up ? "up" : "none"}>
-        {gws.map((g) => {
-          const items = shown.filter((t) => t.gateway === g);
-          return connectTargetSections(items).map((sec) => (
-            <div key={`${g}:${sec.name || "_"}`} className="flex flex-col" data-connect-target-group={sec.name}>
-              {(many || sec.name) && (
-                <p className="sticky top-0 z-10 bg-background px-2 pb-1 pt-2 text-xs text-muted-foreground">
-                  {[many ? `${CONNECT_TARGET_GATEWAY} · ${items[0]!.gatewayName}` : "", sec.name].filter(Boolean).join(" · ")} <span className="tabular-nums">{sec.items.length}</span>
-                </p>
-              )}
-              <KitRowGroup inset={false}>
-                {sec.items.map((t) => {
-                  const on = t.value === value;
-                  const q = connectQuota(quotaKey(t), quotas);
-                  return (
-                    <KitRow
-                      key={t.value}
-                      title={t.label}
-                      sub={[t.accountEmail || t.accountName, t.status === "working" || t.status === "busy" || t.status === "unread" ? connectTargetStatus(t.status) : ""].filter(Boolean).join(" · ") || undefined}
-                      value={q.value}
-                      badges={q.badge ? [q.badge] : undefined}
-                      active={on}
-                      dim={disabled && !on}
-                      arrow={false}
-                      media={<StatusAvatar accountId={t.target.accountId ?? t.value} status={t.status} />}
-                      actions={<CircleCheck aria-hidden className={`size-4 ${on ? "text-primary" : "invisible"}`} />}
-                      onOpen={() => !disabled && onChange(t.value)}
-                      attrs={{ "data-connect-target-row": t.value, "data-connect-quota": q.chip.state, ...(on ? { "data-connect-target-on": "" } : {}) }}
-                    />
-                  );
-                })}
-              </KitRowGroup>
-            </div>
-          ));
-        })}
-        {!shown.length && <KitQuiet>没有匹配的账号。</KitQuiet>}
-      </div>
-    </section>
   );
 }

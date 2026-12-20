@@ -2,6 +2,7 @@ import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { useState, type PointerEvent, type ReactNode } from "react";
 import type { Layout } from "../../app/hooks";
+import { NavLink } from "../../app/nav-link";
 
 // 可拖宽的列表: 没拖过时宽度随窗口夹在 css 里, 拖过后记本机的像素值, 双击复原
 export type PaneResize = { key: string; css: string; min: number; max: number };
@@ -50,14 +51,21 @@ export function TwoPane({ layout, list, detail, aside, showDetail, listWidth = 3
 }
 
 // 页头: 手机子页带返回; 电脑详情栏的返回只在多层时出现
-export function PageHeader({ title, sub, back, actions }: { title: ReactNode; sub?: ReactNode; back?: () => void; actions?: ReactNode }) {
+// back 给站内地址时返回键是链接 (中键新标签页开上一级, #856); 给函数时是回调 (关面板之类不换地址的返回)
+export function PageHeader({ title, sub, back, actions }: { title: ReactNode; sub?: ReactNode; back?: string | (() => void); actions?: ReactNode }) {
   return (
     <header className="flex min-h-12 items-center gap-2 border-b border-sem-border px-3 py-2">
-      {back && (
+      {typeof back === "string" ? (
+        <Button size="icon-sm" variant="ghost" aria-label="返回" asChild>
+          <NavLink href={back}>
+            <ArrowLeft />
+          </NavLink>
+        </Button>
+      ) : back ? (
         <Button size="icon-sm" variant="ghost" aria-label="返回" onClick={back}>
           <ArrowLeft />
         </Button>
-      )}
+      ) : null}
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-base font-semibold text-sem-text">{title}</h2>
         {sub && <p className="truncate text-xs text-sem-text-muted">{sub}</p>}

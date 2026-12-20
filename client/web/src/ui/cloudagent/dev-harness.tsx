@@ -1,3 +1,4 @@
+import { appearance } from "../../core/appearance";
 import type { SpaceWithState } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
@@ -46,27 +47,39 @@ const PROJECTS = [
   { id: "p_2", kind: "project", title: "周报", status: "unread", activityAt: NOW - 50 * MIN },
   ...Array.from({ length: 60 }, (_, i) => ({ id: `p_x${i}`, kind: "project", title: `历史项目 ${i + 1}`, activityAt: NOW - (i + 2) * 60 * MIN })),
 ];
-const HXOA_STATE = {
-  server: "hxoad/2.9.0",
-  // &reach=ok 用本页地址当公网地址 (探测能通), &reach=slow 用不可路由的地址 (停在 正在验证 直到超时), 默认示例域名探测不通 (#626)
-  publicUrl: ({ ok: location.origin, slow: "http://10.255.255.1" } as Record<string, string>)[new URLSearchParams(location.search).get("reach") ?? ""] ?? "https://fs.example.com",
-  tunnel: { mode: "cf", state: "up" },
-  workspaces: [
-    {
-      id: "w1",
-      name: "HX-AIOA",
-      path: "/home/loli/code/HX-AIOA",
-      workers: true,
-      exec: true,
-      git: true,
-      online: 1,
-      tokens: [
-        { id: "t1", label: "zhu-li-hao", online: true, ops: 12 },
-        { id: "t2", label: "writer", online: false, lastSeen: "11-29 18:30", ops: 3 },
-      ],
-    },
+// 工作区授权浮窗 (#749 切片 2): 本机与 VPS 上同一仓库合成一项; &grant=none 是这个账号还没接入过群 (没有外接令牌), &ws=offline 是本机离线 (HX-AIOA 回落 VPS)
+const Q = new URLSearchParams(location.search);
+// &look=multica: 消息行用时间线排法 (外观 → 聊天样式); 不带是默认的 QQ 气泡 (#803)
+if (Q.get("look") === "multica") appearance.set({ chat: "multica" });
+const NONE = Q.get("grant") === "none";
+const LOCAL_UP = Q.get("ws") !== "offline";
+// &quota=bad: 额度回包是怪形状 (出口代理回了非 JSON 被读成 {}), 看取不到的说法与不崩
+const QUOTA_BAD = Q.get("quota") === "bad";
+const cand = (host: string, conn: string, path: string, online = true) => ({ conn, host, ws: `${conn}-w`, name: path.split("/").pop()!, path, online });
+const AIOA_C = [cand("本机", "h1", "/home/loli/code/HX-AIOA", LOCAL_UP), cand("VPS", "h2", "/root/ws/HX-AIOA")];
+const HOME_C = cand("本机", "h1", "/home/loli/code/HX-Home", LOCAL_UP);
+const AGENT_WS = {
+  grants: NONE ? [] : [{ id: "g1", name: "主力号" }],
+  order: [
+    { id: "h1", name: "本机", online: LOCAL_UP },
+    { id: "h2", name: "VPS", online: true },
   ],
+  workspaces: [
+    { key: "github.com/hengxin666/hx-aioa", name: "HX-AIOA", remote: "https://github.com/HengXin666/HX-AIOA.git", pick: LOCAL_UP ? AIOA_C[0]! : AIOA_C[1]!, candidates: AIOA_C, on: !NONE, mapped: false },
+    { key: "github.com/hengxin666/hx-home", name: "HX-Home", pick: HOME_C, candidates: [HOME_C], on: false, mapped: !NONE },
+    { key: "github.com/hengxin666/notes", name: "notes", pick: cand("VPS", "h2", "/root/ws/notes"), candidates: [cand("VPS", "h2", "/root/ws/notes")], on: false, mapped: false },
+  ],
+  guide: "",
 };
+const agentGuide = () =>
+  `我给你授权了这些工作区 (同一个仓库在几台机器上时由 AIOA 按机器顺序挑在线的那台):\n${AGENT_WS.workspaces.filter((w) => w.on || w.mapped).map((w) => `- ${w.name}${w.remote ? ` (${w.remote})` : ""}`).join("\n")}\n\n用 \`hxaioa workspaces\` 拿最新列表与每个工作区的登录命令 (每项一个 HXOA_PROFILE), 按它连。`;
+function agentWs(method: string, body: unknown): unknown {
+  if (method === "PUT") {
+    const keys = (body as { keys: string[] }).keys;
+    for (const w of AGENT_WS.workspaces) w.on = keys.includes(w.key);
+  }
+  return { ...AGENT_WS, guide: AGENT_WS.grants.length ? agentGuide() : "" };
+}
 const MESSAGES = [
   { id: "m1", role: "user", text: "帮我把云 Agent 页按账号重构一下", blocks: [], createdAt: NOW - 12 * MIN },
   {
@@ -104,24 +117,11 @@ const RUNS = [
 // 后台提醒开关 (#416): POST /notify 来回切
 const NOTIFY = { on: true };
 
-function route(path: string, method: string): unknown {
+function route(path: string, method: string, body?: unknown): unknown {
+  if (path.includes("/hxoa/agent-ws/")) return agentWs(method, body);
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } };
-  if (path.includes("/hxoa")) {
-    // &state=fail: 读工作区失败 (hxoad 没回应), 看出错态
-    if (path.endsWith("/state")) {
-      if (new URLSearchParams(location.search).get("state") === "fail") throw Object.assign(new Error("hxoad 没有回应 (502)"), { status: 502 });
-      return HXOA_STATE;
-    }
-    if (path.endsWith("/prompt")) return { prompt: `连接本机工作区: hxoa --base ${HXOA_STATE.publicUrl} --login hx_xxxxxxxx (示例)` };
-    if (path.endsWith("/home")) {
-      HXOA_STATE.workspaces.push({ id: "w9", name: "HX-AIOA-home", path: "/home/loli/code/HX-AIOA-home", workers: false, exec: true, git: false, online: 0, tokens: [] } as never);
-      (HXOA_STATE.workspaces[0] as { home?: string }).home = "w9";
-      return { id: "w9", path: "/home/loli/code/HX-AIOA-home" };
-    }
-    if (method === "PATCH") return { ok: true };
-    if (method === "POST") return { token: { id: "t3", label: "new", online: false, ops: 0 }, prompt: `连接本机工作区: hxoa --base ${HXOA_STATE.publicUrl} --login hx_new (示例)` };
-    return { conns: [{ id: "h1", name: "本机", base: "http://127.0.0.1:7788", at: NOW, kind: "hxoa", hello: { version: "1" } }] };
-  }
+  // 有一台在线的 hxoa 接入, 浮窗才出 "工作区" 按钮
+  if (path.includes("/hxoa")) return { conns: [{ id: "h1", name: "本机", base: "http://127.0.0.1:7788", at: NOW, kind: "hxoa", hello: { version: "1" } }] };
   const p = path.replace(/^.*\/cloud-agent/, "");
   // lab 账号模拟 Hark 的 403 (出口 IP 被拦)
   if (p.includes("/accounts/acc_3/projects")) throw Object.assign(new Error("Hark API error 403"), { status: 403 });
@@ -136,6 +136,7 @@ function route(path: string, method: string): unknown {
       ],
       accounts: ACCOUNTS,
     };
+  if (p.endsWith("/quota") && QUOTA_BAD) return {};
   if (p.endsWith("/quota") && p.includes("/accounts/")) return QUOTA[p.split("/")[4] ?? ""] ?? { accountId: "", meters: [] };
   if (p.endsWith("/quota")) return { accounts: Object.values(QUOTA), totals: [] };
   if (p.endsWith("/runs")) return { runs: RUNS };
@@ -151,7 +152,7 @@ window.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (!url.includes("/api/")) return real(input, init);
   try {
-    return Response.json(route(new URL(url, location.href).pathname, init?.method ?? "GET"));
+    return Response.json(route(new URL(url, location.href).pathname, init?.method ?? "GET", typeof init?.body === "string" ? JSON.parse(init.body) : undefined));
   } catch (e) {
     const status = (e as { status?: number }).status;
     if (status) return Response.json({ error: (e as Error).message, code: "cloud_agent" }, { status });

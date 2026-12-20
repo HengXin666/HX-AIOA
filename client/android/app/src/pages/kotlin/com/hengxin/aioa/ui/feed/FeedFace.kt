@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +27,9 @@ import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTagChip
 import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.kit.Text as KText
+import com.hengxin.aioa.proto.FeedQuote
 import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
 import java.text.SimpleDateFormat
@@ -63,9 +66,18 @@ data class FeedItem(
     val series: FeedSeries? = null,
     val verdict: FeedVerdict? = null,
     val detail: String? = null,
+    // 按注意力分层 (#710, #663): 与你有关一句, 金句与出处, 注意力 (interrupt / glance / deep, 认不出为 null)
+    val why: String? = null,
+    val quote: FeedQuote? = null,
+    val attention: String? = null,
+    // 挂在主人哪件事上与依据 (#732), 有它时卡上画关联胶囊, 不画 why
+    val rel: com.hengxin.aioa.proto.FeedRel? = null,
 ) {
     /** 显示用的时间: 发布时间, 没有就用消息的服务端时间。 */
     val time: Long get() = if (at > 0) at else ts
+
+    /** 卡片样子 (同协议 feedShape): alert / trend / verdict / deep / brief。 */
+    val shape: String get() = com.hengxin.aioa.proto.FeedDeep.shape(attention, series, verdict, detail)
 }
 
 const val ST_OK = "ok"
@@ -74,19 +86,95 @@ const val ST_DOUBT = "doubt"
 const val ST_DEAD = "dead"
 val STATUS_LABEL = mapOf(ST_OK to "有效", ST_GO to "进行中", ST_DOUBT to "存疑", ST_DEAD to "失效")
 
+// 本人的反馈信号 (#678, 协议 feed-signal.ts): 收藏 / 用过 / 失效 三选一, 有用 / 噪音 二选一, 噪音可带一句理由
 const val MARK_USED = "used"
 const val MARK_DEAD = "dead"
-const val MARK_STAR = "star"
+const val MARK_STAR = "fav"
+const val LABEL_USEFUL = "useful"
+const val LABEL_NOISE = "noise"
+val STATE_TEXT = mapOf(MARK_STAR to "收藏", MARK_USED to "用过", MARK_DEAD to "失效")
+val LABEL_TEXT = mapOf(LABEL_USEFUL to "有用", LABEL_NOISE to "噪音")
+const val MAX_FEED_NOTE = 120
+private const val SAVE_FAILED = "保存失败"
+// 标噪音后的提示, 同 Web NOISE_TOAST
+const val NOISE_TOAST = "会少推这类"
 
-/** 本机标记 (用过了, 我标的失效, 收藏); App 存 SharedPreferences, 截图用内存版。界面读 version 重组。 */
+/** 本人对一条的反馈; rel 是 "关联错了" (#732, wrong 或 null); openedAt 只记第一次打开。 */
+data class FeedFacts(val state: String? = null, val label: String? = null, val note: String? = null, val openedAt: Long? = null, val rel: String? = null)
+
+/**
+ * 本人的反馈信号: App 按群存服务端 (先显示再写, 失败退回), 截图用内存版。界面读 version 重组。
+ * 改动都走 [change]: 成功 toast 带撤销, 失败 toast 原因 + 重试 (同 Web feed-actions.tsx)。
+ */
 interface FeedMarkStore {
     val version: Int
-    fun has(set: String, key: String): Boolean
-    fun toggle(set: String, key: String)
+    fun facts(key: String): FeedFacts
+    /** 写 state / label / note (null 清掉); done 拿到 null 是成功, 否则是失败原因, 此时已退回原值。 */
+    fun set(key: String, to: FeedFacts, done: (String?) -> Unit)
+    /** 打开过 (点开过渡层): 只记第一次, 不提示。 */
+    fun opened(key: String) {}
+
+    fun has(set: String, key: String): Boolean = facts(key).state == set
 
     /** 实际状态: 我标了失效就是失效, 否则用推送方给的。 */
     fun status(it: FeedItem): String? = if (has(MARK_DEAD, it.key)) ST_DEAD else it.status
+
+    fun change(key: String, to: FeedFacts, ok: String) {
+        val before = facts(key)
+        val next = to.copy(note = if (to.label == LABEL_NOISE) to.note else null)
+        if (next == before) return
+        set(key, next) { err ->
+            if (err == null) kitToast(ok, undo = { change(key, before, "已撤销") })
+            else kitToast("$SAVE_FAILED: $err", error = true, retry = { change(key, next, ok) })
+        }
+    }
+
+    /** 收藏 / 用过 / 失效: 已是这个就取消。 */
+    fun toggle(set: String, key: String) {
+        val f = facts(key)
+        val on = f.state == set
+        change(key, f.copy(state = if (on) null else set), "${if (on) "已取消" else "已标"}${STATE_TEXT[set]}")
+    }
+
+    /** 有用 / 噪音: 已是这个就取消; 标噪音走 [noise] 带理由。 */
+    fun toggleLabel(label: String, key: String) {
+        val f = facts(key)
+        val on = f.label == label
+        change(key, f.copy(label = if (on) null else label), "${if (on) "已取消" else "已标"}${LABEL_TEXT[label]}")
+    }
+
+    /** 关联错了 (#732, feed.signal.rel): 再点一次撤回; 和有用 / 噪音互不影响。 */
+    fun toggleRel(key: String) {
+        val f = facts(key)
+        val on = f.rel == com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG
+        if (!on) moved += key
+        change(key, f.copy(rel = if (on) null else com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG), if (on) "已撤回${com.hengxin.aioa.proto.FeedRels.WRONG}" else REL_WRONG_TOAST)
+    }
+
+    fun relWrong(key: String): Boolean = facts(key).rel == com.hengxin.aioa.proto.FeedRels.SIGNAL_WRONG
+
+    /** 这次打开里刚标了关联错了的 (首屏原组留一行 "已移到关系不大的 · 撤销"); App 进群时清空, 只读示例不记。 */
+    val moved: MutableSet<String> get() = mutableSetOf()
+    fun relMoved(key: String): Boolean = key in moved && relWrong(key)
+
+    fun noise(key: String, note: String) =
+        change(key, facts(key).copy(label = LABEL_NOISE, note = note.trim().take(MAX_FEED_NOTE).ifEmpty { null }), NOISE_TOAST)
+
+    /** 在不在这个页签 (同 Web feedInTab): 收藏 / 用过按标记; 噪音只在噪音页, 今天与全部里移走 */
+    fun inTab(it: FeedItem, tab: FeedTab, today: Long): Boolean {
+        val f = facts(it.key)
+        return when (tab) {
+            FeedTab.NOISE -> f.label == LABEL_NOISE
+            FeedTab.STAR -> f.state == MARK_STAR
+            FeedTab.USED -> f.state == MARK_USED
+            FeedTab.TODAY -> f.label != LABEL_NOISE && it.ts >= today
+            FeedTab.ALL -> f.label != LABEL_NOISE
+        }
+    }
 }
+
+/** 信息流的页签, 顺序同 Web FEED_TABS */
+enum class FeedTab(val label: String) { TODAY("今天"), ALL("全部"), STAR("收藏"), USED("用过"), NOISE("噪音") }
 
 /** 站点图标: App 给网站 favicon (MailAvatar), 截图与没给时用 Kit 头像。 */
 val LocalFeedSiteIcon = staticCompositionLocalOf<@Composable (site: String, size: Dp, fill: Boolean) -> Unit> {
@@ -119,14 +207,18 @@ fun LinkChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) 
 
 /** 时间, 热度, 点赞, 评论, 截止; 卡片和过渡层共用, 没有的字段不画。 */
 @Composable
-fun FeedMetas(it: FeedItem, pushedToo: Boolean = false) {
-    Meta("clock", feedTime(it.time))
+fun FeedMetas(it: FeedItem, pushedToo: Boolean = false, time: Boolean = true, quiet: Boolean = false, until: Boolean = true) {
+    if (time) Meta("clock", feedTime(it.time))
     if (pushedToo && it.at > 0 && it.at != it.ts) Meta("send", "推送 ${feedTime(it.ts)}")
-    it.heat?.takeIf { h -> h > 0 }?.let { h -> Meta("flame", countText(h)) }
-    it.likes?.let { n -> Meta("thumbs-up", countText(n)) }
-    it.replies?.let { n -> Meta("message-circle", countText(n)) }
-    it.until?.let { u -> Meta("calendar-days", "截止 $u") }
+    // 卡片上热度 / 点赞 / 评论是次要信息 (#710, 同 Web opacity-70)
+    val dim = if (quiet) Modifier.alpha(QUIET_ALPHA) else Modifier
+    it.heat?.takeIf { h -> h > 0 }?.let { h -> Meta("flame", countText(h), dim) }
+    it.likes?.let { n -> Meta("thumbs-up", countText(n), dim) }
+    it.replies?.let { n -> Meta("message-circle", countText(n), dim) }
+    if (until) it.until?.let { u -> Meta("calendar-days", "截止 $u") }
 }
+
+private const val QUIET_ALPHA = 0.7f
 
 private const val WAN = 10_000
 
@@ -140,10 +232,23 @@ fun feedTime(ms: Long, now: Long = System.currentTimeMillis()): String {
     return SimpleDateFormat(fmt, Locale.ROOT).format(Date(ms))
 }
 
+/** 卡片底部站点行的时间 (#727, 同 Web cardTime): 今天只写 "14:03", 今年内跨天只写 "11-25", 往年 "2025-11-25"; 完整时刻在过渡层。 */
+fun feedCardTime(ms: Long, now: Long = System.currentTimeMillis()): String {
+    val cal = { t: Long -> Calendar.getInstance().apply { timeInMillis = t } }
+    val a = cal(ms)
+    val b = cal(now)
+    val fmt = when {
+        a.get(Calendar.YEAR) != b.get(Calendar.YEAR) -> "yyyy-MM-dd"
+        a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR) -> "HH:mm"
+        else -> "MM-dd"
+    }
+    return SimpleDateFormat(fmt, Locale.ROOT).format(Date(ms))
+}
+
 @Composable
-fun Meta(icon: String, text: String) {
+fun Meta(icon: String, text: String, modifier: Modifier = Modifier) {
     val c = Aioa.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, c.textSecondary, 13.dp)
         Spacer(Modifier.width(3.dp))
         Paragraph(text, c.textSecondary, 12)
@@ -192,5 +297,9 @@ fun feedItemOf(o: org.json.JSONObject, source: String, ts: Long, seq: Long): Fee
         series = com.hengxin.aioa.proto.FeedDeep.series(o.optJSONObject("series")),
         verdict = com.hengxin.aioa.proto.FeedDeep.verdict(o.optJSONObject("verdict")),
         detail = com.hengxin.aioa.proto.FeedDeep.detail(o.optJSONArray("detail")),
+        why = o.s("why"),
+        quote = com.hengxin.aioa.proto.FeedDeep.quote(o.optJSONObject("quote")),
+        attention = com.hengxin.aioa.proto.FeedDeep.attention(o.s("attention")),
+        rel = com.hengxin.aioa.proto.FeedRels.rel(o.optJSONObject("rel")),
     )
 }

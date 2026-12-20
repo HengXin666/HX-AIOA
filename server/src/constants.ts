@@ -126,6 +126,9 @@ export const OWNER_NAME = "主人";
 
 // 免费计划每日 Worker 请求额度 (CF 额度卡与站点占比共用)
 export const WORKER_DAY_LIMIT = 100_000;
+// 免费计划每日 SQLite 行写入 / 行读取额度, DO 与 D1 各一份
+export const ROWS_WRITE_DAY_LIMIT = 100_000;
+export const ROWS_READ_DAY_LIMIT = 5_000_000;
 // 仓库详情里最多留几个活跃分支
 export const GITHUB_BRANCHES = 8;
 

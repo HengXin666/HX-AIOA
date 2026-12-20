@@ -51,7 +51,7 @@ fun HxButton(
         HxButtonVariant.Outline -> ButtonLook(Color.Transparent, c.text, c.border)
         HxButtonVariant.Secondary -> ButtonLook(c.surfaceAlt, c.text, null)
         HxButtonVariant.Ghost -> ButtonLook(Color.Transparent, c.text, null)
-        HxButtonVariant.Link -> ButtonLook(Color.Transparent, c.textSecondary, null)
+        HxButtonVariant.Link -> ButtonLook(Color.Transparent, c.accent, null)
         // 网页上是品牌色加扫光; 手机端不做扫光, 只留实底
         HxButtonVariant.Shimmer -> ButtonLook(c.accent, c.onAccent, null)
     }
@@ -80,11 +80,12 @@ fun HxButton(
         raised -> m.aioaSurface(if (variant == HxButtonVariant.Outline) AioaSurface.ghostRim else AioaSurface.raised, shape).clip(shape)
         else -> m.clip(shape).background(look.bg).let { b -> look.border?.let { b.border(1.dp, it, shape) } ?: b }
     }
-    m = if (box.square) m.size(box.height) else m.heightIn(min = box.height).padding(horizontal = box.padH)
+    // 链接同 Web link: 主色字, 不留左右内边距, 常规字重
+    m = if (box.square) m.size(box.height) else m.heightIn(min = box.height).padding(horizontal = if (variant == HxButtonVariant.Link) 0.dp else box.padH)
     Box(m, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (loading) Spinner(box.icon - 2.dp, look.fg) else icon?.let { Icon(it, look.fg, box.icon) }
-            if (text.isNotEmpty() && !box.square) Text(text, look.fg, box.text, weight = FontWeight.SemiBold)
+            if (text.isNotEmpty() && !box.square) Text(text, look.fg, box.text, weight = if (variant == HxButtonVariant.Link) FontWeight.Normal else FontWeight.SemiBold)
         }
     }
 }
@@ -103,7 +104,8 @@ private fun LiuliButtonBox(
         HxButtonVariant.Default, HxButtonVariant.Shimmer -> ButtonLook(c.accent, c.onAccent, null)
         HxButtonVariant.Destructive -> ButtonLook(c.danger.copy(alpha = LIULI_DANGER_ALPHA), c.danger, null)
         HxButtonVariant.Secondary, HxButtonVariant.Outline -> ButtonLook(c.acrylic.copy(alpha = Liuli.TOOL_WASH), c.textSecondary, Liuli.edge)
-        HxButtonVariant.Ghost, HxButtonVariant.Link -> ButtonLook(Color.Transparent, c.textSecondary, null)
+        HxButtonVariant.Ghost -> ButtonLook(Color.Transparent, c.textSecondary, null)
+        HxButtonVariant.Link -> ButtonLook(Color.Transparent, c.accent, null)
     }
     var m = modifier.alpha(if (enabled) 1f else DISABLED_ALPHA)
     if (live) m = m.liuliPress(onClick)
@@ -111,11 +113,12 @@ private fun LiuliButtonBox(
         m = m.dropShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(Liuli.GLOW_RADIUS, c.accent.copy(alpha = Liuli.GLOW_ALPHA)))
     }
     m = m.clip(shape).background(look.bg).let { b -> look.border?.let { b.border(1.dp, it, shape) } ?: b }
-    m = if (box.square) m.size(box.height) else m.heightIn(min = box.height).padding(horizontal = box.padH)
+    // 链接同 Web link: 主色字, 不留左右内边距, 常规字重
+    m = if (box.square) m.size(box.height) else m.heightIn(min = box.height).padding(horizontal = if (variant == HxButtonVariant.Link) 0.dp else box.padH)
     Box(m, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (loading) Spinner(box.icon - 2.dp, look.fg) else icon?.let { Icon(it, look.fg, box.icon) }
-            if (text.isNotEmpty() && !box.square) Text(text, look.fg, box.text, weight = FontWeight.SemiBold)
+            if (text.isNotEmpty() && !box.square) Text(text, look.fg, box.text, weight = if (variant == HxButtonVariant.Link) FontWeight.Normal else FontWeight.SemiBold)
         }
     }
 }

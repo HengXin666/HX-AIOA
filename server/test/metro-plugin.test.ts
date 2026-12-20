@@ -139,7 +139,9 @@ test("地铁: 手动结束或换一趟时, 常驻通知改成已结束且不响"
   assert.equal(notes.filter((n) => n.title === "行程已结束").length, 2);
 });
 
-test("地铁: 插件页与总览卡片过界面检查, 动作能开始和结束行程", async () => {
+test("地铁: 插件页与总览卡片过界面检查, 动作能开始和结束行程", async (t) => {
+  // 动作不带时间, 走 Date.now(): 钉在周三早上, 深夜跑也有车
+  t.mock.timers.enable({ apis: ["Date"], now: WED_8 });
   const { svc } = fakeCtx();
   const r = await svc.addRoute(U, { a: "车公庙", b: "深圳北站", name: "上班" }, WED_8);
   expectView(renderPage(svc, U, WED_8), { slot: "space.panel" });

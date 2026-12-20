@@ -24,7 +24,7 @@ private const val H = 56
 private const val KEY = "u1"
 private const val PHOTO = "photo"
 
-/** 首页右上角与各处头像 (#256, #394, #462, #469): 有账号头像图就画它 (聊天里自己的消息也是); 没有画中性人形 (FACE_GLYPH), 不按哈希配吉祥物, 不出首字。 */
+/** 首页右上角与各处头像 (#256, #394, #462, #469): 有账号头像图就画它 (聊天里自己的消息也是); 没有画中性人形 (FACE_GLYPH), 不按哈希配吉祥物, 不出首字; 只有认不出品牌的 Agent 没图画内置二次元头像 (#757, AnimeFace)。 */
 @OptIn(ExperimentalTestApi::class, ExperimentalRoborazziApi::class)
 class HomeAvatarTest {
     private fun solid(color: Color) = ImageBitmap(8, 8).also { Canvas(it).drawRect(0f, 0f, 8f, 8f, Paint().apply { this.color = color }) }
@@ -45,19 +45,22 @@ class HomeAvatarTest {
     }
 
     @Test
-    fun 会话行_聊天头像_Agent_没图都是人形或品牌() = runDesktopComposeUiTest(W, H * 2) {
+    fun 会话行_聊天头像_人与来源画人形_Agent画二次元头像或品牌() = runDesktopComposeUiTest(W, H * 2) {
         setContent {
             AioaTheme(Appearance(dark = true)) {
                 androidx.compose.foundation.layout.Row {
                     KitAvatar("小明", CONV_AVATAR, Face.Person(null))
                     ChatAvatar(Who("p1", "小明", WhoKind.Person, Color.Gray))
+                    KitAvatar("系统", CONV_AVATAR, Face.Other())
+                    KitAvatar("1001", CONV_AVATAR, Face.Place(PlaceKind.GROUP))
                     ChatAvatar(Who("a1", "巡检", WhoKind.Agent, Color.Gray))
                     OrbitAvatar(Who("a2", "某 Agent", WhoKind.Agent, Color.Gray), CONV_AVATAR, running = false)
                     KitAvatar("codex", CONV_AVATAR, Face.Agent(AgentBrand.CODEX))
                 }
             }
         }
-        assertEquals(4, onAllNodesWithTag(FACE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(3, onAllNodesWithTag(FACE_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(2, onAllNodesWithTag(ANIME_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodesWithTag(MASCOT_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 

@@ -2,6 +2,8 @@
 import { CLOUD_QUOTA_STALE_MS, CLOUD_QUOTA_WATCH_MS } from "@hx-aioa/protocol";
 export const STORAGE_CA_GATEWAY = "aioa.cloudAgent.gateway";
 export const STORAGE_CA_ACCOUNT = "aioa.cloudAgent.account";
+// 接哪个账号里收起的分组 (#741), 后接 ":<用户 id>"
+export const STORAGE_CA_TARGET_SHUT = "aioa.cloudAgent.targetShut";
 // 页面开着时在看的账号 (选中的, 右栏我接入的) 的额度刷新间隔 (打云端); 其它账号按 CA_QUOTA_ALL_MS 补; 两端同协议 (#861)
 export const CA_QUOTA_POLL_MS = CLOUD_QUOTA_WATCH_MS;
 // 进行中另由事件流的落定与发送触发重取, 定时只是兜底
@@ -35,3 +37,9 @@ export const PERCENT_MAX = 100;
 export const TXT_CA_NO_OLDER = "没有更早的消息";
 // 账号, 分组, 项目对话名字的上限
 export const CA_LABEL_MAX = 80;
+// 账号的编辑项 (#741): 云 Agent 页与接入窗口账号行同一份
+export const TXT_CA_NEW_GROUP = "新建分组";
+export const TXT_CA_RENAME = "重命名账号";
+export const TXT_CA_MOVE = "移动到分组";
+// 账号设置里存云 Agent 自选头像的键 (#745): { 账号 id: 头像 id }, 服务端原样保存并经 settings 帧同步各端
+export const SETTING_CA_FACES = "caFaces";

@@ -25,7 +25,7 @@
 | H4 | 聊天推送判定: 谁被提醒 (单聊, @ 我, @全体, 自己的 Agent, 免打扰) | `protocol/src/v1/projects.ts:162` `PUSH_BY_MODE` / `notifyOf`; 服务端 `server/src/projects/push.ts:19` `notifies`; 挂法是 `pipeline.notifies` 单个函数 (`projects/wire.ts:16`) | 用户的提醒设置三态 | 不能; `push.route` 只看规则引擎给的路由, 聊天消息的判定在它之外 |
 | H5 | 推送判定在三处各算一遍 | Web `client/web/src/core/notify-model.ts:50`, 安卓 `proto/Projects.kt:162` 与 `NotifyRules.kt:51` (`:link` 进程响铃) | 同上 | 不能; 就算服务端被切, 手机照样按本机规则响 |
 | H6 | @ 触发外接 Agent 的条件与触发包; 触发包与巡群给 Agent 读的正文怎么排 (本质是提示词) | `server/src/ctx/service.ts:18` `fires` (权限, 接力深度 `CTX_HOP_MAX`, 谁能 @), `packetOf` (前 30 条 `CTX_CONTEXT_COUNT`); `protocol/src/v1/ctx-render.ts` (`CTX_BOT_MARK` `[bot]` 标记, `CTX_TZ_OFFSET_MIN = 480`, 合并转发标 "聊天记录", 单条 `#seq HH:MM 名字 [bot]` 加引用摘要与正文) | 颁发时的 `mention` 设置 | 不能; 正文排法归 `prompt.render` (`ctx.render`, `aop.md` 第 4 节) |
-| H7 | @ 送达 Agent 的方式: 长轮询 / 休眠 WS 推触发包, 定时巡群等下一轮 `next` | `server/src/ctx/listen.ts`, `server/src/api-agent-next.ts` | 改源码 | 不能换成自己的送达方式 (主人的 Hark 例子卡在这里) |
+| H7 | @ 送达 Agent 的方式: 长轮询 / 休眠 WS 推触发包, 定时巡群等下一轮 `next` | `server/src/ctx/listen.ts`, `server/src/api-agent-next.ts` | 改源码 | 不能换成自己的送达方式 (主人的 Hark 例子卡在这里); 定时巡群那一半已收进切点 `agent.trigger.deliver` (#752), 外接令牌的长轮询 / WS 还写死 |
 | H8 | 云 Agent 回复的提醒路由 | `server/src/cloud-agent/notify.ts:8` `CLOUD_AGENT_ROUTE` 常量 | 改源码 | 不能; 以固定路由写入, 不经过 `push.route` (见 H23), 文案与时机也改不了 |
 | H9 | 定时任务的内容与顺序 | `server/src/cron.ts` `halfHourly` `heatmapDaily` | 改源码 | 插件只能加自己的 `cron`, 不能跳过或改内置的 |
 | H10 | 权限判定 | `server/src/room-access.ts` `ownerSees` `authorOf`, `server/src/ctx/access.ts` `ctxSees`, `permsAllowed` (`agent-kinds.ts:42`), 插件门控 `plugins/sdk/gate.ts` | 改源码 | 不能收紧也不能放宽 |

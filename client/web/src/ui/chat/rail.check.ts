@@ -17,7 +17,7 @@ const FX = CASES as unknown as { now: number; cases: Case[] };
 for (const c of FX.cases) ok(JSON.stringify(ctxOnlineOf(c.in, FX.now)) === JSON.stringify(c.out), `共用用例: ${c.name}`);
 
 const now = FX.now;
-const bot = (id: string, more: Partial<CtxChatBot> = {}): CtxChatBot => ({ id, name: id, label: id, kind: "cloud-user", issuer: { id: "me", name: "我" }, canMention: true, joined: true, mode: "bridge", target: { gateway: "gw", agentId: "a", accountId: `acc-${id}` }, ...more });
+const bot = (id: string, more: Partial<CtxChatBot> = {}): CtxChatBot => ({ id, name: id, label: id, kind: "cloud-user", face: {}, issuer: { id: "me", name: "我" }, canMention: true, joined: true, mode: "bridge", target: { gateway: "gw", agentId: "a", accountId: `acc-${id}` }, ...more });
 const hark = bot("ctx:h", { reach: { ok: true, at: now - 1000 } });
 const none = { listening: [], typing: [] };
 ok(onlineBadge(botOnline(hark, none, now)).text === "在线 · 待命", "连通未工作: 右栏写 在线 · 待命");

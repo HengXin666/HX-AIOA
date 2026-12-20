@@ -43,7 +43,9 @@ export type HxoaWorker = { exists: boolean; branch: string; ahead?: string; behi
 // ro: 只读 (不能写, 执行, 合并); paths: 只开放工作区里这些目录 (hxoa#29); 老 hxoad 不给就当没有限制
 export type HxoaToken = { id: string; label: string; online: boolean; lastSeen?: string; lastIp?: string; ops: number; worker?: HxoaWorker; home?: string; auto?: boolean; ro?: boolean; paths?: string[] };
 // home 是关联的 home 库 (另一个工作区的 id); homeLib 表示它自己是登记过的 home 库 (hxoa 2.10.0+)
-export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; online: number; tokens: HxoaToken[] };
+// remotes: git 远端 (新版 hxoad 才给, #749 按它认不同机器上的同一工作区)
+export type HxoaRemote = { name: string; url: string };
+export type HxoaWorkspace = { id: string; name: string; path: string; workers: boolean; exec: boolean; git: boolean; branch?: string; home?: string; homeLib?: boolean; remotes?: HxoaRemote[]; online: number; tokens: HxoaToken[] };
 export type HxoaTunnel = { mode: string; state: string; url?: string; error?: string };
 // hxoad 自己每分钟从公网探一次 /v1/hello (state.reach): last 是最近一次, downSince 是这一串失败的第一次; 老 hxoad 不给
 export type HxoaReachLast = { ok: boolean; at: string; ms: number; via?: string; detail?: string };
@@ -150,6 +152,17 @@ export function hxoaLabelOf(name: string, fallback = "agent"): string {
     .replace(/^[^a-z0-9]+/, "")
     .slice(0, LABEL_MAX);
   return LABEL_RE.test(s) ? s : fallback;
+}
+
+/** 同工作区里身份名唯一 (hxoad 拿它当身份与分支名): 被占就取 base-2, base-3 ... 第一个空闲的, 超长时截 base 保住后缀。 */
+export function hxoaFreeLabel(base: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const tail = `-${n}`;
+    const s = base.slice(0, LABEL_MAX - tail.length) + tail;
+    if (!used.has(s)) return s;
+  }
 }
 
 /** 连接令牌的身份名: 字母数字 . _ -, 最长 32。 */

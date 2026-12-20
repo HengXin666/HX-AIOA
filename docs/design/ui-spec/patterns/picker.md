@@ -19,10 +19,10 @@
 ## 件与参数
 
 - `KitSegment`
-  - Web: `label` (读屏名, 必填), `options: KitChoice[]` (`value` `label` `icon?` `disabled?`), `value` (可为 null: 数据没到时一项都不亮), `onChange(v)` (点已选中的不回调), `fill?` (平分整行), `className?`。底层 HX-UI ToggleGroup (outline, sm), 观感照安卓在 `index.css` 的 `data-aioa-seg` (底板字色 8%, 选中项主色容器色 + 中粗字, 项间不描边)。
+  - Web: `label` (读屏名, 必填), `options: KitChoice[]` (`value` `label` `icon?` `disabled?`), `value` (可为 null: 数据没到时一项都不亮), `onChange(v)` (点已选中的不回调), `fill?` (平分整行), `className?`。底层 HX-UI ToggleGroup (outline, sm), 观感取 HX-UI 皮肤 (默认 multica); 只有选中项改成主色实底 (`sem-accent` 底, `sem-on-accent` 字, 悬停不褪), 皮肤的 accent 底在暗色下与没选的分不开 (#799), 与安卓 primaryContainer 实底一致。
   - 安卓: `KitSegment(items, selected, label, onPick, modifier, fill = false)`, 琉璃分段 (panel.css .liuli-seg), 原 `LiuliSeg` 已删。
 - `KitChips`
-  - Web: `label`, `options` (多一个 `count?`), 单选 `value: V | null` + `onChange(v | null)`, 给 `all` (true 或文字) 才出现 "全部", 再点已选的回到 "全部"; 多选 `multiple` + `value: V[]`。底层 HX-UI ChipGroup (soft, sm, 计数 99+), 观感照安卓 `Chip` 在 `index.css` 的 `data-aioa-chips`: 选中是文字色实底 (深色白底黑字, 浅色黑底白字) + 中粗字, 不描边; 未选常规字重, 悬停只是淡底 (#572)。
+  - Web: `label`, `options` (多一个 `count?`), 单选 `value: V | null` + `onChange(v | null)`, 给 `all` (true 或文字) 才出现 "全部", 再点已选的回到 "全部"; 多选 `multiple` + `value: V[]`。底层 HX-UI ChipGroup (soft, sm, 计数 99+), 观感取 HX-UI 皮肤 (默认 multica), 端内不另写材质; 选中与悬停要一眼分开 (#572), 皮肤做不到时去 HX-UI 补。
   - 安卓: `KitChips(items, isOn, label, onPick, modifier, all = null, allOn = 一个都没选, onAll, count, icon, wrap = false)`, 横向滚动, `wrap = true` 换行 (表单里的单选, 如待办的分区与提醒, home 库选择, 选项要一眼看全); 单选 / 多选由 `isOn` 与 `onPick` 决定。不要放进另一个横向滚动的 Row 里。
 - `KitPeoplePicker`
   - Web: `open` `onOpenChange` `title` `people: Person[]` `scope` `exclude?` `initialPicked?` `roles?` `onDone(ids, role)`; 能选的人用 `ui/people/use-people.ts` 的 `usePeople()`。

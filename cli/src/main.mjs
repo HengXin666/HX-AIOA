@@ -11,6 +11,7 @@ import { next } from "./next.mjs";
 import { plan } from "./plan.mjs";
 import { PATH_AGENT_DONE, PATH_AGENT_ME, PATH_AGENT_TRIGGER, PATH_MESSAGES, hostTimeZone } from "./proto.mjs";
 import { install, installedText, skillGuide } from "./skill.mjs";
+import { feedback } from "./feedback.mjs";
 import { update } from "./updates.mjs";
 import { todoAdd, todoLine, todoSet } from "./todo.mjs";
 import { watch } from "./watch.mjs";
@@ -25,6 +26,8 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
                 [--repo r] [--issue n] [--parent id] [--note s] [--src seq] [--id id]
   hxaioa todo set <id> [--title t] [--state open|hold|doing|done] [--prio n] [--repo r] [--issue n] [--parent id] [--note s]
   hxaioa todo done <id> [--note s]     冲突时打印当前行, 退出码 3
+  hxaioa feedback --new [--json]   推送前先读: 主人对信息流条目的反馈 (收藏, 用过, 失效, 有用, 噪音 + 理由, 打开过), 打印后游标前进;
+                                   不带 --new 从头列 (--since 游标), 不动游标
   hxaioa skill install [--setup N] [--dir 目录]   从 GitHub 官方 release 装 skill 并校验 sha256 (接入语里用)
   hxaioa update [--check] [--major]   更新 skill 与命令行: 只装 GitHub 官方 release 并校验 sha256, 装完在群里说一句;
                                    --check 只列出; 大版本在主人没开自动更新时要主人在群里同意后加 --major (upgrade 同 update)
@@ -50,9 +53,11 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
 外接令牌 (本地 Agent 与用户触发的云 Agent, hxc_ 令牌, 不用群密钥)
   hxaioa ctx login <服务地址> <hxc_令牌>    之后 ctx me | rooms | read <群> | thread <seq> | bundle <seq> | search <词>
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll]   阻塞到被 @ (默认 WS, --poll 长轮询), 打印触发包后退出 (0 触发, 2 超时)
+  hxaioa workspaces [--prompt 名字] [--json]   能用的工作区: 每项现在该连哪台, 登录命令 (各用一个 HXOA_PROFILE); 主人加撤权限后再查就是新的
   hxaioa ctx done   办完结束: 吊销自己这把令牌 (临时令牌用完即收)
   hxaioa ctx working --room <群> [--off]   在群里显示 / 清除 "处理中" (--exec 期间自动)
-  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键]   不带子命令看完整用法
+  hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键] [--topic id]   不带子命令看完整用法
+  hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--link url] [--close 结论]   议题: 列, 读, 改卡
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
 
   不写 -c 就是本群。文字写 - 表示从标准输入读。环境变量 AIOA_SERVER / AIOA_KEY 可代替 login。
@@ -66,8 +71,8 @@ const BOOL = { type: "boolean" };
 const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "project"].map((k) => [k, STR])),
-  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "quota"].map((k) => [k, BOOL])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "close", "revert", "project"].map((k) => [k, STR])),
+  ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   help: { ...BOOL, short: "h" },
 };
@@ -130,6 +135,7 @@ const COMMANDS = {
     out(`已记为处理完, 游标 #${r.cursor}, 还剩 ${r.left} 条没处理`);
   },
   update: (cfg, v) => update(cfg, v, out),
+  feedback: (cfg, v) => feedback(cfg, v, out),
   // 旧名字, 和 update 一样
   upgrade: (cfg, v) => update(cfg, v, out),
   async todo(cfg, v, [sub, arg]) {
@@ -202,6 +208,7 @@ const COMMANDS = {
     out(await call(cfg, method.toUpperCase(), path, body === "-" ? stdin() : body));
   },
   ctx: (cfg, v, rest) => ctx(v, rest),
+  workspaces: (cfg, v, rest) => ctx(v, ["workspaces", ...rest]),
   version: async () => out(VERSION),
 };
 

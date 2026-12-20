@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_NAME_LONG, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CTX_SOURCE_TYPE, FEATURED_PRODUCTS, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_SETTINGS, SETTING_CONNECT_FEATURED, type ChatAgent, type CtxChatBots, type Project } from "@hx-aioa/protocol";
+import { AGENT_NAME_LONG, AGENT_NAME_MAX, AGENT_NAME_TAKEN, CTX_SOURCE_TYPE, FEATURED_PRODUCTS, PATH_CHAT_AGENT, PATH_CHAT_AGENTS, PATH_SETTINGS, SETTING_CONNECT_FEATURED, SETTING_CONNECT_TEMPLATES, DEFAULT_TEMPLATES, type ChatAgent, type CtxChatBots, type Project } from "@hx-aioa/protocol";
 import { CONFIG_ROUTES } from "../src/api-config";
 import { Config } from "../src/config";
 import { CHAT_ROUTES, saveAgents } from "../src/api-chats";
@@ -256,6 +256,31 @@ test("单独展示的产品 (#589): 实例设置 connectFeatured 校验后随本
   assert.deepEqual((await t.bots()).featured, { local: ["codex", "gemini"], cloud: ["manus"] }, "去重后原样下发, 不在默认里的产品也能单独展示");
   assert.equal(await patch({ [SETTING_CONNECT_FEATURED]: null }), 200);
   assert.deepEqual((await t.bots()).featured, FEATURED_PRODUCTS, "删掉设置回到默认");
+});
+
+test("任务模板 (#705): 随本群在读下发, 实例设置 connectTemplates 校验后整份覆盖, 切点 agent.connect.templates 能按群改", async () => {
+  const t = setup();
+  const config = new Config(fakeStorage());
+  Object.assign(t.core, { config });
+  const patch = (body: unknown) => call(t.core, CONFIG_ROUTES, ownerWho, "PATCH", PATH_SETTINGS, body).then((r) => r.status, (e: { status: number }) => e.status);
+  assert.deepEqual((await t.bots()).templates, DEFAULT_TEMPLATES, "没设用仓库自带的");
+  assert.equal(await patch({ [SETTING_CONNECT_TEMPLATES]: [{ id: "x" }] }), 400, "坏数据拒收");
+  const mine = { ...DEFAULT_TEMPLATES[1]!, id: "mine", name: "组内周报", routes: ["cloud-poll"] };
+  assert.equal(await patch({ [SETTING_CONNECT_TEMPLATES]: [mine] }), 200);
+  assert.deepEqual((await t.bots()).templates.map((x) => x.name), ["组内周报"], "整份覆盖");
+  // 插件切面: 这个群只留第一个并改名, 别的群不动; 多个插件各自改列表再交给 next
+  const seen: string[] = [];
+  const aspect = { plugin: "p", run: async (x: { uid: string; channel: string; templates: typeof DEFAULT_TEMPLATES }, next: (y?: typeof x) => Promise<{ templates: typeof DEFAULT_TEMPLATES }>) => (seen.push(`${x.uid}@${x.channel}`), next({ ...x, templates: x.templates.map((tp) => ({ ...tp, name: `插件·${tp.name}` })) })) };
+  Object.assign(t.core, { l2a: { aspects: (p: string) => (p === "agent.connect.templates" ? [aspect] : []) } });
+  assert.deepEqual((await t.bots()).templates.map((x) => x.name), ["插件·组内周报"]);
+  assert.deepEqual(seen, [`${A}@${G1}`], "切面拿到打开弹窗的人与群");
+  // 切面出错只让模板区报错: 在读与产品清单照常下发
+  Object.assign(t.core, { l2a: { aspects: (p: string) => (p === "agent.connect.templates" ? [{ plugin: "p", run: async () => Promise.reject(new Error("插件读模板超时")) }] : []) } });
+  const broken = await t.bots();
+  assert.deepEqual([broken.templates, broken.templatesError, broken.featured], [[], "插件读模板超时", FEATURED_PRODUCTS]);
+  assert.equal(await patch({ [SETTING_CONNECT_TEMPLATES]: null }), 200);
+  Object.assign(t.core, { l2a: undefined });
+  assert.deepEqual((await t.bots()).templates, DEFAULT_TEMPLATES, "删掉设置回到仓库自带的");
 });
 
 function fakeStorage() {

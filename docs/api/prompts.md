@@ -18,6 +18,7 @@
 | --- | --- | --- |
 | `setup-new` / `setup-again` | 接入语: 新接入 / 重新设置 | 定时巡群 |
 | `push-setup-new` / `push-setup-again` | 仅推送接入语: 新接入 / 重新设置 | 定时巡群 |
+| `connect-parts` | 接入语片段 (#693): 分节 group / bot / task / setup / listen / schedule / push / feed / keep, 上面四份与 `ctx-grant` 的默认正文只是五段骨架 `{{identity}}` `{{taskPart}}` `{{setupPart}}` `{{modePart}}` `{{keepPart}}`, 旧变量照旧给, 改过的旧正文照样生效 | 全部 |
 | `guide` | 专属指令 (老接法) | 定时巡群 |
 | `feed-format` | 信息流推送格式 | 定时巡群 |
 | `plugin-task` | 插件任务 (含待办接口) | 定时巡群 |
@@ -25,9 +26,11 @@
 | `ctx-grant` | 其他 Agent 接入语 (不传产品时也用它) | 本地 Agent 与用户触发 |
 | `ctx-connect-claude` / `ctx-connect-codex` / `ctx-connect-dsh` / `ctx-connect-omp` | Claude Code / Codex / DSH / OMP 接入语: 本地 Agent 按选的产品 (#413); 变量与 `ctx-grant` 同, 另有 scope (范围的中文说明) | 本地 Agent 与用户触发 |
 | `cloud-user` | 云 Agent 用户触发: 网页指引 (#534 #657); 变量与 `ctx-grant` 同, 另有 workspace (经工作区映射接入时的 hxoa 登录段, #612), expires (到期时间, 不过期为空), mention (谁的 @ 送到它), gateway / manual (主人交代的事走网关对话 / 手动对话), archive (服务端把回复转进群) | 本地 Agent 与用户触发 |
-| `agent-connect-deliver` | 云 Agent 用户触发: 选了网关账号时服务端经网关代发的第一条 (#645 #659), 主人口吻, 只写身份, 工作区与群消息两样持久工具怎么接好并记进长期记忆 (容器会回收, 登录状态在 `HXAIOA_HOME`), 开归档时一句 "你每轮的回复会归档到这个群"; 不附链接, 不写限制条款; 变量 name, base, scope, token, install, roomId (群范围时), workspace / hxoaBase / hxoaToken (经映射接入时, 由切点 `agent.grant.login` 的 vars 给), archive | 本地 Agent 与用户触发 |
-| `agent-setup-hxoa` | 云 Agent 用户触发: 工作区登录段 (#612), 拼进 `cloud-user` 的 workspace; 变量 name, hxoaBase, hxoaToken | 本地 Agent 与用户触发 |
-| `agent-init` | 云 Agent 会话: 初始化提示 (#612 P12), 第一次派活与重置会话时发 (接了什么, 有哪些工具, 怎么回报), 不含令牌; 变量 name, base, scope, hxoaBase, send | 本地 Agent 与用户触发 |
+| `agent-connect-deliver` | 云 Agent 用户触发: 选了网关账号时服务端经网关代发的第一条 (#645 #659), 主人口吻, 只写身份, 工作区与群消息两样持久工具怎么接好并记进长期记忆 (容器会回收, 登录状态在 `HXAIOA_HOME`), 开归档时一句 "你每轮的回复会归档到这个群"; 不附链接, 不写限制条款; 变量 name, base, scope, token, install, roomId (群范围时), workspace / workspaces / hxoaBase / hxoaToken (经映射接入时, 由切点 `agent.grant.login` 的 vars 给; workspaces 是全部绑定的一段, #700), archive | 本地 Agent 与用户触发 |
+| `agent-setup-hxoa` | 云 Agent 用户触发: 工作区登录段 (#612), 拼进 `cloud-user` 的 workspace; 变量 name, workspaces (全部绑定的一段, 带各自登录, #700), hxoaBase / hxoaToken (第一个) | 本地 Agent 与用户触发 |
+| `agent-workspaces` | 工作区列表 (#700): 范围映射了工作区时接入说明, 网页指引, 初始化提示, 群里 @ 转发 (只在新开上游对话的那一条, 之后列表变了也不追加, #854), 定时巡群 `next` 都带这一段, 一句 "按任务自己挑", 不替 Agent 选; 变量 lines, count | 本地 Agent 与用户触发 |
+| `agent-workspace-line` | 工作区列表的一行 (#700): 名字 · 主机 · 路径: 用途, 有令牌明文时 (接入说明与网页指引) 带登录命令, 总带 `HXOA_PROFILE` (和 `hxaioa workspaces` 同一规则); 变量 name, host, path, note, base, token, profile | 本地 Agent 与用户触发 |
+| `agent-init` | 云 Agent 会话: 初始化提示 (#612 P12), 第一次派活与重置会话时发 (接了什么, 有哪些工具, 怎么回报), 不含令牌; 变量 name, base, scope, workspaces (全部绑定的一段, 不带令牌, #700), send | 本地 Agent 与用户触发 |
 | `agent-init-delta` | 云 Agent 会话: 初始化增量说明 (#612 P12), 协议 `AGENT_INIT_VERSION` 升了以后已初始化的会话只补这一段; 变量 name, from, to | 本地 Agent 与用户触发 |
 | `group-notices` | 群里的系统消息 (分节: stale, acked, major, core-changes, core-missing) | 提示与报错 |
 | `api-errors` | 接口报错 (分节: conflict, expired, feed) | 提示与报错 |
@@ -37,7 +40,7 @@
 | `probe-handoff` | 交接头 (分节: switch, resume, intro, omitted, end) | 探针 |
 | `probe-attachments` | 附件降级 (分节: saved, failed, inline) | 探针 |
 
-- 变量: `{{变量}}` (字母开头, 字母数字下划线)。代入一遍, 代入的值不再扫描。每份声明自己的变量 (名字, 说明, 示例值); `required` 的删了功能就坏 (如登录命令里的密钥)。
+- 变量: `{{变量}}` (字母开头, 字母数字下划线)。代入一遍, 代入的值不再扫描。每份声明自己的变量 (名字, 说明, 示例值); `required` 的删了功能就坏 (如登录命令里的密钥)。 接入语骨架 (#693) 的变量不再标必填, 改由渲染结果把关 (`server/src/prompts/guard.ts`): 保存后带凭据的接入语 (新接入与仅推送新接入, 各本地 Agent 接入语, 用户触发网页指引) 用示例值渲染一遍, 必须有一行同时含登录命令与那份凭据 (群密钥 `hxaioa login`, 外接令牌 `hxaioa ctx login`), 否则 400; 改 `connect-parts` 时这几份都查。旧写法只要还带着登录行照样能存。
 - 条件: `{{#if 变量}} ... {{/if}}`, 取反写 `{{#if !变量}}`, 空串或没给算没有, 可以嵌套。单独占一行的标记连同换行一起去掉。只在文档里有小差别时用 (如插件群, 自动更新开关), 读者要当成不同文档的 (新接入与重新设置, 仅推送) 分开写。
 - 分节: 群通知, 报错, MCP 说明这类各自单独发出的短句写成一份分节文档, 每节以 `## <key> 标题` 开头, 节名不能改, 各节按自己的变量校验。
 - 保存时用 `checkPrompt` 校验: 不能为空, 最多 20000 字, 条件要成对, 不能用没声明的变量, 必填变量都要在, 分节文档每节都要在。

@@ -50,16 +50,16 @@ test("覆盖专属指令后版本变, Agent 会按 guide 帧重新拉取", async
 
 test("失效的覆盖: 注册表里没了或对不上现在的变量, 不生效, 列出来, 能清掉", async () => {
   const s = kv();
-  s.m.set("prompt_overrides", { "setup-role-task": { text: "旧的一段", at: 1, by: "u" }, "ctx-grant": { text: "没有令牌了", at: 2, by: "u" }, guide: { text: "新指令 {{install}}", at: 3, by: "u" } });
+  s.m.set("prompt_overrides", { "setup-role-task": { text: "旧的一段", at: 1, by: "u" }, "ctx-connect-claude": { text: "没有令牌了", at: 2, by: "u" }, guide: { text: "新指令 {{install}}", at: 3, by: "u" } });
   const store = new PromptStore(s);
   await store.load();
-  assert.equal(store.text("ctx-grant"), PROMPT_DEFAULTS["ctx-grant"], "缺必填变量的覆盖不生效");
+  assert.equal(store.text("ctx-connect-claude"), PROMPT_DEFAULTS["ctx-connect-claude"], "缺必填变量的覆盖不生效");
   assert.equal(store.text("guide"), "新指令 {{install}}");
   const stale = store.stale();
-  assert.deepEqual(stale.map((x) => x.id).sort(), ["ctx-grant", "setup-role-task"]);
+  assert.deepEqual(stale.map((x) => x.id).sort(), ["ctx-connect-claude", "setup-role-task"]);
   assert.match(stale.find((x) => x.id === "setup-role-task")!.reason, /已经没有这条/);
-  assert.match(stale.find((x) => x.id === "ctx-grant")!.reason, /缺少必填变量/);
-  assert.equal(store.items().find((i) => i.def.id === "ctx-grant")!.override, undefined);
+  assert.match(stale.find((x) => x.id === "ctx-connect-claude")!.reason, /缺少必填变量/);
+  assert.equal(store.items().find((i) => i.def.id === "ctx-connect-claude")!.override, undefined);
   assert.equal(await store.reset("setup-role-task"), true);
-  assert.deepEqual(store.stale().map((x) => x.id), ["ctx-grant"]);
+  assert.deepEqual(store.stale().map((x) => x.id), ["ctx-connect-claude"]);
 });

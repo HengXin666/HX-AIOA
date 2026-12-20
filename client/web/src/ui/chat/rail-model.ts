@@ -11,7 +11,7 @@ export const botOnline = (b: Pick<CtxChatBot, "id" | "reach">, pres: Pres, now: 
   ctxOnlineOf({ typing: pres.typing.find((p) => p.id === b.id), listening: pres.listening.some((p) => p.id === b.id), reach: b.reach }, now);
 
 const TONE = { working: "primary", standby: "success", offline: "muted" } as const;
-export const onlineBadge = (o: CtxOnline): KitBadge => ({ text: o.label, tone: TONE[o.state] });
+export const onlineBadge = (o: CtxOnline): KitBadge => ({ text: o.label, tone: TONE[o.state], ...(o.state === "working" ? { live: true } : {}) });
 /** 次行接在后面的原因: 离线才写 (连不上网关, 出口被拦)。 */
 export const onlineNote = (o: CtxOnline): string => (o.state === "offline" && o.reason ? o.reason : "");
 

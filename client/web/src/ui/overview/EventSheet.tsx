@@ -2,12 +2,13 @@ import { useRef } from "react";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { ExternalLink, MessageSquare } from "lucide-react";
-import { nav } from "../../app/router";
+import { link } from "../../app/router";
 import { EXTERNAL } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import type { Row } from "./items";
 import { TONE, tint, KitOverlay } from "../kit";
 import { KitCopy } from "../kit/feedback";
+import { NavLink } from "../../app/nav-link";
 
 // 事件详情 (对照安卓 EventSheet / MailPeek): 全文, 验证码, 关键信息, 链接; 去所在的群定位到这一条
 const TONE_LABEL = { danger: "严重", warning: "注意", success: "已恢复", info: "报告", primary: "动态", accent: "动态", muted: "动态" } as const;
@@ -50,14 +51,11 @@ export function EventSheet({ row, onClose }: { row: Row | null; onClose: () => v
               </Button>
             )}
             {r.group && (
-              <Button
-                onClick={() => {
-                  onClose();
-                  nav("chat", r.group!, String(r.ev.seq));
-                }}
-              >
-                <MessageSquare />
-                去群里看
+              <Button asChild>
+                <NavLink href={link("chat", r.group, String(r.ev.seq))} onNav={onClose}>
+                  <MessageSquare />
+                  去群里看
+                </NavLink>
               </Button>
             )}
           </>

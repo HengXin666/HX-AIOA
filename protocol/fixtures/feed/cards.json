@@ -29,6 +29,7 @@
           "site": "jd.com",
           "status": "go",
           "summary": "90 天走势: 9 月平稳, 10 月起随颗粒涨价一路涨到高点, 11 月下旬开始回落。",
+          "why": "你 12-01 说过等到 ¥900 以下再换内存",
           "series": {
             "values": [899, 911, 896, 888, 905, 909, 891, 892, 909, 904, 887, 897, 911, 898, 887, 903, 910, 892, 860, 908, 905, 888, 895, 911, 899, 887, 899, 900, 900, 901, 902, 905, 910, 914, 917, 919, 922, 929, 938, 948, 954, 958, 962, 971, 985, 1000, 1011, 1016, 1021, 1031, 1049, 1070, 1086, 1095, 1101, 1111, 1131, 1157, 1180, 1193, 1201, 1211, 1241, 1195, 1175, 1142, 1151, 1127, 1110, 1120, 1091, 1090, 1092, 1063, 1073, 1063, 1042, 1058, 1036, 1028, 1040, 1012, 1018, 1019, 993, 1008, 996, 980, 997, 980],
             "from": 1789434000000,
@@ -36,8 +37,8 @@
             "label": "到手价",
             "currency": "CNY",
             "low": {
-              "value": 860,
-              "label": "最低"
+              "value": 900,
+              "label": "目标价"
             },
             "high": {
               "value": 1241,
@@ -159,6 +160,7 @@
           "site": "github.com",
           "url": "https://github.com/glanceapp/glance",
           "summary": "Go 单文件, YAML 配置, 内存占用低; 和你的信息流方向相近, 值得看看它缺什么。",
+          "why": "你在找能把 RSS 和行情放一页的自托管首页",
           "likes": 38619,
           "verdict": {
             "text": "值得看",
@@ -342,6 +344,11 @@
           "kind": "oss",
           "site": "linux.do",
           "summary": "Python, 支持增量导出。",
+          "why": "你常用 B 站收藏夹存教程, 想导进笔记",
+          "quote": {
+            "text": "增量导出靠收藏时间戳, 删了的视频也会留标题和 BV 号",
+            "where": "楼主补充 · 9 楼"
+          },
           "likes": 86,
           "replies": 23,
           "links": [
@@ -365,6 +372,7 @@
           "status": "ok",
           "until": "12-20",
           "summary": "全国流感阳性率连续 3 周上升, 本地这周降温 8°C; 附什么时候该去医院的要点。",
+          "why": "你 12-08 在群里说感冒了还在家休息",
           "detail": [
             {
               "t": "banner",
@@ -411,8 +419,59 @@
               "url": "https://ivdc.chinacdc.cn/cnic/"
             }
           ]
+        },
+        {
+          "id": "care:linuxdo-cold-tips",
+          "title": "感冒后咳嗽两周不好, 回复里医生说先别急着吃抗生素",
+          "kind": "care",
+          "site": "linux.do",
+          "summary": "主楼在问止咳药, 有用的在回复里: 感冒后咳嗽常拖 3 到 8 周。",
+          "why": "你这周感冒, 群里提过还在咳",
+          "quote": {
+            "text": "感冒后咳嗽是气道还敏感, 不发烧没有黄痰就不用抗生素, 拖过 8 周再去查",
+            "where": "23 楼 · 呼吸科医生"
+          },
+          "url": "https://linux.do/t/topic/2",
+          "likes": 214,
+          "replies": 67
+        },
+        {
+          "id": "care:cf-free-limit",
+          "title": "你的 Cloudflare 免费额度今天用到 92%, 晚上可能停写",
+          "kind": "care",
+          "site": "dash.cloudflare.com",
+          "status": "go",
+          "summary": "Durable Objects SQLite 写入今天 9.2 万行, 免费上限 10 万行, 按现在的速度 21:00 前用完。",
+          "todo": "把指标落库间隔从 5 分钟调到 15 分钟",
+          "why": "你的 HX-AIOA 部署在这个账号的免费额度上",
+          "attention": "interrupt",
+          "links": [
+            {
+              "label": "用量",
+              "url": "https://dash.cloudflare.com/"
+            }
+          ]
+        },
+        {
+          "id": "care:winter-recipes",
+          "title": "冬季进补的 10 个家常汤",
+          "kind": "care",
+          "site": "mp.weixin.qq.com",
+          "summary": "羊肉汤, 萝卜排骨汤等做法合集。",
+          "why": "你这周感冒",
+          "url": "https://mp.weixin.qq.com/"
         }
       ]
     }
-  ]
+  ],
+  "shapes": {
+    "price:ddr5-32g-6000": "trend",
+    "price:sn850x-2t": "trend",
+    "oss:glanceapp/glance": "verdict",
+    "oss:linuxdo-bili-md": "brief",
+    "care:cf-free-limit": "interrupt",
+    "care:flu-week50": "deep",
+    "care:linuxdo-cold-tips": "brief",
+    "care:winter-recipes": "brief"
+  }
 }

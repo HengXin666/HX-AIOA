@@ -42,4 +42,4 @@ enum class SettingsPage(val title: String, val icon: String) {
 
 /** 工作台在 "资源" 页, 这里只是入口, 不是子页。 */
 const val WORKSPACE_TITLE = "工作台与组件"
-const val WORKSPACE_ICON = "layout-dashboard"
+const val WORKSPACE_ICON = "layout-grid"

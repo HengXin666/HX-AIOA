@@ -70,10 +70,45 @@ export type CloudQuotaTone = "success" | "warning" | "danger" | "muted";
 export type CloudQuotaChip = { state: "loading" | "missing" | "error" | "empty" | "ok"; text: string; tone: CloudQuotaTone; left?: number; title?: string };
 export const CLOUD_QUOTA_TEXT = { loading: "读额度", missing: "额度取不到", error: "额度出错", empty: "无额度数据" } as const;
 
+// 网关或出口代理出错时额度可能是 {} / null / meters 不是数组 / error 是对象 (p12): 进算法前整理成合法形状, 渲染不再读到 undefined.length 整页崩
+type QuotaRaw = Record<string, unknown>;
+const isRec = (v: unknown): v is QuotaRaw => typeof v === "object" && v !== null && !Array.isArray(v);
+const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+// 项名缺了时的兜底
+const CLOUD_QUOTA_LABEL = "额度";
+const QUOTA_UNITS: readonly CloudQuotaMeter["unit"][] = ["token", "count", "percent"];
+// 兜底的原因, 云端 error 给了但读不出字时用
+export const CLOUD_QUOTA_BAD_ERROR = "额度查询失败";
+function quotaErrorOf(v: unknown): string | undefined {
+  if (v === undefined || v === null || v === false || v === "") return undefined;
+  if (typeof v === "string") return v.trim() || CLOUD_QUOTA_BAD_ERROR;
+  if (isRec(v) && typeof v.message === "string" && v.message.trim()) return v.message.trim();
+  return CLOUD_QUOTA_BAD_ERROR;
+}
+function quotaMeterOf(v: unknown, i: number): CloudQuotaMeter | undefined {
+  if (!isRec(v)) return undefined;
+  const used = finite(v.used);
+  const percent = finite(v.percent);
+  if (used === undefined && percent === undefined) return undefined;
+  const label = typeof v.label === "string" && v.label.trim() ? v.label : CLOUD_QUOTA_LABEL;
+  const unit = QUOTA_UNITS.includes(v.unit as CloudQuotaMeter["unit"]) ? (v.unit as CloudQuotaMeter["unit"]) : "count";
+  const resetAt = finite(v.resetAt);
+  return { id: typeof v.id === "string" && v.id ? v.id : `m${i}`, label, used: used ?? percent ?? 0, limit: finite(v.limit) ?? 0, unit, ...(percent !== undefined ? { percent } : {}), ...(resetAt !== undefined ? { resetAt } : {}) };
+}
+/** 额度整理成合法形状: 不是对象 (null, 字符串, 数组) 是取不到 (null); 坏掉的项跳过, error 读成字。合法的原样等价返回。 */
+export function cloudQuotaOf(raw: unknown): CloudAccountQuota | null {
+  if (!isRec(raw)) return null;
+  const meters = Array.isArray(raw.meters) ? raw.meters.flatMap((m, i) => quotaMeterOf(m, i) ?? []) : [];
+  const error = quotaErrorOf(raw.error);
+  const name = typeof raw.name === "string" && raw.name ? { name: raw.name } : {};
+  return { accountId: typeof raw.accountId === "string" ? raw.accountId : "", ...name, meters, ...(error ? { error } : {}) };
+}
+
 const quotaUsed = (m: CloudQuotaMeter) => Math.min(QUOTA_FULL, Math.max(0, m.percent ?? (m.limit > 0 ? (m.used / m.limit) * QUOTA_FULL : 0)));
 
 /** 一个账号最紧的那项还剩多少 (%); 没有额度数据时 undefined。 */
-export function cloudQuotaLeft(q?: CloudAccountQuota | null): number | undefined {
+export function cloudQuotaLeft(raw?: CloudAccountQuota | null): number | undefined {
+  const q = cloudQuotaOf(raw);
   if (!q || q.error || !q.meters.length) return undefined;
   return Math.round(Math.min(...q.meters.map((m) => QUOTA_FULL - quotaUsed(m))));
 }
@@ -81,8 +116,9 @@ export function cloudQuotaLeft(q?: CloudAccountQuota | null): number | undefined
 export const cloudQuotaTone = (left: number): CloudQuotaTone => (left <= CLOUD_QUOTA_CRIT ? "danger" : left <= CLOUD_QUOTA_WARN ? "warning" : "success");
 
 /** 徽标的态, 字与语气: q 为 undefined 是还在读, null 是取不到。 */
-export function cloudQuotaChip(q: CloudAccountQuota | null | undefined): CloudQuotaChip {
-  if (q === undefined) return { state: "loading", text: CLOUD_QUOTA_TEXT.loading, tone: "muted" };
+export function cloudQuotaChip(raw: CloudAccountQuota | null | undefined): CloudQuotaChip {
+  if (raw === undefined) return { state: "loading", text: CLOUD_QUOTA_TEXT.loading, tone: "muted" };
+  const q = cloudQuotaOf(raw);
   if (q === null) return { state: "missing", text: CLOUD_QUOTA_TEXT.missing, tone: "muted" };
   if (q.error) return { state: "error", text: CLOUD_QUOTA_TEXT.error, tone: "danger", title: q.error };
   const left = cloudQuotaLeft(q);
@@ -107,7 +143,8 @@ export function cloudQuotaReset(at: number, now: number): string {
   return at - now < DAY_MS ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : `${d.getMonth() + 1}-${d.getDate()}`;
 }
 /** 每项一段 "今日" + "剩 72%" (+ "00:00 刷新"); 还在读 (undefined) 与取不到 (null) 给空, 云端回错给一段 "额度出错"。 */
-export function cloudQuotaLines(q: CloudAccountQuota | null | undefined, now: number): CloudQuotaLine[] {
+export function cloudQuotaLines(raw: CloudAccountQuota | null | undefined, now: number): CloudQuotaLine[] {
+  const q = cloudQuotaOf(raw);
   if (!q) return [];
   if (q.error) return [{ id: "error", label: "", value: CLOUD_QUOTA_TEXT.error, tone: "danger", title: q.error }];
   return q.meters.map((m) => {

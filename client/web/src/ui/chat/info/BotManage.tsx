@@ -1,12 +1,14 @@
-import { CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget } from "@hx-aioa/protocol";
+import { BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
 import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
 import { ctx } from "../../../core/ctx";
-import { KitConfirm, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
-import { archiveOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
+import { KIT_ENTITY_FACE, KitAvatarEdit, KitConfirm, KitEntityHead, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
+import { saveFace } from "../../../core/face-save";
+import { agentKitFace } from "../AgentFace";
+import { archiveOn, feedOn, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
 type Targets = { names: TargetNames; options: ConnectTarget[] };
@@ -51,24 +53,29 @@ export function useTargetNames(enabled = true): TargetNames {
   return useTargets(enabled).names;
 }
 
-/** 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档开关乐观更新, 失败回滚。 */
+/** 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档与回复按信息流展示 (#710) 两个开关乐观更新, 失败回滚。 */
 export function BotManage({ channel, bot, onClose }: { channel: string; bot: CtxChatBot; onClose: () => void }) {
   const { names, options } = useTargets();
   const [target, setTarget] = useState<CtxGrantTarget | undefined>(bot.target);
   const [ask, setAsk] = useState<CtxGrantTarget | null | undefined>(undefined);
   const [on, setOn] = useState(archiveOn(bot));
+  const [feed, setFeed] = useState(feedOn(bot));
+  const [resetting, setResetting] = useState(false);
   useEffect(() => {
     setTarget(bot.target);
     setOn(archiveOn(bot));
+    setFeed(feedOn(bot));
   }, [bot]);
   const id = bot.id.slice(CTX_MENTION_PREFIX.length);
-  const flip = (v: boolean) => {
-    setOn(v);
-    void ctx.patchBot(channel, id, { archive: v }).catch((e: unknown) => {
-      setOn(!v);
+  const flipper = (set: (v: boolean) => void, key: "archive" | "feed") => (v: boolean) => {
+    set(v);
+    void ctx.patchBot(channel, id, { [key]: v }).catch((e: unknown) => {
+      set(!v);
       kitToast.error(e instanceof Error ? e.message : String(e));
     });
   };
+  const flip = flipper(setOn, "archive");
+  const flipFeed = flipper(setFeed, "feed");
   const apply = (next: CtxGrantTarget | undefined) => {
     const prev = target;
     setTarget(next);
@@ -77,6 +84,11 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
       kitToast.error(e instanceof Error ? e.message : String(e));
     });
   };
+  const unface = () =>
+    void ctx.patchBot(channel, id, { avatar: null }).then(
+      () => kitToast.success("头像已恢复默认"),
+      (e: unknown) => kitToast.error(e instanceof Error ? e.message : String(e)),
+    );
   const pick = (v: string) => {
     const next = v === TARGET_AUTO ? undefined : options.find((o) => o.value === v)?.target;
     if (v !== TARGET_AUTO && !next) return;
@@ -91,11 +103,36 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
       title={`管理${bot.name}`}
       description={`${kindTitle(bot.kind)} · ${bot.issuer.name} 接入`}
       footer={
-        <Button type="button" onClick={onClose}>
-          完成
-        </Button>
+        <>
+          {bot.face.avatar && (
+            <Button type="button" variant="ghost" onClick={unface}>
+              头像恢复默认
+            </Button>
+          )}
+          <Button type="button" onClick={onClose}>
+            完成
+          </Button>
+        </>
       }
     >
+      {/* 头像 (#711): 接入人点头像换图, 全群 @ 候选, 消息, 成员栏同一张; 没设时是产品图标 */}
+      <KitEntityHead
+        avatar={
+          <KitAvatarEdit
+            face={agentKitFace(bot.face, bot.id)}
+            name={bot.name}
+            label="Agent 头像"
+            size={KIT_ENTITY_FACE.card}
+            badge
+            onSave={async (img) => {
+              await saveFace({ kind: "bot", channel, id }, img);
+              kitToast.success("头像已更新");
+            }}
+          />
+        }
+        name={bot.name}
+        sub="点头像看大图并更换, 长按直接换; 全群看到同一张"
+      />
       <KitRowGroup empty={false}>
         {bot.kind === "cloud-user" && (
           <KitRow
@@ -120,10 +157,40 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
           />
         )}
         {bot.kind === "cloud-user" && (
-          <KitRow size="sm" lines={2} title={CTX_ARCHIVE} sub={CTX_ARCHIVE_SUB} actions={<Switch size="sm" aria-label={CTX_ARCHIVE} checked={on} onCheckedChange={flip} />} />
+          <KitRow size="sm" lines={2} title={CTX_ARCHIVE} sub={CTX_ARCHIVE_SUB} actions={<Switch size="sm" className={SWITCH_ON} aria-label={CTX_ARCHIVE} checked={on} onCheckedChange={flip} />} />
+        )}
+        {bot.kind === "cloud-user" && (
+          <KitRow size="sm" lines={2} title={CTX_FEED} sub={CTX_FEED_SUB} actions={<Switch size="sm" className={SWITCH_ON} aria-label={CTX_FEED} checked={feed} onCheckedChange={flipFeed} />} />
+        )}
+        {/* 桥接 Agent 重置 (#811): 新开对话重发接入语, 旧对话保留 */}
+        {bot.mode === "bridge" && !!target?.accountId && (
+          <KitRow
+            size="sm"
+            lines={2}
+            title={BRIDGE_RESET}
+            sub={BRIDGE_RESET_SUB}
+            actions={
+              <Button type="button" size="sm" variant="outline" onClick={() => setResetting(true)}>
+                {BRIDGE_RESET}
+              </Button>
+            }
+          />
         )}
       </KitRowGroup>
     </KitOverlay>
+    <KitConfirm
+      open={resetting}
+      onOpenChange={setResetting}
+      title={bridgeResetTitle(bot.name)}
+      description={BRIDGE_RESET_DESC}
+      action={BRIDGE_RESET}
+      onConfirm={async () => {
+        const g = await ctx.resetBot(channel, id);
+        if (g.target) setTarget(g.target);
+        setResetting(false);
+        kitToast.success(BRIDGE_RESET_DONE);
+      }}
+    />
     <KitConfirm
       open={ask !== undefined}
       onOpenChange={(open) => !open && setAsk(undefined)}

@@ -1,6 +1,7 @@
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@hx/ui/ui/chart";
 import { formatCompact } from "@hx/ui/data";
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts";
+import { TONE } from "./tone.gen";
 
 // 柱 + 线 + 额度线 (#215): 对齐安卓 ComboChart(limit, ticks, tipLabel, tipValue)。
 // 线 (累计, 预计) 与额度线共用左边的主轴; 柱 (每段增量) 用右边的次轴, 两轴都分 4 格且网格线对齐。

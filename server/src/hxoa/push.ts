@@ -93,10 +93,12 @@ export async function ensurePush(hub: HxoaHub, uid: string, conn: string, origin
   }
 }
 
-/** 这条接入不再被任何映射用时关掉推送; hxoad 连不上也照样忘掉本地登记 (它再推过来验不过签)。 */
-export async function dropPush(hub: HxoaHub, m: Pick<Mapping, "owner" | "conn">): Promise<void> {
-  if (hub.mappings.usesConn(m.conn) || !hub.push.get(m.conn)) return;
-  hub.push.drop(m.conn);
-  hub.live.drop(m.conn);
-  await hub.of(m.owner).setPush(m.conn, { url: "" }).catch(() => undefined);
+/** 映射用过的接入不再被任何映射用时关掉推送; hxoad 连不上也照样忘掉本地登记 (它再推过来验不过签)。 */
+export async function dropPush(hub: HxoaHub, m: Pick<Mapping, "owner" | "binds">): Promise<void> {
+  for (const conn of new Set(m.binds.map((b) => b.conn))) {
+    if (hub.mappings.usesConn(conn) || !hub.push.get(conn)) continue;
+    hub.push.drop(conn);
+    hub.live.drop(conn);
+    await hub.of(m.owner).setPush(conn, { url: "" }).catch(() => undefined);
+  }
 }

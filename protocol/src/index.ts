@@ -6,6 +6,9 @@ export * from "./v1/live";
 export * from "./v1/sense";
 export * from "./v1/feed";
 export * from "./v1/feed-tags";
+export * from "./v1/feed-signal";
+export * from "./v1/feed-rel";
+export * from "./v1/feed-home";
 export * from "./v1/prompts";
 export * from "./v1/task";
 export * from "./v1/space";
@@ -23,6 +26,8 @@ export * from "./v1/github";
 export * from "./v1/chat";
 export * from "./v1/chat-ext";
 export * from "./v1/msg-conv";
+export * from "./v1/topic";
+export * from "./v1/aop";
 export * from "./v1/room";
 export * from "./v1/projects";
 export * from "./v1/lane";
@@ -42,9 +47,11 @@ export * from "./v1/plugin-show";
 export * from "./v1/plugin-share";
 export * from "./v1/plugin-todo";
 export * from "./v1/plugin-hxoa";
+export * from "./v1/plugin-hxoa-pick";
 export * from "./v1/plugin-hxoa-activity";
 export * from "./v1/plugin-hxoa-push";
 export * from "./v1/mapping";
+export * from "./v1/repo";
 export * from "./v1/progress-card";
 export * from "./v1/progress-digest";
 export * from "./v1/topic-agents";
@@ -77,7 +84,9 @@ export * from "./v1/agent-skill";
 export * from "./v1/agent-lifecycle";
 export * from "./v1/agent-access";
 export * from "./v1/agent-kinds";
+export * from "./v1/agent-face";
 export * from "./v1/agent-connect";
+export * from "./v1/connect-prompt";
 export * from "./v1/trigger";
 export * from "./v1/agent-plan";
 export * from "./v1/compat";
@@ -89,6 +98,8 @@ export * from "./v1/gateway-online";
 export * from "./v1/ctx-filter";
 export * from "./v1/ctx-msg";
 export * from "./v1/ctx-render";
+export * from "./v1/workflow";
+export * from "./v1/release-notes";
 import { parseTermFrame, type TermFrame } from "./v1/term";
 import { FS_FRAME_PREFIX, parseFsFrame, type FsFrame } from "./v1/term-fs";
 import { DK_FRAME_PREFIX, parseDkFrame, type DkFrame } from "./v1/term-docker";
@@ -130,7 +141,8 @@ export type Body = TextBody;
 
 // reply / fwd 为被引用 / 被转发消息的 seq, channel 为目标群 (不写为备忘)
 // file: 已上传文件的 id, 作为这条消息的附件; mentions: @ 的人 (#131); bundle: 合并转发 (#132)
-export type SendFrame = { t: "send"; cid: string; body: Body; reply?: number; fwd?: number; channel?: string; file?: string; mentions?: string[]; bundle?: BundleRequest };
+// topic: 发进议题 (#830, 议题根 seq)
+export type SendFrame = { t: "send"; cid: string; body: Body; reply?: number; fwd?: number; channel?: string; file?: string; mentions?: string[]; bundle?: BundleRequest; topic?: number };
 export type AckFrame = { t: "ack"; seq: number };
 export type RegFrame = { t: "reg"; pushToken: string };
 // 懒更新指标: 客户端声明在看哪些主体, 探针声明能提供哪些主体, 服务端只在有人看时向探针要数据
@@ -214,6 +226,7 @@ export function parseClientFrame(raw: string): ClientFrame | null {
         ...(typeof f.file === "string" && f.file ? { file: f.file } : {}),
         ...(mentions ? { mentions } : {}),
         ...(bundle ? { bundle } : {}),
+        ...(typeof f.topic === "number" && Number.isSafeInteger(f.topic) && f.topic > 0 ? { topic: f.topic } : {}),
       };
     }
     case "ack":

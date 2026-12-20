@@ -11,6 +11,7 @@
 | [projects.md](api/projects.md) | 工作区与项目 (#259): 层级, 身份, 可见性, 权限表, 接口, projects 帧, 迁移 |
 | [chat.md](api/chat.md) | 群资料, 群消息, 群里的 Agent, 引用转发, 收藏, HTML 卡片 |
 | [ctx.md](api/ctx.md) | 外接令牌 (#266): 外部 Agent 查聊天上下文, 监听 @ 触发, 回帖; 令牌与过滤器管理 |
+| [topics.md](api/topics.md) | 议题 (#830): 群下的一级线程, 议题卡与改卡留痕, 人与外接令牌的接口, 触发包里的议题上下文, 切点 |
 | [prompts.md](api/prompts.md) | 提示词 (#313): 注册表, 变量与校验, 仅主账号的覆盖接口, prompts 帧, 怎么生效 |
 | [hxoa.md](api/hxoa.md) | hxoa 管理接口: 内置插件 `hengxin666.hxoa`, 按账号独享 (#97, #104, #200) |
 | [connectors.md](api/connectors.md) | 各来源适配器的字段映射, 去重与分组 |
@@ -27,11 +28,16 @@
 
 | 文档 | 内容 |
 |---|---|
+| [release-notes.md](features/release-notes.md) | 更新说明与更新页 (#787): PR 正文的 `## 更新说明` 段 (- 功能区 \| 一句话), notes-gate, 部署时生成 release-notes.json, 侧栏 更新动态, 更新页与新版本弹窗, 对照 Multica |
+| [scope-agent.md](features/scope-agent.md) | 范围 Agent: 一次接入在工作区 / 项目 / 域内各群通用, 桥接每群一个对话, 3 个坑位与排队 (#723) |
 | [cloud-agent-webhook.md](features/cloud-agent-webhook.md) | 回复完成回调 (Webhook), 直连事件流的跨域, 续传与心跳; 含 AIOA 侧实现说明 |
 | [mail.md](features/mail.md) | 邮件聚合: CF 邮件路由 / HX-Email / 通用推送, 分类, 搜索, 正文存储 |
 | [translate.md](features/translate.md) | 翻译: 微软 F0, 分段, 缓存, 每月自动停止 |
 | [sharing.md](features/sharing.md) | 共享: 插件资源按邀请给别的账号 (待办分区), 内核共享面板, 限额与安全边界 (#204) |
+| [review-node.md](features/review-node.md) | 独立评审节点: PR 打开或推新提交时新开桥接云 Agent 会话评审, 评论回 PR, 需改回滚作者, 第 3 次告警 (#769) |
+| [workflow.md](features/workflow.md) | 用户工作流: 群资料或设置里编排, 每个 Agent 节点选本群桥接云 Agent 写提示词, 运行时在群里依次 @, 上一步回复传给下一步 (#819) |
 | [gh.md](features/gh.md) | GitHub 授权插件: 服务端保管令牌, 仓库范围, Agent 代办 issue, 待办与 issue 同步, 外部接入 (MCP) |
+| [github-quota.md](features/github-quota.md) | GitHub Actions 额度: 本月全局与分仓库分钟, 侧栏 / 底部岛入口, 缺权限说明, 缓存与成本 (#766) |
 | [feed.md](features/feed.md) | 统一推送卡片: feed 格式, 信息流展示, 用过 / 失效标记 |
 | [files.md](features/files.md) | 文件: R2 存储, 票据, 额度 |
 | [drive.md](features/drive.md) | 网盘: 接入 HX-CF-Drive 浏览, 上传下载, 分享 (#154) |
@@ -105,6 +111,7 @@
 | [ui-kit.md](design/ui-kit.md) | AIOA Kit: 两端同名品牌组件, 特色背景与徽章, 插件界面插槽 (mounts), 手搓检查与盲审修订 (#214) |
 | [aop.md](design/aop.md) | 处处可切面 (AOP): 万物皆插件的 "皆", 统一切点模型 (具名切点, `around(jp, next)` 切面链, 叠加顺序, 隔离降级, 权限, 可观测), 服务端与 UI 切点 (皮), 可叠的有条件短路, 链由哪些账号的切面组成, 列表型切点 (操作), Agent 归属与种类放开, 主人的 Hark 例子与两层皮走查, `ixd-gate` 查切点与 `check-aop` 棘轮, 分期 P0-P5; 盘点 [aop/inventory.md](design/aop/inventory.md) (#578) |
 | [agent-kinds.md](design/agent-kinds.md) | 三种 Agent: 本地 Agent, 云 Agent 用户触发 / 定时巡群; 一句话接入的网页指引, 范围 x 权限, 群内入口, 迁移 (#534) |
+| [agent-avatar-rename-757.svg](design/agent-avatar-rename-757.svg) | 接入的 Agent 改名与换头像流程图: 两端入口 → `PATCH /ctx-grants/{id}` → 切点 `agent.grant.profile` (创建者) → 令牌 → `agent.face` → 名单 → 两端渲染; 支线首次接入 `agent.face.generate` 生成种子, 默认头像 `ui.avatar.fallback`: 种子 → 图序号 → 内置二次元头像, 只给 Agent (#757) |
 | [workspace-mapping.md](design/workspace-mapping.md) | 工作区映射: 项目 / 域 / 群 对应哪台 hxoad 的哪个工作区, 继承 (群 > 域 > 项目), 租户与权限, 一条授权 = 外接令牌 + hxoa 令牌 (吊销级联), 云 Agent 会话初始化一次 / 复用 / 重置, 进度卡, hxoa 仓改动, 界面对齐本机面板, 切点, 分期 P0-P12 (#612) |
 | [agent-skill.md](design/agent-skill.md) | 云 Agent 设计统一草案: 现状图, 重构后图, skill 从 Git 下载, 两种提示词 (#117) |
 | [skill-eval.md](design/skill-eval.md) | 核心 skill 的 forward-test 与评分: 固定样例, 假 hxaioa, 确定性检查与 LLM 评分 (#664) |
@@ -112,6 +119,7 @@
 | [ui-spec/patterns/feedback.md](design/ui-spec/patterns/feedback.md) | 反馈与复制分享: 一个 toast (`kitToast`, 底部 2 秒, 失败带重试), 一个复制按钮 (`KitCopy`), 乐观保存失败回滚, `tools/check-feedback.ts` 守 (#549) |
 | [ui-spec/patterns/glow.md](design/ui-spec/patterns/glow.md) | 流光着色: 光效只经 `KitGlow` (两端同名, 颜色取令牌, 浅色 lighten 深色 darken, 常驻 / 悬停 / 一次性), `tools/check-glow.ts` 守 (#577) |
 | [ui-spec/patterns/README.md](design/ui-spec/patterns/README.md) | 界面模式索引: 三条原则 (一个对象一个入口一种操作, 复用 Kit 不许第二套, 改界面先查索引), 每个模式一个文件用到才读 (#535 #536) |
+| [ui-spec/icons.md](design/ui-spec/icons.md) | 功能图标: 一个功能一个图标, 两端同形; 协议 `FN_ICON` 是唯一真源, 议题一族自绘, 盘点与并行分支该用的图标, `tools/check-kit.ts` 守 (#846) |
 | [ui-spec/liuli-audit.md](design/ui-spec/liuli-audit.md) | 琉璃审计: 材质之外拼出的玻璃 / 半透明 / 表面, 档位表与该换的 Kit 件 (#281) |
 | [ui-spec/home-spaces.md](design/ui-spec/home-spaces.md) | 新总览: ChatGPT 式侧栏, 空间切换, 插件的空间与区块怎么挂 (#121) |
 | [ui-spec/hx-ui-sync.md](design/ui-spec/hx-ui-sync.md) | 安卓端如何跟随 HX-UI: 令牌导出, 组件对照, 版本锁定 (#121) |

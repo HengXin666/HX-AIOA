@@ -1,0 +1,100 @@
+# 议题接口 (#830)
+
+议题是群下面的一级线程: 群管 "谁", 议题管 "哪件事"。设计 [topic.md](../design/product/topic.md), 类型与校验的唯一真源 `protocol/src/v1/topic.ts`, 服务端 `server/src/topic/` 与 `server/src/ctx/topics.ts`。
+
+## 1. 数据形状
+
+```ts
+type Topic = {
+  id: number;            // 议题根 seq: 群流里议题卡第一次落库的 seq, 全局唯一
+  room: string;          // 所属群
+  title: string;
+  status: "open" | "done" | "dropped";
+  card: { goal: string; now?: string; story?: string; conclusion?: string; refs: number[] };
+  links: { kind: "issue" | "pr" | "req" | "url"; url: string; title?: string }[];
+  closedBy?: number;     // 结论消息的 seq
+  by: string; at: number; // 谁开的 (账号 id 或 ctx:<令牌 id>), 什么时候
+  last: number;          // 最近动静: 议题里最新一条消息或改卡, 读时现算
+  count: number;         // 议题里几条消息 (发进来的 + 收进来的), 读时现算
+  collected: number[];   // 开议题时从群流收进来的消息 seq (原消息不动, 群流里折进议题卡)
+  people?: { id: string; name: string; agent?: boolean }[]; // 参与者, 读时现算, 见下
+  peopleMore?: number;   // 超过 12 个时没列出的参与者个数
+  mine?: true;           // 只在外接令牌读时给: 议题里有消息 @ 了这个令牌 (派给你)
+};
+type TopicEdit = { id: number; topic: number; by: string; name: string; at: number; field: TopicField; before: TopicValue; after: TopicValue; reverted?: number };
+```
+
+- 参与者 `people`: 开议题的人在前, 其余是收进来的消息与发进议题的消息的发送者, 按第一次出现 (首条 seq) 排, 撤回的不算; 人按账号 id (`by`), 机器人与别的来源按来源 id, `name` 取消息上的来源名, `agent` 标机器人 (外接令牌与云 Agent)。最多 12 个 (`TOPIC_PEOPLE_MAX`), 其余计入 `peopleMore`。不落库: 和 `count` / `last` 同一条按议题分组的查询现算 (列表一次查全部议题)。人用接口与外接令牌都给。
+- `mine`: 只在外接令牌的 `/api/v1/ctx/topics` 与 `/api/v1/ctx/topics/{id}` 上给, 议题里 (含收进来的) 有消息的 `mentions` 含 `ctx:<本令牌 id>` 时为 `true`, 否则不给; `all` (@所有人) 不算。
+- 消息信封 `Envelope.topic?: number`: 发进议题的消息。群流不显示它们, 只在议题里。
+- 给 Agent 的群流读都不含发进议题的消息 (议题卡与结论消息是群消息, 照给): 外接令牌的 `messages` (含 `anchor` 前后), `search`, `thread` 的 `around`, 群流 @ 的触发包前文, 云 Agent 巡群 `next` 的 `pending` 与 `done` 推游标 (议题里人发的消息不给, 也不挡游标)。议题里的消息只经议题接口读。
+- 删群时本群议题与改卡记录一并删掉; 清空聊天记录 (`before`) 删掉清空点之前开的议题 (议题 id < `before`) 与它们的改卡记录。
+- 群资料 `ChatMeta.repo?: string`: 群关联的 Git 项目 (http(s) 链接), 群主与管理员经 `PATCH /api/v1/chats/{channel}` 改, `null` 或空串去掉。群里所有议题共用, 触发包头部带上。
+- 群资料 `ChatMeta.repoInherit?: RepoRef` 与项目 `Project.repoInherit` (#845, 只读, PATCH 不收): 群 / 域 / 项目映射的 hxoa 工作区的 GitHub 远端 (`{ url, from: "hxoa", ws, level }`, 切点 `repo.inherit`, 映射建删与挪群时服务端重算并推帧)。生效仓库一律用协议 `chatRepo(meta)`: 本群 `repo` 优先, 否则 `repoInherit`。
+- 群流里每个议题只占一张议题卡: `kind: "event"`, `data.topic` 是整份 `Topic`, 去重键 `topic:<id>`; 改卡, 改状态都同 id 原地重发 (新 seq, 旧 seq 消失), 不新增消息。结议题时另发一条结论消息: `data.topic` 同样是议题, 去重键 `topic:<id>:end`, 引用议题卡。两者用协议 `topicMsgKind(ev)` 区分 (`card` / `end`)。
+
+## 2. 可见性与权限
+
+- 看得到群就看得到本群全部议题 (群成员, 经项目 / 域看得到本群的人, 主人), 不设议题级成员与访客。看不到群: 人 403, 外接令牌 403 (列表) / 404 (单个议题, 不区分不存在)。
+- 人: 主人与子号读得到群就能开, 改, 结, 回退; 接入 key 只能读 (要有 `events:read` 且群在它的范围里)。
+- 外接令牌 (`hxc_`): 范围覆盖本群能列和读 (读过 `agent.read.guard`, 跨群读进执行记录); 开, 改, 结, 回退过切点 `agent.topic.write` (#862): `core:` 有 `send` 放行; 只读令牌 (如经映射接入的 Hark) 只能改议题里 @ 过它 (`mine`) 的议题的卡与关联, 不能带 `status`, 不能开, 结, 回退。改卡记录的 `by` 是 `ctx:<令牌 id>`。
+- 议题范围的外接令牌 (#844, `scope: {kind: "room", channel, topic}`): 只列, 读, 改它的议题, 别的议题当不存在 (404), 不能开新议题与取起点 (403); 议题的参与者 `people` 带上接在这个议题且已接入的令牌 (还没发言也算)。见 [ctx.md](ctx.md) 范围一节。
+
+## 3. 接口
+
+人用 (账号登录, 路径带群):
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/chats/{channel}/topics[?all=1]` | `TopicList { topics, hidden }`: 进行中在前按最近动静从新到旧 (切点 `topic.list.order`); 默认不列已结与放弃, `hidden` 是没列的个数 |
+| POST | `/api/v1/chats/{channel}/topics` | 开议题, 正文 `TopicCreate { title, goal?, links?, anchor?, quote?, seqs? }`; 给了 `anchor` / `quote` / `seqs` 任一就从群流收消息 (切点 `topic.anchor.collect`), 回 `TopicSaved { topic }` |
+| GET | `/api/v1/chats/{channel}/topics/{id}[?before=<seq>&limit=N]` | 议题 + 议题里 `before` 之前最近 `limit` 条 (默认 30, 最多 200), `{ topic, messages: Envelope[], head }` |
+| PATCH | `/api/v1/chats/{channel}/topics/{id}` | 改卡 `TopicPatch { title?, goal?, now?, story?, conclusion?, refs?, links?, status? }` (`status` 只能 `open` 重开或 `dropped` 放弃); 每个真变了的字段记一行 `TopicEdit`, 回 `{ topic, edits }` |
+| POST | `/api/v1/chats/{channel}/topics/{id}/close` | 结议题 `TopicClose { conclusion, status?: "done" \| "dropped" }`: 状态与结论进卡并留痕, 结论消息发回群流 (切点 `topic.conclusion.card`), 回 `{ topic, edits, conclusion: <结论消息 seq> }`; 不是进行中 409 |
+| GET | `/api/v1/chats/{channel}/topics/{id}/edits` | `TopicEdits { edits }`, 按先后 |
+| POST | `/api/v1/chats/{channel}/topics/{id}/edits/{edit}/revert` | 把那一项改回 `before`, 另记一行 (`reverted` 指向它) |
+| GET | `/api/v1/chats/{channel}/topic-anchor[?quote=<seq>]` | 开成议题的默认起点与勾选 `TopicAnchor { anchor, seqs }`: 引用了哪条从哪条起, 否则最近一个超过 5 分钟的时间分隔之后的第一条; 默认全选 (议题卡, 结论消息, 已在议题里的不算) |
+
+外接令牌 (`hxc_`, 议题 id 全局唯一, 不带群; `format=text` 默认, `format=json` 给结构化):
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/ctx/topics?room=<群>[&all=1]` | 同上; text 每行 `#id [状态] 标题  N 条  最近 <ISO 时间>`, 末行 `已结 N 个, 加 all=1 列出` |
+| POST | `/api/v1/ctx/topics` | 正文同上, 多一个必填 `room` |
+| GET | `/api/v1/ctx/topics/{id}[?before=&limit=]` | text: 议题卡 (`renderTopicCard`) 在前, 消息同 `ctx read`; json: `CtxPage` 加 `topic` |
+| PATCH | `/api/v1/ctx/topics/{id}` | 改卡 |
+| POST | `/api/v1/ctx/topics/{id}/close` | 结议题 |
+| GET | `/api/v1/ctx/topics/{id}/edits` | 改卡记录 |
+| POST | `/api/v1/ctx/topics/{id}/edits/{edit}/revert` | 回退 |
+| GET | `/api/v1/ctx/topic-anchor?room=<群>[&quote=<seq>]` | 默认起点与勾选 (要 `send`) |
+
+发消息带议题:
+
+- 人: 长连接 `send` 帧加 `topic: <id>`; 议题不在这个群 400。
+- 外接令牌: `POST /api/v1/ctx/send` 加 `topic`; 不给时默认进它回应的那条触发所在的议题 (`cause`, 没给取本令牌在本群最近一次送达的触发)。桥接 Agent 的回合卡与归档回复跟着它引用的那条 @ 进同一个议题。
+
+## 4. 触发包
+
+`CtxTriggerPacket` 多两项 (切点 `agent.context.compose`):
+
+- 触发消息在议题里: `topic` 是议题卡 (含关联), `context` 换成议题里最近 30 条 (含收进来的), 不再给群流前 30 条。
+- 触发在群流: `context` 仍是群流前 30 条, 议题里的消息不算群流。
+- 群有生效仓库 (`chatRepo`: 本群 `repo` > 映射继承的 `repoInherit`) 时两种都带 `repo`。
+- text 格式: 首行 `cursor=<seq> topic=<id>`, 接着 `repo=<链接>` 与 `## 议题 #id [状态] 标题` 卡, 前文段名为 `## 议题前文`。
+- 桥接 Agent (不走 listen, #862): 议题里 @ 它时, 转发正文 (提示词 `agent-mention-forward` 的 `topic`) 同样经 `agent.context.compose` 取议题卡与仓库, 用协议 `topicForwardText` 拼成一段, 末行教它用 `hxaioa ctx topic <id> --set-now / --link / --set-story` 更新; 每次转发都带, 群流里 @ 不带。
+
+## 5. 增量推送
+
+不另设帧: 议题卡与结论消息是普通群消息, 走 `ev` 帧, 只推给在线且看得到本群的人 (与群消息同一套 `audience`); 端上按 `data.topic` 原地替换议题卡即是议题 upsert。发进议题的消息同样是 `ev` 帧, 带 `topic`。
+
+## 6. 切点
+
+登记在 `protocol/src/v1/aop.ts` 的 `AOP_POINTS` (入参与结果契约), 服务端链按插件 id 排 (`server/src/ctx/grant-points.ts` 的 `run`), 插件在 `aspects` 里按同名切点挂切面:
+
+| 切点 | 入参 → 结果 | `core:` |
+| --- | --- | --- |
+| `agent.context.compose` | (令牌, 群, 触发 seq, 议题?, repo?, 条数) → (前文消息, 议题?, repo?) | 议题内最近 N 条或群流前 N 条 |
+| `topic.anchor.collect` | (群, 谁, 候选消息, anchor?, quote?, seqs?) → (起点, 收的 seq) | 协议 `topicAnchor` |
+| `topic.conclusion.card` | (议题, 结论, 谁) → (标题, 正文, refs) | 协议 `topicConclusion` |
+| `topic.list.order` | (群, 看的人, all, 议题们) → 议题们 | 协议 `topicOrder` |
+| `agent.topic.write` | (令牌, 群, 操作, 议题?, 改动?, mine) → allow | 协议 `ctxTopicWriteCore` (#862) |

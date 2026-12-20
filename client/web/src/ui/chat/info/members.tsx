@@ -17,12 +17,19 @@ const ROLE_TEXT = { owner: "群主", admin: "管理员", member: "" } as const;
 
 export type Members = { items: RoomMember[]; next?: string; busy: boolean; error: string | null; online: ChatPresence | null; more: () => void; reload: () => void };
 
+// 每个群最近取到的第一页成员与在线 (右栏, 群信息页, 成员子页共用): 再打开先画它, 取到新的原地换, 不退回骨架 (states.md, #784)
+const seen = new Map<string, { items: RoomMember[]; online: ChatPresence | null }>();
+const remember = (channel: string, patch: Partial<{ items: RoomMember[]; online: ChatPresence | null }>) => {
+  const old = seen.get(channel) ?? { items: [], online: null };
+  seen.set(channel, { ...old, ...patch });
+};
+
 /** 成员分页; 在线状态打开时请求一次, 不轮询。 */
 export function useMembers(channel: string, limit = MEMBERS_DEFAULT_LIMIT): Members {
-  const [items, setItems] = useState<RoomMember[]>([]);
+  const [items, setItems] = useState<RoomMember[]>(() => seen.get(channel)?.items.slice(0, limit) ?? []);
   const [next, setNext] = useState<string | undefined>();
   const [busy, setBusy] = useState(true);
-  const [online, setOnline] = useState<ChatPresence | null>(null);
+  const [online, setOnline] = useState<ChatPresence | null>(() => seen.get(channel)?.online ?? null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(
     async (cursor?: string) => {
@@ -30,7 +37,11 @@ export function useMembers(channel: string, limit = MEMBERS_DEFAULT_LIMIT): Memb
       try {
         const q = `${QUERY_LIMIT}=${limit}${cursor ? `&${QUERY_CURSOR}=${encodeURIComponent(cursor)}` : ""}`;
         const r = await api<RoomMembers>(`${fill(PATH_CHAT_MEMBERS, channel)}?${q}`);
-        setItems((old) => (cursor ? [...old, ...(r?.members ?? [])] : (r?.members ?? [])));
+        const got = r?.members ?? [];
+        setItems((old) => (cursor ? [...old, ...got] : got));
+        // 这一页至少盖住缓存的那么多人 (含踢人后变少) 才替换, 右栏的 12 人不冲掉成员页的 50 人
+        const had = seen.get(channel)?.items.length ?? 0;
+        if (!cursor && (limit >= had || got.length >= had)) remember(channel, { items: got });
         setNext(r?.next);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -43,7 +54,10 @@ export function useMembers(channel: string, limit = MEMBERS_DEFAULT_LIMIT): Memb
   useEffect(() => {
     void load();
     void api<ChatPresence>(fill(PATH_CHAT_PRESENCE, channel))
-      .then(setOnline)
+      .then((p) => {
+        remember(channel, { online: p });
+        setOnline(p);
+      })
       .catch(() => undefined);
   }, [channel, load]);
   return { items, ...(next ? { next } : {}), busy, error, online, more: () => next && void load(next), reload: () => void load() };

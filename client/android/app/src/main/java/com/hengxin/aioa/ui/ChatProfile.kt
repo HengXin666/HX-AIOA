@@ -54,6 +54,16 @@ import com.hengxin.aioa.ui.chat.ROLE_OWNER
 import com.hengxin.aioa.ui.chat.RoomApi
 import com.hengxin.aioa.ui.chat.RoomMember
 import com.hengxin.aioa.ui.chat.SenderFace
+import com.hengxin.aioa.ui.chat.AgentFaceAvatar
+import com.hengxin.aioa.ui.chat.Avatars
+import com.hengxin.aioa.ui.chat.rememberAgentFace
+import com.hengxin.aioa.ui.ctx.CtxApi
+import com.hengxin.aioa.proto.AgentConnect
+import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.Ctx
+import com.hengxin.aioa.proto.CtxChatBot
+import com.hengxin.aioa.kit.KitAvatarEdit
+import com.hengxin.aioa.kit.KitInlineEdit
 import com.hengxin.aioa.ui.chat.colorOf
 import com.hengxin.aioa.ui.chat.joinedDay
 import com.hengxin.aioa.ui.chat.openDirect
@@ -75,11 +85,12 @@ internal fun targetOf(meta: ChatMeta?, members: List<RoomMember>, msg: ServerFra
  * 点头像的资料卡 (#136, 规范 §9): 真人 身份, 群昵称, 最近发言, 共同群, 发消息, @TA, 群主 / 管理员多出设管理员与移出;
  * Agent 状态, 版本, 可读的群, 下次触发, 接入者, @它, Agent 设置。
  * onEditSender 只给主人: Agent 资料卡里多一个 "名字与头像", 打开发送者编辑 (#121, 旧版点头像就能改)。
+ * bot: 外接令牌接入的 Agent (#757) 在读名单里的那一项, 画 [BotCard] 而不是真人卡; botTarget 是它的 @ 候选 (不收 @ 的没有)。
  */
 @Composable
 internal fun ProfileSheet(
     model: ChatModel, group: String, msg: ServerFrame.Msg, members: List<RoomMember>, onMention: (MentionTarget) -> Unit,
-    onEditSender: (() -> Unit)?, close: () -> Unit,
+    onEditSender: (() -> Unit)?, close: () -> Unit, bot: CtxChatBot? = null, botTarget: MentionTarget? = null, onBotChanged: () -> Unit = {},
 ) {
     val g = model.groups
     val meta = g.directory.metas[group]
@@ -91,7 +102,8 @@ internal fun ProfileSheet(
             if (agent != null) AgentCard(model, group, agent, members, onEditSender, close) {
                 target?.let(onMention)
                 close()
-            } else PersonCard(model, group, msg, members, target, onMention, close)
+            } else if (bot != null) BotCard(bot, botTarget?.let { t -> { onMention(t); close() } }, onBotChanged)
+            else PersonCard(model, group, msg, members, target, onMention, close)
         }
     }
 }
@@ -218,3 +230,33 @@ private fun Fact(label: String, value: String) {
 
 private const val TIME_FMT = "MM-dd HH:mm"
 private const val ONLINE = "在线"
+
+/**
+ * 外接令牌接入的 Agent 的资料卡 (#757, 同 Web SenderCard 的 BotEditDialog): 种类与谁接入, @它;
+ * 创建者 (服务端 canEdit, 切点 agent.grant.profile) 名字就地改, 点头像看大图 / 长按换图; 别人只读。
+ */
+@Composable
+private fun ColumnScope.BotCard(bot: CtxChatBot, onAt: (() -> Unit)?, onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val api = remember { CtxApi(context.applicationContext) }
+    val id = bot.id.removePrefix(Ctx.MENTION_PREFIX)
+    val kind = bot.kind?.title ?: AgentKinds.UNKNOWN
+    val face = rememberAgentFace(bot.face)
+    KitEntityHead(bot.name, sub = "$kind · ${bot.issuer.name} 接入", tags = { SoftTag(kind, colorOf(bot.id)) }) {
+        if (bot.canEdit) KitAvatarEdit(face, KitEntitySize.Card.face, "Agent 头像", seed = bot.face.seed ?: bot.id, onSave = { img ->
+            val aid = Avatars.upload(context, img.bytes).getOrThrow()
+            Avatars.put(context, aid, img.bytes)
+            api.patchAvatar(id, aid).getOrThrow()
+            onChanged()
+        })
+        else AgentFaceAvatar(bot.id, bot.face, KitEntitySize.Card.face)
+    }
+    Spacer(Modifier.height(14.dp))
+    if (bot.canEdit) KitInlineEdit(bot.label, { v ->
+        api.patchName(id, v.trim()).getOrThrow()
+        onChanged()
+    }, Modifier.fillMaxWidth(), label = "名称 (只在它读的群里判重名)", validate = { AgentConnect.nameError(it).ifEmpty { null } })
+    Fact("种类", kind)
+    Fact("接入者", bot.issuer.name)
+    if (onAt != null) HxButton("@它", onAt, Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp), icon = "at-sign")
+}

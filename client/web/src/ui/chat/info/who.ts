@@ -1,5 +1,5 @@
 import { useChats, usePresence, useUser } from "../../../app/hooks";
-import { nav } from "../../../app/router";
+import { link, nav } from "../../../app/router";
 import { chats } from "../../../core/chats";
 import { MEMO_GROUP } from "../../../core/constants";
 import { useCanNotify } from "../NotifyRow";
@@ -28,3 +28,5 @@ export function useInfoWho(channel: string): InfoWho | null {
 }
 
 export const openInfo = (channel: string, page?: InfoPage | null): void => nav("chat", ...infoPath(channel, page));
+/** 群信息页 (或它的子页) 的链接, 入口一律给 href 才能中键开新标签页 (#856)。 */
+export const infoHref = (channel: string, page?: InfoPage | null): string => link("chat", ...infoPath(channel, page));

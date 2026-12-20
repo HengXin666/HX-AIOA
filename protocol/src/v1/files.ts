@@ -8,6 +8,12 @@ export const POINT_INFO_FILES = "ui.chat.info.files";
 export const POINT_INFO_ALBUM_ENTRY = "ui.chat.info.album.entry";
 export const POINT_INFO_ALBUM = "ui.chat.info.album";
 export const inGroupAlbum = (f: Pick<FileRef, "mime">): boolean => f.mime.toLowerCase().startsWith("image/");
+const SIZE_UNITS: [number, string, number][] = [[1024 ** 3, "GB", 2], [1024 ** 2, "MB", 1], [1024, "KB", 1]];
+/** 文件大小的写法, 两端同一套 (安卓 proto MsgCard.kt fileSizeText): "512 B", "1.5 KB", "1.1 MB", "2.00 GB"。 */
+export function fileSizeText(n: number): string {
+  const u = SIZE_UNITS.find(([b]) => n >= b);
+  return u ? `${(n / u[0]).toFixed(u[2])} ${u[1]}` : `${n} B`;
+}
 export type FileCreateRequest = { name: string; size: number; mime?: string; channel?: string };
 /**
  * 登记结果。没有 chunks 时把整个文件 PUT 到 upload; 有 chunks 时 (超过 95 MB, 只有 Drive 能收) 按 chunks.size 切片,

@@ -17,10 +17,11 @@ export type KitEntry = {
 export const UI_KIT: readonly KitEntry[] = [
   { name: "KitPage", use: "整页: 页头 (标题, 说明, 右上动作) 下面放内容; app.page 插槽的外框", avoid: "页面里自己写大标题和背景", nodes: [] },
   { name: "KitBackdrop", use: "特色背景: 单色点阵, 只在页头, 边缘淡出", avoid: "卡片, 列表, 弹层里用; 换成彩色或发光", nodes: [] },
-  { name: "KitAvatar", use: "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 中性图形 (人与 Agent 是 FACE_GLYPH, 群与工作区 / 项目 / 域是 PLACE_GLYPH), 画在琉璃圆里; 一律圆形", avoid: "首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像; 按哈希随机配吉祥物图", nodes: [] },
+  { name: "KitAvatar", use: "人, Agent, 群, 工作区 / 项目 / 域的头像: 真头像 > Agent 品牌 > 兜底 (认不出品牌的 Agent 是按种子选的内置二次元头像 animeAvatarIndex, 切点 ui.avatar.fallback; 人与非账号来源是人形 FACE_GLYPH; 群与工作区 / 项目 / 域是 PLACE_GLYPH); 一律圆形", avoid: "首字, 别的人形 / 机器人 / 齿轮 / 文件夹图标, 灰圆当头像; 按哈希随机配吉祥物图", nodes: [] },
   { name: "KitAvatarEdit", use: "账号, 工作区, 项目, 域, 群, 发送者 / 成员的头像: 点开看大图 (能改时带更换), 长按直接更换; 设置页也用它 (docs/design/ui-spec/patterns/image.md)", avoid: "只在设置页才能换; 菜单里另放一个换头像入口; 自己拼选图与裁剪", nodes: [] },
   { name: "KitImagePicker", use: "唯一选图入口: 选图 → 本地裁剪 (头像 1:1 圆, 壁纸按屏幕, 消息图可跳过) → 压缩, 交出图片; 上传由调用方做", avoid: "自己写 input file / Dropzone accept / GetContent / PickVisualMedia; 上传原图", nodes: [] },
   { name: "KitImageViewer", use: "看大图: 缩放, 拖动, 底部动作 (更换, 保存), 返回或点空白关闭", avoid: "每个页面自己写一个看图层", nodes: [] },
+  { name: "KitAlbum", use: "多张图排成宫格: 群相册一行四格; 消息里连着的几张图 (2 张并排, 3 到 4 张 2x2, 更多时第 4 格 +N), 说明写在格下, 还在取 / 取不到的占位也是一格; 点一格交给调用方用 KitImageViewer 左右翻 (docs/design/ui-spec/patterns/image.md)", avoid: "多张图逐张竖排; 页面自己拼 grid 缩略图; 点开只看一张不能翻", nodes: [] },
   { name: "KitEntityHead", use: "实体资料页头 (账号, 工作区, 项目, 群, 发送者 / 成员, Agent): 头像 + 名字 + 次行 (+ 标签, 右侧动作); 资料卡顶部与资料页顶部同一个件 (#535)", avoid: "页面里自己拼头像加粗名字; 同一种对象在不同页面画成不同的头", nodes: [] },
   { name: "KitMenu", use: "对象菜单: 安卓长按, Web 右键与行尾 ⋯ 打开同一份, 菜单项是数据 (一种对象一份), 贴着对象弹出 (docs/design/ui-spec/patterns/context-menu.md)", avoid: "页面自己挂 ContextMenu / DropdownMenu 指针锚点 / GlassMenu; 长按与 ⋯ 两份菜单; 同一种对象各页条目不同", nodes: [] },
   { name: "KitBrandMark", use: "品牌徽章 (HX 单色字标), 页头与空页", avoid: "插件界面里画自己的 logo 冒充", nodes: [] },
@@ -67,7 +68,7 @@ export const KIT_NAMES: readonly string[] = UI_KIT.map((k) => k.name);
 export const PLACE_KINDS = ["workspace", "project", "domain", "group"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export const PLACE_GLYPH: Record<PlaceKind, string> = { workspace: "building-2", project: "layers", domain: "hash", group: "messages-square" };
-// 人与认不出品牌的 Agent 没设头像时的唯一兜底 (#462): 琉璃圆 + 这个人形; 不按哈希配吉祥物, 两端同值 (安卓 KitAvatar.kt FACE_GLYPH)
+// 琉璃圆里的人形 (#462), 两端同值 (安卓 KitAvatar.kt FACE_GLYPH): 人与非账号来源没图时的兜底; 内置二次元头像 (#757, agent-face.ts animeAvatarIndex) 只给 Agent
 export const FACE_GLYPH = "user";
 
 /** 每种插件界面节点都要有对应的 Kit 件; 返回缺了的节点 (协议单测里查)。 */
@@ -94,3 +95,47 @@ export const AGENT_GLYPH: readonly string[] = [
   "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
   "M12 7c.45 2.5 1.5 3.55 4 4-2.5.45-3.55 1.5-4 4-.45-2.5-1.5-3.55-4-4 2.5-.45 3.55-1.5 4-4Z",
 ];
+
+// 议题一族的自绘图标 (#846): 方气泡里一个 #, 读作 "一个话题", 与群 (messages-square), 消息 (message-square), 私聊 (message-circle), 回复 (message-square-reply) 分开; 变体把气泡右下角让出来放角标: 加号 = 开, 收进箭头 = 放进, 对勾 = 结; 规格同 AGENT_GLYPH
+export const TOPIC_GLYPHS = {
+  topic: ["M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z", "M10 6.5 9 15.5", "M15 6.5l-1 9", "M7 9h10", "M6.5 13h10"],
+  "topic-new": ["M22 11V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H12", "M8.5 6.5l-.75 7.5", "M12.5 6.5l-.75 7.5", "M5.5 8.75h8.5", "M5.25 11.75h8.5", "M19 14v7", "M15.5 17.5h7"],
+  "topic-put": ["M22 11V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H12", "M8.5 6.5l-.75 7.5", "M12.5 6.5l-.75 7.5", "M5.5 8.75h8.5", "M5.25 11.75h8.5", "M22 17.5h-7", "m18 14.5-3 3 3 3"],
+  "topic-done": ["M22 11V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v16.286a.71.71 0 0 0 1.212.502l2.202-2.202A2 2 0 0 1 6.828 19H12", "M8.5 6.5l-.75 7.5", "M12.5 6.5l-.75 7.5", "M5.5 8.75h8.5", "M5.25 11.75h8.5", "m15 17.5 2.5 2.5 4.5-4.5"],
+} as const satisfies Record<string, readonly string[]>;
+// GitHub 标志: Lucide 1.x 去掉了品牌图标, 沿用安卓一直画的旧版 Lucide github 路径 (ISC)
+export const GITHUB_GLYPH: readonly string[] = [
+  "M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4",
+  "M9 18c-4.51 2-5-2-7-2",
+];
+/** Lucide 之外的自绘图标: 名字 → 路径; Web 由 createLucideIcon 生成, 安卓 gen_icons.py 写进 LucideIcons.kt, check-kit 核对两端同路径。 */
+export const CUSTOM_GLYPHS: Readonly<Record<string, readonly string[]>> = { agent: AGENT_GLYPH, github: GITHUB_GLYPH, ...TOPIC_GLYPHS };
+
+// 功能 → 图标 (#846, 主人: "很多图标都重复了"): 一个功能一个图标, 两端同名同形; check-kit 查值不重复且两端都画得出; 表与盘点见 docs/design/ui-spec/icons.md
+export const FN_ICON = {
+  group: "messages-square",
+  dm: "message-circle",
+  messages: "message-square",
+  topic: "topic",
+  topicNew: "topic-new",
+  topicPut: "topic-put",
+  topicDone: "topic-done",
+  repo: "book-marked",
+  agent: "agent",
+  multiSelect: "square-check",
+  todo: "list-checks",
+  reply: "message-square-reply",
+  recall: "undo-2",
+  forward: "forward",
+  favorite: "star",
+  pick: "sparkles",
+  overview: "layout-dashboard",
+  space: "layout-grid",
+  serverBoard: "chart-column",
+  resources: "server",
+  github: "github",
+  workspace: "folder-git-2",
+  branch: "git-branch",
+  fork: "git-fork",
+} as const;
+export type IconFn = keyof typeof FN_ICON;

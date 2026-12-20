@@ -16,7 +16,7 @@
 - 页头, 资料页, 资料卡, 设置页的 "头像" 项, 切换器里当前对象的头像, 都直接放 `KitAvatarEdit`, 不再做 "进设置 → 图标行 → 弹层" 的第二条路。设置页的头像项就是同一个件。
 - 列表行里的小头像 (行高内) 不单独响应手势, 整行的点按与长按归列表行 (`list-row.md`) 与长按 / 右键 (`context-menu.md`) 模式; 行的长按菜单若有 "更换头像", 调的是下面的 `saveFace`, 与 `KitAvatarEdit` 同一条管线, 不另做弹层。
 - 谁能改只看服务端给的权限 (`manage`, `canEditProfile`, 本人), 客户端不自己推断。
-- 没图时的兜底仍按 `KitAvatar` (`PLACE_GLYPH` / `FACE_GLYPH`), 不配图不写首字。
+- 没图时的兜底仍按 `KitAvatar`: 认不出品牌的 Agent 画按种子选的内置二次元头像 (#757, `AnimeFace`, 协议 `animeAvatarIndex`, 切点 `ui.avatar.fallback`; 种子是 Agent 生成的种子或来源 id), 人与非账号来源 (系统发送者, 推送来源, 邮件, 通知) 画人形 `FACE_GLYPH`, 群与工作区 / 项目 / 域画 `PLACE_GLYPH`; 不写首字。接入的 Agent 第一次接入时服务端经切点 `agent.face.generate` 给它生成一张 (存种子), 用户设的图优先。
 
 ## 2. 选图管线 (唯一一条)
 
@@ -61,6 +61,12 @@
 - Web: `<KitImageViewer images={[{ src, alt }]} index={0} open onClose actions={[{ label, icon, onSelect }]} />`。
 - 安卓: `KitImageViewer(images: List<KitImage>, index: Int, onClose: () -> Unit, actions: List<KitViewerAction>)`, `KitImage(bitmap: ImageBitmap?, alt, failed)`; 截图与画廊画 `KitImageViewerBody`。
 - 缩放, 拖动, 双击复位, 多张时左右翻页; 返回键 / Esc / 点空白关闭; 动作放底部 (更换, 保存)。头像, 群聊消息图片, 云 Agent 图片, 网盘图片预览, 插件界面与信息流详情里的图片 (`KitMedia` 件内点开, 右下角 "看大图" 标, #666) 都用它; 安卓群聊图片不再交给外部应用打开。
+
+### KitAlbum
+
+- Web: `<KitAlbum tiles={[{ key, src, alt, caption?, wait?, note? }]} cols? max? onOpen={(i) => ...} />` (`src` 是 undefined 还在取, null 取不到); 安卓: `KitAlbum(tiles: List<KitAlbumTile>, modifier, cols, max, onOpen)`, `KitAlbumTile(key, bitmap, alt, caption, wait, note)`。
+- 方形格, 裁切铺满; 给了 `max` 只画前几格, 最后一格盖 "+N"; 说明一行写在格下; 占位 (还在取转圈, 取不到写原因) 也是一格, 不另起一行。点一格交给调用方开 `KitImageViewer`, 左右翻这一组。
+- 群相册 (一行四格) 与消息里连着的图 (`KIT_ALBUM_MAX` = 4, `kitAlbumCols`: 2 张并排, 3 到 4 张 2x2) 都用它; 与文字穿插的单张图仍按原样缩略图画。
 
 ### saveFace (App 层, 不是 Kit 件)
 

@@ -2,8 +2,15 @@ import { Button } from "@hx/ui/ui/button";
 import { Separator } from "@hx/ui/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { KitGlow } from "../kit";
+import { POINT_WORK_PILL, type AgentWork } from "@hx-aioa/protocol";
+import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
+import { KitGlow, KitOrbit, KitRow, KitRowGroup } from "../kit";
+import { AgentWorkDetail } from "../chat/AgentWork";
 import { CHAT_COLUMN, NEAR_BOTTOM_PX, TXT_NEW_BELOW, UNREAD_LINE_ID } from "./model";
+
+// 工作轨最多画几个头像 (同安卓 RAIL_MAX_FACES)
+const RAIL_FACES = 3;
+const RAIL_WORKING = "工作中";
 
 /**
  * 消息列表的滚动: 新消息到达时只有本来就在底部才跟着滚, 往上翻历史时不打扰; 滚到顶加载更早的一页并保持位置。
@@ -109,7 +116,7 @@ export function UnreadLine() {
 /** 列表下方那一行: 群聊里 "某某 正在输入", 云 Agent 里忙闲与实时动态; live = Agent 正在工作, 文字常驻流光 (KitGlow, 与安卓气泡里的 "思考中" 同件)。 */
 export function ChatStatusLine({ children, live }: { children?: ReactNode; live?: boolean }) {
   return (
-    <div className={`h-5 truncate px-5 text-xs text-muted-foreground ${CHAT_COLUMN}`} aria-live="polite">
+    <div className={`h-5 shrink-0 truncate px-5 text-xs text-muted-foreground ${CHAT_COLUMN}`} aria-live="polite">
       {live ? (
         <KitGlow trigger="always" look="ink" className="w-fit max-w-full truncate">
           {children}
@@ -117,6 +124,55 @@ export function ChatStatusLine({ children, live }: { children?: ReactNode; live?
       ) : (
         children
       )}
+    </div>
+  );
+}
+
+// work: 它在本群做的活 (切点 ui.chat.agent.work, #779); running: 头像光环转不转 (在线状态里在干活, 或卡在做)
+export type ChatAgentRailItem = { id: string; name: string; text: string; face: ReactNode; work?: AgentWork | null; running?: boolean; onOpen?: () => void };
+
+/**
+ * 输入框左上角的工作中胶囊 (#773, 取代 #712 的整条轨, 同安卓 ChatWorkRail 跟进): 每个在工作的 Agent 头像都套转动光环 (KitOrbit),
+ * 后写 "名字 工作中" 或 "N 个 Agent 工作中"; 点开弹层逐个列出它此刻在做什么, 有进度卡的多出 issue, 第几步进度条, 最近检查点与 PR (#779), 点一行打开和它的窗口看进展与回复。没有不画。切点 ui.chat.work.pill 的 core。
+ */
+export function ChatAgentRail({ items }: { items: ChatAgentRailItem[] }) {
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  const label = items.length === 1 ? `${items[0]!.name} ${RAIL_WORKING}` : `${items.length} 个 Agent ${RAIL_WORKING}`;
+  return (
+    <div className={`flex px-3 pb-1.5 ${CHAT_COLUMN}`} aria-live="polite" data-slot="agent-rail" data-point={POINT_WORK_PILL}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="outline" size="sm" className="h-10 max-w-full gap-2.5 rounded-full pr-4 pl-2" data-agent-rail-pill="">
+            <span className="flex shrink-0 items-center gap-3">
+              {items.slice(0, RAIL_FACES).map((x) => (
+                <KitOrbit key={x.id} running={x.running ?? true}>
+                  {x.face}
+                </KitOrbit>
+              ))}
+            </span>
+            {items.length > RAIL_FACES && <span className="text-xs text-muted-foreground tabular-nums">+{items.length - RAIL_FACES}</span>}
+            <span className="min-w-0 truncate text-xs">{label}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" side="top" className="w-96 p-1" data-agent-rail-pop="">
+          <KitRowGroup empty={false}>
+            {items.map((x) => (
+              <KitRow
+                key={x.id}
+                size="sm"
+                lines={2}
+                title={x.name}
+                sub={x.work ? undefined : x.text.startsWith(x.name) ? x.text.slice(x.name.length).replace(/^[:：\s]+/, "") || RAIL_WORKING : x.text}
+                badges={x.work ? [{ text: x.work.state.label, tone: x.work.state.tone, live: x.work.state.key === "working" }] : undefined}
+                below={x.work ? <AgentWorkDetail w={x.work} /> : undefined}
+                media={<KitOrbit running={x.running ?? true}>{x.face}</KitOrbit>}
+                onOpen={x.onOpen ? () => (setOpen(false), x.onOpen!()) : undefined}
+              />
+            ))}
+          </KitRowGroup>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

@@ -26,7 +26,7 @@ export const CLOUD_MODE_TAB: Record<CloudMode, string> = { user: "用户触发",
 
 export const AGENT_KINDS: Record<AgentKind, AgentKindInfo> = {
   local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send", "dispatch"] },
-  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "临时帮你干一件事, 用完就失效", credential: "token", perms: ["read", "listen", "send", "dispatch"] },
+  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "被 @ 才干活, 范围内的群都能用", credential: "token", perms: ["read", "listen", "send", "dispatch"] },
   "cloud-poll": { family: "cloud", mode: "poll", label: AGENT_FAMILY_LABEL.cloud, line: "长期定时看群, 自己接活处理", credential: "key", perms: ["read", "send"] },
 };
 export const AGENT_KIND_IDS: readonly AgentKind[] = ["local", "cloud-user", "cloud-poll"];
@@ -115,9 +115,22 @@ export const agentFamilyLabel = (k: AgentKind | undefined): string => (k ? AGENT
 // 群管理的外接读取开关 (#586): 只管成员拿外接令牌接入的两种, 标题只说它管到的那一类, 两端照这里写
 export const CTX_TOGGLE = "允许成员接入的 Agent 读取";
 export const CTX_TOGGLE_SUB = `关掉后${AGENT_FAMILY_LABEL.local} 与用户触发的${AGENT_FAMILY_LABEL.cloud} 都看不到也发不了这个群; 定时巡群不受影响`;
+// 范围 Agent 读本群 (#723, 群资料 scopeRead): 接入范围是域 / 项目 / 工作区的 Agent 在别的群干活时能不能读本群; 只有群主能改 (服务端只收群主的 scopeRead), 副文案写明和上面外接读取开关的关系
+export const SCOPE_READ_TOGGLE = "范围 Agent 读本群";
+export const SCOPE_READ_TOGGLE_SUB = "关掉后, 其他群里的任务读不到本群; 在本群 @ 它不受影响; 上面「允许成员接入的 Agent 读取」关掉时这项不起作用 (Agent 都进不来本群)";
 // 网关回复归档开关 (#641): 群资料里该 Agent 行的管理弹层, 默认开
 export const CTX_ARCHIVE = "回复归档到群";
 export const CTX_ARCHIVE_SUB = "网关回复落定后自动以它的身份发进本群; 关掉后不再转, 已转的不动";
+// 回复按信息流展示 (#710): 用户触发的桥接回复与定时巡群的推送都认; 关掉按原文显示 (说明里不写实现词)
+export const CTX_FEED = "回复按信息流展示";
+export const CTX_FEED_SUB = "回复里的条目显示成卡片; 关掉后按原文显示, 已发的不动";
+
+// 桥接 Agent 重置 (#811): 管理弹层一行 + 确认框, 两端照这里写
+export const BRIDGE_RESET = "重置";
+export const BRIDGE_RESET_SUB = "新开一个对话并重发接入语, 避免旧任务的记忆混进来";
+export const BRIDGE_RESET_DESC = "新开一个对话并重发接入语, 旧对话保留, 之后群里交给它的事发到新对话";
+export const BRIDGE_RESET_DONE = "已重置, 接入语已发到新对话";
+export const bridgeResetTitle = (name: string): string => `重置 ${name}?`;
 
 // 一句话接入 (#534): 三种 Agent 都只收这一句, 网页指引由服务端按凭据现算 (种类, 模式, 范围)
 export const PATH_AGENT_SETUP = "/agent-setup/{secret}";

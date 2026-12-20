@@ -24,6 +24,7 @@ import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectWs
 import com.hengxin.aioa.proto.CtxChatBot
 import com.hengxin.aioa.proto.CtxGrantTarget
+import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
 import com.hengxin.aioa.proto.MentionState
@@ -77,22 +78,29 @@ internal fun botSub(b: CtxChatBot): String = "${b.kind?.title ?: AgentKinds.UNKN
  * "打开完整对话" 去云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话, 送达失败时不写 (MentionDeliveries.note); quote 是被点的那条群消息, 回显在状态下面。
  */
 @Composable
-internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, quote: String? = null, onClose: () -> Unit) {
+internal fun AgentChatSheet(bot: CtxChatBot?, name: String, status: MentionDelivery?, quote: String? = null, poll: CtxPollAgent? = null, onClose: () -> Unit) {
     val target = bot?.target?.takeIf { bot.issuer.id == Me.uid }
     val title = bot?.name ?: name
     // 嵌的对话里 Agent 用网关账号自己的名字, 次行写明是哪个账号 (同 Web AgentChat)
     var account by remember { mutableStateOf<String?>(null) }
     KitOverlay(onClose, KitOverlayKind.Sheet) {
         AgentChatView(
-            title, MentionDeliveries.sub(bot?.let(::botSub).orEmpty(), account, title), status,
+            title, MentionDeliveries.sub(bot?.let(::botSub) ?: poll?.let { AgentKinds.pollSub(it.taskTitle != null) }.orEmpty(), account, title), status,
             onOpenFull = target?.let { t -> { onClose(); NavRouter.open(NavTarget.Plugin(CA_PLUGIN, ConnectWs.path(t))) } },
             onClose = onClose,
             modifier = if (target != null) Modifier.height(SHEET_H) else Modifier,
-            note = MentionDeliveries.note(bot?.canMention, bot?.target != null, status?.state == MentionState.FAILED),
+            note = pollNote(poll, status) ?: MentionDeliveries.note(bot?.canMention, bot?.target != null, status?.state == MentionState.FAILED),
             chat = target?.let { t -> { m -> TargetChat(t, m) { account = it } } },
             quote = quote,
         )
     }
+}
+
+/** 定时巡群接了网关账号 (#754, 同 Web AgentChat): 写 @ 转进了它哪个任务对话; 任务对话在群主的网关账号里, 成员打不开, 不给跳转; 送达失败时照失败原因, 返回 null。 */
+private fun pollNote(poll: CtxPollAgent?, status: MentionDelivery?): String? {
+    val title = poll?.taskTitle ?: return null
+    if (status?.state == MentionState.FAILED) return null
+    return MentionDeliveries.pollNote(title, status?.state == MentionState.DELIVERED || status?.state == MentionState.REPLIED)
 }
 
 /** 就地嵌的云 Agent 对话 (同 ConnectLive 下半截, 不画接入进度): 找到接的账号, 收实时事件, 画插件的 CloudAgentChat。 */

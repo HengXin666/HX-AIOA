@@ -1,9 +1,10 @@
 # 服务端部署 (Cloudflare Workers)
 
-服务端部署到 Cloudflare, 域名 `aioa.woa.qzz.io`。支持两种方式:
+服务端部署到 Cloudflare, 域名 `aioa.woa.qzz.io`。支持三种方式:
 
 - **本地手动**: 在 `server/` 下 `pnpm run deploy` (需要本机已 `wrangler login`)。
-- **GitHub Actions 手动触发**: 打开 Actions 页运行 "服务端部署", 点一下就跑一次 `wrangler deploy`, 本机无需登录 CF。
+- **合入 main 自动部署** (#841): PR 合入 main 后 `服务端部署` workflow 自动跑一次 `wrangler deploy` (Web 端随服务端一起构建上线); 只改 `docs/`, `client/android/` 或 Markdown 的合入不部署。连着合入时排队, 正在部署的不打断, 排队的只留最新一个。
+- **GitHub Actions 手动触发**: 打开 Actions 页运行 "服务端部署", 点一下就跑一次, 本机无需登录 CF; 改了仓库 secret / variable 后用它同步到 Worker。
 
 ## 一次性配置
 

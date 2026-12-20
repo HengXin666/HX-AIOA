@@ -1,0 +1,168 @@
+import { CTX_MENTION_PREFIX, ctxScopeTopic, topicForwardText, ctxSourceId, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
+import { isBotSource } from "../bots";
+import { refOf } from "../chat";
+import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
+import type { Core } from "../core";
+import { ApiFail } from "../http";
+import type { TopicStatRow } from "../store";
+import { textToEventData } from "../legacy";
+import { effectiveRepoUrl } from "../repo/points";
+import { collectAnchor, composeContext, conclusionCard, orderTopics, topicMessages } from "./points";
+
+// 议题的读写 (#830, 设计 docs/design/product/topic.md): 人与外接令牌共用, 权限由两边的入口先判
+export type TopicWho = { by: string; name: string };
+const SOURCE: SourceRef = { id: "system:topic", name: "议题", icon: "messages-square" };
+const OPEN: readonly Topic["status"][] = ["open"];
+const ERR_GONE = "议题不存在";
+const ERR_DROPPED = "议题卡被插件丢弃, 没开成";
+const ERR_CLOSED = "议题已结, 先改回进行中再结";
+const ERR_EDIT = "改卡记录不存在";
+const ERR_OTHER_ROOM = "议题不在这个群";
+
+export const topicGone = () => new ApiFail(404, CODE_NOT_FOUND, ERR_GONE);
+const isCard = (e: Envelope) => e.kind === "event" && !!e.data.topic;
+
+/** 本群里的议题; 不在本群或不存在都当不存在。 */
+export function topicIn(core: Core, room: string, id: number): Topic {
+  const t = core.chats.topics.get(id);
+  if (!t || t.room !== room) throw topicGone();
+  return t;
+}
+
+/** 发进议题的消息: 议题要在同一个群, 否则 400。 */
+export function topicForSend(core: Core, room: string, id: number): number {
+  const t = core.chats.topics.get(id);
+  if (!t || t.room !== room) throw new ApiFail(400, CODE_BAD_REQUEST, ERR_OTHER_ROOM);
+  return t.id;
+}
+
+function nameOf(core: Core, id: string): string {
+  if (id.startsWith(CTX_MENTION_PREFIX)) return core.ctx.store.grant(id.slice(CTX_MENTION_PREFIX.length))?.name || id;
+  const u = core.users.get(id);
+  return (u && (u.display || u.name)) || id;
+}
+
+/** 参与者: 开议题的人在前, 其余按第一次出现 (首条 seq) 排, 最多 TOPIC_PEOPLE_MAX 个。 */
+function peopleOf(core: Core, t: Topic, rows: TopicStatRow[]): Pick<Topic, "people" | "peopleMore"> {
+  const firsts = new Map<string, TopicStatRow>();
+  for (const r of [...rows].sort((a, b) => a.first - b.first)) if (!firsts.has(r.who)) firsts.set(r.who, r);
+  const opener = firsts.get(t.by);
+  firsts.delete(t.by);
+  const person = (id: string, r?: TopicStatRow): TopicPerson => {
+    const agent = r ? isBotSource({ type: r.type ?? undefined }) : id.startsWith(CTX_MENTION_PREFIX);
+    return { id, name: r?.name || nameOf(core, id), ...(agent ? { agent } : {}) };
+  };
+  // 接在这个议题里的 Agent (#844) 还没发言也算参与者
+  const members = core.ctx.store.live(Date.now()).filter((g) => g.joined && ctxScopeTopic(g.scope) === t.id && core.users.get(g.uid)).map((g) => ctxSourceId(g.id));
+  const all = [person(t.by, opener), ...[...firsts].map(([id, r]) => person(id, r)), ...members.filter((id) => id !== t.by && !firsts.has(id)).map((id) => person(id))];
+  return { people: all.slice(0, TOPIC_PEOPLE_MAX), ...(all.length > TOPIC_PEOPLE_MAX ? { peopleMore: all.length - TOPIC_PEOPLE_MAX } : {}) };
+}
+
+/** 补上读时现算的 count (发进来的 + 收进来的), last (最近一条消息或改卡) 与参与者; mention 给了 (外接令牌读) 再标 mine。 */
+function withStats(core: Core, list: Topic[], mention?: string): Topic[] {
+  const owner = new Map(list.flatMap((t) => t.collected.map((s) => [s, t.id] as const)));
+  const rows = new Map<number, TopicStatRow[]>();
+  for (const r of core.store.topicStats(list.map((t) => t.id), [...owner.keys()], mention ?? null)) {
+    const id = r.topic ?? owner.get(r.first);
+    if (id !== undefined) rows.set(id, [...(rows.get(id) ?? []), r]);
+  }
+  return list.map((t) => {
+    const rs = rows.get(t.id) ?? [];
+    const own = rs.filter((r) => r.topic !== null);
+    const count = own.reduce((n, r) => n + r.n, 0) + t.collected.length;
+    const last = Math.max(t.last, ...own.map((r) => r.last));
+    return { ...t, count, last, ...peopleOf(core, t, rs), ...(mention && rs.some((r) => r.mine) ? { mine: true as const } : {}) };
+  });
+}
+const fresh = (core: Core, t: Topic, mention?: string) => withStats(core, [t], mention)[0]!;
+
+/** 锚点候选: 有起点从起点往后, 否则群流最近的; 撤回的不算。 */
+function candidates(core: Core, room: string, base?: number): TopicCandidate[] {
+  const evs = base ? core.store.inChannel(room, base - 1, TOPIC_COLLECT_MAX) : core.store.groupBefore(room, Number.MAX_SAFE_INTEGER, TOPIC_COLLECT_MAX);
+  return evs.filter((e) => !e.deleted).map((e) => ({ seq: e.seq, ts: e.ts, ...(e.topic ? { topic: e.topic } : {}), ...(isCard(e) ? { card: true } : {}) }));
+}
+
+/** 切点 topic.anchor.collect: 默认起点与勾选; 切面给的也只收本群群流里的。 */
+export async function anchorOf(core: Core, room: string, by: string, pick: Pick<TopicCreate, "anchor" | "quote" | "seqs">): Promise<TopicAnchor> {
+  const msgs = candidates(core, room, pick.anchor ?? pick.quote ?? pick.seqs?.[0]);
+  const r = await collectAnchor(core, { room, by, msgs, ...pick });
+  const ok = new Set(msgs.filter((m) => !m.topic && !m.card).map((m) => m.seq));
+  return { anchor: r.anchor, seqs: [...new Set(r.seqs)].filter((s) => ok.has(s)).sort((a, b) => a - b).slice(-TOPIC_COLLECT_MAX) };
+}
+
+/** 群流里的议题卡: 同一个去重键原地更新 (改卡与状态变化不新增消息); 第一次没有去重键, 落库拿到根 seq。 */
+async function postCard(core: Core, t: Topic, id = ""): Promise<Envelope> {
+  const { title, summary } = topicCardText(t);
+  const data: EventData = { ...textToEventData(`${title}\n${summary}`), ...(t.id ? { topic: t } : {}) };
+  const draft = { id, seq: 0, ts: Date.now(), kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, ...(t.id ? { dedupeKey: topicCardKey(t.id) } : {}) } as Envelope;
+  return core.pipeline.ingest(draft, null);
+}
+
+/** 开议题: 先落议题卡拿根 seq 当 id, 再按锚点收群流消息 (原消息不动, 群流里折进卡), 卡带上议题原地更新一次。 */
+export async function createTopic(core: Core, room: string, req: TopicCreate, who: TopicWho, now = Date.now()): Promise<TopicSaved> {
+  const collected = req.anchor || req.quote || req.seqs ? (await anchorOf(core, room, who.by, req)).seqs : [];
+  const draft: Topic = { id: 0, room, title: req.title, status: "open", card: { goal: req.goal ?? req.title, refs: [] }, links: req.links ?? [], by: who.by, at: now, last: now, count: 0, collected };
+  const root = await postCard(core, draft);
+  if (!root.seq) throw new ApiFail(409, CODE_CONFLICT, ERR_DROPPED);
+  const t: Topic = { ...draft, id: root.seq };
+  core.chats.topics.put(t);
+  await postCard(core, t, root.id);
+  return { topic: fresh(core, t) };
+}
+
+/** 切点 topic.list.order: 默认只取进行中的, hidden 是没列出的个数。 */
+export async function listTopics(core: Core, room: string, viewer: string, all: boolean, mention?: string): Promise<TopicList> {
+  const raw = withStats(core, core.chats.topics.list(room, all ? undefined : OPEN), mention);
+  const { topics } = await orderTopics(core, { room, viewer, all, topics: raw });
+  return { topics, hidden: all ? 0 : core.chats.topics.countOther(room, OPEN) };
+}
+
+export function topicPage(core: Core, t: Topic, before: number, limit: number, mention?: string): { topic: Topic; messages: Envelope[] } {
+  return { topic: fresh(core, t, mention), messages: topicMessages(core, t, before, limit) };
+}
+
+// 改了就存议题, 记改卡记录, 群流里的卡原地更新
+async function save(core: Core, r: { topic: Topic; edits: Omit<TopicEdit, "id">[] }): Promise<TopicSaved> {
+  if (!r.edits.length) return { topic: fresh(core, r.topic), edits: [] };
+  core.chats.topics.put(r.topic);
+  const edits = core.chats.topics.addEdits(r.edits);
+  await postCard(core, r.topic);
+  return { topic: fresh(core, r.topic), edits };
+}
+
+export const patchTopic = (core: Core, t: Topic, patch: TopicPatch, who: TopicWho, now = Date.now()) => save(core, topicApply(t, patch, who, now));
+
+export async function revertEdit(core: Core, t: Topic, edit: number, who: TopicWho, now = Date.now()): Promise<TopicSaved> {
+  const e = core.chats.topics.edit(t.id, edit);
+  if (!e) throw new ApiFail(404, CODE_NOT_FOUND, ERR_EDIT);
+  return save(core, topicRevert(t, e, who, now));
+}
+
+/** 结议题: 状态与结论进卡 (留痕), 结论消息作为新消息发回群流 (切点 topic.conclusion.card), 卡原地变成结论卡。 */
+export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: TopicWho, now = Date.now()): Promise<TopicSaved> {
+  if (t.status !== "open") throw new ApiFail(409, CODE_CONFLICT, ERR_CLOSED);
+  const applied = topicApply(t, { status: req.status, conclusion: req.conclusion }, who, now);
+  const out = await conclusionCard(core, { topic: applied.topic, conclusion: req.conclusion, by: who.by });
+  const refs = out.refs.filter((s) => s !== t.id);
+  const data: EventData = { ...textToEventData([out.title, out.text, ...(refs.length ? [`引用 ${refs.map((s) => `#${s}`).join(" ")}`] : [])].join("\n")), topic: applied.topic };
+  const card = core.store.byDedupe(`${SOURCE.id}|${topicCardKey(t.id)}`);
+  const draft = { id: "", seq: 0, ts: now, kind: "event", source: SOURCE, channel: t.room, priority: defaultPriority("event", data), data, dedupeKey: topicEndKey(t.id), ...(card ? { reply: refOf(card) } : {}) } as Envelope;
+  const end = await core.pipeline.ingest(draft, null);
+  const saved = await save(core, { topic: { ...applied.topic, ...(end.seq ? { closedBy: end.seq } : {}) }, edits: applied.edits });
+  return { ...saved, ...(end.seq ? { conclusion: end.seq } : {}) };
+}
+
+/** 触发包的前文 (切点 agent.context.compose): 触发在本群的议题里时带上议题卡, 群有生效仓库 (本群填的 > 映射继承的, #845) 时带上。 */
+export function packetContext(core: Core, grant: CtxGrant, ev: Envelope, room: string, count: number) {
+  const t = ev.topic ? core.chats.topics.get(ev.topic) : null;
+  const repo = effectiveRepoUrl(core, room);
+  return composeContext(core, { grant, room, seq: ev.seq, count, ...(t && t.room === room ? { topic: fresh(core, t) } : {}), ...(repo ? { repo } : {}) });
+}
+
+/** 桥接转发的议题段 (#862): 触发在本群议题里时, 同触发包经切点 agent.context.compose 取议题卡与仓库; 群流里为空。 */
+export async function forwardTopic(core: Core, grant: CtxGrant, seq: number, room: string): Promise<string> {
+  const ev = core.store.bySeq(seq);
+  if (!ev?.topic) return "";
+  const out = await packetContext(core, grant, ev, room, 0);
+  return out.topic ? topicForwardText(out.topic, out.repo) : "";
+}

@@ -13,7 +13,7 @@ import {
   useVisible,
   type Layout,
 } from "../../app/hooks";
-import { go } from "../../app/router";
+import { go, href } from "../../app/router";
 import { resources } from "../../core/resources";
 import { KitQuiet } from "../kit";
 import { AddHostDialog, agentDenied } from "./ProbeDialogs";
@@ -108,7 +108,7 @@ export function HostsPage({ subject }: { subject?: string; layout: Layout }) {
                 key={h.subject}
                 h={h}
                 online={up(h)}
-                onOpen={() => go({ name: "res", tab: "hosts", id: h.subject })}
+                href={href({ name: "res", tab: "hosts", id: h.subject })}
                 extra={
                   <>
                     {owner && <ProbeUpdateBadge h={h} />}

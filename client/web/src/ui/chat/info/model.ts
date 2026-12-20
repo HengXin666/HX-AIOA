@@ -1,15 +1,16 @@
-import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, inGroupAlbum } from "@hx-aioa/protocol";
+import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
 export const INFO_SEG = "info";
-export const INFO_PAGES = ["members", "profile", "agents", "workspace", "settings", "invite", "files", "album", "search", "mail"] as const;
+export const INFO_PAGES = ["members", "profile", "agents", "workspace", "workflows", "settings", "invite", "files", "album", "search", "mail"] as const;
 export type InfoPage = (typeof INFO_PAGES)[number];
 export const INFO_TITLE: Record<InfoPage, string> = {
   members: "群成员",
   profile: "群资料",
   agents: "群里的 Agent",
   workspace: "工作区映射",
+  workflows: "工作流",
   settings: "群管理",
   invite: "邀请成员",
   files: "群文件",
@@ -22,6 +23,8 @@ export const INFO_DM_TITLE = "聊天信息";
 export const MORE_LABEL = "更多";
 const DM_SETTINGS_TITLE = "聊天管理";
 // 右栏里群文件只列最近几个, 其余在子页
+// 右栏 群里的 Agent 默认列几个, 多的进 全部 (#773)
+export const RAIL_AGENTS = 4;
 export const RAIL_FILES = 4;
 // 右栏成员先列这么多, 再 "加载更多"
 export const RAIL_MEMBERS = 12;
@@ -71,7 +74,7 @@ export const canManageAgents = (w: InfoWho): boolean => w.accountOwner && !w.dm 
 /** 群主 (主人算) 与群管理员能改本群的工作区映射, 同服务端 perm.check mapping.set (#612 P5)。 */
 export const canEditMapping = (w: InfoWho): boolean => admin(w) && isGroupChat(w);
 
-export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "album" | "agents" | "workspace" | "notify" | "pinned" | "settings" | "mail";
+export type InfoRow = "profile" | "notice" | "members" | "invite" | "search" | "files" | "album" | "agents" | "workspace" | "workflows" | "notify" | "pinned" | "settings" | "mail";
 const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   profile: (w) => !w.dm,
   notice: (w) => !w.dm,
@@ -83,6 +86,8 @@ const ROWS: Record<InfoRow, (w: InfoWho) => boolean> = {
   agents: (w) => !w.dm || w.hasAgents,
   // 有映射时群成员都看得到; 没有时只有能建映射的人看得到入口 (设计第 3 节: 没有映射不出 "工作区" 段)
   workspace: (w) => isGroupChat(w) && (Boolean(w.mapped) || canEditMapping(w)),
+  // 工作流 (#819): 群里的成员都看得到本群的, 只有创建者改 (服务端判)
+  workflows: (w) => isGroupChat(w) && w.signedIn,
   notify: (w) => w.canNotify,
   pinned: () => true,
   settings: (w) => settingItems(w).length > 0,
@@ -100,6 +105,7 @@ export const ROW_PAGE: Record<InfoRow, InfoPage | null> = {
   album: "album",
   agents: "agents",
   workspace: "workspace",
+  workflows: "workflows",
   notify: null,
   pinned: null,
   settings: "settings",
@@ -121,7 +127,7 @@ export function memberActs(me: Pick<InfoWho, "accountOwner" | "role" | "dm">, ta
   return out;
 }
 
-export type SettingItem = "digest" | "listening" | "typing" | "feed" | "ctx";
+export type SettingItem = "digest" | "listening" | "typing" | "feed" | "ctx" | "scopeRead";
 const SETTINGS: Record<SettingItem, (w: InfoWho) => boolean> = {
   // 群类型 (日报 / 周报) 按账号存, 同安卓只给主人
   digest: (w) => w.accountOwner && !w.dm && !w.memo,
@@ -129,6 +135,7 @@ const SETTINGS: Record<SettingItem, (w: InfoWho) => boolean> = {
   typing: (w) => admin(w) && w.room,
   feed: (w) => w.accountOwner && !w.mail,
   ctx: (w) => chatOwner(w) && !w.dm && !w.memo,
+  scopeRead: (w) => chatOwner(w) && !w.dm && !w.memo,
 };
 /** 群管理子页的标题: 单聊里没有 "群"。 */
 export const settingsTitle = (w: Pick<InfoWho, "dm">): string => (w.dm ? DM_SETTINGS_TITLE : INFO_TITLE.settings);
@@ -249,20 +256,35 @@ export function ownerGoneNote(level: MappingLevel, name?: string): string {
   return `${head}; 映射在${at}, 要删去${at}的设置里删, 本群可以改成自己的`;
 }
 
-/** 状态: 在线时就是这次读到的; 离线时用最后一次在线读到的工作区名与 Agent (stale 是那次的时刻), 一次都没读到就空。 */
-export type WorkspaceView = { online: boolean; name?: string; agents: readonly MappedAgent[]; stale?: number };
-export function workspaceView(status: MappingStatus, last?: MappingStatus): WorkspaceView {
-  if (status.online) return { online: true, name: status.wsName, agents: status.agents };
-  if (last?.online) return { online: false, name: last.wsName, agents: last.agents, stale: last.checkedAt };
-  return { online: false, agents: [] };
+/**
+ * 状态: 在线时就是这次读到的; 离线时用最后一次在线读到的工作区名与 Agent (stale 是那次的时刻), 一次都没读到就空。
+ * groups 按绑定分组 (#700, 协议 bindGroups); 多个绑定时 name 写个数, 段里每个工作区一组。
+ */
+export type WorkspaceView = { online: boolean; name?: string; agents: readonly MappedAgent[]; groups: readonly WsBindGroup[]; stale?: number };
+export function workspaceView(status: MappingStatus, last?: MappingStatus, binds: readonly WsBind[] = []): WorkspaceView {
+  const src = status.online ? status : last?.online ? last : undefined;
+  const groups = bindGroups(src ?? { ...status, agents: [] }, binds);
+  const name = groups.length > 1 ? `${groups.length} 个工作区` : src?.wsName;
+  return { online: status.online, ...(name ? { name } : {}), agents: src?.agents ?? [], groups, ...(src && src !== status ? { stale: src.checkedAt } : {}) };
+}
+
+/** 分组头: 工作区名 · 接入名 (同映射弹层的行)。 */
+export const bindTitle = (b: Pick<WsBindStatus, "name" | "host" | "ws">): string => `${b.name ?? b.ws}${b.host ? ` · ${b.host}` : ""}`;
+
+/** 头部汇总 (#700): 全在线 "在线", 全离线 "离线", 部分离线 "N 个离线" (警示色); 一个在线不盖住别的。 */
+export function onlineState(v: Pick<WorkspaceView, "online" | "groups">): { text: string; tone: "success" | "warning" | "muted" } {
+  const total = Math.max(v.groups.length, 1);
+  const off = !v.online ? total : total > 1 ? v.groups.filter((g) => !g.bind.online).length : 0;
+  if (!off) return { text: "在线", tone: "success" };
+  return off >= total ? { text: "离线", tone: "muted" } : { text: `${off} 个离线`, tone: "warning" };
 }
 
 /** 群信息页 "工作区" 一行的值: 没读到不写, 没映射 "未映射", 有则 工作区名 · 在线 / 离线 (离线时用最后知道的名字)。 */
 export function workspaceValue(ws: ChatWorkspace | undefined, last?: MappingStatus): string {
   if (!ws) return "";
   if (!ws.mapping) return UNMAPPED;
-  const v = workspaceView(ws.status, last);
-  return `${v.name ?? "工作区"} · ${v.online ? "在线" : "离线"}`;
+  const v = workspaceView(ws.status, last, ws.mapping.binds);
+  return `${v.name ?? "工作区"} · ${onlineState(v).text}`;
 }
 
 /** 会话状态一格: 已初始化 / 待初始化 / 待补说明, 重置过的带第几轮; 不是经映射接入的没有。 */
@@ -374,3 +396,9 @@ export function targetOptionLabel(o: ConnectTarget): string {
 
 /** 回复归档默认开, 只有服务端显式给 false 才关。 */
 export const archiveOn = (bot: Pick<CtxChatBot, "archive">): boolean => bot.archive !== false;
+
+/** 回复按信息流展示 (#710) 同样默认开, 只有服务端显式给 false 才关。 */
+export const feedOn = (bot: Pick<CtxChatBot, "feed">): boolean => bot.feed !== false;
+
+// 开关开态用语义蓝轨道 (#710 评审): HX-UI quiet 皮肤开态是 brand 轨道, ink 主题里 brand 是白, 和关态只差钮的位置; 皮肤规则更具体, 这里要 ! 才盖得住
+export const SWITCH_ON = "data-[state=checked]:bg-sem-info!";

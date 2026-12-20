@@ -6,7 +6,7 @@ import { memSql } from "./sql";
 // 云 Agent 完成推送 (#685): 整轮聚合成一张卡片, 边回边原地更新, 只在第一次落定时响, 落定后的补发静默, 回调漏了靠跟进
 const P = await import("@hx-aioa/protocol");
 const { CloudAgentService } = await import("../src/cloud-agent/service");
-const { syncRun, followAccount, followNext, FOLLOW_MAX_MS, FOLLOW_AFTER_DONE_MS } = await import("../src/cloud-agent/watch");
+const { syncRun, followAccount, followNext, FOLLOW_MAX_MS, FOLLOW_AFTER_DONE_MS, FOLLOW_STALE_MS } = await import("../src/cloud-agent/watch");
 const { collectRun, runNotice, watchCursor, listId } = await import("../src/cloud-agent/render");
 
 const env = { TOKEN_SECRET: "s3cret" } as never;
@@ -112,7 +112,7 @@ test("一轮: 文本 → 工具 → 文本加图片, 回调一条条到, 同一�
 test("回调漏了: 定时跟进看到整轮落定且两次一样才算完成, 响一次; 下一条用户消息之后的不算这一轮", async () => {
   const { cloud, s, row, posted, core } = await setup();
   cloud.msgs.push({ id: "r1", role: "assistant", text: "好的", createdAt: T0 + 1 }, { id: "u2", role: "user", text: "再来", createdAt: T0 + 5 }, { id: "r9", role: "assistant", text: "别的轮", createdAt: T0 + 6 });
-  assert.equal(await followAccount(s, core, [row()], T0 + 10_000), T0 + 20_000);
+  assert.equal(await followAccount(s, core, [row()], T0 + 10_000), T0 + 10_000 + FOLLOW_STALE_MS, "回调前只按 5 分钟兜底");
   assert.equal(posted.at(-1)!.input.data.card.state, "going");
   await followAccount(s, core, [row()], T0 + 20_000);
   assert.equal(posted.at(-1)!.input.data.card.state, "done");
@@ -140,13 +140,12 @@ test("出错的回调: 卡片底部一行原因, 响一次; 超过 30 分钟还�
   assert.equal(rings(b.posted), 0);
 });
 
-test("跟进节奏: 10 / 20 / 30 / 60 秒退避, 落定后再跟 10 分钟, 30 分钟封顶", () => {
+test("跟进节奏: 回调前每 5 分钟兜底一次, 落定后每分钟跟 10 分钟, 30 分钟封顶", () => {
   const r = (status: string, done_at: number | null = null) => ({ at: 0, status, done_at });
-  assert.equal(followNext(r("running"), 5_000), 15_000);
-  assert.equal(followNext(r("running"), 90_000), 110_000);
-  assert.equal(followNext(r("running"), 5 * 60_000), 5 * 60_000 + 30_000);
-  assert.equal(followNext(r("running"), 20 * 60_000), 21 * 60_000);
+  assert.equal(followNext(r("running"), 5_000), 5_000 + FOLLOW_STALE_MS);
+  assert.equal(followNext(r("running"), 28 * 60_000), FOLLOW_MAX_MS, "不越过时限");
   assert.equal(followNext(r("running"), FOLLOW_MAX_MS), undefined);
+  assert.equal(followNext(r("done", 60_000), 90_000), 150_000, "落定后每分钟");
   assert.equal(followNext(r("done", 60_000), 60_000 + FOLLOW_AFTER_DONE_MS - 1)! > 0, true);
   assert.equal(followNext(r("done", 60_000), 60_000 + FOLLOW_AFTER_DONE_MS), undefined);
 });

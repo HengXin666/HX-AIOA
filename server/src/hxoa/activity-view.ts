@@ -1,4 +1,4 @@
-import { HXOA_KIND_ADMIN, VIEW_CARD_STATE, ckptHuman, hxoaAgentName, viewSeriesOf, hxoaPlanNext, type HxoaActivity, type HxoaAgentActivity, type HxoaAttn, type HxoaAttnKind, type HxoaOp, type PluginView, type ViewAttnRow, type ViewCard, type ViewCardState, type ViewLine, type ViewNode, type ViewRailItem, type ViewTone } from "@hx-aioa/protocol";
+import { HXOA_KIND_ADMIN, MAX_VIEW_BYTES, MAX_VIEW_LIST, VIEW_CARD_STATE, VIEW_PEEK, checkPluginView, ckptHuman, hxoaAgentName, viewSeriesOf, hxoaPlanNext, type HxoaActivity, type HxoaAgentActivity, type HxoaAttn, type HxoaAttnKind, type HxoaOp, type PluginView, type ViewAttnRow, type ViewCard, type ViewCardState, type ViewLine, type ViewNode, type ViewRailItem, type ViewTone } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { HxoaDown, HXOA_OLD_CODE, seenBase, type HxoaConnRow, type HxoaSeen, type HxoaService } from "./service";
 import { downFor, STUCK_MS } from "./watch";
@@ -8,11 +8,22 @@ const POLL_S = 5;
 const TEXT_MAX = 120;
 export const ACTIVITY_EMPTY = "还没有接入 hxoa。先在 hxoa 页接入一台, 这里就能看到连上来的 Agent 在干什么。";
 const NO_AGENTS = "这台 hxoa 最近 24 小时没有 Agent 活动";
-// 一页最多 800 个节点: 每张卡的时间线与文件片各留这么多
+// 放得下时每张卡的时间线与文件片各留这么多; 放不下按 renderActivity 的预算梯子往下裁
 const TIMELINE = 15;
 const FILES_SHOWN = 20;
 const FOLD = "原始操作流";
 const SEEN = "标为已看";
+// 需要你看最多列几条: 50 个 Agent 每个 6 种原因会超出列表上限 200
+const ATTN_SHOWN = 30;
+// 预算梯子: 先裁操作流条数, 再裁文件片, 最后才把卡片折成 "还有 N 个 Agent"
+const RAIL_STEPS = [TIMELINE, VIEW_PEEK, 3, 1, 0];
+const FILE_STEPS = [FILES_SHOWN, 10, 5, 0];
+const NODES_OVER = "节点超过";
+
+/** 一次拼界面的预算: 每卡时间线与文件片条数, keep 是留下的卡片 id (null = 全留)。 */
+type Budget = { rail: number; files: number; keep: Set<string> | null };
+const FULL: Budget = { rail: TIMELINE, files: FILES_SHOWN, keep: null };
+const kept = (b: Budget, id: string) => !b.keep || b.keep.has(id);
 
 /** 需要你看的原因 (同本机面板 model.ts 的 ATTN): event 是一次结果引起的, 标为已看后不再出现; 其余在状态持续时一直在。 */
 const ATTN: Record<HxoaAttnKind, { label: string; event: boolean; tone: ViewTone }> = {
@@ -50,6 +61,8 @@ function opKind(op: string, act?: string): OpKind {
 }
 
 const clip = (s: string, n = TEXT_MAX) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+// 路径从头截: 文件名比上层目录有用
+const clipPath = (s: string, n = TEXT_MAX) => (s.length > n ? `…${s.slice(s.length - n + 1)}` : s);
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const dur = (ms: number) => (ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} 秒` : `${Math.round(ms / 60_000)} 分钟`);
 
@@ -129,7 +142,7 @@ function railItem(r: HxoaOp, i: number, at: Clock, s?: HxoaSeen): ViewRailItem {
 }
 
 /** 一个 Agent 一张卡: 状态词, 新变化, 计划第几步, 检查点, 正在做或上一步, 最后错误, 小事实; 原始操作流与改过的文件收起。 */
-export function agentCard(conn: string, a: HxoaAgentActivity, at: Clock, local: number, s?: HxoaSeen): ViewCard {
+export function agentCard(conn: string, a: HxoaAgentActivity, at: Clock, local: number, s?: HxoaSeen, b: Budget = FULL): ViewCard {
   const f = freshOf(a, s);
   const parts = [f.ckpts && `${f.ckpts} 检查点`, f.fails && `${f.fails} 失败`, f.writes && `${f.writes} 改动`].filter(Boolean);
   const next = a.plan ? hxoaPlanNext(a.plan) : null;
@@ -138,11 +151,12 @@ export function agentCard(conn: string, a: HxoaAgentActivity, at: Clock, local: 
   const ch = c ? ckptHuman(c.phase, c.decision) : null;
   const err = errLine(a, at);
   const unseen = parts.length > 0 || openAttn(a, s).some((x) => ATTN[x.kind].event);
-  const detail: ViewNode[] = [ui.rail(a.recent.slice(0, TIMELINE).map((r, i) => railItem(r, i, at, s)), { empty: "还没有操作" })];
-  if (a.files.length) detail.push(ui.chips(a.files.slice(0, FILES_SHOWN), { title: a.repos.length ? `改过的文件 · ${a.repos.join(", ")}` : "改过的文件", path: true }));
+  const detail: ViewNode[] = b.rail ? [ui.rail(a.recent.slice(0, b.rail).map((r, i) => railItem(r, i, at, s)), { empty: "还没有操作" })] : [];
+  const files = a.files.slice(0, b.files).map((f) => clipPath(f));
+  if (files.length) detail.push(ui.chips(files, { title: clip(`${a.repos.length ? `改过的文件 · ${a.repos.join(", ")}` : "改过的文件"}${b.files < FILES_SHOWN && a.files.length > files.length ? ` · 只列 ${files.length} / ${a.files.length} 个` : ""}`), path: true }));
   return {
-    id: `${conn}:${a.id}`,
-    ...(a.agent ? { prefix: `${a.label}/`, title: a.agent } : { title: a.label }),
+    id: cardId(conn, a),
+    ...(a.agent ? { prefix: clip(`${a.label}/`), title: clip(a.agent) } : { title: clip(a.label) }),
     state: cardState(a),
     ...(parts.length ? { fresh: ui.badge(`新 ${parts.join(" · ")}`, f.fails ? "danger" : "primary") } : {}),
     series: viewSeriesOf(a.id),
@@ -152,15 +166,20 @@ export function agentCard(conn: string, a: HxoaAgentActivity, at: Clock, local: 
     ...(err ? { err } : {}),
     facts: [{ label: "开始", time: ui.time(at(a.started), "clock") }, ui.cell("改了", `${a.files.length} 个文件`), ui.cell("操作", `${a.ops} 次`)],
     ...(unseen ? { actions: [seenAct(conn, a.id)] } : {}),
-    fold: FOLD,
-    detail,
+    ...(detail.length ? { fold: foldLabel(b, a), detail } : {}),
   };
+}
+
+/** 收起时的标题; 被预算裁过就写明, 不让人以为操作流只有这几条。 */
+function foldLabel(b: Budget, a: HxoaAgentActivity): string {
+  if (b.rail >= TIMELINE || a.recent.length <= b.rail) return FOLD;
+  return b.rail ? `${FOLD} · 界面放不下, 只留最近 ${b.rail} 条` : `${FOLD} · 界面放不下, 只列改过的文件`;
 }
 
 type ConnAct = { c: HxoaConnRow; act?: HxoaActivity; err?: string; old?: boolean; down?: number; seen?: Map<string, HxoaSeen> };
 
 /** 按工作区分组, 组的顺序是 hxoad 给的顺序 (Agent 第一次出现的先后)。 */
-function groups(x: ConnAct, local: number): ViewNode[] {
+function groups(x: ConnAct, local: number, b: Budget): ViewNode[] {
   const act = x.act!;
   const at = clock(act, local);
   const gs: { ws: string; home: boolean; agents: HxoaAgentActivity[] }[] = [];
@@ -169,19 +188,25 @@ function groups(x: ConnAct, local: number): ViewNode[] {
     if (!g) gs.push((g = { ws: a.ws, home: a.home, agents: [] }));
     g.agents.push(a);
   }
-  return gs.map((g) =>
-    ui.group(g.ws || "未命名工作区", [ui.cards(g.agents.map((a) => agentCard(x.c.id, a, at, local, x.seen?.get(a.id))))], {
+  return gs.map((g) => {
+    const shown = g.agents.filter((a) => kept(b, cardId(x.c.id, a))).slice(0, MAX_VIEW_LIST);
+    const hidden = g.agents.length - shown.length;
+    const body: ViewNode[] = shown.length ? [ui.cards(shown.map((a) => agentCard(x.c.id, a, at, local, x.seen?.get(a.id), b)))] : [];
+    if (hidden) body.push(ui.text(`还有 ${hidden} 个 Agent · 界面放不下, 先看需要你看的与在做的`, { tone: "muted" }));
+    return ui.group(clip(g.ws || "未命名工作区"), body, {
       icon: g.home ? "file-text" : "folder",
       ...(g.home ? { badge: ui.badge("home 库", "muted") } : {}),
       count: `${g.agents.length} 个 Agent`,
-    }),
-  );
+    });
+  });
 }
+
+const cardId = (conn: string, a: HxoaAgentActivity) => `${conn}:${a.id}`;
 
 const watchAction = (c: HxoaConnRow) => ui.action("watch", c.watch ? "关闭提醒" : "开启提醒", { args: { conn: c.id, on: !c.watch }, icon: "bell" });
 
 /** 一台 hxoa: 断线是红色提示带断了多久, 太老是黄色提示; 连得上就是它的工作区分组。multi 时套一段带名字的 section。 */
-export function connBlock(x: ConnAct, local: number, multi: boolean): ViewNode[] {
+export function connBlock(x: ConnAct, local: number, multi: boolean, b: Budget = FULL): ViewNode[] {
   const { c } = x;
   const acts = ui.actions([watchAction(c), ui.action("refresh", "刷新", { icon: "refresh-cw" })]);
   const wrap = (nodes: ViewNode[], summary?: string): ViewNode[] => (multi ? [ui.section(c.name, nodes, summary ? { summary } : {})] : nodes);
@@ -190,12 +215,12 @@ export function connBlock(x: ConnAct, local: number, multi: boolean): ViewNode[]
   if (!x.act) return [ui.section(c.name, [ui.banner("danger", x.err ?? "取不到活动"), acts])];
   const agents = x.act.agents;
   const doing = agents.filter((a) => cardState(a) === "doing").length;
-  const body = agents.length ? groups(x, local) : [ui.empty(NO_AGENTS)];
-  return wrap([...body, acts], `${doing} 个在做 · ${agents.length} 个 Agent${c.watch ? "" : " · 提醒已关"}`);
+  const body = agents.length ? groups(x, local, b) : [ui.empty(NO_AGENTS)];
+  return wrap([acts, ...body], `${doing} 个在做 · ${agents.length} 个 Agent${c.watch ? "" : " · 提醒已关"}`);
 }
 
 /** 需要你看: 每台 hxoa 每个 Agent 还开着的原因, 最早的在前; 点一行把那个 Agent 标为已看。 */
-function attention(all: ConnAct[], local: number, multi: boolean): ViewAttnRow[] {
+function attention(all: ConnAct[], local: number, multi: boolean, b: Budget): ViewAttnRow[] {
   const rows = all.flatMap((x) => {
     if (!x.act) return [];
     const at = clock(x.act, local);
@@ -204,17 +229,18 @@ function attention(all: ConnAct[], local: number, multi: boolean): ViewAttnRow[]
   return rows
     .sort((p, q) => p.t - q.t)
     .map(({ x, a, k, t }) => {
+      const target = cardId(x.c.id, a);
       const m = ATTN[k.kind];
       return {
         id: `${x.c.id}:${a.id}:${k.kind}`,
-        who: multi ? `${x.c.name} · ${hxoaAgentName(a)}` : hxoaAgentName(a),
+        who: clip(multi ? `${x.c.name} · ${hxoaAgentName(a)}` : hxoaAgentName(a)),
         what: m.label,
         text: clip(k.text),
         tone: m.tone,
         time: m.event ? ui.time(t, "ago") : { ...ui.time(t, "span"), label: "已 " },
         action: seenAct(x.c.id, a.id),
-        // 同 card() 的卡片 id: 点了滚到这个 Agent 的卡片 (#637)
-        target: `${x.c.id}:${a.id}`,
+        // 同 card() 的卡片 id: 点了滚到这个 Agent 的卡片 (#637); 卡片被预算折掉就不跳
+        ...(kept(b, target) ? { target } : {}),
       };
     });
 }
@@ -263,17 +289,57 @@ async function load(svc: HxoaService, c: HxoaConnRow, local: number): Promise<Co
   }
 }
 
+/** 拼一次整页; 需要你看最多列 ATTN_SHOWN 条, 多出的写进标题。 */
+function compose(all: ConnAct[], local: number, b: Budget): PluginView {
+  const multi = all.length > 1;
+  const agents = all.flatMap((x) => x.act?.agents ?? []);
+  const rows = attention(all, local, multi, b);
+  const more = rows.length - ATTN_SHOWN;
+  const attn = rows.length ? [ui.attention(rows.slice(0, ATTN_SHOWN), more > 0 ? `需要你看 · 只列最早的 ${ATTN_SHOWN} 条, 还有 ${more} 条` : "需要你看")] : [];
+  const doing = agents.filter((a) => cardState(a) === "doing").length;
+  return ui.view([...attn, ...(agents.length ? [digest(all)] : []), ...all.flatMap((x) => connBlock(x, local, multi, b))], {
+    refresh: { everySec: POLL_S },
+    kpi: [{ ...ui.cell(VIEW_CARD_STATE.doing.label, String(doing), doing ? "success" : "muted"), spark: sparkSum(agents.map((a) => a.spark)) }],
+  });
+}
+
+/** 放得下: 不超过字节上限, 节点数也不超 (只认这两条, 别的错误照常交给宿主校验报出)。 */
+function fits(v: PluginView): boolean {
+  if (JSON.stringify(v).length > MAX_VIEW_BYTES) return false;
+  return !checkPluginView(v).some((e) => e.startsWith(NODES_OVER));
+}
+
+/** 卡片留哪些: 有没看的原因的在前, 再按状态 (在做, 等待, 已结束, 空闲), 同级保持 hxoad 给的顺序。 */
+function ranked(all: ConnAct[]): string[] {
+  const xs = all.flatMap((x) => (x.act?.agents ?? []).map((a) => ({ id: cardId(x.c.id, a), attn: openAttn(a, x.seen?.get(a.id)).length ? 1 : 0, r: RANK[cardState(a)] }))).map((x, i) => ({ ...x, i }));
+  return xs.sort((p, q) => q.attn - p.attn || q.r - p.r || p.i - q.i).map((x) => x.id);
+}
+
+/** 按预算梯子拼: 先裁操作流, 再裁文件片, 最后二分找最多能留几张卡; 结果永远不超上限。 */
+function fitActivity(all: ConnAct[], local: number): PluginView {
+  for (const rail of RAIL_STEPS) {
+    const v = compose(all, local, { ...FULL, rail });
+    if (fits(v)) return v;
+  }
+  for (const files of FILE_STEPS.slice(1)) {
+    const v = compose(all, local, { rail: 0, files, keep: null });
+    if (fits(v)) return v;
+  }
+  const order = ranked(all);
+  const at = (n: number) => compose(all, local, { rail: 0, files: 0, keep: new Set(order.slice(0, n)) });
+  let lo = 0;
+  let hi = order.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fits(at(mid))) lo = mid;
+    else hi = mid - 1;
+  }
+  return at(lo);
+}
+
 /** 整页: 需要你看, 自上次查看以来, 每台 hxoa 的工作区分组; 每 5 秒重取 (只在页面可见时)。 */
 export async function renderActivity(svc: HxoaService, local = Date.now()): Promise<PluginView> {
   const conns = svc.conns().filter((c) => c.kind === HXOA_KIND_ADMIN);
   if (!conns.length) return ui.view([ui.empty(ACTIVITY_EMPTY)]);
-  const all = await Promise.all(conns.map((c) => load(svc, c, local)));
-  const multi = conns.length > 1;
-  const agents = all.flatMap((x) => x.act?.agents ?? []);
-  const attn = attention(all, local, multi);
-  const doing = agents.filter((a) => cardState(a) === "doing").length;
-  return ui.view([...(attn.length ? [ui.attention(attn, "需要你看")] : []), ...(agents.length ? [digest(all)] : []), ...all.flatMap((x) => connBlock(x, local, multi))], {
-    refresh: { everySec: POLL_S },
-    kpi: [{ ...ui.cell(VIEW_CARD_STATE.doing.label, String(doing), doing ? "success" : "muted"), spark: sparkSum(agents.map((a) => a.spark)) }],
-  });
+  return fitActivity(await Promise.all(conns.map((c) => load(svc, c, local))), local);
 }

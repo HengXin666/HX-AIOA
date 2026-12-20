@@ -109,6 +109,14 @@ class TabNavTest {
         assertEquals(GsPage.Members(), GsStack().push(GsPage.Members()).push(GsPage.Search).back().top)
     }
 
+    // 议题 (#833): 群信息 "议题" 行叠一层议题列表, 返回回群信息; 点开一个议题时整栈清掉回群, 议题内页盖在群上
+    @Test
+    fun 群信息议题列表_返回回群信息() {
+        val s = GsStack().push(GsPage.Topics)
+        assertEquals(GsPage.Topics, s.top)
+        assertFalse(s.back().canBack)
+    }
+
     @Test
     fun 群设置重复点同一子页_不叠两层() {
         val s = GsStack().push(GsPage.Search).push(GsPage.Search)

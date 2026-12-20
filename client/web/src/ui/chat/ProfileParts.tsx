@@ -1,12 +1,12 @@
-import { CTX_MENTION_PREFIX, ctxBotTag, kindTitle, type AgentFeatured, type CtxChatBot } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxBotTag, kindTitle, type CtxChatBot } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { kitToast } from "../kit/feedback";
-import { KitAvatar, KitRow, KitConfirm } from "../kit";
+import { KitRow, KitConfirm } from "../kit";
 import { useUser } from "../../app/hooks";
 import { ctx } from "../../core/ctx";
 import { useNotifyView } from "../../core/notify";
 import { domainOfChat, findProject, projectKeyOf, useProjects } from "../../core/projects";
-import { botBrand } from "./connect/connect-model";
+import { AgentFaceView } from "./AgentFace";
 
 // 页头资料键的名字 (#412): 右栏标题与它同名
 export const PROFILE_GROUP = "群信息";
@@ -42,15 +42,15 @@ function EndBot({ channel, bot }: { channel: string; bot: CtxChatBot }) {
   );
 }
 
-/** 群里的 Agent 里外接令牌的一行 (#266 #534 #586 #591 #641): 头像按产品画品牌, 次行写种类与谁接入, 同产品多个靠名字分; 我接入的行点开管理, 行尾仍常显 "结束" (同安卓)。 */
-export function CtxBotRow({ channel, bot: b, featured, onManage, targetName }: { channel: string; bot: CtxChatBot; featured: AgentFeatured | null; onManage?: () => void; targetName?: string }) {
+/** 群里的 Agent 里外接令牌的一行 (#266 #534 #586 #591 #641): 头像画服务端解析的 face (#711), 次行写种类与谁接入, 同产品多个靠名字分; 我接入的行点开管理, 行尾仍常显 "结束" (同安卓)。 */
+export function CtxBotRow({ channel, bot: b, onManage, targetName }: { channel: string; bot: CtxChatBot; onManage?: () => void; targetName?: string }) {
   const me = useUser();
   const mine = b.issuer.id === me?.id;
   return (
     <KitRow
       size="sm"
       title={b.name}
-      media={<KitAvatar face={{ kind: "agent", brand: botBrand(b.product, b.kind, featured) }} name={b.name} size="sm" />}
+      media={<AgentFaceView face={b.face} name={b.name} size="sm" seed={b.id} />}
       sub={`${kindTitle(b.kind)} · ${b.issuer.name} 接入${targetName ? ` · ${targetName}` : ""}`}
       badges={[{ text: ctxBotTag(b) }]}
       onOpen={mine ? onManage : undefined}

@@ -3,6 +3,7 @@ import { Checkbox } from "@hx/ui/ui/checkbox";
 import { POINT_MESSAGE_SWIPE } from "@hx-aioa/protocol";
 import { Ellipsis, Reply } from "lucide-react";
 import { useState, type MouseEvent, type ReactElement, type ReactNode } from "react";
+import { useChatLook } from "../../core/appearance";
 import { KitMenu, KitMenuItems, type Point } from "../kit/KitMenu";
 import { useSwipe } from "./useSwipe";
 
@@ -22,7 +23,7 @@ type Props = {
   quote?: ReactNode;
   // 气泡内容
   children: ReactNode;
-  // 被 @ 到时给气泡加描边
+  // 被 @ 到时给气泡加描边 (multica 排法是整行淡底加左边线)
   hit?: boolean;
   // 纯文本按原样换行; 富内容 (Markdown) 自己排版时关掉
   plain?: boolean;
@@ -41,6 +42,8 @@ type Props = {
   onToggle: () => void;
   // 左滑过阈值 (切点 ui.chat.message.swipe, #689): 群聊是引用这条; 不给就不能滑
   onSwipe?: () => void;
+  // 淡显 (开成议题选择态里起点之前的消息, #832)
+  dim?: boolean;
 };
 
 // 触屏没有悬停: 操作按钮常显
@@ -48,10 +51,17 @@ type Props = {
 const HOVER_REVEAL = "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100";
 
 /**
- * 聊天消息行 (照安卓琉璃气泡 LiuliChat.kt): 头像贴顶, 名字与时间在气泡上方, 组首气泡靠头像一角接顶部尾巴 (index.css .aioa-msg-bubble),
- * 悬停快捷条, 右键与 ⋯ 同一个菜单, 多选勾选框。群聊 (MessageItem) 与云 Agent 对话 (cloudagent/Messages) 共用, 各自只给内容与操作。
+ * 聊天消息行, 两种排法 (外观 → 聊天样式, core/appearance useChatLook):
+ * multica (默认, 对照 Multica 的评论时间线): 所有人靠左, 头像 28 与 "名字 时间" 同一行, 正文接在名字下方不套气泡, 连发只画正文, 悬停整行淡底, 快捷条在行右上;
+ * qq (照安卓琉璃气泡 LiuliChat.kt): 头像贴顶, 名字与时间在气泡上方, 组首气泡靠头像一角接顶部尾巴 (index.css .aioa-msg-bubble), 自己的靠右。
+ * 两种都有悬停快捷条, 右键与 ⋯ 同一个菜单, 多选勾选框。群聊 (MessageItem) 与云 Agent 对话 (cloudagent/Messages) 共用, 各自只给内容与操作。
+ * 行上的 data-chat-look 让皮肤与插件的样式能按排法再盖一层 (#578)。
  */
-export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, plain = true, bare, badge, after, quick, menu, selecting, selected, onToggle, onSwipe }: Props) {
+export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, plain = true, bare, badge, after, quick, menu, selecting, selected, onToggle, onSwipe, dim }: Props) {
+  const look = useChatLook();
+  const flat = look !== "qq";
+  // Multica 排法不分左右: 自己的也靠左
+  const right = mine && !flat;
   const swipe = useSwipe(selecting ? undefined : onSwipe);
   // 左滑时头像与气泡一起跟手, 松手弹回
   const shift = swipe.offset ? { transform: `translateX(${swipe.offset}px)` } : undefined;
@@ -67,16 +77,67 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
   };
   const fromBtn = (e: MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setOpen({ x: mine ? r.right : r.left, y: r.bottom, btn: true });
+    setOpen({ x: right ? r.right : r.left, y: r.bottom, btn: true });
   };
+  // 悬停快捷条 (仿飞书电脑版): qq 浮在气泡上沿远离头像的一角; multica 浮在整行右上 (同 Multica 评论头部右侧的操作)
+  const toolbar = (
+    <div
+      className={`absolute top-0 z-10 flex items-center gap-0.5 rounded-full border border-border/60 bg-popover/95 p-0.5 shadow-sm backdrop-blur transition-opacity ${flat ? "right-2 -translate-y-1/2" : `-translate-y-[70%] ${right ? "left-2 flex-row-reverse" : "right-2"}`} ${selecting ? "invisible" : open?.btn ? "opacity-100" : HOVER_REVEAL}`}
+    >
+      {quick.map((a) => (
+        <Button key={a.id} size="icon-xs" variant="ghost" aria-label={a.label} title={a.label} onClick={a.run} className="rounded-full transition-transform active:scale-90">
+          {a.icon}
+        </Button>
+      ))}
+      <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多" className="rounded-full" onClick={fromBtn}>
+        <Ellipsis />
+      </Button>
+    </div>
+  );
+  const content = flat ? (
+    <div className={`flex min-w-0 flex-1 flex-col items-start ${follow}`} style={shift}>
+      {head && <span className="aioa-msg-meta flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground">{meta}</span>}
+      {quote && <div className="aioa-msg-quote mb-1 min-w-0 max-w-full whitespace-normal">{quote}</div>}
+      <div className="flex min-w-0 max-w-full items-end gap-1.5">
+        {bare ? (
+          <div className="flex min-w-0 flex-col items-start gap-1">{children}</div>
+        ) : (
+          <div className={`aioa-msg-body min-w-0 ${plain ? "whitespace-pre-wrap" : ""} break-words text-sm leading-relaxed`}>{children}</div>
+        )}
+        {badge}
+      </div>
+      {after}
+    </div>
+  ) : (
+    <div className={`flex min-w-0 flex-1 flex-col ${right ? "items-end" : "items-start"} ${follow}`} style={shift}>
+      {head && <span className="aioa-msg-meta mb-1 flex items-center gap-1 px-0.5 text-xs text-muted-foreground">{meta}</span>}
+      {bare && quote && <div className="aioa-msg-quote mb-1.5 min-w-0 max-w-[78%] whitespace-normal">{quote}</div>}
+      <div className={`relative flex max-w-[78%] items-end gap-1.5 ${right ? "flex-row-reverse" : ""}`}>
+        {bare ? (
+          <div className={`flex min-w-0 flex-col gap-1 ${right ? "items-end" : "items-start"}`}>{children}</div>
+        ) : (
+          <div data-mine={mine || undefined} data-tail={head || undefined} data-hit={hit || undefined} className={`aioa-msg-bubble relative min-w-0 ${plain ? "whitespace-pre-wrap" : ""} break-words px-3.5 py-2 text-sm leading-relaxed`}>
+            {quote && <div className="aioa-msg-quote mb-1.5 min-w-0 whitespace-normal">{quote}</div>}
+            {children}
+          </div>
+        )}
+        {badge}
+        {toolbar}
+      </div>
+      {after}
+    </div>
+  );
+  const gap = flat ? (head ? "aioa-msg-head mt-2 pt-1.5 pb-0.5" : "py-0.5") : head ? "aioa-msg-head mt-3" : "mt-0.5";
   const body = (
     <div
       id={id}
       onContextMenu={onContext}
       {...swipe.handlers}
       data-point={onSwipe ? POINT_MESSAGE_SWIPE : undefined}
+      data-chat-look={look}
+      data-hit={flat && hit ? "" : undefined}
       style={onSwipe ? { touchAction: "pan-y" } : undefined}
-      className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 gap-2.5 ${mine ? "flex-row-reverse" : ""} ${head ? "aioa-msg-head mt-3" : "mt-0.5"}`}
+      className={`aioa-rise aioa-msg group relative flex min-w-0 flex-1 ${dim ? "opacity-40" : ""} ${flat ? "-mx-2 gap-2.5 rounded-lg px-2 transition-colors" : "gap-2.5"} ${right ? "flex-row-reverse" : ""} ${gap}`}
     >
       {swipe.offset < 0 && (
         <span aria-hidden data-swipe={swipe.armed ? "armed" : "pull"} className={`absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full transition-colors ${swipe.armed ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`} style={{ opacity: Math.min(1, -swipe.offset / 48) }}>
@@ -86,44 +147,17 @@ export function ChatRow({ id, mine, head, avatar, meta, quote, children, hit, pl
       <KitMenu at={open} onClose={() => setOpen(null)}>
         <KitMenuItems items={menu.map((a) => ({ label: a.label, icon: a.icon, danger: a.destructive, onSelect: a.run }))} />
       </KitMenu>
-      <div className={`aioa-msg-av flex w-9 shrink-0 items-start justify-center self-start ${follow}`} style={shift}>
+      <div className={`aioa-msg-av flex ${flat ? "w-7" : "w-9"} shrink-0 items-start justify-center self-start ${follow}`} style={shift}>
         {head && avatar}
       </div>
-      <div className={`flex min-w-0 flex-1 flex-col ${mine ? "items-end" : "items-start"} ${follow}`} style={shift}>
-        {head && <span className="aioa-msg-meta mb-1 flex items-center gap-1 px-0.5 text-xs text-muted-foreground">{meta}</span>}
-        {bare && quote}
-        <div className={`relative flex max-w-[78%] items-end gap-1.5 ${mine ? "flex-row-reverse" : ""}`}>
-          {bare ? (
-            <div className={`flex min-w-0 flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>{children}</div>
-          ) : (
-            <div data-mine={mine || undefined} data-tail={head || undefined} data-hit={hit || undefined} className={`aioa-msg-bubble relative min-w-0 ${plain ? "whitespace-pre-wrap" : ""} break-words px-3.5 py-2 text-sm leading-relaxed`}>
-              {quote && <div className="aioa-msg-quote mb-1.5 min-w-0 whitespace-normal">{quote}</div>}
-              {children}
-            </div>
-          )}
-          {badge}
-          {/* 悬停快捷条 (仿飞书电脑版): 浮在气泡上沿远离头像的一角, 不占气泡的宽, 不盖名字 */}
-          <div
-            className={`absolute top-0 z-10 flex -translate-y-[70%] items-center gap-0.5 rounded-full border border-border/60 bg-popover/95 p-0.5 shadow-sm backdrop-blur transition-opacity ${mine ? "left-2 flex-row-reverse" : "right-2"} ${selecting ? "invisible" : open?.btn ? "opacity-100" : HOVER_REVEAL}`}
-          >
-            {quick.map((a) => (
-              <Button key={a.id} size="icon-xs" variant="ghost" aria-label={a.label} title={a.label} onClick={a.run} className="rounded-full transition-transform active:scale-90">
-                {a.icon}
-              </Button>
-            ))}
-            <Button size="icon-xs" variant="ghost" aria-label="更多操作" title="更多" className="rounded-full" onClick={fromBtn}>
-              <Ellipsis />
-            </Button>
-          </div>
-        </div>
-        {after}
-      </div>
+      {content}
+      {flat && toolbar}
     </div>
   );
   if (!selecting) return body;
   return (
     <div className="flex items-start gap-2" onClick={onToggle}>
-      <Checkbox className={head ? "mt-9" : "mt-2.5"} checked={selected} aria-label="选中" onClick={(e) => e.stopPropagation()} onCheckedChange={onToggle} />
+      <Checkbox className={flat ? (head ? "mt-5" : "mt-1.5") : head ? "mt-9" : "mt-2.5"} checked={selected} aria-label="选中" onClick={(e) => e.stopPropagation()} onCheckedChange={onToggle} />
       {body}
     </div>
   );

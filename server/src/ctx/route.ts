@@ -1,19 +1,22 @@
-import { PATH_CTX, PATH_CTX_AGENTS, PATH_CTX_BUNDLE, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENTS, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
-import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, POST } from "../constants";
+import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, fail, json } from "../http";
 import { attOf } from "../sockets";
 import { ERR_CTX_NOT_IMPL, ERR_CTX_TOKEN, HEADER_UPGRADE, UPGRADE_WS } from "./constants";
 import { agents, dispatch, dispatchReply } from "./dispatch";
-import { revokeGrant } from "./grant-points";
+import { generateFace, revokeGrant } from "./grant-points";
 import { listen } from "./listen";
 import { ctxSource } from "./mention";
 import { bundle, me, messages, rooms, thread } from "./read";
 import { search } from "./search";
 import { send } from "./send";
+import { topicAnchor, topicClose, topicCreate, topicEdits, topicPatch, topicRead, topicRevert, topics } from "./topics";
 import { working } from "./working";
+import { homeTopic, topicReachStrict } from "./topic-scope";
+import { workspaces } from "./workspaces";
 
 export type CtxReq = { core: Core; req: Request; url: URL; params: string[]; grant: CtxGrant };
 type CtxRoute = { method: string; re: RegExp; run: (c: CtxReq) => Response | Promise<Response> };
@@ -32,7 +35,16 @@ const ROUTES: CtxRoute[] = [
   r(GET, PATH_CTX_LISTEN, listen),
   r(POST, PATH_CTX_SEND, send),
   r(POST, PATH_CTX_WORKING, working),
+  r(GET, PATH_CTX_WORKSPACES, workspaces),
   r(GET, PATH_CTX_FILE, notImpl),
+  r(GET, PATH_CTX_TOPICS, topics),
+  r(POST, PATH_CTX_TOPICS, topicCreate),
+  r(GET, PATH_CTX_TOPIC, topicRead),
+  r(PATCH, PATH_CTX_TOPIC, topicPatch),
+  r(POST, PATH_CTX_TOPIC_CLOSE, topicClose),
+  r(GET, PATH_CTX_TOPIC_EDITS, topicEdits),
+  r(POST, PATH_CTX_TOPIC_REVERT, topicRevert),
+  r(GET, PATH_CTX_TOPIC_ANCHOR, topicAnchor),
   r(GET, PATH_CTX_AGENTS, agents),
   r(POST, PATH_CTX_DISPATCH, dispatch),
   r(GET, PATH_CTX_DISPATCH_REPLY, dispatchReply),
@@ -44,13 +56,25 @@ async function end(c: CtxReq): Promise<Response> {
   return json({ ok: true });
 }
 
-/** 第一次用上令牌: 范围是单群时在群里说 "已接入", 并告诉颁发人 (接入弹窗等的就是它)。 */
+/** 第一次用上令牌: 先给自己生成头像, 范围是单群时在群里说 "已接入", 并告诉颁发人 (接入弹窗等的就是它)。 */
 async function firstUse(core: Core, g: CtxGrant): Promise<void> {
   if (!core.ctx.store.join(g)) return;
+  await selfFace(core, g);
   const channel = g.scope.kind === "room" ? g.scope.channel : "";
   const source = await ctxSource(core, g, channel);
-  if (channel) await agentJoined(core, channel, g.uid, g.id, source);
+  // 议题范围 (#844) 的 "已接入" 说在它的议题里
+  if (channel) await agentJoined(core, channel, g.uid, g.id, source, homeTopic(topicReachStrict(core, g), g));
   else core.sockets.toUser(g.uid, core.users.ownerId(), { t: "agent_joined", channel, ref: g.id, name: source.name });
+}
+
+/** 切点 agent.face.generate: 用户设过图或已生成过的不再生成; 切面出错不挡接入。 */
+async function selfFace(core: Core, g: CtxGrant): Promise<void> {
+  if (g.avatar || g.faceSeed) return;
+  const out = await generateFace(core, { grant: g, now: g.joined ?? Date.now() }).catch(() => ({}) as { seed?: string; avatar?: string });
+  if (out.avatar) g.avatar = out.avatar;
+  else if (out.seed) g.faceSeed = out.seed;
+  else return;
+  core.ctx.store.update(g);
 }
 
 const CTX_PATH_PREFIX = `${PATH_CTX}/`;

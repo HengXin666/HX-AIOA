@@ -1,5 +1,6 @@
 import { Button } from "@hx/ui/ui/button";
 import type { ReactNode } from "react";
+import { NavLink } from "../../../app/nav-link";
 
 // 详情页的小部件: 提示条, 操作按钮
 
@@ -17,13 +18,25 @@ export function Act({
   onClick,
   disabled,
   danger,
+  href,
 }: {
   icon: ReactNode;
   children: ReactNode;
-  onClick: () => void;
+  onClick?: () => void;
   disabled?: boolean;
   danger?: boolean;
+  // 去别的页面时给站内地址, 按钮是链接 (中键新标签页, #856)
+  href?: string;
 }) {
+  if (href)
+    return (
+      <Button size="sm" variant="outline" asChild className="self-start">
+        <NavLink href={href}>
+          {icon}
+          {children}
+        </NavLink>
+      </Button>
+    );
   return (
     <Button
       size="sm"

@@ -11,7 +11,9 @@ import type { Card } from "../../../agentgui/types";
 import { HoldButton, isAllow, optionOf, RiskBadge } from "./Approve";
 import { ClientIcon } from "./ClientIcon";
 import { useGui } from "./ctx";
-import { openSession, TXT_OPEN_CHILD } from "./Orch";
+import { NavLink } from "../../../app/nav-link";
+import { TXT_OPEN_CHILD } from "./Orch";
+import { sessionLink } from "./parts";
 
 // 子会话的审批在父会话里也能处理 (对齐 t3code ChildThreadApprovals): 输入框上方一张张紧凑卡, 只用按钮回答 (不抢父会话自己审批卡的快捷键)
 // 等审批的子会话才附着 (拿到它的 perms), 批完它回到运行中就解除
@@ -70,9 +72,11 @@ function ChildApproval({ kid }: { kid: OrchChild }) {
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => answer(card, reject?.optionId ?? null)}>
           {TXT_REJECT}
         </Button>
-        <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => openSession(host, kid.id)}>
-          {TXT_OPEN_CHILD}
-          <ChevronRight />
+        <Button asChild size="sm" variant="ghost" className="ml-auto text-muted-foreground">
+          <NavLink href={sessionLink(host, kid.id)}>
+            {TXT_OPEN_CHILD}
+            <ChevronRight />
+          </NavLink>
         </Button>
       </div>
     </section>

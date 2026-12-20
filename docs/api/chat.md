@@ -22,7 +22,7 @@
 - 引用即 @: 引用一条消息时, 输入框自动带上 @ 被引用的人 (可删), 发出后就是普通 @, 判定只看 `mentions`, 回复不单开规则。引用自己的消息不带。
 - 可设三层: 群 (`notify_pref` 的 target 为 channel), 域 (target 为 `d:<域 id>`, 作用于域下所有群), 全局 (个人设置 `notifyAll`, 布尔, "所有消息都提醒")。群和域的 mode 为 `mute` (免打扰), `all` (全部提醒), `default` (默认那几种)。
 - 优先级 群 > 域 > 全局: 生效的 mode = 群 ?? 域 ?? (`notifyAll` ? `all` : `default`)。显式设成 `default` 的群或域也盖住上一级; 没设 (或用 `null` 清掉) 才跟上一级。
-- `mute`: 只有 @ 我与 @全体 仍提醒, 其余 (含自己 Agent 的消息) 不提醒; 单聊同样, 免打扰的单聊只有显式 @ 我或 @全体 提醒。`all`: 群里每条都提醒。自己发的永远不提醒。
+- `mute`: 人, Agent 与外接机器人说的话一律不提醒, @ 我, @全体与自己 Agent 的消息也不提醒; 单聊同样 (主人 2026-12-20: "@ 都不通知", #843)。想被 @ 提醒用 `default`。推送源的定时提醒照下面 `pushNotifies` 仍响。`all`: 群里每条都提醒。自己发的永远不提醒。
 - 设置接口 `PUT /api/v1/me/notify` `{ target, mode | null }`, 只有群成员 (域为项目成员) 能设, 见 [projects.md](projects.md) 5.6。
 - 群资料带 `notify` (我对本群的 mode, 没设不写)。`GET /chats` 的 ETag 含本人的提醒设置。
 - 判定在服务端只有一处 (`server/src/projects/push.ts`), 用协议导出的纯函数 `notifyOf` / `pushNotifies` / `effectiveNotify`; 人, Agent 与外接机器人 (来源类型 `ctx`) 在群里发的消息按 `notifyOf`, 外接机器人不算 "自己的 Agent", @ 我才按默认提醒。推送源 (告警, 数据, 邮件, 含旧架构按来源名成群的那些) 的消息按 `pushNotifies` (#573): 推送源不会 @ 人, `priority: need_me` 就是它的 "@我"; `all` 都提醒, `default` 只提醒 `need_me` 与定时提醒 (`data.remind`), `mute` 只提醒定时提醒; 没有群的 (指标) 照规则路由。只有群成员收推送: 母号看得到全部群, 但群在项目里时要是项目成员才推; 系统管理员与工作区管理员不是成员时不收推送。
@@ -85,7 +85,7 @@
 - `fwd`: 正文取原消息全文, 带 `fwd: { src, ts, channel? }`。
 - `channel`: 发到哪个群, 不写为备忘。
 - 子号只能引用, 转发, 合并自己所在群的消息, 看不到的当不存在。
-- `mentions` (#131): 被 @ 的, 元素为账号 id, `agent:<keyId>` 或 `all`, 去重后最多 50 个, 原样存进消息 `Envelope.mentions`。客户端 (安卓 `:link`) 收到 `ev` 时看 `mentions` 里有没有自己的 uid 或 `all`, 有就即使群免打扰也提醒。云 Agent 的 `GET /api/v1/chat-agent/next` 里, `mentions` 含 `agent:<它的 keyId>` 或 `all` 的条目带 `mentioned: true`。
+- `mentions` (#131): 被 @ 的, 元素为账号 id, `agent:<keyId>` 或 `all`, 去重后最多 50 个, 原样存进消息 `Envelope.mentions`。客户端 (安卓 `:link`) 收到 `ev` 时看 `mentions` 里有没有自己的 uid 或 `all`, 按提醒设置判定 (默认档提醒, 免打扰时 @ 也不提醒, #843)。云 Agent 的 `GET /api/v1/chat-agent/next` 里, `mentions` 含 `agent:<它的 keyId>` 或 `all` 的条目带 `mentioned: true`。
 - `bundle` (#132): 合并转发, `seqs` 最多 100 条。服务端生成新消息, 正文 `[聊天记录] <from>`, `data.bundle = { from, count, refs: [seq], head: [{ src, text }] }`: `refs` 按 seq 升序, 已撤回 / 删除 / 看不到的不算; `head` 为前 4 条, `text` 截 60 字。一条都没有时返回 err。
 - 详情: `GET /api/v1/events/seq?seqs=1,2,3` (最多 100 个) → `{ events: [Envelope] }`, 按 seq 升序。主人都能取; 子号与 `events:read` 的 key 只返回自己能读的群里的; 撤回 / 删除 / 不存在的不出现在结果里。
 - 详情带 `via=<卡片 seq>`: 能读到这张卡片的人, 就能取它 `data.bundle.refs` 里的消息, 不管原消息在哪个群 (像 QQ 的聊天记录)。不在 refs 里的 seq 仍按上面的规则。卡片里套的卡片用 `via=<外层>,<内层>` (最多 2 层): 第一张自己要能读, 后面每张都要在上一张的 refs 里, 返回最后一张的 refs。via 格式不对 400, via 不是能读到的卡片 (被撤回, 不是合并转发, 读不到, 不在上一层 refs 里) 403。安卓的聊天记录详情只展开一层, 请求带 `via=<卡片 seq>`。

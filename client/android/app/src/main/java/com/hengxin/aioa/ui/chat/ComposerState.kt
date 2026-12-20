@@ -21,7 +21,7 @@ class ComposerState {
     fun pick(t: MentionTarget) {
         val cur = value.selection.start
         val before = value.text.take(cur)
-        val at = before.lastIndexOf('@').takeIf { it >= 0 } ?: cur
+        val at = maxOf(before.lastIndexOf('@'), before.lastIndexOf('＠')).takeIf { it >= 0 } ?: cur
         replace(at, cur, "@${t.label} ")
         remember(t)
     }

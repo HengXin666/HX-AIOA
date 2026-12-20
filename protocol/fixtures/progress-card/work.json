@@ -1,0 +1,780 @@
+[
+  {
+    "name": "没有卡也没有此刻进度",
+    "input": {
+      "bot": {
+        "id": "ctx:codex"
+      },
+      "cards": []
+    },
+    "expect": null,
+    "busy": false
+  },
+  {
+    "name": "服务端的卡与消息流同一 issue 合并, at 新的赢, 别人的卡不算",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 12,
+          "title": "标题 12",
+          "url": "https://github.com/o/r/issues/12",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 1,
+            "total": 4,
+            "title": "写解码"
+          },
+          "at": 10
+        }
+      },
+      "cards": [
+        {
+          "from": "ctx:codex",
+          "card": {
+            "issue": 12,
+            "title": "标题 12",
+            "url": "https://github.com/o/r/issues/12",
+            "agent": "Codex",
+            "state": "working",
+            "origin": "group",
+            "step": {
+              "done": 2,
+              "total": 4
+            },
+            "at": 20
+          }
+        },
+        {
+          "from": "ctx:other",
+          "card": {
+            "issue": 99,
+            "title": "标题 99",
+            "url": "https://github.com/o/r/issues/99",
+            "agent": "Codex",
+            "state": "working",
+            "origin": "group",
+            "step": {
+              "done": 1,
+              "total": 4,
+              "title": "写解码"
+            },
+            "at": 30
+          }
+        }
+      ]
+    },
+    "expect": {
+      "issue": 12,
+      "title": "#12 标题 12",
+      "url": "https://github.com/o/r/issues/12",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 3/4 步",
+      "ratio": 0.5,
+      "line": "#12 · 第 3/4 步 · 工作中",
+      "at": 20
+    },
+    "busy": true
+  },
+  {
+    "name": "消息流里旧的不盖过服务端新的",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 12,
+          "title": "标题 12",
+          "url": "https://github.com/o/r/issues/12",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 2,
+            "total": 4
+          },
+          "at": 20
+        }
+      },
+      "cards": [
+        {
+          "from": "ctx:codex",
+          "card": {
+            "issue": 12,
+            "title": "标题 12",
+            "url": "https://github.com/o/r/issues/12",
+            "agent": "Codex",
+            "state": "working",
+            "origin": "group",
+            "step": {
+              "done": 1,
+              "total": 4,
+              "title": "写解码"
+            },
+            "at": 10
+          }
+        }
+      ]
+    },
+    "expect": {
+      "issue": 12,
+      "title": "#12 标题 12",
+      "url": "https://github.com/o/r/issues/12",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 3/4 步",
+      "ratio": 0.5,
+      "line": "#12 · 第 3/4 步 · 工作中",
+      "at": 20
+    },
+    "busy": true
+  },
+  {
+    "name": "同一个 issue 合入收卡后回到原样",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 12,
+          "title": "标题 12",
+          "url": "https://github.com/o/r/issues/12",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 1,
+            "total": 4,
+            "title": "写解码"
+          },
+          "at": 10
+        }
+      },
+      "cards": [
+        {
+          "from": "ctx:codex",
+          "card": {
+            "issue": 12,
+            "title": "标题 12",
+            "url": "https://github.com/o/r/issues/12",
+            "agent": "Codex",
+            "state": "done",
+            "origin": "group",
+            "step": {
+              "done": 1,
+              "total": 4,
+              "title": "写解码"
+            },
+            "at": 20
+          }
+        }
+      ]
+    },
+    "expect": null,
+    "busy": false
+  },
+  {
+    "name": "收了一张, 另一张开着的照画",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 7,
+          "title": "标题 7",
+          "url": "https://github.com/o/r/issues/7",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 1,
+            "total": 4,
+            "title": "写解码"
+          },
+          "at": 5
+        }
+      },
+      "cards": [
+        {
+          "from": "ctx:codex",
+          "card": {
+            "issue": 12,
+            "title": "标题 12",
+            "url": "https://github.com/o/r/issues/12",
+            "agent": "Codex",
+            "state": "done",
+            "origin": "group",
+            "step": {
+              "done": 1,
+              "total": 4,
+              "title": "写解码"
+            },
+            "at": 50
+          }
+        }
+      ]
+    },
+    "expect": {
+      "issue": 7,
+      "title": "#7 标题 7",
+      "url": "https://github.com/o/r/issues/7",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 2/4 步",
+      "ratio": 0.25,
+      "stepTitle": "写解码",
+      "line": "#7 · 第 2/4 步 · 工作中",
+      "at": 5
+    },
+    "busy": true
+  },
+  {
+    "name": "多张开着的取最新",
+    "input": {
+      "bot": {
+        "id": "ctx:codex"
+      },
+      "cards": [
+        {
+          "from": "ctx:codex",
+          "card": {
+            "issue": 5,
+            "title": "标题 5",
+            "url": "https://github.com/o/r/issues/5",
+            "agent": "Codex",
+            "state": "working",
+            "origin": "group",
+            "step": {
+              "done": 1,
+              "total": 4,
+              "title": "写解码"
+            },
+            "at": 1
+          }
+        },
+        {
+          "from": "ctx:codex",
+          "card": {
+            "issue": 6,
+            "title": "标题 6",
+            "url": "https://github.com/o/r/issues/6",
+            "agent": "Codex",
+            "state": "working",
+            "origin": "group",
+            "step": {
+              "done": 1,
+              "total": 4,
+              "title": "写解码"
+            },
+            "at": 2
+          }
+        }
+      ]
+    },
+    "expect": {
+      "issue": 6,
+      "title": "#6 标题 6",
+      "url": "https://github.com/o/r/issues/6",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 2/4 步",
+      "ratio": 0.25,
+      "stepTitle": "写解码",
+      "line": "#6 · 第 2/4 步 · 工作中",
+      "at": 2
+    },
+    "busy": true
+  },
+  {
+    "name": "卡点优先于检查点与此刻动态",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 3,
+          "title": "标题 3",
+          "url": "https://github.com/o/r/issues/3",
+          "agent": "Codex",
+          "state": "blocked",
+          "origin": "group",
+          "step": {
+            "done": 1,
+            "total": 4,
+            "title": "写解码"
+          },
+          "at": 1,
+          "blocker": "等你定配色",
+          "ckpt": {
+            "phase": "impl",
+            "text": "x",
+            "at": 1
+          }
+        }
+      },
+      "cards": [],
+      "live": "正在跑测试"
+    },
+    "expect": {
+      "issue": 3,
+      "title": "#3 标题 3",
+      "url": "https://github.com/o/r/issues/3",
+      "state": {
+        "key": "blocked",
+        "label": "需要你看",
+        "tone": "warning"
+      },
+      "step": "第 2/4 步",
+      "ratio": 0.25,
+      "stepTitle": "写解码",
+      "note": "等你定配色",
+      "line": "#3 · 第 2/4 步 · 需要你看",
+      "at": 1
+    },
+    "busy": true
+  },
+  {
+    "name": "待开工没计划时用此刻动态, 不写第几步",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 3,
+          "title": "标题 3",
+          "url": "https://github.com/o/r/issues/3",
+          "agent": "Codex",
+          "state": "queued",
+          "origin": "group",
+          "at": 1
+        }
+      },
+      "cards": [],
+      "live": " 正在读 issue "
+    },
+    "expect": {
+      "issue": 3,
+      "title": "#3 标题 3",
+      "url": "https://github.com/o/r/issues/3",
+      "state": {
+        "key": "queued",
+        "label": "待开工",
+        "tone": "muted"
+      },
+      "note": "正在读 issue",
+      "line": "#3 · 待开工",
+      "at": 1
+    },
+    "busy": false
+  },
+  {
+    "name": "检查点写阶段中文, 带 PR",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 9,
+          "title": "标题 9",
+          "url": "https://github.com/o/r/issues/9",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 1,
+            "total": 4,
+            "title": "写解码"
+          },
+          "at": 3,
+          "ckpt": {
+            "phase": "verify",
+            "text": "跑 desktopTest",
+            "at": 3
+          },
+          "pr": {
+            "number": 790,
+            "url": "https://github.com/o/r/pull/790"
+          }
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "issue": 9,
+      "title": "#9 标题 9",
+      "url": "https://github.com/o/r/issues/9",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 2/4 步",
+      "ratio": 0.25,
+      "stepTitle": "写解码",
+      "note": "验证: 跑 desktopTest",
+      "pr": {
+        "number": 790,
+        "url": "https://github.com/o/r/pull/790"
+      },
+      "line": "#9 · 第 2/4 步 · 工作中",
+      "at": 3
+    },
+    "busy": true
+  },
+  {
+    "name": "没有标题时只写 #N",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 4,
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 4,
+            "total": 4
+          },
+          "at": 1
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "issue": 4,
+      "title": "#4",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 4/4 步",
+      "ratio": 1,
+      "line": "#4 · 第 4/4 步 · 工作中",
+      "at": 1
+    },
+    "busy": true
+  },
+  {
+    "name": "没有卡时画服务端给的此刻进度, 标题用当前那步",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "progress": {
+          "state": "working",
+          "step": {
+            "done": 1,
+            "total": 3,
+            "title": "跑单测"
+          },
+          "ckpt": {
+            "phase": "test",
+            "text": "跑单测",
+            "at": 5
+          },
+          "branch": "hxoa/oa_3-x",
+          "at": 5
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "title": "跑单测",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 2/3 步",
+      "ratio": 0.3333333333333333,
+      "line": "第 2/3 步 · 工作中",
+      "at": 5,
+      "fresh": true
+    },
+    "busy": true
+  },
+  {
+    "name": "此刻进度认得出 issue",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "progress": {
+          "state": "working",
+          "step": {
+            "done": 1,
+            "total": 3,
+            "title": "跑单测"
+          },
+          "ckpt": {
+            "phase": "test",
+            "text": "跑单测",
+            "at": 5
+          },
+          "branch": "hxoa/oa_3-x",
+          "at": 5,
+          "issue": 807,
+          "title": "无卡进度",
+          "url": "https://github.com/o/r/issues/807"
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "issue": 807,
+      "title": "#807 无卡进度",
+      "url": "https://github.com/o/r/issues/807",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 2/3 步",
+      "ratio": 0.3333333333333333,
+      "stepTitle": "跑单测",
+      "note": "测试: 跑单测",
+      "line": "#807 · 第 2/3 步 · 工作中",
+      "at": 5,
+      "fresh": true
+    },
+    "busy": true
+  },
+  {
+    "name": "此刻进度只有检查点: 标题是检查点, 不重复写",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "progress": {
+          "state": "working",
+          "ckpt": {
+            "phase": "test",
+            "text": "跑单测",
+            "at": 1
+          },
+          "at": 1
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "title": "跑单测",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "line": "工作中",
+      "at": 1,
+      "fresh": true
+    },
+    "busy": true
+  },
+  {
+    "name": "有卡时卡优先, 不算此刻进度",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 12,
+          "title": "标题 12",
+          "url": "https://github.com/o/r/issues/12",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 1,
+            "total": 4,
+            "title": "写解码"
+          },
+          "at": 1
+        },
+        "progress": {
+          "state": "working",
+          "step": {
+            "done": 1,
+            "total": 3,
+            "title": "跑单测"
+          },
+          "ckpt": {
+            "phase": "test",
+            "text": "跑单测",
+            "at": 5
+          },
+          "branch": "hxoa/oa_3-x",
+          "at": 5
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "issue": 12,
+      "title": "#12 标题 12",
+      "url": "https://github.com/o/r/issues/12",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 2/4 步",
+      "ratio": 0.25,
+      "stepTitle": "写解码",
+      "line": "#12 · 第 2/4 步 · 工作中",
+      "at": 1
+    },
+    "busy": true
+  },
+  {
+    "name": "此刻进度做完了不画",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "progress": {
+          "state": "done",
+          "step": {
+            "done": 1,
+            "total": 3,
+            "title": "跑单测"
+          },
+          "ckpt": {
+            "phase": "test",
+            "text": "跑单测",
+            "at": 5
+          },
+          "branch": "hxoa/oa_3-x",
+          "at": 5
+        }
+      },
+      "cards": []
+    },
+    "expect": null,
+    "busy": false
+  },
+  {
+    "name": "计划项画成 To Do: 前 done 项已做, 第 done 项正在做, 其余待做 (#827)",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "card": {
+          "issue": 827,
+          "title": "标题 827",
+          "url": "https://github.com/o/r/issues/827",
+          "agent": "Codex",
+          "state": "working",
+          "origin": "group",
+          "step": {
+            "done": 2,
+            "total": 5,
+            "title": "写清单",
+            "items": [
+              "读 issue",
+              "改协议",
+              "写清单",
+              "补单测",
+              "出截图"
+            ]
+          },
+          "at": 1
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "issue": 827,
+      "title": "#827 标题 827",
+      "url": "https://github.com/o/r/issues/827",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 3/5 步",
+      "ratio": 0.4,
+      "stepTitle": "写清单",
+      "todo": [
+        {
+          "text": "读 issue",
+          "state": "done"
+        },
+        {
+          "text": "改协议",
+          "state": "done"
+        },
+        {
+          "text": "写清单",
+          "state": "now"
+        },
+        {
+          "text": "补单测",
+          "state": "todo"
+        },
+        {
+          "text": "出截图",
+          "state": "todo"
+        }
+      ],
+      "line": "#827 · 第 3/5 步 · 工作中",
+      "at": 1
+    },
+    "busy": true
+  },
+  {
+    "name": "没有卡时此刻进度的计划项也画 (#827)",
+    "input": {
+      "bot": {
+        "id": "ctx:codex",
+        "progress": {
+          "state": "working",
+          "step": {
+            "done": 0,
+            "total": 2,
+            "title": "跑单测",
+            "items": [
+              "跑单测",
+              "推分支"
+            ]
+          },
+          "ckpt": {
+            "phase": "test",
+            "text": "跑单测",
+            "at": 5
+          },
+          "branch": "hxoa/oa_3-x",
+          "at": 5
+        }
+      },
+      "cards": []
+    },
+    "expect": {
+      "title": "跑单测",
+      "state": {
+        "key": "working",
+        "label": "工作中",
+        "tone": "primary"
+      },
+      "step": "第 1/2 步",
+      "ratio": 0,
+      "todo": [
+        {
+          "text": "跑单测",
+          "state": "now"
+        },
+        {
+          "text": "推分支",
+          "state": "todo"
+        }
+      ],
+      "line": "第 1/2 步 · 工作中",
+      "at": 5,
+      "fresh": true
+    },
+    "busy": true
+  }
+]

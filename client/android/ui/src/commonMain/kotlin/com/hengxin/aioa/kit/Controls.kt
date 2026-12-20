@@ -22,9 +22,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** 可选主题色, null 表示极简默认 (黑白)。 */
-val ACCENT_CHOICES: List<Color?> = listOf(null, Color(0xFF10A37F), Color(0xFF3A7BF6), Color(0xFFD97757), Color(0xFFA86BFF))
-val RADIUS_CHOICES = listOf(8, 12, 16, 20, 24)
+/** 可选强调色 (#780, 色表由 design/theme.json 生成, 与 Web 外观同一组), null 表示用默认主题自己的。 */
+val ACCENT_CHOICES: List<Color?> = listOf(null) + APPEARANCE_ACCENTS
+val RADIUS_CHOICES = APPEARANCE_RADIUS
 
 private val PILL = RoundedCornerShape(50)
 private val CHIP_H = 32.dp
@@ -78,12 +78,14 @@ fun SettingRow(icon: String, title: String, hint: String = "", onClick: (() -> U
     }
 }
 
-/** 主题色, 圆角, 密度的编辑器; 明暗由调用方决定 (应用里还有 "跟随系统")。 */
+/** 聊天样式, 强调色, 圆角, 密度的编辑器; 明暗由调用方决定 (应用里还有 "跟随系统")。 */
 @Composable
 fun AppearanceEditor(a: Appearance, set: (Appearance) -> Unit) {
     val c = Aioa.colors
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Group("主题色") {
+        // 消息行排法 (#797, 同 Web 外观 → 聊天样式): QQ 琉璃气泡是默认 (#803), Multica 时间线可选
+        Group("聊天样式") { KitSegment(ChatLook.entries, a.chat, { it.label }, { set(a.copy(chat = it)) }) }
+        Group("强调色") {
             ACCENT_CHOICES.forEach { color ->
                 Box(
                     Modifier.size(28.dp).clip(CircleShape).background(color ?: c.text)

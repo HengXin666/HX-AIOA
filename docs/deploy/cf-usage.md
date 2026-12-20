@@ -9,6 +9,10 @@ App "我的 → 系统 → CF 额度" (仅主账号)。服务端 `GET /api/v1/cf
 | DO 时长 | 13,000 GB-s | `durableObjectsPeriodicGroups.sum.duration` |
 | 行写入 | 100,000 | `durableObjectsPeriodicGroups.sum.rowsWritten` |
 | 行读取 | 5,000,000 | `durableObjectsPeriodicGroups.sum.rowsRead` |
+| D1 行写入 (全账号) | 100,000 | `d1AnalyticsAdaptiveGroups.sum.rowsWritten`, 按 `databaseId` 拆, 库名来自 REST `/d1/database` |
+| D1 行读取 (全账号) | 5,000,000 | `d1AnalyticsAdaptiveGroups.sum.rowsRead`, 拆法同上 |
+
+D1 两项 (#762): HX-AIOA 自己不用 D1, 但 D1 与 DO SQLite 各有一份行额度, 都是整个账号共用, 别的 Worker (临时邮箱, 网盘等) 能把它用满。2026-12-18 (UTC) D1 行写入到 93,385 (93%), 其中 `temp-email-db` 85,127: 批量注册一天建了 7,489 个临时邮箱, 每个邮箱约 10 行写入 (表, 自增序号, 唯一索引, 4 个二级索引, 收信再 4 行, 推算)。D1 另查一次, 失败时只缺这两项, 原来五项照常。
 
 额度每天 UTC 0 点重置, 见 https://developers.cloudflare.com/durable-objects/platform/pricing/ 。
 
@@ -46,7 +50,7 @@ App "我的 → 系统 → CF 额度" (仅主账号)。服务端 `GET /api/v1/cf
 
 ## 提醒
 
-cron 每 30 分钟检查一次, 任一项用到 80% 时在 "CF 额度" 群发一条, 每天 (UTC) 最多一条。 另有按预算红线 (默认 10%) 的提醒与每日记录, 见 [cf-budget.md](cf-budget.md)。没配置 token 时不检查。 与 GitHub 回填共用同一次 RPC (`Hub.halfHourly`), 每 30 分钟只算 1 次 DO 请求。
+cron 每 30 分钟检查一次, 任一项 (含 D1 两项) 用到 80% 时在 "CF 额度" 群发一条, 每天 (UTC) 最多一条, 每项写出用得最多的 Worker 或库。 另有按预算红线 (默认 10%) 的提醒与每日记录, 见 [cf-budget.md](cf-budget.md)。没配置 token 时不检查。 与 GitHub 回填共用同一次 RPC (`Hub.halfHourly`), 每 30 分钟只算 1 次 DO 请求。
 
 ## 存储
 

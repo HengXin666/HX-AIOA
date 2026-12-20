@@ -3,6 +3,7 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -129,6 +130,8 @@ interface ChatRoomHandler {
     fun content(msg: ChatMsg): (@Composable (fg: Color) -> Unit)? = null
     /** 某条气泡下面的一行 (自己发的 @ 的投递状态, #661); null 不画。 */
     fun after(msg: ChatMsg): (@Composable () -> Unit)? = null
+    /** 某条上方的一行 (同一 Agent 更早回合收起的那一行, #827); null 不画。 */
+    fun before(msg: ChatMsg): (@Composable () -> Unit)? = null
     /** 翻到最早几条附近 (该翻上一页了); 会连着调多次, 插件自己去重。翻到的历史用 prepend 放进来。 */
     fun onReachTop() {}
     /** 点的引用不在列表里 ([ChatMsg.quote] 兜底画的): 插件去翻页, 找到后调 [ChatRoomState.focus]。 */
@@ -163,6 +166,8 @@ fun ChatRoom(
     bottom: (@Composable () -> Unit)? = null,
     header: Boolean = true,
     body: (@Composable BoxScope.() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    subLead: (@Composable () -> Unit)? = null,
 ) {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -217,7 +222,7 @@ fun ChatRoom(
     // 有壁纸时壁纸就是底 (琉璃: 每一层都是压在壁纸上的玻璃), 不再铺聊天底色
     Box(modifier.fillMaxSize().then(if (LocalWallpaper.current == null) Modifier.chatBackdrop() else Modifier)) {
         Column(Modifier.fillMaxSize()) {
-            if (header) ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle)
+            if (header) ChatHeader(title, count, state.subtitle, state.live, onBack = handler::onBack, onMore = handler::onMore, badge = state.badge, back = if (state.picked != null) "x" else "chevron-left", onTitle = handler::onTitle, subLead = subLead, actions = actions)
             banner()
             if (body != null) Box(Modifier.weight(1f)) { body() }
             else Box(Modifier.weight(1f)) {
@@ -230,7 +235,7 @@ fun ChatRoom(
                         listOf(
                             ChatAction("copy", "复制") { copy(m.text) },
                             ChatAction("file-text", "选择文本") { selecting = m },
-                            ChatAction("corner-up-left", "回复") { state.replyTo = m },
+                            ChatAction("message-square-reply", "回复") { state.replyTo = m },
                         ) + handler.actions(m)
                     },
                     onQuote = { q -> if (state.messages.any { it.id == q.id }) state.focus(q.id) else handler.onQuote(q.id) },
@@ -238,6 +243,7 @@ fun ChatRoom(
                     onRetry = { m -> state.update(m.id) { it.copy(state = SendState.Sending) }; deliver(m) },
                     content = handler::content,
                     after = handler::after,
+                    before = handler::before,
                     picked = state.picked,
                     onPick = { state.pick(it.id) },
                     onAvatarLong = handler.onAvatarLong,

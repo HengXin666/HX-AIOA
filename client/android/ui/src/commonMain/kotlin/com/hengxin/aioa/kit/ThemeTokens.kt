@@ -104,20 +104,20 @@ fun AioaColors.assign(o: Map<ThemeToken, Color>): AioaColors = copy(
     chart5 = o[ThemeToken.Chart5] ?: chart5,
 )
 
-/** 石墨灰阶 (material.md 3.1): 中性, 微冷 1 级; 页面底纯黑, 卡是深灰, 层次靠卡比底亮一档; 令牌不透明, 调用方常再 copy(alpha)。 */
+/** 石墨灰阶 (material.md 3.1, #780 调亮): 冷调深灰 (oklch 色相 262, 彩度 0.013), 不用纯黑; 卡比底亮一档, 侧栏与井比底暗一档; 两端共用 (Web 深色经 web.skins.ink.dark 引用); 令牌不透明, 调用方常再 copy(alpha)。 */
 object Graphite {
-    val g0 = Color(0xFF000000) // canvas 页面底
-    val g1 = Color(0xFF0E0E10) // well 下沉区, 卡里的井, 比卡暗
-    val g2 = Color(0xFF1C1C1E) // slab 卡 / 砖
-    val g3 = Color(0xFF2C2C2E) // raised 次按钮 / 选择片
-    val g4 = Color(0xFF3A3A3C) // raised-hi 选中 / 悬停
-    val g5 = Color(0xFF48484A) // knob 旋钮, 不放字
-    val line = Color(0xFF2A2A2D) // 分隔线, 约等于卡 (g2) 上的白 7%
-    val ink = Color(0xFFF5F5F7) // 主文字
-    val inkSoft = Color(0xFF8E8E93) // 次文字 (灰元信息), g0~g3 上都 >= 4.6:1
+    val g0 = Color(0xFF1D2127) // canvas 页面底, 同 LiuliColor.base
+    val g1 = Color(0xFF181C22) // well 下沉区, 卡里的井, 比卡暗
+    val g2 = Color(0xFF25292F) // slab 卡 / 砖
+    val g3 = Color(0xFF2F333A) // raised 次按钮 / 选择片
+    val g4 = Color(0xFF3B3F45) // raised-hi 选中 / 悬停
+    val g5 = Color(0xFF4F535A) // knob 旋钮, 不放字
+    val line = Color(0xFF363940) // 分隔线, 约等于卡 (g2) 上的白 8%
+    val ink = Color(0xFFEDEEF2) // 主文字
+    val inkSoft = Color(0xFFACB1BA) // 次文字 (灰元信息), g0~g4 上都 >= 4.9:1; 主文字 ink 在 g4 上 9.1:1
 }
 
-/** 强调色与语义色 (material.md 3.1); 语义色降一档饱和, 纯黑底上荧光绿太刺眼。 */
+/** 强调色与语义色 (material.md 3.1); 语义色降一档饱和, 深底上荧光绿太刺眼。 */
 object MatColor {
     val accent = Color(0xFFF43A10)
     val accentDeep = Color(0xFF4A1609) // 激活底 (T3s), 画廊对 R5 #301562 的亮度比调过
@@ -133,17 +133,21 @@ object MatColor {
     val focusWarm = Color(0xFFFFF1D9) // 焦点环外的暖白光
 }
 
-/** 琉璃的色值: 无壁纸时的底, 暗色调兜底 (liuli.css 深色 --ll-acrylic 30,37,48), 没有取色时的主色与第三色 (#255 §4)。 */
+/** 琉璃的色值: 无壁纸时的底 (#780 起是冷调深灰, 同 Graphite.g0), 暗色调兜底 (比底亮一档, 玻璃才浮得起来), 没有取色时的主色与第三色 (#255 §4)。 */
 object LiuliColor {
-    val base = Color(0xFF0B0B0B)
-    val tint = Color(0xFF1E2530)
+    val base = Color(0xFF1D2127)
+    val tint = Color(0xFF2A303B)
     val primary = Color(0xFF5ED3C3)
     val tertiary = Color(0xFFF2B866)
 }
 
+/** 用户外观 (#230 合成顺序的最后一层), 字段与安卓 AppearancePrefs 同名: 强调色 (两端唯一的一组颜色选择, #780; 不选 = 皮肤自己的), 圆角, 紧凑; 与 Web APPEARANCE 同表。 */
+val APPEARANCE_ACCENTS: List<Color> = listOf(Color(0xFF10A37F), Color(0xFF3A7BF6), Color(0xFFD97757), Color(0xFFA86BFF))
+val APPEARANCE_RADIUS: List<Int> = listOf(8, 12, 16, 20, 24)
+
 /** 默认主题: 外观没有取色与主题插件时的令牌。 */
 object Minimal {
-    // 浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70
+    // 浅色取锁定版本 HX-UI 的皮肤; muted-foreground 在白底只有 3.8:1, 手机上次要字更小, 压到 #6B6B70; 琉璃材质 acrylic 取白底, 深色字压在浅色玻璃上, 不沿用深色兜底; 成功 / 警告作小字加深到 >= 4.5:1 (#727, 同 Web index.css --aioa-*-text), 深色不写即同原色
     val light = AioaColors(
         background = HxUi.light.background,
         surface = HxUi.light.muted,
@@ -163,7 +167,10 @@ object Minimal {
         chart4 = HxUi.light.chart4,
         chart5 = HxUi.light.chart5,
         sidebar = HxUi.light.sidebar,
+        acrylic = HxUi.light.background,
         popover = HxUi.light.popover,
+        successText = Color(0xFF0F733C),
+        warningText = Color(0xFF8B5909),
     )
     // 石墨灰阶 + 琉璃底与取色 (#255 §4), 由表面档位出层次; 图表第一系列同 Web ink 皮肤改用 info 蓝
     val dark = AioaColors(

@@ -1,19 +1,6 @@
-import {
-  SidebarGroup,
-  SidebarGroupAction,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from "@hx/ui/ui/sidebar";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@hx/ui/ui/collapsible";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@hx/ui/ui/sidebar";
 import type { ChatMeta } from "@hx-aioa/protocol";
-import { ChevronDown, ChevronRight, Pin } from "lucide-react";
+import { ChevronDown, Pin } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ListDialogs, type ListDialog } from "../chat-list/dialogs";
 import { scopeOf } from "../chat-list/layout";
@@ -32,7 +19,6 @@ import { flipOpenTopic, readOpenTopics, useTopicNodes } from "./topic-tree";
 const FEW = 6;
 const MANY = 20;
 const MAX_BADGE = 99;
-const KEY_OPEN = "aioa.nav.recent.open";
 const KEY_MORE = "aioa.nav.recent.more";
 const flag = (k: string, d: boolean) => {
   const v = localStorage.getItem(k);
@@ -40,13 +26,13 @@ const flag = (k: string, d: boolean) => {
 };
 
 // 最近会话 (#167): 只列当前项目里我加入的群 (#347 隔离); 群头像 + 名字 + 时间, 第二行最后一条消息; 组可折叠, 可展开到 20 个; 侧栏收成图标栏时只剩头像 (悬停看群名)
+// 标题, 折叠与 "列表" 入口由侧栏的分段管 (#736), 这里只画行
 export function Recent() {
   const { last, version, chats: metas } = useChats();
   const { view, current } = useProjects();
   const nv = useNotifyView();
   const owner = useUser()?.role === "owner";
   const loc = useLoc();
-  const [open, setOpen] = useState(() => flag(KEY_OPEN, true));
   const [more, setMore] = useState(() => flag(KEY_MORE, false));
   const [dialog, setDialog] = useState<ListDialog | null>(null);
   const [topics, setTopics] = useState(readOpenTopics);
@@ -59,71 +45,31 @@ export function Recent() {
   const list = all.slice(0, more ? MANY : FEW);
   if (!list.length) return null;
   const active = loc.area === "chat" ? loc.path[0] : undefined;
-  const toggle = (o: boolean) => {
-    setOpen(o);
-    localStorage.setItem(KEY_OPEN, o ? "1" : "0");
-  };
   const flip = () => {
     setMore(!more);
     localStorage.setItem(KEY_MORE, more ? "0" : "1");
   };
-  return (
-    <Collapsible open={open} onOpenChange={toggle} asChild>
-      <SidebarGroup>
-        <SidebarGroupLabel asChild>
-          <CollapsibleTrigger className="group/label w-full">
-            最近会话
-            <ChevronRight className="ml-auto transition-transform group-data-[state=open]/label:rotate-90" />
-          </CollapsibleTrigger>
-        </SidebarGroupLabel>
-        <CollapsibleContent>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-0.5">
-              {list.map((c) => (
-                <Row
-                  key={c.channel}
-                  c={c}
-                  last={last[c.channel]}
-                  active={c.channel === active}
-                  ctx={ctx}
-                  topicsOpen={topics.has(c.channel)}
-                  onTopics={() => setTopics((t) => flipOpenTopic(t, c.channel))}
-                />
-              ))}
-            </SidebarMenu>
-            {all.length > FEW && (
-              <button
-                type="button"
-                onClick={flip}
-                className="mt-1 flex w-full items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground group-data-[collapsible=icon]:hidden"
-              >
-                <ChevronDown
-                  className={`size-3.5 transition-transform ${more ? "rotate-180" : ""}`}
-                />
-                {more
-                  ? "收起"
-                  : `展开更多 (${Math.min(all.length, MANY) - FEW})`}
-              </button>
-            )}
-          </SidebarGroupContent>
-        </CollapsibleContent>
-        <SidebarGroupAction
-          asChild
-          title="打开本项目的消息列表"
-          className="group-data-[collapsible=icon]:hidden"
+  const rows = (
+    <>
+      <SidebarMenu className="gap-0.5">
+        {list.map((c) => (
+          <Row key={c.channel} c={c} last={last[c.channel]} active={c.channel === active} ctx={ctx} topicsOpen={topics.has(c.channel)} onTopics={() => setTopics((t) => flipOpenTopic(t, c.channel))} />
+        ))}
+      </SidebarMenu>
+      {all.length > FEW && (
+        <button
+          type="button"
+          onClick={flip}
+          className="mt-1 flex w-full items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground group-data-[collapsible=icon]:hidden"
         >
-          <a
-            href={href({ name: "chats" })}
-            aria-label="打开本项目的消息列表"
-            className="text-[10px]"
-          >
-            列表
-          </a>
-        </SidebarGroupAction>
-        <ListDialogs d={dialog} close={() => setDialog(null)} />
-      </SidebarGroup>
-    </Collapsible>
+          <ChevronDown className={`size-3.5 transition-transform ${more ? "rotate-180" : ""}`} />
+          {more ? "收起" : `展开更多 (${Math.min(all.length, MANY) - FEW})`}
+        </button>
+      )}
+      <ListDialogs d={dialog} close={() => setDialog(null)} />
+    </>
   );
+  return rows;
 }
 
 // 右键出和消息列表同一份会话菜单 (#175): 置顶, 提醒三态, 标签, 重命名, 删除; 群里有 Agent 在跑时行下多一棵议题树 (#861)
@@ -156,7 +102,7 @@ function Row({
         asChild
         isActive={active}
         tooltip={title}
-        className="h-auto py-1.5 group-data-[collapsible=icon]:p-0!"
+        className="h-auto py-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
       >
         <a href={href({ name: "chat", channel: c.channel })} onContextMenu={menu.open(() => items(c, chats.unread(c)))}>
           <span className="relative shrink-0">
@@ -165,7 +111,7 @@ function Row({
               <span className="absolute -top-0.5 -right-0.5 hidden size-2 rounded-full bg-brand ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
             )}
           </span>
-          <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <span className="flex min-w-0 flex-1 flex-col leading-tight group-data-[collapsible=icon]:hidden">
             <span className="flex items-center gap-1">
               <ChatTitle c={c} ctx={ctx} className={`truncate text-[13px] ${unread ? "font-medium text-foreground" : "text-sidebar-foreground"}`} />
               {c.pinned && (

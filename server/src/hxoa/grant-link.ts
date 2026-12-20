@@ -1,11 +1,14 @@
-import { MAPPING_TOKEN_EXPIRES, hxoaLabelOf, type PromptId, type TokenAgentKind } from "@hx-aioa/protocol";
+import { MAPPING_TOKEN_EXPIRES, OTHER_PRODUCT, hxoaBindProfiles, hxoaLabelOf, type CtxGrant, type Mapping, type PromptId, type TokenAgentKind, type WsBind } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST, CODE_CONFLICT } from "../constants";
-import type { GrantAdvices } from "../ctx/grant-points";
+import type { Core } from "../core";
+import { workspaceContext, workspacesText, type GrantAdvices, type WsContext } from "../ctx/grant-points";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { say } from "../prompts/book";
-import { grantPlace } from "./mapping-api";
+import { grantPlace, roomPlace, withSnapshot } from "./mapping-api";
+import type { LinkRow } from "./mapping";
 import type { HxoaHub } from "./plugin";
+import { Serial } from "./session";
 
 const ERR_KIND = "只有用户触发的云 Agent 经映射接入工作区; 本地 Agent 本来就在本机目录里";
 const ERR_NO_MAPPING = "这里没有工作区映射, 先在项目, 域或群的设置里建一条";
@@ -13,6 +16,8 @@ const NOT_FOUND = 404;
 const LOGIN_PROMPT: PromptId = "agent-setup-hxoa";
 // 本地 Agent 本来就在本机目录里, 只拿外接令牌
 const MAPPED_KIND: TokenAgentKind = "cloud-user";
+// Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收: 换成它认的写法, 一个字不剩用产品名, 都没有才叫 agent; 重名由 issueToken 加后缀
+export const labelOf = (g: CtxGrant) => hxoaLabelOf(g.name, hxoaLabelOf(g.product === OTHER_PRODUCT ? "" : (g.product ?? "")));
 
 /** 收回一条关联的连接令牌; 没收回成 (hxoad 离线, 管理令牌失效) 记进待删, 等群信息工作区段读到在线时补删 (P4 的机制)。 */
 async function dropLinked(hub: HxoaHub, link: { conn: string; tok: string; owner: string }): Promise<boolean> {
@@ -26,9 +31,50 @@ async function dropLinked(hub: HxoaHub, link: { conn: string; tok: string; owner
   }
 }
 
-/** 一条授权 = 外接令牌 + hxoa 连接令牌 (#612 P7, 设计第 5, 6 节): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
+/**
+ * 这把外接令牌接入时开了工作区 (授权上的标记), 和关联还剩几把无关。
+ * 标记之前颁发的: 有关联就算开了, 顺手补上标记, 之后关联删空也认得。
+ */
+export function wsGranted(core: Core, grant: CtxGrant, links: readonly LinkRow[]): boolean {
+  if (grant.workspace) return true;
+  if (!links.length) return false;
+  const g = core.ctx.store.grant(grant.id);
+  if (g && !g.workspace) core.ctx.store.update({ ...g, workspace: true });
+  return true;
+}
+
+// #700 前迁来的关联没记工作区 (ws 空), 算映射的第一个绑定
+const linkFor = (links: LinkRow[], b: WsBind, first: WsBind) => links.find((l) => l.conn === b.conn && (l.ws || first.ws) === b.ws);
+
+// 同一条授权的补发排队做, 同时到的转发不重复建令牌
+export const topping = new Serial();
+
+/**
+ * 授权颁发后映射才加的绑定, 给这个已接入的 Agent 补一把连接令牌 (幂等: 有关联的不再建; 哪把建失败就跳过, 下次再补)。
+ * 有外接令牌明文 (网页指引) 时照颁发一样封好, 之后网页指引里也有; 没有 (派活初始化提示) 时不封, 明文只在这次给出。返回新令牌 绑定键 → 密钥。
+ */
+async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, token?: string): Promise<Map<string, string>> {
+  return topping.run(grant.id, async () => {
+    const out = new Map<string, string>();
+    const links = hub.mappings.linksByGrant(grant.id);
+    if (!wsGranted(core, grant, links)) return out;
+    const svc = hub.of(m.owner);
+    for (const b of m.binds) {
+      if (linkFor(links, b, m.binds[0]!)) continue;
+      const t = await svc.issueToken(b.conn, b.ws, labelOf(grant)).catch(() => null);
+      if (!t) continue;
+      hub.mappings.link({ grant: grant.id, conn: b.conn, tok: t.id, ws: b.ws, base: t.base, sealed: token ? await seal(token, t.secret) : "" }, m.owner);
+      out.set(bindKey(b), t.secret);
+    }
+    if (out.size) hub.status.drop(m);
+    return out;
+  });
+}
+const bindKey = (b: Pick<WsBind, "conn" | "ws">) => `${b.conn}\n${b.ws}`;
+
+/** 一条授权 = 外接令牌 + 映射每个绑定一把 hxoa 连接令牌 (#612 P7, #700): 颁发时一起建, 吊销时一起收, 网页指引里一起给。 */
 export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
-  // 只认要了 workspace 的请求, 其余原样交给下一层; 先找映射再落外接令牌, 建连接令牌失败就收回外接令牌, 不留半条
+  // 只认要了 workspace 的请求, 其余原样交给下一层; 先找映射再落外接令牌, 哪把连接令牌建失败就收回已建的与外接令牌, 不留半条
   "agent.grant.issue": async (hub, jp, next, ctx) => {
     const x = jp.input;
     if (!x.workspace) return next();
@@ -37,35 +83,64 @@ export const GRANT_ASPECTS: GrantAdvices<HxoaHub> = {
     const place = grantPlace(core, x.req.scope);
     const m = place ? hub.mappings.resolve(place)?.mapping : undefined;
     if (!m) throw new ApiFail(409, CODE_CONFLICT, ERR_NO_MAPPING);
-    const out = await next({ ...x, req: { ...x.req, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
-    let issued;
+    const out = await next({ ...x, req: { ...x.req, workspace: true, ttlMs: MAPPING_TOKEN_EXPIRES - x.now } });
+    const svc = hub.of(m.owner);
+    const issued: { b: WsBind; id: string; base: string; secret: string }[] = [];
     try {
-      // Agent 名可带空格与中文 (Hark 2), hxoad 的身份名不收, 换成它认的写法
-      issued = await hub.of(m.owner).issueToken(m.conn, m.ws, hxoaLabelOf(out.grant.name));
+      for (const b of m.binds) issued.push({ b, ...(await svc.issueToken(b.conn, b.ws, labelOf(out.grant))) });
     } catch (e) {
+      for (const t of issued) await dropLinked(hub, { conn: t.b.conn, tok: t.id, owner: m.owner });
       if (core.ctx.store.revoke(out.grant.uid, out.grant.id)) core.ctx.revoked(out.grant.id);
       throw e;
     }
-    hub.mappings.link({ grant: out.grant.id, conn: m.conn, tok: issued.id }, m.owner);
-    hub.mappings.saveLogin(out.grant.id, { base: issued.base, sealed: await seal(out.token, issued.secret) }, m.owner);
+    for (const t of issued) hub.mappings.link({ grant: out.grant.id, conn: t.b.conn, tok: t.id, ws: t.b.ws, base: t.base, sealed: await seal(out.token, t.secret) }, m.owner);
     hub.status.drop(m);
-    return { ...out, workspace: { tok: issued.id } };
+    return { ...out, workspace: { tok: issued[0]!.id } };
   },
   "agent.grant.revoke": async (hub, jp, next) => {
     const out = await next();
-    const link = hub.mappings.linkByGrant(jp.input.grant.id);
-    if (!link) return out;
-    const pending = await dropLinked(hub, link);
-    hub.mappings.unlink(link.grant);
-    hub.mappings.endSession(link.grant, Date.now());
+    hub.grantWs.drop(jp.input.grant.id);
+    const links = hub.mappings.linksByGrant(jp.input.grant.id);
+    if (!links.length) return out;
+    let pending = false;
+    for (const l of links) pending = (await dropLinked(hub, l)) || pending;
+    hub.mappings.unlink(jp.input.grant.id);
+    hub.mappings.endSession(jp.input.grant.id, Date.now());
     return pending ? { ...out, pending } : out;
   },
-  // 密钥用外接令牌明文解; 解不开 (令牌对不上) 就不给这一段
+  // 全部工作区一段 (各自的登录), 密钥用外接令牌明文解; 一把都解不开 (令牌对不上) 就不给这一段
   "agent.grant.login": async (hub, jp, next, ctx) => {
     const out = await next();
-    const l = hub.mappings.loginOf(jp.input.grant.id);
-    const secret = l ? await unseal(jp.input.token, l.sealed).catch(() => null) : null;
-    if (!l || !secret) return out;
-    return { logins: [...out.logins, say(ctx.core().prompts, LOGIN_PROMPT, { name: jp.input.grant.name, hxoaBase: l.base, hxoaToken: secret })], vars: { ...out.vars, hxoaBase: l.base, hxoaToken: secret } };
+    const core = ctx.core();
+    const list = (await workspaceContext(core, { grant: jp.input.grant, token: jp.input.token, mint: true })).list;
+    const first = list.find((w) => w.token);
+    if (!first) return out;
+    const workspaces = workspacesText(core.prompts, list);
+    const vars = { workspaces, hxoaBase: first.base ?? "", hxoaToken: first.token ?? "" };
+    return { logins: [...out.logins, say(core.prompts, LOGIN_PROMPT, { name: jp.input.grant.name, ...vars })], vars: { ...out.vars, ...vars } };
+  },
+  // 群 (或授权范围) 映射的全部绑定, 不替 Agent 选; 看的是经映射接入的 Agent 时带它那把的地址, 有外接令牌明文时解出连接令牌
+  "workspace.context": async (hub, jp, next, ctx) => {
+    const out = await next();
+    const x = jp.input;
+    const core = ctx.core();
+    const place = x.channel ? roomPlace(core, x.channel) : x.grant ? grantPlace(core, x.grant.scope) : null;
+    const hit = place ? hub.mappings.resolve(place)?.mapping : undefined;
+    if (!hit) return out;
+    const m = await withSnapshot(hub, hit);
+    // 只补它授权范围解析到的那条映射 (群覆盖了别的工作区时不替它扩权)
+    const own = x.mint && x.grant ? grantPlace(core, x.grant.scope) : null;
+    const fresh = own && x.grant && hub.mappings.resolve(own)?.mapping.id === m.id ? await topUp(core, hub, m, x.grant, x.token) : new Map<string, string>();
+    const links = x.grant ? hub.mappings.linksByGrant(x.grant.id) : [];
+    const profiles = hxoaBindProfiles(m.binds);
+    const list = await Promise.all(
+      m.binds.map(async (b, i): Promise<WsContext> => {
+        const l = linkFor(links, b, m.binds[0]!);
+        const token = fresh.get(bindKey(b)) ?? (x.token && l?.sealed ? await unseal(x.token, l.sealed).catch(() => null) : null);
+        const p = profiles[i]!;
+        return { name: b.name ?? b.ws, ...(b.host ? { host: b.host } : {}), ...(b.path ? { path: b.path } : {}), ...(b.note ? { note: b.note } : {}), ...(l?.base ? { base: l.base } : {}), profile: p, ...(token ? { token } : {}) };
+      }),
+    );
+    return { list: [...out.list, ...list] };
   },
 };

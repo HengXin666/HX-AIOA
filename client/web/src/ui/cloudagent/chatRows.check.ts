@@ -15,6 +15,8 @@ eq(startsRun({ sender: "a", ts: 0 }, { sender: "a", ts: GROUP_GAP_MS }), false, 
 eq(startsRun({ sender: "a", ts: 0 }, { sender: "a", ts: GROUP_GAP_MS + 1 }), true, "隔 5 分钟以上起头");
 eq(startsRun({ sender: "a", ts: 0 }, { sender: "b", ts: 1 }), true, "换人起头");
 eq(startsRun({ sender: "a", ts: 0, broken: true }, { sender: "a", ts: 1 }), true, "墓碑后起头");
+eq(startsRun({ sender: "a", ts: 0 }, { sender: "a", ts: 1, card: true }), true, "回合卡起头");
+eq(startsRun({ sender: "a", ts: 0, card: true }, { sender: "a", ts: 1 }), true, "回合卡后面一条起头");
 
 // 引用降级 (与安卓同一格式): "> " + 前 80 字 (合并成一行, 不切表情, 无省略号) + 空行 + 正文
 const q = { who: "主力号", text: "\n第一行\n  第二行\t末尾 " };

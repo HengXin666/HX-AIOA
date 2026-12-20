@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val K_ID = "id"
+private const val K_TOPIC = "topic"
 private const val K_NAME = "name"
 private const val K_KIND = "kind"
 private const val K_PRODUCT = "product"
@@ -16,6 +17,7 @@ private const val K_TRIGGERS = "triggers"
 private const val K_MENTION = "mention"
 private const val K_TARGET = "target"
 private const val K_ARCHIVE = "archive"
+private const val K_FEED = "feed"
 private const val K_GATEWAY = "gateway"
 private const val K_AGENT_ID = "agentId"
 private const val K_ACCOUNT_ID = "accountId"
@@ -31,11 +33,12 @@ object CtxJson {
     fun scope(o: JSONObject?): CtxScope? {
         val kind = CtxScopeKind.of(o?.str(K_KIND)) ?: return null
         val target = (if (kind == CtxScopeKind.ROOM) o?.str("channel") else o?.str(K_ID)) ?: return null
+        if (kind == CtxScopeKind.ROOM && o?.has(K_TOPIC) == true) return CtxScope.Room(target, o.optLong(K_TOPIC))
         return CtxScope.of(kind, target)
     }
 
     fun scopeJson(s: CtxScope): JSONObject = JSONObject().put(K_KIND, s.kind.wire).apply {
-        if (s is CtxScope.Room) put("channel", s.channel) else put(K_ID, s.target)
+        if (s is CtxScope.Room) put("channel", s.channel).also { s.topic?.let { t -> put(K_TOPIC, t) } } else put(K_ID, s.target)
     }
 
     /** 接哪个账号 (#640): 键严格 gateway / agentId / accountId。 */
@@ -72,6 +75,7 @@ object CtxJson {
             kind = tokenKind(o),
             target = o.optJSONObject(K_TARGET)?.let(::target),
             archive = o.bool(K_ARCHIVE),
+            feed = o.bool(K_FEED),
         )
     }
 
@@ -117,14 +121,20 @@ object CtxJson {
         val name = o.str(K_NAME) ?: id
         CtxChatBot(
             id, name, CtxIssuer(issuer?.optString(K_ID).orEmpty(), issuer?.optString(K_NAME).orEmpty()), o.optBoolean("canMention"), tokenKind(o),
-            o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE), o.optBoolean("joined", true), o.str("mode"),
+            o.str("label") ?: name, o.str(K_PRODUCT), o.optJSONObject(K_TARGET)?.let(::target), o.bool(K_ARCHIVE), o.optBoolean("joined", true), o.str("mode"), face(o),
+            feed = o.bool(K_FEED), canEdit = o.optBoolean("canEdit"),
+            card = ProgressCards.parse(o.optJSONObject("card")), progress = ProgressCards.progress(o.optJSONObject("progress")),
+            topic = if (o.has(K_TOPIC)) o.optLong(K_TOPIC) else null,
             reach = CtxReach.parse(o.optJSONObject("reach")),
         )
     }
 
+    /** 服务端解析好的头像 (#711, 协议 AgentFace); seed 是它第一次接入时生成的头像种子 (#757); 旧服务端没有时为空, 画兜底。 */
+    fun face(o: JSONObject): AgentFace = o.optJSONObject("face").let { f -> AgentFace(f?.str("avatar"), f?.str(K_PRODUCT), f?.str("seed")) }
+
     /** 定时巡群名单 (#601): 没名字的跳过, 旧服务端没有这个字段时为空。 */
     fun polls(body: JSONObject?): List<CtxPollAgent> = objects(body?.optJSONArray("polls")).mapNotNull { o ->
-        CtxPollAgent(o.str(K_NAME) ?: return@mapNotNull null, o.str("sourceId").orEmpty(), o.str(K_PRODUCT), o.str("plugin"))
+        CtxPollAgent(o.str(K_NAME) ?: return@mapNotNull null, o.str("sourceId").orEmpty(), o.str(K_PRODUCT), o.str("plugin"), face(o), o.str("taskTitle"))
     }
 
     /** 单独展示的产品 (实例设置 connectFeatured, 随本群在读下发); 缺这个字段 (旧服务端) 时按协议默认 (#603)。 */

@@ -6,7 +6,7 @@ import {
   CircleCheck,
   GitCommitHorizontal,
   GitMerge,
-  MessageSquare,
+  MessageSquareMore,
   type LucideIcon,
 } from "lucide-react";
 import { KitBlock, KitSegment, TONE, KitLoading } from "../kit";
@@ -93,7 +93,7 @@ const TILES: [string, string, string, LucideIcon][] = [
   ["commits", "提交", TONE.primary, GitCommitHorizontal],
   ["prMerged", "PR 合入", TONE.success, GitMerge],
   ["issueClosed", "Issue 关闭", TONE.teal, CircleCheck],
-  ["comments", "评论", TONE.green, MessageSquare],
+  ["comments", "评论", TONE.green, MessageSquareMore],
 ];
 const GROUPS = ["提交", "PR", "Issue", "评论"];
 

@@ -31,6 +31,7 @@ export class CardStore {
     sql.exec(`CREATE TABLE IF NOT EXISTS hxoa_card (id TEXT PRIMARY KEY, channel TEXT NOT NULL, issue INTEGER NOT NULL, grant TEXT NOT NULL, conn TEXT NOT NULL, tok TEXT NOT NULL, u TEXT NOT NULL, created INTEGER NOT NULL, wrote INTEGER NOT NULL, dirty INTEGER NOT NULL, done INTEGER NOT NULL, body TEXT NOT NULL)`);
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_tok ON hxoa_card (conn, tok, done)");
     sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_issue ON hxoa_card (issue, done)");
+    sql.exec("CREATE INDEX IF NOT EXISTS hxoa_card_grant ON hxoa_card (grant, done)");
   }
 
   put(c: CardRow): void {
@@ -51,6 +52,11 @@ export class CardStore {
   /** 这个连接令牌还开着的卡, 新的在前 (只有最新一张跟进度)。 */
   openOf(conn: string, tok: string): CardRow[] {
     return this.rows("conn = ? AND tok = ? AND done = 0", conn, tok);
+  }
+
+  /** 这把外接令牌在这个群还开着的卡, 新的在前 (#779 右栏与胶囊只用第一张)。 */
+  openIn(channel: string, grant: string): CardRow[] {
+    return this.rows("grant = ? AND done = 0 AND channel = ?", grant, channel);
   }
 
   /** 跟这个 issue 还开着的卡 (PR 事件按 Closes #N 找)。 */

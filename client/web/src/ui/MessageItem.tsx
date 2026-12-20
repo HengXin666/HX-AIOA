@@ -1,29 +1,34 @@
-import { parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
+import { flowConfirmOf, navHref, parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
+import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { kitCopy, kitToast } from "./kit/feedback";
 import { mentionsMe, textOf, type Message } from "../core/chats";
 import { saveFile } from "../core/drive";
 import { favorite, forward, removeOnServer } from "../core/msg-actions";
 import { fullTime, useChatTimeAbsolute } from "../core/plugin-ext";
+import { useChatLook } from "../core/appearance";
 import { EXTERNAL, FILE_TEXT_PREFIX } from "../core/constants";
-import { openTarget } from "../core/nav";
+import { NavLink } from "../app/nav-link";
 import type { Pending } from "../core/outbox";
 import { shortTime } from "./ChatList";
 import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { MessageText } from "./chat/MessageText";
-import { ctxMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
+import { agentMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
 import { useMentionNames } from "./chat/Mentions";
 import { PendingFile } from "./chat/PendingFile";
+import { FlowConfirmCardView } from "./chat/FlowConfirmCard";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
 import { BridgeConv, type ConvItem } from "./chat/BridgeConv";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
+import { topicKind, topicOf } from "../core/topic-model";
+import { TopicCard } from "./chat/topic/TopicCard";
+import { TopicNewIcon, TopicPutIcon } from "./kit";
 
 export type MessageActions = {
   onReply: (m: Message) => void;
@@ -32,13 +37,16 @@ export type MessageActions = {
   onSelect: (m: Message) => void;
   // 删除先确认 (管理员删所有人的, 其他人只删本机)
   onDelete: (m: Message) => void;
+  // 议题 (#832, 切点 ui.chat.topic.menu): 拉出议题 (进选择态, 起点在这条), 放进议题… (加进已有议题的引用); 不给就没有这两项
+  onPull?: (m: Message) => void;
+  onPutInto?: (m: Message) => void;
 };
 // head: 同一发送者连续几条里的第一条, 才画头像与名字; tag: Agent 身份标 (agent-kinds.agentTag)
 // role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
 // picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)
 export type PickTarget = { channel: string; title: string };
-// conv: 这条是桥接回合的锚点时整段对话 (#861, 协议 bridgeConvs), 气泡里画对话不画正文与引用
-type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; conv?: ConvItem[] };
+// folded: 议题卡底下折着的、开议题时从群流收进去的消息 (#832); conv: 这条是桥接回合的锚点 (不是回合卡) 时整段对话 (#861, 协议 bridgeConvs), 气泡里画对话不画正文与引用
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; folded?: readonly Message[]; dim?: boolean; conv?: ConvItem[] };
 
 const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => kitToast.error(e.message));
 
@@ -55,12 +63,16 @@ function jump(seq: number): void {
   el.scrollIntoView({ block: "center" });
 }
 
-export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, conv }: Props) {
+const NO_FOLD: readonly Message[] = [];
+
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, folded = NO_FOLD, dim, conv }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
+  // 消息行排法 (外观 → 聊天样式): Multica 排法自己的也写名字, 引用收成一行 "回复 谁: 原文"
+  const flat = useChatLook() !== "qq";
   // @ 按 mentions 对应的名字整段高亮 (#661), 自己发的 @ 了外接 Agent 时下面给投递状态
   const mentionNames = useMentionNames(m.channel ?? "", m.mentions);
-  const delivery = mine && !m.deleted && m.channel && ctxMentions(m.mentions).length > 0;
+  const delivery = mine && !m.deleted && m.channel && agentMentions(m.mentions).length > 0;
   if (m.deleted) {
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
   }
@@ -73,12 +85,19 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const fileOnly = Boolean(d?.file) && text.startsWith(FILE_TEXT_PREFIX) && !m.fwd;
   // 派活进度卡 (#636): 卡片顶替那一行文字, 同只有附件的消息不画气泡
   const progress = d?.progress ? parseProgressCard(d.progress) : null;
+  // 工作流等我确认的卡 (#819): 卡上 继续 / 停止, 不画气泡
+  const asked = d?.flow ? flowConfirmOf(d.flow) : null;
   // 聚合卡片 (#685): 气泡里首行是标题 (谁回复了什么), 下面按顺序画整轮内容, 正文不再重复一遍
   const parsed = d?.card ? parseMsgCard(d.card) : null;
   const card = parsed && typeof parsed === "object" ? parsed : null;
+  // 回合卡 (#687): 卡自己是一张 Agent 卡, 同进度卡不画气泡, 也不再写标题行
+  const turn = !!card?.face;
+  // 议题卡与结论卡 (#832): 画成卡, 不画气泡; 头部写 "开了议题" / "结了议题"
+  const tk = topicKind(m);
+  const topic = tk ? topicOf(m) : undefined;
   const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
-  const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
+  const reply: RowAction = { id: "reply", label: "回复", icon: <MessageSquareReply />, run: () => act.onReply(m) };
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
   const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(m) };
   const starA: RowAction = { id: "star", label: "收藏", icon: <Star />, run: () => star(m) };
@@ -86,6 +105,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const menu: RowAction[] = [
     copyA,
     fwd,
+    ...(!tk && act.onPull ? [{ id: "topic-pull", label: "拉出议题", icon: <TopicNewIcon />, run: () => act.onPull!(m) }] : []),
+    ...(!tk && act.onPutInto ? [{ id: "topic-put", label: "放进议题…", icon: <TopicPutIcon />, run: () => act.onPutInto!(m) }] : []),
     ...picksA,
     ...(can.drive && d?.file
       ? [{ id: "drive", label: "存到网盘", icon: <HardDrive />, run: () => void saveFile(d.file!).then((dir) => kitToast.success(`已存到网盘 ${dir}`), (e: Error) => kitToast.error(e.message)) }]
@@ -97,6 +118,25 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     { id: "delete", label: "删除", icon: <Trash2 />, run: () => act.onDelete(m), destructive: true },
   ];
   const quick = [reply, copyA, fwd, ...(can.favorite ? [starA] : [])];
+  // 引用块: 普通消息在气泡里; 回合卡放进卡顶, 卡头已写这回合回的那句, 引用只留发起人
+  const quote = m.reply && (
+    <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
+      {turn || flat ? (
+        <span className="flex min-w-0 items-center gap-1">
+          <CornerUpLeft className="size-3 shrink-0" />
+          <span className="truncate">
+            回复 {m.reply.src}
+            {!turn && `: ${m.reply.text}`}
+          </span>
+        </span>
+      ) : (
+        <>
+          <span className="truncate font-medium">{m.reply.src}</span>
+          <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
+        </>
+      )}
+    </button>
+  );
   return (
     <ChatRow
       id={`m-${m.seq}`}
@@ -105,27 +145,21 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
       avatar={<SenderAvatar m={m} mine={mine} name={name} />}
       meta={
         <>
-          {!mine && <span className="aioa-msg-name">{name}</span>}
+          {(flat || !mine) && <span className="aioa-msg-name">{name}</span>}
           {/* 两种 Agent 各标各的 (#399): 云 Agent / 本地 Agent · 谁的 (本地 Agent 的名字是服务端给的 "颁发者的令牌名") */}
           {tag && (
             <Badge variant="secondary">
               {tag}
             </Badge>
           )}
-          <span>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
+          {tk && <span>{tk === "end" ? "结了议题" : "开了议题"}</span>}
+          <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }
-      quote={
-        !conv &&
-        m.reply && (
-          <button type="button" onClick={() => jump(m.reply!.seq)} className="flex w-full min-w-0 flex-col text-left opacity-90 hover:opacity-100">
-            <span className="truncate font-medium">{m.reply.src}</span>
-            <span className="line-clamp-2 opacity-80">{m.reply.text}</span>
-          </button>
-        )
-      }
+      quote={turn || conv ? undefined : quote}
       hit={hit}
-      bare={fileOnly || !!progress}
+      bare={fileOnly || !!progress || !!asked || turn || !!topic}
+      dim={dim}
       after={
         <>
           {d?.file && !fileOnly && <FileView file={d.file} />}
@@ -150,18 +184,20 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {conv ? <BridgeConv items={conv} /> : progress ? <ProgressCardView card={progress} /> : !fileOnly && <MessageText text={card ? d!.title : text} names={mentionNames} />}
-      {card && <MsgCardView card={card} />}
+      {conv ? <BridgeConv items={conv} /> : topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : asked ? <FlowConfirmCardView run={asked.run} confirm={asked.confirm} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
+      {card && <MsgCardView card={card} channel={m.channel} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">
           {d.url}
         </a>
       )}
       {/* 跳转目标 (core/nav.ts): 通知点开直达, 如云 Agent 的那个会话 */}
-      {d?.open && (
-        <Button size="xs" variant="outline" className="mt-1.5 flex" onClick={() => openTarget(d.open!)}>
-          <ArrowUpRight />
-          打开
+      {d?.open && navHref(d.open) && (
+        <Button asChild size="xs" variant="outline" className="mt-1.5 flex w-fit">
+          <NavLink href={navHref(d.open)} newTab={d.open.to === "url"}>
+            <ArrowUpRight />
+            打开
+          </NavLink>
         </Button>
       )}
       <NoticeActs actions={m.actions} />

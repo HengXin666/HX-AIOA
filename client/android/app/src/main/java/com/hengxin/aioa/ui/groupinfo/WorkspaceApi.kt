@@ -11,12 +11,14 @@ import com.hengxin.aioa.proto.MappedAgent
 import com.hengxin.aioa.proto.MappingRead
 import com.hengxin.aioa.proto.SessionReset
 import com.hengxin.aioa.proto.WorkspaceDecode
+import com.hengxin.aioa.proto.WsBind
 import com.hengxin.aioa.ui.hxoa.HxoaConn
 import com.hengxin.aioa.ui.hxoa.HxoaState
 import com.hengxin.aioa.ui.hxoa.parseConns
 import com.hengxin.aioa.ui.hxoa.parseState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 // 工作区映射的接口 (#612 P6, docs/api/hxoa.md "工作区映射"): 群的工作区状态, 吊销, 重置会话, 范围的映射; 失败抛 IllegalStateException, message 是给人看的原因
@@ -46,8 +48,11 @@ internal class WorkspaceApi(private val context: Context) {
 
     suspend fun mapping(key: String): MappingRead = WorkspaceDecode.read(call(GET, listOf(SEG_MAPPINGS, key)))
 
-    suspend fun setMapping(key: String, conn: String, ws: String) {
-        call("PUT", listOf(SEG_MAPPINGS, key), JSONObject().put("conn", conn).put("ws", ws))
+    /** 存这一层的整张绑定列表 (#700); 名字与路径由服务端记, 只发接入, 工作区与用途。 */
+    suspend fun setMapping(key: String, binds: List<WsBind>) {
+        val list = JSONArray()
+        binds.forEach { b -> list.put(JSONObject().put("conn", b.conn).put("ws", b.ws).apply { b.note?.takeIf { it.isNotBlank() }?.let { put("note", it) } }) }
+        call("PUT", listOf(SEG_MAPPINGS, key), JSONObject().put("binds", list))
     }
 
     suspend fun dropMapping(key: String) {

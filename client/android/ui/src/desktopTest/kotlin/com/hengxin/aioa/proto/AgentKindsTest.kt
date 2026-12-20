@@ -50,10 +50,11 @@ class AgentKindsTest {
         assertEquals("本地 Agent · 小明 接入", AgentKinds.botTag(AgentKind.LOCAL, "小明"))
         assertEquals("云 Agent · 小明 接入", AgentKinds.botTag(AgentKind.CLOUD_USER, "小明"))
         assertEquals("Agent", AgentKinds.botTag(null, null), "认不出种类不冒充本地 (#586)")
-        assertEquals("小明 颁发", AgentKinds.issuedBy("小明"))
+        assertEquals("小明 接入", AgentKinds.issuedBy("小明"))
         val bots = listOf(Triple("小明的助手", AgentKind.LOCAL, "小明"), Triple("小红的 Hark", AgentKind.CLOUD_USER, "小红"))
-        assertEquals("小明的助手 (本地 Agent, 小明 颁发), 小红的 Hark (云 Agent, 小红 颁发) 在读", AgentKinds.readersLine(bots))
+        assertEquals("小明的助手 (本地 Agent, 小明 接入), 小红的 Hark (云 Agent, 小红 接入) 在读", AgentKinds.readersLine(bots))
         assertNull(AgentKinds.readersLine(emptyList()))
+        assertEquals("小明的助手 (议题 #3, 本地 Agent, 小明 接入) 在读", AgentKinds.readersLine(bots.take(1), listOf(3L)), "议题范围的写出议题号 (#844, 同 Web)")
     }
 
     // 三种 Agent (#534): 名字, tab 名, 一句话说明, 权限上限与产品逐字照协议 agent-kinds.ts / ctx.ts, 两端入口不另写文案
@@ -96,6 +97,17 @@ class AgentKindsTest {
         assertTrue("CTX_TOGGLE = \"${AgentKinds.CTX_TOGGLE}\";" in ts, "CTX_TOGGLE 与协议不一致")
         val sub = AgentKinds.CTX_TOGGLE_SUB.replace(AgentKinds.LOCAL, "\${AGENT_FAMILY_LABEL.local}").replace(AgentKinds.CLOUD, "\${AGENT_FAMILY_LABEL.cloud}")
         assertTrue("CTX_TOGGLE_SUB = `$sub`;" in ts, "CTX_TOGGLE_SUB 与协议不一致")
+        // Agent 管理弹层的两个开关 (#641 #710)
+        assertTrue("CTX_ARCHIVE = \"${AgentKinds.ARCHIVE}\";" in ts, "CTX_ARCHIVE 与协议不一致")
+        assertTrue("CTX_ARCHIVE_SUB = \"${AgentKinds.ARCHIVE_SUB}\";" in ts, "CTX_ARCHIVE_SUB 与协议不一致")
+        assertTrue("CTX_FEED = \"${AgentKinds.FEED}\";" in ts, "CTX_FEED 与协议不一致")
+        assertTrue("CTX_FEED_SUB = \"${AgentKinds.FEED_SUB}\";" in ts, "CTX_FEED_SUB 与协议不一致")
+        // 桥接 Agent 重置 (#811)
+        assertTrue("BRIDGE_RESET = \"${AgentKinds.BRIDGE_RESET}\";" in ts, "BRIDGE_RESET 与协议不一致")
+        assertTrue("BRIDGE_RESET_SUB = \"${AgentKinds.BRIDGE_RESET_SUB}\";" in ts, "BRIDGE_RESET_SUB 与协议不一致")
+        assertTrue("BRIDGE_RESET_DESC = \"${AgentKinds.BRIDGE_RESET_DESC}\";" in ts, "BRIDGE_RESET_DESC 与协议不一致")
+        assertTrue("BRIDGE_RESET_DONE = \"${AgentKinds.BRIDGE_RESET_DONE}\";" in ts, "BRIDGE_RESET_DONE 与协议不一致")
+        assertTrue("bridgeResetTitle = (name: string): string => `${AgentKinds.bridgeResetTitle("\${name}")}`;" in ts, "bridgeResetTitle 与协议不一致")
     }
 
     // @ 候选与右栏同一批 (#661, 同协议 ctxBotMentionable / ctxBotTag): 右栏 = 候选 + 只读 + 未接入, 不漏人

@@ -15,9 +15,8 @@ export type AlertInput = {
   deleted: boolean;
   /** core/notify 的 alerts(channel, msg): 协议 notifyOf 的结果 */
   alerts: boolean;
-  /** 群生效的提醒模式与是否 @ 了我 (或 @全体) */
+  /** 群生效的提醒模式 */
   mode: NotifyMode;
-  mentioned: boolean;
   ts: number;
   now: number;
   /** 正在看的群 (路由 #/chat/<群>), 不在聊天页为 null */
@@ -31,8 +30,8 @@ export type AlertInput = {
 /** 一条新消息怎么提醒: 前台在别的会话出横幅, 后台弹系统通知, 其余不提醒。 */
 export function alertKind(a: AlertInput): AlertKind {
   if (a.mine || a.deleted || !a.alerts) return "none";
-  // 免打扰的群在页面上只放 @ 我
-  if (a.mode === "mute" && !a.mentioned) return "none";
+  // 免打扰的群在页面上什么都不放, @ 我也不; 告警类来源 alerts 恒真时也要守住
+  if (a.mode === "mute") return "none";
   if (a.now - a.ts > ALERT_FRESH_MS) return "none";
   if (a.front) return a.open === a.channel ? "none" : "banner";
   return a.system ? "system" : "none";

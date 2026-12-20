@@ -72,7 +72,6 @@ fun GuideSheet(name: String, text: String, close: () -> Unit) {
                 }
                 KitCopy(text, label = "复制全文")
             }
-            TaskHint(text)
             // 每段一张分组卡片: 标题行点开 / 收起, 正文可选中复制
             sections.forEachIndexed { i, s ->
                 val shown = i in open

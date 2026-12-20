@@ -1,11 +1,15 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CloudAgentSendMedia, type FileRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply } from "@hx-aioa/protocol";
+import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
 import { ERR_CTX_NO_GATEWAY, ERR_CTX_NO_SESSION, connectDeliverTitle } from "./constants";
 import type { PluginContext } from "../plugins/sdk/types";
+import { say, type PromptBook } from "../prompts/book";
 import type { GrantReq } from "./store";
+import { readGuardCore } from "./access";
+import { reviewArchive } from "../workflow/points";
 
 // 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 切点运行时 (#578 P1) 落地前的最小版: 只下表这些点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
@@ -33,29 +37,92 @@ export type GrantPoints = {
   "workspace.dispatch": { in: { grant: CtxGrant; channel: string; seq: number; by: string; issue: number; mode: DispatchMode; text: string; now: number }; out: { handled: boolean } };
   // 第一次给网关接入的云 Agent 派活: 它在颁发人哪个网关的哪个 Agent 上
   "agent.session.target": { in: { grant: CtxGrant }; out: { target?: SessionTarget } };
-  // 自动接入 (#645): 选了网关账号的授权颁发后, 把接入说明 (prompt) 发给那个 Agent; 结果是送到的对话, 之后派活进同一个对话
-  "agent.connect.deliver": { in: { grant: CtxGrant; prompt: string }; out: { accountId?: string; projectId?: string } };
+  // 自动接入 (#645 #693): 选了网关账号的接入, 把整段接入语 (prompt) 发给 target; uid 是接入人, name 是 Agent 名称 (对话标题);
+  // grant 是外接令牌 (本地 Agent 与用户触发), key 是定时巡群的群密钥所在; 结果是送到的对话, 之后派活进同一个对话
+  // 接入弹窗的任务模板 (#705): uid 是打开弹窗的人, channel 是群, templates 是实例设置 connectTemplates 或仓库自带的 agent-templates.json; 插件可按群或按人增删改
+  "agent.connect.templates": { in: { uid: string; channel: string; templates: AgentTemplate[] }; out: { templates: AgentTemplate[] } };
+  "agent.connect.deliver": { in: { uid: string; name: string; target: CtxGrantTarget; prompt: string; grant?: CtxGrant; key?: { channel: string; keyId: string } }; out: { accountId?: string; projectId?: string } };
   // 网关回复落定 (#641): 转进绑定这个会话的授权所在的群归档; sent 是转了几条
   // @ 投递状态 (#661): 某群第 seq 条消息 @ 到的外接令牌 id 送没送到; by 是发消息的人 (只有他能查)
   "agent.mention.status": { in: { id: string; channel: string; seq: number; by: string }; out: MentionDelivery };
   // Agent 模式 (#672): 只读 / 桥接 / 读写; 两端右栏, 候选与临时对话的标签, 能不能被 @ 都按它
+  // 桥接 Agent 重置 (#811): by 是操作人, base 是 AIOA 地址; core 换令牌, 同一网关账号新开对话重发接入语, 送到才落库
+  "agent.bridge.reset": { in: { grant: CtxGrant; by: string; base: string; now: number }; out: { grant: CtxGrant } };
   "agent.grant.mode": { in: { grant: CtxGrant }; out: { mode: CtxAgentMode } };
   // 桥接 (#672): 群里 @ 经网关接入的 Agent, 以接入人身份经网关转给它; by 是发消息的人, text 是群消息正文; handled 为假时照 listen 送达
   // files 是要一起转过去的附件 (#691): 这条消息与它直接引用的那条带的; core 只转其中的图片
-  "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[] }; out: { handled: boolean; messageId?: string } };
-  // 它对转发的回复以它的身份发回原群并引用 seq; ok 为假时 text 是出错原因
-  "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; text: string; ok: boolean; more?: boolean }; out: { posted: boolean } };
+  // fresh (#819): 这一回合进新对话 (工作流的 "新开对话"), 接了账号时才行
+  "agent.mention.forward": { in: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[]; fresh?: boolean }; out: { handled: boolean; messageId?: string } };
+  // 补充 (#778): 人引用了一条消息 (ref) 没 @ 这把令牌, 算不算给它的补充; mentioned 是被引用那条 @ 了它, own 是那条就是它发的, hop 是这条的接力层数
+  // core: hop 为 0 且 (mentioned 或 own); 算补充的再走 agent.mention.forward 转过去 (正文标 "补充"), 插件可放宽或收紧 (如只认它自己的回复)
+  "agent.mention.supplement": { in: { grant: CtxGrant; channel: string; seq: number; by: string; hop: number; ref: { seq: number; mentioned: boolean; own: boolean } }; out: { supplement: boolean } };
+  // 新 @ 并进上一回合 (#827): 没有引用链可接时, turn 是本 Agent 在本群上一回合 (卡的去重键里那条 seq); running 是这条 @ 发出时它还在跑 (卡进行中或落定晚于这条),
+  // reset 是两者之间重置过接入 (#811); core: hop 为 0 且 running 且没 reset 才并进 turn (时间线插一条), 否则另开一回合
+  "agent.turn.merge": { in: { grant: CtxGrant; channel: string; seq: number; by: string; hop: number; turn: number; running: boolean; reset: boolean }; out: { merge: boolean } };
+  // 定时巡群被 @ (#752, aop.md 第 4 节, 盘点 H7): 人发的消息 @ 了本群的定时巡群 Agent; title 是任务标题, prompt 是渲染好的转发正文 (提示词 agent-patrol-mention); handled 为真时这条记为已处理, 下一轮 next 不再给
+  "agent.trigger.deliver": { in: { agent: ChatAgent; channel: string; seq: number; by: string; text: string; title: string; prompt: string }; out: { handled: boolean } };
+  // 它对转发的回复以它的身份发回原群并引用 seq (#687): 一回合一张回合卡, step 是这次怎么改卡 (协议 TurnStep: 接部件, 换附件占位, 定稿); ok 为假时 text 是出错原因
+  "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }; out: { posted: boolean } };
   // 桥接 Agent 在群里的工作状态 (#681): rows 是它在这个群最近的转发记录; 结果并进在线状态的 typing, until 是客户端留到什么时候; 没有 work 就不显示
   "agent.mention.work": { in: { grant: CtxGrant; channel: string; rows: CtxBridgeRow[]; now: number }; out: { work?: CtxWork; until?: number } };
   // 网关接入的 Agent 连不连得上 (#861): 右栏与成员页按协议 ctxOnlineOf 判在线 · 待命 / 离线带原因; core 不认识网关, 给空 (离线)
   "agent.gateway.online": { in: { grant: CtxGrant; channel: string; now: number }; out: { reach?: CtxReach } };
+  // 回合卡的完整执行记录 (#712): by 是要看的人, mid 是这回合转发的网关消息 id, allowed 是 core 按 "接入人或能 @ 它" 算的; 插件可改 allowed (放宽或收紧) 或给 items; denied 为真时 403
+  // session (#723): 这个群的上游对话 (范围令牌每群一个), 没有时按 grant.target
+  "agent.turn.record": { in: { grant: CtxGrant; channel: string; seq: number; by: string; mid: string; allowed: boolean; limit: number; session?: { accountId: string; projectId: string } }; out: { items?: TurnRecordItem[]; note?: string; denied?: boolean } };
+  // 桥接调度 (#723): 这条 @ 现在转不转; busy 是占着坑位的群 (有等回调的转发), queue 是排着队的群 (先来先到), slots 是坑位数; 不放行就排队, 坑位空出来再问
+  // 跨群读防泄漏 (#723): tasks 是这次读为哪些群的任务 (空 = 颁发人的私下任务), rooms 是范围内候选群; 结果放行的群与拦下的原因
+  "agent.read.guard": { in: { grant: CtxGrant; tasks: string[]; rooms: string[] }; out: { rooms: string[]; denied: { room: string; reason: string }[] } };
+  // 议题范围 (#844): 只在议题里接入的令牌能读哪些议题, 能不能读群流; core 只它那个议题, 不读群流 (协议 ctxTopicReachCore)
+  "agent.topic.reach": { in: { grant: CtxGrant; topic: Topic }; out: CtxTopicReach };
+  // 外接令牌开 / 改 / 结议题 (#862): mine 是议题里有消息 @ 了它; core: 有 send 放行, 只读的只能改 @ 过它的议题的卡且不改状态 (协议 ctxTopicWriteCore)
+  "agent.topic.write": { in: { grant: CtxGrant; room: string; op: TopicWriteOp; topic?: Topic; patch?: TopicPatch; mine: boolean }; out: { allow: boolean } };
+  "agent.bridge.admit": { in: { grant: CtxGrant; channel: string; busy: string[]; queue: string[]; slots: number }; out: { admit: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
+  // 独立评审节点 (#769): start 开评审会话并记运行; verdict 切段发评论再定去向; route 回滚作者会话或告警群; vcs.pr.comment 以 uid 的代码托管授权发 PR 评论
+  "agent.workflow.start": { in: { handoff: WfHandoff; now: number }; out: { run?: WfRun; duplicate?: boolean; error?: string } };
+  "agent.workflow.verdict": { in: { run: WfRun; text: string; status: string }; out: { verdict: WfVerdict | null; posted: number } };
+  "agent.workflow.route": { in: { run: WfRun; verdict: WfVerdict | null; review: string }; out: { route: WfRoute } };
+  "vcs.pr.comment": { in: { uid: string; repo: string; number: number; body: string }; out: { posted: boolean; url?: string } };
+  // 用户工作流 (#819): run.start 开一次运行并推进到第一个要等的地方; step.dispatch 派一个 Agent 步骤 (core 以 "工作流 <名字>" 在群里 @ 它), 回 @ 那条的 seq; step.done 回合落定后取这一步的输出
+  "workflow.run.start": { in: { flow: Flow; trigger: FlowTriggerInfo; now: number }; out: { run?: FlowRun; error?: string } };
+  "workflow.step.dispatch": { in: { run: FlowRun; flow: Flow; node: string; agent: string; text: string; session: FlowSession }; out: { seq?: number; error?: string } };
+  "workflow.step.done": { in: { run: FlowRun; node: string; state: "done" | "error"; text: string }; out: { ok: boolean; output: string } };
+  // 契约登记在协议 AOP_POINTS, core: 在 server/src/workflow/flow-points.ts: 关键词触发怎么匹配, 判断选哪个出口, 等我确认的卡 (发与换状态) 与谁能放行, 发到群, 节点库种类
+  "workflow.trigger.match": { in: { flow: Flow; channel: string; seq: number; by: string; text: string }; out: { hit: boolean } };
+  "workflow.judge.exit": { in: { run: FlowRun; node: string; spec: Extract<FlowSpec, { kind: "judge" }>; input: string }; out: { exit: string } };
+  "workflow.confirm.card": { in: { run: FlowRun; flow: Flow; node: string; confirm: FlowConfirm }; out: { seq?: number } };
+  "workflow.confirm.answer": { in: { run: FlowRun; flow: Flow; by: string; act: FlowRunAct }; out: { allowed: boolean; reason?: string } };
+  "workflow.post.send": { in: { run: FlowRun; flow: Flow; node: string; text: string }; out: { seq?: number } };
+  "workflow.node.kinds": { in: { uid: string; channel: string; kinds: FlowKindInfo[] }; out: { kinds: FlowKindInfo[] } };
   // 进度卡换内容: (卡片, 事件) → 新卡片
+  // 它在本群做什么 (#779): 本群在读的外接令牌各过一次, 结果随 GET /chats/{channel}/ctx 的 card 下发, 两端胶囊弹层与右栏读它; core 没有, 管进度卡的插件给最新一张未完成的, 没有卡时可给它此刻的进度 (#807)
+  "agent.work.card": { in: { grant: CtxGrant; channel: string }; out: { card?: ProgressCard; progress?: AgentProgress } };
   "workspace.card.update": { in: { card: ProgressCard; event: ProgressEvent }; out: ProgressCard };
   // 代码托管的 PR 打开 / 合入 / 关掉 (GitHub 插件收到 webhook 后过这里); users 是收这个仓库事件的账号; cards 是改了几张卡
   "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; at: number }; out: { cards: number } };
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": { in: { uid: string; number: number }; out: { title?: string; url?: string; repo?: string } };
+  // 注入 Agent 上下文的工作区 (#700): channel 定位群 (没有时按 grant 的范围), grant 是看的 Agent; token 是外接令牌明文, 只在接入说明与网页指引有, 切面用它解出各自连接令牌
+  // mint: 要发给这个 Agent 的初始化 (网页指引, 派活会话的初始化提示), 授权颁发后才加的绑定补发连接令牌, 新令牌的明文放进结果; 群里 @ 转发不铸 (#854)
+  // 接入 Agent 的头像 (#711): 本群在读的外接令牌与定时巡群各过一次, 结果随 GET /chats/{channel}/ctx 下发, 两端只画它; grant / sourceId 告诉切面是哪个
+  "agent.face": { in: AgentFaceInput & { grant?: CtxGrant; sourceId?: string }; out: AgentFace };
+  // 第一次接入时给自己生成头像: 结果的 seed 存进令牌 (头像种子, 两端按协议 animeAvatarIndex 选一张内置二次元头像), avatar 是现成的图 id; 用户设过图的不调; 都不给就不生成
+  "agent.face.generate": { in: { grant: CtxGrant; now: number }; out: { seed?: string; avatar?: string } };
+  // 谁能改接入 Agent 的名字与头像: by 是操作人; 结果随在读名单的 canEdit 下发, PATCH 只改名字与头像时也按它放行
+  "agent.grant.profile": { in: { grant: CtxGrant; by: string }; out: { editable: boolean } };
+  "workspace.context": { in: { grant?: CtxGrant; channel?: string; token?: string; mint?: boolean }; out: { list: WsContext[] } };
+  // 外接令牌列出它能用的工作区 (#749, GET /ctx/workspaces): token 是外接令牌明文 (解出或封存连接令牌), prompt 是要带连接提示词的那项的 HXOA_PROFILE; core: 空
+  "agent.workspaces": { in: { grant: CtxGrant; token: string; prompt?: string }; out: AgentWsList };
+  // 议题 (#830, 入参与结果契约登记在协议 aop.ts 的 AOP_POINTS, core: 在 server/src/topic/points.ts)
+  // 触发包的前文: topic 是触发所在的议题, count 是条数; core: 在议题里给议题内最近 count 条, 否则群流前 count 条
+  "agent.context.compose": { in: { grant: CtxGrant; room: string; seq: number; topic?: Topic; repo?: string; count: number }; out: { context: Envelope[]; topic?: Topic; repo?: string } };
+  // 开议题时从群流收哪些消息: msgs 是候选 (升序), anchor / quote / seqs 是请求给的起点, 引用与勾选
+  "topic.anchor.collect": { in: { room: string; by: string; msgs: TopicCandidate[]; anchor?: number; quote?: number; seqs?: number[] }; out: TopicAnchor };
+  "topic.conclusion.card": { in: { topic: Topic; conclusion: string; by: string }; out: { title: string; text: string; refs: number[] } };
+  "topic.list.order": { in: { room: string; viewer: string; all: boolean; topics: Topic[] }; out: { topics: Topic[] } };
+  // 群 / 项目继承的 Git 仓库 (#845, 契约登记在协议 AOP_POINTS, core: 在 server/src/repo/points.ts): core: 不给, hxoa 插件按映射给
+  "repo.inherit": { in: { place: MappingPlace }; out: { repo?: RepoRef } };
   // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, error 是换 IP 自己失败的原因
   "cloud-agent.forbidden.retry": { in: { uid: string; gateway: string; accountId: string; attempt: number; error: string }; out: { retry: boolean; error?: string } };
   // 外接令牌调度颁发人网关里的云 Agent (#861): 列出, 发活, 按 messageId 取回复; core 要 dispatch 权限, 只碰颁发人自己的网关
@@ -63,6 +130,7 @@ export type GrantPoints = {
   "ctx.dispatch.send": { in: { grant: CtxGrant; req: CtxDispatchReq }; out: CtxDispatched };
   "ctx.dispatch.reply": { in: { grant: CtxGrant; messageId: string }; out: CtxDispatchReply };
 };
+export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;
 type In<P extends GrantPoint> = GrantPoints[P]["in"];
 type Out<P extends GrantPoint> = GrantPoints[P]["out"];
@@ -91,22 +159,37 @@ const WORK = "workspace.dispatch";
 const TARGET = "agent.session.target";
 const ARCHIVE = "agent.reply.archive";
 const DELIVER = "agent.connect.deliver";
+const TEMPLATES = "agent.connect.templates";
 const STATUS = "agent.mention.status";
 const FORWARD = "agent.mention.forward";
+const SUPPLEMENT = "agent.mention.supplement";
+const MERGE = "agent.turn.merge";
 const MODE = "agent.grant.mode";
+const BRIDGE_RESET = "agent.bridge.reset";
+const TRIGGER_DELIVER = "agent.trigger.deliver";
 const REPLY = "agent.mention.reply";
 const BUSY = "agent.mention.work";
 const ONLINE = "agent.gateway.online";
+const RECORD = "agent.turn.record";
+const ADMIT = "agent.bridge.admit";
+const GUARD = "agent.read.guard";
 const CARD = "workspace.card.update";
+const WORK_CARD = "agent.work.card";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
 const RETRY = "cloud-agent.forbidden.retry";
+const WS_CTX = "workspace.context";
+const AGENT_WS = "agent.workspaces";
+const FACE = "agent.face";
+const FACE_GEN = "agent.face.generate";
+const PROFILE = "agent.grant.profile";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
 
-function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
-  const chain = core.l2a.aspects(point);
+export function run<P extends GrantPoint>(core: Core, point: P, input: In<P>, inner: (x: In<P>) => Promise<Out<P>>): Promise<Out<P>> {
+  // 没有插件宿主的 Core (单测, 工具) 只跑 core:
+  const chain = core.l2a?.aspects(point) ?? [];
   const at = (i: number, x: In<P>): Promise<Out<P>> => {
     const a = chain[i];
     return a ? a.run(x, (y = x) => at(i + 1, y)) : inner(x);
@@ -162,14 +245,15 @@ export const resetAgentSession = (core: Core, x: Defaulted<typeof RESET, "versio
 /** 发到网关: core: 没有接上网关, 409。 */
 export const sendSession = (core: Core, x: In<typeof SEND>) => run(core, SEND, x, conflict(ERR_CTX_NO_GATEWAY));
 
-/** 自动接入: core 经 agent.session.send 发到目标账号的新对话 (标题 "接入 <名称>"); 没有目标就不发。 */
+/** 自动接入: core 经 agent.session.send 发到目标账号的新对话 (标题 "接入 <名称>"), 外接令牌与群密钥同一条路。 */
 export const deliverConnect = (core: Core, x: In<typeof DELIVER>) =>
-  run(core, DELIVER, x, async ({ grant: g, prompt }) => {
-    const t = g.target;
-    if (!t) return {};
-    const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: connectDeliverTitle(g.name), text: prompt });
+  run(core, DELIVER, x, async ({ uid, name, target: t, prompt }) => {
+    const out = await sendSession(core, { uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: connectDeliverTitle(name), text: prompt });
     return { ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   });
+
+/** 任务模板 (#705): core 原样给入参里的清单。 */
+export const connectTemplates = (core: Core, x: In<typeof TEMPLATES>) => run(core, TEMPLATES, x, async (y) => ({ templates: y.templates }));
 
 /** 群里 @ 派活 (P11): core: 不接, 照普通 @ 送达。 */
 export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WORK, x, async () => ({ handled: false }));
@@ -178,17 +262,42 @@ export const dispatchMention = (core: Core, x: In<typeof WORK>) => run(core, WOR
 // core: 接入时选了网关账号 (#640) 就用它; 没选交给插件 (同名匹配)
 export const sessionTarget = (core: Core, x: In<typeof TARGET>) => run(core, TARGET, x, async (y) => (y.grant.target ? { target: y.grant.target } : {}));
 
-/** 网关回复归档进群 (#641): core 不转, 由管会话的插件 (hxoa) 找到授权后发。 */
-export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) => run(core, ARCHIVE, x, async () => ({ sent: 0 }));
+/** 网关回复归档进群 (#641): core 不转群 (由管会话的插件 hxoa 找到授权后发); 是评审运行的对话就交给 agent.workflow.verdict (#769)。 */
+export const replyArchive = (core: Core, x: In<typeof ARCHIVE>) =>
+  run(core, ARCHIVE, x, async (y) => {
+    await reviewArchive(core, y);
+    return { sent: 0 };
+  });
 
-/** @ 投递状态: core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
-export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, (y) => core.ctx.status(y));
+/** @ 投递状态: id 带 agent: 的是定时巡群 (#752), core 按处理游标算 (api-agent-next pollStatus); 外接令牌 core 按令牌在不在, 接没接入, 收不收 @, 谁能 @ 与送达记录算 (CtxService.status); 插件可换说法或按自己的通道给状态。 */
+export const mentionStatus = (core: Core, x: In<typeof STATUS>) => run(core, STATUS, x, async (y) => (y.id.startsWith(MENTION_AGENT_PREFIX) ? pollStatus(core, y) : core.ctx.status(y)));
 
 /** Agent 模式 (#672): core 按接入方式推断 (协议 ctxAgentMode), 插件可按自己的通道改。 */
+/** 切点 agent.face (#711): core 是协议 agentFace (设的图 > 单独展示的产品 > 兜底)。 */
+export const resolveFace = (core: Core, x: In<typeof FACE>) => run(core, FACE, x, async (y) => agentFace(y));
+
+/** 切点 agent.face.generate: core 按令牌 id 与接入时间出一个二次元头像种子 (协议 animeSeedOf)。 */
+export const generateFace = (core: Core, x: In<typeof FACE_GEN>) => run(core, FACE_GEN, x, async (y) => ({ seed: animeSeedOf(y.grant.id, y.now) }));
+
+/** 切点 agent.grant.profile: core 只有颁发令牌的人 (创建者) 能改名字与头像; 插件可放宽 (如群主) 或收紧。 */
+export const grantProfile = (core: Core, x: In<typeof PROFILE>) => run(core, PROFILE, x, async (y) => ({ editable: y.by === y.grant.uid }));
+
+/** 桥接重置 (#811): core 由调用方给 (要渲染接入语, 在 grants-api)。 */
+export const resetBridge = (core: Core, x: In<typeof BRIDGE_RESET>, inner: (y: In<typeof BRIDGE_RESET>) => Promise<Out<typeof BRIDGE_RESET>>) => run(core, BRIDGE_RESET, x, inner);
+
 export const grantMode = (core: Core, grant: CtxGrant) => run(core, MODE, { grant }, async (y) => ({ mode: ctxAgentMode(y.grant) }));
 
 /** 桥接转发 (#672): core 见 CtxService.forward, 接了网关就以接入人身份发到 target 并记下, 否则不接。 */
 export const forwardMention = (core: Core, x: In<typeof FORWARD>) => run(core, FORWARD, x, (y) => core.ctx.forward(y));
+
+/** 补充判定 (#778): core 只认人说的, 被引用那条 @ 了它或是它发的。 */
+export const supplementMention = (core: Core, x: In<typeof SUPPLEMENT>) => run(core, SUPPLEMENT, x, async (y) => ({ supplement: y.hop === 0 && (y.ref.mentioned || y.ref.own) }));
+
+/** 新 @ 并进还在跑的上一回合 (#827): core 只认人说的, 在跑且之间没重置。 */
+export const mergeTurn = (core: Core, x: In<typeof MERGE>) => run(core, MERGE, x, async (y) => ({ merge: y.hop === 0 && y.running && !y.reset }));
+
+/** 定时巡群被 @ (#752): core 不接, 照旧等下一轮 next (这条带 mentioned); 云 Agent 插件把接了网关账号的投进它建定时任务的对话。 */
+export const deliverTrigger = (core: Core, x: In<typeof TRIGGER_DELIVER>) => run(core, TRIGGER_DELIVER, x, async () => ({ handled: false }));
 
 /** 桥接回发 (#672): core 见 CtxService.reply, 以它的身份发回原群并引用那条 @。 */
 export const replyMention = (core: Core, x: In<typeof REPLY>) => run(core, REPLY, x, (y) => core.ctx.reply(y));
@@ -196,17 +305,49 @@ export const replyMention = (core: Core, x: In<typeof REPLY>) => run(core, REPLY
 /** 桥接工作状态 (#681): core 是协议 ctxBridgeWork (没超时的转发是工作中, 刚落定的失败或超时带原因), 插件可换状态或说法。 */
 export const workMention = (core: Core, x: In<typeof BUSY>) => run(core, BUSY, x, async (y) => ctxBridgeWork(y.rows, y.now) ?? {});
 
+/** 桥接调度 (#723): core 同群在跑就放行 (话追加进正在跑的回合, 网关会并成一回合 #674); 坑满或前面有别的群排队就排队; 否则放行。 */
+export const bridgeAdmit = (core: Core, x: In<typeof ADMIT>) =>
+  run(core, ADMIT, x, async (y) => ({ admit: y.busy.includes(y.channel) || (y.busy.length < y.slots && (!y.queue.length || y.queue[0] === y.channel)) }));
+
+/** 跨群读 (#723): core 见 access.ts readGuardCore (单群令牌原样; 群主关了读本群的拦; 有任务群时要等于任务群, 或任务群的人都看得到它)。 */
+export const readGuard = (core: Core, x: In<typeof GUARD>) => run(core, GUARD, x, async (y) => readGuardCore(core, y));
+
+/** 执行记录 (#712): core 只判权限, 不许看 denied; 许看但没有管会话的插件接时说没有记录 (网关对话由云 Agent 插件取)。 */
+export const turnRecord = (core: Core, x: In<typeof RECORD>) => run(core, RECORD, x, async (y) => (y.allowed ? { items: [], note: TURN_RECORD_NONE } : { denied: true }));
+
 /** 网关连通 (#861): core 不认识网关, 给空; 云 Agent 插件按最近一次请求或 /health 探测给。 */
 export const gatewayOnline = (core: Core, x: In<typeof ONLINE>) => run(core, ONLINE, x, async () => ({}));
 
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));
 
+/** 它在本群做什么 (#779): core: 没有卡。 */
+export const workCard = (core: Core, x: In<typeof WORK_CARD>) => run(core, WORK_CARD, x, async () => ({}));
+
 /** PR 事件: core: 什么也不改。 */
 export const prEvent = (core: Core, x: In<typeof PR>) => run(core, PR, x, async () => ({ cards: 0 }));
 
 /** issue 标题: core: 不知道。 */
 export const issueRead = (core: Core, x: In<typeof ISSUE_READ>) => run(core, ISSUE_READ, x, async () => ({}));
+
+/** 注入上下文的工作区: core: 没有。 */
+export const workspaceContext = (core: Core, x: In<typeof WS_CTX>) => run(core, WS_CTX, x, async () => ({ list: [] }));
+
+/** 外接令牌的工作区列表 (#749): core: 没有; hxoa 插件按逻辑工作区与全局机器顺序填。 */
+export const agentWorkspaces = (core: Core, x: In<typeof AGENT_WS>) => run(core, AGENT_WS, x, async () => ({ workspaces: [], order: [], granted: false }));
+
+/** 工作区列表渲染成一段 (提示词 agent-workspaces, 每行 agent-workspace-line), 不替 Agent 选; 没有工作区回空串。 */
+export function workspacesText(book: PromptBook, list: readonly WsContext[]): string {
+  if (!list.length) return "";
+  const line = (w: WsContext) => say(book, "agent-workspace-line", { name: w.name, host: w.host ?? "", path: w.path ?? "", note: w.note ?? "", base: w.base ?? "", token: w.token ?? "", profile: w.profile ?? "" }).trimEnd();
+  return say(book, "agent-workspaces", { lines: list.map(line).join("\n"), count: String(list.length) }).trimEnd();
+}
+
+/** 派活会话初始化提示里的工作区一段 (#700): 补发授权颁发后才加的绑定, 只有这次新建的带登录; 外接令牌明文不在手上, 旧的解不出也不带。 */
+export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, { ...x, mint: true })).list);
+
+/** 某个 Agent 或群看到的工作区一段, 不带令牌。 */
+export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));
 
 /** 网关被拒后要不要换 IP 重试 (#861): core 由云 Agent 插件给 (换这个账号的代理, 最多 CLOUD_AGENT_ROTATE_MAX 次), 插件可收紧, 改次数或换做法。 */
 export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => run(core, RETRY, x, inner);

@@ -2,8 +2,11 @@ package com.hengxin.aioa.ui.feed
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
@@ -18,11 +21,13 @@ import com.hengxin.aioa.kit.KitTagChip
 import com.hengxin.aioa.kit.KitTone
 import com.hengxin.aioa.kit.LineChart
 import com.hengxin.aioa.kit.MiniSpark
+import com.hengxin.aioa.kit.SparkRef
 import com.hengxin.aioa.kit.PluginView
 import com.hengxin.aioa.kit.PluginViewBody
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.PvHost
 import com.hengxin.aioa.kit.color
+import com.hengxin.aioa.kit.Text as KText
 import com.hengxin.aioa.proto.FeedDeep
 import com.hengxin.aioa.proto.FeedSeries
 import com.hengxin.aioa.proto.FeedVerdict
@@ -44,6 +49,9 @@ private const val VERDICT_ICON = "lightbulb"
 
 private fun toneOf(key: String?): KitTone = KitTone.entries.firstOrNull { it.key == key } ?: KitTone.Default
 
+/** 走势线色: 判词语气色, 没有判词是主色; 卡片迷你图与过渡层大图同一种 (#727, 同 Web seriesColor)。 */
+private fun seriesTone(verdict: FeedVerdict?): KitTone = toneOf(verdict?.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary
+
 /** detail 的 JSON 文本转成插件界面; 认不出的节点跳过 (同插件界面)。 */
 fun feedDetailView(detail: String?): PluginView? = detail?.let { runCatching { PluginView(null, PvJson.nodes(JSONArray(it))) }.getOrNull() }?.takeIf { it.nodes.isNotEmpty() }
 
@@ -61,17 +69,36 @@ fun feedOpen(url: String, image: Boolean, browse: (String) -> Unit): Boolean {
 @Composable
 fun FeedVerdictTag(v: FeedVerdict) = Point(POINT_FEED_VERDICT) { KitTagChip(KitTag(v.text), toneOf(v.tone).color(Aioa.colors.textSecondary)) }
 
-/** 卡片上: 迷你走势 + 现在 / 最低 / 变化。 */
+/**
+ * 卡片上: 迷你走势 + 起止日期 + 现在 / 最低 / 最高 / 变化 (同 Web SeriesMini)。迷你走势起点空心, 最低点绿, 最后实心, 参考线 (目标价等) 虚线;
+ * 能读数 (#710): 按住或横向拖动出竖线与单行气泡 "日期 · 名称 数值 · 环比", 气泡在图顶留出的一条里, 不盖图外的字; 竖滑照常滚动, 点一下同点卡片 ([onTap]); [pinned] 固定读第几个点 (截图用)。
+ */
 @Composable
-fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Modifier) = Point(POINT_FEED_SERIES) {
+fun FeedSeriesMini(s: FeedSeries, verdict: FeedVerdict?, modifier: Modifier = Modifier, pinned: Int? = null, onTap: (() -> Unit)? = null) = Point(POINT_FEED_SERIES) {
     val st = FeedDeep.stats(s)
-    val tone = toneOf(verdict?.tone).takeIf { it != KitTone.Default } ?: KitTone.Primary
+    val stamps = remember(s) { FeedDeep.stamps(s) }
+    val n = s.values.size
+    val c = Aioa.colors
+    val tone = seriesTone(verdict)
+    // 参考线只画与最低 / 最高不重合的 (目标价一类), 同 Web
+    val refs = listOfNotNull(s.low, s.high).filter { r -> r.value != st.min && r.value != st.max }.map { r -> SparkRef(r.value.toFloat(), listOfNotNull(r.label, FeedDeep.valueText(s, r.value)).joinToString(" ")) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        MiniSpark(s.values.map { it.toFloat() }, tone.color(), Modifier.fillMaxWidth(), height = SPARK_H, plain = true)
+        MiniSpark(
+            s.values.map { it.toFloat() }, tone.color(), Modifier.fillMaxWidth(), height = SPARK_H, plain = true,
+            tip = { i -> FeedDeep.pointTip(s, i, stamps?.getOrNull(i)) }, pinned = pinned, onTap = onTap, refs = refs, lowAt = st.minAt,
+        )
+        stamps?.let { ts ->
+            Row(Modifier.fillMaxWidth()) {
+                KText(FeedDeep.pointName(n, 0, ts.first()), c.textSecondary, 11)
+                Spacer(Modifier.weight(1f))
+                KText(FeedDeep.pointName(n, n - 1, ts.last()), c.textSecondary, 11)
+            }
+        }
         KitFacts(
             listOf(
                 KitFact(s.label ?: "现在", FeedDeep.valueText(s, st.last)),
-                KitFact(LOW, FeedDeep.valueText(s, st.min)),
+                KitFact(LOW, FeedDeep.valueText(s, st.min), KitTone.Success),
+                KitFact(HIGH, FeedDeep.valueText(s, st.max)),
                 KitFact("变化", FeedDeep.pct(st.change), toneOf(FeedDeep.changeTone(st.change))),
             ),
         )
@@ -84,14 +111,14 @@ fun FeedDetailView(series: FeedSeries?, verdict: FeedVerdict?, detail: PluginVie
     Point(POINT_FEED_DETAIL) {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             verdict?.note?.let { KitNotice(it, toneOf(verdict.tone), title = "建议: ${verdict.text}", icon = VERDICT_ICON) }
-            series?.let { s -> SeriesBlock(s) }
+            series?.let { s -> SeriesBlock(s, verdict) }
             detail?.let { PluginViewBody(it, host) }
         }
     }
 }
 
 @Composable
-private fun SeriesBlock(s: FeedSeries) {
+private fun SeriesBlock(s: FeedSeries, verdict: FeedVerdict?) {
     val st = FeedDeep.stats(s)
     val stamps = FeedDeep.stamps(s)
     val at = { i: Int -> stamps?.getOrNull(i)?.let { " $it" }.orEmpty() }
@@ -110,12 +137,13 @@ private fun SeriesBlock(s: FeedSeries) {
         s.high?.let { ChartRef(it.value.toFloat(), it.label ?: HIGH, KitTone.Danger.color()) },
     )
     LineChart(
-        s.values.mapIndexed { i, v -> com.hengxin.aioa.kit.Point(stamps?.get(i) ?: "${i + 1}", v.toFloat()) },
+        s.values.mapIndexed { i, v -> com.hengxin.aioa.kit.Point(FeedDeep.pointName(s.values.size, i, stamps?.getOrNull(i)), v.toFloat()) },
         NO_UNIT,
         height = CHART_H,
         refs = refs,
         yFormat = text,
         nice = true,
         endLabel = FeedDeep.valueText(s, st.last),
+        color = seriesTone(verdict).color(),
     )
 }
