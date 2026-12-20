@@ -107,6 +107,8 @@ export type CtxGrant = {
   task?: string;
   // 接入时选了同时接入工作区 (#612, #749): 有它才给 hxoa 登录, 不从关联的连接令牌数推
   workspace?: boolean;
+  // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
+  released?: { by: string; at: number; topic: number };
 };
 // projectId 由服务端自动接入时写入 (#645): 接入说明发到的那个对话, 之后派活进同一个对话
 export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };

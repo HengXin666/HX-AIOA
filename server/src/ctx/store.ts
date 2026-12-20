@@ -268,6 +268,16 @@ export class CtxStore {
     this.sql.exec("DELETE FROM ctx_session WHERE gid = ?", g.id);
   }
 
+  /** 回到群里 (#881): 清掉它在各群记下的上游对话, 下一次 @ 新开。 */
+  dropSessions(gid: string): void {
+    this.sql.exec("DELETE FROM ctx_session WHERE gid = ?", gid);
+  }
+
+  /** 范围是这个群 (含群里某个议题) 的令牌 (#881 连带删除)。 */
+  roomGrants(room: string): CtxGrant[] {
+    return this.sql.exec<BodyRow>("SELECT body FROM ctx_grant WHERE json_extract(body, '$.scope.kind') = 'room' AND json_extract(body, '$.scope.channel') = ?", room).toArray().map((r) => JSON.parse(r.body) as CtxGrant);
+  }
+
   update(g: CtxGrant): void {
     this.sql.exec("UPDATE ctx_grant SET body = ? WHERE id = ?", JSON.stringify(g), g.id);
   }
