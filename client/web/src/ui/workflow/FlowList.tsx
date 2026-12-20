@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, Workflow } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useChats } from "../../app/hooks";
-import { nav } from "../../app/router";
+import { link, nav } from "../../app/router";
 import { chats, titleOf } from "../../core/chats";
 import { createFlow, listFlows } from "../../core/flows";
 import { KitError, KitLoading, KitNameDialog, KitOverlay, KitQuiet, KitRow, KitRowGroup, kitToast } from "../kit";
@@ -22,7 +22,7 @@ function Row({ f, showRoom }: { f: FlowItem; showRoom: boolean }) {
   const meta = chats.meta(f.channel);
   const sub = [showRoom ? (meta ? titleOf(meta) : f.channel) : "", f.trigger === "keyword" ? `说「${f.keyword ?? ""}」触发` : TRIGGER_TEXT.manual, f.last ? `最近 ${when(f.last.at)} ${RUN_TEXT[f.last.state]}` : "还没运行过"].filter(Boolean).join(" · ");
   const badges = f.last && f.last.state !== "done" ? [{ text: RUN_TEXT[f.last.state], tone: f.last.state === "failed" ? ("danger" as const) : ("primary" as const) }] : [];
-  return <KitRow title={f.name} sub={sub} media={<Workflow />} icon badges={badges} value={<Badge variant={f.enabled ? "default" : "outline"}>{f.enabled ? "开着" : "关着"}</Badge>} onOpen={() => open(f.id)} />;
+  return <KitRow title={f.name} sub={sub} media={<Workflow />} icon badges={badges} value={<Badge variant={f.enabled ? "default" : "outline"}>{f.enabled ? "开着" : "关着"}</Badge>} href={link("me", "workflows", f.id)} />;
 }
 
 /** 新建并选群 (设置里): 名字 + 群, 群只列我在的群。 */

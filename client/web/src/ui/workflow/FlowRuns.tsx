@@ -2,7 +2,7 @@ import { flowRunOpen, type FlowRun } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { useState } from "react";
-import { nav } from "../../app/router";
+import { link } from "../../app/router";
 import { actRun } from "../../core/flows";
 import { KitOverlay, KitQuiet, KitRow, KitRowGroup, kitToast } from "../kit";
 import { FLOW_POINT, RUN_BADGE, RUN_TEXT, STEP_TEXT, TRIGGER_TEXT, took, when } from "./flow-model";
@@ -19,7 +19,7 @@ function Run({ r, canEdit, onChange }: { r: FlowRun; canEdit: boolean; onChange:
       (e: unknown) => (setBusy(false), kitToast.error(e instanceof Error ? e.message : String(e))),
     );
   };
-  const jump = (seq?: number) => (seq ? () => nav("chat", r.channel, String(seq)) : undefined);
+  const jump = (seq?: number) => (seq ? link("chat", r.channel, String(seq)) : undefined);
   return (
     <section className="flex flex-col gap-2" data-testid="flow-run">
       <div className="flex items-center gap-2">
@@ -49,7 +49,7 @@ function Run({ r, canEdit, onChange }: { r: FlowRun; canEdit: boolean; onChange:
             sub={[s.output ? s.output.replace(/\s+/g, " ").slice(0, OUTPUT_SHOWN) : "", s.note ?? ""].filter(Boolean).join(" · ") || undefined}
             value={<span className="text-xs text-muted-foreground tabular-nums">{took(s.at, s.end)}</span>}
             badges={[{ text: STEP_TEXT[s.state], tone: s.state === "failed" ? "danger" : s.state === "done" ? "success" : "primary" }]}
-            onOpen={jump(s.seq)}
+            href={jump(s.seq)}
             arrow={!!s.seq}
           />
         ))}
