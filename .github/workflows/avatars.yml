@@ -21,9 +21,10 @@ jobs:
         with:
           node-version: "22"
           cache: pnpm
-      - run: node --experimental-strip-types tools/check-avatars.ts --self-test
-      - run: node --experimental-strip-types tools/check-avatars.ts
-      # Web 头像件: 没图时是吉祥物图, 不写字, 与安卓同一个哈希
+      # 发送者图形表核对 (#859) 要从协议包读表, 先装依赖
       - run: pnpm install --frozen-lockfile
+      - run: node --import tsx tools/check-avatars.ts --self-test
+      - run: node --import tsx tools/check-avatars.ts
+      # Web 头像件: 没图时是吉祥物图, 不写字, 与安卓同一个哈希
       - run: node --import tsx src/ui/kit/avatar.check.tsx
         working-directory: client/web
