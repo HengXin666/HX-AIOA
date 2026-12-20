@@ -106,7 +106,7 @@ fun botTargets(bots: List<CtxChatBot>, topic: Long? = null): List<MentionTarget>
     }
 
 /** 群顶的一行, 列全部, 不只我能 @ 的 (同 Web bot-presence.ts)。 */
-fun readersLine(bots: List<CtxChatBot>): String? = com.hengxin.aioa.proto.AgentKinds.readersLine(bots.filter { it.joined }.map { Triple(it.name, it.kind, it.issuer.name) })
+fun readersLine(bots: List<CtxChatBot>): String? = bots.filter { it.joined }.let { on -> com.hengxin.aioa.proto.AgentKinds.readersLine(on.map { Triple(it.name, it.kind, it.issuer.name) }, on.map { it.topic }) }
 
 /**
  * 成员栏里的 Agent (#661, 同 Web RailAgents): 群里全部, 与 @ 候选同一批: 定时巡群在前 (按名字认在听), 再是外接令牌 (没接入的只给接入人);

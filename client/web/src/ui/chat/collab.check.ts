@@ -51,6 +51,7 @@ ok(JSON.stringify(workRail([busy, { id: "ctx:ctx_xm01", name: "小明的助手" 
 ok(typingLine([busy, { id: "ctx:ctx_f", name: "坏的", work: { state: "failed", reason: "网关没送到" } }, { id: "user:u_xh", name: "小红" }], 0, true) === "坏的 出错: 网关没送到 · 小红 正在输入", "有轨时状态行不重复工作中");
 ok(readersLine(MOCK_BOTS) === "小明的助手 (本地 Agent, 小明 接入), 小红的 Codex (本地 Agent, 小红 接入) 在读", "在读列全部本地 Agent, 带接入人 (#711 同安卓)");
 ok(readersLine([]) === "" && readersLine(undefined) === "", "没有机器人不写");
+ok(readersLine([{ ...MOCK_BOTS[0]!, topic: 3 }]) === "小明的助手 (议题 #3, 本地 Agent, 小明 接入) 在读", "议题范围的写出议题号 (#844)");
 
 // @ 选择器分组
 const u = (id: string, name: string): Candidate => ({ id, name, kind: "user" });

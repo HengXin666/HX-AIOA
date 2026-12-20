@@ -16,8 +16,9 @@ export function typingLine(typing: readonly PresenceEntry[], now = Date.now(), r
 /** 工作轨的行 (#712): 工作中的 Agent, 文字是上游此刻在做什么 (协议 agentWorkRail)。 */
 export const workRail = (typing: readonly PresenceEntry[], now = Date.now()) => agentWorkRail(typing.filter(isBot), now);
 
-/** 页头次行: 列全部在读的机器人 (不只我能 @ 的), 名字与颁发者都用服务端给的。 */
+/** 页头次行: 列全部在读的机器人 (不只我能 @ 的), 名字与颁发者都用服务端给的; 议题范围的 (#844) 括号里先写 "议题 #N"。 */
 export function readersLine(bots: readonly CtxChatBot[] | undefined): string {
   if (!bots?.length) return "";
-  return `${bots.map((b) => `${b.name} (${botLabel(b)}, ${b.issuer.name} 接入)`).join(", ")} 在读`;
+  const where = (b: CtxChatBot) => (b.topic === undefined ? "" : `议题 #${b.topic}, `);
+  return `${bots.map((b) => `${b.name} (${where(b)}${botLabel(b)}, ${b.issuer.name} 接入)`).join(", ")} 在读`;
 }
