@@ -41,6 +41,8 @@ ICONS = [
     "thumbs-down",
     # 功能图标表 (#846, 协议 FN_ICON): 工作区, 插件空间, 服务器看板, fork, 群的 Git 项目, 回复
     "folder-git-2", "layout-grid", "chart-column", "git-fork", "book-marked", "message-square-reply",
+    # 系统发送者按来源的图形 (#859, 协议 sender-look.ts SENDER_GLYPH; 待办 / GitHub / Agent 用上面 FN_ICON 的)
+    "compass", "share-2", "stamp", "file-code", "webhook",
 ]
 # 借用别的图标路径的名字 (品牌图标 Lucide 已移除, github 改为下面自绘)
 ALIASES: dict[str, str] = {}
@@ -100,8 +102,8 @@ def main() -> int:
         "// 由 tools/gen_icons.py 生成, 请勿手改。图标来自 Lucide (ISC 许可)。",
         "package com.hengxin.aioa.kit",
         "",
-        "/** 图标名到 SVG 路径的映射, 由 [Icons] 转成 ImageVector。 */",
-        "internal object LucidePaths {",
+        "/** 图标名到 SVG 路径的映射, 由 [Icons] 转成 ImageVector; 只有字符串, :link 进程画通知头像也读它 (不加载 Compose 类)。 */",
+        "object LucidePaths {",
         "    val all: Map<String, List<String>> = mapOf(",
     ]
     bodies = {}

@@ -14,40 +14,40 @@ import androidx.core.graphics.drawable.IconCompat
 import com.hengxin.aioa.data.AvatarFiles
 import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.UserFaces
+import com.hengxin.aioa.kit.LucidePaths
+import com.hengxin.aioa.kit.ThemeDarkArgb
 import com.hengxin.aioa.proto.FaceFill
+import com.hengxin.aioa.proto.SenderLook
 import java.io.File
 
 /**
  * 通知里的圆形头像 (#151), 运行在 :link 进程: 头像 id 查 [AvatarIndex], 图片读共用的磁盘缓存 [AvatarFiles];
- * 本地没有就先画与 KitAvatar 同一个中性图形 (#462: 群号画群图形, 其余画人形; 用 Canvas 画, 不碰 Compose), 不配吉祥物, 不画首字;
+ * 本地没有就先画与 KitAvatar 同一个图形 (#462 #859: 群号画群图形, 系统发送者与 "系统通知" 群按 [SenderLook] 画来源图形, 其余画人形;
+ * 路径取 kit [LucidePaths], 颜色取默认深色主题令牌 [ThemeDarkArgb], 都是常量与字符串, 用 Canvas 画, 不碰 Compose), 不配吉祥物, 不画首字;
  * 缺图的真人由 [fill] 在后台补上 (#468), 通知层再静默重发。
  */
 object NotifyFaces {
     private const val SIDE = 128
     private const val MEM_ITEMS = 32
     private const val GLYPH_PREFIX = "glyph:"
-    // 与 kit KitAvatar 的 FACE_GLYPH ("user") / PlaceKind.GROUP ("messages-square") 同形, lucide 24 格线稿 (LucideIcons.kt)
-    private val FACE_PATHS = listOf("M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", "M8.0 7.0a4.0 4.0 0 1 0 8.0 0a4.0 4.0 0 1 0 -8.0 0")
-    private val GROUP_PATHS = listOf(
-        "M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z",
-        "M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1",
-    )
+    // 与 kit PlaceKind.GROUP 同值 (协议 PLACE_GLYPH.group)
+    private const val GROUP_GLYPH = "messages-square"
     private const val VIEWPORT = 24f
     private const val GLYPH_RATIO = 0.5f
     private const val STROKE = 2f
-    // 通知栏里没有壁纸可透: 琉璃圆取深色底 + 主字色, 与暗色主题的薄涂观感一致
-    private const val GLYPH_BG = 0xFF2A2D35.toInt()
-    private const val GLYPH_INK = 0xFFE8EAF0.toInt()
     // 服务端分配的数字群号 (协议 isGroupId, 与 ui/chat/Avatars.kt groupPlace 同)
     private val GROUP_ID = Regex("^[1-9]\\d{0,14}$")
     private val mem = LruCache<String, Bitmap>(MEM_ITEMS)
 
-    /** 群或单聊会话的头像: 群资料头像 > 同名来源的发送者头像 > 群图形 / 人形。 */
-    fun group(context: Context, key: String): IconCompat =
-        IconCompat.createWithBitmap(bitmap(context, AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key), GROUP_ID.matches(key)))
+    /** 群或单聊会话的头像: 群资料头像 > 同名来源的发送者头像 > 群图形 / 会话图形 / 人形。 */
+    fun group(context: Context, key: String): IconCompat {
+        val glyph = if (GROUP_ID.matches(key)) GROUP_GLYPH else SenderLook.of(LucidePaths.all::containsKey, channel = key).glyph
+        return IconCompat.createWithBitmap(bitmap(context, AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key), glyph))
+    }
 
+    /** 发送者头像: 主人设的图 / 账号头像 > 来源图形 (系统发送者) > 人形; 通知里不知道是不是 Agent, 不认品牌。 */
     fun sender(context: Context, sid: String?): IconCompat =
-        IconCompat.createWithBitmap(bitmap(context, sid?.let { AvatarIndex.sender(context, it) }, false))
+        IconCompat.createWithBitmap(bitmap(context, sid?.let { AvatarIndex.sender(context, it) }, SenderLook.of(LucidePaths.all::containsKey, sid = sid).glyph))
 
     /** 头像 id 用来判断会话快捷方式要不要重推。 */
     fun groupAvatarId(context: Context, key: String): String? = AvatarIndex.group(context, key) ?: AvatarIndex.sender(context, key)
@@ -62,10 +62,11 @@ object NotifyFaces {
         return FaceFill.repost(missing) { has(context, it) }
     }
 
-    private fun bitmap(context: Context, id: String?, group: Boolean): Bitmap {
+    private fun bitmap(context: Context, id: String?, want: String?): Bitmap {
         id?.let { i -> (mem.get(i) ?: decode(context, i)?.also { mem.put(i, it) })?.let { return it } }
-        val k = GLYPH_PREFIX + group
-        return mem.get(k) ?: glyph(group).also { mem.put(k, it) }
+        val name = want?.takeIf { it in LucidePaths.all } ?: SenderLook.FACE_GLYPH
+        val k = GLYPH_PREFIX + name
+        return mem.get(k) ?: glyph(name).also { mem.put(k, it) }
     }
 
     private fun decode(context: Context, id: String): Bitmap? = runCatching {
@@ -92,11 +93,11 @@ object NotifyFaces {
         return out
     }
 
-    // 圆底 + 居中线稿, 占边长一半 (同 KitAvatar GLYPH_RATIO)
-    private fun glyph(group: Boolean): Bitmap {
+    // 圆底 + 居中线稿, 占边长一半 (同 KitAvatar GLYPH_RATIO); 通知栏没有壁纸可透, 琉璃圆取深色主题的 muted 底 + 主字色
+    private fun glyph(name: String): Bitmap {
         val out = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        canvas.drawCircle(SIDE / 2f, SIDE / 2f, SIDE / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GLYPH_BG })
+        canvas.drawCircle(SIDE / 2f, SIDE / 2f, SIDE / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ThemeDarkArgb.MUTED })
         val off = SIDE * (1 - GLYPH_RATIO) / 2f
         canvas.translate(off, off)
         canvas.scale(SIDE * GLYPH_RATIO / VIEWPORT, SIDE * GLYPH_RATIO / VIEWPORT)
@@ -105,9 +106,9 @@ object NotifyFaces {
             strokeWidth = STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            color = GLYPH_INK
+            color = ThemeDarkArgb.TEXT
         }
-        (if (group) GROUP_PATHS else FACE_PATHS).forEach { canvas.drawPath(PathParser.createPathFromPathData(it), ink) }
+        LucidePaths.all[name].orEmpty().forEach { canvas.drawPath(PathParser.createPathFromPathData(it), ink) }
         return out
     }
 

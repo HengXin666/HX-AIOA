@@ -3,6 +3,8 @@ package com.hengxin.aioa.ui.chat
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.PlaceKind
+import com.hengxin.aioa.kit.Icons
+import com.hengxin.aioa.proto.SenderLook
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -131,7 +133,7 @@ fun rememberPlaceFace(kind: PlaceKind, avatar: String?): Face {
 
 /**
  * 群, 单聊或来源会话的头像 (#147, #256, #394): 一律圆形。群资料 avatar (单聊由服务端填对方头像) > 同名来源的发送者头像;
- * 都没有时: Agent 认得出品牌画品牌头像, 群 (数字群号) 画群图形, 其余 (认不出的 Agent, 系统来源, 没照片的人) 画中性人形 (#462); 不写首字, 不按哈希配吉祥物。
+ * 都没有时: Agent 认得出品牌画品牌头像, 群 (数字群号) 画群图形, "系统通知" 群画铃铛 (#859, [SenderLook]), 其余 (认不出的 Agent, 没照片的人) 画中性人形 (#462); 不写首字, 不按哈希配吉祥物。
  */
 @Composable
 fun GroupAvatar(key: String, meta: ChatMeta?, size: Dp, modifier: Modifier = Modifier) {
@@ -153,7 +155,8 @@ fun rememberGroupFace(key: String, meta: ChatMeta?): Face {
         agent -> Face.Agent(brandOf(meta?.title, key, meta?.peer), bmp)
         // 单聊的会话头像是服务端填的对方账号头像
         meta?.isDm == true -> Face.Person(bmp)
-        else -> Face.Other(bmp)
+        // "系统通知" 群等按切点 ui.sender.face 的会话图形 (#859)
+        else -> lookFace(SenderLook.of(Icons.names::contains, channel = key), null, bmp)
     }
     return face
 }

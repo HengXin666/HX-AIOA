@@ -23,7 +23,7 @@ export async function ghExpiryCheck(core: Core, gh: GhService, storage: DurableO
   const text = `GitHub 授权 (${a.login}) 已被 GitHub 拒绝 (过期或撤销), 不能自动续期。请在 App 的 GitHub 授权插件里重新授权。`;
   const input = messageInput({ text });
   if (typeof input === "string") return;
-  await systemNotice(core, input, { id: "system:gh-auth", name: "GitHub 授权", icon: "github" });
+  await systemNotice(core, input, { id: "system:gh-auth", name: "GitHub 授权", icon: "key-round" });
   // 发成功才记, 发失败下次 cron 再提醒
   await storage.put(KEY_GH_NOTICE, a.expires);
 }

@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.hengxin.aioa.kit.Text as KitText
@@ -36,6 +33,9 @@ import com.hengxin.aioa.kit.AgentBrand
 import com.hengxin.aioa.kit.brandOf
 import com.hengxin.aioa.kit.Face
 import com.hengxin.aioa.kit.KitAvatar
+import com.hengxin.aioa.kit.Icons
+import com.hengxin.aioa.proto.SenderLook
+import androidx.compose.ui.graphics.ImageBitmap
 import com.hengxin.aioa.data.AvatarIndex
 import com.hengxin.aioa.data.UserFaces
 import com.hengxin.aioa.data.Me
@@ -71,6 +71,9 @@ object Senders {
 
     fun aliasOf(sid: String?): String? = sid?.let { metas[it]?.alias }
 
+    /** 登记表里的来源图形 (服务端最新的), 消息上的是发出时的。 */
+    fun iconOf(sid: String?): String? = sid?.let { metas[it]?.icon }
+
     fun all(): Set<String> = metas.values.mapNotNull { it.avatar }.toSet()
 
     fun apply(body: JSONObject?) {
@@ -95,10 +98,10 @@ object Senders {
 /** 消息头像统一尺寸 (#127): 气泡, 收藏, 横幅都用它, 主人设的图片在这个尺寸下也看得清。 */
 val MESSAGE_AVATAR = 40.dp
 
-/** 消息里的发送者头像: 主人设的图片 > 账号头像 > Agent 品牌 > 中性人形。 */
+/** 消息里的发送者头像: 主人设的图片 > 账号头像 > Agent 品牌 > 来源图形 > 中性人形。 */
 @Composable
 fun SenderAvatar(msg: ServerFrame.Msg, size: Dp, modifier: Modifier = Modifier, avatar: String? = null) =
-    SenderFace(msg.sid, Names.of(msg), size, modifier, avatar)
+    SenderFace(msg.sid, Names.of(msg), size, modifier, avatar, icon = msg.srcIcon, type = msg.srcType)
 
 /**
  * 画一个人的唯一入口 (#469): 只给 uid, 头像按账号取: 调用方手上的 (成员页) > 自己读 [Me.face], 别人读打开群时记下的 [AvatarIndex], 没记下的按批问服务端 [UserFaces] > 中性人形。
@@ -119,30 +122,38 @@ fun PersonFace(uid: String, name: String, size: Dp, modifier: Modifier = Modifie
 }
 
 /**
- * 发送者头像 (#462, 两端同源): 真人 (user:<uid>) 交给 [PersonFace]; Agent 与系统来源是主人设的图 > 调用方给的 > Agent 品牌 > 中性人形。
- * agent 为云 Agent: 有图片用圆角方块 (只有真人照片是圆的)。
+ * 发送者头像 (#462 #859, 两端同源): 真人 (user:<uid>) 交给 [PersonFace]; Agent 与系统来源经切点 ui.sender.face 的 [SenderLook]:
+ * 主人设的图 > 调用方给的 > Agent 品牌 > 来源图形 (icon / type 是消息上的) > 中性人形; 一律圆形 (含 Agent 的图)。
  */
 @Composable
-fun SenderFace(sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid), brand: AgentBrand? = brandOf(name, sid), seed: String? = null) {
+fun SenderFace(
+    sid: String?, name: String, size: Dp, modifier: Modifier = Modifier, avatar: String? = null, agent: Boolean = Names.isAgent(sid), brand: AgentBrand? = brandOf(name, sid), seed: String? = null,
+    icon: String? = null, type: String? = null,
+) {
     val uid = sid?.takeIf { !agent && it.startsWith(MentionOps.USER_PREFIX) }?.removePrefix(MentionOps.USER_PREFIX)
     if (uid != null) PersonFace(uid, name, size, modifier, avatar)
-    else SourceFace(sid, name, size, modifier, avatar, agent, brand, seed)
+    else SourceFace(sid, name, size, modifier, avatar, agent, brand, seed, icon, type)
+}
+
+/** [SenderLook] 的结果转成 Face: 来源图形画琉璃圆, 品牌画品牌, 认不出品牌的 Agent 交给 KitAvatar 按 seed 画二次元兜底 (#757), 认不出的来源画人形; bmp 是已取到的图。 */
+fun lookFace(look: SenderLook.Look, brand: AgentBrand?, bmp: ImageBitmap?): Face = when (look.kind) {
+    SenderLook.AGENT -> Face.Agent(brand, bmp)
+    SenderLook.SYSTEM -> Face.System(look.glyph ?: SenderLook.FACE_GLYPH, bmp)
+    else -> Face.Other(bmp)
 }
 
 @Composable
-private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier, avatar: String?, agent: Boolean, brand: AgentBrand?, seed: String?) {
+private fun SourceFace(sid: String?, name: String, size: Dp, modifier: Modifier, avatar: String?, agent: Boolean, brand: AgentBrand?, seed: String?, icon: String?, type: String?) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val known = Senders.avatarOf(sid) ?: avatar
     val img by androidx.compose.runtime.produceState(known?.let { Avatars.cached(it) }, known, sid) {
         val id = known ?: sid?.takeIf { !agent }?.let { withContext(Dispatchers.IO) { AvatarIndex.sender(context, it) } }
         value = id?.let { Avatars.load(context, it) }
     }
-    val bmp = img
-    if (bmp != null && agent) androidx.compose.foundation.Image(bmp, name, modifier.size(size).clip(RoundedCornerShape(size * AGENT_RATIO)), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-    else KitAvatar(seed ?: sid ?: name, size, if (agent) Face.Agent(brand, bmp) else Face.Other(bmp), modifier)
+    // 品牌只认 Agent: 系统来源的名字撞上品牌词 (如 "GitHub 同步") 也画来源图形; Agent 的图也是圆形 (#859)
+    val look = SenderLook.of(Icons.names::contains, sid, Senders.iconOf(sid) ?: icon, type, brand = brand?.takeIf { agent }?.name, agent = agent, seed = seed)
+    KitAvatar(look.seed ?: sid ?: name, size, face = lookFace(look, brand?.takeIf { agent }, img), modifier = modifier)
 }
-
-private const val AGENT_RATIO = 0.3f
 
 /** 头像 id 的位图: 先给缓存, 没有就后台读 (本地文件或下载); id 为空给 null。 */
 @Composable

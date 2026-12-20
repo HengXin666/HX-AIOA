@@ -91,8 +91,14 @@ fun kitClampCover(offset: Offset, image: IntSize, scale: Float, frame: Size): Of
 
 /** 取景框在原图坐标里的矩形 (限在图内)。 */
 fun kitCropRect(image: IntSize, scale: Float, offset: Offset, frame: Size): IntRect {
-    val w = (frame.width / scale).roundToInt().coerceIn(1, image.width)
-    val h = (frame.height / scale).roundToInt().coerceIn(1, image.height)
+    // 先定宽再按框的比例推高: 宽高各自取整与夹取会出 401x400 这种不方的头像
+    val ratio = frame.height / frame.width.coerceAtLeast(1f)
+    var w = (frame.width / scale).roundToInt().coerceIn(1, image.width)
+    var h = (w * ratio).roundToInt().coerceAtLeast(1)
+    if (h > image.height) {
+        h = image.height
+        w = (h / ratio).roundToInt().coerceIn(1, image.width)
+    }
     val left = (image.width / 2f - offset.x / scale - w / 2f).roundToInt().coerceIn(0, image.width - w)
     val top = (image.height / 2f - offset.y / scale - h / 2f).roundToInt().coerceIn(0, image.height - h)
     return IntRect(left, top, left + w, top + h)

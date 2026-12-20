@@ -326,7 +326,7 @@ class MessageDb private constructor(private val app: Context) :
                     val feed = x?.optJSONObject(X_FEED)?.toString()
                     val mentions = x?.optJSONArray(X_MENTIONS)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
                     val bundle = com.hengxin.aioa.proto.Bundle.parse(x?.optJSONObject(X_BUNDLE))
-                    add(ServerFrame.Msg(c.getLong(seq), c.getLong(ts), srcV, c.getString(text), c.getString(cid), g, reply, fwd, html, c.getString(id), del, file = file, mine = isMine, sid = c.getString(sid), feed = feed, mentions = mentions, bundle = bundle, nav = x?.optString(X_NAV)?.ifEmpty { null }, acts = x?.optJSONArray(X_ACTS)?.toString(), agentKind = x?.optString(X_KIND)?.ifEmpty { null }, progress = x?.optJSONObject(X_PROGRESS)?.toString(), card = x?.optJSONObject(X_CARD)?.toString(), topic = x?.optLong(X_TOPIC_IN)?.takeIf { it > 0 }, topicCard = x?.optJSONObject(X_TOPIC)?.toString(), topicEnd = x?.optBoolean(X_TOPIC_END) == true))
+                    add(ServerFrame.Msg(c.getLong(seq), c.getLong(ts), srcV, c.getString(text), c.getString(cid), g, reply, fwd, html, c.getString(id), del, file = file, mine = isMine, sid = c.getString(sid), feed = feed, mentions = mentions, bundle = bundle, nav = x?.optString(X_NAV)?.ifEmpty { null }, acts = x?.optJSONArray(X_ACTS)?.toString(), agentKind = x?.optString(X_KIND)?.ifEmpty { null }, progress = x?.optJSONObject(X_PROGRESS)?.toString(), card = x?.optJSONObject(X_CARD)?.toString(), topic = x?.optLong(X_TOPIC_IN)?.takeIf { it > 0 }, topicCard = x?.optJSONObject(X_TOPIC)?.toString(), topicEnd = x?.optBoolean(X_TOPIC_END) == true, srcIcon = x?.optString(X_ICON)?.ifEmpty { null }, srcType = x?.optString(X_TYPE)?.ifEmpty { null }))
                 }
             }
         }
@@ -362,13 +362,15 @@ class MessageDb private constructor(private val app: Context) :
         private const val X_TOPIC_IN = "topicIn"
         private const val X_TOPIC = "topic"
         private const val X_TOPIC_END = "topicEnd"
+        private const val X_ICON = "icon"
+        private const val X_TYPE = "type"
         // 群流里的未读与提醒不算发进议题的消息 (#833, 议题内页自己看)
         private const val NOT_IN_TOPIC = "(extra IS NULL OR extra NOT LIKE '%\"$X_TOPIC_IN\":%')"
         private const val STREAM = "$LIVE AND $NOT_IN_TOPIC"
 
         // 引用与转发的快照存成一列 JSON, 没有就是 null
         private fun extraOf(m: ServerFrame.Msg): String? {
-            if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null && m.agentKind == null && m.progress == null && m.card == null && m.topic == null && m.topicCard == null) return null
+            if (m.reply == null && m.fwd == null && m.html == null && m.deleted == null && m.file == null && m.feed == null && m.mentions.isEmpty() && m.bundle == null && m.nav == null && m.agentKind == null && m.progress == null && m.card == null && m.topic == null && m.topicCard == null && m.srcIcon == null && m.srcType == null) return null
             val o = JSONObject()
             m.reply?.let { o.put(X_REPLY, JSONObject().put(C_SEQ, it.seq).put(C_SRC, it.src).put(C_TEXT, it.text)) }
             m.fwd?.let { o.put(X_FWD, JSONObject().put(C_SRC, it.src).put(C_TS, it.ts)) }
@@ -386,6 +388,8 @@ class MessageDb private constructor(private val app: Context) :
             m.topic?.let { o.put(X_TOPIC_IN, it) }
             m.topicCard?.let { runCatching { o.put(X_TOPIC, JSONObject(it)) } }
             if (m.topicEnd) o.put(X_TOPIC_END, true)
+            m.srcIcon?.let { o.put(X_ICON, it) }
+            m.srcType?.let { o.put(X_TYPE, it) }
             return o.toString()
         }
         private const val T_MSG = "msg"

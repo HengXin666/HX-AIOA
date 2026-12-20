@@ -10,7 +10,7 @@ import type { Core, Principal } from "./core";
 import { sayPart } from "./prompts/book";
 
 // 指令更新通知: 服务端以 "指令更新" 身份发到 Agent 所在的群, 不响铃
-const NOTICE_SOURCE = { id: "system:guide", name: "指令更新", icon: "refresh-cw" };
+const NOTICE_SOURCE = { id: "system:guide", name: "指令更新", icon: "compass" };
 const NOTICE_ROUTE: RouteInfo = { action: "silent", channels: ["ws"], reason: "指令更新" };
 const SWITCHING = 101;
 // 这些接口改的东西会进专属指令 (群资料, Agent, 插件, GitHub 授权, 提示词覆盖)
