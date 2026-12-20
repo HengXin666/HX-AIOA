@@ -30,7 +30,8 @@ export async function topics(c: CtxReq): Promise<Response> {
   const rd = await guardedReader(c);
   if (!rd.sees(room)) throw roomDenied();
   noteRead(rd, room, WHAT_TOPIC);
-  const r = await listTopics(c.core, room, ctxSourceId(c.grant.id), c.url.searchParams.get(TOPIC_Q.all) === "1");
+  const me = ctxSourceId(c.grant.id);
+  const r = await listTopics(c.core, room, me, c.url.searchParams.get(TOPIC_Q.all) === "1", me);
   if (outOf(c.url).format === "json") return json(r);
   return textRes([...r.topics.map(topicLine), ...(r.hidden ? [HIDDEN_HINT(r.hidden)] : [])].join("\n"));
 }
@@ -49,7 +50,7 @@ export async function topicRead(c: CtxReq): Promise<Response> {
   noteRead(rd, t.room, WHAT_TOPIC);
   const sp = c.url.searchParams;
   const before = clampInt(sp.get(TOPIC_Q.before), Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER) || Number.MAX_SAFE_INTEGER;
-  const p = topicPage(c.core, t, before, clampInt(sp.get(TOPIC_Q.limit), TOPIC_PAGE_DEFAULT, TOPIC_PAGE_MAX) || TOPIC_PAGE_DEFAULT);
+  const p = topicPage(c.core, t, before, clampInt(sp.get(TOPIC_Q.limit), TOPIC_PAGE_DEFAULT, TOPIC_PAGE_MAX) || TOPIC_PAGE_DEFAULT, ctxSourceId(c.grant.id));
   const out = outOf(c.url);
   const res = rd.page(rd.all(p.messages), out, { topic: p.topic });
   if (out.format === "json") return res;

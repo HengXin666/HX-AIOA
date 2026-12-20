@@ -12,6 +12,9 @@ export type TopicLink = { kind: TopicLinkKind; url: string; title?: string };
 export type TopicCard = { goal: string; now?: string; story?: string; conclusion?: string; refs: number[] };
 // by: 开议题的人 (账号 id 或 Agent 来源 id); at: 开的时间; last: 最近动静 (议题里最新一条消息或改卡); count: 议题里几条消息 (含收进来的)
 // collected: 开议题时从群流收进来的消息 seq, 群流里折进议题卡, 不删; closedBy: 结论消息的 seq
+// people: 参与者 (开议题的人, 收进来与发进来的消息的发送者), 按第一次出现排, 读时现算, 最多 TOPIC_PEOPLE_MAX 个, 其余计入 peopleMore
+// mine: 只在外接令牌读时给, 议题里有消息 @ 了这个令牌
+export type TopicPerson = { id: string; name: string; agent?: boolean };
 export type Topic = {
   id: number;
   room: string;
@@ -25,6 +28,9 @@ export type Topic = {
   last: number;
   count: number;
   collected: number[];
+  people?: TopicPerson[];
+  peopleMore?: number;
+  mine?: true;
 };
 export const TOPIC_FIELDS = ["title", "goal", "now", "story", "conclusion", "refs", "links", "status"] as const;
 export type TopicField = (typeof TOPIC_FIELDS)[number];
@@ -40,6 +46,7 @@ export const TOPIC_URL_MAX = 2000;
 // 一次最多收进议题的群消息; 默认起点: 最近一个超过 5 分钟的时间分隔之后的第一条
 export const TOPIC_COLLECT_MAX = 200;
 export const TOPIC_GAP_MS = 5 * 60_000;
+export const TOPIC_PEOPLE_MAX = 12;
 export const TOPIC_PAGE_DEFAULT = 30;
 export const TOPIC_PAGE_MAX = 200;
 // 群流里议题卡与结论消息的去重键: topic:<id>, topic:<id>:end

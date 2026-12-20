@@ -23,6 +23,7 @@ import { link, type Frame } from "./link";
 import { upload } from "./files";
 import { Outbox } from "./outbox";
 import { seenOf, unreadState, type UnreadGap } from "./unread";
+import { inTopic, streamPos } from "./topic-model";
 
 export type Message = Exclude<Envelope, { kind: "metric" }>;
 // synced: 已和服务端最新一页对过; 之前显示的是本地缓存; gap: 服务端报的本地最早一条之前的未读
@@ -42,8 +43,8 @@ export function groupOf(ev: Envelope): string | null {
 export const textOf = (m: Message): string => messageText(m.kind, m.data as { title?: string; summary?: string });
 
 export const titleOf = (c: ChatMeta): string => c.title || c.channel;
-// 撤回的消息换了新 seq, 仍按原位置排
-const posOf = (m: Message): number => m.deleted?.seq ?? m.seq;
+// 撤回的消息换了新 seq, 仍按原位置排; 议题卡每次改动换新 seq, 仍按议题根 seq 排 (#832)
+const posOf = (m: Message): number => streamPos(m);
 export const mentionsMe = (m: Message): boolean => {
   const me = currentUser()?.id;
   return Boolean(m.mentions?.some((x) => x === "all" || x === me));
@@ -117,7 +118,8 @@ class ChatStore {
     const before = older ? posOf(t!.items[0]!) : Number.MAX_SAFE_INTEGER;
     const unreadQ = after === undefined ? "" : `&${QUERY_UNREAD_AFTER}=${after}`;
     const r = await apiRaw<ChatPage>(`${fill(PATH_CHAT_MESSAGES, channel)}?${QUERY_BEFORE}=${before}&${QUERY_LIMIT}=${PAGE_SIZE}${unreadQ}`);
-    const got = (r.data?.messages ?? []).filter((m): m is Message => m.kind !== "metric" && m.deleted?.mode !== "delete" && !this.isHidden(m));
+    // 发进议题的消息 (#832) 只在议题里, 群流不收
+    const got = (r.data?.messages ?? []).filter((m): m is Message => m.kind !== "metric" && m.deleted?.mode !== "delete" && !this.isHidden(m) && inTopic(m) === undefined);
     const full = got.length >= PAGE_SIZE;
     const have = this.threads.get(channel)?.items ?? [];
     let keep = have;
@@ -171,7 +173,8 @@ class ChatStore {
     this.bump();
   }
 
-  send(channel: string, text: string, extra: { reply?: Message; mentions?: string[] } = {}): void {
+  // topic: 发进议题 (#832), 群流不显示
+  send(channel: string, text: string, extra: { reply?: Message; mentions?: string[]; topic?: number } = {}): void {
     this.outbox.send(channel, text, extra);
   }
 
@@ -233,6 +236,8 @@ class ChatStore {
     const g = groupOf(ev);
     if (!g || ev.kind === "metric" || this.isHidden(ev)) return;
     if (ev.cid) this.outbox.arrived(ev.cid);
+    // 发进议题的消息 (#832) 由 core/topics 收, 群流与会话列表的最后一条都不算它
+    if (inTopic(ev) !== undefined) return;
     const t = this.threads.get(g);
     if (t) {
       const rest = t.items.filter((m) => m.id !== ev.id);

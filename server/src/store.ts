@@ -12,6 +12,13 @@ const only = (groupOnly: boolean) => (groupOnly ? STREAM_ONLY : "");
 // 只在一次性回填旧行时用; 新行在写入时用 groupOf 算好存进 grp 列
 const GROUP_KEY = `COALESCE(NULLIF(json_extract(body, '$.channel'), ''), CASE WHEN json_extract(body, '$.source.id') LIKE '${DEVICE_PREFIX}%' THEN '${MEMO_GROUP}' ELSE COALESCE(NULLIF(json_extract(body, '$.source.name'), ''), json_extract(body, '$.source.id')) END)`;
 
+// 议题参与者 (#830): 人按账号, 机器人与别的来源按来源 id; mine 是这一组里有没有 @ 了给定的人 (提及列表里带引号精确找)
+const WHO = "COALESCE(json_extract(body, '$.by'), json_extract(body, '$.source.id'))";
+const WHO_NAME = "json_extract(body, '$.source.name')";
+const WHO_TYPE = "json_extract(body, '$.source.type')";
+const MENTIONED = "instr(COALESCE(json_extract(body, '$.mentions'), ''), ?) > 0";
+export type TopicStatRow = { topic: number | null; who: string; name: string | null; type: string | null; n: number; last: number; first: number; mine: number | null };
+
 // 收件箱: 每条事件一行; 覆盖更新 = 删旧行 + 插新行 (id 不变, seq 变新), 便于客户端按 since 补拉
 export class EventStore {
   // 最近事件的内存尾巴 (升序): 规则合并, 总览每次都要看最近几百条, 唤醒后只读一次库, 之后随写入更新
@@ -138,12 +145,20 @@ export class EventStore {
     return this.sql.exec<Row>(`SELECT ${COLS} FROM ev WHERE topic = ? AND seq < ? ORDER BY seq DESC LIMIT ?`, topic, before, limit).toArray().map(parse).reverse();
   }
 
-  // 每个议题里的消息条数与最新一条的时间 (列表的 count / last), 只读索引覆盖的行
-  topicStats(ids: number[]): Map<number, { count: number; last: number }> {
-    if (!ids.length) return new Map();
-    const marks = ids.map(() => "?").join(", ");
-    const rows = this.sql.exec<{ topic: number; n: number; last: number }>(`SELECT topic, COUNT(*) AS n, MAX(ts) AS last FROM ev WHERE topic IN (${marks}) AND gone IS NULL GROUP BY topic`, ...ids).toArray();
-    return new Map(rows.map((r) => [r.topic, { count: r.n, last: r.last }]));
+  // 议题读时现算 (#830): 一条查询, 发进议题的按 (议题, 发送者) 分组出条数, 最新时间, 首条 seq; 收进来的 (collected) 逐条出发送者; mention 给了时标出 @ 了它的
+  topicStats(ids: number[], collected: number[], mention: string | null): TopicStatRow[] {
+    if (!ids.length) return [];
+    const m = mention === null ? null : JSON.stringify(mention);
+    return this.sql
+      .exec<TopicStatRow>(
+        `SELECT topic, ${WHO} AS who, ${WHO_NAME} AS name, ${WHO_TYPE} AS type, COUNT(*) AS n, MAX(ts) AS last, MIN(seq) AS first, MAX(${MENTIONED}) AS mine FROM ev WHERE topic IN (SELECT value FROM json_each(?)) AND gone IS NULL GROUP BY topic, who
+         UNION ALL SELECT NULL, ${WHO}, ${WHO_NAME}, ${WHO_TYPE}, 0, 0, seq, ${MENTIONED} FROM ev WHERE seq IN (SELECT value FROM json_each(?)) AND gone IS NULL`,
+        m,
+        JSON.stringify(ids),
+        m,
+        JSON.stringify(collected),
+      )
+      .toArray();
   }
 
   // 清空一个群 seq < before 的消息 (指标不算), 返回删掉的条数

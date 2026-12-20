@@ -157,8 +157,12 @@ const clip = (x) => {
   return s.length > EDIT_CLIP ? `${s.slice(0, EDIT_CLIP)}…` : s || "(空)";
 };
 
-/** 列表一行, 顺序与过滤以服务端 (切点 topic.list.order) 为准。 */
-const topicRow = (t) => `#${t.id} [${TOPIC_STATUS_TEXT[t.status] ?? t.status}] ${t.title}  ${t.count} 条  ${ago(t.last)}`;
+/** 列表一行, 顺序与过滤以服务端 (切点 topic.list.order) 为准; 末尾是参与者 (服务端读时现算, 没列全的写 +N) 与 "派给你" (议题里有消息 @ 了本令牌)。 */
+function topicRow(t) {
+  const names = (t.people ?? []).map((x) => x.name).join(", ");
+  const who = names || t.peopleMore ? `  ${names}${t.peopleMore ? ` +${t.peopleMore}` : ""}` : "";
+  return `#${t.id} [${TOPIC_STATUS_TEXT[t.status] ?? t.status}] ${t.title}  ${t.count} 条  ${ago(t.last)}${who}${t.mine ? " (派给你)" : ""}`;
+}
 const editRow = (e) => `#${e.id} ${new Date(e.at).toLocaleString("zh-CN", { hour12: false })} ${e.name} ${TOPIC_FIELD_TEXT[e.field] ?? e.field}: ${clip(e.before)} -> ${clip(e.after)}${e.reverted ? ` (回退 #${e.reverted})` : ""}`;
 
 function linkOf(url) {

@@ -28,10 +28,11 @@ function setup() {
   pipeline.onSaved = (ev) => ctx.onSaved(ev);
   Object.assign(t.core, { ctx, config, pipeline });
   for (const ch of [G, OTHER]) t.chats.patchChat(ch, { title: `群${ch}` });
-  const post = async (text: string, x: { ts?: number; topic?: number; mentions?: string[]; channel?: string } = {}) => {
+  const post = async (text: string, x: { ts?: number; topic?: number; mentions?: string[]; channel?: string; from?: { id: string; name: string; type: string; by?: string } } = {}) => {
     const input = messageInput({ text }) as EventInput;
     Object.assign(input, { channel: x.channel ?? G, ...(x.ts ? { ts: x.ts } : {}), ...(x.topic ? { topic: x.topic } : {}), ...(x.mentions ? { mentions: x.mentions } : {}) });
-    return pipeline.fromInput(input, { source: { id: `user:${OWNER_UID}`, name: "主人", type: "user" }, by: OWNER_UID } as never);
+    const f = x.from ?? { id: `user:${OWNER_UID}`, name: "主人", type: "user", by: OWNER_UID };
+    return pipeline.fromInput(input, { source: { id: f.id, name: f.name, type: f.type }, ...(f.by ? { by: f.by } : {}) } as never);
   };
   const api = async (who: Principal, method: string, path: string, body?: unknown) => {
     try {
@@ -88,6 +89,42 @@ test("列表: 进行中在前按最近动静排, 已结默认不列只给个数;
   assert.equal(r.topics[0]!.count, 1);
   const all = (await t.api(ownerWho, "GET", `/api/v1/chats/${G}/topics?all=1`)).body as unknown as TopicList;
   assert.deepEqual(all.topics.map((x) => x.id), [ids[0], ids[2], ids[1]]);
+});
+
+test("参与者: 开议题的人在前, 收进来的与发进来的发送者按第一次出现排; 超过上限给 peopleMore", async () => {
+  const t = setup();
+  const who = (n: number) => ({ id: `user:u${n}`, name: `人${n}`, type: "user", by: `u${n}` });
+  const a = await t.post("收进来的", { ts: T0, from: who(1) });
+  const b = await t.post("也收进来", { ts: T0 + MIN, from: who(2) });
+  const id = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "白屏", anchor: a.seq, seqs: [a.seq, b.seq] })).id;
+  await t.post("议题里", { topic: id, from: who(2) });
+  await t.post("Agent 说", { topic: id, from: { id: "ctx:ctx_x", name: "Codex", type: "ctx" } });
+  const page = topicOf(await t.api(ownerWho, "GET", `/api/v1/chats/${G}/topics/${id}`));
+  assert.deepEqual(page.people, [{ id: OWNER_UID, name: page.people![0]!.name }, { id: "u1", name: "人1" }, { id: "u2", name: "人2" }, { id: "ctx:ctx_x", name: "Codex", agent: true }]);
+  assert.equal(page.peopleMore, undefined);
+  assert.equal(page.count, 4);
+  assert.equal(page.mine, undefined, "人用接口不给 mine");
+  for (let i = 3; i < 16; i++) await t.post(`第 ${i} 位`, { topic: id, from: who(i) });
+  const list = (await t.api(ownerWho, "GET", `/api/v1/chats/${G}/topics`)).body as unknown as TopicList;
+  const tp = list.topics.find((x) => x.id === id)!;
+  assert.equal(tp.people!.length, 12);
+  assert.equal(tp.peopleMore, 5, "共 17 位, 列 12 个");
+  assert.equal(t.chats.topics.get(id)!.people, undefined, "参与者不落库");
+});
+
+test("mine: 议题里有消息 @ 了这个令牌, 它读列表和议题都带 mine; 别的令牌没有", async () => {
+  const t = setup();
+  const me = await t.grant({ kind: "room", channel: G });
+  const other = await t.grant({ kind: "room", channel: G });
+  const id = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "派活" })).id;
+  const plain = topicOf(await t.api(ownerWho, "POST", `/api/v1/chats/${G}/topics`, { title: "没派" })).id;
+  await t.post("@助手 你来", { topic: id, mentions: [ctxMention(me.id)] });
+  await t.post("闲聊", { topic: plain });
+  const mine = (await me.req("GET", `/topics?room=${G}`)).body.topics as Topic[];
+  assert.deepEqual(mine.map((x) => [x.id, x.mine ?? false]).sort(), [[id, true], [plain, false]].sort());
+  assert.equal(((await me.req("GET", `/topics/${id}`)).body.topic as Topic).mine, true);
+  const theirs = (await other.req("GET", `/topics?room=${G}`)).body.topics as Topic[];
+  assert.ok(theirs.every((x) => x.mine === undefined));
 });
 
 test("改卡留痕与回退: 每次改一项一行, 回退改回并另记一行; 群流的卡原地更新", async () => {
