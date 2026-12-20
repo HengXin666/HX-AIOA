@@ -1,6 +1,8 @@
 import { TYPING_THROTTLE_MS, type ChatMeta } from "@hx-aioa/protocol";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
+import { Button } from "@hx/ui/ui/button";
 import { mentionsAgent } from "../core/topic-model";
+import { TOPIC_ICON } from "./chat/topic/parts";
 import { MentionList, useCandidates, type Candidate } from "./chat/Mentions";
 import { flatten, groupCandidates } from "./chat/mention-groups";
 import { backspaceTag, insertMention, pickMention, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagOf, typedQuery, typedTags, type Edit } from "./chat/quote-mention";
@@ -198,6 +200,14 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
         caret(v);
       }}
       onSend={send}
+      // 开成议题打开时 (#832), 发送键与回车就是 "发送并开议题": 换成议题图标与同名提示, 不与托盘上的键各说各的
+      action={
+        intercept && (
+          <Button size="icon" aria-label="发送并开议题" title="发送并开议题 (Enter)" disabled={!text.trim()} onClick={send} className="aioa-send mb-0.5 size-8 shrink-0 rounded-full disabled:opacity-100" data-topic-send="">
+            <TOPIC_ICON />
+          </Button>
+        )
+      }
       quote={reply && `引用 ${reply.source.name}: ${textOf(reply).split("\n")[0]}`}
       onClearQuote={onClearReply}
       placeholder={placeholder ?? (joinHint && `${joinHint} (Enter 发送, Shift+Enter 换行)`)}
