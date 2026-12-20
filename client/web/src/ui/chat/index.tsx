@@ -19,6 +19,7 @@ const FeedView = lazy(() => import("./feed/FeedView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
 const AgentPage = lazy(() => import("./AgentPage").then((m) => ({ default: m.AgentPage })));
 const MailView = lazy(() => import("./mail/MailView"));
+const TopicView = lazy(() => import("./topic/TopicView").then((m) => ({ default: m.TopicView })));
 const InspectorPane = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorPane })));
 const SettingsPane = lazy(() => import("../project/SettingsPane"));
 const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default: m.InspectorSheet })));
@@ -26,7 +27,7 @@ const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default:
 // 会话列表宽: 随窗口夹在 260-320 (飞书 / 企业微信电脑版的列表宽), 可拖到 240-420, 记本机
 const LIST_RESIZE: PaneResize = { key: STORAGE_CHAT_LIST_W, css: CHAT_LIST_CSS, min: 240, max: 420 };
 
-// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/<群>/info[/<子页>] (群信息页, #412) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
+// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/<群>/topic/<id> (议题内页, #832) · #/chat/<群>/info[/<子页>] (群信息页, #412) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
 export default function ChatArea({ loc, layout }: AreaProps) {
   const head = loc.path[0] ?? null;
   const settings = head && SETTINGS_SEGS.includes(head) && loc.path[1] ? { seg: head, id: loc.path[1] } : null;
@@ -75,6 +76,13 @@ export default function ChatArea({ loc, layout }: AreaProps) {
       <GroupTodo key={channel} channel={channel} />
     </Suspense>
   );
+  // 议题内页 (#832): #/chat/<群>/topic/<id>
+  const topicId = channel && loc.path[1] === "topic" ? Number(loc.path[2]) || null : null;
+  const topicView = channel && topicId && (
+    <Suspense fallback={null}>
+      <TopicView key={`${channel}.${topicId}`} channel={channel} id={topicId} />
+    </Suspense>
+  );
   const info = channel ? parseInfo(loc.path) : null;
   const infoView = info && <InfoPage key={info.channel} channel={info.channel} page={info.page} />;
   const settingsView = settings && (
@@ -82,7 +90,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
       <SettingsPane key={settings.id} seg={settings.seg} id={settings.id} />
     </Suspense>
   );
-  const detail = settingsView ? settingsView : infoView ? infoView : todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <KitQuiet>{TXT_PICK_CHAT}</KitQuiet>;
+  const detail = settingsView ? settingsView : infoView ? infoView : topicView ? topicView : todoView ? todoView : feedView ? feedView : channel ? <Conversation key={channel} channel={channel} focus={Number(loc.path[1]) || undefined} narrow={layout === "narrow"} pane={paneOpen} onPane={togglePane} /> : <KitQuiet>{TXT_PICK_CHAT}</KitQuiet>;
   const aside =
     channel && !info && layout === "wide" && pane ? (
       <Suspense fallback={null}>

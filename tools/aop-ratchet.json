@@ -409,7 +409,16 @@
     "server/src/topic/points.ts": "agent.context.compose",
     "server/src/topic/service.ts": "topic.conclusion.card",
     "server/src/topic/api.ts": "topic.anchor.collect",
-    "server/src/ctx/topics.ts": "agent.read.guard"
+    "server/src/ctx/topics.ts": "agent.read.guard",
+    "client/web/src/core/topic-model.ts": "ui.chat.topic.stream",
+    "client/web/src/core/topics.ts": "ui.chat.topic.rail",
+    "client/web/src/ui/chat/topic/parts.tsx": "ui.chat.topic.card",
+    "client/web/src/ui/chat/topic/TopicCard.tsx": "ui.chat.topic.card",
+    "client/web/src/ui/chat/topic/TopicRail.tsx": "ui.chat.topic.rail",
+    "client/web/src/ui/chat/topic/TopicTray.tsx": "ui.chat.topic.open",
+    "client/web/src/ui/chat/topic/AnchorLine.tsx": "ui.chat.topic.anchor",
+    "client/web/src/ui/chat/topic/PutInto.tsx": "ui.chat.topic.menu",
+    "client/web/src/ui/chat/topic/TopicView.tsx": "ui.chat.topic.view"
   },
   "raise": {
     "AGENT_KINDS": {

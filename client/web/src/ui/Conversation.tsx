@@ -221,8 +221,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
     const d = composer.current?.draft();
     return d ? titleFrom(d.text, d.tags) : "";
   };
+  // 起点要等服务端回来再算, 那时群流可能已多了几条: 经 ref 取最新的候选
+  const candsNow = useRef(cands);
+  candsNow.current = cands;
   const begin = async (mode: "at" | "pull", quote: number | undefined, title: string) => {
     const a = await topics.anchor(channel, quote).catch(() => null);
+    const cands = candsNow.current;
     const start = a && cands.includes(a.anchor) ? a.anchor : (quote ?? cands[0]);
     if (start === undefined) return void kitToast("群里还没有能收进议题的消息");
     stick.current = false;
@@ -235,11 +239,12 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 文字里有 @Agent 才出开关; 记住开着的就直接进选择态
   useEffect(() => {
     if (!agentAt) return setTray((t) => (t?.mode === "at" ? null : t));
-    if (tray) return;
+    // 群流第一页到了才算得出起点 (草稿里带着 @Agent 打开会话时, 开关先于消息到)
+    if (tray || !loaded) return;
     if (localStorage.getItem(prefKey) === "1") void begin("at", reply?.seq, prefill());
     else setTray({ mode: "at", pick: null, draft: { title: "", links: [] } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agentAt]);
+  }, [agentAt, loaded]);
   const toggleOpen = (on: boolean) => {
     localStorage.setItem(prefKey, on ? "1" : "0");
     if (on) void begin("at", reply?.seq, prefill());
