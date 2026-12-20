@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CloudAgentSendMedia, type FileRef } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type ProgressCard, type ProgressEvent, type SessionTarget, type CloudAgentSendMedia, type FileRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply } from "@hx-aioa/protocol";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
 import type { Core } from "../core";
@@ -54,6 +54,12 @@ export type GrantPoints = {
   "vcs.pr.event": { in: { users: string[]; repo: string; action: "opened" | "merged" | "closed"; number: number; url: string; title: string; body: string; branch: string; at: number }; out: { cards: number } };
   // 读某账号看得到的 issue 标题与地址 (卡片头); 找不到或不止一个仓库有这个号时为空
   "vcs.issue.read": { in: { uid: string; number: number }; out: { title?: string; url?: string; repo?: string } };
+  // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, error 是换 IP 自己失败的原因
+  "cloud-agent.forbidden.retry": { in: { uid: string; gateway: string; accountId: string; attempt: number; error: string }; out: { retry: boolean; error?: string } };
+  // 外接令牌调度颁发人网关里的云 Agent (#861): 列出, 发活, 按 messageId 取回复; core 要 dispatch 权限, 只碰颁发人自己的网关
+  "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean }; out: CtxAgents };
+  "ctx.dispatch.send": { in: { grant: CtxGrant; req: CtxDispatchReq }; out: CtxDispatched };
+  "ctx.dispatch.reply": { in: { grant: CtxGrant; messageId: string }; out: CtxDispatchReply };
 };
 export type GrantPoint = keyof GrantPoints;
 type In<P extends GrantPoint> = GrantPoints[P]["in"];
@@ -91,6 +97,7 @@ const BUSY = "agent.mention.work";
 const CARD = "workspace.card.update";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
+const RETRY = "cloud-agent.forbidden.retry";
 const conflict = (t: string) => async (): Promise<never> => {
   throw new ApiFail(409, CODE_CONFLICT, t);
 };
@@ -194,3 +201,10 @@ export const prEvent = (core: Core, x: In<typeof PR>) => run(core, PR, x, async 
 
 /** issue 标题: core: 不知道。 */
 export const issueRead = (core: Core, x: In<typeof ISSUE_READ>) => run(core, ISSUE_READ, x, async () => ({}));
+
+/** 网关被拒后要不要换 IP 重试 (#861): core 由云 Agent 插件给 (换这个账号的代理, 最多 CLOUD_AGENT_ROTATE_MAX 次), 插件可收紧, 改次数或换做法。 */
+export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => run(core, RETRY, x, inner);
+
+export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.dispatch.reply";
+/** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
+export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);

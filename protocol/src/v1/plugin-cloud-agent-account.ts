@@ -51,6 +51,14 @@ export type CloudAccountList = { groups: CloudAgentGroup[]; accounts: CloudAccou
 
 export type CloudProxy = { mode: string; host?: string; port?: number | null };
 export type CloudProxyRotated = { proxy: CloudProxy; probed: number; removed: number };
+// 按账号调上游被拒 (403, 多半出口 IP 被拦) 时服务端自动换 IP 重试的上限 (#861, 切点 cloud-agent.forbidden.retry)
+export const CLOUD_AGENT_ROTATE_MAX = 3;
+// 自动换过仍被拒时追加在上游原话后面; 客户端据此不再叫人先手动换 IP
+export const CLOUD_AGENT_ROTATED_MARK = "自动换 IP";
+export const cloudAgentRotatedNote = (n: number, rotateError?: string): string =>
+  ` (${n ? `已${CLOUD_AGENT_ROTATED_MARK} ${n} 次${rotateError ? `, 再换失败: ${rotateError}` : ""}` : `${CLOUD_AGENT_ROTATED_MARK} 失败: ${rotateError ?? ""}`})`;
+export const cloudAgentAutoRotated = (message: string): boolean => message.includes(CLOUD_AGENT_ROTATED_MARK);
+export const CLOUD_AGENT_FORBIDDEN_ROTATED = "已自动换过 IP 仍被拒";
 export type CloudAccountQuota = CloudQuotaAccount;
 
 // 账号额度徽标 (#653, 切点 ui.connect.quota): 云 Agent 插件的侧栏 / 对话头与群里接入窗口同一算法, 安卓 proto ConnectQuota 同表

@@ -33,4 +33,13 @@
 - 不要 @ 自己, 也不要引用自己的消息来叫自己。
 - 停止条件: 没有新的事实, 结论或要对方做的具体动作时, 不回帖, 不 @ 任何机器人, 这件事到此为止。两个机器人来回只是互相确认就是该停的信号, 服务端也会在链路过长时停止触发。
 
+## 调度网关里的云 Agent
+
+令牌有 `dispatch` 权限 (`hxaioa ctx me` 的权限里有 dispatch, 主人颁发时勾的) 时, 你可以把活交给主人云 Agent 网关里的 Agent, 像多了一个队友; 只能调主人自己的网关。要一个干净的子 Agent 做独立的一块活时用它, 不要拿它转发群消息。
+
+- `hxaioa ctx agents` 看有哪些 Agent 与忙闲 (`--quota` 带额度); 挑空闲的, 忙的发了也会排进它的对话。
+- `hxaioa ctx ask <名字|网关/agentId> "<要它做什么, 写全上下文>" --wait 600`: 每 3 秒取一次回复, 取到打印正文退出 0; 到点没回退出 2, 之后 `hxaioa ctx reply <messageId> --wait 600` 接着等。`--new` 给它新开对话 (不带之前的上下文), `--project <对话id>` 接着同一个对话。
+- 支持 MCP 的 Agent 也可以把 `hxaioa ctx mcp` 挂成 stdio MCP 服务, 工具 `gateway_agents` `gateway_ask` `gateway_reply`。
+- 没有 dispatch 权限 (403) 就别试, 告诉主人要在颁发时勾 "调度网关 Agent"。
+
 临时令牌 (用户触发的云 Agent, 几小时后自动失效): 事办完就 `hxaioa ctx done`, 令牌立即吊销, 本档登录清掉。

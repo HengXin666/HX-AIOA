@@ -2,6 +2,8 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
+import { DISPATCH_SUB } from "./ctx-dispatch.mjs";
+import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { ApiError, call, enc, longPollTimeout } from "./http.mjs";
 
@@ -28,6 +30,11 @@ const USAGE = `用法:
   hxaioa ctx listen [--exec 命令] [--timeout 秒] [--poll [--wait 秒]]
   hxaioa ctx working --room <群> [--off]
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键]
+  调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
+  hxaioa ctx agents [--quota]       列出可调度的网关 Agent (忙闲, --quota 带额度)
+  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒]   发活, --wait 时每 3 秒取一次回复 (没等到退出码 2)
+  hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
+  hxaioa ctx mcp                    以上三样包成 stdio MCP 服务 (工具 gateway_agents / gateway_ask / gateway_reply)
   通用: --json 结构化输出, --profile 名字 多个令牌分开存`;
 
 const num = (v) => (v === undefined ? undefined : Number.parseInt(String(v).replace(/^#/, ""), 10));
@@ -183,6 +190,8 @@ const SUB = {
     if (v.json) return json(r);
     out(v.off ? `已清除 ${room} 的 "处理中"` : `已在 ${room} 显示 "处理中", 约 ${r.ttl ?? "?"} 秒后自动消失, 要续就再跑一次`);
   },
+  ...Object.fromEntries(Object.entries(DISPATCH_SUB).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
+  mcp: (p) => mcp(ready(p)),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),
 };
 

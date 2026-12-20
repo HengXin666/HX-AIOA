@@ -1,6 +1,6 @@
 import { AGENT_KINDS, productName, type AgentKind, type TokenAgentKind } from "./agent-kinds";
 import type { AgentMode } from "./chat";
-import { CTX_PERMS, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
+import { CTX_PERMS, CTX_PERMS_OPT_IN, CTX_TTL_MAX_DAYS, type AgentProduct, type CloudProduct, type CtxGrantCreate, type CtxGrantTarget, type CtxMentionMode, type CtxPerm } from "./ctx";
 import { MANUAL_PERMS, MANUAL_PRODUCTS, manualDispatchLine, type ChatWorkspace } from "./mapping";
 
 // 接入弹窗 (#586): 名称与高级设置; 两端只照这张表画, 加一项设置只动表与 connectTokenBody / connectPollBody
@@ -43,7 +43,7 @@ export function defaultAgentName(base: string, taken: Iterable<string>): string 
   }
 }
 
-export const CTX_PERM_LABEL: Record<CtxPerm, string> = { read: "读消息", listen: "被 @ 时开工", send: "发消息" };
+export const CTX_PERM_LABEL: Record<CtxPerm, string> = { read: "读消息", listen: "被 @ 时开工", send: "发消息", dispatch: "调度网关 Agent" };
 export const CTX_MENTION_LABEL: Record<CtxMentionMode, string> = { self: "只有我", all: "群里所有人", list: "指定成员" };
 export const AGENT_MODE_LABEL: Record<AgentMode, string> = { full: "完整接入", push: "仅推送" };
 // 有效期: default 是跟随实例设置 ctxTtlDays
@@ -56,7 +56,7 @@ export type ConnectChoice = { value: string; label: string };
 export type ConnectOption = { id: ConnectOptionId; label: string; multi: boolean; choices: readonly ConnectChoice[]; initial: readonly string[] };
 export type ConnectValues = Partial<Record<ConnectOptionId, readonly string[]>>;
 
-const permsOption = (k: TokenAgentKind): ConnectOption => ({ id: "perms", label: "权限", multi: true, choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: [...AGENT_KINDS[k].perms] });
+const permsOption = (k: TokenAgentKind): ConnectOption => ({ id: "perms", label: "权限", multi: true, choices: AGENT_KINDS[k].perms.map((p) => ({ value: p, label: CTX_PERM_LABEL[p] })), initial: AGENT_KINDS[k].perms.filter((p) => !CTX_PERMS_OPT_IN.includes(p)) });
 const MENTION_OPTION: ConnectOption = { id: "mention", label: "谁能 @ 它", multi: false, choices: (["self", "all"] as const).map((m) => ({ value: m, label: CTX_MENTION_LABEL[m] })), initial: ["self"] };
 const TTL_OPTION: ConnectOption = { id: "ttl", label: "有效期", multi: false, choices: [{ value: TTL_FOLLOW, label: "默认" }, ...TTL_DAYS.map((d) => ({ value: String(d), label: `${d} 天` }))], initial: [TTL_FOLLOW] };
 const MODE_OPTION: ConnectOption = { id: "mode", label: "接法", multi: false, choices: (["full", "push"] as const).map((m) => ({ value: m, label: AGENT_MODE_LABEL[m] })), initial: ["full"] };

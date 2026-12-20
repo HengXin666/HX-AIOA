@@ -170,6 +170,16 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 - 机器人在该群回帖 (`send`) 也会清除。
 - 群不可见 403, 没有 `read` 权限 403。
 
+### 调度网关 Agent (需 `dispatch` 权限, #861)
+
+外接令牌勾了 `dispatch` (颁发时选, 默认不给, 协议 `CTX_PERMS_OPT_IN`) 就能看见并调度颁发人自己云 Agent 网关里的 Agent, 相当于给颁发人加一个队友; 只碰颁发人的网关, 颁发人没开云 Agent 插件或网关不是他的 403, 没有 `dispatch` 403。三个接口各过一个切点 (`ctx.dispatch.agents` / `ctx.dispatch.send` / `ctx.dispatch.reply`, core 在 `server/src/ctx/dispatch.ts`), 插件可收紧, 换说法或接到自己的通道。不自动派活 (谁闲派给谁), 调度由调用方显式发起。
+
+- `GET /api/v1/ctx/agents[?quota=1]` → `CtxAgents` = `{ agents: [{gateway, gatewayName, agentId, name, accountId?, busy, activity?, quotaLeft?}], errors? }`: 颁发人每条网关的 Agent; `busy` 是网关侧栏在忙 (有实时动态); `quota=1` 时每个账号多查一次额度, `quotaLeft` 是最紧一项剩余 %; 取不到工作区的网关进 `errors` (`{gateway, error}`), 其余照常列出。
+- `POST /api/v1/ctx/dispatch` `CtxDispatchReq` = `{gateway, agentId, text, projectId?, fresh?, title?}` → `CtxDispatched` = `{messageId, gateway, agentId, accountId?, projectId?}`: 默认发到 Agent 当前对话; `projectId` 发到它账号下的那个对话; `fresh: true` 在它账号下新开对话 (标题 `title`, 默认令牌名)。经切点 `agent.session.send` 发 (与桥接 @ 同一条路), 被上游 403 时自动换 IP 重试 (`cloud-agent.forbidden.retry`, 见 [cloud-agent.md](cloud-agent.md)); `text` 1 到 8000 字。
+- `GET /api/v1/ctx/dispatch/{messageId}` → `CtxDispatchReply` = `{messageId, pending, text?, status?, error?}`: 在颁发人的网关发送记录里找这条, 再取那个会话里对它的回复; `pending` 为真是还在生成或还没回, `status` 是网关回调记下的完成情况 (`running` / `done` / `error` / `interrupted`), 出错或中断时 `pending` 为假并带 `error`; 找不到 404。
+
+调用入口: CLI `hxaioa ctx agents | ask | reply` 与 `hxaioa ctx mcp` (stdio MCP, 工具 `gateway_agents` / `gateway_ask` / `gateway_reply`), 见 [docs/client/cli.md](../client/cli.md)。
+
 ### `GET /api/v1/ctx/file/{id}`
 
 预留, 未实现 (404)。

@@ -23,8 +23,8 @@ import {
 
 // 外接令牌页 (#350) 的纯逻辑: 范围选项, 颁发草稿校验, 谁能 @ 与过滤器规则的文案, 过滤预览; 不碰浏览器
 export const NAME_MAX = 32;
-export const PERM_LABEL: Record<CtxPerm, string> = { read: "读取", listen: "监听", send: "回帖" };
-export const PERM_HINT: Record<CtxPerm, string> = { read: "查上下文, 搜索", listen: "被 @ 时唤醒", send: "以机器人身份回帖" };
+export const PERM_LABEL: Record<CtxPerm, string> = { read: "读取", listen: "监听", send: "回帖", dispatch: "调度网关 Agent" };
+export const PERM_HINT: Record<CtxPerm, string> = { read: "查上下文, 搜索", listen: "被 @ 时唤醒", send: "以机器人身份回帖", dispatch: "列出并派活给你网关里的云 Agent" };
 export const SCOPE_KIND_LABEL = CTX_SCOPE_KIND_LABEL;
 export const MENTION_LABEL: Record<CtxMentionMode, string> = { self: "仅自己", all: "所有人", list: "指定成员" };
 export const MENTION_HINT: Record<CtxMentionMode, string> = { self: "只有我 @ 它才触发", all: "看得到群的人都能 @", list: "名单里的人与我" };

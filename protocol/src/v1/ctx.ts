@@ -21,8 +21,11 @@ export type CtxScope =
 export type CtxScopeKind = CtxScope["kind"];
 export const CTX_SCOPE_KINDS: readonly CtxScopeKind[] = ["workspace", "project", "domain", "room"];
 export const CTX_SCOPE_KIND_LABEL: Record<CtxScopeKind, string> = { workspace: "工作区", project: "项目", domain: "域", room: "群" };
-export type CtxPerm = "read" | "listen" | "send";
-export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send"];
+// dispatch (#861): 经令牌看见并调度颁发人网关里的云 Agent, 相当于给颁发人加一个队友; 颁发时显式勾选才给
+export type CtxPerm = "read" | "listen" | "send" | "dispatch";
+export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch"];
+// 默认不勾的权限: 接入窗口的初始值去掉它们
+export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch"];
 export type CtxTrigger = "mention";
 export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
 
@@ -143,6 +146,19 @@ export const PATH_CTX_LISTEN = `${PATH_CTX}/listen`;
 export const PATH_CTX_SEND = `${PATH_CTX}/send`;
 export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
 export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
+// 调度网关 Agent (#861, 要 dispatch 权限, 切点 ctx.dispatch.*): 列出颁发人网关里的 Agent, 发活, 按 messageId 取回复
+export const PATH_CTX_AGENTS = `${PATH_CTX}/agents`;
+export const PATH_CTX_DISPATCH = `${PATH_CTX}/dispatch`;
+export const PATH_CTX_DISPATCH_REPLY = `${PATH_CTX}/dispatch/{messageId}`;
+/** 颁发人网关里一个可调度的云 Agent; busy 是网关侧栏有实时动态, quotaLeft 是账号最紧一项剩余 % (要 ?quota=1)。 */
+export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; busy: boolean; activity?: string; quotaLeft?: number };
+// errors: 取不到工作区的网关与原因, 其余网关照常列出
+export type CtxAgents = { agents: CtxGatewayAgent[]; errors?: Array<{ gateway: string; error: string }> };
+// 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题)
+export type CtxDispatchReq = { gateway: string; agentId: string; text: string; projectId?: string; fresh?: boolean; title?: string };
+export type CtxDispatched = { messageId: string; gateway: string; agentId: string; accountId?: string; projectId?: string };
+// 取回复: pending 为真时还在生成或还没回; status 是网关回调记下的完成情况
+export type CtxDispatchReply = { messageId: string; pending: boolean; text?: string; status?: string; error?: string };
 // 颁发账号自己管理 (账号登录态): 令牌与过滤器
 export const PATH_CTX_GRANTS = `${API_V1}/ctx-grants`;
 export const PATH_CTX_GRANT = `${API_V1}/ctx-grants/{id}`;

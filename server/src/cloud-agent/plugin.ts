@@ -3,6 +3,8 @@ import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
 import { TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
+import { forbiddenRetry } from "../ctx/grant-points";
+import { rotateCore } from "./rotate";
 import { CloudAgentService } from "./service";
 import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
@@ -29,7 +31,17 @@ export class CloudAgentHub {
 
   of(uid: string): CloudAgentService {
     let s = this.accts.get(uid);
-    if (!s) this.accts.set(uid, (s = new CloudAgentService(this.env, this.sql, this.t.gateway, this.net, this.t.sent, this.t.delivery, uid, this.owner)));
+    if (!s) this.accts.set(uid, (s = this.make(uid)));
+    return s;
+  }
+
+  // 被拒换 IP 经切点 cloud-agent.forbidden.retry (#861): core 换这个账号的代理, 宿主上的插件切面包在外面
+  private make(uid: string): CloudAgentService {
+    const s = new CloudAgentService(this.env, this.sql, this.t.gateway, this.net, this.t.sent, this.t.delivery, uid, this.owner);
+    s.retry = (x) => {
+      const core = this.ctx?.core();
+      return core ? forbiddenRetry(core, x, rotateCore(s)) : rotateCore(s)(x);
+    };
     return s;
   }
 

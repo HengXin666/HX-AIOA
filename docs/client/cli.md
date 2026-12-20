@@ -7,7 +7,7 @@
 只从 GitHub 官方 release 拿, 钉死版本并校验 sha256 (#166)。工作流 "CLI 发版" 在 cli/ 变动时发布不可变的 `cli-v<版本>` (带 `SHA256SUMS`), 滚动的 `cli` 只留给旧安装:
 
 ```bash
-V=0.7.7
+V=0.7.8
 d=$(mktemp -d) && cd "$d"
 curl -fsSL -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/hxaioa.mjs -O https://github.com/HengXin666/HX-AIOA/releases/download/cli-v$V/SHA256SUMS
 sha256sum -c SHA256SUMS   # macOS: shasum -a 256 -c SHA256SUMS
@@ -125,6 +125,11 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx listen` | 阻塞到被 @ (或有人回复它的消息): 打印一个触发包 (群头 + 该群前 30 条 + 引用链 + 触发消息) 后退出 0, 积压的下次立刻拿到。默认连休眠 WS (空闲不占服务端时长), 25 秒心跳, 断线按 1 秒起翻倍 (上限 30 秒) 重连; 握手失败退回长轮询, `--poll` 直接长轮询 (`--wait 秒` 每次挂多久, 默认 25, 上限 55)。`--exec 命令` 改为把触发包从 stdin 交给命令 (环境变量 `AIOA_CTX_SEQ`, `AIOA_CTX_ROOM`), 期间在群里显示 "处理中", 退出码跟命令, 非 0 不推进游标; `--timeout 秒` 总共最多等多久, 到了退出 2 (WS 时顺手用一次 `wait=0` 把游标推到服务端 head, 这时恰好有触发就不推); 令牌失效退出 1 |
 | `hxaioa ctx working --room <群> [--off]` | 在群里显示 "处理中" (服务端给的 TTL 后自动消失, 要续就再跑), `--off` 清除; `--exec` 期间自动每 60 秒续一次, 结束清除 |
 | `hxaioa ctx send <群> <文字\|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键]` | 以机器人身份回帖, 每次调用自动带随机 `cid`, 超时或 5xx 的重试沿用它, 服务端认出重发不再落库 (0.7.3 起); 脚本重跑要幂等就传同一个 `--cid` (1 到 128 字); `--reply` 引用触发消息; 自动带 `cause` (回应的触发, 服务端按它算接力深度, 0.7.2 起): `--cause` 优先, 其次 `--exec` 里的 `AIOA_CTX_SEQ`, 再其次上一次 `listen` 交出的触发; `--mention` (可重复或逗号分隔) 写进请求的 `mentions`, 收账号 id 或 `ctx:<令牌 id>` (`ctx_xxx` 自动补 `ctx:`), 是机器人把事交给另一个机器人的唯一办法, 引用不会 @ 机器人; `-` 从标准输入读 |
+
+| `hxaioa ctx agents [--quota]` | 令牌有 `dispatch` 权限 (#861) 时列出颁发人网关里可调度的云 Agent: 一行一个 `名字 (网关/agentId) 网关 名 空闲 \| 忙: 动态`, `--quota` 带账号额度剩余 % |
+| `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒]` | 给网关 Agent 发活: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了每 3 秒取一次回复, 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取) |
+| `hxaioa ctx reply <messageId> [--wait 秒]` | 按 messageId 取回复, 还没回退出 2 |
+| `hxaioa ctx mcp` | 把 agents / ask / reply 包成 stdio MCP 服务 (每行一条 JSON-RPC, 工具 `gateway_agents` `gateway_ask` `gateway_reply`), 用当前档的令牌; 给支持 MCP 的 Agent 挂成工具 |
 
 - 默认打印服务端渲染好的纯文本 (一行一条, `#seq` 开头, 可 `grep "^#4512"`); `--json` 改要结构化字段并原样打印。
 - 游标只存在本地 `ctx.json`, 触发包打印 (或 `--exec` 退出 0) 之后才前进, 命令失败时下次 listen 还会收到同一条; 离线太久服务端只补最近一段, 这时 stderr 与触发包前多一行 "注意: 离线期间消息太多...", 需要时用 `read` / `search` 补看。

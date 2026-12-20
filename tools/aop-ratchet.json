@@ -365,6 +365,13 @@
     "client/web/src/ui/chat-view/swipe.ts": "ui.chat.message.swipe",
     "client/web/src/ui/chat-view/useSwipe.ts": "ui.chat.message.swipe",
     "client/web/src/ui/chat-view/useLongPress.ts": "ui.chat.avatar.long",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/QuotaLines.kt": "ui.chat.rail.agent.quota"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/QuotaLines.kt": "ui.chat.rail.agent.quota",
+    "server/src/cloud-agent/rotate.ts": "cloud-agent.forbidden.retry",
+    "server/src/ctx/dispatch.ts": "ctx.dispatch.send",
+    "cli/src/ctx-dispatch.mjs": "ctx.dispatch.send",
+    "cli/src/ctx-mcp.mjs": "ctx.dispatch.send",
+    "protocol/src/v1/msg-conv.ts": "ui.chat.message.fold-into-card",
+    "client/web/src/ui/chat/quote-chain.ts": "ui.chat.composer.mention",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/MsgConv.kt": "ui.chat.message.fold-into-card"
   }
 }

@@ -1,5 +1,6 @@
 import { Alert, AlertDescription } from "@hx/ui/ui/alert";
 import { Button } from "@hx/ui/ui/button";
+import { CLOUD_AGENT_FORBIDDEN_ROTATED, cloudAgentAutoRotated } from "@hx-aioa/protocol";
 import { RefreshCw, ShieldAlert, Shuffle } from "lucide-react";
 
 export const msgOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -16,7 +17,8 @@ export const isMissing = (m: string) => MISSING.test(m);
 /** 把云端错误换成看得懂的一句话 */
 export function friendly(e: unknown): string {
   const m = msgOf(e);
-  if (isForbidden(m)) return `${FORBIDDEN_TEXT}, 到右栏点 "随机换一个可用 IP" 再试`;
+  // 服务端已自动换过 IP (#861 切点 cloud-agent.forbidden.retry) 仍被拒时照实说, 手动换 IP 只是兜底
+  if (isForbidden(m)) return cloudAgentAutoRotated(m) ? `${CLOUD_AGENT_FORBIDDEN_ROTATED}: ${m}` : `${FORBIDDEN_TEXT}, 到右栏点 "随机换一个可用 IP" 再试`;
   return m;
 }
 

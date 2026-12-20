@@ -72,7 +72,7 @@ enum class CtxScopeKind(val wire: String, val prefix: String) {
 }
 
 enum class CtxPerm(val wire: String) {
-    READ("read"), LISTEN("listen"), SEND("send");
+    READ("read"), LISTEN("listen"), SEND("send"), DISPATCH("dispatch");
 
     companion object {
         fun of(wire: String?): CtxPerm? = entries.firstOrNull { it.wire == wire }

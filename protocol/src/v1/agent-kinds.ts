@@ -25,8 +25,8 @@ export const AGENT_FAMILY_LINE: Record<AgentFamily, string> = { local: "你电�
 export const CLOUD_MODE_TAB: Record<CloudMode, string> = { user: "用户触发", poll: "定时巡群" };
 
 export const AGENT_KINDS: Record<AgentKind, AgentKindInfo> = {
-  local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send"] },
-  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "临时帮你干一件事, 用完就失效", credential: "token", perms: ["read", "listen", "send"] },
+  local: { family: "local", label: AGENT_FAMILY_LABEL.local, line: "被 @ 时干活, 用你电脑上的命令行", credential: "token", perms: ["read", "listen", "send", "dispatch"] },
+  "cloud-user": { family: "cloud", mode: "user", label: AGENT_FAMILY_LABEL.cloud, line: "临时帮你干一件事, 用完就失效", credential: "token", perms: ["read", "listen", "send", "dispatch"] },
   "cloud-poll": { family: "cloud", mode: "poll", label: AGENT_FAMILY_LABEL.cloud, line: "长期定时看群, 自己接活处理", credential: "key", perms: ["read", "send"] },
 };
 export const AGENT_KIND_IDS: readonly AgentKind[] = ["local", "cloud-user", "cloud-poll"];
