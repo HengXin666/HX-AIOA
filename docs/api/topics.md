@@ -37,7 +37,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 
 - 看得到群就看得到本群全部议题 (群成员, 经项目 / 域看得到本群的人, 主人), 不设议题级成员与访客。看不到群: 人 403, 外接令牌 403 (列表) / 404 (单个议题, 不区分不存在)。
 - 人: 主人与子号读得到群就能开, 改, 结, 回退; 接入 key 只能读 (要有 `events:read` 且群在它的范围里)。
-- 外接令牌 (`hxc_`): 范围覆盖本群能列和读 (读过 `agent.read.guard`, 跨群读进执行记录); 开, 改, 结, 回退要 `send` 权限。改卡记录的 `by` 是 `ctx:<令牌 id>`。
+- 外接令牌 (`hxc_`): 范围覆盖本群能列和读 (读过 `agent.read.guard`, 跨群读进执行记录); 开, 改, 结, 回退过切点 `agent.topic.write` (#862): `core:` 有 `send` 放行; 只读令牌 (如经映射接入的 Hark) 只能改议题里 @ 过它 (`mine`) 的议题的卡与关联, 不能带 `status`, 不能开, 结, 回退。改卡记录的 `by` 是 `ctx:<令牌 id>`。
 - 议题范围的外接令牌 (#844, `scope: {kind: "room", channel, topic}`): 只列, 读, 改它的议题, 别的议题当不存在 (404), 不能开新议题与取起点 (403); 议题的参与者 `people` 带上接在这个议题且已接入的令牌 (还没发言也算)。见 [ctx.md](ctx.md) 范围一节。
 
 ## 3. 接口
@@ -81,6 +81,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 - 触发在群流: `context` 仍是群流前 30 条, 议题里的消息不算群流。
 - 群有生效仓库 (`chatRepo`: 本群 `repo` > 映射继承的 `repoInherit`) 时两种都带 `repo`。
 - text 格式: 首行 `cursor=<seq> topic=<id>`, 接着 `repo=<链接>` 与 `## 议题 #id [状态] 标题` 卡, 前文段名为 `## 议题前文`。
+- 桥接 Agent (不走 listen, #862): 议题里 @ 它时, 转发正文 (提示词 `agent-mention-forward` 的 `topic`) 同样经 `agent.context.compose` 取议题卡与仓库, 用协议 `topicForwardText` 拼成一段, 末行教它用 `hxaioa ctx topic <id> --set-now / --link / --set-story` 更新; 每次转发都带, 群流里 @ 不带。
 
 ## 5. 增量推送
 
@@ -96,3 +97,4 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 | `topic.anchor.collect` | (群, 谁, 候选消息, anchor?, quote?, seqs?) → (起点, 收的 seq) | 协议 `topicAnchor` |
 | `topic.conclusion.card` | (议题, 结论, 谁) → (标题, 正文, refs) | 协议 `topicConclusion` |
 | `topic.list.order` | (群, 看的人, all, 议题们) → 议题们 | 协议 `topicOrder` |
+| `agent.topic.write` | (令牌, 群, 操作, 议题?, 改动?, mine) → allow | 协议 `ctxTopicWriteCore` (#862) |

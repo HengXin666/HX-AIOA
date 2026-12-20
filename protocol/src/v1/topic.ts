@@ -291,3 +291,16 @@ export function topicMsgKind(ev: Envelope): "card" | "end" | null {
 
 /** 列表一行: "#id [状态] 标题  N 条  最近 ISO 时间"。 */
 export const topicLine = (t: Topic): string => `#${t.id} [${TOPIC_STATUS_TEXT[t.status]}] ${t.title}  ${t.count} 条  最近 ${new Date(t.last).toISOString()}`;
+
+/** 桥接转发正文里的议题段 (#862): 议题卡, 生效仓库, 怎么更新它; Agent 不走 listen 拿不到触发包, 靠这段知道在哪个议题。 */
+export function topicForwardText(t: Topic, repo?: string): string {
+  const hint = `这句话在议题 #${t.id} 里。读全用 hxaioa ctx topic ${t.id}; 干活时顺手更新它: hxaioa ctx topic ${t.id} --set-now "<现在在做什么>", 开了 issue / PR 用 --link <链接> 挂上, 来龙去脉用 --set-story; 没把握的不写`;
+  return [renderTopicCard(t), ...(repo ? [`仓库: ${repo}`] : []), hint].join("\n");
+}
+
+/** 外接令牌对议题的写操作 (#862, 切点 agent.topic.write)。 */
+export type TopicWriteOp = "create" | "anchor" | "patch" | "close" | "revert";
+
+/** 切点 agent.topic.write 的 core (#862): 有 send 都放行; 只读令牌只能改 @ 过它的议题 (mine) 的卡, 不改状态。 */
+export const ctxTopicWriteCore = (x: { perms: readonly string[]; op: TopicWriteOp; patch?: TopicPatch; mine: boolean }): boolean =>
+  x.perms.includes("send") || (x.op === "patch" && x.mine && x.patch?.status === undefined);

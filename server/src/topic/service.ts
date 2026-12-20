@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, ctxScopeTopic, ctxSourceId, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, ctxScopeTopic, topicForwardText, ctxSourceId, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
 import { isBotSource } from "../bots";
 import { refOf } from "../chat";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
@@ -157,4 +157,12 @@ export function packetContext(core: Core, grant: CtxGrant, ev: Envelope, room: s
   const t = ev.topic ? core.chats.topics.get(ev.topic) : null;
   const repo = effectiveRepoUrl(core, room);
   return composeContext(core, { grant, room, seq: ev.seq, count, ...(t && t.room === room ? { topic: fresh(core, t) } : {}), ...(repo ? { repo } : {}) });
+}
+
+/** 桥接转发的议题段 (#862): 触发在本群议题里时, 同触发包经切点 agent.context.compose 取议题卡与仓库; 群流里为空。 */
+export async function forwardTopic(core: Core, grant: CtxGrant, seq: number, room: string): Promise<string> {
+  const ev = core.store.bySeq(seq);
+  if (!ev?.topic) return "";
+  const out = await packetContext(core, grant, ev, room, 0);
+  return out.topic ? topicForwardText(out.topic, out.repo) : "";
 }

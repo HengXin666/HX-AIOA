@@ -13,6 +13,7 @@ import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, r
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
+import { forwardTopic } from "../topic/service";
 import { CtxReader } from "./view";
 import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
@@ -116,8 +117,7 @@ export class CtxService {
 
   /** 切点 agent.mention.forward 的 core: 接了网关账号就以接入人身份发过去, 正文写明谁在哪个群 @ 它 (提示词 agent-mention-forward), 图片附件随 media 带上; 发不出去记失败。先过调度 agent.bridge.admit (#723), 不放行就排队; 范围令牌每群一个对话。 */
   async forward(x: { grant: CtxGrant; channel: string; seq: number; by: string; text: string; files?: FileRef[]; fresh?: boolean }): Promise<{ handled: boolean; messageId?: string }> {
-    const g = x.grant;
-    const t = g.target;
+    const { grant: g, grant: { target: t } } = x;
     if (!t) return { handled: false };
     const core = this.core();
     const own = ownSessions(g);
@@ -148,7 +148,7 @@ export class CtxService {
     const init = !!to.accountId && !to.projectId;
     const [ws, scope] = init ? [await workspacesFor(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope)] : ["", ""];
     const room = core.chats.chat(x.channel)?.title || x.channel;
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope });
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, topic: await forwardTopic(core, g, x.seq, x.channel) });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}) });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
