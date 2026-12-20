@@ -104,7 +104,7 @@ internal class GroupRoom(val room: ChatRoomState) {
     // 桥接线程 (#861, 切点 ui.chat.message.fold-into-card): 根留原位, 补充与回复挂在根下; 串上方开合行画在它第一条露出的回复上 (显示 id -> 行), 展开的串记键
     val threadRows = mutableStateMapOf<String, ThreadRowData>()
     val threadOpen = mutableStateMapOf<String, Boolean>()
-    // 露出来的串里各条的显示 id: 缩进并画线程竖线 (ChatRoomHandler.inThread)
+    // 露出来的串里各条的显示 id: 缩进并画线程竖线 (ChatRoomHandler.inThread); 值为真是同一个根下第二串起的第一条, 上方留空 (threadGap)
     val threadMsgs = mutableStateMapOf<String, Boolean>()
     private var threadOf: Map<Long, String> = emptyMap()
     // 议题卡与展开在卡下的被收进消息 (#833): 显示 id -> 群流里那一格
@@ -151,7 +151,7 @@ internal class GroupRoom(val room: ChatRoomState) {
         val bySeq = list.associateBy { it.seq }
         val threads = HashMap<String, ThreadRowData>()
         val hiddenIn = HashMap<Long, String>()
-        val inThreads = HashSet<String>()
+        val inThreads = HashMap<String, Boolean>()
         val cards = list.associate { it.seq to cardOf(it) }
         // 挂在桥接线程里的回合卡不参与旧回合折叠 (同 Web)
         val f = TurnFold.of(list.filter { it.seq !in folded.hidden }.map { TurnFoldItem(it.seq, it.sid ?: it.src, cards[it.seq]) })
@@ -172,7 +172,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             prev = m.ts
             // 桥接线程 (#861): 根下各 Agent 一串, 每条照普通消息画 (附件, 长按菜单, 引用跳转); 默认只露最新一条, 上方开合行
             val under = folded.threads[m.seq].orEmpty()
-            under.forEach { t ->
+            under.forEachIndexed { ti, t ->
                 val fold = com.hengxin.aioa.proto.MsgConv.fold(t.replies.size, threadOpen.containsKey(t.key))
                 t.replies.take(fold.from).forEach { hiddenIn[it] = t.key }
                 t.replies.drop(fold.from).mapNotNull(bySeq::get).forEachIndexed { i, x ->
@@ -180,7 +180,7 @@ internal class GroupRoom(val room: ChatRoomState) {
                     next[xid] = x
                     // 引用根的那条不再画引用块: 根就在这串正上方 (同 Web), 同一个根下各串样子一致
                     val row = toMsg(x, xid, me, look, "", cards[x.seq]?.face != null).let { if (x.reply?.seq == m.seq) it.copy(replyTo = null, quote = null) else it }
-                    inThreads += xid
+                    inThreads[xid] = ti > 0 && i == 0
                     if (i == 0) fold.toggle?.let { threads[xid] = ThreadRowData(t.key, com.hengxin.aioa.proto.MsgConv.threadFoldLine(it, nameOf(t, bySeq, look), under.size > 1), threadOpen.containsKey(t.key)) }
                     out += row
                 }
@@ -188,7 +188,7 @@ internal class GroupRoom(val room: ChatRoomState) {
         }
         threadOf = hiddenIn
         threadMsgs.keys.filter { it !in inThreads }.forEach { threadMsgs.remove(it) }
-        inThreads.forEach { if (!threadMsgs.containsKey(it)) threadMsgs[it] = true }
+        inThreads.forEach { (k, v) -> if (threadMsgs[k] != v) threadMsgs[k] = v }
         threadRows.keys.filter { it !in threads }.forEach { threadRows.remove(it) }
         threads.forEach { (k, v) -> if (threadRows[k] != v) threadRows[k] = v }
         folds.keys.filter { it !in rows }.forEach { folds.remove(it) }
