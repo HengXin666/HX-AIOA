@@ -17,7 +17,7 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 import RAW_FX from "../../../../../protocol/fixtures/feed/raw-off.json";
 
 // ?mock=agents (#586 #590 #641 验收截图): 群里两个 Hark (恒心的 Hark, 小红的 Hark 2), 小明的本地 Agent 与没单独展示的小雨的 Gemini; 消息身份标按消息上盖的种类, 令牌已结束又没盖种类的旧消息写 Agent; 头像按在读列表里的产品画品牌; 恒心的 Hark 接了网关账号 (行下次行带 网关 / Agent 名, 管理弹层有 接的账号 与 回复归档到群)
-// open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听; manage 自动打开恒心的 Hark 的管理弹层
+// many=60 再接 60 个 Agent (右栏段内虚拟滚动与分页); open=info 右边换成群信息页, open=agents 换成 群里的 Agent (#591, 定时巡群与外接令牌合成一段), open=settings 换成群管理 (外接读取开关); as=member 以成员小红看 (拿不到定时巡群资料, 按服务端给的只读名单列, #601); idle 定时巡群不在听; manage 自动打开恒心的 Hark 的管理弹层
 const q = new URLSearchParams(location.search);
 const CH = "1101";
 const OPEN = q.get("open");
@@ -54,6 +54,15 @@ const BOTS: CtxChatBot[] = [
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
 ];
+// many=60: 群里接了很多 Agent, 看右栏 Agent 段的段内虚拟滚动与按页展开 (每页 AGENT_PAGE 个, 滚到底展开下一页, 到底写总数)
+const MANY = Number(q.get("many") ?? 0);
+const MANY_PRODUCTS = ["claude", "codex", "gemini", "hark"] as const;
+const MANY_PEOPLE = [{ id: "u_xm", name: "小明" }, { id: "u_xh", name: "小红" }, { id: "u_xy", name: "小雨" }, { id: OWNER.id, name: "恒心" }];
+for (let i = 1; i <= MANY; i++) {
+  const product = MANY_PRODUCTS[i % MANY_PRODUCTS.length]!;
+  const who = MANY_PEOPLE[i % MANY_PEOPLE.length]!;
+  BOTS.push({ id: `ctx:ctx_many${i}`, name: `${who.name}的 Agent ${i}`, label: `Agent ${i}`, kind: i % 3 ? "local" : "cloud-user", face: { product }, product, issuer: who, canMention: i % 5 !== 0, joined: i % 7 !== 0 });
+}
 // 网关与工作区 (#641): 管理弹层按 target.gateway / agentId 解析 "接的账号"; 改归档开关时回 grant
 const GATEWAYS = [{ id: "gw_hark", name: "家里", base: "https://hark.example", at: MOCK_NOW }];
 const WORKSPACE = { groups: [], agents: [{ id: "agent_hark", name: "Hark", groupId: "g_hark", accountId: "acc_hark", status: "working" }], accounts: [] };
