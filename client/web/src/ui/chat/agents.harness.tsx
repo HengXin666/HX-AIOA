@@ -54,6 +54,14 @@ const BOTS: CtxChatBot[] = [
   { id: "ctx:ctx_xm01", name: "小明的 Claude Code", label: "Claude Code", kind: "local", face: { product: "claude" }, product: "claude", issuer: { id: "u_xm", name: "小明" }, canMention: true, joined: true },
   { id: "ctx:ctx_xy01", name: "小雨的 Gemini", label: "Gemini", kind: "local", face: {}, product: "gemini", issuer: { id: "u_xy", name: "小雨" }, canMention: false, joined: true },
 ];
+// group=1 (#877): 自助接入的分组, 两个 Hark 一组, Claude Code 一组, Gemini 没分组排在后面; 组头点一下折叠
+if (q.get("group") === "1") {
+  const g = { "ctx:ctx_hk1": { project: "HX-AIOA", purpose: "写代码", account: "主账号" }, "ctx:ctx_hk2": { project: "HX-AIOA", purpose: "写代码", account: "主账号" }, "ctx:ctx_xm01": { project: "HX-OA", purpose: "评审", account: "未注明" } } as const;
+  BOTS.forEach((b, i) => {
+    const x = g[b.id as keyof typeof g];
+    if (x) BOTS[i] = { ...b, group: { ...x } };
+  });
+}
 // many=60: 群里接了很多 Agent, 看右栏 Agent 段的段内虚拟滚动与按页展开 (每页 AGENT_PAGE 个, 滚到底展开下一页, 到底写总数)
 const MANY = Number(q.get("many") ?? 0);
 const MANY_PRODUCTS = ["claude", "codex", "gemini", "hark"] as const;
@@ -101,6 +109,16 @@ if (TURN) {
   MESSAGES.push({ ...e, data: { ...e.data, card: x.card } } as typeof e);
 }
 
+// thread=multi (#867 评审 r3): 我一条 @ 了恒心的 Hark 与小明的 Claude Code, 各回一串挂在根下, 两串之间留一道空, 竖线断开
+if (q.get("thread") === "multi") {
+  const me = { type: "user", id: `user:${OWNER.id}`, name: OWNER.display ?? OWNER.name };
+  const root = { ...ev(me, "@恒心的 Hark @小明的 Claude Code 帮看下 #661 的截图哪里不对", 4), mentions: ["ctx:ctx_hk1", "ctx:ctx_xm01"] };
+  const ref = { seq: root.seq, id: root.id, src: me.id, text: root.data.title };
+  MESSAGES.push(root as (typeof MESSAGES)[number]);
+  for (const [id, name, kind, text, at] of [["ctx:ctx_hk1", "恒心的 Hark", "cloud-user", "配色对比度不够, 次要文字看不清。", 3], ["ctx:ctx_xm01", "小明的 Claude Code", "local", "输入栏底色发灰, 占位字也淡。", 2], ["ctx:ctx_hk1", "恒心的 Hark", "cloud-user", "我出一版对比度调高的。", 1]] as const) {
+    MESSAGES.push({ ...ev(ctxSrc(id, name, kind), text, at), reply: ref } as (typeof MESSAGES)[number]);
+  }
+}
 if (RAW) {
   const done = (TURN_FX as { name: string; card: { face: Record<string, unknown> } }[]).find((t) => t.name === "done")!;
   MESSAGES.push(ev({ type: "user", id: `user:${OWNER.id}`, name: OWNER.display ?? OWNER.name }, RAW_FX.ask, 6));

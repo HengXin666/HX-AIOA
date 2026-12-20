@@ -30,7 +30,7 @@ function setup() {
     return { core: t.core, grant: g, url, params: [], req: new Request(url, { method, ...(body ? { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } } : {}) }) } as never;
   };
   const reset = (id: string) => call(t.core, CTX_GRANT_ROUTES, memberWho(ISSUER), "POST", PATH_CTX_GRANT_RESET.replace("{id}", id));
-  return { ctx, sent, grant, req, reset };
+  return { ctx, sent, grant, req, reset, rooms: t.rooms };
 }
 
 const status = (e: unknown) => (e instanceof ApiFail ? e.status : 0);
@@ -63,6 +63,19 @@ test("自助接入: 出了父令牌的群 403, 没报的分组字段有兜底", 
   assert.deepEqual(a.grant.scope, { kind: "room", channel: G1 });
   assert.equal(a.group.account, "未注明");
   assert.ok(a.group.project.length > 0, "没报项目用范围名");
+});
+
+test("自助接入: 本群已接入的 Agent 重名 409 (只有接入了的占名, #661), 不发子令牌", async () => {
+  const t = setup();
+  t.rooms.add(G1, ISSUER, "member");
+  const parent = await t.grant(["read", "send", "register"]);
+  const a = await read<CtxRegistered>(await register(t.req(parent, "POST", PATH_CTX_REGISTER, { name: "写手" })));
+  t.ctx.store.join(t.ctx.store.grant(a.grant.id)!);
+  const before = t.ctx.store.live(Date.now()).length;
+  assert.equal(await register(t.req(parent, "POST", PATH_CTX_REGISTER, { name: "写手" })).catch(status), 409);
+  assert.equal(await register(t.req(parent, "POST", PATH_CTX_REGISTER, { name: " 写手 " })).catch(status), 409, "去空白后同名也算");
+  assert.equal(t.ctx.store.live(Date.now()).length, before, "重名不落库");
+  assert.equal((await read<CtxRegistered>(await register(t.req(parent, "POST", PATH_CTX_REGISTER, { name: "写手 2" })))).grant.name, "写手 2");
 });
 
 test("交接包: 只合并给了的段, 超长拒收; 重置时整段拼进新对话的接入语, 不改令牌 id", async () => {

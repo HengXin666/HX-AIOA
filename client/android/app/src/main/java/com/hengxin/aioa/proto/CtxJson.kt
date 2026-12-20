@@ -126,6 +126,7 @@ object CtxJson {
             card = ProgressCards.parse(o.optJSONObject("card")), progress = ProgressCards.progress(o.optJSONObject("progress")),
             topic = if (o.has(K_TOPIC)) o.optLong(K_TOPIC) else null,
             reach = CtxReach.parse(o.optJSONObject("reach")),
+            group = AgentGroups.parse(o.optJSONObject("group")),
         )
     }
 

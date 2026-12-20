@@ -67,7 +67,8 @@ private val MULTI = listOf(
 )
 
 // 同 App GroupRoom.sync: 被挂进线程的不在原位, 根后面依次是各 Agent 的一串 (开合行画在串里第一条露出的那条上)
-private class Arranged(val msgs: List<ChatMsg>, val rows: Map<String, Pair<String, String>>, val thread: Set<String>)
+// gap: 同一个根下第二串起的第一条 (#867 评审 r3, 同 App threadGap), 上方留空
+private class Arranged(val msgs: List<ChatMsg>, val rows: Map<String, Pair<String, String>>, val thread: Set<String>, val gap: Set<String>)
 
 private fun arrange(list: List<M>, open: Set<String>): Arranged {
     val all = list.associateBy { it.seq }
@@ -75,21 +76,23 @@ private fun arrange(list: List<M>, open: Set<String>): Arranged {
     val out = ArrayList<ChatMsg>()
     val rows = HashMap<String, Pair<String, String>>()
     val thread = HashSet<String>()
+    val gap = HashSet<String>()
     list.filter { it.seq !in b.hidden }.forEach { m ->
         out += msgOf(m, all)
         val under = b.threads[m.seq].orEmpty()
-        under.forEach { t ->
+        under.forEachIndexed { ti, t ->
             val f = MsgConv.fold(t.replies.size, t.key in open)
             t.replies.drop(f.from).forEachIndexed { i, s ->
                 // 引用根的那条不画引用块 (根就在这串正上方, 同 App GroupRoom.sync)
                 val x = msgOf(all.getValue(s), all).let { if (all.getValue(s).reply == m.seq) it.copy(replyTo = null, quote = null) else it }
                 thread += x.id
+                if (ti > 0 && i == 0) gap += x.id
                 if (i == 0) f.toggle?.let { rows[x.id] = t.key to MsgConv.threadFoldLine(it, all.getValue(t.replies.last { r -> all.getValue(r).who.id == t.agent }).who.name, under.size > 1) }
                 out += x
             }
         }
     }
-    return Arranged(out, rows, thread)
+    return Arranged(out, rows, thread, gap)
 }
 
 @Composable
@@ -106,6 +109,7 @@ private fun ThreadRoom(list: List<M>, opened: Set<String> = emptySet(), menu: St
         // 同 App GroupHandler.actions 里与这条有关的几项 (复制, 选择文本, 回复由 ChatRoom 内置)
         override fun actions(msg: ChatMsg) = listOf(ChatAction("forward", "转发") {}, ChatAction("star", "收藏") {}, ChatAction("undo-2", "撤回") {}, ChatAction("trash-2", "删除", danger = true) {})
         override fun inThread(msg: ChatMsg) = msg.id in a.thread
+        override fun threadGap(msg: ChatMsg) = msg.id in a.gap
         override fun before(msg: ChatMsg): (@Composable () -> Unit)? = rows[msg.id]?.let { (key, label) -> { ThreadFoldRow(label, key in open) { open = if (key in open) open - key else open + key } } }
     }
     ChatRoom(room, h, "HX-AIOA 反馈", count = 6)

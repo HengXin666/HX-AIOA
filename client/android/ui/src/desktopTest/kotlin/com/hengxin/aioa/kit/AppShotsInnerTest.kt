@@ -54,6 +54,8 @@ class AppShotsInnerTest {
     @Test fun 群信息_范围Agent读本群关() = shot("27-group-settings-scope-read-off", GROUP_INFO_H) { GroupSettingsShot(scopeRead = false) }
     @Test fun 群信息_成员() = shot("27-group-settings-member", GROUP_INFO_H) { GroupSettingsShot(owner = false) }
     @Test fun 群信息_成员_定时巡群不在听() = shot("27-group-settings-member-idle", GROUP_INFO_H) { GroupSettingsShot(owner = false, listening = false) }
+    // 自助接入的 Agent 按分组折叠 (#877): 一组展开, 一组收起, 没分组的在后
+    @Test fun 群信息_Agent分组() = shot("27-group-settings-grouped", GROUP_INFO_H) { GroupSettingsShot(grouped = true) }
     @Test fun 群成员() = shot("28-group-members") { GroupMembersShot() }
     // 设置子页在 App 里套着 LiuliPage (SettingsPageFrame), 只出深色琉璃一张 (#316)
     private fun liuliShot(name: String, page: @Composable () -> Unit) {

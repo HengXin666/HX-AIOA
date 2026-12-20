@@ -62,6 +62,7 @@ fun permLabel(p: CtxPerm): String = when (p) {
     CtxPerm.LISTEN -> "监听 @"
     CtxPerm.SEND -> "回帖"
     CtxPerm.DISPATCH -> "调度网关 Agent"
+    CtxPerm.REGISTER -> "自助接入新 Agent"
 }
 
 /** 范围的可选项: 工作区 / 项目 / 域来自项目视图, 单群来自会话列表。 */
