@@ -2,7 +2,7 @@ import { CTX_SOURCE_TYPE, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, type Topic, type Topi
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Undo2 } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useChats, useFaces, usePresence, useUser } from "../../../app/hooks";
 import { NavLink } from "../../../app/nav-link";
@@ -26,7 +26,7 @@ import { workRail } from "../bot-presence";
 import type { ForwardMode } from "../ForwardDialog";
 import { canFavorite, deleteKind } from "../msg-perms";
 import { DeleteConfirm, SelectBar } from "../SelectBar";
-import { TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, WhoStack } from "./parts";
+import { setTopicPinOpen, TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, useTopicPinOpen, WhoStack } from "./parts";
 
 const ForwardDialog = lazy(() => import("../ForwardDialog"));
 const isCard = (m: Message): boolean => m.kind === "event" && (Boolean((m.data?.card as { face?: unknown } | undefined)?.face) || Boolean(m.data?.topic));
@@ -89,6 +89,7 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
     [],
   );
 
+  const pinOpen = useTopicPinOpen();
   const pres = usePresence(channel);
   const bots = useChatBots(channel);
   const myId = me ? `user:${me.id}` : "";
@@ -151,10 +152,8 @@ export function TopicView({ channel, id }: { channel: string; id: number }) {
         </div>
       ) : (
         <>
-          <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-border px-5 py-3">
-            <div className={CHAT_COLUMN}>
-              <PinnedCard topic={t} edits={d?.edits} people={people} channel={channel} save={save} />
-            </div>
+          <div className={`shrink-0 overflow-y-auto border-b border-border px-5 ${pinOpen ? "max-h-[45%] py-3" : "py-1.5"}`}>
+            <div className={CHAT_COLUMN}>{pinOpen ? <PinnedCard topic={t} edits={d?.edits} people={people} channel={channel} save={save} /> : <PinnedLine topic={t} people={people} />}</div>
           </div>
           <ChatScroll box={box} onScroll={onScroll} lead={!d && <KitLoading />}>
             {d && !msgs.length && !pending.length && (
@@ -263,6 +262,26 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** 收起时的议题卡 (#868): 一行现在 (没有写目标), 参与者, 消息数与最近更新, 点整行展开。 */
+function PinnedLine({ topic: t, people }: { topic: Topic; people: ReturnType<typeof topicPeople> }) {
+  const line = t.card.now ? `现在: ${t.card.now}` : `目标: ${t.card.goal}`;
+  return (
+    <Button variant="ghost" className="h-auto w-full justify-start gap-2 px-2 py-1.5 font-normal" onClick={() => setTopicPinOpen(true)} aria-label="展开议题卡" data-topic-pin-line={t.id}>
+      <TOPIC_ICON />
+      <span className="shrink-0 text-sm font-medium">议题卡</span>
+      <span className="min-w-0 flex-1 truncate text-left text-sm text-muted-foreground">{line}</span>
+      <WhoStack room={t.room} people={people} />
+      <span className="ml-1 shrink-0 text-xs text-muted-foreground">
+        {t.count} 条消息 · {topicWhen(t.last)}
+      </span>
+      <span className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground">
+        展开
+        <ChevronDown />
+      </span>
+    </Button>
+  );
+}
+
 /** 钉在议题内页顶上的议题卡: 每项点了就地改 (KitInlineEdit), 改卡记录折在卡底, 每条可回退。 */
 function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; edits?: TopicEdit[]; people: ReturnType<typeof topicPeople>; channel: string; save: (p: TopicPatch) => Promise<void> }) {
   const thread = chats.thread(channel)?.items ?? [];
@@ -284,7 +303,15 @@ function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; 
       (x: Error) => kitToast.error(x.message, { retry: () => revert(e) }),
     );
   return (
-    <KitBlock title="议题卡" icon={<TOPIC_ICON />} hint="Agent 只读这张卡和议题里的消息 · 点任一项就地改" className="h-auto gap-3 py-4" action={<span className="text-xs text-muted-foreground">{t.count} 条 · {topicWhen(t.last)}</span>}>
+    <KitBlock title="议题卡" icon={<TOPIC_ICON />} hint="Agent 只读这张卡和议题里的消息 · 点任一项就地改" className="h-auto gap-3 py-4" action={
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          {t.count} 条 · {topicWhen(t.last)}
+          <Button size="xs" variant="ghost" onClick={() => setTopicPinOpen(false)} aria-label="收起议题卡">
+            <ChevronUp />
+            收起
+          </Button>
+        </span>
+      }>
       <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2" data-topic-pin={t.id}>
         {text("目标", t.card.goal, "goal", true)}
         {text("现在", t.card.now, "now")}
