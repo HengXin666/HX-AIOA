@@ -1,7 +1,7 @@
-import { PATH_MAIL_ICON, siteOf } from "@hx-aioa/protocol";
+import { MAIL_SOURCE_PREFIX, PATH_MAIL_ICON, senderLook, siteOf } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { accessToken, fill } from "../../../core/auth";
-import { KitAvatar } from "../../kit";
+import { KitAvatar, lookFace } from "../../kit";
 
 // 发件方网站图标 (对照安卓 MailIcons / MailAvatar): 服务端按主域名代理, 这里按站点在内存里记一份 (没有图标的也记, 不反复请求)
 const cache = new Map<string, Promise<string | null>>();
@@ -21,8 +21,9 @@ function iconOf(site: string): Promise<string | null> {
 }
 
 const SIZE = { sm: 36, md: 40 } as const;
+const MAIL_TYPE = "email";
 
-/** 圆形头像: 有网站图标用图标 (白底细边), 认得品牌画品牌, 都没有画中性人形 (邮件不套二次元头像, #757), 不写首字母。 */
+/** 圆形头像: 有网站图标用图标 (白底细边), 认得品牌画品牌, 其余画邮件图形 (#859, 切点 ui.sender.face); 邮件不套二次元头像 (#757), 不写首字母。 */
 export function MailAvatar({ addr, label, size = "md" }: { addr: string; label: string; size?: keyof typeof SIZE }) {
   const site = siteOf(addr);
   const [url, setUrl] = useState<string | null>(null);
@@ -40,5 +41,5 @@ export function MailAvatar({ addr, label, size = "md" }: { addr: string; label: 
         <img src={url} alt={label} className="size-[62%] object-contain" />
       </span>
     );
-  return <KitAvatar face={{ kind: "other", brand: label }} name={label} size={SIZE[size]} />;
+  return <KitAvatar face={lookFace(senderLook({ sid: MAIL_SOURCE_PREFIX + (site ?? ""), type: MAIL_TYPE }), label)} name={label} size={SIZE[size]} />;
 }

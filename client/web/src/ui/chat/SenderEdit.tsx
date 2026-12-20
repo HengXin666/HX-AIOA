@@ -1,4 +1,4 @@
-import { AGENT_NAME_MAX, CTX_MENTION_PREFIX, kindTitle, type CtxChatBot, type SenderMeta } from "@hx-aioa/protocol";
+import { AGENT_NAME_MAX, CTX_MENTION_PREFIX, kindTitle, senderLook, type CtxChatBot, type SenderMeta } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { useEffect, useState } from "react";
 import { kitToast } from "../kit/feedback";
@@ -8,7 +8,7 @@ import { brandOf } from "../../agentgui/brands";
 import { saveFace } from "../../core/face-save";
 import { ctx } from "../../core/ctx";
 import { agentKitFace } from "./AgentFace";
-import { KIT_ENTITY_FACE, KitAvatar, KitAvatarEdit, KitEntityHead, KitInlineEdit, KitOverlay, type Face } from "../kit";
+import { KIT_ENTITY_FACE, KitAvatar, KitAvatarEdit, KitEntityHead, KitInlineEdit, KitOverlay, lookFace, type Face } from "../kit";
 
 // 主人改发送者的名字与头像 (#416, 对照安卓 Senders.kt SenderEditSheet; 资料头 KitEntityHead, 名字就地改, #535): 云 Agent 只有一个名字 (#139), 直接改; 系统发送者改的是别名, 留空用默认名
 const NAME_MAX = 32;
@@ -16,11 +16,17 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const senderName = (s: SenderMeta) => s.alias ?? s.name;
 
-// 只画设过的头像, Agent 没设时认品牌; 都没有返回 null, 不分配吉祥物
-export const hasFace = (s: SenderMeta) => Boolean(s.avatar) || (Boolean(s.agent) && brandOf(agentKey(s)) !== null);
 const agentKey = (s: SenderMeta) => `${senderName(s)} ${s.name} ${s.sid}`;
+// 切点 ui.sender.face (#859): 主人设的图 > Agent 品牌 > 来源图形 > 人形
+const lookOf = (s: SenderMeta) => senderLook({ sid: s.sid, icon: s.icon, image: s.avatar, agent: s.agent, brand: s.agent ? brandOf(agentKey(s)) : null });
+// 有图, 认得品牌或有来源图形才画; 都没有返回 null, 不分配吉祥物
+export const hasFace = (s: SenderMeta) => {
+  const look = lookOf(s);
+  return Boolean(look.image || look.brand || look.kind === "system");
+};
 
-const senderFace = (s: SenderMeta): Face => (s.agent ? { kind: "agent", brand: agentKey(s), photo: s.avatar, seed: s.sid } : { kind: "other", photo: s.avatar });
+// Agent 认不出品牌时 KitAvatar 按 seed (来源 id) 画二次元兜底 (#757)
+const senderFace = (s: SenderMeta): Face => lookFace(lookOf(s));
 
 export function SenderFace({ s, size }: { s: SenderMeta; size: number }) {
   if (!hasFace(s)) return null;

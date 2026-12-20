@@ -245,7 +245,7 @@ export class Pipeline {
       seq: 0,
       ts: Date.now(),
       kind: "event",
-      source: { id: SRC_SYSTEM, name: "聚合", icon: "layers" },
+      source: { id: SRC_SYSTEM, name: "聚合", icon: "inbox" },
       priority: "happening",
       data: { title: b.count > 1 ? `${b.count} 条: ${b.title}` : b.title, severity: "normal" },
     } as Envelope;

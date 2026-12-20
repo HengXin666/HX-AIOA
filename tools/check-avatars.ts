@@ -11,6 +11,7 @@ export const ANDROID_SCOPES = ["client/android/ui/src", "client/android/app/src"
 export const WEB_KIT_AVATAR = "client/web/src/ui/kit/avatar.tsx";
 export const KT_KIT_AVATAR = "client/android/ui/src/commonMain/kotlin/com/hengxin/aioa/kit/KitAvatar.kt";
 const PROTOCOL_UI_KIT = "protocol/src/v1/ui-kit.ts";
+// 发送者头像的来源图形表 (#859, 切点 ui.sender.face), 与协议 sender-look.ts 同值
 // 看板娘只给云 Agent 账号形象 (#187, 用户可自选) 与截图假头像用, 这些路径以外不许按哈希配吉祥物
 const MASCOT_OK = [WEB_KIT_AVATAR, KT_KIT_AVATAR, "client/web/src/ui/kit/avatar.check.tsx", "/cloudagent/"];
 // 画人的唯一入口 (#469): 只有这些文件能造人的 Face; 安卓只管 App (画廊与截图测试没有账号, 直接写 Face.Person)
@@ -20,8 +21,8 @@ const KT_PERSON_SCOPE = "client/android/app/src";
 const PERSON_OK = [WEB_KIT_AVATAR, KT_KIT_AVATAR, WEB_PERSON_ENTRY, ...KT_PERSON_ENTRY, "client/web/src/ui/kit/avatar.check.tsx"];
 const WEB_PERSON: Rule = [/\bkind:\s*"person"/, '画人改用 <PersonAvatar uid=... /> (src/ui/people/PersonAvatar.tsx, 按 uid 经 faces.person 取账号头像), 不直接造 kind: "person" (#469)'];
 const KT_PERSON: Rule = [/\bFace\.Person\(/, "画人改用 PersonFace(uid) (别人) / SelfAvatar (自己), 在 ui/chat/Senders.kt 与 Avatars.kt, 按 uid 取账号头像; 不直接造 Face.Person (#469)"];
-const WEB_NO_FACE = '<KitAvatar> 没给 face= 就是漏传头像 (#469): 人改用 <PersonAvatar uid=... />, 其余写明 face={{ kind: "agent" | "place" | "chat" | "other" }}';
-const KT_NO_FACE = "KitAvatar(..) 没给 Face 就是漏传头像 (#469): 人改用 PersonFace(uid) / SelfAvatar, 其余写明 Face.Agent / Face.Place / Face.Other";
+const WEB_NO_FACE = '<KitAvatar> 没给 face= 就是漏传头像 (#469): 人改用 <PersonAvatar uid=... />, 其余写明 face={{ kind: "agent" | "place" | "chat" | "system" | "other" }}';
+const KT_NO_FACE = "KitAvatar(..) 没给 Face 就是漏传头像 (#469): 人改用 PersonFace(uid) / SelfAvatar, 其余写明 Face.Agent / Face.Place / Face.System / Face.Other";
 const MASCOT_PICK: Rule = [/\bmascotOf\(|\bmascotIndex\(|\bMascotAvatar\(|\bavatarIndex\(|\bmascotPainter\(/, "按哈希给人 / Agent 配吉祥物 (#462), 没图用 KitAvatar 的中性人形"];
 
 type Rule = [RegExp, string];

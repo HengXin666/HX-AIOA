@@ -26,6 +26,9 @@ import com.hengxin.aioa.kit.PageFrame
 import com.hengxin.aioa.ui.ChatModel
 import com.hengxin.aioa.ui.SystemActions
 import com.hengxin.aioa.ui.chat.MentionOps
+import com.hengxin.aioa.ui.chat.lookFace
+import com.hengxin.aioa.kit.Icons
+import com.hengxin.aioa.proto.SenderLook
 import com.hengxin.aioa.update.AutoUpdate
 import kotlinx.coroutines.delay
 
@@ -57,10 +60,11 @@ fun rememberSystemItems(chat: ChatModel, actions: SystemActions, openPeople: () 
 private fun ignoresBattery(context: Context): Boolean =
     runCatching { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(true)
 
-/** 总线里的 "系统" 一行: 与会话行同一种 ConvRow, 头像是吉祥物 (#256 不画齿轮), 条数是未读胶囊。 */
+/** 总线里的 "系统" 一行: 与会话行同一种 ConvRow, 头像与 "系统通知" 群同一个图形 (#859, 切点 ui.sender.face, 不画齿轮), 条数是未读胶囊。 */
 @Composable
 fun SystemRow(items: List<SystemItem>, onOpen: () -> Unit) {
-    ConvRow(ConvLine(SYSTEM_TITLE, items.firstOrNull()?.title.orEmpty(), "", items.size), { com.hengxin.aioa.kit.KitAvatar(SYSTEM_TITLE, CONV_AVATAR, com.hengxin.aioa.kit.Face.Other()) }, onClick = onOpen)
+    val face = lookFace(SenderLook.of(Icons.names::contains, channel = SenderLook.SYSTEM), null, null)
+    ConvRow(ConvLine(SYSTEM_TITLE, items.firstOrNull()?.title.orEmpty(), "", items.size), { com.hengxin.aioa.kit.KitAvatar(SYSTEM_TITLE, CONV_AVATAR, face) }, onClick = onOpen)
 }
 
 /** 系统会话页: 每条一张中性卡, 语义色只在图标与标题上。 */

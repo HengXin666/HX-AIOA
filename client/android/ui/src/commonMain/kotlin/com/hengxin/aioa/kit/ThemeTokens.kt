@@ -141,6 +141,23 @@ object LiuliColor {
     val tertiary = Color(0xFFF2B866)
 }
 
+/** 默认深色主题的语义令牌色值 (ARGB), 给不能用 Compose 的地方 (:link 进程画通知头像); const 编译期内联, 不加载 Compose 类。 */
+object ThemeDarkArgb {
+    const val BACKGROUND = 0xFF1D2127.toInt()
+    const val CARD = 0xFF25292F.toInt()
+    const val POPOVER = 0xFF25292F.toInt()
+    const val SIDEBAR = 0xFF181C22.toInt()
+    const val MUTED = 0xFF2F333A.toInt()
+    const val BORDER = 0xFF363940.toInt()
+    const val TEXT = 0xFFEDEEF2.toInt()
+    const val TEXT_MUTED = 0xFFACB1BA.toInt()
+    const val ACCENT = 0xFF5ED3C3.toInt()
+    const val ON_ACCENT = 0xFF0D0D0D.toInt()
+    const val SUCCESS = 0xFF3DD68C.toInt()
+    const val WARNING = 0xFFEFB513.toInt()
+    const val DANGER = 0xFFFF5C8A.toInt()
+}
+
 /** 用户外观 (#230 合成顺序的最后一层), 字段与安卓 AppearancePrefs 同名: 强调色 (两端唯一的一组颜色选择, #780; 不选 = 皮肤自己的), 圆角, 紧凑; 与 Web APPEARANCE 同表。 */
 val APPEARANCE_ACCENTS: List<Color> = listOf(Color(0xFF10A37F), Color(0xFF3A7BF6), Color(0xFFD97757), Color(0xFFA86BFF))
 val APPEARANCE_RADIUS: List<Int> = listOf(8, 12, 16, 20, 24)

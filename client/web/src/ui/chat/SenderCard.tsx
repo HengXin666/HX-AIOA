@@ -1,4 +1,4 @@
-import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, kindTitle } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, CTX_SOURCE_TYPE, MENTION_AGENT_PREFIX, POINT_AVATAR_LONG, kindTitle, senderLook } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@hx/ui/ui/popover";
 import { AtSign, Copy, ImageUp, MessageCircle, PenLine, Settings2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { groupOf, type Message } from "../../core/chats";
 import { chats } from "../../core/chats";
 import { composeBus } from "../../core/compose-bus";
 import { agentBus } from "../../core/agent-bus";
-import { KitAvatar, KitEntityHead, useKitImagePicker } from "../kit";
+import { KitAvatar, KitEntityHead, lookFace, useKitImagePicker } from "../kit";
 import { useKitMenu, type KitMenuItem } from "../kit/KitMenu";
 import { chatAvatarPx } from "../chat-view/model";
 import { useChatLook } from "../../core/appearance";
@@ -55,6 +55,11 @@ function whoOf(m: Message, mine: boolean): Who {
   return { kind: "source", sub: `推送来源 · ${m.source.id}` };
 }
 
+/** 系统来源与认不出的来源 (#859, 切点 ui.sender.face): 登记表里的图标是服务端最新的, 消息上的是发出时的。 */
+function sourceLook(m: Message) {
+  const s = faces.sender(m.source.id);
+  return senderLook({ sid: m.source.id, icon: s?.icon ?? m.source.icon, type: m.source.type, image: s?.avatar });
+}
 
 /**
  * 消息左边的头像 (仿 QQ): 点一下出资料卡 (头像, 名字, 身份, 本群发言与共同群, Agent 的可读群与下次触发, @TA / 复制名字 / Agent 设置);
@@ -102,7 +107,7 @@ export function SenderAvatar({ m, mine, name, size }: { m: Message; mine: boolea
     ) : uid ? (
       <PersonAvatar uid={uid} name={name} size={px} />
     ) : (
-      <KitAvatar face={{ kind: "other", photo: faces.sender(m.source.id)?.avatar }} name={name} size={px} />
+      <KitAvatar face={lookFace(sourceLook(m))} name={name} size={px} />
     );
   const agentSettings = () => who.agentKey && agentBus.emit({ channel: ch, keyId: who.agentKey });
   // 头像自己的菜单 (context-menu.md): 右键在指针处, 不会被当成右键消息

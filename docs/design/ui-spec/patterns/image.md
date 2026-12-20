@@ -16,7 +16,7 @@
 - 页头, 资料页, 资料卡, 设置页的 "头像" 项, 切换器里当前对象的头像, 都直接放 `KitAvatarEdit`, 不再做 "进设置 → 图标行 → 弹层" 的第二条路。设置页的头像项就是同一个件。
 - 列表行里的小头像 (行高内) 不单独响应手势, 整行的点按与长按归列表行 (`list-row.md`) 与长按 / 右键 (`context-menu.md`) 模式; 行的长按菜单若有 "更换头像", 调的是下面的 `saveFace`, 与 `KitAvatarEdit` 同一条管线, 不另做弹层。
 - 谁能改只看服务端给的权限 (`manage`, `canEditProfile`, 本人), 客户端不自己推断。
-- 没图时的兜底仍按 `KitAvatar`: 认不出品牌的 Agent 画按种子选的内置二次元头像 (#757, `AnimeFace`, 协议 `animeAvatarIndex`, 切点 `ui.avatar.fallback`; 种子是 Agent 生成的种子或来源 id), 人与非账号来源 (系统发送者, 推送来源, 邮件, 通知) 画人形 `FACE_GLYPH`, 群与工作区 / 项目 / 域画 `PLACE_GLYPH`; 不写首字。接入的 Agent 第一次接入时服务端经切点 `agent.face.generate` 给它生成一张 (存种子), 用户设的图优先。
+- 没图时的兜底仍按 `KitAvatar`: 认不出品牌的 Agent 画按种子选的内置二次元头像 (#757, `AnimeFace`, 协议 `animeAvatarIndex`, 切点 `ui.avatar.fallback`; 种子是 Agent 生成的种子或来源 id), 系统发送者, 推送来源, 邮件与 "系统通知" 群画琉璃圆 + 按来源的单色图形 (#859, 切点 `ui.sender.face` 的 `core:sender-look`, 认不出的 Agent 仍走上面 `ui.avatar.fallback`), 真人与认不出的非账号来源画人形 `FACE_GLYPH`, 群与工作区 / 项目 / 域画 `PLACE_GLYPH`; 不写首字。接入的 Agent 第一次接入时服务端经切点 `agent.face.generate` 给它生成一张 (存种子), 用户设的图优先。
 
 ## 2. 选图管线 (唯一一条)
 
@@ -41,7 +41,7 @@
 根上挂一次, 页面用钩子取。
 
 - Web: `client/web/src/ui/kit/image-picker.tsx`, 从 `kit/index.ts` 导出。
-  - `<KitImagePicker>{app}</KitImagePicker>`: 持有隐藏的文件输入与裁剪对话框 (HX-UI `ImageCropper`)。
+  - `<KitImagePicker>{app}</KitImagePicker>`: 持有隐藏的文件输入与裁剪对话框 (HX-UI `ImageCropper`)。固定比例 (头像, 壁纸) 的取景容器与框同比例, 框不能拉, 拖动与方向键挪的是图片, 下方缩放滑块与滚轮 / 双指同步, 保存的是框里看到的那块 (#860); 消息图片自由裁剪照旧拖边角。规则在 `image-pick-model.ts` 的 `cropBehavior`。
   - `useKitImagePicker(): { pick(o: KitPickOptions): Promise<KitPicked[]>; prepare(files: File[], o: KitPickOptions): Promise<KitPicked[]> }`, 取消时给 `[]`。
 - 安卓: kit 包 (`client/android/ui/.../kit/KitImagePicker.kt`, 裁剪页 `KitImageCrop.kt`, 规格表 `KitImageModel.kt`) 放裁剪界面与接口, 系统选图与 WebP / JPEG 编码在 App 的 `ui/ImagePickerHost.kt` (kit 是 commonMain, 碰不到 ActivityResult), 根上 `ImagePickerRoot` 挂一次。消息图片的 "裁剪" 没有拖边角, 用比例键换 原比例 / 1:1 / 4:3 / 3:4 / 16:9 再拖动缩放。
   - `@Composable fun KitImagePicker(host: KitImageSource, content: @Composable () -> Unit)`: 提供 `LocalKitImagePicker`; App 根上传 `ImagePickerHost` 的实现, 画廊传假实现。

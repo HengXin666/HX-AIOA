@@ -11,7 +11,7 @@ export { KitAgentCard, KitAgentCards, KitAttention, KitChipList, KitDigest, KitG
 export { KitEntityHead, KIT_ENTITY_FACE, type KitEntitySize } from "./entity";
 export { KitConfirm, type KitConfirmProps } from "./confirm";
 export { KitOverlay, type KitOverlayAction, type KitOverlayKind, type KitOverlayProps, type KitOverlaySize } from "./overlay";
-export { AnimeFace, FaceGlyph, KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS, mascotIndex, mascotOf, useFaceSrc, type Face, type KitAvatarSize } from "./avatar";
+export { AnimeFace, FaceGlyph, KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS, lookFace, mascotIndex, mascotOf, useFaceSrc, type Face, type KitAvatarSize } from "./avatar";
 export { KitAvatarEdit } from "./avatar-edit";
 export { KitImagePicker, useKitImagePicker, type KitCrop, type KitImagePickerApi, type KitPicked, type KitPickOptions } from "./image-picker";
 export { KitImageViewer, type KitImage, type KitViewerAction } from "./image-viewer";
