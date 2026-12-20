@@ -44,6 +44,19 @@ test("ctx topics: 按服务端顺序打印, 相对时间; 有隐藏的末行提�
   }
 });
 
+test("ctx topics: 行尾写参与者 (没列全的 +N), 议题里 @ 了本令牌的标 (派给你)", async () => {
+  const people = [{ id: "user:u_xm", name: "小明" }, { id: "ctx:ctx_ab12", name: "Codex", agent: true }];
+  const list = [{ ...topic(4513, "登录页白屏", "open", 2 * MIN, 14), people, peopleMore: 3, mine: true }, { ...topic(4590, "发版前回归", "open", 1000, 2), people: [people[0]] }];
+  const { srv, go } = await setup(({ path }) => (path === `${CTX}/topics` ? { json: { topics: list, hidden: 0 } } : undefined));
+  try {
+    const r = await go(["topics", "g1"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, "#4513 [进行中] 登录页白屏  14 条  2 分钟前  小明, Codex +3 (派给你)\n#4590 [进行中] 发版前回归  2 条  刚刚  小明\n");
+  } finally {
+    await srv.close();
+  }
+});
+
 test("ctx topic <id>: 读卡与消息原样打印, --before / --limit 翻页, 有省略时提示续读", async () => {
   const { srv, go } = await setup(({ path }) => (path === `${CTX}/topics/4513` ? { text: "## 议题 #4513 [进行中] 登录页白屏\n#4520 小明: 白屏了", headers: { "X-Ctx-Cursor": "4520" } } : undefined));
   try {
