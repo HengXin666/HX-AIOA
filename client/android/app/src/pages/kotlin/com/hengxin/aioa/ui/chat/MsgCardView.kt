@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +51,10 @@ import com.hengxin.aioa.kit.KitImageViewer
 import com.hengxin.aioa.kit.KitNotice
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.ChatGroup
+import com.hengxin.aioa.kit.LiuliBubble
+import com.hengxin.aioa.kit.LiuliBubbleClip
+import com.hengxin.aioa.kit.liuliBubbleMaterial
 import com.hengxin.aioa.kit.LocalChatQuote
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.Spinner
@@ -229,7 +235,10 @@ private fun ColumnScope.TurnBody(card: MsgCard, face: MsgCardFace, fg: Color, sl
 private const val OPEN_LAST = 2
 private const val PREVIEW_MAX = 60
 private const val INSERT = "补充"
-private const val INSERT_ALPHA = 0.12f
+private const val INSERT_WHO = "有人"
+// 补充气泡最宽占卡内宽度的比例, 同 Web max-w-[85%]; 字同聊天气泡正文
+private const val INSERT_MAX = 0.85f
+private const val INSERT_SP = 14
 
 /** 收起时的一行预览 (#805): 正文取第一行, 操作写步数与最后一步, 附件写几项。 */
 private fun preview(p: MsgCardPart): String = when (p) {
@@ -239,16 +248,27 @@ private fun preview(p: MsgCardPart): String = when (p) {
     is MsgCardPart.Media -> "${p.media.size} 项"
 }
 
-/** 主人在回合中途的补充 (#805): 强调色一行写谁补充, 下面浅底一块原话, 一直展开。 */
+/**
+ * 主人在回合中途的补充 (#805): 整段靠右 (#827, 同 Web TurnInsert), 头行 "名字 补充 时间" 右对齐,
+ * 原话画成和自己发言同一种气泡 (kit liuliBubbleMaterial(mine) + 气泡外形), 最宽约 85%, 一直展开。
+ */
 @Composable
 private fun TurnInsert(p: MsgCardPart.Note, now: Long) {
     val c = Aioa.colors
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val mat = liuliBubbleMaterial(mine = true)
+    val clip = remember { LiuliBubbleClip(ChatGroup.Last, mine = true) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${p.by ?: "有人"} $INSERT", c.info, TIME_SP, weight = FontWeight.Medium)
+            Text(p.by ?: INSERT_WHO, c.text, TIME_SP, weight = FontWeight.Medium)
+            Text(INSERT, c.textSecondary, TIME_SP)
             MsgCards.partTime(p.t, now)?.let { Text(it, c.textSecondary, TIME_SP) }
         }
-        Box(Modifier.background(c.info.copy(alpha = INSERT_ALPHA), RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 8.dp)) { Text(p.text, c.text, SMALL_SP, maxLines = Int.MAX_VALUE) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Spacer(Modifier.weight(1f - INSERT_MAX))
+            Box(Modifier.weight(INSERT_MAX, fill = false).background(mat.bg, clip).padding(horizontal = LiuliBubble.padH, vertical = LiuliBubble.padV)) {
+                Text(p.text, mat.fg, INSERT_SP, maxLines = Int.MAX_VALUE)
+            }
+        }
     }
 }
 
@@ -259,7 +279,7 @@ private fun TurnInsert(p: MsgCardPart.Note, now: Long) {
 @Composable
 private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlots, modifier: Modifier, onRecord: (() -> Unit)?, now: Long) =
     KitAgentCard(
-        face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = face.series,
+        face.title, KitTag(face.label, tone(face.tone), live = face.live != null), modifier, series = null /* 侧色条任何排法都不画 (#808, 主人: 侧边黄/绿色条不要) */,
         facts = face.facts.map { (l, v) -> KitFact(l, v) },
         // 卡头次行右侧 (同 Web head): 名字独占一行不截断, 次行 状态词 + "更新于" + 执行记录
         head = {
@@ -268,11 +288,14 @@ private fun TurnCard(card: MsgCard, face: MsgCardFace, fg: Color, slots: TurnSlo
                 if (onRecord != null && face.src != null) HxButton(MsgCards.RECORD, onRecord, variant = HxButtonVariant.Ghost, size = HxButtonSize.Sm)
             }
         },
-        body = { TurnBody(card, face, fg, slots, now) },
+        // 卡里的多段回复与补充 (切点 ui.chat.turn.thread, 同 Web TurnThread)
+        body = { Point(MsgCards.POINT_THREAD) { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BODY_GAP)) { TurnBody(card, face, fg, slots, now) } } },
         quote = LocalChatQuote.current,
     )
 
 private val RECORD_MAX_H = 560.dp
+// 同 KitAgentCard 正文块的间距, 包进切点后不变
+private val BODY_GAP = 10.dp
 
 /**
  * 执行记录弹层 (#712, 同 Web TurnRecordView 抽屉): 网关里这个对话的完整记录, 这一回合标出, 进行中的那一步工具名旁转圈;

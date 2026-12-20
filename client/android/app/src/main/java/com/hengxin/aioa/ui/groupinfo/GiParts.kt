@@ -69,6 +69,8 @@ sealed interface GsPage {
     data object Album : GsPage
     data object Picks : GsPage
     data object Connect : GsPage
+    // 议题列表 (#833), 与群顶栏 "议题 N" 同一页
+    data object Topics : GsPage
 }
 
 /** 子页栈: 返回只退一级, 退到根就交给外层 (群会话)。 */
@@ -118,10 +120,13 @@ internal fun GiValue(label: String, value: String, divider: Boolean, onClick: ((
 
 /** 就地改的值行 (#535, 同 Web 群资料): 点了原地换成 KitInlineEdit; startEditing 给长按菜单 "重命名" 直达用。 */
 @Composable
-internal fun GiEdit(label: String, value: String, enabled: Boolean, startEditing: Boolean = false, onSave: suspend (String) -> Unit) {
+internal fun GiEdit(label: String, value: String, enabled: Boolean, startEditing: Boolean = false, allowEmpty: Boolean = false, placeholder: String = "", validate: (String) -> String? = { null }, ghost: String = "", sub: String = "", shown: (String) -> String = { it }, onSave: suspend (String) -> Unit) {
     var editing by remember { mutableStateOf(startEditing && enabled) }
-    if (editing) KitInlineEdit(value, onSave, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { editing = it }, label = label)
-    else GiValue(label, value, false, if (enabled) ({ editing = true }) else null)
+    val open: (() -> Unit)? = if (enabled) ({ editing = true }) else null
+    if (editing) KitInlineEdit(value, onSave, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { editing = it }, validate = validate, allowEmpty = allowEmpty, placeholder = placeholder, label = label)
+    else if (ghost.isEmpty() && sub.isEmpty()) GiValue(label, value, false, open)
+    // 没填时灰显继承来的值 (ghost, #845), 次行写来源与怎么覆盖
+    else KitRow(label, sub, status = if (value.isEmpty()) ghost else shown(value), statusColor = if (value.isEmpty()) Aioa.colors.textTertiary else null, subLines = 3, end = if (open != null) ({ MetaChevron() }) else null, onClick = open)
 }
 
 @Composable

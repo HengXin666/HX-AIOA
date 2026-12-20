@@ -1,0 +1,88 @@
+import { topicCardKey, topicEndKey, type Topic, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+
+// 议题 (#832) 的截图假数据, 给 ?chatmock&topic=1..4 用 (同样图 docs/design/mockups/topic.html 四帧):
+// 群流里一张进行中的议题卡 (开议题时收进两条群消息, 折在卡底), 一个已结的议题 (原卡 + 结论卡); 议题里三条消息 (带 topic, 群流不显示) 与两条改卡记录
+type Who = { id: string; name: string };
+type Ev = (who: Who, title: string, at: number, extra?: Record<string, unknown>) => { id: string; seq: number; ts: number; [k: string]: unknown };
+const MIN = 60_000;
+// 接在 登录页白屏 议题里的 Agent (#844)
+export const TOPIC_AGENT = { id: "ctx:ctx_topic", name: "白屏排查" };
+
+// fresh (&topic=4): 还没开 "登录页白屏", 两条现象与闲聊都在群流里, 等 @ 时开成议题
+export function topicScenario({ ev, ch, now, me, lin, xm, helper, fresh }: { ev: Ev; ch: string; now: number; me: Who; lin: Who; xm: Who; helper: Who; fresh?: boolean }) {
+  const xh = { id: "user:u_xh", name: "小红" };
+  const issue = "https://github.com/HengXin666/HX-AIOA/issues/831";
+  // 已结的议题: 原卡留在根 seq, 结论卡作为新消息顶一次
+  const doneCard = ev(xm, "议题: 构建变慢", 2.9);
+  const done: Topic = {
+    id: doneCard.seq, room: ch, title: "构建变慢一分钟", status: "done",
+    card: { goal: "找出构建变慢的原因", now: "缓存键改按 lockfile 算", conclusion: "缓存键带了时间戳, 改按 lockfile 算后回到 2 分钟", refs: [] },
+    links: [], by: "u2", at: now - 50 * MIN, last: now - 0.6 * MIN, count: 4, collected: [],
+    people: [{ id: "user:u2", name: "林" }, { id: helper.id, name: helper.name, agent: true }],
+  };
+  Object.assign(doneCard, { dedupeKey: topicCardKey(done.id), data: { title: "议题: 构建变慢一分钟", severity: "info", topic: done } });
+  const r1 = ev(xh, "登录页又白屏了, 刷新两次才好", 2.8);
+  const r2 = ev(xh, "", 2.7, { data: { title: "上周的白屏截图", severity: "info", file: { id: "f2", name: "白屏-1440.png", size: 312_480, mime: "image/png" } } });
+  const chit = ev(lin, "晚上吃什么, 楼下那家还开着吗", 2.6);
+  const card = ev(xm, "议题: 登录页白屏", 2.5);
+  const open: Topic = {
+    id: card.seq, room: ch, title: "登录页白屏", status: "open",
+    card: {
+      goal: "找到登录页白屏的原因并修掉, 刷新不再需要",
+      now: "原因已定位: Service Worker 缓存了旧 index.html, 新版资源 404。修复由小明的助手进行中",
+      story: "小红两次反馈刷新才好; 上周也出现过, 当时以为是网络。",
+      refs: [r1.seq, r2.seq],
+    },
+    links: [{ kind: "issue", url: issue, title: "登录页白屏" }],
+    by: "u_xm", at: now - 2.5 * MIN, last: now - 0.4 * MIN, count: 5, collected: [r1.seq, r2.seq],
+    people: [{ id: "user:u_xh", name: "小红" }, { id: "user:u_xm", name: "小明" }, { id: helper.id, name: helper.name, agent: true }, { id: "user:u1", name: "HX" }, { ...TOPIC_AGENT, agent: true }],
+  };
+  Object.assign(card, { dedupeKey: topicCardKey(open.id), data: { title: "议题: 登录页白屏", severity: "info", topic: open } });
+  // 议题里的消息: 带 topic, 群流不显示
+  const inside = [
+    ev(xm, `派活给 @${helper.name} 查清为什么登录页白屏; 输入: 引用里两条; 算完: 给出原因和修复 PR`, 2.4, { topic: open.id, mentions: [helper.id] }),
+    ev(helper, "原因: Service Worker 缓存了旧 index.html, 新版资源 404。已更新议题卡, 接着提修复 PR。", 1.2, { topic: open.id }),
+    ev(me, "修的时候顺手把 SW 的版本号改成跟构建号走", 0.4, { topic: open.id }),
+  ];
+  const after = ev(lin, "收到, 我晚点看", 0.8);
+  const end = ev(lin, "结论: 构建变慢一分钟", 0.6, { dedupeKey: topicEndKey(done.id), data: { title: "结论: 构建变慢一分钟", severity: "info", topic: done } });
+  const topics = new Map((fresh ? [done] : [open, done]).map((t) => [t.id, t]));
+  let edits: TopicEdit[] = [
+    { id: 1, topic: open.id, by: "u_xm", name: "小明", at: now - 2.3 * MIN, field: "goal", before: "查登录页白屏", after: open.card.goal },
+    { id: 2, topic: open.id, by: helper.id, name: helper.name, at: now - 1.2 * MIN, field: "now", before: null, after: open.card.now ?? null },
+  ];
+  const saved = (t: Topic) => (topics.set(t.id, t), { topic: t, edits });
+  const base = `/chats/${ch}/`;
+  function route(path: string, init?: RequestInit): unknown {
+    const i = path.indexOf(base);
+    if (i < 0) return undefined;
+    const rest = path.slice(i + base.length);
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    // 默认起点是最近一个 5 分钟空档后的第一条; 截图里演示用户去掉了一条闲聊
+    if (rest === "topic-anchor") return { anchor: r1.seq, seqs: [r1.seq, r2.seq, after.seq] };
+    if (rest === "topics") {
+      if (init?.method === "POST") {
+        const t: Topic = { id: 900, room: ch, title: String(body.title), status: "open", card: { goal: String(body.goal ?? body.title), refs: [] }, links: (body.links as Topic["links"]) ?? [], by: "u1", at: Date.now(), last: Date.now(), count: 0, collected: (body.seqs as number[]) ?? [] };
+        return saved(t);
+      }
+      return { topics: [...topics.values()].sort((a, b) => (a.status === "open" ? 0 : 1) - (b.status === "open" ? 0 : 1) || b.last - a.last), hidden: 0 };
+    }
+    const m = /^topics\/(\d+)(\/close|\/edits(?:\/(\d+)\/revert)?)?$/.exec(rest);
+    const t = m && topics.get(Number(m[1]));
+    if (!m || !t) return undefined;
+    if (m[2] === "/close") return saved({ ...t, status: "done", card: { ...t.card, conclusion: String(body.conclusion) } });
+    if (m[3]) {
+      const e = edits.find((x) => x.id === Number(m[3]))!;
+      const back: TopicEdit = { ...e, id: edits.length + 1, by: "u1", name: "HX", at: Date.now(), before: e.after, after: e.before, reverted: e.id };
+      edits = [...edits, back];
+      return saved({ ...t, card: { ...t.card, [e.field]: e.before ?? undefined } });
+    }
+    if (m[2] === "/edits") return { edits };
+    if (init?.method === "PATCH") {
+      const p = body as TopicPatch;
+      return saved({ ...t, ...(p.title ? { title: p.title } : {}), card: { ...t.card, ...Object.fromEntries(Object.entries(p).filter(([k]) => k !== "title" && k !== "links").map(([k, v]) => [k, v ?? undefined])) } });
+    }
+    return { topic: t, messages: t.id === open.id ? inside : [], head: end.seq };
+  }
+  return { messages: fresh ? [doneCard, r1, r2, chit, after, end] : [doneCard, r1, r2, chit, card, ...inside, after, end], route, open: open.id, issue };
+}

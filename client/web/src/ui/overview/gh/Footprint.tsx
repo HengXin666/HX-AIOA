@@ -1,7 +1,7 @@
 import { GFootprint } from "../glyphs";
 import type { GithubTrendResult } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { FolderGit2, GitFork, Star } from "lucide-react";
+import { BookMarked, GitFork, Star } from "lucide-react";
 import { useState } from "react";
 import { EXTERNAL, LOCALE } from "../../../core/constants";
 import { KitBlock, KitSegment, TONE } from "../../kit";
@@ -37,7 +37,7 @@ export function Footprint({
       )}
       <div className="-mx-2 flex flex-col">
         {(all ? list : list.slice(0, SHOWN)).map((f) => {
-          const Icon = showStars ? Star : f.fork ? GitFork : FolderGit2;
+          const Icon = showStars ? Star : f.fork ? GitFork : BookMarked;
           const meta = [
             showStars ? "" : f.fork ? `fork 自 ${f.parent ?? "上游"}` : "自建",
             f.private ? "私有" : "",

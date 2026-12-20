@@ -20,6 +20,8 @@ import { ctxRooms } from "./access";
 import { CTX_AROUND_DEFAULT, CTX_AROUND_MAX, CTX_BUNDLE_MAX, CTX_CHAIN_DEPTH, CTX_REPLY_SCAN, ERR_CTX_ANCHOR, ERR_CTX_GONE, ERR_CTX_ROOM, ERR_CTX_TASK_ROOM, NEWEST } from "./constants";
 import type { CtxReq } from "./route";
 import { CtxReader, outOf, textRes } from "./view";
+import { topicReach } from "./topic-scope";
+import { topicMessages } from "../topic/points";
 
 const MAX_SEQ = Number.MAX_SAFE_INTEGER;
 // 小于它的纯数字是 seq, 大于等于是毫秒时间戳
@@ -42,7 +44,16 @@ export async function guardedReader(c: CtxReq): Promise<CtxReader> {
   if (task && !all.includes(task)) throw bad(ERR_CTX_TASK_ROOM);
   const tasks = task ? [task] : core.ctx.store.activeRooms(g.id, Date.now(), (seq) => core.store.bySeq(seq)?.ts ?? 0);
   const r = await readGuard(core, { grant: g, tasks, rooms: all });
-  return new CtxReader(core, g, { only: new Set(r.rooms), denied: new Map(r.denied.map((d) => [d.room, d.reason])), tasks });
+  return new CtxReader(core, g, { only: new Set(r.rooms), denied: new Map(r.denied.map((d) => [d.room, d.reason])), tasks }, await topicReach(core, g));
+}
+
+/** 只读议题的读者 (#844): 这些议题里 before 之前最近 limit 条, 升序。 */
+export function topicsBefore(rd: CtxReader, ids: readonly number[], before: number, limit: number): Envelope[] {
+  const evs = ids.flatMap((id) => {
+    const t = rd.core.chats.topics.get(id);
+    return t ? topicMessages(rd.core, t, before, limit) : [];
+  });
+  return [...new Map(evs.map((e) => [e.seq, e])).values()].sort((a, b) => a.seq - b.seq).slice(-limit);
 }
 
 /** 跨群读进执行记录 (#723): 读的不是任务群时, 给每个任务群记一行 (被拦的带原因); 私下任务不记。 */
@@ -112,14 +123,17 @@ export async function messages(c: CtxReq): Promise<Response> {
   const after = optInt(sp.get(CTX_Q.after), CTX_MAX_LIMIT);
   const raw = sp.get(CTX_Q.anchor) ?? NEWEST;
   let evs: Envelope[];
-  if (raw === NEWEST) evs = store.groupBefore(room, MAX_SEQ, before ?? limit);
+  // 议题范围读的是它的议题, 不是群流 (#844)
+  const only = rd.topicsOnly;
+  if (only) evs = topicsBefore(rd, only, raw === NEWEST ? MAX_SEQ : (anchorSeq(store, room, raw) ?? 0) + 1, before ?? limit);
+  else if (raw === NEWEST) evs = store.groupBefore(room, MAX_SEQ, before ?? limit, true);
   else {
     const seq = anchorSeq(store, room, raw);
     const a = seq ? store.bySeq(seq) : null;
     if (!a || groupOf(a) !== room || !rd.msg(a)) throw gone();
     const half = Math.floor(limit / 2);
     const [b, f] = before === undefined && after === undefined ? [half, limit - half - 1] : [before ?? 0, after ?? 0];
-    evs = [...store.groupBefore(room, a.seq, b), a, ...store.inChannel(room, a.seq, f)];
+    evs = [...store.groupBefore(room, a.seq, b, true), a, ...store.inChannel(room, a.seq, f, true)];
   }
   return rd.page(rd.all(evs), outOf(c.url), { room, head: store.head() });
 }
@@ -157,7 +171,7 @@ export async function thread(c: CtxReq): Promise<Response> {
   const n = clampInt(c.url.searchParams.get("around"), CTX_AROUND_DEFAULT, CTX_AROUND_MAX);
   const chain = chainOf(rd, ev, room);
   const replies = rd.all(store.inChannel(room, ev.seq, CTX_REPLY_SCAN).filter((x) => x.reply?.seq === ev.seq));
-  const around = rd.all([...store.groupBefore(room, ev.seq, n), ...store.inChannel(room, ev.seq, n)]);
+  const around = rd.all([...store.groupBefore(room, ev.seq, n, true), ...store.inChannel(room, ev.seq, n, true)]);
   if (out.format === "text") {
     const seen = new Map<number, CtxMsg>();
     for (const m of [...chain, msg, ...replies, ...around]) seen.set(m.seq, m);

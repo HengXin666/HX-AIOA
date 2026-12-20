@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -9,14 +9,16 @@ import { CTX_HOP_MAX, CTX_RATE_PER_MIN, CTX_REVOKED_CODE, CTX_WS_TAG_PREFIX, ERR
 import { botName, mentionAllowed } from "./mention";
 import { scopeText } from "./access";
 import { chainOf } from "./read";
-import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesDraft } from "./grant-points";
+import { bridgeAdmit, dispatchMention, forwardMention, grantMode, pruneGrants, replyMention, sendSession, workMention, workspacesFor } from "./grant-points";
 import { postAsGrant, postTurn } from "./send";
 import { CtxStore, type Bridge } from "./store";
 import { say } from "../prompts/book";
 import { CtxReader } from "./view";
-import { TURN_KEY, attachedFiles, dropSelfMention, ownSessions, postInTurn, routeSupplements, supplementText } from "./supplement";
+import { TURN_KEY, attachedFiles, dropSelfMention, flowMark, ownSessions, postInTurn, titleOf, routeSupplements, supplementText } from "./supplement";
 export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { flowSettled } from "../workflow/flow-run";
+import { packetContext } from "../topic/service";
+import { topicReach } from "./topic-scope";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -25,11 +27,6 @@ const MINUTE_MS = 60_000;
 const FORWARD_PROMPT = "agent-mention-forward";
 // 范围令牌每群一个对话 (#723), 标题 "<名称> · <群名>"
 const SESSION_TITLE_SEP = " · ";
-// 回合卡卡头: 那条 @ 开头的 @名字 去掉; 取不到正文时的标题
-const LEAD_MENTIONS = /^(@\S+\s*)+/;
-const TURN_TITLE = "回复";
-// 工作流 (#819) 发的 @ 带 flow 标记, fresh 的进新对话
-const flowMark = (ev: Envelope) => (ev.kind === "event" ? ev.data.flow : undefined);
 
 /** 这条消息触发这把令牌吗: 结构化 @ 了它, 不是它自己 (同一颁发者的机器人之间可以显式 @ 交接), 机器人接力没超深度, 发送者在 mention 允许内, 群可见且没被过滤掉。 */
 export function fires(rd: CtxReader, ev: Envelope): boolean {
@@ -42,14 +39,13 @@ export function fires(rd: CtxReader, ev: Envelope): boolean {
   return rd.sees(groupOf(ev) ?? undefined) && rd.msg(ev) !== null;
 }
 
-/** 触发包: 触发消息 + 引用链 + 该群前 30 条, 显示名整包一致。 */
-export function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): CtxTriggerPacket {
+/** 触发包: 触发消息 + 引用链 + 前文 30 条 (切点 agent.context.compose: 在议题里是议题卡与议题内的, #830), 显示名整包一致。 */
+export async function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): Promise<CtxTriggerPacket> {
   const room = groupOf(ev) ?? "";
   const d = (list: ReturnType<CtxReader["all"]>) => ctxDisplay(list, rd.names);
   const trigger = d(rd.all([ev]))[0]!;
-  const p: CtxTriggerPacket = { trigger, chain: d(chainOf(rd, ev, room)), context: d(rd.all(rd.core.store.groupBefore(room, ev.seq, CTX_CONTEXT_COUNT))), cursor: ev.seq };
-  if (gap) p.gap = true;
-  return p;
+  const c = await packetContext(rd.core, rd.grant, ev, room, CTX_CONTEXT_COUNT);
+  return { trigger, chain: d(chainOf(rd, ev, room)), context: d(rd.all(c.context)), cursor: ev.seq, ...(gap ? { gap } : {}), ...(c.topic ? { topic: c.topic } : {}), ...(c.repo ? { repo: c.repo } : {}) };
 }
 
 // 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里
@@ -90,14 +86,19 @@ export class CtxService {
     for (const id of ids) {
       const g = this.store.grant(id);
       if (!g || g.expires <= Date.now() || !this.core().users.get(g.uid)) continue;
-      const rd = new CtxReader(this.core(), g);
-      const hit = fires(rd, ev);
-      // 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活
-      if (cmd && !hopOf(ev) && ctxTriggered(ev, id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
-      else if (hit) void this.route(rd, ev);
+      // 议题范围 (#844) 先经切点 agent.topic.reach 定读得到哪些议题, 别的照旧同步判
+      if (ctxScopeTopic(g.scope) === undefined) this.hear(new CtxReader(this.core(), g), ev, cmd);
+      else void topicReach(this.core(), g).then((r) => this.hear(new CtxReader(this.core(), g, undefined, r), ev, cmd));
     }
     // 引用一条 @ 它 (或它回复) 的消息算补充 (#778, 切点 agent.mention.supplement), 也转给它
     void routeSupplements(this.core(), ev, ids, (rd) => this.route(rd, ev, true));
+  }
+
+  /** 一把令牌听这条消息: 派活只认人说的 (机器人接力 hop > 0 的不算), 免得 Agent 之间互相派活; 否则触发了就送。 */
+  private hear(rd: CtxReader, ev: Envelope, cmd: ReturnType<typeof parseDispatch>): void {
+    const hit = fires(rd, ev);
+    if (cmd && !hopOf(ev) && ctxTriggered(ev, rd.grant.id) && rd.sees(groupOf(ev) ?? undefined)) void this.dispatchOr(rd, ev, cmd, hit);
+    else if (hit) void this.route(rd, ev);
   }
 
   /** 送给它: 先过桥接切点 (#672), 网关接入的经网关转过去; 没人接再照 listen 送达。 */
@@ -140,16 +141,17 @@ export class CtxService {
     const others = (core.store.bySeq(x.seq)?.mentions ?? []).some((m) => m !== ctxMention(g.id));
     const said = dropSelfMention(x.text, name, others);
     const body = [said, ...marks.filter((m) => !said.includes(m))].join("\n");
-    // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段 (parts) 同一对话只在第一次或变了时带
+    // 范围令牌接了账号: 每群一个对话, 第一次在同一账号下新开 (标题带群名); 否则进接入时的对话。工作区与范围两段只在新开对话 (初始化) 时带, 不铸绑定 (#854): 之后 Agent 随时 hxaioa workspaces 查
     const s = own ? this.store.session(g.id, x.channel) : null;
-    // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合
+    // fresh (#819 工作流 "新开对话"): 接了账号时只给账号, 网关新开一个对话做这一回合, 不记成接入的对话
     const to = own ? { accountId: t.accountId!, ...(s ? { projectId: s.projectId } : {}) } : x.fresh && t.accountId ? { accountId: t.accountId } : { ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}) };
-    const parts = this.store.toSay(g.id, t.gateway, to.projectId, await workspacesDraft(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope), x.channel);
+    const init = !!to.accountId && !to.projectId;
+    const [ws, scope] = init ? [await workspacesFor(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope)] : ["", ""];
     const room = core.chats.chat(x.channel)?.title || x.channel;
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: parts.ws, roomId: x.channel, scope: parts.scope });
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}) });
-      if (!x.fresh || own) this.store.landed(parts, out.projectId ?? to.projectId, own ? { room: x.channel, accountId: out.accountId ?? t.accountId!, ...(s ? { was: s.projectId } : {}) } : undefined);
+      if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });
       this.store.bridge({ ...row, mid: out.messageId ?? "" });
       // 排过队的: 回合卡上的 "排队中" 换回工作中
       if (was === "queued") await replyMention(core, { grant: g, channel: x.channel, seq: x.seq, ok: true, step: { op: "live", text: "" } }).catch(() => undefined);
@@ -362,12 +364,11 @@ export class CtxService {
     core.presence.touch(room, now);
   }
 
-  /** 切点 agent.mention.reply 的 core (#687): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是那条 @ 的正文, 同一任务的补充并进原卡 (#805); 出错不往群里发 (状态行已写原因)。 */
+  /** 切点 agent.mention.reply 的 core (#687): 以它的身份在原群改这一回合的卡 (去重键 bridge:<seq>, 第一张引用那条 @), 卡头标题是起回合那条 @ 的正文, 同一任务的补充与在跑时再 @ 并进原卡 (#805 #827); 出错不往群里发 (状态行已写原因)。 */
   async reply(x: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }): Promise<{ posted: boolean }> {
     if (!x.ok) return { posted: false };
     const core = this.core();
-    const ask = core.store.bySeq(x.seq);
-    const title = (ask && !ask.deleted ? legacyText(ask) : "").split("\n")[0]!.replace(LEAD_MENTIONS, "").trim() || TURN_TITLE;
+    const title = (seq: number) => titleOf(core.store.bySeq(seq));
     // 正文里整段或一个代码块是信息流 JSON (#705): 从卡里拆出来另发一条信息流消息 (信息流群按卡片画, 普通群是摘要), 卡里留其余正文; 这个 Agent 关了 "回复按信息流展示" (#710) 就按原文
     const feeds: FeedData[] = [];
     const step: TurnStep = x.step.op !== "append" || x.grant.feed === false ? x.step : { op: "append", parts: x.step.parts.flatMap((p): MsgCardPart[] => {
@@ -412,7 +413,8 @@ export class CtxService {
     if ((await grantMode(core, g)).mode === "readonly") return out("failed", sessionViaOf(g.product) === "manual" ? MENTION_REASON.owner : MENTION_REASON.readonly);
     if (!ev || !mentionAllowed(core, g, ev)) return out("failed", MENTION_REASON.denied);
     // 查的是人发的消息 (接力深度 0), 余下同 fires: 结构化 @ 了它, 看得到这个群, 没被过滤掉
-    const rd = new CtxReader(core, g);
+    const rd = new CtxReader(core, g, undefined, await topicReach(core, g));
+    if (!ev.deleted && rd.topicsOnly && !rd.msg(ev) && rd.sees(groupOf(ev) ?? undefined)) return out("failed", MENTION_REASON.topic);
     if (ev.deleted || !ctxTriggered(ev, g.id) || !rd.sees(groupOf(ev) ?? undefined) || rd.msg(ev) === null) return out("failed", MENTION_REASON.missed);
     if (g.target) {
       const b = this.store.bridgeOf(g.id, x.seq);
@@ -453,8 +455,7 @@ export class CtxService {
   private push(g: CtxGrant, rd: CtxReader, ev: Envelope): boolean {
     const socks = this.host?.getWebSockets(CTX_WS_TAG_PREFIX + g.id) ?? [];
     if (!socks.length) return false;
-    const frame: CtxTriggerFrame = { t: "ctx_trigger", packet: packetOf(rd, ev, false) };
-    for (const ws of socks) sendFrame(ws, frame);
+    void packetOf(rd, ev, false).then((packet) => socks.forEach((ws) => sendFrame(ws, { t: "ctx_trigger", packet } satisfies CtxTriggerFrame)));
     return true;
   }
 

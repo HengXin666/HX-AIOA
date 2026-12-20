@@ -18,7 +18,15 @@ export const PROGRESS_FROM_HARK = "在 Hark 对话里派的活";
 // 群里 @ Hark 派活不接 (Hark 不常驻群领单): 只回这一句, 不出卡
 export const PROGRESS_HARK_GROUP = "Hark 只在主人的 Hark 对话里接活, 这次没有派出去。去 Hark 对话里说, 它开工后这里会自动出进度卡。";
 
-export type ProgressStep = { done: number; total: number; title?: string };
+// items: 计划的各项标题 (#827, hxoa 计划), 前端画成 To Do 清单; 至多 PROGRESS_STEP_ITEMS 项, 每项至多 PROGRESS_STEP_ITEM_MAX 字
+export type ProgressStep = { done: number; total: number; title?: string; items?: string[] };
+export const PROGRESS_STEP_ITEMS = 20;
+export const PROGRESS_STEP_ITEM_MAX = 60;
+/** 计划项整理成能上卡的样子: 去空, 截长, 限条数。 */
+export const progressItems = (v: unknown): string[] | undefined => {
+  const out = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, PROGRESS_STEP_ITEMS).map((x) => x.trim().slice(0, PROGRESS_STEP_ITEM_MAX)) : [];
+  return out.length ? out : undefined;
+};
 export type ProgressPr = { number: number; url: string };
 export type ProgressCkpt = { phase: string; text: string; at: number };
 export type ProgressCard = {
@@ -53,7 +61,10 @@ export function cardStep(card: ProgressCard, ev: ProgressEvent): ProgressCard {
     return card.pr?.number === ev.pr.number ? { ...card, pr: ev.pr, at: ev.at } : card;
   }
   const next: ProgressCard = { ...card, at: ev.at };
-  if (ev.step) next.step = ev.step.title || ev.step.done !== card.step?.done || !card.step?.title ? ev.step : { ...ev.step, title: card.step.title };
+  if (ev.step) {
+    const s = ev.step.title || ev.step.done !== card.step?.done || !card.step?.title ? ev.step : { ...ev.step, title: card.step.title };
+    next.step = s.items || !card.step?.items || s.total !== card.step.total ? s : { ...s, items: card.step.items };
+  }
   if (ev.ckpt) next.ckpt = ev.ckpt;
   if (ev.branch) next.branch = ev.branch;
   const block = ev.blocker ?? (blocked(ev.ckpt) ? ev.ckpt!.text || ev.ckpt!.phase : undefined);
@@ -115,7 +126,8 @@ const optStr = (o: Obj, k: string) => (isStr(o[k]) && o[k] ? { [k]: o[k] as stri
 
 function stepOf(v: unknown): ProgressStep | undefined {
   if (!isObj(v) || !isCount(v.done) || !isCount(v.total) || v.total <= 0) return undefined;
-  return { done: Math.min(v.done, v.total), total: v.total, ...optStr(v, "title") };
+  const items = progressItems(v.items);
+  return { done: Math.min(v.done, v.total), total: v.total, ...optStr(v, "title"), ...(items ? { items } : {}) };
 }
 
 /** 客户端读 data.progress: 认不出的字段丢掉, 缺 issue / agent / 状态的整张当没有 (退回普通消息)。 */
@@ -208,6 +220,8 @@ export type AgentWork = {
   step?: string;
   stepTitle?: string;
   ratio?: number;
+  // To Do 清单 (#827): 计划各项, done 已做, now 正在做, todo 待做; 没上报计划项时没有
+  todo?: { text: string; state: AgentTodoState }[];
   // 最近检查点 (阶段: 文字), 卡点优先; 都没有时是此刻动态
   note?: string;
   pr?: ProgressPr;
@@ -217,6 +231,7 @@ export type AgentWork = {
   // 来自服务端此刻的 hxoa 心跳 (#807, 不是可能已旧的卡): 它此刻就在干活
   fresh?: boolean;
 };
+export type AgentTodoState = "done" | "now" | "todo";
 export type AgentWorkInput = { bot: { id: string; card?: ProgressCard; progress?: AgentProgress }; cards: readonly { from: string; card: ProgressCard }[]; live?: string };
 
 /** 这张卡算不算 "正在干活" (胶囊里没在线动态也列出它): 在做与需要你看。 */
@@ -234,6 +249,7 @@ function workLine(c: AgentProgress, live?: string): AgentWork {
   const rawNote = c.blocker ?? ckText ?? (live?.trim() || undefined);
   const note = n === undefined && rawNote && (rawNote === title || rawNote.endsWith(`: ${title}`)) ? undefined : rawNote;
   const stepTitle = s?.title && s.title !== title ? s.title : undefined;
+  const todo = s?.items?.map((text, i): { text: string; state: AgentTodoState } => ({ text, state: i < s.done || c.state === "done" ? "done" : i === s.done ? "now" : "todo" }));
   return {
     ...(n !== undefined ? { issue: n } : {}),
     title,
@@ -241,6 +257,7 @@ function workLine(c: AgentProgress, live?: string): AgentWork {
     state: { key: c.state, label, tone: PROGRESS_STATE_TONE[c.state] },
     ...(s && step ? { step, ratio: Math.min(s.done, s.total) / s.total, ...(stepTitle ? { stepTitle } : {}) } : {}),
     ...(note ? { note } : {}),
+    ...(todo?.length ? { todo } : {}),
     ...(c.pr ? { pr: c.pr } : {}),
     line: [n !== undefined ? `#${n}` : "", step, label].filter(Boolean).join(" · "),
     at: c.at,

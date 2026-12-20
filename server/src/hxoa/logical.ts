@@ -131,7 +131,7 @@ type Login = { base: string; secret: string; tok: string };
 
 /**
  * 挑中的机器上没有它的连接令牌就建一把 (只在线时), 用外接令牌明文封好记进关联; 封存的解不开时不换新的, 返回 "unsealed" 让调用方说明。
- * 没封存的旧令牌 (转发, 派活时补发) 正连着时也不换: 换了它正在跑的会话当场断, 新令牌的身份名与工作树分支 (hxoad 按 标签-令牌 id 起) 也会变; 返回 "inuse", 等它下线再换。
+ * 没封存的旧令牌 (派活初始化时补发, #854 前也有转发补的) 正连着时也不换: 换了它正在跑的会话当场断, 新令牌的身份名与工作树分支 (hxoad 按 标签-令牌 id 起) 也会变; 返回 "inuse", 等它下线再换。
  */
 async function loginAt(core: Core, hub: HxoaHub, s: Source, x: { grant: CtxGrant; token: string }, links: LinkRow[], pick: WsCandidate): Promise<Login | "unsealed" | "inuse" | null> {
   const l = linkAt(links, pick, s.binds[0]);

@@ -79,7 +79,6 @@ import java.io.File
 
 // 群聊 / 私聊页 (#230): 界面是组件库整页聊天 ChatRoom, 这里只取数 (成员, 在线, 消息) 并把界面动作交给 ChatGroups。
 // 菜单, 资料卡, 转发, 删除确认等弹层仍是 App 的件, 挂在 ChatRoom 外面
-private const val MENTION_PAGES = 20
 private const val NOTICE_LINES = 8
 private const val ME_ID = "me"
 // 待办插件迁移后群里 Agent 的 plugin 是新 id, 没升级的服务端仍是旧 id
@@ -103,24 +102,11 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         room.draft = composer.text
         onDispose { composer.value = TextFieldValue(room.draft, TextRange(room.draft.length)) }
     }
-    // 群资料版本变了 (有人进出, 改身份, 改头像) 重拉; @ 候选与资料卡要认得全群 (#139), 按页拉完, 第一页走 ETag
-    val members by produceState(emptyList<RoomMember>(), open, meta?.shared, meta?.updated) {
-        if (meta?.shared == true) {
-            val api = RoomApi(context)
-            val all = mutableListOf<RoomMember>()
-            var cursor: String? = null
-            for (i in 0 until MENTION_PAGES) {
-                val p = api.page(open, cursor = cursor).getOrNull() ?: break
-                all += p.members
-                value = all.distinctBy { it.id }
-                cursor = p.next ?: break
-            }
-        }
-    }
+    val members = rememberRoomMembers(open, meta)
     // 外接令牌 (#266): 本群在读的外接机器人 (服务端按可见, 过期与群开关筛过); 群资料变了重拉, 资料卡里改了名字或头像 (#757) 也重拉
     var ctxVersion by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val ctxRoom by produceState<com.hengxin.aioa.proto.CtxRoomBots?>(null, open, meta?.updated, meta?.ctx, ctxVersion) {
-        value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull()
+        value = if (meta?.ctx == false) null else com.hengxin.aioa.ui.ctx.CtxApi(context).room(open).getOrNull() ?: value
     }
     val ctxBots = ctxRoom?.bots.orEmpty()
     // 定时巡群的候选也带服务端解析的 face (#711), 与消息头像同一个
@@ -138,12 +124,19 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val owners = remember(ctxBots) { ctxBots.associateBy { it.id } }
     val look = GroupLook(roles, agentSids, owners) { colorOf(it) }
     val now = rememberNow()
+    // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数
     LaunchedEffect(gr, roles, agentSids, owners) {
-        snapshotFlow { g.messages.toList() to g.pendingHere() }.collect { (msgs, wait) -> gr.sync(msgs, wait, me, look, System.currentTimeMillis()) }
+        // 点开 / 收起更早的回合 (#827), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
+        snapshotFlow { Triple(g.messages.toList(), g.pendingHere(), Triple(gr.unfold.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (msgs, wait, x) ->
+            gr.sync(msgs, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third)
+            gr.topicSlots.values.forEach { s -> s.topic?.takeIf { !s.end }?.let(g.topics::upsert) }
+        }
     }
     // 引用 / 待办 / 别处定位: ChatGroups 翻到那条后给 seq, 这里滚过去闪一下
     LaunchedEffect(g.jump, room.messages.size) {
         val seq = g.jump ?: return@LaunchedEffect
+        // 那条收在更早的回合里: 先展开, 列表重排后这里再跑一次
+        if (gr.reveal(seq)) return@LaunchedEffect
         val id = gr.idOfSeq(seq) ?: return@LaunchedEffect
         room.focus(id)
         g.jump = null
@@ -184,6 +177,12 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var bench by rememberSaveable(open) { mutableStateOf<String?>(null) }
     // 点投递状态开的临时对话 (#661)
     var chatWith by remember { mutableStateOf<Pair<com.hengxin.aioa.proto.MentionDelivery, String>?>(null) }
+    // 工作中胶囊的弹层 (#789) 与从弹层一行开的临时对话
+    var pillOpen by remember { mutableStateOf(false) }
+    var talkWith by remember { mutableStateOf<com.hengxin.aioa.proto.CtxChatBot?>(null) }
+    // 在读名单里的此刻进度 (#807) 不随消息推来: 点开工作中胶囊时重读一次, 不轮询; 读失败留着上一份
+    LaunchedEffect(pillOpen) { if (pillOpen) ctxVersion++ }
+    val tp = rememberGroupTopics(model, open, room, gr, composer, meta?.isDm != true && open != MessageDb.MEMO_GROUP && meta?.isMail != true && meta?.isFeed != true)
     BackHandler(enabled = room.picked != null) { room.picked = null }
     BackHandler(enabled = room.extrasOpen) { room.extrasOpen = false }
 
@@ -222,6 +221,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 isOwner && m.sid?.startsWith(MentionOps.USER_PREFIX) == false -> sender = m
             }
         },
+        topicActions = tp::actions,
         onFaceLong = { who -> gr.source.values.lastOrNull { (it.sid ?: it.src) == who.id }?.let { m -> targetOf(meta, members, m)?.let(::mention) } },
         faces = faces,
         body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
@@ -295,14 +295,18 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         room.chipNote = agentsHere.filter { a -> named.any { it.label == MentionOps.agentName(a) } && open in a.reads }
             .joinToString("、") { MentionOps.agentName(it) }.let { if (it.isEmpty()) "" else "$it 仍读全群, 点名只是让它先看这条" }
     }
-    val title = room.picked?.let { "已选 ${it.size} 条" } ?: meta?.title ?: open
+    val title = room.picked?.let { if (tp.picking) "开成议题 · 已选 ${it.size} 条" else "已选 ${it.size} 条" } ?: meta?.title ?: open
     val unknownView = meta?.view?.takeIf { it !in KNOWN_VIEWS }
     // 上下文条与工作轨 (S04): 只在聊天视图, 有 Agent 时
     val ctxItems = rememberContextItems(open, agentsHere, g.messages.size)
     val tasks = model.tasksIn(open)
     // 输入框上方的工作轨 (#712, 同 Web ChatAgentRail): 工作中的桥接 Agent 与它此刻在做什么; 画在这里的不再进上面的工作轨
     val working = if (model.online) g.presence.workRail(open, now) else emptyList()
-    val workRail = working.takeIf { it.isNotEmpty() }?.let { w -> ChatRail(w.map { Who(it.id, it.name, WhoKind.Agent, colorOf(it.id)) }, w.joinToString(" · ") { it.text }, w.first().id) }
+    // 卡在做 / 需要你看的 Agent 这会儿没在线动态也进胶囊 (#789, 切点 ui.chat.agent.work)
+    val pill = if (model.online) com.hengxin.aioa.ui.ctx.workPill(working, ctxBots, com.hengxin.aioa.ui.ctx.threadCards(g.messages)) else emptyList()
+    // 胶囊没了就收起弹层, 否则下次有进度时弹层会自己弹出
+    LaunchedEffect(pill.isEmpty()) { if (pill.isEmpty()) pillOpen = false }
+    val workRail = pill.takeIf { it.isNotEmpty() }?.let { p -> ChatRail(p.map { Who(it.id, it.name, WhoKind.Agent, colorOf(it.id)) }, workPillText(p), p.firstOrNull { it.running }?.id) }
     val rail = railOf(agentsHere, listening, typingWho?.takeIf { t -> working.none { it.id == t.id } }, tasks.firstOrNull { it.state == com.hengxin.aioa.Constants.TASK_RUNNING })
     bench?.let { id -> TaskBench(model, id) { bench = null }; return }
     val todoGroup = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true
@@ -339,11 +343,12 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             },
             composerTop = {
                 val q = atQuery
-                if (q == null && picked == null && other == null) workRail?.let { ChatWorkRail(it, { ctxOpen = true }, face = { w -> rememberAgentFace(owners[w.id]?.face) }) }
+                if (q == null && picked == null && other == null) workRail?.let { ChatWorkRail(it, { pillOpen = true }, face = { w -> rememberAgentFace(owners[w.id]?.face) }) }
                 // 等你批准的任务 (归到本会话的): 卡在坞上方, 一次一张
                 if (q == null && picked == null && other == null) tasks.firstOrNull { it.approval(null) != null }?.let { t ->
                     TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
+                if (q == null && picked == null && other == null) tp.Switch()
                 if (q != null && candidates.isNotEmpty() && picked == null) MentionList(MentionOps.filter(candidates, q)) { t ->
                     room.draft = room.draft.dropLast(q.length + 1) + "@${t.label} "
                     if (composer.picked.none { it.token == t.token }) composer.picked.add(t)
@@ -351,13 +356,22 @@ fun GroupRoomPage(model: ChatModel, open: String) {
             },
             bottom = when {
                 other != null -> ({})
+                picked != null && tp.picking -> ({ tp.Bar() })
                 picked != null -> ({ SelectBar(model, open, picked.mapNotNull { id -> gr.source[id]?.seq }.toSet()) { room.picked = null } })
                 else -> null
             },
             body = other,
+            actions = { if (tp.enabled && picked == null) TopicEntry(g.topics.openCount(open)) { g.page = ChatPage.TOPICS } },
+            // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副行前, 点了用浏览器打开
+            subLead = meta?.effectiveRepo?.takeIf { picked == null && !dm }?.let { r -> @Composable { com.hengxin.aioa.kit.Point(com.hengxin.aioa.proto.Repo.POINT_HEADER) { com.hengxin.aioa.kit.KitRepoChip(com.hengxin.aioa.proto.Repo.label(r.url), { com.hengxin.aioa.ui.openUrl(context, r.url) }) } } },
         )
     }
+    tp.Overlays(meta?.effectiveRepo?.url, candidates)
     if (ctxOpen) ContextSheet(model, open, agentsHere, ctxItems, meta?.canTune != false) { ctxOpen = false }
+    if (pillOpen && pill.isNotEmpty()) com.hengxin.aioa.kit.KitOverlay({ pillOpen = false }, com.hengxin.aioa.kit.KitOverlayKind.Sheet) {
+        WorkPillView(pill, { r -> owners[r.id]?.let { b -> pillOpen = false; talkWith = b } }, { pillOpen = false }, photo = { rememberAvatarBitmap(it) })
+    }
+    talkWith?.let { b -> AgentChatSheet(b, b.name, null) { talkWith = null } }
     if (moreOpen) ActionSheet(
         meta?.title ?: open,
         listOfNotNull(
@@ -415,3 +429,25 @@ private fun NoticeBar(group: String, notice: String) {
         Icon(if (open) "chevron-up" else "chevron-down", c.textSecondary, 14.dp)
     }
 }
+
+/** 群成员 (@ 候选与资料卡要认得全群, #139): 群资料版本变了 (有人进出, 改身份, 改头像) 重拉, 按页拉完, 第一页走 ETag; 群聊与议题内页共用。 */
+@Composable
+internal fun rememberRoomMembers(group: String, meta: ChatMeta?): List<RoomMember> {
+    val context = LocalContext.current
+    val members by produceState(emptyList<RoomMember>(), group, meta?.shared, meta?.updated) {
+        if (meta?.shared == true) {
+            val api = RoomApi(context)
+            val all = mutableListOf<RoomMember>()
+            var cursor: String? = null
+            for (i in 0 until MENTION_PAGES) {
+                val p = api.page(group, cursor = cursor).getOrNull() ?: break
+                all += p.members
+                value = all.distinctBy { it.id }
+                cursor = p.next ?: break
+            }
+        }
+    }
+    return members
+}
+
+private const val MENTION_PAGES = 20

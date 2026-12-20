@@ -72,12 +72,17 @@ const TTL_OPTION: ConnectOption = { id: "ttl", label: "有效期", multi: false,
 export const CONNECT_MODE_CHOICE: Record<AgentMode, string> = { full: "读群并发言", push: "仅推送" };
 const MODE_OPTION: ConnectOption = { id: "mode", label: "干活方式", multi: false, choices: (["full", "push"] as const).map((m) => ({ value: m, label: CONNECT_MODE_CHOICE[m] })), initial: ["full"] };
 // 接入范围 (#723): 一次接入在所选范围的每个群都能 @; 只列这个群所在的层级, 没有上层时不出这一项
-export const CONNECT_SCOPE_CHOICE: Record<CtxScopeKind, string> = { room: "本群", domain: "本域", project: "本项目", workspace: "本工作区" };
-const SCOPE_KINDS: readonly CtxScopeKind[] = ["room", "domain", "project", "workspace"];
+// 本议题 (#844): 只在从议题里打开时列, 且默认选它
+export type ConnectScopeKind = CtxScopeKind | "topic";
+export const CONNECT_SCOPE_CHOICE: Record<ConnectScopeKind, string> = { topic: "本议题", room: "本群", domain: "本域", project: "本项目", workspace: "本工作区" };
+const SCOPE_KINDS: readonly ConnectScopeKind[] = ["topic", "room", "domain", "project", "workspace"];
 const SCOPE_OPTION: ConnectOption = { id: "scope", label: "范围", multi: false, choices: SCOPE_KINDS.map((k) => ({ value: k, label: CONNECT_SCOPE_CHOICE[k] })), initial: ["room"] };
 type ScopeLevel = Exclude<CtxScopeKind, "room">;
-/** 群所在的层级 (范围 id, 带前缀) 与每层的名字, 群数; 不在任何项目里 (单聊, 未归类) 为空。 */
-export type ConnectPlace = { domain?: `d:${string}`; project?: `j:${string}`; workspace?: `w:${string}`; names?: Partial<Record<ScopeLevel, string>>; rooms?: Partial<Record<ScopeLevel, number>> };
+/** 群所在的层级 (范围 id, 带前缀) 与每层的名字, 群数; 不在任何项目里 (单聊, 未归类) 为空; topic: 从议题里打开时的那个议题 (#844)。 */
+export type ConnectPlace = { domain?: `d:${string}`; project?: `j:${string}`; workspace?: `w:${string}`; names?: Partial<Record<ScopeLevel, string>>; rooms?: Partial<Record<ScopeLevel, number>>; topic?: ConnectTopic };
+export type ConnectTopic = { id: number; title: string };
+/** 从议题里打开接入窗口 (#844): 范围预选本议题。 */
+export const connectTopicValues = (place: ConnectPlace): ConnectValues => (place.topic ? { scope: ["topic"] } : {});
 type PlaceProject = Pick<ProjectView, "id" | "workspace" | "builtin" | "chats"> & Partial<Pick<ProjectView, "name" | "domains">>;
 /** 从项目视图找群所在的域, 项目与工作区, 带名字与各层的群数 (按我看得到的项目视图数); 私聊项目不算。 */
 export function connectPlaceOf(view: { workspaces?: readonly Pick<WorkspaceView, "id" | "name">[]; projects: readonly PlaceProject[] }, channel: string): ConnectPlace {
@@ -103,6 +108,7 @@ const scopeNote = (k: ScopeLevel, place: ConnectPlace): string | undefined => {
 };
 /** 选了范围后选项下面的一句 (#723 评审): 本群没有; 域与项目是普通说明, 本工作区影响面最大, warn 时画成警告条。 */
 export function connectScopeHint(pick: string | undefined, place: ConnectPlace = {}): { text: string; warn: boolean } | null {
+  if (pick === "topic" && place.topic) return { text: `只在议题「${place.topic.title}」里被 @ 时开工, 只读这个议题的卡和消息, 回复进这个议题; 读不到群里别的消息`, warn: false };
   if (pick !== "domain" && pick !== "project" && pick !== "workspace") return null;
   if (!place[pick]) return null;
   const n = place.rooms?.[pick];
@@ -116,6 +122,7 @@ export function connectScopeOf(pick: string | undefined, channel: string, place:
   if (pick === "domain" && place.domain) return { kind: "domain", id: place.domain };
   if (pick === "project" && place.project) return { kind: "project", id: place.project };
   if (pick === "workspace" && place.workspace) return { kind: "workspace", id: place.workspace };
+  if (pick === "topic" && place.topic) return { kind: "room", channel, topic: place.topic.id };
   return { kind: "room", channel };
 }
 const tokenOptions = (k: AgentKind): readonly ConnectOption[] => (k === "cloud-poll" ? CONNECT_OPTIONS[k] : [SCOPE_OPTION, ...CONNECT_OPTIONS[k]]);
@@ -180,6 +187,7 @@ export const CONNECT_WORKSPACE_NOTE = "一句话里同时给两份登录: 读本
 export const CONNECT_WORKSPACE_OFFLINE = "工作区现在离线 (hxoad 没连上), 生成会失败; 先启动 hxoad, 或关掉「同时接入工作区」";
 export const CONNECT_WORKSPACE_DEFAULT = true;
 export const CONNECT_USER_NOTE = "接入后在群里 @ 它下指令";
+export const CONNECT_TOPIC_NOTE = "接入后在议题里 @ 它下指令";
 /** 群的工作区映射对接入窗口来说的三种样子: 没有 / 在线 / 离线; 读不到映射按没有算。 */
 export type ConnectWorkspace = "none" | "online" | "offline";
 export const connectWorkspaceOf = (w: ChatWorkspace | null | undefined): ConnectWorkspace => (!w?.mapping ? "none" : w.status.online ? "online" : "offline");
@@ -197,17 +205,21 @@ export function connectOptionsOf(k: AgentKind, product?: AgentProduct, workspace
   // 范围 (#723): 只列这个群所在的层级, 只有本群时不出
   const choices = SCOPE_OPTION.choices.flatMap((c): ConnectChoice[] => {
     if (c.value === "room") return [c];
+    if (c.value === "topic") return place.topic ? [{ ...c, note: place.topic.title }] : [];
     const lv = c.value as ScopeLevel;
     if (!place[lv]) return [];
     const note = scopeNote(lv, place);
     return [note ? { ...c, note } : c];
   });
-  return k === "cloud-poll" || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices, wrap: true }, ...base];
+  return k === "cloud-poll" || choices.length < 2 ? base : [{ ...SCOPE_OPTION, choices, wrap: true, ...(place.topic ? { initial: ["topic"] } : {}) }, ...base];
 }
 
 /** 选中产品后紧跟的一句 (名称上方): Hark 等写 "在 Hark 对话里发需求, 它在那里回复" (connectNoteIsLimit, 画成提示条), 其他用户触发与本地 Agent 写在群里 @ 它 (没有任务框, #779); 定时巡群选了账号时说接入语直送。 */
-export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false): string =>
-  k === "cloud-poll" ? (picked ? CONNECT_TARGET_POLL_NOTE : "") : k === "local" ? CONNECT_USER_NOTE : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : CONNECT_USER_NOTE;
+// topic: 范围选了本议题 (#844), 写在议题里 @ 它
+export const connectNoteOf = (k: AgentKind, product?: AgentProduct, picked = false, topic = false): string => {
+  const at = topic ? CONNECT_TOPIC_NOTE : CONNECT_USER_NOTE;
+  return k === "cloud-poll" ? (picked ? CONNECT_TARGET_POLL_NOTE : "") : k === "local" ? at : isManual(product) ? (picked ? CONNECT_TARGET_NOTE : manualDispatchLine(productName(k, product))) : at;
+};
 
 // 接哪个账号 (#640): 主人已接入的网关里的云 Agent, 按网关分组; value 是 网关/Agent, 同名的默认选中
 export const CONNECT_TARGET_PICK = "接哪个账号";

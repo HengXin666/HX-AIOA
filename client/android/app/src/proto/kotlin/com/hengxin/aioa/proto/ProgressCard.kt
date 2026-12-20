@@ -4,7 +4,8 @@ import org.json.JSONObject
 
 // 派活进度卡 (#636, 切点 ui.chat.card.progress): 消息 data.progress 的解码与显示模型, 照协议 progress-card.ts 的 parseProgressCard / progressFace 移植,
 // 与 Web 读同一份样例 protocol/fixtures/progress-card/faces.json (ProgressCardTest)
-data class ProgressStep(val done: Int, val total: Int, val title: String? = null)
+// items: 计划的各项标题 (#827, 同协议 ProgressStep.items), 画成 To Do 清单; 解码时经 ProgressCards.items 去空, 截长, 限条数
+data class ProgressStep(val done: Int, val total: Int, val title: String? = null, val items: List<String>? = null)
 data class ProgressPr(val number: Int, val url: String)
 data class ProgressCkpt(val phase: String, val text: String, val at: Long)
 data class ProgressCard(
@@ -63,19 +64,36 @@ object ProgressCards {
 
     private fun count(o: JSONObject, k: String): Long? = (o.opt(k) as? Number)?.takeIf { it.toDouble() == Math.floor(it.toDouble()) && it.toDouble() >= 0 }?.toLong()
     private fun str(o: JSONObject, k: String): String? = (o.opt(k) as? String)?.ifEmpty { null }
+    // 同协议 PROGRESS_STEP_ITEMS / PROGRESS_STEP_ITEM_MAX
+    const val STEP_ITEMS = 20
+    const val STEP_ITEM_MAX = 60
+
+    /** 同协议 progressItems: 计划项去空, 截长, 限条数; 一项都没有给 null。 */
+    fun items(a: org.json.JSONArray?): List<String>? {
+        a ?: return null
+        val out = (0 until a.length()).mapNotNull { a.opt(it) as? String }.filter { it.isNotBlank() }.take(STEP_ITEMS).map { it.trim().take(STEP_ITEM_MAX) }
+        return out.ifEmpty { null }
+    }
 
     private fun stepOf(o: JSONObject?): ProgressStep? {
         o ?: return null
         val done = count(o, "done") ?: return null
         val total = count(o, "total")?.takeIf { it > 0 } ?: return null
-        return ProgressStep(minOf(done, total).toInt(), total.toInt(), str(o, "title"))
+        return ProgressStep(minOf(done, total).toInt(), total.toInt(), str(o, "title"), items(o.optJSONArray("items")))
     }
 
     /** 读 data.progress: 认不出的字段丢掉, 缺 issue / agent / 状态的整张当没有 (退回普通消息)。 */
     fun parse(o: JSONObject?): ProgressCard? {
+        val p = progress(o) ?: return null
+        val issue = p.issue ?: return null
+        val agent = str(o!!, "agent") ?: return null
+        val origin = (o.opt("origin") as? String)?.takeIf { it in ORIGINS } ?: ORIGIN_GROUP
+        return ProgressCard(issue, agent, p.state, origin, p.title, p.url, p.step, p.branch, p.pr, p.ckpt, p.blocker, p.at)
+    }
+
+    /** 读没有卡时的此刻进度 (#807, 同协议 AgentProgress): 进度卡去掉 agent 与 origin, issue 可缺; 状态认不出当没有。 */
+    fun progress(o: JSONObject?): AgentProgress? {
         o ?: return null
-        val issue = count(o, "issue") ?: return null
-        val agent = str(o, "agent") ?: return null
         val state = (o.opt("state") as? String)?.takeIf { it in STATES } ?: return null
         val pr = o.optJSONObject("pr")?.let { p -> count(p, "number")?.let { n -> (p.opt("url") as? String)?.let { ProgressPr(n.toInt(), it) } } }
         val ck = o.optJSONObject("ckpt")?.let { c ->
@@ -84,9 +102,11 @@ object ProgressCards {
             val at = count(c, "at")
             if (phase != null && text != null && at != null) ProgressCkpt(phase, text, at) else null
         }
-        val origin = (o.opt("origin") as? String)?.takeIf { it in ORIGINS } ?: ORIGIN_GROUP
-        return ProgressCard(issue.toInt(), agent, state, origin, str(o, "title"), str(o, "url"), stepOf(o.optJSONObject("step")), str(o, "branch"), pr, ck, str(o, "blocker"), count(o, "at") ?: 0)
+        return AgentProgress(state, count(o, "issue")?.toInt(), str(o, "title"), str(o, "url"), stepOf(o.optJSONObject("step")), str(o, "branch"), pr, ck, str(o, "blocker"), count(o, "at") ?: 0)
     }
+
+    /** 状态词与语气 (同协议 PROGRESS_STATE_LABEL / PROGRESS_STATE_TONE)。 */
+    fun tag(state: String): FaceTag = STATES.getValue(state)
 
     /** 同协议 viewSeriesOf: 同一个名字永远同一号系列色 (FNV-1a 取模)。 */
     fun seriesOf(id: String): Int {

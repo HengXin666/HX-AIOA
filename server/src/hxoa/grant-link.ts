@@ -51,7 +51,7 @@ export const topping = new Serial();
 
 /**
  * 授权颁发后映射才加的绑定, 给这个已接入的 Agent 补一把连接令牌 (幂等: 有关联的不再建; 哪把建失败就跳过, 下次再补)。
- * 有外接令牌明文 (网页指引) 时照颁发一样封好, 之后网页指引里也有; 没有 (转发, 派活) 时不封, 明文只在这次给出。返回新令牌 绑定键 → 密钥。
+ * 有外接令牌明文 (网页指引) 时照颁发一样封好, 之后网页指引里也有; 没有 (派活初始化提示) 时不封, 明文只在这次给出。返回新令牌 绑定键 → 密钥。
  */
 async function topUp(core: Core, hub: HxoaHub, m: Mapping, grant: CtxGrant, token?: string): Promise<Map<string, string>> {
   return topping.run(grant.id, async () => {

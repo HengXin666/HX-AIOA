@@ -94,4 +94,12 @@ class MsgCardTest {
         assertEquals(listOf(true, false), rec.items.map { it.user })
         assertEquals("正在执行 web_search", rec.items[1].live)
     }
+
+    @Test
+    fun Multica收起的过程一行_按种类数() {
+        val parts = listOf(MsgCardPart.Md("a"), MsgCardPart.Steps(listOf(MsgCardStep("x", "done"), MsgCardStep("y", "done"))), MsgCardPart.Note(false, "n"))
+        assertEquals("回复 1 段 · 操作 2 步 · 提示", MsgCards.turnFoldSummary(parts), "同 Web msg-card.check 的样例")
+        assertEquals("附件", MsgCards.turnFoldSummary(listOf(MsgCardPart.Media(emptyList()))))
+        assertEquals("", MsgCards.turnFoldSummary(emptyList()))
+    }
 }

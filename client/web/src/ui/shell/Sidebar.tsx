@@ -26,7 +26,7 @@ import {
   useSidebar,
 } from "@hx/ui/ui/sidebar";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@hx/ui/ui/collapsible";
-import { Activity, ChevronDown, ChevronRight, LayoutDashboard, LayoutGrid, MessageSquare, Moon, Search, Server, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { Activity, ChartColumn, ChevronDown, ChevronRight, LayoutDashboard, LayoutGrid, MessageSquare, Moon, Search, Settings, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { useCallback, useMemo, useState, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useLinkState, useUser } from "../../app/hooks";
 import { topBar, useTopBar } from "../../core/topbar";
@@ -67,7 +67,7 @@ const HIDE_IN_ICON = "group-data-[collapsible=icon]:hidden";
 const ICON_CENTER = "group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!";
 const QUIET_BTN = "rounded-lg text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-foreground";
 // 服务器看板原在 总览 下, 侧栏里归到 资源 (原型 v6); 路由不变 #/overview/server
-const SERVERS: Sub = { id: "#servers", label: "服务器", icon: Server, path: ["server"], owner: true, area: "overview" };
+const SERVERS: Sub = { id: "#servers", label: "服务器", icon: ChartColumn, path: ["server"], owner: true, area: "overview" };
 
 // multica PANEL_ROW_CLASS 的写法, 只用令牌色: 32px 行, 8px 圆角, 14px 灰字, 悬停与选中 sidebar-accent; 分组标题 12px; data-tall 的行自管高度
 const SKIN = [

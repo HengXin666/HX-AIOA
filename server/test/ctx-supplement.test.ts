@@ -5,7 +5,7 @@ import { messageInput } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { CtxService } from "../src/ctx/service";
-import { supplementMention } from "../src/ctx/grant-points";
+import { mergeTurn, supplementMention } from "../src/ctx/grant-points";
 import { OWNER_UID, call, chatCore } from "./chat-core";
 import type { MentionDeliveries } from "@hx-aioa/protocol";
 
@@ -106,4 +106,108 @@ test("同一任务一张卡 (#805): 补充的回复并进原回合卡, 时间线
   await t.ctx.reply({ grant: g, channel: G1, seq: chained, ok: true, step: { op: "append", parts: [{ type: "markdown", text: "安卓也改" }] } });
   const again = (t.core.store.byDedupe(`${sid}|bridge:${first}`)!.data as { card: { parts: { ins?: number }[] } }).card;
   assert.ok(again.parts.some((p) => p.ins === chained), "引用补充的补充也并进同一张卡");
+});
+
+// #827 t1: 没引用时再 @ 它, 上一回合还在跑就并进原卡, 已落定或之间重置过接入就另开一回合
+type CardEv = { data: { card: { state: string; parts: { type: string; ins?: number; text?: string }[] } } };
+const cardOf = (t: ReturnType<typeof setup>, sid: string, seq: number) => (t.core.store.byDedupe(`${sid}|bridge:${seq}`) as unknown as CardEv | null)?.data.card;
+const md = (text: string) => ({ op: "append" as const, parts: [{ type: "markdown" as const, text }] });
+
+test("再 @ 并进在跑的回合 (#827): 上一回合进行中, 新 @ 的回复接进原卡, 时间线插这条 @", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const g = t.ctx.store.grant(hark)!;
+  const sid = `ctx:${hark}`;
+  const first = await t.say(PEER, [hark], "@Hark 修一下登录");
+  await t.ctx.reply({ grant: g, channel: G1, seq: first, ok: true, step: md("收到, 在改") });
+  const second = await t.say(ISSUER, [hark], "@Hark 顺便看下安卓");
+  assert.equal(t.sent.length, 2, "新 @ 照常转给它");
+  await t.ctx.reply({ grant: g, channel: G1, seq: second, ok: true, step: md("安卓也一起改") });
+  assert.equal(cardOf(t, sid, second), undefined, "不另开卡");
+  const card = cardOf(t, sid, first)!;
+  assert.deepEqual(card.parts.map((p) => p.type), ["markdown", "note", "markdown"]);
+  assert.equal(card.parts.filter((p) => p.ins === second).length, 1);
+  assert.equal(card.state, "going");
+  const third = await t.say(PEER, [hark], "@Hark 还有 Web");
+  await t.ctx.reply({ grant: g, channel: G1, seq: third, ok: true, step: { op: "live", text: "在看 Web" } });
+  assert.ok(cardOf(t, sid, first)!.parts.some((p) => p.ins === third), "并进去的回合再 @ 也接着并");
+});
+
+test("再 @ 另开回合 (#827): 上一回合已完成或出错, 新 @ 是新任务, 开新卡", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const g = t.ctx.store.grant(hark)!;
+  const sid = `ctx:${hark}`;
+  for (const state of ["done", "error"] as const) {
+    const first = await t.say(PEER, [hark], `@Hark 任务 ${state}`);
+    await t.ctx.reply({ grant: g, channel: G1, seq: first, ok: true, step: md("好") });
+    await t.ctx.reply({ grant: g, channel: G1, seq: first, ok: true, step: { op: "settle", state } });
+    await tick();
+    const next = await t.say(ISSUER, [hark], "@Hark 新的活");
+    await t.ctx.reply({ grant: g, channel: G1, seq: next, ok: true, step: md("开始新的") });
+    assert.equal(cardOf(t, sid, next)?.parts.length, 1, `上一回合 ${state}: 新开一张卡`);
+    assert.ok(!cardOf(t, sid, first)!.parts.some((p) => p.ins === next), "原卡不插");
+    // 已开了自己的卡, 后来上一回合怎样都不再改主意
+    await t.ctx.reply({ grant: g, channel: G1, seq: next, ok: true, step: md("继续") });
+    assert.equal(cardOf(t, sid, next)?.parts.length, 2);
+    await t.ctx.reply({ grant: g, channel: G1, seq: next, ok: true, step: { op: "settle", state: "done" } });
+  }
+});
+
+test("再 @ 另开回合 (#827): 上一回合在跑但之后重置了接入 (#811), 新 @ 开新卡", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const sid = `ctx:${hark}`;
+  const first = await t.say(PEER, [hark], "@Hark 旧会话的活");
+  await t.ctx.reply({ grant: t.ctx.store.grant(hark)!, channel: G1, seq: first, ok: true, step: md("在做") });
+  await tick();
+  t.ctx.store.update({ ...t.ctx.store.grant(hark)!, delivered: Date.now() });
+  await tick();
+  const g = t.ctx.store.grant(hark)!;
+  const next = await t.say(ISSUER, [hark], "@Hark 重置后的活");
+  await t.ctx.reply({ grant: g, channel: G1, seq: next, ok: true, step: md("新会话开始") });
+  assert.equal(cardOf(t, sid, first)!.state, "going", "旧卡仍在跑");
+  assert.ok(cardOf(t, sid, next), "重置后新开一张卡");
+  assert.ok(!cardOf(t, sid, first)!.parts.some((p) => p.ins === next));
+});
+
+test("再 @ 并不并是切点 agent.turn.merge (#827): core 只认人说的; 插件切面可改成不并", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const g = t.ctx.store.grant(hark)!;
+  const ask = (hop: number, running: boolean, reset: boolean) => mergeTurn(t.core, { grant: g, channel: G1, seq: 2, by: PEER, hop, turn: 1, running, reset });
+  assert.equal((await ask(0, true, false)).merge, true);
+  assert.equal((await ask(1, true, false)).merge, false, "机器人接力的不并");
+  assert.equal((await ask(0, false, false)).merge, false);
+  assert.equal((await ask(0, true, true)).merge, false);
+  const l2a = (t.core as unknown as { l2a: { aspects: (p: string) => unknown[] } }).l2a;
+  const base = l2a.aspects;
+  l2a.aspects = (p: string) => (p === "agent.turn.merge" ? [{ plugin: "p", run: async () => ({ merge: false }) }] : base(p));
+  const sid = `ctx:${hark}`;
+  const first = await t.say(PEER, [hark], "@Hark 一");
+  await t.ctx.reply({ grant: g, channel: G1, seq: first, ok: true, step: md("在做") });
+  const next = await t.say(PEER, [hark], "@Hark 二");
+  await t.ctx.reply({ grant: g, channel: G1, seq: next, ok: true, step: md("另一件") });
+  assert.ok(cardOf(t, sid, next), "切面说不并就另开");
+});
+
+test("并进来的回合 (#827): 一次先停不把卡写完成, 回合里的几次都停了才落定; 同一回调落定的一起算", async () => {
+  const t = setup();
+  const hark = await t.grant("Hark", ["read"], TARGET);
+  const sid = `ctx:${hark}`;
+  const first = await t.say(PEER, [hark], "@Hark 一");
+  await t.ctx.bridged("gw", "m1", [{ type: "markdown", text: "一的首段" }], true);
+  await t.say(PEER, [hark], "@Hark 二");
+  await t.ctx.bridged("gw", "m2", [{ type: "markdown", text: "二的首段" }], true);
+  await t.ctx.bridgeEnd("gw", "m2");
+  assert.equal(cardOf(t, sid, first)!.state, "going", "一还在盯: 卡仍进行中");
+  await t.ctx.bridgeEnd("gw", "m1");
+  assert.equal(cardOf(t, sid, first)!.state, "done");
+  const three = await t.say(PEER, [hark], "@Hark 三");
+  await t.say(PEER, [hark], "@Hark 四");
+  await t.ctx.bridged("gw", "m4", [{ type: "markdown", text: "三四一起回" }], true);
+  await t.ctx.bridgeEnd("gw", "m4");
+  assert.equal(cardOf(t, sid, three)!.state, "done", "网关把三四并成一条回复: 同一回调落定, 直接定稿");
+  const head = (t.core.store.byDedupe(`${sid}|bridge:${three}`)!.data as { card: { face: { title: string } } }).card.face.title;
+  assert.equal(head, "三", "还没卡时并进来: 卡头仍是起回合那条");
 });

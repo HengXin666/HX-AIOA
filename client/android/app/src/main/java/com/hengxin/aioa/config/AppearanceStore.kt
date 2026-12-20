@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Appearance
+import com.hengxin.aioa.kit.ChatLook
 import com.hengxin.aioa.kit.DEFAULT_RADIUS
 import org.json.JSONObject
 import java.io.File
@@ -25,6 +26,8 @@ data class AppearancePrefs(
     val wallpaper: String = WALL_DEFAULT,
     val wallDim: Int = WALL_DIM_DEFAULT,
     val wallBlur: Int = 0,
+    // 聊天消息行排法 (#797, 与 Web 外观的 chat 同名同值 qq / multica); null = 默认 (QQ, #803)
+    val chat: String? = null,
 ) {
     // 只有深色一套 (#230)
     fun resolve() = Appearance(
@@ -32,9 +35,13 @@ data class AppearancePrefs(
         accent = accent?.let { Color(it) },
         radius = radius.dp,
         compact = compact,
+        chat = ChatLook.of(chat),
     )
 
-    fun with(a: Appearance) = copy(accent = a.accent?.toArgb(), radius = a.radius.value.toInt(), compact = a.compact)
+    fun with(a: Appearance) = copy(
+        accent = a.accent?.toArgb(), radius = a.radius.value.toInt(), compact = a.compact,
+        chat = a.chat.takeIf { it != ChatLook.DEFAULT }?.key,
+    )
 }
 
 object AppearanceStore {
@@ -46,6 +53,7 @@ object AppearanceStore {
     private const val KEY_WALL = "wallpaper"
     private const val KEY_WALL_DIM = "wallDim"
     private const val KEY_WALL_BLUR = "wallBlur"
+    private const val KEY_CHAT = "chat"
 
     fun load(context: Context): AppearancePrefs {
         val o = JsonFile.read(file(context)) ?: return AppearancePrefs()
@@ -58,6 +66,7 @@ object AppearanceStore {
             wallpaper = o.optString(KEY_WALL, d.wallpaper),
             wallDim = o.optInt(KEY_WALL_DIM, d.wallDim),
             wallBlur = o.optInt(KEY_WALL_BLUR, d.wallBlur),
+            chat = o.optString(KEY_CHAT).takeIf { k -> ChatLook.entries.any { it.key == k } },
         )
     }
 
@@ -65,6 +74,7 @@ object AppearanceStore {
         val o = JSONObject().put(KEY_RADIUS, p.radius).put(KEY_COMPACT, p.compact).put(KEY_NEW_SHELL, p.newShell)
             .put(KEY_WALL, p.wallpaper).put(KEY_WALL_DIM, p.wallDim).put(KEY_WALL_BLUR, p.wallBlur)
         p.accent?.let { o.put(KEY_ACCENT, it) }
+        p.chat?.let { o.put(KEY_CHAT, it) }
         JsonFile.write(file(context), o)
     }
 

@@ -46,6 +46,8 @@ type Props = {
   marks?: readonly string[];
   // 光标或选区变了 (@ 实体: 光标不落进实体中间)
   onSelect?: () => void;
+  // 输入框左侧的范围标 (议题里是 "发到议题", #832)
+  scope?: ReactNode;
 };
 
 /** 切点 ui.chat.composer.mention (#661): 垫在输入框文字下面的一层, 只画 @ 实体的底色 (文字本身仍是输入框画的), 随输入框滚动。 */
@@ -72,7 +74,7 @@ const ROUND_KEY = "size-8 rounded-full bg-foreground/8 text-muted-foreground hov
  * 聊天输入区 (照安卓 ChatComposer.kt 的琉璃浮动输入卡): 圆角卡片浮在消息区底部, 聚焦时主色微光; 左边圆形 + (弹出竖排更多菜单) 与 @,
  * 中间多行输入 (Enter 发送, Shift+Enter 换行, Esc 取消引用), 右边圆形发送键; 引用条在卡内顶部。群聊与云 Agent 对话共用。
  */
-export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention, marks, onSelect }: Props) {
+export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, placeholder, inputRef, onKeyDown, onBlur, overlay, action, toolbar, extras, onMention, marks, onSelect, scope }: Props) {
   const [more, setMore] = useState(false);
   const [top, setTop] = useState(0);
   const lastTop = useRef(0);
@@ -128,6 +130,7 @@ export function ChatInput({ value, onValueChange, onSend, quote, onClearQuote, p
                 <AtSign />
               </Button>
             )}
+            {scope && <span className="mb-1.5 shrink-0 self-end">{scope}</span>}
             <div className="relative min-w-0 flex-1">
               {marks && marks.length > 0 && <MarkLayer value={value} marks={marks} top={top} />}
               <Textarea

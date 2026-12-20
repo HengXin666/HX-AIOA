@@ -85,7 +85,7 @@ class AgentConnectTest {
         assertEquals(false, AgentConnect.tokenAsk(AgentKind.LOCAL, "Codex", emptyMap(), CtxProduct.CODEX, true).workspace)
         assertEquals("在 Hark 对话里发需求, 它在那里回复", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.HARK))
         assertEquals(ConnectWs.USER_NOTE, ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.GROK))
-        assertEquals("", ConnectWs.noteOf(AgentKind.LOCAL, CtxProduct.CODEX))
+        assertEquals(ConnectWs.USER_NOTE, ConnectWs.noteOf(AgentKind.LOCAL, CtxProduct.CODEX), "本地 Agent 也没有任务框, 写在群里 @ 它 (#779)")
         assertTrue(ConnectWs.noteIsLimit(AgentKind.CLOUD_USER, CloudProduct.HARK) && !ConnectWs.noteIsLimit(AgentKind.CLOUD_USER, CloudProduct.GROK) && !ConnectWs.noteIsLimit(AgentKind.LOCAL, CtxProduct.CODEX))
         // 离线警告与出错都用开关名称呼它 (#630)
         listOf(ConnectWs.OFFLINE, ConnectWs.issueError(502)!!, ConnectWs.issueError(409)!!).forEach { assertTrue("「${ConnectWs.TITLE}」" in it && "这一行" !in it, it) }
@@ -320,7 +320,11 @@ class ConnectProgressTest {
         assertTrue("\"cloud-poll\": { identity: \"group\", modes: [\"schedule\"], gateway: true, taskRequired: true" in ts)
         assertTrue("\"cloud-push\": { identity: \"group\", modes: [\"push\", \"feed\"], gateway: true, taskRequired: true" in ts)
         assertTrue("\"cloud-user\": { identity: \"bot\", modes: [\"listen\"], gateway: true, taskRequired: false" in ts)
-        // 协议里只有定时巡群有任务框 (#779), 安卓的 TOKEN_TASK 跟进前不核对
+        // 只有定时巡群有任务框 (#779, 同协议 connectTaskOf): 本地与用户触发没有, 接入窗口不画任务框与模板
+        assertTrue("connectTaskOf = (r: ConnectRoute): ConnectTaskField | null => (CONNECT_SPECS[r].taskRequired ? POLL_TASK : null)" in ts)
+        assertEquals(listOf(null, null, ConnectRoutes.POLL_TASK, ConnectRoutes.POLL_TASK), ConnectRoutes.Route.entries.map { ConnectRoutes.task(it) })
+        // 范围选了本议题时写在议题里 @ 它 (#844)
+        assertTrue("const at = topic ? CONNECT_TOPIC_NOTE : CONNECT_USER_NOTE;" in protocol("agent-connect.ts") && "k === \"local\" ? at" in protocol("agent-connect.ts"), "协议 connectNoteOf 本地写在群里 @ 它")
         ConnectRoutes.POLL_TASK.let { t -> assertTrue("{ label: \"${t.label}\", hint: \"${t.hint}\", required: ${t.required} }" in ts, "任务框 ${t.label} 与协议不一致") }
         assertTrue("CONNECT_VIA_LABEL = \"${ConnectRoutes.VIA_LABEL}\"" in ts)
         assertTrue("CONNECT_VIA_TEXT: Readonly<Record<ConnectVia, string>> = { send: \"${ConnectRoutes.VIA_TEXT.getValue("send")}\", copy: \"${ConnectRoutes.VIA_TEXT.getValue("copy")}\" }" in ts)
@@ -335,8 +339,7 @@ class ConnectProgressTest {
         val t = CtxGrantTarget("gw", "a1", "acc")
         assertEquals(ConnectRoutes.Route.CLOUD_PUSH, ConnectRoutes.of(AgentKind.CLOUD_POLL, "push"))
         assertEquals(null, AgentConnect.tokenAsk(AgentKind.LOCAL, "x", target = t).target)
-        assertEquals(t, AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "x", target = t, task = " 看报错 ").target)
-        assertEquals("看报错", AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "x", task = " 看报错 ").task)
+        assertEquals(t, AgentConnect.tokenAsk(AgentKind.CLOUD_USER, "x", target = t).target)
         assertEquals(t, AgentConnect.pollAsk("早报", "看帖", target = t).target)
         assertEquals(ConnectRoutes.VIA_SEND, ConnectRoutes.viaDefault(ConnectRoutes.Route.CLOUD_POLL, 2))
         assertEquals(ConnectRoutes.VIA_COPY, ConnectRoutes.viaDefault(ConnectRoutes.Route.LOCAL, 2))
@@ -383,5 +386,23 @@ class ConnectProgressTest {
         assertTrue("id: \"scope\", label: \"范围\", multi: false" in ts, "范围选项与协议不一致")
         AgentConnect.SCOPE_CHOICE.forEach { (k, v) -> assertTrue("$k: \"$v\"" in ts, "范围 $k 的名字与协议不一致") }
         assertTrue("SCOPE_READ_TOGGLE = \"${AgentKinds.SCOPE_READ_TOGGLE}\";" in protocol("agent-kinds.ts") && "SCOPE_READ_TOGGLE_SUB = \"${AgentKinds.SCOPE_READ_TOGGLE_SUB}\";" in protocol("agent-kinds.ts"))
+    }
+
+    // 从议题里打开 (#844, 同协议 connect.check): 范围多 本议题 并默认选它, 按群加议题颁发; 议题 Agent 只进它的议题的 @ 候选
+    @Test
+    fun 本议题范围() {
+        val place = AgentConnect.Place(topic = AgentConnect.Topic(42, "登录页白屏"))
+        val scope = AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.GROK, false, place).first { it.id == "scope" }
+        assertEquals(listOf("topic", "room"), scope.choices.map { it.first })
+        assertEquals(listOf("topic"), scope.initial)
+        assertEquals("本议题 · 登录页白屏", scope.text(scope.choices[0]))
+        assertEquals("topic" to "42", AgentConnect.scopeOf("topic", "1003", place))
+        assertEquals("room" to "1003", AgentConnect.scopeOf("topic", "1003"))
+        assertEquals(mapOf("scope" to listOf("topic")), AgentConnect.topicValues(place))
+        assertTrue(AgentConnect.scopeHint("topic", place)!!.text.contains("登录页白屏"))
+        assertEquals("接入后在议题里 @ 它下指令", ConnectWs.noteOf(AgentKind.CLOUD_USER, CloudProduct.GROK, topic = true))
+        assertTrue(AgentConnect.options(AgentKind.CLOUD_USER, CloudProduct.GROK, false).none { it.id == "scope" })
+        assertTrue(AgentKinds.mentionable(true, true, 7, 7) && !AgentKinds.mentionable(true, true, 7, null) && !AgentKinds.mentionable(true, true, 7, 8))
+        assertTrue(AgentKinds.mentionable(true, true, null, 7))
     }
 }

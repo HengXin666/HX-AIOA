@@ -1,6 +1,14 @@
 name: 服务端部署
 
 on:
+  # 合入 main 就部署 (#841); 只改文档或安卓的不部署 (安卓有自己的发版)
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "client/android/**"
+      - "**/*.md"
+  # 手动重跑 (改了仓库 secret / variable 后同步到 Worker)
   workflow_dispatch:
 
 permissions:

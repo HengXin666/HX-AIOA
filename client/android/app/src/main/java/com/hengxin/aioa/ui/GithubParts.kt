@@ -24,7 +24,7 @@ const val ICON_ISSUE = "circle-dot"
 const val ICON_STAR = "star"
 const val ICON_RUN = "circle-play"
 // 图标库里没有 git-fork, 用分支图标表示 fork
-const val ICON_FORK = "git-branch"
+const val ICON_FORK = "git-fork"
 const val LABEL_PR = "PR"
 const val LABEL_ISSUE = "Issue"
 const val LABEL_CI = "CI"

@@ -103,7 +103,9 @@ fun RoomMembersPage(model: ChatModel, group: String, agentsTab: Boolean, onBack:
     val heard = model.groups.presence.listeners(group, now).flatMap { listOf(it.id, it.name) }.toSet()
     // 我接入的云 Agent 行下面接额度 (#688, 切点 ui.chat.rail.agent.quota, 同 Web 右栏)
     val quota = rememberRailQuota(ctxRoom?.bots.orEmpty())
-    val rail = ctxRoom?.let { r -> com.hengxin.aioa.ui.ctx.railAgents(r, heard, model.groups.presence.busy(group, now)).map { a -> r.bots.firstOrNull { it.id == a.id }?.let { a.copy(quota = quota(it)) } ?: a } }.orEmpty()
+    // 已接入的行带它在做的活 (#789): 服务端给的卡, 加上这个群打开着时已加载消息里的卡
+    val cards = if (model.groups.open == group) com.hengxin.aioa.ui.ctx.threadCards(model.groups.messages) else emptyList()
+    val rail = ctxRoom?.let { r -> com.hengxin.aioa.ui.ctx.railAgents(r, heard, model.groups.presence.busy(group, now), cards).map { a -> r.bots.firstOrNull { it.id == a.id }?.let { a.copy(quota = quota(it)) } ?: a } }.orEmpty()
     val apply = { p: MemberPage, more: Boolean -> members = if (more) (members + p.members).distinctBy { it.id } else p.members; next = p.next; error = null }
     // 同一时间只跑一个请求 (#139): 搜索词变了先取消旧的, 晚到的旧结果也不认
     val job = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }

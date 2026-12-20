@@ -55,7 +55,7 @@ ok(html("going").includes("正在执行 generate_image"), "收起时进行中一
 ok(turnFoldSummary([{ type: "markdown", text: "a" }, { type: "steps", steps: [{ name: "x", status: "done" }, { name: "y", status: "done" }] }, { type: "note", text: "n" }] as MsgCard["parts"]) === "回复 1 段 · 操作 2 步 · 提示", "过程一行按种类数");
 appearance.set({ chat: "qq" });
 const withIns = renderToStaticMarkup(<MsgCardView card={{ ...FX[1]!.card, parts: [{ type: "markdown", text: "早先的一段说明\n第二行", at: 1 }, { type: "markdown", text: "收到, 开始改", at: 2 }, { type: "note", tone: "info", text: "记得用最新主线", ins: 9, by: "HX", at: 3 }, { type: "markdown", text: "好, 切到最新主线", at: 4 }] }} />);
-ok((withIns.match(/data-slot="turn-insert"/g) ?? []).length === 1 && withIns.includes("HX 补充") && withIns.includes("记得用最新主线"), "补充插在时间线上 (#805)");
+ok((withIns.match(/data-slot="turn-insert"/g) ?? []).length === 1 && />HX<\/span><span>补充</.test(withIns) && withIns.includes("记得用最新主线") && /data-mine=""[^>]*aioa-msg-bubble/.test(withIns), "补充插在时间线上 (#805), 靠右画成自己的气泡 (#827)");
 ok(order(withIns, ["收到, 开始改", "记得用最新主线", "好, 切到最新主线"]), "补充按插入位置排");
 ok(withIns.includes('data-slot="turn-preview"') && withIns.includes("早先的一段说明") && !withIns.includes("第二行"), "补充之前更早的段收成一行预览");
 console.log(`msg-card.check: ${n} 项通过`);

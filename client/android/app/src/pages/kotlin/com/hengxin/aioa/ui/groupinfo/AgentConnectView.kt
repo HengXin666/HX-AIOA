@@ -37,6 +37,7 @@ import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
 import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.AgentConnect
@@ -139,7 +140,7 @@ data class ConnectView(
     val fits: List<AgentTemplate>? get() = templates?.let { ConnectTemplates.fits(it, kind) }
     val templateNow: String? get() = template?.takeIf { id -> fits?.any { it.id == id } == true }
     val targetReady: Boolean get() = !route.gateway || (targets != null && (shownTargets.isEmpty() || target != null))
-    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (!ConnectRoutes.task(route).required || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
+    val ready: Boolean get() = product != null && AgentConnect.nameError(name, taken).isEmpty() && (ConnectRoutes.task(route)?.required != true || task.isNotBlank()) && !(kind == AgentKind.CLOUD_USER && wsReading) && targetReady
 }
 
 /** 名称与默认收起的高级设置 (#586, 同 Web ConnectSettings): afterName 紧贴名称下面 (同时接入工作区那一行, 不随产品与开关挪位, #630), 高级设置一律在它下面; 项目照 AgentConnect.options 画, 接工作区时少几项, 一项不剩就不出折叠段。 */
@@ -165,7 +166,7 @@ fun ConnectSettings(
             else if (o.wrap) KitChips(o.choices, { it.first == on.first() }, { o.text(it) }, { ch -> if (enabled && ch.first != on.first()) onValues(values + (o.id to listOf(ch.first))) }, wrap = true)
             else KitSegment(o.choices, o.choices.first { it.first == on.first() }, { o.text(it) }, { ch -> if (enabled) onValues(values + (o.id to listOf(ch.first))) })
             // 范围选了域, 项目或工作区时下面一句后果 (#723 评审, 同 Web ScopeHint): 本工作区是警告条
-            if (o.id == "scope") AgentConnect.scopeHint(on.firstOrNull(), place)?.let { h -> if (h.warn) KitNotice(h.text, KitTone.Warning) else Text(h.text, c.textSecondary, 12) }
+            if (o.id == "scope") AgentConnect.scopeHint(on.firstOrNull(), place)?.let { h -> if (h.warn) KitNotice(h.text, KitTone.Warning) else Paragraph(h.text, c.textSecondary, 12) }
         }
     }
 }
@@ -334,15 +335,17 @@ fun AgentConnectView(
                 val form: @Composable () -> Unit = {
                     if (v.product != null) {
                         // 选中产品后紧跟的一句 (#630): Hark 只在自己对话里派活画成提示条, 其他用户触发是一行说明; 选了账号后的说明只跟着 直接发送
-                        val note = ConnectWs.noteOf(kind, v.product, v.target != null)
+                        val note = ConnectWs.noteOf(kind, v.product, v.target != null, v.values["scope"]?.firstOrNull() == "topic" && v.place.topic != null)
                         if (note.isNotEmpty() && v.target == null) {
                             if (ConnectWs.noteIsLimit(kind, v.product)) KitNotice(note, KitTone.Primary, icon = "message-square") else KitText(note, color = c.textSecondary)
                         }
-                        ConnectTemplatesView(v.fits, v.templatesErr, v.templateNow, v.draft, !v.locked, onTemplate, onTemplatesRetry)
-                        // 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放
-                        val tf = ConnectRoutes.task(v.route)
-                        Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
-                        v.fits?.firstOrNull { it.id == v.templateNow }?.let { ConnectTemplateSample(it) }
+                        // 任务框与模板只给定时巡群 (同协议 connectTaskOf, #779): 本地与用户触发接入后在群里 @ 它下指令, 上面那句说明就是全部
+                        ConnectRoutes.task(v.route)?.let { tf ->
+                            ConnectTemplatesView(v.fits, v.templatesErr, v.templateNow, v.draft, !v.locked, onTemplate, onTemplatesRetry)
+                            // 任务是主线: 选完 Agent 就写, 直接发送与复制提示词都带上; 示例产物在它下面, 名称与高级设置往后放
+                            Field(v.task, onTask, Modifier.fillMaxWidth(), label = tf.label, placeholder = tf.hint, singleLine = false, minLines = 3, maxLines = 6, enabled = !v.locked)
+                            v.fits?.firstOrNull { it.id == v.templateNow }?.let { ConnectTemplateSample(it) }
+                        }
                         // 接哪个账号 (#640) 与同时接入工作区都紧贴名称下面, 高级设置一律在它们下面 (#630)
                         val wsRow: (@Composable () -> Unit)? = if (v.offered) ({ ConnectWorkspaceRow(v.workspace, v.wsOn, !v.locked, onWorkspace) }) else null
                         // 怎么交给它 (#693): 能直送且有候选时两条路都给; 复制时不画账号列表, 没有网关照旧给 "去接入网关"

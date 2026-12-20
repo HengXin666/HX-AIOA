@@ -3,7 +3,7 @@ import { CODE_RATE_LIMITED, ERR_RATE } from "../constants";
 import { ApiFail, clampInt } from "../http";
 import { ctxRooms } from "./access";
 import { CTX_SEARCH_DAYS, CTX_SEARCH_PAGE_MAX, CTX_SEARCH_PAGE_MIN, CTX_SEARCH_PER_MIN, CTX_SEARCH_SCAN, DAY_MS, LIST_SEP, NEG } from "./constants";
-import { bad, guardedReader, noteRead, timeOf } from "./read";
+import { bad, guardedReader, noteRead, timeOf, topicsBefore } from "./read";
 import type { CtxReq } from "./route";
 import { outOf } from "./view";
 
@@ -55,7 +55,7 @@ function* newest(c: CtxReq, rooms: string[], floor: number): Generator<Envelope>
       const want = Math.min(l.page, CTX_SEARCH_SCAN - read);
       // 读行预算用完时还有群没读完, 再往下就不是严格从新到旧了
       if (want <= 0) return;
-      l.buf = c.core.store.groupBefore(l.room, l.before, want);
+      l.buf = c.core.store.groupBefore(l.room, l.before, want, true);
       read += l.buf.length;
       l.done = l.buf.length < want;
       l.before = l.buf[0]?.seq ?? 0;
@@ -89,7 +89,10 @@ export async function search(c: CtxReq, now = Date.now()): Promise<Response> {
   const floor = Math.max(now - CTX_SEARCH_DAYS * DAY_MS, after ?? 0);
   const rooms = ctxRooms(c.core, c.grant).filter((r) => rd.sees(r) && pass(room, (v) => v === r));
   const hits: CtxMsg[] = [];
-  for (const ev of newest(c, rooms, floor)) {
+  // 议题范围只搜它的议题 (#844): 议题里的消息不在群流
+  const only = rd.topicsOnly;
+  const scan = only ? (rooms.length ? topicsBefore(rd, only, Number.MAX_SAFE_INTEGER, CTX_SEARCH_SCAN).filter((e) => e.ts >= floor).reverse() : []) : newest(c, rooms, floor);
+  for (const ev of scan) {
     if (before !== undefined && ev.ts >= before) continue;
     const m = rd.msg(ev);
     if (!m) continue;

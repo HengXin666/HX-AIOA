@@ -43,7 +43,12 @@ data class ChatMeta(
     val ctx: Boolean = true,
     // 范围 Agent 读本群 (#723), 没写为开
     val scopeRead: Boolean = true,
+    // 群关联的 Git 项目 (#833, 议题共用), 群主与管理员改
+    val repo: String? = null,
+    // 映射的 hxoa 工作区继承来的仓库 (#845), 服务端算好只读; 生效值用 effectiveRepo
+    val repoInherit: com.hengxin.aioa.proto.RepoRef? = null,
 ) {
+    val effectiveRepo get() = com.hengxin.aioa.proto.Repo.chat(repo, repoInherit)
     val isDm get() = kind == KIND_DM
     val tags get() = feedTags.ifEmpty { com.hengxin.aioa.ui.feed.DEFAULT_TAGS }
     val isMail get() = view == VIEW_MAIL
@@ -188,6 +193,8 @@ fun parseChat(o: JSONObject): ChatMeta? {
             notify = wireOf<NotifyMode>(o.optStr("notify")),
             ctx = o.optBoolean("ctx", true),
             scopeRead = o.optBoolean("scopeRead", true),
+            repo = o.optStr("repo"),
+            repoInherit = com.hengxin.aioa.proto.Repo.parse(o.optJSONObject("repoInherit")),
         )
     }.getOrNull()
 }

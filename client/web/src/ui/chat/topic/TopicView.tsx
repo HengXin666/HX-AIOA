@@ -1,0 +1,350 @@
+import { CTX_SOURCE_TYPE, TOPIC_TEXT_MAX, TOPIC_TITLE_MAX, type Topic, type TopicEdit, type TopicPatch } from "@hx-aioa/protocol";
+import { Badge } from "@hx/ui/ui/badge";
+import { Button } from "@hx/ui/ui/button";
+import { Textarea } from "@hx/ui/ui/textarea";
+import { ChevronLeft, ChevronRight, Undo2 } from "lucide-react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useChats, useFaces, usePresence, useUser } from "../../../app/hooks";
+import { nav } from "../../../app/router";
+import { chats, textOf, titleOf, type Message } from "../../../core/chats";
+import { faces } from "../../../core/faces";
+import { editValueText, linkLabel, topicEditLine } from "../../../core/topic-model";
+import { topics, useTopics } from "../../../core/topics";
+import { useChatBots } from "../../../core/ctx";
+import { Composer } from "../../Composer";
+import { MessageItem, PendingItem, type MessageActions } from "../../MessageItem";
+import { ChatAgentRail, ChatScroll, startsRun, useChatScroll, type ChatAgentRailItem, type RowAction } from "../../chat-view";
+import { AgentIcon, KitBlock, KitConfirm, KitError, KitFold, KitInlineEdit, KitLoading, KitQuiet, KitRow, KitRowGroup, kitToast, TopicDoneIcon } from "../../kit";
+import { CHAT_COLUMN } from "../../chat-view/model";
+import { agentTag, CONNECT_AGENT } from "../agent-kinds";
+import { AgentConnect } from "../connect/AgentConnect";
+import { isGroupChat } from "../info/model";
+import { useInfoWho } from "../info/who";
+import { AgentFace } from "../AgentFace";
+import { workRail } from "../bot-presence";
+import type { ForwardMode } from "../ForwardDialog";
+import { canFavorite, deleteKind } from "../msg-perms";
+import { DeleteConfirm, SelectBar } from "../SelectBar";
+import { TOPIC_ICON, TOPIC_POINT, TopicPill, topicPeople, topicWhen, WhoStack } from "./parts";
+
+const ForwardDialog = lazy(() => import("../ForwardDialog"));
+const isCard = (m: Message): boolean => m.kind === "event" && (Boolean((m.data?.card as { face?: unknown } | undefined)?.face) || Boolean(m.data?.topic));
+const UNSET = "未写";
+
+/**
+ * 切点 ui.chat.topic.view 的 core (#832, 样图第 3 帧): 议题内页 #/chat/<群>/topic/<id>。
+ * 页头 群 > 议题 + 状态, 回群聊, 结议题; 顶上钉着议题卡 (目标, 现在, 来龙去脉, 引用, 关联, 参与者; 点任一项就地改, 改卡留痕可回退);
+ * 中间是议题里的消息, 输入框标 "发到议题", 上方是议题里工作中的 Agent。
+ */
+export function TopicView({ channel, id }: { channel: string; id: number }) {
+  useChats();
+  useTopics();
+  useFaces();
+  const me = useUser();
+  const meta = chats.meta(channel);
+  const d = topics.detail(id);
+  const t = d?.topic ?? topics.find(id);
+  const [err, setErr] = useState<string | null>(null);
+  const load = () => {
+    setErr(null);
+    void topics.open(channel, id).catch((e: Error) => setErr(e.message));
+    void topics.edits(channel, id).catch(() => undefined);
+    // 引用写 "#seq 谁: 哪句", 直接打开议题时群流可能还没取
+    if (!chats.thread(channel)) void chats.loadThread(channel).catch(() => undefined);
+  };
+  useEffect(() => {
+    load();
+    topics.view(id);
+    return () => topics.view(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [channel, id]);
+
+  const msgs = d?.messages ?? [];
+  const pending = chats.outbox.of(channel).filter((p) => p.topic === id);
+  const first = msgs[0]?.seq;
+  const { box, onScroll } = useChatScroll(msgs.length + pending.length, () => (d?.more && first ? topics.open(channel, id, first) : undefined));
+  const [reply, setReply] = useState<Message | null>(null);
+  const [selected, setSelected] = useState<Set<number> | null>(null);
+  const [fwd, setFwd] = useState<{ items: Message[]; mode: ForwardMode } | null>(null);
+  const [removing, setRemoving] = useState<Message | null>(null);
+  const [closing, setClosing] = useState(false);
+  // 接入 Agent (#844): 输入框 + 里, 与群聊页同一处; 接入窗口预选 本议题, 不给定时巡群 (它按群巡)
+  const [connect, setConnect] = useState(false);
+  const who = useInfoWho(channel);
+  const extras: RowAction[] = who && isGroupChat(who) ? [{ id: "agent", label: CONNECT_AGENT, icon: <AgentIcon />, run: () => setConnect(true) }] : [];
+  const act = useMemo<MessageActions>(
+    () => ({
+      onReply: (m) => setReply(m),
+      onForward: (m) => setFwd({ items: [m], mode: "each" }),
+      onSelect: (m) =>
+        setSelected((old) => {
+          const next = new Set(old ?? []);
+          if (next.has(m.seq)) next.delete(m.seq);
+          else next.add(m.seq);
+          return next;
+        }),
+      onDelete: (m) => setRemoving(m),
+    }),
+    [],
+  );
+
+  const pres = usePresence(channel);
+  const bots = useChatBots(channel);
+  const myId = me ? `user:${me.id}` : "";
+  const people = t ? topicPeople(t, []) : [];
+  // 只列议题里的 Agent (参与者) 在做什么; 议题外的活在群聊页
+  const typing = pres.typing.filter((x) => x.id !== myId && people.some((p) => p.id === x.id));
+  const rail: ChatAgentRailItem[] = workRail(typing).map((r) => ({ id: r.id, name: r.name, text: r.text, running: true, face: <AgentFace channel={channel} sourceId={r.id} name={r.name} size="sm" /> }));
+  const listening = pres.listening.map((l) => l.name);
+  const owner = me?.role === "owner";
+  const role = meta?.role;
+  const picked = msgs.filter((m) => selected?.has(m.seq) && !m.deleted);
+
+  const save = (p: TopicPatch) => topics.patch(channel, id, p);
+  const close = async (conclusion: string) => {
+    await topics.close(channel, id, conclusion);
+    kitToast.success("议题已结, 结论发回群里");
+  };
+  const back = () => nav("chat", channel);
+  const open = t?.status === "open";
+
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-point={TOPIC_POINT.view} data-topic-view={id}>
+      <header className="flex items-center gap-2 border-b border-border px-3 py-2">
+        <nav className="flex min-w-0 flex-1 items-center gap-1.5 text-base" aria-label="位置">
+          <Button size="sm" variant="ghost" className="min-w-0 shrink px-1.5 text-muted-foreground" onClick={back}>
+            <span className="truncate">{meta ? titleOf(meta) : channel}</span>
+          </Button>
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          {t ? (
+            <span className="min-w-0 font-semibold">
+              <KitInlineEdit label="议题标题" value={t.title} maxLength={TOPIC_TITLE_MAX} onSave={(v) => save({ title: v })} optimistic className="truncate" />
+            </span>
+          ) : (
+            <span className="font-semibold">议题</span>
+          )}
+          {t && <TopicPill status={t.status} />}
+        </nav>
+        <Button size="sm" variant="ghost" onClick={back} data-topic-back="">
+          <ChevronLeft />
+          回群聊
+        </Button>
+        {open && (
+          <Button size="sm" variant="secondary" className="text-success" onClick={() => setClosing(true)} data-topic-close="">
+            <TopicDoneIcon />
+            结议题
+          </Button>
+        )}
+      </header>
+      {err && !t ? (
+        <div className="p-5">
+          <KitError title="议题没取到" reason={err} onRetry={load} />
+        </div>
+      ) : !t ? (
+        <div className="p-5">
+          <KitLoading rows={4} />
+        </div>
+      ) : (
+        <>
+          <div className="max-h-[45%] shrink-0 overflow-y-auto border-b border-border px-5 py-3">
+            <div className={CHAT_COLUMN}>
+              <PinnedCard topic={t} edits={d?.edits} people={people} channel={channel} save={save} />
+            </div>
+          </div>
+          <ChatScroll box={box} onScroll={onScroll} lead={!d && <KitLoading />}>
+            {d && !msgs.length && !pending.length && (
+              <KitQuiet icon={<TOPIC_ICON />} hint="@ Agent 就是派活, 它只读议题卡和议题里的消息">
+                议题里还没有消息。
+              </KitQuiet>
+            )}
+            {msgs.map((m, i) => {
+              const prev = msgs[i - 1];
+              const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined, card: isCard(prev) }, { sender: m.source.id, ts: m.ts, card: isCard(m) });
+              return (
+                <Fragment key={m.id}>
+                  <MessageItem
+                    m={m}
+                    mine={Boolean(me && m.by === me.id)}
+                    role={role}
+                    owner={owner}
+                    act={act}
+                    selecting={selected !== null}
+                    selected={Boolean(selected?.has(m.seq))}
+                    head={head}
+                    name={(m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m)}
+                    tag={agentTag(m.source, meta?.agents, listening, bots)}
+                    picks={[]}
+                  />
+                </Fragment>
+              );
+            })}
+            {pending.map((p) => (
+              <PendingItem key={p.cid} p={p} onRetry={() => chats.outbox.retry(p.cid)} onDiscard={() => chats.outbox.discard(p.cid)} />
+            ))}
+          </ChatScroll>
+          <ChatAgentRail items={rail} />
+          {selected ? (
+            <SelectBar channel={channel} items={picked} can={{ favorite: canFavorite(), delete: deleteKind(role, owner) }} onForward={(mode) => setFwd({ items: picked, mode })} onDone={() => setSelected(null)} />
+          ) : (
+            <Composer
+              key={`${channel}.${id}`}
+              channel={channel}
+              meta={meta}
+              reply={reply}
+              onClearReply={() => setReply(null)}
+              topic={id}
+              extras={extras}
+              scope={
+                <Badge variant="secondary" className="text-info" data-topic-scope="">
+                  发到议题
+                </Badge>
+              }
+              placeholder={open ? "在议题里说话, @ Agent 就是派活" : "议题已结, 发言会照常进议题"}
+            />
+          )}
+        </>
+      )}
+      {t && connect && <AgentConnect channel={channel} topic={{ id, title: t.title }} onClose={() => setConnect(false)} canPoll={false} />}
+      {t && closing && <CloseTopic topic={t} onClose={() => setClosing(false)} onDone={close} />}
+      {removing && <DeleteConfirm open channel={channel} items={[removing]} kind={deleteKind(role, owner)} onDone={() => setRemoving(null)} />}
+      {fwd && (
+        <Suspense fallback={null}>
+          <ForwardDialog
+            items={fwd.items}
+            mode={fwd.mode}
+            from={t?.title ?? channel}
+            onClose={(done) => {
+              setFwd(null);
+              if (done) setSelected(null);
+            }}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+/** 结议题: 写一句结论 (发回群里成为结论卡), 议题标为已结。 */
+function CloseTopic({ topic: t, onClose, onDone }: { topic: Topic; onClose: () => void; onDone: (conclusion: string) => Promise<void> }) {
+  const [text, setText] = useState(t.card.conclusion ?? t.card.now ?? "");
+  return (
+    <KitConfirm
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="结议题?"
+      action="结议题"
+      description={
+        <span className="flex flex-col gap-2">
+          <span>结论会作为一条新消息发回群里, 没跟进的人也看得到; 议题标为已结。</span>
+          <Textarea autoFocus value={text} maxLength={TOPIC_TEXT_MAX} rows={4} placeholder="结论: 这件事最后怎么样了" aria-label="结论" onChange={(e) => setText(e.target.value)} data-topic-conclusion="" />
+        </span>
+      }
+      onConfirm={async () => {
+        const c = text.trim();
+        if (!c) throw new Error("写一句结论再结");
+        await onDone(c);
+        onClose();
+      }}
+    />
+  );
+}
+
+function Line({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <>
+      <dt className="pt-0.5 text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm">{children}</dd>
+    </>
+  );
+}
+
+/** 钉在议题内页顶上的议题卡: 每项点了就地改 (KitInlineEdit), 改卡记录折在卡底, 每条可回退。 */
+function PinnedCard({ topic: t, edits, people, channel, save }: { topic: Topic; edits?: TopicEdit[]; people: ReturnType<typeof topicPeople>; channel: string; save: (p: TopicPatch) => Promise<void> }) {
+  const thread = chats.thread(channel)?.items ?? [];
+  const refText = (seq: number) => {
+    const m = thread.find((x) => x.seq === seq);
+    return m ? `#${seq} ${m.source.name}: ${textOf(m).split("\n")[0]}` : `#${seq}`;
+  };
+  const text = (label: string, v: string | undefined, key: "goal" | "now" | "story" | "conclusion", must = false) => (
+    <Line label={label}>
+      <KitInlineEdit label={label} value={v ?? ""} placeholder={UNSET} multiline allowEmpty={!must} maxLength={TOPIC_TEXT_MAX} onSave={(x) => save({ [key]: must ? x : x.trim() || null })} optimistic className="text-sm text-foreground" />
+    </Line>
+  );
+  const log = [...(edits ?? [])].sort((a, b) => b.at - a.at || b.id - a.id);
+  // 已被后来的一条回退掉的改动不再给回退键
+  const undone = new Set(log.flatMap((e) => (e.reverted ? [e.reverted] : [])));
+  const revert = (e: TopicEdit) =>
+    void topics.revert(channel, t.id, e.id).then(
+      () => kitToast.success(`已回退 ${topicEditLine(e).split(": ")[1] ?? ""}`),
+      (x: Error) => kitToast.error(x.message, { retry: () => revert(e) }),
+    );
+  return (
+    <KitBlock title="议题卡" icon={<TOPIC_ICON />} hint="Agent 只读这张卡和议题里的消息 · 点任一项就地改" className="h-auto gap-3 py-4" action={<span className="text-xs text-muted-foreground">{t.count} 条 · {topicWhen(t.last)}</span>}>
+      <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2" data-topic-pin={t.id}>
+        {text("目标", t.card.goal, "goal", true)}
+        {text("现在", t.card.now, "now")}
+        {text("来龙去脉", t.card.story, "story")}
+        {(t.status !== "open" || t.card.conclusion) && text("结论", t.card.conclusion, "conclusion")}
+        {t.card.refs.length > 0 && (
+          <Line label="引用">
+            <span className="flex flex-wrap gap-1.5">
+              {t.card.refs.map((s) => (
+                <Button key={s} size="xs" variant="secondary" className="max-w-80" onClick={() => nav("chat", channel, String(s))} title="在群聊中查看">
+                  <span className="truncate">{refText(s)}</span>
+                </Button>
+              ))}
+            </span>
+          </Line>
+        )}
+        {t.links.length > 0 && (
+          <Line label="关联">
+            <span className="flex flex-wrap gap-1.5">
+              {t.links.map((l) => (
+                <Button key={l.url} size="xs" variant="outline" className="max-w-80" asChild>
+                  <a href={l.url} target="_blank" rel="noreferrer">
+                    <span className="truncate">{linkLabel(l)}</span>
+                  </a>
+                </Button>
+              ))}
+            </span>
+          </Line>
+        )}
+        <Line label="参与">
+          <span className="flex min-w-0 items-center gap-2">
+            <WhoStack room={channel} people={people} />
+            <span className="truncate text-xs text-muted-foreground">
+              {people.map((p) => p.name).join(", ")}
+              {t.peopleMore ? ` 等 ${people.length + t.peopleMore} 人` : ""}
+            </span>
+          </span>
+        </Line>
+      </dl>
+      {log.length > 0 && (
+        <KitFold title="改卡记录" summary={`${log.length} 次 · 最近 ${topicEditLine(log[0]!)}`}>
+          <KitRowGroup empty={false}>
+            {log.map((e) => (
+              <KitRow
+                key={e.id}
+                size="sm"
+                title={topicEditLine(e)}
+                sub={`${editValueText(e.field, e.before)} → ${editValueText(e.field, e.after)} · ${topicWhen(e.at)}`}
+                lines={2}
+                attrs={{ "data-topic-edit": String(e.id) }}
+                actions={
+                  undone.has(e.id) ? (
+                    <span className="text-xs text-muted-foreground">已回退</span>
+                  ) : (
+                    <Button size="xs" variant="ghost" onClick={() => revert(e)} aria-label={`回退 ${topicEditLine(e)}`}>
+                      <Undo2 />
+                      回退
+                    </Button>
+                  )
+                }
+              />
+            ))}
+          </KitRowGroup>
+        </KitFold>
+      )}
+    </KitBlock>
+  );
+}

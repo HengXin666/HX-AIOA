@@ -78,11 +78,13 @@ fun SettingRow(icon: String, title: String, hint: String = "", onClick: (() -> U
     }
 }
 
-/** 强调色, 圆角, 密度的编辑器; 明暗由调用方决定 (应用里还有 "跟随系统")。 */
+/** 聊天样式, 强调色, 圆角, 密度的编辑器; 明暗由调用方决定 (应用里还有 "跟随系统")。 */
 @Composable
 fun AppearanceEditor(a: Appearance, set: (Appearance) -> Unit) {
     val c = Aioa.colors
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // 消息行排法 (#797, 同 Web 外观 → 聊天样式): QQ 琉璃气泡是默认 (#803), Multica 时间线可选
+        Group("聊天样式") { KitSegment(ChatLook.entries, a.chat, { it.label }, { set(a.copy(chat = it)) }) }
         Group("强调色") {
             ACCENT_CHOICES.forEach { color ->
                 Box(

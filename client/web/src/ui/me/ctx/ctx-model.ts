@@ -1,5 +1,6 @@
 import {
   CTX_SCOPE_KIND_LABEL,
+  CTX_TOPIC_LABEL,
   CTX_TTL_MAX_DAYS,
   applyCtxFilterAll,
   ctxRuleProblem,
@@ -59,7 +60,9 @@ export function scopeOptions(view: ProjectsView, chats: readonly ChatRef[]): Rec
 export function scopeLabel(scope: CtxScope, options: Record<CtxScopeKind, ScopeOption[]>): string {
   const hit = options[scope.kind].find((o) => o.key === scopeKey(scope));
   const name = hit ? (hit.hint && scope.kind === "domain" ? `${hit.hint} / ${hit.label}` : hit.label) : scope.kind === "room" ? scope.channel : scope.id;
-  return `${SCOPE_KIND_LABEL[scope.kind]} ${name}`;
+  const text = `${SCOPE_KIND_LABEL[scope.kind]} ${name}`;
+  // 议题范围 (#844): "群 开发组 · 议题 #123", 令牌页拿不到议题标题
+  return scope.kind === "room" && scope.topic ? `${text} · ${CTX_TOPIC_LABEL} #${scope.topic}` : text;
 }
 
 const NAMES_SHOWN = 2;

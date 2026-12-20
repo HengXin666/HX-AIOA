@@ -75,7 +75,7 @@
 | 正在输入 / 正在监听 | `typing` 帧 (人与 Agent 都能发, 约 6 秒过期), `presence` 帧 (监听名单, 输入名单), 群可关 | `presence.ts`, `../../api/stream.md` |
 | 群里的 Agent | 每群最多 8 个 (`MAX_CHAT_AGENTS`), 一把 key 一个来源, `reads` 授权可读群, 专属指令带版本 (`guide` 帧), 长期记忆 4000 字 (`AGENT_MEMORY_MAX`), `agent_active` (只推给主人); 长连 `role=chat` 推可读群里的全部消息 | `protocol/src/v1/chat.ts`, `chat-ext.ts`, `presence.ts`, `../../api/chat.md`, `../../api/stream.md` |
 | Agent 处理游标 | `chat-agent/next` 返回游标之后没处理的人发消息 (`isHuman`), @ 它或 @全体的带 `mentioned: true`; `done` / `covers` 记为已处理 | `server/src/api-agent-next.ts`, `server/src/agent-cursor.ts` |
-| @ | `mentions`: 账号 id, `agent:<keyId>`, `all`; 免打扰也提醒 | `../../api/chat.md` |
+| @ | `mentions`: 账号 id, `agent:<keyId>`, `all`; 默认档提醒, 免打扰时 @ 也不提醒 (#843) | `../../api/chat.md` |
 | 引用 / 转发 / 合并转发 | `reply` 快照, `fwd`, `bundle.refs` (最多 100 条) + `via` 跨群读取 | `../../api/chat.md` |
 | 撤回 / 删除 | 墓碑: 同 id 换新 seq 下发 | `event.ts` `DeletedInfo` |
 | 任务与审批 | `task` 快照, `Prompt` 选项, 用户动作 `reply / approve / reject / cancel / ask`, `act` 帧排队投递给交互 Agent; 任务信封没有 `channel`, 不在任何会话里 | `protocol/src/v1/task.ts`, `frames.ts`, `server/src/agents.ts` |
@@ -274,7 +274,7 @@
 | G3 | 没有上下文操作请求 | 只有合并转发 `bundle` (最多 100 条) 与 `via` 读取 | 一个 "上下文操作" 请求: `{ op: summarize / condense / restructure / delegate, channel, seqs 或 from..to, agent }`, 投递给指定 Agent (可走 `act` 或 `next` 的新字段); 结果消息带 `refs` 与 `op` | 4.4 |
 | G4 | 浓缩后原消息折叠 | 事件组 `groupKey` / `root` 只用于提醒 | 结果消息声明 `folds: [seq]`, 客户端据此折叠; 或复用 `groupKey` 加 "已浓缩" 状态 | 4.4 |
 | G5 | 分诊状态不跨设备 | "需要我" 已看 / 已处理多在客户端 (Web `seen`, 安卓 `SeenStore.kt`); 服务端只有 `resolved` | 每人每条的分诊状态 `{ done, snoozeUntil }`, 存服务端并推帧同步; `overview` 帧按此过滤 | 4.1 |
-| G6 | 线程 | 只有 `reply` 快照, 没有线程根与线程列表 (`root` 是事件组根因, 不是线程) | 暂不做, 靠引用 + G1 的 `cause` 链 + 上下文操作; AI 对 AI 链路多到会话难读时, 再加 `thread` (根 seq), 会话内按线程折叠, 接口按线程取 | 4.2, 4.3 |
+| G6 | 线程 | 只有 `reply` 快照, 没有线程根与线程列表 (`root` 是事件组根因, 不是线程) | 提议改为 "议题" (群下一级, Agent 上下文按议题给, 待拍板, 见 [topic.md](topic.md) #829); 原定: 暂不做, 靠引用 + G1 的 `cause` 链 + 上下文操作; AI 对 AI 链路多到会话难读时, 再加 `thread` (根 seq), 会话内按线程折叠, 接口按线程取 | 4.2, 4.3 |
 | G7 | 群里 Agent 的执行状态 | `typing` 与 `presence.listening`; `agent_active` 只推主人; 步骤只有 `task` 快照有 | `presence` 加 `working: [{ id, name, step?, until }]`, 群里的 Agent 可上报 "第 n 步: ..." | 4.2 |
 | G8 | Agent 已读 | Agent 处理游标 `handled` 只在服务端 | `done` / `covers` 推进游标时推帧 `{ t: "agent_read", channel, keyId, handled }` 给群成员, 会话显示 "Agent 已看到"; 人与人的已读见 D4 | 4.2 |
 | G9 | 从消息打开插件界面带不了上下文 | `NavTarget` `to: plugin` 只有 `path`; 插槽没有 "消息详情" | 新插槽 `message.detail` (frame `page`, ctx `channel` `seq`), 或 `NavTarget` 加 `ctx` | 4.6 |

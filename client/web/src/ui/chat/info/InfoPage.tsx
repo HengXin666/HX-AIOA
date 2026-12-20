@@ -1,4 +1,4 @@
-import { isGroupId, POINT_INFO_ALBUM_ENTRY, type ChatMeta, type ChatWorkspace, type MappingStatus } from "@hx-aioa/protocol";
+import { chatRepo, isGroupId, repoLabel, repoSourceLine, POINT_INFO_ALBUM_ENTRY, type ChatMeta, type ChatWorkspace, type MappingStatus } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { BellRing, ChevronRight, Info, MessageSquareText, Plug, Users, X } from "lucide-react";
 import { FlowList } from "../../workflow/FlowList";
@@ -20,6 +20,7 @@ import { AlbumPage, FilesPage, useGroupFiles } from "./files";
 import { SearchPage } from "./search";
 import { MailPrefsPage } from "../mail/MailPrefsPage";
 import { MembersPage, useMembers } from "./members";
+import { RepoChip, REPO_POINT } from "../RepoChip";
 import { canEditFace, dangerItems, infoBack, infoRows, INFO_DM_TITLE, INFO_ROOT_TITLE, INFO_TITLE, isGroupChat, noticeSummary, pageAllowed, settingsTitle, workspaceValue, type InfoPage as Page, type InfoWho } from "./model";
 import { DangerZone, InvitePage, PinnedRow, ProfilePage, SettingsPage } from "./settings";
 import { openInfo, useInfoWho } from "./who";
@@ -41,7 +42,14 @@ export function Hero({ meta, who, size = "page" }: { meta: ChatMeta; who: InfoWh
       onSave={canEditFace(who) ? (img) => saveFace({ kind: "group", channel: ch }, img) : undefined}
     />
   );
-  return <KitEntityHead size={size} avatar={avatar} name={titleOf(meta)} sub={line} />;
+  // 群的 Git 仓库 (#845, 切点 ui.chat.header.repo) 跟在群号与位置后面, 右栏与群信息页同一处
+  const sub = (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      {line}
+      <RepoChip repo={chatRepo(meta)} point={REPO_POINT.header} />
+    </span>
+  );
+  return <KitEntityHead size={size} avatar={avatar} name={titleOf(meta)} sub={sub} />;
 }
 
 /** 成员宫格: 前几位头像与名字, "查看全部" 进成员子页。 */
@@ -81,6 +89,7 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
   const { files, photos } = useGroupFiles(ch);
   const go = (p: Page) => () => openInfo(ch, p);
   const notice = noticeSummary(meta.notice);
+  const repo = chatRepo(meta);
   const group = (title: string, icon: ReactNode, items: ReactNode[]) => {
     const shown = items.filter(Boolean);
     return shown.length ? (
@@ -96,6 +105,8 @@ function Root({ meta, who, ws, last }: { meta: ChatMeta; who: InfoWho; ws?: Chat
       {group("群资料", <Info />, [
         rows.has("profile") && <KitRow size="sm" lines={1} key="profile" title="群聊名称" value={<span className="max-w-48 truncate text-sm text-muted-foreground">{titleOf(meta)}</span>} onOpen={go("profile")} />,
         rows.has("notice") && <KitRow size="sm" lines={1} key="notice" title="群公告" sub={notice || "未设置"} onOpen={go("profile")} />,
+        // 群的 Git 仓库 (#845): 本群填的或映射的 hxoa 工作区继承的, 次行写来源, 点开群资料子页改
+        rows.has("profile") && repo && <KitRow size="sm" lines={1} key="repo" title="Git 项目" sub={repoSourceLine(repo)} value={<span className="max-w-48 truncate text-sm text-muted-foreground">{repoLabel(repo.url)}</span>} onOpen={go("profile")} />,
       ])}
       {group("聊天记录", <MessageSquareText />, [
         rows.has("search") && <KitRow size="sm" lines={1} key="search" title="查找聊天记录" sub="按关键词找本群的消息与文件" onOpen={go("search")} />,

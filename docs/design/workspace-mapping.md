@@ -50,6 +50,8 @@
 
 同一范围出现两条 (存储保证不该有) 时取 `created` 最新的, 结果不随列表顺序变。界面写明继承来源: "继承自项目 X" / "本群覆盖"。
 
+群的 Git 仓库跟着这条继承走 (#845): 生效那条映射里第一个 GitHub 远端 (建映射时记下主远端原始地址 `WsBind.remote`, 老映射用逻辑键 `key` 兜底) 就是群与项目的 `repoInherit`, 群资料自己填的 `repo` 优先; 就近一层没有 GitHub 远端时不越层去取远的。经切点 `repo.inherit` (core: 不给, hxoa 插件给) 算, 映射建删, 挪群, 新群归入项目时重算落库, 读路径不再打 hxoad。
+
 ## 4. 租户与权限
 
 hxoa 插件按账号存数据 (`data:"own"`): hxoa 接入, 管理令牌 `hxadm_`, 工作区都是某个账号自己的。映射要跨过这条规则挂到多人可见的项目 / 域 / 群上, 规则如下:
@@ -68,7 +70,7 @@ hxoa 插件按账号存数据 (`data:"own"`): hxoa 接入, 管理令牌 `hxadm_`
 不建第三套令牌。云 Agent 经映射接入时, 一次颁发两把, 以外接令牌 id 为主键记 `AgentLink`:
 
 1. 接入窗口选了云 Agent 且群有映射, 名称正下方多一行 "同时接入工作区" (默认开); 这一行不随产品与开关挪位, 高级设置一律在它下面 (#630)。
-2. 服务端颁发外接令牌 (`CtxGrantCreate` 带 `workspace: true`, `expires = MAPPING_TOKEN_EXPIRES`), 再用 `owner` 的管理令牌在每个绑定的 hxoad 上各建一把连接令牌 (名字 = Agent 名, worker 模式, #700), 每把记一行 `AgentLink`。哪把失败就收回已建的与外接令牌, 不留半条。颁发后才加的绑定在下次发给它东西 (@ 转发, 派活, 网页指引) 时补发, 登录随那次带上; 建失败的下次再补, 同一条授权的补发排队, 不重复建。
+2. 服务端颁发外接令牌 (`CtxGrantCreate` 带 `workspace: true`, `expires = MAPPING_TOKEN_EXPIRES`), 再用 `owner` 的管理令牌在每个绑定的 hxoad 上各建一把连接令牌 (名字 = Agent 名, worker 模式, #700), 每把记一行 `AgentLink`。哪把失败就收回已建的与外接令牌, 不留半条。颁发后才加的绑定在下次初始化 (网页指引, 派活会话的初始化提示) 时补发, 登录随那次带上, 群里 @ 转发与同一对话里再派活不补也不带 (#854), Agent 用 `hxaioa workspaces` 自己拿; 建失败的下次再补, 同一条授权的补发排队, 不重复建。
 3. 本地 Agent 本来就在本机目录里, 只拿外接令牌, 不经映射。
 
 吊销级联: 外接令牌现在有三条删除路, 都改成走同一个切点 `agent.grant.revoke`, 它的 `core:` 实现删外接令牌, 再按 `AgentLink` 调 hxoa `DELETE tokens/{tok}`:
@@ -203,14 +205,14 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 
 | 切点 | 入参 → 结果 | `core:` 实现 | 期 |
 | --- | --- | --- | --- |
-| `workspace.context` (#700) | (看的 Agent `grant?`, 群 `channel?`, 外接令牌明文 `token?`, 补发 `mint?`) → `WsContext[]` (名字, 主机, 路径, 用途, hxoad 地址, `HXOA_PROFILE`, 有明文时的连接令牌) | core: 空; hxoa 切面按群 (没有时按授权范围) 解析映射, 列全部绑定, 有明文时解出它那把的连接令牌; 提示词 `agent-workspaces` / `agent-workspace-line` 渲染, 接入说明, 网页指引, 初始化提示, @ 转发, 定时巡群 `next` 与 `ctx/me` 都带, 不替 Agent 选 | #700 |
+| `workspace.context` (#700) | (看的 Agent `grant?`, 群 `channel?`, 外接令牌明文 `token?`, 补发 `mint?`) → `WsContext[]` (名字, 主机, 路径, 用途, hxoad 地址, `HXOA_PROFILE`, 有明文时的连接令牌) | core: 空; hxoa 切面按群 (没有时按授权范围) 解析映射, 列全部绑定, 有明文时解出它那把的连接令牌; 提示词 `agent-workspaces` / `agent-workspace-line` 渲染, 接入说明, 网页指引, 初始化提示, @ 转发新开对话的那一条, 定时巡群 `next` 与 `ctx/me` 都带, 不替 Agent 选 | #700 |
 | `workspace.mapping.resolve` | (映射列表, 群的位置) → `MappingHit` 或 null | `resolveMapping` (群 > 域 > 项目) | P0 登记, P4 接上 |
 | `perm.check` 动作 `mapping.set` `mapping.view` `workspace.agent.revoke` `workspace.session.reset` | (谁, 动作, 范围) → 允许 / 拒绝 | 第 4 节的表 | P4 P12 |
 | `workspace.status.read` | (映射, 看的人) → `MappingStatus` | 用 `owner` 管理令牌聚合 hello / state / activity, 5 秒缓存 | P4 |
 | `agent.connect.deliver` | (授权, 接入说明) → 送到的账号与对话 | 接入说明由提示词 `agent-connect-deliver` 渲染 (主人口吻, 身份与两样持久工具的登录, 令牌直接给, 不附链接, #659); core 经 `agent.session.send` 发到授权目标账号的新对话 (标题 "接入 名称"), 对话记进授权目标, 第一次派活进同一个对话; 送不到颁发 502 并收回令牌 | #645 |
 | `agent.reply.archive` | (颁发人, 网关, 账号, 对话, 回复全文, 状态) → 转了几条 | core 不转; hxoa 插件找到绑定这个对话的授权, 以它的身份发进它接入的群 ("归档 · 名字 回复"); 网关回调落定时调 | #641 |
 | `agent.mention.status` | (令牌 id, 群, 消息 seq, 发消息的人) → `MentionDelivery` (已送达 / 等它来取 / 送达失败 + 原因) | `CtxService.status`: 令牌没了, 没接入, 不收 @ (只读, 或 Hark 这类只接主人对话), 不收这人的 @, 没触发是失败; 送达记录到了这条是已送达, 否则等它来取; 两端在自己发的 @ 消息下显示, 点开临时对话 | #661 |
-| `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文, 附件 `files?`) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target` (这条只结构化 @ 了它自己时正文删掉 `@它的名字`, 还 @ 了别人时原样) (附件里的图片读成 base64 放进 `media`, 转不了的在正文留占位, #691), 记 `ctx_bridge`, 发不出去记失败; 先过 `agent.bridge.admit`, 不放行就排队; 范围令牌接了账号时每群在同一账号下新开一个对话 (`ctx_session`, #723); 工作区与范围两段同一对话只在第一次或变了时带 (`ctx_said`); 否则不接, 照 listen 送达 | #672 #723 |
+| `agent.mention.forward` | (令牌, 群, seq, 发消息的人, 正文, 附件 `files?`) → `{ handled, messageId? }` | `CtxService.forward`: 接了网关账号 (桥接) 就以接入人身份经 `agent.session.send` 发到 `target` (这条只结构化 @ 了它自己时正文删掉 `@它的名字`, 还 @ 了别人时原样) (附件里的图片读成 base64 放进 `media`, 转不了的在正文留占位, #691), 记 `ctx_bridge`, 发不出去记失败; 先过 `agent.bridge.admit`, 不放行就排队; 范围令牌接了账号时每群在同一账号下新开一个对话 (`ctx_session`, #723); 工作区与范围两段只在新开上游对话 (初始化) 时带, 不铸绑定, 新开的对话记下之后进它 (#854); 否则不接, 照 listen 送达 | #672 #723 |
 | `agent.connect.templates` | (接入人, 群, 模板清单) → 模板清单 | core 原样给; 入参是实例设置 `connectTemplates` 或仓库自带的 `agent-templates.json`, 随 `GET /chats/{channel}/ctx` 的 `templates` 下发 | #705 |
 | `agent.mention.reply` | (令牌, 群, seq, ok, 改卡的一步 `step: TurnStep`, 出错原因 `text?`) → `{ posted }` | `postTurn`: 网关回调对上桥接转发时以它的身份在原群开一张回合卡并引用 seq; 盯网关会话取回的后续回复 (#681) 按网关顺序 `append`, 附件存成本群文件后 `media` 按 id 换上 (#696), 上游此刻在做什么变了时 `live` (#712, 回调前就开张), 盯梢停时 `settle`; 卡按协议 `turnApply` 改, dedupeKey `bridge:<seq>` 原地更新, 装不下另起 `#2`, 群里一回合一条 (#687); 正文里整段或一个代码块是信息流 JSON 时从卡里拆出, 另发一条信息流消息 (`feedOfReply`, #705); 出错不发, 状态行写原因 | #672 #681 #687 #705 |
 | `agent.mention.work` | (令牌, 群, 它在本群最近的转发记录, 现在) → `{ work?, until? }` | 协议 `ctxBridgeWork`: 回合还在进行 (`ctxBridgeTurnOpen`: 等回调没过 31 分钟, 或回调后还在盯会话) 是工作中, 等回调的截止按最新一次; 否则 2 分钟内落定的失败或超时带原因; 最新一回合盯梢取到的上游动态写进 `work.live` (#712, 两端工作轨显示); 结果并进在线状态 `typing`, 两端状态行与右栏显示; 转发, 回调落定与动态变时重算 | #681 #712 |

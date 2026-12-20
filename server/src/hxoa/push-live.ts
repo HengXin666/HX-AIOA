@@ -27,7 +27,7 @@ const latest = (lanes: HxoaPushLane[]) => lanes.reduce<HxoaPushLane | undefined>
 export class PushLive {
   private readonly conns = new Map<string, Live>();
   // 轮询 activity 读到的当前那步标题 (心跳不带), 按 连接\n令牌 记最近一次; 只在内存, 换步后不再用
-  private readonly titles = new Map<string, { done: number; title: string }>();
+  private readonly titles = new Map<string, { done: number; title: string; items?: string[] }>();
 
   heartbeat(conn: string, b: HxoaHeartbeat, now: number): PushApplied {
     const cur = this.conns.get(conn);
@@ -72,12 +72,12 @@ export class PushLive {
   }
 
   /** 记下轮询读到的当前那步标题, 心跳拼此刻进度时带上 (#807)。 */
-  stepTitle(conn: string, tok: string, done: number, title: string): void {
-    this.titles.set(`${conn}\n${tok}`, { done, title });
+  stepTitle(conn: string, tok: string, done: number, title: string, items?: string[]): void {
+    this.titles.set(`${conn}\n${tok}`, { done, title, ...(items ? { items } : {}) });
   }
 
   /** 心跳新鲜时这把连接令牌最近有动静的那条, 带上名单里的分支与同一步的标题 (#807 无卡进度); 离线或没心跳返回 null。 */
-  lane(conn: string, tok: string, now: number): { lane: HxoaPushLane; at: number; branch?: string; title?: string } | null {
+  lane(conn: string, tok: string, now: number): { lane: HxoaPushLane; at: number; branch?: string; title?: string; items?: string[] } | null {
     if (this.presence(conn, now) !== "online") return null;
     const cur = this.conns.get(conn)!;
     const lane = latest(cur.beat.lanes.filter((l) => l.tok === tok));
@@ -85,7 +85,8 @@ export class PushLive {
     const branch = this.branch(conn, tok);
     const t = this.titles.get(`${conn}\n${tok}`);
     const title = t && lane.step && t.done === lane.step.done ? t.title : undefined;
-    return { lane, at: lane.last ?? cur.beat.at, ...(branch ? { branch } : {}), ...(title ? { title } : {}) };
+    const items = t?.items && lane.step && t.items.length === lane.step.total ? t.items : undefined;
+    return { lane, at: lane.last ?? cur.beat.at, ...(branch ? { branch } : {}), ...(title ? { title } : {}), ...(items ? { items } : {}) };
   }
 
   /** 最近一次轮询记下的这个连接令牌的 worker 分支 (心跳不带)。 */

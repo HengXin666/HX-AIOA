@@ -26,6 +26,8 @@ import com.hengxin.aioa.ui.cloudagent.MediaList
 import com.hengxin.aioa.ui.agents.rememberNow
 import org.json.JSONObject
 import com.hengxin.aioa.data.MessageDb
+import com.hengxin.aioa.kit.ChatLook
+import com.hengxin.aioa.kit.LocalChatLook
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ChatAction
 import com.hengxin.aioa.kit.ChatMsg
@@ -70,6 +72,8 @@ internal class GroupHandler(
     private val onSaveDrive: ((ServerFrame.Msg) -> Unit)?,
     private val onFace: (Who) -> Unit,
     private val onFaceLong: (Who) -> Unit,
+    // 议题 (#833, 切点 ui.chat.topic.menu): 拉出议题, 放进议题…
+    private val topicActions: (ServerFrame.Msg) -> List<ChatAction> = { emptyList() },
     private val faces: Map<String, String>,
     private val body: @Composable (ServerFrame.Msg, Color) -> Unit,
     private val extras: List<ChatAction>,
@@ -82,6 +86,11 @@ internal class GroupHandler(
     private val below: (ServerFrame.Msg) -> (@Composable () -> Unit)? = { null },
 ) : ChatRoomHandler {
     override fun after(msg: ChatMsg): (@Composable () -> Unit)? = gr.source[msg.id]?.let(below)
+    // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
+    override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
+        val r = gr.folds[msg.id] ?: return null
+        return { TurnFoldRow(r.briefs, r.who, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
+    }
 
     override suspend fun send(msg: ChatMsg): Boolean {
         // 点 ! 重发: 认领过的待发按 cid 重发 (上传的重新上传)
@@ -104,7 +113,8 @@ internal class GroupHandler(
         return buildList {
             add(ChatAction("forward", "转发") { onForward(m) })
             add(ChatAction("star", if (dir.isFavorite(m.seq)) "取消收藏" else "收藏") { dir.toggleFavorite(m) })
-            add(ChatAction("list-checks", "多选") { gr.room.picked = setOf(msg.id) })
+            add(ChatAction("square-check", "多选") { gr.room.picked = setOf(msg.id) })
+            addAll(topicActions(m))
             if (digests.size == 1) add(ChatAction("sparkles", "精选") { g.forward(m, digests[0].first) })
             else if (digests.isNotEmpty()) add(ChatAction("sparkles", "精选") { onDigest(m) })
             if (m.file != null) onSaveDrive?.let { save -> add(ChatAction("hard-drive", "存到网盘") { save(m) }) }
@@ -159,7 +169,8 @@ internal class GroupHandler(
 internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: Color, atNames: List<String>, onBundle: () -> Unit, todo: Boolean) {
     val c = Aioa.colors
     val muted = fg.copy(alpha = MUTED)
-    val md = MdColors(fg, muted, if (m.mine) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
+    // 自己的链接跟气泡字色只在 QQ 排法 (主色容器气泡); Multica 排法不套气泡, 链接同别人用主色 (#797)
+    val md = MdColors(fg, muted, if (m.mine && LocalChatLook.current == ChatLook.Qq) fg else c.accent, fg.copy(alpha = CODE_BG), atNames)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         m.fwd?.let { Text("转发自 ${it.src}", muted, 12) }
         val bundle = m.bundle
@@ -171,7 +182,13 @@ internal fun GroupBody(model: ChatModel, group: String, m: ServerFrame.Msg, fg: 
         // 回调前因动态开张的回合卡 (#712) 还没有部件, 有 face 照画
         val card = m.card?.let { runCatching { MsgCards.parse(JSONObject(it)) }.getOrNull() }?.takeIf { it.parts.isNotEmpty() || it.face != null }
         var record by remember(m.seq) { mutableStateOf<Long?>(null) }
+        val topic = remember(m.topicCard, m.topicEnd) { topicOf(m) }
         when {
+            topic != null -> {
+                val (t, end) = topic
+                val tp = model.groups.topics
+                TopicCardView(t, end, rememberNow(), t.id in tp.unfoldedIn(group), { tp.show(group, t.id) }, { tp.toggleFold(group, t.id) }, topicFace)
+            }
             progress != null -> ProgressCardView(progress, rememberNow())
             card != null -> {
                 val turn = card.face != null

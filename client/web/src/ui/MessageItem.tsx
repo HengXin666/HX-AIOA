@@ -1,7 +1,7 @@
 import { parseMsgCard, parseProgressCard, type RoomRole } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Button } from "@hx/ui/ui/button";
-import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
+import { CheckSquare, Copy, HardDrive, CornerUpLeft, Forward, ArrowUpRight, MessageSquareReply, Sparkles, Star, Trash2, Undo2 } from "lucide-react";
 import { memo } from "react";
 import { kitCopy, kitToast } from "./kit/feedback";
 import { mentionsMe, textOf, type Message } from "../core/chats";
@@ -24,6 +24,9 @@ import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
+import { topicKind, topicOf } from "../core/topic-model";
+import { TopicCard } from "./chat/topic/TopicCard";
+import { TopicNewIcon, TopicPutIcon } from "./kit";
 
 export type MessageActions = {
   onReply: (m: Message) => void;
@@ -32,12 +35,16 @@ export type MessageActions = {
   onSelect: (m: Message) => void;
   // 删除先确认 (管理员删所有人的, 其他人只删本机)
   onDelete: (m: Message) => void;
+  // 议题 (#832, 切点 ui.chat.topic.menu): 拉出议题 (进选择态, 起点在这条), 放进议题… (加进已有议题的引用); 不给就没有这两项
+  onPull?: (m: Message) => void;
+  onPutInto?: (m: Message) => void;
 };
 // head: 同一发送者连续几条里的第一条, 才画头像与名字; tag: Agent 身份标 (agent-kinds.agentTag)
 // role: 我在本群的身份; owner: 主账号。能做哪些操作由 chat/msg-perms.ts 算
 // picks: 可以收录到的日报 / 周报群 (精选, 对照安卓 GroupHandler.actions)
 export type PickTarget = { channel: string; title: string };
-type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[] };
+// folded: 议题卡底下折着的、开议题时从群流收进去的消息 (#832)
+type Props = { m: Message; mine: boolean; role?: RoomRole; owner: boolean; act: MessageActions; selecting: boolean; selected: boolean; head: boolean; name: string; tag?: string; picks: readonly PickTarget[]; folded?: readonly Message[]; dim?: boolean };
 
 const recall = (m: Message) => void removeOnServer(m, "recall").catch((e: Error) => kitToast.error(e.message));
 
@@ -54,7 +61,9 @@ function jump(seq: number): void {
   el.scrollIntoView({ block: "center" });
 }
 
-export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks }: Props) {
+const NO_FOLD: readonly Message[] = [];
+
+export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act, selecting, selected, head, name, tag, picks, folded = NO_FOLD, dim }: Props) {
   // 聊天呈现插件 (core.chat.renderer) 的绝对时间开关
   const absolute = useChatTimeAbsolute();
   // 消息行排法 (外观 → 聊天样式): Multica 排法自己的也写名字, 引用收成一行 "回复 谁: 原文"
@@ -79,9 +88,12 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const card = parsed && typeof parsed === "object" ? parsed : null;
   // 回合卡 (#687): 卡自己是一张 Agent 卡, 同进度卡不画气泡, 也不再写标题行
   const turn = !!card?.face;
+  // 议题卡与结论卡 (#832): 画成卡, 不画气泡; 头部写 "开了议题" / "结了议题"
+  const tk = topicKind(m);
+  const topic = tk ? topicOf(m) : undefined;
   const copy = () => void kitCopy(text);
   // 操作: 快捷条 (回复, 复制, 转发, 收藏) 与菜单 (复制, 转发, 精选, 存到网盘, 收藏, 回复, 多选, 撤回, 删除) 的顺序与安卓一致
-  const reply: RowAction = { id: "reply", label: "回复", icon: <CornerUpLeft />, run: () => act.onReply(m) };
+  const reply: RowAction = { id: "reply", label: "回复", icon: <MessageSquareReply />, run: () => act.onReply(m) };
   const copyA: RowAction = { id: "copy", label: "复制", icon: <Copy />, run: copy };
   const fwd: RowAction = { id: "fwd", label: "转发", icon: <Forward />, run: () => act.onForward(m) };
   const starA: RowAction = { id: "star", label: "收藏", icon: <Star />, run: () => star(m) };
@@ -89,6 +101,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
   const menu: RowAction[] = [
     copyA,
     fwd,
+    ...(!tk && act.onPull ? [{ id: "topic-pull", label: "拉出议题", icon: <TopicNewIcon />, run: () => act.onPull!(m) }] : []),
+    ...(!tk && act.onPutInto ? [{ id: "topic-put", label: "放进议题…", icon: <TopicPutIcon />, run: () => act.onPutInto!(m) }] : []),
     ...picksA,
     ...(can.drive && d?.file
       ? [{ id: "drive", label: "存到网盘", icon: <HardDrive />, run: () => void saveFile(d.file!).then((dir) => kitToast.success(`已存到网盘 ${dir}`), (e: Error) => kitToast.error(e.message)) }]
@@ -134,12 +148,14 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
               {tag}
             </Badge>
           )}
+          {tk && <span>{tk === "end" ? "结了议题" : "开了议题"}</span>}
           <span title={flat ? fullTime(m.ts) : undefined}>{absolute ? fullTime(m.ts) : shortTime(m.ts)}</span>
         </>
       }
       quote={turn ? undefined : quote}
       hit={hit}
-      bare={fileOnly || !!progress || turn}
+      bare={fileOnly || !!progress || turn || !!topic}
+      dim={dim}
       after={
         <>
           {d?.file && !fileOnly && <FileView file={d.file} />}
@@ -164,7 +180,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           转发自 {m.fwd.src}
         </span>
       )}
-      {progress ? <ProgressCardView card={progress} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
+      {topic && tk ? <TopicCard m={m} topic={topic} kind={tk} folded={folded} /> : progress ? <ProgressCardView card={progress} /> : !fileOnly && !turn && <MessageText text={card ? d!.title : text} names={mentionNames} />}
       {card && <MsgCardView card={card} channel={m.channel} quote={turn && quote ? <div className="aioa-msg-quote min-w-0 self-start">{quote}</div> : undefined} />}
       {d?.url && !d.open && (
         <a href={d.url} {...EXTERNAL} className="mt-1 block truncate text-xs underline">

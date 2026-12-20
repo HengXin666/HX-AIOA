@@ -19,7 +19,7 @@ fun notifyLabel(mode: NotifyMode): String = when (mode) {
 fun notifyHint(mode: NotifyMode): String = when (mode) {
     NotifyMode.ALL -> "每条消息都提醒"
     NotifyMode.DEFAULT -> "只提醒 @我 与自己的 Agent"
-    NotifyMode.MUTE -> "只提醒 @我 与 @全体"
+    NotifyMode.MUTE -> "@我 与 @全体也不提醒"
 }
 
 /**

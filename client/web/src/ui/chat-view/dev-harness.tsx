@@ -18,6 +18,11 @@ import { InspectorPane } from "../Inspector";
 import InfoPage from "../chat/info/InfoPage";
 import { parseInfo } from "../chat/info/model";
 import { installUploadMock, mockFileCreate } from "./upload-mock";
+import { TOPIC_AGENT, topicScenario } from "./topic-mock";
+import { topics } from "../../core/topics";
+import { topicOpenKey } from "../../core/topic-model";
+import { setRailTab } from "../chat/topic/parts";
+import { TopicView } from "../chat/topic/TopicView";
 import { sendersRoute } from "../chat/senders-mock";
 import { KitImagePicker } from "../kit/image-picker";
 import PROGRESS_FX from "../../../../../protocol/fixtures/progress-card/faces.json";
@@ -35,6 +40,8 @@ import TURN_FX from "../../../../../protocol/fixtures/msg-card/turns.json";
 // 进度卡 (#636): &progress 四张派活进度卡; &work (#779) 外接 Agent 带在做的进度卡, 看工作中胶囊弹层与右栏 Agent 行; &hxoa (#807) 没有卡, 只有 hxoa 心跳拼的此刻进度
 // 聚合卡片 (#685): &card 云 Agent 通知群里两张完成推送卡片 (正在回复, 回完), 与安卓 MsgCardShotTest 同一份样例 protocol/fixtures/msg-card
 // 回合卡 (#687): &turn 群里 @ 桥接的 Hark 后转回的三张回合卡 (工作中, 已完成, 出错), 样例 protocol/fixtures/msg-card/turns.json
+// 议题 (#832, 样图 docs/design/mockups/topic.html): &topic=1 群流里的议题卡 (收进的两条折在卡底) 与结论卡, &topic=2 加右栏 议题 页签,
+//   &topic=3 议题内页 (钉着的议题卡, 改卡记录, 发到议题), &topic=4 输入框里 @小明的助手 且记住了开成议题 (起点线与勾选, 去掉一条闲聊); 假接口在 topic-mock.ts
 // 未读 (#399): &unread=<n> 后面再聊 n 条且都没读 (停在 "以下为新消息"), n 超过一页 (50) 时停在底部给 "n+ 条未读"; &incoming=<n> 打开后往上翻, 再来 n 条新消息
 const CommandPalette = lazy(() => import("../CommandPalette"));
 const NOW = Date.now();
@@ -97,6 +104,14 @@ if (Q.has("media")) {
 // 群相册 (#691): &album 再来几张图 (配 &info=album 看网格, &info 看群文件与群相册两行)
 const ALBUM_HUES = ["%23e0a33a", "%2322c55e", "%23ef4444", "%23a855f7", "%2306b6d4", "%23f97316"];
 if (Q.has("album")) MESSAGES.push(...ALBUM_HUES.map((_, i) => ev([lin, xm, me][i % 3]!, "", 2 - i * 0.2, { data: { title: "截图", severity: "info", file: { id: `p${i}`, name: `截图-${i + 1}.png`, size: 180_000 + i * 1000, mime: "image/png" } } })));
+const TOPIC = Number(Q.get("topic")) || 0;
+const TOPICS = TOPIC ? topicScenario({ ev, ch: CH, now: NOW, me, lin, xm, helper, fresh: TOPIC === 4 }) : null;
+if (TOPICS) MESSAGES.push(...(TOPICS.messages as typeof MESSAGES));
+if (TOPIC === 2) setRailTab("topics");
+if (TOPIC === 4) {
+  localStorage.setItem(topicOpenKey("u1", CH), "1");
+  localStorage.setItem(`aioa.draft.${CH}`, `@${MOCK_BOTS[0]!.name} 查清登录页为什么白屏, 引用里两条是现象`);
+}
 // &progress (#636): 派活进度卡, 同安卓截图的三张样例
 if (Q.has("progress")) {
   // 与安卓 ProgressCardShotTest 同一份样例 protocol/fixtures/progress-card/faces.json, 同样三张: Codex 在做, Claude Code 卡点, Hark 对话里派的
@@ -168,10 +183,12 @@ const WORK_CARDS: Record<string, CtxChatBot["card"]> = {
 };
 // &hxoa (#807): 两个外接 Agent 都没有进度卡, 服务端从 hxoa 心跳拼了此刻进度: 小明的助手分支认得出 #807, 小红的 Codex 认不出 issue (不在在线状态里, 靠进度进胶囊)
 const HXOA_PROGRESS: Record<string, CtxChatBot["progress"]> = {
-  [MOCK_BOTS[0]!.id]: { issue: 807, state: "working", step: { done: 2, total: 5, title: "两端渲染" }, ckpt: { phase: "impl", text: "右栏次行接上无卡进度", at: NOW - MIN }, branch: "hxoa/aioa-807-progress", at: NOW - MIN },
+  [MOCK_BOTS[0]!.id]: { issue: 807, state: "working", step: { done: 2, total: 5, title: "两端渲染", items: ["读协议与切点", "服务端拼无卡进度", "两端渲染", "截图对照", "开 PR"] }, ckpt: { phase: "impl", text: "右栏次行接上无卡进度", at: NOW - MIN }, branch: "hxoa/aioa-807-progress", at: NOW - MIN },
   [MOCK_BOTS[1]!.id]: { state: "working", step: { done: 3, total: 7, title: "跑单测" }, ckpt: { phase: "test", text: "hxoa-dispatch 9 条全过", at: NOW - 3 * MIN }, branch: "hxoa/codex-9a14e957", at: NOW - 3 * MIN },
 };
-const BOTS = MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS;
+// 议题里接的 Agent (#844, &topic 时): 只在它的议题里进 @ 候选, 议题卡 参与 一行有它
+const TOPIC_BOT: CtxChatBot[] = TOPICS ? [{ id: TOPIC_AGENT.id, name: TOPIC_AGENT.name, label: TOPIC_AGENT.name, kind: "local", face: { product: "codex" }, product: "codex", issuer: { id: "u1", name: "HX" }, canMention: true, joined: true, mode: "readwrite", topic: TOPICS.open }] : [];
+const BOTS = [...(MENTION ? [...CLOUD_BOTS, MOCK_BOTS[0]!] : Q.has("work") ? MOCK_BOTS.map((b) => ({ ...b, card: WORK_CARDS[b.id] })) : Q.has("hxoa") ? MOCK_BOTS.map((b) => ({ ...b, progress: HXOA_PROGRESS[b.id] })) : MOCK_BOTS), ...TOPIC_BOT];
 if (MENTION) {
   MESSAGES.push(
     ev(me, "@Grok @Codex 帮看下 #661 的截图, 侧栏的 Agent 状态对不对", 2, { mentions: ["ctx:ctx_grok", "ctx:ctx_codex"] }),
@@ -232,7 +249,7 @@ const MEMBERS = [
   ["u_zy", "张宇"],
 ].map(([id, display], i) => ({ id, name: id, display, role: i === 0 ? "owner" : "member", joined: NOW }));
 const NOTICE = "周五 20:00 发版, 发版前把 PR 合进 main。\n回归清单在群文件里, 跑完在群里回一句。\n有阻塞直接 @HX。";
-const RAIL = Q.has("rail");
+const RAIL = Q.has("rail") || TOPIC === 2;
 const INFO = Q.has("info") ? parseInfo([CH, "info", Q.get("info") ?? ""]) : null;
 const WS_MEMBERS: Record<string, string[]> = { "w:novice": ["u1", "u2", "u_xm", "u_xh"], "w:hxoa": ["u1", "u2", "u_xm"] };
 // &join: 本群放进 "测试组" (我没加入, 服务端不给 role)
@@ -277,7 +294,9 @@ function mockTasks(): void {
 function route(url: URL, init?: RequestInit): unknown {
   const path = url.pathname;
   if (path.endsWith("/auth/refresh")) return { access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: ME };
-  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN, ...(MENTION ? { target: GROK_TARGET } : {}) }] }] };
+  if (path.endsWith("/chats")) return { chats: [...(Q.has("picks") ? [{ channel: "dev-daily", title: "AIOA 日报", members: 1, role: "owner", digest: "daily", updated: NOW - 60 * MIN }] : []), { channel: CH, title: "AIOA 开发群", members: 5, role: AS_MEMBER ? "member" : "owner", notice: NOTICE, read: READ, updated: NOW, ...(TOPIC ? { repo: "https://github.com/HengXin666/HX-AIOA" } : {}), ...(Q.has("mail") ? { view: "mail" } : {}), agents: [{ keyId: "k1", sourceId: "agent:k1", name: "构建机器人", reads: [CH], created: NOW - 3 * 86_400_000, joined: NOW - 3 * 86_400_000, active: NOW - 5 * MIN, ...(MENTION ? { target: GROK_TARGET } : {}) }] }] };
+  const topicHit = TOPICS?.route(path, init);
+  if (topicHit !== undefined) return topicHit;
   if (path.endsWith(`/chats/${CH}`) && init?.method === "PATCH") return { chat: { channel: CH, title: "AIOA 开发群", members: 5, role: "owner", updated: NOW, ...JSON.parse(String(init.body)) } };
   if (path.endsWith(`/chats/${CH}/ctx`)) return { bots: BOTS, polls: [{ name: "构建机器人", sourceId: "agent:k1", ...(MENTION ? { taskTitle: "每晚跑一遍构建并报结果" } : {}) }] };
   const status = /\/chats\/[^/]+\/mentions\/(\d+)$/.exec(path);
@@ -354,10 +373,12 @@ export default function ChatHarness() {
     const offFeed = feed.attach();
     const offFaces = faces.attach();
     let offChats = () => undefined as void;
+    let offTopics = () => undefined as void;
     void refresh()
       .then(() => {
         // 收 ev 帧 (&incoming 的新消息走真实的推送路径)
         offChats = chats.attach();
+        offTopics = topics.attach();
         return chats.loadChats();
       })
       .then(() => {
@@ -374,13 +395,14 @@ export default function ChatHarness() {
       offFeed();
       offFaces();
       offChats();
+      offTopics();
     };
   }, []);
   return (
     <TooltipProvider>
     <KitImagePicker>
     <div className="flex h-dvh w-full">
-      <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
+      <div className="flex min-w-0 flex-1 flex-col">{ready && (INFO ? <InfoPage channel={CH} page={INFO.page} /> : TOPIC === 3 && TOPICS ? <TopicView channel={CH} id={TOPICS.open} /> : <Conversation channel={CH} narrow={false} pane={RAIL} onPane={() => undefined} />)}</div>
       {ready && RAIL && !INFO && <InspectorPane channel={CH} onClose={() => undefined} />}
       {ready && Q.has("palette") && (
         <Suspense fallback={null}>

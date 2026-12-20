@@ -103,10 +103,9 @@ private val MANY_TARGETS = ConnectWs.targetsOf(
 )
 // 额度徽标 (#653, 同 Web): 正常 (今日 28% 与周期 41% 已用, 剩 59%), 取不到 (没绑账号), 偏低 (剩 8%); 多账号里没取到的是读中
 private val QUOTAS = mapOf("gw_home/a_hark" to ConnectQuota.of(null, listOf(28.0, 41.0)), "gw_home/a_grok" to ConnectQuota.MISSING, "gw_office/a_muse" to ConnectQuota.of(null, listOf(92.0)))
-private const val USER_TASK = "盯后端群的报错, 有人 @ 你时先读前文再回复"
 private val PUSH = mapOf("mode" to listOf("push"))
 private val MANY_QUOTAS = MANY_TARGETS.mapIndexedNotNull { i, t -> if (i % 4 == 3) null else t.value to listOf(ConnectQuota.of(null, listOf(35.0)), ConnectQuota.of(null, listOf(78.0)), ConnectQuota.of(null, listOf(95.0)))[i % 3] }.toMap()
-private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", task = USER_TASK, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)
+private val CLOUD_USER = ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark 2", targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)
 private val POLL_SEND = ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "Hark 2", task = POLL_TASK, targets = TARGETS, target = "gw_home/a_hark", quotas = QUOTAS)
 // 接入进度 (#653): 截图用固定的此刻
 private const val NOW = 1_765_600_000_000L
@@ -204,6 +203,14 @@ class AppShotsCtxTest {
     @Test fun 接入范围本工作区() = scopeShots("41-agent-connect-scope-workspace", scoped("workspace"))
     @Test fun 接入范围不在域里() = scopeShots("41-agent-connect-scope-project", CLOUD_USER.copy(place = SCOPE_PLACE.copy(domain = null), advanced = true))
     @Test fun 接入范围不在项目里() = scopeShots("41-agent-connect-scope-none", CLOUD_USER.copy(advanced = true))
+    // 从议题里打开 (#844, 同 Web): 不给定时巡群 (App 传 canPoll = false), 范围最前多 本议题 (带议题名) 并选中, 下面一句说清只读这个议题; 名称上方写在议题里 @ 它
+    @Test fun 接入范围本议题() = scopeShots(
+        "41-agent-connect-scope-topic",
+        CLOUD_USER.copy(
+            canPoll = false, product = CloudProduct.GROK, name = "Grok Bot", via = ConnectRoutes.VIA_COPY, target = null,
+            place = SCOPE_PLACE.copy(topic = com.hengxin.aioa.proto.AgentConnect.Topic(42, "登录页白屏")), advanced = true, values = CLOUD_USER.values + ("scope" to listOf("topic")),
+        ),
+    )
     @Test fun 接入范围收起() = scopeShots("41-agent-connect-scope-collapsed", CLOUD_USER.copy(place = SCOPE_PLACE))
     @Test fun 接入用户触发复制提示词() = shot("41-agent-connect-cloud-copy") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null)) }
     @Test fun 接入用户触发已生成() = shot("41-agent-connect-cloud-copy-line") { AgentConnectView(CLOUD_USER.copy(via = ConnectRoutes.VIA_COPY, target = null, line = AGENT_LINE)) }
@@ -235,7 +242,6 @@ class AppShotsCtxTest {
     @Test fun 接入账号长按菜单() = shot("47-agent-connect-target-menu", h = TALL) { AgentConnectView(CLOUD_USER, edit = edit, menuOf = "gw_home/a_hark") }
     @Test fun 接入没有网关() = shot("41-agent-connect-target-none") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "Hark", targets = emptyList())) }
     @Test fun 接入任务模板未选() = shot("44-agent-connect-templates") { AgentConnectView(POLL_SEND.copy(task = "", templates = TEMPLATES)) }
-    @Test fun 接入任务模板未选用户触发() = shot("44-agent-connect-templates-user") { AgentConnectView(CLOUD_USER.copy(task = "", templates = TEMPLATES)) }
     @Test fun 接入任务模板在读() = shot("44-agent-connect-templates-loading") { AgentConnectView(POLL_SEND.copy(task = "", templates = null)) }
     @Test fun 接入任务模板没取到() = shot("44-agent-connect-templates-error") { AgentConnectView(POLL_SEND.copy(task = "", templates = null, templatesErr = TPL_FAIL)) }
     @Test fun 接入任务模板插件改过() = shot("44-agent-connect-templates-custom") { AgentConnectView(POLL_SEND.copy(task = "", templates = CUSTOM_TEMPLATES)) }
@@ -245,8 +251,10 @@ class AppShotsCtxTest {
     @Test fun 接入任务模板盯动态() = shot("44-agent-connect-template-watch", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "watch")) }
     @Test fun 接入任务模板每日简报() = shot("44-agent-connect-template-daily", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "daily")) }
     @Test fun 接入任务模板到货提醒() = shot("44-agent-connect-template-restock", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = ""), "restock")) }
-    @Test fun 接入任务模板用户触发() = shot("44-agent-connect-template-user", h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
-    @Test fun 接入任务模板用户触发浅色() = shot("44-agent-connect-template-user", dark = false, h = TPL_H) { AgentConnectView(withTemplate(CLOUD_USER.copy(task = ""), "deps")) }
+    // #789: 只有定时巡群有任务框与模板; 本地与用户触发即使服务端给了模板也只写 "接入后在群里 @ 它下指令"
+    @Test fun 接入本地无任务框() = shot("48-agent-connect-notask-local") { AgentConnectView(ConnectView(featured = FEATURED, family = AgentFamily.LOCAL, product = CtxProduct.CODEX, name = "Codex", templates = TEMPLATES)) }
+    @Test fun 接入用户触发无任务框() = shot("48-agent-connect-notask-user") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.GROK, name = "Grok", templates = TEMPLATES, targets = emptyList())) }
+    @Test fun 接入定时巡群仍有任务框() = shot("48-agent-connect-notask-poll", h = TPL_H) { AgentConnectView(ConnectView(featured = FEATURED, mode = CloudMode.POLL, product = CloudProduct.HARK, name = "早报", templates = TEMPLATES, targets = emptyList())) }
     @Test fun 接入任务模板换掉自己写的() = shot("44-agent-connect-template-draft", h = TPL_H) { AgentConnectView(withTemplate(POLL_SEND.copy(task = OWN_TASK), "deals")) }
     // #711: 没设图画产品品牌, 没有 "头像恢复默认"; 设过图画这张 (与 04-group-*-custom 同一张), 底部多 "头像恢复默认"
     @Test fun 群资料Agent管理() = shot("41-ctx-bot-manage") { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}, onUnface = null) }

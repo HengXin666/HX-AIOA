@@ -221,6 +221,7 @@ class ChatDirectory(private val context: Context, private val scope: CoroutineSc
 
     fun setCtx(channel: String, on: Boolean) = patch(channel, JSONObject().put("ctx", on)) { it.copy(ctx = on) }
     fun setScopeRead(channel: String, on: Boolean) = patch(channel, JSONObject().put("scopeRead", on)) { it.copy(scopeRead = on) }
+    fun setRepo(channel: String, repo: String) = repo.trim().ifEmpty { null }.let { r -> patch(channel, JSONObject().put("repo", r ?: JSONObject.NULL)) { it.copy(repo = r) } }
     fun setHideTyping(channel: String, on: Boolean) = patch(channel, JSONObject().put("hideTyping", on)) { it.copy(hideTyping = on) }
     fun setFeed(channel: String, on: Boolean) = (if (on) VIEW_FEED else VIEW_CHAT).let { v -> patch(channel, JSONObject().put("view", v)) { it.copy(view = v) } }
 

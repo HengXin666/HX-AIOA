@@ -323,7 +323,7 @@ test("没有进度卡的 Agent: 群在读名单带它在 hxoa 里此刻的进度
   t.f.lanes = [{ tok: link.tok, ws: WS_ID, label: "Muse", state: "working", last: new Date(T + 1000).toISOString(), plan: { steps: ["协议", "服务端", "两端"], done: 1, at: new Date(T).toISOString() } }];
   await readMapped(t.hub, t.m, ORIGIN, T + 2000);
   await t.beat(T + 3000, [t.lane(link.tok, T + 3000, "1/3", "impl: 接口写好")]);
-  assert.deepEqual((await bot()).progress?.step, { done: 1, total: 3, title: "服务端" });
+  assert.deepEqual((await bot()).progress?.step, { done: 1, total: 3, title: "服务端", items: ["协议", "服务端", "两端"] });
   await t.beat(T + 4000, [t.lane(link.tok, T + 4000, "2/3", "block: 等你定配色")]);
   const b = (await bot()).progress!;
   assert.deepEqual([b.state, b.blocker, b.step?.title], ["blocked", "等你定配色", undefined], "换步后旧标题不再用, block 阶段算卡住");

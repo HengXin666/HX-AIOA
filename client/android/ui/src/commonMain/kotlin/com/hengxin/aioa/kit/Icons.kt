@@ -59,7 +59,7 @@ object Icons {
 object IconRef {
     const val IMG = "img:"
     const val MONO = "svg:"
-    const val CUSTOM_FALLBACK = "layout-dashboard"
+    const val CUSTOM_FALLBACK = "layout-grid"
 
     fun isCustom(name: String): Boolean = name.startsWith(IMG) || name.startsWith(MONO)
 

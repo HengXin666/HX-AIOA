@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>HX-AIOA 议题 设计稿 (#829)</title>
+<style>
+:root{--bg:#1d1f24;--panel:#212329;--bub:#2c2f36;--bub2:#34373f;--line:#2e3138;--text:#e6e8ec;--sub:#9aa1ad;--faint:#6b7280;--name:#e5b45a;--accent:#5b8cff;--accent-soft:#1f2a44;--ok:#3ccf7a;--ok-soft:#173226;--warn:#e0a458;--chip:#2a2d34}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#111;font-family:"Noto Sans SC","PingFang SC",system-ui,sans-serif;color:var(--text);font-size:14px;-webkit-font-smoothing:antialiased}
+svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.frame{width:1440px;height:900px;background:var(--bg);display:flex;flex-direction:column;margin-bottom:24px;position:relative;overflow:hidden}
+.hdr{height:56px;flex:none;display:flex;align-items:center;padding:0 12px;border-bottom:1px solid var(--line);gap:10px}
+.hdr .t{font-size:16px;font-weight:700}
+.hdr .s{font-size:12px;color:var(--sub);margin-top:2px}
+.hdr .grow{flex:1}
+.crumb{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700}
+.crumb .g{color:var(--sub);font-weight:500}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:11px;font-size:12px;font-weight:600}
+.pill.open{background:var(--accent-soft);color:#8fb0ff}
+.pill.done{background:var(--ok-soft);color:var(--ok)}
+.hbtn{height:32px;padding:0 12px;border-radius:8px;background:var(--chip);color:var(--text);display:flex;align-items:center;gap:6px;font-size:13px}
+.hbtn.on{background:var(--accent-soft);color:#a9c1ff}
+.hbtn .n{background:var(--accent);color:#fff;border-radius:9px;font-size:11px;padding:0 6px;line-height:17px}
+.ib{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--sub)}
+.body{flex:1;display:flex;min-height:0}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.stream{flex:1;overflow:hidden;padding:18px 0 0;display:flex;flex-direction:column;gap:16px}
+.col{width:900px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.row{display:flex;gap:10px;align-items:flex-start}
+.row.me{flex-direction:row-reverse}
+.av{width:36px;height:36px;border-radius:50%;background:#2a2d34;display:grid;place-items:center;color:var(--sub);flex:none;font-size:13px;font-weight:700}
+.av.ag{background:linear-gradient(135deg,#c9b6ff,#ffc6e0);color:#5a3d8c}
+.av.ag2{background:linear-gradient(135deg,#9fe3c8,#7fb8ff);color:#14385a}
+.meta{font-size:12px;color:var(--sub);margin-bottom:5px;display:flex;gap:6px;align-items:center}
+.meta b{color:var(--name);font-weight:600}
+.tag{background:var(--chip);color:var(--sub);font-size:11px;padding:1px 7px;border-radius:9px}
+.bub{background:var(--bub);padding:9px 13px;border-radius:14px;line-height:1.6;max-width:560px}
+.me .bub{background:#3a3f4a}
+.mine-meta{justify-content:flex-end}
+.tcard{width:440px;background:var(--panel);border:1px solid #3a4258;border-radius:12px;overflow:hidden}
+.tcard .top{padding:10px 14px 8px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.tcard .ico{width:22px;height:22px;border-radius:6px;background:var(--accent-soft);color:#8fb0ff;display:grid;place-items:center}
+.tcard .ttl{font-weight:700;font-size:14px;flex:1}
+.tcard .mid{padding:9px 14px;font-size:13px;color:var(--sub);line-height:1.65}
+.tcard .mid em{font-style:normal;color:var(--text)}
+.tcard .bot{padding:8px 14px 10px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
+.stack{display:flex}
+.stack .mini{width:20px;height:20px;border-radius:50%;border:2px solid var(--panel);margin-left:-6px;background:#3a3d45;font-size:9px;display:grid;place-items:center;color:#ccc}
+.stack .mini:first-child{margin-left:0}
+.stack .mini.ag{background:linear-gradient(135deg,#c9b6ff,#ffc6e0)}
+.stack .mini.ag2{background:linear-gradient(135deg,#9fe3c8,#7fb8ff)}
+.go{margin-left:auto;color:#a9c1ff;display:flex;align-items:center;gap:2px;font-weight:600}
+.tcard.done{border-color:#2e5a43}
+.tcard.done .ico{background:var(--ok-soft);color:var(--ok)}
+.menu{position:absolute;background:#2a2d35;border:1px solid #3a3e48;border-radius:10px;padding:5px;width:170px;box-shadow:0 10px 30px rgba(0,0,0,.45);font-size:13px}
+.menu div{padding:7px 10px;border-radius:6px;display:flex;gap:8px;align-items:center;color:var(--text)}
+.menu div.hl{background:var(--accent-soft);color:#b9ccff}
+.menu .sep{height:1px;background:#3a3e48;padding:0;margin:4px 2px}
+.composer{flex:none;width:900px;margin:12px auto 16px;height:50px;border-radius:25px;background:#25282e;border:1px solid #33363e;display:flex;align-items:center;padding:0 9px;gap:8px;color:var(--faint)}
+.composer .c{width:32px;height:32px;border-radius:50%;background:#30333a;display:grid;place-items:center;color:var(--sub)}
+.composer .ph{flex:1;font-size:14px}
+.composer .scope{background:var(--accent-soft);color:#a9c1ff;font-size:12px;border-radius:12px;padding:3px 10px}
+.side{width:340px;flex:none;border-left:1px solid var(--line);background:#1b1d22;display:flex;flex-direction:column}
+.seg{display:flex;margin:12px;background:#24272d;border-radius:9px;padding:3px}
+.seg div{flex:1;text-align:center;padding:6px 0;border-radius:7px;color:var(--sub);font-size:13px}
+.seg div.on{background:#343843;color:var(--text);font-weight:600}
+.filters{display:flex;gap:6px;padding:0 12px 8px}
+.filters span{font-size:12px;padding:3px 10px;border-radius:11px;background:#24272d;color:var(--sub)}
+.filters span.on{background:var(--accent-soft);color:#a9c1ff}
+.trow{padding:10px 14px;display:flex;gap:10px;border-bottom:1px solid #24262c}
+.trow.sel{background:#232838}
+.dot{width:8px;height:8px;border-radius:50%;margin-top:7px;flex:none}
+.dot.open{background:var(--accent)}
+.dot.done{background:var(--ok)}
+.trow .tt{font-weight:600;font-size:13.5px;display:flex;gap:6px;align-items:center}
+.trow .tt .u{margin-left:auto;background:var(--accent);color:#fff;font-size:11px;border-radius:9px;padding:0 6px;line-height:17px}
+.trow .ln{font-size:12px;color:var(--sub);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.trow .ft{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;color:var(--faint)}
+.grp{font-size:11.5px;color:var(--faint);padding:10px 14px 4px}
+.pin{width:900px;margin:14px auto 0;background:var(--panel);border:1px solid #3a4258;border-radius:12px;padding:12px 16px;flex:none}
+.pin .r1{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.pin .r1 .ttl{font-weight:700;font-size:15px}
+.pin .k{display:grid;grid-template-columns:64px 1fr;gap:5px 10px;font-size:13px;line-height:1.6}
+.pin .k .l{color:var(--faint)}
+.ref{display:inline-flex;align-items:center;gap:4px;background:#2a2d34;border-radius:7px;padding:1px 8px;font-size:12px;color:var(--sub);margin-right:6px}
+.working{display:inline-flex;align-items:center;gap:8px;background:#25282e;border:1px solid #33363e;border-radius:18px;padding:4px 12px 4px 4px;font-size:13px;width:max-content}
+.working .av{width:26px;height:26px}
+.task{background:#262a33;border:1px dashed #44506a;border-radius:10px;padding:9px 12px;font-size:13px;line-height:1.65;max-width:560px}
+.task .h{color:#a9c1ff;font-weight:600;font-size:12px;margin-bottom:3px}
+.note{position:absolute;right:14px;bottom:12px;font-size:12px;color:#7f8794}
+.hint{position:absolute;background:#e5b45a;color:#1b1d22;font-size:12px;font-weight:700;border-radius:11px;padding:2px 9px}
+.endbtn{height:32px;padding:0 12px;border-radius:8px;background:var(--ok-soft);color:var(--ok);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.sel{display:flex;gap:10px;align-items:flex-start}
+.ck{width:18px;height:18px;border-radius:5px;border:2px solid #4a5060;margin-top:9px;flex:none;display:grid;place-items:center}
+.ck.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.ck svg{width:12px;height:12px;stroke-width:3}
+.dim{opacity:.42}
+.anchor{display:flex;align-items:center;gap:8px;color:#e5b45a;font-size:12px;font-weight:600;margin:-4px 0 -6px 28px}
+.anchor .bar{flex:1;height:2px;background:#e5b45a;border-radius:1px}
+.anchor .grip{background:#e5b45a;color:#1b1d22;border-radius:10px;padding:2px 9px}
+.tray{width:900px;margin:10px auto 0;background:#23283a;border:1px solid #3a4a72;border-radius:14px;padding:12px 14px;flex:none}
+.tray .r{display:flex;align-items:center;gap:10px;font-size:13px}
+.tray .r+.r{margin-top:9px}
+.tray .l{color:var(--faint);width:52px}
+.inp{flex:1;background:#1d2130;border:1px solid #34405e;border-radius:8px;padding:6px 10px}
+.lk{background:#2a2f40;border-radius:7px;padding:2px 9px;font-size:12px;color:#b9ccff}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--accent);position:relative;flex:none}
+.sw:after{content:"";position:absolute;right:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff}
+.btnp{background:var(--accent);color:#fff;border-radius:8px;padding:6px 14px;font-weight:600;font-size:13px}
+.btng{background:#2c3040;color:var(--sub);border-radius:8px;padding:6px 12px;font-size:13px}
+</style>
+</head>
+<body>
+
+<!-- 1. 群流: 闲聊 + 议题卡 -->
+<section class="frame" id="f1">
+  <div class="hdr">
+    <div><div class="t">AIOA 开发群</div><div class="s">5 人 · 小明的助手 (本地 Agent, 小明 接入) 在读 · 2 个议题进行中</div></div>
+    <div class="grow"></div>
+    <div class="hbtn"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>议题 <span class="n">2</span></div>
+    <div class="ib"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></div>
+  </div>
+  <div class="body"><div class="main">
+    <div class="stream"><div class="col">
+      <div class="row"><div class="av">林</div><div><div class="meta"><b>林</b>12:30</div><div class="bub">今晚谁去吃烧烤</div></div></div>
+      <div class="row"><div class="av">红</div><div><div class="meta"><b>小红</b>12:31</div><div class="bub">登录页又白屏了, 刷新才好</div></div></div>
+
+      <div class="row"><div class="av">红</div><div><div class="meta"><b>小红</b> 开了议题 12:32</div>
+        <div class="tcard">
+          <div class="top"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></div><div class="ttl">登录页白屏</div><span class="pill open">进行中</span></div>
+          <div class="mid">目标: <em>找到白屏原因并修掉</em><br>现在: <em>小明的助手 定位到 Service Worker 缓存了旧 index.html</em></div>
+          <div class="bot"><div class="stack"><div class="mini">红</div><div class="mini">明</div><div class="mini ag"></div></div>3 人参与 · 14 条 · 2 分钟前<div class="go">进入议题 <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div></div>
+        </div></div></div>
+
+      <div class="row me"><div class="av">HX</div><div><div class="meta mine-meta">12:35</div><div class="bub">烧烤算我一个</div></div></div>
+
+      <div class="row"><div class="av ag2"></div><div><div class="meta"><b>小红的 Codex</b><span class="tag">本地 Agent · 小红 接入</span> 结了议题 12:40</div>
+        <div class="tcard done">
+          <div class="top"><div class="ico"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></div><div class="ttl">构建慢了一分钟</div><span class="pill done">已结</span></div>
+          <div class="mid">结论: <em>依赖缓存键带了时间戳, 改按 lockfile 算, 构建回到 2 分 10 秒。PR #812 已合入。</em></div>
+          <div class="bot"><div class="stack"><div class="mini">林</div><div class="mini ag2"></div></div>2 人参与 · 9 条<div class="go">看过程 <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></div></div>
+        </div></div></div>
+
+      <div class="row"><div class="av">明</div><div><div class="meta"><b>小明</b>12:41</div><div class="bub">发版前回归要不要再跑一遍</div></div></div>
+    </div></div>
+    <div class="composer"><div class="c"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><div class="c">@</div><div class="ph">发消息 (Enter 发送, Shift+Enter 换行)</div><div class="c"><svg viewBox="0 0 24 24"><path d="m5 12 14-7-5 14-3-6z"/></svg></div></div>
+  </div></div>
+  <div class="menu" style="left:780px;top:640px">
+    <div><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/></svg>引用</div>
+    <div><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>复制</div>
+    <div class="hl"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>拉出议题</div>
+    <div><svg viewBox="0 0 24 24"><path d="M4 12h12M12 6l6 6-6 6"/></svg>放进议题…</div>
+    <div class="sep"></div>
+    <div><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.4 6.7 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>收藏</div>
+  </div>
+</section>
+
+<!-- 2. 议题列表 -->
+<section class="frame" id="f2">
+  <div class="hdr">
+    <div><div class="t">AIOA 开发群</div><div class="s">5 人 · 小明的助手 (本地 Agent, 小明 接入) 在读 · 2 个议题进行中</div></div>
+    <div class="grow"></div>
+    <div class="hbtn on"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>议题 <span class="n">2</span></div>
+    <div class="ib"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></div>
+  </div>
+  <div class="body"><div class="main">
+    <div class="stream"><div class="col" style="width:820px">
+      <div class="row"><div class="av">林</div><div><div class="meta"><b>林</b>12:30</div><div class="bub">今晚谁去吃烧烤</div></div></div>
+      <div class="row"><div class="av">红</div><div><div class="meta"><b>小红</b> 开了议题 12:32</div>
+        <div class="tcard"><div class="top"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></div><div class="ttl">登录页白屏</div><span class="pill open">进行中</span></div>
+        <div class="mid">现在: <em>小明的助手 定位到 Service Worker 缓存了旧 index.html</em></div></div></div></div>
+      <div class="row me"><div class="av">HX</div><div><div class="meta mine-meta">12:35</div><div class="bub">烧烤算我一个</div></div></div>
+      <div class="row"><div class="av">明</div><div><div class="meta"><b>小明</b>12:41</div><div class="bub">发版前回归要不要再跑一遍</div></div></div>
+    </div></div>
+    <div class="composer" style="width:820px"><div class="c"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><div class="c">@</div><div class="ph">发消息 (Enter 发送, Shift+Enter 换行)</div><div class="c"><svg viewBox="0 0 24 24"><path d="m5 12 14-7-5 14-3-6z"/></svg></div></div>
+  </div>
+  <div class="side">
+    <div class="seg"><div class="on">议题</div><div>成员</div><div>公告</div><div>文件</div></div>
+    <div class="filters"><span class="on">进行中 2</span><span>已结 7</span><span>全部</span><span style="margin-left:auto;background:var(--accent);color:#fff">+ 新议题</span></div>
+    <div class="grp">按最近动静排, 有未读的在前</div>
+    <div class="trow sel"><div class="dot open"></div><div style="flex:1">
+      <div class="tt">登录页白屏 <span class="u">3</span></div>
+      <div class="ln">小明的助手: 定位到 Service Worker 缓存了旧 index.html</div>
+      <div class="ft"><div class="stack"><div class="mini">红</div><div class="mini">明</div><div class="mini ag"></div></div>14 条 · 2 分钟前 · <span style="color:#a9c1ff">小明的助手 工作中</span></div></div></div>
+    <div class="trow"><div class="dot open"></div><div style="flex:1">
+      <div class="tt">发版前回归</div>
+      <div class="ln">小明: 发版前回归要不要再跑一遍</div>
+      <div class="ft"><div class="stack"><div class="mini">明</div><div class="mini">HX</div></div>2 条 · 刚刚</div></div></div>
+    <div class="grp">已结 (折叠, 点 已结 展开)</div>
+    <div class="trow"><div class="dot done"></div><div style="flex:1">
+      <div class="tt" style="color:var(--sub)">构建慢了一分钟</div>
+      <div class="ln">结论: 缓存键改按 lockfile 算, PR #812 已合入</div>
+      <div class="ft">9 条 · 12:40 结</div></div></div>
+  </div>
+  </div>
+</section>
+
+<!-- 3. 议题内 -->
+<section class="frame" id="f3">
+  <div class="hdr">
+    <div class="crumb"><span class="g">AIOA 开发群</span><svg viewBox="0 0 24 24" style="color:var(--faint)"><path d="m9 6 6 6-6 6"/></svg>登录页白屏 <span class="pill open">进行中</span></div>
+    <div class="grow"></div>
+    <div class="hbtn"><svg viewBox="0 0 24 24"><path d="M15 18 9 12l6-6"/></svg>回群聊</div>
+    <div class="endbtn"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>结议题</div>
+    <div class="ib"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></div>
+  </div>
+  <div class="body"><div class="main">
+    <div class="pin">
+      <div class="r1"><div class="ttl">议题卡</div><span class="tag">Agent 只读这张卡和议题里的消息</span><div style="margin-left:auto;font-size:12px;color:var(--faint)">点任一项就地改</div></div>
+      <div class="k">
+        <div class="l">目标</div><div>找到登录页白屏的原因并修掉, 刷新不再需要</div>
+        <div class="l">现在</div><div>原因已定位: Service Worker 缓存了旧 index.html, 新版资源 404。修复由小明的助手进行中</div>
+        <div class="l">引用</div><div><span class="ref">#4512 小红: 登录页又白屏了</span><span class="ref">#4380 上周的白屏截图</span></div>
+        <div class="l">参与</div><div style="display:flex;align-items:center;gap:8px"><div class="stack"><div class="mini">红</div><div class="mini">明</div><div class="mini ag"></div></div><span style="color:var(--sub);font-size:12px">小红, 小明, 小明的助手</span></div>
+      </div>
+    </div>
+    <div class="stream" style="padding-top:14px"><div class="col">
+      <div class="row"><div class="av">明</div><div><div class="meta"><b>小明</b>12:33</div>
+        <div class="task"><div class="h">派活给 @小明的助手</div>查清为什么登录页白屏; 输入: 引用里两条; 算完: 给出原因和修复 PR</div></div></div>
+      <div class="row"><div class="av ag"></div><div><div class="meta"><b>小明的助手</b><span class="tag">本地 Agent · 小明 接入</span>12:38</div>
+        <div class="bub">原因: Service Worker 缓存了旧 index.html, 新版资源 404。已更新议题卡, 接着提修复 PR。</div></div></div>
+      <div class="row me"><div class="av">HX</div><div><div class="meta mine-meta">12:39</div><div class="bub">修的时候顺手把 SW 的版本号改成跟构建号走</div></div></div>
+      <div class="working"><div class="av ag"></div>小明的助手 工作中 · 第 2 步: 改 sw.ts 的缓存版本</div>
+    </div></div>
+    <div class="composer"><div class="c"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><div class="c">@</div><span class="scope">发到议题</span><div class="ph">在议题里说话, @ Agent 就是派活</div><div class="c"><svg viewBox="0 0 24 24"><path d="m5 12 14-7-5 14-3-6z"/></svg></div></div>
+  </div></div>
+</section>
+
+
+<!-- 4. 群里 @ Agent, 打开 开成议题, 选锚点 -->
+<section class="frame" id="f4">
+  <div class="hdr">
+    <div><div class="t">AIOA 开发群</div><div class="s">5 人 · 关联 Git 项目 HengXin666/HX-AIOA · 2 个议题进行中</div></div>
+    <div class="grow"></div>
+    <div class="hbtn"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>议题 <span class="n">2</span></div>
+    <div class="ib"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></div>
+  </div>
+  <div class="body"><div class="main">
+    <div class="stream"><div class="col">
+      <div class="sel dim"><div class="ck"></div><div class="row"><div class="av">林</div><div><div class="meta"><b>林</b>12:20</div><div class="bub">今晚谁去吃烧烤</div></div></div></div>
+      <div class="anchor"><span class="grip">⇕ 从这里开始</span><div class="bar"></div><span>拖动改起点</span></div>
+      <div class="sel"><div class="ck on"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></div><div class="row"><div class="av">红</div><div><div class="meta"><b>小红</b>12:31</div><div class="bub">登录页又白屏了, 刷新才好</div></div></div></div>
+      <div class="sel"><div class="ck on"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></div><div class="row"><div class="av">明</div><div><div class="meta"><b>小明</b>12:32</div><div class="bub">我这也复现了, 控制台一堆 404</div></div></div></div>
+      <div class="sel"><div class="ck"></div><div class="row"><div class="av">HX</div><div><div class="meta"><b>HX</b>12:33</div><div class="bub">烧烤算我一个</div></div></div></div>
+      <div class="sel"><div class="ck on"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></div><div class="row"><div class="av">红</div><div><div class="meta"><b>小红</b>12:34</div><div class="bub">上周 #4380 那张截图也是这样</div></div></div></div>
+    </div></div>
+    <div class="tray">
+      <div class="r"><span style="font-weight:700">开成议题</span><div class="sw"></div><span style="color:var(--sub);font-size:12px">关掉就和现在一样, 只发消息; 这个群记住你上次的选择</span><span style="margin-left:auto;color:#e5b45a;font-size:12px">起点之后 4 条, 已选 3 条; 点勾选框去掉闲聊</span></div>
+      <div class="r"><span class="l">标题</span><div class="inp">登录页白屏</div></div>
+      <div class="r"><span class="l">关联</span><span class="lk">issue #831 登录页白屏</span><span class="lk">+ PR / 需求单 / 链接</span><span style="color:var(--faint);font-size:12px">群的 Git 项目自动带上</span><div style="margin-left:auto;display:flex;gap:8px"><span class="btng">取消</span><span class="btnp">发送并开议题</span></div></div>
+    </div>
+    <div class="composer" style="margin-top:10px"><div class="c"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div><div class="c">@</div><div class="ph" style="color:var(--text)"><span style="color:#a9c1ff;font-weight:600">@小明的助手</span> 查一下为什么白屏, 给个修复 PR</div><div class="c"><svg viewBox="0 0 24 24"><path d="m5 12 14-7-5 14-3-6z"/></svg></div></div>
+  </div></div>
+</section>
+</body>
+</html>

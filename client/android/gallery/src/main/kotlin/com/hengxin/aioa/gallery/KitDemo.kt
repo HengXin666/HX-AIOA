@@ -10,6 +10,7 @@ import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitActions
 import com.hengxin.aioa.kit.KitBlock
+import com.hengxin.aioa.kit.KitRepoChip
 import com.hengxin.aioa.kit.KitButton
 import com.hengxin.aioa.kit.KitFact
 import com.hengxin.aioa.kit.KitFacts
@@ -60,6 +61,7 @@ fun KitDemo() {
             KitRow(GPU, "京东 · 自营", value = "¥19,999", valueTone = KitTone.Success, tags = listOf(KitTag("到价", KitTone.Success)),
                 facts = listOf(KitFact("史低", "¥19,899"), KitFact("目标", "¥20,000")), open = rowOpen, onClick = { rowOpen = !rowOpen }) {
                 KitLink("京东 ¥19,999", {})
+                KitRepoChip("HengXin666/HX-AIOA", {})
                 KitActions(listOf(KitButton("编辑") { it() }, KitButton("删除", KitTone.Danger, "确定删除?") { it() }), small = true)
             }
             KitRow("固态 2TB", "天猫 · 旗舰店", value = "¥899", dim = true, tags = listOf(KitTag("已停用")))

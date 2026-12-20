@@ -15,6 +15,7 @@ import { MAPPING_ROUTES } from "./mapping-api";
 import { HxoaOrderStore, ORDER_ROUTES, actOrder } from "./order";
 import { StatusCache } from "./mapping-status";
 import { PUSH_ROUTES } from "./push-api";
+import { REPO_ASPECTS, backfillRepos } from "./repo";
 import { PushLive } from "./push-live";
 import { PushStore } from "./push-store";
 import { HxoaDown, HxoaService, setupHxoa } from "./service";
@@ -104,9 +105,13 @@ export const hxoaPlugin = defineServerPlugin({
   create: (ctx) => new HxoaHub(ctx.env, ctx.sql, ctx.core().users.ownerId(), ctx.fetch, ctx),
   routes: () => [...ORDER_ROUTES, ...GRANT_WS_ROUTES, ...HXOA_ROUTES, ...MAPPING_ROUTES, ...PUSH_ROUTES],
   // 经映射接入 (#612 P7): 外接令牌颁发, 吊销, 网页指引上各包一层, 一起建一起收; 会话 (P12): 派活与重置; 派活闭环 (P11): 群里 @ 派活, PR 事件收卡
-  aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS },
+  aspects: { ...GRANT_ASPECTS, ...LOGICAL_ASPECTS, ...SESSION_ASPECTS, ...ARCHIVE_ASPECTS, ...DISPATCH_ASPECTS, ...CARD_ASPECTS, ...REPO_ASPECTS },
   // 关键节点与断线提醒 (#438): 约 30 秒一轮, 没有开着提醒的接入就停
-  boot: (hub) => void hub.arm(),
+  // 群的 Git 仓库 (#845): 上线前建的映射补算一次继承仓库
+  boot: (hub, ctx) => {
+    void hub.arm();
+    void backfillRepos(ctx.core(), hub).catch((e) => console.warn("补算群的 Git 仓库失败:", e));
+  },
   timer: { names: [WATCH_TIMER], fire: (hub) => hub.fire() },
   // 管理界面 (#216) 与活动页 (#438): 服务端拼 plugin-view, 挂 app.page; 两端不手写 hxoa 界面
   views: {

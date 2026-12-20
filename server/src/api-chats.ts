@@ -124,13 +124,14 @@ function chatMessages(c: ReqCtx): Response {
   return json({ messages: out(messages), head: messages.at(-1)?.seq ?? since });
 }
 
-// 清空聊天记录: 删服务端存档, 并把位置记进群资料, 各端据此删本地
+// 清空聊天记录: 删服务端存档 (连同清空点之前开的议题), 并把位置记进群资料, 各端据此删本地
 async function clearChat(c: ReqCtx): Promise<Response> {
   const channel = param(c, 0);
   if (!channel || channel.length > MAX_ID_LENGTH) return fail(400, "群名不合法");
   const head = c.core.store.head();
   const before = clampInt(c.url.searchParams.get(QUERY_BEFORE), head + 1, head + 1);
   const deleted = c.core.store.clearGroup(channel, before);
+  c.core.chats.topics.dropRoom(channel, before);
   await c.core.files.dropGroup(channel);
   const meta = c.core.chats.patchChat(channel, {});
   const cleared = Math.max(meta.cleared ?? 0, before - 1);
