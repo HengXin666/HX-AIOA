@@ -64,7 +64,7 @@ test("推送源的群按提醒模式: 默认只推 need_me 与定时提醒, 免�
   assert.equal(push("worth_reading"), true);
 });
 
-test("单聊没免打扰每条都推, 免打扰只推 @ 我与 @全体, 自己发的不推", () => {
+test("单聊没免打扰每条都推, 免打扰 @ 我与 @全体也不推, 自己发的不推", () => {
   const t = setup();
   const dm = dmChannel(ME, "u_a");
   const push = (m: Msg) => notifies(t.core, ev(m), ME, false);
@@ -72,16 +72,16 @@ test("单聊没免打扰每条都推, 免打扰只推 @ 我与 @全体, 自己�
   assert.equal(push({ channel: dm, by: ME }), false);
   t.projects.setNotify(ME, dm, "mute");
   assert.equal(push({ channel: dm }), false);
-  assert.equal(push({ channel: dm, mentions: [ME] }), true);
-  assert.equal(push({ channel: dm, mentions: [MENTION_ALL] }), true);
+  assert.equal(push({ channel: dm, mentions: [ME] }), false);
+  assert.equal(push({ channel: dm, mentions: [MENTION_ALL] }), false);
 });
 
-test("群免打扰: @ 我与 @全体仍推, 其余 (含自己的 Agent) 不推", () => {
+test("群免打扰: 什么都不推, @ 我, @全体与自己的 Agent 都不推", () => {
   const t = setup();
   t.projects.setNotify(ME, G1, "mute");
   const push = (m: Msg) => notifies(t.core, ev(m), ME, false);
-  assert.equal(push({ channel: G1, mentions: [ME] }), true);
-  assert.equal(push({ channel: G1, mentions: [MENTION_ALL] }), true);
+  assert.equal(push({ channel: G1, mentions: [ME] }), false);
+  assert.equal(push({ channel: G1, mentions: [MENTION_ALL] }), false);
   assert.equal(push({ channel: G1 }), false);
   assert.equal(push({ channel: G1, agent: true }), false);
 });
@@ -92,7 +92,7 @@ test("域免打扰管到域下的群; 群显式 default 盖住域; 全局全部�
   t.projects.setNotify(ME, G2, "default");
   const push = (m: Msg, all = false) => notifies(t.core, ev(m), ME, all);
   assert.equal(push({ channel: G1, agent: true }), false);
-  assert.equal(push({ channel: G1, mentions: [MENTION_ALL] }), true);
+  assert.equal(push({ channel: G1, mentions: [MENTION_ALL] }), false);
   assert.equal(push({ channel: G2, agent: true }), true);
   assert.equal(push({ channel: G1 }, true), false);
   assert.equal(push({ channel: G2 }, true), false);
@@ -100,14 +100,14 @@ test("域免打扰管到域下的群; 群显式 default 盖住域; 全局全部�
   assert.equal(push({ channel: G1 }, true), true);
 });
 
-test("外接机器人 (来源 ctx) 的话按提醒设置: 默认只推 @ 我, 免打扰只推 @, 全部提醒都推, 非成员不推", () => {
+test("外接机器人 (来源 ctx) 的话按提醒设置: 默认只推 @ 我, 免打扰 @ 也不推, 全部提醒都推, 非成员不推", () => {
   const t = setup();
   const push = (m: Msg) => notifies(t.core, ev(m), ME, false);
   assert.equal(push({ channel: G1, ctx: true }), false);
   assert.equal(push({ channel: G1, ctx: true, mentions: [ME] }), true);
   t.projects.setNotify(ME, G1, "mute");
   assert.equal(push({ channel: G1, ctx: true }), false);
-  assert.equal(push({ channel: G1, ctx: true, mentions: [MENTION_ALL] }), true);
+  assert.equal(push({ channel: G1, ctx: true, mentions: [MENTION_ALL] }), false);
   t.projects.setNotify(ME, G1, "all");
   assert.equal(push({ channel: G1, ctx: true }), true);
   assert.equal(push({ channel: G3, ctx: true, mentions: [ME] }), false);

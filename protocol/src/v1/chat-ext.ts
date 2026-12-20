@@ -4,7 +4,7 @@ import type { Envelope } from "./event";
 import type { FileRef } from "./files";
 import { VIEW_TONES, viewSeriesOf, type ViewTone } from "./plugin-view";
 
-// @ 提醒 (#131): 账号 id, "agent:<keyId>" 或 "all"; 被 @ 的人即使群免打扰也提醒, 由客户端判断
+// @ 提醒 (#131): 账号 id, "agent:<keyId>" 或 "all"; 默认档提醒被 @ 的人, 免打扰时 @ 也不提醒 (notifyOf)
 export const MENTION_ALL = "all";
 export const MENTION_AGENT_PREFIX = "agent:";
 export const MAX_MENTIONS = 50;
