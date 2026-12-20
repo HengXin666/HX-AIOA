@@ -48,7 +48,7 @@ const USAGE = `用法:
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
   hxaioa ctx agents [--quota] [--group 分组] [--full]   列出可调度的网关 Agent ([分组], 忙闲; --quota 带额度, --group 只列一组, --full 只列额度满的)
   hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]   改网关 Agent 的名字 / 分组 (网关侧栏同步)
-  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒]   发活, --wait 时每 3 秒取一次回复 (没等到退出码 2)
+  hxaioa ctx ask <Agent|网关/agentId> <文字|-> [--project 对话id | --new [--title 标题]] [--wait 秒] [--cid 去重键]   发活 (同一 cid 只发一次), --wait 时每 3 秒取一次回复 (没等到退出码 2)
   hxaioa ctx reply <messageId> [--wait 秒]   按 messageId 取回复
   hxaioa ctx mcp                    以上包成 stdio MCP 服务 (工具 gateway_agents / gateway_agent_rename / gateway_agent_move / gateway_ask / gateway_reply)
   通用: --json 结构化输出, --profile 名字 多个令牌分开存, --max-chars n 每条正文截到 n 字 (默认全文)

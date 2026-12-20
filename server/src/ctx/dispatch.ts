@@ -1,12 +1,13 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, cloudQuotaLeft, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
-import { CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
+import { bareId } from "../cloud-agent/render";
+import { CID_DEDUPE_MS, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
-import { CTX_TEXT_MAX, ERR_CTX_PERM, ERR_CTX_TEXT } from "./constants";
+import { CTX_TEXT_MAX, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_TEXT } from "./constants";
 import { type GrantPoints, dispatchPoint, sendSession } from "./grant-points";
 import { bad } from "./read";
 import type { CtxReq } from "./route";
@@ -159,18 +160,19 @@ export const sendCore =
     return { messageId: out.messageId, gateway: req.gateway, agentId: req.agentId, ...(out.accountId ? { accountId: out.accountId } : {}), ...(out.projectId ? { projectId: out.projectId } : {}) };
   };
 
-/** ctx.dispatch.reply 的 core: 在颁发人的网关里按 messageId 找发送记录, 再取那个会话里对它的回复。 */
+/** ctx.dispatch.reply 的 core: 在颁发人的网关里按 messageId 找发送记录 (认来源前缀), 再取那个会话里这一回合的全部回复 (#880)。 */
 export const replyCore =
   (core: Core) =>
   async ({ grant, messageId }: P<"ctx.dispatch.reply">["in"]) => {
     const svc = serviceOf(core, grant);
     for (const gw of await svc.list()) {
-      const row = svc.sentOf(gw.id, messageId);
+      const row = svc.sentOf(gw.id, messageId) ?? (bareId(messageId) !== messageId ? svc.sentOf(gw.id, bareId(messageId)) : undefined);
       if (!row) continue;
       const scope = row.account_id && row.project_id ? { accountId: row.account_id, projectId: row.project_id } : {};
-      const r = await svc.reply(gw.id, row.agent_id, messageId, scope);
+      const r = await svc.replyRun(gw.id, row.agent_id, row.message_id, scope);
       const failed = FAILED.includes(row.status);
-      return { messageId, pending: !failed && r.pending, ...(r.reply ? { text: r.reply.text } : {}), status: row.status, ...(row.error ? { error: row.error } : {}) };
+      const text = r.turn.map((m) => m.text.trim()).filter(Boolean).join("\n\n");
+      return { messageId, pending: !failed && r.pending, ...(text ? { text } : {}), status: row.status, ...(row.error ? { error: row.error } : {}) };
     }
     throw new ApiFail(404, CODE_NOT_FOUND, ERR_NO_RUN);
   };
@@ -180,8 +182,9 @@ function parse(raw: unknown): CtxDispatchReq {
   if (!idOk(b.gateway) || !idOk(b.agentId)) throw bad(ERR_ID);
   if (typeof b.text !== "string" || !b.text.trim() || b.text.length > CTX_TEXT_MAX) throw bad(ERR_CTX_TEXT);
   if (b.projectId !== undefined && !idOk(b.projectId)) throw bad("projectId 不对");
+  if (b.cid !== undefined && !(typeof b.cid === "string" && b.cid && b.cid.length <= CTX_CID_MAX)) throw bad(ERR_CTX_CID);
   const title = typeof b.title === "string" && b.title.trim() ? b.title.trim().slice(0, ID_MAX) : undefined;
-  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), text: b.text, ...(idOk(b.projectId) ? { projectId: b.projectId.trim() } : {}), ...(b.fresh === true ? { fresh: true } : {}), ...(title ? { title } : {}) };
+  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), text: b.text, ...(idOk(b.projectId) ? { projectId: b.projectId.trim() } : {}), ...(b.fresh === true ? { fresh: true } : {}), ...(title ? { title } : {}), ...(typeof b.cid === "string" ? { cid: b.cid } : {}) };
 }
 
 export function agents(c: CtxReq): Promise<Response> {
@@ -207,9 +210,42 @@ export async function patchAgent(c: CtxReq): Promise<Response> {
   return json(await dispatchPoint(c.core, "ctx.dispatch.patch", { grant: c.grant, gateway, agentId, patch }, patchCore(c.core)));
 }
 
+/**
+ * 发活去重 (#880): 同一令牌同一 cid 10 分钟内只真发一次。还在发时重试等同一次的结果, 发成了原样回结果;
+ * 上游明确拒了 (4xx, 没送达) 删掉记录可再发; 结果不明 (连不上 / 超时 / 上游 5xx, 网关可能已收下) 记下这个失败原样回, 不再重发。
+ * 全站一个 Hub DO, 放内存够用 (CLI 的重试都在一两分钟内); DO 换实例后记录丢失, 同一 cid 会再发一次。
+ */
+type Sent = { at: number; done: Promise<CtxDispatched>; settled?: boolean };
+const sentByCid = new Map<string, Sent>();
+const ERR_UNSURE = "; 网关可能已经收下, 同一 cid 不再重发, 先看网关会话确认";
+const unsure = (e: unknown) => !(e instanceof ApiFail) || e.status >= 500;
+
+export function dedupeSend(key: string | undefined, send: () => Promise<CtxDispatched>, now = Date.now()): Promise<CtxDispatched> {
+  for (const [k, v] of sentByCid) if (v.settled && now - v.at > CID_DEDUPE_MS) sentByCid.delete(k);
+  if (!key) return send();
+  const hit = sentByCid.get(key);
+  if (hit) return hit.done;
+  const entry: Sent = { at: now, done: send() };
+  entry.done = entry.done.then(
+    (r) => ((entry.settled = true), r),
+    (e: unknown) => {
+      entry.settled = true;
+      if (!unsure(e)) {
+        sentByCid.delete(key);
+        throw e;
+      }
+      const msg = (e instanceof Error ? e.message : String(e)) + ERR_UNSURE;
+      throw e instanceof ApiFail ? new ApiFail(e.status, e.code, msg) : new ApiFail(502, CLOUD_AGENT_CODE, msg);
+    },
+  );
+  sentByCid.set(key, entry);
+  return entry.done;
+}
+
 export async function dispatch(c: CtxReq): Promise<Response> {
-  const req = parse(await readJson(c.req));
-  return json(await dispatchPoint(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core)));
+  const { cid, ...req } = parse(await readJson(c.req));
+  const key = cid ? `${c.grant.id}\n${cid}` : undefined;
+  return json(await dedupeSend(key, () => dispatchPoint(c.core, "ctx.dispatch.send", { grant: c.grant, req }, sendCore(c.core))));
 }
 
 export const dispatchReply = async (c: CtxReq) => json(await dispatchPoint(c.core, "ctx.dispatch.reply", { grant: c.grant, messageId: decodeURIComponent(c.params[0] ?? "") }, replyCore(c.core)));

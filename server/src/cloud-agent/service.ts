@@ -34,7 +34,7 @@ import type { Env } from "../env";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
-import { matchReply, normalizerOf, stillRunning } from "./render";
+import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, withRotate } from "./rotate";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
 
@@ -494,7 +494,13 @@ export class CloudAgentService {
 
   /** 按 messageId 精确找回复; 一次远端请求, 找不到或还在生成就 pending。 */
   async reply(id: string, agentId: string, messageId: string, scope: MessageScope = {}): Promise<CloudAgentReply> {
-    const reply = matchReply(await this.messages(id, agentId, scope), messageId);
-    return { messageId, pending: !reply || stillRunning(reply), ...(reply ? { reply } : {}) };
+    const { pending, turn } = await this.replyRun(id, agentId, messageId, scope);
+    return { messageId, pending, ...(turn[0] ? { reply: turn[0] } : {}) };
+  }
+
+  /** 这一回合的全部回复 (#880, 见 replyTurn); 一条都没有或最后一条还在生成就 pending。 */
+  async replyRun(id: string, agentId: string, messageId: string, scope: MessageScope = {}): Promise<{ pending: boolean; turn: CloudMessage[] }> {
+    const turn = replyTurn(await this.messages(id, agentId, scope), messageId);
+    return { pending: !turn.length || stillRunning(turn.at(-1)!), turn };
   }
 }

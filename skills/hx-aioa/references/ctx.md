@@ -60,7 +60,7 @@
 
 - `hxaioa ctx agents` 看有哪些 Agent, 每行 `[分组] 名字 (网关/agentId)`, 忙闲 ("派的活在跑" 是你们经 AIOA 派的还没回); `--quota` 带额度 (满 / 剩 n%, 各项 已用/总量), `--group "<分组>"` 只列一组, `--full` 只列额度满的。挑空闲且额度够的, 忙的发了也会排进它的对话。Agent 多时先按分组与 `--full` 缩小, 别整份拉。
 - `hxaioa ctx agent rename <Agent> <新名字>` 改名, `hxaioa ctx agent move <Agent> <分组> [--create]` 移到另一组 (没有这组时加 `--create` 新建); 网关侧栏同步改, 只在主人要你整理时做。
-- `hxaioa ctx ask <名字|网关/agentId> "<要它做什么, 写全上下文>" --wait 600`: 每 3 秒取一次回复, 取到打印正文退出 0; 到点没回退出 2, 之后 `hxaioa ctx reply <messageId> --wait 600` 接着等。`--new` 给它新开对话 (不带之前的上下文), `--project <对话id>` 接着同一个对话。
+- `hxaioa ctx ask <名字|网关/agentId> "<要它做什么, 写全上下文>" --wait 600`: 每 3 秒取一次回复, 取到打印正文退出 0; 到点没回退出 2, 之后 `hxaioa ctx reply <messageId> --wait 600` 接着等。`--new` 给它新开对话 (不带之前的上下文), `--project <对话id>` 接着同一个对话。 发活带去重键, 超时重试不会重复发; 脚本重跑想不重发就传同一个 `--cid <键>`。回复是整回合 (Agent 分几段回的都拼上)。
 - 支持 MCP 的 Agent 也可以把 `hxaioa ctx mcp` 挂成 stdio MCP 服务, 工具 `gateway_agents` (参数 group / full / quota) `gateway_agent_rename` `gateway_agent_move` `gateway_ask` `gateway_reply`。
 - 没有 dispatch 权限 (403) 就别试, 告诉主人要在颁发时勾 "调度网关 Agent"。
 

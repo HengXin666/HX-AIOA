@@ -1,4 +1,5 @@
 // hxaioa ctx agents | agent | ask | reply (#861 #877): 外接令牌有 dispatch 权限时列出 (分组, 额度), 改名移组与调度颁发人网关里的云 Agent, 服务端切点 ctx.dispatch.*
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PATH_CTX } from "./ctx-listen.mjs";
 import { ApiError, call, enc } from "./http.mjs";
@@ -7,6 +8,10 @@ import { ApiError, call, enc } from "./http.mjs";
 export const PATH_AGENTS = `${PATH_CTX}/agents`;
 export const PATH_DISPATCH = `${PATH_CTX}/dispatch`;
 const POLL_MS = 3000;
+// 发活要等网关受理 (服务端单次 20 秒, 被拒换 IP 最多再试 3 次): 单次超时放宽, 免得还在发就掐断重发 (#880); HXAIOA_SEND_TIMEOUT_MS 可改
+const SEND_TIMEOUT_MS = Number(process.env.HXAIOA_SEND_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_SEND_TIMEOUT_MS) : 120_000;
+// 与服务端 CTX_CID_MAX 一致
+const CID_MAX = 128;
 // 等到点还没回复的退出码, 与 ctx listen 超时一致
 const EXIT_PENDING = 2;
 const ASK_HINT = "hxaioa ctx agents 看可用的 Agent";
@@ -61,6 +66,15 @@ export function replyText(r) {
   return r.text ?? `(没有回复正文, 状态 ${r.status ?? "?"})`;
 }
 
+/**
+ * 发活 (#880): 带去重键 cid (每次一个, call 的重试沿用同一个请求体, 服务端同一 cid 只真发一次); 单次超时放宽, 5xx 不重发。
+ * ask 与 MCP gateway_ask 共用。
+ */
+export function postDispatch(p, body, cid) {
+  if (cid !== undefined && (!cid || String(cid).length > CID_MAX)) throw new ApiError(0, `--cid 要是 1 到 ${CID_MAX} 字`);
+  return call(p, "POST", PATH_DISPATCH, { ...body, cid: cid === undefined ? randomUUID() : String(cid) }, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false });
+}
+
 export async function waitReply(p, messageId, seconds) {
   const until = Date.now() + seconds * 1000;
   for (;;) {
@@ -97,7 +111,7 @@ export const DISPATCH_SUB = {
     if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);
     const a = ref.includes("/") ? { gateway: ref.split("/", 2)[0], agentId: ref.split("/", 2)[1] } : pickAgent((await call(p, "GET", PATH_AGENTS)).agents, ref);
     const body = { gateway: a.gateway, agentId: a.agentId, text: text === "-" || text === undefined ? readFileSync(0, "utf8") : text, ...(v.project ? { projectId: v.project } : {}), ...(v.new ? { fresh: true } : {}), ...(v.title ? { title: v.title } : {}) };
-    const sent = await call(p, "POST", PATH_DISPATCH, body);
+    const sent = await postDispatch(p, body, v.cid);
     const wait = Number.parseInt(v.wait ?? "0", 10);
     if (!(wait > 0)) {
       if (v.json) return out(JSON.stringify(sent, null, 2));

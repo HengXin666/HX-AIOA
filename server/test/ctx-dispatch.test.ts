@@ -36,6 +36,8 @@ function fakeGateway() {
       for (const b of body.bots as Array<{ matchHandle: string; name: string; groupId: string }>) for (const bot of ws.bots) if (bot.activeAccountId === byHandle.get(b.matchHandle)) Object.assign(bot, { name: b.name, groupId: b.groupId });
       return Response.json({ ok: true });
     }
+    // #880: 网关回带来源前缀的 messageId, 会话列表里是去掉前缀的
+    if (k === "POST /bots/bot1/messages" && body.text === "做 C") return (sent.push({ path, text: body.text }), messages.push({ id: `h${sent.length}`, role: "user", text: body.text, createdAt: 10 + sent.length }), Response.json({ ok: true, messageId: `hark_h${sent.length}`, accountId: "a1", projectId: "p1" }));
     if (k === "POST /bots/bot2/messages") return (sent.push({ path, text: body.text }), Response.json({ ok: true, messageId: "m7", accountId: "a2", projectId: "p7" }));
     if (k === "POST /bots/bot1/messages") return (sent.push({ path, text: body.text }), Response.json({ ok: true, messageId: "m1", accountId: "a1", projectId: "p1" }));
     if (k === "POST /accounts/a1/projects") return Response.json({ ok: true, project: { id: "p9", title: body.title } });
@@ -88,6 +90,24 @@ test("有 dispatch: 列出颁发人自己网关的 Agent (忙闲, 额度), 发�
   assert.equal(r.text, "A 做完了");
   const fresh = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot1", text: "做 B", fresh: true })));
   assert.deepEqual([fresh.accountId, fresh.projectId, fresh.messageId], ["a1", "p9", "m5"], "新开对话");
+});
+
+test("#880: 网关回 hark_ 前缀的 messageId 也取得到回复 (整回合); 同一 cid 重发只真发一次", async () => {
+  const t = await setup();
+  const g = t.grant(["dispatch"]);
+  const body = { gateway: t.mine, agentId: "bot1", text: "做 C", cid: "k1" };
+  const sent = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", body)));
+  const again = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", body)));
+  assert.equal(sent.messageId, "hark_h1");
+  assert.deepEqual(again, sent, "同一 cid 回原结果");
+  assert.equal(t.gw.sent.length, 1, "只真发一次");
+  const get = async () => read<CtxDispatchReply>(await dispatchReply(t.req(g, "GET", `/api/v1/ctx/dispatch/${sent.messageId}`, undefined, [sent.messageId])));
+  assert.equal((await get()).pending, true);
+  t.gw.messages.push({ id: "c1", role: "assistant", text: "先查一下", createdAt: 20, toolCalls: [{ name: "grep", status: "done" }] }, { id: "c2", role: "assistant", text: "C 做完了", createdAt: 21 });
+  const r = await get();
+  assert.equal(r.pending, false);
+  assert.equal(r.text, "先查一下\n\nC 做完了");
+  await assert.rejects(dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { ...body, cid: "" })), (e: unknown) => e instanceof ApiFail && e.status === 400);
 });
 
 test("没有 dispatch 权限 403; 别人的网关 403; 别人网关的派活取不到", async () => {

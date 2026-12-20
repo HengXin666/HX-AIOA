@@ -1,6 +1,6 @@
 // hxaioa ctx mcp (#861): 把调度网关 Agent 包成 stdio MCP 服务, 给支持 MCP 的 Agent 直接挂; 每行一条 JSON-RPC
 import { createInterface } from "node:readline";
-import { PATH_AGENTS, PATH_DISPATCH, agentLine, agentsQuery, patchAgent, pickAgent, replyText, waitReply } from "./ctx-dispatch.mjs";
+import { PATH_AGENTS, PATH_DISPATCH, agentLine, agentsQuery, patchAgent, pickAgent, postDispatch, replyText, waitReply } from "./ctx-dispatch.mjs";
 import { call, enc } from "./http.mjs";
 import { CLI_VERSION } from "./proto.mjs";
 
@@ -36,7 +36,7 @@ async function runTool(p, name, a = {}) {
   if (name === "gateway_reply") return replyText(await call(p, "GET", `${PATH_DISPATCH}/${enc(String(a.messageId ?? ""))}`));
   if (name !== "gateway_ask") throw new Error(`没有工具 ${name}`);
   const ag = pickAgent((await call(p, "GET", PATH_AGENTS)).agents, String(a.agent ?? ""));
-  const sent = await call(p, "POST", PATH_DISPATCH, { gateway: ag.gateway, agentId: ag.agentId, text: String(a.text ?? ""), ...(a.projectId ? { projectId: a.projectId } : {}), ...(a.fresh ? { fresh: true } : {}) });
+  const sent = await postDispatch(p, { gateway: ag.gateway, agentId: ag.agentId, text: String(a.text ?? ""), ...(a.projectId ? { projectId: a.projectId } : {}), ...(a.fresh ? { fresh: true } : {}) });
   const wait = Number(a.wait) || 0;
   return wait > 0 ? replyText(await waitReply(p, sent.messageId, wait)) : `已发出, messageId ${sent.messageId}`;
 }

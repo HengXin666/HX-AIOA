@@ -30,13 +30,41 @@ test("ctx agents 列出; ask 按名字找到 Agent 发活, --wait 取到回复; 
     assert.match(list.stdout, /助理 \(gw1\/bot1\) 网关 VPS 空闲\n写手 \(gw1\/bot2\) 网关 VPS 忙: 正在写/);
     const ask = await run(dir, srv.base, ["ctx", "ask", "助理", "做 A", "--project", "p1", "--wait", "10"]);
     assert.equal(ask.code, 0, ask.stderr);
-    assert.deepEqual(srv.reqs.find((r) => r.method === "POST").body, { gateway: "gw1", agentId: "bot1", text: "做 A", projectId: "p1" });
+    const { cid, ...posted } = srv.reqs.find((r) => r.method === "POST").body;
+    assert.deepEqual(posted, { gateway: "gw1", agentId: "bot1", text: "做 A", projectId: "p1" });
+    assert.ok(cid, "带去重键");
     assert.equal(ask.stdout.trim(), "做完了");
     const reply = await run(dir, srv.base, ["ctx", "reply", "m1", "--json"]);
     assert.equal(JSON.parse(reply.stdout).text, "做完了");
     const none = await run(dir, srv.base, ["ctx", "ask", "没有这个", "x"]);
     assert.equal(none.code, 1);
     assert.match(none.stderr, /没有叫 没有这个 的网关 Agent/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx ask (#880): 发活卡住超时重试沿用同一个 cid; 服务端 5xx 不重发", async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let n = 0;
+  const { srv, dir } = await logged(async (r) => {
+    if (r.method !== "POST" || r.path !== `${CTX}/dispatch`) return undefined;
+    if (r.body.text === "坏") return { status: 502, json: { error: "连不上云端" } };
+    if (n++ === 0) await sleep(1500);
+    return { json: { messageId: "m1", gateway: "gw1", agentId: "bot1" } };
+  });
+  try {
+    const ok = await run(dir, srv.base, ["ctx", "ask", "gw1/bot1", "做 A"], { HXAIOA_SEND_TIMEOUT_MS: "300" });
+    assert.equal(ok.code, 0, ok.stderr);
+    const cids = srv.reqs.filter((r) => r.method === "POST" && r.body.text === "做 A").map((r) => r.body.cid);
+    assert.equal(cids.length, 2, "第一次超时重试一次");
+    assert.ok(cids[0]);
+    assert.equal(cids[0], cids[1], "重试沿用同一个 cid");
+    const bad = await run(dir, srv.base, ["ctx", "ask", "gw1/bot1", "坏", "--cid", "k1"]);
+    assert.equal(bad.code, 1);
+    const tries = srv.reqs.filter((r) => r.method === "POST" && r.body.text === "坏");
+    assert.equal(tries.length, 1, "5xx 不重发");
+    assert.equal(tries[0].body.cid, "k1", "--cid 原样带上");
   } finally {
     await srv.close();
   }

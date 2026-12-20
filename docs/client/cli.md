@@ -137,7 +137,7 @@ hxaioa watch --exec ./on-message.sh
 
 | `hxaioa ctx agents [--quota] [--group 分组] [--full]` | 令牌有 `dispatch` 权限 (#861) 时列出颁发人网关里可调度的云 Agent: 一行一个 `[分组] 名字 (网关/agentId) 网关 名 空闲 \| 忙 (派的活在跑): 动态`, `--quota` 带额度 (`额度满` 或 `额度剩 n%`, 括号里各项 已用/总量), `--group` 只列网关侧栏的这一组, `--full` 只列额度满的 (#877) |
 | `hxaioa ctx agent rename <Agent> <新名字>` / `hxaioa ctx agent move <Agent> <分组> [--create]` | 改网关 Agent 的名字 / 分组 (#877, 要 `dispatch`), 经网关工作区元数据接口改, 侧栏同步; `--create` 没有这组时新建 |
-| `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒]` | 给网关 Agent 发活: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了每 3 秒取一次回复, 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取) |
+| `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒] [--cid 去重键]` | 给网关 Agent 发活: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了每 3 秒取一次回复, 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取); 每次带去重键 cid (默认随机, `--cid` 自定), 超时重试不会重复发, 脚本重跑要幂等就传同一个 `--cid` (#880) |
 | `hxaioa ctx reply <messageId> [--wait 秒]` | 按 messageId 取回复, 还没回退出 2 |
 | `hxaioa ctx mcp` | 把 agents / ask / reply 包成 stdio MCP 服务 (每行一条 JSON-RPC, 工具 `gateway_agents` `gateway_ask` `gateway_reply`), 用当前档的令牌; 给支持 MCP 的 Agent 挂成工具 |
 
