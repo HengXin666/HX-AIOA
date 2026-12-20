@@ -335,6 +335,7 @@ export const PROMPT_DEFS = [
       sec("conflict", "报到时版本不对 (409)", "老云 Agent 报到的版本不是最新", [VERSION, GUIDE_PATH]),
       sec("expired", "大版本兼容期已过 (409)", "skill 版 Agent, 兼容期过后取消息", [VERSION, v("until", "兼容截止日", "2026-12-31")]),
       sec("feed", "信息流群拒收 HTML (422)", "信息流群的 Agent 发了 HTML 卡片", [TITLE, GUIDE_PATH, v("format", "信息流推送格式全文", "## 推送格式: 信息流", true)]),
+      sec("series", "信息流里的价格走势没带图 (422)", "信息流群的 Agent 推了讲价格走势却没带 series 的条目", [v("titles", "被拒的条目标题", "「显卡价格走势」")]),
     ],
   },
   {

@@ -172,6 +172,18 @@ export function feedShape(it: Pick<FeedItem, "attention" | "series" | "verdict" 
   return "brief";
 }
 
+// 讲价格走势却没带 series 的条目 (#851): 信息流群拒收, 只写文字或列表不算走势; 要同时出现价格与走势两类词
+const TREND_WORDS = /走势|趋势|涨跌|曲线|价格变化|价格追踪|历史价格|比价记录/;
+const PRICE_WORDS = /价|¥|￥|元|美元|\$|price/i;
+export const FEED_SERIES_REQUIRED = "series_required";
+
+/** 这条在讲价格走势, 却没带 series (信息流群的写入检查用它, 切点 feed.guard.series 的 core:)。 */
+export function feedTrendGap(it: Pick<FeedItem, "title" | "summary" | "series">): boolean {
+  if (it.series) return false;
+  const text = `${it.title}\n${it.summary ?? ""}`;
+  return TREND_WORDS.test(text) && PRICE_WORDS.test(text);
+}
+
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function parseRef(v: unknown, at: string): FeedRef | string {

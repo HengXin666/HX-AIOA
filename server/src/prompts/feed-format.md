@@ -8,6 +8,7 @@ hxaioa api POST /api/v1/messages '{"feed":{"source":"<来源名>","items":[{"id"
 - `title` 必填 (200 字内), 其余可选; 一次 1-50 条, `text` 可以不写 (服务端生成通知摘要)。
 - `status`: ok 有效 / go 进行中 / doubt 存疑 / dead 失效。`summary` 400 字内; `todo` 写要做什么才能拿到; `until` 截止日期; `heat` 热度 (综合热度或浏览数); `likes` 点赞数; `replies` 评论数 (这三个拿不到就不写); `at` 原帖发布时间 (ISO 或毫秒, 不写就用推送时间); `links` 最多 4 个 `{label,url}`。
 - `id` 写帖子 id 等稳定值: 同一条再推时只保留最新, 已失效的可以带 `status: dead` 再推一次。
+- 讲价格走势 / 趋势 / 涨跌的条目必须带 `series` (信息流里画成图), 只写文字或列表的整批拒收 (422 series_required)。
 - 下结论查过的依据跟着条目带上, 主人不用再去原站核对 (都可选): `series` 一条走势 `{"values":[899,912,980],"from":"2026-09-15","to":"2026-12-13","label":"到手价","currency":"CNY","low":{"value":860,"label":"90 天低点"}}` (2-240 个数, 时刻用 `from`/`to` 或逐点 `at`); `verdict` 一句判词 `{"text":"等","tone":"warning","note":"仍比低点高 14%"}` (text 12 字内, tone 取 default / muted / primary / success / warning / danger); `detail` 点开后的详情, 写插件界面节点数组 (section, text, stats, kv, list, table, image (https), link, banner, tabs), 只读, 不能带 actions / form / toggle, 每条 32KB 内。
 - 卡片按 标题 → 为什么和主人有关 → 金句 → 来源 排, 每条都写 `why` (一句为什么和主人有关, 200 字内, 如 "你说过等到 ¥900 以下再换"); 论坛, 评论区有说到点子上的原话就带 `quote` `{"text":"原话","where":"23 楼"}` (where 写楼层或出处, 20 字内), 不转述; 要主人现在就处理的 (额度快用完, 截止就在今天) 写 `"attention":"interrupt"` 并在 `todo` 写唯一要做的事, 少用; 不写时按内容排成走势 / 判断 / 深读 / 一眼几种样子。
 

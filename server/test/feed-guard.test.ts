@@ -24,3 +24,15 @@ test("feed-guard: 主人发 HTML 放行, 普通文字放行, feed 校验标签",
   assert.equal(feedGuard(FEED_GROUP, { feed: { items: [ITEM] } }, false), null);
   assert.equal(feedGuard(FEED_GROUP, { feed: { items: [{ ...ITEM, kind: "nope" }] } }, false)?.status, 400);
 });
+
+test("feed-guard: 讲价格走势却没带 series 的整批拒收, 带上就放行 (#851)", () => {
+  const trend = { ...ITEM, title: "显卡价格走势", summary: "近 90 天从 ¥2999 降到 ¥2599" };
+  const r = feedGuard(FEED_GROUP, { feed: { items: [ITEM, trend] } }, false);
+  assert.equal(r?.status, 422);
+  assert.equal(r?.code, "series_required");
+  assert.match(r?.text ?? "", /「显卡价格走势」/);
+  assert.match(r?.text ?? "", /"series"/);
+  assert.equal(feedGuard(FEED_GROUP, { feed: { items: [{ ...trend, series: { values: [2999, 2599] } }] } }, false), null);
+  assert.equal(feedGuard(FEED_GROUP, { feed: { items: [{ ...ITEM, title: "AI 行业趋势", summary: "大模型下半年怎么走" }] } }, false), null, "不讲价格的趋势不拦");
+  assert.equal(feedGuard(FEED_GROUP, { feed: { items: [{ ...ITEM, title: "史低 ¥99", summary: "限时到周日" }] } }, false), null, "只报价不讲走势不拦");
+});
