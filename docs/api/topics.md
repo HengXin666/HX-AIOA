@@ -17,10 +17,15 @@ type Topic = {
   last: number;          // 最近动静: 议题里最新一条消息或改卡, 读时现算
   count: number;         // 议题里几条消息 (发进来的 + 收进来的), 读时现算
   collected: number[];   // 开议题时从群流收进来的消息 seq (原消息不动, 群流里折进议题卡)
+  people?: { id: string; name: string; agent?: boolean }[]; // 参与者, 读时现算, 见下
+  peopleMore?: number;   // 超过 12 个时没列出的参与者个数
+  mine?: true;           // 只在外接令牌读时给: 议题里有消息 @ 了这个令牌 (派给你)
 };
 type TopicEdit = { id: number; topic: number; by: string; name: string; at: number; field: TopicField; before: TopicValue; after: TopicValue; reverted?: number };
 ```
 
+- 参与者 `people`: 开议题的人在前, 其余是收进来的消息与发进议题的消息的发送者, 按第一次出现 (首条 seq) 排, 撤回的不算; 人按账号 id (`by`), 机器人与别的来源按来源 id, `name` 取消息上的来源名, `agent` 标机器人 (外接令牌与云 Agent)。最多 12 个 (`TOPIC_PEOPLE_MAX`), 其余计入 `peopleMore`。不落库: 和 `count` / `last` 同一条按议题分组的查询现算 (列表一次查全部议题)。人用接口与外接令牌都给。
+- `mine`: 只在外接令牌的 `/api/v1/ctx/topics` 与 `/api/v1/ctx/topics/{id}` 上给, 议题里 (含收进来的) 有消息的 `mentions` 含 `ctx:<本令牌 id>` 时为 `true`, 否则不给; `all` (@所有人) 不算。
 - 消息信封 `Envelope.topic?: number`: 发进议题的消息。群流不显示它们, 只在议题里。
 - 给 Agent 的群流读都不含发进议题的消息 (议题卡与结论消息是群消息, 照给): 外接令牌的 `messages` (含 `anchor` 前后), `search`, `thread` 的 `around`, 群流 @ 的触发包前文, 云 Agent 巡群 `next` 的 `pending` 与 `done` 推游标 (议题里人发的消息不给, 也不挡游标)。议题里的消息只经议题接口读。
 - 删群时本群议题与改卡记录一并删掉; 清空聊天记录 (`before`) 删掉清空点之前开的议题 (议题 id < `before`) 与它们的改卡记录。

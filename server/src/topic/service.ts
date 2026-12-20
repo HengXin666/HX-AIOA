@@ -1,8 +1,10 @@
-import { TOPIC_COLLECT_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, TOPIC_COLLECT_MAX, TOPIC_PEOPLE_MAX, defaultPriority, topicApply, topicCardKey, topicCardText, topicEndKey, topicRevert, type Envelope, type EventData, type SourceRef, type Topic, type TopicAnchor, type TopicCandidate, type TopicClose, type TopicCreate, type TopicEdit, type TopicList, type TopicPatch, type TopicPerson, type TopicSaved, type CtxGrant } from "@hx-aioa/protocol";
+import { isBotSource } from "../bots";
 import { refOf } from "../chat";
 import { CODE_BAD_REQUEST, CODE_CONFLICT, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail } from "../http";
+import type { TopicStatRow } from "../store";
 import { textToEventData } from "../legacy";
 import { collectAnchor, composeContext, conclusionCard, orderTopics, topicMessages } from "./points";
 
@@ -33,15 +35,43 @@ export function topicForSend(core: Core, room: string, id: number): number {
   return t.id;
 }
 
-/** 补上读时现算的 count (发进来的 + 收进来的) 与 last (最近一条消息或改卡)。 */
-function withStats(core: Core, list: Topic[]): Topic[] {
-  const stats = core.store.topicStats(list.map((t) => t.id));
+function nameOf(core: Core, id: string): string {
+  if (id.startsWith(CTX_MENTION_PREFIX)) return core.ctx.store.grant(id.slice(CTX_MENTION_PREFIX.length))?.name || id;
+  const u = core.users.get(id);
+  return (u && (u.display || u.name)) || id;
+}
+
+/** 参与者: 开议题的人在前, 其余按第一次出现 (首条 seq) 排, 最多 TOPIC_PEOPLE_MAX 个。 */
+function peopleOf(core: Core, t: Topic, rows: TopicStatRow[]): Pick<Topic, "people" | "peopleMore"> {
+  const firsts = new Map<string, TopicStatRow>();
+  for (const r of [...rows].sort((a, b) => a.first - b.first)) if (!firsts.has(r.who)) firsts.set(r.who, r);
+  const opener = firsts.get(t.by);
+  firsts.delete(t.by);
+  const person = (id: string, r?: TopicStatRow): TopicPerson => {
+    const agent = r ? isBotSource({ type: r.type ?? undefined }) : id.startsWith(CTX_MENTION_PREFIX);
+    return { id, name: r?.name || nameOf(core, id), ...(agent ? { agent } : {}) };
+  };
+  const all = [person(t.by, opener), ...[...firsts].map(([id, r]) => person(id, r))];
+  return { people: all.slice(0, TOPIC_PEOPLE_MAX), ...(all.length > TOPIC_PEOPLE_MAX ? { peopleMore: all.length - TOPIC_PEOPLE_MAX } : {}) };
+}
+
+/** 补上读时现算的 count (发进来的 + 收进来的), last (最近一条消息或改卡) 与参与者; mention 给了 (外接令牌读) 再标 mine。 */
+function withStats(core: Core, list: Topic[], mention?: string): Topic[] {
+  const owner = new Map(list.flatMap((t) => t.collected.map((s) => [s, t.id] as const)));
+  const rows = new Map<number, TopicStatRow[]>();
+  for (const r of core.store.topicStats(list.map((t) => t.id), [...owner.keys()], mention ?? null)) {
+    const id = r.topic ?? owner.get(r.first);
+    if (id !== undefined) rows.set(id, [...(rows.get(id) ?? []), r]);
+  }
   return list.map((t) => {
-    const s = stats.get(t.id);
-    return { ...t, count: (s?.count ?? 0) + t.collected.length, last: Math.max(t.last, s?.last ?? 0) };
+    const rs = rows.get(t.id) ?? [];
+    const own = rs.filter((r) => r.topic !== null);
+    const count = own.reduce((n, r) => n + r.n, 0) + t.collected.length;
+    const last = Math.max(t.last, ...own.map((r) => r.last));
+    return { ...t, count, last, ...peopleOf(core, t, rs), ...(mention && rs.some((r) => r.mine) ? { mine: true as const } : {}) };
   });
 }
-const fresh = (core: Core, t: Topic) => withStats(core, [t])[0]!;
+const fresh = (core: Core, t: Topic, mention?: string) => withStats(core, [t], mention)[0]!;
 
 /** 锚点候选: 有起点从起点往后, 否则群流最近的; 撤回的不算。 */
 function candidates(core: Core, room: string, base?: number): TopicCandidate[] {
@@ -78,14 +108,14 @@ export async function createTopic(core: Core, room: string, req: TopicCreate, wh
 }
 
 /** 切点 topic.list.order: 默认只取进行中的, hidden 是没列出的个数。 */
-export async function listTopics(core: Core, room: string, viewer: string, all: boolean): Promise<TopicList> {
-  const raw = withStats(core, core.chats.topics.list(room, all ? undefined : OPEN));
+export async function listTopics(core: Core, room: string, viewer: string, all: boolean, mention?: string): Promise<TopicList> {
+  const raw = withStats(core, core.chats.topics.list(room, all ? undefined : OPEN), mention);
   const { topics } = await orderTopics(core, { room, viewer, all, topics: raw });
   return { topics, hidden: all ? 0 : core.chats.topics.countOther(room, OPEN) };
 }
 
-export function topicPage(core: Core, t: Topic, before: number, limit: number): { topic: Topic; messages: Envelope[] } {
-  return { topic: fresh(core, t), messages: topicMessages(core, t, before, limit) };
+export function topicPage(core: Core, t: Topic, before: number, limit: number, mention?: string): { topic: Topic; messages: Envelope[] } {
+  return { topic: fresh(core, t, mention), messages: topicMessages(core, t, before, limit) };
 }
 
 // 改了就存议题, 记改卡记录, 群流里的卡原地更新
