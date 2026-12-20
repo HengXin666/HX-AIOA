@@ -180,7 +180,8 @@ function Rail({ channel }: { channel: string }) {
     files: <Files key="files" channel={channel} />,
   };
   const slots = railSlots(who);
-  if (who.dm || !who.room) return <div className="flex flex-col divide-y divide-border">{slots.map((s) => slot[s])}</div>;
+  // 只有自己的群 (没有成员数, 老群多是这样) 也有议题, 照样分页签 (#864); 单聊与备忘不分
+  if (who.dm || who.memo) return <div className="flex flex-col divide-y divide-border">{slots.map((s) => slot[s])}</div>;
   const open = topics.openCount(channel);
   const tabs = RAIL_TABS.filter((t) => t.value === "topics" || t.slots.some((x) => slots.includes(x)));
   const cur = tabs.find((t) => t.value === tab) ?? tabs[0]!;

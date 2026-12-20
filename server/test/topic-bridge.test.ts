@@ -49,3 +49,12 @@ test("只读令牌: @ 过它的议题能改卡与关联, 改状态, 结, 开新�
   assert.equal((await g.req("PATCH", `/topics/${other}`, { now: "串门" })).status, 403, "别的议题不行");
   assert.equal((await g.req("POST", "/topics", { room: G, title: "新的" })).status, 403, "不能开新议题");
 });
+
+test("群流议题卡的快照带服务端算的参与者, 不含系统 \"议题\" (#864)", async () => {
+  const { t, id } = await world();
+  await t.post("我来看", { topic: id });
+  await t.api(ownerWho, "PATCH", `/api/v1/chats/${G}/topics/${id}`, { now: "在看" });
+  const snap = t.cards(id).at(-1)!.data.topic!;
+  assert.ok(snap.people?.length, "卡里有参与者");
+  assert.ok(!snap.people!.some((p) => p.id.startsWith("system:")), "不含系统来源");
+});

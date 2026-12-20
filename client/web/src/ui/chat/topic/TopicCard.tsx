@@ -13,10 +13,11 @@ import { topicHref, TOPIC_POINT, topicPeople, topicPeopleCount, topicWhen, WhoSt
  * 切点 ui.chat.topic.card 的 core (#832): 群流里的议题卡 (目标与现在, 参与者, 条数, 进入议题) 与结论卡 (结论, 看过程);
  * 开议题时从群流收进来的消息折在卡底 ("N 条已收进议题, 展开"), 原消息不动。画成 KitAgentCard, 不画气泡。
  */
-export function TopicCard({ m, topic: t, kind, folded }: { m: Message; topic: Topic; kind: "card" | "end"; folded: readonly Message[] }) {
+export function TopicCard({ topic: t, kind, folded }: { m: Message; topic: Topic; kind: "card" | "end"; folded: readonly Message[] }) {
   useTopics();
   const face = topicFace(t, kind);
-  const people = topicPeople(t, [m, ...folded]);
+  // 议题卡这条本身是系统 "议题" 发的, 不算参与者 (#864)
+  const people = topicPeople(t, folded);
   const status = kind === "end" ? (t.status === "open" ? "done" : t.status) : t.status;
   return (
     <div className="w-[26rem] max-w-full" data-point={TOPIC_POINT.card} data-topic={t.id} data-topic-kind={kind}>
