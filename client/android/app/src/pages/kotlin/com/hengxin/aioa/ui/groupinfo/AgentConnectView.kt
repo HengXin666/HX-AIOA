@@ -37,6 +37,7 @@ import com.hengxin.aioa.kit.KitTab
 import com.hengxin.aioa.kit.KitTabs
 import com.hengxin.aioa.kit.KitText
 import com.hengxin.aioa.kit.KitTone
+import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Spinner
 import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.proto.AgentConnect
@@ -165,7 +166,7 @@ fun ConnectSettings(
             else if (o.wrap) KitChips(o.choices, { it.first == on.first() }, { o.text(it) }, { ch -> if (enabled && ch.first != on.first()) onValues(values + (o.id to listOf(ch.first))) }, wrap = true)
             else KitSegment(o.choices, o.choices.first { it.first == on.first() }, { o.text(it) }, { ch -> if (enabled) onValues(values + (o.id to listOf(ch.first))) })
             // 范围选了域, 项目或工作区时下面一句后果 (#723 评审, 同 Web ScopeHint): 本工作区是警告条
-            if (o.id == "scope") AgentConnect.scopeHint(on.firstOrNull(), place)?.let { h -> if (h.warn) KitNotice(h.text, KitTone.Warning) else Text(h.text, c.textSecondary, 12) }
+            if (o.id == "scope") AgentConnect.scopeHint(on.firstOrNull(), place)?.let { h -> if (h.warn) KitNotice(h.text, KitTone.Warning) else Paragraph(h.text, c.textSecondary, 12) }
         }
     }
 }

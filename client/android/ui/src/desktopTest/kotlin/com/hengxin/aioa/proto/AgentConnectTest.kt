@@ -323,7 +323,8 @@ class ConnectProgressTest {
         // 只有定时巡群有任务框 (#779, 同协议 connectTaskOf): 本地与用户触发没有, 接入窗口不画任务框与模板
         assertTrue("connectTaskOf = (r: ConnectRoute): ConnectTaskField | null => (CONNECT_SPECS[r].taskRequired ? POLL_TASK : null)" in ts)
         assertEquals(listOf(null, null, ConnectRoutes.POLL_TASK, ConnectRoutes.POLL_TASK), ConnectRoutes.Route.entries.map { ConnectRoutes.task(it) })
-        assertTrue("k === \"local\" ? CONNECT_USER_NOTE" in protocol("agent-connect.ts"), "协议 connectNoteOf 本地写在群里 @ 它")
+        // 范围选了本议题时写在议题里 @ 它 (#844)
+        assertTrue("const at = topic ? CONNECT_TOPIC_NOTE : CONNECT_USER_NOTE;" in protocol("agent-connect.ts") && "k === \"local\" ? at" in protocol("agent-connect.ts"), "协议 connectNoteOf 本地写在群里 @ 它")
         ConnectRoutes.POLL_TASK.let { t -> assertTrue("{ label: \"${t.label}\", hint: \"${t.hint}\", required: ${t.required} }" in ts, "任务框 ${t.label} 与协议不一致") }
         assertTrue("CONNECT_VIA_LABEL = \"${ConnectRoutes.VIA_LABEL}\"" in ts)
         assertTrue("CONNECT_VIA_TEXT: Readonly<Record<ConnectVia, string>> = { send: \"${ConnectRoutes.VIA_TEXT.getValue("send")}\", copy: \"${ConnectRoutes.VIA_TEXT.getValue("copy")}\" }" in ts)
