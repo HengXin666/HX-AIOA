@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, agentWorkBusy, chatRepo, parseMsgCard, turnFoldBrief, turnFolds, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, agentWorkBusy, chatRepo, parseMsgCard, turnFoldBrief, turnFolds, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Badge } from "@hx/ui/ui/badge";
@@ -343,7 +343,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined, card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
                 const made = bySrc.get(m.seq);
-                const mine = Boolean(me && m.by === me.id);
+                // 工作流 (#819) 以创建者的账号发, 但说话的是工作流, 不算我发的
+                const mine = Boolean(me && m.by === me.id && m.source.type !== FLOW_SOURCE_TYPE);
                 const foldLast = foldOwner.get(m.seq);
                 if (foldLast !== undefined && !unfold.has(foldLast)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
                 const olds = folds.under.get(m.seq);
