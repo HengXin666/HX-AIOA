@@ -8,6 +8,7 @@ import {
   PATH_CHAT_WORKSPACE_AGENT_SESSION,
   PATH_MAPPING,
   canManageProject,
+  hxoaPrimaryRemote,
   hxoaWsKey,
   isHxoaId,
   parseMappingScopeKey,
@@ -35,6 +36,7 @@ import { resetAgentSession, revokeGrant } from "../ctx/grant-points";
 import { ApiFail, json, readJson } from "../http";
 import type { PluginRoute } from "../plugins/sdk/types";
 import { personOf } from "../plugins/who";
+import { refreshScope } from "../repo/points";
 import { readMapped, sessionRead } from "./mapping-status";
 import type { HxoaHub } from "./plugin";
 import { dropPush, ensurePush } from "./push";
@@ -161,7 +163,8 @@ async function set(c: ReqCtx, uid: string): Promise<Response> {
     if (!ws) throw missing(ERR_NO_WS);
     if (!ws.workers) throw bad(ERR_NO_WORKERS);
     const host = conns.find((r) => r.id === b.conn)?.name;
-    return { ...b, name: ws.name, path: ws.path, key: hxoaWsKey(b.conn, ws), ...(host ? { host } : {}) };
+    const remote = hxoaPrimaryRemote(ws.remotes ?? [])?.url;
+    return { ...b, name: ws.name, path: ws.path, key: hxoaWsKey(b.conn, ws), ...(host ? { host } : {}), ...(remote ? { remote } : {}) };
   });
   const old = hub.mappings.get(scope);
   if (old) hub.status.drop(old);
@@ -170,6 +173,7 @@ async function set(c: ReqCtx, uid: string): Promise<Response> {
   // 推送登记失败不影响建映射: 记下状态, 照旧轮询
   for (const conn of new Set(binds.map((b) => b.conn))) await ensurePush(hub, uid, conn, c.url.origin, mapping.created, true);
   if (old) await dropPush(hub, old);
+  await refreshScope(c.core, scope);
   return json({ mapping });
 }
 
@@ -199,6 +203,7 @@ async function clear(c: ReqCtx, uid: string): Promise<Response> {
   if (old) hub.status.drop(old);
   const ok = hub.mappings.clear(scope);
   if (old) await dropPush(hub, old);
+  await refreshScope(c.core, scope);
   return json({ ok });
 }
 

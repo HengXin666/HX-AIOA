@@ -74,6 +74,7 @@ object ProjectsDecode {
             c.str("channel")?.let { PlaceView(it, c.str("domain"), c.optInt(KEY_ORD), c.str("title"), c.str("avatar")) }
         },
         icon = o.str("icon"),
+        repoInherit = Repo.parse(o.optJSONObject("repoInherit")),
     )
 
     private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).ifEmpty { null }

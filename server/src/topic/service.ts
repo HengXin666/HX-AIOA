@@ -6,6 +6,7 @@ import type { Core } from "../core";
 import { ApiFail } from "../http";
 import type { TopicStatRow } from "../store";
 import { textToEventData } from "../legacy";
+import { effectiveRepoUrl } from "../repo/points";
 import { collectAnchor, composeContext, conclusionCard, orderTopics, topicMessages } from "./points";
 
 // 议题的读写 (#830, 设计 docs/design/product/topic.md): 人与外接令牌共用, 权限由两边的入口先判
@@ -151,9 +152,9 @@ export async function closeTopic(core: Core, t: Topic, req: TopicClose, who: Top
   return { ...saved, ...(end.seq ? { conclusion: end.seq } : {}) };
 }
 
-/** 触发包的前文 (切点 agent.context.compose): 触发在本群的议题里时带上议题卡, 群资料有 repo 时带上。 */
+/** 触发包的前文 (切点 agent.context.compose): 触发在本群的议题里时带上议题卡, 群有生效仓库 (本群填的 > 映射继承的, #845) 时带上。 */
 export function packetContext(core: Core, grant: CtxGrant, ev: Envelope, room: string, count: number) {
   const t = ev.topic ? core.chats.topics.get(ev.topic) : null;
-  const repo = core.chats.chat(room)?.repo;
+  const repo = effectiveRepoUrl(core, room);
   return composeContext(core, { grant, room, seq: ev.seq, count, ...(t && t.room === room ? { topic: fresh(core, t) } : {}), ...(repo ? { repo } : {}) });
 }

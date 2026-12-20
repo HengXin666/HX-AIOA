@@ -92,6 +92,12 @@ fun ProjectSettingsPage(chat: ChatModel, id: String, back: () -> Unit) {
             if (renaming) KitInlineEdit(p.name, { name -> ProjectApi.update(context, id, name, p.access).orThrow(); done() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), editing = true, onEditingChange = { renaming = it }, label = "名称", placeholder = "例如 前端")
             else KitRow("名称", status = p.name, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ renaming = true }) else null)
             KitRow("图标", status = if (p.icon == null) "默认" else "自选", lead = { WsFace(p.icon.orEmpty(), p.name, FACE) }, end = if (p.manage) ({ MetaChevron() }) else null, onClick = if (p.manage) ({ picking = true }) else null)
+            // 项目层映射的 hxoa 工作区的 Git 仓库 (#845, 切点 ui.project.repo, 同 Web 项目页头): 只读, 次行写来源, 点了用浏览器打开; 改在下面的工作区映射
+            p.repoInherit?.let { r ->
+                com.hengxin.aioa.kit.Point(com.hengxin.aioa.proto.Repo.POINT_PROJECT) {
+                    KitRow(com.hengxin.aioa.proto.Repo.TITLE, com.hengxin.aioa.proto.Repo.sourceLine(r), status = com.hengxin.aioa.proto.Repo.label(r.url), subLines = 2, lead = { com.hengxin.aioa.kit.GlassGlyph(com.hengxin.aioa.kit.REPO_ICON) }, end = { com.hengxin.aioa.kit.Icon("external-link", com.hengxin.aioa.kit.Aioa.colors.textSecondary, 14.dp) }, onClick = { com.hengxin.aioa.ui.openUrl(context, r.url) })
+                }
+            }
             MenuRow("可见性", accessLabel(p.access), meta = accessHint(p.access), enabled = p.manage) { close ->
                 ProjectAccess.entries.forEach { a ->
                     CheckItem(accessLabel(a), a == p.access, { close(); if (a != p.access) act { ProjectApi.update(context, id, p.name, a) } }, hint = accessHint(a))

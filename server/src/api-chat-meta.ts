@@ -22,6 +22,7 @@ import { CODE_FORBIDDEN, CODE_NOT_FOUND, ERR_BAD_CHANNEL, ERR_DM, ERR_FORBIDDEN,
 import { type Core, ROOM, type ReqCtx, type Route, route } from "./core";
 import { etagged, fail, json, readJson } from "./http";
 import { newChatPlace, placeNewChat } from "./projects/api-places";
+import { refreshChatRepo } from "./repo/points";
 import { memberView, ownerSees, ownerView, roleIn } from "./room-access";
 
 const READ_SCOPE = "events:read";
@@ -167,6 +168,7 @@ async function createChat(c: ReqCtx): Promise<Response> {
   const meta = createGroup(c.core.chats, title);
   if (at) placeNewChat(c, meta.channel, at);
   syncChat(c.core, meta.channel);
+  if (at) await refreshChatRepo(c.core, meta.channel);
   const uid = uidOf(c);
   const chat = c.who.owner || !uid ? ownerView(c.core, meta) : (memberView(c.core, meta.channel, uid) ?? meta);
   return json({ chat });

@@ -174,7 +174,9 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 // 议题 (#833) 与群关联的 Git 项目 (切点 ui.group.repo, 群里议题共用, 群主与管理员就地改)
                 if (!dm && !memo) {
                     GiValue("议题", g.topics.openCount(group).let { if (it > 0) "进行中 $it" else "" }, true) { push(GsPage.Topics) }
-                    com.hengxin.aioa.kit.Point(com.hengxin.aioa.ui.chat.Topics.POINT_REPO) { GiEdit("Git 项目", meta?.repo.orEmpty(), manage, allowEmpty = true, placeholder = "仓库链接, 清空即解除", validate = { r -> if (r.isBlank() || Regex("""^https?://\S+$""").matches(r.trim())) null else "要粘贴 http(s) 链接" }) { dir.setRepo(group, it) } }
+                    // 没填时灰显映射的 hxoa 工作区继承来的仓库, 次行写来源 (#845, 同 Web 群资料)
+                    val inherit = meta?.repoInherit
+                    com.hengxin.aioa.kit.Point(com.hengxin.aioa.ui.chat.Topics.POINT_REPO) { GiEdit("Git 项目", meta?.repo.orEmpty(), manage, allowEmpty = true, placeholder = inherit?.url ?: "仓库链接, 清空即解除", validate = { r -> if (r.isBlank() || Regex("""^https?://\S+$""").matches(r.trim())) null else "要粘贴 http(s) 链接" }, ghost = inherit?.let { com.hengxin.aioa.proto.Repo.label(it.url) }.orEmpty(), sub = if (inherit != null) com.hengxin.aioa.proto.Repo.hint(meta?.repo, inherit) else "", shown = com.hengxin.aioa.proto.Repo::label) { dir.setRepo(group, it) } }
                 }
                 if (!memo && !dm) model.projects.view.collectAsState().value.placeLabel(group)?.let { GiValue("所属项目", it, true, null) }
             }

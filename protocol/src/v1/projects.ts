@@ -1,5 +1,6 @@
 import { MENTION_ALL, DM_PREFIX } from "./chat-ext";
 import type { Priority } from "./constants";
+import type { RepoRef } from "./repo";
 
 // 项目模型 (#259): 工作区 → 项目 → 域 → 群; 权限与提醒判定只在这里写一份, 服务端与两端共用
 export const CREATE_PROJECT_MODES = ["anyone", "approval", "admin", "none"] as const;
@@ -44,6 +45,8 @@ export type Project = {
   created: number;
   ord: number;
   icon?: string;
+  // 项目层映射的 hxoa 工作区的 GitHub 仓库 (#845): 服务端经切点 repo.inherit 算出落库, 只读
+  repoInherit?: RepoRef;
 };
 // 域不能嵌套, 只挂在项目下
 export type Domain = { id: string; project: string; name: string; ord: number; icon?: string };

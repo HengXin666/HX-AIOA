@@ -64,7 +64,7 @@ fun TopicListPage(model: ChatModel, group: String, onBack: () -> Unit, onOpened:
     PageFrame("议题", onBack, sub = meta?.title ?: group, action = PageAction("新议题", "plus") { creating = true }) {
         TopicListView(t.lists[group], error, filter, { filter = it }, rememberNow(), { open(it.id) }, load) { creating = true }
     }
-    if (creating) TopicCreateSheet("新议题", "", meta?.repo, "开议题", { creating = false }) { title, links ->
+    if (creating) TopicCreateSheet("新议题", "", meta?.effectiveRepo?.url, "开议题", { creating = false }) { title, links ->
         val created = t.create(group, Topics.createBody(title, links)).getOrThrow()
         creating = false
         open(created.id)
