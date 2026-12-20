@@ -95,3 +95,12 @@ export function topicOpenerMsg(m: Message, t: Topic | undefined): Message | null
   const w = serverWho(p);
   return { ...m, source: { ...m.source, id: w.id, name: w.name, type: w.uid ? "user" : CTX_SOURCE_TYPE }, ...(w.uid ? { by: w.uid } : {}) };
 }
+
+// 议题内页顶部的议题卡展开还是收起 (#868): 记在本机, 默认收起成一行
+const PIN_KEY = "aioa.topic.pin.open";
+const pinChanged = new Emitter<void>();
+export function setTopicPinOpen(open: boolean): void {
+  localStorage.setItem(PIN_KEY, open ? "1" : "0");
+  pinChanged.emit();
+}
+export const useTopicPinOpen = (): boolean => useSyncExternalStore((fn) => pinChanged.on(fn), () => localStorage.getItem(PIN_KEY) === "1");
