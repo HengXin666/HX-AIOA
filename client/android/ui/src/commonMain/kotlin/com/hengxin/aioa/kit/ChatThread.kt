@@ -170,7 +170,9 @@ fun ChatThread(
                 Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
                     // 未读线与时间分隔横跨整行, 不跟着线程缩进 (#867 评审 r3)
                     if (m.id == unreadLine) UnreadLine()
-                    val shown = if (flat) m.divider else divider
+                    // 线程块中间不插时间分隔, 竖线从块头连到最后一段 (#877 复审, 切点 ui.chat.thread.multi)
+                    val inBlock = threaded && i > 0 && inThread(msgs[i - 1])
+                    val shown = (if (flat) m.divider else divider).takeUnless { inBlock }
                     if (!shown.isNullOrEmpty()) TimeDivider(shown)
                     Column(if (threaded) Modifier.threadRail(Aioa.colors.border) else Modifier) {
                     // 同一块里换回复人时留空, 空白在竖线里面, 线不断 (#877 盲审, 切点 ui.chat.thread.multi)
