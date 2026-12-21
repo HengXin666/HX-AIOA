@@ -181,6 +181,11 @@ export class BgmService {
     return this.cached(`d:${id}`, "", TTL.detail, () => this.bgm.subject(id));
   }
 
+  /** 角色与声优 (#960): 公开, 按条目缓存 1 天 (与详情同)。 */
+  cast(id: number) {
+    return this.cached(`r:${id}`, "", TTL.detail, () => this.bgm.characters(id));
+  }
+
   /** 我对这部番的收藏, 按账号缓存 5 分钟 (与在看列表同); 没连接是 null。 */
   async mine(u: string, subject: number): Promise<BgmReply<BgmMine>> {
     if (!this.store.link(u)) return { data: null, at: this.env.now() };
