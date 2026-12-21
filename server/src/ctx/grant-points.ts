@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxAgentPlaced, type CtxAgentPatchReq, type CtxGatewayAgent, type CtxRegisterReq, type CtxScope, type CtxAgentGroup, type CtxHandoff, type CtxHandoffPatch, type HandoffCause, type CloudQuotaMeter, type QuotaCause, type QuotaCandidate, type KbHit, type KbSourceInfo } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -145,6 +145,9 @@ export type GrantPoints = {
   "agent.register.notice": { in: { parent: CtxGrant; child: CtxGrant; group: CtxAgentGroup; room: string }; out: { text?: string; skip?: boolean } };
   "agent.handoff.save": { in: { grant: CtxGrant; patch: CtxHandoffPatch; now: number }; out: { handoff: CtxHandoff } };
   "agent.handoff.inject": { in: { grant: CtxGrant; handoff?: CtxHandoff; cause: HandoffCause }; out: { text: string } };
+  // 工作区知识库 (#953): 来源列表与检索, core 在 ctx/kb.ts; rooms 是过了 agent.read.guard 后这把令牌能读的群
+  "ws.knowledge.sources": { in: { grant: CtxGrant }; out: { sources: KbSourceInfo[] } };
+  "ws.knowledge.search": { in: { grant: CtxGrant; q: string; sources: string[]; rooms: string[]; limit: number }; out: { hits: KbHit[] } };
   // 额度预警与同组切换 (#894, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/quota-watch.ts): low 每次越过 threshold 调一次; switch 用完或回合失败时调, to 是接手的令牌 id
   "agent.quota.low": { in: { grant: CtxGrant; room: string; meter: CloudQuotaMeter; percent: number; threshold: number }; out: { text?: string; skip?: boolean } };
   "agent.quota.switch": { in: { grant: CtxGrant; room: string; cause: QuotaCause; task: string; candidates: QuotaCandidate[] }; out: { to?: string; text?: string; skip?: boolean } };
@@ -379,6 +382,10 @@ export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<ty
 export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch" | "ctx.dispatch.bridge" | "ctx.dispatch.place" | "ctx.dispatch.unplace";
 /** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
 export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
+
+export type KbPoint = "ws.knowledge.sources" | "ws.knowledge.search";
+/** 工作区知识库 (#953): core 见 ctx/kb.ts, 插件可加来源, 加命中, 重排或短路。 */
+export const kbPoint = <P extends KbPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
 
 export type RegisterPoint = "agent.register.allow" | "agent.register.group" | "agent.register.notice" | "agent.handoff.save" | "agent.handoff.inject";
 /** 自助接入与交接包 (#877): core 见 ctx/register.ts, 插件可收紧, 改分组或改写注入的交接包。 */

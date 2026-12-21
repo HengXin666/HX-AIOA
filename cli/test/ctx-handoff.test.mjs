@@ -59,3 +59,26 @@ test("ctx handoff: 空包有提示; set 只发给了的段; 再看按段列出",
     await srv.close();
   }
 });
+
+test("ctx kb (#953): 问句与来源进查询串, 命中按 [kb:来源:引用] 打出, 没命中直说", async () => {
+  let reply = { q: "网关 超时", hits: [{ source: "topic", ref: "12", title: "桥接 502", snippet: "新桥接超时 网关 60 秒", at: 1, score: 3 }], sources: [] };
+  const srv = await fakeServer((r) => {
+    if (r.path === `${CTX}/me`) return { json: ME };
+    if (r.path === `${CTX}/kb`) return { json: reply };
+    return undefined;
+  });
+  const dir = home();
+  try {
+    assert.equal((await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_reg"])).code, 0);
+    const hit = await run(dir, srv.base, ["ctx", "kb", "网关", "超时", "--source", "topic", "--limit", "3"]);
+    assert.equal(hit.code, 0, hit.stderr);
+    const req = srv.reqs.find((x) => x.path === `${CTX}/kb`);
+    assert.deepEqual([req.query.q, req.query.source, req.query.limit], ["网关 超时", "topic", "3"]);
+    assert.match(hit.stdout, /\[kb:topic:12\] 桥接 502\n {2}新桥接超时 网关 60 秒/);
+    reply = { q: "无", hits: [], sources: [] };
+    assert.match((await run(dir, srv.base, ["ctx", "kb", "无"])).stdout, /没查到 "无"/);
+    assert.equal((await run(dir, srv.base, ["ctx", "kb"])).code, 1);
+  } finally {
+    await srv.close();
+  }
+});

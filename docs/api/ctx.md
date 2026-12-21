@@ -199,6 +199,10 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 这把令牌能用的工作区, 结果 `AgentWsList {workspaces, order, granted}` (`protocol/src/v1/plugin-hxoa-pick.ts`), 由切点 `agent.workspaces` 给 (core 空, hxoa 插件填, 见 `docs/api/hxoa.md`): 范围按 群 > 域 > 项目 解析到的映射绑定, 同一 git 远端的工作区跨机器合成一项 (`key` 是归一后的远端, 没有远端时 `local:<接入>/<工作区>`), `pick` 是按全局机器顺序在线的第一台 (都离线给第一台, `online: false`), `candidates` 是全部机器; `granted` 为真 (接入时开了工作区, 看授权上的 `workspace` 标记) 才有 `login` (`HXOA_PROFILE=<profile> hxoa --base .. --login ..`, 挑中机器上没有它的连接令牌就当场建一把); `prompt=<profile>` 只给那一项带上那台 hxoad 生成的连接提示词。主人撤掉绑定后再查就没有, 那几把连接令牌同时收回。命令行 `hxaioa workspaces`。
 
+### `GET /api/v1/ctx/kb?q=&source=&limit=` (工作区知识库, #953)
+
+`q` 必填 (最多 200 字, 按空白切词, 每个词都要出现, 不分大小写); `source` 逗号分隔, 不给是全部可用来源, 给了没有的 400; `limit` 默认 8 最多 20。结果 `CtxKbResult {q, hits, sources}` (`protocol/src/v1/kb.ts`), 每条 `KbHit {source, ref, title, snippet, at, score, room?}`, 引用写法 `[kb:<source>:<ref>]` (`kbCite`)。先过切点 `ws.knowledge.sources` (core: 内置 `topic` 议题, `handoff` 交接包) 再过 `ws.knowledge.search` (入参带 `rooms` = 过了 `agent.read.guard` 后能读的群; core: 这些群里的议题 (含已结) 匹配标题, 目标, 现状, 经过, 结论, 议题范围令牌 (#844) 只看它的议题; 自己的交接包匹配 关键结论 与 长期记忆 两段; 分数高与新的在前)。不建表, 每次 0 行写; 摘录最多 300 字, 全文用原通道读 (`ctx topic`, `ctx handoff`)。命令行 `hxaioa ctx kb "<问句>" [--source ..] [--limit n]`。设计与后续片 (机器侧 `repo` / `pr`, 群精选, 引用画链接) 见 [docs/design/workspace-knowledge.md](../design/workspace-knowledge.md)。
+
 ### `GET /api/v1/ctx/file/{id}`
 
 预留, 未实现 (404)。
