@@ -68,6 +68,10 @@ fun CtxBotManageView(
     onAvatar: (suspend (KitPicked) -> Unit)? = null,
     onUnface: (() -> Unit)? = null,
     onReset: () -> Unit = {},
+    // 权限编辑与变更记录 (#882): 只有颁发人才传, 为 null 不出这一段
+    perms: CtxPermsData? = null,
+    onPermToggle: (String) -> Unit = {},
+    onPermSave: () -> Unit = {},
 ) {
     val nameOf = { t: CtxGrantTarget ->
         data.targets.firstOrNull { it.target.gateway == t.gateway && it.target.agentId == t.agentId }
@@ -100,6 +104,7 @@ fun CtxBotManageView(
                 if (data.cloud) FeedReplyRow(data.feed, !busy, onFeed)
                 if (data.canReset) KitRow(AgentKinds.BRIDGE_RESET, AgentKinds.BRIDGE_RESET_SUB, subLines = 2, end = { HxButton(AgentKinds.BRIDGE_RESET, onClick = onReset, variant = HxButtonVariant.Secondary, size = HxButtonSize.Sm, enabled = !busy) })
             }
+            perms?.let { CtxPermsSection(it, busy, onPermToggle, onPermSave) }
             if (err.isNotEmpty()) KitNotice(err, KitTone.Danger)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 onUnface?.let { HxButton(AVATAR_RESET, onClick = it, variant = HxButtonVariant.Secondary, enabled = !busy) }

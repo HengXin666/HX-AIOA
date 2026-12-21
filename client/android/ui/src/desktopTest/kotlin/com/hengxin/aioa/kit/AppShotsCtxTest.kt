@@ -24,6 +24,8 @@ import com.hengxin.aioa.ui.groupinfo.AgentConnectView
 import com.hengxin.aioa.ui.groupinfo.ConnectView
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageData
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
+import com.hengxin.aioa.ui.groupinfo.CtxPermsData
+import com.hengxin.aioa.proto.PermsLogRow
 import com.hengxin.aioa.ui.groupinfo.FeedReplyRow
 import com.hengxin.aioa.proto.ConnectAgent
 import com.hengxin.aioa.proto.ConnectGrantState
@@ -159,6 +161,19 @@ private fun PollFeedSection(on: Boolean) = androidx.compose.foundation.layout.Co
 }
 
 private const val POLL_FEED_H = 420
+// #882: 权限编辑 (本地 Agent 允许集五项, 勾了读 / 被 @ / 发, 改成去掉发消息未保存) 与变更记录
+private const val PERMS_H = 1250
+private const val PERMS_AT = 1_766_300_000_000L
+private val PERMS = CtxPermsData(
+    allowed = listOf("read", "listen", "send", "dispatch", "register"),
+    picked = listOf("read", "listen"),
+    saved = listOf("read", "listen", "send"),
+    log = listOf(
+        PermsLogRow("恒心", PERMS_AT, listOf("read", "listen"), listOf("read", "listen", "send")),
+        PermsLogRow("恒心", PERMS_AT + 3_600_000, listOf("read", "listen", "send", "dispatch"), listOf("read", "listen", "send")),
+    ),
+    logOpen = true,
+)
 private val BOT_MANAGE = CtxBotManageData("恒心的 Hark", "云 Agent · 用户触发", "恒心", true, TARGETS, TARGETS[0].target, true)
 
 /** 点复制 (#549): copy 拿到复制框的位置, FeedbackShotTest 点它。 */
@@ -266,6 +281,10 @@ class AppShotsCtxTest {
     @Test fun 定时巡群信息流开关关() = shot("41-poll-feed-off", h = POLL_FEED_H) { PollFeedSection(false) }
     @Test fun 定时巡群信息流开关浅色() = shot("41-poll-feed-on", dark = false, h = POLL_FEED_H) { PollFeedSection(true) }
     @Test fun 群资料Agent管理浅色() = shot("41-ctx-bot-manage", dark = false) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), onAvatar = {}) }
+    @Test fun 群资料Agent管理权限() = shot("41-ctx-bot-manage-perms", h = PERMS_H) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS) }
+    @Test fun 群资料Agent管理权限浅色() = shot("41-ctx-bot-manage-perms", dark = false, h = PERMS_H) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS) }
+    @Test fun 群资料Agent管理权限全取消() = shot("41-ctx-bot-manage-perms-empty", h = PERMS_H) { CtxBotManageView(BOT_MANAGE, onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS.copy(picked = emptyList(), log = emptyList())) }
+    @Test fun 群资料Agent管理权限保存失败() = shot("41-ctx-bot-manage-perms-400", h = PERMS_H) { CtxBotManageView(BOT_MANAGE, err = "这个 Agent 不能有这些权限", onClose = {}, onPick = {}, onFlip = {}, face = Face.Agent(AgentBrand.HARK), perms = PERMS) }
     @Test fun 群资料改目标确认() = shot("41-ctx-bot-manage-confirm") { Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { KitConfirmPreview("重置 恒心的 Hark 的会话?", "改目标会重置它的会话; 旧对话保留, 不再继续。", "重置", true) } }
     @Test fun 接入名称为空() = shot("41-agent-connect-noname") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = " ")) }
     @Test fun 接入名称与群里重名() = shot("41-agent-connect-taken") { AgentConnectView(ConnectView(featured = FEATURED, product = CloudProduct.HARK, name = "hark ", taken = listOf("Hark", "早报"))) }

@@ -1,15 +1,16 @@
-import { BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type TopicAgentRelease } from "@hx-aioa/protocol";
+import { BRIDGE_RESET, BRIDGE_RESET_DESC, BRIDGE_RESET_DONE, BRIDGE_RESET_SUB, bridgeResetTitle, CTX_ARCHIVE, CTX_ARCHIVE_SUB, CTX_FEED, CTX_FEED_SUB, CTX_MENTION_PREFIX, kindTitle, type ConnectTarget, type CtxChatBot, type CtxGrant, type CtxGrantTarget, type CtxPerm, type TopicAgentRelease } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@hx/ui/ui/dropdown-menu";
 import { Switch } from "@hx/ui/ui/switch";
 import { useEffect, useState } from "react";
 import { caGateways, caQuota, caWorkspace } from "../../../core/cloud-agent";
-import { ctx } from "../../../core/ctx";
+import { ctx, useCtxGrants } from "../../../core/ctx";
+import { turnTime } from "../MsgCard";
 import { RELEASE_HINT, RELEASE_LABEL } from "../topic/CloseAgents";
-import { KIT_ENTITY_FACE, KitAvatarEdit, KitConfirm, KitEntityHead, KitOverlay, KitRow, KitRowGroup, kitToast } from "../../kit";
+import { KIT_ENTITY_FACE, KitAvatarEdit, KitChips, KitConfirm, KitEntityHead, KitNotice, KitOverlay, KitRow, KitRowGroup, KitSection, kitToast } from "../../kit";
 import { saveFace } from "../../../core/face-save";
 import { agentKitFace } from "../AgentFace";
-import { archiveOn, feedOn, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
+import { archiveOn, feedOn, permChoicesOf, permsError, permsLogRows, permsOrder, PERMS_LOG_EMPTY, PERMS_SAVED, samePermSet, SWITCH_ON, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetQuota, targetValueOf, type TargetNames } from "./model";
 
 // 群资料与服务端同一个接口 (#641): 网关与 Agent 一次读完就复用, 读不到返回空表由弹层写 id
 type Targets = { names: TargetNames; options: ConnectTarget[] };
@@ -57,6 +58,7 @@ export function useTargetNames(enabled = true): TargetNames {
 /** 群资料里我接入的 Agent 的管理弹层 (#641): 接的账号可改 (改目标视为重置会话), 回复归档与回复按信息流展示 (#710) 两个开关乐观更新, 失败回滚。 */
 export function BotManage({ channel, bot, onClose }: { channel: string; bot: CtxChatBot; onClose: () => void }) {
   const { names, options } = useTargets();
+  const grant = useCtxGrants()?.find((g) => `${CTX_MENTION_PREFIX}${g.id}` === bot.id);
   const [target, setTarget] = useState<CtxGrantTarget | undefined>(bot.target);
   const [ask, setAsk] = useState<CtxGrantTarget | null | undefined>(undefined);
   const [on, setOn] = useState(archiveOn(bot));
@@ -202,6 +204,7 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
           />
         )}
       </KitRowGroup>
+      {grant && <BotPerms grant={grant} issuer={bot.issuer} />}
     </KitOverlay>
     <KitConfirm
       open={resetting}
@@ -229,6 +232,58 @@ export function BotManage({ channel, bot, onClose }: { channel: string; bot: Ctx
         apply(next);
       }}
     />
+    </>
+  );
+}
+
+/** 权限编辑与变更记录 (#882): 只有颁发人看得到 (令牌在自己的颁发列表里); 勾选按种类允许集, 空的不让存, 服务端拒收的原因原样写在下面。 */
+function BotPerms({ grant, issuer }: { grant: CtxGrant; issuer: CtxChatBot["issuer"] }) {
+  const [draft, setDraft] = useState<CtxPerm[]>(grant.perms);
+  const [fail, setFail] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    setDraft(grant.perms);
+    setFail(null);
+  }, [grant.perms]);
+  const invalid = permsError(grant.kind, draft);
+  const dirty = !samePermSet(draft, grant.perms);
+  const save = async () => {
+    setSaving(true);
+    setFail(null);
+    try {
+      await ctx.patchGrant(grant.id, { perms: permsOrder(draft) });
+      kitToast.success(PERMS_SAVED);
+    } catch (e) {
+      setFail(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const now = Date.now();
+  const rows = permsLogRows(grant.permsLog ?? [], { [issuer.id]: issuer.name });
+  return (
+    <>
+      <KitSection title="权限" summary="只能在这种 Agent 能拿的范围里勾; 密钥不换, 它下一次请求起按新权限">
+        <KitChips label="权限" multiple wrap options={permChoicesOf(grant.kind)} value={draft} onChange={(v) => (setDraft(v), setFail(null))} />
+        {(invalid ?? fail) && <KitNotice tone="danger">{invalid ?? fail}</KitNotice>}
+        <span className="flex gap-1.5">
+          <Button type="button" size="sm" disabled={!dirty || !!invalid || saving} onClick={() => void save()} data-perms-save="">
+            {saving ? "保存中" : "保存权限"}
+          </Button>
+          {dirty && (
+            <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => (setDraft(grant.perms), setFail(null))}>
+              还原
+            </Button>
+          )}
+        </span>
+      </KitSection>
+      <KitSection title="权限变更记录">
+        <KitRowGroup empty={PERMS_LOG_EMPTY}>
+          {rows.map((r) => (
+            <KitRow key={r.key} size="sm" lines={2} title={`${r.from} → ${r.to}`} sub={`${r.who} · ${turnTime(r.at, now)}`} />
+          ))}
+        </KitRowGroup>
+      </KitSection>
     </>
   );
 }

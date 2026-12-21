@@ -474,7 +474,8 @@
     "server/src/bgm/client.ts": "hengxin666.bgm.fetch",
     "server/src/bgm/store.ts": "hengxin666.bgm.link",
     "server/src/bgm/service.ts": "hengxin666.bgm.read",
-    "server/src/bgm/plugin.ts": "hengxin666.bgm.read"
+    "server/src/bgm/plugin.ts": "hengxin666.bgm.read",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms"
   },
   "raise": {
     "AGENT_KINDS": {
