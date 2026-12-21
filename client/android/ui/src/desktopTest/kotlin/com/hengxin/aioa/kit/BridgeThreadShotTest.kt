@@ -132,11 +132,12 @@ class BridgeThreadShotTest {
     }
 
     // 收起: 根与林的补充都在原位, Grok 的框在它首条回复的位置, 写 "展开前面 1 条" 露最新一条
+    // 框里回复带引用块 (不在根正下方了): 补充在原位 + Grok 最新一条的引用里各一次; Grok 第一条收起, 只剩补充里的引用
     @Test fun 收起() = shot(true, "10-thread-fold", {
         onNodeWithText("@Grok 帮我看下内联对话为什么不折叠").assertExists()
-        onNodeWithText("@Grok 顺便把回复者的头像也带上").assertExists()
+        onAllNodesWithText("@Grok 顺便把回复者的头像也带上").assertCountEquals(2)
         onNodeWithText("展开前面 1 条").assertExists()
-        onAllNodesWithText("看了: 整轮回复被合成了一条, 卡片也没有分段。").assertCountEquals(0)
+        onAllNodesWithText("看了: 整轮回复被合成了一条, 卡片也没有分段。").assertCountEquals(1)
     }) { ThreadRoom(ONE) }
 
     // 展开 + 在串里一条上长按: 菜单与群流一样 (复制, 回复, 撤回...)
@@ -145,9 +146,9 @@ class BridgeThreadShotTest {
         onNodeWithText("撤回").assertExists()
     }) { ThreadRoom(ONE, setOf(ThreadMulti.key(3)), menu = "m6") }
 
-    // 一条 @ 两个 Agent: 根只出现一次; 各 Agent 的框在各自首条回复的位置 (#904), Grok 两条收起露最新, Codex 一条照常
+    // 一条 @ 两个 Agent: 根在原位只画一次 (另一次是 Codex 回复的引用块); 各 Agent 的框在各自首条回复的位置 (#904), Grok 两条收起露最新, Codex 一条照常
     @Test fun 多艾特() = shot(true, "10-thread-multi", {
-        onAllNodesWithText("@Grok @Codex 帮看下 #661 的截图哪里不对").assertCountEquals(1)
+        onAllNodesWithText("@Grok @Codex 帮看下 #661 的截图哪里不对").assertCountEquals(2)
         onNodeWithText("展开前面 1 条").assertExists()
         onNodeWithText("输入栏底色发灰, 占位字也淡。").assertExists()
         onAllNodesWithText("配色对比度不够, 次要文字看不清。").assertCountEquals(0)
