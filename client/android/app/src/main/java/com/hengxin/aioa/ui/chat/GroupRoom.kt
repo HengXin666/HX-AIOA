@@ -228,6 +228,8 @@ internal class GroupRoom(val room: ChatRoomState) {
         // 外接令牌的 Agent 改名后旧消息也按在读名单的名字 (#757, 同 Web Conversation)
         val name = look.owners[m.sid]?.name?.takeIf { com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid) } ?: Names.of(m)
         if (m.deleted != null) return ChatMsg(id, SYSTEM, "${if (m.mine) "你" else name} 撤回了一条消息", hhmm(m.ts), divider = divider, notice = true)
+        // 系统提示行 (#894 额度预警与同组切换): 同撤回那行
+        if (m.systemLine) return ChatMsg(id, SYSTEM, m.text, hhmm(m.ts), divider = divider, notice = true)
         val sid = m.sid ?: m.src
         // 外接令牌的 Agent (#266 #399 #534): 来源 ctx:<id>, 名字用服务端给的 (带颁发者), 身份标按种类 "本地 Agent · 谁 接入" / "云 Agent · 谁 接入"; 种类先看消息上盖的 (#586), 再查在读列表, 认不出写 Agent
         val ext = com.hengxin.aioa.proto.Ctx.isCtxSource(m.sid)

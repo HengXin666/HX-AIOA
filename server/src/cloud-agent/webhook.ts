@@ -3,6 +3,7 @@ import { hmac, safeEqual } from "../auth";
 import type { Core } from "../core";
 import { ApiFail, json } from "../http";
 import { replyArchive } from "../ctx/grant-points";
+import { quotaFailed } from "../ctx/quota-watch";
 import { pluginOff } from "../plugins/sdk/gate";
 import { nudgeBridge, sessionLive, watchBridge } from "./bridge-watch";
 import { bareId, listId, turnParts, turnReplies, watchCursor } from "./render";
@@ -122,6 +123,8 @@ export async function bridge(svc: CloudAgentService, hub: CloudAgentHub, core: C
   const final = body.final === true;
   try {
     const hit = await core.ctx.bridged(gateway, sent.message_id, first.parts, ok, ok ? "" : str(body.error) || status);
+    // 回合失败像额度用完 (#894): 交接包存好, 同组有备用就交给它
+    if (hit && !ok) await quotaFailed(core, row, str(body.error) || status).catch((e: unknown) => console.warn("额度切换失败:", e));
     if (!hit || !ok || !core.ctx.bridgeLive(gateway, sent.message_id)) return hit;
     if (watch && final && !first.media.length) await core.ctx.bridgeEnd(gateway, sent.message_id);
     else if (watch) await watchBridge(hub.bridges!, hub.ctx!, { uid: svc.uid, gateway, mid: sent.message_id, agentId: str(body.botId) || sent.agent_id, ...(at.accountId && at.projectId ? { accountId: at.accountId, projectId: at.projectId } : {}), cur: first.cur, seen: Date.now(), ...(first.media.length ? { media: first.media } : {}), ...(push ? { push } : {}), ...(final ? { done: true } : {}) });

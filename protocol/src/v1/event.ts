@@ -66,6 +66,8 @@ export type EventData = {
   flow?: FlowMark;
   // 群流里的议题卡与结论消息 (#830, topic.ts): 只由服务端填写, 卡随议题改动同 id 重发
   topic?: Topic;
+  // 系统提示行 (#894, 额度预警与同组切换): 两端画成居中灰字一行 (同 "撤回了一条消息"), 不画头像与气泡; 只由服务端填写
+  systemLine?: true;
 };
 // confirm (#819): 等我确认节点在群里那张卡, 放行后同 id 重发换状态
 export type FlowMark = { run: string; node: string; fresh?: boolean; confirm?: FlowConfirm };

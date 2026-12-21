@@ -53,6 +53,7 @@ import { type Handler, type ReqCtx, ROOM, type Route, route } from "../core";
 import { ApiFail, clampInt, fail, json, pathParam, readJson } from "../http";
 import { personOf } from "../plugins/who";
 import type { PluginContext } from "../plugins/sdk/types";
+import { quotaSeen } from "../ctx/quota-watch";
 import { accountProxy, accountQuota, createProject, deleteProject, listAccounts, patchAccount, rotateProxy, stopProject, watchAccount } from "./account-ops";
 import type { CloudAgentService, MessageScope } from "./service";
 import { proxyMedia } from "./media";
@@ -161,7 +162,11 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   }),
   r(GET, PATH_CLOUD_AGENT_ACCOUNT_QUOTA, async (c) => {
     const id = gw(c);
-    return json(await accountQuota(svcOf(c), id, ref(c, 1, "accountId")));
+    const svc = svcOf(c);
+    const q = await accountQuota(svc, id, ref(c, 1, "accountId"));
+    // 读数顺带判额度预警与同组切换 (#894), 不等它
+    void quotaSeen(c.core, svc.uid, id, [q]).catch(() => undefined);
+    return json(q);
   }),
   r(GET, PATH_CLOUD_AGENT_ACCOUNT_PROXY, async (c) => {
     const id = gw(c);
@@ -219,7 +224,12 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
     const id = gw(c);
     return json(await svcOf(c).updateWorkspace(id, await body(c, parseCloudAgentWorkspacePatch)));
   }),
-  r(GET, PATH_CLOUD_AGENT_QUOTA, async (c) => json(await svcOf(c).quota(gw(c)))),
+  r(GET, PATH_CLOUD_AGENT_QUOTA, async (c) => {
+    const svc = svcOf(c);
+    const report = await svc.quota(gw(c));
+    void quotaSeen(c.core, svc.uid, gw(c), report.accounts).catch(() => undefined);
+    return json(report);
+  }),
   r(GET, PATH_CLOUD_AGENT_AGENTS, async (c) => json({ agents: (await svcOf(c).workspace(gw(c))).agents })),
   r(GET, PATH_CLOUD_AGENT_AGENT, async (c) => {
     const id = gw(c);

@@ -462,7 +462,9 @@
     "protocol/src/v1/agent-line.ts": "ui.chat.agents.line",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentLine.kt": "ui.chat.agents.line",
     "protocol/src/v1/thread-multi.ts": "ui.chat.thread.multi",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThreadMulti.kt": "ui.chat.thread.multi"
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThreadMulti.kt": "ui.chat.thread.multi",
+    "protocol/src/v1/agent-quota.ts": "agent.quota.switch",
+    "server/src/ctx/quota-watch.ts": "agent.quota.switch"
   },
   "raise": {
     "AGENT_KINDS": {
