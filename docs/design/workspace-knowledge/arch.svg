@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 0 960 520" font-family="PingFang SC, Noto Sans CJK SC, sans-serif" font-size="14">
+  <rect width="960" height="520" fill="#ffffff"/>
+  <text x="24" y="34" font-size="20" font-weight="bold" fill="#111">工作区知识库: 来源, 索引, 检索切点, 权限, 引用</text>
+  <defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+  <!-- sources -->
+  <rect x="24" y="60" width="270" height="420" rx="10" fill="#f4f6fb" stroke="#9aa7c7"/>
+  <text x="40" y="86" font-weight="bold" fill="#223">知识来源 (只收明确沉淀的)</text>
+  <text x="40" y="116" fill="#333">机器侧 (hxoad, 按远端键)</text>
+  <text x="52" y="140" fill="#555">· 仓库文档: AGENTS.md, docs/</text>
+  <text x="52" y="162" fill="#555">· 已合入 PR 的更新说明 / 功能阐述</text>
+  <text x="40" y="198" fill="#333">AIOA 侧 (已有记录, 不复制)</text>
+  <text x="52" y="222" fill="#555">· 议题结论 (topic conclusion)</text>
+  <text x="52" y="244" fill="#555">· 交接包结论 / 记忆 (handoff)</text>
+  <text x="52" y="266" fill="#555">· 群精选消息</text>
+  <text x="40" y="302" fill="#333">插件 (切点 ws.knowledge.sources)</text>
+  <text x="52" y="326" fill="#555">· 如 wiki 同步, 外部文档</text>
+  <text x="40" y="372" fill="#a33">不收: 全量聊天, 未合入草稿,</text>
+  <text x="40" y="394" fill="#a33">令牌与密钥, 别人的私聊</text>
+  <!-- index -->
+  <rect x="340" y="60" width="270" height="200" rx="10" fill="#f3faf4" stroke="#8cbf95"/>
+  <text x="356" y="86" font-weight="bold" fill="#223">索引 (推荐方案)</text>
+  <text x="356" y="114" fill="#555">机器侧: hxoad 本机 SQLite FTS5</text>
+  <text x="356" y="136" fill="#555">(trigram 分词, 按 git 提交增量)</text>
+  <text x="356" y="166" fill="#555">AIOA 侧: 不建新表, 现查</text>
+  <text x="356" y="188" fill="#555">已有记录 (每次检索 0 行写)</text>
+  <text x="356" y="222" fill="#555">向量检索: 以后经切点换, 本期不做</text>
+  <!-- point -->
+  <rect x="340" y="290" width="270" height="190" rx="10" fill="#fff7ec" stroke="#d6a560"/>
+  <text x="356" y="316" font-weight="bold" fill="#223">检索切点 ws.knowledge.search</text>
+  <text x="356" y="344" fill="#555">入: 令牌, 问句, 远端键?, 条数</text>
+  <text x="356" y="366" fill="#555">出: 命中 [来源, 引用 id, 标题,</text>
+  <text x="356" y="388" fill="#555">     摘录, 时间, 版本]</text>
+  <text x="356" y="418" fill="#555">core: 按可用工作区与范围扇出</text>
+  <text x="356" y="440" fill="#555">插件: 加来源, 重排, 短路</text>
+  <!-- perms + agent -->
+  <rect x="656" y="60" width="280" height="200" rx="10" fill="#f8f2fb" stroke="#b58cc7"/>
+  <text x="672" y="86" font-weight="bold" fill="#223">权限隔离 (不建第三套令牌)</text>
+  <text x="672" y="114" fill="#555">机器侧 = agent.workspaces 给的</text>
+  <text x="672" y="136" fill="#555">可用工作区 (映射 ∪ 直授)</text>
+  <text x="672" y="166" fill="#555">AIOA 侧 = 外接令牌 CtxScope</text>
+  <text x="672" y="188" fill="#555">+ agent.read.guard (同 ctx read)</text>
+  <text x="672" y="218" fill="#555">吊销令牌 = 当场看不到</text>
+  <rect x="656" y="290" width="280" height="190" rx="10" fill="#eef7fb" stroke="#7fb3cc"/>
+  <text x="672" y="316" font-weight="bold" fill="#223">Agent 怎么引用</text>
+  <text x="672" y="344" fill="#555">hxaioa kb search "问句"</text>
+  <text x="672" y="366" fill="#555">回复里写引用: [kb:issue:899]</text>
+  <text x="672" y="388" fill="#555">[kb:topic:7049] [kb:repo:路径@sha]</text>
+  <text x="672" y="418" fill="#555">两端把引用画成可点的链接</text>
+  <text x="672" y="440" fill="#555">拿不准就引用, 不复述大段</text>
+  <line x1="294" y1="150" x2="338" y2="150" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="475" y1="260" x2="475" y2="288" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="654" y1="160" x2="612" y2="360" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="612" y1="390" x2="654" y2="390" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="294" y1="240" x2="338" y2="340" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="24" y="506" font-size="12" fill="#777">工作区知识库设计 · 只做设计, 口径待拍板见 docs/design/workspace-knowledge.md 第 8 节</text>
+</svg>
