@@ -265,6 +265,13 @@ export const PROMPT_DEFS = [
     ],
   },
   {
+    id: "agent-connect-nudge",
+    title: "云 Agent 桥接调度: 接入劝导",
+    group: BOT,
+    reader: "桥接调度 (#893) 送达接入说明后它还没报到 (没用令牌登录过) 时, 调度方再次调度同一个 Agent, 服务端在同一接入对话里追发这一条 (有次数与间隔上限, 不进群消息与桥接转发): 只是读群, 别的都不用它做, 凭证服务端已经接好, 登录一次读群并确认",
+    vars: [NAME, v("roomId", "要它读的群 id", "1001")],
+  },
+  {
     id: "agent-handoff",
     title: "云 Agent: 接入语里的交接包",
     group: BOT,

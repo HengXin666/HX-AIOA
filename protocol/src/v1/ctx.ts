@@ -99,6 +99,8 @@ export type CtxGrant = {
   opened?: number;
   // 接入说明经网关送到所选账号对话的时间 (#653); 接入进度第 2 步的依据
   delivered?: number;
+  // 接入劝导 (#893): 桥接调度送达后还没报到, 重复调度时在同一对话追发的次数与最近一次时间
+  nudged?: { n: number; at: number };
   // 接入时选的网关账号 (#640): 派活发到这里, 有它就走网关; null 表示管理里清掉 (自动同名匹配)
   target?: CtxGrantTarget | null;
   // 网关回复是否转进群归档 (#641): 没存按开, 显式 false 才不转
@@ -204,7 +206,10 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 export type CtxAgents = { agents: CtxGatewayAgent[]; groups?: Array<{ gateway: string; id: string; name: string; count: number }>; errors?: Array<{ gateway: string; error: string }> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
 export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name?: string; workspace?: boolean };
-export type CtxDispatchBridged = { grant: CtxGrant; delivered: true };
+export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number };
+// 接入劝导上限 (#893): 每把令牌最多追发几次, 两次之间至少隔多久; 用尽后调度报错让调度方换账号
+export const CTX_NUDGE_MAX = 3;
+export const CTX_NUDGE_GAP_MS = 120_000;
 export type CtxDispatchReq = { gateway: string; agentId: string; text: string; projectId?: string; fresh?: boolean; title?: string; cid?: string };
 export type CtxDispatched = { messageId: string; gateway: string; agentId: string; accountId?: string; projectId?: string };
 // 取回复: pending 为真时还在生成或还没回; status 是网关回调记下的完成情况

@@ -174,3 +174,25 @@ test("桥接调度: 形状与权限", async () => {
   assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1", room: "1", topic: -1 }), 400, "topic 不对");
   assert.equal(await call(t.grant(["read", "send"]), { gateway: t.mine, agentId: "bot1", room: "1" }), 403, "没有 dispatch");
 });
+
+// #893 接入劝导: 之前调度送达但没报到的, 再调度不铸新令牌, 在同一对话追发只读劝导; 间隔内不重发, 用尽 409
+test("桥接调度未报到: 追发劝导, 间隔内幂等, 用尽报错", async () => {
+  const { bridgeCore } = await import("../src/ctx/dispatch");
+  const { DEFAULT_BOOK } = await import("../src/prompts/book");
+  const { CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX } = await import("@hx-aioa/protocol");
+  const t = await setup();
+  const g = t.grant(["read", "dispatch"]);
+  const core = (t.req(g, "GET", "/") as unknown as { core: Record<string, unknown> }).core;
+  let pending: CtxGrant = { ...t.grant(["read", "send"]), id: "ctx_p", name: "助理", kind: "cloud-user", delivered: 1, target: { gateway: t.mine, agentId: "bot1" } };
+  Object.assign(core, { prompts: DEFAULT_BOOK, ctx: { store: { grants: () => [pending], update: (x: CtxGrant) => (pending = x) } } });
+  const run = () => bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId: "bot1", room: "1" } });
+  const first = await run();
+  assert.equal(first.grant.id, "ctx_p", "不铸新令牌");
+  assert.equal(first.nudged, 1);
+  assert.equal(t.gw.sent.length, 1);
+  assert.match(t.gw.sent[0]!.text, /只需要你读群/);
+  assert.equal((await run()).nudged, 1, "间隔内不重发");
+  assert.equal(t.gw.sent.length, 1);
+  pending = { ...pending, nudged: { n: CTX_NUDGE_MAX, at: Date.now() - CTX_NUDGE_GAP_MS - 1 } };
+  await assert.rejects(run(), (e: ApiFail) => e.status === 409, "用尽");
+});
