@@ -30,6 +30,10 @@ import {
   pollAgentView,
   roomAgentNames,
   AGENT_KINDS,
+  CTX_PERMS,
+  CTX_PERMS_LOG_MAX,
+  permsAllowed,
+  type CtxPerm,
   type CtxChatBot,
   type CtxChatBots,
   type CtxGrant,
@@ -48,11 +52,11 @@ import { type Core, ROOM, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { legacyText } from "../legacy";
 import { groupOf } from "../store";
-import { connectTemplates, gatewayOnline, grantMode, grantProfile, mentionStatus, turnRecord, resolveFace, workCard } from "./grant-points";
+import { connectTemplates, gatewayOnline, grantMode, grantProfile, grantScope, mentionStatus, turnRecord, resolveFace, workCard } from "./grant-points";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { authorOf, ownerSees } from "../room-access";
 import { checkTarget, ctxRooms, ctxSees } from "./access";
-import { ERR_AVATAR_MISSING, ERR_CTX_MENTION } from "./constants";
+import { ERR_AVATAR_MISSING, ERR_CTX_MENTION, ERR_CTX_PERMS, ERR_CTX_PERMS_NARROWED } from "./constants";
 
 /** 颁发 / 修改时校验谁能 @; list 的账号要存在且非空, 去重。 */
 export function mentionArg(core: Core, v: unknown): CtxMention {
@@ -212,6 +216,17 @@ function renamed(core: Core, g: CtxGrant, v: unknown): string {
   return name;
 }
 
+/** 在线改权限 (#882): 校验同颁发 (CTX_PERMS, kind 允许集), 过切点 agent.grant.scope; 切点收掉了要的就拒, 不悄悄降成别的。 */
+async function permsArg(core: Core, g: CtxGrant, v: unknown): Promise<CtxPerm[]> {
+  const asked = Array.isArray(v) && v.every((x) => typeof x === "string") ? CTX_PERMS.filter((p) => (v as string[]).includes(p)) : [];
+  if (!asked.length || asked.length !== (v as string[]).length || !permsAllowed(g.kind, asked)) throw bad(ERR_CTX_PERMS);
+  const out = await grantScope(core, { uid: g.uid, kind: g.kind, ...(g.product ? { product: g.product } : {}), perms: asked, ...(g.mention ? { mention: g.mention } : {}), workspace: g.workspace === true, ...(g.target ? { target: g.target } : {}) });
+  if (asked.some((p) => !out.perms.includes(p))) throw bad(ERR_CTX_PERMS_NARROWED);
+  return asked;
+}
+
+const samePerms = (a: readonly CtxPerm[], b: readonly CtxPerm[]) => a.length === b.length && a.every((p) => b.includes(p));
+
 async function patchGrant(c: ReqCtx): Promise<Response> {
   const uid = uidOf(c);
   const g = c.core.ctx.store.grant(idParam(c));
@@ -222,6 +237,14 @@ async function patchGrant(c: ReqCtx): Promise<Response> {
   const next: CtxGrant = { ...g };
   if ("name" in p) next.name = renamed(c.core, g, p.name);
   if ("mention" in p) next.mention = mentionArg(c.core, p.mention);
+  // #882: 原地改, 不换密钥; 令牌每次请求从库里读, 下一次请求就按新权限; 有变化才记审计
+  if ("perms" in p) {
+    const perms = await permsArg(c.core, g, p.perms);
+    if (!samePerms(perms, g.perms)) {
+      next.perms = perms;
+      next.permsLog = [...(g.permsLog ?? []), { by: uid, at: Date.now(), from: g.perms, to: perms }].slice(-CTX_PERMS_LOG_MAX);
+    }
+  }
   // #641: 只收布尔; 缺省按开, 不想存 true
   if ("archive" in p) {
     if (typeof p.archive !== "boolean") throw bad("archive 要是布尔值");

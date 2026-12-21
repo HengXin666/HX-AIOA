@@ -44,6 +44,8 @@ export const ERR_CTX_GONE = "消息不存在";
 export const ERR_CTX_NAME_TAKEN = "已有同名的外接令牌";
 export const ERR_CTX_SCOPE = "范围不合法或看不到";
 export const ERR_CTX_PERMS = "权限需为 read / listen / send / dispatch / register 的非空组合";
+// #882: 改权限时切点 agent.grant.scope 收掉了要的那几项 (如 Hark 只留读与发)
+export const ERR_CTX_PERMS_NARROWED = "这个 Agent 不能有这些权限";
 export const ERR_CTX_KIND = "种类需为 local / cloud-user 之一";
 export const ERR_CTX_PRODUCT = "产品不认识, 可选值见协议 CTX_PRODUCTS (本地 Agent) 与 CLOUD_PRODUCTS (云 Agent)";
 export const ERR_CTX_FILTER = "过滤器不存在";
