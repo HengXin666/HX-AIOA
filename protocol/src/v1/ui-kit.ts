@@ -44,6 +44,7 @@ export const UI_KIT: readonly KitEntry[] = [
   { name: "KitChipList", use: "只读的一排小片 (#612): 文件 (目录灰, 文件名在前), 标签; 放不下换行, 超过几个折成 +n", avoid: "拿来筛选 (用 KitChips); 用逗号拼成一句", nodes: ["chips"] },
   { name: "KitAttention", use: "需要你看 (#612): 一条一行, 谁 · 什么事 (语义色圆点), 原文, 多久; 点一行去处理; 没有就整块不画", avoid: "用 banner 一条条堆; 没事时也占一块写 暂无", nodes: ["attention"] },
   { name: "KitDigest", use: "自上次查看以来 (#612): 一条横排, 几个计数 (有数才着色), 来自谁, 右侧 \"全部标为已看\"; 没有变化时一句话", avoid: "拿 stats 一排大数字表达增量; 每张卡各放一个已看按钮", nodes: ["digest"] },
+  { name: "KitPoster", use: "媒体海报墙 (#909): 番剧, 书籍, 游戏, 搜索结果通用; 一张是 2:3 封面 (取不到画占位, 不塌版), 左上角标 (今日更新, 已完结), 标题两行截断, 次行 (评分, 放送日), 底部 \"看到 i/n\" + 细进度条, 点整张执行动作; 多张排成网格, 列数随宽度自适应, 窄屏至少 3 列", avoid: "用 image + list 拼海报; 封面里叠文字代替标题; 每张卡放一排按钮; 写死某种媒体的字段", nodes: ["posters"], planned: "#909 安卓下一片 (Web 已实现)" },
   { name: "KitActions", use: "一排按钮, 主次与危险由 tone 定, 危险操作带确认", avoid: "每行都放一排按钮", nodes: ["actions"] },
   { name: "KitConfirm", use: "二次确认与危险操作 (删除, 退出, 移出, 吊销, 清空): 标题 \"动词 对象?\", 说明只写后果, 取消在左, 同一个动词在右, danger 时变红", avoid: "window.confirm, 直接用 HX-UI ConfirmDialog 或 AlertDialog 自拼确认框, 确认键写 \"确定\"; 可撤销的操作弹确认", nodes: [] },
   { name: "KitOverlay", use: "弹窗与抽屉唯一入口: 标题, 说明, 内容, 底部 取消 + 主按钮; X, 遮罩, Esc, 安卓返回键都关, xOnly 只给误触代价高的流程 (#534 接入 Agent) (docs/design/ui-spec/patterns/overlay-nav.md)", avoid: "页面直接拼 HX-UI Dialog / Sheet 或安卓 Dialog / GlassDialog; 自定宽度与关闭方式; 第二个只能点 X 关的弹窗", nodes: [] },
