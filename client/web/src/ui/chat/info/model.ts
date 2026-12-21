@@ -1,4 +1,4 @@
-import { AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
+import { CONNECT_OPTIONS, CTX_PERM_LABEL, CTX_PERMS, type CtxPerm, type CtxPermsChange, type TokenAgentKind, AGENT_SESSION_STATE_LABEL, ckptPhaseText, cloudQuotaChip, connectTargetStatus, connectTargetsOf, MANUAL_PRODUCTS, manualDispatchLine, MAPPED_AGENT_STATE_LABEL, MAPPING_LEVEL_LABEL, productName, type ChatWorkspace, type CloudQuotaAccount, type ConnectTarget, type CtxChatBot, type CtxGrantTarget, type MappedAgent, type MappedAgentState, type MappingLevel, type MappingStatus, type WsBind, type WsBindGroup, type WsBindStatus, bindGroups, inGroupAlbum } from "@hx-aioa/protocol";
 
 // 群聊右栏与 "更多" 群信息页 (#412) 的纯逻辑: 地址, 按身份的可见性, 群文件, 旧右栏每一项的新位置; 不碰浏览器, 自测 model.check.ts
 
@@ -400,3 +400,30 @@ export const feedOn = (bot: Pick<CtxChatBot, "feed">): boolean => bot.feed !== f
 
 // 开关开态用语义蓝轨道 (#710 评审): HX-UI quiet 皮肤开态是 brand 轨道, ink 主题里 brand 是白, 和关态只差钮的位置; 皮肤规则更具体, 这里要 ! 才盖得住
 export const SWITCH_ON = "data-[state=checked]:bg-sem-info!";
+
+// 权限在线编辑 (#882): 可勾的只有这种 Agent 的允许集, 顺序同协议 CTX_PERMS; 服务端再按切点 agent.grant.scope 收窄, 拒收原因原样显示
+export type PermChoice = { value: CtxPerm; label: string };
+export const PERMS_EMPTY = "至少勾一项权限";
+export const PERMS_OUT = "有这种 Agent 不能拿的权限";
+export const PERMS_SAVED = "权限已更新, 它下一次请求起按新权限";
+export const PERMS_LOG_EMPTY = "还没改过权限";
+// 允许集与接入窗口同一张表 (协议 CONNECT_OPTIONS 的权限项), 不在端里另算
+export const permChoicesOf = (kind: TokenAgentKind): PermChoice[] => {
+  const opt = CONNECT_OPTIONS[kind].find((o) => o.id === "perms");
+  return CTX_PERMS.filter((p) => opt?.choices.some((c) => c.value === p)).map((p) => ({ value: p, label: CTX_PERM_LABEL[p] }));
+};
+export const permsOrder = (perms: readonly CtxPerm[]): CtxPerm[] => CTX_PERMS.filter((p) => perms.includes(p));
+export const samePermSet = (a: readonly CtxPerm[], b: readonly CtxPerm[]): boolean => a.length === b.length && a.every((p) => b.includes(p));
+/** 本机校验: 空的与越出允许集的不发请求。 */
+export function permsError(kind: TokenAgentKind, perms: readonly CtxPerm[]): string | null {
+  if (!perms.length) return PERMS_EMPTY;
+  const ok = permChoicesOf(kind).map((c) => c.value);
+  return perms.every((p) => ok.includes(p)) ? null : PERMS_OUT;
+}
+export const permsText = (perms: readonly CtxPerm[]): string => (perms.length ? permsOrder(perms).map((p) => CTX_PERM_LABEL[p]).join(", ") : "无");
+// 变更记录一行: 谁 (认不出写 uid), 何时, 改前, 改后; 新的在前
+export type PermsLogRow = { key: string; who: string; at: number; from: string; to: string };
+export const permsLogRows = (log: readonly CtxPermsChange[], names: Readonly<Record<string, string>>): PermsLogRow[] =>
+  log
+    .map((c, i) => ({ key: `${c.at}-${i}`, who: names[c.by] ?? c.by, at: c.at, from: permsText(c.from), to: permsText(c.to) }))
+    .reverse();

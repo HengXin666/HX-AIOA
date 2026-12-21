@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_TIMEOUT_MS, CTX_WORK_SHOW_MS, bridgeFailReason, PATH_AVATAR, PATH_CHATS, type PresenceEntry, PATH_CLOUD_AGENT_GATEWAYS, PATH_CLOUD_AGENT_QUOTA, PATH_CLOUD_AGENT_WORKSPACE, PATH_CTX_GRANT, PATH_CTX_GRANTS, PATH_FAVORITES, PATH_SETTINGS, type ChatMeta, type CtxChatBot, type RoomMember } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import { chats } from "../../core/chats";
 import { link } from "../../core/link";
@@ -88,7 +88,14 @@ const GRANT = {
   expires: MOCK_NOW + 90 * 86_400_000,
   target: BOTS[0]!.target,
   archive: BOTS[0]!.archive,
+  // 权限变更记录 (#882): 一条颁发人改的, 一条认不出的人
+  permsLog: [
+    { by: OWNER.id, at: MOCK_NOW - 3 * 86_400_000, from: ["read", "listen", "send", "dispatch"], to: ["read", "listen", "send"] },
+    { by: "u_gone", at: MOCK_NOW - 20 * 60_000, from: ["read", "send"], to: ["read", "listen", "send"] },
+  ],
 };
+// perms=fail: 保存权限时服务端拒收, 看错误原样提示
+const PERMS_FAIL = q.get("perms") === "fail";
 // 定时巡群的云 Agent (群密钥) 一个, 群资料里与外接令牌的合在一段 (#591)
 const POLL = { keyId: "k_codex", sourceId: "agent:k_codex", name: "Codex 早报", reads: [CH], created: MOCK_NOW - 3 * 86_400_000, joined: MOCK_NOW - 3 * 86_400_000, active: MOCK_NOW - 5 * MIN, ...(POLL_FEED_OFF ? { feed: false } : {}) };
 const CHATS: ChatMeta[] = MOCK_CHATS.map((c) => (c.channel !== CH ? c : MEMBER ? { ...c, role: "member" } : { ...c, role: "owner", agents: [POLL] }));
@@ -144,9 +151,13 @@ mockApi(ME, (path, init) => {
   if (path.startsWith(PATH_CTX_GRANT.replace("{id}", "")) && init?.method === "DELETE") return {};
   // 桥接 Agent 重置 (#811): 等一会儿再回, 看得到确认键转圈
   if (path === `${PATH_CTX_GRANT.replace("{id}", GRANT.id)}/reset` && init?.method === "POST") return new Promise((r) => setTimeout(() => r({ grant: { ...GRANT, target: { ...GRANT.target, projectId: "p_new" } } }), 1500));
+  if (path === PATH_CTX_GRANTS) return { grants: [GRANT] };
   if (path === PATH_CTX_GRANT.replace("{id}", GRANT.id) && init?.method === "PATCH") {
-    const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean };
-    return { grant: { ...GRANT, ...p } };
+    const p = JSON.parse(String(init.body ?? "{}")) as { archive?: boolean; perms?: string[] };
+    if (p.perms && PERMS_FAIL) return Response.json({ error: "权限被收窄: 这个产品只能给读消息", code: "BAD_REQUEST" }, { status: 400 });
+    if (p.perms) GRANT.permsLog = [...GRANT.permsLog, { by: OWNER.id, at: Date.now(), from: GRANT.perms, to: p.perms }];
+    Object.assign(GRANT, p);
+    return { grant: { ...GRANT } };
   }
   if (path.startsWith(AVATAR_BASE)) {
     const id = decodeURIComponent(path.slice(AVATAR_BASE.length));

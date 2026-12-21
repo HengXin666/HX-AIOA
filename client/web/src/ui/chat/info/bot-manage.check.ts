@@ -1,5 +1,5 @@
 // 群资料里 Agent 管理弹层的纯逻辑自测: node --import tsx client/web/src/ui/chat/info/bot-manage.check.ts (不进应用包)
-import { archiveOn, feedOn, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetValueOf } from "./model";
+import { archiveOn, feedOn, permChoicesOf, permsError, permsLogRows, permsOrder, permsText, PERMS_EMPTY, PERMS_OUT, samePermSet, TARGET_AUTO, targetFallback, targetNameOf, targetNamesOf, targetOptionLabel, targetOptionsOf, targetValueOf } from "./model";
 
 let n = 0;
 function ok(cond: unknown, what: string): void {
@@ -23,5 +23,24 @@ ok(targetValueOf({ gateway: "gw1", agentId: "a1" }) === "gw1/a1" && targetValueO
 ok(targetOptionLabel(options[0]!) === "家里 / Hark · 工作中" && targetOptionLabel(options[1]!) === "家里 / Grok · 有未读" && targetOptionLabel(options[2]!) === "家里 / Muse · 空闲", "候选 label 带状态, 没状态写空闲");
 ok(archiveOn({}) && archiveOn({ archive: true }) && !archiveOn({ archive: false }), "回复归档默认开, 只有显式 false 才关");
 ok(feedOn({}) && feedOn({ feed: true }) && !feedOn({ feed: false }), "回复按信息流展示默认开, 只有显式 false 才关");
+
+// 权限编辑 (#882)
+ok(permChoicesOf("cloud-user").map((c) => c.value).join() === "read,listen,send,dispatch,register" && permChoicesOf("local")[0]!.label === "读消息", "可勾的是种类允许集, 带中文名");
+ok(permsError("local", []) === PERMS_EMPTY, "空的不让存");
+ok(permsError("local", ["send", "read"]) === null, "允许集里的通过");
+ok(permsError("local", ["read", "bogus" as never]) === PERMS_OUT, "越出允许集的拦下");
+ok(permsOrder(["send", "read", "dispatch"]).join() === "read,send,dispatch", "按协议顺序发");
+ok(samePermSet(["read", "send"], ["send", "read"]) && !samePermSet(["read"], ["read", "send"]), "只比集合, 不比顺序");
+ok(permsText([]) === "无" && permsText(["send", "read"]) === "读消息, 发消息", "权限写成中文");
+const rows = permsLogRows(
+  [
+    { by: "u_owner", at: 1, from: ["read", "listen", "send"], to: ["read", "send"] },
+    { by: "u_gone", at: 2, from: ["read", "send"], to: ["read", "send", "dispatch"] },
+  ],
+  { u_owner: "恒心" },
+);
+ok(rows.length === 2 && rows[0]!.at === 2 && rows[1]!.who === "恒心" && rows[0]!.who === "u_gone", "新的在前, 认不出的人写 uid");
+ok(rows[1]!.from === "读消息, 被 @ 时开工, 发消息" && rows[1]!.to === "读消息, 发消息", "从什么改成什么");
+ok(permsLogRows([], {}).length === 0, "没改过是空表");
 
 console.log(`bot-manage.check: ${n} 项通过`);
