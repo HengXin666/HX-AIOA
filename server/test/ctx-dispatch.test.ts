@@ -148,6 +148,22 @@ test("#877 列表: 带网关分组名; 额度每个网关只打一次 GET /quota
   assert.deepEqual([busy.busy, busy.busySource], [true, "run"], "网关快照不报忙时, 经本服务派的活还在跑也算忙");
 });
 
+test("#906 --group 认路径: 一级连子孙一起列, A/B 只列那一组, 末级名也行; 移组认路径, 同名要写全路径", async () => {
+  const t = await setup();
+  const g = t.grant(["dispatch"]);
+  const ids = async (q: string) => (await read<CtxAgents>(await agents(t.req(g, "GET", `/api/v1/ctx/agents?group=${encodeURIComponent(q)}`)))).agents.map((a) => a.agentId).sort();
+  assert.deepEqual(await ids("未使用"), ["bot1", "bot2"]);
+  assert.deepEqual(await ids("未使用/满额度"), ["bot2"]);
+  assert.deepEqual(await ids(" 未使用 / 工作 "), ["bot1"]);
+  assert.deepEqual(await ids("满额度"), ["bot2"]);
+  assert.deepEqual(await ids("AIOA使用中"), []);
+  assert.deepEqual(await ids("AIOA使用中/满额度"), []);
+  const patch = (body: unknown) => patchAgent(t.req(g, "PATCH", `/api/v1/ctx/agents/${t.mine}/bot2`, body, [t.mine, "bot2"]));
+  const moved = await read<CtxGatewayAgent>(await patch({ group: "未使用/工作" }));
+  assert.deepEqual([moved.groupId, moved.group], ["g1", "工作"]);
+  await assert.rejects(patch({ group: "AIOA使用中" }), (e: unknown) => e instanceof ApiFail && e.status === 409, "一级根不直接挂 Agent");
+});
+
 test("#877 改名与移组: 经网关工作区元数据接口改; 分组按名或 id 找, 没有 404, --create 新建; 没有 dispatch 403", async () => {
   const t = await setup();
   const g = t.grant(["dispatch"]);

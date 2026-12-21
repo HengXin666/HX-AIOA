@@ -81,14 +81,46 @@ function runningOf(svc: CloudAgentService, gateway: string): Set<string> {
 
 const platformOf = (ws: CloudAgentWorkspace, accountId: string): string | undefined => ws.accounts.find((x) => x.id === accountId)?.platform;
 
+type Groups = CloudAgentWorkspace["groups"];
+/** 分组的全路径名 (一级/二级/三级), 断链或成环时停在已走到的那段。 */
+export function groupPath(groups: Groups, id: string): string[] {
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (let g = byId.get(id); g && !seen.has(g.id); g = g.parentId ? byId.get(g.parentId) : undefined) {
+    seen.add(g.id);
+    names.unshift(g.name);
+  }
+  return names;
+}
+
+/** --group 的写法 (#906): 分组 id, 单个名字, 或 A/B 路径 (从一级写起, 也可只写末几级); 不分大小写。 */
+export function matchGroups(groups: Groups, q: string): string[] {
+  const parts = q.split("/").map(norm).filter(Boolean);
+  if (!parts.length) return [];
+  return groups.filter((g) => g.id === q.trim() || groupPath(groups, g.id).map(norm).slice(-parts.length).join("/") === parts.join("/")).map((g) => g.id);
+}
+
+/** 命中的分组连同所有子孙分组。 */
+function withChildren(groups: Groups, ids: string[]): Set<string> {
+  const out = new Set(ids);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const g of groups) if (g.parentId && out.has(g.parentId) && !out.has(g.id)) grew = !!out.add(g.id);
+  }
+  return out;
+}
+
+const pathList = (groups: Groups): string => groups.map((g) => groupPath(groups, g.id).join("/")).join(", ");
+
 /** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
 async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: string }, group?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
   const ws = await svc.workspace(gw.id);
   const names = new Map(ws.groups.map((g) => [g.id, g.name]));
   const running = runningOf(svc, gw.id);
-  const want = group ? ws.groups.filter((g) => norm(g.name) === norm(group) || g.id === group.trim()).map((g) => g.id) : null;
+  const want = group ? withChildren(ws.groups, matchGroups(ws.groups, group)) : null;
   const rows = ws.agents
-    .filter((a) => !want || want.includes(a.groupId))
+    .filter((a) => !want || want.has(a.groupId))
     .map((a): CtxGatewayAgent => {
       const live = a.status === BUSY || !!a.activity;
       const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
@@ -135,10 +167,11 @@ export const patchCore =
     const ws = await svc.workspace(gateway);
     let groupId: string | undefined;
     if (patch.group) {
-      const hit = ws.groups.find((g) => g.id === patch.group!.trim()) ?? ws.groups.find((g) => norm(g.name) === norm(patch.group!));
-      if (hit) groupId = hit.id;
+      const hits = matchGroups(ws.groups, patch.group);
+      if (hits.length > 1) throw new ApiFail(409, CLOUD_AGENT_CODE, `分组 ${patch.group} 有 ${hits.length} 个同名, 写全路径: ${hits.map((id) => groupPath(ws.groups, id).join("/")).join(", ")}`);
+      if (hits[0]) groupId = hits[0];
       else if (patch.create) groupId = (await svc.addGroup(gateway, patch.group.trim())).id;
-      else throw new ApiFail(404, CODE_NOT_FOUND, `${ERR_NO_GROUP}: ${patch.group}; 现有 ${ws.groups.map((g) => g.name).join(", ")}`);
+      else throw new ApiFail(404, CODE_NOT_FOUND, `${ERR_NO_GROUP}: ${patch.group}; 现有 ${pathList(ws.groups)}`);
     }
     const a = await svc.patchAgent(gateway, agentId, { ...(patch.name ? { name: patch.name } : {}), ...(groupId ? { groupId } : {}) });
     const gwName = (await svc.list()).find((g) => g.id === gateway)?.name ?? gateway;

@@ -136,7 +136,7 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx topic <id> [--set-now 文字] [--set-story 文字] [--set-goal 文字] [--link url] [--close 结论]` | 改议题卡 (`PATCH /api/v1/ctx/topics/{id}`, 要 `send` 权限), 文字写 `-` 从标准输入读, 空串清掉; `--link` 追加一条关联, github 的 `/issues/N` 认作 issue, `/pull/N` 认作 pr, 其余 url; `--close` 结议题, 结论卡发回群流; 打印改了哪些字段 |
 | `hxaioa ctx topic <id> --edits` / `--revert <记录 id>` | 改卡记录 (一行 `#记录 id 时间 谁 字段: 改前 -> 改后`); 回退那一项, 另记一行 |
 
-| `hxaioa ctx agents [--quota] [--group 分组] [--full]` | 令牌有 `dispatch` 权限 (#861) 时列出颁发人网关里可调度的云 Agent: 一行一个 `[分组] 名字 (网关/agentId) 网关 名 空闲 \| 忙 (派的活在跑): 动态`, `--quota` 带额度 (`额度满` 或 `额度剩 n%`, 括号里各项 已用/总量), `--group` 只列网关侧栏的这一组, `--full` 只列额度满的 (#877) |
+| `hxaioa ctx agents [--quota] [--group 分组路径] [--full] [--flat]` | 令牌有 `dispatch` 权限 (#861) 时列出颁发人网关里可调度的云 Agent。默认画分组树 (#906): 一级 AIOA使用中 / 本地使用中 / 未使用 总显示, 下级按 parentId 缩进两格, 只显示有 Agent 的, 分组后面括号是子孙里的 Agent 数; 叶子下一行一个 `名字 [平台] (网关/agentId) 空闲 \| 忙 (派的活在跑): 动态`; 服务端没给树或加 `--flat` 时一行一个 `[分组] 名字 (网关/agentId) 网关 名 ...`。`--quota` 带额度 (`额度满` 或 `额度剩 n%`, 括号里各项 已用/总量), `--group` 只列这一组连子组 (写 id, 名字, 或路径如 `AIOA使用中/待命`, 也可只写末几级), `--full` 只列额度满的 (#877) |
 | `hxaioa ctx agent rename <Agent> <新名字>` / `hxaioa ctx agent move <Agent> <分组> [--create]` | 改网关 Agent 的名字 / 分组 (#877, 要 `dispatch`), 经网关工作区元数据接口改, 侧栏同步; `--create` 没有这组时新建 |
 | `hxaioa ctx register --name <名字> [--purpose] [--project] [--account] [--room] [--save 档]` | 令牌有 `register` 权限 (#877) 时自助接入一个云 Agent, 分组按自报的项目 / 用途 / 账号; 新令牌默认换进本档, `--save` 存到别的档 |
 | `hxaioa ctx handoff [set --progress --conclusions --todos --memory]` | 看 / 更新存在服务端的交接包 (#877), 只改给了的段; 重置或换人接手时拼进新对话的接入语 |

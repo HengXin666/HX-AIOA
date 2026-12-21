@@ -42,6 +42,65 @@ export function agentLine(a) {
   return `${group}${a.name} (${a.gateway}/${a.agentId}) 网关 ${a.gatewayName} ${busy}${quotaText(a)}`;
 }
 
+// 树里 Agent 一行: 名字, 平台, 网关里的引用, 忙闲与额度 (分组由缩进表示)
+function treeLeaf(a) {
+  const busy = a.busy ? `忙${a.busySource === "run" ? " (派的活在跑)" : ""}${a.activity ? `: ${a.activity}` : ""}` : "空闲";
+  return `${a.name}${a.platform ? ` [${a.platform}]` : ""} (${a.gateway}/${a.agentId}) ${busy}${quotaText(a)}`;
+}
+
+/**
+ * 分组树 (#906): 每个网关一棵, 按 parentId 缩进两格, 同级按 order 再按原顺序; 分组后面是子孙里列出的 Agent 数。
+ * 一级分组总显示 (一眼分出 AIOA使用中 / 本地使用中 / 未使用), 下级只显示子孙里有列出 Agent 的; 分组不在树里的 Agent 收在 "(未分组)"。
+ * 服务端没给树 (分组都没有 parentId) 时返回 null, 调用方按旧的单行输出。
+ */
+export function agentTree(r) {
+  const all = r.groups ?? [];
+  if (!all.some((g) => g.parentId)) return null;
+  const lines = [];
+  const gateways = [...new Set([...all.map((g) => g.gateway), ...r.agents.map((a) => a.gateway)])];
+  for (const gw of gateways) {
+    const groups = all.filter((g) => g.gateway === gw);
+    const agents = r.agents.filter((a) => a.gateway === gw);
+    const ids = new Set(groups.map((g) => g.id));
+    const kids = (pid) => groups.map((g, i) => [g, i]).filter(([g]) => (g.parentId && ids.has(g.parentId) ? g.parentId : "") === pid).sort(([a, i], [b, j]) => (a.order ?? 0) - (b.order ?? 0) || i - j).map(([g]) => g);
+    const count = (g) => agents.filter((a) => a.groupId === g.id).length + kids(g.id).reduce((n, c) => n + count(c), 0);
+    const walk = (g, depth) => {
+      const n = count(g);
+      if (depth && !n) return;
+      const pad = "  ".repeat(depth);
+      lines.push(`${pad}${g.name} (${n})`);
+      for (const c of kids(g.id)) walk(c, depth + 1);
+      for (const a of agents.filter((x) => x.groupId === g.id)) lines.push(`${pad}  ${treeLeaf(a)}`);
+    };
+    if (gateways.length > 1) lines.push(`网关 ${agents[0]?.gatewayName ?? gw}`);
+    const base = gateways.length > 1 ? 1 : 0;
+    for (const g of kids("")) walk(g, base);
+    const loose = agents.filter((a) => !ids.has(a.groupId ?? ""));
+    if (loose.length) lines.push(`${"  ".repeat(base)}(未分组) (${loose.length})`, ...loose.map((a) => `${"  ".repeat(base + 1)}${treeLeaf(a)}`));
+  }
+  return lines.join("\n");
+}
+
+/** 每个分组的全路径 (一级/二级/三级), 键是 网关 + 分组 id; 断链或成环时停在已走到的那段。 */
+function pathMap(groups) {
+  const key = (gw, id) => `${gw}\u0000${id}`;
+  const byId = new Map(groups.map((g) => [key(g.gateway, g.id), g]));
+  const path = (g, seen) => {
+    const up = g.parentId && !seen.has(g.id) ? byId.get(key(g.gateway, g.parentId)) : undefined;
+    return up ? `${path(up, seen.add(g.id))}/${g.name}` : g.name;
+  };
+  return new Map(groups.map((g) => [key(g.gateway, g.id), path(g, new Set())]));
+}
+
+/** 分组的全路径, 用在找不到时提示可写的 --group。 */
+export const groupPaths = (groups) => [...new Set(pathMap(groups).values())];
+
+/** --flat: 每行的 [分组] 换成全路径 (服务端给了树时)。 */
+export function flatLines(r) {
+  const paths = pathMap(r.groups ?? []);
+  return r.agents.map((a) => agentLine({ ...a, group: paths.get(`${a.gateway}\u0000${a.groupId}`) ?? a.group })).join("\n");
+}
+
 /** GET /ctx/agents 的查询: --group 分组, --full 只要额度满的, --quota 带额度。 */
 export function agentsQuery(v) {
   const q = [v.quota || v.full ? "quota=1" : "", v.full ? "full=1" : "", v.group ? `group=${enc(v.group)}` : ""].filter(Boolean);
@@ -110,8 +169,9 @@ export const DISPATCH_SUB = {
   async agents(p, v) {
     const r = await listAgents(p, v);
     if (v.json) return out(JSON.stringify(r, null, 2));
-    const none = v.group || v.full ? `没有符合条件的 Agent${v.group ? `; 分组有: ${[...new Set((r.groups ?? []).map((g) => g.name))].join(", ")}` : ""}` : "颁发人的网关里没有 Agent";
-    out(r.agents.length ? r.agents.map(agentLine).join("\n") : none);
+    const none = v.group || v.full ? `没有符合条件的 Agent${v.group ? `; 分组有: ${groupPaths(r.groups ?? []).join(", ")}` : ""}` : "颁发人的网关里没有 Agent";
+    const tree = v.flat ? null : agentTree(r);
+    out(r.agents.length ? (tree ?? flatLines(r)) : none);
     if (r.agents.length > 1) note(`共 ${r.agents.length} 个, 忙 ${r.agents.filter((a) => a.busy).length} 个`);
     for (const e of r.errors ?? []) note(`网关 ${e.gateway} 取不到: ${e.error}`);
   },
