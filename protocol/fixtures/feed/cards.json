@@ -156,6 +156,7 @@
         {
           "id": "oss:glanceapp/glance",
           "title": "Glance: 把 RSS, Reddit, HN, 行情放进一页的自托管看板",
+          "cover": { "url": "https://opengraph.githubassets.com/1/glanceapp/glance", "w": 1200, "h": 600, "alt": "glanceapp/glance" },
           "kind": "oss",
           "site": "github.com",
           "url": "https://github.com/glanceapp/glance",
@@ -455,6 +456,7 @@
         {
           "id": "care:winter-recipes",
           "title": "冬季进补的 10 个家常汤",
+          "cover": { "url": "https://images.unsplash.com/photo-1547592166-23ac45744acd?w=800&q=60&fm=jpg", "alt": "一锅热汤" },
           "kind": "care",
           "site": "mp.weixin.qq.com",
           "summary": "羊肉汤, 萝卜排骨汤等做法合集。",

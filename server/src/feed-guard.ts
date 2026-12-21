@@ -1,9 +1,12 @@
-import { checkFeedKinds, feedTagsOf, PATH_AGENT_GUIDE, type ChatAgent, type ChatMeta, type EventData, type FeedData } from "@hx-aioa/protocol";
+import { checkFeedKinds, FEED_VISUAL_UNTIL, FEED_VISUAL_UNTIL_TEXT, feedHasVisual, feedTagsOf, PATH_AGENT_GUIDE, type ChatAgent, type ChatMeta, type EventData, type FeedData, type IngestWarning } from "@hx-aioa/protocol";
 import { MAX_TEXT_LENGTH } from "./constants";
 import { feedFormat } from "./agent-prompt";
 import { DEFAULT_BOOK, sayPart, type PromptBook } from "./prompts/book";
 
 export const CODE_FEED_REQUIRED = "feed_required";
+export const CODE_VISUAL_REQUIRED = "visual_required";
+export const CODE_VISUAL_MISSING = "visual_missing";
+const MAX_NAMED = 3;
 const CODE_BAD_KIND = "bad_request";
 const UNPROCESSABLE = 422;
 const BAD_REQUEST = 400;
@@ -14,17 +17,41 @@ export type FeedReject = { status: number; code: string; text: string };
  * 信息流群的写入检查: feed 的标签必须在群标签表里; 外接 Agent 发 HTML 卡片直接拒收,
  * 错误里带上和专属指令同一份推送格式, 不然它们会一直按自己存的旧模板发 HTML。
  */
-export function feedGuard(meta: ChatMeta | null | undefined, data: Record<string, unknown> | undefined, owner: boolean, book: PromptBook = DEFAULT_BOOK): FeedReject | null {
+export function feedGuard(meta: ChatMeta | null | undefined, data: Record<string, unknown> | undefined, owner: boolean, book: PromptBook = DEFAULT_BOOK, now = Date.now()): FeedReject | null {
   if (meta?.view !== "feed") return null;
   const tags = feedTagsOf(meta).tags;
   const feed = data?.feed as FeedData | undefined;
   if (feed) {
     const bad = checkFeedKinds(feed.items.map((it) => it.kind), tags);
-    return bad ? { status: BAD_REQUEST, code: CODE_BAD_KIND, text: bad } : null;
+    if (bad) return { status: BAD_REQUEST, code: CODE_BAD_KIND, text: bad };
+    const v = feedVisual(meta, feed, book, now);
+    return v && "status" in v ? v : null;
   }
   if (owner || !data?.html) return null;
   const text = sayPart(book, "api-errors", "feed", { title: meta.title || meta.channel, guidePath: PATH_AGENT_GUIDE, format: feedFormat(tags, book) });
   return { status: UNPROCESSABLE, code: CODE_FEED_REQUIRED, text };
+}
+
+/**
+ * 缺图校验 (#874, 切点 feed.guard.visual 的 core: 实现): 信息流群按封面墙展示, 既没 cover 也没 series 的条目只能画大字封面;
+ * 过渡期 (FEED_VISUAL_UNTIL 前) 照收, 回应带一条 visual_missing 警告, 之后整批 422 visual_required; 错误正文点名前几条。
+ */
+export function feedVisual(meta: ChatMeta, feed: FeedData, book: PromptBook = DEFAULT_BOOK, now = Date.now()): FeedReject | IngestWarning | null {
+  const bare = feed.items.filter((it) => !feedHasVisual(it));
+  if (!bare.length) return null;
+  const items = bare.slice(0, MAX_NAMED).map((it) => `"${it.title}"`).join(", ") + (bare.length > MAX_NAMED ? " 等" : "");
+  const late = now >= FEED_VISUAL_UNTIL;
+  const when = late ? "这一批没有发出去。" : `这次照收, ${FEED_VISUAL_UNTIL_TEXT} 起会整批拒收。`;
+  const text = sayPart(book, "api-errors", "visual", { title: meta.title || meta.channel, count: String(bare.length), items, when, guidePath: PATH_AGENT_GUIDE });
+  return late ? { status: UNPROCESSABLE, code: CODE_VISUAL_REQUIRED, text } : { code: CODE_VISUAL_MISSING, text };
+}
+
+/** 写入成功但要提醒推送方的 (#874): 目前只有过渡期的缺图。 */
+export function feedWarnings(meta: ChatMeta | null | undefined, data: Record<string, unknown> | undefined, book: PromptBook = DEFAULT_BOOK, now = Date.now()): IngestWarning[] {
+  const feed = data?.feed as FeedData | undefined;
+  if (meta?.view !== "feed" || !feed) return [];
+  const v = feedVisual(meta, feed, book, now);
+  return v && !("status" in v) ? [v] : [];
 }
 
 /**

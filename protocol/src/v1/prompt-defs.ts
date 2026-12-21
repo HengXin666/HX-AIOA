@@ -120,7 +120,7 @@ export const PROMPT_DEFS = [
     title: "信息流推送格式",
     group: GROUP,
     reader: "信息流群的 Agent: 拼进专属指令, 发 HTML 被拒 (422) 时也原样带上",
-    vars: [v("kind", "示例里的标签, 取本群标签表第一个", "deal"), v("tags", "本群标签表, 一行一个", "1. `deal` 福利: 限时优惠与羊毛", true), v("tagsPath", "标签表接口路径", "/api/v1/chat-agent/feed-tags")],
+    vars: [v("kind", "示例里的标签, 取本群标签表第一个", "deal"), v("tags", "本群标签表, 一行一个", "1. `deal` 福利: 限时优惠与羊毛", true), v("tagsPath", "标签表接口路径", "/api/v1/chat-agent/feed-tags"), v("visualUntil", "缺图过渡期截止日, 之后没封面也没走势整批 422", "2026-12-27")],
   },
   {
     id: "plugin-task",
@@ -335,6 +335,7 @@ export const PROMPT_DEFS = [
       sec("conflict", "报到时版本不对 (409)", "老云 Agent 报到的版本不是最新", [VERSION, GUIDE_PATH]),
       sec("expired", "大版本兼容期已过 (409)", "skill 版 Agent, 兼容期过后取消息", [VERSION, v("until", "兼容截止日", "2026-12-31")]),
       sec("feed", "信息流群拒收 HTML (422)", "信息流群的 Agent 发了 HTML 卡片", [TITLE, GUIDE_PATH, v("format", "信息流推送格式全文", "## 推送格式: 信息流", true)]),
+      sec("visual", "信息流条目缺图 (422 / 过渡期警告)", "信息流群的 Agent 推了既没封面也没走势的条目", [TITLE, GUIDE_PATH, v("count", "缺图条数", "2"), v("items", "缺图条目的 id 或标题, 逗号分隔", "oss:a/b, deal:1"), v("when", "过渡期内说截止日, 到期后说已拒收", "2026-12-27 前照收, 之后整批 422。")]),
     ],
   },
   {
