@@ -480,6 +480,7 @@
     "client/web/src/ui/bgm/oauth-model.ts": "写死: bgm 授权回调地址解析与失败说法的纯函数, 无行为",
     "client/web/src/ui/bgm/OAuthCallback.tsx": "hengxin666.bgm.oauth.callback",
     "client/android/app/src/main/java/com/hengxin/aioa/ui/pview/BgmOAuthLink.kt": "hengxin666.bgm.oauth.callback",
+    "server/src/bgm/detail.ts": "hengxin666.bgm.view",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms"
   },
   "raise": {

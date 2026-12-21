@@ -5,6 +5,7 @@ import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { PAGE_MAX, VIA_OAUTH } from "./constants";
 import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "./browse";
+import { actDetail, DETAIL_CALL } from "./detail";
 import type { BgmService } from "./service";
 import type { Pending } from "./store";
 
@@ -112,7 +113,8 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export async function actPage(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply | void> {
   if (call === BROWSE_CALL.search) return { view: await renderPage(svc, uid, Date.now(), cleanQuery(args.q)) };
-  if (call === BROWSE_CALL.calendar) return;
+  if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home) return;
+  if (call === DETAIL_CALL.detail || call === DETAIL_CALL.collect) return actDetail(svc, uid, call, args);
   if (call === CALL.oauth) return { view: authorize(svc.start(uid).url) };
   if (call === CALL.back) {
     const got = codeOf(str(args.back));

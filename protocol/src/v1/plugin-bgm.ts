@@ -40,6 +40,12 @@ export const BGM_COLLECTION_TYPES = [1, 2, 3, 4, 5] as const;
 export type BgmCollectionType = (typeof BGM_COLLECTION_TYPES)[number];
 export type BgmCollection = { subject: BgmSubject; type: BgmCollectionType; ep: number; rate: number; updatedAt: string };
 export type BgmPage<T> = { total: number; items: T[] };
+/** 详情 (#939): 条目加简介, 排名与评分人数。 */
+export type BgmSubjectDetail = BgmSubject & { summary: string; rank?: number; votes?: number };
+/** 我对一部番的收藏: 状态与看到第几集; 没收藏是 null。 */
+export type BgmMine = { type: BgmCollectionType; ep: number } | null;
+/** 收藏状态的中文名, 两端与界面同一张表。 */
+export const BGM_COLLECTION_LABEL: Record<BgmCollectionType, string> = { 1: "想看", 2: "看过", 3: "在看", 4: "搁置", 5: "抛弃" };
 
 /** 进度写入的回包: synced 为 false 表示 bgm 这次没写上, 本地待写留着 (error 说明原因), 界面先显示 ep。 */
 export type BgmProgress = { subject: number; ep: number; synced: boolean; error?: string };

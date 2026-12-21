@@ -8,7 +8,7 @@ export const USER_AGENT = "HengXin666/HX-AIOA (https://github.com/HengXin666/HX-
 // 只做动画
 export const SUBJECT_ANIME = 2;
 export const MIN = 60_000;
-export const TTL = { calendar: 360 * MIN, search: 30 * MIN, collections: 5 * MIN } as const;
+export const TTL = { calendar: 360 * MIN, search: 30 * MIN, collections: 5 * MIN, detail: 24 * 60 * MIN } as const;
 export const STATE_TTL = 10 * MIN;
 export const PAGE_MAX = 30;
 export const QUERY_MAX = 64;

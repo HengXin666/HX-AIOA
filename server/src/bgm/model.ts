@@ -1,4 +1,4 @@
-import type { BgmCollection, BgmCollectionType, BgmDay, BgmPage, BgmSubject } from "@hx-aioa/protocol";
+import type { BgmCollection, BgmCollectionType, BgmDay, BgmMine, BgmPage, BgmSubject, BgmSubjectDetail } from "@hx-aioa/protocol";
 import { BGM_COLLECTION_TYPES } from "@hx-aioa/protocol";
 import { COVER_HOST } from "./constants";
 
@@ -38,6 +38,29 @@ export function subjectOf(v: unknown): BgmSubject | null {
   const eps = num(s.eps) ?? num(s.total_episodes);
   if (eps) out.eps = eps;
   return out;
+}
+
+const SUMMARY_MAX = 600;
+
+/** 详情 (#939): 简介过长截断, 排名与评分人数 bgm 给了才有。 */
+export function detailOf(v: unknown): BgmSubjectDetail | null {
+  const base = subjectOf(v);
+  if (!base) return null;
+  const s = obj(v);
+  const rating = obj(s?.rating);
+  const summary = str(s?.summary).trim();
+  const out: BgmSubjectDetail = { ...base, summary: summary.length > SUMMARY_MAX ? `${summary.slice(0, SUMMARY_MAX)}…` : summary };
+  const rank = num(rating?.rank) ?? num(s?.rank);
+  if (rank) out.rank = rank;
+  const votes = num(rating?.total);
+  if (votes) out.votes = votes;
+  return out;
+}
+
+/** 我对一部番的收藏 (没收藏 bgm 回 404, 由调用方变成 null)。 */
+export function mineOf(v: unknown): BgmMine {
+  const c = obj(v);
+  return c && isType(c.type) ? { type: c.type, ep: num(c.ep_status) ?? 0 } : null;
 }
 
 const subjects = (v: unknown): BgmSubject[] => arr(v).flatMap((x) => subjectOf(x) ?? []);

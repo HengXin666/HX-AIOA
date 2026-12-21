@@ -1,5 +1,6 @@
+import type { BgmMine } from "@hx-aioa/protocol";
 import { API, EP_MAX, EP_WATCHED, OAUTH_TOKEN, SUBJECT_ANIME, USER_AGENT } from "./constants";
-import { type Grant, calendarOf, collectionsOf, episodesOf, grantOf, searchOf, usernameOf } from "./model";
+import { type Grant, calendarOf, collectionsOf, episodesOf, grantOf, searchOf, usernameOf, detailOf, mineOf } from "./model";
 
 /** bgm 没取到: status 是 bgm 的 HTTP 状态 (0 表示网络不通), 401 表示令牌失效。 */
 export class BgmError extends Error {
@@ -62,6 +63,28 @@ export class BgmClient {
   /** 把这些集标成看过 (bgm 会顺带重算条目的完成度); 成功回 204。 */
   markWatched = async (token: string, subject: number, ids: number[]) => {
     await this.call(`${API}/v0/users/-/collections/${subject}/episodes`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ episode_id: ids, type: EP_WATCHED }) }, token, true);
+  };
+
+  /** 条目详情 (公开)。 */
+  subject = async (id: number) => {
+    const d = detailOf(await this.call(`${API}/v0/subjects/${id}`));
+    if (!d) throw new BgmError(502, "bgm 条目回包缺 id");
+    return d;
+  };
+
+  /** 我对这部番的收藏; 没收藏 bgm 回 404。 */
+  mine = async (token: string, user: string, subject: number): Promise<BgmMine> => {
+    try {
+      return mineOf(await this.call(`${API}/v0/users/${encodeURIComponent(user)}/collections/${subject}`, {}, token));
+    } catch (e) {
+      if (e instanceof BgmError && e.status === 404) return null;
+      throw e;
+    }
+  };
+
+  /** 设收藏状态 (想看, 在看 ...); 没收藏时新建, 成功回 202 或 204。 */
+  collect = async (token: string, subject: number, type: number) => {
+    await this.call(`${API}/v0/users/-/collections/${subject}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) }, token, true);
   };
 
   /** 授权码换令牌, 或用 refresh 续期; client_secret 只在这一个请求体里出现。 */
