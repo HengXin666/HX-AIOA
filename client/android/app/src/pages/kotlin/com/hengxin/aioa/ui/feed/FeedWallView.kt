@@ -14,6 +14,9 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -30,6 +33,7 @@ import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
 import com.hengxin.aioa.kit.KitChips
 import com.hengxin.aioa.kit.KitCoverCard
+import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.KitCoverImage
 import com.hengxin.aioa.kit.KitQuiet
 import com.hengxin.aioa.kit.KitTextCover
@@ -83,7 +87,8 @@ fun feedCoverAspect(c: FeedCover): Float {
 fun feedStat(it: FeedItem): String? =
     it.heat?.let { n -> "${countText(n)} 热度" } ?: it.likes?.let { n -> "${countText(n)} 赞" } ?: it.replies?.let { n -> "${countText(n)} 评论" }
 
-fun feedWallMeta(it: FeedItem): List<String> = listOfNotNull(it.site ?: it.source, feedCardTime(it.time), feedStat(it))
+fun feedWallMeta(it: FeedItem): List<String> =
+    listOfNotNull(if (it.isArticle) feedArticleBadge(it) else null, it.site ?: it.source, feedCardTime(it.time), feedStat(it))
 
 /** 墙上这一屏的条目 (同 Web FeedView 的 shown): 收藏 / 看过按本人信号; 否则去掉噪音, 按频道 (null 是推荐, 即全部)。 */
 fun feedWallShown(all: List<FeedItem>, marks: FeedMarkStore, channel: String?, pick: FeedPick?): List<FeedItem> = all.filter {
@@ -91,7 +96,7 @@ fun feedWallShown(all: List<FeedItem>, marks: FeedMarkStore, channel: String?, p
     when (pick) {
         FeedPick.FAV -> f.state == MARK_STAR
         FeedPick.SEEN -> f.openedAt != null
-        null -> f.label != LABEL_NOISE && (channel == null || it.kind == channel)
+        null -> f.label != LABEL_NOISE && (channel == null || (if (channel == FEED_ARTICLE_CHANNEL) it.isArticle else it.kind == channel))
     }
 }
 
@@ -138,6 +143,7 @@ fun FeedWall(
     modifier: Modifier = Modifier,
     initChannel: String? = null,
     initPick: FeedPick? = null,
+    onRefill: () -> Unit = {},
     grid: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
 ) {
     val c = Aioa.colors
@@ -149,18 +155,31 @@ fun FeedWall(
     val kinds = all.map { it.kind }.distinct().sortedBy { k -> tags.indexOfFirst { it.id == k }.let { i -> if (i < 0) tags.size else i } }
     val shown = feedWallShown(all, marks, channel, pick)
     val at = open?.let { k -> shown.indexOfFirst { it.key == k } } ?: -1
+    // 刷到底补货 (#896): 推荐 / 标签频道滑到墙底发一次, 文章频道与筛选不催; 本机限频在调用方
+    LaunchedEffect(grid, shown.size, channel, pick) {
+        if (pick != null || channel == FEED_ARTICLE_CHANNEL || shown.isEmpty()) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .collect { last -> if (last >= shown.size - 1) onRefill() }
+    }
     // 详情打开时换掉墙 (不叠在上面: 琉璃主题的页面底是透明的, 叠着会透出墙); 墙的滚动位置在 grid 里, 回来还在原处
     if (at >= 0) return FeedReader(shown, at, marks, actions, { k -> onOpen(k) }, modifier)
     Box(modifier.background(c.page)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 KitChips(kinds, { pick == null && channel == it }, { tags.labelOf(it) }, { k -> channel = k; pick = null }, Modifier.weight(1f), all = FEED_RECOMMEND, allOn = pick == null && channel == null, onAll = { channel = null; pick = null })
+                Chip(FEED_ARTICLE_CHANNEL, pick == null && channel == FEED_ARTICLE_CHANNEL) { channel = FEED_ARTICLE_CHANNEL; pick = null }
                 FeedPick.entries.forEach { p -> Chip(p.label, pick == p) { pick = if (pick == p) null else p; channel = null } }
             }
             if (shown.isEmpty()) KitQuiet(
                 when (pick) { FeedPick.FAV -> "还没有收藏, 长按一条或点开后收藏"; FeedPick.SEEN -> "还没有看过的"; null -> "这里还没有内容" },
                 Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 24.dp),
             )
+            else if (channel == FEED_ARTICLE_CHANNEL && pick == null) LazyColumn(Modifier.fillMaxSize(), rememberLazyListState()) {
+                lazyItems(shown, key = { it.key }) { e ->
+                    FeedArticleRow(e, marks) { onOpen(e.key) }
+                    Hairline(Modifier.padding(horizontal = 16.dp))
+                }
+            }
             else LazyVerticalStaggeredGrid(
                 StaggeredGridCells.Fixed(COLUMNS), Modifier.fillMaxSize(), grid,
                 contentPadding = PaddingValues(start = PAD.dp, end = PAD.dp, top = 4.dp, bottom = 16.dp),
@@ -188,12 +207,15 @@ fun FeedReader(list: List<FeedItem>, start: Int, marks: FeedMarkStore, actions: 
         val it = list[i]
         val next = list.getOrNull(i + 1)
         Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
-            it.cover?.let { cv ->
-                Box(Modifier.padding(horizontal = PAD.dp).fillMaxWidth().heightIn(max = COVER_MAX_H).background(c.surfaceAlt)) {
-                    KitCoverImage(cv.url, cv.alt) {}
+            if (it.isArticle) FeedArticleBody(it, marks, close, Modifier.weight(1f))
+            else {
+                it.cover?.let { cv ->
+                    Box(Modifier.padding(horizontal = PAD.dp).fillMaxWidth().heightIn(max = COVER_MAX_H).background(c.surfaceAlt)) {
+                        KitCoverImage(cv.url, cv.alt) {}
+                    }
                 }
+                FeedPeekBody(it, marks, null, close, Modifier.weight(1f).padding(top = 8.dp))
             }
-            FeedPeekBody(it, marks, null, close, Modifier.weight(1f).padding(top = 8.dp))
             KText(next?.let { n -> "下一条: ${n.title} · 上滑" } ?: "已经是最后一条", c.textSecondary, 12, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         }
     }

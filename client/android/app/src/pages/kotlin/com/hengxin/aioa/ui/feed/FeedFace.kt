@@ -74,7 +74,15 @@ data class FeedItem(
     val rel: com.hengxin.aioa.proto.FeedRel? = null,
     // 封面图 (#874, 只收 https): 墙上卡片的封面与详情顶上的大图; 没有时墙上用走势或大字封面
     val cover: FeedCover? = null,
+    // 文章形态 (#896, 同协议 form / body_md / reading_minutes / more): form 只认 article, 其余按短讯
+    val form: String? = null,
+    val bodyMd: String? = null,
+    val readingMinutes: Int? = null,
+    val more: String? = null,
 ) {
+    /** 是文章且带正文才进阅读页 (同协议 feedIsArticle)。 */
+    val isArticle: Boolean get() = form == FORM_ARTICLE && !bodyMd.isNullOrBlank()
+
     /** 显示用的时间: 发布时间, 没有就用消息的服务端时间。 */
     val time: Long get() = if (at > 0) at else ts
 
@@ -85,6 +93,7 @@ data class FeedItem(
 /** 封面图 (同协议 FeedCover): 推送方给了宽高才有 w / h。 */
 data class FeedCover(val url: String, val w: Int? = null, val h: Int? = null, val alt: String? = null)
 
+const val FORM_ARTICLE = "article"
 const val ST_OK = "ok"
 const val ST_GO = "go"
 const val ST_DOUBT = "doubt"
@@ -307,6 +316,10 @@ fun feedItemOf(o: org.json.JSONObject, source: String, ts: Long, seq: Long): Fee
         attention = com.hengxin.aioa.proto.FeedDeep.attention(o.s("attention")),
         rel = com.hengxin.aioa.proto.FeedRels.rel(o.optJSONObject("rel")),
         cover = coverOf(o.optJSONObject("cover")),
+        form = o.s("form")?.takeIf { it == FORM_ARTICLE },
+        bodyMd = o.s("body_md")?.takeIf { o.s("form") == FORM_ARTICLE },
+        readingMinutes = o.count("reading_minutes")?.takeIf { it > 0 },
+        more = o.s("more"),
     )
 }
 

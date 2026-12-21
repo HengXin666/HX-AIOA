@@ -148,6 +148,7 @@ object Constants {
     const val SPACES_PATH = "api/v1/spaces"
     const val TASKS_PATH = "api/v1/tasks"
     const val FEED_SIGNALS_PATH = "api/v1/feed/signals"
+    const val FEED_REFILL_PATH = "api/v1/feed/refill"
     const val SOURCES_PATH = "api/v1/sources"
     const val PROJECTS_PATH = "api/v1/projects"
     const val CLIENT_PROMPTS_PATH = "api/v1/client-prompts"
