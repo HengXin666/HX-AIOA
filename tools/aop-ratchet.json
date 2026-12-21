@@ -488,6 +488,7 @@
     "server/src/bgm/review.ts": "hengxin666.bgm.view",
     "server/src/bgm/shelf.ts": "hengxin666.bgm.view",
     "server/src/bgm/remind.ts": "hengxin666.bgm.remind",
+    "server/src/bgm/related.ts": "hengxin666.bgm.related",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/CtxPermsEdit.kt": "ui.ctx.grant.perms"
   },
   "raise": {
