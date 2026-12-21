@@ -136,3 +136,21 @@ test("引用: 桥接回合卡 (postTurn) 也按卡里的正文挂 data.kb", asyn
   const ev = t.store.groupBefore(G, Number.MAX_SAFE_INTEGER, 50).find((e) => !!e.data.card)!;
   assert.deepEqual((ev.data.kb as { ref: string; ok: boolean }[]).map((x) => [x.ref, x.ok]), [[String(a), true], [String(c), false]]);
 });
+
+// 第三切片: 两端画法的共用规则 (Web KbRefs.tsx, 安卓 proto/KbRefs.kt 同)
+test("kbChips: ok 的议题去重可点; 越权, 交接包, 缺字段的只计数不露内容; 空与旧数据什么都不画", async () => {
+  const { kbChips, kbHiddenText } = await import("@hx-aioa/protocol");
+  const refs = [
+    { source: "topic", ref: "12", ok: true, title: "桥接 502 排查", room: G, topic: 12 },
+    { source: "topic", ref: "12", ok: true, title: "桥接 502 排查", room: G, topic: 12 },
+    { source: "topic", ref: "99", ok: false, title: "不该显示" },
+    { source: "topic", ref: "7", ok: true },
+    { source: "handoff", ref: "ctx_x", ok: false },
+  ];
+  const c = kbChips(refs);
+  assert.deepEqual(c.shown, [{ room: G, topic: 12, title: "桥接 502 排查" }]);
+  assert.equal(c.hidden, 3);
+  assert.ok(!JSON.stringify(c).includes("不该显示"));
+  assert.equal(kbHiddenText(3), "另有 3 条引用不可见");
+  assert.deepEqual(kbChips(undefined), { shown: [], hidden: 0 });
+});

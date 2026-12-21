@@ -1,6 +1,6 @@
 # 工作区知识库: 来源, 索引, 检索切点, 权限隔离, Agent 引用 (#953)
 
-> 状态: 第一切片 (AIOA 侧 `topic` / `handoff` 检索, `hxaioa ctx kb`) 与第二切片 (群里引用挂 `data.kb`, 切点 `ws.knowledge.cite`, skill 引用规矩) 已实现; 两端画引用与机器侧在后续片。口径按第 8 节推荐定 (第 9 节)。
+> 状态: 第一切片 (AIOA 侧 `topic` / `handoff` 检索, `hxaioa ctx kb`) 第二切片 (群里引用挂 `data.kb`, 切点 `ws.knowledge.cite`, skill 引用规矩) 与第三切片 (两端在气泡下画引用) 已实现; 机器侧与群精选在后续片。口径按第 8 节推荐定 (第 9 节)。
 
 ![工作区知识库: 来源, 索引, 检索切点, 权限, 引用](workspace-knowledge/arch.svg)
 
@@ -87,7 +87,7 @@ type KbSearchReq = { q: string; key?: string; sources?: string[]; limit?: number
   - `handoff`: `[kb:handoff:<令牌 id>]`
   - `pick`: `[kb:pick:<群 id>/<seq>]`
 - 服务端先核对 (第二切片): 发进群的正文里的引用经切点 `ws.knowledge.cite` 按发消息的令牌解析成 `data.kb`; 只有令牌读得到且就在这个群的议题带标题, 别的群的议题与交接包只给 `ok: false`, 群里看到的不多于本来能看的。
-- 两端按 `data.kb` 画成可点的链接 (跳仓库文件, PR, 议题, 群里那条); 引用不了的原样显示, 不报错。
+- 两端按 `data.kb` 画 (第三切片, 协议 `kbChips`, 安卓 `proto/KbRefs.kt`): 正文不改; 气泡下一行 `引用 · <议题标题>` 可点打开议题, 其余一行弱提示 `另有 N 条引用不可见`, 不露来源, id 与内容; 没有 `data.kb` 的消息什么都不画; 以下原设想 (跳仓库文件, PR, 议题, 群里那条); 引用不了的原样显示, 不报错。
 - 写进核心 skill 与初始化提示的规矩 (第 3 片加): 说 "之前定过" 时先 `hxaioa ctx kb`, 有命中就给引用, 只摘一句结论, 不大段复述; 没有命中就直说没查到, 不编。
 - 不进桥接转发: 转发仍只传信息 (#875), Agent 自己查。
 
@@ -125,7 +125,8 @@ type KbSearchReq = { q: string; key?: string; sources?: string[]; limit?: number
 | 1 (已做) | 协议 `KbHit` 与两个切点登记; 服务端 AIOA 侧来源 (`topic`, `handoff`) + 接口 + `hxaioa ctx kb`; `pick` 挪到第 2 片 | 令牌范围外的议题查不到; 吊销后 401; 单测共用一份样例 |
 | 2 | hxoad 机器侧索引 (`repo`, `pr`) + hxoa 切面接进 `ws.knowledge.search` | 没有 `workspace` 标记的令牌查不到 `repo`; 机器离线回落与 `repoOffline` |
 | 2b (已做) | 群里引用: `data.kb` 与切点 `ws.knowledge.cite`; 核心 skill `references/ctx.md` 加引用规矩 (11.5) | 同群才带标题; 单测覆盖 ctx send 与桥接回合卡 |
-| 3 | 两端按 `data.kb` 画链接; 初始化提示加引用规矩 (升 `AGENT_INIT_VERSION`) | 两端截图; 同一份引用样例 |
+| 3 (已做) | 两端按 `data.kb` 在气泡下画引用 (Web `chat/KbRefs.tsx`, 安卓 `KbRefView.kt`) | 安卓截图 13-kb-refs 亮 / 暗; 越权标题不出现 |
+| 3b | 初始化提示加引用规矩 (升 `AGENT_INIT_VERSION`) | 两端截图; 同一份引用样例 |
 | 4 | (可选) 向量检索插件, 人看的页面 | 另开 issue |
 
 ## 12. 不做

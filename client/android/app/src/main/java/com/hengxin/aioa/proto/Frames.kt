@@ -72,6 +72,8 @@ sealed interface ServerFrame {
         val srcType: String? = null,
         // 系统提示行 (#894): 群里居中小字一行, 不画头像与气泡
         val systemLine: Boolean = false,
+        // 知识库引用 (#953): data.kb 原文 (JSON 数组), 群聊气泡下一行按 proto/KbRefs.kt 画
+        val kb: String? = null,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame

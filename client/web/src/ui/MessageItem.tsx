@@ -17,6 +17,7 @@ import { NoticeActs } from "./chat/NoticeActs";
 import { SenderAvatar } from "./chat/SenderCard";
 import { MessageText } from "./chat/MessageText";
 import { agentMentions, MentionDeliveryLine } from "./chat/MentionDelivery";
+import { KbRefLine } from "./chat/KbRefs";
 import { useMentionNames } from "./chat/Mentions";
 import { PendingFile } from "./chat/PendingFile";
 import { FlowConfirmCardView } from "./chat/FlowConfirmCard";
@@ -169,6 +170,7 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
           {d?.file && !fileOnly && <FileView file={d.file} />}
           {d?.bundle && <BundleCard b={d.bundle} via={[m.seq]} />}
           {html && <HtmlCard html={html} />}
+          {d?.kb && <KbRefLine refs={d.kb} />}
           {delivery && <MentionDeliveryLine channel={m.channel!} seq={m.seq} text={text} />}
         </>
       }

@@ -118,6 +118,17 @@ if (Q.has("quota")) {
   const line = (text: string, at: number) => ev(src("system:quota", "额度提醒"), text, at, { data: { title: text, severity: "normal", systemLine: true } });
   MESSAGES.push(line(quotaLowText("小明的助手", "今日额度", 92), 1.5), line(quotaSwitchText("小明的助手", "写手"), 1), line(quotaStuckText("写手", quotaTaskLine("@写手 跑一遍单测")), 0.5));
 }
+// 知识库引用 (#953 第三切片): &kb 一条带引用的 Agent 回复, 同群议题画成可点的引用, 越权的只一行 "另有 N 条引用不可见"
+if (Q.has("kb")) {
+  const bot = { id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, type: "ctx", kind: "cloud-user" };
+  const text = "按 [kb:topic:1] 的结论, 桥接不注入; 另见 [kb:topic:9] 与 [kb:handoff:ctx_x]";
+  const kb = [
+    { source: "topic", ref: "1", ok: true, title: "桥接 502 排查", room: CH, topic: 1 },
+    { source: "topic", ref: "9", ok: false },
+    { source: "handoff", ref: "ctx_x", ok: false },
+  ];
+  MESSAGES.push(ev(bot, text, 0.4, { data: { title: text, severity: "info", kb } }));
+}
 if (TOPIC === 2) setRailTab("topics");
 if (TOPIC === 4) {
   localStorage.setItem(topicOpenKey("u1", CH), "1");
