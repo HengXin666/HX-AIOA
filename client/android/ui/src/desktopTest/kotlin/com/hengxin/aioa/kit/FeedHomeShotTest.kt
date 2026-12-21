@@ -183,7 +183,7 @@ class FeedHomeShotTest {
     }
 
     @Test fun 文章阅读页_暗色() = shot("feed-article-reader-dark", test = {
-        onNodeWithText("打开原文").assertExists()
+        onNodeWithText("6 分钟读完", substring = true).assertExists()
         onNodeWithText("下一条", substring = true).assertExists()
     }) { WallScene(marks(), initOpen = "article:glance", initChannel = FEED_ARTICLE_CHANNEL, items = articles()) }
 
