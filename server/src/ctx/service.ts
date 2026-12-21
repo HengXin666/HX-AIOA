@@ -1,4 +1,4 @@
-import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep } from "@hx-aioa/protocol";
+import { CTX_BRIDGE_SLOTS, ctxQueueText, CLOUD_AGENT_SEND_MEDIA_MAX_BYTES, feedOfReply, feedText, type FeedData, CLOUD_AGENT_SEND_MEDIA_MAX_COUNT, CTX_BRIDGE_TIMEOUT_MS, CTX_CONTEXT_COUNT, CTX_MENTION_PREFIX, CTX_WORK_SHOW_MS, CTX_WORKING_TTL_S, MENTION_REASON, bridgeFailReason, ctxBridgeTurnOpen, ctxDisplay, ctxHearsMention, ctxMention, ctxScopeTopic, ctxSourceId, ctxTriggered, parseDispatch, sessionViaOf, type CtxGrant, type CtxTriggerFrame, type CtxTriggerPacket, type Envelope, type MentionDelivery, type MentionDeliveryState, type PresenceEntry, type FileRef, type MsgCardPart, type TurnStep, topicReleasedScene } from "@hx-aioa/protocol";
 import { hopOf, senderUid } from "../bots";
 import { legacyText } from "../legacy";
 import type { Core } from "../core";
@@ -148,7 +148,10 @@ export class CtxService {
     const init = !!to.accountId && !to.projectId;
     const [ws, scope] = init ? [await workspacesFor(core, { grant: g, channel: x.channel }), g.scope.kind === "room" ? "" : scopeText(core, g.scope)] : ["", ""];
     const room = core.chats.chat(x.channel)?.title || x.channel;
-    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, topic: await forwardTopic(core, g, x.seq, x.channel) });
+    // 桥接转发只传信息, 不注入提示词 (#875, AGENTS.md 4.9): 议题只给一行 "在议题 #N「标题」里", 议题怎么用在初始化 (agent-init) 说
+    // 结议题后回到群里的 (#881): 新开对话时说明它现在在群里, 跟着这句 @ 一起送 (送达只认群里 @)
+    const scene = init && g.released && g.scope.kind === "room" && g.scope.topic === undefined ? topicReleasedScene(room, x.channel, g.released.topic) : "";
+    const text = say(core.prompts, FORWARD_PROMPT, { from: u ? u.display || u.name : x.by, room, text: body, name, workspaces: ws, roomId: x.channel, scope, scene, topic: forwardTopic(core, x.seq) });
     try {
       const out = await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...to, title: own ? `${g.name}${SESSION_TITLE_SEP}${room}` : g.name, text, ...(media.length ? { media } : {}) });
       if (init && out.projectId && (!x.fresh || own)) this.store.opened(g, own ? x.channel : null, { accountId: out.accountId ?? to.accountId!, projectId: out.projectId });

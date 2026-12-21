@@ -166,6 +166,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
         fail?.let { failed = it }
         load()
         h.onSettled()
+        CaQuotaQueue.invalidate(h.gateway, account.id)
     }
 
     LaunchedEffect(accountKey) {
@@ -304,6 +305,7 @@ internal fun CloudAgentChat(h: ChatHost, account: CaAccount, session: String?, o
             // 运行中插话: 等待换成最新这条, 早先那条被取代 (Hark 可能把插话并进同一条回复, 不能让旧的挂到超时)
             api.send(t, body).messageId?.let { wait = Waiting(it, System.currentTimeMillis()) }
             h.onSent()
+            CaQuotaQueue.invalidate(h.gateway, account.id)
             load()
             true
         } catch (e: CancellationException) {

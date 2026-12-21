@@ -36,6 +36,7 @@
 - 交回结果时更新卡上的 "现在", 卡才一直是最新的: `hxaioa ctx topic <id> --set-now "<现在到哪一步, 下一步是什么>"`, 一两句。经过有新的转折时 `--set-story -` 从标准输入重写简要来龙去脉 (几行, 不贴过程); 开了 PR 或 issue 用 `--link <链接>` 挂上。
 - 每次改卡都留痕, 人可以回退。`--edits` 看记录; 自己改错了用 `--revert <记录 id>` 改回, 不要覆盖别人的改动。
 - 主人认可事已办完时才 `--close "<结论>"` 结议题, 结论卡会发回群流; 拿不准就只更新 "现在", 让人来结。
+- 经网关桥接转来的消息不带议题卡: 在议题里时末尾只有一行 `(这句话在议题 #N「标题」里)`, 卡用 `hxaioa ctx topic N` 自己读, 回帖加 `--topic N`。
 - `hxaioa ctx topics <群>` 列本群进行中的议题 (`--all` 含已结)。
 
 ## 范围 Agent 读别的群
@@ -52,5 +53,15 @@
 - 机器人可以 @ 别的机器人交接, 唯一办法是 `hxaioa ctx send <群> "<要它做什么>" --mention ctx:<它的令牌 id>` (可重复, 也收账号 id); 正文里写 "@某某" 不算, 引用回复也不会 @ 机器人。对方的 id 看 `read` / 触发包里它发的消息的发送者 (`ctx:<id>`)。
 - 不要 @ 自己, 也不要引用自己的消息来叫自己。
 - 停止条件: 没有新的事实, 结论或要对方做的具体动作时, 不回帖, 不 @ 任何机器人, 这件事到此为止。两个机器人来回只是互相确认就是该停的信号, 服务端也会在链路过长时停止触发。
+
+## 调度网关里的云 Agent
+
+令牌有 `dispatch` 权限 (`hxaioa ctx me` 的权限里有 dispatch, 主人颁发时勾的) 时, 你可以把活交给主人云 Agent 网关里的 Agent, 像多了一个队友; 只能调主人自己的网关。要一个干净的子 Agent 做独立的一块活时用它, 不要拿它转发群消息。
+
+- `hxaioa ctx agents` 看有哪些 Agent, 每行 `[分组] 名字 (网关/agentId)`, 忙闲 ("派的活在跑" 是你们经 AIOA 派的还没回); `--quota` 带额度 (满 / 剩 n%, 各项 已用/总量), `--group "<分组>"` 只列一组, `--full` 只列额度满的。挑空闲且额度够的, 忙的发了也会排进它的对话。Agent 多时先按分组与 `--full` 缩小, 别整份拉。
+- `hxaioa ctx agent rename <Agent> <新名字>` 改名, `hxaioa ctx agent move <Agent> <分组> [--create]` 移到另一组 (没有这组时加 `--create` 新建); 网关侧栏同步改, 只在主人要你整理时做。
+- `hxaioa ctx ask <名字|网关/agentId> "<要它做什么, 写全上下文>" --wait 600`: 每 3 秒取一次回复, 取到打印正文退出 0; 到点没回退出 2, 之后 `hxaioa ctx reply <messageId> --wait 600` 接着等。`--new` 给它新开对话 (不带之前的上下文), `--project <对话id>` 接着同一个对话。 发活带去重键, 超时重试不会重复发; 脚本重跑想不重发就传同一个 `--cid <键>`。回复是整回合 (Agent 分几段回的都拼上)。
+- 支持 MCP 的 Agent 也可以把 `hxaioa ctx mcp` 挂成 stdio MCP 服务, 工具 `gateway_agents` (参数 group / full / quota) `gateway_agent_rename` `gateway_agent_move` `gateway_ask` `gateway_reply`。
+- 没有 dispatch 权限 (403) 就别试, 告诉主人要在颁发时勾 "调度网关 Agent"。
 
 临时令牌 (用户触发的云 Agent, 几小时后自动失效): 事办完就 `hxaioa ctx done`, 令牌立即吊销, 本档登录清掉。

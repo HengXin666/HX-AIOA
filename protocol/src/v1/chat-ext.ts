@@ -101,8 +101,13 @@ export type MsgCardPart = (
 // upd 是卡上内容最近一次变的时间 (卡头 "更新于"), live 是上游此刻在做什么 (#712, 思考 / 正在执行 X), liveAt 是 live 最近一次变的时间
 export type MsgCardFact = { label: string; value: string };
 export type MsgCardFace = { title: string; state: { label: string; tone: ViewTone }; series: number; at: number; end?: number; upd?: number; live?: string; liveAt?: number; src?: number; facts: MsgCardFact[] };
-export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace };
+// 一段对话 (#861): 我发的那条 (user) 与 Agent 的每条回复 (assistant) 各一段, 带发送者与时间; 旧卡片没有 segs, 照 parts 画; 有 face 的回合卡不用它
+export const MSG_CARD_ROLES = ["user", "assistant"] as const;
+export type MsgCardWho = { id?: string; name: string };
+export type MsgCardSeg = { id: string; role: (typeof MSG_CARD_ROLES)[number]; who?: MsgCardWho; at?: number; parts: MsgCardPart[] };
+export type MsgCard = { state: MsgCardState; parts: MsgCardPart[]; face?: MsgCardFace; segs?: MsgCardSeg[] };
 export const MAX_CARD_PARTS = 40;
+export const MAX_CARD_SEGS = 40;
 export const MAX_CARD_ITEMS = 50;
 export const MAX_CARD_TEXT = 8000;
 export const MAX_CARD_SHORT = 300;
@@ -185,12 +190,26 @@ function partOf(p: Record<string, unknown>): MsgCardPart | null {
   return null;
 }
 
+const cardParts = (v: unknown[]): MsgCardPart[] => v.slice(0, MAX_CARD_PARTS).map(cardPart).filter((p): p is MsgCardPart => p !== null);
+
+function cardSeg(v: unknown): MsgCardSeg | null {
+  const s = obj(v);
+  const id = short(s?.id);
+  if (!s || !id || !among(MSG_CARD_ROLES, s.role) || !Array.isArray(s.parts)) return null;
+  const w = obj(s.who);
+  const name = short(w?.name);
+  const wid = short(w?.id);
+  const at = typeof s.at === "number" && Number.isFinite(s.at) ? s.at : undefined;
+  return { id, role: s.role, ...(name ? { who: { ...(wid ? { id: wid } : {}), name } } : {}), ...(at === undefined ? {} : { at }), parts: cardParts(s.parts) };
+}
+
 /** 校验聚合卡片: 认不出的部件丢掉, 超长截断; 形状不对或整张超过 64KB 返回原因。 */
 export function parseMsgCard(v: unknown): MsgCard | string {
   const c = obj(v);
   if (!c || !among(MSG_CARD_STATES, c.state) || !Array.isArray(c.parts)) return "card 要是 { state, parts }";
   const face = faceOf(c.face);
-  const card: MsgCard = { state: c.state, parts: c.parts.slice(0, MAX_CARD_PARTS).map(cardPart).filter((p): p is MsgCardPart => p !== null), ...(face ? { face } : {}) };
+  const segs = Array.isArray(c.segs) ? c.segs.slice(0, MAX_CARD_SEGS).map(cardSeg).filter((x): x is MsgCardSeg => x !== null) : undefined;
+  const card: MsgCard = { state: c.state, parts: cardParts(c.parts), ...(face ? { face } : {}), ...(segs?.length ? { segs } : {}) };
   return JSON.stringify(card).length > MAX_CARD_BYTES ? "card 过大 (上限 64KB)" : card;
 }
 

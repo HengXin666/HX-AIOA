@@ -1,8 +1,10 @@
-import { CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, USER_SOURCE_PREFIX } from "@hx-aioa/protocol";
+import { CTX_MENTION_PREFIX, MENTION_AGENT_PREFIX, USER_SOURCE_PREFIX, chainAgent, type ChainMsg } from "@hx-aioa/protocol";
 
 // 输入框里的一个 @: 文字 "@名字" 与发出去的目标 id (账号 id, agent:<keyId>, ctx:<id>, all)
 export type MentionTag = { tag: string; id: string };
-type Quoted = { by?: string; source: { id: string; name: string } };
+type Quoted = { seq?: number; by?: string; source: { id: string; name: string } };
+// 引用链 (#861): 按 seq 取已加载的消息, 与外接 Agent 的显示名
+export type QuoteChain = { get: (seq: number) => ChainMsg | undefined; name: (id: string) => string | undefined };
 type AgentRef = { keyId: string; sourceId?: string };
 
 export const tagOf = (name: string): string => `@${name}`;
@@ -18,9 +20,13 @@ const hasTag = (text: string, tag: string): boolean => {
 /**
  * 引用即 @ (docs/api/chat.md "提醒", ctx.md 第 5 节, 与安卓 quoteMention 同规则):
  * 自己的不带; 真人带账号 id; 外接机器人带 ctx:<id> (人引用它算触发); 定时巡群的云 Agent带 agent:<keyId>; 其余来源不带。
+ * 引用即补充 (#861): 引用链 (协议 chainAgent, 最多 20 层) 里有外接 Agent 发的或 @ 它的, 带那个 Agent, 自己的与别人的补充都算。
  */
-export function quoteMention(m: Quoted, me: string | undefined, agents: readonly AgentRef[] = []): MentionTag | null {
+export function quoteMention(m: Quoted, me: string | undefined, agents: readonly AgentRef[] = [], chain?: QuoteChain): MentionTag | null {
   const sid = m.source.id;
+  const via = chain && m.seq !== undefined ? chainAgent(m.seq, chain.get) : null;
+  const viaName = via ? (via === sid ? m.source.name : chain?.name(via)) : undefined;
+  if (via && viaName) return { tag: tagOf(viaName), id: via };
   if (me && m.by === me) return null;
   const tag = tagOf(m.source.name);
   if (sid.startsWith(USER_SOURCE_PREFIX)) {

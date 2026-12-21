@@ -1,4 +1,5 @@
 import type { DispatchMode } from "./mapping";
+import { ckptHuman, ckptPhaseLabel, type ProgressAct, type ProgressPrev } from "./progress-digest";
 import { viewSeriesOf, type ViewCell, type ViewLine, type ViewLink, type ViewPlan, type ViewTone } from "./plugin-view";
 
 // 进度卡 (#612 P11, 设计 docs/design/workspace-mapping.md 第 8 节): 群里派的活 (或 Hark 对话里派的) 一张卡, 消息 data.progress;
@@ -42,11 +43,14 @@ export type ProgressCard = {
   ckpt?: ProgressCkpt;
   // 卡点或最后一次出错 (hxoa attention / last_err, 或 block 阶段的检查点)
   blocker?: string;
+  // 上一个计划项做完了什么, 最近一个动作的人话 (#861, 切点 workspace.progress.digest)
+  prev?: ProgressPrev;
+  act?: ProgressAct;
   at: number;
 };
 
 // 切点 workspace.card.update 的事件: Agent 的一次进度 (推送心跳或群工作区状态), PR 打开 / 合入 / 关掉
-export type ProgressAgentEvent = { kind: "agent"; at: number; working?: boolean; ended?: boolean; step?: ProgressStep; ckpt?: ProgressCkpt; branch?: string; blocker?: string };
+export type ProgressAgentEvent = { kind: "agent"; at: number; working?: boolean; ended?: boolean; step?: ProgressStep; ckpt?: ProgressCkpt; branch?: string; blocker?: string; prev?: ProgressPrev; act?: ProgressAct };
 export type ProgressPrEvent = { kind: "pr"; at: number; action: "opened" | "merged" | "closed"; pr: ProgressPr };
 export type ProgressEvent = ProgressAgentEvent | ProgressPrEvent;
 
@@ -67,6 +71,8 @@ export function cardStep(card: ProgressCard, ev: ProgressEvent): ProgressCard {
   }
   if (ev.ckpt) next.ckpt = ev.ckpt;
   if (ev.branch) next.branch = ev.branch;
+  if (ev.prev) next.prev = ev.prev;
+  if (ev.act) next.act = ev.act;
   const block = ev.blocker ?? (blocked(ev.ckpt) ? ev.ckpt!.text || ev.ckpt!.phase : undefined);
   if (block) next.blocker = block;
   else if (ev.ckpt || ev.step) delete next.blocker;
@@ -82,8 +88,9 @@ export function progressStepText(s?: ProgressStep): string {
   return `第 ${n}/${s.total} 步${s.title ? ` · ${s.title}` : ""}`;
 }
 
-/** 两张卡显示上有没有不同 (不看 at): 没变就不重发消息。 */
-export const sameCard = (a: ProgressCard, b: ProgressCard): boolean => JSON.stringify({ ...a, at: 0 }) === JSON.stringify({ ...b, at: 0 });
+/** 两张卡显示上有没有不同 (不看 at, 最近动作只看文字): 没变就不重发消息。 */
+const shape = (c: ProgressCard) => ({ ...c, at: 0, ...(c.act ? { act: { ...c.act, at: 0 } } : {}) });
+export const sameCard = (a: ProgressCard, b: ProgressCard): boolean => JSON.stringify(shape(a)) === JSON.stringify(shape(b));
 
 const DISPATCH_RE = /(?:^|[\s,，:：])做\s*#(\d{1,7})(?!\d)/;
 const RESET_RE = /新任务|重置会话/;
@@ -124,6 +131,16 @@ const isCount = (v: unknown): v is number => typeof v === "number" && Number.isI
 const isStr = (v: unknown): v is string => typeof v === "string";
 const optStr = (o: Obj, k: string) => (isStr(o[k]) && o[k] ? { [k]: o[k] as string } : {});
 
+function prevOf(v: unknown): ProgressPrev | undefined {
+  if (!isObj(v) || !isStr(v.title) || !v.title) return undefined;
+  return { title: v.title, ...optStr(v, "note") };
+}
+
+function actOf(v: unknown): ProgressAct | undefined {
+  if (!isObj(v) || !isStr(v.text) || !v.text) return undefined;
+  return { text: v.text, ...optStr(v, "note"), ...(typeof v.ok === "boolean" ? { ok: v.ok } : {}), at: isCount(v.at) ? v.at : 0 };
+}
+
 function stepOf(v: unknown): ProgressStep | undefined {
   if (!isObj(v) || !isCount(v.done) || !isCount(v.total) || v.total <= 0) return undefined;
   const items = progressItems(v.items);
@@ -137,6 +154,8 @@ export function parseProgressCard(raw: unknown): ProgressCard | null {
   const pr = isObj(raw.pr) && isCount(raw.pr.number) && isStr(raw.pr.url) ? { number: raw.pr.number, url: raw.pr.url } : undefined;
   const ck = isObj(raw.ckpt) && isStr(raw.ckpt.phase) && isStr(raw.ckpt.text) && isCount(raw.ckpt.at) ? { phase: raw.ckpt.phase, text: raw.ckpt.text, at: raw.ckpt.at } : undefined;
   const step = stepOf(raw.step);
+  const prev = prevOf(raw.prev);
+  const act = actOf(raw.act);
   return {
     issue: raw.issue,
     ...optStr(raw, "title"),
@@ -149,6 +168,8 @@ export function parseProgressCard(raw: unknown): ProgressCard | null {
     ...(pr ? { pr } : {}),
     ...(ck ? { ckpt: ck } : {}),
     ...optStr(raw, "blocker"),
+    ...(prev ? { prev } : {}),
+    ...(act ? { act } : {}),
     at: isCount(raw.at) ? raw.at : 0,
   };
 }
@@ -167,8 +188,9 @@ export const PROGRESS_HARK_ONLY = "在 Hark 对话里发需求, 它在那里回�
 export const PROGRESS_BLOCKER_LABEL = "卡点";
 export const PROGRESS_PLAN_DONE = "计划做完";
 // hxoa 检查点的常见阶段写中文; 认不出的原样 (进度卡与群信息工作区段同用)
-const CKPT_PHASE: Record<string, string> = { mode: "选流程", plan: "计划", research: "调研", investigate: "调研", design: "设计", impl: "实现", implement: "实现", fix: "修复", test: "测试", verify: "验证", review: "评审", ship: "提交", pr: "提交", done: "完成", block: "卡住", blocked: "卡住", stuck: "卡住" };
-export const ckptPhaseText = (phase: string): string => CKPT_PHASE[phase.toLowerCase()] ?? phase;
+export const ckptPhaseText = ckptPhaseLabel;
+export const PROGRESS_PREV_LABEL = "上一步";
+export const PROGRESS_ACT_LABEL = "最近";
 export type ProgressFace = {
   prefix?: string;
   title: string;
@@ -176,6 +198,7 @@ export type ProgressFace = {
   series: number;
   plan?: ViewPlan;
   ckpt?: ViewLine;
+  now?: ViewLine;
   err?: ViewLine;
   facts: ViewCell[];
   links: ViewLink[];
@@ -187,17 +210,34 @@ function planOf(c: ProgressCard): ViewPlan | undefined {
   return { i, n: c.step.total, step: c.step.title ?? (i >= c.step.total ? PROGRESS_PLAN_DONE : "") };
 }
 
-/** 进度卡怎么显示: 标题 "#12 标题", 状态词与语气, 色条按 Agent 名, 计划, 最近检查点 (block 阶段警示色), 卡点 (与检查点同文不重复), 小事实 (Hark 卡多一格说明), issue 与 PR 外链。 */
+/** 检查点一行: 卡住的 (block 阶段) 警示色排第一; 否则上一个计划项做完了什么; 再否则翻成人话的最近检查点, 只有状态词的 (start) 不画。 */
+function ckptLineOf(c: ProgressCard): ViewLine | undefined {
+  const ck = c.ckpt;
+  const time = (at: number) => ({ time: { at, fmt: "ago" as const } });
+  if (ck && blocked(ck)) return { label: ckptPhaseText(ck.phase), text: ck.text || ckptPhaseText(ck.phase), tone: "warning", ...time(ck.at) };
+  if (c.prev) return { label: PROGRESS_PREV_LABEL, text: c.prev.title, ...(c.prev.note ? { note: c.prev.note } : {}) };
+  const h = ck ? ckptHuman(ck.phase, ck.text) : null;
+  return h && ck ? { ...h, ...time(ck.at) } : undefined;
+}
+
+/** 最近一个动作: "最近 跑了 pnpm build · 通过 · 38 秒", 失败的警示色。 */
+const actLineOf = (a?: ProgressAct): ViewLine | undefined =>
+  a ? { label: PROGRESS_ACT_LABEL, text: a.text, ...(a.note ? { note: a.note } : {}), ...(a.ok === false ? { tone: "warning" as const } : {}), ...(a.at ? { time: { at: a.at, fmt: "ago" as const } } : {}) } : undefined;
+
+/** 进度卡怎么显示: 标题 "#12 标题", 状态词与语气, 色条按 Agent 名, 计划 (正在做的计划项), 上一步或检查点 (block 阶段警示色), 最近动作, 卡点 (与检查点同文不重复), 小事实 (Hark 卡多一格说明), issue 与 PR 外链。 */
 export function progressFace(c: ProgressCard): ProgressFace {
   const ck = c.ckpt;
   const pr = c.pr;
   const plan = planOf(c);
+  const ckpt = ckptLineOf(c);
+  const now = c.state === "done" ? undefined : actLineOf(c.act);
   return {
     ...(c.title ? { prefix: `#${c.issue} `, title: c.title } : { title: `#${c.issue}` }),
     state: { label: PROGRESS_STATE_LABEL[c.state], tone: PROGRESS_STATE_TONE[c.state] },
     series: viewSeriesOf(c.agent),
     ...(plan ? { plan } : {}),
-    ...(ck ? { ckpt: { label: ckptPhaseText(ck.phase), text: ck.text || ckptPhaseText(ck.phase), ...(blocked(ck) ? { tone: "warning" as const } : {}), time: { at: ck.at, fmt: "ago" as const } } } : {}),
+    ...(ckpt ? { ckpt } : {}),
+    ...(now ? { now } : {}),
     ...(c.blocker && c.blocker !== ck?.text ? { err: { label: PROGRESS_BLOCKER_LABEL, text: c.blocker, tone: "warning" as const } } : {}),
     // 发送者就是这个 Agent (头像与名字在卡上方), 小事实不再写一遍
     facts: [...(c.origin === "hark" ? [{ label: PROGRESS_HARK_LABEL, value: PROGRESS_HARK_ONLY }] : []), ...(c.branch ? [{ label: "分支", value: c.branch }] : []), ...(pr ? [{ label: "PR", value: `#${pr.number}` }] : [])],

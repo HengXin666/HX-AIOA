@@ -49,6 +49,8 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -71,6 +73,17 @@ private const val TYPING_HOLD_MS = 1000L
 // 6 x 52dp + 边距, 在 360dp 宽的手机上仍放得下一行; 多于 6 项折成两行
 private val MENU_ITEM_W = 52.dp
 private const val MENU_ROW = 6
+
+/** 桥接线程里一行的左缩进 (#861, 同 Web data-thread-block 的 ml-3.5 + pl-3): 竖线画在缩进里, 约在根头像的中线。 */
+val CHAT_THREAD_INDENT = 30.dp
+private val THREAD_LINE_X = 20.dp
+private val THREAD_LINE_W = 2.dp
+
+/** 线程里的一行 (#861): 左缩进, 左边一条贯穿整行高度的竖线; 连着的几行接成一条从根引下来的线, 串结束线就断。 */
+fun Modifier.threadRail(color: Color): Modifier = drawBehind {
+    val x = THREAD_LINE_X.toPx()
+    drawLine(color, Offset(x, 0f), Offset(x, size.height), THREAD_LINE_W.toPx())
+}.padding(start = CHAT_THREAD_INDENT)
 
 /** 长按菜单的一项。 */
 data class ChatAction(val icon: String, val label: String, val danger: Boolean = false, val run: () -> Unit)
@@ -100,6 +113,8 @@ fun ChatThread(
     content: (ChatMsg) -> (@Composable (Color) -> Unit)? = { null },
     after: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     before: (ChatMsg) -> (@Composable () -> Unit)? = { null },
+    // 挂在桥接线程里 (#861): 这一行 (含上方的开合行) 缩进并画线程竖线
+    inThread: (ChatMsg) -> Boolean = { false },
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
@@ -147,7 +162,8 @@ fun ChatThread(
                 val divider = dividers.getOrNull(i)
                 val enter = (opened.indexOf(m.id).takeIf { it >= 0 } ?: freshOrder.indexOf(m.id).takeIf { it >= 0 && atTail })?.takeIf { m.id !in played }
                 SideEffect { played += m.id }
-                Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
+                val rail = if (inThread(m)) Modifier.threadRail(Aioa.colors.border) else Modifier
+                Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp).then(rail)) {
                     if (m.id == unreadLine) UnreadLine()
                     val shown = if (flat) m.divider else divider
                     if (!shown.isNullOrEmpty()) TimeDivider(shown)

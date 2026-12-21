@@ -16,6 +16,8 @@ export const HXOA_RECENT_MAX = 40;
 export const HXOA_FILES_MAX = 30;
 export const HXOA_SPARK_LEN = 30;
 export const HXOA_STEPS_MAX = 20;
+// Todo 含计划项与没挂计划的检查点步, 留宽一些
+export const HXOA_TODO_MAX = 60;
 
 export type HxoaRun = { op: string; target: string; since: string };
 export type HxoaPlan = { steps: string[]; done: number; at: string };
@@ -26,6 +28,10 @@ export type HxoaOp = { id?: number; at: string; op: string; act?: string; target
 export const HXOA_ATTN_KINDS = ["exec_failed", "gate_failed", "skip_check", "denied", "long_exec", "stalled"] as const;
 export type HxoaAttnKind = (typeof HXOA_ATTN_KINDS)[number];
 export type HxoaAttn = { kind: HxoaAttnKind; at: string; text: string };
+// Todo 的一项 (hxoad 2.18+ steps): src plan 是结构化计划项, title 是计划项标题, note 是 step done 的说明
+export const HXOA_STEP_STATES = ["done", "current", "pending", "blocked"] as const;
+export type HxoaStepState = (typeof HXOA_STEP_STATES)[number];
+export type HxoaStep = { id?: string; title?: string; note?: string; state: HxoaStepState; src: string; summary?: string };
 export type HxoaAgentActivity = {
   id: string;
   ws: string;
@@ -51,6 +57,8 @@ export type HxoaAgentActivity = {
   // 还开着的原因, 最早的在前; last_err 是最近一次出错 (已解决也留着)
   attention: HxoaAttn[];
   last_err?: HxoaAttn;
+  // 老 hxoad 不给时为空
+  steps?: HxoaStep[];
 };
 export type HxoaActivity = { now: string; agents: HxoaAgentActivity[] };
 
@@ -119,6 +127,13 @@ function attn(v: unknown, at: string): HxoaAttn | null {
   return { kind: o.kind as HxoaAttnKind, at: o.at as string, text: o.text as string };
 }
 
+/** 一项 Todo; 认不出的 (缺 state 或 src) 返回 null 丢掉, 不让整份活动作废。 */
+function step(v: unknown): HxoaStep | null {
+  if (!isObj(v) || !(HXOA_STEP_STATES as readonly unknown[]).includes(v.state) || !isText(v.src)) return null;
+  const s = (k: string) => (isText(v[k]) && v[k] ? { [k]: v[k] as string } : {});
+  return { ...s("id"), ...s("title"), ...s("note"), state: v.state as HxoaStepState, src: v.src as string, ...s("summary") };
+}
+
 const count = (o: Obj, k: string, at: string): number => {
   if (!opt(o, k)) return 0;
   need(isCount(o[k]), `${at}.${k}`, "要是非负整数");
@@ -163,6 +178,7 @@ function agent(v: unknown, at: string): HxoaAgentActivity {
     fails: count(o, "fails", at),
     attention: attention.slice(0, HXOA_ATTN_KINDS.length),
     ...(lastErr ? { last_err: lastErr } : {}),
+    ...(Array.isArray(o.steps) ? { steps: (o.steps as unknown[]).slice(0, HXOA_TODO_MAX).map(step).filter((x): x is HxoaStep => x !== null) } : {}),
   };
 }
 

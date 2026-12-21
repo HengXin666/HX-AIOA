@@ -1,0 +1,119 @@
+// hxaioa ctx agents / ask / reply (#861): 调度颁发人网关里的云 Agent
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { fakeServer, home, run } from "./helpers.mjs";
+
+const CTX = "/api/v1/ctx";
+const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", channel: "1" }, perms: ["read", "dispatch"], triggers: [], expires: 1_800_000_000_000, head: 1 };
+const AGENTS = { agents: [{ gateway: "gw1", gatewayName: "VPS", agentId: "bot1", name: "助理", accountId: "a1", busy: false }, { gateway: "gw1", gatewayName: "VPS", agentId: "bot2", name: "写手", busy: true, activity: "正在写" }] };
+
+async function logged(handler) {
+  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/agents` ? { json: AGENTS } : handler(r)));
+  const dir = home();
+  const l = await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"]);
+  assert.equal(l.code, 0, l.stderr);
+  return { srv, dir };
+}
+
+test("ctx agents 列出; ask 按名字找到 Agent 发活, --wait 取到回复; reply 按 messageId 取", async () => {
+  let polls = 0;
+  const { srv, dir } = await logged((r) => {
+    if (r.method === "POST" && r.path === `${CTX}/dispatch`) return { json: { messageId: "m1", gateway: "gw1", agentId: "bot1", projectId: "p1" } };
+    if (r.path === `${CTX}/dispatch/m1`) return { json: ++polls < 2 ? { messageId: "m1", pending: true } : { messageId: "m1", pending: false, text: "做完了" } };
+    return undefined;
+  });
+  try {
+    const list = await run(dir, srv.base, ["ctx", "agents"]);
+    assert.equal(list.code, 0, list.stderr);
+    assert.match(list.stdout, /助理 \(gw1\/bot1\) 网关 VPS 空闲\n写手 \(gw1\/bot2\) 网关 VPS 忙: 正在写/);
+    const ask = await run(dir, srv.base, ["ctx", "ask", "助理", "做 A", "--project", "p1", "--wait", "10"]);
+    assert.equal(ask.code, 0, ask.stderr);
+    const { cid, ...posted } = srv.reqs.find((r) => r.method === "POST").body;
+    assert.deepEqual(posted, { gateway: "gw1", agentId: "bot1", text: "做 A", projectId: "p1" });
+    assert.ok(cid, "带去重键");
+    assert.equal(ask.stdout.trim(), "做完了");
+    const reply = await run(dir, srv.base, ["ctx", "reply", "m1", "--json"]);
+    assert.equal(JSON.parse(reply.stdout).text, "做完了");
+    const none = await run(dir, srv.base, ["ctx", "ask", "没有这个", "x"]);
+    assert.equal(none.code, 1);
+    assert.match(none.stderr, /没有叫 没有这个 的网关 Agent/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx ask (#880): 发活卡住超时重试沿用同一个 cid; 服务端 5xx 不重发", async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let n = 0;
+  const { srv, dir } = await logged(async (r) => {
+    if (r.method !== "POST" || r.path !== `${CTX}/dispatch`) return undefined;
+    if (r.body.text === "坏") return { status: 502, json: { error: "连不上云端" } };
+    if (n++ === 0) await sleep(1500);
+    return { json: { messageId: "m1", gateway: "gw1", agentId: "bot1" } };
+  });
+  try {
+    const ok = await run(dir, srv.base, ["ctx", "ask", "gw1/bot1", "做 A"], { HXAIOA_SEND_TIMEOUT_MS: "300" });
+    assert.equal(ok.code, 0, ok.stderr);
+    const cids = srv.reqs.filter((r) => r.method === "POST" && r.body.text === "做 A").map((r) => r.body.cid);
+    assert.equal(cids.length, 2, "第一次超时重试一次");
+    assert.ok(cids[0]);
+    assert.equal(cids[0], cids[1], "重试沿用同一个 cid");
+    const bad = await run(dir, srv.base, ["ctx", "ask", "gw1/bot1", "坏", "--cid", "k1"]);
+    assert.equal(bad.code, 1);
+    const tries = srv.reqs.filter((r) => r.method === "POST" && r.body.text === "坏");
+    assert.equal(tries.length, 1, "5xx 不重发");
+    assert.equal(tries[0].body.cid, "k1", "--cid 原样带上");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx mcp: stdio JSON-RPC, initialize / tools/list / tools/call gateway_agents, 通知不回", async () => {
+  const { srv, dir } = await logged(() => undefined);
+  try {
+    const main = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
+    const child = spawn(process.execPath, [main, "ctx", "mcp"], { env: { ...process.env, HXAIOA_HOME: dir, HXAIOA_NO_SELF_UPDATE: "1" } });
+    let stdout = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    const lines = [{ id: 1, method: "initialize", params: {} }, { method: "notifications/initialized" }, { id: 2, method: "tools/list" }, { id: 3, method: "tools/call", params: { name: "gateway_agents", arguments: {} } }];
+    child.stdin.end(lines.map((l) => JSON.stringify({ jsonrpc: "2.0", ...l })).join("\n") + "\n");
+    const code = await new Promise((r) => child.on("close", r));
+    assert.equal(code, 0);
+    const res = stdout.trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(res.map((r) => r.id), [1, 2, 3]);
+    assert.equal(res[0].result.serverInfo.name, "hxaioa-ctx");
+    assert.deepEqual(res[1].result.tools.map((t) => t.name), ["gateway_agents", "gateway_agent_rename", "gateway_agent_move", "gateway_ask", "gateway_reply"]);
+    assert.match(res[2].result.content[0].text, /^助理 \(gw1\/bot1\)/);
+  } finally {
+    await srv.close();
+  }
+});
+
+const RICH = { gateway: "gw1", gatewayName: "VPS", agentId: "bot3", name: "研究员", accountId: "a3", groupId: "g2", group: "[工作区]", busy: true, busySource: "run", quotaLeft: 100, quotaFull: true, quotaMeters: [{ label: "今日", used: 0, limit: 100, unit: "count" }] };
+
+test("#877 ctx agents: [分组] 前缀, 额度满与 已用/总量, 派的活在跑; --group --full 进查询; agent rename / move 发 PATCH", async () => {
+  const { srv, dir } = await logged((r) => {
+    if (r.method === "PATCH" && r.path === `${CTX}/agents/gw1/bot1`) return { json: { ...AGENTS.agents[0], ...(r.body.name ? { name: r.body.name } : {}), ...(r.body.group ? { group: r.body.group } : {}) } };
+    return undefined;
+  });
+  srv.reqs.length = 0;
+  try {
+    const { agentLine } = await import("../src/ctx-dispatch.mjs");
+    assert.equal(agentLine(RICH), "[工作区] 研究员 (gw1/bot3) 网关 VPS 忙 (派的活在跑) 额度满 (今日 0/100)");
+    assert.equal(agentLine({ ...RICH, busy: false, quotaFull: false, quotaLeft: 40, quotaMeters: [{ label: "今日", used: 60, limit: 100, unit: "count" }] }), "[工作区] 研究员 (gw1/bot3) 网关 VPS 空闲 额度剩 40% (今日 60/100)");
+    const list = await run(dir, srv.base, ["ctx", "agents", "--group", "[工作区]", "--full"]);
+    assert.equal(list.code, 0, list.stderr);
+    assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/agents`).query, { quota: "1", full: "1", group: "[工作区]" });
+    const ren = await run(dir, srv.base, ["ctx", "agent", "rename", "gw1/bot1", "助理 2"]);
+    assert.equal(ren.code, 0, ren.stderr);
+    assert.deepEqual(srv.reqs.find((r) => r.method === "PATCH").body, { name: "助理 2" });
+    const mv = await run(dir, srv.base, ["ctx", "agent", "move", "助理", "新组", "--create"]);
+    assert.equal(mv.code, 0, mv.stderr);
+    assert.deepEqual(srv.reqs.filter((r) => r.method === "PATCH").at(-1).body, { group: "新组", create: true });
+    assert.match(mv.stdout, /已改: \[新组\] 助理/);
+  } finally {
+    await srv.close();
+  }
+});

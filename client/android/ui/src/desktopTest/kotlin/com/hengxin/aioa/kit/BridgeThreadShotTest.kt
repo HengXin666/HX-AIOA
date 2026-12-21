@@ -1,0 +1,147 @@
+package com.hengxin.aioa.kit
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.ConvMsg
+import com.hengxin.aioa.proto.MsgConv
+import com.hengxin.aioa.ui.chat.ThreadFoldRow
+import io.github.takahirom.roborazzi.captureRoboImage
+import kotlin.test.Test
+
+// 桥接线程 (#861, 同 Web &conv / &conv=multi): 根 (我 @ 它的那条) 留在原位, 补充与回复挂在根下 (缩进 + 从根引下来的竖线, 开合行在块里), 每条是普通消息 (长按菜单同群流), 默认只露最新一条; 排法与 App GroupRoom.sync 同 (协议 bridgeConvs / convFold)
+private const val W = 412
+private const val H = 915
+private const val SCALE = 2f
+private const val OUT = "build/outputs/roborazzi/chat"
+private const val SETTLE_MS = 1600L
+private const val WALL_DIM = 0.35f
+
+private val ME = Who("me", "HX", WhoKind.Me, Color.Unspecified)
+private val LIN = Who("lin", "林", WhoKind.Person, Color.Unspecified)
+private val GROK = Who("ctx:k1", "Grok", WhoKind.Agent, Color.Unspecified)
+private val CODEX = Who("ctx:x1", "Codex", WhoKind.Agent, Color.Unspecified)
+
+// 一条群消息: 显示用的气泡与协议判定的入参
+private class M(val seq: Long, val who: Who, val text: String, val mentions: List<String> = emptyList(), val reply: Long? = null)
+
+private fun msgOf(m: M, all: Map<Long, M>) = ChatMsg(
+    "m${m.seq}", m.who, m.text, "20:${10 + m.seq}",
+    replyTo = m.reply?.let { "m$it" }, quote = m.reply?.let { all[it] }?.let { ChatQuote(if (it.who == ME) "我" else it.who.name, it.text) },
+)
+
+private val ONE = listOf(
+    M(1, LIN, "登录页改版的截图我放群文件了"),
+    M(2, ME, "@Grok 帮我看下内联对话为什么不折叠", listOf(GROK.id)),
+    M(3, GROK, "看了: 整轮回复被合成了一条, 卡片也没有分段。", reply = 2),
+    M(4, LIN, "这个我晚点也看看"),
+    M(5, LIN, "@Grok 顺便把回复者的头像也带上", listOf(GROK.id), reply = 3),
+    M(6, GROK, "好, 每条都照普通消息画, 头像, 附件与长按菜单都在。", reply = 5),
+)
+private val MULTI = listOf(
+    M(1, LIN, "登录页改版的截图我放群文件了"),
+    M(2, ME, "@Grok @Codex 帮看下 #661 的截图哪里不对", listOf(GROK.id, CODEX.id)),
+    M(3, GROK, "配色对比度不够, 次要文字看不清。", reply = 2),
+    M(4, CODEX, "输入栏底色发灰, 占位字也淡。", reply = 2),
+    M(5, GROK, "我出一版对比度调高的。"),
+    M(6, LIN, "我先去吃饭"),
+)
+
+// 同 App GroupRoom.sync: 被挂进线程的不在原位, 根后面依次是各 Agent 的一串 (开合行画在串里第一条露出的那条上)
+private class Arranged(val msgs: List<ChatMsg>, val rows: Map<String, Pair<String, String>>, val thread: Set<String>)
+
+private fun arrange(list: List<M>, open: Set<String>): Arranged {
+    val all = list.associateBy { it.seq }
+    val b = MsgConv.bridgeConvs(list.map { ConvMsg(it.seq, it.seq * 60_000, it.who == ME, it.who.id, it.mentions, it.reply) })
+    val out = ArrayList<ChatMsg>()
+    val rows = HashMap<String, Pair<String, String>>()
+    val thread = HashSet<String>()
+    list.filter { it.seq !in b.hidden }.forEach { m ->
+        out += msgOf(m, all)
+        val under = b.threads[m.seq].orEmpty()
+        under.forEach { t ->
+            val f = MsgConv.fold(t.replies.size, t.key in open)
+            t.replies.drop(f.from).forEachIndexed { i, s ->
+                // 引用根的那条不画引用块 (根就在这串正上方, 同 App GroupRoom.sync)
+                val x = msgOf(all.getValue(s), all).let { if (all.getValue(s).reply == m.seq) it.copy(replyTo = null, quote = null) else it }
+                thread += x.id
+                if (i == 0) f.toggle?.let { rows[x.id] = t.key to MsgConv.threadFoldLine(it, all.getValue(t.replies.last { r -> all.getValue(r).who.id == t.agent }).who.name, under.size > 1) }
+                out += x
+            }
+        }
+    }
+    return Arranged(out, rows, thread)
+}
+
+@Composable
+private fun ThreadRoom(list: List<M>, opened: Set<String> = emptySet(), menu: String? = null) {
+    var open by remember { mutableStateOf(opened) }
+    val room = remember { ChatRoomState(ME) { "20:30" } }
+    val a = remember(open) { arrange(list, open) }
+    val msgs = a.msgs
+    val rows = a.rows
+    LaunchedEffect(msgs) { room.messages.clear(); room.messages.addAll(msgs); if (menu != null) room.menuFor = menu }
+    val h = object : ChatRoomHandler {
+        override suspend fun send(msg: ChatMsg) = true
+        override fun avatar(who: Who): @Composable (Dp) -> Unit = { size -> KitAvatar(who.name, size, fallbackFace(who)) }
+        // 同 App GroupHandler.actions 里与这条有关的几项 (复制, 选择文本, 回复由 ChatRoom 内置)
+        override fun actions(msg: ChatMsg) = listOf(ChatAction("forward", "转发") {}, ChatAction("star", "收藏") {}, ChatAction("undo-2", "撤回") {}, ChatAction("trash-2", "删除", danger = true) {})
+        override fun inThread(msg: ChatMsg) = msg.id in a.thread
+        override fun before(msg: ChatMsg): (@Composable () -> Unit)? = rows[msg.id]?.let { (key, label) -> { ThreadFoldRow(label, key in open) { open = if (key in open) open - key else open + key } } }
+    }
+    ChatRoom(room, h, "HX-AIOA 反馈", count = 6)
+}
+
+@OptIn(ExperimentalTestApi::class)
+class BridgeThreadShotTest {
+    private fun shot(dark: Boolean, name: String, test: androidx.compose.ui.test.DesktopComposeUiTest.() -> Unit = {}, body: @Composable () -> Unit) = runDesktopComposeUiTest((W * SCALE).toInt(), (H * SCALE).toInt()) {
+        val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (H * SCALE).toInt())
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(SCALE)) {
+                if (dark) AioaTheme(Appearance(dark = true, liuli = liuliPalette(liuliSource(wall)))) { WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { body() } } }
+                else AioaTheme(Appearance(dark = false)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { body() } }
+            }
+        }
+        mainClock.advanceTimeBy(SETTLE_MS)
+        test()
+        onRoot().captureRoboImage("$OUT/$name.png")
+    }
+
+    // 收起: 根在原位 (林的两条之间), 下面 "展开前面 2 条" 与 Grok 最新一条; 中间林的闲聊仍按时间在后面
+    @Test fun 收起() = shot(true, "10-thread-fold", {
+        onNodeWithText("@Grok 帮我看下内联对话为什么不折叠").assertExists()
+        onNodeWithText("展开前面 2 条").assertExists()
+        onAllNodesWithText("看了: 整轮回复被合成了一条, 卡片也没有分段。").assertCountEquals(0)
+    }) { ThreadRoom(ONE) }
+
+    // 展开 + 在串里一条上长按: 菜单与群流一样 (复制, 回复, 撤回...)
+    @Test fun 展开与菜单() = shot(false, "10-thread-open-menu", {
+        onNodeWithText("收起").assertExists()
+        onNodeWithText("撤回").assertExists()
+    }) { ThreadRoom(ONE, setOf("2:${GROK.id}"), menu = "m5") }
+
+    // 一条 @ 两个 Agent: 根只出现一次, 各挂一串, 开合行带名字
+    @Test fun 多艾特() = shot(true, "10-thread-multi", {
+        onAllNodesWithText("@Grok @Codex 帮看下 #661 的截图哪里不对").assertCountEquals(1)
+        onNodeWithText("Grok · 展开前面 1 条").assertExists()
+    }) { ThreadRoom(MULTI) }
+}

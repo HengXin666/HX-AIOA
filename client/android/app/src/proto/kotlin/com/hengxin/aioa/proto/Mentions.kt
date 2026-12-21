@@ -27,7 +27,7 @@ data class MentionDelivery(val id: String, val name: String, val state: MentionS
 }
 
 /** 群成员栏里 Agent 的状态 (#661, 同 Web RailAgents): 没接入 > 工作中 (同协议 CTX_WORK_LABEL, #681) > 在线 > 离线。 */
-enum class RailState(val label: String) { NOT_JOINED("未接入"), BUSY(CtxWork.LABEL.getValue(CtxWork.WORKING)), ONLINE("在线"), OFFLINE("离线") }
+enum class RailState(val label: String) { NOT_JOINED("未接入"), BUSY(CtxWork.LABEL.getValue(CtxWork.WORKING)), ONLINE(GatewayOnline.LABEL.getValue(GatewayOnline.STANDBY)), OFFLINE(GatewayOnline.LABEL.getValue(GatewayOnline.OFFLINE)) }
 
 object MentionDeliveries {
     const val SEG = "mentions"
@@ -77,6 +77,14 @@ object MentionDeliveries {
 
     /** 还有会变的 (等它来取 / 已转发, 同协议 mentionPending), 且没问满次数时再问。 */
     fun again(items: List<MentionDelivery>, asked: Int): Boolean = asked < POLL_MAX && items.any { it.state == MentionState.WAITING || it.state == MentionState.FORWARDED }
+
+    /** 成员栏的状态 (#861): 判定是 GatewayOnline (同协议 ctxOnlineOf), 这里只换成枚举。 */
+    fun rail(joined: Boolean, o: CtxOnline): RailState = when {
+        !joined -> RailState.NOT_JOINED
+        o.state == GatewayOnline.WORKING -> RailState.BUSY
+        o.state == GatewayOnline.STANDBY -> RailState.ONLINE
+        else -> RailState.OFFLINE
+    }
 
     fun rail(joined: Boolean, busy: Boolean, online: Boolean): RailState = when {
         !joined -> RailState.NOT_JOINED

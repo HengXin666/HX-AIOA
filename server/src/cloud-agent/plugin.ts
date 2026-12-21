@@ -3,6 +3,9 @@ import type { Env } from "../env";
 import { defineServerPlugin, type PluginContext } from "../plugins/sdk/types";
 import { cloudAgentRoutes } from "./api";
 import { TIMER_BRIDGE, fireBridge, type BridgeWatch } from "./bridge-watch";
+import { forbiddenRetry } from "../ctx/grant-points";
+import { GATEWAY_ONLINE_ASPECTS, GatewayReach } from "./reach";
+import { rotateCore } from "./rotate";
 import { CloudAgentService } from "./service";
 import { SESSION_SEND_ASPECTS } from "./session-send";
 import { SESSION_TARGET_ASPECTS } from "./session-target";
@@ -15,6 +18,9 @@ export class CloudAgentHub {
   private readonly accts = new Map<string, CloudAgentService>();
   // 桥接回合的盯梢 (#681): 回调首段发回后接着取会话里的后续回复
   readonly bridges: WatchStore<BridgeWatch> | null;
+  // 网关连通 (#861): 出网都经它记下拿没拿到回应
+  readonly reach = new GatewayReach();
+  private readonly netOf: typeof fetch;
 
   constructor(
     private readonly env: Env,
@@ -25,11 +31,22 @@ export class CloudAgentHub {
     readonly ctx?: PluginContext,
   ) {
     this.bridges = t.bridge ? new WatchStore<BridgeWatch>(sql, t.bridge) : null;
+    this.netOf = this.reach.wrap(this.net);
   }
 
   of(uid: string): CloudAgentService {
     let s = this.accts.get(uid);
-    if (!s) this.accts.set(uid, (s = new CloudAgentService(this.env, this.sql, this.t.gateway, this.net, this.t.sent, this.t.delivery, uid, this.owner)));
+    if (!s) this.accts.set(uid, (s = this.make(uid)));
+    return s;
+  }
+
+  // 被拒换 IP 经切点 cloud-agent.forbidden.retry (#861): core 换这个账号的代理, 宿主上的插件切面包在外面
+  private make(uid: string): CloudAgentService {
+    const s = new CloudAgentService(this.env, this.sql, this.t.gateway, this.netOf, this.t.sent, this.t.delivery, uid, this.owner);
+    s.retry = (x) => {
+      const core = this.ctx?.core();
+      return core ? forbiddenRetry(core, x, rotateCore(s)) : rotateCore(s)(x);
+    };
     return s;
   }
 
@@ -86,7 +103,7 @@ export const cloudAgentPlugin = defineServerPlugin({
   create: (ctx) => new CloudAgentHub(ctx.env, ctx.sql, { gateway: ctx.table("gateway"), sent: ctx.table("sent"), delivery: ctx.table("delivery"), bridge: ctx.table("bridge") }, ctx.fetch, ctx.core().users.ownerId(), ctx),
   routes: (ctx) => cloudAgentRoutes(ctx),
   // 云 Agent 会话 (#612 P12): 派活经切点 agent.session.send 发到本插件登记的网关; 第一次派活经 agent.session.target 找它在哪 (P11)
-  aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS },
+  aspects: { ...SESSION_SEND_ASPECTS, ...SESSION_TARGET_ASPECTS, ...GATEWAY_ONLINE_ASPECTS },
   purge: (hub, uid) => hub.of(uid).purge(),
   boot: (hub) => void hub.resume(),
   // 桥接盯梢 (#681) 与完成推送的跟进 (#685) 各用一个闹钟名

@@ -292,11 +292,8 @@ export function topicMsgKind(ev: Envelope): "card" | "end" | null {
 /** 列表一行: "#id [状态] 标题  N 条  最近 ISO 时间"。 */
 export const topicLine = (t: Topic): string => `#${t.id} [${TOPIC_STATUS_TEXT[t.status]}] ${t.title}  ${t.count} 条  最近 ${new Date(t.last).toISOString()}`;
 
-/** 桥接转发正文里的议题段 (#862): 议题卡, 生效仓库, 怎么更新它; Agent 不走 listen 拿不到触发包, 靠这段知道在哪个议题。 */
-export function topicForwardText(t: Topic, repo?: string): string {
-  const hint = `这句话在议题 #${t.id} 里。读全用 hxaioa ctx topic ${t.id}; 干活时顺手更新它: hxaioa ctx topic ${t.id} --set-now "<现在在做什么>", 开了 issue / PR 用 --link <链接> 挂上, 来龙去脉用 --set-story; 没把握的不写`;
-  return [renderTopicCard(t), ...(repo ? [`仓库: ${repo}`] : []), hint].join("\n");
-}
+/** 桥接转发的议题行 (#875): 只是事实, 不带卡与用法; 议题怎么用在初始化提示 agent-init 里说。 */
+export const topicForwardLine = (id: number, title?: string): string => `(这句话在议题 #${id}${title ? `「${title}」` : ""}里)`;
 
 /** 外接令牌对议题的写操作 (#862, 切点 agent.topic.write)。 */
 export type TopicWriteOp = "create" | "anchor" | "patch" | "close" | "revert";
@@ -304,3 +301,14 @@ export type TopicWriteOp = "create" | "anchor" | "patch" | "close" | "revert";
 /** 切点 agent.topic.write 的 core (#862): 有 send 都放行; 只读令牌只能改 @ 过它的议题 (mine) 的卡, 不改状态。 */
 export const ctxTopicWriteCore = (x: { perms: readonly string[]; op: TopicWriteOp; patch?: TopicPatch; mine: boolean }): boolean =>
   x.perms.includes("send") || (x.op === "patch" && x.mine && x.patch?.status === undefined);
+
+/** 结议题时议题里接入的 Agent 怎么办 (#881): revoke 一起删除; room 回到群里 (同一令牌, 范围放宽到群, 下一次群里 @ 时新开对话初始化)。 */
+export type TopicAgentRelease = "revoke" | "room";
+export const TOPIC_AGENT_RELEASES: readonly TopicAgentRelease[] = ["revoke", "room"];
+export const PATH_CTX_GRANT_RELEASE = `${API_V1}/ctx-grants/{id}/release`;
+export type CtxGrantRelease = { action: TopicAgentRelease };
+export type CtxGrantReleased = { action: TopicAgentRelease; revoked?: boolean };
+/** 切点 agent.topic.release 的 core (#881): 只有接入人与群主 (放宽读权限与删除都是权限变更)。 */
+export const topicReleaseCore = (x: { issuer: boolean; owner: boolean }): boolean => x.issuer || x.owner;
+/** 回到群里的 Agent 新开上游对话时的场景一行 (#881): 只是事实, 跟着群里 @ 它的那条一起送。 */
+export const topicReleasedScene = (room: string, roomId: string, topic: number): string => `(你现在接在群「${room}」(群 id ${roomId}) 里, 之前所在的议题 #${topic} 已结束; 群里 @ 你时接活)`;

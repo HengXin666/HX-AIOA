@@ -20,19 +20,21 @@ async function world() {
   return { t, sent, id, other, g };
 }
 
-test("议题里 @ 桥接 Agent: 转发正文带议题卡与更新命令; 群流里 @ 不带", async () => {
+test("议题里 @ 桥接 Agent: 转发只传信息 (#875, AGENTS.md 4.9), 末尾一行在哪个议题, 不带卡与用法; 群流里 @ 不带", async () => {
   const { t, sent, id, g } = await world();
   t.ctx.store.update({ ...t.ctx.store.grant(g.id)!, target: TARGET });
-  await t.post("@助手 看下这个议题", { topic: id, mentions: [ctxMention(g.id)] });
-  await tick();
-  assert.equal(sent.length, 1, "转了一条");
-  assert.match(sent[0]!.text, new RegExp(`## 议题 #${id} \\[进行中\\] 议题优化专项`), "带议题卡");
-  assert.match(sent[0]!.text, /目标: Agent 感知议题/);
-  assert.match(sent[0]!.text, new RegExp(`hxaioa ctx topic ${id} --set-now`), "教它怎么更新");
+  for (const n of [1, 2]) {
+    await t.post("@助手 看下这个议题", { topic: id, mentions: [ctxMention(g.id)] });
+    await tick();
+    assert.equal(sent.length, n);
+    const text = sent.at(-1)!.text;
+    assert.ok(text.endsWith(`\n(这句话在议题 #${id}「议题优化专项」里)`), "只多一行事实");
+    assert.doesNotMatch(text, /## 议题|目标:|hxaioa|--set-now|仓库:/, "不注入卡与用法");
+  }
   await t.post("@助手 群里叫你", { mentions: [ctxMention(g.id)] });
   await tick();
-  assert.equal(sent.length, 2);
-  assert.doesNotMatch(sent[1]!.text, /## 议题/, "群流里不带议题段");
+  assert.equal(sent.length, 3);
+  assert.doesNotMatch(sent[2]!.text, /议题 #/, "群流里不带议题行");
 });
 
 test("只读令牌: @ 过它的议题能改卡与关联, 改状态, 结, 开新议题与别的议题都拒", async () => {

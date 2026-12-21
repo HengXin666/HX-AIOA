@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -189,9 +190,17 @@ fun TopicRoomPage(model: ChatModel, group: String, id: Long) {
             if (t?.open == true) HxButton("结议题", { closing = true }, Modifier.padding(end = 4.dp), variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "topic-done")
         },
     )
+    // 议题里我能处理的 Agent (#881): 结完逐个回到群里或一起删除
+    val releasing = remember(ctxBots, id, meta?.role) { TopicRelease.releasable(ctxBots, id, meta?.role) }
+    val picks = remember(id) { mutableStateMapOf<String, String>() }
     if (t != null) TextDialog(
-        closing, Topics.closeTitle(t), "", { c -> tps.close(group, id, c).onSuccess { topic = it; tps.edits(group, id).onSuccess { e -> edits = e } }.getOrThrow(); closing = false },
+        closing, Topics.closeTitle(t), "", { c ->
+            tps.close(group, id, c).onSuccess { topic = it; tps.edits(group, id).onSuccess { e -> edits = e } }.getOrThrow()
+            TopicRelease.releaseAll(com.hengxin.aioa.ui.ctx.CtxApi(context), releasing, picks)
+            closing = false
+        },
         { closing = false }, label = "结论", placeholder = "这件事最后怎么样了", confirmLabel = "结议题", description = "结论作为一条消息发回群流, 议题标为已结。",
+        extra = { TopicReleaseRows(releasing, picks) },
     )
     forwarding?.let { m -> ForwardDialog(model, m) { forwarding = null } }
     removing?.let { m ->

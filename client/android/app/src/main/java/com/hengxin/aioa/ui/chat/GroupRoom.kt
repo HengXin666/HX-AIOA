@@ -89,6 +89,7 @@ internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>
 
 /** 同一 Agent 更早的已结束回合收成的一行 (#827): 画在最新那张卡 (seq) 上方, briefs 旧到新。 */
 internal data class TurnFoldRowData(val seq: Long, val briefs: List<TurnFoldBrief>, val who: String? = null)
+internal data class ThreadRowData(val key: String, val label: String, val open: Boolean)
 
 private fun cardOf(m: ServerFrame.Msg): MsgCard? =
     if (m.deleted != null) null else m.card?.let { runCatching { MsgCards.parse(org.json.JSONObject(it)) }.getOrNull() }
@@ -100,6 +101,12 @@ private fun cardOf(m: ServerFrame.Msg): MsgCard? =
 internal class GroupRoom(val room: ChatRoomState) {
     val source = mutableStateMapOf<String, ServerFrame.Msg>()
     val pendingOf = mutableStateMapOf<String, Pending>()
+    // 桥接线程 (#861, 切点 ui.chat.message.fold-into-card): 根留原位, 补充与回复挂在根下; 串上方开合行画在它第一条露出的回复上 (显示 id -> 行), 展开的串记键
+    val threadRows = mutableStateMapOf<String, ThreadRowData>()
+    val threadOpen = mutableStateMapOf<String, Boolean>()
+    // 露出来的串里各条的显示 id: 缩进并画线程竖线 (ChatRoomHandler.inThread)
+    val threadMsgs = mutableStateMapOf<String, Boolean>()
+    private var threadOf: Map<Long, String> = emptyMap()
     // 议题卡与展开在卡下的被收进消息 (#833): 显示 id -> 群流里那一格
     val topicSlots = mutableStateMapOf<String, TopicSlot<ServerFrame.Msg>>()
     // cid -> 本地气泡 id, 与反查
@@ -111,9 +118,11 @@ internal class GroupRoom(val room: ChatRoomState) {
     private var foldOwner: Map<Long, Long> = emptyMap()
 
     fun toggleFold(seq: Long) { if (unfold.remove(seq) == null) unfold[seq] = true }
+    fun toggleThread(key: String) { if (threadOpen.remove(key) == null) threadOpen[key] = true }
 
-    /** 要跳到的那条收在别的卡上面时先展开那组; 展开了返回 true (列表重排后再跳)。 */
+    /** 要跳到的那条收在别的卡上面, 或收在桥接线程里没露出来时先展开那组; 展开了返回 true (列表重排后再跳)。 */
     fun reveal(seq: Long): Boolean {
+        threadOf[seq]?.takeIf { !threadOpen.containsKey(it) }?.let { threadOpen[it] = true; return true }
         val last = foldOwner[seq] ?: return false
         if (unfold.containsKey(last)) return false
         unfold[last] = true
@@ -138,8 +147,14 @@ internal class GroupRoom(val room: ChatRoomState) {
         val out = ArrayList<ChatMsg>(list.size + pending.size)
         var prev: Long? = null
         val next = HashMap<String, ServerFrame.Msg>()
+        val folded = com.hengxin.aioa.proto.MsgConv.bridgeConvs(list.map { com.hengxin.aioa.proto.ConvMsg(it.seq, it.ts, it.mine, it.sid ?: it.src, it.mentions, it.reply?.seq, it.deleted != null) })
+        val bySeq = list.associateBy { it.seq }
+        val threads = HashMap<String, ThreadRowData>()
+        val hiddenIn = HashMap<Long, String>()
+        val inThreads = HashSet<String>()
         val cards = list.associate { it.seq to cardOf(it) }
-        val f = TurnFold.of(list.map { TurnFoldItem(it.seq, it.sid ?: it.src, cards[it.seq]) })
+        // 挂在桥接线程里的回合卡不参与旧回合折叠 (同 Web)
+        val f = TurnFold.of(list.filter { it.seq !in folded.hidden }.map { TurnFoldItem(it.seq, it.sid ?: it.src, cards[it.seq]) })
         foldOwner = f.owner
         val rows = HashMap<String, TurnFoldRowData>()
         val tops = HashMap<String, TopicSlot<ServerFrame.Msg>>()
@@ -147,6 +162,7 @@ internal class GroupRoom(val room: ChatRoomState) {
             val m = s.item
             // 收起的旧回合卡不进列表, 那组点开了才画
             foldOwner[m.seq]?.let { last -> if (!unfold.containsKey(last)) return@forEach }
+            if (m.seq in folded.hidden) return@forEach
             val id = roomId(m, alias)
             next[id] = m
             if (s.topic != null || s.under != null) tops[id] = s
@@ -154,7 +170,27 @@ internal class GroupRoom(val room: ChatRoomState) {
             f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.mapNotNull { q -> cards[q]?.let { TurnFold.brief(it) } }, chat.who.name) }
             out += chat
             prev = m.ts
+            // 桥接线程 (#861): 根下各 Agent 一串, 每条照普通消息画 (附件, 长按菜单, 引用跳转); 默认只露最新一条, 上方开合行
+            val under = folded.threads[m.seq].orEmpty()
+            under.forEach { t ->
+                val fold = com.hengxin.aioa.proto.MsgConv.fold(t.replies.size, threadOpen.containsKey(t.key))
+                t.replies.take(fold.from).forEach { hiddenIn[it] = t.key }
+                t.replies.drop(fold.from).mapNotNull(bySeq::get).forEachIndexed { i, x ->
+                    val xid = roomId(x, alias)
+                    next[xid] = x
+                    // 引用根的那条不再画引用块: 根就在这串正上方 (同 Web), 同一个根下各串样子一致
+                    val row = toMsg(x, xid, me, look, "", cards[x.seq]?.face != null).let { if (x.reply?.seq == m.seq) it.copy(replyTo = null, quote = null) else it }
+                    inThreads += xid
+                    if (i == 0) fold.toggle?.let { threads[xid] = ThreadRowData(t.key, com.hengxin.aioa.proto.MsgConv.threadFoldLine(it, nameOf(t, bySeq, look), under.size > 1), threadOpen.containsKey(t.key)) }
+                    out += row
+                }
+            }
         }
+        threadOf = hiddenIn
+        threadMsgs.keys.filter { it !in inThreads }.forEach { threadMsgs.remove(it) }
+        inThreads.forEach { if (!threadMsgs.containsKey(it)) threadMsgs[it] = true }
+        threadRows.keys.filter { it !in threads }.forEach { threadRows.remove(it) }
+        threads.forEach { (k, v) -> if (threadRows[k] != v) threadRows[k] = v }
         folds.keys.filter { it !in rows }.forEach { folds.remove(it) }
         rows.forEach { (k, v) -> if (folds[k] != v) folds[k] = v }
         topicSlots.keys.filter { it !in tops }.forEach { topicSlots.remove(it) }
@@ -181,6 +217,10 @@ internal class GroupRoom(val room: ChatRoomState) {
         waiting.forEach { (k, v) -> if (pendingOf[k] != v) pendingOf[k] = v }
         apply(out)
     }
+
+    // 串的主人名字: 取它在串里的一条, 名字同气泡
+    private fun nameOf(t: com.hengxin.aioa.proto.BridgeThread, bySeq: Map<Long, ServerFrame.Msg>, look: GroupLook): String =
+        t.replies.mapNotNull(bySeq::get).firstOrNull { (it.sid ?: it.src) == t.agent }?.let { look.owners[it.sid]?.name ?: Names.of(it) } ?: t.agent
 
     private fun toMsg(m: ServerFrame.Msg, id: String, me: Who, look: GroupLook, divider: String, turn: Boolean): ChatMsg {
         // 外接令牌的 Agent 改名后旧消息也按在读名单的名字 (#757, 同 Web Conversation)

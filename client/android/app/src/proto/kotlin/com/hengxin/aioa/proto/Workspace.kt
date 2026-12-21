@@ -233,10 +233,10 @@ object Workspace {
     fun inherit(level: MappingLevel, place: String?): String =
         if (level == MappingLevel.ROOM) "本群覆盖" else "继承自${level.label}" + (place?.let { " $it" } ?: "")
 
-    /** 进度一行: 第几步, 最近检查点; 都没有时 null。 */
+    /** 进度一行: 第几步, 最近检查点 (同协议 ckptHuman 翻成人话, 只有状态词的 start 不写); 都没有时 null。 */
     fun progressLine(a: MappedAgent): String? = listOfNotNull(
         a.planTotal?.takeIf { it > 0 }?.let { "第 ${minOf(a.planStep ?: 0, it)}/$it 步" },
-        a.ckpt?.let { c -> listOf(c.phase, c.decision).filter { it.isNotEmpty() }.joinToString(" ") }?.takeIf { it.isNotEmpty() },
+        a.ckpt?.let { c -> ProgressCards.ckptHuman(c.phase, c.decision)?.let { (l, t) -> "$l: $t" } },
     ).joinToString(" · ").ifEmpty { null }
 
     /** 分支一行: 分支 + 会话第几轮; 经映射接入的 (有 grant) 都写第几轮, 没派过活算第 1 轮。 */

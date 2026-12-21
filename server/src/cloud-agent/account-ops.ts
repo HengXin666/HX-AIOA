@@ -2,6 +2,7 @@ import type { CloudAccount, CloudAccountList, CloudAccountQuota, CloudAgentAgent
 import { ApiFail } from "../http";
 import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
 import { normalizeQuotaAccount } from "./quota";
+import { withRotate } from "./rotate";
 import type { CloudAgentService } from "./service";
 
 const enc = encodeURIComponent;
@@ -61,7 +62,7 @@ export async function watchAccount(svc: CloudAgentService, id: string, accountId
 }
 
 export async function createProject(svc: CloudAgentService, id: string, accountId: string, title?: string): Promise<CloudAgentProject> {
-  const body = await svc.call(id, "POST", `${accountPath(accountId)}/projects`, title ? { title } : {});
+  const body = await withRotate(svc, id, accountId, () => svc.call(id, "POST", `${accountPath(accountId)}/projects`, title ? { title } : {}));
   const p = typeof body.project === "object" && body.project !== null ? (body.project as Record<string, unknown>) : {};
   return { id: str(p.id), kind: str(p.kind) || "project", title: str(p.title) || title || "" };
 }

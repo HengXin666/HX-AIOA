@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { replyArchive } from "../src/ctx/grant-points";
 import { test } from "node:test";
-import { CLOUD_AGENT_PLUGIN, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, CLOUD_AGENT_PLUGIN, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
 import { setupGuide } from "../src/agent-setup-page";
 import { CloudAgentHub } from "../src/cloud-agent/plugin";
 import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
@@ -140,7 +140,7 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   const { grant } = await t.issue();
   const first = await t.send(grant, "做 #1", { target: t.target });
   assert.equal(first.step, "init");
-  assert.deepEqual([first.session.gen, first.session.accountId, first.session.projectId, first.session.initVersion], [1, ACCOUNT, "p0", 1]);
+  assert.deepEqual([first.session.gen, first.session.accountId, first.session.projectId, first.session.initVersion], [1, ACCOUNT, "p0", AGENT_INIT_VERSION]);
   const [msg1] = t.g.convs.get("p0")!;
   assert.match(msg1!, new RegExp(INIT_MARK));
   assert.match(msg1!, /做 #1$/);
@@ -154,13 +154,14 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   assert.ok(t.g.calls.includes(`POST /accounts/${ACCOUNT}/projects/p0/messages`), "按账号与对话发");
   assert.equal(t.g.calls.filter((c) => c === `POST /bots/${BOT}/messages`).length, 1, "只有第一次发给 Agent 当前对话");
 
-  const bumped = await t.send(grant, "做 #3", { version: 2 });
+  const next = AGENT_INIT_VERSION + 1;
+  const bumped = await t.send(grant, "做 #3", { version: next });
   assert.equal(bumped.step, "delta");
   const last = t.g.convs.get("p0")!.at(-1)!;
-  assert.match(last, /从第 1 版更新到第 2 版/);
+  assert.match(last, new RegExp(`从第 ${AGENT_INIT_VERSION} 版更新到第 ${next} 版`));
   assert.doesNotMatch(last, new RegExp(INIT_MARK), "不重发整段");
   assert.match(last, /做 #3$/);
-  assert.equal((await t.send(grant, "做 #4", { version: 2 })).step, "reuse");
+  assert.equal((await t.send(grant, "做 #4", { version: next })).step, "reuse");
   assert.equal(t.g.convs.size, 1, "没有新开对话");
 });
 

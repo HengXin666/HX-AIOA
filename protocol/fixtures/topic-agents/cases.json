@@ -1,0 +1,198 @@
+[
+  {
+    "name": "两个议题与一个回群里的 @",
+    "now": 1765500000000,
+    "msgs": [
+      {
+        "id": "e1",
+        "seq": 10,
+        "source": "ctx:g_codex",
+        "card": {
+          "origin": "group",
+          "at": 1765499940000,
+          "issue": 861,
+          "title": "进度展示改成看得懂的",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/861",
+          "agent": "Codex",
+          "state": "working",
+          "step": {
+            "done": 1,
+            "total": 4,
+            "title": "观测页支持部分移除"
+          }
+        }
+      },
+      {
+        "id": "e1",
+        "seq": 14,
+        "source": "ctx:g_codex",
+        "card": {
+          "origin": "group",
+          "at": 1765499980000,
+          "issue": 861,
+          "title": "进度展示改成看得懂的",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/861",
+          "agent": "Codex",
+          "state": "working",
+          "step": {
+            "done": 2,
+            "total": 4,
+            "title": "进度卡写成人话"
+          }
+        }
+      },
+      {
+        "id": "e2",
+        "seq": 12,
+        "source": "ctx:g_claude",
+        "card": {
+          "origin": "group",
+          "at": 1765499940000,
+          "issue": 861,
+          "title": "进度展示改成看得懂的",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/861",
+          "agent": "Claude",
+          "state": "blocked",
+          "blocker": "等你定配色"
+        }
+      },
+      {
+        "id": "e3",
+        "seq": 11,
+        "source": "ctx:g_hark",
+        "card": {
+          "origin": "hark",
+          "at": 1765499910000,
+          "issue": 684,
+          "title": "侧栏 v2",
+          "url": "https://github.com/HengXin666/HX-AIOA/issues/684",
+          "agent": "Hark",
+          "state": "working",
+          "act": {
+            "text": "改了 shell/Recent.tsx",
+            "at": 1765499910000
+          }
+        }
+      }
+    ],
+    "working": [
+      {
+        "id": "ctx:g_codex",
+        "name": "Codex"
+      },
+      {
+        "id": "ctx:g_muse",
+        "name": "Muse"
+      }
+    ],
+    "nodes": [
+      {
+        "key": "#861",
+        "issue": 861,
+        "title": "#861 进度展示改成看得懂的",
+        "url": "https://github.com/HengXin666/HX-AIOA/issues/861",
+        "agents": [
+          {
+            "id": "ctx:g_codex",
+            "name": "Codex",
+            "line": "第 3/4 步 · 进度卡写成人话",
+            "tone": "primary",
+            "seq": 14
+          },
+          {
+            "id": "ctx:g_claude",
+            "name": "Claude",
+            "line": "需要你看 · 等你定配色",
+            "tone": "warning",
+            "seq": 12
+          }
+        ],
+        "seq": 14
+      },
+      {
+        "key": "#684",
+        "issue": 684,
+        "title": "#684 侧栏 v2",
+        "url": "https://github.com/HengXin666/HX-AIOA/issues/684",
+        "agents": [
+          {
+            "id": "ctx:g_hark",
+            "name": "Hark",
+            "line": "改了 shell/Recent.tsx",
+            "tone": "primary",
+            "seq": 11
+          }
+        ],
+        "seq": 11
+      },
+      {
+        "key": "chat",
+        "title": "回复群里的 @",
+        "agents": [
+          {
+            "id": "ctx:g_muse",
+            "name": "Muse",
+            "line": "正在回复",
+            "tone": "primary"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "做完与太旧的不算",
+    "now": 1765500000000,
+    "msgs": [
+      {
+        "id": "e1",
+        "seq": 3,
+        "source": "ctx:g_codex",
+        "card": {
+          "origin": "group",
+          "at": 1765499940000,
+          "issue": 12,
+          "agent": "Codex",
+          "state": "working"
+        }
+      },
+      {
+        "id": "e1",
+        "seq": 5,
+        "source": "ctx:g_codex",
+        "card": {
+          "origin": "group",
+          "at": 1765499940000,
+          "issue": 12,
+          "agent": "Codex",
+          "state": "done"
+        }
+      },
+      {
+        "id": "e2",
+        "seq": 4,
+        "source": "ctx:g_claude",
+        "card": {
+          "origin": "group",
+          "at": 1765489200000,
+          "issue": 13,
+          "agent": "Claude",
+          "state": "working"
+        }
+      },
+      {
+        "id": "e3",
+        "seq": 6,
+        "source": "ctx:g_x",
+        "card": {
+          "origin": "group",
+          "at": 1765499940000,
+          "issue": 14,
+          "agent": "X",
+          "state": "queued"
+        }
+      }
+    ],
+    "working": [],
+    "nodes": []
+  }
+]

@@ -1,4 +1,4 @@
-import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicCandidate, type MappingPlace, type RepoRef } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, agentFace, animeSeedOf, type AgentFace, type AgentFaceInput, type AgentTemplate, DISPATCH_MODE_DEFAULT, MANUAL_PERMS, cardStep, ctxAgentMode, ctxBridgeWork, type CtxBridgeRow, type CtxReach, type CtxWork, sessionViaOf, type CtxAgentMode, type AgentDispatched, type AgentProduct, type CtxMention, type CtxPerm, type AgentSessionReset, type CtxGrant, type DispatchMode, type MentionDelivery, type AgentProgress, type ProgressCard, type ProgressEvent, type SessionTarget, type CtxGrantTarget, type CloudAgentSendMedia, type FileRef, type CtxWorkspace, type AgentWsList, type TurnStep, type TurnRecordItem, TURN_RECORD_NONE, MENTION_AGENT_PREFIX, type ChatAgent, type Flow, type FlowConfirm, type FlowKindInfo, type FlowRun, type FlowRunAct, type FlowSession, type FlowSpec, type FlowTriggerInfo, type WfHandoff, type WfRoute, type WfRun, type WfVerdict, type Envelope, type CtxTopicReach, type Topic, type TopicAnchor, type TopicPatch, type TopicWriteOp, type TopicAgentRelease, type TopicCandidate, type MappingPlace, type RepoRef, type CtxAgents, type CtxDispatchReq, type CtxDispatched, type CtxDispatchReply, type CtxAgentPatchReq, type CtxGatewayAgent } from "@hx-aioa/protocol";
 import { pollStatus } from "../api-agent-next";
 import type { Minted } from "../auth";
 import { CODE_CONFLICT } from "../constants";
@@ -13,7 +13,7 @@ import { reviewArchive } from "../workflow/points";
 
 // 外接令牌的颁发与吊销是具名切点 (#612 P7, 设计 docs/design/workspace-mapping.md 第 5 节): 内核的默认实现是最里层的 core:, 插件切面包在外面
 // 切点运行时 (#578 P1) 落地前的最小版: 只下表这些点, 按插件 id 排, 有账号启用的插件才进链; P1 落地后换成 aop.run, 形状不变
-export type GrantCause = "revoke" | "end" | "prune" | "workspace";
+export type GrantCause = "revoke" | "end" | "prune" | "workspace" | "topic";
 export type GrantPoints = {
   // workspace: 颁发请求要不要同时接入工作区; 结果的 workspace 是挂上的 hxoa 连接令牌 id
   // 颁发前收窄权限 (#635): 只在自己对话里接活的产品 (Hark) 只留读与发 (发只用来归档每轮回复), 不收群消息, 谁能 @ 只有我; 插件可放宽或再收紧
@@ -65,6 +65,8 @@ export type GrantPoints = {
   "agent.mention.reply": { in: { grant: CtxGrant; channel: string; seq: number; ok: boolean; step: TurnStep; text?: string }; out: { posted: boolean } };
   // 桥接 Agent 在群里的工作状态 (#681): rows 是它在这个群最近的转发记录; 结果并进在线状态的 typing, until 是客户端留到什么时候; 没有 work 就不显示
   "agent.mention.work": { in: { grant: CtxGrant; channel: string; rows: CtxBridgeRow[]; now: number }; out: { work?: CtxWork; until?: number } };
+  // 网关接入的 Agent 连不连得上 (#861): 右栏与成员页按协议 ctxOnlineOf 判在线 · 待命 / 离线带原因; core 不认识网关, 给空 (离线)
+  "agent.gateway.online": { in: { grant: CtxGrant; channel: string; now: number }; out: { reach?: CtxReach } };
   // 回合卡的完整执行记录 (#712): by 是要看的人, mid 是这回合转发的网关消息 id, allowed 是 core 按 "接入人或能 @ 它" 算的; 插件可改 allowed (放宽或收紧) 或给 items; denied 为真时 403
   // session (#723): 这个群的上游对话 (范围令牌每群一个), 没有时按 grant.target
   "agent.turn.record": { in: { grant: CtxGrant; channel: string; seq: number; by: string; mid: string; allowed: boolean; limit: number; session?: { accountId: string; projectId: string } }; out: { items?: TurnRecordItem[]; note?: string; denied?: boolean } };
@@ -75,6 +77,8 @@ export type GrantPoints = {
   "agent.topic.reach": { in: { grant: CtxGrant; topic: Topic }; out: CtxTopicReach };
   // 外接令牌开 / 改 / 结议题 (#862): mine 是议题里有消息 @ 了它; core: 有 send 放行, 只读的只能改 @ 过它的议题的卡且不改状态 (协议 ctxTopicWriteCore)
   "agent.topic.write": { in: { grant: CtxGrant; room: string; op: TopicWriteOp; topic?: Topic; patch?: TopicPatch; mine: boolean }; out: { allow: boolean } };
+  // 结议题时议题里的 Agent 删除或回到群里 (#881): issuer 是接入人在操作, owner 是群主; core 只放行这两者 (协议 topicReleaseCore)
+  "agent.topic.release": { in: { grant: CtxGrant; by: string; topic: number; action: TopicAgentRelease; issuer: boolean; owner: boolean }; out: { allow: boolean; reason?: string } };
   "agent.bridge.admit": { in: { grant: CtxGrant; channel: string; busy: string[]; queue: string[]; slots: number }; out: { admit: boolean } };
   "agent.reply.archive": { in: { uid: string; gateway: string; accountId: string; projectId: string; text: string; status: string }; out: { sent: number } };
   // 独立评审节点 (#769): start 开评审会话并记运行; verdict 切段发评论再定去向; route 回滚作者会话或告警群; vcs.pr.comment 以 uid 的代码托管授权发 PR 评论
@@ -121,6 +125,15 @@ export type GrantPoints = {
   "topic.list.order": { in: { room: string; viewer: string; all: boolean; topics: Topic[] }; out: { topics: Topic[] } };
   // 群 / 项目继承的 Git 仓库 (#845, 契约登记在协议 AOP_POINTS, core: 在 server/src/repo/points.ts): core: 不给, hxoa 插件按映射给
   "repo.inherit": { in: { place: MappingPlace }; out: { repo?: RepoRef } };
+  // 按账号调网关被拒 (#861): attempt 是第几次换 IP, error 是上游原话; retry 为真时同一请求再发一次, error 是换 IP 自己失败的原因
+  "cloud-agent.forbidden.retry": { in: { uid: string; gateway: string; accountId: string; attempt: number; error: string }; out: { retry: boolean; error?: string } };
+  // 外接令牌调度颁发人网关里的云 Agent (#861): 列出, 发活, 按 messageId 取回复; core 要 dispatch 权限, 只碰颁发人自己的网关
+  // group: 只列这个分组 (名或 id); full: 只列额度满的 (#877)
+  "ctx.dispatch.agents": { in: { grant: CtxGrant; quota: boolean; group?: string; full?: boolean }; out: CtxAgents };
+  "ctx.dispatch.send": { in: { grant: CtxGrant; req: CtxDispatchReq }; out: CtxDispatched };
+  "ctx.dispatch.reply": { in: { grant: CtxGrant; messageId: string }; out: CtxDispatchReply };
+  // 改网关 Agent 的名字与分组 (#877): core 经网关工作区元数据接口改, 只碰颁发人自己的网关
+  "ctx.dispatch.patch": { in: { grant: CtxGrant; gateway: string; agentId: string; patch: CtxAgentPatchReq }; out: CtxGatewayAgent };
 };
 export type WsContext = CtxWorkspace & { token?: string };
 export type GrantPoint = keyof GrantPoints;
@@ -161,6 +174,7 @@ const BRIDGE_RESET = "agent.bridge.reset";
 const TRIGGER_DELIVER = "agent.trigger.deliver";
 const REPLY = "agent.mention.reply";
 const BUSY = "agent.mention.work";
+const ONLINE = "agent.gateway.online";
 const RECORD = "agent.turn.record";
 const ADMIT = "agent.bridge.admit";
 const GUARD = "agent.read.guard";
@@ -168,6 +182,7 @@ const CARD = "workspace.card.update";
 const WORK_CARD = "agent.work.card";
 const PR = "vcs.pr.event";
 const ISSUE_READ = "vcs.issue.read";
+const RETRY = "cloud-agent.forbidden.retry";
 const WS_CTX = "workspace.context";
 const AGENT_WS = "agent.workspaces";
 const FACE = "agent.face";
@@ -305,6 +320,9 @@ export const readGuard = (core: Core, x: In<typeof GUARD>) => run(core, GUARD, x
 /** 执行记录 (#712): core 只判权限, 不许看 denied; 许看但没有管会话的插件接时说没有记录 (网关对话由云 Agent 插件取)。 */
 export const turnRecord = (core: Core, x: In<typeof RECORD>) => run(core, RECORD, x, async (y) => (y.allowed ? { items: [], note: TURN_RECORD_NONE } : { denied: true }));
 
+/** 网关连通 (#861): core 不认识网关, 给空; 云 Agent 插件按最近一次请求或 /health 探测给。 */
+export const gatewayOnline = (core: Core, x: In<typeof ONLINE>) => run(core, ONLINE, x, async () => ({}));
+
 /** 进度卡换内容: core: 协议 cardStep (第 8 节的表)。 */
 export const cardUpdate = (core: Core, x: In<typeof CARD>) => run(core, CARD, x, async (y) => cardStep(y.card, y.event));
 
@@ -335,3 +353,10 @@ export const workspacesToAgent = async (core: Core, x: { grant: CtxGrant; channe
 
 /** 某个 Agent 或群看到的工作区一段, 不带令牌。 */
 export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?: string }): Promise<string> => workspacesText(core.prompts, (await workspaceContext(core, x)).list.map(({ token: _t, ...w }) => w));
+
+/** 网关被拒后要不要换 IP 重试 (#861): core 由云 Agent 插件给 (换这个账号的代理, 最多 CLOUD_AGENT_ROTATE_MAX 次), 插件可收紧, 改次数或换做法。 */
+export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => run(core, RETRY, x, inner);
+
+export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch";
+/** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
+export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);

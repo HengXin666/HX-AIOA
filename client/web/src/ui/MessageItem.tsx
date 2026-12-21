@@ -23,6 +23,7 @@ import { FlowConfirmCardView } from "./chat/FlowConfirmCard";
 import { ProgressCardView } from "./chat/ProgressCard";
 import { msgPerms } from "./chat/msg-perms";
 import { MsgCardView } from "./chat/MsgCard";
+import { goToMsg } from "./chat/BridgeConv";
 import { BundleCard, FileView, HtmlCard } from "./MessageParts";
 import { ChatRow, PendingBubble, type RowAction } from "./chat-view";
 import { topicKind, topicOf } from "../core/topic-model";
@@ -57,10 +58,9 @@ const star = (m: Message) =>
 
 const pick = (m: Message, t: PickTarget) => (forward([m], t.channel) ? kitToast.success(`已收录到 ${t.title}`) : kitToast.error("没连上, 稍后再试"));
 
+// 引用的那条收在桥接线程里时先展开那串 (#861)
 function jump(seq: number): void {
-  const el = document.getElementById(`m-${seq}`);
-  if (!el) return void kitToast("原消息不在已加载的记录里");
-  el.scrollIntoView({ block: "center" });
+  if (!goToMsg(seq)) kitToast("原消息不在已加载的记录里");
 }
 
 const NO_FOLD: readonly Message[] = [];

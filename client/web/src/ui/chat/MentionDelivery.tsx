@@ -1,11 +1,14 @@
 import { MENTION_AGENT_PREFIX, pollChatNote, agentChatNote, mentionEcho, MENTION_STATE_LABEL, CLOUD_AGENT_PLUGIN, CTX_MENTION_PREFIX, ctxBotTag, PATH_CHAT_MENTION_STATUS, connectTargetPath, navHref, kindTitle, mentionPending, mentionStatusLine, type CtxChatBot, type CtxPollAgent, type MentionDeliveries, type MentionDelivery } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
-import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, MessageCircle, Reply } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, Clock, ExternalLink, Forward, LocateFixed, MessageCircle, Reply } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useUser } from "../../app/hooks";
 import { api, fill } from "../../core/auth";
 import { useChatBots, useChatPolls } from "../../core/ctx";
 import { NavLink } from "../../app/nav-link";
+import { link } from "../../app/router";
+import { chats } from "../../core/chats";
+import { goToMsg } from "./BridgeConv";
 import { KitNotice, KitOverlay, KitQuiet } from "../kit";
 import { TargetChat } from "./connect/ConnectLive";
 import { pollNote } from "./Mentions";
@@ -81,7 +84,10 @@ export function MentionDeliveryLine({ channel, seq, text }: { channel: string; s
  * 另给 "打开完整对话" 在新标签页开云 Agent 页; 别人接入的或没有单独对话的写一句在哪里和它说话 (协议 agentChatNote, 送达失败时不写); quote 是被点的那条群消息, 回显在状态下面 (协议 mentionEcho, 同安卓)。
  * poll 是定时巡群 (#754): 接了网关账号的写 @ 转进了它哪个任务对话 (协议 pollChatNote); 任务对话在群主的网关账号里, 成员打不开, 不给跳转。
  */
-export function AgentChat({ channel, bot, poll, name, status, quote, onClose }: { channel: string; bot?: CtxChatBot; poll?: CtxPollAgent; name?: string; status?: MentionDelivery; quote?: string; onClose: () => void }) {
+// 它在群里最新的一条 (已加载的记录里), 给 "在群里查看"
+const lastFrom = (channel: string, id: string | undefined): number | undefined => (id ? [...(chats.thread(channel)?.items ?? [])].reverse().find((m) => m.source.id === id && !m.deleted)?.seq : undefined);
+
+export function AgentChat({ channel, bot, poll, name, status, quote, at, onClose }: { channel: string; bot?: CtxChatBot; poll?: CtxPollAgent; name?: string; status?: MentionDelivery; quote?: string; at?: number; onClose: () => void }) {
   const me = useUser();
   const target = bot?.target && bot.issuer.id === me?.id ? bot.target : undefined;
   const title = bot?.name ?? name ?? "";
@@ -91,6 +97,8 @@ export function AgentChat({ channel, bot, poll, name, status, quote, onClose }: 
   const full = target ? navHref({ to: "plugin", plugin: CLOUD_AGENT_PLUGIN, path: connectTargetPath(target) }) : "";
   const failed = status?.state === "failed";
   const note = poll?.taskTitle && !failed ? pollChatNote(poll.taskTitle, status?.state === "delivered" || status?.state === "replied") : agentChatNote(bot, failed);
+  // 在群里查看 (#861, 侧栏议题树与右栏同一个去处): 进群定位到 at (议题树给它在这个议题的进度卡), 不给就是它在群里最新的一条, 收在桥接线程里的先展开
+  const seq = at ?? lastFrom(channel, bot?.id);
   return (
     <KitOverlay
       open
@@ -102,13 +110,25 @@ export function AgentChat({ channel, bot, poll, name, status, quote, onClose }: 
       bodyClass={target ? "h-[70vh] min-h-0 flex-1 gap-3" : "gap-3"}
       testId="agent-chat"
       footer={
-        full && (
-          <Button asChild variant="ghost" size="sm">
-            <NavLink href={full} newTab data-agent-chat-open="">
-              <ExternalLink />
-              打开完整对话
-            </NavLink>
-          </Button>
+        (full || seq !== undefined) && (
+          <>
+            {seq !== undefined && (
+              <Button asChild variant="ghost" size="sm">
+                <NavLink href={link("chat", channel, String(seq))} onClick={() => (onClose(), requestAnimationFrame(() => goToMsg(seq)))} data-agent-chat-locate="">
+                  <LocateFixed />
+                  在群里查看
+                </NavLink>
+              </Button>
+            )}
+            {full && (
+              <Button asChild variant="ghost" size="sm">
+                <NavLink href={full} newTab data-agent-chat-open="">
+                  <ExternalLink />
+                  打开完整对话
+                </NavLink>
+              </Button>
+            )}
+          </>
         )
       }
     >

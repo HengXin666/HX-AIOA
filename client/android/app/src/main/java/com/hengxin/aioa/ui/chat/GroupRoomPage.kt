@@ -126,8 +126,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val now = rememberNow()
     // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数
     LaunchedEffect(gr, roles, agentSids, owners) {
-        // 点开 / 收起更早的回合 (#827), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
-        snapshotFlow { Triple(g.messages.toList(), g.pendingHere(), Triple(gr.unfold.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (msgs, wait, x) ->
+        // 点开 / 收起更早的回合 (#827) 与桥接线程 (#861), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
+        snapshotFlow { Triple(g.messages.toList(), g.pendingHere(), Triple(gr.unfold.keys.toSet() to gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (msgs, wait, x) ->
             gr.sync(msgs, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third)
             gr.topicSlots.values.forEach { s -> s.topic?.takeIf { !s.end }?.let(g.topics::upsert) }
         }
@@ -205,6 +205,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 引用即 @ (#259): 回复别人时自动 @ 他 (可删), 外接机器人用 ctx:<id> 让回复触发它; 引用自己的不带, 单聊没有 @
     LaunchedEffect(room.replyTo?.id) {
         val m = room.replyTo?.let { gr.source[it.id] } ?: return@LaunchedEffect
+        // 引用即补充 (#861): 引用链 (最多 20 层) 里有外接 Agent 发的或 @ 它的, 带那个 Agent, 自己的与别人的补充都算
+        quoteChainTarget(g.messages, m.seq, ctxBots)?.let { if (!dm) mention(it); return@LaunchedEffect }
         val agent = meta?.agents?.firstOrNull { it.sourceId == m.sid }
         val token = quoteMention(m.sid, Me.uid, m.mine, agent?.let { Mentions.agent(it.keyId) }) ?: return@LaunchedEffect
         if (!dm) mention(targetOf(meta, members, m)?.takeIf { it.token == token } ?: quoteTarget(token, Names.of(m), m.sid, m.agentKind))

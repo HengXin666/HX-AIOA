@@ -46,6 +46,8 @@ Agent 是 `{id, name, groupId, accountId, sessionId?, sessionTitle?, status?, pi
 
 这两个发送接口只收正文。群里 @ 桥接的云 Agent 时 (#672), 服务端经切点 `agent.session.send` 另外把这条消息与它引用的那条带的图片以 `media: [{name, mimeType, data(base64)}]` 发给上游 (只收 `image/*`, 单张 ≤10 MB, ≤9 张; 超限或读不到的在正文留 `[图片] 名字`, #691), 上游要求见 [cloud-agent-webhook.md](../features/cloud-agent-webhook.md) 第 10 节。
 
+发送与新开对话 (上面两个发送接口, 新建项目对话, 以及桥接 @, 接入送达, 插件发消息) 被上游回 403 (多半账号出口 IP 被拦) 时, 服务端经切点 `cloud-agent.forbidden.retry` 自动换这个账号的 IP 再发同一请求, 最多 `CLOUD_AGENT_ROTATE_MAX` (3) 次 (#861; 发给 Agent 时先从工作区找它的账号); 换满或换 IP 自己失败才回 403, 原话后面带 "(已自动换 IP N 次)" 或 "(自动换 IP 失败: 原因)" (协议 `cloudAgentRotatedNote`, 判断用 `cloudAgentAutoRotated`); 换 IP 接口本身与非 403 不重试。手动 "随机换一个可用 IP" 仍保留作兜底。
+
 `accountId` 与 `projectId` 要么一起给 (直接取那个会话), 要么都不给 (取 Agent 当前的消息); 两种都只打一次远端, 不会先拉整个工作区。
 
 一问一答按下面两步走。
@@ -125,7 +127,7 @@ Web 直连要远端对 AIOA 的域名放行跨域 (`Access-Control-Allow-Origin`
 | --- | --- |
 | `GET /api/v1/cloud-agent/gateways/{id}/quota` | `{accounts: QuotaAccount[], totals: QuotaMeter[]}` |
 
-额度不依赖固定平台字段: 服务端递归扫描远端返回里的几组固定字段对 (`dailyUsed / dailyLimit`, `poolUsed / poolLimit`, `usedTokens / limitTokens`, `used / limit`, `used / total`, `spent / budget`) 与 `*Percent` / `*Ratio` 数值 (0 到 1 的 ratio 换成百分比), 归一出 `{id, label, used, limit, unit, percent, resetAt?}`。`resetAt` (毫秒) 先认同层与字段对同前缀的 `<前缀>ResetsAt` / `<前缀>ResetAt` (`dailyUsed` 配 `dailyResetsAt`, `poolUsed` 配 `poolResetsAt`, BotArk 转发的 Hark billing summary), 没有再认同层通用的 `resetAt` / `periodEnd` / `renewAt` / `expiresAt`; 秒与毫秒的数字, 能被 `Date.parse` 的字符串都认 (#688)。群右栏 (Web) 与成员页 (安卓) 的云 Agent 行按它每项一段 "今日 剩 72% · 00:00 刷新" (协议 `cloudQuotaLines`, 切点 `ui.chat.rail.agent.quota`), 只查我接入且接了网关账号的。单个账号失败只影响该账号的 `error`, 失败行即使没有 `accountId` 也保留。`totals` 按 id 相加, 百分比不相加而取最高的一个。
+额度不依赖固定平台字段: 服务端递归扫描远端返回里的几组固定字段对 (`dailyUsed / dailyLimit`, `poolUsed / poolLimit`, `usedTokens / limitTokens`, `used / limit`, `used / total`, `spent / budget`) 与 `*Percent` / `*Ratio` 数值 (0 到 1 的 ratio 换成百分比), 归一出 `{id, label, used, limit, unit, percent, resetAt?}`。`resetAt` (毫秒) 先认同层与字段对同前缀的 `<前缀>ResetsAt` / `<前缀>ResetAt` (`dailyUsed` 配 `dailyResetsAt`, `poolUsed` 配 `poolResetsAt`, BotArk 转发的 Hark billing summary), 没有再认同层通用的 `resetAt` / `periodEnd` / `renewAt` / `expiresAt`; 秒与毫秒的数字, 能被 `Date.parse` 的字符串都认 (#688)。群右栏 (Web) 与成员页 (安卓) 的云 Agent 行按它每项一段 "今日 剩 72% · 00:00 刷新" (协议 `cloudQuotaLines`, 切点 `ui.chat.rail.agent.quota`), 只查我接入且接了网关账号的。 刷新时机 (#861, 协议 `CLOUD_QUOTA_*`, 两端同表): 服务端不缓存额度; 客户端有界面在看的账号 (插件里选中的, 右栏 / 成员页我接入的) 每 2 分钟, 其余 10 分钟补, 页面在后台不取; 发出消息, 回合开始或落定 (回调写回, 事件流落定, 群里桥接 Agent 的工作状态变化) 后该账号失效, 3 秒后重取一次, 同一账号期间多次失效只取一次; 并发上限 2 与同账号去重不变。单个账号失败只影响该账号的 `error`, 失败行即使没有 `accountId` 也保留。`totals` 按 id 相加, 百分比不相加而取最高的一个。
 
 ## 界面 (#187)
 

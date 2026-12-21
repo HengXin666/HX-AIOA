@@ -5,6 +5,7 @@ import type { AgentFace } from "./agent-face";
 import type { AgentTemplate } from "./agent-connect";
 import type { ChatAgent } from "./chat";
 import type { PromptId } from "./prompts";
+import type { CtxReach } from "./gateway-online";
 import type { AgentProgress, ProgressCard } from "./progress-card";
 import type { Topic } from "./topic";
 
@@ -33,8 +34,11 @@ export const ctxScopeTopic = (s: CtxScope): number | undefined => (s.kind === "r
 // 切点 agent.topic.reach 的结果 (#844): 议题范围的令牌能读哪些议题, 能不能读群流; core 只这个议题, 不读群流
 export type CtxTopicReach = { topics: number[]; stream: boolean };
 export const ctxTopicReachCore = (topic: number): CtxTopicReach => ({ topics: [topic], stream: false });
-export type CtxPerm = "read" | "listen" | "send";
-export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send"];
+// dispatch (#861): 经令牌看见并调度颁发人网关里的云 Agent, 相当于给颁发人加一个队友; 颁发时显式勾选才给
+export type CtxPerm = "read" | "listen" | "send" | "dispatch";
+export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch"];
+// 默认不勾的权限: 接入窗口的初始值去掉它们
+export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch"];
 export type CtxTrigger = "mention";
 export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
 
@@ -103,6 +107,8 @@ export type CtxGrant = {
   task?: string;
   // 接入时选了同时接入工作区 (#612, #749): 有它才给 hxoa 登录, 不从关联的连接令牌数推
   workspace?: boolean;
+  // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
+  released?: { by: string; at: number; topic: number };
 };
 // projectId 由服务端自动接入时写入 (#645): 接入说明发到的那个对话, 之后派活进同一个对话
 export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
@@ -164,6 +170,30 @@ export const PATH_CTX_LISTEN = `${PATH_CTX}/listen`;
 export const PATH_CTX_SEND = `${PATH_CTX}/send`;
 export const PATH_CTX_FILE = `${PATH_CTX}/file/{id}`;
 export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
+// 调度网关 Agent (#861, 要 dispatch 权限, 切点 ctx.dispatch.*): 列出颁发人网关里的 Agent, 发活, 按 messageId 取回复
+export const PATH_CTX_AGENTS = `${PATH_CTX}/agents`;
+export const PATH_CTX_DISPATCH = `${PATH_CTX}/dispatch`;
+export const PATH_CTX_DISPATCH_REPLY = `${PATH_CTX}/dispatch/{messageId}`;
+// 改名与移组 (#877, 要 dispatch 权限, 切点 ctx.dispatch.patch): 用网关自己的工作区元数据接口改, 名字与分组同网关侧栏
+export const PATH_CTX_AGENT = `${PATH_CTX}/agents/{gateway}/{agentId}`;
+// 列表过滤 (#877): ?group=<分组名或 id> 只列这一组, ?full=1 只列额度满的 (隐含 quota=1), ?quota=1 带额度
+export const CTX_AGENTS_QUERY = { quota: "quota", group: "group", full: "full" } as const;
+/** 一项额度: 已用 / 总量 (unit 为 percent 时都是百分数)。 */
+export type CtxQuotaMeter = { label: string; used: number; limit: number; unit: string };
+/**
+ * 颁发人网关里一个可调度的云 Agent; group / groupId 是网关侧栏的分组; busy: 网关快照报忙 (只在网关桌面界面开着时有), 或经本服务发给它的活还在跑 (busySource 说是哪个);
+ * quotaLeft 是账号最紧一项剩余 %, quotaFull 是每项都没用, quotaMeters 是各项已用 / 总量 (要 ?quota=1, 网关一次 GET /quota 全取)。
+ */
+export type CtxGatewayAgent = { gateway: string; gatewayName: string; agentId: string; name: string; accountId?: string; groupId?: string; group?: string; busy: boolean; busySource?: "gateway" | "run"; activity?: string; quotaLeft?: number; quotaFull?: boolean; quotaMeters?: CtxQuotaMeter[]; quotaError?: string };
+// group: 分组名或 id; create 为真时没有这个名字的分组就新建
+export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean };
+// errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)
+export type CtxAgents = { agents: CtxGatewayAgent[]; groups?: Array<{ gateway: string; id: string; name: string; count: number }>; errors?: Array<{ gateway: string; error: string }> };
+// 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
+export type CtxDispatchReq = { gateway: string; agentId: string; text: string; projectId?: string; fresh?: boolean; title?: string; cid?: string };
+export type CtxDispatched = { messageId: string; gateway: string; agentId: string; accountId?: string; projectId?: string };
+// 取回复: pending 为真时还在生成或还没回; status 是网关回调记下的完成情况
+export type CtxDispatchReply = { messageId: string; pending: boolean; text?: string; status?: string; error?: string };
 // 颁发账号自己管理 (账号登录态): 令牌与过滤器
 export const PATH_CTX_GRANTS = `${API_V1}/ctx-grants`;
 export const PATH_CTX_GRANT = `${API_V1}/ctx-grants/{id}`;
@@ -521,7 +551,8 @@ export type CtxFilters = { filters: CtxFilter[] };
 // 本群在读的外接机器人: id 是 @ 目标 ctx:<id>, name 是服务端给的显示名, kind 是本地 Agent 或用户触发的云 Agent, canMention 是调用者能不能 @ 触发它
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 // topic: 议题范围 (#844) 的议题 id, 只在这个议题里能 @; joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者); card: 它在本群最新一张未完成的进度卡 (切点 agent.work.card, #779); progress: 没有卡时它在 hxoa 里此刻的进度 (同一切点, #807)
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress };
+// reach: 桥接 Agent 的网关连通 (#861, 切点 agent.gateway.online), 只在内存, 判定看 ctxOnlineOf
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 // taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };

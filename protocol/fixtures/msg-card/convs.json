@@ -1,0 +1,535 @@
+{
+  "chain": [
+    {
+      "name": "单层: 引用我 @ 它的那条",
+      "msgs": [
+        {
+          "seq": 1,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        }
+      ],
+      "quote": 1,
+      "agent": "ctx:hk"
+    },
+    {
+      "name": "双层: 引用一条引用了 @ 的补充",
+      "msgs": [
+        {
+          "seq": 1,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 2,
+          "from": "u:lin",
+          "replySeq": 1
+        },
+        {
+          "seq": 3,
+          "from": "u:me",
+          "replySeq": 2
+        }
+      ],
+      "quote": 3,
+      "agent": "ctx:hk"
+    },
+    {
+      "name": "引用它的回复卡片",
+      "msgs": [
+        {
+          "seq": 1,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 2,
+          "from": "ctx:hk",
+          "replySeq": 1
+        }
+      ],
+      "quote": 2,
+      "agent": "ctx:hk"
+    },
+    {
+      "name": "成环不卡死",
+      "msgs": [
+        {
+          "seq": 1,
+          "from": "u:a",
+          "replySeq": 2
+        },
+        {
+          "seq": 2,
+          "from": "u:b",
+          "replySeq": 1
+        }
+      ],
+      "quote": 1,
+      "agent": null
+    },
+    {
+      "name": "链里没有 Agent",
+      "msgs": [
+        {
+          "seq": 1,
+          "from": "u:a"
+        },
+        {
+          "seq": 2,
+          "from": "u:b",
+          "replySeq": 1
+        }
+      ],
+      "quote": 2,
+      "agent": null
+    }
+  ],
+  "convs": [
+    {
+      "name": "它还没回: 我那条照常显示",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        }
+      ],
+      "threads": [],
+      "hidden": []
+    },
+    {
+      "name": "多段回复挂在根下成一串, 根留原位",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 2,
+          "ts": 10,
+          "mine": false,
+          "from": "u:lin"
+        },
+        {
+          "seq": 3,
+          "ts": 20,
+          "mine": false,
+          "from": "ctx:hk",
+          "replySeq": 1
+        },
+        {
+          "seq": 4,
+          "ts": 30,
+          "mine": false,
+          "from": "ctx:hk"
+        },
+        {
+          "seq": 5,
+          "ts": 40,
+          "mine": false,
+          "from": "ctx:hk"
+        }
+      ],
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
+            3,
+            4,
+            5
+          ]
+        }
+      ],
+      "hidden": [
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "name": "补充: 引用回复与引用引用都并入, 别人的补充也算",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 2,
+          "ts": 10,
+          "mine": false,
+          "from": "ctx:hk",
+          "replySeq": 1
+        },
+        {
+          "seq": 3,
+          "ts": 20,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ],
+          "replySeq": 2
+        },
+        {
+          "seq": 4,
+          "ts": 30,
+          "mine": false,
+          "from": "u:lin",
+          "mentions": [
+            "ctx:hk"
+          ],
+          "replySeq": 3
+        },
+        {
+          "seq": 5,
+          "ts": 40,
+          "mine": false,
+          "from": "ctx:hk",
+          "replySeq": 4
+        }
+      ],
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
+            2,
+            3,
+            4,
+            5
+          ]
+        }
+      ],
+      "hidden": [
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "name": "最新的是我的补充: 仍在根下那串里",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 2,
+          "ts": 10,
+          "mine": false,
+          "from": "ctx:hk",
+          "replySeq": 1
+        },
+        {
+          "seq": 3,
+          "ts": 20,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ],
+          "replySeq": 1
+        }
+      ],
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
+            2,
+            3
+          ]
+        }
+      ],
+      "hidden": [
+        2,
+        3
+      ]
+    },
+    {
+      "name": "回之前的补充也并入",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 2,
+          "ts": 5,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ],
+          "replySeq": 1
+        },
+        {
+          "seq": 3,
+          "ts": 20,
+          "mine": false,
+          "from": "ctx:hk",
+          "replySeq": 1
+        }
+      ],
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
+            2,
+            3
+          ]
+        }
+      ],
+      "hidden": [
+        2,
+        3
+      ]
+    },
+    {
+      "name": "再 @ 它开新回合; 只回了第一回合",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 2,
+          "ts": 10,
+          "mine": false,
+          "from": "ctx:hk",
+          "replySeq": 1
+        },
+        {
+          "seq": 3,
+          "ts": 20,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 4,
+          "ts": 30,
+          "mine": false,
+          "from": "ctx:hk"
+        }
+      ],
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:hk",
+          "replies": [
+            2
+          ]
+        }
+      ],
+      "hidden": [
+        2
+      ]
+    },
+    {
+      "name": "别人 @ 它的不并, 删掉的不算, 隔 30 分钟的后续不并",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": false,
+          "from": "u:lin",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 2,
+          "ts": 10,
+          "mine": false,
+          "from": "ctx:hk",
+          "replySeq": 1
+        },
+        {
+          "seq": 3,
+          "ts": 20,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ],
+          "deleted": true
+        },
+        {
+          "seq": 4,
+          "ts": 30,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:hk"
+          ]
+        },
+        {
+          "seq": 5,
+          "ts": 40,
+          "mine": false,
+          "from": "ctx:hk",
+          "replySeq": 4
+        },
+        {
+          "seq": 6,
+          "ts": 1900040,
+          "mine": false,
+          "from": "ctx:hk"
+        }
+      ],
+      "threads": [
+        {
+          "root": 4,
+          "agent": "ctx:hk",
+          "replies": [
+            5
+          ]
+        }
+      ],
+      "hidden": [
+        5
+      ]
+    },
+    {
+      "name": "一条 @ 两个 Agent: 根只出现一次, 各挂一串, 同时 @ 两个的补充只进先认领的那串",
+      "msgs": [
+        {
+          "seq": 1,
+          "ts": 0,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:a",
+            "ctx:b"
+          ]
+        },
+        {
+          "seq": 2,
+          "ts": 10,
+          "mine": false,
+          "from": "ctx:a",
+          "replySeq": 1
+        },
+        {
+          "seq": 3,
+          "ts": 20,
+          "mine": false,
+          "from": "u:lin"
+        },
+        {
+          "seq": 4,
+          "ts": 30,
+          "mine": false,
+          "from": "ctx:b",
+          "replySeq": 1
+        },
+        {
+          "seq": 5,
+          "ts": 40,
+          "mine": false,
+          "from": "ctx:a"
+        },
+        {
+          "seq": 6,
+          "ts": 50,
+          "mine": true,
+          "from": "u:me",
+          "mentions": [
+            "ctx:a",
+            "ctx:b"
+          ],
+          "replySeq": 2
+        }
+      ],
+      "threads": [
+        {
+          "root": 1,
+          "agent": "ctx:a",
+          "replies": [
+            2,
+            5,
+            6
+          ]
+        },
+        {
+          "root": 1,
+          "agent": "ctx:b",
+          "replies": [
+            4
+          ]
+        }
+      ],
+      "hidden": [
+        2,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "fold": [
+    {
+      "n": 1,
+      "open": false,
+      "from": 0,
+      "hidden": 0,
+      "toggle": null
+    },
+    {
+      "n": 4,
+      "open": false,
+      "from": 3,
+      "hidden": 3,
+      "toggle": "展开前面 3 条"
+    },
+    {
+      "n": 4,
+      "open": true,
+      "from": 0,
+      "hidden": 0,
+      "toggle": "收起"
+    }
+  ]
+}

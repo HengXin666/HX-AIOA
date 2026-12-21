@@ -93,6 +93,10 @@ private val MSGS = listOf(
     ChatMsg("m4", HARK, "卡片", "15:34"),
 )
 private val CARD_OF = mapOf("m2" to "done", "m4" to "going")
+// 分段卡片 (#861): 一段对话, 默认只露最新一段
+private val CONV_MSGS = listOf(ChatMsg("c1", HARK, "卡片", "15:31", divider = "今天 15:31"))
+private val CONV_OF = mapOf("c1" to "conv")
+private val SEG_AVATAR = 24.dp
 
 // 回合卡 (#687): 群里 @ 桥接的 Hark 后转回的卡, 样例 turns.json (协议 turnApply 的输出); 卡自带外框不套气泡, 头像与名字在卡上方, 引用块在卡顶 (只留发起人)
 // 样例的时间是一次真实回合 (秒级); 截图搬到同一个钟 TURN_NOW 附近并拉开 TURN_STRETCH 倍, 消息头, 卡里每段, 弹层时间一致 (同 Web dev-harness &turn):
@@ -216,18 +220,22 @@ private fun Media(list: List<MsgCardMedia>) = Column(verticalArrangement = Arran
 }
 
 @Composable
-private fun CardRoom() {
-    val room = remember { ChatRoomState(ME) { "15:36" }.apply { MSGS.forEach { append(it, animate = false) }; names = true; subtitle = "3 人在线" } }
+private fun CardRoom(msgs: List<ChatMsg> = MSGS, cardOf: Map<String, String> = CARD_OF) {
+    val room = remember { ChatRoomState(ME) { "15:36" }.apply { msgs.forEach { append(it, animate = false) }; names = true; subtitle = "3 人在线" } }
     val handler = remember {
         object : ChatRoomHandler {
             override suspend fun send(msg: ChatMsg) = true
             override fun avatar(who: Who): @Composable (Dp) -> Unit = { size: Dp -> KitAvatar(who.name, size, fallbackFace(who)) }
-            override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = CARD_OF[msg.id]?.let { k ->
+            override fun content(msg: ChatMsg): (@Composable (Color) -> Unit)? = cardOf[msg.id]?.let { k ->
                 { fg: Color ->
                     val fx = FX.getValue(k)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Md(fx.title, fg)
-                        MsgCardView(fx.card, fg, { Md(it, fg) }, { Media(it) })
+                        MsgCardView(
+                            fx.card, fg, { Md(it, fg) }, { Media(it) },
+                            segAvatar = { g -> KitAvatar(g.who ?: "", SEG_AVATAR, fallbackFace(if (g.user) ME else HARK)) },
+                            segTime = { "15:3${(it / 60_000 % 10)}" },
+                        )
                     }
                 }
             }
@@ -363,4 +371,18 @@ class MsgCardShotTest {
     }
 
     @Test fun 回合卡_已完成_Multica亮色() = shot(false, "11-turn-done-multica-light", { TurnRoom(listOf("done")) }, TURN_DONE_H, ChatLook.Multica)
+
+    // 分段卡片 (#861): 默认只露最新一段, 点 "展开前面 3 条" 看全部 (我那段在最前)
+    @Test fun 分段卡片_折叠_暗色() = shot(true, "11-conv-dark", room = { CardRoom(CONV_MSGS, CONV_OF) }) {
+        onNodeWithText("展开前面 3 条").assertExists()
+        onNodeWithText("结论", substring = true).assertExists()
+    }
+
+    @Test fun 分段卡片_展开_亮色() = shot(false, "11-conv-light-open", room = { CardRoom(CONV_MSGS, CONV_OF) }) {
+        onNodeWithText("展开前面 3 条").performClick()
+        mainClock.advanceTimeBy(SETTLE_MS)
+        // 卡上方的标题也引了这句: 展开后多出我那段, 至少两处
+        kotlin.test.assertTrue(onAllNodesWithText("帮我对比", substring = true).fetchSemanticsNodes().size >= 2)
+        onNodeWithText("收起").assertExists()
+    }
 }
