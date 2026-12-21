@@ -8,6 +8,7 @@ import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "
 import { actDetail, DETAIL_CALL, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
 import { EP_CALL } from "./episodes";
+import { actShelf, SHELF_CALL, shelfEntry } from "./shelf";
 import type { BgmService } from "./service";
 import type { Pending } from "./store";
 
@@ -75,7 +76,7 @@ async function watching(svc: BgmService, uid: string, now: number): Promise<View
     const left = svc.store.pending(uid);
     const why = left.find((p) => p.error)?.error;
     if (left.length) head.push(ui.banner("warning", `${left.length} 部的进度先记在本地, 还没写回 bgm.tv。${why ?? ""}`, { title: "待写回", action: ui.action(CALL.sync, "重试写回") }));
-    return [...head, ui.group("在看", [wall], { count: `${r.data.total} 部` })];
+    return [...head, ui.group("在看", [wall, shelfEntry()], { count: `${r.data.total} 部` })];
   } catch (e) {
     if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return [ui.banner("danger", "Bangumi 授权失效了, 断开后重新连接。", { title: "需要重新连接", action: ui.action(CALL.unlink, "断开") })];
     return [ui.banner("danger", `读不到在看列表: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(CALL.retry, "重试") })];
@@ -122,6 +123,7 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
   if (call === BROWSE_CALL.search) return { view: await renderPage(svc, uid, Date.now(), cleanQuery(args.q)) };
   if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home) return;
   if (call === DETAIL_CALL.detail || call === DETAIL_CALL.collect) return actDetail(svc, uid, call, args);
+  if (call === SHELF_CALL) return actShelf(svc, uid, args);
   if (call === REVIEW_CALL.save || call === REVIEW_CALL.retry) return actReview(svc, uid, call, args, (id) => detailView(svc, uid, id));
   if (call === CALL.oauth) return { view: authorize(svc.start(uid).url) };
   if (call === CALL.back) {
