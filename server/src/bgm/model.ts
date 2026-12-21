@@ -76,9 +76,11 @@ export function castOf(v: unknown): BgmCast[] {
       const name = str(c?.name);
       if (!id || !name) return [];
       const rel = str(c?.relation);
-      const cv = arr(c?.actors).map((a) => str(obj(a)?.name)).filter(Boolean);
+      const actors = arr(c?.actors).map((a) => ({ id: num(obj(a)?.id), name: str(obj(a)?.name) })).filter((a) => a.name);
+      const cv = actors.map((a) => a.name);
+      const cvId = actors[0]?.id;
       const img = coverOf(c?.images);
-      const one: BgmCast = { id, name, main: rel === "主角", cv, ...(img ? { img } : {}) };
+      const one: BgmCast = { id, name, main: rel === "主角", cv, ...(img ? { img } : {}), ...(cvId ? { cvId } : {}) };
       return [{ one, rank: CAST_RANK[rel] ?? 2, i }];
     })
     .sort((a, b) => a.rank - b.rank || a.i - b.i)

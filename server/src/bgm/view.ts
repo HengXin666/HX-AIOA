@@ -8,6 +8,7 @@ import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "
 import { actDetail, DETAIL_CALL, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
 import { EP_CALL } from "./episodes";
+import { actPerson, PERSON_CALL } from "./person";
 import { actShelf, SHELF_CALL, shelfEntry } from "./shelf";
 import type { BgmService } from "./service";
 import type { Pending } from "./store";
@@ -123,6 +124,7 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
   if (call === BROWSE_CALL.search) return { view: await renderPage(svc, uid, Date.now(), cleanQuery(args.q)) };
   if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home) return;
   if (call === DETAIL_CALL.detail || call === DETAIL_CALL.collect) return actDetail(svc, uid, call, args);
+  if (call === PERSON_CALL) return actPerson(svc, args);
   if (call === SHELF_CALL) return actShelf(svc, uid, args);
   if (call === REVIEW_CALL.save || call === REVIEW_CALL.retry) return actReview(svc, uid, call, args, (id) => detailView(svc, uid, id));
   if (call === CALL.oauth) return { view: authorize(svc.start(uid).url) };
