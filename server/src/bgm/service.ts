@@ -6,6 +6,7 @@ import { BgmClient, BgmError, type OAuthApp } from "./client";
 import { OAUTH_AUTHORIZE, REFRESH_AHEAD, STATE_TTL, TTL, VIA_OAUTH, VIA_PAT } from "./constants";
 import type { BgmEpisodes } from "./episodes";
 import type { BgmRemind } from "./remind";
+import { filterBody, filterKey, NO_FILTER, type SearchFilter } from "./filter";
 import type { BgmStore, Link } from "./store";
 
 export type BgmEnv = { secret: string; app: OAuthApp | null; now: () => number };
@@ -122,9 +123,9 @@ export class BgmService {
     return this.cached("cal", "", TTL.calendar, this.bgm.calendar);
   }
 
-  search(keyword: string, limit: number, offset: number) {
+  search(keyword: string, limit: number, offset: number, f: SearchFilter = NO_FILTER) {
     this.store.prune(SEARCH_KEY, this.env.now() - PRUNE_AFTER);
-    return this.cached(`${SEARCH_KEY}${limit}:${offset}:${keyword}`, "", TTL.search, () => this.bgm.search(keyword, limit, offset));
+    return this.cached(`${SEARCH_KEY}${limit}:${offset}:${filterKey(f)}${keyword}`, "", TTL.search, () => this.bgm.search(keyword, limit, offset, filterBody(f)));
   }
 
   async collections(u: string, type: number | undefined, limit: number, offset: number) {
