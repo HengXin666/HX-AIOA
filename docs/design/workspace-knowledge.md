@@ -1,6 +1,6 @@
 # 工作区知识库: 来源, 索引, 检索切点, 权限隔离, Agent 引用 (#953)
 
-> 状态: 设计中, 只有设计没有实现。口径待拍板的见第 8 节, 拍板后回写第 9 节。
+> 状态: 第一切片已实现 (AIOA 侧 `topic` / `handoff`, 切点, 接口, `hxaioa ctx kb`); 机器侧与引用画链接在后续片。口径按第 8 节推荐定 (第 9 节)。
 
 ![工作区知识库: 来源, 索引, 检索切点, 权限, 引用](workspace-knowledge/arch.svg)
 
@@ -48,7 +48,7 @@ Agent 在一个工作区里干活时, 定过的口径与出处散在仓库文档
 
 ## 5. 检索切点
 
-设计中, 未登记; 实现那一片在协议 `AOP_POINTS` 登记, 并按根 `AGENTS.md` 第 0 节在功能阐述 `### 切点` 写明。
+两个切点已登进协议 `AOP_POINTS` (第一切片, core 在 `server/src/ctx/kb.ts`); `ws.knowledge.search` 的入参还带 `rooms` (过了 `agent.read.guard` 后这把令牌能读的群), 插件不用再自己算。
 
 | 切点 | 入参 → 结果 | 同步 | core | 插件能做什么 |
 | --- | --- | --- | --- | --- |
@@ -61,7 +61,7 @@ type KbHit = { source: string; ref: string; title: string; snippet: string; at: 
 type KbSearchReq = { q: string; key?: string; sources?: string[]; limit?: number }; // limit 默认 8, 最多 20
 ```
 
-- 服务端接口草案: `GET /api/v1/ctx/kb?q=&key=&source=&limit=` (外接令牌), 对应 CLI `hxaioa kb search "<问句>" [--key <远端键>] [--source topic]`。
+- 服务端接口草案: `GET /api/v1/ctx/kb?q=&key=&source=&limit=` (外接令牌), 对应 CLI `hxaioa ctx kb "<问句>" [--source topic,handoff] [--limit n]` (用的是外接令牌, 所以放在 `ctx` 下; 机器侧那片再加 `--key`)。
 - 机器侧经切点 `agent.workspaces` 已有的 hxoa 切面拿到 "这把令牌在哪台机器能用哪个工作区", 再用那台 hxoad 的接口查; 有工作区的 Agent 也可以直接在自己的工作树里 `hxoa kb` 查本机索引, 结果一样。
 
 ## 6. 权限隔离 (与工作区凭证模型对齐)
@@ -87,7 +87,7 @@ type KbSearchReq = { q: string; key?: string; sources?: string[]; limit?: number
   - `handoff`: `[kb:handoff:<令牌 id>]`
   - `pick`: `[kb:pick:<群 id>/<seq>]`
 - 两端按协议解析这串, 画成可点的链接 (跳仓库文件, PR, 议题, 群里那条); 引用不了的原样显示, 不报错。
-- 写进核心 skill 与初始化提示的规矩 (实现那一片加): 说 "之前定过" 时先 `hxaioa kb search`, 有命中就给引用, 只摘一句结论, 不大段复述; 没有命中就直说没查到, 不编。
+- 写进核心 skill 与初始化提示的规矩 (第 3 片加): 说 "之前定过" 时先 `hxaioa ctx kb`, 有命中就给引用, 只摘一句结论, 不大段复述; 没有命中就直说没查到, 不编。
 - 不进桥接转发: 转发仍只传信息 (#875), Agent 自己查。
 
 ## 8. 待拍板的口径
@@ -105,7 +105,7 @@ type KbSearchReq = { q: string; key?: string; sources?: string[]; limit?: number
 
 ## 9. 已拍板
 
-(空, 拍板后按 "口径 # → 选了什么, 谁, 哪天" 回写)
+- 2026-12-21 Heng_Xin 授权 "拿不准口径按你推荐项直接定": 第 8 节六项都按推荐 (A) 定; 第一切片只做 AIOA 侧 `topic` 与 `handoff`。
 
 ## 10. CF 额度
 
@@ -121,7 +121,7 @@ type KbSearchReq = { q: string; key?: string; sources?: string[]; limit?: number
 
 | 片 | 内容 | 验收 |
 | --- | --- | --- |
-| 1 | 协议 `KbHit` 与两个切点登记; 服务端 AIOA 侧来源 (`topic`, `handoff`, `pick`) + 接口 + `hxaioa kb search` | 令牌范围外的议题查不到; 吊销后 401; 单测共用一份样例 |
+| 1 (已做) | 协议 `KbHit` 与两个切点登记; 服务端 AIOA 侧来源 (`topic`, `handoff`) + 接口 + `hxaioa ctx kb`; `pick` 挪到第 2 片 | 令牌范围外的议题查不到; 吊销后 401; 单测共用一份样例 |
 | 2 | hxoad 机器侧索引 (`repo`, `pr`) + hxoa 切面接进 `ws.knowledge.search` | 没有 `workspace` 标记的令牌查不到 `repo`; 机器离线回落与 `repoOffline` |
 | 3 | 引用解析两端画链接; 核心 skill 与初始化提示加引用规矩 (升 `AGENT_INIT_VERSION`) | 两端截图; 同一份引用样例 |
 | 4 | (可选) 向量检索插件, 人看的页面 | 另开 issue |

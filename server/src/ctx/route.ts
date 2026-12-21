@@ -1,4 +1,4 @@
-import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER } from "@hx-aioa/protocol";
+import { PATH_CTX, PATH_CTX_AGENT, PATH_CTX_AGENTS, PATH_CTX_DISPATCH, PATH_CTX_DISPATCH_REPLY, PATH_CTX_DISPATCH_BRIDGE, PATH_CTX_GRANT_RELEASE_BY_CTX, PATH_CTX_TOPIC, PATH_CTX_TOPIC_ANCHOR, PATH_CTX_TOPIC_CLOSE, PATH_CTX_TOPIC_EDITS, PATH_CTX_TOPIC_REVERT, PATH_CTX_TOPICS, PATH_CTX_WORKSPACES, PATH_CTX_BUNDLE, PATH_CTX_FILE, PATH_CTX_LISTEN, PATH_CTX_ME, PATH_CTX_MESSAGES, PATH_CTX_ROOMS, PATH_CTX_SEARCH, PATH_CTX_SEND, PATH_CTX_THREAD, PATH_CTX_WORKING, type CtxGrant, PATH_CTX_HANDOFF, PATH_CTX_REGISTER, PATH_CTX_KB } from "@hx-aioa/protocol";
 import { bearerOf, credentialOf } from "../auth";
 import { agentJoined } from "../agent-joined";
 import { CODE_NOT_FOUND, CODE_RATE_LIMITED, CODE_UNAUTHORIZED, DELETE, ERR_NOT_FOUND, ERR_RATE, GET, PATCH, POST, PUT } from "../constants";
@@ -11,6 +11,7 @@ import { releaseRouteByCtx } from "./topic-release";
 import { generateFace, revokeGrant } from "./grant-points";
 import { listen } from "./listen";
 import { handoffGet, handoffPut, register } from "./register";
+import { kbSearch } from "./kb";
 import { ctxSource } from "./mention";
 import { bundle, me, messages, rooms, thread } from "./read";
 import { search } from "./search";
@@ -55,6 +56,7 @@ const ROUTES: CtxRoute[] = [
   r(PATCH, PATH_CTX_AGENT, patchAgent),
   r(POST, PATH_CTX_REGISTER, register),
   r(GET, PATH_CTX_HANDOFF, handoffGet),
+  r(GET, PATH_CTX_KB, kbSearch),
   r(PUT, PATH_CTX_HANDOFF, handoffPut),
 ];
 

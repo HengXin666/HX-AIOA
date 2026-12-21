@@ -99,6 +99,7 @@ export * from "./v1/agent-gui";
 export * from "./v1/ctx";
 export * from "./v1/gateway-online";
 export * from "./v1/agent-handoff";
+export * from "./v1/kb";
 export * from "./v1/agent-quota";
 export * from "./v1/agent-line";
 export * from "./v1/thread-multi";

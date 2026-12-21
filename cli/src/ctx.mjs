@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { ctxPath, loadCtx, saveCtx } from "./config.mjs";
 import { DISPATCH_SUB } from "./ctx-dispatch.mjs";
 import { handoffSub } from "./ctx-handoff.mjs";
+import { kbSub } from "./ctx-kb.mjs";
 import { mcp } from "./ctx-mcp.mjs";
 import { PATH_CTX, PATH_CTX_WORKING, listen } from "./ctx-listen.mjs";
 import { ago } from "./format.mjs";
@@ -40,6 +41,8 @@ const USAGE = `用法:
                                    令牌有 register 权限时给自己 (或别的云 Agent) 自助接入, 新令牌默认换进本档
   hxaioa ctx handoff [set --progress 文字 --conclusions 文字 --todos 文字 --memory 文字]
                                    看 / 更新存在 HX-AIOA 的交接包 (只改给了的段); 换对话, 重置或换人接手时带给下一位
+  hxaioa ctx kb "<问句>" [--source topic,handoff] [--limit n]
+                                   查工作区知识库 (议题卡, 自己的交接包); 说 "之前定过" 前先查, 回复里写 [kb:来源:引用]
   hxaioa ctx read <群> [--around seq|时间] [--before n] [--after n] [--limit n]
   hxaioa ctx thread <seq> [--around n] | bundle <seq>
   hxaioa ctx search <关键词> [--room 群] [--from 名字] [--has file] [--after 时间] [--before 时间] [--limit n]
@@ -333,6 +336,7 @@ const SUB = {
   topic,
   workspaces: async (p, v) => out(await workspaces(call, ready(p), v)),
   ...handoffSub(ready, saveProfile),
+  ...kbSub(ready),
   ...Object.fromEntries(Object.entries(DISPATCH_SUB).map(([k, f]) => [k, (p, v, args) => f(ready(p), v, args)])),
   mcp: (p) => mcp(ready(p)),
   listen: (p, v) => listen(p, v, { get, ready, save: (cursor, trigger) => saveProfile(p.name, { cursor, ...(trigger ? { trigger } : {}) }) }),

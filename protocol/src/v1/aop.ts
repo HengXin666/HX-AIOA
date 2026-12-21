@@ -171,6 +171,25 @@ export const AOP_POINTS = {
     core: "core:prompt-agent-handoff (server/src/ctx/register.ts)",
     issue: "#877",
   },
+  // 工作区知识库 (#953, docs/design/workspace-knowledge.md): 来源列表与检索; core: 在 server/src/ctx/kb.ts, 第一切片只有 AIOA 侧 topic / handoff
+  "ws.knowledge.sources": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant") },
+    output: { sources: list("KbSourceInfo[]") },
+    core: "core:kb-builtin-sources (server/src/ctx/kb.ts)",
+    issue: "#953",
+  },
+  "ws.knowledge.search": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), q: ctx("string"), sources: ctx("string[]"), rooms: ctx("string[]"), limit: scalar("number") },
+    output: { hits: list("KbHit[]") },
+    core: "core:kb-search-topics-handoff (server/src/ctx/kb.ts)",
+    issue: "#953",
+  },
   // 云 Agent 额度预警与同组切换 (#894): 越过预警线时群里那一行 (每次越线一次); 用完时切给谁与那一行; core: 在 server/src/ctx/quota-watch.ts
   "agent.quota.low": {
     run: "server",
