@@ -57,12 +57,16 @@ fun scopeKindLabel(k: CtxScopeKind): String = when (k) {
     CtxScopeKind.ROOM -> "单群"
 }
 
+// 切点 ui.ctx.grant.perms (同 Web, 协议 POINT_CTX_GRANT_PERMS): 令牌卡权限行与接入窗口权限勾选项的说法, register 用户语言 (#892 盲审)
+const val POINT_CTX_GRANT_PERMS = "ui.ctx.grant.perms"
+const val REGISTER_PERM_LABEL = "可自助接入群"
+
 fun permLabel(p: CtxPerm): String = when (p) {
     CtxPerm.READ -> "读取"
     CtxPerm.LISTEN -> "监听 @"
     CtxPerm.SEND -> "回帖"
     CtxPerm.DISPATCH -> "调度网关 Agent"
-    CtxPerm.REGISTER -> "自助接入新 Agent"
+    CtxPerm.REGISTER -> REGISTER_PERM_LABEL
 }
 
 /** 范围的可选项: 工作区 / 项目 / 域来自项目视图, 单群来自会话列表。 */
@@ -112,14 +116,16 @@ fun readersLine(bots: List<CtxChatBot>): String? = bots.filter { it.joined }.let
 
 /**
  * 成员栏里的 Agent (#661, 同 Web RailAgents): 群里全部, 与 @ 候选同一批: 定时巡群在前 (按名字认在听), 再是外接令牌 (没接入的只给接入人);
- * 状态按在听 / 处理中 / 网关连通 (#861, GatewayOnline), 不收 @ 的另标只读 (AgentKinds.railTag)。listening 是在听的 id 与名字; cards 是已加载消息里的进度卡, 已接入的带它在做的活 (#789)。
+ * 状态按在听 / 处理中 / 网关连通 (#861, GatewayOnline), 只在行尾一个胶囊; 次行 "接入人 · 类型 · 触发方式" (切点 ui.chat.agents.line, #877 盲审, 同 Web AgentList), 带分组 (ui.chat.agents.group)。
+ * listening 是在听的 id 与名字; cards 是已加载消息里的进度卡, 已接入的带它在做的活 (#789); me 是我的 uid (我接入的写 "我")。
  */
-fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>, busy: Set<String>, cards: List<Pair<String, ProgressCard>> = emptyList(), now: Long = System.currentTimeMillis()): List<com.hengxin.aioa.ui.chat.RailAgent> {
+fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>, busy: Set<String>, cards: List<Pair<String, ProgressCard>> = emptyList(), now: Long = System.currentTimeMillis(), me: String? = null): List<com.hengxin.aioa.ui.chat.RailAgent> {
     val k = com.hengxin.aioa.proto.AgentKinds
+    val line = com.hengxin.aioa.proto.AgentLine
     val polls = room.polls.map { p ->
         com.hengxin.aioa.ui.chat.RailAgent(
-            p.sourceId, p.name, "${com.hengxin.aioa.proto.AgentKind.CLOUD_POLL.title} · ${k.CLOUD_NOTE}", com.hengxin.aioa.proto.MentionDeliveries.rail(true, false, k.pollListening(p.name, listening)),
-            p.face, tag = k.pollAtNote(p.taskTitle != null), poll = true,
+            p.sourceId, p.name, line.of(line.OWNER, com.hengxin.aioa.proto.AgentKind.CLOUD_POLL, line.pollTrigger(p.taskTitle != null)), com.hengxin.aioa.proto.MentionDeliveries.rail(true, false, k.pollListening(p.name, listening)),
+            p.face, poll = true,
         )
     }
     return polls + room.bots.map { b ->
@@ -127,9 +133,8 @@ fun railAgents(room: com.hengxin.aioa.proto.CtxRoomBots, listening: Set<String>,
         val o = com.hengxin.aioa.proto.GatewayOnline.of(b.id in busy, b.id in listening, b.reach, now)
         val why = o.reason?.takeIf { b.joined && o.state == com.hengxin.aioa.proto.GatewayOnline.OFFLINE }
         com.hengxin.aioa.ui.chat.RailAgent(
-            b.id, b.name, listOfNotNull(k.railSub(b.kind, b.issuer.name), why).joinToString(" · "), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, o),
-            b.face, tag = k.railTag(b.joined, b.canMention, b.mode).takeIf { b.joined },
-            work = if (b.joined) AgentWorks.of(b.id, b.card, b.progress, cards) else null,
+            b.id, b.name, line.of(if (me != null && b.issuer.id == me) line.ME else b.issuer.name, b.kind, if (b.joined) line.botTrigger(b.mode, b.canMention) else ""), com.hengxin.aioa.proto.MentionDeliveries.rail(b.joined, o),
+            b.face, work = if (b.joined) AgentWorks.of(b.id, b.card, b.progress, cards) else null, group = b.group, why = why,
         )
     }
 }

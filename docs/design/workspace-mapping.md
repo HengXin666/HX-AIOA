@@ -275,6 +275,11 @@ hxoa 管理与 "Agent 活动" 页现在由服务端 `server/src/hxoa/view.ts` `a
 | `ui.connect.target` | 接入窗口 → "接哪个账号" 行 | 一列账号行 (头像带忙闲点, 名称, 邮箱 · 忙闲, 额度标签), 分组标题一行小字, 选中行高亮打勾, 标题行右侧直达云 Agent; 账号多时列表内搜索并滚动; 只有一个候选或同名时默认选中; 有网关必选 | #640 #653 |
 | `ui.dispatch.mode` (列表型) | 派活 → 选项 | 继续当前会话 (默认) / 新任务, 重置会话 | P11 P12 |
 | `ui.chat.card.progress` | 进度卡消息 → 画法 | 第 8 节 | P11 |
+| `ui.chat.agents.group` | 列 Agent 的每个列表 (Web 群信息右栏成员页签 Agent 段, 群里的 Agent 子页; 安卓群资料 群里的 Agent, 成员与 Agent) → 分组 | (Agent 行, 每行的分组 `CtxAgentGroup` 或没有, 列表外另画的未分组个数) → (组: 组头, 组内行, 组头没写的段 more; 不分组时的行); core: 协议 `agentGroups` / `agentGroupHead` (`agent-handoff.ts`, 安卓 `AgentGroups.of`): 按分组成块, 有分组时没分组的 (含定时巡群) 统一收进最后一组 "未分组 (N)", 组数与行数对得上; 没有分组或只有一组且没有未分组的不加组头; 组头只写区分得开的最短前缀 (先项目, 撞了再加用途, 账号), 缺的段 (空或 "未注明") 省略, 次级色小一号, 点了折叠; 行仍是 `ui.chat.rail.agents`, 组头没写的段接在行的次行 (`ui.chat.agents.line`); Web 右栏 Agent 段标题右边 "全部 ›" 进群里的 Agent 子页 (同 "群成员 · 全部 ›", 两处同一个件) | #877 |
+| `ui.chat.agents.line` | 列 Agent 的行 → 次行 | (接入人, 种类, 触发方式, 组头没写的分组段) → 一行字; core: 协议 `agentLine` (`agent-line.ts`, 安卓 `AgentLine.of`): "接入人 接入 · 类型 · 触发方式" (类型 本地 Agent / 云 Agent; 触发方式 外接令牌 `botTrigger` 桥接 / @ 触发 / 只读, 定时巡群 `pollTrigger` 定时巡群 · 即时收 @ / 定时收 @), 再接分组段与离线原因; 状态只在行尾一个胶囊, 额度在下面一行 (`AGENT_QUOTA_LINES`), 两端同 | #877 |
+| `ui.chat.thread.multi` | 群消息流 → 一条消息 @ 了几个 Agent 时根下的回复 | (这条根下 `bridgeConvs` 给的各串, 开合) → (块头, 能不能开合, 每个回复人一段露出的条); core: 协议 `threadBlock` (`thread-multi.ts`, 安卓 `ThreadMulti.block`, 样例 `protocol/fixtures/msg-card/thread-multi.json`): 两端都画成一块 (一条竖线), 块内按回复人分小段 (每条带名字头像, 段间留空不断线), 收起时每个 Agent 只露最新一条, 块头 "2 个 Agent 回复 · 展开前面 1 条" / "2 个 Agent 回复 · 收起", 各只一条时块头只写 "2 个 Agent 回复" 不能点; 只 @ 一个时同 `ui.message.card.fold` | #877 |
+| `agent.register.notice` | (父令牌 `parent`, 子令牌 `child`, 分组 `group`, 目标群 `room`) → `{ text?, skip? }` | 自助接入 (`POST /ctx/register`) 接进单个群后在该群以子 Agent 身份说一句, 不响铃, 群成员都看得到, 议题范围的说在它的议题里; core: 协议 `registerNoticeText` ("<名字> 经 <父令牌名> 自助接入了本群, 归入 <项目 · 用途 · 账号>"); 插件改 `text` 换文案, `skip` 静默; 切面出错不挡接入; 接进多群的范围令牌不说 (没有单个目标群) | #877 #892 |
+| `ui.ctx.grant.perms` | 令牌页令牌卡的权限行; 接入窗口高级设置的权限勾选项 | (令牌的 `perms` / 种类可给的权限) → 每项的说法与默认勾选; core: 照协议 `CTX_PERM_LABEL` (安卓 `AgentConnect.PERM_LABEL`, 令牌页 Web `PERM_LABEL` / 安卓 `permLabel`), `register` 写用户语言 "可自助接入群" (`REGISTER_PERM_LABEL`), 默认不勾 (`CTX_PERMS_OPT_IN`); 两端常量 `POINT_CTX_GRANT_PERMS` | #877 #892 |
 
 ## 13. 不做
 

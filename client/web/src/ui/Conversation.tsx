@@ -420,7 +420,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                     )}
                     {draw(m, head, folded)}
                     {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mineOf(m)} open={openTodo} />}
-                    {under && <BridgeReplies list={under} open={bridge.open} onToggle={bridge.toggle} name={(id) => nameOf(under.flatMap((t) => t.replies).map((s) => bySeq.get(s)).find((x) => x?.source.id === id) ?? m)} draw={(s) => { const x = bySeq.get(s); return x && draw(x.reply?.seq === m.seq ? unquoted(x) : x, true); }} />}
+                    {under && <BridgeReplies list={under} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x.reply?.seq === m.seq ? unquoted(x) : x, true); }} />}
                   </Fragment>
                 );
               })}

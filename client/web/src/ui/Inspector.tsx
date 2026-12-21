@@ -99,7 +99,7 @@ function SeeAll({ channel, page, label = "全部" }: { channel: string; page: In
 }
 
 // Agent 与人分两段各自计数 (#661, 同安卓成员页): "Agent 7" 在前, "群成员 5 人 · 3 在线" 只数人
-// Agent 段就是全部 Agent: 段内虚拟滚动, 滚到底展开下一页, 不再有 "全部" 进另一套交互的子页 (群信息页 → 群里的 Agent 是同一个件)
+// Agent 段就是全部 Agent (同一个件 AgentList, 按 ui.chat.agents.group 分组): 段内虚拟滚动, 滚到底展开下一页; 标题右边 "全部 ›" 进群里的 Agent 子页 (同 "群成员 · 全部 ›", #877 盲审)
 function Members({ channel, total, who }: { channel: string; total: number; who: InfoWho }) {
   const ms = useMembers(channel, RAIL_MEMBERS);
   const online = ms.online?.online.length;
@@ -107,7 +107,7 @@ function Members({ channel, total, who }: { channel: string; total: number; who:
   return (
     <>
       {agents > 0 && (
-        <Section title={MENTION_AGENTS_LABEL} count={String(agents)}>
+        <Section title={MENTION_AGENTS_LABEL} count={String(agents)} action={<SeeAll channel={channel} page="agents" />}>
           <AgentList channel={channel} who={who} variant="rail" />
         </Section>
       )}

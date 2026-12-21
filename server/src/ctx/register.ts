@@ -16,6 +16,8 @@ import {
   handoffText,
   isFamilyProduct,
   productName,
+  registerNoticeText,
+  type CtxAgentGroup,
   type CtxGrant,
   type CtxHandoff,
   type CtxHandoffPatch,
@@ -25,6 +27,7 @@ import {
   type HandoffCause,
   type PromptId,
 } from "@hx-aioa/protocol";
+import { agentSays } from "../agent-joined";
 import { mintSecret } from "../auth";
 import { CODE_CONFLICT, CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
@@ -33,10 +36,11 @@ import { say } from "../prompts/book";
 import { ctxRooms, scopeText } from "./access";
 import { ERR_CTX_PRODUCT, ERR_CTX_SCOPE } from "./constants";
 import { type GrantPoints, issueGrant, registerPoint } from "./grant-points";
-import { roomNames, scopeNames } from "./mention";
+import { ctxSource, roomNames, scopeNames } from "./mention";
 import { bad } from "./read";
 import type { CtxReq } from "./route";
 import type { GrantReq } from "./store";
+import { homeTopic, topicReachStrict } from "./topic-scope";
 
 // 云 Agent 自助接入与交接包 (#877): 子令牌一律是用户触发的云 Agent, 颁发人记父令牌的颁发人, 权限不沿链扩散
 const KIND = "cloud-user";
@@ -76,6 +80,18 @@ export const groupCore =
     },
   });
 
+/** agent.register.notice 的 core: "<名字> 经 <父令牌名> 自助接入了本群, 归入 <分组>" (协议 registerNoticeText)。 */
+export const noticeCore = async ({ parent, child, group }: P<"agent.register.notice">["in"]): Promise<P<"agent.register.notice">["out"]> => ({ text: registerNoticeText(child.name, parent.name, group) });
+
+/** 接进单个群时在群里以子 Agent 身份说一句 (群成员都看得到, 不响铃, 议题范围说在议题里), 即人确认一次的可见凭证; 切面出错不挡接入。 */
+async function notice(core: Core, parent: CtxGrant, child: CtxGrant, group: CtxAgentGroup): Promise<void> {
+  if (child.scope.kind !== "room") return;
+  const room = child.scope.channel;
+  const out = await registerPoint(core, "agent.register.notice", { parent, child, group, room }, noticeCore).catch(() => ({ skip: true }) as P<"agent.register.notice">["out"]);
+  if (out.skip || !out.text) return;
+  await agentSays(core, room, out.text, await ctxSource(core, child, room), homeTopic(topicReachStrict(core, child), child)).catch(() => undefined);
+}
+
 function registerArg(raw: unknown): CtxRegisterReq {
   const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const err = typeof b.name === "string" ? agentNameError(b.name) : AGENT_NAME_EMPTY;
@@ -102,6 +118,7 @@ export async function register(c: CtxReq): Promise<Response> {
   const out = await issueGrant(c.core, { uid: parent.uid, req: greq, minted, now, workspace: false });
   const grant: CtxGrant = { ...out.grant, group, parent: parent.id };
   c.core.ctx.store.update(grant);
+  await notice(c.core, parent, grant, group);
   return json({ grant, token: out.token, group } satisfies CtxRegistered);
 }
 

@@ -50,6 +50,7 @@ export function ConnectSettings({ kind, product, workspace = false, place = {}, 
       {options.length > 0 && (
         <KitFold title={CONNECT_ADVANCED} summary={connectSummary(kind, values, product, workspace, place)}>
           <div className="flex flex-col gap-3" data-connect-advanced="">
+            {/* 权限一项是切点 ui.ctx.grant.perms (#892 盲审): 照协议 CTX_PERM_LABEL 勾, "可自助接入群" 默认不勾 */}
             {options.map((o) => (
               <div key={o.id} className="flex flex-col gap-1.5">
                 <OptionPick o={o} value={all[o.id]} disabled={disabled} onChange={(v) => onValues({ ...values, [o.id]: v })} />

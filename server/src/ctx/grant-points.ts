@@ -137,6 +137,8 @@ export type GrantPoints = {
   // 自助接入与交接包 (#877, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/register.ts)
   "agent.register.allow": { in: { parent: CtxGrant; req: CtxRegisterReq; now: number }; out: { allow: boolean; reason?: string; scope: CtxScope; perms: CtxPerm[]; mention?: CtxMention } };
   "agent.register.group": { in: { parent: CtxGrant; req: CtxRegisterReq }; out: { group: CtxAgentGroup } };
+  // 自助接入后在目标群 room 说的一句 (#892 盲审): text 改文案, skip 为真不发
+  "agent.register.notice": { in: { parent: CtxGrant; child: CtxGrant; group: CtxAgentGroup; room: string }; out: { text?: string; skip?: boolean } };
   "agent.handoff.save": { in: { grant: CtxGrant; patch: CtxHandoffPatch; now: number }; out: { handoff: CtxHandoff } };
   "agent.handoff.inject": { in: { grant: CtxGrant; handoff?: CtxHandoff; cause: HandoffCause }; out: { text: string } };
 };
@@ -366,6 +368,6 @@ export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.d
 /** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
 export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
 
-export type RegisterPoint = "agent.register.allow" | "agent.register.group" | "agent.handoff.save" | "agent.handoff.inject";
+export type RegisterPoint = "agent.register.allow" | "agent.register.group" | "agent.register.notice" | "agent.handoff.save" | "agent.handoff.inject";
 /** 自助接入与交接包 (#877): core 见 ctx/register.ts, 插件可收紧, 改分组或改写注入的交接包。 */
 export const registerPoint = <P extends RegisterPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);

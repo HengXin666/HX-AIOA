@@ -1,4 +1,4 @@
-import { CARD_FOLD_POINT, FOLD_INTO_CARD_POINT, bridgeConvs, convFold, threadFoldLine, threadKey, type BridgeConvs, type BridgeThread } from "@hx-aioa/protocol";
+import { CARD_FOLD_POINT, FOLD_INTO_CARD_POINT, POINT_THREAD_MULTI, bridgeConvs, threadBlock, threadBlockKey, type BridgeConvs, type BridgeThread } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Message } from "../../core/chats";
@@ -46,7 +46,7 @@ export function useBridge(items: readonly Message[] | undefined, me: string | un
       const t = [...b.threads.values()].flat().find((x) => x.replies.includes(seq));
       if (!t) return;
       e.preventDefault();
-      setOpen((o) => new Set([...o, threadKey(t)]));
+      setOpen((o) => new Set([...o, threadBlockKey(t.root)]));
     };
     window.addEventListener(REVEAL, on);
     return () => window.removeEventListener(REVEAL, on);
@@ -56,29 +56,35 @@ export function useBridge(items: readonly Message[] | undefined, me: string | un
 }
 
 /**
- * 切点 ui.chat.message.fold-into-card 的界面 (#861, core 是协议 bridgeConvs): 根 (我 @ 它的那条) 照常画在原位, 下面挂各 Agent 的一串; 每条都是普通消息 (draw, 附件, 菜单, 跳转同群流);
- * 根下的一串画成一块 (左缩进 + 竖线, 开合行在块里), 与群流分得开; 一串里默认只露最新一条, 上方开合行 (切点 ui.message.card.fold, core 协议 convFold) "展开前面 N 条" / "收起"; 一条 @ 了几个 Agent 时开合行带名字 (协议 threadFoldLine)。
+ * 切点 ui.chat.message.fold-into-card 的界面 (#861, core 是协议 bridgeConvs): 根 (我 @ 它的那条) 照常画在原位, 下面挂它的回复; 每条都是普通消息 (draw, 附件, 菜单, 跳转同群流)。
+ * 一个根下的回复画成一块 (切点 ui.chat.thread.multi, core 协议 threadBlock, #877 盲审): 左缩进 + 一条竖线, 块头在块里; 一条 @ 了几个 Agent 时块内按回复人分小段 (每段的消息带名字头像, 段间留空不断线),
+ * 块头 "2 个 Agent 回复 · 展开前面 1 条" (收起时每个 Agent 只露最新一条) / "收起"; 只 @ 一个时同 ui.message.card.fold 的 "展开前面 N 条"。
  */
-export function BridgeReplies({ list, open, onToggle, name, draw }: { list: readonly BridgeThread[]; open: ReadonlySet<string>; onToggle: (key: string) => void; name: (agent: string) => string; draw: (seq: number) => ReactNode }) {
-  return list.map((t, i) => {
-    const key = threadKey(t);
-    const f = convFold(t.replies.length, open.has(key));
-    return (
-      // 一串包成一块 (同 Slack / 飞书 / Discord 的线程): 左缩进, 从根头像下引一条竖线到这串最后一条, 开合行在块里; 只有一条回复也一样, 块结束后群流照常
-      // 一条 @ 了几个 Agent 时各串之间留一道空, 竖线断开, 不读成同一串 (#867 评审 r3)
-      <div key={key} className={`ml-3.5 min-w-0 border-l-2 border-border pl-3${i > 0 ? " mt-2" : ""}`} data-thread-block={key}>
-        {f.toggle && (
-          <div className="flex min-w-0 justify-start py-0.5" data-point={FOLD_INTO_CARD_POINT} data-thread={key}>
+export function BridgeReplies({ list, open, onToggle, draw }: { list: readonly BridgeThread[]; open: ReadonlySet<string>; onToggle: (key: string) => void; draw: (seq: number) => ReactNode }) {
+  const key = threadBlockKey(list[0]?.root ?? 0);
+  const b = threadBlock(list, open.has(key));
+  return (
+    // 同 Slack / 飞书 / Discord 的线程: 一个根一块, 块结束后群流照常
+    <div className="ml-3.5 min-w-0 border-l-2 border-border pl-3" data-thread-block={b.key} data-point={POINT_THREAD_MULTI} data-thread-agents={list.length}>
+      {b.line && (
+        <div className="flex min-w-0 justify-start py-0.5" data-point={FOLD_INTO_CARD_POINT} data-thread={b.key}>
+          {b.toggle ? (
             <Button variant="ghost" size="xs" className="-ml-1.5 max-w-full min-w-0 text-sem-text-muted" data-point={CARD_FOLD_POINT} aria-expanded={open.has(key)} onClick={() => onToggle(key)} data-conv-toggle="">
               <KitChevron open={open.has(key)} />
-              <span className="truncate">{threadFoldLine(f.toggle, name(t.agent), list.length > 1)}</span>
+              <span className="truncate">{b.line}</span>
             </Button>
-          </div>
-        )}
-        {t.replies.slice(f.from).map((s) => (
-          <Fragment key={s}>{draw(s)}</Fragment>
-        ))}
-      </div>
-    );
-  });
+          ) : (
+            <span className="truncate px-0.5 text-xs text-sem-text-muted">{b.line}</span>
+          )}
+        </div>
+      )}
+      {b.segs.map((g, i) => (
+        <div key={g.agent} className={i > 0 ? "mt-2" : undefined} data-thread-seg={g.agent}>
+          {g.seqs.map((s) => (
+            <Fragment key={s}>{draw(s)}</Fragment>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
 }

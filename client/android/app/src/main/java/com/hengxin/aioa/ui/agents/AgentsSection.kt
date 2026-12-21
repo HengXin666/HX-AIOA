@@ -22,6 +22,7 @@ import com.hengxin.aioa.kit.KitRow
 import com.hengxin.aioa.kit.MetaChevron
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.AgentLine
 import com.hengxin.aioa.proto.CtxPollAgent
 import com.hengxin.aioa.kit.KitTag
 import com.hengxin.aioa.kit.KitTagChip
@@ -71,7 +72,7 @@ fun AgentsSection(model: ChatModel, group: String, agents: List<ChatAgent>, open
     }
 }
 
-/** 群资料 "群里的 Agent" 里定时巡群的行 (#591, 同 Web AgentRow): 与外接令牌的行同一种 KitRow, 次行写种类与谁接入, 再接胶囊放不下的状态说明 (在听只在胶囊里, #600), 状态标签在行尾; 群主 (openAgent 非空) 点进 Agent 设置, 行尾 ›, 其余人只看。 */
+/** 群资料 "群里的 Agent" 里定时巡群的行 (#591, 同 Web AgentRow): 与外接令牌的行同一种 KitRow, 次行 "接入人 · 类型 · 触发方式" (切点 ui.chat.agents.line), 再接胶囊放不下的状态说明 (在听只在胶囊里, #600), 状态标签在行尾; 群主 (openAgent 非空) 点进 Agent 设置, 行尾 ›, 其余人只看。 */
 @Composable
 fun PollAgentRows(model: ChatModel, group: String, agents: List<ChatAgent>, openAgent: ((String) -> Unit)?, onFace: ((String, String) -> Unit)? = null) {
     val now = rememberNow()
@@ -83,7 +84,7 @@ fun PollAgentRows(model: ChatModel, group: String, agents: List<ChatAgent>, open
         val name = com.hengxin.aioa.ui.chat.MentionOps.agentName(a)
         val line = bad?.title ?: stateLine(a, state, now).takeIf { state != AgentState.LISTENING }
         KitRow(
-            name, listOfNotNull(AgentKind.CLOUD_POLL.title, AgentKinds.CLOUD_NOTE, line).joinToString(" · "), subColor = if (bad != null) Aioa.colors.danger else null,
+            name, listOfNotNull(AgentLine.of(AgentLine.OWNER, AgentKind.CLOUD_POLL, AgentLine.pollTrigger(AgentKinds.pollRelays(a.target))), line).joinToString(AgentLine.SEP), subColor = if (bad != null) Aioa.colors.danger else null,
             lead = { AgentGlyph(name, POLL_FACE, a.sourceId) },
             end = { AgentStateTag(a, state, bad != null); if (openAgent != null) MetaChevron() },
             onClick = openAgent?.let { o -> { o(a.keyId) } },
@@ -99,7 +100,7 @@ fun MemberPollRows(model: ChatModel, group: String, polls: List<CtxPollAgent>, o
     val heard = model.groups.presence.listeners(group, rememberNow()).map { it.name }.toSet()
     polls.forEach { p ->
         KitRow(
-            if (p.plugin != null) "${p.name} · 插件" else p.name, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", lead = { com.hengxin.aioa.ui.chat.AgentFaceAvatar(p.sourceId, p.face, POLL_FACE.dp) },
+            if (p.plugin != null) "${p.name} · 插件" else p.name, AgentLine.of(AgentLine.OWNER, AgentKind.CLOUD_POLL, AgentLine.pollTrigger(p.taskTitle != null)), lead = { com.hengxin.aioa.ui.chat.AgentFaceAvatar(p.sourceId, p.face, POLL_FACE.dp) },
             end = if (p.name in heard) ({ KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), Aioa.colors.success) }) else null,
             onLong = onFace?.let { f -> { f(p.sourceId, p.name) } },
         )

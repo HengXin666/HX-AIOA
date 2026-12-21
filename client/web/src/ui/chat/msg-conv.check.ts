@@ -1,6 +1,7 @@
 // 内联对话自测 (#861, 切点 ui.chat.message.fold-into-card / ui.message.card.fold): node --import tsx client/web/src/ui/chat/msg-conv.check.ts; 与安卓 MsgConvTest 读同一份样例
-import { bridgeConvs, chainAgent, convFold, parseMsgCard, threadFoldLine, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
+import { bridgeConvs, chainAgent, convFold, parseMsgCard, threadBlock, threadFoldLine, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
 import FX from "../../../../../protocol/fixtures/msg-card/convs.json";
+import MULTI from "../../../../../protocol/fixtures/msg-card/thread-multi.json";
 
 let n = 0;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -35,4 +36,9 @@ assert.ok(typeof card === "object" && card.segs?.length === 1 && card.segs[0]!.w
 const old = parseMsgCard({ state: "done", parts: [{ type: "markdown", text: "旧" }] });
 assert.ok(typeof old === "object" && old.segs === undefined, "旧卡片没有段");
 n += 2;
+// 一条 @ 几个 Agent 画成一块 (切点 ui.chat.thread.multi, #877 盲审): 与安卓 ThreadMultiTest 读同一份样例
+for (const c of MULTI as { name: string; threads: BridgeThread[]; open: boolean; want: unknown }[]) {
+  assert.deepEqual(threadBlock(c.threads, c.open), c.want, c.name);
+  n++;
+}
 console.log(`msg-conv.check: ${n} 项通过`);

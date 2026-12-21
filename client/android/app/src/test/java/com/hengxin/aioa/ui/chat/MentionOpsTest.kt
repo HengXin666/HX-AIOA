@@ -36,7 +36,7 @@ class MentionOpsTest {
     @Test
     fun 定时巡群右栏标与临时窗口说明() {
         val room = com.hengxin.aioa.proto.CtxRoomBots(emptyList(), com.hengxin.aioa.proto.AgentFeatured(emptyList(), emptyList()), listOf(com.hengxin.aioa.proto.CtxPollAgent("构建机器人", "agent:k1", taskTitle = "盯显卡价格")))
-        assertEquals("即时收 @", com.hengxin.aioa.ui.ctx.railAgents(room, emptySet(), emptySet())[0].tag)
+        assertEquals("群主 接入 · 云 Agent · 定时巡群 · 即时收 @", com.hengxin.aioa.ui.ctx.railAgents(room, emptySet(), emptySet())[0].sub)
         assertEquals("已转进它的「关于盯显卡价格的任务」对话, 它会在群里回复。", com.hengxin.aioa.proto.MentionDeliveries.pollNote("盯显卡价格", true))
         assertEquals("群里 @ 它的消息会马上转进它的「关于盯显卡价格的任务」对话, 它在群里回复。", com.hengxin.aioa.proto.MentionDeliveries.pollNote("盯显卡价格", false))
     }
@@ -55,7 +55,9 @@ class MentionOpsTest {
         val room = com.hengxin.aioa.proto.CtxRoomBots(bots, com.hengxin.aioa.proto.AgentFeatured(emptyList(), emptyList()), listOf(com.hengxin.aioa.proto.CtxPollAgent("构建机器人", "agent:k1")))
         val rail = com.hengxin.aioa.ui.ctx.railAgents(room, setOf("构建机器人"), emptySet())
         assertEquals(listOf("构建机器人", "Hark", "Codex", "Gemini"), rail.map { it.name })
-        assertEquals(listOf("定时收 @", "桥接", "只读", null), rail.map { it.tag })
+        // 次行统一 "接入人 · 类型 · 触发方式" (#877 盲审, 切点 ui.chat.agents.line), 状态只在行尾胶囊
+        assertEquals(listOf("群主 接入 · 云 Agent · 定时巡群 · 定时收 @", "恒心 接入 · 云 Agent · 桥接", "恒心 接入 · 本地 Agent · 只读", "恒心 接入 · 本地 Agent"), rail.map { it.sub })
+        assertEquals("我 接入 · 云 Agent · 桥接", com.hengxin.aioa.ui.ctx.railAgents(room, emptySet(), emptySet(), me = "u1")[1].sub)
         assertEquals(com.hengxin.aioa.proto.RailState.ONLINE, rail[0].state)
         assertTrue(rail[0].poll)
     }

@@ -143,6 +143,16 @@ export const AOP_POINTS = {
     core: "core:self-reported-group (server/src/ctx/register.ts)",
     issue: "#877",
   },
+  // 自助接入后在目标群的那一句 (#892 盲审): 插件可改文案 (text) 或静默 (skip); core 为协议 registerNoticeText, 以子 Agent 身份发, 不响铃
+  "agent.register.notice": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { parent: ctx("CtxGrant"), child: ctx("CtxGrant"), group: ctx("CtxAgentGroup"), room: ctx("string") },
+    output: { text: scalar("string?"), skip: scalar("boolean?") },
+    core: "core:register-notice-text (server/src/ctx/register.ts)",
+    issue: "#877",
+  },
   "agent.handoff.save": {
     run: "server",
     sync: false,

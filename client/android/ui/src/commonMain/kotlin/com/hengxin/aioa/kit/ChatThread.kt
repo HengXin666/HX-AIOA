@@ -171,8 +171,9 @@ fun ChatThread(
                     if (m.id == unreadLine) UnreadLine()
                     val shown = if (flat) m.divider else divider
                     if (!shown.isNullOrEmpty()) TimeDivider(shown)
-                    if (threaded && threadGap(m)) Spacer(Modifier.height(THREAD_GAP))
                     Column(if (threaded) Modifier.threadRail(Aioa.colors.border) else Modifier) {
+                    // 同一块里换回复人时留空, 空白在竖线里面, 线不断 (#877 盲审, 切点 ui.chat.thread.multi)
+                    if (threaded && threadGap(m)) Spacer(Modifier.height(THREAD_GAP))
                     if (!m.notice) before(m)?.invoke()
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }

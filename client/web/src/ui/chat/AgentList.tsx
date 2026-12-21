@@ -1,4 +1,4 @@
-import { agentAccess, AGENT_NOT_JOINED, CTX_MENTION_PREFIX, ctxBotMentionable, ctxBotTag, ctxSourceId, ctxWorkOf, ctxOnlineOf, kindTitle, pollAtNote, pollListening, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
+import { agentAccess, agentLine, AGENT_ME_WHO, AGENT_NOT_JOINED, AGENT_OWNER_WHO, AGENT_QUOTA_LINES, botTrigger, CTX_MENTION_PREFIX, ctxBotMentionable, ctxSourceId, ctxWorkOf, ctxOnlineOf, pollListening, pollTrigger, POINT_AGENTS_GROUP, POINT_AGENTS_LIST, POINT_RAIL_AGENT_MENU, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { VirtualList } from "@hx/ui/ui/virtual-list";
 import { Copy, Ellipsis, MessageCircle, Pencil, Settings2, UserMinus } from "lucide-react";
@@ -104,14 +104,15 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
       <Ellipsis />
     </Button>
   );
-  const pollRow = (p: CtxPollAgent, a: ChatAgent | undefined): ReactNode => {
+  const pollRow = (p: CtxPollAgent, a: ChatAgent | undefined, extra?: string): ReactNode => {
     const talk = () => setOpen({ poll: p, name: p.name });
     const listening = pollListening(p, pres.listening);
     const manage = a && manager ? () => agentBus.emit({ channel, keyId: a.keyId, sourceId: a.sourceId }) : undefined;
     const list = items(p.name, p.sourceId, talk, manage);
     // 群主看得到要处理的问题 (未按时运行, 令牌将过期), 放次行第二行 (同旧子页)
     const issue = manage && a ? agentAccess(a, now, listening, channel).issues.find((x) => x.level !== "info") : undefined;
-    const line = keepWords(`群主接入 · ${kindTitle("cloud-poll")} · ${pollAtNote(!!p.taskTitle)}`);
+    // 次行 (切点 ui.chat.agents.line): 接入人 · 类型 · 触发方式, 再接组头没写的分组段
+    const line = keepWords(agentLine({ who: AGENT_OWNER_WHO, kind: "cloud-poll", trigger: pollTrigger(!!p.taskTitle), more: extra }));
     return (
       <KitRow
         size="sm"
@@ -129,7 +130,7 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
       />
     );
   };
-  const botRow = (b: CtxChatBot): ReactNode => {
+  const botRow = (b: CtxChatBot, extra?: string): ReactNode => {
     const talk = () => setOpen({ bot: b, name: b.name });
     const mine = b.issuer.id === me ? b : undefined;
     const list = items(b.name, ctxSourceId(b.id), talk, mine ? () => setManaging(b) : undefined, mine);
@@ -142,8 +143,8 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
         size="sm"
         lines={1}
         title={b.name}
-        sub={w ? <AgentWorkSub w={w} /> : keepWords([`${mine ? "我" : b.issuer.name} 接入${b.joined ? ` · ${ctxBotTag(b)}` : ""} · ${kindTitle(b.kind)}`, b.joined ? onlineNote(online(b)) : ""].filter(Boolean).join(" · "))}
-        facts={q?.slice(0, 1)}
+        sub={w ? <AgentWorkSub w={w} /> : keepWords([agentLine({ who: mine ? AGENT_ME_WHO : b.issuer.name, kind: b.kind, trigger: b.joined ? botTrigger(b) : "", more: extra }), b.joined ? onlineNote(online(b)) : ""].filter(Boolean).join(" · "))}
+        facts={q?.slice(0, AGENT_QUOTA_LINES)}
         below={w ? <AgentWorkBar w={w} /> : undefined}
         media={<AgentFaceView face={b.face} name={b.name} size="sm" seed={b.id} />}
         badges={b.joined ? [wb ?? onlineBadge(online(b))] : [{ text: AGENT_NOT_JOINED }]}
@@ -182,7 +183,7 @@ export function AgentList({ channel, who, variant }: { channel: string; who: Inf
           style={scroller ? undefined : { maxHeight: AGENT_VIEW_PX[variant] }}
           onEndReached={page.more ? next : undefined}
           footer={footer}
-          renderItem={(e) => (e.type === "head" ? headRow(e) : e.type === "poll" ? pollRow(e.poll, e.agent) : botRow(e.bot))}
+          renderItem={(e) => (e.type === "head" ? headRow(e) : e.type === "poll" ? pollRow(e.poll, e.agent, e.more) : botRow(e.bot, e.more))}
         />
       </KitRowGroup>
       {variant === "page" && off && <p className="text-xs text-muted-foreground">{CTX_OFF_NOTE}</p>}

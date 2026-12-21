@@ -92,8 +92,8 @@ internal class GroupHandler(
     override fun threadGap(msg: ChatMsg): Boolean = gr.threadMsgs[msg.id] == true
     // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
     override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
-        // 桥接线程的开合行 (#861) 画在那串第一条露出的回复上方
-        gr.threadRows[msg.id]?.let { t -> return { ThreadFoldRow(t.label, t.open) { gr.toggleThread(t.key) } } }
+        // 桥接线程的块头 (#861, 切点 ui.chat.thread.multi) 画在块里第一条露出的回复上方
+        gr.threadRows[msg.id]?.let { t -> return { ThreadFoldRow(t.label, t.open, t.toggle) { gr.toggleThread(t.key) } } }
         val r = gr.folds[msg.id] ?: return null
         return { TurnFoldRow(r.briefs, r.who, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
     }

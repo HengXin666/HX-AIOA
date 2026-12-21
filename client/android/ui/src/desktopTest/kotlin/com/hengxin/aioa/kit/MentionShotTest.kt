@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.AgentFeatured
 import com.hengxin.aioa.proto.AgentKind
 import com.hengxin.aioa.proto.AgentKinds
+import com.hengxin.aioa.proto.AgentLine
 import com.hengxin.aioa.proto.CtxWork
 import com.hengxin.aioa.proto.MentionDeliveries
 import com.hengxin.aioa.proto.MentionDelivery
@@ -262,17 +263,27 @@ private fun PollSheet() {
     } }
 }
 
-// 成员栏: 群里全部 Agent, 与候选同一批, 只读的另标 (AgentKinds.railTag)
-private val RAIL = listOf(RailAgent("agent:k1", POLL, "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}", RailState.ONLINE, com.hengxin.aioa.proto.AgentFace(), tag = AgentKinds.pollAtNote(true), poll = true)) +
-    BOTS.map { RailAgent(it.id, it.name, AgentKinds.railSub(it.kind, it.issuer), it.state, faceOf(it.id), tag = AgentKinds.railTag(it.joined, it.canMention, it.mode).takeIf { _ -> it.joined }, quota = QUOTA[it.id].orEmpty()) }
+// 成员栏: 群里全部 Agent, 与候选同一批; 次行同 App railAgents (切点 ui.chat.agents.line): 接入人 · 类型 · 触发方式, 行尾一个状态胶囊 (#877 盲审)
+private fun railOf(groups: Map<String, com.hengxin.aioa.proto.CtxAgentGroup> = emptyMap()) =
+    listOf(RailAgent("agent:k1", POLL, AgentLine.of(AgentLine.OWNER, AgentKind.CLOUD_POLL, AgentLine.pollTrigger(true)), RailState.ONLINE, com.hengxin.aioa.proto.AgentFace(), poll = true)) +
+        BOTS.map { RailAgent(it.id, it.name, AgentLine.of(if (it.issuer == "HX") AgentLine.ME else it.issuer, it.kind, if (it.joined) AgentLine.botTrigger(it.mode, it.canMention) else ""), it.state, faceOf(it.id), quota = QUOTA[it.id].orEmpty(), group = groups[it.id]) }
+private val RAIL = railOf()
+// 自助接入的分组 (#877, 切点 ui.chat.agents.group, 同 Web &group=1): Grok 与 Hark 一组, Claude Code 与小明的助手一组, 其余 (含定时巡群) 收进 "未分组"
+private val RAIL_GROUPS = mapOf(
+    GROK.id to com.hengxin.aioa.proto.CtxAgentGroup("HX-AIOA", "写代码", "主账号"),
+    "ctx:h1" to com.hengxin.aioa.proto.CtxAgentGroup("HX-AIOA", "写代码", "主账号"),
+    CLAUDE.id to com.hengxin.aioa.proto.CtxAgentGroup("HX-OA", "评审", com.hengxin.aioa.proto.AgentGroups.NONE),
+    "ctx:m1" to com.hengxin.aioa.proto.CtxAgentGroup("HX-OA", "评审", com.hengxin.aioa.proto.AgentGroups.NONE),
+)
+private val RAIL_GROUPED = railOf(RAIL_GROUPS)
 
 /** 成员页 (同 App RoomMembersPage): Agent 段在前, 再是一段群成员 (群主排前带身份标, 同 Web 右栏)。 */
 @Composable
-private fun MembersPage() {
+private fun MembersPage(rail: List<RailAgent> = RAIL, folded: Set<String> = emptySet()) {
     Column(Modifier.fillMaxSize().padding(horizontal = PAGE_MARGIN)) {
         PageBar("成员与 Agent", onBack = {})
-        SectionTitle("Agent", RAIL.size)
-        RailAgentsView(RAIL, {})
+        SectionTitle("Agent", rail.size)
+        RailAgentsView(rail, {}, folded = folded)
         SectionTitle(MentionGroups.MEMBERS, MEMBERS.size)
         KitRowGroup { MEMBERS.forEach { (n, s) -> KitRow(n, s, tags = if (n == ME.name) listOf(KitTag(OWNER)) else emptyList(), lead = { KitAvatar(n, 40.dp, Face.Person(null)) }) } }
     }
@@ -337,5 +348,9 @@ class MentionShotTest {
 
     @Test fun 左滑引用后_亮色() = shot(false, "09-swipe-quoted-light", { onNodeWithText(SWIPE_ON, substring = true).performTouchInput { down(center); moveBy(Offset(-24f, 0f)); moveBy(Offset(-180f, 0f)); up() }; mainClock.advanceTimeBy(SETTLE_MS) }) { DeliveryRoom(swipe = true) }
 
-    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); onAllNodesWithText(AgentKinds.MODE_LABEL.getValue("bridge")).assertCountEquals(2); onAllNodesWithText(AgentKinds.READ_ONLY).assertCountEquals(0); assertTrue(RAIL.none { r -> (AgentKinds.MODE_LABEL.values + AgentKinds.NOT_JOINED).any { it in r.sub } }, "次行不写模式, 只在胶囊 (#674)"); onNodeWithText(POLL).assertExists(); onNodeWithText(AgentKinds.POLL_AT_NOW).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
+    @Test fun 成员栏() = shot(true, "09-rail-agents", { onNodeWithText(RailState.NOT_JOINED.label).assertExists(); assertTrue(RAIL.count { "桥接" in it.sub } == 2, "次行写触发方式 (#877 盲审, 同 Web)"); onAllNodesWithText(AgentLine.TRIGGER.getValue("bridge")).assertCountEquals(0); onNodeWithText(POLL).assertExists(); onNodeWithText("张宇").assertExists(); onNodeWithText(OWNER).assertExists() }) { MembersPage() }
+    // 成员与 Agent 按分组 (#877 盲审, 切点 ui.chat.agents.group): 组头次级色小一号, 没分组的收进最后一组 "未分组 (N)"; 亮 / 暗, 再一张折叠
+    @Test fun 成员栏分组() = shot(true, "09-rail-agents-grouped", { onNodeWithText("HX-AIOA (2)").assertExists(); onNodeWithText("HX-OA (2)").assertExists(); onNodeWithText("未分组 (3)").assertExists() }) { MembersPage(RAIL_GROUPED) }
+    @Test fun 成员栏分组亮色() = shot(false, "09-rail-agents-grouped-light") { MembersPage(RAIL_GROUPED) }
+    @Test fun 成员栏分组折叠() = shot(false, "09-rail-agents-grouped-folded", { onNodeWithText("HX-OA (2)").assertExists(); onAllNodesWithText(CLAUDE.name).assertCountEquals(0) }) { MembersPage(RAIL_GROUPED, setOf(RAIL_GROUPS.getValue(CLAUDE.id).key)) }
 }
