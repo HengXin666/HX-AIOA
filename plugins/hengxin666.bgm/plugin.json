@@ -25,10 +25,13 @@
     "data": "own"
   },
   "engines": {
-    "aioa": "^2"
+    "aioa": "^2",
+    "android": ">=201",
+    "web": ">=258"
   },
   "clients": [
-    "*"
+    "android",
+    "web"
   ],
   "contributes": {
     "views": [
@@ -46,6 +49,9 @@
           "title": "番剧记录",
           "icon": "image",
           "size": "full",
+          "refresh": {
+            "mode": "push"
+          },
           "items": [
             {
               "id": "page",
