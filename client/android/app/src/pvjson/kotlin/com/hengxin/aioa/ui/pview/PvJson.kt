@@ -13,6 +13,8 @@ import com.hengxin.aioa.kit.PvLink
 import com.hengxin.aioa.kit.PvNode
 import com.hengxin.aioa.kit.PvOption
 import com.hengxin.aioa.kit.PvPlan
+import com.hengxin.aioa.kit.PvPoster
+import com.hengxin.aioa.kit.PvPosterProgress
 import com.hengxin.aioa.kit.PvRailItem
 import com.hengxin.aioa.kit.PvRow
 import com.hengxin.aioa.kit.PvTab
@@ -101,6 +103,12 @@ object PvJson {
 
     private fun attn(o: JSONObject) = PvAttnRow(o.optString("id"), o.optString("who"), o.optString("what"), o.optString(K_TEXT), o.str(K_TONE), time(o.optJSONObject(K_TIME)), action(o.optJSONObject(K_ACTION)), o.str("target"))
 
+    private fun poster(o: JSONObject) = PvPoster(
+        o.optString("id"), o.optString(K_TITLE), o.str("cover"), o.str("sub"), o.optJSONObject("badge")?.let(::badge),
+        o.optJSONObject("progress")?.let { PvPosterProgress(it.optInt("i"), if (it.has("n")) it.optInt("n") else null, it.str(K_LABEL)) },
+        o.optBoolean("dim"), action(o.optJSONObject(K_ACTION)),
+    )
+
     private fun JSONObject.peek(): Int? = if (has(K_PEEK)) optInt(K_PEEK).takeIf { it > 0 } else null
 
     private fun tree(o: JSONObject): PvTreeNode = PvTreeNode(
@@ -133,6 +141,8 @@ object PvJson {
         "chips" -> PvNode.Chips(strings(o.optJSONArray(K_ITEMS)), o.str(K_TITLE), o.optBoolean("path"), o.peek())
         "attention" -> PvNode.Attention(o.optJSONArray(K_ROWS).map(::attn), o.str(K_TITLE))
         "digest" -> PvNode.Digest(o.optString(K_TITLE), o.optJSONArray(K_ITEMS).map(::cell), o.str("quiet"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))
+        // 1.4 (#909): 海报墙
+        "posters" -> PvNode.Posters(o.optJSONArray(K_ITEMS).map(::poster), o.str(K_EMPTY))
         else -> null
     }
 

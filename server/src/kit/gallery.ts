@@ -130,6 +130,17 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
   ],
   KitChipList: () => [{ t: "chips", title: "改过的文件", path: true, peek: 3, items: ["src/a.ts", "src/ui/b.tsx", "docs/c.md", "test/d.test.ts"] }],
   KitAttention: (now) => [{ t: "attention", rows: [{ id: "1", who: "oa_2/p4", what: "提交检查未过", text: "check-aop: 新文件没登记", tone: "danger", time: ui.time(now - 9 * MIN_MS, "ago"), action: ui.action("demo", "打开", { args: { what: "需要你看" } }) }] }],
+  KitPoster: () => [
+    {
+      t: "posters",
+      empty: "还没有在看的",
+      items: [
+        { id: "400602", title: "葬送的芙莉莲", cover: "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg", sub: "★ 8.5 · 2023-09-29", badge: { text: "已完结", tone: "muted" }, progress: { i: 28, n: 28, label: "看到" }, action: ui.action("demo", "打开", { args: { what: "海报" } }) },
+        { id: "443106", title: "黄金神威 最终章", cover: "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg", sub: "★ 7.6 · 周一更新", badge: { text: "今日更新", tone: "primary", live: true }, progress: { i: 9, n: 13, label: "看到" }, action: ui.action("demo", "打开", { args: { what: "海报" } }) },
+        { id: "none", title: "封面取不到时的占位: 标题照样两行截断", sub: "连载中", dim: true, progress: { i: 42, label: "读到" } },
+      ],
+    },
+  ],
   KitDigest: () => [{ t: "digest", title: "自上次查看以来", items: [ui.cell("个检查点", "4"), ui.cell("次失败", "1", "danger")], note: "来自 2 个 Agent", action: ui.action("demo", "全部标为已看", { args: { what: "已看" } }) }],
 };
 

@@ -109,6 +109,7 @@ private fun PvNodeView(n: PvNode) {
         is PvNode.Chips -> KitChipList(n.items, title = n.title, path = n.path, peek = n.peek ?: KIT_PEEK)
         is PvNode.Attention -> PvAttention(n)
         is PvNode.Digest -> PvDigest(n)
+        is PvNode.Posters -> PvPosters(n)
     }
 }
 

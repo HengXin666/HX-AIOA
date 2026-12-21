@@ -60,6 +60,9 @@ data class PvCard(
 data class PvRailItem(val id: String, val time: PvTime, val text: String, val label: String? = null, val tone: String? = null, val note: String? = null, val fresh: Boolean = false)
 // target: 同页一张卡片的 id, 点后滚到它并短暂高亮; 有 target 才画 › (#637)
 data class PvAttnRow(val id: String, val who: String, val what: String, val text: String, val tone: String? = null, val time: PvTime? = null, val action: PvAction? = null, val target: String? = null)
+// 1.4 (#909): 一张海报; progress.n 为 null 是不知道总数
+data class PvPosterProgress(val i: Int, val n: Int? = null, val label: String? = null)
+data class PvPoster(val id: String, val title: String, val cover: String? = null, val sub: String? = null, val badge: PvBadge? = null, val progress: PvPosterProgress? = null, val dim: Boolean = false, val action: PvAction? = null)
 data class PvTab(val id: String, val title: String, val badge: String? = null, val nodes: List<PvNode> = emptyList())
 data class PvTreeNode(
     val id: String,
@@ -96,6 +99,8 @@ sealed interface PvNode {
     data class Chips(val items: List<String>, val title: String? = null, val path: Boolean = false, val peek: Int? = null) : PvNode
     data class Attention(val rows: List<PvAttnRow>, val title: String? = null) : PvNode
     data class Digest(val title: String, val items: List<PvCell>, val quiet: String? = null, val note: String? = null, val action: PvAction? = null) : PvNode
+    // 1.4 (#909): 海报墙
+    data class Posters(val items: List<PvPoster>, val empty: String? = null) : PvNode
 }
 
 /** 1.2: 界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#431)。 */
