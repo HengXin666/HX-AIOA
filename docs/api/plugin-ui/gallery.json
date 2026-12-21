@@ -1678,6 +1678,91 @@
               },
               {
                 "t": "section",
+                "title": "KitPoster",
+                "nodes": [
+                  {
+                    "t": "posters",
+                    "empty": "还没有在看的",
+                    "items": [
+                      {
+                        "id": "400602",
+                        "title": "葬送的芙莉莲",
+                        "cover": "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
+                        "sub": "★ 8.5 · 2023-09-29",
+                        "badge": {
+                          "text": "已完结",
+                          "tone": "muted"
+                        },
+                        "progress": {
+                          "i": 28,
+                          "n": 28,
+                          "label": "看到"
+                        },
+                        "action": {
+                          "call": "demo",
+                          "label": "打开",
+                          "args": {
+                            "what": "海报"
+                          }
+                        }
+                      },
+                      {
+                        "id": "443106",
+                        "title": "黄金神威 最终章",
+                        "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                        "sub": "★ 7.6 · 周一更新",
+                        "badge": {
+                          "text": "今日更新",
+                          "tone": "primary",
+                          "live": true
+                        },
+                        "progress": {
+                          "i": 9,
+                          "n": 13,
+                          "label": "看到"
+                        },
+                        "action": {
+                          "call": "demo",
+                          "label": "打开",
+                          "args": {
+                            "what": "海报"
+                          }
+                        }
+                      },
+                      {
+                        "id": "none",
+                        "title": "封面取不到时的占位: 标题照样两行截断",
+                        "sub": "连载中",
+                        "dim": true,
+                        "progress": {
+                          "i": 42,
+                          "label": "读到"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "媒体海报墙 (#909): 番剧, 书籍, 游戏, 搜索结果通用; 一张是 2:3 封面 (取不到画占位, 不塌版), 左上角标 (今日更新, 已完结), 标题两行截断, 次行 (评分, 放送日), 底部 \"看到 i/n\" + 细进度条, 点整张执行动作; 多张排成网格, 列数随宽度自适应, 窄屏至少 3 列"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "用 image + list 拼海报; 封面里叠文字代替标题; 每张卡放一排按钮; 写死某种媒体的字段",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"posters\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitActions",
                 "nodes": [
                   {
@@ -2247,7 +2332,7 @@
                 ]
               }
             ],
-            "badge": "45"
+            "badge": "46"
           },
           {
             "id": "slots",
