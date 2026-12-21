@@ -1,4 +1,4 @@
-import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, type FeedAttention, type FeedCover, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, feedIsArticle, feedReadingMinutes, type FeedAttention, type FeedCover, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 
 export const TAG_OTHER = "other";
@@ -29,6 +29,9 @@ export type FeedEntry = {
   rel?: FeedRel;
   // 封面 (#874): 推送方给的 https 图; 没有时墙上按 走势 > 大字 画
   cover?: FeedCover;
+  // 文章 (#896): form: article 且有正文; minutes 是服务端算好的阅读分钟; more 是短讯指向的文章 id
+  article?: { body: string; minutes: number };
+  more?: string;
   source: string;
   // 显示用时间: 原帖发布时间, 没有用消息时间
   time: number;
@@ -105,6 +108,8 @@ function entriesOf(m: Message): FeedEntry[] {
         ...(o.attention && (FEED_ATTENTIONS as readonly string[]).includes(o.attention) ? { attention: o.attention } : {}),
         ...(o.rel ? { rel: o.rel } : {}),
         ...(o.cover ? { cover: o.cover } : {}),
+        ...(feedIsArticle(o) ? { article: { body: o.body_md!, minutes: o.reading_minutes ?? feedReadingMinutes(o.body_md!) } } : {}),
+        ...(o.more ? { more: o.more } : {}),
         source,
         time: at > 0 ? at : m.ts,
         ts: m.ts,

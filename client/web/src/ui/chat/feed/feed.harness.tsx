@@ -1,13 +1,16 @@
-import { applyFeedSignal, parseFeedSignalWrite, PATH_CHATS, PATH_FEED_SIGNALS, type ChatMeta, type FeedItem, type FeedSignal, type FeedTag } from "@hx-aioa/protocol";
+import { applyFeedSignal, parseFeed, parseFeedSignalWrite, PATH_CHATS, PATH_FEED_REFILL, PATH_FEED_SIGNALS, type ChatMeta, type FeedItem, type FeedSignal, type FeedTag } from "@hx-aioa/protocol";
 import { useEffect, useState } from "react";
 import FX from "../../../../../../protocol/fixtures/feed/cards.json";
 import HOME from "../../../../../../protocol/fixtures/feed/home.json";
-import { link } from "../../../app/router";
+import ARTICLES from "../../../../../../protocol/fixtures/feed/articles.json";
+import { link, useLoc } from "../../../app/router";
+import { feedArticleKey } from "../../../core/feed-expand";
 import { chats } from "../../../core/chats";
 import { LEGACY_MARKS_KEY } from "../../../core/feed-signals-model";
 import { FEED_SEEN_PREFIX } from "../../../core/feed-seen";
 import { MOCK_USERS } from "../../../core/projects-mock";
 import { mockApi, mockSignIn } from "../../dev/harness";
+import ArticleView from "./ArticleView";
 import FeedView from "./FeedView";
 
 // ?mock=feed (#666): 信息流群带走势, 判词与详情的条目; 样例与服务端单测, 安卓截图同一份 protocol/fixtures/feed/cards.json, 时刻平移到现在
@@ -22,7 +25,8 @@ const MIN = 60_000;
 const NAMES = ["price", "oss", "care"] as const;
 const TITLES = ["价格盯梢", "开源雷达", "日常关照"];
 const HOME_CH = "fd-home";
-// ch=wall (默认, #874 封面墙): cards.json 三批 + home.json 的开源与热点两批合成一个 "我的信息流", 带两句群聊 (一句引用价格那批里的第一条)
+// ch=wall (默认, #874 封面墙): cards.json 三批 + home.json 的开源与热点两批 + articles.json 文章一批 (#896) 合成一个 "我的信息流", 带几句群聊 (引用价格那批的第一条, DDR5 那篇文章);
+// 文章流 ?fch=文章, 阅读页 #/chat/fd-wall/article/<id>
 const WALL_CH = "fd-wall";
 const q = new URLSearchParams(location.search);
 const CH = q.get("ch") === "home" ? HOME_CH : q.get("ch") && q.get("ch") !== "wall" ? `fd-${NAMES.find((n) => n === q.get("ch")) ?? NAMES[0]}` : WALL_CH;
@@ -55,6 +59,12 @@ const WALL_FEEDS = [...DATA.feeds.map((f) => ({ ...f, items: f.items.map(shifted
 const WALL_MSGS: unknown[] = WALL_FEEDS.map((f, i) => ({ id: `fw${i}`, seq: i + 1, ts: NOW - f.agoMin * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: `agent:w${i}`, name: f.source }, data: { title: f.items[0]!.title, severity: "info", feed: { source: f.source, items: f.items.map(ogOf) } } }));
 const priceBatch = WALL_MSGS.find((m) => (m as { source: { name: string } }).source.name === DATA.feeds[0]!.source) as { seq: number; id: string; data: { title: string } };
 const say = (seq: number, who: string, text: string, ago: number, reply?: boolean) => ({ id: `fwc${seq}`, seq, ts: NOW - ago * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: `user:${who}`, name: who }, by: `u_${seq}`, data: { title: text, severity: "info" }, ...(reply ? { reply: { seq: priceBatch.seq, id: priceBatch.id, src: DATA.feeds[0]!.source, text: priceBatch.data.title } } : {}) });
+// 文章 (#896): protocol/fixtures/feed/articles.json 一批 (三篇文章 + 一条指向长文的短讯) 排在最新, 过 parseFeed 拿到服务端算的阅读分钟, 标签换成本群的; 群里一句引用 DDR5 那篇
+const ART = parseFeed((ARTICLES as { feed: unknown }).feed) as { source?: string; items: FeedItem[] };
+const ART_SEQ = WALL_MSGS.length + 1;
+WALL_MSGS.push({ id: "fwa", seq: ART_SEQ, ts: NOW - 40 * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: "agent:wa", name: ART.source }, data: { title: ART.items[0]!.title, severity: "info", feed: { source: ART.source, items: ART.items.map((it, i) => ({ ...it, kind: it.kind === "deal" ? "price" : (it.kind ?? "hot"), at: NOW - (40 + i * 90) * MIN })) } } });
+const artSay = (seq: number, who: string, text: string, ago: number) => ({ id: `fwc${seq}`, seq, ts: NOW - ago * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: `user:${who}`, name: who }, by: `u_${seq}`, data: { title: text, severity: "info" }, reply: { seq: ART_SEQ, id: "fwa", src: ART.source, text: ART.items[0]!.title } });
+WALL_MSGS.push(artSay(WALL_MSGS.length + 1, "恒心", `> ${ART.items[0]!.title}\n那 8000 档是不是可以先上 16G×2, 明年再加?`, 20), artSay(WALL_MSGS.length + 2, "价格观察", `> ${ART.items[0]!.title}\n可以。6000 C30 两根以后再插两根会降到 5200 左右, 想以后加的话这次直接买 24G×2 更划算, 差 530 元。`, 19));
 WALL_MSGS.push(say(WALL_MSGS.length + 1, "恒心", `> ${DATA.feeds[0]!.items[0]!.title}\n再跌到 900 以下我就收两条。`, 8, true), say(WALL_MSGS.length + 2, "小A", "拼多多百亿补贴那家 1029, 比京东便宜 40", 3));
 MESSAGES.set(WALL_CH, WALL_MSGS as never);
 const CHAT_SEG = "/chats/";
@@ -98,6 +108,7 @@ if (q.get("legacy") === "1" && firstIds[0]?.[2]) localStorage.setItem(LEGACY_MAR
 mockApi(MOCK_USERS[0]!, (path, init, url) => {
   if (path === PATH_CHATS) return { chats: CHATS };
   if (path.startsWith(PATH_FEED_SIGNALS)) return signals(init, url);
+  if (path === PATH_FEED_REFILL) return { sent: 0, waiting: 1, next: Date.now() + 15 * MIN };
   const at = path.indexOf(CHAT_SEG);
   if (at < 0) return undefined;
   const [ch, tail] = path.slice(at + CHAT_SEG.length).split("/");
@@ -116,5 +127,6 @@ export default function FeedHarness() {
       .then(() => chats.loadChats())
       .then(() => setReady(true));
   }, []);
-  return <div className="flex h-dvh w-full">{ready && <div className="min-w-0 flex-1"><FeedView channel={CH} narrow={false} /></div>}</div>;
+  const article = feedArticleKey(useLoc());
+  return <div className="flex h-dvh w-full">{ready && <div className="min-w-0 flex-1">{article ? <ArticleView channel={CH} id={article} /> : <FeedView channel={CH} narrow={false} />}</div>}</div>;
 }

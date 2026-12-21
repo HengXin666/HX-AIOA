@@ -80,6 +80,13 @@ export const PROMPT_DEFS = [
     vars: [v("title", "任务标题: 接入时任务原话的第一行 (截短), 没写任务时为 Agent 名字", "每 2 小时看 v2ex 酷工作", true), v("from", "@ 它的人的名字", "小明", true), v("room", "群名", "福利羊毛", true), v("text", "群消息正文 (去掉 @ 它自己)", "这个帖子还有效吗", true), v("seq", "这条群消息的 seq, 回复时引用它", "1024", true)],
   },
   {
+    id: "agent-feed-refill",
+    title: "定时巡群: 信息流刷到底时叫它补一批",
+    group: GROUP,
+    reader: "接入时选了网关账号的定时巡群云 Agent (#896): 信息流群有人把封面墙刷到底, 服务端 (每群 15 分钟最多一次) 以网关主人身份发到它建定时任务的那个对话; 没接网关的在下一轮 next 的 refill 里看到",
+    vars: [v("title", "任务标题: 接入时任务原话的第一行 (截短), 没写任务时为 Agent 名字", "每 2 小时看 v2ex 酷工作", true), v("room", "群名", "福利羊毛", true), v("want", "这次要补几条", "10", true)],
+  },
+  {
     id: "connect-parts",
     title: "接入语片段",
     group: GROUP,
@@ -120,7 +127,7 @@ export const PROMPT_DEFS = [
     title: "信息流推送格式",
     group: GROUP,
     reader: "信息流群的 Agent: 拼进专属指令, 发 HTML 被拒 (422) 时也原样带上",
-    vars: [v("kind", "示例里的标签, 取本群标签表第一个", "deal"), v("tags", "本群标签表, 一行一个", "1. `deal` 福利: 限时优惠与羊毛", true), v("tagsPath", "标签表接口路径", "/api/v1/chat-agent/feed-tags"), v("visualUntil", "缺图过渡期截止日, 之后没封面也没走势整批 422", "2026-12-27")],
+    vars: [v("kind", "示例里的标签, 取本群标签表第一个", "deal"), v("tags", "本群标签表, 一行一个", "1. `deal` 福利: 限时优惠与羊毛", true), v("tagsPath", "标签表接口路径", "/api/v1/chat-agent/feed-tags"), v("visualUntil", "缺图过渡期截止日, 之后没封面也没走势整批 422", "2026-12-27"), v("articleUntil", "文章校验过渡期截止日, 之后不合格的文章整批 422", "2026-12-29 00:00 (UTC+8)")],
   },
   {
     id: "plugin-task",
@@ -344,6 +351,8 @@ export const PROMPT_DEFS = [
       sec("expired", "大版本兼容期已过 (409)", "skill 版 Agent, 兼容期过后取消息", [VERSION, v("until", "兼容截止日", "2026-12-31")]),
       sec("feed", "信息流群拒收 HTML (422)", "信息流群的 Agent 发了 HTML 卡片", [TITLE, GUIDE_PATH, v("format", "信息流推送格式全文", "## 推送格式: 信息流", true)]),
       sec("visual", "信息流条目缺图 (422 / 过渡期警告)", "信息流群的 Agent 推了既没封面也没走势的条目", [TITLE, GUIDE_PATH, v("count", "缺图条数", "2"), v("items", "缺图条目的 id 或标题, 逗号分隔", "oss:a/b, deal:1"), v("when", "过渡期内说截止日, 到期后说已拒收", "2026-12-27 前照收, 之后整批 422。")]),
+      sec("article", "信息流文章不合格 (422 / 过渡期警告)", "信息流群的 Agent 推了不合格的文章 (form: article)", [TITLE, GUIDE_PATH, v("count", "不合格篇数", "1"), v("reasons", "逐篇写原因, 一行一篇", "- \"DDR5 涨价\": 正文 500 字, 要 1200 字以上", true), v("when", "过渡期内说截止日, 到期后说已拒收", "这次照收, 2026-12-29 00:00 (UTC+8) 起会整批拒收。")]),
+      sec("title-style", "信息流标题文案 (提醒)", "信息流群的 Agent 推的标题带 emoji, 箭头, 连用感叹号或 \"你的\" 开头 (只提醒, 照收)", [TITLE, GUIDE_PATH, v("items", "点名的标题与毛病", "\"🔥降价啦\" (emoji)")]),
     ],
   },
   {

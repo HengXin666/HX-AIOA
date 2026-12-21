@@ -8,6 +8,8 @@ import { EXTERNAL } from "../../../core/constants";
 import { chats, textOf, type Message } from "../../../core/chats";
 import { clock, feedTime, monthDay, type FeedEntry } from "../../../core/feed-items";
 import { feedOpen } from "../../../core/feed-open";
+import { ARTICLE_SEG } from "../../../core/feed-expand";
+import { link } from "../../../app/router";
 import { feedSignals } from "../../../core/feed-signals";
 import { Composer } from "../../Composer";
 import { KitOverlay } from "../../kit";
@@ -17,6 +19,7 @@ import type { FeedActions } from "./feed-actions";
 
 // 短讯详情 (#874, 切点 ui.feed.detail): 对话框, 左边视觉主体放大 (图, 或带坐标的 AreaTrend), 右边一层看全, 没有任何折叠;
 // core: 左视觉右正文; 没有图也没有走势时只有正文一栏。↑ ↓ 或 J / K 换上下条 (输入框里不算), 底部写下一条是什么
+// 同一件事有长文 (more) 时正文下多一行 "长文: 标题" (#896);
 // "群里聊这条": 本群引用这条发的消息; 输入框发出的消息引用这一批推送, 正文第一行带上这条的标题, 聊天视图里看得出在聊哪条
 const DAY_MS = 86_400_000;
 const QUOTE = "> ";
@@ -99,7 +102,7 @@ function Body({ e }: { e: FeedEntry }) {
   );
 }
 
-function Talk({ msgs }: { msgs: Message[] }) {
+export function Talk({ msgs }: { msgs: Message[] }) {
   if (!msgs.length) return <p className="text-sm text-muted-foreground">还没有人聊这条</p>;
   return (
     <ul className="flex flex-col gap-2">
@@ -118,7 +121,7 @@ function Talk({ msgs }: { msgs: Message[] }) {
 
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
-export function FeedDetail({ channel, meta, list, at, msgs, act, onGo }: { channel: string; meta: ChatMeta | undefined; list: FeedEntry[]; at: number; msgs: Message[]; act: FeedActions; onGo: (key: string | null) => void }) {
+export function FeedDetail({ channel, meta, list, at, msgs, act, onGo, longRead }: { channel: string; meta: ChatMeta | undefined; list: FeedEntry[]; at: number; msgs: Message[]; act: FeedActions; onGo: (key: string | null) => void; longRead?: (id: string) => FeedEntry | undefined }) {
   const e = list[at]!;
   const prev = list[at - 1];
   const next = list[at + 1];
@@ -127,6 +130,8 @@ export function FeedDetail({ channel, meta, list, at, msgs, act, onGo }: { chann
   const star = feedSignals.get(channel, e.key).state === "fav";
   const noise = feedSignals.get(channel, e.key).label === "noise";
   const visual = feedCoverKind(e) !== "text";
+  // 同一件事的长文 (#896, more): 详情里一行 "长文: 标题", 点了进阅读页
+  const long = e.more ? longRead?.(e.more) : undefined;
   useEffect(() => act.opened(e.key), [e.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const on = (ev: KeyboardEvent) => {
@@ -157,6 +162,14 @@ export function FeedDetail({ channel, meta, list, at, msgs, act, onGo }: { chann
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">
             <Body e={e} />
+            {long && (
+              <p className="mt-3 text-[15px]">
+                <span className="text-muted-foreground">长文: </span>
+                <a href={link("chat", channel, ARTICLE_SEG, long.key)} className="text-brand hover:underline">
+                  {long.title}
+                </a>
+              </p>
+            )}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" aria-pressed={star} onClick={() => act.toggleState(e.key, "fav")}>
                 <Star className={star ? "fill-current" : ""} />

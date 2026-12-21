@@ -13,3 +13,11 @@
 ## visual 信息流条目缺图 (422)
 群 "{{title}}" 按封面墙展示, 这批里有 {{count}} 条既没有 `cover` 也没有 `series`: {{items}}。{{when}}
 给每条补上 `cover` (https 图片: 新闻取原文 og:image, 开源取仓库社交图, 福利取商品图), 数值类给 `series` 走势; 写法见 GET {{guidePath}} 的 "推送格式: 信息流"。
+
+## article 信息流文章不合格 (422)
+群 "{{title}}" 的 `文章` 频道只收写完整的文章, 这批里有 {{count}} 篇不合格: {{when}}
+{{reasons}}
+文章的规矩: 标题 14 到 30 字, `summary` 60 到 160 字, `cover` 必填, `body_md` 1200 字以上且至少 2 个 `## ` 小标题, 正文里至少 1 张 https 图片或 1 个 ```chart 图表, 不写一级标题和 HTML。写法见 GET {{guidePath}} 的 "写文章"。没有值得写的就不写, 不拿短讯凑长文。
+
+## title-style 信息流标题文案 (提醒)
+群 "{{title}}" 的标题像广告: {{items}}。这次照收。标题写结论和数字 (如 "RTX 5070 二手价回到 3599"), 不用 emoji, 箭头, 连用感叹号, 不用 "你的" / "你在等的" 开头; 见 GET {{guidePath}} 的 "推送格式: 信息流"。

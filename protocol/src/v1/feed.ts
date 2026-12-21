@@ -24,6 +24,12 @@ export type FeedSeries = { values: number[]; at?: number[]; from?: number; to?: 
 export type FeedVerdict = { text: string; tone?: ViewTone; note?: string };
 /** 封面 (#874): 只收 https 图片; w / h 是原图像素, 各端按它留出比例, 不写按 4:3。 */
 export type FeedCover = { url: string; w?: number; h?: number; alt?: string };
+/**
+ * 形态 (#896): brief 短讯 (封面墙上一张卡, 点开详情), article 文章 (完整图文, 进 文章 频道, 点开阅读页); 不写按 brief。
+ * 不复用 kind: kind 已是群里声明的标签 id。
+ */
+export const FEED_FORMS = ["brief", "article"] as const;
+export type FeedForm = (typeof FEED_FORMS)[number];
 /** 金句 (#663): 原帖或回复里最有用的一句原话, where 是出处位置 (如 "12 楼" "README")。 */
 export type FeedQuote = { text: string; where?: string };
 // 注意力分层 (#663): interrupt 打断 (少用, 要主人现在处理), glance 一眼, deep 深读 (有依据可点开)
@@ -37,6 +43,8 @@ export type FeedAttention = (typeof FEED_ATTENTIONS)[number];
  * series 是一条数值走势 (价格, 指标), verdict 是一句判词, detail 是点开后的只读插件界面节点 (形状与上限见下面);
  * why 是 "为什么和你有关" 一句, quote 是金句与出处, attention 是注意力分层 (#663, 不写按内容推断, 见 feedShape);
  * rel 是挂在主人哪件事上与依据 (#732, 见 feed-rel.ts), 有 rel 时界面画关联胶囊, 不再画 why。
+ * form 是形态 (#896); body_md 是文章正文 (只在 form: article 收, Markdown 子集, 见 feedArticleIssues); reading_minutes 由服务端按正文算好写回 (推送方写了也不算);
+ * more 是短讯指向同一件事的文章 id, 详情里出一行 "长文: 标题"。
  */
 export type FeedItem = {
   title: string;
@@ -61,6 +69,10 @@ export type FeedItem = {
   attention?: FeedAttention;
   rel?: FeedRel;
   cover?: FeedCover;
+  form?: FeedForm;
+  body_md?: string;
+  reading_minutes?: number;
+  more?: string;
 };
 // source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名; heads 是父 Agent 给每件事的一句结论 (#732, 首屏组头)
 export type FeedData = { source?: string; items: FeedItem[]; heads?: FeedHead[] };
@@ -77,6 +89,9 @@ const SECONDS_LIMIT = 1e11;
 const MAX_FEED_VERDICT = 12;
 const MAX_FEED_UNIT = 8;
 const MAX_FEED_WHERE = 20;
+// 文章正文上限 (#896): 按字数 (feedWordCount) 2 万, 再按字符兜一道, 防一条撑大单行存储
+export const MAX_FEED_BODY_WORDS = 20_000;
+const MAX_FEED_BODY_CHARS = 60_000;
 // detail 每条与一条消息里 series + detail 合计的上限, 不让一批推送撑大单行存储
 export const MAX_FEED_DETAIL_BYTES = 32_000;
 export const MAX_FEED_EXTRA_BYTES = 128_000;
@@ -162,6 +177,16 @@ function parseItem(r: unknown, i: number): FeedItem | string {
     if (typeof v === "string") return v;
     out.cover = v;
   }
+  if (r.form !== undefined && !(FEED_FORMS as readonly unknown[]).includes(r.form)) return `${at}.form 只能是 ${FEED_FORMS.join(" / ")}`;
+  if (r.form === "article") out.form = "article";
+  if (r.body_md !== undefined) {
+    if (out.form !== "article") return `${at}.body_md 只在 form: "article" 时收`;
+    if (typeof r.body_md !== "string" || !r.body_md.trim() || r.body_md.length > MAX_FEED_BODY_CHARS || feedWordCount(r.body_md) > MAX_FEED_BODY_WORDS) return `${at}.body_md 需要 Markdown 正文 (不超过 ${MAX_FEED_BODY_WORDS} 字)`;
+    out.body_md = r.body_md.trim();
+    out.reading_minutes = feedReadingMinutes(out.body_md);
+  }
+  if (!optStr(r.more, MAX_FEED_SHORT)) return `${at}.more 需要文章的 id (不超过 ${MAX_FEED_SHORT} 字)`;
+  if (typeof r.more === "string" && r.more.trim()) out.more = r.more.trim();
   return out;
 }
 
@@ -286,10 +311,10 @@ export function parseFeed(v: unknown): FeedData | string {
   for (let i = 0; i < v.items.length; i++) {
     const it = parseItem(v.items[i], i);
     if (typeof it === "string") return it;
-    extra += (it.series ? JSON.stringify(it.series).length : 0) + (it.detail ? JSON.stringify(it.detail).length : 0);
+    extra += (it.series ? JSON.stringify(it.series).length : 0) + (it.detail ? JSON.stringify(it.detail).length : 0) + (it.body_md?.length ?? 0);
     items.push(it);
   }
-  if (extra > MAX_FEED_EXTRA_BYTES) return `feed 里 series 与 detail 合计超过 ${MAX_FEED_EXTRA_BYTES} 字节`;
+  if (extra > MAX_FEED_EXTRA_BYTES) return `feed 里 series, detail 与文章正文合计超过 ${MAX_FEED_EXTRA_BYTES} 字节`;
   const out: FeedData = { items };
   if (typeof v.source === "string" && v.source) out.source = v.source;
   if (v.heads !== undefined) {
@@ -411,4 +436,114 @@ export function feedOfReply(text: string): { feed: FeedData; rest: string } | nu
     if (f) return { feed: f, rest: (text.slice(0, m.index) + text.slice((m.index ?? 0) + m[0].length)).replace(/\n{3,}/g, "\n\n").trim() };
   }
   return null;
+}
+
+// ---- 文章 (#896) ----
+
+/** 这一条是文章 (有正文): 进 文章 频道, 点开阅读页; 其余都是短讯。 */
+export const feedIsArticle = (it: Pick<FeedItem, "form" | "body_md">): boolean => it.form === "article" && Boolean(it.body_md);
+
+// 字数: 汉字 (含日韩) 与全角标点一个算一字, 其余按连续的字母数字算一词; 代码块与链接地址不算 (同常见字数统计)
+const CJK_RE = /[\u3000-\u303f\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af\uff00-\uffef]/gu;
+const WORD_RE = /[A-Za-z0-9][A-Za-z0-9'._-]*/g;
+const FENCE_BLOCK_RE = /^```[^\n]*\n[\s\S]*?^```[ \t]*$/gm;
+const LINK_URL_RE = /\]\([^)]*\)/g;
+const READ_PER_MIN = 400;
+
+/** 正文字数 (#896): 中文按字 (含全角标点), 英文按词; 去掉代码与图表围栏, 链接地址。 */
+export function feedWordCount(md: string): number {
+  const text = md.replace(FENCE_BLOCK_RE, "").replace(LINK_URL_RE, "]");
+  const cjk = text.match(CJK_RE)?.length ?? 0;
+  const words = text.replace(CJK_RE, " ").match(WORD_RE)?.length ?? 0;
+  return cjk + words;
+}
+
+/** 读完要几分钟: 每分钟 400 字, 至少 1 分钟。 */
+export const feedReadingMinutes = (md: string): number => Math.max(1, Math.round(feedWordCount(md) / READ_PER_MIN));
+
+// 文章校验过渡期 (#896): 这之前不合格的文章照收只给警告, 之后拒收
+export const FEED_ARTICLE_UNTIL = Date.parse("2026-12-28T16:00:00Z");
+export const FEED_ARTICLE_UNTIL_TEXT = "2026-12-29 00:00 (UTC+8)";
+
+// 文章规则 (#853 供给要求): 数字两端与提示词共用
+export const ARTICLE_TITLE = { min: 14, max: 30, hard: 40 } as const;
+export const ARTICLE_SUMMARY = { min: 60, max: 160 } as const;
+export const ARTICLE_MIN_WORDS = 1200;
+export const ARTICLE_MIN_H2 = 2;
+export const CHART_TYPES = ["area", "bar", "gauge"] as const;
+const MAX_CHART_SERIES = 5;
+const MAX_CHART_POINTS = 2000;
+const H1_RE = /^#\s/m;
+const H2_RE = /^##\s+(.+)$/gm;
+const HTML_RE = /<\/?[a-zA-Z][^>\n]*>/;
+const IMG_RE = /!\[[^\]]*\]\(\s*<?([^)\s>]+)/g;
+const CHART_FENCE_RE = /^```chart[ \t]*\n([\s\S]*?)^```[ \t]*$/gm;
+const CODE_FENCE_RE = /^```[^\n]*\n[\s\S]*?^```[ \t]*$/gm;
+
+/** 一个 chart 围栏的 JSON 对不对: 对了给 null, 错了给一句原因 (形状同 HX-UI parseChartFence)。 */
+export function feedChartIssue(raw: string): string | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return "JSON 解析不了";
+  }
+  if (!isObj(v) || !(CHART_TYPES as readonly unknown[]).includes(v.type)) return `type 只能是 ${CHART_TYPES.join(" / ")}`;
+  if (v.type === "gauge") return isNum(v.value) ? null : "gauge 需要数字 value";
+  if (typeof v.x !== "string" || !v.x) return "需要 x (横轴字段名)";
+  const series = v.series;
+  if (!Array.isArray(series) || !series.length || series.length > MAX_CHART_SERIES || !series.every((s) => isObj(s) && typeof s.key === "string" && s.key)) return `series 需要 1 到 ${MAX_CHART_SERIES} 个 {key, label?}`;
+  if (!Array.isArray(v.data) || !v.data.length || v.data.length > MAX_CHART_POINTS || !v.data.every(isObj)) return `data 需要 1 到 ${MAX_CHART_POINTS} 行对象`;
+  return null;
+}
+
+/** 正文里的 H2 (阅读页目录与校验共用)。 */
+export const feedArticleHeadings = (md: string): string[] => [...md.replace(CODE_FENCE_RE, "").matchAll(H2_RE)].map((m) => m[1]!.trim());
+
+/**
+ * 文章不合格的地方 (#896, 切点 feed.guard.article 的 core: 规则), 一条一句; 空数组是合格。
+ * 只看 form: article 的条目: 标题 14 到 30 字, 摘要 60 到 160 字, 正文 1200 字以上, 至少 2 个 H2, 至少 1 张图或 1 个 chart 围栏, 要有封面, 图片只收 https, 不收 H1 与 HTML, chart 围栏要能解析。
+ */
+export function feedArticleIssues(it: FeedItem): string[] {
+  if (it.form !== "article") return [];
+  const out: string[] = [];
+  const t = [...it.title].length;
+  if (t < ARTICLE_TITLE.min || t > ARTICLE_TITLE.max) out.push(`标题 ${t} 字, 要 ${ARTICLE_TITLE.min} 到 ${ARTICLE_TITLE.max} 字`);
+  const sum = it.summary ? [...it.summary].length : 0;
+  if (sum < ARTICLE_SUMMARY.min || sum > ARTICLE_SUMMARY.max) out.push(sum ? `摘要 ${sum} 字, 要 ${ARTICLE_SUMMARY.min} 到 ${ARTICLE_SUMMARY.max} 字` : `缺摘要 (summary, ${ARTICLE_SUMMARY.min} 到 ${ARTICLE_SUMMARY.max} 字)`);
+  if (!it.cover) out.push("缺封面 (cover)");
+  const md = it.body_md ?? "";
+  if (!md) return [...out, `缺正文 (body_md, ${ARTICLE_MIN_WORDS} 字以上)`];
+  const words = feedWordCount(md);
+  if (words < ARTICLE_MIN_WORDS) out.push(`正文 ${words} 字, 要 ${ARTICLE_MIN_WORDS} 字以上`);
+  const prose = md.replace(CODE_FENCE_RE, "");
+  const h2 = feedArticleHeadings(md).length;
+  if (h2 < ARTICLE_MIN_H2) out.push(`正文只有 ${h2} 个二级标题 (## ), 至少 ${ARTICLE_MIN_H2} 个`);
+  if (H1_RE.test(prose)) out.push("正文不收一级标题 (# ), 标题写在 title");
+  if (HTML_RE.test(prose)) out.push("正文不收 HTML 标签");
+  const imgs = [...prose.matchAll(IMG_RE)].map((m) => m[1]!);
+  const charts = [...md.matchAll(CHART_FENCE_RE)].map((m) => m[1]!);
+  if (!imgs.length && !charts.length) out.push("正文至少要 1 张图或 1 个 ```chart 图表");
+  const http = imgs.filter((u) => !HTTPS_RE.test(u));
+  if (http.length) out.push(`图片只收 https 链接: ${http.slice(0, 2).join(", ")}`);
+  charts.forEach((c, i) => {
+    const bad = feedChartIssue(c);
+    if (bad) out.push(`第 ${i + 1} 个 chart 围栏: ${bad}`);
+  });
+  return out;
+}
+
+const EMOJI_RE = /\p{Extended_Pictographic}/u;
+const ARROW_RE = /[↑↓→←⬆⬇↗↘]/;
+const BANGS_RE = /[!！]{2,}/;
+const YOURS_RE = /^(你的|你在等的)/;
+
+/** 标题文案 (#896, 只警告不拒收): emoji, 箭头, 连用感叹号, "你的" / "你在等的" 开头; 空数组是没问题。 */
+export function feedTitleStyle(title: string): string[] {
+  const out: string[] = [];
+  if (EMOJI_RE.test(title)) out.push("emoji");
+  if (ARROW_RE.test(title)) out.push("箭头");
+  if (BANGS_RE.test(title)) out.push("连用感叹号");
+  if (YOURS_RE.test(title)) out.push(`"你的" / "你在等的" 开头`);
+  return out;
 }

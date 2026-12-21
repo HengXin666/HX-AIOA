@@ -8,7 +8,8 @@ import { useChats } from "../../../app/hooks";
 import { link, useLoc } from "../../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../../core/chats";
 import { TXT_LOAD_MORE } from "../../../core/constants";
-import { feedExpand, feedExpandedKey } from "../../../core/feed-expand";
+import { feedExpand, feedExpandedKey, feedReadHref } from "../../../core/feed-expand";
+import { feedRefill } from "../../../core/feed-refill";
 import { clock, feedEntries, isFeedTalk, labelOf, type FeedEntry } from "../../../core/feed-items";
 import { feedSignals } from "../../../core/feed-signals";
 import { shownStatus } from "../../../core/feed-signals-model";
@@ -19,6 +20,8 @@ import { CONNECT_AGENT } from "../agent-kinds";
 import { AgentConnect } from "../connect/AgentConnect";
 import { isGroupChat } from "../info/model";
 import { useInfoWho } from "../info/who";
+import { ArticleList } from "./ArticleList";
+import { readAndTalk } from "./ArticleView";
 import { FeedCard } from "./FeedCard";
 import { FeedDetail } from "./FeedDetail";
 import { useFeedActions } from "./feed-actions";
@@ -30,6 +33,8 @@ import { FEED_MODES, useFeedFilter, type FeedMode } from "./feed-filter";
 const COLUMNS = { 0: 2, 840: 3 };
 const GAP = 16;
 const RECOMMEND = "推荐";
+// 文章 频道 (#896): 频道行最后一个, 单列文章流只收文章; 值不会和标签 id (小写英文) 撞
+const ARTICLES = "文章";
 
 const useSignals = () => useSyncExternalStore((fn) => feedSignals.changed.on(fn), () => feedSignals.version);
 /** 群里最新一句人话 (不算推送本身)。 */
@@ -72,9 +77,14 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
     const f = sig(e);
     if (view.pick === "fav") return f.state === "fav";
     if (view.pick === "seen") return Boolean(f.openedAt);
+    if (view.channel === ARTICLES) return Boolean(e.article) && f.label !== "noise";
     return f.label !== "noise" && !act.leaving(e.key) && (view.channel === null || e.kind === view.channel);
   });
-  const at = open ? shown.findIndex((e) => e.key === open) : -1;
+  const reading = view.channel === ARTICLES && !view.pick;
+  // 刷到底 (#896): 更早的先续上; 没有更早的了, 推荐与标签频道叫推送 Agent 补一批 (每群 15 分钟一次), 文章频道不催
+  const endReached = !thread?.synced ? undefined : thread.more ? () => void chats.loadThread(channel) : reading || view.pick ? undefined : () => feedRefill(channel);
+  const briefs = shown.filter((e) => !e.article);
+  const at = open ? briefs.findIndex((e) => e.key === open) : -1;
   const go = useCallback((key: string | null) => feedExpand({ channel, key: key ?? "", open: key !== null }), [channel]);
   const talk = lastTalk(thread?.items ?? []);
   const canConnect = Boolean(who && isGroupChat(who));
@@ -114,6 +124,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
                 {labelOf(tags, k)}
               </TabsTrigger>
             ))}
+            <TabsTrigger value={ARTICLES}>{ARTICLES}</TabsTrigger>
           </TabsList>
         </Tabs>
         <div className="ml-auto flex gap-1">
@@ -126,6 +137,8 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
           <Masonry items={[]} getKey={(_, i) => i} renderItem={() => null} columns={COLUMNS} gap={GAP} loading skeletonCount={6} renderSkeleton={() => <CoverCard.Skeleton />} />
         ) : shown.length === 0 ? (
           <KitQuiet>{view.pick === "fav" ? "还没有收藏, 点开一条按 收藏" : view.pick === "seen" ? "还没有看过的" : "这里还没有内容"}</KitQuiet>
+        ) : reading ? (
+          <ArticleList channel={channel} list={shown} all={all} msgs={thread.items} act={act} onTalk={(e) => readAndTalk(channel, e.key)} />
         ) : (
           <Masonry
             items={shown}
@@ -134,10 +147,10 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
             gap={GAP}
             renderItem={(e) => (
               <div onContextMenu={act.open(e)}>
-                <FeedCard e={e} onOpen={() => go(e.key)} dim={shownStatus(e.status, sig(e)) === "dead"} />
+                <FeedCard e={e} href={e.article ? feedReadHref(channel, e.key) : undefined} onOpen={e.article ? undefined : () => go(e.key)} dim={shownStatus(e.status, sig(e)) === "dead"} />
               </div>
             )}
-            onEndReached={thread.more && thread.synced ? () => void chats.loadThread(channel) : undefined}
+            onEndReached={endReached}
           />
         )}
         {thread?.more && thread.synced && (
@@ -165,7 +178,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
         onClearReply={() => undefined}
         extras={canConnect ? [{ id: "agent", label: CONNECT_AGENT, icon: <AgentIcon />, run: () => setConnect(true) }] : []}
       />
-      {at >= 0 && <FeedDetail channel={channel} meta={meta} list={shown} at={at} msgs={thread?.items ?? []} act={act} onGo={go} />}
+      {at >= 0 && <FeedDetail channel={channel} meta={meta} list={briefs} at={at} msgs={thread?.items ?? []} act={act} onGo={go} longRead={(id) => all.find((x) => x.key === id && x.article)} />}
       {connect && who && <AgentConnect channel={channel} onClose={() => setConnect(false)} canPoll={who.accountOwner} />}
       {act.node}
     </div>
