@@ -13,11 +13,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.Face
+import com.hengxin.aioa.kit.KitAvatar
 import com.hengxin.aioa.kit.Hairline
 import com.hengxin.aioa.kit.KitCoverImage
 import com.hengxin.aioa.kit.Paragraph
@@ -26,7 +31,7 @@ import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.kit.Text as KText
 
 // 文章形态安卓件 (#896, 同 Web ArticleList / ArticleView): 文章频道单列行 (切点 ui.feed.article.row) 与阅读页正文 (切点 ui.feed.reader)。
-// 行: 作者行 (来源 · 时间), 两行标题, 三行摘要, 右侧封面小图, 底部一行 收藏 / N 分钟读完; 条目之间只用分隔线, 不套卡片。
+// 行: 作者行 (推送 Agent 头像与名字, 整理自 来源 · 时间), 两行标题, 三行摘要, 右侧封面小图, 底部一行 群里 N 条 / 收藏 / N 分钟读完; 条目之间只用分隔线, 不套卡片。
 // 阅读页: 标题, 作者行, 封面, Markdown 正文, 文末收藏与打开原文; 接着读由 FeedReader 的上滑分页承担。
 // pages 源集只依赖 kit 与 proto (桌面截图同一份编译), 正文画法经 LocalFeedArticleBody 由 App 给聊天同一份 MarkdownText, 截图默认纯段落。
 const val POINT_FEED_ARTICLE_ROW = "ui.feed.article.row"
@@ -42,6 +47,23 @@ fun feedReadText(it: FeedItem): String? = it.readingMinutes?.let { n -> "$n 分�
 /** 文章卡角标文案 (同 Web): "文章 · N 分钟", 没分钟数只写文章。 */
 fun feedArticleBadge(it: FeedItem): String = it.readingMinutes?.let { n -> "文章$SEP$n 分钟" } ?: FEED_ARTICLE_CHANNEL
 
+/** 作者头像 (#896, 同 Web articleByline): App 给推送这条的那条消息的发送者头像 (SenderAvatar), 截图与没给时按来源名画 Agent 头像。 */
+val LocalFeedAuthorFace = staticCompositionLocalOf<@Composable (it: FeedItem, size: Dp) -> Unit> {
+    { it, size -> KitAvatar(it.source, size, Face.Agent(null)) }
+}
+
+/** 群里聊这篇的条数 (#896, 同 Web talkOf): App 按本群引用这篇的消息现算 (feedTalkCounts), 截图与没给时 0。 */
+val LocalFeedTalkCount = staticCompositionLocalOf<(FeedItem) -> Int> { { 0 } }
+
+private val AUTHOR_FACE = 20.dp
+
+/** "群里 N 条" (同 Web StatActions 的 群里 + 单位 条)。 */
+fun feedTalkText(n: Int): String = "群里 $n 条"
+
+/** 作者行副文: 整理自 来源 · 时间 (名字单独写在头像旁)。 */
+fun feedArticleMeta(it: FeedItem): String =
+    listOfNotNull("整理自 ${it.site ?: it.source}", feedCardTime(it.time)).joinToString(SEP)
+
 private fun byline(it: FeedItem): String =
     listOfNotNull(it.site?.let { s -> "整理自 $s" } ?: it.source, feedCardTime(it.time)).joinToString(SEP)
 
@@ -52,8 +74,12 @@ fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Poi
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     FeedMenuBox(marks, it) { menu ->
         Column(Modifier.fillMaxWidth().pressable(onOpen, menu).padding(horizontal = 16.dp, vertical = 14.dp)) {
-            KText(byline(it), c.textSecondary, 12)
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LocalFeedAuthorFace.current(it, AUTHOR_FACE)
+                KText(it.source, c.text, 12, weight = FontWeight.Medium, maxLines = 1)
+                KText(feedArticleMeta(it), c.textSecondary, 12, Modifier.weight(1f, fill = false), maxLines = 1)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Paragraph(it.title, c.text, 17, maxLines = 2)
                     it.summary?.let { s -> Paragraph(s, c.textSecondary, 14, maxLines = 3, modifier = Modifier.padding(top = 6.dp)) }
@@ -63,7 +89,10 @@ fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Poi
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                KText(if (marks.has(MARK_STAR, it.key)) "已收藏" else "收藏", c.textSecondary, 12, Modifier.pressable { marks.toggle(MARK_STAR, it.key) })
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    KText(feedTalkText(LocalFeedTalkCount.current(it)), c.textSecondary, 12)
+                    KText(if (marks.has(MARK_STAR, it.key)) "已收藏" else "收藏", c.textSecondary, 12, Modifier.pressable { marks.toggle(MARK_STAR, it.key) })
+                }
                 feedReadText(it)?.let { t -> KText(t, c.textSecondary, 12) }
             }
         }

@@ -35,6 +35,22 @@ fun feedItems(messages: List<ServerFrame.Msg>, tags: List<FeedTag> = DEFAULT_TAG
     return messages.sortedByDescending { it.seq }.flatMap { feedOf(it, tags) }.filter { seen.add(it.key) }
 }
 
+/**
+ * 群里聊每篇的条数 (#896, 同 Web talkOf): 引用了推送这篇那条消息 (reply.seq) 且没撤回的;
+ * 一批推送不止一条时, 只算第一行是 "> 标题" 的 (聊这篇发出的消息带这一行, 同短讯详情)。
+ */
+fun feedTalkCounts(messages: List<ServerFrame.Msg>, all: List<FeedItem>): Map<String, Int> {
+    val perSeq = all.groupingBy { it.seq }.eachCount()
+    val replies = messages.filter { it.deleted == null && it.reply != null }.groupBy { it.reply!!.seq }
+    return all.associate { e ->
+        val single = (perSeq[e.seq] ?: 0) <= 1
+        e.key to (replies[e.seq] ?: emptyList()).count { single || it.text.startsWith("$FEED_QUOTE${e.title}") }
+    }
+}
+
+/** 聊某一篇时消息第一行的引用前缀 (同 Web quoteLine 的 "> ")。 */
+const val FEED_QUOTE = "> "
+
 /** 父 Agent 给每件事的结论 (feed.heads, #732): 新推送的优先。 */
 fun feedHeads(messages: List<ServerFrame.Msg>): Map<String, String> =
     feedHeadsOf(messages.sortedByDescending { it.seq }.map { m -> com.hengxin.aioa.proto.FeedRels.heads(m.feed?.let { f -> runCatching { JSONObject(f) }.getOrNull() }?.optJSONArray("heads")) })

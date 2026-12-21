@@ -43,6 +43,9 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
     val tags = LocalFeedTags.current
     val all = remember(messages.size, messages.lastOrNull()?.seq, tags) { feedItems(messages, tags) }
     LaunchedEffect(marks, all) { marks.load(all.map { it.key }) }
+    // 文章行 (#896): 作者头像取推送这条的那条消息的发送者, 群里 N 条按本群引用这篇的消息现算
+    val bySeq = remember(messages.size, messages.lastOrNull()?.seq) { messages.associateBy { it.seq } }
+    val talk = remember(messages.size, messages.lastOrNull()?.seq, all) { feedTalkCounts(messages, all) }
     var open by rememberSaveable(group) { mutableStateOf<String?>(null) }
     val images = remember(context) { KitImageLoader { url -> CaMediaLoader.load(context, url) } }
     val actions = remember(context) { FeedPeekActions(browse = { url -> Browser.open(context, url) }, copy = { url -> clipCopy(context, url, "已复制链接") }, close = { open = null }) }
@@ -50,6 +53,10 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
     CompositionLocalProvider(
         LocalKitImages provides images,
         LocalFeedSiteIcon provides WALL_SITE_ICON,
+        LocalFeedTalkCount provides { e -> talk[e.key] ?: 0 },
+        LocalFeedAuthorFace provides { e, size ->
+            bySeq[e.seq]?.let { m -> com.hengxin.aioa.ui.chat.SenderAvatar(m, size) } ?: com.hengxin.aioa.kit.KitAvatar(e.source, size, com.hengxin.aioa.kit.Face.Agent(null))
+        },
         LocalFeedArticleBody provides { md ->
             val c = Aioa.colors
             MarkdownText(md, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt), Modifier)

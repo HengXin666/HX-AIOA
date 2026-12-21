@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -173,14 +174,21 @@ class FeedHomeShotTest {
         ),
     )
 
+    // #896 小片: 作者行 推送 Agent 头像 + 名字, 计数行 群里 N 条 (App 按本群引用现算, 这里给 3 / 0)
+    @Composable
+    private fun ArticleList() = androidx.compose.runtime.CompositionLocalProvider(
+        com.hengxin.aioa.ui.feed.LocalFeedTalkCount provides { e -> if (e.key == "article:glance") 3 else 0 },
+    ) { WallScene(marks(), initChannel = FEED_ARTICLE_CHANNEL, items = articles()) }
+
     @Test fun 文章频道_暗色() = shot("feed-article-list-dark", test = {
         onNodeWithText("6 分钟读完").assertExists()
         onNodeWithText("没有封面的长文", substring = true).assertExists()
-    }) { WallScene(marks(), initChannel = FEED_ARTICLE_CHANNEL, items = articles()) }
+        onNodeWithText("群里 3 条").assertExists()
+        onNodeWithText("群里 0 条").assertExists()
+        onAllNodesWithText("开源雷达").assertCountEquals(2)
+    }) { ArticleList() }
 
-    @Test fun 文章频道_亮色() = shot("feed-article-list-light", dark = false) {
-        WallScene(marks(), initChannel = FEED_ARTICLE_CHANNEL, items = articles())
-    }
+    @Test fun 文章频道_亮色() = shot("feed-article-list-light", dark = false) { ArticleList() }
 
     // 阅读页在 VerticalPager + 滚动区里, 正文语义节点取不到 (CI 两轮实证), 只出图不做文字断言
     @Test fun 文章阅读页_暗色() = shot("feed-article-reader-dark") {
