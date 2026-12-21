@@ -67,7 +67,7 @@ export function KitPoster({ title, cover, sub, badge, progress, dim, onOpen }: {
 
 /** 海报网格: 列数随宽度自适应, 窄屏至少 3 列; 没有海报时画 empty 一句空态 (KitQuiet), 不给就不画。 */
 export function KitPosterGrid({ children, empty }: { children: ReactNode[]; empty?: ReactNode }) {
-  if (!children.length) return empty ? <KitQuiet>{empty}</KitQuiet> : null;
+  if (!children.length) return empty ? <KitQuiet icon={<ImageIcon />}>{empty}</KitQuiet> : null;
   return (
     <div data-kit="poster-grid" className="grid gap-x-2 gap-y-4" style={GRID}>
       {children}
