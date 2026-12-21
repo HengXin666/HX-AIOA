@@ -11,7 +11,8 @@ const SHOTS_MD = `${SHOTS_DIR}/shots.md`;
 const SHOTS_STAMP = `${SHOTS_DIR}/shots.stamp`;
 const GALLERY = `${SHOTS_DIR}/gallery.json`;
 const SHOTS_URL = "https://github.com/HengXin666/HX-AIOA/blob/main/docs/api/plugin-ui/shots.md";
-const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length);
+// 同 kit-shots.ts: 还没两端实现的件 (planned) 不截, 做齐了再进
+const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length && !k.planned);
 
 // 列表行的字段 (ViewRow): 收起时只显示前五项, 其余点开后
 const ROW_FIELDS: [string, string][] = [
