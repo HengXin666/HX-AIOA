@@ -4,6 +4,7 @@ import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { BgmClient, BgmError, type OAuthApp } from "./client";
 import { OAUTH_AUTHORIZE, REFRESH_AHEAD, STATE_TTL, TTL, VIA_OAUTH, VIA_PAT } from "./constants";
+import type { BgmEpisodes } from "./episodes";
 import type { BgmStore, Link } from "./store";
 
 export type BgmEnv = { secret: string; app: OAuthApp | null; now: () => number };
@@ -21,9 +22,12 @@ const randomState = () => Array.from(crypto.getRandomValues(new Uint8Array(16)),
 export class BgmService {
   constructor(
     readonly store: BgmStore,
-    private readonly bgm: BgmClient,
+    readonly bgm: BgmClient,
     private readonly env: BgmEnv,
   ) {}
+
+  /** 单集状态 (#942): 插件创建时挂上, 有自己的待写表。 */
+  eps?: BgmEpisodes;
 
   status(u: string): BgmStatus {
     const l = this.store.link(u);
@@ -75,7 +79,7 @@ export class BgmService {
   }
 
   /** 解开令牌; OAuth 令牌快到期且能续就先续。 */
-  private async token(u: string): Promise<{ token: string; user: string }> {
+  async token(u: string): Promise<{ token: string; user: string }> {
     const l = this.store.link(u);
     if (!l) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
     const k = keyOf(this.env.secret);

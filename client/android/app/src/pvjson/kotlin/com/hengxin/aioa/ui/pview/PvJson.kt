@@ -14,6 +14,7 @@ import com.hengxin.aioa.kit.PvNode
 import com.hengxin.aioa.kit.PvOption
 import com.hengxin.aioa.kit.PvPlan
 import com.hengxin.aioa.kit.PvPoster
+import com.hengxin.aioa.kit.PvGridCell
 import com.hengxin.aioa.kit.PvPosterProgress
 import com.hengxin.aioa.kit.PvRailItem
 import com.hengxin.aioa.kit.PvRow
@@ -109,6 +110,8 @@ object PvJson {
         o.optBoolean("dim"), action(o.optJSONObject(K_ACTION)),
     )
 
+    private fun gridCell(o: JSONObject) = PvGridCell(o.optString("id"), o.optString(K_LABEL), o.optBoolean("on"), o.str(K_TONE), o.optBoolean("dim"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))
+
     private fun JSONObject.peek(): Int? = if (has(K_PEEK)) optInt(K_PEEK).takeIf { it > 0 } else null
 
     private fun tree(o: JSONObject): PvTreeNode = PvTreeNode(
@@ -143,6 +146,7 @@ object PvJson {
         "digest" -> PvNode.Digest(o.optString(K_TITLE), o.optJSONArray(K_ITEMS).map(::cell), o.str("quiet"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))
         // 1.4 (#909): 海报墙
         "posters" -> PvNode.Posters(o.optJSONArray(K_ITEMS).map(::poster), o.str(K_EMPTY))
+        "grid" -> PvNode.Grid(o.optJSONArray(K_ITEMS).map(::gridCell), o.str(K_TITLE), o.str(K_NOTE), o.str(K_EMPTY))
         else -> null
     }
 

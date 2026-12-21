@@ -476,6 +476,7 @@
     "server/src/bgm/service.ts": "hengxin666.bgm.read",
     "server/src/bgm/plugin.ts": "hengxin666.bgm.read",
     "server/src/bgm/view.ts": "hengxin666.bgm.view",
+    "server/src/bgm/episodes.ts": "hengxin666.bgm.episodes",
     "server/src/bgm/browse.ts": "hengxin666.bgm.view",
     "client/web/src/ui/bgm/oauth-model.ts": "写死: bgm 授权回调地址解析与失败说法的纯函数, 无行为",
     "client/web/src/ui/bgm/OAuthCallback.tsx": "hengxin666.bgm.oauth.callback",

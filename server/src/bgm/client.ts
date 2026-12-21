@@ -18,7 +18,7 @@ export type OAuthApp = { id: string; secret: string; redirect: string };
 export class BgmClient {
   constructor(private readonly fetch: typeof globalThis.fetch) {}
 
-  private async call(url: string, init: RequestInit = {}, token?: string, empty = false): Promise<unknown> {
+  async call(url: string, init: RequestInit = {}, token?: string, empty = false): Promise<unknown> {
     const headers = new Headers(init.headers);
     headers.set("User-Agent", USER_AGENT);
     headers.set("Accept", "application/json");

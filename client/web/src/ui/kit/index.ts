@@ -15,6 +15,7 @@ export { AnimeFace, FaceGlyph, KitAvatar, KitAvatarStack, KIT_AVATAR_PX, MASCOTS
 export { KitAvatarEdit } from "./avatar-edit";
 export { KitImagePicker, useKitImagePicker, type KitCrop, type KitImagePickerApi, type KitPicked, type KitPickOptions } from "./image-picker";
 export { KitImageViewer, type KitImage, type KitViewerAction } from "./image-viewer";
+export { KitCellGrid, type KitGridCell } from "./cells";
 export { KitPoster, KitPosterGrid, posterProgressText, type KitPosterBadge, type KitPosterProgress } from "./poster";
 export { KitAlbum, KIT_ALBUM_MAX, kitAlbumCols, type KitAlbumTile } from "./album";
 export { KitChips, KitSegment, type KitChoice } from "./picker";
