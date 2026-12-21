@@ -1,6 +1,7 @@
 import type { BgmDay, BgmSubject, ViewNode, ViewPoster } from "@hx-aioa/protocol";
 import { ui } from "../plugins/sdk/view";
 import { PAGE_MAX, QUERY_MAX } from "./constants";
+import { detailAction } from "./detail";
 import type { BgmService } from "./service";
 
 // 搜索与每日放送 (#932): 公开只读, 未连接也能用; 卡片与在看墙同一种海报
@@ -13,13 +14,14 @@ export const weekdayCn = (now: number) => new Date(now + CN_OFFSET).getUTCDay() 
 
 const failText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** 没有收藏关系的条目 (搜索结果, 放送表): 封面, 中文名, 次行评分 (没有写放送日), 总集数当进度不画。 */
+/** 没有收藏关系的条目 (搜索结果, 放送表): 封面, 中文名, 次行评分 (没有写放送日), 点开看详情 (#939)。 */
 export function subjectPoster(s: BgmSubject, today?: ReadonlySet<number>): ViewPoster {
   const p: ViewPoster = { id: String(s.id), title: s.nameCn || s.name || `#${s.id}` };
   if (s.cover) p.cover = s.cover;
   const sub = s.score ? `★ ${s.score.toFixed(1)}` : s.date;
   if (sub) p.sub = sub;
   if (today?.has(s.id)) p.badge = ui.badge("今日更新", "primary");
+  p.action = detailAction(s.id);
   return p;
 }
 

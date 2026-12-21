@@ -40,7 +40,7 @@ function fakeBgm() {
 function setup(app: typeof APP | null = APP) {
   const bgm = fakeBgm();
   const clock = { now: NOW };
-  const store = new BgmStore(memSql(), { link: "p_bgm_link", state: "p_bgm_state", cache: "p_bgm_cache", pending: "p_bgm_pending" });
+  const store = new BgmStore(memSql(), { link: "p_bgm_link", state: "p_bgm_state", cache: "p_bgm_cache", pending: "p_bgm_pending", want: "p_bgm_want" });
   const svc = new BgmService(store, new BgmClient(bgm.fetch), { secret: "server-secret", app, now: () => clock.now });
   return { svc, bgm, clock };
 }

@@ -1,4 +1,4 @@
-import { BGM_CODE_BAD_STATE, BGM_CODE_BAD_TOKEN, BGM_CODE_OAUTH_OFF, BGM_CODE_UNAVAILABLE, BGM_CODE_UNLINKED, type BgmProgress, type BgmReply, type BgmStatus } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_STATE, BGM_CODE_BAD_TOKEN, BGM_CODE_OAUTH_OFF, BGM_CODE_UNAVAILABLE, BGM_CODE_UNLINKED, type BgmMine, type BgmProgress, type BgmReply, type BgmStatus } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
@@ -167,6 +167,40 @@ export class BgmService {
       if (!cur || cur.ep <= ep) this.store.putPending(u, { subject, ep, at: cur?.at ?? this.env.now(), error: e.message });
       if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, "Bangumi 授权失效了, 进度先记在本地, 重新连接后再写回");
       return { subject, ep, synced: false, error: e.message };
+    }
+  }
+  /** 条目详情 (#939): 公开, 按条目缓存 1 天。 */
+  detail(id: number) {
+    return this.cached(`d:${id}`, "", TTL.detail, () => this.bgm.subject(id));
+  }
+
+  /** 我对这部番的收藏, 按账号缓存 5 分钟 (与在看列表同); 没连接是 null。 */
+  async mine(u: string, subject: number): Promise<BgmReply<BgmMine>> {
+    if (!this.store.link(u)) return { data: null, at: this.env.now() };
+    return this.cached(`m:${u}:${subject}`, u, TTL.collections, async () => {
+      const t = await this.token(u);
+      return this.bgm.mine(t.token, t.user, subject);
+    });
+  }
+
+  /**
+   * 设收藏状态 (#939): 先记本地待写再写回 bgm, 写上了清待写并作废在看与我的状态缓存;
+   * bgm 没写上留着待写 (synced false), 授权失效抛 bad_token, 待写同样留着。
+   */
+  async collect(u: string, subject: number, type: number): Promise<{ synced: boolean; error?: string }> {
+    if (!this.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
+    this.store.putWant(u, { subject, type, at: this.env.now(), error: "" });
+    try {
+      const t = await this.token(u);
+      await this.bgm.collect(t.token, subject, type);
+      this.store.dropWant(u, subject);
+      this.store.dropMine(u, subject);
+      return { synced: true };
+    } catch (e) {
+      if (!(e instanceof BgmError)) throw e;
+      this.store.putWant(u, { subject, type, at: this.env.now(), error: e.message });
+      if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, "Bangumi 授权失效了, 收藏状态先记在本地, 重新连接后再写回");
+      return { synced: false, error: e.message };
     }
   }
 }

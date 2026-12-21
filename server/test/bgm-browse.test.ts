@@ -36,7 +36,7 @@ function fakeBgm() {
 function setup() {
   const bgm = fakeBgm();
   const clock = { now: NOW };
-  const store = new BgmStore(memSql(), { link: "p_bgm_link", state: "p_bgm_state", cache: "p_bgm_cache" });
+  const store = new BgmStore(memSql(), { link: "p_bgm_link", state: "p_bgm_state", cache: "p_bgm_cache", pending: "p_bgm_pending", want: "p_bgm_want" });
   const svc = new BgmService(store, new BgmClient(bgm.fetch), { secret: "server-secret", app: null, now: () => clock.now });
   return { svc, bgm, clock };
 }
@@ -69,9 +69,8 @@ test("bgm 搜索: 搜索框置顶且自动提交, 未连接也能搜, 结果是�
   assert.equal(g.count, "2 部");
   const wall = g.nodes[0]!;
   assert.ok(wall.t === "posters");
-  assert.deepEqual(wall.items[0], { id: "7", title: "中7", cover: "https://lain.bgm.tv/pic/7.jpg", sub: "★ 7.5" });
+  assert.deepEqual(wall.items[0], { id: "7", title: "中7", cover: "https://lain.bgm.tv/pic/7.jpg", sub: "★ 7.5", action: { call: "detail", label: "看详情", args: { subject: 7 } } });
   assert.equal(wall.items[1]!.sub, "2026-10-03");
-  assert.equal(wall.items[0]!.action, undefined);
 });
 
 test("bgm 搜索: 同一个词 30 分钟内不重复打 bgm; 清空搜索词只留搜索框; 过长的词截断", async () => {
