@@ -117,3 +117,28 @@ test("#877 ctx agents: [分组] 前缀, 额度满与 已用/总量, 派的活在
     await srv.close();
   }
 });
+
+test("ctx dispatch 走桥接接进议题; release 让它回群; ask 提醒不用来派活 (#893)", async () => {
+  const { srv, dir } = await logged((r) => {
+    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return { json: { grant: { id: "ctx_new", name: "助理" }, delivered: true } };
+    if (r.method === "POST" && r.path === `${CTX}/grants/ctx_new/release`) return { json: { action: "room" } };
+    if (r.method === "POST" && r.path === `${CTX}/dispatch`) return { json: { messageId: "m1", gateway: "gw1", agentId: "bot1" } };
+    return undefined;
+  });
+  try {
+    const miss = await run(dir, srv.base, ["ctx", "dispatch", "助理"]);
+    assert.equal(miss.code, 1, "缺 --room");
+    const d = await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--topic", "#7", "--workspace"]);
+    assert.equal(d.code, 0, d.stderr);
+    assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body, { gateway: "gw1", agentId: "bot1", room: "1", topic: 7, workspace: true });
+    assert.match(d.stdout, /ctx:ctx_new.*议题 #7/);
+    const rel = await run(dir, srv.base, ["ctx", "release", "ctx_new", "room"]);
+    assert.equal(rel.code, 0, rel.stderr);
+    assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/grants/ctx_new/release`).body, { action: "room" });
+    assert.equal((await run(dir, srv.base, ["ctx", "release", "ctx_new", "bogus"])).code, 1);
+    const ask = await run(dir, srv.base, ["ctx", "ask", "助理", "在吗"]);
+    assert.match(ask.stderr, /只用于探活/);
+  } finally {
+    await srv.close();
+  }
+});

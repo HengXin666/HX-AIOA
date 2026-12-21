@@ -7,6 +7,11 @@ import { ApiError, call, enc } from "./http.mjs";
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_AGENTS / PATH_CTX_DISPATCH
 export const PATH_AGENTS = `${PATH_CTX}/agents`;
 export const PATH_DISPATCH = `${PATH_CTX}/dispatch`;
+// 来源 protocol/src/v1/ctx.ts PATH_CTX_DISPATCH_BRIDGE / PATH_CTX_GRANT_RELEASE_BY_CTX (#893)
+export const PATH_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`;
+const pathRelease = (id) => `${PATH_CTX}/grants/${enc(id)}/release`;
+const RELEASE_ACTIONS = ["room", "revoke"];
+const ASK_NOT_DISPATCH = "提醒: ask 只用于探活 / 问额度, 派活用 hxaioa ctx dispatch <Agent> --room <群> [--topic id], 接好后在群里 @ 它 (#893)";
 const POLL_MS = 3000;
 // 发活要等网关受理 (服务端单次 20 秒, 被拒换 IP 最多再试 3 次): 单次超时放宽, 免得还在发就掐断重发 (#880); HXAIOA_SEND_TIMEOUT_MS 可改
 const SEND_TIMEOUT_MS = Number(process.env.HXAIOA_SEND_TIMEOUT_MS) > 0 ? Number(process.env.HXAIOA_SEND_TIMEOUT_MS) : 120_000;
@@ -46,6 +51,17 @@ export function agentsQuery(v) {
 const listAgents = (p, v = {}) => call(p, "GET", `${PATH_AGENTS}${agentsQuery(v)}`);
 
 /** 改名 / 移组 (#877): ref 同 ask 的写法, body 是 {name} 或 {group, create}。 */
+/** ref 是 网关/agentId 时不查列表, 否则按名字或 agentId 在可调度列表里找。 */
+const refOf = async (p, ref) => (ref.includes("/") ? { gateway: ref.split("/", 2)[0], agentId: ref.split("/", 2)[1] } : pickAgent((await listAgents(p)).agents, ref));
+
+/** 调度经桥接 (#893) 的请求体: 群必填, 议题是正整数。 */
+export function bridgeBody(a, v) {
+  if (!v.room) throw new ApiError(0, "缺少 --room <群>: 调度要接进哪个群 (议题再加 --topic)");
+  const topic = v.topic === undefined ? undefined : Number.parseInt(String(v.topic).replace(/^#/, ""), 10);
+  if (topic !== undefined && !(topic > 0)) throw new ApiError(0, "--topic 要是议题 id");
+  return { gateway: a.gateway, agentId: a.agentId, room: String(v.room), ...(topic ? { topic } : {}), ...(v.name ? { name: v.name } : {}), ...(v.workspace ? { workspace: true } : {}) };
+}
+
 export async function patchAgent(p, ref, body) {
   const a = ref.includes("/") ? { gateway: ref.split("/", 2)[0], agentId: ref.split("/", 2)[1] } : pickAgent((await listAgents(p)).agents, ref);
   return call(p, "PATCH", `${PATH_AGENTS}/${enc(a.gateway)}/${enc(a.agentId)}`, body);
@@ -107,8 +123,23 @@ export const DISPATCH_SUB = {
     if (v.json) return out(JSON.stringify(a, null, 2));
     out(`已改: ${agentLine(a)}`);
   },
+  async dispatch(p, v, [ref]) {
+    if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);
+    const body = bridgeBody(await refOf(p, ref), v);
+    const r = await call(p, "POST", PATH_DISPATCH_BRIDGE, body, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false });
+    if (v.json) return out(JSON.stringify(r, null, 2));
+    const where = body.topic ? `议题 #${body.topic}` : `群 ${body.room}`;
+    out(`已把 ${r.grant.name} (ctx:${r.grant.id}) 接进${where}, 接入说明已直送它本人; 它报到后在${where}里 @ 它派活, 议题结了用 hxaioa ctx release ${r.grant.id} room 让它回群`);
+  },
+  async release(p, v, [id, action]) {
+    if (!id || !RELEASE_ACTIONS.includes(action)) throw new ApiError(0, "用法: hxaioa ctx release <令牌id> room|revoke");
+    const r = await call(p, "POST", pathRelease(id), { action });
+    if (v.json) return out(JSON.stringify(r, null, 2));
+    out(action === "room" ? `${id} 已回到群里待命, 下次群里 @ 它时新开对话` : `${id} 已删除`);
+  },
   async ask(p, v, [ref, text]) {
     if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);
+    note(ASK_NOT_DISPATCH);
     const a = ref.includes("/") ? { gateway: ref.split("/", 2)[0], agentId: ref.split("/", 2)[1] } : pickAgent((await call(p, "GET", PATH_AGENTS)).agents, ref);
     const body = { gateway: a.gateway, agentId: a.agentId, text: text === "-" || text === undefined ? readFileSync(0, "utf8") : text, ...(v.project ? { projectId: v.project } : {}), ...(v.new ? { fresh: true } : {}), ...(v.title ? { title: v.title } : {}) };
     const sent = await postDispatch(p, body, v.cid);
