@@ -1,0 +1,146 @@
+{
+  "view": {
+    "v": 1,
+    "title": "海报墙样例",
+    "nodes": [
+      {
+        "t": "section",
+        "title": "在看",
+        "nodes": [
+          {
+            "t": "posters",
+            "items": [
+              {
+                "id": "400602",
+                "title": "葬送的芙莉莲",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/13/c5/400602_ZI8Y9.jpg",
+                "sub": "★ 8.5 · 2023-09-29",
+                "badge": {
+                  "text": "已完结",
+                  "tone": "muted"
+                },
+                "progress": {
+                  "i": 28,
+                  "n": 28,
+                  "label": "看到"
+                },
+                "action": {
+                  "call": "open",
+                  "label": "打开",
+                  "args": {
+                    "id": "400602"
+                  }
+                }
+              },
+              {
+                "id": "443106",
+                "title": "黄金神威 最终章",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/f1/443106_b4QP3.jpg",
+                "sub": "★ 7.6 · 周一更新",
+                "badge": {
+                  "text": "今日更新",
+                  "tone": "primary",
+                  "live": true
+                },
+                "progress": {
+                  "i": 9,
+                  "n": 13,
+                  "label": "看到"
+                },
+                "action": {
+                  "call": "open",
+                  "label": "打开",
+                  "args": {
+                    "id": "443106"
+                  }
+                }
+              },
+              {
+                "id": "376703",
+                "title": "偶像大师 灰姑娘女孩 U149",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/58/c1/376703_g5559.jpg",
+                "sub": "★ 7.7 · 2023-04-05",
+                "progress": {
+                  "i": 3,
+                  "n": 12,
+                  "label": "看到"
+                },
+                "action": {
+                  "call": "open",
+                  "label": "打开",
+                  "args": {
+                    "id": "376703"
+                  }
+                }
+              },
+              {
+                "id": "302189",
+                "title": "86 -不存在的战区-",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/a4/b3/302189_1034v.jpg",
+                "sub": "★ 7.6 · 搁置",
+                "dim": true,
+                "progress": {
+                  "i": 5,
+                  "n": 11,
+                  "label": "看到"
+                },
+                "action": {
+                  "call": "open",
+                  "label": "打开",
+                  "args": {
+                    "id": "302189"
+                  }
+                }
+              },
+              {
+                "id": "424883",
+                "title": "不时轻声地以俄语遮羞的邻座艾莉同学",
+                "cover": "https://lain.bgm.tv/r/400/pic/cover/l/7c/8e/424883_BpzVb.jpg",
+                "sub": "★ 5.5 · 2024-07-03",
+                "progress": {
+                  "i": 0,
+                  "n": 12,
+                  "label": "看到"
+                },
+                "action": {
+                  "call": "open",
+                  "label": "打开",
+                  "args": {
+                    "id": "424883"
+                  }
+                }
+              },
+              {
+                "id": "broken",
+                "title": "封面取不到时的占位: 标题照样两行截断不塌版",
+                "cover": "https://invalid.example/none.jpg",
+                "sub": "连载中",
+                "progress": {
+                  "i": 42,
+                  "label": "读到"
+                }
+              },
+              {
+                "id": "nocover",
+                "title": "没有封面",
+                "sub": "2026 · 游戏"
+              }
+            ],
+            "empty": "还没有在看的"
+          }
+        ]
+      },
+      {
+        "t": "section",
+        "title": "空",
+        "nodes": [
+          {
+            "t": "posters",
+            "items": [],
+            "empty": "搜索没有结果"
+          }
+        ]
+      }
+    ]
+  }
+}

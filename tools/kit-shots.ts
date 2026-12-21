@@ -20,8 +20,8 @@ const MIN_SHOT_W = 80;
 const TRIES = 5;
 const BUDGET_MS = 8000;
 const ANDROID_OUT = "client/android/ui/build/outputs/roborazzi/kit-gallery";
-// 只给宿主外框用的件 (nodes 为空) 插件碰不到, 不截
-export const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length).map((k) => k.name);
+// 只给宿主外框用的件 (nodes 为空) 插件碰不到, 不截; 还没两端实现的件 (planned) 同画廊 BUILT_KIT, 做齐了再截
+export const SHOT_KITS = UI_KIT.filter((k) => k.nodes.length && !k.planned).map((k) => k.name);
 
 const args = process.argv.slice(2);
 const both = !args.includes("--web") && !args.includes("--android");

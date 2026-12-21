@@ -108,10 +108,12 @@ export type ViewNode =
   | { t: "rail"; items: ViewRailItem[]; peek?: number; empty?: string }
   | { t: "chips"; items: string[]; title?: string; path?: boolean; peek?: number }
   | { t: "attention"; rows: ViewAttnRow[]; title?: string }
-  | { t: "digest"; title: string; items: ViewCell[]; quiet?: string; note?: string; action?: ViewAction };
+  | { t: "digest"; title: string; items: ViewCell[]; quiet?: string; note?: string; action?: ViewAction }
+  // 1.4 (#909): 海报墙, 列数随宽度自适应 (窄屏 3 列); 形状见下面 1.4 一节
+  | { t: "posters"; items: ViewPoster[]; empty?: string };
 export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
 export type ViewNodeType = ViewNode["t"];
-export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest"];
+export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters"];
 
 // ---- 1.3 (#612): 一个干活的 Agent (或任何一条工作线) 一眼看全; 通用节点, 不点名哪个插件 ----
 // 状态词两端同一张表: 在做 (在跑或刚有操作) / 等待 (一阵没动) / 空闲 (很久没动) / 已结束 (计划做完)
@@ -157,6 +159,11 @@ export function viewSeriesOf(id: string): number {
 export type ViewRailItem = { id: string; time: ViewTime; text: string; label?: string; tone?: ViewTone; note?: string; fresh?: boolean };
 /** 需要你看的一条: 谁 · 什么事, 原文, 多久; action 给了整行可点; target 是同页一张卡片 (ViewCard.id), 点后滚到它并短暂高亮, 有 target 才画 › (#637)。 */
 export type ViewAttnRow = { id: string; who: string; what: string; text: string; tone?: ViewTone; time?: ViewTime & { label?: string }; action?: ViewAction; target?: string };
+// ---- 1.4 (#909): 媒体海报 (番剧, 书籍, 游戏, 搜索结果通用); 通用节点, 不点名哪种媒体 ----
+/** 进度: 已到第 i, 共 n (不知道总数时不写 n, 只画 i, 不画进度条); label 是前缀, 如 "看到" "读到"。 */
+export type ViewPosterProgress = { i: number; n?: number; label?: string };
+/** 一张海报: 2:3 封面 (https, 不给或取不到画占位, 不塌版), 标题 (两行截断), 次行 (评分, 放送日), 封面角标, 底部进度, dim 变淡 (如已搁置); action 给了整张可点。 */
+export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction };
 /** data: 本插件的数据 (pdata) 变了就重取; everySec: 定时重取。 */
 export type ViewRefresh = { data?: boolean; everySec?: number };
 /** 1.2: 这个界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#426); 不写就由客户端从 stats / list 里挑。 */
@@ -286,6 +293,15 @@ function card(c: Ctx, at: string, v: unknown, depth: number): void {
   }
 }
 
+function poster(c: Ctx, at: string, v: unknown): void {
+  if (!isObj(v) || typeof v.id !== "string" || !v.id || !text(v.id) || !text(v.title)) return fail(c, at, "海报要有 id 与 title");
+  if (v.cover !== undefined && !(typeof v.cover === "string" && IMG_RE.test(v.cover))) fail(c, at, "cover 只能是 https 地址");
+  if (!text(v.sub, true) || (v.badge !== undefined && !badge(v.badge)) || !(v.dim === undefined || typeof v.dim === "boolean")) fail(c, at, "sub / badge / dim 不合法");
+  const p = v.progress;
+  if (p !== undefined && !(isObj(p) && Number.isInteger(p.i) && (p.i as number) >= 0 && (p.n === undefined || (Number.isInteger(p.n) && (p.n as number) >= 0)) && text(p.label, true))) fail(c, `${at}.progress`, "progress 要有非负整数 i, n 不写或非负整数, label 太长");
+  if (v.action !== undefined) action(c, `${at}.action`, v.action);
+}
+
 function list(c: Ctx, at: string, v: unknown, each: (x: unknown, here: string) => void): void {
   if (!Array.isArray(v) || v.length > MAX_VIEW_LIST) return fail(c, at, `必须是数组 (最多 ${MAX_VIEW_LIST} 个)`);
   c.n += v.length;
@@ -374,6 +390,9 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
       cells(c, `${at}.items`, n.items);
       if (n.action !== undefined) action(c, `${at}.action`, n.action);
       return;
+    case "posters":
+      if (!text(n.empty, true)) fail(c, at, "empty 太长");
+      return list(c, `${at}.items`, n.items, (x, here) => poster(c, here, x));
   }
 }
 

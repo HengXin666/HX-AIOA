@@ -10,6 +10,7 @@ import { STORAGE_REFRESH } from "../../core/constants";
 import { KitBlock, KitPage } from "../kit";
 import { PluginView } from "./PluginView";
 import AGENTS_FX from "../../../../../protocol/fixtures/plugin-view/agents.json";
+import POSTERS_FX from "../../../../../protocol/fixtures/plugin-view/posters.json";
 
 // 只在 vite dev 且地址带 ?pvmock 时由 main.tsx 加载: 不登录, 假数据看插件界面 (形状同慢慢买看板) 与总览分组列表并排, 截图自检用
 const NOW = Date.now();
@@ -122,6 +123,9 @@ function markSeen(body: unknown): void {
   AGENTS_VIEW = keep(AGENTS_VIEW) as View;
 }
 
+// &posters: 1.4 的海报墙 (#909), 样例与协议单测同一份; 宽栏与手机宽 (390) 并排看列数
+const POSTERS = new URLSearchParams(location.search).has("posters");
+
 // &pvsrc=<地址>: 插件作者预览自己的界面 JSON (插件单测里 JSON.stringify(view) 存成文件, vite 下放 public/ 或任意可跨域地址)
 const SRC = new URLSearchParams(location.search).get("pvsrc");
 const real = window.fetch.bind(window);
@@ -132,7 +136,7 @@ window.fetch = async (input, init) => {
   if (url.includes("/auth/refresh")) return Response.json({ access: "mock", refresh: "mock", expiresIn: 3600, session: "s", user: { id: "u1", name: "hx", display: "HX" } });
   // 同服务端: 动作回新的界面
   if (url.includes("/plugin-view/") && init?.method === "POST" && AGENTS) return markSeen(init.body), Response.json({ view: AGENTS_VIEW });
-  if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : AGENTS ? AGENTS_VIEW : VIEW);
+  if (url.includes("/plugin-view/")) return Response.json(init?.method === "POST" ? {} : AGENTS ? AGENTS_VIEW : POSTERS ? POSTERS_FX.view : VIEW);
   return new Response("", { status: 503 });
 };
 localStorage.setItem(STORAGE_REFRESH, "mock");
@@ -170,7 +174,7 @@ function Reference() {
 function useAgentsTheme() {
   const { setMode, setAccent } = useTheme();
   useEffect(() => {
-    if (!AGENTS) return;
+    if (!AGENTS && !POSTERS) return;
     setMode((new URLSearchParams(location.search).get("theme") ?? "dark") as ThemeMode);
     setAccent("ink");
     // setMode / setAccent 每次都是新函数, 放进依赖会一直重设主题
@@ -184,6 +188,22 @@ export default function PluginViewHarness() {
       <div className="h-dvh bg-background">
         <KitPage title="Agent 活动" sub="插件界面 1.3 的 Agent 节点 (#612): 需要你看, 自上次查看以来, 分组头, Agent 卡片, 时间线, 文件片, 行尾常显动作" icon={<LayoutGrid />}>
           <PluginView plugin="hengxin666.demo" view="agents" bare />
+        </KitPage>
+        <KitToaster />
+      </div>
+    );
+  if (POSTERS)
+    return (
+      <div className="min-h-dvh bg-background">
+        <KitPage title="海报墙" sub="插件界面 1.4 的海报节点 (#909): 左边宽栏, 右边手机宽 390, 列数随宽度自适应" icon={<LayoutGrid />}>
+          <div className="flex items-start gap-6">
+            <div className="min-w-0 flex-1">
+              <PluginView plugin="hengxin666.demo" view="posters" bare />
+            </div>
+            <div className="w-[390px] shrink-0 rounded-md border border-sem-border p-3">
+              <PluginView plugin="hengxin666.demo" view="posters" bare />
+            </div>
+          </div>
         </KitPage>
         <KitToaster />
       </div>
