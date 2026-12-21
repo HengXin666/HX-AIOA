@@ -15,8 +15,10 @@ import { KitQuiet } from "../kit";
 // 群信息页 ("更多", #412 #784) 不懒加载: 右栏已静态引它 (Hero), 懒加载只换来点 "更多" 时详情区整块空着等一帧再整页弹出
 import InfoPage from "./info/InfoPage";
 import { useFeedFilter } from "./feed/feed-filter";
+import { feedArticleKey } from "../../core/feed-expand";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
+const ArticleView = lazy(() => import("./feed/ArticleView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
 const AgentPage = lazy(() => import("./AgentPage").then((m) => ({ default: m.AgentPage })));
 const MailView = lazy(() => import("./mail/MailView"));
@@ -28,7 +30,7 @@ const InspectorSheet = lazy(() => import("../Inspector").then((m) => ({ default:
 // 会话列表宽: 随窗口夹在 260-320 (飞书 / 企业微信电脑版的列表宽), 可拖到 240-420, 记本机
 const LIST_RESIZE: PaneResize = { key: STORAGE_CHAT_LIST_W, css: CHAT_LIST_CSS, min: 240, max: 420 };
 
-// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/<群>/topic/<id> (议题内页, #832) · #/chat/<群>/info[/<子页>] (群信息页, #412) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
+// 消息栏: #/chat (列表) · #/chat/<群> (会话) · #/chat/<群>/todo (本群待办看板) · #/chat/<群>/topic/<id> (议题内页, #832) · #/chat/<群>/article/<id> (信息流阅读页, #896) · #/chat/<群>/info[/<子页>] (群信息页, #412) · #/chat/_project/<id> 与 #/chat/_ws/<id> (项目 / 工作区设置, #393)
 export default function ChatArea({ loc, layout }: AreaProps) {
   const head = loc.path[0] ?? null;
   const settings = head && SETTINGS_SEGS.includes(head) && loc.path[1] ? { seg: head, id: loc.path[1] } : null;
@@ -69,6 +71,14 @@ export default function ChatArea({ loc, layout }: AreaProps) {
     );
     return <TwoPane layout={layout} showDetail list={<ChatList active={channel} />} detail={mail} resize={LIST_RESIZE} />;
   }
+  // 阅读页 (#896): #/chat/<群>/article/<id>, 会话列表让出位置, 只留左侧导航
+  const article = channel && view === "feed" ? feedArticleKey(loc) : undefined;
+  if (channel && article)
+    return (
+      <Suspense fallback={null}>
+        <ArticleView key={channel} channel={channel} id={article} />
+      </Suspense>
+    );
   const feedView = channel && view === "feed" && feedMode === "feed" && (
     <Suspense fallback={null}>
       <FeedView key={channel} channel={channel} narrow={layout === "narrow"} onPane={togglePane} />

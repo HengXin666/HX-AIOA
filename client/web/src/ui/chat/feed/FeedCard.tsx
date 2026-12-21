@@ -5,7 +5,7 @@ import { useState } from "react";
 import { cardTime, countText, type FeedEntry } from "../../../core/feed-items";
 
 // 墙上一张卡 (#874, 切点 ui.feed.card): 封面 + 两行标题 + "来源 · 时间 · 一个数字", 没有别的层 (不放标签, 徽章, 判词, 关联, 按钮);
-// core: 封面按 图 > 走势 > 大字 选 (feedCoverKind); 图片加载失败换成大字封面; 整卡是一个按钮, 点了打开详情 (FeedDetail)
+// core: 封面按 图 > 走势 > 大字 选 (feedCoverKind); 文章 (#896) 封面左下一枚 "文章 · N 分钟", 点了进阅读页; 图片加载失败换成大字封面; 整卡是一个按钮, 点了打开详情 (FeedDetail)
 // 没有 onOpen 是只读示例 (接入弹窗的模板示例产物, #705): 同一张卡, 不写时间 (演示数据没有发布时刻)
 export type FeedCoverKind = "image" | "trend" | "text";
 const ASPECT_MIN = 3 / 4;
@@ -52,6 +52,7 @@ export function FeedCard({ e, onOpen, dim }: { e: FeedEntry; onOpen?: () => void
       data-feed-card={e.key}
       cover={cover}
       aspect={kind === "image" ? (aspectOf(e) ?? 4 / 3) : undefined}
+      overlay={e.article ? `文章 · ${e.article.minutes} 分钟` : undefined}
       title={e.title}
       meta={feedMeta(e, !onOpen)}
       onClick={onOpen}

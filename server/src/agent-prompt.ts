@@ -19,6 +19,7 @@ import {
   type FeedTag,
   type PromptId,
   FEED_VISUAL_UNTIL_TEXT,
+  FEED_ARTICLE_UNTIL_TEXT,
 } from "@hx-aioa/protocol";
 import { DEFAULT_BOOK, say, type PromptBook } from "./prompts/book";
 import { sayConnect } from "./prompts/connect";
@@ -48,7 +49,7 @@ const flag = (b: unknown) => (b ? ON : "");
 /** 信息流推送格式: 专属指令与 422 拒收共用一份 (kind 只能用本群标签表里的)。 */
 export function feedFormat(tags: FeedTag[], book: PromptBook = DEFAULT_BOOK): string {
   const list = tags.map((t, i) => `${i + 1}. \`${t.id}\` ${t.label}: ${t.desc}`).join("\n");
-  return say(book, "feed-format", { kind: tags[0]?.id ?? "other", tags: list, tagsPath: PATH_AGENT_FEED_TAGS, visualUntil: FEED_VISUAL_UNTIL_TEXT });
+  return say(book, "feed-format", { kind: tags[0]?.id ?? "other", tags: list, tagsPath: PATH_AGENT_FEED_TAGS, visualUntil: FEED_VISUAL_UNTIL_TEXT, articleUntil: FEED_ARTICLE_UNTIL_TEXT });
 }
 
 // 专属指令: 服务端按 key 现算, 读权限或覆盖的正文一改版本就变, Agent 自己重新拉取

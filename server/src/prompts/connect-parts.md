@@ -45,7 +45,7 @@
 按 {{skill}} skill 的仅推送接法处理群 "{{title}}" 一轮。{{#if round}}每轮任务: {{round}}{{/if}}
 
 ## feed 接法: 信息流
-本群按信息流展示: 推送按 skill 的 references/feed.md 发 feed 消息。
+本群按信息流展示: 推送按 skill 的 references/feed.md 发 feed 消息。活跃时段至少每 2 小时一批短讯 (每批 5 到 10 条, 每天不少于 30 条), 每天 2 到 4 篇文章; `next` 回应里有 `refill` 时这一轮先补一批短讯。
 
 ## keep 保持最新
 更新: hxaioa 输出 "可用更新" 时运行 hxaioa update (从 GitHub 官方 release 下载并校验 sha256), {{#if auto}}大版本也一样{{/if}}{{#if !auto}}大版本先{{#if group}}在群里{{/if}}问我, 我回 "同意更新" 再装{{/if}} (开关以 hxaioa 提示为准)。

@@ -127,7 +127,7 @@ export const PROMPT_DEFS = [
     title: "信息流推送格式",
     group: GROUP,
     reader: "信息流群的 Agent: 拼进专属指令, 发 HTML 被拒 (422) 时也原样带上",
-    vars: [v("kind", "示例里的标签, 取本群标签表第一个", "deal"), v("tags", "本群标签表, 一行一个", "1. `deal` 福利: 限时优惠与羊毛", true), v("tagsPath", "标签表接口路径", "/api/v1/chat-agent/feed-tags"), v("visualUntil", "缺图过渡期截止日, 之后没封面也没走势整批 422", "2026-12-27")],
+    vars: [v("kind", "示例里的标签, 取本群标签表第一个", "deal"), v("tags", "本群标签表, 一行一个", "1. `deal` 福利: 限时优惠与羊毛", true), v("tagsPath", "标签表接口路径", "/api/v1/chat-agent/feed-tags"), v("visualUntil", "缺图过渡期截止日, 之后没封面也没走势整批 422", "2026-12-27"), v("articleUntil", "文章校验过渡期截止日, 之后不合格的文章整批 422", "2026-12-29 00:00 (UTC+8)")],
   },
   {
     id: "plugin-task",

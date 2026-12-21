@@ -9,5 +9,14 @@ export function feedExpand({ channel, key, open }: FeedExpand): void {
   else nav("chat", channel);
 }
 
-/** 地址里展开的那一条; 没有就是全部收起。 */
-export const feedExpandedKey = (loc: Loc): string | undefined => loc.path[1];
+// 阅读页 (#896, 切点 ui.feed.reader): #/chat/<群>/article/<条目 id>, 刷新, 前进后退, 发链接都回到同一篇
+export const ARTICLE_SEG = "article";
+
+/** 地址里展开的那一条短讯; 阅读页与没展开都是 undefined。 */
+export const feedExpandedKey = (loc: Loc): string | undefined => (loc.path[1] === ARTICLE_SEG ? undefined : loc.path[1]);
+
+/** 地址里在读的那篇文章。 */
+export const feedArticleKey = (loc: Loc): string | undefined => (loc.path[1] === ARTICLE_SEG ? loc.path[2] : undefined);
+
+/** 打开一篇文章 (进历史, 返回键回到信息流)。 */
+export const feedRead = (channel: string, key: string): void => nav("chat", channel, ARTICLE_SEG, key);
