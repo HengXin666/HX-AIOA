@@ -70,18 +70,18 @@ const wallOf = (v: PluginView) => {
 test("bgm 角色: 解析丢掉坏数据, 主角在前 (同级保持 bgm 顺序), 声优名与头像", () => {
   const c = castOf(CAST);
   assert.deepEqual(c.map((x) => x.name), ["芙莉莲", "费伦", "辛美尔", "路人"]);
-  assert.deepEqual(c[0], { id: 1, name: "芙莉莲", main: true, cv: ["种崎敦美"], img: "https://lain.bgm.tv/pic/crt/1.jpg" });
+  assert.deepEqual(c[0], { id: 1, name: "芙莉莲", main: true, cv: ["种崎敦美"], img: "https://lain.bgm.tv/pic/crt/1.jpg", cvId: 10 });
   assert.deepEqual(c[3]!.cv, []);
   assert.deepEqual(castOf({ not: "array" }), []);
 });
 
-test("bgm 角色: 未连接也显示角色与声优段, 主角带角标, 次行是 CV, 卡片不带动作, 段在关联作品与返回按钮前", async () => {
+test("bgm 角色: 未连接也显示角色与声优段, 主角带角标, 次行是 CV, 有声优的卡点开进声优页 (#967), 段在关联作品与返回按钮前", async () => {
   const { svc } = await setup(false);
   const v = await open(svc);
   const w = wallOf(v);
-  assert.deepEqual(w.items[0], { id: "1", title: "芙莉莲", cover: "https://lain.bgm.tv/pic/crt/1.jpg", sub: "CV 种崎敦美", badge: { text: "主角", tone: "primary" } });
+  assert.deepEqual(w.items[0], { id: "1", title: "芙莉莲", action: { call: "person", label: "种崎敦美", args: { person: 10, from: 7 } }, cover: "https://lain.bgm.tv/pic/crt/1.jpg", sub: "CV 种崎敦美", badge: { text: "主角", tone: "primary" } });
   assert.equal(w.items[3]!.sub, undefined);
-  assert.ok(w.items.every((p) => p.action === undefined));
+  assert.equal(w.items[3]!.action, undefined, "没有声优的卡不带动作");
   assert.equal(v.nodes.at(-1)!.t, "actions");
   const at = v.nodes.indexOf(castSection(v));
   const rel = v.nodes.findIndex((n) => n.t === "group" && n.title === "关联作品");

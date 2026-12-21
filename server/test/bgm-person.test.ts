@@ -7,6 +7,8 @@ const { BgmService } = await import("../src/bgm/service");
 const { BgmStore } = await import("../src/bgm/store");
 const { personAction, personOf, personView, worksOf } = await import("../src/bgm/person");
 const { actPage } = await import("../src/bgm/view");
+const { castPoster } = await import("../src/bgm/cast");
+const { castOf } = await import("../src/bgm/model");
 const { expectView } = await import("./expect-view");
 
 // 声优页第一片 (#967): 有作品 / 无作品 / 未连接 / 接口报错 / 旧数据 / 点开进详情 / 返回
@@ -104,4 +106,15 @@ test("声优页: 资料取不到整页错误条带重试; 只有作品取不到�
   b.bgm.st.mode = "worksfail";
   const w = json((await personView(b.svc, PID)).nodes);
   assert.match(w, /种崎敦美.*配音作品暂时取不到: bgm.tv 返回 502/);
+});
+
+test("声优页入口: 角色段的卡带第一位声优的 personAction, 点开就是这位的声优页, 返回回原作品", async () => {
+  const { svc } = setup();
+  const [c] = castOf([{ id: 3, name: "芙莉莲", relation: "主角", images: { medium: "https://lain.bgm.tv/pic/crt/m/3.jpg" }, actors: [{ id: PID, name: "種﨑敦美" }, { id: 9, name: "另一位" }] }]);
+  assert.ok(c);
+  const p = castPoster(c, 400602);
+  assert.deepEqual(p.action, { call: "person", label: "種﨑敦美", args: { person: PID, from: 400602 } });
+  const r = await actPage(svc, U, p.action.call, p.action.args ?? {});
+  assert.match(json(r?.view?.nodes), /"title":"种崎敦美 · 種﨑敦美".*"label":"返回作品详情","args":\{"subject":400602\}/);
+  assert.equal(castPoster(castOf([{ id: 4, name: "路人", actors: [] }])[0]!, 400602).action, undefined);
 });

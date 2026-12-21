@@ -45,8 +45,8 @@ export type BgmSubjectDetail = BgmSubject & { summary: string; rank?: number; vo
 /** 我对一部番的收藏: 状态与看到第几集; 没收藏是 null。 */
 /** rate 0 是没打分; comment 是短评 (吐槽); tags 是我给这部番的标签 (#947)。 */
 export type BgmMine = { type: BgmCollectionType; ep: number; rate: number; comment: string; tags: string[] } | null;
-/** 角色与声优 (#960): main 是主角; img 是角色头像; cv 是声优名 (没有是空数组)。 */
-export type BgmCast = { id: number; name: string; main: boolean; img?: string; cv: string[] };
+/** 角色与声优 (#960): main 是主角; img 是角色头像; cv 是声优名 (没有是空数组); cvId 是第一位声优的人物 id (#967 点开进声优页)。 */
+export type BgmCast = { id: number; name: string; main: boolean; img?: string; cv: string[]; cvId?: number };
 /** 我的评价 (#947): 写回 bgm 收藏的评分, 短评, 标签。 */
 export type BgmReview = { rate: number; comment: string; tags: string[] };
 /** 评价的上限: 评分 0 到 10 (0 不打分), 短评字数, 标签个数与每个的字数。 */

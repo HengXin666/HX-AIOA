@@ -45,7 +45,7 @@
 
 ## 声优页 (#967)
 
-`server/src/bgm/person.ts`, 动作 `person {person, from}` (由 `personAction(id, 名字, 来源条目)` 生成; 角色段 #961 合入后在 cast.ts 给声优名接上), view.ts actPage 一行路由。未连接也能看:
+`server/src/bgm/person.ts`, 动作 `person {person, from}` (由 `personAction(id, 名字, 来源条目)` 生成; 角色段 (cast.ts) 有声优的卡点开进第一位声优的声优页, 声优 id 存在 BgmCast.cvId), view.ts actPage 一行路由。未连接也能看:
 
 - 读公开接口 `GET /v0/persons/{id}` 与 `GET /v0/persons/{id}/characters`, 走本插件 cache 表 (键 `per:{id}` / `perw:{id}`, 一天); 过期取不到有旧的先给并提示。
 - 顶部: 照片, 中文名 (infobox 简体中文名) · 原名, 性别 / 生日 / 职业, 简介 (超过 300 字截断)。
