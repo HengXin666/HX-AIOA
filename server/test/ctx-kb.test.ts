@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { KB_SNIPPET_MAX, kbCite, kbCites, kbRank, kbScore, kbSnippet, kbTerms, parseKbQuery, type KbHit } from "@hx-aioa/protocol";
 import { ownerWho } from "./chat-core";
 import { G, OTHER, setup, topicOf } from "./topic-core";
+import { postTurn } from "../src/ctx/send";
 import { OWNER_UID } from "./chat-core";
 
 // 工作区知识库第一切片 (#953): ctx/kb 只搜令牌能读的群与议题, 议题范围令牌只搜它的议题, 交接包只有自己的; 切点能加命中, 短路, 删来源
@@ -92,4 +93,46 @@ test("切点: ws.knowledge.search 能加命中与短路; ws.knowledge.sources �
   assert.deepEqual(hits(r), []);
   assert.deepEqual(seen, [["handoff"]]);
   assert.equal((await g.req("GET", q("网关", "&source=topic"))).status, 400, "删掉的来源当没有");
+});
+
+// 第二切片: 群里的引用挂进 data.kb, 权限不放松
+test("引用: ctx send 的 [kb:..] 按令牌核对挂进 data.kb; 同群议题 ok 带标题, 别的群与交接包与未知来源 ok: false 不带内容; 没引用不挂", async () => {
+  const { t, a, c } = await world();
+  const g = await t.grant({ kind: "room", channel: G });
+  const text = `结论见 [kb:topic:${a}] 与 [kb:topic:${c}], 记忆 [kb:handoff:${g.id}], 外链 [kb:wiki:x], 重复 [kb:topic:${a}]`;
+  const r = await g.req("POST", "/send", { room: G, text });
+  assert.equal(r.status, 200);
+  const ev = t.store.bySeq(r.body.seq as number)!;
+  assert.equal(ev.data.text ?? ev.data.title, text, "正文不改");
+  assert.deepEqual(ev.data.kb, [
+    { source: "topic", ref: String(a), ok: true, title: "桥接 502 排查", room: G, topic: a },
+    { source: "topic", ref: String(c), ok: false },
+    { source: "handoff", ref: g.id, ok: false },
+    { source: "wiki", ref: "x", ok: false },
+  ]);
+  const plain = await g.req("POST", "/send", { room: G, text: "没有引用" });
+  assert.equal(t.store.bySeq(plain.body.seq as number)!.data.kb, undefined);
+});
+
+test("引用: 议题范围令牌引用范围外的议题 ok: false; 切点 ws.knowledge.cite 能改写", async () => {
+  const { t, a, b } = await world();
+  const only = await t.grant({ kind: "room", channel: G, topic: b });
+  const r = await only.req("POST", "/send", { room: G, text: `[kb:topic:${a}] [kb:topic:${b}]` });
+  assert.equal(r.status, 200);
+  assert.deepEqual((t.store.bySeq(r.body.seq as number)!.data.kb as { ok: boolean }[]).map((x) => x.ok), [false, true]);
+  const g = await t.grant({ kind: "room", channel: G });
+  const wiki = { run: async (x: unknown, next: (y?: unknown) => Promise<{ refs: { source: string; ref: string; ok: boolean }[] }>) => ({ refs: (await next(x)).refs.map((f) => (f.source === "wiki" ? { ...f, ok: true, title: "Wiki 首页" } : f)) }) };
+  Object.assign(t.core, { l2a: { aspects: (p: string) => (p === "ws.knowledge.cite" ? [wiki] : []), publish() {} } });
+  const w = await g.req("POST", "/send", { room: G, text: "[kb:wiki:home]" });
+  assert.deepEqual(t.store.bySeq(w.body.seq as number)!.data.kb, [{ source: "wiki", ref: "home", ok: true, title: "Wiki 首页" }]);
+});
+
+test("引用: 桥接回合卡 (postTurn) 也按卡里的正文挂 data.kb", async () => {
+  const { t, a, c } = await world();
+  const g = await t.grant({ kind: "room", channel: G });
+  const grant = t.ctx.store.grant(g.id)!;
+  const ok = await postTurn(t.core, grant, G, "turn-1", { op: "append", parts: [{ type: "markdown", text: `按 [kb:topic:${a}] 做, 别看 [kb:topic:${c}]` }] }, { title: "回合", who: "助手" });
+  assert.equal(ok, true);
+  const ev = t.store.groupBefore(G, Number.MAX_SAFE_INTEGER, 50).find((e) => !!e.data.card)!;
+  assert.deepEqual((ev.data.kb as { ref: string; ok: boolean }[]).map((x) => [x.ref, x.ok]), [[String(a), true], [String(c), false]]);
 });

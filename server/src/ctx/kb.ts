@@ -1,4 +1,4 @@
-import { KB_SOURCES, KB_SOURCE_LABEL, ERR_KB_SOURCE, ctxSourceId, kbRank, kbScore, kbSnippet, kbTerms, parseKbQuery, type CtxGrant, type CtxKbResult, type KbHit, type KbSourceInfo, type Topic } from "@hx-aioa/protocol";
+import { KB_CITES_MAX, KB_SOURCES, kbRefsOf, type KbRef, KB_SOURCE_LABEL, ERR_KB_SOURCE, ctxSourceId, kbRank, kbScore, kbSnippet, kbTerms, parseKbQuery, type CtxGrant, type CtxKbResult, type KbHit, type KbSourceInfo, type Topic } from "@hx-aioa/protocol";
 import type { Core } from "../core";
 import { json } from "../http";
 import { listTopics } from "../topic/service";
@@ -7,6 +7,7 @@ import { bad, guardedReader } from "./read";
 import { handoffOf } from "./register";
 import type { CtxReq } from "./route";
 import { topicReach, type TopicReach } from "./topic-scope";
+import { CtxReader } from "./view";
 
 // 工作区知识库第一切片 (#953, docs/design/workspace-knowledge.md 第 5, 6 节): AIOA 侧 topic 与 handoff, 不建新表, 每次 0 行写。
 // 权限: 群与议题同 hxaioa ctx read (CtxScope + agent.read.guard, 议题范围令牌只看它的议题); 交接包只有自己的。
@@ -61,4 +62,25 @@ export async function kbSearch(c: CtxReq): Promise<Response> {
   const reach = await topicReach(c.core, c.grant);
   const { hits } = await kbPoint(c.core, "ws.knowledge.search", { grant: c.grant, q: p.q, sources: want, rooms, limit: p.limit }, searchCore(c.core, reach));
   return json({ q: p.q, hits: hits.slice(0, p.limit), sources } satisfies CtxKbResult);
+}
+
+/** ws.knowledge.cite 的 core (#953 第二切片): 同群且这把令牌读得到的议题才 ok 带标题; 其余一律 ok: false, 不带任何内容。 */
+const citeCore = (core: Core, reach: TopicReach | null) => async (x: { grant: CtxGrant; room: string; cites: { source: string; ref: string }[] }): Promise<{ refs: KbRef[] }> => ({
+  refs: x.cites.map((c) => {
+    const no: KbRef = { source: c.source, ref: c.ref, ok: false };
+    if (c.source !== "topic" || !/^\d+$/.test(c.ref)) return no;
+    const t = core.chats.topics.get(Number(c.ref));
+    if (!t || t.room !== x.room) return no;
+    if (!new CtxReader(core, x.grant, undefined, reach).sees(t.room) || (reach && !reach.stream && !reach.topics.has(t.id))) return no;
+    return { ...no, ok: true, title: t.title, room: t.room, topic: t.id };
+  }),
+});
+
+/** 发进群的正文带引用时算 data.kb; 没有引用给 undefined (不挂字段)。ctx send 与桥接回合卡共用。 */
+export async function kbRefsForSend(core: Core, grant: CtxGrant, room: string, text: string): Promise<KbRef[] | undefined> {
+  const cites = kbRefsOf(text);
+  if (!cites.length) return undefined;
+  const reach = await topicReach(core, grant);
+  const { refs } = await kbPoint(core, "ws.knowledge.cite", { grant, room, cites }, citeCore(core, reach));
+  return refs.length ? refs.slice(0, KB_CITES_MAX) : undefined;
 }
