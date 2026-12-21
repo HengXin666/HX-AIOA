@@ -54,6 +54,7 @@ enum class Page(val title: String, val content: @Composable () -> Unit) {
     GLASS_SCREENS("液态玻璃整屏", { GlassScreensDemo() }),
     OVERVIEW("总览", { Overview() }),
     FEED("三层总览", { FeedOverview() }),
+    COVERS("封面卡", { CoverCardsDemo() }),
     AGENT("Agent", { AgentStates() }),
     STATES("状态", { States() }),
     ICONS("图标", { IconGrid() }),

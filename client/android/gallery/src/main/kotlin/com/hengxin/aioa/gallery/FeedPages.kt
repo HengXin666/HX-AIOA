@@ -2,16 +2,21 @@ package com.hengxin.aioa.gallery
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.kit.ButtonStyle
 import com.hengxin.aioa.kit.Card
 import com.hengxin.aioa.kit.CardState
 import com.hengxin.aioa.kit.FeedItem
+import com.hengxin.aioa.kit.KitCoverCard
+import com.hengxin.aioa.kit.KitTextCover
+import com.hengxin.aioa.kit.KitTrendCover
 import com.hengxin.aioa.kit.LayerSection
 import com.hengxin.aioa.kit.ReleaseNotesView
 import com.hengxin.aioa.kit.TaskCard
@@ -67,5 +72,23 @@ fun AgentStates() {
         LayerSection("正在发生", "错误", emptyList(), CardState.Error("未连接服务端"), "", onRetry = {})
         LayerSection("值得一看", "空", emptyList(), CardState.Ready, "今天没有新内容")
         Card { ReleaseNotesView("0.1.42", listOf("安卓: 代理内核按需启动", "安卓: 自适应心跳", "协议 v1: 事件与任务帧"), onClose = {}) }
+    }
+}
+
+private val DRAM = listOf(899f, 905f, 921f, 960f, 1002f, 1035f, 1069f)
+
+/** 封面卡 (#874, 对齐 HX-UI CoverCard): 走势封面, 大字封面, 失效淡显; 两列同信息流封面墙。 */
+@Composable
+fun CoverCardsDemo() {
+    Column(verticalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
+        Text("封面卡", Aioa.colors.text, 26)
+        Row(horizontalArrangement = Arrangement.spacedBy(Aioa.metrics.gap)) {
+            KitCoverCard("DDR5 32G 一个月涨了 19%", Modifier.weight(1f), listOf("什么值得买", "14:03", "2.3万 热度"), onClick = {}) {
+                KitTrendCover("¥1,069", DRAM, caption = "DDR5 32G · 什么值得买")
+            }
+            KitCoverCard("ntfy 2.11 发布: 推送支持附件预览", Modifier.weight(1f), listOf("GitHub", "11-25"), dim = true, onClick = {}) {
+                KitTextCover("ntfy 2.11 发布", caption = "GitHub")
+            }
+        }
     }
 }

@@ -1,63 +1,43 @@
 package com.hengxin.aioa.ui.feed
 
-import com.hengxin.aioa.kit.AioaShape
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import com.hengxin.aioa.kit.Aioa
+import androidx.compose.ui.unit.Dp
+import com.hengxin.aioa.browser.Browser
+import com.hengxin.aioa.kit.KitImageLoader
+import com.hengxin.aioa.kit.LocalKitImages
 import com.hengxin.aioa.proto.ServerFrame
-import com.hengxin.aioa.kit.RevealAction
-import com.hengxin.aioa.kit.SwipeQuick
-import com.hengxin.aioa.kit.SwipeReveal
-import com.hengxin.aioa.kit.liuliSpec
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import java.util.Calendar
+import com.hengxin.aioa.ui.chat.MailAvatar
+import com.hengxin.aioa.ui.clipCopy
+import com.hengxin.aioa.ui.cloudagent.CaMediaLoader
 
-// 标噪音后卡片淡出再离开列表; 减弱动效时直接移走
-private const val FADE_MS = 300
+private val WALL_SITE_ICON: @Composable (String, Dp, Boolean) -> Unit = { site, size, fill -> MailAvatar(site, site, size, fill = fill) }
 
 /**
- * 信息流: 页面本身是 pages 里的 [FeedPage] (页签, 类别筛选, 首屏编排, 截图同一份), 这里接上服务端标记, 上次打开与 App 才有的卡:
- * 右滑用过了, 左滑标失效, 长按出反馈菜单, 点开过渡层; 标记存服务端 (#678), 标噪音的淡出移到噪音页
+ * 信息流群的主体 (#874): 页面本身是 pages 里的 [FeedWall] (频道行 + 两列封面墙 + 整页详情, 截图同一份), 这里接 App 的东西:
+ * 服务端存的本人信号 (#678), 封面与详情图片经 OkHttp 加载, 网站图标, 内置浏览器与复制; 打开的那条随页面保存, 返回键先关详情。
  */
 @Composable
 fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val marks = remember(group) { FeedSignals.of(context, group).also { it.moved.clear() } }
-    var swiped by remember { mutableStateOf<String?>(null) }
-    val since = remember(group) { feedSeenTake(context, group) }
+    val marks = remember(group) { FeedSignals.of(context, group) }
     val tags = LocalFeedTags.current
     val all = remember(messages.size, messages.lastOrNull()?.seq, tags) { feedItems(messages, tags) }
-    val today = remember(all) { startOfDay() }
     LaunchedEffect(marks, all) { marks.load(all.map { it.key }) }
-    val heads = remember(messages.size, messages.lastOrNull()?.seq) { feedHeads(messages) }
-    FeedPage(all, marks, since, heads, today, modifier) {
-        val fade = Modifier.animateItem(fadeInSpec = null, placementSpec = liuliSpec(spring()), fadeOutSpec = liuliSpec(tween(FADE_MS)))
-        SwipeItem(it, marks, swiped, fade) { k -> swiped = k }
-    }
-}
-
-private fun startOfDay(): Long = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-
-/** 右滑: 用过了 (再滑取消); 左滑露出 "失效" 按钮, 点了才标记。都不移走, 只改标记。 */
-@Composable
-private fun SwipeItem(it: FeedItem, marks: FeedMarkStore, swiped: String?, modifier: Modifier, onSwiped: (String?) -> Unit) {
-    val c = Aioa.colors
-    val open = swiped == it.key
-    val dead = marks.has(MARK_DEAD, it.key)
-    val mark = RevealAction(if (dead) "circle-check" else "ban", if (dead) "恢复" else "失效", c.textSecondary) { marks.toggle(MARK_DEAD, it.key) }
-    val used = SwipeQuick("square-check", c.success) { marks.toggle(MARK_USED, it.key) }
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.container))) {
-        SwipeReveal(open, { o -> onSwiped(if (o) it.key else if (open) null else swiped) }, listOf(mark), used) { FeedItemCard(it, marks, Modifier.fillMaxWidth()) }
+    var open by rememberSaveable(group) { mutableStateOf<String?>(null) }
+    val images = remember(context) { KitImageLoader { url -> CaMediaLoader.load(context, url) } }
+    val actions = remember(context) { FeedPeekActions(browse = { url -> Browser.open(context, url) }, copy = { url -> clipCopy(context, url, "已复制链接") }, close = { open = null }) }
+    BackHandler(enabled = open != null) { open = null }
+    CompositionLocalProvider(LocalKitImages provides images, LocalFeedSiteIcon provides WALL_SITE_ICON) {
+        FeedWall(all, marks, open, { open = it }, actions, modifier)
     }
 }
