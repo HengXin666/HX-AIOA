@@ -47,6 +47,8 @@ const USAGE = `用法:
   hxaioa ctx working --room <群> [--off]
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention 账号id|ctx:<id>[,...]] [--cause seq] [--cid 去重键] [--topic id]
   hxaioa ctx topics <群> [--all]      本群议题: 进行中在前, 按最近动静从新到旧
+  hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]
+                                   开议题 (要 send 权限); 给了 anchor / quote / seqs 就从群流收消息进议题
   hxaioa ctx topic <id> [--before seq] [--limit n]   议题卡 + 议题里最近 30 条
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--link url] [--close 结论]
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
@@ -205,8 +207,36 @@ function savedText(id, r) {
   return fields.length ? `已更新议题 #${id}: ${fields.join(", ")}` : `议题 #${id} 没有变化`;
 }
 
+/** --seqs 1,2,3 (逗号或空白分隔, 可带 #) -> 正整数数组, 去重保序。 */
+function seqsArg(v) {
+  const list = String(v).split(/[,\s]+/).filter(Boolean);
+  if (!list.length) throw new ApiError(0, "--seqs 要写至少一个 seq, 逗号分隔");
+  return [...new Set(list.map(seqArg))];
+}
+
+/**
+ * hxaioa ctx topic create <群> <标题...> (#893): 照服务端 TopicCreate 拼请求体 POST /ctx/topics;
+ * 本地只拦群 / 标题必填与 seq 正整数, 开不开 (切点 agent.topic.write), 收哪些消息 (topic.anchor.collect) 与其余校验都在服务端, 错误原样透传。
+ */
+async function topicCreate(p, v, [room, ...words]) {
+  need(room, "群");
+  const title = words.join(" ").trim();
+  need(title, "标题");
+  const body = { room, title };
+  if (v.goal !== undefined) body.goal = stdinOr(v.goal);
+  if (v.link !== undefined) body.links = [linkOf(v.link)];
+  if (v.anchor !== undefined) body.anchor = seqArg(v.anchor);
+  if (v.quote !== undefined) body.quote = seqArg(v.quote);
+  if (v.seqs !== undefined) body.seqs = seqsArg(v.seqs);
+  const r = await call(ready(p), "POST", `${PATH_CTX}${PATH_TOPICS}`, body);
+  if (v.json) return json(r);
+  const t = r.topic ?? {};
+  out(`已开议题 #${t.id}「${t.title ?? title}」(群 ${t.room ?? room}, 收进 ${t.collected?.length ?? 0} 条)`);
+}
+
 /** hxaioa ctx topic <id>: 不带改卡参数是读; 改卡, 结议题, 记录, 回退都交给服务端 (权限与留痕在那边)。 */
-async function topic(p, v, [raw]) {
+async function topic(p, v, [raw, ...rest]) {
+  if (raw === "create") return topicCreate(p, v, rest);
   const id = seqArg(raw);
   const path = `${PATH_TOPICS}/${id}`;
   ready(p);

@@ -171,3 +171,58 @@ test("ctx listen --json --exec: 议题 id 取触发包的 topic.id", async () =>
     await srv.close();
   }
 });
+
+test("ctx topic create: 标题多词拼接, 请求体照 TopicCreate, --goal - 读 stdin, --link 认 kind, --seqs 解析去重", async () => {
+  const made = { ...topic(4700, "bgm 接入 新方案", "open", 0, 3), collected: [4601, 4602, 4605] };
+  const { srv, go } = await setup(({ method, path }) => (method === "POST" && path === `${CTX}/topics` ? { json: { topic: made } } : undefined));
+  try {
+    const r = await go(["topic", "create", "g1", "bgm", "接入", "新方案", "--goal", "-", "--link", ISSUE, "--seqs", "4601,#4602 4605,4601"], {}, "接上 bgm.tv 收藏\n");
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, "已开议题 #4700「bgm 接入 新方案」(群 g1, 收进 3 条)\n");
+    assert.deepEqual(last(srv, `${CTX}/topics`).body, { room: "g1", title: "bgm 接入 新方案", goal: "接上 bgm.tv 收藏\n", links: [{ kind: "issue", url: ISSUE }], seqs: [4601, 4602, 4605] });
+    await go(["topic", "create", "g1", "回归", "--goal", "过一遍", "--link", PR, "--anchor", "4590"]);
+    assert.deepEqual(last(srv, `${CTX}/topics`).body, { room: "g1", title: "回归", goal: "过一遍", links: [{ kind: "pr", url: PR }], anchor: 4590 });
+    await go(["topic", "create", "g1", "随便", "--link", "https://example.com/a", "--quote", "#4599"]);
+    assert.deepEqual(last(srv, `${CTX}/topics`).body, { room: "g1", title: "随便", links: [{ kind: "url", url: "https://example.com/a" }], quote: 4599 });
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx topic create: --json 原样打印 {topic}; 没收消息写 收进 0 条", async () => {
+  const made = topic(4701, "早报", "open", 0, 0);
+  const { srv, go } = await setup(({ method, path }) => (method === "POST" && path === `${CTX}/topics` ? { json: { topic: made } } : undefined));
+  try {
+    const j = await go(["topic", "create", "g1", "早报", "--json"]);
+    assert.equal(j.code, 0, j.stderr);
+    assert.deepEqual(JSON.parse(j.stdout), { topic: made });
+    const r = await go(["topic", "create", "g1", "早报"]);
+    assert.equal(r.stdout, "已开议题 #4701「早报」(群 g1, 收进 0 条)\n");
+  } finally {
+    await srv.close();
+  }
+});
+
+test("ctx topic create: 缺群 / 缺标题 / seq 不是正整数本地拦, 不发请求; 服务端 403 原样透传且退出非 0", async () => {
+  const { srv, go } = await setup(({ method, path }) => (method === "POST" && path === `${CTX}/topics` ? { status: 403, json: { error: "只读令牌不能开议题" } } : undefined));
+  try {
+    const none = await go(["topic", "create"]);
+    assert.notEqual(none.code, 0);
+    assert.match(none.stderr, /缺少群/);
+    const noTitle = await go(["topic", "create", "g1"]);
+    assert.notEqual(noTitle.code, 0);
+    assert.match(noTitle.stderr, /缺少标题/);
+    for (const bad of [["--anchor", "0"], ["--quote", "x"], ["--seqs", "1,-2"], ["--seqs", ","]]) {
+      const b = await go(["topic", "create", "g1", "t", ...bad]);
+      assert.notEqual(b.code, 0, bad.join(" "));
+      assert.match(b.stderr, /seq/);
+    }
+    assert.equal(srv.reqs.filter((r) => r.path === `${CTX}/topics`).length, 0);
+    const d = await go(["topic", "create", "g1", "t"]);
+    assert.notEqual(d.code, 0);
+    assert.match(d.stderr, /只读令牌不能开议题/);
+    assert.doesNotMatch(d.stdout, /已开议题/);
+  } finally {
+    await srv.close();
+  }
+});
