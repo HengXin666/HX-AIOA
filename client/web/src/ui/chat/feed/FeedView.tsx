@@ -8,7 +8,7 @@ import { useChats } from "../../../app/hooks";
 import { link, useLoc } from "../../../app/router";
 import { chats, textOf, titleOf, type Message } from "../../../core/chats";
 import { TXT_LOAD_MORE } from "../../../core/constants";
-import { feedExpand, feedExpandedKey, feedRead } from "../../../core/feed-expand";
+import { feedExpand, feedExpandedKey, feedReadHref } from "../../../core/feed-expand";
 import { feedRefill } from "../../../core/feed-refill";
 import { clock, feedEntries, isFeedTalk, labelOf, type FeedEntry } from "../../../core/feed-items";
 import { feedSignals } from "../../../core/feed-signals";
@@ -83,7 +83,6 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
   const reading = view.channel === ARTICLES && !view.pick;
   // 刷到底 (#896): 更早的先续上; 没有更早的了, 推荐与标签频道叫推送 Agent 补一批 (每群 15 分钟一次), 文章频道不催
   const endReached = !thread?.synced ? undefined : thread.more ? () => void chats.loadThread(channel) : reading || view.pick ? undefined : () => feedRefill(channel);
-  const openCard = (e: FeedEntry) => (e.article ? feedRead(channel, e.key) : go(e.key));
   const briefs = shown.filter((e) => !e.article);
   const at = open ? briefs.findIndex((e) => e.key === open) : -1;
   const go = useCallback((key: string | null) => feedExpand({ channel, key: key ?? "", open: key !== null }), [channel]);
@@ -139,7 +138,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
         ) : shown.length === 0 ? (
           <KitQuiet>{view.pick === "fav" ? "还没有收藏, 点开一条按 收藏" : view.pick === "seen" ? "还没有看过的" : "这里还没有内容"}</KitQuiet>
         ) : reading ? (
-          <ArticleList channel={channel} list={shown} all={all} msgs={thread.items} act={act} onRead={(e, talk) => (talk ? readAndTalk(channel, e.key) : feedRead(channel, e.key))} />
+          <ArticleList channel={channel} list={shown} all={all} msgs={thread.items} act={act} onTalk={(e) => readAndTalk(channel, e.key)} />
         ) : (
           <Masonry
             items={shown}
@@ -148,7 +147,7 @@ export default function FeedView({ channel, narrow, onPane }: { channel: string;
             gap={GAP}
             renderItem={(e) => (
               <div onContextMenu={act.open(e)}>
-                <FeedCard e={e} onOpen={() => openCard(e)} dim={shownStatus(e.status, sig(e)) === "dead"} />
+                <FeedCard e={e} href={e.article ? feedReadHref(channel, e.key) : undefined} onOpen={e.article ? undefined : () => go(e.key)} dim={shownStatus(e.status, sig(e)) === "dead"} />
               </div>
             )}
             onEndReached={endReached}
