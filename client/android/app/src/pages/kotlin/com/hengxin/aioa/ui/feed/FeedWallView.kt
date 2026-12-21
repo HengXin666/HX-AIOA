@@ -117,7 +117,8 @@ fun FeedWallCard(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Point
             when {
                 kind == FeedCoverKind.IMAGE && cover != null -> KitCoverImage(cover.url, cover.alt) { KitTextCover(it.title, caption = it.site ?: it.source, aspect = null) }
                 kind == FeedCoverKind.TREND -> TrendFace(it)
-                else -> KitTextCover(it.title, caption = it.site ?: it.source)
+                // 大字封面写摘要, 不与下面的标题重复同一句 (#887 盲审次要意见); 没有摘要才用标题
+                else -> KitTextCover(it.summary ?: it.title, caption = it.site ?: it.source)
             }
         }
     }
