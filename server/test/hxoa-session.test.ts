@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { replyArchive } from "../src/ctx/grant-points";
 import { test } from "node:test";
-import { AGENT_INIT_VERSION, CLOUD_AGENT_PLUGIN, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
+import { AGENT_INIT_VERSION, CLOUD_AGENT_PLUGIN, harkClassOf, HXOA_PLUGIN, MANUAL_PASTE_LINE, type AgentSessionRead, type AgentSessionReset, type ChatWorkspace, type CtxGrant, type CtxGrantIssued, type Project } from "@hx-aioa/protocol";
 import { setupGuide } from "../src/agent-setup-page";
 import { CloudAgentHub } from "../src/cloud-agent/plugin";
 import { SESSION_SEND_ASPECTS } from "../src/cloud-agent/session-send";
@@ -146,6 +146,7 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   assert.match(msg1!, /做 #1$/);
   assert.match(msg1!, /hxoa ckpt/, "初始化里讲了怎么回报");
   assert.match(msg1!, /- 工作区, 按任务自己挑:\n  - HX-AIOA · 本机 · \/x/, "初始化里列了工作区");
+  assert.match(msg1!, /与 Hark 交流[\s\S]*被拒|拒绝了就立刻停/, "非 Hark 的初始化带与 Hark 交流的指南 (#899)");
   assert.doesNotMatch(msg1!, /hxc_|hx_conn_/, "初始化提示不带任何令牌");
 
   const second = await t.send(grant, "做 #2");
@@ -159,6 +160,7 @@ test("网关: 第一次发初始化并记下对话, 第二次同一对话不带�
   assert.equal(bumped.step, "delta");
   const last = t.g.convs.get("p0")!.at(-1)!;
   assert.match(last, new RegExp(`从第 ${AGENT_INIT_VERSION} 版更新到第 ${next} 版`));
+  assert.match(last, /与 Hark 交流 \(第 3 版\)/, "增量说明给非 Hark 补发指南");
   assert.doesNotMatch(last, new RegExp(INIT_MARK), "不重发整段");
   assert.match(last, /做 #3$/);
   assert.equal((await t.send(grant, "做 #4", { version: next })).step, "reuse");
@@ -211,6 +213,7 @@ test("Hark (手动): 不发网关, 给三种说法; 初始化只给一次", asyn
   assert.deepEqual(b.grant.perms, ["read", "send"]);
   assert.match(first.manual!.text, /\[Hark 归档\]/);
   assert.doesNotMatch(first.manual!.text, /回帖/);
+  assert.doesNotMatch(first.manual!.text, /与 Hark 交流/, "Hark 自己不收与 Hark 交流的指南 (#899)");
   const again = await t.send(b.grant, "做 #2");
   assert.deepEqual(again.manual, { line: MANUAL_PASTE_LINE.reuse, text: "做 #2" });
   const r = (await t.req("u_in", MAPPING_ROUTES, "POST", `${t.agentPath(b.workspace!.tok)}/reset`)).body as unknown as AgentSessionReset;
@@ -426,4 +429,10 @@ test("直接发送带任务 (#693): 经网关送到新对话的接入说明里�
   assert.equal(sent.length, 1, "只发了一段接入说明");
   assert.ok(sent[0]!.includes(task), "接入说明带着任务原话");
   assert.equal(b.grant.task, task, "任务记在授权上, 之后的初始化也能带");
+});
+
+test("Hark 类只看接入种类 (#899): 走网关的 Hark 也不收与 Hark 交流的指南", () => {
+  assert.equal(harkClassOf("hark"), true);
+  assert.equal(harkClassOf("muse"), false);
+  assert.equal(harkClassOf(undefined), false);
 });
