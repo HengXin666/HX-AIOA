@@ -27,6 +27,12 @@ class FeedTalkCountTest {
         assertEquals(mapOf("a" to 1, "b" to 2), feedTalkCounts(msgs, listOf(a, b)))
     }
 
+    @Test fun 列出聊这篇的消息按先后() {
+        val a = item("a", "Glance 2.0", 300)
+        val msgs = listOf(reply(303, 300, "后"), reply(301, 300, "先"), reply(302, 300, "撤", deleted = "u1"))
+        assertEquals(listOf("先", "后"), feedTalkOf(msgs, listOf(a)).getValue("a").map { it.text })
+    }
+
     @Test fun 没人聊是零() = assertEquals(mapOf("a" to 0), feedTalkCounts(emptyList(), listOf(item("a", "x", 1))))
 
     @Test fun 计数文案() = assertEquals("群里 3 条", feedTalkText(3))

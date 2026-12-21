@@ -155,6 +155,8 @@ fun FeedWall(
     val kinds = all.map { it.kind }.distinct().sortedBy { k -> tags.indexOfFirst { it.id == k }.let { i -> if (i < 0) tags.size else i } }
     val shown = feedWallShown(all, marks, channel, pick)
     val at = open?.let { k -> shown.indexOfFirst { it.key == k } } ?: -1
+    // 文章行点 "群里 N 条" 进来的那篇: 阅读页直接滚到 群里聊这条 (#896)
+    var talkKey by rememberSaveable { mutableStateOf<String?>(null) }
     // 刷到底补货 (#896): 推荐 / 标签频道滑到墙底发一次, 文章频道与筛选不催; 本机限频在调用方
     LaunchedEffect(grid, shown.size, channel, pick) {
         if (pick != null || channel == FEED_ARTICLE_CHANNEL || shown.isEmpty()) return@LaunchedEffect
@@ -163,7 +165,7 @@ fun FeedWall(
     }
     // 详情打开时换掉墙 (不叠在上面: 琉璃主题的页面底是透明的, 叠着会透出墙); 墙的滚动位置在 grid 里, 回来还在原处
     // 短讯详情里的 "长文: 标题" (#896 more): 切到文章频道打开那篇 (shown 按频道过滤, 不切就找不到)
-    if (at >= 0) return FeedReader(shown, at, marks, actions, { k -> onOpen(k) }, modifier, longOf = { e -> feedLongOf(e, all) }, onLong = { a -> channel = FEED_ARTICLE_CHANNEL; pick = null; onOpen(a.key) })
+    if (at >= 0) return FeedReader(shown, at, marks, actions, { k -> if (k != talkKey) talkKey = null; onOpen(k) }, modifier, talkKey = talkKey, longOf = { e -> feedLongOf(e, all) }, onLong = { a -> channel = FEED_ARTICLE_CHANNEL; pick = null; onOpen(a.key) })
     Box(modifier.background(c.page)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,7 +179,7 @@ fun FeedWall(
             )
             else if (channel == FEED_ARTICLE_CHANNEL && pick == null) LazyColumn(Modifier.fillMaxSize(), rememberLazyListState()) {
                 lazyItems(shown, key = { it.key }) { e ->
-                    FeedArticleRow(e, marks) { onOpen(e.key) }
+                    FeedArticleRow(e, marks, onTalk = { talkKey = e.key; onOpen(e.key) }) { talkKey = null; onOpen(e.key) }
                     Hairline(Modifier.padding(horizontal = 16.dp))
                 }
             }
@@ -198,7 +200,7 @@ fun FeedWall(
  * 底部一行写下一条是什么。停下来的那条记 "打开过"; [onGo] 换条时给新 key, 关闭给 null。
  */
 @Composable
-fun FeedReader(list: List<FeedItem>, start: Int, marks: FeedMarkStore, actions: FeedPeekActions, onGo: (String?) -> Unit, modifier: Modifier = Modifier, longOf: (FeedItem) -> FeedItem? = { null }, onLong: (FeedItem) -> Unit = {}) = Point(POINT_FEED_EXPAND) {
+fun FeedReader(list: List<FeedItem>, start: Int, marks: FeedMarkStore, actions: FeedPeekActions, onGo: (String?) -> Unit, modifier: Modifier = Modifier, longOf: (FeedItem) -> FeedItem? = { null }, onLong: (FeedItem) -> Unit = {}, talkKey: String? = null) = Point(POINT_FEED_EXPAND) {
     val c = Aioa.colors
     val pager = rememberPagerState(start) { list.size }
     val settled = list.getOrNull(pager.settledPage)
@@ -208,7 +210,7 @@ fun FeedReader(list: List<FeedItem>, start: Int, marks: FeedMarkStore, actions: 
         val it = list[i]
         val next = list.getOrNull(i + 1)
         Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
-            if (it.isArticle) FeedArticleBody(it, marks, close, Modifier.weight(1f))
+            if (it.isArticle) FeedArticleBody(it, marks, close, Modifier.weight(1f), toTalk = it.key == talkKey)
             else {
                 it.cover?.let { cv ->
                     Box(Modifier.padding(horizontal = PAD.dp).fillMaxWidth().heightIn(max = COVER_MAX_H).background(c.surfaceAlt)) {

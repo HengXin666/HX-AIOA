@@ -219,6 +219,27 @@ class FeedHomeShotTest {
         WallScene(marks(), initOpen = "article:glance", initChannel = FEED_ARTICLE_CHANNEL, items = articles())
     }
 
+    // #896 群里聊这条: 阅读页文末列本群聊这篇的消息 + 带引用输入框; 从文章行 "群里 N 条" 进来直接滚到这里 (toTalk)
+    private val talkHost = object : com.hengxin.aioa.ui.feed.FeedTalkHost {
+        override fun lines(it: FeedItem) = listOf(
+            com.hengxin.aioa.ui.feed.FeedTalkLine("t1", "小林", "> Glance 2.0\n封面墙那张图太好看了, 想要同款", FX.getLong("base") + 120_000L),
+            com.hengxin.aioa.ui.feed.FeedTalkLine("t2", "开源雷达", "刷到底补货是按群 15 分钟一次, 不会刷屏", FX.getLong("base") + 300_000L),
+        )
+        override fun send(it: FeedItem, text: String) = true
+    }
+
+    @Composable
+    private fun TalkScene() = androidx.compose.runtime.CompositionLocalProvider(com.hengxin.aioa.ui.feed.LocalFeedTalk provides talkHost) {
+        com.hengxin.aioa.ui.feed.FeedArticleBody(articles().first { it.key == "article:glance" }, marks(), com.hengxin.aioa.ui.feed.FeedPeekActions({}, {}, {}), androidx.compose.ui.Modifier.fillMaxSize(), toTalk = true)
+    }
+
+    @Test fun 群里聊这条_暗色() = shot("feed-article-talk-dark", test = {
+        onNodeWithText("群里聊这条").assertExists()
+        onNodeWithText("封面墙那张图太好看了, 想要同款").assertExists()
+    }) { TalkScene() }
+
+    @Test fun 群里聊这条_亮色() = shot("feed-article-talk-light", dark = false) { TalkScene() }
+
     @Test fun 封面与筛选规则() {
         val kinds = ITEMS.associate { it.key to feedCoverKind(it) }
         assertEquals(FeedCoverKind.TREND, kinds[DDR5])
