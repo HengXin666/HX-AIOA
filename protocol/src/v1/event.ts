@@ -28,7 +28,8 @@ import type { TaskSnapshot } from "./task";
 import type { Topic } from "./topic";
 
 // kind: 外接令牌发的消息由服务端盖上 Agent 种类 (#586), 读法见 agent-kinds 的 sourceAgentKind
-export type SourceRef = { id: string; name: string; icon?: string; type?: string; kind?: string };
+// mode: 同时盖上接入方式 (#904, CtxAgentMode: bridge / readwrite / readonly), 群流按它分桥接与非桥接排法, 不再靠 ctx: 前缀猜
+export type SourceRef = { id: string; name: string; icon?: string; type?: string; kind?: string; mode?: string };
 
 export type Threshold = { warn?: number; crit?: number };
 export type MetricData = {

@@ -1,4 +1,4 @@
-import { POINT_TURN_FOLD, POINT_TURN_THREAD, turnFoldLine, type TurnFoldBrief, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, msgCardSegs, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep, type MsgCardTimes } from "@hx-aioa/protocol";
+import { POINT_TURN_THREAD, TURN_RECORD_TITLE, TURN_UPDATED, turnAgo, turnEdited, turnStamp, msgCardSegs, type MsgCard, type MsgCardFace, type MsgCardMedia, type MsgCardPart, type MsgCardSeg, type MsgCardStep, type MsgCardTimes } from "@hx-aioa/protocol";
 import { ToolCall, type ToolStatus } from "@hx/ui/agent";
 import { Button } from "@hx/ui/ui/button";
 import { Spin } from "@hx/ui/ui/spin";
@@ -30,7 +30,6 @@ const TURN_INSERT_WHO = "有人";
 const OPEN_LAST = 2;
 const SUB_LIVE = "进行中";
 const TURN_FOLD_CLOSE = "收起过程";
-const TURN_FOLD_CLOSE_ALL = "收起更早的回合";
 const DOT_DONE = "bg-sem-text-muted";
 const SUB_LABEL: Record<Exclude<MsgCardPart["type"], "markdown">, string> = { steps: "操作", media: "附件", note: "提示" };
 const MEDIA_GONE = "没取到";
@@ -356,14 +355,3 @@ export function MsgCardView({ card, quote, channel }: { card: MsgCard; quote?: R
   );
 }
 
-/** 同一 Agent 更早的已结束回合收成一行 (#827): 收起时写个数与最近的标题, 点开在原位置展开 */
-export function TurnFoldRow({ briefs, who, open, onToggle }: { briefs: TurnFoldBrief[]; who?: string; open: boolean; onToggle: () => void }) {
-  return (
-    <div className="flex min-w-0 justify-center px-4 py-1" data-slot="turn-fold-row" data-point={POINT_TURN_FOLD}>
-      <Button variant="ghost" size="xs" className="max-w-full min-w-0 text-sem-text-muted" aria-expanded={open} onClick={onToggle}>
-        <KitChevron open={open} />
-        <span className="truncate">{open ? TURN_FOLD_CLOSE_ALL : turnFoldLine(briefs, who)}</span>
-      </Button>
-    </div>
-  );
-}

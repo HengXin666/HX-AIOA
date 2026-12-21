@@ -1,4 +1,4 @@
-import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, agentWorkBusy, chatRepo, parseMsgCard, turnFoldBrief, turnFolds, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
+import { CTX_SOURCE_TYPE, FLOW_SOURCE_TYPE, agentWorkBusy, chatRepo, parseMsgCard, type CtxChatBot, type MsgCard } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { ArrowLeft, ListChecks, PanelRight } from "lucide-react";
 import { Badge } from "@hx/ui/ui/badge";
@@ -32,7 +32,7 @@ import { ChatApprovals, ChatWorkRail } from "./chat/ChatTasks";
 import { AgentChat } from "./chat/MentionDelivery";
 import { useAnswer } from "./agent/useAnswer";
 import { MessageItem, PendingItem, type MessageActions } from "./MessageItem";
-import { BridgeReplies, goToMsg, useBridge } from "./chat/BridgeConv";
+import { BridgeReplies, goToMsg, RootReplies, useBridge } from "./chat/BridgeConv";
 import { ChatImages, isImage } from "./MessageParts";
 import { DEFAULT_TODO_GROUP } from "../core/todos";
 import { useTodoDetail, useTodosIf } from "./todo/actions";
@@ -47,7 +47,6 @@ import { isGroupChat } from "./chat/info/model";
 import { useInfoWho } from "./chat/info/who";
 import { useChatBots } from "../core/ctx";
 import { KitLoading } from "./kit";
-import { TurnFoldRow } from "./chat/MsgCard";
 
 const ForwardDialog = lazy(() => import("./chat/ForwardDialog"));
 // 回合卡 (#687) 与议题卡, 结论卡 (#832) 自成一张; 只有回合卡 (带 face) 参与旧回合折叠
@@ -85,7 +84,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const railTab = useRailTab();
   const openCount = topics.openCount(channel);
   // 同一 Agent 已结束的旧回合卡收在最新那张上面 (#827, 切点 ui.chat.turn.fold), 点开的那组记下最新卡的 seq
-  const [unfold, setUnfold] = useState<Set<number>>(() => new Set());
 
   useFaces();
   useEffect(() => {
@@ -183,8 +181,8 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 待办 (点子待办插件): 消息下挂它生出来的待办, 顶栏进本群看板; 按账号独享 (#200), 各看各的, 没启用时接口 404 就是空表
   const allTodos = useTodosIf(true);
   const bySrc = useMemo(() => todosBySrc(allTodos, channel), [allTodos, channel]);
-  // 桥接线程 (#861, 切点 ui.chat.message.fold-into-card): 我 @ 它的那条留在原位, 补充与它的回复挂在下面
-  const bridge = useBridge(thread?.items, me?.id);
+  // 群流顺序 (#904, 切点 ui.chat.message.fold-into-card): 主流严格按 seq, 只有桥接 Agent 一回合的回复与非桥接原地连发收成框, 框锚在首条的位置
+  const bridge = useBridge(thread?.items, me?.id, bots);
   const bySeq = useMemo(() => new Map((thread?.items ?? []).map((m) => [m.seq, m])), [thread?.items]);
   const hasTodo = channel === DEFAULT_TODO_GROUP || allTodos.some((t) => t.channel === channel);
   const [openTodo, , todoDetail] = useTodoDetail((ch, seq) => nav("chat", ch, String(seq)));
@@ -208,9 +206,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 议题 (#832): 群流排法 (切点 ui.chat.topic.stream), 开成议题 / 拉出议题的选择态 (起点与勾选取服务端 topic-anchor)
   const items = thread?.items;
   const rows = useMemo(() => topicStream(items ?? []), [items]);
-  // 折叠只看群流里画出来的回合卡 (议题内与挂在桥接线程里的不算)
-  const folds = useMemo(() => turnFolds(rows.filter(({ m }) => !bridge.hidden.has(m.seq)).map(({ m }) => ({ seq: m.seq, from: m.source.id, card: turnCardOf(m) }))), [rows, bridge.hidden]);
-  const foldOwner = useMemo(() => new Map([...folds.under].flatMap(([last, olds]) => olds.map((s) => [s, last] as const))), [folds]);
   const taken = useMemo(() => takenSeqs(items ?? []), [items]);
   const cands = useMemo(() => rows.filter((r) => collectable(r.m, taken)).map((r) => r.m.seq), [rows, taken]);
   const pick = tray?.pick ?? null;
@@ -301,12 +296,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   // 工作流 (#819) 以创建者的账号发, 但说话的是工作流, 不算我发的
   const mineOf = (m: Message) => Boolean(me && m.by === me.id && m.source.type !== FLOW_SOURCE_TYPE);
   const nameOf = (m: Message) => (m.source.type === CTX_SOURCE_TYPE && bots?.find((b) => b.id === m.source.id)?.name) || faces.name(m);
-  // 线程里引用根的那条不再画引用块 (根就在这串正上方, #861), 同一个根下各串样子一致
-  const unquoted = (x: Message): Message => {
-    const { reply, ...rest } = x;
-    void reply;
-    return rest;
-  };
   // 一条消息照群流画 (桥接线程里的也是, #861): 选择态 (#832) 起点之前淡显, 起点及之后能收的带勾选框
   const draw = (m: Message, head: boolean, folded?: readonly Message[]) => {
     const inPick = pick && cands.includes(m.seq) && m.seq >= pick.anchor;
@@ -396,31 +385,21 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           {thread && (
             <div className="contents" data-point={TOPIC_POINT.stream}>
               {rows.map(({ m, folded }, i) => {
-                // 挂在桥接线程里的 (#861) 画在根下面, 不在自己的时间位置画
+                // 收进框里的 (#904) 只在框里画, 框在它首条的时间位置
                 if (bridge.hidden.has(m.seq)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
                 const prev = rows[i - 1]?.m;
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
                 const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined || (prev.kind === "event" && !!prev.data.systemLine), card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
                 const made = bySrc.get(m.seq);
-                const foldLast = foldOwner.get(m.seq);
-                if (foldLast !== undefined && !unfold.has(foldLast)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
-                const olds = folds.under.get(m.seq);
-                const under = bridge.threads.get(m.seq);
+                const box = bridge.threads.get(m.seq);
+                const replied = bridge.roots.get(m.seq);
                 return (
                   <Fragment key={m.id}>
                     {m.seq === jump.line && <UnreadLine />}
                     {pick && m.seq === pick.anchor && <AnchorLine cands={cands} anchor={pick.anchor} onMove={(a) => setTray((t) => (t?.pick ? { ...t, pick: { ...t.pick, anchor: a } } : t))} />}
-                    {olds && (
-                      <TurnFoldRow
-                        who={nameOf(m)}
-                        briefs={olds.flatMap((s) => { const c = turnCardOf(thread.items.find((x) => x.seq === s)!); return c ? [turnFoldBrief(c)] : []; })}
-                        open={unfold.has(m.seq)}
-                        onToggle={() => setUnfold((u) => (u.has(m.seq) ? new Set([...u].filter((x) => x !== m.seq)) : new Set([...u, m.seq])))}
-                      />
-                    )}
-                    {draw(m, head, folded)}
+                    {box ? <BridgeReplies list={box} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x, true); }} /> : draw(m, head, folded)}
                     {made && !m.deleted && <TodoChips rows={made} all={allTodos} mine={mineOf(m)} open={openTodo} />}
-                    {under && <BridgeReplies list={under} open={bridge.open} onToggle={bridge.toggle} draw={(s) => { const x = bySeq.get(s); return x && draw(x.reply?.seq === m.seq ? unquoted(x) : x, true); }} />}
+                    {replied && <RootReplies list={replied} nameOf={(id) => bots?.find((b) => b.id === id)?.name ?? id} />}
                   </Fragment>
                 );
               })}

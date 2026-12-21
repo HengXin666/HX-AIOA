@@ -1,0 +1,274 @@
+[
+ {
+  "name": "A @ 非桥接 Agent, B 插话, Agent 回复: 各在原位, 不挂根",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "from": "user:a",
+    "ts": 0,
+    "mine": true,
+    "mentions": [
+     "ctx:np"
+    ]
+   },
+   {
+    "seq": 2,
+    "from": "user:b",
+    "ts": 60000,
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "from": "ctx:np",
+    "ts": 120000,
+    "mine": false
+   }
+  ],
+  "threads": [],
+  "hidden": [],
+  "roots": []
+ },
+ {
+  "name": "非桥接 Agent 原地连发 3 条: 合成一个框, 锚在第一条",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "from": "user:a",
+    "ts": 0,
+    "mine": true,
+    "mentions": [
+     "ctx:np"
+    ]
+   },
+   {
+    "seq": 2,
+    "from": "ctx:np",
+    "ts": 60000,
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "from": "ctx:np",
+    "ts": 120000,
+    "mine": false
+   },
+   {
+    "seq": 4,
+    "from": "ctx:np",
+    "ts": 180000,
+    "mine": false
+   },
+   {
+    "seq": 5,
+    "from": "user:b",
+    "ts": 240000,
+    "mine": false
+   }
+  ],
+  "threads": [
+   {
+    "root": 2,
+    "agent": "ctx:np",
+    "replies": [
+     2,
+     3,
+     4
+    ]
+   }
+  ],
+  "hidden": [
+   3,
+   4
+  ],
+  "roots": []
+ },
+ {
+  "name": "非桥接连发中间有人插话: 不合并",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "from": "ctx:np",
+    "ts": 0,
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "from": "user:b",
+    "ts": 60000,
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "from": "ctx:np",
+    "ts": 120000,
+    "mine": false
+   }
+  ],
+  "threads": [],
+  "hidden": [],
+  "roots": []
+ },
+ {
+  "name": "非桥接隔太久的两条不合并",
+  "bridge": [],
+  "msgs": [
+   {
+    "seq": 1,
+    "from": "ctx:np",
+    "ts": 0,
+    "mine": false
+   },
+   {
+    "seq": 2,
+    "from": "ctx:np",
+    "ts": 1860000,
+    "mine": false
+   }
+  ],
+  "threads": [],
+  "hidden": [],
+  "roots": []
+ },
+ {
+  "name": "桥接一回合回 3 条: 根留原位记已回复 3 条, 框在首条回复, 补充留原位 (首条回复引用根, 同网关转回)",
+  "bridge": [
+   "ctx:hk"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "from": "user:a",
+    "ts": 0,
+    "mine": true,
+    "mentions": [
+     "ctx:hk"
+    ]
+   },
+   {
+    "seq": 2,
+    "from": "user:b",
+    "ts": 60000,
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "from": "ctx:hk",
+    "ts": 120000,
+    "mine": false,
+    "replySeq": 1
+   },
+   {
+    "seq": 4,
+    "from": "user:a",
+    "ts": 180000,
+    "mine": true,
+    "mentions": [
+     "ctx:hk"
+    ],
+    "replySeq": 3
+   },
+   {
+    "seq": 5,
+    "from": "ctx:hk",
+    "ts": 240000,
+    "mine": false
+   },
+   {
+    "seq": 6,
+    "from": "user:b",
+    "ts": 300000,
+    "mine": false
+   },
+   {
+    "seq": 7,
+    "from": "ctx:hk",
+    "ts": 360000,
+    "mine": false
+   }
+  ],
+  "threads": [
+   {
+    "root": 3,
+    "agent": "ctx:hk",
+    "replies": [
+     3,
+     5,
+     7
+    ]
+   }
+  ],
+  "hidden": [
+   5,
+   7
+  ],
+  "roots": [
+   {
+    "root": 1,
+    "agent": "ctx:hk",
+    "anchor": 3,
+    "n": 3
+   }
+  ]
+ },
+ {
+  "name": "桥接与非桥接各回: 只有桥接收框",
+  "bridge": [
+   "ctx:hk"
+  ],
+  "msgs": [
+   {
+    "seq": 1,
+    "from": "user:a",
+    "ts": 0,
+    "mine": true,
+    "mentions": [
+     "ctx:hk",
+     "ctx:np"
+    ]
+   },
+   {
+    "seq": 2,
+    "from": "ctx:np",
+    "ts": 60000,
+    "mine": false
+   },
+   {
+    "seq": 3,
+    "from": "ctx:hk",
+    "ts": 120000,
+    "mine": false,
+    "replySeq": 1
+   },
+   {
+    "seq": 4,
+    "from": "ctx:hk",
+    "ts": 180000,
+    "mine": false
+   }
+  ],
+  "threads": [
+   {
+    "root": 3,
+    "agent": "ctx:hk",
+    "replies": [
+     3,
+     4
+    ]
+   }
+  ],
+  "hidden": [
+   4
+  ],
+  "roots": [
+   {
+    "root": 1,
+    "agent": "ctx:hk",
+    "anchor": 3,
+    "n": 2
+   }
+  ]
+ }
+]

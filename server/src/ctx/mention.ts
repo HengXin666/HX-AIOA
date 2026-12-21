@@ -103,9 +103,10 @@ export async function botName(core: Core, g: CtxGrant, channel: string): Promise
 }
 
 /** 外接令牌在某群的发言者: 回帖与 "已接入" 用同一个来源, 名字同 botName。 */
-// 种类盖在来源上 (#586): 令牌过期或结束后旧消息仍按种类显示
+// 种类盖在来源上 (#586): 令牌过期或结束后旧消息仍按种类显示; 接入方式 (#904, 切点 agent.grant.mode) 也盖上, 群流按它分桥接与非桥接排法
 export async function ctxSource(core: Core, g: CtxGrant, channel: string): Promise<SourceRef> {
-  return { id: ctxSourceId(g.id), name: await botName(core, g, channel), type: CTX_SOURCE_TYPE, kind: g.kind };
+  const { mode } = await grantMode(core, g);
+  return { id: ctxSourceId(g.id), name: await botName(core, g, channel), type: CTX_SOURCE_TYPE, kind: g.kind, mode };
 }
 
 function readerOf(c: ReqCtx, channel: string): string {

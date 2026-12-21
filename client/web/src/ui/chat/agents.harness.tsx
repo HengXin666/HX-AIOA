@@ -126,6 +126,23 @@ if (q.get("thread") === "multi") {
     MESSAGES.push({ ...ev(ctxSrc(id, name, kind), text, at), reply: ref } as (typeof MESSAGES)[number]);
   }
 }
+// order=1 (#904): 主流严格按时间; 我 @ 桥接 Hark, 小红插话, Hark 回 3 条 (框在首条回复处, 根下 "已回复 3 条"); 非桥接 Claude Code 原地连发 3 条合成框, 中间有人插话的不合
+if (q.get("order") === "1") {
+  const me = { type: "user", id: `user:${OWNER.id}`, name: OWNER.display ?? OWNER.name };
+  const hk = ctxSrc("ctx:ctx_hk1", "恒心的 Hark", "cloud-user");
+  const cc = ctxSrc("ctx:ctx_xm01", "小明的 Claude Code", "local");
+  const root = { ...ev(me, "@恒心的 Hark 帮我把 #904 的验收清单列一下", 9), mentions: ["ctx:ctx_hk1"] };
+  MESSAGES.push(root as (typeof MESSAGES)[number]);
+  MESSAGES.push(ev({ type: "user", id: "user:u_xh", name: "小红" }, "我先去开会, 回来看", 8.5));
+  const ref = { seq: root.seq, id: root.id, src: me.id, text: root.data.title };
+  MESSAGES.push({ ...ev(hk, "第一条: 非桥接回复在自己的位置", 8), reply: ref } as (typeof MESSAGES)[number]);
+  MESSAGES.push(ev(cc, "#904 的分支我拉好了", 7.5));
+  MESSAGES.push(ev(cc, "协议样例在 order.json", 7.4));
+  MESSAGES.push(ev(cc, "单测 33 项过了", 7.3));
+  MESSAGES.push(ev(hk, "第二条: 非桥接连发合成原地框", 7));
+  MESSAGES.push(ev({ type: "user", id: "user:u_xh", name: "小红" }, "开完了", 6.5));
+  MESSAGES.push(ev(hk, "第三条: 桥接框锚在首条回复", 6));
+}
 if (RAW) {
   const done = (TURN_FX as { name: string; card: { face: Record<string, unknown> } }[]).find((t) => t.name === "done")!;
   MESSAGES.push(ev({ type: "user", id: `user:${OWNER.id}`, name: OWNER.display ?? OWNER.name }, RAW_FX.ask, 6));

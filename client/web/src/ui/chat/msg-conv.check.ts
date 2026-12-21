@@ -1,7 +1,8 @@
 // 内联对话自测 (#861, 切点 ui.chat.message.fold-into-card / ui.message.card.fold): node --import tsx client/web/src/ui/chat/msg-conv.check.ts; 与安卓 MsgConvTest 读同一份样例
-import { bridgeConvs, chainAgent, convFold, parseMsgCard, threadBlock, threadFoldLine, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
+import { bridgeConvs, chainAgent, chatConvs, rootReplyLine, convFold, parseMsgCard, threadBlock, threadFoldLine, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
 import FX from "../../../../../protocol/fixtures/msg-card/convs.json";
 import MULTI from "../../../../../protocol/fixtures/msg-card/thread-multi.json";
+import ORDER from "../../../../../protocol/fixtures/msg-card/order.json";
 
 let n = 0;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -41,4 +42,24 @@ for (const c of MULTI as { name: string; threads: BridgeThread[]; open: boolean;
   assert.deepEqual(threadBlock(c.threads, c.open), c.want, c.name);
   n++;
 }
+// 群流顺序 (#904): 与安卓第二切片读同一份样例; 不变量: 画出来的行 (没藏的) 严格按 seq, 框里的消息都不早于框锚, 非桥接框是原地连着的一段
+for (const c of ORDER as { name: string; bridge: string[]; msgs: ConvMsg[]; threads: unknown; hidden: number[]; roots: unknown[] }[]) {
+  const r = chatConvs(c.msgs, (id) => c.bridge.includes(id));
+  assert.deepEqual([...r.threads.values()].flat(), c.threads, c.name);
+  assert.deepEqual([...r.hidden].sort((a, b) => a - b), c.hidden, c.name);
+  assert.deepEqual([...r.roots].flatMap(([root, l]) => l.map((x) => ({ root, ...x }))), c.roots, c.name);
+  const shown = c.msgs.map((m) => m.seq).filter((s) => !r.hidden.has(s));
+  assert.ok(shown.every((s, i) => i === 0 || s > shown[i - 1]!), `${c.name}: 主流按 seq`);
+  for (const [anchor, l] of r.threads) for (const t of l) assert.ok(t.replies[0] === anchor && t.replies.every((s) => s >= anchor), `${c.name}: 框锚在首条`);
+  for (const [anchor, l] of r.threads) {
+    if (c.bridge.includes(l[0]!.agent)) continue;
+    const seqs = c.msgs.map((m) => m.seq);
+    const at = seqs.indexOf(anchor);
+    assert.deepEqual(seqs.slice(at, at + l[0]!.replies.length), l[0]!.replies, `${c.name}: 非桥接框原地连着`);
+  }
+  n++;
+}
+assert.equal(rootReplyLine("Hark", 3, false), "已回复 3 条", "根上只 @ 一个");
+assert.equal(rootReplyLine("Hark", 3, true), "Hark 已回复 3 条", "根上 @ 几个带名字");
+n += 2;
 console.log(`msg-conv.check: ${n} 项通过`);
