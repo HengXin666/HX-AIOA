@@ -5,11 +5,12 @@ import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { PAGE_MAX, VIA_OAUTH } from "./constants";
 import type { BgmService } from "./service";
+import type { Pending } from "./store";
 
 // 在看 (#917); 搜索与今日放送 (下一片) 复用 posterOf 与 wall
 const WATCHING = 3;
 const CN_OFFSET = 8 * 3_600_000;
-const CALL = { oauth: "oauth", back: "back", pat: "pat", unlink: "unlink", retry: "retry" } as const;
+const CALL = { oauth: "oauth", back: "back", pat: "pat", unlink: "unlink", retry: "retry", next: "next", sync: "sync" } as const;
 
 /** bgm 的放送日按东八区算: 1 周一 .. 7 周日。 */
 export const weekdayCn = (now: number) => new Date(now + CN_OFFSET).getUTCDay() || 7;
@@ -49,11 +50,29 @@ async function todayIds(svc: BgmService, now: number): Promise<Set<number>> {
   return new Set(day?.items.map((s) => s.id) ?? []);
 }
 
+/**
+ * 在看卡带写入 (#927): 本地待写的进度先叠上去 (bgm 已经追上的待写顺手清掉), 没看完的卡点按 = 看完下一集;
+ * 只有已连接的在看墙走这里, 未连接与搜索结果的卡不带写入动作。
+ */
+function watchingPoster(svc: BgmService, uid: string, c: BgmCollection, today: ReadonlySet<number>, pend: ReadonlyMap<number, Pending>): ViewPoster {
+  const p = pend.get(c.subject.id);
+  if (p && p.ep <= c.ep) svc.store.dropPending(uid, p.subject, p.ep);
+  const ep = p && p.ep > c.ep ? p.ep : c.ep;
+  const poster = posterOf({ ...c, ep }, today);
+  if (ep > c.ep) poster.badge = ui.badge("待写回", "warning");
+  if (!c.subject.eps || ep < c.subject.eps) poster.action = ui.action(CALL.next, `看完第 ${ep + 1} 集`, { args: { subject: c.subject.id, ep: ep + 1 } });
+  return poster;
+}
+
 async function watching(svc: BgmService, uid: string, now: number): Promise<ViewNode[]> {
   try {
     const [r, today] = await Promise.all([svc.collections(uid, WATCHING, PAGE_MAX, 0), todayIds(svc, now)]);
-    const wall = ui.posters(r.data.items.map((c) => posterOf(c, today)), "还没有在看的番。在 bgm.tv 把番标成在看, 这里就会出现。");
+    const pend = new Map(svc.store.pending(uid).map((p) => [p.subject, p]));
+    const wall = ui.posters(r.data.items.map((c) => watchingPoster(svc, uid, c, today, pend)), "还没有在看的番。在 bgm.tv 把番标成在看, 这里就会出现。");
     const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的数据。${r.error ?? ""}`, { action: ui.action(CALL.retry, "重试") })] : [];
+    const left = svc.store.pending(uid);
+    const why = left.find((p) => p.error)?.error;
+    if (left.length) head.push(ui.banner("warning", `${left.length} 部的进度先记在本地, 还没写回 bgm.tv。${why ?? ""}`, { title: "待写回", action: ui.action(CALL.sync, "重试写回") }));
     return [...head, ui.group("在看", [wall], { count: `${r.data.total} 部` })];
   } catch (e) {
     if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return [ui.banner("danger", "Bangumi 授权失效了, 断开后重新连接。", { title: "需要重新连接", action: ui.action(CALL.unlink, "断开") })];
@@ -103,4 +122,26 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
     return { toast: `已连接 ${st.user ?? "Bangumi"}` };
   }
   if (call === CALL.unlink) return void svc.unlink(uid);
+  if (call === CALL.next || call === CALL.sync) return writeBack(svc, uid, call, args);
+}
+
+const RELINK = "Bangumi 授权失效了, 进度先记在本地; 断开后重新连接, 再点重试写回";
+
+/** 看完下一集 / 重试写回: bgm 没写上不报错, 待写留着, 界面重取后卡上显示待写回并给重试条。 */
+async function writeBack(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply> {
+  try {
+    if (call === CALL.sync) {
+      const r = await svc.retryAll(uid);
+      const bad = r.filter((p) => !p.synced);
+      return { toast: bad.length ? `还有 ${bad.length} 部没写上: ${bad[0]?.error ?? ""}` : `已写回 ${r.length} 部` };
+    }
+    const subject = args.subject;
+    const ep = args.ep;
+    if (typeof subject !== "number" || typeof ep !== "number") throw new ApiFail(400, CODE_BAD_REQUEST, "缺少条目或集数");
+    const r = await svc.progress(uid, subject, ep);
+    return { toast: r.synced ? `已记看完第 ${ep} 集` : `进度先记在本地, bgm.tv 没写上 (${r.error ?? ""}), 可以重试写回` };
+  } catch (e) {
+    if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return { toast: RELINK };
+    throw e;
+  }
 }

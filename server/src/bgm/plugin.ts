@@ -1,4 +1,4 @@
-import { BGM_COLLECTION_TYPES, BGM_PLUGIN, BGM_VIEW, PATH_BGM_CALENDAR, PATH_BGM_COLLECTIONS, PATH_BGM_OAUTH_CALLBACK, PATH_BGM_OAUTH_START, PATH_BGM_SEARCH, PATH_BGM_STATUS, PATH_BGM_TOKEN } from "@hx-aioa/protocol";
+import { BGM_COLLECTION_TYPES, BGM_PLUGIN, BGM_VIEW, PATH_BGM_CALENDAR, PATH_BGM_COLLECTIONS, PATH_BGM_OAUTH_CALLBACK, PATH_BGM_OAUTH_START, PATH_BGM_PROGRESS, PATH_BGM_SEARCH, PATH_BGM_STATUS, PATH_BGM_TOKEN } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.bgm/plugin.json";
 import { CODE_BAD_REQUEST, DELETE, GET, POST, PUT } from "../constants";
 import { ROOM, route, type ReqCtx } from "../core";
@@ -36,14 +36,15 @@ export function oauthApp(env: Env): OAuthApp | null {
 }
 
 /**
- * bgm.tv 番剧记录 (#910): 授权与只读接口; 界面 (#917) 未连接给授权入口, 已连接给在看海报墙。
+ * bgm.tv 番剧记录 (#910): 授权与只读接口; 界面 (#917) 未连接给授权入口, 已连接给在看海报墙;
+ * 进度写入 (#927) 先记本地待写再写回 bgm, 失败可重试。
  * 令牌只在服务端 (加密落库), 任何接口都不回显; 只读接口经缓存, 打开页面不直打 bgm。
  */
 export const bgmPlugin = defineServerPlugin({
   id: BGM_PLUGIN,
   manifest,
   create: (ctx) =>
-    new BgmService(new BgmStore(ctx.sql, { link: ctx.table("link"), state: ctx.table("state"), cache: ctx.table("cache") }), new BgmClient(ctx.fetch), {
+    new BgmService(new BgmStore(ctx.sql, { link: ctx.table("link"), state: ctx.table("state"), cache: ctx.table("cache"), pending: ctx.table("pending") }), new BgmClient(ctx.fetch), {
       secret: ctx.env.TOKEN_SECRET || ctx.env.AUTH_TOKEN,
       app: oauthApp(ctx.env),
       now: Date.now,
@@ -66,6 +67,14 @@ export const bgmPlugin = defineServerPlugin({
       if (!q || q.length > QUERY_MAX) throw bad(`搜索词 1 到 ${QUERY_MAX} 个字`);
       const p = paging(c.url.searchParams);
       return json(await svcOf(c).search(q, p.limit, p.offset));
+    }),
+    route(POST, PATH_BGM_PROGRESS, ROOM, async (c) => {
+      const b = (await readJson(c.req)) as Record<string, unknown> | null;
+      const subject = b?.subject;
+      const ep = b?.ep;
+      if (!Number.isInteger(subject) || (subject as number) <= 0) throw bad("subject 要是条目 id");
+      if (ep !== undefined && (!Number.isInteger(ep) || (ep as number) <= 0)) throw bad("ep 要是正整数 (看完第几集)");
+      return json(await svcOf(c).progress(acct(c), subject as number, ep as number | undefined));
     }),
     route(GET, PATH_BGM_COLLECTIONS, ROOM, async (c) => {
       const t = Number(c.url.searchParams.get("type")) || undefined;

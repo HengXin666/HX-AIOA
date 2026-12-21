@@ -12,6 +12,8 @@ export const PATH_BGM_TOKEN = "/api/v1/bgm/token";
 export const PATH_BGM_CALENDAR = "/api/v1/bgm/calendar";
 export const PATH_BGM_SEARCH = "/api/v1/bgm/search";
 export const PATH_BGM_COLLECTIONS = "/api/v1/bgm/collections";
+// 进度写入 (#927): POST { subject, ep } 把这部番记到看完第 ep 集; 先记本地待写再写回 bgm, 失败留着, 再 POST { subject } (不带 ep) 重试
+export const PATH_BGM_PROGRESS = "/api/v1/bgm/progress";
 
 export const BGM_CODE_UNAVAILABLE = "bgm_unavailable";
 export const BGM_CODE_UNLINKED = "bgm_unlinked";
@@ -38,6 +40,9 @@ export const BGM_COLLECTION_TYPES = [1, 2, 3, 4, 5] as const;
 export type BgmCollectionType = (typeof BGM_COLLECTION_TYPES)[number];
 export type BgmCollection = { subject: BgmSubject; type: BgmCollectionType; ep: number; rate: number; updatedAt: string };
 export type BgmPage<T> = { total: number; items: T[] };
+
+/** 进度写入的回包: synced 为 false 表示 bgm 这次没写上, 本地待写留着 (error 说明原因), 界面先显示 ep。 */
+export type BgmProgress = { subject: number; ep: number; synced: boolean; error?: string };
 
 /** 只读接口统一回包: at 是数据取自 bgm 的时间; stale 为 true 表示 bgm 这次没取到, 给的是旧数据, error 说明原因。 */
 export type BgmReply<T> = { data: T; at: number; stale?: true; error?: string };
