@@ -63,7 +63,8 @@ export type AgentSessionState = (typeof AGENT_SESSION_STATES)[number];
 export const AGENT_SESSION_STATE_LABEL: Record<AgentSessionState, string> = { ready: "已初始化", pending: "待初始化", stale: "待补说明" };
 // 初始化提示 (提示词 agent-init) 的版本: 改了要 Agent 重新知道的内容时加一, 已初始化的会话下一次派活只补增量说明 (agent-init-delta)
 // 第 3 版 (#899): 非 Hark 的 Agent 多一段与 Hark 交流的指南 (agent-hark-guide)
-export const AGENT_INIT_VERSION = 3;
+// 第 4 版 (#972): 能读群的 Agent 多一段知识库与引用规矩 (agent-kb-guide)
+export const AGENT_INIT_VERSION = 4;
 
 // 手动产品 (Hark) 不经网关, 主人自己把 text 贴进对话; line 说贴到哪
 export type ManualPaste = { line: string; text: string };

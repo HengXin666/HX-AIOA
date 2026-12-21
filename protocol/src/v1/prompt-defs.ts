@@ -14,6 +14,7 @@ const CHANNEL = v("channel", "群 id", "c_demo");
 const BASE = v("base", "服务地址", "https://aioa.example.com");
 const NAME = v("name", "Agent 名字", "羊毛助手");
 const HARK_GUIDE = v("harkGuide", "与 Hark 交流的指南 (提示词 agent-hark-guide, #899); 接入种类是 Hark 类 (协议 harkClassOf) 时为空", "群里的 Hark 类云 Agent ...");
+const KB_GUIDE = v("kbGuide", "知识库与引用规矩 (提示词 agent-kb-guide, #972); 令牌没有 read 权限 (查不了知识库) 时为空", "知识库与引用 (#953): ...");
 const VERSION = v("version", "版本号", "9.0");
 const GUIDE_PATH = v("guidePath", "拉专属指令的接口路径", "/api/v1/chat-agent/guide");
 const INSTALL = v("install", "装命令行的整行命令 (钉死版本, 校验 sha256)", 'd=$(mktemp -d) && cd "$d" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa', true);
@@ -263,6 +264,7 @@ export const PROMPT_DEFS = [
       v("bridge", "桥接 (#672): 接了网关账号, 群里 @ 它会转到这个对话, 回复发回群时为 1", "1"),
       TASK_PART,
       v("handoff", "上一段对话留下的交接包 (agent-handoff 渲染好的一段, #877), 没有时为空", "上一段对话留下的交接包 ..."),
+      KB_GUIDE,
     ],
   },
   {
@@ -291,14 +293,21 @@ export const PROMPT_DEFS = [
     title: "云 Agent 会话: 初始化提示",
     group: BOT,
     reader: "经工作区映射接入的云 Agent (#612 P12): 第一次派活与重置会话时, 和活拼成一条发到它的对话 (网关接入) 或交给主人贴进 Hark 对话; 之后派活复用同一个对话, 不再发",
-    vars: [NAME, BASE, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("workspaces", "全部绑定工作区的一段 (agent-workspaces, 不带令牌), 没有工作区时为空", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("send", "令牌有 send 权限且不是 Hark 这类时不为空 (回帖)", "send"), v("archive", "Hark 这类有 send 权限时不为空: 每轮回复归档到群", "1"), HARK_GUIDE],
+    vars: [NAME, BASE, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("workspaces", "全部绑定工作区的一段 (agent-workspaces, 不带令牌), 没有工作区时为空", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("send", "令牌有 send 权限且不是 Hark 这类时不为空 (回帖)", "send"), v("archive", "Hark 这类有 send 权限时不为空: 每轮回复归档到群", "1"), KB_GUIDE, HARK_GUIDE],
   },
   {
     id: "agent-init-delta",
     title: "云 Agent 会话: 初始化增量说明",
     group: BOT,
     reader: "初始化提示升版本 (协议 AGENT_INIT_VERSION) 后, 已初始化的会话下一次派活前只补这一段; 升版本时在这里写清变了什么",
-    vars: [NAME, v("from", "会话已知的版本", "1"), v("to", "当前版本", "3"), HARK_GUIDE],
+    vars: [NAME, v("from", "会话已知的版本", "1"), v("to", "当前版本", "4"), KB_GUIDE, HARK_GUIDE],
+  },
+  {
+    id: "agent-kb-guide",
+    title: "云 Agent 会话: 知识库与引用规矩",
+    group: BOT,
+    reader: "能读群的云 Agent (#972, 跟进 #953): 初始化提示, 第 4 版增量说明与经网关代发的接入说明 (桥接) 里带这一段, 教它先 hxaioa ctx kb 再说 \"之前定过\", 一句结论带 [kb:...] 引用, 没命中直说, 越权引用不带内容; 令牌没有 read 权限的不带。改这里就改了所有 Agent 收到的那段",
+    vars: [],
   },
   {
     id: "agent-hark-guide",
