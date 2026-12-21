@@ -37,7 +37,7 @@ private val WALL_SITE_ICON: @Composable (String, Dp, Boolean) -> Unit = { site, 
  * 服务端存的本人信号 (#678), 封面与详情图片经 OkHttp 加载, 网站图标, 内置浏览器与复制; 打开的那条随页面保存, 返回键先关详情。
  */
 @Composable
-fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier = Modifier) {
+fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier = Modifier, send: ((String, ServerFrame.Msg?) -> Boolean)? = null) {
     val context = LocalContext.current
     val marks = remember(group) { FeedSignals.of(context, group) }
     val tags = LocalFeedTags.current
@@ -45,7 +45,19 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
     LaunchedEffect(marks, all) { marks.load(all.map { it.key }) }
     // 文章行 (#896): 作者头像取推送这条的那条消息的发送者, 群里 N 条按本群引用这篇的消息现算
     val bySeq = remember(messages.size, messages.lastOrNull()?.seq) { messages.associateBy { it.seq } }
-    val talk = remember(messages.size, messages.lastOrNull()?.seq, all) { feedTalkCounts(messages, all) }
+    val talkOf = remember(messages.size, messages.lastOrNull()?.seq, all) { feedTalkOf(messages, all) }
+    val talk = remember(talkOf) { talkOf.mapValues { it.value.size } }
+    // 阅读页 群里聊这条 (#896): 列本群引用这篇的消息; 发出去回复推送那条, 一批多篇时第一行带 "> 标题"
+    val onSend = send
+    val talkHost = remember(talkOf, onSend) {
+        object : FeedTalkHost {
+            override fun lines(it: FeedItem) = talkOf[it.key].orEmpty().map { m -> FeedTalkLine(m.id ?: m.seq.toString(), com.hengxin.aioa.ui.chat.Names.of(m), m.text, m.ts) }
+            override fun send(it: FeedItem, text: String): Boolean {
+                val single = all.count { e -> e.seq == it.seq } <= 1
+                return onSend?.invoke(feedTalkOutgoing(it, text, single), bySeq[it.seq]) ?: false
+            }
+        }
+    }
     var open by rememberSaveable(group) { mutableStateOf<String?>(null) }
     val images = remember(context) { KitImageLoader { url -> CaMediaLoader.load(context, url) } }
     val actions = remember(context) { FeedPeekActions(browse = { url -> Browser.open(context, url) }, copy = { url -> clipCopy(context, url, "已复制链接") }, close = { open = null }) }
@@ -54,6 +66,7 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
         LocalKitImages provides images,
         LocalFeedSiteIcon provides WALL_SITE_ICON,
         LocalFeedTalkCount provides { e -> talk[e.key] ?: 0 },
+        LocalFeedTalk provides talkHost.takeIf { onSend != null },
         LocalFeedAuthorFace provides { e, size ->
             bySeq[e.seq]?.let { m -> com.hengxin.aioa.ui.chat.SenderAvatar(m, size) } ?: com.hengxin.aioa.kit.KitAvatar(e.source, size, com.hengxin.aioa.kit.Face.Agent(null))
         },

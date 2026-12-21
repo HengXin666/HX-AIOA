@@ -39,12 +39,15 @@ fun feedItems(messages: List<ServerFrame.Msg>, tags: List<FeedTag> = DEFAULT_TAG
  * 群里聊每篇的条数 (#896, 同 Web talkOf): 引用了推送这篇那条消息 (reply.seq) 且没撤回的;
  * 一批推送不止一条时, 只算第一行是 "> 标题" 的 (聊这篇发出的消息带这一行, 同短讯详情)。
  */
-fun feedTalkCounts(messages: List<ServerFrame.Msg>, all: List<FeedItem>): Map<String, Int> {
+fun feedTalkCounts(messages: List<ServerFrame.Msg>, all: List<FeedItem>): Map<String, Int> = feedTalkOf(messages, all).mapValues { it.value.size }
+
+/** 每篇在群里被聊的消息 (#896 群里聊这条, 同 Web talkOf), 按时间先后; 规则见 feedTalkCounts。 */
+fun feedTalkOf(messages: List<ServerFrame.Msg>, all: List<FeedItem>): Map<String, List<ServerFrame.Msg>> {
     val perSeq = all.groupingBy { it.seq }.eachCount()
     val replies = messages.filter { it.deleted == null && it.reply != null }.groupBy { it.reply!!.seq }
     return all.associate { e ->
         val single = (perSeq[e.seq] ?: 0) <= 1
-        e.key to (replies[e.seq] ?: emptyList()).count { single || it.text.startsWith("$FEED_QUOTE${e.title}") }
+        e.key to (replies[e.seq] ?: emptyList()).filter { single || it.text.startsWith("$FEED_QUOTE${e.title}") }.sortedBy { it.seq }
     }
 }
 

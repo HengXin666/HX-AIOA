@@ -17,6 +17,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
@@ -84,7 +88,7 @@ private fun byline(it: FeedItem): String =
 
 /** 文章频道一条: 整行点开阅读页, 长按出反馈菜单 (同墙上卡)。 */
 @Composable
-fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Point(POINT_FEED_ARTICLE_ROW) {
+fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onTalk: () -> Unit = {}, onOpen: () -> Unit) = Point(POINT_FEED_ARTICLE_ROW) {
     val c = Aioa.colors
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     val grid = androidx.compose.runtime.remember(it.bodyMd) { feedArticleGrid(it) }
@@ -109,7 +113,7 @@ fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Poi
             }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    KText(feedTalkText(LocalFeedTalkCount.current(it)), c.textSecondary, 12)
+                    KText(feedTalkText(LocalFeedTalkCount.current(it)), c.textSecondary, 12, Modifier.pressable(onTalk))
                     KText(if (marks.has(MARK_STAR, it.key)) "已收藏" else "收藏", c.textSecondary, 12, Modifier.pressable { marks.toggle(MARK_STAR, it.key) })
                 }
                 feedReadText(it)?.let { t -> KText(t, c.textSecondary, 12) }
@@ -118,14 +122,17 @@ fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Poi
     }
 }
 
-/** 阅读页正文: 标题 / 作者行 / 封面 / Markdown / 文末动作。群里聊这条与目录进度是下一切片, PR 正文写明。 */
+/** 阅读页正文: 进度线 / 目录 / 标题 / 作者行 / 封面 / Markdown (含 chart 图) / 文末动作 / 群里聊这条 (toTalk 时进来就滚到这一段)。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions, modifier: Modifier = Modifier) = Point(POINT_FEED_READER) {
+fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions, modifier: Modifier = Modifier, toTalk: Boolean = false) = Point(POINT_FEED_READER) {
     val c = Aioa.colors
     val body = LocalFeedArticleBody.current
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     val scroll = rememberScrollState()
+    // 从文章行的 "群里 N 条" 点进来: 量到 群里聊这条 的位置后滚过去一次 (同 Web onTalk)
+    var talkY by androidx.compose.runtime.remember(it.key) { androidx.compose.runtime.mutableIntStateOf(-1) }
+    androidx.compose.runtime.LaunchedEffect(toTalk, talkY) { if (toTalk && talkY >= 0) scroll.animateScrollTo(talkY) }
     val (sections, tops) = rememberFeedToc(it.bodyMd)
     val heads = androidx.compose.runtime.remember(sections) { sections.mapNotNull { s -> s.heading } }
     Column(modifier.fillMaxSize()) {
@@ -153,6 +160,8 @@ fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions
                 Chip(READ_LESS, label == LABEL_NOISE) { marks.toggleLabel(LABEL_NOISE, it.key) }
                 Chip("关闭", false) { actions.close() }
             }
+            Hairline(Modifier.padding(vertical = 20.dp))
+            FeedTalkSection(it, Modifier.onGloballyPositioned { lc -> talkY = lc.positionInParent().y.toInt() })
         }
     }
 }
