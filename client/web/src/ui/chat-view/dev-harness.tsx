@@ -1,4 +1,4 @@
-import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, registerNoticeText, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, quotaLowText, quotaStuckText, quotaSwitchText, quotaTaskLine, registerNoticeText, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
@@ -112,6 +112,11 @@ if (TOPICS) MESSAGES.push(...(TOPICS.messages as typeof MESSAGES));
 if (Q.has("register")) {
   const writer = { id: "ctx:ctx_writer", name: "写手", type: "ctx", kind: "cloud-user" };
   MESSAGES.push(ev(me, "@小明的助手 写文档那块交给一个新的云 Agent, 你帮它接进来", 1.2, { mentions: [MOCK_BOTS[0]!.id] }), ev(writer, registerNoticeText("写手", MOCK_BOTS[0]!.name, { project: "HX-AIOA", purpose: "写代码", account: "主账号" }), 0.8));
+}
+// 额度预警与同组切换 (#894): &quota 群里三种系统提示行 (切点 agent.quota.low / agent.quota.switch 的 core 文案), 同撤回那行居中灰字
+if (Q.has("quota")) {
+  const line = (text: string, at: number) => ev(src("system:quota", "额度提醒"), text, at, { data: { title: text, severity: "normal", systemLine: true } });
+  MESSAGES.push(line(quotaLowText("小明的助手", "今日额度", 92), 1.5), line(quotaSwitchText("小明的助手", "写手"), 1), line(quotaStuckText("写手", quotaTaskLine("@写手 跑一遍单测")), 0.5));
 }
 if (TOPIC === 2) setRailTab("topics");
 if (TOPIC === 4) {

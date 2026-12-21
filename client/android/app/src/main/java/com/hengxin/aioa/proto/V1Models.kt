@@ -96,6 +96,8 @@ data class Envelope(
     // 议题 (#833): 信封上的 topic (发进议题的消息) 与议题卡的 data.topic 原文, 由 ui/chat/TopicModel.kt 解
     val topic: Long? = null,
     val topicData: String? = null,
+    // 系统提示行 data.systemLine (#894 额度预警与同组切换): 画成居中小字, 同撤回那行
+    val systemLine: Boolean = false,
 )
 
 /** 消息附件: 字节在服务端 R2, 消息里只有引用。 */

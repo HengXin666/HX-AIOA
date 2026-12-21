@@ -77,6 +77,8 @@ export const MessageItem = memo(function MessageItem({ m, mine, role, owner, act
     return <p className="text-center text-xs text-muted-foreground">{m.deleted.mode === "recall" ? `${mine ? "你" : m.source.name}撤回了一条消息` : "消息已删除"}</p>;
   }
   const d = m.kind === "event" ? m.data : undefined;
+  // 系统提示行 (#894 额度预警与同组切换): 同撤回那行, 居中灰字, 不画头像与气泡
+  if (d?.systemLine) return <p className="text-center text-xs text-muted-foreground">{d.title}</p>;
   const html = d?.html ?? (m.kind === "report" ? m.data.html : undefined);
   const hit = !mine && mentionsMe(m);
   const can = msgPerms({ seq: m.seq, ts: m.ts, mine, hasFile: Boolean(d?.file), role, accountOwner: owner, now: Date.now() });

@@ -4,6 +4,7 @@ import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
+import { quotaSeen } from "./quota-watch";
 import { CID_DEDUPE_MS, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
@@ -109,6 +110,7 @@ export const agentsCore =
           const accounts = [...new Set(r.rows.flatMap((a) => (a.accountId ? [a.accountId] : [])))];
           const map = await quotaMap(svc, gw.id, accounts).catch((e: unknown) => (errors.push({ gateway: gw.id, error: `额度取不到: ${errText(e)}` }), new Map<string, CloudQuotaAccount>()));
           for (const a of r.rows) withQuota(a, a.accountId ? map.get(a.accountId) : undefined);
+          void quotaSeen(core, grant.uid, gw.id, [...map.values()]).catch(() => undefined);
           return r.rows;
         } catch (e) {
           errors.push({ gateway: gw.id, error: errText(e) });

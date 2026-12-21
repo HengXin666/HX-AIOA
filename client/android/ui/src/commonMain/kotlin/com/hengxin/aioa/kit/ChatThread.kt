@@ -232,12 +232,17 @@ private fun PickRow(picked: Boolean?, onPick: () -> Unit, body: @Composable () -
 }
 
 private const val NOTICE_SP = 12
+private const val NOTICE_LINES = 3
 private const val HEADER_SP = 16
 
 /** 系统提示行 (撤回...): 与时间分隔同一种胶囊 (liuli.css .gray-tip-message__inner.babble), 居中。 */
 @Composable
 private fun NoticeLine(text: String) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { Babble(text, NOTICE_SP) }
+    // 系统行可能较长 (额度切换, #894): 换行显示, 不截掉 "交接包已保存" 这类结尾; 多行时圆角块而不是胶囊
+    val c = Aioa.colors
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 24.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(c.surfaceHigh).padding(horizontal = 8.dp, vertical = 2.dp)) { Text(text, c.textSecondary, NOTICE_SP, maxLines = NOTICE_LINES) }
+    }
 }
 
 /** 正在输入的去抖: 持续 300ms 才显示, 显示后至少留 1000ms; 那人的消息一到立刻换掉。 */

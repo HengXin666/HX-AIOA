@@ -400,7 +400,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
                 if (bridge.hidden.has(m.seq)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;
                 const prev = rows[i - 1]?.m;
                 // 同一发送者 5 分钟内连发只在第一条画头像与名字; 回合卡与议题卡总画
-                const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined, card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
+                const head = startsRun(prev && { sender: prev.source.id, ts: prev.ts, broken: prev.deleted !== undefined || (prev.kind === "event" && !!prev.data.systemLine), card: isTurnCard(prev) }, { sender: m.source.id, ts: m.ts, card: isTurnCard(m) });
                 const made = bySrc.get(m.seq);
                 const foldLast = foldOwner.get(m.seq);
                 if (foldLast !== undefined && !unfold.has(foldLast)) return m.seq === jump.line ? <UnreadLine key={m.id} /> : null;

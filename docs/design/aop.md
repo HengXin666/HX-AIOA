@@ -289,6 +289,7 @@ type AgentKind = CoreAgentKind | PluginAgentKind;
 | `sched.alarm` | (闹钟名) → 处理 | 否 | `timer-jobs.ts` `runTimer` 的分派: 兜底, 聚合, 确认超时, 迁移, 插件闹钟 (H19) | P3 |
 | `cloud-agent.forbidden.retry` | (颁发人, 网关, 账号, 第几次换, 上游原话) → 换 IP 重试与否 | 否 | `cloud-agent/rotate.ts` `rotateCore` (#861, 表见 `docs/design/workspace-mapping.md` 切点段) | #861 |
 | `ctx.dispatch.agents` `ctx.dispatch.send` `ctx.dispatch.reply` `ctx.dispatch.patch` | (外接令牌, 请求) → 可调度的网关 Agent (带分组, 额度, 按分组 / 额度满过滤, #877) / 发出的 messageId / 回复 / 改名移组后的 Agent | 否 | `ctx/dispatch.ts` 的 core (#861 #877, 表见 `docs/design/workspace-mapping.md` 切点段) | #861 |
+| `agent.quota.low` `agent.quota.switch` | (外接令牌, 群, 用得最多的一项, 已用百分比, 预警线) → 群里那一行或静默 / (用完的令牌, 群, 原因 (读数到 100% 或回合失败的上游原话), 卡点, 同组同群候选与剩余百分比) → 接手的令牌 id, 那一行, 或静默 | 否 | `ctx/quota-watch.ts` 的 `lowCore` / `switchCore` (#894, 文案与选人在协议 `agent-quota.ts`) | #894 |
 | `ingest.adapt` | (来源 id, 请求) → 事件 | 否 | `adapters/index.ts` `runAdapter`, `hooks.ts` `isHookAdapter` (H20); 插件加适配器 = 认领自己来源 id 的 `around` | P3 |
 
 推送只有一条路:

@@ -68,6 +68,8 @@ sealed interface ServerFrame {
         // 来源自带的图形与来源类型 (#859): 系统发送者与 Webhook 的头像图形 (proto/SenderLook)
         val srcIcon: String? = null,
         val srcType: String? = null,
+        // 系统提示行 (#894): 群里居中小字一行, 不画头像与气泡
+        val systemLine: Boolean = false,
     ) : ServerFrame
     data class Sent(val cid: String, val seq: Long, val ts: Long) : ServerFrame
     data class Err(val code: String, val text: String, val aid: String? = null) : ServerFrame

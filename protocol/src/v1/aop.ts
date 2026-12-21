@@ -171,6 +171,25 @@ export const AOP_POINTS = {
     core: "core:prompt-agent-handoff (server/src/ctx/register.ts)",
     issue: "#877",
   },
+  // 云 Agent 额度预警与同组切换 (#894): 越过预警线时群里那一行 (每次越线一次); 用完时切给谁与那一行; core: 在 server/src/ctx/quota-watch.ts
+  "agent.quota.low": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), meter: ctx("CloudQuotaMeter"), percent: ctx("number"), threshold: ctx("number") },
+    output: { text: scalar("string?"), skip: scalar("boolean?") },
+    core: "core:quota-low-line (server/src/ctx/quota-watch.ts, 协议 quotaLowText)",
+    issue: "#894",
+  },
+  "agent.quota.switch": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), cause: ctx("QuotaCause"), task: ctx("string"), candidates: list("QuotaCandidate[]") },
+    output: { to: scalar("string?"), text: scalar("string?"), skip: scalar("boolean?") },
+    core: "core:pick-most-left-in-group (server/src/ctx/quota-watch.ts, 协议 quotaPick / quotaSwitchText / quotaStuckText)",
+    issue: "#894",
+  },
 } as const satisfies Record<string, AopPointDef>;
 export type AopPointId = keyof typeof AOP_POINTS;
 export const AOP_POINT_IDS = Object.keys(AOP_POINTS) as AopPointId[];
