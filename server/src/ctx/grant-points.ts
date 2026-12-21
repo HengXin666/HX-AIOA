@@ -134,6 +134,8 @@ export type GrantPoints = {
   "ctx.dispatch.reply": { in: { grant: CtxGrant; messageId: string }; out: CtxDispatchReply };
   "ctx.dispatch.bridge": { in: { grant: CtxGrant; req: CtxDispatchBridgeReq }; out: CtxDispatchBridged };
   "ctx.dispatch.place": { in: { grant: CtxGrant; gateway: string; agentId: string; name: string }; out: CtxAgentPlaced };
+  // 桥接令牌释放后把 Agent 移回 未使用/<平台>/空闲 (#906); null 是不用移 (不是桥接, 还有别的有效桥接, 已被人手移出 AIOA使用中)
+  "ctx.dispatch.unplace": { in: { grant: CtxGrant }; out: CtxAgentPlaced | null };
   // 改网关 Agent 的名字与分组 (#877): core 经网关工作区元数据接口改, 只碰颁发人自己的网关
   "ctx.dispatch.patch": { in: { grant: CtxGrant; gateway: string; agentId: string; patch: CtxAgentPatchReq }; out: CtxGatewayAgent };
   // 自助接入与交接包 (#877, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/register.ts)
@@ -226,12 +228,17 @@ export const grantScope = (core: Core, x: In<typeof SCOPE>) =>
 export const issueGrant = (core: Core, input: In<typeof ISSUE>) => run(core, ISSUE, input, async (x) => core.ctx.store.add(x.uid, x.req, x.minted, x.now));
 
 /** 吊销的唯一入口 (令牌页, Agent 自己结束, 每天清理, 群信息工作区段): core: 删外接令牌并放掉它的监听。 */
-export const revokeGrant = (core: Core, grant: CtxGrant, cause: GrantCause) =>
-  run(core, REVOKE, { grant, cause }, async (x) => {
+export async function revokeGrant(core: Core, grant: CtxGrant, cause: GrantCause) {
+  const out = await run(core, REVOKE, { grant, cause }, async (x) => {
     const revoked = core.ctx.store.revoke(x.grant.uid, x.grant.id);
     if (revoked) core.ctx.revoked(x.grant.id);
     return { revoked };
   });
+  // 释放回未使用 (#906): 尽力而为, 不挡吊销; 颁发失败收回 (workspace) 不算释放。动态导入免得与 dispatch.ts 互相引用
+  if (out.revoked && cause !== "workspace" && grant.target)
+    await run(core, "ctx.dispatch.unplace", { grant }, async (y) => (await import("./dispatch")).unplaceCore(core)(y)).catch(() => null);
+  return out;
+}
 
 /** 每天清理: 过期的逐把走吊销切点 (关联的一起清), 再清已不在的令牌的触发记录; 返回删了几把。 */
 export async function pruneGrants(core: Core, now = Date.now()): Promise<number> {
@@ -369,7 +376,7 @@ export const workspacesFor = async (core: Core, x: { grant?: CtxGrant; channel?:
 /** 网关被拒后要不要换 IP 重试 (#861): core 由云 Agent 插件给 (换这个账号的代理, 最多 CLOUD_AGENT_ROTATE_MAX 次), 插件可收紧, 改次数或换做法。 */
 export const forbiddenRetry = (core: Core, x: In<typeof RETRY>, inner: (y: In<typeof RETRY>) => Promise<Out<typeof RETRY>>) => run(core, RETRY, x, inner);
 
-export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch" | "ctx.dispatch.bridge" | "ctx.dispatch.place";
+export type DispatchPoint = "ctx.dispatch.agents" | "ctx.dispatch.send" | "ctx.dispatch.reply" | "ctx.dispatch.patch" | "ctx.dispatch.bridge" | "ctx.dispatch.place" | "ctx.dispatch.unplace";
 /** 调度网关 Agent (#861): core 见 ctx/dispatch.ts, 插件可收紧, 换说法或接到自己的通道。 */
 export const dispatchPoint = <P extends DispatchPoint>(core: Core, point: P, x: In<P>, inner: (y: In<P>) => Promise<Out<P>>) => run(core, point, x, inner);
 
