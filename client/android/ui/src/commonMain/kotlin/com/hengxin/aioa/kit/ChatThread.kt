@@ -73,6 +73,7 @@ private const val TYPING_HOLD_MS = 1000L
 // 6 x 52dp + 边距, 在 360dp 宽的手机上仍放得下一行; 多于 6 项折成两行
 private val MENU_ITEM_W = 52.dp
 private const val MENU_ROW = 6
+private val MENU_PAD = 6.dp
 
 /** 桥接线程里一行的左缩进 (#861, 同 Web data-thread-block 的 ml-3.5 + pl-3): 竖线画在缩进里, 约在根头像的中线。 */
 val CHAT_THREAD_INDENT = 30.dp
@@ -255,7 +256,7 @@ private fun rememberTyping(typing: Who?, newest: ChatMsg?): Who? {
 
 /**
  * 长按菜单: 被长按的气泡微微抬起 (不压暗其余画面: 压暗只能盖住线程区, 标题栏和输入栏会露出一道分界);
- * 一条玻璃工具条悬浮在气泡上方 (放不下就到下方), 一行图标加小字, 不带三角。
+ * 一条玻璃工具条悬浮在气泡上方 (放不下就到下方, 都放不下压进可见区, 见 messageMenuPlace, #888), 一行图标加小字, 不带三角; 窄屏一行少放几项。
  * 点空白处或开始滚动即关闭。
  */
 @Composable
@@ -274,9 +275,12 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
     }
     val margin = with(d) { 10.dp.toPx() }
     val gap = with(d) { 10.dp.toPx() }
-    val above = anchor.top - size.height - gap >= margin
-    val x = (anchor.center.x - size.width / 2f).coerceIn(margin, (host.width - size.width - margin).coerceAtLeast(margin))
-    val y = if (above) anchor.top - size.height - gap else anchor.bottom + gap
+    val pad = with(d) { MENU_PAD.toPx() }
+    val cols = messageMenuCols(host.width.toFloat(), with(d) { MENU_ITEM_W.toPx() }, pad, margin, MENU_ROW)
+    val place = messageMenuPlace(anchor, host, size, margin, gap)
+    val above = place.above
+    val x = place.x
+    val y = place.y
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismiss() } }) {
         val shape = RoundedCornerShape(Liuli.radius)
         Column(
@@ -288,9 +292,9 @@ private fun MessageMenu(anchor: Rect, host: IntSize, actions: List<ChatAction>, 
                     translationY = (1f - grow.value) * (if (above) 8.dp.toPx() else -8.dp.toPx())
                     transformOrigin = TransformOrigin(.5f, if (above) 1f else 0f)
                 }
-                .liuliShadow(shape, float = true).liuli(shape).padding(horizontal = 6.dp, vertical = 6.dp),
+                .liuliShadow(shape, float = true).liuli(shape).padding(horizontal = MENU_PAD, vertical = MENU_PAD),
         ) {
-            actions.chunked(MENU_ROW).forEach { row ->
+            actions.chunked(cols).forEach { row ->
                 Row {
                     row.forEach { a ->
                         val tone = if (a.danger) c.danger else c.text
