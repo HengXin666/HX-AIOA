@@ -47,11 +47,13 @@ private const val GROUPS = "groups"
 private const val PROJECTS = "projects"
 
 // CaGateway 在 app/src/pages 的 CaGatewaysView.kt (#630)
-data class CaGroup(val id: String, val name: String, val collapsed: Boolean)
+// parentId 空是一级; order 同级排序 (#906 分组树)
+data class CaGroup(val id: String, val name: String, val collapsed: Boolean, val parentId: String? = null, val order: Int = 0)
 data class CaAccount(
     val id: String, val email: String, val name: String, val status: String, val groupId: String,
     val pinned: Boolean = false, val lastActivityAt: Long = 0, val botId: String? = null,
     val sessionId: String? = null, val sessionTitle: String? = null, val busy: Boolean = false, val activity: String? = null,
+    val platform: String? = null,
 ) {
     /** 列表与标题用的主名: 名字优先 (改名立刻看得到), 邮箱放副行。 */
     val label get() = name.ifEmpty { email.ifEmpty { id } }
@@ -117,12 +119,12 @@ private fun parseGateway(o: JSONObject): CaGateway {
 }
 
 internal fun parseAccounts(b: JSONObject): CaAccountList = CaAccountList(
-    b.optJSONArray(GROUPS).map { CaGroup(it.optString(K_ID), it.optString(K_NAME), it.optBoolean("collapsed")) },
+    b.optJSONArray(GROUPS).map { CaGroup(it.optString(K_ID), it.optString(K_NAME), it.optBoolean("collapsed"), it.s("parentId"), it.optInt("order")) },
     b.optJSONArray(ACCOUNTS).map {
         CaAccount(
             it.optString(K_ID), it.optString("email"), it.optString(K_NAME), it.optString("status"), it.optString("groupId"),
             it.optBoolean("pinned"), it.optLong("lastActivityAt"), it.s("botId"), it.s("sessionId"), it.s(K_SESSION_TITLE),
-            it.optBoolean("busy"), it.s("activity"),
+            it.optBoolean("busy"), it.s("activity"), it.s("platform"),
         )
     },
 )
@@ -221,8 +223,12 @@ internal class CloudAgentApi(private val context: Context) {
         call(POST, acc(id, accountId, "watch"), JSONObject().apply { projectId?.let { put(K_PROJECT, it) } })
     }
     suspend fun runs(id: String) = parseRuns(call(GET, gw(id, "runs")))
-    suspend fun addGroup(id: String, name: String) {
-        call(POST, gw(id, GROUPS), JSONObject().put(K_NAME, name))
+    suspend fun addGroup(id: String, name: String, parentId: String? = null) {
+        call(POST, gw(id, GROUPS), JSONObject().put(K_NAME, name).apply { parentId?.let { put("parentId", it) } })
+    }
+    /** 移动分组 (#906): parentId 为 null 移到一级; 防环与限三级由服务端判。 */
+    suspend fun moveGroup(id: String, groupId: String, parentId: String?) {
+        call(PATCH, gw(id, GROUPS, groupId), JSONObject().put("parentId", parentId ?: JSONObject.NULL))
     }
     suspend fun renameGroup(id: String, groupId: String, name: String) {
         call(PATCH, gw(id, GROUPS, groupId), JSONObject().put(K_NAME, name))

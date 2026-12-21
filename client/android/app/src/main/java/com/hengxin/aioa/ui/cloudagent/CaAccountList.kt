@@ -47,6 +47,7 @@ import com.hengxin.aioa.kit.Text
 import com.hengxin.aioa.kit.pressable
 
 // 账号列表 (#187, 对照 Web AccountList.tsx): 搜索, 分组 (数量与工作中, 折叠存本机并写回云端), 每行头像, 名字为主邮箱为辅, 实时动态或会话标题, 额度条与刷新提示。
+// #906 分组是三级树 (一级 AIOA使用中 / 本地使用中 / 未使用), 子分组缩进一级, 组头计数是子孙账号数, 账号行带平台徽标。
 // 手机上没有悬停菜单: 长按行出账号菜单, 长按分组标题出分组菜单; 菜单里的改名在这一行就地改 (CaRename)
 private const val LOW_PCT = 20
 private const val ROW_AVATAR = 40
@@ -85,30 +86,53 @@ internal fun AccountGroups(
     val shut = remember(gw) { mutableStateMapOf<String, Boolean>().apply { putAll(shutFromJson(prefs.getString(shutKey(gw), null))) } }
     if (s.list.accounts.isEmpty()) return Text("这条接入下还没有账号", c.textSecondary, 13)
     val q = query.trim()
+    val ctx = TreeCtx(s, q, rename, onPick, onMenu, onGroupMenu, isClosed = { g -> q.isEmpty() && (shut[g.id] ?: g.collapsed) }) { g, closed ->
+        shut[g.id] = closed
+        prefs.edit().putString(shutKey(gw), shutToJson(shut.toMap())).apply()
+        onCollapse(g, closed)
+    }
+    // #906 按 parentId 画三级树 (与 Web / CLI 同口径); 扁平分组时就是原来的一层
+    groupKids(s.list.groups, null).forEach { g -> key(g.id) { GroupBranch(g, 0, ctx) } }
+}
+
+/** 画树要的, 一次往下传。 */
+private class TreeCtx(
+    val s: CaListState, val q: String, val rename: CaRename?, val onPick: (CaAccount) -> Unit, val onMenu: (CaAccount) -> Unit,
+    val onGroupMenu: (CaGroup) -> Unit, val isClosed: (CaGroup) -> Boolean, val toggle: (CaGroup, Boolean) -> Unit,
+)
+
+private val TREE_INDENT = 14.dp
+
+/** 一个分组: 组头 (计数是子孙里的账号), 子分组缩进一级, 再列直属账号。 */
+@Composable
+private fun GroupBranch(g: CaGroup, depth: Int, t: TreeCtx) {
+    val c = Aioa.colors
+    val list = t.s.list
+    val own = groupSubtree(list.groups, g.id)
+    val all = list.accounts.filter { it.groupId in own }
+    val hits = all.filter { matches(it, t.q) }
+    val rows = rowsOf(list, g.id).filter { matches(it, t.q) }
+    val kids = groupKids(list.groups, g.id)
     // 循环体里不能 return@forEach 再接 composable lambda: 只重组本函数 (点分组头) 时槽表错位而崩溃 (#444), 跳过一律用 if, 每组按 id 记
-    s.list.groups.forEach { g ->
-        val all = rowsOf(s.list, g.id)
-        val rows = all.filter { matches(it, q) }
-        val hidden = (all.isEmpty() && g.id == UNGROUPED) || (q.isNotEmpty() && rows.isEmpty())
-        if (!hidden) key(g.id) {
-            val closed = q.isEmpty() && (shut[g.id] ?: g.collapsed)
-            val busy = rows.count { isWorking(it, s.live[it.id], s.runs) }
-            val rg = rename?.takeIf { it.editing == groupKey(g) }
-            if (rg != null) KitInlineEdit(g.name, { v -> rg.group(g, v) }, Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                editing = true, onEditingChange = { if (!it) rg.end() }, label = "分组名称")
-            else GroupHeader(g, all.size, busy, closed, onToggle = {
-                shut[g.id] = !closed
-                prefs.edit().putString(shutKey(gw), shutToJson(shut.toMap())).apply()
-                onCollapse(g, !closed)
-            }, onMenu = { if (g.id != UNGROUPED) onGroupMenu(g) })
-            if (!closed) ListGroup {
+    val hidden = (all.isEmpty() && g.id == UNGROUPED) || (t.q.isNotEmpty() && hits.isEmpty())
+    if (!hidden) Column(Modifier.fillMaxWidth().padding(start = if (depth > 0) TREE_INDENT else 0.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val closed = t.isClosed(g)
+        val busy = hits.count { isWorking(it, t.s.live[it.id], t.s.runs) }
+        val rg = t.rename?.takeIf { it.editing == groupKey(g) }
+        if (rg != null) KitInlineEdit(g.name, { v -> rg.group(g, v) }, Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            editing = true, onEditingChange = { if (!it) rg.end() }, label = "分组名称")
+        else GroupHeader(g, all.size, busy, closed, root = depth == 0 && isTree(list.groups), onToggle = { t.toggle(g, !closed) },
+            onMenu = { if (g.id != UNGROUPED) t.onGroupMenu(g) })
+        if (!closed) {
+            kids.forEach { k -> key(k.id) { GroupBranch(k, depth + 1, t) } }
+            if (rows.isNotEmpty() || kids.isEmpty()) ListGroup {
                 if (rows.isEmpty()) Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp))
                 rows.forEach { a ->
                     key(a.id) {
-                        val ra = rename?.takeIf { it.editing == accountKey(a) }
+                        val ra = t.rename?.takeIf { it.editing == accountKey(a) }
                         if (ra != null) KitInlineEdit(a.name, { v -> ra.account(a, v) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                             editing = true, onEditingChange = { if (!it) ra.end() }, label = "账号名称", placeholder = a.label)
-                        else AccountRow(a, s, onPick, onMenu)
+                        else AccountRow(a, t.s, t.onPick, t.onMenu)
                     }
                 }
             }
@@ -118,7 +142,7 @@ internal fun AccountGroups(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
+private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, root: Boolean, onToggle: () -> Unit, onMenu: () -> Unit) {
     val c = Aioa.colors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(AioaShape.tag)).combinedClickable(onLongClick = onMenu, onClick = onToggle).padding(horizontal = 4.dp, vertical = 6.dp),
@@ -126,7 +150,8 @@ private fun GroupHeader(g: CaGroup, count: Int, busy: Int, closed: Boolean, onTo
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(if (closed) "chevron-right" else "chevron-down", c.textSecondary, 14.dp)
-        Text(g.name, c.textSecondary, 13, Modifier.weight(1f, fill = false), weight = FontWeight.Medium)
+        // 一级三类用正文色加粗, 下级用次级色 (一眼分出归属)
+        Text(g.name, if (root) c.text else c.textSecondary, 13, Modifier.weight(1f, fill = false), weight = if (root) FontWeight.SemiBold else FontWeight.Medium)
         SoftTag("$count", c.textSecondary)
         if (busy > 0) SoftTag("$busy 工作中", c.accent)
     }
@@ -147,6 +172,7 @@ private fun AccountRow(a: CaAccount, s: CaListState, onPick: (CaAccount) -> Unit
     val idle = listOfNotNull(session, a.email.takeIf { it.isNotEmpty() && it != a.label }).joinToString(" · ").ifEmpty { if (a.status == "offline") "离线" else "空闲" }
     val tags = buildList {
         if (a.pinned) add(KitTag("置顶"))
+        a.platform?.let { add(KitTag(it, KitTone.Muted)) }
         if (q != null && q.remaining < LOW_PCT) add(KitTag(if (q.band == QuotaBand.Unavailable) "不可用" else "${q.remaining}%", if (q.band == QuotaBand.Unavailable) KitTone.Muted else KitTone.Danger))
         if (qErr) add(KitTag("额度出错", KitTone.Danger))
     }
