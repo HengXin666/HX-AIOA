@@ -57,6 +57,17 @@ val LocalFeedTalkCount = staticCompositionLocalOf<(FeedItem) -> Int> { { 0 } }
 
 private val AUTHOR_FACE = 20.dp
 
+// 三图排法 (#896, 同 Web ArticleList media): 正文里有三张以上 https 图时标题摘要下方一排三图, 不再出右侧封面
+private const val GRID_MIN = 3
+private val GRID_H = 76.dp
+private val IMG_RE = Regex("""!\[[^\]]*\]\(\s*<?(https:[^)\s>]+)""")
+
+/** 正文里的 https 图片, 按出现顺序 (同 Web articleImages)。 */
+fun feedArticleImages(md: String?): List<String> = md?.let { IMG_RE.findAll(it).map { m -> m.groupValues[1] }.toList() } ?: emptyList()
+
+/** 文章行下方三图: 正文图够三张才给前三张, 否则空 (走右侧封面)。 */
+fun feedArticleGrid(it: FeedItem): List<String> = feedArticleImages(it.bodyMd).let { imgs -> if (imgs.size >= GRID_MIN) imgs.take(GRID_MIN) else emptyList() }
+
 /** "群里 N 条" (同 Web StatActions 的 群里 + 单位 条)。 */
 fun feedTalkText(n: Int): String = "群里 $n 条"
 
@@ -72,6 +83,7 @@ private fun byline(it: FeedItem): String =
 fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Point(POINT_FEED_ARTICLE_ROW) {
     val c = Aioa.colors
     @Suppress("UNUSED_VARIABLE") val v = marks.version
+    val grid = androidx.compose.runtime.remember(it.bodyMd) { feedArticleGrid(it) }
     FeedMenuBox(marks, it) { menu ->
         Column(Modifier.fillMaxWidth().pressable(onOpen, menu).padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -84,9 +96,12 @@ fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Poi
                     Paragraph(it.title, c.text, 17, maxLines = 2)
                     it.summary?.let { s -> Paragraph(s, c.textSecondary, 14, maxLines = 3, modifier = Modifier.padding(top = 6.dp)) }
                 }
-                it.cover?.let { cv ->
+                if (grid.isEmpty()) it.cover?.let { cv ->
                     Box(Modifier.width(THUMB_W).height(THUMB_H)) { KitCoverImage(cv.url, cv.alt) {} }
                 }
+            }
+            if (grid.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                grid.forEach { url -> Box(Modifier.weight(1f).height(GRID_H)) { KitCoverImage(url, null) {} } }
             }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -55,7 +55,7 @@ class FeedPeekActions(val browse: (String) -> Unit, val copy: (String) -> Unit, 
 /** [focus] 是从卡片上某个链接点进来时那条链接, 主按钮就打开它。只有点 "打开链接" 或某个链接才进浏览器。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FeedPeekBody(it: FeedItem, marks: FeedMarkStore, focus: Pair<String, String>?, actions: FeedPeekActions, modifier: Modifier = Modifier, now: () -> Long = System::currentTimeMillis) {
+fun FeedPeekBody(it: FeedItem, marks: FeedMarkStore, focus: Pair<String, String>?, actions: FeedPeekActions, modifier: Modifier = Modifier, now: () -> Long = System::currentTimeMillis, long: FeedItem? = null, onLong: (FeedItem) -> Unit = {}) {
     val c = Aioa.colors
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     val st = marks.status(it)
@@ -93,6 +93,8 @@ fun FeedPeekBody(it: FeedItem, marks: FeedMarkStore, focus: Pair<String, String>
                     }
                 }
                 FeedDeepSection(it, go, now)
+                // 同一件事的长文 (#896 more, 同 Web FeedDetail): 一行 "长文: 标题", 点了进阅读页; 找不到这篇 (还没推到) 不出
+                long?.let { a -> FeedLongRow(a) { onLong(a) } }
                 FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     FeedMetas(it, pushedToo = true)
                 }
@@ -158,6 +160,21 @@ private fun LinkRow(label: String, url: String, onClick: () -> Unit) {
     val host = remember(url) { uriOf(url)?.host ?: url }
     KitRow(label, status = host, lead = { GlassGlyph("link", c.accent) }, end = { MetaChevron() }, onClick = onClick)
 }
+
+/** "长文: 标题" 一行 (同 Web: 灰色前缀 + 强调色标题), 整行可点。 */
+@Composable
+private fun FeedLongRow(a: FeedItem, onClick: () -> Unit) {
+    val c = Aioa.colors
+    Row(Modifier.padding(top = 12.dp).fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        KText(FEED_LONG_PREFIX, c.textSecondary, 15)
+        KText(a.title, c.accent, 15, Modifier.weight(1f, fill = false), maxLines = 2)
+    }
+}
+
+const val FEED_LONG_PREFIX = "长文: "
+
+/** 短讯的 more 指向的那篇文章 (#896): 只认本群已有且是文章形态的。 */
+fun feedLongOf(it: FeedItem, all: List<FeedItem>): FeedItem? = it.more?.let { id -> all.firstOrNull { a -> a.key == id && a.isArticle } }
 
 @Composable
 private fun SquareButton(icon: String, tint: Color, onClick: () -> Unit) {
