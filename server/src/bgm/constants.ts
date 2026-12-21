@@ -1,0 +1,18 @@
+export const API = "https://api.bgm.tv";
+export const OAUTH_AUTHORIZE = "https://bgm.tv/oauth/authorize";
+// 换令牌在主域 (不在 api 子域), 清单因此要放行 bgm.tv
+export const OAUTH_TOKEN = "https://bgm.tv/oauth/access_token";
+export const COVER_HOST = "lain.bgm.tv";
+// bgm 要求带能找到作者的 User-Agent
+export const USER_AGENT = "HengXin666/HX-AIOA (https://github.com/HengXin666/HX-AIOA)";
+// 只做动画
+export const SUBJECT_ANIME = 2;
+export const MIN = 60_000;
+export const TTL = { calendar: 360 * MIN, search: 30 * MIN, collections: 5 * MIN } as const;
+export const STATE_TTL = 10 * MIN;
+export const PAGE_MAX = 30;
+export const QUERY_MAX = 64;
+// 到期前 1 天就续, 免得打开页面时撞上过期
+export const REFRESH_AHEAD = 24 * 60 * MIN;
+export const VIA_OAUTH = "oauth";
+export const VIA_PAT = "pat";

@@ -1,0 +1,41 @@
+// bgm.tv 番剧记录 (#910): OAuth 授权为主, PAT 兜底; 第一版只读动画 (每日放送, 搜索, 我的收藏)
+export const BGM_PLUGIN = "hengxin666.bgm";
+
+export const PATH_BGM_STATUS = "/api/v1/bgm/status";
+// 授权: start 发一次性 state 并给出跳转地址; bgm 跳回客户端回调页后, 客户端把 code 与 state 交给 callback
+export const PATH_BGM_OAUTH_START = "/api/v1/bgm/oauth/start";
+export const PATH_BGM_OAUTH_CALLBACK = "/api/v1/bgm/oauth/callback";
+// PAT 兜底: PUT 写入 (服务端先验证), DELETE 断开 (OAuth 与 PAT 都清)
+export const PATH_BGM_TOKEN = "/api/v1/bgm/token";
+export const PATH_BGM_CALENDAR = "/api/v1/bgm/calendar";
+export const PATH_BGM_SEARCH = "/api/v1/bgm/search";
+export const PATH_BGM_COLLECTIONS = "/api/v1/bgm/collections";
+
+export const BGM_CODE_UNAVAILABLE = "bgm_unavailable";
+export const BGM_CODE_UNLINKED = "bgm_unlinked";
+export const BGM_CODE_OAUTH_OFF = "bgm_oauth_off";
+export const BGM_CODE_BAD_STATE = "bgm_bad_state";
+export const BGM_CODE_BAD_TOKEN = "bgm_bad_token";
+
+/** 连接状态: 永不带令牌本身, 界面只能显示 "已连接 (方式, 用户名, 到期)"。 */
+export type BgmStatus = {
+  linked: boolean;
+  via?: "oauth" | "pat";
+  user?: string;
+  expiresAt?: number;
+  /** 服务端配了 OAuth 应用, 界面才给 "跳转授权" 按钮, 否则只给 PAT 输入。 */
+  oauth: boolean;
+};
+
+/** 条目 (只动画); cover 只会是 lain.bgm.tv 的 https 地址。 */
+export type BgmSubject = { id: number; name: string; nameCn: string; cover?: string; date?: string; score?: number };
+/** 每日放送的一天: weekday 1 周一 .. 7 周日。 */
+export type BgmDay = { weekday: number; items: BgmSubject[] };
+/** 收藏类型: 1 想看, 2 看过, 3 在看, 4 搁置, 5 抛弃。 */
+export const BGM_COLLECTION_TYPES = [1, 2, 3, 4, 5] as const;
+export type BgmCollectionType = (typeof BGM_COLLECTION_TYPES)[number];
+export type BgmCollection = { subject: BgmSubject; type: BgmCollectionType; ep: number; rate: number; updatedAt: string };
+export type BgmPage<T> = { total: number; items: T[] };
+
+/** 只读接口统一回包: at 是数据取自 bgm 的时间; stale 为 true 表示 bgm 这次没取到, 给的是旧数据, error 说明原因。 */
+export type BgmReply<T> = { data: T; at: number; stale?: true; error?: string };

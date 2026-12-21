@@ -1,0 +1,129 @@
+import { BGM_CODE_BAD_STATE, BGM_CODE_BAD_TOKEN, BGM_CODE_OAUTH_OFF, BGM_CODE_UNAVAILABLE, BGM_CODE_UNLINKED, type BgmReply, type BgmStatus } from "@hx-aioa/protocol";
+import { seal, unseal } from "../gh/crypto";
+import { ApiFail } from "../http";
+import { BgmClient, BgmError, type OAuthApp } from "./client";
+import { OAUTH_AUTHORIZE, REFRESH_AHEAD, STATE_TTL, TTL, VIA_OAUTH, VIA_PAT } from "./constants";
+import type { BgmStore, Link } from "./store";
+
+export type BgmEnv = { secret: string; app: OAuthApp | null; now: () => number };
+
+const SEARCH_KEY = "s:";
+const PRUNE_AFTER = 24 * 60 * 60_000;
+// 密钥派生与 gh 插件分开命名空间, 同一个服务端 secret 派生不同的钥匙
+const keyOf = (secret: string) => `bgm:${secret}`;
+const randomState = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/**
+ * bgm 番剧插件: OAuth 跳转授权为主, PAT 兜底, 令牌按账号加密存; 只读接口读穿缓存,
+ * TTL 内不打 bgm, bgm 失败时回旧数据并标出错, 没有旧数据才报 bgm_unavailable。
+ */
+export class BgmService {
+  constructor(
+    readonly store: BgmStore,
+    private readonly bgm: BgmClient,
+    private readonly env: BgmEnv,
+  ) {}
+
+  status(u: string): BgmStatus {
+    const l = this.store.link(u);
+    const oauth = this.env.app !== null;
+    if (!l) return { linked: false, oauth };
+    const s: BgmStatus = { linked: true, via: l.via, user: l.user, oauth };
+    if (l.exp) s.expiresAt = l.exp;
+    return s;
+  }
+
+  private app(): OAuthApp {
+    if (!this.env.app) throw new ApiFail(400, BGM_CODE_OAUTH_OFF, "服务端没配 BGM_CLIENT_ID / BGM_CLIENT_SECRET / BGM_REDIRECT_URI, 先用 PAT 连接");
+    return this.env.app;
+  }
+
+  /** 发一次性 state, 给出 bgm 授权页地址; 回调页拿到 code 后调 callback。 */
+  start(u: string): { url: string } {
+    const app = this.app();
+    const state = randomState();
+    this.store.putState(state, u, this.env.now() + STATE_TTL);
+    const q = new URLSearchParams({ client_id: app.id, response_type: "code", redirect_uri: app.redirect, state });
+    return { url: `${OAUTH_AUTHORIZE}?${q}` };
+  }
+
+  async callback(u: string, code: string, state: string): Promise<BgmStatus> {
+    const app = this.app();
+    const s = this.store.takeState(state);
+    if (!s || s.u !== u || s.exp < this.env.now()) throw new ApiFail(400, BGM_CODE_BAD_STATE, "授权已过期或不是这个账号发起的, 请重新授权");
+    const g = await this.bgm.grant(app, { code, state }, this.env.now()).catch((e) => this.fail(e, BGM_CODE_BAD_TOKEN));
+    const user = await this.bgm.me(g.access).catch((e) => this.fail(e, BGM_CODE_BAD_TOKEN));
+    await this.save(u, { via: VIA_OAUTH, token: g.access, refresh: g.refresh, exp: g.exp, user });
+    return this.status(u);
+  }
+
+  /** PAT 兜底: 先用它读一次 /v0/me, 能读才存。 */
+  async putPat(u: string, token: string): Promise<BgmStatus> {
+    const user = await this.bgm.me(token).catch((e) => this.fail(e, BGM_CODE_BAD_TOKEN));
+    await this.save(u, { via: VIA_PAT, token, refresh: "", exp: 0, user });
+    return this.status(u);
+  }
+
+  unlink(u: string): void {
+    this.store.unlink(u);
+  }
+
+  private async save(u: string, l: Link): Promise<void> {
+    const k = keyOf(this.env.secret);
+    this.store.putLink(u, { ...l, token: await seal(k, l.token), refresh: l.refresh ? await seal(k, l.refresh) : "" });
+  }
+
+  /** 解开令牌; OAuth 令牌快到期且能续就先续。 */
+  private async token(u: string): Promise<{ token: string; user: string }> {
+    const l = this.store.link(u);
+    if (!l) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
+    const k = keyOf(this.env.secret);
+    const now = this.env.now();
+    if (l.via === VIA_OAUTH && l.refresh && this.env.app && l.exp - now < REFRESH_AHEAD) {
+      const g = await this.bgm.grant(this.env.app, { refresh: await unseal(k, l.refresh) }, now).catch(() => null);
+      if (g) {
+        await this.save(u, { ...l, token: g.access, refresh: g.refresh || (await unseal(k, l.refresh)), exp: g.exp });
+        return { token: g.access, user: l.user };
+      }
+    }
+    return { token: await unseal(k, l.token), user: l.user };
+  }
+
+  private fail(e: unknown, code: string): never {
+    if (e instanceof BgmError) throw new ApiFail(e.status === 401 ? 400 : 502, e.status === 401 ? code : BGM_CODE_UNAVAILABLE, e.message);
+    throw e;
+  }
+
+  /** 读穿缓存: 新鲜就不出网; 过期去取, 取不到回旧数据并带 error; 一份都没有才报错。 */
+  private async cached<T>(key: string, owner: string, ttl: number, load: () => Promise<T>): Promise<BgmReply<T>> {
+    const now = this.env.now();
+    const hit = this.store.cached(key);
+    if (hit && now - hit.at < ttl) return { data: JSON.parse(hit.body) as T, at: hit.at };
+    try {
+      const data = await load();
+      this.store.putCache(key, owner, now, JSON.stringify(data));
+      return { data, at: now };
+    } catch (e) {
+      if (!(e instanceof BgmError)) throw e;
+      if (hit) return { data: JSON.parse(hit.body) as T, at: hit.at, stale: true, error: e.message };
+      return this.fail(e, BGM_CODE_BAD_TOKEN);
+    }
+  }
+
+  calendar() {
+    return this.cached("cal", "", TTL.calendar, this.bgm.calendar);
+  }
+
+  search(keyword: string, limit: number, offset: number) {
+    this.store.prune(SEARCH_KEY, this.env.now() - PRUNE_AFTER);
+    return this.cached(`${SEARCH_KEY}${limit}:${offset}:${keyword}`, "", TTL.search, () => this.bgm.search(keyword, limit, offset));
+  }
+
+  async collections(u: string, type: number | undefined, limit: number, offset: number) {
+    const key = `c:${u}:${type ?? 0}:${limit}:${offset}`;
+    return this.cached(key, u, TTL.collections, async () => {
+      const t = await this.token(u);
+      return this.bgm.collections(t.token, t.user, type, limit, offset);
+    });
+  }
+}

@@ -467,7 +467,14 @@
     "protocol/src/v1/thread-multi.ts": "ui.chat.thread.multi",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThreadMulti.kt": "ui.chat.thread.multi",
     "protocol/src/v1/agent-quota.ts": "agent.quota.switch",
-    "server/src/ctx/quota-watch.ts": "agent.quota.switch"
+    "server/src/ctx/quota-watch.ts": "agent.quota.switch",
+    "protocol/src/v1/plugin-bgm.ts": "写死: bgm 插件的路径常量, 错误码与类型, 无行为",
+    "server/src/bgm/constants.ts": "写死: bgm 地址, TTL 等常量, 无行为",
+    "server/src/bgm/model.ts": "写死: bgm 回包按白名单读成协议类型的纯函数, 无行为",
+    "server/src/bgm/client.ts": "hengxin666.bgm.fetch",
+    "server/src/bgm/store.ts": "hengxin666.bgm.link",
+    "server/src/bgm/service.ts": "hengxin666.bgm.read",
+    "server/src/bgm/plugin.ts": "hengxin666.bgm.read"
   },
   "raise": {
     "AGENT_KINDS": {

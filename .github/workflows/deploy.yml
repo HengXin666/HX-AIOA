@@ -225,6 +225,25 @@ jobs:
           printf '%s' "$AIOA_GH_CLIENT_ID" | pnpm exec wrangler secret put GH_CLIENT_ID
           printf '%s' "$AIOA_GH_CLIENT_SECRET" | pnpm exec wrangler secret put GH_CLIENT_SECRET
 
+      # bgm 番剧插件跳转授权 (#910): 变量 AIOA_BGM_CLIENT_ID, AIOA_BGM_REDIRECT_URI 与 secret AIOA_BGM_CLIENT_SECRET 三项一起配, 见 docs/deploy/env.md
+      - name: 同步 bgm.tv 授权凭据
+        env:
+          AIOA_BGM_CLIENT_ID: ${{ vars.AIOA_BGM_CLIENT_ID }}
+          AIOA_BGM_REDIRECT_URI: ${{ vars.AIOA_BGM_REDIRECT_URI }}
+          AIOA_BGM_CLIENT_SECRET: ${{ secrets.AIOA_BGM_CLIENT_SECRET }}
+        run: |
+          if [ -z "$AIOA_BGM_CLIENT_ID$AIOA_BGM_REDIRECT_URI$AIOA_BGM_CLIENT_SECRET" ]; then
+            echo "未配置 bgm.tv 应用, 跳过, 番剧插件只能粘贴个人令牌"
+            exit 0
+          fi
+          if [ -z "$AIOA_BGM_CLIENT_ID" ] || [ -z "$AIOA_BGM_REDIRECT_URI" ] || [ -z "$AIOA_BGM_CLIENT_SECRET" ]; then
+            echo "::error::AIOA_BGM_CLIENT_ID, AIOA_BGM_REDIRECT_URI (variable) 与 AIOA_BGM_CLIENT_SECRET (secret) 必须一起配。见 docs/deploy/env.md"
+            exit 1
+          fi
+          printf '%s' "$AIOA_BGM_CLIENT_ID" | pnpm exec wrangler secret put BGM_CLIENT_ID
+          printf '%s' "$AIOA_BGM_REDIRECT_URI" | pnpm exec wrangler secret put BGM_REDIRECT_URI
+          printf '%s' "$AIOA_BGM_CLIENT_SECRET" | pnpm exec wrangler secret put BGM_CLIENT_SECRET
+
       # 可选: 配置了 AZURE_TRANSLATOR_KEY secret 时同步微软翻译密钥 (区域资源另配 AZURE_TRANSLATOR_REGION)
       - name: 同步翻译密钥
         env:

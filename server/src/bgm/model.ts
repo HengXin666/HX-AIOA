@@ -1,0 +1,78 @@
+import type { BgmCollection, BgmCollectionType, BgmDay, BgmPage, BgmSubject } from "@hx-aioa/protocol";
+import { BGM_COLLECTION_TYPES } from "@hx-aioa/protocol";
+import { COVER_HOST } from "./constants";
+
+// bgm 回包在边界解析成自己的类型: 缺字段, 类型不对的丢掉, 不让一条坏数据弄坏整页
+type Raw = Record<string, unknown>;
+const obj = (v: unknown): Raw | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+/** 封面只收 lain.bgm.tv 的地址, 统一成 https (界面直接加载, 不经别的域)。 */
+export function coverOf(images: unknown): string | undefined {
+  const im = obj(images);
+  const raw = str(im?.common) || str(im?.large) || str(im?.medium);
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw.startsWith("//") ? `https:${raw}` : raw);
+    if (u.hostname !== COVER_HOST) return undefined;
+    u.protocol = "https:";
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+export function subjectOf(v: unknown): BgmSubject | null {
+  const s = obj(v);
+  const id = num(s?.id);
+  if (!s || id === undefined) return null;
+  const out: BgmSubject = { id, name: str(s.name), nameCn: str(s.name_cn) };
+  const cover = coverOf(s.images);
+  if (cover) out.cover = cover;
+  const date = str(s.date) || str(s.air_date);
+  if (date) out.date = date;
+  const score = num(obj(s.rating)?.score) ?? num(s.score);
+  if (score) out.score = score;
+  return out;
+}
+
+const subjects = (v: unknown): BgmSubject[] => arr(v).flatMap((x) => subjectOf(x) ?? []);
+
+export function calendarOf(v: unknown): BgmDay[] {
+  return arr(v).flatMap((d) => {
+    const weekday = num(obj(obj(d)?.weekday)?.id);
+    return weekday ? [{ weekday, items: subjects(obj(d)?.items) }] : [];
+  });
+}
+
+export function searchOf(v: unknown): BgmPage<BgmSubject> {
+  const b = obj(v);
+  return { total: num(b?.total) ?? 0, items: subjects(b?.data) };
+}
+
+const isType = (t: unknown): t is BgmCollectionType => (BGM_COLLECTION_TYPES as readonly unknown[]).includes(t);
+
+export function collectionsOf(v: unknown): BgmPage<BgmCollection> {
+  const b = obj(v);
+  const items = arr(b?.data).flatMap((x) => {
+    const c = obj(x);
+    const subject = subjectOf(c?.subject);
+    if (!c || !subject || !isType(c.type)) return [];
+    return [{ subject, type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, updatedAt: str(c.updated_at) }];
+  });
+  return { total: num(b?.total) ?? 0, items };
+}
+
+/** OAuth 换令牌 / 续期的回包。 */
+export type Grant = { access: string; refresh: string; exp: number };
+export function grantOf(v: unknown, now: number): Grant | null {
+  const b = obj(v);
+  const access = str(b?.access_token);
+  const ttl = num(b?.expires_in);
+  if (!access || ttl === undefined) return null;
+  return { access, refresh: str(b?.refresh_token), exp: now + ttl * 1000 };
+}
+
+export const usernameOf = (v: unknown): string => str(obj(v)?.username) || String(num(obj(v)?.id) ?? "");

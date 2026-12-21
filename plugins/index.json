@@ -603,6 +603,73 @@
           ]
         }
       }
+    },
+    {
+      "id": "hengxin666.bgm",
+      "name": "番剧记录",
+      "summary": "连接 bgm.tv (Bangumi): 看每日放送, 搜番, 看自己的动画收藏。跳转授权为主, 也能粘贴个人令牌; 令牌只存在服务端, 界面永不显示。",
+      "version": "0.1.0",
+      "icon": "tv",
+      "tags": [
+        "番剧",
+        "bgm.tv",
+        "动画"
+      ],
+      "author": "HengXin666",
+      "category": [
+        "媒体"
+      ],
+      "clients": [
+        "*"
+      ],
+      "engines": {
+        "aioa": "^2"
+      },
+      "tenancy": {
+        "audience": "all",
+        "data": "own"
+      },
+      "manifest": {
+        "id": "hengxin666.bgm",
+        "name": "番剧记录",
+        "summary": "连接 bgm.tv (Bangumi): 看每日放送, 搜番, 看自己的动画收藏。跳转授权为主, 也能粘贴个人令牌; 令牌只存在服务端, 界面永不显示。",
+        "version": "0.1.0",
+        "icon": "tv",
+        "category": [
+          "媒体"
+        ],
+        "tags": [
+          "番剧",
+          "bgm.tv",
+          "动画"
+        ],
+        "author": "HengXin666",
+        "readme": "README.md",
+        "prompt": "prompt.md",
+        "group": {
+          "title": "番剧记录"
+        },
+        "api": "2",
+        "server": true,
+        "tenancy": {
+          "audience": "all",
+          "data": "own"
+        },
+        "engines": {
+          "aioa": "^2"
+        },
+        "clients": [
+          "*"
+        ],
+        "permissions": [
+          "net:api.bgm.tv",
+          "net:lain.bgm.tv",
+          "net:bgm.tv"
+        ],
+        "budget": {
+          "requestsPerDay": 300
+        }
+      }
     }
   ]
 }
