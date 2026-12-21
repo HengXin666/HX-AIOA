@@ -144,6 +144,7 @@ function Reader({ channel, e, next, all, msgs, act, head, scroller, setScroller,
           thumb={next.cover ? <img src={next.cover.url} alt="" referrerPolicy="no-referrer" /> : undefined}
           onEnter={() => feedRead(channel, next.key)}
           pullToEnter
+          hint=""
           scrollContainer={scroller ?? undefined}
         />
       )}
