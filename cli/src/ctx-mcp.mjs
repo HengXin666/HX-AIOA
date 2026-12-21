@@ -23,7 +23,7 @@ const TOOLS = [
   },
   {
     name: "gateway_ask",
-    description: "给网关里的一个云 Agent 发活; wait 秒内每 3 秒取一次回复, 没等到返回 messageId 之后用 gateway_reply 取",
+    description: "给网关里的一个云 Agent 发一句, 只用于探活 / 问额度, 不用来派活 (派活用 hxaioa ctx dispatch 接进群后 @ 它); wait 秒内每 3 秒取一次回复, 没等到返回 messageId 之后用 gateway_reply 取",
     inputSchema: { type: "object", properties: { agent: { ...STR, description: AGENT_REF }, text: STR, projectId: STR, fresh: { type: "boolean" }, wait: { type: "number" } }, required: ["agent", "text"] },
   },
   { name: "gateway_reply", description: "按 messageId 取网关 Agent 的回复", inputSchema: { type: "object", properties: { messageId: STR }, required: ["messageId"] } },

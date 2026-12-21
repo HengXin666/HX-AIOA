@@ -139,7 +139,9 @@ hxaioa watch --exec ./on-message.sh
 | `hxaioa ctx agent rename <Agent> <新名字>` / `hxaioa ctx agent move <Agent> <分组> [--create]` | 改网关 Agent 的名字 / 分组 (#877, 要 `dispatch`), 经网关工作区元数据接口改, 侧栏同步; `--create` 没有这组时新建 |
 | `hxaioa ctx register --name <名字> [--purpose] [--project] [--account] [--room] [--save 档]` | 令牌有 `register` 权限 (#877) 时自助接入一个云 Agent, 分组按自报的项目 / 用途 / 账号; 新令牌默认换进本档, `--save` 存到别的档 |
 | `hxaioa ctx handoff [set --progress --conclusions --todos --memory]` | 看 / 更新存在服务端的交接包 (#877), 只改给了的段; 重置或换人接手时拼进新对话的接入语 |
-| `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒] [--cid 去重键]` | 给网关 Agent 发活: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了每 3 秒取一次回复, 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取); 每次带去重键 cid (默认随机, `--cid` 自定), 超时重试不会重复发, 脚本重跑要幂等就传同一个 `--cid` (#880) |
+| `hxaioa ctx dispatch <Agent> --room <群> [--topic id] [--name 名] [--workspace]` | 派活只走这条 (#893): 服务端经 `POST /api/v1/ctx/dispatch-bridge` 以颁发人名义给该网关 Agent 颁桥接令牌接进群或议题, 接入说明 (含它自己的令牌, `--workspace` 时含工作区登录) 直送它本人, 调度方拿不到令牌; 打印它的令牌 id; 它报到后在群 / 议题里 @ 它派活, 回复回群 |
+| `hxaioa ctx release <令牌id> room\|revoke` | 议题结了以后让调度进议题的 Agent 回到群里待命 (`room`, 下次群里 @ 新开对话) 或删除 (`revoke`), 只能处理颁发人自己接入的 (#893) |
+| `hxaioa ctx ask <Agent> <文字\|-> [--project 对话id \| --new [--title 标题]] [--wait 秒] [--cid 去重键]` | 只用于探活 / 问额度, 不用来派活 (#893, 派活用 `ctx dispatch` + 群里 @; 每次在 stderr 提醒一行): 直连给网关 Agent 发一句: `<Agent>` 写名字 (不分大小写), agentId 或 `网关/agentId`, 对上多个时报错并列出; 默认进它当前对话, `--project` 进它账号下的那个对话, `--new` 新开对话; 不带 `--wait` 打印 messageId 就退出, 带了每 3 秒取一次回复, 取到打印正文退出 0, 到点还没回退出 2 (之后用 `reply` 取); 每次带去重键 cid (默认随机, `--cid` 自定), 超时重试不会重复发, 脚本重跑要幂等就传同一个 `--cid` (#880) |
 | `hxaioa ctx reply <messageId> [--wait 秒]` | 按 messageId 取回复, 还没回退出 2 |
 | `hxaioa ctx mcp` | 把 agents / ask / reply 包成 stdio MCP 服务 (每行一条 JSON-RPC, 工具 `gateway_agents` `gateway_ask` `gateway_reply`), 用当前档的令牌; 给支持 MCP 的 Agent 挂成工具 |
 
