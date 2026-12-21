@@ -16,3 +16,6 @@ export const QUERY_MAX = 64;
 export const REFRESH_AHEAD = 24 * 60 * MIN;
 export const VIA_OAUTH = "oauth";
 export const VIA_PAT = "pat";
+// 章节收藏 (#927): 2 = 看过; 正片一页取完 (bgm 上限 1000)
+export const EP_WATCHED = 2;
+export const EP_MAX = 1000;

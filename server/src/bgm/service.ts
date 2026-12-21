@@ -1,4 +1,5 @@
-import { BGM_CODE_BAD_STATE, BGM_CODE_BAD_TOKEN, BGM_CODE_OAUTH_OFF, BGM_CODE_UNAVAILABLE, BGM_CODE_UNLINKED, type BgmReply, type BgmStatus } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_STATE, BGM_CODE_BAD_TOKEN, BGM_CODE_OAUTH_OFF, BGM_CODE_UNAVAILABLE, BGM_CODE_UNLINKED, type BgmProgress, type BgmReply, type BgmStatus } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST } from "../constants";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
 import { BgmClient, BgmError, type OAuthApp } from "./client";
@@ -125,5 +126,47 @@ export class BgmService {
       const t = await this.token(u);
       return this.bgm.collections(t.token, t.user, type, limit, offset);
     });
+  }
+
+  /**
+   * 看完第 ep 集 (#927): 先记本地待写再写回 bgm, 写上了清待写并作废收藏缓存;
+   * bgm 没写上留着待写 (synced false), 授权失效抛 bad_token, 待写同样留着; 不带 ep 就是重试这部番的待写。
+   */
+  async progress(u: string, subject: number, ep?: number): Promise<BgmProgress> {
+    if (!this.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
+    const have = this.store.pending(u).find((p) => p.subject === subject);
+    const target = ep ?? have?.ep;
+    if (!target) throw new ApiFail(400, CODE_BAD_REQUEST, "这部番没有待写回的进度");
+    this.store.putPending(u, { subject, ep: target, at: this.env.now(), error: have?.error ?? "" });
+    return this.flush(u, subject, target);
+  }
+
+  /** 把待写的进度都再写一次; 授权失效直接抛, 其余逐部记结果。 */
+  async retryAll(u: string): Promise<BgmProgress[]> {
+    const out: BgmProgress[] = [];
+    for (const p of this.store.pending(u)) out.push(await this.flush(u, p.subject, p.ep));
+    return out;
+  }
+
+  private async flush(u: string, subject: number, ep: number): Promise<BgmProgress> {
+    try {
+      const t = await this.token(u);
+      const eps = await this.bgm.episodes(t.token, subject);
+      if (eps.length < ep) {
+        this.store.dropPending(u, subject, ep);
+        throw new ApiFail(400, CODE_BAD_REQUEST, `bgm.tv 上这部番只有 ${eps.length} 集正片`);
+      }
+      const todo = eps.slice(0, ep).filter((e) => !e.done).map((e) => e.id);
+      if (todo.length) await this.bgm.markWatched(t.token, subject, todo);
+      this.store.dropPending(u, subject, ep);
+      this.store.dropCollections(u);
+      return { subject, ep, synced: true };
+    } catch (e) {
+      if (!(e instanceof BgmError)) throw e;
+      const cur = this.store.pending(u).find((p) => p.subject === subject);
+      if (!cur || cur.ep <= ep) this.store.putPending(u, { subject, ep, at: cur?.at ?? this.env.now(), error: e.message });
+      if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, "Bangumi 授权失效了, 进度先记在本地, 重新连接后再写回");
+      return { subject, ep, synced: false, error: e.message };
+    }
   }
 }

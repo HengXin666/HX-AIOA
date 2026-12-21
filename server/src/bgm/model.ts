@@ -67,6 +67,21 @@ export function collectionsOf(v: unknown): BgmPage<BgmCollection> {
   return { total: num(b?.total) ?? 0, items };
 }
 
+/** 一集: id 是 bgm 的章节 id, done 是我标过看过。 */
+export type BgmEp = { id: number; sort: number; done: boolean };
+
+/** 章节收藏回包: 只留正片, 按 sort 排好; 坏条目丢掉。 */
+export function episodesOf(v: unknown): BgmEp[] {
+  return arr(obj(v)?.data)
+    .flatMap((x) => {
+      const e = obj(obj(x)?.episode);
+      const id = num(e?.id);
+      if (!e || id === undefined || (num(e.type) ?? 0) !== 0) return [];
+      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2 }];
+    })
+    .sort((a, b) => a.sort - b.sort);
+}
+
 /** OAuth 换令牌 / 续期的回包。 */
 export type Grant = { access: string; refresh: string; exp: number };
 export function grantOf(v: unknown, now: number): Grant | null {

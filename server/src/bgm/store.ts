@@ -3,7 +3,9 @@ export type Link = { via: "oauth" | "pat"; token: string; refresh: string; exp: 
 type LinkRow = { via: string; token: string; refresh: string; exp: number; user_: string };
 export type Cached = { at: number; body: string };
 
-export type BgmTables = { link: string; state: string; cache: string };
+export type BgmTables = { link: string; state: string; cache: string; pending: string };
+/** 本地待写的进度 (#927): 看完第 ep 集还没写回 bgm; error 是最近一次失败的原因。 */
+export type Pending = { subject: number; ep: number; at: number; error: string };
 
 /**
  * 连接按账号一行; OAuth state 一次性, 取出即删; 缓存一个键一行 (每日放送全站共用, 搜索按词, 收藏按账号)。
@@ -21,6 +23,30 @@ export class BgmStore {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.link} (u TEXT PRIMARY KEY, via TEXT NOT NULL, token TEXT NOT NULL, refresh TEXT NOT NULL, exp INTEGER NOT NULL, user_ TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.state} (s TEXT PRIMARY KEY, u TEXT NOT NULL, exp INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.cache} (k TEXT PRIMARY KEY, u TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.pending} (u TEXT NOT NULL, subject INTEGER NOT NULL, ep INTEGER NOT NULL, at INTEGER NOT NULL, error TEXT NOT NULL, PRIMARY KEY (u, subject))`);
+  }
+
+  pending(u: string): Pending[] {
+    this.init();
+    return this.sql.exec<Pending>(`SELECT subject, ep, at, error FROM ${this.t.pending} WHERE u = ? ORDER BY at`, u).toArray();
+  }
+
+  /** 同一部番只留一行, 记最新的 ep (连点几次就是看完最后那一集)。 */
+  putPending(u: string, p: Pending): void {
+    this.init();
+    this.sql.exec(`INSERT OR REPLACE INTO ${this.t.pending} (u, subject, ep, at, error) VALUES (?, ?, ?, ?, ?)`, u, p.subject, p.ep, p.at, p.error);
+  }
+
+  /** 写上了才删; 只删 ep 不超过写上的那一行 (写的同时又点了一次, 新的留着)。 */
+  dropPending(u: string, subject: number, upTo: number): void {
+    this.init();
+    this.sql.exec(`DELETE FROM ${this.t.pending} WHERE u = ? AND subject = ? AND ep <= ?`, u, subject, upTo);
+  }
+
+  /** 这个账号的收藏缓存作废 (写回进度后下次打开重取)。 */
+  dropCollections(u: string): void {
+    this.init();
+    this.sql.exec(`DELETE FROM ${this.t.cache} WHERE u = ? AND k LIKE 'c:%'`, u);
   }
 
   link(u: string): Link | null {
@@ -35,7 +61,7 @@ export class BgmStore {
     this.sql.exec(`INSERT OR REPLACE INTO ${this.t.link} (u, via, token, refresh, exp, user_) VALUES (?, ?, ?, ?, ?, ?)`, u, l.via, l.token, l.refresh, l.exp, l.user);
   }
 
-  /** 断开: 连接与这个账号的收藏缓存一起删。 */
+  /** 断开: 连接与这个账号的收藏缓存一起删; 本地待写的进度留着, 重新连接后还能写回。 */
   unlink(u: string): number {
     this.init();
     return this.sql.exec(`DELETE FROM ${this.t.link} WHERE u = ?`, u).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.cache} WHERE u = ?`, u).rowsWritten;
@@ -73,6 +99,6 @@ export class BgmStore {
 
   /** 删号或撤插件时清掉这个账号的全部数据, 返回删掉的行数。 */
   purge(u: string): number {
-    return this.unlink(u) + this.sql.exec(`DELETE FROM ${this.t.state} WHERE u = ?`, u).rowsWritten;
+    return this.unlink(u) + this.sql.exec(`DELETE FROM ${this.t.state} WHERE u = ?`, u).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.pending} WHERE u = ?`, u).rowsWritten;
   }
 }

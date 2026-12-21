@@ -1,5 +1,5 @@
-import { API, OAUTH_TOKEN, SUBJECT_ANIME, USER_AGENT } from "./constants";
-import { type Grant, calendarOf, collectionsOf, grantOf, searchOf, usernameOf } from "./model";
+import { API, EP_MAX, EP_WATCHED, OAUTH_TOKEN, SUBJECT_ANIME, USER_AGENT } from "./constants";
+import { type Grant, calendarOf, collectionsOf, episodesOf, grantOf, searchOf, usernameOf } from "./model";
 
 /** bgm 没取到: status 是 bgm 的 HTTP 状态 (0 表示网络不通), 401 表示令牌失效。 */
 export class BgmError extends Error {
@@ -17,7 +17,7 @@ export type OAuthApp = { id: string; secret: string; redirect: string };
 export class BgmClient {
   constructor(private readonly fetch: typeof globalThis.fetch) {}
 
-  private async call(url: string, init: RequestInit = {}, token?: string): Promise<unknown> {
+  private async call(url: string, init: RequestInit = {}, token?: string, empty = false): Promise<unknown> {
     const headers = new Headers(init.headers);
     headers.set("User-Agent", USER_AGENT);
     headers.set("Accept", "application/json");
@@ -29,6 +29,7 @@ export class BgmClient {
       throw new BgmError(0, `连不上 bgm.tv: ${e instanceof Error ? e.message : String(e)}`);
     }
     if (!res.ok) throw new BgmError(res.status, res.status === 401 ? "bgm 令牌无效或已过期" : `bgm.tv 返回 ${res.status}`);
+    if (empty) return null;
     try {
       return await res.json();
     } catch {
@@ -53,6 +54,14 @@ export class BgmClient {
     const q = new URLSearchParams({ subject_type: String(SUBJECT_ANIME), limit: String(limit), offset: String(offset) });
     if (type) q.set("type", String(type));
     return collectionsOf(await this.call(`${API}/v0/users/${encodeURIComponent(user)}/collections?${q}`, {}, token));
+  };
+
+  /** 我对这部番正片的章节收藏, 按集排好 (正片最多 EP_MAX 集一页取完)。 */
+  episodes = async (token: string, subject: number) => episodesOf(await this.call(`${API}/v0/users/-/collections/${subject}/episodes?episode_type=0&limit=${EP_MAX}&offset=0`, {}, token));
+
+  /** 把这些集标成看过 (bgm 会顺带重算条目的完成度); 成功回 204。 */
+  markWatched = async (token: string, subject: number, ids: number[]) => {
+    await this.call(`${API}/v0/users/-/collections/${subject}/episodes`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ episode_id: ids, type: EP_WATCHED }) }, token, true);
   };
 
   /** 授权码换令牌, 或用 refresh 续期; client_secret 只在这一个请求体里出现。 */
