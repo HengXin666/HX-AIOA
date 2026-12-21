@@ -18,8 +18,54 @@ internal val byPin: Comparator<CaAccount> = compareByDescending<CaAccount> { it.
 
 internal fun rowsOf(list: CaAccountList, groupId: String) = list.accounts.filter { it.groupId == groupId }.sortedWith(byPin)
 
-/** 列表从上到下的账号顺序 (额度按这个顺序逐个取)。 */
-internal fun sidebarOrder(list: CaAccountList): List<String> = list.groups.flatMap { g -> rowsOf(list, g.id).map { it.id } }
+/** 列表从上到下的账号顺序 (额度按这个顺序逐个取): 树的先序, 子分组在前, 再直属账号, 与画出来的一致。 */
+internal fun sidebarOrder(list: CaAccountList, pid: String? = null): List<String> =
+    groupKids(list.groups, pid).flatMap { g -> sidebarOrder(list, g.id) + rowsOf(list, g.id).map { it.id } }
+
+// 分组树 (#906), 与 Web core/cloud-agent.ts 和 CLI ctx agents 同口径: 一级是三类使用归属 (id 固定, 来源 protocol CLOUD_AGENT_ROOT_GROUPS), Agent 只挂叶子
+internal val ROOT_GROUP_IDS = setOf("g_root_aioa", "g_root_local", "g_root_idle")
+internal const val UNUSED_ROOT = "g_root_idle"
+internal const val GROUP_DEPTH_MAX = 3
+
+internal fun isTree(groups: List<CaGroup>) = groups.any { it.parentId != null }
+internal fun isRoot(groups: List<CaGroup>, g: CaGroup) = isTree(groups) && g.id in ROOT_GROUP_IDS
+
+/** 这个上级下面的分组 (pid 空是一级, 上级不存在的也当一级), 同级按 order 再按原顺序。 */
+internal fun groupKids(groups: List<CaGroup>, pid: String?): List<CaGroup> {
+    val ids = groups.map { it.id }.toSet()
+    return groups.withIndex().filter { (_, g) -> g.parentId?.takeIf { it in ids } == pid }
+        .sortedWith(compareBy({ it.value.order }, { it.index })).map { it.value }
+}
+
+/** 从一级到它的分组链 (断链或成环时停住)。 */
+internal fun groupChain(groups: List<CaGroup>, id: String): List<CaGroup> {
+    val by = groups.associateBy { it.id }
+    val out = ArrayDeque<CaGroup>()
+    var g = by[id]
+    while (g != null && g !in out) {
+        out.addFirst(g)
+        g = g.parentId?.let { by[it] }
+    }
+    return out.toList()
+}
+
+internal fun groupPath(groups: List<CaGroup>, id: String) = groupChain(groups, id).joinToString("/") { it.name }
+
+internal fun groupSubtree(groups: List<CaGroup>, id: String): Set<String> = setOf(id) + groupKids(groups, id).flatMap { groupSubtree(groups, it.id) }
+
+/** 能直接放账号的分组: 不是一级根 (树形时), 也没有子分组。 */
+internal fun leafGroups(groups: List<CaGroup>) = groups.filter { !isRoot(groups, it) && groups.none { c -> c.parentId == it.id } }
+
+/** 分组 g 能移到哪些上级下: 不成环, 上级没有直属账号, 移过去不超过三级。 */
+internal fun moveTargets(groups: List<CaGroup>, accounts: List<CaAccount>, g: CaGroup): List<CaGroup> {
+    val own = groupSubtree(groups, g.id)
+    fun height(id: String): Int = 1 + (groupKids(groups, id).maxOfOrNull { height(it.id) } ?: 0)
+    val h = height(g.id)
+    return groups.filter { t -> t.id !in own && t.id != UNGROUPED && accounts.none { it.groupId == t.id } && groupChain(groups, t.id).size + h <= GROUP_DEPTH_MAX }
+}
+
+/** 顶部 "新建分组" 建在哪: 树形时放 未使用 下 (一级只有三类), 扁平时照旧。 */
+internal fun newGroupParent(groups: List<CaGroup>) = if (isTree(groups)) groups.firstOrNull { it.id == UNUSED_ROOT } else null
 
 internal fun matches(a: CaAccount, q: String): Boolean {
     val k = q.trim().lowercase()

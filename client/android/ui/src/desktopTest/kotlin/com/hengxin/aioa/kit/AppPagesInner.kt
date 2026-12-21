@@ -103,20 +103,45 @@ fun CloudBoardShot() {
             KitRow("小克", "把周报里的图换成新组件", lead = { PersonLead("克") }, end = { SoftTag("回复中", c.accent) })
             KitRow("阿博", "测试全部通过", lead = { PersonLead("博") }, end = { SoftTag("已回复", c.success) })
         }
-        Text("开发 · 4", c.textSecondary, 13, Modifier.padding(start = 16.dp, top = 8.dp), weight = FontWeight.Medium)
-        KitRowGroup {
-            Account("小克", "思考中 · 调用工具 read_file", "62%", c.text, "", 0.38f, c.success, working = true)
-            Account("阿博", "HX-AIOA 重构 · bo@example.com", "18%", c.danger, "14:20", 0.82f, c.danger)
-            Account("小七", "空闲", "91%", c.text, "昨天", 0.09f, c.success)
-        }
+        // #906 三级分组树 (同 App CaAccountList.GroupBranch): 一级三类正文色, 下级缩进一级, 计数是子孙账号数, 账号带平台徽标
+        TreeHead("AIOA使用中", 2, 1, 0)
+        TreeHead("Hark", 1, 1, 1)
+        TreeHead("调度中", 1, 1, 2)
+        Indented(2) { KitRowGroup { Account("小克", "思考中 · 调用工具 read_file", "62%", c.text, "", 0.38f, c.success, working = true, platform = "hark") } }
+        TreeHead("待命", 1, 0, 1)
+        Indented(1) { KitRowGroup { Account("阿博", "HX-AIOA 重构 · bo@example.com", "18%", c.danger, "14:20", 0.82f, c.danger, platform = "hark") } }
+        TreeHead("本地使用中", 0, 0, 0)
+        KitRowGroup { Text("空分组", c.textSecondary, 12, Modifier.padding(14.dp)) }
+        TreeHead("未使用", 1, 0, 0)
+        TreeHead("满额度", 1, 0, 1)
+        Indented(1) { KitRowGroup { Account("小七", "空闲", "91%", c.text, "昨天", 0.09f, c.success, platform = "hark") } }
+    }
+}
+
+private val TREE_INDENT = 14.dp
+
+@Composable
+private fun Indented(depth: Int, body: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(start = TREE_INDENT * depth)) { body() }
+}
+
+/** 分组组头 (同 App GroupHeader): 展开箭头, 名字, 子孙计数, N 工作中; depth 0 是一级三类。 */
+@Composable
+private fun TreeHead(name: String, count: Int, busy: Int, depth: Int) {
+    val c = Aioa.colors
+    Row(Modifier.fillMaxWidth().padding(start = TREE_INDENT * depth + 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon("chevron-down", c.textSecondary, 14.dp)
+        Text(name, if (depth == 0) c.text else c.textSecondary, 13, weight = if (depth == 0) FontWeight.SemiBold else FontWeight.Medium)
+        SoftTag("$count", c.textSecondary)
+        if (busy > 0) SoftTag("$busy 工作中", c.accent)
     }
 }
 
 @Composable
-private fun Account(name: String, meta: String, left: String, tone: androidx.compose.ui.graphics.Color, time: String, used: Float, band: androidx.compose.ui.graphics.Color, working: Boolean = false) {
+private fun Account(name: String, meta: String, left: String, tone: androidx.compose.ui.graphics.Color, time: String, used: Float, band: androidx.compose.ui.graphics.Color, working: Boolean = false, platform: String? = null) {
     val c = Aioa.colors
     Column(Modifier.fillMaxWidth()) {
-        KitRow(name, meta, value = left, valueColor = tone, status = time, subColor = if (working) c.accent else c.textSecondary, lead = { PersonLead(name) })
+        KitRow(name, meta, value = left, valueColor = tone, status = time, subColor = if (working) c.accent else c.textSecondary, lead = { PersonLead(name) }, tags = listOfNotNull(platform?.let { KitTag(it, KitTone.Muted) }))
         TickMeter(listOf(TickPart(used, band)), Modifier.padding(start = ROW_INSET, end = 16.dp, bottom = 10.dp), ticks = 40, height = 6.dp)
     }
 }

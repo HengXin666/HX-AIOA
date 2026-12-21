@@ -21,6 +21,8 @@ private const val SETTLE_MS = 1600L
 private const val FRAME_MS = 100L
 private const val OUT = "build/outputs/roborazzi/app"
 private const val GROUP_INFO_H = 1720
+// 云 Agent 看板列表是三级分组树 (#906), 比一屏高
+private const val CLOUD_BOARD_H = 1180
 
 /**
  * 非资源类内部页截图 (#230 布局 v2): Agent, 云 Agent, 待办, 邮件, 群设置, CF 额度与调试图表, 搜索, 系统事件。
@@ -44,7 +46,7 @@ class AppShotsInnerTest {
     }
 
     @Test fun agent页() = shot("21-agent-tasks") { AgentTasksShot() }
-    @Test fun 云agent列表() = shot("22-cloud-board") { CloudBoardShot() }
+    @Test fun 云agent列表() = shot("22-cloud-board", CLOUD_BOARD_H) { CloudBoardShot() }
     @Test fun 云agent额度() = shot("23-cloud-quota") { CloudQuotaShot() }
     @Test fun 待办看板() = shot("24-todo-board") { TodoBoardShot() }
     @Test fun 邮件列表() = shot("25-mail-list") { MailListShot() }
