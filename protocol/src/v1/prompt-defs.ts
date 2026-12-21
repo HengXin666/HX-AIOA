@@ -13,6 +13,7 @@ const TITLE = v("title", "群名", "福利羊毛");
 const CHANNEL = v("channel", "群 id", "c_demo");
 const BASE = v("base", "服务地址", "https://aioa.example.com");
 const NAME = v("name", "Agent 名字", "羊毛助手");
+const HARK_GUIDE = v("harkGuide", "与 Hark 交流的指南 (提示词 agent-hark-guide, #899); 接入种类是 Hark 类 (协议 harkClassOf) 时为空", "群里的 Hark 类云 Agent ...");
 const VERSION = v("version", "版本号", "9.0");
 const GUIDE_PATH = v("guidePath", "拉专属指令的接口路径", "/api/v1/chat-agent/guide");
 const INSTALL = v("install", "装命令行的整行命令 (钉死版本, 校验 sha256)", 'd=$(mktemp -d) && cd "$d" && curl -fsSL -O ... && install -m 755 hxaioa.mjs ~/.local/bin/hxaioa', true);
@@ -290,14 +291,21 @@ export const PROMPT_DEFS = [
     title: "云 Agent 会话: 初始化提示",
     group: BOT,
     reader: "经工作区映射接入的云 Agent (#612 P12): 第一次派活与重置会话时, 和活拼成一条发到它的对话 (网关接入) 或交给主人贴进 Hark 对话; 之后派活复用同一个对话, 不再发",
-    vars: [NAME, BASE, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("workspaces", "全部绑定工作区的一段 (agent-workspaces, 不带令牌), 没有工作区时为空", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("send", "令牌有 send 权限且不是 Hark 这类时不为空 (回帖)", "send"), v("archive", "Hark 这类有 send 权限时不为空: 每轮回复归档到群", "1")],
+    vars: [NAME, BASE, v("scope", "令牌范围的中文说明", "群 \"后端\""), v("workspaces", "全部绑定工作区的一段 (agent-workspaces, 不带令牌), 没有工作区时为空", "- 工作区, 按任务自己挑:\n  - HX-AIOA · VPS · ~/ws/HX-AIOA: 主仓"), v("send", "令牌有 send 权限且不是 Hark 这类时不为空 (回帖)", "send"), v("archive", "Hark 这类有 send 权限时不为空: 每轮回复归档到群", "1"), HARK_GUIDE],
   },
   {
     id: "agent-init-delta",
     title: "云 Agent 会话: 初始化增量说明",
     group: BOT,
     reader: "初始化提示升版本 (协议 AGENT_INIT_VERSION) 后, 已初始化的会话下一次派活前只补这一段; 升版本时在这里写清变了什么",
-    vars: [NAME, v("from", "会话已知的版本", "1"), v("to", "当前版本", "2")],
+    vars: [NAME, v("from", "会话已知的版本", "1"), v("to", "当前版本", "3"), HARK_GUIDE],
+  },
+  {
+    id: "agent-hark-guide",
+    title: "云 Agent 会话: 与 Hark 交流的指南",
+    group: BOT,
+    reader: "非 Hark 的云 Agent (#899): 初始化提示与第 3 版增量说明里带这一段, 教它分清派活与交流, 被拒即停; 接入种类是 Hark 类 (协议 harkClassOf) 的不带。改这里就改了所有非 Hark Agent 收到的那段",
+    vars: [],
   },
   {
     id: "agent-dispatch",

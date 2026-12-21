@@ -46,6 +46,8 @@ export const MANUAL_PRODUCTS: readonly AgentProduct[] = ["hark"];
 // Hark 这类: 读群上下文, 发只用来把每轮回复归档到群 (初始化提示里写明), 不收群消息 (没有 listen)
 export const MANUAL_PERMS: readonly CtxPerm[] = ["read", "send"];
 // 接入时选了网关账号 (target, #640) 就走网关, Hark 也一样; 没选且是 MANUAL_PRODUCTS 才手动贴
+/** Hark 类 (#899): 接入种类在 MANUAL_PRODUCTS 里, 不论走网关还是手动贴; 只从这份数据推导, 不按品牌写分支。 */
+export const harkClassOf = (product: AgentProduct | undefined): boolean => !!product && MANUAL_PRODUCTS.includes(product);
 export const sessionViaOf = (product: AgentProduct | undefined, target?: unknown): AgentSessionVia => (!target && product && MANUAL_PRODUCTS.includes(product) ? "manual" : "gateway");
 /** 接入窗口, 群信息工作区段与进度卡的标注, 如 "在 Hark 对话里发需求, 它在那里回复"。 */
 export const manualDispatchLine = (productName: string): string => `在 ${productName} 对话里发需求, 它在那里回复`;
@@ -60,7 +62,8 @@ export const AGENT_SESSION_STATES = ["ready", "pending", "stale"] as const;
 export type AgentSessionState = (typeof AGENT_SESSION_STATES)[number];
 export const AGENT_SESSION_STATE_LABEL: Record<AgentSessionState, string> = { ready: "已初始化", pending: "待初始化", stale: "待补说明" };
 // 初始化提示 (提示词 agent-init) 的版本: 改了要 Agent 重新知道的内容时加一, 已初始化的会话下一次派活只补增量说明 (agent-init-delta)
-export const AGENT_INIT_VERSION = 2;
+// 第 3 版 (#899): 非 Hark 的 Agent 多一段与 Hark 交流的指南 (agent-hark-guide)
+export const AGENT_INIT_VERSION = 3;
 
 // 手动产品 (Hark) 不经网关, 主人自己把 text 贴进对话; line 说贴到哪
 export type ManualPaste = { line: string; text: string };

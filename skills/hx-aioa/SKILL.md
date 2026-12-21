@@ -94,3 +94,4 @@ metadata:
 - `references/feed.md`: 简报里展示方式是信息流 (feed), 要推送或写卡片时读
 - `entries/weekly.md`: 定时任务让你汇总子群的推送, 写周报时读, 不走第 1 到 4 步
 - `references/github.md`: 要建, 看, 评论或关闭 GitHub issue 时读
+- `references/hark.md`: 群里有 Hark 类 Agent, 要 @ 它或它拒绝了你时读
