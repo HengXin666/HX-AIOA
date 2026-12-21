@@ -1,12 +1,13 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
 import { quotaSeen } from "./quota-watch";
-import { CID_DEDUPE_MS, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
+import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
+import { say } from "../prompts/book";
 import { ApiFail, json, readJson } from "../http";
 import { CTX_TEXT_MAX, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_TEXT } from "./constants";
 import { type GrantPoints, dispatchPoint, sendSession } from "./grant-points";
@@ -255,6 +256,7 @@ export const dispatchReply = async (c: CtxReq) => json(await dispatchPoint(c.cor
 
 // 桥接接入 (#893): 被调度的 Agent 是用户触发的云 Agent, 只读群 + 被 @ 时经网关转发, 回复以它的名字回群; 不给 dispatch, 不能再调度别人
 const BRIDGE_KIND = "cloud-user";
+const NUDGE_PROMPT = "agent-connect-nudge" as const;
 const BRIDGE_PERMS = ["read", "send"];
 const BRIDGE_TRIGGERS = ["mention"];
 const ERR_ROOM = "room 必填";
@@ -270,11 +272,32 @@ function parseBridge(raw: unknown): CtxDispatchBridgeReq {
 }
 
 /** ctx.dispatch.bridge 的 core: 以颁发人名义给网关 Agent 颁桥接令牌 (范围 = 群或议题), 接入说明 (含它自己的 ctx 令牌与工作区登录) 由服务端直送到它账号的新对话; 调度方拿不到令牌明文。送不到收回令牌, 502。 */
+const ERR_NUDGE_SPENT = `它还没报到, 已劝过 ${CTX_NUDGE_MAX} 次; 换个网关账号调度`;
+
+/** 同一颁发人之前调度到同一群 / 议题, 送达了但还没报到 (没用令牌登录过) 的那把; 重复调度不铸新令牌 (#893 幂等)。 */
+function unjoined(core: Core, uid: string, req: CtxDispatchBridgeReq, now: number): CtxGrant | undefined {
+  return core.ctx.store.grants(uid).find((g) => g.expires > now && !g.joined && g.delivered && g.target?.gateway === req.gateway && g.target.agentId === req.agentId && g.scope.kind === "room" && g.scope.channel === req.room && g.scope.topic === req.topic);
+}
+
+/** 接入劝导: 在同一接入对话追发只读劝导 (提示词 agent-connect-nudge, 不进群与桥接转发); 间隔内重复调度不再发, 用尽报错。返回已劝次数。 */
+async function nudge(core: Core, g: CtxGrant, now: number): Promise<number> {
+  const n = g.nudged?.n ?? 0;
+  if (g.nudged && now - g.nudged.at < CTX_NUDGE_GAP_MS) return n;
+  if (n >= CTX_NUDGE_MAX) throw new ApiFail(409, CODE_CONFLICT, ERR_NUDGE_SPENT);
+  const t = g.target!;
+  const text = say(core.prompts, NUDGE_PROMPT, { name: g.name, roomId: g.scope.kind === "room" ? g.scope.channel : "" });
+  await sendSession(core, { uid: g.uid, gateway: t.gateway, agentId: t.agentId, ...(t.accountId ? { accountId: t.accountId } : {}), ...(t.projectId ? { projectId: t.projectId } : {}), title: g.name, text });
+  core.ctx.store.update({ ...g, nudged: { n: n + 1, at: now } });
+  return n + 1;
+}
+
 export const bridgeCore =
   (core: Core, url: URL) =>
   async ({ grant, req }: P<"ctx.dispatch.bridge">["in"]): Promise<CtxDispatchBridged> => {
     const svc = serviceOf(core, grant);
     await mineOf(svc, req.gateway);
+    const pending = unjoined(core, grant.uid, req, Date.now());
+    if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
     const accountId = (await svc.agent(req.gateway, req.agentId)).accountId || undefined;
     const target = { gateway: req.gateway, agentId: req.agentId, ...(accountId ? { accountId } : {}) };
     const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
