@@ -54,23 +54,23 @@ export const threadKey = (t: BridgeThread): string => `${t.root}:${t.agent}`;
 /** 根下一串的开合行: 一条 @ 了几个 Agent 时前面带它的名字, 分得清是谁的。 */
 export const threadFoldLine = (toggle: string, name: string, multi: boolean): string => (multi ? `${name} · ${toggle}` : toggle);
 
-/**
- * 切点 ui.chat.message.fold-into-card 的 core (同 Slack / 飞书的线程): 我 @ 桥接 Agent 的那条是根, 留在原位; 引用链落在这一回合里并 @ 它的补充 (谁发的都算)
- * 与它这一回合的回复 (引用回合里某条的, 与之后不引用别的消息的后续) 挂在根下面成一串 (threads: 根 -> 各 Agent 的一串, 按 @ 的先后), 不在各自的时间位置再显示 (hidden);
- * 一条 @ 了几个 Agent 时根只出现一次, 每个 Agent 各挂一串; 一条消息只进最先认领它的那串, 别的回合的根不进任何一串;
- * 它还没回时照常显示; 我再 @ 它 (不是补充) 开新回合, 隔 30 分钟没动静的后续不再并入。
- */
-export function bridgeConvs(list: readonly ConvMsg[]): BridgeConvs {
+type Sorted = { sorted: ConvMsg[]; get: (seq: number) => ConvMsg | undefined };
+const sortedOf = (list: readonly ConvMsg[]): Sorted => {
   const sorted = [...list].filter((m) => !m.deleted).sort((a, b) => a.seq - b.seq);
   const bySeq = new Map(sorted.map((m) => [m.seq, m]));
-  const get = (seq: number) => bySeq.get(seq);
+  return { sorted, get: (seq) => bySeq.get(seq) };
+};
+
+/** 认回合: 我 @ 某个 Agent 开一回合, 引用链落在回合里的补充与它的回复并进来 (只认 isAgent 判为 Agent 的发送者)。 */
+function turnsOf(list: readonly ConvMsg[], isAgent: (id: string) => boolean): Sorted & { turns: Turn[] } {
+  const { sorted, get } = sortedOf(list);
   const turns: Turn[] = [];
   const cur = new Map<string, Turn>();
   const inTurn = (t: Turn, seq: number | undefined) => seq !== undefined && chainSeqs(seq, get).some((s) => t.seqs.includes(s));
   const find = (agent: string, seq: number | undefined) => [...turns].reverse().find((t) => t.agent === agent && inTurn(t, seq));
   const add = (t: Turn, m: ConvMsg) => (t.seqs.push(m.seq), (t.last = m.ts));
   for (const m of sorted) {
-    if (isCtx(m.from)) {
+    if (isAgent(m.from)) {
       const t = m.replySeq !== undefined ? find(m.from, m.replySeq) : cur.get(m.from);
       if (t && (m.replySeq !== undefined || m.ts - t.last <= CTX_BRIDGE_QUIET_MS)) {
         add(t, m);
@@ -79,7 +79,7 @@ export function bridgeConvs(list: readonly ConvMsg[]): BridgeConvs {
       } else if (m.replySeq !== undefined) cur.delete(m.from);
       continue;
     }
-    for (const id of new Set((m.mentions ?? []).filter(isCtx))) {
+    for (const id of new Set((m.mentions ?? []).filter(isAgent))) {
       const t = find(id, m.replySeq);
       if (t) add(t, m);
       else if (m.mine) {
@@ -88,6 +88,17 @@ export function bridgeConvs(list: readonly ConvMsg[]): BridgeConvs {
       }
     }
   }
+  return { sorted, get, turns };
+}
+
+/**
+ * 切点 ui.chat.message.fold-into-card 的 core (同 Slack / 飞书的线程): 我 @ 桥接 Agent 的那条是根, 留在原位; 引用链落在这一回合里并 @ 它的补充 (谁发的都算)
+ * 与它这一回合的回复 (引用回合里某条的, 与之后不引用别的消息的后续) 挂在根下面成一串 (threads: 根 -> 各 Agent 的一串, 按 @ 的先后), 不在各自的时间位置再显示 (hidden);
+ * 一条 @ 了几个 Agent 时根只出现一次, 每个 Agent 各挂一串; 一条消息只进最先认领它的那串, 别的回合的根不进任何一串;
+ * 它还没回时照常显示; 我再 @ 它 (不是补充) 开新回合, 隔 30 分钟没动静的后续不再并入。
+ */
+export function bridgeConvs(list: readonly ConvMsg[]): BridgeConvs {
+  const { turns } = turnsOf(list, isCtx);
   const replied = turns.filter((t) => t.replied);
   const roots = new Set(replied.map((t) => t.seqs[0]!));
   const threads = new Map<number, BridgeThread[]>();
@@ -100,4 +111,55 @@ export function bridgeConvs(list: readonly ConvMsg[]): BridgeConvs {
     threads.set(root, [...(threads.get(root) ?? []), { root, agent: t.agent, replies }]);
   }
   return { threads, hidden };
+}
+
+// 群流顺序 (#904): 主流严格按 seq, 消息不离开自己的时间位置, 折叠只在原地; 旧的 bridgeConvs 留给安卓到第二切片迁完再删
+// roots: 我 @ 桥接 Agent 的那条 -> 各 Agent 回了几条与框的位置 (根留原位, 画 "已回复 N 条", 点了跳到框)
+export type RootReply = { agent: string; anchor: number; n: number };
+export type ChatConvs = { threads: Map<number, BridgeThread[]>; hidden: Set<number>; roots: Map<number, RootReply[]> };
+export const rootReplyLine = (name: string, n: number, multi: boolean): string => `${multi ? `${name} ` : ""}已回复 ${n} 条`;
+
+/**
+ * 切点 ui.chat.message.fold-into-card 的 core (#904 定版, 主人原话见 issue): 按发送者分三档
+ * - 桥接云 Agent (isBridge): 一回合的回复收成一个内嵌框, 框锚在首条回复的时间位置 (threads 的键与 root 都是它), 其余回复只在框里画 (hidden); 根与补充留在原位
+ * - 非桥接 Agent: 单条普通气泡; 原地连发 (中间没别人说话, 间隔不超过 CTX_BRIDGE_QUIET_MS) 两条以上合成一个框, 锚在第一条
+ * - 人: 不动
+ */
+export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => boolean): ChatConvs {
+  const bridged = (id: string) => isCtx(id) && isBridge(id);
+  const { sorted, get, turns } = turnsOf(list, bridged);
+  const threads = new Map<number, BridgeThread[]>();
+  const hidden = new Set<number>();
+  const roots = new Map<number, RootReply[]>();
+  const taken = new Set<number>();
+  for (const t of turns.filter((x) => x.replied)) {
+    const root = t.seqs[0]!;
+    const replies = [...new Set(t.seqs)].filter((s) => s !== root && get(s)?.from === t.agent && !taken.has(s)).sort((a, b) => a - b);
+    if (!replies.length) continue;
+    const anchor = replies[0]!;
+    replies.forEach((s) => (taken.add(s), s !== anchor && hidden.add(s)));
+    threads.set(anchor, [...(threads.get(anchor) ?? []), { root: anchor, agent: t.agent, replies }]);
+    roots.set(root, [...(roots.get(root) ?? []), { agent: t.agent, anchor, n: replies.length }]);
+  }
+  let run: ConvMsg[] = [];
+  const flush = () => {
+    if (run.length > 1) {
+      const anchor = run[0]!.seq;
+      threads.set(anchor, [{ root: anchor, agent: run[0]!.from, replies: run.map((m) => m.seq) }]);
+      run.slice(1).forEach((m) => hidden.add(m.seq));
+    }
+    run = [];
+  };
+  for (const m of sorted) {
+    if (taken.has(m.seq)) {
+      flush();
+      continue;
+    }
+    const prev = run[run.length - 1];
+    if (prev && (m.from !== prev.from || m.ts - prev.ts > CTX_BRIDGE_QUIET_MS)) flush();
+    if (isCtx(m.from) && !bridged(m.from)) run.push(m);
+    else flush();
+  }
+  flush();
+  return { threads, hidden, roots };
 }

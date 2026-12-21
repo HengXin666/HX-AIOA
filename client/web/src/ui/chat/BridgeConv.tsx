@@ -1,4 +1,4 @@
-import { CARD_FOLD_POINT, FOLD_INTO_CARD_POINT, POINT_THREAD_MULTI, bridgeConvs, threadBlock, threadBlockKey, type BridgeConvs, type BridgeThread } from "@hx-aioa/protocol";
+import { CARD_FOLD_POINT, FOLD_INTO_CARD_POINT, POINT_THREAD_MULTI, chatConvs, rootReplyLine, threadBlock, threadBlockKey, type BridgeThread, type ChatConvs, type CtxChatBot, type RootReply } from "@hx-aioa/protocol";
 import { Button } from "@hx/ui/ui/button";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Message } from "../../core/chats";
@@ -8,9 +8,15 @@ const REVEAL = "aioa:reveal-msg";
 const FLASH_MS = 1600;
 const FIND_FRAMES = 8;
 
-/** 本群已加载消息里的桥接线程 (协议 bridgeConvs 的入参照群消息填)。 */
-export const threadConvs = (items: readonly Message[], me: string | undefined): BridgeConvs =>
-  bridgeConvs(items.map((m) => ({ seq: m.seq, ts: m.ts, mine: Boolean(me && m.by === me), from: m.source.id, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { replySeq: m.reply.seq } : {}), ...(m.deleted ? { deleted: true } : {}) })));
+const BRIDGE_MODE = "bridge";
+/** 本群已加载消息的群流框 (#904, 协议 chatConvs): 桥接与否看服务端盖在消息来源上的 mode, 旧消息再看在读名单的 mode; 都没有按非桥接。 */
+export function threadConvs(items: readonly Message[], me: string | undefined, bots?: readonly CtxChatBot[]): ChatConvs {
+  const bridged = new Set([...(bots ?? []).filter((b) => b.mode === BRIDGE_MODE).map((b) => b.id), ...items.filter((m) => m.source.mode === BRIDGE_MODE).map((m) => m.source.id)]);
+  return chatConvs(
+    items.map((m) => ({ seq: m.seq, ts: m.ts, mine: Boolean(me && m.by === me), from: m.source.id, ...(m.mentions ? { mentions: m.mentions } : {}), ...(m.reply ? { replySeq: m.reply.seq } : {}), ...(m.deleted ? { deleted: true } : {}) })),
+    (id) => bridged.has(id),
+  );
+}
 
 function flash(el: HTMLElement): void {
   el.scrollIntoView({ block: "center" });
@@ -37,8 +43,8 @@ export function goToMsg(seq: number): boolean {
 }
 
 /** 群流的桥接线程与各串的开合 (本机状态, 不落库); 跳转目标收在某串里时 (goToMsg) 展开那串。 */
-export function useBridge(items: readonly Message[] | undefined, me: string | undefined) {
-  const b = useMemo(() => threadConvs(items ?? [], me), [items, me]);
+export function useBridge(items: readonly Message[] | undefined, me: string | undefined, bots?: readonly CtxChatBot[]) {
+  const b = useMemo(() => threadConvs(items ?? [], me, bots), [items, me, bots]);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     const on = (e: Event) => {
@@ -84,6 +90,19 @@ export function BridgeReplies({ list, open, onToggle, draw }: { list: readonly B
             <Fragment key={s}>{draw(s)}</Fragment>
           ))}
         </div>
+      ))}
+    </div>
+  );
+}
+
+/** 我 @ 桥接 Agent 的那条留在原位 (#904), 下面一行 "已回复 N 条", 点了跳到它的框。 */
+export function RootReplies({ list, nameOf }: { list: readonly RootReply[]; nameOf: (id: string) => string }) {
+  return (
+    <div className="flex min-w-0 flex-wrap justify-start gap-1 py-0.5 pl-12" data-point={FOLD_INTO_CARD_POINT} data-root-replies="">
+      {list.map((r) => (
+        <Button key={r.agent} variant="ghost" size="xs" className="text-sem-text-muted" onClick={() => goToMsg(r.anchor)} data-root-reply={r.anchor}>
+          {rootReplyLine(nameOf(r.agent), r.n, list.length > 1)}
+        </Button>
       ))}
     </div>
   );
