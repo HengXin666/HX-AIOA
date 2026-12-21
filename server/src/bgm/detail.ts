@@ -3,6 +3,7 @@ import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
+import { relatedNodes } from "./related";
 import { reviewNodes } from "./review";
 import type { BgmService } from "./service";
 
@@ -54,7 +55,9 @@ export async function detailView(svc: BgmService, uid: string, id: number): Prom
     // 集数格子 (#942): 连上且读得到我的状态才给 (没连接由 "我的" 段引导, 授权失效由 mineFail 提示)
     const eps = svc.eps && st.linked && mine.ok ? [ui.section("集数", await svc.eps.nodes(uid, id))] : [];
     const title = info.nameCn && info.name && info.nameCn !== info.name ? `${info.nameCn} · ${info.name}` : info.nameCn || info.name || `#${id}`;
-    return ui.view([...head, ui.section(title, top), ...my, ...eps, ui.actions([back()])]);
+    // 关联作品 (#963): 公开资料, 未连接也给
+    const rel = await relatedNodes(svc, id);
+    return ui.view([...head, ui.section(title, top), ...my, ...eps, ...rel, ui.actions([back()])]);
   } catch (e) {
     return ui.view([ui.banner("danger", `读不到这部番的资料: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) }), ui.actions([back()])]);
   }
