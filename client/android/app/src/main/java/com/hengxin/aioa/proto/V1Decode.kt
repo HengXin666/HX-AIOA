@@ -81,6 +81,7 @@ internal object V1Decode {
             topic = o.optLong("topic").takeIf { it > 0 },
             topicData = data.optJSONObject("topic")?.toString(),
             systemLine = data.optBoolean("systemLine"),
+            kb = data.optJSONArray("kb")?.toString(),
             open = data.optJSONObject("open")?.toString(),
             live = data.optJSONObject("live")?.let(::live),
             remind = data.optJSONObject("remind")?.optLong("at")?.takeIf { it > 0 },
@@ -177,7 +178,7 @@ fun Envelope.toMsg(): ServerFrame.Msg {
     val human = source.type == Constants.SOURCE_TYPE_USER || source.id.startsWith(Constants.DEVICE_PREFIX)
     val mine = if (by != null && me != null) by == me else human
     val src = if (mine && source.id.startsWith(Constants.DEVICE_PREFIX)) Me.label else source.name.ifEmpty { source.id }
-    return ServerFrame.Msg(seq, ts, src, chatText(), cid, channel?.ifEmpty { null }, reply, fwd, html, id, deleted, deletedSeq, file, mine, source.id, feed, mentions, bundle, nav = com.hengxin.aioa.link.NavCodec.inApp(open, url)?.let(com.hengxin.aioa.link.NavCodec::toJson), acts = com.hengxin.aioa.link.NoticeCard.actsJson(actions), agentKind = source.kind, agentMode = source.mode, progress = progress, card = card, topic = topic, topicCard = topicData, topicEnd = topicData != null && dedupeKey?.endsWith(TOPIC_END_SUFFIX) == true, srcIcon = source.icon, srcType = source.type?.takeIf { !human }, systemLine = systemLine)
+    return ServerFrame.Msg(seq, ts, src, chatText(), cid, channel?.ifEmpty { null }, reply, fwd, html, id, deleted, deletedSeq, file, mine, source.id, feed, mentions, bundle, nav = com.hengxin.aioa.link.NavCodec.inApp(open, url)?.let(com.hengxin.aioa.link.NavCodec::toJson), acts = com.hengxin.aioa.link.NoticeCard.actsJson(actions), agentKind = source.kind, agentMode = source.mode, progress = progress, card = card, topic = topic, topicCard = topicData, topicEnd = topicData != null && dedupeKey?.endsWith(TOPIC_END_SUFFIX) == true, srcIcon = source.icon, srcType = source.type?.takeIf { !human }, systemLine = systemLine, kb = kb)
 }
 
 /** 聊天里显示的正文 (Markdown): 报告带标题与全文, 有标题的消息标题加粗; 纯文本消息 summary 就是原文。 */

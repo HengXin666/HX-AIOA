@@ -230,8 +230,16 @@ fun GroupRoomPage(model: ChatModel, open: String) {
         faces = faces,
         body = { m, fg -> GroupBody(model, open, m, fg, MentionOps.namesOf(m.mentions, candidates, atNames), onBundle = { bundle = m }, todo = meta?.agents?.any { it.plugin in TODO_PLUGINS } == true) },
         below = { m ->
-            if (!m.mine || m.deleted != null || m.seq <= 0 || com.hengxin.aioa.proto.MentionDeliveries.tracked(m.mentions).isEmpty()) null
-            else ({ DeliveryLine(open, m.seq) { chatWith = it to m.text } })
+            val delivery = m.mine && m.deleted == null && m.seq > 0 && com.hengxin.aioa.proto.MentionDeliveries.tracked(m.mentions).isNotEmpty()
+            // 知识库引用 (#953): 服务端核对过的 data.kb, ok 的议题可点打开, 其余一行 "另有 N 条引用不可见"
+            val kb = if (m.deleted == null) com.hengxin.aioa.proto.KbRefs.chips(m.kb) else com.hengxin.aioa.proto.KbChips(emptyList(), 0)
+            if (!delivery && kb.empty) null
+            else ({
+                androidx.compose.foundation.layout.Column(horizontalAlignment = if (m.mine) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start) {
+                    if (delivery) DeliveryLine(open, m.seq) { chatWith = it to m.text }
+                    if (!kb.empty) KbRefLine(kb, { k -> g.topics.show(k.room, k.topic) })
+                }
+            })
         },
         onMoreMenu = { moreOpen = true },
         // 接入 Agent 的头像只画服务端解析的 face (#711, 同 @ 候选, 成员栏与 Web)

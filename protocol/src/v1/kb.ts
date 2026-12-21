@@ -93,3 +93,20 @@ export function kbRefsOf(text: string): { source: string; ref: string }[] {
     .filter((c) => (seen.has(kbCite(c)) ? false : (seen.add(kbCite(c)), true)))
     .slice(0, KB_CITES_MAX);
 }
+
+// 第三切片 (#953): 两端怎么画 data.kb。正文不改; 气泡下一行: ok 的议题画成可点的引用 (标题), 其余只计数成一行弱提示, 不露来源, id 与内容。安卓 proto/KbRefs.kt 同一规则。
+export const KB_CHIP_LABEL = "引用";
+export const kbHiddenText = (n: number): string => `另有 ${n} 条引用不可见`;
+export type KbChip = { room: string; topic: number; title: string };
+export function kbChips(refs: readonly KbRef[] | undefined): { shown: KbChip[]; hidden: number } {
+  const shown: KbChip[] = [];
+  const seen = new Set<string>();
+  let hidden = 0;
+  for (const r of refs ?? []) {
+    if (r.ok && r.source === "topic" && r.room && typeof r.topic === "number" && r.title) {
+      const k = `${r.room}/${r.topic}`;
+      if (!seen.has(k)) (seen.add(k), shown.push({ room: r.room, topic: r.topic, title: r.title }));
+    } else hidden++;
+  }
+  return { shown, hidden };
+}
