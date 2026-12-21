@@ -40,8 +40,11 @@ function backToRoom(core: Core, g: CtxGrant, by: string, now = Date.now()): void
 
 /** 连带删除 (#881 兜底): 议题被删 (删群, 清空) 后, 范围还指着已不在的议题的令牌一并吊销, 不留悬空授权。 */
 export async function dropTopicGrants(core: Core, room: string): Promise<number> {
+  // 没装外接令牌服务的 core (单测, 插件清理) 没有令牌可吊销
+  const store = core.ctx?.store;
+  if (!store) return 0;
   let n = 0;
-  for (const g of core.ctx.store.roomGrants(room)) {
+  for (const g of store.roomGrants(room)) {
     const s = g.scope;
     if (s.kind === "room" && s.topic !== undefined && !core.chats.topics.get(s.topic) && (await revokeGrant(core, g, "topic")).revoked) n++;
   }

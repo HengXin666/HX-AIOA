@@ -59,6 +59,12 @@ sealed interface CardState {
     data class Stale(val lastUpdate: String) : CardState
 }
 
+/**
+ * 点按 (#888): `pressable { ... }` 的尾随 lambda 是点按。#694 给 pressable 加了末位参数 onLongClick 之后,
+ * 尾随 lambda 落到了 onLongClick 上, 各处 `pressable { }` (长按菜单各项, 导航, 搜索框清空...) 只有长按才生效; 这个重载把它接回点按。
+ */
+fun Modifier.pressable(onClick: () -> Unit): Modifier = pressable(onClick = onClick, onLongClick = null)
+
 /** 按下微缩 (0.96, 120ms, 不回弹; 减少动画时不缩): 只动 graphicsLayer 的缩放, 不触发重新布局。 */
 fun Modifier.pressable(onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null): Modifier = this.then(
     Modifier.composed {
