@@ -35,6 +35,8 @@ export function subjectOf(v: unknown): BgmSubject | null {
   if (date) out.date = date;
   const score = num(obj(s.rating)?.score) ?? num(s.score);
   if (score) out.score = score;
+  const eps = num(s.eps) ?? num(s.total_episodes);
+  if (eps) out.eps = eps;
   return out;
 }
 
