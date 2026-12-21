@@ -192,6 +192,9 @@ CLI 0.7.1 起 `hxaioa ctx listen` 默认用它 (#321), 长轮询只在握手失�
 
 调用入口: CLI `hxaioa ctx agents [--quota] [--group 分组] [--full] | agent rename|move | ask | reply` 与 `hxaioa ctx mcp` (stdio MCP, 工具 `gateway_agents` (group / full / quota) / `gateway_agent_rename` / `gateway_agent_move` / `gateway_ask` / `gateway_reply`), 见 [docs/client/cli.md](../client/cli.md)。
 
+- `POST /api/v1/ctx/dispatch-bridge` `CtxDispatchBridgeReq` = `{gateway, agentId, room, topic?, name?, workspace?}` → `CtxDispatchBridged` = `{grant, delivered: true}` (#893, 切点 `ctx.dispatch.bridge`): 调度必须走桥接, 不用 `dispatch` 直连派活。以颁发人名义给该网关 Agent 颁一把桥接令牌 (用户触发的云 Agent, `read` + `send`, 收 @, `target` = 它的网关账号, 范围是 `room` 或 `{room, topic}`), 接入说明 (含它自己的 ctx 令牌, 要 `workspace` 时含工作区登录) 由服务端直送到它账号的新对话, 调度方拿不到令牌明文; 之后在群 / 议题里 @ 它派活。调度令牌读不到该群 403, 网关不是颁发人的 403, 送不到 502 并收回刚颁的令牌。
+- `POST /api/v1/ctx/grants/{id}/release` `{"action": "room" | "revoke"}` (#893): 有 `dispatch` 的令牌以颁发人身份处理颁发人自己接入的议题 Agent, 规则同账号接口 `POST /api/v1/ctx-grants/{id}/release` (议题要已结, 过切点 `agent.topic.release`); 不是颁发人接入的 404。开议题与结议题走 [topics.md](topics.md) 的 `POST /api/v1/ctx/topics` 与 `.../close`。
+
 ### `GET /api/v1/ctx/workspaces?prompt=` (需 `read` 权限, #749)
 
 这把令牌能用的工作区, 结果 `AgentWsList {workspaces, order, granted}` (`protocol/src/v1/plugin-hxoa-pick.ts`), 由切点 `agent.workspaces` 给 (core 空, hxoa 插件填, 见 `docs/api/hxoa.md`): 范围按 群 > 域 > 项目 解析到的映射绑定, 同一 git 远端的工作区跨机器合成一项 (`key` 是归一后的远端, 没有远端时 `local:<接入>/<工作区>`), `pick` 是按全局机器顺序在线的第一台 (都离线给第一台, `online: false`), `candidates` 是全部机器; `granted` 为真 (接入时开了工作区, 看授权上的 `workspace` 标记) 才有 `login` (`HXOA_PROFILE=<profile> hxoa --base .. --login ..`, 挑中机器上没有它的连接令牌就当场建一把); `prompt=<profile>` 只给那一项带上那台 hxoad 生成的连接提示词。主人撤掉绑定后再查就没有, 那几把连接令牌同时收回。命令行 `hxaioa workspaces`。

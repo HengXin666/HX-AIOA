@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
@@ -10,7 +10,8 @@ import type { Core } from "../core";
 import { ApiFail, json, readJson } from "../http";
 import { CTX_TEXT_MAX, ERR_CTX_CID, ERR_CTX_PERM, ERR_CTX_TEXT } from "./constants";
 import { type GrantPoints, dispatchPoint, sendSession } from "./grant-points";
-import { bad } from "./read";
+import { issueAs } from "./grants-api";
+import { bad, guardedReader, roomDenied } from "./read";
 import type { CtxReq } from "./route";
 
 // 调度网关 Agent (#861): 外接令牌经颁发人的网关给云 Agent 发活, 相当于给颁发人加一个队友; 权限由颁发人勾 dispatch 控制
@@ -251,3 +252,40 @@ export async function dispatch(c: CtxReq): Promise<Response> {
 }
 
 export const dispatchReply = async (c: CtxReq) => json(await dispatchPoint(c.core, "ctx.dispatch.reply", { grant: c.grant, messageId: decodeURIComponent(c.params[0] ?? "") }, replyCore(c.core)));
+
+// 桥接接入 (#893): 被调度的 Agent 是用户触发的云 Agent, 只读群 + 被 @ 时经网关转发, 回复以它的名字回群; 不给 dispatch, 不能再调度别人
+const BRIDGE_KIND = "cloud-user";
+const BRIDGE_PERMS = ["read", "send"];
+const BRIDGE_TRIGGERS = ["mention"];
+const ERR_ROOM = "room 必填";
+const ERR_TOPIC = "topic 要是正整数";
+
+function parseBridge(raw: unknown): CtxDispatchBridgeReq {
+  const b = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  if (!idOk(b.gateway) || !idOk(b.agentId)) throw bad(ERR_ID);
+  if (!idOk(b.room)) throw bad(ERR_ROOM);
+  if (b.topic !== undefined && !(typeof b.topic === "number" && Number.isSafeInteger(b.topic) && b.topic > 0)) throw bad(ERR_TOPIC);
+  const name = typeof b.name === "string" && b.name.trim() ? b.name.trim() : undefined;
+  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), ...(name ? { name } : {}), ...(b.workspace === true ? { workspace: true } : {}) };
+}
+
+/** ctx.dispatch.bridge 的 core: 以颁发人名义给网关 Agent 颁桥接令牌 (范围 = 群或议题), 接入说明 (含它自己的 ctx 令牌与工作区登录) 由服务端直送到它账号的新对话; 调度方拿不到令牌明文。送不到收回令牌, 502。 */
+export const bridgeCore =
+  (core: Core, url: URL) =>
+  async ({ grant, req }: P<"ctx.dispatch.bridge">["in"]): Promise<CtxDispatchBridged> => {
+    const svc = serviceOf(core, grant);
+    await mineOf(svc, req.gateway);
+    const accountId = (await svc.agent(req.gateway, req.agentId)).accountId || undefined;
+    const target = { gateway: req.gateway, agentId: req.agentId, ...(accountId ? { accountId } : {}) };
+    const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
+    const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: BRIDGE_PERMS, triggers: BRIDGE_TRIGGERS, target, ...(req.name ? { name: req.name } : {}), ...(req.workspace ? { workspace: true } : {}) });
+    return { grant: out.grant, delivered: true };
+  };
+
+export async function dispatchBridge(c: CtxReq): Promise<Response> {
+  const req = parseBridge(await readJson(c.req));
+  if (!c.grant.perms.includes(PERM)) throw forbidden(ERR_CTX_PERM);
+  // 调度令牌自己读不到的群不能往里接人 (同读接口过 agent.read.guard)
+  if (!(await guardedReader(c)).sees(req.room)) throw roomDenied();
+  return json(await dispatchPoint(c.core, "ctx.dispatch.bridge", { grant: c.grant, req }, bridgeCore(c.core, c.url)));
+}

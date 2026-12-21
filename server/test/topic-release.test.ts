@@ -92,3 +92,20 @@ test("连带删除: 议题被删 (删群 / 清空) 后范围指着它的令牌�
   assert.equal(t.ctx.store.grant(gid), null, "议题范围的吊销");
   assert.ok(t.ctx.store.grant(room.grant.id), "群级的不动");
 });
+
+// #893: 有 dispatch 的外接令牌以颁发人身份让它调度进议题的 Agent 回群或删除; 只碰颁发人自己接入的
+test("外接令牌回收调度的 Agent: 没 dispatch 403, 别人接入的 404, 颁发人的 dispatch 令牌可让它回到群里", async () => {
+  const { t, gid, close } = await world();
+  await close();
+  const { releaseRouteByCtx } = await import("../src/ctx/topic-release");
+  const by = (uid: string, perms: string[]) => {
+    const url = new URL(`https://aioa.example.com/api/v1/ctx/grants/${gid}/release`);
+    const grant = { id: "ctx_disp", name: "调度", uid, kind: "local", scope: { kind: "room", channel: G }, perms, triggers: ["mention"], prefix: "", created: 1, expires: 9e15 };
+    const req = new Request(url, { method: "POST", body: JSON.stringify({ action: "room" }), headers: { "Content-Type": "application/json" } });
+    return releaseRouteByCtx({ core: t.core, grant, url, params: [gid], req } as never).then((r) => r.status, (e: ApiFail) => e.status);
+  };
+  assert.equal(await by(STRANGER, ["read"]), 403, "没有 dispatch");
+  assert.equal(await by(PEER, ["read", "dispatch"]), 404, "不是它颁发人接入的");
+  assert.equal(await by(STRANGER, ["read", "dispatch"]), 200);
+  assert.deepEqual(t.ctx.store.grant(gid)!.scope, { kind: "room", channel: G }, "回到群里");
+});

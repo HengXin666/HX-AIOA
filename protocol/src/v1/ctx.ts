@@ -183,6 +183,9 @@ export const PATH_CTX_WORKING = `${PATH_CTX}/working`;
 // 调度网关 Agent (#861, 要 dispatch 权限, 切点 ctx.dispatch.*): 列出颁发人网关里的 Agent, 发活, 按 messageId 取回复
 export const PATH_CTX_AGENTS = `${PATH_CTX}/agents`;
 export const PATH_CTX_DISPATCH = `${PATH_CTX}/dispatch`;
+// 调度经桥接 (#893): 给网关 Agent 颁桥接令牌接进群 / 议题, 接入说明由服务端直送它本人; 结议题后经令牌让它回群或删除
+export const PATH_CTX_DISPATCH_BRIDGE = `${PATH_CTX}/dispatch-bridge`;
+export const PATH_CTX_GRANT_RELEASE_BY_CTX = `${PATH_CTX}/grants/{id}/release`;
 export const PATH_CTX_DISPATCH_REPLY = `${PATH_CTX}/dispatch/{messageId}`;
 // 改名与移组 (#877, 要 dispatch 权限, 切点 ctx.dispatch.patch): 用网关自己的工作区元数据接口改, 名字与分组同网关侧栏
 export const PATH_CTX_AGENT = `${PATH_CTX}/agents/{gateway}/{agentId}`;
@@ -200,6 +203,8 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 // errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)
 export type CtxAgents = { agents: CtxGatewayAgent[]; groups?: Array<{ gateway: string; id: string; name: string; count: number }>; errors?: Array<{ gateway: string; error: string }> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
+export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name?: string; workspace?: boolean };
+export type CtxDispatchBridged = { grant: CtxGrant; delivered: true };
 export type CtxDispatchReq = { gateway: string; agentId: string; text: string; projectId?: string; fresh?: boolean; title?: string; cid?: string };
 export type CtxDispatched = { messageId: string; gateway: string; agentId: string; accountId?: string; projectId?: string };
 // 取回复: pending 为真时还在生成或还没回; status 是网关回调记下的完成情况
