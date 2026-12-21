@@ -58,6 +58,7 @@ export * from "./v1/progress-digest";
 export * from "./v1/topic-agents";
 export * from "./v1/plugin-kit";
 export * from "./v1/plugin-metro";
+export * from "./v1/plugin-bgm";
 export * from "./v1/plugin-page-dedupe";
 export * from "./v1/plugin-view";
 export * from "./v1/plugin-view-lint";

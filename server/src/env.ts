@@ -18,6 +18,10 @@ export interface Env {
   // GitHub 授权插件的设备码流程: id 和 secret 一起配, secret 用于 8 小时到期后续期
   GH_CLIENT_ID?: string;
   GH_CLIENT_SECRET?: string;
+  // bgm.tv 番剧插件 OAuth (#910): 三项一起配才开跳转授权, 缺了只能用 PAT
+  BGM_CLIENT_ID?: string;
+  BGM_CLIENT_SECRET?: string;
+  BGM_REDIRECT_URI?: string;
   // CF 额度页: 只读 Account Analytics token 与账号 id
   CF_API_TOKEN?: string;
   CF_ACCOUNT_ID?: string;

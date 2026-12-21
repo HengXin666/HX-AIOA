@@ -1,0 +1,77 @@
+import { BGM_COLLECTION_TYPES, BGM_PLUGIN, PATH_BGM_CALENDAR, PATH_BGM_COLLECTIONS, PATH_BGM_OAUTH_CALLBACK, PATH_BGM_OAUTH_START, PATH_BGM_SEARCH, PATH_BGM_STATUS, PATH_BGM_TOKEN } from "@hx-aioa/protocol";
+import manifest from "../../../plugins/hengxin666.bgm/plugin.json";
+import { CODE_BAD_REQUEST, DELETE, GET, POST, PUT } from "../constants";
+import { ROOM, route, type ReqCtx } from "../core";
+import type { Env } from "../env";
+import { ApiFail, json, readJson } from "../http";
+import { dataAcctOf } from "../plugins/who";
+import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
+import { BgmClient, type OAuthApp } from "./client";
+import { PAGE_MAX, QUERY_MAX } from "./constants";
+import { BgmService } from "./service";
+import { BgmStore } from "./store";
+
+// 显式标类型: 经登记表推断会成环
+const svcOf = (c: ReqCtx): BgmService => (c.core.l2a as { get: (id: string) => unknown }).get(BGM_PLUGIN) as BgmService;
+const acct = (c: ReqCtx) => dataAcctOf(c.core, c.who);
+const bad = (text: string) => new ApiFail(400, CODE_BAD_REQUEST, text);
+
+async function field(c: ReqCtx, name: string): Promise<string> {
+  const b = (await readJson(c.req)) as Record<string, unknown> | null;
+  const v = b && typeof b === "object" ? b[name] : undefined;
+  if (typeof v !== "string" || !v.trim()) throw bad(`缺少 ${name}`);
+  return v.trim();
+}
+
+function paging(q: URLSearchParams): { limit: number; offset: number } {
+  const limit = Math.min(Math.max(Number(q.get("limit")) || PAGE_MAX, 1), PAGE_MAX);
+  return { limit, offset: Math.max(Number(q.get("offset")) || 0, 0) };
+}
+
+/** 三项齐了才开跳转授权 (回调页地址也是服务端配置, 不收客户端传的, 防止把 code 引到别处)。 */
+export function oauthApp(env: Env): OAuthApp | null {
+  const { BGM_CLIENT_ID: id, BGM_CLIENT_SECRET: secret, BGM_REDIRECT_URI: redirect } = env;
+  return id && secret && redirect ? { id, secret, redirect } : null;
+}
+
+/**
+ * bgm.tv 番剧记录 (#910) 第二切片: 授权与只读接口, 界面另做。
+ * 令牌只在服务端 (加密落库), 任何接口都不回显; 只读接口经缓存, 打开页面不直打 bgm。
+ */
+export const bgmPlugin = defineServerPlugin({
+  id: BGM_PLUGIN,
+  manifest,
+  create: (ctx) =>
+    new BgmService(new BgmStore(ctx.sql, { link: ctx.table("link"), state: ctx.table("state"), cache: ctx.table("cache") }), new BgmClient(ctx.fetch), {
+      secret: ctx.env.TOKEN_SECRET || ctx.env.AUTH_TOKEN,
+      app: oauthApp(ctx.env),
+      now: Date.now,
+    }),
+  routes: (): PluginRoute[] => [
+    route(GET, PATH_BGM_STATUS, ROOM, (c) => json(svcOf(c).status(acct(c)))),
+    route(POST, PATH_BGM_OAUTH_START, ROOM, (c) => json(svcOf(c).start(acct(c)))),
+    route(POST, PATH_BGM_OAUTH_CALLBACK, ROOM, async (c) => {
+      const b = (await readJson(c.req)) as Record<string, unknown> | null;
+      const code = typeof b?.code === "string" ? b.code : "";
+      const state = typeof b?.state === "string" ? b.state : "";
+      if (!code || !state) throw bad("缺少 code 或 state");
+      return json(await svcOf(c).callback(acct(c), code, state));
+    }),
+    route(PUT, PATH_BGM_TOKEN, ROOM, async (c) => json(await svcOf(c).putPat(acct(c), await field(c, "token")))),
+    route(DELETE, PATH_BGM_TOKEN, ROOM, (c) => (svcOf(c).unlink(acct(c)), json(svcOf(c).status(acct(c))))),
+    route(GET, PATH_BGM_CALENDAR, ROOM, async (c) => json(await svcOf(c).calendar())),
+    route(GET, PATH_BGM_SEARCH, ROOM, async (c) => {
+      const q = (c.url.searchParams.get("q") ?? "").trim();
+      if (!q || q.length > QUERY_MAX) throw bad(`搜索词 1 到 ${QUERY_MAX} 个字`);
+      const p = paging(c.url.searchParams);
+      return json(await svcOf(c).search(q, p.limit, p.offset));
+    }),
+    route(GET, PATH_BGM_COLLECTIONS, ROOM, async (c) => {
+      const t = Number(c.url.searchParams.get("type")) || undefined;
+      if (t !== undefined && !(BGM_COLLECTION_TYPES as readonly number[]).includes(t)) throw bad("type 只能是 1 到 5");
+      const p = paging(c.url.searchParams);
+      return json(await svcOf(c).collections(acct(c), t, p.limit, p.offset));
+    }),
+  ],
+  purge: (svc, uid) => svc.store.purge(uid),
+});
