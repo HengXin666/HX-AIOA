@@ -80,7 +80,18 @@ fun FeedArticleSections(sections: List<FeedArticleSection>, tops: MutableState<L
                     if (cur.getOrNull(idx) != y) tops.value = List(maxOf(cur.size, idx + 1)) { i -> if (i == idx) y else cur.getOrElse(i) { -1 } }
                 },
             ),
-        ) { body(s.md) }
+        ) {
+            // 合格的 ```chart 围栏单独画图 (#896), 其余交给注入的正文渲染
+            val blocks = remember(s.md) { feedMdBlocks(s.md) }
+            Column(Modifier.fillMaxWidth()) {
+                blocks.forEach { b ->
+                    when (b) {
+                        is FeedMdBlock.Text -> body(b.md)
+                        is FeedMdBlock.Chart -> FeedChartView(b.chart)
+                    }
+                }
+            }
+        }
     }
 }
 

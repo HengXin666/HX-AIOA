@@ -163,7 +163,7 @@ class FeedHomeShotTest {
             site = "example.com", kind = "oss", status = null, summary = "封面墙为什么比时间线更适合扫读: 一屏看完今天推送的全部条目, 点开一条整页读, 上下滑换下一条, 刷到底自动补货。",
             todo = null, until = null, heat = null, links = emptyList(), source = "开源雷达", ts = FX.getLong("base"), seq = 101,
             cover = FeedCover("https://example.com/cover.jpg", 1200, 800, "Glance 封面"),
-            form = FORM_ARTICLE, bodyMd = "封面墙把今天的推送摊成一面墙。\n\n## 整页阅读\n\n点开一条就是整页阅读: 标题, 作者行, 封面, 正文一层看全, 上下滑换下一篇, 不用跳回列表再点下一条。\n\n## 刷到底补货\n\n刷到底时客户端会叫推送 Agent 再补一批, 本机限频, 失败不打扰。",
+            form = FORM_ARTICLE, bodyMd = "封面墙把今天的推送摊成一面墙。\n\n## 整页阅读\n\n点开一条就是整页阅读: 标题, 作者行, 封面, 正文一层看全, 上下滑换下一篇, 不用跳回列表再点下一条。\n\n```chart\n{\"type\": \"bar\", \"title\": \"一周补货条数\", \"unit\": \"条\", \"x\": \"d\", \"series\": [{\"key\": \"n\"}], \"data\": [{\"d\": \"周一\", \"n\": 12}, {\"d\": \"周二\", \"n\": 20}, {\"d\": \"周三\", \"n\": 8}]}\n```\n\n## 刷到底补货\n\n刷到底时客户端会叫推送 Agent 再补一批, 本机限频, 失败不打扰。",
             readingMinutes = 6,
         ),
         FeedItem(
