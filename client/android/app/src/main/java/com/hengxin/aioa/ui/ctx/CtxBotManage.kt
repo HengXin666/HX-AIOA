@@ -1,6 +1,7 @@
 package com.hengxin.aioa.ui.ctx
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -13,7 +14,11 @@ import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectTarget
 import com.hengxin.aioa.proto.Ctx
 import com.hengxin.aioa.proto.CtxChatBot
+import com.hengxin.aioa.proto.CtxGrant
 import com.hengxin.aioa.proto.CtxGrantTarget
+import com.hengxin.aioa.proto.CtxPermsEdit
+import com.hengxin.aioa.proto.PermsLogRow
+import com.hengxin.aioa.ui.groupinfo.CtxPermsData
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageData
 import com.hengxin.aioa.ui.groupinfo.CtxBotManageView
 import kotlinx.coroutines.launch
@@ -36,6 +41,44 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
     var asking by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     val id = bot.id.removePrefix(Ctx.MENTION_PREFIX)
+    // 权限 (#882): 群里的 bot 不带 perms, 打开时从自己颁发的令牌里找; 找不到 (不是颁发人) 不出这一段
+    var grant by remember(id) { mutableStateOf<CtxGrant?>(null) }
+    var picked by remember(id) { mutableStateOf<List<String>>(emptyList()) }
+    var permsLoad by remember(id) { mutableStateOf<String?>(null) }
+    var permsLoading by remember(id) { mutableStateOf(bot.issuer.id.isNotEmpty()) }
+    fun took(g: CtxGrant) {
+        grant = g
+        picked = g.perms.map { it.wire }
+    }
+    LaunchedEffect(id) {
+        api.grants().onSuccess { list -> list.firstOrNull { it.id == id }?.let(::took) }.onFailure { permsLoad = it.message ?: CtxPermsEdit.LOAD_FAIL }
+        permsLoading = false
+    }
+    fun savePerms() {
+        val g = grant ?: return
+        if (!CtxPermsEdit.canSave(picked, g.perms.map { it.wire }, busy)) return
+        err = ""
+        busy = true
+        scope.launch {
+            // 400 (不在允许集, 被切点收窄) 照服务端原话提示, 勾选保留让人改
+            api.patchPerms(id, picked.mapNotNull { com.hengxin.aioa.proto.CtxPerm.of(it) })
+                .onSuccess { took(it); onChanged(); com.hengxin.aioa.kit.kitToast(CtxPermsEdit.SAVED) }
+                .onFailure { err = it.message ?: CtxPermsEdit.LOAD_FAIL }
+            busy = false
+        }
+    }
+    val g = grant
+    val perms = when {
+        permsLoading -> CtxPermsData(loading = true)
+        permsLoad != null -> CtxPermsData(loadErr = permsLoad)
+        g != null -> CtxPermsData(
+            allowed = CtxPermsEdit.allowed(g.kind ?: bot.kind, g.perms.map { it.wire }),
+            picked = picked,
+            saved = g.perms.map { it.wire },
+            log = g.permsLog.map { PermsLogRow(if (it.by == bot.issuer.id) bot.issuer.name else it.by, it.at, it.from.map { p -> p.wire }, it.to.map { p -> p.wire }) },
+        )
+        else -> null
+    }
     fun apply(t: CtxGrantTarget?) {
         if (busy) return
         val prev = target
@@ -92,6 +135,9 @@ fun CtxBotManage(bot: CtxChatBot, targets: List<ConnectTarget>, onClose: () -> U
         onFlip = { flip(it) },
         onFeed = { flipFeed(it) },
         onReset = { if (!busy) resetting = true },
+        perms = perms,
+        onPermToggle = { p -> grant?.let { picked = CtxPermsEdit.toggle(picked, p, CtxPermsEdit.allowed(it.kind ?: bot.kind, it.perms.map { x -> x.wire })) } },
+        onPermSave = { savePerms() },
         // #711: 接入人换头像, 先上传拿 id 再改令牌; 全群 @ 候选, 消息, 成员栏同一张
         face = com.hengxin.aioa.ui.chat.rememberAgentFace(bot.face),
         onAvatar = { img ->

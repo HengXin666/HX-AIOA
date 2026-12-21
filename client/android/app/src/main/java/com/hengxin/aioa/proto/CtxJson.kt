@@ -76,7 +76,15 @@ object CtxJson {
             target = o.optJSONObject(K_TARGET)?.let(::target),
             archive = o.bool(K_ARCHIVE),
             feed = o.bool(K_FEED),
+            permsLog = permsLog(o.optJSONArray("permsLog")),
         )
+    }
+
+    /** 权限变更记录 (#882): 缺字段的条目跳过, 顺序照服务端 (新的在后)。 */
+    fun permsLog(a: JSONArray?): List<CtxPermsChange> = objects(a).mapNotNull { o ->
+        val by = o.str("by") ?: return@mapNotNull null
+        val perms = { k: String -> strings(o.optJSONArray(k)).mapNotNull { CtxPerm.of(it) } }
+        CtxPermsChange(by, o.optLong("at"), perms("from"), perms("to"))
     }
 
     // 外接令牌的种类按协议 tokenKindOf 从数据推导 (#586); 认不出是 null, 显示 Agent

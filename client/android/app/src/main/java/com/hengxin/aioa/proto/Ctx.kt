@@ -132,9 +132,14 @@ data class CtxGrant(
     val archive: Boolean? = null,
     /** 回复按信息流展示 (#710): 桥接回复里的信息流显示成卡片; 只有显式 false 是关。 */
     val feed: Boolean? = null,
+    /** 颁发人在线改权限的审计 (#882): 新的在后, 服务端只留最近 20 条。 */
+    val permsLog: List<CtxPermsChange> = emptyList(),
 ) {
     fun expired(now: Long) = expires <= now
 }
+
+/** 一次权限变更 (协议 CtxPermsChange): by 是改的人 uid, from / to 是改前改后。 */
+data class CtxPermsChange(val by: String, val at: Long, val from: List<CtxPerm>, val to: List<CtxPerm>)
 
 // 过滤器: 账号在设置里声明, 令牌引用, Agent 看不到; drop / mask 命中即停, redact / alias 可叠加
 enum class CtxMatchKind(val wire: String) {
