@@ -162,7 +162,8 @@ fun FeedWall(
             .collect { last -> if (last >= shown.size - 1) onRefill() }
     }
     // 详情打开时换掉墙 (不叠在上面: 琉璃主题的页面底是透明的, 叠着会透出墙); 墙的滚动位置在 grid 里, 回来还在原处
-    if (at >= 0) return FeedReader(shown, at, marks, actions, { k -> onOpen(k) }, modifier)
+    // 短讯详情里的 "长文: 标题" (#896 more): 切到文章频道打开那篇 (shown 按频道过滤, 不切就找不到)
+    if (at >= 0) return FeedReader(shown, at, marks, actions, { k -> onOpen(k) }, modifier, longOf = { e -> feedLongOf(e, all) }, onLong = { a -> channel = FEED_ARTICLE_CHANNEL; pick = null; onOpen(a.key) })
     Box(modifier.background(c.page)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -197,7 +198,7 @@ fun FeedWall(
  * 底部一行写下一条是什么。停下来的那条记 "打开过"; [onGo] 换条时给新 key, 关闭给 null。
  */
 @Composable
-fun FeedReader(list: List<FeedItem>, start: Int, marks: FeedMarkStore, actions: FeedPeekActions, onGo: (String?) -> Unit, modifier: Modifier = Modifier) = Point(POINT_FEED_EXPAND) {
+fun FeedReader(list: List<FeedItem>, start: Int, marks: FeedMarkStore, actions: FeedPeekActions, onGo: (String?) -> Unit, modifier: Modifier = Modifier, longOf: (FeedItem) -> FeedItem? = { null }, onLong: (FeedItem) -> Unit = {}) = Point(POINT_FEED_EXPAND) {
     val c = Aioa.colors
     val pager = rememberPagerState(start) { list.size }
     val settled = list.getOrNull(pager.settledPage)
@@ -214,7 +215,7 @@ fun FeedReader(list: List<FeedItem>, start: Int, marks: FeedMarkStore, actions: 
                         KitCoverImage(cv.url, cv.alt) {}
                     }
                 }
-                FeedPeekBody(it, marks, null, close, Modifier.weight(1f).padding(top = 8.dp))
+                FeedPeekBody(it, marks, null, close, Modifier.weight(1f).padding(top = 8.dp), long = longOf(it), onLong = onLong)
             }
             KText(next?.let { n -> "下一条: ${n.title} · 上滑" } ?: "已经是最后一条", c.textSecondary, 12, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
         }
