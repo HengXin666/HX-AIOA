@@ -1,0 +1,130 @@
+import { BGM_CODE_BAD_TOKEN, type BgmCollection, type PluginView, type ViewNode, type ViewReply, type ViewRow } from "@hx-aioa/protocol";
+import { CODE_BAD_REQUEST } from "../constants";
+import { ApiFail } from "../http";
+import type { ViewArgs } from "../plugins/sdk/types";
+import { ui } from "../plugins/sdk/view";
+import { weekdayCn } from "./browse";
+import { PAGE_MAX } from "./constants";
+import type { BgmService } from "./service";
+
+// 新集放送提醒第一片 (#956): 在看的番 ∩ bgm 今日放送 (按东八区星期) = 今日更新, 没看到最新的是待看;
+// 总览卡片与插件页顶部同一个视图; 可关; 半小时刷新一次 (放送表缓存 6 小时, 在看 5 分钟), 取不到只给一行淡色提示, 不打扰
+export const REMIND_VIEW = "hengxin666.bgm.today";
+export const REMIND_CALL = { toggle: "remind.toggle", next: "remind.next" } as const;
+const WATCHING = 3;
+/** 卡片最多 5 行 (overview.card): 4 部 + 开关行 */
+const SHOW = 4;
+const EVERY_SEC = 1800;
+const TITLE = "今日更新提醒";
+
+export type BgmTodayItem = { id: number; title: string; ep: number; eps?: number };
+
+export class BgmRemind {
+  private ready = false;
+  constructor(
+    private readonly sql: SqlStorage,
+    private readonly table: string,
+  ) {}
+
+  private init(): void {
+    if (this.ready) return;
+    this.ready = true;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.table} (u TEXT PRIMARY KEY, off INTEGER NOT NULL)`);
+  }
+
+  /** 默认开; 只有关掉的账号有一行。 */
+  on(u: string): boolean {
+    this.init();
+    return !this.sql.exec<{ off: number }>(`SELECT off FROM ${this.table} WHERE u = ?`, u).toArray()[0]?.off;
+  }
+
+  set(u: string, on: boolean): void {
+    this.init();
+    if (on) this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, u);
+    else this.sql.exec(`INSERT OR REPLACE INTO ${this.table} (u, off) VALUES (?, 1)`, u);
+  }
+
+  purge(u: string): number {
+    this.init();
+    return this.sql.exec(`DELETE FROM ${this.table} WHERE u = ?`, u).rowsWritten;
+  }
+}
+
+/** 今日更新: 在看里今天放送的, 本地待写的进度叠上去; 待看是还没看到总集数的 (不知道总集数也算)。 */
+export async function todayItems(svc: BgmService, uid: string, now: number): Promise<BgmTodayItem[]> {
+  const [cal, mine] = await Promise.all([svc.calendar(), svc.collections(uid, WATCHING, PAGE_MAX, 0)]);
+  const day = new Set(cal.data.find((d) => d.weekday === weekdayCn(now))?.items.map((s) => s.id) ?? []);
+  const pend = new Map(svc.store.pending(uid).map((p) => [p.subject, p.ep]));
+  return mine.data.items
+    .filter((c: BgmCollection) => day.has(c.subject.id))
+    .map((c) => ({ id: c.subject.id, title: c.subject.nameCn || c.subject.name || `#${c.subject.id}`, ep: Math.max(c.ep, pend.get(c.subject.id) ?? 0), ...(c.subject.eps ? { eps: c.subject.eps } : {}) }));
+}
+
+const unwatched = (x: BgmTodayItem) => !x.eps || x.ep < x.eps;
+
+function toggleRow(on: boolean): ViewRow {
+  // 开关在点开的行里 (KitRow 的展开区), 行尾值写当前状态
+  return { id: "remind", title: TITLE, value: on ? "开" : "关", tone: on ? "default" : "muted", note: on ? "点开可关, 关掉后不再查" : "已关闭, 点开打开后显示在看番的今日更新", toggle: { on, action: ui.action(REMIND_CALL.toggle, "今日更新提醒", { args: { on: !on } }) } };
+}
+
+function itemRow(x: BgmTodayItem): ViewRow {
+  // 行尾常显 "看完第 n 集" (pin); 看到最新的变淡
+  const row: ViewRow = { id: String(x.id), title: x.title, value: "", subtitle: `看到 ${x.ep}${x.eps ? `/${x.eps}` : ""} 集` };
+  if (unwatched(x)) {
+    row.actions = [ui.action(REMIND_CALL.next, `看完第 ${x.ep + 1} 集`, { args: { subject: x.id, ep: x.ep + 1 } })];
+    row.pin = true;
+  } else row.dim = true;
+  return row;
+}
+
+/** 失败静默: 一行淡色提示, 不给红条与重试按钮, 下次刷新自动再试。 */
+function quiet(e: unknown): string {
+  if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return "Bangumi 授权失效了, 到番剧记录重新连接后这里再显示今日更新。";
+  return "今日更新暂时取不到, 稍后自动再试。";
+}
+
+export async function todayNodes(svc: BgmService, uid: string, now: number): Promise<ViewNode[]> {
+  const on = svc.remind?.on(uid) ?? true;
+  if (!on) return [ui.list([toggleRow(false)])];
+  if (!svc.status(uid).linked) return [ui.empty("连接 Bangumi 后, 这里显示在看番的今日更新。", "muted")];
+  let items: BgmTodayItem[];
+  try {
+    items = await todayItems(svc, uid, now);
+  } catch (e) {
+    return [ui.empty(quiet(e), "muted"), ui.list([toggleRow(true)])];
+  }
+  const todo = items.filter(unwatched);
+  const shown = [...todo, ...items.filter((x) => !unwatched(x))].slice(0, SHOW);
+  const more = items.length - shown.length;
+  const rows = shown.map(itemRow);
+  if (more > 0) rows[rows.length - 1]!.note = `还有 ${more} 部, 到番剧记录看`;
+  return [
+    ui.stats([ui.cell("今日更新", `${items.length} 部`, items.length ? "primary" : "muted"), ui.cell("待看", `${todo.length} 部`, todo.length ? "warning" : "muted")]),
+    ui.list([...(items.length ? rows : [{ id: "none", title: "在看的番今天都没有更新", value: "", dim: true }]), toggleRow(true)]),
+  ];
+}
+
+export async function renderToday(svc: BgmService, uid: string, now = Date.now()): Promise<PluginView> {
+  return ui.view(await todayNodes(svc, uid, now), { title: "今日更新", refresh: { everySec: EVERY_SEC } });
+}
+
+export async function actToday(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply> {
+  if (call === REMIND_CALL.toggle) {
+    if (typeof args.on !== "boolean") throw new ApiFail(400, CODE_BAD_REQUEST, "缺少开关状态");
+    svc.remind?.set(uid, args.on);
+    return { view: await renderToday(svc, uid), toast: args.on ? "已打开今日更新提醒" : "已关闭今日更新提醒" };
+  }
+  if (call === REMIND_CALL.next) {
+    const subject = args.subject;
+    const ep = args.ep;
+    if (typeof subject !== "number" || typeof ep !== "number" || !Number.isInteger(ep) || ep <= 0) throw new ApiFail(400, CODE_BAD_REQUEST, "缺少条目或集数");
+    try {
+      const r = await svc.progress(uid, subject, ep);
+      return { view: await renderToday(svc, uid), toast: r.synced ? `已标看过到第 ${ep} 集` : `先记在本地, bgm.tv 没写上 (${r.error ?? ""}), 到番剧记录重试写回` };
+    } catch (e) {
+      if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return { view: await renderToday(svc, uid), toast: "Bangumi 授权失效了, 到番剧记录断开后重新连接" };
+      throw e;
+    }
+  }
+  throw new ApiFail(400, CODE_BAD_REQUEST, `没有这个动作: ${call}`);
+}

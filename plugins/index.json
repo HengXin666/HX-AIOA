@@ -608,7 +608,7 @@
       "id": "hengxin666.bgm",
       "name": "番剧记录",
       "summary": "连接 bgm.tv (Bangumi): 看每日放送, 搜番, 看自己的动画收藏。跳转授权为主, 也能粘贴个人令牌; 令牌只存在服务端, 界面永不显示。",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "icon": "tv",
       "tags": [
         "番剧",
@@ -636,7 +636,7 @@
         "id": "hengxin666.bgm",
         "name": "番剧记录",
         "summary": "连接 bgm.tv (Bangumi): 看每日放送, 搜番, 看自己的动画收藏。跳转授权为主, 也能粘贴个人令牌; 令牌只存在服务端, 界面永不显示。",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "icon": "tv",
         "category": [
           "媒体"
@@ -672,6 +672,10 @@
             {
               "id": "hengxin666.bgm.page",
               "title": "番剧记录"
+            },
+            {
+              "id": "hengxin666.bgm.today",
+              "title": "今日更新"
             }
           ],
           "widgets": [
@@ -688,6 +692,13 @@
                 },
                 "items": [
                   {
+                    "id": "today",
+                    "type": "plugin_view",
+                    "props": {
+                      "view": "hengxin666.bgm.today"
+                    }
+                  },
+                  {
                     "id": "page",
                     "type": "plugin_view",
                     "props": {
@@ -696,6 +707,15 @@
                   }
                 ]
               }
+            }
+          ],
+          "mounts": [
+            {
+              "id": "hengxin666.bgm.card",
+              "slot": "overview.card",
+              "view": "hengxin666.bgm.today",
+              "title": "今日更新",
+              "icon": "calendar-days"
             }
           ]
         },

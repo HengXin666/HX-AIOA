@@ -5,6 +5,7 @@ import { ApiFail } from "../http";
 import { BgmClient, BgmError, type OAuthApp } from "./client";
 import { OAUTH_AUTHORIZE, REFRESH_AHEAD, STATE_TTL, TTL, VIA_OAUTH, VIA_PAT } from "./constants";
 import type { BgmEpisodes } from "./episodes";
+import type { BgmRemind } from "./remind";
 import type { BgmStore, Link } from "./store";
 
 export type BgmEnv = { secret: string; app: OAuthApp | null; now: () => number };
@@ -28,6 +29,8 @@ export class BgmService {
 
   /** 单集状态 (#942): 插件创建时挂上, 有自己的待写表。 */
   eps?: BgmEpisodes;
+  /** 今日更新提醒开关 (#956)。 */
+  remind?: BgmRemind;
 
   status(u: string): BgmStatus {
     const l = this.store.link(u);
