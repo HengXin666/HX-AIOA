@@ -1,6 +1,6 @@
 import type { BgmMine, BgmReview } from "@hx-aioa/protocol";
 import { API, EP_MAX, EP_WATCHED, OAUTH_TOKEN, SUBJECT_ANIME, USER_AGENT } from "./constants";
-import { type Grant, calendarOf, collectionsOf, episodesOf, grantOf, searchOf, usernameOf, detailOf, mineOf } from "./model";
+import { type Grant, calendarOf, collectionsOf, episodesOf, grantOf, searchOf, usernameOf, detailOf, mineOf, castOf } from "./model";
 
 /** bgm 没取到: status 是 bgm 的 HTTP 状态 (0 表示网络不通), 401 表示令牌失效。 */
 export class BgmError extends Error {
@@ -71,6 +71,9 @@ export class BgmClient {
     if (!d) throw new BgmError(502, "bgm 条目回包缺 id");
     return d;
   };
+
+  /** 条目的角色与声优 (公开)。 */
+  characters = async (id: number) => castOf(await this.call(`${API}/v0/subjects/${id}/characters`));
 
   /** 我对这部番的收藏; 没收藏 bgm 回 404。 */
   mine = async (token: string, user: string, subject: number): Promise<BgmMine> => {

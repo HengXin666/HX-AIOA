@@ -3,6 +3,7 @@ import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
+import { castNodes } from "./cast";
 import { relatedNodes } from "./related";
 import { reviewNodes } from "./review";
 import type { BgmService } from "./service";
@@ -47,6 +48,7 @@ function mineNodes(svc: BgmService, uid: string, st: BgmStatus, d: BgmSubjectDet
 export async function detailView(svc: BgmService, uid: string, id: number): Promise<PluginView> {
   try {
     const st = svc.status(uid);
+    const cast = castNodes(svc, id); // 与详情并行读, 自己兜错 (#960)
     const [d, mine] = await Promise.all([svc.detail(id), svc.mine(uid, id).then((r) => ({ ok: true as const, data: r.data }), (e: unknown) => ({ ok: false as const, e }))]);
     const info = d.data;
     const top: ViewNode[] = [...(info.cover ? [ui.image(info.cover, info.nameCn || info.name)] : []), ui.kv(facts(info)), ...(info.summary ? [ui.text(info.summary)] : [ui.empty("bgm.tv 上还没有简介。")])];
@@ -57,7 +59,7 @@ export async function detailView(svc: BgmService, uid: string, id: number): Prom
     const title = info.nameCn && info.name && info.nameCn !== info.name ? `${info.nameCn} · ${info.name}` : info.nameCn || info.name || `#${id}`;
     // 关联作品 (#963): 公开资料, 未连接也给
     const rel = await relatedNodes(svc, id);
-    return ui.view([...head, ui.section(title, top), ...my, ...eps, ...rel, ui.actions([back()])]);
+    return ui.view([...head, ui.section(title, top), ...my, ...eps, ...(await cast), ...rel, ui.actions([back()])]);
   } catch (e) {
     return ui.view([ui.banner("danger", `读不到这部番的资料: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) }), ui.actions([back()])]);
   }

@@ -1,4 +1,4 @@
-import type { BgmCollection, BgmCollectionType, BgmDay, BgmMine, BgmPage, BgmSubject, BgmSubjectDetail } from "@hx-aioa/protocol";
+import type { BgmCast, BgmCollection, BgmCollectionType, BgmDay, BgmMine, BgmPage, BgmSubject, BgmSubjectDetail } from "@hx-aioa/protocol";
 import { BGM_COLLECTION_TYPES } from "@hx-aioa/protocol";
 import { COVER_HOST } from "./constants";
 
@@ -62,6 +62,27 @@ export function mineOf(v: unknown): BgmMine {
   const c = obj(v);
   if (!c || !isType(c.type)) return null;
   return { type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, comment: str(c.comment), tags: arr(c.tags).filter((t): t is string => typeof t === "string") };
+}
+
+// bgm 角色的 relation: 主角在前, 再配角, 客串与其他最后
+const CAST_RANK: Record<string, number> = { 主角: 0, 配角: 1 };
+
+/** 角色与声优 (#960): 缺 id 或名字的丢掉, 按主角, 配角, 其他排 (同级保持 bgm 的顺序)。 */
+export function castOf(v: unknown): BgmCast[] {
+  return arr(v)
+    .flatMap((x, i) => {
+      const c = obj(x);
+      const id = num(c?.id);
+      const name = str(c?.name);
+      if (!id || !name) return [];
+      const rel = str(c?.relation);
+      const cv = arr(c?.actors).map((a) => str(obj(a)?.name)).filter(Boolean);
+      const img = coverOf(c?.images);
+      const one: BgmCast = { id, name, main: rel === "主角", cv, ...(img ? { img } : {}) };
+      return [{ one, rank: CAST_RANK[rel] ?? 2, i }];
+    })
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((x) => x.one);
 }
 
 const subjects = (v: unknown): BgmSubject[] => arr(v).flatMap((x) => subjectOf(x) ?? []);
