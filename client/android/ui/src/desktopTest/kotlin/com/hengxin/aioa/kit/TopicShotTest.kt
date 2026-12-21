@@ -91,7 +91,7 @@ private val STREAM = listOf(
     Line(4514, HONG, "上周 #4380 那张截图也是这样", "12:32"),
     Line(4520, ME, "烧烤算我一个", "12:35"),
     Line(4521, BOT, "原因: Service Worker 缓存了旧 index.html", "12:38", inTopic = true),
-    // 同一张卡改过之后同 id 新 seq 重发: 只留最新一版, 放在根 seq 4512 的位置
+    // 同一张卡改过之后同 id 新 seq 重发: 只留最新一版, 放在它自己的 seq 4541 (#904, 不钉根 seq 4512)
     Line(4530, HONG, "议题卡", "12:39", topic = WHITE.copy(card = WHITE.card.copy(now = "旧的一版"))),
     Line(4540, LIN, "议题卡", "12:40", topic = BUILD, end = true),
     Line(4541, HONG, "议题卡", "12:40", topic = WHITE),
@@ -241,7 +241,7 @@ class TopicShotTest {
             onRoot().captureRoboImage("$OUT/$name.png")
         }
 
-    // 卡在根 seq (小红那条之后), 只留最新一版; 收进的两条与发进议题的那条都不在群流; 结论卡在原位
+    // 卡在自己最新的 seq (#904 主流按时间, 结论卡之后), 只留最新一版; 收进的两条与发进议题的那条都不在群流; 结论卡在原位
     @Test fun 群流_QQ_暗色() = shot("01-stream-qq-dark", test = {
         onAllNodesWithText("登录页白屏").assertCountEquals(1)
         onNodeWithText("2 条已收进议题, 展开").assertExists()
@@ -285,8 +285,8 @@ class TopicShotTest {
         SheetShot { TopicChooseBody(listOf(WHITE, BUILD, REGRESS), NOW) {} }
     }
 
-    @Test fun 群流排法_卡在根seq() = assertEquals(
-        listOf(4500L, 4512L, WHITE.id, 4520L, 4540L, 4545L),
+    @Test fun 群流排法_卡在自己seq() = assertEquals(
+        listOf(4500L, 4512L, 4520L, 4540L, WHITE.id, 4545L),
         arranged(emptySet()).map { s -> s.topic?.takeIf { !s.end }?.id ?: s.item.seq },
     )
 }

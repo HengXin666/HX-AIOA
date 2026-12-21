@@ -11,17 +11,18 @@ const topic = (p: Partial<Topic> = {}): Topic => ({ id: 3, room: "g", title: "�
 const card = (seq: number, t: Topic) => msg(seq, { id: "card3", dedupeKey: topicCardKey(t.id), data: { title: "议题", severity: "info", topic: t } });
 const end = (seq: number, t: Topic) => msg(seq, { id: "end3", dedupeKey: topicEndKey(t.id), data: { title: "议题已结", severity: "info", topic: t } });
 
-// 卡每次改动换新 seq, 仍按根 seq 排; 结论消息按自己的 seq
+// 主流严格按时间 (#904): 卡每次改动换新 seq, 就在最新那次的位置; 结论消息按自己的 seq
 const t = topic();
-same(streamPos(card(9, t)), 3, "议题卡按根 seq 排");
+same(streamPos(card(9, t)), 9, "议题卡按自己的 seq 排, 不钉根 seq");
 same(streamPos(end(10, t)), 10, "结论消息按自己的 seq");
 same(streamPos(msg(5, { deleted: { mode: "recall", seq: 4 } } as Partial<Msg>)), 4, "撤回的按原 seq");
 
 // 议题内消息不出; 收进议题的折进卡; 卡不在本地时收进的照常显示
-const items = [msg(1), msg(2), card(9, t), msg(4), msg(5, { topic: 3 }), msg(6), end(10, { ...t, status: "done" })];
+const items = [msg(1), msg(2), msg(4), msg(5, { topic: 3 }), msg(6), card(9, t), end(10, { ...t, status: "done" })].sort((a, b) => streamPos(a) - streamPos(b));
 const rows = topicStream(items);
-same(rows.map((r) => r.m.seq), [1, 9, 6, 10], "群流只剩闲聊, 卡与结论");
-same(rows[1]!.folded.map((m) => m.seq), [2, 4], "收进的两条折进卡");
+same(rows.map((r) => r.m.seq), [1, 6, 9, 10], "群流只剩闲聊, 卡与结论, 按 seq");
+same(rows[2]!.folded.map((m) => m.seq), [2, 4], "收进的两条折进卡");
+same(rows.map((r) => r.m.seq), [...rows.map((r) => r.m.seq)].sort((a, b) => a - b), "不变量: 群流画出的行严格按 seq");
 same(topicStream([msg(2), msg(4)]).map((r) => r.m.seq), [2, 4], "卡不在本地时不藏");
 same([...takenSeqs(items)], [2, 4], "已被收走的 seq");
 

@@ -1,5 +1,5 @@
 // 内联对话自测 (#861, 切点 ui.chat.message.fold-into-card / ui.message.card.fold): node --import tsx client/web/src/ui/chat/msg-conv.check.ts; 与安卓 MsgConvTest 读同一份样例
-import { bridgeConvs, chainAgent, chatConvs, rootReplyLine, convFold, parseMsgCard, threadBlock, threadFoldLine, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
+import { chainAgent, chatConvs, rootReplyLine, convFold, parseMsgCard, threadBlock, threadFoldLine, type BridgeThread, type ChainMsg, type ConvMsg } from "@hx-aioa/protocol";
 import FX from "../../../../../protocol/fixtures/msg-card/convs.json";
 import MULTI from "../../../../../protocol/fixtures/msg-card/thread-multi.json";
 import ORDER from "../../../../../protocol/fixtures/msg-card/order.json";
@@ -16,12 +16,6 @@ const assert = {
 for (const c of FX.chain) {
   const by = new Map((c.msgs as (ChainMsg & { seq: number })[]).map((m) => [m.seq, m]));
   assert.equal(chainAgent(c.quote, (s) => by.get(s)), c.agent, c.name);
-  n++;
-}
-for (const c of FX.convs) {
-  const r = bridgeConvs(c.msgs as ConvMsg[]);
-  assert.deepEqual([...r.threads.values()].flat(), c.threads, c.name);
-  assert.deepEqual([...r.hidden].sort((a, b) => a - b), c.hidden, c.name);
   n++;
 }
 for (const f of FX.fold) {

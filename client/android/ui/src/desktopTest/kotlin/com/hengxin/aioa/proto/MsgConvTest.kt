@@ -25,15 +25,6 @@ class MsgConvTest {
     }
 
     @Test
-    fun 桥接并成对话() = objs(FX.getJSONArray("convs")).forEach { c ->
-        val msgs = objs(c.getJSONArray("msgs")).map { ConvMsg(it.getLong("seq"), it.getLong("ts"), it.getBoolean("mine"), it.getString("from"), strs(it.optJSONArray("mentions")), replyOf(it), it.optBoolean("deleted")) }
-        val r = MsgConv.bridgeConvs(msgs)
-        val want = objs(c.getJSONArray("threads")).map { BridgeThread(it.getLong("root"), it.getString("agent"), longs(it.getJSONArray("replies"))) }
-        assertEquals(want, r.threads.values.flatten(), c.getString("name"))
-        assertEquals(longs(c.getJSONArray("hidden")), r.hidden.sorted(), c.getString("name"))
-    }
-
-    @Test
     fun 折叠只露最新一段() = objs(FX.getJSONArray("fold")).forEach { f ->
         val v = MsgConv.fold(f.getInt("n"), f.getBoolean("open"))
         assertEquals(Triple(f.getInt("from"), f.getInt("hidden"), if (f.isNull("toggle")) null else f.getString("toggle")), Triple(v.from, v.hidden, v.toggle))

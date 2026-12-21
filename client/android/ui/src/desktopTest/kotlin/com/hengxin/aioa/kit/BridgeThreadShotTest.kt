@@ -29,7 +29,7 @@ import com.hengxin.aioa.ui.chat.ThreadFoldRow
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
 
-// 桥接线程 (#861, 同 Web &conv / &conv=multi): 根 (我 @ 它的那条) 留在原位, 补充与回复挂在根下 (缩进 + 从根引下来的竖线, 开合行在块里), 每条是普通消息 (长按菜单同群流), 默认只露最新一条; 排法与 App GroupRoom.sync 同 (协议 bridgeConvs / convFold)
+// 桥接框 (#904, 同 Web ?mock=agents&order=1): 根 (我 @ 它的那条) 与补充留在原位, 它一回合的回复收成框, 框在首条回复的位置 (缩进 + 竖线, 开合行在框里), 每条是普通消息 (长按菜单同群流), 默认只露最新一条; 排法与 App GroupRoom.sync 同 (协议 chatConvs / convFold)
 private const val W = 412
 private const val H = 915
 private const val SCALE = 2f
@@ -67,27 +67,25 @@ private val MULTI = listOf(
     M(6, LIN, "我先去吃饭"),
 )
 
-// 同 App GroupRoom.sync: 被挂进线程的不在原位, 一个根下的回复画成一块 (切点 ui.chat.thread.multi, ThreadMulti.block), 块内按回复人分小段, 块头画在块里第一条露出的那条上
+// 同 App GroupRoom.sync: 收进框的只在框里画, 框画在框锚 (首条) 的位置 (切点 ui.chat.thread.multi, ThreadMulti.block), 块头画在框里第一条露出的那条上
 // gap: 块内第二个回复人起的第一条 (同 App threadGap), 上方留空, 竖线不断; rows: 显示 id -> (开合键, 块头, 能不能点)
 private class Arranged(val msgs: List<ChatMsg>, val rows: Map<String, Triple<String, String, Boolean>>, val thread: Set<String>, val gap: Set<String>)
 
 private fun arrange(list: List<M>, open: Set<String>): Arranged {
     val all = list.associateBy { it.seq }
-    val b = MsgConv.bridgeConvs(list.map { ConvMsg(it.seq, it.seq * 60_000, it.who == ME, it.who.id, it.mentions, it.reply) })
+    val b = MsgConv.chatConvs(list.map { ConvMsg(it.seq, it.seq * 60_000, it.who == ME, it.who.id, it.mentions, it.reply) }) { true }
     val out = ArrayList<ChatMsg>()
     val rows = HashMap<String, Triple<String, String, Boolean>>()
     val thread = HashSet<String>()
     val gap = HashSet<String>()
     list.filter { it.seq !in b.hidden }.forEach { m ->
-        out += msgOf(m, all)
         val under = b.threads[m.seq].orEmpty()
-        if (under.isEmpty()) return@forEach
+        if (under.isEmpty()) { out += msgOf(m, all); return@forEach }
         val key = ThreadMulti.key(m.seq)
         val blk = ThreadMulti.block(under, key in open)
         blk.segs.forEachIndexed { si, seg ->
             seg.seqs.forEachIndexed { i, s ->
-                // 引用根的那条不画引用块 (根就在这块正上方, 同 App GroupRoom.sync)
-                val x = msgOf(all.getValue(s), all).let { if (all.getValue(s).reply == m.seq) it.copy(replyTo = null, quote = null) else it }
+                val x = msgOf(all.getValue(s), all)
                 thread += x.id
                 if (si > 0 && i == 0) gap += x.id
                 if (si == 0 && i == 0) blk.line?.let { rows[x.id] = Triple(key, it, blk.toggle) }
@@ -133,31 +131,34 @@ class BridgeThreadShotTest {
         onRoot().captureRoboImage("$OUT/$name.png")
     }
 
-    // 收起: 根在原位 (林的两条之间), 下面 "展开前面 2 条" 与 Grok 最新一条; 中间林的闲聊仍按时间在后面
+    // 收起: 根与林的补充都在原位, Grok 的框在它首条回复的位置, 写 "展开前面 1 条" 露最新一条
+    // 框里回复带引用块 (不在根正下方了): 补充在原位 + Grok 最新一条的引用里各一次; Grok 第一条收起, 只剩补充里的引用
     @Test fun 收起() = shot(true, "10-thread-fold", {
         onNodeWithText("@Grok 帮我看下内联对话为什么不折叠").assertExists()
-        onNodeWithText("展开前面 2 条").assertExists()
-        onAllNodesWithText("看了: 整轮回复被合成了一条, 卡片也没有分段。").assertCountEquals(0)
+        onAllNodesWithText("@Grok 顺便把回复者的头像也带上").assertCountEquals(2)
+        onNodeWithText("展开前面 1 条").assertExists()
+        onAllNodesWithText("看了: 整轮回复被合成了一条, 卡片也没有分段。").assertCountEquals(1)
     }) { ThreadRoom(ONE) }
 
     // 展开 + 在串里一条上长按: 菜单与群流一样 (复制, 回复, 撤回...)
     @Test fun 展开与菜单() = shot(false, "10-thread-open-menu", {
         onNodeWithText("收起").assertExists()
         onNodeWithText("撤回").assertExists()
-    }) { ThreadRoom(ONE, setOf(ThreadMulti.key(2)), menu = "m5") }
+    }) { ThreadRoom(ONE, setOf(ThreadMulti.key(3)), menu = "m6") }
 
-    // 一条 @ 两个 Agent (#877 盲审, 切点 ui.chat.thread.multi): 根只出现一次, 回复画成一块, 块内按回复人分段, 块头写几个 Agent 回复 (同 Web)
+    // 一条 @ 两个 Agent: 根在原位只画一次 (另一次是 Codex 回复的引用块); 各 Agent 的框在各自首条回复的位置 (#904), Grok 两条收起露最新, Codex 一条照常
     @Test fun 多艾特() = shot(true, "10-thread-multi", {
-        onAllNodesWithText("@Grok @Codex 帮看下 #661 的截图哪里不对").assertCountEquals(1)
-        onNodeWithText("2 个 Agent 回复 · 展开前面 1 条").assertExists()
+        onAllNodesWithText("@Grok @Codex 帮看下 #661 的截图哪里不对").assertCountEquals(2)
+        onNodeWithText("展开前面 1 条").assertExists()
+        onNodeWithText("输入栏底色发灰, 占位字也淡。").assertExists()
         onAllNodesWithText("配色对比度不够, 次要文字看不清。").assertCountEquals(0)
     }) { ThreadRoom(MULTI) }
 
     @Test fun 多艾特亮色() = shot(false, "10-thread-multi-light") { ThreadRoom(MULTI) }
 
-    // 展开: 两段全露, 块头写收起
+    // 展开 Grok 的框: 两条全露, 块头写收起
     @Test fun 多艾特展开() = shot(true, "10-thread-multi-open", {
-        onNodeWithText("2 个 Agent 回复 · 收起").assertExists()
+        onNodeWithText("收起").assertExists()
         onNodeWithText("配色对比度不够, 次要文字看不清。").assertExists()
-    }) { ThreadRoom(MULTI, setOf(ThreadMulti.key(2))) }
+    }) { ThreadRoom(MULTI, setOf(ThreadMulti.key(3))) }
 }

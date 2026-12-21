@@ -43,7 +43,7 @@ export function groupOf(ev: Envelope): string | null {
 export const textOf = (m: Message): string => messageText(m.kind, m.data as { title?: string; summary?: string });
 
 export const titleOf = (c: ChatMeta): string => c.title || c.channel;
-// 撤回的消息换了新 seq, 仍按原位置排; 议题卡每次改动换新 seq, 仍按议题根 seq 排 (#832)
+// 撤回的消息换了新 seq, 仍按原位置排; 其余都按自己的 seq, 议题卡也是 (#904 主流严格按时间)
 const posOf = (m: Message): number => streamPos(m);
 export const mentionsMe = (m: Message): boolean => {
   const me = currentUser()?.id;

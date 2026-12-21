@@ -10,16 +10,15 @@ export const topicKind = (m: Msg): "card" | "end" | null => topicMsgKind(m);
 /** 发进议题的消息: 群流不显示, 只在议题里。 */
 export const inTopic = (m: Msg): number | undefined => m.topic;
 
-/** 群流里的位置: 议题卡每次改动换新 seq, 仍放在议题根 seq (第一次落库) 处; 撤回的按原 seq。 */
+/** 群流里的位置 (#904 主流严格按时间): 每条按自己的 seq, 议题卡也是 (每次改动换新 seq, 就在最新那次的位置); 撤回的按原 seq。 */
 export function streamPos(m: Msg): number {
-  if (m.deleted?.seq) return m.deleted.seq;
-  return topicKind(m) === "card" ? topicOf(m)!.id : m.seq;
+  return m.deleted?.seq || m.seq;
 }
 
 // 群流的一行: 普通消息, 或一张议题卡带着开议题时从群流收进去的消息 (原消息不动, 折进卡里)
 export type StreamRow = { m: Msg; folded: Msg[] };
 
-/** 切点 ui.chat.topic.stream 的 core: 议题内消息不出; 议题卡按根 seq 原位 (调用方已按 streamPos 排好); 收进议题的群消息折进它的卡, 卡不在本地时照常显示。 */
+/** 切点 ui.chat.topic.stream 的 core: 议题内消息不出; 议题卡在自己最新的 seq (调用方已按 streamPos 排好); 收进议题的群消息折进它的卡, 卡不在本地时照常显示。 */
 export function topicStream(items: readonly Msg[]): StreamRow[] {
   const owner = new Map<number, number>();
   for (const m of items) {

@@ -57,18 +57,19 @@ class TopicModelTest {
         assertEquals("3 人参与 · 14 条 · 2 分钟前", Topics.facts(TopicSamples.login, TopicSamples.NOW))
     }
 
-    @Test fun 群流议题卡放在根seq_收进的折叠_议题里的不出现() {
+    @Test fun 群流议题卡放在自己的seq_收进的折叠_议题里的不出现() {
         val v1 = TopicSamples.login.copy(id = 20, collected = listOf(11, 13), card = TopicSamples.login.card.copy(now = "旧"))
         val v2 = v1.copy(card = v1.card.copy(now = "新"))
         val items = listOf(M(10), M(11), M(12), M(13), M(21, topic = 20), M(30, card = v1), M(31), M(40, card = v2), M(41, card = v2, end = true))
         val arrange = { open: Set<Long> -> Topics.arrange(items, { it.seq }, { it.topic != null }, { m -> m.card?.let { it to m.end } }, open) }
         val folded = arrange(emptySet())
-        assertEquals(listOf(10L, 12L, 40L, 31L, 41L), folded.map { it.item.seq })
-        assertEquals("新", folded[2].topic?.card?.now)
+        assertEquals(listOf(10L, 12L, 31L, 40L, 41L), folded.map { it.item.seq })
+        assertEquals(folded.map { it.item.seq }.sorted(), folded.map { it.item.seq }, "不变量: 群流画出的行严格按 seq")
+        assertEquals("新", folded[3].topic?.card?.now)
         assertTrue(folded.last().end)
         val open = arrange(setOf(20L))
-        assertEquals(listOf(10L, 12L, 40L, 11L, 13L, 31L, 41L), open.map { it.item.seq })
-        assertEquals(20L, open[3].under)
+        assertEquals(listOf(10L, 12L, 31L, 40L, 11L, 13L, 41L), open.map { it.item.seq })
+        assertEquals(20L, open[4].under)
     }
 
     @Test fun 结论卡认去重键() {

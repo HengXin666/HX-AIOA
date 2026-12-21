@@ -2,7 +2,7 @@ import type { BridgeThread } from "./msg-conv";
 
 // 一条消息 @ 了几个 Agent 时根下的回复 (#877 盲审, 切点 ui.chat.thread.multi): 同 Slack / 飞书 / Discord 的线程, 两端都画成一块 (一条竖线),
 // 块内按回复人分小段 (每段的消息带名字头像); 收起时每个 Agent 只露最新一条, 块头写 "2 个 Agent 回复 · 展开前面 1 条", 展开后 "收起"
-// 入参 { threads (协议 bridgeConvs 给这条根的各串), open }, 结果 ThreadBlock; core: threadBlock。只 @ 一个时同 convFold (ui.message.card.fold)
+// 入参 { threads (协议 chatConvs 给这个框锚的各串), open }, 结果 ThreadBlock; core: threadBlock。只 @ 一个时同 convFold (ui.message.card.fold)
 export const POINT_THREAD_MULTI = "ui.chat.thread.multi";
 const SEP = " · ";
 
