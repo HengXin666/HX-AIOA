@@ -8,6 +8,7 @@ import {
   CLOUD_AGENT_MAX_MESSAGE_LIMIT,
   CLOUD_AGENT_MESSAGE_LIMIT,
   CLOUD_AGENT_TIMEOUT_MS,
+  cloudTimeoutText,
   PATH_CLOUD_AGENT_HOOK,
   type CloudAgent,
   type CloudAgentAgentPatch,
@@ -38,6 +39,9 @@ import { normalizeQuotaReport } from "./quota";
 import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, withRotate } from "./rotate";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
+
+// AbortSignal.timeout 到点时 fetch 抛的错名
+const TIMEOUT_ERROR = "TimeoutError";
 
 type Row = {
   id: string;
@@ -163,6 +167,11 @@ export class CloudAgentService {
         signal: AbortSignal.timeout(ms),
       });
     } catch (e) {
+      // 超时单独说清哪个接口等了多久, 并打一行日志 (CF 日志里能按接口统计), 与连不上区分开
+      if (e instanceof Error && e.name === TIMEOUT_ERROR) {
+        console.warn(`[cloud-agent] timeout ${method} ${path.split("?")[0]} ${ms}ms`);
+        throw new ApiFail(502, CLOUD_AGENT_CODE, cloudTimeoutText(method, path, ms));
+      }
       throw new ApiFail(502, CLOUD_AGENT_CODE, `连不上云端: ${e instanceof Error ? e.message : String(e)}`);
     }
     const text = await res.text();

@@ -7,6 +7,10 @@ export const CLOUD_AGENT_PLUGIN = "hengxin666.cloud-agent";
 export const CLOUD_AGENT_CODE = "cloud_agent";
 export const CLOUD_AGENT_MAX_GATEWAYS = 20;
 export const CLOUD_AGENT_TIMEOUT_MS = 20_000;
+// 新开对话 (新桥接 / 自动接入 / 重置) 时上游要先建会话再收第一条, 比在已有对话里发慢得多; 这两次调用按它等 (502 排查片)
+export const CLOUD_AGENT_NEW_TALK_TIMEOUT_MS = 60_000;
+/** 调云端超时的报错: 哪个接口, 等了几秒; 网关可能已经收下, 调用方先看对话再决定要不要重来。 */
+export const cloudTimeoutText = (method: string, path: string, ms: number): string => `云端 ${method} ${path.split("?")[0]} ${Math.round(ms / 1000)} 秒没回 (超时), 网关可能已经收下`;
 export const CLOUD_AGENT_HEALTH_MS = 5_000;
 export const CLOUD_AGENT_MESSAGE_LIMIT = 50;
 export const CLOUD_AGENT_MAX_MESSAGE_LIMIT = 200;
