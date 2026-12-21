@@ -125,8 +125,8 @@ fun FeedWallCard(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Point
 }
 
 /**
- * 信息流页 (App FeedView 与截图同一份): 频道行 + 两列封面墙; [open] 是打开的那条 (整页详情 FeedReader 盖在墙上, App 的返回键清掉它)。
- * [actions] 给详情: 打开链接, 复制, 关闭; [initChannel] / [initPick] 只给截图预设。
+ * 信息流页 (App FeedView 与截图同一份): 频道行 + 两列封面墙; [open] 是打开的那条 (App 的返回键清掉它)。
+ * 打开一条时整页换成详情 FeedReader; [actions] 给详情: 打开链接, 复制, 关闭; [initChannel] / [initPick] 只给截图预设。
  */
 @Composable
 fun FeedWall(
@@ -149,6 +149,8 @@ fun FeedWall(
     val kinds = all.map { it.kind }.distinct().sortedBy { k -> tags.indexOfFirst { it.id == k }.let { i -> if (i < 0) tags.size else i } }
     val shown = feedWallShown(all, marks, channel, pick)
     val at = open?.let { k -> shown.indexOfFirst { it.key == k } } ?: -1
+    // 详情打开时换掉墙 (不叠在上面: 琉璃主题的页面底是透明的, 叠着会透出墙); 墙的滚动位置在 grid 里, 回来还在原处
+    if (at >= 0) return FeedReader(shown, at, marks, actions, { k -> onOpen(k) }, modifier)
     Box(modifier.background(c.page)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = PAD.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +169,6 @@ fun FeedWall(
                 items(shown, key = { it.key }) { e -> FeedWallCard(e, marks) { onOpen(e.key) } }
             }
         }
-        if (at >= 0) FeedReader(shown, at, marks, actions, { k -> onOpen(k) }, Modifier.fillMaxSize())
     }
 }
 
