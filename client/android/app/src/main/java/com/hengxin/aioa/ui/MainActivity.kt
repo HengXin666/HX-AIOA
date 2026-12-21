@@ -1,5 +1,9 @@
 package com.hengxin.aioa.ui
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
+import com.hengxin.aioa.link.NavTarget
+import com.hengxin.aioa.ui.pview.BgmOAuthLink
 import com.hengxin.aioa.kit.kitToast
 import com.hengxin.aioa.ui.settings.rememberWallpaper
 import com.hengxin.aioa.kit.page
@@ -155,6 +159,16 @@ class MainActivity : ComponentActivity() {
             if (chat.configured) NavRouter.open(NavRouter.parse(raw))
         }
         val uri = intent?.data ?: return
+        // hxaioa://bgm/callback?code=..&state=.. (#931): 用 App 的登录态完成 bgm 连接, 提示结果并打开番剧记录
+        BgmOAuthLink.parse(uri.scheme, uri.host, uri.path, uri.getQueryParameter("code"), uri.getQueryParameter("state"))?.let { cb ->
+            intent.data = null
+            if (!chat.configured) { kitToast("先登录 AIOA, 再回番剧记录重新授权"); return }
+            lifecycleScope.launch {
+                kitToast(BgmOAuthLink.finish(this@MainActivity, cb))
+                NavRouter.open(NavTarget.Plugin(Constants.BGM_PLUGIN))
+            }
+            return
+        }
         if (uri.scheme != Constants.APP_SCHEME || uri.host != Constants.JOIN_HOST) return
         val code = uri.getQueryParameter(Constants.QUERY_CODE)?.ifEmpty { null } ?: return
         intent.data = null

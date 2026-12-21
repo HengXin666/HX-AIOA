@@ -191,6 +191,10 @@ object Constants {
     // 群邀请链接: hxaioa://join?server=..&code=.., 与服务端 APP_SCHEME 一致
     const val APP_SCHEME = "hxaioa"
     const val JOIN_HOST = "join"
+    // bgm 授权回调 (#931): Web 回调页把 code 与 state 经 hxaioa://bgm/callback 交给 App, App 用自己的登录态完成连接
+    const val BGM_HOST = "bgm"
+    const val BGM_PLUGIN = "hengxin666.bgm"
+    const val BGM_OAUTH_CALLBACK_PATH = "api/v1/bgm/oauth/callback"
     const val QUERY_CODE = "code"
     const val QUERY_SERVER = "server"
     const val QUERY_KEY = "key"

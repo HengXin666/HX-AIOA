@@ -46,6 +46,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="hxaioa" android:host="join" />
+                <!-- bgm 授权回调 (#931): Web 回调页深链回来, App 完成连接后打开番剧记录 -->
+                <data android:scheme="hxaioa" android:host="bgm" />
             </intent-filter>
         </activity>
 

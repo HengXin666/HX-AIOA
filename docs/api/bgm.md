@@ -26,6 +26,13 @@
 | GET | `/api/v1/bgm/search?q=&limit=&offset=` | `BgmPage<BgmSubject>`, 只搜动画; `q` 1 到 64 字, `limit` 最多 30; 缓存 30 分钟, 超过 1 天的搜索缓存清掉 |
 | GET | `/api/v1/bgm/collections?type=&limit=&offset=` | `BgmPage<BgmCollection>` 我的动画收藏, `type` 1 想看 2 看过 3 在看 4 搁置 5 抛弃; 缓存 5 分钟, 按账号 |
 
+## 授权回调页 (#931)
+
+`BGM_REDIRECT_URI` 填 Web 根地址加 `?bgm=callback` (如 `https://aioa.example/?bgm=callback`), bgm 应用后台登记同一个地址。bgm 跳回时追加 `code` 与 `state`, Web 整页换成回调页 (`client/web/src/ui/bgm/OAuthCallback.tsx`, 规则在 `oauth-model.ts`):
+
+- 宽屏: 没登录先登录, 然后带登录态 `POST /api/v1/bgm/oauth/callback` 交 code 与 state; 交之前就把参数从地址去掉 (state 一次性, 刷新不会再交)。成功页 "已连接 Bangumi 账号 xx" + "回到番剧记录" (`#/plugins/hengxin666.bgm`); 失败页说清原因 (state 过期或不是本账号, bgm 拒绝, 连不上, 部署没配应用, 登录失效) + "回番剧记录重新授权"。用户在 bgm 拒绝授权时 (`error`) 直接给失败页。
+- 手机: 先深链 `hxaioa://bgm/callback?code=..&state=..` 交给安卓 App, App 用自己的登录态完成连接, 提示结果并打开番剧记录 (`BgmOAuthLink`)。1.5 秒后页面还在前台 (没跳回 App) 就给兜底: "在 App 里完成" 或 "在浏览器里完成" (浏览器已登录时同宽屏, 出成功页)。
+
 ## 进度写入 (#927)
 
 | 方法 | 路径 | 请求 | 回包 |
@@ -43,7 +50,7 @@
 
 界面 `hengxin666.bgm.page` 挂在插件空间面板, 全部由服务端拼组件树 (`server/src/bgm/view.ts`), 两端不写插件专属代码。
 
-- 未连接: 部署配了 bgm 应用时主按钮是 "跳转 bgm.tv 授权" (发一次性 state, 回授权链接); 客户端回调页还没做时, 授权后把跳回的整段地址粘贴回来完成连接 (查询串或 hash 里的 code 与 state 都认)。个人令牌兜底收在折叠段里, 没配应用时直接给。令牌只经表单提交一次, 界面任何地方都不显示。
+- 未连接: 部署配了 bgm 应用时主按钮是 "跳转 bgm.tv 授权" (发一次性 state, 回授权链接); 同意后 bgm 跳回客户端回调页自动完成连接 (见下); 回调页没接上时, 折叠段里粘贴跳回的整段地址完成连接 (查询串或 hash 里的 code 与 state 都认)。个人令牌兜底收在折叠段里, 没配应用时直接给。令牌只经表单提交一次, 界面任何地方都不显示。
 - 已连接: "在看" 海报墙 (`posters`, 窄屏 3 列), 数据走 collections (type 3) 的读穿缓存; 一张海报是封面, 中文名, 次行评分 (没有评分写放送日), "看到 ep/总集数", 角标 "今日更新" (每日放送缓存, 按东八区星期) 或 "看完了"。账号段折叠, 只显示用户名, 方式, 到期与 "断开"。
 - 空态说清原因; bgm 连不上有旧数据时顶部警告条加重试, 没有数据时错误条加重试; 授权失效提示断开重连。不白屏。
 - 在看卡点按 = "看完第 n 集" (+1 写回, 见上); 看完了的卡不给。待写的进度先叠在卡上 (角标 "待写回"), 有待写时顶部警告条带 "重试写回"; bgm 已追上的待写自动清。只有已连接的在看墙带写入动作。
