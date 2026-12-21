@@ -67,7 +67,8 @@ function checkTree(groups: CloudAgentGroup[]): void {
   }
 }
 
-const parents = (groups: CloudAgentGroup[]): Set<string> => new Set(groups.flatMap((g) => (g.parentId ? [g.parentId] : [])));
+// 不能直接放 Agent 的分组: 有子分组的, 和一级根 (一级只分使用归属, Agent 要落到下面的叶子)
+const parents = (groups: CloudAgentGroup[]): Set<string> => new Set([...ROOT_IDS, ...groups.flatMap((g) => (g.parentId ? [g.parentId] : []))]);
 
 function agent(raw: Obj): CloudAgent {
   return {

@@ -53,7 +53,7 @@ const USAGE = `用法:
   hxaioa ctx topic <id> [--set-now 文字|-] [--set-story 文字|-] [--set-goal 文字|-] [--link url] [--close 结论]
   hxaioa ctx topic <id> --edits | --revert <记录 id>   改卡记录 / 回退一项
   调度网关 Agent (令牌要有 dispatch 权限, 只能调颁发人自己网关里的):
-  hxaioa ctx agents [--quota] [--group 分组] [--full]   列出可调度的网关 Agent ([分组], 忙闲; --quota 带额度, --group 只列一组, --full 只列额度满的)
+  hxaioa ctx agents [--quota] [--group 分组路径] [--full] [--flat]   按分组树列出可调度的网关 Agent (平台, 忙闲; --quota 带额度, --group 只列一组连子组, 写名字或路径如 AIOA使用中/待命, --full 只列额度满的, --flat 不画树每行带分组)
   hxaioa ctx agent rename <Agent> <新名字> | move <Agent> <分组> [--create]   改网关 Agent 的名字 / 分组 (网关侧栏同步)
   hxaioa ctx dispatch <Agent|网关/agentId> --room <群> [--topic id] [--name 名] [--workspace]   派活只走这条: 服务端给它颁桥接令牌接进群 / 议题, 接入说明直送它本人; 接好后在群 / 议题里 @ 它派活, 回复回群 (#893)
   hxaioa ctx release <令牌id> room|revoke   议题结了: 让调度进议题的 Agent 回到群里待命, 或删除

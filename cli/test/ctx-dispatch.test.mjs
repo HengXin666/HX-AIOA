@@ -9,8 +9,8 @@ const CTX = "/api/v1/ctx";
 const ME = { id: "ctx_ab12", name: "Codex", scope: { kind: "room", channel: "1" }, perms: ["read", "dispatch"], triggers: [], expires: 1_800_000_000_000, head: 1 };
 const AGENTS = { agents: [{ gateway: "gw1", gatewayName: "VPS", agentId: "bot1", name: "助理", accountId: "a1", busy: false }, { gateway: "gw1", gatewayName: "VPS", agentId: "bot2", name: "写手", busy: true, activity: "正在写" }] };
 
-async function logged(handler) {
-  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/agents` ? { json: AGENTS } : handler(r)));
+async function logged(handler, agents = AGENTS) {
+  const srv = await fakeServer((r) => (r.path === `${CTX}/me` ? { json: ME } : r.path === `${CTX}/agents` ? { json: agents } : handler(r)));
   const dir = home();
   const l = await run(dir, srv.base, ["ctx", "login", srv.base, "hxc_t"]);
   assert.equal(l.code, 0, l.stderr);
@@ -138,6 +138,51 @@ test("ctx dispatch 走桥接接进议题; release 让它回群; ask 提醒不用
     assert.equal((await run(dir, srv.base, ["ctx", "release", "ctx_new", "bogus"])).code, 1);
     const ask = await run(dir, srv.base, ["ctx", "ask", "助理", "在吗"]);
     assert.match(ask.stderr, /只用于探活/);
+  } finally {
+    await srv.close();
+  }
+});
+
+const TREE = {
+  agents: [
+    { gateway: "gw1", gatewayName: "VPS", agentId: "b1", name: "甲", platform: "hark", groupId: "g_wait", busy: false },
+    { gateway: "gw1", gatewayName: "VPS", agentId: "b2", name: "乙", groupId: "g_full", busy: true, busySource: "run" },
+    { gateway: "gw1", gatewayName: "VPS", agentId: "b3", name: "丙", groupId: "g_gone", busy: false },
+  ],
+  groups: [
+    { gateway: "gw1", id: "g_root_aioa", name: "AIOA使用中", order: 0, count: 0 },
+    { gateway: "gw1", id: "g_root_local", name: "本地使用中", order: 1, count: 0 },
+    { gateway: "gw1", id: "g_root_idle", name: "未使用", order: 2, count: 0 },
+    { gateway: "gw1", id: "g_full", name: "满额度", parentId: "g_root_idle", count: 1 },
+    { gateway: "gw1", id: "g_hark", name: "Hark", parentId: "g_root_aioa", count: 0 },
+    { gateway: "gw1", id: "g_wait", name: "待命", parentId: "g_hark", count: 1 },
+    { gateway: "gw1", id: "g_empty", name: "额度0", parentId: "g_root_idle", count: 0 },
+  ],
+};
+
+test("#906 ctx agents 树: 一级总显示, 下级只显示有 Agent 的, 缩进两格, 带平台; 没有树时返回 null; 路径提示", async () => {
+  const { agentTree, groupPaths } = await import("../src/ctx-dispatch.mjs");
+  assert.equal(
+    agentTree(TREE),
+    ["AIOA使用中 (1)", "  Hark (1)", "    待命 (1)", "      甲 [hark] (gw1/b1) 空闲", "本地使用中 (0)", "未使用 (1)", "  满额度 (1)", "    乙 (gw1/b2) 忙 (派的活在跑)", "(未分组) (1)", "  丙 (gw1/b3) 空闲"].join("\n"),
+  );
+  assert.equal(agentTree({ agents: TREE.agents, groups: [{ gateway: "gw1", id: "g1", name: "工作", count: 1 }] }), null, "老服务端没有 parentId 时按单行输出");
+  const two = agentTree({ agents: [...TREE.agents.slice(0, 1), { ...TREE.agents[1], gateway: "gw2", gatewayName: "家里" }], groups: [...TREE.groups, { gateway: "gw2", id: "r", name: "未使用", count: 0 }, { gateway: "gw2", id: "g_full", name: "满额度", parentId: "r", count: 1 }] });
+  assert.match(two, /^网关 VPS\n  AIOA使用中 \(1\)/);
+  assert.match(two, /\n网关 家里\n  未使用 \(1\)\n    满额度 \(1\)\n      乙 /);
+  assert.deepEqual(groupPaths(TREE.groups), ["AIOA使用中", "本地使用中", "未使用", "未使用/满额度", "AIOA使用中/Hark", "AIOA使用中/Hark/待命", "未使用/额度0"]);
+});
+
+test("#906 ctx agents: 默认画树, --flat 回到单行, --group 路径原样进查询", async () => {
+  const { srv, dir } = await logged(() => undefined, TREE);
+  try {
+    const tree = await run(dir, srv.base, ["ctx", "agents", "--group", "AIOA使用中/待命"]);
+    assert.equal(tree.code, 0, tree.stderr);
+    assert.match(tree.stdout, /^AIOA使用中 \(1\)\n  Hark \(1\)\n    待命 \(1\)\n      甲 \[hark\]/);
+    assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/agents`).query, { group: "AIOA使用中/待命" });
+    const flat = await run(dir, srv.base, ["ctx", "agents", "--flat"]);
+    assert.equal(flat.code, 0, flat.stderr);
+    assert.match(flat.stdout, /^\[AIOA使用中\/Hark\/待命\] 甲 \(gw1\/b1\) 网关 VPS 空闲\n\[未使用\/满额度\] 乙/);
   } finally {
     await srv.close();
   }

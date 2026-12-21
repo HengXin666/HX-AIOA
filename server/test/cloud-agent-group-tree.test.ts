@@ -85,6 +85,7 @@ test("Agent 只挂叶子分组: 移进有子分组的组被拒, 给有 Agent 的
   const ws = normalizeWorkspace(flatRaw());
   assert.throws(() => applyPatch(ws, { agents: [{ id: "b1", groupId: AIOA }] }), status(409));
   assert.throws(() => applyPatch(ws, addGroupPatch(ws, "g_sub", "子", "g_ws")), status(409));
+  assert.throws(() => applyPatch(ws, { agents: [{ id: "b1", groupId: LOCAL }] }), status(409), "空的一级根也不直接挂");
   const moved = applyPatch(ws, { agents: [{ id: "b1", groupId: "g_aioa" }] });
   assert.equal(moved.agents.find((a) => a.id === "b1")?.groupId, "g_aioa");
 });

@@ -69,7 +69,7 @@ export function accountMetaBody(list: CloudAccountList, accountId: string, chang
   if (!target) throw new ApiFail(404, "not_found", "账号不存在");
   if (!target.email) throw new ApiFail(409, "cloud_agent", "这个账号没有邮箱, 云端匹配不到它");
   if (change.groupId && !list.groups.some((g) => g.id === change.groupId)) throw new ApiFail(409, "cloud_agent", "分组不存在");
-  if (change.groupId && list.groups.some((g) => g.parentId === change.groupId)) throw new ApiFail(409, "cloud_agent", "Agent 只能放在最下一级分组里");
+  if (change.groupId && (CLOUD_AGENT_ROOT_GROUPS.some((g) => g.id === change.groupId) || list.groups.some((g) => g.parentId === change.groupId))) throw new ApiFail(409, "cloud_agent", "Agent 只能放在最下一级分组里");
   const bots = list.accounts.flatMap((a) => {
     if (!a.email) return [];
     const c = a.id === accountId ? change : {};
