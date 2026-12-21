@@ -99,6 +99,10 @@ class CtxApi(private val context: Context) {
     suspend fun reset(id: String): Result<CtxGrant> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reset"), org.json.JSONObject()).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 
+    /** 结议题时议题里的 Agent (#881): action 是 room (回到群里) 或 revoke (一起删除)。 */
+    suspend fun release(id: String, action: String): Result<Unit> =
+        call("POST", listOf(Ctx.SEG_GRANTS, id, "release"), org.json.JSONObject().put("action", action)).toResult { }
+
     private suspend fun patchGrant(id: String, body: org.json.JSONObject): Result<CtxGrant> =
         call("PATCH", listOf(Ctx.SEG_GRANTS, id), body).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
 
