@@ -24,12 +24,11 @@ import com.hengxin.aioa.kit.Paragraph
 import com.hengxin.aioa.kit.Point
 import com.hengxin.aioa.kit.pressable
 import com.hengxin.aioa.kit.Text as KText
-import com.hengxin.aioa.ui.chat.MarkdownText
-import com.hengxin.aioa.ui.chat.MdColors
 
 // 文章形态安卓件 (#896, 同 Web ArticleList / ArticleView): 文章频道单列行 (切点 ui.feed.article.row) 与阅读页正文 (切点 ui.feed.reader)。
 // 行: 作者行 (来源 · 时间), 两行标题, 三行摘要, 右侧封面小图, 底部一行 收藏 / N 分钟读完; 条目之间只用分隔线, 不套卡片。
-// 阅读页: 标题, 作者行, 封面, Markdown 正文 (聊天同一份 MarkdownText), 文末收藏与打开原文; 接着读由 FeedReader 的上滑分页承担。
+// 阅读页: 标题, 作者行, 封面, Markdown 正文, 文末收藏与打开原文; 接着读由 FeedReader 的上滑分页承担。
+// pages 源集只依赖 kit 与 proto (桌面截图同一份编译), 正文画法经 LocalFeedArticleBody 由 App 给聊天同一份 MarkdownText, 截图默认纯段落。
 const val POINT_FEED_ARTICLE_ROW = "ui.feed.article.row"
 const val POINT_FEED_READER = "ui.feed.reader"
 const val FEED_ARTICLE_CHANNEL = "文章"
@@ -75,6 +74,7 @@ fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Poi
 @Composable
 fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions, modifier: Modifier = Modifier) = Point(POINT_FEED_READER) {
     val c = Aioa.colors
+    val body = LocalFeedArticleBody.current
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
         Paragraph(it.title, c.text, 24)
@@ -84,7 +84,7 @@ fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions
             Box(Modifier.fillMaxWidth().height(200.dp).padding(bottom = 16.dp)) { KitCoverImage(cv.url, cv.alt) {} }
         }
         it.bodyMd?.let { md ->
-            MarkdownText(md, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt), Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth()) { body(md) }
         }
         Hairline(Modifier.padding(vertical = 20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

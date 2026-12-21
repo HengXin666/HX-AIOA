@@ -23,7 +23,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.ui.chat.MailAvatar
+import com.hengxin.aioa.ui.chat.MarkdownText
+import com.hengxin.aioa.ui.chat.MdColors
 import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.ui.cloudagent.CaMediaLoader
 
@@ -44,7 +47,14 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
     val images = remember(context) { KitImageLoader { url -> CaMediaLoader.load(context, url) } }
     val actions = remember(context) { FeedPeekActions(browse = { url -> Browser.open(context, url) }, copy = { url -> clipCopy(context, url, "已复制链接") }, close = { open = null }) }
     BackHandler(enabled = open != null) { open = null }
-    CompositionLocalProvider(LocalKitImages provides images, LocalFeedSiteIcon provides WALL_SITE_ICON) {
+    CompositionLocalProvider(
+        LocalKitImages provides images,
+        LocalFeedSiteIcon provides WALL_SITE_ICON,
+        LocalFeedArticleBody provides { md ->
+            val c = Aioa.colors
+            MarkdownText(md, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt), Modifier)
+        },
+    ) {
         FeedWall(all, marks, open, { open = it }, actions, modifier, onRefill = { feedRefill(context, group) })
     }
 }

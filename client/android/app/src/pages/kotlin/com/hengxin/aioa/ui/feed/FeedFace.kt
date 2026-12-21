@@ -195,6 +195,11 @@ val LocalFeedSiteIcon = staticCompositionLocalOf<@Composable (site: String, size
     { site, size, _ -> KitAvatar(site, size, Face.Other()) }
 }
 
+/** 文章正文渲染: App 给聊天同一份 MarkdownText (在 app/src/main, pages 引不到), 截图与没给时纯文本段落。 */
+val LocalFeedArticleBody = staticCompositionLocalOf<@Composable (md: String) -> Unit> {
+    { md -> Paragraph(md, Aioa.colors.text, 15) }
+}
+
 private val TAG = RoundedCornerShape(AioaShape.tag)
 
 @Composable
