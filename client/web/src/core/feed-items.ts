@@ -1,4 +1,4 @@
-import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, type FeedAttention, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
+import { FEED_ATTENTIONS, FEED_STATUSES, feedHeadsOf, type FeedAttention, type FeedCover, type FeedQuote, type FeedRel, type FeedSeries, type FeedStatus, type FeedTag, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
 import { textOf, type Message } from "./chats";
 
 export const TAG_OTHER = "other";
@@ -27,6 +27,8 @@ export type FeedEntry = {
   attention?: FeedAttention;
   // 挂在主人哪件事上与依据 (#732)
   rel?: FeedRel;
+  // 封面 (#874): 推送方给的 https 图; 没有时墙上按 走势 > 大字 画
+  cover?: FeedCover;
   source: string;
   // 显示用时间: 原帖发布时间, 没有用消息时间
   time: number;
@@ -102,6 +104,7 @@ function entriesOf(m: Message): FeedEntry[] {
         ...(o.quote?.text ? { quote: o.quote } : {}),
         ...(o.attention && (FEED_ATTENTIONS as readonly string[]).includes(o.attention) ? { attention: o.attention } : {}),
         ...(o.rel ? { rel: o.rel } : {}),
+        ...(o.cover ? { cover: o.cover } : {}),
         source,
         time: at > 0 ? at : m.ts,
         ts: m.ts,
@@ -111,11 +114,14 @@ function entriesOf(m: Message): FeedEntry[] {
   });
 }
 
+/** 群里的聊天 (人发的, 或引用了别的消息), 不是推送: 不上墙, 信息流页底部那一行与详情的 "群里聊这条" 读它 (#874)。 */
+export const isFeedTalk = (m: Message): boolean => !(m.kind === "event" && m.data && (m.data as { feed?: unknown }).feed) && Boolean(m.by || m.reply);
+
 // 群里所有条目, 新的在前; 同 key 只留最新一次推送
 export function feedEntries(messages: Message[]): FeedEntry[] {
   const seen = new Set<string>();
   return [...messages]
-    .filter((m) => !m.deleted)
+    .filter((m) => !m.deleted && !isFeedTalk(m))
     .sort((a, b) => b.seq - a.seq)
     .flatMap(entriesOf)
     .filter((e) => !seen.has(e.key) && Boolean(seen.add(e.key)));

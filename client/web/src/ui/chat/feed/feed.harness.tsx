@@ -22,8 +22,10 @@ const MIN = 60_000;
 const NAMES = ["price", "oss", "care"] as const;
 const TITLES = ["价格盯梢", "开源雷达", "日常关照"];
 const HOME_CH = "fd-home";
+// ch=wall (默认, #874 封面墙): cards.json 三批 + home.json 的开源与热点两批合成一个 "我的信息流", 带两句群聊 (一句引用价格那批里的第一条)
+const WALL_CH = "fd-wall";
 const q = new URLSearchParams(location.search);
-const CH = q.get("ch") === "home" ? HOME_CH : `fd-${NAMES.find((n) => n === q.get("ch")) ?? NAMES[0]}`;
+const CH = q.get("ch") === "home" ? HOME_CH : q.get("ch") && q.get("ch") !== "wall" ? `fd-${NAMES.find((n) => n === q.get("ch")) ?? NAMES[0]}` : WALL_CH;
 const OPEN = q.get("open");
 const NOW = Date.now();
 // 走势的最后一个点落在现在
@@ -31,7 +33,7 @@ const lastPoint = Math.max(...DATA.feeds.flatMap((f) => f.items.map((it) => it.s
 const SHIFT = NOW - lastPoint;
 const shifted = (it: FeedItem): FeedItem => (it.series?.from && it.series.to ? { ...it, series: { ...it.series, from: it.series.from + SHIFT, to: it.series.to + SHIFT } } : it);
 
-const CHATS = [...NAMES.map((n, i) => ({ channel: `fd-${n}`, title: TITLES[i], members: 2, read: 999, updated: NOW, view: "feed", feedTags: DATA.tags })), { channel: HOME_CH, title: "我的信息流", members: 2, read: 999, updated: NOW, view: "feed", feedTags: HOME_FX.tags }] as unknown as ChatMeta[];
+const CHATS = [...NAMES.map((n, i) => ({ channel: `fd-${n}`, title: TITLES[i], members: 2, read: 999, updated: NOW, view: "feed", feedTags: DATA.tags })), { channel: HOME_CH, title: "我的信息流", members: 2, read: 999, updated: NOW, view: "feed", feedTags: HOME_FX.tags }, { channel: WALL_CH, title: "我的信息流", members: 3, read: 999, updated: NOW, view: "feed", feedTags: HOME_FX.tags }] as unknown as ChatMeta[];
 // 首屏样例: 时刻平移到现在, 走势最后一点落在推送时刻; 新推送 seq 大
 const homeShift = (it: FeedItem, ts: number): FeedItem => (it.series?.from && it.series.to ? { ...it, series: { ...it.series, from: it.series.from - HOME_FX.base + ts, to: it.series.to - HOME_FX.base + ts } } : it);
 const HOME_MSGS = [...HOME_FX.feeds]
@@ -47,6 +49,14 @@ const MESSAGES = new Map(
   ]),
 );
 MESSAGES.set(HOME_CH, HOME_MSGS as never);
+// 开源条目的封面用仓库社交图 (与推送提示词里写的取法一致)
+const ogOf = (it: FeedItem): FeedItem => (it.kind === "oss" && !it.cover && it.url?.startsWith("https://github.com/") ? { ...it, cover: { url: `https://opengraph.githubassets.com/1/${it.url.slice("https://github.com/".length)}`, w: 1200, h: 600, alt: it.title } } : it);
+const WALL_FEEDS = [...DATA.feeds.map((f) => ({ ...f, items: f.items.map(shifted) })), ...HOME_FX.feeds.filter((f) => f.items.every((it) => it.kind === "oss" || it.kind === "hot")).map((f) => ({ ...f, items: f.items.map((it) => homeShift(it, NOW - f.agoMin * MIN)) }))].sort((a, b) => b.agoMin - a.agoMin);
+const WALL_MSGS: unknown[] = WALL_FEEDS.map((f, i) => ({ id: `fw${i}`, seq: i + 1, ts: NOW - f.agoMin * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: `agent:w${i}`, name: f.source }, data: { title: f.items[0]!.title, severity: "info", feed: { source: f.source, items: f.items.map(ogOf) } } }));
+const priceBatch = WALL_MSGS.find((m) => (m as { source: { name: string } }).source.name === DATA.feeds[0]!.source) as { seq: number; id: string; data: { title: string } };
+const say = (seq: number, who: string, text: string, ago: number, reply?: boolean) => ({ id: `fwc${seq}`, seq, ts: NOW - ago * MIN, kind: "event", channel: WALL_CH, priority: "happening", source: { id: `user:${who}`, name: who }, by: `u_${seq}`, data: { title: text, severity: "info" }, ...(reply ? { reply: { seq: priceBatch.seq, id: priceBatch.id, src: DATA.feeds[0]!.source, text: priceBatch.data.title } } : {}) });
+WALL_MSGS.push(say(WALL_MSGS.length + 1, "恒心", `> ${DATA.feeds[0]!.items[0]!.title}\n再跌到 900 以下我就收两条。`, 8, true), say(WALL_MSGS.length + 2, "小A", "拼多多百亿补贴那家 1029, 比京东便宜 40", 3));
+MESSAGES.set(WALL_CH, WALL_MSGS as never);
 const CHAT_SEG = "/chats/";
 const FAIL = q.get("signals") === "fail";
 const firstIds = DATA.feeds.map((f) => f.items.map((it) => it.id ?? it.url ?? ""));
@@ -93,7 +103,7 @@ mockApi(MOCK_USERS[0]!, (path, init, url) => {
   const [ch, tail] = path.slice(at + CHAT_SEG.length).split("/");
   if (tail === "messages") {
     const list = MESSAGES.get(decodeURIComponent(ch ?? "")) ?? [];
-    return { messages: list, head: ch === HOME_CH ? list.length : DATA.feeds.length };
+    return { messages: list, head: ch === HOME_CH || ch === WALL_CH ? list.length : DATA.feeds.length };
   }
   return {};
 });

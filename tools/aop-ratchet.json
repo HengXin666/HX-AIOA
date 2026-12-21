@@ -381,8 +381,6 @@
     "protocol/src/v1/agent-face.ts": "agent.face",
     "protocol/src/v1/feed-rel.ts": "ui.feed.rel",
     "protocol/src/v1/feed-home.ts": "ui.feed.home",
-    "client/web/src/ui/chat/feed/FeedRel.tsx": "ui.feed.rel",
-    "client/web/src/ui/chat/feed/FeedHome.tsx": "ui.feed.home",
     "client/web/src/core/feed-seen.ts": "ui.feed.home",
     "client/web/src/ui/chat/turn-record.ts": "ui.chat.turn.record",
     "client/web/src/core/release-notes-model.ts": "web.update.notes",

@@ -8,7 +8,6 @@ import { feedSignals, type FeedChange } from "../../../core/feed-signals";
 import { restoreOf } from "../../../core/feed-signals-model";
 import { KitOverlay, kitCopy, kitToast, useKitMenu, type KitMenuItem } from "../../kit";
 import { SAVE_FAILED } from "../../kit/feedback-const";
-import { REL_WRONG_TOAST } from "./FeedRel";
 
 // Menu labels match the card buttons; the same text, icons and order live in Android FeedMenu.kt
 const STATE_MENU: [FeedSignalState, string, typeof Star][] = [
@@ -23,6 +22,7 @@ const NOISE_DESC = "写一句为什么不想看 (可不写), 推送方下一轮�
 const NOISE_HINT = "比如: 广告, 早就知道了, 不是我关心的方向";
 // Card fade before a noise item leaves the list
 const FADE_MS = 300;
+const REL_WRONG_TOAST = `已标${FEED_REL_WRONG}, 下一轮不按这条关联`;
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 type Target = Pick<FeedEntry, "key" | "url" | "rel">;
@@ -34,6 +34,8 @@ export type FeedActions = {
   shown: boolean;
   /** 卡片上的星标快捷与菜单走同一条路 */
   toggleState: (key: string, state: FeedSignalState) => void;
+  /** 有用 / 噪音 (噪音先问一句理由, 详情里的 少推这类 走这里) */
+  toggleLabel: (key: string, label: FeedSignalLabel) => void;
   /** 关联错了 (#732, feed.signal.rel): 再点一次撤回 */
   toggleRel: (key: string) => void;
   /** 这次打开里刚标了关联错了的: 原组留一行 "已移到关系不大的 · 撤销" */
@@ -120,5 +122,5 @@ export function useFeedActions(group: string): FeedActions {
       </KitOverlay>
     </>
   );
-  return { open: (e) => menu.open(items(e)), openFrom: (e) => menu.openFrom(items(e)), shown: menu.shown, toggleState, toggleRel, moved: (key) => moved.has(key), opened, leaving: (key) => fading.has(key), node };
+  return { open: (e) => menu.open(items(e)), openFrom: (e) => menu.openFrom(items(e)), shown: menu.shown, toggleState, toggleLabel, toggleRel, moved: (key) => moved.has(key), opened, leaving: (key) => fading.has(key), node };
 }
