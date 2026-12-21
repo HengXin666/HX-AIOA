@@ -97,6 +97,7 @@ export function normalizeWorkspace(raw: unknown): CloudAgentWorkspace {
     agents: rows(root.bots).map(agent).filter((a) => a.id),
     accounts: Object.values(obj(root.accounts)).map((a) => account(obj(a))),
     ...(num(root.updatedAtMs) !== undefined ? { updatedAt: num(root.updatedAtMs) } : {}),
+    ...(num(root.groupsRev) !== undefined ? { rev: num(root.groupsRev) } : {}),
   };
 }
 

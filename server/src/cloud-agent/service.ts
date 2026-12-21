@@ -38,6 +38,7 @@ import { ApiFail } from "../http";
 import { normalizeQuotaReport } from "./quota";
 import { matchReply, normalizerOf, replyTurn, stillRunning } from "./render";
 import { type ForbiddenRetry, withRotate } from "./rotate";
+import { retryStale, STALE_REV, withBase } from "./meta-rev";
 import { addGroupPatch, applyPatch, findAgent, metaBody, normalizeWorkspace, removeGroupPatch, renameGroupPatch } from "./workspace";
 
 // AbortSignal.timeout 到点时 fetch 抛的错名
@@ -184,7 +185,8 @@ export class CloudAgentService {
     if (!res.ok || !parsed || parsed.ok === false) {
       const message = str(obj(parsed?.error).message) || str(parsed?.error) || text.slice(0, ERR_MAX);
       const pass = PASS.includes(res.status);
-      throw new ApiFail(pass ? res.status : 502, CLOUD_AGENT_CODE, pass && message ? message : `云端接口返回 ${res.status}`);
+      const code = res.status === 409 && str(obj(parsed?.error).code) === STALE_REV ? STALE_REV : CLOUD_AGENT_CODE;
+      throw new ApiFail(pass ? res.status : 502, code, pass && message ? message : `云端接口返回 ${res.status}`);
     }
     return parsed;
   }
@@ -420,12 +422,14 @@ export class CloudAgentService {
     return normalizeWorkspace(await this.call(id, "GET", "/workspace"));
   }
 
-  /** 改分组 / Agent: 取一次快照, 本地叠改动并校验, 提交一次; 返回叠好的快照, 不再回读。 */
-  private async mutate(id: string, build: (current: CloudAgentWorkspace) => CloudAgentGroupPatch): Promise<CloudAgentWorkspace> {
-    const current = await this.workspace(id);
-    const next = applyPatch(current, build(current));
-    await this.call(id, "POST", "/workspace/metadata", metaBody(next));
-    return next;
+  /** 改分组 / Agent: 取快照叠改动并校验, 带基线 rev 提交; 落后重读重放一次 (#975); 返回叠好的快照, 不再回读。 */
+  private mutate(id: string, build: (current: CloudAgentWorkspace) => CloudAgentGroupPatch): Promise<CloudAgentWorkspace> {
+    return retryStale(async () => {
+      const current = await this.workspace(id);
+      const next = applyPatch(current, build(current));
+      await this.call(id, "POST", "/workspace/metadata", withBase(metaBody(next), current.rev));
+      return next;
+    });
   }
 
   updateWorkspace(id: string, patch: CloudAgentGroupPatch | ((current: CloudAgentWorkspace) => CloudAgentGroupPatch)): Promise<CloudAgentWorkspace> {
