@@ -1,6 +1,10 @@
 package com.hengxin.aioa.ui.feed
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -115,26 +119,45 @@ fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Poi
 }
 
 /** 阅读页正文: 标题 / 作者行 / 封面 / Markdown / 文末动作。群里聊这条与目录进度是下一切片, PR 正文写明。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions, modifier: Modifier = Modifier) = Point(POINT_FEED_READER) {
     val c = Aioa.colors
     val body = LocalFeedArticleBody.current
     @Suppress("UNUSED_VARIABLE") val v = marks.version
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Paragraph(it.title, c.text, 24)
-        KText(listOfNotNull(byline(it), feedReadText(it)).joinToString(SEP), c.textSecondary, 13, Modifier.padding(top = 10.dp))
-        Hairline(Modifier.padding(vertical = 16.dp))
-        it.cover?.let { cv ->
-            Box(Modifier.fillMaxWidth().height(200.dp).padding(bottom = 16.dp)) { KitCoverImage(cv.url, cv.alt) {} }
+    val scroll = rememberScrollState()
+    Column(modifier.fillMaxSize()) {
+        // 阅读进度 (#896 收尾, 同 Web ReadingProgress): 页头底边一条细线, 按滚动比例画
+        Box(Modifier.fillMaxWidth().height(PROGRESS_H).background(c.surfaceAlt)) {
+            Box(Modifier.fillMaxWidth(feedReadProgress(scroll.value, scroll.maxValue)).fillMaxHeight().background(c.accent))
         }
-        it.bodyMd?.let { md ->
-            Box(Modifier.fillMaxWidth()) { body(md) }
-        }
-        Hairline(Modifier.padding(vertical = 20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip(if (marks.has(MARK_STAR, it.key)) "已收藏" else "收藏", marks.has(MARK_STAR, it.key)) { marks.toggle(MARK_STAR, it.key) }
-            it.url?.let { u -> Chip("打开原文", false) { actions.browse(u) } }
-            Chip("关闭", false) { actions.close() }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Paragraph(it.title, c.text, 24)
+            KText(listOfNotNull(byline(it), feedReadText(it)).joinToString(SEP), c.textSecondary, 13, Modifier.padding(top = 10.dp))
+            Hairline(Modifier.padding(vertical = 16.dp))
+            it.cover?.let { cv ->
+                Box(Modifier.fillMaxWidth().height(200.dp).padding(bottom = 16.dp)) { KitCoverImage(cv.url, cv.alt) {} }
+            }
+            it.bodyMd?.let { md ->
+                Box(Modifier.fillMaxWidth()) { body(md) }
+            }
+            Hairline(Modifier.padding(vertical = 20.dp))
+            // 文末 (#896 收尾, 同 Web): 赞同 = 反馈标记 有用 (只显示自己按没按), 少推这类 = 噪音; 与长按菜单同一份标记
+            val label = marks.facts(it.key).label
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(READ_UP, label == LABEL_USEFUL) { marks.toggleLabel(LABEL_USEFUL, it.key) }
+                Chip(if (marks.has(MARK_STAR, it.key)) "已收藏" else "收藏", marks.has(MARK_STAR, it.key)) { marks.toggle(MARK_STAR, it.key) }
+                it.url?.let { u -> Chip("打开原文", false) { actions.browse(u) } }
+                Chip(READ_LESS, label == LABEL_NOISE) { marks.toggleLabel(LABEL_NOISE, it.key) }
+                Chip("关闭", false) { actions.close() }
+            }
         }
     }
 }
+
+const val READ_UP = "赞同"
+const val READ_LESS = "少推这类"
+private val PROGRESS_H = 2.dp
+
+/** 阅读进度 0..1: 滚不动 (正文一屏放得下) 算读完。 */
+fun feedReadProgress(value: Int, max: Int): Float = if (max <= 0) 1f else (value.toFloat() / max).coerceIn(0f, 1f)
