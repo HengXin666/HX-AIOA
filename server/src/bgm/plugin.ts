@@ -1,4 +1,4 @@
-import { BGM_COLLECTION_TYPES, BGM_PLUGIN, PATH_BGM_CALENDAR, PATH_BGM_COLLECTIONS, PATH_BGM_OAUTH_CALLBACK, PATH_BGM_OAUTH_START, PATH_BGM_SEARCH, PATH_BGM_STATUS, PATH_BGM_TOKEN } from "@hx-aioa/protocol";
+import { BGM_COLLECTION_TYPES, BGM_PLUGIN, BGM_VIEW, PATH_BGM_CALENDAR, PATH_BGM_COLLECTIONS, PATH_BGM_OAUTH_CALLBACK, PATH_BGM_OAUTH_START, PATH_BGM_SEARCH, PATH_BGM_STATUS, PATH_BGM_TOKEN } from "@hx-aioa/protocol";
 import manifest from "../../../plugins/hengxin666.bgm/plugin.json";
 import { CODE_BAD_REQUEST, DELETE, GET, POST, PUT } from "../constants";
 import { ROOM, route, type ReqCtx } from "../core";
@@ -10,6 +10,7 @@ import { BgmClient, type OAuthApp } from "./client";
 import { PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
+import { actPage, renderPage } from "./view";
 
 // 显式标类型: 经登记表推断会成环
 const svcOf = (c: ReqCtx): BgmService => (c.core.l2a as { get: (id: string) => unknown }).get(BGM_PLUGIN) as BgmService;
@@ -35,7 +36,7 @@ export function oauthApp(env: Env): OAuthApp | null {
 }
 
 /**
- * bgm.tv 番剧记录 (#910) 第二切片: 授权与只读接口, 界面另做。
+ * bgm.tv 番剧记录 (#910): 授权与只读接口; 界面 (#917) 未连接给授权入口, 已连接给在看海报墙。
  * 令牌只在服务端 (加密落库), 任何接口都不回显; 只读接口经缓存, 打开页面不直打 bgm。
  */
 export const bgmPlugin = defineServerPlugin({
@@ -73,5 +74,8 @@ export const bgmPlugin = defineServerPlugin({
       return json(await svcOf(c).collections(acct(c), t, p.limit, p.offset));
     }),
   ],
+  views: {
+    [BGM_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args) => actPage(svc, uid, call, args) },
+  },
   purge: (svc, uid) => svc.store.purge(uid),
 });

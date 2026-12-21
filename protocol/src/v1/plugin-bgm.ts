@@ -1,5 +1,7 @@
 // bgm.tv 番剧记录 (#910): OAuth 授权为主, PAT 兜底; 第一版只读动画 (每日放送, 搜索, 我的收藏)
 export const BGM_PLUGIN = "hengxin666.bgm";
+// 主界面 (#917): 插件空间面板里的番剧记录
+export const BGM_VIEW = "hengxin666.bgm.page";
 
 export const PATH_BGM_STATUS = "/api/v1/bgm/status";
 // 授权: start 发一次性 state 并给出跳转地址; bgm 跳回客户端回调页后, 客户端把 code 与 state 交给 callback
@@ -27,8 +29,8 @@ export type BgmStatus = {
   oauth: boolean;
 };
 
-/** 条目 (只动画); cover 只会是 lain.bgm.tv 的 https 地址。 */
-export type BgmSubject = { id: number; name: string; nameCn: string; cover?: string; date?: string; score?: number };
+/** 条目 (只动画); cover 只会是 lain.bgm.tv 的 https 地址; eps 是总集数 (bgm 给了才有)。 */
+export type BgmSubject = { id: number; name: string; nameCn: string; cover?: string; date?: string; score?: number; eps?: number };
 /** 每日放送的一天: weekday 1 周一 .. 7 周日。 */
 export type BgmDay = { weekday: number; items: BgmSubject[] };
 /** 收藏类型: 1 想看, 2 看过, 3 在看, 4 搁置, 5 抛弃。 */
