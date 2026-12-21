@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_ROOT_GROUPS, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, CTX_RELEASE_LEAF, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
@@ -347,6 +347,28 @@ export const placeCore =
       return r.patch;
     });
     return { groupId, path: groupPath(next.groups, groupId), name };
+  };
+
+/** ctx.dispatch.unplace 的 core (#906): 桥接令牌释放 (结议题删除, 吊销, 过期, 自己结束) 后, 它还在 AIOA使用中 下且没有别的有效桥接令牌指着它, 就移回 未使用/<平台>/空闲 (缺的分组现建, 名字不动); 已被人手移出 AIOA使用中 的不碰。 */
+export const unplaceCore =
+  (core: Core) =>
+  async ({ grant }: P<"ctx.dispatch.unplace">["in"]): Promise<CtxAgentPlaced | null> => {
+    const t = grant.target;
+    if (grant.kind !== BRIDGE_KIND || !t?.gateway || !t.agentId || !core.l2a.on(CLOUD_AGENT_PLUGIN, grant.uid)) return null;
+    const now = Date.now();
+    const alive = core.ctx.store.grants(grant.uid).some((g) => g.id !== grant.id && g.kind === BRIDGE_KIND && g.expires > now && g.target?.gateway === t.gateway && g.target.agentId === t.agentId);
+    if (alive) return null;
+    const svc = (core.l2a.get(CLOUD_AGENT_PLUGIN) as CloudAgentHub).of(grant.uid);
+    const ws = await svc.workspace(t.gateway);
+    const a = ws.agents.find((x) => x.id === t.agentId);
+    if (!a || groupPath(ws.groups, a.groupId)[0] !== CLOUD_AGENT_ROOT_GROUPS[0].name) return null;
+    let groupId = "";
+    const next = await svc.updateWorkspace(t.gateway, (c) => {
+      const r = placePatch(c, a.id, CLOUD_AGENT_ROOT_GROUPS[2].id, [platformLabel(platformOf(c, a.accountId)), CTX_RELEASE_LEAF], a.name, newGroupId);
+      groupId = r.groupId;
+      return r.patch;
+    });
+    return { groupId, path: groupPath(next.groups, groupId), name: a.name };
   };
 
 export const bridgeCore =

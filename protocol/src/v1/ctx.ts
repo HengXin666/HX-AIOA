@@ -215,6 +215,8 @@ export const CTX_AGENT_NAME_HINT = "名字要写 业务职位-小名, 如 网关
 // 调度接入落的叶子分组: AIOA使用中 / <平台> / 调度中; 平台取不到时用这个名
 export const CTX_DISPATCH_LEAF = "调度中";
 export const CTX_DISPATCH_NO_PLATFORM = "其他平台";
+/** 桥接释放后回 未使用/<平台>/空闲 (#906, 切点 ctx.dispatch.unplace) */
+export const CTX_RELEASE_LEAF = "空闲";
 // 接入劝导上限 (#893): 每把令牌最多追发几次, 两次之间至少隔多久; 用尽后调度报错让调度方换账号
 export const CTX_NUDGE_MAX = 3;
 export const CTX_NUDGE_GAP_MS = 120_000;

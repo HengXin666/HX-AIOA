@@ -259,3 +259,25 @@ test("#906 ctx agents --platform 只列这个平台", async () => {
   const list = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?platform=Hark")));
   assert.deepEqual(list.agents.map((a) => [a.agentId, a.platform]), [["bot1", "hark"]]);
 });
+
+// #906 收尾: 桥接释放后回 未使用/<平台>/空闲; 还有别的有效桥接, 或已被人手移出 AIOA使用中 的不动
+test("#906 释放回未使用: 移回 未使用/平台/空闲 名字不动; 另有有效桥接或已移走的不动; 不是桥接不动", async () => {
+  const { placeCore, unplaceCore } = await import("../src/ctx/dispatch");
+  const t = await setup();
+  const g = t.grant(["read", "dispatch"]);
+  const core = (t.req(g, "GET", "/") as unknown as { core: Record<string, unknown> }).core;
+  const live: CtxGrant[] = [];
+  Object.assign(core, { ctx: { store: { grants: () => live } } });
+  const svc = t.of(ISSUER);
+  await placeCore(core as never)({ grant: g, gateway: t.mine, agentId: "bot1", name: "网关开发-白泽" });
+  const bridge = (id: string, agentId: string): CtxGrant => ({ ...g, id, kind: "cloud-user", expires: Date.now() + 60_000, target: { gateway: t.mine, agentId } });
+  live.push(bridge("ctx_other", "bot1"));
+  assert.equal(await unplaceCore(core as never)({ grant: bridge("ctx_b", "bot1") }), null, "还有别的有效桥接指着它, 不动");
+  live.length = 0;
+  assert.equal(await unplaceCore(core as never)({ grant: { ...bridge("ctx_b", "bot1"), kind: "local" } }), null, "不是桥接不动");
+  const back = await unplaceCore(core as never)({ grant: bridge("ctx_b", "bot1") });
+  assert.deepEqual([back?.path, back?.name], [["未使用", "Hark", "空闲"], "网关开发-白泽"]);
+  const a = (await svc.workspace(t.mine)).agents.find((x) => x.id === "bot1");
+  assert.deepEqual([a?.groupId, a?.name], [back?.groupId, "网关开发-白泽"]);
+  assert.equal(await unplaceCore(core as never)({ grant: bridge("ctx_b", "bot1") }), null, "已不在 AIOA使用中, 再释放不动");
+});
