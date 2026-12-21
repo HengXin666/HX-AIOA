@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_TIMEOUT_MS, pollRelays, type CloudAgentSendMedia } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_MEDIA_TIMEOUT_MS, CLOUD_AGENT_NEW_TALK_TIMEOUT_MS, pollRelays, type CloudAgentSendMedia } from "@hx-aioa/protocol";
 import { CODE_FORBIDDEN } from "../constants";
 import type { Core } from "../core";
 import { sendSession, type GrantAdvices } from "../ctx/grant-points";
@@ -30,9 +30,12 @@ export const SESSION_SEND_ASPECTS: GrantAdvices<CloudAgentHub> = {
       if (r.messageId && hub.bridges && hub.ctx) await preWatchBridge(hub.bridges, hub.ctx, { uid: owner, gateway: x.gateway, mid: r.messageId, agentId: x.agentId, ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}) });
       return { ...(r.accountId ? { accountId: r.accountId } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ...(r.messageId ? { messageId: r.messageId } : {}) };
     }
-    const projectId = x.projectId ?? (await createProject(svc, x.gateway, x.accountId, x.title)).id;
+    // 新开对话 (新桥接, 自动接入, 重置) 上游先建会话再收第一条, 慢; 建对话与这第一条按 CLOUD_AGENT_NEW_TALK_TIMEOUT_MS 等, 不用默认 20 秒 (502 排查片)
+    const fresh = !x.projectId;
+    const projectId = x.projectId ?? (await createProject(svc, x.gateway, x.accountId, x.title, CLOUD_AGENT_NEW_TALK_TIMEOUT_MS)).id;
     if (!projectId) throw new ApiFail(502, CLOUD_AGENT_CODE, ERR_NO_PROJECT);
-    const r = await svc.sendToProject(x.gateway, x.accountId, projectId, x.text, ...withMedia(x.media));
+    const [extra, ms] = withMedia(x.media);
+    const r = await svc.sendToProject(x.gateway, x.accountId, projectId, x.text, extra, fresh ? Math.max(ms ?? 0, CLOUD_AGENT_NEW_TALK_TIMEOUT_MS) : ms);
     if (r.messageId && hub.bridges && hub.ctx) {
       // 回调前也看上游动态 (#712): 请网关盯这个对话的实时动态, 再登记看动态的盯梢 (不是桥接的到点自己丢)
       await watchAccount(svc, x.gateway, x.accountId, projectId).catch(() => undefined);

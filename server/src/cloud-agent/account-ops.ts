@@ -61,8 +61,8 @@ export async function watchAccount(svc: CloudAgentService, id: string, accountId
   return { watching: body.watching === true, ...(str(body.projectId) ? { projectId: str(body.projectId) } : {}) };
 }
 
-export async function createProject(svc: CloudAgentService, id: string, accountId: string, title?: string): Promise<CloudAgentProject> {
-  const body = await withRotate(svc, id, accountId, () => svc.call(id, "POST", `${accountPath(accountId)}/projects`, title ? { title } : {}));
+export async function createProject(svc: CloudAgentService, id: string, accountId: string, title?: string, ms?: number): Promise<CloudAgentProject> {
+  const body = await withRotate(svc, id, accountId, () => svc.call(id, "POST", `${accountPath(accountId)}/projects`, title ? { title } : {}, ms));
   const p = typeof body.project === "object" && body.project !== null ? (body.project as Record<string, unknown>) : {};
   return { id: str(p.id), kind: str(p.kind) || "project", title: str(p.title) || title || "" };
 }
