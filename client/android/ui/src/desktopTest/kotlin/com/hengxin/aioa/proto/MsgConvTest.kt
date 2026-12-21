@@ -5,9 +5,12 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 // 内联对话 (#861): 引用链, 并成对话, 折叠; 与 Web msg-conv.check.ts 读同一份样例
 private val FX = JSONObject(File("../../../protocol/fixtures/msg-card/convs.json").readText())
+// 群流顺序 (#904): 与 Web msg-conv.check.ts 读同一份样例
+private val ORDER = JSONArray(File("../../../protocol/fixtures/msg-card/order.json").readText())
 
 private fun objs(a: JSONArray) = (0 until a.length()).map(a::getJSONObject)
 private fun strs(a: JSONArray?) = a?.let { (0 until it.length()).map(it::getString) }.orEmpty()
@@ -48,5 +51,35 @@ class MsgConvTest {
         assertEquals(listOf("ask" to true, "r1" to false), c.segs.map { it.id to it.user })
         assertEquals(5L, c.segs[1].at)
         assertEquals(emptyList<MsgCardSeg>(), MsgCards.parse(JSONObject("""{"state":"done","parts":[]}"""))!!.segs, "旧卡片没有段")
+    }
+
+    @Test
+    fun 群流按时间折叠只在原地() = objs(ORDER).forEach { c ->
+        val name = c.getString("name")
+        val bridge = strs(c.getJSONArray("bridge")).toSet()
+        val msgs = objs(c.getJSONArray("msgs")).map { ConvMsg(it.getLong("seq"), it.getLong("ts"), it.getBoolean("mine"), it.getString("from"), strs(it.optJSONArray("mentions")), replyOf(it), it.optBoolean("deleted")) }
+        val r = MsgConv.chatConvs(msgs) { it in bridge }
+        val want = objs(c.getJSONArray("threads")).map { BridgeThread(it.getLong("root"), it.getString("agent"), longs(it.getJSONArray("replies"))) }
+        assertEquals(want, r.threads.values.flatten(), name)
+        assertEquals(longs(c.getJSONArray("hidden")), r.hidden.sorted(), name)
+        val roots = objs(c.getJSONArray("roots")).map { Triple(it.getLong("root"), it.getString("agent"), it.getLong("anchor") to it.getInt("n")) }
+        assertEquals(roots, r.roots.flatMap { (root, l) -> l.map { Triple(root, it.agent, it.anchor to it.n) } }, name)
+        // 不变量: 画出来的行严格按 seq, 框锚在首条, 非桥接框是原地连着的一段
+        val seqs = msgs.map { it.seq }
+        val shown = seqs.filter { it !in r.hidden }
+        assertEquals(shown.sorted(), shown, "$name: 主流按 seq")
+        r.threads.forEach { (anchor, l) -> l.forEach { t -> assertTrue(t.replies.first() == anchor && t.replies.all { it >= anchor }, "$name: 框锚在首条") } }
+        r.threads.forEach { (anchor, l) ->
+            val t = l.first()
+            if (t.agent in bridge) return@forEach
+            val at = seqs.indexOf(anchor)
+            assertEquals(t.replies, seqs.subList(at, at + t.replies.size), "$name: 非桥接框原地连着")
+        }
+    }
+
+    @Test
+    fun 根下已回复几条() {
+        assertEquals("已回复 3 条", MsgConv.rootReplyLine("Hark", 3, false))
+        assertEquals("Hark 已回复 3 条", MsgConv.rootReplyLine("Hark", 3, true))
     }
 }

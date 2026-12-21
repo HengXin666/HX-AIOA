@@ -57,6 +57,8 @@ sealed interface ServerFrame {
         val acts: String? = null,
         // 外接令牌发的消息上服务端盖的 Agent 种类 (#586), 令牌结束后身份标仍按它
         val agentKind: String? = null,
+        // 同上盖的接入方式 (#904): bridge 时群流收成桥接框
+        val agentMode: String? = null,
         // 派活进度卡 data.progress 原文 (#636), 同一张卡换内容时同 id 换新 seq
         val progress: String? = null,
         // 聚合卡片 data.card 原文 (#685), 同一个去重键原地换内容时同 id 换新 seq

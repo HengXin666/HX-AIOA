@@ -7,6 +7,7 @@ import org.json.JSONObject
 
 private const val KEY_ID = "id"
 private const val KEY_KIND = "kind"
+private const val KEY_MODE = "mode"
 private const val KEY_DELETED = "deleted"
 private const val KEY_TITLE = "title"
 private const val KEY_SUMMARY = "summary"
@@ -46,7 +47,7 @@ internal object V1Decode {
             seq = o.optLong("seq"),
             ts = o.optLong("ts"),
             kind = kind,
-            source = SourceRef(src.optString(KEY_ID), src.optString(KEY_NAME).ifEmpty { src.optString(KEY_ID) }, opt(src, "icon"), opt(src, "type"), opt(src, KEY_KIND)),
+            source = SourceRef(src.optString(KEY_ID), src.optString(KEY_NAME).ifEmpty { src.optString(KEY_ID) }, opt(src, "icon"), opt(src, "type"), opt(src, KEY_KIND), opt(src, KEY_MODE)),
             subject = opt(o, KEY_SUBJECT),
             channel = opt(o, KEY_CHANNEL),
             priority = o.optString("priority", Constants.PRIORITY_HAPPENING),
@@ -176,7 +177,7 @@ fun Envelope.toMsg(): ServerFrame.Msg {
     val human = source.type == Constants.SOURCE_TYPE_USER || source.id.startsWith(Constants.DEVICE_PREFIX)
     val mine = if (by != null && me != null) by == me else human
     val src = if (mine && source.id.startsWith(Constants.DEVICE_PREFIX)) Me.label else source.name.ifEmpty { source.id }
-    return ServerFrame.Msg(seq, ts, src, chatText(), cid, channel?.ifEmpty { null }, reply, fwd, html, id, deleted, deletedSeq, file, mine, source.id, feed, mentions, bundle, nav = com.hengxin.aioa.link.NavCodec.inApp(open, url)?.let(com.hengxin.aioa.link.NavCodec::toJson), acts = com.hengxin.aioa.link.NoticeCard.actsJson(actions), agentKind = source.kind, progress = progress, card = card, topic = topic, topicCard = topicData, topicEnd = topicData != null && dedupeKey?.endsWith(TOPIC_END_SUFFIX) == true, srcIcon = source.icon, srcType = source.type?.takeIf { !human }, systemLine = systemLine)
+    return ServerFrame.Msg(seq, ts, src, chatText(), cid, channel?.ifEmpty { null }, reply, fwd, html, id, deleted, deletedSeq, file, mine, source.id, feed, mentions, bundle, nav = com.hengxin.aioa.link.NavCodec.inApp(open, url)?.let(com.hengxin.aioa.link.NavCodec::toJson), acts = com.hengxin.aioa.link.NoticeCard.actsJson(actions), agentKind = source.kind, agentMode = source.mode, progress = progress, card = card, topic = topic, topicCard = topicData, topicEnd = topicData != null && dedupeKey?.endsWith(TOPIC_END_SUFFIX) == true, srcIcon = source.icon, srcType = source.type?.takeIf { !human }, systemLine = systemLine)
 }
 
 /** 聊天里显示的正文 (Markdown): 报告带标题与全文, 有标题的消息标题加粗; 纯文本消息 summary 就是原文。 */
