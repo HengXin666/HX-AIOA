@@ -457,7 +457,8 @@ export type CtxCommonQuery = { format?: CtxFormat; max_chars?: number };
 export type CtxPage = { messages: CtxMsg[]; cursor?: number; omitted?: number };
 
 // workspaces: 范围映射的全部工作区 (#700), 不含令牌; 按任务自己挑
-export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number; workspaces?: CtxWorkspace[] };
+// cli (#973): 服务端钉死的命令行版本 (CLI_VERSION), 外接令牌 Agent 的 hxaioa update 照它装; 旧服务端没有
+export type CtxMe = { id: string; name: string; scope: CtxScope; perms: CtxPerm[]; triggers: CtxTrigger[]; expires: number; head: number; workspaces?: CtxWorkspace[]; cli?: string };
 export type CtxRoom = { room: string; name: string; members: number; active: number; head: number };
 // denied (#723): 范围内但这次任务不能读的群与原因
 export type CtxRooms = { rooms: CtxRoom[]; denied?: { room: string; name: string; reason: string }[] };

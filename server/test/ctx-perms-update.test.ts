@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CTX_PERMS_LOG_MAX, type CtxGrant, type CtxPerm, type Project } from "@hx-aioa/protocol";
+import { CLI_VERSION, CTX_PERMS_LOG_MAX, type CtxGrant, type CtxPerm, type Project } from "@hx-aioa/protocol";
 import { CTX_GRANT_ROUTES } from "../src/ctx/grants-api";
 import { handleCtx } from "../src/ctx/route";
 import { CtxService } from "../src/ctx/service";
@@ -48,6 +48,7 @@ test("颁发人在线改权限: 不换令牌, 下一次请求就按新权限, �
   const me = await t.agent(token, "GET", "/me");
   assert.equal(me.status, 200, "同一把令牌仍可用");
   assert.deepEqual(me.body.perms, ["read", "listen"]);
+  assert.equal(me.body.cli, CLI_VERSION, "ctx/me 带钉死的命令行版本, 外接令牌 Agent 的 update 照它装 (#973)");
   const up = await t.setPerms(ISSUER, id, ["send", "read", "listen", "dispatch"]);
   assert.equal(up.status, 200);
   assert.deepEqual((await t.agent(token, "GET", "/me")).body.perms, ["read", "listen", "send", "dispatch"], "按 CTX_PERMS 顺序存");

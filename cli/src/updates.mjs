@@ -3,6 +3,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getNext } from "./brief.mjs";
+import { ctxProfile } from "./ctx.mjs";
+import { ctxReady, ctxUpdate } from "./ctx-update.mjs";
 import { loadBrief } from "./config.mjs";
 import { ApiError, VERSION, call, seenWant } from "./http.mjs";
 import { CORE_SKILL, PATH_MESSAGES, parseSkillHeader, parseSkillVer, skillReleaseTag } from "./proto.mjs";
@@ -15,6 +17,7 @@ const CLI_ID = "hxaioa";
 export const AUTO_OK = "主人已授权自动更新";
 export const MAJOR_WAIT = "大版本, 需主人在群里同意";
 export const APPROVE_WORD = "同意更新";
+const NOT_LOGGED_ANY = "还没登录: 群密钥 Agent 先 hxaioa login <服务地址> <密钥>, 外接令牌 Agent 先 hxaioa ctx login <服务地址> <hxc_令牌>";
 
 /** 已装 skill 配套的命令行版本: 配置里记的, 老配置读已装的 manifest。 */
 function pinnedCli(rec) {
@@ -83,6 +86,12 @@ async function announce(cfg, line, out) {
 
 /** hxaioa update [--check] [--major]: 列出或安装。返回退出码。 */
 export async function update(cfg, v, out) {
+  // 没有群密钥但有外接令牌 (#973): 只换命令行, 版本读 ctx/me
+  if (!cfg.server || !cfg.key) {
+    const p = ctxProfile(v);
+    if (ctxReady(p)) return ctxUpdate(p, v, out);
+    throw new ApiError(0, NOT_LOGGED_ANY);
+  }
   const r = await getNext(cfg, { force: true, update: true });
   const brief = r.brief;
   const want = brief?.want ?? parseSkillHeader(seenWant());
