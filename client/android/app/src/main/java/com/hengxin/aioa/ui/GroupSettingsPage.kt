@@ -160,7 +160,10 @@ private fun GroupInfoRoot(model: ChatModel, group: String, onBack: () -> Unit, p
                 val open: ((String) -> Unit)? = if (owner) ({ push(GsPage.Agent(it)) }) else null
                 // 每种 Agent 都能改名换头像 (#745 #747, 同 Web): 群主长按行, 打开发送者资料 (senders alias / avatar), 各端同步
                 val onFace: ((String, String) -> Unit)? = if (owner) ({ sid, n -> facing = sid to n }) else null
-                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size, onFace) { shared ->
+                // 行尾状态与额度同成员栏 (#877 盲审): 在听与在干活的按 presence
+                val now = com.hengxin.aioa.ui.agents.rememberNow()
+                val heard = model.groups.presence.listeners(group, now).flatMap { listOf(it.id, it.name) }.toSet()
+                com.hengxin.aioa.ui.ctx.GroupAgentsSection(group, meta?.ctx == false, meta?.updated, polls.size, onFace, heard, model.groups.presence.busy(group, now)) { shared ->
                     PollAgentRows(model, group, polls, open, onFace)
                     MemberPollRows(model, group, shared, onFace)
                 }

@@ -8,6 +8,7 @@ import type { PromptId } from "./prompts";
 import type { CtxReach } from "./gateway-online";
 import type { AgentProgress, ProgressCard } from "./progress-card";
 import type { Topic } from "./topic";
+import type { CtxAgentGroup } from "./agent-handoff";
 
 // 外接令牌 (#266): 按账号对外暴露过滤后的聊天上下文; 本地 Agent 与用户触发的云 Agent (#534) 都拿它, 范围 x 权限即项目级权限
 export const CTX_TOKEN_PREFIX = "hxc_";
@@ -35,10 +36,11 @@ export const ctxScopeTopic = (s: CtxScope): number | undefined => (s.kind === "r
 export type CtxTopicReach = { topics: number[]; stream: boolean };
 export const ctxTopicReachCore = (topic: number): CtxTopicReach => ({ topics: [topic], stream: false });
 // dispatch (#861): 经令牌看见并调度颁发人网关里的云 Agent, 相当于给颁发人加一个队友; 颁发时显式勾选才给
-export type CtxPerm = "read" | "listen" | "send" | "dispatch";
-export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch"];
+// register (#877): 经令牌给别的云 Agent 自助接入 (POST /ctx/register, 切点 agent.register.allow), 子令牌拿不到 register 与 dispatch
+export type CtxPerm = "read" | "listen" | "send" | "dispatch" | "register";
+export const CTX_PERMS: readonly CtxPerm[] = ["read", "listen", "send", "dispatch", "register"];
 // 默认不勾的权限: 接入窗口的初始值去掉它们
-export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch"];
+export const CTX_PERMS_OPT_IN: readonly CtxPerm[] = ["dispatch", "register"];
 export type CtxTrigger = "mention";
 export const CTX_TRIGGERS: readonly CtxTrigger[] = ["mention"];
 
@@ -109,6 +111,9 @@ export type CtxGrant = {
   workspace?: boolean;
   // 结议题时回到群里 (#881): 谁, 何时, 从哪个议题; 之后新开上游对话的初始化说明它现在在群里
   released?: { by: string; at: number; topic: number };
+  // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
+  group?: CtxAgentGroup;
+  parent?: string;
 };
 // projectId 由服务端自动接入时写入 (#645): 接入说明发到的那个对话, 之后派活进同一个对话
 export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
@@ -552,7 +557,7 @@ export type CtxFilters = { filters: CtxFilter[] };
 // product: 主人点的产品 (#586), 头像按它画品牌, 名字比较时按 label (不带颁发者前缀的令牌名)
 // topic: 议题范围 (#844) 的议题 id, 只在这个议题里能 @; joined: 令牌已被 Agent 用上 (#661), 没接入的只给颁发人列, 不占名, 不能 @; face: 服务端解析好的头像 (#711), 两端只画它; canEdit: 调用者能不能改它的名字与头像 (切点 agent.grant.profile, core 只有创建者); card: 它在本群最新一张未完成的进度卡 (切点 agent.work.card, #779); progress: 没有卡时它在 hxoa 里此刻的进度 (同一切点, #807)
 // reach: 桥接 Agent 的网关连通 (#861, 切点 agent.gateway.online), 只在内存, 判定看 ctxOnlineOf
-export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach };
+export type CtxChatBot = { id: string; name: string; label: string; kind: TokenAgentKind; product?: AgentProduct; face: AgentFace; issuer: { id: string; name: string }; canMention: boolean; canEdit?: boolean; joined: boolean; topic?: number; mode?: CtxAgentMode; target?: CtxGrantTarget; archive?: boolean; feed?: boolean; card?: ProgressCard; progress?: AgentProgress; reach?: CtxReach; group?: CtxAgentGroup };
 // 本群定时巡群的云 Agent 只读名单 (#601): 成员拿不到 ChatMeta.agents, 这里只给展示要的字段, 不给 keyId, 可读群, 任务, 触发器, 活跃时间
 // taskTitle (#754): 只在接了网关账号 (@ 马上转进它的任务对话) 时给任务标题, 两端据此写 即时收 @ 与临时窗口说明; 不给 target
 export type CtxPollAgent = Pick<ChatAgent, "name" | "sourceId" | "product" | "plugin"> & { face: AgentFace; taskTitle?: string };

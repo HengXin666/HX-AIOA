@@ -35,7 +35,8 @@ const MSG_RE = /\/chats\/([^/]+)\/messages$/;
 const json = (status: number, error: string, code: string) => Response.json({ error, code }, { status });
 
 let grants: CtxGrant[] = [
-  { id: "ctx_cx01", name: "Codex", uid: MOCK_ME, kind: "local", scope: { kind: "project", id: "j:dev" }, perms: ["read", "listen", "send"], triggers: ["mention"], mention: { mode: "list", users: ["u_xm", "u_xh", "u_xy"] }, filter: "f_out", prefix: "hxc_7f3a", created: MOCK_NOW - 9 * DAY, expires: MOCK_NOW + 81 * DAY, used: MOCK_NOW - 12 * 60_000, client: "hxaioa/0.7.4 node/22.12.0" },
+  // &register (#892 盲审): Codex 颁发时勾了 可自助接入群, 令牌卡权限行列出它
+  { id: "ctx_cx01", name: "Codex", uid: MOCK_ME, kind: "local", scope: { kind: "project", id: "j:dev" }, perms: new URLSearchParams(location.search).has("register") ? ["read", "listen", "send", "register"] : ["read", "listen", "send"], triggers: ["mention"], mention: { mode: "list", users: ["u_xm", "u_xh", "u_xy"] }, filter: "f_out", prefix: "hxc_7f3a", created: MOCK_NOW - 9 * DAY, expires: MOCK_NOW + 81 * DAY, used: MOCK_NOW - 12 * 60_000, client: "hxaioa/0.7.4 node/22.12.0" },
   { id: "ctx_cc01", name: "Claude", uid: MOCK_ME, kind: "local", scope: { kind: "domain", id: "d:d_req" }, perms: ["read"], triggers: ["mention"], prefix: "hxc_19be", created: MOCK_NOW - 40 * DAY, expires: MOCK_NOW - 2 * DAY, used: MOCK_NOW - 5 * DAY, client: "hxaioa/0.7.2 node/20.11.1" },
 ];
 // 与服务端一样逐键合并, ctxTtlDays 不合法 400 (#472); 颁发不带有效期时按它算到期

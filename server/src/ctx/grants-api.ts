@@ -51,6 +51,7 @@ import {
   type CtxTrigger,
   type TokenAgentKind,
   type PromptId,
+  type HandoffCause,
 } from "@hx-aioa/protocol";
 import { CLI_INSTALL } from "../agent-prompt";
 import { mintSecret } from "../auth";
@@ -64,6 +65,7 @@ import { sayConnect, tidy } from "../prompts/connect";
 import { checkTarget, issuerSeesScope, scopeText } from "./access";
 import { grantLogins, grantMode, grantScope, issueGrant, revokeGrant, deliverConnect, resetBridge } from "./grant-points";
 import type { GrantReq } from "./store";
+import { handoffForPrompt } from "./register";
 import { CTX_MENTION_ROUTES, mentionArg, roomNames, scopeNames } from "./mention";
 import { CTX_RELEASE_ROUTES } from "./topic-release";
 import { DAY_MS, ERR_CTX_FILTER, ERR_CTX_FILTER_BAD, ERR_CTX_FILTER_USED, ERR_CTX_KIND, ERR_CTX_NAME_TAKEN, ERR_CTX_NO_OWNER, ERR_CTX_NO_WORKSPACE, ERR_CTX_PERMS, ERR_CTX_PRODUCT, ERR_CTX_SCOPE, ERR_CTX_WORKSPACE, ERR_CTX_DELIVER, ERR_CTX_TASK, ERR_CTX_RESET_BRIDGE, ERR_CTX_RESET_OWNER } from "./constants";
@@ -214,7 +216,7 @@ async function issue(c: ReqCtx): Promise<Response> {
 }
 
 /** 代发的接入说明 (#659): 工作区的登录变量来自切点 agent.grant.login (hxoa 插件给 hxoaBase / hxoaToken), 归档照令牌现算。 */
-async function deliverText(c: ReqCtx, g: CtxGrant, token: string): Promise<string> {
+async function deliverText(c: ReqCtx, g: CtxGrant, token: string, cause: HandoffCause = "connect"): Promise<string> {
   const { logins, vars = {} } = await grantLogins(c.core, g, token);
   const workspace = logins.length > 0;
   const roomId = g.scope.kind === "room" ? g.scope.channel : "";
@@ -223,7 +225,9 @@ async function deliverText(c: ReqCtx, g: CtxGrant, token: string): Promise<strin
   const listen = g.perms.includes("listen") && g.triggers.includes("mention");
   const others = ctxHearsMention(g) && (g.mention ?? CTX_MENTION_DEFAULT).mode !== "self";
   const taskPart = g.task ? sayPart(c.core.prompts, CONNECT_PARTS_PROMPT, "task", { task: g.task }) : "";
-  return tidy(say(c.core.prompts, DELIVER_PROMPT, { ...vars, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "", taskPart }));
+  // 交接包 (#877, 切点 agent.handoff.inject): 新开对话的接入语里带一次, 不进桥接转发 (第 4 节第 9 条)
+  const handoff = await handoffForPrompt(c.core, g, cause);
+  return tidy(say(c.core.prompts, DELIVER_PROMPT, { ...vars, handoff, name: g.name, base: baseOf(c.url), scope: scopeText(c.core, g.scope), token, install: CLI_INSTALL, roomId, workspace: workspace ? ON : "", listen: listen ? ON : "", others: others ? ON : "", mention: gv.mention ?? "", gateway: gv.gateway ?? "", archive: gv.archive ?? "", bridge: gv.bridge ?? "", taskPart }));
 }
 
 /** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */
@@ -256,7 +260,7 @@ async function resetCore(c: ReqCtx, g: CtxGrant, now: number): Promise<{ grant: 
   const minted = await mintSecret(CTX_TOKEN_PREFIX);
   let at: { accountId?: string; projectId?: string };
   try {
-    at = await deliverConnect(c.core, { uid: g.uid, name: g.name, target, prompt: await deliverText(c, g, minted.secret), grant: g });
+    at = await deliverConnect(c.core, { uid: g.uid, name: g.name, target, prompt: await deliverText(c, g, minted.secret, "reset"), grant: g });
   } catch (e) {
     throw new ApiFail(502, "gateway", `${ERR_CTX_DELIVER}: ${e instanceof Error ? e.message : String(e)}`);
   }

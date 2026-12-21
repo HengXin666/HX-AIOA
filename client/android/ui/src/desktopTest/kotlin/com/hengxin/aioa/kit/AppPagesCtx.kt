@@ -21,7 +21,7 @@ fun CtxTokensShot() {
             KitRowGroup {
                 KitRow(
                     "Codex", "项目 HX-AIOA", open = true, onClick = {},
-                    facts = listOf(KitFact("权限", "读取 监听 @ 回帖"), KitFact("到期", "2027-03-05 到期")),
+                    facts = listOf(KitFact("权限", "读取 监听 @ 回帖 可自助接入群"), KitFact("到期", "2027-03-05 到期")),
                 ) {
                     KitFacts(
                         listOf(

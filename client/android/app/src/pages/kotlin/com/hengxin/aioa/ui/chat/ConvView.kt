@@ -54,12 +54,13 @@ fun ConvView(segs: List<ConvSeg>, fg: Color, modifier: Modifier = Modifier) = Po
 }
 
 /**
- * 切点 ui.chat.message.fold-into-card (#861, 同 Web BridgeReplies): 根下一串回复上方的开合行, 画在线程块里 (随那条缩进, 竖线左边), 靠左的幽灵小按钮;
- * 文案是 MsgConv.fold 的 "展开前面 N 条" / "收起", 一条 @ 了几个 Agent 时带名字 (MsgConv.threadFoldLine)。
+ * 切点 ui.chat.message.fold-into-card (#861, 同 Web BridgeReplies): 根下回复块的块头, 画在线程块里 (随那条缩进, 竖线左边), 靠左的幽灵小按钮;
+ * 文案是 ThreadMulti.block 的块头 (切点 ui.chat.thread.multi, #877 盲审): "2 个 Agent 回复 · 展开前面 1 条" / "收起", 只 @ 一个时同 MsgConv.fold; 不能开合时 (toggle 假) 只写一行小字。
  */
 @Composable
-fun ThreadFoldRow(label: String, open: Boolean, onToggle: () -> Unit) = Point(MsgConv.INTO_CARD_POINT) {
+fun ThreadFoldRow(label: String, open: Boolean, toggle: Boolean = true, onToggle: () -> Unit) = Point(MsgConv.INTO_CARD_POINT) {
     Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.CenterStart) {
-        HxButton(label, onToggle, variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs, icon = if (open) "chevron-down" else "chevron-right")
+        if (toggle) HxButton(label, onToggle, variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs, icon = if (open) "chevron-down" else "chevron-right")
+        else Text(label, com.hengxin.aioa.kit.Aioa.colors.textSecondary, NAME_SP, Modifier.padding(horizontal = 8.dp))
     }
 }

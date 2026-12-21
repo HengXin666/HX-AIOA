@@ -440,6 +440,10 @@
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TopicAgents.kt": "ui.chat.topic.agents",
     "server/src/cloud-agent/rotate.ts": "cloud-agent.forbidden.retry",
     "server/src/ctx/dispatch.ts": "ctx.dispatch.send",
+    "server/src/ctx/register.ts": "agent.register.allow",
+    "cli/src/ctx-handoff.mjs": "agent.handoff.save",
+    "protocol/src/v1/agent-handoff.ts": "ui.chat.agents.group",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentGroups.kt": "ui.chat.agents.group",
     "cli/src/ctx-dispatch.mjs": "ctx.dispatch.send",
     "cli/src/ctx-mcp.mjs": "ctx.dispatch.send",
     "protocol/src/v1/msg-conv.ts": "ui.chat.message.fold-into-card",
@@ -454,7 +458,11 @@
     "protocol/src/v1/sender-look.ts": "ui.sender.face",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/SenderLook.kt": "ui.sender.face",
     "client/web/src/ui/chat/AgentList.tsx": "ui.chat.agents.list",
-    "client/web/src/ui/chat/agent-list-model.ts": "ui.chat.agents.list"
+    "client/web/src/ui/chat/agent-list-model.ts": "ui.chat.agents.list",
+    "protocol/src/v1/agent-line.ts": "ui.chat.agents.line",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/AgentLine.kt": "ui.chat.agents.line",
+    "protocol/src/v1/thread-multi.ts": "ui.chat.thread.multi",
+    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/ThreadMulti.kt": "ui.chat.thread.multi"
   },
   "raise": {
     "AGENT_KINDS": {

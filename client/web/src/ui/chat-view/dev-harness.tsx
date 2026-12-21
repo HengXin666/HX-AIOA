@@ -1,4 +1,4 @@
-import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
+import { MENTION_REASON, QUERY_BEFORE, QUERY_LIMIT, QUERY_UNREAD_AFTER, registerNoticeText, type CtxChatBot, type ProjectsView, type TaskSnapshot } from "@hx-aioa/protocol";
 import { useTheme } from "@hx/ui/theme";
 import { KitToaster } from "../kit/feedback";
 import { TooltipProvider } from "@hx/ui/ui/tooltip";
@@ -108,6 +108,11 @@ if (Q.has("album")) MESSAGES.push(...ALBUM_HUES.map((_, i) => ev([lin, xm, me][i
 const TOPIC = Number(Q.get("topic")) || 0;
 const TOPICS = TOPIC ? topicScenario({ ev, ch: CH, now: NOW, me, lin, xm, helper, fresh: TOPIC === 4 }) : null;
 if (TOPICS) MESSAGES.push(...(TOPICS.messages as typeof MESSAGES));
+// 自助接入 (#877 #892 盲审): &register 小明的助手凭带 可自助接入群 的令牌接进一个云 Agent, 群里以它的身份说一句 (切点 agent.register.notice 的 core 文案)
+if (Q.has("register")) {
+  const writer = { id: "ctx:ctx_writer", name: "写手", type: "ctx", kind: "cloud-user" };
+  MESSAGES.push(ev(me, "@小明的助手 写文档那块交给一个新的云 Agent, 你帮它接进来", 1.2, { mentions: [MOCK_BOTS[0]!.id] }), ev(writer, registerNoticeText("写手", MOCK_BOTS[0]!.name, { project: "HX-AIOA", purpose: "写代码", account: "主账号" }), 0.8));
+}
 if (TOPIC === 2) setRailTab("topics");
 if (TOPIC === 4) {
   localStorage.setItem(topicOpenKey("u1", CH), "1");

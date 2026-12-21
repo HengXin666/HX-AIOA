@@ -16,7 +16,8 @@ import com.hengxin.aioa.kit.HxButton
 import com.hengxin.aioa.kit.HxButtonSize
 import com.hengxin.aioa.kit.HxButtonVariant
 import com.hengxin.aioa.kit.KitRow
-import com.hengxin.aioa.kit.KitTag
+import com.hengxin.aioa.proto.AgentGroups
+import com.hengxin.aioa.proto.AgentLine
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.ConnectAgent
 import com.hengxin.aioa.proto.ConnectGateway
@@ -38,13 +39,15 @@ private val FACE = 40.dp
  * 群主关了外接读取时外接的不列, 写一行说明。key 变了 (群资料更新), 结束了一个, 或有 Agent 刚接入就重拉。
  */
 @Composable
-fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, onFace: ((String, String) -> Unit)? = null, pollRows: @Composable (List<CtxPollAgent>) -> Unit = {}) {
+// heard / busy: 本群在听与在干活的 id (presence), 行尾状态胶囊与额度同成员栏 (#877 盲审)
+fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, onFace: ((String, String) -> Unit)? = null, heard: Set<String> = emptySet(), busy: Set<String> = emptySet(), pollRows: @Composable (List<CtxPollAgent>) -> Unit = {}) {
     val context = LocalContext.current
     val api = remember { CtxApi(context.applicationContext) }
     var ended by remember { mutableIntStateOf(0) }
     var ending by remember { mutableStateOf<CtxChatBot?>(null) }
     var managing by remember { mutableStateOf<CtxChatBot?>(null) }
     var changed by remember { mutableIntStateOf(0) }
+    var folded by remember { mutableStateOf(emptySet<String>()) }
     val room by produceState<CtxRoomBots?>(null, group, off, key, ended, changed, AgentJoins.version) {
         value = api.room(group).getOrNull()
     }
@@ -71,15 +74,21 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
     // 群主有完整资料 (polls 个); 成员按服务端给的只读名单列 (#601)
     val shared = if (polls > 0) emptyList() else room?.polls.orEmpty()
     val n = polls + shared.size
+    // 行尾一个状态胶囊 (工作中 / 在线 · 待命 / 离线 / 未接入) 与一行额度, 同成员栏 (railAgents / rememberRailQuota)
+    val states = room?.let { r -> railAgents(r, heard, busy, me = Me.uid) }.orEmpty().associateBy { it.id }
+    val quota = com.hengxin.aioa.ui.chat.rememberRailQuota(list, busy)
     GiSection(AgentKinds.BOTS_TITLE, count = n + list.size) {
-        pollRows(shared)
-        if (off) KitRow(AgentKinds.CTX_OFF_NOTE, lead = { GlassGlyph(CTX_ICON) })
-        else if (n == 0 && list.isEmpty()) KitRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
-        list.forEach { b ->
+        // 自助接入的按分组折叠 (#877, 切点 ui.chat.agents.group, core 是协议 agentGroups): 有分组时没分组的 (含定时巡群) 收进最后一组 "未分组 (N)", 组头次级色小一号
+        val grouped = AgentGroups.of(list, outside = n) { it.group }
+        val botRow: @Composable (CtxChatBot, String) -> Unit = { b, more ->
             val mine = b.issuer.id == Me.uid
+            val r = states[b.id]
+            // 次行 (切点 ui.chat.agents.line): 接入人 · 类型 · 触发方式, 再接组头没写的分组段, 接的账号, 离线原因
+            val sub = listOfNotNull(r?.sub, more.ifEmpty { null }, targetNameOf(b), r?.why).joinToString(AgentLine.SEP)
             KitRow(
-                b.name, AgentKinds.railSub(b.kind, b.issuer.name) + targetNameOf(b)?.let { " · $it" }.orEmpty(),
-                tags = listOf(KitTag(AgentKinds.railTag(b.joined, b.canMention, b.mode))),
+                b.name, com.hengxin.aioa.ui.chat.keepWords(sub), subLines = 2,
+                tags = listOf(com.hengxin.aioa.ui.chat.railStateTag(r?.state ?: if (b.joined) com.hengxin.aioa.proto.RailState.OFFLINE else com.hengxin.aioa.proto.RailState.NOT_JOINED)),
+                facts = quota(b).take(AgentLine.QUOTA_LINES),
                 lead = { com.hengxin.aioa.ui.chat.AgentFaceAvatar(b.id, b.face, FACE) },
                 end = if (mine) ({ HxButton("结束", { ending = b }, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
                 onClick = if (mine) ({ managing = b }) else null,
@@ -87,6 +96,16 @@ fun GroupAgentsSection(group: String, off: Boolean, key: Any?, polls: Int = 0, o
                 onLong = onFace?.let { f -> { f(com.hengxin.aioa.proto.Ctx.sourceId(b.id), b.name) } },
             )
         }
+        if (grouped.groups.isEmpty()) pollRows(shared)
+        if (off) KitRow(AgentKinds.CTX_OFF_NOTE, lead = { GlassGlyph(CTX_ICON) })
+        else if (n == 0 && list.isEmpty()) KitRow(AgentKinds.BOTS_EMPTY, lead = { GlassGlyph(CTX_ICON) })
+        grouped.groups.forEach { g ->
+            val open = g.key !in folded
+            com.hengxin.aioa.ui.chat.AgentGroupHeadRow(g.head, open) { folded = if (open) folded + g.key else folded - g.key }
+            if (open && g.rest) pollRows(shared)
+            if (open) g.items.forEach { botRow(it, g.more) }
+        }
+        grouped.rest.forEach { botRow(it, "") }
     }
     ending?.let { b ->
         KitConfirm(true, "结束 ${b.name}?", {

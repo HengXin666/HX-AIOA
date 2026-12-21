@@ -16,7 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.proto.AgentGroups
+import com.hengxin.aioa.proto.AgentLine
 import com.hengxin.aioa.proto.AgentKind
+import com.hengxin.aioa.proto.CtxAgentGroup
 import com.hengxin.aioa.proto.AgentKinds
 import com.hengxin.aioa.proto.NOTIFY_INHERIT_LABEL
 import com.hengxin.aioa.proto.NotifyMode
@@ -37,6 +40,13 @@ private val READERS = listOf(
     // 没单独展示的产品画通用图形 (#589 #590)
     Reader("小雨的 Gemini", AgentKind.LOCAL, "小雨", null, at = false),
 )
+// 自助接入的分组 (#877): 两个 Hark 一组展开, Claude Code 一组折叠, Gemini 与定时巡群 Codex 早报收进最后一组 "未分组 (2)"
+private val READER_GROUPS = mapOf(
+    "恒心的 Hark" to CtxAgentGroup("HX-AIOA", "写代码", "主账号"),
+    "小红的 Hark 2" to CtxAgentGroup("HX-AIOA", "写代码", "主账号"),
+    "小明的 Claude Code" to CtxAgentGroup("HX-OA", "评审", "未注明"),
+)
+private val READER_FOLDED = setOf(READER_GROUPS.getValue("小明的 Claude Code").key)
 
 /** 小标题 + KitRowGroup (App 里的 GiSection / 搜索结果分组)。 */
 @Composable
@@ -188,7 +198,7 @@ fun TodoBoardShot() {
 
 /** 群信息 (#506, 同 App GroupSettingsPage): 头部不放计数, 快捷 查找聊天记录 / 群文件 / 精选, 消息 (置顶聊天, 提醒) 就地改, 群管理只给群主与管理员, 底部 解散群聊 / 退出群聊。 */
 @Composable
-fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRead: Boolean = true) {
+fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRead: Boolean = true, grouped: Boolean = false, fold: Boolean = true) {
     val c = Aioa.colors
     Column(Modifier.fillMaxSize()) {
         PageBar("群信息", {}, sub = "")
@@ -208,18 +218,31 @@ fun GroupSettingsShot(owner: Boolean = true, listening: Boolean = true, scopeRea
             // 同 App ui/ctx/CtxGroup.kt GroupAgentsSection (#534 #586 #591): 群里的 Agent 一段, 定时巡群在前 (群主可点进, 行尾 ›; 成员按服务端的只读名单列, 只看, 不在听不标, #601), 外接令牌的在后; 我接入的行尾 "结束" (群主是恒心, 成员视角是小红)
             val me = if (owner) "恒心" else "小红"
             ShotSection(AgentKinds.BOTS_TITLE, READERS.size + 1) {
-                val poll = "${AgentKind.CLOUD_POLL.title} · ${AgentKinds.CLOUD_NOTE}"
-                KitRow(
-                    "Codex 早报", poll, lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) },
-                    end = { if (listening) KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), c.success); if (owner) MetaChevron() }, onClick = if (owner) ({}) else null,
-                )
-                READERS.forEach { (name, kind, issuer, brand, at) ->
+                // 次行同 App (切点 ui.chat.agents.line): 接入人 · 类型 · 触发方式; 行尾一个状态胶囊 (#877 盲审)
+                val pollRow: @Composable () -> Unit = {
                     KitRow(
-                        name, AgentKinds.railSub(kind, issuer), tags = listOf(KitTag(AgentKinds.railTag(true, at))),
+                        "Codex 早报", AgentLine.of(AgentLine.OWNER, AgentKind.CLOUD_POLL, AgentLine.pollTrigger(false)), lead = { KitAvatar("codex", META_LEAD, Face.Agent(AgentBrand.CODEX)) },
+                        end = { if (listening) KitTagChip(KitTag(AgentKinds.HEARD, KitTone.Success), c.success); if (owner) MetaChevron() }, onClick = if (owner) ({}) else null,
+                    )
+                }
+                val readerRow: @Composable (Reader, String) -> Unit = { (name, kind, issuer, brand, at), more ->
+                    KitRow(
+                        name, com.hengxin.aioa.ui.chat.keepWords(listOf(AgentLine.of(if (issuer == me) AgentLine.ME else issuer, kind, AgentLine.botTrigger(null, at)), more).filter { it.isNotEmpty() }.joinToString(AgentLine.SEP)), subLines = 2,
+                        tags = listOf(com.hengxin.aioa.ui.chat.railStateTag(com.hengxin.aioa.proto.RailState.OFFLINE)),
                         lead = { KitAvatar(name, META_LEAD, Face.Agent(brand)) },
                         end = if (issuer == me) ({ HxButton("结束", {}, variant = HxButtonVariant.Destructive, size = HxButtonSize.Sm) }) else null,
                     )
                 }
+                // 同 App CtxGroup.kt: 按分组折叠 (#877, 切点 ui.chat.agents.group), 定时巡群算列表外的未分组; 组头是 AgentGroupHeadRow (次级色小一号)
+                val g = AgentGroups.of(READERS, outside = 1) { if (grouped) READER_GROUPS[it.name] else null }
+                if (g.groups.isEmpty()) pollRow()
+                g.groups.forEach { b ->
+                    val open = !fold || b.key !in READER_FOLDED
+                    com.hengxin.aioa.ui.chat.AgentGroupHeadRow(b.head, open) {}
+                    if (open && b.rest) pollRow()
+                    if (open) b.items.forEach { readerRow(it, b.more) }
+                }
+                g.rest.forEach { readerRow(it, "") }
             }
             ShotSection("资料") {
                 KitRow("群名称", status = "HX-AIOA 开发", end = if (owner) ({ MetaChevron() }) else null)

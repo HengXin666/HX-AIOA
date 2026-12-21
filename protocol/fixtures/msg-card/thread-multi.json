@@ -1,0 +1,180 @@
+[
+  {
+    "name": "两个 Agent, 收起: 每个只露最新一条, 块头写几个 Agent 与展开前面几条",
+    "threads": [
+      {
+        "root": 10,
+        "agent": "ctx:a",
+        "replies": [
+          11,
+          13
+        ]
+      },
+      {
+        "root": 10,
+        "agent": "ctx:b",
+        "replies": [
+          12
+        ]
+      }
+    ],
+    "open": false,
+    "want": {
+      "key": "t:10",
+      "line": "2 个 Agent 回复 · 展开前面 1 条",
+      "toggle": true,
+      "hidden": 1,
+      "segs": [
+        {
+          "agent": "ctx:a",
+          "seqs": [
+            13
+          ]
+        },
+        {
+          "agent": "ctx:b",
+          "seqs": [
+            12
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "两个 Agent, 展开: 全露, 块头写收起",
+    "threads": [
+      {
+        "root": 10,
+        "agent": "ctx:a",
+        "replies": [
+          11,
+          13
+        ]
+      },
+      {
+        "root": 10,
+        "agent": "ctx:b",
+        "replies": [
+          12
+        ]
+      }
+    ],
+    "open": true,
+    "want": {
+      "key": "t:10",
+      "line": "2 个 Agent 回复 · 收起",
+      "toggle": true,
+      "hidden": 0,
+      "segs": [
+        {
+          "agent": "ctx:a",
+          "seqs": [
+            11,
+            13
+          ]
+        },
+        {
+          "agent": "ctx:b",
+          "seqs": [
+            12
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "一个 Agent 三条, 收起: 同 convFold",
+    "threads": [
+      {
+        "root": 20,
+        "agent": "ctx:a",
+        "replies": [
+          21,
+          22,
+          23
+        ]
+      }
+    ],
+    "open": false,
+    "want": {
+      "key": "t:20",
+      "line": "展开前面 2 条",
+      "toggle": true,
+      "hidden": 2,
+      "segs": [
+        {
+          "agent": "ctx:a",
+          "seqs": [
+            23
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "一个 Agent 一条: 没有块头",
+    "threads": [
+      {
+        "root": 30,
+        "agent": "ctx:a",
+        "replies": [
+          31
+        ]
+      }
+    ],
+    "open": false,
+    "want": {
+      "key": "t:30",
+      "toggle": false,
+      "hidden": 0,
+      "segs": [
+        {
+          "agent": "ctx:a",
+          "seqs": [
+            31
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "两个 Agent 各一条: 块头只写几个 Agent, 不能点",
+    "threads": [
+      {
+        "root": 40,
+        "agent": "ctx:a",
+        "replies": [
+          41
+        ]
+      },
+      {
+        "root": 40,
+        "agent": "ctx:b",
+        "replies": [
+          42
+        ]
+      }
+    ],
+    "open": false,
+    "want": {
+      "key": "t:40",
+      "line": "2 个 Agent 回复",
+      "toggle": false,
+      "hidden": 0,
+      "segs": [
+        {
+          "agent": "ctx:a",
+          "seqs": [
+            41
+          ]
+        },
+        {
+          "agent": "ctx:b",
+          "seqs": [
+            42
+          ]
+        }
+      ]
+    }
+  }
+]

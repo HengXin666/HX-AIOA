@@ -79,6 +79,7 @@ private val MENU_PAD = 6.dp
 val CHAT_THREAD_INDENT = 30.dp
 private val THREAD_LINE_X = 20.dp
 private val THREAD_LINE_W = 2.dp
+private val THREAD_GAP = 8.dp
 
 /** 线程里的一行 (#861): 左缩进, 左边一条贯穿整行高度的竖线; 连着的几行接成一条从根引下来的线, 串结束线就断。 */
 fun Modifier.threadRail(color: Color): Modifier = drawBehind {
@@ -116,6 +117,8 @@ fun ChatThread(
     before: (ChatMsg) -> (@Composable () -> Unit)? = { null },
     // 挂在桥接线程里 (#861): 这一行 (含上方的开合行) 缩进并画线程竖线
     inThread: (ChatMsg) -> Boolean = { false },
+    // 同一个根下前面已有别的 Agent 的一串 (#867 评审 r3): 这串上方留一道空, 竖线断开, 不读成同一串
+    threadGap: (ChatMsg) -> Boolean = { false },
     picked: Set<String>? = null,
     onPick: (ChatMsg) -> Unit = {},
     onAvatarLong: ((Who) -> Unit)? = null,
@@ -163,11 +166,17 @@ fun ChatThread(
                 val divider = dividers.getOrNull(i)
                 val enter = (opened.indexOf(m.id).takeIf { it >= 0 } ?: freshOrder.indexOf(m.id).takeIf { it >= 0 && atTail })?.takeIf { m.id !in played }
                 SideEffect { played += m.id }
-                val rail = if (inThread(m)) Modifier.threadRail(Aioa.colors.border) else Modifier
-                Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp).then(rail)) {
+                val threaded = inThread(m)
+                Column(Modifier.animateItem(fadeInSpec = null, placementSpec = place, fadeOutSpec = out).padding(horizontal = 12.dp)) {
+                    // 未读线与时间分隔横跨整行, 不跟着线程缩进 (#867 评审 r3)
                     if (m.id == unreadLine) UnreadLine()
-                    val shown = if (flat) m.divider else divider
+                    // 线程块中间不插时间分隔, 竖线从块头连到最后一段 (#877 复审, 切点 ui.chat.thread.multi)
+                    val inBlock = threaded && i > 0 && inThread(msgs[i - 1])
+                    val shown = (if (flat) m.divider else divider).takeUnless { inBlock }
                     if (!shown.isNullOrEmpty()) TimeDivider(shown)
+                    Column(if (threaded) Modifier.threadRail(Aioa.colors.border) else Modifier) {
+                    // 同一块里换回复人时留空, 空白在竖线里面, 线不断 (#877 盲审, 切点 ui.chat.thread.multi)
+                    if (threaded && threadGap(m)) Spacer(Modifier.height(THREAD_GAP))
                     if (!m.notice) before(m)?.invoke()
                     // 被引用的那条没加载时用插件给的摘要画引用, 点了照样交给 onQuote (插件去翻页)
                     val quote = m.replyTo?.let { r -> byId[r] ?: m.quote?.let { q -> ChatMsg(r, Who(r, q.name, WhoKind.Person, Color.Transparent), q.text, "") } }
@@ -195,6 +204,7 @@ fun ChatThread(
                     below?.let { a -> Box(Modifier.fillMaxWidth().padding(start = if (flat) CHAT_FLAT_INDENT else 0.dp), contentAlignment = if (m.who.isMe) Alignment.CenterEnd else Alignment.CenterStart) { a() } }
                     // 下面已有投递状态时不再叠一行 "已发送" (发送中 / 失败照常显示)
                     if (m == lastMine && picked == null && !(below != null && m.state == SendState.Sent)) SendStatusLine(m.state, CHAT_FLAT_INDENT.takeIf { flat })
+                    }
                 }
             }
         }

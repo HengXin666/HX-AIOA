@@ -70,7 +70,7 @@ private val RAIL = listOf(
     RailAgent("ctx:hark", "Hark", AgentKinds.railSub(AgentKind.CLOUD_USER, "恒心"), RailState.ONLINE, AgentFace(product = "hark"), work = PILL[2].work),
     // 卡还开着但它离线了: 行尾写离线, 不写工作中
     RailAgent("ctx:grok", "Grok", AgentKinds.railSub(AgentKind.CLOUD_USER, "小雨"), RailState.OFFLINE, AgentFace(product = "grok"), work = AgentWorks.of("ctx:grok", card(731, "信息流首屏分组", "Grok", "working", ProgressStep(1, 3), NOW - 90 * MIN), null, emptyList())),
-    RailAgent("ctx:gemini", "Gemini CLI", AgentKinds.railSub(AgentKind.LOCAL, "小雨"), RailState.ONLINE, AgentFace(product = "gemini"), tag = "读写"),
+    RailAgent("ctx:gemini", "Gemini CLI", AgentKinds.railSub(AgentKind.LOCAL, "小雨"), RailState.ONLINE, AgentFace(product = "gemini")),
 )
 
 // 群聊里的胶囊 (同 App GroupRoomPage 的 workRail): 几条消息, 输入框上方一条工作中胶囊, 点开是 KitOverlay 底部弹层

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hengxin.aioa.proto.ConvMsg
 import com.hengxin.aioa.proto.MsgConv
+import com.hengxin.aioa.proto.ThreadMulti
 import com.hengxin.aioa.ui.chat.ThreadFoldRow
 import io.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.Test
@@ -66,30 +67,35 @@ private val MULTI = listOf(
     M(6, LIN, "我先去吃饭"),
 )
 
-// 同 App GroupRoom.sync: 被挂进线程的不在原位, 根后面依次是各 Agent 的一串 (开合行画在串里第一条露出的那条上)
-private class Arranged(val msgs: List<ChatMsg>, val rows: Map<String, Pair<String, String>>, val thread: Set<String>)
+// 同 App GroupRoom.sync: 被挂进线程的不在原位, 一个根下的回复画成一块 (切点 ui.chat.thread.multi, ThreadMulti.block), 块内按回复人分小段, 块头画在块里第一条露出的那条上
+// gap: 块内第二个回复人起的第一条 (同 App threadGap), 上方留空, 竖线不断; rows: 显示 id -> (开合键, 块头, 能不能点)
+private class Arranged(val msgs: List<ChatMsg>, val rows: Map<String, Triple<String, String, Boolean>>, val thread: Set<String>, val gap: Set<String>)
 
 private fun arrange(list: List<M>, open: Set<String>): Arranged {
     val all = list.associateBy { it.seq }
     val b = MsgConv.bridgeConvs(list.map { ConvMsg(it.seq, it.seq * 60_000, it.who == ME, it.who.id, it.mentions, it.reply) })
     val out = ArrayList<ChatMsg>()
-    val rows = HashMap<String, Pair<String, String>>()
+    val rows = HashMap<String, Triple<String, String, Boolean>>()
     val thread = HashSet<String>()
+    val gap = HashSet<String>()
     list.filter { it.seq !in b.hidden }.forEach { m ->
         out += msgOf(m, all)
         val under = b.threads[m.seq].orEmpty()
-        under.forEach { t ->
-            val f = MsgConv.fold(t.replies.size, t.key in open)
-            t.replies.drop(f.from).forEachIndexed { i, s ->
-                // 引用根的那条不画引用块 (根就在这串正上方, 同 App GroupRoom.sync)
+        if (under.isEmpty()) return@forEach
+        val key = ThreadMulti.key(m.seq)
+        val blk = ThreadMulti.block(under, key in open)
+        blk.segs.forEachIndexed { si, seg ->
+            seg.seqs.forEachIndexed { i, s ->
+                // 引用根的那条不画引用块 (根就在这块正上方, 同 App GroupRoom.sync)
                 val x = msgOf(all.getValue(s), all).let { if (all.getValue(s).reply == m.seq) it.copy(replyTo = null, quote = null) else it }
                 thread += x.id
-                if (i == 0) f.toggle?.let { rows[x.id] = t.key to MsgConv.threadFoldLine(it, all.getValue(t.replies.last { r -> all.getValue(r).who.id == t.agent }).who.name, under.size > 1) }
+                if (si > 0 && i == 0) gap += x.id
+                if (si == 0 && i == 0) blk.line?.let { rows[x.id] = Triple(key, it, blk.toggle) }
                 out += x
             }
         }
     }
-    return Arranged(out, rows, thread)
+    return Arranged(out, rows, thread, gap)
 }
 
 @Composable
@@ -106,7 +112,8 @@ private fun ThreadRoom(list: List<M>, opened: Set<String> = emptySet(), menu: St
         // 同 App GroupHandler.actions 里与这条有关的几项 (复制, 选择文本, 回复由 ChatRoom 内置)
         override fun actions(msg: ChatMsg) = listOf(ChatAction("forward", "转发") {}, ChatAction("star", "收藏") {}, ChatAction("undo-2", "撤回") {}, ChatAction("trash-2", "删除", danger = true) {})
         override fun inThread(msg: ChatMsg) = msg.id in a.thread
-        override fun before(msg: ChatMsg): (@Composable () -> Unit)? = rows[msg.id]?.let { (key, label) -> { ThreadFoldRow(label, key in open) { open = if (key in open) open - key else open + key } } }
+        override fun threadGap(msg: ChatMsg) = msg.id in a.gap
+        override fun before(msg: ChatMsg): (@Composable () -> Unit)? = rows[msg.id]?.let { (key, label, toggle) -> { ThreadFoldRow(label, key in open, toggle) { open = if (key in open) open - key else open + key } } }
     }
     ChatRoom(room, h, "HX-AIOA 反馈", count = 6)
 }
@@ -137,11 +144,20 @@ class BridgeThreadShotTest {
     @Test fun 展开与菜单() = shot(false, "10-thread-open-menu", {
         onNodeWithText("收起").assertExists()
         onNodeWithText("撤回").assertExists()
-    }) { ThreadRoom(ONE, setOf("2:${GROK.id}"), menu = "m5") }
+    }) { ThreadRoom(ONE, setOf(ThreadMulti.key(2)), menu = "m5") }
 
-    // 一条 @ 两个 Agent: 根只出现一次, 各挂一串, 开合行带名字
+    // 一条 @ 两个 Agent (#877 盲审, 切点 ui.chat.thread.multi): 根只出现一次, 回复画成一块, 块内按回复人分段, 块头写几个 Agent 回复 (同 Web)
     @Test fun 多艾特() = shot(true, "10-thread-multi", {
         onAllNodesWithText("@Grok @Codex 帮看下 #661 的截图哪里不对").assertCountEquals(1)
-        onNodeWithText("Grok · 展开前面 1 条").assertExists()
+        onNodeWithText("2 个 Agent 回复 · 展开前面 1 条").assertExists()
+        onAllNodesWithText("配色对比度不够, 次要文字看不清。").assertCountEquals(0)
     }) { ThreadRoom(MULTI) }
+
+    @Test fun 多艾特亮色() = shot(false, "10-thread-multi-light") { ThreadRoom(MULTI) }
+
+    // 展开: 两段全露, 块头写收起
+    @Test fun 多艾特展开() = shot(true, "10-thread-multi-open", {
+        onNodeWithText("2 个 Agent 回复 · 收起").assertExists()
+        onNodeWithText("配色对比度不够, 次要文字看不清。").assertExists()
+    }) { ThreadRoom(MULTI, setOf(ThreadMulti.key(2))) }
 }

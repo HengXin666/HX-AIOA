@@ -1,4 +1,4 @@
-import { pollAgentView, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
+import { agentGroupHead, agentGroups, pollAgentView, type ChatAgent, type CtxChatBot, type CtxPollAgent } from "@hx-aioa/protocol";
 
 // 群里的 Agent 列表 (切点 ui.chat.agents.list 的 core) 的纯逻辑: 合名单, 排序, 分页; 右栏 Agent 段与 群里的 Agent 子页同一份, 自测 agent-list.check.ts
 
@@ -44,3 +44,23 @@ export function agentPage(total: number, pages: number): AgentPage {
 
 /** 到底时的一句, 只在分过页时写。 */
 export const agentsEndLine = (total: number): string => `已显示全部 ${total} 个`;
+
+// 分组组头 (#877, 切点 ui.chat.agents.group 的 core 是协议 agentGroups): 自助接入的 Agent 按分组成块, 有分组时没分组的 (含定时巡群) 收进最后一组 "未分组 (N)"; 组头点一下折叠
+export type AgentHead = { key: string; type: "head"; label: string; open: boolean };
+// more: 组头没写的分组段 (用途, 账号), 接在行的次行 (切点 ui.chat.agents.line)
+export type AgentRow = AgentEntry & { more?: string };
+export type AgentListRow = AgentRow | AgentHead;
+const HEAD_PREFIX = "group:";
+
+/** 画成的行: 没有组时与 entries 一样; 有组时各组 (组头 + 展开时的组内行), 最后一组是未分组 (定时巡群在前)。 */
+export function agentRows(entries: readonly AgentEntry[], folded: ReadonlySet<string>): AgentListRow[] {
+  const { groups, rest } = agentGroups(entries, (e) => (e.type === "bot" ? e.bot.group : undefined));
+  const out: AgentListRow[] = [...rest];
+  for (const g of groups) {
+    const key = `${HEAD_PREFIX}${g.key}`;
+    const open = !folded.has(key);
+    out.push({ key, type: "head", label: agentGroupHead(g), open });
+    if (open) out.push(...g.items.map((e) => (g.more ? { ...e, more: g.more } : e)));
+  }
+  return out;
+}

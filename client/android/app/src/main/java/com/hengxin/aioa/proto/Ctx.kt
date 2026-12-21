@@ -73,7 +73,7 @@ enum class CtxScopeKind(val wire: String, val prefix: String) {
 }
 
 enum class CtxPerm(val wire: String) {
-    READ("read"), LISTEN("listen"), SEND("send"), DISPATCH("dispatch");
+    READ("read"), LISTEN("listen"), SEND("send"), DISPATCH("dispatch"), REGISTER("register");
 
     companion object {
         fun of(wire: String?): CtxPerm? = entries.firstOrNull { it.wire == wire }
@@ -252,6 +252,8 @@ data class CtxChatBot(
     val topic: Long? = null,
     // 桥接 Agent 的网关连通 (#861, 切点 agent.gateway.online), 判定看 GatewayOnline
     val reach: CtxReach? = null,
+    // 自助接入的分组 (#877, 切点 agent.register.group): 两端群里的 Agent 列表按它折叠 (AgentGroups)
+    val group: CtxAgentGroup? = null,
 )
 data class CtxIssuer(val id: String, val name: String)
 
