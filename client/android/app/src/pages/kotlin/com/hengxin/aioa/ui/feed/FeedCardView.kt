@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.feed
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +52,19 @@ private const val COLLAPSED = 3
 // 右下链接最宽: 聊天气泡里的卡窄, 让位给站点与时间 (#727)
 private val LINK_MAX = 120.dp
 private val TAG = RoundedCornerShape(AioaShape.tag)
+
+/** 一张卡在列表里的位置: fresh 标 "新", grouped 在组里 (关联胶囊不重复事名); 聊天推送卡用默认值。 */
+data class FeedSlot(val fresh: Boolean = false, val grouped: Boolean = false)
+val LocalFeedSlot = compositionLocalOf { FeedSlot() }
+private const val NEW_ALPHA = 0.16f
+private val MARK = RoundedCornerShape(4.dp)
+
+/** 卡片标题前的 "新" (上次打开之后到的)。 */
+@Composable
+fun FeedNewMark(modifier: Modifier = Modifier) {
+    val c = Aioa.colors
+    KText(FEED_NEW, c.accent, 11, modifier.clip(MARK).background(c.accent.copy(alpha = NEW_ALPHA)).padding(horizontal = 4.dp), weight = FontWeight.Medium)
+}
 
 /** 卡片右下的链接: 第一个链接名, 多个时写明 "等 N 个链接" (点了都先出过渡层, 那里列全)。 */
 fun linkChipText(links: List<Pair<String, String>>): String? = links.firstOrNull()?.let { (label, _) -> if (links.size > 1) "$label 等 ${links.size} 个链接" else label }

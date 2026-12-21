@@ -72,6 +72,8 @@ data class FeedItem(
     val attention: String? = null,
     // 挂在主人哪件事上与依据 (#732), 有它时卡上画关联胶囊, 不画 why
     val rel: com.hengxin.aioa.proto.FeedRel? = null,
+    // 封面图 (#874, 只收 https): 墙上卡片的封面与详情顶上的大图; 没有时墙上用走势或大字封面
+    val cover: FeedCover? = null,
 ) {
     /** 显示用的时间: 发布时间, 没有就用消息的服务端时间。 */
     val time: Long get() = if (at > 0) at else ts
@@ -79,6 +81,9 @@ data class FeedItem(
     /** 卡片样子 (同协议 feedShape): alert / trend / verdict / deep / brief。 */
     val shape: String get() = com.hengxin.aioa.proto.FeedDeep.shape(attention, series, verdict, detail)
 }
+
+/** 封面图 (同协议 FeedCover): 推送方给了宽高才有 w / h。 */
+data class FeedCover(val url: String, val w: Int? = null, val h: Int? = null, val alt: String? = null)
 
 const val ST_OK = "ok"
 const val ST_GO = "go"
@@ -301,5 +306,15 @@ fun feedItemOf(o: org.json.JSONObject, source: String, ts: Long, seq: Long): Fee
         quote = com.hengxin.aioa.proto.FeedDeep.quote(o.optJSONObject("quote")),
         attention = com.hengxin.aioa.proto.FeedDeep.attention(o.s("attention")),
         rel = com.hengxin.aioa.proto.FeedRels.rel(o.optJSONObject("rel")),
+        cover = coverOf(o.optJSONObject("cover")),
     )
+}
+
+/** cover 字段 (同协议 parseCover): 只收 https 图; 宽高都是正整数才留。 */
+fun coverOf(o: org.json.JSONObject?): FeedCover? {
+    if (o == null) return null
+    val url = o.s("url")?.takeIf { it.startsWith("https://") } ?: return null
+    val w = o.optInt("w").takeIf { it > 0 }
+    val h = o.optInt("h").takeIf { it > 0 }
+    return FeedCover(url, w?.takeIf { h != null }, h?.takeIf { w != null }, o.s("alt"))
 }

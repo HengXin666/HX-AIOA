@@ -170,6 +170,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     var digestFor by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var removing by remember { mutableStateOf<ServerFrame.Msg?>(null) }
     var todo by rememberSaveable(open) { mutableStateOf(false) }
+    // 信息流群 (#874): 页头下 信息流 | 聊天 换看法, 两种看法底部都是同一个输入框
+    var feedChat by rememberSaveable(open) { mutableStateOf(false) }
     // 布局 v2 S04: 可读范围 sheet, ⋯ 会话菜单, 任务工作台 (S05, 状态切整页, 返回退回会话)
     var ctxOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
@@ -315,7 +317,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val other: (@Composable BoxScope.() -> Unit)? = when {
         // 进群设置再回来时停在原来的位置; 换群或退出群后是新的一页
         meta?.isMail == true -> ({ KeepState("chat:mail:${g.visit}") { MailView(g.messages.lastOrNull()?.seq, Modifier.fillMaxSize()) } })
-        meta?.isFeed == true -> ({ KeepState("chat:feed:$open:${g.visit}") { FeedView(g.messages, open, Modifier.fillMaxSize()) } })
+        meta?.isFeed == true && !feedChat -> ({ KeepState("chat:feed:$open:${g.visit}") { FeedView(g.messages, open, Modifier.fillMaxSize()) } })
         todoGroup && todo -> ({
             KeepState("chat:todo:$open") {
                 // 看 "全部待办" 时来源消息可能在别的群: 本群就地定位, 别的群进去再定位
@@ -335,6 +337,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                 if (picked == null) com.hengxin.aioa.ui.ctx.readersLine(ctxBots)?.let { com.hengxin.aioa.ui.ctx.CtxReadersBar(it) }
                 // 不认识的展示方式 (规范 §11): 先按聊天显示, 提示升级 (#139)
                 unknownView?.let { v -> Text("这个群的展示方式 \"$v\" 需要新版 App 或插件, 先按聊天显示。", c.textSecondary, 12, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2) }
+                if (meta?.isFeed == true && picked == null) com.hengxin.aioa.ui.feed.FeedModeTabs(feedChat) { feedChat = it }
                 // 装了待办插件的群: 顶上切 聊天 / 待办
                 if (todoGroup && meta?.isMail != true && meta?.isFeed != true) com.hengxin.aioa.ui.todo.ChatTodoTabs(todo) { todo = it }
                 if (picked == null && other == null && ctxItems.isNotEmpty()) {
@@ -351,13 +354,18 @@ fun GroupRoomPage(model: ChatModel, open: String) {
                     TaskApproval(model, t, { bench = t.id }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 }
                 if (q == null && picked == null && other == null) tp.Switch()
+                // 信息流看法里输入框上方一行群里最新一句人话 (不算推送), 点了切到聊天 (同 Web)
+                if (q == null && meta?.isFeed == true && !feedChat) g.messages.lastOrNull { it.feed == null && it.deleted == null && it.text.isNotBlank() }?.let { m ->
+                    com.hengxin.aioa.ui.feed.FeedLastTalk(Names.of(m), m.text.lineSequence().filterNot { it.startsWith("> ") }.joinToString(" ")) { feedChat = true }
+                }
                 if (q != null && candidates.isNotEmpty() && picked == null) MentionList(MentionOps.filter(candidates, q)) { t ->
                     room.draft = room.draft.dropLast(q.length + 1) + "@${t.label} "
                     if (composer.picked.none { it.token == t.token }) composer.picked.add(t)
                 }
             },
             bottom = when {
-                other != null -> ({})
+                // 信息流群的封面墙下面照样是输入框 (#874), 别的看法 (邮件, 待办) 不要输入框
+                other != null && meta?.isFeed != true -> ({})
                 picked != null && tp.picking -> ({ tp.Bar() })
                 picked != null -> ({ SelectBar(model, open, picked.mapNotNull { id -> gr.source[id]?.seq }.toSet()) { room.picked = null } })
                 else -> null

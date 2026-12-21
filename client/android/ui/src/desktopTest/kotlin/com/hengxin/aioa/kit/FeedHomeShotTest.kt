@@ -2,74 +2,107 @@ package com.hengxin.aioa.kit
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.hengxin.aioa.proto.FeedRels
-import com.hengxin.aioa.ui.feed.FEED_ASIDE_TITLE
-import com.hengxin.aioa.ui.feed.FEED_MOVED_TEXT
-import com.hengxin.aioa.ui.feed.FeedCardBody
+import com.hengxin.aioa.ui.feed.FEED_RECOMMEND
+import com.hengxin.aioa.ui.feed.FeedCoverKind
+import com.hengxin.aioa.ui.feed.FeedFacts
+import com.hengxin.aioa.ui.feed.FeedItem
+import com.hengxin.aioa.ui.feed.FeedLastTalk
 import com.hengxin.aioa.ui.feed.FeedMarkStore
-import com.hengxin.aioa.ui.feed.FeedPage
-import com.hengxin.aioa.ui.feed.FeedTab
-import com.hengxin.aioa.ui.feed.HOME_TAGS
+import com.hengxin.aioa.ui.feed.FeedModeTabs
+import com.hengxin.aioa.ui.feed.FeedPeekActions
+import com.hengxin.aioa.ui.feed.FeedPick
+import com.hengxin.aioa.ui.feed.FeedWall
+import com.hengxin.aioa.ui.feed.LABEL_NOISE
 import com.hengxin.aioa.ui.feed.LocalFeedTags
-import com.hengxin.aioa.ui.feed.REL_PANEL_TITLE
-import com.hengxin.aioa.ui.feed.REL_WRONG_TOAST
-import com.hengxin.aioa.ui.feed.REL_WRONG_UNDO
-import com.hengxin.aioa.ui.feed.feedGroupMore
-import com.hengxin.aioa.ui.feed.feedHeadsOf
-import com.hengxin.aioa.ui.feed.homeFixture
-import com.hengxin.aioa.ui.feed.homeSince
+import com.hengxin.aioa.ui.feed.MARK_DEAD
+import com.hengxin.aioa.ui.feed.MARK_STAR
+import com.hengxin.aioa.ui.feed.feedCoverAspect
+import com.hengxin.aioa.ui.feed.feedCoverKind
+import com.hengxin.aioa.ui.feed.feedItemOf
+import com.hengxin.aioa.ui.feed.feedWallMeta
+import com.hengxin.aioa.ui.feed.feedWallShown
 import com.hengxin.aioa.ui.feed.parseFeedTags
 import io.github.takahirom.roborazzi.captureRoboImage
+import org.json.JSONObject
+import java.io.File
 import kotlin.coroutines.EmptyCoroutineContext
-import kotlin.time.Duration.Companion.minutes
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.minutes
 
-// 首屏按事分组 (#732) 的真件截图: 整个信息流页 FeedPage (页签, 类别, 顶上概览, 打断卡, 组, 关系不大的; 同 App FeedView), 卡片是 FeedCardBody;
-// 条目取共享样例 protocol/fixtures/feed/home.json (与 Web ?mock=feed&ch=home 同一份); 412 dp 宽 2 倍, 暗色铺内置壁纸, 亮色对照, 减弱动效
-// 交互都走界面: 点组头折叠, 点概览跳到那一段, 关联错了走 marks.toggleRel (同卡上按钮), toast 与原组占位都是真件
+// 信息流封面墙 (#874, 同 Web FeedView 的 ?mock=feed) 的真件截图: 整页 FeedWall (频道行 + 两列封面墙) 上面是页头分段, 下面是群最新一句与输入框
+// (App 里是 ChatRoom 的 banner 与输入栏, 这里用同一份 FeedModeTabs / FeedLastTalk 与 kit ChatComposer);
+// 条目取协议样例 protocol/fixtures/feed/cards.json 的全部 8 条 (2 走势, 2 有封面图, 4 大字); 封面图不联网, 用 resources/feed 的 Glance README 缩小图;
+// 412 x 915 dp 2 倍, 暗色铺内置壁纸, 亮色对照, 减弱动效。点卡进整页详情 FeedReader, 走势与全文一层看全, 底部写下一条
 private const val W = 412
+private const val PHONE_H = 915
 private const val SCALE = 2f
 private const val OUT = "build/outputs/roborazzi/feed"
 private const val SETTLE_MS = 1600L
-private const val TOAST_SETTLE_MS = 400L
-private const val JUMP_SETTLE_MS = 1200L
+private const val OPEN_SETTLE_MS = 1200L
 private val SHOT_TIMEOUT = 10.minutes
 private const val WALL_DIM = 0.35f
-private val TAGS = parseFeedTags(HOME_TAGS)
-private const val NTFY = "gh:ntfy"
-private const val WM = "gh:worldmonitor"
-private const val IDEA = "内存涨价 → 海力士"
+private val FX = JSONObject(File("../../../protocol/fixtures/feed/cards.json").readText())
+private val TAGS = parseFeedTags(FX.getJSONArray("tags"))
+private val ITEMS: List<FeedItem> = (0 until FX.getJSONArray("feeds").length()).flatMap { f ->
+    val o = FX.getJSONArray("feeds").getJSONObject(f)
+    val a = o.getJSONArray("items")
+    (0 until a.length()).mapNotNull { feedItemOf(a.getJSONObject(it), o.getString("source"), FX.getLong("base") - f * 3_600_000L, f.toLong()) }
+}
+private val GLANCE: ImageBitmap = org.jetbrains.skia.Image.makeFromEncoded(File("src/desktopTest/resources/feed/glance-readme.jpg").readBytes()).toComposeImageBitmap()
+private val IMAGES = KitImageLoader { GLANCE }
+private val NO_ACTIONS = FeedPeekActions(browse = {}, copy = {}, close = {})
+private const val DDR5 = "price:ddr5-32g-6000"
+private const val FLU = "care:flu-week50"
+private const val CF = "care:cf-free-limit"
 
-/** 信息流的全部页 (同 App FeedView): [pin] 那张的依据一开始展开。 */
+/** 信息流群的一屏: 页头分段, 墙, 最新一句, 输入框 (同 App GroupRoomPage 信息流看法)。 */
 @Composable
-private fun PageScene(marks: FeedMarkStore, pin: String? = null) {
-    val (items, batches) = remember { homeFixture() }
-    FeedPage(items, marks, homeSince(), feedHeadsOf(batches), 0L, initTab = FeedTab.ALL) { FeedCardBody(it, marks, Modifier.fillMaxWidth(), relPin = pin) {} }
+private fun WallScene(marks: FeedMarkStore, initOpen: String? = null, initPick: FeedPick? = null) {
+    var open by remember { mutableStateOf(initOpen) }
+    Column(Modifier.fillMaxSize()) {
+        FeedModeTabs(false) {}
+        FeedWall(ITEMS, marks, open, { open = it }, NO_ACTIONS, Modifier.weight(1f), initPick = initPick)
+        FeedLastTalk("HX", "内存再等等, 双十二看看") {}
+        ChatComposerPreview()
+    }
+}
+
+/** 截图里的输入栏: 与 App 一样是 kit 的 ChatComposer (ChatRoom 底部), 不接发送。 */
+@Composable
+private fun ChatComposerPreview() {
+    ChatComposer("", {}, {}, Modifier.fillMaxWidth())
 }
 
 @OptIn(ExperimentalTestApi::class)
 class FeedHomeShotTest {
-    private fun shot(name: String, h: Int, dark: Boolean = true, test: DesktopComposeUiTest.() -> Unit = {}, body: @Composable () -> Unit) =
+    private fun shot(name: String, h: Int = PHONE_H, dark: Boolean = true, test: DesktopComposeUiTest.() -> Unit = {}, body: @Composable () -> Unit) =
         runDesktopComposeUiTest((W * SCALE).toInt(), (h * SCALE).toInt(), EmptyCoroutineContext, EmptyCoroutineContext, SHOT_TIMEOUT) {
             val wall = liuliDefaultWallpaper((W * SCALE).toInt(), (h * SCALE).toInt())
             setContent {
-                CompositionLocalProvider(LocalReduceMotion provides true, LocalDensity provides Density(SCALE), LocalFeedTags provides TAGS) {
+                CompositionLocalProvider(LocalReduceMotion provides true, LocalDensity provides Density(SCALE), LocalFeedTags provides TAGS, LocalKitImages provides IMAGES) {
                     if (dark) {
                         AioaTheme(Appearance(dark = true, liuli = liuliPalette(liuliSource(wall)))) {
                             WallpaperHost(Wallpaper(wall, WALL_DIM, 0.dp)) { Box(Modifier.fillMaxSize().background(Aioa.colors.page)) { body() } }
@@ -85,69 +118,51 @@ class FeedHomeShotTest {
             KitToastState.current = null
         }
 
-    private fun DesktopComposeUiTest.jump(chip: String) {
-        onNodeWithText(chip).performClick()
-        mainClock.advanceTimeBy(JUMP_SETTLE_MS)
+    // 墙: 流感那条标了噪音不上墙, CF 额度那条标了失效淡显, DDR5 收藏了 (墙上不出收藏标记)
+    private fun marks() = MemMarks(FLU to FeedFacts(label = LABEL_NOISE), CF to FeedFacts(state = MARK_DEAD), DDR5 to FeedFacts(state = MARK_STAR))
+
+    private fun wallChecks(t: DesktopComposeUiTest) = with(t) {
+        onNodeWithText(FEED_RECOMMEND).assertExists()
+        assertEquals(true, onAllNodesWithText("¥", substring = true).fetchSemanticsNodes().isNotEmpty(), "走势封面写现价")
+        onNodeWithText("流感进入高发期", substring = true).assertDoesNotExist()
+        onNodeWithText("内存再等等", substring = true).assertExists()
     }
 
-    private fun homeChecks(t: DesktopComposeUiTest) = with(t) {
-        // 概览各格只算新到的: 1 + 2 + 1 + 3 = 7 (r1 评审)
-        onNodeWithText("上次打开", substring = true).assertTextContains("新增 7 条", substring = true)
-        listOf("要你处理 1", "HX-AIOA 2", "$IDEA 1", "$FEED_ASIDE_TITLE 3").forEach { onNodeWithText(it).assertExists() }
-        onNodeWithText(feedGroupMore(1)).assertExists()
-        onNodeWithText("推送类开源没有新秀", substring = true).assertExists()
-        onNodeWithText("新 1 条 · 判词「等」", substring = true).assertExists()
+    @Test fun 封面墙_暗色() = shot("feed-wall-dark", test = { wallChecks(this) }) { WallScene(marks()) }
+
+    @Test fun 封面墙_亮色() = shot("feed-wall-light", dark = false) { WallScene(marks()) }
+
+    @Test fun 收藏页_暗色() = shot("feed-wall-fav-dark", test = {
+        onNodeWithText("DDR5", substring = true).assertExists()
+        onNodeWithText("Glance", substring = true).assertDoesNotExist()
+    }) { WallScene(marks(), initPick = FeedPick.FAV) }
+
+    // 点走势卡进整页详情: 走势大图与依据一层看全, 底部写下一条
+    @Test fun 详情走势_暗色() = shot("feed-detail-price-dark", test = {
+        onNodeWithText("下一条", substring = true).assertExists()
+        onNodeWithText("建议: 等").assertExists()
+    }) { WallScene(marks(), initOpen = DDR5) }
+
+    @Test fun 详情走势_亮色() = shot("feed-detail-price-light", dark = false) { WallScene(marks(), initOpen = DDR5) }
+
+    // 点有封面图的卡: 顶上大图, 下面全文
+    @Test fun 详情封面图_暗色() = shot("feed-detail-cover-dark", test = {
+        onNodeWithText("Glance", substring = true).performClick()
+        mainClock.advanceTimeBy(OPEN_SETTLE_MS)
+        onNodeWithText("下一条", substring = true).assertExists()
+    }) { WallScene(marks()) }
+
+    @Test fun 封面与筛选规则() {
+        val kinds = ITEMS.associate { it.key to feedCoverKind(it) }
+        assertEquals(FeedCoverKind.TREND, kinds[DDR5])
+        assertEquals(FeedCoverKind.IMAGE, kinds["oss:glanceapp/glance"])
+        assertEquals(FeedCoverKind.TEXT, kinds[FLU])
+        assertEquals(2, ITEMS.count { it.cover != null }, "样例里两条带封面")
+        ITEMS.mapNotNull { it.cover }.forEach { c -> assertEquals(true, feedCoverAspect(c) in 0.75f..(16f / 9f)) }
+        val m = marks()
+        assertEquals(ITEMS.size - 1, feedWallShown(ITEMS, m, null, null).size, "噪音不上墙")
+        assertEquals(listOf(DDR5), feedWallShown(ITEMS, m, null, FeedPick.FAV).map { it.key })
+        assertEquals(ITEMS.count { it.kind == "oss" }, feedWallShown(ITEMS, m, "oss", null).size)
+        assertEquals(true, feedWallMeta(ITEMS.first()).size in 2..3, "来源 · 时间 · 至多一个数字")
     }
-
-    @Test fun 首屏分组_暗色() = shot("feed-home-dark", 1750, test = { homeChecks(this) }) { PageScene(MemMarks()) }
-
-    @Test fun 首屏分组_亮色() = shot("feed-home-light", 1750, dark = false) { PageScene(MemMarks()) }
-
-    // 整页: 折起点子那一组, 标 worldmonitor 关联错了 → 原组留 "已移到关系不大的 · 撤销", 底部 toast 带撤销
-    private fun pageShot(name: String, dark: Boolean) {
-        val marks = MemMarks()
-        shot(name, 1500, dark, test = {
-            onNodeWithText(IDEA).performClick()
-            runOnIdle { marks.toggleRel(WM) }
-            mainClock.advanceTimeBy(TOAST_SETTLE_MS)
-            onNodeWithText(FEED_MOVED_TEXT, substring = true).assertExists()
-            if (dark) onNodeWithText(REL_WRONG_TOAST).assertExists()
-            onNodeWithText("判词「等」", substring = true).assertDoesNotExist()
-        }) { PageScene(marks) }
-    }
-
-    @Test fun 整页折叠与关联错了_暗色() = pageShot("feed-page-dark", true)
-
-    @Test fun 整页折叠与关联错了_亮色() = pageShot("feed-page-light", false)
-
-    @Test fun 关系不大的展开_暗色() = shot("feed-aside-dark", 1300, test = {
-        jump("$FEED_ASIDE_TITLE 3")
-        onNodeWithText("OpenPilot 1.0", substring = true).assertExists()
-    }) { PageScene(MemMarks()) }
-
-    @Test fun 关系不大的展开_亮色() = shot("feed-aside-light", 1300, dark = false, test = { jump("$FEED_ASIDE_TITLE 3") }) { PageScene(MemMarks()) }
-
-    @Test fun 关联依据展开_暗色() = shot("feed-rel-dark", 1400, test = {
-        jump("HX-AIOA 2")
-        onNodeWithText(REL_PANEL_TITLE).assertExists()
-        onNodeWithText(FeedRels.WRONG).assertExists()
-    }) { PageScene(MemMarks(), NTFY) }
-
-    @Test fun 关联依据展开_亮色() = shot("feed-rel-light", 1400, dark = false, test = { jump("HX-AIOA 2") }) { PageScene(MemMarks(), NTFY) }
-
-    // 关联错了之后: 跳到关系不大的看那张卡 (胶囊划掉, 强弱徽标去掉, "关联错了" 单独一行), toast 带撤销
-    private fun wrongShot(name: String, dark: Boolean) {
-        val marks = MemMarks()
-        shot(name, 1500, dark, test = {
-            runOnIdle { marks.toggleRel(WM) }
-            mainClock.advanceTimeBy(TOAST_SETTLE_MS)
-            jump("$FEED_ASIDE_TITLE 4")
-            if (dark) onNodeWithText(REL_WRONG_TOAST).assertExists()
-            onNodeWithText(REL_WRONG_UNDO).assertExists()
-        }) { PageScene(marks, WM) }
-    }
-
-    @Test fun 关联错了之后_暗色() = wrongShot("feed-rel-wrong-dark", true)
-
-    @Test fun 关联错了之后_亮色() = wrongShot("feed-rel-wrong-light", false)
 }
