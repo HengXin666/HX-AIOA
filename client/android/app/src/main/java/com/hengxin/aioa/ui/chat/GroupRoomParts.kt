@@ -86,16 +86,19 @@ internal class GroupHandler(
     // 气泡下面一行 (#661): 自己发的 @ 的投递状态
     private val below: (ServerFrame.Msg) -> (@Composable () -> Unit)? = { null },
 ) : ChatRoomHandler {
-    override fun after(msg: ChatMsg): (@Composable () -> Unit)? = gr.source[msg.id]?.let(below)
+    override fun after(msg: ChatMsg): (@Composable () -> Unit)? {
+        val status = gr.source[msg.id]?.let(below)
+        // 我 @ 桥接 Agent 的那条下面 "已回复 N 条" (#904), 点了跳到框
+        val roots = gr.rootRows[msg.id] ?: return status
+        return { status?.invoke(); RootReplyRow(roots) { g.jumpTo(it) } }
+    }
     // 桥接线程 (#861) 里的各条缩进并画竖线, 与群流分开
     override fun inThread(msg: ChatMsg): Boolean = gr.threadMsgs.containsKey(msg.id)
     override fun threadGap(msg: ChatMsg): Boolean = gr.threadMsgs[msg.id] == true
-    // 同一 Agent 更早的已结束回合收成一行画在最新那张上方 (#827, 同 Web TurnFoldRow), 点了就地展开
+    // 框的块头 (#904, 切点 ui.chat.thread.multi) 画在框里第一条露出的消息上方; 回合卡不再收进最新卡, 各在原位
     override fun before(msg: ChatMsg): (@Composable () -> Unit)? {
-        // 桥接线程的块头 (#861, 切点 ui.chat.thread.multi) 画在块里第一条露出的回复上方
-        gr.threadRows[msg.id]?.let { t -> return { ThreadFoldRow(t.label, t.open, t.toggle) { gr.toggleThread(t.key) } } }
-        val r = gr.folds[msg.id] ?: return null
-        return { TurnFoldRow(r.briefs, r.who, gr.unfold.containsKey(r.seq)) { gr.toggleFold(r.seq) } }
+        val t = gr.threadRows[msg.id] ?: return null
+        return { ThreadFoldRow(t.label, t.open, t.toggle) { gr.toggleThread(t.key) } }
     }
 
     override suspend fun send(msg: ChatMsg): Boolean {

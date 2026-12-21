@@ -126,8 +126,8 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     val now = rememberNow()
     // 议题 (#833): 群流按切点 ui.chat.topic.stream 排, 展开的收进消息与选择态的起点线跟着变; 流里新版议题卡顺手更新列表计数
     LaunchedEffect(gr, roles, agentSids, owners) {
-        // 点开 / 收起更早的回合 (#827) 与桥接线程 (#861), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
-        snapshotFlow { Triple(g.messages.toList(), g.pendingHere(), Triple(gr.unfold.keys.toSet() to gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (msgs, wait, x) ->
+        // 点开 / 收起群流的框 (#904), 展开收进议题的消息, 开成议题选择态的起点, 都重排一次
+        snapshotFlow { Triple(g.messages.toList(), g.pendingHere(), Triple(gr.threadOpen.keys.toSet(), g.topics.unfoldedIn(open), g.topics.pick?.anchor)) }.collect { (msgs, wait, x) ->
             gr.sync(msgs, wait, me, look, System.currentTimeMillis(), x.second, anchor = x.third)
             gr.topicSlots.values.forEach { s -> s.topic?.takeIf { !s.end }?.let(g.topics::upsert) }
         }
@@ -135,7 +135,7 @@ fun GroupRoomPage(model: ChatModel, open: String) {
     // 引用 / 待办 / 别处定位: ChatGroups 翻到那条后给 seq, 这里滚过去闪一下
     LaunchedEffect(g.jump, room.messages.size) {
         val seq = g.jump ?: return@LaunchedEffect
-        // 那条收在更早的回合里: 先展开, 列表重排后这里再跑一次
+        // 那条收在框里没露出来: 先展开, 列表重排后这里再跑一次
         if (gr.reveal(seq)) return@LaunchedEffect
         val id = gr.idOfSeq(seq) ?: return@LaunchedEffect
         room.focus(id)

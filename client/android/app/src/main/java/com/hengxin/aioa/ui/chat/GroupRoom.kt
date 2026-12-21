@@ -6,9 +6,6 @@ import com.hengxin.aioa.Constants
 import com.hengxin.aioa.proto.MsgCard
 import com.hengxin.aioa.proto.MsgCards
 import com.hengxin.aioa.proto.NotifyMode
-import com.hengxin.aioa.proto.TurnFold
-import com.hengxin.aioa.proto.TurnFoldBrief
-import com.hengxin.aioa.proto.TurnFoldItem
 import com.hengxin.aioa.proto.ServerFrame
 import com.hengxin.aioa.ui.Pending
 import com.hengxin.aioa.kit.ChatMsg
@@ -29,6 +26,7 @@ import java.util.TimeZone
 internal const val LOCAL_PREFIX = "local-"
 private const val MSG_PREFIX = "m"
 private const val CID_PREFIX = "c"
+private const val BRIDGE_MODE = "bridge"
 // 和组件库的自动分隔一样: 隔 5 分钟出一条时间
 private const val GAP_MS = 5 * 60_000L
 private const val PCT = 100
@@ -87,8 +85,6 @@ internal fun roomSub(meta: ChatMeta?, online: Boolean, peer: String? = null): St
 /** 发送者的样子: 群里的身份 (群主 / 管理员, 成员不标), 是不是 Agent, 本地 Agent 的颁发人 (ctx:<id> -> 名字), 头像底色。 */
 internal class GroupLook(val roles: Map<String, String>, val agents: Set<String>, val owners: Map<String, com.hengxin.aioa.proto.CtxChatBot>, val tint: (String) -> Color)
 
-/** 同一 Agent 更早的已结束回合收成的一行 (#827): 画在最新那张卡 (seq) 上方, briefs 旧到新。 */
-internal data class TurnFoldRowData(val seq: Long, val briefs: List<TurnFoldBrief>, val who: String? = null)
 // toggle: 块头能点开合 (只 @ 了几个且各一条时块头只写 "N 个 Agent 回复", 不能点)
 internal data class ThreadRowData(val key: String, val label: String, val open: Boolean, val toggle: Boolean = true)
 
@@ -102,32 +98,25 @@ private fun cardOf(m: ServerFrame.Msg): MsgCard? =
 internal class GroupRoom(val room: ChatRoomState) {
     val source = mutableStateMapOf<String, ServerFrame.Msg>()
     val pendingOf = mutableStateMapOf<String, Pending>()
-    // 桥接线程 (#861, 切点 ui.chat.message.fold-into-card): 根留原位, 补充与回复挂在根下; 串上方开合行画在它第一条露出的回复上 (显示 id -> 行), 展开的串记键
+    // 群流的框 (#904, 切点 ui.chat.message.fold-into-card, core MsgConv.chatConvs): 桥接一回合的回复与非桥接原地连发收成框, 框在首条的位置; 块头画在框里第一条露出的消息上 (显示 id -> 行), 展开的框记键
     val threadRows = mutableStateMapOf<String, ThreadRowData>()
     val threadOpen = mutableStateMapOf<String, Boolean>()
     // 露出来的块里各条的显示 id: 缩进并画线程竖线 (ChatRoomHandler.inThread); 值为真是块内第二个回复人起的第一条, 上方留空不断线 (threadGap)
     val threadMsgs = mutableStateMapOf<String, Boolean>()
     private var threadOf: Map<Long, String> = emptyMap()
+    // 我 @ 桥接 Agent 的那条 (显示 id) 下面的 "已回复 N 条" 与它的框锚 seq
+    val rootRows = mutableStateMapOf<String, List<Pair<String, Long>>>()
     // 议题卡与展开在卡下的被收进消息 (#833): 显示 id -> 群流里那一格
     val topicSlots = mutableStateMapOf<String, TopicSlot<ServerFrame.Msg>>()
     // cid -> 本地气泡 id, 与反查
     private val alias = mutableMapOf<String, String>()
     private val claimed = mutableMapOf<String, String>()
-    // 回合卡收起 (#827, 切点 ui.chat.turn.fold 的 core: 协议 turnFolds): 显示 id -> 上方那一行; 点开的那组记最新卡的 seq
-    val folds = mutableStateMapOf<String, TurnFoldRowData>()
-    val unfold = mutableStateMapOf<Long, Boolean>()
-    private var foldOwner: Map<Long, Long> = emptyMap()
-
-    fun toggleFold(seq: Long) { if (unfold.remove(seq) == null) unfold[seq] = true }
     fun toggleThread(key: String) { if (threadOpen.remove(key) == null) threadOpen[key] = true }
 
-    /** 要跳到的那条收在别的卡上面, 或收在桥接线程里没露出来时先展开那组; 展开了返回 true (列表重排后再跳)。 */
+    /** 要跳到的那条收在框里没露出来时先展开那个框; 展开了返回 true (列表重排后再跳)。 */
     fun reveal(seq: Long): Boolean {
         threadOf[seq]?.takeIf { !threadOpen.containsKey(it) }?.let { threadOpen[it] = true; return true }
-        val last = foldOwner[seq] ?: return false
-        if (unfold.containsKey(last)) return false
-        unfold[last] = true
-        return true
+        return false
     }
 
     fun claim(localId: String, cid: String) { alias[cid] = localId; claimed[localId] = cid }
@@ -148,57 +137,53 @@ internal class GroupRoom(val room: ChatRoomState) {
         val out = ArrayList<ChatMsg>(list.size + pending.size)
         var prev: Long? = null
         val next = HashMap<String, ServerFrame.Msg>()
-        val folded = com.hengxin.aioa.proto.MsgConv.bridgeConvs(list.map { com.hengxin.aioa.proto.ConvMsg(it.seq, it.ts, it.mine, it.sid ?: it.src, it.mentions, it.reply?.seq, it.deleted != null) })
+        // 桥接与否看服务端盖在消息来源上的 mode (#904), 旧消息再看在读名单的 mode; 都没有按非桥接
+        val bridged = list.filter { it.agentMode == BRIDGE_MODE }.mapNotNullTo(HashSet()) { it.sid } + look.owners.filterValues { it.mode == BRIDGE_MODE }.keys
+        val folded = com.hengxin.aioa.proto.MsgConv.chatConvs(list.map { com.hengxin.aioa.proto.ConvMsg(it.seq, it.ts, it.mine, it.sid ?: it.src, it.mentions, it.reply?.seq, it.deleted != null) }) { it in bridged }
         val bySeq = list.associateBy { it.seq }
         val threads = HashMap<String, ThreadRowData>()
         val hiddenIn = HashMap<Long, String>()
         val inThreads = HashMap<String, Boolean>()
+        val roots = HashMap<String, List<Pair<String, Long>>>()
         val cards = list.associate { it.seq to cardOf(it) }
-        // 挂在桥接线程里的回合卡不参与旧回合折叠 (同 Web)
-        val f = TurnFold.of(list.filter { it.seq !in folded.hidden }.map { TurnFoldItem(it.seq, it.sid ?: it.src, cards[it.seq]) })
-        foldOwner = f.owner
-        val rows = HashMap<String, TurnFoldRowData>()
         val tops = HashMap<String, TopicSlot<ServerFrame.Msg>>()
         slots.forEach { s ->
             val m = s.item
-            // 收起的旧回合卡不进列表, 那组点开了才画
-            foldOwner[m.seq]?.let { last -> if (!unfold.containsKey(last)) return@forEach }
+            // 收进框里的只在框里画 (#904), 框在它首条的位置
             if (m.seq in folded.hidden) return@forEach
             val id = roomId(m, alias)
             next[id] = m
             if (s.topic != null || s.under != null) tops[id] = s
-            val chat = toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
-            f.under[m.seq]?.let { olds -> rows[id] = TurnFoldRowData(m.seq, olds.mapNotNull { q -> cards[q]?.let { TurnFold.brief(it) } }, chat.who.name) }
-            out += chat
-            prev = m.ts
-            // 桥接线程 (#861): 一个根下的回复画成一块 (切点 ui.chat.thread.multi, core ThreadMulti.block, #877 盲审, 同 Web BridgeReplies), 块内按回复人分小段;
-            // 每条照普通消息画 (附件, 长按菜单, 引用跳转); 收起时每个 Agent 只露最新一条, 块头画在块里第一条露出的回复上方
-            val under = folded.threads[m.seq].orEmpty()
-            if (under.isNotEmpty()) {
+            val box = folded.threads[m.seq].orEmpty()
+            folded.roots[m.seq]?.let { l -> roots[id] = l.map { r -> com.hengxin.aioa.proto.MsgConv.rootReplyLine(look.owners[r.agent]?.name ?: r.agent, r.n, l.size > 1) to r.anchor } }
+            if (box.isEmpty()) out += toMsg(m, id, me, look, if (m.seq == anchor) Topics.ANCHOR_LINE else dividerOf(m.ts, prev, now), cards[m.seq]?.face != null)
+            else {
+                // 框 (切点 ui.chat.thread.multi, core ThreadMulti.block, 同 Web BridgeReplies): 收起时只露最新一条, 块头画在框里第一条露出的消息上方; 每条照普通消息画
                 val key = com.hengxin.aioa.proto.ThreadMulti.key(m.seq)
-                val b = com.hengxin.aioa.proto.ThreadMulti.block(under, threadOpen.containsKey(key))
+                val b = com.hengxin.aioa.proto.ThreadMulti.block(box, threadOpen.containsKey(key))
                 val shown = b.segs.flatMap { it.seqs }.toSet()
-                under.forEach { t -> t.replies.filter { it !in shown }.forEach { hiddenIn[it] = key } }
+                box.forEach { t -> t.replies.filter { it !in shown }.forEach { hiddenIn[it] = key } }
+                var first = true
                 b.segs.forEachIndexed { si, seg ->
                     seg.seqs.mapNotNull(bySeq::get).forEachIndexed { i, x ->
                         val xid = roomId(x, alias)
                         next[xid] = x
-                        // 引用根的那条不再画引用块: 根就在这块正上方 (同 Web), 同一个根下各段样子一致
-                        val row = toMsg(x, xid, me, look, "", cards[x.seq]?.face != null).let { if (x.reply?.seq == m.seq) it.copy(replyTo = null, quote = null) else it }
                         inThreads[xid] = si > 0 && i == 0
                         if (si == 0 && i == 0) b.line?.let { threads[xid] = ThreadRowData(key, it, threadOpen.containsKey(key), b.toggle) }
-                        out += row
+                        out += toMsg(x, xid, me, look, if (first) dividerOf(m.ts, prev, now) else "", cards[x.seq]?.face != null)
+                        first = false
                     }
                 }
             }
+            prev = m.ts
         }
         threadOf = hiddenIn
         threadMsgs.keys.filter { it !in inThreads }.forEach { threadMsgs.remove(it) }
         inThreads.forEach { (k, v) -> if (threadMsgs[k] != v) threadMsgs[k] = v }
         threadRows.keys.filter { it !in threads }.forEach { threadRows.remove(it) }
         threads.forEach { (k, v) -> if (threadRows[k] != v) threadRows[k] = v }
-        folds.keys.filter { it !in rows }.forEach { folds.remove(it) }
-        rows.forEach { (k, v) -> if (folds[k] != v) folds[k] = v }
+        rootRows.keys.filter { it !in roots }.forEach { rootRows.remove(it) }
+        roots.forEach { (k, v) -> if (rootRows[k] != v) rootRows[k] = v }
         topicSlots.keys.filter { it !in tops }.forEach { topicSlots.remove(it) }
         tops.forEach { (k, v) -> if (topicSlots[k] != v) topicSlots[k] = v }
         // 回执和本地那行同时在的一瞬间只留回执

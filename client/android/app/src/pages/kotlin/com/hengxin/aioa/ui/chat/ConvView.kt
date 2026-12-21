@@ -64,3 +64,11 @@ fun ThreadFoldRow(label: String, open: Boolean, toggle: Boolean = true, onToggle
         else Text(label, com.hengxin.aioa.kit.Aioa.colors.textSecondary, NAME_SP, Modifier.padding(horizontal = 8.dp))
     }
 }
+
+/** 我 @ 桥接 Agent 的那条下面一行 (#904, 同 Web RootReplies): "已回复 N 条", 点了跳到它的框 (框在它首条回复的位置)。 */
+@Composable
+fun RootReplyRow(labels: List<Pair<String, Long>>, onJump: (Long) -> Unit) = Point(MsgConv.INTO_CARD_POINT) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        labels.forEach { (label, anchor) -> HxButton(label, { onJump(anchor) }, variant = HxButtonVariant.Ghost, size = HxButtonSize.Xs) }
+    }
+}
