@@ -8,6 +8,7 @@ import { dataAcctOf } from "../plugins/who";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { BgmClient, type OAuthApp } from "./client";
 import { BgmEpisodes } from "./episodes";
+import { actToday, BgmRemind, REMIND_VIEW, renderToday } from "./remind";
 import { PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
@@ -51,6 +52,7 @@ export const bgmPlugin = defineServerPlugin({
       now: Date.now,
     });
     svc.eps = new BgmEpisodes(ctx.sql, ctx.table("eps"), svc, Date.now);
+    svc.remind = new BgmRemind(ctx.sql, ctx.table("remind"));
     return svc;
   },
   routes: (): PluginRoute[] => [
@@ -89,6 +91,7 @@ export const bgmPlugin = defineServerPlugin({
   ],
   views: {
     [BGM_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args) => actPage(svc, uid, call, args) },
+    [REMIND_VIEW]: { render: (svc, uid) => renderToday(svc, uid), act: (svc, uid, call, args) => actToday(svc, uid, call, args) },
   },
-  purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0),
+  purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0) + (svc.remind?.purge(uid) ?? 0),
 });
