@@ -3,7 +3,10 @@ export type Link = { via: "oauth" | "pat"; token: string; refresh: string; exp: 
 type LinkRow = { via: string; token: string; refresh: string; exp: number; user_: string };
 export type Cached = { at: number; body: string };
 
-export type BgmTables = { link: string; state: string; cache: string; pending: string; want: string };
+export type BgmTables = { link: string; state: string; cache: string; pending: string; want: string; review: string };
+/** 本地待写的评价 (#947): 评分, 短评, 标签还没写回 bgm; error 是最近一次失败的原因。 */
+export type ReviewDraft = { subject: number; rate: number; comment: string; tags: string[]; at: number; error: string };
+type ReviewRow = { subject: number; rate: number; comment: string; tags: string; at: number; error: string };
 /** 本地待写的收藏状态 (#939): 想看 / 在看还没写回 bgm; error 是最近一次失败的原因。 */
 export type Want = { subject: number; type: number; at: number; error: string };
 /** 本地待写的进度 (#927): 看完第 ep 集还没写回 bgm; error 是最近一次失败的原因。 */
@@ -25,6 +28,7 @@ export class BgmStore {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.link} (u TEXT PRIMARY KEY, via TEXT NOT NULL, token TEXT NOT NULL, refresh TEXT NOT NULL, exp INTEGER NOT NULL, user_ TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.state} (s TEXT PRIMARY KEY, u TEXT NOT NULL, exp INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.cache} (k TEXT PRIMARY KEY, u TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.review} (u TEXT NOT NULL, subject INTEGER NOT NULL, rate INTEGER NOT NULL, comment TEXT NOT NULL, tags TEXT NOT NULL, at INTEGER NOT NULL, error TEXT NOT NULL, PRIMARY KEY (u, subject))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.want} (u TEXT NOT NULL, subject INTEGER NOT NULL, type INTEGER NOT NULL, at INTEGER NOT NULL, error TEXT NOT NULL, PRIMARY KEY (u, subject))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.t.pending} (u TEXT NOT NULL, subject INTEGER NOT NULL, ep INTEGER NOT NULL, at INTEGER NOT NULL, error TEXT NOT NULL, PRIMARY KEY (u, subject))`);
   }
@@ -47,6 +51,22 @@ export class BgmStore {
   }
 
   /** 这个账号的收藏缓存作废 (写回进度后下次打开重取)。 */
+  review(u: string, subject: number): ReviewDraft | null {
+    this.init();
+    const r = this.sql.exec<ReviewRow>(`SELECT subject, rate, comment, tags, at, error FROM ${this.t.review} WHERE u = ? AND subject = ?`, u, subject).toArray()[0];
+    return r ? { ...r, tags: JSON.parse(r.tags) as string[] } : null;
+  }
+
+  putReview(u: string, r: ReviewDraft): void {
+    this.init();
+    this.sql.exec(`INSERT OR REPLACE INTO ${this.t.review} (u, subject, rate, comment, tags, at, error) VALUES (?, ?, ?, ?, ?, ?, ?)`, u, r.subject, r.rate, r.comment, JSON.stringify(r.tags), r.at, r.error);
+  }
+
+  dropReview(u: string, subject: number): void {
+    this.init();
+    this.sql.exec(`DELETE FROM ${this.t.review} WHERE u = ? AND subject = ?`, u, subject);
+  }
+
   wants(u: string): Want[] {
     this.init();
     return this.sql.exec<Want>(`SELECT subject, type, at, error FROM ${this.t.want} WHERE u = ? ORDER BY at`, u).toArray();
@@ -123,6 +143,6 @@ export class BgmStore {
 
   /** 删号或撤插件时清掉这个账号的全部数据, 返回删掉的行数。 */
   purge(u: string): number {
-    return this.unlink(u) + this.sql.exec(`DELETE FROM ${this.t.state} WHERE u = ?`, u).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.pending} WHERE u = ?`, u).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.want} WHERE u = ?`, u).rowsWritten;
+    return this.unlink(u) + this.sql.exec(`DELETE FROM ${this.t.state} WHERE u = ?`, u).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.pending} WHERE u = ?`, u).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.want} WHERE u = ?`, u).rowsWritten + this.sql.exec(`DELETE FROM ${this.t.review} WHERE u = ?`, u).rowsWritten;
   }
 }

@@ -43,7 +43,12 @@ export type BgmPage<T> = { total: number; items: T[] };
 /** 详情 (#939): 条目加简介, 排名与评分人数。 */
 export type BgmSubjectDetail = BgmSubject & { summary: string; rank?: number; votes?: number };
 /** 我对一部番的收藏: 状态与看到第几集; 没收藏是 null。 */
-export type BgmMine = { type: BgmCollectionType; ep: number } | null;
+/** rate 0 是没打分; comment 是短评 (吐槽); tags 是我给这部番的标签 (#947)。 */
+export type BgmMine = { type: BgmCollectionType; ep: number; rate: number; comment: string; tags: string[] } | null;
+/** 我的评价 (#947): 写回 bgm 收藏的评分, 短评, 标签。 */
+export type BgmReview = { rate: number; comment: string; tags: string[] };
+/** 评价的上限: 评分 0 到 10 (0 不打分), 短评字数, 标签个数与每个的字数。 */
+export const BGM_REVIEW_LIMIT = { rate: 10, comment: 200, tags: 10, tag: 20 } as const;
 /** 收藏状态的中文名, 两端与界面同一张表。 */
 export const BGM_COLLECTION_LABEL: Record<BgmCollectionType, string> = { 1: "想看", 2: "看过", 3: "在看", 4: "搁置", 5: "抛弃" };
 

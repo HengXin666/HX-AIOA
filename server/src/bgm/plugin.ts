@@ -44,7 +44,7 @@ export const bgmPlugin = defineServerPlugin({
   id: BGM_PLUGIN,
   manifest,
   create: (ctx) =>
-    new BgmService(new BgmStore(ctx.sql, { link: ctx.table("link"), state: ctx.table("state"), cache: ctx.table("cache"), pending: ctx.table("pending"), want: ctx.table("want") }), new BgmClient(ctx.fetch), {
+    new BgmService(new BgmStore(ctx.sql, { link: ctx.table("link"), state: ctx.table("state"), cache: ctx.table("cache"), pending: ctx.table("pending"), want: ctx.table("want"), review: ctx.table("review") }), new BgmClient(ctx.fetch), {
       secret: ctx.env.TOKEN_SECRET || ctx.env.AUTH_TOKEN,
       app: oauthApp(ctx.env),
       now: Date.now,

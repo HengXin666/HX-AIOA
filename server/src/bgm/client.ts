@@ -1,4 +1,4 @@
-import type { BgmMine } from "@hx-aioa/protocol";
+import type { BgmMine, BgmReview } from "@hx-aioa/protocol";
 import { API, EP_MAX, EP_WATCHED, OAUTH_TOKEN, SUBJECT_ANIME, USER_AGENT } from "./constants";
 import { type Grant, calendarOf, collectionsOf, episodesOf, grantOf, searchOf, usernameOf, detailOf, mineOf } from "./model";
 
@@ -85,6 +85,11 @@ export class BgmClient {
   /** 设收藏状态 (想看, 在看 ...); 没收藏时新建, 成功回 202 或 204。 */
   collect = async (token: string, subject: number, type: number) => {
     await this.call(`${API}/v0/users/-/collections/${subject}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) }, token, true);
+  };
+
+  /** 改已收藏条目的评分, 短评, 标签 (#947); 没收藏 bgm 回 404。 */
+  review = async (token: string, subject: number, r: BgmReview) => {
+    await this.call(`${API}/v0/users/-/collections/${subject}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rate: r.rate, comment: r.comment, tags: r.tags }) }, token, true);
   };
 
   /** 授权码换令牌, 或用 refresh 续期; client_secret 只在这一个请求体里出现。 */

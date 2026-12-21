@@ -60,7 +60,8 @@ export function detailOf(v: unknown): BgmSubjectDetail | null {
 /** 我对一部番的收藏 (没收藏 bgm 回 404, 由调用方变成 null)。 */
 export function mineOf(v: unknown): BgmMine {
   const c = obj(v);
-  return c && isType(c.type) ? { type: c.type, ep: num(c.ep_status) ?? 0 } : null;
+  if (!c || !isType(c.type)) return null;
+  return { type: c.type, ep: num(c.ep_status) ?? 0, rate: num(c.rate) ?? 0, comment: str(c.comment), tags: arr(c.tags).filter((t): t is string => typeof t === "string") };
 }
 
 const subjects = (v: unknown): BgmSubject[] => arr(v).flatMap((x) => subjectOf(x) ?? []);
