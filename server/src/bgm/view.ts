@@ -7,6 +7,7 @@ import { PAGE_MAX, VIA_OAUTH } from "./constants";
 import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "./browse";
 import { actDetail, DETAIL_CALL, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
+import { EP_CALL } from "./episodes";
 import type { BgmService } from "./service";
 import type { Pending } from "./store";
 
@@ -113,6 +114,11 @@ function authorize(url: string): PluginView {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export async function actPage(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply | void> {
+  // 集数动作 (#942) 在详情页里点, 回包带回详情页, 不跳回主页
+  if (svc.eps && call.startsWith(EP_CALL)) {
+    const r = await svc.eps.act(uid, call, args);
+    return typeof args.subject === "number" ? { ...r, view: await detailView(svc, uid, args.subject) } : r;
+  }
   if (call === BROWSE_CALL.search) return { view: await renderPage(svc, uid, Date.now(), cleanQuery(args.q)) };
   if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home) return;
   if (call === DETAIL_CALL.detail || call === DETAIL_CALL.collect) return actDetail(svc, uid, call, args);

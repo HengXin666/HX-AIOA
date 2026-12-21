@@ -51,8 +51,10 @@ export async function detailView(svc: BgmService, uid: string, id: number): Prom
     const top: ViewNode[] = [...(info.cover ? [ui.image(info.cover, info.nameCn || info.name)] : []), ui.kv(facts(info)), ...(info.summary ? [ui.text(info.summary)] : [ui.empty("bgm.tv 上还没有简介。")])];
     const head = d.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的资料。${d.error ?? ""}`, { action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) })] : [];
     const my = mine.ok ? [...mineNodes(svc, uid, st, info, mine.data), ...reviewNodes(svc, uid, st, id, mine.data)] : mineFail(mine.e, id);
+    // 集数格子 (#942): 连上且读得到我的状态才给 (没连接由 "我的" 段引导, 授权失效由 mineFail 提示)
+    const eps = svc.eps && st.linked && mine.ok ? [ui.section("集数", await svc.eps.nodes(uid, id))] : [];
     const title = info.nameCn && info.name && info.nameCn !== info.name ? `${info.nameCn} · ${info.name}` : info.nameCn || info.name || `#${id}`;
-    return ui.view([...head, ui.section(title, top), ...my, ui.actions([back()])]);
+    return ui.view([...head, ui.section(title, top), ...my, ...eps, ui.actions([back()])]);
   } catch (e) {
     return ui.view([ui.banner("danger", `读不到这部番的资料: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) }), ui.actions([back()])]);
   }

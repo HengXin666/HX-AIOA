@@ -1763,6 +1763,209 @@
               },
               {
                 "t": "section",
+                "title": "KitCellGrid",
+                "nodes": [
+                  {
+                    "t": "grid",
+                    "items": [
+                      {
+                        "id": "1",
+                        "label": "1",
+                        "on": true,
+                        "note": "第 1 集 · 看过",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 1 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "2",
+                        "label": "2",
+                        "on": true,
+                        "note": "第 2 集 · 看过",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 2 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "3",
+                        "label": "3",
+                        "on": true,
+                        "note": "第 3 集 · 看过",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 3 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "4",
+                        "label": "4",
+                        "on": true,
+                        "note": "第 4 集 · 看过",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 4 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "5",
+                        "label": "5",
+                        "on": true,
+                        "note": "第 5 集 · 看过",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 5 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "6",
+                        "label": "6",
+                        "on": true,
+                        "note": "第 6 集 · 看过",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 6 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "7",
+                        "label": "7",
+                        "on": true,
+                        "note": "第 7 集 · 看过",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 7 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "8",
+                        "label": "8",
+                        "on": true,
+                        "note": "第 8 集 · 看过",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 8 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "9",
+                        "label": "9",
+                        "on": true,
+                        "tone": "warning",
+                        "note": "第 9 集 · 看过 · 待写回",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成没看",
+                          "args": {
+                            "what": "第 9 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "10",
+                        "label": "10",
+                        "on": false,
+                        "note": "第 10 集 · 没看",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成看过",
+                          "args": {
+                            "what": "第 10 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "11",
+                        "label": "11",
+                        "on": false,
+                        "note": "第 11 集 · 没看",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成看过",
+                          "args": {
+                            "what": "第 11 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "12",
+                        "label": "12",
+                        "on": false,
+                        "dim": true,
+                        "note": "第 12 集 · 未放送",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成看过",
+                          "args": {
+                            "what": "第 12 集"
+                          }
+                        }
+                      },
+                      {
+                        "id": "13",
+                        "label": "13",
+                        "on": false,
+                        "dim": true,
+                        "note": "第 13 集 · 未放送",
+                        "action": {
+                          "call": "demo",
+                          "label": "标成看过",
+                          "args": {
+                            "what": "第 13 集"
+                          }
+                        }
+                      }
+                    ],
+                    "title": "正片 13 集",
+                    "note": "看过 9 · 1 集待写回"
+                  },
+                  {
+                    "t": "kv",
+                    "items": [
+                      {
+                        "label": "用在",
+                        "value": "格子 (#942): 集数, 章节, 签到日; 一格一个短标签 (最多 4 字), 看过高亮 (主色填满), 待写回右上角色点, 未放送变淡, 点一格执行动作; 格子等宽按宽度排满, 手机一排约 6 到 7 格"
+                      },
+                      {
+                        "label": "别这样",
+                        "value": "用 actions 一排按钮代替; 用 chips 只显示不能点; 格子里放长文字或图标",
+                        "tone": "warning"
+                      },
+                      {
+                        "label": "节点",
+                        "value": "插件里写 { t: \"grid\" }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "t": "section",
                 "title": "KitActions",
                 "nodes": [
                   {
@@ -2332,7 +2535,7 @@
                 ]
               }
             ],
-            "badge": "46"
+            "badge": "47"
           },
           {
             "id": "slots",

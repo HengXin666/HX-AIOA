@@ -141,6 +141,16 @@ export const KIT_SAMPLES: Record<string, (now: number) => ViewNode[]> = {
       ],
     },
   ],
+  KitCellGrid: () => [
+    ui.grid(
+      Array.from({ length: 13 }, (_, k) => {
+        const i = k + 1;
+        const note = i <= 8 ? "看过" : i === 9 ? "看过 · 待写回" : i >= 12 ? "未放送" : "没看";
+        return { id: String(i), label: String(i), on: i <= 9, ...(i === 9 ? { tone: "warning" as const } : {}), ...(i >= 12 ? { dim: true } : {}), note: `第 ${i} 集 · ${note}`, action: ui.action("demo", i <= 9 ? "标成没看" : "标成看过", { args: { what: `第 ${i} 集` } }) };
+      }),
+      { title: "正片 13 集", note: "看过 9 · 1 集待写回" },
+    ),
+  ],
   KitDigest: () => [{ t: "digest", title: "自上次查看以来", items: [ui.cell("个检查点", "4"), ui.cell("次失败", "1", "danger")], note: "来自 2 个 Agent", action: ui.action("demo", "全部标为已看", { args: { what: "已看" } }) }],
 };
 

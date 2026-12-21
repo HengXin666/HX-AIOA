@@ -7,6 +7,7 @@ import { ApiFail, json, readJson } from "../http";
 import { dataAcctOf } from "../plugins/who";
 import { defineServerPlugin, type PluginRoute } from "../plugins/sdk/types";
 import { BgmClient, type OAuthApp } from "./client";
+import { BgmEpisodes } from "./episodes";
 import { PAGE_MAX, QUERY_MAX } from "./constants";
 import { BgmService } from "./service";
 import { BgmStore } from "./store";
@@ -43,12 +44,15 @@ export function oauthApp(env: Env): OAuthApp | null {
 export const bgmPlugin = defineServerPlugin({
   id: BGM_PLUGIN,
   manifest,
-  create: (ctx) =>
-    new BgmService(new BgmStore(ctx.sql, { link: ctx.table("link"), state: ctx.table("state"), cache: ctx.table("cache"), pending: ctx.table("pending"), want: ctx.table("want"), review: ctx.table("review") }), new BgmClient(ctx.fetch), {
+  create: (ctx) => {
+    const svc = new BgmService(new BgmStore(ctx.sql, { link: ctx.table("link"), state: ctx.table("state"), cache: ctx.table("cache"), pending: ctx.table("pending"), want: ctx.table("want"), review: ctx.table("review") }), new BgmClient(ctx.fetch), {
       secret: ctx.env.TOKEN_SECRET || ctx.env.AUTH_TOKEN,
       app: oauthApp(ctx.env),
       now: Date.now,
-    }),
+    });
+    svc.eps = new BgmEpisodes(ctx.sql, ctx.table("eps"), svc, Date.now);
+    return svc;
+  },
   routes: (): PluginRoute[] => [
     route(GET, PATH_BGM_STATUS, ROOM, (c) => json(svcOf(c).status(acct(c)))),
     route(POST, PATH_BGM_OAUTH_START, ROOM, (c) => json(svcOf(c).start(acct(c)))),
@@ -86,5 +90,5 @@ export const bgmPlugin = defineServerPlugin({
   views: {
     [BGM_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args) => actPage(svc, uid, call, args) },
   },
-  purge: (svc, uid) => svc.store.purge(uid),
+  purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0),
 });

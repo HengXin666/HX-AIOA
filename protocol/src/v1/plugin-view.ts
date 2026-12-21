@@ -111,14 +111,16 @@ export type ViewNode =
   | { t: "attention"; rows: ViewAttnRow[]; title?: string }
   | { t: "digest"; title: string; items: ViewCell[]; quiet?: string; note?: string; action?: ViewAction }
   // 1.4 (#909): 海报墙, 列数随宽度自适应 (窄屏 3 列); 形状见下面 1.4 一节
-  | { t: "posters"; items: ViewPoster[]; empty?: string };
+  | { t: "posters"; items: ViewPoster[]; empty?: string }
+  // 1.5 (#942): 格子 (集数, 章节, 签到日), 一格一个短标签; 形状见下面 1.5 一节
+  | { t: "grid"; items: ViewGridCell[]; title?: string; note?: string; empty?: string };
 /** 自动提交的表单里打字的字段停顿多久才提交; 两端同值 (安卓 PluginViewForm.kt 的 AUTO_DEBOUNCE_MS)。 */
 export const VIEW_AUTO_DEBOUNCE_MS = 400;
 /** 打字的字段: 自动提交时防抖, 别的字段 (选择, 开关, 数字) 改了立刻提交。 */
 export const VIEW_TYPED_FIELDS: readonly string[] = ["text", "textarea"];
 export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
 export type ViewNodeType = ViewNode["t"];
-export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters"];
+export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters", "grid"];
 
 // ---- 1.3 (#612): 一个干活的 Agent (或任何一条工作线) 一眼看全; 通用节点, 不点名哪个插件 ----
 // 状态词两端同一张表: 在做 (在跑或刚有操作) / 等待 (一阵没动) / 空闲 (很久没动) / 已结束 (计划做完)
@@ -169,6 +171,14 @@ export type ViewAttnRow = { id: string; who: string; what: string; text: string;
 export type ViewPosterProgress = { i: number; n?: number; label?: string };
 /** 一张海报: 2:3 封面 (https, 不给或取不到画占位, 不塌版), 标题 (两行截断), 次行 (评分, 放送日), 封面角标, 底部进度, dim 变淡 (如已搁置); action 给了整张可点。 */
 export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction };
+// ---- 1.5 (#942): 格子 (集数, 章节, 签到日通用); 通用节点, 不点名哪种媒体 ----
+/** 格子标签最多几个字 (一格放得下, 如 "12" "SP1" "第3话"); 两端同值。 */
+export const MAX_GRID_LABEL = 4;
+/**
+ * 一格: label 短标签; on 高亮 (如看过, 主色填满); tone 右上角色点 (如待写回 warning); dim 变淡 (如未放送);
+ * note 是读屏与悬停说明 (如 "第 3 集 · 看过"); action 给了可点 (写了 confirm 先确认)。
+ */
+export type ViewGridCell = { id: string; label: string; on?: boolean; tone?: ViewTone; dim?: boolean; note?: string; action?: ViewAction };
 /** data: 本插件的数据 (pdata) 变了就重取; everySec: 定时重取。 */
 export type ViewRefresh = { data?: boolean; everySec?: number };
 /** 1.2: 这个界面最重点的几个数字, 铃铛数据道的单行小看板读它 (#426); 不写就由客户端从 stats / list 里挑。 */
@@ -307,6 +317,12 @@ function poster(c: Ctx, at: string, v: unknown): void {
   if (v.action !== undefined) action(c, `${at}.action`, v.action);
 }
 
+function gridCell(c: Ctx, at: string, v: unknown): void {
+  if (!isObj(v) || typeof v.id !== "string" || !v.id || !text(v.id) || typeof v.label !== "string" || !v.label || [...v.label].length > MAX_GRID_LABEL) return fail(c, at, `格子要有 id 与 1 到 ${MAX_GRID_LABEL} 个字的 label`);
+  if (!(v.on === undefined || typeof v.on === "boolean") || !(v.dim === undefined || typeof v.dim === "boolean") || !tone(v.tone) || !text(v.note, true)) fail(c, at, "on / dim / tone / note 不合法");
+  if (v.action !== undefined) action(c, `${at}.action`, v.action);
+}
+
 function list(c: Ctx, at: string, v: unknown, each: (x: unknown, here: string) => void): void {
   if (!Array.isArray(v) || v.length > MAX_VIEW_LIST) return fail(c, at, `必须是数组 (最多 ${MAX_VIEW_LIST} 个)`);
   c.n += v.length;
@@ -398,6 +414,9 @@ function node(c: Ctx, at: string, n: unknown, depth: number): void {
     case "posters":
       if (!text(n.empty, true)) fail(c, at, "empty 太长");
       return list(c, `${at}.items`, n.items, (x, here) => poster(c, here, x));
+    case "grid":
+      if (!text(n.title, true) || !text(n.note, true) || !text(n.empty, true)) fail(c, at, "title / note / empty 太长");
+      return list(c, `${at}.items`, n.items, (x, here) => gridCell(c, here, x));
   }
 }
 

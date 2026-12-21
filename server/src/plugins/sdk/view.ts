@@ -3,7 +3,7 @@ import {
   type PluginView,
   type ViewAction,
   type ViewAttnRow,
-  type ViewPoster,
+  type ViewPoster, type ViewGridCell,
   type ViewBadge,
   type ViewCard,
   type ViewCell,
@@ -74,6 +74,8 @@ export const ui = {
   digest: (title: string, items: ViewCell[], opt: Opt<Pick<Node<"digest">, "quiet" | "note" | "action">> = {}): Node<"digest"> => ({ t: "digest", title, items, ...opt }),
   /** 1.4 (#909): 海报墙 (KitPoster), 列数随宽度自适应; 没有海报时写 empty 说清为什么空。 */
   posters: (items: ViewPoster[], empty?: string): Node<"posters"> => ({ t: "posters", items, ...(empty ? { empty } : {}) }),
+  /** 1.5 (#942): 格子 (KitCellGrid), 集数 / 章节 / 签到日; label 最多 4 个字, on 高亮, tone 色点, dim 变淡。 */
+  grid: (items: ViewGridCell[], opt: Opt<Pick<Node<"grid">, "title" | "note" | "empty">> = {}): Node<"grid"> => ({ t: "grid", items, ...opt }),
   /** 动作: call 回到本插件 views 的 act; icon 只用 UI_ICONS 里的名字。 */
   action: (call: string, label: string, opt: Opt<ViewAction> = {}): ViewAction => ({ call, label, ...opt }),
   /** 标签; live: 圆点跳动 (正在进行)。 */

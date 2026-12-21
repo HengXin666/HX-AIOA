@@ -92,7 +92,7 @@ export function collectionsOf(v: unknown): BgmPage<BgmCollection> {
 }
 
 /** 一集: id 是 bgm 的章节 id, done 是我标过看过。 */
-export type BgmEp = { id: number; sort: number; done: boolean };
+export type BgmEp = { id: number; sort: number; done: boolean; air?: string };
 
 /** 章节收藏回包: 只留正片, 按 sort 排好; 坏条目丢掉。 */
 export function episodesOf(v: unknown): BgmEp[] {
@@ -101,7 +101,8 @@ export function episodesOf(v: unknown): BgmEp[] {
       const e = obj(obj(x)?.episode);
       const id = num(e?.id);
       if (!e || id === undefined || (num(e.type) ?? 0) !== 0) return [];
-      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2 }];
+      const air = str(e.airdate);
+      return [{ id, sort: num(e.sort) ?? num(e.ep) ?? 0, done: num(obj(x)?.type) === 2, ...(air ? { air } : {}) }];
     })
     .sort((a, b) => a.sort - b.sort);
 }
