@@ -1,4 +1,5 @@
 import {
+  CLI_VERSION,
   CTX_DEFAULT_LIMIT,
   CTX_MAX_LIMIT,
   CTX_Q,
@@ -88,7 +89,7 @@ export function lastOf(store: EventStore, room: string): Envelope | undefined {
 export async function me(c: CtxReq): Promise<Response> {
   const g = c.grant;
   const workspaces = (await workspaceContext(c.core, { grant: g })).list.map(({ token: _t, ...w }) => w);
-  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: c.core.store.head(), ...(workspaces.length ? { workspaces } : {}) } satisfies CtxMe);
+  return json({ id: g.id, name: g.name, scope: g.scope, perms: g.perms, triggers: g.triggers, expires: g.expires, head: c.core.store.head(), ...(workspaces.length ? { workspaces } : {}), cli: CLI_VERSION } satisfies CtxMe);
 }
 
 export async function rooms(c: CtxReq): Promise<Response> {
