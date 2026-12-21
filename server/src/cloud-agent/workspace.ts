@@ -1,4 +1,4 @@
-import { CLOUD_AGENT_CODE, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_CODE, CLOUD_AGENT_GROUP_DEPTH_MAX, CLOUD_AGENT_ROOT_GROUPS, type CloudAgent, type CloudAgentAccount, type CloudAgentGroup, type CloudAgentGroupChange, type CloudAgentGroupPatch, type CloudAgentWorkspace } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 
 type Obj = Record<string, unknown>;
@@ -13,12 +13,61 @@ const conflict = (text: string) => new ApiFail(409, CLOUD_AGENT_CODE, text);
 
 function account(raw: Obj): CloudAgentAccount {
   const id = str(raw.id);
-  return { id, name: str(raw.displayName) || str(raw.handle) || id, handle: str(raw.handle), status: str(raw.status) || "offline" };
+  return { id, name: str(raw.displayName) || str(raw.handle) || id, handle: str(raw.handle), status: str(raw.status) || "offline", ...(str(raw.platform) ? { platform: str(raw.platform) } : {}) };
 }
 
 function group(raw: Obj): CloudAgentGroup {
-  return { id: str(raw.id), name: str(raw.name), ...(typeof raw.collapsed === "boolean" ? { collapsed: raw.collapsed } : {}) };
+  const order = num(raw.order);
+  return { id: str(raw.id), name: str(raw.name), ...(typeof raw.collapsed === "boolean" ? { collapsed: raw.collapsed } : {}), ...(str(raw.parentId) ? { parentId: str(raw.parentId) } : {}), ...(order !== undefined ? { order } : {}) };
 }
+
+/** 分组的远端写法: 只带有值的字段。 */
+export const groupBody = (g: CloudAgentGroup): CloudAgentGroup => ({ id: g.id, name: g.name, ...(g.collapsed !== undefined ? { collapsed: g.collapsed } : {}), ...(g.parentId ? { parentId: g.parentId } : {}), ...(g.order !== undefined ? { order: g.order } : {}) });
+
+const [AIOA, , IDLE] = CLOUD_AGENT_ROOT_GROUPS;
+const ROOT_IDS: ReadonlySet<string> = new Set(CLOUD_AGENT_ROOT_GROUPS.map((g) => g.id));
+// 扁平分组按名迁到哪个一级根下, 改成什么名; 新名也收, 远端没存下 parentId 时重读仍落在同一处
+const FLAT_MOVES: Record<string, { parentId: string; name: string }> = {
+  "[工作区]": { parentId: IDLE.id, name: "满额度" },
+  满额度: { parentId: IDLE.id, name: "满额度" },
+  AIOA: { parentId: AIOA.id, name: "待命" },
+  待命: { parentId: AIOA.id, name: "待命" },
+  额度0: { parentId: IDLE.id, name: "额度0" },
+};
+
+/** 扁平分组迁成树 (#906): 补三个一级根, 其余一级分组按名挂到根下 (认不出的归 "未使用"); 只改 parentId 与名, id 和成员不动; 已是树就原样返回。 */
+export function migrateGroups(groups: CloudAgentGroup[]): CloudAgentGroup[] {
+  const flat = groups.filter((g) => !g.parentId && !ROOT_IDS.has(g.id));
+  const roots = CLOUD_AGENT_ROOT_GROUPS.filter((r) => !groups.some((g) => g.id === r.id));
+  if (!flat.length && !roots.length) return groups;
+  const moved = groups.map((g) => {
+    if (g.parentId || ROOT_IDS.has(g.id)) return g;
+    const to = FLAT_MOVES[g.name] ?? { parentId: IDLE.id, name: g.name };
+    return { ...g, parentId: to.parentId, name: to.name };
+  });
+  return [...roots.map((r, i) => ({ id: r.id, name: r.name, order: i })), ...moved];
+}
+
+/** 树的规矩: 父分组存在, 不成环, 不超过三级, 同级不重名。 */
+function checkTree(groups: CloudAgentGroup[]): void {
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  for (const g of groups) {
+    let depth = 1;
+    for (let p = g.parentId; p; p = byId.get(p)?.parentId) {
+      if (p === g.id) throw conflict(`分组 ${g.name} 不能移到自己或自己的子分组下`);
+      if (!byId.has(p)) throw conflict(`分组 ${g.name} 的上级分组 ${p} 不存在`);
+      if (++depth > CLOUD_AGENT_GROUP_DEPTH_MAX) throw conflict(`分组最多 ${CLOUD_AGENT_GROUP_DEPTH_MAX} 级`);
+    }
+  }
+  const seen = new Set<string>();
+  for (const g of groups) {
+    const key = `${g.parentId ?? ""}/${g.name}`;
+    if (seen.has(key)) throw conflict(`同一级下已有分组 ${g.name}`);
+    seen.add(key);
+  }
+}
+
+const parents = (groups: CloudAgentGroup[]): Set<string> => new Set(groups.flatMap((g) => (g.parentId ? [g.parentId] : [])));
 
 function agent(raw: Obj): CloudAgent {
   return {
@@ -41,7 +90,7 @@ function agent(raw: Obj): CloudAgent {
 export function normalizeWorkspace(raw: unknown): CloudAgentWorkspace {
   const root = obj(obj(raw).workspace ?? raw);
   return {
-    groups: rows(root.groups).map(group).filter((g) => g.id && g.name),
+    groups: migrateGroups(rows(root.groups).map(group).filter((g) => g.id && g.name)),
     agents: rows(root.bots).map(agent).filter((a) => a.id),
     accounts: Object.values(obj(root.accounts)).map((a) => account(obj(a))),
     ...(num(root.updatedAtMs) !== undefined ? { updatedAt: num(root.updatedAtMs) } : {}),
@@ -51,9 +100,10 @@ export function normalizeWorkspace(raw: unknown): CloudAgentWorkspace {
 export const findAgent = (ws: CloudAgentWorkspace, id: string): CloudAgent | undefined => ws.agents.find((a) => a.id === id);
 const handleOf = (ws: CloudAgentWorkspace, a: CloudAgent): string => ws.accounts.find((x) => x.id === a.accountId)?.handle ?? "";
 
-/** 把改动叠到快照上, 先校验: 分组 id 存在, 不留空引用, 被改的 Agent 有可匹配的账号。 */
+/** 把改动叠到快照上, 先校验: 分组树合法, 分组 id 存在, 不留空引用, 不新添挂在非叶子分组上的 Agent, 被改的 Agent 有可匹配的账号。 */
 export function applyPatch(current: CloudAgentWorkspace, patch: CloudAgentGroupPatch): CloudAgentWorkspace {
-  const groups = patch.groups ?? current.groups;
+  const groups = patch.groups ? migrateGroups(patch.groups) : current.groups;
+  if (patch.groups) checkTree(groups);
   const ids = new Set(groups.map((g) => g.id));
   const changes = new Map((patch.agents ?? []).map((a) => [a.id, a]));
   for (const id of changes.keys()) {
@@ -69,12 +119,17 @@ export function applyPatch(current: CloudAgentWorkspace, patch: CloudAgentGroupP
   const had = new Set(current.groups.map((g) => g.id));
   const orphan = agents.find((a) => !ids.has(a.groupId) && (changes.has(a.id) || had.has(a.groupId)));
   if (orphan) throw conflict(`Agent ${orphan.id} 所在的分组 ${orphan.groupId} 不存在`);
+  // Agent 只挂叶子分组; 远端本来就挂在非叶子上的不挡别的改动
+  const was = parents(current.groups);
+  const now = parents(groups);
+  const inner = agents.find((a) => now.has(a.groupId) && (changes.has(a.id) || !was.has(a.groupId)));
+  if (inner) throw conflict(`Agent ${inner.name} 只能放在最下一级分组里`);
   return { ...current, groups, agents };
 }
 
 /** 远端元数据接口要整组分组与全部 Agent: 按叠好的快照重建, 原有的 collapsed 与 pinned 原样带上。 */
 export function metaBody(next: CloudAgentWorkspace): MetaBody {
-  const groups = next.groups.map((g) => ({ id: g.id, name: g.name, ...(g.collapsed !== undefined ? { collapsed: g.collapsed } : {}) }));
+  const groups = next.groups.map(groupBody);
   // 没有账号 handle 的 Agent 远端匹配不到, 不提交 (applyPatch 已保证被改的那几个都有)
   const bots = next.agents.flatMap((a) => {
     const handle = handleOf(next, a);
@@ -83,21 +138,27 @@ export function metaBody(next: CloudAgentWorkspace): MetaBody {
   return { groups, bots, removeEmptyGroups: false };
 }
 
-export function addGroupPatch(current: CloudAgentWorkspace, id: string, name: string): CloudAgentGroupPatch {
-  if (current.groups.some((g) => g.name === name)) throw conflict("分组名已存在");
-  return { groups: [...current.groups, { id, name }] };
+export function addGroupPatch(current: CloudAgentWorkspace, id: string, name: string, parentId?: string): CloudAgentGroupPatch {
+  if (current.groups.some((g) => g.name === name && (g.parentId ?? "") === (parentId ?? ""))) throw conflict("分组名已存在");
+  return { groups: [...current.groups, { id, name, ...(parentId ? { parentId } : {}) }] };
 }
 
-/** 单个分组改名与 / 或折叠 (折叠状态跨设备同步, 原样写回云端)。 */
+/** 单个分组改名, 折叠 (跨设备同步), 移动与排序; 一级根不能移动, 防环与同级重名由 applyPatch 统一校验。 */
 export function renameGroupPatch(current: CloudAgentWorkspace, id: string, change: CloudAgentGroupChange): CloudAgentGroupPatch {
   if (!current.groups.some((g) => g.id === id)) throw new ApiFail(404, "not_found", "分组不存在");
-  const { name, collapsed } = change;
-  if (name && current.groups.some((g) => g.id !== id && g.name === name)) throw conflict("分组名已存在");
-  return { groups: current.groups.map((g) => (g.id === id ? { ...g, ...(name ? { name } : {}), ...(collapsed !== undefined ? { collapsed } : {}) } : g)) };
+  const { name, collapsed, parentId, order } = change;
+  if (parentId !== undefined && ROOT_IDS.has(id)) throw conflict("一级分组不能移动");
+  const edit = (g: CloudAgentGroup): CloudAgentGroup => {
+    const parent = parentId === undefined ? g.parentId : parentId ?? undefined;
+    return groupBody({ ...g, ...(name ? { name } : {}), ...(collapsed !== undefined ? { collapsed } : {}), parentId: parent, ...(order !== undefined ? { order } : {}) });
+  };
+  return { groups: current.groups.map((g) => (g.id === id ? edit(g) : g)) };
 }
 
 export function removeGroupPatch(current: CloudAgentWorkspace, id: string): CloudAgentGroupPatch {
   if (!current.groups.some((g) => g.id === id)) throw new ApiFail(404, "not_found", "分组不存在");
+  if (ROOT_IDS.has(id)) throw conflict("一级分组不能删除");
+  if (current.groups.some((g) => g.parentId === id)) throw conflict("分组下还有子分组, 不能删除");
   if (current.agents.some((a) => a.groupId === id)) throw conflict("分组里还有 Agent, 不能删除");
   if (current.groups.length <= 1) throw conflict("至少保留一个分组");
   return { groups: current.groups.filter((g) => g.id !== id) };

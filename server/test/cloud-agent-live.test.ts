@@ -116,7 +116,7 @@ test("分组: 单个 PATCH 收 collapsed, 走 mutate 写回云端; name 与 coll
   cloud.calls.length = 0;
   await s.renameGroup(id, "g1", { collapsed: true });
   assert.deepEqual(cloud.calls, ["GET /workspace", "POST /workspace/metadata"]);
-  assert.deepEqual(cloud.ws.groups[0], { id: "g1", name: "工作", collapsed: true });
+  assert.deepEqual(cloud.ws.groups.find((x: { id: string }) => x.id === "g1"), { id: "g1", name: "工作", collapsed: true, parentId: "g_root_idle" });
 });
 
 test("停止: 云端停了把这个会话还在跑的发送标中断; 老云端 404 回 unsupported 且不动发送", async () => {

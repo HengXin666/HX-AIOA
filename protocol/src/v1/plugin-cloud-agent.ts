@@ -73,8 +73,17 @@ export type CloudAgentNotify = {
   lastStatus?: string;
 };
 
-export type CloudAgentAccount = { id: string; name: string; handle: string; status: string };
-export type CloudAgentGroup = { id: string; name: string; collapsed?: boolean };
+// platform: 网关给的平台 (如 hark), 原样透传, 没给就没有 (#906)
+export type CloudAgentAccount = { id: string; name: string; handle: string; status: string; platform?: string };
+// 分组是树 (#906): parentId 空为一级; order 是同级排序 (小的在前); Agent 只挂叶子分组
+export type CloudAgentGroup = { id: string; name: string; collapsed?: boolean; parentId?: string; order?: number };
+// 一级分组按使用归属分三类, id 固定, 迁移与调度都按它找
+export const CLOUD_AGENT_ROOT_GROUPS = [
+  { id: "g_root_aioa", name: "AIOA使用中" },
+  { id: "g_root_local", name: "本地使用中" },
+  { id: "g_root_idle", name: "未使用" },
+] as const;
+export const CLOUD_AGENT_GROUP_DEPTH_MAX = 3;
 export type CloudAgent = {
   id: string;
   name: string;
@@ -349,9 +358,10 @@ export function parseCloudAgentWorkspacePatch(raw: unknown): CloudAgentGroupPatc
   if (agents !== undefined && (!Array.isArray(agents) || agents.length > LIST_MAX)) return `agents 是数组且最多 ${LIST_MAX} 项`;
   const out: CloudAgentGroupPatch = {};
   if (Array.isArray(groups)) {
-    out.groups = groups.map((g) => (isObj(g) ? { id: text(g.id), name: text(g.name), ...(typeof g.collapsed === "boolean" ? { collapsed: g.collapsed } : {}) } : { id: "", name: "" }));
+    out.groups = groups.map((g) => (isObj(g) ? { id: text(g.id), name: text(g.name), ...(typeof g.collapsed === "boolean" ? { collapsed: g.collapsed } : {}), ...(g.parentId !== undefined && g.parentId !== null ? { parentId: text(g.parentId) } : {}), ...(isOrder(g.order) ? { order: g.order } : {}) } : { id: "", name: "" }));
     if (!out.groups.length) return "至少保留一个分组";
     if (out.groups.some((g) => !g.id || g.id.length > MAX_ID_LENGTH || !g.name || g.name.length > LABEL_MAX)) return "groups 里的 id / name 不合法";
+    if (out.groups.some((g) => g.parentId !== undefined && !isCloudAgentRef(g.parentId))) return "groups 里的 parentId 不合法";
   }
   if (Array.isArray(agents)) {
     const list: NonNullable<CloudAgentGroupPatch["agents"]> = [];
@@ -367,11 +377,21 @@ export function parseCloudAgentWorkspacePatch(raw: unknown): CloudAgentGroupPatc
   return out;
 }
 
-export type CloudAgentGroupChange = { name?: string; collapsed?: boolean };
-/** 单个分组: 改名 (name) 与折叠 (collapsed, 跨设备同步) 至少一项; 新建分组时调用方自己要求 name。 */
+// parentId: 移到哪个分组下, null 移到一级; order: 同级排序
+export type CloudAgentGroupChange = { name?: string; collapsed?: boolean; parentId?: string | null; order?: number };
+const isOrder = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && Math.abs(v) <= 1_000_000;
+/** 单个分组: 改名, 折叠 (跨设备同步), 移动 (parentId) 与排序 (order) 至少一项; 新建分组时调用方自己要求 name。 */
 export function parseCloudAgentGroup(raw: unknown): CloudAgentGroupChange | string {
   if (!isObj(raw)) return NEED_OBJ;
   const out: CloudAgentGroupChange = {};
+  if (raw.parentId !== undefined) {
+    if (raw.parentId !== null && !isCloudAgentRef(raw.parentId)) return "parentId 不合法";
+    out.parentId = raw.parentId;
+  }
+  if (raw.order !== undefined) {
+    if (!isOrder(raw.order)) return "order 必须是整数";
+    out.order = raw.order;
+  }
   if (raw.name !== undefined) {
     const name = text(raw.name);
     if (!name || name.length > LABEL_MAX) return BAD_LABEL;
@@ -381,7 +401,7 @@ export function parseCloudAgentGroup(raw: unknown): CloudAgentGroupChange | stri
     if (typeof raw.collapsed !== "boolean") return "collapsed 必须是布尔值";
     out.collapsed = raw.collapsed;
   }
-  if (out.name === undefined && out.collapsed === undefined) return BAD_LABEL;
+  if (out.name === undefined && out.collapsed === undefined && out.parentId === undefined && out.order === undefined) return BAD_LABEL;
   return out;
 }
 

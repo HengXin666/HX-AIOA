@@ -260,9 +260,9 @@ export const cloudAgentRoutes = (_ctx: PluginContext): Route[] => [
   r(GET, PATH_CLOUD_AGENT_GROUPS, async (c) => json({ groups: (await svcOf(c).workspace(gw(c))).groups })),
   r(POST, PATH_CLOUD_AGENT_GROUPS, async (c) => {
     const id = gw(c);
-    const { name } = await body(c, parseCloudAgentGroup);
+    const { name, parentId } = await body(c, parseCloudAgentGroup);
     if (!name) throw bad("新建分组要给 name");
-    return json(await svcOf(c).addGroup(id, name));
+    return json(await svcOf(c).addGroup(id, name, parentId ?? undefined));
   }),
   r(PATCH, PATH_CLOUD_AGENT_GROUP, async (c) => {
     const id = gw(c);
