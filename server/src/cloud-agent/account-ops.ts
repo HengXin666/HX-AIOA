@@ -1,6 +1,7 @@
 import type { CloudAccount, CloudAccountList, CloudAccountQuota, CloudAgentAgentPatch, CloudAgentProject, CloudAgentStopped, CloudProxy, CloudProxyRotated } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
 import { accountMetaBody, normalizeAccounts, normalizeProxy } from "./accounts";
+import { retryStale, withBase } from "./meta-rev";
 import { normalizeQuotaAccount } from "./quota";
 import { withRotate } from "./rotate";
 import type { CloudAgentService } from "./service";
@@ -19,8 +20,13 @@ export async function listAccounts(svc: CloudAgentService, id: string): Promise<
 }
 
 export async function patchAccount(svc: CloudAgentService, id: string, accountId: string, change: CloudAgentAgentPatch): Promise<CloudAccount> {
-  const list = await listAccounts(svc, id);
-  await svc.call(id, "POST", "/workspace/metadata", accountMetaBody(list, accountId, change));
+  // 带基线 rev 写, 落后重读重放一次 (#975)
+  const list = await retryStale(async () => {
+    const [raw, ws] = await Promise.all([svc.call(id, "GET", "/accounts"), svc.workspace(id)]);
+    const fresh = normalizeAccounts(raw, ws);
+    await svc.call(id, "POST", "/workspace/metadata", withBase(accountMetaBody(fresh, accountId, change), ws.rev));
+    return fresh;
+  });
   const before = list.accounts.find((a) => a.id === accountId)!;
   return { ...before, ...(change.name ? { name: change.name } : {}), ...(change.groupId ? { groupId: change.groupId } : {}), ...(change.pinned !== undefined ? { pinned: change.pinned } : {}) };
 }

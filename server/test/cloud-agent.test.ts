@@ -169,7 +169,9 @@ test("接入: 验证令牌, 加密落进 ctx.table 的表; 列表默认不打远
 test("工作区: 去掉平台字段, 带 pinned; 改分组 / Agent 只打两次远端, 保留 collapsed 与 pinned", async () => {
   const { cloud, s, id } = await setup();
   const ws = await s.workspace(id);
-  assert.ok(!JSON.stringify(ws).includes("vendor-x"));
+  // Agent 不带平台字段; 账号的平台取 BotArk 的 platformId (#948, 小写)
+  assert.ok(!JSON.stringify(ws.agents).includes("vendor-x"));
+  assert.equal(ws.accounts.find((a) => a.id === "a1")?.platform, "vendor-x");
   assert.equal(ws.agents[0]?.pinned, true);
   assert.equal(ws.agents[0]?.status, "busy");
   cloud.calls.length = 0;

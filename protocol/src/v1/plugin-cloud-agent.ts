@@ -113,6 +113,8 @@ export type CloudAgentWorkspace = {
   agents: CloudAgent[];
   accounts: CloudAgentAccount[];
   updatedAt?: number;
+  /** 远端分组树版本 (BotArk groupsRev, #975); 老版本没有 */
+  rev?: number;
 };
 
 // 消息先归一成块, 客户端按块渲染; html 只在有工具调用 / 状态 / 错误时提供

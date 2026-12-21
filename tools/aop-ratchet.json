@@ -442,6 +442,7 @@
     "client/web/src/ui/shell/topic-tree.ts": "ui.chat.topic.agents",
     "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TopicAgents.kt": "ui.chat.topic.agents",
     "server/src/cloud-agent/rotate.ts": "cloud-agent.forbidden.retry",
+    "server/src/cloud-agent/meta-rev.ts": "写死: 写分组树的乐观并发传输细节 (带 baseRev, 远端 stale_rev 时同一改动重放一次), 纯函数与重试包装, 不新增行为, 写路径仍经 ctx.dispatch.place / ctx.dispatch.unplace (#975)",
     "server/src/ctx/dispatch.ts": "ctx.dispatch.send",
     "server/src/ctx/register.ts": "agent.register.allow",
     "cli/src/ctx-handoff.mjs": "agent.handoff.save",
