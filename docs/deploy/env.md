@@ -68,7 +68,7 @@
 | `GH_CLIENT_SECRET` | `AIOA_GH_CLIENT_SECRET` (secret) | `hengxin666.gh` GitHub 授权 | 插件, 和上一项一起配 | OAuth App 的 Client secret, 令牌 8 小时到期后自动续期要它。GitHub 2026-08 起新建 OAuth App 默认令牌 8 小时过期, 设置页显示没开也照样过期; 实测不带 secret 续不出能用的令牌。只配 ID 不配它, 部署检查报错, 设备码入口也不开 |
 | `BGM_CLIENT_ID` | `AIOA_BGM_CLIENT_ID` (variable) | `hengxin666.bgm` 番剧记录 | 插件, 和下两项一起配 | bgm.tv 开发者应用的 App ID, 跳转授权要用。缺了只能粘贴个人令牌 (PAT) |
 | `BGM_CLIENT_SECRET` | `AIOA_BGM_CLIENT_SECRET` (secret) | `hengxin666.bgm` 番剧记录 | 插件, 和上下两项一起配 | bgm.tv 应用的 App Secret, 换令牌与续期用, 只在服务端 |
-| `BGM_REDIRECT_URI` | `AIOA_BGM_REDIRECT_URI` (variable) | `hengxin666.bgm` 番剧记录 | 插件, 和上两项一起配 | bgm 应用登记的回调地址, 指向客户端回调页; 服务端只用这个, 不收客户端传的 |
+| `BGM_REDIRECT_URI` | `AIOA_BGM_REDIRECT_URI` (variable) | `hengxin666.bgm` 番剧记录 | 插件, 和上两项一起配 | bgm 应用登记的回调地址, 填 Web 根地址加 `?bgm=callback` (如 `https://aioa.example/?bgm=callback`, 见 docs/api/bgm.md 授权回调页); 服务端只用这个, 不收客户端传的 |
 
 本地挂载私有源用 shell 环境变量 `AIOA_PRIVATE_PLUGINS` (私有源仓库目录, 逗号分隔, 相对仓库根; 不设就扫 `private/` 下的每个目录), 只给 `pnpm run gen:private` 用, 不进 Worker。私有源里的服务端插件需要的变量写在私有源自己的 README。
 

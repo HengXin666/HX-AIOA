@@ -22,10 +22,14 @@ import { useLoc } from "./router";
 import { PluginExtHost } from "../ui/PluginExtHost";
 import { ShareSheetHost } from "../ui/share/ShareSheet";
 import { KitImagePicker } from "../ui/kit/image-picker";
+import { callbackOf } from "../ui/bgm/oauth-model";
 
 // 手机浏览器只开放终端页 (#126) 与 Docker 页 (#206): 其余页面仍给 App 下载页
 const TermPage = lazy(() => import("../ui/term/TermPage"));
 const DockerPage = lazy(() => import("../ui/docker/DockerPage"));
+// bgm 授权回调 (#931): 地址带 ?bgm=callback 时整页是回调页, 手机宽度也给 (先深链回 App)
+const BgmOAuthCallback = lazy(() => import("../ui/bgm/OAuthCallback").then((m) => ({ default: m.BgmOAuthCallback })));
+const BGM_CB = callbackOf(location.search);
 
 export function App() {
   const user = useUser();
@@ -59,15 +63,24 @@ export function App() {
     };
   }, [user, narrow]);
 
-  // 手机宽度: 不登录也不连接, 直接给 App 下载页
-  if (narrow && !termOnly) return <AppGate />;
-  if (booting) {
+  const spin = (
+    <div className="flex h-full items-center justify-center bg-background">
+      <Spin mode="fixed" />
+    </div>
+  );
+  // 手机交给 App 不用登录; 浏览器里完成要登录态, 宽屏没登录先登录, 登录后接着交
+  if (BGM_CB) {
+    if (booting) return spin;
     return (
-      <div className="flex h-full items-center justify-center bg-background">
-        <Spin mode="fixed" />
-      </div>
+      <Suspense fallback={spin}>
+        {!narrow && !user ? <Login /> : <BgmOAuthCallback cb={BGM_CB} phone={narrow} />}
+        <KitToaster />
+      </Suspense>
     );
   }
+  // 手机宽度: 不登录也不连接, 直接给 App 下载页
+  if (narrow && !termOnly) return <AppGate />;
+  if (booting) return spin;
   return (
     <KitImagePicker>
       {!user ? (

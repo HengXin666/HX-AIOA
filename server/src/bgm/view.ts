@@ -86,7 +86,7 @@ export async function renderPage(svc: BgmService, uid: string, now = Date.now(),
   return ui.view([...search, ...mine, ...cal, ...(st.linked ? [account(st)] : [])]);
 }
 
-/** 授权跳转后 bgm 回到回调页, 地址里带 code 与 state; 回调页还没做时由用户粘贴回来。 */
+/** 授权跳转后 bgm 回到回调页 (#931 自动完成), 地址里带 code 与 state; 回调页没接上时由用户粘贴回来。 */
 export function codeOf(back: string): { code: string; state: string } | null {
   try {
     const u = new URL(back.trim());
@@ -101,7 +101,11 @@ export function codeOf(back: string): { code: string; state: string } | null {
 
 function authorize(url: string): PluginView {
   const back = ui.form("back", [{ name: "back", label: "授权后跳回的地址", type: "text", placeholder: "粘贴浏览器地址栏里的整段地址" }], [ui.action(CALL.back, "完成连接", { tone: "primary" })]);
-  return ui.view([ui.section("去 bgm.tv 授权", [ui.text("打开下面的链接同意授权, 10 分钟内有效。", { tone: "muted", size: "s" }), ui.link("打开 bgm.tv 授权页", url), back])]);
+  // 回调页 (#931) 会自动完成连接; 粘贴跳回地址收进折叠段, 回调页打不开时兜底
+  return ui.view([
+    ui.section("去 bgm.tv 授权", [ui.text("打开下面的链接同意授权, 10 分钟内有效。同意后会自动回到 AIOA 完成连接。", { tone: "muted", size: "s" }), ui.link("打开 bgm.tv 授权页", url)]),
+    ui.section("没有自动回来", [back], { fold: true, summary: "粘贴跳回的地址完成连接" }),
+  ]);
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
