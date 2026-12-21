@@ -18,7 +18,7 @@ const ACCOUNTS = [
     email: "hengxin@example.com",
     name: "主力号",
     status: "online",
-    groupId: "g1",
+    groupId: "g_dispatch",
     pinned: true,
     lastActivityAt: NOW - 2 * MIN,
     botId: "bot1",
@@ -26,8 +26,9 @@ const ACCOUNTS = [
     busy: true,
     activity: "正在思考: 拆分侧栏组件",
   },
-  { id: "acc_2", email: "writer@example.com", name: "写作", status: "online", groupId: "g1", lastActivityAt: NOW - 50 * MIN, botId: "bot2", sessionTitle: "周报", avatarColor: "violet" },
-  { id: "acc_3", email: "lab@example.com", name: "lab@example.com", status: "offline", groupId: "ungrouped" },
+  { id: "acc_2", email: "writer@example.com", name: "写作", status: "online", groupId: "g_wait", lastActivityAt: NOW - 50 * MIN, botId: "bot2", sessionTitle: "周报", avatarColor: "violet" },
+  { id: "acc_3", email: "lab@example.com", name: "lab@example.com", status: "offline", groupId: "g_zero" },
+  { id: "acc_4", email: "spare@example.com", name: "备用号", status: "online", groupId: "g_full", platform: "hark" },
 ];
 const QUOTA: Record<string, unknown> = {
   acc_1: {
@@ -129,10 +130,17 @@ function route(path: string, method: string, body?: unknown): unknown {
   if (p.endsWith("/notify") && method === "POST") return { enabled: (NOTIFY.on = !NOTIFY.on), id: "wh_1" };
   if (p.endsWith("/accounts"))
     return {
+      // #906 三级分组树: 一级三类使用归属, 二级平台, 三级用途 / 状态
       groups: [
-        { id: "g1", name: "工作" },
-        { id: "g2", name: "备用" },
-        { id: "ungrouped", name: "未分组" },
+        { id: "g_root_aioa", name: "AIOA使用中", order: 0 },
+        { id: "g_root_local", name: "本地使用中", order: 1 },
+        { id: "g_root_idle", name: "未使用", order: 2 },
+        { id: "g_hark", name: "Hark", parentId: "g_root_aioa" },
+        { id: "g_dispatch", name: "调度中", parentId: "g_hark" },
+        { id: "g_wait", name: "待命", parentId: "g_root_aioa" },
+        { id: "g_full", name: "满额度", parentId: "g_root_idle" },
+        { id: "g_zero", name: "额度0", parentId: "g_root_idle" },
+        { id: "ungrouped", name: "未分组", parentId: "g_root_idle" },
       ],
       accounts: ACCOUNTS,
     };

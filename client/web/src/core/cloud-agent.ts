@@ -51,6 +51,8 @@ import {
   cloudQuotaOf,
   CLOUD_AGENT_UNGROUPED,
   CLOUD_AGENT_UNGROUPED_NAME,
+  CLOUD_AGENT_GROUP_DEPTH_MAX,
+  CLOUD_AGENT_ROOT_GROUPS,
 } from "@hx-aioa/protocol";
 import { api, fill } from "./auth";
 
@@ -82,7 +84,9 @@ export const gatewaysOf = (raw: unknown): CloudAgentGateway[] =>
 
 export function accountListOf(raw: unknown): CloudAccountList {
   const r = rec(raw) ? raw : {};
-  const groups = arr(r.groups).filter(hasId).map((g) => ({ id: g.id as string, name: txt(g.name), ...(g.collapsed === true ? { collapsed: true } : {}) }));
+  const groups: CloudAgentGroup[] = arr(r.groups)
+    .filter(hasId)
+    .map((g) => ({ id: g.id as string, name: txt(g.name), ...(g.collapsed === true ? { collapsed: true } : {}), ...(txt(g.parentId) ? { parentId: txt(g.parentId) } : {}), ...(numOf(g.order) !== undefined ? { order: numOf(g.order) } : {}) }));
   const accounts = arr(r.accounts)
     .filter(hasId)
     .map((a) => ({
@@ -195,13 +199,15 @@ export const caWatch = (id: string, accountId: string, projectId?: string) =>
   api<{ watching: boolean; projectId?: string }>(fill(PATH_CLOUD_AGENT_ACCOUNT_WATCH, id, accountId), json("POST", projectId ? { projectId } : {}));
 export const caNewProject = (id: string, accountId: string, title?: string) => api<CloudAgentProject>(fill(PATH_CLOUD_AGENT_ACCOUNT_PROJECTS, id, accountId), json("POST", title ? { title } : {}));
 export const caRuns = async (id: string): Promise<CloudRun[]> => runsOf(await api<unknown>(fill(PATH_CLOUD_AGENT_RUNS, id)));
-export const caAddGroup = (id: string, name: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name }));
-/** 新建分组, 给了账号就把它移进去 (#741, 从账号菜单新建时) */
-export const caAddGroupWith = async (id: string, name: string, accountId?: string): Promise<CloudAgentGroup> => {
-  const g = await caAddGroup(id, name);
+export const caAddGroup = (id: string, name: string, parentId?: string) => api<CloudAgentGroup>(fill(PATH_CLOUD_AGENT_GROUPS, id), json("POST", { name, ...(parentId ? { parentId } : {}) }));
+/** 新建分组 (可指定上级, #906), 给了账号就把它移进去 (#741, 从账号菜单新建时) */
+export const caAddGroupWith = async (id: string, name: string, accountId?: string, parentId?: string): Promise<CloudAgentGroup> => {
+  const g = await caAddGroup(id, name, parentId);
   if (accountId) await caPatchAccount(id, accountId, { groupId: g.id });
   return g;
 };
+// 移动分组 (#906): parentId 为 null 移到一级 (服务端防环, 限三级)
+export const caMoveGroup = (id: string, groupId: string, parentId: string | null) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { parentId }));
 export const caRenameGroup = (id: string, groupId: string, name: string) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { name }));
 // 分组折叠跨设备同步 ("未分组" 服务端只回 ok, 不写回云端)
 export const caCollapseGroup = (id: string, groupId: string, collapsed: boolean) => api(fill(PATH_CLOUD_AGENT_GROUP, id, groupId), json("PATCH", { collapsed }));
@@ -213,3 +219,50 @@ export const caChatPage = (t: ChatTarget, limit: number, before?: string) =>
   api<CloudMessagePage>(fill(PATH_CLOUD_AGENT_PROJECT_MESSAGES, t.gateway, t.accountId, t.projectId) + query({ limit, [QUERY_CLOUD_AGENT_BEFORE]: before }));
 export const caChatMessages = (t: ChatTarget, limit?: number) => caMessages({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, limit);
 export const caChatSend = (t: ChatTarget, text: string) => caSend({ gateway: t.gateway, agentId: "", accountId: t.accountId, projectId: t.projectId }, text);
+
+// 分组树 (#906), 与 CLI ctx agents 同口径: 一级是三类使用归属, 同级按 order 再按原顺序, Agent 只挂叶子
+const ROOT_IDS: ReadonlySet<string> = new Set(CLOUD_AGENT_ROOT_GROUPS.map((g) => g.id));
+export const isRootGroup = (g: CloudAgentGroup): boolean => ROOT_IDS.has(g.id);
+export const isGroupTree = (groups: readonly CloudAgentGroup[]): boolean => groups.some((g) => g.parentId);
+export const UNUSED_ROOT = CLOUD_AGENT_ROOT_GROUPS[2].id;
+export const GROUP_DEPTH_MAX = CLOUD_AGENT_GROUP_DEPTH_MAX;
+
+/** 这个上级下面的分组 (pid 空是一级; 上级不存在的也当一级) */
+export function groupKids(groups: readonly CloudAgentGroup[], pid?: string): CloudAgentGroup[] {
+  const ids = new Set(groups.map((g) => g.id));
+  const up = (g: CloudAgentGroup) => (g.parentId && ids.has(g.parentId) ? g.parentId : undefined);
+  return groups
+    .map((g, i) => [g, i] as const)
+    .filter(([g]) => up(g) === pid)
+    .sort(([a, i], [b, j]) => (a.order ?? 0) - (b.order ?? 0) || i - j)
+    .map(([g]) => g);
+}
+
+/** 从一级到它的分组链 (断链或成环时停住) */
+export function groupChain(groups: readonly CloudAgentGroup[], id: string): CloudAgentGroup[] {
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const out: CloudAgentGroup[] = [];
+  for (let g = byId.get(id); g && !out.includes(g); g = g.parentId ? byId.get(g.parentId) : undefined) out.unshift(g);
+  return out;
+}
+
+export const groupPathName = (groups: readonly CloudAgentGroup[], id: string): string => groupChain(groups, id).map((g) => g.name).join("/");
+
+/** 它和所有子孙分组的 id */
+export function groupSubtree(groups: readonly CloudAgentGroup[], id: string): Set<string> {
+  const out = new Set([id]);
+  for (const g of groupKids(groups, id)) for (const x of groupSubtree(groups, g.id)) out.add(x);
+  return out;
+}
+
+/** 能直接放 Agent 的分组: 不是一级根 (树形时), 也没有子分组 */
+export const leafGroups = (groups: readonly CloudAgentGroup[]): CloudAgentGroup[] =>
+  groups.filter((g) => !(isGroupTree(groups) && isRootGroup(g)) && !groups.some((c) => c.parentId === g.id));
+
+/** 分组 g 能移到哪些上级下面: 不成环, 上级没有直属账号, 移过去不超过三级 */
+export function moveTargets(groups: readonly CloudAgentGroup[], accounts: readonly CloudAccount[], g: CloudAgentGroup): CloudAgentGroup[] {
+  const own = groupSubtree(groups, g.id);
+  const height = (id: string): number => 1 + Math.max(0, ...groupKids(groups, id).map((c) => height(c.id)));
+  const h = height(g.id);
+  return groups.filter((t) => !own.has(t.id) && t.id !== CLOUD_AGENT_UNGROUPED && !accounts.some((a) => a.groupId === t.id) && groupChain(groups, t.id).length + h <= GROUP_DEPTH_MAX);
+}
