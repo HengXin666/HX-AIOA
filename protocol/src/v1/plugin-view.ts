@@ -97,6 +97,7 @@ export type ViewNode =
   | { t: "image"; url: string; alt?: string; height?: number }
   | { t: "link"; label: string; url: string }
   | { t: "actions"; items: ViewAction[] }
+  // auto: 改一个字段就用第一个动作提交; 打字的字段 (text, textarea) 停顿 VIEW_AUTO_DEBOUNCE_MS 才提交 (#932 搜索框)
   | { t: "form"; id: string; fields: ViewField[]; actions: ViewAction[]; auto?: boolean }
   | { t: "banner"; text: string; tone: ViewTone; title?: string; action?: ViewAction }
   | { t: "empty"; text: string; tone?: ViewTone }
@@ -111,6 +112,10 @@ export type ViewNode =
   | { t: "digest"; title: string; items: ViewCell[]; quiet?: string; note?: string; action?: ViewAction }
   // 1.4 (#909): 海报墙, 列数随宽度自适应 (窄屏 3 列); 形状见下面 1.4 一节
   | { t: "posters"; items: ViewPoster[]; empty?: string };
+/** 自动提交的表单里打字的字段停顿多久才提交; 两端同值 (安卓 PluginViewForm.kt 的 AUTO_DEBOUNCE_MS)。 */
+export const VIEW_AUTO_DEBOUNCE_MS = 400;
+/** 打字的字段: 自动提交时防抖, 别的字段 (选择, 开关, 数字) 改了立刻提交。 */
+export const VIEW_TYPED_FIELDS: readonly string[] = ["text", "textarea"];
 export type ViewTab = { id: string; title: string; badge?: string; nodes: ViewNode[] };
 export type ViewNodeType = ViewNode["t"];
 export const VIEW_NODE_TYPES: readonly ViewNodeType[] = ["section", "text", "stats", "kv", "list", "tree", "progress", "table", "image", "link", "actions", "form", "banner", "empty", "tabs", "cards", "group", "rail", "chips", "attention", "digest", "posters"];

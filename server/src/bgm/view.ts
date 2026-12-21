@@ -4,16 +4,15 @@ import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { PAGE_MAX, VIA_OAUTH } from "./constants";
+import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "./browse";
 import type { BgmService } from "./service";
 import type { Pending } from "./store";
 
-// 在看 (#917); 搜索与今日放送 (下一片) 复用 posterOf 与 wall
+// 在看 (#917); 搜索与每日放送 (#932) 在 browse.ts
 const WATCHING = 3;
-const CN_OFFSET = 8 * 3_600_000;
 const CALL = { oauth: "oauth", back: "back", pat: "pat", unlink: "unlink", retry: "retry", next: "next", sync: "sync" } as const;
 
-/** bgm 的放送日按东八区算: 1 周一 .. 7 周日。 */
-export const weekdayCn = (now: number) => new Date(now + CN_OFFSET).getUTCDay() || 7;
+export { weekdayCn };
 
 /** 一部番一张海报: 中文名优先, 次行评分 (没有评分写放送日), 看到 ep / 总集数, 今日更新或看完了角标。 */
 export function posterOf(c: BgmCollection, today: ReadonlySet<number>): ViewPoster {
@@ -80,11 +79,11 @@ async function watching(svc: BgmService, uid: string, now: number): Promise<View
   }
 }
 
-/** 番剧记录主界面: 未连接给授权入口与令牌兜底, 已连接给在看海报墙。 */
-export async function renderPage(svc: BgmService, uid: string, now = Date.now()): Promise<PluginView> {
+/** 番剧记录主界面: 搜索置顶, 未连接给授权入口与令牌兜底, 已连接给在看海报墙; 每日放送在下面, 未连接也能看。 */
+export async function renderPage(svc: BgmService, uid: string, now = Date.now(), q = ""): Promise<PluginView> {
   const st = svc.status(uid);
-  if (!st.linked) return ui.view(unlinked(st));
-  return ui.view([...(await watching(svc, uid, now)), account(st)]);
+  const [search, cal, mine] = await Promise.all([searchNodes(svc, q), calendarNodes(svc, now), st.linked ? watching(svc, uid, now) : unlinked(st)]);
+  return ui.view([...search, ...mine, ...cal, ...(st.linked ? [account(st)] : [])]);
 }
 
 /** 授权跳转后 bgm 回到回调页, 地址里带 code 与 state; 回调页还没做时由用户粘贴回来。 */
@@ -108,6 +107,8 @@ function authorize(url: string): PluginView {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export async function actPage(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply | void> {
+  if (call === BROWSE_CALL.search) return { view: await renderPage(svc, uid, Date.now(), cleanQuery(args.q)) };
+  if (call === BROWSE_CALL.calendar) return;
   if (call === CALL.oauth) return { view: authorize(svc.start(uid).url) };
   if (call === CALL.back) {
     const got = codeOf(str(args.back));
