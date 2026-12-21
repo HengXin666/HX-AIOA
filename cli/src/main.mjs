@@ -59,6 +59,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx send <群> <文字|-> [--reply seq] [--mention id,...] [--cause seq] [--cid 键] [--topic id]   不带子命令看完整用法
   hxaioa ctx dispatch <Agent> --room <群> [--topic id] [--name 名] [--workspace]   调度: 把网关 Agent 桥接接进群 / 议题, 之后在那里 @ 它派活 (不用 ask 派活)
   hxaioa ctx topics <群> [--all] | topic <id> [--set-now 文字] [--set-story -] [--link url] [--close 结论]   议题: 列, 读, 改卡
+  hxaioa ctx topic create <群> <标题> [--goal 文字|-] [--link url] [--anchor seq | --quote seq | --seqs 1,2,3]   开议题
   hxaioa ctx agents | ask <Agent> <文字|-> [--project id] [--wait 秒] | reply <messageId>   调度颁发人网关里的云 Agent (要 dispatch 权限)
 
   不写 -c 就是本群。文字写 - 表示从标准输入读。环境变量 AIOA_SERVER / AIOA_KEY 可代替 login。
@@ -72,7 +73,7 @@ const BOOL = { type: "boolean" };
 const OPTIONS = {
   channel: { ...STR, short: "c" },
   ...Object.fromEntries(["reply", "title", "html", "priority", "since", "before", "limit", "timeout", "exec", "interval", "window", "add", "set", "summary", "file", "dedupe"].map((k) => [k, STR])),
-  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "close", "revert", "max-chars", "project", "group", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory"].map((k) => [k, STR])),
+  ...Object.fromEntries(["wait", "setup", "dir", "covers", "trigger", "prio", "repo", "issue", "parent", "note", "src", "state", "id", "area", "due", "remind", "every", "pool-used", "pool-reset", "daily-used", "min-interval", "around", "after", "from", "has", "room", "profile", "cause", "cid", "prompt", "topic", "set-now", "set-story", "set-goal", "link", "goal", "anchor", "quote", "seqs", "close", "revert", "max-chars", "project", "group", "name", "purpose", "account", "save", "progress", "conclusions", "todos", "memory"].map((k) => [k, STR])),
   ...Object.fromEntries(["new", "json", "all", "once", "mine", "any", "ack", "star", "alarm", "check", "major", "off", "poll", "edits", "quota", "full", "create", "workspace"].map((k) => [k, BOOL])),
   mention: { ...STR, multiple: true },
   help: { ...BOOL, short: "h" },
