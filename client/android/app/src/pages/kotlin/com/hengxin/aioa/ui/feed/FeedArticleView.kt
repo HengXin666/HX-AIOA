@@ -1,0 +1,96 @@
+package com.hengxin.aioa.ui.feed
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.hengxin.aioa.kit.Aioa
+import com.hengxin.aioa.kit.Chip
+import com.hengxin.aioa.kit.Hairline
+import com.hengxin.aioa.kit.KitCoverImage
+import com.hengxin.aioa.kit.Paragraph
+import com.hengxin.aioa.kit.Point
+import com.hengxin.aioa.kit.pressable
+import com.hengxin.aioa.kit.Text as KText
+
+// 文章形态安卓件 (#896, 同 Web ArticleList / ArticleView): 文章频道单列行 (切点 ui.feed.article.row) 与阅读页正文 (切点 ui.feed.reader)。
+// 行: 作者行 (来源 · 时间), 两行标题, 三行摘要, 右侧封面小图, 底部一行 收藏 / N 分钟读完; 条目之间只用分隔线, 不套卡片。
+// 阅读页: 标题, 作者行, 封面, Markdown 正文, 文末收藏与打开原文; 接着读由 FeedReader 的上滑分页承担。
+// pages 源集只依赖 kit 与 proto (桌面截图同一份编译), 正文画法经 LocalFeedArticleBody 由 App 给聊天同一份 MarkdownText, 截图默认纯段落。
+const val POINT_FEED_ARTICLE_ROW = "ui.feed.article.row"
+const val POINT_FEED_READER = "ui.feed.reader"
+const val FEED_ARTICLE_CHANNEL = "文章"
+private const val SEP = " · "
+private val THUMB_W = 96.dp
+private val THUMB_H = 72.dp
+
+/** "N 分钟读完" (同 Web readText); 服务端没给分钟数就不写。 */
+fun feedReadText(it: FeedItem): String? = it.readingMinutes?.let { n -> "$n 分钟读完" }
+
+/** 文章卡角标文案 (同 Web): "文章 · N 分钟", 没分钟数只写文章。 */
+fun feedArticleBadge(it: FeedItem): String = it.readingMinutes?.let { n -> "文章$SEP$n 分钟" } ?: FEED_ARTICLE_CHANNEL
+
+private fun byline(it: FeedItem): String =
+    listOfNotNull(it.site?.let { s -> "整理自 $s" } ?: it.source, feedCardTime(it.time)).joinToString(SEP)
+
+/** 文章频道一条: 整行点开阅读页, 长按出反馈菜单 (同墙上卡)。 */
+@Composable
+fun FeedArticleRow(it: FeedItem, marks: FeedMarkStore, onOpen: () -> Unit) = Point(POINT_FEED_ARTICLE_ROW) {
+    val c = Aioa.colors
+    @Suppress("UNUSED_VARIABLE") val v = marks.version
+    FeedMenuBox(marks, it) { menu ->
+        Column(Modifier.fillMaxWidth().pressable(onOpen, menu).padding(horizontal = 16.dp, vertical = 14.dp)) {
+            KText(byline(it), c.textSecondary, 12)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Paragraph(it.title, c.text, 17, maxLines = 2)
+                    it.summary?.let { s -> Paragraph(s, c.textSecondary, 14, maxLines = 3, modifier = Modifier.padding(top = 6.dp)) }
+                }
+                it.cover?.let { cv ->
+                    Box(Modifier.width(THUMB_W).height(THUMB_H)) { KitCoverImage(cv.url, cv.alt) {} }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                KText(if (marks.has(MARK_STAR, it.key)) "已收藏" else "收藏", c.textSecondary, 12, Modifier.pressable { marks.toggle(MARK_STAR, it.key) })
+                feedReadText(it)?.let { t -> KText(t, c.textSecondary, 12) }
+            }
+        }
+    }
+}
+
+/** 阅读页正文: 标题 / 作者行 / 封面 / Markdown / 文末动作。群里聊这条与目录进度是下一切片, PR 正文写明。 */
+@Composable
+fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions, modifier: Modifier = Modifier) = Point(POINT_FEED_READER) {
+    val c = Aioa.colors
+    val body = LocalFeedArticleBody.current
+    @Suppress("UNUSED_VARIABLE") val v = marks.version
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Paragraph(it.title, c.text, 24)
+        KText(listOfNotNull(byline(it), feedReadText(it)).joinToString(SEP), c.textSecondary, 13, Modifier.padding(top = 10.dp))
+        Hairline(Modifier.padding(vertical = 16.dp))
+        it.cover?.let { cv ->
+            Box(Modifier.fillMaxWidth().height(200.dp).padding(bottom = 16.dp)) { KitCoverImage(cv.url, cv.alt) {} }
+        }
+        it.bodyMd?.let { md ->
+            Box(Modifier.fillMaxWidth()) { body(md) }
+        }
+        Hairline(Modifier.padding(vertical = 20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(if (marks.has(MARK_STAR, it.key)) "已收藏" else "收藏", marks.has(MARK_STAR, it.key)) { marks.toggle(MARK_STAR, it.key) }
+            it.url?.let { u -> Chip("打开原文", false) { actions.browse(u) } }
+            Chip("关闭", false) { actions.close() }
+        }
+    }
+}

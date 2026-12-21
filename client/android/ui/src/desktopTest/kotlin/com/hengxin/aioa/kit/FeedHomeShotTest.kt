@@ -33,7 +33,10 @@ import com.hengxin.aioa.ui.feed.FeedMarkStore
 import com.hengxin.aioa.ui.feed.FeedModeTabs
 import com.hengxin.aioa.ui.feed.FeedPeekActions
 import com.hengxin.aioa.ui.feed.FeedPick
+import com.hengxin.aioa.ui.feed.FEED_ARTICLE_CHANNEL
+import com.hengxin.aioa.ui.feed.FeedCover
 import com.hengxin.aioa.ui.feed.FeedWall
+import com.hengxin.aioa.ui.feed.FORM_ARTICLE
 import com.hengxin.aioa.ui.feed.LABEL_NOISE
 import com.hengxin.aioa.ui.feed.LocalFeedTags
 import com.hengxin.aioa.ui.feed.MARK_DEAD
@@ -80,11 +83,11 @@ private const val CF = "care:cf-free-limit"
 
 /** 信息流群的一屏: 页头分段, 墙, 最新一句, 输入框 (同 App GroupRoomPage 信息流看法)。 */
 @Composable
-private fun WallScene(marks: FeedMarkStore, initOpen: String? = null, initPick: FeedPick? = null) {
+private fun WallScene(marks: FeedMarkStore, initOpen: String? = null, initPick: FeedPick? = null, initChannel: String? = null, items: List<FeedItem> = ITEMS) {
     var open by remember { mutableStateOf(initOpen) }
     Column(Modifier.fillMaxSize()) {
         FeedModeTabs(false) {}
-        FeedWall(ITEMS, marks, open, { open = it }, NO_ACTIONS, Modifier.weight(1f), initPick = initPick)
+        FeedWall(items, marks, open, { open = it }, NO_ACTIONS, Modifier.weight(1f), initChannel = initChannel, initPick = initPick)
         FeedLastTalk("HX", "内存再等等, 双十二看看") {}
         ChatComposerPreview()
     }
@@ -151,6 +154,42 @@ class FeedHomeShotTest {
         mainClock.advanceTimeBy(OPEN_SETTLE_MS)
         onNodeWithText("下一条", substring = true).assertExists()
     }) { WallScene(marks()) }
+
+    // 文章频道与阅读页 (#896): 样例无文章条目, 这里构造两条 (带封面 / 无封面); 阅读页正文截图走默认纯段落 (App 注入 MarkdownText)
+    private fun articles() = listOf(
+        FeedItem(
+            key = "article:glance", title = "Glance 2.0: 把信息流做成一面墙, 而不是一条时间线", url = "https://example.com/glance",
+            site = "example.com", kind = "oss", status = null, summary = "封面墙为什么比时间线更适合扫读: 一屏看完今天推送的全部条目, 点开一条整页读, 上下滑换下一条, 刷到底自动补货。",
+            todo = null, until = null, heat = null, links = emptyList(), source = "开源雷达", ts = FX.getLong("base"), seq = 101,
+            cover = FeedCover("https://example.com/cover.jpg", 1200, 800, "Glance 封面"),
+            form = FORM_ARTICLE, bodyMd = "封面墙把今天的推送摊成一面墙。\n\n点开一条就是整页阅读: 标题, 作者行, 封面, 正文一层看全, 上下滑换下一篇, 不用跳回列表再点下一条。\n\n刷到底时客户端会叫推送 Agent 再补一批, 本机限频, 失败不打扰。",
+            readingMinutes = 6,
+        ),
+        FeedItem(
+            key = "article:quiet", title = "没有封面的长文也该一行看清", url = null,
+            site = null, kind = "oss", status = null, summary = "无封面时右侧不留空位, 标题摘要照常两行三行, 底部一行收藏与阅读时长。",
+            todo = null, until = null, heat = null, links = emptyList(), source = "开源雷达", ts = FX.getLong("base") - 3_600_000L, seq = 102,
+            form = FORM_ARTICLE, bodyMd = "没有封面时阅读页直接从正文开始, 不留一块空白图位。", readingMinutes = 3,
+        ),
+    )
+
+    @Test fun 文章频道_暗色() = shot("feed-article-list-dark", test = {
+        onNodeWithText("6 分钟读完").assertExists()
+        onNodeWithText("没有封面的长文", substring = true).assertExists()
+    }) { WallScene(marks(), initChannel = FEED_ARTICLE_CHANNEL, items = articles()) }
+
+    @Test fun 文章频道_亮色() = shot("feed-article-list-light", dark = false) {
+        WallScene(marks(), initChannel = FEED_ARTICLE_CHANNEL, items = articles())
+    }
+
+    // 阅读页在 VerticalPager + 滚动区里, 正文语义节点取不到 (CI 两轮实证), 只出图不做文字断言
+    @Test fun 文章阅读页_暗色() = shot("feed-article-reader-dark") {
+        WallScene(marks(), initOpen = "article:glance", initChannel = FEED_ARTICLE_CHANNEL, items = articles())
+    }
+
+    @Test fun 文章阅读页_亮色() = shot("feed-article-reader-light", dark = false) {
+        WallScene(marks(), initOpen = "article:glance", initChannel = FEED_ARTICLE_CHANNEL, items = articles())
+    }
 
     @Test fun 封面与筛选规则() {
         val kinds = ITEMS.associate { it.key to feedCoverKind(it) }

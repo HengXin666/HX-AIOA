@@ -15,8 +15,18 @@ import androidx.compose.ui.unit.Dp
 import com.hengxin.aioa.browser.Browser
 import com.hengxin.aioa.kit.KitImageLoader
 import com.hengxin.aioa.kit.LocalKitImages
+import com.hengxin.aioa.Constants
+import com.hengxin.aioa.net.Api
 import com.hengxin.aioa.proto.ServerFrame
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import com.hengxin.aioa.kit.Aioa
 import com.hengxin.aioa.ui.chat.MailAvatar
+import com.hengxin.aioa.ui.chat.MarkdownText
+import com.hengxin.aioa.ui.chat.MdColors
 import com.hengxin.aioa.ui.clipCopy
 import com.hengxin.aioa.ui.cloudagent.CaMediaLoader
 
@@ -37,7 +47,31 @@ fun FeedView(messages: List<ServerFrame.Msg>, group: String, modifier: Modifier 
     val images = remember(context) { KitImageLoader { url -> CaMediaLoader.load(context, url) } }
     val actions = remember(context) { FeedPeekActions(browse = { url -> Browser.open(context, url) }, copy = { url -> clipCopy(context, url, "已复制链接") }, close = { open = null }) }
     BackHandler(enabled = open != null) { open = null }
-    CompositionLocalProvider(LocalKitImages provides images, LocalFeedSiteIcon provides WALL_SITE_ICON) {
-        FeedWall(all, marks, open, { open = it }, actions, modifier)
+    CompositionLocalProvider(
+        LocalKitImages provides images,
+        LocalFeedSiteIcon provides WALL_SITE_ICON,
+        LocalFeedArticleBody provides { md ->
+            val c = Aioa.colors
+            MarkdownText(md, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt), Modifier)
+        },
+    ) {
+        FeedWall(all, marks, open, { open = it }, actions, modifier, onRefill = { feedRefill(context, group) })
+    }
+}
+
+// 刷到底补货 (#896, 同 Web feed-refill): 本机按群 15 分钟只发一次, 失败不提示, 界面不写到底了
+private const val REFILL_GAP_MS = 15L * 60 * 1000
+private val refillLast = HashMap<String, Long>()
+private val refillScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+private fun feedRefill(context: android.content.Context, group: String) {
+    val now = System.currentTimeMillis()
+    synchronized(refillLast) {
+        if (now - (refillLast[group] ?: 0L) < REFILL_GAP_MS) return
+        refillLast[group] = now
+    }
+    val app = context.applicationContext
+    refillScope.launch {
+        runCatching { Api.call(app, "POST", listOf(Constants.FEED_REFILL_PATH), JSONObject().put("channel", group)) }
     }
 }
