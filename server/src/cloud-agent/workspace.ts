@@ -7,13 +7,15 @@ export type MetaBody = { groups: CloudAgentGroup[]; bots: MetaBot[]; removeEmpty
 
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+/** 账号的平台 (#906): BotArk 的账号与工作区接口给 platformId, 也收 platform; 小写 (如 hark) */
+export const platformOf = (raw: Obj): string => (str(raw.platform) || str(raw.platformId)).toLowerCase();
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const rows = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
 const conflict = (text: string) => new ApiFail(409, CLOUD_AGENT_CODE, text);
 
 function account(raw: Obj): CloudAgentAccount {
   const id = str(raw.id);
-  return { id, name: str(raw.displayName) || str(raw.handle) || id, handle: str(raw.handle), status: str(raw.status) || "offline", ...(str(raw.platform) ? { platform: str(raw.platform) } : {}) };
+  return { id, name: str(raw.displayName) || str(raw.handle) || id, handle: str(raw.handle), status: str(raw.status) || "offline", ...(platformOf(raw) ? { platform: platformOf(raw) } : {}) };
 }
 
 function group(raw: Obj): CloudAgentGroup {
