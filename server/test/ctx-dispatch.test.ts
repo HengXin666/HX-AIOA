@@ -164,3 +164,13 @@ test("#877 改名与移组: 经网关工作区元数据接口改; 分组按名�
   await assert.rejects(patch({}), (e: unknown) => e instanceof ApiFail && e.status === 400);
   await assert.rejects(patchAgent(t.req(t.grant(["read"]), "PATCH", `/api/v1/ctx/agents/${t.mine}/bot2`, { name: "x" }, [t.mine, "bot2"])), forbidden);
 });
+
+// #893: 调度经桥接接入群 / 议题; 形状不对 400, 没 dispatch 403 (读群与网关归属的校验同 dispatch, 由 e2e 覆盖)
+test("桥接调度: 形状与权限", async () => {
+  const { dispatchBridge } = await import("../src/ctx/dispatch");
+  const t = await setup();
+  const call = (g: CtxGrant, body: unknown) => dispatchBridge(t.req(g, "POST", "/api/v1/ctx/dispatch-bridge", body)).then((r) => r.status, (e: ApiFail) => e.status);
+  assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1" }), 400, "缺 room");
+  assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1", room: "1", topic: -1 }), 400, "topic 不对");
+  assert.equal(await call(t.grant(["read", "send"]), { gateway: t.mine, agentId: "bot1", room: "1" }), 403, "没有 dispatch");
+});

@@ -57,7 +57,7 @@ import { CLI_INSTALL } from "../agent-prompt";
 import { mintSecret } from "../auth";
 import { baseOf } from "../api-chats";
 import { CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND, DELETE, GET, POST, PUT } from "../constants";
-import { ROOM, type ReqCtx, type Route, route } from "../core";
+import { ROOM, type Core, type ReqCtx, type Route, route } from "../core";
 import { ApiFail, json } from "../http";
 import { bad, body, idParam, uidOf } from "../projects/access";
 import { DEFAULT_BOOK, say, sayPart, type PromptBook } from "../prompts/book";
@@ -154,7 +154,7 @@ function productArg(kind: TokenAgentKind, v: unknown): AgentProduct | undefined 
 }
 
 /** 有效期: 本地 Agent 与用户触发的云 Agent 统一按请求或设置 ctxTtlDays 的天数 (默认 90); 定时巡群用群密钥, 长期有效。 */
-async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<number> {
+async function ttlOf(c: Site, kind: TokenAgentKind, ask: unknown): Promise<number> {
   const setting = Number((await c.core.config.settings())[CTX_SETTING_TTL]);
   const fallback = Number.isFinite(setting) && setting > 0 ? setting : CTX_TTL_DEFAULT_DAYS;
   const want = typeof ask === "number" && ask > 0 ? ask : fallback;
@@ -163,16 +163,20 @@ async function ttlOf(c: ReqCtx, kind: TokenAgentKind, ask: unknown): Promise<num
 
 const scopeKey = (s: CtxScope): string => (s.kind === "room" ? `r:${s.channel}` : s.id);
 /** 名字要避开谁: mine 是范围令牌在同一范围我还没过期的令牌, 先判, 回 ERR_CTX_NAME_TAKEN (群令牌已在 rooms 里); rooms 是令牌将要读的每个群里的所有 Agent (含别人接入的, #593), 回 AGENT_NAME_TAKEN。 */
-function namePeers(c: ReqCtx, uid: string, scope: CtxScope, now: number): { rooms: string[]; mine: string[] } {
+function namePeers(c: Site, uid: string, scope: CtxScope, now: number): { rooms: string[]; mine: string[] } {
   if (scope.kind === "room") return { rooms: roomNames(c.core, scope.channel, now), mine: [] };
   return { rooms: scopeNames(c.core, uid, scope, now), mine: c.core.ctx.store.grants(uid).filter((g) => g.expires > now && scopeKey(g.scope) === scopeKey(scope)).map((g) => g.name) };
 }
 
-async function issue(c: ReqCtx): Promise<Response> {
-  const uid = uidOf(c);
+const issue = async (c: ReqCtx): Promise<Response> => json(await issueAs(c, uidOf(c), await body(c)));
+
+// 颁发与代发只用到 core 与请求地址: 账号接口与外接令牌的桥接调度 (#893) 共用
+type Site = { core: Core; url: URL };
+
+/** 以 uid 的名义颁发 (#893 调度经桥接也走这里): 校验, 落库, 选了网关账号就代发接入说明。 */
+export async function issueAs(c: Site, uid: string, b: Record<string, unknown>): Promise<CtxGrantIssued> {
   // 只有 AUTH_TOKEN 没有主人账号时 uid 是占位, 令牌认证要查账号, 发了必是 401
   if (!c.core.users.get(uid)) throw conflict(ERR_CTX_NO_OWNER);
-  const b = await body(c);
   const scope = scopeArg(b.scope);
   if (!issuerSeesScope(c.core, uid, scope)) throw new ApiFail(403, CODE_FORBIDDEN, ERR_CTX_SCOPE);
   // 议题范围 (#844): 议题要在这个群
@@ -212,11 +216,11 @@ async function issue(c: ReqCtx): Promise<Response> {
   const prompt = agentSetupLine(url);
   // 经网关代发的不是给主人复制的那句, 是主人口吻的一段: 两样持久工具怎么接好并记住, 令牌直接给, 不附链接 (#659)
   const grant = target ? await deliver(c, out.grant, await deliverText(c, out.grant, out.token)) : out.grant;
-  return json({ grant, token: out.token, prompt, ...(out.workspace ? { workspace: out.workspace } : {}), ...(target ? { delivered: true } : {}) } satisfies CtxGrantIssued);
+  return { grant, token: out.token, prompt, ...(out.workspace ? { workspace: out.workspace } : {}), ...(target ? { delivered: true } : {}) };
 }
 
 /** 代发的接入说明 (#659): 工作区的登录变量来自切点 agent.grant.login (hxoa 插件给 hxoaBase / hxoaToken), 归档照令牌现算。 */
-async function deliverText(c: ReqCtx, g: CtxGrant, token: string, cause: HandoffCause = "connect"): Promise<string> {
+async function deliverText(c: Site, g: CtxGrant, token: string, cause: HandoffCause = "connect"): Promise<string> {
   const { logins, vars = {} } = await grantLogins(c.core, g, token);
   const workspace = logins.length > 0;
   const roomId = g.scope.kind === "room" ? g.scope.channel : "";
@@ -231,7 +235,7 @@ async function deliverText(c: ReqCtx, g: CtxGrant, token: string, cause: Handoff
 }
 
 /** 选了网关账号 (#645): 接入说明由服务端经网关发过去, 对话记进授权目标; 送不到就收回刚发的令牌, 不留半条。 */
-async function deliver(c: ReqCtx, g: CtxGrant, prompt: string): Promise<CtxGrant> {
+async function deliver(c: Site, g: CtxGrant, prompt: string): Promise<CtxGrant> {
   try {
     const at = await deliverConnect(c.core, { uid: g.uid, name: g.name, target: g.target!, prompt, grant: g });
     const next = { ...g, target: { ...g.target!, ...at }, delivered: Date.now() };
