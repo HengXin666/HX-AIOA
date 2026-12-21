@@ -114,7 +114,12 @@ export type CtxGrant = {
   // 自助接入 (#877): 分组 (切点 agent.register.group) 与接它进来的父令牌 id
   group?: CtxAgentGroup;
   parent?: string;
+  // 颁发人在线改权限的审计 (#882): 新的在后, 只留最近 CTX_PERMS_LOG_MAX 条
+  permsLog?: CtxPermsChange[];
 };
+// by: 改的人 uid; from / to: 改前改后的 perms
+export type CtxPermsChange = { by: string; at: number; from: CtxPerm[]; to: CtxPerm[] };
+export const CTX_PERMS_LOG_MAX = 20;
 // projectId 由服务端自动接入时写入 (#645): 接入说明发到的那个对话, 之后派活进同一个对话
 export type CtxGrantTarget = { gateway: string; agentId: string; accountId?: string; projectId?: string };
 
@@ -547,7 +552,8 @@ export const CLOUD_PRODUCT_TITLE: Record<CloudProduct, string> = {
 export const cloudProductName = (p: CloudProduct): string => (p === CTX_PRODUCT_DEFAULT ? "" : CLOUD_PRODUCT_TITLE[p]);
 export type AgentProduct = CtxProduct | CloudProduct;
 // PATCH /ctx-grants/{id}: 谁能 @, 回复归档, 回复按信息流展示 (#710), 接的账号, 头像 (#711, null 去掉), 名字; 名字与头像由切点 agent.grant.profile 判谁能改, 其余只有颁发人
-export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null; name?: string };
+// perms (#882): 只有颁发人; 校验同颁发 (kind 允许集, 切点 agent.grant.scope 收窄), 不换密钥, 下一次请求按新权限; 有变化才记 permsLog
+export type CtxGrantPatch = { mention?: CtxMention; archive?: boolean; feed?: boolean; target?: CtxGrantTarget | null; avatar?: string | null; name?: string; perms?: CtxPerm[] };
 // workspace.tok: 关联的 hxoa 连接令牌 id; 它的密钥不在任何回应里, 只在 prompt 那一页 (按外接令牌现算)
 // delivered: 选了网关账号时服务端已把接入说明经网关发给 Agent (#645), 客户端不再给那一句话, 直接等接入
 export type CtxGrantIssued = { grant: CtxGrant; token: string; prompt: string; workspace?: { tok: string }; delivered?: boolean };

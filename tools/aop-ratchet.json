@@ -475,6 +475,12 @@
         "to": 1,
         "理由": "切点 agent.face 入参要外接令牌的种类所属 (本地 / 云) 才能按该边的单独展示清单认产品, 只读 family, 不改种类行为 (#711)"
       }
+    },
+    "permsAllowed": {
+      "server/src/ctx/mention.ts": {
+        "to": 1,
+        "理由": "在线改权限 (#882) 与颁发用同一条 kind 允许集校验, 只拦非法组合; 收窄仍走切点 agent.grant.scope, 插件可收紧"
+      }
     }
   }
 }
