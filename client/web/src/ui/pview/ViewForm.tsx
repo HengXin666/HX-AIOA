@@ -1,10 +1,10 @@
-import type { ViewField, ViewNode, ViewScalar } from "@hx-aioa/protocol";
+import { VIEW_AUTO_DEBOUNCE_MS, VIEW_TYPED_FIELDS, type ViewField, type ViewNode, type ViewScalar } from "@hx-aioa/protocol";
 import { Field } from "@hx/ui/ui/field";
 import { Input } from "@hx/ui/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@hx/ui/ui/select";
 import { Switch } from "@hx/ui/ui/switch";
 import { Textarea } from "@hx/ui/ui/textarea";
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { formInit, formOut, type FormValues } from "../../core/pview-fmt";
 import { KitForm } from "../kit";
 import { ActCtx, ActionButton } from "./ctx";
@@ -48,16 +48,23 @@ function Input1({ f, v, set }: { f: ViewField; v: ViewScalar; set: (x: ViewScala
   );
 }
 
-/** 表单: 字段横排换行, 动作按钮带上全部字段值; auto 为真时改一个字段就用第一个动作提交 (如间隔选择)。 */
+/** 表单: 字段横排换行, 动作按钮带上全部字段值; auto 为真时改一个字段就用第一个动作提交 (如间隔选择), 打字的字段停顿后才提交 (搜索框)。 */
 export function ViewForm({ n }: { n: FormNode }) {
   const act = useContext(ActCtx);
   const [v, setV] = useState<FormValues>(() => formInit(n.fields));
   const cur = useRef(v);
   cur.current = v;
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const set = (name: string, x: ViewScalar) => {
     const next = { ...cur.current, [name]: x };
     setV(next);
-    if (n.auto) void act(n.actions[0]!, formOut(n.fields, next));
+    if (!n.auto) return;
+    clearTimeout(timer.current);
+    const send = () => void act(n.actions[0]!, formOut(n.fields, cur.current));
+    const typed = VIEW_TYPED_FIELDS.includes(n.fields.find((f) => f.name === name)?.type ?? "");
+    if (typed) timer.current = setTimeout(send, VIEW_AUTO_DEBOUNCE_MS);
+    else void act(n.actions[0]!, formOut(n.fields, next));
   };
   return (
     <KitForm
