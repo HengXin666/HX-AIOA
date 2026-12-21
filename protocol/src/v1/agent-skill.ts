@@ -1,3 +1,4 @@
+import type { FeedRefillAsk } from "./feed-refill";
 import { API_V1 } from "./constants";
 import type { Envelope } from "./event";
 import type { FeedTag } from "./feed-tags";
@@ -70,7 +71,8 @@ export type AgentPending = Envelope & { mentioned?: true };
 // replan: 建议今天重算定时 (agent-plan.ts), 空闲时命令行以退出码 11 交给 Agent, 宿主允许改定时才采用
 // GET next?update=1: hxaioa update 用, 大版本过了兼容期也给简报 (不给待处理消息), 好让 Agent 自己更新
 // workspaces: 群映射的全部工作区, 渲染好的一段 (提示词 agent-workspaces, #700), 没有映射不带
-export type AgentNext = { pending: AgentPending[]; head: number; cursor: number; briefVersion: string; brief?: AgentBrief; memory?: string; replan?: true; workspaces?: string };
+// refill (#896): 上一轮之后信息流群有人刷到底, 这一轮先补一批短讯
+export type AgentNext = { pending: AgentPending[]; head: number; cursor: number; briefVersion: string; brief?: AgentBrief; memory?: string; replan?: true; workspaces?: string; refill?: FeedRefillAsk };
 // POST done 与 POST /messages 的 covers: 把这些 seq 记为已处理
 export type AgentDoneInput = { seqs: number[] };
 export type AgentDoneResult = { cursor: number; left: number };

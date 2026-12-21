@@ -1,4 +1,4 @@
-import { checkFeedKinds, FEED_VISUAL_UNTIL, FEED_VISUAL_UNTIL_TEXT, feedHasVisual, feedTagsOf, PATH_AGENT_GUIDE, type ChatAgent, type ChatMeta, type EventData, type FeedData, type IngestWarning } from "@hx-aioa/protocol";
+import { checkFeedKinds, FEED_ARTICLE_UNTIL, FEED_ARTICLE_UNTIL_TEXT, FEED_VISUAL_UNTIL, FEED_VISUAL_UNTIL_TEXT, feedArticleIssues, feedHasVisual, feedTitleStyle, feedTagsOf, PATH_AGENT_GUIDE, type ChatAgent, type ChatMeta, type EventData, type FeedData, type IngestWarning } from "@hx-aioa/protocol";
 import { MAX_TEXT_LENGTH } from "./constants";
 import { feedFormat } from "./agent-prompt";
 import { DEFAULT_BOOK, sayPart, type PromptBook } from "./prompts/book";
@@ -6,6 +6,9 @@ import { DEFAULT_BOOK, sayPart, type PromptBook } from "./prompts/book";
 export const CODE_FEED_REQUIRED = "feed_required";
 export const CODE_VISUAL_REQUIRED = "visual_required";
 export const CODE_VISUAL_MISSING = "visual_missing";
+export const CODE_ARTICLE_INVALID = "article_invalid";
+export const CODE_TITLE_STYLE = "title_style";
+const MAX_REASONS = 8;
 const MAX_NAMED = 3;
 const CODE_BAD_KIND = "bad_request";
 const UNPROCESSABLE = 422;
@@ -24,8 +27,11 @@ export function feedGuard(meta: ChatMeta | null | undefined, data: Record<string
   if (feed) {
     const bad = checkFeedKinds(feed.items.map((it) => it.kind), tags);
     if (bad) return { status: BAD_REQUEST, code: CODE_BAD_KIND, text: bad };
-    const v = feedVisual(meta, feed, book, now);
-    return v && "status" in v ? v : null;
+    for (const check of [feedVisual, feedArticle]) {
+      const v = check(meta, feed, book, now);
+      if (v && "status" in v) return v;
+    }
+    return null;
   }
   if (owner || !data?.html) return null;
   const text = sayPart(book, "api-errors", "feed", { title: meta.title || meta.channel, guidePath: PATH_AGENT_GUIDE, format: feedFormat(tags, book) });
@@ -46,12 +52,41 @@ export function feedVisual(meta: ChatMeta, feed: FeedData, book: PromptBook = DE
   return late ? { status: UNPROCESSABLE, code: CODE_VISUAL_REQUIRED, text } : { code: CODE_VISUAL_MISSING, text };
 }
 
-/** 写入成功但要提醒推送方的 (#874): 目前只有过渡期的缺图。 */
+/**
+ * 文章校验 (#896, 切点 feed.guard.article 的 core: 实现): form: article 的条目按协议 feedArticleIssues 逐条找不合格的地方;
+ * 过渡期 (FEED_ARTICLE_UNTIL 前) 照收, 回应带一条 article_invalid 警告, 之后整批 422 article_invalid; 正文逐篇逐条写原因。
+ */
+export function feedArticle(meta: ChatMeta, feed: FeedData, book: PromptBook = DEFAULT_BOOK, now = Date.now()): FeedReject | IngestWarning | null {
+  const bad = feed.items.map((it) => ({ it, why: feedArticleIssues(it) })).filter((x) => x.why.length);
+  if (!bad.length) return null;
+  const reasons = bad
+    .slice(0, MAX_NAMED)
+    .map(({ it, why }) => `- "${it.title}": ${why.slice(0, MAX_REASONS).join("; ")}`)
+    .join("\n");
+  const late = now >= FEED_ARTICLE_UNTIL;
+  const when = late ? "这一批没有发出去。" : `这次照收, ${FEED_ARTICLE_UNTIL_TEXT} 起会整批拒收。`;
+  const text = sayPart(book, "api-errors", "article", { title: meta.title || meta.channel, count: String(bad.length), reasons, when, guidePath: PATH_AGENT_GUIDE });
+  return late ? { status: UNPROCESSABLE, code: CODE_ARTICLE_INVALID, text } : { code: CODE_ARTICLE_INVALID, text };
+}
+
+/** 标题文案 (#896): 只警告不拒收; 点名前几条与毛病。 */
+export function feedTitleWarning(meta: ChatMeta, feed: FeedData, book: PromptBook = DEFAULT_BOOK): IngestWarning | null {
+  const bad = feed.items.map((it) => ({ it, why: feedTitleStyle(it.title) })).filter((x) => x.why.length);
+  if (!bad.length) return null;
+  const items = bad
+    .slice(0, MAX_NAMED)
+    .map(({ it, why }) => `"${it.title}" (${why.join(", ")})`)
+    .join(", ");
+  return { code: CODE_TITLE_STYLE, text: sayPart(book, "api-errors", "title-style", { title: meta.title || meta.channel, items, guidePath: PATH_AGENT_GUIDE }) };
+}
+
+/** 写入成功但要提醒推送方的: 过渡期的缺图 (#874) 与文章不合格 (#896), 标题文案 (#896)。 */
 export function feedWarnings(meta: ChatMeta | null | undefined, data: Record<string, unknown> | undefined, book: PromptBook = DEFAULT_BOOK, now = Date.now()): IngestWarning[] {
   const feed = data?.feed as FeedData | undefined;
   if (meta?.view !== "feed" || !feed) return [];
-  const v = feedVisual(meta, feed, book, now);
-  return v && !("status" in v) ? [v] : [];
+  const out: IngestWarning[] = [];
+  for (const v of [feedVisual(meta, feed, book, now), feedArticle(meta, feed, book, now), feedTitleWarning(meta, feed, book)]) if (v && !("status" in v)) out.push(v);
+  return out;
 }
 
 /**

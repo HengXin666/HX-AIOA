@@ -36,6 +36,7 @@ import { type Core, type Principal, type ReqCtx, type Route, route } from "./cor
 import { fail, json, readJson } from "./http";
 import { sayPart } from "./prompts/book";
 import { plan } from "./api-agent-plan";
+import { refillFor } from "./api-feed-refill";
 import { deliverTrigger, workspacesFor } from "./ctx/grant-points";
 import { dropSelfMention } from "./ctx/service";
 import { say } from "./prompts/book";
@@ -80,6 +81,8 @@ async function next(c: ReqCtx): Promise<Response> {
   const brief = meta ? briefOf(c.core, meta, fresh, have, now) : null;
   // 群映射的全部工作区 (#700), 让它按任务自己挑
   const workspaces = await workspacesFor(c.core, { channel });
+  // 补货 (#896) 按这一轮开始前的 lastRun 算
+  const refill = dead ? undefined : refillFor(c.core, channel, agent);
   const body: AgentNext = {
     pending: dead ? [] : pendingOf(c.core, channel, cur).map((ev) => (mentions(ev, agent.keyId) ? { ...ev, mentioned: true as const } : ev)),
     head: c.core.store.head(),
@@ -89,6 +92,7 @@ async function next(c: ReqCtx): Promise<Response> {
     ...(q.get(QUERY_MEMORY) === FLAG_ON ? { memory: c.core.chats.memory(agent.sourceId).text } : {}),
     ...(fresh.trigger && replanDue(fresh.plan?.at, now, fresh.trigger.tz ?? PLAN_DEFAULT_TZ) ? { replan: true as const } : {}),
     ...(workspaces ? { workspaces } : {}),
+    ...(refill ? { refill } : {}),
   };
   return json(body);
 }

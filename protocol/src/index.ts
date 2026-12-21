@@ -7,6 +7,7 @@ export * from "./v1/sense";
 export * from "./v1/feed";
 export * from "./v1/feed-tags";
 export * from "./v1/feed-signal";
+export * from "./v1/feed-refill";
 export * from "./v1/feed-rel";
 export * from "./v1/feed-home";
 export * from "./v1/prompts";
