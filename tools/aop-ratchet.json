@@ -128,7 +128,8 @@
       "server/src/ctx/view.ts": 1
     },
     "permsAllowed": {
-      "server/src/ctx/grants-api.ts": 1
+      "server/src/ctx/grants-api.ts": 1,
+      "server/src/ctx/mention.ts": 1
     },
     "pushOf": {
       "server/src/agent-gui.ts": 1
@@ -415,7 +416,6 @@
     "client/web/src/ui/workflow/flow-model.ts": "workflow.step.dispatch",
     "client/web/src/ui/workflow/flows-mock.ts": "workflow.run.start",
     "server/src/gh/pr-comment.ts": "vcs.pr.comment",
-    "client/android/app/src/proto/kotlin/com/hengxin/aioa/proto/TurnFolds.kt": "ui.chat.turn.fold",
     "protocol/src/v1/topic.ts": "topic.list.order",
     "protocol/src/v1/aop.ts": "agent.context.compose",
     "server/src/topic/store.ts": "topic.list.order",

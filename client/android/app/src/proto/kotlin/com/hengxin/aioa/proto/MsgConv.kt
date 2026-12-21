@@ -1,6 +1,6 @@
 package com.hengxin.aioa.proto
 
-// 内联对话 (#861): 照协议 msg-conv.ts 移植 (convFold, chainAgent, bridgeConvs, #904 的 chatConvs); chatConvs 与 Web 读同一份样例 order.json (MsgConvTest), 与 Web 读同一份样例 protocol/fixtures/msg-card/convs.json (MsgConvTest)
+// 内联对话 (#861): 照协议 msg-conv.ts 移植 (convFold, chainAgent, #904 的 chatConvs); 与 Web 读同一份样例 convs.json / order.json (MsgConvTest), 与 Web 读同一份样例 protocol/fixtures/msg-card/convs.json (MsgConvTest)
 data class ConvFold(val from: Int, val hidden: Int, val toggle: String?)
 
 // from: 发送者 id (外接 Agent 是 ctx:<令牌>); replySeq: 引用的那条
@@ -8,10 +8,8 @@ open class ChainMsg(val from: String, val mentions: List<String> = emptyList(), 
 
 class ConvMsg(val seq: Long, val ts: Long, val mine: Boolean, from: String, mentions: List<String> = emptyList(), replySeq: Long? = null, val deleted: Boolean = false) : ChainMsg(from, mentions, replySeq)
 
-// 根下的一串: root 是我 @ 它的那条 (留在原位), replies 是补充与它的回复, 按 seq
+// 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq
 data class BridgeThread(val root: Long, val agent: String, val replies: List<Long>) { val key get() = "$root:$agent" }
-
-data class BridgeConvs(val threads: Map<Long, List<BridgeThread>>, val hidden: Set<Long>)
 
 // 群流顺序 (#904): roots 是我 @ 桥接 Agent 的那条 -> 各 Agent 回了几条与框的位置
 data class RootReply(val agent: String, val anchor: Long, val n: Int)
@@ -86,23 +84,6 @@ object MsgConv {
             }
         }
         return Turns(sorted, get, turns)
-    }
-
-    /** 旧规则 (#861, 同协议 bridgeConvs): 根留原位, 补充与回复挂在根下; 群流已改用 chatConvs (#904), 只留给样例 convs.json 对照, 第三切片一起删。 */
-    fun bridgeConvs(list: List<ConvMsg>): BridgeConvs {
-        val turns = turnsOf(list, ::isCtx).turns
-        val replied = turns.filter { it.replied }
-        val roots = replied.map { it.seqs.first() }.toSet()
-        val threads = LinkedHashMap<Long, List<BridgeThread>>()
-        val hidden = HashSet<Long>()
-        replied.forEach { t ->
-            val root = t.seqs.first()
-            val replies = t.seqs.distinct().filter { it !in roots && it !in hidden }.sorted()
-            if (replies.isEmpty()) return@forEach
-            hidden += replies
-            threads[root] = threads[root].orEmpty() + BridgeThread(root, t.agent, replies)
-        }
-        return BridgeConvs(threads, hidden)
     }
 
     /** 根下那一行 (同协议 rootReplyLine): @ 了几个 Agent 时带名字。 */

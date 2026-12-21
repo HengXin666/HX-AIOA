@@ -36,15 +36,8 @@ import com.hengxin.aioa.proto.PresenceLine
 import com.hengxin.aioa.proto.TurnRecord
 import com.hengxin.aioa.proto.TurnRecordItem
 import com.hengxin.aioa.ui.chat.TurnRecordBody
-import com.hengxin.aioa.ui.chat.TurnFoldRow
 import com.hengxin.aioa.proto.MsgCardPart
 import com.hengxin.aioa.proto.MsgCardTimes
-import com.hengxin.aioa.proto.TurnFold
-import com.hengxin.aioa.proto.TurnFoldItem
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import org.json.JSONObject
@@ -74,7 +67,6 @@ private const val TEXT_SP = 15
 private const val TINT_ALPHA = 0.1f
 private const val TURN_H = 1000
 private const val TURN_DONE_H = 1500
-private const val FOLD_OPEN_H = 2200
 
 private class Fx(val title: String, val card: MsgCard)
 private val FX: Map<String, Fx> = JSONArray(File("$FX_DIR/cards.json").readText()).let { a ->
@@ -183,22 +175,6 @@ private const val INSERT_TEXT = "顺便把 Unraid 的 Docker 页也截一张"
 private val INSERTED: Map<String, MsgCard> = TURNS.getValue("going").let { c ->
     val ins = MsgCardPart.Note(false, INSERT_TEXT, MsgCardTimes(TURN_NOW - 5 * MIN_MS), ins = 42, by = "HX")
     mapOf("going" to c.copy(parts = c.parts.take(1) + ins + c.parts.drop(1)))
-}
-
-// 同一 Agent 三个回合 (#827, 切点 ui.chat.turn.fold): 已完成与出错的两张收在最新那张 (工作中) 上方一行, 点开就地展开; 规则走 proto TurnFold (与 App GroupRoom 同)
-private val FOLD_NAMES = listOf("done", "error", "going")
-private val FOLD_TITLES = mapOf("done" to "画一只橘猫, 顺便查下橘猫的性格", "error" to "对比三家云的价格", "going" to TURN_ASK)
-private val FOLD_TURNS: Map<String, MsgCard> = FOLD_NAMES.associateWith { n -> TURNS.getValue(n).let { c -> c.copy(face = c.face!!.copy(title = FOLD_TITLES.getValue(n))) } }
-private val FOLDS = TurnFold.of(FOLD_NAMES.mapIndexed { i, n -> TurnFoldItem(i + 1L, HARK_SID, FOLD_TURNS[n]) })
-private val FOLD_BRIEFS = FOLDS.under.values.first().map { TurnFold.brief(FOLD_TURNS.getValue(FOLD_NAMES[(it - 1).toInt()])) }
-private val FOLD_LINE = TurnFold.line(FOLD_BRIEFS)
-
-@Composable
-private fun FoldRoom(start: Boolean) {
-    var open by remember { mutableStateOf(start) }
-    val shown = FOLD_NAMES.filterIndexed { i, _ -> open || (i + 1L) !in FOLDS.hidden }
-    val last = "t-" + FOLD_NAMES[(FOLDS.under.keys.first() - 1).toInt()]
-    key(open) { TurnRoom(shown, turns = FOLD_TURNS, above = { m -> if (m.id == last) ({ TurnFoldRow(FOLD_BRIEFS, null, open) { open = !open } }) else null }) }
 }
 
 @Composable
@@ -341,24 +317,6 @@ class MsgCardShotTest {
 
     @Test fun 回合卡_补充靠右_亮色() = shot(false, "11-turn-insert-right-light", { TurnRoom(listOf("going"), turns = INSERTED) }, TURN_H) {
         onNodeWithText(INSERT_TEXT).assertExists()
-    }
-
-    // 同一 Agent 更早的两个已结束回合收成一行 "更早 2 个回合 · 对比三家云的价格, 画一只橘猫…", 只剩最新那张
-    @Test fun 回合卡_更早收起_暗色() = shot(true, "11-turn-folded-dark", { FoldRoom(false) }, TURN_H) {
-        onNodeWithText(FOLD_LINE).assertExists()
-        onAllNodesWithText(FOLD_TITLES.getValue("error")).assertCountEquals(0)
-    }
-
-    @Test fun 回合卡_更早收起_亮色() = shot(false, "11-turn-folded-light", { FoldRoom(false) }, TURN_H) {
-        onNodeWithText(FOLD_LINE).assertExists()
-    }
-
-    // 点那一行就地展开: 出错那张回到原位置, 那一行改写 "收起更早的回合"
-    @Test fun 回合卡_更早展开_暗色() = shot(true, "11-turn-unfolded-dark", { FoldRoom(false) }, FOLD_OPEN_H) {
-        onNodeWithText(FOLD_LINE).performClick()
-        mainClock.advanceTimeBy(SETTLE_MS)
-        onNodeWithText(TurnFold.CLOSE_ALL).assertExists()
-        onNodeWithText("网关断开, 后面的内容没取到").assertExists()
     }
 
     // Multica 排法 (#797): 回合卡过程的折叠沿用 #805 的逐段折叠 (两种排法一样), 这里只出 Multica 下的截图, 并核对不画侧色条 (#808)

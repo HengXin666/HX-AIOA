@@ -1,7 +1,7 @@
 import { CTX_BRIDGE_QUIET_MS, CTX_MENTION_PREFIX } from "./ctx";
 import type { MsgCard, MsgCardSeg } from "./chat-ext";
 
-// 内联对话 (#861): 卡片按段画成一段对话, 自动折叠只露最新一段; 群里桥接的 @ 是根留在原位, 补充与它的回复挂在根下成一串
+// 内联对话 (#861): 卡片按段画成一段对话, 自动折叠只露最新一段; 群流的框 (#904) 见 chatConvs
 export const CARD_FOLD_POINT = "ui.message.card.fold";
 export const FOLD_INTO_CARD_POINT = "ui.chat.message.fold-into-card";
 
@@ -44,9 +44,8 @@ export function chainAgent(seq: number, get: (seq: number) => ChainMsg | undefin
 }
 
 export type ConvMsg = ChainMsg & { seq: number; ts: number; mine: boolean; deleted?: boolean };
-// 根下的一串: root 是我 @ 它的那条 (留在原位), replies 是补充与它的回复, 按 seq
+// 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq
 export type BridgeThread = { root: number; agent: string; replies: number[] };
-export type BridgeConvs = { threads: Map<number, BridgeThread[]>; hidden: Set<number> };
 type Turn = { agent: string; seqs: number[]; last: number; replied: boolean };
 
 /** 一串回复的键 (开合状态按它记)。 */
@@ -91,29 +90,7 @@ function turnsOf(list: readonly ConvMsg[], isAgent: (id: string) => boolean): So
   return { sorted, get, turns };
 }
 
-/**
- * 切点 ui.chat.message.fold-into-card 的 core (同 Slack / 飞书的线程): 我 @ 桥接 Agent 的那条是根, 留在原位; 引用链落在这一回合里并 @ 它的补充 (谁发的都算)
- * 与它这一回合的回复 (引用回合里某条的, 与之后不引用别的消息的后续) 挂在根下面成一串 (threads: 根 -> 各 Agent 的一串, 按 @ 的先后), 不在各自的时间位置再显示 (hidden);
- * 一条 @ 了几个 Agent 时根只出现一次, 每个 Agent 各挂一串; 一条消息只进最先认领它的那串, 别的回合的根不进任何一串;
- * 它还没回时照常显示; 我再 @ 它 (不是补充) 开新回合, 隔 30 分钟没动静的后续不再并入。
- */
-export function bridgeConvs(list: readonly ConvMsg[]): BridgeConvs {
-  const { turns } = turnsOf(list, isCtx);
-  const replied = turns.filter((t) => t.replied);
-  const roots = new Set(replied.map((t) => t.seqs[0]!));
-  const threads = new Map<number, BridgeThread[]>();
-  const hidden = new Set<number>();
-  for (const t of replied) {
-    const root = t.seqs[0]!;
-    const replies = [...new Set(t.seqs)].filter((s) => !roots.has(s) && !hidden.has(s)).sort((a, b) => a - b);
-    if (!replies.length) continue;
-    for (const s of replies) hidden.add(s);
-    threads.set(root, [...(threads.get(root) ?? []), { root, agent: t.agent, replies }]);
-  }
-  return { threads, hidden };
-}
-
-// 群流顺序 (#904): 主流严格按 seq, 消息不离开自己的时间位置, 折叠只在原地; 旧的 bridgeConvs 留给安卓到第二切片迁完再删
+// 群流顺序 (#904): 主流严格按 seq, 消息不离开自己的时间位置, 折叠只在原地
 // roots: 我 @ 桥接 Agent 的那条 -> 各 Agent 回了几条与框的位置 (根留原位, 画 "已回复 N 条", 点了跳到框)
 export type RootReply = { agent: string; anchor: number; n: number };
 export type ChatConvs = { threads: Map<number, BridgeThread[]>; hidden: Set<number>; roots: Map<number, RootReply[]> };

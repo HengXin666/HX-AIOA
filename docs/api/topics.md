@@ -31,7 +31,7 @@ type TopicEdit = { id: number; topic: number; by: string; name: string; at: numb
 - 删群时本群议题与改卡记录一并删掉; 清空聊天记录 (`before`) 删掉清空点之前开的议题 (议题 id < `before`) 与它们的改卡记录。
 - 群资料 `ChatMeta.repo?: string`: 群关联的 Git 项目 (http(s) 链接), 群主与管理员经 `PATCH /api/v1/chats/{channel}` 改, `null` 或空串去掉。群里所有议题共用, 触发包头部带上。
 - 群资料 `ChatMeta.repoInherit?: RepoRef` 与项目 `Project.repoInherit` (#845, 只读, PATCH 不收): 群 / 域 / 项目映射的 hxoa 工作区的 GitHub 远端 (`{ url, from: "hxoa", ws, level }`, 切点 `repo.inherit`, 映射建删与挪群时服务端重算并推帧)。生效仓库一律用协议 `chatRepo(meta)`: 本群 `repo` 优先, 否则 `repoInherit`。
-- 群流里每个议题只占一张议题卡: `kind: "event"`, `data.topic` 是整份 `Topic`, 去重键 `topic:<id>`; 改卡, 改状态都同 id 原地重发 (新 seq, 旧 seq 消失), 不新增消息。结议题时另发一条结论消息: `data.topic` 同样是议题, 去重键 `topic:<id>:end`, 引用议题卡。两者用协议 `topicMsgKind(ev)` 区分 (`card` / `end`)。
+- 群流里每个议题只占一张议题卡: `kind: "event"`, `data.topic` 是整份 `Topic`, 去重键 `topic:<id>`; 改卡, 改状态都同 id 原地重发 (新 seq, 旧 seq 消失), 不新增消息; 两端群流把卡画在它最新的 seq 处 (#904 主流严格按时间, 不钉根 seq)。结议题时另发一条结论消息: `data.topic` 同样是议题, 去重键 `topic:<id>:end`, 引用议题卡。两者用协议 `topicMsgKind(ev)` 区分 (`card` / `end`)。
 
 ## 2. 可见性与权限
 
