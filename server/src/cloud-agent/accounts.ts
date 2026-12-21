@@ -1,4 +1,5 @@
 import {
+  CLOUD_AGENT_ROOT_GROUPS,
   CLOUD_AGENT_UNGROUPED,
   CLOUD_AGENT_UNGROUPED_NAME,
   type CloudAccount,
@@ -9,14 +10,15 @@ import {
   type CloudProxy,
 } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
-import type { MetaBody } from "./workspace";
+import { groupBody, type MetaBody } from "./workspace";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const rows = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj) : []);
-const UNGROUPED: CloudAgentGroup = { id: CLOUD_AGENT_UNGROUPED, name: CLOUD_AGENT_UNGROUPED_NAME };
+// 合成的 "未分组" 是叶子, 挂在 "未使用" 下 (#906)
+const UNGROUPED: CloudAgentGroup = { id: CLOUD_AGENT_UNGROUPED, name: CLOUD_AGENT_UNGROUPED_NAME, parentId: CLOUD_AGENT_ROOT_GROUPS[2].id };
 
 /**
  * 云端账号列表 + 工作区 -> 按账号的列表。名称与分组取云端侧栏里绑着这个账号的那一项;
@@ -28,7 +30,7 @@ export function normalizeAccounts(rawAccounts: unknown, ws: CloudAgentWorkspace)
   const known = new Map(ws.accounts.map((a) => [a.id, a]));
   const seen = new Set<string>();
   const accounts: CloudAccount[] = [];
-  const push = (id: string, email: string, display: string, status: string, botId?: string) => {
+  const push = (id: string, email: string, display: string, status: string, botId?: string, platform?: string) => {
     if (!id || seen.has(id)) return;
     seen.add(id);
     const agent = byAccount.get(id);
@@ -48,14 +50,15 @@ export function normalizeAccounts(rawAccounts: unknown, ws: CloudAgentWorkspace)
       ...(agent?.activity ? { activity: agent.activity } : {}),
       ...(agent?.avatarShape ? { avatarShape: agent.avatarShape } : {}),
       ...(agent?.avatarColor ? { avatarColor: agent.avatarColor } : {}),
+      ...(platform ? { platform } : {}),
     });
   };
   for (const raw of rows(obj(rawAccounts).accounts)) {
     const id = str(raw.id);
     const k = known.get(id);
-    push(id, str(raw.handle) || k?.handle || "", str(raw.displayName) || k?.name || "", str(raw.status), str(raw.botId) || undefined);
+    push(id, str(raw.handle) || k?.handle || "", str(raw.displayName) || k?.name || "", str(raw.status), str(raw.botId) || undefined, str(raw.platform) || k?.platform);
   }
-  for (const k of ws.accounts) push(k.id, k.handle, k.name, k.status);
+  for (const k of ws.accounts) push(k.id, k.handle, k.name, k.status, undefined, k.platform);
   const groups = ws.groups.some((g) => g.id === CLOUD_AGENT_UNGROUPED) ? ws.groups : [...ws.groups, UNGROUPED];
   return { groups, accounts };
 }
@@ -66,6 +69,7 @@ export function accountMetaBody(list: CloudAccountList, accountId: string, chang
   if (!target) throw new ApiFail(404, "not_found", "账号不存在");
   if (!target.email) throw new ApiFail(409, "cloud_agent", "这个账号没有邮箱, 云端匹配不到它");
   if (change.groupId && !list.groups.some((g) => g.id === change.groupId)) throw new ApiFail(409, "cloud_agent", "分组不存在");
+  if (change.groupId && list.groups.some((g) => g.parentId === change.groupId)) throw new ApiFail(409, "cloud_agent", "Agent 只能放在最下一级分组里");
   const bots = list.accounts.flatMap((a) => {
     if (!a.email) return [];
     const c = a.id === accountId ? change : {};
@@ -73,7 +77,7 @@ export function accountMetaBody(list: CloudAccountList, accountId: string, chang
     return [{ matchHandle: a.email, name: c.name ?? a.name, groupId: c.groupId ?? a.groupId, ...(pinned !== undefined ? { pinned } : {}) }];
   });
   // 用到 "未分组" 时一并提交, 云端没有就建上
-  const groups = list.groups.map((g) => ({ id: g.id, name: g.name, ...(g.collapsed !== undefined ? { collapsed: g.collapsed } : {}) }));
+  const groups = list.groups.map(groupBody);
   return { groups, bots, removeEmptyGroups: false };
 }
 

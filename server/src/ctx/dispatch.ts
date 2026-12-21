@@ -1,4 +1,4 @@
-import { CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
@@ -79,6 +79,8 @@ function runningOf(svc: CloudAgentService, gateway: string): Set<string> {
   return new Set(svc.runs(gateway).flatMap((r) => (r.status === "running" ? [r.agentId ?? "", r.accountId ?? ""] : [])).filter(Boolean));
 }
 
+const platformOf = (ws: CloudAgentWorkspace, accountId: string): string | undefined => ws.accounts.find((x) => x.id === accountId)?.platform;
+
 /** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
 async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: string }, group?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
   const ws = await svc.workspace(gw.id);
@@ -90,9 +92,9 @@ async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: strin
     .map((a): CtxGatewayAgent => {
       const live = a.status === BUSY || !!a.activity;
       const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
-      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}) };
+      return { gateway: gw.id, gatewayName: gw.name, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(names.get(a.groupId) ? { group: names.get(a.groupId) } : {}), busy: live || run, ...(live ? { busySource: "gateway" as const } : run ? { busySource: "run" as const } : {}), ...(a.activity ? { activity: a.activity } : {}) };
     });
-  const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, count: ws.agents.filter((a) => a.groupId === g.id).length }));
+  const groups = ws.groups.map((g) => ({ gateway: gw.id, id: g.id, name: g.name, ...(g.parentId ? { parentId: g.parentId } : {}), count: ws.agents.filter((a) => a.groupId === g.id).length }));
   return { rows, groups };
 }
 
@@ -141,7 +143,7 @@ export const patchCore =
     const a = await svc.patchAgent(gateway, agentId, { ...(patch.name ? { name: patch.name } : {}), ...(groupId ? { groupId } : {}) });
     const gwName = (await svc.list()).find((g) => g.id === gateway)?.name ?? gateway;
     const group = groupId ? (ws.groups.find((g) => g.id === groupId)?.name ?? patch.group!.trim()) : ws.groups.find((g) => g.id === a.groupId)?.name;
-    return { gateway, gatewayName: gwName, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(group ? { group } : {}), busy: a.status === BUSY || !!a.activity };
+    return { gateway, gatewayName: gwName, agentId: a.id, name: a.name, ...(a.accountId ? { accountId: a.accountId } : {}), ...(platformOf(ws, a.accountId) ? { platform: platformOf(ws, a.accountId) } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(group ? { group } : {}), busy: a.status === BUSY || !!a.activity };
   };
 
 /** ctx.dispatch.send 的 core: 经 agent.session.send 发 (被拒自动换 IP, #861 a1); 给 projectId 或 fresh 时按 Agent 的账号发。 */

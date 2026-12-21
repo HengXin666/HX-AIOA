@@ -46,6 +46,8 @@ export type CloudAccount = {
   activity?: string;
   avatarShape?: string;
   avatarColor?: string;
+  // 网关给的平台 (如 hark), 原样透传 (#906)
+  platform?: string;
 };
 export type CloudAccountList = { groups: CloudAgentGroup[]; accounts: CloudAccount[] };
 

@@ -15,6 +15,7 @@ import {
   type CloudAgentGateway,
   type CloudAgentGatewayInput,
   type CloudAgentGroup,
+  type CloudAgentGroupChange,
   type CloudAgentGroupPatch,
   type CloudAgentNotify,
   type CloudAgentReply,
@@ -426,13 +427,13 @@ export class CloudAgentService {
     return normalizeQuotaReport(await this.call(id, "GET", "/quota"));
   }
 
-  async addGroup(id: string, name: string): Promise<CloudAgentGroup> {
+  async addGroup(id: string, name: string, parentId?: string): Promise<CloudAgentGroup> {
     const groupId = "g_" + hex(GROUP_BYTES);
-    await this.mutate(id, (c) => addGroupPatch(c, groupId, name));
-    return { id: groupId, name };
+    await this.mutate(id, (c) => addGroupPatch(c, groupId, name, parentId));
+    return { id: groupId, name, ...(parentId ? { parentId } : {}) };
   }
 
-  async renameGroup(id: string, groupId: string, change: string | { name?: string; collapsed?: boolean }): Promise<void> {
+  async renameGroup(id: string, groupId: string, change: string | CloudAgentGroupChange): Promise<void> {
     await this.mutate(id, (c) => renameGroupPatch(c, groupId, typeof change === "string" ? { name: change } : change));
   }
 

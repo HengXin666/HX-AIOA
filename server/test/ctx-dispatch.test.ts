@@ -135,9 +135,9 @@ test("#877 列表: 带网关分组名; 额度每个网关只打一次 GET /quota
   const list = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1")));
   assert.equal(t.gw.calls.accountQuota, 0, "不逐个账号查额度");
   const two = list.agents.find((a) => a.agentId === "bot2")!;
-  assert.deepEqual([two.group, two.busy, two.quotaLeft, two.quotaFull], ["[工作区]", false, 100, true]);
-  assert.deepEqual(list.groups?.map((x) => [x.name, x.count]), [["工作", 1], ["[工作区]", 1]]);
-  const grp = await read<CtxAgents>(await agents(t.req(g, "GET", `/api/v1/ctx/agents?group=${encodeURIComponent("[工作区]")}`)));
+  assert.deepEqual([two.group, two.busy, two.quotaLeft, two.quotaFull], ["满额度", false, 100, true], "#906 [工作区] 迁成 未使用/满额度");
+  assert.deepEqual(list.groups?.map((x) => [x.name, x.parentId ?? "", x.count]), [["AIOA使用中", "", 0], ["本地使用中", "", 0], ["未使用", "", 0], ["工作", "g_root_idle", 1], ["满额度", "g_root_idle", 1]]);
+  const grp = await read<CtxAgents>(await agents(t.req(g, "GET", `/api/v1/ctx/agents?group=${encodeURIComponent("满额度")}`)));
   assert.deepEqual(grp.agents.map((a) => a.agentId), ["bot2"]);
   assert.equal(grp.agents[0]!.quotaLeft, undefined, "没要额度不查");
   const full = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?full=1")));
@@ -153,7 +153,7 @@ test("#877 改名与移组: 经网关工作区元数据接口改; 分组按名�
   const g = t.grant(["dispatch"]);
   const patch = (body: unknown, id = "bot2") => patchAgent(t.req(g, "PATCH", `/api/v1/ctx/agents/${t.mine}/${id}`, body, [t.mine, id]));
   const renamed = await read<CtxGatewayAgent>(await patch({ name: "写手 2 号" }));
-  assert.deepEqual([renamed.name, renamed.group], ["写手 2 号", "[工作区]"]);
+  assert.deepEqual([renamed.name, renamed.group], ["写手 2 号", "满额度"]);
   const moved = await read<CtxGatewayAgent>(await patch({ group: "工作" }));
   assert.deepEqual([moved.groupId, moved.group], ["g1", "工作"]);
   await assert.rejects(patch({ group: "不存在" }), (e: unknown) => e instanceof ApiFail && e.status === 404);

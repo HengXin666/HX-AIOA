@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const { CLOUD_AGENT_ROOT_GROUPS, CLOUD_AGENT_UNGROUPED, parseCloudAgentGroup, parseCloudAgentWorkspacePatch } = await import("@hx-aioa/protocol");
+const { addGroupPatch, applyPatch, metaBody, migrateGroups, normalizeWorkspace, removeGroupPatch, renameGroupPatch } = await import("../src/cloud-agent/workspace");
+const { normalizeAccounts } = await import("../src/cloud-agent/accounts");
+const { ApiFail } = await import("../src/http");
+
+const [AIOA, LOCAL, IDLE] = CLOUD_AGENT_ROOT_GROUPS.map((g) => g.id);
+const status = (code: number) => (e: unknown) => e instanceof ApiFail && e.status === code;
+
+/** 线上现在的扁平分组: [工作区] / AIOA / 额度0 加一个认不出的。 */
+const flatRaw = () => ({
+  workspace: {
+    groups: [
+      { id: "g_ws", name: "[工作区]", collapsed: true },
+      { id: "g_aioa", name: "AIOA" },
+      { id: "g_zero", name: "额度0" },
+      { id: "g_misc", name: "杂项" },
+    ],
+    bots: [
+      { id: "b1", name: "甲", groupId: "g_ws", activeAccountId: "a1" },
+      { id: "b2", name: "乙", groupId: "g_aioa", activeAccountId: "a2" },
+      { id: "b3", name: "丙", groupId: "g_zero", activeAccountId: "a3" },
+      { id: "b4", name: "丁", groupId: "g_misc", activeAccountId: "a4" },
+    ],
+    accounts: {
+      a1: { id: "a1", handle: "a1@x.com", platform: "hark" },
+      a2: { id: "a2", handle: "a2@x.com", platform: "hark" },
+      a3: { id: "a3", handle: "a3@x.com" },
+      a4: { id: "a4", handle: "a4@x.com", platform: "cloud" },
+    },
+  },
+});
+
+test("迁移: 扁平分组按名挂到三个一级根下, 旧 id 不变, 成员一个不丢", () => {
+  const ws = normalizeWorkspace(flatRaw());
+  const by = new Map(ws.groups.map((g) => [g.id, g]));
+  assert.deepEqual(ws.groups.filter((g) => !g.parentId).map((g) => g.name), ["AIOA使用中", "本地使用中", "未使用"]);
+  assert.deepEqual([by.get("g_ws")?.parentId, by.get("g_ws")?.name, by.get("g_ws")?.collapsed], [IDLE, "满额度", true]);
+  assert.deepEqual([by.get("g_aioa")?.parentId, by.get("g_aioa")?.name], [AIOA, "待命"]);
+  assert.deepEqual([by.get("g_zero")?.parentId, by.get("g_zero")?.name], [IDLE, "额度0"]);
+  assert.deepEqual([by.get("g_misc")?.parentId, by.get("g_misc")?.name], [IDLE, "杂项"]);
+  assert.deepEqual(ws.agents.map((a) => [a.id, a.groupId]), [["b1", "g_ws"], ["b2", "g_aioa"], ["b3", "g_zero"], ["b4", "g_misc"]]);
+  assert.ok(by.has(LOCAL));
+});
+
+test("迁移幂等: 已是树原样返回; 远端丢了 parentId 只剩新名时重读仍落回原处", () => {
+  const once = normalizeWorkspace(flatRaw()).groups;
+  assert.equal(migrateGroups(once), once);
+  const lost = once.map(({ parentId: _p, ...g }) => g);
+  assert.deepEqual(migrateGroups(lost).map((g) => [g.id, g.parentId ?? "", g.name]), once.map((g) => [g.id, g.parentId ?? "", g.name]));
+});
+
+test("迁移后写回远端: metaBody 带 parentId 与 order, Agent 归属不变", () => {
+  const ws = normalizeWorkspace(flatRaw());
+  const body = metaBody(applyPatch(ws, renameGroupPatch(ws, "g_misc", { order: 5 })));
+  assert.equal(body.groups.find((g) => g.id === "g_misc")?.order, 5);
+  assert.equal(body.groups.find((g) => g.id === "g_ws")?.parentId, IDLE);
+  assert.deepEqual(body.bots.map((b) => [b.matchHandle, b.groupId]), [["a1@x.com", "g_ws"], ["a2@x.com", "g_aioa"], ["a3@x.com", "g_zero"], ["a4@x.com", "g_misc"]]);
+});
+
+test("防环: 移到自己或自己的子分组下被拒, 一级根不能移动也不能删", () => {
+  let ws = normalizeWorkspace(flatRaw());
+  ws = applyPatch(ws, addGroupPatch(ws, "g_hark", "Hark", AIOA));
+  ws = applyPatch(ws, renameGroupPatch(ws, "g_aioa", { parentId: "g_hark" }));
+  assert.equal(ws.groups.find((g) => g.id === "g_aioa")?.parentId, "g_hark");
+  assert.throws(() => applyPatch(ws, renameGroupPatch(ws, "g_hark", { parentId: "g_aioa" })), status(409));
+  assert.throws(() => applyPatch(ws, renameGroupPatch(ws, "g_hark", { parentId: "g_hark" })), status(409));
+  assert.throws(() => renameGroupPatch(ws, AIOA, { parentId: IDLE }), status(409));
+  assert.throws(() => removeGroupPatch(ws, AIOA), status(409));
+  assert.throws(() => removeGroupPatch(ws, "g_hark"), status(409));
+});
+
+test("树的规矩: 父分组要存在, 最多三级, 同级不重名, 不同级可同名", () => {
+  let ws = normalizeWorkspace(flatRaw());
+  assert.throws(() => applyPatch(ws, renameGroupPatch(ws, "g_misc", { parentId: "nope" })), status(409));
+  ws = applyPatch(ws, addGroupPatch(ws, "g_l2", "云Agent", IDLE));
+  ws = applyPatch(ws, addGroupPatch(ws, "g_l3", "额度0", "g_l2"));
+  assert.throws(() => applyPatch(ws, addGroupPatch(ws, "g_l4", "太深", "g_l3")), status(409));
+  assert.throws(() => addGroupPatch(ws, "g_dup", "满额度", IDLE), status(409));
+});
+
+test("Agent 只挂叶子分组: 移进有子分组的组被拒, 给有 Agent 的组加子分组也被拒", () => {
+  const ws = normalizeWorkspace(flatRaw());
+  assert.throws(() => applyPatch(ws, { agents: [{ id: "b1", groupId: AIOA }] }), status(409));
+  assert.throws(() => applyPatch(ws, addGroupPatch(ws, "g_sub", "子", "g_ws")), status(409));
+  const moved = applyPatch(ws, { agents: [{ id: "b1", groupId: "g_aioa" }] });
+  assert.equal(moved.agents.find((a) => a.id === "b1")?.groupId, "g_aioa");
+});
+
+test("platform 透传到账号列表; 未分组挂在 未使用 下, 移入非叶子分组的协议解析与校验", () => {
+  const ws = normalizeWorkspace(flatRaw());
+  assert.equal(ws.accounts.find((a) => a.id === "a1")?.platform, "hark");
+  const list = normalizeAccounts({ accounts: [{ id: "a4", handle: "a4@x.com", platform: "cloud" }, { id: "a9", handle: "a9@x.com" }] }, ws);
+  assert.equal(list.accounts.find((a) => a.id === "a4")?.platform, "cloud");
+  assert.equal(list.accounts.find((a) => a.id === "a1")?.platform, "hark");
+  assert.equal(list.accounts.find((a) => a.id === "a9")?.platform, undefined);
+  assert.equal(list.groups.find((g) => g.id === CLOUD_AGENT_UNGROUPED)?.parentId, IDLE);
+  assert.deepEqual(parseCloudAgentGroup({ parentId: null, order: 2 }), { parentId: null, order: 2 });
+  assert.equal(typeof parseCloudAgentGroup({ parentId: "坏 id" }), "string");
+  assert.equal(typeof parseCloudAgentGroup({ order: 1.5 }), "string");
+  const patch = parseCloudAgentWorkspacePatch({ groups: [{ id: "g1", name: "一", parentId: IDLE, order: 1 }] });
+  assert.deepEqual(patch, { groups: [{ id: "g1", name: "一", parentId: IDLE, order: 1 }] });
+});
