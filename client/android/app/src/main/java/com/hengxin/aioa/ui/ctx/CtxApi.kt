@@ -95,6 +95,10 @@ class CtxApi(private val context: Context) {
     suspend fun patchName(id: String, name: String): Result<CtxGrant> =
         patchGrant(id, org.json.JSONObject().put("name", name))
 
+    /** 在线改权限 (#882): 只有颁发人, 不换密钥; 400 时 Result 带服务端原因 (不在种类允许集, 被切点收窄)。 */
+    suspend fun patchPerms(id: String, perms: List<com.hengxin.aioa.proto.CtxPerm>): Result<CtxGrant> =
+        patchGrant(id, org.json.JSONObject().put("perms", org.json.JSONArray(perms.map { it.wire })))
+
     /** 桥接 Agent 重置 (#811): 同一网关账号新开对话重发接入语, 回新的授权 (对话换了)。 */
     suspend fun reset(id: String): Result<CtxGrant> =
         call("POST", listOf(Ctx.SEG_GRANTS, id, "reset"), org.json.JSONObject()).toResult { b -> b.optJSONObject("grant")?.let(CtxJson::grant) ?: error(BAD_REPLY) }
