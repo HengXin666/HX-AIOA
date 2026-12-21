@@ -10,7 +10,7 @@ import {
   type CloudProxy,
 } from "@hx-aioa/protocol";
 import { ApiFail } from "../http";
-import { groupBody, type MetaBody } from "./workspace";
+import { groupBody, type MetaBody, platformOf } from "./workspace";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {});
@@ -56,7 +56,7 @@ export function normalizeAccounts(rawAccounts: unknown, ws: CloudAgentWorkspace)
   for (const raw of rows(obj(rawAccounts).accounts)) {
     const id = str(raw.id);
     const k = known.get(id);
-    push(id, str(raw.handle) || k?.handle || "", str(raw.displayName) || k?.name || "", str(raw.status), str(raw.botId) || undefined, str(raw.platform) || k?.platform);
+    push(id, str(raw.handle) || k?.handle || "", str(raw.displayName) || k?.name || "", str(raw.status), str(raw.botId) || undefined, platformOf(raw) || k?.platform);
   }
   for (const k of ws.accounts) push(k.id, k.handle, k.name, k.status, undefined, k.platform);
   const groups = ws.groups.some((g) => g.id === CLOUD_AGENT_UNGROUPED) ? ws.groups : [...ws.groups, UNGROUPED];

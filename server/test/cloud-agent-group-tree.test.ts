@@ -104,3 +104,13 @@ test("platform 透传到账号列表; 未分组挂在 未使用 下, 移入非�
   const patch = parseCloudAgentWorkspacePatch({ groups: [{ id: "g1", name: "一", parentId: IDLE, order: 1 }] });
   assert.deepEqual(patch, { groups: [{ id: "g1", name: "一", parentId: IDLE, order: 1 }] });
 });
+
+// #906 收尾: BotArk 账号与工作区接口给的是 platformId (src/main/web/restApi.ts accountSummary), 之前只读 platform 全落到 "其他平台"
+test("platformId 也认: 工作区与账号列表都读得出平台, 统一小写", () => {
+  const ws = normalizeWorkspace({ workspace: { groups: [], bots: [], accounts: { b1: { id: "b1", handle: "b1@x.com", platformId: "Hark" } } } });
+  assert.equal(ws.accounts.find((a) => a.id === "b1")?.platform, "hark");
+  const list = normalizeAccounts({ accounts: [{ id: "b2", handle: "b2@x.com", platformId: "meta-muse" }, { id: "b3", handle: "b3@x.com" }] }, ws);
+  assert.equal(list.accounts.find((a) => a.id === "b2")?.platform, "meta-muse");
+  assert.equal(list.accounts.find((a) => a.id === "b1")?.platform, "hark", "账号列表没给的从工作区补");
+  assert.equal(list.accounts.find((a) => a.id === "b3")?.platform, undefined);
+});
