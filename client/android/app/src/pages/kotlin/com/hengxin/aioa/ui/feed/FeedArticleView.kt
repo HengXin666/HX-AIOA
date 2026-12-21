@@ -126,11 +126,15 @@ fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions
     val body = LocalFeedArticleBody.current
     @Suppress("UNUSED_VARIABLE") val v = marks.version
     val scroll = rememberScrollState()
+    val (sections, tops) = rememberFeedToc(it.bodyMd)
+    val heads = androidx.compose.runtime.remember(sections) { sections.mapNotNull { s -> s.heading } }
     Column(modifier.fillMaxSize()) {
         // 阅读进度 (#896 收尾, 同 Web ReadingProgress): 页头底边一条细线, 按滚动比例画
         Box(Modifier.fillMaxWidth().height(PROGRESS_H).background(c.surfaceAlt)) {
             Box(Modifier.fillMaxWidth(feedReadProgress(scroll.value, scroll.maxValue)).fillMaxHeight().background(c.accent))
         }
+        // 目录 (#896): 只列 H2, 跟随高亮, 点击跳转; 没有 H2 不出
+        FeedTocBar(heads, tops.value, scroll)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp)) {
             Paragraph(it.title, c.text, 24)
             KText(listOfNotNull(byline(it), feedReadText(it)).joinToString(SEP), c.textSecondary, 13, Modifier.padding(top = 10.dp))
@@ -138,9 +142,7 @@ fun FeedArticleBody(it: FeedItem, marks: FeedMarkStore, actions: FeedPeekActions
             it.cover?.let { cv ->
                 Box(Modifier.fillMaxWidth().height(200.dp).padding(bottom = 16.dp)) { KitCoverImage(cv.url, cv.alt) {} }
             }
-            it.bodyMd?.let { md ->
-                Box(Modifier.fillMaxWidth()) { body(md) }
-            }
+            FeedArticleSections(sections, tops, body)
             Hairline(Modifier.padding(vertical = 20.dp))
             // 文末 (#896 收尾, 同 Web): 赞同 = 反馈标记 有用 (只显示自己按没按), 少推这类 = 噪音; 与长按菜单同一份标记
             val label = marks.facts(it.key).label
