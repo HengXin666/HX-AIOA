@@ -13,6 +13,9 @@ export type ReleaseSeen = { at: number; prev?: number };
 
 export const RELEASE_KIND_LABEL: Record<ReleaseKind, string> = { feat: "新功能", fix: "修复", perf: "优化", other: "改进" };
 
+/** 每条更新的 PR 号点开去哪 (#918): 本仓库的 GitHub PR 页。 */
+export const releasePrUrl = (pr: number): string => `https://github.com/HengXin666/HX-AIOA/pull/${pr}`;
+
 /** release-notes.json -> 页面用的版本 (新到旧); 合入时间认不出的条目跳过。 */
 export function releaseNotes(file: ReleaseFile): ReleaseNotes {
   const notes = file.versions.flatMap((v): ReleaseNote[] => {

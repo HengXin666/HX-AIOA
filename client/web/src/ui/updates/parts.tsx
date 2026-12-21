@@ -1,8 +1,8 @@
 import { releaseByArea, RELEASE_AREA_OTHER, type ReleaseKind } from "@hx-aioa/protocol";
 import { Badge } from "@hx/ui/ui/badge";
 import { Bot, Cloud, FolderKanban, HardDrive, LayoutDashboard, Mail, MessageSquare, Palette, Puzzle, Rss, Smartphone, Sparkles, SquareTerminal, UserRound, type LucideIcon } from "lucide-react";
-import { LOCALE } from "../../core/constants";
-import { RELEASE_KIND_LABEL, type ReleaseItem, type ReleaseNote } from "../../core/release-notes-model";
+import { EXTERNAL, LOCALE } from "../../core/constants";
+import { RELEASE_KIND_LABEL, releasePrUrl, type ReleaseItem, type ReleaseNote } from "../../core/release-notes-model";
 import { KIT_TEXT, KitBlock, type KitTone } from "../kit";
 
 // 更新页与弹窗共用的一版 (#787): 版本号 + 日期作块标题, 块内按功能区分组 (协议 releaseByArea), 每条一句 "哪个功能 改了什么" 加 PR 号
@@ -53,7 +53,15 @@ function Item({ x }: { x: ReleaseItem }) {
       <p className="text-sm leading-6 text-sem-text">
         <span className={`mr-2 text-xs font-medium ${KIT_TEXT[KIND_TONE[x.kind]] || "text-sem-text-muted"}`}>{RELEASE_KIND_LABEL[x.kind]}</span>
         {x.text}
-        <span className="ml-2 text-xs text-sem-text-muted tabular-nums">#{x.pr}</span>
+        <a
+          href={releasePrUrl(x.pr)}
+          {...EXTERNAL}
+          aria-label={`在 GitHub 打开 PR #${x.pr}`}
+          title={`在 GitHub 打开 PR #${x.pr}`}
+          className="ml-2 rounded-sm text-xs text-sem-text-muted tabular-nums underline-offset-2 hover:text-sem-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          #{x.pr}
+        </a>
       </p>
     </li>
   );

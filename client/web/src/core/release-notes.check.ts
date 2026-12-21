@@ -1,6 +1,6 @@
 // 更新说明 (#787, 切点 web.update.notes) 自测: node --import tsx client/web/src/core/release-notes.check.ts (不进应用包)
 import { parseReleaseFile, releaseByArea, RELEASE_AREA_OTHER, RELEASE_AREAS } from "@hx-aioa/protocol";
-import { freshPrs, latestAt, markSeen, notesDue, releaseNotes, seenFromLegacy } from "./release-notes-model";
+import { freshPrs, latestAt, markSeen, notesDue, releaseNotes, releasePrUrl, seenFromLegacy } from "./release-notes-model";
 import { mockFile } from "./release-notes-mock";
 
 let n = 0;
@@ -63,5 +63,8 @@ ok(seenFromLegacy(data, Number("x")) === null && seenFromLegacy(data, 0) === nul
 // 截图假数据与生成脚本同形状
 const mock = releaseNotes(parseReleaseFile(JSON.parse(JSON.stringify(mockFile()))));
 ok(mock.notes.length >= 4 && mock.notes.every((x) => x.items.length), "假数据能读");
+
+// 编号点开去对应 PR (#918)
+ok(releasePrUrl(223) === "https://github.com/HengXin666/HX-AIOA/pull/223", "PR 号拼成 GitHub PR 链接");
 
 console.log(`release-notes 自测通过 (${n} 条)`);
