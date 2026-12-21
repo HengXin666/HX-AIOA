@@ -6,7 +6,7 @@ import { ArrowLeft, BarChart3, ChevronRight, ExternalLink, FolderGit2, Gauge as 
 import { useEffect, useSyncExternalStore } from "react";
 import { link } from "../../app/router";
 import { api, ApiError } from "../../core/auth";
-import { EXTERNAL, LOCALE } from "../../core/constants";
+import { CHART_FROM_ZERO, EXTERNAL, LOCALE } from "../../core/constants";
 import { shortTime } from "../ChatList";
 import { KitBlock, KitLoading, KitNotice, KitQuiet, KitStats, KitTable, TONE } from "../kit";
 
@@ -226,7 +226,7 @@ function Days({ d }: { d: GithubQuotaResult }) {
   return (
     <KitBlock title="按天 · 计入额度的分钟" icon={<BarChart3 />}>
       {d.days.length ? (
-        <AreaTrend data={d.days.map((x) => ({ label: x.date.slice(5), minutes: x.minutes }))} x="label" series={[{ key: "minutes", label: "分钟", color: levelColor(d.level) }]} height={CHART_H} />
+        <AreaTrend data={d.days.map((x) => ({ label: x.date.slice(5), minutes: x.minutes }))} x="label" series={[{ key: "minutes", label: "分钟", color: levelColor(d.level) }]} domain={CHART_FROM_ZERO} height={CHART_H} />
       ) : (
         <div className="flex" style={{ height: CHART_H }}>
           <KitQuiet icon={<BarChart3 />}>{d.used === null ? "读到账单后才有按天分钟" : "本月还没有计入额度的分钟"}</KitQuiet>

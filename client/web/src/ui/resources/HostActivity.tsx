@@ -3,7 +3,7 @@ import { AreaTrend } from "@hx/ui/data";
 import { Progress } from "@hx/ui/ui/progress";
 import { Activity, Cpu, LineChart, MemoryStick } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
-import { LOCALE } from "../../core/constants";
+import { CHART_FROM_ZERO, LOCALE } from "../../core/constants";
 import { KIT_TEXT, KitBlock, KitFacts, KitQuiet, KitSection, KitStats, TONE, type KitTone } from "../kit";
 import { shortTime } from "../ChatList";
 import { BEAT_LABEL, beatsOf, cpuNote, DASH, rateOf, trendOf, uptimeOf, uptimeTone, usageTone, usedOf, type BeatState } from "./host-model";
@@ -89,7 +89,7 @@ function Trend({ h, field, title, icon, color, online }: { h: HostCard; field: s
   return (
     <KitBlock title={title} icon={icon} hint={sum ? `现在 ${pct(sum.last)} · 均值 ${pct(sum.avg)} · 峰值 ${pct(sum.peak)}` : "最近"}>
       {sum ? (
-        <AreaTrend data={data} x="t" series={[{ key: field, label: title, color }]} height={TREND_H} valueFormatter={pct} />
+        <AreaTrend data={data} x="t" series={[{ key: field, label: title, color }]} domain={CHART_FROM_ZERO} height={TREND_H} valueFormatter={pct} />
       ) : (
         <KitQuiet icon={icon}>{online ? "等探针推送, 几秒后出图" : "探针离线, 没有实时数据"}</KitQuiet>
       )}

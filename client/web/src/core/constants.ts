@@ -77,3 +77,5 @@ export const TXT_ACT_QUEUED = `${HARNESS} 离线, 已排队, 上线后送达`;
 export const TXT_ACT_FAILED = "操作失败";
 // 群主用群密钥接入的 Agent (Agent 助理模式) 在界面上的统称 (#399 主人定名 "云 Agent"; 安卓 Constants.CLOUD_AGENT 跟进); 另一种是成员的本地 Agent (ui/chat/agent-kinds.ts)
 export const CLOUD_AGENT_LABEL = "云 Agent";
+// 计数, 用量, 占比的走势从 0 起 (HX-UI 2.27.0 起 AreaTrend / Sparkline 默认按数据范围取下限)
+export const CHART_FROM_ZERO = [0, "auto"] as const;

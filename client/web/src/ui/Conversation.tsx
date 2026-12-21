@@ -12,7 +12,9 @@ import { chats, textOf, titleOf, type Message } from "../core/chats";
 import { HARNESS } from "../core/constants";
 import { faces } from "../core/faces";
 import { seenOf } from "../core/unread";
+import { Tabs, TabsList, TabsTrigger } from "@hx/ui/ui/tabs";
 import { Composer, type ComposerHandle } from "./Composer";
+import { FEED_MODES, useFeedFilter, type FeedMode } from "./chat/feed/feed-filter";
 import { collectable, pickFrom, picked as pickedSeqs, takenSeqs, titleFrom, topicOpenKey, topicStream, withRepo, type Pick } from "../core/topic-model";
 import { topics, useTopics } from "../core/topics";
 import { TopicTray, type TrayDraft } from "./chat/topic/TopicTray";
@@ -69,6 +71,7 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const pres = usePresence(channel);
   const visible = useVisible();
   const [reply, setReply] = useState<Message | null>(null);
+  const feedView = useFeedFilter();
   const [selected, setSelected] = useState<Set<number> | null>(null);
   const [fwd, setFwd] = useState<Fwd | null>(null);
   const [removing, setRemoving] = useState<Message | null>(null);
@@ -337,7 +340,20 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
           </Button>
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold text-foreground">{meta ? titleOf(meta) : channel}</h2>
+          <div className="flex min-w-0 items-center gap-3">
+            <h2 className="truncate text-base font-semibold text-foreground">{meta ? titleOf(meta) : channel}</h2>
+            {meta?.view === "feed" && (
+              <Tabs value="chat" onValueChange={(m) => feedView.set({ mode: m as FeedMode })}>
+                <TabsList>
+                  {FEED_MODES.map(([m, label]) => (
+                    <TabsTrigger key={m} value={m}>
+                      {label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            )}
+          </div>
           {/* 群的 Git 仓库 (#845, 切点 ui.chat.header.repo): 本群填的 > 映射的 hxoa 工作区继承的, 排在副标题前 */}
           <div className="flex min-w-0 items-center gap-2">
             <RepoChip repo={chatRepo(meta)} point={REPO_POINT.header} />

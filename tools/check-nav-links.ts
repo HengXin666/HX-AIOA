@@ -17,7 +17,6 @@ const NAV_FNS = new Set(["nav", "go", "up", "openTarget"]);
 const ALLOW: Record<string, [number, string]> = {
   "client/web/src/ui/agent/gui/Sidebar.tsx": [1, "新建会话: 先在本机建会话 (Shift 点还记下目录) 再进它, 是动作不是去一个已有地址"],
   "client/web/src/ui/agent/gui/issue/IssueDetail.tsx": [1, "交给 Agent 做: 先开会话派活再跳过去, 是动作"],
-  "client/web/src/ui/chat/feed/FeedView.tsx": [1, "信息流卡片就地展开 / 收起 (地址里记展开的是哪张), 不是去别的页面"],
   "client/web/src/ui/chat/info/members.tsx": [1, "私聊: 先建 (或找) 单聊会话再进, 会话号点之前还不知道"],
   "client/web/src/ui/chat-list/dialogs.tsx": [1, "建群对话框的提交: 建好才有群号"],
   "client/web/src/ui/shell/ProjectTree.tsx": [1, "切项目: 当前项目存在本机状态里, 地址不带它, 新标签页打不开同一项目"],

@@ -22,6 +22,8 @@ export type FeedRef = { value: number; label?: string };
 export type FeedSeries = { values: number[]; at?: number[]; from?: number; to?: number; label?: string; unit?: string; currency?: string; low?: FeedRef; high?: FeedRef };
 /** 判词: text 是一个结论 (如 "等" "现在买"), tone 给语气色, note 是一句理由。 */
 export type FeedVerdict = { text: string; tone?: ViewTone; note?: string };
+/** 封面 (#874): 只收 https 图片; w / h 是原图像素, 各端按它留出比例, 不写按 4:3。 */
+export type FeedCover = { url: string; w?: number; h?: number; alt?: string };
 /** 金句 (#663): 原帖或回复里最有用的一句原话, where 是出处位置 (如 "12 楼" "README")。 */
 export type FeedQuote = { text: string; where?: string };
 // 注意力分层 (#663): interrupt 打断 (少用, 要主人现在处理), glance 一眼, deep 深读 (有依据可点开)
@@ -58,6 +60,7 @@ export type FeedItem = {
   quote?: FeedQuote;
   attention?: FeedAttention;
   rel?: FeedRel;
+  cover?: FeedCover;
 };
 // source: 推送源名字 (LinuxDO, NodeLoc), 不写用发送方来源名; heads 是父 Agent 给每件事的一句结论 (#732, 首屏组头)
 export type FeedData = { source?: string; items: FeedItem[]; heads?: FeedHead[] };
@@ -87,6 +90,9 @@ const optStr = (v: unknown, max: number) => v === undefined || (typeof v === "st
 // 计数: heat 沿用原来的 "有限数字"; likes / replies 是新加的, 不收负数
 const COUNTS = ["likes", "replies"] as const;
 const isCount = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const HTTPS_RE = /^https:\/\//i;
+const MAX_COVER_SIDE = 20_000;
+const isSide = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0 && v <= MAX_COVER_SIDE;
 const isUrl = (v: unknown): v is string => typeof v === "string" && v.length <= MAX_FEED_URL && URL_RE.test(v);
 
 function parseItem(r: unknown, i: number): FeedItem | string {
@@ -151,8 +157,30 @@ function parseItem(r: unknown, i: number): FeedItem | string {
     if (typeof v === "string") return v;
     out.rel = v;
   }
+  if (r.cover !== undefined) {
+    const v = parseCover(r.cover, `${at}.cover`);
+    if (typeof v === "string") return v;
+    out.cover = v;
+  }
   return out;
 }
+
+function parseCover(v: unknown, at: string): FeedCover | string {
+  if (!isObj(v) || !isUrl(v.url) || !HTTPS_RE.test(v.url)) return `${at} 需要 {url: https 图片链接 (${MAX_FEED_URL} 字内), w?, h?, alt?}`;
+  if ((v.w !== undefined && !isSide(v.w)) || (v.h !== undefined && !isSide(v.h))) return `${at}.w / h 需要正整数像素`;
+  if (!optStr(v.alt, MAX_FEED_SHORT)) return `${at}.alt 过长 (不超过 ${MAX_FEED_SHORT} 字)`;
+  const out: FeedCover = { url: v.url };
+  if (isSide(v.w) && isSide(v.h)) Object.assign(out, { w: v.w, h: v.h });
+  if (typeof v.alt === "string" && v.alt.trim()) out.alt = v.alt.trim();
+  return out;
+}
+
+// 缺图过渡期 (#874): 这之前缺图的条目照收只给警告, 之后拒收
+export const FEED_VISUAL_UNTIL = Date.parse("2026-12-28T00:00:00+08:00");
+export const FEED_VISUAL_UNTIL_TEXT = "2026-12-28 00:00 (UTC+8)";
+
+/** 这一条有没有能当封面的视觉素材 (#874): 封面图或走势; 都没有的算缺图, 墙上只能画大字封面。 */
+export const feedHasVisual = (it: Pick<FeedItem, "cover" | "series">): boolean => Boolean(it.cover || it.series);
 
 // 卡片样子 (#663 按注意力分层): 打断 > 走势 > 判词 > 深读 > 一眼; 两端照它排版, 与样例 protocol/fixtures/feed/cards.json 的 shape 核对
 // 打断卡叫 interrupt (同 attention), 不叫 alert: alert 是推送路由的动作名 (check-aop)

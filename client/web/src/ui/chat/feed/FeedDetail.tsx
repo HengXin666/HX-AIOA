@@ -1,132 +1,198 @@
-import { feedPct, feedPointName, feedPointTip, feedSeriesStats, feedSeriesTimes, feedStepText, feedValueText, type FeedSeries, type FeedVerdict, type ViewNode } from "@hx-aioa/protocol";
-import { Lightbulb } from "lucide-react";
-import { clock, monthDay } from "../../../core/feed-items";
+import { feedPct, feedSeriesStats, feedSeriesTimes, feedValueText, type ChatMeta, type FeedSeries } from "@hx-aioa/protocol";
+import { AreaTrend } from "@hx/ui/data";
+import { Button } from "@hx/ui/ui/button";
+import { Separator } from "@hx/ui/ui/separator";
+import { ChevronDown, ChevronUp, ExternalLink, Star, ThumbsDown } from "lucide-react";
+import { useEffect } from "react";
+import { EXTERNAL } from "../../../core/constants";
+import { chats, textOf, type Message } from "../../../core/chats";
+import { clock, feedTime, monthDay, type FeedEntry } from "../../../core/feed-items";
 import { feedOpen } from "../../../core/feed-open";
-import { sparkShape } from "../../../core/pview-fmt";
-import { KIT_TEXT, KitCombo, KitFacts, KitNotice, KitSpark, KitStats, TONE, type KitComboDot, type KitComboRef } from "../../kit";
+import { feedSignals } from "../../../core/feed-signals";
+import { Composer } from "../../Composer";
+import { KitOverlay } from "../../kit";
 import { StaticNodes } from "../../pview/PluginView";
+import { feedCoverKind } from "./FeedCard";
+import type { FeedActions } from "./feed-actions";
 
-// 信息流条目的依据 (#666): 卡片上一条迷你走势与三个数 (切点 ui.feed.series), 展开后 (切点 ui.feed.detail) 判词, 关键数字, 带坐标的折线与只读详情节点;
-// 低点 / 高点处处叫 "最低" / "最高", 推送方给的参考线名 (如 "目标价") 只画在图里
-const SPARK_H = 36;
-const CHART_H = 220;
-const AXIS_W = 64;
-const X_TICKS = 6;
-const LINE = "v";
+// 短讯详情 (#874, 切点 ui.feed.detail): 对话框, 左边视觉主体放大 (图, 或带坐标的 AreaTrend), 右边一层看全, 没有任何折叠;
+// core: 左视觉右正文; 没有图也没有走势时只有正文一栏。↑ ↓ 或 J / K 换上下条 (输入框里不算), 底部写下一条是什么
+// "群里聊这条": 本群引用这条发的消息; 输入框发出的消息引用这一批推送, 正文第一行带上这条的标题, 聊天视图里看得出在聊哪条
 const DAY_MS = 86_400_000;
-const DAYS_FOR_DATE = 2;
-
+const QUOTE = "> ";
+const CHART_H = 420;
 const LOW = "最低";
 const HIGH = "最高";
-const pct = feedPct;
-const toneOfChange = (x: number) => (x > 0 ? "warning" : x < 0 ? "success" : "muted");
 
-/** 时刻标签: 跨两天以上写月-日, 否则写时:分; 都补零, 同安卓 FeedDeep.stamps。 */
-function stampsOf(s: FeedSeries): string[] | null {
-  const times = feedSeriesTimes(s);
-  if (!times) return null;
-  const byDay = times.at(-1)! - times[0]! >= DAYS_FOR_DATE * DAY_MS;
-  return times.map((t) => {
-    const d = new Date(t);
-    return byDay ? monthDay(d) : clock(d);
-  });
+/** 走势横轴标签: 跨两天以上写月-日, 否则写时:分; 没有时刻写序号。 */
+function stamps(s: FeedSeries): string[] {
+  const t = feedSeriesTimes(s);
+  if (!t) return s.values.map((_, i) => String(i + 1));
+  const byDay = t.at(-1)! - t[0]! >= 2 * DAY_MS;
+  return t.map((ms) => (byDay ? monthDay(new Date(ms)) : clock(new Date(ms))));
 }
 
-/** 走势线色: 判词语气色, 没有判词是主色; 卡片迷你图与展开后的大图同一种 (#727)。 */
-const seriesColor = (verdict?: FeedVerdict) => (verdict?.tone && verdict.tone !== "default" ? TONE[verdict.tone] : TONE.primary);
+/** 聊这条的消息: 引用了这一批推送, 且 (一批不止一条时) 第一行是这条的标题。 */
+export const quoteLine = (e: Pick<FeedEntry, "title">) => `${QUOTE}${e.title}`;
+export function talkOf(e: FeedEntry, msgs: Message[], single: boolean): Message[] {
+  return msgs.filter((m) => m.reply?.seq === e.seq && !m.deleted && (single || textOf(m).startsWith(quoteLine(e))));
+}
 
-/** 收起时: 迷你走势 (起点空心, 最低点绿, 最后实心, 参考线虚线; 悬停读数 "日期 · 数值 · 环比", #710) + 起止日期 + 现在 / 最低 / 最高 / 变化; 同安卓 FeedSeriesMini。 */
-export function SeriesMini({ s, verdict }: { s: FeedSeries; verdict?: FeedVerdict }) {
+function Visual({ e }: { e: FeedEntry }) {
+  const kind = feedCoverKind(e);
+  if (kind === "image") return <img src={e.cover!.url} alt={e.cover!.alt ?? ""} referrerPolicy="no-referrer" className="max-h-full w-full rounded-lg object-contain" />;
+  const s = e.series!;
   const st = feedSeriesStats(s);
-  const stamps = stampsOf(s);
-  const n = s.values.length;
-  const color = seriesColor(verdict);
-  // 参考线只画与最低 / 最高不重合的 (目标价一类); 重合的已由最低点与下面的数说了
-  const refs = [s.low, s.high].filter((r) => r !== undefined && r.value !== st.min && r.value !== st.max).map((r) => ({ value: r!.value, label: `${r!.label ?? ""} ${feedValueText(s, r!.value)}`.trim() }));
+  const xs = stamps(s);
   return (
-    <div className="flex flex-col gap-1" data-feed-spark>
-      <KitSpark values={s.values} shape={refs.length ? s.values : sparkShape(s.values)} color={color} height={SPARK_H} refs={refs} lowAt={st.minAt} tip={(i) => feedPointTip(s, i, stamps?.[i])} />
-      {stamps && (
-        <div className="flex justify-between text-[11px] text-muted-foreground tabular-nums">
-          <span>{feedPointName(n, 0, stamps[0])}</span>
-          <span>{feedPointName(n, n - 1, stamps[n - 1])}</span>
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="text-xs text-muted-foreground">{[s.label, e.site].filter(Boolean).join(" · ")}</div>
+      <div className="text-4xl font-semibold tracking-tight tabular-nums">{feedValueText(s, st.last)}</div>
+      <div className="text-sm text-muted-foreground tabular-nums">
+        {LOW} {feedValueText(s, st.min)} · {HIGH} {feedValueText(s, st.max)} · 比起点 {feedPct(st.change)}
+      </div>
+      <div className="mt-4">
+        <AreaTrend data={s.values.map((v, i) => ({ t: xs[i], v }))} x="t" series={[{ key: "v", label: s.label ?? "数值" }]} valueFormatter={(v) => feedValueText(s, v)} height={CHART_H} />
+      </div>
+    </div>
+  );
+}
+
+function Body({ e }: { e: FeedEntry }) {
+  const links = e.links.filter((l) => l.url !== e.url);
+  return (
+    <div className="flex flex-col gap-3 text-[15px] leading-7">
+      {e.summary && <p className="break-words whitespace-pre-wrap text-foreground/90">{e.summary}</p>}
+      {e.todo && (
+        <p>
+          <span className="text-muted-foreground">要做 </span>
+          {e.todo}
+          {e.until && <span className="text-muted-foreground"> · 截止 {e.until}</span>}
+        </p>
+      )}
+      {!e.todo && e.until && <p className="text-muted-foreground">截止 {e.until}</p>}
+      {e.verdict && (
+        <p>
+          <span className="text-muted-foreground">建议 </span>
+          {e.verdict.text}
+          {e.verdict.note && <span className="text-muted-foreground">, {e.verdict.note}</span>}
+        </p>
+      )}
+      {e.quote && (
+        <p className="text-foreground/90">
+          「{e.quote.text}」
+          {e.quote.where && <span className="text-sm text-muted-foreground"> {e.quote.where}</span>}
+        </p>
+      )}
+      {e.why && <p className="text-sm text-muted-foreground">{e.why}</p>}
+      {e.detail && <StaticNodes nodes={e.detail} onOpen={(t) => feedOpen({ key: e.key, ...t })} />}
+      {links.length > 0 && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {links.map((l) => (
+            <a key={l.url} href={l.url} {...EXTERNAL} className="text-brand hover:underline">
+              {l.label}
+            </a>
+          ))}
         </div>
       )}
-      <KitFacts
-        items={[
-          { label: s.label ?? "现在", value: feedValueText(s, st.last) },
-          { label: LOW, value: feedValueText(s, st.min), tone: "success" },
-          { label: HIGH, value: feedValueText(s, st.max) },
-          { label: "变化", value: pct(st.change), tone: toneOfChange(st.change) },
-        ]}
-      />
     </div>
   );
 }
 
-/** 大图读数: 数值后跟环比 (第一个点没有, 写法同迷你图气泡 feedStepText)。 */
-function tipWithStep(s: FeedSeries, v: number, i: number): string {
-  return [feedValueText(s, v), ...feedStepText(s, i)].join(" · ");
-}
-
-/** 展开后的折线: 纵轴按数据范围取整, low / high 是参考线, 最后一个点标出现价; 线色同卡片迷你图。 */
-export function SeriesChart({ s, verdict }: { s: FeedSeries; verdict?: FeedVerdict }) {
-  const st = feedSeriesStats(s);
-  const stamps = stampsOf(s);
-  const n = s.values.length;
-  const at = (edge: number) => stamps?.[Math.min(edge, n - 1)] ?? String(edge + 1);
-  const refs: KitComboRef[] = [
-    ...(s.low ? [{ value: s.low.value, label: `${s.low.label ?? LOW} ${feedValueText(s, s.low.value)}`, color: TONE.success }] : []),
-    ...(s.high ? [{ value: s.high.value, label: `${s.high.label ?? HIGH} ${feedValueText(s, s.high.value)}`, color: TONE.danger }] : []),
-  ];
-  const dots: KitComboDot[] = [{ at: n - 1, value: st.last, label: feedValueText(s, st.last) }];
-  const every = Math.max(1, Math.ceil(n / X_TICKS));
+function Talk({ msgs }: { msgs: Message[] }) {
+  if (!msgs.length) return <p className="text-sm text-muted-foreground">还没有人聊这条</p>;
   return (
-    <KitCombo
-      data={s.values.map((v, i) => ({ [LINE]: v, i, t: feedPointName(n, i, stamps?.[i]) }))}
-      bars={[]}
-      lines={[{ key: LINE, label: s.label ?? "数值", color: seriesColor(verdict) }]}
-      refs={refs}
-      dots={dots}
-      domain="data"
-      ticks={Array.from({ length: Math.floor((n - 1) / every) + 1 }, (_, i) => i * every)}
-      xFormatter={at}
-      lineFormatter={(v) => feedValueText(s, v)}
-      tipLabel={(r) => String(r.t)}
-      tipValue={(_, v, r) => tipWithStep(s, v, Number(r.i))}
-      height={CHART_H}
-      axisWidth={AXIS_W}
-      legend={false}
-    />
+    <ul className="flex flex-col gap-2">
+      {msgs.map((m) => {
+        const text = textOf(m).split("\n").filter((l) => !l.startsWith(QUOTE)).join("\n");
+        return (
+          <li key={m.id} className="text-sm">
+            <span className="text-muted-foreground">{m.source.name} · {clock(new Date(m.ts))}</span>
+            <p className="break-words whitespace-pre-wrap">{text}</p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
-/** 展开区: 判词提示 (中性卡, 语气色只在图标与标题, 同安卓 KitNotice), 走势的关键数字与折线, 推送方给的详情节点; 详情里的链接与图片经切点 ui.feed.open。 */
-export function FeedDetail({ itemKey, series, verdict, detail }: { itemKey: string; series?: FeedSeries; verdict?: FeedVerdict; detail?: ViewNode[] }) {
-  const st = series && feedSeriesStats(series);
-  const stamps = series && stampsOf(series);
-  const when = (i: number) => (stamps ? ` (${stamps[i]})` : "");
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
+export function FeedDetail({ channel, meta, list, at, msgs, act, onGo }: { channel: string; meta: ChatMeta | undefined; list: FeedEntry[]; at: number; msgs: Message[]; act: FeedActions; onGo: (key: string | null) => void }) {
+  const e = list[at]!;
+  const prev = list[at - 1];
+  const next = list[at + 1];
+  const batch = msgs.find((m) => m.seq === e.seq);
+  const single = list.filter((x) => x.seq === e.seq).length <= 1;
+  const star = feedSignals.get(channel, e.key).state === "fav";
+  const noise = feedSignals.get(channel, e.key).label === "noise";
+  const visual = feedCoverKind(e) !== "text";
+  useEffect(() => act.opened(e.key), [e.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const on = (ev: KeyboardEvent) => {
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || typing(ev.target)) return;
+      const to = ev.key === "j" || ev.key === "ArrowDown" ? next : ev.key === "k" || ev.key === "ArrowUp" ? prev : undefined;
+      if (!to) return;
+      ev.preventDefault();
+      onGo(to.key);
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [prev, next, onGo]);
+  const send = (text: string, mentions: string[]) => {
+    chats.send(channel, single ? text : `${quoteLine(e)}\n${text}`, { mentions, ...(batch ? { reply: batch } : {}) });
+    return Promise.resolve();
+  };
+  const title = e.url ? (
+    <a href={e.url} {...EXTERNAL} className="hover:underline">
+      {e.title}
+    </a>
+  ) : (
+    e.title
+  );
   return (
-    <div className="flex min-w-0 flex-col gap-4 pt-1">
-      {verdict?.note && (
-        <KitNotice tone="default" icon={<Lightbulb className={KIT_TEXT[verdict.tone ?? "default"]} />} title={<span className={KIT_TEXT[verdict.tone ?? "default"]}>建议: {verdict.text}</span>}>
-          {verdict.note}
-        </KitNotice>
-      )}
-      {series && st && (
-        <>
-          <KitStats
-            items={[
-              { label: series.label ?? "现在", value: feedValueText(series, st.last) },
-              { label: `${LOW}${when(st.minAt)}`, value: feedValueText(series, st.min), tone: "success" },
-              { label: `${HIGH}${when(st.maxAt)}`, value: feedValueText(series, st.max), tone: "danger" },
-              { label: "比起点", value: pct(st.change), tone: toneOfChange(st.change) },
-            ]}
-          />
-          <SeriesChart s={series} verdict={verdict} />
-        </>
-      )}
-      {detail && <StaticNodes nodes={detail} onOpen={(t) => feedOpen({ key: itemKey, ...t })} />}
-    </div>
+    <KitOverlay open onClose={() => onGo(null)} size="desk" title={title} description={`${e.site || e.source} · ${feedTime(e.time)}`} bodyClass="flex-1 overflow-hidden" testId="feed-detail">
+      <div className="flex min-h-0 flex-1 gap-6">
+        {visual && <div className="flex w-1/2 min-w-0 shrink-0 items-start overflow-hidden"><Visual e={e} /></div>}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+            <Body e={e} />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" aria-pressed={star} onClick={() => act.toggleState(e.key, "fav")}>
+                <Star className={star ? "fill-current" : ""} />
+                {star ? "已收藏" : "收藏"}
+              </Button>
+              {e.url && (
+                <Button size="sm" variant="ghost" asChild>
+                  <a href={e.url} {...EXTERNAL}>
+                    <ExternalLink />
+                    打开原文
+                  </a>
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" aria-pressed={noise} onClick={() => act.toggleLabel(e.key, "noise")}>
+                <ThumbsDown />
+                {noise ? "已少推这类" : "少推这类"}
+              </Button>
+            </div>
+            <Separator className="my-4" />
+            <div className="mb-2 text-sm font-medium">群里聊这条</div>
+            <Talk msgs={talkOf(e, msgs, single)} />
+          </div>
+          <div className="pt-3">
+            <Composer key={e.key} channel={channel} meta={meta} reply={null} onClearReply={() => undefined} placeholder="说点什么, 会带上这条发到群里" intercept={(t, m) => send(t, m)} />
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Button size="icon-sm" variant="ghost" aria-label="上一条" disabled={!prev} onClick={() => prev && onGo(prev.key)}>
+          <ChevronUp />
+        </Button>
+        <Button size="icon-sm" variant="ghost" aria-label="下一条" disabled={!next} onClick={() => next && onGo(next.key)}>
+          <ChevronDown />
+        </Button>
+        <span className="min-w-0 truncate">{next ? `下一条: ${next.title} · 按 J 或 ↓` : "已经是最后一条"}</span>
+      </div>
+    </KitOverlay>
   );
 }

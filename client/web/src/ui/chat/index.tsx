@@ -14,6 +14,7 @@ import { parseInfo } from "./info/model";
 import { KitQuiet } from "../kit";
 // 群信息页 ("更多", #412 #784) 不懒加载: 右栏已静态引它 (Hero), 懒加载只换来点 "更多" 时详情区整块空着等一帧再整页弹出
 import InfoPage from "./info/InfoPage";
+import { useFeedFilter } from "./feed/feed-filter";
 
 const FeedView = lazy(() => import("./feed/FeedView"));
 const GroupTodo = lazy(() => import("../todo/GroupTodo"));
@@ -57,6 +58,8 @@ export default function ChatArea({ loc, layout }: AreaProps) {
     if (moved) nav("chat", moved, ...loc.path.slice(1));
   }, [moved, loc.path]);
   const view = channel ? chats.meta(channel)?.view : undefined;
+  // 信息流群的 聊天 分段 (#874, ?fv=chat): 同一个群按普通会话画, 页头可切回信息流
+  const feedMode = useFeedFilter().mode;
   if (channel && view === "mail") {
     // 邮件群自带列表与详情; 中屏只放得下两栏, 按手机方式排
     const mail = (
@@ -66,7 +69,7 @@ export default function ChatArea({ loc, layout }: AreaProps) {
     );
     return <TwoPane layout={layout} showDetail list={<ChatList active={channel} />} detail={mail} resize={LIST_RESIZE} />;
   }
-  const feedView = channel && view === "feed" && (
+  const feedView = channel && view === "feed" && feedMode === "feed" && (
     <Suspense fallback={null}>
       <FeedView key={channel} channel={channel} narrow={layout === "narrow"} onPane={togglePane} />
     </Suspense>

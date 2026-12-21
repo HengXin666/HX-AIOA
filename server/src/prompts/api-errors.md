@@ -9,3 +9,7 @@
 完整规则: GET {{guidePath}} (或 hxaioa guide --ack), 用它替换你保存的旧指令和 HTML 模板。
 
 {{format}}
+
+## visual 信息流条目缺图 (422)
+群 "{{title}}" 按封面墙展示, 这批里有 {{count}} 条既没有 `cover` 也没有 `series`: {{items}}。{{when}}
+给每条补上 `cover` (https 图片: 新闻取原文 og:image, 开源取仓库社交图, 福利取商品图), 数值类给 `series` 走势; 写法见 GET {{guidePath}} 的 "推送格式: 信息流"。

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { feedPointName, feedPointTip, feedSeriesStats, feedStepPct, feedTrendTone, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
+import { FEED_VISUAL_UNTIL, feedPointName, feedPointTip, feedSeriesStats, feedStepPct, feedTrendTone, feedSeriesTimes, feedShape, feedValueText, MAX_FEED_DETAIL_BYTES, parseFeed, PATH_MESSAGES, type ChatMeta, type Envelope, type FeedData, type FeedItem, type FeedTag } from "@hx-aioa/protocol";
 import { EVENT_ROUTES } from "../src/api-events";
 import type { Principal } from "../src/core";
 import { CODE_FEED_REQUIRED, feedAsRaw } from "../src/feed-guard";
@@ -181,4 +181,12 @@ test("raw-off 样例与 feedAsRaw 一致", () => {
   const data = { title: "x", severity: "info", feed } as unknown as Parameters<typeof feedAsRaw>[1];
   feedAsRaw({ feed: false }, data);
   assert.equal((data as { summary?: string }).summary, fx.poll);
+});
+
+test("feed-cards: 缺图的条目过渡期照收并带 visual_missing 警告, 到期后 422 (#874)", async () => {
+  const { post } = feedHub();
+  const r = await post({ feed: { items: [{ title: "没有图的一条", kind: PRICE.kind }] } });
+  if (Date.now() >= FEED_VISUAL_UNTIL) return void assert.equal(r.status, 422);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(((r.body.warnings ?? []) as { code: string }[]).map((x) => x.code), ["visual_missing"]);
 });

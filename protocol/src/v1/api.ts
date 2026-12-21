@@ -97,7 +97,9 @@ export type SourceInfo = {
 };
 export type SourceCreated = SourceInfo & { key?: KeyCreated };
 
-export type IngestResult = { id: string; delivered: number; channel?: string };
+/** 写入成功但推送方该改的地方 (#874, 如过渡期缺图 visual_missing); text 写怎么改。 */
+export type IngestWarning = { code: string; text: string };
+export type IngestResult = { id: string; delivered: number; channel?: string; warnings?: IngestWarning[] };
 export type ProbeCreated = { subject: string; key: string; install: string };
 export type AuditEntry = { id: number; ts: number; actor: string; action: string; target: string; detail?: string };
 
