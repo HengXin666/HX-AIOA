@@ -83,8 +83,6 @@ export function Conversation({ channel, focus, narrow, pane, onPane }: { channel
   const composer = useRef<ComposerHandle | null>(null);
   const railTab = useRailTab();
   const openCount = topics.openCount(channel);
-  // 同一 Agent 已结束的旧回合卡收在最新那张上面 (#827, 切点 ui.chat.turn.fold), 点开的那组记下最新卡的 seq
-
   useFaces();
   useEffect(() => {
     void chats.loadThread(channel).catch((e: Error) => kitToast.error(e.message));
