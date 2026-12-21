@@ -2,6 +2,7 @@ import type { BgmDay, BgmSubject, ViewNode, ViewPoster } from "@hx-aioa/protocol
 import { ui } from "../plugins/sdk/view";
 import { PAGE_MAX, QUERY_MAX } from "./constants";
 import { detailAction } from "./detail";
+import { filterArgs, filterSummary, isFiltered, KINDS, NO_FILTER, type SearchFilter, SORTS, thisYear, TAG_MAX, YEAR_MIN } from "./filter";
 import type { BgmService } from "./service";
 
 // 搜索与每日放送 (#932): 公开只读, 未连接也能用; 卡片与在看墙同一种海报
@@ -25,25 +26,45 @@ export function subjectPoster(s: BgmSubject, today?: ReadonlySet<number>): ViewP
   return p;
 }
 
-/** 搜索框置顶: 输入停顿后自动搜 (客户端对自动提交的文字字段防抖), q 是当前搜索词。 */
-function searchForm(q: string): ViewNode {
-  return ui.form("search", [{ name: "q", label: "搜番", type: "text", value: q, placeholder: "番名, 中文或日文都行" }], [ui.action(BROWSE_CALL.search, "搜索")], true);
+/** 搜索框置顶: 输入停顿后自动搜 (客户端对自动提交的文字字段防抖), q 是当前搜索词; 带上当前筛选, 换词不丢 (#969)。 */
+function searchForm(q: string, f: SearchFilter = NO_FILTER): ViewNode {
+  return ui.form("search", [{ name: "q", label: "搜番", type: "text", value: q, placeholder: "番名, 中文或日文都行" }], [ui.action(BROWSE_CALL.search, "搜索", isFiltered(f) ? { args: filterArgs(f) } : {})], true);
+}
+
+/** 筛选 (#969): 默认收起, 收起时一行写当前筛选; 展开是自动提交的表单, 带上当前搜索词。 */
+function filterNodes(q: string, f: SearchFilter, now: number): ViewNode {
+  const years = Array.from({ length: thisYear(now) - YEAR_MIN + 1 }, (_, i) => String(thisYear(now) - i));
+  const form = ui.form(
+    "filter",
+    [
+      { name: "kind", label: "类型", type: "select", value: f.kind, options: [{ value: "", label: "不限" }, ...KINDS.map((k) => ({ value: k, label: k }))] },
+      { name: "year", label: "年份", type: "select", value: f.year ? String(f.year) : "", options: [{ value: "", label: "不限" }, ...years.map((y) => ({ value: y, label: y }))] },
+      { name: "tags", label: "标签", type: "text", value: f.tags.join(" "), placeholder: `空格分隔, 至多 ${TAG_MAX} 个, 如 治愈 奇幻` },
+      { name: "sort", label: "排序", type: "select", value: f.sort, options: Object.entries(SORTS).map(([value, label]) => ({ value, label })) },
+    ],
+    [ui.action(BROWSE_CALL.search, "筛选", { args: { q } })],
+    true,
+  );
+  return ui.section("筛选", [form], { fold: true, summary: filterSummary(f) });
 }
 
 export function cleanQuery(v: unknown): string {
   return (typeof v === "string" ? v : "").trim().slice(0, QUERY_MAX);
 }
 
-/** 搜索框与结果; 没有搜索词只给搜索框。 */
-export async function searchNodes(svc: BgmService, q: string): Promise<ViewNode[]> {
-  if (!q) return [searchForm(q)];
+/** 搜索框, 折叠的筛选与结果; 没有搜索词只给搜索框。 */
+export async function searchNodes(svc: BgmService, q: string, f: SearchFilter = NO_FILTER, now = Date.now()): Promise<ViewNode[]> {
+  if (!q) return [searchForm(q, f)];
+  const top = [searchForm(q, f), filterNodes(q, f, now)];
+  const retry = ui.action(BROWSE_CALL.search, "重试", { args: { q, ...filterArgs(f) } });
   try {
-    const r = await svc.search(q, PAGE_MAX, 0);
-    const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的搜索结果。${r.error ?? ""}`, { action: ui.action(BROWSE_CALL.search, "重试", { args: { q } }) })] : [];
-    const wall = ui.posters(r.data.items.map((s) => subjectPoster(s)), `没找到和 "${q}" 相关的动画, 换个叫法试试。`);
-    return [searchForm(q), ...head, ui.group(`搜索 "${q}"`, [wall], { count: `${r.data.total} 部` })];
+    const r = await svc.search(q, PAGE_MAX, 0, f);
+    const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的搜索结果。${r.error ?? ""}`, { action: retry })] : [];
+    const none = isFiltered(f) ? `没找到 "${q}" 下符合 "${filterSummary(f)}" 的动画, 放宽筛选试试。` : `没找到和 "${q}" 相关的动画, 换个叫法试试。`;
+    const wall = ui.posters(r.data.items.map((s) => subjectPoster(s)), none);
+    return [...top, ...head, ui.group(`搜索 "${q}"`, [wall], { count: `${r.data.total} 部` })];
   } catch (e) {
-    return [searchForm(q), ui.banner("danger", `搜索失败: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(BROWSE_CALL.search, "重试", { args: { q } }) })];
+    return [...top, ui.banner("danger", `搜索失败: ${failText(e)}`, { title: "bgm.tv 出错", action: retry })];
   }
 }
 

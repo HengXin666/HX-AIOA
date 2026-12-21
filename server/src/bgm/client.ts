@@ -40,12 +40,13 @@ export class BgmClient {
 
   calendar = async () => calendarOf(await this.call(`${API}/calendar`));
 
-  search = async (keyword: string, limit: number, offset: number) =>
+  /** extra 是筛选 (#969): 并进 filter 的条件与 sort; 只搜动画。 */
+  search = async (keyword: string, limit: number, offset: number, extra: { filter: Record<string, string[]>; sort?: string } = { filter: {} }) =>
     searchOf(
       await this.call(`${API}/v0/search/subjects?limit=${limit}&offset=${offset}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keyword, filter: { type: [SUBJECT_ANIME] } }),
+        body: JSON.stringify({ keyword, ...(extra.sort ? { sort: extra.sort } : {}), filter: { ...extra.filter, type: [SUBJECT_ANIME] } }),
       }),
     );
 

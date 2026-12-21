@@ -8,6 +8,7 @@ import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "
 import { actDetail, DETAIL_CALL, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
 import { EP_CALL } from "./episodes";
+import { filterOf, NO_FILTER, type SearchFilter } from "./filter";
 import { actPerson, PERSON_CALL } from "./person";
 import { actShelf, SHELF_CALL, shelfEntry } from "./shelf";
 import type { BgmService } from "./service";
@@ -85,9 +86,9 @@ async function watching(svc: BgmService, uid: string, now: number): Promise<View
 }
 
 /** 番剧记录主界面: 搜索置顶, 未连接给授权入口与令牌兜底, 已连接给在看海报墙; 每日放送在下面, 未连接也能看。 */
-export async function renderPage(svc: BgmService, uid: string, now = Date.now(), q = ""): Promise<PluginView> {
+export async function renderPage(svc: BgmService, uid: string, now = Date.now(), q = "", f: SearchFilter = NO_FILTER): Promise<PluginView> {
   const st = svc.status(uid);
-  const [search, cal, mine] = await Promise.all([searchNodes(svc, q), calendarNodes(svc, now), st.linked ? watching(svc, uid, now) : unlinked(st)]);
+  const [search, cal, mine] = await Promise.all([searchNodes(svc, q, f, now), calendarNodes(svc, now), st.linked ? watching(svc, uid, now) : unlinked(st)]);
   return ui.view([...search, ...mine, ...cal, ...(st.linked ? [account(st)] : [])]);
 }
 
@@ -121,7 +122,10 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
     const r = await svc.eps.act(uid, call, args);
     return typeof args.subject === "number" ? { ...r, view: await detailView(svc, uid, args.subject) } : r;
   }
-  if (call === BROWSE_CALL.search) return { view: await renderPage(svc, uid, Date.now(), cleanQuery(args.q)) };
+  if (call === BROWSE_CALL.search) {
+    const now = Date.now();
+    return { view: await renderPage(svc, uid, now, cleanQuery(args.q), filterOf(args, now)) };
+  }
   if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home) return;
   if (call === DETAIL_CALL.detail || call === DETAIL_CALL.collect) return actDetail(svc, uid, call, args);
   if (call === PERSON_CALL) return actPerson(svc, args);
