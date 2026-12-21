@@ -80,3 +80,16 @@ export function parseKbQuery(sp: URLSearchParams): { q: string; sources?: string
   const limit = Number.isFinite(n) && n > 0 ? Math.min(n, KB_LIMIT_MAX) : KB_LIMIT_DEFAULT;
   return { q, ...(sources?.length ? { sources } : {}), limit };
 }
+
+// 第二切片 (#953): 群里的引用。Agent 发的正文里的 [kb:来源:引用] 由服务端经切点 ws.knowledge.cite 按发消息那把令牌核对后挂进 data.kb;
+// 群里看到的不多于本来能看的: 议题要令牌读得到且就在发到的群才 ok (带标题), 交接包与别的群的议题只给 ok: false。
+export const KB_CITES_MAX = 8;
+export type KbRef = { source: string; ref: string; ok: boolean; title?: string; room?: string; topic?: number };
+
+/** 正文里的引用, 去重保序, 最多 KB_CITES_MAX 个。 */
+export function kbRefsOf(text: string): { source: string; ref: string }[] {
+  const seen = new Set<string>();
+  return kbCites(text)
+    .filter((c) => (seen.has(kbCite(c)) ? false : (seen.add(kbCite(c)), true)))
+    .slice(0, KB_CITES_MAX);
+}

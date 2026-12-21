@@ -5,6 +5,7 @@ import type { ActTarget, LiveInfo, RemindInfo } from "./live";
 import type { FlowConfirm } from "./workflow";
 import type { MailInfo } from "./mail";
 import type { NavTarget } from "./nav";
+import type { KbRef } from "./kb";
 import {
   EVENT_STATUSES,
   KINDS,
@@ -69,6 +70,8 @@ export type EventData = {
   topic?: Topic;
   // 系统提示行 (#894, 额度预警与同组切换): 两端画成居中灰字一行 (同 "撤回了一条消息"), 不画头像与气泡; 只由服务端填写
   systemLine?: true;
+  // 知识库引用 (#953, kb.ts): 正文里 [kb:来源:引用] 按发消息的令牌核对后的结果; 只由服务端填写
+  kb?: KbRef[];
 };
 // confirm (#819): 等我确认节点在群里那张卡, 放行后同 id 重发换状态
 export type FlowMark = { run: string; node: string; fresh?: boolean; confirm?: FlowConfirm };

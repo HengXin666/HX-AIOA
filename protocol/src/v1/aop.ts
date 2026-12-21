@@ -190,6 +190,15 @@ export const AOP_POINTS = {
     core: "core:kb-search-topics-handoff (server/src/ctx/kb.ts)",
     issue: "#953",
   },
+  "ws.knowledge.cite": {
+    run: "server",
+    sync: false,
+    subject: "issuer",
+    input: { grant: ctx("CtxGrant"), room: ctx("string"), cites: ctx("KbCite[]") },
+    output: { refs: list("KbRef[]") },
+    core: "core:kb-cite-same-room-topic (server/src/ctx/kb.ts)",
+    issue: "#953",
+  },
   // 云 Agent 额度预警与同组切换 (#894): 越过预警线时群里那一行 (每次越线一次); 用完时切给谁与那一行; core: 在 server/src/ctx/quota-watch.ts
   "agent.quota.low": {
     run: "server",

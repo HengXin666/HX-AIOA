@@ -1,5 +1,6 @@
 import { CTX_CID_MAX, MENTION_ALL, ctxSourceId, ctxTriggered, parseMentions, parseMsgCard, turnApply, turnFits, turnText, type CtxSendRequest, type CtxSendResult, type Envelope, type FeedData, type MsgCard, type RouteInfo, type SourceRef, type TurnHead, type TurnStep } from "@hx-aioa/protocol";
 import { messageInput } from "../api-events";
+import { kbRefsForSend } from "./kb";
 import { hopAfter, hopOf, implicitMentionsAllowed, isBotSource } from "../bots";
 import { refOf } from "../chat";
 import { resent } from "../cid";
@@ -96,6 +97,9 @@ export async function send(c: CtxReq): Promise<Response> {
   const topic = (body.topic ? topicForSend(core, body.room, body.topic) : causeTopic(c, body.room, body.cause)) ?? homeTopic(rd.reach, g);
   if (rd.topicsOnly && !(topic && rd.reach?.topics.has(topic))) throw new ApiFail(403, CODE_FORBIDDEN, ERR_TOPIC_OUT);
   if (topic) input.topic = topic;
+  // 知识库引用 (#953): 正文里的 [kb:..] 按这把令牌核对后挂进 data.kb, 正文不改
+  const kb = await kbRefsForSend(core, g, body.room, body.text);
+  if (kb) input.data = { ...input.data, kb };
   if (!core.rooms.member(body.room, g.uid)) joinOnSend(core, body.room, g.uid);
   const shared = core.rooms.shared(body.room);
   const ev = await core.pipeline.fromInput(input, { source, ...(body.cid ? { cid: body.cid } : {}) }, shared ? ROUTE_ROOM : ROUTE_SELF);
@@ -168,7 +172,8 @@ export async function postTurn(core: CtxReq["core"], g: CtxReq["grant"], room: s
     if (typeof input === "string" || input.kind !== "event") continue;
     input.channel = room;
     input.dedupeKey = w.key;
-    input.data = { ...input.data, card: w.card };
+    const kb = await kbRefsForSend(core, g, room, turnText(w.card));
+    input.data = { ...input.data, card: w.card, ...(kb ? { kb } : {}) };
     const topic = (w.prev ? w.prev.topic : ref && groupOf(ref) === room ? ref.topic : undefined) ?? homeTopic(topicReachStrict(core, g), g);
     if (topic) input.topic = topic;
     if (w.prev?.reply) input.reply = w.prev.reply;
