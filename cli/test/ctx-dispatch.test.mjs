@@ -120,7 +120,7 @@ test("#877 ctx agents: [分组] 前缀, 额度满与 已用/总量, 派的活在
 
 test("ctx dispatch 走桥接接进议题; release 让它回群; ask 提醒不用来派活 (#893)", async () => {
   const { srv, dir } = await logged((r) => {
-    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return { json: { grant: { id: "ctx_new", name: "助理" }, delivered: true } };
+    if (r.method === "POST" && r.path === `${CTX}/dispatch-bridge`) return { json: { grant: { id: "ctx_new", name: "助理-甲" }, delivered: true, placed: { groupId: "g_d", path: ["AIOA使用中", "Hark", "调度中"], name: "助理-甲" } } };
     if (r.method === "POST" && r.path === `${CTX}/grants/ctx_new/release`) return { json: { action: "room" } };
     if (r.method === "POST" && r.path === `${CTX}/dispatch`) return { json: { messageId: "m1", gateway: "gw1", agentId: "bot1" } };
     return undefined;
@@ -128,10 +128,14 @@ test("ctx dispatch 走桥接接进议题; release 让它回群; ask 提醒不用
   try {
     const miss = await run(dir, srv.base, ["ctx", "dispatch", "助理"]);
     assert.equal(miss.code, 1, "缺 --room");
-    const d = await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--topic", "#7", "--workspace"]);
+    const noName = await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1"]);
+    assert.equal(noName.code, 1, "#906 缺 --name");
+    assert.match(noName.stderr, /业务职位-小名/);
+    assert.equal((await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--name", "甲"])).code, 1, "#906 名字不是 业务职位-小名");
+    const d = await run(dir, srv.base, ["ctx", "dispatch", "助理", "--room", "1", "--topic", "#7", "--name", "助理-甲", "--workspace"]);
     assert.equal(d.code, 0, d.stderr);
-    assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body, { gateway: "gw1", agentId: "bot1", room: "1", topic: 7, workspace: true });
-    assert.match(d.stdout, /ctx:ctx_new.*议题 #7/);
+    assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/dispatch-bridge`).body, { gateway: "gw1", agentId: "bot1", room: "1", topic: 7, name: "助理-甲", workspace: true });
+    assert.match(d.stdout, /^已移到 AIOA使用中\/Hark\/调度中, 改名 助理-甲\n.*ctx:ctx_new.*议题 #7/);
     const rel = await run(dir, srv.base, ["ctx", "release", "ctx_new", "room"]);
     assert.equal(rel.code, 0, rel.stderr);
     assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/grants/ctx_new/release`).body, { action: "room" });
@@ -180,9 +184,27 @@ test("#906 ctx agents: 默认画树, --flat 回到单行, --group 路径原样�
     assert.equal(tree.code, 0, tree.stderr);
     assert.match(tree.stdout, /^AIOA使用中 \(1\)\n  Hark \(1\)\n    待命 \(1\)\n      甲 \[hark\]/);
     assert.deepEqual(srv.reqs.find((r) => r.path === `${CTX}/agents`).query, { group: "AIOA使用中/待命" });
+    await run(dir, srv.base, ["ctx", "agents", "--platform", "hark"]);
+    assert.deepEqual(srv.reqs.filter((r) => r.path === `${CTX}/agents`).at(-1).query, { platform: "hark" }, "#906 --platform 进查询");
     const flat = await run(dir, srv.base, ["ctx", "agents", "--flat"]);
     assert.equal(flat.code, 0, flat.stderr);
     assert.match(flat.stdout, /^\[AIOA使用中\/Hark\/待命\] 甲 \(gw1\/b1\) 网关 VPS 空闲\n\[未使用\/满额度\] 乙/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("#906 MCP gateway_agents 按树输出, platform 进查询", async () => {
+  const { srv, dir } = await logged(() => undefined, TREE);
+  try {
+    const main = fileURLToPath(new URL("../src/main.mjs", import.meta.url));
+    const child = spawn(process.execPath, [main, "ctx", "mcp"], { env: { ...process.env, HXAIOA_HOME: dir, HXAIOA_NO_SELF_UPDATE: "1" } });
+    let stdout = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stdin.end(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "gateway_agents", arguments: { platform: "hark" } } }) + "\n");
+    assert.equal(await new Promise((r) => child.on("close", r)), 0);
+    assert.match(JSON.parse(stdout.trim()).result.content[0].text, /^AIOA使用中 \(1\)\n  Hark \(1\)\n    待命 \(1\)\n      甲 \[hark\]/);
+    assert.deepEqual(srv.reqs.filter((r) => r.path === `${CTX}/agents`).at(-1).query, { platform: "hark" });
   } finally {
     await srv.close();
   }

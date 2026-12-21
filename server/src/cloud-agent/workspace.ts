@@ -164,3 +164,24 @@ export function removeGroupPatch(current: CloudAgentWorkspace, id: string): Clou
   if (current.groups.length <= 1) throw conflict("至少保留一个分组");
   return { groups: current.groups.filter((g) => g.id !== id) };
 }
+
+/**
+ * 把 Agent 放到 一级根/下面几级名字 这条路径的末级并改名 (#906 调度接入): 路径上缺的分组按名新建 (newId 给 id),
+ * 已有的同级同名直接用; 叶子与防环等规矩仍由 applyPatch 校验, 一次提交。
+ */
+export function placePatch(current: CloudAgentWorkspace, agentId: string, rootId: string, names: string[], name: string, newId: () => string): { patch: CloudAgentGroupPatch; groupId: string } {
+  if (!current.groups.some((g) => g.id === rootId)) throw new ApiFail(404, "not_found", `一级分组 ${rootId} 不存在`);
+  const groups = [...current.groups];
+  let parent = rootId;
+  for (const n of names) {
+    const hit = groups.find((g) => g.parentId === parent && g.name === n);
+    if (hit) parent = hit.id;
+    else {
+      const id = newId();
+      groups.push({ id, name: n, parentId: parent });
+      parent = id;
+    }
+  }
+  const added = groups.length > current.groups.length;
+  return { patch: { ...(added ? { groups } : {}), agents: [{ id: agentId, groupId: parent, name }] }, groupId: parent };
+}

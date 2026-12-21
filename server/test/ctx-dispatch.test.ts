@@ -18,7 +18,7 @@ function fakeGateway() {
   const ws = {
     groups: [{ id: "g1", name: "工作" }, { id: "g2", name: "[工作区]" }],
     bots: [{ id: "bot1", name: "助理", groupId: "g1", activeAccountId: "a1", activityBusy: true, activityText: "正在搜索" } as Record<string, unknown>, { id: "bot2", name: "写手", groupId: "g2", activeAccountId: "a2" }],
-    accounts: { a1: { id: "a1", handle: "me@x.com" }, a2: { id: "a2", handle: "two@x.com" } } as Record<string, { id: string; handle: string }>,
+    accounts: { a1: { id: "a1", handle: "me@x.com", platform: "hark" }, a2: { id: "a2", handle: "two@x.com" } } as Record<string, { id: string; handle: string; platform?: string }>,
   };
   const calls = { accountQuota: 0, meta: 0 };
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -79,7 +79,7 @@ test("有 dispatch: 列出颁发人自己网关的 Agent (忙闲, 额度), 发�
   const t = await setup();
   const g = t.grant(["read", "dispatch"]);
   const list = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?quota=1")));
-  assert.deepEqual(list.agents[0], { gateway: t.mine, gatewayName: "VPS", agentId: "bot1", name: "助理", accountId: "a1", groupId: "g1", group: "工作", busy: true, busySource: "gateway", activity: "正在搜索", quotaLeft: 60, quotaFull: false, quotaMeters: [{ label: list.agents[0]!.quotaMeters![0]!.label, used: 40, limit: 100, unit: "token" }] }, "只有颁发人的网关");
+  assert.deepEqual(list.agents[0], { gateway: t.mine, gatewayName: "VPS", agentId: "bot1", name: "助理", accountId: "a1", platform: "hark", groupId: "g1", group: "工作", busy: true, busySource: "gateway", activity: "正在搜索", quotaLeft: 60, quotaFull: false, quotaMeters: [{ label: list.agents[0]!.quotaMeters![0]!.label, used: 40, limit: 100, unit: "token" }] }, "只有颁发人的网关");
   assert.equal(list.agents.length, 2);
   const sent = await read<CtxDispatched>(await dispatch(t.req(g, "POST", "/api/v1/ctx/dispatch", { gateway: t.mine, agentId: "bot1", text: "做 A" })));
   assert.deepEqual(sent, { messageId: "m1", gateway: t.mine, agentId: "bot1", accountId: "a1", projectId: "p1" });
@@ -188,7 +188,9 @@ test("桥接调度: 形状与权限", async () => {
   const call = (g: CtxGrant, body: unknown) => dispatchBridge(t.req(g, "POST", "/api/v1/ctx/dispatch-bridge", body)).then((r) => r.status, (e: ApiFail) => e.status);
   assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1" }), 400, "缺 room");
   assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1", room: "1", topic: -1 }), 400, "topic 不对");
-  assert.equal(await call(t.grant(["read", "send"]), { gateway: t.mine, agentId: "bot1", room: "1" }), 403, "没有 dispatch");
+  assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1", room: "1" }), 400, "#906 缺 name");
+  assert.equal(await call(t.grant(["read", "dispatch"]), { gateway: t.mine, agentId: "bot1", room: "1", name: "白泽" }), 400, "#906 name 不是 业务职位-小名");
+  assert.equal(await call(t.grant(["read", "send"]), { gateway: t.mine, agentId: "bot1", room: "1", name: "网关开发-白泽" }), 403, "没有 dispatch");
 });
 
 // #893 接入劝导: 之前调度送达但没报到的, 再调度不铸新令牌, 在同一对话追发只读劝导; 间隔内不重发, 用尽 409
@@ -201,7 +203,7 @@ test("桥接调度未报到: 追发劝导, 间隔内幂等, 用尽报错", async
   const core = (t.req(g, "GET", "/") as unknown as { core: Record<string, unknown> }).core;
   let pending: CtxGrant = { ...t.grant(["read", "send"]), id: "ctx_p", name: "助理", kind: "cloud-user", delivered: 1, target: { gateway: t.mine, agentId: "bot1" } };
   Object.assign(core, { prompts: DEFAULT_BOOK, ctx: { store: { grants: () => [pending], update: (x: CtxGrant) => (pending = x) } } });
-  const run = () => bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId: "bot1", room: "1" } });
+  const run = () => bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId: "bot1", room: "1", name: "助理-甲" } });
   const first = await run();
   assert.equal(first.grant.id, "ctx_p", "不铸新令牌");
   assert.equal(first.nudged, 1);
@@ -211,4 +213,49 @@ test("桥接调度未报到: 追发劝导, 间隔内幂等, 用尽报错", async
   assert.equal(t.gw.sent.length, 1);
   pending = { ...pending, nudged: { n: CTX_NUDGE_MAX, at: Date.now() - CTX_NUDGE_GAP_MS - 1 } };
   await assert.rejects(run(), (e: ApiFail) => e.status === 409, "用尽");
+});
+
+// #906 第 2b 片: 调度接入先移入 AIOA使用中/<平台>/调度中 并改名, 移组失败不桥接, 桥接失败改回
+test("#906 调度接入落组: 按平台建 二级/调度中 再改名, 第二次复用分组; 没平台归 其他平台", async () => {
+  const { placeCore } = await import("../src/ctx/dispatch");
+  const t = await setup();
+  const g = t.grant(["read", "dispatch"]);
+  const core = (t.req(g, "GET", "/") as unknown as { core: never }).core;
+  const one = await placeCore(core)({ grant: g, gateway: t.mine, agentId: "bot1", name: "网关开发-白泽" });
+  assert.deepEqual([one.path, one.name], [["AIOA使用中", "Hark", "调度中"], "网关开发-白泽"]);
+  const ws = await t.of(ISSUER).workspace(t.mine);
+  assert.deepEqual(ws.agents.find((a) => a.id === "bot1"), { ...ws.agents.find((a) => a.id === "bot1"), groupId: one.groupId, name: "网关开发-白泽" });
+  const two = await placeCore(core)({ grant: g, gateway: t.mine, agentId: "bot2", name: "写手-乙" });
+  assert.deepEqual(two.path, ["AIOA使用中", "其他平台", "调度中"]);
+  const again = await placeCore(core)({ grant: g, gateway: t.mine, agentId: "bot2", name: "写手-丙" });
+  assert.equal(again.groupId, two.groupId, "同一路径复用分组");
+  assert.equal((await t.of(ISSUER).workspace(t.mine)).groups.length, ws.groups.length + 2, "只多建了 其他平台 与它下面的 调度中");
+});
+
+test("#906 调度接入: 移组失败报错不桥接, 名字不动; 桥接失败把组和名改回去", async () => {
+  const { bridgeCore } = await import("../src/ctx/dispatch");
+  const t = await setup();
+  const g = t.grant(["read", "dispatch"]);
+  const core = (t.req(g, "GET", "/") as unknown as { core: Record<string, unknown> }).core;
+  let issued = 0;
+  Object.assign(core, { ctx: { store: { grants: () => [], add: () => { issued++; throw new Error("铸令牌坏了"); } } } });
+  const svc = t.of(ISSUER);
+  // AIOA使用中/Hark 先当叶子放个 Agent, 再往下建 调度中 就违反 "Agent 只挂叶子", 落组必失败
+  await svc.updateWorkspace(t.mine, (c) => ({ groups: [...c.groups, { id: "g_h", name: "Hark", parentId: "g_root_aioa" }] }));
+  await svc.patchAgent(t.mine, "bot2", { groupId: "g_h" });
+  const run = (agentId: string, name: string) => bridgeCore(core as never, new URL("https://aioa.example.com"))({ grant: g, req: { gateway: t.mine, agentId, room: "1", name } });
+  await assert.rejects(run("bot1", "网关开发-白泽"), (e: unknown) => e instanceof ApiFail && e.status === 409 && /没有桥接/.test(e.message));
+  assert.equal(issued, 0, "移组失败不铸令牌");
+  assert.equal((await svc.workspace(t.mine)).agents.find((a) => a.id === "bot1")?.name, "助理");
+  const before = (await svc.workspace(t.mine)).agents.find((a) => a.id === "bot2")!;
+  await assert.rejects(run("bot2", "写手-乙"));
+  const after = (await svc.workspace(t.mine)).agents.find((a) => a.id === "bot2")!;
+  assert.deepEqual([after.name, after.groupId], [before.name, before.groupId], "桥接失败改回原组原名");
+});
+
+test("#906 ctx agents --platform 只列这个平台", async () => {
+  const t = await setup();
+  const g = t.grant(["dispatch"]);
+  const list = await read<CtxAgents>(await agents(t.req(g, "GET", "/api/v1/ctx/agents?platform=Hark")));
+  assert.deepEqual(list.agents.map((a) => [a.agentId, a.platform]), [["bot1", "hark"]]);
 });
