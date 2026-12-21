@@ -192,7 +192,7 @@ export const PATH_CTX_DISPATCH_REPLY = `${PATH_CTX}/dispatch/{messageId}`;
 // 改名与移组 (#877, 要 dispatch 权限, 切点 ctx.dispatch.patch): 用网关自己的工作区元数据接口改, 名字与分组同网关侧栏
 export const PATH_CTX_AGENT = `${PATH_CTX}/agents/{gateway}/{agentId}`;
 // 列表过滤 (#877): ?group=<分组名或 id> 只列这一组, ?full=1 只列额度满的 (隐含 quota=1), ?quota=1 带额度
-export const CTX_AGENTS_QUERY = { quota: "quota", group: "group", full: "full" } as const;
+export const CTX_AGENTS_QUERY = { quota: "quota", group: "group", full: "full", platform: "platform" } as const;
 /** 一项额度: 已用 / 总量 (unit 为 percent 时都是百分数)。 */
 export type CtxQuotaMeter = { label: string; used: number; limit: number; unit: string };
 /**
@@ -205,8 +205,16 @@ export type CtxAgentPatchReq = { name?: string; group?: string; create?: boolean
 // errors: 取不到工作区 (或额度) 的网关与原因, 其余网关照常列出; groups: 各网关的分组 (过滤与移组用)
 export type CtxAgents = { agents: CtxGatewayAgent[]; groups?: Array<{ gateway: string; id: string; name: string; parentId?: string; count: number }>; errors?: Array<{ gateway: string; error: string }> };
 // 发活: 默认发到 Agent 当前对话; projectId 发到那个对话; fresh 在它的账号下新开对话 (title 是对话标题); cid 是去重键 (#880), 同一令牌同一 cid 10 分钟内只发一次
-export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name?: string; workspace?: boolean };
-export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number };
+// name 必填 (#906): 调度接入强制改名 "业务职位-小名", 如 网关开发-白泽
+export type CtxDispatchBridgeReq = { gateway: string; agentId: string; room: string; topic?: number; name: string; workspace?: boolean };
+// placed: 接入前移到的分组路径 (AIOA使用中/<平台>/调度中) 与改成的名字; 劝导重复调度时没有
+export type CtxDispatchBridged = { grant: CtxGrant; delivered: true; nudged?: number; placed?: CtxAgentPlaced };
+export type CtxAgentPlaced = { groupId: string; path: string[]; name: string };
+export const CTX_AGENT_NAME_RE = /^[^\s-][^-]{0,30}-[^\s-].{0,30}$/;
+export const CTX_AGENT_NAME_HINT = "名字要写 业务职位-小名, 如 网关开发-白泽";
+// 调度接入落的叶子分组: AIOA使用中 / <平台> / 调度中; 平台取不到时用这个名
+export const CTX_DISPATCH_LEAF = "调度中";
+export const CTX_DISPATCH_NO_PLATFORM = "其他平台";
 // 接入劝导上限 (#893): 每把令牌最多追发几次, 两次之间至少隔多久; 用尽后调度报错让调度方换账号
 export const CTX_NUDGE_MAX = 3;
 export const CTX_NUDGE_GAP_MS = 120_000;

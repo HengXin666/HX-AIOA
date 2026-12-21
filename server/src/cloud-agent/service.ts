@@ -419,8 +419,8 @@ export class CloudAgentService {
     return next;
   }
 
-  updateWorkspace(id: string, patch: CloudAgentGroupPatch): Promise<CloudAgentWorkspace> {
-    return this.mutate(id, () => patch);
+  updateWorkspace(id: string, patch: CloudAgentGroupPatch | ((current: CloudAgentWorkspace) => CloudAgentGroupPatch)): Promise<CloudAgentWorkspace> {
+    return this.mutate(id, typeof patch === "function" ? patch : () => patch);
   }
 
   async quota(id: string): Promise<CloudQuotaReport> {

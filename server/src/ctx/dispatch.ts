@@ -1,9 +1,10 @@
-import { CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
+import { CLOUD_AGENT_ROOT_GROUPS, CTX_AGENT_NAME_HINT, CTX_AGENT_NAME_RE, CTX_DISPATCH_LEAF, CTX_DISPATCH_NO_PLATFORM, type CtxAgentPlaced, CTX_NUDGE_GAP_MS, CTX_NUDGE_MAX, CLOUD_AGENT_CODE, CLOUD_AGENT_PLUGIN, CTX_AGENTS_QUERY, CTX_CID_MAX, cloudQuotaLeft, type CloudAgentWorkspace, type CloudQuotaAccount, type CtxAgentPatchReq, type CtxAgents, type CtxDispatched, type CtxDispatchBridgeReq, type CtxDispatchBridged, type CtxDispatchReq, type CtxGatewayAgent, type CtxGrant, type CtxQuotaMeter } from "@hx-aioa/protocol";
 import { accountQuota } from "../cloud-agent/account-ops";
 import { normalizeQuotaReport } from "../cloud-agent/quota";
 import type { CloudAgentHub } from "../cloud-agent/plugin";
 import type { CloudAgentService } from "../cloud-agent/service";
 import { bareId } from "../cloud-agent/render";
+import { placePatch } from "../cloud-agent/workspace";
 import { quotaSeen } from "./quota-watch";
 import { CID_DEDUPE_MS, CODE_CONFLICT, CODE_FORBIDDEN, CODE_NOT_FOUND } from "../constants";
 import type { Core } from "../core";
@@ -114,13 +115,13 @@ function withChildren(groups: Groups, ids: string[]): Set<string> {
 const pathList = (groups: Groups): string => groups.map((g) => groupPath(groups, g.id).join("/")).join(", ");
 
 /** 一个网关的 Agent 行 (带分组名与忙闲); group 给了只留这一组 (名或 id, 不分大小写)。 */
-async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: string }, group?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
+async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: string }, group?: string, platform?: string): Promise<{ rows: CtxGatewayAgent[]; groups: NonNullable<CtxAgents["groups"]> }> {
   const ws = await svc.workspace(gw.id);
   const names = new Map(ws.groups.map((g) => [g.id, g.name]));
   const running = runningOf(svc, gw.id);
   const want = group ? withChildren(ws.groups, matchGroups(ws.groups, group)) : null;
   const rows = ws.agents
-    .filter((a) => !want || want.has(a.groupId))
+    .filter((a) => (!want || want.has(a.groupId)) && (!platform || norm(platformOf(ws, a.accountId) ?? "") === norm(platform)))
     .map((a): CtxGatewayAgent => {
       const live = a.status === BUSY || !!a.activity;
       const run = running.has(a.id) || (!!a.accountId && running.has(a.accountId));
@@ -133,14 +134,14 @@ async function gatewayRows(svc: CloudAgentService, gw: { id: string; name: strin
 /** ctx.dispatch.agents 的 core: 颁发人每条网关的 Agent (分组名, 忙闲), 取不到的网关记进 errors; quota / full 时每个网关一次 GET /quota; full 只留额度满的。 */
 export const agentsCore =
   (core: Core) =>
-  async ({ grant, quota, group, full }: P<"ctx.dispatch.agents">["in"]): Promise<CtxAgents> => {
+  async ({ grant, quota, group, full, platform }: P<"ctx.dispatch.agents">["in"]): Promise<CtxAgents> => {
     const svc = serviceOf(core, grant);
     const errors: NonNullable<CtxAgents["errors"]> = [];
     const groups: NonNullable<CtxAgents["groups"]> = [];
     const lists = await Promise.all(
       (await svc.list()).map(async (gw) => {
         try {
-          const r = await gatewayRows(svc, gw, group);
+          const r = await gatewayRows(svc, gw, group, platform);
           groups.push(...r.groups);
           if (!quota && !full) return r.rows;
           const accounts = [...new Set(r.rows.flatMap((a) => (a.accountId ? [a.accountId] : [])))];
@@ -229,7 +230,8 @@ function parse(raw: unknown): CtxDispatchReq {
 export function agents(c: CtxReq): Promise<Response> {
   const q = c.url.searchParams;
   const group = q.get(CTX_AGENTS_QUERY.group)?.trim();
-  const input = { grant: c.grant, quota: q.get(CTX_AGENTS_QUERY.quota) === "1", ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === "1" ? { full: true } : {}) };
+  const platform = q.get(CTX_AGENTS_QUERY.platform)?.trim();
+  const input = { grant: c.grant, quota: q.get(CTX_AGENTS_QUERY.quota) === "1", ...(group ? { group } : {}), ...(q.get(CTX_AGENTS_QUERY.full) === "1" ? { full: true } : {}), ...(platform ? { platform } : {}) };
   return dispatchPoint(c.core, "ctx.dispatch.agents", input, agentsCore(c.core)).then(json);
 }
 
@@ -302,8 +304,9 @@ function parseBridge(raw: unknown): CtxDispatchBridgeReq {
   if (!idOk(b.gateway) || !idOk(b.agentId)) throw bad(ERR_ID);
   if (!idOk(b.room)) throw bad(ERR_ROOM);
   if (b.topic !== undefined && !(typeof b.topic === "number" && Number.isSafeInteger(b.topic) && b.topic > 0)) throw bad(ERR_TOPIC);
-  const name = typeof b.name === "string" && b.name.trim() ? b.name.trim() : undefined;
-  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), ...(name ? { name } : {}), ...(b.workspace === true ? { workspace: true } : {}) };
+  const name = typeof b.name === "string" ? b.name.trim() : "";
+  if (!CTX_AGENT_NAME_RE.test(name)) throw bad(`name 必填: ${CTX_AGENT_NAME_HINT}`);
+  return { gateway: b.gateway.trim(), agentId: b.agentId.trim(), room: b.room.trim(), ...(typeof b.topic === "number" ? { topic: b.topic } : {}), name, ...(b.workspace === true ? { workspace: true } : {}) };
 }
 
 /** ctx.dispatch.bridge 的 core: 以颁发人名义给网关 Agent 颁桥接令牌 (范围 = 群或议题), 接入说明 (含它自己的 ctx 令牌与工作区登录) 由服务端直送到它账号的新对话; 调度方拿不到令牌明文。送不到收回令牌, 502。 */
@@ -326,6 +329,26 @@ async function nudge(core: Core, g: CtxGrant, now: number): Promise<number> {
   return n + 1;
 }
 
+const ERR_PLACE = "移组改名失败, 没有桥接";
+const newGroupId = () => "g_" + [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const platformLabel = (p: string | undefined) => (p ? p[0]!.toUpperCase() + p.slice(1) : CTX_DISPATCH_NO_PLATFORM);
+
+/** ctx.dispatch.place 的 core (#906): 调度接入前把 Agent 放进 AIOA使用中/<平台>/调度中 (缺的分组现建) 并改成调度给的名字, 一次提交。 */
+export const placeCore =
+  (core: Core) =>
+  async ({ grant, gateway, agentId, name }: P<"ctx.dispatch.place">["in"]): Promise<CtxAgentPlaced> => {
+    const svc = serviceOf(core, grant);
+    let groupId = "";
+    const next = await svc.updateWorkspace(gateway, (c) => {
+      const a = c.agents.find((x) => x.id === agentId);
+      if (!a) throw new ApiFail(404, CODE_NOT_FOUND, `Agent ${agentId} 不存在`);
+      const r = placePatch(c, agentId, CLOUD_AGENT_ROOT_GROUPS[0].id, [platformLabel(platformOf(c, a.accountId)), CTX_DISPATCH_LEAF], name, newGroupId);
+      groupId = r.groupId;
+      return r.patch;
+    });
+    return { groupId, path: groupPath(next.groups, groupId), name };
+  };
+
 export const bridgeCore =
   (core: Core, url: URL) =>
   async ({ grant, req }: P<"ctx.dispatch.bridge">["in"]): Promise<CtxDispatchBridged> => {
@@ -333,11 +356,21 @@ export const bridgeCore =
     await mineOf(svc, req.gateway);
     const pending = unjoined(core, grant.uid, req, Date.now());
     if (pending) return { grant: pending, delivered: true, nudged: await nudge(core, pending, Date.now()) };
-    const accountId = (await svc.agent(req.gateway, req.agentId)).accountId || undefined;
+    const before = await svc.agent(req.gateway, req.agentId);
+    const accountId = before.accountId || undefined;
+    // 先移组改名 (#906), 失败就不桥接; 桥接失败再把组和名改回去, 不留半成品
+    const placed = await dispatchPoint(core, "ctx.dispatch.place", { grant, gateway: req.gateway, agentId: req.agentId, name: req.name }, placeCore(core)).catch((e: unknown) => {
+      throw new ApiFail(e instanceof ApiFail ? e.status : 502, CLOUD_AGENT_CODE, `${ERR_PLACE}: ${errText(e)}`);
+    });
     const target = { gateway: req.gateway, agentId: req.agentId, ...(accountId ? { accountId } : {}) };
     const scope = { kind: "room", channel: req.room, ...(req.topic ? { topic: req.topic } : {}) };
-    const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: BRIDGE_PERMS, triggers: BRIDGE_TRIGGERS, target, ...(req.name ? { name: req.name } : {}), ...(req.workspace ? { workspace: true } : {}) });
-    return { grant: out.grant, delivered: true };
+    try {
+      const out = await issueAs({ core, url }, grant.uid, { kind: BRIDGE_KIND, scope, perms: BRIDGE_PERMS, triggers: BRIDGE_TRIGGERS, target, name: req.name, ...(req.workspace ? { workspace: true } : {}) });
+      return { grant: out.grant, delivered: true, placed };
+    } catch (e) {
+      await svc.patchAgent(req.gateway, req.agentId, { name: before.name, ...(before.groupId ? { groupId: before.groupId } : {}) }).catch(() => undefined);
+      throw e;
+    }
   };
 
 export async function dispatchBridge(c: CtxReq): Promise<Response> {

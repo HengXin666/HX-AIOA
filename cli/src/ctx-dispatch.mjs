@@ -103,7 +103,7 @@ export function flatLines(r) {
 
 /** GET /ctx/agents 的查询: --group 分组, --full 只要额度满的, --quota 带额度。 */
 export function agentsQuery(v) {
-  const q = [v.quota || v.full ? "quota=1" : "", v.full ? "full=1" : "", v.group ? `group=${enc(v.group)}` : ""].filter(Boolean);
+  const q = [v.quota || v.full ? "quota=1" : "", v.full ? "full=1" : "", v.group ? `group=${enc(v.group)}` : "", v.platform ? `platform=${enc(v.platform)}` : ""].filter(Boolean);
   return q.length ? `?${q.join("&")}` : "";
 }
 
@@ -118,7 +118,10 @@ export function bridgeBody(a, v) {
   if (!v.room) throw new ApiError(0, "缺少 --room <群>: 调度要接进哪个群 (议题再加 --topic)");
   const topic = v.topic === undefined ? undefined : Number.parseInt(String(v.topic).replace(/^#/, ""), 10);
   if (topic !== undefined && !(topic > 0)) throw new ApiError(0, "--topic 要是议题 id");
-  return { gateway: a.gateway, agentId: a.agentId, room: String(v.room), ...(topic ? { topic } : {}), ...(v.name ? { name: v.name } : {}), ...(v.workspace ? { workspace: true } : {}) };
+  // 来源 protocol/src/v1/ctx.ts CTX_AGENT_NAME_RE (#906 调度强制改名)
+  const name = String(v.name ?? "").trim();
+  if (!/^[^\s-][^-]{0,30}-[^\s-].{0,30}$/.test(name)) throw new ApiError(0, "缺少 --name 业务职位-小名 (如 网关开发-白泽): 调度会把它改成这个名字并移到 AIOA使用中/<平台>/调度中");
+  return { gateway: a.gateway, agentId: a.agentId, room: String(v.room), ...(topic ? { topic } : {}), name, ...(v.workspace ? { workspace: true } : {}) };
 }
 
 export async function patchAgent(p, ref, body) {
@@ -169,7 +172,7 @@ export const DISPATCH_SUB = {
   async agents(p, v) {
     const r = await listAgents(p, v);
     if (v.json) return out(JSON.stringify(r, null, 2));
-    const none = v.group || v.full ? `没有符合条件的 Agent${v.group ? `; 分组有: ${groupPaths(r.groups ?? []).join(", ")}` : ""}` : "颁发人的网关里没有 Agent";
+    const none = v.group || v.full || v.platform ? `没有符合条件的 Agent${v.group ? `; 分组有: ${groupPaths(r.groups ?? []).join(", ")}` : ""}` : "颁发人的网关里没有 Agent";
     const tree = v.flat ? null : agentTree(r);
     out(r.agents.length ? (tree ?? flatLines(r)) : none);
     if (r.agents.length > 1) note(`共 ${r.agents.length} 个, 忙 ${r.agents.filter((a) => a.busy).length} 个`);
@@ -189,6 +192,7 @@ export const DISPATCH_SUB = {
     const r = await call(p, "POST", PATH_DISPATCH_BRIDGE, body, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false });
     if (v.json) return out(JSON.stringify(r, null, 2));
     const where = body.topic ? `议题 #${body.topic}` : `群 ${body.room}`;
+    if (r.placed) out(`已移到 ${r.placed.path.join("/")}, 改名 ${r.placed.name}`);
     out(`已把 ${r.grant.name} (ctx:${r.grant.id}) 接进${where}, 接入说明已直送它本人; 它报到后在${where}里 @ 它派活, 议题结了用 hxaioa ctx release ${r.grant.id} room 让它回群`);
   },
   async release(p, v, [id, action]) {

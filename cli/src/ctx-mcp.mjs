@@ -1,6 +1,6 @@
 // hxaioa ctx mcp (#861): 把调度网关 Agent 包成 stdio MCP 服务, 给支持 MCP 的 Agent 直接挂; 每行一条 JSON-RPC
 import { createInterface } from "node:readline";
-import { PATH_AGENTS, PATH_DISPATCH, agentLine, agentsQuery, patchAgent, pickAgent, postDispatch, replyText, waitReply } from "./ctx-dispatch.mjs";
+import { PATH_AGENTS, PATH_DISPATCH, agentLine, agentTree, agentsQuery, flatLines, patchAgent, pickAgent, postDispatch, replyText, waitReply } from "./ctx-dispatch.mjs";
 import { call, enc } from "./http.mjs";
 import { CLI_VERSION } from "./proto.mjs";
 
@@ -12,8 +12,8 @@ const AGENT_REF = "名字, agentId 或 网关/agentId";
 const TOOLS = [
   {
     name: "gateway_agents",
-    description: "列出颁发人网关里可调度的云 Agent ([分组] 名字, 网关/agentId, 忙闲, 额度); group 只列这个分组, full 只列额度满的, quota 带额度",
-    inputSchema: { type: "object", properties: { group: { ...STR, description: "网关侧栏的分组名或 id, 如 [工作区]" }, full: { type: "boolean" }, quota: { type: "boolean" } } },
+    description: "按分组树列出颁发人网关里可调度的云 Agent (一级 AIOA使用中 / 本地使用中 / 未使用, 缩进是下级; 名字 [平台], 网关/agentId, 忙闲, 额度); group 只列这一支, platform 只列这个平台, full 只列额度满的, quota 带额度",
+    inputSchema: { type: "object", properties: { group: { ...STR, description: "分组名, id 或路径, 如 AIOA使用中/待命" }, platform: { ...STR, description: "平台, 如 hark" }, full: { type: "boolean" }, quota: { type: "boolean" } } },
   },
   { name: "gateway_agent_rename", description: "给网关里的一个云 Agent 改名 (网关侧栏同步)", inputSchema: { type: "object", properties: { agent: { ...STR, description: AGENT_REF }, name: STR }, required: ["agent", "name"] } },
   {
@@ -30,7 +30,10 @@ const TOOLS = [
 ];
 
 async function runTool(p, name, a = {}) {
-  if (name === "gateway_agents") return (await call(p, "GET", `${PATH_AGENTS}${agentsQuery(a)}`)).agents.map(agentLine).join("\n") || "没有符合条件的 Agent";
+  if (name === "gateway_agents") {
+    const r = await call(p, "GET", `${PATH_AGENTS}${agentsQuery(a)}`);
+    return r.agents.length ? (agentTree(r) ?? flatLines(r)) : "没有符合条件的 Agent";
+  }
   if (name === "gateway_agent_rename") return `已改: ${agentLine(await patchAgent(p, String(a.agent ?? ""), { name: String(a.name ?? "") }))}`;
   if (name === "gateway_agent_move") return `已改: ${agentLine(await patchAgent(p, String(a.agent ?? ""), { group: String(a.group ?? ""), ...(a.create ? { create: true } : {}) }))}`;
   if (name === "gateway_reply") return replyText(await call(p, "GET", `${PATH_DISPATCH}/${enc(String(a.messageId ?? ""))}`));
