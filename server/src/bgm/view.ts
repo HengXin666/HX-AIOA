@@ -5,7 +5,8 @@ import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
 import { PAGE_MAX, VIA_OAUTH } from "./constants";
 import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "./browse";
-import { actDetail, DETAIL_CALL } from "./detail";
+import { actDetail, DETAIL_CALL, detailView } from "./detail";
+import { actReview, REVIEW_CALL } from "./review";
 import type { BgmService } from "./service";
 import type { Pending } from "./store";
 
@@ -115,6 +116,7 @@ export async function actPage(svc: BgmService, uid: string, call: string, args: 
   if (call === BROWSE_CALL.search) return { view: await renderPage(svc, uid, Date.now(), cleanQuery(args.q)) };
   if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home) return;
   if (call === DETAIL_CALL.detail || call === DETAIL_CALL.collect) return actDetail(svc, uid, call, args);
+  if (call === REVIEW_CALL.save || call === REVIEW_CALL.retry) return actReview(svc, uid, call, args, (id) => detailView(svc, uid, id));
   if (call === CALL.oauth) return { view: authorize(svc.start(uid).url) };
   if (call === CALL.back) {
     const got = codeOf(str(args.back));

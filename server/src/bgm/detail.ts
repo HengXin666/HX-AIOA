@@ -3,6 +3,7 @@ import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
 import type { ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
+import { reviewNodes } from "./review";
 import type { BgmService } from "./service";
 
 // 详情与加入想看 / 在看 (#939); 搜索与放送的海报点开到这里, 在看卡点按仍是看完下一集 (#927)
@@ -30,7 +31,7 @@ function facts(d: BgmSubjectDetail): ViewCell[] {
 function mineNodes(svc: BgmService, uid: string, st: BgmStatus, d: BgmSubjectDetail, mine: BgmMine): ViewNode[] {
   if (!st.linked) {
     const go = st.oauth ? ui.action(DETAIL_CALL.oauth, "连接 Bangumi", { tone: "primary" }) : ui.action(DETAIL_CALL.home, "去连接", { tone: "primary" });
-    return [ui.section("我的", [ui.empty("连接 Bangumi 后可以把这部番加入想看或在看。"), ui.actions([go])])];
+    return [ui.section("我的", [ui.empty("连接 Bangumi 后可以把这部番加入想看或在看, 还能打分和写短评。"), ui.actions([go])])];
   }
   const want = svc.store.wants(uid).find((w) => w.subject === d.id);
   const cur = want ? (want.type as BgmCollectionType) : mine?.type;
@@ -49,7 +50,7 @@ export async function detailView(svc: BgmService, uid: string, id: number): Prom
     const info = d.data;
     const top: ViewNode[] = [...(info.cover ? [ui.image(info.cover, info.nameCn || info.name)] : []), ui.kv(facts(info)), ...(info.summary ? [ui.text(info.summary)] : [ui.empty("bgm.tv 上还没有简介。")])];
     const head = d.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次的资料。${d.error ?? ""}`, { action: ui.action(DETAIL_CALL.detail, "重试", { args: { subject: id } }) })] : [];
-    const my = mine.ok ? mineNodes(svc, uid, st, info, mine.data) : mineFail(mine.e, id);
+    const my = mine.ok ? [...mineNodes(svc, uid, st, info, mine.data), ...reviewNodes(svc, uid, st, id, mine.data)] : mineFail(mine.e, id);
     const title = info.nameCn && info.name && info.nameCn !== info.name ? `${info.nameCn} · ${info.name}` : info.nameCn || info.name || `#${id}`;
     return ui.view([...head, ui.section(title, top), ...my, ui.actions([back()])]);
   } catch (e) {

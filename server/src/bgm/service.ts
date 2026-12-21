@@ -1,4 +1,4 @@
-import { BGM_CODE_BAD_STATE, BGM_CODE_BAD_TOKEN, BGM_CODE_OAUTH_OFF, BGM_CODE_UNAVAILABLE, BGM_CODE_UNLINKED, type BgmMine, type BgmProgress, type BgmReply, type BgmStatus } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_STATE, BGM_CODE_BAD_TOKEN, BGM_CODE_OAUTH_OFF, BGM_CODE_UNAVAILABLE, BGM_CODE_UNLINKED, type BgmMine, type BgmProgress, type BgmReview, type BgmReply, type BgmStatus } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { seal, unseal } from "../gh/crypto";
 import { ApiFail } from "../http";
@@ -200,6 +200,30 @@ export class BgmService {
       if (!(e instanceof BgmError)) throw e;
       this.store.putWant(u, { subject, type, at: this.env.now(), error: e.message });
       if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, "Bangumi 授权失效了, 收藏状态先记在本地, 重新连接后再写回");
+      return { synced: false, error: e.message };
+    }
+  }
+  /**
+   * 写我的评价 (#947): 先记本地待写再 PATCH bgm 收藏, 写上了清待写并作废我的状态缓存;
+   * 没收藏 (404) 清待写并报错, 别的失败留着 (synced false), 授权失效抛 bad_token, 待写同样留着。
+   */
+  async review(u: string, subject: number, r: BgmReview): Promise<{ synced: boolean; error?: string }> {
+    if (!this.store.link(u)) throw new ApiFail(400, BGM_CODE_UNLINKED, "还没连接 bgm.tv");
+    this.store.putReview(u, { subject, ...r, at: this.env.now(), error: "" });
+    try {
+      const t = await this.token(u);
+      await this.bgm.review(t.token, subject, r);
+      this.store.dropReview(u, subject);
+      this.store.dropMine(u, subject);
+      return { synced: true };
+    } catch (e) {
+      if (!(e instanceof BgmError)) throw e;
+      if (e.status === 404) {
+        this.store.dropReview(u, subject);
+        throw new ApiFail(400, CODE_BAD_REQUEST, "这部番还没收藏, 先加入想看或在看再评价");
+      }
+      this.store.putReview(u, { subject, ...r, at: this.env.now(), error: e.message });
+      if (e.status === 401) throw new ApiFail(400, BGM_CODE_BAD_TOKEN, "Bangumi 授权失效了, 评价先记在本地, 重新连接后再写回");
       return { synced: false, error: e.message };
     }
   }
