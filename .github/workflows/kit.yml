@@ -34,3 +34,4 @@ jobs:
           node --import tsx src/core/version.check.ts
           node --import tsx src/ui/chat/msg-conv.check.ts
           node --import tsx src/ui/chat/rail.check.ts
+          node --import tsx src/core/cloud-agent-tree.check.ts

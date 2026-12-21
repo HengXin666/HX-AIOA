@@ -13,7 +13,7 @@ import { spaceIcon } from "../../core/spaces";
 import { PageHeader, TwoPane } from "../kit/Panes";
 import { NavIcon } from "../shell/NavIcon";
 import { AccountInfo } from "./AccountInfo";
-import { type AccountActions, AccountList, type Live, RunList, sidebarOrder } from "./AccountList";
+import { type AccountActions, AccountList, type Live, newGroupParent, RunList, sidebarOrder } from "./AccountList";
 import { KitNameDialog, KitOverlay } from "../kit";
 import { CA_HIDDEN_STATUS, CA_LABEL_MAX, CA_RUNS_POLL_MS, STORAGE_CA_ACCOUNT, STORAGE_CA_GATEWAY, TXT_CA_ADD, TXT_CA_EMPTY, TXT_CA_MANAGE, TXT_CA_NEW_GROUP, TXT_CA_PICK } from "./constants";
 import { Conversation } from "./Conversation";
@@ -27,7 +27,7 @@ import { err } from "./util";
 import { CaBoundary, friendly, msgOf } from "./errors";
 import { KitError, KitLoading, KitQuiet, KitConfirm } from "../kit";
 
-type Ask = { kind: "group"; account?: CloudAccount } | { kind: "drop"; group: CloudAgentGroup };
+type Ask = { kind: "group"; account?: CloudAccount; parent?: CloudAgentGroup } | { kind: "drop"; group: CloudAgentGroup };
 const ASIDE_WIDTH = 300;
 
 // 云 Agent 插件空间整页 (#187, 组件类型 cloud_agent), 对齐云端的三栏: 左栏账号 (分组, 邮箱, 剩余额度, 进行中),
@@ -221,7 +221,13 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     rename: (a) => setRenaming(`a:${a.id}`),
     move: (a, groupId) => void write(ca.caPatchAccount(gw, a.id, { groupId })).catch(() => undefined),
     pin: (a, pinned) => void write(ca.caPatchAccount(gw, a.id, { pinned })).catch(() => undefined),
-    addGroup: (a) => setAsk({ kind: "group", ...(a ? { account: a } : {}) }),
+    // 从账号菜单新建: 建在它所在分组的上级下 (同级新组), 一级只有三类时默认放 未使用 下 (#906)
+    addGroup: (a, parent) => {
+      const groups = list?.groups ?? [];
+      const up = parent ?? (a ? groups.find((g) => g.id === groups.find((x) => x.id === a.groupId)?.parentId) : undefined) ?? newGroupParent(groups);
+      setAsk({ kind: "group", ...(a ? { account: a } : {}), ...(up ? { parent: up } : {}) });
+    },
+    moveGroup: (g, parentId) => void write(ca.caMoveGroup(gw, g.id, parentId)).catch(() => undefined),
     renameGroup: (g) => setRenaming(`g:${g.id}`),
     renaming,
     endRename: () => setRenaming(null),
@@ -368,7 +374,7 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
           {infoPane}
         </KitOverlay>
       )}
-      <KitNameDialog open={ask?.kind === "group"} title={TXT_CA_NEW_GROUP} description={ask?.kind === "group" && ask.account ? `建好后把 ${ask.account.name || ask.account.email} 移进去` : undefined} maxLength={CA_LABEL_MAX} onSubmit={(v) => write(ca.caAddGroupWith(gw, v, ask?.kind === "group" ? ask.account?.id : undefined))} onClose={() => setAsk(null)} />
+      <KitNameDialog open={ask?.kind === "group"} title={TXT_CA_NEW_GROUP} description={ask?.kind === "group" ? groupAskNote(ask, list?.groups ?? []) : undefined} maxLength={CA_LABEL_MAX} onSubmit={(v) => write(ca.caAddGroupWith(gw, v, ask?.kind === "group" ? ask.account?.id : undefined, ask?.kind === "group" ? ask.parent?.id : undefined))} onClose={() => setAsk(null)} />
       {ask?.kind === "drop" && (
         <KitConfirm
           open
@@ -383,5 +389,9 @@ export function CloudAgentSpace({ space, back }: { space: SpaceWithState; back?:
     </div>
   );
 }
+
+// 新建分组对话框的说明: 建在哪个分组下, 建好把哪个账号移进去
+const groupAskNote = (ask: { account?: CloudAccount; parent?: CloudAgentGroup }, groups: readonly CloudAgentGroup[]): string | undefined =>
+  [ask.parent ? `建在 ${ca.groupPathName(groups, ask.parent.id)} 下` : "", ask.account ? `建好后把 ${ask.account.name || ask.account.email} 移进去` : ""].filter(Boolean).join(", ") || undefined;
 
 export const wholeCloudAgent = (s: SpaceWithState) => s.panels.flatMap((p) => p.items).some((it) => it.type === "cloud_agent");
