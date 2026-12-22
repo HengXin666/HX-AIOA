@@ -4,7 +4,7 @@ import { PATH_CTX } from "./ctx-listen.mjs";
 
 // 来源 protocol/src/v1/kb.ts PATH_CTX_KB / KB_Q / kbCite
 export const PATH_KB = `${PATH_CTX}/kb`;
-const HINT = '用法: hxaioa ctx kb "<问句>" [--source topic,handoff] [--limit n] [--json]';
+const HINT = '用法: hxaioa ctx kb "<问句>" [--source topic,handoff,pick] [--limit n] [--json]';
 const out = (s) => process.stdout.write(`${s.endsWith("\n") ? s : `${s}\n`}`);
 export const kbCite = (h) => `[kb:${h.source}:${h.ref}]`;
 
