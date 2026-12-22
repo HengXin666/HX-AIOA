@@ -44,8 +44,8 @@ export function chainAgent(seq: number, get: (seq: number) => ChainMsg | undefin
 }
 
 export type ConvMsg = ChainMsg & { seq: number; ts: number; mine: boolean; deleted?: boolean };
-// 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq
-export type BridgeThread = { root: number; agent: string; replies: number[] };
+// 群流里的一个框 (#904): root 是框锚 (框里首条的 seq), replies 是框里的消息, 按 seq; fold: false 是非桥接原地连发 (#1056), 框里全露, 不折叠
+export type BridgeThread = { root: number; agent: string; replies: number[]; fold?: false };
 type Turn = { agent: string; seqs: number[]; last: number; replied: boolean };
 
 /** 一串回复的键 (开合状态按它记)。 */
@@ -99,7 +99,7 @@ export const rootReplyLine = (name: string, n: number, multi: boolean): string =
 /**
  * 切点 ui.chat.message.fold-into-card 的 core (#904 定版, 主人原话见 issue): 按发送者分三档
  * - 桥接云 Agent (isBridge): 一回合的回复收成一个内嵌框, 框锚在首条回复的时间位置 (threads 的键与 root 都是它), 其余回复只在框里画 (hidden); 根与补充留在原位
- * - 非桥接 Agent: 单条普通气泡; 原地连发 (中间没别人说话, 间隔不超过 CTX_BRIDGE_QUIET_MS) 两条以上合成一个框, 锚在第一条
+ * - 非桥接 Agent (CLI 直发): 单条普通气泡; 原地连发 (中间没别人说话, 间隔不超过 CTX_BRIDGE_QUIET_MS) 两条以上画成一个框, 锚在第一条, 框里全露不折叠 (fold: false, #1056)
  * - 人: 不动
  */
 export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => boolean): ChatConvs {
@@ -122,7 +122,7 @@ export function chatConvs(list: readonly ConvMsg[], isBridge: (id: string) => bo
   const flush = () => {
     if (run.length > 1) {
       const anchor = run[0]!.seq;
-      threads.set(anchor, [{ root: anchor, agent: run[0]!.from, replies: run.map((m) => m.seq) }]);
+      threads.set(anchor, [{ root: anchor, agent: run[0]!.from, replies: run.map((m) => m.seq), fold: false }]);
       run.slice(1).forEach((m) => hidden.add(m.seq));
     }
     run = [];

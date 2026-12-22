@@ -15,9 +15,10 @@ object ThreadMulti {
 
     /** 切点 ui.chat.thread.multi 的 core, 同协议 threadBlock。 */
     fun block(list: List<BridgeThread>, open: Boolean): ThreadBlock {
-        val more = list.sumOf { maxOf(0, it.replies.size - 1) }
+        // 非桥接连发框 (fold = false, #1056) 不收起, 没有开合行
+        val more = list.sumOf { if (it.fold) maxOf(0, it.replies.size - 1) else 0 }
         val hidden = if (open) 0 else more
-        val segs = list.map { ThreadSeg(it.agent, if (open) it.replies else it.replies.takeLast(1)) }
+        val segs = list.map { ThreadSeg(it.agent, if (open || !it.fold) it.replies else it.replies.takeLast(1)) }
         val fold = if (more == 0) "" else if (open) "收起" else "展开前面 $hidden 条"
         val line = listOf(if (list.size > 1) agentsLine(list.size) else "", fold).filter { it.isNotEmpty() }.joinToString(SEP)
         return ThreadBlock(key(list.firstOrNull()?.root ?: 0), line.ifEmpty { null }, more > 0, hidden, segs)
