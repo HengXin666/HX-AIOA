@@ -96,6 +96,13 @@ export function backspaceTag(text: string, caret: number, tags: Iterable<string>
   return { text: text.slice(0, r.start) + text.slice(end), caret: r.start };
 }
 
+/** 左右键把实体当整体 (#1065): 从 caret 往 dir 走一步会碰到实体时返回实体另一头, 不碰时 null 交给输入框。 */
+export function skipTag(text: string, caret: number, tags: Iterable<string>, dir: -1 | 1): number | null {
+  const r = tagRanges(text, tags).find((x) => (dir < 0 ? caret > x.start && caret <= x.end : caret >= x.start && caret < x.end));
+  if (!r) return null;
+  return dir < 0 ? r.start : r.end;
+}
+
 /** 光标落进实体中间时挪到实体末尾。 */
 export function snapCaret(text: string, caret: number, tags: Iterable<string>): number {
   const r = tagRanges(text, tags).find((x) => caret > x.start && caret < x.end);

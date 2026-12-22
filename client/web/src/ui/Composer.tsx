@@ -6,7 +6,7 @@ import { TopicNewIcon } from "./kit";
 import { MentionList, useCandidates, type Candidate } from "./chat/Mentions";
 import { flatten, groupCandidates } from "./chat/mention-groups";
 import { quoteChain } from "./chat/quote-chain";
-import { backspaceTag, insertMention, pickMention, quoteMention, sentMentions, snapCaret, swapQuoteTag, tagOf, typedQuery, typedTags, type Edit } from "./chat/quote-mention";
+import { backspaceTag, insertMention, pickMention, quoteMention, sentMentions, skipTag, snapCaret, swapQuoteTag, tagOf, typedQuery, typedTags, type Edit } from "./chat/quote-mention";
 import { currentUser } from "../core/auth";
 import { chats, textOf, type Message } from "../core/chats";
 import { MEMO_GROUP } from "../core/constants";
@@ -170,6 +170,19 @@ export function Composer({ channel, meta, reply, onClearReply, extras, topic, sc
       if (r) {
         e.preventDefault();
         apply(r);
+        setAt(null);
+        return true;
+      }
+    }
+    // 左右键整体跳过 @ 实体 (#1065): 不拦的话浏览器先走一格进实体, onSelect 又把光标挪回末尾, 左键永远出不去; Shift 时选区整段扩
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.nativeEvent.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey && el && (e.shiftKey || el.selectionStart === el.selectionEnd)) {
+      const back = el.selectionDirection === "backward";
+      const anchor = back ? el.selectionEnd : el.selectionStart;
+      const to = skipTag(text, back ? el.selectionStart : el.selectionEnd, tags(), e.key === "ArrowLeft" ? -1 : 1);
+      if (to !== null) {
+        e.preventDefault();
+        if (e.shiftKey) el.setSelectionRange(Math.min(anchor, to), Math.max(anchor, to), to < anchor ? "backward" : "forward");
+        else el.setSelectionRange(to, to);
         setAt(null);
         return true;
       }
