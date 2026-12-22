@@ -20,6 +20,7 @@ export { attachedFiles, dropSelfMention, ownSessions } from "./supplement";
 import { flowSettled } from "../workflow/flow-run";
 import { packetContext } from "../topic/service";
 import { topicReach } from "./topic-scope";
+import { StreamHub } from "./stream";
 
 export type WsHost = Pick<DurableObjectState, "acceptWebSocket" | "getWebSockets">;
 type Waiter = (ev: Envelope | null) => void;
@@ -52,6 +53,8 @@ export async function packetOf(rd: CtxReader, ev: Envelope, gap: boolean): Promi
 // 外接令牌的运行态: 令牌表, 长轮询等待者 (内存), 休眠 WS 按 tag 找; 只有 @ 到 ctx:<id> 的消息才会碰这里
 export class CtxService {
   readonly store: CtxStore;
+  // 全局消息流 (#1033 片1): 每条落库的消息都过它, 不只 @ 到的
+  readonly stream: StreamHub;
   private readonly waiters = new Map<string, Set<Waiter>>();
   private readonly rate = new Map<string, { minute: number; count: number }>();
   // 桥接 Agent 的工作状态 (#681): 群 -> 在线状态条目, 只在内存; gen 防旧的重算盖掉新的, warmed 表示 DO 起来后已按表重建
@@ -65,6 +68,7 @@ export class CtxService {
 
   constructor(sql: SqlStorage, readonly host: WsHost | null, private readonly core: () => Core) {
     this.store = new CtxStore(sql);
+    this.stream = new StreamHub(core, host);
   }
 
   /** 按分钟计数; key 是令牌 id, 单独定额的接口加前缀 (如 search)。 */
@@ -81,6 +85,7 @@ export class CtxService {
 
   /** 落库后调用: 只看 mentions 里的 ctx:<id>, 其余消息直接返回; 正文是 "做 #N" 的先过派活切点 (#612 P11), 没人接再照普通 @ 送达。工作流的 @ (带 flow 标记, #819) 由工作流记下等待后以 flow 为真再调。 */
   onSaved(ev: Envelope, flow = false): void {
+    if (!flow) this.stream.onSaved(ev);
     if (flowMark(ev) && !flow) return;
     const ids = new Set((ev.mentions ?? []).filter((m) => m.startsWith(CTX_MENTION_PREFIX)).map((m) => m.slice(CTX_MENTION_PREFIX.length)));
     const cmd = ids.size && !ev.deleted ? parseDispatch(legacyText(ev)) : null;
@@ -491,6 +496,7 @@ export class CtxService {
   /** 吊销: 放掉长轮询, 关掉 WS; 它在哪些群有工作状态就重算, 状态行里不再有它。 */
   revoked(id: string): void {
     this.wake(id, null);
+    this.stream.revoked(id);
     for (const [room, list] of this.works) if (list.some((e) => e.id === ctxSourceId(id))) void this.rework(room);
     for (const ws of this.host?.getWebSockets(CTX_WS_TAG_PREFIX + id) ?? []) {
       try {
