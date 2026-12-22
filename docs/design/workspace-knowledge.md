@@ -127,6 +127,7 @@ type KbSearchReq = { q: string; key?: string; sources?: string[]; limit?: number
 | 2b (已做) | 群里引用: `data.kb` 与切点 `ws.knowledge.cite`; 核心 skill `references/ctx.md` 加引用规矩 (11.5) | 同群才带标题; 单测覆盖 ctx send 与桥接回合卡 |
 | 3 (已做) | 两端按 `data.kb` 在气泡下画引用 (Web `chat/KbRefs.tsx`, 安卓 `KbRefView.kt`) | 安卓截图 13-kb-refs 亮 / 暗; 越权标题不出现 |
 | 3b (已做, #972) | 初始化提示, 第 4 版增量说明与代发接入说明 (桥接) 加引用规矩 (提示词 `agent-kb-guide`, `AGENT_INIT_VERSION` 3 → 4) | 单测: 初始化, 增量, 代发接入说明都带; 没有 read 不带; 桥接转发不带 |
+| 3c (已做, #972) | 网页指引 (`/agent-setup/<令牌>`: cloud-user 与本地各产品接入语, 通用的经 connect-parts keep 段) 同样按 read 带 `agent-kb-guide` | 单测: 云与本地都带且只一次, 没有 read 不带, 改提示词生效, 主人改过的旧模板原样 |
 | 4 | (可选) 向量检索插件, 人看的页面 | 另开 issue |
 
 ## 12. 不做

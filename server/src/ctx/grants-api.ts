@@ -100,7 +100,9 @@ export type PromptArgs = { base: string; name: string; token: string; perms: rea
 /** 网页指引正文 (#534): 用户触发的云 Agent 一份, 本地 Agent 按产品取 (#413), 没有专用写法的产品走通用的 ctx-grant (connect-parts 拼的骨架, #693); 两种都带上主人点的产品名 (#571) 与任务原话。 */
 export function promptOf({ base, name, token, perms, scope, kind, product = CTX_PRODUCT_DEFAULT, workspace = "", vars = {}, task = "" }: PromptArgs, book: PromptBook = DEFAULT_BOOK): string {
   const on = (p: CtxPerm) => (perms.includes(p) ? ON : "");
-  return sayConnect(book, tokenPrompt(kind, product), connectRoute(kind), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product), workspace, task: task.trim(), ...vars });
+  // 知识库与引用规矩 (#972 剩余片): 网页指引与桥接接入说明, 工作区初始化同口径, 能读群才给; 正文是提示词 agent-kb-guide, 各模板末尾 {{#if kbGuide}} 一段 (主人改过的旧模板不加)
+  const kbGuide = perms.includes("read") ? say(book, KB_GUIDE_PROMPT) : "";
+  return sayConnect(book, tokenPrompt(kind, product), connectRoute(kind), { name, base, token, scope, cliVersion: CLI_VERSION, install: CLI_INSTALL, listen: on("listen"), send: on("send"), read: on("read"), product: productName(kind, product), workspace, task: task.trim(), kbGuide, ...vars });
 }
 
 /** 任务原话 (#693): 去首尾空白, 超长截到 MAX_AGENT_TASK; 没写为 undefined。 */
