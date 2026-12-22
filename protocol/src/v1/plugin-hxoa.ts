@@ -241,6 +241,7 @@ export const HXOA_TEMP_TEXT = {
   title: "Agent 临时工作区",
   summary: (n: number, online: number) => `${n} 个, ${online} 在线`,
   badge: (n: number) => `Agent 临时 ${n}`,
+  wsTitle: (n: number) => `Agent 临时工作区 · ${n} 个`,
   empty: "还没有你自己的连接令牌",
 } as const;
 
