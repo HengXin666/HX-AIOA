@@ -258,7 +258,7 @@ class ChatGroups(
                 remote.filter { it.deleted != MessageDb.DELETE_MODE && !db.isHidden(it.seq) } + local
             }
             if (open == key) {
-                messages.addAll(0, list.filter { m -> messages.none { it.seq == m.seq } })
+                messages.addAll(0, com.hengxin.aioa.ui.chat.GroupReactions.refetched(this@ChatGroups, list).filter { m -> messages.none { it.seq == m.seq } })
                 hasMore = !cloudEnd || list.size >= Constants.HISTORY_PAGE
             }
             loadingOlder = false

@@ -279,6 +279,15 @@ function caRoute(path: string): unknown {
   if (p.includes("/messages")) return { messages: GROK_MSGS };
   return { ok: true };
 }
+// 表情反应 (#999 片2): &react 几条消息下带表情条 (我贴过的高亮, 人多的写 "等 n 人"), 贴 / 取消走假接口; 加 &react=live 打开后 2 秒 "别人" 推送贴了一个
+if (Q.has("react")) {
+  const u = (id: string, name: string) => ({ id, name });
+  const crowd = Array.from({ length: 12 }, (_, i) => u(`u_c${i}`, `群友${i + 1}`));
+  const put = (i: number, reactions: unknown) => Object.assign(MESSAGES[i]!, { reactions });
+  put(0, [{ emoji: "👍", users: [u("u1", "HX"), u("u_xm", "小明")] }, { emoji: "🎉", users: [u("u_xm", "小明")] }]);
+  put(2, [{ emoji: "❤️", users: crowd }, { emoji: "👀", users: [u("u2", "林")] }]);
+  put(4, [{ emoji: "🙏", users: [u("u1", "HX")] }, { emoji: "😂", users: [u("u2", "林"), u("u_xm", "小明"), u("u_c1", "群友2")] }]);
+}
 const UNREAD = Number(Q.get("unread")) || 0;
 const INCOMING = Number(Q.get("incoming")) || 0;
 const LINES = ["缓存键改完了, 构建回到两分钟", "云 Agent 页的引用条也对齐了吗", "对齐了, 截图在 PR 里", "安卓那边下周跟", "侧栏树的更多展开再看一眼", "今晚合吧", "我先跑一遍 e2e", "e2e 过了", "好"];
@@ -357,6 +366,7 @@ function route(url: URL, init?: RequestInit): unknown {
     const m = MESSAGES.find((x) => x.seq === Number(status[1])) as { data: { title: string } } | undefined;
     return { items: DELIVERY[CONV !== null ? "e-conv" : m?.data.title.includes("@Grok") ? "e-grok" : m?.data.title.includes("@Hark") ? "e-hark" : m?.data.title.includes("@构建机器人") ? "e-patrol" : "e-wait"] ?? [] };
   }
+  if (/\/events\/seq\/\d+\/reactions$/.test(path)) return {};
   if (path.includes("/cloud-agent")) return caRoute(path);
   if (path.includes("/messages")) {
     const before = Number(url.searchParams.get(QUERY_BEFORE)) || Number.MAX_SAFE_INTEGER;
@@ -457,6 +467,11 @@ export default function ChatHarness() {
       .then(() => {
         projects.receive({ t: "projects", full: VIEW });
         projects.enter(JOIN ? "j:qa" : "j:dev");
+        // &react=live: 2 秒后 "林" 在 "@HX 截图发群里看看" 下贴了 👍 (推送帧)
+        if (Q.get("react") === "live") {
+          const m = MESSAGES[6]!;
+          setTimeout(() => link.frames.emit({ t: "reaction", channel: CH, seq: m.seq, reactions: [{ emoji: "👍", users: [{ id: "u2", name: "林" }] }] }), 2000);
+        }
         // 云 Agent 在听, 小明的助手被 @ 后处理中 (服务端 /ctx/working 走 typing, 120 秒后自己消失)
         link.frames.emit({ t: "presence", channel: CH, listening: [{ id: "agent:k1", name: "构建机器人" }, ...(MENTION ? [{ id: "ctx:ctx_grok", name: "Grok" }, { id: "ctx:ctx_codex", name: "Codex" }] : [])], typing: [{ id: MOCK_BOTS[0]!.id, name: MOCK_BOTS[0]!.name, until: Date.now() + 120_000 }, ...(Q.has("turn") ? [{ id: "ctx:ctx_hark", name: "Hark", until: Date.now() + 120_000, work: { state: "working" as const, live: "正在执行 generate_image" } }] : [])] });
         mockTasks();

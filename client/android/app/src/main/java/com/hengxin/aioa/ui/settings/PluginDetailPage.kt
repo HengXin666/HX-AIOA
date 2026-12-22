@@ -2,6 +2,7 @@ package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.kit.rememberKitCopy
 import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.KitError
 import com.hengxin.aioa.kit.KitConfirm
 import com.hengxin.aioa.kit.ListGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -85,11 +86,14 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
     }
     val d = detail
     SettingsPageFrame(d?.entry?.name ?: "插件", onBack) {
-        error?.let { SettingsGroup { NoteRow(it, c.danger) } }
+        // #925 安卓片 A2: 详情还没取到就失败是 KitError + 重试 (同 Web 与 hxoa 面板); 已有详情后的失败仍是一行
         if (d == null) {
-            if (error == null) KitLoading()
+            val err = error
+            if (err == null) KitLoading()
+            else SettingsGroup { KitError(err, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), title = "插件详情没取到", onRetry = { error = null; reload() }) }
             return@SettingsPageFrame
         }
+        error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         val e = d.entry
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             PluginIcon(e.icon, e.iconUrl, HEAD_ICON)
@@ -116,13 +120,8 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
         if (e.dev && d.admin) {
             val hint = if (e.foreign) "别的管理员在开发模式下装的本地插件, 只有开发者能用。主人可以撤掉它 (比如开发者已经不是管理员)。"
             else "开发模式装的本地插件, 只有你看得到。重新上传即换版本, 装了 Agent 的会立即换上新提示词。"
-            SettingsGroup(if (e.foreign) "别人开发中" else "开发中", hint) {
-                ActionRow("撤掉", "trash-2", danger = true, enabled = !busy) {
-                    busy = true
-                    // 成功后再离开, 离开页面会取消这里的协程
-                    scope.launch { (if (e.foreign) api.revoke(id) else api.devRemove(id)).onSuccess { onChanged(); onBack() }.onFailure { error = it.message; busy = false } }
-                }
-            }
+            // 撤掉在页底危险操作组 (#925 A3)
+            SettingsGroup(if (e.foreign) "别人开发中" else "开发中") { NoteRow(hint, c.textSecondary) }
         } else AllowGroup(d, busy || limited) { act ->
             if (act && d.risky.isNotEmpty()) { risky = ACT_ALLOW } else { perform { if (act) api.allow(id, d.digest) else api.revoke(id) } }
         }
@@ -166,8 +165,6 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
                     RowDivider(false)
                     ActionRow("打开群", "messages-square") { openGroup(installed.channel) }
                 }
-                RowDivider()
-                ActionRow("卸载", "trash-2", danger = true, enabled = !busy) { confirm = true }
             }
         }
         ChoiceGroup(d, !busy && !limited) { point, plugin -> perform { api.choose(point, plugin) }; Unit }
@@ -188,6 +185,19 @@ fun PluginDetailPage(id: String, onBack: () -> Unit, onChanged: () -> Unit, open
                 if (d.html) HtmlCard(d.readme, maxHeight = README_MAX)
                 else MarkdownText(d.readme, MdColors(c.text, c.textSecondary, c.accent, c.surfaceAlt))
             }
+        }
+        // 危险操作 (#925 安卓片 A3, 对齐 Web 详情页与 hxoa 面板的 border-destructive 区块): 撤掉 / 撤销放行 / 卸载集中在页底一组, 各自的确认照旧
+        val devDrop = e.dev && d.admin
+        val canRevoke = !devDrop && d.admin && e.allowed != null
+        val canUninstall = !e.foreign && installed != null && !d.agentless && d.owner
+        if (devDrop || canRevoke || canUninstall) SettingsGroup("危险操作") {
+            if (devDrop) ActionRow("撤掉", "trash-2", danger = true, enabled = !busy) {
+                busy = true
+                // 成功后再离开, 离开页面会取消这里的协程
+                scope.launch { (if (e.foreign) api.revoke(id) else api.devRemove(id)).onSuccess { onChanged(); onBack() }.onFailure { error = it.message; busy = false } }
+            }
+            if (canRevoke) ActionRow("撤销放行", "shield-off", danger = true, enabled = !busy && !limited) { perform { api.revoke(id) } }
+            if (canUninstall) ActionRow("卸载", "trash-2", danger = true, enabled = !busy) { confirm = true }
         }
     }
     risky?.let { act ->
@@ -219,9 +229,9 @@ private fun AllowGroup(d: PluginDetail, busy: Boolean, onAct: (Boolean) -> Unit)
     SettingsGroup("管理员", hint) {
         if (e.pending) {
             ActionRow(if (e.allowed == null) "放行 v${e.version}" else "放行新版 v${e.version}", "shield-check", enabled = !busy) { onAct(true) }
-            if (e.allowed != null) RowDivider()
         }
-        if (e.allowed != null) ActionRow("撤销放行", "shield-off", danger = true, enabled = !busy) { onAct(false) }
+        // 撤销放行在页底危险操作组 (#925 A3); 这里只写已放行的版本
+        e.allowed?.let { if (!e.pending) InfoRow("已放行", "v${it.version}") }
     }
 }
 

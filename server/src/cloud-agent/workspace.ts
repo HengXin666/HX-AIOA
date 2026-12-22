@@ -50,8 +50,15 @@ export function migrateGroups(groups: CloudAgentGroup[]): CloudAgentGroup[] {
   return [...roots.map((r, i) => ({ id: r.id, name: r.name, order: i })), ...moved];
 }
 
-/** 树的规矩: 父分组存在, 不成环, 不超过三级, 同级不重名。 */
-function checkTree(groups: CloudAgentGroup[]): void {
+const levelKey = (g: CloudAgentGroup): string => `${g.parentId ?? ""}/${g.name}`;
+const sameLevel = (groups: CloudAgentGroup[]): Map<string, number> => {
+  const n = new Map<string, number>();
+  for (const g of groups) n.set(levelKey(g), (n.get(levelKey(g)) ?? 0) + 1);
+  return n;
+};
+
+/** 树的规矩: 父分组存在, 不成环, 不超过三级, 同级不新添重名 (远端本来就有的重名不挡别的改动, #998)。 */
+function checkTree(groups: CloudAgentGroup[], before: CloudAgentGroup[] = []): void {
   const byId = new Map(groups.map((g) => [g.id, g]));
   for (const g of groups) {
     let depth = 1;
@@ -61,12 +68,9 @@ function checkTree(groups: CloudAgentGroup[]): void {
       if (++depth > CLOUD_AGENT_GROUP_DEPTH_MAX) throw conflict(`分组最多 ${CLOUD_AGENT_GROUP_DEPTH_MAX} 级`);
     }
   }
-  const seen = new Set<string>();
-  for (const g of groups) {
-    const key = `${g.parentId ?? ""}/${g.name}`;
-    if (seen.has(key)) throw conflict(`同一级下已有分组 ${g.name}`);
-    seen.add(key);
-  }
+  const [now, had] = [sameLevel(groups), sameLevel(before)];
+  const dup = groups.find((g) => now.get(levelKey(g))! > Math.max(1, had.get(levelKey(g)) ?? 0));
+  if (dup) throw conflict(`同一级下已有分组 ${dup.name}`);
 }
 
 // 不能直接放 Agent 的分组: 有子分组的, 和一级根 (一级只分使用归属, Agent 要落到下面的叶子)
@@ -107,7 +111,7 @@ const handleOf = (ws: CloudAgentWorkspace, a: CloudAgent): string => ws.accounts
 /** 把改动叠到快照上, 先校验: 分组树合法, 分组 id 存在, 不留空引用, 不新添挂在非叶子分组上的 Agent, 被改的 Agent 有可匹配的账号。 */
 export function applyPatch(current: CloudAgentWorkspace, patch: CloudAgentGroupPatch): CloudAgentWorkspace {
   const groups = patch.groups ? migrateGroups(patch.groups) : current.groups;
-  if (patch.groups) checkTree(groups);
+  if (patch.groups) checkTree(groups, current.groups);
   const ids = new Set(groups.map((g) => g.id));
   const changes = new Map((patch.agents ?? []).map((a) => [a.id, a]));
   for (const id of changes.keys()) {
@@ -176,8 +180,10 @@ export function placePatch(current: CloudAgentWorkspace, agentId: string, rootId
   if (!current.groups.some((g) => g.id === rootId)) throw new ApiFail(404, "not_found", `一级分组 ${rootId} 不存在`);
   const groups = [...current.groups];
   let parent = rootId;
-  for (const n of names) {
-    const hit = groups.find((g) => g.parentId === parent && g.name === n);
+  for (const [i, n] of names.entries()) {
+    // 同级重名 (#998) 时挑已有下一级的那个, 不再补建
+    const same = groups.filter((g) => g.parentId === parent && g.name === n);
+    const hit = same.find((g) => groups.some((c) => c.parentId === g.id && c.name === names[i + 1])) ?? same[0];
     if (hit) parent = hit.id;
     else {
       const id = newId();

@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { PATH_CTX } from "./ctx-listen.mjs";
+import { dispatchWithFailover } from "./ctx-failover.mjs";
 import { ApiError, call, enc } from "./http.mjs";
 
 // 来源 protocol/src/v1/ctx.ts PATH_CTX_AGENTS / PATH_CTX_DISPATCH
@@ -148,10 +149,20 @@ export function replyText(r) {
  * 发活 (#880): 带去重键 cid (每次一个, call 的重试沿用同一个请求体, 服务端同一 cid 只真发一次); 单次超时放宽, 5xx 不重发。
  * ask 与 MCP gateway_ask 共用。
  */
-export function postDispatch(p, body, cid) {
-  if (cid !== undefined && (!cid || String(cid).length > CID_MAX)) throw new ApiError(0, `--cid 要是 1 到 ${CID_MAX} 字`);
-  return call(p, "POST", PATH_DISPATCH, { ...body, cid: cid === undefined ? randomUUID() : String(cid) }, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false });
+export async function postDispatch(p, body, cid) {
+  const key = cidArg(cid);
+  return { ...(await call(p, "POST", PATH_DISPATCH, { ...body, cid: key }, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false })), cid: key };
 }
+
+/** 去重键 (#998): 不给就每次一个, 给了要 1 到 CID_MAX 字; 脚本重跑要幂等就传同一个。 */
+export function cidArg(cid) {
+  if (cid === undefined) return randomUUID();
+  if (!cid || String(cid).length > CID_MAX) throw new ApiError(0, `--cid 要是 1 到 ${CID_MAX} 字`);
+  return String(cid);
+}
+
+/** 回执尾巴 (#998): 同 cid 重复的标出来, 调度方据此知道这次没有再发; cid 在 --json 里。 */
+export const receipt = (r, what) => (r.dup ? ` (同 cid ${r.cid} 已${what}过, 未重${what})` : "");
 
 export async function waitReply(p, messageId, seconds) {
   const until = Date.now() + seconds * 1000;
@@ -188,12 +199,22 @@ export const DISPATCH_SUB = {
   },
   async dispatch(p, v, [ref]) {
     if (!ref) throw new ApiError(0, `缺少 Agent; ${ASK_HINT}`);
-    const body = bridgeBody(await refOf(p, ref), v);
-    const r = await call(p, "POST", PATH_DISPATCH_BRIDGE, body, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false });
-    if (v.json) return out(JSON.stringify(r, null, 2));
+    const origin = await refOf(p, ref);
+    bridgeBody(origin, v);
+    // 失败或没在 --confirm 秒内报到就按原因重试或换同组下一个 (#998 片2, 切点 agent.dispatch.fail); 同一个 Agent 重试沿用 cid, 换人用新 cid
+    const cids = new Map([[`${origin.gateway}/${origin.agentId}`, cidArg(v.cid)]]);
+    const send = async (a) => {
+      const key = `${a.gateway}/${a.agentId}`;
+      if (!cids.has(key)) cids.set(key, cidArg());
+      const b = { ...bridgeBody(a, v), cid: cids.get(key) };
+      return { body: b, res: { ...(await call(p, "POST", PATH_DISPATCH_BRIDGE, b, { timeoutMs: SEND_TIMEOUT_MS, retry5xx: false })), cid: b.cid } };
+    };
+    const confirm = Number.parseInt(v.confirm ?? "0", 10);
+    const { body, res: r, attempts } = await dispatchWithFailover(p, origin, { send, confirm: confirm > 0 ? confirm : 0, log: note });
+    if (v.json) return out(JSON.stringify({ ...r, attempts }, null, 2));
     const where = body.topic ? `议题 #${body.topic}` : `群 ${body.room}`;
     if (r.placed) out(`已移到 ${r.placed.path.join("/")}, 改名 ${r.placed.name}`);
-    out(`已把 ${r.grant.name} (ctx:${r.grant.id}) 接进${where}, 接入说明已直送它本人; 它报到后在${where}里 @ 它派活, 议题结了用 hxaioa ctx release ${r.grant.id} room 让它回群`);
+    out(`已把 ${r.grant.name} (ctx:${r.grant.id}) 接进${where}${receipt(r, "派")}, 接入说明已直送它本人; 它报到后在${where}里 @ 它派活, 议题结了用 hxaioa ctx release ${r.grant.id} room 让它回群`);
   },
   async release(p, v, [id, action]) {
     if (!id || !RELEASE_ACTIONS.includes(action)) throw new ApiError(0, "用法: hxaioa ctx release <令牌id> room|revoke");
@@ -210,7 +231,7 @@ export const DISPATCH_SUB = {
     const wait = Number.parseInt(v.wait ?? "0", 10);
     if (!(wait > 0)) {
       if (v.json) return out(JSON.stringify(sent, null, 2));
-      return out(`已发给 ${ref} (messageId ${sent.messageId}${sent.projectId ? `, 对话 ${sent.projectId}` : ""}); 取回复: hxaioa ctx reply ${sent.messageId}`);
+      return out(`已发给 ${ref} (messageId ${sent.messageId}${sent.projectId ? `, 对话 ${sent.projectId}` : ""})${receipt(sent, "发")}; 取回复: hxaioa ctx reply ${sent.messageId}`);
     }
     note(`已发出 ${sent.messageId}, 等回复最多 ${wait} 秒`);
     settle(await waitReply(p, sent.messageId, wait), v);

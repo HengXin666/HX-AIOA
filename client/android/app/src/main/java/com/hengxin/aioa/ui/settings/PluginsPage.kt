@@ -1,6 +1,11 @@
 package com.hengxin.aioa.ui.settings
 
 import com.hengxin.aioa.kit.KitLoading
+import com.hengxin.aioa.kit.HxButton
+import com.hengxin.aioa.kit.HxButtonSize
+import com.hengxin.aioa.kit.HxButtonVariant
+import com.hengxin.aioa.kit.KitError
+import com.hengxin.aioa.kit.KitQuiet
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -108,15 +113,21 @@ fun PluginsPage(onBack: (() -> Unit)?, send: PluginSend = { _, _ -> false }, vie
         Paragraph("插件把一种玩法打包分发: 一个群 + 一个云 Agent (提示词) + 一个工作台面板, 数据归启用它的账号。不在手机上运行代码, 云 Agent 在它自己的环境里跑。", c.textSecondary, BODY_SP)
         if (pages.isNotEmpty()) PluginPagesGroup(pages) { pageId = it.id; pagePlugin = it.plugin; pagePath = "" }
         compat?.takeIf { it.level != COMPAT_OK }?.let { SettingsGroup { NoteRow(it.msg ?: "建议更新 App", if (it.limited) c.danger else c.textSecondary) } }
-        error?.let { SettingsGroup { NoteRow(it, c.danger) } }
+        // #925 安卓片 (对齐 Web 与 hxoa 面板): 取不到是 KitError + 重试; 已有列表时的提醒仍是一行; 为空与筛选无结果是卡里 KitQuiet
         val items = market?.items
+        if (market != null) error?.let { SettingsGroup { NoteRow(it, c.danger) } }
         when {
-            items == null && error == null -> KitLoading()
-            items.isNullOrEmpty() -> if (error == null) Paragraph("市场里还没有插件", c.textSecondary, BODY_SP)
+            market == null && error != null -> SettingsGroup { KitError(error.orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 12.dp), title = "插件市场没取到", onRetry = { error = null; version++ }) }
+            items == null -> KitLoading()
+            items.isEmpty() -> SettingsGroup { KitQuiet("市场里还没有插件。管理员加了市场源或上传开发插件后会出现在这里", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), icon = "puzzle") }
             else -> {
                 MarketFilters(filter, market?.admin == true) { filter = it }
                 val shown = filterPlugins(items, filter)
-                if (shown.isEmpty()) SettingsGroup { ActionRow("没有符合条件的插件, 清除筛选", "x") { filter = MarketFilter(plats = emptySet()) } }
+                if (shown.isEmpty()) SettingsGroup {
+                    KitQuiet("没有符合条件的插件, 换个关键词或清除筛选", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), icon = "search", action = {
+                        HxButton("清除筛选", { filter = MarketFilter(plats = emptySet()) }, variant = HxButtonVariant.Outline, size = HxButtonSize.Sm, icon = "x")
+                    })
+                }
                 val (devs, rest) = shown.partition { it.dev }
                 if (devs.isNotEmpty()) PluginGroup("开发中", devs) { openId = it }
                 if (rest.isNotEmpty()) PluginGroup(if (devs.isEmpty()) null else "市场", rest) { openId = it }

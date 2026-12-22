@@ -103,7 +103,7 @@ import { SqlMeter } from "./sql-meter";
 import { ensureChannel } from "./chat-ids";
 import { migrateGroupIds } from "./chat-ids-migrate";
 import { migrateProjects } from "./projects/migrate";
-import { wireHomes } from "./projects/home";
+import { homeOrphans, wireHomes } from "./projects/home";
 import { projectParts, wireProjects } from "./projects/wire";
 
 // 单实例消息中枢 (多账号落地后即每用户一个), 只用休眠 API, 空闲时不计运行时长
@@ -191,12 +191,12 @@ export class Hub extends DurableObject<Env> {
     return (await mailIn(this.core, input, "cf")).id;
   }
 
-  // RPC (每天的清理 cron): 提交热力图累计, 大更新提醒, 删掉过期的外接令牌与过期的登录 IP, 删掉消息已不在的邮件索引
+  // RPC (每天的清理 cron): 提交热力图累计, 大更新提醒, 删掉过期的外接令牌与过期的登录 IP, 没位置的群收进我的项目 (从每次唤醒挪来, #1000), 删掉消息已不在的邮件索引
   async mailPrune(): Promise<number> {
     await this.core.ctx.prune().catch((e) => console.error("清理过期外接令牌失败:", e));
     this.acct().pruneTrusted();
     await heatmapDaily(this.core, this.meter.store).catch((e) => console.error("提交热力图累计失败:", e));
-    return majorRemind(this.core).catch((e) => console.error("大更新提醒失败:", e)).then(() => this.core.mail.prune());
+    return majorRemind(this.core).catch((e) => console.error("大更新提醒失败:", e)).then(() => (homeOrphans(this.core), this.core.mail.prune()));
   }
 
   // 主 Hub 才有账号目录; 子号 DO 只收主 Hub 转发来的请求
