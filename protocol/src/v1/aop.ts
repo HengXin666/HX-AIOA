@@ -269,6 +269,16 @@ export const AOP_POINTS = {
     core: "core:poll-cast-pass (server/src/polls.ts, 协议 applyVote)",
     issue: "#1033",
   },
+  // 消息编辑 (#1033 片6): 改正文前过一遍; editor 是改的人 (账号或 Agent 来源), author 是 core 判的 "这条是他发的", allow 为假时 403, text 可换正文; core: 在 server/src/edit.ts
+  "message.edit": {
+    run: "server",
+    sync: false,
+    subject: "sender",
+    input: { room: ctx("string"), seq: ctx("number"), editor: ctx("string"), author: ctx("boolean"), old: ctx("string"), text: scalar("string") },
+    output: { allow: scalar("boolean"), text: scalar("string?") },
+    core: "core:edit-own (server/src/edit.ts, 只放行作者)",
+    issue: "#1033",
+  },
   // 群推送机器人发一条 (#718): bot 是机器人, chat 是它绑定的群, payload 是解析好的请求体; core: 校验字段后转成群消息走默认推送路由, 插件可改正文, 改路由或短路
   "bot.send": {
     run: "server",

@@ -14,6 +14,7 @@ import { pinCid, reroute } from "./route.mjs";
 import { PATH_AGENT_DONE, PATH_AGENT_ME, PATH_AGENT_TRIGGER, PATH_FILES, PATH_FILE_COMMIT, PATH_MESSAGES, hostTimeZone } from "./proto.mjs";
 import { install, installedText, skillGuide } from "./skill.mjs";
 import { feedback } from "./feedback.mjs";
+import { edit, pathEdit } from "./ctx-edit.mjs";
 import { update } from "./updates.mjs";
 import { todoAdd, todoLine, todoSet } from "./todo.mjs";
 import { watch } from "./watch.mjs";
@@ -50,6 +51,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa history [-c 群] [--limit 条数]          历史存本地文件 (增量), 打印路径, 用 grep / sed 节选
   hxaioa typing [-c 群]            告诉群里 "正在输入"
   hxaioa recall <seq> | delete <seq>
+  hxaioa edit <seq> <文字|-> [--json]   改自己发过的消息 (seq 不变, 带 已编辑 标记); 只能改自己的
   hxaioa report --title 标题 [--summary 摘要] [--file 正文.md] [--dedupe key]
   hxaioa api <METHOD> <路径> [JSON|-]
   hxaioa version | --version | -v  只打印版本号一行 (如 0.9.11), 给脚本解析, 与发版 tag cli-v<版本> 一致
@@ -73,6 +75,7 @@ const HELP = `hxaioa ${VERSION}  HX-AIOA Agent 命令行
   hxaioa ctx agent rename|move ... | bridges [--json] | swap [--apply] | release <令牌id> room|revoke   改网关 Agent, 桥接监控, 换人, 议题结了收回
   hxaioa ctx react <seq> [表情] [--off] | reactions <seq>   贴 / 取消表情, 看谁贴了
   hxaioa ctx vote create <群> <问题> <选项...> [--multi] | cast <seq> <选项号> [--off] | show <seq>   投票
+  hxaioa ctx edit <seq> <文字|-> [--json]   改自己发过的消息 (同 hxaioa edit, 外接令牌身份)
   hxaioa ctx register --name <名字> ...   有 register 权限时自助接入
   hxaioa ctx handoff [set --progress .. --conclusions .. --todos .. --memory ..]   交接包: 换对话或换人接手时带给下一位
   hxaioa ctx kb "<问句>" [--source topic,handoff,pick]   查工作区知识库
@@ -228,6 +231,7 @@ const COMMANDS = {
     out(await call(cfg, "POST", `/api/v1/chats/${enc(await channelOf(cfg, v))}/typing`, {}));
   },
   recall: (cfg, v, [seq]) => call(cfg, "DELETE", `/api/v1/events/seq/${num(seq)}?mode=recall`).then(out),
+  edit: (cfg, v, args) => edit(call, cfg, v, args, pathEdit),
   delete: (cfg, v, [seq]) => call(cfg, "DELETE", `/api/v1/events/seq/${num(seq)}?mode=delete`).then(out),
   async report(cfg, v) {
     if (!v.title) throw new ApiError(0, "report 需要 --title");

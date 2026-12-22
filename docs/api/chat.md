@@ -127,6 +127,15 @@
 - 存在这条事件自己那一行, 原地更新, seq 不变; 变化时推 `{ t: "reaction", channel, seq, reactions }` 给收这条消息 `ev` 帧的连接与能读这个群的 CLI 长连; 离线设备不补帧, 重新拉历史时带最新的
 - 贴与取消过切点 `message.reaction.set` (`{ room, seq, user, emoji, on }` → `{ skip?, emoji? }`, `core:` 原样放行)
 
+## 消息编辑 (#1033 片6)
+
+- `PUT /api/v1/events/seq/{seq}/edit` body `{ text }` 改一条消息的正文, 回改好的整条消息; 主人, 群成员子号, 群密钥 (带 `messages:send`) 都走这条, 外接令牌走 `/api/v1/ctx/events/seq/{seq}/edit`
+- 只能改自己发的 (作者口径同撤回: 人按发送者账号, Agent 按自己的来源), 别人的 403; 读不到 404; 撤回 / 删除的, 指标, 任务 400; text 为空 400, 超过 8000 字 400
+- 原地改, seq 不变 (引用, 议题, 表情反应都还认它): 换标题与全文, 丢掉旧 HTML 卡片, 其余字段不动; 不重新解析 @, 不响铃; 和原文一样时不写库不推帧
+- 消息带 `edited: { at, count, history: [{ text, at }] }`: 最后一次改的时间, 改了几次, 改前各版 (旧到新, 最多 10 条); 没改过时没有这个字段
+- 改好推 `{ t: "ev", ev }` 给收这条消息 `ev` 帧的 v1 连接与能读这个群的 CLI 长连, 各端按 id 覆盖; 离线设备重新拉历史时带最新的
+- 改不改过切点 `message.edit` (`{ room, seq, editor, author, old, text }` → `{ allow, text? }`, `core:` 只放行作者, 正文原样)
+
 ## HTML 卡片
 
 周报, 日报这类想自己定样式的内容可以带 HTML:

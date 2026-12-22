@@ -160,6 +160,8 @@ export type GrantPoints = {
   // 投票 (#1033 片8, 契约登记在协议 AOP_POINTS, core: 在 server/src/polls.ts): create 可改问题与选项, cast 可改选项 (空为撤回); skip 拦下
   "message.poll.create": { in: { room: string; user: ReactionUser; question: string; options: string[]; multi: boolean }; out: { skip?: boolean; question?: string; options?: string[]; multi?: boolean } };
   "message.poll.cast": { in: { room: string; seq: number; user: ReactionUser; choices: number[] }; out: { skip?: boolean; choices?: number[] } };
+  // 消息编辑 (#1033 片6, 契约登记在协议 AOP_POINTS, core: 在 server/src/edit.ts): author 是 core 判的 "这条是他发的"; allow 为假 403, text 换正文
+  "message.edit": { in: { room: string; seq: number; editor: string; author: boolean; old: string; text: string }; out: { allow: boolean; text?: string } };
   // 群推送机器人发一条 (#718, 契约登记在协议 AOP_POINTS, core: 在 server/src/push-bot/points.ts)
   "bot.send": { in: { bot: SourceInfo; chat: string; payload: PushBotPayload }; out: PushBotSent };
   // 全局消息流 (#1033 片1, 契约登记在协议 AOP_POINTS, core: 在 server/src/ctx/stream.ts)
