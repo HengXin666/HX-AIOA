@@ -18,6 +18,7 @@ test("样例海报墙合法, 写法检查干净, posters 有 Kit 件 KitPoster",
 test("只有 id 与 title 也合法; 不知道总数的进度只写 i", () => {
   assert.equal(one(ok), "");
   assert.equal(one({ ...ok, progress: { i: 42, label: "读到" } }), "");
+  assert.equal(one({ ...ok, action: { call: "open", label: "打开" }, quick: { call: "watched", label: "看完第 5 集", args: { ep: 5 } } }), "");
   assert.equal(checkPluginView({ v: 1, nodes: [{ t: "posters", items: [], empty: "搜索没有结果" }] }).join(), "");
 });
 
@@ -29,6 +30,7 @@ test("缺 id / title, 封面不是 https, 进度不是非负整数, 角标与动
   assert.match(one({ ...ok, progress: { i: 1, n: 1.5 } }), /progress/);
   assert.match(one({ ...ok, badge: { tone: "primary" } }), /badge/);
   assert.match(one({ ...ok, action: { label: "x" } }), /call/);
+  assert.match(one({ ...ok, quick: { label: "看完第 5 集" } }), /call/);
   assert.match(checkPluginView({ v: 1, nodes: [{ t: "posters", items: {} }] }).join(), /数组/);
 });
 

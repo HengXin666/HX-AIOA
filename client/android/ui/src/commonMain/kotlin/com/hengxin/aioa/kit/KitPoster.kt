@@ -41,11 +41,15 @@ private const val PERCENT_ONE = 1f
 private val PLACEHOLDER_ICON = 24.dp
 private val BADGE_DOT = 6.dp
 private val BADGE_INSET = 6.dp
+private val QUICK_GAP = 8.dp
 // 网格: 宽屏每张约 128dp (同 Web 8rem), 窄屏至少 3 列; 列间 8, 行间 16 (同 Web gap-x-2 gap-y-4)
 private val CELL_MIN = 128.dp
 private val GAP_X = 8.dp
 private val GAP_Y = 16.dp
 private const val MIN_COLS = 3
+
+/** 卡片底部常显的全宽快捷按钮 (#1069, 同 Web KitPosterQuick): 点它只跑 [onQuick], 不触发 onOpen; busy 时转圈禁用。 */
+data class KitPosterQuick(val label: String, val tone: KitTone = KitTone.Primary, val busy: Boolean = false, val enabled: Boolean = true, val onQuick: () -> Unit)
 
 /** 进度: 已到第 i, 共 n (null 或 0 是不知道总数), label 是前缀 ("看到" "读到")。 */
 data class KitPosterProgress(val i: Int, val n: Int? = null, val label: String? = null)
@@ -56,7 +60,7 @@ fun posterProgressText(p: KitPosterProgress): String = (p.label?.let { "$it " } 
 /** 网格列数: 至少 3 列, 宽了按每张约 128dp 加列 (同 Web minmax(min(8rem, (100% - 1rem) / 3), 1fr))。 */
 fun kitPosterCols(widthDp: Float): Int = maxOf(MIN_COLS, ((widthDp + GAP_X.value) / (CELL_MIN.value + GAP_X.value)).toInt())
 
-/** 一张海报; [onOpen] 给了整张可点 (写了确认的由调用方先弹 KitConfirm)。 */
+/** 一张海报; [onOpen] 给了整张可点 (写了确认的由调用方先弹 KitConfirm); [quick] 给了最下面常显一个全宽快捷按钮。 */
 @Composable
 fun KitPoster(
     title: String,
@@ -67,7 +71,26 @@ fun KitPoster(
     progress: KitPosterProgress? = null,
     dim: Boolean = false,
     onOpen: (() -> Unit)? = null,
+    quick: KitPosterQuick? = null,
 ) {
+    if (quick == null) return PosterCard(title, modifier, cover, sub, badge, progress, dim, onOpen)
+    // 快捷按钮放在整张可点的区域外面: 点它不触发 onOpen, 变淡也不作用在它身上
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(QUICK_GAP)) {
+        PosterCard(title, Modifier, cover, sub, badge, progress, dim, onOpen)
+        HxButton(
+            quick.label,
+            quick.onQuick,
+            Modifier.fillMaxWidth(),
+            variant = if (quick.tone == KitTone.Danger) HxButtonVariant.Destructive else HxButtonVariant.Default,
+            size = HxButtonSize.Sm,
+            enabled = quick.enabled,
+            loading = quick.busy,
+        )
+    }
+}
+
+@Composable
+private fun PosterCard(title: String, modifier: Modifier, cover: String?, sub: String?, badge: KitTag?, progress: KitPosterProgress?, dim: Boolean, onOpen: (() -> Unit)?) {
     val c = Aioa.colors
     val shape = RoundedCornerShape(AioaShape.control)
     val titleH = with(LocalDensity.current) { (TITLE_SP * LINE_H * TITLE_LINES).sp.toDp() }

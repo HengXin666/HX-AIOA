@@ -18,7 +18,7 @@ const keyOf = (secret: string) => `bgm:${secret}`;
 const randomState = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
 /**
- * bgm 番剧插件: OAuth 跳转授权为主, PAT 兜底, 令牌按账号加密存; 只读接口读穿缓存,
+ * bgm 番剧插件: 个人令牌为主 (#1069), 部署配了应用时也可跳转授权, 令牌按账号加密存; 只读接口读穿缓存,
  * TTL 内不打 bgm, bgm 失败时回旧数据并标出错, 没有旧数据才报 bgm_unavailable。
  */
 export class BgmService {
@@ -32,6 +32,11 @@ export class BgmService {
   eps?: BgmEpisodes;
   /** 今日更新提醒开关 (#956)。 */
   remind?: BgmRemind;
+
+  /** 服务的时钟 (单测可拨), 界面拼今天的放送按它算。 */
+  now(): number {
+    return this.env.now();
+  }
 
   status(u: string): BgmStatus {
     const l = this.store.link(u);

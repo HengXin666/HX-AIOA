@@ -38,7 +38,7 @@ export function oauthApp(env: Env): OAuthApp | null {
 }
 
 /**
- * bgm.tv 番剧记录 (#910): 授权与只读接口; 界面 (#917) 未连接给授权入口, 已连接给在看海报墙;
+ * bgm.tv 番剧记录 (#910): 授权与只读接口; 界面未连接是令牌三步引导 (#1069), 已连接是追番主页;
  * 进度写入 (#927) 先记本地待写再写回 bgm, 失败可重试。
  * 令牌只在服务端 (加密落库), 任何接口都不回显; 只读接口经缓存, 打开页面不直打 bgm。
  */
@@ -90,8 +90,9 @@ export const bgmPlugin = defineServerPlugin({
     }),
   ],
   views: {
-    [BGM_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args) => actPage(svc, uid, call, args) },
-    [REMIND_VIEW]: { render: (svc, uid) => renderToday(svc, uid), act: (svc, uid, call, args) => actToday(svc, uid, call, args) },
+    // 写成功后经 ctx.core() 推 pdata_sync, 界面实时重取 (#1069)
+    [BGM_VIEW]: { render: (svc, uid) => renderPage(svc, uid), act: (svc, uid, call, args, ctx) => actPage(svc, uid, call, args, ctx) },
+    [REMIND_VIEW]: { render: (svc, uid) => renderToday(svc, uid), act: (svc, uid, call, args, ctx) => actToday(svc, uid, call, args, ctx) },
   },
   purge: (svc, uid) => svc.store.purge(uid) + (svc.eps?.purge(uid) ?? 0) + (svc.remind?.purge(uid) ?? 0),
 });

@@ -73,7 +73,8 @@ test("bgm 详情: 未连接时我的一块引导连接, 点加入也只提示先
   const { svc, bgm } = setup();
   const v = await open(svc);
   assert.match(json(v), /连接 Bangumi 后可以把这部番加入想看或在看/);
-  assert.match(json(v), /"call":"oauth","label":"连接 Bangumi"/);
+  assert.match(json(v), /"call":"home","label":"去连接"/, "令牌为主 (#1069): 回引导页连接, 不直跳授权");
+  assert.doesNotMatch(json(v), /"call":"oauth"/);
   const r = await actPage(svc, U, "collect", { subject: 7, type: 3 });
   assert.equal(r?.toast, "先连接 Bangumi, 再加入在看");
   assert.equal(bgm.state.posts.length, 0);

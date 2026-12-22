@@ -549,6 +549,9 @@
     "server/src/push-bot/rate.ts": "写死: 429 回应补 Retry-After 头的纯函数, 按自然分钟算剩余秒数, 不改限速判定",
     "server/src/push-bot/constants.ts": "写死: 推送机器人的报错文案与默认图形常量",
     "client/web/src/ui/chat/connect/PushBots.tsx": "bot.send",
+    "server/src/bgm/guide.ts": "hengxin666.bgm.view",
+    "server/src/bgm/home.ts": "hengxin666.bgm.view",
+    "server/src/bgm/live.ts": "hengxin666.bgm.view",
     "client/web/src/core/feed-swipe.ts": "ui.feed.swipe",
     "protocol/src/v1/feed-flow.ts": "feed.item.admit"
   },

@@ -99,10 +99,7 @@ export class BgmEpisodes {
   /** 详情页的集数段: 未连接给引导连接; 读不到给说清原因的错误条; 否则格子 + 批量标到某集 + 待写回条。 */
   async nodes(u: string, subject: number): Promise<ViewNode[]> {
     const st = this.svc.status(u);
-    if (!st.linked) {
-      const go = st.oauth ? { action: ui.action("oauth", "连接 Bangumi", { tone: "primary" }) } : {};
-      return [ui.banner("primary", st.oauth ? "连接 Bangumi 后可以在这里标记看过的集。" : "连接 Bangumi 后可以在这里标记看过的集, 回番剧记录用个人令牌连接。", { title: "还没连接", ...go })];
-    }
+    if (!st.linked) return [ui.banner("primary", "连接 Bangumi 后可以在这里标记看过的集。", { title: "还没连接", action: ui.action("home", "去连接", { tone: "primary" }) })];
     let eps: BgmEp[];
     try {
       eps = await this.svc.bgm.episodes((await this.svc.token(u)).token, subject);

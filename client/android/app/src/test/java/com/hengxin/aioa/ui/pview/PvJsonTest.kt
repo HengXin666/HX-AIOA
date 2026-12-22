@@ -69,4 +69,19 @@ class PvJsonTest {
         assertEquals("超时", items[1].error)
         assertEquals(mapOf("slot" to "host.detail", "ctx" to "{\"host\":\"h1\"}"), slotQuery("host.detail", mapOf("host" to "h1")))
     }
+
+    // 海报的 quick (#1069): 全宽快捷按钮的动作单独解析, 不混进 action; 没写就是 null
+    @Test
+    fun posterQuick() {
+        val v = PvJson.view(JSONObject("""{"v":1,"nodes":[{"t":"posters","items":[
+          {"id":"a","title":"芙莉莲","action":{"call":"open","label":"打开"},"quick":{"call":"watched","label":"看完第 5 集","args":{"ep":5},"confirm":"确定?"}},
+          {"id":"b","title":"艾莉"}]}]}"""))
+        val items = (v.nodes[0] as PvNode.Posters).items
+        assertEquals("open", items[0].action?.call)
+        assertEquals("watched", items[0].quick?.call)
+        assertEquals("看完第 5 集", items[0].quick?.label)
+        assertEquals(mapOf<String, Any>("ep" to 5), items[0].quick?.args)
+        assertEquals("确定?", items[0].quick?.confirm)
+        assertEquals(null, items[1].quick)
+    }
 }

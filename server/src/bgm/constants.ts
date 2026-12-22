@@ -19,3 +19,10 @@ export const VIA_PAT = "pat";
 // 章节收藏 (#927): 2 = 看过; 正片一页取完 (bgm 上限 1000)
 export const EP_WATCHED = 2;
 export const EP_MAX = 1000;
+// 个人令牌页 (#1069): 登录 bgm.tv 后在这里创建 Access Token, 复制回来连接
+export const TOKEN_PAGE = "https://next.bgm.tv/demo/access-token";
+// 主界面的动作名, view / guide / home 共用
+export const PAGE_CALL = { oauth: "oauth", back: "back", pat: "pat", repat: "repat", unlink: "unlink", retry: "retry", next: "next", sync: "sync" } as const;
+// 写成功后推的 pdata 集合名: 界面 refresh.data 收到就重取, 不轮询
+export const BGM_COLL = "bgm";
+export const LIVE = { data: true } as const;

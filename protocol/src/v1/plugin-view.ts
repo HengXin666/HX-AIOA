@@ -169,8 +169,11 @@ export type ViewAttnRow = { id: string; who: string; what: string; text: string;
 // ---- 1.4 (#909): 媒体海报 (番剧, 书籍, 游戏, 搜索结果通用); 通用节点, 不点名哪种媒体 ----
 /** 进度: 已到第 i, 共 n (不知道总数时不写 n, 只画 i, 不画进度条); label 是前缀, 如 "看到" "读到"。 */
 export type ViewPosterProgress = { i: number; n?: number; label?: string };
-/** 一张海报: 2:3 封面 (https, 不给或取不到画占位, 不塌版), 标题 (两行截断), 次行 (评分, 放送日), 封面角标, 底部进度, dim 变淡 (如已搁置); action 给了整张可点。 */
-export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction };
+/**
+ * 一张海报: 2:3 封面 (https, 不给或取不到画占位, 不塌版), 标题 (两行截断), 次行 (评分, 放送日), 封面角标, 底部进度, dim 变淡 (如已搁置); action 给了整张可点。
+ * quick (#1069): 卡片底部常显的一个全宽快捷按钮 (如 "看完第 5 集"), 点它只执行 quick, 不触发 action; 不认识它的老客户端不画。
+ */
+export type ViewPoster = { id: string; title: string; cover?: string; sub?: string; badge?: ViewBadge; progress?: ViewPosterProgress; dim?: boolean; action?: ViewAction; quick?: ViewAction };
 // ---- 1.5 (#942): 格子 (集数, 章节, 签到日通用); 通用节点, 不点名哪种媒体 ----
 /** 格子标签最多几个字 (一格放得下, 如 "12" "SP1" "第3话"); 两端同值。 */
 export const MAX_GRID_LABEL = 4;
@@ -315,6 +318,7 @@ function poster(c: Ctx, at: string, v: unknown): void {
   const p = v.progress;
   if (p !== undefined && !(isObj(p) && Number.isInteger(p.i) && (p.i as number) >= 0 && (p.n === undefined || (Number.isInteger(p.n) && (p.n as number) >= 0)) && text(p.label, true))) fail(c, `${at}.progress`, "progress 要有非负整数 i, n 不写或非负整数, label 太长");
   if (v.action !== undefined) action(c, `${at}.action`, v.action);
+  if (v.quick !== undefined) action(c, `${at}.quick`, v.quick);
 }
 
 function gridCell(c: Ctx, at: string, v: unknown): void {

@@ -1,96 +1,32 @@
-import { BGM_CODE_BAD_TOKEN, type BgmCollection, type BgmStatus, type PluginView, type ViewNode, type ViewPoster, type ViewReply } from "@hx-aioa/protocol";
+import { BGM_CODE_BAD_TOKEN, type PluginView, type ViewReply } from "@hx-aioa/protocol";
 import { CODE_BAD_REQUEST } from "../constants";
 import { ApiFail } from "../http";
-import type { ViewArgs } from "../plugins/sdk/types";
+import type { PluginContext, ViewArgs } from "../plugins/sdk/types";
 import { ui } from "../plugins/sdk/view";
-import { PAGE_MAX, VIA_OAUTH } from "./constants";
-import { BROWSE_CALL, calendarNodes, cleanQuery, searchNodes, weekdayCn } from "./browse";
-import { actDetail, DETAIL_CALL, detailAction, detailView } from "./detail";
+import { PAGE_CALL } from "./constants";
+import { BROWSE_CALL, cleanQuery, weekdayCn } from "./browse";
+import { actDetail, DETAIL_CALL, detailView } from "./detail";
 import { actReview, REVIEW_CALL } from "./review";
 import { EP_CALL } from "./episodes";
-import { outboxOf, outboxText, outboxTotal, retryOutbox } from "./outbox";
+import { retryOutbox } from "./outbox";
 import { filterOf, NO_FILTER, type SearchFilter } from "./filter";
+import { guideView, repatView, type GuideErr } from "./guide";
+import { homeView } from "./home";
+import { changed } from "./live";
 import { actPerson, PERSON_CALL } from "./person";
-import { actShelf, SHELF_CALL, shelfEntry } from "./shelf";
+import { actShelf, SHELF_CALL } from "./shelf";
 import type { BgmService } from "./service";
-import type { Pending } from "./store";
 
-// 在看 (#917); 搜索与每日放送 (#932) 在 browse.ts
-const WATCHING = 3;
-const CALL = { oauth: "oauth", back: "back", pat: "pat", unlink: "unlink", retry: "retry", next: "next", sync: "sync" } as const;
+// 主界面入口: 未连接是令牌引导页 (guide.ts), 已连接是追番主页 (home.ts); 这里只分派动作
+const CALL = PAGE_CALL;
 
 export { weekdayCn };
+export { posterOf } from "./home";
 
-/** 一部番一张海报: 中文名优先, 次行评分 (没有评分写放送日), 看到 ep / 总集数, 今日更新或看完了角标。 */
-export function posterOf(c: BgmCollection, today: ReadonlySet<number>): ViewPoster {
-  const s = c.subject;
-  const p: ViewPoster = { id: String(s.id), title: s.nameCn || s.name || `#${s.id}`, progress: { i: c.ep, label: "看到", ...(s.eps ? { n: s.eps } : {}) } };
-  if (s.cover) p.cover = s.cover;
-  const sub = s.score ? `★ ${s.score.toFixed(1)}` : s.date;
-  if (sub) p.sub = sub;
-  if (today.has(s.id)) p.badge = ui.badge("今日更新", "primary");
-  else if (s.eps && c.ep >= s.eps) p.badge = ui.badge("看完了", "success");
-  return p;
-}
-
-const failText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-function unlinked(st: BgmStatus): ViewNode[] {
-  const pat = ui.form("pat", [{ name: "token", label: "个人令牌", type: "text", placeholder: "在 bgm.tv 开发者页生成, 只存服务端" }], [ui.action(CALL.pat, "用令牌连接", { tone: st.oauth ? "default" : "primary" })]);
-  if (!st.oauth) return [ui.section("连接 Bangumi", [ui.text("这个部署还没配 bgm.tv 应用, 先粘贴个人令牌连接。令牌加密存在服务端, 界面不会再显示。", { tone: "muted", size: "s" }), pat])];
-  return [
-    ui.section("连接 Bangumi", [ui.text("跳到 bgm.tv 授权后, 这里显示你在看的番。", { tone: "muted", size: "s" }), ui.actions([ui.action(CALL.oauth, "跳转 bgm.tv 授权", { tone: "primary" })])]),
-    ui.section("用个人令牌连接", [pat], { fold: true, summary: "授权用不了时的兜底" }),
-  ];
-}
-
-function account(st: BgmStatus): ViewNode {
-  const cells = [ui.cell("账号", st.user || "-"), ui.cell("方式", st.via === VIA_OAUTH ? "跳转授权" : "个人令牌")];
-  const facts = st.expiresAt ? [...cells, { label: "到期", time: ui.time(st.expiresAt, "in") }] : cells;
-  return ui.section("Bangumi 账号", [ui.kv(facts), ui.actions([ui.action(CALL.unlink, "断开", { tone: "danger", confirm: "断开 Bangumi?" })])], { fold: true, summary: st.user || "已连接" });
-}
-
-async function todayIds(svc: BgmService, now: number): Promise<Set<number>> {
-  const r = await svc.calendar().catch(() => null);
-  const day = r?.data.find((d) => d.weekday === weekdayCn(now));
-  return new Set(day?.items.map((s) => s.id) ?? []);
-}
-
-/**
- * 在看卡带写入 (#927): 本地待写的进度先叠上去 (bgm 已经追上的待写顺手清掉), 没看完的卡点按 = 看完下一集;
- * 只有已连接的在看墙走这里, 未连接与搜索结果的卡不带写入动作。
- */
-function watchingPoster(svc: BgmService, uid: string, c: BgmCollection, today: ReadonlySet<number>, pend: ReadonlyMap<number, Pending>): ViewPoster {
-  const p = pend.get(c.subject.id);
-  if (p && p.ep <= c.ep) svc.store.dropPending(uid, p.subject, p.ep);
-  const ep = p && p.ep > c.ep ? p.ep : c.ep;
-  const poster = posterOf({ ...c, ep }, today);
-  if (ep > c.ep) poster.badge = ui.badge("待写回", "warning");
-  // 收尾 (#8710): 点卡进详情 (与搜索, 放送, 收藏, 关联的卡一致), 看完下一集在详情 "我的" 段与今日更新卡
-  poster.action = detailAction(c.subject.id);
-  return poster;
-}
-
-async function watching(svc: BgmService, uid: string, now: number): Promise<ViewNode[]> {
-  try {
-    const [r, today] = await Promise.all([svc.collections(uid, WATCHING, PAGE_MAX, 0), todayIds(svc, now)]);
-    const pend = new Map(svc.store.pending(uid).map((p) => [p.subject, p]));
-    const wall = ui.posters(r.data.items.map((c) => watchingPoster(svc, uid, c, today, pend)), "还没有在看的番。在 bgm.tv 把番标成在看, 这里就会出现。");
-    const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的数据。${r.error ?? ""}`, { action: ui.action(CALL.retry, "重试") })] : [];
-    const box = outboxOf(svc, uid);
-    if (outboxTotal(box)) head.push(ui.banner("warning", outboxText(box), { title: "待写回", action: ui.action(CALL.sync, "重试写回") }));
-    return [...head, ui.group("在看", [wall, shelfEntry()], { count: `${r.data.total} 部` })];
-  } catch (e) {
-    if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return [ui.banner("danger", "Bangumi 授权失效了, 断开后重新连接。", { title: "需要重新连接", action: ui.action(CALL.unlink, "断开") })];
-    return [ui.banner("danger", `读不到在看列表: ${failText(e)}`, { title: "bgm.tv 出错", action: ui.action(CALL.retry, "重试") })];
-  }
-}
-
-/** 番剧记录主界面: 搜索置顶, 未连接给授权入口与令牌兜底, 已连接给在看海报墙; 每日放送在下面, 未连接也能看。 */
+/** 番剧记录主界面: 未连接给三步引导 (令牌为主), 已连接给追番主页; 两者都随数据变化实时重取, 不轮询。 */
 export async function renderPage(svc: BgmService, uid: string, now = Date.now(), q = "", f: SearchFilter = NO_FILTER): Promise<PluginView> {
   const st = svc.status(uid);
-  const [search, cal, mine] = await Promise.all([searchNodes(svc, q, f, now), calendarNodes(svc, now), st.linked ? watching(svc, uid, now) : unlinked(st)]);
-  return ui.view([...search, ...mine, ...cal, ...(st.linked ? [account(st)] : [])]);
+  return st.linked ? homeView(svc, uid, st, { q, f, now }) : guideView(svc, st, { q, f, now });
 }
 
 /** 授权跳转后 bgm 回到回调页 (#931 自动完成), 地址里带 code 与 state; 回调页没接上时由用户粘贴回来。 */
@@ -117,39 +53,71 @@ function authorize(url: string): PluginView {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-export async function actPage(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply | void> {
+/** 令牌连不上时的就地说法: 不带令牌原文, 都可以改了再点连接。 */
+function patErr(e: unknown): GuideErr {
+  if (e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN) return { title: "令牌不对或已过期", text: "bgm.tv 不认这个令牌。回第 ① 步重新创建一个, 完整复制后粘贴, 可重试。" };
+  const why = e instanceof Error ? e.message : String(e);
+  return { title: "这次没连上", text: `bgm.tv 暂时连不上 (${why}), 令牌没有保存, 稍后可重试。` };
+}
+
+/** 粘贴令牌连接: 成功直接回追番主页 (第 ③ 步); 失败回原页面带提示条, 不抛错。 */
+async function linkPat(svc: BgmService, uid: string, args: ViewArgs, ctx?: PluginContext): Promise<ViewReply> {
+  const was = svc.status(uid);
+  const fail = async (err: GuideErr) => ({ view: was.linked ? repatView(err) : await guideView(svc, was, { err, now: svc.now() }), toast: err.title });
+  const token = str(args.token).trim();
+  if (!token) return fail({ title: "还没粘贴令牌", text: "先在第 ① 步复制令牌, 再粘贴到下面的框里。" });
+  let st;
+  try {
+    st = await svc.putPat(uid, token);
+  } catch (e) {
+    return fail(patErr(e));
+  }
+  changed(ctx, uid);
+  return { view: await homeView(svc, uid, st, { now: svc.now() }), toast: `已连接 ${st.user ?? "Bangumi"}` };
+}
+
+export async function actPage(svc: BgmService, uid: string, call: string, args: ViewArgs, ctx?: PluginContext): Promise<ViewReply | void> {
   // 集数动作 (#942) 在详情页里点, 回包带回详情页, 不跳回主页
   if (svc.eps && call.startsWith(EP_CALL)) {
     const r = await svc.eps.act(uid, call, args);
+    changed(ctx, uid);
     return typeof args.subject === "number" ? { ...r, view: await detailView(svc, uid, args.subject) } : r;
   }
   if (call === BROWSE_CALL.search) {
-    const now = Date.now();
+    const now = svc.now();
     return { view: await renderPage(svc, uid, now, cleanQuery(args.q), filterOf(args, now)) };
   }
-  if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home) return;
-  if (call === DETAIL_CALL.detail || call === DETAIL_CALL.collect) return actDetail(svc, uid, call, args);
+  if (call === BROWSE_CALL.calendar || call === DETAIL_CALL.home || call === CALL.retry) return;
+  if (call === DETAIL_CALL.detail) return actDetail(svc, uid, call, args);
+  if (call === DETAIL_CALL.collect) return written(ctx, uid, await actDetail(svc, uid, call, args));
   if (call === PERSON_CALL) return actPerson(svc, args);
   if (call === SHELF_CALL) return actShelf(svc, uid, args);
-  if (call === REVIEW_CALL.save || call === REVIEW_CALL.retry) return actReview(svc, uid, call, args, (id) => detailView(svc, uid, id));
+  if (call === REVIEW_CALL.save || call === REVIEW_CALL.retry) return written(ctx, uid, await actReview(svc, uid, call, args, (id) => detailView(svc, uid, id)));
   if (call === CALL.oauth) return { view: authorize(svc.start(uid).url) };
   if (call === CALL.back) {
     const got = codeOf(str(args.back));
     if (!got) throw new ApiFail(400, CODE_BAD_REQUEST, "地址里没有 code 与 state, 请粘贴授权后跳回的整段地址");
     const st = await svc.callback(uid, got.code, got.state);
+    changed(ctx, uid);
     return { toast: `已连接 ${st.user ?? "Bangumi"}` };
   }
-  if (call === CALL.pat) {
-    const token = str(args.token).trim();
-    if (!token) throw new ApiFail(400, CODE_BAD_REQUEST, "先粘贴个人令牌");
-    const st = await svc.putPat(uid, token);
-    return { toast: `已连接 ${st.user ?? "Bangumi"}` };
+  if (call === CALL.pat) return linkPat(svc, uid, args, ctx);
+  if (call === CALL.repat) return { view: repatView() };
+  if (call === CALL.unlink) {
+    svc.unlink(uid);
+    changed(ctx, uid);
+    return;
   }
-  if (call === CALL.unlink) return void svc.unlink(uid);
-  if (call === CALL.next || call === CALL.sync) return writeBack(svc, uid, call, args);
+  if (call === CALL.next || call === CALL.sync) return written(ctx, uid, await writeBack(svc, uid, call, args));
 }
 
-const RELINK = "Bangumi 授权失效了, 进度先记在本地; 断开后重新连接, 再点重试写回";
+/** 写类动作走完 (写上或先记本地都算数据变了) 推一次, 别的端与卡片实时重取。 */
+function written<T>(ctx: PluginContext | undefined, uid: string, r: T): T {
+  changed(ctx, uid);
+  return r;
+}
+
+const RELINK = "Bangumi 授权失效了, 进度先记在本地; 到 \"我的\" 更换令牌后, 再点重试写回";
 
 /** 看完下一集 / 重试写回: bgm 没写上不报错, 待写留着, 界面重取后卡上显示待写回并给重试条。 */
 async function writeBack(svc: BgmService, uid: string, call: string, args: ViewArgs): Promise<ViewReply> {

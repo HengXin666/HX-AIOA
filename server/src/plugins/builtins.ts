@@ -1,4 +1,5 @@
-import { GH_LEGACY_ID, GH_PLUGIN_ID, GITHUB_PLUGIN, TODO_PLUGIN, isRisky, parseManifest } from "@hx-aioa/protocol";
+import { BGM_PLUGIN, GH_LEGACY_ID, GH_PLUGIN_ID, GITHUB_PLUGIN, TODO_PLUGIN, isRisky, parseManifest } from "@hx-aioa/protocol";
+import bgmManifest from "../../../plugins/hengxin666.bgm/plugin.json";
 import ghManifest from "../../../plugins/hengxin666.gh/plugin.json";
 import githubManifest from "../../../plugins/hengxin666.github/plugin.json";
 import todoManifest from "../../../plugins/hengxin666.todo/plugin.json";
@@ -35,6 +36,7 @@ function once(store: AllowStore, id: string, want: () => boolean, raw: unknown, 
  * - GitHub 接入 (hengxin666.github): 以前总是开着, 放行并为主人启用。
  * - GitHub 授权 (hengxin666.gh, 旧 id gh): 只有升级前装过才放行并启用, 删掉旧安装记录; 令牌与规则原样保留。
  * - 待办 (hengxin666.todo): 没装过插件但用过待办接口 (库里有待办) 的, 放行并为主人启用, 免得升级后待办接口 404。
+ * - 番剧记录 (hengxin666.bgm, #1069): 放行并为主人启用一次, 入口默认就看得见; 之后撤销或停用不改回。
  */
 export function seedBuiltins(store: AllowStore, uid: string, now = Date.now(), old?: LegacyInstalls): boolean {
   const github = once(store, GITHUB_PLUGIN, () => true, githubManifest, uid, now);
@@ -42,5 +44,6 @@ export function seedBuiltins(store: AllowStore, uid: string, now = Date.now(), o
   const gh = once(store, GH_PLUGIN_ID, () => hadGh, ghManifest, uid, now);
   if (hadGh) old?.remove(GH_LEGACY_ID);
   const todo = once(store, TODO_PLUGIN, () => !!old?.hasTodos?.(), todoManifest, uid, now);
-  return github || gh || todo;
+  const bgm = once(store, BGM_PLUGIN, () => true, bgmManifest, uid, now);
+  return github || gh || todo || bgm;
 }

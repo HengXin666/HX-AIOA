@@ -107,7 +107,7 @@ object PvJson {
     private fun poster(o: JSONObject) = PvPoster(
         o.optString("id"), o.optString(K_TITLE), o.str("cover"), o.str("sub"), o.optJSONObject("badge")?.let(::badge),
         o.optJSONObject("progress")?.let { PvPosterProgress(it.optInt("i"), if (it.has("n")) it.optInt("n") else null, it.str(K_LABEL)) },
-        o.optBoolean("dim"), action(o.optJSONObject(K_ACTION)),
+        o.optBoolean("dim"), action(o.optJSONObject(K_ACTION)), action(o.optJSONObject("quick")),
     )
 
     private fun gridCell(o: JSONObject) = PvGridCell(o.optString("id"), o.optString(K_LABEL), o.optBoolean("on"), o.str(K_TONE), o.optBoolean("dim"), o.str(K_NOTE), action(o.optJSONObject(K_ACTION)))

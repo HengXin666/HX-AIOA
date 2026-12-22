@@ -32,8 +32,8 @@ function facts(d: BgmSubjectDetail): ViewCell[] {
 /** 我的状态: 没连接引导连接; 连上了给当前状态, 进度与加入按钮; 本地有没写回的状态给提示与重试。 */
 function mineNodes(svc: BgmService, uid: string, st: BgmStatus, d: BgmSubjectDetail, mine: BgmMine): ViewNode[] {
   if (!st.linked) {
-    const go = st.oauth ? ui.action(DETAIL_CALL.oauth, "连接 Bangumi", { tone: "primary" }) : ui.action(DETAIL_CALL.home, "去连接", { tone: "primary" });
-    return [ui.section("我的", [ui.empty("连接 Bangumi 后可以把这部番加入想看或在看, 还能打分和写短评。"), ui.actions([go])])];
+    // 令牌为主 (#1069): 回主页的引导页连接, 不直跳授权
+    return [ui.section("我的", [ui.empty("连接 Bangumi 后可以把这部番加入想看或在看, 还能打分和写短评。"), ui.actions([ui.action(DETAIL_CALL.home, "去连接", { tone: "primary" })])])];
   }
   const want = svc.store.wants(uid).find((w) => w.subject === d.id);
   const cur = want ? (want.type as BgmCollectionType) : mine?.type;

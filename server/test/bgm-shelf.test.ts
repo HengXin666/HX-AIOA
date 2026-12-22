@@ -7,6 +7,7 @@ const { BgmClient } = await import("../src/bgm/client");
 const { BgmService } = await import("../src/bgm/service");
 const { BgmStore } = await import("../src/bgm/store");
 const { actPage, renderPage } = await import("../src/bgm/view");
+const { tabOf } = await import("./bgm-nodes");
 const { expectView } = await import("./expect-view");
 
 const U = "u-owner";
@@ -48,7 +49,7 @@ async function setup(linked = true, app: typeof APP | null = APP) {
   const clock = { now: NOW };
   const store = new BgmStore(memSql(), { link: "p_bgm_link", state: "p_bgm_state", cache: "p_bgm_cache", pending: "p_bgm_pending", want: "p_bgm_want", review: "p_bgm_review" });
   const svc = new BgmService(store, new BgmClient(bgm.fetch), { secret: "server-secret", app, now: () => clock.now });
-  if (linked) await actPage(svc, U, "pat", { token: PAT });
+  if (linked) await svc.putPat(U, PAT);
   return { svc, bgm, clock };
 }
 
@@ -66,9 +67,12 @@ const wallOf = (v: PluginView) => {
 };
 const shelf = async (svc: InstanceType<typeof BgmService>, args: Record<string, string | number>) => viewOf(await actPage(svc, U, "shelf", args));
 
-test("bgm 收藏: 主页在看墙下有入口, 收藏页顶部是自动提交的分类与排序下拉, 五类齐全", async () => {
+test("bgm 收藏: 主页 \"收藏\" 页签默认是想看, 收藏页顶部是自动提交的分类与排序下拉, 五类齐全", async () => {
   const { svc } = await setup();
-  assert.match(json(await renderPage(svc, U, NOW)), /"call":"shelf","label":"我的收藏","args":\{"type":3,"sort":"updated"\}/);
+  const tab = tabOf(await renderPage(svc, U, NOW), "收藏");
+  const pick = tab[0]!;
+  assert.ok(pick.t === "form" && pick.id === "shelf" && pick.fields[0]!.value === "1");
+  assert.ok(tab.some((n) => n.t === "group" && n.title === "想看"));
   const v = await shelf(svc, { type: 3, sort: "updated" });
   const f = v.nodes[0]!;
   assert.ok(f.t === "form" && f.id === "shelf" && f.auto === true);
@@ -109,7 +113,7 @@ test("bgm 收藏: 未连接写明连接后才能看并给连接按钮, 不打 bg
   const { svc, bgm } = await setup(false);
   const v = json(await shelf(svc, { type: 2, sort: "rate" }));
   assert.match(v, /连接 Bangumi 后, 这里按想看, 在看, 看过, 搁置, 抛弃分类显示你的番/);
-  assert.match(v, /"call":"oauth","label":"连接 Bangumi"/);
+  assert.match(v, /"call":"home","label":"去连接"/, "令牌为主 (#1069), 不直跳授权");
   assert.equal(bgm.state.asked.length, 0);
   assert.match(json(await shelf((await setup(false, null)).svc, {})), /"call":"home","label":"去连接"/);
 });

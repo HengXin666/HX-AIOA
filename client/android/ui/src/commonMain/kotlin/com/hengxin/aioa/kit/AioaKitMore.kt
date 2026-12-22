@@ -95,7 +95,7 @@ private fun KitInput(f: KitField, v: Any, set: (Any) -> Unit) {
         else -> BasicTextField(
             v.toString(),
             { set(it) },
-            Modifier.widthIn(min = 120.dp, max = if (area) AREA_MAX else FIELD_MAX).liuli(FIELD_SHAPE, OverlayTier.input).padding(horizontal = 12.dp, vertical = 8.dp),
+            (if (area) Modifier.fillMaxWidth() else Modifier).widthIn(min = 120.dp, max = if (area) AREA_MAX else FIELD_MAX).liuli(FIELD_SHAPE, OverlayTier.input).padding(horizontal = 12.dp, vertical = 8.dp),
             textStyle = TextStyle(color = c.text, fontSize = INPUT_SP.sp),
             cursorBrush = SolidColor(c.accent),
             singleLine = !area,
@@ -114,7 +114,8 @@ fun KitForm(fields: List<KitField>, values: Map<String, Any>, onChange: (String,
     val c = Aioa.colors
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         fields.forEach { f ->
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // 多行框占满一行, 按钮换到下面 (#1069 令牌粘贴框要大而显眼), 同 Web
+            Column(if (f.type == KitFieldType.TextArea) Modifier.fillMaxWidth() else Modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(f.label, c.textSecondary, SMALL_SP)
                 KitInput(f, values[f.name] ?: "") { onChange(f.name, it) }
                 f.hint?.let { Text(it, c.textSecondary, 11, maxLines = 2) }

@@ -13,6 +13,7 @@ const DONE: BgmCollectionType = 2;
 const SORTS = ["rate", "updated", "date"] as const;
 type Sort = (typeof SORTS)[number];
 const SORT_LABEL: Record<Sort, string> = { rate: "评分", updated: "更新时间", date: "放送日" };
+const HOME = "home";
 const DEFAULT = { type: WATCHING, sort: "updated" as Sort };
 
 const desc = (a: string | number, b: string | number) => (a < b ? 1 : a > b ? -1 : 0);
@@ -50,7 +51,7 @@ const typeOf = (v: unknown): BgmCollectionType => {
   return (BGM_COLLECTION_TYPES as readonly number[]).includes(n) ? (n as BgmCollectionType) : DEFAULT.type;
 };
 const sortOf = (v: unknown): Sort => ((SORTS as readonly unknown[]).includes(v) ? (v as Sort) : DEFAULT.sort);
-const back = () => ui.actions([ui.action("home", "返回番剧记录")]);
+const back = () => ui.actions([ui.action(HOME, "返回番剧记录")]);
 const failText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function picker(type: BgmCollectionType, sort: Sort): ViewNode {
@@ -65,12 +66,8 @@ function picker(type: BgmCollectionType, sort: Sort): ViewNode {
   );
 }
 
-/** 收藏页: 分类与排序下拉, 那一类的海报墙; 未连接引导连接, 空分类与报错都有界面。 */
-export async function shelfView(svc: BgmService, uid: string, st: BgmStatus, args: ViewArgs = {}): Promise<PluginView> {
-  if (!st.linked) {
-    const go = st.oauth ? ui.action("oauth", "连接 Bangumi", { tone: "primary" }) : ui.action("home", "去连接", { tone: "primary" });
-    return ui.view([ui.section("我的收藏", [ui.empty("连接 Bangumi 后, 这里按想看, 在看, 看过, 搁置, 抛弃分类显示你的番。"), ui.actions([go])]), back()]);
-  }
+/** 收藏内容 (已连接): 分类与排序下拉, 那一类的海报墙; 空分类与报错都有界面。主页 "收藏" 页签与收藏页共用。 */
+export async function shelfNodes(svc: BgmService, uid: string, args: ViewArgs = {}): Promise<ViewNode[]> {
   const type = typeOf(args.type);
   const sort = sortOf(args.sort);
   const label = BGM_COLLECTION_LABEL[type];
@@ -80,16 +77,20 @@ export async function shelfView(svc: BgmService, uid: string, st: BgmStatus, arg
     const head = r.stale ? [ui.banner("warning", `bgm.tv 暂时连不上, 先显示上次取到的收藏。${r.error ?? ""}`, { action: retry })] : [];
     const wall = ui.posters(sortShelf(r.data.items, sort).map((c) => shelfPoster(c, sort)), `还没有标成${label}的番。在搜索或放送里点开一部番就能加入。`);
     const more = r.data.total > r.data.items.length ? [ui.text(`只排了最近更新的 ${r.data.items.length} 部, 共 ${r.data.total} 部。`, { tone: "muted", size: "s" })] : [];
-    return ui.view([picker(type, sort), ...head, ui.group(label, [wall, ...more], { count: `${r.data.total} 部` }), back()]);
+    return [picker(type, sort), ...head, ui.group(label, [wall, ...more], { count: `${r.data.total} 部` })];
   } catch (e) {
     const relink = e instanceof ApiFail && e.code === BGM_CODE_BAD_TOKEN;
-    const bad = relink ? ui.banner("danger", "Bangumi 授权失效了, 回到番剧记录断开后重新连接。", { title: "需要重新连接", action: ui.action("home", "返回番剧记录") }) : ui.banner("danger", `读不到${label}的收藏: ${failText(e)}`, { title: "bgm.tv 出错", action: retry });
-    return ui.view([picker(type, sort), bad, back()]);
+    const bad = relink ? ui.banner("danger", "Bangumi 授权失效了, 到 \"我的\" 更换令牌后重新连接。", { title: "需要重新连接", action: ui.action(HOME, "返回番剧记录") }) : ui.banner("danger", `读不到${label}的收藏: ${failText(e)}`, { title: "bgm.tv 出错", action: retry });
+    return [picker(type, sort), bad];
   }
 }
 
-/** 主页在看墙下的入口。 */
-export const shelfEntry = () => ui.actions([ui.action(SHELF_CALL, "我的收藏", { args: { type: DEFAULT.type, sort: DEFAULT.sort } })]);
+/** 收藏页: 收藏内容加返回; 未连接引导回主页连接 (令牌为主, 不直跳授权)。 */
+export async function shelfView(svc: BgmService, uid: string, st: BgmStatus, args: ViewArgs = {}): Promise<PluginView> {
+  if (!st.linked) return ui.view([ui.section("我的收藏", [ui.empty("连接 Bangumi 后, 这里按想看, 在看, 看过, 搁置, 抛弃分类显示你的番。"), ui.actions([ui.action(HOME, "去连接", { tone: "primary" })])]), back()]);
+  return ui.view([...(await shelfNodes(svc, uid, args)), back()]);
+}
+
 
 export async function actShelf(svc: BgmService, uid: string, args: ViewArgs): Promise<ViewReply> {
   return { view: await shelfView(svc, uid, svc.status(uid), args) };

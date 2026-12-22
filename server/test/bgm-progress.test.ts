@@ -101,7 +101,7 @@ test("bgm 进度写入: 在看卡点进详情, 详情里点一下看完第 5 集
   assert.deepEqual(bgm.st.patches, [[epId(5)]]);
   assert.deepEqual(store.pending(U), []);
   const after = await wall(svc);
-  assert.equal(bgm.st.reads, reads + 1, "写上后收藏缓存作废, 再打开重取");
+  assert.equal(bgm.st.reads, reads + 2, "写上后收藏缓存作废, 再打开重取 (追番页签的在看与收藏页签的想看各一次)");
   assert.match(after, /"i":6,"label":"看到","n":12/);
   assert.doesNotMatch(after, /待写回/);
 });
@@ -156,7 +156,7 @@ test("bgm 进度写入: 网络不通同样留着待写, 接口回 synced false �
 test("bgm 进度写入: 授权失效提示重新连接, 待写留着, 断开重连后重试写上; 删号清掉", async () => {
   const { svc, bgm, store } = await linked();
   bgm.st.mode = "revoked";
-  assert.deepEqual(await actPage(svc, U, "next", { subject: SID, ep: 5 }), { toast: "Bangumi 授权失效了, 进度先记在本地; 断开后重新连接, 再点重试写回" });
+  assert.deepEqual(await actPage(svc, U, "next", { subject: SID, ep: 5 }), { toast: 'Bangumi 授权失效了, 进度先记在本地; 到 "我的" 更换令牌后, 再点重试写回' });
   await assert.rejects(svc.progress(U, SID), /授权失效/);
   assert.equal(store.pending(U)[0]?.ep, 5);
   await actPage(svc, U, "unlink", {});
